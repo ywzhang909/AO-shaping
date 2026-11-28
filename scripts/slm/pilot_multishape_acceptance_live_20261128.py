@@ -73,6 +73,18 @@ def _load_probe() -> Any:
     return module
 
 
+def _with_default_bit_depth(forwarded: list[str]) -> list[str]:
+    """默认按 12-bit 采集；``forwarded`` 里显式给了 ``--bit-depth`` 则尊重调用方。
+
+    2026-11-28 上机实测：不传该参数时链路跑在 8-bit（``full_scale=255``），
+    ``fixed_exposure_ms=2.0`` 直接把目标打满 255 触发饱和门禁；12-bit 下
+    0.2 ms 峰值 1781/4095、零饱和。
+    """
+    if "--bit-depth" in forwarded:
+        return list(forwarded)
+    return ["--bit-depth", "12", *forwarded]
+
+
 def _build_wrapper_command(
     checkpoint: Path, out: Path, shapes: list[str], forwarded: list[str]
 ) -> list[str]:
@@ -88,12 +100,15 @@ def _build_wrapper_command(
         "--shapes",
         *shapes,
     ]
-    cmd.extend(forwarded)
+    cmd.extend(_with_default_bit_depth(forwarded))
     return cmd
 
 
 def _preflight(
-    checkpoint: Path | None, out: Path | None, shapes: list[str]
+    checkpoint: Path | None,
+    out: Path | None,
+    shapes: list[str],
+    forwarded: list[str] | None = None,
 ) -> list[str]:
     """返回阻断性问题（空列表表示可以上机）。"""
     problems: list[str] = []
@@ -108,6 +123,13 @@ def _preflight(
     unknown = [s for s in shapes if s not in PILOT_SHAPES]
     if unknown:
         problems.append(f"未知形状 {unknown}，pilot 只接受 {list(PILOT_SHAPES)}")
+    if forwarded is not None and "--zero-xy" not in forwarded:
+        # validate_transfer_shapes.py 把 --zero-xy 声明为必填；缺了会以 exit 2
+        # 在 argparse 阶段直接失败，设备白占一次锁。
+        problems.append(
+            "缺 --zero-xy（validate 必填；取当日光路探测的 0 级质心，形如 "
+            "--forward --zero-xy X Y）"
+        )
     if not HARDWARE_WRAPPER.is_file():
         problems.append(f"缺加锁外壳：{HARDWARE_WRAPPER}")
     if not PROBE_SCRIPT.is_file():
@@ -334,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         _write(report, target)
         return 0
 
-    problems = _preflight(args.checkpoint, args.out, args.shapes)
+    problems = _preflight(args.checkpoint, args.out, args.shapes, args.forward)
     cmd = (
         _build_wrapper_command(args.checkpoint, args.out, args.shapes, args.forward)
         if args.checkpoint is not None and args.out is not None

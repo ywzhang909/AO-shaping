@@ -104,6 +104,28 @@ def test_build_wrapper_command_forwards_extra_options(tmp_path: Path) -> None:
     assert cmd[-2:] == ["--bit-depth", "12"]
 
 
+def test_build_wrapper_command_defaults_to_twelve_bit(tmp_path: Path) -> None:
+    """2026-11-28 上机教训：不传 --bit-depth 时链路跑 8-bit，2.0 ms 直接饱和。"""
+    cmd = live._build_wrapper_command(
+        tmp_path / "frozen_parameters.json", tmp_path / "run", ["square"], []
+    )
+    assert cmd[cmd.index("--bit-depth") + 1] == "12"
+    assert cmd.count("--bit-depth") == 1
+
+
+def test_preflight_requires_zero_xy(tmp_path: Path) -> None:
+    checkpoint = tmp_path / "frozen_parameters.json"
+    checkpoint.write_text("{}", encoding="utf-8")
+    # 旧调用（不传 forwarded）不校验，保持兼容。
+    assert live._preflight(checkpoint, tmp_path / "run", ["square"]) == []
+    problems = live._preflight(checkpoint, tmp_path / "run", ["square"], [])
+    assert any("缺 --zero-xy" in p for p in problems)
+    ok = live._preflight(
+        checkpoint, tmp_path / "run", ["square"], ["--zero-xy", "1", "2"]
+    )
+    assert ok == []
+
+
 def test_preflight_rejects_missing_checkpoint_and_dirty_out(tmp_path: Path) -> None:
     out = tmp_path / "run"
     out.mkdir()
@@ -200,11 +222,29 @@ def test_cli_dry_run_touches_no_device(tmp_path: Path) -> None:
     checkpoint = tmp_path / "frozen_parameters.json"
     checkpoint.write_text("{}", encoding="utf-8")
     # 不传 --execute：即便输入合法，也必须在空跑后返回 0。
+    rc = live.main(
+        [
+            "--checkpoint",
+            str(checkpoint),
+            "--out",
+            str(tmp_path / "run"),
+            "--forward",
+            "--zero-xy",
+            "1227.5",
+            "1103.4",
+        ]
+    )
+    assert rc == 0
+    assert not (tmp_path / "run").exists()
+
+
+def test_cli_blocks_when_zero_xy_missing(tmp_path: Path) -> None:
+    checkpoint = tmp_path / "frozen_parameters.json"
+    checkpoint.write_text("{}", encoding="utf-8")
     assert (
         live.main(["--checkpoint", str(checkpoint), "--out", str(tmp_path / "run")])
-        == 0
+        == 2
     )
-    assert not (tmp_path / "run").exists()
 
 
 def test_cli_preflight_failure_returns_two(tmp_path: Path) -> None:
