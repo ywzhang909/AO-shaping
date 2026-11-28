@@ -79,6 +79,18 @@ def test_stage_timings_from_event_pairs() -> None:
     assert "__refit" not in stages
 
 
+def test_adaptation_event_records_failure_detail() -> None:
+    """失败原因只能从 AdaptationResult.detail 拿到，rounds.jsonl 只存 status。"""
+
+    timeline = SCRIPT.Timeline()
+    failure = SimpleNamespace(status="failed", detail="重拟合失败：boom")
+    timeline.on_event(SimpleNamespace(kind="adaptation", state=None, payload=failure))
+    timeline.on_event(SimpleNamespace(kind="state", state=None, payload="适配重拟合"))
+
+    assert timeline.events[0]["detail"] == "重拟合失败：boom"
+    assert "detail" not in timeline.events[1]
+
+
 def test_round_rows_join_stages_and_frames() -> None:
     timeline = SCRIPT.Timeline()
     timeline.events = [

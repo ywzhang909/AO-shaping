@@ -127,14 +127,19 @@ class Timeline:
 
     def on_event(self, event: LoopEvent) -> None:
         note = event.payload if isinstance(event.payload, str) else None
-        self.events.append(
-            {
-                "t_ms": self._stamp(),
-                "kind": event.kind,
-                "state": event.state.value if event.state is not None else None,
-                "note": note,
-            }
-        )
+        entry: dict[str, Any] = {
+            "t_ms": self._stamp(),
+            "kind": event.kind,
+            "state": event.state.value if event.state is not None else None,
+            "note": note,
+        }
+        # 适配事件带 ``AdaptationResult``：``status=failed`` 时 detail 是唯一能说明
+        # 失败原因的字段（rounds.jsonl 只存 status）。2026-11-28 的 cuda 口径重测
+        # 第 4 轮起 adaptation=failed，正因没记 detail 而无法定位。
+        detail = getattr(event.payload, "detail", None)
+        if isinstance(detail, str):
+            entry["detail"] = detail
+        self.events.append(entry)
         if event.kind == "round" and hasattr(event.payload, "phase_id"):
             self.round_records[str(event.payload.phase_id)] = event.payload
 
