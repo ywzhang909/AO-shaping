@@ -135,12 +135,8 @@
 
 ## F 线（追加）：pilot 多形状 run 图文报告与饱和门禁修复
 
-- 交付：
-eport/shape_trials/pilot_multishape_20261128/pilot_multishape_20261128.md（5 图：CCD 实拍对照、逐迭代模型条带、质量曲线、可微优化曲线、模型 vs 实测柱图），配图脚本 scripts/slm/make_pilot_multishape_figures_20261128.py（只读 run 目录，exit=0）。溯源按 
-eport/AGENTS.md 登记进 scripts/_common/provenance.py::REPORTS，sync_report_provenance.py 对本报告幂等（跑完不改本报告与 README 里本报告那一行）。
-- 修复一处判读缺陷：pilot_multishape_acceptance_live_20261128.py::_judge_run 不传 --full-scale 时用 
-esolve_full_scale(raw, camera=None) 按帧最大值猜，12-bit 帧装在 uint16 容器里被猜成 65535，clipped_px 于是恒为 0、饱和门禁形同虚设。改为**优先用 manifest 里采集端写下的 ull_scale**（新增 _row_full_scale），CLI 显式给定时仍以 CLI 为准；新增 	est_judge_run_uses_recorded_full_scale（断言 65535 会漏判饱和、CLI 覆盖仍生效），该文件 16 项测试 + 探针文件合计 26 项全过。重跑 --from-run 后 pilot_report.json 逐行 ull_scale 已是 4095.0、clipped_px 全 0（与本 run 的 saturation_pixels=0 一致）。
-- 报告口径要点：实测只有 seed/final 两次采集，图 2/3 的中间迭代明确标注「模型预测（非实测）」；三份指标（manifest.metrics / pilot_report.json 中位 / offline_analysis.json 均值帧）最大差 cv 0.027、pearson 0.014、ee_roi 0.004；时间账 174.1 s 与运行目录可复算 79.19 s 之间的约 95 s 尚无分段打点。
-- 设备：本轮未占用 SLM #1、大恒 cam 0、激光与 GPU；配图与复盘只读 data/debug/slm_transfer/pilot_multishape_20261128_4shapes。
-- 提交归属：以上文件（含 5 张 PNG、provenance.py 条目、
-eport/README.md 索引行）被并行会话的提交 5957163c 一起带走（共享工作树同一 index），内容已入库但与提交主题不符；未重写历史。
+- 交付：`report/shape_trials/pilot_multishape_20261128/pilot_multishape_20261128.md`（5 图：CCD 实拍对照、逐迭代模型条带、质量曲线、可微优化曲线、模型 vs 实测柱图），配图脚本 `scripts/slm/make_pilot_multishape_figures_20261128.py`（只读 run 目录，退出码 0）。溯源按 `report/AGENTS.md` 登记进 `scripts/_common/provenance.py::REPORTS`；在 HEAD 的干净 worktree 里跑 `sync_report_provenance.py` 后再 `--check` 为 exit 0，且该次 sync 不改本报告与本报告在 `report/README.md` 的那一行（幂等）。
+- 修复一处判读缺陷：`pilot_multishape_acceptance_live_20261128.py::_judge_run` 不传 `--full-scale` 时用 `resolve_full_scale(raw, camera=None)` 按帧最大值猜，12-bit 帧装在 uint16 容器里被猜成 65535，`clipped_px` 于是恒为 0、饱和门禁形同虚设。改为优先用 manifest 里采集端写下的 `full_scale`（新增 `_row_full_scale`），CLI 显式给定时仍以 CLI 为准；新增 `test_judge_run_uses_recorded_full_scale`（断言 65535 会漏判饱和、CLI 覆盖仍生效），该文件 16 项 + 探针文件合计 26 项测试全过。重跑 `--from-run` 后 `pilot_report.json` 逐行 `full_scale` 已是 4095.0、`clipped_px` 全 0（与本 run 的 `saturation_pixels=0` 一致）。
+- 报告口径要点：实测只有 seed/final 两次采集，图 2/3 的中间迭代明确标注「模型预测（非实测）」；三份指标（`manifest.metrics` / `pilot_report.json` 中位 / `offline_analysis.json` 均值帧）最大差 cv 0.027、pearson 0.014、ee_roi 0.004；时间账 174.1 s 与运行目录可复算 79.19 s 之间的约 95 s 尚无分段打点。
+- 设备：本轮未占用 SLM #1、大恒 cam 0、激光与 GPU；配图与复盘只读 `data/debug/slm_transfer/pilot_multishape_20261128_4shapes`。
+- 提交归属：本线自提交 `ee4096bb`（11 文件：正文、5 张 PNG、配图脚本、`_row_full_scale` 定点 hunk + 测试、`provenance.py` 条目、`report/README.md` 索引行）。期间同目录并行会话的提交曾被 amend（`5957163c` 变 `0d5a3f4d`），本线文件未被带走；教训是 `git add` 后立刻用 `git commit -- <paths>` 收口，不要把改动留在共享 index 里等别人提交。
