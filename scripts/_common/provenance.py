@@ -141,12 +141,17 @@ REPORTS: dict[str, ReportProvenance] = {
 
     "report/shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md": ReportProvenance(
         script=HANDWRITTEN,
-        environment="离线（未占用 SLM/CCD/激光；实验采集须用户另行授权的实验窗口）",
+        environment=(
+            "离线实施与自检 + 2026-11-28 10:12 UTC 上机采集（SLM #1 + 大恒 cam 0，"
+            "设备锁 27.169 s，已释放）；可达性核查为离线探针，不占设备"
+        ),
         note=(
-            "持续整形（矩形过渡）功能实施报告：页 4 交互入口 + ContinuousShapingSession 核心 + "
+            "持续整形（矩形过渡）功能实施与首轮实测报告：页 4 交互入口 + ContinuousShapingSession 核心 + "
             "SessionHardwareBench；离线自测（核心 28 + 页面 16 + 外壳 16）与 ruff 全绿。"
             "实验系统运行入口 scripts/slm/continuous_shaping_run_20261128.py "
-            "（plan-only / self-check / check-model / execute）。硬件实测段落待采集后回填。"
+            "（plan-only / self-check / check-model / execute）。"
+            "首轮实测会话 data/debug/continuous_shaping_20261128/session_20261128_101201"
+            "（9 轮未达标，state=stopped，设备已释放）；可达性探针与判读脚本归档在该会话 analysis/ 下。"
         ),
         extra_scripts=("scripts/slm/continuous_shaping_run_20261128.py",),
     ),
