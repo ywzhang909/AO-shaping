@@ -9,7 +9,15 @@
 - 复判脚本 `scripts/slm/rejudge_zero_phase_light_drift_20261128.py`（ruff exit 0），产物 `data/debug/model_refit_20261127/zero_phase_judgement_retry_lightdrift_20261128.json`，原判据 JSON 未覆盖。辅助脚本 `scripts/slm/compare_normalization_protocols_20261128.py` + `normalization_protocol_comparison_20261128.json`（六协议对比）。
 - 结果：判据 1 残差 **+10.89% / +13.11% / +16.33%**（PASS，离散 5.43 pp PASS）；**基准敏感性**：以稳定段中位数为基准时最大残差 **21.17%**（FAIL）；`burst_intra_frame_spread` 门仍 FAIL（max 0.1100 > 0.10）→ 总判定 **INCONCLUSIVE**，不宣布 B 通过、不接入 driver。
 - 裁定：零相位绝对标定误差真实值约在 +10.9%～+21.2% 区间，归一协议不再能解决残差；ramp 相位模型 y 峰位偏差（+37～+60 px）属模型侧缺陷。下一步由用户裁定：模型侧修 y 映射后重采复判，或冻结 B 线结论降级 C。
-- 设备：本轮未占用 SLM #1、大恒 cam 0、激光或 GPU。未提交、未推送（共享工作树并发，提交须按 `git diff -U0 HEAD` 拆 hunk、逐路径 add）。
+## E 线（追加）：efficiency_match 的 +1 级窗与零级窗几何相交（可搬光口径边界）
+
+- 触发：为 `docs/beam_shaping/energy_utilization_20261126/movable_light_20261128.md` 补「在实拍帧上画出计算窗」的图（`artifacts/make_moved_light_annotated_figure.py`），画框时发现 +1 级圆与零级圆在闪耀帧上相交。
+- 量化（`figures/fig_moved_light_annotated_20261128.diagnostics.json`；8 项聚合重算 = `analysis_offaxis.json` 登记值，ruff 0，退出码 0）：+1 级峰距零级窗圆心 **58.75–60.95 px**（冻结 `separation_seed_px = 59.1`）< r0+r1 = 108 px；+1 窗内通量 **42.89%**（4 帧均值 91,423.20 counts）落在零级 `r0 = 48 px` 盘内；闪耀帧零级窗残余 48.68%–53.04% F0（均值 51.24%）。
+- 推论：把整个交叠区都归给零级残余（最保守），干净 +1 级窗上限 **121,841.86 = 36.22% F0**，而 R = 50.21% F0 ⇒ `R / 干净窗 = 138.60%` > 100%，即本批闪耀（`blaze.period_px = 128`，分离约 59 px）**不是**「可搬光」上界；`R / M0 = 79.18%` 不能读成可搬光占比。报告已在 §0 加口径边界段、§2 加边界条、§6 加图 3 与量化推论。
+- 影响面：同一冻结窗口组（r0=48 / r1=60 / separation_seed 59.1）自 2026-11-23 起沿用，`20261123_050735Z`、`20261127_effmatch_unified_0p04` 的 `eta_d` 用同一窗口组，须按同一交叠判读复核（本线未重算那两批登记值，也未改任何冻结 JSON）。
+- 下一步候选（待用户裁定）：① 重采与目标位移 `Δrc = −236.37 px` 匹配的闪耀（按 59.1 px ↔ 128 px 比例，周期约 32 px），保证分离 ≥ r0+r1+余量；② 或把 M0 重定义为「r1 盘去掉 r0 盘」并在实验计划里预注册。
+- 设备：本轮全程未占用 SLM #1、大恒 cam 0、激光或 GPU，只读 raw 帧与登记 JSON。
+
 - 回填：`b_model_refit_plan_20261127.md` 新增「改锚点归一协议后复判」节；`time_to_target_report_20261127.md` §8.5 追加协议 v2 段落与裁定。
 
 ## 闭环 refit 加速：离线分解（未开设备）
@@ -115,4 +123,14 @@
 
 - 设备：本轮全程未占用 SLM #1、大恒 cam 0、激光或相机窗口；只用离线 CUDA 前向（3 arm × 4 形状 × 200 步）。
 - 改动路径：`scripts/slm/analyze_pilot_run_20261128.py`（新建）、`scripts/slm/offline_diffopt_from_plane_20261128.py`（新建）、`scripts/slm/pilot_multishape_acceptance_live_20261128.py`（定点 hunk）、`tests/ao_shaping/scripts/test_pilot_multishape_acceptance_live_20261128.py`（定点 hunk）、本文与 `fix_priority_plan_20261128.md`。
+
+## E 线（追加）：efficiency_match 的 +1 级窗与零级窗几何相交（可搬光口径边界）
+
+- 触发：为 `docs/beam_shaping/energy_utilization_20261126/movable_light_20261128.md` 补「在实拍帧上画出计算窗」的图（`artifacts/make_moved_light_annotated_figure.py`），画框时发现 +1 级圆与零级圆在闪耀帧上相交。
+- 量化（`figures/fig_moved_light_annotated_20261128.diagnostics.json`；8 项聚合重算 = `analysis_offaxis.json` 登记值，ruff 0，退出码 0）：+1 级峰距零级窗圆心 **58.75–60.95 px**（冻结 `separation_seed_px = 59.1`）< r0+r1 = 108 px；+1 窗内通量 **42.89%**（4 帧均值 91,423.20 counts）落在零级 `r0 = 48 px` 盘内；闪耀帧零级窗残余 48.68%–53.04% F0（均值 51.24%）。
+- 推论：把整个交叠区都归给零级残余（最保守），干净 +1 级窗上限 **121,841.86 = 36.22% F0**，而 R = 50.21% F0 ⇒ `R / 干净窗 = 138.60%` > 100%，即本批闪耀（`blaze.period_px = 128`，分离约 59 px）**不是**「可搬光」上界；`R / M0 = 79.18%` 不能读成可搬光占比。报告已在 §0 加口径边界段、§2 加边界条、§6 加图 3 与量化推论。
+- 影响面：同一冻结窗口组（r0=48 / r1=60 / separation_seed 59.1）自 2026-11-23 起沿用，`20261123_050735Z`、`20261127_effmatch_unified_0p04` 的 `eta_d` 用同一窗口组，须按同一交叠判读复核（本线未重算那两批登记值，也未改任何冻结 JSON）。
+- 下一步候选（待用户裁定）：① 重采与目标位移 `Δrc = −236.37 px` 匹配的闪耀（按 59.1 px ↔ 128 px 比例，周期约 32 px），保证分离 ≥ r0+r1+余量；② 或把 M0 重定义为「r1 盘去掉 r0 盘」并在实验计划里预注册。
+- 设备：本轮全程未占用 SLM #1、大恒 cam 0、激光或 GPU，只读 raw 帧与登记 JSON。
+
 
