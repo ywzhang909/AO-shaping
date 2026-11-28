@@ -441,11 +441,41 @@ cols=(480,960,1440)，π 凸起（2π 灰度 993）。串扰耦合比的理想�
   A 映射按窗口冻结 + 采集前 `ramp_x` 断言即为最终口径；
 - fingerprint **不同** ⇒ 直接指名改变项（表映射 / 顺序 / 模式 / 方向）。
 
-实现（2026-11-28，离线通过，硬件未运行）：`scripts/slm/panel_state_dump_20261128.py` +
+实现（2026-11-28，离线通过）：`scripts/slm/panel_state_dump_20261128.py` +
 `scripts/_common/display_topology.py` + `tests/ao_shaping/scripts/test_panel_state_dump_20261128.py`；
 `_slm_win.py` 修正 `SLM_Ctrl_ReadTM`/`WriteTC` 绑定。只读守卫为源码 + AST 双层（禁止任何 `Write*` /
 `Disp_Data` / `Disp_GrayScale`，仅允许 `Read*` / `Disp_Info*` 与 `Open`/`Close`）。聚焦测试 22 passed、
-ruff 0 失败、dry-run/`--help` 退出 0、越界 `--max-table` 被拒。上机清单见
-`docs/dev/hw_window_20261128_panel_state_dump_prereg.md` §9。
+ruff 0 失败、dry-run/`--help` 退出 0、越界 `--max-table` 被拒。产物落 `data/debug/`（`data/*` 已忽略）。
+上机清单见 `docs/dev/hw_window_20261128_panel_state_dump_prereg.md` §9。
+
+#### 7.8 上机结果（2026-11-28 08:21Z，单次 Open/Close，只读不调制）
+
+窗口 `data/debug/panel_state_dump_20261128/20261128T082157Z/`。`SLM_Ctrl_Open→0`、`Close→0`、
+`slm_released=True`、`residual_processes=0`；未开 CCD、未操作激光。`overall_status=ok`，
+`failed_reads=1`（仅 `identity.display_info`=`SLM_Disp_Info2`，非核心）。
+
+`fingerprint = 67f4de8ca416dce6e54c0ec345e755234159bb80eef2f15a66ff8defd356f31c`
+
+| 读项 | 值 | 对 #247 的意义 |
+|---|---|---|
+| `ReadMS` 1..128 | 全 128/128 成功，**identity 映射**（table n → memory n），`failures=[]` | 表→内存寻址无重排，不是轴路由漂移源 |
+| `ReadMR` 表区间 | `{start:1, stop:128}` | 全表有效，无截断 |
+| `ReadMW` 帧间隔 / `ReadTC` 顺序 | `0` / `0`（降序） | 静态显示下单帧写入，顺序不影响单图样轴 |
+| `ReadVI` 视频模式 | `0`（内存模式，非 DVI） | **面板不以 OS 显示呈现**：`Disp_Info2` 失败、OS 只见 `\\.\DISPLAY1` 2560×1600（非 1920×1200 面板）⇒ **轴路由翻转不可能来自 OS 旋转** |
+| `ReadDS` 当前槽 / `ReadGS` | `16` / `0` | 当前显示内存槽，随实验变动，不改寻址语义 |
+| `dmDisplayOrientation` | `0°`（无旋转） | 与内存模式结论一致 |
+| `ReadVR` / `ReadPS` / `ReadLS` | `DLL:0250,Drive:0322,Option:0321,FPGA:0110`；产品序列 `240236000005`；LCOS `KB1881T050` | 板级身份基线，供跨会话比对 |
+
+**判读（修正 §2.2 的表述）**：本窗口寻址层是完整可读且中性的 coherent 态（identity 表、`order=0`、
+内存模式、OS 无旋转），正是产生**物理正确**轴分离（`grating_x`→行向、`grating_y`→列向，均 ≈59 px）的状态。
+结合 §2.3：S1 的 `grating_x` 落列向 ≈94 px 对应 ~80 px 周期，**与请求 p128（应 59 px）不符**，是与量级异常
+纠缠的**异常捕获**，而非可读寻址态造成的持久面板旋转。故 #247 收口：**寻址层可读且中性；历史 S1 异常
+不归因于可读寻址态**。操作结论不变——A 映射按窗口冻结 + 采集前 `ramp_x` 轴路由断言（行向、`pitch≈59 px`），
+`grating_y` 截面仍作稳定基准。若未来某会话轴路由复现翻转，用本 dump 的 `fingerprint` 逐位对照即可直接
+指名改变项（当前指纹作为「行向/物理正确」状态的基线）。
+
+**限制**：本指纹只表征「行向」这一次会话；S1 侧无完整寻址态 dump（历史未采），故翻转的**直接**归因需
+在未来翻转会话复现时采 dump 对照。本轮不据此关闭 #247（维持有效、不关闭）。
+
 
 

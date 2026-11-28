@@ -22,7 +22,7 @@
 | SLM 编号 | `--slm-number 1` | 与既有窗口一致 |
 | 显示表全量 | `--max-table 128` | `ReadMS` table 1–128 逐表读 |
 | 显示号 | `--display-number` 缺省（None） | 对 0..3 逐个 `Disp_Info2`，取 DisplayName 含 `LCOS-SLM` 的项；找不到记 `null` 不判失败 |
-| 产物根 | `--out report/shape_trials/panel_state_dump_20261128` | 每轮独立 UTC 戳子目录 |
+| 产物根 | `--out data/debug/panel_state_dump_20261128`（`data/*` 已忽略，不入 git） | 每轮独立 UTC 戳子目录 |
 | 台面锁等待 | `--wait-until-idle 120.0` | 与 `capture_issue247_238_probes_20261128.py` 同实现 |
 
 ## 3. 预检门（离线，先于上机）

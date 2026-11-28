@@ -1045,7 +1045,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--out",
-        default="report/shape_trials/panel_state_dump_20261128",
+        default="data/debug/panel_state_dump_20261128",
         help="产物根目录；实际写入 <out>/<UTC 戳>/",
     )
     parser.add_argument(
