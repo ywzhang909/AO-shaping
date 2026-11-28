@@ -1,0 +1,271 @@
+{
+  "schema": "ao_shaping.shape_trials.g3_interpolation_comparison/1",
+  "analysis_date": "2026-11-28",
+  "issue": "#233",
+  "gate": "G3",
+  "repository": {
+    "head": "6a5ea1b1c9307fb370d5c6ca6b3bbb8ef1897755"
+  },
+  "execution": {
+    "mode": "offline",
+    "hardware_used": false,
+    "devices_opened": [],
+    "script": "scripts/slm/g3_interpolation_audit_20261128.py"
+  },
+  "search": {
+    "roots": [
+      "docs/dev",
+      "report",
+      "scripts",
+      "src",
+      "tests"
+    ],
+    "tokens": [
+      "cv_phase",
+      "cv_intensity"
+    ],
+    "scanned_files": 2989,
+    "excluded_output_directory": "report/shape_trials/g3_interpolation_20261128",
+    "hits": [
+      {
+        "path": "docs/dev/issue_validity_verdict_20261127.md",
+        "line": 103,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "- **计划**：G3 插值对比择优（cv_phase vs cv_intensity）**可纯离线**在 sim2f 侧跑；G1 等 #247 映射闭合；G4 等 #238。三者满足前不开 SLM 非线性接入。"
+      },
+      {
+        "path": "docs/dev/issue_validity_verdict_20261127.md",
+        "line": 274,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "| G3 插值对比 | #233 | `cv_phase` vs `cv_intensity` 在 sim2f 上择优选 | 对比表 |"
+      },
+      {
+        "path": "docs/dev/issue_validity_verdict_20261127.md",
+        "line": 362,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "- **#233 = FAIL_NOT_EVALUABLE**：`cv_phase` / `cv_intensity` 实现定位 **0/2**，共同 sim2f 配对样本 **0**；"
+      },
+      {
+        "path": "report/README.md",
+        "line": 98,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "| [`shape_trials/g3_interpolation_20261128/summary.md`](shape_trials/g3_interpolation_20261128/summary.md) | `scripts/slm/g3_interpolation_audit_20261128.py` | 离线（AO_CPU_THREADS=4；只读仓库文本与既有 sim2f 数据，无硬件窗口） | issue #233 G3 插值对比审计：cv_phase/cv_intensity 实现定位 0/2、共同 sim2f 配对样本 0 ⇒ FAIL_NOT_EVALUABLE，g3_passed=false；不生成仿真改善量，G1+G3+G4 门控保持关闭。 |"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 3,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "No synthetic replacement is created for cv_phase or cv_intensity.  The script"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 21,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "CANDIDATES = (\"cv_phase\", \"cv_intensity\")"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 119,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "return f\"\"\"# G3 `cv_phase` / `cv_intensity` 插值对比审计（{ANALYSIS_DATE}）"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 130,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "**FAIL（不可评估）**：当前不能给出 `cv_phase` 与 `cv_intensity` 的择优结论，G3 不放行。"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 135,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "- 搜索到的 `cv_phase` / `cv_intensity` 文字只来自 #233 计划，不是实现或数据。"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 141,
+        "tokens": [
+          "cv_phase"
+        ],
+        "text": "| `cv_phase` | 0 | 0 | `null` | `null` |"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 142,
+        "tokens": [
+          "cv_intensity"
+        ],
+        "text": "| `cv_intensity` | 0 | 0 | `null` | `null` |"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 148,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "1. `src/ml/sim2f/optics.py::Sim2f._lut_round_trip` 使用 `lut_gamma`、`lut_phase_max_rad` 与 `gray_levels` 完成 gamma 形式的相位—灰度—相位往返；它不是 `cv_phase` 或 `cv_intensity` 插值实现。"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 155,
+        "tokens": [
+          "cv_phase"
+        ],
+        "text": "- `cv_phase` 的实现、输入节点、相位 wrap 与外推规则。"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 156,
+        "tokens": [
+          "cv_intensity"
+        ],
+        "text": "- `cv_intensity` 的实现、输入节点、强度到相位的映射与外推规则。"
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 244,
+        "tokens": [
+          "cv_phase"
+        ],
+        "text": "\"cv_phase implementation, knots, phase wrapping and extrapolation rules\","
+      },
+      {
+        "path": "scripts/slm/g3_interpolation_audit_20261128.py",
+        "line": 245,
+        "tokens": [
+          "cv_intensity"
+        ],
+        "text": "\"cv_intensity implementation, knots, intensity-to-phase mapping and extrapolation rules\","
+      },
+      {
+        "path": "scripts/_common/provenance.py",
+        "line": 122,
+        "tokens": [
+          "cv_phase",
+          "cv_intensity"
+        ],
+        "text": "\"issue #233 G3 插值对比审计：cv_phase/cv_intensity 实现定位 0/2、\""
+      }
+    ]
+  },
+  "existing_sim2f_lut_round_trip": {
+    "path": "src/ml/sim2f/optics.py",
+    "symbol": "Sim2f._lut_round_trip",
+    "form": "generalized_gamma",
+    "uses_lut_gamma": true,
+    "uses_lut_phase_max_rad": true,
+    "uses_gray_levels": true,
+    "lut_table_carried": false,
+    "config_evidence": "src/ml/sim2f/config.py::OpticsErrors",
+    "is_cv_phase": false,
+    "is_cv_intensity": false
+  },
+  "data_inventory": {
+    "sim2f_file_count": 25,
+    "sim2f_files": [
+      "data/debug/sim2f_defocus_zoom_scan_20261102.json",
+      "report/sim2f_bench/optical_scale_20261027/artifacts/h1_scan.json",
+      "report/sim2f_bench/optical_scale_20261027/artifacts/h2_fit.json",
+      "report/sim2f_bench/optical_scale_20261027/artifacts/metrics.json",
+      "report/sim2f_bench/twin_vs_hw_corpus/20261027/artifacts/metrics.json",
+      "report/sim2f_bench/twin_vs_hw_corpus/20261027/artifacts/per_record.json",
+      "report/sim2f_bench/twin_vs_hw_corpus/20261027/artifacts/pupil_center_sweep.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/ablation_calibrated.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/ablation_defocus_only.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/ablation_eta_only.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/ablation_ideal.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/ablation_loops.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/bench_transfer.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/corpus_meta.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/diagnose.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/loop_a_no_noise.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/loop_c_det20.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/loop_d_no_jitter.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/smoke_loop_c.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/teacher_control.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/teacher_vs_flat.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/train_config.json",
+      "report/sim2f_shaping/closed_loop_20261025/artifacts/train_metrics.json",
+      "src/ml/sim2f/assets/zernike_cov_kolmogorov_n21.json",
+      "src/ml/sim2f/assets/zernike_cov_kolmogorov_n21.npz"
+    ],
+    "list_truncated": false,
+    "common_cv_phase_cv_intensity_dataset_located": false,
+    "common_dataset_path": null,
+    "located_common_sim2f_sample_count": 0
+  },
+  "candidates": {
+    "cv_phase": {
+      "implementation_located": false,
+      "implementation_path": null,
+      "paired_sim2f_sample_count": 0,
+      "metrics": null,
+      "selected": null
+    },
+    "cv_intensity": {
+      "implementation_located": false,
+      "implementation_path": null,
+      "paired_sim2f_sample_count": 0,
+      "metrics": null,
+      "selected": null
+    }
+  },
+  "comparison": {
+    "evaluable": false,
+    "selected_candidate": null,
+    "metrics": null,
+    "relative_improvement": null,
+    "reason": "0/2 candidate implementations and no paired candidate outputs on common sim2f inputs"
+  },
+  "g3_passed": false,
+  "result": "FAIL_NOT_EVALUABLE",
+  "slm_nonlinearity_integration_released": false,
+  "blocking_missing_items": [
+    "cv_phase implementation, knots, phase wrapping and extrapolation rules",
+    "cv_intensity implementation, knots, intensity-to-phase mapping and extrapolation rules",
+    "paired candidate outputs and references on identical sim2f inputs",
+    "G3 quantitative metrics and frozen selection threshold"
+  ],
+  "evidence_files": {
+    "docs/dev/issue_validity_verdict_20261127.md": {
+      "exists": true,
+      "sha256": "505c83d7db1c1ad89bef6fcca85cbb43040187c7dace762a20aa59226158a20d"
+    },
+    "src/ml/sim2f/optics.py": {
+      "exists": true,
+      "sha256": "f38121bd5701e1580bbc5934012cf18c55db9ad0645ff95a51f354b717dd5c1c"
+    },
+    "src/ml/sim2f/config.py": {
+      "exists": true,
+      "sha256": "5465a82336f08c8e47e44ff6d3a670a8bf630ed3d5df69eebff46615aea6bad4"
+    }
+  }
+}

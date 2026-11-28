@@ -87,6 +87,58 @@ class ReportProvenance:
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
 
+    "report/shape_trials/joint_refit_20261128/summary.md": ReportProvenance(
+        script="scripts/slm/joint_refit_20261128.py",
+        command="python scripts/slm/joint_refit_20261128.py",
+        environment="离线（AO_CPU_THREADS=4 PYTHONPATH=src；只读冻结帧，无硬件窗口）",
+        note=(
+            "issue #234/#236 §6.1 方向门 + 强度门联合重拟合：pitch_x 59.6577 vs C 58.834"
+            "（Δ+0.8237 px PASS）、pitch_y 59.7182 vs C 59.096（Δ+0.6222 px PASS）、"
+            "残差 RMS 0.8028 px；12-bit δ=0.20% FS = 8.19 counts = 8.30σ ⇒ 强度门可评估。"
+            "均为测量可评估性结论，非算法收益；未改判 S1 冻结判据。"
+        ),
+        extra_scripts=(
+            "scripts/slm/capture_missing_data_unified_20261127.py",
+            "scripts/slm/capture_xy_grating_scale_20261127.py",
+            "scripts/slm/issue247_geometry_capture_20261120.py",
+        ),
+    ),
+    "report/shape_trials/magnification_alignment_20261128/summary.md": ReportProvenance(
+        script="scripts/slm/magnification_alignment_audit_20261128.py",
+        command="python scripts/slm/magnification_alignment_audit_20261128.py",
+        environment="离线（AO_CPU_THREADS=4；只读仓库文本，无硬件窗口）",
+        note=(
+            "issue #156 倍率口径对齐审计：catA/catB/C06 权威数据源定义定位 0/3，"
+            "归一化常数与相对差均为 null ⇒ FAIL_NOT_EVALUABLE，"
+            "paired_closed_loop_planning_released=false；不编造数值。"
+        ),
+        extra_scripts=("scripts/slm/capture_missing_data_unified_20261127.py",),
+    ),
+    "report/shape_trials/g3_interpolation_20261128/summary.md": ReportProvenance(
+        script="scripts/slm/g3_interpolation_audit_20261128.py",
+        command="python scripts/slm/g3_interpolation_audit_20261128.py",
+        environment="离线（AO_CPU_THREADS=4；只读仓库文本与既有 sim2f 数据，无硬件窗口）",
+        note=(
+            "issue #233 G3 插值对比审计：cv_phase/cv_intensity 实现定位 0/2、"
+            "共同 sim2f 配对样本 0 ⇒ FAIL_NOT_EVALUABLE，g3_passed=false；"
+            "不生成仿真改善量，G1+G3+G4 门控保持关闭。"
+        ),
+    ),
+    "report/shape_trials/crosstalk_20261128/summary.md": ReportProvenance(
+        script="scripts/slm/crosstalk_analysis_20261128.py",
+        command="python scripts/slm/crosstalk_analysis_20261128.py",
+        environment="离线（AO_CPU_THREADS=4；只读 stage X 冻结帧，无硬件窗口）",
+        note=(
+            "issue #238 §6.3 串扰核离线对照：flat 理想前向残差 7.27 counts RMS"
+            "（平均噪声 0.95 counts 的 7.7 倍），single_pi/block3_pi 理想远场变化峰值"
+            "0.122/1.097 counts ⇒ not_assessable；不给耦合数值、不据此要求引入串扰核。"
+        ),
+        extra_scripts=(
+            "scripts/slm/capture_issue247_238_probes_20261128.py",
+            "scripts/slm/capture_missing_data_unified_20261127.py",
+        ),
+    ),
+
     "report/shape_trials/s1f_jitter_attribution_20261127/s1f_jitter_attribution_official_20261127.md": ReportProvenance(
         script="scripts/slm/s1f_jitter_attribution_judge_20261127.py",
         command=(

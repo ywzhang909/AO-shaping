@@ -297,3 +297,101 @@ B 的单窗口采样作废（双窗口见 §4.2），D/E 仍 `blocked`。
 ### 6.5 放行顺序
 
 离线三项 → 6.2 → 6.3 → 6.4；D 在倍率口径对齐后放行，E 在 G1+G3+G4 后放行。
+
+## 7. 执行记录（2026-11-28，离线 / 硬件并行）
+
+采集脚本 `scripts/slm/capture_issue247_238_probes_20261128.py`（stage P=§6.2、stage X=§6.3，
+复用统一采集脚本的设备契约与唯一 wrap 点；16 项离线守卫测试通过，ruff / 术语 / BOM 门禁干净）。
+两个硬件窗口串行、各自单次打开单次释放；离线程与硬件窗口并行（离线不触碰设备）。
+
+### 7.1 stage P：#247 面板态 + 同 gray 跨槽复测
+
+窗口 `data/debug/issue247_panel_20261128`（`--stages P`，`overall_status=ok`，
+release 三项 true）。离线重算 `analysis.json`（profile 峰 + 条带质心，同 §4.3 方法）：
+
+| 量 | 值 |
+|---|---|
+| SDK 符号存在性 | `SLM_Ctrl_ReadVI/ReadT/ReadSU`、`SLM_Disp_Data` 存在；`SLM_Ctrl_ReadPanelInfo/ReadRotation/ReadAddressing/ReadDisplayMode`、`SLM_Disp_Memory/WriteMemory/ReadMemory/GetInfo` **均不存在** |
+| memory 显示路径 | 驱动无 `_write_memory/_display_memory` 可用路径，该 entry 记 `driver memory path not available`，未采帧、未伪造 |
+| `display_data` 实际行为 | 轮转写内存槽 #3→#4→#5→#6（`displayed_memory_number` 实测） |
+| 同 gray（`bc0c5613…`）跨槽轴路由 | 8/8 帧全部**行向** |
+| 跨槽 pitch | 58.622–59.105 px，mean 58.878，std 0.1705 |
+| 0 级位置 | (1105.1, 1231.9) 附近，跨槽稳定 |
+| 交叉耦合 | −2.8…−4.3 px |
+
+**判读**：
+- 内存槽切换**不是**轴路由漂移源；本窗口与 2026-11-27 1412Z（行向 58.83）一致，
+  与 S1 冻结记录（列向 95 px）仍不一致 ⇒ 漂移发生在更大时间尺度 / 仓库外面板态。
+- 现有 SDK 无面板旋转 / 寻址态只读入口（符号探测为否），根因读取须走官方软件或厂商支持。
+- 可执行结论：A 映射**可按实验窗口冻结**——每个依赖映射的硬件窗口先用同一 ramp_x
+  探针做轴路由断言（行向 + pitch≈59 px）再采集；不断言则数据不入映射对照。
+  全幅 1D `grating_x` 跨会话冻结仍放弃。
+
+### 7.2 stage X：#238 串扰核探针采集
+
+窗口 `data/debug/issue238_crosstalk_20261128`（`--stages X`，`overall_status=ok`，
+release 三项 true）。flat / single_pi / block3_pi 三探针各 2 帧，grid rows=(300,600,900)、
+cols=(480,960,1440)，π 凸起（2π 灰度 993）。串扰耦合比的理想前向对照见 §7.5。
+
+### 7.3 离线程 O1：方向门 + 强度门联合重拟合（#234 / #236）
+
+产物 `report/shape_trials/joint_refit_20261128/`（主脚本 `scripts/slm/joint_refit_20261128.py`，
+复跑退出码 0，关键数值与首跑一致）。
+
+| 量 | 值 | 判据 |
+|---|---|---|
+| 联合残差 RMS | 0.8028 px | — |
+| `pitch_x` 重拟合 vs stage C | 59.6577 vs 58.834 px（Δ=+0.8237） | ≤1 px：**PASS** |
+| `pitch_y` 重拟合 vs stage C | 59.7182 vs 59.096 px（Δ=+0.6222） | ≤1 px：**PASS** |
+| 符号搜索 | `σx=-1, σy=+1`；最优与次优 RMS 差 32.1794 px | 方向直线可分；符号只由 blaze2d 单斑锚定 |
+| 12-bit `δ=0.20% FS` | 8.19 counts = 8.30σ（σ=0.986 counts） | **PASS**，强度门可评估 |
+| 8-bit 半 LSB | 0.1961% FS（`δ` 仅 1.02 倍） | 复现旧条件不可分辨的原因 |
+
+**判读**：方向门、强度门均为**测量可评估性**结论，不是算法收益；不改判 S1 冻结判据。
+同估计器口径下 Δ 进一步降到 0.4693 / 0.2786 px，说明 1 px 容差内含约 0.35 px 估计器系统差；
+若把容差收紧到 <0.5 px，须先统一 spot 提取器。
+
+### 7.4 离线程 O2：倍率口径对齐（#156）与 G3 插值对比（#233）
+
+产物 `report/shape_trials/magnification_alignment_20261128/` 与
+`report/shape_trials/g3_interpolation_20261128/`（主脚本均在 `scripts/slm/`，复跑退出码 0）。
+
+- **#156 = FAIL_NOT_EVALUABLE**：`catA` / `catB` / `C06` 权威数据源定义定位 **0/3**；
+  三源归一化常数与两两相对差均为 `null`，阈值 0.05 的判据无法计算，
+  `paired_closed_loop_planning_released=false` ⇒ **D 维持 blocked**。
+- **#233 = FAIL_NOT_EVALUABLE**：`cv_phase` / `cv_intensity` 实现定位 **0/2**，共同 sim2f 配对样本 **0**；
+  既有 `Sim2f._lut_round_trip` 是 gamma 形式，`OpticsErrors` 未携带 `lut_table`，不能冒充候选实现。
+  `selected_candidate=null`、`g3_passed=false` ⇒ **G3 不放行，E 维持 blocked**。
+- 两项均只给缺项清单，未把计划中的名称推断为既有数据集，未生成仿真改善量。
+
+### 7.5 离线程 O3：#238 串扰核理想前向对照
+
+产物 `report/shape_trials/crosstalk_20261128/`（主脚本 `scripts/slm/crosstalk_analysis_20261128.py`，
+复跑退出码 0）。模型来源 `src/ao_shaping/drivers/sim/slm_pib_sim.py::SimPibSystem._compute_far_field_raw`，
+参数取 `sim_twin_params_20261023.json`（`beam_w0=120`、`far_field_padding=(4,4)`），flat 帧只放开
+全局强度标度与 0 级位置两个自由参数。全部 6 帧门控重算与 meta 一致，三探针灰度 SHA 复现一致。
+
+| 量 | 值 |
+|---|---|
+| flat 理想前向残差 | 7.27 counts RMS = 平均噪声 0.95 counts 的 **7.7 倍**（>3× 判模型失配） |
+| 理想凸起远场变化峰值 | single_pi 0.122、block3_pi 1.097 counts（与噪声同量级或更低） |
+| 实测/理想差分空间相关 | single_pi −0.023、block3_pi +0.036 |
+| 照明束内探针中心 | 9 个中仅 (600,960) 位于 `beam_w0=120 px` 内 |
+| 裁定 | **not_assessable** |
+
+**判读**：不能给「耦合 ≤1% 峰值 ⇒ 3×3/5×5 串扰核可省」的通过/否决结论，也不据此要求引入串扰核；
+α 形式拟合不具耦合含义。恢复可评估性的采集缺口：同窗口面板相差 / 零级 / 离焦标定、
+每探针 ≥8 帧、照明束内带已知邻居距离的多组单像元探针。#238 冻结判据不改判。
+
+### 7.6 reconcile 与下一轮放行
+
+- **#247**：内存槽排除（§7.1）；A 映射按实验窗口冻结 + 窗口内 ramp_x 轴路由断言（行向、pitch≈59 px）。
+  面板旋转 / 寻址态只读入口 SDK 不存在，根因读取走官方软件 / 厂商支持。
+- **#234 / #236**：方向门、强度门可评估（§7.3），可进入 §6.4 局部 k 扫描的实验设计；
+  该窗口采集前必须先过 §7.1 的轴路由断言。
+- **#238**：维持「有效、收益未证明、仍不可定标」；下一次串扰窗口按 §7.5 缺口清单重设计。
+- **#156（D）/ #233（E 的 G3）**：缺权威定义与配对数据，D、E 均不放行。
+- 本轮全部结论为判据数据与可评估性结论；无算法收益，无新增关闭 issue。
+- 溯源：4 份新报告已登记 `scripts/_common/provenance.py::REPORTS`，主生成脚本均位于 `scripts/slm/`；
+  `sync_report_provenance.py --check` = clean。
+
