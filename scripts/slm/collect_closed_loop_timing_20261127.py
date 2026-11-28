@@ -293,6 +293,8 @@ def plan_doc(args: argparse.Namespace, config: ClosedLoopConfig) -> dict[str, An
             "refit_every": int(args.refit_every),
             "register_rejected_samples": bool(args.register_rejected_samples),
             "step_iterations": config.step_iterations,
+            # 拟合/候选用的 torch 计算设备：不记录就无法判断这份计时属于哪个口径。
+            "compute_device": getattr(args, "compute_device", "auto"),
         },
         "device": {
             "slm_number": args.slm_number,
@@ -306,7 +308,10 @@ def plan_doc(args: argparse.Namespace, config: ClosedLoopConfig) -> dict[str, An
             "checkpoint": args.checkpoint,
             "session_dir": args.session_dir,
             "source_dataset": args.source_dataset,
-            "device": "cpu",
+            "device": (
+                None if getattr(args, "compute_device", "auto") == "auto"
+                else args.compute_device
+            ),
         },
         "wait_until_idle_s": args.wait_until_idle,
         "note": "plan-only：未导入设备模块、未加锁、未创建输出目录。",
@@ -497,6 +502,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cam-id", default=0)
     parser.add_argument("--settle-s", type=float, default=0.15)
     parser.add_argument("--discard-frames", type=int, default=3)
+    # 计算设备必须与生产口径一致才能用这份计时定优化优先级：GUI 生产路径
+    # （closed_loop_shaping_page.py:_make_adapter）不传 device ⇒ 解析为 cuda。
+    # 2026-11-28 之前的全部 runs 写死 cpu，把 refit 成本高估了 7.9×
+    # （docs/dev/refit_acceleration_profile_20261128.md §1）。
+    parser.add_argument(
+        "--compute-device",
+        choices=("auto", "cpu", "cuda"),
+        default="auto",
+        help="torch 计算设备；默认 auto 跟随生产（有 CUDA 即 cuda）",
+    )
     parser.add_argument("--wait-until-idle", type=float, default=300.0)
     return parser
 
@@ -548,9 +563,12 @@ def main(
                 source_dataset=args.source_dataset,
                 # 重拟合间隔由 CLI 控制：1 表示首个被接受轮次后立即重拟合。
                 policy=AdaptationPolicy(refit_every=int(args.refit_every)),
-                # refine_phase 的 init/target 在 CPU（runner 调用点不传 device），
-                # forward 必须同设备，否则 cuda/cpu 混算报 device 失配。
-                device="cpu",
+                # init/target 在 CPU 上不拦路：FrozenDefocusForward.total_phase_grid
+                # 的 _coerce（differentiable_defocus_uniformity.py:369-373）会把相位
+                # 搬到模型设备。此前为「设备一致」写死 cpu，等于让计时口径背离生产
+                # （GUI 不传 device ⇒ cuda），把 refit 成本高估 7.9×。
+                device=None if getattr(args, "compute_device", "auto") == "auto"
+                else args.compute_device,
             )
 
     lock_record: dict[str, Any] = {

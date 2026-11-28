@@ -406,10 +406,21 @@ def test_start_phase_aligns_to_checkpoint_grid_size(tmp_path: Path) -> None:
     assert config2.start_phase.shape == (8, 8)
 
 
-def test_plan_doc_records_cpu_adapter_device() -> None:
-    """生产 adapter 必须显式 CPU，避免与 refine_phase 的 CPU init 混设备。"""
+def test_plan_doc_records_compute_device() -> None:
+    """计算设备必须进记录：默认跟随生产(auto→cuda)，显式指定时按参数走。
+
+    2026-11-28 之前这里写死 ``device="cpu"``，把 refit 成本高估 7.9×
+    （``docs/dev/refit_acceleration_profile_20261128.md`` §1）。
+    """
     args = SCRIPT.build_parser().parse_args(["--out", "x"])
-    assert SCRIPT.plan_doc(args, SCRIPT.build_config(args)[0])["adapter"]["device"] == "cpu"
+    doc = SCRIPT.plan_doc(args, SCRIPT.build_config(args)[0])
+    assert doc["config"]["compute_device"] == "auto"
+    assert doc["adapter"]["device"] is None
+
+    explicit = SCRIPT.build_parser().parse_args(["--out", "x", "--compute-device", "cpu"])
+    doc = SCRIPT.plan_doc(explicit, SCRIPT.build_config(explicit)[0])
+    assert doc["config"]["compute_device"] == "cpu"
+    assert doc["adapter"]["device"] == "cpu"
 
 
 _REAL_CKPT = (
