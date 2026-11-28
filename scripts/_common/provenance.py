@@ -139,6 +139,17 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
+    "report/shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线（未占用 SLM/CCD/激光；实验采集须用户另行授权的实验窗口）",
+        note=(
+            "持续整形（矩形过渡）功能实施报告：页 4 交互入口 + ContinuousShapingSession 核心 + "
+            "SessionHardwareBench；离线自测（核心 28 + 页面 16 + 外壳 16）与 ruff 全绿。"
+            "实验系统运行入口 scripts/slm/continuous_shaping_run_20261128.py "
+            "（plan-only / self-check / check-model / execute）。硬件实测段落待采集后回填。"
+        ),
+        extra_scripts=("scripts/slm/continuous_shaping_run_20261128.py",),
+    ),
     "report/shape_trials/s1f_jitter_attribution_20261127/s1f_jitter_attribution_official_20261127.md": ReportProvenance(
         script="scripts/slm/s1f_jitter_attribution_judge_20261127.py",
         command=(

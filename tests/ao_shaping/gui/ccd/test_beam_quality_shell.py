@@ -166,8 +166,8 @@ def test_select_page_is_idempotent_and_bounds_checked(app, shell) -> None:
     # 越界索引被钳到最后一页, 不抛异常 (键盘/程序调用都可能传进来)。
     # 页面栈只保存已创建的惰性页, 所以用当前控件而非物理栈索引判断逻辑页。
     shell.select_page(9)
-    assert shell._closed_loop_page is not None
-    assert shell._stack.currentWidget() is shell._closed_loop_page
+    assert shell._continuous_page is not None
+    assert shell._stack.currentWidget() is shell._continuous_page
 
 
 # ---------------------------------------------------------------------------
@@ -191,19 +191,15 @@ def test_rail_is_compressed_and_single_line(app, shell) -> None:
     assert item.height() < 50
 
 
-def test_rail_has_four_nav_items(app, shell) -> None:
-    """导航栏四页齐在: 光束质量 / 迁移学习闭环整形 / SLM 动态整形 / 目标保持。
-
-    页 3 的短标签在 2026-11-22 由「实测闭环」改为「目标保持」: 该页现在以
-    ``ClosedLoopConfig(mode="hold")`` 全程锁定同一个固定 CCD 目标, 旧标签
-    「实测闭环」不再描述它的语义。
-    """
+def test_rail_has_five_nav_items(app, shell) -> None:
+    """导航栏五页齐在: 光束质量 / 迁移学习闭环整形 / SLM 动态整形 / 实测闭环动态整形 / 持续整形。"""
     from ao_shaping.gui.ccd.beam_quality.shell import _NAV_ITEMS
 
-    assert len(_NAV_ITEMS) == 4
-    assert len(shell._rail._items) == 4
+    assert len(_NAV_ITEMS) == 5
+    assert len(shell._rail._items) == 5
     assert shell._rail._items[2].accessibleName() == "SLM动态整形"
-    assert shell._rail._items[3]._title.text() == "目标保持"
+    assert shell._rail._items[3]._title.text() == "实测闭环"
+    assert shell._rail._items[4]._title.text() == "持续整形"
 
 
 def test_rail_labels_fit_without_clipping(app, shell) -> None:
@@ -253,7 +249,7 @@ def test_static_shaping_page_stays_cached(app, shell) -> None:
 
 
 def test_closed_loop_page_is_lazy_and_switches(app, shell) -> None:
-    """页 3 (CCD 闭环目标保持) 惰性创建: 冷启动不建, 点到才实例化并成为当前页。"""
+    """页 3 (实测闭环动态整形) 惰性创建: 冷启动不建, 点到才实例化并成为当前页。"""
     assert shell._closed_loop_page is None  # 冷启动不建闭环页
     _click_item(shell, 3, app)
     app.processEvents()
