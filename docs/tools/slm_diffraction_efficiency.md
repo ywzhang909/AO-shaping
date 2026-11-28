@@ -72,3 +72,27 @@ CLI 入口：`python -m ao_shaping.tools.slm.calibration.diffraction_efficiency 
 - `analyze` 对已保存的扫描 CSV 重新拟合（离线，不碰硬件），用于复算与门禁复核。
 - 产物（CSV/JSON/PNG）由 `artifacts.py` 写盘；数字孪生非理想性分析见
   `report/slm/diffraction_efficiency/sim_nonideality_20261022.md`。
+
+## 6. 效率口径声明（2026-11-28 生效）
+
+> **⚠️ 旧口径已弃用，禁止跨口径换算**
+
+本工具链输出的效率指标统一为 **η = E_blaze / F0**，定义如下：
+
+- **F0**（`baseline_zero_window_counts`）：平相位帧的零级窗口暗减积分——即「可转移走的能量池」。
+- **E_blaze**：闪耀帧闪耀级（`--gray-max` 那一侧）窗口的暗减积分。
+- **η**：从平相位 0 级能转移走的能量份额。
+
+**禁止行为**：
+
+- 不得使用旧口径「三级能量之和」作为分母（`lobe.ratios[blaze_order]` 仅作诊断，不参与效率计算）。
+- 不得把旧口径数值（如 0.3978）换算成新口径（0.1927），两者物理意义不同，不能相除或等效。
+- 报告和脚本中必须同时输出 F0 与 E_blaze 原始值，以及饱和状态（`saturated` / `peak_fraction`），供交叉验证。
+
+**实现位置**：
+
+- `src/ao_shaping/gui/slm/closed_loop_shaping.py::load_slm_diffraction_efficiency()` — 强制 F0 分母。
+- `src/ao_shaping/tools/slm/calibration/diffraction_efficiency/probe.py` — 产出 F0、E_blaze、饱和统计。
+- `src/ao_shaping/tools/slm/calibration/diffraction_efficiency/efficiency_provenance.py::efficiency_report_from_summary()` — 把探针 summary 展开成含 `F0_counts`、`E_blaze_counts`、`qualified` 与饱和统计的统一报告字段；自报 η 与复算不一致时直接报错。
+- `tests/ao_shaping/gui/slm/test_closed_loop_efficiency_report.py` — 18+ 测试锁定此口径。
+- `tests/ao_shaping/tools/slm/test_efficiency_provenance.py` — 锁定原始计数、饱和状态与禁止跨口径。
