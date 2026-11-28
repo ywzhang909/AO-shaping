@@ -56,7 +56,7 @@
 - 实测数值：`F0=336358.86`（sd 10340.77）；`eta_d` 四轮 0.6610/0.6287/0.6042/0.6422，均值 **0.6340**；`eta_s` 四轮 0.3138/0.3003/0.3049/0.3082，均值 **0.3068**，即方框口径「目标框内多了约 103240 灰度（F0 的 30.7%）」；`mean_d=-0.3272`、`ci95=[-0.3425,-0.3080]`；圆盘口径「零级被搬走」R0=48 均值 **50.2%**（不是效率，不与 `eta_s` 相减或相除）；落点实测 row/col **868/1227**（预测 869.35/1228.45，偏差 1.4 px）；`carrier.period_panel_px=31.99991`（预注册 32.0，一致）。
 - 背景判定：离轴窗平场像素残差（image−dark，未截零）均值 0.04–0.81 counts、std≈1、max 3–5.5 counts；S0 随全局 DC 基底漂移（离轴窗 −500 行远场块约 1.4k counts 基本恒定），故 S0 是**传感器 DC/噪声底**而非真实杂光。整形帧离轴窗 S=105490 counts，`S/S0=41.6`、`S/N=124`，S0 对 `eta_s` 的影响约 ±0.25 pp。
 - 判定结论：**物理上目标框内确实多了能量**（离轴目标窗实测信号为背景的 41.6 倍，`eta_s`=30.7%），但预注册 `s0_background` 门禁未过，**正式判定保持 `undeterminable`，门禁不放宽、不登记为合格效率**。
-- 证据图：`report/shape_trials/energy_utilization_20261126/figures/fig_offaxis_20261128_farfield.png`（平/整形/闪耀远场 + 离轴窗 zoom + S0/S 对比）、`.../fig_offaxis_20261128_background.png`（S0 随 DC 基底、残差分布、`eta_s` 对 S0 敏感性）。
+- 证据图：`docs/beam_shaping/energy_utilization_20261126/figures/fig_offaxis_20261128_farfield.png`（平/整形/闪耀远场 + 离轴窗 zoom + S0/S 对比）、`.../fig_offaxis_20261128_background.png`（S0 随 DC 基底、残差分布、`eta_s` 对 S0 敏感性）。
 - 改进（算法）：分析器 `audit_hashes_and_device` 的平场身份改为 blank-phase（全零相位）核对，修正原来错把 journal 平场哈希与 `base_phase` 比对的口径；`load_prereg` 新增 `carrier_measured`，从 `derived−base` 反解载频周期单独核对，`blaze_period_panel_px` 只与冻结历史值对齐；离轴 `S0` 与 `s0_background` 沿用 `np.clip(image-dark,0,None)` 与 v1 同源。
 - 改进（实验流程）：采集前冻结 `delta_rc`/ROI/门禁，`--settle-s 0.2` 统一；分析只读 `--dir`、写独立 `--out`，输入目录前后清单哈希核对；自检 35 PASS（含误 hash/缺暗帧/越界/SD/漂移/S0 背景）；正式门禁不放宽。
 - 未提交：本轮交付物（PPT 生成源码、md §10、`artifacts/data.json`、两张证据图、本记录）均未 `git add`/`git commit`；共享工作树并发，提交须按 `git diff -U0 HEAD` 拆 hunk、逐路径 add。
