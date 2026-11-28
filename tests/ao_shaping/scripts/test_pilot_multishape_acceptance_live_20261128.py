@@ -189,6 +189,54 @@ def test_judge_run_reports_seed_final_and_cv_gain(tmp_path: Path) -> None:
     assert square["final"]["clipped_px"] == 0
 
 
+def _capture_u16(run: Path, label: str, value: int) -> str:
+    target = _target()
+    raw = np.where(target > 0.5, value, 10).astype(np.uint16)[None, ...]
+    name = f"capture_{label}.npz"
+    np.savez_compressed(
+        run / name,
+        raw_frames=raw,
+        camera_xy=_xy(),
+        target=target,
+        core=binary_erosion(target > 0.5, iterations=2),
+    )
+    return name
+
+
+def test_judge_run_uses_recorded_full_scale(tmp_path: Path) -> None:
+    """2026-11-28 pilot 复盘：不传 ``--full-scale`` 时不许按 65535 猜。
+
+    12-bit 帧装在 uint16 容器里，按时 65535 猜会漏掉真正的饱和；manifest 里
+    采集端写下的 ``full_scale=4095`` 才是这一层的满量程。
+    """
+    rows = [
+        {
+            "file": _capture_u16(tmp_path, "square_seed", 3000),
+            "label": "square_seed",
+            "metrics": {},
+            "full_scale": 4095.0,
+        },
+        {
+            "file": _capture_u16(tmp_path, "square_final", 5000),
+            "label": "square_final",
+            "metrics": {},
+            "full_scale": 4095.0,
+        },
+    ]
+    (tmp_path / "manifest.json").write_text(json.dumps(rows), encoding="utf-8")
+
+    report = live._judge_run(tmp_path, full_scale=None)
+    square = report["per_shape"]["square"]
+    assert square["seed"]["clipped_px"] == 0
+    assert square["final"]["clipped_px"] == 36
+    assert report["reachability"]["square"]["no_clipping"] is False
+
+    # CLI 显式给定满量程时仍然以 CLI 为准。
+    overridden = live._judge_run(tmp_path, full_scale=65535.0)
+    assert overridden["per_shape"]["square"]["final"]["clipped_px"] == 0
+    assert overridden["reachability"]["square"]["no_clipping"] is True
+
+
 def test_judge_run_marks_incomplete_shape(tmp_path: Path) -> None:
     run = _write_run(tmp_path, shapes=("square",))
     # 只保留 square 的 seed 行，模拟采集中断。

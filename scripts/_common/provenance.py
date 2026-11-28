@@ -86,7 +86,30 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
-
+    "report/shape_trials/pilot_multishape_20261128/pilot_multishape_20261128.md": ReportProvenance(
+        script="scripts/slm/make_pilot_multishape_figures_20261128.py",
+        command=(
+            "python scripts/slm/make_pilot_multishape_figures_20261128.py "
+            "--run data/debug/slm_transfer/pilot_multishape_20261128_4shapes "
+            "--out report/shape_trials/pilot_multishape_20261128/figures"
+        ),
+        environment=(
+            "实测（SLM #1 + Daheng MER2-507-23GM NIR 12-bit，2026-11-28T10:19Z，"
+            "曝光固定 0.2 ms，零饱和）；复盘与配图离线只读 run 目录，不占用设备"
+        ),
+        note=(
+            "pilot 多形状 run 图文复盘（4 形状 × 2 块 × 5 步）：8 条接受记录全为"
+            " model_only、四形状 cv_gain 全负（−0.19%/−3.12%/−1.80%/−3.60%）⇒"
+            "模型侧指标不能当验收判据，参考线（pearson≥0.85/ee_roi≥0.70/cv≤0.30）"
+            "继续保持草案、不冻结；离线可微优化 --accept-every 1 自平面相位 46–99 步"
+            "追平闭环参照 cv（4/4）。未改算法、权重与 cap。"
+        ),
+        extra_scripts=(
+            "scripts/slm/analyze_pilot_run_20261128.py",
+            "scripts/slm/pilot_multishape_acceptance_live_20261128.py",
+            "scripts/slm/offline_diffopt_from_plane_20261128.py",
+        ),
+    ),
     "report/shape_trials/joint_refit_20261128/summary.md": ReportProvenance(
         script="scripts/slm/joint_refit_20261128.py",
         command="python scripts/slm/joint_refit_20261128.py",
@@ -138,7 +161,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/capture_missing_data_unified_20261127.py",
         ),
     ),
-
     "report/shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md": ReportProvenance(
         script=HANDWRITTEN,
         environment=(
@@ -171,9 +193,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "读取/提取主导（85.8%），write_screen_rms=0.136 px，drift=0.254 px 不材料。"
             "前序 commit aca0b987 / 540aeb83；判读产物与报告 cb2ac1da，回填 33639637。S1 维持 BLOCKED。"
         ),
-        extra_scripts=(
-            "scripts/slm/s1f_jitter_attribution_capture_20261127.py",
-        ),
+        extra_scripts=("scripts/slm/s1f_jitter_attribution_capture_20261127.py",),
     ),
     "report/shape_trials/s1f_jitter_attribution_20261127/s1f_jitter_attribution_prep_20261127.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -399,9 +419,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "（data/debug/slm_transfer/anchored_m3_20261116 / anchored_m3_rs15_20261116）与"
             " M3 frozen_parameters.json、20261112 方向诊断、20261107 锚定闭环报告。人工撰写。"
         ),
-        extra_scripts=(
-            "scripts/slm/shape_transition_timing_20261106.py",
-        ),
+        extra_scripts=("scripts/slm/shape_transition_timing_20261106.py",),
     ),
     "report/shape_trials/model_direction_hw_20261117/model_direction_hw_20261117.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -569,9 +587,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "单步 7–51 ms、K=8 相对 K=1 为 2.45–4.53×（次线性）；含端到端 301 s I/O 主导口径"
             "对比与 K=1 逐位一致证据。与 candidate_parallelism_20261117（另一模块）区分。人工撰写。"
         ),
-        extra_scripts=(
-            "scripts/slm/transfer_candidates_gpu_bench_20261117.py",
-        ),
+        extra_scripts=("scripts/slm/transfer_candidates_gpu_bench_20261117.py",),
     ),
     "report/shape_trials/model_optim_efficiency_20261116/model_optim_efficiency_20261116.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -700,13 +716,17 @@ REPORTS: dict[str, ReportProvenance] = {
     ),
     "report/shape_trials/transfer_uncertainty/transfer_uncertainty_20261104.md": ReportProvenance(
         "scripts/slm/transfer_uncertainty_experiment.py",
-        command=("python scripts/slm/transfer_uncertainty_experiment.py "
-                 "--root data/debug/transfer_uncertainty_20261104 "
-                 "--render-only"),
+        command=(
+            "python scripts/slm/transfer_uncertainty_experiment.py "
+            "--root data/debug/transfer_uncertainty_20261104 "
+            "--render-only"
+        ),
         environment="硬件：1064 nm Santec SLM + Daheng CCD；拟合使用 CUDA",
-        note=("先使用生产 capture --grid 128 --count 24 --frames 3 --seed 110421 "
-              "--save-dataset 采集 capture/，再以 --execute 完成选样采集；"
-              "离线渲染用 --render-only，不触碰设备。"),
+        note=(
+            "先使用生产 capture --grid 128 --count 24 --frames 3 --seed 110421 "
+            "--save-dataset 采集 capture/，再以 --execute 完成选样采集；"
+            "离线渲染用 --render-only，不触碰设备。"
+        ),
     ),
     "report/shape_trials/experience_review/shaping_experience_20261103.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -3224,9 +3244,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "无一能同时复现实测的功率与半高像素数；Q3 反解表明实测光斑隐含有效照明口径 ~363 px，与冻结包络 (352, 133) px 同量级，"
             "即问题不在口径量级，而在照明包络→远场的形态映射。数字全部由脚本读取 diagnostic.json 渲染。"
         ),
-        extra_scripts=(
-            "scripts/slm/square_1000_model_diagnostic_20261030.py",
-        ),
+        extra_scripts=("scripts/slm/square_1000_model_diagnostic_20261030.py",),
     ),
     "report/shape_trials/issue235_model_fill_diagnostic_20261117/summary.md": ReportProvenance(
         script="scripts/slm/issue235_model_fill_diagnostic_20261117.py",
@@ -3240,9 +3258,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "#235 诊断报告的可读摘要（脚本自动生成）：Q1–Q3 结论要点与关键数字，"
             "数字全部来自同目录 diagnostic.json。与正式报告 issue235_model_fill_diagnostic_20261117.md 同源。"
         ),
-        extra_scripts=(
-            "scripts/slm/square_1000_model_diagnostic_20261030.py",
-        ),
+        extra_scripts=("scripts/slm/square_1000_model_diagnostic_20261030.py",),
     ),
     "report/shape_trials/speed_decouple_capture_20261120.md": ReportProvenance(
         script=HANDWRITTEN,

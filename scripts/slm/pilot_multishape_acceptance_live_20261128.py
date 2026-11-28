@@ -207,6 +207,19 @@ def _champion_best_cv(run: Path, shape: str) -> float | None:
     return float(value) if isinstance(value, (int, float)) else None
 
 
+def _row_full_scale(row: dict[str, Any], fallback: float | None) -> float | None:
+    """逐行解析饱和满量程：CLI 优先，其次用采集时记进 manifest 的那一份。
+
+    2026-11-28 pilot 复盘发现：不传 ``--full-scale`` 时探针只能按帧最大值猜，
+    12-bit 装在 uint16 容器里会被猜成 65535，于是 ``clipped_px`` 恒为 0。
+    manifest 里本来就有采集端写下的 ``full_scale``（本 run 为 4095），用它最诚实。
+    """
+    if fallback is not None:
+        return float(fallback)
+    recorded = row.get("full_scale")
+    return float(recorded) if isinstance(recorded, (int, float)) else None
+
+
 def _judge_run(run: Path, full_scale: float | None) -> dict[str, Any]:
     """用离线探针判读一次运行，输出 seed/final 对照。"""
     probe = _load_probe()
@@ -215,7 +228,7 @@ def _judge_run(run: Path, full_scale: float | None) -> dict[str, Any]:
         raise FileNotFoundError(f"运行目录缺 manifest.json：{run}")
 
     rows = [
-        probe._probe_row(run, row, full_scale)
+        probe._probe_row(run, row, _row_full_scale(row, full_scale))
         for row in _load_json_rows(manifest)
         if probe._shape_of(str(row.get("label", ""))) is not None
     ]
