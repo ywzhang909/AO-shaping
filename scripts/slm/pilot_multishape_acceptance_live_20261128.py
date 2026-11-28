@@ -46,6 +46,7 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
 HARDWARE_WRAPPER = HERE / "validate_transfer_shapes_hardware.py"
 PROBE_SCRIPT = HERE / "pilot_multishape_acceptance_probe_20261128.py"
+ANALYZE_SCRIPT = HERE / "analyze_pilot_run_20261128.py"
 
 PILOT_SHAPES = ("square", "triangle", "circle", "star")
 CHAMPION_NAME = "{shape}_champion.json"
@@ -85,6 +86,21 @@ def _with_default_bit_depth(forwarded: list[str]) -> list[str]:
     return ["--bit-depth", "12", *forwarded]
 
 
+def _with_default_recording(forwarded: list[str]) -> list[str]:
+    """默认打开逐形状/逐块/逐迭代记录（``validate.py`` 的两个开关）。
+
+    ``--dump-history`` 写 ``history/<shape>.jsonl``（每步 ``gradient_norm`` /
+    ``increment_rms`` / ``phase_rms`` 等 ``terms``），``--timing-out`` 写
+    ``timing.jsonl``（每形状迭代数、墙钟、末态 ``model_cv``）。2026-11-28 的
+    pilot 没传这两个开关，事后只能靠 ``iterations.pkl`` 反推时间线。
+    """
+    out = list(forwarded)
+    for flag in ("--dump-history", "--timing-out"):
+        if flag not in out:
+            out.append(flag)
+    return out
+
+
 def _build_wrapper_command(
     checkpoint: Path, out: Path, shapes: list[str], forwarded: list[str]
 ) -> list[str]:
@@ -100,8 +116,24 @@ def _build_wrapper_command(
         "--shapes",
         *shapes,
     ]
-    cmd.extend(_with_default_bit_depth(forwarded))
+    cmd.extend(_with_default_bit_depth(_with_default_recording(forwarded)))
     return cmd
+
+
+def _run_offline_analysis(run_dir: Path, device: str | None = None) -> int:
+    """采集结束后立刻离线复盘（只读运行目录，不碰设备）。
+
+    产出 ``<run>/offline_analysis.json``：前向模型 vs 实测逐标签比对 + 各阶段
+    墙钟 + 逐迭代模型侧 cv / ee_roi / target_pearson。失败不算采集失败。
+    """
+    if not ANALYZE_SCRIPT.is_file():
+        print(f"跳过离线复盘：找不到 {ANALYZE_SCRIPT}", file=sys.stderr)
+        return 1
+    cmd = [sys.executable, str(ANALYZE_SCRIPT), "--run", str(run_dir)]
+    if device:
+        cmd.extend(["--device", device])
+    proc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False)
+    return proc.returncode
 
 
 def _preflight(
@@ -347,6 +379,16 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="其余参数原样转发给 validate_transfer_shapes.py。",
     )
+    parser.add_argument(
+        "--skip-analysis",
+        action="store_true",
+        help="采集后不跑离线复盘（默认跑：写 offline_analysis.json 并打印阶段时间线）。",
+    )
+    parser.add_argument(
+        "--device",
+        default=None,
+        help="离线复盘用的设备（cpu / cuda / auto；默认 auto）。",
+    )
     args = parser.parse_args(argv)
 
     if args.from_run is not None:
@@ -354,6 +396,8 @@ def main(argv: list[str] | None = None) -> int:
         _print_report(report)
         target = args.report or (args.from_run / "pilot_report.json")
         _write(report, target)
+        if not args.skip_analysis:
+            _run_offline_analysis(args.from_run, args.device)
         return 0
 
     problems = _preflight(args.checkpoint, args.out, args.shapes, args.forward)
@@ -404,6 +448,14 @@ def main(argv: list[str] | None = None) -> int:
     report = _judge_run(args.out, args.full_scale)
     _print_report(report)
     _write(report, args.report or (args.out / "pilot_report.json"))
+    if not args.skip_analysis:
+        analysis_code = _run_offline_analysis(args.out, args.device)
+        if analysis_code != 0:
+            print(
+                f"离线复盘失败（exit {analysis_code}），采集数据完整，可稍后重跑 "
+                f"{ANALYZE_SCRIPT.name} --run {args.out}",
+                file=sys.stderr,
+            )
 
     lock = args.out / "device_lock.json"
     print(

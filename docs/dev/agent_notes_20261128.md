@@ -81,4 +81,38 @@
 - 关键归因：本 run 的接受判据是 **`model_only`**（`--ccd-check` 未开、非 abba），即相位更新只按模型 loss 接受、无 CCD 验证；结果 4/4 形状真实 CV 反而变差 → 直接证据表明「模型 accepted ≠ 光学变好」，这正是 P1 曝光/CCD 验收门禁要解决的点，也是「前向模型需重拟合」的现场证据。
 - 结论：流程本身跑通（探测 ok → 采集零饱和 → 设备正常释放），**pilot 仍产不出可接受分布**；在修好前向模型与 CCD 验收门禁之前，阈值无可冻结对象。
 
+## 离线复盘三项（未开设备，18:30–19:05）
+
+### 1) 前向模型 vs 实测（`scripts/slm/analyze_pilot_run_20261128.py`）
+
+- 口径：取 run 目录已落盘的 `capture_*.npz`（`model_phase` 384 网格、`raw_frames` 3 帧、`camera_xy`），把 `model_phase` 重过 `FrozenDefocusForward.predict`，实测帧按 `camera_xy` 取样，两侧同一 `ShapeObjective` 比 `image_metrics`。不重跑采集。
+- 指标对账（seed/final 八条）：`target_pearson` 模型 0.916–0.960 / 实测 0.563–0.754；`cv` 模型 0.098–0.202 / 实测 0.576–1.245；`ee_roi` 模型 0.099–0.126 / 实测 0.260–0.328；整窗图相关（模型预测 vs 实测）0.595–0.822。
+- 峰位：模型与实测峰值差 2–26 px（`square_final` 行/列差 (−26, +4)），而互相关整体位移只有 −6…+4 px ⇒ 全局质心对齐、**峰位错开**。
+- 峰值盘（圆心取各图自身峰值，不是 0 级落点）：20 px 内含能量 实测 0.445–0.640 / 模型 0.179–0.546 ⇒ 模型把能量摊得比实际更开（square / circle 尤甚）。
+- 裁定：**该 checkpoint 不能当验收判据**。模型侧 `cv` 好一个量级（0.14 vs 1.24）而 `ee_roi` 反而更低，两个方向同时错 ⇒ 不是尺度/曝光口径问题，是**形状映射错**（与 B 线 `y` 映射 +37～+60 px 偏差同源）。这与本 run 8/8 条 `model_only` 接受、真实 `cv` 变差互为印证。
+- 改进（算法）：无（本轮只读，未改模型与指标代码）。
+- 改进（实验流程）：把「模型 vs 实测」变成每次 run 的例行动作，来源是落盘相位而非重采；`--skip-consistency` / `--skip-iterations` 可拆开跑。产物 `data/debug/slm_transfer/pilot_multishape_20261128_4shapes/offline_analysis.json`（不入库）。
+
+### 2) 采集脚本补记录（阶段时间 / 迭代次数 / 逐迭代指标）
+
+- `scripts/slm/pilot_multishape_acceptance_live_20261128.py`：外壳命令默认注入 `--dump-history` + `--timing-out`（`_with_default_recording`，调用方显式给过则不重复）；采集返回后自动跑离线复盘（`_run_offline_analysis`），未通过前置自检的空跑路径不受影响；新增 `--skip-analysis` / `--device`。复盘失败只报错，不改采集退出码。
+- 复核：`--from-run <run>` 纯离线重跑 exit 0（报告重写到临时路径，不覆盖原 `pilot_report.json`）；pilot 单测 15 项全过（新增默认注入 2 项、缺脚本返回 1 项），`ruff format` / `ruff check` 干净。
+- 本 run 的时间账（可复算）：4 形状 × 10 次迭代，迭代合计 0.20–0.70 s / 形状、中位 0.020–0.036 s / 步；总墙钟 174.1 s、24 帧（4 形状 × seed/final × 3 帧）⇒ 单帧 ~7.25 s。**优化器占不到 1%，降时只能从帧数/曝光/settle 下手**（与 `offline_capture_timing_validation_20261128.py` 的 3→2 帧结论同向，本记录不改默认值）。
+- 改进（算法）：无。改进（实验流程）：下一轮 run 自带 `history/<shape>.jsonl`（逐步 `gradient_norm` / `increment_rms` / `phase_rms`）、`timing.jsonl`（每形状迭代数、墙钟、末态 `model_cv`）与 `offline_analysis.json`（逐 capture 帧时间戳 + 各阶段时间线 + 逐迭代模型侧 `cv` / `ee_roi` / `target_pearson`），不必再事后补算。
+
+### 3) 从平面相位起跑的可微优化（200 iter 能不能追平）
+
+- 脚本 `scripts/slm/offline_diffopt_from_plane_20261128.py`（`--start plane|gs`、`--accept-every N`、`--iters` / `--lr` / `--cap`），纯离线模型优化，不碰相机与 SLM；权重与闭环同源（`ShapeObjective` shape 模式、`phase_lr=0.30`、`phase_rms_cap=0.20`）。
+- 反例（`--accept-every 0`，即闭环现状）：200 步后 `cv` 3.66→3.70、`phase_rms` 0.239→0.19 —— `step_rms_cap` 限的是 `delta − accepted`（`_project_increment`），不 accept 就永久卡在 cap 内，**这不是「优化器不会优化」**。
+- 正例（`--accept-every 1`，每步重新基准）：追平闭环参照 `cv`（0.088–0.153）所需迭代数 star 46 / circle 66 / triangle 75 / square 99；200 步末 `cv` 0.063–0.083、`target_pearson` 0.907–0.969、`ee_roi` 0.098–0.123。
+- 对照（`--start gs --accept-every 1`）：追平参照只要 7–20 步，但 200 步末 `cv` 0.080–0.104，square / triangle / circle **三个形状反而比平面起跑差** ⇒ GS 初相是局部盆地。
+- 对照（`--accept-every 10`）：200 步只够 20 次重新基准，square 0.137（参照 0.139，勉强）、triangle / circle 未达参照 ⇒ **accept 粒度比迭代预算更关键**。
+- 结论：**能**。200 iter 从平面相位起跑不只追平，还超过本轮闭环的模型侧质量；前提是每步 accept 重新基准 RMS cap，200 步预算够用（最慢的 square 99 步）。
+- 但 `ee_roi` 在所有 arm 都停在 0.098–0.126（起点 0.11–0.13，还略降），预注册门禁是 ≥0.70。目标函数里 energy 权重 2.0 却拉不动该项 ⇒ **门禁指标与目标函数不一致**，这是阈值不可冻结的又一条原因；且在前向模型修好前，模型侧 `ee` 本身也不可信（见本节 1）。
+- 改进（算法）：无（未改优化器）。改进（实验流程）：「平面起跑 + 每步 accept」列为下一轮候选默认，**等用户确认**；`accept_every` 与 `phase_rms_cap` 必须成对调，只调 cap 会得到第 1 条那种假阴性。
+
+### 4) 设备与提交
+
+- 设备：本轮全程未占用 SLM #1、大恒 cam 0、激光或相机窗口；只用离线 CUDA 前向（3 arm × 4 形状 × 200 步）。
+- 改动路径：`scripts/slm/analyze_pilot_run_20261128.py`（新建）、`scripts/slm/offline_diffopt_from_plane_20261128.py`（新建）、`scripts/slm/pilot_multishape_acceptance_live_20261128.py`（定点 hunk）、`tests/ao_shaping/scripts/test_pilot_multishape_acceptance_live_20261128.py`（定点 hunk）、本文与 `fix_priority_plan_20261128.md`。
 

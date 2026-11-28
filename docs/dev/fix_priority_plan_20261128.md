@@ -59,6 +59,10 @@
   （+ 10 测试）。只调已有加锁外壳（`--wait-until-idle --execute`），判读走离线探针。
 - ⏳ 代码侧「`ShapeObjective` 接收预计算 `(box, core)`」**本轮未做**：该文件正被其他车道
   修改，避免冲突；且已确认掩膜口径本身是一致的，此改动只省一次腐蚀，不是正确性问题。
+- ⚠ 阈值仍不可冻结的两条新证据（离线，见 `agent_notes_20261128.md` 离线复盘三项）：
+  ① 该 checkpoint 的模型侧 `cv` 比实测好一个量级（0.10–0.20 vs 0.58–1.25），且峰位差
+  2–26 px ⇒ 模型不能当验收判据；② 目标函数里 `energy` 权重 2.0 拉不动 `ee_roi`
+  （所有 arm 停在 0.10–0.13，预注册门禁 ≥0.70）⇒ 门禁指标与目标函数不一致。
 
 ---
 
@@ -116,6 +120,9 @@
 | 7 | 报告模板饱和列检查 | `report/shape_trials/energy_utilization_20261126.md` | ✅ 已有饱和/资格列（探针表 §4） |
 | 8 | 多形状 pilot 离线探针 + 单测 | `scripts/slm/pilot_multishape_acceptance_probe_20261128.py`、`tests/ao_shaping/scripts/test_pilot_multishape_acceptance_probe_20261128.py`（新建） | ✅ 10 测试通过；真实运行口径对账差 8.44e-04 |
 | 9 | 多形状 pilot 上机驱动 + 单测 | `scripts/slm/pilot_multishape_acceptance_live_20261128.py`、`tests/ao_shaping/scripts/test_pilot_multishape_acceptance_live_20261128.py`（新建） | ✅ 10 测试通过；空跑自检 + 外壳命令构造已验证，**未上机** |
+| 10 | pilot 离线复盘（前向模型 vs 实测 + 阶段时间线 + 逐迭代指标） | `scripts/slm/analyze_pilot_run_20261128.py`（新建） | ✅ 真实 run 复算：图相关 0.595–0.822、模型 cv 0.10–0.20 vs 实测 0.58–1.25 ⇒ 该 checkpoint 不能当验收判据 |
+| 11 | 采集脚本补记录（默认 `--dump-history --timing-out` + 采后自动复盘） | `scripts/slm/pilot_multishape_acceptance_live_20261128.py`、同名单测 | ✅ 15 测试通过；`--from-run` 离线重跑 exit 0 |
+| 12 | 平面相位起跑 200 iter 可微优化验证 | `scripts/slm/offline_diffopt_from_plane_20261128.py`（新建） | ✅ `--accept-every 1` 下 46–99 步追平闭环参照 cv，200 步末 0.063–0.083；不 accept 则被 RMS cap 卡死（假阴性） |
 
 ---
 

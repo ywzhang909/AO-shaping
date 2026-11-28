@@ -101,7 +101,7 @@ def test_build_wrapper_command_forwards_extra_options(tmp_path: Path) -> None:
         "square",
         "star",
     ]
-    assert cmd[-2:] == ["--bit-depth", "12"]
+    assert cmd[cmd.index("--bit-depth") + 1] == "12"
 
 
 def test_build_wrapper_command_defaults_to_twelve_bit(tmp_path: Path) -> None:
@@ -111,6 +111,31 @@ def test_build_wrapper_command_defaults_to_twelve_bit(tmp_path: Path) -> None:
     )
     assert cmd[cmd.index("--bit-depth") + 1] == "12"
     assert cmd.count("--bit-depth") == 1
+
+
+def test_build_wrapper_command_defaults_to_recording(tmp_path: Path) -> None:
+    """采集脚本必须默认落逐迭代历史与阶段计时（2026-11-28 pilot 漏传只能事后反推）。"""
+    cmd = live._build_wrapper_command(
+        tmp_path / "frozen_parameters.json", tmp_path / "run", ["square"], []
+    )
+    assert cmd.count("--dump-history") == 1
+    assert cmd.count("--timing-out") == 1
+    # 调用方显式给过就不重复注入
+    explicit = live._build_wrapper_command(
+        tmp_path / "frozen_parameters.json",
+        tmp_path / "run",
+        ["square"],
+        ["--timing-out"],
+    )
+    assert explicit.count("--timing-out") == 1
+    assert explicit.count("--dump-history") == 1
+
+
+def test_offline_analysis_reports_missing_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live, "ANALYZE_SCRIPT", tmp_path / "nope.py")
+    assert live._run_offline_analysis(tmp_path / "run") == 1
 
 
 def test_preflight_requires_zero_xy(tmp_path: Path) -> None:
