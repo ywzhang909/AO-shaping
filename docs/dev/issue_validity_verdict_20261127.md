@@ -386,7 +386,8 @@ cols=(480,960,1440)，π 凸起（2π 灰度 993）。串扰耦合比的理想�
 ### 7.6 reconcile 与下一轮放行
 
 - **#247**：内存槽排除（§7.1）；A 映射按实验窗口冻结 + 窗口内 ramp_x 轴路由断言（行向、pitch≈59 px）。
-  面板旋转 / 寻址态只读入口 SDK 不存在，根因读取走官方软件 / 厂商支持。
+  面板寻址态**可只读**（§7.7 修正本条旧结论：不存在的只是四个自造函数名，不是寻址态本身）；
+  根因判定改为「寻址态 fingerprint 跨会话逐位对照」。
 - **#234 / #236**：方向门、强度门可评估（§7.3），可进入 §6.4 局部 k 扫描的实验设计；
   该窗口采集前必须先过 §7.1 的轴路由断言。
 - **#238**：维持「有效、收益未证明、仍不可定标」；下一次串扰窗口按 §7.5 缺口清单重设计。
@@ -394,4 +395,57 @@ cols=(480,960,1440)，π 凸起（2π 灰度 993）。串扰耦合比的理想�
 - 本轮全部结论为判据数据与可评估性结论；无算法收益，无新增关闭 issue。
 - 溯源：4 份新报告已登记 `scripts/_common/provenance.py::REPORTS`，主生成脚本均位于 `scripts/slm/`；
   `sync_report_provenance.py --check` = clean。
+
+### 7.7 SDK 只读面盘点：寻址态可读（修正 §7.6 旧结论）
+
+对 `libs/santec_slm/SLMFunc.dll` 逐符号 `getattr` 探测，与文档 `docs/slm-200/dev.md`
+（SS-19-0719-05 Ver.2.5）§2 / §3.2 对照：
+
+| 探测集合 | 结果 |
+|---|---|
+| 文档列出的 `SLM_Disp_*` + `SLM_Ctrl_*` | **60/60 导出存在** |
+| 先前脚本猜测的 `SLM_Ctrl_ReadPanelInfo` / `ReadRotation` / `ReadAddressing` / `ReadDisplayMode` | **0/4 存在** |
+
+⇒ 旧结论「SDK 无只读入口」只对这四个**自造函数名**成立；面板**寻址态**本身有完整只读入口。
+
+| 寻址/状态字段 | 入口（文档章节） | 语义 |
+|---|---|---|
+| 显示表 → 内存槽映射 | §3.2.17 `SLM_Ctrl_ReadMS` | table 1–128，逐表读出所指向的内存槽 |
+| 显示表有效范围 | §3.2.19 `SLM_Ctrl_ReadMR` | 起始 / 结束 table |
+| 帧间隔 | §3.2.23 `SLM_Ctrl_ReadMW` | 0–120 帧 |
+| 显示顺序 | §3.2.33 `SLM_Ctrl_ReadTC` | 0 降序 / 1 升序（触发显示序列方向） |
+| 当前显示槽 | §3.2.25 `SLM_Ctrl_ReadDS` | 上轮已采（=15） |
+| 视频 / 内存模式 | §3.2.3 `SLM_Ctrl_ReadVI` | 0 内存 / 1 DVI，上轮已采（=0） |
+| 灰度标度 | §3.2.8 `SLM_Ctrl_ReadGS` | 0–1023 |
+| 波长 / 相位 | §3.2.5 `SLM_Ctrl_ReadWL` | 上轮 `[1064, 993]` |
+| 板级身份 / 版本 | §3.2.41–48 `ReadSDO/SD/SO/PN/VR/PS/LS` | 驱动板/选板 ID、显示名（EDID）、版本、12 位产品序列号、LCOS 序列号 |
+| 健康 / 温度 | §3.2.35–40 `ReadT/TD/TO/EDO/ED/EO` | 出参 `INT32*`、值 ×10；驱动板 bit3 = `Video signal error (No signal)` |
+| 触发态 | §3.2.29 / §3.2.31 `ReadTI/ReadTM` | 触发输入 / 输出开关 |
+
+两处文档与驱动绑定的差异已核实：
+
+1. `ReadT/TD/TO` 出参是 `INT32*`（℃×10），驱动绑定为 `LPDWORD`（同宽，可读）；上轮
+   `ArgumentError` 的根因是**把 `c_float` 传给了指针参数**，不是绑定类型错。
+2. `_slm_win.py` 把 `SLM_Ctrl_ReadTM` 绑定了两次，第二个块 `argtypes=[DWORD, DWORD]`、
+   docstring 误写成 `WriteTC`，而真实存在的 `SLM_Ctrl_WriteTC`（§3.2.32）反而未绑定。
+   已改为 `ReadTM=[DWORD, LPDWORD]` + 新增 `WriteTC=[DWORD, DWORD]`。
+
+只读边界：`Santec.open()` 末尾会执行 `_set_memory_mode(video_mode)`（即 `SLM_Ctrl_WriteVI`，
+文档注明可能 40 s 响应），因此**不能经驱动类**做只读 dump。面板态 dump 直连 SDK：
+`SLM_Ctrl_Open` → `ReadSU` 轮询就绪 → 全部读取 → `SLM_Ctrl_Close`，不调用任何 `Write*`。
+
+判据意义（#247）：dump 产出 `fingerprint` = 寻址态 + 板级身份 + OS 显示拓扑（`dmDisplayOrientation`）
+的 sha256。跨会话逐位对照：
+
+- fingerprint **相同**而轴路由相反 ⇒ 根因不在 SDK 可读面（面板变体 / 机械安装 / 固件行为），
+  A 映射按窗口冻结 + 采集前 `ramp_x` 断言即为最终口径；
+- fingerprint **不同** ⇒ 直接指名改变项（表映射 / 顺序 / 模式 / 方向）。
+
+实现（2026-11-28，离线通过，硬件未运行）：`scripts/slm/panel_state_dump_20261128.py` +
+`scripts/_common/display_topology.py` + `tests/ao_shaping/scripts/test_panel_state_dump_20261128.py`；
+`_slm_win.py` 修正 `SLM_Ctrl_ReadTM`/`WriteTC` 绑定。只读守卫为源码 + AST 双层（禁止任何 `Write*` /
+`Disp_Data` / `Disp_GrayScale`，仅允许 `Read*` / `Disp_Info*` 与 `Open`/`Close`）。聚焦测试 22 passed、
+ruff 0 失败、dry-run/`--help` 退出 0、越界 `--max-table` 被拒。上机清单见
+`docs/dev/hw_window_20261128_panel_state_dump_prereg.md` §9。
+
 
