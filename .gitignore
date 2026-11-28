@@ -173,7 +173,11 @@ report/slm_pib_online*
 # the animated record of the Pearson-correlation runs and are the only visual
 # evidence for the `1 - Pearson` objective verdict, so they are reviewed in CI.
 report/shape_trials/device_abba_diagnosis*
-docs/beam_shaping*
+# 特定 PPT 产物不纳入版本库，留档用
+docs/beam_shaping/energy_utilization_20261126/energy_utilization_20261126.pptx
+docs/beam_shaping/energy_utilization_20261126/artifacts/make_pptx.js
+docs/beam_shaping/energy_utilization_20261126/artifacts/fix_pptx_open.py
+!docs/beam_shaping/energy_utilization_20261126/artifacts/lr_farfield_hw_metrics.csv
 docs/wfs/images/001_simulated_wfs.png
 docs/wfs/wfs_report.md
 
@@ -223,3 +227,4 @@ node_modules/
 
 tmp/*
 graphify*
+

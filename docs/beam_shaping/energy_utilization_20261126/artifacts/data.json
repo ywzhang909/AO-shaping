@@ -1,0 +1,100 @@
+{
+  "generated": "2026-11-26",
+  "source_of_truth": {
+    "history": "scripts/slm/analyze_diffraction_vs_shaping_utilization_20261126.py --json",
+    "probe": "data/diffraction_efficiency/probe_real_20261123_gate/summary.json",
+    "abba": "data/debug/slm_transfer/ab_session_20261124/ab_replay_square_retry2/summary.json"
+  },
+  "eta_definition": "eta = E_blaze / F0; F0 = flat-zero-window dark-subtracted counts; E_blaze = blaze-order window dark-subtracted counts",
+  "probes": [
+    {"name": "probe_real_20261121", "eta_pct": 1.63, "saturated": true, "qualified": null, "blaze_order": "minus_one", "zero_residual_pct": 76.0, "unaccounted_pct": 20.96},
+    {"name": "probe_real_20261121_0p1ms", "eta_pct": 0.0, "saturated": false, "qualified": null, "blaze_order": "plus_one", "zero_residual_pct": 28.58, "unaccounted_pct": 71.42},
+    {"name": "probe_real_20261123_gate", "eta_pct": 19.27, "saturated": false, "qualified": true, "blaze_order": "minus_one", "zero_residual_pct": 29.18, "unaccounted_pct": 51.54}
+  ],
+  "probe_axes": {
+    "note": "横坐标写探测实验参数而非日期；共同参数：SLM #1 / 1064 nm / Daheng CCD / 光栅周期 16 px / x 轴 / 灰度深度 993 / 减暗帧",
+    "probe_real_20261121": {"x": "P16 · 5.0 ms", "params": "5.0 ms 固定曝光 · 4 帧 · settle 0.4 s · 峰值 255 饱和"},
+    "probe_real_20261121_0p1ms": {"x": "P16 · 0.1 ms", "params": "0.1 ms 固定曝光 · 4 帧 · settle 0.4 s · ±1 级能量为 0"},
+    "probe_real_20261123_gate": {"x": "P16 · 0.02 ms(eff)", "params": "请求 0.1 ms / 自动曝光稳定到 0.02 ms · peak_target 0.45 · 3 帧 · settle 0.25 s · 唯一合格"}
+  },
+  "zero_order_refs": {
+    "device_floor_p32_pct": 3.03,
+    "device_floor_ramp993_pct": 4.16,
+    "probe_zero_residual_f0_pct": 29.18,
+    "pib_1800px_pct": 96.88,
+    "source": "report/slm/diffraction_efficiency/hw_blaze_20261023/final_numbers.json; data/diffraction_efficiency/probe_real_20261123_gate/summary.json; 方形扫描 sides/measurements.csv",
+    "caveat": "三窗归一 / F0 / 整帧三种分母且条件不同，仅作量级对照，不能相减或相乘；两批方形扫描 CSV 无逐尺寸 0 级能量列，不做逐点配对"
+  },
+  "efficiency_match": {
+    "dir": "data/debug/efficiency_match/20261123_050735Z",
+    "verdict": "undeterminable",
+    "reasons": ["out_of_range_energy_check_background_or_saturation", "g1_group_sd_exceeds_limit", "drift_rounds_gt_1"],
+    "eta_d_pct": 54.21,
+    "eta_s_pct": -12.46,
+    "delta_mean": -0.6666953979091095,
+    "ci95": [-0.7067766114475275, -0.6388137953830176],
+    "sd_eta_d": 0.010636135731252836,
+    "sd_eta_s": 0.05524298511883272,
+    "flat_box_over_f0": 0.9727424843110101,
+    "n_rounds": 4,
+    "note": "same F0 disk aperture; trend only, not a decision"
+  },
+  "pib": [
+    {"group": "20261023_gs_square", "exposure_ms": 20.0, "points": [[100,43.53,true],[200,54.76,false],[300,60.05,false],[400,63.05,false],[500,66.21,false],[600,69.08,false],[700,72.64,false],[800,74.86,false],[900,78.22,false],[1000,80.24,false],[1100,83.65,false],[1200,85.77,false],[1300,87.93,false],[1400,89.11,false],[1500,92.41,false],[1600,94.65,false],[1700,95.71,false],[1800,96.88,false]]},
+    {"group": "20261023_atomic_full", "exposure_ms": 180.0, "points": [[100,6.7,true],[200,22.95,true],[300,41.57,true],[400,53.52,true],[500,62.76,true],[600,64.51,true],[700,69.14,true],[800,71.88,true],[900,75.59,true],[1000,81.44,true],[1100,84.31,true],[1200,87.9,true],[1300,90.14,true],[1400,91.3,true],[1500,93.54,true],[1600,94.43,true],[1700,95.75,true]]}
+  ],
+  "abba": {
+    "out": "data/debug/slm_transfer/ab_session_20261124/ab_replay_square_retry2",
+    "exposure_ms": 0.12,
+    "bit_depth": 12,
+    "sequence": ["A","B","B","A"],
+    "arm_a": "model640 (ab_validate_base/square_best.npy)",
+    "arm_b": "refit_forward (ab_validate_refit/square_best.npy)",
+    "stages": [
+      {"index":0,"label":"A","cv":1.897016,"mean":150.38,"peak":2059,"saturated":false},
+      {"index":1,"label":"B","cv":1.862118,"mean":151.28,"peak":2091,"saturated":false},
+      {"index":2,"label":"B","cv":1.843373,"mean":148.22,"peak":2019,"saturated":false},
+      {"index":3,"label":"A","cv":1.932998,"mean":152.11,"peak":2138,"saturated":false}
+    ],
+    "decision": {"metric":"cv","baseline":1.9150067495912468,"candidate":1.852745458265748,"drift":0.035982336488606714,"tolerance":0.0,"improvement":0.0622612913254988,"accepted":true}
+  },
+  "offaxis_p32": {
+    "capture_dir": "data/debug/efficiency_match/offaxis_20261128_capture_P32",
+    "analysis_dir": "data/debug/efficiency_match/offaxis_20261128_analysis_P32",
+    "preregistration": "data/debug/efficiency_match/offaxis_20261127_prep_P32/preregistration.json",
+    "preregistration_sha256": "3775fbc3ec5f97837c01a3bbb7aca1349243f9ef60f9ecf90e85c6a41c0762f2",
+    "derived_phase_sha256": "1211531602f8fb5d44ec2bac60f791c75ae7fa2866c37dfb5083101c36038421",
+    "capture_utc": {"start": "2026-11-28T06:59:09Z", "release": "2026-11-28T07:00:23Z"},
+    "exposure_ms": 0.04,
+    "frames": 14,
+    "dark_frames": 1,
+    "f0_mean": 336358.8645833333,
+    "f0_sd": 10340.76857405742,
+    "eta_d_rounds": [0.661009, 0.628739, 0.604221, 0.642193],
+    "eta_d_mean": 0.6340402616240944,
+    "eta_d_sd": 0.026850587052448506,
+    "eta_s_rounds": [0.313822, 0.300262, 0.304940, 0.308225],
+    "eta_s_mean": 0.306812159421372,
+    "eta_s_sd": 0.009588312866339857,
+    "delta_mean": -0.3272281022027224,
+    "delta_ci95": [-0.3425097097590863, -0.30795224879330424],
+    "zero_order_depletion_disk_mean": 0.5020527585693988,
+    "zero_order_depletion_note": "零级被搬走 50.2%（R0=48 px 圆盘口径）；这是零级被搬走多少，不是效率，不与 eta_s 相减或相除",
+    "s0_offaxis_mean": 2542.54,
+    "s0_offaxis_sd": 834.9307874259199,
+    "s0_background_metric": 0.007559014892669043,
+    "s0_background_gate": 0.005,
+    "signal_to_background": 41.6,
+    "landing_measured_rc": [868, 1227],
+    "landing_predicted_rc": [869.35, 1228.45],
+    "carrier_period_panel_px": 31.99990925484313,
+    "gates_passed": ["missing_same_exposure_dark", "hash_or_device_mismatch", "prereg_capture_mismatch", "no_flat_frame", "f0_not_locatable", "saturated_frame", "insufficient_repeats", "roi_out_of_bounds", "plus1_not_locatable", "energy_out_of_range", "group_sd", "drift_rounds"],
+    "gates_failed": ["s0_background"],
+    "verdict": "undeterminable",
+    "reason": "s0_background_exceeds_limit",
+    "physical_judgment": "目标框内确实多了能量：离轴目标窗实测 S=105490 counts，平场同窗 S0=2538（0.75% F0），S/S0=41.6；方框口径（目标框内多了还是少了）：目标框内多了约 103240 灰度（F0 的 30.7%，eta_s=0.3068）；圆盘口径（零级被搬走多少）：零级被搬走 50.2%。但预注册 s0_background 门禁未过（0.00756>0.005），正式判定保持 undeterminable，门禁不放宽。",
+    "background_note": "离轴窗平场像素残差均值 0.04-0.81 counts、std~1、max 3-5.5；S0 随全局 DC 基底漂移（-500 行远场块约 1.4k counts 恒定），判定为传感器 DC/噪声底而非真实杂光；S0 对 eta_s 的影响约 ±0.25 pp。",
+    "evidence_figures": ["figures/fig_offaxis_20261128_farfield.png", "figures/fig_offaxis_20261128_background.png"],
+    "note": "只描述离轴零级分离口径，不声称整形效率提升；暗减=负值截零的非负 counts（np.clip(image-dark,0,None)）；输入目录只读，分析只写 --out 新目录。"
+  }
+}
