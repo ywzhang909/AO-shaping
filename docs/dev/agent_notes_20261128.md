@@ -60,3 +60,25 @@
 - 改进（算法）：分析器 `audit_hashes_and_device` 的平场身份改为 blank-phase（全零相位）核对，修正原来错把 journal 平场哈希与 `base_phase` 比对的口径；`load_prereg` 新增 `carrier_measured`，从 `derived−base` 反解载频周期单独核对，`blaze_period_panel_px` 只与冻结历史值对齐；离轴 `S0` 与 `s0_background` 沿用 `np.clip(image-dark,0,None)` 与 v1 同源。
 - 改进（实验流程）：采集前冻结 `delta_rc`/ROI/门禁，`--settle-s 0.2` 统一；分析只读 `--dir`、写独立 `--out`，输入目录前后清单哈希核对；自检 35 PASS（含误 hash/缺暗帧/越界/SD/漂移/S0 背景）；正式门禁不放宽。
 - 未提交：本轮交付物（PPT 生成源码、md §10、`artifacts/data.json`、两张证据图、本记录）均未 `git add`/`git commit`；共享工作树并发，提交须按 `git diff -U0 HEAD` 拆 hunk、逐路径 add。
+
+## 多形状 pilot 抢窗口实测（2026-11-28 17:54–18:05，4 次运行，全部正常释放）
+
+- 设备：SLM #1 + 大恒 cam 0 独占；每次运行经 `validate_transfer_shapes_hardware.py --wait-until-idle --execute` 加锁，锁记录 `held=false`、`released=true`、`validator_exit_code` 见各运行目录 `device_lock.json`；v2/v4/v5 正常收尾（SLM「成功关闭SLM #1」），v3 因饱和门禁自行 exit 1，均未出现 `SLMDriveBoardError`。
+- 几何：当日 14:54 的 `offaxis_P32_restart_20261128` 探测 0 级质心 (x=1227.51, y=1103.38)；v4 实测帧内峰值 `(row 1104, col 1227)`，与质心差 ≤0.6 px ⇒ `--zero-xy`/`--target-xy` 正确，几何不是失败原因。
+- 口径踩坑（已改代码）：不传 `--bit-depth` 时链路跑 **8-bit**（`full_scale=255`）。v2 用 0.1 ms 得峰值 76/255（指标失真：pearson 0.567 / ee 0.284 / cv 1.15）；v3 用 2.0 ms 直接打满 255（饱和 1598 px）被饱和门禁拒绝。传 `--bit-depth 12` + 固定 0.2 ms 后峰值 1781/4095、零饱和、背景 15 counts ⇒ **曝光与位深已可复现良好帧**。
+- 真实阻塞（算法侧，不是阈值）：`--checkpoint data/slm_models/<序列号>/latest/frozen_parameters.json`（11-24 重拟合，`grid_size=384`）下，GS 初相 `MSE=7583.55 converged=False`，闭环两段均 accepted 但形状没出来：square seed pearson 0.594 / ee_roi 0.282 / cv 1.125 → final 0.587 / 0.284 / 1.145；改 `--initial-phase plane` 更差（seed CV 2.197 → final 2.046）。`grid_size=128` 的旧权重则连 `assert_target_within_fft_window` 都过不了（side=80 需 ≥240 网格，直接 exit 1）。
+- 结论：pilot 目前**产不出可用的 square 分布**，卡在「前向模型 + GS 初相」这一 P1 项，与 `target_pearson ≥ 0.85` 之类阈值无关；先用 4 次运行把「几何对、位深对、曝光对」三项钉死，下一步应修前向模型/GS 再谈冻结阈值。
+- 产物：`data/debug/slm_transfer/pilot_multishape_20261128_square_v{2,3,4,5}`（不入库）。
+- 改进（算法）：`pilot_multishape_acceptance_live_20261128.py` 的 `_build_wrapper_command` 默认注入 `--bit-depth 12`（调用方显式给出则尊重）；`_preflight` 新增 `--zero-xy` 必填校验（缺则在空跑阶段 exit 2，不再白占设备锁）。
+- 改进（实验流程）：上机前先查当日 `optical_path_probe.json` 的 0 级质心当 `--zero-xy`，先跑空跑自检再 `--execute`；单形状运行实测 45–66 s，可在短窗口内多次试错。
+
+### 按流程补跑：六步探测 + 4 形状 pilot（2026-11-28 18:14–18:20）
+
+- Step 1–5：`scripts/slm/probe_optical_path_validity.py --session pilot_multishape_20261128 --wait-until-idle 600` → **判定 ok**（exit 0）。SLM #1 状态正常；离焦有显著响应（FWHM 最大变化 3.81 px / 25.7%，峰值 380 counts）；曝光梯度 0.05 ms 可用（峰值 1418），0.2 ms 起饱和（`saturation_counts=3890.25`）；0 级质心 (x=1227.67, y=1103.73)；记录 `data/debug/optical_path_probe/pilot_multishape_20261128/20261128_101504Z/optical_path_record.json`。
+- Step 6 采集：`pilot_multishape_20261128_4shapes`，4 形状、12-bit、固定 0.2 ms（形变相位下峰值 ~1800，零饱和）、`--zero-xy/--target-xy` 取上面质心；设备锁 held 174 s 后 `released=True`、`validator_exit_code=0`，18:20:51 SLM「成功关闭SLM #1」。
+- 结果（每形状 3 帧中位；seed → final）：square pearson 0.565→0.563、ee 0.316→0.322、cv 1.236→1.238；triangle 0.757→0.746、0.278→0.281、0.652→0.673；circle 0.652→0.646、0.328→0.312、0.995→1.013；star 0.760→0.749、0.263→0.265、0.576→0.597。四形状 `cv_gain` 全为负（−0.002 / −0.020 / −0.018 / −0.021），`no_clipping` 全 true，`champion_best_cv` 全 null（CV 从未改善，不写 champion）。
+- 判据可达性：四形状 `pearson_ok` / `ee_ok` / `cv_ok` **全 false**；参照线 pearson ≥0.85 / ee ≥0.70 / cv ≤0.30。最高 ee 仅 0.328（square），最低 cv 仍 0.576（star）。
+- 关键归因：本 run 的接受判据是 **`model_only`**（`--ccd-check` 未开、非 abba），即相位更新只按模型 loss 接受、无 CCD 验证；结果 4/4 形状真实 CV 反而变差 → 直接证据表明「模型 accepted ≠ 光学变好」，这正是 P1 曝光/CCD 验收门禁要解决的点，也是「前向模型需重拟合」的现场证据。
+- 结论：流程本身跑通（探测 ok → 采集零饱和 → 设备正常释放），**pilot 仍产不出可接受分布**；在修好前向模型与 CCD 验收门禁之前，阈值无可冻结对象。
+
+
