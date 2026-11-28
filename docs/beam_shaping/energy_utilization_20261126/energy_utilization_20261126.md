@@ -514,34 +514,36 @@ H/B 距离比；H 主瓣两两最大 `2.431 px` > `1.5 px`，六次上传全部 
 4. **本周重点方向**：闭环整形均匀度与能量利用率口径的统一与可复现判定；动态整形沿用
    本报告确立的非饱和同曝光配对框架，不在本汇总中新增判定。
 
-## §10 汇报 PPT 补充页（2026-11-26 / 11-27 追加）
+## §10 汇报 PPT 补充页（2026-11-26 / 11-27 / 11-28 追加）
 
-本报告配套的 `energy_utilization_20261126.pptx` 现为 40 页：在议程（第 2 页）之后插入两张术语速查页（新 P3/P4，解释 SLM、CCD、平相位、目标级能量转移率 η、平相位零级基准 F0 等），其后各页整体后移 2 页。原 23 页正文之后追加时间分析、梯度一致性、lr 远场 GIF、数据来源登记与实测图采集元数据五页，「变体定义」之后插入一页模型结构对照（现第 17 页），另有 P38/P39（12-bit 位深重采与远场注入实拍，另一会话追加）与 P40（本轮 4 lr × 60 迭代完整 sweep）。2026-11-27 在实测证据页之后插入 P14–P19 六页衍射效率专题，原 P27 及之后各页整体后移 6 页。两版 lr 实测并存：P35 为 20 帧时间戳版，P40 为完整逐迭代归档版；其余追加页均为只读归档数据的离线计算。
+本报告配套的 `energy_utilization_20261126.pptx` 现为 42 页：在议程（第 2 页）之后插入两张术语速查页（新 P3/P4，解释 SLM、CCD、平相位、目标级能量转移率 η、平相位零级基准 F0 等），其后各页整体后移 2 页。2026-11-28 在指标定义页（现第 6 页）之后插入 P7 符号定义页与 P8 符号图证页（F0 / G0 / S0 / S 的含义、窗与帧、本次取值，以及重算等于登记值的窗口与逐帧取值图），P9 及之后各页再次后移 2 页；本节下表与正文页号均按最终 42 页计。原 23 页正文之后追加时间分析、梯度一致性、lr 远场 GIF、数据来源登记与实测图采集元数据五页，「变体定义」之后插入一页模型结构对照（现第 25 页），另有 P40/P41（12-bit 位深重采与远场注入实拍，另一会话追加）与 P42（本轮 4 lr × 60 迭代完整 sweep）。2026-11-27 在实测证据页之后插入 P16–P21 六页衍射效率专题。两版 lr 实测并存：P37 为 20 帧时间戳版，P42 为完整逐迭代归档版；其余追加页均为只读归档数据的离线计算。
 
 | 页 | 内容 | 素材 | 复现 |
 |---|---|---|---|
-| P14 口径统一 | `eta`、`eta_d`、`eta_s` 共用 F0；旧 39.78% 与合格口径 19.27% 的差额来自分母 | 页内公式与条宽对照 | §3 口径定义、`artifacts/data.json` |
-| P15 负值根因 | 多帧 `eta_s` 稳定性、62/75/80 px 窗形扫描、参考中心与实测质心差异、`journal.jsonl` 字段口径 | 页内数值表 | `scripts/slm/efficiency_match_analyze_20261123.py`、`data/debug/efficiency_match/20261127_effmatch_unified_0p04` |
-| P16 零级被搬走并列口径 | R0=48 圆盘 +6.08%；62 px 方窗 +14.07% 恰为 `−eta_s`，不作独立证据 | 页内双卡对照 | `data/debug/efficiency_match/20261127_effmatch_unified_0p04/analysis.json` |
-| P17 离轴 P=32 方案与门禁 | `delta_rc=[-236.3720427,0]`、派生相位 SHA256、泄漏 mean/max/aggregate 与 P=84 拒绝记录 | 页内参数表 | `scripts/slm/efficiency_match_offaxis_prepare_20261127.py`、`data/debug/efficiency_match/offaxis_20261127_prep_P32/preregistration.json` |
-| P18 从采集到判读流程 | 设备空闲 → SHA 校验 → 诊断落点 → 正式 16 帧 → 分析门禁 → 结果回填；`--settle-s 0.2` | 页内流程卡 | `docs/dev/efficiency_match_offaxis_prereg_20261127.md` §10.7 |
-| P19 结果登记与实测证据 | 正式采集结果表 + 平/整形/闪耀远场、离轴窗 zoom、背景 DC 判别；实测 `eta_d`=0.6340、目标框内多了约 103200 灰度（F0 的 30.68%，`eta_s`=0.3068）、零级被搬走 50.2%（R0=48 圆盘口径）、落点 868/1227；判定：目标框内多了约 103200 灰度（S/S0=41.6），但 `s0_background` 0.00756>0.005 门禁未过，正式判定 `undeterminable` | `figures/fig_offaxis_20261128_farfield.png`、`figures/fig_offaxis_20261128_background.png` | `scripts/slm/efficiency_match_offaxis_analyze_20261127.py`、`data/debug/efficiency_match/offaxis_20261128_analysis_P32/analysis_offaxis.json` |
-| P33 时间分析 | 2026-11-24 实测会话分阶段耗时：总 ≈209.2 s，采集 84.33 s（40.3%）最大头 | `figures/fig13_stage_timing.png` | `artifacts/make_timing_figure.py`（读 `data/debug/slm_transfer/20261124_200949/journal.json`） |
-| P34 梯度方向一致性 | 像素级符号一致性 0.611、单调像素 0.06%；lr 反事实 0.02/0.05/0.08/0.12 → 仅 0.05 达标；低维 Zernike 方向余弦 0.9978 对照 | `images/gradient_direction_consistency_20261116.png` | 引用 `diff_phase_monotonicity_replay_20261121.md` 与 `data/debug/differentiable_opt/phase_monotonicity_20261116.{png,json}` |
-| P35 lr 远场实测 GIF（20 帧时间戳版） | 四档 lr × 20 帧，逐帧叠加 UTC+8 时间戳；原始 CCD 全画幅未暗减、全局归一化 | `images/lr_farfield_hw_ts_fullframe.gif`（20 帧） | `scripts/slm/hw_lr_farfield_sweep_20261127.py` / `render_lr_farfield_hw_gif.py`；页内所注源目录 `data/debug/time_to_target_20261127/frames1` 当前为空、manifest 缺失，逐帧溯源待原车道补齐 |
-| P37 实测图采集元数据 | 图 1–12 的采集时间 / 设置参数 / 来源算法总表；图 W1–W17 以 §8.1 所引原报告为准 | 本报告 §6.0、附录表 | `artifacts/make_pptx.js`（附录页） |
-| P38 12-bit HMWS 重采 | 位深假设被证伪：Noll 4 的 12-bit R² 0.2911 不作系数定标；Noll 5 仍可用但须重新标定 | 页内指标表（另一会话追加） | `data/hmws_zernike_probe/20261126_053859Z/summary.json`、`probe_config.json` |
-| P39 12-bit CCD 远场 | Noll 4 / 5 三点注入实拍；暗减、共同裁剪 512 px、统一显示窗 | 页内实拍图（另一会话追加） | 2026-11-26 13:40:54–13:45:29（UTC+8）· 0.08 ms · 12-bit · bias=0.3 rad · radius=450 px |
-| P40 lr 完整 sweep | 4 档 lr × 60 迭代 + 平相位参考，共 512 帧；loss 降幅 52.0%–56.4%，末 10 轮 FWHM 17.17–17.62 px | `images/lr_farfield_evolution_20261127_hw.gif`（60 帧）、`figures/fig14_lr_farfield_hw_contact_sheet.png` | `scripts/slm/hw_lr_farfield_sweep_20261127.py --execute --exposure-ms 0.05 --out data/debug/differentiable_opt/lr_farfield_hw_20261127_real`；`scripts/slm/render_lr_farfield_hw_gif.py`；逐帧指标 `artifacts/lr_farfield_hw_metrics.csv` |
+| P7 符号定义 | F0（平相位零级窗 r=48 px 圆盘）=336,358.86、G0（整形帧同一圆盘）=167,488.97、S0（平相位离轴方框 61.2 px）=2,542.54、S（整形帧同一方框）=105,741.53；三式 `eta_d`=G1/F0=0.6340、`eta_s`=(S−S0)/F0=0.3068、零级被搬走=(F0−G0)/F0=50.2% | 页内定义表 | `data/debug/efficiency_match/offaxis_20261128_analysis_P32/analysis_offaxis.json`、`artifacts/make_symbol_windows_figure.py` |
+| P8 符号图证 | 三联远场窗口位置（F0/G0 圆盘、S0/S 方框、G1 圆盘）＋逐帧取值条形图；24 项重算与登记值逐项相等（相对容差 1e-6，任一不符不出图） | `figures/fig_symbols_20261128_windows.png` | `artifacts/make_symbol_windows_figure.py` |
+| P16 口径统一 | `eta`、`eta_d`、`eta_s` 共用 F0；旧 39.78% 与合格口径 19.27% 的差额来自分母 | 页内公式与条宽对照 | §3 口径定义、`artifacts/data.json` |
+| P17 负值根因 | 多帧 `eta_s` 稳定性、62/75/80 px 窗形扫描、参考中心与实测质心差异、`journal.jsonl` 字段口径 | 页内数值表 | `scripts/slm/efficiency_match_analyze_20261123.py`、`data/debug/efficiency_match/20261127_effmatch_unified_0p04` |
+| P18 零级被搬走并列口径 | R0=48 圆盘 +6.08%；62 px 方窗 +14.07% 恰为 `−eta_s`，不作独立证据 | 页内双卡对照 | `data/debug/efficiency_match/20261127_effmatch_unified_0p04/analysis.json` |
+| P19 离轴 P=32 方案与门禁 | `delta_rc=[-236.3720427,0]`、派生相位 SHA256、泄漏 mean/max/aggregate 与 P=84 拒绝记录 | 页内参数表 | `scripts/slm/efficiency_match_offaxis_prepare_20261127.py`、`data/debug/efficiency_match/offaxis_20261127_prep_P32/preregistration.json` |
+| P20 从采集到判读流程 | 设备空闲 → SHA 校验 → 诊断落点 → 正式 16 帧 → 分析门禁 → 结果回填；`--settle-s 0.2` | 页内流程卡 | `docs/dev/efficiency_match_offaxis_prereg_20261127.md` §10.7 |
+| P21 结果登记与实测证据 | 正式采集结果表 + 平/整形/闪耀远场、离轴窗 zoom、背景 DC 判别；实测 `eta_d`=0.6340、目标框内多了约 103200 灰度（F0 的 30.68%，`eta_s`=0.3068）、零级被搬走 50.2%（R0=48 圆盘口径）、落点 868/1227；判定：目标框内多了约 103200 灰度（S/S0=41.59），但 `s0_background` 0.00756>0.005 门禁未过，正式判定 `undeterminable` | `figures/fig_offaxis_20261128_farfield.png`、`figures/fig_offaxis_20261128_background.png` | `scripts/slm/efficiency_match_offaxis_analyze_20261127.py`、`data/debug/efficiency_match/offaxis_20261128_analysis_P32/analysis_offaxis.json` |
+| P35 时间分析 | 2026-11-24 实测会话分阶段耗时：总 ≈209.2 s，采集 84.33 s（40.3%）最大头 | `figures/fig13_stage_timing.png` | `artifacts/make_timing_figure.py`（读 `data/debug/slm_transfer/20261124_200949/journal.json`） |
+| P36 梯度方向一致性 | 像素级符号一致性 0.611、单调像素 0.06%；lr 反事实 0.02/0.05/0.08/0.12 → 仅 0.05 达标；低维 Zernike 方向余弦 0.9978 对照 | `images/gradient_direction_consistency_20261116.png` | 引用 `diff_phase_monotonicity_replay_20261121.md` 与 `data/debug/differentiable_opt/phase_monotonicity_20261116.{png,json}` |
+| P37 lr 远场实测 GIF（20 帧时间戳版） | 四档 lr × 20 帧，逐帧叠加 UTC+8 时间戳；原始 CCD 全画幅未暗减、全局归一化 | `images/lr_farfield_hw_ts_fullframe.gif`（20 帧） | `scripts/slm/hw_lr_farfield_sweep_20261127.py` / `render_lr_farfield_hw_gif.py`；页内所注源目录 `data/debug/time_to_target_20261127/frames1` 当前为空、manifest 缺失，逐帧溯源待原车道补齐 |
+| P39 实测图采集元数据 | 图 1–12 的采集时间 / 设置参数 / 来源算法总表；图 W1–W17 以 §8.1 所引原报告为准 | 本报告 §6.0、附录表 | `artifacts/make_pptx.js`（附录页） |
+| P40 12-bit HMWS 重采 | 位深假设被证伪：Noll 4 的 12-bit R² 0.2911 不作系数定标；Noll 5 仍可用但须重新标定 | 页内指标表（另一会话追加） | `data/hmws_zernike_probe/20261126_053859Z/summary.json`、`probe_config.json` |
+| P41 12-bit CCD 远场 | Noll 4 / 5 三点注入实拍；暗减、共同裁剪 512 px、统一显示窗 | 页内实拍图（另一会话追加） | 2026-11-26 13:40:54–13:45:29（UTC+8）· 0.08 ms · 12-bit · bias=0.3 rad · radius=450 px |
+| P42 lr 完整 sweep | 4 档 lr × 60 迭代 + 平相位参考，共 512 帧；loss 降幅 52.0%–56.4%，末 10 轮 FWHM 17.17–17.62 px | `images/lr_farfield_evolution_20261127_hw.gif`（60 帧）、`figures/fig14_lr_farfield_hw_contact_sheet.png` | `scripts/slm/hw_lr_farfield_sweep_20261127.py --execute --exposure-ms 0.05 --out data/debug/differentiable_opt/lr_farfield_hw_20261127_real`；`scripts/slm/render_lr_farfield_hw_gif.py`；逐帧指标 `artifacts/lr_farfield_hw_metrics.csv` |
 
-- 口径边界：P35 的 20 帧 GIF 是原始 CCD 实拍帧，但页内所注源帧目录当前为空、时间戳 journal/manifest 未归档，其逐帧溯源尚未闭合；P40 的 60 帧 GIF 来自 `data/debug/differentiable_opt/lr_farfield_hw_20261127_real`（`run_config.json` + `journal.jsonl` + 512 npz，曝光 0.05 ms、8-bit、零饱和、无缺帧），可完整复现。两版均非离线模型 `|FFT|²` 帧，也不做暗减；§6 的 ABBA 帧仍按同曝光配对单独判定。
-- 时间分析的数据缺口：GUI 闭环（target-lock）2026-11-23 两次运行均在第 0 轮 fault，无多轮逐项耗时归档；P33 只能用迁移会话 `20261124_200949` 的实测 journal 叠加代码口径。
-- lr 数据边界：`lr_sweep_20261116` 六档（0.01–0.4）只落标量指标；P35/P40 分别给出两版四档 lr 实测序列（20 帧时间戳版 / 60 迭代完整归档版），不再用 `replay_diff_phase_monotonicity.py` 的离线冷启动帧。P40 裁定：四档 loss 降幅接近（52.0%–56.4%），未复现离线代理「0.05 最优、0.08/0.12 退化」的分离度；均匀度仍以 §5 同曝光配对 CV 为准。
-- 离轴专题的数据边界：P14–P18 为离线口径、根因与门禁复核；P19 为正式采集结果与实测证据。2026-11-28 06:59–07:00 UTC 完成 14 帧正式采集（0.04 ms，暗库 1 张），实测 `eta_d`=0.6340、目标框内多了约 103240 灰度（F0 的 30.7%，`eta_s`=0.3068）、零级被搬走 50.2%（R0=48 圆盘口径）、落点 868/1227。预注册门禁仅 `s0_background` 未过（0.00756>0.005），正式判定保持 `undeterminable`；实测证据显示该背景为传感器 DC/噪声底（S/S0=41.6），目标框内确实多了能量，但门禁不放宽、不登记为合格效率。
+- 口径边界：P37 的 20 帧 GIF 是原始 CCD 实拍帧，但页内所注源帧目录当前为空、时间戳 journal/manifest 未归档，其逐帧溯源尚未闭合；P42 的 60 帧 GIF 来自 `data/debug/differentiable_opt/lr_farfield_hw_20261127_real`（`run_config.json` + `journal.jsonl` + 512 npz，曝光 0.05 ms、8-bit、零饱和、无缺帧），可完整复现。两版均非离线模型 `|FFT|²` 帧，也不做暗减；§6 的 ABBA 帧仍按同曝光配对单独判定。
+- 时间分析的数据缺口：GUI 闭环（target-lock）2026-11-23 两次运行均在第 0 轮 fault，无多轮逐项耗时归档；P35 只能用迁移会话 `20261124_200949` 的实测 journal 叠加代码口径。
+- lr 数据边界：`lr_sweep_20261116` 六档（0.01–0.4）只落标量指标；P37/P42 分别给出两版四档 lr 实测序列（20 帧时间戳版 / 60 迭代完整归档版），不再用 `replay_diff_phase_monotonicity.py` 的离线冷启动帧。P42 裁定：四档 loss 降幅接近（52.0%–56.4%），未复现离线代理「0.05 最优、0.08/0.12 退化」的分离度；均匀度仍以 §5 同曝光配对 CV 为准。
+- 离轴专题的数据边界：P16–P20 为离线口径、根因与门禁复核；P21 为正式采集结果与实测证据。2026-11-28 06:59–07:00 UTC 完成 14 帧正式采集（0.04 ms，暗库 1 张），实测 `eta_d`=0.6340、目标框内多了约 103200 灰度（F0 的 30.68%，`eta_s`=0.3068）、零级被搬走 50.2%（R0=48 圆盘口径）、落点 868/1227。预注册门禁仅 `s0_background` 未过（0.00756>0.005），正式判定保持 `undeterminable`；实测证据显示该背景为传感器 DC/噪声底（S/S0=41.59），目标框内确实多了能量，但门禁不放宽、不登记为合格效率。
 
 ## §11 变体直观命名与模型结构（2026-11-27 追加）
 
-PPT 第 17 页新增结构对照图 `figures/fig_variant_structure.png`，由
+PPT 第 25 页新增结构对照图 `figures/fig_variant_structure.png`，由
 `artifacts/make_variant_structure_figure.py` 生成。两个变体不是两种神经网络，
 而是同一套可微物理预测的三个检查点；共同骨架为
 `Z4 离焦 + Zernike Noll 5–11 + 高斯照明 → FFT → 161×161 相机采样 → 辐射定标`。
@@ -560,7 +562,7 @@ GUI 中的 `OnlineTransferAdapter.refit` 与 `refine_phase` 是同名不同函�
 
 ## §12 离轴 P=32 效率实测判定（图文版，2026-11-28）
 
-本节为离轴专题（P14–P19）的图文版，提供直观的实测证据与判据解读。
+本节为离轴专题（P16–P21）的图文版，提供直观的实测证据与判据解读。
 
 ### 12.1 实测远场对比
 
@@ -569,7 +571,7 @@ GUI 中的 `OnlineTransferAdapter.refit` 与 `refine_phase` 是同名不同函�
 **图 1 离轴 P=32 实测远场证据（0.04 ms，暗减 clip≥0，同批同曝光）**
 - (a) 平相位（零级唯一可见）；(b) 整形相位（P=32 载频，目标级出现）；(c) 闪耀光栅（G1 能量）
 - (d) 平相位离轴窗 zoom，最大像素 3 counts；(e) 整形离轴窗 zoom，总和 105,741 counts
-- (f) 十帧序列对比：平相位均值 S0=2,543 counts，整形四帧均值 S=105,741 counts，S/S0=41.6
+- (f) 十帧序列对比：平相位均值 S0=2,542.54 counts，整形四帧均值 S=105,741.53 counts，S/S0=41.59
 
 **核心读数**（来自 `analysis_offaxis.json`，暗减口径 `np.clip(image-dark,0,None)`）：
 - F0（零级圆盘 r0=48 px）均值：336,358.86 counts
@@ -597,20 +599,49 @@ GUI 中的 `OnlineTransferAdapter.refit` 与 `refine_phase` 是同名不同函�
 
 基于上述实测数据，判定如下：
 
-- **目标框能量**：目标框内确实多了 **约 103,200 counts**（S/S0=41.6）
+- **目标框能量**：目标框内确实多了 **约 103,200 counts**（S/S0=41.59）
 - **零级搬走**：零级圆盘被搬走 **50.2%**（η_d=0.6340）
 - **门禁状态**：预注册 `s0_background` 门禁未通过（0.756% > 0.5% F0）
 - **正式结论**：`verdict = undeterminable`
 
 > 背景来源已查明：为传感器 DC/噪声底，非真实杂光。目标框内确实多了能量，但门禁不放宽、不登记为合格效率。
 
-### 12.4 措辞对齐（用户指定口径）
+### 12.4 符号定义与图证（F0 / G0 / S0 / S）
+
+§12 使用的四个符号在正文首次出现处没有逐一给定义，这里补齐，并给出与
+`analysis_offaxis.json` 逐项相等（相对容差 1e-6）的重算证据。
+
+| 记号 | 定义（怎么算） | 窗与帧 | 本次取值 |
+|------|----------------|--------|----------|
+| F0 | 平相位帧零级窗口的暗减积分；η 的分母 | r=48 px 圆盘，圆心＝该帧细化质心；6 张平相位帧 | 336,358.86（sd 10,340.77） |
+| G0 | 整形帧零级窗口的暗减积分（零级还剩多少） | 同 r=48 px 圆盘，圆心＝该轮 `c_pass`；4 张整形帧 | 167,488.97 |
+| S0 | 平相位帧在离轴目标方框内的能量（背景参照） | 61.2 px 方框，中心＝`c_pass + delta_rc`；6 张平相位帧 | 2,542.54 |
+| S | 整形帧在同一个方框内的能量 | 同一方框、同一中心；4 张整形帧 | 105,741.53 |
+
+三式（只有同分母、同窗口才成立）：
+
+- `eta_d = G1 / F0 = 0.6340`，G1＝倾斜帧 +1 级 r=60 px 圆盘暗减积分（4 帧均值）
+- `eta_s = (S − S0) / F0 = 103,198.99 / 336,358.86 = 0.3068`
+- 零级被搬走 = `(F0 − G0) / F0 = 50.2%`（圆盘口径，不是效率，不与 `eta_s` 相减）
+
+![符号窗口位置与逐帧取值](figures/fig_symbols_20261128_windows.png)
+
+**图 3 符号定义图：窗口位置与逐帧取值（重算＝登记值）**
+- (a)(b)(c) 平相位 / 整形 / 倾斜三联远场（同一裁剪窗，行 800–1180、列 1120–1350）：
+  白虚线圈＝F0 与 G0 的 r=48 px 圆盘，lime 方框＝S0 与 S 的 61.2 px 方框，cyan 圈＝G1 的 r=60 px 圆盘
+- (d) 逐帧取值（条形）与均值（虚线）：F0 336,358.86、G0 167,488.97、S0 2,542.54、S 105,741.53
+- 重算脚本 `artifacts/make_symbol_windows_figure.py` 直接调用冻结分析器的 `disk_mask` /
+  `square_mask` / `integrate` / `find_order_peaks`，24 项逐项与登记值相等，任一不符即退出码 1 且不出图
+
+边界：四个量必须同一次采集、同一暗帧、同一窗形；两批数据不混用——2026-11-23 效率匹配批的
+F0=649,699.25、G0=354,808.98 与本节离轴批的曝光和图样不同，不得互相代入。
+
+### 12.5 措辞对齐（用户指定口径）
 
 | 概念 | 旧称/自造词 | 规范口径（本报告使用） |
 |------|-------------|------------------------|
-| 零级排空 | 零级被搬走 50.2% |
-| 目标窗能量增加 | 目标框内多了约 103,200 灰度（F0 的 30.7%，η_s=0.3068） |
-| 能量转移成立 | 不使用；实测显示目标框能量增加，但门禁未过 |
+| 零级残留 | 「零级排空」（自造词，不使用） | 「零级被搬走 50.2%」（R0=48 圆盘口径；不是效率，不与 η_s 相减或相除） |
+| 目标窗能量 | 「能量转移成立」（自造词，不使用） | 「目标框内多了约 103,200 灰度」（F0 的 30.68%，η_s=0.3068）；门禁未过，不登记为合格效率 |
 
 ## 提交状态
 
@@ -619,7 +650,7 @@ PPT 产物（`.pptx` 与 `make_pptx.js`）不纳入版本库，留档于同目�
 
 提交内容：
 - `energy_utilization_20261126.md`（正文，含 §12 图文版）
-- `figures/*.png`（32 张图表，含两张离轴实测证据图）
+- `figures/*.png`（报告图表，含三张离轴实测证据与符号图证）
 - `images/lr_farfield_evolution_20261127_hw.gif`（lr 远场演化 GIF）
 - `artifacts/lr_farfield_hw_metrics.csv`（lr 指标 CSV）
 - `artifacts/data.json`（所有口径数据，含离轴 P=32 校正值）
