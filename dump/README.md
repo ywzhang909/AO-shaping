@@ -238,3 +238,24 @@ top 级零引用清单由 `scripts/_common/data_reference_inventory.py --tops` �
 三份均为「历史总述 / 移除边界 / 放弃路径」类压缩结论，无当前代码或报告引用依赖；
 保留字节正本供跨实验追溯，不参与 `report/` 索引。恢复方式：把对应目录搬回原相对路径即可。
 此轮只归档报告文本；其引用的图片/JSON 产物已在更早批次移入 `dump/`。
+
+## 2026-11-28 · efficiency_match 有问题的 / 过期的离轴与效率采集归档
+
+本轮按用户要求，把 `data/debug/efficiency_match/` 下**有问题的、过期的**两套采集 run 归入
+`dump/data_debug/efficiency_match/`（run 级前缀，恢复时原样搬回 `data/debug/efficiency_match/<run>`）。
+**只移动、未删除**；移动后 28 + 19 = 47 个文件、191.71 + 132.92 MB 在 dump 侧完整在位。
+
+引用判定补充：`scripts/_common/data_debug_cleanup.py` 只扫 `report/**`，而本实验报告已迁至
+`docs/beam_shaping/energy_utilization_20261126/`，故本轮判定改为人工核验
+`report/**`、`docs/**`、`scripts/**`（`.md/.json/.py`）与运行脚本硬编码路径，两侧均无引用后才移动。
+
+| 原路径（`data/debug/efficiency_match/<run>`） | MB | 文件 | 归入理由 |
+|---|---|---|---|
+| `20261127_effmatch_unified` | 191.71 | 28 | **有问题 + 过期**：`summary.json` 为 `status=ok_dark_missing`、`dark_source=missing`（缺暗帧，无法执行 `np.clip(image-dark,0,None)` 暗减）；曝光口径被随后 `0.04 ms` 的 `20261127_effmatch_unified_0p04`（`status=ok`, `dark=camera_library`）取代，报告 P15/P16 引用的是后者 |
+| `offaxis_20261128_diagnostic_P32` | 132.92 | 19 | **过期**：`diagnostic_plan.json` 自述 `mode=diagnostic-plan`、`not_for_efficiency=true`，只做离轴落点确认（0.04/0.2 ms 两档），不计算 `eta`、不选窗、不给 verdict；正式采集 `offaxis_20261128_capture_P32`（`status=ok`）完成后其诊断用途已结束 |
+
+保留（本轮未动）：`20261123_050735Z`（报告图 6/9/10/11 的原始帧与 `analysis.json` 数据源）、
+`20261127_effmatch_unified_0p04`（报告 P15/P16 与 `efficiency_match_offaxis_prepare_20261127.py` 的
+`LEAKAGE_RUN_DIR` 数据源）、`offaxis_20261128_capture_P32` 与 `offaxis_20261128_analysis_P32`（正式采集与判定真源）、
+`offaxis_20261127_prep`（P=84 拒绝记录）与 `offaxis_20261127_prep_P32`（预注册）、
+`shaping_target_*.json/.npy`（派生相位与侧车文件）。
