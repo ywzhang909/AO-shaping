@@ -835,8 +835,16 @@ class OnlineTransferAdapter:
         if not np.isfinite(exposure) or exposure <= 0:
             raise ValueError("exposure_ms must be finite and positive")
         self.session_dir.mkdir(parents=True, exist_ok=True)
-        name = f"sample_{self._next_index:04d}.npz"
-        self._next_index += 1
+        # 种子行（reference_start / ramp_* / probe_*）也叫 ``sample_NNNN.npz``：只按
+        # ``_next_index`` 取号会覆盖标定载荷。2026-11-28 的 cuda 口径重测就是这样从
+        # 第 4 轮起重拟合失败（被覆盖的 ramp 载荷顶替了 round_03 的验证行，指标非有限
+        # → ``nonfinite validation quality``）。跳过已登记行或磁盘已占用的名字。
+        taken = {str(row.get("file")) for row in self.rows}
+        while True:
+            name = f"sample_{self._next_index:04d}.npz"
+            self._next_index += 1
+            if name not in taken and not (self.session_dir / name).is_file():
+                break
         pixels = np.clip(data, 0, scale)
         pixels = pixels.astype(np.uint16 if scale > 255 else np.uint8)
         # 落盘与缓存共用同一份只读副本：``phase`` 是调用方的数组，留引用会让

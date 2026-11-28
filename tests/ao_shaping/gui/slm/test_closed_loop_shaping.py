@@ -748,6 +748,61 @@ def test_adapter_keeps_16bit_rows_above_8bit_scale(tmp_path: Path) -> None:
     assert valid(rows[-1])
 
 
+def test_adapter_round_files_do_not_overwrite_seeded_payloads(tmp_path: Path) -> None:
+    """实测轮次必须避开种子行已占用的 ``sample_NNNN.npz`` 名字。
+
+    2026-11-28 的 cuda 口径重测：种子标定行 sample_0000..0013 被前几轮的实测载荷
+    逐个覆盖（含 reference_start 与 ramp_*），第 4 轮起 refit 失败于
+    ``nonfinite validation quality``。
+    """
+
+    source = tmp_path / "source"
+    source.mkdir()
+    seeded: dict[str, bytes] = {}
+    for index in range(2):
+        name = f"sample_{index:04d}.npz"
+        np.savez_compressed(
+            source / name,
+            model_phase=np.full((8, 8), float(index)),
+            raw_frames=np.ones((1, _SENSOR, _SENSOR), dtype=np.uint8),
+        )
+        seeded[name] = (source / name).read_bytes()
+    (source / "manifest.json").write_text(
+        json.dumps(
+            [
+                {
+                    "file": "sample_0000.npz",
+                    "label": "reference_start",
+                    "split": "calibration",
+                },
+                {
+                    "file": "sample_0001.npz",
+                    "label": "ramp_x_64_-1",
+                    "split": "calibration",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    adapter = OnlineTransferAdapter(
+        checkpoint=tmp_path / "ckpt",
+        session_dir=tmp_path / "session",
+        span=_SPAN,
+        source_dataset=source,
+    )
+    assert adapter.seeded
+    name = adapter.add_round(
+        phase=np.zeros((8, 8)),
+        frame=_embed(_good()),
+        exposure_ms=1.0,
+        spot_xy=_CENTRE,
+        label="round_01",
+    )
+    assert name == "sample_0002.npz"
+    for file, payload in seeded.items():
+        assert (tmp_path / "session" / file).read_bytes() == payload
+
+
 def test_adapter_rejects_bad_round_arguments(tmp_path: Path) -> None:
     adapter = OnlineTransferAdapter(
         checkpoint=tmp_path / "ckpt", session_dir=tmp_path / "session", span=_SPAN
