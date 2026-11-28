@@ -434,48 +434,70 @@ cols=(480,960,1440)，π 凸起（2π 灰度 993）。串扰耦合比的理想�
 文档注明可能 40 s 响应），因此**不能经驱动类**做只读 dump。面板态 dump 直连 SDK：
 `SLM_Ctrl_Open` → `ReadSU` 轮询就绪 → 全部读取 → `SLM_Ctrl_Close`，不调用任何 `Write*`。
 
-判据意义（#247）：dump 产出 `fingerprint` = 寻址态 + 板级身份 + OS 显示拓扑（`dmDisplayOrientation`）
-的 sha256。跨会话逐位对照：
+判据意义（#247）：dump 产出两个 sha256——
 
-- fingerprint **相同**而轴路由相反 ⇒ 根因不在 SDK 可读面（面板变体 / 机械安装 / 固件行为），
+- `addressing_fingerprint`：寻址语义（表映射 / 区间 / 帧间隔 / 顺序 / `video_mode` / `grayscale`）+ 板级身份 +
+  OS 显示拓扑（`dmDisplayOrientation`），**剔除随实验必变的 `displayed_memory`**。这是跨会话对照用的判据。
+- `fingerprint`：全量快照（含 `displayed_memory`），用于检测任何状态变化。
+
+跨会话用 `addressing_fingerprint` 逐位对照：
+
+- 相同而轴路由相反 ⇒ 根因不在 SDK 可读面（面板变体 / 机械安装 / 固件行为），
   A 映射按窗口冻结 + 采集前 `ramp_x` 断言即为最终口径；
-- fingerprint **不同** ⇒ 直接指名改变项（表映射 / 顺序 / 模式 / 方向）。
+- 不同 ⇒ 直接指名改变项（表映射 / 顺序 / 模式 / 方向）。
+
+> 注：初版仅有一个含 `displayed_memory` 的 `fingerprint`；两次窗口实测该槽 16→92 使指纹失真，遂拆分出
+> 剔除易变槽的 `addressing_fingerprint`（§7.8）。
 
 实现（2026-11-28，离线通过）：`scripts/slm/panel_state_dump_20261128.py` +
 `scripts/_common/display_topology.py` + `tests/ao_shaping/scripts/test_panel_state_dump_20261128.py`；
 `_slm_win.py` 修正 `SLM_Ctrl_ReadTM`/`WriteTC` 绑定。只读守卫为源码 + AST 双层（禁止任何 `Write*` /
-`Disp_Data` / `Disp_GrayScale`，仅允许 `Read*` / `Disp_Info*` 与 `Open`/`Close`）。聚焦测试 22 passed、
+`Disp_Data` / `Disp_GrayScale`，仅允许 `Read*` / `Disp_Info*` 与 `Open`/`Close`）。聚焦测试 24 passed、
 ruff 0 失败、dry-run/`--help` 退出 0、越界 `--max-table` 被拒。产物落 `data/debug/`（`data/*` 已忽略）。
-上机清单见 `docs/dev/hw_window_20261128_panel_state_dump_prereg.md` §9。
+实验清单见 `docs/dev/hw_window_20261128_panel_state_dump_prereg.md` §9。
 
-#### 7.8 上机结果（2026-11-28 08:21Z，单次 Open/Close，只读不调制）
+#### 7.8 实验结果（2026-11-28 08:21Z + 08:28Z，两次单次 Open/Close，只读不调制）
 
-窗口 `data/debug/panel_state_dump_20261128/20261128T082157Z/`。`SLM_Ctrl_Open→0`、`Close→0`、
-`slm_released=True`、`residual_processes=0`；未开 CCD、未操作激光。`overall_status=ok`，
-`failed_reads=1`（仅 `identity.display_info`=`SLM_Disp_Info2`，非核心）。
+窗口 `data/debug/panel_state_dump_20261128/20261128T082157Z/`（第一次）与 `20261128T082836Z/`（第二次，
+紧接重跑）。两次均 `SLM_Ctrl_Open→0`、`Close→0`、`slm_released=True`、`residual_processes=0`；未开 CCD、
+未操作激光。两次 `overall_status=ok`，`failed_reads=1`（仅 `identity.display_info`=`SLM_Disp_Info2`，非核心）。
 
-`fingerprint = 67f4de8ca416dce6e54c0ec345e755234159bb80eef2f15a66ff8defd356f31c`
+`fingerprint`（全量快照）：第一次 `67f4de8c…356f31c`，第二次 `20e4ff3b…87a212f`——**不同**。
+逐字段 diff 显示差异只有两个易变字段：`displayed_memory_number` 16→92（当前显示槽）与
+`thermal_health.temperature.option` 59.6→59.8 °C；寻址语义字段（表映射 / 区间 / 帧间隔 / 顺序 / `video_mode` /
+`grayscale` / OS 方向 / 板级身份）**逐位相同**。
 
-| 读项 | 值 | 对 #247 的意义 |
+`addressing_fingerprint`（寻址语义指纹，剔除会随实验必变的 `displayed_memory`）两次均为
+`c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152`——**逐位相同**。
+
+| 读项 | 值（两次一致） | 对 #247 的意义 |
 |---|---|---|
 | `ReadMS` 1..128 | 全 128/128 成功，**identity 映射**（table n → memory n），`failures=[]` | 表→内存寻址无重排，不是轴路由漂移源 |
 | `ReadMR` 表区间 | `{start:1, stop:128}` | 全表有效，无截断 |
 | `ReadMW` 帧间隔 / `ReadTC` 顺序 | `0` / `0`（降序） | 静态显示下单帧写入，顺序不影响单图样轴 |
 | `ReadVI` 视频模式 | `0`（内存模式，非 DVI） | **面板不以 OS 显示呈现**：`Disp_Info2` 失败、OS 只见 `\\.\DISPLAY1` 2560×1600（非 1920×1200 面板）⇒ **轴路由翻转不可能来自 OS 旋转** |
-| `ReadDS` 当前槽 / `ReadGS` | `16` / `0` | 当前显示内存槽，随实验变动，不改寻址语义 |
+| `ReadDS` 当前槽 / `ReadGS` | 16 → 92（变） / `0` | 当前显示内存槽随实验变动，不改寻址语义（故已从 `addressing_fingerprint` 剔除） |
 | `dmDisplayOrientation` | `0°`（无旋转） | 与内存模式结论一致 |
 | `ReadVR` / `ReadPS` / `ReadLS` | `DLL:0250,Drive:0322,Option:0321,FPGA:0110`；产品序列 `240236000005`；LCOS `KB1881T050` | 板级身份基线，供跨会话比对 |
 
-**判读（修正 §2.2 的表述）**：本窗口寻址层是完整可读且中性的 coherent 态（identity 表、`order=0`、
-内存模式、OS 无旋转），正是产生**物理正确**轴分离（`grating_x`→行向、`grating_y`→列向，均 ≈59 px）的状态。
-结合 §2.3：S1 的 `grating_x` 落列向 ≈94 px 对应 ~80 px 周期，**与请求 p128（应 59 px）不符**，是与量级异常
-纠缠的**异常捕获**，而非可读寻址态造成的持久面板旋转。故 #247 收口：**寻址层可读且中性；历史 S1 异常
-不归因于可读寻址态**。操作结论不变——A 映射按窗口冻结 + 采集前 `ramp_x` 轴路由断言（行向、`pitch≈59 px`），
-`grating_y` 截面仍作稳定基准。若未来某会话轴路由复现翻转，用本 dump 的 `fingerprint` 逐位对照即可直接
-指名改变项（当前指纹作为「行向/物理正确」状态的基线）。
+**判据修正（实测暴露）**：原 `fingerprint` 把 `displayed_memory`（当前显示槽）纳入 sha256，该槽随实验必变
+（本例 16→92），使「寻址态相同」的两个窗口被判为不同——跨会话对照会被此噪声淹没。新增
+`addressing_fingerprint`（剔除 `displayed_memory`，保留表映射/区间/帧间隔/顺序/`video_mode`/`grayscale`/
+OS 方向/板级身份），`fingerprint` 仍作全量变更检测。两次窗口由此得到**寻址语义逐位一致**
+（`c1a9af41…`）：可读寻址层在正常会话间是确定且稳定的。
 
-**限制**：本指纹只表征「行向」这一次会话；S1 侧无完整寻址态 dump（历史未采），故翻转的**直接**归因需
-在未来翻转会话复现时采 dump 对照。本轮不据此关闭 #247（维持有效、不关闭）。
+**判读（修正 §2.2 的表述）**：正常窗口寻址层是完整可读且中性的 coherent 态（identity 表、`order=0`、
+内存模式、OS 无旋转），正是产生**物理正确**轴分离（`grating_x`→行向、`grating_y`→列向，均 ≈59 px）的状态，
+且两次窗口 `addressing_fingerprint` 逐位相同。结合 §2.3：S1 的 `grating_x` 落列向 ≈94 px 对应 ~80 px 周期，
+**与请求 p128（应 59 px）不符**，与量级异常纠缠，更像**异常捕获**而非可读寻址态造成的持久面板旋转。
+故 #247 收口：**寻址层可读、中性且正常会话间稳定；历史 S1 异常不归因于可读寻址态**。操作结论不变——
+A 映射按窗口冻结 + 采集前 `ramp_x` 轴路由断言（行向、`pitch≈59 px`），`grating_y` 截面仍作稳定基准。
+若未来某会话轴路由复现翻转，用 `addressing_fingerprint` 逐位对照即可直接指名改变项（当前 `c1a9af41…` 作为
+「行向/物理正确」状态基线）。
+
+**限制**：两次窗口均为「行向」正常会话，只证明正常态稳定；S1 侧无完整寻址态 dump（历史未采），
+翻转的**直接**归因需在未来翻转会话复现时采 dump 与 `addressing_fingerprint` 对照。本轮不据此关闭 #247
+（维持有效、不关闭）。
 
 
 

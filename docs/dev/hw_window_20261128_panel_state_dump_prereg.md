@@ -25,9 +25,9 @@
 | 产物根 | `--out data/debug/panel_state_dump_20261128`（`data/*` 已忽略，不入 git） | 每轮独立 UTC 戳子目录 |
 | 台面锁等待 | `--wait-until-idle 120.0` | 与 `capture_issue247_238_probes_20261128.py` 同实现 |
 
-## 3. 预检门（离线，先于上机）
+## 3. 预检门（离线，先于实验）
 
-必须全部满足才允许上机：
+必须全部满足才允许实验：
 
 1. `python scripts/slm/panel_state_dump_20261128.py --help` 退出码 0；
 2. 不加 `--execute` 的 dry-run 退出码 0，且**全程不触碰 SDK**（无设备导入、无 `Open`）；
@@ -74,7 +74,7 @@
 
 | 门 | 命令 | 结果 |
 |---|---|---|
-| 聚焦测试 | `.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_panel_state_dump_20261128.py --import-mode=importlib -q` | `22 passed`，exit 0 |
+| 聚焦测试 | `.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_panel_state_dump_20261128.py --import-mode=importlib -q` | `24 passed`，exit 0（实验后加 `addressing_fingerprint` 2 项） |
 | 静态检查 | `.venv\Scripts\python.exe -m ruff check <四文件>` | `All checks passed!`，exit 0 |
 | 文件格式 | 3 个新文件 | UTF-8 无 BOM、LF、无 CR；`_slm_win.py` 保持仓库既有 CRLF（仅 4 行绑定修正） |
 | 术语门禁 | `.venv\Scripts\python.exe scripts\_common\term_unify_20261016.py`（dry-run） | 本车道文件 0 命中 |
@@ -87,13 +87,17 @@
 `SLM_Disp_Info` 前缀或生命周期 `SLM_Ctrl_Open` / `SLM_Ctrl_Close`。守卫退化为空扫描则测试失败。
 
 `panel_state_dump.json` 顶层键：`schema, generated_at_utc, slm_number, max_table,
-display_number_requested, fingerprint, overall_status, error, plan, identity, state, addressing,
-trigger, thermal_health, os, stage_a_view, failed_reads, release, fingerprint_fields, core`。
+display_number_requested, fingerprint, addressing_fingerprint, overall_status, error, plan, identity, state, addressing,
+trigger, thermal_health, os, stage_a_view, failed_reads, release, fingerprint_fields, addressing_fingerprint_fields, core`。
 其中 `stage_a_view` 用与上轮 `--stage A` 同名键（`wavelength_info`/`displayed_memory_number`/
 `current_grayscale`/`serial_number`/`display_name`/`version`/`temperature`/`video_mode`），
 供跨窗口逐项对照。
 
-## 9. 上机清单（待执行）
+`fingerprint` 与 `addressing_fingerprint` 的区别：后者剔除会随实验必变的 `displayed_memory`（当前显示槽），
+是**跨会话对照**用的寻址语义指纹；前者为全量快照。两次窗口实测全量指纹因槽位 16→92 而不同、寻址指纹逐位
+相同，故跨会话判据取 `addressing_fingerprint`（判定文档 §7.8）。
+
+## 9. 实验清单（已执行，2026-11-28 08:21Z 与 08:28Z 两次）
 
 ```bash
 # 1) 先跑 dry-run 确认 plan（不碰硬件）
@@ -104,5 +108,6 @@ trigger, thermal_health, os, stage_a_view, failed_reads, release, fingerprint_fi
 ```
 
 - 需在无其它会话占用 SLM 时执行；脚本自取台面锁，等不到锁退出码 2，设备忙超时退出码 3。
-- 执行后核对 `summary.md`：`overall_status`、`slm_released=true`、`residual_processes=0`、`fingerprint`。
-- 跨会话对照：再开一次窗口重复步骤 2，比较两次 `fingerprint`（相同 ⇒ 根因在 SDK 可读面之外）。
+- 执行后核对 `summary.md`：`overall_status`、`slm_released=true`、`residual_processes=0`、`addressing_fingerprint`。
+- **跨会话对照用 `addressing_fingerprint`（不是全量 `fingerprint`）**：两次窗口全量指纹因 `displayed_memory`
+  16→92 不同，但 `addressing_fingerprint` 均为 `c1a9af41…`（逐位相同）。结果与判读见判定文档 §7.8。

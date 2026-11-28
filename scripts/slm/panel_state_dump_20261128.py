@@ -535,6 +535,19 @@ def fingerprint_fields(dump: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def addressing_fingerprint_fields(dump: dict[str, Any]) -> dict[str, Any]:
+    """跨会话可比的寻址语义指纹输入。
+
+    与 :func:`fingerprint_fields` 的差别：**剔除会随实验必然波动的字段**
+    （当前显示槽 ``displayed_memory``）。该槽是「此刻显示哪块内存」，与轴路由
+    语义无关，实测两次窗口 16→92 变化即会让全量 ``fingerprint`` 失真，使寻址态
+    相同的两个会话被判为不同。去除后，寻址态逐位一致 ⇒ 指纹一致。
+    """
+    fields = dict(fingerprint_fields(dump))
+    fields.pop("displayed_memory", None)
+    return fields
+
+
 def compute_fingerprint(fields: dict[str, Any]) -> str:
     """规范化 JSON（``sort_keys`` + 紧凑分隔符）后取 sha256 十六进制。"""
     canonical = json.dumps(
@@ -646,6 +659,9 @@ def dump_panel_state(
     fields = fingerprint_fields(dump)
     dump["fingerprint_fields"] = fields
     dump["fingerprint"] = compute_fingerprint(fields)
+    addressing_fields = addressing_fingerprint_fields(dump)
+    dump["addressing_fingerprint_fields"] = addressing_fields
+    dump["addressing_fingerprint"] = compute_fingerprint(addressing_fields)
     dump["stage_a_view"] = stage_a_view(dump)
     core = core_status(dump)
     dump["core"] = core
@@ -691,6 +707,7 @@ def summary_markdown(dump: dict[str, Any]) -> str:
 
     lines: list[str] = []
     lines.append(f"fingerprint: {dump.get('fingerprint')}")
+    lines.append(f"addressing_fingerprint: {dump.get('addressing_fingerprint')}")
     lines.append("")
     lines.append(f"# SLM 面板态只读 dump（SLM #{dump.get('slm_number')}）")
     lines.append("")
@@ -905,6 +922,7 @@ def execute(args: argparse.Namespace, plan_record: dict[str, Any]) -> int:
         "max_table": int(args.max_table),
         "display_number_requested": args.display_number,
         "fingerprint": None,
+        "addressing_fingerprint": None,
         "overall_status": "error",
         "error": None,
         "plan": plan_record,

@@ -459,6 +459,34 @@ def test_fingerprint_sensitive_to_each_field() -> None:
     assert len(seen) == 5
 
 
+def test_addressing_fingerprint_ignores_displayed_memory() -> None:
+    """寻址语义指纹必须对当前显示槽不敏感（该槽随实验必然波动）。"""
+    a = _dump(displayed_memory=16)
+    b = _dump(displayed_memory=92)
+    assert a["addressing_fingerprint"] == b["addressing_fingerprint"]
+    assert a["fingerprint"] != b["fingerprint"]  # 全量指纹仍记录该变化
+    assert re.fullmatch(r"[0-9a-f]{64}", a["addressing_fingerprint"])
+
+
+def test_addressing_fingerprint_sensitive_to_addressing_changes() -> None:
+    """寻址语义指纹仍须对真实寻址改变敏感。"""
+    base = _dump()["addressing_fingerprint"]
+    variants = {
+        "video_mode": _dump(video_mode=1),
+        "order": _dump(table_order=0),
+        "tables": _dump(memory_offset=1),
+        "os_orientation": _dump(
+            topology={"status": "ok", "displays": [{"orientation_code": 1}]}
+        ),
+    }
+    seen = {base}
+    for name, dump in variants.items():
+        assert dump["addressing_fingerprint"] != base, name
+        assert dump["addressing_fingerprint"] not in seen, name
+        seen.add(dump["addressing_fingerprint"])
+    assert len(seen) == 5
+
+
 # --------------------------------------------------------------------------- #
 # 8. 显示方向解码
 # --------------------------------------------------------------------------- #
