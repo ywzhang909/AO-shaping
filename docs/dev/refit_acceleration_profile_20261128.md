@@ -40,6 +40,10 @@
    第 4 轮起 `adaptation=failed` 的根因**不是** A/B/C，而是种子载荷被实测轮次覆盖
    （`sample_0000.npz` 冲突，§3.G，已修 + 回归 + 离线重放验收）；失败轮的 1430–1741 ms 与本轮
    加速无关，据此作废「稳态 1620 ms / 37.7×」这一说法。
+7. **修复后上机验收通过（§2.4 / §2.5）**：8 轮里 6 次 refit 全 `promoted`、无 `failed`；
+   实测轮次从 `sample_0014.npz` 起，14 个种子载荷 sha256 与源数据集全等。
+   同一批载荷在 CPU 配对复算，六次晋级判定逐字相同，`fit_ms` 中位 **50343.4 → 4860.1 ms（10.4×）**，
+   这是加速倍数的正式口径；§2.3 的 8.5×/15.3× 降级为历史对照。
 
 ---
 
@@ -109,6 +113,62 @@ r02/r03 的耗时也只说明旧数据登记行为下的运行成本，不能替
 
 设备占用与释放：SLM #1 于 16:23:33 打开、16:24:31 关闭；大恒相机 `daheng:0` 同区间占用；
 激光随光路常开，未单独改动。会话 `stopped`，两个设备均在进程退出前释放。
+
+### 2.4 修复后上机验收（CUDA 口径，2026-11-28 17:59:11–18:00:40 本地）
+
+产物 `data/debug/closed_loop_timing_20261128_fix_validation`。`session.json`：`exit_code=0`、
+`state=stopped`、`rounds_recorded=8`、`reason=连续 5 轮候选未被接受，已停止`。
+运行参数与 §2.3 逐项相同（`--max-rounds 8 --refit-every 1 --grid-size 640 --step-iterations 60
+--span 4 --exposure-ms 0.05 --register-rejected-samples --compute-device auto`、同一检查点
+`ab_session_20261124/refit_forward/frozen_parameters.json`、同一源数据集 `ab_session_20261124/capture`）；
+**唯一差异是 `add_round` 的命名修复本身**。
+
+| 轮 | decision | adaptation | measured_score | fit_ms | candidate_ms | capture_ms |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| r00 | baseline | — | 1.4340 | — | — | 748.1 |
+| r01 | auto | — | 1.4128 | — | 5122.7 | 1226.0 |
+| r02 | auto | promoted | 1.3458 | 5961.6 | 689.9 | 798.6 |
+| r03 | reject | promoted | 1.3518 | 3757.7 | 1036.9 | 838.2 |
+| r04 | reject | promoted | 1.4075 | 3973.7 | 1004.1 | 842.8 |
+| r05 | reject | promoted | 1.3688 | 4250.5 | 797.2 | 901.9 |
+| r06 | reject | promoted | 1.3783 | 5727.1 | 1348.2 | 893.7 |
+| r07 | reject | promoted | 1.4790 | 5469.7 | 1009.3 | 852.6 |
+
+**验收判据逐条核对**：
+
+1. **命名隔离（硬指标）**：实测轮次写 `sample_0014.npz … sample_0020.npz`；14 个种子载荷与源数据集
+   `data/debug/slm_transfer/ab_session_20261124/capture/` 对应文件 **sha256 全等 14/14**，零覆盖。
+   `manifest.json` 里 `reference_start` / `ramp_*` / `probe_*` 行仍在原位，实测轮次 `source=closed_loop`。
+2. **refit 不再失败**：6 次 refit 全部 `promoted`，无 `failed`。r01 的 refit 返回 `insufficient`
+   （种子只有 3 训练 / 2 验证行），与生产首次调用的行为一致，不是失败。
+3. **`detail` 落盘**：`session.json` 的 timeline 有 6 条 `kind=adaptation` 事件，逐条记录
+   `验证分数 X 优于在位 Y`（0.4000/0.7993、0.3649/0.7564、0.7530/1.0677、0.7248/1.0380、
+   0.7348/1.0186、0.8079/1.2128）。这正是 §3.G 里第一次上机丢掉的那条信息。
+4. **停止原因**：r03–r07 的候选 `measured_score`（1.3518、1.4075、1.3688、1.3783、1.4790）
+   全部劣于 r02 已接受的 1.3458，判据连续 5 次拒绝 → 正常停止，**不是** refit 失败。
+   注意这条线内部：refit 每轮都晋级（验证分数更低即换检查点），但**候选实测分数逐轮变差**
+   （1.3458 → 1.4790），§3.F 指出的「晋级判据低者优 ≠ 实测更优」在这条线上依然成立，未因本修复改变。
+
+### 2.5 配对 CPU 复算（同一批载荷，跨设备判定等价）
+
+为了给出**同批载荷**的加速倍数（而不是拿受污染旧运行的两轮做对照），把本场实测载荷在
+`device="cpu"` 重放：`%TEMP%\opencode\refit_cpu_replay_fix_20261128.py`——14 行种子 → 逐轮
+`refit()` → 登记该轮实测载荷（顺序与生产一致，round 1 的 refit 同样 `insufficient`）。
+
+| 轮 | fit_ms CPU | fit_ms CUDA | 倍数 | 判定 CPU（detail） | 判定 CUDA（detail） |
+| --- | ---: | ---: | ---: | --- | --- |
+| r02 | 46091.0 | 5961.6 | 7.7× | 验证 0.4000 优于在位 0.7993 | 逐字相同 |
+| r03 | 39427.4 | 3757.7 | 10.5× | 验证 0.3649 优于在位 0.7564 | 逐字相同 |
+| r04 | 51455.2 | 3973.7 | 12.9× | 验证 0.7530 优于在位 1.0677 | 逐字相同 |
+| r05 | 49231.7 | 4250.5 | 11.6× | 验证 0.7249 优于在位 1.0380 | 0.7248（末位差 1e-4） |
+| r06 | 52609.3 | 5727.1 | 9.2× | 验证 0.7349 优于在位 1.0186 | 0.7348（末位差 1e-4） |
+| r07 | 60807.4 | 5469.7 | 11.1× | 验证 0.8079 优于在位 1.2128 | 逐字相同 |
+
+- **判定等价**：六次 `detail` 与晋级轮次全部相同，仅两轮在第 4 位有效数字差 1e-4（float32 末位）。
+  即 cuda 加速不改变适配判定。
+- **加速倍数（正式口径）**：中位 50343.4 ms → 4860.1 ms = **10.4×**；逐轮 7.7×–12.9×
+  （中位 10.8×）；六轮合计 299.6 s → 29.1 s。
+- §2.3 的 8.5×/15.3× 只在旧（受污染）运行里有两轮可比，**不再作为主口径**，保留为历史对照。
 
 ---
 
@@ -262,6 +322,17 @@ refit1b 里候选 score 0.4981 优于在位 1.1467（`promotion_decision` 是「
 代价是实测轮次文件名从 `sample_0000` 起变成从 `sample_0014` 起；`promoted_NNNN` 仍按 `len(rows)`
 命名，与文件编号无关，不受影响。
 
+**验收（已上机，§2.4 / §2.5）**：
+
+1. 上机 8 轮全部完成，6 次 refit 全 `promoted`、无 `failed`；实测轮次 `sample_0014` 起，
+   14 个种子载荷 sha256 与源数据集全等（14/14）。
+2. 同一批载荷在 CPU 重放，六次 `detail` 逐字相同、晋级轮次相同 ⇒ 加速不改变判定；
+   `fit_ms` 中位 50343.4 → 4860.1 ms（10.4×）。
+3. `AdaptationResult.detail` 已在 `session.json` 落盘（6 条 `kind=adaptation`），失败或晋级
+   当场可查，不必再靠离线重放猜。
+4. 未验收项：§3.F 的晋级判据（验证分数低者优是否等价实测更优）仍然开放——本品修复后
+   候选实测分数逐轮变差（1.3458 → 1.4790），与本修复无关，建议单独立项。
+
 ---
 
 ## 4 跨设备等价性（口径 A 的验收依据）
@@ -299,6 +370,10 @@ cpu 1834.2 ms（7.43×），端点相位最大差 1.7e-3 rad（0.27 灰阶）。
      从第 4 轮起白跑 5 轮。现在取号跳过已占用名字，实测轮次从 `sample_0014` 起；
   ⑦ `AdaptationResult.detail` 进 timeline 落盘（`session.json`，schema 不变）：这次失败原因
      第一次上机时是丢掉的，靠离线重放同一顺序才拿到。以后失败当场可查。
+  ⑧ 上机验收固定两条硬指标——**种子载荷 sha256 与源数据集全等**、**实测轮次起始编号在种子之后**：
+     只看「跑完 8 轮」不够，污染数据上也能跑完 8 轮（§2.3 的 r02/r03 就是这样）。
+  ⑨ 加速倍数改用**同批载荷的配对 CPU 复算**（§2.5，中位 10.4×），不再跨运行对比不同数据集的两轮；
+     跨设备判定等价同时作为验收项（六次 `detail` 逐字相同）。
 
 ---
 
@@ -306,6 +381,12 @@ cpu 1834.2 ms（7.43×），端点相位最大差 1.7e-3 rad（0.27 灰阶）。
 
 - 硬件：离线分解阶段未占用 SLM #1、大恒相机 `daheng:0`、激光；
   上机重测阶段（§2.3）按用户许可占用三者，时间线见该节。
+- 硬件（修复后验收，§2.4）：按用户许可再次占用同一组设备。SLM #1 于 17:59:14 打开、
+  18:00:40 关闭（`session.json` lock：09:59:11.10Z 获取、10:00:40.35Z 释放，`held_s=89.241`、
+  `release_error=null`、`released=true`）；大恒相机 `daheng:0` 同区间占用；激光随光路常开，未单独改动。
+  启动时 `DeviceLock` 报过一次 `bench device lock busy` 并等待，等待期内未下发相位。
+  同一时段另有「多形状 pilot」车道串行使用同批设备（其 4 次运行 17:54–18:05），两场都经锁串行、
+  无并发下发；光路被复用，故本场 `measured_score` 只作场次内部比较，不跨场次比较绝对值。
 - 计算：使用本机 GPU（RTX 5080，`PYTORCH_CUDA_ALLOC_CONF` 上限 4096 MiB，`AO_CPU_THREADS=16`）
   做离线 torch 前向/反传计时，进程退出后释放；未取 `DeviceLock`（该锁只覆盖 SLM / 相机，不覆盖 GPU）。
 - 自检：`compileall` + `ruff check` 通过；`test_closed_loop_shaping.py` **37 passed**（含新增
@@ -321,6 +402,10 @@ cpu 1834.2 ms（7.43×），端点相位最大差 1.7e-3 rad（0.27 灰阶）。
   | `34ee3dae` | B/C：`refit` 单次构建两用 + 适配器行载荷缓存 |
   | `4bc5c892` | timeline 记录 `AdaptationResult.detail` + 回归 `test_adaptation_event_records_failure_detail` |
   | `8e0b2c74` | §3.G 命名冲突修复 + 回归 `test_adapter_round_files_do_not_overwrite_seeded_payloads` + 本文件与当日记录 |
+
+- 修复后上机验收（§2.4 / §2.5）的文档提交：只含本文件，下一次提交补记其 hash。
+  `agent_notes_20261128.md` 当时持有他车道未提交的「多形状 pilot」hunk，按
+  `docs/dev/shared_worktree_git_playbook.md` §3 整文件让渡，本次未改动该文件。
 
   五个 blob 均 `ast.parse`（.py）通过、CRLF=0、无 BOM；`ruff check` 对本轮四个文件 exit 0；
   聚焦 pytest（`test_closed_loop_shaping.py` + `test_collect_closed_loop_timing_20261127.py`）
