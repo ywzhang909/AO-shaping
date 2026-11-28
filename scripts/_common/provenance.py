@@ -142,7 +142,7 @@ REPORTS: dict[str, ReportProvenance] = {
     "report/shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md": ReportProvenance(
         script=HANDWRITTEN,
         environment=(
-            "离线实施与自检 + 2026-11-28 10:12 UTC 上机采集（SLM #1 + 大恒 cam 0，"
+            "离线实施与自检 + 2026-11-28 10:12 UTC 实验采集（SLM #1 + 大恒 cam 0，"
             "设备锁 27.169 s，已释放）；可达性核查为离线探针，不占设备"
         ),
         note=(

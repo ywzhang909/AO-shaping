@@ -217,3 +217,28 @@ class SessionHardwareBench(HardwareBench):   # 复用页 3 硬件实现，不改
   `.venv/Scripts/python.exe -m pytest tests/ao_shaping/gui/slm/test_continuous_shaping.py --import-mode=importlib -q`
 - 代码遵守 `docs/dev/coding_conventions.md`（Python 3.12+、绝对导入、类型注解、日志）。
 - 全程不得打开 SLM/CCD/激光；完成后在总结中写明「未占用设备」与验证命令、退出码。
+
+## 10. 首轮实测暴露的口径缺陷（2026-11-28，优先于任何再次实验运行）
+
+证据与数值：`report/shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md` §4.2–§4.4。
+
+1. **判据口径**：`compare_to_target` 与 `refine_phase` 目前都不减偏置。检查点里
+   `background + bias_counts/exposure = 1369.94` counts-rate，是窗口信号均值（70.7）的 19 倍，
+   归一化 `rel_l2` 因此被钉在 0.77–0.80，`max_relative_l2 = 0.5` 在数学上不可达；
+   常数场的归一化 `rel_l2` 下限就是 0.8000。相机侧同理：0.05 ms 帧里 30.16% 像素恰为 1 count，
+   `window_fraction` 分母被偏置台占据 98%，该诊断量在减偏置前不可当光效读。
+2. **优化目标**：`refine_phase` 的 `loss = (1 - corr) + ||p - t|| / ||t||` 用原始量纲，
+   `||p||/||t|| ≈ 907`，corr 项只占约 0.1%；迭代 5→300 时 loss 单调下降而验收 corr
+   由 −0.0816 恶化到 −0.1924。**loss 与验收指标不同向，`predicted_score` 不能当形状改善证据。**
+3. **判据退化**：`min_correlation = 0.90` 可被近平坦场骗过（`cv_field = 6e-5` 时
+   `np.corrcoef` 给出 0.946）；需要窗口信号幅度/能量占比下限。`cv_prediction`/`cv_measured`
+   在闭环这一路语义互换（后者是掩膜几何常数 1.3333），改名 `cv_field`/`cv_target`。
+4. **候选确定性重复**：`refine_phase` 入参逐轮全同 + 被拒后回滚同一 `best`，冻结 forward 下
+   每轮产出同一候选（实测 7 次下发逐字节相同）。需去重并转升级分支，不得重复占采集。
+5. **目标尺寸**：路径点 0 半宽 2 px 小于模型零相位 `FWHM = 14 px`，可达集窗口 CV 上限
+   0.0574 对要求 1.3333。plan-only 需加「目标尺寸 < PSF 拒绝开跑」预检。
+6. **本文件 §2 与实现不一致**：边缘软化约定默认开启，但 `AcceptancePolicy.soften_edge_px = 0.0`
+   且 `--soften-edge` 默认 0。定口径时一并对齐。
+
+`phase_rms_cap = 1.2` 在 `max_step_rad = 0.35` 下恒定不生效（`rms(δ) ≤ max_step_rad`），
+不是本轮瓶颈；调它不会改变候选（已验证逐位相同）。
