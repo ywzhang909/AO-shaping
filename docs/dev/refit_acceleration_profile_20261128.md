@@ -311,15 +311,21 @@ cpu 1834.2 ms（7.43×），端点相位最大差 1.7e-3 rad（0.27 灰阶）。
 - 自检：`compileall` + `ruff check` 通过；`test_closed_loop_shaping.py` **37 passed**（含新增
   `test_adapter_round_files_do_not_overwrite_seeded_payloads`）、`test_closed_loop_shaping_page.py` 18 passed、
   `test_collect_closed_loop_timing_20261127.py` 15 passed（含 `detail` 落盘回归）。
-- 提交（本地，**未 push**）：按 hunk 拆成三个提交，工作树里其他车道的改动（`closed_loop_shaping.py`
-  的 −540 行重构、`fit.py` 的 24 行、测试模块的 −225 行）一处未取：
+- 提交（本地，**未 push**）：按 hunk 拆成五个提交，工作树里其他车道的改动（`closed_loop_shaping.py`
+  的 −540 行重构、`fit.py` 的 24 行、测试模块的 −226 行）一处未取：
 
   | 提交 | 内容 |
   |---|---|
   | `8279e162` | A：计时脚本 `--compute-device` + 其测试（`test_plan_doc_records_compute_device`） |
   | `0d42a663` | D：`FrozenDefocusForward.device` + `refine_phase` 设备跟随 + 回归测试 + `da2c22b1` 丢失守卫行的补回 |
   | `34ee3dae` | B/C：`refit` 单次构建两用 + 适配器行载荷缓存 |
+  | `4bc5c892` | timeline 记录 `AdaptationResult.detail` + 回归 `test_adaptation_event_records_failure_detail` |
+  | `8e0b2c74` | §3.G 命名冲突修复 + 回归 `test_adapter_round_files_do_not_overwrite_seeded_payloads` + 本文件与当日记录 |
 
-  三个 blob 均 `ast.parse` 通过、CRLF=0、无 BOM；`ruff check` 对本轮四个文件 exit 0。
+  五个 blob 均 `ast.parse`（.py）通过、CRLF=0、无 BOM；`ruff check` 对本轮四个文件 exit 0；
+  聚焦 pytest（`test_closed_loop_shaping.py` + `test_collect_closed_loop_timing_20261127.py`）
+  `--import-mode=importlib` **52 passed**。
   索引侧构造 blob 的做法见 `docs/dev/shared_worktree_git_playbook.md`（本文件 §3.D 记录了按 hunk
-  提交时撞上的 HEAD 不可解析缺陷）。
+  提交时撞上的 HEAD 不可解析缺陷）。`8e0b2c74` 用临时索引（`GIT_INDEX_FILE`）提交，主索引里
+  其他车道已暂存的 48 个文件未被卷入；提交后已把这四个路径的主索引条目对齐到新 HEAD，
+  工作树中他车道改动原样保留。
