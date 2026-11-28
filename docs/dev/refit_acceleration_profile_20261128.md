@@ -403,7 +403,7 @@ cpu 1834.2 ms（7.43×），端点相位最大差 1.7e-3 rad（0.27 灰阶）。
   | `4bc5c892` | timeline 记录 `AdaptationResult.detail` + 回归 `test_adaptation_event_records_failure_detail` |
   | `8e0b2c74` | §3.G 命名冲突修复 + 回归 `test_adapter_round_files_do_not_overwrite_seeded_payloads` + 本文件与当日记录 |
 
-- 修复后上机验收（§2.4 / §2.5）的文档提交：只含本文件，下一次提交补记其 hash。
+- 修复后上机验收（§2.4 / §2.5）的文档提交：`19c3873d`（只含本文件，+85 行）。
   `agent_notes_20261128.md` 当时持有他车道未提交的「多形状 pilot」hunk，按
   `docs/dev/shared_worktree_git_playbook.md` §3 整文件让渡，本次未改动该文件。
 
