@@ -571,9 +571,16 @@ def refine_phase(
 
     ``exposure_ms`` 只在检查点带 ``bias_counts`` 时才必需（模型按 counts 预测），
     不给就沿用 ``forward.exposure_ms``。
+
+    ``device`` 不显式给出时跟随 ``forward.device``：模型在 cuda 上而相位/目标留在
+    CPU 时，``_pearson`` 第一次就会抛 "Expected all tensors to be on the same
+    device"。生产 GUI 正是这条路径（它不传 ``device``），2026-11-28 的 cuda 口径
+    上机重测第一轮候选就因这个错配 fault。
     """
     import torch
 
+    if device is None:
+        device = getattr(forward, "device", None)
     init = torch.as_tensor(np.asarray(initial_phase, dtype=np.float32), device=device)
     target_t = torch.as_tensor(np.asarray(target, dtype=np.float32), device=device)
     if init.ndim != 2:
@@ -1432,6 +1439,7 @@ class ClosedLoopRunner:
                         except Exception as exc:  # 落盘失败不该毁掉闭环
                             record.note = f"{record.note}（样本登记失败：{exc}）".strip()
                 else:
+                    if config.register_rejected_samples and self.adapter is not None:
                         # 门禁已通过：被拒的是"没比当前相位更好"，不是"没有可用观测"。
                         # 候选相位与这一帧严格对应，登记后下发仍回滚到已确认相位。
                         holdout = (

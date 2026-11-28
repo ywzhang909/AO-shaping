@@ -325,6 +325,34 @@ def test_refine_phase_rejects_a_wrong_sized_prediction() -> None:
         refine_phase(_Mismatch(), _target(), np.zeros((8, 8)), iterations=2)
 
 
+def test_refine_phase_follows_the_forward_device() -> None:
+    """候选优化器的输入必须落在物理模型同一设备上。
+
+    模型在 cuda 而 ``init`` / ``target`` 留在 CPU 时，``_pearson`` 第一次就会抛
+    "Expected all tensors to be on the same device"；2026-11-28 的 cuda 口径闭环
+    重测第一轮候选正是这样 fault 的。调用方不传 ``device`` 时必须跟随 ``forward``。
+    """
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("needs CUDA")
+
+    target = _target()
+
+    class _CudaBoundForward:
+        device = torch.device("cuda")
+
+        def predict(self, phase, exposure_ms=None):
+            # 只断言设备，不做真实光路计算：这里要钉的是设备，不是数值。
+            import torch.nn.functional as F
+
+            assert phase.device.type == "cuda", f"phase on {phase.device}"
+            return F.adaptive_avg_pool2d((phase * phase)[None, None], target.shape)[0]
+
+    proposal = refine_phase(_CudaBoundForward(), target, np.zeros((8, 8)), iterations=3)
+    assert proposal.phase.shape == (8, 8)
+    assert np.isfinite(proposal.predicted_score)
+
+
 def test_config_allows_control_grid_different_from_analysis_grid() -> None:
     # SLM 控制网格 (grid_size) 与相机分析窗口 (span) 尺度不同，不能要求同形。
     cfg = _config(start_phase=np.zeros((8, 8)))

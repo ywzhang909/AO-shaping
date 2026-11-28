@@ -362,6 +362,16 @@ class FrozenDefocusForward:
         cfg = MonotonicResponseConfig(n_bins=n, v_max=float(params.monotonic_ccd_v_max))
         return MonotonicResponse(cfg, np.asarray(params.monotonic_ccd_h, dtype=np.float64))
 
+    @property
+    def device(self) -> Any:
+        """本模型张量所在的 torch 设备。
+
+        调用方把输入相位/目标放到其他设备上时，第一次 ``predict`` 就会抛
+        "Expected all tensors to be on the same device"（2026-11-28 闭环候选
+        生成实测过），所以设备必须可读，不能只留在 ``_device`` 里。
+        """
+        return self._device
+
     def total_phase_grid(self, phase: Any, *, focus_phase: Any = None, carrier_phase: Any = None):
         """``phi_panel = phi + phi_focus + phi_carrier``（raw 弧度，不包裹）。"""
         torch = _torch()
