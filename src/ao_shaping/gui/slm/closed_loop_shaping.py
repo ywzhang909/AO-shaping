@@ -648,6 +648,14 @@ def refine_phase(
 # --------------------------------------------------------------------------- #
 
 
+# ``load_dataset`` 只读这几个键（``fit.py:143-154``）；``frame`` /
+# ``exposure_probe_frames`` 等大键不参与拟合，缓存时丢掉能省三分之二内存。
+_SAMPLE_CACHE_KEYS = ("model_phase", "raw_frames", "panel_gray", "panel_phase")
+# 缓存上限：超过就整场放弃缓存、回落磁盘读取。``samples`` 必须是**全量**映射
+# （缺键会 KeyError），所以不做部分缓存/淘汰。
+_SAMPLE_CACHE_MAX_BYTES = 768 * 1024 * 1024
+
+
 @dataclass(frozen=True)
 class AdaptationPolicy:
     """何时重拟合、何时晋级。默认值是有意保守的起点，不是光路通用精度保证。"""
@@ -743,6 +751,12 @@ class OnlineTransferAdapter:
         self.seed_error: str | None = None
         self._pending_since_refit = 0
         self._next_index = 0
+        # 每行载荷只解压一次：refit 每次都会重读全部样本，而 npz 解压占了
+        # load_dataset 的一半（14 行 0.65 s / 1.37 s，见
+        # docs/dev/refit_acceleration_profile_20261128.md §3.C）。
+        self._samples: dict[str, dict[str, Any]] = {}
+        self._sample_bytes = 0
+        self._sample_cache_disabled = False
         self._active_forward: Any | None = None
         self._active_xy: np.ndarray | None = None
         if source_dataset is not None:
@@ -825,10 +839,19 @@ class OnlineTransferAdapter:
         self._next_index += 1
         pixels = np.clip(data, 0, scale)
         pixels = pixels.astype(np.uint16 if scale > 255 else np.uint8)
+        # 落盘与缓存共用同一份只读副本：``phase`` 是调用方的数组，留引用会让
+        # 后续原地改动污染缓存（磁盘那份是 np.savez 的拷贝，不会）。
+        phase_array = np.array(phase, dtype=np.float64, copy=True)
+        raw_frames = pixels[None, ...]
         np.savez_compressed(
             self.session_dir / name,
-            model_phase=np.asarray(phase, dtype=np.float64),
-            raw_frames=pixels[None, ...],
+            model_phase=phase_array,
+            raw_frames=raw_frames,
+        )
+        # 载荷就在手里：留一份，后续 refit 不必重新解压这个文件。
+        self._remember_sample(
+            name,
+            {"model_phase": phase_array, "raw_frames": raw_frames},
         )
         row = {
             "file": name,
@@ -878,6 +901,50 @@ class OnlineTransferAdapter:
         path.write_text(json.dumps(self.rows, indent=2), encoding="utf-8")
         return path
 
+    # -- 载荷缓存 ---------------------------------------------------------- #
+
+    def _remember_sample(self, name: str, payload: Mapping[str, Any]) -> None:
+        """留住一行的 ``load_dataset`` 输入，供后续 refit 复用。
+
+        只留拟合真正读的键（``_SAMPLE_CACHE_KEYS``）；缓存超上限时整场放弃
+        并回落磁盘读取 —— 部分映射会让 ``load_dataset`` 抛 ``KeyError``。
+        """
+        if self._sample_cache_disabled or name in self._samples:
+            return
+        kept = {key: np.asarray(payload[key]) for key in _SAMPLE_CACHE_KEYS if key in payload}
+        if not {"model_phase", "raw_frames"} <= kept.keys():
+            return
+        size = sum(int(array.nbytes) for array in kept.values())
+        if self._sample_bytes + size > _SAMPLE_CACHE_MAX_BYTES:
+            self._samples.clear()
+            self._sample_bytes = 0
+            self._sample_cache_disabled = True
+            return
+        self._samples[name] = kept
+        self._sample_bytes += size
+
+    def _samples_for_refit(self) -> dict[str, dict[str, Any]] | None:
+        """全量 ``{manifest file: payload}``；缺一行就返回 ``None`` 走磁盘。"""
+        if self._sample_cache_disabled:
+            return None
+        for row in self.rows:
+            name = str(row["file"])
+            if name in self._samples:
+                continue
+            path = self.session_dir / name
+            if not path.is_file():
+                return None
+            with np.load(path) as payload:
+                kept = {
+                    key: np.array(payload[key])
+                    for key in _SAMPLE_CACHE_KEYS
+                    if key in payload.files
+                }
+            self._remember_sample(name, kept)
+            if name not in self._samples:
+                return None
+        return self._samples
+
     def refit(self) -> AdaptationResult:
         """累计重拟合一次；**只有独立验证确认更好**才替换在位检查点。"""
         train, validation = self.counts()
@@ -910,7 +977,17 @@ class OnlineTransferAdapter:
                 device=self.device,
                 adaptation=self.policy.adaptation,
                 radiometry=self.radiometry,
+                samples=self._samples_for_refit(),
             )
+            # 在位基线先在同一实例上评估：fit_loss 只读模型参数（no_grad），
+            # 因此不必再建第二个模型。等价性已离线逐位验证（同设备的 loss 曲线、
+            # 端点与 best 参数、候选/在位 score 全等，评估后模型快照不变）：
+            # docs/dev/refit_acceleration_profile_20261128.md §3.B。
+            with torch.no_grad():
+                _, incumbent_entry, _ = fit_loss(candidate.model, candidate)
+            incumbent_quality = validation_quality(incumbent_entry, candidate.rows)
+            incumbent_score = float(incumbent_quality["score"])
+
             optimizer = candidate.model.optimizer
             best_entry: dict[str, Any] | None = None
             best_loss = float("inf")
@@ -933,19 +1010,6 @@ class OnlineTransferAdapter:
                 raise RuntimeError("no training iteration completed")
             quality = validation_quality(best_entry, candidate.rows)
             candidate_score = float(quality["score"])
-
-            incumbent = build_fit_model(
-                self.session_dir,
-                self.checkpoint,
-                span=self.span,
-                device=self.device,
-                adaptation=self.policy.adaptation,
-                radiometry=self.radiometry,
-            )
-            with torch.no_grad():
-                _, incumbent_entry, _ = fit_loss(incumbent.model, incumbent)
-            incumbent_quality = validation_quality(incumbent_entry, incumbent.rows)
-            incumbent_score = float(incumbent_quality["score"])
         except Exception as exc:  # 适配失败必须是可报告的结论
             return AdaptationResult(
                 status="failed",
