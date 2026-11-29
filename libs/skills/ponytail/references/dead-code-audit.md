@@ -29,6 +29,11 @@
 1. **AST 候选**（脚本自动）：`src/` 顶层 `def`/`class`（排除 `__init__.py`）。
    候选条件 = 全树标识符计数（除本文件）= 0 且本文件额外使用 ≤ 1。
    用 `libs/skills/ponytail/scripts/ponytail_lean_scan.py`。
+   **语料坑（2026-11-29 实测，方向相反：让真死符号"消失"）**：引用计数只能数**活仓库**的
+   `.py`。`.history/`（编辑器历史）、`.worktrees/`、`.slim/`、`.tmp/` 里躺着同名旧副本，
+   一旦计入，符号就被"救活"——同一棵树、同一条命令，strict 从 **35 掉到 3**
+   （`LogFrame` / `DeviceBusyError` / `_CaptureLoopResult` 全部消失，报告看起来"很干净"）。
+   脚本已按「以 `.` 开头的目录一律跳过」处理，`graphify-out/` 一并排除。
 2. **全树 `grep -w` 复核**（用 ripgrep / `search_files`，**勿用 `grep -rn`**——
    含 `runs/data` 大数据目录的仓库会 >180s 超时）。必须覆盖以下字符串/惰性形态：
    - `register_*_lazy("name", ...)` 字符串注册
@@ -49,6 +54,13 @@
 死代码**必须整条链路确认后单独开条目删**（先立失败测试 → 删 → 全量分片复验），
 不顺手删。
 
+**2026-11-29 实测（Windows，排除副本语料）**：1 233 个候选 → strict **35** →
+第 2 步全树复核后 **21 条零引用**（其中 2 条是 `_miicam_sdk` 的 ctypes 镜像，不动）、
+14 条在 `TODO.md` / `docs/` 有名分（约定面或陈旧文档，判"保留"或"改文档"）。
+即：**仍需人眼的那 21 条才是候选删除集**，其余不要碰。
+典型误报：`DeviceBusyError`（全树只在 `device_base.py` 出现，但 `docs/drivers_architecture.md`
+把它写成驱动错误层级的一部分 = 公开 API 面，按误报来源 #4 保留）。
+
 ## 未 import 模块：清单 = 误报候选
 
 `ponytail_lean_scan.py` 的 `unimported_candidates`（import 图 level-0 未命中）
@@ -57,6 +69,9 @@
 - `scripts/` 直接 import 的库模块（`oopao_backend`）
 - 延迟 import（`wandb_logger`）
 - 字符串注册（nlight driver）
+
+2026-11-29 起脚本另出 `unimported_entry_points`（带 `__main__` 守卫的子集）：
+48 个候选里 **30 个**在这一组 ⇒ 先看一眼就能排除大半，剩下 18 个才逐个 grep。
 
 **没有第 2 步的 unimported 清单不能出现在报告里。**
 
@@ -71,6 +86,13 @@
   看 commit 是否交替出现。若已抽共享层（如 `gui/ceramic_data.py`），
   剩余是各自 UI，**不"必须一起改"，不合并**（ponytail 规则：merge 只针对
   "必须一起改"的近孪生）。
+- **2026-11-29 复测**（`ast.get_source_segment` + **字符级** ratio，与上面行级口径不同，
+  只作排序用）：`render_sidebar` ×7 最高对仍是 dm/r50 `ceramic_viewer.py`（0.849），
+  去掉它之后第二高只有 0.204；`Config` ×N 同一对 0.843；`train` ×6 最高 0.076；
+  `evaluate` ×4 最高 0.059；`analyze` ×3 最高 0.040。⇒ 除已知 `ceramic_viewer` 对，
+  其余同名是**不同流程**，不合并、不抽公共基类（例如 `src/ml/base_trainer.py` 这种
+  "统一 train/evaluate API" 的建议，相似度不支持）。看到"同名 → 应该统一抽象"的建议，
+  先跑这一步再说。
 
 ## 拆分孤儿产物（orphaned leaf）
 
@@ -97,6 +119,11 @@ ponytail 说"按职责拆，不按行数拆"，但本仓库有防回长的锁：
 
 ## 工具坑（2026-11-18 实测）
 
+- **Windows 路径分隔符（2026-11-29，最阴的一个）**：`os.path.relpath` 在 Windows 给
+  `src\ao_shaping\...`，而脚本判定全用 `startswith("src/")` / `replace("/", ".")`
+  ⇒ 一行 `continue` 吃掉全部文件，输出四组全 `[]`、exit 0、**没有任何报错**。
+  看到"零发现"先怀疑这个坑，别当成"仓库很干净"。已改为归一化 `rel.replace(os.sep, "/")`
+  并加了 `defns` 为空的 stderr 提示。同类脚本自查：任何 `rel.startswith("src/")`。
 - 全树 `grep -rn` 在含 `runs/data` 大数据目录的仓库 **>180s 超时**
   → 用 ripgrep（`search_files`，自动忽略 .gitignore）或 `rg -w <name> -g '!*.py'` 限定。
 - Python AST 死代码扫描：O(N²) 逐文件 `str.count` 在 25 万行仓库超时

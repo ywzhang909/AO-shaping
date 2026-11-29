@@ -22,7 +22,7 @@
   未达标跑满每步最大轮次（默认 8）→ **暂停询问**，用户选 重试 / 跳过 / 中止；
   不得自动跳过。
 - 相位 warm start：每路径点以上一步已接受相位为起点（`summary.best_phase`），
-  配合 `max_step_rad = 0.35` 限步。
+  配合 `max_step_rad = 2.0` 限步（2026-11-28 复盘由 0.35 上提，见 §10.8）。
 - 算法三点增强（默认开启、可单独关闭、关闭项写进会话记录）：
   ① 目标矩形边缘软化（`soften_edge_px > 0` 时生效，0 表示硬边缘）；
   ② 目标幅值归一（`normalize_target_amplitude=True`，目标场均值归一为 1，
@@ -99,9 +99,10 @@ class AcceptancePolicy:
     max_consecutive_gate_failures: int = 3
     hold_interval_s: float = 1.0
     hold_correction_rounds: int = 3
-    soften_edge_px: float = 0.0
+    soften_edge_px: float = 1.0
+    min_cv_field: float = 0.05
     normalize_target_amplitude: bool = True
-    max_step_rad: float = 0.35
+    max_step_rad: float = 2.0
     max_temperature_step_c: float = 2.0
 
 def build_target(xy: np.ndarray, spec: RectangleSpec, *,
@@ -222,23 +223,49 @@ class SessionHardwareBench(HardwareBench):   # 复用页 3 硬件实现，不改
 
 证据与数值：`report/shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md` §4.2–§4.4。
 
-1. **判据口径**：`compare_to_target` 与 `refine_phase` 目前都不减偏置。检查点里
-   `background + bias_counts/exposure = 1369.94` counts-rate，是窗口信号均值（70.7）的 19 倍，
-   归一化 `rel_l2` 因此被钉在 0.77–0.80，`max_relative_l2 = 0.5` 在数学上不可达；
-   常数场的归一化 `rel_l2` 下限就是 0.8000。相机侧同理：0.05 ms 帧里 30.16% 像素恰为 1 count，
-   `window_fraction` 分母被偏置台占据 98%，该诊断量在减偏置前不可当光效读。
-2. **优化目标**：`refine_phase` 的 `loss = (1 - corr) + ||p - t|| / ||t||` 用原始量纲，
-   `||p||/||t|| ≈ 907`，corr 项只占约 0.1%；迭代 5→300 时 loss 单调下降而验收 corr
-   由 −0.0816 恶化到 −0.1924。**loss 与验收指标不同向，`predicted_score` 不能当形状改善证据。**
+0. **两条数字撤回**（2026-11-28 复盘；以本条为准，前文与报告旧稿的相反表述作废）：
+   - 「偏置是窗口信号均值的 19 倍 / 24760 counts」是**单位伪影**：`1369.94` 是
+     counts/ms 速率，`background + bias_counts/0.05 = 68.50 counts` 才是同一曝光下的电平台，
+     与实测窗口信号均值 70.7 counts 同量级（≈0.97 倍），不是 19 倍。
+   - 「`rel_l2` 被偏置平台钉在 0.77–0.80、与相位无关」是**优化预算伪影**：
+     `max_step_rad = 0.35` 的 tanh 信赖域把相位锁在零点附近，放宽到 2.0 rad 后同一 4×4 px
+     目标在模型侧可达 `corr 0.90–0.93`（`probe_budget_sweep.py`）。
+1. **判据口径（单位拆分，已落地）**：模型 `predict()` 输出 counts/ms，实测帧是 8-bit
+   counts（`full_scale=255`）。因此——模型侧（`refine_phase` 的损失、`predict_psf_fwhm`）
+   减 `forward_bias(forward, exposure_ms)`；相机侧（`compare_to_target` 的 `bias=`）减
+   `measured_frame_bias(frame)`（全帧中位数，帧 counts）。把速率偏置减到实测帧上会把整帧
+   裁到 0（`ValueError`），首轮每轮 FAULT 的直接原因之一。判据记录必须同时写明
+   `frame_bias` 与 `model_bias`。另：0.05 ms 帧里 30.16% 像素恰为 1 count，
+   `window_fraction` 分母被偏置台占据 98%，减偏置前该诊断量不可当光效读。
+2. **优化目标（已落地）**：`refine_phase` 的损失改为验收尺度的无量纲式，`predicted_score`
+   落在 0–2 且与 `correlation` / `relative_l2` 同向（`analysis/validate_acceptance_scale.py`：
+   it=5→300 全程「score 下降 ⇒ corr 上升且 rel_l2 下降」）。旧式 `(1 - corr) + ||p - t||/||t||`
+   里 `||p||/||t|| ≈ 907` 把 corr 项压到 0.1%，故旧 `predicted_score` 不能当形状改善证据。
 3. **判据退化**：`min_correlation = 0.90` 可被近平坦场骗过（`cv_field = 6e-5` 时
-   `np.corrcoef` 给出 0.946）；需要窗口信号幅度/能量占比下限。`cv_prediction`/`cv_measured`
-   在闭环这一路语义互换（后者是掩膜几何常数 1.3333），改名 `cv_field`/`cv_target`。
-4. **候选确定性重复**：`refine_phase` 入参逐轮全同 + 被拒后回滚同一 `best`，冻结 forward 下
-   每轮产出同一候选（实测 7 次下发逐字节相同）。需去重并转升级分支，不得重复占采集。
-5. **目标尺寸**：路径点 0 半宽 2 px 小于模型零相位 `FWHM = 14 px`，可达集窗口 CV 上限
-   0.0574 对要求 1.3333。plan-only 需加「目标尺寸 < PSF 拒绝开跑」预检。
-6. **本文件 §2 与实现不一致**：边缘软化约定默认开启，但 `AcceptancePolicy.soften_edge_px = 0.0`
-   且 `--soften-edge` 默认 0。定口径时一并对齐。
-
-`phase_rms_cap = 1.2` 在 `max_step_rad = 0.35` 下恒定不生效（`rms(δ) ≤ max_step_rad`），
-不是本轮瓶颈；调它不会改变候选（已验证逐位相同）。
+   `np.corrcoef` 给出 0.946）；已加 `cv_field` 下限（默认 0.05）并把
+   `cv_prediction`/`cv_measured` 改名为 `cv_field`/`cv_target`（后者是掩膜几何常数 1.3333）。
+   注意 `cv_field` 是全网格归一化场的 CV，与 `span` 强相关：span 12 时真实整形场 CV ≈1.3，
+   该门只挡真平场，形状好坏由 corr/rel_l2 判。
+4. **候选确定性重复（已落地）**：`refine_phase` 入参逐轮全同 + 被拒后回滚同一 `best`，
+   冻结 forward 下每轮产出同一候选（实测 7 次下发逐字节相同）。已加 `candidate_digest`
+   去重与被拒候选记录。
+5. **目标尺寸 vs PSF（口径已修正）**：零相位 PSF 必须用 **1 px 步长、以检查点
+   `origin_xy` 为中心**的专用探针网格量。正确读数：`FWHM_x = 15.53 px`、`FWHM_y = 9.86 px`
+   （`probe_registered_ceiling.py`）；在首轮 2 px 步长、span 4 的 5×5 网格上
+   `predict_psf_fwhm` 因半高点落在窗外而给出 **4.17 px**（`censored=1`），
+   预检据此做的取舍全部错了 2.4–3.8 倍。`MIN_EDGE_TO_PSF_RATIO = 0.5` 只作警告门，
+   实验建议 ≥1.0。
+6. **边缘软化（已落地）**：`AcceptancePolicy.soften_edge_px = 1.0`、`--soften-edge` 默认 1.0，
+   与 §2 「默认开启」对齐。
+7. **模型-相机注册偏移（新）**：同一相位下模型预测质心与实测质心差
+   `delta(pred − meas) ≈ (+3.6, −6.4) px`；用 9 组 (phase, frame) 以 1 px 网格、
+   `span 12` 目标函数拟合得 `registration_shift_ccd_px = (dy, dx) = (6.6, −2.0)`，
+   平均 corr 由 0.347 升到 0.923（`probe_registration_fit_fine.py`）。该偏移写入检查点
+   参数（派生检查点 `data/debug/closed_loop_timing_20261128_cuda/promoted_0016_reg20261128`，
+   `provenance` 段记录来源），**不新开 CLI 旋钮**：任何逐像素比较模型与相机的口径都必须
+   带它，靠「换检查点」而不是「跑命令时记得加参数」来保证。
+8. **信任域是唯一有效旋钮（新）**：`probe_budget_sweep.py`（half 6 / span 12）：
+   `max_step_rad` 0.35 → corr 0.53；0.6 → 0.69/0.72；1.0 → 0.83/0.89；2.0 → 0.90/0.93（PASS）。
+   `phase_rms_cap` 在 1.2 / 2.0 / None 下逐位相同（不生效）；迭代 60 与 150 差异很小
+   （rms 0.52–0.71）。故 `AcceptancePolicy.max_step_rad` 默认 0.35 → 2.0，
+   `phase_rms_cap` 保持 1.2、`step_iterations` 保持 60。

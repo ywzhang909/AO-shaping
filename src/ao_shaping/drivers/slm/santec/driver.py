@@ -239,14 +239,16 @@ class SlotRotator:
 
     def display_data(self, slm: Any, phase_gray: Any, wait_time_s: float) -> int:
         slot = self.next_slot()
-        slm.display_data(phase_gray, memory_number=slot)
+        # 等待由本类统一负责: 内层传 wait_time_s=0 抑制其自动估算 + sleep,
+        # 避免与下方 time.sleep(wait_time_s) 形成双重等待。
+        slm.display_data(phase_gray, memory_number=slot, wait_time_s=0)
         time.sleep(wait_time_s)
         return slot
 
     def display_phase(self, slm: Any, phase_rad: Any, wait_time_s: float) -> int:
         slot = self.next_slot()
-        slm.display_phase(phase_rad, memory_number=slot)
-        time.sleep(wait_time_s)
+        # 等待透传到 driver（由驱动统一负责），本类不再额外 sleep，避免双重等待。
+        slm.display_phase(phase_rad, memory_number=slot, wait_time_s=wait_time_s)
         return slot
 
 

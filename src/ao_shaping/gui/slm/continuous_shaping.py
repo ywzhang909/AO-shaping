@@ -64,6 +64,8 @@ from ao_shaping.gui.slm.closed_loop_shaping import (
     check_frame,
     compare_to_target,
     describe_gate,
+    forward_bias,
+    measured_frame_bias,
     sample_on_grid,
     score_from_metrics,
     target_field,
@@ -81,7 +83,10 @@ __all__ = [
     "Stage",
     "TrajectoryPlan",
     "build_target",
+    "check_target_against_psf",
     "frame_thumbnail",
+    "predict_psf_fwhm",
+    "psf_probe_grid",
 ]
 
 #: SLM 编码标度：rad → gray 的整数周期（与 :mod:`transition_timeline` 同一口径）。
@@ -247,9 +252,20 @@ class AcceptancePolicy:
     max_consecutive_gate_failures: int = 3
     hold_interval_s: float = 1.0
     hold_correction_rounds: int = 3
-    soften_edge_px: float = 0.0
+    #: 目标矩形边缘线性软化宽度（CCD px）。契约 §2 要求默认开启：分析网格步长
+    #: 2 px，硬边缘把一个 4 px 的目标压到 1 个采样点上，形状判据只剩"运气"。
+    #: 1 px 过渡 = 边界两侧各半个采样点，仍是目标矩形而不是模糊一团。
+    soften_edge_px: float = 1.0
+    #: 归一化场 ``cv_field`` 的下限（AND 判据）。挡掉"平场骗过 corr ≥ 0.90"：
+    #: 实测平场 CV 6e-5，现场真实场 0.19–0.27；0.05 只拦平场，不拦低对比度真整形。
+    min_cv_field: float = 0.05
     normalize_target_amplitude: bool = True
-    max_step_rad: float = 0.35
+    #: 每步相位改动的信赖域半径（rad）。2026-11-28 探针（`probe_budget_sweep.py`，
+    #: half 6 / span 12）显示这是**唯一有效**的旋钮：0.35 → corr 0.53、0.6 → 0.69、
+    #: 1.0 → 0.83、2.0 → 0.90/0.93（过线）；`phase_rms_cap` 在 1.2/2.0/None 下
+    #: 逐位相同，迭代 60 与 150 差异很小。0.35 让优化器几乎不动，首轮 9 轮未达标
+    #: 的直接原因之一。
+    max_step_rad: float = 2.0
     max_temperature_step_c: float = 2.0
 
     def __post_init__(self) -> None:
@@ -273,6 +289,9 @@ class AcceptancePolicy:
         soften = float(self.soften_edge_px)
         if not np.isfinite(soften) or soften < 0.0:
             raise ValueError(f"soften_edge_px must be finite and nonnegative, got {self.soften_edge_px!r}")
+        min_cv_field = float(self.min_cv_field)
+        if not np.isfinite(min_cv_field) or min_cv_field < 0.0:
+            raise ValueError(f"min_cv_field must be finite and nonnegative, got {self.min_cv_field!r}")
         if int(self.max_rounds_per_waypoint) < 1:
             raise ValueError("max_rounds_per_waypoint must be >= 1")
         if int(self.max_consecutive_gate_failures) < 1:
@@ -291,6 +310,7 @@ class AcceptancePolicy:
             "hold_interval_s": float(self.hold_interval_s),
             "hold_correction_rounds": int(self.hold_correction_rounds),
             "soften_edge_px": float(self.soften_edge_px),
+            "min_cv_field": float(self.min_cv_field),
             "normalize_target_amplitude": bool(self.normalize_target_amplitude),
             "max_step_rad": float(self.max_step_rad),
             "max_temperature_step_c": float(self.max_temperature_step_c),
@@ -349,6 +369,189 @@ def build_target(
     if normalize_amplitude:
         field = field / float(field.mean())
     return field
+
+
+# --------------------------------------------------------------------------- #
+# PSF 预检：目标矩形不能小于物理分辨率极限
+# --------------------------------------------------------------------------- #
+
+#: ``analysis_grid`` 的采样步长（CCD px）。``analysis_grid`` 用
+#: ``np.mgrid[-span:span+1:2]``，模型网格上的一个采样点等于相机上的 2 px；
+#: 目标 ``half_width`` / ``half_height`` 用的是相机 px，两者换算必须乘这个步长。
+ANALYSIS_GRID_STEP_PX = 2.0
+
+#: 目标最小边长与 PSF FWHM 的允许比值。这是**告警门**，不是物理极限：低于它说明
+#: 起点零相位 PSF 比目标宽，实验上不该再指望闭环把它整形成这个尺寸。但模型在宽
+#: 信任域下确实能做到 —— 2026-11-28 实测模型对 12×12 px 目标（零相位 PSF 横向
+#: 10.76 px / 纵向 15.34 px）给出 corr 0.90，即相位结构可以比零相位 PSF 更窄，
+#: 只是这个区制不向硬件迁移。因此保留 0.5 作告警阈值，实验建议 ≥ 1.0。
+MIN_EDGE_TO_PSF_RATIO = 0.5
+
+
+def psf_probe_grid(
+    centre_xy: tuple[float, float],
+    *,
+    span_px: float = 32.0,
+    step_px: float = 1.0,
+) -> np.ndarray:
+    """PSF 预检专用采样网格：1 px 步长、以检查点 ``origin_xy`` 为中心。
+
+    ``analysis_grid`` 的步长是 2 px，会把半高交点挤到窗口边缘之外（2026-11-28：
+    span 4 / 步长 2 的 5×5 网格上 FWHM 报 4.17 px 且 ``censored=1``，而 1 px 网格
+    给 10.76 px / 15.34 px）。预检需要真实分辨率，所以单独造一块细网格。
+
+    ``centre_xy`` 是相机坐标 ``(x, y)``；返回 ``(H, W, 2)`` 的 float64 坐标数组，
+    覆盖 ``centre ± span_px``、步长 ``step_px``（不超出总量时两端对称，点数
+    ``floor(2 * span_px / step_px) + 1``）。
+    """
+    span = float(span_px)
+    if not np.isfinite(span) or span <= 0.0:
+        raise ValueError(f"span_px must be finite and positive, got {span_px!r}")
+    step = float(step_px)
+    if not np.isfinite(step) or step <= 0.0:
+        raise ValueError(f"step_px must be finite and positive, got {step_px!r}")
+    count = int(np.floor(2.0 * span / step)) + 1
+    offsets = (np.arange(count, dtype=np.float64) - (count - 1) / 2.0) * step
+    centre_x = float(centre_xy[0])
+    centre_y = float(centre_xy[1])
+    grid_x, grid_y = np.meshgrid(centre_x + offsets, centre_y + offsets)
+    return np.stack((grid_x, grid_y), axis=-1).astype(np.float64, copy=False)
+
+
+class TargetBelowPsfError(ValueError):
+    """目标矩形小于物理点扩散函数：起点相位不可能把它整形成这个尺寸。"""
+
+
+def _half_max_width(profile: np.ndarray, peak: int, half: float) -> tuple[float, bool]:
+    """沿一维剖面向两侧找半高交点。
+
+    返回（宽度，单位=采样点数, 是否被窗口截断）。线性插值交点位置；找不到交点时
+    （窗口内没有降到半高）按窗口边缘计宽 —— 这正是"PSF 比分析窗口还宽"的情形，
+    把它当 FWHM 只会低估，所以单独用 ``censored`` 标出来。
+    """
+    size = int(profile.size)
+    left = 0.0
+    left_censored = True
+    for i in range(peak, 0, -1):
+        if float(profile[i - 1]) < half:
+            denominator = float(profile[i]) - float(profile[i - 1])
+            offset = (float(profile[i]) - half) / denominator if denominator > 0.0 else 0.0
+            left = float(peak) - ((i - 1) + float(offset))
+            left_censored = False
+            break
+    if left_censored:
+        left = float(peak) + 0.5
+    right = 0.0
+    right_censored = True
+    for i in range(peak, size - 1):
+        if float(profile[i + 1]) < half:
+            denominator = float(profile[i]) - float(profile[i + 1])
+            offset = (float(profile[i]) - half) / denominator if denominator > 0.0 else 0.0
+            right = (i + float(offset)) - float(peak)
+            right_censored = False
+            break
+    if right_censored:
+        right = (size - 1 - float(peak)) + 0.5
+    return left + right, bool(left_censored or right_censored)
+
+
+def predict_psf_fwhm(
+    forward: Any,
+    *,
+    exposure_ms: float | None = None,
+    step_px: float = ANALYSIS_GRID_STEP_PX,
+) -> dict[str, Any]:
+    """用冻结 forward 预测**零相位 PSF**，量出两个轴向的 FWHM（相机 px）。
+
+    这是 plan-only 就能做的分辨率检查：不需要开 SLM/CCD。先减掉与形状无关的
+    ``forward_bias``（否则背景平台会把半高位置整体抬高，FWHM 被低估），再取峰值
+    所在行/列的剖面量半高宽。
+
+    ``step_px`` **必须**是 ``forward`` 构造时所用采样网格的像素步长（相机 px）。
+    网格过粗或过小会把半高交点截在窗口内之外，此时 ``censored=1`` 且 FWHM 被
+    低估：2026-11-28 的 session 网格为 span 4 / 步长 2 px，量到 4.17 px，而同一
+    PSF 在 1 px 网格上是 10.76 px（横向）/ 15.34 px（纵向）。预检请用
+    :func:`psf_probe_grid` 造网格。
+
+    返回 ``{"fwhm_px", "fwhm_px_x", "fwhm_px_y", "peak_row", "peak_col",
+    "censored", "step_px", "grid_size", "probed_points", "bias"}``；``fwhm_px`` 取
+    两轴较小者（判据用保守值），``probed_points`` 是实际采样网格的 ``(H, W)``。
+    零相位预测在偏置之上没有信号时抛 ``ValueError``。
+    """
+    params = getattr(forward, "params", None)
+    grid = int(getattr(params, "grid_size", 0) or 0)
+    if grid <= 0:
+        raise ValueError("forward has no params.grid_size; cannot predict a PSF")
+    step = float(step_px)
+    if not np.isfinite(step) or step <= 0.0:
+        raise ValueError(f"step_px must be finite and positive, got {step_px!r}")
+    import torch
+
+    device = getattr(forward, "device", None)
+    phase = torch.zeros((grid, grid), dtype=torch.float32, device=device)
+    prediction = (
+        forward.predict(phase, exposure_ms=exposure_ms)
+        if exposure_ms is not None
+        else forward.predict(phase)
+    )
+    if hasattr(prediction, "detach"):
+        surface = prediction.detach().to("cpu").numpy()
+    else:
+        surface = np.asarray(prediction)
+    surface = np.asarray(surface, dtype=np.float64)
+    while surface.ndim > 2:
+        surface = surface[0]
+    if surface.ndim != 2:
+        raise ValueError(f"PSF prediction must be 2-D, got {surface.shape}")
+    bias = forward_bias(forward, exposure_ms)
+    field = np.clip(surface - float(bias), 0.0, None)
+    peak_value = float(field.max()) if field.size else 0.0
+    if not np.isfinite(peak_value) or peak_value <= 0.0:
+        raise ValueError("zero-phase PSF has no signal above the forward bias")
+    peak_row, peak_col = np.unravel_index(int(np.argmax(field)), field.shape)
+    half = 0.5 * peak_value
+    width_x, censored_x = _half_max_width(field[int(peak_row), :], int(peak_col), half)
+    width_y, censored_y = _half_max_width(field[:, int(peak_col)], int(peak_row), half)
+    fwhm_x = float(width_x) * step
+    fwhm_y = float(width_y) * step
+    return {
+        "fwhm_px": float(min(fwhm_x, fwhm_y)),
+        "fwhm_px_x": fwhm_x,
+        "fwhm_px_y": fwhm_y,
+        "peak_row": int(peak_row),
+        "peak_col": int(peak_col),
+        "censored": bool(censored_x or censored_y),
+        "step_px": step,
+        "grid_size": int(grid),
+        "probed_points": (int(field.shape[0]), int(field.shape[1])),
+        "bias": float(bias),
+    }
+
+
+def check_target_against_psf(spec: RectangleSpec, psf: Mapping[str, Any]) -> str | None:
+    """目标是否小于 PSF 允许的极限：返回中文拒绝理由，合格返回 ``None``。
+
+    判据 ``min(half_width, half_height) * 2 < MIN_EDGE_TO_PSF_RATIO * FWHM``：
+    目标最小边长连半个 FWHM 都不到时，起点零相位 PSF 已经比目标宽，闭环没有
+    形成目标所需的带宽（2026-11-28 的 4×4 px 目标 vs 1 px 探针网格上的
+    ``FWHM_x = 15.53 px`` / ``FWHM_y = 9.86 px``）。这是**告警门**：模型侧在
+    放宽信任域后能让 corr 到 0.90，但该解不迁移到实验系统，因此比例门限保持 0.5、
+    实验建议 ≥1.0。
+    """
+    fwhm = float(psf["fwhm_px"])
+    edge = 2.0 * min(float(spec.half_width), float(spec.half_height))
+    if not np.isfinite(fwhm) or fwhm <= 0.0:
+        return f"PSF FWHM 不可用（{psf.get('fwhm_px')!r}），无法判定目标是否可分辨"
+    if edge < MIN_EDGE_TO_PSF_RATIO * fwhm:
+        ratio = edge / fwhm
+        return (
+            f"目标最小边长 {edge:.2f} px < {MIN_EDGE_TO_PSF_RATIO:g} × PSF FWHM "
+            f"{fwhm:.2f} px（边长/FWHM = {ratio:.2f}；"
+            f"横向 {float(psf['fwhm_px_x']):.2f} px，纵向 {float(psf['fwhm_px_y']):.2f} px）。"
+            "起点零相位 PSF 本身已比目标宽：模型侧即使靠放宽信任域把 corr 抬到 0.90，"
+            "该解也不迁移到实验系统（2026-11-28 实测）。"
+        )
+    return None
 
 
 def frame_thumbnail(frame: np.ndarray, *, max_side: int = 160) -> np.ndarray:
@@ -811,6 +1014,7 @@ class ContinuousShapingSession:
         forward: Any = None,
         adapter: Any = None,
         candidate_policy: str = "auto",
+        allow_target_below_psf: bool = False,
         state_provider: Callable[[], Mapping[str, Any]] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         on_event: Callable[[SessionEvent], None] | None = None,
@@ -838,9 +1042,15 @@ class ContinuousShapingSession:
         self._forward = forward
         self._adapter = adapter
         self._candidate_policy = str(candidate_policy)
+        self._allow_target_below_psf = bool(allow_target_below_psf)
         self._sleep = sleep
         self._on_event = on_event
         self._exposure_ms: float | None = None
+        self._psf: dict[str, Any] | None = None
+        #: 跨路径点共享的被拒候选指纹（`sha256` 前 16 位 → 首次被拒轮号）。冻结
+        #: forward + 回滚同一 best 时每轮会生成逐字节相同的候选，去重必须跨路径点，
+        #: 否则换路径点后又从零开始重复下发。
+        self._rejected_candidate_hashes: dict[str, int] = {}
 
         self.bench = bench if isinstance(bench, SessionBench) else SessionBench(
             bench,
@@ -968,6 +1178,9 @@ class ContinuousShapingSession:
         self._started_utc = _utc_now()
         self._started_ns = time.monotonic_ns()
         try:
+            # 分辨率预检放在开设备之前：目标比 PSF 还小时直接拒绝启动，不占
+            # SLM/CCD/激光，也不留半场无效采集（契约 §2；plan-only 同样做）。
+            self._psf = self._preflight_psf(self._resolve_exposure())
             self.bench.open()
             self._exposure_ms = self._resolve_exposure()
             self._emit(
@@ -979,6 +1192,8 @@ class ContinuousShapingSession:
                     "policy": self._policy.as_dict(),
                     "candidate_policy": self._candidate_policy,
                     "exposure_ms": self._exposure_ms,
+                    "psf": self._psf,
+                    "allow_target_below_psf": self._allow_target_below_psf,
                 },
             )
             self._recorder.append(
@@ -989,6 +1204,8 @@ class ContinuousShapingSession:
                     "policy": self._policy.as_dict(),
                     "candidate_policy": self._candidate_policy,
                     "exposure_ms": self._exposure_ms,
+                    "psf": self._psf,
+                    "allow_target_below_psf": self._allow_target_below_psf,
                 }
             )
             self._sample_state("session_start")
@@ -1129,9 +1346,11 @@ class ContinuousShapingSession:
                 "attempt": attempt,
                 "rounds": rounds,
                 "metrics": metrics,
+                "reason": loop.reason,
                 "policy": {
                     "max_relative_l2": float(policy.max_relative_l2),
                     "min_correlation": float(policy.min_correlation),
+                    "min_cv_field": float(policy.min_cv_field),
                 },
                 "spec": spec.as_dict(),
             }
@@ -1189,6 +1408,11 @@ class ContinuousShapingSession:
             max_step_rad=float(policy.max_step_rad),
             adapt=self._adapter is not None,
             exposure_ms=self._exposure_ms,
+            # 被拒候选去重：跨路径点共享同一张指纹表。命中不下发、不取帧，只记
+            # duplicate_candidate；连续 3 次相同则结束本路径点闭环转人工决策。
+            reject_duplicate_candidates=True,
+            max_consecutive_duplicate_candidates=3,
+            rejected_candidate_hashes=self._rejected_candidate_hashes,
             thresholds=GateThresholds(),
         )
         return ClosedLoopRunner(
@@ -1247,7 +1471,14 @@ class ContinuousShapingSession:
             metrics: dict[str, float] | None = None
             if gate.ok:
                 try:
-                    metrics = compare_to_target(sample_on_grid(captured.frame, self._xy), target)
+                    frame_bias = self._frame_bias(captured.frame)
+                    metrics = compare_to_target(
+                        sample_on_grid(captured.frame, self._xy),
+                        target,
+                        bias=frame_bias,
+                    )
+                    metrics["frame_bias"] = frame_bias
+                    metrics["model_bias"] = self._bias()
                 except ValueError as exc:
                     gate = FrameGate(
                         ok=False,
@@ -1345,6 +1576,9 @@ class ContinuousShapingSession:
             max_step_rad=float(policy.max_step_rad),
             adapt=self._adapter is not None,
             exposure_ms=self._exposure_ms,
+            reject_duplicate_candidates=True,
+            max_consecutive_duplicate_candidates=3,
+            rejected_candidate_hashes=self._rejected_candidate_hashes,
             thresholds=GateThresholds(),
         )
         runner = ClosedLoopRunner(
@@ -1376,17 +1610,37 @@ class ContinuousShapingSession:
             previous_centroid=previous_centroid,
         )
 
+    def _bias(self) -> float:
+        """**模型侧**的加性偏置（与候选生成同一个 ``forward`` 推导，单位 counts/ms）。
+
+        只用于模型预测；实测帧的本底必须用 :meth:`_frame_bias` /
+        :func:`measured_frame_bias`，单位是帧 counts，两者不可混用。
+        """
+        return forward_bias(self._forward, self._exposure_ms)
+
+    def _frame_bias(self, frame: np.ndarray) -> float:
+        """实测帧自身的本底（帧 counts，判据比较用）。"""
+        return measured_frame_bias(frame)
+
     def _meets_policy(self, metrics: Mapping[str, float]) -> bool:
+        """AND 判据：``relative_l2`` 上限、``correlation`` 下限、``cv_field`` 下限。
+
+        ``cv_field`` 那一项挡的是"平场骗过 corr ≥ 0.90"：常数场与任何目标的
+        Pearson 相关可以是正的，归一化 ``relative_l2`` 也恰好是 0.8000，但归一化
+        场的 CV 是 0（实测平场 6e-5，现场真实整形场 0.19–0.27）。
+        """
         try:
             relative_l2 = float(metrics["relative_l2"])
             correlation = float(metrics["correlation"])
+            cv_field = float(metrics["cv_field"])
         except (KeyError, TypeError, ValueError):
             return False
-        if not np.isfinite(relative_l2) or not np.isfinite(correlation):
+        if not (np.isfinite(relative_l2) and np.isfinite(correlation) and np.isfinite(cv_field)):
             return False
         return (
             relative_l2 <= float(self._policy.max_relative_l2)
             and correlation >= float(self._policy.min_correlation)
+            and cv_field >= float(self._policy.min_cv_field)
         )
 
     @staticmethod
@@ -1408,6 +1662,30 @@ class ContinuousShapingSession:
     # -- 事件转发 ---------------------------------------------------------- #
 
     def _on_loop_event(self, event: LoopEvent) -> None:
+        if event.kind == "duplicate_candidate":
+            # 契约：每次下发都有帧+记录；去重候选**没有下发**，所以这里只落一条
+            # duplicate_candidate，不碰 phases/ 与 frames/。
+            payload = (
+                dict(event.payload)
+                if isinstance(event.payload, Mapping)
+                else {"event": "duplicate_candidate"}
+            )
+            self._recorder.append(
+                {"kind": "duplicate_candidate", "utc": _utc_now(), **payload}
+            )
+            self._emit("duplicate_candidate", payload)
+            self._emit(
+                "log",
+                {
+                    "message": (
+                        "候选去重：本轮候选与被拒相位逐字节相同（sha256 "
+                        f"{payload.get('phase_sha256')}，首见于第 "
+                        f"{payload.get('matches_round')} 轮，连续 "
+                        f"{payload.get('consecutive')} 次），不下发。"
+                    )
+                },
+            )
+            return
         if event.kind == "round":
             record = event.payload
             if not isinstance(record, RoundRecord):
@@ -1597,6 +1875,82 @@ class ContinuousShapingSession:
             chunk = min(0.05, remaining)
             self._sleep(chunk)
             remaining -= chunk
+
+    def _probe_psf(
+        self, forward: Any, exposure_ms: float | None
+    ) -> tuple[dict[str, Any], bool]:
+        """零相位 PSF：优先在 1 px 探针网格上量，构不出探针就回退会话分析网格。
+
+        返回 ``(psf, probed)``。``probed`` 为 ``False`` 表示用的是会话分析网格
+        （步长 ``ANALYSIS_GRID_STEP_PX`` = 2 px），此时半高交点可能被窗口截断、
+        FWHM 被低估；回退是给没有可重建构造（假模型 / 纯 adapter）的 forward 用的。
+        """
+        try:
+            params = forward.params
+            centre = (float(params.origin_xy[0]), float(params.origin_xy[1]))
+            probe = type(forward)(
+                params,
+                psf_probe_grid(centre),
+                device=getattr(forward, "device", None),
+            )
+            return predict_psf_fwhm(probe, exposure_ms=exposure_ms, step_px=1.0), True
+        except Exception as exc:  # 只有探针网格构建/测量失败才回退
+            self._emit(
+                "log",
+                {"message": f"PSF 预检回退到分析网格：1 px 探针网格构建失败（{exc}）"},
+            )
+        try:
+            psf = predict_psf_fwhm(
+                forward, exposure_ms=exposure_ms, step_px=ANALYSIS_GRID_STEP_PX
+            )
+        except Exception as exc:  # 预测失败与候选生成失败同源，早报更便宜
+            raise _SessionFault(f"零相位 PSF 预检失败：{exc}") from exc
+        return psf, False
+
+    def _preflight_psf(self, exposure_ms: float | None) -> dict[str, Any] | None:
+        """零相位 PSF 分辨率预检（不占设备），不合格即拒绝启动。
+
+        只对**有物理参数**的 forward（``params.grid_size``）生效：假模型/纯 adapter
+        没有可比较的分辨率极限，跳过而不误拦。测量优先走 1 px 探针网格
+        （:func:`psf_probe_grid`），构不出时回退会话分析网格并在事件里说明。
+        ``allow_target_below_psf`` 是脚本 ``--allow-target-below-psf`` 的会话侧开关，
+        放行时把原话记进事件与记录。
+        """
+        forward = self._forward
+        if forward is None or getattr(forward, "params", None) is None:
+            return None
+        psf, probed = self._probe_psf(forward, exposure_ms)
+        worst: tuple[float, RectangleSpec, str] | None = None
+        for spec in self._plan.waypoints:
+            reason = check_target_against_psf(spec, psf)
+            if reason is None:
+                continue
+            edge = 2.0 * min(float(spec.half_width), float(spec.half_height))
+            ratio = edge / float(psf["fwhm_px"])
+            if worst is None or ratio < worst[0]:
+                worst = (ratio, spec, reason)
+        origin = "1 px 探针网格" if probed else "回退分析网格"
+        summary = (
+            f"PSF 预检：FWHM 横向 {psf['fwhm_px_x']:.2f} px / 纵向 {psf['fwhm_px_y']:.2f} px"
+            f"（取小 {psf['fwhm_px']:.2f} px，分析步长 {psf['step_px']:g} px"
+            f"，{origin} {psf['probed_points'][0]}×{psf['probed_points'][1]} 点"
+            f"{'，半高宽被窗口截断' if psf['censored'] else ''}）"
+        )
+        self._emit("log", {"message": summary})
+        if worst is None:
+            return psf
+        if not self._allow_target_below_psf:
+            raise _SessionFault(f"PSF 预检拒绝启动：{worst[2]}")
+        self._emit(
+            "log",
+            {
+                "message": (
+                    "PSF 预检：目标小于分辨率极限，已由 allow_target_below_psf 显式放行；"
+                    f"结果不可达属预期。{worst[2]}"
+                )
+            },
+        )
+        return psf
 
     def _resolve_exposure(self) -> float | None:
         value = self.bench.exposure_ms

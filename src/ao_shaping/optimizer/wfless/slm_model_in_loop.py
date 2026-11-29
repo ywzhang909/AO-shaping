@@ -1,5 +1,10 @@
 """Model-in-the-loop target shaping on real SLM + CCD hardware.
 
+.. deprecated:: 2026-11-27
+   MIL 物理闭环已退役，仅保留历史复现与新模型对照；新实验改用
+   ``slm-transfer-shapes`` / ``slm-gs-refine``。公开入口
+   :func:`optimize_slm_model_in_loop` 调用时会发出 ``DeprecationWarning``。
+
 This is the hardware port of :func:`simulate_iterative_shaping` in
 :mod:`ao_shaping.optimizer.wfless.model_in_loop_shaping`, which runs the same
 alternating loop against the digital twin. Each round does two things:
@@ -73,6 +78,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 from loguru import logger
+from typing_extensions import deprecated
 
 if TYPE_CHECKING:  # annotations only (``from __future__ import annotations``).
     from ao_shaping.optimizer.wfless.model_in_loop_shaping import BenchGeometry
@@ -3413,6 +3419,10 @@ def _run_model_in_loop_session(
         bench.close()
 
 
+@deprecated(
+    "MIL physical closed loop is retired; use slm-transfer-shapes or "
+    "slm-gs-refine for new experiments."
+)
 def optimize_slm_model_in_loop(config: SlmModelInLoopConfig) -> ModelInLoopResult:
     """Shape the far field into a target on real SLM + CCD hardware.
 

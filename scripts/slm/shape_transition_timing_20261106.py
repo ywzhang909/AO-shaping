@@ -26,6 +26,7 @@ CCD 核心区变异系数 ``CV ≤ --cv-threshold``（用户明确定义：**实
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
 import sys
@@ -704,6 +705,22 @@ def main(argv: list[str] | None = None) -> int:
         camera_xy = recentre_window((float(spot_col), float(spot_row)),
                                     half_span_px=float(args.window_half_span_px),
                                     step_px=WINDOW_STEP_PX)
+        # 冻结 checkpoint 的 origin_xy 是拟合时的零级中心，光路漂移后不再等于同帧实测零点。
+        # FrozenDefocusForward.__init__ 用 params.origin_xy 作光学中心构采样网格
+        # （differentiable_defocus_uniformity.py:284,295），而 recentre_window 只移动采样
+        # 位置 camera_xy——若不同步更新 origin，采样窗与光学中心错位，零级光斑移出窗口，
+        # 模型在平坦尾翼上评估、丧失判别力（2026-11-27 漂移约 170px 致 11 变体全停滞）。
+        # 用同帧实测零点更新光学中心，使采样窗与光学中心一致。
+        spot_xy = (float(spot_col), float(spot_row))
+        checkpoint_origin = tuple(float(v) for v in params.origin_xy)
+        origin_drift_px = (spot_xy[0] - checkpoint_origin[0],
+                           spot_xy[1] - checkpoint_origin[1])
+        params = dataclasses.replace(params, origin_xy=spot_xy)
+        plan["checkpoint_origin_xy"] = list(checkpoint_origin)  # checkpoint 原值（审计留痕）
+        plan["effective_origin_xy"] = list(spot_xy)             # 同步后的光学中心
+        plan["origin_drift_px"] = list(origin_drift_px)
+        logger.info(f"[origin] 光学中心同步到同帧零点 {spot_xy}（checkpoint 漂移 "
+                    f"({origin_drift_px[0]:+.1f},{origin_drift_px[1]:+.1f})px）")
         forward = FrozenDefocusForward(params, camera_xy, device="cpu")
         forward.exposure_ms = float(exposure_ms)
         centre = forward.sample_grid_index(float(spot_col), float(spot_row))

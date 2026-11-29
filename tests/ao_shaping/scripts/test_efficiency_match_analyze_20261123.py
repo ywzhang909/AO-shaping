@@ -294,6 +294,11 @@ def test_report_content(tmp_path: Path) -> None:
     for section in ("摘要", "口径", "逐帧表", "逐 pass", "判据表", "结论"):
         assert section in report
     assert "不改标定、不解禁任何门控" in report
+    # 占比字段必须带窗口/分母术语，避免把 S0/F0 与独立 0 级能量混淆。
+    assert "S0/F0" in report
+    assert "不是独立分离的 0 级能量" in report
+    assert "G0/F0" in report
+    assert "eta_s == box_over_f0 - flat_box_over_f0" in report
     assert result["schema"] == "efficiency_match_analysis_v1"
 
 
@@ -522,3 +527,88 @@ def test_real_capture_naming_resolves_every_frame(tmp_path: Path) -> None:
     assert result["verdict"] == "matched"
     assert result["gates"]["plus1_not_locatable"] is False
     assert all(row["g1"] is not None for row in rows if row["role"] == "blaze")
+
+
+# ---------------------------------------------------------------------------
+# 显式占比字段（2026-11-23 增补）
+# ---------------------------------------------------------------------------
+def test_explicit_ratio_fields_and_eta_s_identity(tmp_path: Path) -> None:
+    """方框占比 S/F0、平场方框占比 S0/F0、blaze 0级 G0/F0 各自命名；
+    eta_s 与两者之差在 1e-9 内恒等；flat 行漂移键不再叫 raw_s_over_f0。
+    """
+    info = _dataset(tmp_path, "matched")
+    result = em.analyze_dir(tmp_path / "matched")
+    f0_mean = result["photometry"]["f0_mean"]
+    s0_mean = result["photometry"]["s0_mean"]
+
+    shaping_rows = [r for r in result["frames"] if r["role"] == "shaping"]
+    assert shaping_rows
+    for row in shaping_rows:
+        assert row["box_over_f0"] is not None
+        assert row["flat_box_over_f0"] is not None
+        assert abs(row["box_over_f0"] - row["s"] / f0_mean) <= 1e-9
+        assert abs(row["flat_box_over_f0"] - s0_mean / f0_mean) <= 1e-9
+        assert abs(
+            row["eta_s_identity_diff"]
+            - (row["eta_s"] - (row["box_over_f0"] - row["flat_box_over_f0"]))
+        ) <= 1e-9
+        # 旧别名仍指向方框占比，保持格式兼容。
+        assert row["raw_s_over_f0"] == row["box_over_f0"]
+
+    blaze_rows = [r for r in result["frames"] if r["role"] == "blaze"]
+    assert blaze_rows
+    for row in blaze_rows:
+        assert abs(row["zero_order_g0_over_f0"] - row["g0"] / f0_mean) <= 1e-9
+        assert abs(row["plus1_over_f0"] - row["g1"] / f0_mean) <= 1e-9
+        assert abs(row["eta_d"] - row["plus1_over_f0"]) <= 1e-9
+
+    flat_rows = [
+        r for r in result["frames"] if r["role"] in em.FLAT_ROLES
+    ]
+    assert flat_rows
+    for row in flat_rows:
+        assert row["f0_over_f0_mean"] is not None
+        assert "raw_s_over_f0" not in row
+        assert abs(row["f0_over_f0_mean"] - row["f0"] / f0_mean) <= 1e-9
+
+    ratios = result["ratios"]
+    assert abs(
+        ratios["summary"]["flat_box_over_f0"]
+        - result["photometry"]["s0_mean"] / f0_mean
+    ) <= 1e-9
+    assert abs(info["s0"] / info["f0"] - ratios["summary"]["flat_box_over_f0"]) <= 0.01
+    assert "S0/F0" in ratios["definitions"]["flat_box_over_f0"]
+    assert "0 级" in ratios["definitions"]["zero_order_g0_over_f0"]
+    assert ratios["windows_px"]["r0_disk_radius"] == 90.0
+    assert ratios["windows_px"]["side_square"] == 60.0
+
+
+def test_negative_eta_s_keeps_ratio_fields(tmp_path: Path) -> None:
+    """eta_s<0 时占比字段仍保留，可直接对照 S/F0 与 S0/F0（不改判定）。"""
+    root = tmp_path / "negative"
+    em.build_synthetic_dataset(root, "matched")
+    flat_path = next((root / "raw").glob("*flat_pre*.npy"))
+    flat = np.load(flat_path).astype(np.float64)
+    shape = flat.shape
+    center = (shape[0] / 2 - 0.5, shape[1] / 2 - 0.5)
+    mask = em.square_mask(shape, center, 60.0)
+    # 方窗内整体扣掉一半能量：S 明显小于 S0 -> eta_s<0。
+    subtract = 0.5 * em.integrate(flat, mask) / float(mask.sum())
+    for path in (root / "raw").glob("*shaping_target*.npy"):
+        image = np.clip(flat - mask * subtract, 0.0, 4095.0)
+        np.save(path, np.round(image).astype(np.uint16))
+
+    result = em.analyze_dir(root)
+    shaping_rows = [r for r in result["frames"] if r["role"] == "shaping"]
+    assert shaping_rows
+    assert all(row["eta_s"] < 0.0 for row in shaping_rows)
+    for row in shaping_rows:
+        assert row["box_over_f0"] is not None
+        assert row["flat_box_over_f0"] is not None
+        assert (row["box_over_f0"] < row["flat_box_over_f0"]) == (row["eta_s"] < 0.0)
+        assert abs(
+            row["eta_s_identity_diff"]
+            - (row["eta_s"] - (row["box_over_f0"] - row["flat_box_over_f0"]))
+        ) <= 1e-9
+    assert result["verdict"] == "undeterminable"
+    assert result["reason"] == "out_of_range_energy_check_background_or_saturation"

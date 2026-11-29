@@ -870,7 +870,10 @@ class PatternHelper:
 
         Args:
             wrapped: 包裹相位 [0, 2π)
-            strategy: 解包策略 ("goldstein", "quality_guided", "iterative", "least_squares", "region_growing", "simple", "fast")
+            strategy: 解包策略 ("goldstein", "quality_guided", "iterative",
+                "least_squares", "region_growing", "simple", "fast",
+                "wls"/"weighted_least_squares", "unwrap2", "one_d"/"1d",
+                "herraez")
 
         Returns:
             连续相位 (弧度)

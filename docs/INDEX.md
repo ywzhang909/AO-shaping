@@ -1,7 +1,7 @@
 # AO-Shaping 文档总索引
 
 > 本文件是 `docs/` 的**入口索引**：按主题分域，每个文件一句话说明"这里能查到什么"。
-> 共 160 个 Markdown 文档（2026-10-23 盘点，2026-10-26 重钉：`spgd-square` 幽灵页删除后 147→146，新增相差光路多方案整形对比实验方案后 146→147，新增 `scripts/` 功能分类两份分析文档后 147→149；2026-10-29 复核：`find docs -name '*.md' | wc -l` = 157；2026-10-30 复核：新增 `multishape_campaign_ui` SRS/用户手册（`0ec5e32d`）+ `streamlit_theme`（`d3fb61c5`）3 份后 157→160）。新文档请在本索引登记后再提交。
+> 共 246 个 Markdown 文档（2026-11-29 复核：`Path('docs').rglob('*.md')` = 246。此前盘点：2026-10-23 盘点，2026-10-26 重钉：`spgd-square` 幽灵页删除后 147→146，新增相差光路多方案整形对比实验方案后 146→147，新增 `scripts/` 功能分类两份分析文档后 147→149；2026-10-29 复核：`find docs -name '*.md' | wc -l` = 157；2026-10-30 复核：新增 `multishape_campaign_ui` SRS/用户手册（`0ec5e32d`）+ `streamlit_theme`（`d3fb61c5`）3 份后 157→160）。新文档请在本索引登记后再提交。
 >
 > 阅读路径建议：
 > 1. 第一次接触仓库 → `dev/call_graph_wiki/index.md`（调用图 + 逐函数手册，含全局调用图/类图）
@@ -54,7 +54,7 @@
 | `functions/` | 25 | 骨架函数：签名 + docstring + 入/出边 |
 | `diagram/` | 3 | 分层调用图、**全局调用图**（包级聚合）、**全局类图**（继承+协作） |
 | `relations/` | 1 | 相似函数关联总览（5 相似对 / 4 簇，含逐维得分） |
-| `raw/assets/` | 8 | 机器可读数据：call_graph_final.json（193 节点/290 边）、similar_functions.json、mmd/svg |
+| `raw/assets/` | 8 | 机器可读数据：call_graph_final.json（215 节点/290 边，2026-11-29 复核）、similar_functions.json、mmd/svg |
 | 根 | 3 | `index.md`（总索引）/ `SCHEMA.md`（结构与更新策略）/ `log.md`（操作日志） |
 
 ## DM 变形镜（NLight / 微驱）— 6 条命令
@@ -153,7 +153,7 @@
 | `tools/slm_bench_fingerprint.md` | 光路指纹：平场 FWHM + 已知倾斜位移 + 质心，判定标定所量光路是否仍是当前光路（防过期标定被静默复用） |
 | `tools/micro_dm_image_collect.md` | Micro-DM 逐单元加电压采集远场光斑（响应矩阵/影响函数/系统标定） |
 | `tools/slm_beam_extent.md` | 光束范围测量 |
-| `tools/slm_diffraction_efficiency.md` | 闪耀光栅衍射效率 / 相位响应标定：一维闪耀光栅测器件相位调制深度与 ±1 级效率（`python -m ao_shaping.tools.slm.calibration.diffraction_efficiency {simulate,measure,analyze,probe}`；measure 需光路标定 `.npz` 前置，`probe` 为 2026-11-21 新增轻量探针——无需标定 `.npz`、结果为未定标相对指标） |
+| `tools/slm_diffraction_efficiency.md` | 闪耀光栅衍射效率 / 相位响应标定：一维闪耀光栅测器件相位调制深度与 ±1 级效率（`python -m ao_shaping.tools.slm.calibration.diffraction_efficiency {simulate,measure,probe,analyze}`；measure 需光路标定 `.npz` 前置，probe 为无需标定/无焦面门禁的单深度快探） |
 | `tools/slm_drift_probe.md` | SLM 漂移探测 |
 | `tools/slm_exposure_check.md` | 曝光检查 |
 | `tools/slm_floor_probe.md` | 本底（floor）探测 |

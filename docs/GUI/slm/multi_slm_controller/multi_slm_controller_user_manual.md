@@ -101,6 +101,28 @@ GUI 的预置值（preset）取自交替重放验证过的配方（[`report/shap
 
 ---
 
+## 6. 设备诊断（固定尾 tab）
+
+主体 tab 条在每台已连接 SLM 的「相位控制 / 图案生成器」与「实时 CCD 画面」之后，**固定追加**一个
+「设备诊断」页（`multi_slm_controller.py:481,498` → `diagnostics_tab.render_diagnostics_tab()`）。
+它与 SLM 台数无关，只渲染一次，把两个上机前的实验测量工具收进同一页：
+
+| 区块 | 背后的命令 | 用途 |
+|---|---|---|
+| 衍射效率 | `python -m ao_shaping.tools.slm.calibration.diffraction_efficiency probe` | 单灰度深度快探：±1 级是否点亮、能量占比、散斑形状；**不需要**光路标定 `.npz`，无焦面门禁 |
+| 相位响应 | `python -m ao_shaping.tools.slm.phase_speed`（图案固定 `blaze`） | 量 SLM+CCD **系统**相位响应速度 |
+
+三条使用前提（页面文案按此固定，勿自行改口径）：
+
+1. **页面不实现采集/分析**，只收集参数、拼 `python -m ...` 命令、跑子进程并展示产物；口径以工具目录为准。
+2. **不并行**：两个工具共享 `st.session_state["diag_running"]` 门闩，任一在跑时两个运行按钮都禁用。
+3. **不走 GUI 句柄**：两个工具在子进程里自行 `open()` SLM 与相机（Santec 句柄不可重入），页面在运行时
+   用 `with_slm_ownership` 让出设备；相位响应量的是系统响应，不等于 SLM 像素上升时间或实验帧率提升。
+
+产物目录由页面「共享设备设置」里的 `--out-dir` 决定（衍射效率默认 `data/diffraction_efficiency/probe`）。
+
+---
+
 ## 7. 相位图案参数说明
 
 本节详细说明每种相位图案类型的可调参数、取值范围、默认值及生成逻辑。所有参数均在「相位控制」面板中通过 Streamlit Widget 交互设置，点击「从模式生成器生成相位」后下发到 SLM。

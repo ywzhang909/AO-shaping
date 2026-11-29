@@ -24,6 +24,11 @@ report/<topic>/<系列名>/
 
 ### 2.1 已确立的子目录（`report/shape_trials/`）
 
+> ⚠️ **部分清单，截至 2026-10-27**：下表只收录当时整理过的 30 个系列（每行给出生成脚本与报告）。
+> 其后新增的系列（如 `issue235_*_20261117`、`issue247_zero_order_20261117`、`model_direction_hw_20261117`、
+> `offline_refit_20261118_*`、`physical_refine/`、`transfer_candidates_timing_20261117/` 等）**未逐条登记**，
+> 以 `report/shape_trials/` 目录本身为准；新增系列时按 §2.0 模板建目录即可，不必回头补此表。
+
 | 子目录 | 生成脚本 | 报告 |
 |--------|----------|------|
 | `hw_depth_matched/` | 手工撰写（`_harness_task2_run02.py` 口径） | `hw_depth_matched_20261105.md` |

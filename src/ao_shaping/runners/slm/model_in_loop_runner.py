@@ -1,5 +1,10 @@
 """Model-in-the-loop shaping on real SLM + CCD hardware.
 
+.. deprecated:: 2026-11-27
+   MIL 物理闭环实验链已退役，仅保留用于历史复现。新实验改用
+   ``slm-transfer-shapes`` 或 ``slm-gs-refine``；调用本命令会发出
+   ``DeprecationWarning`` 并打印弃用提示。
+
 Each round alternates two steps. **Step A** displays strong, varied random pupil
 probes and refits one shared Zernike aberration of the forward model against the
 measured frames, minimising loss(measured CCD, predicted far field). **Step B**
@@ -23,6 +28,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 import json
 import subprocess
+import warnings
 
 import click
 import numpy as np
@@ -197,6 +203,15 @@ def run(ctx: click.Context, params: SlmModelInLoopParams) -> None:
       2  the geometry bake-off failed, or the bench stayed outside the model --
          the run refused to commit a phase. Use slm-gs-refine for that bench.
     """
+    warnings.warn(
+        "slm-model-in-loop is deprecated; use slm-transfer-shapes or "
+        "slm-gs-refine for new experiments (MIL is kept for historical replay).",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    click.echo(
+        "DEPRECATED: slm-model-in-loop 已弃用；新实验请用 slm-transfer-shapes / slm-gs-refine。"
+    )
     debug = resolve_debug(ctx)
     root_dir = (
         Path(ctx.parent.obj.get("dir", "data"))

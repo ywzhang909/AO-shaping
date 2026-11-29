@@ -71,6 +71,7 @@ description: "Knowledge base from the AO-shaping repo device manuals (docs/): Da
 - **热路径 / 零 GC / drain 超时 / TCP_NODELAY** → ch05
 - **wiring map / 通道映射 / (x,y) 换算** → ch05
 - **灰度直写 / 弧度封装 / CSV 单向** → ch02, ch06
+- **零级峰中心 / 椭圆拟合 / 衍射级误判** → `patterns.md`「零级峰椭圆拟合中心」（项目实测补充）
 - **注册表 / 工厂 / 延迟绑定 / 仿真 WFS** → ch04, ch06
 - **SLM_STATUS / FT601 / 振幅耦合** → ch02
 - **Feature 模型 / INCOMPLETE 帧** → ch01

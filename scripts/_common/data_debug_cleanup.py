@@ -54,6 +54,40 @@ PROTECTED_RUNS: dict[str, str] = {
     # 采集 run 归档走，留下的 npz 就失去溯源。0.121 GB，代价可忽略。
     "data/debug/geometry_calib_20261111/20261111_102317":
         "data/slm_geometry_calib_20261111.npz 的产出 run（标定溯源，非报告引用）",
+    # 报告图源豁免（2026-11-29 审计新增）：本 run 的 lr_0p02/0p05/0p08/0p12 正是
+    # report/shape_trials/time_to_target_20261127/time_to_target_report_20261127.md 第 1 轮 lr 扫描
+    # 的数据源，报告以其渲染 figures/lr_farfield_hw.gif；报告正文只写 "第 1 轮 lr 扫描" 与图名，
+    # 不逐条写 run 路径，故 run 名在报告文本中零命中而被误判可动。
+    "data/debug/differentiable_opt/lr_farfield_hw_20261127_real":
+        "report/shape_trials/time_to_target_20261127/time_to_target_report_20261127.md 第 1 轮 lr 扫描 figure 的数据源",
+    # 报告数据根豁免（2026-11-29 审计新增）：该 top 被三份 originfix 报告声明为默认输出根
+    # （recapture_checklist_originfix_20261127.md、time_to_target_report_20261127.md），
+    # _offline_check/plan.json 是同一条车道上机前的离线自检计划（script=shape_transition_timing_20261106.py，
+    # out=该目录），属"先离线自检再上机"的证据；仅 1.2 KB。
+    "data/debug/time_to_target_20261127_originfix/_offline_check":
+        "report/shape_trials/time_to_target_20261127/*.md 声明整目录为输出根，_offline_check 为同车道离线自检计划",
+    # docs 证据豁免（2026-11-29 审计补充）：本工具的引用判定只扫 ``report/**``，而
+    # ``docs/dev/`` 的 prereg / checklist / plan / 溯源文档同样把 ``data/debug/<run>``
+    # 写成证据路径或「数据源」。这些 run 在 report/ 中零命中，一度被判可动并已搬入
+    # ``dump/``；核实后全部搬回，并按此表豁免。判据：docs 正文出现
+    # ``data/debug/<top>/<run>`` 字面路径（只写 ``--session <run>`` 参数的 run 不算引用，
+    # 如 ``issue247_20261121b`` / ``issue247_b2d_20261121`` 保持可归档）。
+    "data/debug/hw_window_20261120b/issue238_sweep":
+        "docs/dev/hw_window_20261120b_issue247_238_results.md L59（--run-dir）、L77（analysis/ 判读）",
+    "data/debug/hw_window_20261121/issue247_axis_b2d":
+        "docs/dev/agent_notes_20261121.md L90、docs/dev/issue247_waveform_diagnostic_plan_20261121.md L10",
+    "data/debug/optical_path_probe/issue247_20261121":
+        "docs/dev/agent_notes_20261121.md L11（证据 20261121_081053Z/）",
+    "data/debug/optical_path_probe/issue247_waveform_20261123":
+        "docs/dev/agent_notes_20261123.md L109、docs/dev/hw_window_20261123_issue247_waveform_prereg.md L103",
+    "data/debug/optical_path_probe/closed_loop_timing_gate_20261127":
+        "docs/dev/agent_notes_20261127.md L136（optical_path_probe.json）",
+    "data/debug/optical_path_probe/transfer_geometry_20261124":
+        "docs/dev/transfer_geometry_adaptation_prereg_20261124.md L24（前置光路探测门槛）",
+    "data/debug/optical_path_probe/a1_recovery_20261127":
+        "docs/dev/a1_alignment_s1_recapture_checklist_20261127.md L126（§6.3 光路恢复探测）",
+    "data/debug/closed_loop_timing_20261127_refit1b/promoted_0021":
+        "docs/dev/refit_acceleration_profile_20261128.md L9（声明该 run 为数据源）、docs/dev/next_experiment_plan_20261127.md L16",
 }
 
 

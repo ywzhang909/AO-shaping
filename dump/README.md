@@ -259,3 +259,153 @@ top 级零引用清单由 `scripts/_common/data_reference_inventory.py --tops` �
 `LEAKAGE_RUN_DIR` 数据源）、`offaxis_20261128_capture_P32` 与 `offaxis_20261128_analysis_P32`（正式采集与判定真源）、
 `offaxis_20261127_prep`（P=84 拒绝记录）与 `offaxis_20261127_prep_P32`（预注册）、
 `shaping_target_*.json/.npy`（派生相位与侧车文件）。
+
+## 2026-11-29 · 外部删除核验 + run 级清理 + `data/phase_speed` 归档
+
+### 开工前状态（外部删除差异，未恢复）
+
+本次开工时 `dump/` 在磁盘上为**空目录**：除 `README.md` 外无任何内容，且 `dump/README.md` 本身
+已被从工作树删除（`git status` 显示 ` D dump/README.md`），只剩 git blob。按历史小节本应存在的
+归档全部不在位：
+
+| 历史小节 | 应有内容 | 实测 |
+|---|---|---|
+| 2026-11-08 | `dump/data_debug/` 79 run / 2.74 GB / 270 文件 | 不在位 |
+| 2026-11-15 | `dump/data/beam_center` 2.10 GB + `dump/data_debug/` 9.85 GB / 1 323 文件 | 不在位 |
+| 2026-11-21 | `dump/report/` 三份 MIL 历史报告 | 不在位 |
+| 2026-11-28 | `dump/data_debug/efficiency_match/` 47 文件 / 324 MB | 不在位 |
+
+合计约 **15 GB 归档 + `dump/report/` 被外部删除**（`dump/` 除本 README 外被 `.gitignore` 忽略，
+无 git 历史可回溯）。按规则**未尝试恢复**，只从 git 恢复 `dump/README.md` 这一跟踪的文本记录
+（追加本表所必需；`git checkout -- dump/README.md` 后 `git status -- dump/` 干净）。
+这是继 2026-11-01（约 109 GB）之后**第二次同类外部删除**。
+
+体积口径：GB = 十进制（1e9 字节）；GiB = 2^30。
+
+### 体积变化（最终快照，含复核搬回）
+
+- `data/debug`：**285.16 GB / 265.57 GiB（55 367 文件）→ 284.68 GB / 265.12 GiB（55 185 文件）**
+  净减 0.48 GB / 182 文件（期间无并发写入）
+- `data/` 总量：**294.47 GB / 274.24 GiB（58 776 文件）→ 293.84 GB / 273.66 GiB（58 585 文件）**
+  净减 0.63 GB / 191 文件（= run 级 0.48 GB / 182 + top 级 `phase_speed` 0.14 GB / 9）
+- `dump/`（本轮从零建立，最终在位）：**0.62 GB / 0.58 GiB，191 文件**
+
+### ① run 级：最终移出 13 个 run（0.48 GB / 182 文件）
+
+`data_debug_cleanup.py --apply` 首轮按**用户指定口径**（只认 `report/**/*.{md,json}` 路径引用）
+移出 **21 个 run / 2.68 GB**，失败 0、目标已存在 0。随后复核发现其中 8 个虽在 `report/` 零命中、
+却被 `docs/dev/` 的 prereg / checklist / plan / 溯源文档写成**证据路径或「数据源」**，首轮归档使这些
+文档变成悬空引用；已**全部搬回原位**并写入下面的 `PROTECTED_RUNS`（只移动、未删除，搬回是逆操作）。
+最终在位 13 个 run：
+
+| `data/debug/<top>` | 归档 run | 文件 | GB | 依据（为何无引用） |
+|---|---|---|---|---|
+| `optical_path_probe` | `20261127_115334Z`、`efficiency_match_20261123_ladder`、`efficiency_match_20261123_ladder2`、`gui_device_smoke_20261124`、`issue247_20261121b`、`issue247_b2d_20261121` | 87 | 0.467 | `report/` 与 `docs/` 均无该 run 的**字面路径**；`docs/` 只以 `--session` 参数名出现，采集可重跑 |
+| `gui_device_smoke_20261124` | `20261124_134635`、`_134858`、`_190155`、`_190423`、`_191400`、`_191550`、`_191810` | 95 | 0.013 | GUI 冒烟截图，无报告引用 |
+
+**搬回的 8 个 run（→ `PROTECTED_RUNS`，共 2.11 GB）**
+
+| run | 文档依据 |
+|---|---|
+| `hw_window_20261120b/issue238_sweep`（1.547 GB） | `docs/dev/hw_window_20261120b_issue247_238_results.md` L59（`--run-dir`）、L77（`analysis/` 判读） |
+| `hw_window_20261121/issue247_axis_b2d`（0.202 GB） | `docs/dev/agent_notes_20261121.md` L90、`docs/dev/issue247_waveform_diagnostic_plan_20261121.md` L10 |
+| `optical_path_probe/issue247_20261121` | `docs/dev/agent_notes_20261121.md` L11（证据 `20261121_081053Z/`） |
+| `optical_path_probe/issue247_waveform_20261123` | `docs/dev/agent_notes_20261123.md` L109、`docs/dev/hw_window_20261123_issue247_waveform_prereg.md` L103 |
+| `optical_path_probe/closed_loop_timing_gate_20261127` | `docs/dev/agent_notes_20261127.md` L136（`optical_path_probe.json`） |
+| `optical_path_probe/transfer_geometry_20261124` | `docs/dev/transfer_geometry_adaptation_prereg_20261124.md` L24（前置光路探测门槛） |
+| `optical_path_probe/a1_recovery_20261127` | `docs/dev/a1_alignment_s1_recapture_checklist_20261127.md` L126（§6.3 光路恢复探测） |
+| `closed_loop_timing_20261127_refit1b/promoted_0021` | `docs/dev/refit_acceleration_profile_20261128.md` L9 明确声明该 run 为**数据源**、`docs/dev/next_experiment_plan_20261127.md` L16 |
+
+口径说明：本工具的引用判定按设计只扫 `report/**`；`docs/dev/` 的 prereg / checklist / 溯源文档
+在项目里承担同等证据职责（既有先例：`geometry_calib_20261111/20261111_102317` 作为
+`slm_geometry_calib_20261111.npz` 的产出来源被豁免）。因此上述 8 条按「文档证据路径」豁免，
+判据只认 `docs/` 正文出现的 `data/debug/<top>/<run>` **字面路径**，不认 `--session <run>` 参数。
+
+### ② 新增 `PROTECTED_RUNS` 豁免 10 条（工具内，附依据）
+
+除上表 8 条外，另有 2 条是"报告正文只写图名 / 只写输出根，不写 run 路径"的盲区：
+
+| 豁免 run | 依据 |
+|---|---|
+| `data/debug/differentiable_opt/lr_farfield_hw_20261127_real`（1.512 GB） | `report/shape_trials/time_to_target_20261127/time_to_target_report_20261127.md` 第 1 轮 lr 扫描（lr=0.02/0.05/0.08/0.12，与该 run 子目录逐一对应）的 figure `lr_farfield_hw.gif` 数据源 |
+| `data/debug/time_to_target_20261127_originfix/_offline_check`（1.2 KB） | 同目录被 `recapture_checklist_originfix_20261127.md`、`time_to_target_report_20261127.md` 声明为默认输出根；`_offline_check/plan.json` 是同车道**上机前离线自检**计划（`script=shape_transition_timing_20261106.py`，`out=该目录`） |
+
+### ③ top 级：移出 1 项
+
+| 原路径 | 去向 | GB / 文件 | 依据 |
+|---|---|---|---|
+| `data/phase_speed` | `dump/data/phase_speed` | 0.144 / 9 | 报告与文档零引用；`git grep data/phase_speed` 在 `src/ scripts/ tests/` 只命中工具自身的**默认输出目录**字符串（`tools/slm/phase_speed/__main__.py:36`，无读取方），目录可直接重建 |
+
+### ④ 剩余零引用 top（11 项，全部保留）
+
+`--tops` 12 → 11。除 `runs` 外各项同 2026-11-15 表（白名单 / `.cache`、`flatten_zernike`、
+`zernike_calibration` 运行时依赖 / `dm_unit_adj_m.txt`、`link_to_adj.py` git 跟踪）。新增判断项：
+
+| 零引用 top | 处置 | 理由 |
+|---|---|---|
+| `data/runs` | 保留（判断项） | `optical_path_record.py` 的 `data/runs/<run_id>/` 是设备会话标准记录的唯一写入口，本轮仅 1 份 3.3 KB（`20261124_133208_gui_device_smoke`）；无读取方，但它是上机占用/释放的溯源证据，代价可忽略 |
+
+### ⑤ 验证
+
+- 重生成 `report/data_reference_inventory.md`：1 296 唯一引用 / 347 文件；零引用 top 12 → 11
+- 22 个被移动路径在 `report/**/*.{md,json}` 正文**零命中**；新旧清单「缺失」集合对比，
+  被移动路径**无一进入新缺失集合**（新增的缺失项均为报告里的占位/伪路径文本，与本轮无关）
+- 13 个最终归档 run + `phase_speed` 在 `docs/**/*.md` 中**无字面路径命中**（搬回的 8 个已复核
+  文档路径重新可达）；`python scripts/_common/data_debug_cleanup.py` 复跑 `move count=0`
+  （幂等，13 个归档 run 已不在扫描面、8 个搬回 run 命中 `[code+manual]` KEEP）
+- `data/` 下 git 跟踪文件未动（`dm_adj.txt`、`dm_unit_adj_m.txt`、`link_to_adj.py`、
+  `1300-5-enriched.csv`）；`git status -- data/` 干净
+- 无 PermissionError / 无移动失败 / 无目标已存在跳过
+
+---
+
+## 2026-11-29 · `docs/` 与 `report/` 陈旧性审计（与代码对照）
+
+### 判据与流程
+
+对 `docs/`、`report/`、根 `AGENTS.md` 逐份对照**当前代码**（不靠文档自述）。三条只读车道并行取证
+（L1 文档索引进而、L2 公开 API 面、L3 模块清单与驱动映射），每条结论**回到源码逐条复核行号**后
+才落笔 —— 复核阶段拦下了 1 条假阳性（见下表 `pib` 行）。历史类文档（`docs/dev/agent_notes_*`、
+`docs/dev/hw_window_*`、`report/**` 实验报告、`docs/dev/todo_archive.md`）按项目约定**追加式、不改正文**，
+只订正「当前状态参考」类文档。
+
+### 处置表
+
+| 文档 | 判定 | 依据（已复核） | 动作 |
+|---|---|---|---|
+| `docs/dev/module_inventory.md` | 订正 | L18「20 子命令」 vs `main.py:113-133` 实测 **21** 条 `cli.add_command`（同文件 L216 也已写 21，前后矛盾） | 20 → 21 |
+| 同上 | 订正 | L405 把 `slm-model-in-loop` 当现役路线，而 `main.py:26` docstring 自注「已弃用，仅历史复现」 | 补注弃用 + 指向 `slm-transfer-shapes` |
+| 同上 | 订正 | L221 写 `runners/model_in_loop_io.py`，该模块已在 `e7d9a305` 删除（`runners/` 下实测只有 `model_in_loop_runner.py` / `model_in_loop_session.py`）；同句已说明「已不存在」，但路径字面量仍触发守卫 | 改为 `model_in_loop_io.py`（`runners/` 下），语义不变 |
+| 同上 | 补录 | `tools/slm/calibration/diffraction_efficiency/efficiency_provenance.py` 已于 `b30446d1` 提交，tools 表 L409 未收 | 行尾补 `efficiency_provenance.py` 摘要（`eta` vs `eta_from_counts`、只读 `summary.json`、不碰硬件） |
+| `docs/slm-200/agent_wiki.md` §7 | 重写 | 表内 **18 行的行号全部失效**（如 `open()` 548→**720**、`close()` 645→**835**、`_check_status()` 664→**2308**）；且 `write_phase()` / `display_memory()` 已改名为**私有** `_write_phase()`(1427) / `_display_memory()`(1470)，按旧文档调用会 AttributeError | 18 行行号重钉 + 私有化标注 + 新增「新增公开入口」子表（`display_data` 1547、`display_phase` 1632、`reboot` 854、`shift_phase` 596、`apply_shift` 2019、`set_shift` 1408、`get_displayed_phase` 1189、`get_device_info` 1116、`_display_video` 1509）+ 13 条只读属性行号 |
+| 同上 §8 | 订正 | 故障排查表仍写 `display_memory(其他槽)`，公开名已不存在 | → `_display_memory(其他槽)` |
+| `docs/INDEX.md` | 订正 | 文档数 160 vs 实测 `docs/**/*.md` **246**；`call_graph_final.json` 193 节点 vs 实测 **215** 节点 / 290 边 | 两处计数改写 |
+| `AGENTS.md`（根，25 行指针文件） | 订正 | L26 当日注意事项仍指 `agent_notes_20261123.md`，实际最新为 `agent_notes_20261128.md` | 改指针 |
+| `docs/gui.md` | 保持 | 12 条 GUI 入口路径全部存在，含最新 `multishape_campaign_ui.py`；手册/SRS 目录同步在位 | 无 |
+| `docs/dev/agent_reference_index.md` | 保持 | L33 `../../report/AGENTS.md` 从 `docs/dev/` 解析到仓库根 `report/AGENTS.md`，文件存在；仅表述在跨层阅读时可能被误读为 `docs/report/`。5 条门禁测试与 8 条引用文档均存在 | 无 |
+| `docs/issues_report.md` | **保持（不改不归档）** | 文件自述「已严重过时」并要求实施前不直接引用；但它是**被门禁钉住的历史快照**：`tests/ao_shaping/test_conventions.py` L2516 把它列入 `_HISTORICAL_DOCS`、L4827-4831 三处 `("docs/issues_report.md", <path>)` 行号豁免以它为准；`TODO.md` F-5 记录治理决定仍待用户拍板。归档会同时打断守卫与 TODO 溯源 | 无 |
+| `docs/dev/todo_archive.md`、`docs/dev/agent_notes_*`、`report/**` | 保持 | 追加式历史记录，不回溯改写 | 无 |
+
+复核拦下的假阳性：L2 车道报 `pib.py` 缺失公开的 `run_adaptive_search()`。实测它只是
+`_pib_make_search_fn`（L700）**内部嵌套函数**与一个参数名，模块公开面仍是 `optimize_pib` ——
+故未按其建议在文档中「补录 API」。真实缺陷是同一份文档里 `create_tabu_search_runner` 漏记、
+以及 L289 的 `from ao_shaping.algorithm.tabu_search import ...` 导入路径不存在；两处已修，
+并用 `create_tabu_search_runner()` 实例化实测（返回 `TabuSearchRunner`）验证导入路径。
+
+### 改进归属
+
+- **对算法**：无（本轮只改文档与文档守卫，未触碰任何计算路径）。
+- **对实验/工程流程**：文档门禁从「红」回到「可归因」。`test_tools_doc_coverage` /
+  `test_runners_doc_paths` 由此前 2 条红（`efficiency_provenance` 未登记、`model_in_loop_io.py`
+  路径字面量）转绿；`docs/slm-200` §7 修好后，按 wiki 调用驱动不再撞私有方法名；
+  `module_inventory` 的子命令数、弃用命令、缺失模块不再自相矛盾。
+
+### 验证（精确命令与结果）
+
+| 命令 | 结果 |
+|---|---|
+| `python -m pytest tests/ao_shaping/test_tools_doc_coverage.py tests/ao_shaping/test_runners_doc_paths.py tests/ao_shaping/test_optimizer_doc_coverage.py tests/ao_shaping/test_utils_display_doc_coverage.py tests/ao_shaping/test_wavefront_inventory_doc.py -q --import-mode=importlib -p no:randomly` | **9 passed, 1 failed**；唯一失败 `test_wavefront_inventory_doc::test_inventory_rows_match_directories`，缺 `signal_processing/gated_uniformity_objective`，该文件为**其他车道未跟踪的 WIP**（`git status` 显示 `??`），不属于本次审计范围，故不代登记 |
+| `python -m pytest tests/ao_shaping/scripts/test_report_provenance.py` | **预存在红**：12 份未登记报告（9 份为 2026-11-27/28 其他车道未跟踪 WIP、2 份 `s1e_postfix_*`、1 份 `tmp_sac_run_showcase`）+ 若干已登记但工作树已删除的报告（`target_lock_hold_20261123.md`、`issue247_evidence_summary_20261124`、`issue247_reproducibility_20261124`、`experiment_summary_20261123.md`、`turbulence_shaping/matrix_20261121_m*`）。属在飞车道，未代改 `provenance.py` |
+| `python scripts/sync_report_provenance.py` / `--check` | headers updated **0**（幂等） |
+| `python -m ruff check scripts/_common/data_debug_cleanup.py` | 通过，无 BOM |
+| `python scripts/_common/data_debug_cleanup.py`（dry-run） | `move count=0` |

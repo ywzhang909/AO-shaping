@@ -36,7 +36,13 @@ from ao_shaping.utils.wavefront.model_error_terms import (
 from ao_shaping.utils.wavefront.phase_unwrap import (
     PhaseUnwrapper,
     UnwrapStrategy,
+    default_quality_map,
+    herraez_unreliability,
+    herraez_unwrap,
+    unwrap_1d,
+    unwrap2,
     unwrap_phase,
+    wls_unwrap,
 )
 from ao_shaping.utils.wavefront.wavefront_calc import (
     normalize_01,
@@ -87,7 +93,13 @@ __all__ = [
     # phase_unwrap
     "PhaseUnwrapper",
     "UnwrapStrategy",
+    "default_quality_map",
+    "herraez_unreliability",
+    "herraez_unwrap",
+    "unwrap_1d",
+    "unwrap2",
     "unwrap_phase",
+    "wls_unwrap",
     # wavefront_calc
     "normalize_01",
     "centroid_calculation",

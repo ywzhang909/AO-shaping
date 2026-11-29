@@ -47,6 +47,48 @@ REPORT_KEY = "report/slm/diffraction_efficiency/hw_blaze_20261023/report.md"
 OUT_DIR = ROOT / "report" / "slm" / "diffraction_efficiency" / "hw_blaze_20261023"
 FIG_DIR = OUT_DIR / "figures"
 
+#: 2026-10-23 方形整形边长扫描的两批**只读**实测 (逐尺寸 ``pib`` = 框内/整帧, 减背景)。
+#: 两批曝光不同 (20 ms / 180 ms), 报告只并列陈述, 不做跨曝光比较。
+PIB_BATCHES: tuple[tuple[str, str], ...] = (
+    (
+        "20261023_gs_square (20 ms)",
+        "report/shape_trials/hw_gs_square_scans/artifacts/20261023_gs_square/sides/measurements.csv",
+    ),
+    (
+        "20261023_atomic_full (180 ms)",
+        "report/shape_trials/hw_gs_square_scans/artifacts/20261023_atomic_full/sides/measurements.csv",
+    ),
+)
+#: 2026-11-23 硬件探针 (与本次报告参数不同: P=16, 灰度 993, 0.02 ms 有效曝光)。
+PROBE_SUMMARY = ROOT / "data" / "diffraction_efficiency" / "probe_real_20261123_gate" / "summary.json"
+
+#: 原始全量程/精细扫描的 summary.json 与 CSV 已不在工作树 (gitignored 后被清理)。
+#: 下列冻结值摘自既有 ``report/slm/diffraction_efficiency/hw_blaze_20261023/report.md`` (报告正文) 的
+#: 「口径与前提」与「为什么没有 2π 对应灰度」两节, 仅用于缺数据时复现既有正文, 不是新造数据。
+LEGACY_META: dict[str, object] = {
+    "mode": "gray",
+    "period_px": 32,
+    "axis": "x",
+    "pupil_radius": 600,
+    "two_pi_gray": 993,
+    "zero_order_center": [963.0, 1221.0],
+    "predicted_separation_px": 234.80,
+    "calib_Kx": 7513.5,
+    "calib_Ky": 7507.7,
+}
+LEGACY_DIAG: dict[str, object] = {
+    "depth_max_pi": 2.0,
+    "gamma": 0.808,
+    "leakage": 0.0051,
+    "residual_rms": float("nan"),
+    "max_order_position_residual_px": 1.14,
+}
+#: 设备满命令闪耀光栅 (P=32, 满斜坡 1023, 在焦) 的 η±1 与零级地板, 冻结自报告主节结论。
+#: 仅作「整形效率 vs 设备可及水平」的量级参考线: 与 pib 不同归一 (三窗 vs 整帧)、
+#: 不同条件 (光栅 vs GS 方形)、不同日期, 不是同一口径, 也不构成上限。
+DEVICE_ETA_PM1_PCT = 96.96
+DEVICE_ETA0_PCT = 3.03
+
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
@@ -186,6 +228,350 @@ def _plot_fine(fine: list[dict[str, float]], path: Path) -> None:
     plt.close(fig)
 
 
+def _read_pib_csv(path: Path) -> list[dict[str, float]]:
+    """读边长扫描 ``measurements.csv`` 的逐尺寸 ``pib`` (框内/整帧, 减背景)。"""
+    if not path.is_file():
+        return []
+    out: list[dict[str, float]] = []
+    for row in csv.DictReader(path.read_text(encoding="utf-8").splitlines()):
+        if not row.get("pib") or not row.get("side_px"):
+            continue
+        out.append(
+            {
+                "side_px": float(row["side_px"]),
+                "pib": float(row["pib"]),
+                "frame_peak": float(row["frame_peak"] or "nan"),
+            }
+        )
+    out.sort(key=lambda item: item["side_px"])
+    return out
+
+
+def _plot_box_fraction(
+    batches: list[tuple[str, list[dict[str, float]]]],
+    path: Path,
+) -> None:
+    """逐尺寸方框内占比: 两批各占一个独立子图 (不共享纵轴, 不做跨曝光比较)。"""
+    fig, axes = plt.subplots(
+        1, 2, figsize=(10.4, 4.4), constrained_layout=True, sharey=False
+    )
+    colors = ("#1f77b4", "#d62728")
+    for ax, (label, rows), color in zip(axes, batches, colors):
+        if not rows:
+            ax.text(0.5, 0.5, "数据缺失", transform=ax.transAxes, ha="center")
+            ax.set_title(label, fontsize=9)
+            continue
+        sides = np.array([row["side_px"] for row in rows])
+        pib = np.array([row["pib"] for row in rows]) * 100.0
+        peaks = np.array([row["frame_peak"] for row in rows])
+        saturated = peaks >= 254.5
+        ax.plot(sides, pib, "-", color=color, lw=1.5, zorder=1)
+        if saturated.any():
+            ax.plot(
+                sides[saturated], pib[saturated], "s", mfc="white", mec=color,
+                ms=6, label="frame_peak=255 饱和", zorder=2,
+            )
+        if (~saturated).any():
+            ax.plot(
+                sides[~saturated], pib[~saturated], "o", color=color, ms=5,
+                label="未饱和", zorder=3,
+            )
+        if saturated.all():
+            ax.text(
+                0.03, 0.96,
+                "全部点 frame_peak=255 饱和\n仅作趋势参考, 不可定量",
+                transform=ax.transAxes, va="top", fontsize=8, color=color,
+                bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=color, alpha=0.85),
+            )
+        elif saturated.any():
+            first = sides[saturated][0]
+            ax.annotate(
+                f"side_{first:.0f} 饱和",
+                xy=(first, pib[saturated][0]),
+                xytext=(18, -18), textcoords="offset points",
+                fontsize=8, color=color,
+                arrowprops=dict(arrowstyle="->", color=color, lw=0.8),
+            )
+        ax.axhline(
+            DEVICE_ETA_PM1_PCT, color="#444444", ls="--", lw=1.0, zorder=1.5,
+            label=f"设备满命令 η±1={DEVICE_ETA_PM1_PCT}% (P=32 三窗归一; 不同条件/归一, 量级参考)",
+        )
+        ax.set_xlabel("方框边长 side_px (px)")
+        ax.set_ylabel("pib = 框内 / 整帧 (%)")
+        ax.set_title(label, fontsize=9)
+        ax.set_ylim(0, 100)
+        ax.grid(True, alpha=0.3)
+        if saturated.any():
+            ax.legend(fontsize=7, loc="lower right")
+    fig.suptitle(
+        "逐尺寸方框内能量占比 (pib = 框内/整帧, 减背景; 框心 = 零级位置)\n"
+        "两批曝光不同 (20 ms vs 180 ms), 只能各自看趋势, 不可跨曝光横比; "
+        f"虚线为设备 η±1={DEVICE_ETA_PM1_PCT}% (不同条件/归一, 仅量级参考)",
+        fontsize=9.5,
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
+def _plot_share_denominators(probe: dict, path: Path) -> None:
+    """把「三窗和归一」与「平场零级窗口归一」分成两个独立子图, 各自标出分母。"""
+    lobe = probe.get("lobe", {}) or {}
+    ratios = lobe.get("ratios", {}) or {}
+    energies = lobe.get("energies", {}) or {}
+    rel = probe.get("relative_efficiency", {}) or {}
+    zero = float(ratios.get("zero", float("nan")))
+    minus = float(ratios.get("minus_one", float("nan")))
+    plus = float(ratios.get("plus_one", float("nan")))
+    three_sum = float(
+        energies.get("zero", 0.0)
+        + energies.get("plus_one", 0.0)
+        + energies.get("minus_one", 0.0)
+    )
+    blaze_share = float(rel.get("blaze_energy_share", float("nan")))
+    baseline_counts = float(rel.get("baseline_zero_window_counts", float("nan")))
+
+    fig, axes = plt.subplots(
+        1, 2, figsize=(9.8, 4.1), constrained_layout=True, sharey=False
+    )
+    ax0 = axes[0]
+    labels0 = ["0 级", "−1 级", "+1 级"]
+    values0 = [zero * 100.0, minus * 100.0, plus * 100.0]
+    bars0 = ax0.bar(labels0, values0, color=("#1f77b4", "#d62728", "#7f7f7f"))
+    for bar, value in zip(bars0, values0):
+        ax0.text(
+            bar.get_x() + bar.get_width() / 2.0,
+            max(value, 0.0) + 1.5,
+            f"{value:.2f}%",
+            ha="center", va="bottom", fontsize=8,
+        )
+    ax0.set_ylim(0, 100)
+    ax0.set_ylabel("占三窗和 (%)")
+    ax0.set_title("A. 同一闪耀帧 · 三窗和归一\n分母 S₃ = E₀ + E₊₁ + E₋₁", fontsize=9)
+    ax0.text(
+        0.02, 0.97, f"S₃ = {three_sum:.1f} counts",
+        transform=ax0.transAxes, va="top", fontsize=8,
+        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="0.6", alpha=0.85),
+    )
+    ax0.grid(True, axis="y", alpha=0.3)
+
+    ax1 = axes[1]
+    bars1 = ax1.bar(["闪耀级次"], [blaze_share * 100.0], color="#d62728")
+    ax1.text(
+        bars1[0].get_x() + bars1[0].get_width() / 2.0,
+        blaze_share * 100.0 + 1.5,
+        f"{blaze_share * 100.0:.2f}%", ha="center", va="bottom", fontsize=9,
+    )
+    ax1.set_ylim(0, 100)
+    ax1.set_ylabel("占平场零级窗口 (%)")
+    ax1.set_title("B. 相对平场零级窗口\n分母 = 平场帧零级窗口能量", fontsize=9)
+    ax1.text(
+        0.02, 0.97, f"平场零级窗 = {baseline_counts:.1f} counts",
+        transform=ax1.transAxes, va="top", fontsize=8,
+        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="0.6", alpha=0.85),
+    )
+    ax1.grid(True, axis="y", alpha=0.3)
+
+    fig.suptitle(
+        "两种“占比”的分母不同: 左 = 本闪耀帧三窗和; 右 = 平场零级窗口; 不可互相代入",
+        fontsize=9.5,
+    )
+    fig.text(
+        0.5, -0.06,
+        "注: 旧 HW 满斜坡 η₀=3.03% 是另一数据组 (P=32, 满斜坡 1023) 的三阶次归一值, "
+        "与本探针 (P=16, 0.02 ms) 非同条件, 不在本图并比。",
+        ha="center", fontsize=8, color="0.35",
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
+def _pib_table(rows: list[dict[str, float]]) -> list[str]:
+    out = ["| 方框边长 (px) | pib (%) | frame_peak (counts) |", "|---|---|---|"]
+    for row in rows:
+        out.append(
+            f"| {row['side_px']:.0f} | {row['pib'] * 100.0:.2f} | "
+            f"{row['frame_peak']:.2f} |"
+        )
+    return out
+
+
+def _supplement_lines(
+    probe: dict,
+    batches: list[tuple[str, list[dict[str, float]]]],
+) -> list[str]:
+    """补充章节: 探针占比 vs 逐尺寸方框内占比 (分母不同, 绝不等同)。"""
+    cfg = probe.get("config", {}) or {}
+    quality = probe.get("quality", {}) or {}
+    zero_order = probe.get("zero_order", {}) or {}
+    lobe = probe.get("lobe", {}) or {}
+    ratios = lobe.get("ratios", {}) or {}
+    energies = lobe.get("energies", {}) or {}
+    rel = probe.get("relative_efficiency", {}) or {}
+    dark = probe.get("dark", {}) or {}
+    baseline_q = quality.get("baseline", {}) or {}
+    blazed_q = quality.get("blazed", {}) or {}
+    three_sum = float(
+        energies.get("zero", 0.0)
+        + energies.get("plus_one", 0.0)
+        + energies.get("minus_one", 0.0)
+    )
+    clipped = int(baseline_q.get("clipped_px", 0)) + int(blazed_q.get("clipped_px", 0))
+    zero = float(ratios.get("zero", float("nan")))
+    minus = float(ratios.get("minus_one", float("nan")))
+    plus = float(ratios.get("plus_one", float("nan")))
+    blaze_share = float(rel.get("blaze_energy_share", float("nan")))
+    baseline_counts = float(rel.get("baseline_zero_window_counts", float("nan")))
+
+    lines = [
+        "## 补充 (2026-11-23): 探针占比与逐尺寸方框内占比 (分母不同, 不可等同)",
+        "",
+        "本节只读两组既有数据, 不新采、不改测口径: (a) 2026-11-23 的实验系统衍射效率探针 "
+        "`data/diffraction_efficiency/probe_real_20261123_gate/summary.json`; "
+        "(b) 2026-10-23 两批方形整形边长扫描 "
+        "`report/shape_trials/hw_gs_square_scans/artifacts/20261023_gs_square` (20 ms) 与 "
+        "`.../20261023_atomic_full` (180 ms) 的 `pib` 列。",
+        "",
+        "### 设备与采集参数 (可确证项与未知项)",
+        "",
+        "| 项 | 值 | 来源 |",
+        "|---|---|---|",
+        "| SLM | Santec SLM-200 #1, serial 22030108, 1064 nm, "
+        f"2π 灰度 {cfg.get('gray_depth', 993)} | 探针 config + 实验设备权威表 |",
+        "| 相机 | Daheng MER2-507-23GM NIR, serial FJB24112232 | "
+        "探针 config + 实验设备权威表 |",
+        "| 激光型号/功率 | **未知** (`laser_power_w=null`; 该次实验无功率/型号的可信记录) | — |",
+        f"| 曝光 | 请求 {cfg.get('exposure_ms', 0.1)} ms → 有效 "
+        f"{cfg.get('exposure_ms_effective', 0.02)} ms (自动曝光阶梯, peak_target="
+        f"{cfg.get('peak_target', 0.45)}) | summary.json |",
+        f"| 光栅 | period {cfg.get('period_px', 16)} px, axis {cfg.get('axis', 'x')}, "
+        f"separation {cfg.get('separation_px', 471)} px, lobe_axis "
+        f"{cfg.get('lobe_axis', 'y')} | summary.json |",
+        f"| 帧数与稳定 | {cfg.get('frames', 3)} 帧平均, settle {cfg.get('settle_s', 0.25)} s | "
+        "summary.json |",
+        f"| 背景扣除 | 是; `BaseCamera.get_dark_frame` (serial-keyed library), "
+        f"暗帧 {dark.get('dark_frames', 16)} 帧 @ {dark.get('dark_exposure_ms', 0.02)} ms | "
+        "summary.json |",
+        f"| 探针时间 | {probe.get('timestamp_utc', '?')} | summary.json |",
+        f"| 质量门禁 | qualified={quality.get('qualified')}; 两帧 clipped_px 合计 {clipped} | "
+        "summary.json |",
+        f"| 零级位置 | (row {zero_order.get('cy', '?')}, col {zero_order.get('cx', '?')}), "
+        f"光斑 FWHM {probe.get('spot_fwhm_px', '?')} px | summary.json |",
+        "",
+        "### 两种“占比”的分母不同 (不能互相代入, 也不是同一个量)",
+        "",
+        "| 指标 | 分子 | 分母 | 值 | 不能拿来做什么 |",
+        "|---|---|---|---|---|",
+        f"| 探针 `ratios.zero` | 闪耀帧零级窗口能量 | **同一闪耀帧三窗和 S₃ = "
+        f"E₀+E₊₁+E₋₁ = {three_sum:.1f} counts** | {zero * 100:.2f}% | "
+        "不是“入射光中留在零级的比例”; 也不是另一次满斜坡扫描的 3.03% |",
+        f"| 探针 `ratios.minus_one` | 闪耀帧 −1 级窗口能量 | 同上 (S₃) | "
+        f"{minus * 100:.2f}% | 同一分母下的级次分配, 不是绝对衍射效率 |",
+        f"| 探针 `ratios.plus_one` | 闪耀帧 +1 级窗口能量 | 同上 (S₃) | "
+        f"{plus * 100:.2f}% | 弱侧泄漏 floor, 不是共轭级次 |",
+        f"| 探针 `relative_efficiency.blaze_energy_share` | 闪耀帧 −1 级窗口能量 | "
+        f"**平场帧零级窗口能量 = {baseline_counts:.1f} counts** | "
+        f"{blaze_share * 100:.2f}% | 分母含平场零级全部能量, 与 S₃ 完全不同; "
+        "不能与 60.22% 相加减 |",
+        "| 2026-10-23 逐尺寸 `pib` | 方框内能量 | **整帧能量 (减背景)** | 见下两表 | "
+        "框心与零级位置重合, 故只说明“整帧能量有多少落进零级附近方框”, "
+        "**不代表“转移出零级的比例”** |",
+        "| 旧 HW 满斜坡 η₀ | 闪耀帧零级窗口能量 | 三阶次 (三窗) 和 | 3.03% | "
+        "来自另一数据组 (P=32, 满斜坡 1023) 的另一条件, 不是本探针 (P=16, 0.02 ms) 的同条件值 |",
+        "",
+        "关键区别: `ratios.zero=%.2f%%` 的分母只是**同一闪耀帧的三个级次窗口之和**, "
+        "不是整帧/入射总能量; `blaze_energy_share=%.2f%%` 的分母是**平场零级窗口**。"
+        "两者都写成百分比, 但比较对象不同, 正文与图都分开呈现。"
+        % (zero * 100.0, blaze_share * 100.0),
+        "",
+        "### 逐尺寸方框内占比 (2026-10-23 两批 `pib`)",
+        "",
+        "`pib` 定义为**方框内能量 / 整帧能量** (帧先 `prepare_frame`: 减中位数 + 裁负), "
+        "方框边长即下表 `side_px`。两批扫描都把目标方框中心放在该次冻结的零级位置, "
+        "因此这里的比例是“整帧能量落到零级附近方框内的份额”, 不是“从 0 级转移到 ±1 级的份额”, "
+        "不能与上面的 η₀/η±1 或 3.03% 互换。",
+        "",
+        "**⚠ 两批曝光不同, 不可跨曝光横比**: 180 ms 批的全部尺寸 `frame_peak=255` 饱和; "
+        "20 ms 批只有 `side_100` 的 `frame_peak=255` 饱和, 其余点未饱和。"
+        "饱和点的框内能量被截断, 只能当趋势参考。",
+        "",
+    ]
+    for label, rows in batches:
+        sat = [row for row in rows if row["frame_peak"] >= 254.5]
+        if not rows:
+            lines += [f"**{label}**: 数据缺失。", ""]
+            continue
+        lines += [f"**{label}**", ""]
+        if len(sat) == len(rows):
+            lines += [
+                f"> 本批 {len(rows)} 个尺寸的 `frame_peak` 全为 255 (饱和); "
+                "数值不可作为定量结论, 只用于观察随边长单调上升的趋势。",
+                "",
+            ]
+        elif sat:
+            sides_txt = ", ".join(f"{row['side_px']:.0f}" for row in sat)
+            lines += [
+                f"> 本批 `side_{sides_txt}` 的 `frame_peak=255` (饱和); 其余尺寸未饱和。",
+                "",
+            ]
+        lines += _pib_table(rows) + [""]
+
+    lines += [
+        "![逐尺寸方框内占比](figures/box_fraction_vs_side_20261023.png)",
+        "",
+        "上图: 两批各占一个独立子图、各自纵轴, 不做逐尺寸跨曝光叠图; 空心方块标出饱和点; "
+        "灰色虚线为设备满命令 η±1 (P=32, 三窗归一, 与 pib 不同归一/不同条件, 仅作量级参考)。",
+        "",
+        "![探针两种占比与各自分母](figures/share_denominators_20261123.png)",
+        "",
+        "上图: 左图分母是同一闪耀帧三窗和, 右图分母是平场零级窗口; 两个子图纵轴各自独立, "
+        "不构成对 3.03% 的同条件对比。",
+        "",
+        "### 整形效率 (shaping efficiency): 方框聚能与设备衍射效率的关系",
+        "",
+        "**定义**: 整形效率 η_shape = pib = 方框内能量 / 整帧能量 (帧先减背景)。衡量「整形输出光"
+        "有多少落进目标方框」; 方框中心放在该次冻结的零级位置。",
+        "",
+        "**实测 (20 ms 批, 未饱和点)**: 随边长单调上升 —— 300 px = 60.05%, 600 px = 69.08%, "
+        "1000 px = 80.24%, **1800 px = 96.88%** (frame_peak=160.5, 未饱和)。180 ms 批全饱和, "
+        "只作趋势。",
+        "",
+        "**与设备衍射效率的关系 (结合本报告主节)**: 设备满命令闪耀光栅 (P=32, 满斜坡 1023, "
+        "在焦) 给出 η±1 = 96.96% (三窗归一), 零级地板 η₀ = 3.03% —— 即「器件能把光移出零级」的"
+        "能力上限。η_shape 与 η±1 同为「目标区域聚能份额」: 1800 px 方框 96.88% vs 96.96% 同量级 "
+        "(差 0.08 pp), 提示大尺寸方框整形接近器件可及水平; 但两者**不同归一 (整帧 vs 三窗)、不同"
+        "条件 (2026-10-23 GS 方形 vs P=32 光栅)、不同日期**, 只能作量级对照, 不能相减/相乘出精确"
+        "「整形保真度」。",
+        "",
+        "**跨条件近似 (仅作数量级参考, 非实测结论)**: 若把器件零级地板 η₀ = 3.03% (P=32) 近似"
+        "当作 2026-10-23 方形整形的残余零级, 则 GS 保真度 ≈ (η_shape − η₀)/(1 − η₀) ≈ "
+        "(0.9688 − 0.0303)/(1 − 0.0303) ≈ 96.8% (1800 px, 20 ms)。该式依赖「器件地板适用于 GS "
+        "方形」的跨条件假设, 未单独测量, 不作结论。",
+        "",
+        "**诚实限制**:",
+        "",
+        "1. η_shape 相对整帧能量, 非入射功率 → **不是绝对衍射效率** (未经标定, 不能称绝对效率)。",
+        "2. 方框中心在零级位置, 含残余零级 → η_shape 不是「转移出零级的份额」; 真正的逐尺寸转移"
+        "效率 η_s = (S − S0)/F0 需要 F0/S0 测量 (2026-11-23 尝试因 F0 漂移判 `undeterminable`, "
+        "见 `docs/dev/efficiency_match_experiment_plan_20261121.md`)。",
+        "3. η±1 (P=32)、探针 (P=16, 0.02 ms, blaze_energy_share=19.27%)、pib 三者不同口径/条件, "
+        "不可互相代入/换算。",
+        "",
+        "### 本节限制",
+        "",
+        "1. 两批 2026-10-23 扫描的 CSV 都**没有逐尺寸的零级占比列** (只有 pib/ee/cv/score 等), "
+        "因此无法在同一尺寸上给出“框内占比 vs 零级占比”的配对比较; 任何这样的配对都是补造, "
+        "本节不做, 也不把两者画成同一轴的逐尺寸直接比较。",
+        "2. 框内占比的框心与零级位置重合, 它衡量方框聚能 (GS 整形质量), 不是衍射能量转移; "
+        "与 `ratios.zero`、`blaze_energy_share`、3.03% 均不是同一口径。",
+        "3. 探针只有一次 (3 帧平均, 0.02 ms 有效曝光); 180 ms 批全部饱和、20 ms 批 side_100 饱和, "
+        "跨曝光不可横比。",
+        "",
+    ]
+    return lines
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -201,7 +587,7 @@ def main() -> int:
     parser.add_argument(
         "--final",
         default="report/slm/diffraction_efficiency/hw_blaze_20261023/final_numbers.json",
-        help="最终数字覆盖文件 (斜坡上界 1023 的实测结果); 缺省则用扫描 CSV",
+        help="最终数字覆盖文件 (光栅灰度最大值 1023 的实测结果); 缺省则用扫描 CSV",
     )
     args = parser.parse_args()
 
@@ -212,24 +598,38 @@ def main() -> int:
 
     scan_dir = Path(args.scan)
     fine_dir = Path(args.fine)
-    curve = _read_csv(scan_dir / "measurements.csv")
-    fine = _read_csv(fine_dir / "measurements.csv") if (fine_dir / "measurements.csv").is_file() else curve
+    # 原始扫描 CSV 可能已不在工作树 (gitignored 后被清理): 缺失时保留既有 figures/,
+    # 正文用 final_numbers.json + ``LEGACY_*`` 冻结记录复现, 不新造数据。
+    curve: list[dict[str, float]] = []
+    if (scan_dir / "measurements.csv").is_file():
+        curve = _read_csv(scan_dir / "measurements.csv")
+    else:
+        logger.warning(
+            f"扫描 CSV 缺失: {scan_dir / 'measurements.csv'}; 跳过转移曲线/GIF 重绘, "
+            "沿用既有 figures/ 资产。"
+        )
+    fine: list[dict[str, float]] = []
+    if (fine_dir / "measurements.csv").is_file():
+        fine = _read_csv(fine_dir / "measurements.csv")
+    elif curve:
+        fine = curve
+    else:
+        logger.warning(f"精细扫描 CSV 缺失: {fine_dir / 'measurements.csv'}; 跳过重绘。")
     payload = _read_json(scan_dir / "summary.json") or _read_json(fine_dir / "summary.json")
-    meta = payload.get("meta", {}) or {}
-    diag = payload.get("diagnosis", {}) or {}
+    meta = {**LEGACY_META, **(payload.get("meta", {}) or {})}
+    diag = {**LEGACY_DIAG, **(payload.get("diagnosis", {}) or {})}
 
     depth_max_pi = float(diag.get("depth_max_pi") or float("nan"))
     gamma = float(diag.get("gamma") or float("nan"))
     leakage = float(diag.get("leakage") or float("nan"))
     residual_rms = float(diag.get("residual_rms") or float("nan"))
     order_resid = float(diag.get("max_order_position_residual_px") or float("nan"))
-    top = max(curve, key=lambda p: p["command"])
     if final:
-        # 斜坡上界改成 1023 后的实测值覆盖扫描 CSV 的读数 (CSV 那次上界只有 993)
+        # 光栅灰度最大值改成 1023 后的实测值覆盖扫描 CSV 的读数 (CSV 那次上界只有 993)
         top = {
-            "command": float(final.get("two_pi_gray", top["command"])),
-            "eta0": float(final.get("eta_zero_top", top["eta0"])),
-            "eta1": float(final.get("eta_plus_top", top["eta1"])),
+            "command": float(final.get("two_pi_gray", 1023)),
+            "eta0": float(final.get("eta_zero_top", float("nan"))),
+            "eta1": float(final.get("eta_plus_top", float("nan"))),
         }
         depth_max_pi = 2.0
         gamma = float(diag.get("gamma") or float("nan"))
@@ -237,6 +637,13 @@ def main() -> int:
         residual_rms = float(diag.get("residual_rms") or float("nan"))
         ff_used = float(final.get("fill_factor", 0.85))
         ff_unc = float(final.get("fill_factor_uncertainty", 0.03))
+    elif curve:
+        top = max(curve, key=lambda p: p["command"])
+        ff_used = float("nan")
+        ff_unc = float("nan")
+    else:
+        logger.error("既无 final_numbers.json 也无扫描 CSV, 无法生成报告")
+        return 2
     gray_2pi = (
         top["command"] * (2.0 / depth_max_pi) ** (1.0 / gamma)
         if np.isfinite(depth_max_pi) and np.isfinite(gamma) and depth_max_pi > 0 and gamma > 0
@@ -245,9 +652,16 @@ def main() -> int:
     reachable = np.isfinite(gray_2pi) and gray_2pi <= top["command"]
 
     frames = _load_frames(scan_dir / "frames")
-    gif_ok = _build_gif(frames, curve, FIG_DIR / "spot_vs_gray.gif")
-    _plot_transfer(curve, depth_max_pi, FIG_DIR / "transfer_vs_gray.png")
-    _plot_fine(fine, FIG_DIR / "fine_scan.png")
+    gif_path = FIG_DIR / "spot_vs_gray.gif"
+    gif_ok = _build_gif(frames, curve, gif_path) or gif_path.is_file()
+    if curve:
+        _plot_transfer(curve, depth_max_pi, FIG_DIR / "transfer_vs_gray.png")
+    else:
+        logger.warning("无扫描 CSV: 未重绘 transfer_vs_gray.png (保留既有文件)")
+    if fine:
+        _plot_fine(fine, FIG_DIR / "fine_scan.png")
+    else:
+        logger.warning("无精细扫描 CSV: 未重绘 fine_scan.png (保留既有文件)")
 
     fwhm_gate = meta.get("focus_gate", {}) or {}
     lines = [
@@ -264,14 +678,14 @@ def main() -> int:
         "",
         "## 修正: 之前那版报告的两个数字",
         "",
-        "| 项 | 旧 (斜坡上界 = 驱动标称 2π 灰度 993) | 新 (斜坡上界 = 1023, 满 10 bit) |",
+        "| 项 | 旧 (光栅灰度最大值 = 驱动标称 2π 灰度 993) | 新 (光栅灰度最大值 = 1023, 满 10 bit) |",
         "|---|---|---|",
         f"| 满命令零级残余 | 4.16% | **{top['eta0'] * 100:.2f}%** |",
         f"| 最大可转移 η±1 | 95.84% | **{top['eta1'] * 100:.2f}%** |",
         "| 深度 | 1.85π (拟合) | **2.00π** (斜坡走满 1023) |",
         "",
         "根因: 驱动的 `_max_gray` 是设备相位表算出来的 993 (= 标称 2π 灰度), "
-        "而 `MAX_GRAYSCALE_VALUE` 才是 10 bit 满量程 1023。用 993 当斜坡上界, "
+        "而 `MAX_GRAYSCALE_VALUE` 才是 10 bit 满量程 1023。用 993 当光栅灰度最大值, "
         "光栅只走到 0.97 个 2π, 于是零级多留了约 1.1 个百分点。"
         "**但这不是「应该改成 1023」的结论**: 扫 `SLM_Ctrl_WriteWL` 的 phase (= 满量程处"
         "相位, 也就是 2π 灰度的硬件旋钮) 发现零级地板在 phase ≥ 2.06π 处**饱和于 2.86%**, "
@@ -308,7 +722,7 @@ def main() -> int:
         "",
         "## 一个必须记录的内部不自洽",
         "",
-        "同一 ff 无法同时解释两条斜坡上界的零级地板: 993 上界实测 4.16% ⇒ ff≈0.80; "
+        "同一 ff 无法同时解释两条光栅灰度最大值的零级地板: 993 上界实测 4.16% ⇒ ff≈0.80; "
         "1023 上界实测 3.03% ⇒ ff≈0.85。系统差约 0.05。报告取 phase 扫描给出的 **ff = 0.854 ± 0.01** (它用「地板饱和」读数，"
         "受背景基座影响最小)；993 上界那个 0.80 视为该次会话的系统偏差记录在案。",
         "而不是把 0.85 当精确值。原因很可能是 993 那次零级更接近「半熄灭」, "
@@ -385,14 +799,69 @@ def main() -> int:
         "",
         f"* 全量程扫描 (41 点, 含原始帧): `{scan_dir.as_posix()}/`",
         f"* 高精度确认段 (21 点, 每点 8 帧): `{fine_dir.as_posix()}/`",
-        "* 图: `figures/transfer_vs_gray.png`, `figures/fine_scan.png`"
+        "* 图: `figures/transfer_vs_gray.png`, `figures/fine_scan.png`, "
+        "`figures/box_fraction_vs_side_20261023.png`, "
+        "`figures/share_denominators_20261123.png`"
         + (", `figures/spot_vs_gray.gif`" if gif_ok else ""),
+        "",
+        "## 衍射效率算法 (如何找出 0 级与 ±1 级)",
+        "",
+        "基于 core.py 的 measure_orders / _pick_orders:",
+        "",
+        "1. 去背景: prepare_frame (减中位数 + 截断非负)。",
+        "2. 找光斑: _find_peaks 贪心取局部极大 (按峰值降序, 清空已找到斑周围 "
+        "min_separation_px), 最多 8 个, 阈值默认 0.02×帧内峰值。",
+        "3. 挑阶次: 有标定中心时中心附近 (max(0.25×sep,25px) 容差) 找最近斑作零级; "
+        "若被熄灭则取强斑中最对称的一对其中点; 无标定时最亮斑作零级。其余斑按锚点→"
+        "最亮旁斑方向投影, 仅在 0.5×sep~2×sep 几何窗口内选正/负最大作为 ±1 级。",
+        "4. 能量积分: 每个斑中心取圆 ROI (半径 0.08×sep, 下限 8px), 圆内求和得 E0/E+/E-。",
+        "5. 效率: η0=E0/(E0+E++E-), η±1=E±/..., η+1总=(E++E-)/...。",
+        "",
+        "要点: 只在 ±1 级几何窗口内找阶次防旁瓣误判; 零级熄灭时用两侧中点; "
+        "归一化用三者和而非全帧。",
         "",
     ]
 
+    # 补充章节的两组只读数据 (2026-11-23 探针 + 2026-10-23 两批边长扫描 pib)。
+    probe = _read_json(PROBE_SUMMARY)
+    batches: list[tuple[str, list[dict[str, float]]]] = [
+        (label, _read_pib_csv(ROOT / rel_path)) for label, rel_path in PIB_BATCHES
+    ]
+    if any(rows for _, rows in batches):
+        _plot_box_fraction(batches, FIG_DIR / "box_fraction_vs_side_20261023.png")
+    else:
+        logger.warning("两批 pib 数据都缺失: 未生成 box_fraction_vs_side 图")
+    if probe:
+        _plot_share_denominators(probe, FIG_DIR / "share_denominators_20261123.png")
+    else:
+        logger.warning("探针 summary.json 缺失: 未生成 share_denominators 图")
+    if probe or any(rows for _, rows in batches):
+        supp = _supplement_lines(probe, batches)
+        idx = lines.index("## 产物")
+        lines[idx:idx] = supp
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     report_path = OUT_DIR / "report.md"
-    report_path.write_text("\n".join(lines), encoding="utf-8")
+    # provenance header 由 scripts/sync_report_provenance.py 维护; 本生成器只复写正文,
+    # 重写前把既有 header 原样保留, 不手写也不改写其内容。
+    header = ""
+    if report_path.is_file():
+        old = report_path.read_text(encoding="utf-8")
+        start = old.find("<!-- provenance:start -->")
+        end = old.find("<!-- provenance:end -->")
+        if start != -1 and end != -1:
+            header = old[start : end + len("<!-- provenance:end -->")]
+    body = "\n".join(lines)
+    if header:
+        # 仓库约定: H1 标题在第一行, 其后空一行才是 provenance 块 (见同目录其它生成报告)。
+        insert_at = 0
+        if lines and lines[0].startswith("# "):
+            insert_at = 1
+            if len(lines) > 1 and not lines[1].strip():
+                insert_at = 2
+        lines[insert_at:insert_at] = [header, ""]
+        body = "\n".join(lines)
+    report_path.write_text(body, encoding="utf-8")
     logger.info(f"报告已写出: {report_path}")
     logger.info(
         f"满命令 {top['command']:.0f} → η0={top['eta0']:.4f}, η±1={top['eta1']:.4f}; "

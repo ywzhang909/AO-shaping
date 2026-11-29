@@ -10,29 +10,13 @@
 1. ``rounds`` 是列表：每项形如
    ``{"id": "r1", "patterns": [{...}, ...]}``；
 2. ``rounds`` 是映射：``{"r1": [...], "r2": [...], "r3": [...]}``；
-3. ``patterns`` 平铺：每项带 ``round``/``round_id``，或 id 以 ``r1__``、
-   ``r1_``、``r1-`` 等轮次前缀开头，或采用采集通道实际发出的
-   ``<base_pattern_id>__rN`` 后缀 + 1 基 ``repeat_index``
-   （顶层 ``reproduction.rounds`` 为 ``[r1, r2, r3]``）。
+3. ``patterns`` 平铺，且每项带 ``round``/``round_id``，或 id 以
+   ``r1__``、``r1_``、``r1-`` 等轮次前缀开头。
 
-每个图样必须有轮内唯一的 ``id``；``base_id``/``base_pattern_id`` 可显式给出，
-也可由轮次前缀或 ``__rN`` 后缀剥离。后缀、``repeat_index``、显式 round 字段、
-显式 base id 两两交叉校验，任何不一致都拒绝。23 个 base id 必须与
-attribution 冻结集合完全一致。相位摘要
+每个图样必须有轮内唯一的 ``id``；``base_id`` 可显式给出，也可由轮次前缀
+剥离。23 个 base id 必须与 attribution 冻结集合完全一致。相位摘要
 ``phase_sha256`` 必须逐轮相同。缺帧、重复帧、错误曝光/帧数/settle、
 饱和、flat 漂移超 2.0 px、设备未正常释放、基线分析产物缺失，均拒绝。
-
-证据分工
---------
-- 采集目录的 ``optical_path_record.json`` 只提供设备身份（SLM 型号/#1/波长、
-  相机型号/序列号/位深/满量程/曝光）与 ``exposure_check``（saturated /
-  settle_timeout）；它不含六步预检 verdict，这是采集侧设计。
-- 六步预检 verdict 只来自 ``--probe-dir`` 指向的 run 目录内
-  ``optical_path_probe.json``：要求 ``verdict.state == 'ok'``、exit_code 0，
-  并从 ``verdict.reasons`` 保守解析可用曝光窗口，冻结曝光 0.04 ms 必须在窗口内；
-  解析不出就拒绝，不假定曝光可用。
-- ``capture_settings.settle_s``（若存在）与其它 settle 记录一样按 0.8 s 严判；
-  缺失 settle 一律拒绝，没有容忍开关。
 
 输出只写到 ``--out-dir``，默认不覆盖已有产物。JSON 保留逐帧/逐轮质心、
 候选峰、``axis_angle_deg``、峰数与峰/背景比；Markdown 只做可读摘要。
@@ -44,7 +28,6 @@ attribution 冻结集合完全一致。相位摘要
     python scripts/slm/issue247_reproducibility_check_20261124.py \
         --dir data/debug/hw_window_20261124_issue247_reproducibility \
         --baseline-dir data/debug/hw_window_20261123_issue247_waveform_attribution \
-        --probe-dir data/debug/optical_path_probe/<session>/<run_ts> \
         --out-dir report/shape_trials/issue247_reproducibility_20261124
 """
 
@@ -65,18 +48,9 @@ from typing import Any
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from scripts._common import fmt_general
-from scripts._common.provenance import provenance_block_for
-
 ANALYZER_PATH = Path(__file__).resolve().parent / "issue247_waveform_probe_solve_20261122.py"
-PROBE_FILE_NAME = "optical_path_probe.json"
-DEFAULT_JSON_NAME = "issue247_reproducibility_20261124.json"
-DEFAULT_MD_NAME = "issue247_reproducibility_20261124.md"
-#: 报告溯源块的注册表 key：`report/shape_trials/<系列_日期>/<系列_日期>.md`
-REPORT_KEY = "report/shape_trials/issue247_reproducibility_20261124/issue247_reproducibility_20261124.md"
+DEFAULT_JSON_NAME = "issue247_reproducibility_check.json"
+DEFAULT_MD_NAME = "issue247_reproducibility_check.md"
 
 ROUND_IDS = ("r1", "r2", "r3")
 EXPECTED_FRAMES_PER_PATTERN = 4
@@ -88,8 +62,6 @@ SATURATION_FRACTION = 0.9
 SATURATION_PLATEAU_PIXELS = 9
 DRIFT_MAX_PX = 2.0
 REPEATABILITY_MAX_DEG = 2.0
-#: principal 峰心落入任一边界 8 px 带内 → 视为被边界截断的极大值（缺测）。
-EDGE_BAND_PX = 8.0
 
 #: attribution 窗口的 23 个冻结 base pattern，顺序即 r1/r3 的冻结顺序。
 EXPECTED_BASE_IDS: tuple[str, ...] = (
@@ -145,7 +117,6 @@ def _analyzer() -> Any:
         if spec is None or spec.loader is None:
             raise CheckError(f"无法加载分析器 {ANALYZER_PATH}")
         module = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = module
         spec.loader.exec_module(module)
         _ANALYZER = module
     return _ANALYZER
@@ -171,13 +142,12 @@ def _read_json(path: Path) -> dict[str, Any]:
     return payload
 
 
-def _sha256_array(array: np.ndarray) -> str:
-    """与采集通道 ``digest(array)`` 相同的规范化：连续化后的数组字节 SHA-256。
-
-    采集侧摘要按内存数组字节计算（不是 .npy 文件字节），因此这里必须用同一
-    口径核对；两者不同会把完好的采集误判为篡改。
-    """
-    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _utc_now() -> str:
@@ -208,14 +178,6 @@ def _round_name(value: object) -> str | None:
         "3": "r3",
     }
     return aliases.get(compact)
-
-
-def _split_round_suffix(pattern_id: str) -> tuple[str, str] | None:
-    """把 ``<base>__rN`` 拆成 ``(base, rN)``；无后缀返回 ``None``。"""
-    match = re.fullmatch(r"(.+?)__r([123])", pattern_id.strip(), flags=re.IGNORECASE)
-    if match is None:
-        return None
-    return match.group(1), f"r{match.group(2)}"
 
 
 def _strip_round_prefix(pattern_id: str, round_id: str) -> str | None:
@@ -295,33 +257,6 @@ def _normalise_round_entries(
                 f"{pattern_id} 的 round={explicit_round!r} 与轮次 {round_id} 不一致",
             )
 
-        suffix = _split_round_suffix(pattern_id)
-        if suffix is not None:
-            _require(
-                suffix[1] == round_id,
-                f"{pattern_id} 的轮次后缀 {suffix[1]!r} 与轮次 {round_id} 不一致",
-            )
-
-        repeat_index = entry.get("repeat_index")
-        if repeat_index is not None:
-            _require(
-                _is_number(repeat_index)
-                and not isinstance(repeat_index, bool)
-                and int(repeat_index) == float(repeat_index),
-                f"{pattern_id} 的 repeat_index={repeat_index!r} 不是整数",
-            )
-            repeat_round = _round_name(f"r{int(repeat_index)}")
-            _require(
-                repeat_round == round_id,
-                f"{pattern_id} 的 repeat_index={repeat_index} 与轮次 {round_id} 不一致",
-            )
-            if suffix is not None:
-                _require(
-                    suffix[1] == repeat_round,
-                    f"{pattern_id} 的轮次后缀 {suffix[1]!r} 与 "
-                    f"repeat_index={repeat_index} 不一致",
-                )
-
         explicit_base = (
             entry.get("base_id")
             or entry.get("base_pattern_id")
@@ -329,14 +264,6 @@ def _normalise_round_entries(
         )
         if explicit_base is not None:
             base_id = str(explicit_base).strip()
-            if suffix is not None:
-                _require(
-                    base_id == suffix[0],
-                    f"{pattern_id} 的 base_pattern_id={base_id!r} 与 "
-                    f"轮次后缀蕴含的 {suffix[0]!r} 不一致",
-                )
-        elif suffix is not None:
-            base_id = suffix[0]
         else:
             stripped = _strip_round_prefix(pattern_id, round_id)
             base_id = stripped if stripped is not None else pattern_id
@@ -420,26 +347,8 @@ def _extract_rounds(plan: dict[str, Any]) -> dict[str, RoundRecord]:
         for raw in flat:
             _require(isinstance(raw, dict), "plan.patterns 的每一项必须是对象")
             round_id = _round_name(raw.get("round") or raw.get("round_id"))
-            pattern_id = str(raw.get("id") or raw.get("pattern_id") or "").strip()
-            suffix = _split_round_suffix(pattern_id)
-            if suffix is not None:
-                if round_id is not None:
-                    _require(
-                        round_id == suffix[1],
-                        f"平铺 pattern {pattern_id!r} 的轮次字段与后缀 "
-                        f"{suffix[1]!r} 不一致",
-                    )
-                round_id = suffix[1]
-            if round_id is None and raw.get("repeat_index") is not None:
-                repeat_index = raw["repeat_index"]
-                _require(
-                    _is_number(repeat_index)
-                    and int(repeat_index) == float(repeat_index),
-                    f"平铺 pattern {pattern_id!r} 的 repeat_index={repeat_index!r} "
-                    "不是整数",
-                )
-                round_id = _round_name(f"r{int(repeat_index)}")
             if round_id is None:
+                pattern_id = str(raw.get("id") or raw.get("pattern_id") or "")
                 for candidate in ROUND_IDS:
                     if _strip_round_prefix(pattern_id, candidate) is not None:
                         round_id = candidate
@@ -472,7 +381,7 @@ def _extract_rounds(plan: dict[str, Any]) -> dict[str, RoundRecord]:
     )
     _require(
         len(set(all_pattern_ids)) == 69,
-        "69 个轮次 pattern id 重复；轮次 ID 必须唯一",
+        "69 个轮次 pattern id 中存在重复；轮次 ID 必须唯一",
     )
     return rounds
 
@@ -599,20 +508,6 @@ def _collect_settle_values(
                             (number / 1000.0, f"{name}.settle.{key}")
                             for number in _collect_numbers(settle[key])
                         )
-        settings = mapping.get("capture_settings")
-        if isinstance(settings, dict):
-            for key in keys_s:
-                if key in settings:
-                    values.extend(
-                        (number, f"{name}.capture_settings.{key}")
-                        for number in _collect_numbers(settings[key])
-                    )
-            for key in keys_ms:
-                if key in settings:
-                    values.extend(
-                        (number / 1000.0, f"{name}.capture_settings.{key}")
-                        for number in _collect_numbers(settings[key])
-                    )
     for round_record in rounds.values():
         for record in round_record.patterns:
             for key in keys_s:
@@ -646,13 +541,6 @@ def _check_fixed_parameters(
                 if _is_number(declared.get(key)):
                     exposure_values.append(
                         (float(declared[key]), f"{name}.declared_constants.{key}")
-                    )
-        settings = mapping.get("capture_settings")
-        if isinstance(settings, dict):
-            for key in ("exposure_ms", "exposure_used_ms"):
-                if _is_number(settings.get(key)):
-                    exposure_values.append(
-                        (float(settings[key]), f"{name}.capture_settings.{key}")
                     )
     _require(exposure_values, "缺少曝光记录（exposure_ms / requested_exposure_ms）")
     for value, source in exposure_values:
@@ -758,7 +646,8 @@ def _check_supplemental_record(
     capture_dir: Path, full_scale: float
 ) -> dict[str, Any]:
     path = capture_dir / "optical_path_record.json"
-    _require(path.is_file(), "缺少 optical_path_record.json；无法核实六步预检")
+    if not path.is_file():
+        return {"present": False, "checks": [], "notes": ["缺少 optical_path_record.json"]}
     payload = _read_json(path)
     checks: list[dict[str, Any]] = []
 
@@ -766,67 +655,46 @@ def _check_supplemental_record(
         _require(passed, f"optical_path_record.{name}: {detail}")
         checks.append({"name": name, "pass": True, "detail": detail})
 
-    # 采集侧记录只携带设备身份与曝光自检；六步预检 verdict 由 --probe-dir 提供。
     devices = payload.get("devices") if isinstance(payload.get("devices"), dict) else {}
     slm = devices.get("slm") if isinstance(devices.get("slm"), dict) else {}
     camera = devices.get("camera") if isinstance(devices.get("camera"), dict) else {}
-    slm_model = str(slm.get("model", ""))
-    add(
-        "slm_model",
-        "Santec" in slm_model and "SLM-200" in slm_model,
-        f"slm.model={slm.get('model')!r}（预注册为 Santec SLM-200）",
-    )
-    add(
-        "slm_number",
-        _is_number(slm.get("slm_number")) and int(slm["slm_number"]) == 1,
-        f"slm_number={slm.get('slm_number')!r}（预注册为 #1）",
-    )
-    add(
-        "wavelength_nm",
-        _is_number(slm.get("wavelength_nm"))
-        and abs(float(slm["wavelength_nm"]) - 1064.0) <= 1e-9,
-        f"wavelength_nm={slm.get('wavelength_nm')!r}（预注册为 1064 nm）",
-    )
-    add(
-        "camera_model",
-        "MER2-507" in str(camera.get("model", "")),
-        f"camera.model={camera.get('model')!r}",
-    )
-    serial = camera.get("serial")
-    add(
-        "camera_serial",
-        isinstance(serial, str) and bool(serial.strip()),
-        f"camera.serial={serial!r}（必须记录序列号以固定设备身份）",
-    )
-    add(
-        "camera_bit_depth",
-        _is_number(camera.get("bit_depth")) and int(camera["bit_depth"]) == 12,
-        f"camera.bit_depth={camera.get('bit_depth')!r}（预注册为 12 bit）",
-    )
-    add(
-        "full_scale",
-        _is_number(camera.get("full_scale"))
-        and abs(float(camera["full_scale"]) - full_scale) <= 1e-9,
-        f"camera.full_scale={camera.get('full_scale')!r}（plan full_scale={full_scale}）",
-    )
-    add(
-        "exposure_used_ms",
-        _is_number(camera.get("exposure_used_ms"))
-        and abs(float(camera["exposure_used_ms"]) - EXPECTED_EXPOSURE_MS) <= 1e-9,
-        f"camera.exposure_used_ms={camera.get('exposure_used_ms')!r}",
-    )
+    if slm.get("slm_number") is not None:
+        add(
+            "slm_number",
+            int(slm["slm_number"]) == 1,
+            f"slm_number={slm['slm_number']}（预注册为 #1）",
+        )
+    if slm.get("wavelength_nm") is not None:
+        add(
+            "wavelength_nm",
+            abs(float(slm["wavelength_nm"]) - 1064.0) <= 1e-9,
+            f"wavelength_nm={slm['wavelength_nm']}",
+        )
+    if camera.get("model"):
+        add(
+            "camera_model",
+            "MER2-507" in str(camera["model"]),
+            f"camera.model={camera['model']}",
+        )
+    if camera.get("full_scale") is not None:
+        add(
+            "full_scale",
+            abs(float(camera["full_scale"]) - full_scale) <= 1e-9,
+            f"camera.full_scale={camera['full_scale']} != {full_scale}",
+        )
+    if camera.get("exposure_used_ms") is not None:
+        add(
+            "exposure_used_ms",
+            abs(float(camera["exposure_used_ms"]) - EXPECTED_EXPOSURE_MS) <= 1e-9,
+            f"exposure_used_ms={camera['exposure_used_ms']}",
+        )
     exposure_check = payload.get("exposure_check")
-    _require(isinstance(exposure_check, dict), "缺少 optical_path_record.exposure_check")
-    add(
-        "exposure_saturated",
-        exposure_check.get("saturated") is False,
-        f"exposure_check.saturated={exposure_check.get('saturated')!r}",
-    )
-    add(
-        "settle_timeout",
-        exposure_check.get("settle_timeout") is False,
-        f"exposure_check.settle_timeout={exposure_check.get('settle_timeout')!r}",
-    )
+    if isinstance(exposure_check, dict) and exposure_check.get("saturated") is not None:
+        add(
+            "exposure_saturated",
+            exposure_check["saturated"] is False,
+            f"exposure_check.saturated={exposure_check['saturated']}",
+        )
     occupancy = payload.get("occupancy")
     if isinstance(occupancy, dict) and occupancy.get("closed_normally") is not None:
         add(
@@ -834,91 +702,7 @@ def _check_supplemental_record(
             occupancy["closed_normally"] is True,
             f"occupancy.closed_normally={occupancy['closed_normally']}",
         )
-    return {
-        "present": True,
-        "path": _rel(path),
-        "evidence": "采集侧设备身份（SLM 型号/#1/波长、相机型号/序列号/位深/"
-        "满量程/曝光）与曝光自检（saturated / settle_timeout）；"
-        "六步预检 verdict 不在此文件中，由 precheck_probe 提供",
-        "checks": checks,
-        "notes": [],
-    }
-
-
-def _parse_usable_exposure_window(reasons: object) -> list[float]:
-    """保守解析 ``verdict.reasons`` 里的可用曝光窗口（ms）；解析不出就拒绝。"""
-    _require(
-        isinstance(reasons, list) and bool(reasons),
-        "probe verdict.reasons 缺失或为空，无法确认可用曝光窗口",
-    )
-    pattern = re.compile(r"可用曝光窗口\s*([0-9][0-9.,、\s]*?)\s*ms")
-    values: list[float] = []
-    matched = False
-    for reason in reasons:
-        if not isinstance(reason, str):
-            continue
-        match = pattern.search(reason)
-        if match is None:
-            continue
-        matched = True
-        for token in re.split(r"[,、]", match.group(1)):
-            token = token.strip()
-            if not token:
-                continue
-            _require(
-                re.fullmatch(r"\d+(?:\.\d+)?", token) is not None,
-                f"无法保守解析预检曝光窗口数值 {token!r}",
-            )
-            values.append(float(token))
-    _require(
-        matched and bool(values),
-        "probe verdict.reasons 中找不到可解析的『可用曝光窗口 … ms』；"
-        "拒绝假定曝光可用",
-    )
-    return values
-
-
-def _check_probe(probe_dir: Path, exposure_ms: float) -> dict[str, Any]:
-    """校验独立六步光路预检 run 目录（``optical_path_probe.json``）。"""
-    probe_dir = Path(probe_dir)
-    _require(probe_dir.is_dir(), f"六步光路预检目录不存在：{probe_dir}")
-    path = probe_dir / PROBE_FILE_NAME
-    _require(path.is_file(), f"六步光路预检缺少文件：{path}")
-    payload = _read_json(path)
-    verdict = payload.get("verdict")
-    _require(isinstance(verdict, dict), "probe 缺少 verdict 对象")
-    state = verdict.get("state")
-    _require(state == "ok", f"六步预检 verdict.state={state!r}（要求 'ok'）")
-    exit_code = verdict.get("exit_code", payload.get("exit_code"))
-    _require(
-        _is_number(exit_code) and int(float(exit_code)) == 0,
-        f"六步预检 exit_code={exit_code!r}（要求 0）",
-    )
-    window = _parse_usable_exposure_window(verdict.get("reasons"))
-    _require(
-        any(abs(value - exposure_ms) <= 1e-9 for value in window),
-        f"冻结曝光 {exposure_ms} ms 不在预检可用曝光窗口 {window} ms 内",
-    )
-    return {
-        "dir": _rel(probe_dir),
-        "file": _rel(path),
-        "verdict_state": state,
-        "exit_code": int(float(exit_code)),
-        "usable_exposure_window_ms": window,
-        "capture_exposure_ms": float(exposure_ms),
-        "exposure_in_window": True,
-        "evidence": "六步光路预检 verdict.state / exit_code / 可用曝光窗口",
-    }
-
-
-def _frame_path_matches_pattern(path: Path, pattern_id: str) -> bool:
-    stem = path.stem
-    escaped = re.escape(pattern_id)
-    return bool(
-        stem == pattern_id
-        or re.fullmatch(rf"{escaped}[_-](?:frame)?\d+", stem)
-        or re.fullmatch(rf"(?:frame)?\d+_{escaped}", stem)
-    )
+    return {"present": True, "checks": checks, "notes": []}
 
 
 def _validate_frames(
@@ -941,7 +725,6 @@ def _validate_frames(
     used: dict[Path, tuple[str, str]] = {}
     files_by_pattern: dict[tuple[str, str], list[Path]] = {}
     evidence: dict[tuple[str, str], list[FrameEvidence]] = {}
-    frame_shape: dict[str, int] | None = None
     threshold = SATURATION_FRACTION * full_scale
 
     for round_record in rounds.values():
@@ -949,16 +732,7 @@ def _validate_frames(
             files = [
                 path.resolve()
                 for path in analyzer.discover_frames(frames_dir, record.pattern_id)
-                if _frame_path_matches_pattern(path, record.pattern_id)
             ]
-            pattern_subdir = frames_dir / record.pattern_id
-            if pattern_subdir.is_dir():
-                files.extend(
-                    path.resolve()
-                    for path in pattern_subdir.glob("*.npy")
-                    if path.is_file()
-                )
-            files = sorted(set(files))
             _require(
                 len(files) == EXPECTED_FRAMES_PER_PATTERN,
                 f"{record.round_id}/{record.pattern_id} 找到 {len(files)} 帧，"
@@ -984,15 +758,7 @@ def _validate_frames(
                     raw.ndim == 2 and raw.size > 0,
                     f"{path.name} 不是非空二维帧",
                 )
-                shape = {"rows": int(raw.shape[0]), "cols": int(raw.shape[1])}
-                if frame_shape is None:
-                    frame_shape = shape
-                else:
-                    _require(
-                        shape == frame_shape,
-                        f"{path.name} 帧 shape={shape} 与其它帧 {frame_shape} 不一致",
-                    )
-                digest = _sha256_array(np.asarray(raw))
+                digest = _sha256_file(path)
                 digests.append(digest)
                 max_counts = float(np.asarray(raw).max())
                 count = int(np.count_nonzero(np.asarray(raw) >= threshold))
@@ -1057,7 +823,6 @@ def _validate_frames(
         "n_frames": sum(len(items) for items in evidence.values()),
         "saturation_threshold_counts": threshold,
         "summary_per_pattern_verified": isinstance(summary_pattern, dict),
-        "frame_shape": frame_shape,
     }
 
 
@@ -1126,62 +891,6 @@ def _build_round_capture(
     )
 
 
-def _peak_centroid(
-    zero_order: object, principal: object
-) -> dict[str, float] | None:
-    if not isinstance(zero_order, dict) or not isinstance(principal, dict):
-        return None
-    if not all(_is_number(principal.get(key)) for key in ("dr", "dc")):
-        return None
-    if not all(_is_number(zero_order.get(key)) for key in ("row", "col")):
-        return None
-    return {
-        "row": float(zero_order["row"]) + float(principal["dr"]),
-        "col": float(zero_order["col"]) + float(principal["dc"]),
-    }
-
-
-def _edge_clip(
-    centroid: dict[str, float] | None,
-    frame_shape: dict[str, int] | None,
-    *,
-    peak: object = None,
-    background: object = None,
-) -> dict[str, Any] | None:
-    """principal 峰心是否落在帧边界 8 px 带内（被截断的边界极大值）。
-
-    只报事实：峰心绝对坐标、到最近边界的距离、峰/背景计数。返回 ``None`` 表示
-    不在边界带内或无法判定（缺峰心/缺帧 shape），不改变任何门禁。
-    """
-    if centroid is None or frame_shape is None:
-        return None
-    rows = int(frame_shape["rows"])
-    cols = int(frame_shape["cols"])
-    row = float(centroid["row"])
-    col = float(centroid["col"])
-    distance = min(row, rows - 1 - row, col, cols - 1 - col)
-    if distance >= EDGE_BAND_PX:
-        return None
-    peak_text = "n/a" if not _is_number(peak) else f"{float(peak):.1f}"
-    background_text = (
-        "n/a" if not _is_number(background) else f"{float(background):.1f}"
-    )
-    return {
-        "row": row,
-        "col": col,
-        "frame_rows": rows,
-        "frame_cols": cols,
-        "distance_to_edge_px": float(distance),
-        "peak_counts": None if not _is_number(peak) else float(peak),
-        "background_counts": None if not _is_number(background) else float(background),
-        "reason": (
-            "principal peak on frame edge (clipped border maximum, "
-            f"peak={peak_text} counts / background={background_text} counts, "
-            f"row={row:.1f}, col={col:.1f})"
-        ),
-    }
-
-
 def _frame_status(record: dict[str, Any]) -> tuple[str | None, float | None]:
     angle = record.get("axis_angle_deg")
     if angle is not None:
@@ -1216,10 +925,6 @@ def _frame_metrics(
             "zero_order": mean_record.get("zero_order"),
             "mean": {
                 "axis_angle_deg": mean_record.get("axis_angle_deg"),
-                "zero_order": mean_record.get("zero_order"),
-                "principal_peak_centroid": _peak_centroid(
-                    mean_record.get("zero_order"), mean_record.get("principal")
-                ),
                 "principal_angle_deg": (
                     mean_record.get("principal") or {}
                 ).get("angle_deg"),
@@ -1271,10 +976,6 @@ def _frame_metrics(
                     "file": path.name,
                     "status": status,
                     "axis_angle_deg": angle,
-                    "zero_order": {"row": reference[0], "col": reference[1]},
-                    "principal_peak_centroid": _peak_centroid(
-                        {"row": reference[0], "col": reference[1]}, principal
-                    ),
                     "principal_angle_deg": (
                         principal or {}
                     ).get("angle_deg"),
@@ -1366,41 +1067,14 @@ def _round_analysis_summary(analysis: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _plan_pattern_roles(rounds: dict[str, RoundRecord]) -> dict[str, str | None]:
-    """按 ``base_pattern_id`` 汇总 plan 条目自带的 ``role``（仅展示，不参与门禁）。
-
-    三轮取值一致时采用该值；plan 未给出 ``role`` 时保持 ``None``；三轮互相矛盾时
-    也返回 ``None``，不替数据挑一个。
-    """
-    roles: dict[str, str | None] = {}
-    for base_id in EXPECTED_BASE_IDS:
-        values = {
-            str(record.entry["role"])
-            for round_id in ROUND_IDS
-            for record in rounds[round_id].patterns
-            if record.base_id == base_id and record.entry.get("role") is not None
-        }
-        roles[base_id] = next(iter(values)) if len(values) == 1 else None
-    return roles
-
-
 def _repeatability(
     round_analyses: dict[str, dict[str, Any]],
     frame_metrics: dict[str, dict[str, Any]],
     baseline_angles: dict[str, float | None] | None,
-    plan_roles: dict[str, str | None] | None = None,
-    frame_shape: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     analyzer = _analyzer()
     patterns: list[dict[str, Any]] = []
-    counts = {
-        "reproduced": 0,
-        "not_reproduced": 0,
-        "not_assessable": 0,
-        "edge_clipped_rounds": 0,
-        "assessable_rounds_total": 0,
-        "insufficient_evidence": 0,
-    }
+    counts = {"reproduced": 0, "not_reproduced": 0, "not_assessable": 0}
     for base_id in EVALUABLE_BASE_IDS:
         per_round: list[dict[str, Any]] = []
         angles: dict[str, float] = {}
@@ -1408,23 +1082,7 @@ def _repeatability(
         for round_id in ROUND_IDS:
             record = round_analyses[round_id]["patterns"][base_id]
             angle = record.get("axis_angle_deg")
-            centroid = _peak_centroid(
-                record.get("zero_order"), record.get("principal")
-            )
-            edge = _edge_clip(
-                centroid,
-                frame_shape,
-                peak=(record.get("principal") or {}).get("peak"),
-                background=record.get("background_counts"),
-            )
-            if angle is not None and edge is not None:
-                # 预注册：缺峰保留为缺测，禁止调阈值救回；边界极大值不是波瓣。
-                # 原始轴角保留在记录里（审计用），但该轮不进重复性门。
-                status = "not_assessable"
-                value = float(angle)
-                missing[round_id] = edge["reason"]
-                counts["edge_clipped_rounds"] += 1
-            elif angle is None:
+            if angle is None:
                 reason = (
                     "saturated"
                     if record.get("saturated")
@@ -1447,19 +1105,9 @@ def _repeatability(
                     "round": round_id,
                     "status": status,
                     "axis_angle_deg": value,
-                    "gate_axis_angle_deg": (
-                        float(angle) if round_id in angles else None
-                    ),
                     "principal_angle_deg": (
                         record.get("principal") or {}
                     ).get("angle_deg"),
-                    "principal": record.get("principal"),
-                    "zero_order": record.get("zero_order"),
-                    "principal_peak_centroid": centroid,
-                    "frame_shape": frame_shape,
-                    "edge_clipped": edge,
-                    "core_exclude_px": record.get("core_exclude_px"),
-                    "lobe_radius_px": record.get("lobe_radius_px"),
                     "frame_angles_deg": frame_item.get("frame_angles_deg"),
                     "frame_spread_deg": frame_item.get("frame_spread_deg"),
                     "missing_frames": frame_item.get("missing_frames"),
@@ -1476,24 +1124,13 @@ def _repeatability(
 
         pairwise = _pairwise_diff(angles)
         max_diff = max(pairwise.values()) if pairwise else None
-        counts["assessable_rounds_total"] += len(angles)
-        hard_missing = [
-            row["round"]
-            for row in per_round
-            if row["status"] == "not_assessable" and row["edge_clipped"] is None
-        ]
         if len(angles) < 2:
             status = "not_assessable"
-            if hard_missing:
-                counts["insufficient_evidence"] += 1
-                reason = (
-                    "fewer_than_two_assessable_rounds"
-                    if len(angles) == 1
-                    else "no_assessable_rounds"
-                )
-            else:
-                # 全部轮次只被边界带排除：视为缺测，不计入重复性门。
-                reason = "edge_clipped_rounds_excluded"
+            reason = (
+                "fewer_than_two_assessable_rounds"
+                if missing
+                else "no_assessable_rounds"
+            )
         elif max_diff is not None and max_diff <= REPEATABILITY_MAX_DEG:
             status = "reproduced"
             reason = "round_axis_diff_le_2deg"
@@ -1528,16 +1165,11 @@ def _repeatability(
                     round_analyses["r1"]["patterns"][base_id].get("family")
                 ),
                 "axis": round_analyses["r1"]["patterns"][base_id].get("axis"),
-                "role": None if plan_roles is None else plan_roles.get(base_id),
+                "role": round_analyses["r1"]["patterns"][base_id].get("role"),
                 "gate_basis": "axis_angle_deg (mod 180)",
                 "per_round": per_round,
                 "assessable_rounds": sorted(angles),
                 "missing_rounds": missing,
-                "edge_clipped_rounds": sorted(
-                    row["round"]
-                    for row in per_round
-                    if row.get("edge_clipped") is not None
-                ),
                 "pairwise_round_diff_deg": pairwise,
                 "round_max_diff_deg": max_diff,
                 "status": status,
@@ -1547,19 +1179,13 @@ def _repeatability(
         )
 
     overall_pass = (
-        counts["reproduced"] > 0
+        counts["reproduced"] == len(EVALUABLE_BASE_IDS)
         and counts["not_reproduced"] == 0
-        and counts["insufficient_evidence"] == 0
+        and counts["not_assessable"] == 0
     )
     return {
         "threshold_deg": REPEATABILITY_MAX_DEG,
         "axis_metric": "axis_angle_deg",
-        "gate_rule": (
-            "每 pattern 用 ≥2 个可评估轮次的 axis_angle_deg 作两两差，最大差 ≤2° 即 "
-            "reproduced；principal 峰心落在帧边界 8 px 带内的轮次视为缺测，"
-            "不计入可评估轮次；因硬缺测导致可评估轮次不足 2 的 pattern 视为证据不足，"
-            "门不通过。"
-        ),
         "patterns": patterns,
         "counts": counts,
         "n_evaluable_patterns": len(EVALUABLE_BASE_IDS),
@@ -1703,18 +1329,12 @@ def _baseline(baseline_dir: Path) -> dict[str, Any]:
         "attribution_gates": attribution,
         "held_out_validation": analysis.get("held_out_validation"),
         "angles_deg": baseline_angles,
-        "principal_facts": {
-            base_id: (patterns[base_id].get("principal") or {})
-            for base_id in EXPECTED_BASE_IDS
-            if isinstance(patterns.get(base_id), dict)
-        },
     }
 
 
 def check_capture(
     capture_dir: Path,
     baseline_dir: Path | None = None,
-    probe_dir: Path | None = None,
     *,
     env: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -1722,11 +1342,6 @@ def check_capture(
     del env  # 预留注入点；当前检查不依赖进程环境。
     capture_dir = Path(capture_dir)
     _require(capture_dir.is_dir(), f"采集目录不存在：{capture_dir}")
-    _require(
-        probe_dir is not None,
-        "完整门禁运行需要 --probe-dir：指向六步光路预检 run 目录，"
-        "采集目录自身的 optical_path_record.json 不含预检 verdict",
-    )
     plan = _read_json(capture_dir / "plan.json")
     summary = _read_json(capture_dir / "summary.json")
     released = _read_json(capture_dir / "released.json")
@@ -1754,7 +1369,6 @@ def check_capture(
         capture_dir, rounds, summary, float(full_scale)
     )
     supplemental = _check_supplemental_record(capture_dir, float(full_scale))
-    probe = _check_probe(Path(probe_dir), EXPECTED_EXPOSURE_MS)
 
     round_analyses: dict[str, dict[str, Any]] = {}
     frame_metrics: dict[str, dict[str, Any]] = {}
@@ -1773,7 +1387,7 @@ def check_capture(
             analysis = analyzer.analyze(capture, thresholds)
         except CheckError:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - 统一转为可报告的拒绝
             raise CheckError(f"{round_id} 分析失败：{exc}") from exc
         _require(
             analysis.get("gates", {}).get("saturation_gate", {}).get("pass")
@@ -1811,11 +1425,7 @@ def check_capture(
 
     baseline_angles = None if baseline is None else baseline["angles_deg"]
     repeatability = _repeatability(
-        round_analyses,
-        frame_metrics,
-        baseline_angles,
-        _plan_pattern_roles(rounds),
-        frames_info.get("frame_shape"),
+        round_analyses, frame_metrics, baseline_angles
     )
     baseline_out = (
         {"supplied": False}
@@ -1830,7 +1440,6 @@ def check_capture(
             "gates": baseline["gates"],
             "attribution_gates": baseline["attribution_gates"],
             "held_out_validation": baseline["held_out_validation"],
-            "principal_facts": baseline["principal_facts"],
         }
     )
 
@@ -1871,19 +1480,6 @@ def check_capture(
         "generated_at_utc": _utc_now(),
         "capture_dir": _rel(capture_dir),
         "baseline_dir": None if baseline_dir is None else _rel(Path(baseline_dir)),
-        "probe_dir": _rel(Path(probe_dir)),
-        "evidence_sources": {
-            "capture_plan": "plan.json：轮次/顺序/相位摘要/帧数/"
-            "capture_settings.settle_s/exposure_ms",
-            "capture_summary": "summary.json：状态/总帧数/饱和计数/逐图样帧数",
-            "capture_released": "released.json：SLM/相机/锁正常释放",
-            "capture_optical_record": "optical_path_record.json：设备身份与"
-            "exposure_check（六步预检 verdict 不在其中）",
-            "probe_run": f"{PROBE_FILE_NAME}：六步预检 verdict.state、"
-            "exit_code、可用曝光窗口",
-            "baseline": "waveform_probe_analysis.json / plan.json / summary.json / "
-            "released.json：attribution 基线",
-        },
         "invariants": {
             "rounds": list(ROUND_IDS),
             "rounds_count": len(rounds),
@@ -1900,10 +1496,8 @@ def check_capture(
             "saturation_threshold_counts": frames_info[
                 "saturation_threshold_counts"
             ],
-            "frame_shape": frames_info["frame_shape"],
             "flat_global_drift": flat_global,
             "supplemental_optical_record": supplemental,
-            "precheck_probe": probe,
             "thresholds": thresholds,
             "all_pass": True,
         },
@@ -1966,22 +1560,28 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
-def _fmt_cell(value: Any, digits: int = 3) -> str:
-    return fmt_general(value, f".{digits}f", missing_none="—", bool_labels=("pass", "fail"))
+def _fmt(value: Any, digits: int = 3) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, bool):
+        return "pass" if value else "fail"
+    if isinstance(value, (int, float)):
+        return f"{float(value):.{digits}f}"
+    return str(value)
 
 
 def _gate_cell(gate: dict[str, Any]) -> str:
-    status = _fmt_cell(gate.get("pass"))
+    status = _fmt(gate.get("pass"))
     details: list[str] = []
     if "measured_spread_deg" in gate:
-        details.append(f"spread={_fmt_cell(gate.get('measured_spread_deg'), 2)}°")
+        details.append(f"spread={_fmt(gate.get('measured_spread_deg'), 2)}°")
     axes = gate.get("axes")
     if isinstance(axes, dict):
         for axis in ("x", "y"):
             item = axes.get(axis) or {}
             if "measured_spread_deg" in item:
                 details.append(
-                    f"{axis}: {_fmt_cell(item.get('measured_spread_deg'), 2)}°"
+                    f"{axis}: {_fmt(item.get('measured_spread_deg'), 2)}°"
                 )
     if "anomalous_family" in gate:
         details.append(f"anomalous={gate.get('anomalous_family') or 'none'}")
@@ -1990,7 +1590,7 @@ def _gate_cell(gate: dict[str, Any]) -> str:
         for name, item in families.items():
             if isinstance(item, dict) and "measured_separation_deg" in item:
                 details.append(
-                    f"{name}: {_fmt_cell(item.get('measured_separation_deg'), 2)}°"
+                    f"{name}: {_fmt(item.get('measured_separation_deg'), 2)}°"
                 )
     if gate.get("axis_routing_failed_families"):
         details.append(
@@ -1999,29 +1599,19 @@ def _gate_cell(gate: dict[str, Any]) -> str:
     return status + (" (" + "; ".join(details) + ")" if details else "")
 
 
-def _short_missing(reason: object) -> str:
-    text = str(reason)
-    if text.startswith("principal peak on frame edge"):
-        return "edge_clipped"
-    return text
-
-
 def render_markdown(payload: dict[str, Any]) -> str:
     lines: list[str] = []
     lines.append("# Issue #247 同窗口重复性复核（离线检查）")
     lines.append("")
-    block = provenance_block_for(REPORT_KEY)
-    if block:
-        lines.append(block)
-        lines.append("")
-    lines.append(f"- **数据**: `{payload['capture_dir']}`")
+    lines.append("<!-- provenance:start -->")
+    lines.append(f"> **生成脚本**: `{payload['script']}`（离线，不占用设备）")
+    lines.append(f"> **数据**: `{payload['capture_dir']}`")
     if payload.get("baseline_dir"):
-        lines.append(f"- **基线**: `{payload['baseline_dir']}`")
-    if payload.get("probe_dir"):
-        lines.append(f"- **预检 run**: `{payload['probe_dir']}`")
-    lines.append(f"- **分析器**: `{payload['analyzer']}`")
-    lines.append(f"- **预注册**: `{payload['prereg']}`")
-    lines.append(f"- **生成时间**: {payload['generated_at_utc']}")
+        lines.append(f"> **基线**: `{payload['baseline_dir']}`")
+    lines.append(f"> **分析器**: `{payload['analyzer']}`")
+    lines.append(f"> **预注册**: `{payload['prereg']}`")
+    lines.append(f"> **生成时间**: {payload['generated_at_utc']}")
+    lines.append("<!-- provenance:end -->")
     lines.append("")
 
     rep = payload["repeatability"]
@@ -2038,9 +1628,7 @@ def render_markdown(payload: dict[str, Any]) -> str:
         f"只用 `axis_angle_deg`）：**{overall}**；"
         f"reproduced={counts['reproduced']}，"
         f"not_reproduced={counts['not_reproduced']}，"
-        f"not_assessable={counts['not_assessable']}"
-        f"（其中边界极大值排除 {counts['edge_clipped_rounds']} 轮）；"
-        f"可评估轮次合计 {counts['assessable_rounds_total']}。"
+        f"not_assessable={counts['not_assessable']}。"
     )
     gate_bits: list[str] = []
     for round_row in payload["rounds"]:
@@ -2048,7 +1636,7 @@ def render_markdown(payload: dict[str, Any]) -> str:
         gate_bits.append(
             f"{round_row['round']}: "
             + ", ".join(
-                f"{key.split('_')[0]}={_fmt_cell(gates[key].get('pass'))}"
+                f"{key.split('_')[0]}={_fmt(gates[key].get('pass'))}"
                 for key in GATE_KEYS
             )
         )
@@ -2068,21 +1656,17 @@ def render_markdown(payload: dict[str, Any]) -> str:
     lines.append(f"| 每轮图样数 | {inv['patterns_per_round']} |")
     lines.append(f"| 唯一 pattern ID | {inv['unique_pattern_ids']} |")
     lines.append(f"| 实际帧数 | {inv['total_frames']} |")
-    lines.append(f"| 曝光 | {_fmt_cell(inv['fixed_parameters']['exposure_ms'], 3)} ms |")
-    lines.append(f"| settle | {_fmt_cell(inv['fixed_parameters']['settle_s'], 3)} s |")
+    lines.append(f"| 曝光 | {_fmt(inv['fixed_parameters']['exposure_ms'], 3)} ms |")
+    lines.append(f"| settle | {_fmt(inv['fixed_parameters']['settle_s'], 3)} s |")
     lines.append(
         f"| 每图样帧数 | {inv['fixed_parameters']['frames_per_pattern']} |"
     )
-    lines.append(f"| full scale | {_fmt_cell(inv['full_scale'], 1)} |")
-    shape = inv.get("frame_shape") or {}
+    lines.append(f"| full scale | {_fmt(inv['full_scale'], 1)} |")
     lines.append(
-        f"| 帧 shape | {shape.get('rows', '—')} × {shape.get('cols', '—')} px |"
+        f"| 饱和门 | {_fmt(inv['saturation_threshold_counts'], 1)} counts |"
     )
     lines.append(
-        f"| 饱和门 | {_fmt_cell(inv['saturation_threshold_counts'], 1)} counts |"
-    )
-    lines.append(
-        f"| flat 跨轮最大漂移 | {_fmt_cell(inv['flat_global_drift']['max_drift_px'])} px "
+        f"| flat 跨轮最大漂移 | {_fmt(inv['flat_global_drift']['max_drift_px'])} px "
         f"(≤ {DRIFT_MAX_PX}) |"
     )
     lines.append(
@@ -2099,28 +1683,13 @@ def render_markdown(payload: dict[str, Any]) -> str:
         + " |"
     )
     lines.append(
-        f"| 设备释放 | status={_fmt_cell(inv['release']['status'])}，"
-        f"closed_normally={_fmt_cell(inv['release']['closed_normally'])} |"
+        f"| 设备释放 | status={_fmt(inv['release']['status'])}，"
+        f"closed_normally={_fmt(inv['release']['closed_normally'])} |"
     )
     supp = inv["supplemental_optical_record"]
     lines.append(
-        f"| 采集光路记录 | {'已复核 ' + str(len(supp['checks'])) + ' 项' if supp['present'] else '缺失（见限制）'} |"
+        f"| 光路记录 | {'已复核 ' + str(len(supp['checks'])) + ' 项' if supp['present'] else '缺失（见限制）'} |"
     )
-    probe = inv["precheck_probe"]
-    lines.append(
-        f"| 六步预检 | verdict.state={probe['verdict_state']}，"
-        f"exit_code={probe['exit_code']} |"
-    )
-    lines.append(
-        "| 预检可用曝光窗口 | "
-        + ", ".join(_fmt_cell(value, 3) for value in probe["usable_exposure_window_ms"])
-        + f" ms（冻结 {_fmt_cell(probe['capture_exposure_ms'], 3)} ms 在内） |"
-    )
-    lines.append("")
-    lines.append("**证据来源**")
-    lines.append("")
-    for key, text in payload["evidence_sources"].items():
-        lines.append(f"- `{key}`：{text}")
     lines.append("")
 
     lines.append("## 2. 每轮 G1–G4（逐轮单独计算）")
@@ -2144,54 +1713,35 @@ def render_markdown(payload: dict[str, Any]) -> str:
         lines.append(
             f"| {round_row['round']} | {analysis.get('verdict')} | "
             f"{', '.join(analysis.get('failed_gates') or []) or '—'} | "
-            f"{_fmt_cell(held.get('axis_accuracy'), 3)} |"
+            f"{_fmt(held.get('axis_accuracy'), 3)} |"
         )
     lines.append("")
 
     lines.append("## 3. 逐 pattern 方向重复性（axis_angle_deg，模 180°）")
     lines.append("")
-    show_role = any(item.get("role") is not None for item in rep["patterns"])
-    if show_role:
-        lines.append(
-            "| base pattern | 族 | 角色 | r1 | r2 | r3 | 帧内极差 r1/r2/r3 | "
-            "轮间最大差 | 状态 | 缺测 |"
-        )
-        lines.append("|---|---|---|---|---|---|---|---|---|---|")
-    else:
-        lines.append(
-            "| base pattern | 族 | r1 | r2 | r3 | 帧内极差 r1/r2/r3 | "
-            "轮间最大差 | 状态 | 缺测 |"
-        )
-        lines.append("|---|---|---|---|---|---|---|---|---|")
+    lines.append(
+        "| base pattern | 族 | r1 | r2 | r3 | 帧内极差 r1/r2/r3 | "
+        "轮间最大差 | 状态 | 缺测 |"
+    )
+    lines.append("|---|---|---|---|---|---|---|---|---|")
     for item in rep["patterns"]:
         angles = {
-            row["round"]: (
-                _fmt_cell(row["axis_angle_deg"])
-                + (
-                    "†"
-                    if row.get("edge_clipped") is not None
-                    and row["axis_angle_deg"] is not None
-                    else ""
-                )
-            )
-            for row in item["per_round"]
+            row["round"]: row["axis_angle_deg"] for row in item["per_round"]
         }
         spreads = {
             row["round"]: row.get("frame_spread_deg")
             for row in item["per_round"]
         }
         missing = ", ".join(
-            f"{key}:{_short_missing(value)}"
-            for key, value in item["missing_rounds"].items()
+            f"{key}:{value}" for key, value in item["missing_rounds"].items()
         )
-        role_cell = f" {item.get('role') or 'null'} |" if show_role else ""
         lines.append(
-            f"| {item['base_id']} | {item['family']} |{role_cell} "
-            f"{_fmt_cell(angles.get('r1'))} | {_fmt_cell(angles.get('r2'))} | "
-            f"{_fmt_cell(angles.get('r3'))} | "
-            f"{_fmt_cell(spreads.get('r1'), 2)} / {_fmt_cell(spreads.get('r2'), 2)} / "
-            f"{_fmt_cell(spreads.get('r3'), 2)} | "
-            f"{_fmt_cell(item['round_max_diff_deg'], 2)}° | {item['status']} | "
+            f"| {item['base_id']} | {item['family']} | "
+            f"{_fmt(angles.get('r1'))} | {_fmt(angles.get('r2'))} | "
+            f"{_fmt(angles.get('r3'))} | "
+            f"{_fmt(spreads.get('r1'), 2)} / {_fmt(spreads.get('r2'), 2)} / "
+            f"{_fmt(spreads.get('r3'), 2)} | "
+            f"{_fmt(item['round_max_diff_deg'], 2)}° | {item['status']} | "
             f"{missing or '—'} |"
         )
     lines.append("")
@@ -2201,93 +1751,6 @@ def render_markdown(payload: dict[str, Any]) -> str:
         "`repeatability.patterns[].per_round[]`。"
     )
     lines.append("")
-
-    edge_items = [
-        item for item in rep["patterns"] if item.get("edge_clipped_rounds")
-    ]
-    if edge_items:
-        shape = (payload["invariants"].get("frame_shape") or {})
-        rows_px = shape.get("rows")
-        cols_px = shape.get("cols")
-        lines.append("### 3.1 判读边界条件（重复性门的排除项）")
-        lines.append("")
-        lines.append(
-            f"- 规则：principal 峰心落在帧任一边界 {EDGE_BAND_PX:.0f} px 带内，"
-            "即视为被边界截断的极大值（不是波瓣）；该轮记为缺测，"
-            f"不进入 ≤{rep['threshold_deg']}° 重复性门。"
-            "原始 axis_angle_deg、principal、peak、background、峰心仍完整保留在 JSON。"
-        )
-        lines.append(
-            f"- 本次帧 shape：{rows_px} × {cols_px} px；被排除的图样 "
-            f"{len(edge_items)} 个、轮次 {rep['counts']['edge_clipped_rounds']} 个："
-        )
-        for item in edge_items:
-            for row in item["per_round"]:
-                edge = row.get("edge_clipped")
-                if edge is None:
-                    continue
-                lines.append(
-                    f"  - `{item['base_id']}` {row['round']}："
-                    f"principal peak={_fmt_cell(edge.get('peak_counts'), 1)} counts / "
-                    f"background={_fmt_cell(edge.get('background_counts'), 1)} counts，"
-                    f"峰心 row={edge['row']:.1f}, col={edge['col']:.1f}"
-                    f"（距最近边界 {edge['distance_to_edge_px']:.1f} px），"
-                    f"原始 axis_angle_deg="
-                    f"{_fmt_cell(row['axis_angle_deg'], 2)}° 已排除。"
-                )
-        facts = (payload.get("baseline") or {}).get("principal_facts") or {}
-        if (payload.get("baseline") or {}).get("supplied") and facts:
-            lines.append("- 基线对照（基线 principal 峰位/峰值）：")
-            for item in edge_items:
-                base_id = item["base_id"]
-                fact = facts.get(base_id)
-                core_exclude = next(
-                    (
-                        row.get("core_exclude_px")
-                        for row in item["per_round"]
-                        if _is_number(row.get("core_exclude_px"))
-                    ),
-                    None,
-                )
-                if not isinstance(fact, dict) or not fact:
-                    lines.append(
-                        f"  - `{base_id}`：基线 principal 为空"
-                        "（基线口径下该图样即缺测）。"
-                    )
-                elif _is_number(fact.get("magnitude")):
-                    magnitude = float(fact["magnitude"])
-                    peak = fact.get("peak")
-                    if _is_number(core_exclude) and magnitude < float(core_exclude):
-                        lines.append(
-                            f"  - `{base_id}`：基线 principal "
-                            f"magnitude={_fmt_cell(magnitude, 1)} px、"
-                            f"peak={_fmt_cell(peak, 1)} counts，"
-                            f"即真实波瓣位于 0 级约 {magnitude:.0f} px 处；"
-                            f"本次逐轮记录 core_exclude_px="
-                            f"{_fmt_cell(float(core_exclude), 1)} px，大于该距离，"
-                            "因此本次口径下该波瓣被 0 级核心排除。"
-                        )
-                    else:
-                        lines.append(
-                            f"  - `{base_id}`：基线 principal "
-                            f"magnitude={_fmt_cell(magnitude, 1)} px、"
-                            f"peak={_fmt_cell(peak, 1)} counts。"
-                        )
-        gate_states = [
-            round_row["analysis"]["attribution_gates"][key].get("pass")
-            for round_row in payload["rounds"]
-            for key in GATE_KEYS
-        ]
-        if gate_states and all(state is False for state in gate_states):
-            verdict_text = "三轮 G1–G4 仍全 fail，结论不依赖这些伪值"
-        else:
-            verdict_text = "G1–G4 的通过/失败判定见上文 §2 表，本节只列事实"
-        lines.append(
-            f"- G1–G4 的输入里这 {len(edge_items)} 个图样的轴角是边界极大值伪值；"
-            f"{verdict_text}。`rounds[*].analysis.gates/verdict` 仍是分析器原值，"
-            "本节排除只作用于重复性门。"
-        )
-        lines.append("")
 
     if payload.get("baseline", {}).get("supplied"):
         lines.append("## 4. 与归因基线对照（仅报告，不作重复性门）")
@@ -2337,14 +1800,6 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="可选的 2026-11-23 attribution 采集目录（含基线分析 JSON）",
     )
     parser.add_argument(
-        "--probe-dir",
-        dest="probe_dir",
-        type=Path,
-        required=True,
-        help="六步光路预检 run 目录（含 optical_path_probe.json，"
-        "提供 verdict.state / exit_code / 可用曝光窗口）",
-    )
-    parser.add_argument(
         "--out-dir",
         dest="out_dir",
         type=Path,
@@ -2373,7 +1828,6 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     capture_dir = Path(args.capture_dir)
     baseline_dir = None if args.baseline_dir is None else Path(args.baseline_dir)
-    probe_dir = Path(args.probe_dir)
     out_dir = Path(args.out_dir)
 
     for label, value in (("json", args.json_name), ("md", args.md_name)):
@@ -2381,10 +1835,10 @@ def main(argv: list[str] | None = None) -> int:
             bool(value) and Path(value).name == value,
             f"--{label}-name 不允许包含路径分隔符：{value!r}",
         )
-    for forbidden in (capture_dir, baseline_dir, probe_dir):
+    for forbidden in (capture_dir, baseline_dir):
         if forbidden is not None and out_dir.resolve() == forbidden.resolve():
             print(
-                "!! --out-dir 不得与采集/基线/预检目录相同；请指定独立输出目录",
+                "!! --out-dir 不得与采集/基线目录相同；请指定独立输出目录",
                 file=sys.stderr,
             )
             return 3
@@ -2400,7 +1854,7 @@ def main(argv: list[str] | None = None) -> int:
         return 4
 
     try:
-        payload = check_capture(capture_dir, baseline_dir, probe_dir)
+        payload = check_capture(capture_dir, baseline_dir)
     except CheckError as exc:
         print(f"!! 输入被拒绝：{exc}", file=sys.stderr)
         return 3

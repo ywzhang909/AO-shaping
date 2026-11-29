@@ -1,6 +1,6 @@
 # SLM 闪耀光栅衍射效率 / 相位响应标定 (diffraction_efficiency)
 
-> **运行环境**: `simulate` 纯数字孪生（无硬件）；`measure` 硬件实测（需 Santec SLM + 相机 + 光路标定 `.npz`）；`analyze` 离线（读已保存 CSV）；`probe` 轻量硬件探针（需 Santec SLM + 相机，**无需** 光路标定 `.npz`，结果为未定标相对指标）
+> **运行环境**: `simulate` 纯数字孪生（无硬件）；`measure` 硬件实测（需 Santec SLM + 相机 + 光路标定 `.npz`）；`probe` 硬件快探（单个灰度深度，**不需要**标定 `.npz`，无焦面门禁）；`analyze` 离线（读已保存 CSV）
 
 ## 1. 这条工具做什么
 
@@ -17,28 +17,25 @@
 
 ```mermaid
 graph TD
-    MAIN["tools/slm/calibration/diffraction_efficiency/__main__.py · simulate/measure/analyze/probe"]
+    MAIN["tools/slm/calibration/diffraction_efficiency/__main__.py · simulate/measure/probe/analyze"]
     SIM["simulate.py · 数字孪生后端"]
     MEA["measure.py · Santec SLM + Daheng 硬件后端"]
-    PRB["probe.py · 轻量硬件探针 (单灰度深度, 无标定 .npz)"]
+    PRB["probe.py · 单深度轻量探针 (无需标定 .npz)"]
     CORE["core.py · 纯算法 (图案/阶次识别/离散器件模型/拟合/诊断)"]
     ART["artifacts.py · CSV/JSON/PNG"]
-    CAL["tools/slm/calibration/calibration.py · 光路标定 .npz (前置)"]
+    CAL["tools/slm/calibration/calibration.py · 光路标定 .npz (measure 前置)"]
 
     MAIN --> SIM
     MAIN --> MEA
     MAIN --> PRB
     SIM --> CORE
     MEA --> CORE
-    PRB --> CORE
     CORE --> ART
     MEA --> CAL
 ```
 
-CLI 入口：`python -m ao_shaping.tools.slm.calibration.diffraction_efficiency {simulate,measure,analyze,probe}`。
-`simulate` 与 `measure` 共用 `core` 的同一套代码路径 —— 仿真验证的就是实验系统要走的那条路。`probe` 是
-2026-11-21 新增的轻量硬件探针：只下发单个灰度深度，**不需要**光路标定 `.npz`、无焦面门禁，
-零级以帧内 `argmax` 定位，±1 级落点靠周期/pupil（瞳面） 几何估算，结果标注**粗略/未定标**、仅作相对指标。
+CLI 入口：`python -m ao_shaping.tools.slm.calibration.diffraction_efficiency {simulate,measure,probe,analyze}`。
+`simulate` 与 `measure` 共用 `core` 的同一套代码路径 —— 仿真验证的就是实验系统要走的那条路。
 
 ## 3. 两种测量模式
 
@@ -65,10 +62,14 @@ CLI 入口：`python -m ao_shaping.tools.slm.calibration.diffraction_efficiency 
 |---|---|
 | `simulate` | `--period-px`(32) `--axis`(x/y) `--n-steps`(21) `--mode`(gray/phase) `--depth-max-rad`(2π) `--gamma`(1.0) `--defocus-coeff`(0.0) `--peak-adu`(18000) `--read-noise-adu`(25) `--seed`(0) `--reference-fwhm-px` `--fwhm-gate-ratio`(3.0) |
 | `measure` | `--slm-number`(1) `--slm-wavelength`(1064) `--cam-type`(daheng/miicam/sim) `--cam-id`(0) `--exposure-ms`(0.4) `--period-px`(16) `--n-steps`(21) `--frames`(4) `--discard`(3) `--settle-s`(0.4) `--pupil-center` `--pupil-radius`(480) `--defocus-focal-mm`(inf) `--reference-fwhm-px` `--fwhm-gate-ratio`(3.0) |
+| `probe` | `-o/--out-dir`(data/diffraction_efficiency/probe) `--slm-number`(1) `--slm-wavelength`(1064) `--cam-type`(daheng/miicam/sim) `--cam-id`(0) `--exposure-ms`(5.0) `--gray-depth`(0) `--period-px`(32) `--axis`(x/y) `--separation-px`(0=按周期估算) `--lobe-axis`(auto/x/y) `--frames`(3) `--settle-s`(0.25) `--save-frames/--no-save-frames`(off) `--auto-exposure/--no-auto-exposure`(开) `--peak-target`(0.45) `--subtract-dark/--no-subtract-dark`(开) |
 | `analyze` | `--csv`(data/diffraction_efficiency/hw/measurements.csv) `--command-max`(1023) `--period-px`(16) `--reference-fwhm-px` `--fwhm-gate-ratio`(3.0) |
-| `probe` | `--slm-number`(1) `--slm-wavelength`(1064) `--cam-type`(daheng/miicam/sim) `--cam-id`(0) `--exposure-ms`(5.0) `--gray-depth`(0) `--period-px`(32) `--axis`(x/y) `--separation-px`(0.0, 0=周期估算) `--lobe-axis`(auto/x/y) `--frames`(3) `--settle-s`(0.25) `--save-frames`(off) `--subtract-dark`(on) |
 
 - `measure` 前需先跑 `python -m ao_shaping.tools.slm.calibration` 生成光路标定 `.npz`。
+- `probe` 是**不需要**标定 `.npz`、也不走焦面/FWHM 门禁的轻量单点探针：给一个灰度深度，量该灰度下
+  ±1 级是否被点亮、能量占比与散斑形状，用于上机前确认 SLM 真在调制、或快速比对 `gray`/`phase` 命令轴。
+  缺省按 `--period-px` 估算 ±1 级间距（本台误差可达数倍），已知实测间距时应传 `--separation-px`；
+  SLM 与相机 90° 交叉时须显式给 `--lobe-axis`。产物落 `--out-dir`（默认 `data/diffraction_efficiency/probe`）。
 - `analyze` 对已保存的扫描 CSV 重新拟合（离线，不碰硬件），用于复算与门禁复核。
 - 产物（CSV/JSON/PNG）由 `artifacts.py` 写盘；数字孪生非理想性分析见
   `report/slm/diffraction_efficiency/sim_nonideality_20261022.md`。

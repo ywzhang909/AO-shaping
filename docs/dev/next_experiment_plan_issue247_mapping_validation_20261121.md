@@ -1,6 +1,7 @@
 # 下一步实验计划：#247 轴映射独立验证与 grating/tilt 异常定位（2026-11-21）
 
 > 状态：**离线计划草案，尚未授权执行**。任何 `--execute` 或设备占用须等用户新的明确批准。
+> 状态（2026-11-23 追记）：本计划的 15 图样设计**已由 11-23 波形判别窗口执行**（60 帧、0 饱和、正常释放），结论与判读写在 `docs/dev/hw_window_20261123_issue247_waveform_prereg.md` §7 与 `docs/dev/agent_notes_20261123.md`；本节判据正文不改。
 > 依据：`docs/dev/hw_window_20261121b_issue247_prereg.md` 与
 > `data/debug/hw_window_20261121b/issue247_axis/` 的 A1b 数据。
 

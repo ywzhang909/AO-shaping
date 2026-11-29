@@ -795,7 +795,7 @@ class ContinuousShapingPage(QWidget):
             self._reference_button,
             self._span, self._max_step_px, self._auto_steps, self._steps,
             self._dwell_ms, self._hold_interval, self._max_rounds,
-            self._max_l2, self._min_corr,
+            self._max_l2, self._min_corr, self._min_cv_field,
             self._exposure, self._grid_size, self._frame_w, self._frame_h,
             self._soften_edge,
             self._checkpoint_edit, self._checkpoint_button,
@@ -806,11 +806,11 @@ class ContinuousShapingPage(QWidget):
     def _build_start_box(self) -> QGroupBox:
         box = QGroupBox("初始矩形（CCD 像素，与分析窗口同坐标）")
         form = QFormLayout(box)
-        self._start_x = self._pixel_box(500.0)
-        self._start_y = self._pixel_box(500.0)
+        self._start_x = self._pixel_box(1226.0)
+        self._start_y = self._pixel_box(1105.0)
         form.addRow("中心", _pair_row("x", self._start_x, "y", self._start_y))
-        self._start_hw = self._size_box(10.0)
-        self._start_hh = self._size_box(10.0)
+        self._start_hw = self._size_box(6.0)
+        self._start_hh = self._size_box(6.0)
         form.addRow("半宽 / 半高", _pair_row("宽", self._start_hw, "高", self._start_hh))
 
         self._reference_button = QPushButton("以当前实测中心为参考")
@@ -831,11 +831,11 @@ class ContinuousShapingPage(QWidget):
     def _build_final_box(self) -> QGroupBox:
         box = QGroupBox("最终矩形（到达后进入保持阶段）")
         form = QFormLayout(box)
-        self._final_x = self._pixel_box(500.0)
-        self._final_y = self._pixel_box(500.0)
+        self._final_x = self._pixel_box(1226.0)
+        self._final_y = self._pixel_box(1105.0)
         form.addRow("中心", _pair_row("x", self._final_x, "y", self._final_y))
-        self._final_hw = self._size_box(22.0)
-        self._final_hh = self._size_box(8.0)
+        self._final_hw = self._size_box(8.0)
+        self._final_hh = self._size_box(5.0)
         form.addRow("半宽 / 半高", _pair_row("宽", self._final_hw, "高", self._final_hh))
         return box
 
@@ -845,11 +845,13 @@ class ContinuousShapingPage(QWidget):
 
         self._span = QSpinBox()
         self._span.setRange(4, 1024)
-        self._span.setValue(40)
+        self._span.setValue(12)
         self._span.setSuffix(" px")
         self._span.setToolTip(
             "分析窗口以两个矩形中心的中点为心、半宽 = span（相机像素）。\n"
-            "矩形有边跑到窗口外时，点「开始持续整形」会自动放大 span 并提示再确认。"
+            "矩形有边跑到窗口外时，点「开始持续整形」会自动放大 span 并提示再确认。\n"
+            "模型-相机一致性只在 ±12 px 内实测验证过（2026-11-28，1 px 网格 corr 0.92）；"
+            "更大的 span 里分数未经验证，只当作诊断读数。"
         )
         form.addRow("分析窗口 span（半宽）", self._span)
 
@@ -916,8 +918,20 @@ class ContinuousShapingPage(QWidget):
         self._min_corr.setValue(0.90)
         form.addRow("correlation 下限", self._min_corr)
 
+        self._min_cv_field = QDoubleSpinBox()
+        self._min_cv_field.setRange(0.0, 10.0)
+        self._min_cv_field.setDecimals(3)
+        self._min_cv_field.setSingleStep(0.01)
+        self._min_cv_field.setValue(0.05)
+        self._min_cv_field.setToolTip(
+            "归一化实测场的变异系数下限。挡掉\"平场与目标高度相关\"的假达标："
+            "平场 CV 约 6e-5，现场真实整形场 0.19–0.27，0.05 只拦平场。"
+        )
+        form.addRow("cv_field 下限", self._min_cv_field)
+
         note = QLabel(
             "阈值随会话 config 冻结进记录，跑起来不改；帧门禁未通过的帧不算达标。"
+            "三条判据（relative_l2 / correlation / cv_field）必须同时满足。"
         )
         note.setWordWrap(True)
         note.setStyleSheet("color: #888;")
@@ -929,15 +943,18 @@ class ContinuousShapingPage(QWidget):
         form = QFormLayout(box)
 
         self._exposure = QDoubleSpinBox()
-        self._exposure.setRange(0.1, 1000.0)
-        self._exposure.setDecimals(2)
-        self._exposure.setValue(20.0)
+        # 下限 0.01 ms：2026-11-28 复盘的实验口径是 0.05 ms，原来的 0.1 ms 下限
+        # 会让页面拒绝会话实际需要的曝光。
+        self._exposure.setRange(0.01, 1000.0)
+        self._exposure.setDecimals(3)
+        self._exposure.setValue(0.05)
         self._exposure.setSuffix(" ms")
         form.addRow("曝光", self._exposure)
 
         self._grid_size = QSpinBox()
-        self._grid_size.setRange(8, 512)
-        self._grid_size.setValue(128)
+        # 上限 2048：默认检查点的控制网格是 640，原来的 512 上限填不进去。
+        self._grid_size.setRange(8, 2048)
+        self._grid_size.setValue(640)
         self._grid_size.setToolTip(
             "SLM 相位控制网格边长（记录值）。填了检查点时起始相位按检查点的 "
             "grid_size 对齐，实际生效尺寸见日志。"
@@ -951,7 +968,10 @@ class ContinuousShapingPage(QWidget):
         )
         self._checkpoint_edit.setToolTip(
             "冻结物理预测模型的检查点；页 4 用它生成候选，SLM 控制网格按它的 "
-            "grid_size 对齐。开始前只读校验，不占设备。"
+            "grid_size 对齐。开始前只读校验，不占设备。\n"
+            "推荐 data/debug/closed_loop_timing_20261128_cuda/promoted_0016_reg20261128："
+            "它在 promoted_0016 之上写死模型-相机配准偏移 registration_shift_ccd_px "
+            "= (6.6, -2.0) px。用不带偏移的检查点，模型与实测的形状相关性只有 0.35 左右。"
         )
         self._checkpoint_button = QPushButton("浏览…")
         self._checkpoint_button.setObjectName("continuousShapingBrowseCheckpoint")
@@ -985,10 +1005,13 @@ class ContinuousShapingPage(QWidget):
         self._soften_edge.setRange(0.0, 10.0)
         self._soften_edge.setDecimals(1)
         self._soften_edge.setSingleStep(0.5)
-        self._soften_edge.setValue(0.0)
-        self._soften_edge.setSpecialValueText("0（硬边缘）")
+        self._soften_edge.setValue(1.0)
+        self._soften_edge.setSpecialValueText("0（硬边缘，契约不推荐）")
         self._soften_edge.setSuffix(" px")
-        self._soften_edge.setToolTip("目标矩形边缘按像素软化；0 表示硬边缘，与页 3 目标一致。")
+        self._soften_edge.setToolTip(
+            "目标矩形边缘按像素软化；契约 §2 要求默认 1 px（分析网格步长 2 px，"
+            "硬边缘会把窄目标压到一个采样点上）。0 仅用于对照实验。"
+        )
         form.addRow("目标边缘软化", self._soften_edge)
 
         self._normalize = QCheckBox("目标幅值归一（避免面积变化带来亮度跳变）")
@@ -1384,6 +1407,7 @@ class ContinuousShapingPage(QWidget):
         policy = {
             "max_relative_l2": float(self._max_l2.value()),
             "min_correlation": float(self._min_corr.value()),
+            "min_cv_field": float(self._min_cv_field.value()),
             "dwell_s": float(self._dwell_ms.value()) / 1000.0,
             "max_rounds_per_waypoint": int(self._max_rounds.value()),
             "hold_interval_s": float(self._hold_interval.value()),
@@ -1621,7 +1645,7 @@ class ContinuousShapingPage(QWidget):
         reason = (
             data.get("reason")
             or data.get("gate_text")
-            or "在最大轮次内未达到 relative_l2 / correlation 阈值"
+            or "在最大轮次内未达到 relative_l2 / correlation / cv_field 阈值"
         )
         where = "当前路径点" if index is None else f"路径点 {index}"
         text = f"{where} 未达标：{reason}。请选择 重试 / 跳过 / 中止。"
@@ -1803,7 +1827,8 @@ class ContinuousShapingPage(QWidget):
             f"会话目录已锁定：{job.get('session_dir', '—')}；"
             f"分析窗口 span {self._span.value()} px，"
             f"阈值 relative_l2 ≤ {self._max_l2.value():.3f}、"
-            f"correlation ≥ {self._min_corr.value():.3f}。"
+            f"correlation ≥ {self._min_corr.value():.3f}、"
+            f"cv_field ≥ {self._min_cv_field.value():.3f}。"
         )
 
     def _window_bounds(self) -> tuple[float, float, float, float]:

@@ -1750,14 +1750,7 @@ def test_the_loguru_guard_follows_the_logger_not_one_spelling_of_its_import() ->
 #: 2026-11-21: re-pinned 47 -> 48 to the guard's own walk at HEAD (20c9d41a). The +1 is a new
 #: `pass`-only silent handler in a tool module added after the 47 re-pin (GUI diagnostics_tab);
 #: the new site is a display-fallback that degrades a read rather than corrupting a number.
-#:
-#: 2026-11-23: re-pinned 48 -> 46 to the guard's own walk on the merged target-lock lane. Five
-#: `pass`-only handlers in that lane were converted to `logger.warning` (fault rollback and
-#: device close in both the optimize and hold loops of gui/slm/closed_loop_shaping.py, plus the
-#: calibration thread's close in closed_loop_shaping_page.py), while three silent handlers
-#: arrived with the hold loop's own rollback/close paths. Lowering is deliberate: it keeps the
-#: baseline a measured fact instead of a ceiling nobody re-derives.
-_BLIND_SILENT_BASELINE = 46
+_BLIND_SILENT_BASELINE = 48
 
 
 def _blind_silent_handlers(root: Path) -> list[str]:
@@ -2259,21 +2252,7 @@ def _markdown_table_cell_splits() -> tuple[list[str], int]:
 #: new tool/diagnostic modules added after the 458 re-pin (diffraction-efficiency probe/phase-speed,
 #: GUI diagnostics_tab) -- each blind handler carries an inline `# policy:` rationale, so the
 #: unmarked ratchet below still reads 0. Measurement record only, not an endorsement.
-#:
-#: 2026-11-23: re-pinned 463 -> 468 to the guard's own walk on the merged target-lock lane. The +5
-#: are the hold loop's fault handler plus its rollback/close handlers (gui/slm/
-#: closed_loop_shaping.py) and the calibration thread's failure/close handlers
-#: (gui/slm/closed_loop_shaping_page.py); each carries an inline rationale, so the unmarked
-#: ratchet below still reads 0. Included in the pending PR:
-#: ``report/shape_trials/target_lock_hold_20261123.md``. Measurement record only; the TODO.md 8.9
-#: route is skipped for the same reason as the 21st (another lane holds uncommitted edits there).
-#:
-#: 2026-11-25: re-pinned 468 -> 469 to the guard's own walk on the merged transfer-shapes lane.
-#: The +1 is the shared-session exposure write-back handler at ``tools/slm/transfer/validate.py``
-#: (段尾尽力而为回写, 驱动异常无分类表, #145/#45 不收窄); it carries the inline ``# policy:``
-#: rationale, so the unmarked ratchet below still reads 0. Recorded here and in TODO.md 第 184 批.
-#: Measurement record only.
-_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 469
+_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 463
 
 #: Second ratchet over the same population: a broad catch that has actually been *judged*
 #: carries a ``# policy:`` marker naming what the layer is protecting -- within two lines
@@ -3106,7 +3085,6 @@ _UNEMITTED_FINAL_SECTIONS: dict[str, str] = {
     'report/shape_trials/cold_start/cold_start_20261026.md': '## 数据、复现与设备释放',
     'report/simulation/sim_credibility/sim_credibility_20261030.md': '## 11. 坑',
     'report/slm/differentiable_opt/differentiable_opt_animation_20261022.md': '## 6. 落盘数据与复现',
-    'report/slm/diffraction_efficiency/hw_blaze_20261023/report.md': '## 衍射效率算法 (如何找出 0 级与 ±1 级)',
     'report/slm/model_in_loop_hw_runbook/model_in_loop_bench_calibration.md': '## 与 slm-model-in-loop 的关系',
     'report/slm/zernike_wfs_report/report.md': '## 4. 结论与注意',
     'report/slm_pib_bench/pib_bench_report/EXPERIMENT_REPORT.md': '## 7. 复现方式',
@@ -5314,10 +5292,6 @@ _PRINT_CONTRACT_ALLOWLIST: dict[tuple[str, str], int] = {
     ("tools/slm/transfer/workflow.py", "_session_write_summary"): 1,
     ("tools/slm/transfer/workflow.py", "run_session"): 1,
     ("tools/slm/transfer/workflow.py", "stage"): 1,
-    # #254 T3/T4 离线 CLI: 冻结计划、候选表与复核 JSON 走 stdout (机器可读,
-    # print 即契约; 与上方 fit/parallel_fit 同一簇)。
-    ("tools/slm/transfer/snapshot.py", "main"): 4,
-    ("tools/slm/transfer/branch_fit.py", "main"): 4,
 }
 
 

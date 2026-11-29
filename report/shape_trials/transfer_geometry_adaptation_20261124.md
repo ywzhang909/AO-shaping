@@ -1,4 +1,4 @@
-# Transfer 物理预测模型几何残差适配验证报告
+# Transfer 正向模型几何残差适配验证报告
 
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
@@ -71,7 +71,7 @@ G = I + 0.05\tanh(raw),\qquad M_{camera\rightarrow panel}=M^{-1}G.
 
 ### 3.2 A/B 一致性
 
-两个变体共用：
+两臂共用：
 
 - checkpoint：`data/debug/slm_transfer/defocus_forward_20261107_focus_r2_fit/checkpoints/M3_illumination/frozen_parameters.json`；
 - checkpoint SHA256：`fa7579c99fc6cd9d5f1051b2dbf0e7eca2585369f48bc07c61897db03e28d703`；
@@ -79,7 +79,7 @@ G = I + 0.05\tanh(raw),\qquad M_{camera\rightarrow panel}=M^{-1}G.
 - fitter SHA256：`7a9acb1bf2ab8f18030be4662a388b44a648140c9507e6e42e7a89da2b5f7631`；
 - `--span 160 --iterations 100 --adaptation full --radiometry exposure --device cpu`。
 
-唯一有意差异为 B 增加 `--learn-geometry`。最终读取 `arm_A/` 与 `arm_B/`。初次 `fit_baseline/` / `fit_geometry/` 之后，为解决无 `split` 内存 manifest 的兼容性回归而重跑两个变体；最终与初次结果的 iteration、loss、逐 phase metrics 和 parameters 逐项一致，不构成结果挑选。
+唯一有意差异为 B 增加 `--learn-geometry`。最终读取 `arm_A/` 与 `arm_B/`。初次 `fit_baseline/` / `fit_geometry/` 之后，为解决无 `split` 内存 manifest 的兼容性回归而重跑两臂；最终与初次结果的 iteration、loss、逐 phase metrics 和 parameters 逐项一致，不构成结果挑选。
 
 | 参数 | A：baseline | B：geometry |
 |---|---:|---:|
@@ -175,7 +175,7 @@ Bootstrap 使用固定 seed `20261124`，以 phase 为重采样单位，不把�
 
 | 命令 | 退出码 | 结果 |
 |---|---:|---|
-| 两个变体 `python -m ao_shaping.tools.slm.transfer.fit ...` | 0 | A 选中 67，B 选中 72；最终重跑与初次结果一致 |
+| 两臂 `python -m ao_shaping.tools.slm.transfer.fit ...` | 0 | A 选中 67，B 选中 72；最终重跑与初次结果一致 |
 | `python .../evaluate_geometry.py` | 0 | 写入冻结评估 JSON，两个总门均为 `false` |
 | `uv run --no-sync pytest -q tests/ao_shaping/tools/slm/transfer tests/ao_shaping/algorithm/test_physical_forward_phase_order.py -p no:cacheprovider` | 0 | **517 passed, 4 skipped in 80.48s** |
 | `uvx ruff check <3 个源码文件> <新增测试文件>` | 0 | `All checks passed!` |

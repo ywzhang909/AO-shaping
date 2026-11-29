@@ -283,10 +283,14 @@ The algorithm has been refactored into `src/ao_shaping/algorithm/tabu/tabu_searc
 | `_should_trigger_adaptive_search()` | `should_trigger_search()` |
 | Nested `run_adaptive_search()` | `TabuSearchRunner.run_search()` |
 
+便捷入口：`create_tabu_search_runner(...)` 用默认参数装配全部组件并返回
+`TabuSearchRunner`（`src/ao_shaping/algorithm/tabu/tabu_search.py:525`），
+已由门面 `ao_shaping.algorithm` 导出（`src/ao_shaping/algorithm/__init__.py:160`）。
+
 ### Usage Example
 
 ```python
-from ao_shaping.algorithm.tabu_search import (
+from ao_shaping.algorithm.tabu.tabu_search import (
     TabuSearchRunner,
     TabuMemory,
     AdaptiveSearchState,

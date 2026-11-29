@@ -1410,3 +1410,43 @@ def test_params_module_does_not_import_runners() -> None:
         "tools/slm/params.py must not import ao_shaping.runners "
         f"(would close the runners -> tools.slm import cycle): {sorted(set(offenders))}"
     )
+
+
+# ---------------------------------------------------------------------------
+# 曝光质量门禁: 不合格的帧必须以非零退出码终止 (2026-11-21)
+# ---------------------------------------------------------------------------
+
+
+def test_probe_cli_fails_when_the_quality_gate_rejects_the_frame(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """门禁判否时 CLI 报「曝光质量门禁」并非零退出, 不许把错数当正式效率引用。
+
+    ``probe`` 命令在函数体内才 import ``probe_diffraction_efficiency``, 所以
+    monkeypatch 后端模块的属性即可在调用时生效, 不需要碰任何真实设备。
+    """
+    import importlib
+
+    probe_module = importlib.import_module(
+        "ao_shaping.tools.slm.calibration.diffraction_efficiency.__main__"
+    )
+
+    def _rejected(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {
+            "artifacts": {"summary_json": "x.json"},
+            "quality": {
+                "qualified": False,
+                "problems": [
+                    "平场帧有 3 个像素顶到满量程 255 (峰值 255); 窗口能量被截断"
+                ],
+            },
+        }
+
+    monkeypatch.setattr(
+        "ao_shaping.tools.slm.calibration.diffraction_efficiency.probe"
+        ".probe_diffraction_efficiency",
+        _rejected,
+    )
+    result = CliRunner().invoke(probe_module.probe, [])
+    assert result.exit_code != 0
+    assert "曝光质量门禁" in result.output

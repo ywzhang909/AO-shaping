@@ -43,19 +43,12 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from functools import partial
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from loguru import logger
 from scipy.ndimage import maximum_filter
-
-_ROOT = Path(__file__).resolve().parents[2]
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
-
-from scripts._common import fmt_fixed_or_text
 
 SCHEMA = "efficiency_match_analysis_v1"
 ANALYSIS_NAME = "analysis.json"
@@ -1126,16 +1119,37 @@ def analyze_dir(
             gates["saturated_frame"] = True
         frame_rows.append(row)
 
-    # 每帧效率（原始 S/F0 仅对照，不参与判定）。
+    # 每帧效率（判定口径不变）与显式占比字段（只诊断/对照，不参与判定）。
+    # 定义、窗口与分母同时写进 ``analysis.json`` 的 ``ratios`` 段和报告 §2。
     for frame, row in zip(frames, frame_rows):
         if frame.role == "blaze":
-            row["eta_d"] = _ratio(frame.meta.get("g1"), f0_mean)
+            g1_value = frame.meta.get("g1")
+            row["eta_d"] = _ratio(g1_value, f0_mean)
+            row["zero_order_g0_over_f0"] = _ratio(
+                frame.meta.get("g0"), f0_mean
+            )
+            row["plus1_over_f0"] = _ratio(g1_value, f0_mean)
         elif frame.role == "shaping":
             s_value = float(frame.meta.get("s", 0.0))
-            row["eta_s"] = _ratio(s_value - s0_mean, f0_mean)
-            row["raw_s_over_f0"] = _ratio(s_value, f0_mean)
+            eta_s = _ratio(s_value - s0_mean, f0_mean)
+            box_over_f0 = _ratio(s_value, f0_mean)
+            flat_box_over_f0 = _ratio(s0_mean, f0_mean)
+            row["eta_s"] = eta_s
+            row["box_over_f0"] = box_over_f0
+            row["flat_box_over_f0"] = flat_box_over_f0
+            row["eta_s_identity_diff"] = (
+                None
+                if eta_s is None
+                or box_over_f0 is None
+                or flat_box_over_f0 is None
+                else eta_s - (box_over_f0 - flat_box_over_f0)
+            )
+            # 兼容旧键（已弃用别名）：shaping 行的 ``raw_s_over_f0`` == box_over_f0。
+            row["raw_s_over_f0"] = box_over_f0
         elif frame.role in FLAT_ROLES:
-            row["raw_s_over_f0"] = _ratio(float(frame.meta["f0"]), f0_mean)
+            # 旧键 ``raw_s_over_f0`` 在 flat 行曾是 F0 漂移比，与 shaping 的 S/F0
+            # 同名不同义；现改为唯一名称 ``f0_over_f0_mean``。
+            row["f0_over_f0_mean"] = _ratio(float(frame.meta["f0"]), f0_mean)
 
     result["frames"] = frame_rows
 
@@ -1143,6 +1157,54 @@ def analyze_dir(
     result["photometry"]["g0_mean"] = (
         float(np.mean(g0_values)) if g0_values else None
     )
+    g1_values = [
+        float(f.meta["g1"]) for f in blazes if f.meta.get("g1") is not None
+    ]
+
+    # 显式占比字段的定义、窗口与分母快照（2026-11-23 增补，只诊断不判定）。
+    flat_box_over_f0 = _ratio(s0_mean, f0_mean)
+    result["ratios"] = {
+        "denominator_f0": {
+            "definition": "全平相位帧在 R0 圆盘内的暗减积分，稳定 flat 帧逐帧均值",
+            "value": f0_mean,
+            "unit": "counts",
+        },
+        "windows_px": {
+            "r0_disk_radius": th.r0,
+            "r1_disk_radius": th.r1,
+            "side_square": th.side,
+        },
+        "definitions": {
+            "box_over_f0": (
+                "S/F0：整形帧冻结方窗（side x side）内暗减积分占 F0 的比例"
+            ),
+            "flat_box_over_f0": (
+                "S0/F0：同一冻结方窗上的全平帧基线占比；"
+                "不是独立分离的 0 级能量"
+            ),
+            "zero_order_g0_over_f0": (
+                "G0/F0：blaze 帧中心 0 级 R0 圆盘内暗减积分占比（诊断）"
+            ),
+            "plus1_over_f0": (
+                "G1/F0：blaze 帧 +1 级 R1 圆盘内暗减积分占比；"
+                "与 eta_d 同值，不是 0 级占比"
+            ),
+            "eta_s": "(S-S0)/F0 == box_over_f0 - flat_box_over_f0",
+            "eta_d": "G1/F0 == plus1_over_f0",
+            "f0_over_f0_mean": (
+                "flat 行：该帧 F0 相对稳定 flat 均值的漂移比；不是 S/F0"
+            ),
+        },
+        "summary": {
+            "flat_box_over_f0": flat_box_over_f0,
+            "zero_order_g0_over_f0": _ratio(
+                result["photometry"]["g0_mean"], f0_mean
+            ),
+            "plus1_over_f0_mean": (
+                _ratio(float(np.mean(g1_values)), f0_mean) if g1_values else None
+            ),
+        },
+    }
 
     # 效率越界（<0 或 >1）：先判 undeterminable，不做物理解释。
     etas = [
@@ -1225,7 +1287,15 @@ def analyze_dir(
 # ---------------------------------------------------------------------------
 # 产物
 # ---------------------------------------------------------------------------
-_fmt = partial(fmt_fixed_or_text, nonfinite_text="inf")
+def _fmt(value: Any, digits: int = 4) -> str:
+    """报告表格里的数值格式。"""
+    if value is None:
+        return "—"
+    if isinstance(value, float):
+        if not np.isfinite(value):
+            return "inf"
+        return f"{value:.{digits}f}"
+    return str(value)
 
 
 def render_report(result: dict[str, Any]) -> str:
@@ -1263,19 +1333,68 @@ def render_report(result: dict[str, Any]) -> str:
     lines.append("")
     lines.append("## 2. 口径")
     lines.append("")
-    lines.append("- `eta_s = (S - S0) / F0`，`eta_d = G1 / F0`；分母保留完整 F0。")
     lines.append(
-        "- F0：全平帧在 R0 圆盘内的暗减积分；S0：全平帧在冻结方窗内的暗减积分均值。"
+        "- 判定口径不变：`eta_s = (S - S0) / F0`，`eta_d = G1 / F0`；"
+        "分母保留完整 F0。"
     )
     lines.append(
-        "- G1：环带内最强峰附近 R1 圆盘内的暗减积分；G-1 只作 blaze 泄漏诊断（只报告，不门控）。"
+        f"- F0：全平帧在 R0={_fmt(th['r0_px'])}px 圆盘内的暗减积分均值；"
+        f"S0：全平帧在同一冻结方窗（side={_fmt(th['side_px'])}px）内的暗减积分均值。"
     )
     lines.append(
-        "- 所有帧先扣同曝光暗帧；原始 `S/F0` 仅作对照，不参与判定。"
+        "- G1：环带内最强峰附近 R1 圆盘内的暗减积分；G-1 只作 blaze 泄漏诊断"
+        "（只报告，不门控）。"
+    )
+    lines.append("- 所有帧先扣同曝光暗帧。")
+    lines.append(
+        "- 显式占比字段只作诊断/对照，不参与判定；每种含义各自命名，"
+        "定义、窗口与分母见下表。"
     )
     lines.append(f"- 暗帧来源：`{result['dark']['source']}`（{result['dark']['note']}）")
     lines.append("")
-    lines.append("### 2.1 阈值快照")
+    lines.append("### 2.1 显式占比定义（窗口与分母）")
+    lines.append("")
+    lines.append("| 字段 | 定义 | 窗口 | 分母 |")
+    lines.append("|---|---|---|---|")
+    lines.append(
+        "| `box_over_f0` | 整形帧目标方窗能量占比 `S/F0` | "
+        f"side={_fmt(th['side_px'])}px 冻结方窗 | F0（R0={_fmt(th['r0_px'])}px 圆盘均值） |"
+    )
+    lines.append(
+        "| `flat_box_over_f0` | 平场在同一方窗上的基线占比 `S0/F0`；"
+        "**不是独立分离的 0 级能量** | "
+        f"side={_fmt(th['side_px'])}px 冻结方窗 | 同上 F0 |"
+    )
+    lines.append(
+        "| `zero_order_g0_over_f0` | blaze 帧中心 0 级能量占比 `G0/F0`（诊断） | "
+        f"中心 R0={_fmt(th['r0_px'])}px 圆盘 | 同上 F0 |"
+    )
+    lines.append(
+        "| `plus1_over_f0` | blaze 帧 +1 级能量占比 `G1/F0`；与 `eta_d` 同值，"
+        "**不是 0 级占比** | "
+        f"+1 级峰 R1={_fmt(th['r1_px'])}px 圆盘 | 同上 F0 |"
+    )
+    lines.append(
+        "| `f0_over_f0_mean` | flat 行 F0 漂移比；**不是 S/F0** | "
+        f"R0={_fmt(th['r0_px'])}px 圆盘 | 稳定 flat 的 F0 均值 |"
+    )
+    ratios = result.get("ratios") or {}
+    ratio_summary = ratios.get("summary") or {}
+    if ratios:
+        lines.append("")
+        lines.append(
+            f"- 汇总：平场方窗占比 `S0/F0` = {_fmt(ratio_summary.get('flat_box_over_f0'))}，"
+            f"blaze 中心 0 级占比 `G0/F0` = "
+            f"{_fmt(ratio_summary.get('zero_order_g0_over_f0'))}，"
+            f"+1 级均值占比 `G1/F0` = "
+            f"{_fmt(ratio_summary.get('plus1_over_f0_mean'))}。"
+        )
+        lines.append(
+            "- 恒等式：`eta_s == box_over_f0 - flat_box_over_f0`；"
+            "逐帧对账字段为 `eta_s_identity_diff`。"
+        )
+    lines.append("")
+    lines.append("### 2.2 阈值快照")
     lines.append("")
     lines.append("| 口径 | 值 |")
     lines.append("|---|---:|")
@@ -1290,10 +1409,13 @@ def render_report(result: dict[str, Any]) -> str:
     lines.append("## 3. 逐帧表")
     lines.append("")
     lines.append(
-        "| 遍 | 帧 | 角色 | 曝光 ms | 饱和 | F0 / S | G0 | G1 | G-1 | "
-        "eta_s | eta_d | S/F0 |"
+        "| 遍 | 帧 | 角色 | 曝光 ms | 饱和 | F0 或 S | G0 | G1 | G-1 | "
+        "eta_s | eta_d | 方窗/F0 (S/F0) | 平场方窗/F0 (S0/F0) | "
+        "G0/F0 | F0/F0均值 |"
     )
-    lines.append("|---:|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|")
+    lines.append(
+        "|---:|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+    )
     for row in result["frames"]:
         lines.append(
             f"| {row['pass']} | `{row['id']}` | {row['role']} | "
@@ -1302,7 +1424,10 @@ def render_report(result: dict[str, Any]) -> str:
             f"{_fmt(row.get('f0', row.get('s')), 1)} | "
             f"{_fmt(row.get('g0'), 1)} | {_fmt(row.get('g1'), 1)} | "
             f"{_fmt(row.get('gm1'), 1)} | {_fmt(row.get('eta_s'))} | "
-            f"{_fmt(row.get('eta_d'))} | {_fmt(row.get('raw_s_over_f0'))} |"
+            f"{_fmt(row.get('eta_d'))} | {_fmt(row.get('box_over_f0'))} | "
+            f"{_fmt(row.get('flat_box_over_f0'))} | "
+            f"{_fmt(row.get('zero_order_g0_over_f0'))} | "
+            f"{_fmt(row.get('f0_over_f0_mean'))} |"
         )
     lines.append("")
     lines.append("## 4. 逐 pass 重复表")

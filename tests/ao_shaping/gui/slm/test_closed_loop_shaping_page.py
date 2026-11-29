@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -24,8 +25,10 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from ao_shaping.gui.slm.closed_loop_shaping import (
     CapturedFrame,
-    LoopEvent,
+    FrameGate,
     LoopState,
+    LoopSummary,
+    RoundRecord,
     analysis_grid,
     target_field,
 )
@@ -120,13 +123,6 @@ def _make_page(**kwargs):
     return page
 
 
-def _select_mode(page, mode: str) -> None:
-    """按数据值选运行方式（hold / optimize），而不是猜下拉框顺序。"""
-    index = page._mode_combo.findData(mode)
-    assert index >= 0, f"未知运行方式：{mode}"
-    page._mode_combo.setCurrentIndex(index)
-
-
 def test_page_construction_touches_no_devices(app) -> None:
     """构造页面只搭控件：工厂一次都不该被调用，也没有起线程。"""
     calls: list[str] = []
@@ -203,8 +199,6 @@ def test_confirmed_run_renders_measured_rounds_and_closes_devices(
         bench_factory=lambda: bench,
         forward_factory=lambda xy: _Forward(xy.shape[:2]),
     )
-    # 这条测试守的是旧的人工确认流程，必须显式切到「逐轮优化」。
-    _select_mode(page, "optimize")
     page._rounds.setValue(2)
     page._auto_accept.setChecked(False)
     monkeypatch.setattr(
@@ -308,8 +302,6 @@ def test_adaptation_rejects_missing_reference_start(app, tmp_path) -> None:
 
 def test_adaptation_rejects_missing_ramp_pair(app, tmp_path) -> None:
     """每个轴必须同 period 的 +1/-1 成对；缺负 ramp 要指名到轴。"""
-    import json
-
     page = _make_page()
     source = tmp_path / "source"
     _write_calibration_dataset(source)
@@ -446,312 +438,193 @@ def test_stop_request_ends_the_loop_and_reports_reason(app, monkeypatch) -> None
         app.processEvents()
 
 
-# ---------------------------------------------------------------------------
-# 运行方式：目标保持（默认） / 逐轮优化（旧流程）
-# ---------------------------------------------------------------------------
+# -- 完成态能量利用率 vs SLM 一级衍射效率 ---------------------------------- #
 
 
-def _start_and_grab_config(app, page, monkeypatch):
-    """在确认框点「是」后开跑，返回这一刻的不可变配置。"""
-    monkeypatch.setattr(
-        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes
+def _finished_gate() -> FrameGate:
+    return FrameGate(
+        ok=True,
+        reasons=(),
+        peak=60.0,
+        full_scale=255.0,
+        saturation_pixels=0,
+        centroid_xy=_CENTRE,
+        exposure_ms=1.0,
     )
-    page.on_start()
-    assert page._thread is not None
-    return page._thread.runner.config
 
 
-def _stop_and_wait(app, page) -> None:
-    page.on_stop()
-    assert _wait_until(app, lambda: page._thread is None, timeout_s=120.0)
-
-
-def test_hold_is_the_default_run_mode(app, monkeypatch) -> None:
-    """默认就是「目标保持」：配置带 mode=hold 且强制自动接受。"""
-    page = _make_page(
-        bench_factory=_Bench,
-        forward_factory=lambda xy: _Forward(xy.shape[:2]),
+def _finished_round(index: int, score: float, fraction: float | None) -> RoundRecord:
+    return RoundRecord(
+        round_index=index,
+        phase_id=f"p{index}",
+        frame_id=index,
+        exposure_ms=1.0,
+        gate=_finished_gate(),
+        measured_score=score,
+        window_fraction=fraction,
     )
-    try:
-        assert page._run_mode() == "hold"
-        assert page._rounds_cap_label.text() == "运行轮数上限"
-        assert page._rounds.maximum() == 500
-        assert page._rounds.value() == 120
-        # 保持模式无人值守：逐轮确认控件不该出现。
-        assert page._accept_button.isHidden() is True
-        assert page._reject_button.isHidden() is True
-
-        config = _start_and_grab_config(app, page, monkeypatch)
-        assert config.mode == "hold"
-        assert config.candidate_policy == "auto"
-        assert config.hold_target_ccd_px == pytest.approx(5.0)
-    finally:
-        if page._thread is not None:
-            _stop_and_wait(app, page)
-        page.close()
-        app.processEvents()
 
 
-def test_switching_to_optimize_restores_the_confirm_flow(app, monkeypatch) -> None:
-    """切回逐轮优化：旧标签/旧轮数上限/人工确认控件都回来。"""
-    page = _make_page(
-        bench_factory=_Bench,
-        forward_factory=lambda xy: _Forward(xy.shape[:2]),
+def _finished_summary(*rounds: RoundRecord) -> LoopSummary:
+    scores = [r.measured_score for r in rounds if r.measured_score is not None]
+    return LoopSummary(
+        state=LoopState.STOPPED,
+        rounds=list(rounds),
+        best_score=min(scores) if scores else None,
+        reason="离线完成态用例",
     )
-    try:
-        _select_mode(page, "optimize")
-        assert page._rounds_cap_label.text() == "最大轮数"
-        assert page._rounds.maximum() == 200
-        assert page._rounds.value() == 8
-        assert page._accept_button.isHidden() is False
-        assert page._reject_button.isHidden() is False
-
-        config = _start_and_grab_config(app, page, monkeypatch)
-        assert config.mode == "optimize"
-        assert config.candidate_policy == "confirm"
-        # 跑起来后人工接受按钮可用（旧行为不变）。
-        assert page._accept_button.isEnabled() is True
-    finally:
-        if page._thread is not None:
-            _stop_and_wait(app, page)
-        page.close()
-        app.processEvents()
 
 
-def test_hold_position_tolerance_reaches_the_config(app, monkeypatch) -> None:
-    """「位置容差（CCD px）」控件必须一路传到 hold_target_ccd_px。"""
-    page = _make_page(
-        bench_factory=_Bench,
-        forward_factory=lambda xy: _Forward(xy.shape[:2]),
-    )
-    try:
-        page._hold_tolerance.setValue(3.5)
-        config = _start_and_grab_config(app, page, monkeypatch)
-        assert config.mode == "hold"
-        assert config.hold_target_ccd_px == pytest.approx(3.5)
-    finally:
-        if page._thread is not None:
-            _stop_and_wait(app, page)
-        page.close()
-        app.processEvents()
+def _probe_summary(tmp_path: Path, *, efficiency: float = 0.4) -> Path:
+    """衍射效率探针 summary.json 的最小可读形态（与诊断页同源字段）。
 
-
-def test_target_widgets_are_frozen_while_a_run_is_in_flight(app, monkeypatch) -> None:
-    """目标在本次运行中不变：中心与尺寸控件开跑后必须锁住。"""
-    page = _make_page(
-        bench_factory=_Bench,
-        forward_factory=lambda xy: _Forward(xy.shape[:2]),
-    )
-    try:
-        assert page._centre_x.isEnabled() is True
-        _start_and_grab_config(app, page, monkeypatch)
-        for widget in (
-            page._centre_x, page._centre_y, page._half_width, page._half_height,
-            page._span, page._mode_combo,
-        ):
-            assert widget.isEnabled() is False
-        _stop_and_wait(app, page)
-        assert page._centre_x.isEnabled() is True
-    finally:
-        if page._thread is not None:
-            _stop_and_wait(app, page)
-        page.close()
-        app.processEvents()
-
-
-def test_lock_events_drive_the_phase_line_and_a_visible_fault(app) -> None:
-    """收敛中 → 维持中 → 已冻结；冻结原因留在正文红色横幅里。"""
-    page = _make_page()
-    try:
-        page._on_event(
-            LoopEvent(
-                "lock",
-                payload={
-                    "round_index": 3,
-                    "lock_state": "converging",
-                    "action": "propose",
-                    "score": 0.42,
-                    "best_score": 0.40,
-                    "centroid_error_ccd_px": 6.0,
-                    "target_centroid_xy": [10.0, 10.0],
-                    "centroid_xy": [12.0, 11.0],
-                },
-            )
-        )
-        assert "收敛中" in page._phase_label.text()
-        assert "3/120" in page._phase_label.text()
-
-        page._on_event(
-            LoopEvent(
-                "lock",
-                payload={
-                    "round_index": 4,
-                    "lock_state": "maintaining",
-                    "action": "accept",
-                    "score": 0.41,
-                    "best_score": 0.41,
-                    "centroid_error_ccd_px": 0.8,
-                    "target_centroid_xy": [10.0, 10.0],
-                    "centroid_xy": [10.2, 10.1],
-                },
-            )
-        )
-        assert "维持中" in page._phase_label.text()
-        assert "4/120" in page._phase_label.text()
-
-        # 不认识的 kind 只应被忽略，不能把页面弄崩。
-        page._on_event(LoopEvent("mystery", payload={"x": 1}))
-
-        page._on_event(
-            LoopEvent(
-                "lock",
-                payload={
-                    "round_index": 5,
-                    "lock_state": "frozen",
-                    "action": "fault",
-                    "score": 0.30,
-                    "best_score": 0.41,
-                    "centroid_error_ccd_px": 7.5,
-                    "target_centroid_xy": [10.0, 10.0],
-                    "centroid_xy": [17.5, 10.0],
-                },
-            )
-        )
-        assert "已冻结" in page._phase_label.text()
-        assert page._fault_banner.isHidden() is False
-        assert "7.5" in page._fault_banner.text()
-        # 红色横幅来自内联样式：原因必须在正文可见，而不只在弹窗里。
-        assert "c0392b" in page._fault_banner.styleSheet()
-    finally:
-        page.close()
-        app.processEvents()
-
-
-def test_dynamic_page_requests_the_target_hold_page(app) -> None:
-    """开环动态页的按钮只发信号；切页由外壳负责。"""
-    from ao_shaping.gui.slm.dynamic_shaping_page import DynamicShapingPage
-
-    page = DynamicShapingPage()
-    hits: list[str] = []
-    page.request_target_hold.connect(lambda: hits.append("hold"))
-    try:
-        page._target_hold_button.click()
-        assert hits == ["hold"]
-    finally:
-        page.close()
-        page._pool.waitForDone(5000)
-        app.processEvents()
-
-
-# --------------------------------------------------------------------------- #
-# LockConfig 标定面板：预览、过期失效、显式应用与设备确认
-# --------------------------------------------------------------------------- #
-
-
-def test_lock_calibration_panel_preview_and_apply_gate(app) -> None:
-    page = _make_page()
-    xy = analysis_grid(_CENTRE, _SPAN)
-    try:
-        assert page._cal_apply.isChecked() is False
-        assert page._lock_config_for_run(xy) is None
-
-        page._cal_dark_mean.setValue(1.0)
-        page._cal_dark_sigma.setValue(4.0)
-        page._cal_score_sigma.setValue(0.04)
-        assert page.on_calibrate() is True
-        assert page._cal_recommended is not None
-        assert "饱和阈值" in page._cal_preview.text()
-        assert page._cal_recommended.min_peak_counts == pytest.approx(81.0)
-
-        # 任何输入变化都让建议值过期，不能把旧阈值悄悄用到新配置上。
-        page._cal_peak.setValue(300.0)
-        assert page._cal_recommended is None
-        assert "尚未计算" in page._cal_preview.text()
-
-        assert page.on_calibrate() is True
-        page._cal_apply.setChecked(True)
-        cfg = page._lock_config_for_run(xy)
-        assert cfg is page._cal_recommended
-        assert cfg is not None
-        assert cfg.max_centroid_error_px == pytest.approx(5.0 / 2.0)
-    finally:
-        page.close()
-
-
-def test_capture_calibration_requires_device_confirmation(app, monkeypatch) -> None:
-    calls: list[str] = []
-    page = _make_page(bench_factory=lambda: calls.append("bench"))
-    monkeypatch.setattr(
-        QMessageBox,
-        "question",
-        lambda *_args, **_kwargs: QMessageBox.StandardButton.No,
-    )
-    try:
-        page.on_capture_calibration()
-        assert calls == []
-        assert page._cal_thread is None
-        assert page._cal_capture_button.isEnabled()
-    finally:
-        page.close()
-
-
-def test_calibration_done_fills_inputs_and_refreshes_preview(app) -> None:
-    from ao_shaping.gui.slm.target_lock import CalibrationSample
-
-    page = _make_page()
-    try:
-        sample = CalibrationSample(
-            dark_mean=1.0,
-            dark_sigma=4.0,
-            peak_counts=220.0,
-            total_counts=12345.0,
-            saturated_fraction=0.02,
-            full_scale=255.0,
-            centroid_sigma_px=0.3,
-            score_sigma=0.04,
-            pixel_count=81,
-        )
-        page._on_calibration_done(sample)
-
-        assert page._cal_dark_sigma.value() == pytest.approx(4.0)
-        assert page._cal_saturated.value() == pytest.approx(2.0)
-        assert page._cal_recommended is not None
-        assert page._cal_thread is None
-        assert page._cal_capture_button.isEnabled()
-    finally:
-        page.close()
-
-
-def test_calibration_worker_stats_use_the_analysis_window(app) -> None:
-    """回归（run b 根因）：标定统计按分析窗口口径，不按整帧。
-
-    假 bench 给整幅 40×40 帧、窗口内是 60×目标 + 6 的实测形状；worker 必须
-    先 ``sample_on_grid`` 再统计：``pixel_count`` 是窗口元素数（5×5=25），
-    ``total_counts`` 是窗口帧和，而不是整帧铺回后的量。
+    2026-11-26 起效率定义为 ``η = E_blaze / F0``（F0 = 平相位 0 级窗口能量），
+    所以夹具必须同时给 ``lobe.energies`` 与 ``relative_efficiency``；只给
+    ``lobe.ratios`` 的旧夹具不再是真实探针 schema。
     """
-    from ao_shaping.gui.slm.closed_loop_shaping import sample_on_grid
-    from ao_shaping.gui.slm.closed_loop_shaping_page import _CalibrationThread
-    from ao_shaping.gui.slm.target_lock import calibrate_lock_thresholds
+    flat_zero = 1000.0
+    payload = {
+        "probe": "diffraction_efficiency",
+        "timestamp_utc": "2026-11-23T04:53:11.928665+00:00",
+        "config": {"gray_depth": 993},
+        "lobe": {
+            "energies": {
+                "zero": 500.0,
+                "plus_one": 0.0,
+                "minus_one": efficiency * flat_zero,
+            },
+            "ratios": {"zero": 1.0 - efficiency, "minus_one": efficiency},
+            "orders": {"blaze_order": "minus_one"},
+        },
+        "relative_efficiency": {
+            "baseline_zero_window_counts": flat_zero,
+            "blaze_order": "minus_one",
+            "blaze_energy_share": efficiency,
+        },
+    }
+    path = tmp_path / "summary.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
 
-    xy = analysis_grid(_CENTRE, _SPAN)
-    target = _target()
-    bench = _Bench()
-    thread = _CalibrationThread(bench, xy=xy, target=target, frame_count=3, grid_size=8)
-    samples: list[object] = []
-    thread.signals.done.connect(samples.append)
-    thread.run()  # 直接驱动线程体：不进事件循环也能拿到信号
 
-    assert len(samples) == 1
-    sample = samples[0]
-    grid_pixels = int(xy.shape[0]) * int(xy.shape[1])
-    assert sample.pixel_count == grid_pixels  # 5×5 窗口，不是 40×40 整帧
-    expected_total = float(sample_on_grid(_good_frame(), xy).sum())
-    assert sample.total_counts == pytest.approx(expected_total)
-    # 窗口口径下 min_total_counts 是窗口 total 的 2%，远低于窗口帧和。
-    cfg = calibrate_lock_thresholds(
-        sample, position_tolerance_ccd_px=5.0, grid_spacing_px=2.0
+def test_finished_shows_utilization_and_relative_to_slm(app, tmp_path) -> None:
+    """给了参照：结果区报利用率、来源轮次、一级衍射效率与相对比值。"""
+    page = _make_page()
+    page._efficiency_ref_edit.setText(str(_probe_summary(tmp_path, efficiency=0.4)))
+    summary = _finished_summary(
+        _finished_round(0, 0.90, 0.30),
+        _finished_round(1, 0.12, 0.30),
     )
-    assert cfg.min_total_counts == pytest.approx(max(0.02 * expected_total, 1.0))
-    assert cfg.min_total_counts < 0.5 * expected_total
-    assert sample.peak_counts > sample.dark_mean
-    assert bench.closed is True
+    try:
+        page._on_finished(summary)
+        assert page._eff_utilization_value.text() == "30.0%"
+        # best_score 对应第 1 轮：利用率取的就是那一轮已落账的窗口占比。
+        assert page._eff_round_value.text() == "第 1 轮"
+        assert page._eff_slm_value.text() == "40.0%"
+        assert page._eff_relative_value.text() == "75.0%"
+        # 参照出处要留在卡片上：闪耀级、灰度、采集时间都能对上那份探针结果。
+        status = page._eff_status_label.text()
+        assert "minus_one" in status
+        assert "993" in status
+        log = page._log.toPlainText()
+        assert "30.0%" in log
+        assert "75.0%" in log
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_finished_without_reference_reports_utilization_only(app) -> None:
+    """参照留空：只报能量利用率，不编造对比值。"""
+    page = _make_page()
+    try:
+        page._on_finished(_finished_summary(_finished_round(0, 0.20, 0.25)))
+        assert page._eff_utilization_value.text() == "25.0%"
+        assert page._eff_slm_value.text() == "未提供参照"
+        assert page._eff_relative_value.text() == "—"
+        assert "未提供 SLM 衍射效率参照" in page._eff_status_label.text()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_finished_survives_unreadable_reference(app, tmp_path) -> None:
+    """参照文件坏掉：不抛异常、不阻断完成流程，仍报利用率并注明原因。"""
+    broken = tmp_path / "summary.json"
+    broken.write_text("{ not json", encoding="utf-8")
+    page = _make_page()
+    page._efficiency_ref_edit.setText(str(broken))
+    try:
+        page._on_finished(_finished_summary(_finished_round(0, 0.20, 0.25)))
+        assert page._eff_utilization_value.text() == "25.0%"
+        assert page._eff_slm_value.text() == "—"
+        assert page._eff_relative_value.text() == "—"
+        assert "SLM 衍射效率参照读取失败" in page._eff_status_label.text()
+        assert "SLM 衍射效率参照读取失败" in page._log.toPlainText()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_finished_reports_missing_reference_fields(app, tmp_path) -> None:
+    """结构不对（缺 lobe）也算参照失败：点名缺的字段，利用率照报。"""
+    payload = {"probe": "diffraction_efficiency", "config": {"gray_depth": 993}}
+    path = tmp_path / "summary.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    page = _make_page()
+    page._efficiency_ref_edit.setText(str(path))
+    try:
+        page._on_finished(_finished_summary(_finished_round(0, 0.20, 0.25)))
+        assert page._eff_utilization_value.text() == "25.0%"
+        status = page._eff_status_label.text()
+        assert "SLM 衍射效率参照读取失败" in status
+        assert "lobe" in status
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_finished_without_valid_round_says_so(app, tmp_path) -> None:
+    """没有带窗口占比的轮次时明确说「未计算」，不给 0% 这种假数字。"""
+    page = _make_page()
+    page._efficiency_ref_edit.setText(str(_probe_summary(tmp_path)))
+    try:
+        page._on_finished(_finished_summary())
+        assert "无有效轮次" in page._eff_utilization_value.text()
+        assert page._eff_relative_value.text() == "—"
+        assert "无有效轮次" in page._log.toPlainText()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_finished_refreshes_instead_of_stacking_previous_numbers(app, tmp_path) -> None:
+    """同一页连跑两场：结果区被重写，不残留上一场的对比数字。"""
+    page = _make_page()
+    page._efficiency_ref_edit.setText(str(_probe_summary(tmp_path, efficiency=0.4)))
+    try:
+        page._on_finished(_finished_summary(_finished_round(0, 0.10, 0.50)))
+        assert page._eff_relative_value.text() == "125.0%"
+
+        page._efficiency_ref_edit.clear()
+        page._on_finished(_finished_summary(_finished_round(0, 0.10, 0.20)))
+        assert page._eff_utilization_value.text() == "20.0%"
+        assert page._eff_relative_value.text() == "—"
+        assert "125.0%" not in page._eff_relative_value.text()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_start_clears_the_previous_result(app) -> None:
+    """换一场闭环时结果区先清空，不会在开跑期间挂着上一场的数字。"""
+    page = _make_page()
+    try:
+        page._on_finished(_finished_summary(_finished_round(0, 0.10, 0.50)))
+        assert page._eff_utilization_value.text() == "50.0%"
+        page._clear_rounds()
+        assert page._eff_utilization_value.text() == "—"
+        assert page._eff_relative_value.text() == "—"
+    finally:
+        page.close()
+        app.processEvents()

@@ -1,6 +1,7 @@
 # 整形效率与衍射效率匹配性实验计划（2026-11-21）
 
 > 状态：**采集前预注册草案；尚未授权设备占用**。
+> 状态（2026-11-23 追记）：**已采集并已判读**——verdict = `undeterminable`（三越界门同时触发），结果见 §9。上一行的采集前状态保留为历史记录，不回改。
 > 目的：锁定“当前光路下的远场整形，对无法被 SLM 调制的 0 级作分母修正后的利用能量效率”与“同光路衍射效率”是否匹配。
 > 本文不改动代码、不写标定文件、不判定控制/迁移学习是否解禁。任何 `--execute`、实验与设备窗口均需用户当次明确批准。
 
@@ -203,3 +204,46 @@
 - 采集窗口预注册写在 `docs/dev/hw_window_20261123_efficiency_match_prereg.md`，其 §4.2 与本节一致。
 - 本修订在采集前完成，不使用任何采集数据选择或调整；采集后不得再依据实测结果回改本节。
 - 本回填不授权设备占用、不写标定、不判定控制/迁移学习解禁。
+
+## 9. 2026-11-23 采集后结果回填（只记结果，不回改设计）
+
+> 本节是**采集之后**的回填，与 §8（采集前修订）分属两个时点。§8 与正文判据逐字未改；本节不改阈值、不改口径，也不授权任何新窗口。
+
+### 9.1 前置门与采集
+
+- 光路有效性门：首次 `probe_optical_path_validity.py --session efficiency_match_20261123`（05:00Z）verdict=`low_snr`（0.05 ms 平场 0 级达 4095）；用户降激光功率后 `..._ladder2`（05:05Z）verdict=`ok`，可用曝光 0.02–0.06 ms、噪声底 20.9 counts。曝光在采集前由 0.05 ms 冻结为 **0.04 ms**（峰值 2462 counts、60% 满量程），暗帧取相机库 `dark-exp-0.04ms.npz`。
+- 采集：`python scripts/slm/efficiency_match_capture_20261123.py --execute --out data/debug/efficiency_match/20261123_050735Z --exposure-ms 0.04` → `EXIT=0`，16 帧全采，13:07:35–13:09:00（本地），设备与锁正常释放。
+- 分析：`python scripts/slm/efficiency_match_analyze_20261123.py --dir data/debug/efficiency_match/20261123_050735Z`。
+
+### 9.2 判读结果（verdict = `undeterminable`）
+
+| 量 | 实测 | 说明 |
+|---|---|---|
+| verdict | **`undeterminable`** | 预注册不可判定门优先于匹配判定 |
+| 触发门 | `energy_out_of_range` / `group_sd` / `drift_rounds` | 三门同时触发 |
+| mean(d) = η_s − η_d | **−0.6667**，CI95 [−0.7068, −0.6388] | 区间不含 0，但方向与预期相反 |
+| η_s 逐帧 | **−0.1025 … −0.1830** | S < S0，整形帧落在分母以下 |
+| η_d | 0.5302 … 0.5528 | 与历史衍射效率同量级 |
+| 组内离散 | η_s sd 0.0552 / η_d sd 0.0106 | 超预注册离散门 |
+| S/F0 | **0.79–1.10** | 落在「越界」带（正常应 <1 且远小于 1） |
+| F0 / S0 | 649699.2 / 631990.1 | 同轮同曝光 |
+| 漂移轮 | **4 > 1** | 相邻 flat 质心位移最大 3.12 px；F0 相对变化 4.5–9.4% |
+| blaze 泄漏 gm1/g1 | 0.8587 | 仅诊断，不参与门控 |
+| 饱和 / 暗帧 | 无饱和 / 同曝光暗帧存在 | 两项硬前置满足 |
+
+### 9.3 口径缺陷诊断与后续（不改本次结论）
+
+- **F0 与 S0 的积分域不一致**：F0 用圆盘窗、S 用方窗，同一物理通量在两套积分子域下不可比，直接后果是 S/F0 越过 1。故本轮**不能**把 η_s 的负值解读为「整形劣于零级」，只能说该口径下不可判定。
+- 交叉复核：`scripts/slm/f0s0_square_share_scan_20261123.py --analyze-dir data/debug/efficiency_match/20261123_050735Z`（`EXIT=0`）同判 `undeterminable/efficiency_out_of_bounds`，两脚本口径一致；该复核脚本另有 >5% 漂移门，6 帧 flat 中 4 帧被剔除，进一步坐实漂移问题。
+- 后续窗口须先做：①统一 F0/S0 积分域（同一方窗同一像素集合）；②把漂移门收紧到 ≤5% 或引入 ABBA 对消；③重测前不得改本文件判据。
+- 输出目录差异：正文 §5 写的 `data/shaping_efficiency_match/<UTC>` 与本次实际 `data/debug/efficiency_match/20261123_050735Z` 不同，属实现落点变更，不影响判据。
+
+### 9.4 明确不做
+
+- 不写 LUT / 不写几何标定、不更新效率基线、不解禁控制或迁移学习、不改 #234/#236 双门。
+- 不把本轮的 η_s 负值或 F0/S0 越界当作物理结论外推；报告级对照只在同口径同曝光内成立。
+
+证据：`data/debug/efficiency_match/20261123_050735Z/{EM_REPORT.md,analysis.json,summary.json,journal.jsonl,config.json,release.json,released.json}`、
+`data/diffraction_efficiency/probe_real_20261123_gate/summary.json`、
+`docs/dev/hw_window_20261123_efficiency_match_prereg.md` §8、
+`docs/dev/agent_notes_20261123.md` §1/§4、`report/shape_trials/experiment_summary_20261123.md`。

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -45,7 +46,10 @@ from ao_shaping.gui.slm.continuous_shaping import (
     Stage,
     TrajectoryPlan,
     build_target,
+    check_target_against_psf,
     frame_thumbnail,
+    predict_psf_fwhm,
+    psf_probe_grid,
 )
 from ao_shaping.gui.slm.continuous_shaping_bench import SessionHardwareBench
 
@@ -137,6 +141,30 @@ class _MockForward:
         return 0.5 + 0.5 * torch.tanh(float(self._bench.gain) * tensor)
 
 
+def _gaussian_psf_forward(
+    fwhm_samples: float, *, grid: int = 32, background: float = 0.0
+):
+    """零相位 PSF = 已知 FWHM 的高斯（单位：分析网格采样点）。
+
+    提供 ``params.grid_size`` 让预检真的跑起来；``background`` 用来验证预检
+    先减偏置再量半高宽（常数平台不该改变 FWHM）。
+    """
+
+    class _Forward:
+        params = SimpleNamespace(grid_size=grid, background=background, bias_counts=0.0)
+        device = None
+
+        def predict(self, phase, exposure_ms=None):
+            import torch
+
+            axis = np.arange(grid, dtype=np.float64) - (grid - 1) / 2.0
+            sigma = fwhm_samples / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+            surface = np.exp(-(axis[None, :] ** 2 + axis[:, None] ** 2) / (2.0 * sigma**2))
+            return torch.as_tensor((surface + background).astype(np.float32))[None]
+
+    return _Forward()
+
+
 class _Harness:
     """把 session 的等待全部换成即时回调，便于脚本化"用户动作"。"""
 
@@ -150,6 +178,7 @@ class _Harness:
         start_phase: np.ndarray | None = None,
         state_provider=None,
         candidate_policy: str = "auto",
+        allow_target_below_psf: bool = False,
         tmp_path=None,
     ) -> None:
         self.bench = bench if bench is not None else _MockBench()
@@ -168,6 +197,7 @@ class _Harness:
             start_phase=np.zeros((_GRID, _GRID)) if start_phase is None else start_phase,
             forward=_MockForward(self.bench) if forward is ... else forward,
             candidate_policy=candidate_policy,
+            allow_target_below_psf=allow_target_below_psf,
             state_provider=state_provider,
             sleep=self._sleep,
             on_event=self._emit,
@@ -285,6 +315,196 @@ def test_build_target_rejects_bad_inputs() -> None:
         build_target(_xy(), _COLUMN, soften_edge_px=-1.0)
     with pytest.raises(ValueError):
         build_target(_xy(), RectangleSpec(10.0, 10.0, -1.0, 1.0))
+
+
+def test_psf_fwhm_is_measured_in_camera_pixels() -> None:
+    """FWHM 必须乘上分析网格步长（2 px），否则在采样点数上低估一半。"""
+    forward = _gaussian_psf_forward(4.0)  # 4 个采样点 × 2 px = 8 px
+    psf = predict_psf_fwhm(forward)
+
+    assert psf["step_px"] == pytest.approx(2.0)
+    assert psf["fwhm_px"] == pytest.approx(8.0, abs=0.35)
+    assert psf["fwhm_px_x"] == pytest.approx(psf["fwhm_px_y"], abs=0.2)
+    assert psf["censored"] is False
+
+
+def test_psf_fwhm_ignores_a_flat_forward_bias() -> None:
+    """常数平台只抬高整条剖面，半高宽不变；不减偏置则 FWHM 被压窄。"""
+    plain = predict_psf_fwhm(_gaussian_psf_forward(4.0))
+    biased = predict_psf_fwhm(_gaussian_psf_forward(4.0, background=500.0))
+
+    assert biased["bias"] == pytest.approx(500.0)
+    assert biased["fwhm_px"] == pytest.approx(plain["fwhm_px"], abs=1e-9)
+
+
+def test_target_below_psf_is_rejected_with_the_numbers() -> None:
+    psf = predict_psf_fwhm(_gaussian_psf_forward(4.0))  # FWHM 8 px
+    tiny = RectangleSpec(10.0, 10.0, 1.0, 1.0)  # 2 px 边长 < 0.5 × 8 px
+    reason = check_target_against_psf(tiny, psf)
+
+    assert reason is not None
+    assert "PSF FWHM 8.00 px" in reason
+    assert "2.00 px" in reason
+    assert check_target_against_psf(RectangleSpec(10.0, 10.0, 2.5, 2.5), psf) is None
+
+
+def test_session_refuses_a_target_below_the_psf_before_opening_the_bench(tmp_path) -> None:
+    """预检必须在 ``bench.open()`` 之前完成：不合格就退出，不占设备。"""
+    plan = TrajectoryPlan(waypoints=(_COLUMN, _COLUMN))
+    harness = _Harness(plan, forward=_gaussian_psf_forward(4.0), tmp_path=tmp_path)
+    summary = harness.session.run()
+
+    assert summary.state == "fault"
+    assert "PSF 预检拒绝启动" in summary.reason
+    assert harness.bench.open_calls == 0
+    assert harness.bench.phase_count == 0
+    assert harness.bench.frame_count == 0
+
+
+def test_allow_target_below_psf_override_is_recorded(tmp_path) -> None:
+    """显式放行时不许静默：PSF 与放行标志都要落进 session_started 与 config。"""
+    plan = TrajectoryPlan(waypoints=(_COLUMN, _COLUMN))
+    harness = _Harness(
+        plan,
+        forward=_gaussian_psf_forward(4.0),
+        allow_target_below_psf=True,
+        tmp_path=tmp_path,
+    )
+    harness.on_event = lambda event: (
+        harness.session.request_stop() if event.kind == "session_started" else None
+    )
+    summary = harness.session.run()
+
+    started = harness.payloads("session_started")[0]
+    assert started["allow_target_below_psf"] is True
+    assert started["psf"]["fwhm_px"] == pytest.approx(8.0, abs=0.4)
+    assert summary.state == "stopped"  # 放行后照常启动，不是 fault
+
+
+def test_session_records_the_psf_when_target_is_resolvable(tmp_path) -> None:
+    plan = TrajectoryPlan(waypoints=(_col_big(), _col_big()))
+    harness = _Harness(plan, forward=_gaussian_psf_forward(4.0), tmp_path=tmp_path)
+    harness.on_event = lambda event: (
+        harness.session.request_stop() if event.kind == "session_started" else None
+    )
+    harness.session.run()
+
+    started = harness.payloads("session_started")[0]
+    # 8 px FWHM 的 PSF；4 px 半宽目标（8 px 边长）落在 0.5×FWHM 之外，应放行。
+    assert started["psf"]["fwhm_px"] == pytest.approx(8.0, abs=0.4)
+    assert started["allow_target_below_psf"] is False
+
+
+def _col_big() -> RectangleSpec:
+    return RectangleSpec(centre_x=10.0, centre_y=10.0, half_width=4.0, half_height=4.0)
+
+
+def test_psf_probe_grid_is_one_pixel_around_the_centre() -> None:
+    grid = psf_probe_grid((10.0, 12.0), span_px=2.0, step_px=1.0)
+
+    assert grid.shape == (5, 5, 2)
+    assert grid.dtype == np.float64
+    assert grid[0, 0].tolist() == [8.0, 10.0]
+    assert grid[2, 2].tolist() == [10.0, 12.0]
+    assert grid[0, 1, 0] - grid[0, 0, 0] == pytest.approx(1.0)
+
+
+def test_psf_probe_grid_defaults_cover_plus_minus_32_px() -> None:
+    grid = psf_probe_grid((10.0, 10.0))
+
+    assert grid.shape == (65, 65, 2)
+    assert grid[0, 0, 0] == pytest.approx(-22.0)
+    assert grid[-1, -1, 1] == pytest.approx(42.0)
+
+
+def test_psf_probe_grid_rejects_non_positive_extent() -> None:
+    with pytest.raises(ValueError):
+        psf_probe_grid((0.0, 0.0), span_px=0.0)
+    with pytest.raises(ValueError):
+        psf_probe_grid((0.0, 0.0), step_px=0.0)
+
+
+def test_psf_fwhm_is_under_reported_on_a_coarse_censoring_grid() -> None:
+    """粗网格把半高交点截在窗口外：同一个 PSF 报得更窄（4.17 vs 10.76 px 的机理）。"""
+    coarse = predict_psf_fwhm(_gaussian_psf_forward(9.0, grid=5), step_px=2.0)
+    fine = predict_psf_fwhm(_gaussian_psf_forward(18.0, grid=33), step_px=1.0)
+
+    assert coarse["censored"] is True
+    assert fine["censored"] is False
+    assert fine["probed_points"] == (33, 33)
+    assert fine["fwhm_px"] == pytest.approx(18.0, abs=1.0)
+    assert coarse["fwhm_px"] < fine["fwhm_px"]
+
+
+class _ProbeAwareForward:
+    """可按 ``type(self)(params, xy, device=...)`` 重建的假 forward（PSF 按相机坐标给）。"""
+
+    instances: list[_ProbeAwareForward] = []
+
+    def __init__(self, params, camera_xy, *, device=None) -> None:
+        self.params = params
+        self.camera_xy = np.asarray(camera_xy, dtype=np.float64)
+        self.device = device
+        _ProbeAwareForward.instances.append(self)
+
+    @staticmethod
+    def make(*, fwhm_px: float = 10.76, grid: int = 32) -> "_ProbeAwareForward":
+        params = SimpleNamespace(
+            grid_size=grid,
+            background=0.0,
+            bias_counts=0.0,
+            origin_xy=(10.0, 10.0),
+            fwhm_px=float(fwhm_px),
+        )
+        return _ProbeAwareForward(params, analysis_grid((10.0, 10.0), _SPAN))
+
+    def predict(self, phase, exposure_ms=None):
+        import torch
+
+        xy = self.camera_xy
+        sigma = float(self.params.fwhm_px) / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+        centre_x = float(xy[..., 0].mean())
+        centre_y = float(xy[..., 1].mean())
+        surface = np.exp(
+            -((xy[..., 0] - centre_x) ** 2 + (xy[..., 1] - centre_y) ** 2) / (2.0 * sigma**2)
+        )
+        return torch.as_tensor(surface.astype(np.float32))[None]
+
+
+def test_psf_preflight_uses_a_one_pixel_probe_grid(tmp_path) -> None:
+    """会话网格 2 px 时半高交点会出窗；预检必须换 1 px 探针网格重量。"""
+    _ProbeAwareForward.instances.clear()
+    plan = TrajectoryPlan(waypoints=(_col_big(), _col_big()))
+    harness = _Harness(plan, forward=_ProbeAwareForward.make(), tmp_path=tmp_path)
+    harness.on_event = lambda event: (
+        harness.session.request_stop() if event.kind == "session_started" else None
+    )
+    summary = harness.session.run()
+
+    started = harness.payloads("session_started")[0]
+    assert started["psf"]["step_px"] == pytest.approx(1.0)
+    assert started["psf"]["probed_points"] == (65, 65)
+    assert started["psf"]["censored"] is False
+    assert started["psf"]["fwhm_px"] == pytest.approx(10.76, abs=0.6)
+    assert summary.state == "stopped"
+
+    probe = _ProbeAwareForward.instances[-1]
+    assert probe.camera_xy.shape == (65, 65, 2)
+
+
+def test_psf_preflight_rejects_a_target_below_the_probed_psf(tmp_path) -> None:
+    _ProbeAwareForward.instances.clear()
+    plan = TrajectoryPlan(
+        waypoints=(RectangleSpec(10.0, 10.0, 2.0, 2.0), RectangleSpec(10.0, 10.0, 2.0, 2.0))
+    )
+    harness = _Harness(plan, forward=_ProbeAwareForward.make(), tmp_path=tmp_path)
+    summary = harness.session.run()
+
+    assert summary.state == "fault"
+    assert "PSF 预检拒绝启动" in summary.reason
+    assert "4.00 px" in summary.reason
+    assert "PSF FWHM" in summary.reason
+    assert harness.bench.open_calls == 0
 
 
 def test_frame_thumbnail_is_display_only_uint8() -> None:
@@ -793,6 +1013,48 @@ def test_hardware_bench_state_without_probe_is_unavailable() -> None:
     assert state["temperature_c"] == pytest.approx([25.0, 26.0])
 
 
+def test_policy_defaults_follow_the_contract() -> None:
+    """契约 §2/§10：边缘软化默认 1 px，cv_field 下限默认 0.05。"""
+    policy = AcceptancePolicy()
+    assert policy.soften_edge_px == pytest.approx(1.0)
+    assert policy.min_cv_field == pytest.approx(0.05)
+    payload = policy.as_dict()
+    assert payload["soften_edge_px"] == pytest.approx(1.0)
+    assert payload["min_cv_field"] == pytest.approx(0.05)
+
+
+def test_acceptance_requires_cv_field_above_the_floor(tmp_path) -> None:
+    """平场 CV ≈ 1e-5 会骗过 corr/l2；AND 判据必须再查 ``cv_field``。"""
+    policy = AcceptancePolicy(min_cv_field=0.05)
+    plan = TrajectoryPlan(waypoints=(_COLUMN, _COLUMN))
+    harness = _Harness(plan, policy=policy, tmp_path=tmp_path)
+    session = harness.session
+
+    assert session._meets_policy(
+        {"relative_l2": 0.2, "correlation": 0.99, "cv_field": 1e-5}
+    ) is False
+    assert session._meets_policy(
+        {"relative_l2": 0.2, "correlation": 0.99, "cv_field": 0.2}
+    ) is True
+    # 缺字段一律不算达标（不能让旧记录"默认通过"）。
+    assert session._meets_policy({"relative_l2": 0.2, "correlation": 0.99}) is False
+
+
+def test_session_shares_rejected_candidate_hashes_across_runners(tmp_path) -> None:
+    """去重表必须跨路径点共享，否则换个路径点又从零开始重复下发。"""
+    plan = TrajectoryPlan(waypoints=(_COLUMN, _COLUMN))
+    harness = _Harness(plan, tmp_path=tmp_path)
+    target = build_target(_xy(), _COLUMN, soften_edge_px=harness.policy.soften_edge_px)
+
+    first = harness.session._new_runner(target, np.zeros((_GRID, _GRID)))
+    second = harness.session._new_runner(target, np.zeros((_GRID, _GRID)))
+
+    assert first.config.reject_duplicate_candidates is True
+    assert first.config.max_consecutive_duplicate_candidates == 3
+    assert first.config.rejected_candidate_hashes is harness.session._rejected_candidate_hashes
+    assert second.config.rejected_candidate_hashes is first.config.rejected_candidate_hashes
+
+
 def test_policy_rejects_nonsense() -> None:
     with pytest.raises(ValueError):
         AcceptancePolicy(max_relative_l2=-0.1)
@@ -804,6 +1066,8 @@ def test_policy_rejects_nonsense() -> None:
         AcceptancePolicy(max_rounds_per_waypoint=0)
     with pytest.raises(ValueError):
         AcceptancePolicy(soften_edge_px=-2.0)
+    with pytest.raises(ValueError):
+        AcceptancePolicy(min_cv_field=-0.1)
 
 
 def test_session_rejects_bad_construction(tmp_path) -> None:

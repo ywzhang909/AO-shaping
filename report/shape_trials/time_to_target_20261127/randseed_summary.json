@@ -1,0 +1,30 @@
+{
+  "runs": [
+    {
+      "arm": "random_seed_r1",
+      "mode": "model",
+      "frames": 5,
+      "settle_s": 0.4,
+      "exposure_ms": 0.08,
+      "check_every": 10,
+      "checkpoint": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\slm_transfer\\multishape_nogs_20261104\\p20261104\\model640\\frozen_parameters.json",
+      "phase_rms_cap": 0.5,
+      "side": 61.032,
+      "blocks": 11,
+      "min_measured_cv": 1.595141,
+      "final_model_cv": 0.042806,
+      "peak_dn": 1298,
+      "max_saturated_px": 0,
+      "stop_reason": "stall_5_blocks_no_0.005_improve",
+      "seconds": 47.1375,
+      "reach_历史中位CV_block": 10,
+      "reach_历史中位CV_s": 6.9452,
+      "reach_历史最佳CV_block": null,
+      "reach_历史最佳CV_s": null,
+      "reach_接收阈值CV_block": null,
+      "reach_接收阈值CV_s": null,
+      "label": "r1",
+      "random_seed_rms": "random_rms_1.5"
+    }
+  ]
+}

@@ -246,7 +246,8 @@ CLI (src/ao_shaping/main.py)
 ## CLI 命令总览
 
 统一入口 `main.py`（Click-based），目前注册 **21 个顶层命令**；所有 runner 位于
-`src/ao_shaping/runners/`，可绕过 `main.py` 以 `python -m` 直接运行。
+`src/ao_shaping/runners/`，除 `slm-turb-shaping`（`turb_shaping_runner.py` 无 `__main__` 入口）外
+都可绕过 `main.py` 以 `python -m` 直接运行。
 
 ```bash
 python src/ao_shaping/main.py [OPTIONS] COMMAND [ARGS]...

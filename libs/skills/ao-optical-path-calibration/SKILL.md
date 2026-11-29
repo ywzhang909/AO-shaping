@@ -19,19 +19,7 @@ description: "Optical-path probing and device calibration for AO-shaping hardwar
 - 占用 SLM / 相机 / 激光前后，都要在回复中报告：占用了什么、做了什么、何时释放、是否正常关闭（`docs/dev/hardware_discipline.md`）。
 - 设备被占用时，不要并行启动第二个占用同一设备的进程；带 `--wait-until-idle` 的脚本可以用。
 - **DVI 模式打开 SLM 会挂起**，挂起后内存模式打开也可能挂。恢复方式是**给 SLM 控制器断电重启**，软件无法恢复（`report/fouriergsnet_pipeline/TODO.md:35, :71, :142`）。
-- 背对背 open/close SLM 会触发驱动板假死（memory 中已记录）：从上次 `close()` 或异常退出/被 kill 的时刻算起，下一次 `open()` 前至少间隔 **200 s**。启动前按**实际剩余冷却**等待，不要无条件写死 `Start-Sleep 210`；只有无法确认上次退出时刻时才用 210 s（200 s + 10 s 余量）兜底。`Start-Sleep` 只是启动前等待，不占设备，也不是采集耗时：
-
-  ```powershell
-  # 从日志“成功关闭SLM #1”或进程退出时刻取本机时间；异常退出后重新计时
-  $lastSlmExit = [datetime]('<yyyy-MM-dd HH:mm:ss>')  # 填入上次 close/kill 的本机时间；不填会报错，避免误用旧值
-  $remaining = [Math]::Max(0, [int](210 - ([datetime]::Now - $lastSlmExit).TotalSeconds))
-  if ($remaining -gt 0) {
-      Write-Host "SLM 冷却剩余 $remaining s"
-      Start-Sleep -Seconds $remaining
-  }
-  ```
-
-  只有 `$remaining -eq 0` 且设备锁空闲、无硬件进程时才启动下一段；中途 kill/断电会产生新的异常退出，后续从该时刻重新计时。
+- 背对背 open/close SLM 会触发驱动板假死（memory 中已记录），两次开关之间要间隔一个 settle 时长。
 - **CCD 不做物理开窗**：实验期间保持全幅采集，需要缩小分析范围时只在后处理做算法裁切。物理开窗一旦设错，原始数据就丢了全幅上下文，无法从记录里复盘当时到底裁掉了什么（memory 中已记录此类教训）。
 - **未加倾斜 / 离焦相位时轻微过曝采集**：SLM 只做整形相位、不叠加倾斜或离焦相位时，0 级光斑未被分离，强度远强于被整形的图案，CCD 上可能完全看不清整形图样。此时应**轻微过曝采集**，让整形图案的弱峰可见；这是采集策略上的例外，与 Step 4「正常采集不超量程」的判据区分开，记录中要注明本次采用了过曝采集。
 
@@ -107,30 +95,12 @@ description: "Optical-path probing and device calibration for AO-shaping hardwar
 - 写入明显的图样（如半幅 ramp 或棋盘），由相机确认图样变化。若相机帧无变化，判定为"面板未调制"，**不得继续**（对应静默回落故障）。
 - 灰度指令需覆盖 0 与 2π 附近，确认 `two_pi_grayscale` 与当前波长一致。
 
-> 若启用复用门，先按 Step 3a 判一致性；不满足或复用失败再执行本 Step 的完整扫描。
-
 ### Step 3 — 光路有效
 - 使用 `scripts/slm/probe_optical_path_validity.py` 扫描曝光梯度与离焦量。
   - 默认曝光梯度：`0.05, 0.2, 1, 2, 5, 10, 20, 50` ms；离焦幅度 `0, 0.5, 1.0, −1.0`。
   - 判定状态：`ok` / `low_snr` / `weak_path` / `no_response`。退出码 0 表示 ok，非 0 表示其余状态。
   - 输出：每步 npz、`optical_path_probe.json`、`.png`，位于 `data/debug/optical_path_probe/`。
 - 只有 `ok` 才继续。`low_snr` 时调大曝光，但要回看饱和（Step 4）。
-
-### Step 3a — 光路复用门（可选启用，仅省全阶梯）
-- 目的：同一会话内已有一次 `verdict=ok` 的探针记录时，先判「当前光路是否仍与记录一致」；一致则跳过 Step 3 的 8 档曝光 + 4 档离焦全阶梯。
-- 判据：沿用 `ao_shaping.tools.slm.transfer.optical_probe` 的 `same_path()` / `compare_flat_frames()`——零点 ±5 px 或平场形状相似度 NCC ≥ 0.90（实测：同光路 0.94–0.99、换光路 0.70–0.83）+ 二阶矩三轴、零点漂移 ≤ 40 px、曝光区间 ±1.5×、相机格式+位深。受支持的单色格式（MONO8 / MONO12 / MONO16）允许跨位深比较：两帧先按各自**有效满量程**（255 / 4095 / 65535，12 bit 装在 uint16 容器里仍取 4095）归一到 0–1 后再比形状；格式与位深必须自洽，未知格式、缺位深、格式位深矛盾一律 fail-closed 并回退完整阶梯。相对参照改变位深必须在结果里记录双方格式、位深、满量程和归一化方式，不得只看原始 counts。驱动板 ID 不在 `assess_reuse()` 里，单独按第 3 条核对。
-- 启用前提（全部满足）：
-  1. 有最近一次 `verdict=ok` 的 `optical_path_record.json` + `optical_path_probe.json` + 对应平场参照帧；
-  2. **本次会话仍开设备拍一帧当前平场**（不能拿存储平场跟自己比，否则判据无意义）；
-  3. `Santec.require_drive_board()` 读到与记录一致的驱动板 ID（防选板 ID 静默回落）。
-- 判一致 → 复用通过，跳过全阶梯；**但仍保留**：
-  - `require_drive_board()`（第 3 条已做）；
-  - **单曝光饱和校验**：用记录候选曝光拍 1 帧，峰值 ≤ 0.7×满量程且 0 像素饱和（红线 #2 的现场口径降级，不是抄旧数字）；
-  - 当天 fresnel 补偿 / 2π 灰度记录（焦面与灰度每天不同，仍须现场取）。
-  - 记录 `reuse_gate=passed` + 参照记录路径。
-- 判不一致 / 缺记录 / 任一步失败 → 走完整 Step 3–4，行为不变。
-- 执行入口：`python scripts/slm/optical_path_reuse_gate.py --out-root data/debug/optical_path_probe --run-dir <本次会话目录> --wait-until-idle <秒>`；结果写 `<run-dir>/optical_path_reuse_gate.json`（schema `optical_path_reuse_gate/1`）：`reuse_gate=passed` 退出码 0，`reuse_gate=failed` 退出码 3（调用方必须改跑完整 Step 3–4）。缺记录 / 参照非当天 / 驱动板 ID 不符 / 饱和校验失败 / 任一异常一律 fail-closed；结果里的 `fresnel_manual_required=true` 表示当天 D 仍须按标准记录手工补录。
-- 边界：复用门**只省检查阶梯**，不省「设备在线 / SLM 调制 / 焦面」确认；不得把「旧诊断数据有效」当作「本次光路有效」。
 
 ### Step 4 — 曝光不超量程
 - 以**峰值计数**为准，不以曝光时间为准。
@@ -246,7 +216,7 @@ description: "Optical-path probing and device calibration for AO-shaping hardwar
 ## 5. 红线
 
 1. 驱动板必须应答，不得在选板 ID 回落下继续实验。
-2. 曝光必须按峰值判据现场确定；不得沿用历史曝光值；且必须在"峰值 ≤ 0.7 满量程"的档里取最亮，不得贴饱和线（Step 4）。Step 3a 复用门通过时，现场判据降级为「单曝光饱和校验」（用记录候选曝光拍 1 帧，峰值 ≤ 0.7×满量程且 0 饱和像素），**不得跳过该校验直接沿用旧值**。
+2. 曝光必须按峰值判据现场确定；不得沿用历史曝光值；且必须在"峰值 ≤ 0.7 满量程"的档里取最亮，不得贴饱和线（Step 4）。
 3. 零级未被抑制时，不得把光阑关闭下的结果当作零级已抑制。
 4. DVI 模式不得用于打开 SLM；死机只能断电。
 5. 所有数值必须来自当天的记录或源码，不得凭记忆填写。

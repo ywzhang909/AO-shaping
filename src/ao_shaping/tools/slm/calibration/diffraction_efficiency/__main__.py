@@ -439,6 +439,20 @@ class ProbeParams:
     frames: Annotated[int, option("--frames")] = 3
     settle_s: Annotated[float, option("--settle-s")] = 0.25
     save_frames: Annotated[bool, option("--save-frames/--no-save-frames")] = False
+    auto_exposure: Annotated[
+        bool,
+        option(
+            "--auto-exposure/--no-auto-exposure",
+            help="开拍前用平场帧把曝光拉进满量程 25%–80% (默认开); 关掉则沿用 --exposure-ms",
+        ),
+    ] = True
+    peak_target: Annotated[
+        float,
+        option(
+            "--peak-target",
+            help="曝光阶梯的目标峰值占满量程比例 (默认 0.45)",
+        ),
+    ] = 0.45
     subtract_dark: Annotated[
         bool, option("--subtract-dark/--no-subtract-dark")
     ] = True
@@ -451,6 +465,10 @@ def probe(params: ProbeParams) -> None:
 
     2f 光路的零级以帧内 ``argmax`` 定位; 没有几何标定时 ±1 级落点只能靠
     光栅周期估算, 结果标注为**粗略/未定标**, 仅作相对指标。
+
+    开拍前会先用平场帧把曝光拉进满量程 25%–80% (``--auto-exposure``, 默认开),
+    平场与闪耀两帧共用这个曝光。结果仍过质量门禁: 有像素顶到满量程或平场峰值
+    跑出接受带时, 命令以非零退出码失败 —— 这种帧算出的级次占比不可引用。
     """
     from ao_shaping.tools.slm.calibration.diffraction_efficiency.probe import (
         ProbeConfig,
@@ -473,9 +491,18 @@ def probe(params: ProbeParams) -> None:
         settle_s=float(params.settle_s),
         save_frames=bool(params.save_frames),
         subtract_dark=bool(params.subtract_dark),
+        auto_exposure=bool(params.auto_exposure),
+        peak_target=float(params.peak_target),
     )
     result = probe_diffraction_efficiency(config)
     logger.info("探针产物: {}", result["artifacts"])
+    if not result.get("quality", {}).get("qualified", True):
+        # 产物已落盘 (帧仍可在离线复核), 但不许把这张表当正式效率数字用。
+        raise click.ClickException(
+            "探针结果未通过曝光质量门禁, 不可作为正式效率数据引用: "
+            + "; ".join(result["quality"].get("problems", []))
+            + f"\n详见 {result['artifacts'].get('summary_json')}"
+        )
 
 
 # ---------------------------------------------------------------------------

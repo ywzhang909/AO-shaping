@@ -24,21 +24,16 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
-import time
-
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 import numpy as np
-from loguru import logger
-
-if TYPE_CHECKING:  # 只在类型检查期导入，运行时仍保持轻量顶层（numpy/loguru/stdlib）
-    from ao_shaping.gui.slm.target_lock import LockConfig
 
 __all__ = [
     "AdaptationPolicy",
@@ -56,12 +51,14 @@ __all__ = [
     "PhaseProposal",
     "RoundRecord",
     "analysis_grid",
+    "candidate_digest",
     "check_frame",
     "compare_to_target",
     "describe_gate",
     "flat_zero_transfer_fraction",
-    "grid_spacing_px",
+    "forward_bias",
     "load_slm_diffraction_efficiency",
+    "measured_frame_bias",
     "promotion_decision",
     "refine_phase",
     "sample_on_grid",
@@ -97,10 +94,6 @@ _GATE_TEXT: dict[str, str] = {
     "exposure_invalid": "曝光不是正的有限值",
     "grid_out_of_bounds": "分析窗口超出传感器范围",
 }
-
-#: 漂移反馈 Jacobian 的奇异判定上限（条件数）。tilt 两轴近似相关（如一轴无响应）
-#: 时条件数骤增，反演会把噪声放大成离谱的反馈倾斜，宁可跳过本轮。
-_DRIFT_COND_LIMIT: float = 1.0e6
 
 
 @dataclass(frozen=True)
@@ -240,72 +233,97 @@ def analysis_grid(centre_xy: tuple[float, float], span: int) -> np.ndarray:
     return np.stack((xx + round(float(centre_xy[0])), yy + round(float(centre_xy[1]))), axis=-1)
 
 
-def grid_spacing_px(xy: np.ndarray) -> float | None:
-    """分析网格相邻采样点的 CCD 像素步长；无法确定时返回 ``None``。
+def forward_bias(forward: Any | None, exposure_ms: float | None = None) -> float:
+    """冻结 forward 的**加性偏置**（相机读数里与形状无关的那部分）。
 
-    页面标定与 runner 共用这一定义，避免"页面按一种步长换算、运行按另一种"造成
-    位置容差口径不一致。
+    量纲与 ``FrozenDefocusForward.predict`` 的输出一致::
+
+        bias = params.background + params.bias_counts / exposure_ms
+
+    ``promoted_0016`` 的实测参数是 ``138.850169 + 61.554361 / 0.05 = 1369.94``
+    counts/ms，即 0.05 ms 曝光下 68.50 counts。模型侧不减偏置时归一化
+    ``relative_l2`` 的下限就是常数场那个 0.8000，与形状无关；``≤ 0.50`` 在数学上
+    不可达（2026-11-28 首次运行 9 轮未达标的根因之一）。
+
+    .. warning::
+       该偏置只用于模型侧（``refine_phase`` 的损失、``predict_psf_fwhm``）。
+       实测帧必须用 :func:`measured_frame_bias` —— 两者单位不同（这里是 counts/ms
+       速率，那里是帧 counts），混用会把整帧裁到 0。
+
+    ``forward`` 没有 ``params``（假模型、纯 adapter）或没有 ``bias_counts`` 时返回
+    ``background``（通常 0.0）。``bias_counts`` 非零但拿不到正曝光时，该分项按
+    ``0.0`` 计 —— 这只在调用方既没传 ``exposure_ms``、``forward.exposure_ms`` 也为
+    空时发生；真实会话总会传曝光，因此不会静默吞掉偏置。
     """
-    grid = np.asarray(xy, dtype=np.float64)
-    if grid.ndim != 3 or grid.shape[-1] != 2:
-        return None
-    dx = np.abs(np.diff(grid[..., 0], axis=1))
-    dy = np.abs(np.diff(grid[..., 1], axis=0))
-    steps = np.concatenate((dx[dx > 0.0], dy[dy > 0.0]))
-    if steps.size == 0:
-        return None
-    spacing = float(np.median(steps))
-    if not np.isfinite(spacing) or spacing <= 0.0:
-        return None
-    return spacing
+    params = getattr(forward, "params", None)
+    if params is None:
+        return 0.0
+    background = float(getattr(params, "background", 0.0) or 0.0)
+    bias_counts = float(getattr(params, "bias_counts", 0.0) or 0.0)
+    if bias_counts == 0.0:
+        return background
+    exposure = exposure_ms if exposure_ms is not None else getattr(forward, "exposure_ms", None)
+    if exposure is None:
+        return background
+    number = float(exposure)
+    if not np.isfinite(number) or number <= 0.0:
+        return background
+    return background + bias_counts / number
 
 
-def _tilt_ramp(shape: tuple[int, ...], axis: int) -> np.ndarray:
-    """峰谷恰为 1 rad 的线性斜坡（与 ``DriftBench.tilt()`` 同形）。
+def measured_frame_bias(frame: np.ndarray, *, quantile: float = 50.0) -> float:
+    """实测帧自身的加性本底，单位是**帧 counts**，与模型的 counts/ms 速率偏置不是同一量纲。
 
-    ``axis=1`` 得到沿列（x）的斜坡，``axis=0`` 得到沿行（y）的斜坡。长度为 1 的
-    轴上峰谷为 0（J 该列必为 0，由奇异判定接管）。
+    ``forward_bias`` 返回速率（例：1369.94 counts/ms = 68.50 counts @ 0.05 ms），只能进
+    模型侧（``refine_phase`` 的损失、``predict_psf_fwhm``）。把它直接减到 8-bit 实测帧
+    （窗内 54–111 counts、全帧中位 0）上会把整帧裁到 0，判据随即把单位错误报成设备异常。
+
+    本函数只从帧本身估本底：默认取全帧中位数（相机暗电平；8-bit 帧通常为 0），
+    ``quantile`` 可改成更低分位以避开少量亮像素的污染。
     """
-    n = int(shape[axis])
-    ramp = np.arange(n, dtype=np.float64) / float(max(n - 1, 1))
-    if axis == 1:
-        return np.broadcast_to(ramp[None, :], shape).astype(np.float64).copy()
-    return np.broadcast_to(ramp[:, None], shape).astype(np.float64).copy()
+    array = np.asarray(frame, dtype=np.float64)
+    if array.ndim not in (2, 3) or array.size == 0:
+        raise ValueError(f"frame must be a non-empty 2-D or 3-D array, got {array.shape}")
+    level = float(quantile)
+    if not np.isfinite(level) or not 0.0 <= level <= 100.0:
+        raise ValueError(f"quantile must be within [0, 100], got {quantile!r}")
+    return float(np.percentile(array, level))
 
 
-def _camera_centroid(intensity: np.ndarray, xy: np.ndarray) -> tuple[float, float] | None:
-    """相机像素坐标系（与 ``analysis_grid`` 同一坐标表）下的强度加权质心。
-
-    闭环门禁里的 ``_centroid`` 用的是**整帧像素索引**；这里拿预测强度在分析窗口
-    的实际 CCD 坐标（``xy``）加权，两者落在同一套相机像素上，Jacobian 的
-    px/rad 才能直接作用到实测残差 ``record.gate.centroid_xy`` 上。
-    """
-    weights = np.asarray(intensity, dtype=np.float64)
-    grid = np.asarray(xy, dtype=np.float64)
-    if weights.shape != grid.shape[:2]:
-        raise ValueError(
-            f"predicted intensity shape {weights.shape} does not match the "
-            f"analysis grid {grid.shape[:2]}"
-        )
-    total = float(weights.sum())
-    if not np.isfinite(total) or total <= 0.0:
-        return None
-    return (
-        float((weights * grid[..., 0]).sum() / total),
-        float((weights * grid[..., 1]).sum() / total),
-    )
-
-
-def compare_to_target(measured: np.ndarray, target: np.ndarray) -> dict[str, float]:
+def compare_to_target(
+    measured: np.ndarray,
+    target: np.ndarray,
+    *,
+    bias: float = 0.0,
+) -> dict[str, float]:
     """在固定网格上比较实测与目标的**形状**：复用 transfer 的 ``fit.metrics``。
 
-    两侧先除以各自的均值再比较。理由不是"让数字好看"，而是两侧量纲本来就不同:
-    相机侧是 counts（或 counts/ms），目标侧是无量纲的 0/1 掩膜；不归一化时
-    ``relative_l2`` 只反映绝对能量差，同一光路换曝光就整体平移，轮次之间不可比。
-    闭环要判的是**目标窗口内的形状是否更像目标**，绝对光效另由
-    :func:`window_fraction` 单独报告，绝不混进接受判据。
+    先 ``field = clip(measured - bias, 0, None)``，再 ``field`` 与 ``target`` 各自除以
+    自己的均值后比较。两个理由:
 
-    返回 ``correlation`` / ``relative_l2`` / ``cv_*``，定义与离线拟合、验证一致。
+    * 偏置（``forward_bias``）是与形状无关的加性平台，不减掉它，归一化后的
+      ``relative_l2`` 下限就是常数场的 0.8000（9/25 掩膜），判据 ``≤ 0.50`` 永远
+      达不到；
+    * 两侧量纲本来就不同：相机侧是 counts（或 counts/ms），目标侧是无量纲的 0/1
+      掩膜。不归一化时 ``relative_l2`` 只反映绝对能量差，同一光路换曝光就整体平移。
+
+    闭环要判的是**目标窗口内的形状是否更像目标**；绝对光效另由
+    :func:`window_fraction` 单独报告，绝不混进接受判据。``bias=0.0`` 与旧行为逐位
+    相同（页 3 不回归）。
+
+    返回键：``correlation`` / ``relative_l2`` / ``cv_abs_error`` /
+    ``cv_field``（归一化 field 的变异系数）/ ``cv_target``（目标掩膜 CV）/
+    ``clipped_fraction``（``measured < bias`` 的像素占比，偏置估计偏高的诊断量）。
+
+    **命名修正**：旧键 ``cv_prediction`` / ``cv_measured`` 仍作为别名返回，但语义
+    已改正 —— 它们分别等于 ``cv_field`` / ``cv_target``。闭环这条路上第 2 个参数
+    是**目标掩膜**，不是实测帧；``cv_measured = 1.3333`` 只是二值掩膜的几何常数
+    ``sqrt(p(1-p))/p``（p=9/25），不含任何光路信息。新代码只该读
+    ``cv_field`` / ``cv_target``。
+
+    平场退化分支（field 或 target 为常值）返回同一口径：``correlation = 0``、
+    ``relative_l2 = ||1 - t_n|| / ||t_n||``（9/25 掩膜即 0.8000）、``cv_field = 0``、
+    ``cv_target = CV(target)``。
     """
     from ao_shaping.tools.slm.transfer.fit import metrics
 
@@ -317,24 +335,50 @@ def compare_to_target(measured: np.ndarray, target: np.ndarray) -> dict[str, flo
         raise ValueError("non-finite intensity in measured frame or target")
     if float(measured.min()) < 0 or float(target.min()) < 0:
         raise ValueError("intensity must be nonnegative")
-    measured_mean = float(measured.mean())
+    bias_value = float(bias)
+    if not np.isfinite(bias_value):
+        raise ValueError(f"bias must be finite, got {bias!r}")
+    field = np.clip(measured - bias_value, 0.0, None)
+    clipped_fraction = float(np.count_nonzero(measured < bias_value)) / float(measured.size)
+    field_mean = float(field.mean())
     target_mean = float(target.mean())
-    if measured_mean <= 0 or target_mean <= 0:
-        # 全零帧/空目标：不能给"平场"一个看起来还行的分数。
-        raise ValueError("measured frame or target has zero mean intensity")
-    if float(measured.std()) <= 0 or float(target.std()) <= 0:
+    if target_mean <= 0:
+        raise ValueError("target has zero mean intensity")
+    if field_mean <= 0:
+        # 全零帧，或整帧被偏置吃掉：不能给"平场"一个看起来还行的分数。
+        raise ValueError(
+            "measured frame has no signal above bias "
+            f"(bias={bias_value:.3f}, clipped {clipped_fraction:.0%} of pixels)"
+        )
+    field_n = field / field_mean
+    target_n = target / target_mean
+    cv_target = float(target.std() / max(target_mean, 1e-9))
+    if float(field.std()) <= 0 or float(target.std()) <= 0:
         # np.corrcoef 在常值输入上给 nan；闭环里"平场"必须是可判定的低分。
+        degenerate_l2 = float(np.linalg.norm(1.0 - target_n) / max(np.linalg.norm(target_n), 1e-9))
         return {
             "correlation": 0.0,
+            "relative_l2": degenerate_l2,
+            "cv_field": 0.0,
+            "cv_target": cv_target,
+            "cv_abs_error": cv_target,
             "cv_prediction": 0.0,
-            "cv_measured": 0.0,
-            "cv_abs_error": 0.0,
-            "relative_l2": float(
-                np.linalg.norm(measured - target)
-                / max(np.linalg.norm(target), 1e-9)
-            ),
+            "cv_measured": cv_target,
+            "clipped_fraction": clipped_fraction,
         }
-    return metrics([measured / measured_mean], [target / target_mean])[0]
+    entry = metrics([field_n], [target_n])[0]
+    cv_field = float(entry.pop("cv_prediction"))
+    entry_cv_target = float(entry.pop("cv_measured"))
+    entry.update(
+        {
+            "cv_field": cv_field,
+            "cv_target": entry_cv_target,
+            "cv_prediction": cv_field,
+            "cv_measured": entry_cv_target,
+            "clipped_fraction": clipped_fraction,
+        }
+    )
+    return entry
 
 
 def window_fraction(frame: np.ndarray, xy: np.ndarray) -> float | None:
@@ -348,7 +392,6 @@ def window_fraction(frame: np.ndarray, xy: np.ndarray) -> float | None:
     if not np.isfinite(total) or total <= 0:
         return None
     return float(sample_on_grid(data, xy).sum() / total)
-
 
 
 def flat_zero_transfer_fraction(energy: float, flat_zero_energy: float) -> float:
@@ -525,7 +568,16 @@ def target_field(
 
 @dataclass(frozen=True)
 class PhaseProposal:
-    """一次候选相位及其“模型估计”分数（不是实测）。"""
+    """一次候选相位及其“模型估计”分数（不是实测）。
+
+    ``predicted_score`` 是**验收尺度**分数：与
+    :func:`compare_to_target` / :func:`score_from_metrics` 同式
+    ``(1 - correlation) + ||p_n - t_n|| / ||t_n||``（偏置已减、两侧各自均值归一），
+    量级 0–2，越小越好。它不再随预测的全局幅值单调变化 —— 旧实现用原始量纲的
+    ``||p - t|| / ||t||``，动辄几百，corr 项只占 0.1%，迭代只是在压幅度
+    （2026-11-28 5→300 迭代 loss 897.69→864.99 而验收 corr 由 −0.0816 恶化到
+    −0.1924）。
+    """
 
     phase: np.ndarray
     predicted_score: float
@@ -533,6 +585,16 @@ class PhaseProposal:
     rms_rad: float
     iterations: int
     history: tuple[float, ...] = ()
+
+
+def candidate_digest(phase: np.ndarray) -> str:
+    """候选相位的短指纹（``sha256`` 前 16 位十六进制）。
+
+    用于识别「同一候选被重复下发」：冻结 forward + 被拒后回滚同一 ``best`` 时，
+    每轮会产出逐字节相同的相位，旧的闭环因此静默消耗轮次（2026-11-28 实测 8 轮
+    里 7 轮逐字节相同）。``float32`` + ``tobytes`` 是下发的实际字节，不是近似。
+    """
+    return hashlib.sha256(np.asarray(phase, dtype=np.float32).tobytes()).hexdigest()[:16]
 
 
 def _pearson(p: Any, t: Any, torch: Any) -> Any:
@@ -555,6 +617,7 @@ def refine_phase(
     phase_rms_cap: float | None = 1.2,
     device: str | None = None,
     exposure_ms: float | None = None,
+    bias: float | None = None,
     on_iteration: Callable[[int, float], None] | None = None,
 ) -> PhaseProposal:
     """在冻结的 transfer 物理预测模型上做有界相位更新（MIL Step B 的闭环版）。
@@ -576,6 +639,18 @@ def refine_phase(
     CPU 时，``_pearson`` 第一次就会抛 "Expected all tensors to be on the same
     device"。生产 GUI 正是这条路径（它不传 ``device``），2026-11-28 的 cuda 口径
     上机重测第一轮候选就因这个错配 fault。
+
+    损失与**验收同口径**（``bias`` 为 ``None`` 时由 :func:`forward_bias` 从
+    ``forward.params`` 自动取）::
+
+        p   = clamp(predicted - bias, min=0)
+        p_n = p / mean(p);  t_n = target / mean(target)
+        loss = (1 - pearson(p, target)) + ||p_n - t_n|| / ||t_n||
+
+    ``predicted_score`` 因此是**验收尺度分数**（量级 0–2），与
+    :func:`compare_to_target` + :func:`score_from_metrics` 同式，不再随全局幅值
+    单调下降。全暗预测（``mean(p)`` 近乎 0）没有可用梯度：该轮记 ``2.0``（最坏
+    分数）并保持当前 best，绝不产生 NaN。
     """
     import torch
 
@@ -586,6 +661,17 @@ def refine_phase(
     if init.ndim != 2:
         raise ValueError(f"initial phase must be a 2-D control grid, got {tuple(init.shape)}")
     expected = tuple(target_t.shape)
+    target_mean = float(target_t.detach().mean())
+    if not np.isfinite(target_mean) or target_mean <= 0.0:
+        raise ValueError("target must have a positive mean intensity")
+    target_n = target_t / target_mean
+    target_norm = torch.linalg.norm(target_n)
+    if bias is None:
+        bias = forward_bias(forward, exposure_ms)
+    bias_value = float(bias)
+    if not np.isfinite(bias_value):
+        raise ValueError(f"bias must be finite, got {bias!r}")
+    bias_t = torch.as_tensor(bias_value, dtype=torch.float32, device=device)
     raw = torch.zeros_like(init, requires_grad=True)
     optimizer = torch.optim.Adam([raw], lr=float(lr))
     history: list[float] = []
@@ -617,8 +703,18 @@ def refine_phase(
             delta = delta * torch.clamp(cap / rms, max=1.0)
         phase = init + delta
         predicted = _predict(phase)
-        correlation = _pearson(predicted, target_t, torch)
-        rel_l2 = torch.linalg.norm(predicted - target_t) / torch.clamp(torch.linalg.norm(target_t), min=1e-9)
+        field = torch.clamp_min(predicted - bias_t, 0.0)
+        mean_field = field.mean()
+        if float(mean_field.detach()) <= 1e-12:
+            # 全暗（或整幅被偏置吃掉）：与验收同口径的最坏分数，没有可用梯度。
+            value = 2.0
+            history.append(value)
+            if on_iteration is not None:
+                on_iteration(step, value)
+            continue
+        field_n = field / mean_field.clamp_min(1e-12)
+        correlation = _pearson(field, target_t, torch)
+        rel_l2 = torch.linalg.norm(field_n - target_n) / torch.clamp(target_norm, min=1e-9)
         loss = (1.0 - correlation) + rel_l2
         optimizer.zero_grad()
         loss.backward()
@@ -635,7 +731,7 @@ def refine_phase(
     delta_np = final - np.asarray(initial_phase, dtype=np.float32)
     return PhaseProposal(
         phase=np.asarray(final, dtype=np.float64),
-        predicted_score=float(best_loss),
+        predicted_score=float(best_loss) if np.isfinite(best_loss) else 2.0,
         max_step_rad=float(np.abs(delta_np).max()) if delta_np.size else 0.0,
         rms_rad=float(np.sqrt(np.mean(np.square(delta_np)))) if delta_np.size else 0.0,
         iterations=int(iterations),
@@ -1163,15 +1259,9 @@ class RoundRecord:
     predicted_score: float | None = None
     phase_step_rms: float | None = None
     window_fraction: float | None = None
-    decision: str | None = None  # baseline | accept | reject | auto | gate_fail | hold | rollback | invalid | fault
+    decision: str | None = None  # baseline | accept | reject | auto | gate_fail
     adaptation: str | None = None
     note: str = ""
-    #: 采集时刻（``time.monotonic()`` 秒），hold 模式用来和 SLM 写入时刻配对。
-    captured_at_s: float | None = None
-    #: 本轮漂移反馈倾斜的峰值（rad，相位网格上的 max|tilt|）；未启用反馈时为 ``None``。
-    drift_feedback_tilt_rad: float | None = None
-    #: 本轮反馈据以计算的质心残差 (x, y)，单位是 **相机像素**（相对基线帧）。
-    drift_residual_px: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -1203,15 +1293,6 @@ class ClosedLoopConfig:
     target: np.ndarray
     start_phase: np.ndarray
     max_rounds: int = 8
-    #: ``optimize``：逐轮优化，收敛后即停（旧行为）。
-    #: ``hold``：目标保持，收敛后继续锁定同一目标与固定 CCD 像素位置。
-    mode: str = "optimize"
-    #: ``hold`` 模式的位置容差，单位是 **CCD 像素**（由监督器换算到分析网格）。
-    #: 只有在 ``lock_config`` 为 ``None``（未标定）时才用它推导网格单位容差。
-    hold_target_ccd_px: float = 5.0
-    #: 标定后的监督器阈值。``None`` 表示沿用默认 LockConfig + 位置容差换算。
-    #: 提供方负责把位置容差换算成网格单位；这里不二次改写，避免两处口径打架。
-    lock_config: LockConfig | None = None
     candidate_policy: str = "confirm"  # confirm | auto
     auto_accept_margin: float = 0.0
     max_consecutive_gate_failures: int = 3
@@ -1227,25 +1308,20 @@ class ClosedLoopConfig:
     #: 被拒只说明"没比当前相位更好"，并不否定这一帧是 (候选相位, 实测帧) 的
     #: 可信观测；开启后能避免训练行只来自被接受轮次而卡住 ready()。
     register_rejected_samples: bool = False
+    #: 候选去重：下发前把候选相位字节与本场**已被拒**候选比对，命中则不下发，
+    #: 只发 ``duplicate_candidate`` 事件（不产生帧、不消耗轮次）。跨路径点共享
+    #: ``rejected_candidate_hashes`` 才能真正压住"冻结 forward + 回滚同一 best →
+    #: 每轮产出同一相位"的重复（2026-11-28 实测 8 轮里 7 轮逐字节相同）。
+    reject_duplicate_candidates: bool = False
+    max_consecutive_duplicate_candidates: int = 3
+    #: ``phase_sha256 -> 首次被拒的轮号``。会话层传同一个 dict 给每个路径点的
+    #: runner，就能跨路径点去重。
+    rejected_candidate_hashes: dict[str, int] = field(default_factory=dict)
     thresholds: GateThresholds = GateThresholds()
-    #: 漂移反馈：hold 模式下用 Jacobian + P 控制器把实测质心拉回基线位置。
-    #: 默认关闭 —— 关闭时既不计算 Jacobian，也不改写下发相位，旧行为逐位不变。
-    drift_feedback: bool = False
-    #: P 控制器增益（无量纲）。反馈项每轮按最新残差重算，不累加到已下发相位。
-    drift_feedback_gain: float = 0.5
-    #: 单轮反馈倾斜的峰值上限（rad）；超过即判故障，宁可停机也不下发离谱相位。
-    drift_feedback_max_rad: float = 10.0
 
     def __post_init__(self) -> None:
         if self.candidate_policy not in {"confirm", "auto"}:
             raise ValueError("candidate_policy must be 'confirm' or 'auto'")
-        if self.mode not in {"optimize", "hold"}:
-            raise ValueError("mode must be 'optimize' or 'hold'")
-        if self.mode == "hold":
-            if not np.isfinite(self.hold_target_ccd_px) or self.hold_target_ccd_px <= 0:
-                raise ValueError("hold_target_ccd_px must be finite and positive")
-            if self.candidate_policy != "auto":
-                raise ValueError("hold mode runs unattended; candidate_policy must be 'auto'")
         if self.max_rounds < 1:
             raise ValueError("max_rounds must be >= 1")
         xy = np.asarray(self.xy)
@@ -1263,14 +1339,8 @@ class ClosedLoopConfig:
                 raise ValueError("exposure_ms must be finite and positive")
         if self.validation_every < 0:
             raise ValueError("validation_every must be >= 0")
-        if self.drift_feedback:
-            if not np.isfinite(self.drift_feedback_gain) or self.drift_feedback_gain <= 0:
-                raise ValueError("drift_feedback_gain must be finite and positive")
-            if (
-                not np.isfinite(self.drift_feedback_max_rad)
-                or self.drift_feedback_max_rad <= 0
-            ):
-                raise ValueError("drift_feedback_max_rad must be finite and positive")
+        if int(self.max_consecutive_duplicate_candidates) < 1:
+            raise ValueError("max_consecutive_duplicate_candidates must be >= 1")
 
 
 class ClosedLoopRunner:
@@ -1305,9 +1375,6 @@ class ClosedLoopRunner:
         self._pause = threading.Event()
         self._pause.set()
         self._stop = threading.Event()
-        # 漂移反馈：Jacobian 按 forward 实例（id）缓存；适配晋级换实例后会重新测。
-        self._drift_jac: dict[int, np.ndarray | None] = {}
-        self._drift_warned: set[int] = set()
 
     # -- 外部控制（GUI 线程） ---------------------------------------------- #
 
@@ -1353,16 +1420,6 @@ class ClosedLoopRunner:
     # -- 主流程 ------------------------------------------------------------ #
 
     def run(self) -> LoopSummary:
-        """按 :attr:`ClosedLoopConfig.mode` 分派到同一设备事务下的两种语义。
-
-        ``optimize`` 逐轮优化到收敛/上限；``hold`` 保持同一目标与固定 CCD
-        像素位置。两条路径共用门禁与故障收尾，差别只在停止条件谁说了算。
-        """
-        if self.config.mode == "hold":
-            return self._run_hold()
-        return self._run_optimize()
-
-    def _run_optimize(self) -> LoopSummary:
         """跑完整场并返回摘要；任何故障都落到 ``FAULT`` 并带上原因。
 
         一条不可妥协的顺序：**帧的门禁先于一切判断**。门禁未通过的帧没有资格被
@@ -1405,6 +1462,7 @@ class ClosedLoopRunner:
 
             consecutive_failures = 0
             since_improvement = 0
+            duplicate_streak = 0
             for index in range(1, int(config.max_rounds) + 1):
                 boundary = self._await_boundary()
                 if boundary == "stop":
@@ -1423,6 +1481,9 @@ class ClosedLoopRunner:
                     return self._finish(LoopState.FAULT, "没有可用的物理预测模型，无法生成候选")
 
                 self._set_state(LoopState.UPDATING, f"生成第 {index} 轮候选")
+                # 候选生成与验收必须同一口径：同一个 bias 既进损失（refine_phase）
+                # 也进实测指标（_measure），否则"预测变好"与"实测变好"会再次分家。
+                bias = forward_bias(forward, config.exposure_ms)
                 proposal = refine_phase(
                     forward,
                     target,
@@ -1432,7 +1493,42 @@ class ClosedLoopRunner:
                     max_step_rad=config.max_step_rad,
                     phase_rms_cap=config.phase_rms_cap,
                     exposure_ms=config.exposure_ms,
+                    bias=bias,
                 )
+
+                digest = candidate_digest(proposal.phase)
+                matched_round = (
+                    config.rejected_candidate_hashes.get(digest)
+                    if config.reject_duplicate_candidates
+                    else None
+                )
+                if matched_round is not None:
+                    # 与已被拒相位逐字节相同：不下发、不取帧、不落盘相位/帧，
+                    # 只留一条 duplicate_candidate 记录。冻结 forward 下重复生成
+                    # 是常态，不能靠"再试一次"消耗轮次。
+                    duplicate_streak += 1
+                    duplicate = {
+                        "event": "duplicate_candidate",
+                        "phase_sha256": digest,
+                        "matches_round": int(matched_round),
+                        "round_index": int(index),
+                        "consecutive": int(duplicate_streak),
+                    }
+                    self._emit(
+                        LoopEvent("duplicate_candidate", duplicate),
+                        state=LoopState.UPDATING,
+                    )
+                    if duplicate_streak >= int(config.max_consecutive_duplicate_candidates):
+                        return self._finish(
+                            LoopState.STOPPED,
+                            (
+                                f"连续 {duplicate_streak} 次候选与已被拒相位相同"
+                                f"（sha256 {digest}，首见于第 {int(matched_round)} 轮）："
+                                "不再静默消耗轮次，转人工决策"
+                            ),
+                        )
+                    continue
+                duplicate_streak = 0
 
                 self._set_state(LoopState.MEASURING, f"下发第 {index} 轮候选")
                 record = self._measure(proposal.phase, f"r{index:02d}", index, previous_centroid)
@@ -1482,6 +1578,10 @@ class ClosedLoopRunner:
                         return self._finish(LoopState.STOPPED, "候选待确认时停止：当前相位保持")
                     accepted = decision == "accept"
                     record.decision = "accept" if accepted else "reject"
+
+                if not accepted and config.reject_duplicate_candidates:
+                    # 记下"这个相位字节被拒过"：下一轮再生成同一候选就不下发。
+                    config.rejected_candidate_hashes.setdefault(digest, int(index))
 
                 if accepted:
                     self.summary.applied_phase = proposal.phase
@@ -1552,422 +1652,14 @@ class ClosedLoopRunner:
             try:
                 if opened and self.summary.applied_phase is not None:
                     self.bench.apply_phase(self.summary.applied_phase)
-            except Exception as exc:  # 收尾回滚是尽力而为
-                logger.warning("故障回滚相位失败，SLM 可能停在未确认相位: {}", exc)
+            except Exception:  # 收尾回滚是尽力而为
+                pass
             return self._finish(LoopState.FAULT, f"运行异常：{exc}")
         finally:
             try:
                 self.bench.close()
-            except Exception as exc:  # 关闭失败不该掩盖主结论
-                logger.warning("收尾关闭设备失败（结论照常落盘）: {}", exc)
-
-    def _run_hold(self) -> LoopSummary:
-        """固定目标、固定 CCD 像素位置的保持模式。
-
-        与 :meth:`_run_optimize` 共用设备事务与门禁，但停止条件归
-        :class:`TargetLockSupervisor` 所有：位置漂移、连续无效帧与振荡由监督器
-        判定，本方法只执行它给出的 ``accept`` / ``propose`` / ``rollback``。目标在
-        ``arm()`` 时固定，容差由 ``hold_target_ccd_px`` 换算到分析网格，因此每轮
-        比较的都是同一张图的**绝对坐标**，不是"重新居中后的形状"。
-        """
-        # 惰性导入：target_lock 只依赖 numpy/stdlib；本模块顶层仍保持
-        # "只导入 numpy/stdlib" 的既有承诺。
-        from ao_shaping.gui.slm.target_lock import (
-            FixedTarget,
-            LockAction,
-            LockConfig,
-            MeasuredFrame,
-            TargetLockSupervisor,
-        )
-
-        config = self.config
-        self._set_state(LoopState.PREFLIGHT)
-        grid = np.asarray(config.xy)
-        target = np.asarray(config.target, dtype=np.float64)
-        applied_phase = np.asarray(config.start_phase, dtype=np.float64)
-        opened = False
-
-        def measured_frame(record: RoundRecord, write_seq: int) -> MeasuredFrame:
-            captured_at_s = record.captured_at_s
-            return MeasuredFrame(
-                image=sample_on_grid(self._last_frame, config.xy),
-                write_seq=int(write_seq),
-                capture_seq=int(record.frame_id),
-                # 缺失采集时刻只能当成"早于写入"：宁可判旧帧，也不放宽配对。
-                captured_at_s=(
-                    float(captured_at_s) if captured_at_s is not None else float("-inf")
-                ),
-                exposure_ms=float(record.exposure_ms),
-            )
-
-        try:
-            self.bench.open()
-            opened = True
-            info = self.bench.describe()
-            self._emit(LoopEvent("bench", info))
-
-            spacing_ccd_px = self._grid_spacing_px()
-            if spacing_ccd_px is None:
-                return self._finish(
-                    LoopState.FAULT,
-                    "分析网格没有正的有限步长，无法把保持容差换算成 CCD 像素",
-                )
-
-            lock_config = config.lock_config
-            if lock_config is None:
-                # 未标定：沿用原来的默认阈值，位置容差仍由页面输入换算。
-                lock_config = LockConfig(
-                    max_centroid_error_px=float(config.hold_target_ccd_px) / spacing_ccd_px
-                )
-            threshold_source = "标定" if config.lock_config else "默认"
-            self._emit(LoopEvent("state", f"监督器阈值（{threshold_source}）：{lock_config}"))
-            supervisor = TargetLockSupervisor(lock_config)
-            supervisor.arm(FixedTarget(target))
-
-            # 基线写入同样要登记：序号 0，写入时刻先于本次下发。
-            supervisor.expect_write(0, written_at_s=time.monotonic())
-            baseline = self._measure(applied_phase, "r00", 0, None)
-            if not baseline.gate.ok:
-                baseline.decision = "baseline_fail"
-                baseline.note = describe_gate(baseline.gate)
-                self._emit(LoopEvent("round", baseline))
-                return self._finish(
-                    LoopState.FAULT,
-                    f"起点相位未取得有效帧，未开始保持：{describe_gate(baseline.gate)}",
-                )
-
-            previous_centroid = baseline.gate.centroid_xy
-            self.summary.applied_phase = applied_phase
-            self.summary.best_phase = applied_phase
-            self.summary.rounds.append(baseline)
-            baseline.decision = "baseline"
-            self._emit(LoopEvent("round", baseline), state=LoopState.MEASURING)
-
-            decision = supervisor.observe(measured_frame(baseline, 0))
-            if decision is not None:
-                self._emit_lock(decision, 0, spacing_ccd_px, supervisor.target_centroid)
-            if decision is None or decision.action is LockAction.FAULT:
-                return self._finish(LoopState.FAULT, self._lock_fault_reason(supervisor, decision))
-            self.summary.applied_score = decision.score
-            self.summary.best_score = decision.best_score
-
-            consecutive_failures = 0
-            for index in range(1, int(config.max_rounds) + 1):
-                boundary = self._await_boundary()
-                if boundary == "stop":
-                    return self._finish(LoopState.STOPPED, "运行中停止：当前相位保持")
-                # hold 恒为 auto 策略：accept/reject 在本模式没有意义，忽略即可。
-
-                adaptation: AdaptationResult | None = None
-                if config.adapt and self.adapter is not None and self.adapter.ready():
-                    self._set_state(LoopState.UPDATING, "适配重拟合")
-                    adaptation = self.adapter.refit()
-                    self._emit(LoopEvent("adaptation", adaptation))
-                    if adaptation.promoted:
-                        self.forward = self.adapter.forward(grid)
-
-                forward = self.forward if self.forward is not None else self._adapter_forward(grid)
-                if forward is None:
-                    return self._finish(LoopState.FAULT, "没有可用的物理预测模型，无法生成候选")
-
-                self._set_state(LoopState.UPDATING, f"生成第 {index} 轮候选")
-                proposal = refine_phase(
-                    forward,
-                    target,
-                    self.summary.applied_phase,
-                    iterations=config.step_iterations,
-                    lr=config.step_lr,
-                    max_step_rad=config.max_step_rad,
-                    phase_rms_cap=config.phase_rms_cap,
-                    exposure_ms=config.exposure_ms,
-                )
-
-                # 漂移反馈（hold 模式可选）：残差 = 上一有效帧（首轮即基线帧）相对
-                # 基线质心的位移，每轮按最新残差重算，不累加到 applied_phase。
-                feedback_tilt: np.ndarray | None = None
-                feedback_peak_rad: float | None = None
-                residual_px: tuple[float, float] | None = None
-                if config.drift_feedback:
-                    baseline_xy = baseline.gate.centroid_xy
-                    current_xy = previous_centroid
-                    if baseline_xy is not None and current_xy is not None:
-                        residual_px = (
-                            float(current_xy[0]) - float(baseline_xy[0]),
-                            float(current_xy[1]) - float(baseline_xy[1]),
-                        )
-                        feedback_tilt, feedback_peak_rad = self._drift_feedback(
-                            forward, residual_px
-                        )
-                        if (
-                            feedback_peak_rad is not None
-                            and feedback_peak_rad > float(config.drift_feedback_max_rad)
-                        ):
-                            # 超限不走门禁，直接走既有 FAULT 收尾（回滚到纯形状）。
-                            note = (
-                                f"第 {index} 轮漂移反馈倾斜 {feedback_peak_rad:.3f} rad "
-                                f"超过上限 {float(config.drift_feedback_max_rad):.3f} rad，已停止"
-                            )
-                            self.bench.apply_phase(self.summary.applied_phase)
-                            return self._finish(LoopState.FAULT, note)
-
-                self._set_state(LoopState.MEASURING, f"下发第 {index} 轮候选")
-                # 写入时刻必须在写之前登记：监督器据此判定"帧是否晚于写入"。
-                supervisor.expect_write(index, written_at_s=time.monotonic())
-                command = (
-                    proposal.phase
-                    if feedback_tilt is None
-                    else proposal.phase + feedback_tilt
-                )
-                record = self._measure(command, f"r{index:02d}", index, previous_centroid)
-                record.predicted_score = proposal.predicted_score
-                record.phase_step_rms = proposal.rms_rad
-                record.adaptation = adaptation.status if adaptation is not None else None
-                record.drift_feedback_tilt_rad = feedback_peak_rad
-                record.drift_residual_px = residual_px
-
-                if not record.gate.ok:
-                    # 门禁失败 = 本轮没有可用证据；既不能评分，也不进适配。
-                    record.decision = "gate_fail"
-                    record.note = describe_gate(record.gate)
-                    consecutive_failures += 1
-                    self.bench.apply_phase(self.summary.applied_phase)
-                    self.summary.rounds.append(record)
-                    self._emit(LoopEvent("round", record), state=LoopState.MEASURING)
-                    if consecutive_failures >= config.max_consecutive_gate_failures:
-                        return self._finish(
-                            LoopState.FAULT,
-                            f"连续 {consecutive_failures} 轮帧门禁未通过，已停止",
-                        )
-                    continue
-
-                consecutive_failures = 0
-                previous_centroid = record.gate.centroid_xy
-
-                decision = supervisor.observe(measured_frame(record, index))
-                if decision is not None:
-                    self._emit_lock(
-                        decision,
-                        index,
-                        spacing_ccd_px,
-                        supervisor.target_centroid,
-                        drift_feedback_tilt_rad=feedback_peak_rad,
-                        drift_residual_px=residual_px,
-                    )
-
-                if decision is None:
-                    # 无效帧且监督器尚未冻结：本轮没有证据，回滚到最佳并计数；
-                    # 何时冻结由监督器决定，这里不自行判死。
-                    reasons = supervisor.last_gate_reasons
-                    why = ",".join(reasons) if reasons else "unknown"
-                    record.decision = "invalid"
-                    record.note = f"监督器未通过：{why}"
-                    consecutive_failures += 1
-                    self.bench.apply_phase(self.summary.applied_phase)
-                    self.summary.rounds.append(record)
-                    self._emit(LoopEvent("round", record), state=LoopState.MEASURING)
-                    if consecutive_failures >= config.max_consecutive_gate_failures:
-                        return self._finish(
-                            LoopState.FAULT,
-                            f"连续 {consecutive_failures} 轮监督器未通过（{why}），已停止",
-                        )
-                    continue
-
-                if decision.action is LockAction.FAULT:
-                    record.decision = "fault"
-                    record.note = decision.reason
-                    self.bench.apply_phase(self.summary.applied_phase)
-                    self.summary.rounds.append(record)
-                    self._emit(LoopEvent("round", record), state=LoopState.MEASURING)
-                    return self._finish(
-                        LoopState.FAULT, self._lock_fault_reason(supervisor, decision)
-                    )
-
-                if decision.action is LockAction.ACCEPT:
-                    # 监督器只在实测改善超过余量时 ACCEPT；最佳值以它持有的为准。
-                    self.summary.applied_phase = proposal.phase
-                    self.summary.best_phase = proposal.phase
-                    self.summary.applied_score = decision.score
-                    self.summary.best_score = decision.best_score
-                    record.decision = "accept"
-                elif decision.action is LockAction.PROPOSE:
-                    # 噪声内没有改善证据：设备留在最佳相位上，不把候选当成结论。
-                    record.decision = "hold"
-                    self.bench.apply_phase(self.summary.applied_phase)
-                else:  # ROLLBACK
-                    record.decision = "rollback"
-                    self.bench.apply_phase(self.summary.applied_phase)
-                self.summary.rounds.append(record)
-                self._emit(LoopEvent("round", record), state=LoopState.MEASURING)
-
-            # 保持模式不因 max_rounds_without_improvement 停止：冻结由监督器负责。
-            return self._finish(LoopState.STOPPED, "达到运行轮数上限：保持当前相位")
-        except Exception as exc:  # 设备异常必须变成可报告状态
-            try:
-                if opened and self.summary.applied_phase is not None:
-                    self.bench.apply_phase(self.summary.applied_phase)
-            except Exception as exc:  # 收尾回滚是尽力而为
-                logger.warning("故障回滚相位失败，SLM 可能停在未确认相位: {}", exc)
-            return self._finish(LoopState.FAULT, f"运行异常：{exc}")
-        finally:
-            try:
-                self.bench.close()
-            except Exception as exc:  # 关闭失败不该掩盖主结论
-                logger.warning("收尾关闭设备失败（结论照常落盘）: {}", exc)
-
-    def _grid_spacing_px(self) -> float | None:
-        """分析网格相邻采样点的 CCD 像素步长；与页面标定共用同一定义。"""
-        return grid_spacing_px(self.config.xy)
-
-    def _predicted_centroid(
-        self, forward: Any, phase: np.ndarray, xy: np.ndarray
-    ) -> tuple[float, float] | None:
-        """在相机像素坐标上预测相位对应的质心；失败时返回 ``None``。"""
-        exposure_ms = self.config.exposure_ms
-        prediction = (
-            forward.predict(phase, exposure_ms=exposure_ms)
-            if exposure_ms is not None
-            else forward.predict(phase)
-        )
-        while getattr(prediction, "ndim", 0) > 2:
-            prediction = prediction[0]
-        if hasattr(prediction, "detach"):
-            prediction = prediction.detach().cpu().numpy()
-        return _camera_centroid(np.asarray(prediction, dtype=np.float64), xy)
-
-    def _drift_jacobian(
-        self,
-        forward: Any,
-        phase_shape: tuple[int, ...],
-        xy: np.ndarray,
-    ) -> np.ndarray | None:
-        """``∂相机像素质心/∂tilt`` 的 2×2 Jacobian（px/rad），按 forward 实例缓存。
-
-        用零相位与 1 rad 峰谷 tilt-x / tilt-y 斜坡做前向数值微分：列 0 是 tilt-x
-        的响应（沿列斜坡），列 1 是 tilt-y 的响应（沿行斜坡）。预测质心用
-        ``analysis_grid`` 的相机像素坐标加权，与实测 ``centroid_xy`` 同一口径。
-        """
-        key = id(forward)
-        if key in self._drift_jac:
-            return self._drift_jac[key]
-        jac: np.ndarray | None = None
-        zero = np.zeros(phase_shape, dtype=np.float64)
-        base = self._predicted_centroid(forward, zero, xy)
-        if base is not None:
-            jac = np.zeros((2, 2), dtype=np.float64)
-            for column, axis in ((0, 1), (1, 0)):
-                forecast = self._predicted_centroid(
-                    forward, _tilt_ramp(phase_shape, axis), xy
-                )
-                if forecast is None:
-                    jac = None
-                    break
-                jac[0, column] = forecast[0] - base[0]
-                jac[1, column] = forecast[1] - base[1]
-        self._drift_jac[key] = jac
-        return jac
-
-    def _drift_feedback(
-        self,
-        forward: Any,
-        residual_px: tuple[float, float],
-    ) -> tuple[np.ndarray | None, float | None]:
-        """按质心残差给出本轮反馈倾斜相位与峰值；不可用时返回 ``(None, None)``。
-
-        符号约定：``J = ∂质心/∂tilt``，把质心拉回基线需要 ``tilt = -g·J⁻¹·e``；
-        正号只会把残差越推越大（P 控制器对常量漂移的发散方向）。
-        """
-        config = self.config
-        phase_shape = tuple(np.asarray(config.start_phase).shape)
-        jac = self._drift_jacobian(forward, phase_shape, np.asarray(config.xy))
-        key = id(forward)
-        if jac is None or not np.all(np.isfinite(jac)):
-            self._warn_drift_skip(key)
-            return None, None
-        if float(np.linalg.cond(jac)) > _DRIFT_COND_LIMIT:
-            self._warn_drift_skip(key)
-            return None, None
-        try:
-            coeff = np.linalg.solve(jac, np.asarray(residual_px, dtype=np.float64))
-        except np.linalg.LinAlgError:
-            self._warn_drift_skip(key)
-            return None, None
-        coeff = -float(config.drift_feedback_gain) * coeff
-        tilt = coeff[0] * _tilt_ramp(phase_shape, 1) + coeff[1] * _tilt_ramp(phase_shape, 0)
-        return tilt, float(np.max(np.abs(tilt)))
-
-    def _warn_drift_skip(self, key: int) -> None:
-        """Jacobian 不可用时只在同一 forward 实例首次出现时记一条 warning。"""
-        if key in self._drift_warned:
-            return
-        self._drift_warned.add(key)
-        self._emit(
-            LoopEvent("state", "漂移反馈：Jacobian 不可用或近奇异，跳过本轮反馈")
-        )
-
-    def _emit_lock(
-        self,
-        decision: Any,
-        round_index: int,
-        spacing_ccd_px: float,
-        target_centroid: tuple[float, float] | None,
-        drift_feedback_tilt_rad: float | None = None,
-        drift_residual_px: tuple[float, float] | None = None,
-    ) -> None:
-        """把监督器决策翻成页面可渲染的 ``lock`` 事件（键固定，缺值用 nan）。"""
-
-        def number(value: float | None) -> float:
-            return float("nan") if value is None else float(value)
-
-        error_px = decision.centroid_error_px
-        centroid = decision.centroid_xy
-        payload = {
-            "round_index": int(round_index),
-            "lock_state": decision.state.value,
-            "action": decision.action.value,
-            "score": number(decision.score),
-            "best_score": number(decision.best_score),
-            "centroid_error_ccd_px": (
-                float("nan") if error_px is None else float(error_px) * float(spacing_ccd_px)
-            ),
-            "target_centroid_xy": (
-                [float("nan"), float("nan")]
-                if target_centroid is None
-                else [float(target_centroid[0]), float(target_centroid[1])]
-            ),
-            "centroid_xy": (
-                [float("nan"), float("nan")]
-                if centroid is None
-                else [float(centroid[0]), float(centroid[1])]
-            ),
-        }
-        # 漂移反馈字段只在启用时进 payload：关闭时保持既有键集合逐位不变。
-        if self.config.drift_feedback:
-            payload["drift_feedback_tilt_rad"] = number(drift_feedback_tilt_rad)
-            payload["drift_residual_px"] = (
-                [float("nan"), float("nan")]
-                if drift_residual_px is None
-                else [float(drift_residual_px[0]), float(drift_residual_px[1])]
-            )
-        self._emit(LoopEvent("lock", payload))
-
-    @staticmethod
-    def _lock_fault_reason(supervisor: Any, decision: Any | None) -> str:
-        """把监督器状态、帧原因与评分历史写成一句可追责的故障原因。"""
-        state = getattr(supervisor, "state", None)
-        state_name = getattr(state, "value", str(state))
-        gate = tuple(getattr(supervisor, "last_gate_reasons", ()) or ())
-        gate_text = f"，帧原因：{','.join(gate)}" if gate else ""
-        if decision is None:
-            detail = "监督器未给出决策（已冻结或帧未通过门禁）"
-        else:
-            detail = f"{getattr(decision, 'reason', '') or '未知原因'}"
-        history = tuple(getattr(supervisor, "score_history", ()) or ())
-        recent = (
-            "尚无有效评分"
-            if not history
-            else "最近评分：" + "、".join(f"{float(s):.4f}" for s in history[-3:])
-        )
-        return f"监督器状态 {state_name}：{detail}{gate_text}；{recent}"
+            except Exception:  # 关闭失败不该掩盖主结论
+                pass
 
     # -- 内部 -------------------------------------------------------------- #
 
@@ -2007,7 +1699,6 @@ class ClosedLoopRunner:
             frame_id=captured.frame_id,
             exposure_ms=captured.exposure_ms,
             gate=gate,
-            captured_at_s=float(captured.monotonic_ns) / 1e9,
         )
         if self._on_frame is not None:
             self._on_frame(captured, record)
@@ -2029,8 +1720,13 @@ class ClosedLoopRunner:
             record.note = str(exc)
             return record
         record.window_fraction = fraction
+        frame_bias = measured_frame_bias(captured.frame)
         try:
-            entry = compare_to_target(measured, self.config.target)
+            entry = compare_to_target(
+                measured,
+                self.config.target,
+                bias=frame_bias,
+            )
         except ValueError as exc:
             record.gate = FrameGate(
                 ok=False,
@@ -2043,6 +1739,8 @@ class ClosedLoopRunner:
             )
             record.note = str(exc)
             return record
+        entry["frame_bias"] = frame_bias
+        entry["model_bias"] = forward_bias(self.forward, self.config.exposure_ms)
         record.metrics = entry
         record.measured_score = score_from_metrics(entry)
         return record

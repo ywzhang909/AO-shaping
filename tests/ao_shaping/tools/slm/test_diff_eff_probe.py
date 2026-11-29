@@ -119,6 +119,55 @@ class FullScaleCamera:
         return None
 
 
+class ExposureLadderCamera(FullScaleCamera):
+    """按曝光线性放大基帧、顶到 255 截断的相机替身; 曝光可写可回读。
+
+    继承 ``FullScaleCamera.get_dark_frame`` / ``dark_calls`` 记录。
+    ``common.set_camera_exposure_ms`` 实际走 ``reset_exposure_time`` (再回读
+    ``get_exposure_time_ms``), 这里让它与 ``set_exposure_ms`` 共用一条写路径,
+    以便在 ``set_calls`` 里记录每次阶梯写入。
+    """
+
+    def __init__(self, base: np.ndarray, *, exposure_ms: float = 5.0) -> None:
+        super().__init__([])
+        self.base = np.asarray(base, dtype=np.float64)
+        self.exposure_ms = float(exposure_ms)
+        self.set_calls: list[float] = []
+        # robust_peak (3×3 median) 会抹掉孤立单点, 基帧必须是空间相关的亮斑;
+        # 这里只把写入的峰摊成 3×3, 单 ms 峰值仍等于 base 的峰值。
+
+    def get_numpy_image(self, n_sample: int = 1, skip_first: bool = True) -> np.ndarray:
+        self.calls.append({"n_sample": n_sample, "skip_first": skip_first})
+        return np.clip(self.base * self.exposure_ms, 0.0, 255.0)
+
+    def _write_exposure(self, ms: float) -> float:
+        self.exposure_ms = float(ms)
+        self.set_calls.append(float(ms))
+        return self.exposure_ms
+
+    def set_exposure_ms(self, ms: float) -> float:
+        return self._write_exposure(ms)
+
+    def reset_exposure_time(self, ms: float) -> float:
+        return self._write_exposure(ms)
+
+    def get_exposure_time_ms(self) -> float:
+        return self.exposure_ms
+
+    def get_exposure_range(self) -> tuple[float, float]:
+        return (0.02, 1000.0)
+
+    def effective_full_scale(self, img: np.ndarray) -> float:
+        return 255.0
+
+
+def _blob_frame(shape: tuple[int, int], peak_value: float) -> np.ndarray:
+    """3×3 亮斑帧: robust_peak (3×3 median) 不会把峰值抹成 0。"""
+    frame = np.zeros(shape, dtype=np.float64)
+    frame[1:4, 4:7] = float(peak_value)
+    return frame
+
+
 def _two_spot_frame(shape: tuple[int, int], peak_value: float = 100.0) -> np.ndarray:
     """构造一个亮点在**非中心** (cy=2, cx=shape[1]-2) 的帧。"""
     frame = np.zeros(shape, dtype=np.float64)
@@ -187,6 +236,28 @@ def _fake_devices(
         return camera
 
     yield slm, camera, cam_calls, slm_factory, cam_factory
+
+
+@contextmanager
+def _fake_devices_with_camera(camera: Any, shape: tuple[int, int] = (8, 8)):
+    """注入一个指定的相机替身 (曝光阶梯等特殊相机), 返回工厂供 probe 使用。
+
+    与 ``_fake_devices`` 一样不碰台面锁: 只要显式传 ``slm_factory`` /
+    ``cam_factory``, probe 就不会去申请真实设备锁。
+    """
+    slm = FakeSLM(shape)
+
+    def slm_factory():
+        @contextmanager
+        def ctx():
+            yield slm
+
+        return ctx()
+
+    def cam_factory(cam_type, cam_id, exposure_time_ms=20.0, **kwargs):
+        return camera
+
+    yield slm, camera, slm_factory, cam_factory
 
 
 # ---------------------------------------------------------------------------
@@ -798,3 +869,93 @@ def test_summary_json_schema_covers_dark_and_metrics(tmp_path: Path) -> None:
     assert payload["spot_fwhm_px"] > 0.0
     assert payload["lobe"]["orders"]["blaze_order"] in ("plus_one", "minus_one")
     assert payload["config"]["subtract_dark"] == (result["config"]["subtract_dark"])
+
+
+# ---------------------------------------------------------------------------
+# 曝光预检 + 质量门禁 (2026-11-21)
+# ---------------------------------------------------------------------------
+
+
+def test_probe_lowers_exposure_until_the_flat_peak_fits_the_band(
+    tmp_path: Path,
+) -> None:
+    """5 ms 下已顶到满量程的平场, 阶梯应把曝光降下来, 暗帧按生效曝光取。"""
+    # 1 ms 峰值 400 counts ⇒ 5 ms 会 saturate 到 255。用 3×3 亮斑而非单点,
+    # 因为 robust_peak (3×3 median) 会把孤立单点抹成 0, 阶梯就永远看不到光。
+    base = _blob_frame((8, 8), 400.0)
+    cam = ExposureLadderCamera(base, exposure_ms=5.0)
+    with _fake_devices_with_camera(cam) as (_slm, _cam, slm_factory, cam_factory):
+        result = probe_diffraction_efficiency(
+            ProbeConfig(out_dir=tmp_path, frames=1, period_px=4, auto_exposure=True),
+            slm_factory=slm_factory,
+            cam_factory=cam_factory,
+        )
+
+    quality = result["quality"]
+    assert quality["qualified"] is True
+    settle = quality["exposure_settle"]
+    assert settle["performed"] is True
+    assert settle["status"] == "ok"
+    assert settle["settled_ms"] < 5.0
+    assert 0.25 <= settle["peak_fraction"] <= 0.80
+    assert cam.set_calls  # 确实写过曝光 (不是靠门禁蒙混过关)
+    assert result["config"]["exposure_ms"] == 5.0
+    assert result["config"]["exposure_ms_effective"] == pytest.approx(
+        settle["settled_ms"], rel=1e-6
+    )
+    # 关键回归: 暗帧按阶梯定的生效曝光取, 不是请求值 5.0。
+    assert cam.dark_calls == [pytest.approx(settle["settled_ms"], rel=1e-6)]
+
+
+def test_probe_flags_a_clipped_frame_as_unqualified_without_an_exposure_setter(
+    tmp_path: Path,
+) -> None:
+    """相机无曝光写入口时不能强行改设备, 顶到满量程的帧必须被门禁判否。"""
+    frame = _two_spot_frame((8, 8), peak_value=255.0)
+    with _fake_devices([frame]) as (_slm, _cam, _calls, slm_factory, cam_factory):
+        result = probe_diffraction_efficiency(
+            ProbeConfig(out_dir=tmp_path, frames=1, period_px=4),
+            slm_factory=slm_factory,
+            cam_factory=cam_factory,
+        )
+
+    quality = result["quality"]
+    assert quality["qualified"] is False
+    settle = quality["exposure_settle"]
+    assert settle["performed"] is False
+    assert "set_exposure_ms" in settle["reason"]
+    assert any("满量程" in p and "截断" in p for p in quality["problems"])
+
+
+def test_probe_flags_a_dim_flat_frame_as_unqualified(tmp_path: Path) -> None:
+    """平场峰值掉到接受带下沿以下 = 欠曝, ROI 会被读出噪声主导。"""
+    frame = _two_spot_frame((8, 8), peak_value=10.0)  # 10/255 ≈ 0.039
+    with _fake_devices([frame]) as (_slm, _cam, _calls, slm_factory, cam_factory):
+        result = probe_diffraction_efficiency(
+            ProbeConfig(out_dir=tmp_path, frames=1, period_px=4),
+            slm_factory=slm_factory,
+            cam_factory=cam_factory,
+        )
+
+    quality = result["quality"]
+    assert quality["qualified"] is False
+    assert any("欠曝" in p for p in quality["problems"])
+
+
+def test_probe_does_not_touch_exposure_when_auto_exposure_is_disabled(
+    tmp_path: Path,
+) -> None:
+    """关掉自动曝光就完全不写曝光; 在带内的原始帧仍应通过门禁。"""
+    base = _blob_frame((8, 8), 100.0)  # 100/255 ≈ 0.39, 落在接受带
+    cam = ExposureLadderCamera(base, exposure_ms=1.0)
+    with _fake_devices_with_camera(cam) as (_slm, _cam, slm_factory, cam_factory):
+        result = probe_diffraction_efficiency(
+            ProbeConfig(out_dir=tmp_path, frames=1, period_px=4, auto_exposure=False),
+            slm_factory=slm_factory,
+            cam_factory=cam_factory,
+        )
+
+    assert cam.set_calls == []
+    assert "disabled" in result["quality"]["exposure_settle"]["reason"]
+    assert result["config"]["auto_exposure"] is False
+    assert result["quality"]["qualified"] is True

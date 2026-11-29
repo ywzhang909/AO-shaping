@@ -60,7 +60,7 @@ SLM(Santec SLM-200)+ 远场相机(Daheng / MiiCam)2f-Fourier 实验系统的**�
 | 模块 | 作用 |
 |---|---|
 | `calibration/` | SLM 标定工具**子包**（2026-10 由单文件 `calibration.py` 拆出）：`calibration.py`（`SantecCalibrator`/`AutoExposureController` + shift CLI）/ `gray_response.py`（灰度→亮度响应，周期 ≈ 2π）/ `phase_capture.py`（随机相位采集）/ `lut_runner.py`（灰度→相位 LUT，**注册为 `slm-lut`**）/ `train_data_collect.py`（训练数据采集，`exposure_ms × cam_size` 交叉扫描，产物供 `ml/hwdataset` 索引；`--no-hw` 只打印采集计划）。CLI 入口不变：`python -m ao_shaping.tools.slm.calibration`（默认几何标定，`shift` 子命令做 defocus 零点标定） |
-| `calibration/diffraction_efficiency/` | **闪耀光栅衍射效率测量**（子包）：`core.py`（纯算法：图案/阶次识别/离散器件模型/拟合/诊断）/ `simulate.py`（数字孪生：填充因子/相位 LUT/面板相差/离焦，无硬件跑完整链路）/ `measure.py`（硬件后端：Santec + Daheng）/ `probe.py`（快速单点探测：BaseCamera + 未定标比值）/ `artifacts.py`（CSV/JSON/PNG）。CLI：`python -m ao_shaping.tools.slm.calibration.diffraction_efficiency {simulate,measure,analyze,probe}`。**硬件前置条件**：完整扫描 `measure` 必须先有光路标定 `.npz`（`python -m ao_shaping.tools.slm.calibration` 产出），否则无法预测 ±1 级落点；快速 `probe` 不需要标定文件，但结果为未定标比值。⚠️ **本台 ±1 落点（2026-11-21 实测）**：`--period-px 16 --axis x` 的光栅在**相机行方向**位移约 **471px**，而周期估算式给 81px（差 6 倍）；真实测量须显式给 `--separation-px 471 --lobe-axis y`，不给则用估算落点——结果标 `粗略/未定标`，且 ±1 窗口为空时告警。真开设备前先拿 `DeviceLock`。⚠️ **可信范围**（`report/slm/diffraction_efficiency/sim_nonideality_20261022.md`）：相对效率曲线可信；拟合出的相位深度只在「幂律器件 + 在焦 + 填充因子≈1」三前提同时成立时可信。**光斑宽度门禁**（`--fwhm-gate-ratio`，默认 3×；`--reference-fwhm-px` 给一条**在焦**的绝对参照）把这类失真变成显式失败：门禁触发时越限点与「零级被熄灭」的点一并退出拟合，有效点不足即拟合报错 |
+| `calibration/diffraction_efficiency/` | **闪耀光栅衍射效率测量**（子包）：`core.py`（纯算法：图案/阶次识别/离散器件模型/拟合/诊断）/ `simulate.py`（数字孪生：填充因子/相位 LUT/面板相差/离焦，无硬件跑完整链路）/ `measure.py`（硬件后端：Santec + Daheng）/ `probe.py`（快速单点探测：BaseCamera + 未定标比值）/ `artifacts.py`（CSV/JSON/PNG）。CLI：`python -m ao_shaping.tools.slm.calibration.diffraction_efficiency {simulate,measure,analyze,probe}`。**硬件前置条件**：完整扫描 `measure` 必须先有光路标定 `.npz`（`python -m ao_shaping.tools.slm.calibration` 产出），否则无法预测 ±1 级落点；快速 `probe` 不需要标定文件，但结果为未定标比值。⚠️ **本台 ±1 落点（2026-11-21 实测）**：`--period-px 16 --axis x` 的光栅在**相机行方向**位移约 **471px**，而周期估算式给 81px（差 6 倍）；真实测量须显式给 `--separation-px 471 --lobe-axis y`，不给则用估算落点——结果标 `粗略/未定标`，两侧窗口都无能量时告警。积分口径：每窗扣自身环带背景（空窗必须报 ~0，否则噪声基座会伪装成占 44% 能量的级次）、ROI 半径由实测光斑 FWHM 定标（`min(0.35·间距, max(6, 1.5·FWHM))`）、按**闪耀级次 + 泄漏 floor** 读（`orders.blaze_order` / `blaze_energy` / `mirror_leakage`），并用两侧实测落点做几何自检（`separation_check`；本台 471 给定 vs 470.59 实测）。真开设备前先拿 `DeviceLock`。⚠️ **可信范围**（`report/slm/diffraction_efficiency/sim_nonideality_20261022.md`）：相对效率曲线可信；拟合出的相位深度只在「幂律器件 + 在焦 + 填充因子≈1」三前提同时成立时可信。**光斑宽度门禁**（`--fwhm-gate-ratio`，默认 3×；`--reference-fwhm-px` 给一条**在焦**的绝对参照）把这类失真变成显式失败：门禁触发时越限点与「零级被熄灭」的点一并退出拟合，有效点不足即拟合报错 |
 | `phase_speed/` | **SLM 相位变化速度（SLM+CCD 系统响应）**：`core.py`（纯时序分析：响应/稳定时间、实测 fps）/ `measure.py`（BaseCamera 采集后端）/ `__main__.py`（CLI）。CLI：`python -m ao_shaping.tools.slm.phase_speed`。⚠️ 受相机帧率限制，测的是系统响应而非 SLM 像素上升时间；平面活塞 0→993 在 0 级可能不可见，必要时用 blaze 图案。真开设备前先拿 `DeviceLock`（SLM USB 句柄独占，第二个进程 open 会被驱动拒绝）。 |
 
 ---
@@ -82,6 +82,15 @@ SLM(Santec SLM-200)+ 远场相机(Daheng / MiiCam)2f-Fourier 实验系统的**�
 | 相位变化有多快（SLM+CCD 系统响应） | `phase_speed` | 受相机帧率限制，报告实测 fps；`--pattern blaze` 才能在 0 级看到阶跃 |
 
 **共同纪律**（违反会得到看似可信的错数据）：SLM 只用内存模式（`video_mode=0`，DVI 会挂起）；用 `SlotRotator` 轮换槽位，**绝不连续显示同一槽**；平场灰度必须 `np.full((h,w), gray, dtype=np.uint16)` 直发，禁止经 `create_phase_from_array`（会 `mod 2π` 破坏 uint16）；0 级用 `argmax` 定位；满量程/饱和判据经 `cam.effective_full_scale(img)` 或 `common.full_scale(img, cam)` 取（帧 dtype 不是位深）；**真开设备前先拿 `DeviceLock.default()` 并 `finally` 释放**（SLM USB 句柄独占，第二个进程 open 报 `-10002`/`-200`，看起来像设备没插）。
+
+### 曝光预检与质量门禁（`calibration/diffraction_efficiency probe`）
+
+- **为什么预检**：过曝时零级窗口能量被截断（顶到满量程的像素不计入真实能量），`blaze_energy_share` 会系统性偏高；旧流程只打一条 warning 就继续算，把错数当正式效率。
+- **开拍前定曝光**：平场图案（全部能量集中零级、全场最亮）上屏后，用 `ao_shaping.tools.slm.panel.exposure_adapt.adapt_exposure` 的乘法阶梯把峰值拉进满量程 **25%–80%**（目标 **45%**，`--peak-target` 可改；`--no-auto-exposure` 可关）。
+- **两帧同曝光**：平场帧与闪耀帧共用**同一个曝光**（效率是两者能量比，分两次曝光不可比）；暗帧按阶梯定下的**生效曝光** `config.exposure_ms_effective` 读取。
+- **`quality` 门禁**：结果新增 `quality` 块（`qualified` / `problems` / `accept_band` / `baseline` / `blazed` / `exposure_settle`，后者含 `requested_ms/start_ms/settled_ms/effective_ms/peak_fraction/status/reads/reason`）。任一帧有像素 `>=` 满量程（`clipped_px > 0`）、平场峰值跑出 25%–80%、或阶梯 `status != "ok"` 时 `qualified=false`，JSON 里逐条列出原因。
+- **CLI 硬失败**：`probe` 在 `qualified` 为假时抛 `click.ClickException`（消息含「曝光质量门禁」），退出码非零；产物已落盘，帧仍可离线复核。
+- **相机能力降级**：无 `set_exposure_ms`/`reset_exposure_time`（或读不回曝光/量程）时跳过预检，只记 `exposure_settle.reason`，过曝仍由门禁拦。
 
 
 

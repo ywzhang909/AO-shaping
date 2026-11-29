@@ -169,26 +169,48 @@ flowchart TD
 
 ## 7. Python 驱动映射
 
+行号以 `src/ao_shaping/drivers/slm/santec/driver.py` 为准（`Santec` 类起于 L378）。
+`WriteMI` / `WriteDS` 对应的 Python 方法已改名为**私有** `_write_phase()` / `_display_memory()`，
+外部调用请走公开入口 `display_data()` / `display_phase()`。
+
 | 官方 API | Python 方法 | 文件位置 |
 |----------|-------------|----------|
-| `SLM_Ctrl_Open` | `open()` | `santec/driver.py:548` |
-| `SLM_Ctrl_Close` | `close()` | `santec/driver.py:645` |
-| `SLM_Ctrl_ReadSU` | `_check_status()` | `santec/driver.py:664` |
-| `SLM_Ctrl_WriteVI` | `_set_memory_mode()` | `santec/driver.py:706` |
-| `SLM_Ctrl_WriteWL` | `set_wavelength()` | `santec/driver.py:731` |
-| `SLM_Ctrl_ReadWL` | `get_wavelength_info()` | `santec/driver.py:779` |
-| `SLM_Ctrl_WriteGS` | `set_grayscale()` | `santec/driver.py:1025` |
-| `SLM_Ctrl_ReadGS` | `get_current_grayscale()` | `santec/driver.py:1065` |
-| `SLM_Ctrl_WriteMI` | `write_phase()` | `santec/driver.py:884` |
-| `SLM_Ctrl_WriteDS` | `display_memory()` | `santec/driver.py:946` |
-| `SLM_Ctrl_ReadDS` | `get_displayed_memory_number()` | `santec/driver.py:1056` |
-| `SLM_Ctrl_WriteDR` | 内部连续显示逻辑 | |
-| `SLM_Ctrl_ReadSD` | `get_serial_number()` | `santec/driver.py:219` |
-| `SLM_Ctrl_ReadSDO` | `get_serial_number()` | `santec/driver.py:219` |
-| `SLM_Ctrl_ReadPS` | `get_product_serial_number()` | `santec/driver.py:303` |
-| `SLM_Ctrl_ReadLS` | `get_lcos_serial_number()` | `santec/driver.py:321` |
-| `SLM_Ctrl_ReadPN` | `get_display_name()` | `santec/driver.py:339` |
-| `SLM_Ctrl_ReadVR` | `get_version()` | `santec/driver.py:354` |
+| `SLM_Ctrl_Open` | `open()` | `driver.py:720` |
+| `SLM_Ctrl_Close` | `close()` | `driver.py:835` |
+| `SLM_Ctrl_ReadSU` | `_check_status()` | `driver.py:2308` |
+| `SLM_Ctrl_WriteVI` | `_set_memory_mode()` | `driver.py:2540` |
+| `SLM_Ctrl_WriteWL` | `set_wavelength()` | `driver.py:1215` |
+| `SLM_Ctrl_ReadWL` | `get_wavelength_info()` | `driver.py:1263` |
+| `SLM_Ctrl_WriteGS` | `set_grayscale()` | `driver.py:1377` |
+| `SLM_Ctrl_ReadGS` | `get_current_grayscale()` | `driver.py:1180` |
+| `SLM_Ctrl_WriteMI` | `_write_phase()` (私有) | `driver.py:1427` |
+| `SLM_Ctrl_WriteDS` | `_display_memory()` (私有) | `driver.py:1470` |
+| `SLM_Ctrl_ReadDS` | `get_displayed_memory_number()` | `driver.py:1171` |
+| `SLM_Ctrl_WriteDR` | 内部连续显示逻辑 (`_display_video()`, `driver.py:1509`) | |
+| `SLM_Ctrl_ReadSD` | `get_serial_number()` | `driver.py:873` |
+| `SLM_Ctrl_ReadSDO` | `get_serial_number()` | `driver.py:873` |
+| `SLM_Ctrl_ReadPS` | `get_product_serial_number()` | `driver.py:1050` |
+| `SLM_Ctrl_ReadLS` | `get_lcos_serial_number()` | `driver.py:1068` |
+| `SLM_Ctrl_ReadPN` | `get_display_name()` | `driver.py:1086` |
+| `SLM_Ctrl_ReadVR` | `get_version()` | `driver.py:1101` |
+
+驱动后续新增、与官方 API 无一一对应的公开入口（外部应按这些调用）：
+
+| Python 入口 | 文件位置 | 说明 |
+|-------------|----------|------|
+| `display_data(phase_gray, ...)` | `driver.py:1547` | 写灰度并显示（内部调 `_write_phase` + `_display_memory`） |
+| `display_phase(phase_rad, ...)` | `driver.py:1632` | 写相位（弧度）并显示 |
+| `reboot()` | `driver.py:854` | 驱动板挂起后的复位入口（`SLM_Ctrl_Reboot`） |
+| `shift_phase(phase, shift_x, shift_y)` | `driver.py:596` | 静态纯函数：对相位图施加 X/Y 平移 |
+| `apply_shift(...)` | `driver.py:2019` | 实例级平移 + 重写/重显示 |
+| `set_shift(shift_x, shift_y)` | `driver.py:1408` | 设置平移量 |
+| `get_displayed_phase()` | `driver.py:1189` | 读回当前显示相位 |
+| `get_device_info()` | `driver.py:1116` | 汇总序列号/型号/版本 |
+
+只读属性（`@property`，无括号）：`displayed_memory_number` L625 · `correction_enabled` L629 ·
+`correction_csv_path` L638 · `loaded_config` L643 · `lut` L658 · `lut_dir` L663 ·
+`shift_x` L668 · `shift_y` L673 · `temperature` L678 · `serial_number` L699 ·
+`display_name` L704 · `version` L709 · `current_grayscale` L714。
 
 ---
 
@@ -199,7 +221,7 @@ flowchart TD
 | `SLM_Ctrl_ReadSD` 超时/挂起 | USB 通信异常 | 调用 `reboot()` 后重新 `open()` |
 | `save_config` 跳过 | `_serial_number` 为空 | 检查 `get_serial_number()` 返回，确认 USB 连接 |
 | 模式切换后显示异常 | 等待时间不足 40 秒 | 增加 `_wait_for_ready()` 重试次数 |
-| 写入相位失败 | 内存正在显示 | 先 `display_memory(其他槽)` 或 `set_grayscale(0)` |
+| 写入相位失败 | 内存正在显示 | 先 `_display_memory(其他槽)` 或 `set_grayscale(0)` |
 | 灰度值不匹配 | 波长未设置 | 调用 `set_wavelength()` 后重新读取 |
 
 ---

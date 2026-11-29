@@ -1,4 +1,4 @@
-"""CCD 闭环目标保持页（默认；逐轮优化保留为可选的旧流程）。
+"""实测闭环动态整形页（独立于开环 SLM 整形页）。
 
 这一页与 :mod:`dynamic_shaping_page` 的区别只有一句话：**相位下一步往哪走，由 CCD
 这一帧的实测形状决定，而不是由开环时间轴决定**。每轮严格串行地做
@@ -8,10 +8,8 @@
 --------
 * 页面构造时**绝不碰设备**。只有操作员点了「开始」并在确认框里确认后，才在专用
   worker 线程里打开 SLM/CCD；关窗时停线程、等线程、关设备。
-* 默认「目标保持（全程闭环）」：先收敛到固定 CCD 目标，再持续校正形状与 CCD 像素
-  位置偏差；目标在本次运行中不变，位置参考是固定 CCD 坐标，**不重新居中光斑**。
-  「逐轮优化」（每轮实测后由操作员确认接受或拒绝）保留为可选的旧流程。
-* 「目标保持」目前只在离线回放里验证过 —— 界面措辞不承诺它已在硬件上验证过拒漂移。
+* 默认「人工确认候选」：每轮算出候选并实测后停下来，操作员看完实测对比再点接受
+  或拒绝。「自动接受」是显式开关，不是默认值。
 * 帧门禁未通过的帧不允许被接受（核心层保证）；页面上把它标成红色并触发回滚。
 * 模型预测分数与实测分数分列显示：预测只是"下一步的猜测"，绝不是接受依据。
 * **transfer 在线适配默认关闭**。开启后必须填检查点、含 ``reference_start`` 与
@@ -31,11 +29,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 import numpy as np
-from loguru import logger
 from PySide6.QtCore import QObject, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
@@ -63,15 +59,9 @@ from ao_shaping.gui.slm.closed_loop_shaping import (
     OnlineTransferAdapter,
     analysis_grid,
     describe_gate,
-    grid_spacing_px,
-    sample_on_grid,
+    load_slm_diffraction_efficiency,
+    shaping_efficiency_report,
     target_field,
-)
-from ao_shaping.gui.slm.target_lock import (
-    CalibrationSample,
-    LockConfig,
-    calibrate_lock_thresholds,
-    calibration_stats_from_frames,
 )
 
 __all__ = ["ClosedLoopShapingPage"]
@@ -145,62 +135,6 @@ class _RunnerThread(QThread):
         self.signals.finished.emit(summary)
 
 
-class _CalibrationSignals(QObject):
-    done = Signal(object)  # CalibrationSample
-    failed = Signal(str)
-
-
-class _CalibrationThread(QThread):
-    """在专用线程里采集标定帧；设备句柄只在这个线程里存活。
-
-    标定相位刻意用零相位：它给的是"已知、可复现的起点"下的噪声地板，而不是
-    某次碰巧调出来的目标形状。标定帧与目标图同形，评分重复性只作为噪声代理。
-    """
-
-    def __init__(
-        self,
-        bench: Any,
-        *,
-        xy: np.ndarray,
-        target: np.ndarray,
-        frame_count: int,
-        grid_size: int,
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        self.signals = _CalibrationSignals()
-        self._bench = bench
-        self._xy = np.asarray(xy, dtype=np.float64)
-        self._target = np.asarray(target, dtype=np.float64)
-        self._frame_count = frame_count
-        self._grid_size = grid_size
-
-    def run(self) -> None:  # pragma: no cover - 线程体，离线测试驱动统计纯函数
-        try:
-            self._bench.open()
-            self._bench.apply_phase(np.zeros((self._grid_size, self._grid_size)))
-            captured = [self._bench.capture() for _ in range(self._frame_count)]
-            # 统计口径与 hold 门禁一致：监督器看的是 sample_on_grid 后的窗口图，
-            # 标定也按窗口帧推导（total/peak 是窗口尺度），否则整帧 2% 的
-            # min_total_counts 会把窗口帧全部判成 low_signal。目标本就是窗口图，
-            # 与窗口帧同形，直接使用。
-            window_frames = [sample_on_grid(item.frame, self._xy) for item in captured]
-            sample = calibration_stats_from_frames(
-                window_frames,
-                target=self._target,
-                full_scale=float(captured[0].full_scale),
-            )
-        except Exception as exc:  # 标定失败必须回到页面，不能静默吞掉
-            self.signals.failed.emit(str(exc))
-            return
-        finally:
-            try:
-                self._bench.close()
-            except Exception as exc:  # 关闭失败不该掩盖主结论
-                logger.warning("标定线程关闭设备失败（统计结论照常返回）: {}", exc)
-        self.signals.done.emit(sample)
-
-
 class ClosedLoopShapingPage(QWidget):
     """独立闭环页。所有昂贵/危险的东西都延迟到显式开始之后。"""
 
@@ -213,21 +147,13 @@ class ClosedLoopShapingPage(QWidget):
         adapter_factory: Callable[..., Any] | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("CCD 闭环目标保持")
+        self.setWindowTitle("实测闭环动态整形")
         self._bench_factory = bench_factory
         self._forward_factory = forward_factory
         self._adapter_factory = adapter_factory
         self._thread: _RunnerThread | None = None
         self._closing = False
         self._last_record: Any | None = None
-        #: 两种运行方式的轮数上限含义不同（保持要跑很多轮），各记一份，切换时不丢。
-        self._round_cap: dict[str, int] = {"hold": 120, "optimize": 8}
-        self._mode_shown: str | None = None
-        self._running = False
-        #: 标定面板状态：建议值一旦输入变化就作废，避免应用到过期阈值。
-        self._cal_recommended: LockConfig | None = None
-        self._cal_filling = False
-        self._cal_thread: _CalibrationThread | None = None
 
         self._build_ui()
         self._set_controls_running(False)
@@ -239,13 +165,11 @@ class ClosedLoopShapingPage(QWidget):
         root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(8)
 
-        title = QLabel("CCD 闭环目标保持 · 实测驱动")
+        title = QLabel("实测闭环动态整形 · CCD 误差驱动")
         title.setStyleSheet("font-size: 15px; font-weight: 600;")
         root.addWidget(title)
         note = QLabel(
-            "目标保持（默认）：先收敛到固定 CCD 目标，再持续校正形状与 CCD 像素位置"
-            "偏差；目标在本次运行中不变。\n"
-            "逐轮优化：每轮实测后停下，由你确认接受或拒绝（旧流程）。"
+            "每轮：写相位 → 等稳定 → 取新帧 → 帧门禁 → 实测分数 → 接受/回滚。"
             "模型预测仅供观察；只有实测改善才会被接受。"
         )
         note.setWordWrap(True)
@@ -261,27 +185,8 @@ class ClosedLoopShapingPage(QWidget):
         status_row.addWidget(self._decision_hint, 1)
         root.addLayout(status_row)
 
-        # 故障横幅：冻结/异常的原因留在页面正文里，不只靠一个弹窗。
-        self._fault_banner = QLabel("")
-        self._fault_banner.setObjectName("closedLoopFault")
-        self._fault_banner.setWordWrap(True)
-        self._fault_banner.setStyleSheet(
-            "color: #ffffff; background: #c0392b; border-radius: 4px; padding: 6px;"
-        )
-        self._fault_banner.hide()
-        root.addWidget(self._fault_banner)
-
-        root.addWidget(self._build_mode())
-        root.addWidget(self._build_target())
         root.addWidget(self._build_params())
-        root.addWidget(self._build_calibration())
         root.addWidget(self._build_adaptation())
-
-        # 相位行：运行方式为「目标保持」时显示 收敛中 → 维持中 → 已冻结。
-        self._phase_label = QLabel("")
-        self._phase_label.setObjectName("closedLoopPhase")
-        self._phase_label.setStyleSheet("font-size: 14px; font-weight: 600;")
-        root.addWidget(self._phase_label)
 
         control_row = QHBoxLayout()
         self._start_button = QPushButton("开始闭环…")
@@ -302,12 +207,12 @@ class ClosedLoopShapingPage(QWidget):
         control_row.addWidget(self._pause_button)
         self._stop_button = QPushButton("停止")
         self._stop_button.setObjectName("closedLoopStop")
-        self._stop_button.setStyleSheet("font-weight: 600;")
-        self._stop_button.setMinimumWidth(72)
         self._stop_button.clicked.connect(self.on_stop)
         control_row.addWidget(self._stop_button)
         control_row.addStretch(1)
         root.addLayout(control_row)
+
+        root.addWidget(self._build_efficiency_result())
 
         self._table = QTableWidget(0, 7)
         self._table.setHorizontalHeaderLabels(
@@ -325,38 +230,9 @@ class ClosedLoopShapingPage(QWidget):
         root.addWidget(self._log, 1)
 
         self._append_log("页面就绪，尚未打开任何设备。设置参数后点「开始闭环」。")
-        # 模式相关的可见/可用性与轮数上限在这里统一落到默认值（目标保持）。
-        self._on_mode_changed()
 
-    def _build_mode(self) -> QGroupBox:
-        """运行方式：目标保持（默认，全程闭环）或逐轮优化（旧流程）。"""
-        box = QGroupBox("运行方式")
-        form = QFormLayout(box)
-
-        self._mode_combo = QComboBox()
-        self._mode_combo.setObjectName("closedLoopMode")
-        self._mode_combo.addItem("目标保持（全程闭环）", "hold")
-        self._mode_combo.addItem("逐轮优化", "optimize")
-        self._mode_combo.setCurrentIndex(0)
-        self._mode_combo.currentIndexChanged.connect(self._on_mode_changed)
-        form.addRow("模式", self._mode_combo)
-
-        self._hold_tolerance = QDoubleSpinBox()
-        self._hold_tolerance.setRange(0.5, 50.0)
-        self._hold_tolerance.setSingleStep(0.5)
-        self._hold_tolerance.setDecimals(1)
-        self._hold_tolerance.setValue(5.0)
-        form.addRow("位置容差（CCD px）", self._hold_tolerance)
-
-        self._mode_hint = QLabel("")
-        self._mode_hint.setWordWrap(True)
-        self._mode_hint.setStyleSheet("color: #888;")
-        form.addRow("", self._mode_hint)
-        return box
-
-    def _build_target(self) -> QGroupBox:
-        """固定 CCD 目标：中心与尺寸在整场运行中不变（开跑后控件冻结）。"""
-        box = QGroupBox("固定 CCD 目标（运行中不变）")
+    def _build_params(self) -> QGroupBox:
+        box = QGroupBox("运行参数")
         form = QFormLayout(box)
 
         self._span = QSpinBox()
@@ -375,7 +251,7 @@ class ClosedLoopShapingPage(QWidget):
         centre_row.addWidget(self._centre_x)
         centre_row.addWidget(QLabel("y"))
         centre_row.addWidget(self._centre_y)
-        form.addRow("中心（CCD 像素 x、y）", centre_row)
+        form.addRow("光斑中心（相机像素）", centre_row)
 
         self._half_width = QDoubleSpinBox()
         self._half_width.setRange(0.5, 60.0)
@@ -389,11 +265,6 @@ class ClosedLoopShapingPage(QWidget):
         shape_row.addWidget(QLabel("高"))
         shape_row.addWidget(self._half_height)
         form.addRow("目标矩形半宽/半高（px）", shape_row)
-        return box
-
-    def _build_params(self) -> QGroupBox:
-        box = QGroupBox("运行参数")
-        form = QFormLayout(box)
 
         self._grid_size = QSpinBox()
         self._grid_size.setRange(8, 512)
@@ -401,287 +272,79 @@ class ClosedLoopShapingPage(QWidget):
         form.addRow("SLM 控制网格边长", self._grid_size)
 
         self._rounds = QSpinBox()
-        self._rounds_cap_label = QLabel("运行轮数上限")
-        form.addRow(self._rounds_cap_label, self._rounds)
+        self._rounds.setRange(1, 200)
+        self._rounds.setValue(8)
+        form.addRow("最大轮数", self._rounds)
 
         self._exposure_ms = QDoubleSpinBox()
         self._exposure_ms.setRange(0.1, 1000.0)
         self._exposure_ms.setValue(20.0)
         form.addRow("曝光（ms）", self._exposure_ms)
 
+        self._efficiency_ref_edit = QLineEdit()
+        self._efficiency_ref_edit.setObjectName("closedLoopEfficiencyRef")
+        self._efficiency_ref_edit.setPlaceholderText(
+            "可选：衍射效率探针 summary.json（留空只报能量利用率）"
+        )
+        self._efficiency_ref_button = QPushButton("浏览…")
+        self._efficiency_ref_button.clicked.connect(
+            self.on_browse_efficiency_reference
+        )
+        efficiency_row = QHBoxLayout()
+        efficiency_row.addWidget(self._efficiency_ref_edit, 1)
+        efficiency_row.addWidget(self._efficiency_ref_button)
+        form.addRow("SLM 衍射效率参照", efficiency_row)
+
         self._auto_accept = QCheckBox("自动接受实测改善（默认关闭，需人工确认）")
         self._auto_accept.setChecked(False)
         form.addRow("", self._auto_accept)
         return box
 
-    # -- 运行方式 ---------------------------------------------------------- #
+    def _build_efficiency_result(self) -> QGroupBox:
+        """完成态结果区：能量利用率与 SLM 一级衍射效率的对比。
 
-    def _run_mode(self) -> str:
-        """当前运行方式：``hold``（目标保持）或 ``optimize``（逐轮优化）。"""
-        data = self._mode_combo.currentData()
-        return str(data) if data else "hold"
-
-    def _on_mode_changed(self, *_args: Any) -> None:
-        """切换运行方式：轮数上限、确认控件与提示随之收口。"""
-        mode = self._run_mode()
-        if self._mode_shown is not None and self._mode_shown != mode:
-            # 两种模式的轮数上限含义不同，离开前先记住当前值。
-            self._round_cap[self._mode_shown] = self._rounds.value()
-        self._mode_shown = mode
-        if mode == "hold":
-            self._rounds_cap_label.setText("运行轮数上限")
-            self._rounds.setRange(1, 500)
-            # 保持模式的自动接受由 ``candidate_policy="auto"`` 承担, 与这个复选框无关:
-            # 复选框在保持模式下隐藏, 且保持为未勾选 —— 切回逐轮优化时不会被悄悄打开。
-        else:
-            self._rounds_cap_label.setText("最大轮数")
-            self._rounds.setRange(1, 200)
-        self._rounds.setValue(self._round_cap[mode])
-        self._apply_mode_ui()
-
-    def _apply_mode_ui(self) -> None:
-        """按运行方式调整可见/可用性；开跑后再由 ``_set_controls_running`` 冻结。"""
-        hold = self._run_mode() == "hold"
-        # 目标保持在跑完之前不需要逐轮确认；逐轮优化保持旧行为。
-        self._accept_button.setVisible(not hold)
-        self._reject_button.setVisible(not hold)
-        self._auto_accept.setVisible(not hold)
-        self._hold_tolerance.setEnabled(hold and not self._running)
-        self._phase_label.setVisible(hold)
-        if hold:
-            self._decision_hint.clear()
-            self._mode_hint.setText(
-                "全程闭环：先收敛到固定 CCD 目标，再维持形状与 CCD 像素位置；"
-                "目标在本次运行中不变。保持模式自动接受实测改善。"
-            )
-        else:
-            self._mode_hint.setText(
-                "逐轮优化：每轮算出候选并实测后停下，由你确认接受或拒绝（旧流程）。"
-            )
-
-    # -- LockConfig 阈值标定 ------------------------------------------------ #
-
-    def _build_calibration(self) -> QGroupBox:
-        """用实测噪声/信号推导本次运行的 LockConfig 阈值。
-
-        默认不启用。标定是显式动作，采集会短时占用设备；推导值与输入值同屏显示，
-        操作员核对后才勾选应用。采集相位刻意用零相位作为可复现的噪声地板起点。
+        数字只在 :meth:`_on_finished` 里用该场闭环已落账的量填进来，这里不采集
+        任何数据、不打开设备。参照留空时只报能量利用率。
         """
-        box = QGroupBox("锁定阈值标定（LockConfig · 默认不启用）")
+        box = QGroupBox("整形结果 · 能量利用率 vs SLM 一级衍射效率")
         form = QFormLayout(box)
 
-        def add_spin(
-            label: str,
-            minimum: float,
-            maximum: float,
-            value: float,
-            decimals: int = 2,
-        ) -> QDoubleSpinBox:
-            spin = QDoubleSpinBox()
-            spin.setRange(minimum, maximum)
-            spin.setDecimals(decimals)
-            spin.setValue(value)
-            form.addRow(label, spin)
-            spin.valueChanged.connect(self._on_calibration_input_changed)
-            return spin
+        self._eff_utilization_value = QLabel("—")
+        self._eff_utilization_value.setObjectName("closedLoopEfficiencyUtilization")
+        self._eff_utilization_value.setStyleSheet("font-size: 17px; font-weight: 600;")
+        self._eff_utilization_value.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        form.addRow("能量利用率（目标窗口 / CCD 全帧）", self._eff_utilization_value)
 
-        self._cal_dark_mean = add_spin("暗场均值（counts）", 0.0, 65535.0, 0.0)
-        self._cal_dark_sigma = add_spin("暗场噪声 σ（counts）", 0.0, 65535.0, 1.0)
-        self._cal_peak = add_spin("峰值 counts", 0.0, 65535.0, 200.0)
-        self._cal_total = add_spin("总 counts", 0.0, 1e9, 10000.0, 1)
-        self._cal_full_scale = add_spin("相机满量程 counts", 1.0, 65535.0, 255.0)
-        self._cal_saturated = add_spin("饱和像素占比（%）", 0.0, 100.0, 0.0, 3)
-        self._cal_centroid_sigma = add_spin("质心重复性 σ（CCD px）", 0.0, 1000.0, 0.5, 3)
-        self._cal_score_sigma = add_spin("评分重复性 σ", 0.0, 10.0, 0.01, 4)
+        self._eff_round_value = QLabel("—")
+        self._eff_round_value.setObjectName("closedLoopEfficiencyRound")
+        form.addRow("来源轮次", self._eff_round_value)
 
-        row = QHBoxLayout()
-        self._cal_capture_button = QPushButton("采集标定帧…")
-        self._cal_capture_button.setObjectName("lockCalibrationCapture")
-        self._cal_capture_button.clicked.connect(self.on_capture_calibration)
-        row.addWidget(self._cal_capture_button)
-        self._cal_calc_button = QPushButton("计算建议阈值")
-        self._cal_calc_button.setObjectName("lockCalibrationCalc")
-        self._cal_calc_button.clicked.connect(self.on_calibrate)
-        row.addWidget(self._cal_calc_button)
-        self._cal_reset_button = QPushButton("恢复默认输入")
-        self._cal_reset_button.clicked.connect(self.on_reset_calibration)
-        row.addWidget(self._cal_reset_button)
-        form.addRow("", row)
+        self._eff_slm_value = QLabel("未提供参照")
+        self._eff_slm_value.setObjectName("closedLoopEfficiencySlm")
+        form.addRow("SLM 一级衍射效率（探针实测）", self._eff_slm_value)
 
-        self._cal_preview = QLabel("尚未计算建议阈值；默认阈值仅面向 8/12-bit 相机。")
-        self._cal_preview.setWordWrap(True)
-        self._cal_preview.setObjectName("lockCalibrationPreview")
-        form.addRow("推导结果", self._cal_preview)
+        self._eff_relative_value = QLabel("—")
+        self._eff_relative_value.setObjectName("closedLoopEfficiencyRelative")
+        self._eff_relative_value.setStyleSheet("font-size: 15px; font-weight: 600;")
+        self._eff_relative_value.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        form.addRow("相对 SLM 效率（利用率 ÷ 衍射效率）", self._eff_relative_value)
 
-        self._cal_apply = QCheckBox("应用标定阈值到本次目标保持运行（默认关闭）")
-        self._cal_apply.setObjectName("lockCalibrationApply")
-        self._cal_apply.setChecked(False)
-        form.addRow("", self._cal_apply)
+        self._eff_status_label = QLabel("")
+        self._eff_status_label.setObjectName("closedLoopEfficiencyStatus")
+        self._eff_status_label.setWordWrap(True)
+        form.addRow("", self._eff_status_label)
+
+        caption = QLabel("相对 SLM 效率 = 目标窗口拿到一级可用光的几成，可超过 100%。")
+        caption.setWordWrap(True)
+        caption.setStyleSheet("color: #888;")
+        form.addRow("", caption)
+
+        self._reset_efficiency_result()
         return box
-
-    def _calibration_target_and_grid(self) -> tuple[np.ndarray, np.ndarray]:
-        """用页面当前目标参数构造与 on_start 完全一致的网格和目标图。"""
-        centre = (self._centre_x.value(), self._centre_y.value())
-        xy = analysis_grid(centre, self._span.value())
-        target = target_field(
-            xy,
-            centre_xy=centre,
-            half_width=self._half_width.value(),
-            half_height=self._half_height.value(),
-        )
-        return xy, target
-
-    def _calibration_sample(self) -> CalibrationSample:
-        return CalibrationSample(
-            dark_mean=self._cal_dark_mean.value(),
-            dark_sigma=self._cal_dark_sigma.value(),
-            peak_counts=max(self._cal_peak.value(), 1e-6),
-            total_counts=max(self._cal_total.value(), 1e-6),
-            saturated_fraction=self._cal_saturated.value() / 100.0,
-            full_scale=self._cal_full_scale.value(),
-            centroid_sigma_px=self._cal_centroid_sigma.value(),
-            score_sigma=self._cal_score_sigma.value(),
-            pixel_count=1,
-        )
-
-    def _on_calibration_input_changed(self, *_args: Any) -> None:
-        if self._cal_filling:
-            return
-        if self._cal_recommended is not None:
-            self._cal_recommended = None
-            self._refresh_calibration_preview()
-
-    def _refresh_calibration_preview(self) -> None:
-        cfg = self._cal_recommended
-        if cfg is None:
-            self._cal_preview.setText("尚未计算建议阈值；默认阈值仅面向 8/12-bit 相机。")
-            return
-        self._cal_preview.setText(
-            f"饱和阈值 {cfg.saturation_counts:.1f} counts，允许饱和占比 "
-            f"{cfg.max_saturated_fraction:.3%}；峰值下限 {cfg.min_peak_counts:.1f}，"
-            f"总量下限 {cfg.min_total_counts:.1f}\n"
-            f"位置容差 {cfg.max_centroid_error_px:.2f} 网格单位；改进余量 "
-            f"{cfg.improvement_epsilon:.4f}，回滚余量 {cfg.rollback_epsilon:.4f}，"
-            f"振荡幅度 {cfg.oscillation_amplitude:.4f}"
-        )
-
-    def on_calibrate(self, _checked: bool = False, *, xy: np.ndarray | None = None) -> bool:
-        """按当前输入算建议阈值并预览；返回是否成功。"""
-        if xy is None:
-            xy, _ = self._calibration_target_and_grid()
-        spacing = grid_spacing_px(xy)
-        if spacing is None:
-            QMessageBox.warning(self, "无法标定", "分析网格没有正的有限步长。")
-            return False
-        try:
-            cfg = calibrate_lock_thresholds(
-                self._calibration_sample(),
-                position_tolerance_ccd_px=self._hold_tolerance.value(),
-                grid_spacing_px=spacing,
-            )
-        except ValueError as exc:
-            QMessageBox.warning(self, "标定输入无效", str(exc))
-            return False
-        self._cal_recommended = cfg
-        self._refresh_calibration_preview()
-        self._append_log(f"LockConfig 建议阈值：{cfg}")
-        return True
-
-    def _lock_config_for_run(self, xy: np.ndarray) -> LockConfig | None:
-        if not self._cal_apply.isChecked():
-            return None
-        if self._cal_recommended is None and not self.on_calibrate(xy=xy):
-            raise ValueError("已勾选应用标定阈值，但标定输入无效")
-        assert self._cal_recommended is not None
-        return self._cal_recommended
-
-    def on_reset_calibration(self, *_args: Any) -> None:
-        self._cal_filling = True
-        try:
-            self._cal_dark_mean.setValue(0.0)
-            self._cal_dark_sigma.setValue(1.0)
-            self._cal_peak.setValue(200.0)
-            self._cal_total.setValue(10000.0)
-            self._cal_full_scale.setValue(255.0)
-            self._cal_saturated.setValue(0.0)
-            self._cal_centroid_sigma.setValue(0.5)
-            self._cal_score_sigma.setValue(0.01)
-        finally:
-            self._cal_filling = False
-        self._cal_recommended = None
-        self._refresh_calibration_preview()
-        self._append_log("LockConfig 标定输入已恢复默认。")
-
-    def on_capture_calibration(self, *_args: Any) -> None:
-        if self._running or self._cal_thread is not None:
-            return
-        confirm = QMessageBox.question(
-            self,
-            "标定将占用设备",
-            "采集标定帧会独占 SLM 与 CCD 约数秒，期间请勿启动其他占用同一设备的进程。\n"
-            "采集用零相位作为已知起点，不改目标设置；请先把曝光调到峰值不满量程，"
-            "否则饱和像素会污染噪声与峰值标定。\n是否继续？",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if confirm is not QMessageBox.StandardButton.Yes:
-            return
-        xy, target = self._calibration_target_and_grid()
-        thread = _CalibrationThread(
-            self._make_bench(),
-            xy=xy,
-            target=target,
-            frame_count=8,
-            grid_size=self._grid_size.value(),
-            parent=self,
-        )
-        thread.signals.done.connect(self._on_calibration_done)
-        thread.signals.failed.connect(self._on_calibration_failed)
-        self._cal_thread = thread
-        self._cal_capture_button.setEnabled(False)
-        self._append_log("标定：正在采集 8 帧，设备已占用。")
-        thread.start()
-
-    def _on_calibration_done(self, sample: CalibrationSample) -> None:
-        self._cal_filling = True
-        try:
-            self._cal_dark_mean.setValue(sample.dark_mean)
-            self._cal_dark_sigma.setValue(sample.dark_sigma)
-            self._cal_peak.setValue(sample.peak_counts)
-            self._cal_total.setValue(sample.total_counts)
-            self._cal_full_scale.setValue(sample.full_scale)
-            self._cal_saturated.setValue(sample.saturated_fraction * 100.0)
-            self._cal_centroid_sigma.setValue(sample.centroid_sigma_px)
-            self._cal_score_sigma.setValue(sample.score_sigma)
-        finally:
-            self._cal_filling = False
-        self._clear_cal_thread()
-        self._cal_capture_button.setEnabled(True)
-        self._append_log("标定帧采集完成，已回填统计量。")
-        self.on_calibrate()
-
-    def _on_calibration_failed(self, message: str) -> None:
-        self._clear_cal_thread()
-        self._cal_capture_button.setEnabled(True)
-        self._append_log(f"标定采集失败：{message}")
-        QMessageBox.warning(self, "标定采集失败", message)
-
-    def _clear_cal_thread(self) -> None:
-        thread = self._cal_thread
-        self._cal_thread = None
-        if thread is not None:
-            thread.deleteLater()
-
-    # -- 故障横幅 ---------------------------------------------------------- #
-
-    def _show_fault(self, reason: str) -> None:
-        self._fault_banner.setText(f"已冻结：{reason}")
-        self._fault_banner.show()
-        self._append_log(f"冻结：{reason}")
-
-    def _clear_fault(self) -> None:
-        self._fault_banner.clear()
-        self._fault_banner.hide()
 
     def _build_adaptation(self) -> QGroupBox:
         """transfer 在线适配的显式配置：检查点、会话输出目录、标定数据集。
@@ -973,6 +636,17 @@ class ClosedLoopShapingPage(QWidget):
         if chosen:
             self._source_dataset_edit.setText(chosen)
 
+    def on_browse_efficiency_reference(self) -> None:
+        start = self._efficiency_ref_edit.text().strip() or str(Path.home())
+        chosen, _ = QFileDialog.getOpenFileName(
+            self,
+            "选择 SLM 衍射效率探针 summary.json",
+            start,
+            "探针 summary (summary.json);;所有文件 (*)",
+        )
+        if chosen:
+            self._efficiency_ref_edit.setText(chosen)
+
     # -- 控件动作 ---------------------------------------------------------- #
 
     def on_start(self) -> None:
@@ -988,24 +662,12 @@ class ClosedLoopShapingPage(QWidget):
             half_height=self._half_height.value(),
         )
         start_phase = np.zeros((self._grid_size.value(), self._grid_size.value()))
-        try:
-            lock_config = self._lock_config_for_run(xy)
-        except ValueError as exc:
-            self._append_log(f"标定阈值未应用，未占用设备：{exc}")
-            QMessageBox.warning(self, "标定输入无效", str(exc))
-            return
-        mode = self._run_mode()
-        hold = mode == "hold"
         config = ClosedLoopConfig(
             xy=xy,
             target=target,
             start_phase=start_phase,
             max_rounds=self._rounds.value(),
-            mode=mode,
-            hold_target_ccd_px=self._hold_tolerance.value(),
-            lock_config=lock_config,
-            # 目标保持无人值守，核心层要求 auto；逐轮优化沿用人工确认开关。
-            candidate_policy="auto" if hold or self._auto_accept.isChecked() else "confirm",
+            candidate_policy="auto" if self._auto_accept.isChecked() else "confirm",
             adapt=self._adapt.isChecked(),
             exposure_ms=self._exposure_ms.value(),
         )
@@ -1020,21 +682,10 @@ class ClosedLoopShapingPage(QWidget):
                 QMessageBox.warning(self, "适配配置未通过校验", problem)
                 return
 
-        mode_text = "目标保持（全程闭环）" if hold else "逐轮优化"
-        cap_text = f"运行轮数上限 {config.max_rounds} 轮" if hold else f"最多 {config.max_rounds} 轮"
         confirm_text = (
             "闭环将独占 SLM 与 CCD，期间请勿启动其他占用同一设备的进程。\n"
-            f"固定目标中心（CCD 像素 x、y）= ({self._centre_x.value():.1f}, "
-            f"{self._centre_y.value():.1f})，矩形半宽/半高 = "
-            f"{self._half_width.value():.1f}/{self._half_height.value():.1f} px；"
-            "目标在本次运行中不变。\n"
-            f"运行方式：{mode_text}；{cap_text}，曝光 {config.exposure_ms} ms。"
+            f"最多 {config.max_rounds} 轮，曝光 {config.exposure_ms} ms。"
         )
-        if hold:
-            confirm_text += f"\n位置容差 {config.hold_target_ccd_px:.1f} CCD px（固定像素参考，不重新居中）。"
-            confirm_text += (
-                "\n锁定阈值：使用标定值。" if lock_config else "\n锁定阈值：默认（未标定）。"
-            )
         if config.adapt and self._adapter_factory is None:
             session = self._session_dir_edit.text().strip()
             confirm_text += (
@@ -1074,9 +725,6 @@ class ClosedLoopShapingPage(QWidget):
         self._thread.signals.failed.connect(self._on_failed)
         self._set_controls_running(True)
         self._clear_rounds()
-        self._clear_fault()
-        if hold:
-            self._phase_label.setText(f"收敛中 · 第 1/{config.max_rounds} 轮")
         self._append_log("已确认设备占用，闭环开始。")
         self._thread.start()
 
@@ -1088,14 +736,10 @@ class ClosedLoopShapingPage(QWidget):
         return HardwareBench(exposure_ms=self._exposure_ms.value())
 
     def on_accept(self) -> None:
-        if self._run_mode() == "hold":
-            return
         if self._thread is not None and self._thread.isRunning():
             self._thread.runner.request_accept()
 
     def on_reject(self) -> None:
-        if self._run_mode() == "hold":
-            return
         if self._thread is not None and self._thread.isRunning():
             self._thread.runner.request_reject()
 
@@ -1127,67 +771,22 @@ class ClosedLoopShapingPage(QWidget):
             self._state_label.setText(
                 f"状态：{_STATE_TEXT.get(event.state, event.state.value)}"
             )
-        if event.kind == "lock":
-            self._render_lock(event.payload)
-        elif event.kind == "round":
+        if event.kind == "round":
             self._append_round(event.payload)
         elif event.kind == "bench":
             self._append_log(f"设备：{event.payload}")
         elif event.kind == "awaiting_decision":
-            if self._run_mode() == "hold":
-                # 保持模式无人值守；旧事件即便到达也不该把页面拉回逐轮确认。
-                self._append_log(
-                    f"第 {event.payload.round_index} 轮到达逐轮确认事件，目标保持下忽略。"
-                )
-            else:
-                self._decision_hint.setText(
-                    f"第 {event.payload.round_index} 轮实测分数 "
-                    f"{event.payload.measured_score:.4f}，请确认接受或拒绝。"
-                )
-                self._append_log(f"第 {event.payload.round_index} 轮等待人工确认。")
+            self._decision_hint.setText(
+                f"第 {event.payload.round_index} 轮实测分数 "
+                f"{event.payload.measured_score:.4f}，请确认接受或拒绝。"
+            )
+            self._append_log(f"第 {event.payload.round_index} 轮等待人工确认。")
         elif event.kind == "adaptation":
             self._append_log(
                 f"transfer 适配：{event.payload.status} — {event.payload.detail}"
             )
         elif event.kind == "state":
             self._append_log(str(event.payload))
-
-    @staticmethod
-    def _payload_value(payload: Any, key: str, default: Any = None) -> Any:
-        """lock 事件的 payload 既可能是 dict 也可能是对象；缺键一律走默认值。"""
-        if isinstance(payload, dict):
-            return payload.get(key, default)
-        return getattr(payload, key, default)
-
-    def _render_lock(self, payload: Any) -> None:
-        """把目标保持的相位事件画成一行结论：收敛中 → 维持中 → 已冻结。"""
-        state = str(self._payload_value(payload, "lock_state", "") or "")
-        action = str(self._payload_value(payload, "action", "") or "")
-        index = self._payload_value(payload, "round_index")
-        cap = self._rounds.value()
-        phase = {
-            "converging": "收敛中",
-            "maintaining": "维持中",
-            "frozen": "已冻结",
-        }.get(state, "")
-        if phase:
-            if index is not None and state != "frozen":
-                phase = f"{phase} · 第 {index}/{cap} 轮"
-            self._phase_label.setText(phase)
-        if state == "frozen" or action == "fault":
-            reason = str(self._payload_value(payload, "reason", "") or "")
-            if not reason:
-                error = self._payload_value(payload, "centroid_error_ccd_px")
-                try:
-                    value = float(error) if error is not None else float("nan")
-                except (TypeError, ValueError):
-                    value = float("nan")
-                if np.isfinite(value):
-                    prefix = f"第 {index} 轮" if index is not None else "闭环"
-                    reason = f"{prefix}位置偏差 {value:.1f} CCD px"
-                else:
-                    reason = "闭环进入冻结状态，未给出原因。"
-            self._show_fault(reason)
 
     def _append_round(self, record: Any) -> None:
         self._last_record = record
@@ -1213,25 +812,138 @@ class ClosedLoopShapingPage(QWidget):
         self._state_label.setText(f"状态：{_STATE_TEXT.get(summary.state, summary.state.value)}")
         self._set_controls_running(False)
         self._decision_hint.clear()
-        self._phase_label.setText("已结束")
-        if summary.state is LoopState.FAULT:
-            self._show_fault(summary.reason or "闭环以故障结束。")
-        else:
-            self._clear_fault()
         self._append_log(f"闭环结束（{summary.state.value}）：{summary.reason}")
+        self._show_shaping_efficiency(summary)
         self._clear_thread()
+
+    # -- 完成态能量利用率 -------------------------------------------------- #
+
+    def _efficiency_reference_path(self) -> str:
+        return self._efficiency_ref_edit.text().strip()
+
+    def _read_efficiency_reference(self) -> tuple[dict[str, Any] | None, str | None]:
+        """读可选的 SLM 衍射效率参照；返回 ``(探针结果, 失败原因)``，从不抛异常。
+
+        完成态只做只读解析，不打开设备、不重新采集。读不出来只是少一项对比，
+        本场能量利用率仍要照常报出来。
+        """
+        text = self._efficiency_reference_path()
+        if not text:
+            return None, None
+        try:
+            reference = load_slm_diffraction_efficiency(text)
+        # policy: 参照是可选对比项，读取失败必须留在结果区与日志里，同时保住本场
+        # 能量利用率；所以宽泛捕获，并把异常文本原样交给操作员。
+        except Exception as exc:
+            detail = str(exc).strip()
+            if isinstance(exc, KeyError):
+                detail = f"summary.json 缺少字段 {detail}"
+            return None, detail or type(exc).__name__
+        return reference, None
+
+    def _show_shaping_efficiency(self, summary: LoopSummary) -> None:
+        reference, reference_error = self._read_efficiency_reference()
+        efficiency = (
+            float(reference["efficiency"]) if reference is not None else None
+        )
+        report = shaping_efficiency_report(
+            summary, slm_diffraction_efficiency=efficiency
+        )
+        self._render_efficiency_report(
+            report, reference=reference, reference_error=reference_error
+        )
+
+    @staticmethod
+    def _describe_reference(reference: dict[str, Any]) -> str:
+        """一行说明用的是哪份探针结果：闪耀级、灰度深度、采集时间。"""
+        order = reference.get("blaze_order") or "—"
+        gray = reference.get("gray_depth")
+        gray_text = "—" if gray is None else str(gray)
+        stamp = reference.get("timestamp_utc") or "—"
+        return f"参照探针：闪耀级 {order}，灰度 {gray_text}，采集于 {stamp}"
+
+    def _render_efficiency_report(
+        self,
+        report: dict[str, Any],
+        *,
+        reference: dict[str, Any] | None,
+        reference_error: str | None,
+    ) -> None:
+        """只渲染，不判定：相对 SLM 效率可以超过 100%。"""
+        utilization = report.get("window_fraction")
+        round_index = report.get("round_index")
+        parts: list[str] = []
+
+        if utilization is None:
+            self._eff_utilization_value.setText("无有效轮次，未计算能量利用率")
+            self._eff_round_value.setText("—")
+            parts.append("能量利用率：无有效轮次，未计算能量利用率")
+        else:
+            percent = 100.0 * float(utilization)
+            self._eff_utilization_value.setText(f"{percent:.1f}%")
+            self._eff_round_value.setText(
+                f"第 {round_index} 轮" if round_index is not None else "—"
+            )
+            prefix = f"能量利用率 {percent:.1f}%"
+            parts.append(
+                f"{prefix}（第 {round_index} 轮）" if round_index is not None else prefix
+            )
+
+        relative = report.get("relative_to_slm")
+        if reference_error is not None:
+            self._eff_slm_value.setText("—")
+            self._eff_relative_value.setText("—")
+            self._eff_status_label.setText(
+                f"SLM 衍射效率参照读取失败：{reference_error}"
+            )
+            self._eff_status_label.setStyleSheet("color: #b3261e;")
+            parts.append(f"SLM 衍射效率参照读取失败：{reference_error}")
+        elif reference is None:
+            self._eff_slm_value.setText("未提供参照")
+            self._eff_relative_value.setText("—")
+            self._eff_status_label.setText(
+                "未提供 SLM 衍射效率参照 summary.json，只报告能量利用率。"
+            )
+            self._eff_status_label.setStyleSheet("color: #888;")
+        else:
+            efficiency_percent = 100.0 * float(reference["efficiency"])
+            self._eff_slm_value.setText(f"{efficiency_percent:.1f}%")
+            self._eff_status_label.setText(self._describe_reference(reference))
+            self._eff_status_label.setStyleSheet("color: #888;")
+            if relative is None:
+                self._eff_relative_value.setText("—")
+                parts.append(f"SLM 一级衍射效率 {efficiency_percent:.1f}%")
+            else:
+                relative_percent = 100.0 * float(relative)
+                self._eff_relative_value.setText(f"{relative_percent:.1f}%")
+                parts.append(
+                    f"SLM 一级衍射效率 {efficiency_percent:.1f}%，"
+                    f"相对 SLM 效率 {relative_percent:.1f}%"
+                    "（目标窗口拿到一级可用光的几成，可超过 100%）"
+                )
+
+        self._append_log("整形结果：" + "；".join(parts) + "。")
+
+    def _reset_efficiency_result(self) -> None:
+        """清回"尚未计算"：换一场闭环时不残留上一场的数字。"""
+        self._eff_utilization_value.setText("—")
+        self._eff_round_value.setText("—")
+        self._eff_slm_value.setText("未提供参照")
+        self._eff_relative_value.setText("—")
+        self._eff_status_label.setText(
+            "尚未产生结果：闭环结束后显示本场最优轮的能量利用率。"
+        )
+        self._eff_status_label.setStyleSheet("color: #888;")
 
     def _on_failed(self, message: str) -> None:
         self._state_label.setText("状态：故障")
-        self._phase_label.setText("已冻结")
         self._set_controls_running(False)
-        self._show_fault(message)
         self._append_log(f"闭环异常：{message}")
+        self._reset_efficiency_result()
         QMessageBox.warning(self, "闭环异常", message)
         self._clear_thread()
 
     def _set_controls_running(self, running: bool) -> None:
-        self._running = running
         for widget in (
             self._start_button, self._accept_button, self._reject_button,
             self._pause_button, self._stop_button,
@@ -1242,30 +954,15 @@ class ClosedLoopShapingPage(QWidget):
             self._adapt, self._checkpoint_edit, self._checkpoint_button,
             self._session_dir_edit, self._session_dir_button,
             self._source_dataset_edit, self._source_dataset_button,
+            self._efficiency_ref_edit, self._efficiency_ref_button,
         ):
             widget.setEnabled(not running)
-        # 目标与运行方式开跑后冻结：目标在本次运行中不允许改变，位置参考不重居中。
-        for widget in (
-            self._mode_combo, self._span, self._centre_x, self._centre_y,
-            self._half_width, self._half_height, self._rounds, self._grid_size,
-        ):
-            widget.setEnabled(not running)
-        # 标定面板开跑后整体冻结：不能和闭环抢设备，也不能中途换阈值口径。
-        for widget in (
-            self._cal_dark_mean, self._cal_dark_sigma, self._cal_peak, self._cal_total,
-            self._cal_full_scale, self._cal_saturated, self._cal_centroid_sigma,
-            self._cal_score_sigma, self._cal_calc_button, self._cal_reset_button,
-            self._cal_apply,
-        ):
-            widget.setEnabled(not running)
-        self._cal_capture_button.setEnabled(not running and self._cal_thread is None)
         self._pause_button.setText("暂停")
-        # 模式相关（位置容差、确认按钮可见性）最后统一收口。
-        self._apply_mode_ui()
 
     def _clear_rounds(self) -> None:
         self._table.setRowCount(0)
         self._decision_hint.clear()
+        self._reset_efficiency_result()
 
     def _append_log(self, text: str) -> None:
         self._log.appendPlainText(text)
@@ -1282,7 +979,4 @@ class ClosedLoopShapingPage(QWidget):
         if thread is not None and thread.isRunning():
             thread.runner.request_stop()
             thread.wait(5000)
-        cal_thread = self._cal_thread
-        if cal_thread is not None and cal_thread.isRunning():
-            cal_thread.wait(5000)
         super().closeEvent(event)

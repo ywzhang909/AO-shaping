@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,12 +26,16 @@ from ao_shaping.gui.slm.closed_loop_shaping import (
     ClosedLoopConfig,
     ClosedLoopRunner,
     GateThresholds,
+    LoopEvent,
     LoopState,
     OnlineTransferAdapter,
     analysis_grid,
+    candidate_digest,
     check_frame,
     compare_to_target,
     describe_gate,
+    forward_bias,
+    measured_frame_bias,
     promotion_decision,
     refine_phase,
     sample_on_grid,
@@ -270,6 +273,115 @@ def test_compare_rejects_degenerate_inputs() -> None:
         compare_to_target(_good()[:2], _target())
 
 
+def test_compare_subtracts_bias_before_normalising() -> None:
+    """偏置是常数平台：不减掉它，relative_l2 下限就是常数场的 0.8000。
+
+    2026-11-28 首轮闭环 9 轮未达标正是这个口径：``predicted platform``
+    ≈ 1.4e3 counts 压过窗口均值的 70.7，形状判据被平台钉死。
+    """
+    target = _target()
+    measured = 60.0 * target + 1000.0
+    raw = compare_to_target(measured, target)
+    clean = compare_to_target(measured, target, bias=1000.0)
+
+    assert raw["relative_l2"] > 0.5  # 平台主导：形状判据不可达
+    assert clean["relative_l2"] == pytest.approx(0.0, abs=1e-9)
+    assert clean["correlation"] == pytest.approx(1.0, abs=1e-9)
+    assert clean["clipped_fraction"] == 0.0
+
+
+def test_compare_flat_field_branch_is_still_judgeable() -> None:
+    """平场不能因为 corr 是 nan 就"跳过"判据：必须落在可判定的低分。"""
+    flat = np.full_like(_target(), 7.0)
+    entry = compare_to_target(flat, _target())
+
+    assert entry["correlation"] == 0.0
+    assert entry["relative_l2"] == pytest.approx(0.8, abs=1e-3)  # 9/25 掩膜
+    assert entry["cv_field"] == 0.0
+    assert entry["cv_target"] == pytest.approx(np.sqrt(0.36 * 0.64) / 0.36)
+
+
+def test_compare_reports_cv_field_and_target_semantics() -> None:
+    """``cv_field`` 是实测场；``cv_target`` 是目标掩膜。旧键名语义已修正。"""
+    measured = _good()
+    entry = compare_to_target(measured, _target())
+
+    assert entry["cv_field"] == pytest.approx(measured.std() / measured.mean())
+    assert entry["cv_target"] == pytest.approx(np.sqrt(0.36 * 0.64) / 0.36)
+    # 兼容别名：旧读法不会拿到"实测 CV"，而是同一口径下的新语义。
+    assert entry["cv_prediction"] == pytest.approx(entry["cv_field"])
+    assert entry["cv_measured"] == pytest.approx(entry["cv_target"])
+
+
+def test_compare_reports_clipped_fraction() -> None:
+    measured = 60.0 * _target() + 10.0
+    measured[0, 0] = 2.0  # 唯一低于偏置的像素
+    entry = compare_to_target(measured, _target(), bias=5.0)
+    assert entry["clipped_fraction"] == pytest.approx(1.0 / float(measured.size))
+
+
+def test_forward_bias_reads_params_and_exposure() -> None:
+    forward = SimpleNamespace(
+        params=SimpleNamespace(background=138.85, bias_counts=1231.09),
+        exposure_ms=0.05,
+    )
+    assert forward_bias(forward) == pytest.approx(138.85 + 1231.09 / 0.05)
+    assert forward_bias(forward, 1.0) == pytest.approx(138.85 + 1231.09)
+    assert forward_bias(None) == 0.0
+    assert forward_bias(SimpleNamespace()) == 0.0
+
+
+def test_measured_frame_bias_reads_the_frame_itself() -> None:
+    """帧本底从帧本身量：8-bit 帧全帧中位 0，模型偏置却是上千 counts/ms。"""
+    assert measured_frame_bias(np.zeros((8, 8))) == 0.0
+    assert measured_frame_bias(np.full((8, 8), 12.0)) == 12.0
+
+    sparse = np.zeros((8, 8))
+    sparse[3:5, 3:5] = 200.0  # 少量亮像素：低分位避开它们
+    assert measured_frame_bias(sparse, quantile=25.0) == 0.0
+
+
+def test_measured_frame_bias_rejects_bad_inputs() -> None:
+    with pytest.raises(ValueError):
+        measured_frame_bias(np.zeros((8, 8)), quantile=101.0)
+    with pytest.raises(ValueError):
+        measured_frame_bias(np.zeros((0, 8)))
+    with pytest.raises(ValueError):
+        measured_frame_bias(np.zeros(8))
+
+
+def test_frame_bias_regression_for_the_model_unit_bug() -> None:
+    """模型偏置是 counts/ms 速率：减到 8-bit 实测帧上会把整帧裁到 0。"""
+    fake = SimpleNamespace(
+        params=SimpleNamespace(
+            background=138.85016937363386,
+            bias_counts=61.55436093324461,
+        ),
+    )
+    assert forward_bias(fake, 0.05) == pytest.approx(1369.94, abs=0.01)
+
+    frame = np.zeros((_SENSOR, _SENSOR), dtype=np.float64)
+    grid = _xy()
+    frame[grid[..., 1].astype(int), grid[..., 0].astype(int)] = np.array(
+        [
+            [54.0, 58.0, 62.0, 66.0, 71.0],
+            [60.0, 68.0, 78.0, 88.0, 96.0],
+            [65.0, 74.0, 86.0, 99.0, 111.0],
+            [58.0, 66.0, 75.0, 84.0, 92.0],
+            [54.0, 57.0, 61.0, 64.0, 68.0],
+        ]
+    )
+    measured = sample_on_grid(frame, grid)
+    target = _target()
+
+    entry = compare_to_target(measured, target, bias=measured_frame_bias(frame))
+    assert np.isfinite(entry["relative_l2"])
+    assert entry["clipped_fraction"] <= 0.1
+
+    with pytest.raises(ValueError, match="no signal above bias"):
+        compare_to_target(measured, target, bias=forward_bias(fake, 0.05))
+
+
 def test_window_fraction_reports_leakage() -> None:
     frame = _embed(_good())
     fraction = window_fraction(frame, _xy())
@@ -446,6 +558,56 @@ def test_runner_rolls_back_a_worse_candidate() -> None:
     assert np.allclose(bench.applied[-1], start)
 
 
+def test_runner_dedupes_a_rejected_candidate_instead_of_burning_rounds() -> None:
+    """被拒候选下一轮又被生成时必须不下发，而不是静默消耗轮次。
+
+    2026-11-28 实测：冻结 forward + 回滚到同一 best ⇒ 每轮 ``refine_phase`` 输入
+    完全相同 ⇒ 候选相位逐字节相同，8 轮里 7 轮重复下发同一张相位，采集时间全被
+    浪费。这里钉住三件事：命中后不落帧、只发 ``duplicate_candidate``、连续 3 次
+    以非 FAULT 结束（交给会话的人工重试/跳过）。
+    """
+    start = np.zeros((8, 8), dtype=np.float64)
+    bench = _Bench(lambda n: _embed(_blob()))  # 每轮都同形状 ⇒ 每轮都被拒
+    events: list[LoopEvent] = []
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(
+            max_rounds=8,
+            auto_accept_margin=1e-6,
+            reject_duplicate_candidates=True,
+            max_consecutive_duplicate_candidates=3,
+        ),
+        forward=_SquareForward(_target()),
+        on_event=events.append,
+    )
+    summary = runner.run()
+
+    assert summary.state is LoopState.STOPPED
+    assert "连续 3 次候选与已被拒相位相同" in summary.reason
+    # 只有基线 + 第一轮有帧/记录；重复轮次不下发、不采集。
+    assert [r.decision for r in summary.rounds] == ["baseline", "reject"]
+    assert bench.calls.count("capture") == 2
+    duplicates = [e for e in events if e.kind == "duplicate_candidate"]
+    assert [e.payload["consecutive"] for e in duplicates] == [1, 2, 3]
+    assert duplicates[0].payload["phase_sha256"] == candidate_digest(bench.applied[1])
+    assert duplicates[0].payload["matches_round"] == 1
+    assert np.allclose(summary.applied_phase, start)
+
+
+def test_runner_does_not_dedupe_unless_enabled() -> None:
+    """去重是显式开关：默认关闭时必须保留旧行为（每次都下发）。"""
+    bench = _Bench(lambda n: _embed(_blob()))
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(max_rounds=3, auto_accept_margin=1e-6, max_rounds_without_improvement=9),
+        forward=_SquareForward(_target()),
+    )
+    summary = runner.run()
+
+    assert [r.decision for r in summary.rounds] == ["baseline", "reject", "reject", "reject"]
+    assert bench.calls.count("capture") == 4
+
+
 def test_runner_refuses_to_accept_a_gate_failed_frame() -> None:
     def frames(n: int) -> np.ndarray:
         if n == 1:
@@ -605,8 +767,6 @@ def test_runner_registers_gate_passed_rejected_rounds_when_enabled() -> None:
     assert [row["label"] for row in spy.added] == ["round_01", "rejected_round_02"]
     assert all(row["split"] == "train" for row in spy.added)
     assert np.allclose(bench.applied[-1], summary.applied_phase)
-
-
 
 
 def test_export_checkpoint_handles_missing_registration(tmp_path: Path) -> None:
@@ -817,226 +977,3 @@ def test_adapter_rejects_bad_round_arguments(tmp_path: Path) -> None:
             phase=np.zeros((8, 8)), frame=_embed(_good()), exposure_ms=1.0,
             spot_xy=_CENTRE, label="x", split="test",
         )
-
-
-# --------------------------------------------------------------------------- #
-# hold 模式（同一固定目标 + 固定 CCD 像素位置）
-# --------------------------------------------------------------------------- #
-
-
-class _TimedBench(_Bench):
-    """假光路：采集时刻取自真实的单调时钟，hold 模式据此判定帧是否晚于写入。
-
-    ``stale_after`` 不为 None 时，第 ``stale_after`` 帧之后的帧都带上一个
-    **构造时**的旧时刻 —— 也就是早于本次运行的任何相位写入。
-    """
-
-    def __init__(self, frames, *, stale_after: int | None = None) -> None:
-        super().__init__(frames)
-        self._stale_after = stale_after
-        self._stale_ns = time.monotonic_ns() if stale_after is not None else None
-
-    def capture(self) -> CapturedFrame:
-        self.calls.append("capture")
-        self._frame_id += 1
-        stale = self._stale_after is not None and self._frame_id > self._stale_after
-        return CapturedFrame(
-            frame=np.asarray(self._frames(len(self.applied)), dtype=np.float64),
-            frame_id=self._frame_id,
-            exposure_ms=self.exposure_ms,
-            full_scale=self.full_scale,
-            monotonic_ns=int(self._stale_ns) if stale else time.monotonic_ns(),
-        )
-
-
-def test_hold_config_rejects_unattended_conflicts_and_bad_values() -> None:
-    with pytest.raises(ValueError, match="candidate_policy"):
-        _config(mode="hold", candidate_policy="confirm")
-    with pytest.raises(ValueError, match="hold_target_ccd_px"):
-        _config(mode="hold", hold_target_ccd_px=0.0)
-    with pytest.raises(ValueError, match="hold_target_ccd_px"):
-        _config(mode="hold", hold_target_ccd_px=float("nan"))
-    with pytest.raises(ValueError, match="mode"):
-        _config(mode="stare")
-
-
-def test_hold_runs_to_the_round_cap_without_confirmation() -> None:
-    events: list = []
-    bench = _TimedBench(lambda n: _embed(_good()))
-    runner = ClosedLoopRunner(
-        bench,
-        config=_config(mode="hold", max_rounds=4),
-        forward=_SquareForward(_target()),
-        on_event=events.append,
-    )
-    summary = runner.run()
-
-    assert summary.state is LoopState.STOPPED
-    assert "轮数上限" in summary.reason
-    # 基线 + 4 轮全部跑完，且从不进入"等待人工确认"。
-    assert len(summary.rounds) == 5
-    assert [r.decision for r in summary.rounds[1:]] == ["hold"] * 4
-    assert all(event.kind != "awaiting_decision" for event in events)
-    assert bench.closed
-
-
-def test_hold_never_accepts_a_frame_captured_before_the_write() -> None:
-    bench = _TimedBench(lambda n: _embed(_good()), stale_after=1)
-    runner = ClosedLoopRunner(
-        bench,
-        config=_config(mode="hold", max_rounds=1),
-        forward=_SquareForward(_target()),
-    )
-    summary = runner.run()
-
-    # 旧帧不构成证据：不 ACCEPT、不改善最佳，设备回滚到最佳（起点）。
-    assert summary.state is LoopState.STOPPED
-    assert summary.rounds[-1].decision == "invalid"
-    assert "old_frame" in summary.rounds[-1].note
-    assert np.allclose(summary.applied_phase, summary.best_phase)
-    assert np.allclose(summary.applied_phase, np.zeros((8, 8)))
-    assert np.allclose(bench.applied[-1], np.zeros((8, 8)))
-
-
-def test_hold_reports_a_rollback_with_ccd_pixel_centroid_error() -> None:
-    events: list = []
-    bench = _TimedBench(lambda n: _embed(_good()) if n == 1 else _embed(_blob()))
-    runner = ClosedLoopRunner(
-        bench,
-        config=_config(mode="hold", max_rounds=1),
-        forward=_SquareForward(_target()),
-        on_event=events.append,
-    )
-    summary = runner.run()
-
-    assert summary.state is LoopState.STOPPED
-    assert summary.rounds[-1].decision == "rollback"
-    assert np.allclose(bench.applied[-1], np.zeros((8, 8)))
-
-    payloads = [event.payload for event in events if event.kind == "lock"]
-    rollbacks = [payload for payload in payloads if payload["action"] == "rollback"]
-    assert len(rollbacks) == 1
-    payload = rollbacks[0]
-    assert payload["round_index"] == 1
-    assert payload["lock_state"] == "converging"
-    assert set(payload) == {
-        "round_index",
-        "lock_state",
-        "action",
-        "score",
-        "best_score",
-        "centroid_error_ccd_px",
-        "target_centroid_xy",
-        "centroid_xy",
-    }
-    # 分析网格步长是 2 CCD px：CCD 误差必须是网格误差的两倍。
-    assert payload["centroid_error_ccd_px"] > 0.0
-    gx, gy = payload["centroid_xy"]
-    tx, ty = payload["target_centroid_xy"]
-    grid_error = float(np.hypot(gx - tx, gy - ty))
-    assert payload["centroid_error_ccd_px"] == pytest.approx(2.0 * grid_error, rel=1e-9)
-
-
-def test_hold_freezes_after_repeated_invalid_frames() -> None:
-    events: list = []
-    bench = _TimedBench(lambda n: _embed(_good()), stale_after=1)
-    runner = ClosedLoopRunner(
-        bench,
-        config=_config(mode="hold", max_rounds=6),
-        forward=_SquareForward(_target()),
-        on_event=events.append,
-    )
-    summary = runner.run()
-
-    assert summary.state is LoopState.FAULT
-    assert "监督器" in summary.reason
-    assert "repeated_invalid_frames" in summary.reason
-    # 基线 + 3 个无效帧后由监督器冻结；冻结后不再生成、不再下发候选。
-    assert len(summary.rounds) == 4
-    assert [r.decision for r in summary.rounds[1:]] == ["invalid", "invalid", "fault"]
-    assert bench.calls.count("capture") == 4
-    assert bench.calls.count("apply_phase") == 1 + 2 * 3
-    assert np.allclose(bench.applied[-1], np.zeros((8, 8)))
-    faults = [event.payload for event in events if event.kind == "lock" and event.payload["action"] == "fault"]
-    assert len(faults) == 1
-    assert faults[0]["lock_state"] == "frozen"
-
-
-def test_hold_stops_on_request_and_keeps_the_last_accepted_phase() -> None:
-    events: list = []
-    holder: dict[str, ClosedLoopRunner] = {}
-
-    def on_event(event) -> None:
-        events.append(event)
-        if (
-            event.kind == "lock"
-            and isinstance(event.payload, dict)
-            and event.payload.get("action") == "accept"
-            and event.payload.get("round_index") == 1
-        ):
-            holder["runner"].request_stop()
-
-    bench = _TimedBench(lambda n: _embed(_blob()) if n == 1 else _embed(_good()))
-    runner = ClosedLoopRunner(
-        bench,
-        config=_config(mode="hold", max_rounds=4),
-        forward=_SquareForward(_target()),
-        on_event=on_event,
-    )
-    holder["runner"] = runner
-    summary = runner.run()
-
-    assert summary.state is LoopState.STOPPED
-    assert "停止" in summary.reason
-    assert summary.rounds[-1].decision == "accept"
-    # 只在轮次边界停：设备上留下的是最后被接受的那个最佳相位。
-    assert np.allclose(summary.applied_phase, bench.applied[-1])
-    assert not np.allclose(summary.applied_phase, np.zeros((8, 8)))
-    assert "stop_requested" in [event.kind for event in events]
-
-
-def test_optimize_mode_still_stops_when_candidates_stop_improving() -> None:
-    bench = _TimedBench(lambda n: _embed(_good()) if n == 1 else _embed(_blob()))
-    runner = ClosedLoopRunner(
-        bench,
-        config=_config(max_rounds=6, max_rounds_without_improvement=2),
-        forward=_SquareForward(_target()),
-    )
-    assert runner.config.mode == "optimize"
-    summary = runner.run()
-
-    assert summary.state is LoopState.STOPPED
-    assert "未被接受" in summary.reason
-    assert [r.decision for r in summary.rounds[1:]] == ["reject", "reject"]
-
-
-def test_hold_uses_a_calibrated_lock_config_verbatim() -> None:
-    """标定后的阈值必须原样进入监督器，runner 不得再按页面容差偷偷改一遍。"""
-    from ao_shaping.gui.slm.target_lock import LockConfig
-
-    events: list = []
-    calibrated = LockConfig(min_peak_counts=1e9, max_centroid_error_px=0.125)
-    runner = ClosedLoopRunner(
-        _TimedBench(lambda n: _embed(_good())),
-        config=_config(
-            mode="hold", max_rounds=1, hold_target_ccd_px=5.0, lock_config=calibrated
-        ),
-        forward=_SquareForward(_target()),
-        on_event=events.append,
-    )
-
-    summary = runner.run()
-
-    assert runner.config.lock_config is calibrated
-    # 不可达的峰值下限让基线帧直接不过门禁：证明用的是标定阈值而非默认 32 counts。
-    assert summary.state is LoopState.FAULT
-    assert "low_signal" in summary.reason
-    notes = [str(event.payload) for event in events if event.kind == "state"]
-    assert any("监督器阈值（标定）" in note for note in notes)
-
-
-def test_grid_spacing_px_is_shared_with_the_calibration_page() -> None:
-    from ao_shaping.gui.slm.closed_loop_shaping import grid_spacing_px
-
-    assert grid_spacing_px(_xy()) == pytest.approx(2.0)
-    assert grid_spacing_px(np.zeros((3, 3))) is None

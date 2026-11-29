@@ -70,3 +70,7 @@ streamlit run src/ao_shaping/gui/slm/multishape_campaign_ui.py
 | Zernike 调试查看器 | [`zernike_debug_viewer_user_manual.md`](./GUI/zernike/zernike_debug_viewer/zernike_debug_viewer_user_manual.md) | [`zernike_debug_viewer_srs.md`](./GUI/zernike/zernike_debug_viewer/zernike_debug_viewer_srs.md) |
 | Micro-DM 图像分析 | [`md_img_analysis_ui_user_manual.md`](./GUI/dm/md_img_analysis_ui/md_img_analysis_ui_user_manual.md) | [`md_img_analysis_ui_srs.md`](./GUI/dm/md_img_analysis_ui/md_img_analysis_ui_srs.md) |
 | 多形状整形 campaign | [`multishape_campaign_ui_user_manual.md`](./GUI/slm/multishape_campaign_ui/multishape_campaign_ui_user_manual.md) | [`multishape_campaign_ui_srs.md`](./GUI/slm/multishape_campaign_ui/multishape_campaign_ui_srs.md) |
+
+PySide6 桌面控制台的两页**不在此表**（本文件只列 Streamlit 页）：
+`gui/slm/static_shaping_page.py` → [`static_shaping_page_user_manual.md`](./GUI/slm/static_shaping_page/static_shaping_page_user_manual.md)；
+`gui/slm/transfer_desktop/`（包，入口 `page.py`）→ [`transfer_desktop_user_manual.md`](./GUI/slm/transfer_desktop/transfer_desktop_user_manual.md)。

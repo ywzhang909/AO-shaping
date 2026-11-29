@@ -342,6 +342,18 @@ def test_page_construction_touches_no_devices(app) -> None:
         app.processEvents()
 
 
+def test_page_defaults_ship_the_contract_softening_and_cv_floor(app) -> None:
+    """控件默认值必须是契约值：边缘软化 1 px、``cv_field`` 下限 0.05。"""
+    page = _make_page()
+    try:
+        assert page._soften_edge.value() == pytest.approx(1.0)
+        assert page._min_cv_field.value() == pytest.approx(0.05)
+        assert page._min_cv_field in page._input_widgets
+    finally:
+        page.close()
+        app.processEvents()
+
+
 def test_start_without_confirmation_does_not_open_devices(app, monkeypatch) -> None:
     """确认框点「否」= 什么都不做：不建会话、不起线程。"""
     factory, holder = _install([])
@@ -365,7 +377,9 @@ def test_span_too_small_is_rejected_before_devices(app, monkeypatch) -> None:
     warnings = _confirm(monkeypatch)
     factory, holder = _install([])
     page = _make_page(factory)
-    page._span.setValue(10)  # 最终矩形半宽 22 px，10 px 的窗口必然切开它
+    # 显式设宽，不依赖页面默认几何：最终矩形半宽 22 px，10 px 的窗口必然切开它。
+    page._final_hw.setValue(22.0)
+    page._span.setValue(10)
     try:
         page.on_start()
         assert holder == {}
@@ -564,6 +578,9 @@ def test_confirmed_run_renders_stages_rounds_frame_and_slm_state(
         assert job["candidate_policy"] == "auto"
         assert job["start_phase"].shape == (128, 128)
         assert job["policy"]["dwell_s"] == pytest.approx(0.2)
+        assert job["policy"]["soften_edge_px"] == pytest.approx(1.0)
+        assert job["policy"]["min_cv_field"] == pytest.approx(0.05)
+        assert job["config"]["soften_edge_px"] == pytest.approx(1.0)
         assert "continuous_shaping_" in str(job["session_dir"])
 
         _finish(app, page)

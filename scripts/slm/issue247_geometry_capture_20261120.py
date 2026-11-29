@@ -74,15 +74,7 @@ times in a single SLM session: ``r1`` frozen order, ``r2`` reversed, ``r3`` froz
 order, 4 frames each, so 69 unique pattern ids (``<base_pattern_id>__<round_id>``) and
 276 frames.  ``--patterns`` is rejected for that plan: the preregistration fixes the
 whole list, so a partial run can never be produced by accident.
-
-Both ``plan.json`` and ``summary.json`` carry one resolved-settings block,
-``capture_settings`` (all plans): ``plan_name``, ``settle_s``, ``exposure_ms``
-(requested value), ``saturation_fraction``, ``wait_until_idle_s``,
-``slm_number``, ``wavelength_nm``, ``cam_id``.  Offline checkers read the frozen
-values from there (e.g. ``capture_settings.settle_s == 0.8``) instead of
-assuming CLI defaults.
 """
-
 from __future__ import annotations
 
 import argparse
@@ -264,7 +256,6 @@ PLAN_KEYS: tuple[str, ...] = (
     "schema",
     "task",
     "plan_name",
-    "capture_settings",
     "patterns",
     "pattern_ids",
     "n_patterns",
@@ -291,7 +282,6 @@ SUMMARY_KEYS: tuple[str, ...] = (
     "per_pattern",
     "frame_digests",
     "saturation_count",
-    "capture_settings",
     "declared_constants",
     "missing",
     "elapsed_s",
@@ -1135,29 +1125,6 @@ def build_declared_constants(
     return declared, missing
 
 
-def build_capture_settings(args: argparse.Namespace) -> dict[str, Any]:
-    """已解析的采集设置：预注册冻结值（settle/曝光/饱和门/等待/设备选择）。
-
-    写入 plan.json 与 summary.json 的 ``capture_settings`` 块，使离线检查器无需
-    猜测 CLI 默认值即可核对 ``capture_settings.settle_s`` 等冻结项。``args`` 可能
-    来自 ``--self-test`` 的最小 Namespace，故一律用 ``getattr`` 取默认值。
-    """
-    return {
-        "plan_name": str(getattr(args, "plan", "frozen") or "frozen"),
-        "settle_s": float(getattr(args, "settle_s", DEFAULT_SETTLE_S)),
-        "exposure_ms": float(getattr(args, "exposure_ms", DEFAULT_EXPOSURE_MS)),
-        "saturation_fraction": float(
-            getattr(args, "saturation_fraction", DEFAULT_SATURATION_FRACTION)
-        ),
-        "wait_until_idle_s": float(
-            getattr(args, "wait_until_idle", DEFAULT_WAIT_IDLE_S)
-        ),
-        "slm_number": int(getattr(args, "slm_number", 1)),
-        "wavelength_nm": int(getattr(args, "wavelength_nm", 1064)),
-        "cam_id": int(getattr(args, "cam_id", 0)),
-    }
-
-
 def build_plan(args: argparse.Namespace) -> dict[str, Any]:
     raw_only = getattr(args, "patterns", None)
     only: list[str] | None = None
@@ -1213,8 +1180,7 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
     planned_ids = {p["id"] for p in patterns}
     declared, missing = build_declared_constants()
     frames = {p["id"]: int(p["frames"]) for p in patterns}
-    # capture_settings 对所有计划都有（冻结值可核对）；role 切分只有 attribution
-    # 有；reproduction 另有自己的元数据块；除此之外 frozen / waveform 不加键。
+    # 只有归因计划有 role 切分；frozen / waveform 的 plan JSON 保持逐键不变。
     role_by_pattern = {str(p["id"]): str(p["role"]) for p in patterns if "role" in p}
     out = getattr(args, "out", None)
     tilt_period = float(
@@ -1225,7 +1191,6 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
         "task": task,
         "plan_name": plan_name,
         "out": None if out is None else str(out),
-        "capture_settings": build_capture_settings(args),
         "patterns": patterns,
         "pattern_ids": [p["id"] for p in patterns],
         "n_patterns": len(patterns),
@@ -1254,10 +1219,7 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
-def summary_skeleton(
-    capture_settings: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Summary schema skeleton; ``capture_settings`` mirrors ``plan["capture_settings"]``."""
+def summary_skeleton() -> dict[str, Any]:
     declared, missing = build_declared_constants()
     return {
         "schema": SUMMARY_SCHEMA,
@@ -1273,7 +1235,6 @@ def summary_skeleton(
         "per_pattern": {},
         "frame_digests": [],
         "saturation_count": 0,
-        "capture_settings": dict(capture_settings or {}),
         "declared_constants": declared,
         "missing": missing,
         "elapsed_s": None,
@@ -1705,51 +1666,6 @@ def run_self_test() -> int:
     else:
         raise AssertionError("--plan reproduction must reject --patterns")
 
-    # 8) capture_settings：已解析的采集设置块（plan.json 与 summary.json 共有），
-    #    冻结值（settle / 曝光 / 饱和门 / 等待 / 设备选择）可被离线检查器直接核对。
-    settings = build_capture_settings(
-        argparse.Namespace(
-            plan="reproduction",
-            settle_s=0.8,
-            exposure_ms=0.04,
-            saturation_fraction=0.9,
-            wait_until_idle=1800.0,
-            slm_number=1,
-            wavelength_nm=1064,
-            cam_id=0,
-        )
-    )
-    assert settings == {
-        "plan_name": "reproduction",
-        "settle_s": 0.8,
-        "exposure_ms": 0.04,
-        "saturation_fraction": 0.9,
-        "wait_until_idle_s": 1800.0,
-        "slm_number": 1,
-        "wavelength_nm": 1064,
-        "cam_id": 0,
-    }, settings
-    defaults = build_capture_settings(argparse.Namespace())
-    assert defaults["settle_s"] == DEFAULT_SETTLE_S == 0.8
-    assert defaults["exposure_ms"] == DEFAULT_EXPOSURE_MS
-    assert defaults["saturation_fraction"] == DEFAULT_SATURATION_FRACTION == 0.9
-    assert defaults["wait_until_idle_s"] == DEFAULT_WAIT_IDLE_S == 1800.0
-    assert defaults["plan_name"] == "frozen"
-    assert (
-        defaults["slm_number"],
-        defaults["wavelength_nm"],
-        defaults["cam_id"],
-    ) == (1, 1064, 0)
-    assert "capture_settings" in PLAN_KEYS
-    assert "capture_settings" in SUMMARY_KEYS
-    for plan_obj in (plan, attr_plan, repro_plan):
-        block = plan_obj["capture_settings"]
-        assert set(block) == set(settings), plan_obj["plan_name"]
-        assert block["plan_name"] == plan_obj["plan_name"]
-        assert block["settle_s"] == 0.8
-    assert summary_skeleton(settings)["capture_settings"] == settings
-    assert summary_skeleton()["capture_settings"] == {}
-
     logger.info("issue247 geometry capture self-test: all invariants passed")
     return 0
 
@@ -2138,7 +2054,7 @@ def execute(args: argparse.Namespace, plan: dict[str, Any]) -> int:
             plan["missing"] = missing
             write_json(out / "plan.json", plan)
 
-            summary = summary_skeleton(plan.get("capture_settings"))
+            summary = summary_skeleton()
             summary.update(
                 status=status,
                 n_frames=len(frame_records),

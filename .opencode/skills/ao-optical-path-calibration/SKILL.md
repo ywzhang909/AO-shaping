@@ -25,7 +25,7 @@ description: "Optical-path probing and device calibration for AO-shaping hardwar
 
   ```powershell
   # 从日志“成功关闭SLM #1”或进程退出时刻取本机时间；异常退出后重新计时
-  $lastSlmExit = [datetime]('<yyyy-MM-dd HH:mm:ss>')  # 填入上次 close/kill 的本机时间；不填会报错，避免误用旧值
+  $lastSlmExit = [datetime]"2026-11-24 21:20:44"
   $remaining = [Math]::Max(0, [int](210 - ([datetime]::Now - $lastSlmExit).TotalSeconds))
   if ($remaining -gt 0) {
       Write-Host "SLM 冷却剩余 $remaining s"

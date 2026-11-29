@@ -1,5 +1,7 @@
 # 物理预测模型闭环整形 (slm-model-in-loop)
 
+> **⚠️ 已弃用（2026-11-27）**：MIL 物理闭环实验链已退役，代码仅保留用于历史复现与模型对照；新实验改用 `slm-transfer-shapes` 或 `slm-gs-refine`。CLI 调用会打印弃用提示并发出 `DeprecationWarning`，公开入口 `optimize_slm_model_in_loop()` 同样带弃用装饰器。
+
 > **性质**: 人工维护文档（原生成脚本已移除，内容随源码手工校订）
 > **运行环境**: 离线 (纯源码静态分析 + 可选 torch 实测; 不开设备)
 

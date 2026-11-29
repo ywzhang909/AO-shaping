@@ -229,9 +229,36 @@ S3 方向门重判（3 pass × 14 对含 Z7）→ S4 patch 位置相位），89 
 Z8 .797，pooled 4/14）与 lane V0 复现一致；frozen_parameters.json 确认无 phase_sign 键、
 拟合原点 (1235.08, 1104.64) 与门控椭圆中心差 ~8 px。
 
-**补记（2026-11-23 夜，上游 5d7c8e05 回写后文档对账）**：上文「T5–T8 进行中 / 图样集待其
-定稿」为 19:14 轴路由重判时的实时状态；同晚 22:27 `5d7c8e05` 已把 T5–T8 定稿（T8 改判
-「内容类相关」）并定稿 S1b 图样集（2×2 因子设计）——预注册 `hw_window_20261123_attribution_prereg.md`
-§0.2 已随该 commit 更新为「已定稿」，但 §7.1 S1b 标题行与 §9 条目仍残留「进行中」措辞，
-与 §0.2 自相矛盾。已按 5d7c8e05 为最新事实，将两处残留同步为「已定稿」（图样集 2×2 见
-预注册 §2.1），S1a/判读口径不变。
+## F0/S0 方窗重测脚本：真实 journal 兼容复核与两处小修（11-23 晚）
+
+**复核**：`f0s0_square_share_scan_20261123.py --analyze-dir data/debug/efficiency_match/20261123_050735Z`
+对真实 16 帧 journal 在线实现（EXIT=0）：角色识别 16/16、暗帧命中、flat 6 帧中 4 帧被
+>5% 漂移门剔除，F0 均值由 `flat_pre`+`flat_post_r2` 构成，判 `undeterminable`/
+`efficiency_out_of_bounds` —— 与预注册分析器 verdict 同向，验证两脚本口径一致（S/F0 方窗
+口径重算同批数据：S 方窗能量高于 F0 盘，占比 >1 被门拦下，无物理解释）。
+
+**两处小修（离线，未碰设备）**：
+
+1. `eta_s` 越界整组置空时，`eta_s_identity_diff` 原残留数值 → 一并置 `null`。
+2. `write_results` REPORT 头对 efficiency_match 采集 config（嵌套 `exposure`/`device` 段）
+   显示 `None`/None 序列号 → 兼容两种 schema（本脚本 v1 平铺 + efficiency_match 嵌套）。
+
+**新增测试**：`test_out_of_bounds_shares_drop_identity_diff_and_report_exposure`（合成越界
+数据走 `--analyze-dir` CLI 路径，锁定字段置空与 REPORT 头回填）。8 passed / ruff clean /
+BOM 无 / `--self-test` EXIT=0；真实 journal 复跑 `em_journal=0`。`graphify update .` 已跑。
+
+
+## 报告「整形效率」小节补充（11-23 晚，离线）
+
+`gen_diffraction_efficiency_hw_report.py` 新增「整形效率 (shaping efficiency)」小节：定义
+η_shape = pib = 方框内/整帧能量，20 ms 批 1800 px 未饱和 96.88% (frame_peak=160.5)，与设备
+满命令 η±1=96.96% / 零级地板 η₀=3.03% 作量级对照（不同归一/条件/日期，不构成上限）；给出
+跨条件 GS 保真度近似 ≈96.8%（明确非实测结论）。`_plot_box_fraction` 加设备 η±1 虚线参考
+（图注同步说明）。诚实限制三条：非绝对效率（无入射标定）、非转移出零级份额（方框含残余零级）、
+三口径（η±1 P=32 / 探针 P=16 19.27% / pib）不可互相代入。
+
+**验证**：生成器重跑 SHA256 前后一致（幂等）、EXIT=0；`sync_report_provenance.py --check`
+clean（headers updated 0）；`test_slm_diffraction_efficiency.py` 61 passed；ruff + RUF100 clean；
+术语门禁 dry-run 中本文件与报告均 0 行（52 文件为其他会话未提交改动，未触碰）；`graphify update .`
+EXIT=0 (66941 nodes)。report provenance 测试 3 failed 均为其他会话未登记报告（tmp_sac_run_showcase /
+sensitivity / objective_comparison），与本改动无关。全部改动未提交、未推送，本轮未占用 SLM/CCD/激光。

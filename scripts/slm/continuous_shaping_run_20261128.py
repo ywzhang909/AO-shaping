@@ -26,11 +26,21 @@
 
 默认参数的来源（不是随便挑的）
 ------------------------------
-``--span 4`` / ``--exposure-ms 0.05`` / 分析中心 ``(1228, 1107)`` / 控制网格 640
-全部对齐 2026-11-28 08:23 UTC 那场闭环计时采集
-（``data/debug/closed_loop_timing_20261128_cuda/session.json``）。默认检查点就是那场
-最后一次在位置重拟合的 ``promoted_0016``：分析窗口必须与检查点拟合窗口同 span，
-否则 ``refine_phase`` 的预测形状校验会直接报错。
+``--exposure-ms 0.05`` / 控制网格 640 沿用 2026-11-28 08:23 UTC 那场闭环计时采集
+（``data/debug/closed_loop_timing_20261128_cuda/session.json``）。
+
+其余默认值按首轮实测（2026-11-28 `session_20261128_101201`）的复盘结论重设：
+
+* 检查点默认用派生检查点 ``promoted_0016_reg20261128``：它在上游
+  ``promoted_0016`` 之上写死 ``registration_shift_ccd_px = (dy, dx) = (6.6, −2.0)``
+  （9 组 phase/frame、1 px 网格、span 12 拟合；模型-实测平均 corr 0.347 → 0.923）。
+  模型与相机逐像素比较的口径必须带这个偏移，靠换检查点保证，不靠命令行补参数。
+* ``--span 12``：首轮 span 4（5×5、步长 2 px）让 12×12 px 目标只占几个采样点；
+  上述拟合同时在 span 12、1 px 步长上给出 0.92 的模型-实测一致性，说明窗口可扩到 ±12 px。
+* 分析中心 ``(1226, 1105)``：9 帧实测质心 1226.2–1226.8 / 1103.7–1106.6，取整所得。
+* 起始 12×12 px、最终 16×10 px：零相位 PSF 的 1 px 读数 ``FWHM_x = 15.53`` /
+  ``FWHM_y = 9.86 px``，两个半宽都不能低于 5 px（``MIN_EDGE_TO_PSF_RATIO`` 告警门）。
+* ``--max-step-rad 2.0``：0.35 的信任域把优化器锁在零点附近（corr 0.53），2.0 才过线。
 
 本脚本不控制激光出光/功率，不设绝对温度上限（温度跳变 >2 °C 由核心判 FAULT）。
 """
@@ -52,7 +62,7 @@ import numpy as np
 from loguru import logger
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CHECKPOINT = "data/debug/closed_loop_timing_20261128_cuda/promoted_0016"
+DEFAULT_CHECKPOINT = "data/debug/closed_loop_timing_20261128_cuda/promoted_0016_reg20261128"
 DEFAULT_OUT = "data/debug/continuous_shaping_20261128"
 LOCK_POLL_S = 1.0
 SESSION_SCHEMA = "continuous_shaping_run/session/1"
@@ -112,7 +122,8 @@ def validate_window(specs: tuple[Any, Any], args: argparse.Namespace) -> None:
         if needed > float(args.span) + 1e-9:
             raise ValueError(
                 f"{label}矩形需要分析半宽 ≥ {needed:.3f} px，当前 --span={args.span}。"
-                "注意 span 必须与检查点拟合窗口一致，不能只调大 span 了事。"
+                "span 必须由「模型-实测一致性在多大窗口内验证过」决定，不能只为了"
+                "装下目标就调大（2026-11-28 复盘：span 12 是 1 px 网格拟合同时验证过的上限）。"
             )
 
 
@@ -125,6 +136,57 @@ def build_plan(args: argparse.Namespace, specs: tuple[Any, Any]) -> Any:
     )
 
 
+def psf_precheck(
+    specs: Any,
+    checkpoint: Path,
+    *,
+    xy: np.ndarray,
+    exposure_ms: float,
+) -> tuple[dict[str, Any], str | None]:
+    """零相位 PSF 分辨率预检（离线，不占设备）。
+
+    返回（PSF 摘要, 最差目标的拒绝理由或 ``None``）。目标最小边长低于
+    ``0.5 × FWHM`` 时，起点 PSF 已比目标宽，必须在采第一帧之前拒绝，而不是跑满
+    轮次后归因为"算法不收敛"。
+
+    FWHM 必须量在 **1 px 步长、以检查点 ``origin_xy`` 为中心**的探针网格上：
+    会话分析网格步长 2 px，采样不足会把 FWHM 算偏（2026-11-28：同一点 2 px 网格
+    给 16.99 px、1 px 网格给 15.53 px；span 4 小窗口上更会因半高交点落在窗外而
+    截断成 4.17 px）。探针构不出时回退分析网格并记录原因。
+    """
+    from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
+        FrozenDefocusForward,
+        load_frozen_parameters,
+    )
+    from ao_shaping.gui.slm.continuous_shaping import (
+        check_target_against_psf,
+        predict_psf_fwhm,
+        psf_probe_grid,
+    )
+
+    params = load_frozen_parameters(checkpoint)
+    try:
+        centre = (float(params.origin_xy[0]), float(params.origin_xy[1]))
+        probe = FrozenDefocusForward(params, psf_probe_grid(centre), device=None)
+        psf = predict_psf_fwhm(probe, exposure_ms=float(exposure_ms), step_px=1.0)
+        psf["probe_grid"] = "1px"
+    except (AttributeError, TypeError, ValueError) as exc:
+        logger.warning("PSF 预检回退到分析网格：1 px 探针网格构建失败（{}）", exc)
+        forward = FrozenDefocusForward(params, np.asarray(xy), device=None)
+        psf = predict_psf_fwhm(forward, exposure_ms=float(exposure_ms))
+        psf["probe_grid"] = "analysis"
+    worst: tuple[float, str] | None = None
+    for spec in specs:
+        reason = check_target_against_psf(spec, psf)
+        if reason is None:
+            continue
+        edge = 2.0 * min(float(spec.half_width), float(spec.half_height))
+        ratio = edge / float(psf["fwhm_px"])
+        if worst is None or ratio < worst[0]:
+            worst = (ratio, reason)
+    return psf, None if worst is None else worst[1]
+
+
 def build_policy(args: argparse.Namespace) -> Any:
     from ao_shaping.gui.slm.continuous_shaping import AcceptancePolicy
 
@@ -135,9 +197,33 @@ def build_policy(args: argparse.Namespace) -> Any:
         max_rounds_per_waypoint=int(args.max_rounds),
         hold_interval_s=float(args.hold_interval),
         soften_edge_px=float(args.soften_edge),
+        min_cv_field=float(args.min_cv_field),
         normalize_target_amplitude=not bool(args.no_normalize),
         max_step_rad=float(args.max_step_rad),
     )
+
+
+def checkpoint_registration_shift(checkpoint: Path | None) -> list[float] | None:
+    """检查点里写死的模型-相机配准偏移 ``(dy, dx)``；未写则返回 ``None``。
+
+    会话 config 必须自带这个值：模型与相机逐像素比较的口径依赖它，靠换检查点传递，
+    不能靠命令行补参数（契约 §10.7）。
+    """
+    if checkpoint is None:
+        return None
+    path = checkpoint if checkpoint.is_file() else checkpoint / "frozen_parameters.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    shift = data.get("registration_shift_ccd_px")
+    if shift is None:
+        return None
+    try:
+        value = [float(item) for item in shift]
+    except (TypeError, ValueError):
+        return None
+    return value if len(value) == 2 else None
 
 
 def build_config(
@@ -163,6 +249,7 @@ def build_config(
         "grid_size": int(grid_size),
         "grid_size_cli": int(args.grid_size),
         "checkpoint": None if checkpoint is None else str(checkpoint),
+        "registration_shift_ccd_px": checkpoint_registration_shift(checkpoint),
         "device": {
             "slm_number": int(args.slm_number),
             "wavelength": int(args.wavelength),
@@ -173,6 +260,7 @@ def build_config(
         "hold_seconds": None if args.hold_seconds is None else float(args.hold_seconds),
         "max_seconds": float(args.max_seconds),
         "on_blocked": str(args.on_blocked),
+        "allow_target_below_psf": bool(getattr(args, "allow_target_below_psf", False)),
         "script": str(Path(__file__).resolve()),
         "argv": list(sys.argv[1:]),
     }
@@ -409,6 +497,7 @@ def execute(args: argparse.Namespace) -> int:
         start_phase=np.zeros((grid_size, grid_size), dtype=np.float64),
         forward=forward,
         candidate_policy="auto",
+        allow_target_below_psf=bool(args.allow_target_below_psf),
         state_provider=bench.read_slm_state,
         on_event=sink,
     )
@@ -483,8 +572,16 @@ def check_model(args: argparse.Namespace) -> int:
         FrozenDefocusForward,
         load_frozen_parameters,
     )
-    from ao_shaping.gui.slm.closed_loop_shaping import analysis_grid, refine_phase
-    from ao_shaping.gui.slm.continuous_shaping import build_target
+    from ao_shaping.gui.slm.closed_loop_shaping import (
+        analysis_grid,
+        compare_to_target,
+        forward_bias,
+        refine_phase,
+    )
+    from ao_shaping.gui.slm.continuous_shaping import (
+        build_target,
+        check_target_against_psf,
+    )
 
     checkpoint = resolve_path(args.checkpoint)
     if not checkpoint.exists():
@@ -503,6 +600,14 @@ def check_model(args: argparse.Namespace) -> int:
     )
     params = load_frozen_parameters(checkpoint)
     forward = FrozenDefocusForward(params, np.asarray(xy), device=None)
+    # 分辨率预检：目标小于 PSF 极限时如实报告（不拦 --check-model，它是诊断）。
+    # 与 plan-only 共用同一探针口径：1 px 步长、以检查点 origin_xy 为中心。
+    psf, _ = psf_precheck(specs, checkpoint, xy=xy, exposure_ms=float(args.exposure_ms))
+    psf_rejects = [
+        reason
+        for spec in specs
+        if (reason := check_target_against_psf(spec, psf)) is not None
+    ]
     started = time.monotonic()
     proposal = refine_phase(
         forward,
@@ -511,6 +616,26 @@ def check_model(args: argparse.Namespace) -> int:
         iterations=int(args.check_iterations),
         max_step_rad=float(policy.max_step_rad),
         exposure_ms=float(args.exposure_ms),
+    )
+    # ``predicted_score`` 已是验收尺度（0–2，越小越好）；同一口径下再给拟合指标，
+    # 让「模型预测的形状有多接近目标」与闭环验收用同一组数读。
+    import torch
+
+    with torch.no_grad():
+        predicted = forward.predict(
+            torch.as_tensor(
+                np.asarray(proposal.phase, dtype=np.float32),
+                device=getattr(forward, "device", None),
+            ),
+            exposure_ms=float(args.exposure_ms),
+        )
+    predicted_np = predicted.detach().cpu().numpy()
+    while predicted_np.ndim > 2:
+        predicted_np = predicted_np[0]
+    predicted_metrics = compare_to_target(
+        predicted_np,
+        target,
+        bias=forward_bias(forward, float(args.exposure_ms)),
     )
     document = {
         "mode": "check-model",
@@ -521,6 +646,14 @@ def check_model(args: argparse.Namespace) -> int:
         "analysis_shape": list(np.asarray(xy).shape[:2]),
         "phase_shape": list(np.asarray(proposal.phase).shape),
         "predicted_score": float(proposal.predicted_score),
+        "predicted_score_scale": "验收尺度（0–2，越小越好；与 compare_to_target 同式）",
+        "predicted_metrics": {
+            key: float(predicted_metrics[key])
+            for key in ("correlation", "relative_l2", "cv_field", "cv_target", "clipped_fraction")
+        },
+        "psf": psf,
+        "psf_reject": psf_rejects or None,
+        "allow_target_below_psf": bool(args.allow_target_below_psf),
         "rms_rad": float(proposal.rms_rad),
         "iterations": int(proposal.iterations),
         "loss_history": [float(v) for v in proposal.history],
@@ -595,6 +728,12 @@ def self_check(args: argparse.Namespace) -> int:
     import tempfile
 
     args.centre_x, args.centre_y, args.span = 32.0, 32.0, 4
+    # 自检不看目标几何是否可达（有假模型、不量 PSF），只需要小矩形塞进 span 4，
+    # 否则会继承命令行的复盘默认（12×12 → 16×10 px）而被 validate_window 拒。
+    args.start_x = args.start_y = 32.0
+    args.final_x, args.final_y = 32.0, 32.0
+    args.start_hw = args.start_hh = 1.0
+    args.final_hw, args.final_hh = 1.5, 1.0
     args.grid_size = 16
     args.steps = 1
     args.max_rounds = 1
@@ -687,10 +826,13 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--check-model", action="store_true", help="模型预检：真实检查点跑候选生成，不占设备")
     mode.add_argument("--check-iterations", type=int, default=3, help="--check-model 的迭代数")
     geometry = parser.add_argument_group("分析窗口与矩形（坐标为 CCD 像素）")
-    geometry.add_argument("--centre-x", type=float, default=1228.0)
-    geometry.add_argument("--centre-y", type=float, default=1107.0)
-    geometry.add_argument("--span", type=int, default=4, help="分析窗口半宽，步长 2 px；须与检查点一致")
-    for prefix, label, hw, hh in (("start", "初始", 2.0, 2.0), ("final", "最终", 3.5, 1.5)):
+    geometry.add_argument("--centre-x", type=float, default=1226.0)
+    geometry.add_argument("--centre-y", type=float, default=1105.0)
+    geometry.add_argument(
+        "--span", type=int, default=12,
+        help="分析窗口半宽（步长 2 px）；默认 12 由注册偏移拟合同时验证的模型-实测一致性支撑",
+    )
+    for prefix, label, hw, hh in (("start", "初始", 6.0, 6.0), ("final", "最终", 8.0, 5.0)):
         geometry.add_argument(f"--{prefix}-cx", type=float, default=None, help=f"{label}矩形中心 x（默认=分析中心）")
         geometry.add_argument(f"--{prefix}-cy", type=float, default=None, help=f"{label}矩形中心 y（默认=分析中心）")
         geometry.add_argument(f"--{prefix}-hw", type=float, default=hw, help=f"{label}矩形半宽")
@@ -712,12 +854,17 @@ def build_parser() -> argparse.ArgumentParser:
     policy_group = parser.add_argument_group("判据与节奏")
     policy_group.add_argument("--max-l2", type=float, default=0.5)
     policy_group.add_argument("--min-corr", type=float, default=0.90)
+    policy_group.add_argument("--min-cv-field", type=float, default=0.05, help="归一化场 CV 下限（挡平场骗过高相关）")
     policy_group.add_argument("--dwell-ms", type=float, default=200.0, help="每次下发后的停留（用户指定 200 ms）")
     policy_group.add_argument("--max-rounds", type=int, default=8, help="每路径点最大轮次")
     policy_group.add_argument("--hold-interval", type=float, default=1.0, help="保持阶段采样间隔（秒）")
-    policy_group.add_argument("--soften-edge", type=float, default=0.0, help="目标边缘软化 px，0=硬边缘")
+    policy_group.add_argument("--soften-edge", type=float, default=1.0, help="目标边缘软化 px（契约 §2 默认 1.0；0=硬边缘）")
+    policy_group.add_argument("--allow-target-below-psf", action="store_true", help="放行小于 PSF 分辨率极限的目标（记录进 config，结果不可达属预期）")
     policy_group.add_argument("--no-normalize", action="store_true", help="关闭目标幅值归一（记录进 config）")
-    policy_group.add_argument("--max-step-rad", type=float, default=0.35)
+    policy_group.add_argument(
+        "--max-step-rad", type=float, default=2.0,
+        help="相位信赖域半径（rad）；0.35 时优化器几乎不动（2026-11-28 探针）",
+    )
     policy_group.add_argument("--on-blocked", choices=["abort", "skip", "retry"], default="abort")
     policy_group.add_argument("--hold-seconds", type=float, default=60.0, help="保持阶段预算，到点停止")
     policy_group.add_argument("--max-seconds", type=float, default=900.0, help="整场墙钟兜底")
@@ -754,9 +901,33 @@ def main(argv: list[str] | None = None) -> int:
             ),
             "waypoints": [spec.as_dict() for spec in plan.waypoints],
             "session_root": str(resolve_path(args.out)),
+            "psf": None,
+            "psf_reject": None,
         }
+        ok = checkpoint.exists()
+        if ok:
+            # 分辨率预检：目标比 PSF 还小时拒绝启动（离线即可判定）。
+            from ao_shaping.gui.slm.closed_loop_shaping import analysis_grid
+
+            xy = analysis_grid((float(args.centre_x), float(args.centre_y)), int(args.span))
+            try:
+                psf, reason = psf_precheck(
+                    plan.waypoints,
+                    checkpoint,
+                    xy=xy,
+                    exposure_ms=float(args.exposure_ms),
+                )
+            except Exception as exc:  # 预测失败与 run 里的预检同源，早报更便宜
+                logger.error("零相位 PSF 预检失败：{}", exc)
+                psf, reason = None, f"零相位 PSF 预检失败：{exc}"
+            document["psf"] = psf
+            document["psf_reject"] = reason
+            document["allow_target_below_psf"] = bool(args.allow_target_below_psf)
+            if reason is not None and not args.allow_target_below_psf:
+                ok = False
+                logger.error("PSF 预检拒绝启动：{}", reason)
         print(json.dumps(document, ensure_ascii=False, indent=2, default=str))
-        return 0 if checkpoint.exists() else 2
+        return 0 if ok else 2
     return execute(args)
 
 
