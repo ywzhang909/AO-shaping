@@ -699,6 +699,55 @@ def _ratio(numerator: float | None, denominator: float | None) -> float | None:
     return float(numerator) / float(denominator)
 
 
+def circle_intersection_area(r0: float, r1: float, d: float) -> float:
+    """两圆交集面积 (解析式; 含相离与包含两个退化分支)。
+
+    圆 r0 与圆 r1 圆心距 ``d``。标准弦形公式; ``d >= r0+r1`` 交 0,
+    ``d <= |r0-r1|`` 交小圆全貌。数值平方根项钳到 >=0 防浮点回绕。
+    """
+    if d < 0.0:
+        raise ValueError("distance must be non-negative")
+    if d >= r0 + r1:
+        return 0.0
+    if d <= abs(r0 - r1):
+        return math.pi * min(r0, r1) ** 2
+    a0 = r0 * r0 * math.acos((d * d + r0 * r0 - r1 * r1) / (2.0 * d * r0))
+    a1 = r1 * r1 * math.acos((d * d + r1 * r1 - r0 * r0) / (2.0 * d * r1))
+    a2 = 0.5 * math.sqrt(max(
+        (-d + r0 + r1) * (d + r0 - r1) * (d - r0 + r1) * (d + r0 + r1), 0.0))
+    return a0 + a1 - a2
+
+
+def window_overlap_report(th: Thresholds) -> dict[str, Any]:
+    """零级窗 (r0) 与 +1 级窗 (r1, 圆心距 sep) 的几何交叠口径 (#254 2026-11-28)。
+
+    交叠意味着 ``eta_d`` 的 +1 窗里混入零级通量 —— ``separation < r0 + r1``
+    时 ``eta_d`` (及一切 ``R/M0`` 型占比) 不可直接读成可搬光份额, 须按交叠
+    重算或显式标注不可比。``clean_cap_multiplier = 1 - overlap_frac`` 是
+    **面积口径**上限 (乘 eta_d 得干净窗上限); 通量加权值需采集侧按像素重算,
+    两者不等价 (交叠区通量密度高于窗均值)。
+    """
+    overlap = circle_intersection_area(th.r0, th.r1, th.sep)
+    area_r1 = math.pi * th.r1 * th.r1
+    frac = overlap / area_r1 if area_r1 > 0 else 0.0
+    clean = th.sep >= th.r0 + th.r1
+    return {
+        "r0_px": th.r0,
+        "r1_px": th.r1,
+        "separation_px": th.sep,
+        "overlap_frac_of_r1_window": frac,
+        "clean_cap_multiplier": 1.0 - frac,
+        "clean": bool(clean),
+        "rule": "separation >= r0 + r1",
+        "note": (
+            "窗分离充分, eta_d 无需交叠修正" if clean else
+            "窗几何相交: eta_d 含零级残余, 配对验收前须按交叠重算或标注不可比 "
+            "(#254 2026-11-28 行动项; 干净窗上限 = eta_d x clean_cap_multiplier, "
+            "面积口径)"
+        ),
+    }
+
+
 def build_rounds(
     blazes: list[Frame], shapings: list[Frame], f0_mean: float, s0_mean: float
 ) -> list[dict[str, Any]]:
@@ -933,6 +982,7 @@ def analyze_dir(
             "matrix_interpretation": config.get("matrix_interpretation"),
         },
         "thresholds": th.snapshot(),
+        "window_overlap": window_overlap_report(th),
         "bootstrap": {"iterations": int(bootstrap), "seed": int(seed)},
         "dark": dark_info,
         "frames": [],
@@ -1789,6 +1839,21 @@ def _self_test_main() -> int:
             f"eta_s={_fmt(rounds[0].get('eta_s'))} "
             f"eta_d={_fmt(rounds[0].get('eta_d'))}"
         )
+    known = 2.0 * math.pi / 3.0 - math.sqrt(3.0) / 2.0
+    geo_ok = (
+        abs(circle_intersection_area(1.0, 1.0, 1.0) - known) < 1e-12
+        and circle_intersection_area(48.0, 60.0, 108.0) == 0.0
+        and abs(circle_intersection_area(48.0, 60.0, 10.0) - math.pi * 48.0**2) < 1e-9
+        and circle_intersection_area(48.0, 60.0, 59.1) / (math.pi * 60.0 * 60.0) > 0.25
+    )
+    ov = outcomes[SCENARIOS[0]]["window_overlap"]
+    geo_ok = geo_ok and (
+        0.0 <= ov["overlap_frac_of_r1_window"] <= 1.0
+        and ov["clean"] is True
+        and abs(ov["clean_cap_multiplier"] + ov["overlap_frac_of_r1_window"] - 1.0) < 1e-12
+    )
+    print(f"[{'PASS' if geo_ok else 'FAIL'}] window_overlap geometry")
+    ok = ok and geo_ok
     return 0 if ok else 1
 
 

@@ -98,6 +98,7 @@ def report_matrix(results: list[dict], report_root: Path, args: argparse.Namespa
         rows.append({
             "variant": res["variant"],
             "cn2": res["cn2"],
+            "turb_mode": res["turb_mode"],
             "sigma_total_rad": res["measured"]["sigma_total_rad"],
             "evals": int(res["measured"]["calls"]),
             # 链接相对**汇总表自身所在目录** (report_root) 解析, 不是其父目录
@@ -120,6 +121,8 @@ def report_matrix(results: list[dict], report_root: Path, args: argparse.Namespa
             f"| {row['variant']} | {row['cn2']:g} | {row['sigma_total_rad']:.4f} "
             f"| {row['evals']} | [{Path(row['report']).name}]({row['report']}) |"
         )
+    mode_by_variant = {r["variant"]: r["turb_mode"] for r in rows}
+    protocol = ", ".join(f"{v}=`{m}`" for v, m in mode_by_variant.items())
     lines += [
         "",
         "## 口径",
