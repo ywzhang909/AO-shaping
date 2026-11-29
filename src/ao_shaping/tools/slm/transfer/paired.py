@@ -4,6 +4,27 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
+#: 实测单帧 `measured_score` 标准差: 同相位 3 帧 × 14 相位, dof=28,
+#: 会话 `data/debug/closed_loop_timing_20261128_fix_validation` (#254, 2026-11-28)。
+MEASURED_SCORE_FRAME_STD = 0.0458
+
+#: 单次配对的最小可分辨效应系数: (z_{α/2}+z_β)·sqrt(2) = (1.96+0.84)·sqrt(2),
+#: α=0.05 双侧、power=0.8 的常规组合 —— 对"两组各自取均值再比较"的配对差。
+MDE_COEFF = (1.96 + 0.84) * math.sqrt(2.0)
+
+
+def mde_min_margin(sigma_frame: float = MEASURED_SCORE_FRAME_STD) -> float:
+    """配对判据的实测下限: 低于它的 `margin` 等于用噪声做硬币 (#254 行动项)。
+
+    ``MDE_COEFF * sigma`` 在本仓实测 σ 下 = 0.1814…, 与 #254 2026-11-28 评论
+    的 MDE(1)=0.1815 一致 (差为舍入)。`paired_decision` 的缺省容差保持 0.0 不
+    变 (历史 ABBA 产物的逐位复现钉), 但任何**新**配对验收的 `abs_tol`/
+    `auto_accept_margin` 应 ≥ 本值, 且每组 ≥3 轮、同相位 3 帧取均值。
+    """
+    if sigma_frame <= 0.0:
+        raise ValueError("sigma_frame must be positive")
+    return MDE_COEFF * float(sigma_frame)
+
 
 def abba_schedule(pairs: Sequence[tuple[str, str]]) -> list[str]:
     """把若干 (A, B) 对展开成逐对连续的 ``A-B-B-A`` 采集序列。
@@ -47,6 +68,11 @@ def pair_window(order: Sequence[str], a: str, b: str) -> tuple[int, int, int, in
 
 def paired_decision(a1, b1, b2, a2, *, metric="loss",
                     rel_tol: float = 0.0, abs_tol: float = 0.0):
+    """A-B-B-A 四帧配对判定: 候选均值须领先基线超过 drift + tolerance。
+
+    ``abs_tol`` 的实测下限见 :func:`mde_min_margin` —— 低于 MDE 的容差判据
+    不可分辨噪声 (#254 2026-11-28: margin 0 曾把 1.5σ 与 0.13σ 当结论)。
+    """
     if metric not in {"loss", "cv"}:
         raise ValueError("acceptance metric must be loss or cv")
     values = [float(row["metrics"]["cv"] if metric == "cv" else row["loss"])

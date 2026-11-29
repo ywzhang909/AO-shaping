@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 SCRIPT = (
     Path(__file__).resolve().parents[3]
@@ -522,3 +523,34 @@ def test_real_capture_naming_resolves_every_frame(tmp_path: Path) -> None:
     assert result["verdict"] == "matched"
     assert result["gates"]["plus1_not_locatable"] is False
     assert all(row["g1"] is not None for row in rows if row["role"] == "blaze")
+
+
+# --- 窗交叠口径 (#254 2026-11-28 行动项) -----------------------------------
+import math
+
+
+def test_circle_intersection_exact_and_degenerate_cases() -> None:
+    known = 2.0 * math.pi / 3.0 - math.sqrt(3.0) / 2.0
+    assert abs(em.circle_intersection_area(1.0, 1.0, 1.0) - known) < 1e-12
+    assert em.circle_intersection_area(48.0, 60.0, 108.0) == 0.0
+    assert abs(em.circle_intersection_area(48.0, 60.0, 10.0) - math.pi * 48.0**2) < 1e-9
+    with pytest.raises(ValueError):
+        em.circle_intersection_area(1.0, 1.0, -0.5)
+    assert (em.circle_intersection_area(48.0, 60.0, 59.1)
+            > em.circle_intersection_area(48.0, 60.0, 90.0))
+
+
+def test_window_overlap_report_flags_the_frozen_window_group() -> None:
+    """#254 实测交叠组 (r0=48, r1=60, sep=59.1) 必须判 clean=False 并给出面积口径上限。"""
+    th = em.Thresholds(r0=48.0, r1=60.0, sep=59.1)
+    rep = em.window_overlap_report(th)
+    assert rep["clean"] is False and abs(rep["overlap_frac_of_r1_window"] - 0.2718) < 1e-3
+    assert abs(rep["clean_cap_multiplier"] + rep["overlap_frac_of_r1_window"] - 1.0) < 1e-12
+    assert "不可比" in rep["note"] or "重算" in rep["note"]
+    ok = em.window_overlap_report(em.Thresholds(r0=48.0, r1=60.0, sep=120.0))
+    assert ok["clean"] is True and ok["overlap_frac_of_r1_window"] == 0.0
+
+
+def test_self_test_covers_overlap_geometry(monkeypatch, capsys) -> None:
+    assert em.main(["--self-test"]) == 0
+    assert "window_overlap geometry" in capsys.readouterr().out

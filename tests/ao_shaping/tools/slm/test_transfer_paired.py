@@ -2,6 +2,7 @@
 import pytest
 import numpy as np
 
+from ao_shaping.tools.slm.transfer import paired
 from ao_shaping.tools.slm.transfer.paired import paired_decision
 
 
@@ -34,3 +35,20 @@ def test_cv_only_objective_is_invariant_to_energy_outside_fixed_core():
     phase = torch.zeros((8, 8))
     assert cv.evaluate(a, phase)[0].item() == cv.evaluate(b, phase)[0].item()
     assert composite.evaluate(a, phase)[0].item() != composite.evaluate(b, phase)[0].item()
+
+
+def test_mde_floor_matches_measured_score_noise() -> None:
+    """#254 (2026-11-28): 配对判据下限 = 2.8·sqrt(2)·σ_frame, σ=0.0458 → 0.1815。"""
+    assert paired.MEASURED_SCORE_FRAME_STD == 0.0458
+    assert paired.MDE_COEFF == pytest.approx(3.9598, abs=1e-3)
+    assert paired.mde_min_margin() == pytest.approx(0.1815, abs=2e-3)
+    with pytest.raises(ValueError):
+        paired.mde_min_margin(0.0)
+
+
+def test_paired_decision_default_tolerance_unchanged_reproduction() -> None:
+    """缺省容差保持 0.0 —— MDE 是判据下限指引, 不改历史 ABBA 产物的逐位复现。"""
+    row = lambda v: {"loss": v, "metrics": {"cv": v}}
+    out = paired.paired_decision(row(1.0), row(0.9), row(0.92), row(1.02), metric="loss")
+    assert out["tolerance"] == 0.0
+    assert isinstance(out["accepted"], bool)
