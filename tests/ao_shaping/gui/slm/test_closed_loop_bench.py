@@ -177,6 +177,37 @@ def test_apply_phase_writes_rotated_slot_and_waits_the_flip_time() -> None:
     bench.close()
 
 
+def test_apply_phase_settles_by_actual_gray_change_not_full_range() -> None:
+    """第二帧如果灰度没变，就不该再按 ptp 恒付满额翻转等待。"""
+    bench, _slm, _cam, slept = _bench(settle_s=0.0)
+    bench.open()
+    ctrl = np.zeros((8, 8), dtype=np.float64)
+    bench.apply_phase(ctrl)
+    slept.clear()
+
+    bench.apply_phase(ctrl)
+
+    assert slept == [0.0]  # 相同灰度 → 无翻转需要等待
+    assert bench.settle_history_s[-1] == 0.0
+    bench.close()
+
+
+def test_set_exposure_reconfigures_and_discards_transition_frames() -> None:
+    """改曝光要回读生效值，并且丢掉停流/复流之间的旧曝光缓冲帧。"""
+    bench, _slm, cam, _ = _bench(discard_frames=2)
+    bench.open()
+    before = cam.frames_taken
+
+    effective = bench.set_exposure(0.35)
+
+    assert effective == 0.35
+    assert cam.resets[-1] == 0.35
+    assert bench.exposure_ms == 0.35
+    assert cam.frames_taken == before + 2  # 只丢过渡帧，不额外消耗有效帧
+
+    bench.close()
+
+
 def test_capture_discards_then_returns_auditable_frame() -> None:
     """capture() 先丢过渡帧再取新帧；帧号单调、曝光/满量程随帧带出。"""
     bench, _slm, cam, _ = _bench(discard_frames=2)

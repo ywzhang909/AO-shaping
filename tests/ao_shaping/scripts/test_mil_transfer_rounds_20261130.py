@@ -79,6 +79,8 @@ def _base_args(tmp_path: Path, *, out: Path | None = None) -> list[str]:
         "20",
         "--exposure-ms",
         "0.2",
+        # 假设备没有 set_exposure；自动曝光由专门用例覆盖，默认行为关掉。
+        "--no-auto-expose",
     ]
 
 

@@ -35,6 +35,12 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from ao_shaping.gui.slm.exposure_preflight import (
+    AutoExposurePolicy,
+    ExposureProbe,
+    auto_expose,
+)
+
 __all__ = [
     "AdaptationPolicy",
     "AdaptationResult",
@@ -1333,6 +1339,13 @@ class ClosedLoopConfig:
     phase_rms_cap: float | None = 1.2
     adapt: bool = True
     exposure_ms: float | None = None
+    #: 开场自动曝光：在起点相位下收放曝光，把峰值压进门禁可用区间再开始闭环。
+    #: 默认关闭以保持旧行为逐位不变；上机脚本应显式打开（2026-11-30 的
+    #: ``--exposure-ms 0.2`` 让基准帧直接饱和、10 轮一轮未跑）。
+    auto_expose: bool = False
+    auto_expose_target_fraction: float = 0.6
+    auto_expose_max_steps: int = 6
+    auto_expose_band: float = 0.2
     validation_every: int = 3
     #: 门禁通过但被拒绝的候选轮也登记为适配样本（默认关闭，旧行为逐位不变）。
     #: 被拒只说明"没比当前相位更好"，并不否定这一帧是 (候选相位, 实测帧) 的
@@ -1375,6 +1388,12 @@ class ClosedLoopConfig:
         if self.exposure_ms is not None:
             if not np.isfinite(self.exposure_ms) or self.exposure_ms <= 0:
                 raise ValueError("exposure_ms must be finite and positive")
+        if not 0.0 < float(self.auto_expose_target_fraction) < 1.0:
+            raise ValueError("auto_expose_target_fraction must be in (0, 1)")
+        if int(self.auto_expose_max_steps) < 1:
+            raise ValueError("auto_expose_max_steps must be >= 1")
+        if not 0.0 <= float(self.auto_expose_band) < 1.0:
+            raise ValueError("auto_expose_band must be in [0, 1)")
         if self.validation_every < 0:
             raise ValueError("validation_every must be >= 0")
         if int(self.max_consecutive_duplicate_candidates) < 1:
@@ -1416,6 +1435,12 @@ class ClosedLoopRunner:
         self._pause = threading.Event()
         self._pause.set()
         self._stop = threading.Event()
+        #: **生效曝光**：曝光前处理会把工作点从 ``config.exposure_ms`` 挪走，
+        #: 此后门禁的 ``expected_exposure_ms`` 与 ``forward_bias`` 都必须用这个
+        #: 值，否则改完曝光每帧都会被判 ``exposure_mismatch``。
+        requested = config.exposure_ms
+        self._exposure_ms = float(requested) if requested is not None else float("nan")
+        self._exposure_probe: ExposureProbe | None = None
 
     # -- 外部控制（GUI 线程） ---------------------------------------------- #
 
@@ -1482,6 +1507,47 @@ class ClosedLoopRunner:
             opened = True
             info = self.bench.describe()
             self._emit(LoopEvent("bench", info))
+            actual = getattr(self.bench, "exposure_ms", None)
+            if actual is not None:
+                try:
+                    value = float(actual)
+                except (TypeError, ValueError):
+                    value = float("nan")
+                if np.isfinite(value) and value > 0:
+                    self._exposure_ms = value
+
+            if config.auto_expose:
+                setter = getattr(self.bench, "set_exposure", None)
+                if setter is None:
+                    return self._finish(
+                        LoopState.FAULT,
+                        "配置要求自动曝光，但 Bench 未实现 set_exposure",
+                    )
+                self._set_state(LoopState.PREFLIGHT, "自动曝光")
+                probe = auto_expose(
+                    self.bench,
+                    applied_phase,
+                    policy=AutoExposurePolicy(
+                        target_peak_fraction=float(config.auto_expose_target_fraction),
+                        saturating_fraction=float(config.thresholds.saturation_fraction),
+                        min_peak_fraction=float(config.thresholds.min_peak_fraction),
+                        min_peak_counts=float(config.thresholds.min_peak_counts),
+                        max_steps=int(config.auto_expose_max_steps),
+                        band=float(config.auto_expose_band),
+                    ),
+                )
+                self._exposure_probe = probe
+                self._emit(LoopEvent("exposure", probe.as_dict()))
+                if not probe.ok:
+                    return self._finish(
+                        LoopState.FAULT,
+                        f"自动曝光未取得可用工作点：{probe.reason}",
+                    )
+                self._exposure_ms = float(probe.exposure_ms)
+                info = dict(info)
+                info["exposure_ms"] = self._exposure_ms
+                info["auto_expose"] = probe.as_dict()
+                self._emit(LoopEvent("bench", info))
 
             baseline = self._measure(applied_phase, "r00", 0, None)
             if not baseline.gate.ok:
@@ -1524,7 +1590,10 @@ class ClosedLoopRunner:
                 self._set_state(LoopState.UPDATING, f"生成第 {index} 轮候选")
                 # 候选生成与验收必须同一口径：同一个 bias 既进损失（refine_phase）
                 # 也进实测指标（_measure），否则"预测变好"与"实测变好"会再次分家。
-                bias = forward_bias(forward, config.exposure_ms)
+                bias = forward_bias(
+                    forward,
+                    self._exposure_ms if np.isfinite(self._exposure_ms) else None,
+                )
                 proposal = refine_phase(
                     forward,
                     target,
@@ -1533,7 +1602,9 @@ class ClosedLoopRunner:
                     lr=config.step_lr,
                     max_step_rad=config.max_step_rad,
                     phase_rms_cap=config.phase_rms_cap,
-                    exposure_ms=config.exposure_ms,
+                    exposure_ms=(
+                        self._exposure_ms if np.isfinite(self._exposure_ms) else None
+                    ),
                     bias=bias,
                 )
 
@@ -1749,7 +1820,9 @@ class ClosedLoopRunner:
             captured.frame,
             full_scale=captured.full_scale,
             exposure_ms=captured.exposure_ms,
-            expected_exposure_ms=self.config.exposure_ms,
+            expected_exposure_ms=(
+                self._exposure_ms if np.isfinite(self._exposure_ms) else None
+            ),
             thresholds=self.config.thresholds,
             previous_centroid=previous_centroid,
         )

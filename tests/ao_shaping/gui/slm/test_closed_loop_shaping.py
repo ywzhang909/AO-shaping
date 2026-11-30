@@ -131,6 +131,31 @@ class _Bench:
         self.closed = True
 
 
+class _ScaledExposureBench(_Bench):
+    """帧强度随曝光线性变化，用来验证"前处理改曝光后门禁跟着改口径"。"""
+
+    def __init__(self, frames, *, base_exposure_ms: float = 0.2) -> None:
+        super().__init__(frames)
+        self.exposure_ms = base_exposure_ms
+        self.base_exposure_ms = base_exposure_ms
+
+    def set_exposure(self, exposure_ms: float) -> float:
+        self.exposure_ms = float(exposure_ms)
+        return self.exposure_ms
+
+    def capture(self) -> CapturedFrame:
+        frame = super().capture()
+        scale = self.exposure_ms / self.base_exposure_ms
+        data = np.clip(np.asarray(frame.frame, dtype=np.float64) * scale, 0.0, 255.0)
+        return CapturedFrame(
+            frame=data,
+            frame_id=frame.frame_id,
+            exposure_ms=self.exposure_ms,
+            full_scale=frame.full_scale,
+            monotonic_ns=frame.monotonic_ns,
+        )
+
+
 class _SquareForward:
     """够用的假物理预测模型：把控制网格池化到分析网格。
 
@@ -499,6 +524,55 @@ def test_runner_accepts_only_a_measured_improvement() -> None:
     assert round_one.measured_score < baseline.measured_score
     assert round_one.predicted_score is not None  # 模型估计与实测分开留档
     assert summary.applied_score == pytest.approx(round_one.measured_score)
+    assert bench.closed
+
+
+def test_runner_auto_expose_updates_gate_exposure_and_reports_probe() -> None:
+    """前处理把曝光挪走后，门禁必须按**生效曝光**判定，不能仍拿请求值。"""
+    bench = _ScaledExposureBench(lambda n: _embed(_good()))
+    events: list = []
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(
+            max_rounds=1,
+            adapt=False,
+            exposure_ms=0.2,
+            auto_expose=True,
+            auto_expose_target_fraction=0.8,
+            auto_expose_band=0.15,
+        ),
+        forward=_SquareForward(_target()),
+        on_event=events.append,
+    )
+    summary = runner.run()
+
+    assert summary.state is LoopState.STOPPED
+    assert summary.rounds[0].gate.ok, summary.rounds[0].gate.reasons
+    assert "exposure_mismatch" not in summary.rounds[0].gate.reasons
+    assert summary.rounds[0].exposure_ms == pytest.approx(0.8 * 255.0 / (66.0 / 0.2))
+    exposure_events = [event for event in events if event.kind == "exposure"]
+    assert len(exposure_events) == 1
+    assert exposure_events[0].payload["ok"] is True
+
+
+def test_runner_auto_expose_failure_faults_before_baseline() -> None:
+    bench = _ScaledExposureBench(lambda n: _embed(_good()))
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(
+            max_rounds=1,
+            adapt=False,
+            auto_expose=True,
+            auto_expose_target_fraction=0.8,
+            auto_expose_max_steps=1,
+        ),
+        forward=_SquareForward(_target()),
+    )
+    summary = runner.run()
+
+    assert summary.state is LoopState.FAULT
+    assert "自动曝光未取得可用工作点" in summary.reason
+    assert summary.rounds == []
     assert bench.closed
 
 

@@ -261,6 +261,10 @@ def build_config(
         phase_rms_cap=float(args.phase_rms_cap),
         adapt=True,
         exposure_ms=float(args.exposure_ms),
+        auto_expose=bool(args.auto_expose),
+        auto_expose_target_fraction=float(args.auto_expose_target_fraction),
+        auto_expose_max_steps=int(args.auto_expose_max_steps),
+        auto_expose_band=float(args.auto_expose_band),
         validation_every=int(args.validation_every),
         register_rejected_samples=bool(args.register_rejected_samples),
         reject_duplicate_candidates=bool(args.reject_duplicate_candidates),
@@ -374,6 +378,10 @@ def plan_doc(
             "settle_s": float(args.settle_s),
             "discard_frames": int(args.discard_frames),
             "exposure_ms": float(args.exposure_ms),
+            "auto_expose": bool(config.auto_expose),
+            "auto_expose_target_fraction": float(config.auto_expose_target_fraction),
+            "auto_expose_max_steps": int(config.auto_expose_max_steps),
+            "auto_expose_band": float(config.auto_expose_band),
         },
         "wait_until_idle_s": float(args.wait_until_idle),
         "post_acquire_delay_s": float(args.post_acquire_delay_s),
@@ -556,6 +564,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--centre-y", type=float, default=None, help="分析窗口中心 y（默认取检查点 origin）")
     # 曝光默认取 pilot 已验证的 0.2 ms（12-bit，full_scale 4095，整形目标比点目标更散）。
     parser.add_argument("--exposure-ms", type=float, default=0.2)
+    parser.add_argument(
+        "--auto-expose",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="开场在起点相位下收放曝光，把峰值定到目标带内（默认开）",
+    )
+    parser.add_argument("--auto-expose-target-fraction", type=float, default=0.80)
+    parser.add_argument("--auto-expose-max-steps", type=int, default=6)
+    parser.add_argument("--auto-expose-band", type=float, default=0.15)
     parser.add_argument("--slm-number", type=int, default=1)
     parser.add_argument("--wavelength", type=int, default=1064)
     parser.add_argument("--camera", default="daheng")
