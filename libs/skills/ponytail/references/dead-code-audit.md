@@ -90,8 +90,8 @@
   只作排序用）：`render_sidebar` ×7 最高对仍是 dm/r50 `ceramic_viewer.py`（0.849），
   去掉它之后第二高只有 0.204；`Config` ×N 同一对 0.843；`train` ×6 最高 0.076；
   `evaluate` ×4 最高 0.059；`analyze` ×3 最高 0.040。⇒ 除已知 `ceramic_viewer` 对，
-  其余同名是**不同流程**，不合并、不抽公共基类（例如 `src/ml/base_trainer.py` 这种
-  "统一 train/evaluate API" 的建议，相似度不支持）。看到"同名 → 应该统一抽象"的建议，
+  其余同名是**不同流程**，不合并、不抽公共基类（"给 ml 包建一个统一
+  train/evaluate 基类"这类建议，相似度不支持）。看到"同名 → 应该统一抽象"的建议，
   先跑这一步再说。
 
 ## 拆分孤儿产物（orphaned leaf）

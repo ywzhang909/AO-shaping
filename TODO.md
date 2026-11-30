@@ -3735,6 +3735,39 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
 - **一条需要另立条目的观察**：这个脚本会**搬动 65 GB 语料目录**，却没有任何测试（全仓只有 `scripts/README.md` 与 provenance 引用它）。本批的安全性靠 AST 恒等保证，但"分类规则 + 重复仲裁"这类纯函数逻辑其实是本仓库最容易测的部分。#173 之外值得补一个测试条目（含 `classify` 的各形状与 `resolve_duplicates` 的边界），我已在此记账，不在本批顺手做。
 - 覆盖账（实测）：目标文件 8 → **0**；`scripts` 全域 497 → **489**；全仓 1094 → **1082**（差值 8 与提升点数一致）。
 
+137. ✅ **死符号普查在 Windows 上其实一直扫不到东西：修掉两侧「静默」bug 后 strict 35 → 21 条零引用；19 条线索立台账，本轮仍一条不删**（2026-11-29）：
+    - **起因**：一份外部审计声称基于 `ponytail_lean_scan.py`，给出 6 条 dead 与 3 条处置（删未 import 目录 / 给 ml 包建统一 train-eval 基类 / 删 MJPEG 预览）。逐条实测：6 条里 **3 条真死、3 条误报**；3 条处置照原样执行分别会删掉 30 个 `python -m` 入口、抽一个相似度 0.076 以下的"公共基类"、拆掉活着的实时预览。故先修工具、再落台账，不改 `src/`。
+    - **工具 bug ①（结果全空）**：`os.path.relpath` 在 Windows 返回反斜杠，而全部判定写 `startswith("src/")` / `replace("/", ".")` ⇒ 每个文件都被 `continue` 吃掉，输出四组 `[]`、exit 0、**无任何报错**。"零发现"看起来和"仓库很干净"一模一样。
+    - **工具 bug ②（方向相反，真死被"救活"）**：`SKIP_DIRS` 不跳点目录，`.history/`（编辑器历史里的同名旧副本）、`.worktrees/`、`.slim/` 全被算进引用语料 ⇒ 同一棵树、同一条命令，strict 从 35 掉到 **3**（`LogFrame` / `DeviceBusyError` / `_CaptureLoopResult` 全部消失）。现以 `.` 开头的目录与 `graphify-out/` 一律跳过。
+    - **工具 bug ③**：`IDENT` 要求 ≥3 字符，而 `own_extra = own_c - 1` 按 1 计 ⇒ 2 字符名（`drivers/dm/base.py:11 DM`）生成 `own_extra = -1` 的假行。已加短名守卫。
+    - **顺手补三样**：新增 `unimported_entry_points`（带 `__main__` 守卫的子集，48 个候选里 **30** 个）；`defns` 为空时往 stderr 报警（同类坑下次会自己喊出来）；孪生段文案改为"本脚本不算相似度"，并修掉指向 `references/ponytail-lean-audit.md` 的坏引用。
+    - **复跑实测**：`dead_strict 35 / dead_maybe 1198 / unimported 48（入口 30）/ twins 17`，`ruff check` 通过。第 2 步全树复核（含 `*.md *.json *.yml`）后：**21 条零引用**，14 条在 `TODO.md` / `docs/` 有名分（约定面或陈旧文档）。
+    - **19 条线索**（扣掉 `_miicam_sdk` 的 2 条 ctypes 镜像 —— 那是照 SDK 头文件抄的，不动）。共同实测口径：**除定义行外全库零提及**（含本模块自用、文档、配置、notebook）：
+
+      | 文件:行 | 符号 | 备注 |
+      |---|---|---|
+      | `display/frames.py:255` | `LogFrame` | 显示层帧封装 |
+      | `gui/r50/r50_command.py:136` | `unit_states_frame` | r50 是在途重构，`_jc_*` 四个同批 |
+      | `gui/r50/r50_joint.py:287` | `_jc_reset_matrix` | 同上 |
+      | `gui/r50/r50_joint.py:361` | `_jc_refresh_from_hardware` | 同上 |
+      | `gui/r50/r50_joint.py:496` | `_jc_colormap_image` | 同上 |
+      | `gui/slm/diff_opt_controller.py:665` | `_subheader_options` | UI 小函数 |
+      | `gui/slm/transfer_desktop/archive_replay.py:819` | `_rad_to_gray` | |
+      | `gui/slm/transfer_desktop/archive_replay.py:845` | `export_phase_csv` | 名字像按钮处理器，按钮可能已改名 |
+      | `gui/slm/transfer_desktop/archive_replay.py:913` | `export_ccd_image` | 同上 |
+      | `optimizer/wfless/model_in_loop_shaping.py:565` | `noll_coefficients_to_dict` | |
+      | `runners/runner_common.py:2059` | `CombinedRunnerParams` | 参数结构，可能被 CLI 字符串选中 |
+      | `tools/slm/calibration/diffraction_efficiency/probe.py:595` | `_saturation_warn` | 探针警告函数 |
+      | `tools/zernike/common.py:111` | `name_of` | |
+      | `utils/io/paths.py:246` | `resolved_device_config_dirs` | |
+      | `utils/io/paths.py:270` | `device_config_dir_factory` | |
+      | `utils/slm/phase_disturbance.py:11` | `zernike_panel_disturbance` | |
+      | `utils/wavefront/wfs_utils.py:148` | `DitheredReference` | |
+      | `src/ml/wandb_logger.py:109` | `log_phase_grid` | `src/ml` 是独立顶层包 |
+      | `src/ml/wandb_logger.py:257` | `WandbLogger` | 同模块内亦无自用 |
+    - **为什么报告那 3 条处置不照做（逐条实测）**：① `unimported` 48 个里 30 个带 `__main__` 守卫，`camera_probe` / `wfs_probe` / `early_geometry` / `train_data_collect` 都是 `python -m` 文档入口，`tools/slm/transfer/` 更是用相对导入（根本不在清单里）；② 字符级相似度 `train` 0.076 / `evaluate` 0.059 / `analyze` 0.040，唯一近孪生是 dm/r50 两份 `ceramic_viewer.py`（`render_sidebar` 0.849、`Config` 0.843），而共享层 `gui/ceramic_data.py` 早已抽出；③ `_start_mjpeg_streamer()` 在相机连接成功后真的被调用（`gui/ccd/ccd_analyzer.py:964`）。
+    - **本轮边界**：只改 `libs/skills/ponytail/`（脚本 + 协议文档），`src/` 一行未动。真要动上表任一条，按 28 的规矩「先立失败测试 → 删 → 全量分片复验」单独开条目。
+
 **2026-10-27 · 8ed5b52b · master 上 pytest 硬门禁 8 红全部收口：根因是并行分支注册了 `slm-transfer-shapes` 却没同步清单，另挖出 2 个被前一个断言掩盖的既有红**
 - 实况：`tests/ao_shaping/test_conventions.py` 由 **8 failed / 58 passed** 变为 **0 failed / 66 passed / 1 skipped**。根因单一：并行分支的 `a529d495` 注册了新命令并更新了 `EXPECTED_COMMANDS`、`AGENTS.md` 命令树与 golden，但漏掉 `main.py` docstring（仍写 19）、README 表与正文计数、`docs/user/cli-reference.md` 的概览表与小节、以及 `gen_wiki_pages.py` 手维护的 `CMD_ORDER`/`CMD_SYMS`。五源一致性守卫与两处文档表守卫因此同时红。
 - wiki 侧：`gen_wiki_pages.py` 在登记表与 `main.py` 不一致时**主动 SystemExit**（不是静默产错表），所以补登记后整条生成链才成功执行：命令页 19 → **20 页**（新增 `commands/slm-transfer-shapes.md`），final 资产 207 节点/17 条 `cmd_entries` → **212/18**，顺带修正 3 处 wiki 引用指向 `utils/io/file.py` 非定义行的行号漂移。

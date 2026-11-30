@@ -9,7 +9,7 @@
 - **全局编码规范**：见 [docs/dev/coding_conventions.md](docs/dev/coding_conventions.md)（Python 3.12+、绝对导入、类型注解、日志等）——**所有代码改动必须遵守**。
 - **包/函数放置**：见 [docs/dev/module_inventory.md](docs/dev/module_inventory.md) §WHERE TO LOOK——**新增/移动函数前必查**。
 - 术语：见 [docs/terminology_glossary.md](docs/terminology_glossary.md)（新词先在 §3 登记，校验命令见该文件 §5）。
-- **汇报与写作细则**（结论汇报标准 / 改进两栏说明 / 用词约束）：见 [docs/dev/agent_rules.md](docs/dev/agent_rules.md) §3–§5，所有结论 / 判读 / 审查必须遵守。
+- **汇报与写作细则**（结论汇报标准 / 改进两栏说明 / 用词约束）：见 [docs/dev/agent_rules.md](docs/dev/agent_rules.md)（该文件分列表达，实际仅 §1–§2，全文 15 行）。所有结论 / 判读 / 审查一律遵守当前实际章节。
 - 工程纪律：见 [docs/dev/engineering_discipline.md](docs/dev/engineering_discipline.md)。
 - **共享工作树并行会话 git 规程**：见 [docs/dev/shared_worktree_git_playbook.md](docs/dev/shared_worktree_git_playbook.md)（暂存/回滚前必读）。
 - 细则与决策记录（SLM 物理 2π 灰度、渲染层降级等）：见 [docs/dev/agent_rules.md](docs/dev/agent_rules.md) §1–§2。
