@@ -6,6 +6,7 @@
 > **数据/关联脚本**: [`scripts/slm/analyze_pilot_run_20261128.py`](../../../scripts/slm/analyze_pilot_run_20261128.py)
 > **数据/关联脚本**: [`scripts/slm/pilot_multishape_acceptance_live_20261128.py`](../../../scripts/slm/pilot_multishape_acceptance_live_20261128.py)
 > **数据/关联脚本**: [`scripts/slm/offline_diffopt_from_plane_20261128.py`](../../../scripts/slm/offline_diffopt_from_plane_20261128.py)
+> **数据/关联脚本**: [`scripts/slm/make_pilot_multishape_gifs_20261128.py`](../../../scripts/slm/make_pilot_multishape_gifs_20261128.py)
 > **运行环境**: 实测（SLM #1 + Daheng MER2-507-23GM NIR 12-bit，2026-11-28T10:19Z，曝光固定 0.2 ms，零饱和）；复盘与配图离线只读 run 目录，不占用设备
 > **说明**: pilot 多形状 run 图文复盘（4 形状 × 2 块 × 5 步）：8 条接受记录全为 model_only、四形状 cv_gain 全负（−0.19%/−3.12%/−1.80%/−3.60%）⇒模型侧指标不能当验收判据，参考线（pearson≥0.85/ee_roi≥0.70/cv≤0.30）继续保持草案、不冻结；离线可微优化 --accept-every 1 自平面相位 46–99 步追平闭环参照 cv（4/4）。未改算法、权重与 cap。
 <!-- provenance:end -->
@@ -77,6 +78,8 @@
 截到 0.200，且该步 `candidate_model_loss_change=+0.0209`（变差）仍照常写盘、`accepted=false`。
 这正是图 2 中两段不连续、图 3 中 cv 在第 6 点回弹的来源。
 
+逐轮动画见**图 6**：每个形状一个 GIF，一帧一轮（首帧 seed），相位与模型预测窗口同步推进。
+
 ### 2.4 可微优化三臂（200 步，模型侧；离线，无设备）
 
 | 臂 | 方框 | 三角 | 圆 | 星 |
@@ -134,6 +137,23 @@
 **口径说明**：本报告出现三份指标，差异已核对到 ≤0.03。
 `manifest.json::metrics`（3 帧平均帧，图 1 图注）、`pilot_report.json`（逐帧指标的中位，§2.1）、
 `offline_analysis.json::consistency`（对账用均值帧，§2.2 / 图 5）。三者最大差：cv 0.027、pearson 0.014、ee_roi 0.004。
+
+![图 6a 方框逐轮演化（GIF，一帧一轮，模型预测）](images/iter_evolution_square_20261128.gif)
+
+![图 6b 三角逐轮演化（GIF，一帧一轮，模型预测）](images/iter_evolution_triangle_20261128.gif)
+
+![图 6c 圆逐轮演化（GIF，一帧一轮，模型预测）](images/iter_evolution_circle_20261128.gif)
+
+![图 6d 星逐轮演化（GIF，一帧一轮，模型预测）](images/iter_evolution_star_20261128.gif)
+
+**图 6**：`iterations.pkl` 逐轮重放动画，4 个形状各一个 GIF，**一帧一轮**：首帧是 seed（GS 初相，未优化），
+随后块1 第 1–5 轮、块2 第 6–10 轮，共 11 帧。左图是送进前向的相位（2π 折叠，瞳外留白），
+右图是该相位在当前冻结前向下的预测窗口（log1p 去背景）＋黄色目标外框；帧底标该轮的
+cv / `target_pearson` / `ee_roi` 与该步模型 loss 变化（`candidate_model_loss_change`）。
+**与图 2 一样是模型预测，不是实测**：中间迭代没有实拍。第 6 帧（块2 第 1 步）的相位断崖与 cv 回弹
+就是 2.3 说的 `anchor` 重置，不是优化器变差。复现（离线，不占设备）：
+
+`python scripts/slm/make_pilot_multishape_gifs_20261128.py --run data/debug/slm_transfer/pilot_multishape_20261128_4shapes --out report/shape_trials/pilot_multishape_20261128/images`
 
 ## 4. 时间账
 

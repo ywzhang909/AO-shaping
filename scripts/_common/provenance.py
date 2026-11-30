@@ -108,6 +108,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/analyze_pilot_run_20261128.py",
             "scripts/slm/pilot_multishape_acceptance_live_20261128.py",
             "scripts/slm/offline_diffopt_from_plane_20261128.py",
+            "scripts/slm/make_pilot_multishape_gifs_20261128.py",
         ),
     ),
     "report/shape_trials/joint_refit_20261128/summary.md": ReportProvenance(
