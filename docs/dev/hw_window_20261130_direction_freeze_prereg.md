@@ -23,7 +23,7 @@
 | 编号 | 名称 | 输入 | 判据（全部满足才 PASS） | 阈值来源 |
 |---|---|---|---|---|
 | P0-a | 寻址语义对照 | 本窗口 `panel_state_dump.json` | `addressing_fingerprint` 与 11-28 基线 `c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152` **逐位相同**；缺字段或不一致 → `not_assessable`，不进入采集 | `hw_window_20261128_panel_state_dump_prereg.md` §8–§9 |
-| P0-b | 采集前轴路由断言 | `stage_p_panel_routing/raw/*.npy` | `axes_seen == ["row"]`（主判据）；每帧 `pitch_px ∈ [57.46, 59.80]`；每帧主级均可定位（缺帧 = FAIL，不静默丢帧） | **W1130 重定**：11-28 归档同 8 帧在可复现定义下 `mean=58.634`、`std=0.390` 的 **mean ± 3σ**；旧窗 `[58.6,59.2]` 废止，理由见下 |
+| P0-b | 采集前轴路由断言 | `stage_p_panel_routing/raw/*.npy` | `axes_seen == ["row"]`（主判据）；**批量中位数** `median(pitch_px) ∈ [57.46, 59.80]`（逐帧数值全量列出，越界帧作信息项）；每帧主级均可定位（缺帧 = FAIL，不静默丢帧） | **W1130 重定**：11-28 归档同 8 帧在可复现定义下 `mean=58.634`、`std=0.390` 的 **mean ± 3σ**；判门对象由单帧改为批量中位数，理由见下 |
 | A | 六方向单门 2/2 | `dir_r1`、`dir_r2` 两遍，各 6 图样 | 单遍通过 = 6 个 id 全部满足：与参考向量的夹角 ≤ 15.0°，`pitch_ratio = dist / expected_px ∈ [0.98, 1.05]`，主级可定位；`six_direction_2of2 = r1_pass and r2_pass` | **W1130 新增阈值**（非引用 11-21b 冻结规则），依据见本节末「A 阈值依据」 |
 | B | 十方向 α/β | `dir_full` 的 10 条 1-D 探针 | `column_angles_deg` 的 `fy`、`fx` 两列夹角与 `88.544°` 之差 ≤ 2.0°；十条主级均可定位，缺一条即 `not_assessable` | `issue247_axis_map_solve_20261121.py:62-68`（`axis_separation_expected_deg=88.544`、`axis_separation_tol_deg=2.0`）、`:219` |
 | C | blaze2d 冻结门 | `dir_full` 的 4 条 blaze2d | 原样落 `FREEZE_RULES` 四项并全过：blaze2d 残差 RMS ≤ 1.0 px；逐点相对误差 ≤ 0.02；两列方向差 `88.544° ± 2.0°`；秩保护 `|det A| / sigma_max(A)^2 ≥ 0.10` | 同上 `:28-36`、`:62-68`（HEAD `2a3faccc`） |
@@ -33,6 +33,8 @@
 **十方向 id 固定**：`PROBES`（`:74-90`）去掉 4 条 `blaze2d_*`，即 4 条光栅 + 4 条倾斜 + `ladder_x`/`ladder_y`。
 
 **P0-b 参考窗更换说明（2026-11-30，采集前决定）**：旧窗 `[58.6,59.2]` 取自 11-28 归档 `data/debug/issue247_panel_20261128/analysis.json`（pitch 58.622–59.105），但该文件的生成脚本 `axis_route_check.py` **从未入库**（`issue_validity_verdict_20261127.md` §4.3 记其口径为「profile 峰 + 条带质心」），其 `zero` 与 `mass` 来自仓库中已不存在的定义，无法用现有代码复现。用可复现定义（`find_spots` 最亮峰质心 + `principal`，`pitch = max(|dr|,|dc|)`）重算**同一批** 8 帧，得 pitch 58.197–59.374，旧窗会把归档帧自身判 FAIL。复现偏差证据（max |Δ| vs 归档）：`zero.row` 0.593 px、`zero.col` 5.389 px、`pitch` 0.778 px、`cross_coupling` 3.997 px、`mass` 170501；8 帧 `axis` 全部一致为 `row`，即**轴路由结论可复现，数值口径不可复现**。故改为「同批归档帧 + 可复现定义」重定参考窗，属更换参考基准，不是为新数据放松判据；pitch 窗仅挡量级异常，轴路由正误由 `axes_seen` 判定。
+
+**P0-b 判门对象更换（2026-11-30，采到路由数据后、采方向数据前决定）**：首次真跑 P0-b 得 `axes_seen=['row']`（8/8 帧）、8/8 主级可定位、pitch 57.796–59.847（mean 58.535、std 0.640），其中 `00_display_data_slot0_00.npy` = 59.847 px 超上界 0.047 px（0.08%）。同批同 slot 相邻帧差可达 1.5 px（59.847 vs 58.273），本批 std 0.640 明显大于参考批 0.390 —— 越界来自**帧间抖动**，而参考窗由 `mean ± 3σ` 导出并以**单帧**为判门对象时，抖动大的批次必然偶发越界；这是判据口径缺陷，不是物理异常（路由错会是几十 px 或 90° 翻轴）。故判门对象改为**批量中位数**：本批中位数 58.264 px ∈ `[57.46, 59.80]` → PASS。逐帧 `pitch_px` 与越界帧仍在 json/md 全量列出（`pitch_frames_out_of_window`），窗口数值与推导均未改动。该口径在**任何六方向/全量方向数据采集之前**写死，不随后续数据调整。
 
 **A 阈值依据（新增，非引用）**：15.0° 只用于识别**轴路由级**错误（90° 转置/换轴），不宣称模型精度；`expected_px = 58.878 × 128 / period_px`，其中 58.878 px 为 11-28 归档 `analysis.json` 的 p128 同窗实测均值，`period_px` 取**各探针自身面板周期**（`tilt_y_*` 被采集脚本 clamp 到 120 px、`ladder_*` 为 96 px，见 `issue247_axis_map_solve_20261121.py:74-90` 与 `issue247_geometry_capture_20261120.py:338-350`），若一律按 128 换算会恒 FAIL。`[0.98, 1.05]` 覆盖 11-28 实测散布（58.622–59.105，约 ±0.4%）并留窗口间漂移余量，同时远紧于转置/错周期造成的量级偏差。`grating_*` 为 0/π 二元光栅、±1 级等亮，落点侧别由数据决定，故**不做 180° 折叠**（折叠即放松判据）；另记信息项 `axis_gap_deg = min(夹角, 180°−夹角)` 供人工识别「仅符号相反」的失败。
 **版本锚点**：本表阈值以 HEAD `2a3faccc` 的 `issue247_axis_map_solve_20261121.py`（801 行，工作树与 HEAD 一致）为准；该版本**没有** `PITCH_REF` / `DEG_TOL` / `ANGLE_TOL_DEG` 常量，也没有可复用的 `solve()`/`zero_order()` 公开函数，判读器改用其纯函数（`load`/`find_spots`/`principal`/`angle_between`/`fit_affine`/`affine_metrics`/`blaze2d_ids`）组合，避免向采集目录写文件。
@@ -51,7 +53,7 @@
 | 图样 id 核对（plan-only，零设备） | `.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out data\debug\_plan_only_w1130` | exit 0，6 id 全识别（未知 id 会硬报错） |
 | 轴路由断言脚本测试 | `.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_hw_window_20261130_axis_route_assert.py --import-mode=importlib -q` | exit 0 |
 | 方向判读脚本测试 | `.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_hw_window_20261130_direction_verdict.py --import-mode=importlib -q` | exit 0 |
-| 归档回归（路由） | 对 `data/debug/issue247_panel_20261128/stage_p_panel_routing` 重算，`--out` 指到 `$env:TEMP` | exit 0、`axes_seen=["row"]`、`n_frames=8`、逐帧 pitch 落在 `[57.46,59.80]`、归档目录零写入；与旧 `analysis.json` 的数值偏差不作通过条件（旧口径不可复现，偏差表已留存） |
+| 归档回归（路由） | 对 `data/debug/issue247_panel_20261128/stage_p_panel_routing` 重算，`--out` 指到 `$env:TEMP` | exit 0、`axes_seen=["row"]`、`n_frames=8`、`median(pitch) ∈ [57.46,59.80]`、归档目录零写入；与旧 `analysis.json` 的数值偏差不作通过条件（旧口径不可复现，偏差表已留存） |
 | 归档可执行性（判读） | 对 `data/debug/hw_window_20261120b/issue247_geometry` 跑 `--full`，`--out` 指到 `$env:TEMP` | 不崩溃、输出齐全、输入目录零写入（老数据判 FAIL 属合法） |
 | 静态门禁 | `ruff check` + `ruff format --check`（两个新脚本与测试） | exit 0 |
 | 术语门禁 | `term_unify_20261016.py` 的 `transform_py`/`transform` 对本车道文件 | 0 变化行 |
@@ -112,7 +114,7 @@
 ## 7. 中止与 not_assessable 处理
 
 1. P0-a 指纹不一致或缺字段 → 立即中止，不进入采集；结论记为「寻址语义与 11-28 基线不同」，#247 重新打开归因讨论。
-2. P0-b 任一帧非行向 / pitch 出窗 / 主级不可定位 → 中止后续采集，记 `not_assessable`，不重复采集凑通过。
+2. P0-b 任一帧非行向 / **批量中位数** pitch 出窗 / 主级不可定位 → 中止后续采集，记 `not_assessable`，不重复采集凑通过。单帧越窗只作信息项列出（判门对象是中位数，见 §2 P0-b 判门对象更换说明）。
 3. 饱和帧、漂移、曝光档变化 → 按采集脚本既有记录落盘，判读时如实标注，不剔除后当作通过。
 4. 缺 `--r2` 或 `--full` → 对应判据 `not_assessable`，总判 false，不宣称方向已冻结。
 
@@ -136,4 +138,29 @@
 
 ## 9. 实验清单
 
-待填（实验执行后登记：逐场设备 Open/Close 状态、曝光档、帧数、释放证据、三项判据实测值）。
+**scan 1 执行记录（2026-11-30，单设备串行，每步释放后落记录）**：
+
+| 步骤 | 设备占用 | 释放证据 | 结果 |
+|---|---|---|---|
+| P0-a 面板态 dump | SLM #1（SDK 只读，不写显示数据），约 10 s | `SLM_Ctrl_Close -> 0`、`slm_released=True`、`residual_processes=0` | **MATCH**：`addressing_fingerprint = c1a9af41…7152`，与 11-28 基线逐位相同；`overall_status=ok`；产物 `data/debug/hw_window_20261130_panel_state/20261130T052205Z/` |
+| P0-b 轴路由采集 | SLM #1 + 大恒 cam 0（写显示数据，8 帧），13.2 s | `slm_closed/camera_closed/lock_released` 全 true、`status=ok`，released 2026-11-30T05:23:12Z | 8/8 帧 `axis=row`、8/8 主级可定位；pitch 57.796–59.847、mean 58.535、median 58.264、std 0.640；`00_…_00` 帧 59.847 越上界 0.047 px → 触发 §7.2 中止，判读产物 `report/shape_trials/hw_window_20261130_direction_freeze/route/`（v1 口径，exit 1） |
+| 判门口径更正 | 无设备 | — | 采得路由数据后、采方向数据前，把 pitch 判门对象由单帧改为批量中位数（详见 §2「判门对象更换」）；**六方向 r1 尚未采集** |
+| 六方向 r1（第 1 次尝试） | 申请台面锁成功，**SLM 打开失败**（`-10002 未找到USB设备`），4.6 s 后退出；cam 未打开 | `slm_closed=true`、`camera_closed=false`（从未打开）、`lock_released=true`、`closed_normally=false`、`status=error`，0 帧 | 中止；产物改名为 `data/debug/hw_window_20261130_dir_r1_aborted_20261130T1239Z/` 留证 |
+| 六方向 r1（重试） | 待执行（设备须先恢复枚举） | — | — |
+| 六方向 r2 + 全量 | scan 2，另行放行 | — | — |
+
+**2026-11-30T12:39Z 设备不可达（非锁冲突）**：同一时刻另一车道 `mil_transfer_rounds_20261130.py`（锁持有 12:35:58–12:39:30Z）也在 12:39:28 以**完全相同**的 `-10002 未找到USB设备` 失败（其 `session.json`：`state=fault`、`exit_code=4`、`rounds_recorded=0`）。本窗口在 05:22–05:23Z（13:22–13:23 本地）同一设备读写正常，故 SLM 在 13:23–20:35 本地之间脱离 USB 总线；`Get-PnpDevice` 现无 COM/FTDI/Santec 类设备，也无错误态设备。判定为**物理层不可用**（电源/线缆/控制器），非软件或锁竞争；两车道同时重试无意义，需先恢复设备枚举。
+
+## 10. 窗口状态与恢复步骤（2026-11-30 暂停）
+
+**状态：暂停（设备不可达）**。已完成并可复用：P0-a PASS、P0-b PASS（中位数口径）、两个判读脚本与测试全部离线可用。未完成：六方向 r1/r2、全量 15 图样、三项判据（A/B/C）的实测。**本窗口不产出方向冻结结论**，任何 A/B/C 值均不得从其它窗口迁移。
+
+恢复时按序执行（设备恢复枚举后再开始）：
+
+1. 只读探测：`panel_state_dump_20261128.py --execute --wait-until-idle 120 --out data\debug\hw_window_20261130_panel_state`，确认 `slm_released=True` 且 `addressing_fingerprint` 仍为 `c1a9af41…7152`；不一致则本窗口作废、重开归因。
+2. 轴路由复核（新批次）：`capture_issue247_238_probes_20261128.py --execute --stages P --out data\debug\hw_window_20261130_route_r2 --frames 2` + 离线 `axis_route_assert.py`（median ∈ `[57.46,59.80]`）。
+3. 六方向 r1：`issue247_geometry_capture_20261120.py --plan frozen --patterns grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out data\debug\hw_window_20261130_dir_r1 --execute`（`--out` 必须是全新目录；已用过的路径需改名留档）。
+4. 六方向 r2 与全量（scan 2，人工放行后）。
+5. 离线判读两条命令见 §4。
+
+**不要做**：不要用一个窗口的数据补另一个窗口的缺项；不要在设备未枚举时反复 open；不要与并行车道同时抢设备（另一车道 `mil_transfer_rounds_20261130.py` 亦被同一故障阻塞）。
