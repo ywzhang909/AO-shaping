@@ -47,6 +47,13 @@
 四形状 `champion_best_cv` 全为 `null`（这次 run 没有产生 champion 文件），`pearson_ok` / `ee_ok` / `cv_ok` 全 `false`，
 `no_clipping` 全 `true`。
 
+**`final` 实测的是哪份相位（重要口径）**：`validate` 收尾拍 `final` 用的是 `best`，不是最后一轮候选。
+这个 run 四形状的块2 五步全 `accepted=false`，`best` 停在块1 第 5 步；已逐形状核对，
+`{shape}_best.npy` 与 `capture_*_final.npz::model_phase` 逐元素相同（maxdiff `0.000000`），
+与块2 末步候选相差 1.39–1.50 rad。所以 §2.1 的 seed→final 对照，实质是
+「GS 初相 → 块1 五步后的相位」：块2 的 20 次候选（4 形状 × 5 步）从未上过相机。
+图 7 的 `final` 帧按此标注。
+
 ### 2.2 冻结前向模型 vs 实测（`offline_analysis.json::consistency`，final 帧）
 
 | 形状 | cv 模型 / 实测 | target_pearson 模型 / 实测 | ee_roi 模型 / 实测 | 图像域相关 | 峰值偏移 / px |
@@ -79,6 +86,10 @@
 这正是图 2 中两段不连续、图 3 中 cv 在第 6 点回弹的来源。
 
 逐轮动画见**图 6**：每个形状一个 GIF，一帧一轮（首帧 seed），相位与模型预测窗口同步推进。
+
+**块2 的候选一个都没被接受**：`summary.json` 里四形状的块2 五步全部 `accepted=false`，
+所以优化器保留的 `best` 就是块1 第 5 步的相位（模型 cv 最好点未必在末步，三角是块1 第3步 0.088）。
+实测 `final` 拍的正是这份 `best`，见 §2.1 口径说明。
 
 ### 2.4 可微优化三臂（200 步，模型侧；离线，无设备）
 
@@ -147,13 +158,40 @@
 ![图 6d 星逐轮演化（GIF，一帧一轮，模型预测）](images/iter_evolution_star_20261128.gif)
 
 **图 6**：`iterations.pkl` 逐轮重放动画，4 个形状各一个 GIF，**一帧一轮**：首帧是 seed（GS 初相，未优化），
-随后块1 第 1–5 轮、块2 第 6–10 轮，共 11 帧。左图是送进前向的相位（2π 折叠，瞳外留白），
+随后块1 第 1–5 轮、块2 第 6–10 轮，共 11 帧。左图是送进前向的相位（2π 折叠；显示 SLM 面板
+384×240 的矩形，面板外的填充行裁掉，**不做瞳掩膜** —— 光阑在前向模型内部起作用），
 右图是该相位在当前冻结前向下的预测窗口（log1p 去背景）＋黄色目标外框；帧底标该轮的
 cv / `target_pearson` / `ee_roi` 与该步模型 loss 变化（`candidate_model_loss_change`）。
 **与图 2 一样是模型预测，不是实测**：中间迭代没有实拍。第 6 帧（块2 第 1 步）的相位断崖与 cv 回弹
 就是 2.3 说的 `anchor` 重置，不是优化器变差。复现（离线，不占设备）：
 
 `python scripts/slm/make_pilot_multishape_gifs_20261128.py --run data/debug/slm_transfer/pilot_multishape_20261128_4shapes --out report/shape_trials/pilot_multishape_20261128/images`
+
+![图 7a 方框：相位 | CCD 实测 | 模型预测（GIF，seed / final 两帧）](images/measured_seed_final_square_20261128.gif)
+
+![图 7b 三角：相位 | CCD 实测 | 模型预测（GIF，seed / final 两帧）](images/measured_seed_final_triangle_20261128.gif)
+
+![图 7c 圆：相位 | CCD 实测 | 模型预测（GIF，seed / final 两帧）](images/measured_seed_final_circle_20261128.gif)
+
+![图 7d 星：相位 | CCD 实测 | 模型预测（GIF，seed / final 两帧）](images/measured_seed_final_star_20261128.gif)
+
+**图 7**：把**实测**放进同一帧的三栏对比。左「送进 SLM 的相位（2π 折叠）· 面板」，
+中「CCD 实测窗口（log1p 去背景）」，右「同相位的模型预测」；两帧 = seed / final
+（各 3 帧平均），共用同一 log1p 标尺，闪烁即见差异。中栏蓝框 `#39d0ff` 是目标外框（与图 1 同口径），
+右栏黄框 + 3 px 白描边（与图 6 同口径），两栏外框应目视重合。帧底一行给两栏各自的
+cv / `target_pearson` / `ee_roi`。`final` 帧拍的是块2 全拒后保留的 `best`（= 第 5 轮相位，见 §2.1 口径说明）。
+
+**读法**：同形状 seed→final，实测三项变化最多 0.032（星 cv 0.592→0.624；Δpearson ≤0.016、Δee_roi ≤0.014），
+右栏模型 cv 却动了 0.063–0.101（方框 0.202→0.139、三角 0.199→0.098、圆 0.195→0.124、星 0.225→0.153）。
+中栏两帧几乎不动、右栏明显不同 —— 这是 §2.2「模型 cv 乐观一个数量级、`ee_roi` 反向低估」的直观版本：
+**本轮闭环改的只是模型看到的相位，光路里没有对应的改善**。
+
+**为什么只有 2 帧**：这次 run 只在 seed / final 各采 3 帧，中间 9 轮没有实拍。逐轮实测要等下一轮
+pilot 驱动接上逐轮采集（`scripts/slm/hw_lr_farfield_sweep_20261127.py` 的 `--capture-every` 是现成先例，
+pilot 侧尚未接），所以图 7 不编造中间轮：帧数就是实测次数。参数：1160×390、2 帧 × 1200 ms、177.4–202.9 KB。
+复现（离线，不占设备；`--mode measured` 只重出图 7，不动图 6）：
+
+`python scripts/slm/make_pilot_multishape_gifs_20261128.py --run data/debug/slm_transfer/pilot_multishape_20261128_4shapes --out report/shape_trials/pilot_multishape_20261128/images --mode measured`
 
 ## 4. 时间账
 
@@ -190,7 +228,11 @@ cv / `target_pearson` / `ee_roi` 与该步模型 loss 变化（`candidate_model_
    65535，`clipped_px` 于是恒为 0 —— 这个门禁形同虚设。现在优先用采集端写进 manifest 的 `full_scale`（本 run 4095），
    CLI 显式给定时仍以 CLI 为准；配 1 条测试（`test_judge_run_uses_recorded_full_scale`，断言 65535 会漏判饱和）。
 2. **新增配图脚本** `scripts/slm/make_pilot_multishape_figures_20261128.py`：一次产出图 1–5，只读 run 目录，离线可复跑。
-3. **本报告**：把「模型 vs 实测」的口径差、块边界的 anchor 重置、cap 语义写进正文，避免下一轮再把模型指标当验收。
+3. **本报告**：把「模型 vs 实测」的口径差、块边界的 anchor 重置、cap 语义、`final` 拍的是 `best` 写进正文，
+   避免下一轮再把模型指标当验收。
+4. **配图脚本加实测模式**：`scripts/slm/make_pilot_multishape_gifs_20261128.py` 新增 `--mode {rounds,measured,both}`，
+   复用 `analyze_pilot_run_20261128.measured_frame`（3 帧平均）与 `predict_frame`，在同一帧里并排放
+   「相位 / CCD 实测 / 模型预测」（图 7）；实测两帧共用同一 log1p 标尺，闪烁对比才成立。默认 `both`。
 
 ## 7. 下一步（按影响执行路径排序）
 
@@ -202,6 +244,9 @@ cv / `target_pearson` / `ee_roi` 与该步模型 loss 变化（`candidate_model_
 4. **平面起跑上机试点**：以 `--accept-every 1` + 自平面 200 步为候选，先把 `ee_roi` 停滞（模型 0.10–0.13）与
    实测 0.26–0.33 的落差对齐，再谈阈值。
 5. 多形状掩膜统一入口（`masks.build_box_core_masks()` 不能当统一入口）降为性能项，等前向模型稳定后再做。
+6. **逐轮实测采集**（图 7 目前只到 seed/final 两帧）：pilot 驱动接 `--capture-every N`
+   （`scripts/slm/hw_lr_farfield_sweep_20261127.py` 有现成实现），才能把「逐轮模型预测」换成「逐轮实测」；
+   帧数会从 8 涨到 40+，须按 §4 的单帧墙钟重估锁窗口与 settle。
 
 ## 附：复现
 
@@ -212,8 +257,11 @@ python scripts/slm/analyze_pilot_run_20261128.py --run data/debug/slm_transfer/p
 # 2) pilot 判读（seed/final 中位、cv_gain、可达性）
 python scripts/slm/pilot_multishape_acceptance_live_20261128.py --from-run data/debug/slm_transfer/pilot_multishape_20261128_4shapes
 
-# 3) 本报告的全部图
+# 3) 本报告的全部 PNG 图（图 1–5）
 python scripts/slm/make_pilot_multishape_figures_20261128.py --run data/debug/slm_transfer/pilot_multishape_20261128_4shapes --out report/shape_trials/pilot_multishape_20261128/figures
+
+# 3b) 本报告的两类 GIF（图 6 逐轮模型预测 + 图 7 实测对比；--mode 可分开只出一类）
+python scripts/slm/make_pilot_multishape_gifs_20261128.py --run data/debug/slm_transfer/pilot_multishape_20261128_4shapes --out report/shape_trials/pilot_multishape_20261128/images --mode both
 
 # 4) 平面 / GS 起跑的可微优化探针（离线）
 python scripts/slm/offline_diffopt_from_plane_20261128.py --run data/debug/slm_transfer/pilot_multishape_20261128_4shapes --start plane --accept-every 1
