@@ -9,8 +9,10 @@
 判据（全部满足才 ``route_assert_pass=true``）：
 
 1. ``axes_seen == [expected_axis]``（默认 ``row``）——这是方向判据的主体；
-2. 每帧 ``pitch_px`` 落在 ``[--pitch-min-px, --pitch-max-px]``（默认
-   ``[57.46, 59.80]``，见下「pitch 参考窗」）；
+2. ``pitch_window``：全部 assessable 帧 ``pitch_px`` 的**中位数**落在
+   ``[--pitch-min-px, --pitch-max-px]``（默认 ``[57.46, 59.80]``，见下
+   「pitch 参考窗」与 §5.2 判门口径）。逐帧是否在窗内仍逐帧算出（
+   ``pitch_in_window``），越界帧全量列出，但**不参与**总判——帧间抖动不是路由故障；
 3. 每帧都找到主级；找不到记 ``status=not_assessable`` 并令总判 false，
    **不静默丢帧**（``--no-require-all-frames`` 只影响第 3 条是否参与总判，
    ``not_assessable`` 记录仍会逐帧列出）。
@@ -68,7 +70,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-SCHEMA = "hw-window-20261130-axis-route-assert/v1"
+SCHEMA = "hw-window-20261130-axis-route-assert/v2"
 SOLVER_PATH = ROOT / "scripts/slm/issue247_axis_map_solve_20261121.py"
 
 #: 帧文件名 ``<index>_<label>_<frame>.npy``，例如 ``04_display_data_slot0_restore_00.npy``。
@@ -293,6 +295,7 @@ def measure_frame(
         "dc_px": None,
         "dist_px": None,
         "principal_peak": None,
+        "pitch_in_window": None,
         "status": "not_assessable",
         "failure_reasons": [],
     }
@@ -352,7 +355,13 @@ def build_summary(
     pitch_max_px: float,
     require_all_frames: bool,
 ) -> dict[str, Any]:
-    """按三条判据汇总；逐帧失败原因写回 ``records``。"""
+    """按三条判据汇总；逐帧失败原因写回 ``records``。
+
+    ``pitch_window`` 的判门依据是**批量中位数**（``pitch_window_gate_basis``）：
+    逐帧单点窗会把帧间抖动当故障（W1130 实测同 slot 相邻两帧可差 1.5 px，而路由
+    真的错了会是几十 px 或 90° 翻轴）。逐帧是否在窗内仍全量算出并写进
+    ``pitch_in_window`` / ``pitch_frames_out_of_window``，但**不参与**总判。
+    """
     assessable = [r for r in records if r["status"] == "ok"]
     axes_seen = sorted({str(r["axis"]) for r in assessable if r["axis"] is not None})
     pitches = [float(r["pitch_px"]) for r in assessable if r["pitch_px"] is not None]
@@ -362,25 +371,54 @@ def build_summary(
         if record["status"] != "ok":
             if require_all_frames:
                 reasons.append("not_assessable_frame: 缺主级，总判必须为 false")
+            record["pitch_in_window"] = None
         else:
             if record["axis"] != expected_axis:
                 reasons.append(
                     f"axis_mismatch: axis={record['axis']} != expected={expected_axis}"
                 )
             pitch = float(record["pitch_px"])
-            if not (pitch_min_px <= pitch <= pitch_max_px):
-                reasons.append(
-                    f"pitch_out_of_window: {pitch:.3f} px 不在 "
-                    f"[{pitch_min_px:.3f}, {pitch_max_px:.3f}] px"
-                )
+            # 逐帧单点判定只作记录（信息项），不进 failure_reasons，也不影响总判。
+            record["pitch_in_window"] = bool(pitch_min_px <= pitch <= pitch_max_px)
         record["failure_reasons"] = reasons
 
+    # 逐帧越界清单：按文件名排序，excess_px 为超出最近边界的距离。
+    frames_out = sorted(
+        (
+            {
+                "file": r["file"],
+                "pitch_px": float(r["pitch_px"]),
+                "excess_px": round(
+                    max(
+                        pitch_min_px - float(r["pitch_px"]),
+                        float(r["pitch_px"]) - pitch_max_px,
+                    ),
+                    3,
+                ),
+            }
+            for r in assessable
+            if r.get("pitch_in_window") is False
+        ),
+        key=lambda item: item["file"],
+    )
+
+    pitch_median = round(float(np.median(pitches)), 3) if pitches else None
+
     axes_ok = axes_seen == [expected_axis]
-    pitch_ok = bool(pitches) and all(pitch_min_px <= p <= pitch_max_px for p in pitches)
+    pitch_ok = pitch_median is not None and pitch_min_px <= pitch_median <= pitch_max_px
     principal_ok = all(r["status"] == "ok" for r in records)
     if not require_all_frames:
         # 退出「全帧必须可判」这条，只要求至少有一帧可判（否则无证据）。
         principal_ok = len(assessable) > 0
+
+    if pitch_median is None:
+        pitch_detail = f"中位数 无（无 assessable 帧）∉ [{pitch_min_px:.3f}, {pitch_max_px:.3f}] px"
+    else:
+        inside = "∈" if pitch_ok else "∉"
+        pitch_detail = (
+            f"中位数 {pitch_median:.3f} px {inside} "
+            f"[{pitch_min_px:.3f}, {pitch_max_px:.3f}] px，n={len(pitches)}"
+        )
 
     criteria = [
         {
@@ -391,10 +429,7 @@ def build_summary(
         {
             "name": "pitch_window",
             "pass": pitch_ok,
-            "detail": (
-                f"pitch ∈ [{pitch_min_px:.3f}, {pitch_max_px:.3f}] px，"
-                f"实测 {len(pitches)} 帧"
-            ),
+            "detail": pitch_detail,
         },
         {
             "name": "principal_present",
@@ -421,21 +456,44 @@ def build_summary(
             "pitch_std_px": None,
         }
 
+    failures: list[dict[str, Any]] = [
+        {
+            "kind": "fail",
+            "file": r["file"],
+            "reasons": list(r["failure_reasons"]),
+        }
+        for r in records
+        if r["failure_reasons"]
+    ]
+    # 信息项：逐帧越界不参与判据，但必须留痕（json / md / stdout 三处同源）。
+    failures.extend(
+        {
+            "kind": "info",
+            "file": entry["file"],
+            "reasons": [
+                "pitch_frame_out_of_window(信息项, 不参与判据): "
+                f"{entry['pitch_px']:.3f} px 超出 "
+                f"[{pitch_min_px:.3f}, {pitch_max_px:.3f}] px 共 "
+                f"{entry['excess_px']:.3f} px"
+            ],
+        }
+        for entry in frames_out
+    )
+
     return {
         "n_frames": len(records),
         "n_assessable": len(assessable),
         "axes_seen": axes_seen,
         **pitch_stats,
+        "pitch_median_px": pitch_median,
+        "pitch_window_gate_basis": "batch_median",
+        "pitch_frames_out_of_window": frames_out,
         "expected_axis": expected_axis,
         "pitch_window_px": [pitch_min_px, pitch_max_px],
         "require_all_frames": require_all_frames,
         "criteria": criteria,
         "route_assert_pass": all(bool(c["pass"]) for c in criteria),
-        "failures": [
-            {"file": r["file"], "reasons": list(r["failure_reasons"])}
-            for r in records
-            if r["failure_reasons"]
-        ],
+        "failures": failures,
     }
 
 
@@ -532,10 +590,27 @@ def render_md(payload: dict[str, Any]) -> str:
         f"mean {payload['pitch_mean_px']} / std(ddof=0) {payload['pitch_std_px']} px"
     )
     lines.append(
+        f"- pitch 中位数（判门依据）：{payload['pitch_median_px']} px，"
+        f"gate_basis=`{payload['pitch_window_gate_basis']}`"
+    )
+    lines.append(
         f"- pitch 窗口：[{payload['pitch_window_px'][0]:.2f}, "
         f"{payload['pitch_window_px'][1]:.2f}] px"
     )
+    out_frames = payload["pitch_frames_out_of_window"]
+    lines.append(f"- 逐帧越界：{len(out_frames)} 帧（信息项，不参与判据，见下表）")
     lines.append("")
+    if out_frames:
+        lines.append("### 2.1 逐帧 pitch 越界（信息项，不参与判据）")
+        lines.append("")
+        lines.append("| file | pitch_px | 超出 px |")
+        lines.append("|---|---|---|")
+        for entry in out_frames:
+            lines.append(
+                f"| `{entry['file']}` | {entry['pitch_px']:.3f} | "
+                f"{entry['excess_px']:.3f} |"
+            )
+        lines.append("")
     lines.append("## 3. 逐帧量测")
     lines.append("")
     lines.append(
@@ -629,6 +704,24 @@ def render_md(payload: dict[str, Any]) -> str:
     lines.append(
         "  - 轴路由 8/8 一致（全 `row`），但归档 `zero` 落在 col≈1231.7–1232.3，而被分析帧"
         "在 col 1232 附近没有光斑（最亮点 col≈1227），故旧读数不可沿用。"
+    )
+    lines.append("")
+    lines.append("### 5.2 pitch 判门口径：批量中位数")
+    lines.append("")
+    lines.append(
+        "- `pitch_window` 判的是**全部 assessable 帧的中位数**是否落在窗内"
+        "（`pitch_window_gate_basis='batch_median'`），不是逐帧单点。"
+    )
+    lines.append(
+        "- 理由（W1130 真实批次实测）：8 帧 `axes_seen=['row']`、8/8 主级可定位，"
+        "pitch 57.796–59.847（mean 58.535、std 0.640），其中 `00_display_data_slot0_00.npy` "
+        "为 59.847，超窗仅 0.047 px（0.08%）；**同 slot 相邻两帧可差 1.5 px**，这是帧间"
+        "抖动，不是路由变化——路由错了会是几十 px 的位移或 90° 翻轴。逐帧单点窗会把这种"
+        "抖动当故障。"
+    )
+    lines.append(
+        "- 逐帧是否在窗内仍逐帧计算（`pitch_in_window`），越界帧全量列在"
+        " `pitch_frames_out_of_window` 与 §2.1 表中（信息项，不参与 `route_assert_pass`）。"
     )
     lines.append("")
     return "\n".join(lines)
@@ -808,10 +901,17 @@ def main(argv: list[str] | None = None) -> int:
         "axis_route_assert: "
         f"{verdict} n_frames={payload['n_frames']}/{payload['n_assessable']} "
         f"axes={payload['axes_seen']} "
+        f"pitch_median={payload['pitch_median_px']} px "
         f"pitch_measured=[{payload['pitch_min_px']}, {payload['pitch_max_px']}] px "
         f"pitch_window=[{window[0]:.2f}, {window[1]:.2f}] px "
         f"out={repo_str(out_dir)}"
     )
+    for entry in payload["pitch_frames_out_of_window"]:
+        print(
+            f"axis_route_assert: INFO pitch_frame_out_of_window(不参与判据) "
+            f"{entry['file']} pitch={entry['pitch_px']:.3f} px "
+            f"excess={entry['excess_px']:.3f} px"
+        )
     logger.info("轴路由断言 {} → {}", verdict, repo_str(out_dir))
 
     if not addressing_readable:

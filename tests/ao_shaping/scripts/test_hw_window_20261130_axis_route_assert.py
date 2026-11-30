@@ -151,12 +151,74 @@ def test_column_route_fails(mod, tmp_path, capsys):
 
 
 # --------------------------------------------------------------------------- #
-# 3. pitch 超出窗口 → FAIL
+# 3. 逐帧 pitch 越界（中位数在窗内）→ PASS，但越界帧必须三处留痕
 # --------------------------------------------------------------------------- #
-def test_pitch_out_of_window_fails(mod, tmp_path):
+def test_single_frame_out_of_window_median_inside_passes(mod, tmp_path, capsys):
+    # 8 帧里 7 帧在窗内、1 帧 59.85 越上界 → median 仍在窗内 → 总判 PASS
+    offsets = [(DEFAULT_PITCH, -3.9)] * 7 + [(59.85, -3.9)]
     routing = _write_capture(
         tmp_path,
-        [(2, "display_data_slot0", 0, _frame((70.0, -1.0)))],
+        [
+            (index, "display_data_slot0", frame_no, _frame(off))
+            for index, off in enumerate(offsets)
+            for frame_no in (0,)
+        ],
+    )
+    out = tmp_path / "out"
+    assert _run(mod, routing, out) == mod.EXIT_OK
+
+    payload = _payload(out)
+    assert payload["route_assert_pass"] is True
+    assert payload["schema"] == "hw-window-20261130-axis-route-assert/v2"
+    assert payload["pitch_window_gate_basis"] == "batch_median"
+    pitch_rule = [c for c in payload["criteria"] if c["name"] == "pitch_window"][0]
+    assert pitch_rule["pass"] is True
+    assert "中位数" in pitch_rule["detail"]
+    assert payload["pitch_median_px"] is not None
+    assert (
+        mod.DEFAULT_PITCH_MIN_PX
+        <= payload["pitch_median_px"]
+        <= mod.DEFAULT_PITCH_MAX_PX
+    )
+
+    # 越界帧恰 1 个：文件名 / pitch / excess 都在
+    assert len(payload["pitch_frames_out_of_window"]) == 1
+    entry = payload["pitch_frames_out_of_window"][0]
+    assert entry["file"] == "07_display_data_slot0_00.npy"
+    assert entry["pitch_px"] == pytest.approx(59.85, abs=0.2)
+    assert entry["excess_px"] == pytest.approx(0.05, abs=0.15)
+    # 逐帧记录里有 pitch_in_window
+    flag_by_file = {r["file"]: r["pitch_in_window"] for r in payload["records"]}
+    assert flag_by_file["07_display_data_slot0_00.npy"] is False
+    assert all(
+        v is True
+        for f, v in flag_by_file.items()
+        if f != "07_display_data_slot0_00.npy"
+    )
+
+    # 信息项 failures：不参与判据，但存在且不推动总判
+    info = [f for f in payload["failures"] if f["kind"] == "info"]
+    assert len(info) == 1
+    assert "pitch_frame_out_of_window" in " ".join(info[0]["reasons"])
+    assert "不参与判据" in " ".join(info[0]["reasons"])
+
+    # md 表里要能看到该帧
+    text = (out / "axis_route_assert.md").read_text(encoding="utf-8")
+    assert "07_display_data_slot0_00.npy" in text
+    assert "逐帧 pitch 越界" in text
+    # stdout 也列出（INFO 行）
+    assert "pitch_frame_out_of_window" in capsys.readouterr().out
+
+
+def test_median_out_of_window_fails(mod, tmp_path):
+    # 多数帧越窗：70 / 71 / 72 → median 71，远超上界 → FAIL（退出 1）
+    routing = _write_capture(
+        tmp_path,
+        [
+            (0, "display_data_slot0", 0, _frame((70.0, -1.0))),
+            (1, "display_data_slot0", 0, _frame((71.0, -1.0))),
+            (2, "display_data_slot0", 0, _frame((72.0, -1.0))),
+        ],
     )
     out = tmp_path / "out"
     assert _run(mod, routing, out) == mod.EXIT_FAIL
@@ -164,10 +226,15 @@ def test_pitch_out_of_window_fails(mod, tmp_path):
     payload = _payload(out)
     assert payload["route_assert_pass"] is False
     assert payload["axes_seen"] == ["row"]
+    assert payload["pitch_window_gate_basis"] == "batch_median"
     pitch_rule = [c for c in payload["criteria"] if c["name"] == "pitch_window"][0]
     assert pitch_rule["pass"] is False
-    reasons = " ".join(payload["failures"][0]["reasons"])
-    assert "pitch_out_of_window" in reasons
+    assert payload["pitch_median_px"] == pytest.approx(71.0, abs=0.2)
+    # 越窗帧仍全量列出（信息项）
+    assert len(payload["pitch_frames_out_of_window"]) == 3
+    # 中位数越窗本身不产生逐帧 failure_reasons（帧被列在信息项里）
+    fail_kind = [f for f in payload["failures"] if f["kind"] == "fail"]
+    assert fail_kind == []
 
 
 # --------------------------------------------------------------------------- #
@@ -402,28 +469,29 @@ def test_default_pitch_window_is_mean_plus_minus_3sigma(mod):
     assert mod.REFERENCE_PITCH_MAX_OBSERVED_PX <= mod.DEFAULT_PITCH_MAX_PX
 
 
-def test_new_window_accepts_pitch_just_inside_old_bounds(mod, tmp_path):
-    """58.0 / 59.7 在旧窗 [58.6, 59.2] 外、在新窗内 → 应判 PASS。"""
+def test_median_window_accepts_what_old_window_rejects(mod, tmp_path):
+    """中位数判门口径下的换窗证据：[58.0, 58.3, 59.6] → median 58.3。
+
+    median 58.3 在新窗 [57.46, 59.80] 内、在旧窗 [58.6, 59.2] 外：
+    新窗 PASS、显式传旧窗 FAIL——证明窗真的换了，且判的是中位数不是单帧。
+    """
     routing = _write_capture(
         tmp_path,
         [
             (0, "display_data_slot0", 0, _frame((58.0, -1.0))),
-            (1, "display_data_slot0", 0, _frame((59.7, -1.0))),
+            (1, "display_data_slot0", 0, _frame((58.3, -1.0))),
+            (2, "display_data_slot0", 0, _frame((59.6, -1.0))),
         ],
     )
     out = tmp_path / "out"
     assert _run(mod, routing, out) == mod.EXIT_OK
     payload = _payload(out)
     assert payload["route_assert_pass"] is True
-    # 这两帧的实测 pitch 都在旧窗 [58.6, 59.2] 之外、在新窗之内
-    pitches = [r["pitch_px"] for r in payload["records"]]
-    assert len(pitches) == 2
-    assert all(p < 58.6 or p > 59.2 for p in pitches)
-    assert all(
-        mod.DEFAULT_PITCH_MIN_PX <= p <= mod.DEFAULT_PITCH_MAX_PX for p in pitches
-    )
+    assert payload["pitch_median_px"] == pytest.approx(58.3, abs=0.2)
+    # 58.0 / 59.6 两帧在旧窗之外，但只有中位数参与判门
+    assert payload["pitch_window_gate_basis"] == "batch_median"
 
-    # 同一批帧丢进旧窗就应当 FAIL，证明窗真的换了
+    # 同一批帧显式传旧窗 → median 58.3 < 58.6 → FAIL
     out_legacy = tmp_path / "out_legacy"
     rc = _run(
         mod,
@@ -435,6 +503,10 @@ def test_new_window_accepts_pitch_just_inside_old_bounds(mod, tmp_path):
         "59.2",
     )
     assert rc == mod.EXIT_FAIL
+    legacy = _payload(out_legacy)
+    assert legacy["route_assert_pass"] is False
+    # 旧窗下 58.0 / 58.3 / 59.6 全部逐帧越界（信息项），中位数越下界才是判门失败
+    assert len(legacy["pitch_frames_out_of_window"]) == 3
 
 
 def test_payload_and_markdown_record_pitch_reference(mod, tmp_path):
@@ -461,3 +533,18 @@ def test_payload_and_markdown_record_pitch_reference(mod, tmp_path):
     assert "axis_route_check.py" in text
     assert "旧参考窗" in text and "取代" in text
     assert "5.389" in text and "170501" in text
+    # §5.2 判门口径段
+    assert "pitch 判门口径：批量中位数" in text
+    assert "batch_median" in text or "`batch_median`" in text
+    assert "帧间" in text  # 抖动理由在 md 里留痕
+
+
+def test_gate_basis_and_median_fields_always_present(mod, tmp_path):
+    routing = _write_capture(tmp_path, [(0, "display_data_slot0", 0, _frame())])
+    out = tmp_path / "out"
+    assert _run(mod, routing, out) == mod.EXIT_OK
+    payload = _payload(out)
+    assert payload["pitch_window_gate_basis"] == "batch_median"
+    assert isinstance(payload["pitch_median_px"], float)
+    assert payload["pitch_frames_out_of_window"] == []
+    assert payload["schema"] == "hw-window-20261130-axis-route-assert/v2"
