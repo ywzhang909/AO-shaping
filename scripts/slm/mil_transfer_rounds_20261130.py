@@ -376,6 +376,7 @@ def plan_doc(
             "exposure_ms": float(args.exposure_ms),
         },
         "wait_until_idle_s": float(args.wait_until_idle),
+        "post_acquire_delay_s": float(args.post_acquire_delay_s),
         "stop_conditions": [
             f"连续 {config.max_consecutive_gate_failures} 轮帧门禁未通过 → FAULT",
             f"连续 {config.max_rounds_without_improvement} 轮未被接受 → STOPPED",
@@ -562,6 +563,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--settle-s", type=float, default=0.15)
     parser.add_argument("--discard-frames", type=int, default=3)
     parser.add_argument("--wait-until-idle", type=float, default=300.0, help="等设备空闲的秒数，0 = 不等待")
+    parser.add_argument(
+        "--post-acquire-delay-s",
+        type=float,
+        default=0.0,
+        help=(
+            "拿到设备锁后、构造并打开 SLM/CCD 前先睡的秒数；"
+            "用于「背对背 open/close 间隔 ≥200 s」纪律（排队接在别的硬件会话后面时设 210）"
+        ),
+    )
     # 适配输入
     parser.add_argument("--checkpoint", default=_default_checkpoint(), help="冻结 transfer 检查点")
     parser.add_argument("--source-dataset", required=True, help="开场标定数据集（含 reference/ramp）")
@@ -695,6 +705,14 @@ def main(
         return 3
     if lock is not None:
         lock_record["acquired_utc"] = _utc_now()
+    # 背对背 open/close 间隔纪律：持锁空等，避免别的车道在"释放→我开启"之间插队
+    # 把间隔压到 200 s 以下（实测会把 SLM #1 驱动板打到假死，只能手动重启）。
+    if args.post_acquire_delay_s > 0:
+        logger.info(
+            "拿到设备锁后先等 %.1fs 再开设备（背对背 open/close 间隔纪律）",
+            args.post_acquire_delay_s,
+        )
+        time.sleep(float(args.post_acquire_delay_s))
 
     started_utc = _utc_now()
     timeline = Timeline()

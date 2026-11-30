@@ -43,7 +43,8 @@
 .\.venv\Scripts\python.exe scripts\slm\mil_transfer_rounds_20261130.py `
   --out data\debug\mil_transfer_rounds_20261130_square `
   --execute `
-  --wait-until-idle 300 `
+  --wait-until-idle 3600 `
+  --post-acquire-delay-s 210 `
   --checkpoint data\slm_models\22030108\latest\frozen_parameters.json `
   --source-dataset data\debug\closed_loop_timing_20261128_cuda `
   --shape square --side 80 --span 110 `
@@ -51,6 +52,9 @@
   --compute-device cuda `
   --max-rounds 10
 ```
+
+> `--wait-until-idle 3600`：排队等设备锁最多 1 h；等锁期间**不构造设备、不打开 SLM**，所以不会与在跑的硬件会话冲撞。
+> `--post-acquire-delay-s 210`：拿到锁后持锁空等 210 s 再开设备，落实"背对背 open/close ≥ 200 s"；即使别的车道在"释放→我开启"之间插队，间隔也不会被压到 200 s 以下。
 
 > `--compute-device cuda`：本机已确认 `torch.cuda.is_available()==True`（RTX 5080 Laptop）。离线孪生 7 轮 + 60 步候选 + 40 步重拟合在 CUDA 上仅 48 s，实际耗时由设备 settle/exposure 主导。
 >

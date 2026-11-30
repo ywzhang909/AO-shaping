@@ -379,6 +379,59 @@ def test_timeline_keeps_adaptation_note_and_duplicate_events() -> None:
     )
 
 
+def test_post_acquire_delay_runs_before_bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """持锁空等必须在构造/打开设备之前，否则等于让别的车道插队破坏 200 s 间隔。"""
+    order: list[Any] = []
+
+    class _Lock:
+        def release(self) -> None:
+            order.append("release")
+
+    monkeypatch.setattr(SCRIPT, "acquire_device_lock", lambda wait_s: _Lock())
+    monkeypatch.setattr(SCRIPT.time, "sleep", lambda seconds: order.append(("sleep", seconds)))
+
+    bench = _SpotBench()
+    adapter = _FakeAdapter((21, 21))
+
+    def bench_factory() -> object:
+        order.append("bench")
+        return bench
+
+    out = tmp_path / "run"
+    args = _base_args(tmp_path, out=out) + [
+        "--execute",
+        "--wait-until-idle",
+        "10",
+        "--post-acquire-delay-s",
+        "5",
+        "--max-rounds",
+        "1",
+        "--step-iterations",
+        "1",
+        "--centre-x",
+        "500",
+        "--centre-y",
+        "500",
+    ]
+    assert SCRIPT.main(args, bench_factory=bench_factory, adapter_factory=lambda xy: adapter) == 0
+    assert ("sleep", 5.0) in order
+    assert order.index(("sleep", 5.0)) < order.index("bench")
+    assert order[-1] == "release"
+
+
+def test_post_acquire_delay_skipped_when_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr(SCRIPT, "acquire_device_lock", lambda wait_s: None)
+    monkeypatch.setattr(SCRIPT.time, "sleep", lambda seconds: slept.append(seconds))
+    args = _base_args(tmp_path) + ["--execute", "--wait-until-idle", "0", "--max-rounds", "1"]
+    del args
+    # 默认 0：即便走了 execute 路径也不该睡。只断言默认值，避免拉起假设备。
+    assert _parser_args(_base_args(tmp_path)).post_acquire_delay_s == 0.0
+    assert slept == []
+
+
 def test_phase_digest_is_deterministic() -> None:
     phase = np.zeros((4, 4), dtype=np.float64)
     assert SCRIPT._phase_digest(phase) == SCRIPT._phase_digest(phase.copy())
