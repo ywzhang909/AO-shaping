@@ -3928,6 +3928,34 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/issue247_axis_map_solve_20261121.py",
         ),
     ),
+    "report/shape_trials/efficiency_match_overlap_recompute_20261130/window_table.md": ReportProvenance(
+        script="scripts/slm/efficiency_match_overlap_recompute_20261130.py",
+        command=(
+            "python scripts/slm/efficiency_match_overlap_recompute_20261130.py "
+            "--out-dir report/shape_trials/efficiency_match_overlap_recompute_20261130"
+        ),
+        environment="离线（只读已落盘效率匹配 JSON，无 SLM / CCD / 激光）",
+        note=(
+            "两份旧效率匹配结果按统一窗口口径复算：逐字段 diff=0；窗口几何一致"
+            "（r0=48, r1=60, sep=59.1，交叠率 0.2718，干净窗上限乘子 0.7282）；"
+            "shaping eta_s 全部为负（-0.10 ~ -0.18），不得作为效率证据，判定 undeterminable。"
+        ),
+    ),
+    "report/shape_trials/c0_paired_baseline_20261130/c0_paired_baseline.md": ReportProvenance(
+        script="scripts/slm/paired_baseline_comparison_20261130.py",
+        command=(
+            "python scripts/slm/paired_baseline_comparison_20261130.py "
+            "--abba-run data/debug/slm_transfer/ab_session_20261124/ab_replay_square_retry2 "
+            "--out-dir report/shape_trials/c0_paired_baseline_20261130"
+        ),
+        environment="离线（只读 ABBA 捕获 npz 与掩膜，无 SLM / CCD / 激光）",
+        note=(
+            "C0 配对对照重跑（P0-2）：单窗 ABBA（0.12 ms，未饱和）CV baseline 1.91501 vs "
+            "candidate 1.85275，effect +0.06226、drift 0.03598；margin=0 复现接受，"
+            "MDE 门禁 0.1814 下拒绝（headroom -0.1551）；达到本窗 effect 需每臂 9 帧"
+            "（忽略漂移）/ 48 帧（含本窗漂移）；禁止自动 accept。"
+        ),
+    ),
 }
 
 
