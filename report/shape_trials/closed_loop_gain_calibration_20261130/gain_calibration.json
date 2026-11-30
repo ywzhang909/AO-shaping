@@ -1,0 +1,300 @@
+{
+  "schema": "closed_loop_gain_calibration/summary/1",
+  "created_utc": "2026-11-30T01:59:57+00:00",
+  "git_head": "16cd91ae26",
+  "script": "scripts\\slm\\closed_loop_gain_calibration_20261130.py",
+  "inputs": {
+    "rounds": "data\\debug\\closed_loop_timing_20261128_fix_validation\\rounds.jsonl",
+    "ablations": "report\\shape_trials\\closed_loop_offline_ablations_20261128\\ablations.json",
+    "decision_replay": "report\\shape_trials\\closed_loop_decision_replay_20261128\\decision_replay.json",
+    "ruler_gap": "report\\shape_trials\\closed_loop_ruler_gap_20261128\\ruler_gap.json"
+  },
+  "conventions": {
+    "predicted_ruler": "ablations.json 的 E2 尺（bias=0，score_from_metrics(compare_to_target(...))）",
+    "e1_vs_e2": "e1 = 逐轮自己的 checkpoint；e2 = 全程同一 forward（A2 要求候选排序只用同一 forward）",
+    "measured_pairing": "incumbent 口径（r02 对 r01，r03–r07 对 r02），与 ablations.init 一致",
+    "legacy_predicted_score": "rounds.jsonl 的 predicted_score 为 legacy 未归一化目标值（~1e3），不与 measured_score 相除",
+    "margin_rule": "margin = 2.0·SEM_N",
+    "stop_rule": "连续 5 轮 reject 停止；undeterminable 不计入也不清零"
+  },
+  "measured_scores": [
+    1.433968096189886,
+    1.4128245618293858,
+    1.3457922785466114,
+    1.3518058028193858,
+    1.4074867870685672,
+    1.368790350431389,
+    1.3782533807309814,
+    1.4790202368817467
+  ],
+  "incumbent_gains": {
+    "1": 0.021143534360500205,
+    "2": 0.06703228328277433,
+    "3": -0.006013524272774351,
+    "4": -0.06169450852195579,
+    "5": -0.022998071884777538,
+    "6": -0.03246110218436993,
+    "7": -0.13322795833513523
+  },
+  "rounds": [
+    {
+      "measured_gain": 0.06703228328277433,
+      "predicted_gain": 0.2538411269244292,
+      "measured_gain_ci95": [
+        -0.0599685066454608,
+        0.19403307321100946
+      ],
+      "sigma_gain": 0.06479751206144663,
+      "ratio": 0.2640717999283483,
+      "ratio_ci95": [
+        -0.2362442499844164,
+        0.764387849841113
+      ],
+      "ci_crosses_zero": true,
+      "round": 2,
+      "predicted_gain_e2_fixed": 0.3284563625245065,
+      "measured_gain_adjacent": 0.06703228328277433,
+      "ratio_e2_fixed": 0.20408276693916372,
+      "sign_opposite": false
+    },
+    {
+      "measured_gain": -0.006013524272774351,
+      "predicted_gain": 0.2727565403148846,
+      "measured_gain_ci95": [
+        -0.13301431420100948,
+        0.12098726565546078
+      ],
+      "sigma_gain": 0.06479751206144663,
+      "ratio": -0.02204722301372506,
+      "ratio_ci95": [
+        -0.4876668183554855,
+        0.4435723723280353
+      ],
+      "ci_crosses_zero": true,
+      "round": 3,
+      "predicted_gain_e2_fixed": 0.3933763625368272,
+      "measured_gain_adjacent": -0.006013524272774351,
+      "ratio_e2_fixed": -0.015286948697156088,
+      "sign_opposite": true
+    },
+    {
+      "measured_gain": -0.06169450852195579,
+      "predicted_gain": 0.28412741391519547,
+      "measured_gain_ci95": [
+        -0.18869529845019092,
+        0.06530628140627934
+      ],
+      "sigma_gain": 0.06479751206144663,
+      "ratio": -0.21713676857795206,
+      "ratio_ci95": [
+        -0.6641221128578303,
+        0.22984857570192624
+      ],
+      "ci_crosses_zero": true,
+      "round": 4,
+      "predicted_gain_e2_fixed": 0.3933763625368272,
+      "measured_gain_adjacent": -0.05568098424918144,
+      "ratio_e2_fixed": -0.1568332884164591,
+      "sign_opposite": true
+    },
+    {
+      "measured_gain": -0.022998071884777538,
+      "predicted_gain": 0.31409734318183435,
+      "measured_gain_ci95": [
+        -0.14999886181301267,
+        0.10400271804345759
+      ],
+      "sigma_gain": 0.06479751206144663,
+      "ratio": -0.07321956834083664,
+      "ratio_ci95": [
+        -0.4775553345772069,
+        0.3311161978955336
+      ],
+      "ci_crosses_zero": true,
+      "round": 5,
+      "predicted_gain_e2_fixed": 0.3933763625368272,
+      "measured_gain_adjacent": 0.038696436637178255,
+      "ratio_e2_fixed": -0.058463278618131255,
+      "sign_opposite": true
+    },
+    {
+      "measured_gain": -0.03246110218436993,
+      "predicted_gain": 0.38754269176327405,
+      "measured_gain_ci95": [
+        -0.15946189211260506,
+        0.0945396877438652
+      ],
+      "sigma_gain": 0.06479751206144663,
+      "ratio": -0.08376135810141509,
+      "ratio_ci95": [
+        -0.41146922778254974,
+        0.24394651157971953
+      ],
+      "ci_crosses_zero": true,
+      "round": 6,
+      "predicted_gain_e2_fixed": 0.3933763625368272,
+      "measured_gain_adjacent": -0.00946303029959239,
+      "ratio_e2_fixed": -0.08251919859910489,
+      "sign_opposite": true
+    },
+    {
+      "measured_gain": -0.13322795833513523,
+      "predicted_gain": 0.3646907443699825,
+      "measured_gain_ci95": [
+        -0.2602287482633704,
+        -0.006227168406900102
+      ],
+      "sigma_gain": 0.06479751206144663,
+      "ratio": -0.36531762977777715,
+      "ratio_ci95": [
+        -0.7135600567898308,
+        -0.01707520276572355
+      ],
+      "ci_crosses_zero": false,
+      "round": 7,
+      "predicted_gain_e2_fixed": 0.3933763625368272,
+      "measured_gain_adjacent": -0.1007668561507653,
+      "ratio_e2_fixed": -0.3386780981855835,
+      "sign_opposite": true
+    }
+  ],
+  "calibration": {
+    "n_rounds": 6,
+    "ratio_mean": -0.08290179131389296,
+    "ratio_sd": 0.21069701978701127,
+    "n_sign_opposite": 5,
+    "n_ci_crosses_zero": 5,
+    "sigma_gain": 0.06479751206144663,
+    "sigma_source": "data/debug/slm_transfer/ab_session_20261124/capture",
+    "sigma_note": "噪声底取自 2026-11-24 采集会话的重复帧，判据轨迹取自 2026-11-28 闭环会话；不同会话，sd 仅作量级估计。"
+  },
+  "gate_replay": {
+    "N1": {
+      "margin": 0.09163752036533201,
+      "mde": 0.18153573782866797,
+      "statuses": [
+        "baseline",
+        "undeterminable",
+        "undeterminable",
+        "undeterminable",
+        "undeterminable",
+        "undeterminable",
+        "undeterminable",
+        "undeterminable"
+      ],
+      "realization_flags": [
+        "",
+        "no_predicted_gain",
+        "realization_unproven",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign"
+      ],
+      "n_accept": 0,
+      "n_reject": 0,
+      "n_undeterminable": 7,
+      "stop_round": null,
+      "stopped": false,
+      "final_best": 1.433968096189886
+    },
+    "N3": {
+      "margin": 0.052906947050794254,
+      "mde": 0.10480970710291877,
+      "statuses": [
+        "baseline",
+        "undeterminable",
+        "accept",
+        "undeterminable",
+        "undeterminable",
+        "undeterminable",
+        "undeterminable",
+        "reject"
+      ],
+      "realization_flags": [
+        "",
+        "no_predicted_gain",
+        "realization_unproven",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign"
+      ],
+      "n_accept": 1,
+      "n_reject": 1,
+      "n_undeterminable": 5,
+      "stop_round": null,
+      "stopped": false,
+      "final_best": 1.3457922785466114
+    },
+    "N5": {
+      "margin": 0.040981544965280746,
+      "mde": 0.08118525002609632,
+      "statuses": [
+        "baseline",
+        "undeterminable",
+        "accept",
+        "undeterminable",
+        "undeterminable",
+        "undeterminable",
+        "undeterminable",
+        "reject"
+      ],
+      "realization_flags": [
+        "",
+        "no_predicted_gain",
+        "",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign"
+      ],
+      "n_accept": 1,
+      "n_reject": 1,
+      "n_undeterminable": 5,
+      "stop_round": null,
+      "stopped": false,
+      "final_best": 1.3457922785466114
+    },
+    "N9": {
+      "margin": 0.03054584012177734,
+      "mde": 0.06051191260955599,
+      "statuses": [
+        "baseline",
+        "undeterminable",
+        "accept",
+        "undeterminable",
+        "reject",
+        "undeterminable",
+        "undeterminable",
+        "reject"
+      ],
+      "realization_flags": [
+        "",
+        "no_predicted_gain",
+        "",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign",
+        "opposite_sign"
+      ],
+      "n_accept": 1,
+      "n_reject": 2,
+      "n_undeterminable": 4,
+      "stop_round": null,
+      "stopped": false,
+      "final_best": 1.3457922785466114
+    }
+  },
+  "ruler_gap_offset": {
+    "ruler_gap_summary_keys": []
+  },
+  "device": {
+    "used": false,
+    "note": "纯离线只读 JSON/JSONL，未申请 DeviceLock"
+  }
+}

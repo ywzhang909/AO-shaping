@@ -3928,6 +3928,34 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/issue247_axis_map_solve_20261121.py",
         ),
     ),
+    "report/shape_trials/closed_loop_gain_calibration_20261130/gain_calibration.md": ReportProvenance(
+        script="scripts/slm/closed_loop_gain_calibration_20261130.py",
+        command=(
+            "python scripts/slm/closed_loop_gain_calibration_20261130.py "
+            "--out-dir report/shape_trials/closed_loop_gain_calibration_20261130"
+        ),
+        environment="离线（只读 rounds.jsonl / ablations.json / decision_replay.json / ruler_gap，未占用 SLM / CCD / 激光）",
+        note=(
+            "A3 标定与门禁重放: 兑现率 ratio_mean -0.0829 / sd 0.2107 / 5of6 符号相反 / 5of6 CI 跨0; "
+            "σ_gain=0.0648 借用异会话 pooled_sd=0.0458 (已在正文声明); "
+            "正确门禁下 N=1 全 7 轮 undeterminable, N=3/5/9 各 1 accept+1 reject, "
+            "生产「连续5轮拒绝」不会触发"
+        ),
+    ),
+    "report/shape_trials/single_mode_response_ratio_20261130/response_ratio.md": ReportProvenance(
+        script="scripts/slm/single_mode_response_ratio_20261130.py",
+        command=(
+            "python scripts/slm/single_mode_response_ratio_20261130.py "
+            "--out-dir report/shape_trials/single_mode_response_ratio_20261130"
+        ),
+        environment="离线（只读 issue234_*_screen_20261107 npz 与 forward_fit.json，未占用 SLM / CCD / 激光）",
+        note=(
+            "A7 离线首版: 定义 response_ratio 为两参数 LS m≈α·c+β·p 的 β, 附 σ_stat/σ_resid; "
+            "42 行三档均值 16.8104/6.0765/2.2547 随幅度反比 (比值 0.1341), "
+            "实测差分 RMS 9–12 counts/ms 与幅度无关 → 归档 ladder 无法标定响应比, "
+            "不满足 B-1 判据 (0.8–1.25), 需 ABBA×6×5 帧重新采集"
+        ),
+    ),
     "report/shape_trials/efficiency_match_overlap_recompute_20261130/window_table.md": ReportProvenance(
         script="scripts/slm/efficiency_match_overlap_recompute_20261130.py",
         command=(
@@ -3952,7 +3980,7 @@ REPORTS: dict[str, ReportProvenance] = {
         note=(
             "C0 配对对照重跑（P0-2）：单窗 ABBA（0.12 ms，未饱和）CV baseline 1.91501 vs "
             "candidate 1.85275，effect +0.06226、drift 0.03598；margin=0 复现接受，"
-            "MDE 门禁 0.1814 下拒绝（headroom -0.1551）；达到本窗 effect 需每臂 9 帧"
+            "MDE 门禁 0.1814 下拒绝（headroom -0.1551）；达到本窗 effect 需每个变体 9 帧"
             "（忽略漂移）/ 48 帧（含本窗漂移）；禁止自动 accept。"
         ),
     ),

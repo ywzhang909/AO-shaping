@@ -5,7 +5,7 @@
 
 C0 口径
 -------
-- 基线臂与候选臂来自同一次设备会话、同一曝光、同一起点/预算/符号，采集
+- 基线变体与候选变体来自同一次设备会话、同一曝光、同一起点/预算/符号，采集
   顺序由 ``summary.json`` 的 ``sequence`` 记录为交错 ABBA。
 - 判据用 ``paired_decision(metric="cv")``：CV 越低越好。
 - 两条口径同时给出：
@@ -17,8 +17,8 @@ C0 口径
 输出
 ----
 ``c0_paired_baseline.json`` / ``c0_paired_baseline.md``：逐窗 CV、drift、
-effect、margin 消耗 ``drift + margin``、``effect/(drift+margin)``、每臂帧数 N、
-达到当前 effect 所需每臂帧数 ``N_req``（忽略漂移 / 含本窗漂移两版），以及
+effect、margin 消耗 ``drift + margin``、``effect/(drift+margin)``、每个变体帧数 N、
+达到当前 effect 所需每个变体帧数 ``N_req``（忽略漂移 / 含本窗漂移两版），以及
 多窗 pooled 汇总（效应均值与窗间 SD）。
 
 用法::
@@ -133,14 +133,14 @@ def pooled_sigma(cvs_per_phase: list[list[float]]) -> tuple[float | None, int]:
 
 
 def frames_per_arm(cvs_per_phase: list[list[float]]) -> int:
-    """每臂帧数；ABBA 每臂两个相位位，取每个相位位帧数的合计。"""
+    """每个变体帧数；ABBA 每个变体两个相位位，取每个相位位帧数的合计。"""
     if len(cvs_per_phase) != 4:
         return max((len(cvs) for cvs in cvs_per_phase), default=0)
     return len(cvs_per_phase[0]) + len(cvs_per_phase[3])
 
 
 def required_frames(signal: float, sigma: float, coeff: float = MDE_COEFF) -> int | None:
-    """把 MDE(N)=coeff·σ/√N 压到 ``signal`` 以下所需的每臂帧数（向上取整）。"""
+    """把 MDE(N)=coeff·σ/√N 压到 ``signal`` 以下所需的每个变体帧数（向上取整）。"""
     if not math.isfinite(signal) or signal <= 0.0 or not math.isfinite(sigma) or sigma <= 0.0:
         return None
     return max(1, int(math.ceil((coeff * sigma / signal) ** 2)))
@@ -251,7 +251,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         "",
         "## 逐窗结果",
         "",
-        "| 窗 | 每臂帧数 N | baseline CV | candidate CV | effect | drift | margin | "
+        "| 窗 | 每个变体帧数 N | baseline CV | candidate CV | effect | drift | margin | "
         "effect/(drift+margin) | 复现(margin=0) | 门禁 |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
@@ -293,7 +293,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"effect = {window['effect']:+.4f}；headroom = {window['headroom']:+.4f}"
         )
         lines.append(
-            f"- 达到本窗 effect 所需每臂帧数：忽略漂移 **{window['n_req_ignore_drift']}**，"
+            f"- 达到本窗 effect 所需每个变体帧数：忽略漂移 **{window['n_req_ignore_drift']}**，"
             f"含本窗漂移 **{window['n_req_with_drift']}**（`MDE(N)=coeff·σ/√N`）"
         )
         lines.append(

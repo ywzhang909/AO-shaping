@@ -1,7 +1,7 @@
 {
   "schema": "c0_paired_baseline/summary/1",
-  "created_utc": "2026-11-30T01:51:26+00:00",
-  "git_head": "e69d9e9e0a",
+  "created_utc": "2026-11-30T02:43:16+00:00",
+  "git_head": "a831395e41",
   "script": "scripts\\slm\\paired_baseline_comparison_20261130.py",
   "config": {
     "margin_floor": 0.18135874723872572,
