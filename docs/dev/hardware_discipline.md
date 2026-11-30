@@ -20,6 +20,14 @@
 （`scripts/slm/mil_transfer_rounds_20261130.py` 已实现该开关，见
 `docs/dev/mil_transfer_rounds_checklist_20261130.md`）。
 
+**设备不可达（`-10002 未找到USB设备`）不是锁冲突**：`lock_released=true` 且报 `SantecError ... -10002`
+时，先别重试 `open()` —— 反复 open 失败会继续压驱动板而不恢复枚举。判据是 Windows 侧枚举：
+`Get-PnpDevice -PresentOnly | ? { $_.FriendlyName -match 'Santec|SLM|FTDI|USB Serial' }` 与
+`Get-CimInstance Win32_SerialPort` 均为空即属物理层（电源/线缆/USB 口/控制器），此时正确动作是
+**停手、报给用户、按恢复步骤人工复位**（断电重上电 → 换 USB 口 → 等系统枚举 → 先跑一次只读
+`panel_state_dump_20261128.py --execute` 验证 `addressing_fingerprint` 未变）。判定同一故障的旁证：
+并行车道在相同时刻以**相同错误码**失败（2026-11-30T12:39Z，两车道同时 `-10002`）。
+
 > 相关：`data_debug_cleanup.py` 的"在飞保护"（`--min-age-hours`，默认 12 h）与
 > `scripts/_common/` 下的 `--wait-until-idle` 约定——搬走正在写的 run 会毁掉在飞工作，
 > 宁可漏搬，不可搬错。
