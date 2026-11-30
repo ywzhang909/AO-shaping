@@ -1,0 +1,41 @@
+{
+  "schema": "mil-refit-timing/1",
+  "session": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\mil_twin_ab_base\\session",
+  "repeats": 3,
+  "cache": true,
+  "rows_on_disk": 22,
+  "seed_error": null,
+  "counts": [
+    3,
+    2
+  ],
+  "refits": [
+    {
+      "index": 0,
+      "total_s": 15.087031,
+      "build_s": 10.134348,
+      "loss_s": 1.269819,
+      "loss_calls": 41,
+      "status": "promoted",
+      "detail": "验证分数 0.5796 优于在位 0.6440"
+    },
+    {
+      "index": 1,
+      "total_s": 1.686959,
+      "build_s": 0.238127,
+      "loss_s": 0.856637,
+      "loss_calls": 41,
+      "status": "promoted",
+      "detail": "验证分数 0.5556 优于在位 0.6114"
+    },
+    {
+      "index": 2,
+      "total_s": 1.631629,
+      "build_s": 0.25258,
+      "loss_s": 0.816328,
+      "loss_calls": 41,
+      "status": "promoted",
+      "detail": "验证分数 0.5401 优于在位 0.5840"
+    }
+  ]
+}

@@ -41,7 +41,7 @@
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\slm\mil_transfer_rounds_20261130.py `
-  --out data\debug\mil_transfer_rounds_20261130_square `
+  --out data\debug\mil_transfer_rounds_20261130_square_autoexp `
   --execute `
   --wait-until-idle 3600 `
   --post-acquire-delay-s 210 `
@@ -115,3 +115,11 @@
 
 - 模式基缓存后，同进程内 `FrozenDefocusForward` 构造 **580 ms → 5 ms**（8 个 Noll 模式在 1920² 上生成+采样是纯固定成本，只取决于 `(noll, grid_size)`）。
 - 稳态 `build_fit_model` 现在 ≈ **0.45–0.51 s**，几乎全部是 `load_dataset` 重读 11 个 npz；`PhysicalForwardFit` 只需 7–9 ms。
+- 缓存开/关同机对照（22 行会话，CUDA）：`build` 中位 **0.935 → 0.245 s（3.8×）**、单次 refit 总墙钟 **2.504 → 1.659 s（1.51×）**；`loss`（40 步 / 41 次调用）**0.836 s** 不随缓存变化，余下成本集中在优化迭代本身。
+
+---
+
+## 10. 本轮结果报告
+
+- 正式报告：`report/shape_trials/mil_transfer_loop_20261130/mil_transfer_loop_20261130.md`（§8 参数 A/B、§9 refit 成本、实机 10 轮 FAULT 证据与恢复步骤）。
+- 实机 10 轮在**开设备阶段** FAULT：SLM #1 `-10002`（未找到 USB），`rounds=0`、`exit_code=4`，锁已正常释放；恢复步骤见报告 §6（需人工上电/断电重启驱动板）。

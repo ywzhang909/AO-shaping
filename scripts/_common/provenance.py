@@ -3984,6 +3984,26 @@ REPORTS: dict[str, ReportProvenance] = {
             "（忽略漂移）/ 48 帧（含本窗漂移）；禁止自动 accept。"
         ),
     ),
+    "report/shape_trials/mil_transfer_loop_20261130/mil_transfer_loop_20261130.md": ReportProvenance(
+        script="scripts/slm/mil_transfer_report_20261130.py",
+        command=(
+            "python scripts/slm/mil_transfer_report_20261130.py "
+            "--artifacts report/shape_trials/mil_transfer_loop_20261130/artifacts"
+        ),
+        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）",
+        note=(
+            "MIL 闭环本轮交付：模式基缓存使 refit 的 build 中位 0.935→0.245 s (3.8x)、"
+            "total 2.504→1.659 s (1.51x)，loss 40 步 0.836 s 不随缓存下降；"
+            "孪生 A/B 默认 0.35/0.2 得 2.740→0.902 且 9 轮全过门禁，0.6/0.35 先快后 r7-r8 low_signal；"
+            "实机 10 轮在开设备阶段 FAULT (SLM #1 -10002 未找到 USB, rounds=0, 锁已正常释放)，"
+            "因此实测质量与实测耗时列空缺，孪生不作为实机证据"
+        ),
+        extra_scripts=(
+            "scripts/slm/mil_transfer_twin_bench_20261130.py",
+            "scripts/slm/mil_transfer_refit_timing_20261130.py",
+            "scripts/slm/mil_transfer_rounds_20261130.py",
+        ),
+    ),
 }
 
 
