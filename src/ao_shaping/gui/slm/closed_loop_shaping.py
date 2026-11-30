@@ -597,6 +597,36 @@ def candidate_digest(phase: np.ndarray) -> str:
     return hashlib.sha256(np.asarray(phase, dtype=np.float32).tobytes()).hexdigest()[:16]
 
 
+def matching_rejected_candidate(
+    phase: Any,
+    hashes: Mapping[str, int],
+    phases: Mapping[str, Any],
+    tolerance_rad: float,
+) -> tuple[str, int, float] | None:
+    """在已拒候选里找逐像素 ``max|Δ| ≤ tolerance_rad`` 的那个。
+
+    为什么不能只比 ``candidate_digest``：回滚到同一 ``best`` 后重新生成的相位
+    并不是逐字节相同。2026-11-30 实测第 3–8 轮候选与首轮被拒候选 ``max|Δ|``
+    ``≤ 1.2e-3`` rad（``sha256`` 不同、Pearson corr ``1.0000``），旧指纹因此把
+    6 轮近似重复当成了新候选。量化哈希也不能用：逐像素舍入到 ``tolerance`` 的
+    格点后，409600 个元素里必然有元素跨格边界，同一候选会算出不同哈希。
+
+    返回 ``(digest, 首次被拒轮号, max|Δ|)``；无可匹配者返回 ``None``。
+    """
+    if tolerance_rad <= 0.0:
+        return None
+    candidate = np.asarray(phase, dtype=np.float32)
+    best: tuple[str, int, float] | None = None
+    for digest, stored in phases.items():
+        round_index = hashes.get(digest)
+        if round_index is None:
+            continue
+        delta = float(np.max(np.abs(candidate - np.asarray(stored, dtype=np.float32))))
+        if delta <= tolerance_rad and (best is None or delta < best[2]):
+            best = (digest, int(round_index), delta)
+    return best
+
+
 def _pearson(p: Any, t: Any, torch: Any) -> Any:
     pc = p - p.mean()
     tc = t - t.mean()
@@ -1317,6 +1347,14 @@ class ClosedLoopConfig:
     #: ``phase_sha256 -> 首次被拒的轮号``。会话层传同一个 dict 给每个路径点的
     #: runner，就能跨路径点去重。
     rejected_candidate_hashes: dict[str, int] = field(default_factory=dict)
+    #: 候选去重的幅值容差（弧度，逐像素最大允许差）。0 表示只认逐字节相同。
+    #: 冻结 forward 回滚同一 ``best`` 后重新生成的相位只差数值噪声
+    #: （2026-11-30 实测 max|Δ| ≤ 1.2e-3 rad，真不同候选 ≥ 1.2 rad），
+    #: 逐字节指纹漏掉了这些近似重复。
+    duplicate_candidate_tolerance_rad: float = 0.01
+    #: ``phase_sha256 -> 首次被拒的相位数组``，供容差判等；与
+    #: ``rejected_candidate_hashes`` 同生命周期、同样跨路径点共享。
+    rejected_candidate_phases: dict[str, np.ndarray] = field(default_factory=dict)
     thresholds: GateThresholds = GateThresholds()
 
     def __post_init__(self) -> None:
@@ -1341,6 +1379,9 @@ class ClosedLoopConfig:
             raise ValueError("validation_every must be >= 0")
         if int(self.max_consecutive_duplicate_candidates) < 1:
             raise ValueError("max_consecutive_duplicate_candidates must be >= 1")
+        tolerance = float(self.duplicate_candidate_tolerance_rad)
+        if not np.isfinite(tolerance) or tolerance < 0:
+            raise ValueError("duplicate_candidate_tolerance_rad must be finite and >= 0")
 
 
 class ClosedLoopRunner:
@@ -1497,20 +1538,34 @@ class ClosedLoopRunner:
                 )
 
                 digest = candidate_digest(proposal.phase)
-                matched_round = (
-                    config.rejected_candidate_hashes.get(digest)
-                    if config.reject_duplicate_candidates
-                    else None
-                )
+                matched_digest: str | None = None
+                matched_round: int | None = None
+                matched_delta = 0.0
+                if config.reject_duplicate_candidates:
+                    matched_round = config.rejected_candidate_hashes.get(digest)
+                    if matched_round is not None:
+                        matched_digest = digest
+                    else:
+                        match = matching_rejected_candidate(
+                            proposal.phase,
+                            config.rejected_candidate_hashes,
+                            config.rejected_candidate_phases,
+                            float(config.duplicate_candidate_tolerance_rad),
+                        )
+                        if match is not None:
+                            matched_digest, matched_round, matched_delta = match
                 if matched_round is not None:
-                    # 与已被拒相位逐字节相同：不下发、不取帧、不落盘相位/帧，
-                    # 只留一条 duplicate_candidate 记录。冻结 forward 下重复生成
-                    # 是常态，不能靠"再试一次"消耗轮次。
+                    # 与已被拒相位相同（逐字节相同，或逐像素差 ≤ 容差）：不下发、
+                    # 不取帧、不落盘相位/帧，只留一条 duplicate_candidate 记录。
+                    # 冻结 forward 下重复生成是常态，不能靠"再试一次"消耗轮次。
                     duplicate_streak += 1
                     duplicate = {
                         "event": "duplicate_candidate",
                         "phase_sha256": digest,
+                        "matched_phase_sha256": matched_digest,
                         "matches_round": int(matched_round),
+                        "max_abs_delta_rad": float(matched_delta),
+                        "tolerance_rad": float(config.duplicate_candidate_tolerance_rad),
                         "round_index": int(index),
                         "consecutive": int(duplicate_streak),
                     }
@@ -1523,7 +1578,8 @@ class ClosedLoopRunner:
                             LoopState.STOPPED,
                             (
                                 f"连续 {duplicate_streak} 次候选与已被拒相位相同"
-                                f"（sha256 {digest}，首见于第 {int(matched_round)} 轮）："
+                                f"（sha256 {matched_digest}，首见于第 {int(matched_round)} 轮，"
+                                f"max|Δ|={matched_delta:.2e} rad）："
                                 "不再静默消耗轮次，转人工决策"
                             ),
                         )
@@ -1580,8 +1636,12 @@ class ClosedLoopRunner:
                     record.decision = "accept" if accepted else "reject"
 
                 if not accepted and config.reject_duplicate_candidates:
-                    # 记下"这个相位字节被拒过"：下一轮再生成同一候选就不下发。
+                    # 记下"这个相位被拒过"：下一轮再生成同一候选（含容差内近似）
+                    # 就不下发。形状不同时 setdefault 保留首见轮号。
                     config.rejected_candidate_hashes.setdefault(digest, int(index))
+                    config.rejected_candidate_phases.setdefault(
+                        digest, np.asarray(proposal.phase, dtype=np.float32).copy()
+                    )
 
                 if accepted:
                     self.summary.applied_phase = proposal.phase

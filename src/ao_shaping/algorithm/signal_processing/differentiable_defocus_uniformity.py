@@ -28,6 +28,7 @@ from ao_shaping.algorithm.signal_processing.defocus_forward_core import (
     scoped_command_phase,
     axial_plane_correction,
     camera_sample_grids,
+    center_padded_control_grid,
     defocus_phase,
     diopter_scale,
     gaussian_amplitude,
@@ -52,6 +53,8 @@ _RAMP_MATRIX_SIDE = 2
 
 #: Legal values for ``FrozenDefocusParameters.phase_sign_scope``.
 _VALID_PHASE_SIGN_SCOPES = PHASE_SIGN_SCOPES
+#: Legal values for ``FrozenDefocusParameters.command_panel_layout``.
+_VALID_COMMAND_PANEL_LAYOUTS = ("control_grid", "center_padded")
 
 
 def _torch():
@@ -121,6 +124,27 @@ class FrozenDefocusParameters:
     #: ``None`` disables registration entirely -- the default, which keeps the
     #: historical baseline bit-for-bit.  (issue #237)
     registration_shift_ccd_px: tuple[float, float] | None = None
+    #: Commanded-phase gain applied to the **command only** (not the model's
+    #: own defocus/residual aberration) before propagation.  ``1.0`` is the
+    #: historical model, bit-for-bit.  A value < 1 means the model over-estimates
+    #: how strongly the commanded pattern reshapes the far field (2026-11-30
+    #: joint fit across two sessions: ≈0.22–0.25, systematic, not session drift).
+    phase_gain: float = 1.0
+    #: Camera-grid magnification about the sampling-grid centroid, applied before
+    #: the registration shift.  ``1.0`` keeps the historical grid.  ≈1.27–1.35 is
+    #: a shared fixed calibration error (focal-length scale), present in both
+    #: sessions.  Only the camera<->panel correspondence changes; the panel grid,
+    #: resolution and camera grid shape are untouched.
+    registration_scale: float = 1.0
+    #: How a command array is laid onto the SLM panel.  ``"control_grid"`` is the
+    #: historical interpretation: the array already spans the full panel at
+    #: ``PANEL_PITCH_PX / grid_size`` px per sample.  ``"center_padded"`` mirrors
+    #: what the upload path actually does -- ``WavefrontCorrection.resize_to_panel``
+    #: center-pads the array into 1200x1920 without scaling, so a 640x640 command
+    #: covers only 640x640 panel pixels.  Default keeps the historical model
+    #: bit-for-bit; checkpoints written after the 2026-11-30 delivery-geometry
+    #: finding set this to ``"center_padded"``.
+    command_panel_layout: str = "control_grid"
 
     def __post_init__(self) -> None:
         if self.phase_sign_scope not in _VALID_PHASE_SIGN_SCOPES:
@@ -136,6 +160,14 @@ class FrozenDefocusParameters:
                     f"got {self.registration_shift_ccd_px!r}"
                 )
             object.__setattr__(self, "registration_shift_ccd_px", value)
+        for name in ("phase_gain", "registration_scale"):
+            value = float(getattr(self, name))
+            if not np.isfinite(value) or value <= 0.0:
+                raise ValueError(f"{name} must be a finite positive value, got {value!r}")
+            object.__setattr__(self, name, value)
+        if self.command_panel_layout not in _VALID_COMMAND_PANEL_LAYOUTS:
+            raise ValueError(f"command_panel_layout must be one of "
+                             f"{_VALID_COMMAND_PANEL_LAYOUTS}, got {self.command_panel_layout!r}")
 
     @classmethod
     def from_dicts(cls, parameters: Mapping[str, Any], ramp_matrix: Sequence[Sequence[float]], *,
@@ -169,6 +201,9 @@ class FrozenDefocusParameters:
             registration_shift_ccd_px=(
                 tuple(float(v) for v in parameters["registration_shift_ccd_px"])
                 if parameters.get("registration_shift_ccd_px") is not None else None),
+            phase_gain=float(parameters.get("phase_gain", 1.0)),
+            registration_scale=float(parameters.get("registration_scale", 1.0)),
+            command_panel_layout=str(parameters.get("command_panel_layout", "control_grid")),
         )
 
     @property
@@ -193,7 +228,10 @@ class FrozenDefocusParameters:
                      phase_sign=self.phase_sign,
                      phase_sign_scope=self.phase_sign_scope,
                      registration_shift_ccd_px=(None if self.registration_shift_ccd_px is None
-                                                else tuple(self.registration_shift_ccd_px)))
+                                                else tuple(self.registration_shift_ccd_px)),
+                     phase_gain=self.phase_gain,
+                     registration_scale=self.registration_scale,
+                     command_panel_layout=self.command_panel_layout)
 
     def effective_parameters(self):
         """Absorb input-plane offset into the identifiable intensity parameters.
@@ -289,9 +327,13 @@ class FrozenDefocusForward:
         # ``None`` keeps the historical sampling grid exactly as it was.
         self.registration_shift = (None if params.registration_shift_ccd_px is None
                                    else tuple(float(v) for v in params.registration_shift_ccd_px))
+        self.registration_scale = float(params.registration_scale)
+        self.phase_gain = float(params.phase_gain)
+        self.command_panel_layout = str(params.command_panel_layout)
         self._grid_offsets = subpixel_offsets(torch, params.pixel_samples, device=self._device)
         # Sampling grids depend only on constants (never on the phase), so they are built once here.
-        xy_reg = registration_sample_grid(torch, self._xy_t, self.registration_shift)
+        xy_reg = registration_sample_grid(torch, self._xy_t, self.registration_shift,
+                                          scale=self.registration_scale)
         self._sample_grids = camera_sample_grids(torch, xy_reg, self.origin, self.inverse / self.axial_scale,
                                                  self._grid_offsets, fft_size=params.fft_size, pitch=self.pitch)
         self._blaze_kernel = self._build_blaze_kernel(params.sigma_ccd_px)
@@ -407,6 +449,14 @@ class FrozenDefocusForward:
         # The command total is formed first; polarity is then applied by
         # ``scoped_command_phase`` (tilt-plane split for the aberration scopes).
         total = self.total_phase_grid(phase, focus_phase=focus_phase, carrier_phase=carrier_phase)
+        if self.command_panel_layout == "center_padded":
+            # The driver center-pads a sub-panel command into 1200x1920 instead of
+            # scaling it; sample what the panel really displays before propagation.
+            total = center_padded_control_grid(torch, total, int(self.params.grid_size))
+        if self.phase_gain != 1.0:
+            # Command-only gain (not the model's own defocus/residual): the fitted
+            # value says how strongly the *commanded* pattern reshapes the far field.
+            total = total * self.phase_gain
         if total.ndim == NDIM_SINGLE_CHANNEL:
             total = total[None]
         if self.phase_sign < 0:

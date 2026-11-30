@@ -1051,6 +1051,9 @@ class ContinuousShapingSession:
         #: forward + 回滚同一 best 时每轮会生成逐字节相同的候选，去重必须跨路径点，
         #: 否则换路径点后又从零开始重复下发。
         self._rejected_candidate_hashes: dict[str, int] = {}
+        #: 与 ``_rejected_candidate_hashes`` 配套的相位副本：候选去重按容差判等
+        #: （回滚同一 best 后重新生成的相位只差数值噪声）。跨路径点共享。
+        self._rejected_candidate_phases: dict[str, np.ndarray] = {}
 
         self.bench = bench if isinstance(bench, SessionBench) else SessionBench(
             bench,
@@ -1413,6 +1416,7 @@ class ContinuousShapingSession:
             reject_duplicate_candidates=True,
             max_consecutive_duplicate_candidates=3,
             rejected_candidate_hashes=self._rejected_candidate_hashes,
+            rejected_candidate_phases=self._rejected_candidate_phases,
             thresholds=GateThresholds(),
         )
         return ClosedLoopRunner(
@@ -1579,6 +1583,7 @@ class ContinuousShapingSession:
             reject_duplicate_candidates=True,
             max_consecutive_duplicate_candidates=3,
             rejected_candidate_hashes=self._rejected_candidate_hashes,
+            rejected_candidate_phases=self._rejected_candidate_phases,
             thresholds=GateThresholds(),
         )
         runner = ClosedLoopRunner(

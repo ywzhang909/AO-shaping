@@ -229,6 +229,54 @@ def panel_grid(torch: Any, size: int, *, device: Any = None):
     return panel_x, panel_y, (panel_y < PANEL_ILLUMINATION_CEILING_PX).float()
 
 
+def center_padded_control_grid(torch: Any, phase: Any, size: int) -> Any:
+    """Resample a command array the way ``resize_to_panel`` actually delivers it.
+
+    ``Santec.create_phase_from_array`` delegates to
+    ``WavefrontCorrection.resize_to_panel``, which **center-pads** an array
+    smaller than the 1200x1920 panel by zero and center-crops a larger one; it
+    never scales it.  A 640x640 command therefore reaches the panel as a
+    640x640 patch, not as the full-panel 3 px/sample control grid the forward
+    model assumes.
+
+    This helper samples that delivered patch at the model's panel coordinates,
+    so ``predict`` sees the phase the hardware really displays.  ``phase`` is
+    ``(..., h, w)``; the returned tensor is ``(..., size, size)`` and keeps the
+    autograd connection.  Samples outside the patch are zero.
+    """
+    h, w = int(phase.shape[-2]), int(phase.shape[-1])
+    panel_h, panel_w = int(SLM_PANEL_H), int(SLM_PANEL_W)
+    pitch = PANEL_PITCH_PX / float(size)
+    coords = torch.arange(size, dtype=torch.float64, device=phase.device) * pitch
+    py = torch.round(coords).to(torch.int64)
+    px = py
+
+    if h >= panel_h:
+        off_y = (h - panel_h) // 2
+        source_y = py + off_y
+        valid_y = torch.ones_like(source_y, dtype=torch.bool)
+    else:
+        off_y = (panel_h - h) // 2
+        source_y = py - off_y
+        valid_y = (source_y >= 0) & (source_y < h)
+    if w >= panel_w:
+        off_x = (w - panel_w) // 2
+        source_x = px + off_x
+        valid_x = torch.ones_like(source_x, dtype=torch.bool)
+    else:
+        off_x = (panel_w - w) // 2
+        source_x = px - off_x
+        valid_x = (source_x >= 0) & (source_x < w)
+
+    gather_y = source_y.clamp(0, max(h - 1, 0))
+    gather_x = source_x.clamp(0, max(w - 1, 0))
+    # Advanced indexing on the last two dims keeps every leading batch dim and
+    # the gradient path; the clamped indices are masked back to zero below.
+    sampled = phase[..., gather_y, :][..., gather_x]
+    mask = valid_y[:, None] & valid_x[None, :]
+    return sampled * mask.to(sampled.dtype)
+
+
 def gaussian_amplitude(
     torch: Any, panel_x: Any, panel_y: Any, center: Any, width: Any, mask: Any
 ) -> Any:
@@ -283,7 +331,7 @@ def registration_shift_vector(torch: Any, shift: Any, *, dtype: Any = None,
     return value
 
 
-def registration_sample_grid(torch: Any, xy: Any, shift: Any) -> Any:
+def registration_sample_grid(torch: Any, xy: Any, shift: Any, *, scale: float = 1.0) -> Any:
     """Camera sampling grid displaced by one global registration shift.
 
     ``xy`` is the ``(H, W, 2)`` camera grid in CCD pixels; ``shift`` is
@@ -296,10 +344,19 @@ def registration_sample_grid(torch: Any, xy: Any, shift: Any) -> Any:
     camera grid and the model changes: the panel grid, its resolution and the
     camera grid shape are untouched.
 
+    ``scale`` (default ``1.0``) magnifies the predicted content about the
+    sampling grid's centroid before the shift: ``scale > 1`` makes a feature that
+    the model places at radius ``r`` from the centroid appear at ``r * scale``.
+    It models a focal-length (magnification) calibration error and is applied
+    first, then the shift.  Default ``1.0`` is bit-for-bit the historical grid.
+
     ``shift`` may be a float pair or a differentiable tensor; the returned
     grid keeps the autograd connection to it.  ``None`` returns ``xy``
     unchanged, which is the default-off path.
     """
+    if scale != 1.0:
+        centre = xy.mean(dim=(0, 1), keepdim=True)
+        xy = (xy - centre) / float(scale) + centre
     if shift is None:
         return xy
     value = registration_shift_vector(torch, shift, dtype=xy.dtype, device=xy.device)
