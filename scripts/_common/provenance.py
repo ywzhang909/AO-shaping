@@ -86,6 +86,35 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/single_mode_abba_20261130/single_mode_abba_20261130.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=(
+            "python scripts/slm/single_mode_abba_capture_20261130.py "
+            "--out data/debug/slm_transfer/b1_single_mode_20261130 --execute; "
+            "python scripts/slm/single_mode_abba_gif_20261130.py "
+            "--out data/debug/slm_transfer/b1_single_mode_20261130 "
+            "--report-dir report/shape_trials/single_mode_abba_20261130; "
+            "python scripts/slm/single_mode_abba_analysis_20261130.py "
+            "--out data/debug/slm_transfer/b1_single_mode_20261130 "
+            "--out-dir report/shape_trials/single_mode_abba_20261130; "
+            "python scripts/slm/single_mode_abba_registered_20261130.py "
+            "--in data/debug/slm_transfer/b1_single_mode_20261130 "
+            "--out-dir report/shape_trials/single_mode_abba_20261130; "
+            "python scripts/slm/single_mode_abba_sampling_design_20261130.py "
+            "--in data/debug/slm_transfer/b1_single_mode_20261130 "
+            "--analysis report/shape_trials/single_mode_abba_20261130/abba_analysis.json "
+            "--out report/shape_trials/single_mode_abba_20261130/abba_sampling_design.json"
+        ),
+        environment="硬件采集 + 离线判读；报告阶段不占设备",
+        note="B-1 单模 ABBA 标定、质心注册复核与自适应采样设计；设备锁已释放。",
+        extra_scripts=(
+            "scripts/slm/single_mode_abba_capture_20261130.py",
+            "scripts/slm/single_mode_abba_gif_20261130.py",
+            "scripts/slm/single_mode_abba_analysis_20261130.py",
+            "scripts/slm/single_mode_abba_registered_20261130.py",
+            "scripts/slm/single_mode_abba_sampling_design_20261130.py",
+        ),
+    ),
     "report/shape_trials/pilot_multishape_20261128/pilot_multishape_20261128.md": ReportProvenance(
         script="scripts/slm/make_pilot_multishape_figures_20261128.py",
         command=(
