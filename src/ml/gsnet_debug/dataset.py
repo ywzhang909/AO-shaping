@@ -59,7 +59,7 @@ read from that cache when one exists; ``use_cache=False`` restores the plain
 ``pickle.load`` path. Either way the payload handed to :meth:`__getitem__` is a
 ``dict`` of record dicts, so the transform chain -- and therefore
 ``(source, target, gt_phase)`` -- is provably untouched: the two paths are
-bit-identical (see ``tests/ao_shaping/runners/test_gsnet_cache.py``).
+bit-identical (see ``tests/ao_shaping/ml/gsnet_debug/test_gsnet_cache.py``).
 
 Three behaviours are worth stating explicitly:
 
@@ -162,6 +162,10 @@ from ml.gsnet_debug.offline import (
     infer_n_max,
     pupil_phase_to_grid,
     reconstruct_pupil_phase_rad,
+)
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_IMAGE,
 )
 
 __all__ = [
@@ -476,7 +480,7 @@ class GSNetDebugDataset(Dataset[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]
         if payload is None:
             try:
                 with open(path, "rb") as handle:
-                    payload = pickle.load(handle)  # noqa: S301 - repo-internal debug dumps
+                    payload = pickle.load(handle)  # repo-internal debug dumps
             except FileNotFoundError as exc:
                 raise GSNetRecordError(
                     f"Debug pickle does not exist: {path}"
@@ -605,21 +609,21 @@ class GSNetDebugDataset(Dataset[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]
                 f"Record {key} in {path} is not a dict "
                 f"(got {type(record).__name__})"
             )
-        if "_img" not in record:
+        if RECORD_IMAGE not in record:
             raise GSNetRecordError(
                 f"Record {key} in {path} has no '_img' key; the far-field "
                 f"target cannot be built (available keys: {sorted(record)})"
             )
-        if "_c" not in record:
+        if RECORD_COEFFS not in record:
             raise GSNetRecordError(
                 f"Record {key} in {path} has no '_c' key; the ground-truth "
                 f"pupil phase cannot be reconstructed "
                 f"(available keys: {sorted(record)})"
             )
 
-        target = _to_grid_tensor(farfield_to_grid(record["_img"], self._grid))
+        target = _to_grid_tensor(farfield_to_grid(record[RECORD_IMAGE], self._grid))
 
-        coeffs = np.asarray(record["_c"], dtype=np.float64).ravel()
+        coeffs = np.asarray(record[RECORD_COEFFS], dtype=np.float64).ravel()
         if coeffs.size == 0:
             raise GSNetRecordError(
                 f"Record {key} in {path} has an empty '_c'; no Zernike mode "

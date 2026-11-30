@@ -1,4 +1,4 @@
-﻿"""R50 控制 Tab 模块 — 单控制器 / 单组 / 全部控制 (联合) 三个 Tab 的渲染。
+"""R50 控制 Tab 模块 — 单控制器 / 单组 / 全部控制 (联合) 三个 Tab 的渲染。
 
 纯渲染层: 所有动作逻辑委托给 ``r50_single`` / ``r50_joint`` / ``r50_group`` /
 ``r50_units`` / ``r50_common``。
@@ -203,6 +203,7 @@ def _render_voltage_send_form(is_connected: bool) -> None:
                     else:
                         try:
                             _send_channels(voltage)
+                        # policy: a failed voltage send becomes in-place error feedback; propagating it would rerun the script and discard the channel values the operator just typed
                         except Exception as e:
                             _set_feedback(f"发送失败: {e}", "error")
                     st.rerun()

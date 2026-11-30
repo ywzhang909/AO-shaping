@@ -90,17 +90,29 @@ from ao_shaping.drivers.slm.santec.slm200_constants import PANEL_RES
 # The dataclass-click mechanism (the ``Annotated[..., option(...)]`` convention,
 # the ``with_params`` collector and object delivery) is a zero-``ao_shaping``
 # leaf shared with ``tools/slm/params.py``. Parameter classes consume it here.
+from ao_shaping.utils.cli.exposure import (
+    AUTO_EXPOSURE_TOKEN,
+    DEFAULT_EXPOSURE_TOKEN,
+    exposure_ms_legacy,
+    resolve_exposure,
+)
 from ao_shaping.utils.cli.params import ClickGroup, option
 from ao_shaping.utils.image.target import (
+    DIFFERENTIABLE_SHAPE_CHOICES,
+    SHAPE_PARAMETER_FIELDS,
     SHAPING_OBJECTIVE_CHOICES,
     SQUARE_OBJECTIVE_CHOICES,
     TARGET_SHAPE_CHOICES,
 )
 from ao_shaping.utils.io.cli_helpers import parse_tuple
-from ao_shaping.utils.slm.bench_constants import (
-    TILT_SHIFT_SCALE as _TILT_SHIFT_SCALE_PX,
+from ao_shaping.runners.voltage_io import (
+    load_init_v as load_init_v,
+    plot_pib_debug_grid as plot_pib_debug_grid,
+    round_to_int as round_to_int,
+    save_best_voltages as save_best_voltages,
+    truncate_to_int as truncate_to_int,
 )
-from ao_shaping.utils.wavefront.matrix_utils import focal_length_from_camera_pixel
+
 
 if TYPE_CHECKING:
     from ao_shaping.optimizer.wfless.slm_gs_refine import SlmGsRefineConfig
@@ -122,11 +134,15 @@ DEFAULT_ZERNIKE_RADIUS = min(PANEL_RES) / 2.0
 #     focal_scale = lambda * f / (d_slm * p_cam)
 #
 # so recovering either one needs one quantity from outside the alignment
-# measurement. We anchor on the CCD pixel pitch, because that is a per-camera
-# datasheet constant we have confirmed out of band (2.2 um for the Daheng
-# MER2-507-23GM, recorded in drivers/AGENTS.md), whereas the lens focal length
-# is a bench ASSEMBLY choice that silently changes whenever somebody swaps
-# optics -- which is exactly the kind of value that must not be baked in.
+# measurement: the CCD pixel pitch. That pitch is now a **driver-layer,
+# model-level property** (``ao_shaping.drivers.ccd.pixel_size``), not a number
+# this module owns -- a hardcoded value here would be the second source of a
+# device constant and would silently stay 2.2 um for a different camera.
+#
+# What remains here is the **resolution entry point** (``_resolve_camera_pixel_um``):
+# ``--camera-pixel-um 0`` (the default) means "read it from the camera model"
+# and any positive value is an explicit override. The lens focal length is still
+# derived from that anchor plus the measured scale, never baked in.
 #
 # Consequence worth knowing: the GS *target side* consumes f/p_cam only
 # (slm_gs_refine._derive_target_side), so it is pinned by the measured scale and
@@ -136,16 +152,9 @@ DEFAULT_ZERNIKE_RADIUS = min(PANEL_RES) / 2.0
 # Values this replaced, and why:
 #   * camera_pixel_um = 3.31 um implied a focal scale of 5023 -- 33% below the
 #     measured 7400 -- biasing the GS target angular size by the same factor.
-#   * focal_length_m = 0.125 m is now DERIVED (see _DEFAULT_FOCAL_LENGTH_M).
-# ``_TILT_SHIFT_SCALE_PX`` is imported from ``ao_shaping.utils.slm.bench_constants``
-# (single source of truth); do not re-declare it here.
-_DEFAULT_CAMERA_PIXEL_UM = 2.2
-_DEFAULT_FOCAL_LENGTH_M = focal_length_from_camera_pixel(
-    wavelength_nm=1064.0,
-    camera_pixel_um=_DEFAULT_CAMERA_PIXEL_UM,
-    slm_pixel_um=8.0,
-    focal_scale_px=_TILT_SHIFT_SCALE_PX,
-)
+# ``TILT_SHIFT_SCALE`` (the measured focal scale) lives in
+# ``ao_shaping.utils.slm.bench_constants`` (single source of truth); do not
+# re-declare it here.
 
 # `dm-matrix` deliberately offers one DM type fewer than every other command, so its
 # `--dm-type` help stays byte-identical to its pre-asyn_micro text (see
@@ -210,19 +219,20 @@ class CameraParams:
         ),
     ] = "daheng"
     exposure_time_ms: Annotated[
-        float,
+        str,
         option(
             "--exposure-time-ms",
+            metavar="[default|auto|FLOAT]",
             help=(
-                "CCD exposure time in ms. 0 (the default) means 'no fixed value': "
-                "the camera keeps whatever it is set to, and auto-exposure "
-                "brackets it when a target brightness is available. On Daheng a "
-                "0 that reaches the driver is CLAMPED to the device minimum "
-                "(~0.02 ms), so bracket the exposure explicitly with "
-                "slm_drift_probe before trusting an unbracketed run."
+                "CCD exposure time in ms. 'default' (the default) opens the "
+                "camera without changing the exposure it already has; 'auto' "
+                "lets the session bracket it (on Daheng that starts from the "
+                "driver's own ~0.02 ms minimum, so bracket explicitly with "
+                "slm_drift_probe before trusting an unbracketed run). 0 is "
+                "rejected -- it is neither of the two."
             ),
         ),
-    ] = 0.0
+    ] = DEFAULT_EXPOSURE_TOKEN
     cam_size: Annotated[
         int, option("--cam-size", help="CCD window size in pixels.")
     ] = 300
@@ -293,7 +303,7 @@ class WfsParams:
         str, option("-r", "--wfs-res", help="WFS分辨率 (default: 1024)")
     ] = "1024"
     pupil_diameter: Annotated[
-        float, option("-p", "--pupil-diameter", help="瞳孔直径 (default: 2.7)")
+        float, option("-p", "--pupil-diameter", help="瞳面直径 (default: 2.7)")
     ] = 2.7
     pupil_center: Annotated[
         str | tuple[float, float],
@@ -301,7 +311,7 @@ class WfsParams:
             "-c",
             "--pupil-center",
             callback=parse_tuple,
-            help="瞳孔中心坐标 (default: (0,0))",
+            help="瞳面中心坐标 (default: (0,0))",
         ),
     ] = "(0,0)"
     wfs_exposure_ms: Annotated[
@@ -1159,7 +1169,7 @@ class SlmSquareParams:
         int, option("--target-brightness", help="目标最大亮度 (default: 200)")
     ] = 200
     w_uniformity: Annotated[
-        float, option("--w-uniformity", help="均匀性权重 (default: 0.4)")
+        float, option("--w-uniformity", help="均匀度权重 (default: 0.4)")
     ] = 0.4
     w_efficiency: Annotated[
         float, option("--w-efficiency", help="能量效率权重 (default: 0.6)")
@@ -1219,7 +1229,7 @@ class SlmSquareParams:
         option(
             "--basis",
             type=click.Choice(["freeform", "zernike"]),
-            help="相位参数化: zernike(默认, 与GUI一致: radius=600 + defocus(2,0) + spherical(4,0))/freeform(自由相位, 可合成方形)",
+            help="相位参数化: zernike(默认, 与GUI一致: radius=600 + defocus(2,0) + spherical(4,0))/freeform(全频随机相位, 可合成方形)",
         ),
     ] = "zernike"
     phase_grid: Annotated[
@@ -1587,7 +1597,7 @@ class WfAlgorithmParams:
     delta: Annotated[
         float | None,
         option(
-            "--delta", type=float, help="覆盖 SPGD 扰动幅度 (V); 自动调度按真实硬件标度"
+            "--delta", type=float, help="覆盖 SPGD 扰动幅度 (V); 自动调度按实验标度"
         ),
     ] = None
 
@@ -1641,7 +1651,7 @@ class WfRunnerParams:
         option(
             "--delta",
             type=float,
-            help="覆盖 SPGD 扰动幅度 (V); 自动调度按真实硬件标度, 对仿真 DM 过小",
+            help="覆盖 SPGD 扰动幅度 (V); 自动调度按实验标度, 对仿真 DM 过小",
         ),
     ] = None
     show: Annotated[
@@ -1680,7 +1690,7 @@ class PibRunnerParams:
     cam_id: Annotated[
         str,
         option("--cam-id", help="远场光斑CCD设备ID (default: Far_Cam_ID/0)"),
-    ] = cast(str, lambda: os.environ.get("FAR_CAM_ID", "0"))
+    ] = cast(str, lambda: os.environ.get("Far_Cam_ID", "0"))
     cam_type: Annotated[
         str,
         option(
@@ -1699,16 +1709,18 @@ class PibRunnerParams:
         ),
     ] = "mass"
     exposure_time_ms: Annotated[
-        float,
+        str,
         option(
             "-t",
             "--exposure-time-ms",
+            metavar="[default|auto|FLOAT]",
             help=(
-                "远场光斑CCD曝光时间 (毫秒). 0(默认)=不固定, 由设备保持/自动曝光; "
-                "Daheng 上 0 会被驱动钳到设备最小值(~0.02ms)"
+                "远场光斑CCD曝光时间 (毫秒). 'default'(默认)=不改曝光, 延用设备当前设置; "
+                "'auto'=由会话/设备自动选取 (Daheng 上从驱动最小值 ~0.02ms 起). "
+                "0 会被拒绝"
             ),
         ),
-    ] = 0.0
+    ] = DEFAULT_EXPOSURE_TOKEN
     epochs: Annotated[
         int, option("-e", "--epochs", help="优化迭代次数 (default: 4000)")
     ] = 4_000
@@ -1861,7 +1873,7 @@ class PibOpticalParams:
     """PIB 相机测量和目标区域设置。"""
 
     cam_id: Annotated[str, option("--cam-id", help="远场光斑CCD设备ID")] = cast(
-        str, lambda: os.environ.get("FAR_CAM_ID", "0")
+        str, lambda: os.environ.get("Far_Cam_ID", "0")
     )
     cam_type: Annotated[
         str,
@@ -1874,8 +1886,14 @@ class PibOpticalParams:
         option("-c", "--center", callback=parse_tuple, help="场光斑CCD中心位置"),
     ] = "mass"
     exposure_time_ms: Annotated[
-        float, option("-t", "--exposure-time-ms", help="CCD曝光时间 (毫秒)")
-    ] = 0.0
+        str,
+        option(
+            "-t",
+            "--exposure-time-ms",
+            metavar="[default|auto|FLOAT]",
+            help="CCD曝光时间 (毫秒)。'default'(默认)=不改曝光; 'auto'=自动选取",
+        ),
+    ] = DEFAULT_EXPOSURE_TOKEN
     r_bucket: Annotated[int, option("-r", "--r-bucket", help="半径桶大小")] = 0
     cam_size: Annotated[int, option("-s", "--cam-size", help="相机开窗大小")] = 200
     target_max_brightness: Annotated[
@@ -1951,15 +1969,16 @@ class PipelineRunnerParams:
     cam_id: Annotated[
         str,
         option("--cam-id", help="远场光斑CCD设备ID (default: Far_Cam_ID/0)"),
-    ] = cast(str, lambda: os.environ.get("Far_Cam_ID", 0))
+    ] = cast(str, lambda: os.environ.get("Far_Cam_ID", "0"))
     exposure_time_ms: Annotated[
-        int,
+        str,
         option(
             "-t",
             "--exposure-time-ms",
-            help="远场光斑CCD曝光时间 (毫秒) (default: 0，自动选取曝光)",
+            metavar="[default|auto|FLOAT]",
+            help="远场光斑CCD曝光时间 (毫秒) (默认 'default', 不改曝光)",
         ),
-    ] = 0
+    ] = DEFAULT_EXPOSURE_TOKEN
     cam_size: Annotated[
         int, option("-s", "--cam-size", help="相机开窗大小 (default: 160)")
     ] = 160
@@ -2005,11 +2024,17 @@ class PipelineDeviceParams:
     """串行 runner 的远场相机与变形镜设置。"""
 
     cam_id: Annotated[str, option("--cam-id", help="远场光斑CCD设备ID")] = cast(
-        str, os.environ.get("Far_Cam_ID", 0)
+        str, lambda: os.environ.get("Far_Cam_ID", "0")
     )
     exposure_time_ms: Annotated[
-        int, option("-t", "--exposure-time-ms", help="CCD曝光时间")
-    ] = 0
+        str,
+        option(
+            "-t",
+            "--exposure-time-ms",
+            metavar="[default|auto|FLOAT]",
+            help="CCD曝光时间 (毫秒)。'default'(默认)=不改曝光",
+        ),
+    ] = DEFAULT_EXPOSURE_TOKEN
     cam_size: Annotated[int, option("-s", "--cam-size", help="相机开窗大小")] = 160
     dm_unit_mask: Annotated[
         str,
@@ -2344,16 +2369,99 @@ class SlmGsRefineParams:
     """SLM GS warm-start + sensorless freeform refinement (slm-gs-refine)."""
 
     # --- objective ---------------------------------------------------------
+    target_side_mm: Annotated[
+        float,
+        option(
+            "--target-side-mm",
+            help=(
+                "Target characteristic size in MILLIMETRES on the camera sensor; "
+                "converted to camera pixels with the model's pixel pitch and "
+                "rounded (1 mm = 1000/pitch_um px). The operator unit: the target "
+                "keeps its physical size when the camera changes. 0 = auto."
+            ),
+        ),
+    ] = 0.0
     target_side: Annotated[
         int,
         option(
             "--target-side",
-            help="Target square side in camera pixels (0 = derive from pupil image).",
+            help=(
+                "Target characteristic size in camera pixels (0 = derive from the "
+                "pupil image). Mutually exclusive with --target-side-mm; use it "
+                "when an exact pixel count is the point (replays, tests)."
+            ),
         ),
     ] = 0
     side_factor: Annotated[
-        float, option("--side-factor", help="Multiplier on the target side.")
+        float,
+        option(
+            "--side-factor",
+            help=(
+                "Multiplier on the target side (applies to both the explicit "
+                "and the auto-derived size)."
+            ),
+        ),
     ] = 1.0
+    target_shape: Annotated[
+        str,
+        option(
+            "--target-shape",
+            type=click.Choice(list(TARGET_SHAPE_CHOICES)),
+            help=(
+                "Far-field target shape, used for BOTH the GS warm start and the "
+                "measured mask (PIB/CV are scored inside the shape, never inside a "
+                "box around it). --target-side is the characteristic size: square "
+                "edge / circle+pentagon+triangle+star diameter / rectangle short "
+                "side / annular outer diameter / grid+cross bounding size / "
+                "gaussian characteristic size (sigma = ratio*side); spot is the "
+                "alias of circle."
+            ),
+        ),
+    ] = "square"
+    target_aspect_ratio: Annotated[
+        float,
+        option(
+            "--target-aspect-ratio",
+            help="rectangle: long/short side ratio (long axis horizontal), >= 1.",
+        ),
+    ] = 2.0
+    target_inner_ratio: Annotated[
+        float,
+        option(
+            "--target-inner-ratio",
+            help="annular: inner/outer radius ratio, in (0, 1).",
+        ),
+    ] = 0.6
+    target_sigma_ratio: Annotated[
+        float,
+        option(
+            "--target-sigma-ratio",
+            help=(
+                "gaussian: sigma as a fraction of --target-side (0.25 matches the "
+                "GS family's own gaussian target)."
+            ),
+        ),
+    ] = 0.25
+    target_line_width: Annotated[
+        float,
+        option(
+            "--target-line-width",
+            help="grid/cross: line width as a fraction of --target-side.",
+        ),
+    ] = 0.02
+    target_grid_nx: Annotated[
+        int, option("--target-grid-nx", help="grid: number of vertical lines.")
+    ] = 5
+    target_grid_ny: Annotated[
+        int, option("--target-grid-ny", help="grid: number of horizontal lines.")
+    ] = 5
+    target_thickness: Annotated[
+        float,
+        option(
+            "--target-thickness",
+            help="cross: line width of both strokes as a fraction of --target-side.",
+        ),
+    ] = 0.05
     w_pib: Annotated[
         float, option("--w-pib", help="Composite weight on power-in-bucket.")
     ] = 0.5
@@ -2475,14 +2583,15 @@ class SlmGsRefineParams:
         option(
             "--camera-pixel-um",
             help=(
-                "CCD pixel pitch in um -- the measurement ANCHOR for the bench "
-                "model, because it is a per-camera datasheet constant (2.2um "
-                "for the Daheng MER2-507-23GM). The measured focal scale only "
-                "fixes the ratio f/p_cam, so one anchor is unavoidable; pass it "
-                "explicitly for any other camera."
+                "CCD pixel pitch in um. 0 (the default) reads it from the "
+                "camera MODEL configuration (Daheng: data/ccd_configs/ccd/"
+                "models.json; MiiCam: fixed 2.9um; sim: twin optics). An "
+                "unregistered model fails with the registration command "
+                "instead of guessing a pitch -- it sets every far-field "
+                "physical scale. A positive value overrides the model."
             ),
         ),
-    ] = _DEFAULT_CAMERA_PIXEL_UM
+    ] = 0.0
     beam_radius_px: Annotated[
         float,
         option(
@@ -2512,13 +2621,6 @@ class SlmGsRefineParams:
             help="GS far-field zero-padding factor (cost is quadratic).",
         ),
     ] = 3
-    gs_target_side_px: Annotated[
-        int,
-        option(
-            "--gs-target-side-px",
-            help="Override the bench-space target side (0 = derive).",
-        ),
-    ] = 0
 
     # --- hardware ----------------------------------------------------------
     cam_type: Annotated[
@@ -2531,8 +2633,20 @@ class SlmGsRefineParams:
     ] = "daheng"
     cam_id: Annotated[int, option("--cam-id", help="CCD device ID.")] = 0
     exposure_time_ms: Annotated[
-        float, option("--exposure-time-ms", help="CCD exposure in ms (0 = default).")
-    ] = 0.0
+        str,
+        option(
+            "--exposure-time-ms",
+            metavar="[default|auto|FLOAT]",
+            help=(
+                "CCD exposure in ms. 'default' (the default) opens the camera "
+                "without changing its exposure; 'auto' lets the run bracket it "
+                "(on Daheng that starts from the driver's own ~0.02 ms minimum, "
+                "which on this 光路 is 20-75x darker than the usable band, so "
+                "pass a measured number). slm-gs-refine additionally refuses "
+                "both tokens on Daheng."
+            ),
+        ),
+    ] = DEFAULT_EXPOSURE_TOKEN
     cam_size: Annotated[
         int, option("--cam-size", help="CCD window size in pixels.")
     ] = 300
@@ -2565,8 +2679,18 @@ class SlmGsRefineParams:
 
     # --- control -----------------------------------------------------------
     epochs: Annotated[
-        int, option("-e", "--epochs", help="SPGD refinement iterations.")
-    ] = 400
+        int,
+        option(
+            "-e",
+            "--epochs",
+            help=(
+                "SPGD refinement iterations. 0 (default) = GS only: the GS phase "
+                "is computed and sent, and NO camera is opened. >0 opens the "
+                "camera after the GS phase has been sent, measures the flat "
+                "baseline and refines."
+            ),
+        ),
+    ] = 0
     early_stop_score: Annotated[
         float,
         option("--early-stop-score", help="Stop once the composite reaches this."),
@@ -2695,7 +2819,12 @@ class SlmModelInLoopParams:
         str,
         option(
             "--target-shape",
-            type=click.Choice(["square", "rectangle", "triangle", "star", "circle"]),
+            # Single vocabulary (issue #199 P1). The model-in-loop chain scores
+            # non-square targets through differentiable_shaping.create_target_mask,
+            # so its end-to-end supported set is DIFFERENTIABLE_SHAPE_CHOICES
+            # (a documented subset view of TARGET_SHAPE_CHOICES) -- offering the
+            # full vocabulary here would accept shapes that fail later, mid-run.
+            type=click.Choice(list(DIFFERENTIABLE_SHAPE_CHOICES)),
             help="Far-field target shape; rectangle has a 2:1 width-to-height ratio.",
         ),
     ] = "square"
@@ -2844,7 +2973,7 @@ class SlmModelInLoopParams:
     # --- Step B: target synthesis with the aberration frozen ----------------
     step_b_iterations: Annotated[
         int, option("--step-b-iterations", help="Adam steps per round for Step B.")
-    ] = 600
+    ] = 150
     step_b_lr: Annotated[
         float, option("--step-b-lr", help="Adam lr on the full-pixel SLM phase.")
     ] = 0.05
@@ -2864,11 +2993,13 @@ class SlmModelInLoopParams:
         option(
             "--camera-pixel-um",
             help=(
-                "CCD pixel pitch in um -- the bench model's measurement ANCHOR, "
-                "because the measured focal scale only fixes the ratio f/p_cam."
+                "CCD pixel pitch in um. 0 (the default) reads it from the "
+                "camera MODEL configuration (the measured focal scale only "
+                "fixes the ratio f/p_cam, so one anchor is unavoidable and it "
+                "is the device's own pitch); a positive value overrides it."
             ),
         ),
-    ] = _DEFAULT_CAMERA_PIXEL_UM
+    ] = 0.0
     panel_span_px: Annotated[
         float,
         option(
@@ -2939,9 +3070,14 @@ class SlmModelInLoopParams:
         option(
             "--dtype",
             type=click.Choice(["float32", "float64"]),
-            help="Torch dtype for the forward model.",
+            help=(
+                "Torch dtype for the forward model. float32 (default) matches the "
+                "algorithm layer and is all the panel can express: the phase is "
+                "quantised to the 10-bit gray map, and float32 reproduces float64's "
+                "gray map byte for byte."
+            ),
         ),
-    ] = "float64"
+    ] = "float32"
     n_calibration_probes: Annotated[
         int,
         option(
@@ -2967,6 +3103,93 @@ class SlmModelInLoopParams:
             help="Measured sweep geometry JSON for this optical setup.",
         ),
     ] = None
+    error_params: Annotated[
+        str | None,
+        option(
+            "--error-params",
+            help=(
+                "Calibration JSON with the forward model's error terms (the SLM's "
+                "LUT nonlinearity gamma above all). Accepts a twin fit result or a "
+                "plain ModelErrorTerms dictionary. Without it the model assumes "
+                "'command phase = actual phase', which the measured gamma (2.07 on "
+                "this bench) contradicts."
+            ),
+        ),
+    ] = None
+
+    # --- self-calibration (GRAPHYCS-style) -----------------------------------
+    fourier_weight: Annotated[
+        float,
+        option(
+            "--fourier-weight",
+            help=(
+                "Weight of the Fourier-domain L1 term in Step A's loss. 0 (the "
+                "default) keeps the term off and the fit bit-for-bit unchanged. "
+                "The paper uses 7e-4 (simulation) / 5e-4 / 1e-3 and reports the "
+                "result to be insensitive to it over 1e-5..1e-3."
+            ),
+        ),
+    ] = 0.0
+    loss_kind: Annotated[
+        str,
+        option(
+            "--loss-kind",
+            type=click.Choice(["mse", "l1"]),
+            help=(
+                "Image-domain loss of Step A: 'mse' (the historical "
+                "peak-normalised MSE) or 'l1' (the paper's choice)."
+            ),
+        ),
+    ] = "mse"
+    selfcal_affine: Annotated[
+        bool,
+        option(
+            "--selfcal-affine",
+            is_flag=True,
+            help=(
+                "Fit the pupil-plane affine self-calibration (6 scalars: amp_x, "
+                "amp_y, off_x, off_y, rot, grid) inside Step A."
+            ),
+        ),
+    ] = False
+    selfcal_travel: Annotated[
+        bool,
+        option(
+            "--selfcal-travel",
+            is_flag=True,
+            help=(
+                "Fit the per-mode-family travel scale (7 scalars) inside Step A. "
+                "It scales the command phase only, never the aberration."
+            ),
+        ),
+    ] = False
+    selfcal_lr: Annotated[
+        float,
+        option(
+            "--selfcal-lr",
+            help="Adam learning rate of the self-calibration parameters.",
+        ),
+    ] = 1e-3
+    selfcal_theta_step_max: Annotated[
+        float,
+        option(
+            "--selfcal-theta-step-max",
+            help=(
+                "Per-round trust region on the pupil affine (per parameter). A "
+                "round that exceeds it is rejected. 0 disables the guard."
+            ),
+        ),
+    ] = 0.02
+    selfcal_gamma_step_max: Annotated[
+        float,
+        option(
+            "--selfcal-gamma-step-max",
+            help=(
+                "Per-round trust region on the travel scale (per family). A round "
+                "that exceeds it is rejected. 0 disables the guard."
+            ),
+        ),
+    ] = 0.05
 
     # --- coupling guards ----------------------------------------------------
     trust_region_c_l2: Annotated[
@@ -3032,12 +3255,23 @@ class SlmModelInLoopParams:
     ] = "daheng"
     cam_id: Annotated[int, option("--cam-id", help="CCD device ID.")] = 0
     exposure_time_ms: Annotated[
-        float,
+        str,
         option(
             "--exposure-time-ms",
-            help="Initial CCD exposure in ms (0 = 0.02 for Daheng).",
+            metavar="[auto|default|FLOAT]",
+            help=(
+                "Initial CCD exposure in ms. 'default' changes nothing; 'auto' "
+                "probes the exposure ceiling. NOTE: the default here is 'auto', "
+                "NOT 'default', because this value is forwarded verbatim to the "
+                "panel-scan preflight, where 'auto' means 'probe the ceiling' "
+                "and 'default' means 'use the camera's own setting' -- on Daheng "
+                "that is ~0.02 ms, which puts the preflight flat reference on "
+                "the noise floor and trips the flat-drift gate (observed "
+                "2026-10-19). Pass a measured number on this 光路, whose usable "
+                "band is 0.4-1.5 ms. 0 is not a synonym for either token."
+            ),
         ),
-    ] = 0.0
+    ] = AUTO_EXPOSURE_TOKEN
     max_exposure_ms: Annotated[
         float,
         option(
@@ -3119,11 +3353,18 @@ class GsRefineSaveResult:
 
 @dataclass
 class ModelInLoopSaveResult:
-    """``save_model_in_loop_results`` 的落盘产物路径。"""
+    """``save_model_in_loop_results`` 的落盘产物路径。
+
+    ``phase_file`` 是最终采纳下发相位（``best_phase.npy``）—— 对比择优被拒时它是
+    全零的平场相位。``shaped_phase_file`` 是 Step B 实际下发的那条整形相位
+    （``split == "shaped"`` 的最后一条探针，``shaped_phase.npy``）；只有当 probe
+    records 里真有形状化探针时才写盘，否则为 ``None``。
+    """
 
     save_dir: Path
     csv_file: Path
     phase_file: Path | None
+    shaped_phase_file: Path | None
     geometry_file: Path | None
     image_file: Path | None
     recorder_png: Path
@@ -3145,6 +3386,135 @@ def parse_point(raw: str | None) -> tuple[int, int]:
     return int(parts[0]), int(parts[1])
 
 
+def _shape_knob_defaults() -> dict[str, Any]:
+    """Default value of every per-shape knob on :class:`SlmGsRefineParams`.
+
+    Derived from the dataclass itself (never a second literal table) so the
+    "is this knob at its default?" test in
+    :func:`_reject_irrelevant_shape_knobs` cannot drift from the declared
+    defaults.
+    """
+    by_name = {f.name: f for f in fields(SlmGsRefineParams)}
+    defaults: dict[str, Any] = {}
+    for knob in {name for names in SHAPE_PARAMETER_FIELDS.values() for name in names}:
+        default = by_name[knob].default
+        if default is MISSING:
+            raise RuntimeError(f"{knob} has no dataclass default")
+        defaults[knob] = default
+    return defaults
+
+
+def _reject_irrelevant_shape_knobs(params: SlmGsRefineParams) -> None:
+    """Refuse shape knobs the chosen shape does not read.
+
+    ``--target-shape circle --target-grid-nx 3`` parses happily and then does
+    nothing with the grid: the option exists for every shape because one params
+    dataclass holds them all.  Silently ignoring a flag the operator typed is
+    how a run gets reported against a setting that never applied, so this raises
+    instead, naming the shape and the knobs it *does* read.
+
+    Assumption: ``@with_params`` cannot tell "the user typed the default" from
+    "the user typed nothing", so a knob counts as **set** when it differs from
+    its dataclass default.  Passing a non-default value for a shape that does
+    not read it is therefore an error even if the caller meant it harmlessly.
+
+    Raises:
+        ValueError: If a knob outside
+            :data:`~ao_shaping.utils.image.target.shapes.SHAPE_PARAMETER_FIELDS`
+            ``[params.target_shape]`` is not at its default.
+    """
+    relevant = SHAPE_PARAMETER_FIELDS.get(params.target_shape)
+    if relevant is None:
+        # The shape itself is rejected by the config's own validation, which
+        # owns that message; do not duplicate the vocabulary here.
+        return
+    defaults = _shape_knob_defaults()
+    stray = [
+        f"{knob}={getattr(params, knob)!r} (default {defaults[knob]!r})"
+        for knob, default in defaults.items()
+        if knob not in relevant and getattr(params, knob) != default
+    ]
+    if not stray:
+        return
+    reads = (
+        ", ".join(relevant)
+        if relevant
+        else "no shape-specific knob (target_side only)"
+    )
+    raise ValueError(
+        f"target_shape={params.target_shape!r} does not read "
+        f"{', '.join(sorted(stray))}; it reads {reads}. Drop the flag or pick a "
+        "shape that uses it."
+    )
+
+
+def _camera_pixel_um_source(cam_type: str, cam_id: int, value: float) -> str:
+    """Describe where ``value`` came from — **for the log only, it resolves nothing**.
+
+    Kept separate from :func:`_resolve_camera_pixel_um` so the resolution order
+    stays the driver's (``drivers.ccd.pixel_size``) and this function only names
+    the outcome. It re-enumerates the Daheng device list to print the model
+    name; that is a device *enumeration* (no camera is opened), and only the
+    ``daheng`` branch pays for it.
+    """
+    name = str(cam_type or "").strip().lower()
+    if name == "sim":
+        return "derived: sim twin"
+    if name == "miicam":
+        return f"derived: miicam {value:g}um"
+    if name == "daheng":
+        from ao_shaping.drivers.ccd.pixel_size import probe_daheng_models
+
+        models = probe_daheng_models()
+        model = models[int(cam_id)] if 0 <= int(cam_id) < len(models) else "?"
+        return f"derived: models.json {model}"
+    return f"derived: {name or 'unknown backend'}"
+
+
+def _resolve_camera_pixel_um(params: Any) -> tuple[float, str]:
+    """Resolve ``--camera-pixel-um`` into ``(value, provenance)``.
+
+    The **only** params -> pixel-size resolution for both shaping commands (the
+    GS-refine and model-in-loop builders call this one function). ``0`` means
+    "the camera model knows it": the driver layer maps the backend to a real
+    pitch (Daheng: enumerate the model, then ``models.json``; MiiCam: fixed
+    2.9 um; sim: the twin optics). A positive value is the operator's override
+    and is passed through untouched.
+
+    Resolution here is **non-strict**: this runs while the config is being built,
+    so a bench-less machine must not fail on it. When nothing can be resolved the
+    provenance is ``"unresolved"`` and the optimiser refuses the 0 at session
+    start (``require_camera_pixel_um``), where the camera is open and the error
+    can name the registration command.
+
+    Args:
+        params: A params dataclass carrying ``camera_pixel_um``, ``cam_type``
+            and ``cam_id``.
+
+    Returns:
+        ``(pitch_um, source)`` where ``source`` is ``"input"`` for an override,
+        a ``"derived: ..."`` phrase naming the backend (and model) for a read, or
+        ``"unresolved"`` when the model configuration cannot answer yet.
+    """
+    value = float(params.camera_pixel_um)
+    if value > 0:
+        return value, "input"
+
+    from ao_shaping.drivers.ccd.pixel_size import camera_pixel_size_um_for
+
+    # Non-strict: this runs while the config is being *built* (and the banner is
+    # about to be printed), which on a bench-less machine must not raise. The
+    # unresolved state is carried into the config, and the session refuses it --
+    # naming the registration command -- once the camera is open (or from the
+    # model configuration if that already knows the answer).
+    resolved = camera_pixel_size_um_for(
+        params.cam_type, int(params.cam_id), strict=False
+    )
+    if resolved <= 0.0:
+        return 0.0, "unresolved"
+    return resolved, _camera_pixel_um_source(params.cam_type, params.cam_id, resolved)
+
+
 def build_gs_refine_config(
     params: SlmGsRefineParams,
     *,
@@ -3152,16 +3522,35 @@ def build_gs_refine_config(
 ) -> SlmGsRefineConfig:
     """Build the ``SlmGsRefineConfig`` for a GS-refine run.
 
-    Verbatim field mapping from ``runners/slm/gs_refine_runner.py``.
+    The **only** params -> config mapping for ``slm-gs-refine``: the CLI runner,
+    ``save_gs_refine_results`` and the GUI adapter all go through it, so the
+    banner, the saved debug payload and the optimiser cannot disagree about what
+    a run used.
+
+    Raises:
+        ValueError: If a shape knob is set for a shape that does not read it (see
+            :func:`_reject_irrelevant_shape_knobs`).
     """
     from ao_shaping.optimizer.wfless.slm_gs_refine import SlmGsRefineConfig
+
+    _reject_irrelevant_shape_knobs(params)
+    camera_pixel_um, camera_pixel_um_source = _resolve_camera_pixel_um(params)
 
     return SlmGsRefineConfig(
         epochs=params.epochs,
         seed=params.seed,
         early_stop_score=params.early_stop_score,
         target_side=params.target_side,
+        target_side_mm=params.target_side_mm,
         side_factor=params.side_factor,
+        target_shape=params.target_shape,
+        target_aspect_ratio=params.target_aspect_ratio,
+        target_inner_ratio=params.target_inner_ratio,
+        target_sigma_ratio=params.target_sigma_ratio,
+        target_line_width=params.target_line_width,
+        target_grid_nx=params.target_grid_nx,
+        target_grid_ny=params.target_grid_ny,
+        target_thickness=params.target_thickness,
         w_pib=params.w_pib,
         w_unif=params.w_unif,
         exclude_zero_order_for_cv=params.exclude_zero_order_for_cv,
@@ -3180,16 +3569,23 @@ def build_gs_refine_config(
         gs_beta=params.gs_beta,
         gs_hio_fraction=params.gs_hio_fraction,
         panel_pixel_um=params.panel_pixel_um,
-        camera_pixel_um=params.camera_pixel_um,
+        camera_pixel_um=camera_pixel_um,
+        camera_pixel_um_source=camera_pixel_um_source,
         beam_radius_px=params.beam_radius_px,
         pupil_center=parse_point(params.pupil_center) if params.pupil_center else None,
         confirm_best=params.confirm_best,
         focal_length_m=params.focal_length_m,
         far_field_padding=params.far_field_padding,
-        gs_target_side_px=params.gs_target_side_px,
         cam_type=params.cam_type,
         cam_id=params.cam_id,
-        exposure_time_ms=params.exposure_time_ms,
+        # CLI token -> config float. This is the ONLY translation point for
+        # slm-gs-refine: 'auto' collapses onto the 0.0 the config (and the
+        # Daheng driver behind it) has always read as "no fixed value".
+        exposure_time_ms=exposure_ms_legacy(
+            resolve_exposure(
+                params.exposure_time_ms, param_hint="--exposure-time-ms"
+            )
+        ),
         cam_size=params.cam_size,
         slm_number=params.slm_number,
         slm_wavelength=params.slm_wavelength,
@@ -3277,7 +3673,7 @@ def describe_bench_geometry(path: str | Path | None) -> str:
     )
 
     if path is None or str(path).strip() == "":
-        return "未指定几何文件: 真机会退回已废弃的 speckle 标定"
+        return "未指定几何文件: 实验系统会退回已废弃的 speckle 标定"
     try:
         geometry = load_bench_geometry(path)
     except (OSError, ValueError, TypeError) as error:
@@ -3316,6 +3712,8 @@ def build_model_in_loop_config(
     """
     from ao_shaping.optimizer.wfless.slm_model_in_loop import SlmModelInLoopConfig
 
+    camera_pixel_um, camera_pixel_um_source = _resolve_camera_pixel_um(params)
+
     return SlmModelInLoopConfig(
         show=params.show,
         n_rounds=params.n_rounds,
@@ -3344,7 +3742,8 @@ def build_model_in_loop_config(
         region=params.region,
         wavelength_nm=params.wavelength_nm,
         slm_pixel_um=params.slm_pixel_um,
-        camera_pixel_um=params.camera_pixel_um,
+        camera_pixel_um=camera_pixel_um,
+        camera_pixel_um_source=camera_pixel_um_source,
         panel_span_px=params.panel_span_px,
         pupil_center=parse_point(params.pupil_center),
         far_field_padding=params.far_field_padding,
@@ -3354,6 +3753,14 @@ def build_model_in_loop_config(
         n_calibration_probes=params.n_calibration_probes,
         min_geometry_correlation=params.min_geometry_correlation,
         geometry_file=params.geometry_file,
+        error_params=params.error_params,
+        fourier_weight=params.fourier_weight,
+        loss_kind=params.loss_kind,
+        selfcal_affine=params.selfcal_affine,
+        selfcal_travel=params.selfcal_travel,
+        selfcal_lr=params.selfcal_lr,
+        selfcal_theta_step_max=params.selfcal_theta_step_max,
+        selfcal_gamma_step_max=params.selfcal_gamma_step_max,
         trust_region_c_l2=params.trust_region_c_l2,
         acceptance_loss_delta=params.acceptance_loss_delta,
         acceptance_score_eps=params.acceptance_score_eps,
@@ -3364,7 +3771,13 @@ def build_model_in_loop_config(
         max_probe_count=params.max_probe_count,
         cam_type=params.cam_type,
         cam_id=params.cam_id,
-        exposure_time_ms=params.exposure_time_ms,
+        # CLI token -> config float; see build_gs_refine_config for why this
+        # collapse lives here and nowhere else.
+        exposure_time_ms=exposure_ms_legacy(
+            resolve_exposure(
+                params.exposure_time_ms, param_hint="--exposure-time-ms"
+            )
+        ),
         max_exposure_ms=params.max_exposure_ms,
         cam_size=params.cam_size,
         slm_number=params.slm_number,
@@ -3387,11 +3800,21 @@ def save_gs_refine_results(
     *,
     root_dir: Path,
     debug: bool,
+    config: SlmGsRefineConfig | None = None,
 ) -> GsRefineSaveResult:
     """Persist a GS-refine run's recorder and debug artefacts.
 
     Extracted verbatim from ``runners/slm/gs_refine_runner.py`` so the GUI
     adapter reuses the same disk layout without duplicating the CLI runner.
+
+    Args:
+        recorder: The finished run's recorder.
+        params: The CLI params (``save_best_image`` is read from here).
+        root_dir: Run-output root.
+        debug: Whether to write the debug artefacts.
+        config: The config the run actually used. Passing it keeps the saved
+            ``debug_payload`` identical to what was executed; when omitted (older
+            callers, the GUI adapter) the config is rebuilt from ``params``.
     """
     from ao_shaping.display.frames import save_best_image
     from ao_shaping.utils.io.file import (
@@ -3401,7 +3824,8 @@ def save_gs_refine_results(
         save_recorder_debug_artifacts,
     )
 
-    config = build_gs_refine_config(params, debug=debug)
+    if config is None:
+        config = build_gs_refine_config(params, debug=debug)
 
     save_dir = debug_run_dir(root_dir, "slm_gs_refine")
     csv_file = save_dir / f"slm_gs_refine_{gen_date_str()}.csv"
@@ -3453,13 +3877,19 @@ def save_gs_refine_results(
                 "shape_iou",
                 "exposure_ms_readback",
                 "target_side",
+                "mask_area_frac",
                 "lr",
                 "pos",
                 "neg",
                 "cy",
                 "cx",
             ),
-            text_keys=("timestamp_utc", "pos_timestamp_utc", "neg_timestamp_utc"),
+            text_keys=(
+                "timestamp_utc",
+                "pos_timestamp_utc",
+                "neg_timestamp_utc",
+                "target_shape",
+            ),
             img_keys=(
                 "_img",
                 "_phase",
@@ -3510,32 +3940,53 @@ def save_model_in_loop_config(config: SlmModelInLoopConfig, save_dir: Path) -> P
         for field in fields(config)
         if field.name != "callback"
     }
+    # The error terms are a dataclass; ``default=str`` would file them away as
+    # their repr, which cannot be read back. Their dictionary form is what
+    # ``--error-params`` accepts, so the run config stays loadable.
+    terms = run_config.get("error_terms")
+    if terms is not None and hasattr(terms, "to_dict"):
+        run_config["error_terms"] = terms.to_dict()
     path.write_text(json.dumps(run_config, indent=2, default=str), encoding="utf-8")
     return path
 
 
-def save_model_in_loop_results(
-    result: ModelInLoopResult,
-    params: SlmModelInLoopParams,
-    *,
-    root_dir: Path,
-    debug: bool,
-    save_dir: Path | None = None,
-) -> ModelInLoopSaveResult:
-    """Persist a model-in-loop run's recorder and debug artefacts.
+def _model_in_loop_json_payload(result: ModelInLoopResult) -> dict[str, Any]:
+    """Build the JSON sidecar of a model-in-loop run.
 
-    Extracted verbatim from ``runners/slm/model_in_loop_runner.py`` so the GUI
-    adapter reuses the same disk layout without duplicating the CLI runner.
+    The status and the config are always there. The **self-calibration
+    trajectory** is added only when that feature actually ran, so a run with
+    the self-calibration off keeps exactly the payload it had.
+
+    Args:
+        result: The run's result.
+
+    Returns:
+        A JSON-serialisable dictionary.
     """
-    import json
+    payload: dict[str, Any] = {
+        "status": result.status,
+        "config": str(result.config),
+    }
+    trajectory = [
+        {
+            "round": row.get("round"),
+            "affine": row.get("selfcal_affine"),
+            "travel": row.get("selfcal_travel"),
+            "theta_step": row.get("selfcal_theta_step"),
+            "gamma_step": row.get("selfcal_gamma_step"),
+            "violated": row.get("selfcal_violated"),
+        }
+        for row in result.recorder.history
+        if row.get("selfcal_violated") is not None
+    ]
+    if trajectory:
+        payload["selfcal"] = trajectory
+    return payload
 
-    from ao_shaping.display.frames import save_best_image
-    from ao_shaping.utils.io.file import (
-        debug_run_dir,
-        gen_date_str,
-        save_recorder_debug_artifacts,
-    )
 
+
+def _smil_prepare_outputs(debug_run_dir, gen_date_str, result, root_dir, save_dir):
+# Save dir + csv + config persistence lifted verbatim
     save_dir = (
         save_dir
         if save_dir is not None
@@ -3546,11 +3997,18 @@ def save_model_in_loop_results(
     result.recorder.save_dataframe(csv_file)
 
     save_model_in_loop_config(result.config, save_dir)
+    return csv_file, save_dir
 
-    if result.fitted_coefficients is not None:
-        np.save(save_dir / "fitted_coefficients.npy", result.fitted_coefficients)
-    if result.source_amplitude is not None:
-        np.save(save_dir / "source_amplitude.npy", result.source_amplitude)
+
+
+
+def _smil_save_error_terms(debug, json, result, save_dir):
+# Error-term and probe-debug persistence lifted verbatim
+    error_terms = getattr(result.config, "error_terms", None)
+    if error_terms is not None:
+        from ao_shaping.utils.wavefront.model_error_terms import save_error_terms
+
+        save_error_terms(error_terms, save_dir / "model_error_terms.json")
 
     if debug and result.probe_records:
         probes_dir = save_dir / "probes"
@@ -3584,38 +4042,13 @@ def save_model_in_loop_results(
         (probes_dir / "manifest.json").write_text(
             json.dumps(manifest, indent=2), encoding="utf-8"
         )
+    return 
 
-    phase_file = None
-    best_phase = result.best_phase
-    if best_phase is not None:
-        phase_file = save_dir / "best_phase.npy"
-        np.save(phase_file, np.asarray(best_phase, dtype=np.float64))
-    blaze_params = getattr(result, "blaze_params", None)
-    if best_phase is not None and blaze_params is not None:
-        from ao_shaping.tools.kernels.bench_kernels import phase_to_panel
-        from ao_shaping.utils.wavefront.zero_order_overlay import apply_zero_order_overlay
 
-        panel_phase = phase_to_panel(
-            np.asarray(best_phase, dtype=np.float64),
-            int(round(result.config.panel_span_px / 2)), result.config.pupil_center,
-        )
-        np.save(
-            save_dir / "best_panel_phase_with_blaze.npy",
-            apply_zero_order_overlay(panel_phase, blaze_params),
-        )
-        from dataclasses import asdict
 
-        choice = getattr(result, "blaze_choice", None)
-        (save_dir / "blaze_choice.json").write_text(
-            json.dumps(
-                asdict(choice) if choice is not None else {
-                    "period_px": blaze_params.blaze_period_px,
-                    "direction": blaze_params.blaze_direction,
-                },
-                indent=2,
-            ), encoding="utf-8",
-        )
 
+def _smil_save_artifacts(json, params, result, save_best_image, save_dir):
+# Geometry image and recorder debug artifacts lifted verbatim
     geometry_file = None
     if result.geometry is not None:
         geometry_file = save_dir / "bench_geometry.json"
@@ -3647,6 +4080,92 @@ def save_model_in_loop_results(
             title=f"slm-model-in-loop best: score={result.best_score:.4f} (flat {result.flat_score:.4f})",
             hide_axes=True,
         )
+    return geometry_file, image_file
+
+
+
+def save_model_in_loop_results(
+    result: ModelInLoopResult,
+    params: SlmModelInLoopParams,
+    *,
+    root_dir: Path,
+    debug: bool,
+    save_dir: Path | None = None,
+) -> ModelInLoopSaveResult:
+    """Persist a model-in-loop run's recorder and debug artefacts.
+
+    Extracted verbatim from ``runners/slm/model_in_loop_runner.py`` so the GUI
+    adapter reuses the same disk layout without duplicating the CLI runner.
+    """
+    import json
+
+    from ao_shaping.display.frames import save_best_image
+    from ao_shaping.utils.io.file import (
+        debug_run_dir,
+        gen_date_str,
+        save_recorder_debug_artifacts,
+    )
+
+    csv_file, save_dir = _smil_prepare_outputs(debug_run_dir, gen_date_str, result, root_dir, save_dir)
+
+    if result.fitted_coefficients is not None:
+        np.save(save_dir / "fitted_coefficients.npy", result.fitted_coefficients)
+    if result.source_amplitude is not None:
+        np.save(save_dir / "source_amplitude.npy", result.source_amplitude)
+
+    # The error terms the run actually used, so the next run can reuse them
+    # (``--error-params <this file>``). Written even when they are the ideal
+    # system's zeros, because "the model was ideal" is itself a fact worth
+    # having on disk next to the run it belongs to.
+    _smil_save_error_terms(debug, json, result, save_dir)
+
+    phase_file = None
+    best_phase = result.best_phase
+    if best_phase is not None:
+        phase_file = save_dir / "best_phase.npy"
+        np.save(phase_file, np.asarray(best_phase, dtype=np.float64))
+
+    # The phase actually written to the SLM during Step B (split == "shaped"),
+    # the LAST such dropped probe. best_phase.npy is the phase finally ADOPTED
+    # (rolls back to a flat zero field when bake-off fails), which is NOT the
+    # shaping phase that was really uploaded. The two differ exactly when
+    # bake_off_rejected.  Only written when a shaped probe with a phase exists —
+    # never fabricate an empty file.
+    shaped_phase_file = None
+    shaped_phase = None
+    for record in result.probe_records:
+        if record.get("split") == "shaped" and record.get("phase") is not None:
+            shaped_phase = record["phase"]
+    if shaped_phase is not None:
+        shaped_phase_file = save_dir / "shaped_phase.npy"
+        np.save(shaped_phase_file, np.asarray(shaped_phase, dtype=np.float64))
+    blaze_params = getattr(result, "blaze_params", None)
+    if best_phase is not None and blaze_params is not None:
+        from ao_shaping.tools.kernels.bench_kernels import phase_to_panel
+        from ao_shaping.utils.wavefront.zero_order_overlay import apply_zero_order_overlay
+
+        panel_phase = phase_to_panel(
+            np.asarray(best_phase, dtype=np.float64),
+            int(round(result.config.panel_span_px / 2)), result.config.pupil_center,
+        )
+        np.save(
+            save_dir / "best_panel_phase_with_blaze.npy",
+            apply_zero_order_overlay(panel_phase, blaze_params),
+        )
+        from dataclasses import asdict
+
+        choice = getattr(result, "blaze_choice", None)
+        (save_dir / "blaze_choice.json").write_text(
+            json.dumps(
+                asdict(choice) if choice is not None else {
+                    "period_px": blaze_params.blaze_period_px,
+                    "direction": blaze_params.blaze_direction,
+                },
+                indent=2,
+            ), encoding="utf-8",
+        )
+
+    geometry_file, image_file = _smil_save_artifacts(json, params, result, save_best_image, save_dir)
 
     recorder_png = save_recorder_debug_artifacts(
         result.recorder,
@@ -3675,12 +4194,21 @@ def save_model_in_loop_results(
             "n_calibration_probes",
             "holdout_correlation",
             "exposure_ms",
+            "selfcal_theta_step",
+            "selfcal_gamma_step",
+            "selfcal_violated",
         ),
         img_keys=("_img",),
+        d1_keys=("_c",),
         text_keys=("timestamp_utc",),
-        object_keys=("step_a_trace", "step_b_trace"),
+        object_keys=(
+            "step_a_trace",
+            "step_b_trace",
+            "selfcal_affine",
+            "selfcal_travel",
+        ),
         output_dir=save_dir,
-        json_payload={"status": result.status, "config": str(result.config)},
+        json_payload=_model_in_loop_json_payload(result),
         title="slm-model-in-loop",
     )
 
@@ -3688,7 +4216,9 @@ def save_model_in_loop_results(
         save_dir=save_dir,
         csv_file=csv_file,
         phase_file=phase_file,
+        shaped_phase_file=shaped_phase_file,
         geometry_file=geometry_file,
         image_file=image_file,
         recorder_png=recorder_png,
     )
+

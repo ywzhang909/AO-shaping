@@ -5,19 +5,56 @@ Part of the :mod:`ao_shaping.utils.image.target` package (split by type).
 
 from __future__ import annotations
 
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 import numpy as np
 
 from loguru import logger
 
-from ao_shaping.utils.image.target.patterns import create_target_shape
-# One Gaussian kernel for the whole utils layer (R-65/#87): this module used to carry
-# its own copy to stay scipy-free, which the dependency-free leaf already guarantees.
-from ao_shaping.utils.math.convolution import gaussian_kernel_1d as _loggrad_kernel
+from ao_shaping.utils.image.exposure_fusion import _gaussian_kernel_1d
+from ao_shaping.utils.image.ranks import NDIM_SINGLE_CHANNEL
+from ao_shaping.utils.image.target.patterns import TargetShape, create_target_shape
 
+__all__ = [
+    "DIFFERENTIABLE_SHAPE_CHOICES",
+    "LOGGRAD_EPS",
+    "LOGGRAD_SIGMA",
+    "POLYGON_SHAPE_CHOICES",
+    "SHAPE_STAGE_WEIGHTS",
+    "TARGET_SHAPE_CHOICES",
+    "TargetShape",
+    "log_gradient_difference_from_fields",
+    "log_gradient_difference_metric",
+    "log_gradient_field",
+    "pearson_shape_metric",
+    "rmse_out_metric",
+    "rmse_shape_metric",
+    "rms_pib_terms",
+    "roi_energy_loss",
+    "roi_pib_metric",
+    "shape_metric",
+    "shape_stage",
+    "shape_stage_from_energy",
+    "shape_tile_coverage",
+    "spot_waist_sigma",
+    "target_shape_roi",
+]
 
-TARGET_SHAPE_CHOICES = (
+#: Every target shape the closed-loop chain accepts -- the **single vocabulary**
+#: (issue #199 P1). It mirrors :data:`ao_shaping.utils.image.target.patterns.
+#: TargetShape` one-for-one (the rasteriser's full support set), so any name here
+#: is guaranteed to rasterise. Domain subsets are *views* of this tuple, never
+#: private copies:
+#:
+#: * :data:`POLYGON_SHAPE_CHOICES` -- the polygon family of the physical-forward
+#:   transfer tooling (seed captures / blur calibration / capability reports);
+#: * :data:`DIFFERENTIABLE_SHAPE_CHOICES` -- the shapes
+#:   :func:`ao_shaping.algorithm.signal_processing.differentiable_shaping.
+#:   create_target_mask` maps onto its geometry kwargs.
+#:
+#: ``"spot"`` is the documented alias of ``"circle"`` (focused disk); it stays in
+#: the vocabulary because the differentiable family has always accepted it.
+TARGET_SHAPE_CHOICES: tuple[str, ...] = (
     "circle",
     "square",
     "rectangle",
@@ -26,19 +63,44 @@ TARGET_SHAPE_CHOICES = (
     "cross",
     "gaussian",
     "pentagon",
+    "triangle",
+    "star",
+    "spot",
 )
 
+#: Polygon family accepted by the physical-forward transfer tooling. Subset view
+#: of :data:`TARGET_SHAPE_CHOICES` (order preserved); the single source for
+#: ``utils.image.target.masks`` / transfer CLI choices / blur calibration.
+POLYGON_SHAPE_CHOICES: tuple[str, ...] = tuple(
+    s for s in TARGET_SHAPE_CHOICES if s in {"square", "rectangle", "triangle", "star"}
+)
 
-TargetShape = Literal[
-    "gaussian",
-    "circle",
-    "square",
-    "annular",
-    "grid",
-    "cross",
-    "rectangle",
-    "pentagon",
-]
+#: Shapes accepted by ``differentiable_shaping.create_target_mask`` (its
+#: parameter mapping only covers these). Subset view of
+#: :data:`TARGET_SHAPE_CHOICES`; also the end-to-end supported set of the
+#: model-in-loop chain (``slm_model_in_loop`` scores non-square targets through
+#: that factory).
+DIFFERENTIABLE_SHAPE_CHOICES: tuple[str, ...] = tuple(
+    s
+    for s in TARGET_SHAPE_CHOICES
+    if s in {"square", "rectangle", "triangle", "star", "circle", "gaussian", "spot"}
+)
+
+#: The polygon family **plus the uniform disc** -- the shape set the
+#: physical-forward transfer tooling can seed and validate (transfer CLI
+#: choices, the shape-general non-GS back-projection seed). Subset view of
+#: :data:`TARGET_SHAPE_CHOICES` (order preserved). The disc is not a polygon,
+#: so it is not in :data:`POLYGON_SHAPE_CHOICES`; it is a target raster
+#: (``create_target_shape``) rather than a polygon mask (``target.masks``),
+#: which is why the mask family stays polygon-only.
+TRANSFER_SHAPE_CHOICES: tuple[str, ...] = tuple(
+    s for s in TARGET_SHAPE_CHOICES if s in {"square", "rectangle", "triangle", "star", "circle"}
+)
+
+# The views above must never drift out of the canonical vocabulary.
+assert set(POLYGON_SHAPE_CHOICES) <= set(TARGET_SHAPE_CHOICES)
+assert set(DIFFERENTIABLE_SHAPE_CHOICES) <= set(TARGET_SHAPE_CHOICES)
+assert set(TRANSFER_SHAPE_CHOICES) <= set(TARGET_SHAPE_CHOICES)
 
 
 def target_shape_roi(
@@ -94,7 +156,17 @@ def target_shape_roi(
     if shape in {"square", "rectangle"}:
         kwargs["side"] = template_h
         kwargs["aspect_ratio"] = aspect_ratio
-    elif shape in {"circle", "annular", "gaussian", "pentagon"}:
+    elif shape in {
+        "circle",
+        "spot",
+        "annular",
+        "gaussian",
+        "pentagon",
+        "triangle",
+        "star",
+    }:
+        # ``spot`` is the documented alias of ``circle``; ``triangle`` / ``star``
+        # take their circumradius from ``size`` exactly like ``pentagon``.
         kwargs["radius_ratio"] = 1.0
     if shape == "annular":
         kwargs["outer_radius"] = template_h / 2.0
@@ -139,7 +211,7 @@ def spot_waist_sigma(
     a target box of ``2 * w0`` is the waist diameter.
     """
     frame = np.asarray(img, dtype=np.float64)
-    if frame.ndim != 2:
+    if frame.ndim != NDIM_SINGLE_CHANNEL:
         raise ValueError(f"img must be 2D, got {frame.ndim}D")
     peak = float(frame.max())
     if not np.isfinite(peak) or peak <= 0.0:
@@ -196,7 +268,7 @@ def roi_pib_metric(
       "put as much light as possible into the target" objective.
     """
     frame = np.asarray(img, dtype=np.float64)
-    if frame.ndim != 2:
+    if frame.ndim != NDIM_SINGLE_CHANNEL:
         raise ValueError(f"img must be 2D, got {frame.ndim}D")
     height, width = frame.shape
     roi = target_shape_roi(
@@ -234,7 +306,7 @@ def rms_pib_terms(
     (see :func:`_update_dynamic_weights`).
     """
     frame = np.asarray(img, dtype=np.float64)
-    if frame.ndim != 2:
+    if frame.ndim != NDIM_SINGLE_CHANNEL:
         raise ValueError(f"img must be 2D, got {frame.ndim}D")
     height, width = frame.shape
     size = float(target_size) if target_size is not None else float(min(height, width))
@@ -285,7 +357,7 @@ def rmse_shape_metric(
     returns a strong penalty ``(1e3, 0.0)`` so the search never adopts it.
     """
     frame = np.asarray(img, dtype=np.float64)
-    if frame.ndim != 2:
+    if frame.ndim != NDIM_SINGLE_CHANNEL:
         raise ValueError(f"img must be 2D, got {frame.ndim}D")
     height, width = frame.shape
     roi = target_shape_roi(
@@ -373,7 +445,7 @@ def pearson_shape_metric(
     adopts it.
     """
     frame = np.asarray(img, dtype=np.float64)
-    if frame.ndim != 2:
+    if frame.ndim != NDIM_SINGLE_CHANNEL:
         raise ValueError(f"img must be 2D, got {frame.ndim}D")
     height, width = frame.shape
     roi = target_shape_roi(
@@ -444,7 +516,7 @@ def shape_tile_coverage(img: np.ndarray, roi: np.ndarray, bins: int = 5) -> floa
     """
     frame = np.asarray(img, dtype=np.float64)
     mask = np.asarray(roi, dtype=bool)
-    if frame.ndim != 2 or mask.shape != frame.shape:
+    if frame.ndim != NDIM_SINGLE_CHANNEL or mask.shape != frame.shape:
         raise ValueError("img and roi must be 2D arrays of the same shape")
     if bins < 1:
         raise ValueError(f"bins must be positive, got {bins}")
@@ -515,7 +587,7 @@ def shape_metric(
             Zero preserves the existing score.
     """
     frame = np.asarray(img, dtype=np.float64)
-    if frame.ndim != 2:
+    if frame.ndim != NDIM_SINGLE_CHANNEL:
         raise ValueError(f"img must be 2D, got {frame.ndim}D")
     height, width = frame.shape
     if reference_center is None:
@@ -594,6 +666,17 @@ LOGGRAD_EPS: float = 1e-8
 LOGGRAD_SIGMA: float = 1.0
 
 
+def _loggrad_kernel(sigma: float) -> np.ndarray:
+    """Normalised 1D Gaussian kernel; ``sigma == 0`` is the identity kernel.
+
+    Thin delegation to the single kernel implementation in
+    :mod:`ao_shaping.utils.image.exposure_fusion` (issue #199 R4: the repo had
+    three byte-identical copies). Kept as a private alias so this module's
+    call sites and docstrings read unchanged.
+    """
+    return _gaussian_kernel_1d(sigma)
+
+
 def _loggrad_blur(img: np.ndarray, kernel: np.ndarray) -> np.ndarray:
     """Separable convolution with reflect padding, pure NumPy.
 
@@ -654,7 +737,7 @@ def _sanitize_frame(frame: np.ndarray, name: str) -> np.ndarray:
     failure mode. Shape/eps/sigma mistakes still raise - those are caller bugs.
     """
     arr = np.asarray(frame, dtype=np.float64)
-    if arr.ndim != 2:
+    if arr.ndim != NDIM_SINGLE_CHANNEL:
         raise ValueError(f"{name} must be 2D, got {arr.ndim}D")
     return np.where(np.isfinite(arr), arr, 0.0)
 

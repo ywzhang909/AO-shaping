@@ -36,13 +36,15 @@ from ao_shaping.drivers.slm import Santec
 from ao_shaping.drivers.wfs import ThorlabWFS
 from ao_shaping.tools.zernike.common import (
     DEFAULT_EXPOSURE_MS,
-    MAX_EXPOSURE_MS,
     SETTLE_REDUNDANCY_S,
+    TILT_DLL_SLICE,
+    WFS_EXPOSURE_SAFETY_MAX_MS,
     collect_device_info,
     flat_gray,
     make_phase,
     measure_wavefront,
     measure_zernike,
+    require_wfs_exposure_within_safety_ceiling,
     show_phase,
 )
 from ao_shaping.utils.cli.params import option, with_params
@@ -88,10 +90,10 @@ def measure_tilt(wfs: ThorlabWFS, n_avg: int, zernike_order: int) -> dict:
         fits.append(fit)
         try:
             z = wfs.get_zernike(zernike_order=zernike_order)
-        except Exception:
+        except Exception:  # policy: get_zernike is a driver call over live hardware: a single unreadable frame becomes z=None and the reference sweep continues with the orders it did get
             z = None
-        if z is not None and np.isfinite(z[2:4]).all():
-            ztilts.append(np.asarray(z[2:4], dtype=float) / 0.532)
+        if z is not None and np.isfinite(z[TILT_DLL_SLICE]).all():
+            ztilts.append(np.asarray(z[TILT_DLL_SLICE], dtype=float) / 0.532)
     if not fits:
         raise RuntimeError("measure_tilt: 无有效波前")
     aggr: dict[str, Any] = {k: float(np.median([f[k] for f in fits]))
@@ -123,7 +125,7 @@ class WfsReferenceParams:
     wfs_exposure_ms: Annotated[
         float,
         option("--wfs-exposure-ms", show_default=True,
-               help=f"WFS 曝光 ms (必须 ≤ {MAX_EXPOSURE_MS})"),
+               help=f"WFS 曝光 ms (必须 ≤ {WFS_EXPOSURE_SAFETY_MAX_MS})"),
     ] = DEFAULT_EXPOSURE_MS
     wfs_order: Annotated[int, option("--wfs-order", show_default=True)] = 10
     zernike_radius: Annotated[
@@ -158,9 +160,9 @@ class WfsReferenceParams:
 @with_params(WfsReferenceParams, kw_name="params")
 def main(params: WfsReferenceParams) -> int:
     """SLM + WFS 参考波前标定与倾斜线性度 (三步)."""
-    if params.wfs_exposure_ms > MAX_EXPOSURE_MS:
+    if params.wfs_exposure_ms > WFS_EXPOSURE_SAFETY_MAX_MS:
         raise click.BadParameter(
-            f"WFS 曝光 {params.wfs_exposure_ms}ms > {MAX_EXPOSURE_MS}ms")
+            f"WFS 曝光 {params.wfs_exposure_ms}ms > {WFS_EXPOSURE_SAFETY_MAX_MS}ms")
     if not 2 <= params.wfs_order <= 10:
         raise click.BadParameter("--wfs-order 必须在 2..10")
 
@@ -180,7 +182,7 @@ def main(params: WfsReferenceParams) -> int:
         slm.open()
         wfs.open()
         exp = float(wfs.exposure_time)
-        assert exp <= MAX_EXPOSURE_MS
+        require_wfs_exposure_within_safety_ceiling(exp, source="WFS")
         wl, max_gray = slm.get_wavelength_info()
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
         cx, cy, dx, dy = wfs.pupil = wfs.optimize_pupil()
@@ -297,10 +299,7 @@ def main(params: WfsReferenceParams) -> int:
 
         slm.display_data(flat_gray(), wait_time_s=0.5)
 
-    except AssertionError as e:
-        click.echo(f"[FAIL] 断言失败: {e}")
-        all_ok = False
-    except Exception as e:
+    except Exception as e:  # policy: top-level flow guard: it spans SLM/WFS open, the exposure read and the deliberate ValueError from the WFS exposure safety ceiling, so the type is not ours; reporting [FAIL] and clearing all_ok is the contract
         logger.exception("流程失败")
         click.echo(f"[FAIL] {type(e).__name__}: {e}")
         all_ok = False
@@ -308,7 +307,7 @@ def main(params: WfsReferenceParams) -> int:
         for dev in (wfs, slm):
             try:
                 dev.close()
-            except Exception:
+            except Exception:  # policy: teardown: every device gets its close attempt regardless of what it raises, and nothing here can recover a device that will not close
                 pass
 
     report["all_ok"] = bool(all_ok)

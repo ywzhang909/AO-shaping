@@ -1,6 +1,7 @@
 """Second pass: recover unresolved names by repo-wide name match; dump function list."""
 from __future__ import annotations
 import json
+from loguru import logger
 import sys
 from pathlib import Path
 from collections import defaultdict
@@ -18,7 +19,7 @@ ns = {"__file__": str(Path(__file__).parent / "build_call_graph.py")}
 exec(compile(src, "bcg", "exec"), ns)
 
 mods = ns["load_modules"]()
-print(f"modules: {len(mods)}", file=sys.stderr)
+logger.info(f"modules: {len(mods)}")
 
 # index all repo functions by simple name
 by_name = defaultdict(list)
@@ -41,10 +42,10 @@ for q, info in nodes.items():
         elif len(cands) > 1:
             recovered[q] = [c.qualname for c in cands]
 
-print(f"unresolved simple names: {sum(1 for q,i in nodes.items() if i is None and '.' not in q)}", file=sys.stderr)
-print(f"recovered uniquely: {sum(1 for v in recovered.values() if isinstance(v,str))}", file=sys.stderr)
+logger.info(f"unresolved simple names: {sum(1 for q,i in nodes.items() if i is None and '.' not in q)}")
+logger.info(f"recovered uniquely: {sum(1 for v in recovered.values() if isinstance(v,str))}")
 amb = {k:v for k,v in recovered.items() if isinstance(v,list)}
-print(f"ambiguous ({len(amb)}):", json.dumps(amb, indent=1, ensure_ascii=False), file=sys.stderr)
+logger.info(f"ambiguous ({len(amb)}):", json.dumps(amb, indent=1, ensure_ascii=False))
 
 # apply unique recovery
 for q, tgt in recovered.items():
@@ -53,7 +54,7 @@ for q, tgt in recovered.items():
         # find func object
         for d, mm in mods.items():
             pass
-print("recovery map saved")
+logger.info("recovery map saved")
 (ASSETS / "recovered.json").write_text(json.dumps(recovered, ensure_ascii=False, indent=1))
 
 # Dump resolved function inventory grouped by module for the wiki
@@ -62,7 +63,7 @@ for q, info in nodes.items():
     if info is not None:
         inv[info["module"]].append(info)
 for k in sorted(inv):
-    print(f"\n== {k} ({len(inv[k])}) ==")
+    logger.info(f"\n== {k} ({len(inv[k])}) ==")
     for fn in sorted(inv[k], key=lambda x: x["lineno"]):
         loc = fn["qualname"].split(".")[-1]
-        print(f"  {loc}  L{fn['lineno']}-{fn['end']}  args={len(fn['args'])}  doc={len(fn['doc'])}B  deco={fn['decorators']}")
+        logger.info(f"  {loc}  L{fn['lineno']}-{fn['end']}  args={len(fn['args'])}  doc={len(fn['doc'])}B  deco={fn['decorators']}")

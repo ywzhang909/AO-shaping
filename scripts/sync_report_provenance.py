@@ -27,13 +27,14 @@ that is a registry omission to fix, not a file to mangle.
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts._common.provenance import (  # noqa: E402
+from scripts._common.provenance import (
     END_MARKER,
     REPORTS,
     START_MARKER,
@@ -46,6 +47,9 @@ START = START_MARKER
 END = END_MARKER
 REPORT_DIR = ROOT / "report"
 INDEX = REPORT_DIR / "README.md"
+#: ``report/AGENTS.md`` is the layout spec for the report tree, not a report: it
+#: carries no generation script and must not be asked for a provenance block.
+NON_REPORT_DOCS = frozenset({INDEX, REPORT_DIR / "AGENTS.md"})
 
 
 def _read(path: Path) -> tuple[str, bool]:
@@ -91,7 +95,7 @@ def process(check: bool, verbose: bool) -> int:
 
     for md in sorted(REPORT_DIR.rglob("*.md")):
         key = md.relative_to(ROOT).as_posix()
-        if key == INDEX.relative_to(ROOT).as_posix():
+        if key in {p.relative_to(ROOT).as_posix() for p in NON_REPORT_DOCS}:
             continue
         if key not in REPORTS:
             unregistered.append(key)
@@ -104,7 +108,7 @@ def process(check: bool, verbose: bool) -> int:
         if updated != original:
             touched += 1
             if verbose:
-                print(f"  header: {key}")
+                logger.info(f"  header: {key}")
             if check:
                 drift.append(f"{key}: provenance header is missing or stale")
             else:
@@ -115,25 +119,25 @@ def process(check: bool, verbose: bool) -> int:
         pass
     else:
         if verbose:
-            print("  index:  report/README.md")
+            logger.info("  index:  report/README.md")
         if not check:
             INDEX.write_text(index_body, encoding="utf-8")
         if check:
             drift.append("report/README.md: index is stale")
 
-    print(f"registered reports: {len(REPORTS)}")
-    print(f"headers updated:    {touched}")
+    logger.info(f"registered reports: {len(REPORTS)}")
+    logger.info(f"headers updated:    {touched}")
     if unregistered:
-        print(f"UNREGISTERED ({len(unregistered)}) -- add them to scripts/_common/provenance.py:")
+        logger.info(f"UNREGISTERED ({len(unregistered)}) -- add them to scripts/_common/provenance.py:")
         for key in unregistered:
-            print(f"  - {key}")
+            logger.info(f"  - {key}")
     if drift:
-        print("DRIFT:")
+        logger.info("DRIFT:")
         for line in drift:
-            print(f"  ! {line}")
+            logger.info(f"  ! {line}")
         return 1
     if check:
-        print("check: clean")
+        logger.info("check: clean")
     return 0
 
 

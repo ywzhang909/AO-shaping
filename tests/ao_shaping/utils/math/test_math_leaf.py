@@ -27,11 +27,10 @@ import numpy as np
 import pytest
 
 import ao_shaping.tools.kernels.bench_kernels as bench_kernels
-from ao_shaping.utils.math import array_shape, convolution, fitting, stability
+from ao_shaping.utils.math import array_shape, fitting, stability
 
 _MODULES = [
     Path(array_shape.__file__).resolve(),
-    Path(convolution.__file__).resolve(),
     Path(fitting.__file__).resolve(),
     Path(stability.__file__).resolve(),
 ]
@@ -45,7 +44,7 @@ _ALLOWED = _allowed_roots()
 
 
 def _imported_roots(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
     roots: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -70,7 +69,7 @@ def test_leaf_imports_only_stdlib_and_numpy() -> None:
 
 def test_no_deferred_ao_shaping_import_can_hide_in_a_function() -> None:
     for module in _MODULES:
-        tree = ast.parse(module.read_text(encoding="utf-8"), filename=str(module))
+        tree = ast.parse(module.read_text(encoding="utf-8-sig"), filename=str(module))
         nested = [
             node
             for node in ast.walk(tree)

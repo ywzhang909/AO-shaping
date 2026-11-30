@@ -8,6 +8,7 @@ prediction. Only load trusted local debug pickles.
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import pickle
 from pathlib import Path
@@ -18,6 +19,10 @@ from scipy.ndimage import map_coordinates
 from ao_shaping.algorithm.signal_processing.square_shaping import SquareShapingConfig
 from ao_shaping.drivers.sim.slm_shaping_bench import forward_intensity
 from ao_shaping.utils.slm.gs_debug_optics import grayscale_to_radians
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_IMAGE,
+    RECORD_PHASE,
+)
 
 
 def sample_camera(
@@ -93,7 +98,7 @@ def compare_run(
         raise ValueError("run directory must contain one PKL with a matching JSON sidecar")
     config = json.loads(pickles[0].with_suffix(".json").read_text(encoding="utf-8"))
     with pickles[0].open("rb") as stream:
-        rows = pickle.load(stream)  # noqa: S301 - trusted local hardware record
+        rows = pickle.load(stream)  # trusted local hardware record
     radius = float(config["beam_radius_px"])
     n = int(round(2 * radius))
     if n < 2 or abs(n - 2 * radius) > 1e-9:
@@ -114,8 +119,8 @@ def compare_run(
     results = []
     for key in selected:
         row = rows[key]
-        measured = np.asarray(row["_img"])
-        gray = np.asarray(row["_phase"])
+        measured = np.asarray(row[RECORD_IMAGE])
+        gray = np.asarray(row[RECORD_PHASE])
         pupil_gray = gray[y0 : y0 + n, x0 : x0 + n]
         if pupil_gray.shape != (n, n):
             raise ValueError(f"pupil for record {key} leaves SLM panel")
@@ -165,7 +170,7 @@ def main() -> None:
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered + "\n", encoding="utf-8")
-    print(rendered)
+    logger.info(rendered)
 
 
 if __name__ == "__main__":

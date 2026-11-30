@@ -36,6 +36,8 @@ Writes ``report/loss_defects/closed_loop_loss_taxonomy.json``.
 from __future__ import annotations
 
 import json
+from loguru import logger
+import math
 import sys
 from pathlib import Path
 
@@ -43,8 +45,15 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[2]
+# `scripts.*` is imported as a package path, so the repo ROOT itself must be
+# importable -- under a file-form launch (`python scripts/x/y.py`) the cwd is
+# not on sys.path and only the script's own directory is.
+sys.path.insert(0, str(ROOT))
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
+
+from ml.zernike.eval_stats import spearman
+from scripts.ml._speckle_aug import _blur
 
 OUT_DIR = ROOT / "report" / "loss_defects"
 
@@ -81,25 +90,6 @@ def _load() -> tuple[torch.Tensor, torch.Tensor]:
     target = _peak_normalise(collect_split(dataset, val, torch.device("cpu"))["target"].clone())
     mask = roi_mask((GRID, GRID), (GRID / 2.0, GRID / 2.0), "rectangle", float(SIDE), 1.0).float()
     return target, mask
-
-
-def _gauss_kernel(sigma: float) -> torch.Tensor:
-    r = int(4 * sigma + 0.5)
-    x = torch.arange(-r, r + 1, dtype=torch.float32)
-    k = torch.exp(-(x**2) / (2 * sigma**2))
-    return k / k.sum()
-
-
-def _blur(img: torch.Tensor, sigma: float) -> torch.Tensor:
-    k = _gauss_kernel(sigma)
-    r = (k.numel() - 1) // 2
-    n, c, h, w = img.shape
-    f = img.reshape(n * c, 1, h, w)
-    f = torch.nn.functional.pad(f, (r, r, 0, 0), mode="reflect")
-    f = torch.nn.functional.conv2d(f, k.view(1, 1, 1, -1))
-    f = torch.nn.functional.pad(f, (0, 0, r, r), mode="reflect")
-    f = torch.nn.functional.conv2d(f, k.view(1, 1, -1, 1))
-    return f.reshape(n, c, h, w)
 
 
 def _speckle(img: torch.Tensor, cv: float, seed: int) -> torch.Tensor:
@@ -235,30 +225,6 @@ CANDIDATES = {
 }
 
 
-def _spearman(a: list[float], b: list[float]) -> float:
-    def rank(v: list[float]) -> list[float]:
-        order = sorted(range(len(v)), key=lambda i: v[i])
-        r = [0.0] * len(v)
-        i = 0
-        while i < len(order):
-            j = i
-            while j + 1 < len(order) and v[order[j + 1]] == v[order[i]]:
-                j += 1
-            avg = (i + j) / 2.0 + 1.0
-            for k in range(i, j + 1):
-                r[order[k]] = avg
-            i = j + 1
-        return r
-
-    ra, rb = rank(a), rank(b)
-    n = len(a)
-    ma, mb = sum(ra) / n, sum(rb) / n
-    num = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
-    da = sum((x - ma) ** 2 for x in ra) ** 0.5
-    db = sum((y - mb) ** 2 for y in rb) ** 0.5
-    return float(num / (da * db)) if da > 0 and db > 0 else float("nan")
-
-
 def _flat(x: torch.Tensor) -> list[float]:
     return [float(v) for v in x.detach().flatten()]
 
@@ -381,8 +347,10 @@ def main() -> None:
             and abs(row[c] - base) / s > inc_moves[c]["best_relative"]
         ]
         # Redundancy: highest |Spearman| against any incumbent.
-        rho = {k: _spearman(baseline[name], baseline[f"incumbent:{k}"]) for k in inc}
-        worst = max((abs(v) for v in rho.values() if v == v), default=float("nan"))
+        rho = {k: spearman(baseline[name], baseline[f"incumbent:{k}"]) for k in inc}
+        worst = max(
+            (abs(v) for v in rho.values() if not math.isnan(v)), default=float("nan")
+        )
         verdict[name] = {
             "values": row,
             "discrimination": discrim,
@@ -408,30 +376,30 @@ def main() -> None:
     (OUT_DIR / "closed_loop_loss_taxonomy.json").write_text(
         json.dumps(payload, indent=2), encoding="utf-8"
     )
-    print(f"wrote {OUT_DIR / 'closed_loop_loss_taxonomy.json'}\n")
+    logger.info(f"wrote {OUT_DIR / 'closed_loop_loss_taxonomy.json'}\n")
 
-    print("incumbent best RELATIVE movement per corruption (the bar to clear):")
+    logger.info("incumbent best RELATIVE movement per corruption (the bar to clear):")
     for c, v in inc_moves.items():
-        print(f"  {c:14s} {v['best_relative']:.4f}  via {v['argmax']}")
-    print()
+        logger.info(f"  {c:14s} {v['best_relative']:.4f}  via {v['argmax']}")
+    logger.info()
     hdr = (
         f"{'candidate':24s} {'rel_discrim':>11s} {'safe':>6s} {'rho_max':>8s}  covers"
     )
-    print(hdr)
-    print("-" * len(hdr))
+    logger.info(hdr)
+    logger.info("-" * len(hdr))
     ranked = sorted(
         (n for n in verdict if verdict[n]["screenable_here"]),
         key=lambda n: -verdict[n]["discrimination"],
     )
     for name in ranked:
         v = verdict[name]
-        print(
+        logger.info(
             f"{name:24s} {v['discrimination']:11.4f} {str(v['degenerate_safe']):>6s} "
             f"{v['max_abs_spearman_vs_incumbent']:8.2f}  {','.join(v['covers']) or '-'}"
         )
-    print()
+    logger.info()
     for name in sorted(n for n in verdict if not verdict[n]["screenable_here"]):
-        print(f"{name:24s} NOT SCREENABLE HERE -- {verdict[name]['not_screenable_reason']}")
+        logger.info(f"{name:24s} NOT SCREENABLE HERE -- {verdict[name]['not_screenable_reason']}")
 
 
 if __name__ == "__main__":

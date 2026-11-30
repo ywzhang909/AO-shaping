@@ -37,7 +37,6 @@ if "miicam" not in sys.modules:
 
 from io import BytesIO
 
-import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 from loguru import logger
 from PIL import Image
@@ -52,6 +51,7 @@ try:
     from ao_shaping.drivers.ccd.miicam.driver import (
         MIICamera as MIICamManager,
     )
+# policy: optional camera backend -- importing that module loads a vendor native library, so it can fail as OSError, not only ImportError; camera discovery gates on MIICamManager being None
 except Exception:
     MIICamManager = None
 
@@ -101,10 +101,11 @@ class _MJPEGHandler(BaseHTTPRequestHandler):
                 self.wfile.write(b"\r\n")
         except (BrokenPipeError, ConnectionResetError):
             pass
+        # policy: an HTTP handler thread must not die over a vanished client or a partial write (the browser reconnects); broken pipe and reset are matched above, this covers the rest
         except Exception:
             pass
 
-    def log_message(self, format, *args):  # noqa: A002
+    def log_message(self, format, *args):
         pass  # suppress server logs
 
 
@@ -134,6 +135,7 @@ class _MJPEGStreamer:
         if self._server:
             try:
                 self._server.shutdown()
+            # policy: teardown is best effort (the socket may already be closed); raising out of stop() would leave the streamer thread unreaped
             except Exception:
                 pass
         if self._thread and self._thread.is_alive():
@@ -181,6 +183,7 @@ def _encode_jpeg(img: np.ndarray) -> bytes | None:
             )
         if success:
             return encoded.tobytes()
+    # policy: first of two encoders: on failure fall through to the Pillow path below instead of reporting an error
     except Exception:
         pass
 
@@ -193,6 +196,7 @@ def _encode_jpeg(img: np.ndarray) -> bytes | None:
         buf = BytesIO()
         pil_img.save(buf, format="JPEG", quality=80)
         return buf.getvalue()
+    # policy: preview encoding is best effort -- the MJPEG handler skips the frame when this returns None
     except Exception:
         return None
 
@@ -286,9 +290,11 @@ def _camera_capture_tick(
             except queue.Empty:
                 pass
         raw_frame_queue.put(img, block=False)
+    # policy: a capture failure is forwarded to the main thread as an ("error", ...) queue item; raising out of this thread would kill the live view silently
     except Exception as exc:
         try:
             raw_frame_queue.put(("error", str(exc)), block=False)
+        # policy: the error report itself must never be what kills the capture thread -- a dropped write costs one message, not the loop
         except Exception:
             pass
 
@@ -307,10 +313,15 @@ def _run_capture_loop(
     try:
         while not stop_event.is_set():
             _camera_capture_tick(camera, raw_frame_queue, params)
+            # Single-shot mode (manual refresh): one tick, then the thread exits
+            if params.get("single_shot"):
+                break
             time.sleep(max(0.005, float(params.get("dt", _REFRESH_INTERVAL))))
+    # policy: loop-level crash is reported through the queue and the finally clause still runs teardown; nothing may propagate out of a background thread
     except Exception as exc:
         try:
             raw_frame_queue.put(("error", f"Capture loop crashed: {exc}"), block=False)
+        # policy: same as the per-tick report: reporting a crash may not raise
         except Exception:
             pass
     finally:
@@ -339,6 +350,7 @@ def _start_capture_loop(
     q: queue.Queue[Any] = queue.Queue(maxsize=3)
     st.session_state["ccd_loop_stop_event"] = ev
     st.session_state["ccd_raw_frame_queue"] = q
+    st.session_state["ccd_manual_capture_pending"] = False
 
     thread = threading.Thread(
         target=_run_capture_loop,
@@ -359,6 +371,65 @@ def _stop_capture_loop() -> None:
         st.session_state["ccd_loop_stop_event"] = None
     st.session_state["ccd_raw_frame_queue"] = None
     st.session_state["ccd_capture_loop_running"] = False
+
+
+def _start_single_capture(camera: Any) -> bool:
+    """Grab one frame on a background thread (manual refresh).
+
+    Returns False without starting anything if a single-shot capture is already
+    in flight.  Does not touch ``ccd_capture_loop_running``.  The previous
+    ``current_image`` stays on screen until the new frame is analysed.
+    """
+    worker = st.session_state.get("ccd_manual_capture_thread")
+    if worker is not None and worker.is_alive():
+        return False
+    q: queue.Queue[Any] = queue.Queue(maxsize=3)
+    stop_ev = threading.Event()
+    thread = threading.Thread(
+        target=_run_capture_loop,
+        args=(camera, q, {"n_sample": 1, "skip_first": False, "single_shot": True}, stop_ev),
+        daemon=True,
+        name="ccd-manual-capture",
+    )
+    st.session_state["ccd_manual_capture_thread"] = thread
+    st.session_state["ccd_manual_capture_queue"] = q
+    st.session_state["ccd_manual_capture_pending"] = True
+    thread.start()
+    return True
+
+
+@st.fragment(run_every=_REFRESH_INTERVAL)
+def _manual_capture_fragment() -> None:
+    """Poll the single-shot worker; analyse its frame on the main thread when done.
+
+    Mounted only while a manual capture is pending.  The fragment does not
+    touch the continuous loop's queue.
+    """
+    if not st.session_state.get("ccd_manual_capture_pending"):
+        return
+    q = st.session_state.get("ccd_manual_capture_queue")
+    thread = st.session_state.get("ccd_manual_capture_thread")
+    latest_frame: np.ndarray | None = None
+    error: str | None = None
+    while q is not None:
+        try:
+            item = q.get_nowait()
+        except queue.Empty:
+            break
+        if isinstance(item, tuple) and len(item) == 2 and item[0] == "error":
+            error = item[1]
+        elif isinstance(item, np.ndarray):
+            latest_frame = item
+    if latest_frame is not None:
+        st.session_state["current_image"] = _analyze_image(latest_frame)
+        st.session_state["last_update_time"] = time.time()
+    if error:
+        st.session_state["ccd_last_error"] = f"Failed to get image: {error}"
+    done = thread is None or not thread.is_alive()
+    if done and (q is None or q.empty()):
+        st.session_state["ccd_manual_capture_pending"] = False
+        _update_fps()
+        st.rerun()
 
 
 def _drain_capture_feedback() -> None:
@@ -421,6 +492,9 @@ def _initialize_camera_state() -> None:
     st.session_state.setdefault("ccd_capture_loop_running", False)
     st.session_state.setdefault("ccd_last_error", "")
     st.session_state.setdefault("ccd_frame_count", 0)
+    st.session_state.setdefault("ccd_manual_capture_pending", False)
+    st.session_state.setdefault("ccd_manual_capture_thread", None)
+    st.session_state.setdefault("ccd_manual_capture_queue", None)
     st.session_state.setdefault("ccd_fps", 0.0)
     st.session_state.setdefault("ccd_fps_last_time", time.time())
     st.session_state.setdefault("ccd_fps_last_count", 0)
@@ -461,6 +535,7 @@ def fit_gaussian(
         )
         residual = float(np.sum((y - gaussian(x, *popt)) ** 2))
         return popt, residual
+    # policy: a failed Gaussian fit means "no measurement": return (None, None) and let the analysis dict carry an absent value rather than abort the panel
     except Exception as exc:
         logger.warning("Gaussian fitting failed: {}", exc)
         return None, None
@@ -499,43 +574,6 @@ def calculate_enclosing_ellipse(
     b = 2 * np.sqrt(min(eigenvalues))
     angle = 0.5 * np.arctan2(2 * m11, m20 - m02) if (m11 != 0 or m20 != m02) else 0.0
     return ((cx, cy), (a, b), float(np.degrees(angle)))
-
-
-def draw_ellipse_on_image(
-    img: np.ndarray,
-    ellipse_params: tuple[tuple[float, float], tuple[float, float], float],
-) -> np.ndarray:
-    """Draw the enclosing ellipse on *img* and return the annotated RGB image."""
-    img_normalized = ((img - img.min()) / (img.max() - img.min() + 1e-8) * 255).astype(
-        np.uint8
-    )
-    h, w = img_normalized.shape
-    fig, ax = plt.subplots(1, 1, figsize=(w / 100, h / 100), dpi=100)
-    ax.imshow(img_normalized, cmap="gray")
-    center, axes, angle = ellipse_params
-    ellipse = mpatches.Ellipse(
-        center,
-        axes[0] * 2,
-        axes[1] * 2,
-        angle=angle,
-        fill=False,
-        edgecolor="red",
-        linewidth=2,
-    )
-    ax.add_patch(ellipse)
-    ax.plot(center[0], center[1], "r+", markersize=10, markeredgewidth=2)
-    ax.set_xlim(0, w)
-    ax.set_ylim(h, 0)
-    ax.axis("off")
-    plt.tight_layout(pad=0)
-    buf = BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", pad_inches=0)
-    buf.seek(0)
-    result = plt.imread(buf)
-    plt.close(fig)
-    if result.ndim == 2:
-        result = np.stack([result] * 3, axis=-1)
-    return (result * 255).astype(np.uint8)
 
 
 def get_cross_sections(
@@ -587,6 +625,7 @@ def _discover_available_cameras() -> dict[str, list[Any]]:
         if daheng_list:
             valid = [d for d in daheng_list if d.get("index", -1) >= 0]
             result["Daheng"] = valid
+    # policy: one backend that cannot enumerate must not blank the camera picker; enumeration reaches native code, so the raised type is not knowable here
     except Exception:
         pass
 
@@ -596,6 +635,7 @@ def _discover_available_cameras() -> dict[str, list[Any]]:
             miicam_list = MIICamManager.get_cam_list()
             if miicam_list:
                 result["MiiCam"] = list(miicam_list)
+        # policy: same contract as the Daheng branch: this backend failing leaves the others selectable
         except Exception:
             pass
 
@@ -638,6 +678,24 @@ def _safe_close_camera(camera: Any) -> None:
             camera.cam.close_device()  # type: ignore[union-attr]
 
 
+def _camera_is_live(camera: Any) -> bool:
+    """Return True only if the camera answers a real liveness probe.
+
+    Backends exposing ``is_connected()`` (Daheng) are probed directly; a probe
+    that raises counts as not connected.  Backends without the method (MiiCam)
+    keep the historical check: a non-None ``cam`` attribute.
+    """
+    probe = getattr(camera, "is_connected", None)
+    if callable(probe):
+        try:
+            return bool(probe())
+        # policy: a probe that raises means the handle is unusable; report "not connected" so the operator can reconnect instead of the panel crashing
+        except Exception as exc:
+            logger.warning("Camera liveness probe failed: {}", exc)
+            return False
+    return getattr(camera, "cam", None) is not None
+
+
 def _get_camera_exposure_range(camera: Any) -> tuple[float, float]:
     """Query the camera's supported exposure time range.
 
@@ -648,6 +706,7 @@ def _get_camera_exposure_range(camera: Any) -> tuple[float, float]:
     try:
         if hasattr(camera, "get_exposure_range"):
             return camera.get_exposure_range()
+    # policy: method-based probe: get_exposure_range() exists on some drivers only, and calling it can fail inside the driver; the attribute-based probe below carries its own reason, and both paths end in the documented default range
     except Exception:
         pass
     try:
@@ -655,6 +714,7 @@ def _get_camera_exposure_range(camera: Any) -> tuple[float, float]:
         max_exp = getattr(camera, "max_exposure_ms", None)
         if min_exp is not None and max_exp is not None:
             return float(min_exp), float(max_exp)
+    # policy: exposure limits are a capability probe over an unknown device object; a driver without the attribute, or one that reaches the SDK to answer, must fall back to the documented defaults
     except Exception:
         pass
     return 0.01, 1000.0
@@ -794,6 +854,144 @@ def _render_frame_display() -> None:
 # =============================================================================
 
 
+
+def _ccd_render_realtime_panel():
+# Realtime controls and frame preview lifted verbatim
+    col_auto, col_manual, col_status = st.columns([1, 1, 2])
+
+    with col_auto:
+        st.session_state.auto_refresh = st.checkbox(
+            "Auto Refresh",
+            value=st.session_state.auto_refresh,
+            help="Automatically refresh image",
+        )
+
+    with col_manual:
+        manual_refresh = st.button(
+            "🔄 Refresh Image",
+            type="primary",
+            disabled=bool(st.session_state.get("ccd_manual_capture_pending")),
+        )
+
+    with col_status:
+        ci = st.session_state.current_image
+        fps = st.session_state.get("ccd_fps", 0.0)
+        if ci is not None:
+            capture_time = ci.get("capture_time", 0)
+            if capture_time > 0:
+                from datetime import datetime
+
+                ts = datetime.fromtimestamp(capture_time)
+                st.success(
+                    f"✓ Live at {ts.strftime('%H:%M:%S.%f')[:-3]} ({fps:.1f} FPS)"
+                )
+        else:
+            st.info("Click to capture")
+
+    # Show any error from the capture loop
+    last_err = st.session_state.get("ccd_last_error", "")
+    if last_err:
+        st.warning(f"Capture error: {last_err}")
+        st.session_state["ccd_last_error"] = ""
+
+    # ── Capture dispatch ─────────────────────────────────────────────────
+    loop_running = st.session_state.ccd_capture_loop_running
+
+    if manual_refresh:
+        # Single-shot capture on a background thread; the fragment below
+        # collects the frame so a slow SDK call cannot freeze the UI
+        _start_single_capture(st.session_state.camera)
+
+    if st.session_state.get("ccd_manual_capture_pending"):
+        _manual_capture_fragment()
+
+    elif st.session_state.auto_refresh and not loop_running:
+        # Start the background capture loop (r50 pattern)
+        _start_capture_loop(
+            st.session_state.camera,
+            params={
+                "dt": st.session_state.update_interval,
+                "n_sample": 1,
+                "skip_first": False,
+            },
+        )
+        loop_running = True
+
+    elif not st.session_state.auto_refresh and loop_running:
+        # User unchecked auto-refresh → stop the loop
+        _stop_capture_loop()
+        loop_running = False
+
+
+
+
+def _ccd_render_connection_controls():
+# Connect and disconnect controls lifted verbatim
+    if (
+        st.session_state.camera is not None
+        and not st.session_state.camera_connected
+    ):
+        try:
+            if _camera_is_live(st.session_state.camera):
+                st.session_state.camera_connected = True
+                logger.info("Recovered existing camera connection")
+        # policy: a stale session_state handle degrades to "not connected" (assigned below) instead of breaking every later rerun
+        except Exception:
+            st.session_state.camera = None
+
+    # ── Connect / Disconnect ─────────────────────────────────────────────
+    if not st.session_state.camera_connected:
+        if st.button("Connect Camera", type="primary"):
+            try:
+                cam = _create_camera(
+                    st.session_state.camera_type,
+                    st.session_state.camera_id,
+                    st.session_state.exposure_time_ms,
+                    capture_mode=st.session_state.get(
+                        "miicam_capture_mode", "wait"
+                    ),
+                )
+                cam.initialize()
+                st.session_state.camera = cam
+                st.session_state.camera_connected = True
+                cam_min, cam_max = _get_camera_exposure_range(cam)
+                st.session_state["ccd_exposure_range"] = (cam_min, cam_max)
+                st.session_state.exposure_time_ms = max(
+                    cam_min, min(cam_max, st.session_state.exposure_time_ms)
+                )
+                st.session_state["ccd_exposure_lock_until"] = time.time() + 1.0
+                # Start MJPEG streamer for low-latency live preview
+                _start_mjpeg_streamer()
+                st.success(f"{st.session_state.camera_type} camera connected")
+            # policy: connect failure is reported so the panel stays usable to retry; the driver's failure type varies by transport (USB, native library, permissions)
+            except Exception as exc:
+                st.error(f"Connection failed: {exc}")
+    else:
+        if st.button("Disconnect Camera", type="secondary"):
+            try:
+                _stop_capture_loop()
+                _stop_mjpeg_streamer()
+                _safe_close_camera(st.session_state.camera)
+                st.session_state.camera = None
+                st.session_state.camera_connected = False
+                st.session_state.current_image = None
+                st.session_state["ccd_frame_count"] = 0
+                st.session_state["ccd_fps"] = 0.0
+                st.session_state["ccd_fps_last_time"] = time.time()
+                st.session_state["ccd_fps_last_count"] = 0
+                st.info("Camera disconnected")
+            # policy: even when the driver refuses to close, stop the capture loop and streamer and drop every session_state reference -- otherwise the camera stays held and the UI shows a phantom connection
+            except Exception as exc:
+                logger.error("Disconnect failed: {}", exc)
+                _stop_capture_loop()
+                _stop_mjpeg_streamer()
+                st.session_state.camera = None
+                st.session_state.camera_connected = False
+                st.session_state["ccd_exposure_range"] = None
+                st.error(f"Disconnect failed: {exc}")
+
+
+
 def main() -> None:
     st.set_page_config(page_title="CCD Image Analyzer", page_icon="📷", layout="wide")
 
@@ -894,137 +1092,14 @@ def main() -> None:
         st.divider()
 
         # Recover stale camera object
-        if (
-            st.session_state.camera is not None
-            and not st.session_state.camera_connected
-        ):
-            try:
-                if (
-                    hasattr(st.session_state.camera, "cam")
-                    and st.session_state.camera.cam is not None
-                ):
-                    st.session_state.camera_connected = True
-                    logger.info("Recovered existing camera connection")
-            except Exception:
-                st.session_state.camera = None
-
-        # ── Connect / Disconnect ─────────────────────────────────────────────
-        if not st.session_state.camera_connected:
-            if st.button("Connect Camera", type="primary"):
-                try:
-                    cam = _create_camera(
-                        st.session_state.camera_type,
-                        st.session_state.camera_id,
-                        st.session_state.exposure_time_ms,
-                        capture_mode=st.session_state.get(
-                            "miicam_capture_mode", "wait"
-                        ),
-                    )
-                    cam.initialize()
-                    st.session_state.camera = cam
-                    st.session_state.camera_connected = True
-                    cam_min, cam_max = _get_camera_exposure_range(cam)
-                    st.session_state["ccd_exposure_range"] = (cam_min, cam_max)
-                    st.session_state.exposure_time_ms = max(
-                        cam_min, min(cam_max, st.session_state.exposure_time_ms)
-                    )
-                    st.session_state["ccd_exposure_lock_until"] = time.time() + 1.0
-                    # Start MJPEG streamer for low-latency live preview
-                    _start_mjpeg_streamer()
-                    st.success(f"{st.session_state.camera_type} camera connected")
-                except Exception as exc:
-                    st.error(f"Connection failed: {exc}")
-        else:
-            if st.button("Disconnect Camera", type="secondary"):
-                try:
-                    _stop_capture_loop()
-                    _stop_mjpeg_streamer()
-                    _safe_close_camera(st.session_state.camera)
-                    st.session_state.camera = None
-                    st.session_state.camera_connected = False
-                    st.session_state.current_image = None
-                    st.session_state["ccd_frame_count"] = 0
-                    st.session_state["ccd_fps"] = 0.0
-                    st.session_state["ccd_fps_last_time"] = time.time()
-                    st.session_state["ccd_fps_last_count"] = 0
-                    st.info("Camera disconnected")
-                except Exception as exc:
-                    logger.error("Disconnect failed: {}", exc)
-                    _stop_capture_loop()
-                    _stop_mjpeg_streamer()
-                    st.session_state.camera = None
-                    st.session_state.camera_connected = False
-                    st.session_state["ccd_exposure_range"] = None
-                    st.error(f"Disconnect failed: {exc}")
+        _ccd_render_connection_controls()
 
     # ── Main area ────────────────────────────────────────────────────────────
     if st.session_state.camera_connected and st.session_state.camera is not None:
         st.subheader("Real-time Image")
 
         # Refresh controls
-        col_auto, col_manual, col_status = st.columns([1, 1, 2])
-
-        with col_auto:
-            st.session_state.auto_refresh = st.checkbox(
-                "Auto Refresh",
-                value=st.session_state.auto_refresh,
-                help="Automatically refresh image",
-            )
-
-        with col_manual:
-            manual_refresh = st.button("🔄 Refresh Image", type="primary")
-
-        with col_status:
-            ci = st.session_state.current_image
-            fps = st.session_state.get("ccd_fps", 0.0)
-            if ci is not None:
-                capture_time = ci.get("capture_time", 0)
-                if capture_time > 0:
-                    from datetime import datetime
-
-                    ts = datetime.fromtimestamp(capture_time)
-                    st.success(
-                        f"✓ Live at {ts.strftime('%H:%M:%S.%f')[:-3]} ({fps:.1f} FPS)"
-                    )
-            else:
-                st.info("Click to capture")
-
-        # Show any error from the capture loop
-        last_err = st.session_state.get("ccd_last_error", "")
-        if last_err:
-            st.warning(f"Capture error: {last_err}")
-            st.session_state["ccd_last_error"] = ""
-
-        # ── Capture dispatch ─────────────────────────────────────────────────
-        loop_running = st.session_state.ccd_capture_loop_running
-
-        if manual_refresh:
-            # Single-shot capture in the main thread
-            try:
-                img = st.session_state.camera.get_numpy_image(
-                    n_sample=1, skip_first=False
-                )
-                st.session_state.current_image = _analyze_image(img)
-                st.session_state.last_update_time = time.time()
-            except Exception as exc:
-                st.error(f"Failed to get image: {exc}")
-
-        elif st.session_state.auto_refresh and not loop_running:
-            # Start the background capture loop (r50 pattern)
-            _start_capture_loop(
-                st.session_state.camera,
-                params={
-                    "dt": st.session_state.update_interval,
-                    "n_sample": 1,
-                    "skip_first": False,
-                },
-            )
-            loop_running = True
-
-        elif not st.session_state.auto_refresh and loop_running:
-            # User unchecked auto-refresh → stop the loop
-            _stop_capture_loop()
-            loop_running = False
+        _ccd_render_realtime_panel()
 
         # ── Display results ─────────────────────────────────────────────────
         # 采集循环运行时挂载自动刷新 fragment; 循环停止后静态渲染最后一帧,

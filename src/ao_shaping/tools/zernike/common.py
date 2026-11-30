@@ -16,7 +16,9 @@
   `arrayZernikeUm` "indices [1..66] are used instead of [0..65]"。
 - 实测佐证: 加载 (2,0)→[5], (2,2)→[6], (3,1)→[9], (4,0)→[13]; 响应矩阵 14/14 强对角。
 
-标准 Noll 中 defocus=4、spherical=11 ⇒ 驱动 docstring 的 "Noll 1976 约定" 不准确。
+标准 Noll 中 defocus=4、spherical=11 ⇒ 与上面的槽位**对不上**。驱动 docstring 曾被误标为
+"Noll 1976 约定", 2026-10-25 已改正为顺序 m 枚举 (`drivers/wfs/thorlab_wfs.py` 的
+`get_zernike` 注意段); 本模块的 `nm_of` 才是这套槽位映射的权威入口。
 """
 from __future__ import annotations
 
@@ -37,15 +39,34 @@ from ao_shaping.utils.wavefront.zernike_utils import (
 )
 
 PANEL_H, PANEL_W = 1200, 1920
-MAX_EXPOSURE_MS = 7.0
+WFS_EXPOSURE_SAFETY_MAX_MS = 7.0
 DEFAULT_EXPOSURE_MS = 4.0
 SETTLE_REDUNDANCY_S = 0.1          # 像素翻转估算之外额外等待
 WFS_ZERNIKE_ORDER = 10             # orders 有效值 0=auto 或 2..10 (10 → 66 项); 15 非法!
+
+
+def require_wfs_exposure_within_safety_ceiling(exp_ms: float, *, source: str = "WFS") -> float:
+    """WFS 曝光的激光安全上限校验 —— **显式 raise, 不用 assert**。
+
+    读回的是**硬件当前实际曝光** (上一次会话可能遗留更大值), 属于外部状态;
+    `assert` 在 `python -O` 下被整条移除, 用在那里等于没有联锁。
+    """
+    value = float(exp_ms)
+    if value > WFS_EXPOSURE_SAFETY_MAX_MS:
+        raise ValueError(
+            f"{source} 实际曝光 {value}ms 超过安全上限 "
+            f"{WFS_EXPOSURE_SAFETY_MAX_MS}ms (检查上一次会话遗留的曝光设置)"
+        )
+    return value
+
 
 # ⚠️ 单位一致性 (2026-09-16 实测定位的矫正失效根因):
 #   `get_zernike()` 返回**µm**; 响应矩阵必须与矫正时的 `w` 用**同一单位**。
 #   曾因矩阵用原始 µm 构建、而矫正用 `w = z/0.532` (λ), 反解系数被放大 1/0.532 = 1.88×,
 #   矫正过驱动 88% → 实测闭环仅 19.7% (离线最优可达 75%)。**一律经 `um_to_waves` 换算。**
+#   ⚠️ 但 `um_to_waves` 是乘 1/0.532 的倒数, 与直接 `/0.532` **不是逐位相同** (0~2 步长 0.001
+#   的 2001 个采样值里 768 个末位不同)。现存 14 处直接除 (普查: 全部是 µm→λ, 无反向混用);
+#   把它们并进 `um_to_waves` 是**数值变更**而非风格整理, 需先重定既有基准, 属设备侧决定。
 # `LAMBDA_UM` / `UM_TO_WAVES` / `um_to_waves` 的 canonical 实现在 zernike_utils
 # (设备无关纯数学, 2026-09 收敛), 此处 re-export 保持 10+ 调用方导入路径不变。
 
@@ -96,6 +117,56 @@ def n_modes_upto(n_max: int) -> int:
     return calc_n_zernike_terms(n_max)
 
 
+def _require_dll_slot(nm: tuple[int, int]) -> int:
+    """(n, m) → 读数槽位; 表里缺该项时立刻失败, 而不是让 ``None`` 溜进下标。"""
+    slot = index_of(nm)
+    if slot is None:
+        raise KeyError(f"DLL_ZERNIKE_ORDER 缺少模式 {nm}, 无法确定读数槽位")
+    return slot
+
+
+#: ``get_zernike()`` 原始读数的槽位 (1 基; 0 号是不写的填充槽)。
+#: Noll 序号与 DLL 槽位只在 piston/tip/tilt (1..3) 重合, 从 4 号起分岔:
+#: [4]=(2,-2) 是像散, [5]=(2,0) 才是离焦 —— 所以离焦必须按模式查表取槽位。
+TILT_DLL_SLOTS: tuple[int, int] = (_require_dll_slot((1, -1)), _require_dll_slot((1, 1)))
+DEFOCUS_DLL_SLOT: int = _require_dll_slot((2, 0))
+
+#: tip/tilt 的连续槽位切片 (即 z[2:4]); 与上面的槽位常量同源, 免得各处再写死下标。
+TILT_DLL_SLICE: slice = slice(TILT_DLL_SLOTS[0], TILT_DLL_SLOTS[1] + 1)
+
+
+def wfs_channels_lambda(
+    w_raw: Any, n_channels: int, *, source: str = "w"
+) -> np.ndarray:
+    """把一份 WFS 波前读数规范成 ``n_channels`` 个 λ 通道, 并把 piston 置零。
+
+    接受三种形态: 已去填充槽的 ``n_channels`` 长数组; 比它多一个元素、0 号是 DLL 未写
+    填充槽的原始读数 (``n_channels + 1`` 长); 或含 ``w`` / ``w_before`` / ``wavefront``
+    任一键的字典。返回**新数组** (调用方原地置零不会写回输入)。
+
+    「多一个」按 ``n_channels`` 判定而非写死长度: 填充槽的存在与阶数无关, 写死 67 会让
+    其它阶数的读数被当成长度不符。
+
+    piston 置零的理由: 它是 WFS 参考面的整体偏置, 既不可矫正也会通过伪逆污染
+    整个反解 (见 ``runners/slm/zernike_matrix_runner.py`` 同一处理)。
+    """
+    if isinstance(w_raw, dict):
+        w_raw = w_raw.get("w") or w_raw.get("w_before") or w_raw.get("wavefront")
+    if w_raw is None:
+        raise ValueError(
+            f"{source}: 需要 {n_channels} 长通道向量 (或 {n_channels + 1} 长、0 号是未写"
+            "填充槽的原始读数), 或含 w/w_before/wavefront 键的字典"
+        )
+    w = np.asarray(w_raw, dtype=float).reshape(-1)
+    if w.size == n_channels + 1:
+        w = w[1:]                               # 0 号是 DLL 未写的填充槽
+    if w.size != n_channels:
+        raise ValueError(f"{source}: 波前长度 {w.size} ≠ 期望通道数 {n_channels}")
+    w = np.array(w, dtype=float, copy=True)
+    w[0] = 0.0
+    return w
+
+
 # ─────────────────────────── 设备参数采集 ───────────────────────────
 
 def collect_device_info(slm: Santec, wfs: ThorlabWFS | None = None,
@@ -113,7 +184,7 @@ def collect_device_info(slm: Santec, wfs: ThorlabWFS | None = None,
     def _get(obj: Any, attr: str) -> Any:
         try:
             return getattr(obj, attr)
-        except Exception as e:      # noqa: BLE001 - 单点读取失败不应中断
+        except Exception as e:# policy: vendor fields are read through getattr on an arbitrary handle, so the raised type is whatever the SDK chooses; one unreadable field must not blank the whole info dump
             logger.debug("读取 {}.{} 失败: {}", type(obj).__name__, attr, e)
             return None
 
@@ -128,7 +199,7 @@ def collect_device_info(slm: Santec, wfs: ThorlabWFS | None = None,
         s["two_pi_gray"] = int(mg)
         s["max_phase_rad"] = 2.0 * float(np.pi)    # 相位调制上限 = 2π
         s["max_phase_waves"] = 1.0
-    except Exception as e:                          # noqa: BLE001
+    except Exception as e:# policy: get_wavelength_info is a vendor SDK call with untyped failures; the record keeps every other field when it is unavailable
         logger.debug("get_wavelength_info 失败: {}", e)
     s["max_grayscale_value"] = _get(slm, "MAX_GRAYSCALE_VALUE")
     pr = _get(slm, "Panel_Res")
@@ -154,18 +225,18 @@ def collect_device_info(slm: Santec, wfs: ThorlabWFS | None = None,
         w = info["wfs"]
         try:
             w.update(wfs.get_hardware_info())
-        except Exception as e:                      # noqa: BLE001
+        except Exception as e:# policy: get_hardware_info is a vendor SDK call; an absent or unresponsive WFS must degrade to a partial record instead of aborting the probe
             logger.debug("wfs.get_hardware_info 失败: {}", e)
         w["exposure_time_ms"] = _get(wfs, "exposure_time")
         try:
             cx, cy, dx, dy = wfs.pupil
             w["pupil_center_mm"] = [float(cx), float(cy)]
             w["pupil_diameter_mm"] = [float(dx), float(dy)]
-        except Exception as e:                      # noqa: BLE001
+        except Exception as e:# policy: pupil is an SDK property whose unpacking depends on live hardware state; a missing or odd-shaped read is recorded as absent
             logger.debug("wfs.pupil 读取失败: {}", e)
         try:
             w["mla_name"] = wfs.get_mla_name()
-        except Exception as e:                      # noqa: BLE001
+        except Exception as e:# policy: get_mla_name is a vendor SDK call with untyped failures; the microlens name is optional metadata
             logger.debug("wfs.get_mla_name 失败: {}", e)
         w["num_spots_x"] = _get(wfs, "num_spots_x")
         w["num_spots_y"] = _get(wfs, "num_spots_y")
@@ -381,7 +452,7 @@ def measure_zernike(wfs: ThorlabWFS, n_avg: int = 3,
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
         try:
             z = wfs.get_zernike(zernike_order=order)
-        except Exception as e:
+        except Exception as e:# policy: one failed get_zernike read must not abort the order sweep -- the loop keeps the orders already collected
             logger.debug("get_zernike 失败: {}", e)
             continue
         if z is None or not np.isfinite(z).all():
@@ -409,8 +480,8 @@ def measure_wavefront(wfs: ThorlabWFS, n_avg: int = 3) -> tuple[np.ndarray, dict
 
 def added_tilt(z: np.ndarray, base: np.ndarray) -> tuple[float, np.ndarray]:
     """相对基线的附加倾斜 (λ): DLL [2],[3] 两分量, 返回 (范数, 分量)."""
-    t = z[2:4] / 0.532
-    b = base[2:4] / 0.532
+    t = z[TILT_DLL_SLICE] / 0.532
+    b = base[TILT_DLL_SLICE] / 0.532
     d = t - b
     return float(np.linalg.norm(d)), d
 
@@ -418,7 +489,7 @@ def added_tilt(z: np.ndarray, base: np.ndarray) -> tuple[float, np.ndarray]:
 def measure_tilt_defocus(
     wfs: ThorlabWFS, n_avg: int = 3, zernike_order: int = 10
 ) -> tuple[np.ndarray | None, float | None]:
-    """多帧中位数聚合, 返回 ``(z_tilt[2] (λ, Noll 2/3), z_defocus (λ, Noll 4))``.
+    """多帧中位数聚合, 返回 ``(z_tilt (λ, DLL [2]=(1,-1) 与 [3]=(1,1)), z_defocus (λ, DLL [5]=(2,0)))``.
 
     Verbatim from ``calibration.measure_tilt`` (shift 标定共用原语)。
     单帧失败不致命, 交由中位数容忍。
@@ -438,13 +509,19 @@ def measure_tilt_defocus(
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
         try:
             z_um = wfs.get_zernike(zernike_order=zernike_order)
-        except Exception as e:  # 单帧失败不致命, 交由中位数容忍
+        except Exception as e:# policy: single-frame failure is not fatal: the median across frames absorbs a dropped read, and narrowing would let one SDK hiccup kill the whole batch
             logger.debug("get_zernike 失败: {}", e)
             continue
-        if z_um is None or not np.isfinite(z_um[2:5]).all():
+        if z_um is None:
             continue
-        tips.append(np.asarray(z_um[2:4], dtype=float) / 0.532)  # Noll 2,3 = tip/tilt
-        defoci.append(float(z_um[4]) / 0.532)  # Noll 4 = defocus
+        read = np.asarray(
+            [z_um[TILT_DLL_SLOTS[0]], z_um[TILT_DLL_SLOTS[1]], z_um[DEFOCUS_DLL_SLOT]],
+            dtype=float,
+        )
+        if not np.isfinite(read).all():
+            continue
+        tips.append(read[:2] / 0.532)   # DLL [2]=(1,-1), [3]=(1,1) = tip/tilt
+        defoci.append(float(read[2]) / 0.532)  # DLL [5]=(2,0) = defocus
     if not tips:
         return None, None
     return np.median(np.array(tips), axis=0), float(np.median(defoci))
@@ -476,7 +553,7 @@ def diagnose_beam_radius(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
             if verbose:
                 logger.debug(f"   R={r:5.0f}px  无有效读数")
             continue
-        d = float(z[5]) / 0.532           # DLL [5] = (2,0) defocus
+        d = float(z[DEFOCUS_DLL_SLOT]) / 0.532   # DLL [5] = (2,0) defocus
         out.append({"radius": float(r), "defocus_lam": d})
         if verbose:
             logger.debug(f"   R={r:5.0f}px  defocus[5]={d:+.4f}λ")
@@ -488,12 +565,12 @@ def diagnose_beam_radius(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
     med = float(np.median(mags))
     keep = outlier_mask(mags, outlier_factor)
     if not keep.all():
-        for r, kp in zip(out, keep):
+        for r, kp in zip(out, keep, strict=True):
             if not kp:
                 logger.debug(f"   [剔除异常] R={r['radius']:.0f}px "
                       f"defocus={r['defocus_lam']:+.1f}λ (> {outlier_factor}×中位数 "
                       f"{med:.3f}λ) — 盘裁切光束致拟合崩溃")
-        out = [r for r, kp in zip(out, keep) if kp]
+        out = [r for r, kp in zip(out, keep, strict=True) if kp]
     if not out:
         raise RuntimeError("光束半径诊断全部为异常值")
 

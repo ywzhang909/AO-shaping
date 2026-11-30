@@ -26,13 +26,21 @@ import streamlit as st
 from loguru import logger
 from PIL import Image
 
+from ao_shaping.utils.io import paths
 from ao_shaping.utils.io.file import ROOT_DIR as PROJECT_ROOT
 
 # =============================================================================
 # Constants
 # =============================================================================
 
-DATA_ROOT = PROJECT_ROOT / "data" / "md_test"
+
+def md_test_root() -> Path:
+    """MD 图像数据集根目录 (``<数据目录>/md_test``)。
+
+    **调用时**求值: 源码检出下等于 ``<仓库根>/data/md_test``（CWD 为仓库根时逐位相同），
+    打包成 exe 后落到 exe 旁的 ``data/md_test``。import 期不许碰盘，所以不能再写成模块常量。
+    """
+    return paths.data_subdir("md_test")
 
 # 流水线默认参数 (与 scripts/dm/md_img_pipeline.py 保持一致)
 DEFAULT_THRESHOLD = 15.0
@@ -124,22 +132,23 @@ def show_and_clear_feedback() -> None:
 # =============================================================================
 
 def _list_datasets() -> list[str]:
-    """扫描 data/md_test/ 下的数据集目录 (md_img-*)。
+    """扫描数据目录下 ``md_test/`` 里的数据集目录 (md_img-*)。
 
     排除 *_processed / *_gif 输出目录, 避免把处理结果当作输入数据集。
     """
-    if not DATA_ROOT.is_dir():
+    root = md_test_root()
+    if not root.is_dir():
         return []
     names = [
         p.name
-        for p in DATA_ROOT.iterdir()
+        for p in root.iterdir()
         if p.is_dir()
         and p.name.startswith("md_img-")
         and not p.name.endswith("_processed")
         and not p.name.endswith("_gif")
     ]
     # 最新修改的排在最前
-    names.sort(key=lambda n: (DATA_ROOT / n).stat().st_mtime, reverse=True)
+    names.sort(key=lambda n: (root / n).stat().st_mtime, reverse=True)
     return names
 
 
@@ -152,7 +161,7 @@ def _resolve_input_dir() -> Path | None:
     ds = st.session_state.mdimg_dataset
     if not ds:
         return None
-    p = DATA_ROOT / ds
+    p = md_test_root() / ds
     return p if p.is_dir() else None
 
 
@@ -191,6 +200,7 @@ def run_pipeline(snapshot: dict, stop_event: threading.Event) -> None:
     try:
         sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
         import md_img_pipeline as pipe  # 延迟导入, 避免拖慢 UI 启动
+    # policy: the pipeline module is imported lazily to keep UI start-up fast; if that import fails the run is reported through the progress record and stops before any output is written
     except Exception as e:
         logger.exception("无法导入 md_img_pipeline: {}", e)
         _update_progress(run_id, status="error", message=f"无法导入 md_img_pipeline: {e}")
@@ -250,6 +260,7 @@ def run_pipeline(snapshot: dict, stop_event: threading.Event) -> None:
                     n_valid = sum(1 for _, _, c in results if c is not None)
                     _update_progress(run_id, message=f"{base}: diff {n_diff} 张 ({n_valid} 有效质心)")
                     logger.info("{}: diff {} 张", base, n_diff)
+                # policy: per-unit isolation: one group's diff failure is logged and skipped so the remaining groups still get processed
                 except Exception as e:
                     logger.exception("{}: diff 失败: {}", base, e)
                     _update_progress(run_id, message=f"{base}: diff 失败: {e}")
@@ -263,6 +274,7 @@ def run_pipeline(snapshot: dict, stop_event: threading.Event) -> None:
                     overlay_path = overlay_dir / f"{ip_name}_overlay.png"
                     coverage = pipe.compute_ip_overlay(ip_diff_dir, overlay_path)
                     _update_progress(run_id, message=f"{base}: overlay {coverage:.1f}%")
+                # policy: a failed overlay leaves coverage at zero and the unit advances to the gif step -- one derived image must not abort the unit
                 except Exception as e:
                     logger.exception("{}: overlay 失败: {}", base, e)
                     _update_progress(run_id, message=f"{base}: overlay 失败: {e}")
@@ -274,6 +286,7 @@ def run_pipeline(snapshot: dict, stop_event: threading.Event) -> None:
                     gif_path = gif_dir / f"{ip_name}.gif"
                     pipe.render_ip_gif(ip_diff_dir, gif_path, scale, fps)
                     gif_mb = gif_path.stat().st_size / (1024 * 1024)
+                # policy: a failed per-unit gif is logged with size zero and the loop continues; that unit's diff outputs are already on disk
                 except Exception as e:
                     logger.exception("{}: gif 失败: {}", base, e)
 
@@ -317,6 +330,7 @@ def run_pipeline(snapshot: dict, stop_event: threading.Event) -> None:
                 combined_mb = combined_path.stat().st_size / (1024 * 1024)
                 units_done += 1
                 _update_progress(run_id, units_done=units_done, message=f"combined.gif {combined_mb:.1f} MB")
+            # policy: combined.gif is the last optional artifact: its failure is recorded and the unit still counts as processed, so earlier outputs stand
             except Exception as e:
                 logger.exception("combined gif 失败: {}", e)
                 units_done += 1
@@ -324,6 +338,7 @@ def run_pipeline(snapshot: dict, stop_event: threading.Event) -> None:
 
         _update_progress(run_id, status="complete", message=f"流水线完成 → {output_dir}")
         logger.info("流水线完成 → {}", output_dir)
+    # policy: worker-level pipeline failure is written to the progress record -- the UI polls that record, so an uncaught raise would leave it stuck reporting a run in progress
     except Exception as e:
         logger.exception("流水线失败: {}", e)
         _update_progress(run_id, status="error", message=f"流水线失败: {e}")
@@ -543,6 +558,7 @@ def _centroid_for_channel(ip_diff_dir: Path, filename: str) -> str:
                 if pd.isna(cx) or pd.isna(cy):
                     return "无信号"
                 return f"({cx:.1f}, {cy:.1f})"
+        # policy: a missing or malformed centroid row degrades to the placeholder text and the channel row still renders its other fields
         except Exception as e:
             logger.warning("读取质心失败: {}", e)
     return "无信号"
@@ -618,6 +634,7 @@ def render_browse_tab() -> None:
         try:
             df = pd.read_csv(csv_path)
             st.dataframe(df, use_container_width=True, hide_index=True)
+        # policy: a corrupt centroids.csv drops the table to a caption; the tab and its remaining panels must still render
         except Exception as e:
             st.caption(f"读取 centroids.csv 失败: {e}")
 
@@ -632,6 +649,7 @@ def _coverage_of(path: Path) -> float:
         img = np.asarray(Image.open(path), dtype=np.float64)
         gray = np.mean(img, axis=2) if img.ndim == 3 else img
         return float((gray > 0).sum()) / gray.size * 100
+    # policy: coverage is a browse-time display metric: an unreadable image reads as zero percent, never an error that removes the rest of the table
     except Exception as e:
         logger.warning("计算覆盖率失败: {}", e)
         return 0.0
@@ -689,6 +707,7 @@ def render_merged_tab() -> None:
                     mime="image/gif",
                     key="mdimg_download_combined",
                 )
+            # policy: the merged tab only offers a download it can actually read: a failure becomes a caption instead of a broken button
             except Exception as e:
                 st.caption(f"读取 combined.gif 失败: {e}")
 

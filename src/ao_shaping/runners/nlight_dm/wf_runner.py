@@ -4,7 +4,6 @@ import click
 from pathlib import Path
 from typing import Literal, cast
 
-import numpy as np
 import matplotlib.pyplot as plt
 
 from ao_shaping.utils import gen_date_dir, gen_file_path_uuid
@@ -12,17 +11,20 @@ from ao_shaping.optimizer.wf.rms import optimizer_rms_dm
 from ao_shaping.display.image_display import plot_funcs
 from ao_shaping.utils.io.cli_helpers import (
     setup_coredumpy,
-    get_date_dir_name,
     get_debug_mode,
 )
 from ao_shaping.drivers.dm._registry import resolve_dm
 from ao_shaping.runners.runner_common import (
+    save_best_voltages,
     DmDeviceParams,
     WfAlgorithmParams,
     WfRunParams,
     WfsParams,
 )
 from ao_shaping.utils.cli.params import with_params
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_VOLTAGES,
+)
 
 
 @click.command()
@@ -76,7 +78,7 @@ def run(
         rms_values = records.get_sublist()
         plot_funcs["rms_history"](rms_values, ax[0, 0], min_epoch, min_rms)
         plot_funcs["voltages"](
-            min_iter["_v"], ax[0, 1], f"Min J: {min_rms:.3f} @ epoch {min_epoch}"
+            min_iter[RECORD_VOLTAGES], ax[0, 1], f"Min J: {min_rms:.3f} @ epoch {min_epoch}"
         )
         im = plot_funcs["wavefront"](
             records.first["_wavefront"][0], ax[1, 0], "init wavefront"
@@ -91,8 +93,7 @@ def run(
         plt.close()
         records.save_dataframe(saved_file_name.with_suffix(".zip"), compression="zip")
 
-    save_dir = root_dir / "flatten_voltages" / get_date_dir_name()
-    records.save_best(saved_dir=save_dir, target="_v", process_fn=np.round, fmt="%d")
+    save_best_voltages(records, root_dir)
 
     click.echo(f"波前优化完成，最优RMS值: {min_rms:.4f} @ epoch {min_epoch}")
 

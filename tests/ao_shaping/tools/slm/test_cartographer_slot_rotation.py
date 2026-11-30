@@ -1,6 +1,6 @@
 """SLM memory-slot rotation guard for the cartographer's dynamic compensation.
 
-Bench rule (README "四条台架铁律" #3): pinning ``memory_number=`` is a firmware
+Bench rule (README "四条实验系统铁律" #3): pinning ``memory_number=`` is a firmware
 NO-OP — ``display_memory(slot)`` does not refresh the LCOS panel when that slot
 is already displayed, so every frame afterwards is a stale picture.
 
@@ -108,6 +108,8 @@ def test_no_consecutive_writes_reuse_the_same_slot(monkeypatch: Any) -> None:
 
     monkeypatch.setattr(slm, "_write_phase", fake_write_phase)
     monkeypatch.setattr(slm, "_display_memory", fake_display_memory)
+    # no `_slm` handle on a bare instance: "displayed slot unknown" -> pure counter rotation
+    monkeypatch.setattr(slm, "get_displayed_memory_number", lambda: None)
 
     gray = np.zeros((1200, 1920), dtype=np.uint16)
     for _ in range(10):

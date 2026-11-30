@@ -13,6 +13,8 @@ the camera is a stub, same convention as ``test_bench_settings.py``.
 from __future__ import annotations
 
 import json
+import re
+from datetime import datetime
 from typing import Any
 
 import numpy as np
@@ -20,7 +22,13 @@ import pytest
 import streamlit as st
 
 from ao_shaping.gui.slm import bench_settings as bs
+from ao_shaping.gui.slm import exposure_status as es
+from ao_shaping.gui.slm import shaping_controls as sc
 from ao_shaping.utils.image import exposure_control as ec
+
+
+class _Rerun(Exception):
+    """``st.rerun()`` 在裸模式没有脚本运行上下文,所以用异常代替「重跑一次」。"""
 
 
 @pytest.fixture(autouse=True)
@@ -168,8 +176,8 @@ class TestProbeSessionExposure:
         cam.SATURATES_AT = 0.05  # ladder will think the bench is very bright
         working, evidence = bs.probe_session_exposure_ms(debug_dir=tmp_path / "probe")
         fractions = [c["peak_fraction"] for c in evidence["confirmations"]]
-        assert evidence["peak_fraction"] < bs._CONFIRM_SATURATION
-        assert fractions[-1] < bs._CONFIRM_SATURATION
+        assert evidence["peak_fraction"] < es._CONFIRM_SATURATION
+        assert fractions[-1] < es._CONFIRM_SATURATION
         assert working < evidence["ceiling_ms"]
 
     def test_an_unsalvageable_bench_raises_instead_of_returning_a_clip(
@@ -249,6 +257,174 @@ class TestProbeSessionExposure:
         assert evidence["ceiling_source"] == "env"
 
 
+class _UnboundedStubCamera(_StubCamera):
+    """A dark bench: the sensor integrates to 0.5 ms but never saturates there.
+
+    ``255 * ms / 1.0`` means clipping would need 1 ms, past the camera's own
+    maximum, so the ladder has **no** measured saturation point at all -- the
+    camera maximum is the only bound available.
+    """
+
+    SATURATES_AT = 1.0
+
+    def get_exposure_range(self) -> tuple[float, float]:
+        return 0.02, 0.5
+
+
+class _Mono12StubCamera(_StubCamera):
+    """MONO12 bench: 12-bit samples carried in a uint16 container (issue #246).
+
+    Same linear response as the 8-bit stub, but the peak clips at 4095 and the
+    camera declares its effective bit depth.  The frame dtype is uint16, so a
+    probe that reads full scale from ``np.iinfo(dtype).max`` sees 65535: every
+    rung stays under 10 % of that, the fit never engages, and the extrapolation
+    silently invents a ceiling far above the bench's true saturation point.
+    """
+
+    MONO12_FULL_SCALE = 4095.0
+    bit_depth = 12
+
+    def effective_full_scale(self, img: np.ndarray) -> float:
+        return self.MONO12_FULL_SCALE
+
+    def get_numpy_image(self, n_sample: int = 1) -> np.ndarray:
+        peak = int(
+            round(self.MONO12_FULL_SCALE * min(1.0, self.current_ms / self.SATURATES_AT))
+        )
+        frame = np.zeros((8, 8), dtype=np.uint16)
+        frame[4, 4] = peak
+        return frame
+
+
+def _install_camera(monkeypatch, cam) -> None:
+    """Route ``create_camera`` to ``cam`` and leave the env ceiling unset."""
+    monkeypatch.delenv(ec.DAHENG_EXPOSURE_LIMIT_ENV, raising=False)
+    monkeypatch.setattr(
+        "ao_shaping.drivers.ccd.common.create_camera", lambda *a, **k: cam
+    )
+
+
+class TestCameraMaximumBoundsTheCeiling:
+    """The GUI path must ask the camera how far it can integrate.
+
+    ``probe_exposure_ceiling_ms`` caps at ``hard_max_ms``, but the sidebar probe
+    used to call it without one, so on a bench that never saturates inside the
+    camera's reachable range the reported ceiling could exceed the camera
+    maximum.  ``working_exposure_ms`` would then hand the driver an exposure it
+    silently clamps, and the measured peak would not belong to the requested
+    exposure.
+    """
+
+    def test_the_probe_is_capped_at_the_cameras_maximum_exposure(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        cam = _UnboundedStubCamera()
+        _install_camera(monkeypatch, cam)
+        _, evidence = bs.probe_session_exposure_ms(debug_dir=tmp_path / "probe")
+        # The fit alone extrapolates to ~0.90 ms, well past the 0.5 ms maximum.
+        assert evidence["fit_ms"] > 0.5
+        assert evidence["ceiling_ms"] == pytest.approx(0.5 * 0.9)
+        assert evidence["bound_ms"] == pytest.approx(0.5)
+        assert evidence["camera_max_ms"] == pytest.approx(0.5)
+        assert max(cam.applied) <= 0.5 + 1e-9
+
+    def test_a_saturation_below_the_camera_maximum_is_still_measured(
+        self, stub_camera, monkeypatch, tmp_path
+    ) -> None:
+        """The cap must not cost the saturation measurement.
+
+        The walk breaks on the first frame at the saturation fraction *before*
+        it can reach the cap, so passing ``hard_max_ms`` cannot hide a
+        saturation the ladder can actually see: here the 0.32 ms rung is the
+        first at 90 % of full scale, on a camera that goes to 1000 ms.
+        """
+        stub_camera.get_exposure_range = lambda: (0.02, 1000.0)
+        _, evidence = bs.probe_session_exposure_ms(debug_dir=tmp_path / "probe")
+        assert evidence["camera_max_ms"] == pytest.approx(1000.0)
+        assert evidence["saturated_ms"] == pytest.approx(0.32)
+        # Stopped on the saturation, far short of the cap -- not at the cap.
+        assert max(stub_camera.applied) == pytest.approx(0.32)
+
+    def test_a_configured_ceiling_is_still_capped_by_the_camera(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        """The env value stays the tighter of (operator decision, sensor limit)."""
+        cam = _UnboundedStubCamera()
+        _install_camera(monkeypatch, cam)
+        monkeypatch.setenv(ec.DAHENG_EXPOSURE_LIMIT_ENV, "5.0")
+        working, evidence = bs.probe_session_exposure_ms(debug_dir=tmp_path / "probe")
+        assert evidence["ceiling_source"] == "env"
+        assert evidence["ceiling_ms"] == pytest.approx(0.5)
+        assert evidence["camera_max_ms"] == pytest.approx(0.5)
+        assert working == pytest.approx(0.25)
+
+    def test_a_camera_without_a_range_leaves_the_probe_unbounded(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        """A backend that cannot report its range must not fail the probe."""
+        cam = _UnboundedStubCamera()
+
+        def no_range() -> tuple[float, float]:
+            raise NotImplementedError("this backend has no exposure range")
+
+        cam.get_exposure_range = no_range
+        _install_camera(monkeypatch, cam)
+        _, evidence = bs.probe_session_exposure_ms(debug_dir=tmp_path / "probe")
+        assert evidence["camera_max_ms"] is None
+        # Uncapped, exactly as before: the ceiling runs past the 0.5 ms the
+        # camera would have imposed had it reported a range.
+        assert evidence["ceiling_ms"] > 0.5 * 0.9
+
+
+class TestMono12FullScale:
+    """The probe must resolve full scale through the camera, not the frame dtype.
+
+    MONO12 frames ride in uint16 containers, so ``np.iinfo(uint16).max`` reads
+    the saturation ceiling as 65535 instead of 4095 (issue #246).  Threading the
+    camera through the probe makes the effective bit depth authoritative: the
+    ladder registers saturation and the evidence records 4095.
+    """
+
+    def test_the_ladder_saturates_at_4095_not_65535(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        cam = _Mono12StubCamera()
+        _install_camera(monkeypatch, cam)
+        working, evidence = bs.probe_session_exposure_ms(debug_dir=tmp_path / "probe")
+
+        assert evidence["full_scale"] == 4095.0
+        assert evidence["saturated_ms"] == pytest.approx(0.32)
+        assert max(cam.applied) == pytest.approx(0.32)
+        # The confirm read-back is judged against the same 4095, and the
+        # working exposure it returns is not clipped.
+        assert evidence["peak_fraction"] == pytest.approx(evidence["peak"] / 4095.0)
+        assert evidence["peak_fraction"] < es._CONFIRM_SATURATION
+        assert working == pytest.approx(ec.working_exposure_ms(evidence["ceiling_ms"]))
+
+    def test_without_the_camera_the_same_bench_is_misread(self) -> None:
+        """Pin the #246 failure mode the camera threading fixes.
+
+        Reading full scale off the uint16 dtype gives 65535: no rung ever
+        reaches the 90 % stop, saturation is never measured, and the fit-free
+        extrapolation lands far above the ceiling the camera's bit depth gives.
+        """
+        cam = _Mono12StubCamera()
+
+        def shoot() -> np.ndarray:
+            return np.asarray(cam.get_numpy_image(n_sample=1))
+
+        by_dtype = ec.probe_exposure_ceiling_ms(cam.reset_exposure_time, shoot)
+        assert by_dtype.saturated_ms is None
+        assert max(by_dtype.peak_fractions) < 0.1  # 4095/65535 ≈ 6 %
+
+        cam.applied.clear()
+        with_camera = ec.probe_exposure_ceiling_ms(
+            cam.reset_exposure_time, shoot, camera=cam
+        )
+        assert with_camera.saturated_ms == pytest.approx(0.32)
+        assert with_camera.ceiling_ms < by_dtype.ceiling_ms / 4
+
+
 class TestSidebarButtonWiring:
     """The button has to behave like the pixel-size probe next to it."""
 
@@ -296,3 +472,148 @@ class TestSidebarButtonWiring:
             c for c in calls if c.get("key") == "detect_exposure_btn"
         )
         assert exposure_btn["disabled"] is True
+
+
+class TestExposureStaleness:
+    """L2：实测曝光带取样时刻，过期只上黄点，绝不自动改值（#215 C3）。"""
+
+    def test_a_fresh_probe_is_not_stale(self, state) -> None:
+        state[bs.detected_key("")] = {
+            "exposure_ms": 0.15,
+            "probed_at": datetime.now().timestamp(),
+        }
+
+        info = bs.exposure_state("")
+
+        assert info["stale"] is False
+        assert info["age_s"] == pytest.approx(0.0, abs=5.0)
+        assert re.fullmatch(r"\d{2}:\d{2}:\d{2}", info["probed_at_text"])
+
+    def test_three_hours_old_is_stale(self, state) -> None:
+        """2 h 是分界：实测 1.5 h 后光强漂 ×1.35,所以 3 h 必然该重测。"""
+        state[bs.detected_key("")] = {
+            "exposure_ms": 0.15,
+            "probed_at": datetime.now().timestamp() - 3 * 3600,
+        }
+
+        info = bs.exposure_state("")
+
+        assert info["stale"] is True
+        assert info["age_s"] == pytest.approx(3 * 3600, abs=5.0)
+
+    def test_a_hand_typed_exposure_is_not_called_stale(self, state) -> None:
+        """没有取样时刻 ≠ 陈旧：手填值不该被点黄点催着「重测」。"""
+        state[bs.detected_key("")] = {"exposure_ms": 0.3}
+
+        info = bs.exposure_state("")
+
+        assert info["exposure_ms"] == pytest.approx(0.3)
+        assert info["probed_at"] is None
+        assert info["probed_at_text"] == ""
+        assert info["age_s"] is None
+        assert info["stale"] is False
+
+    def test_per_slm_status_falls_back_to_the_experiment_record(self, state) -> None:
+        """曝光是实验级字段：某台 SLM 的探测表没有它也要读出同一条记录。"""
+        state[bs.detected_key("")] = {
+            "exposure_ms": 0.15,
+            "probed_at": datetime.now().timestamp() - 3 * 3600,
+        }
+
+        assert bs.exposure_state("slm2")["exposure_ms"] == pytest.approx(0.15)
+        assert bs.exposure_state("slm2")["stale"] is True
+
+    def test_record_exposure_probe_stamps_the_sample_moment(self, state) -> None:
+        moment = datetime.now().timestamp() - 60
+
+        written = bs.record_exposure_probe(
+            "", 0.21, {"probed_at": moment, "probed_at_text": "12:00:01"}
+        )
+
+        assert written["exposure_ms"] == pytest.approx(0.21)
+        assert written["probed_at"] == pytest.approx(moment)
+        assert written["probed_at_text"] == "12:00:01"
+        assert bs.exposure_state("")["stale"] is False
+
+    def test_probe_evidence_carries_the_session_and_sample_moment(
+        self, stub_camera, tmp_path
+    ) -> None:
+        """证据 JSON 只**追加** session_id / probed_at，不改既有键与返回值。"""
+        _, evidence = bs.probe_session_exposure_ms(debug_dir=tmp_path / "probe")
+
+        assert evidence["probed_at"] == pytest.approx(
+            datetime.now().timestamp(), abs=60.0
+        )
+        assert re.fullmatch(r"\d{2}:\d{2}:\d{2}", evidence["probed_at_text"])
+        assert evidence["session_id"] == ""  # 还没标定过 ⇒ 空串,不伪造编号
+        assert "ceiling_ms" in evidence  # 既有键一个不少
+
+
+class TestExposureStatusBar:
+    """状态栏：说清「当前多少 ms / 实测什么时候 / 是否该重测」，从不自己改值。"""
+
+    def _captions(self, monkeypatch) -> list[str]:
+        lines: list[str] = []
+
+        def fake_caption(text, *a, **k):
+            lines.append(str(text))
+
+        monkeypatch.setattr(st, "caption", fake_caption, raising=False)
+        monkeypatch.setattr(
+            st, "button", lambda *a, **k: False, raising=False
+        )
+        return lines
+
+    def test_a_fresh_probe_shows_its_time_and_no_yellow_dot(
+        self, state, monkeypatch
+    ) -> None:
+        lines = self._captions(monkeypatch)
+        state["bench_exposure_ms"] = 0.15
+        state[bs.detected_key("")] = {
+            "exposure_ms": 0.15,
+            "probed_at": datetime.now().timestamp(),
+            "probed_at_text": "12:31:05",
+        }
+
+        sc.render_exposure_status("slm1")
+
+        assert "重测于 12:31:05" in lines[-1]
+        assert "0.150 ms" in lines[-1]
+        assert "🟡" not in lines[-1]
+
+    def test_a_stale_probe_adds_a_yellow_dot_without_touching_the_value(
+        self, state, monkeypatch
+    ) -> None:
+        lines = self._captions(monkeypatch)
+        state["bench_exposure_ms"] = 0.15
+        state[bs.detected_key("")] = {
+            "exposure_ms": 0.15,
+            "probed_at": datetime.now().timestamp() - 3 * 3600,
+        }
+
+        sc.render_exposure_status("slm1")
+
+        assert "🟡" in lines[-1]
+        # 不自动改：控件值与探测记录都还在原处。
+        assert state["bench_exposure_ms"] == pytest.approx(0.15)
+        assert state[bs.detected_key("")]["exposure_ms"] == pytest.approx(0.15)
+
+    def test_the_button_runs_the_sidebar_probe_path(
+        self, state, monkeypatch, stub_camera, tmp_path
+    ) -> None:
+        self._captions(monkeypatch)
+        monkeypatch.setattr(st, "button", lambda *a, **k: True, raising=False)
+        monkeypatch.setattr(
+            st, "rerun", lambda *a, **k: (_ for _ in ()).throw(_Rerun()), raising=False
+        )
+        monkeypatch.setattr(es, "EXPOSURE_PROBE_DEBUG_DIR", tmp_path / "probe")
+        state["bench_exposure_ms"] = 0.02
+        state["bench_cam_type"] = "daheng"
+
+        with pytest.raises(_Rerun):
+            sc.render_exposure_status("slm1")
+
+        assert state[bs.pending_key("")]["bench_exposure_ms"] > 0.02
+        recorded = state[bs.detected_key("")]["exposure_ms"]
+        assert recorded == pytest.approx(stub_camera.applied[-1])
+        assert bs.exposure_state("")["probed_at"] is not None

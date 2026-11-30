@@ -1,0 +1,390 @@
+{
+  "schema": "ao_shaping.shape_trials.magnification_alignment/1",
+  "analysis_date": "2026-11-28",
+  "issue": "#156",
+  "repository": {
+    "head": "6a5ea1b1c9307fb370d5c6ca6b3bbb8ef1897755"
+  },
+  "execution": {
+    "mode": "offline",
+    "hardware_used": false,
+    "devices_opened": [],
+    "script": "scripts/slm/magnification_alignment_audit_20261128.py"
+  },
+  "search": {
+    "roots": [
+      "docs/dev",
+      "report/shape_trials",
+      "scripts",
+      "src",
+      "tests"
+    ],
+    "tokens": [
+      "catA",
+      "catB",
+      "C06"
+    ],
+    "scanned_files": 2714,
+    "excluded_output_directory": "report/shape_trials/magnification_alignment_20261128",
+    "hits": [
+      {
+        "path": "docs/dev/issue_validity_verdict_20261127.md",
+        "line": 22,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "| #156 | 闭环整形增益归因诊断 | **有效、缺独立控制对比数据** | 否 | 六机制分治；先对齐 catA/catB/C06 倍率口径。见 §3.9 |"
+      },
+      {
+        "path": "docs/dev/issue_validity_verdict_20261127.md",
+        "line": 114,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "- **计划**：先对齐 catA/catB/C06 倍率口径（既有 docstring 冲突，不涉新采集）；增益来源判定前需固定 controller 的配对闭环采集（写入硬件窗口计划，非本轮离线可完成）。"
+      },
+      {
+        "path": "docs/dev/issue_validity_verdict_20261127.md",
+        "line": 273,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "| 倍率口径对齐（catA / catB / C06） | #156（D 前置） | 三源归一化常数一致（相对差 ≤5%） | 口径表 |"
+      },
+      {
+        "path": "docs/dev/issue_validity_verdict_20261127.md",
+        "line": 359,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "- **#156 = FAIL_NOT_EVALUABLE**：`catA` / `catB` / `C06` 权威数据源定义定位 **0/3**；"
+      },
+      {
+        "path": "scripts/slm/capture_missing_data_unified_20261127.py",
+        "line": 133,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "\"D\": \"倍率口径对齐（catA/catB/C06）\","
+      },
+      {
+        "path": "scripts/slm/capture_missing_data_unified_20261127.py",
+        "line": 1060,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "help=\"确认 catA/catB/C06 倍率口径已对齐，放行 stage D（默认 blocked）\","
+      },
+      {
+        "path": "scripts/slm/magnification_alignment_audit_20261128.py",
+        "line": 3,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "The audit deliberately does not infer an alias for catA/catB/C06.  A numeric"
+      },
+      {
+        "path": "scripts/slm/magnification_alignment_audit_20261128.py",
+        "line": 21,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "SOURCE_NAMES = (\"catA\", \"catB\", \"C06\")"
+      },
+      {
+        "path": "scripts/slm/magnification_alignment_audit_20261128.py",
+        "line": 102,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "return f\"\"\"# catA / catB / C06 倍率与归一化对齐审计（{ANALYSIS_DATE}）"
+      },
+      {
+        "path": "scripts/slm/magnification_alignment_audit_20261128.py",
+        "line": 116,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "- `catA` / `catB` / `C06` 归一化常数：均为 `null`。"
+      },
+      {
+        "path": "scripts/slm/magnification_alignment_audit_20261128.py",
+        "line": 130,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "3. 仓库内 `focal_magnification` 记录属于 #247 几何标定上下文，且既有记录明确写有缺失或反推状态；没有证据把它指派给 `catA`、`catB` 或 `C06`，故本报告不作该映射。"
+      },
+      {
+        "path": "scripts/slm/magnification_alignment_audit_20261128.py",
+        "line": 137,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "- 缺少 `catA`、`catB`、`C06` 到既有数据目录或报告产物的权威映射。"
+      },
+      {
+        "path": "scripts/slm/magnification_alignment_audit_20261128.py",
+        "line": 213,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "\"catA/catB/C06 authoritative source-to-data mappings\","
+      },
+      {
+        "path": "scripts/_common/provenance.py",
+        "line": 111,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "\"issue #156 倍率口径对齐审计：catA/catB/C06 权威数据源定义定位 0/3，\""
+      },
+      {
+        "path": "tests/ao_shaping/scripts/test_capture_missing_data_unified_20261127.py",
+        "line": 79,
+        "tokens": [
+          "catA",
+          "catB",
+          "C06"
+        ],
+        "text": "assert \"倍率口径对齐（catA/catB/C06）\" == plan[\"stage_prerequisites\"][\"D\"]"
+      }
+    ],
+    "unassigned_focal_magnification_hits": [
+      {
+        "path": "docs/dev/agent_notes_20261121.md",
+        "line": 85,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "`focal_magnification` 仍为反推，不宣称\"物理常数已定\"。"
+      },
+      {
+        "path": "docs/dev/hw_window_20261120b_issue247_238_results.md",
+        "line": 54,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "- 结论：**当前数据不足以冻结物理映射**；与既有 #247 判定一致（缺 `slm_pixel_pitch_um` / `camera_pixel_size_um` / `focal_magnification`，plan `missing` 明列）。需补：面板 pitch 与 CCD 像元/焦距放大率的实测常量，或一张专用配准图样（如正交十字 + 已知偏移标记）以定轴与各向异性比。"
+      },
+      {
+        "path": "docs/dev/issue238_issue247_capture_scripts_20261120.md",
+        "line": 18,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "- 仍缺物理常数：`camera_pixel_size_um`/`slm_pixel_pitch_um`/`focal_magnification`，plan `missing` 明列不猜；`--execute` 时从驱动读取 pitch/pixel size，读不到即 `null` + `missing`，不改 `data/slm_geometry_calib.npz`。"
+      },
+      {
+        "path": "docs/dev/issue238_issue247_capture_scripts_20261120.md",
+        "line": 25,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "- #247 plan 独立确认：11 图样/44 帧、`tilt`/`ladder` 子对象与 5 条 `missing`（`camera_pixel_size_um`、`slm_pixel_pitch_um`、`focal_magnification`、`tilt_expected_ccd_px`、`ladder_expected_ccd_px`）。"
+      },
+      {
+        "path": "docs/dev/next_experiment_plan_and_capture_20261120.md",
+        "line": 11,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "- **#247 衍射探针本身可靠**：级间距严格 ∝ 1/周期，单向 blaze 梯单侧成立，tilt 正负反向成立。A0 离线核验已证实 grating/tilt/ladder 的相位梯度均符合 `x=列、y=行`，**不是 `axis=1/0` 标签错位**。但原始帧中 grating/tilt 两轴都落 CCD-x，`ladder_x` 落 CCD-y，数据之间仍不自洽；不能冻结物理映射。`camera_pixel_size_um=2.2` 与 `slm_pixel_pitch_um=8.0` 在仓库已有权威配置，缺的是将它们和实际光学标度绑定的可信 `focal_magnification`/系统标定记录。"
+      },
+      {
+        "path": "docs/dev/next_experiment_plan_and_capture_20261120.md",
+        "line": 112,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "- 不把单次映射当成\"物理常数已定\"；`focal_magnification` 未实测时标注\"反推\"。"
+      },
+      {
+        "path": "docs/dev/next_experiment_plan_issue247_mapping_validation_20261121.md",
+        "line": 22,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "- A1b `issue247_axis_map.json` 是本轮描述性映射；`focal_magnification` 仍为反推量。"
+      },
+      {
+        "path": "docs/dev/next_hw_plan_transfer_candidates_issue247_20261117.md",
+        "line": 105,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "- **仍缺物理常数**（plan `missing` 明列，未猜测）：`declared.camera_pixel_size_um`、`declared.slm_pixel_pitch_um`、`declared.focal_magnification`；`declared.tilt_expected_ccd_px` / `declared.ladder_expected_ccd_px` 仅以符号公式记录。`--execute` 时从驱动读取 pitch/pixel size，读不到即写 `null` + `missing`，不改 `data/slm_geometry_calib.npz`。"
+      },
+      {
+        "path": "report/shape_trials/transfer_efficiency_and_closed_loop_data_reuse_plan_20261121/plan.md",
+        "line": 102,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "两轴 ≈88.544°）三者同时满足才写映射；`focal_magnification` 未实测标“反推”；禁止写"
+      },
+      {
+        "path": "scripts/slm/issue247_geometry_capture_20261120.py",
+        "line": 1097,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "\"focal_magnification\": None,"
+      },
+      {
+        "path": "scripts/slm/issue247_geometry_capture_20261120.py",
+        "line": 1108,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "\"declared.focal_magnification\": ("
+      },
+      {
+        "path": "scripts/slm/issue247_geometry_capture_20261120.py",
+        "line": 1398,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "assert plan[\"declared_constants\"][\"focal_magnification\"] is None"
+      },
+      {
+        "path": "scripts/slm/magnification_alignment_audit_20261128.py",
+        "line": 130,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "3. 仓库内 `focal_magnification` 记录属于 #247 几何标定上下文，且既有记录明确写有缺失或反推状态；没有证据把它指派给 `catA`、`catB` 或 `C06`，故本报告不作该映射。"
+      },
+      {
+        "path": "scripts/slm/magnification_alignment_audit_20261128.py",
+        "line": 157,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "focal_hits, _ = find_tokens((\"focal_magnification\",))"
+      },
+      {
+        "path": "tests/ao_shaping/scripts/test_issue247_geometry_capture_20261120.py",
+        "line": 206,
+        "tokens": [
+          "focal_magnification"
+        ],
+        "text": "assert declared[\"focal_magnification\"] is None"
+      }
+    ]
+  },
+  "located_source_definition_count": 0,
+  "sources": {
+    "catA": {
+      "status": "not_located",
+      "authoritative_data_path": null,
+      "definition": null,
+      "normalization_constant": null,
+      "unit": null,
+      "numeric_inputs": null,
+      "relative_differences": {
+        "catB": null,
+        "C06": null
+      },
+      "missing": [
+        "authoritative source-to-data mapping",
+        "magnification/normalization definition",
+        "numeric inputs and units"
+      ]
+    },
+    "catB": {
+      "status": "not_located",
+      "authoritative_data_path": null,
+      "definition": null,
+      "normalization_constant": null,
+      "unit": null,
+      "numeric_inputs": null,
+      "relative_differences": {
+        "catA": null,
+        "C06": null
+      },
+      "missing": [
+        "authoritative source-to-data mapping",
+        "magnification/normalization definition",
+        "numeric inputs and units"
+      ]
+    },
+    "C06": {
+      "status": "not_located",
+      "authoritative_data_path": null,
+      "definition": null,
+      "normalization_constant": null,
+      "unit": null,
+      "numeric_inputs": null,
+      "relative_differences": {
+        "catA": null,
+        "catB": null
+      },
+      "missing": [
+        "authoritative source-to-data mapping",
+        "magnification/normalization definition",
+        "numeric inputs and units"
+      ]
+    }
+  },
+  "criterion": {
+    "description": "three-source normalization constants agree within relative difference <= 0.05",
+    "relative_difference_threshold": 0.05,
+    "evaluable": false,
+    "pass": false,
+    "result": "FAIL_NOT_EVALUABLE",
+    "reason": "0/3 authoritative source definitions and 0/3 normalization constants located"
+  },
+  "paired_closed_loop_planning_released": false,
+  "blocking_missing_items": [
+    "catA/catB/C06 authoritative source-to-data mappings",
+    "per-source magnification/normalization formulas, units and numeric inputs",
+    "locatable docstrings for the alleged three-source conflict"
+  ],
+  "evidence_files": {
+    "docs/dev/issue_validity_verdict_20261127.md": {
+      "exists": true,
+      "sha256": "505c83d7db1c1ad89bef6fcca85cbb43040187c7dace762a20aa59226158a20d"
+    },
+    "scripts/slm/capture_missing_data_unified_20261127.py": {
+      "exists": true,
+      "sha256": "f08a7a8b05eb37d5fef823587045b394d34caa0b2ddca4fa1d267f41260104b6"
+    },
+    "docs/dev/issue238_issue247_capture_scripts_20261120.md": {
+      "exists": true,
+      "sha256": "0552bfc0fed6f57eac3378b9ba6a7e3087ee1099eb836053250ad06f372ce551"
+    },
+    "docs/dev/next_experiment_plan_issue247_mapping_validation_20261121.md": {
+      "exists": true,
+      "sha256": "d3aa98a00290e55df89bffb488e62943cc70d79630dd4a8449be8f5f34275b53"
+    }
+  }
+}

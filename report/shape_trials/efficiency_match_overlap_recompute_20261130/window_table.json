@@ -1,0 +1,259 @@
+{
+  "schema": "efficiency_match_overlap_recompute_v1",
+  "created_utc": "2026-11-30T01:17:18+00:00",
+  "git_head": "8fb0ec706bda0ef066be2b542d595af2b3a5992b",
+  "analyze_script": "scripts\\slm\\efficiency_match_analyze_20261123.py",
+  "reproducibility": [
+    {
+      "run": "20261123_050735Z",
+      "recomputed": true,
+      "bootstrap": 2000,
+      "seed": 0,
+      "max_abs_diff": 0.0,
+      "fields_mismatched": 0,
+      "first_mismatches": []
+    },
+    {
+      "run": "20261127_effmatch_unified_0p04",
+      "recomputed": true,
+      "bootstrap": 2000,
+      "seed": 0,
+      "max_abs_diff": 0.0,
+      "fields_mismatched": 0,
+      "first_mismatches": []
+    }
+  ],
+  "runs": [
+    {
+      "dir": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\efficiency_match\\20261123_050735Z",
+      "run": "20261123_050735Z",
+      "exposure_ms": 0.0,
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "camera_full_scale": 4095.0,
+      "roi_frozen_source": "roi_frozen",
+      "window": {
+        "r0_px": 48.0,
+        "r1_px": 60.0,
+        "side_px": 61.2,
+        "separation_px": 59.1,
+        "overlap_frac_of_r1_window": 0.27178027632789936,
+        "clean_cap_multiplier": 0.7282197236721006,
+        "clean": false
+      },
+      "shares": {
+        "f0_denominator_counts": 649699.25,
+        "f0_sd_counts": 0.0,
+        "flat_box_over_f0": 0.9727424843110101,
+        "zero_order_g0_over_f0": 0.5461126580875689,
+        "plus1_over_f0_mean": 0.5420736979456264
+      },
+      "rounds": [
+        {
+          "pass": 1,
+          "blaze_frame": "1:blaze#0",
+          "shaping_frame": "1:shaping#0",
+          "eta_s": -0.10250877617605376,
+          "eta_d": 0.5401301063530549,
+          "eta_d_area_cap": 0.39333339679540397,
+          "d_eta_s_minus_eta_d": -0.6426388825291087
+        },
+        {
+          "pass": 1,
+          "blaze_frame": "1:blaze#1",
+          "shaping_frame": "1:shaping#1",
+          "eta_s": -0.10818678796381556,
+          "eta_d": 0.5528113584862534,
+          "eta_d_area_cap": 0.402568134719658,
+          "d_eta_s_minus_eta_d": -0.6609981464500689
+        },
+        {
+          "pass": 2,
+          "blaze_frame": "2:blaze#0",
+          "shaping_frame": "2:shaping#0",
+          "eta_s": -0.10483292846651739,
+          "eta_d": 0.5301557797704092,
+          "eta_d_area_cap": 0.3860698954475744,
+          "d_eta_s_minus_eta_d": -0.6349887082369265
+        },
+        {
+          "pass": 2,
+          "blaze_frame": "2:blaze#1",
+          "shaping_frame": "2:shaping#1",
+          "eta_s": -0.1829583072475457,
+          "eta_d": 0.545197547172788,
+          "eta_d_area_cap": 0.39702360714887475,
+          "d_eta_s_minus_eta_d": -0.7281558544203337
+        }
+      ],
+      "summary": {
+        "mean_eta_s": -0.1246216999634831,
+        "mean_eta_d": 0.5420736979456264,
+        "mean_eta_d_area_cap": 0.39474875852787783,
+        "mean_d": -0.6666953979091095,
+        "ci95_low": -0.7067766114475275,
+        "ci95_high": -0.6388137953830176,
+        "sd_eta_s": 0.05524298511883272,
+        "sd_eta_d": 0.010636135731252836,
+        "match_abs_d": 0.05,
+        "match_ci95_high": 0.08
+      },
+      "gates_fired": [
+        "drift_rounds",
+        "energy_out_of_range",
+        "group_sd"
+      ],
+      "verdict": "undeterminable",
+      "reasons": [
+        "out_of_range_energy_check_background_or_saturation",
+        "g1_group_sd_exceeds_limit",
+        "drift_rounds_gt_1"
+      ],
+      "exclusions": {
+        "journal_entries": 19,
+        "skipped_non_frame_events": {
+          "cooldown_after_dark": 1,
+          "cooldown_after_flat_post": 1,
+          "cooldown_after_dark_r2": 1
+        },
+        "dark_frames_energy_ineligible": [
+          "dark",
+          "dark_r2"
+        ],
+        "saturated_frames": [],
+        "flat_frames_total": 6,
+        "flats_excluded_from_f0_mean_by_drift": [
+          "1:flat_mid#0",
+          "1:flat_post#0",
+          "1:flat_pre#0",
+          "2:flat_mid#0",
+          "2:flat_pre#0"
+        ],
+        "stable_flat_frames": 1
+      }
+    },
+    {
+      "dir": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\efficiency_match\\20261127_effmatch_unified_0p04",
+      "run": "20261127_effmatch_unified_0p04",
+      "exposure_ms": 0.0,
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "camera_full_scale": 4095.0,
+      "roi_frozen_source": "roi_frozen",
+      "window": {
+        "r0_px": 48.0,
+        "r1_px": 60.0,
+        "side_px": 61.2,
+        "separation_px": 59.1,
+        "overlap_frac_of_r1_window": 0.27178027632789936,
+        "clean_cap_multiplier": 0.7282197236721006,
+        "clean": false
+      },
+      "shares": {
+        "f0_denominator_counts": 388109.6979166667,
+        "f0_sd_counts": 10073.014992528977,
+        "flat_box_over_f0": 0.953173999264759,
+        "zero_order_g0_over_f0": 0.5142541717492833,
+        "plus1_over_f0_mean": 0.5723143915684705
+      },
+      "rounds": [
+        {
+          "pass": 1,
+          "blaze_frame": "1:blaze#0",
+          "shaping_frame": "1:shaping#0",
+          "eta_s": -0.12754563511910874,
+          "eta_d": 0.6283312135950824,
+          "eta_d_area_cap": 0.4575631827387665,
+          "d_eta_s_minus_eta_d": -0.7558768487141911
+        },
+        {
+          "pass": 1,
+          "blaze_frame": "1:blaze#1",
+          "shaping_frame": "1:shaping#1",
+          "eta_s": -0.13926912470059546,
+          "eta_d": 0.5808385199083668,
+          "eta_d_area_cap": 0.4229780664657828,
+          "d_eta_s_minus_eta_d": -0.7201076446089623
+        },
+        {
+          "pass": 2,
+          "blaze_frame": "2:blaze#0",
+          "shaping_frame": "2:shaping#0",
+          "eta_s": -0.12795015992444794,
+          "eta_d": 0.5521246664287435,
+          "eta_d_area_cap": 0.4020680720192903,
+          "d_eta_s_minus_eta_d": -0.6800748263531914
+        },
+        {
+          "pass": 2,
+          "blaze_frame": "2:blaze#1",
+          "shaping_frame": "2:shaping#1",
+          "eta_s": -0.16805480065759978,
+          "eta_d": 0.5279631663416896,
+          "eta_d_area_cap": 0.38447319110239253,
+          "d_eta_s_minus_eta_d": -0.6960179669992894
+        }
+      ],
+      "summary": {
+        "mean_eta_s": -0.140704930100438,
+        "mean_eta_d": 0.5723143915684705,
+        "mean_eta_d_area_cap": 0.416770628081558,
+        "mean_d": -0.7130193216689086,
+        "ci95_low": -0.7409121282854657,
+        "ci95_high": -0.6880463966762403,
+        "sd_eta_s": 0.0283582634194619,
+        "sd_eta_d": 0.033582405762692134,
+        "match_abs_d": 0.05,
+        "match_ci95_high": 0.08
+      },
+      "gates_fired": [
+        "energy_out_of_range",
+        "group_sd"
+      ],
+      "verdict": "undeterminable",
+      "reasons": [
+        "out_of_range_energy_check_background_or_saturation",
+        "g1_group_sd_exceeds_limit"
+      ],
+      "exclusions": {
+        "journal_entries": 19,
+        "skipped_non_frame_events": {
+          "cooldown_after_dark": 1,
+          "cooldown_after_flat_post": 1,
+          "cooldown_after_dark_r2": 1
+        },
+        "dark_frames_energy_ineligible": [
+          "dark",
+          "dark_r2"
+        ],
+        "saturated_frames": [],
+        "flat_frames_total": 6,
+        "flats_excluded_from_f0_mean_by_drift": [],
+        "stable_flat_frames": 6
+      }
+    }
+  ],
+  "cross_run": {
+    "same_frozen_geometry": true,
+    "clean_cap_multipliers": [
+      0.7282197236721006
+    ],
+    "eta_s_all_negative": true,
+    "match_within_abs_d": false,
+    "verdicts": [
+      "undeterminable"
+    ],
+    "usable_as_efficiency_evidence": false,
+    "boundary": "clean_cap_multiplier 为面积口径上限；交叠区通量密度高于窗均值，真实干净份额不高于 eta_d x cap。"
+  },
+  "conventions": {
+    "eta_s": "eta_s = (S - S0) / F0",
+    "eta_d": "eta_d = G1 / F0（+1 级 R1 圆盘积分，含零级交叠残余）",
+    "d": "d = eta_s - eta_d（同 ROI、同分母配对）",
+    "overlap": "circle_intersection_area(r0, r1, separation) / pi / r1^2"
+  }
+}

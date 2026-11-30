@@ -4,7 +4,7 @@ created: 2026-10-13
 updated: 2026-10-13
 type: function
 tags: [optimizer,pib,adapmod]
-source: src/ao_shaping/optimizer/combined_optimizer.py:118
+source: src/ao_shaping/optimizer/combined_optimizer.py:421
 ---
 
 ## 签名
@@ -39,8 +39,13 @@ Optimize PIB (Power in Bucket) with AdaMOD and adaptive bucket radius.
         target_max_brightness: Target max pixel brightness. ``0`` = disable auto-exposure.
         dm_unit_mask: Boolean mask for enabled DM actuators.
         dm_neibor_diff: Max neighbour voltage difference safety check.
-        dm_max_voltage: DM max voltage limit.
-        dm_min_voltage: DM min voltage limit.
+        dm_max_voltage: DM max voltage limit. Forwarded to the DM factory and
+            filtered per registered type by ``create_dm``: no registered
+            hardware DM accepts it as a constructor argument (the limits are
+            the ``V_Min`` / ``V_Max`` properties, enforced when updates are
+            clipped), so on hardware it is inert; the simulation shim honours
+            it. Kept in the signature for that sim-parity contract (#91).
+        dm_min_voltage: Same as ``dm_max_voltage``, lower bound.
         dm: DM instance. If ``None``, a default NlightDM is created.
         **kwargs: Additional kwargs forwarded to the AdaMOD constructor.
 
@@ -50,21 +55,18 @@ Optimize PIB (Power in Bucket) with AdaMOD and adaptive bucket radius.
 
 ## 直接调用（出边）
 
-- `ao_shaping.drivers.ccd.common.get_camera_exposure_ms`
 - [[functions/spots|`pib_ratio_mask`]]
-- [[functions/spots|`power_in_bucket_mask`]]
 - [[functions/spots|`radius`]]
-- `ao_shaping.drivers.ccd.common.capture_with_exposure`
+- `ao_shaping.drivers.ccd.common.get_camera_exposure_ms`
+- [[functions/spots|`power_in_bucket_mask`]]
 - `learning_schedule`
-- `_camera_cls`
 - `ao_shaping.algorithm.gradient.adam.AdaMOD` *(未解析/外部)*
 - `ao_shaping.drivers.ccd.common.resample_on_saturation`
 - `ao_shaping.drivers.dm._registry.get_dm_registry`
-- [[functions/spgd-gradient|`spgd_gradient`]]
+- `ao_shaping.optimizer.spid_pib_loop.open_pib_bench`
+- `ao_shaping.optimizer.spid_pib_loop.spid_pib_epoch`
 - `ao_shaping.utils.ImageVoltagesDisplay` *(未解析/外部)*
 - `ao_shaping.utils.Recorder` *(未解析/外部)*
-- `ao_shaping.utils.image.hardware_utils.log_center_brightness`
-- `ao_shaping.utils.image.hardware_utils.resolve_spot_center`
 
 ## 谁调用它（入边）
 
@@ -74,7 +76,7 @@ Optimize PIB (Power in Bucket) with AdaMOD and adaptive bucket radius.
 
 与本页函数结构/职责相近的函数（相似度得分，来自 `build_similarity.py`；含义与阈值见 [[relations/similar-functions|相似函数总览]]）：
 
-- 0.425 — [[functions/optimize-pib-wfless|`optimize_pib`]]（同名 `optimize_pib`；共享 12 个被调函数（调用结构高度相似））
+- 0.384 — [[functions/optimize-pib-wfless|`optimize_pib`]]（同名 `optimize_pib`；共享 9 个被调函数（调用结构高度相似））
 
 
 ## 相关页面

@@ -33,6 +33,7 @@ Writes ``report/loss_defects/speckle_loss_bench.json``.
 from __future__ import annotations
 
 import json
+from loguru import logger
 import sys
 from pathlib import Path
 
@@ -40,8 +41,14 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[2]
+# `scripts.*` is imported as a package path, so the repo ROOT itself must be
+# importable -- under a file-form launch (`python scripts/x/y.py`) the cwd is
+# not on sys.path and only the script's own directory is.
+sys.path.insert(0, str(ROOT))
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
+
+from scripts.ml._speckle_aug import _blur
 
 OUT_DIR = ROOT / "report" / "loss_defects"
 
@@ -197,25 +204,6 @@ def _mask() -> torch.Tensor:
     return roi_mask((GRID, GRID), c, "rectangle", float(SIDE), 1.0).float()
 
 
-def _gauss_kernel(sigma: float) -> torch.Tensor:
-    r = int(4 * sigma + 0.5)
-    x = torch.arange(-r, r + 1, dtype=torch.float32)
-    k = torch.exp(-(x**2) / (2 * sigma**2))
-    return k / k.sum()
-
-
-def _blur(img: torch.Tensor, sigma: float) -> torch.Tensor:
-    k = _gauss_kernel(sigma)
-    r = (k.numel() - 1) // 2
-    n, c, h, w = img.shape
-    f = img.reshape(n * c, 1, h, w)
-    f = torch.nn.functional.pad(f, (r, r, 0, 0), mode="reflect")
-    f = torch.nn.functional.conv2d(f, k.view(1, 1, 1, -1))
-    f = torch.nn.functional.pad(f, (0, 0, r, r), mode="reflect")
-    f = torch.nn.functional.conv2d(f, k.view(1, 1, -1, 1))
-    return f.reshape(n, c, h, w)
-
-
 def _speckle(img: torch.Tensor, cv: float, seed: int) -> torch.Tensor:
     """Fully developed speckle: exponential intensity, so CV is set by ``cv`` exactly."""
     scale = 1.0 / cv**2
@@ -250,7 +238,7 @@ def main() -> None:
         for cname, pred in cases.items():
             row[cname] = float(fn(pred, ref, mask).mean())
         scores[name] = row
-        print(f"  {name:26s} " + "  ".join(f"{c}={row[c]:.4f}" for c in cases), flush=True)
+        logger.info(f"  {name:26s} " + "  ".join(f"{c}={row[c]:.4f}" for c in cases))
 
     verdict: dict[str, dict[str, object]] = {}
     for name, row in scores.items():
@@ -278,13 +266,13 @@ def main() -> None:
     (OUT_DIR / "speckle_loss_bench.json").write_text(
         json.dumps(payload, indent=2), encoding="utf-8"
     )
-    print(f"\nwrote {OUT_DIR / 'speckle_loss_bench.json'}")
+    logger.info(f"\nwrote {OUT_DIR / 'speckle_loss_bench.json'}")
 
     # Adoption rule, applied explicitly rather than left to taste.
-    print("\n--- adoption verdict (must discriminate AND be degenerate-safe) ---")
+    logger.info("\n--- adoption verdict (must discriminate AND be degenerate-safe) ---")
     for name, v in sorted(verdict.items(), key=lambda kv: -kv[1]["discrimination"]):
         ok = bool(v["degenerate_safe"])
-        print(
+        logger.info(
             f"  {name:26s} discrim={v['discrimination']:.4f} "
             f"degenerate_safe={ok} (empty {v['empty_roi_margin']:+.4f}, "
             f"dark {v['all_dark_margin']:+.4f})"

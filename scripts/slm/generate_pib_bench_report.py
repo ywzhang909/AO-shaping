@@ -42,13 +42,16 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "libs"))
 
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
-from loguru import logger  # noqa: E402
+from loguru import logger
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_GATE,
+)
 
 # CJK-capable font fallbacks (per repo script convention).
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
@@ -56,6 +59,19 @@ plt.rcParams["axes.unicode_minus"] = False
 
 DEFAULT_ROOT = ROOT / "data" / "debug"
 DEFAULT_OUT = ROOT / "report" / "slm_pib_bench"
+#: A run needs at least this many recorded rows before any first-vs-final or
+#: head-vs-tail trend is defined; with one row every such diagnostic is meaningless.
+MIN_ROWS_FOR_TREND = 2
+
+#: Magnitude below which a metric's denominator counts as zero: the diagnostic falls back
+#: to a neutral value instead of dividing, so a near-zero baseline cannot fabricate a
+#: percentage. Not a degeneracy test on the measured quantity itself.
+NONZERO_DENOM_FLOOR = 1e-12
+
+#: Percentage improvement at which a run's gain stops being drift and counts as a real
+#: effect. Applied to both percentage columns (sustained and best) because it is the same
+#: question about the same quantity.
+MEANINGFUL_GAIN_PCT = 5.0
 
 #: Verdicts mirrored from ao_shaping.tools.kernels.sweep_analysis so this report
 #: renders offline without importing driver-side code paths.
@@ -136,7 +152,7 @@ def collect_search_runs(
         if not pkls:
             continue
         rows = _load_rows(pkls[0])
-        if not rows or len(rows) < 2:
+        if not rows or len(rows) < MIN_ROWS_FOR_TREND:
             continue
         key = next((k for k in keys if k in rows[0]), None)
         if key is None:
@@ -152,13 +168,13 @@ def collect_search_runs(
                 config = loaded
                 break
 
-        gates = Counter(str(r.get("_gate")) for r in rows if "_gate" in r)
+        gates = Counter(str(r.get(RECORD_GATE)) for r in rows if RECORD_GATE in r)
         # A guard-penalised row carries the sentinel J = 1e3. That marks an
         # *abandoned* evaluation, not a score, so keeping it yields absurd
         # percentages (observed: +1.3e9%). Score only the un-penalised rows.
         scored = [r for r in rows if abs(float(r.get("J", 0.0))) <= 100.0]
         n_penalised = len(rows) - len(scored)
-        if len(scored) < 2:
+        if len(scored) < MIN_ROWS_FOR_TREND:
             continue
         try:
             values = np.asarray([float(r[key]) for r in scored], dtype=np.float64)
@@ -171,7 +187,7 @@ def collect_search_runs(
         sign = 1.0 if mode == "min" else -1.0  # +1 -> lower is better
         best = float(values.min() if mode == "min" else values.max())
         first, final = float(values[0]), float(values[-1])
-        denom = abs(first) if abs(first) > 1e-12 else 1.0
+        denom = abs(first) if abs(first) > NONZERO_DENOM_FLOOR else 1.0
         # Convergence diagnostics. ``final vs first`` alone is NOT a valid
         # progress measure: on a random walk the last sample lands wherever luck
         # puts it (bench-observed: a trace that dipped to 0.400, recovered to
@@ -185,7 +201,7 @@ def collect_search_runs(
         head = float(np.mean(values[:third]))
         tail = float(np.mean(values[-third:]))
         late_gain = (
-            100.0 * (head - tail) / abs(head) if abs(head) > 1e-12 else 0.0
+            100.0 * (head - tail) / abs(head) if abs(head) > NONZERO_DENOM_FLOOR else 0.0
         )
         out.append(
             {
@@ -345,7 +361,7 @@ def write_report(
     root: Path,
 ) -> Path:
     lines: list[str] = [
-        "# SLM PIB 整形台架验收报告 (离线分析)",
+        "# SLM PIB 整形实验系统验收报告 (离线分析)",
         "",
         "> **Fully offline.** 本报告只读取 `data/debug` 下已保存的 debug 产物",
         "> (recorder pickle + JSON sidecar), 从不打开相机或 SLM。设备离线期间可",
@@ -363,7 +379,7 @@ def write_report(
             f"**{min(sig):.2e} … {max(sig):.2e}**"
             f"（相差 **{max(sig)/max(min(sig),1e-12):.0f}×**）。",
             "",
-            "> **结论 1：噪声地板不是台架常数。** 同一天、同一光斑位置的三次扫描",
+            "> **结论 1：噪声地板不是实验系统常数。** 同一天、同一光斑位置的三次扫描",
             "> 相差 21 倍, 因此 SNR **必须每次实测**, 不可沿用历史值或写死。",
             "",
             "| 扫描时间 | 中心 (x, y) | $\\sigma_J$ | "
@@ -424,7 +440,7 @@ def write_report(
             f"`{worst['_stamp']}` 只有 **{100*rate:.0f}%** 的行真正被采纳, "
             "其余被噪声门或亮度折叠门拦下 —— 搜索几乎没有拿到梯度。",
             "",
-            "两个独立成因, 都在台架上实测确认:",
+            "两个独立成因, 都在实验系统上实测确认:",
             "",
             "1. **信噪比被自由度稀释。** SPGD 对所有模式施加随机 ±1 扰动, "
             "而单模式探测只动一个模式。实测 `delta=0.0005` 时单模式 SNR 2.25"
@@ -446,7 +462,7 @@ def write_report(
             "是判别「真优化」与「漂移」的第一道线索。",
             "",
             "⚠️ **但 `sustained` 会骗人。** 轨迹若是随机游走, 末帧落在低点纯属运气。"
-            "实机曾出现 `0.529 → 0.400 → 0.534 → 0.402` 的轨迹 —— 头尾一比是 \"+24%\", "
+            "实验曾出现 `0.529 → 0.400 → 0.534 → 0.402` 的轨迹 —— 头尾一比是 \"+24%\", "
             "全程却没有下降。因此另给两个稳健判据:",
             "",
             "- **`dec`** = 下降步占比。`≈0.5` 即随机游走 (抛硬币), 说明没有收敛。",
@@ -456,7 +472,7 @@ def write_report(
             "",
             "| run | objective | epochs | guard | dec | late % | best % | "
             "sustained % | 溯源 |",
-            "|---|---|---|---|---|---|---|---|---|---|",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for r in sorted(runs, key=lambda r: r["sustained_pct"], reverse=True):
             lines.append(
@@ -476,11 +492,11 @@ def write_report(
                 f"> **⚠️ {len(walkers)}/{len(runs)} 个运行的 `dec` 在 0.45–0.55 之间** "
                 "= 随机游走。这些运行的 `sustained` 不应被解读为优化成果。",
             ]
-        strong = [r for r in runs if r["sustained_pct"] > 5.0]
+        strong = [r for r in runs if r["sustained_pct"] > MEANINGFUL_GAIN_PCT]
         weak = [
             r
             for r in runs
-            if abs(r["best_impr_pct"]) > 5.0 and abs(r["sustained_pct"]) < 2.0
+            if abs(r["best_impr_pct"]) > MEANINGFUL_GAIN_PCT and abs(r["sustained_pct"]) < 2.0
         ]
         # Does a frequently-firing energy guard correlate with a failed run?
         guarded = [r for r in runs if r.get("n_penalised", 0) > 0]
@@ -578,7 +594,7 @@ def write_report(
         "门拒绝, 属于独立失效模式。",
         "6. 目标函数选择请参考 "
         "[三目标对比报告](slm_pib_online_hw/objective_comparison.md): "
-        "`1 - Pearson` 在实机上只优化成功、排序不可靠 (2/4 符号正确), "
+        "`1 - Pearson` 在实验上只优化成功、排序不可靠 (2/4 符号正确), "
         "维持 **RISKY**, 仅作显式可选目标并保留能量门。",
         "",
         "---",
@@ -649,7 +665,7 @@ def main() -> int:
             p = fig_sustained(runs, figs_dir)
             if p is not None:
                 figs.append(p)
-        except Exception as exc:
+        except Exception as exc:  # 保留宽泛捕获: 内部调用链 fig_sustained 的失败类型不可枚举
             logger.warning("figure fig_sustained failed: {}", exc)
 
     report = write_report(snr, smoke, runs, out, figs, root)

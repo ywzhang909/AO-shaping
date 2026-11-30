@@ -10,7 +10,7 @@ SLM + CCD 训练数据采集器（面向 ml/hwdataset 语料库）
 - 填补目标覆盖率（objective coverage）不足（32%）的问题：通过 `build_plan` 在
   `--exposure-ms` × `--cam-size` 的交叉组合中循环采样，刻意覆盖曝光时长与视场尺寸（FOV）两类缺口。
 - 提升曝光（exposure）分布稀疏性：显式列出曝光列表并在计划中均匀穿插。
-- 丰富自由相位（freeform）网格多样性：支持 `--phase-grid` 控制自由相位面板尺寸（24² 对应 576 长度系数）。
+- 丰富全频随机相位（freeform）网格多样性：支持 `--phase-grid` 控制全频随机相位面板尺寸（24² 对应 576 长度系数）。
 - 增强视场（FOV）多样性：支持 `--cam-size`/`--region` 参数组合，记录 `cam_size`、`region`、`far_field_size` 等元数据。
 
 关键约束（zernike_radius）：
@@ -55,6 +55,7 @@ from ao_shaping.utils.image.beam_metrics import zero_order_center
 from ao_shaping.utils.io.file import Recorder, save_recorder_debug_artifacts
 from ao_shaping.utils.slm.phase_display import phase_to_slm_grayscale
 from ao_shaping.utils.wavefront import zernike_calc
+from ao_shaping.utils.io.recorder_keys import (RECORD_COEFFS, RECORD_EPOCH, RECORD_IMAGE, RECORD_PHASE)
 
 # 语料家族前缀（最长前缀匹配，顺序极为关键：slm_pib_online 必须排在 slm_pib 之前）
 # 参见：src/ml/hwdataset/index.py:200-210
@@ -87,7 +88,7 @@ class CollectParams:
     - samples：计划采样总数（build_plan 根据交叉组合循环生成）
     - mode：相位生成模式：{"zernike", "freeform", "turbulence", "flat"}
     - n_max：Zernike 最大阶数（mode="zernike" 时生效）
-    - phase_grid：自由相位网格边长（mode="freeform" 时生效，对应 24²→576）
+    - phase_grid：全频随机相位网格边长（mode="freeform" 时生效，对应 24²→576）
     - turbulence_count：湍流模式下叠加的正弦分量个数
     - turbulence_kmax：湍流空间频率上限（像素单位的归一化概念）
     - zernike_radius：Zernike 光瞳半径（像素）。**注意**：records.py 硬编码 300.0 用于 ZERNIKE 重建
@@ -99,7 +100,7 @@ class CollectParams:
     - far_field_size：远场图像尺寸（元数据）
     - camera_type：相机类型标识（传递给 open_camera）
     - cam_id：远场相机 ID
-    - pupil_cam_id：瞳孔相机 ID（None 表示不采集）
+    - pupil_cam_id：瞳面相机 ID（None 表示不采集）
     - slm_number：SLM 编号（元数据）
     - slm_wavelength：波长（nm，元数据）
     - target_shape/target_size：目标光斑形状/尺寸（元数据）
@@ -162,7 +163,7 @@ class PlanPoint:
     - exposure_ms：本点曝光时长（ms）
     - cam_size：本点视场尺寸（像素）
     - coeffs：Zernike 系数映射（mode="zernike" 时）
-    - phase_grid：自由相位网格边长（mode="freeform" 时）
+    - phase_grid：全频随机相位网格边长（mode="freeform" 时）
     - turb_count/turb_kmax：湍流参数（mode="turbulence" 时）
     """
 
@@ -184,7 +185,7 @@ def _get_recognised_families() -> tuple[str, ...]:
         fams = getattr(hwi, "_RECOGNISED_FAMILIES", None)
         if isinstance(fams, tuple) and fams:
             return fams
-    except Exception:
+    except ImportError:
         pass
     return _RECOGNISED_FAMILIES
 
@@ -213,7 +214,7 @@ def validate_family_prefix(prefix: str) -> str:
             best = f
             best_len = len(f)
     if best is not None:
-        logger.warning("前缀 '%s' 未精确匹配，已按最长前缀匹配为 '%s'", prefix, best)
+        logger.warning("前缀 '{}' 未精确匹配，已按最长前缀匹配为 '{}'", prefix, best)
         return best
     raise ValueError(
         f"subdir_prefix '{prefix}' 不在 ml/hwdataset 识别列表中。\n"
@@ -398,7 +399,7 @@ def make_phase(point: PlanPoint, params: CollectParams) -> np.ndarray:
 
         try:
             up = np.asarray(zoom(base, (panel_h / g, panel_w / g), order=1))
-        except Exception:
+        except Exception:  # policy: scipy zoom fails on odd-shaped panels with types we do not own; the nearest-neighbour fallback below is the intended degradation path
             # 回退：最近邻
             up = np.repeat(np.repeat(base, panel_h // g, axis=0), panel_w // g, axis=1)
             if up.shape != (panel_h, panel_w):
@@ -552,13 +553,13 @@ def acquire(
 
     每个点：
     - 生成相位（raw 弧度）并下发：通过 `display_and_average` 获取远场平均图像
-    - 若 pupil_cam 非 None，额外采集瞳孔图像（键 `pupil`）
+    - 若 pupil_cam 非 None，额外采集瞳面图像（键 `pupil`）
     - 构造 Recorder 行：包含 `mark="J"`、`exp_t`、`_epoch`、`_img`，可选 `_c` 或 `_phase`
 
     Args:
         cam: 远场相机实例
         slm: Santec SLM 实例（memory mode）
-        pupil_cam: 瞳孔相机实例或 None
+        pupil_cam: 瞳面相机实例或 None
         plan: 采样计划
         params: 采集参数
         on_record: 每条记录回调（可选）
@@ -582,12 +583,13 @@ def acquire(
         )
         zc = zero_order_center(np.asarray(flat_img))
         zero_center = (float(zc[0]), float(zc[1]))
-        logger.info("零阶定位（冻结）：(%.1f, %.1f)", zero_center[0], zero_center[1])
-    except Exception as e:
-        logger.warning("零阶定位失败：%s（将不冻结 ROI）", e)
+        logger.info("零阶定位（冻结）：({:.1f}, {:.1f})", zero_center[0], zero_center[1])
+    except Exception as e:  # policy: zero-order location drives the whole cam+slm settle loop; failing it must continue the run without a frozen ROI rather than abort a long collection
+        logger.warning("零阶定位失败：{}（将不冻结 ROI）", e)
         zero_center = None
 
     rec = Recorder(mark="J", mode="max")
+    dropped_records = 0
     for p in plan:
         phase_rad = make_phase(p, params)
         # 下发并平均
@@ -602,13 +604,13 @@ def acquire(
             max_wait_s=params.settle_max_wait_s,
         )
         img_arr = np.asarray(img)
-        # 采集瞳孔（可选）
+        # 采集瞳面（可选）
         pupil_arr = None
         if pupil_cam is not None:
             try:
                 pupil_arr = np.asarray(pupil_cam.get_numpy_image())
-            except Exception as e:
-                logger.debug("瞳孔相机采集失败：%s", e)
+            except Exception as e:  # policy: pupil-camera frame read; a missing pupil plane is recorded as None and the far-field record stays valid
+                logger.debug("瞳面相机采集失败：{}", e)
                 pupil_arr = None
         # 构造记录
         #
@@ -623,8 +625,8 @@ def acquire(
             "spot_cx": float(spot.centroid_x),
             "spot_cy": float(spot.centroid_y),
             "exp_t": float(p.exposure_ms),
-            "_epoch": int(p.index),
-            "_img": img_arr,
+            RECORD_EPOCH: int(p.index),
+            RECORD_IMAGE: img_arr,
         }
         if pupil_arr is not None:
             record["pupil"] = pupil_arr
@@ -643,7 +645,7 @@ def acquire(
                 j = int(noll) - 1  # Noll 1-based -> 0-based
                 if 0 <= j < n_terms:
                     c_vec[j] = float(val)
-            record["_c"] = c_vec
+            record[RECORD_COEFFS] = c_vec
         elif p.mode == "freeform" and p.phase_grid is not None:
             # freeform: 长度 = grid**2 (完全平方) -> 判为 FREEFORM。
             # 24 -> 576。注意 grid=6 时 36 同时是三角数, 只有落在
@@ -654,7 +656,7 @@ def acquire(
                 params.seed + p.index if params.seed is not None else None
             )
             base = rng.normal(0.0, 0.2, size=(g, g)).astype(np.float32)
-            record["_c"] = base.reshape(-1).astype(np.float32)
+            record[RECORD_COEFFS] = base.reshape(-1).astype(np.float32)
         if _effective_store_panel(params):
             # 保存 uint16 全面板 `_phase`。
             #
@@ -669,12 +671,12 @@ def acquire(
             # records.py 的 _ZERNIKE_APERTURE_RADIUS 一致 (默认 300)。
             try:
                 gray = phase_to_slm_grayscale(phase_rad, slm=slm)
-                record["_phase"] = np.asarray(gray, dtype=np.uint16)
-            except Exception as e:
+                record[RECORD_PHASE] = np.asarray(gray, dtype=np.uint16)
+            except Exception as e:  # policy: phase_to_slm_grayscale delegates to the live SLM (LUT and wavefront correction), so the raised type belongs to the driver; the record keeps _c and the warning names the reconstruction cost
                 logger.warning(
-                    "未能保存 _phase 面板 (第 %d 条): %s —— 该条记录将只有 _c, "
+                    "未能保存 _phase 面板 (第 {} 条): {} —— 该条记录将只有 _c, "
                     "ZERNIKE 来源会被 ml/hwdataset 按 300.0 px 重建, 与实际下发的 "
-                    "%s px 不符。",
+                    "{} px 不符。",
                     p.index,
                     e,
                     params.zernike_radius,
@@ -683,9 +685,23 @@ def acquire(
         if on_record is not None:
             try:
                 on_record(dict(record))
-            except Exception:
-                pass
+            except Exception as e:  # policy: on_record is a caller-supplied callback, so its exception types are not ours to enumerate; one dropped record must not abort collection -- the counter and warning make the loss visible instead
+                dropped_records += 1
+                if dropped_records == 1 or dropped_records % 100 == 0:
+                    logger.warning(
+                        "on_record 回调失败 (第 {} 条, 累计 {} 条): {} —— 该条记录未进入"
+                        "刷写队列, 落盘产物会缺它。",
+                        p.index,
+                        dropped_records,
+                        e,
+                    )
         yield record
+
+    if dropped_records:
+        logger.warning(
+            "本次采集有 {} 条记录因 on_record 回调失败未进入落盘队列",
+            dropped_records,
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -818,17 +834,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if params.store_panel and params.mode in ("zernike", "freeform"):
         logger.warning(
-            "--store-panel 与 mode=%s 同时开启: `ml/hwdataset.index._classify` "
+            "--store-panel 与 mode={} 同时开启: `ml/hwdataset.index._classify` "
             "规定 `_phase` 存在时它**就是**下发面板 (index.py:683, 无视同时存在的 "
-            "`_c`), 因此这些记录会被判为 PANEL_GRAY 而不是 %s, `n_max`/`n_terms` "
-            "信息将丢失。要保留 %s 语义就别加 --store-panel。",
+            "`_c`), 因此这些记录会被判为 PANEL_GRAY 而不是 {}, `n_max`/`n_terms` "
+            "信息将丢失。要保留 {} 语义就别加 --store-panel。",
             params.mode,
             "ZERNIKE" if params.mode == "zernike" else "FREEFORM",
             params.mode,
         )
     if params.store_panel and params.mode == "zernike":
         logger.warning(
-            "忠实的 Zernike 重放有两条路: (1) 保持 --zernike-radius %s "
+            "忠实的 Zernike 重放有两条路: (1) 保持 --zernike-radius {} "
             "(= ml/hwdataset/records.py 的 _ZERNIKE_APERTURE_RADIUS, 该常量**不读** "
             "sidecar 的 zernike_radius), 只存 `_c` 即可精确重建; 或 (2) 换非 300 "
             "半径并加 --store-panel 存面板, 但代价是 source 变成 PANEL_GRAY。",
@@ -836,7 +852,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
     plan = build_plan(params)
-    print(describe_plan(plan, params))
+    logger.info(describe_plan(plan, params))
 
     if params.no_hw:
         logger.info("已打印计划（--no-hw/--dry-run），未触发任何硬件。")
@@ -846,8 +862,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         from ao_shaping.drivers.slm import Santec  # type: ignore
         from ao_shaping.utils.image.hardware_utils import open_camera  # type: ignore
-    except Exception as e:
-        logger.error("导入硬件驱动失败：%s", e)
+    except Exception as e:  # policy: the driver import can fail for reasons owned by the vendor SDK import path, not by this code; the CLI reports it and exits 1 rather than raising a traceback
+        logger.error("导入硬件驱动失败：{}", e)
         return 1
 
     cam = None
@@ -857,7 +873,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # 打开 SLM（memory mode，video_mode=0）
         slm = Santec(slm_number=params.slm_number, video_mode=0)
         slm.open()
-        logger.info("SLM #%d 已打开（memory mode）", params.slm_number)
+        logger.info("SLM #{} 已打开（memory mode）", params.slm_number)
 
         # 打开远场相机
         cam = open_camera(
@@ -867,9 +883,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             bit_depth=8,
         )
         cam.open()
-        logger.info("远场相机已打开（type=%s, id=%d）", params.camera_type, params.cam_id)
+        logger.info("远场相机已打开（type={}, id={}）", params.camera_type, params.cam_id)
 
-        # 打开瞳孔相机（可选）
+        # 打开瞳面相机（可选）
         if params.pupil_cam_id is not None:
             try:
                 pupil_cam = open_camera(
@@ -879,9 +895,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     bit_depth=8,
                 )
                 pupil_cam.open()
-                logger.info("瞳孔相机已打开（id=%d）", params.pupil_cam_id)
-            except Exception as e:
-                logger.warning("瞳孔相机打开失败：%s", e)
+                logger.info("瞳面相机已打开（id={}）", params.pupil_cam_id)
+            except Exception as e:  # policy: open_camera plus open() for the pupil plane: that camera is optional, so a device that will not open degrades to None
+                logger.warning("瞳面相机打开失败：{}", e)
                 pupil_cam = None
 
         # 采集
@@ -904,7 +920,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return True
             batch = Recorder(mark="J", mode="max")
             batch.history = list(rows)
-            point = plan[rows[-1]["_epoch"]] if 0 <= rows[-1]["_epoch"] < len(plan) else plan[0]
+            point = plan[rows[-1][RECORD_EPOCH]] if 0 <= rows[-1][RECORD_EPOCH] < len(plan) else plan[0]
             save_recorder_debug_artifacts(
                 res=batch,
                 root_dir=str(params.root_dir),
@@ -918,7 +934,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 title="slm_train_data_collect",
             )
             logger.info(
-                "已刷写%s产物（记录 %d 条）", "最终" if final else "中间", len(rows)
+                "已刷写{}产物（记录 {} 条）", "最终" if final else "中间", len(rows)
             )
             return True
 
@@ -931,9 +947,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     _flush(history, final=False)
                     flushed += 1
                     history.clear()
-                except Exception as e:
+                except Exception as e:  # policy: a mid-run flush failure must not abort collection -- the final flush still tries to land everything, and the batch index in the message names the gap
                     logger.error(
-                        "中间刷写失败（第 %d 批）：%s —— 继续采集, 结束时仍会尝试落盘",
+                        "中间刷写失败（第 {} 批）：{} —— 继续采集, 结束时仍会尝试落盘",
                         flushed,
                         e,
                     )
@@ -941,29 +957,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         if history:
             try:
                 _flush(history, final=True)
-            except Exception as e:
-                logger.error("最终刷写失败：%s", e)
+            except Exception as e:  # policy: the final flush is the last chance to land records, so the honest outcome is an error log plus exit code 1, not an exception escaping cleanup
+                logger.error("最终刷写失败：{}", e)
                 return 1
         return 0
-    except Exception as e:
-        logger.exception("采集过程中发生异常：%s", e)
+    except Exception as e:  # policy: the collection body spans device I/O and disk writes, so the failure type is whatever the SDK raised; the run reports it and returns 1
+        logger.exception("采集过程中发生异常：{}", e)
         return 1
     finally:
         # 关闭设备
         try:
             if pupil_cam is not None:
                 pupil_cam.close()
-        except Exception:
+        except Exception:  # policy: teardown has to attempt every device: a pupil camera whose close() throws must not stop the far-field camera and the SLM from closing
             pass
         try:
             if cam is not None:
                 cam.close()
-        except Exception:
+        except Exception:  # policy: teardown has to attempt every device: a close() that throws here would still leave the SLM to close, and nothing can recover the resource either way
             pass
         try:
             if slm is not None:
                 slm.close()
-        except Exception:
+        except Exception:  # policy: teardown has to attempt every device: leaving the SLM on a random phase costs the next run more than the swallowed close error
             pass
 
 

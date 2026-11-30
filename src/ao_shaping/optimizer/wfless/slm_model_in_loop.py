@@ -1,5 +1,10 @@
 """Model-in-the-loop target shaping on real SLM + CCD hardware.
 
+.. deprecated:: 2026-11-27
+   MIL 物理闭环已退役，仅保留历史复现与新模型对照；新实验改用
+   ``slm-transfer-shapes`` / ``slm-gs-refine``。公开入口
+   :func:`optimize_slm_model_in_loop` 调用时会发出 ``DeprecationWarning``。
+
 This is the hardware port of :func:`simulate_iterative_shaping` in
 :mod:`ao_shaping.optimizer.wfless.model_in_loop_shaping`, which runs the same
 alternating loop against the digital twin. Each round does two things:
@@ -42,6 +47,22 @@ instead. Persistent rejection means the bench is outside the model (pupil
 registration, panel tilt, out-of-plane defocus, vignetting), and the run aborts
 rather than committing a phase the model merely likes.
 
+Self-calibration (opt-in)
+-------------------------
+Step A can additionally fit two **self-calibration** quantities inside the
+forward model -- the pupil-plane affine ``tau_theta`` (6 scalars) and the
+per-mode-family travel scale ``gamma`` (7 scalars), following GRAPHYCS (Cho et
+al. 2026) -- plus an optional Fourier-domain term in the loss. They are off by
+default, so the default run is bit-for-bit the one it was.
+
+The paper has **no** trust region and **no** per-round acceptance test on those
+quantities, which is exactly the failure mode this module refuses: a
+calibration parameter that sprints away from its start means the forward model
+is being bent to fit the data instead of describing the bench. So the per-round
+change of every calibration parameter is bounded
+(:func:`calibration_trust_region_check`), and a violation rolls the parameters
+back and rejects the round.
+
 Nothing in this module imports a hardware driver at import time; every device
 import is deferred into the functions that open it.
 """
@@ -57,6 +78,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 from loguru import logger
+from typing_extensions import deprecated
 
 if TYPE_CHECKING:  # annotations only (``from __future__ import annotations``).
     from ao_shaping.optimizer.wfless.model_in_loop_shaping import BenchGeometry
@@ -71,9 +93,19 @@ from ao_shaping.optimizer.wfless.adaptive_trust_region import (
     AdaptiveTrustRegionConfig,
 )
 from ao_shaping.utils.image.frame_analysis import crop_around_zero_order
-from ao_shaping.utils.slm.bench_constants import BEAM_CENTER_PANEL, SLM_PITCH_M
+from ao_shaping.utils.image.target import DIFFERENTIABLE_SHAPE_CHOICES
+from ao_shaping.utils.slm.bench_constants import (
+    BEAM_CENTER_PANEL,
+    BLAZE_PERIOD_MIN_PX,
+    SLM_PITCH_M,
+)
 from ao_shaping.utils.slm.panel_geometry import phase_to_panel
 from ao_shaping.utils.wavefront.beam_amplitude import gaussian_grid
+from ao_shaping.utils.wavefront.calibration_terms import (
+    PupilAffine,
+    TravelScale,
+)
+from ao_shaping.utils.wavefront.model_error_terms import ModelErrorTerms
 
 #: Reused rather than reimplemented: median-subtract THEN clip. Clipping the raw
 #: frame would rectify symmetric read noise into a positive pedestal
@@ -87,6 +119,23 @@ from ao_shaping.utils.image.exposure_control import (
     resolve_daheng_exposure_limit,
 )
 from ao_shaping.utils.wavefront.matrix_utils import calc_n_zernike_terms
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_EPOCH,
+    RECORD_IMAGE,
+)
+
+#: Fraction of full scale at which a frame counts as saturated. The same number decides two
+#: things here -- whether the initial exposure is already clipping, and whether a proposed
+#: change can be refused because the sensor is not the limiting factor -- so it has one home.
+#: It is a peak fraction, not a raw ADU count: the ``250`` below stays literal because that
+#: question is about a specific camera's full-scale reading.
+_SATURATION_PEAK_FRACTION = 0.9
+
+#: Tolerance (ms) for treating a requested exposure as already in effect: the comparison is
+#: against the driver's *readback*, so exact equality is not expected and a match within this
+#: window means the change did land. Distinct from any optical or metric threshold.
+_EXPOSURE_MATCH_TOL_MS = 0.001
 
 __all__ = [
     "AdaptiveTrustRegion",
@@ -96,6 +145,7 @@ __all__ = [
     "RoundRecord",
     "SlmModelInLoopConfig",
     "acceptance_verdict",
+    "calibration_trust_region_check",
     "optimize_slm_model_in_loop",
     "trust_region_clamp",
 ]
@@ -170,7 +220,8 @@ class AcceptanceVerdict:
         loss_worsened: Step A's loss ended materially above where it started.
         score_degraded: The measured composite fell by more than the tolerance.
         reason: Short machine-readable tag for the history (``"accepted"``,
-            ``"loss_worsened"``, ``"score_degraded"`` or both joined by ``"+"``).
+            ``"loss_worsened"``, ``"score_degraded"``,
+            ``"calibration_trust_region"`` or any of them joined by ``"+"``).
     """
 
     accepted: bool
@@ -194,6 +245,7 @@ def acceptance_verdict(
     cv_before: float | None = None,
     cv_after: float | None = None,
     max_cv_regression: float = 0.02,
+    calibration_violated: bool = False,
 ) -> AcceptanceVerdict:
     """Decide whether a round may be committed, or must be rolled back.
 
@@ -221,6 +273,12 @@ def acceptance_verdict(
         cv_before: Best accepted shaped CV, if any.
         cv_after: CV of this round's measured shaped phase.
         max_cv_regression: Allowed absolute CV increase between shaped rounds.
+        calibration_violated: ``True`` when the round's **self-calibration**
+            parameters (the pupil affine τ_θ or the travel scale γ) moved
+            further than the per-round trust region allows. Such a round is
+            rejected: a calibration quantity that sprints away from its start
+            means the forward model is being bent to fit the data rather than
+            describing the bench.
 
     Returns:
         The :class:`AcceptanceVerdict`.
@@ -250,6 +308,7 @@ def acceptance_verdict(
             ("loss_worsened", loss_worsened),
             ("score_degraded", score_degraded),
             ("cv_degraded", cv_degraded),
+            ("calibration_trust_region", bool(calibration_violated)),
         )
         if hit
     ]
@@ -261,12 +320,60 @@ def acceptance_verdict(
     )
 
 
+def calibration_trust_region_check(
+    affine_after: PupilAffine | None,
+    affine_before: PupilAffine | None,
+    travel_after: TravelScale | None,
+    travel_before: TravelScale | None,
+    *,
+    theta_step_max: float = 0.02,
+    gamma_step_max: float = 0.05,
+) -> tuple[bool, float, float]:
+    """Check whether the self-calibration parameters moved too far this round.
+
+    The paper (GRAPHYCS) has **no** trust region on its self-calibration
+    quantities. That is exactly the failure mode this repository refuses: a
+    calibration parameter that sprints away from its start means the forward
+    model is being bent to fit the data instead of describing the bench. So the
+    per-round change is bounded, and a violation rejects the round (see
+    :func:`acceptance_verdict`).
+
+    The bound is **per parameter**, not an L2 norm over the group: the six
+    affine components have different units (a scale factor, a normalised
+    offset, an angle), so one norm would mix them.
+
+    Args:
+        affine_after: The pupil affine τ_θ after this round's fit.
+        affine_before: The value in force before this round.
+        travel_after: The travel scale γ after this round's fit.
+        travel_before: The value in force before this round.
+        theta_step_max: Allowed per-parameter change of τ_θ. ``<= 0`` disables
+            the guard.
+        gamma_step_max: Allowed per-family change of γ. ``<= 0`` disables the
+            guard.
+
+    Returns:
+        A ``(violated, theta_step, gamma_step)`` tuple. ``violated`` is
+        ``True`` when any enabled bound was exceeded.
+    """
+    violated = False
+    theta_step = 0.0
+    gamma_step = 0.0
+    if affine_after is not None and affine_before is not None:
+        theta_step = affine_after.max_abs_step(affine_before)
+        if float(theta_step_max) > 0.0 and theta_step > float(theta_step_max):
+            violated = True
+    if travel_after is not None and travel_before is not None:
+        gamma_step = travel_after.max_abs_step(travel_before)
+        if float(gamma_step_max) > 0.0 and gamma_step > float(gamma_step_max):
+            violated = True
+    return violated, theta_step, gamma_step
+
+
 # ---------------------------------------------------------------------------
 # Probe split (train / holdout) resolution
 
-ProbeSplitHook = Callable[
-    [int, int, int, int], tuple[Sequence[int], Sequence[int]]
-]
+ProbeSplitHook = Callable[[int, int, int, int], tuple[Sequence[int], Sequence[int]]]
 """Signature of an injectable probe-split hook.
 
 Called as ``hook(seed, index, probe_count, holdout_probe_count)`` and expected
@@ -347,9 +454,7 @@ def _resolve_probe_seeds(
             [base + 1_000_000 + k for k in range(int(holdout_probe_count))],
         )
 
-    result = hook(
-        int(seed), int(index), int(probe_count), int(holdout_probe_count)
-    )
+    result = hook(int(seed), int(index), int(probe_count), int(holdout_probe_count))
     try:
         train_values, holdout_values = result
     except (TypeError, ValueError) as exc:
@@ -359,9 +464,7 @@ def _resolve_probe_seeds(
         ) from exc
 
     train = _coerce_seed_list(train_values, int(probe_count), "train")
-    holdout = _coerce_seed_list(
-        holdout_values, int(holdout_probe_count), "holdout"
-    )
+    holdout = _coerce_seed_list(holdout_values, int(holdout_probe_count), "holdout")
     overlap = sorted(set(train) & set(holdout))
     if overlap:
         raise ValueError(
@@ -397,7 +500,54 @@ class SlmModelInLoopConfig:
     device: str | None = None
     """Torch device for the forward model; ``None`` auto-detects."""
 
-    dtype: str = "float64"
+    dtype: str = "float32"
+    """Working precision for the forward model: ``"float32"`` or ``"float64"``.
+
+    Defaults to ``float32``, matching
+    :class:`~...zernike_coefficient_optimizer.ZernikeCoefficientOptimizer`, which
+    has always defaulted to it; this config used to override it back to
+    ``float64`` and was the only layer doing so.
+
+    Measured on an RTX 5080 Laptop (2026-10-19), warm one-round runs at a fixed
+    config: at ``region=128`` float64/CUDA 2.39 s vs float32/CUDA 1.64 s (1.46x);
+    at ``region=256`` 4.91 s vs 2.91 s (1.69x). ``float64`` on a consumer GPU is
+    disproportionately slow, so it gave *no* gain over CPU at 128 (2.39 vs 2.35 s)
+    -- the precision choice, not the device, was cancelling the GPU.
+
+    The decisive reason is not speed but that the extra precision is *unreachable*.
+    A phase reaches the panel only after quantisation to the device's 10-bit gray
+    map (2*pi = 993 levels, i.e. 6.33e-3 rad per level). Measured 2026-10-19 with
+    random raw-radian phases, mapping float32 and float64 versions of the same
+    array through
+    :func:`~ao_shaping.utils.slm.phase_display.phase_to_slm_grayscale` gives
+    **byte-identical** gray maps -- zero differing pixels out of 262144 at
+    ``region=512``, and at 128 and 256 -- with the phase differing by only
+    0.0075%-0.015% of one gray level. Float64's mantissa is discarded by the
+    quantiser before it can influence anything on the bench.
+
+    Pass ``"float64"`` explicitly only when comparing against a stored float64
+    artefact: it cannot change what the panel displays, but it does change the
+    arrays written into debug artefacts.
+
+    Speed, measured 2026-10-19 on an RTX 5080 Laptop with every case warmed and
+    then run round-robin five times (median, one-round warm run at a fixed config) --
+    interleaving matters, because a CUDA case timed first pays one-off kernel
+    compilation and reads several times slower than it really is:
+
+    ==============  ==============  ==============  ==============  ==============
+    region          float64/CUDA    float32/CUDA    float64/CPU     float32/CPU
+    ==============  ==============  ==============  ==============  ==============
+    128             1.71 s          1.71 s          3.16 s          2.36 s
+    256             3.40 s          3.05 s          10.64 s         5.96 s
+    ==============  ==============  ==============  ==============  ==============
+
+    So the device is the big lever (CUDA is 1.85x-3.13x the CPU at equal precision,
+    and ``device=None`` already selects it) while this precision change is worth
+    1.00x-1.11x on CUDA but 1.34x-1.78x on CPU. It is kept for two reasons that do
+    not depend on that: it removes the one layer that contradicted the algorithm
+    layer's own default, and it makes the CPU fallback materially faster without
+    costing anything on the GPU.
+    """
     warm_start: bool = True
     """Warm-start each Step B solve from the previous round's phase.
 
@@ -563,7 +713,7 @@ class SlmModelInLoopConfig:
     """
 
     # --- Step B: target synthesis with the aberration frozen ----------------
-    step_b_iterations: int = 600
+    step_b_iterations: int = 150
     step_b_lr: float = 0.05
 
     # --- bench model / calibration -----------------------------------------
@@ -572,12 +722,24 @@ class SlmModelInLoopConfig:
 
     wavelength_nm: int = 1064
     slm_pixel_um: float = 8.0
-    camera_pixel_um: float = 2.2
-    """CCD pixel pitch -- the bench model's measurement anchor.
+    camera_pixel_um: float = 0.0
+    """CCD pixel pitch (um) -- the bench model's measurement anchor.
 
     The measured focal scale fixes only the ratio ``f / p_cam``, so exactly one
-    external anchor is unavoidable. This one is a per-camera datasheet constant
-    rather than a bench assembly choice.
+    external anchor is unavoidable. It is a **per-camera-model property** owned by
+    the driver layer (:mod:`ao_shaping.drivers.ccd.pixel_size`), so ``0`` (the
+    default) means "read it from the camera model" -- Daheng from
+    ``models.json``, MiiCam fixed, sim from the twin optics. A positive value is
+    an override. An unresolved 0 is refused when the session opens (see
+    ``require_camera_pixel_um``), never used as a physical scale.
+    """
+
+    camera_pixel_um_source: str = "input"
+    """Where :attr:`camera_pixel_um` came from: ``"input"`` / ``"derived: ..."`` /
+    ``"unresolved"``.
+
+    Recorded so a run's saved payload and log say whether the pitch was typed or
+    read from the camera model.
     """
 
     panel_span_px: float = 900.0
@@ -623,12 +785,95 @@ class SlmModelInLoopConfig:
     n_calibration_probes: int = 8
     geometry_file: str | None = None
     """Optional independently measured sweep geometry JSON."""
+
+    error_params: str | None = None
+    """Optional calibration JSON holding the forward model's error terms.
+
+    The file may be a twin fit result (``tools/slm/bench_twin_calibrate.py``'s
+    ``save_fit`` output) or a plain :class:`ModelErrorTerms` dictionary; both
+    are read by
+    :func:`~ao_shaping.utils.wavefront.model_error_terms.load_error_terms`.
+    The error terms it carries (the SLM's LUT nonlinearity above all) are
+    applied by the forward model, so Step A's fit and Step B's synthesis see
+    the panel the way it really behaves instead of assuming "command phase =
+    actual phase".
+
+    ``None`` (default) keeps the ideal model, whose output is bit-for-bit the
+    one this path had before the error terms existed.
+    """
+
+    error_terms: ModelErrorTerms | None = None
+    """The resolved error terms, with THIS run's optical prescription attached.
+
+    Filled in by ``__post_init__`` from :attr:`error_params`; the geometry
+    (wavelength / focal length / far-field pitch) is taken from this run, not
+    from the calibration file, because the file was measured on whichever grid
+    its own run used.
+    """
     min_geometry_correlation: float = 0.5
     """Abort before shaping if the calibrated geometry scores below this.
 
     The geometry is a *bake-off*: it comes from a model of the bench, so if it is
     wrong the shaped spot gets worse rather than better. Refusing to shape on an
     uncalibrated model costs one calibration pass instead of the run.
+    """
+
+    # --- self-calibration (GRAPHYCS-style) -----------------------------------
+    fourier_weight: float = 0.0
+    """Weight α of the Fourier-domain L1 term in Step A's loss.
+
+    ``0`` (default) = the term is off and Step A's output is bit-for-bit the
+    one it had before the term existed. The paper uses 7e-4 (simulation) /
+    5e-4 / 1e-3, and its sensitivity scan shows the result is flat over
+    1e-5…1e-3.
+    """
+
+    loss_kind: str = "mse"
+    """Image-domain loss: ``"mse"`` (the historical peak-normalised MSE) or
+    ``"l1"`` (the paper's choice).
+
+    The default stays ``"mse"`` on purpose: swapping it changes the
+    optimisation's basin, so it must be an explicit opt-in, not a silent
+    change. The two are compared on recorded hardware probes by
+    ``scripts/slm/model_in_loop_selfcal_bakeoff.py``.
+    """
+
+    selfcal_affine: bool = False
+    """Enable the pupil-plane affine self-calibration τ_θ (6 scalars).
+
+    Off by default, so the forward model's output stays bit-for-bit identical.
+    When on, the affine is fitted *inside* Step A (it is part of the forward
+    model, not a term in the loss) and is carried across rounds.
+    """
+
+    selfcal_travel: bool = False
+    """Enable the per-mode-family travel scale γ (7 scalars).
+
+    Off by default. γ scales the **command** phase only -- never the
+    aberration being estimated -- exactly as in the paper.
+    """
+
+    selfcal_lr: float = 1e-3
+    """Adam learning rate of the self-calibration parameters.
+
+    The paper uses 1e-2 for the Zernike coefficients and 1e-6…1e-3 for the
+    affine θ, and gives γ the same rate as θ.
+    """
+
+    selfcal_theta_step_max: float = 0.02
+    """Per-round trust region on the pupil affine τ_θ (per parameter).
+
+    ``<= 0`` disables the guard. The paper has **no** trust region, which is
+    exactly the failure mode this repository refuses: a calibration quantity
+    that sprints away from its start means the forward model is being bent to
+    fit the data rather than describing the bench.
+    """
+
+    selfcal_gamma_step_max: float = 0.05
+    """Per-round trust region on the travel scale γ (per family).
+
+    ``<= 0`` disables the guard. Same reasoning as
+    :attr:`selfcal_theta_step_max`.
     """
 
     # --- coupling guards ----------------------------------------------------
@@ -700,6 +945,38 @@ class SlmModelInLoopConfig:
     this run opens (driver slot on a real Santec; no-op on a sim SLM that lacks
     the setters). ``None`` (default) = no overlay, so CLI runs are untouched;
     the GUI entry fills it from the session via ``build_send_overlay``."""
+
+    focus_dir: str | None = None
+    """Directory holding the focus calibration evidence (``focus.json``).
+
+    The 2f bench sits permanently **out of focus**; a forward model fitted on
+    an uncorrected bench predicts a **broader** spot than the hardware
+    produces (measured width ratio 1.328, CV bias -0.3009 over 51/51 records
+    -- ``report/shape_trials/experiment_summary_20261022.md`` §2).  When
+    ``focus_compensation`` is on, the Fresnel focus phase built from this
+    directory is added to **every** displayed pupil phase.
+
+    ``None`` (default) = no focus evidence, so nothing is prepended.
+    """
+
+    focus_compensation: bool = False
+    """Enable the focus (defocus) compensation preflight stage.
+
+    **Off by default**: the preflight is a new capability and must not change
+    the behaviour of an existing run.  With it off the panel phase that
+    reaches the SLM is the very same array it was before -- the run stays
+    bit-identical.
+
+    With it on and no usable ``focus_dir``, the run **aborts** rather than
+    quietly collecting on an uncorrected bench; the evidence file
+    (``focus_preflight.json``) is written either way.
+    """
+
+    focus_live_probe: bool = False
+    """Allow an on-the-spot focus calibration when ``focus_dir`` is unset.
+
+    This **opens the panel and the camera**.  Offline paths never set it.
+    """
 
     n_eval_frames: int = 4
     """Frames averaged per measurement."""
@@ -793,12 +1070,23 @@ class SlmModelInLoopConfig:
 
     def __post_init__(self) -> None:
         """Validate the budget, optical carrier and frozen-mode list."""
-        if self.blaze_period_px < -1 or 0 < self.blaze_period_px < 4:
-            raise ValueError("blaze_period_px must be -1 (off), 0 (auto), or >=4")
+        if self.blaze_period_px < -1 or 0 < self.blaze_period_px < BLAZE_PERIOD_MIN_PX:
+            raise ValueError(
+                f"blaze_period_px must be -1 (off), 0 (auto), or >={BLAZE_PERIOD_MIN_PX}"
+            )
         if self.blaze_direction not in ("vertical", "horizontal"):
             raise ValueError("blaze_direction must be vertical or horizontal")
         if self.blaze_period_px >= 0 and self.cam_type == "sim":
             raise ValueError("blaze calibration requires a full-frame hardware CCD")
+        if self.focus_compensation and self.cam_type == "sim":
+            # The digital twin is in focus by construction (its forward model
+            # is a plain FFT), so a Fresnel focus phase would *defocus* it.
+            # Accepting the flag as a silent no-op would be worse than saying
+            # so.
+            raise ValueError(
+                "focus_compensation is a hardware-only stage: the simulated "
+                "bench is already in focus, so the focus phase would defocus it"
+            )
         if self.n_rounds < 1:
             raise ValueError(f"n_rounds must be >= 1, got {self.n_rounds}")
         if self.probe_count < 2:
@@ -821,7 +1109,9 @@ class SlmModelInLoopConfig:
                 f"low-order aberration), got {self.probe_spread}"
             )
         if self.step_a_iterations < 0 or self.step_b_iterations < 1:
-            raise ValueError("step_a_iterations must be >= 0 and step_b_iterations must be >= 1")
+            raise ValueError(
+                "step_a_iterations must be >= 0 and step_b_iterations must be >= 1"
+            )
         if not math.isfinite(self.max_cv_regression) or self.max_cv_regression < 0:
             raise ValueError("max_cv_regression must be finite and non-negative")
         if not 0.0 < self.damp_lr_factor < 1.0:
@@ -830,8 +1120,16 @@ class SlmModelInLoopConfig:
             )
         if self.target_side < 1:
             raise ValueError(f"target_side must be >= 1, got {self.target_side}")
-        if self.target_shape not in {"square", "rectangle", "triangle", "star", "circle"}:
-            raise ValueError(f"unsupported target_shape: {self.target_shape}")
+        # Single vocabulary (issue #199 P1): the end-to-end supported set of this
+        # chain -- non-square targets are scored through
+        # ``differentiable_shaping.create_target_mask``, whose geometry mapping
+        # covers exactly DIFFERENTIABLE_SHAPE_CHOICES (a subset view of the
+        # canonical TARGET_SHAPE_CHOICES).
+        if self.target_shape not in DIFFERENTIABLE_SHAPE_CHOICES:
+            raise ValueError(
+                f"unsupported target_shape: {self.target_shape}; must be one of "
+                f"{DIFFERENTIABLE_SHAPE_CHOICES}"
+            )
         if self.region < 2:
             raise ValueError(f"region must be >= 2, got {self.region}")
         if self.n_orders < 1:
@@ -842,6 +1140,16 @@ class SlmModelInLoopConfig:
             )
         if self.pupil_oversampling not in (1, 2, 4):
             raise ValueError("pupil_oversampling must be 1, 2 or 4")
+        if not math.isfinite(self.fourier_weight) or self.fourier_weight < 0.0:
+            raise ValueError("fourier_weight must be finite and non-negative")
+        if self.loss_kind not in ("mse", "l1"):
+            raise ValueError(f"loss_kind must be 'mse' or 'l1', got {self.loss_kind!r}")
+        if not math.isfinite(self.selfcal_lr) or self.selfcal_lr <= 0.0:
+            raise ValueError("selfcal_lr must be a positive finite float")
+        if not math.isfinite(self.selfcal_theta_step_max):
+            raise ValueError("selfcal_theta_step_max must be finite")
+        if not math.isfinite(self.selfcal_gamma_step_max):
+            raise ValueError("selfcal_gamma_step_max must be finite")
         if self.panel_span_px <= 0:
             raise ValueError(f"panel_span_px must be > 0, got {self.panel_span_px}")
         if self.cam_type == "daheng" and (
@@ -870,13 +1178,98 @@ class SlmModelInLoopConfig:
             if self.forward_checkpoint is not None:
                 raise ValueError("prior_run_dir and forward_checkpoint are exclusive")
             if not Path(self.prior_run_dir).is_dir():
-                raise ValueError(f"prior_run_dir does not exist: {self.prior_run_dir!r}")
+                raise ValueError(
+                    f"prior_run_dir does not exist: {self.prior_run_dir!r}"
+                )
         if self.geometry_file is not None and not Path(self.geometry_file).is_file():
             raise ValueError(f"geometry_file does not exist: {self.geometry_file!r}")
         self.frozen_modes = tuple(sorted({int(m) for m in self.frozen_modes}))
+        # The pixel pitch is a device property: 0 means "ask the camera model".
+        # Non-strict here on purpose -- a config must be constructible without a
+        # connected camera (probing GigE is not a constructor's job), so an
+        # unresolved pitch stays 0 and ``require_camera_pixel_um`` refuses it once
+        # the camera is open, which is also where the pitch can be read off the
+        # device itself.
+        self._resolve_camera_pixel_um()
         # Resolve the focal length once, here, so the runner, a library caller and
         # the tests can never disagree about what geometry a run actually used.
+        # With an unresolved pitch the anchor does not exist yet, so the derived
+        # focal length waits for ``require_camera_pixel_um``.
         if self.focal_length_m <= 0.0:
+            self._focal_length_pinned = False
+            if self.camera_pixel_um > 0.0:
+                from ao_shaping.drivers.slm.factory import DEFAULT_WAVELENGTH_NM
+                from ao_shaping.optimizer.wfless.slm_gs_refine import (
+                    _TILT_SHIFT_SCALE_MEASURED_AT_NM,
+                    _TILT_SHIFT_SCALE_PX,
+                    focal_length_from_camera_pixel,
+                )
+
+                self.focal_length_m = focal_length_from_camera_pixel(
+                    wavelength_nm=float(self.slm_wavelength or DEFAULT_WAVELENGTH_NM),
+                    camera_pixel_um=self.camera_pixel_um,
+                    slm_pixel_um=self.slm_pixel_um or SLM_PITCH_M * 1e6,
+                    focal_scale_px=_TILT_SHIFT_SCALE_PX,
+                    scale_measured_at_nm=_TILT_SHIFT_SCALE_MEASURED_AT_NM,
+                )
+        else:
+            self._focal_length_pinned = True
+
+        # Resolve the error terms LAST: they need the focal length and the
+        # far-field grid, both of which are only known here.
+        self.error_terms = self._resolve_error_terms()
+
+    def _resolve_camera_pixel_um(self) -> None:
+        """Fill ``camera_pixel_um`` from the camera model when it is 0.
+
+        Non-strict: constructing a config must not need a connected camera (see
+        ``__post_init__``). ``cam_type="sim"`` / ``"miicam"`` resolve here without
+        hardware; a Daheng model resolves only when a device is enumerable, and
+        otherwise :meth:`require_camera_pixel_um` fails loudly at session start.
+        """
+        if self.camera_pixel_um > 0.0:
+            return
+        from ao_shaping.drivers.ccd.pixel_size import camera_pixel_size_um_for
+        from ao_shaping.optimizer.wfless.slm_gs_refine import _pitch_backend_label
+
+        resolved = camera_pixel_size_um_for(self.cam_type, self.cam_id, strict=False)
+        if resolved > 0.0:
+            self.camera_pixel_um = resolved
+            self.camera_pixel_um_source = (
+                f"derived: {_pitch_backend_label(self.cam_type)}"
+            )
+        else:
+            self.camera_pixel_um_source = "unresolved"
+
+    def require_camera_pixel_um(self, camera: Any | None = None) -> float:
+        """Return a usable pixel pitch, resolving it from the open camera if needed.
+
+        Args:
+            camera: The opened camera handle, or ``None`` (sim bench / model config
+                only).
+
+        Returns:
+            The pitch in um (always > 0).
+
+        Raises:
+            CameraError: The pitch cannot be determined; the message names the
+                registration command.
+        """
+        if self.camera_pixel_um > 0.0:
+            return self.camera_pixel_um
+
+        from ao_shaping.drivers.ccd.pixel_size import camera_pixel_size_um_for
+        from ao_shaping.optimizer.wfless.slm_gs_refine import _pitch_backend_label
+
+        self.camera_pixel_um = camera_pixel_size_um_for(
+            self.cam_type, self.cam_id, camera=camera
+        )
+        self.camera_pixel_um_source = (
+            "derived: open camera"
+            if camera is not None
+            else f"derived: {_pitch_backend_label(self.cam_type)}"
+        )
+        if not self._focal_length_pinned and self.focal_length_m <= 0.0:
             from ao_shaping.drivers.slm.factory import DEFAULT_WAVELENGTH_NM
             from ao_shaping.optimizer.wfless.slm_gs_refine import (
                 _TILT_SHIFT_SCALE_MEASURED_AT_NM,
@@ -884,7 +1277,6 @@ class SlmModelInLoopConfig:
                 focal_length_from_camera_pixel,
             )
 
-            self._focal_length_pinned = False
             self.focal_length_m = focal_length_from_camera_pixel(
                 wavelength_nm=float(self.slm_wavelength or DEFAULT_WAVELENGTH_NM),
                 camera_pixel_um=self.camera_pixel_um,
@@ -892,8 +1284,76 @@ class SlmModelInLoopConfig:
                 focal_scale_px=_TILT_SHIFT_SCALE_PX,
                 scale_measured_at_nm=_TILT_SHIFT_SCALE_MEASURED_AT_NM,
             )
-        else:
-            self._focal_length_pinned = True
+        return self.camera_pixel_um
+
+    def _resolve_error_terms(self) -> ModelErrorTerms | None:
+        """Load the error terms and re-anchor them on this run's optics.
+
+        The calibration file carries the geometry of **its own** run (the
+        wavelength, the focal length and the far-field sample spacing). A
+        defocus in metres and a tilt in radians are only meaningful against a
+        specific prescription, so the geometry is replaced by this run's.
+
+        Returns:
+            The resolved error terms, or ``None`` when no file was given.
+
+        Raises:
+            ValueError: The file does not exist, cannot be read, or carries
+                error terms this run's optics cannot express.
+        """
+        if self.error_params is None:
+            # No file: keep whatever was handed in (normally ``None``, i.e.
+            # the ideal model). A manually supplied container survives a
+            # ``dataclasses.replace`` of the config.
+            return self.error_terms
+        source = Path(self.error_params)
+        if not source.is_file():
+            raise ValueError(f"error_params does not exist: {self.error_params!r}")
+        from ao_shaping.utils.wavefront.model_error_terms import load_error_terms
+
+        terms = load_error_terms(source)
+        far_field_size = int(self.region) * int(self.far_field_padding)
+        pupil_pitch_m = (
+            float(self.panel_span_px)
+            / float(self.region)
+            * float(self.slm_pixel_um)
+            * 1e-6
+        )
+        if pupil_pitch_m <= 0.0:
+            raise ValueError(
+                "the model grid's pupil pitch is not positive; check "
+                "panel_span_px / region / slm_pixel_um"
+            )
+        far_field_pitch_m = (
+            float(self.wavelength_nm)
+            * 1e-9
+            * float(self.focal_length_m)
+            / (far_field_size * pupil_pitch_m)
+        )
+        terms = terms.with_optics(
+            wavelength_m=float(self.wavelength_nm) * 1e-9,
+            focal_length_m=float(self.focal_length_m),
+            far_field_pitch_m=far_field_pitch_m,
+        )
+        terms.validate_focal_geometry()
+        if self.cam_type == "sim":
+            logger.warning(
+                "error params are set on the simulated bench, whose far field "
+                "comes from the analytical bench model and carries no LUT "
+                "nonlinearity; the error terms will therefore make the forward "
+                "model disagree with the bench it is compared against"
+            )
+        logger.info(
+            "forward-model error terms from {}: gamma={:.4f} defocus={:.3e} m "
+            "tilt=({:.3e}, {:.3e}) rad (far-field pitch {:.4e} m)",
+            source,
+            float(terms.lut_gamma),
+            float(terms.camera_defocus_m),
+            float(terms.tilt_x_rad),
+            float(terms.tilt_y_rad),
+            far_field_pitch_m,
+        )
+        return terms
 
 
 @dataclass
@@ -964,6 +1424,14 @@ class RoundRecord:
         step_a_lr: Step-A learning rate used this round (damps after rejections).
         rejection_streak: Consecutive rejections *before* this round.
         phase: The committed phase, raw unwrapped radians, or ``None`` on reject.
+        selfcal_affine: The pupil affine τ_θ after this round, if that
+            self-calibration is on (empty dict otherwise).
+        selfcal_travel: The travel scale γ after this round, if that
+            self-calibration is on (empty dict otherwise).
+        selfcal_theta_step: Largest per-parameter change of τ_θ this round.
+        selfcal_gamma_step: Largest per-family change of γ this round.
+        selfcal_violated: Whether the self-calibration trust region was
+            exceeded (the round is then rejected).
     """
 
     round_index: int
@@ -987,6 +1455,11 @@ class RoundRecord:
     step_a_lr: float
     rejection_streak: int
     phase: np.ndarray | None = field(default=None, repr=False)
+    selfcal_affine: dict[str, float] = field(default_factory=dict)
+    selfcal_travel: dict[str, float] = field(default_factory=dict)
+    selfcal_theta_step: float = 0.0
+    selfcal_gamma_step: float = 0.0
+    selfcal_violated: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -1122,9 +1595,10 @@ def _structured_probe_phase(region: int, spread: float, seed: int) -> np.ndarray
     from ao_shaping.utils.wavefront.zernike_utils import generate_zernike_phase
 
     rng = np.random.default_rng(int(seed))
-    coefficients = {noll: float(value) for noll, value in zip(
-        range(4, 12), rng.normal(size=8), strict=True
-    )}
+    coefficients = {
+        noll: float(value)
+        for noll, value in zip(range(4, 12), rng.normal(size=8), strict=True)
+    }
     raw_phase = generate_zernike_phase(
         coefficients, (int(region), int(region)), n_max=4
     )
@@ -1207,7 +1681,8 @@ class _SimBench:
     """
 
     def __init__(
-        self, config: SlmModelInLoopConfig, *, read_noise: float = 2.0
+        self, config: SlmModelInLoopConfig, *, read_noise: float = 2.0,
+        disturbance: Any = None,
     ) -> None:
         from ao_shaping.drivers.sim.slm_shaping_bench import (
             ShapingBenchConfig,
@@ -1217,6 +1692,12 @@ class _SimBench:
         self._forward = forward_intensity
         self._config = config
         self._read_noise = float(read_noise)
+        # #253 M5b: 可选湍流通道。None (默认) 时 measure() 与接入前的输出逐字节
+        # 一致 —— 这是回归测试钉住的契约, 不是实现巧合。
+        self._disturbance = disturbance
+        #: 最近一次 measure() 返回的帧; 报告链 (_img) 只在孪生路径消费它,
+        #: 硬件 bench 无此属性, 历史行因此逐字保持原键集。
+        self.last_frame: np.ndarray | None = None
         self._rng = np.random.default_rng(int(config.seed) + 977)
         self._phase = np.zeros((config.region, config.region), dtype=np.float64)
         # The model grid spans panel_span_px panel pixels, so its physical
@@ -1277,8 +1758,33 @@ class _SimBench:
         # to whatever phase we ask for, exactly as a real misalignment would be.
         self._phase = np.asarray(phase_model, dtype=np.float64) + self._aberration
 
+    def _turbulence_on_model_grid(self) -> np.ndarray:
+        """把面板尺度的干扰屏投到模型网格: 先按光瞳裁再双线性缩。
+
+        模型网格覆盖 ``panel_span_px`` (默认 900 px) 见 pupil_center 周围,
+        干扰屏定义在整块面板 (SLM_H x SLM_W) —— 直接整屏缩到 64 会把模型
+        视场外的屏也糊进光瞳, 尺度即错。
+        """
+        from scipy.ndimage import zoom
+
+        config = self._config
+        screen = np.asarray(self._disturbance.phase(), dtype=np.float64)
+        cx, cy = (int(round(v)) for v in config.pupil_center)
+        half = int(round(float(config.panel_span_px) / 2.0))
+        h, w = screen.shape
+        y0, y1 = max(cy - half, 0), min(cy + half, h)
+        x0, x1 = max(cx - half, 0), min(cx + half, w)
+        crop = screen[y0:y1, x0:x1]
+        region = int(config.region)
+        return zoom(crop, (region / crop.shape[0], region / crop.shape[1]), order=1)
+
     def measure(self) -> np.ndarray:
-        far = self._forward(self._phase, self._cfg)
+        field = self._phase + self._aberration
+        if self._disturbance is not None:
+            # 与 spgd/square 变体同一注入平面 (SLM 场), 每次光学求值取一张新屏
+            # (dynamic) —— 时间白语义由 SimDisturbance 本身决定, 此处不重发明。
+            field = field + self._turbulence_on_model_grid()
+        far = self._forward(field, self._cfg)
         # Emulate the camera window: a fixed-size crop on the peak, which is what
         # reset_window + argmax anchoring gives on the real bench.
         side = min(self._cam_size, far.shape[0], far.shape[1])
@@ -1286,7 +1792,8 @@ class _SimBench:
         noisy = frame + self._rng.normal(0.0, self._read_noise, frame.shape)
         # 16-bit detector: half a count at a full-well peak is the pedestal that
         # a weak probe cannot clear.
-        return np.clip(noisy, 0.0, 65535.0)
+        self.last_frame = np.clip(noisy, 0.0, 65535.0)
+        return self.last_frame
 
     def close(self) -> None:
         return None
@@ -1333,12 +1840,17 @@ class _HardwareBench:
 
     def __init__(self, config: SlmModelInLoopConfig) -> None:
         from ao_shaping.drivers.ccd.common import create_camera
+        from ao_shaping.drivers.slm.factory import require_drive_board_entry
         from ao_shaping.drivers.slm.santec import Santec
         from ao_shaping.tools.kernels.bench_kernels import capture_settled
         from ao_shaping.utils.slm.phase_disturbance import load_panel_disturbance
 
         self._capture = capture_settled
         self._config = config
+        # The focus (defocus) compensation preflight is assembled **before any
+        # device is opened**: a broken focus.json must cost nothing, and an
+        # uncompensated bench is exactly the failure this stage removes.
+        self._preflight = self._build_preflight(config)
         # create_camera forwards only the keys in the backend's accepted_kwargs,
         # and Daheng's allow-list does NOT include cam_size, so the window has to
         # be set explicitly afterwards.
@@ -1364,6 +1876,10 @@ class _HardwareBench:
                 wavelength=config.slm_wavelength or None,
             )
             self._slm.open()
+            # 采集入口守卫 (#186): duck-typed -- 本类替身 (_MockSLM/_FakeMILSlm)
+            # 没有该方法即 no-op, 真 Santec 抛 SLMDriveBoardError; 失败由本
+            # __init__ 的 except 回滚收口。
+            require_drive_board_entry(self._slm)
             # Send-pipeline overlay (GUI 离焦 / 底相位): apply to the SLM this
             # run opens (driver slot; no-op for a sim SLM that lacks the
             # setters). Default ``None`` leaves CLI runs untouched.
@@ -1380,7 +1896,8 @@ class _HardwareBench:
                 self._original_gray = self._slm.get_current_grayscale()
             panel_shape = phase_to_panel(
                 np.zeros((config.region, config.region), dtype=np.float64),
-                int(round(config.panel_span_px / 2)), config.pupil_center,
+                int(round(config.panel_span_px / 2)),
+                config.pupil_center,
             ).shape
             self._disturbance = load_panel_disturbance(
                 config.phase_disturbance_file, panel_shape
@@ -1390,13 +1907,21 @@ class _HardwareBench:
             if config.cam_type == "daheng":
                 flat_panel = phase_to_panel(
                     np.zeros((config.region, config.region), dtype=np.float64),
-                    int(round(config.panel_span_px / 2)), config.pupil_center,
+                    int(round(config.panel_span_px / 2)),
+                    config.pupil_center,
                 )
                 self._capture(
-                    self._cam, self._slm,
-                    flat_panel if self._disturbance is None else flat_panel + self._disturbance,
-                    n_frames=1, n_discard=config.settle_max_discard,
-                    wait_time_s=config.settle_wait_s, stable_tol=config.settle_tol,
+                    self._cam,
+                    self._slm,
+                    self._preflight.apply_to_panel_phase(
+                        flat_panel
+                        if self._disturbance is None
+                        else flat_panel + self._disturbance
+                    ),
+                    n_frames=1,
+                    n_discard=config.settle_max_discard,
+                    wait_time_s=config.settle_wait_s,
+                    stable_tol=config.settle_tol,
                     max_wait_s=config.settle_max_wait_s,
                 )
                 self._ceiling_ms = self._resolve_daheng_ceiling()
@@ -1411,20 +1936,32 @@ class _HardwareBench:
                 from ao_shaping.optimizer.wfless._blaze_calibration import select_blaze
 
                 def capture_blaze(phase: np.ndarray) -> np.ndarray:
-                    displayed = phase if self._disturbance is None else phase + self._disturbance
-                    image = np.asarray(self._capture(
-                        self._cam, self._slm, displayed, n_frames=1,
-                        n_discard=config.settle_max_discard,
-                        wait_time_s=config.settle_wait_s,
-                        stable_tol=config.settle_tol,
-                        max_wait_s=config.settle_max_wait_s,
-                    ), dtype=np.float64)
+                    displayed = (
+                        phase
+                        if self._disturbance is None
+                        else phase + self._disturbance
+                    )
+                    displayed = self._preflight.apply_to_panel_phase(displayed)
+                    image = np.asarray(
+                        self._capture(
+                            self._cam,
+                            self._slm,
+                            displayed,
+                            n_frames=1,
+                            n_discard=config.settle_max_discard,
+                            wait_time_s=config.settle_wait_s,
+                            stable_tol=config.settle_tol,
+                            max_wait_s=config.settle_max_wait_s,
+                        ),
+                        dtype=np.float64,
+                    )
                     if config.cam_type == "daheng" and float(np.max(image)) >= 250:
                         raise RuntimeError("blaze CCD probe saturated; reduce exposure")
                     return image
 
                 self._blaze_choice = select_blaze(
-                    capture_blaze, panel_shape,
+                    capture_blaze,
+                    panel_shape,
                     target_side=config.target_side,
                     window_size=config.cam_size or config.target_side,
                     period_px=config.blaze_period_px,
@@ -1433,7 +1970,9 @@ class _HardwareBench:
                 self.signal_center_local = self._blaze_choice.signal_xy
                 logger.info("measured blaze: {}", self._blaze_choice)
             if config.cam_size > 0:
-                from ao_shaping.utils.image.beam_metrics import zero_order_center
+                from ao_shaping.utils.image.center_preference import (
+                    resolve_zero_order_center,
+                )
 
                 blank_panel = phase_to_panel(
                     np.zeros((config.region, config.region), dtype=np.float64),
@@ -1443,7 +1982,11 @@ class _HardwareBench:
                 full_frame = self._capture(
                     self._cam,
                     self._slm,
-                    blank_panel if self._disturbance is None else blank_panel + self._disturbance,
+                    self._preflight.apply_to_panel_phase(
+                        blank_panel
+                        if self._disturbance is None
+                        else blank_panel + self._disturbance
+                    ),
                     n_frames=1,
                     n_discard=config.settle_max_discard,
                     wait_time_s=config.settle_wait_s,
@@ -1457,7 +2000,7 @@ class _HardwareBench:
                         float(self._cam.exposure_time),
                         max_ms=self._ceiling_ms,
                     )
-                    if decision.peak_fraction >= 0.9:
+                    if decision.peak_fraction >= _SATURATION_PEAK_FRACTION:
                         raise RuntimeError(
                             "full-frame CCD saturated at initial exposure; "
                             "reduce laser power before calibration"
@@ -1466,8 +2009,9 @@ class _HardwareBench:
                 if float(np.max(full_clean)) < 10.0:
                     raise RuntimeError("full-frame CCD has no detectable zero order")
                 full_x, full_y = (
-                    self._blaze_choice.signal_xy if self._blaze_choice is not None
-                    else zero_order_center(full_clean, refine=False)
+                    self._blaze_choice.signal_xy
+                    if self._blaze_choice is not None
+                    else resolve_zero_order_center(full_clean)
                 )
                 half = config.cam_size // 2
                 if (
@@ -1486,7 +2030,10 @@ class _HardwareBench:
                         full_x - actual_center[0] + actual_size[0] // 2,
                         full_y - actual_center[1] + actual_size[1] // 2,
                     )
-                logger.info("CCD ROI centered on full-frame zero order ({}, {})", full_x, full_y)
+                logger.info(
+                    "CCD ROI centered on full-frame zero order ({}, {})", full_x, full_y
+                )
+        # policy: opening devices is a sequence -- unwind whatever was already opened, then let the failure propagate so the run never proceeds half-open
         except Exception:
             if self._slm is not None:
                 self._restore_display()
@@ -1500,6 +2047,63 @@ class _HardwareBench:
         self.last_capture_utc: str | None = None
         self.last_raw_frame: np.ndarray | None = None
         self._closed = False
+
+    def _build_preflight(self, config: SlmModelInLoopConfig) -> Any:
+        """Assemble the focus (defocus) compensation preflight stage.
+
+        The evidence file is written **either way** (``focus_preflight.json``
+        in ``config.debug_dir``), so a later reader can tell "compensation was
+        off" from "nothing was recorded".
+
+        With the compensation requested but no usable calibration, the run
+        aborts: collecting on an uncorrected bench is precisely the failure
+        this stage exists to remove, and a silently uncompensated run would
+        look like a compensated one in the report.
+        """
+        from ao_shaping.tools.slm.panel.focus_preflight import (
+            FocusPreflightError,
+            build_focus_preflight,
+            write_preflight_record,
+        )
+        from ao_shaping.utils.slm.bench_constants import SLM_PANEL_H, SLM_PANEL_W
+
+        try:
+            preflight = build_focus_preflight(
+                focus_dir=config.focus_dir,
+                enabled=bool(config.focus_compensation),
+                allow_live_probe=bool(config.focus_live_probe),
+                live_probe_kwargs={
+                    "slm_number": int(config.slm_number),
+                    "cam_type": str(config.cam_type),
+                    "cam_id": int(config.cam_id),
+                    "wavelength_nm": int(config.slm_wavelength or 1064),
+                },
+                panel_shape=(SLM_PANEL_H, SLM_PANEL_W),
+                pupil_center=tuple(config.pupil_center),
+                run_pupil_center=tuple(config.pupil_center),
+            )
+        except FocusPreflightError as exc:
+            raise RuntimeError(f"焦面补偿前置阶段失败: {exc}") from exc
+        if config.debug_dir is not None:
+            path = write_preflight_record(config.debug_dir, preflight)
+            logger.info("focus preflight evidence -> {}", path)
+        if preflight.enabled:
+            calibration = preflight.calibration
+            logger.info(
+                "focus compensation ON: f={:.1f} mm, 1/f={} m^-1, centre={}",
+                calibration.focal_mm if calibration else float("nan"),
+                calibration.diopter_m1 if calibration else None,
+                tuple(config.pupil_center),
+            )
+            for note in preflight.warnings:
+                logger.warning("focus compensation: {}", note)
+        else:
+            logger.info("focus compensation OFF: {}", preflight.disable_reason)
+            if preflight.requested:
+                raise RuntimeError(
+                    "焦面补偿被要求但没有生效: " + preflight.disable_reason
+                )
+        return preflight
 
     def _resolve_daheng_ceiling(self) -> float:
         """Resolve the session exposure ceiling: explicit > env > image probe.
@@ -1534,9 +2138,18 @@ class _HardwareBench:
         if self._disturbance is not None:
             self._pending += self._disturbance
         if self._blaze_choice is not None:
-            from ao_shaping.utils.wavefront.zero_order_overlay import apply_zero_order_overlay
+            from ao_shaping.utils.wavefront.zero_order_overlay import (
+                apply_zero_order_overlay,
+            )
 
-            self._pending = apply_zero_order_overlay(self._pending, self._blaze_choice.params)
+            self._pending = apply_zero_order_overlay(
+                self._pending, self._blaze_choice.params
+            )
+        # The focus (defocus) compensation is the LAST thing added: it is the
+        # bench's own defocus being undone, so it sits on top of whatever
+        # pupil phase (plus the fixed disturbance / blaze carrier) is going
+        # out.  With the compensation off this returns the very same array.
+        self._pending = self._preflight.apply_to_panel_phase(self._pending)
 
     def measure(self) -> np.ndarray:
         if self._pending is None:
@@ -1553,7 +2166,9 @@ class _HardwareBench:
                 max_wait_s=self._config.settle_max_wait_s,
             )
             if self._config.cam_type != "daheng":
-                self.last_capture_utc = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+                self.last_capture_utc = datetime.now(timezone.utc).isoformat(
+                    timespec="microseconds"
+                )
                 return np.asarray(frame, dtype=np.float64)
             actual_ms = float(self._cam.exposure_time)
             self.last_exposure_ms = actual_ms
@@ -1564,21 +2179,21 @@ class _HardwareBench:
                 )
             raw = self._cam.get_numpy_image(n_sample=1)
             self.last_raw_frame = np.asarray(raw).copy()
-            decision = choose_exposure(
-                raw, actual_ms, max_ms=self._ceiling_ms
-            )
+            decision = choose_exposure(raw, actual_ms, max_ms=self._ceiling_ms)
             if decision.accepted or (
-                decision.peak_fraction < 0.9
-                and abs(decision.next_ms - actual_ms) < 0.001
+                decision.peak_fraction < _SATURATION_PEAK_FRACTION
+                and abs(decision.next_ms - actual_ms) < _EXPOSURE_MATCH_TOL_MS
             ):
                 logger.info(
                     "CCD exposure {:.4f} ms, peak {:.1%} of full scale",
                     actual_ms,
                     decision.peak_fraction,
                 )
-                self.last_capture_utc = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+                self.last_capture_utc = datetime.now(timezone.utc).isoformat(
+                    timespec="microseconds"
+                )
                 return exposure_normalized_frame(frame, actual_ms, reference_ms=0.02)
-            if abs(decision.next_ms - actual_ms) < 0.001:
+            if abs(decision.next_ms - actual_ms) < _EXPOSURE_MATCH_TOL_MS:
                 break
             next_ms = self._cam.reset_exposure_time(decision.next_ms)
             if not 0 < next_ms <= self._ceiling_ms + 1e-9:
@@ -1606,7 +2221,9 @@ class _HardwareBench:
                 f"(ceiling {self._ceiling_ms} ms)"
             )
         frame = self._capture(
-            self._cam, self._slm, self._pending,
+            self._cam,
+            self._slm,
+            self._pending,
             n_frames=self._config.n_eval_frames,
             n_discard=self._config.settle_max_discard,
             wait_time_s=self._config.settle_wait_s,
@@ -1616,7 +2233,9 @@ class _HardwareBench:
         raw = np.asarray(self._cam.get_numpy_image(n_sample=1))
         self.last_exposure_ms = actual_ms
         self.last_raw_frame = raw.copy()
-        self.last_capture_utc = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        self.last_capture_utc = datetime.now(timezone.utc).isoformat(
+            timespec="microseconds"
+        )
         full_scale = float(np.iinfo(raw.dtype).max)
         if max(float(np.max(raw)), float(np.max(frame))) >= 0.9 * full_scale:
             raise RuntimeError("fixed-exposure CCD frame is saturated")
@@ -1630,7 +2249,8 @@ class _HardwareBench:
         for device in (self._slm, self._cam):
             try:
                 device.close()
-            except Exception as exc:  # noqa: BLE001 - teardown must not mask the run
+            # policy: one device refusing to close must not stop the remaining devices from closing
+            except Exception as exc:  # teardown must not mask the run
                 logger.warning("failed to close {}: {}", type(device).__name__, exc)
 
     def _restore_display(self) -> None:
@@ -1642,7 +2262,8 @@ class _HardwareBench:
                     self._slm.set_grayscale(self._original_gray)
             else:
                 self._slm._display_memory(self._original_slot)
-        except Exception as exc:  # noqa: BLE001 - still close both devices
+        # policy: restoring the display during teardown is best effort; failing to restore must not replace the failure that is already propagating
+        except Exception as exc:  # still close both devices
             logger.warning("failed to restore initial SLM display: {}", exc)
 
 
@@ -1659,8 +2280,12 @@ def _open_bench(config: SlmModelInLoopConfig) -> Bench:
 
 
 def _metrics_at(
-    frame: np.ndarray, target_side: int, center: tuple[int, int],
-    *, target_shape: str = "square", camera_rotation_quarters: int = 0,
+    frame: np.ndarray,
+    target_side: int,
+    center: tuple[int, int],
+    *,
+    target_shape: str = "square",
+    camera_rotation_quarters: int = 0,
 ) -> dict[str, float]:
     """Target-region metrics on ``frame`` about a **frozen** ``center``.
 
@@ -1676,9 +2301,21 @@ def _metrics_at(
 
     Returns:
         The metric dict from
-        :func:`~ao_shaping.utils.image.beam_metrics.compute_square_metrics`.
+        :func:`~ao_shaping.utils.image.beam_metrics.compute_square_metrics`
+        (square path). The non-square path builds the same keys itself; its
+        ``uniformity_cv`` / ``encircled_energy`` share the definition with the
+        square path via
+        :func:`~ao_shaping.utils.image.beam_metrics.masked_cv` /
+        :func:`~ao_shaping.utils.image.beam_metrics.masked_energy_fraction`
+        (issue #199 R3), keeping only its own mask geometry and degenerate
+        policy.
     """
-    from ao_shaping.utils.image.beam_metrics import compute_shape_iou, compute_square_metrics
+    from ao_shaping.utils.image.beam_metrics import (
+        compute_shape_iou,
+        compute_square_metrics,
+        masked_cv,
+        masked_energy_fraction,
+    )
 
     if target_shape == "square":
         from ao_shaping.utils.image.targets import square_mask
@@ -1686,7 +2323,9 @@ def _metrics_at(
         metrics = compute_square_metrics(
             frame, int(target_side), (float(center[0]), float(center[1]))
         )
-        target = square_mask(np.asarray(frame).shape, center[1], center[0], int(target_side))
+        target = square_mask(
+            np.asarray(frame).shape, center[1], center[0], int(target_side)
+        )
         metrics["shape_iou"] = compute_shape_iou(frame, target)
         return metrics
     from ao_shaping.algorithm.signal_processing.differentiable_shaping import (
@@ -1696,15 +2335,18 @@ def _metrics_at(
     image = np.asarray(frame, dtype=np.float64)
     target = create_target_mask(target_shape, image.shape, int(target_side))
     target = np.rot90(target, int(camera_rotation_quarters))
-    target = np.roll(target, (int(center[1]) - image.shape[0] // 2,
-                              int(center[0]) - image.shape[1] // 2), axis=(0, 1))
-    values = image[target > 0.5]
-    total = float(np.maximum(image, 0).sum())
+    target = np.roll(
+        target,
+        (int(center[1]) - image.shape[0] // 2, int(center[0]) - image.shape[1] // 2),
+        axis=(0, 1),
+    )
+    support = target > 0.5
+    values = image[support]
     mean = float(np.mean(values)) if values.size else 0.0
     return {
-        "uniformity_cv": float(np.std(values) / mean) if mean > 0 else 0.0,
-        "encircled_energy": float(np.maximum(values, 0).sum() / total) if total > 0 else 0.0,
-        "shape_iou": compute_shape_iou(image, target > 0.5),
+        "uniformity_cv": masked_cv(image, support),
+        "encircled_energy": masked_energy_fraction(image, support, nonnegative=True),
+        "shape_iou": compute_shape_iou(image, support),
         "intensity_max": float(image.max()),
         "intensity_mean": mean,
     }
@@ -1913,7 +2555,9 @@ def _calibrate_geometry(
             region=int(config.region),
             far_field_size=int(config.region) * int(config.far_field_padding),
         )
-        logger.info("using independently measured sweep geometry: {}", config.geometry_file)
+        logger.info(
+            "using independently measured sweep geometry: {}", config.geometry_file
+        )
         return geometry, []
 
     logger.warning(
@@ -1969,8 +2613,11 @@ def _calibrate_geometry(
 
 
 def _save_preflight_capture(
-    config: SlmModelInLoopConfig, name: str, phase: np.ndarray,
-    frame: np.ndarray, bench: Bench,
+    config: SlmModelInLoopConfig,
+    name: str,
+    phase: np.ndarray,
+    frame: np.ndarray,
+    bench: Bench,
 ) -> None:
     """Persist a hardware capture before geometry acceptance can abort the run."""
     if config.debug_dir is None or config.cam_type == "sim":
@@ -1979,17 +2626,25 @@ def _save_preflight_capture(
 
     directory = Path(config.debug_dir) / "preflight"
     directory.mkdir(parents=True, exist_ok=True)
-    arrays = {"phase": np.asarray(phase, dtype=np.float32),
-              "frame": np.asarray(frame, dtype=np.float32)}
+    arrays = {
+        "phase": np.asarray(phase, dtype=np.float32),
+        "frame": np.asarray(frame, dtype=np.float32),
+    }
     raw = getattr(bench, "last_raw_frame", None)
     if raw is not None:
         arrays["raw_frame"] = np.asarray(raw)
     np.savez_compressed(directory / f"{name}.npz", **arrays)
-    (directory / f"{name}.json").write_text(json.dumps({
-        "exposure_ms": getattr(bench, "last_exposure_ms", None),
-        "timestamp_utc": getattr(bench, "last_capture_utc", None),
-        "raw_frame_note": "separate CCD read after the settled frame",
-    }, indent=2), encoding="utf-8")
+    (directory / f"{name}.json").write_text(
+        json.dumps(
+            {
+                "exposure_ms": getattr(bench, "last_exposure_ms", None),
+                "timestamp_utc": getattr(bench, "last_capture_utc", None),
+                "raw_frame_note": "separate CCD read after the settled frame",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
 
 
 def _predicted_far_field(
@@ -2118,6 +2773,9 @@ def _make_optimizer(
     config: SlmModelInLoopConfig,
     coefficients: np.ndarray | None,
     source_amplitude: np.ndarray | None = None,
+    *,
+    affine: PupilAffine | None = None,
+    travel: TravelScale | None = None,
 ) -> Any:
     """Build a :class:`ZernikeCoefficientOptimizer` around ``coefficients``.
 
@@ -2125,6 +2783,10 @@ def _make_optimizer(
     Re-arming rebuilds around the current coefficients on purpose:
     :meth:`~...ZernikeCoefficientOptimizer.reset` would restore the values passed
     to ``__init__`` and throw away the whole fit.
+
+    The self-calibration parameters (τ_θ and γ) are passed in explicitly: they
+    describe the **bench**, not the fit, so they must survive the per-round
+    rebuild of the optimizer. ``None`` means "that self-calibration is off".
     """
     from ao_shaping.algorithm.signal_processing.zernike_coefficient_optimizer import (
         ZernikeCoefficientOptimizer,
@@ -2142,6 +2804,13 @@ def _make_optimizer(
         far_field_size=int(config.region) * int(config.far_field_padding),
         frozen_modes=tuple(config.frozen_modes),
         pupil_oversampling=int(config.pupil_oversampling),
+        error_terms=config.error_terms,
+        fourier_weight=float(config.fourier_weight),
+        loss_kind=str(config.loss_kind),
+        affine_params=affine,
+        affine_lr=float(config.selfcal_lr),
+        travel_gammas=(None if travel is None else tuple(travel.gammas)),
+        travel_lr=float(config.selfcal_lr),
     )
     if source_amplitude is not None:
         optimizer.set_source_amplitude(source_amplitude)
@@ -2200,10 +2869,9 @@ def _seed_coefficients_from_run(config: SlmModelInLoopConfig) -> np.ndarray | No
     current_geometry = load_bench_geometry(config.geometry_file)
     # The pupil grid itself cannot be rescaled: both geometries must sit on this
     # run's model grid.
-    if (
-        int(prior_geometry.region) != int(config.region)
-        or int(current_geometry.region) != int(config.region)
-    ):
+    if int(prior_geometry.region) != int(config.region) or int(
+        current_geometry.region
+    ) != int(config.region):
         raise ValueError("prior run geometry mismatch: region")
     if not np.isclose(
         float(prior_geometry.panel_disc_radius),
@@ -2234,16 +2902,42 @@ def _seed_coefficients_from_run(config: SlmModelInLoopConfig) -> np.ndarray | No
         result_files = sorted(run_dir.glob("slm_model_in_loop_*.json"))
         if len(result_files) != 1:
             raise ValueError("prior run lacks unambiguous configuration metadata")
-        representation = json.loads(result_files[0].read_text(encoding="utf-8"))["config"]
+        representation = json.loads(result_files[0].read_text(encoding="utf-8"))[
+            "config"
+        ]
         expression = ast.parse(representation, mode="eval").body
-        if not isinstance(expression, ast.Call) or not isinstance(expression.func, ast.Name) or expression.func.id != "SlmModelInLoopConfig":
+        if (
+            not isinstance(expression, ast.Call)
+            or not isinstance(expression.func, ast.Name)
+            or expression.func.id != "SlmModelInLoopConfig"
+        ):
             raise ValueError("prior run configuration is not a model-in-loop record")
         previous = {
             keyword.arg: ast.literal_eval(keyword.value)
             for keyword in expression.keywords
-            if keyword.arg in {"cam_type", "cam_id", "slm_number", "slm_wavelength", "panel_span_px", "n_orders", "region", "far_field_padding", "pupil_center"}
+            if keyword.arg
+            in {
+                "cam_type",
+                "cam_id",
+                "slm_number",
+                "slm_wavelength",
+                "panel_span_px",
+                "n_orders",
+                "region",
+                "far_field_padding",
+                "pupil_center",
+            }
         }
-    for key in ("cam_type", "cam_id", "slm_number", "slm_wavelength", "panel_span_px", "n_orders", "region", "far_field_padding"):
+    for key in (
+        "cam_type",
+        "cam_id",
+        "slm_number",
+        "slm_wavelength",
+        "panel_span_px",
+        "n_orders",
+        "region",
+        "far_field_padding",
+    ):
         if previous.get(key) != getattr(config, key):
             raise ValueError(f"prior run configuration mismatch: {key}")
     previous_center = previous.get("pupil_center")
@@ -2252,7 +2946,8 @@ def _seed_coefficients_from_run(config: SlmModelInLoopConfig) -> np.ndarray | No
     if previous_center != config.pupil_center:
         logger.warning(
             "prior pupil centre {} -> current {}; remeasure holdouts before shaping",
-            previous_center, config.pupil_center,
+            previous_center,
+            config.pupil_center,
         )
     records = sorted(run_dir.glob("slm_model_in_loop_*.csv"))
     if len(records) != 1:
@@ -2261,9 +2956,13 @@ def _seed_coefficients_from_run(config: SlmModelInLoopConfig) -> np.ndarray | No
 
     with records[0].open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
-    if not any(row.get("stage") == "round" and row.get("accepted") == "True" for row in rows):
+    if not any(
+        row.get("stage") == "round" and row.get("accepted") == "True" for row in rows
+    ):
         raise ValueError("prior run has no accepted shaped round")
-    coefficients = np.asarray(np.load(run_dir / "fitted_coefficients.npy"), dtype=np.float64)
+    coefficients = np.asarray(
+        np.load(run_dir / "fitted_coefficients.npy"), dtype=np.float64
+    )
     expected = calc_n_zernike_terms(int(config.n_orders))
     if coefficients.shape != (expected,) or not np.isfinite(coefficients).all():
         raise ValueError(f"prior run coefficients must be {expected} finite values")
@@ -2278,809 +2977,398 @@ def _seed_coefficients_from_run(config: SlmModelInLoopConfig) -> np.ndarray | No
 # ---------------------------------------------------------------------------
 
 
-def optimize_slm_model_in_loop(config: SlmModelInLoopConfig) -> ModelInLoopResult:
-    """Shape the far field into a target on real SLM + CCD hardware.
 
-    Alternates two steps every round. **Step A** displays strong, varied random
-    pupil probes and refits one shared Zernike aberration of the forward model
-    against the measured frames, minimising loss(measured, predicted). **Step
-    B** freezes that aberration and optimises a full-pixel SLM phase for a
-    configured target, displays it, and measures the result. Each round's phase warm
-    starts the next.
-
-    Two guards keep the steps from chasing each other -- a trust region on the
-    coefficient change and an acceptance test that rolls back a round whose fit
-    or whose measured quality regressed. See the module docstring.
-
-    Args:
-        config: The resolved run configuration.
-
-    Returns:
-        A :class:`ModelInLoopResult` carrying the history recorder plus the
-        adopted phase, the geometry, and the flat/best scores.
-
-    Raises:
-        RuntimeError: If the geometry bake-off fails or the rejection streak is
-            exhausted -- both mean the bench is outside the model, and shaping
-            anyway would produce a worse spot than flat.
-    """
-    from ao_shaping.algorithm.signal_processing.differentiable_shaping import (
-        create_target_mask,
+def _session_round_state_init(StepBConfig, _fit_aberration_at_probes, _probe_set_loss, bench, calibration_affine, calibration_travel, camera_rotation_quarters, cell_scale, coefficients, config, flat_frame, flat_grid, flat_phase, flat_score, geometry, live_display, probe_records, recorder, roi_center, shape_phase_with_frozen_aberration, source_amplitude, target, target_camera, target_side_model):
+# Warm-up state for the first round lifted verbatim: step_a_lr
+# probe bookkeeping/phase/score baselines/step_b_cfg. Read by the
+# round loop below.
+    step_a_lr = float(config.step_a_lr)
+    probe_count = int(config.probe_count)
+    rejection_streak = 0
+    prev_uncertainty_probes: list[np.ndarray] | None = None
+    phase = np.zeros((config.region, config.region), dtype=np.float64)
+    # None until the first shaped round is accepted: the flat baseline is not
+    # a fair reference for the acceptance test (see acceptance_verdict).
+    score_before: float | None = None
+    best_accepted_cv: float | None = None
+    best_score, best_phase, best_frame = flat_score, flat_phase.copy(), flat_frame
+    status = ModelInLoopStatus.COMPLETED
+    step_b_cfg = StepBConfig(
+        iterations=int(config.step_b_iterations),
+        lr=float(config.step_b_lr),
+        target_shape=config.target_shape,
+        target_side=int(target_side_model),
+        w_uniformity=float(config.w_uniformity),
+        w_efficiency=float(config.w_efficiency),
     )
-    from ao_shaping.optimizer.wfless.model_in_loop_shaping import (
-        StepBConfig,
-        _fit_aberration_at_probes,
-        _probe_set_loss,
-        shape_phase_with_frozen_aberration,
+
+    # Built before any device work so an unusable schedule fails at config
+    # time. ``None`` keeps the fixed-radius default path untouched.
+    trust_region: AdaptiveTrustRegion | None = None
+    if config.adaptive_trust_region:
+        base_radius = float(config.trust_region_c_l2)
+        trust_region = AdaptiveTrustRegion(
+            AdaptiveTrustRegionConfig(
+                initial_c_l2=max(base_radius, 1e-6),
+                min_c_l2=max(base_radius, 1e-6) * 0.25,
+                max_c_l2=max(base_radius, 1e-6) * 4.0,
+            )
+        )
+
+    best_frame, best_phase, best_score, coefficients, status = _run_model_in_loop_rounds(
+        _fit_aberration_at_probes=_fit_aberration_at_probes,
+        _probe_set_loss=_probe_set_loss,
+        bench=bench,
+        best_accepted_cv=best_accepted_cv,
+        best_frame=best_frame,
+        best_phase=best_phase,
+        best_score=best_score,
+        calibration_affine=calibration_affine,
+        calibration_travel=calibration_travel,
+        camera_rotation_quarters=camera_rotation_quarters,
+        cell_scale=cell_scale,
+        coefficients=coefficients,
+        config=config,
+        flat_grid=flat_grid,
+        flat_phase=flat_phase,
+        geometry=geometry,
+        live_display=live_display,
+        phase=phase,
+        prev_uncertainty_probes=prev_uncertainty_probes,
+        probe_count=probe_count,
+        probe_records=probe_records,
+        recorder=recorder,
+        rejection_streak=rejection_streak,
+        roi_center=roi_center,
+        score_before=score_before,
+        shape_phase_with_frozen_aberration=shape_phase_with_frozen_aberration,
+        source_amplitude=source_amplitude,
+        status=status,
+        step_a_lr=step_a_lr,
+        step_b_cfg=step_b_cfg,
+        target=target,
+        target_camera=target_camera,
+        trust_region=trust_region,
     )
-    from ao_shaping.utils.image.beam_metrics import zero_order_center
-    from ao_shaping.utils.io.file import Recorder
+    return best_frame, best_phase, best_score, status, coefficients
 
-    recorder = Recorder()
-    recorder.iteration_traces = {}
-    probe_records: list[dict[str, Any]] = []
 
-    # The loop's coefficient vector is piston-inclusive: index 0 is Noll 1
-    # (piston), so its length is the full term count, not the optimizer's
-    # piston-excluded count.
-    n_coeffs = calc_n_zernike_terms(int(config.n_orders))
-    # Build -- and validate -- the checkpoint seed *before any device opens*. The
-    # loader needs only the config and the file, so a geometry mismatch can and
-    # must fail here: doing it later costs a calibration pass and a flat-baseline
-    # measurement on hardware to discover a mistake that is knowable offline.
-    # With no checkpoint the seed is None and the historical all-zero start is
-    # used verbatim.
-    seeded = _seed_coefficients_from_run(config)
-    if seeded is None:
-        seeded = _seed_coefficients_from_checkpoint(config)
-    if seeded is None:
-        coefficients = np.zeros(n_coeffs, dtype=np.float64)
+
+
+def _session_measure_flat(calib_records, camera_rotation_quarters, cell_scale, coefficients, config, flat_capture_utc, flat_frame, flat_phase, geometry, live_display, recorder, roi_center, target_camera):
+# Model-space amplitude + self-calibration state + flat calibration
+# and its logging lifted verbatim. Returns the flat/source names the
+# round loop reads.
+    waist_model = max(
+        1.0,
+        float(geometry.beam_waist_panel_px)
+        * float(config.region)
+        / float(config.panel_span_px),
+    )
+    source_amplitude = gaussian_grid(int(config.region), waist_model)
+    # --- self-calibration state ----------------------------------------
+    # The affine τ_θ and the travel scale γ describe the **bench**, so they
+    # are initialised once (at identity / zero) and carried across rounds.
+    # ``None`` means the corresponding self-calibration is off.
+    calibration_affine: PupilAffine | None = (
+        PupilAffine() if config.selfcal_affine else None
+    )
+    calibration_travel: TravelScale | None = (
+        TravelScale() if config.selfcal_travel else None
+    )
+    flat_grid: np.ndarray | None = None
+    if config.cam_type != "sim":
+        flat_grid = _to_model_grid(
+            flat_frame,
+            roi_center,
+            int(geometry.far_field_size),
+            cell_scale,
+            camera_rotation_quarters,
+        )
+        reference_model = _make_optimizer(
+            config,
+            coefficients,
+            source_amplitude,
+            affine=calibration_affine,
+            travel=calibration_travel,
+        ).forward_intensity(coefficients, flat_phase, source_amplitude)
+        measured_peak = float(np.max(flat_grid))
+        model_peak = float(np.max(reference_model))
+        if measured_peak <= 0 or model_peak <= 0:
+            raise RuntimeError(
+                "cannot calibrate model intensity from the flat frame"
+            )
+        source_amplitude *= np.sqrt(measured_peak / model_peak)
+        logger.info(
+            "flat-frame intensity anchor: CCD {:.4g}, model {:.4g}, "
+            "amplitude scale {:.4g}",
+            measured_peak,
+            model_peak,
+            np.sqrt(measured_peak / model_peak),
+        )
+
+    flat_metrics = _metrics_at(
+        flat_frame,
+        target_camera,
+        roi_center,
+        target_shape=config.target_shape,
+        camera_rotation_quarters=camera_rotation_quarters,
+    )
+    flat_score = _quality(flat_metrics, config.w_efficiency, config.w_uniformity)
+    recorder.history.append(
+        {
+            "stage": "calibration",
+            "round": 0,
+            # `_epoch` is the Recorder's required index key: the shared writer
+            # `utils.io.file.save_recorder_debug_artifacts` does
+            # `data[int(rec["_epoch"])] = item`, so a record without it raises
+            # KeyError from inside the pkl path. Every other shaping optimizer
+            # stamps it (see `slm_zernike_pib.py`); this one did not, which is why
+            # its `--debug` artefacts could never be written.
+            RECORD_EPOCH: 0,
+            "accepted": True,
+            "reason": "baseline",
+            "score_before": float(flat_score),
+            "score_after": float(flat_score),
+            "cv_after": float(flat_metrics.get("uniformity_cv", float("nan"))),
+            "ee_after": float(flat_metrics.get("encircled_energy", float("nan"))),
+            "uniformity_cv": float(flat_metrics.get("uniformity_cv", float("nan"))),
+            "coeff_norm": 0.0,
+            "coeff_step_l2": 0.0,
+            "clamp_applied": False,
+            "probe_count": 0,
+            "step_a_lr": float(config.step_a_lr),
+            "rejection_streak": 0,
+            "geometry_correlation": float(geometry.correlation),
+            "n_calibration_probes": len(calib_records),
+        }
+    )
+    if config.cam_type != "sim":
+        recorder.history[-1]["timestamp_utc"] = flat_capture_utc
     else:
-        coefficients = seeded
+        # #253 M5b: 孪生基线行与轮行同一 recorder 契约 (系数此刻为零向量, 帧是平场)。
+        recorder.history[-1][RECORD_COEFFS] = np.asarray(coefficients, dtype=float).copy()
+        recorder.history[-1][RECORD_IMAGE] = np.asarray(flat_frame, dtype=np.float32)
+    logger.info(
+        "flat baseline: score={:.4f} CV={:.4f} EE={:.4f}",
+        flat_score,
+        flat_metrics.get("uniformity_cv", float("nan")),
+        flat_metrics.get("encircled_energy", float("nan")),
+    )
 
-    bench = _open_bench(config)
-    # Declared before the ``try`` so the ``finally`` teardown can always reach it.
-    # The window itself can only be opened further down, once the geometry solve
-    # has produced the target box that the CCD overlay needs.
-    live_display: Any = None
+    # ---------------- Optional live view ---------------------------------
+    # Opened here rather than at the top because the CCD overlay needs the
+    # solved ``target_camera``. The flat baseline is rendered from the frames
+    # already measured above, so opening later costs no extra acquisition.
+    if config.show:
+        from ao_shaping.display import SlmModelInLoopDisplay
+
+        live_display = SlmModelInLoopDisplay(
+            curve_title="score curve",
+            target_shape=config.target_shape,
+        )
+        live_display.init_window()
+        live_display.update(
+            measured=flat_frame,
+            phase=flat_phase,
+            # No prediction yet: the model has no fitted aberration at this
+            # point, so the panel stays blank rather than implying a fit.
+            predicted=None,
+            center=roi_center,
+            r=target_camera / 2.0,
+            info=f"flat baseline | score {flat_score:.4f}",
+            value=float(flat_score),
+            epoch=0,
+            total_epochs=int(config.n_rounds),
+            target_size=target_camera,
+        )
+    return calibration_affine, calibration_travel, flat_grid, flat_score, source_amplitude, live_display
+
+
+
+
+def _session_open_bench(bench, config, create_target_mask, probe_records):
+# Stage 0 (flat baseline + frozen ROI) and Stage 1 (geometry
+# bake-off + model-space target) lifted verbatim. Returns the bench
+# geometry/target names the rest of the session reads.
+    flat_phase = np.zeros((config.region, config.region), dtype=np.float64)
+    bench.display(flat_phase)
+    raw_flat = bench.measure()
+    flat_frame = prepare_frame(raw_flat)
+    if config.step_sink is not None:
+        config.step_sink(
+            "flat",
+            _step_payload(
+                phase_rad=flat_phase,
+                frame=flat_frame,
+                raw_scalars=_raw_frame_scalars(raw_flat),
+                round_index=0,
+                probe_index=None,
+                probe_count=None,
+            ),
+        )
+    _save_preflight_capture(config, "flat", flat_phase, flat_frame, bench)
+    flat_capture_utc = getattr(bench, "last_capture_utc", None)
+    if config.cam_type != "sim":
+        probe_records.append(
+            {
+                "round": 0,
+                "split": "flat",
+                "index": 0,
+                "phase": flat_phase.copy(),
+                "raw_frame": getattr(bench, "last_raw_frame", None),
+                "frame": flat_frame.copy(),
+                "exposure_ms": getattr(bench, "last_exposure_ms", None),
+                "timestamp_utc": getattr(bench, "last_capture_utc", None),
+            }
+        )
+    if not np.any(flat_frame > 0):
+        raise RuntimeError(
+            "the flat-phase frame is empty after background subtraction; "
+            "check the exposure and that the SLM is actually retracting "
+            "light onto the camera"
+        )
+    # Locate the optical axis ONCE. The 0-order is the preferred centre method
+    # picked in the Beam Quality window (ellipse centre when none was picked),
+    # never the geometric centre -- on this bench it sits far off-centre -- and
+    # it is frozen for the whole run from here on.
+    from ao_shaping.utils.image.center_preference import resolve_zero_order_center
+
+    roi_center = getattr(
+        bench, "signal_center_local", None
+    ) or resolve_zero_order_center(flat_frame)
+    logger.info("frozen ROI centre (x, y) = {}", roi_center)
+
+    # ---------------- Stage 1: geometry, then the bake-off -------------
+    geometry, calib_records = _calibrate_geometry(config, bench)
+    logger.info(
+        "geometry [{}]: disc={} waist={:.1f}px far_field={} cam/model={:.4f} corr={:.4f}",
+        geometry.method,
+        geometry.panel_disc_radius,
+        geometry.beam_waist_panel_px,
+        geometry.far_field_size,
+        geometry.camera_px_per_model_px,
+        geometry.correlation,
+    )
+    if geometry.correlation < float(config.min_geometry_correlation):
+        raise RuntimeError(
+            f"bench geometry bake-off failed: speckle correlation "
+            f"{geometry.correlation:.4f} < required "
+            f"{config.min_geometry_correlation:.4f}. The forward model does "
+            f"not describe this bench, so shaping would produce a WORSE spot "
+            f"than flat. Check panel_span_px against the panel box the "
+            f"probes covered, that the pupil phase actually varied across "
+            f"the illuminated area, and for pupil-registration / panel-tilt "
+            f"error. Fall back to slm-gs-refine."
+        )
+
+    # The correlation floor cannot see a defocus mismatch -- on this bench a
+    # geometry fitted on an uncorrected pupil scored 0.831 and passed it, while
+    # a usable one scored 0.848. So the geometry also has to vouch for itself.
+    #
+    # Hardware only: the simulated bench synthesises its geometry and never
+    # measures a flat spot, so its ``spot_fwhm_camera_px`` is NaN by
+    # construction and there is nothing to check. A non-finite width on real
+    # hardware stays a failure, because there the quantity is measured.
+    if config.cam_type == "sim":
+        logger.debug("skipping geometry self-check on the simulated bench")
+    else:
+        cam_size_check = int(getattr(config, "cam_size", 0) or 0)
+        if cam_size_check <= 0:
+            cam_size_check = int(getattr(config, "target_side", 0) or 0)
+            if cam_size_check <= 0 and "flat_frame" in locals():
+                cam_size_check = int(min(flat_frame.shape[0], flat_frame.shape[1]))
+            if cam_size_check <= 0:
+                cam_size_check = 300
+            logger.warning(
+                "cam_size missing/invalid in config ({}); falling back to {} for geometry self-check",
+                getattr(config, "cam_size", None),
+                cam_size_check,
+            )
+        self_check = geometry.self_check_failures(cam_size_check)
+        if self_check:
+            raise RuntimeError(
+                "bench geometry failed its self-check: "
+                + "; ".join(self_check)
+                + f". The correlation floor ({geometry.correlation:.4f}) does not "
+                "detect this, so it is reported separately. A calibration run that "
+                "cannot carry the session's phase correction measures an uncorrected "
+                "pupil and produces a focal scale that is wrong by a large factor. "
+                "Re-run the focus/coma probe and pass the correction into every stage."
+            )
+
+    # Model-space target: the forward model never sees camera pixels.
+    scale = float(geometry.camera_px_per_model_px)
+    # The forward model emits its far-field grid, which is the pupil grid
+    # resampled by the zero-padding factor: padding refines the far-field
+    # SAMPLING without changing its angular extent, so one far-field cell is
+    # (region / far_field_size) model pixels. Step A therefore needs the
+    # measurement on THAT grid, which is a different span from the target.
+    # Hardware calibration measures camera pixels per padded FFT cell.
+    # The simulated bench reports camera pixels per unpadded model cell.
+    cell_scale = (
+        scale * float(config.region) / float(geometry.far_field_size)
+        if config.cam_type == "sim"
+        else scale
+    )
+    camera_rotation_quarters = 0 if config.cam_type == "sim" else 1
+    logger.info(
+        "grid mapping: {:.4f} cam px per model px -> {:.4f} cam px per far-field "
+        "cell (far_field_size={})",
+        scale,
+        cell_scale,
+        geometry.far_field_size,
+    )
+    camera_px_per_target_cell = (
+        cell_scale * float(geometry.far_field_size) / float(config.region)
+    )
+    target_side_model = max(
+        3, int(round(config.target_side / camera_px_per_target_cell))
+    )
+    target_side_model = min(target_side_model, int(config.region) - 2)
+    target_camera = max(
+        3, int(round(target_side_model * camera_px_per_target_cell))
+    )
+    logger.info(
+        "target side: {} camera px -> {} model px (scale {:.4f} cam/model px)",
+        config.target_side,
+        target_side_model,
+        camera_px_per_target_cell,
+    )
+    target = create_target_mask(
+        config.target_shape,
+        (int(config.region), int(config.region)),
+        target_side_model,
+    )
+    return calib_records, camera_rotation_quarters, cell_scale, flat_capture_utc, flat_frame, flat_phase, geometry, roi_center, target, target_camera, target_side_model
+
+
+
+def _run_model_in_loop_session(
+    *,
+    StepBConfig: object,
+    _fit_aberration_at_probes: object,
+    _probe_set_loss: object,
+    bench: object,
+    coefficients: object,
+    config: object,
+    create_target_mask: object,
+    live_display: object,
+    probe_records: object,
+    recorder: object,
+    shape_phase_with_frozen_aberration: object,
+):
+    """#205 batch-13: former 930-line Try session of optimize_slm_model_in_loop."""
     try:
         # ---------------- Stage 0: flat baseline, frozen ROI ---------------
-        flat_phase = np.zeros((config.region, config.region), dtype=np.float64)
-        bench.display(flat_phase)
-        raw_flat = bench.measure()
-        flat_frame = prepare_frame(raw_flat)
-        if config.step_sink is not None:
-            config.step_sink(
-                "flat",
-                _step_payload(
-                    phase_rad=flat_phase,
-                    frame=flat_frame,
-                    raw_scalars=_raw_frame_scalars(raw_flat),
-                    round_index=0,
-                    probe_index=None,
-                    probe_count=None,
-                ),
-            )
-        _save_preflight_capture(config, "flat", flat_phase, flat_frame, bench)
-        flat_capture_utc = getattr(bench, "last_capture_utc", None)
-        if config.cam_type != "sim":
-            probe_records.append(
-                {
-                    "round": 0,
-                    "split": "flat",
-                    "index": 0,
-                    "phase": flat_phase.copy(),
-                    "raw_frame": getattr(bench, "last_raw_frame", None),
-                    "frame": flat_frame.copy(),
-                    "exposure_ms": getattr(bench, "last_exposure_ms", None),
-                    "timestamp_utc": getattr(bench, "last_capture_utc", None),
-                }
-            )
-        if not np.any(flat_frame > 0):
-            raise RuntimeError(
-                "the flat-phase frame is empty after background subtraction; "
-                "check the exposure and that the SLM is actually retracting "
-                "light onto the camera"
-            )
-        # Locate the optical axis ONCE. The 0-order is the frame's global
-        # maximum, never the geometric centre -- on this bench it sits far
-        # off-centre -- and it is frozen for the whole run from here on.
-        roi_center = getattr(bench, "signal_center_local", None) or zero_order_center(
-            flat_frame, refine=False
-        )
-        logger.info("frozen ROI centre (x, y) = {}", roi_center)
-
-        # ---------------- Stage 1: geometry, then the bake-off -------------
-        geometry, calib_records = _calibrate_geometry(config, bench)
-        logger.info(
-            "geometry [{}]: disc={} waist={:.1f}px far_field={} cam/model={:.4f} corr={:.4f}",
-            geometry.method,
-            geometry.panel_disc_radius,
-            geometry.beam_waist_panel_px,
-            geometry.far_field_size,
-            geometry.camera_px_per_model_px,
-            geometry.correlation,
-        )
-        if geometry.correlation < float(config.min_geometry_correlation):
-            raise RuntimeError(
-                f"bench geometry bake-off failed: speckle correlation "
-                f"{geometry.correlation:.4f} < required "
-                f"{config.min_geometry_correlation:.4f}. The forward model does "
-                f"not describe this bench, so shaping would produce a WORSE spot "
-                f"than flat. Check panel_span_px against the panel box the "
-                f"probes covered, that the pupil phase actually varied across "
-                f"the illuminated area, and for pupil-registration / panel-tilt "
-                f"error. Fall back to slm-gs-refine."
-            )
-
-        # Model-space target: the forward model never sees camera pixels.
-        scale = float(geometry.camera_px_per_model_px)
-        # The forward model emits its far-field grid, which is the pupil grid
-        # resampled by the zero-padding factor: padding refines the far-field
-        # SAMPLING without changing its angular extent, so one far-field cell is
-        # (region / far_field_size) model pixels. Step A therefore needs the
-        # measurement on THAT grid, which is a different span from the target.
-        # Hardware calibration measures camera pixels per padded FFT cell.
-        # The simulated bench reports camera pixels per unpadded model cell.
-        cell_scale = (
-            scale * float(config.region) / float(geometry.far_field_size)
-            if config.cam_type == "sim"
-            else scale
-        )
-        camera_rotation_quarters = 0 if config.cam_type == "sim" else 1
-        logger.info(
-            "grid mapping: {:.4f} cam px per model px -> {:.4f} cam px per far-field "
-            "cell (far_field_size={})",
-            scale,
-            cell_scale,
-            geometry.far_field_size,
-        )
-        camera_px_per_target_cell = cell_scale * float(geometry.far_field_size) / float(config.region)
-        target_side_model = max(3, int(round(config.target_side / camera_px_per_target_cell)))
-        target_side_model = min(target_side_model, int(config.region) - 2)
-        target_camera = max(3, int(round(target_side_model * camera_px_per_target_cell)))
-        logger.info(
-            "target side: {} camera px -> {} model px (scale {:.4f} cam/model px)",
-            config.target_side,
-            target_side_model,
-            camera_px_per_target_cell,
-        )
-        target = create_target_mask(
-            config.target_shape, (int(config.region), int(config.region)), target_side_model
-        )
+        calib_records, camera_rotation_quarters, cell_scale, flat_capture_utc, flat_frame, flat_phase, geometry, roi_center, target, target_camera, target_side_model = _session_open_bench(bench, config, create_target_mask, probe_records)
 
         # Illumination on the model grid, from the CALIBRATED waist. Omitting it
         # would make Step B optimise for a beam that is not the real one.
-        waist_model = max(
-            1.0,
-            float(geometry.beam_waist_panel_px)
-            * float(config.region)
-            / float(config.panel_span_px),
-        )
-        source_amplitude = gaussian_grid(int(config.region), waist_model)
-        flat_grid: np.ndarray | None = None
-        if config.cam_type != "sim":
-            flat_grid = _to_model_grid(
-                flat_frame,
-                roi_center,
-                int(geometry.far_field_size),
-                cell_scale,
-                camera_rotation_quarters,
-            )
-            reference_model = _make_optimizer(
-                config, coefficients, source_amplitude
-            ).forward_intensity(coefficients, flat_phase, source_amplitude)
-            measured_peak = float(np.max(flat_grid))
-            model_peak = float(np.max(reference_model))
-            if measured_peak <= 0 or model_peak <= 0:
-                raise RuntimeError("cannot calibrate model intensity from the flat frame")
-            source_amplitude *= np.sqrt(measured_peak / model_peak)
-            logger.info(
-                "flat-frame intensity anchor: CCD {:.4g}, model {:.4g}, "
-                "amplitude scale {:.4g}",
-                measured_peak,
-                model_peak,
-                np.sqrt(measured_peak / model_peak),
-            )
-
-        flat_metrics = _metrics_at(
-            flat_frame, target_camera, roi_center,
-            target_shape=config.target_shape,
-            camera_rotation_quarters=camera_rotation_quarters,
-        )
-        flat_score = _quality(flat_metrics, config.w_efficiency, config.w_uniformity)
-        recorder.history.append(
-            {
-                "stage": "calibration",
-                "round": 0,
-                # `_epoch` is the Recorder's required index key: the shared writer
-                # `utils.io.file.save_recorder_debug_artifacts` does
-                # `data[int(rec["_epoch"])] = item`, so a record without it raises
-                # KeyError from inside the pkl path. Every other shaping optimizer
-                # stamps it (see `slm_zernike_pib.py`); this one did not, which is why
-                # its `--debug` artefacts could never be written.
-                "_epoch": 0,
-                "accepted": True,
-                "reason": "baseline",
-                "score_before": float(flat_score),
-                "score_after": float(flat_score),
-                "cv_after": float(flat_metrics.get("uniformity_cv", float("nan"))),
-                "ee_after": float(flat_metrics.get("encircled_energy", float("nan"))),
-                "uniformity_cv": float(flat_metrics.get("uniformity_cv", float("nan"))),
-                "coeff_norm": 0.0,
-                "coeff_step_l2": 0.0,
-                "clamp_applied": False,
-                "probe_count": 0,
-                "step_a_lr": float(config.step_a_lr),
-                "rejection_streak": 0,
-                "geometry_correlation": float(geometry.correlation),
-                "n_calibration_probes": len(calib_records),
-            }
-        )
-        if config.cam_type != "sim":
-            recorder.history[-1]["timestamp_utc"] = flat_capture_utc
-        logger.info(
-            "flat baseline: score={:.4f} CV={:.4f} EE={:.4f}",
-            flat_score,
-            flat_metrics.get("uniformity_cv", float("nan")),
-            flat_metrics.get("encircled_energy", float("nan")),
-        )
-
-        # ---------------- Optional live view ---------------------------------
-        # Opened here rather than at the top because the CCD overlay needs the
-        # solved ``target_camera``. The flat baseline is rendered from the frames
-        # already measured above, so opening later costs no extra acquisition.
-        if config.show:
-            from ao_shaping.display import SlmModelInLoopDisplay
-
-            live_display = SlmModelInLoopDisplay(
-                curve_title="score curve",
-                target_shape=config.target_shape,
-            )
-            live_display.init_window()
-            live_display.update(
-                measured=flat_frame,
-                phase=flat_phase,
-                # No prediction yet: the model has no fitted aberration at this
-                # point, so the panel stays blank rather than implying a fit.
-                predicted=None,
-                center=roi_center,
-                r=target_camera / 2.0,
-                info=f"flat baseline | score {flat_score:.4f}",
-                value=float(flat_score),
-                epoch=0,
-                total_epochs=int(config.n_rounds),
-                target_size=target_camera,
-            )
+        calibration_affine, calibration_travel, flat_grid, flat_score, source_amplitude, live_display = _session_measure_flat(calib_records, camera_rotation_quarters, cell_scale, coefficients, config, flat_capture_utc, flat_frame, flat_phase, geometry, live_display, recorder, roi_center, target_camera)
 
         # ---------------- Stage 2: the alternating loop --------------------
-        step_a_lr = float(config.step_a_lr)
-        probe_count = int(config.probe_count)
-        rejection_streak = 0
-        prev_uncertainty_probes: list[np.ndarray] | None = None
-        phase = np.zeros((config.region, config.region), dtype=np.float64)
-        # None until the first shaped round is accepted: the flat baseline is not
-        # a fair reference for the acceptance test (see acceptance_verdict).
-        score_before: float | None = None
-        best_accepted_cv: float | None = None
-        best_score, best_phase, best_frame = flat_score, flat_phase.copy(), flat_frame
-        status = ModelInLoopStatus.COMPLETED
-        step_b_cfg = StepBConfig(
-            iterations=int(config.step_b_iterations),
-            lr=float(config.step_b_lr),
-            target_shape=config.target_shape,
-            target_side=int(target_side_model),
-            w_uniformity=float(config.w_uniformity),
-            w_efficiency=float(config.w_efficiency),
-        )
-
-        # Built before any device work so an unusable schedule fails at config
-        # time. ``None`` keeps the fixed-radius default path untouched.
-        trust_region: AdaptiveTrustRegion | None = None
-        if config.adaptive_trust_region:
-            base_radius = float(config.trust_region_c_l2)
-            trust_region = AdaptiveTrustRegion(
-                AdaptiveTrustRegionConfig(
-                    initial_c_l2=max(base_radius, 1e-6),
-                    min_c_l2=max(base_radius, 1e-6) * 0.25,
-                    max_c_l2=max(base_radius, 1e-6) * 4.0,
-                )
-            )
-
-        for index in range(int(config.n_rounds)):
-            # --- Step A: probe the bench, refit one shared aberration -------
-            optimizer = _make_optimizer(config, coefficients, source_amplitude)
-            step_a_lr = float(getattr(optimizer, "lr", step_a_lr)) or step_a_lr
-            train_seeds, holdout_seeds = _resolve_probe_seeds(
-                config.seed,
-                index,
-                probe_count,
-                int(config.holdout_probe_count + config.freeform_holdout_count),
-                config.probe_split_hook,
-            )
-            use_uncertainty = bool(
-                config.uncertainty_probes
-                or (config.uncertainty_on_rejection and rejection_streak > 0)
-            )
-            uncertainty_probes = (
-                _select_uncertainty_probes(
-                    optimizer,
-                    config,
-                    train_seeds,
-                    prev_probes=prev_uncertainty_probes,
-                )
-                if use_uncertainty
-                else None
-            )
-            frames: list[tuple[np.ndarray, np.ndarray]] = []
-            for probe_index, probe_seed in enumerate(train_seeds):
-                if uncertainty_probes is not None:
-                    probe = uncertainty_probes[probe_index]
-                else:
-                    probe = _probe_phase(
-                        config.region,
-                        config.probe_spread,
-                        probe_seed,
-                        smooth=config.cam_type != "sim",
-                    )
-                bench.display(probe)
-                raw_probe = bench.measure()
-                measured = prepare_frame(raw_probe)
-                if config.step_sink is not None:
-                    config.step_sink(
-                        "stepA-probe",
-                        _step_payload(
-                            phase_rad=probe,
-                            frame=measured,
-                            raw_scalars=_raw_frame_scalars(raw_probe),
-                            round_index=index + 1,
-                            probe_index=probe_index,
-                            probe_count=probe_count,
-                        ),
-                    )
-                if config.cam_type != "sim":
-                    probe_records.append(
-                        {
-                            "round": index + 1,
-                            "split": "train",
-                            "index": probe_index,
-                            "phase": probe.copy(),
-                            "raw_frame": getattr(bench, "last_raw_frame", None),
-                            "frame": measured.copy(),
-                            "exposure_ms": getattr(bench, "last_exposure_ms", None),
-                            "timestamp_utc": getattr(bench, "last_capture_utc", None),
-                        }
-                    )
-                if live_display is not None and not live_display.closed:
-                    # The most informative frame of the whole loop: the
-                    # prediction here uses the coefficients as they stand
-                    # *before* this probe is folded in, so watching the
-                    # prediction panel track the measurement panel is watching
-                    # Step A's fit improve. ``value`` is left at its default so
-                    # the intra-round probes redraw the curve without adding
-                    # points -- the curve is per *round*, not per probe.
-                    live_display.update(
-                        measured=measured,
-                        phase=probe,
-                        predicted=_predicted_far_field(
-                            optimizer, coefficients, probe, source_amplitude
-                        ),
-                        center=roi_center,
-                        r=target_camera / 2.0,
-                        info=(
-                            f"round {index + 1}/{config.n_rounds} "
-                            f"step A probe {probe_index + 1}/{probe_count}"
-                        ),
-                        target_size=target_camera,
-                    )
-                # Step A's loss needs the measurement on the model's own grid.
-                frames.append(
-                    (
-                        _to_model_grid(
-                            measured,
-                            roi_center,
-                            int(geometry.far_field_size),
-                            cell_scale,
-                            camera_rotation_quarters,
-                        ),
-                        probe,
-                    )
-                )
-            logger.info(
-                "round {}/{}: fitting the forward model on {} probes",
-                index + 1,
-                config.n_rounds,
-                probe_count,
-            )
-            loss_before = _probe_set_loss(optimizer, coefficients, frames)
-            step_a_trace: list[dict[str, Any]] = []
-            if config.step_a_iterations:
-                fitted, _, step_a_iters, optimizer = _fit_aberration_at_probes(
-                    optimizer, frames, int(config.step_a_iterations),
-                    on_iteration=lambda iteration, loss: step_a_trace.append({
-                        "iteration": iteration, "loss": loss,
-                        "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
-                    }),
-                )
-            else:
-                fitted, step_a_iters = coefficients.copy(), 0
-            if config.uncertainty_probes or config.uncertainty_on_rejection:
-                prev_uncertainty_probes = [probe for _, probe in frames]
-            if config.cam_type != "sim":
-                recorder.iteration_traces[index + 1] = {"step_a_trace": step_a_trace}
-            # --- Guard 1: trust region on the coefficient change -----------
-            # The radius is fixed config.trust_region_c_l2 unless the adaptive
-            # schedule is on; the clamp itself is unchanged either way.
-            radius_now = (
-                float(trust_region.radius)
-                if trust_region is not None
-                else float(config.trust_region_c_l2)
-            )
-            clamped, step_l2, clamp_applied = trust_region_clamp(
-                fitted, coefficients, radius_now
-            )
-            loss_after = _probe_set_loss(optimizer, clamped, frames)
-            if clamp_applied:
-                logger.info(
-                    "trust region clipped a {:.3f} rad coefficient step to {:.3f} rad",
-                    step_l2,
-                    radius_now,
-                )
-
-            model_gain, leakage = 1.0, 0.0
-            if flat_grid is not None:
-                model_gain, leakage = _fit_flat_leakage(
-                    optimizer, clamped, frames, source_amplitude, flat_grid
-                )
-                logger.info(
-                    "round {} forward calibration: gain {:.4f}, flat leakage {:.4f}",
-                    index + 1,
-                    model_gain,
-                    leakage,
-                )
-            del frames
-
-            holdout_correlation = float("nan")
-            if config.cam_type != "sim" or config.holdout_on_sim:
-                holdout_correlations: list[float] = []
-                for holdout_index, holdout_seed in enumerate(holdout_seeds):
-                    holdout_phase, holdout_family = _holdout_phase(
-                        config.region,
-                        config.probe_spread,
-                        holdout_seed,
-                        holdout_index,
-                        int(config.holdout_probe_count),
-                    )
-                    bench.display(holdout_phase)
-                    holdout_frame = prepare_frame(bench.measure())
-                    holdout_grid = _to_model_grid(
-                        holdout_frame,
-                        roi_center,
-                        int(geometry.far_field_size),
-                        cell_scale,
-                        camera_rotation_quarters,
-                    )
-                    prediction = optimizer.forward_intensity(
-                        clamped, holdout_phase, source_amplitude
-                    )
-                    if flat_grid is not None:
-                        prediction = model_gain * prediction + leakage * flat_grid
-                    holdout_correlations.append(
-                        _prediction_correlation(prediction, holdout_grid)
-                    )
-                    probe_records.append(
-                        {
-                            "round": index + 1,
-                            "split": "holdout",
-                            "index": holdout_index,
-                            "family": holdout_family,
-                            "phase": holdout_phase.copy(),
-                            "raw_frame": getattr(bench, "last_raw_frame", None),
-                            "frame": holdout_frame.copy(),
-                            "model_grid": holdout_grid.copy(),
-                            "prediction": np.asarray(prediction).copy(),
-                            "correlation": holdout_correlations[-1],
-                            "exposure_ms": getattr(bench, "last_exposure_ms", None),
-                            "timestamp_utc": getattr(bench, "last_capture_utc", None),
-                        }
-                    )
-                holdout_correlation = float(np.mean(holdout_correlations))
-                logger.info(
-                    "round {} independent phase correlation: {:.4f} (each {})",
-                    index + 1,
-                    holdout_correlation,
-                    holdout_correlations,
-                )
-            if config.cam_type != "sim" and (
-                not np.isfinite(holdout_correlation)
-                or not all(
-                    np.isfinite(value) and value >= config.min_holdout_correlation
-                    for value in holdout_correlations
-                )
-            ):
-                recorder.history.append(
-                    {
-                        "stage": "round",
-                        "round": index + 1,
-                        "_epoch": index + 1,
-                        "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
-                        "accepted": False,
-                        "reason": "holdout_forward_mismatch",
-                        "holdout_correlation": holdout_correlation,
-                        "probe_count": probe_count,
-                    }
-                )
-                status = ModelInLoopStatus.ABORTED_UNIDENTIFIABLE
-                break
-
-            # --- Step B: synthesise the square with that aberration frozen --
-            warm = phase if config.warm_start else flat_phase
-            step_b_trace: list[dict[str, Any]] = []
-            shaped, shaping_loss = shape_phase_with_frozen_aberration(
-                optimizer,
-                clamped,
-                target,
-                np.array(warm, dtype=np.float64, copy=True),
-                step_b_cfg,
-                dtype=str(config.dtype),
-                device=config.device,
-                seed=int(config.seed) + index,
-                source_amplitude=source_amplitude,
-                model_gain=model_gain,
-                background_intensity=(
-                    leakage * flat_grid if flat_grid is not None else None
-                ),
-                on_iteration=lambda iteration, loss: step_b_trace.append({
-                    "iteration": iteration, "loss": loss,
-                    "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
-                }),
-            )
-            if config.cam_type != "sim":
-                recorder.iteration_traces[index + 1]["step_b_trace"] = step_b_trace
-            shaped_phase = np.asarray(shaped, dtype=np.float64)
-            bench.display(shaped_phase)
-            raw_shaped = bench.measure()
-            shaped_frame = prepare_frame(raw_shaped)
-            if config.step_sink is not None:
-                config.step_sink(
-                    "stepB-shaped",
-                    _step_payload(
-                        phase_rad=shaped_phase,
-                        frame=shaped_frame,
-                        raw_scalars=_raw_frame_scalars(raw_shaped),
-                        round_index=index + 1,
-                        probe_index=None,
-                        probe_count=None,
-                    ),
-                )
-            shaped_prediction_correlation = float("nan")
-            if config.cam_type != "sim":
-                shaped_grid = _to_model_grid(
-                    shaped_frame,
-                    roi_center,
-                    int(geometry.far_field_size),
-                    cell_scale,
-                    camera_rotation_quarters,
-                )
-                shaped_prediction = optimizer.forward_intensity(
-                    clamped, shaped, source_amplitude
-                )
-                if flat_grid is not None:
-                    shaped_prediction = (
-                        model_gain * shaped_prediction + leakage * flat_grid
-                    )
-                shaped_prediction_correlation = _prediction_correlation(
-                    shaped_prediction, shaped_grid
-                )
-                probe_records.append(
-                    {
-                        "round": index + 1,
-                        "split": "shaped",
-                        "index": 0,
-                        "phase": shaped.copy(),
-                        "raw_frame": getattr(bench, "last_raw_frame", None),
-                        "frame": shaped_frame.copy(),
-                        "model_grid": shaped_grid.copy(),
-                        "prediction": np.asarray(shaped_prediction).copy(),
-                        "correlation": shaped_prediction_correlation,
-                        "exposure_ms": getattr(bench, "last_exposure_ms", None),
-                        "timestamp_utc": getattr(bench, "last_capture_utc", None),
-                    }
-                )
-                logger.info(
-                    "round {} shaped-phase forward correlation: {:.4f}",
-                    index + 1,
-                    shaped_prediction_correlation,
-                )
-            shaped_metrics = _metrics_at(
-                shaped_frame, target_camera, roi_center,
-                target_shape=config.target_shape,
-                camera_rotation_quarters=camera_rotation_quarters,
-            )
-            score_after = _quality(
-                shaped_metrics, config.w_efficiency, config.w_uniformity
-            )
-
-            # --- Guard 2: accept or roll the round back ----------------------
-            verdict = acceptance_verdict(
-                loss_before,
-                loss_after,
-                score_before,
-                score_after,
-                loss_delta=float(config.acceptance_loss_delta),
-                score_eps=float(config.acceptance_score_eps),
-                cv_before=best_accepted_cv,
-                cv_after=float(shaped_metrics["uniformity_cv"]),
-                max_cv_regression=float(config.max_cv_regression),
-            )
-            applied_l2 = float(np.linalg.norm(clamped - coefficients))
-            if trust_region is not None:
-                # Feed the verdict back, then record both radii: the one this
-                # round actually clamped with, and the schedule state after the
-                # update. Reporting only the post-update radius would misdescribe
-                # the step the round committed.
-                trust_region.update(accepted=bool(verdict.accepted))
-                row_trust_state = trust_region.state()
-                row_trust_state["trust_region_c_l2"] = radius_now
-                row_trust_state["trust_region_next_c_l2"] = float(trust_region.radius)
-            else:
-                row_trust_state = {}
-            row = {
-                "stage": "round",
-                "round": index + 1,
-                # See the calibration record above: required by the shared pkl writer.
-                "_epoch": index + 1,
-                "accepted": bool(verdict.accepted),
-                "reason": verdict.reason,
-                "loss_before": loss_before,
-                "loss_after": loss_after,
-                "step_a_iterations": int(step_a_iters),
-                "step_b_iterations": len(shaping_loss),
-                "coeff_step_l2": float(step_l2),
-                "coeff_step_applied": applied_l2,
-                "clamp_applied": bool(clamp_applied),
-                "coeff_norm": float(np.linalg.norm(clamped)),
-                "score_before": (
-                    float(score_before) if score_before is not None else float("nan")
-                ),
-                "score_after": float(score_after),
-                "cv_after": float(shaped_metrics.get("uniformity_cv", float("nan"))),
-                "ee_after": float(shaped_metrics.get("encircled_energy", float("nan"))),
-                "shape_iou_after": float(shaped_metrics["shape_iou"]),
-                "uniformity_cv": float(
-                    shaped_metrics.get("uniformity_cv", float("nan"))
-                ),
-                "probe_count": int(probe_count),
-                "step_a_lr": float(step_a_lr),
-                "rejection_streak": int(rejection_streak),
-                "shape_loss_initial": float(shaping_loss[0])
-                if shaping_loss
-                else float("nan"),
-                "shape_loss_final": float(shaping_loss[-1])
-                if shaping_loss
-                else float("nan"),
-            }
-            if config.cam_type != "sim" or config.holdout_on_sim:
-                # Recorded whenever the held-out probes were actually measured,
-                # which on sim is only under the explicit opt-in. The remaining
-                # fields stay hardware-only: they come from measurements the sim
-                # path does not take.
-                row["holdout_correlation"] = holdout_correlation
-            if row_trust_state:
-                # Opt-in only, so the default history keeps exactly the keys it
-                # had before the adaptive schedule existed.
-                row.update(row_trust_state)
-            if config.cam_type != "sim":
-                row["shaped_prediction_correlation"] = shaped_prediction_correlation
-                row["model_gain"] = model_gain
-                row["flat_leakage"] = leakage
-                row["exposure_ms"] = getattr(bench, "last_exposure_ms", None)
-            recorder.history.append(row)
-
-            if live_display is not None and not live_display.closed:
-                # Prediction under the *clamped* coefficients -- the ones the
-                # acceptance test actually judged -- not the raw fit, so the
-                # picture matches the verdict in ``reason``.
-                live_display.update(
-                    measured=shaped_frame,
-                    phase=shaped_phase,
-                    predicted=_predicted_far_field(
-                        optimizer, clamped, shaped_phase, source_amplitude
-                    ),
-                    center=roi_center,
-                    r=target_camera / 2.0,
-                    info=(
-                        f"round {index + 1}/{config.n_rounds} "
-                        f"{'accepted' if verdict.accepted else 'rejected'} "
-                        f"({verdict.reason}) | score {score_after:.4f} | "
-                        f"loss {loss_before:.5f}->{loss_after:.5f}"
-                    ),
-                    value=float(score_after),
-                    epoch=index + 1,
-                    total_epochs=int(config.n_rounds),
-                    target_size=target_camera,
-                )
-
-            if verdict.accepted:
-                coefficients = clamped
-                # `.copy()` is load-bearing: `phase` is the warm start for the next
-                # round's Step B, and `np.asarray` on an already-float64 array is a
-                # no-op, so without it the committed phase would alias the one the
-                # live view and the step sink were handed.
-                phase = shaped_phase.copy()
-                score_before = score_after
-                candidate_cv = float(shaped_metrics["uniformity_cv"])
-                best_accepted_cv = (
-                    candidate_cv if best_accepted_cv is None
-                    else min(best_accepted_cv, candidate_cv)
-                )
-                rejection_streak = 0
-                if score_after > best_score:
-                    best_score, best_phase = score_after, phase.copy()
-                    best_frame = shaped_frame
-                logger.info(
-                    "round {}/{} accepted: score {} -> {:.4f} (CV {:.4f}, EE {:.4f})",
-                    index + 1,
-                    config.n_rounds,
-                    "n/a" if score_before is None else f"{score_before:.4f}",
-                    score_after,
-                    row["cv_after"],
-                    row["ee_after"],
-                )
-            else:
-                rejection_streak += 1
-                logger.warning(
-                    "round {}/{} REJECTED ({}): loss {:.5f} -> {:.5f}, score "
-                    "{:.4f} -> {:.4f}; streak {}",
-                    index + 1,
-                    config.n_rounds,
-                    verdict.reason,
-                    loss_before,
-                    loss_after,
-                    row["score_before"],
-                    score_after,
-                    rejection_streak,
-                )
-                if rejection_streak >= int(config.max_rejection_streak):
-                    status = ModelInLoopStatus.ABORTED_REJECTION_STREAK
-                    logger.error(
-                        "{} consecutive rounds rejected; the bench is outside the "
-                        "forward model. Aborting WITHOUT committing the phase. "
-                        "Fall back to slm-gs-refine.",
-                        rejection_streak,
-                    )
-                    break
-                # Damp the fit and widen its information base rather than pushing
-                # harder on a model that is already fighting us.
-                step_a_lr = max(step_a_lr * float(config.damp_lr_factor), 1e-4)
-                probe_count = min(
-                    probe_count + int(config.escalate_probe_count),
-                    int(config.max_probe_count),
-                )
-
-            if (
-                config.early_stop_score > 0
-                and score_before is not None
-                and score_before >= config.early_stop_score
-            ):
-                logger.info(
-                    "early stop: score {:.4f} reached the target {:.4f}",
-                    score_before,
-                    config.early_stop_score,
-                )
-                break
-            if live_display is not None and live_display.closed:
-                # Stop searching, but fall through to the final bake-off so the
-                # best already-verified phase is still committed -- closing a
-                # window is a request to stop looking, not to discard the work.
-                logger.info(
-                    "live display closed; stopping after round {}/{}",
-                    index + 1,
-                    config.n_rounds,
-                )
-                break
-            if config.callback is not None:
-                config.callback(index, row)
+        best_frame, best_phase, best_score, status, coefficients = _session_round_state_init(StepBConfig, _fit_aberration_at_probes, _probe_set_loss, bench, calibration_affine, calibration_travel, camera_rotation_quarters, cell_scale, coefficients, config, flat_frame, flat_grid, flat_phase, flat_score, geometry, live_display, probe_records, recorder, roi_center, shape_phase_with_frozen_aberration, source_amplitude, target, target_camera, target_side_model)
 
         # ---------------- Stage 3: final bake-off against flat --------------
         if best_score <= flat_score:
@@ -3120,7 +3408,8 @@ def optimize_slm_model_in_loop(config: SlmModelInLoopConfig) -> ModelInLoopResul
             source_amplitude=source_amplitude.copy(),
             blaze_params=(
                 getattr(bench, "_blaze_choice", None).params
-                if getattr(bench, "_blaze_choice", None) is not None else None
+                if getattr(bench, "_blaze_choice", None) is not None
+                else None
             ),
             blaze_choice=getattr(bench, "_blaze_choice", None),
         )
@@ -3128,3 +3417,819 @@ def optimize_slm_model_in_loop(config: SlmModelInLoopConfig) -> ModelInLoopResul
         if live_display is not None:
             live_display.close()
         bench.close()
+
+
+@deprecated(
+    "MIL physical closed loop is retired; use slm-transfer-shapes or "
+    "slm-gs-refine for new experiments."
+)
+def optimize_slm_model_in_loop(config: SlmModelInLoopConfig) -> ModelInLoopResult:
+    """Shape the far field into a target on real SLM + CCD hardware.
+
+    Alternates two steps every round. **Step A** displays strong, varied random
+    pupil probes and refits one shared Zernike aberration of the forward model
+    against the measured frames, minimising loss(measured, predicted). **Step
+    B** freezes that aberration and optimises a full-pixel SLM phase for a
+    configured target, displays it, and measures the result. Each round's phase warm
+    starts the next.
+
+    Two guards keep the steps from chasing each other -- a trust region on the
+    coefficient change and an acceptance test that rolls back a round whose fit
+    or whose measured quality regressed. See the module docstring.
+
+    Args:
+        config: The resolved run configuration.
+
+    Returns:
+        A :class:`ModelInLoopResult` carrying the history recorder plus the
+        adopted phase, the geometry, and the flat/best scores.
+
+    Raises:
+        RuntimeError: If the geometry bake-off fails or the rejection streak is
+            exhausted -- both mean the bench is outside the model, and shaping
+            anyway would produce a worse spot than flat.
+    """
+    from ao_shaping.algorithm.signal_processing.differentiable_shaping import (
+        create_target_mask,
+    )
+    from ao_shaping.optimizer.wfless.model_in_loop_shaping import (
+        StepBConfig,
+        _fit_aberration_at_probes,
+        _probe_set_loss,
+        shape_phase_with_frozen_aberration,
+    )
+    from ao_shaping.utils.io.file import Recorder
+
+    recorder = Recorder()
+    recorder.iteration_traces = {}
+    probe_records: list[dict[str, Any]] = []
+
+    # The loop's coefficient vector is piston-inclusive: index 0 is Noll 1
+    # (piston), so its length is the full term count, not the optimizer's
+    # piston-excluded count.
+    n_coeffs = calc_n_zernike_terms(int(config.n_orders))
+    # Build -- and validate -- the checkpoint seed *before any device opens*. The
+    # loader needs only the config and the file, so a geometry mismatch can and
+    # must fail here: doing it later costs a calibration pass and a flat-baseline
+    # measurement on hardware to discover a mistake that is knowable offline.
+    # With no checkpoint the seed is None and the historical all-zero start is
+    # used verbatim.
+    seeded = _seed_coefficients_from_run(config)
+    if seeded is None:
+        seeded = _seed_coefficients_from_checkpoint(config)
+    if seeded is None:
+        coefficients = np.zeros(n_coeffs, dtype=np.float64)
+    else:
+        coefficients = seeded
+
+    bench = _open_bench(config)
+    # The pitch is a device property and the camera is open here (sim has none, and
+    # its value was already resolved from the twin optics at construction), so this
+    # is the best source there is. It raises -- naming the registration command --
+    # rather than letting an unresolved pitch scale the whole forward model.
+    config.require_camera_pixel_um(getattr(bench, "_cam", None))
+    # Declared before the ``try`` so the ``finally`` teardown can always reach it.
+    # The window itself can only be opened further down, once the geometry solve
+    # has produced the target box that the CCD overlay needs.
+    live_display: Any = None
+    return _run_model_in_loop_session(
+        StepBConfig=StepBConfig,
+        _fit_aberration_at_probes=_fit_aberration_at_probes,
+        _probe_set_loss=_probe_set_loss,
+        bench=bench,
+        coefficients=coefficients,
+        config=config,
+        create_target_mask=create_target_mask,
+        live_display=live_display,
+        probe_records=probe_records,
+        recorder=recorder,
+        shape_phase_with_frozen_aberration=shape_phase_with_frozen_aberration,
+    )
+
+
+
+def _model_in_loop_round_row(applied_l2, clamp_applied, clamped, index, loss_after, loss_before, probe_count, rejection_streak, score_after, score_before, shaped_metrics, shaping_loss, step_a_iters, step_a_lr, step_l2, verdict):
+# One round's log row (dict literal lifted verbatim). `row` is read
+# by the caller after the lift; `index` is the enclosing loop var.
+    row = {
+        "stage": "round",
+        "round": index + 1,
+        # See the calibration record above: required by the shared pkl writer.
+        RECORD_EPOCH: index + 1,
+        "accepted": bool(verdict.accepted),
+        "reason": verdict.reason,
+        "loss_before": loss_before,
+        "loss_after": loss_after,
+        "step_a_iterations": int(step_a_iters),
+        "step_b_iterations": len(shaping_loss),
+        "coeff_step_l2": float(step_l2),
+        "coeff_step_applied": applied_l2,
+        "clamp_applied": bool(clamp_applied),
+        "coeff_norm": float(np.linalg.norm(clamped)),
+        "score_before": (
+            float(score_before) if score_before is not None else float("nan")
+        ),
+        "score_after": float(score_after),
+        "cv_after": float(shaped_metrics.get("uniformity_cv", float("nan"))),
+        "ee_after": float(shaped_metrics.get("encircled_energy", float("nan"))),
+        "shape_iou_after": float(shaped_metrics["shape_iou"]),
+        "uniformity_cv": float(
+            shaped_metrics.get("uniformity_cv", float("nan"))
+        ),
+        "probe_count": int(probe_count),
+        "step_a_lr": float(step_a_lr),
+        "rejection_streak": int(rejection_streak),
+        "shape_loss_initial": float(shaping_loss[0])
+        if shaping_loss
+        else float("nan"),
+        "shape_loss_final": float(shaping_loss[-1])
+        if shaping_loss
+        else float("nan"),
+    }
+    return row
+
+
+
+
+def _model_in_loop_round_holdout(bench, camera_rotation_quarters, cell_scale, clamped, config, flat_grid, geometry, holdout_correlation, holdout_seeds, index, leakage, model_gain, optimizer, probe_records, roi_center, source_amplitude):
+# Body of the holdout gate If lifted verbatim; the `if` line stays at
+# the caller so `holdout_correlations` (bound only when the gate is
+# taken) is never returned unbound -- the conditional-binding edge
+# the whole-statement lift hit on the sim path (b54 lesson).
+    holdout_correlations: list[float] = []
+    for holdout_index, holdout_seed in enumerate(holdout_seeds):
+        holdout_phase, holdout_family = _holdout_phase(
+            config.region,
+            config.probe_spread,
+            holdout_seed,
+            holdout_index,
+            int(config.holdout_probe_count),
+        )
+        bench.display(holdout_phase)
+        holdout_frame = prepare_frame(bench.measure())
+        holdout_grid = _to_model_grid(
+            holdout_frame,
+            roi_center,
+            int(geometry.far_field_size),
+            cell_scale,
+            camera_rotation_quarters,
+        )
+        prediction = optimizer.forward_intensity(
+            clamped, holdout_phase, source_amplitude
+        )
+        if flat_grid is not None:
+            prediction = model_gain * prediction + leakage * flat_grid
+        holdout_correlations.append(
+            _prediction_correlation(prediction, holdout_grid)
+        )
+        probe_records.append(
+            {
+                "round": index + 1,
+                "split": "holdout",
+                "index": holdout_index,
+                "family": holdout_family,
+                "phase": holdout_phase.copy(),
+                "raw_frame": getattr(bench, "last_raw_frame", None),
+                "frame": holdout_frame.copy(),
+                "model_grid": holdout_grid.copy(),
+                "prediction": np.asarray(prediction).copy(),
+                "correlation": holdout_correlations[-1],
+                "exposure_ms": getattr(bench, "last_exposure_ms", None),
+                "timestamp_utc": getattr(bench, "last_capture_utc", None),
+            }
+        )
+    holdout_correlation = float(np.mean(holdout_correlations))
+    logger.info(
+        "round {} independent phase correlation: {:.4f} (each {})",
+        index + 1,
+        holdout_correlation,
+        holdout_correlations,
+    )
+    return holdout_correlation, holdout_correlations
+
+
+
+
+def _model_in_loop_round_probes(bench, camera_rotation_quarters, cell_scale, coefficients, config, frames, geometry, index, live_display, optimizer, probe_count, probe_records, roi_center, source_amplitude, target_camera, train_seeds, uncertainty_probes):
+# Step-A probe batch loop lifted verbatim. `probe` (last iteration
+# value of the inner loop) returned: the holdout section reads it.
+# Every iteration binds probe on both if-branches, so a non-empty
+# train_seeds always returns it; empty seeds read nothing (all
+# later `probe` occurrences are comprehension-local) -> returning
+# an unbound name cannot fire on the same paths.
+    for probe_index, probe_seed in enumerate(train_seeds):
+        if uncertainty_probes is not None:
+            probe = uncertainty_probes[probe_index]
+        else:
+            probe = _probe_phase(
+                config.region,
+                config.probe_spread,
+                probe_seed,
+                smooth=config.cam_type != "sim",
+            )
+        bench.display(probe)
+        raw_probe = bench.measure()
+        measured = prepare_frame(raw_probe)
+        if config.step_sink is not None:
+            config.step_sink(
+                "stepA-probe",
+                _step_payload(
+                    phase_rad=probe,
+                    frame=measured,
+                    raw_scalars=_raw_frame_scalars(raw_probe),
+                    round_index=index + 1,
+                    probe_index=probe_index,
+                    probe_count=probe_count,
+                ),
+            )
+        if config.cam_type != "sim":
+            probe_records.append(
+                {
+                    "round": index + 1,
+                    "split": "train",
+                    "index": probe_index,
+                    "phase": probe.copy(),
+                    "raw_frame": getattr(bench, "last_raw_frame", None),
+                    "frame": measured.copy(),
+                    "exposure_ms": getattr(bench, "last_exposure_ms", None),
+                    "timestamp_utc": getattr(bench, "last_capture_utc", None),
+                }
+            )
+        if live_display is not None and not live_display.closed:
+            # The most informative frame of the whole loop: the
+            # prediction here uses the coefficients as they stand
+            # *before* this probe is folded in, so watching the
+            # prediction panel track the measurement panel is watching
+            # Step A's fit improve. ``value`` is left at its default so
+            # the intra-round probes redraw the curve without adding
+            # points -- the curve is per *round*, not per probe.
+            live_display.update(
+                measured=measured,
+                phase=probe,
+                predicted=_predicted_far_field(
+                    optimizer, coefficients, probe, source_amplitude
+                ),
+                center=roi_center,
+                r=target_camera / 2.0,
+                info=(
+                    f"round {index + 1}/{config.n_rounds} "
+                    f"step A probe {probe_index + 1}/{probe_count}"
+                ),
+                target_size=target_camera,
+            )
+        # Step A's loss needs the measurement on the model's own grid.
+        frames.append(
+            (
+                _to_model_grid(
+                    measured,
+                    roi_center,
+                    int(geometry.far_field_size),
+                    cell_scale,
+                    camera_rotation_quarters,
+                ),
+                probe,
+            )
+        )
+    return probe
+
+
+
+
+def _milr_round_display(clamped, config, index, live_display, loss_after, loss_before, optimizer, roi_center, score_after, shaped_frame, shaped_phase, source_amplitude, target_camera, verdict):
+# Live display refresh at round end lifted verbatim. Mutates the display object in place
+    if live_display is not None and not live_display.closed:
+        # Prediction under the *clamped* coefficients -- the ones the
+        # acceptance test actually judged -- not the raw fit, so the
+        # picture matches the verdict in ``reason``.
+        live_display.update(
+            measured=shaped_frame,
+            phase=shaped_phase,
+            predicted=_predicted_far_field(
+                optimizer, clamped, shaped_phase, source_amplitude
+            ),
+            center=roi_center,
+            r=target_camera / 2.0,
+            info=(
+                f"round {index + 1}/{config.n_rounds} "
+                f"{'accepted' if verdict.accepted else 'rejected'} "
+                f"({verdict.reason}) | score {score_after:.4f} | "
+                f"loss {loss_before:.5f}->{loss_after:.5f}"
+            ),
+            value=float(score_after),
+            epoch=index + 1,
+            total_epochs=int(config.n_rounds),
+            target_size=target_camera,
+        )
+    return 
+
+
+
+
+def _milr_accept_verdict(affine_after, bench, best_accepted_cv, calibration_violated, clamp_applied, clamped, coefficients, config, gamma_step, holdout_correlation, index, leakage, loss_after, loss_before, model_gain, probe_count, radius_now, recorder, rejection_streak, score_after, score_before, shaped_metrics, shaped_prediction_correlation, shaping_loss, step_a_iters, step_a_lr, step_l2, theta_step, travel_after, trust_region):
+# Round verdict + applied step size + row assembly + recorder history update lifted verbatim. Returns the verdict and row
+    verdict = acceptance_verdict(
+        loss_before,
+        loss_after,
+        score_before,
+        score_after,
+        loss_delta=float(config.acceptance_loss_delta),
+        score_eps=float(config.acceptance_score_eps),
+        cv_before=best_accepted_cv,
+        cv_after=float(shaped_metrics["uniformity_cv"]),
+        max_cv_regression=float(config.max_cv_regression),
+        calibration_violated=calibration_violated,
+    )
+    applied_l2 = float(np.linalg.norm(clamped - coefficients))
+    if trust_region is not None:
+        # Feed the verdict back, then record both radii: the one this
+        # round actually clamped with, and the schedule state after the
+        # update. Reporting only the post-update radius would misdescribe
+        # the step the round committed.
+        trust_region.update(accepted=bool(verdict.accepted))
+        row_trust_state = trust_region.state()
+        row_trust_state["trust_region_c_l2"] = radius_now
+        row_trust_state["trust_region_next_c_l2"] = float(trust_region.radius)
+    else:
+        row_trust_state = {}
+    row = _model_in_loop_round_row(applied_l2, clamp_applied, clamped, index, loss_after, loss_before, probe_count, rejection_streak, score_after, score_before, shaped_metrics, shaping_loss, step_a_iters, step_a_lr, step_l2, verdict)
+    if config.cam_type == "sim" and getattr(bench, "last_frame", None) is not None:
+        # 孪生路径补齐兄弟变体的 recorder 契约 (#253 M5b): _c=本轮承诺系数
+        # (Noll 1.. 弧度), _img=Step B 后验收帧。报告列名归一在生成器侧。
+        # 硬件行键集因此逐字不变 —— 孪生 debug pkl 在 M5b 前从不落盘, 无旧消费者。
+        row[RECORD_COEFFS] = np.asarray(clamped, dtype=float)
+        row[RECORD_IMAGE] = np.asarray(bench.last_frame, dtype=np.float32)
+    if config.cam_type != "sim" or config.holdout_on_sim:
+        # Recorded whenever the held-out probes were actually measured,
+        # which on sim is only under the explicit opt-in. The remaining
+        # fields stay hardware-only: they come from measurements the sim
+        # path does not take.
+        row["holdout_correlation"] = holdout_correlation
+    if affine_after is not None or travel_after is not None:
+        # Opt-in only: the default history keeps exactly the keys it
+        # had before the self-calibration existed. The per-round step
+        # sizes are recorded so a reader can see whether the calibration
+        # parameters are running away.
+        row["selfcal_affine"] = (
+            {} if affine_after is None else affine_after.to_dict()
+        )
+        row["selfcal_travel"] = (
+            {} if travel_after is None else travel_after.to_dict()
+        )
+        row["selfcal_theta_step"] = float(theta_step)
+        row["selfcal_gamma_step"] = float(gamma_step)
+        row["selfcal_violated"] = bool(calibration_violated)
+    if row_trust_state:
+        # Opt-in only, so the default history keeps exactly the keys it
+        # had before the adaptive schedule existed.
+        row.update(row_trust_state)
+    if config.cam_type != "sim":
+        row["shaped_prediction_correlation"] = shaped_prediction_correlation
+        row["model_gain"] = model_gain
+        row["flat_leakage"] = leakage
+        row["exposure_ms"] = getattr(bench, "last_exposure_ms", None)
+    recorder.history.append(row)
+    return row, verdict
+
+
+
+
+def _milr_step_b_measure(bench, camera_rotation_quarters, cell_scale, clamped, config, flat_grid, flat_phase, geometry, index, leakage, model_gain, optimizer, phase, probe_records, recorder, roi_center, shape_phase_with_frozen_aberration, source_amplitude, step_b_cfg, target, target_camera):
+# Frozen-aberration shaping + sim/hardware measurement branches + forward-prediction correlation + shaped metrics and score lifted verbatim
+    warm = phase if config.warm_start else flat_phase
+    step_b_trace: list[dict[str, Any]] = []
+    shaped, shaping_loss = shape_phase_with_frozen_aberration(
+        optimizer,
+        clamped,
+        target,
+        np.array(warm, dtype=np.float64, copy=True),
+        step_b_cfg,
+        dtype=str(config.dtype),
+        device=config.device,
+        seed=int(config.seed) + index,
+        source_amplitude=source_amplitude,
+        model_gain=model_gain,
+        background_intensity=(
+            leakage * flat_grid if flat_grid is not None else None
+        ),
+        on_iteration=lambda iteration, loss, _trace=step_b_trace: _trace.append(
+            {
+                "iteration": iteration,
+                "loss": loss,
+                "timestamp_utc": datetime.now(timezone.utc).isoformat(
+                    timespec="microseconds"
+                ),
+            }
+        ),
+    )
+    if config.cam_type != "sim":
+        recorder.iteration_traces[index + 1]["step_b_trace"] = step_b_trace
+    shaped_phase = np.asarray(shaped, dtype=np.float64)
+    bench.display(shaped_phase)
+    raw_shaped = bench.measure()
+    shaped_frame = prepare_frame(raw_shaped)
+    if config.step_sink is not None:
+        config.step_sink(
+            "stepB-shaped",
+            _step_payload(
+                phase_rad=shaped_phase,
+                frame=shaped_frame,
+                raw_scalars=_raw_frame_scalars(raw_shaped),
+                round_index=index + 1,
+                probe_index=None,
+                probe_count=None,
+            ),
+        )
+    shaped_prediction_correlation = float("nan")
+    if config.cam_type != "sim":
+        shaped_grid = _to_model_grid(
+            shaped_frame,
+            roi_center,
+            int(geometry.far_field_size),
+            cell_scale,
+            camera_rotation_quarters,
+        )
+        shaped_prediction = optimizer.forward_intensity(
+            clamped, shaped, source_amplitude
+        )
+        if flat_grid is not None:
+            shaped_prediction = (
+                model_gain * shaped_prediction + leakage * flat_grid
+            )
+        shaped_prediction_correlation = _prediction_correlation(
+            shaped_prediction, shaped_grid
+        )
+        probe_records.append(
+            {
+                "round": index + 1,
+                "split": "shaped",
+                "index": 0,
+                "phase": shaped.copy(),
+                "raw_frame": getattr(bench, "last_raw_frame", None),
+                "frame": shaped_frame.copy(),
+                "model_grid": shaped_grid.copy(),
+                "prediction": np.asarray(shaped_prediction).copy(),
+                "correlation": shaped_prediction_correlation,
+                "exposure_ms": getattr(bench, "last_exposure_ms", None),
+                "timestamp_utc": getattr(bench, "last_capture_utc", None),
+            }
+        )
+        logger.info(
+            "round {} shaped-phase forward correlation: {:.4f}",
+            index + 1,
+            shaped_prediction_correlation,
+        )
+    shaped_metrics = _metrics_at(
+        shaped_frame,
+        target_camera,
+        roi_center,
+        target_shape=config.target_shape,
+        camera_rotation_quarters=camera_rotation_quarters,
+    )
+    score_after = _quality(
+        shaped_metrics, config.w_efficiency, config.w_uniformity
+    )
+    return score_after, shaped_frame, shaped_metrics, shaped_phase, shaped_prediction_correlation, shaping_loss
+
+
+
+
+def _milr_step_a_clamp(_probe_set_loss, affine_after, calibration_affine, calibration_travel, coefficients, config, fitted, flat_grid, frames, index, optimizer, probe, recorder, source_amplitude, step_a_trace, travel_after, trust_region):
+# Calibration violation check + trust-region clamp + model gain and leakage + flat-grid diagnostic lifted verbatim
+    calibration_violated, theta_step, gamma_step = (
+        calibration_trust_region_check(
+            affine_after,
+            calibration_affine,
+            travel_after,
+            calibration_travel,
+            theta_step_max=float(config.selfcal_theta_step_max),
+            gamma_step_max=float(config.selfcal_gamma_step_max),
+        )
+    )
+    if calibration_violated:
+        logger.warning(
+            "round {}: self-calibration trust region exceeded (theta step "
+            "{:.4g} > {:.4g}, gamma step {:.4g} > {:.4g}); rolling the "
+            "calibration back and rejecting the round",
+            index + 1,
+            theta_step,
+            float(config.selfcal_theta_step_max),
+            gamma_step,
+            float(config.selfcal_gamma_step_max),
+        )
+        optimizer.set_calibration(
+            affine=calibration_affine, travel=calibration_travel
+        )
+        affine_after = optimizer.affine
+        travel_after = optimizer.travel
+    if config.cam_type != "sim":
+        recorder.iteration_traces[index + 1] = {"step_a_trace": step_a_trace}
+    # --- Guard 1: trust region on the coefficient change -----------
+    # The radius is fixed config.trust_region_c_l2 unless the adaptive
+    # schedule is on; the clamp itself is unchanged either way.
+    radius_now = (
+        float(trust_region.radius)
+        if trust_region is not None
+        else float(config.trust_region_c_l2)
+    )
+    clamped, step_l2, clamp_applied = trust_region_clamp(
+        fitted, coefficients, radius_now
+    )
+    loss_after = _probe_set_loss(optimizer, clamped, frames)
+    if clamp_applied:
+        logger.info(
+            "trust region clipped a {:.3f} rad coefficient step to {:.3f} rad",
+            step_l2,
+            radius_now,
+        )
+
+    model_gain, leakage = 1.0, 0.0
+    if flat_grid is not None:
+        model_gain, leakage = _fit_flat_leakage(
+            optimizer, clamped, frames, source_amplitude, flat_grid
+        )
+        logger.info(
+            "round {} forward calibration: gain {:.4f}, flat leakage {:.4f}",
+            index + 1,
+            model_gain,
+            leakage,
+        )
+    return affine_after, calibration_violated, clamp_applied, clamped, gamma_step, leakage, loss_after, model_gain, radius_now, step_l2, theta_step, travel_after
+
+
+
+
+def _milr_step_a_setup(_probe_set_loss, bench, calibration_affine, calibration_travel, camera_rotation_quarters, cell_scale, coefficients, config, geometry, index, live_display, prev_uncertainty_probes, probe_count, probe_records, rejection_streak, roi_center, source_amplitude, step_a_lr, target_camera):
+# Optimizer build + probe seed resolution + uncertainty probe configuration + probe batch + baseline loss lifted verbatim
+    optimizer = _make_optimizer(
+        config,
+        coefficients,
+        source_amplitude,
+        affine=calibration_affine,
+        travel=calibration_travel,
+    )
+    step_a_lr = float(getattr(optimizer, "lr", step_a_lr)) or step_a_lr
+    train_seeds, holdout_seeds = _resolve_probe_seeds(
+        config.seed,
+        index,
+        probe_count,
+        int(config.holdout_probe_count + config.freeform_holdout_count),
+        config.probe_split_hook,
+    )
+    use_uncertainty = bool(
+        config.uncertainty_probes
+        or (config.uncertainty_on_rejection and rejection_streak > 0)
+    )
+    uncertainty_probes = (
+        _select_uncertainty_probes(
+            optimizer,
+            config,
+            train_seeds,
+            prev_probes=prev_uncertainty_probes,
+        )
+        if use_uncertainty
+        else None
+    )
+    frames: list[tuple[np.ndarray, np.ndarray]] = []
+    probe = _model_in_loop_round_probes(bench, camera_rotation_quarters, cell_scale, coefficients, config, frames, geometry, index, live_display, optimizer, probe_count, probe_records, roi_center, source_amplitude, target_camera, train_seeds, uncertainty_probes)
+    logger.info(
+        "round {}/{}: fitting the forward model on {} probes",
+        index + 1,
+        config.n_rounds,
+        probe_count,
+    )
+    loss_before = _probe_set_loss(optimizer, coefficients, frames)
+    step_a_trace: list[dict[str, Any]] = []
+    return frames, holdout_seeds, loss_before, optimizer, probe, step_a_trace, step_a_lr
+
+
+
+
+def _milr_round_probe_setup(_fit_aberration_at_probes, _probe_set_loss, bench, calibration_affine, calibration_travel, camera_rotation_quarters, cell_scale, coefficients, config, geometry, index, live_display, prev_uncertainty_probes, probe_count, probe_records, rejection_streak, roi_center, source_amplitude, step_a_lr, target_camera):
+# Per-round probe/optimizer setup lifted verbatim
+    frames, holdout_seeds, loss_before, optimizer, probe, step_a_trace, step_a_lr = _milr_step_a_setup(_probe_set_loss, bench, calibration_affine, calibration_travel, camera_rotation_quarters, cell_scale, coefficients, config, geometry, index, live_display, prev_uncertainty_probes, probe_count, probe_records, rejection_streak, roi_center, source_amplitude, step_a_lr, target_camera)
+    if config.step_a_iterations:
+        fitted, _, step_a_iters, optimizer = _fit_aberration_at_probes(
+            optimizer,
+            frames,
+            int(config.step_a_iterations),
+            on_iteration=lambda iteration,
+            loss,
+            _trace=step_a_trace: _trace.append(
+                {
+                    "iteration": iteration,
+                    "loss": loss,
+                    "timestamp_utc": datetime.now(timezone.utc).isoformat(
+                        timespec="microseconds"
+                    ),
+                }
+            ),
+        )
+    else:
+        fitted, step_a_iters = coefficients.copy(), 0
+    return fitted, frames, holdout_seeds, loss_before, optimizer, probe, step_a_iters, step_a_lr, step_a_trace
+
+
+
+
+def _milr_round_score_after(affine_after, bench, best_accepted_cv, calibration_violated, camera_rotation_quarters, cell_scale, clamp_applied, clamped, coefficients, config, flat_grid, flat_phase, gamma_step, geometry, holdout_correlation, index, leakage, live_display, loss_after, loss_before, model_gain, optimizer, phase, probe_count, probe_records, radius_now, recorder, rejection_streak, roi_center, score_before, shape_phase_with_frozen_aberration, source_amplitude, step_a_iters, step_a_lr, step_b_cfg, step_l2, target, target_camera, theta_step, travel_after, trust_region):
+# Step-B scoring and acceptance verdict lifted verbatim
+    score_after, shaped_frame, shaped_metrics, shaped_phase, shaped_prediction_correlation, shaping_loss = _milr_step_b_measure(bench, camera_rotation_quarters, cell_scale, clamped, config, flat_grid, flat_phase, geometry, index, leakage, model_gain, optimizer, phase, probe_records, recorder, roi_center, shape_phase_with_frozen_aberration, source_amplitude, step_b_cfg, target, target_camera)
+
+    # --- Guard 2: accept or roll the round back ----------------------
+    row, verdict = _milr_accept_verdict(affine_after, bench, best_accepted_cv, calibration_violated, clamp_applied, clamped, coefficients, config, gamma_step, holdout_correlation, index, leakage, loss_after, loss_before, model_gain, probe_count, radius_now, recorder, rejection_streak, score_after, score_before, shaped_metrics, shaped_prediction_correlation, shaping_loss, step_a_iters, step_a_lr, step_l2, theta_step, travel_after, trust_region)
+
+    _milr_round_display(clamped, config, index, live_display, loss_after, loss_before, optimizer, roi_center, score_after, shaped_frame, shaped_phase, source_amplitude, target_camera, verdict)
+    return row, score_after, shaped_frame, shaped_metrics, shaped_phase, verdict
+
+
+
+
+def _mil_round_loop(_fit_aberration_at_probes, _probe_set_loss, bench, best_accepted_cv, best_frame, best_phase, best_score, calibration_affine, calibration_travel, camera_rotation_quarters, cell_scale, coefficients, config, flat_grid, flat_phase, geometry, live_display, phase, prev_uncertainty_probes, probe_count, probe_records, recorder, rejection_streak, roi_center, score_before, shape_phase_with_frozen_aberration, source_amplitude, status, step_a_lr, step_b_cfg, target, target_camera, trust_region):
+# Per-round calibration loop lifted verbatim
+    for index in range(int(config.n_rounds)):
+        # --- Step A: probe the bench, refit one shared aberration -------
+        fitted, frames, holdout_seeds, loss_before, optimizer, probe, step_a_iters, step_a_lr, step_a_trace = _milr_round_probe_setup(_fit_aberration_at_probes, _probe_set_loss, bench, calibration_affine, calibration_travel, camera_rotation_quarters, cell_scale, coefficients, config, geometry, index, live_display, prev_uncertainty_probes, probe_count, probe_records, rejection_streak, roi_center, source_amplitude, step_a_lr, target_camera)
+        # --- Guard 0: trust region on the self-calibration --------------
+        # The paper has NO trust region on its self-calibration quantities,
+        # which is exactly the failure mode this repository refuses: a
+        # calibration parameter that sprints away from its start means the
+        # forward model is being bent to fit the data instead of
+        # describing the bench. So the step is measured against the round's
+        # starting values, and a violation rolls the parameters back and
+        # rejects the round (see ``acceptance_verdict``).
+        affine_after = optimizer.affine
+        travel_after = optimizer.travel
+        affine_after, calibration_violated, clamp_applied, clamped, gamma_step, leakage, loss_after, model_gain, radius_now, step_l2, theta_step, travel_after = _milr_step_a_clamp(_probe_set_loss, affine_after, calibration_affine, calibration_travel, coefficients, config, fitted, flat_grid, frames, index, optimizer, probe, recorder, source_amplitude, step_a_trace, travel_after, trust_region)
+        del frames
+
+        holdout_correlation = float("nan")
+        if config.cam_type != "sim" or config.holdout_on_sim:
+            holdout_correlation, holdout_correlations = _model_in_loop_round_holdout(bench, camera_rotation_quarters, cell_scale, clamped, config, flat_grid, geometry, holdout_correlation, holdout_seeds, index, leakage, model_gain, optimizer, probe_records, roi_center, source_amplitude)
+        if config.cam_type != "sim" and (
+            not np.isfinite(holdout_correlation)
+            or not all(
+                np.isfinite(value) and value >= config.min_holdout_correlation
+                for value in holdout_correlations
+            )
+        ):
+            recorder.history.append(
+                {
+                    "stage": "round",
+                    "round": index + 1,
+                    RECORD_EPOCH: index + 1,
+                    "timestamp_utc": datetime.now(timezone.utc).isoformat(
+                        timespec="microseconds"
+                    ),
+                    "accepted": False,
+                    "reason": "holdout_forward_mismatch",
+                    "holdout_correlation": holdout_correlation,
+                    "probe_count": probe_count,
+                }
+            )
+            status = ModelInLoopStatus.ABORTED_UNIDENTIFIABLE
+            break
+
+        # --- Step B: synthesise the square with that aberration frozen --
+        row, score_after, shaped_frame, shaped_metrics, shaped_phase, verdict = _milr_round_score_after(affine_after, bench, best_accepted_cv, calibration_violated, camera_rotation_quarters, cell_scale, clamp_applied, clamped, coefficients, config, flat_grid, flat_phase, gamma_step, geometry, holdout_correlation, index, leakage, live_display, loss_after, loss_before, model_gain, optimizer, phase, probe_count, probe_records, radius_now, recorder, rejection_streak, roi_center, score_before, shape_phase_with_frozen_aberration, source_amplitude, step_a_iters, step_a_lr, step_b_cfg, step_l2, target, target_camera, theta_step, travel_after, trust_region)
+
+        if verdict.accepted:
+            coefficients = clamped
+            # The self-calibration is part of the model, so it is committed
+            # with the round: a rejected round keeps the previous values,
+            # exactly like the coefficients.
+            if affine_after is not None:
+                calibration_affine = affine_after
+            if travel_after is not None:
+                calibration_travel = travel_after
+            # `.copy()` is load-bearing: `phase` is the warm start for the next
+            # round's Step B, and `np.asarray` on an already-float64 array is a
+            # no-op, so without it the committed phase would alias the one the
+            # live view and the step sink were handed.
+            phase = shaped_phase.copy()
+            score_before = score_after
+            candidate_cv = float(shaped_metrics["uniformity_cv"])
+            best_accepted_cv = (
+                candidate_cv
+                if best_accepted_cv is None
+                else min(best_accepted_cv, candidate_cv)
+            )
+            rejection_streak = 0
+            if score_after > best_score:
+                best_score, best_phase = score_after, phase.copy()
+                best_frame = shaped_frame
+            logger.info(
+                "round {}/{} accepted: score {} -> {:.4f} (CV {:.4f}, EE {:.4f})",
+                index + 1,
+                config.n_rounds,
+                "n/a" if score_before is None else f"{score_before:.4f}",
+                score_after,
+                row["cv_after"],
+                row["ee_after"],
+            )
+        else:
+            rejection_streak += 1
+            logger.warning(
+                "round {}/{} REJECTED ({}): loss {:.5f} -> {:.5f}, score "
+                "{:.4f} -> {:.4f}; streak {}",
+                index + 1,
+                config.n_rounds,
+                verdict.reason,
+                loss_before,
+                loss_after,
+                row["score_before"],
+                score_after,
+                rejection_streak,
+            )
+            if rejection_streak >= int(config.max_rejection_streak):
+                status = ModelInLoopStatus.ABORTED_REJECTION_STREAK
+                logger.error(
+                    "{} consecutive rounds rejected; the bench is outside the "
+                    "forward model. Aborting WITHOUT committing the phase. "
+                    "Fall back to slm-gs-refine.",
+                    rejection_streak,
+                )
+                break
+            # Damp the fit and widen its information base rather than pushing
+            # harder on a model that is already fighting us.
+            step_a_lr = max(step_a_lr * float(config.damp_lr_factor), 1e-4)
+            probe_count = min(
+                probe_count + int(config.escalate_probe_count),
+                int(config.max_probe_count),
+            )
+
+        if (
+            config.early_stop_score > 0
+            and score_before is not None
+            and score_before >= config.early_stop_score
+        ):
+            logger.info(
+                "early stop: score {:.4f} reached the target {:.4f}",
+                score_before,
+                config.early_stop_score,
+            )
+            break
+        if live_display is not None and live_display.closed:
+            # Stop searching, but fall through to the final bake-off so the
+            # best already-verified phase is still committed -- closing a
+            # window is a request to stop looking, not to discard the work.
+            logger.info(
+                "live display closed; stopping after round {}/{}",
+                index + 1,
+                config.n_rounds,
+            )
+            break
+        if config.callback is not None:
+            config.callback(index, row)
+    return best_frame, best_phase, best_score, coefficients, status
+
+
+
+def _run_model_in_loop_rounds(
+    *,
+    _fit_aberration_at_probes: object,
+    _probe_set_loss: object,
+    bench: object,
+    best_accepted_cv: object,
+    best_frame: object,
+    best_phase: object,
+    best_score: object,
+    calibration_affine: object,
+    calibration_travel: object,
+    camera_rotation_quarters: object,
+    cell_scale: object,
+    coefficients: object,
+    config: object,
+    flat_grid: object,
+    flat_phase: object,
+    geometry: object,
+    live_display: object,
+    phase: object,
+    prev_uncertainty_probes: object,
+    probe_count: object,
+    probe_records: object,
+    recorder: object,
+    rejection_streak: object,
+    roi_center: object,
+    score_before: object,
+    shape_phase_with_frozen_aberration: object,
+    source_amplitude: object,
+    status: object,
+    step_a_lr: object,
+    step_b_cfg: object,
+    target: object,
+    target_camera: object,
+    trust_region: object,
+) -> tuple:
+    """#205 batch-24: former round loop of _run_model_in_loop_session.
+
+    One Step A / Step B round per iteration: refit the forward model on a
+    fresh random probe, synthesise the target-spot phase under the current
+    trust radius, then accept or reject the candidate against the measured
+    baseline.  The five loop-carried names (best_frame, best_phase,
+    best_score, coefficients, status) enter with their initial values and
+    leave through the returned tuple; every other name is read-only here.
+    The loop's `break` stays inside, so the caller resumes right after it.
+    """
+    best_frame, best_phase, best_score, coefficients, status = _mil_round_loop(_fit_aberration_at_probes, _probe_set_loss, bench, best_accepted_cv, best_frame, best_phase, best_score, calibration_affine, calibration_travel, camera_rotation_quarters, cell_scale, coefficients, config, flat_grid, flat_phase, geometry, live_display, phase, prev_uncertainty_probes, probe_count, probe_records, recorder, rejection_streak, roi_center, score_before, shape_phase_with_frozen_aberration, source_amplitude, status, step_a_lr, step_b_cfg, target, target_camera, trust_region)
+    return best_frame, best_phase, best_score, coefficients, status
+

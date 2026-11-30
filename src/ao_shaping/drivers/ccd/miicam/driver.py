@@ -50,6 +50,7 @@ class _CallbackSession:
             self._owner._callback_buffer = None
             self._owner._callback_frame_info = None
             self._owner._callback_new_frame = threading.Event()
+            self._owner._callback_error_count = 0
             self._owner.cam.StartPullModeWithCallback(
                 self._owner._frame_callback, self._owner
             )
@@ -107,9 +108,34 @@ class _FramePuller:
         img_data = np.frombuffer(buffer, dtype=dtype)
         return self._owner._decode_image(img_data)
 
+    #: MiicamFrameInfoV3 的字段 (V4 的 ``v3`` 子结构同名字段需逐个拷回)
+    _V3_FIELDS: tuple[str, ...] = (
+        "width",
+        "height",
+        "flag",
+        "seq",
+        "timestamp",
+        "shutterseq",
+        "expotime",
+        "expogain",
+        "blacklevel",
+    )
+
     def pull_image_v4(self, buffer, bits, frame_info) -> None:
-        """PullImageV4."""
-        self._owner.cam.PullImageV4(buffer, 0, bits, 0, frame_info)
+        """PullImageV4。
+
+        ⚠️ SDK 的 ``PullImageV4`` 只接受 ``MiicamFrameInfoV4`` (其帧信息在
+        ``v3`` 子结构里)。驱动内部一律持有 ``MiicamFrameInfoV3``, 直接传进去会
+        在 SDK 绑定层 ``pInfo.v3`` 处抛 ``AttributeError`` —— 回调模式因此每帧
+        都失败 (实验系统 2026-10-31 实测)。这里按需构造 V4 再把 ``v3`` 字段拷回。
+        """
+        if frame_info is None:
+            self._owner.cam.PullImageV4(buffer, 0, bits, 0, None)
+            return
+        info_v4 = miicam.MiicamFrameInfoV4()
+        self._owner.cam.PullImageV4(buffer, 0, bits, 0, info_v4)
+        for name in self._V3_FIELDS:
+            setattr(frame_info, name, getattr(info_v4.v3, name))
 
     def pull_still_image(self, buffer, bits, frame_info) -> None:
         """PullStillImageV2."""
@@ -131,14 +157,19 @@ class MIICamera(BaseCamera):
     MIN_EXPOSURE_MS = 0.011
     MAX_EXPOSURE_MS = 10000.0
 
-    @staticmethod
-    def get_exposure_range() -> tuple[float, float]:
-        """获取相机支持的曝光时间范围, 单位 ms。
+    #: 传感器像元边长 (µm)。MiiCam 后端目前只支持一款相机, 故写死; 换型号改这一处, 调用方一律读 ``cam.pixel_size_um``。
+    pixel_size_um: float = 2.9
 
-        返回:
-            (min_exposure_ms, max_exposure_ms)
+    #: MiiCam 由 SDK 在内部线程推帧, 不走基类的轮询取流线程。
+    supports_callback_stream: bool = True
+
+    def get_exposure_range(self) -> tuple[float, float]:
+        """获取相机支持的曝光时间范围 (ms), 返回 (min, max)。
+
+        实例方法覆写: 与 :meth:`BaseCamera.get_exposure_range` 的契约一致,
+        调用方统一写 ``cam.get_exposure_range()``, 不按后端分支。
         """
-        return MIICamera.MIN_EXPOSURE_MS, MIICamera.MAX_EXPOSURE_MS
+        return self.MIN_EXPOSURE_MS, self.MAX_EXPOSURE_MS
 
     @classmethod
     def from_params(cls, params: Any, **overrides: Any) -> Self:
@@ -181,6 +212,9 @@ class MIICamera(BaseCamera):
         self._max_bit_depth = 8  # 稍后从相机更新
         self._capture_mode = capture_mode
         self._callback_mode_active: bool = False
+        self._callback_error_count: int = 0
+        #: start_stream 期间持有 SDK 回调闭包的引用 (防止被 GC)
+        self._stream_frame_callback: Callable | None = None
 
         # 曝光上下限 (ms) —— SDK 的硬件约束
         self._min_exposure_ms = MIICamera.MIN_EXPOSURE_MS
@@ -205,15 +239,20 @@ class MIICamera(BaseCamera):
     # =========================================================================
 
     def __enter__(self):
-        return self.open()
+        self.open()
+        return self
 
     def __exit__(self, exc_type, exc_value, traceback):
         self.close()
 
-    def open(self) -> "MIICamera":
-        """打开相机设备 (initialize 的别名)。"""
+    def open(self) -> None:
+        """打开相机设备 (initialize 的别名)。
+
+        契约 (与 :class:`~ao_shaping.drivers.ccd.base.BaseCamera` 一致):
+        成功返回 ``None``; 失败抛异常并携带具体信息
+        (``ConnectionAbortedError`` 未找到设备 / ``MIICAMError`` 初始化失败)。
+        """
         self.initialize()
-        return self
 
     def close(self) -> None:
         """关闭相机设备并释放资源。"""
@@ -225,13 +264,14 @@ class MIICamera(BaseCamera):
                     break
                 except miicam.HRESULTException:
                     time.sleep(0.1)
-                except Exception:
+                except OSError:
                     break
 
             # 清空待处理帧
             try:
                 self.cam.put_Option(miicam.MIICAM_OPTION_FLUSH, 3)
-            except Exception:
+            # policy: best-effort flush while the device is already being taken down
+            except OSError:
                 pass
 
             # 留一点时间让回调线程结束
@@ -239,7 +279,8 @@ class MIICamera(BaseCamera):
 
             try:
                 self.cam.Close()
-            except Exception:
+            # policy: last-effort close; a refusal here must not mask whatever already happened
+            except OSError:
                 pass
 
             self.cam_width = 0
@@ -253,8 +294,17 @@ class MIICamera(BaseCamera):
     # 初始化
     # =========================================================================
 
+    def _require_sdk(self) -> None:
+        """SDK 不可用时给出可行动的错误, 而不是对 ``None`` 取属性。"""
+        if miicam is None:
+            raise CameraError(
+                "miicam SDK 不可用; 需要 _setup_miicam_sdk() 成功 "
+                f"(当前 _MIICAM_AVAILABLE={_MIICAM_AVAILABLE})"
+            )
+
     def initialize(self) -> None:
         """初始化相机设备。"""
+        self._require_sdk()
         # 关闭此前已打开的相机设备 (若有)
         self.__exit__(None, None, None)
 
@@ -266,19 +316,19 @@ class MIICamera(BaseCamera):
                 if temp_cam:
                     try:
                         temp_cam.Stop()
-                    except Exception:
+                    except OSError:
                         pass
                     try:
                         temp_cam.put_Option(miicam.MIICAM_OPTION_FLUSH, 3)
-                    except Exception:
+                    except OSError:
                         pass
                     time.sleep(0.5)
                     try:
                         temp_cam.Close()
-                    except Exception:
+                    except OSError:
                         pass
                     time.sleep(1.0)
-        except Exception:
+        except OSError:
             pass
 
         # 更新设备列表并取得设备信息列表
@@ -314,16 +364,21 @@ class MIICamera(BaseCamera):
         self._init_serial_number()
 
     def _init_exposure(self) -> None:
-        """关闭自动曝光并设置曝光时间与增益。"""
+        """关闭自动曝光并设置曝光时间与增益。
+
+        初始化路径同样先钳制 + 量化到整数微秒, 再下发 SDK: 缓存必须是设备
+        真正在用的那一个, 否则「打开相机后读到的曝光」从第一眼就是虚的。
+        """
         try:
             self.cam.put_AutoExpoEnable(0)
         except miicam.HRESULTException:
             logger.warning("Could not disable auto exposure during init")
 
+        applied = self._clamp_exposure_ms(self.exposure_time_ms)
         try:
-            self.cam.put_ExpoTime(int(self.exposure_time_ms * 1000))
+            self.cam.put_ExpoTime(self._quantize_exposure_us(applied))
         except miicam.HRESULTException:
-            logger.warning(f"Could not set exposure time to {self.exposure_time_ms}ms")
+            logger.warning(f"Could not set exposure time to {applied}ms")
 
         try:
             self.cam.put_ExpoAGain(100)
@@ -331,11 +386,18 @@ class MIICamera(BaseCamera):
             logger.warning("Could not set exposure gain")
 
     def _init_bit_depth(self) -> None:
-        """查询最大位深并配置输出位深。"""
+        """查询最大位深并配置输出位深。
+
+        契约属性 ``bit_depth`` 按**设备回读**写在这里: 位深是满量程的唯一来源
+        (issue #246), 调用方读 ``cam.bit_depth`` 定满量程; 不写契约属性的话,
+        满量程只能退回 dtype 兜底, 高位置深模式下 ``uint16`` 容器一律按
+        65535 折算, 与真实位深不符。
+        """
         self._max_bit_depth = self.cam.MaxBitDepth()
 
         if self._bit_depth == 8:
             output_bitdepth = 0
+            self.bit_depth = 8
         elif self._max_bit_depth > 8:
             output_bitdepth = 1
         else:
@@ -345,12 +407,22 @@ class MIICamera(BaseCamera):
                 f"requested {self._bit_depth}-bit. Falling back to 8-bit."
             )
             self._bit_depth = 8
+            self.bit_depth = 8
 
         try:
             self.cam.put_Option(miicam.MIICAM_OPTION_BITDEPTH, output_bitdepth)
         except miicam.HRESULTException:
             logger.warning(f"Could not set bit depth to {self._bit_depth}, using 8-bit")
             self._bit_depth = 8
+            self.bit_depth = 8
+        else:
+            if output_bitdepth == 1:
+                #: 高位深输出已启用: 生效位深取 ``MaxBitDepth()`` 的**回读真值**;
+                #: 回读值不在 9..16 则退回请求值, 不留虚报档位。
+                reported = int(self._max_bit_depth)
+                self.bit_depth = reported if 9 <= reported <= 16 else int(self._bit_depth)
+            else:
+                self.bit_depth = 8
 
     def _init_pixel_format(self) -> None:
         """按位深设置像素格式。"""
@@ -368,6 +440,8 @@ class MIICamera(BaseCamera):
                 )
                 self._pixel_format = "MONO8"
                 self._bit_depth = 8
+                # 契约属性同步回落到 8: 像素格式退回 8-bit, 满量程随之是 255。
+                self.bit_depth = 8
                 self._set_mono8_format()
 
     def _set_mono8_format(self) -> None:
@@ -399,18 +473,26 @@ class MIICamera(BaseCamera):
         self.cam_width, self.cam_height = self.cam.get_Size()
 
     def _detect_raw_format(self) -> None:
-        """检测实际 raw 格式, 必要时调整像素格式。"""
+        """检测实际 raw 格式, 必要时调整像素格式。
+
+        SDK ``get_RawFormat()`` 返回的 fourcc 是 32 位整数 (``MAKEFOURCC``
+        拼装, 小端), 必须先解出 4 个 ASCII 字符再与格式名比较, 否则整数
+        永远匹配不上字符串, 所有分支都是死路。
+        """
         raw_fmt, _ = self.cam.get_RawFormat()
-        raw_fmt_str = (
-            raw_fmt.decode("ascii", errors="replace")
-            if isinstance(raw_fmt, bytes)
-            else raw_fmt
-        )
+        if isinstance(raw_fmt, int):
+            raw_fmt_str = (
+                (raw_fmt & 0xFFFFFFFF).to_bytes(4, "little").decode("ascii", errors="replace")
+            )
+        elif isinstance(raw_fmt, bytes):
+            raw_fmt_str = raw_fmt.decode("ascii", errors="replace")
+        else:
+            raw_fmt_str = raw_fmt
 
         if raw_fmt_str in ("YUYV", "VUYY", "UYVY"):
             self._pixel_format = "YUV422"
             logger.info(f"Camera using YUV422 format (raw: {raw_fmt_str})")
-        elif raw_fmt_str in ("YMono",):
+        elif raw_fmt_str in ("YMono", "YYYY", "YMon"):
             logger.info(
                 f"Camera using MONO{self._bit_depth} format (raw: {raw_fmt_str})"
             )
@@ -427,7 +509,8 @@ class MIICamera(BaseCamera):
         """查询相机序列号。"""
         try:
             self._sn = self.cam.SerialNumber()
-        except Exception:
+        # policy: a device without a queryable serial falls back to a synthetic id and still works
+        except OSError:
             self._sn = f"MIICAM_{self.cam_id}"
 
     def _init_streaming(self) -> None:
@@ -435,7 +518,8 @@ class MIICamera(BaseCamera):
         # 预防性地尝试停掉上一次会话遗留的拉流
         try:
             self.cam.Stop()
-        except Exception:
+        # policy: Stop() against a stream that is not running is an SDK error, not a caller failure
+        except OSError:
             pass
         time.sleep(0.5)
 
@@ -448,7 +532,8 @@ class MIICamera(BaseCamera):
                 if attempt < max_retries - 1:
                     try:
                         self.cam.Stop()
-                    except Exception:
+                    # policy: Stop() against a stream that is not running is an SDK error, not a caller failure
+                    except OSError:
                         pass
                     time.sleep(0.5 + 0.5 * attempt)
                 else:
@@ -457,6 +542,99 @@ class MIICamera(BaseCamera):
     # =========================================================================
     # 曝光控制
     # =========================================================================
+
+    @classmethod
+    def _quantize_exposure_us(cls, time_ms: float) -> int:
+        """请求曝光 (ms) -> 设备真正使用的**整数微秒**。
+
+        SDK 只接受整数 µs (``put_ExpoTime(int)``), 而帧信息里**不回读**曝光
+        (``MiicamFrameInfoV3.expotime`` 恒 0, flag 无 ``EXPOTIME`` 位), 所以这个整数
+        就是设备侧的真值 —— 缓存必须与它一致。留下未量化的原始请求就是虚报一个
+        设备并未使用的曝光 (issue #32: 请求 0.0117ms、设备用 11µs, 偏差 ~6%)。
+
+        用 ``round`` 而非 ``int`` 截断: 截断对「已量化值」不闭合
+        (``int(1.001 * 1000) == 1000``), 会让回读值每读一次再掉 1µs。
+        """
+        lo = int(round(MIICamera.MIN_EXPOSURE_MS * 1000))
+        hi = int(round(MIICamera.MAX_EXPOSURE_MS * 1000))
+        return max(lo, min(hi, int(round(float(time_ms) * 1000))))
+
+    def _clamp_exposure_ms(self, time_ms: float) -> float:
+        """钳制 + 量化曝光, 写入 ``exposure_time_ms`` 并返回生效值 (ms)。
+
+        写入缓存的是**量化到整数微秒后**的值 (``µs / 1000``), 即
+        :meth:`_quantize_exposure_us` 下发给 SDK 的那一个; 对已量化的值重复调用
+        是恒等的 (幂等), 所以 ``get_exposure_time_ms()`` 不会逐次漂移。
+        """
+        applied = self._quantize_exposure_us(time_ms) / 1000.0
+        if time_ms < MIICamera.MIN_EXPOSURE_MS:
+            logger.warning(
+                "exposure time must >= {:.4f}ms. clamped to {:.4f}ms.",
+                MIICamera.MIN_EXPOSURE_MS,
+                applied,
+            )
+        elif time_ms > MIICamera.MAX_EXPOSURE_MS:
+            logger.warning(
+                "exposure time must <= {:.1f}ms. clamped to {:.1f}ms.",
+                MIICamera.MAX_EXPOSURE_MS,
+                applied,
+            )
+        self.exposure_time_ms = applied
+        return applied
+
+    def set_exposure_ms(self, time_ms: float) -> float:
+        """回调流存续期间改曝光的快速通道 (单次 Stop → put_ExpoTime → Start)。
+
+        ``reset_exposure_time`` 走通用契约, 重启拉流时回调置空
+        (``StartPullModeWithCallback(None, None)``); 调用方若要保住用户回调,
+        只能先 ``stop_callback_mode`` 再 ``start_callback_mode`` 重挂 ——
+        一次改曝光付出 3×Stop + 2×Start (实验系统 ~20-25s, UI 全程冻结)。
+        本方法在回调模式激活时只做一次 Stop/Start (实验系统 ~10s),
+        ``_callback_user`` 与缓冲区保持不动, 流恢复后帧回调继续送达。
+
+        非回调模式直接委托 :meth:`reset_exposure_time`。
+
+        参数/返回: 同 :meth:`reset_exposure_time`。
+        """
+        if not self._callback_mode_active:
+            return self.reset_exposure_time(time_ms)
+
+        self._ensure_open()
+        applied = self._clamp_exposure_ms(time_ms)
+
+        try:
+            self.cam.Stop()
+        # policy: Stop() against a stream that is not running is an SDK error, not a caller failure
+        except OSError:
+            pass
+        time.sleep(0.1)
+
+        self.cam.put_ExpoTime(self._quantize_exposure_us(applied))
+
+        # 保持自动曝光关闭 (防止 AGC 覆盖手动曝光)
+        try:
+            self.cam.put_AutoExpoEnable(0)
+        except miicam.HRESULTException:
+            pass
+
+        # 重启拉流并保留帧回调 (带短暂重试, 仿 reset_exposure_time)
+        for attempt in range(3):
+            try:
+                self.cam.StartPullModeWithCallback(self._frame_callback, self)
+                break
+            except miicam.HRESULTException:
+                if attempt < 2:
+                    try:
+                        self.cam.Stop()
+                    # policy: 同上
+                    except OSError:
+                        pass
+                    time.sleep(0.3 * (attempt + 1))
+                else:
+                    raise
+        # 丢弃切换后的前几帧 (可能仍为旧曝光残留)
+        time.sleep(0.15)
+        return applied
 
     def reset_exposure_time(self, time_ms: float) -> float:
         """Set the camera exposure time.
@@ -478,32 +656,18 @@ class MIICamera(BaseCamera):
         返回:
             实际设定的曝光时间, 单位毫秒。
         """
-        assert self.cam, "camera not initialized"
-        if time_ms < MIICamera.MIN_EXPOSURE_MS:
-            self.exposure_time_ms = MIICamera.MIN_EXPOSURE_MS
-            logger.warning(
-                "exposure time must >= {:.4f}ms. clamped to {:.4f}ms.",
-                MIICamera.MIN_EXPOSURE_MS,
-                MIICamera.MIN_EXPOSURE_MS,
-            )
-        elif time_ms > MIICamera.MAX_EXPOSURE_MS:
-            self.exposure_time_ms = MIICamera.MAX_EXPOSURE_MS
-            logger.warning(
-                "exposure time must <= {:.1f}ms. clamped to {:.1f}ms.",
-                MIICamera.MAX_EXPOSURE_MS,
-                MIICamera.MAX_EXPOSURE_MS,
-            )
-        else:
-            self.exposure_time_ms = time_ms
+        self._ensure_open()
+        self._clamp_exposure_ms(time_ms)
 
         # 关键: 流运行中 put_ExpoTime 不生效, 必须先 Stop
         try:
             self.cam.Stop()
-        except Exception:
+        # policy: Stop() against a stream that is not running is an SDK error, not a caller failure
+        except OSError:
             pass
         time.sleep(0.1)
 
-        self.cam.put_ExpoTime(int(self.exposure_time_ms * 1000))
+        self.cam.put_ExpoTime(self._quantize_exposure_us(self.exposure_time_ms))
 
         # 保持自动曝光关闭 (防止 AGC 覆盖手动曝光)
         try:
@@ -520,7 +684,8 @@ class MIICamera(BaseCamera):
                 if attempt < 2:
                     try:
                         self.cam.Stop()
-                    except Exception:
+                    # policy: Stop() against a stream that is not running is an SDK error, not a caller failure
+                    except OSError:
                         pass
                     time.sleep(0.3 * (attempt + 1))
                 else:
@@ -531,11 +696,11 @@ class MIICamera(BaseCamera):
 
     def auto_exposure(
         self,
-        target_max: float = 40.0,
-        tolerance: float = 5.0,
+        target_max: float = BaseCamera.AUTO_EXPOSURE_TARGET_MAX,
+        tolerance: float = BaseCamera.AUTO_EXPOSURE_TOLERANCE,
         twice_valid: bool = True,
-        max_iterations: int = 20,
-        n_sample: int = 1,
+        max_iterations: int = BaseCamera.AUTO_EXPOSURE_MAX_ITERATIONS,
+        n_sample: int = BaseCamera.AUTO_EXPOSURE_N_SAMPLE,
     ) -> np.ndarray:
         """自动曝光调整 (比例迭代)。
 
@@ -560,14 +725,14 @@ class MIICamera(BaseCamera):
         返回:
             np.ndarray: 调整后采集到的图像 (uint8/uint16, 取决于位深)。
         """
-        assert self.cam, "camera not initialized"
-        assert tolerance > 0, "tolerance must be > 0"
+        self._ensure_open()
+        if tolerance <= 0:
+            raise ValueError("tolerance must be > 0")
 
         target_val = float(target_max)
         low = int(max(target_val - tolerance, 10))
         high = int(min(target_val + tolerance, 254))
-        min_exp = float(self.min_exposure_ms)
-        max_exp = float(self.max_exposure_ms)
+        min_exp, max_exp = self.get_exposure_range()
 
         logger.info(
             "Auto exposure start: target={:.0f}±{:.0f} (range=[{}, {}]ms, max_iter={})",
@@ -582,29 +747,32 @@ class MIICamera(BaseCamera):
         img = self.get_numpy_image(n_sample, skip_first=True)
 
         for i in range(max(1, int(max_iterations))):
-            peak = float(np.max(img))
+            # 0-255 灰度量纲 (与基类同一入口): 16-bit 帧满量程不是 255
+            peak = self._auto_exposure_peak(img)
 
             if low <= peak <= high:
                 if twice_ok or not twice_valid:
                     logger.info(
                         "Auto exposure converged at iter {}: exp={:.4f}ms, max={:.1f}",
                         i + 1,
-                        self.exposure_time_ms,
+                        self.get_exposure_time_ms(),
                         peak,
                     )
                     return img
                 twice_ok = True
             else:
                 twice_ok = False
-                current = float(self.exposure_time_ms)
+                current = self.get_exposure_time_ms()
                 if current <= 0:
                     break
-                ratio = min(target_val / max(peak, 1.0), 3.0)
+                ratio = min(target_val / max(peak, 1.0), self.AUTO_EXPOSURE_MAX_RATIO)
                 new_exp = float(np.clip(current * ratio, min_exp, max_exp))
                 if abs(new_exp - current) < 1e-9:
                     break
-                self.reset_exposure_time(new_exp)
-                if new_exp <= min_exp and peak > high:
+                # reset_exposure_time 返回**已钳制 + 量化**的生效值; 边界判断必须用
+                # 它, 用请求值会在「设备把请求钳到量程内」时永不退出。
+                applied = float(self.reset_exposure_time(new_exp))
+                if applied <= min_exp and peak > high:
                     logger.warning(
                         "target brightness {:.0f} unreachable (peak {:.1f}); "
                         "exposure forced to min",
@@ -612,7 +780,7 @@ class MIICamera(BaseCamera):
                         peak,
                     )
                     break
-                if new_exp >= max_exp and peak < low:
+                if applied >= max_exp and peak < low:
                     logger.warning(
                         "target brightness {:.0f} unreachable (peak {:.1f}); "
                         "exposure forced to max",
@@ -625,8 +793,10 @@ class MIICamera(BaseCamera):
 
         logger.info(
             "Auto exposure finished: exp={:.4f}ms, max={:.1f}",
-            self.exposure_time_ms,
-            float(np.max(img)),
+            self.get_exposure_time_ms(),
+            # 与循环内判据同量纲 (0-255 灰度): 直接打印原始满量程峰值会让
+            # 16-bit / AveragedFrame 后端的日志比 target_max 大一个量级, 无法核对收敛。
+            self._auto_exposure_peak(img),
         )
         return img
 
@@ -652,7 +822,7 @@ class MIICamera(BaseCamera):
         返回:
             成功返回 True。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         mode_value = 1 if enable else 0
         if enable and mode > 0:
             mode_value = mode
@@ -668,7 +838,7 @@ class MIICamera(BaseCamera):
         返回:
             实际设定的目标值。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         target = max(16, min(220, target))
         try:
             self.cam.put_AutoExpoTarget(target)
@@ -682,7 +852,7 @@ class MIICamera(BaseCamera):
         返回:
             含 enabled、mode 与 target 的字典。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         state = {"enabled": False, "mode": 0, "target": 120}
         try:
             state["mode"] = self.cam.get_AutoExpoEnable()
@@ -710,7 +880,7 @@ class MIICamera(BaseCamera):
         返回:
             成功返回 True, 不支持返回 False。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         try:
             self.cam.put_AutoExpoRange(
                 max_time_ms * 1000,
@@ -741,12 +911,13 @@ class MIICamera(BaseCamera):
         返回:
             实际设定的 ((width, height), (center_x, center_y))。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         center = tuple(int(c) for c in center)
 
         try:
             self.cam.Stop()
-        except Exception:
+        # policy: Stop() against a stream that is not running is an SDK error, not a caller failure
+        except OSError:
             pass
 
         if size == (0, 0):
@@ -758,9 +929,10 @@ class MIICamera(BaseCamera):
             x_offset = max(0, center[0] - (width // 2))
             y_offset = max(0, center[1] - (height // 2))
 
-        assert x_offset >= 0 and y_offset >= 0, (
-            f"Window center position: {center} must be within image, window size: {size}"
-        )
+        if x_offset < 0 or y_offset < 0:
+            raise ValueError(
+                f"Window center position: {center} must be within image, window size: {size}"
+            )
 
         try:
             self.cam.put_Size(width, height)
@@ -810,7 +982,8 @@ class MIICamera(BaseCamera):
         返回:
             处理后的平均图像。
         """
-        assert n_sample > 0, "Sample count must be > 0"
+        if n_sample <= 0:
+            raise ValueError("Sample count must be > 0")
 
         first_img = self.__take_one_shot()
 
@@ -820,11 +993,38 @@ class MIICamera(BaseCamera):
         total = np.zeros(first_img.shape, dtype=np.float64) if skip_first else first_img.astype(np.float64)
         for _ in range(n_sample if skip_first else n_sample - 1):
             total += self.__take_one_shot()
-        return AveragedFrame(total / n_sample, first_img.dtype)
+        #: 满量程按**生效位深**标注, 不按 dtype: MONO12/14 帧装进 uint16 容器时,
+        #: 按 dtype 会得到 65535, 而真实满量程是 4095/16383 (issue #246)。
+        return AveragedFrame(total / n_sample, first_img.dtype, full_scale=self._full_scale(first_img.dtype))
 
     # =========================================================================
     # 回调模式 (连续拉流)
     # =========================================================================
+
+    def start_stream(
+        self,
+        on_frame: Callable[[np.ndarray], None] | None = None,
+    ) -> None:
+        """覆写基类: 直接进入 SDK 回调模式 (不额外开轮询线程)。
+
+        ``on_frame`` 只收图像 (基类契约); SDK 回调的 ``frame_info`` 仍可从
+        :meth:`get_callback_frame` 路径取, 本方法不转交。
+        """
+        if on_frame is None:
+            self.start_callback_mode(None)
+            return
+
+        def _adapter(image: np.ndarray, _frame_info: object = None) -> None:
+            on_frame(image)
+
+        # 持有引用, 防止回调闭包被 GC (SDK 侧只保存函数对象)
+        self._stream_frame_callback = _adapter
+        self.start_callback_mode(_adapter)
+
+    def stop_stream(self) -> None:
+        """覆写基类: 退出 SDK 回调模式。"""
+        self._stream_frame_callback = None
+        self.stop_callback_mode()
 
     def start_callback_mode(
         self,
@@ -839,7 +1039,7 @@ class MIICamera(BaseCamera):
             callback: 每来一帧新图像就被调用的函数, 签名为 (image, frame_info)。
                       为 None 时使用内部缓冲回调。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         self._callback_session.start(callback)
         logger.info("Callback mode started")
 
@@ -847,6 +1047,28 @@ class MIICamera(BaseCamera):
         """停止回调模式并释放回调相关资源。"""
         self._callback_session.stop()
         logger.info("Callback mode stopped")
+
+    def _note_frame_loss(self, n_event: int, exc: BaseException) -> None:
+        """记录一次 SDK 回调取帧失败 (计数 + 限流日志), 不向外抛。
+
+        这个 handler 原先是 `except Exception: pass`。在回调线程里抛出会毁掉厂商
+        SDK 的线程, 但静默吞掉会把「这一帧被丢了」变成只有 ``get_callback_frame``
+        超时时才看得见、且完全无从归因的现象 —— 与本项目多次踩过的「指标静默读出
+        0/空」同一类。计数同时让上层能区分「没有帧」与「帧到了但解不出来」。
+
+        限流是必需的: 回调按帧率触发, 若每帧失败都记 warning, 30 fps 就是每分钟
+        1800 条。首帧失败与其后每 100 次记 warning, 其余记 debug。
+        """
+        self._callback_error_count += 1
+        count = self._callback_error_count
+        message = (
+            f"MIICAM 回调取帧失败 (nEvent={n_event}, 累计第 {count} 次): "
+            f"{type(exc).__name__}: {exc}"
+        )
+        if count == 1 or count % 100 == 0:
+            logger.warning(message)
+        else:
+            logger.debug(message)
 
     def _frame_callback(
         self,
@@ -865,15 +1087,22 @@ class MIICamera(BaseCamera):
                 img_data = np.frombuffer(buffer, dtype=dtype)
                 img = self._decode_image(img_data)
 
-                if user_callback is not None:
-                    user_callback(img, frame_info)
+                # SDK 仅传两个位置参数, 用户回调来自会话层 ``self._callback_user``;
+                # 显式传入 (测试/直接调用) 优先。
+                active_callback = user_callback
+                if active_callback is None:
+                    active_callback = getattr(self, "_callback_user", None)
+
+                if active_callback is not None:
+                    active_callback(img, frame_info)
                 else:
                     with self._callback_buffer_lock:
                         self._callback_buffer = img
                         self._callback_frame_info = frame_info
                         self._callback_new_frame.set()
-            except Exception:
-                pass
+            # policy: an SDK callback thread must not raise into vendor code; the loss is recorded and the frame reader sees it
+            except Exception as exc:  # 保留宽泛捕获: 采集回调横跨 SDK/ctypes/numpy/用户回调, 异常类型不可枚举
+                self._note_frame_loss(nEvent, exc)
         elif nEvent == miicam.MIICAM_EVENT_STILLIMAGE:
             try:
                 bufsize, bits, dtype = self._get_buffer_params()
@@ -883,15 +1112,22 @@ class MIICamera(BaseCamera):
                 img_data = np.frombuffer(buffer, dtype=dtype)
                 img = self._decode_image(img_data)
 
-                if user_callback is not None:
-                    user_callback(img, frame_info)
+                # SDK 仅传两个位置参数, 用户回调来自会话层 ``self._callback_user``;
+                # 显式传入 (测试/直接调用) 优先。
+                active_callback = user_callback
+                if active_callback is None:
+                    active_callback = getattr(self, "_callback_user", None)
+
+                if active_callback is not None:
+                    active_callback(img, frame_info)
                 else:
                     with self._callback_buffer_lock:
                         self._callback_buffer = img
                         self._callback_frame_info = frame_info
                         self._callback_new_frame.set()
-            except Exception:
-                pass
+            # policy: an SDK callback thread must not raise into vendor code; the loss is recorded and the frame reader sees it
+            except Exception as exc:  # 保留宽泛捕获: 采集回调横跨 SDK/ctypes/numpy/用户回调, 异常类型不可枚举
+                self._note_frame_loss(nEvent, exc)
 
     def get_callback_frame(
         self, timeout: float = 1.0
@@ -923,7 +1159,7 @@ class MIICamera(BaseCamera):
                   2 = 外部触发 (上升沿)
                   3 = 外部 + 软件触发
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         self._stop_streaming()
         self.cam.put_Option(miicam.MIICAM_OPTION_TRIGGER, mode)
         logger.info("Trigger mode set to {}", mode)
@@ -934,7 +1170,7 @@ class MIICamera(BaseCamera):
         返回:
             当前触发模式 (0=视频, 1=软件, 2=外部, 3=两者)。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         return self.cam.get_Option(miicam.MIICAM_OPTION_TRIGGER)
 
     def trigger(self, n_images: int = 1) -> None:
@@ -947,7 +1183,7 @@ class MIICamera(BaseCamera):
             n_images: 要采集的图像张数。
                       0 = 取消触发, 0xFFFF = 连续。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         self.cam.Trigger(n_images)
 
     def trigger_sync(
@@ -966,7 +1202,7 @@ class MIICamera(BaseCamera):
         返回:
             采集到的图像, 为 numpy 数组。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
 
         self.cam.Trigger(n_images)
 
@@ -1007,7 +1243,7 @@ class MIICamera(BaseCamera):
             resolution_index: Snap 使用的分辨率索引。0xFFFFFFFF = 当前
                             预览分辨率。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         self.cam.Snap(resolution_index)
 
     def pull_still_image(self) -> tuple[np.ndarray, miicam.MiicamFrameInfoV3]:
@@ -1016,7 +1252,7 @@ class MIICamera(BaseCamera):
         返回:
             (image, frame_info) 的 tuple。
         """
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
 
         bufsize, bits, dtype = self._get_buffer_params()
         buffer = (ctypes.c_char * bufsize)()
@@ -1030,12 +1266,12 @@ class MIICamera(BaseCamera):
 
     def get_still_resolution_count(self) -> int:
         """获取可用静态图像分辨率的数量。"""
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         return self.cam.StillResolutionNumber()
 
     def get_still_resolution(self, index: int) -> tuple[int, int]:
         """获取某个静态图像分辨率的尺寸。"""
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         return self.cam.get_StillResolution(index)
 
     # =========================================================================
@@ -1044,7 +1280,7 @@ class MIICamera(BaseCamera):
 
     def pause(self, b_pause: bool = True) -> None:
         """暂停或恢复视频流。"""
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         self.cam.Pause(1 if b_pause else 0)
 
     def _stop_streaming(self) -> None:
@@ -1052,7 +1288,8 @@ class MIICamera(BaseCamera):
         if self.cam:
             try:
                 self.cam.Stop()
-            except Exception:
+            # policy: Stop() against a stream that is not running is an SDK error, not a caller failure
+            except OSError:
                 pass
             time.sleep(0.3)
         self._callback_mode_active = False
@@ -1078,7 +1315,7 @@ class MIICamera(BaseCamera):
         return img_data.reshape((self.cam_height, self.cam_width))
 
     def __update_properties(self):
-        assert self.cam, "camera not initialized"
+        self._ensure_open()
         self.cam_width, self.cam_height = self.cam.get_Size()
         logger.info(
             f"Open cam {self._sn} success. width={self.cam_width}, height={self.cam_height}"

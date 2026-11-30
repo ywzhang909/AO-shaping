@@ -6,10 +6,98 @@
 > **说明**: 方斑整形实验对比试验索引；各次试验的目录与结论由此汇总
 <!-- provenance:end -->
 
+**先读 2026-11-08 的[本周总结报告（2026-11-02 ~ 2026-11-08）](experiment_summary_20261108.md)**：第一节给出当前现状与最优路线；本周重点转向**动态整形**——瓶颈在 FrozenDefocusForward 表征误差（模型核心 CV 0.099 vs 实测 0.529），anchored 闭环当前不可用；最优路线为先修物理预测模型 → 过单模屏方向门禁（≥0.50）→ 再上随机起步 + cap≥0.3 的动态闭环。
+
+**先读 2026-11-03 的[整形经验报告](experience_review/shaping_experience_20261103.md)**：按证据等级列出有效方法及其成立条件、反复出现的问题和就绪门禁；本次收尾不再操作设备。
+来源清单见 [169 份报告索引](experience_review/artifacts/source_inventory.md)。
+
+2026-11-03 三日报告根因复核、连续环形起点与实测局部响应预测模型可微优化见
+[独立复测实验结果](local_forward/local_forward_20261103.md)：三轮更新和最终五组 ABBA 均通过，
+目标内能量由约 52.6% 提高到 60.0%；保留历史起点负结果，圆环仍不均匀，不外推任意形状能力。
+
+2026-11-02 测量传递层与有界相干零级的顺序标定、生产会话离线分析及下一次实验准备见
+[离线结果](physical_refine/physical_refine_results_20261102.md)：验证集 NCC/L1 小幅改善；名义孪生干跑 2/2 轮接受且实测与预测一致，但设备下线，未执行物理 `sequential_ccd`，不作整形成功结论。
+
+2026-11-01 小视场相机下的超视场开环预测、D 最优主动探测与物理约束残差拟合（纯仿真）见
+[视场泛化仿真](fov_generalization/fov_generalization_20261101.md)：
+64×64 窗口（6.25% 覆盖）辨识像差后把窗外误差压到标称模型的 1/2–1/5，96×96 窗口拟合分支符号翻转、验收门全部回退；
+主动选模在同预算下反而差 17–42% 且重复选已测模式；窗内残差拟合把 held_out 窗外误差压到 1/13.6，但本报告的 support 项权重 1.0 时损害泛化。
+
+2026-10-31 任意位图形状（mask_target）迭代闭环整形离线验证见
+[标定孪生离线验证](mask_closed_loop/mask_closed_loop_20261031.md)：
+session_hw 录制会话标定孪生 + 0.30 rad 漂移代理，标定模型 4/4 形状 12/12 轮全部实测验收通过，
+裸模型 11/12 轮被验收门拦截；网络开环相位对掩模形状无增益，闭环 finetune 为生效路径。
+
+2026-10-29 黑盒路径两轮现场（平面起始相位 / GS 起始相位）与离线诊断见
+[规划](blackbox_path/planning_20261029.md)、
+[现场记录](blackbox_path/live_20261029.md)、
+[同曝光重放记录](blackbox_path/artifacts/live_acquisition_20261029.md)、
+[离线诊断](blackbox_path/analysis_20261029.md)与
+[无设备复现](blackbox_path/sim_units_20261029.md)：
+逐形状报告（不跨形状平均）；D1 归一化单位缺陷与 D2 `fit.valid` 位深门限已修，
+H1（模型-实测相关）与 H2（CV 降且 EE 不降）均未通过，模板块在模型补齐残余结构前不作验收路径。
+
+2026-10-29 SLM 沿光轴移动的模型代价与再辨识边界（纯仿真）见
+[轴向移动仿真](axial_move_sim/axial_move_sim_20261029.md)：
+S1 标称几何只作灵敏度上界，S2 取当日现场读数，两档几何差 35 倍。
+
+2026-10-27 CCD 移动后的无 GS 冷启动实测见
+[实验中记录](no_gs_ccd_moved/live_20261027.md)与
+[实验后分析](no_gs_ccd_moved/analysis_20261027.md)：
+物理预测误差、同曝光可微更新、低光计数偏置、非线性位置及下一轮多形状/多尺寸响应区间。
+
+2026-10-27 基于历史证据的设计阶段见
+[无 GS 起点的物理预测模型与可微整形方案](physical_forward_no_gs_plan_20261027.md)：
+明确模型来源与初相位来源，优先校正目标核心和局部响应方向，设计同曝光 CCD 验收与缓漂适配；规划阶段不包含后续实验数值。
+
+2026-10-28 多形状 × 三尺度同载波闭环整形（Session A，1200 原生 CCD 像元）见
+[规划](multishape_scale/multishape_scale_planning_20261028.md)、
+[实验中记录](multishape_scale/multishape_scale_live_20261028.md)、
+[实验后分析](multishape_scale/multishape_scale_analysis_20261028.md)、
+[设备会话](multishape_scale/live_20261029_device_session.md)与
+[下一轮方案](multishape_scale/next_round_20261029.md)：
+16 个形状×阶段组合、112 个验收块全部实测；仅 Session A 完成，H1/H2/H3 暂不能判定；
+新增硬约束：CV 随曝光单调上升并饱和，跨曝光档 CV 不可比。
+
+2026-10-27 三角形与五角星 1.5 倍窗口 shaping + 平面相位起始对比见
+[三角形与五角星 1.5 倍窗口 shaping](tri_plane_20261027/tri_plane_20261027.md)：
+窗口开到边长 1.5 倍使目标外光可见；平面起始 3/4 块接受、CV 0.6632→0.5967，优于 GS 起始的 2/4 块。
+
+2026-10-27 迁移学习 + model-in-loop 双优化流程实验方案见
+[双优化实验方案](dual_optimization/experiment_plan_20261027.md)（G0 前置门禁，不含新测量）。
+
+2026-10-24 仿真预训练与无 GS 迁移复现见
+[仿真预训练与无 GS 迁移复现](sim_pretrain_transfer/sim_pretrain_transfer_20261024.md)。
+
+2026-10-26 无历史权重的物理预测模型从零拟合与 CCD 配对验收见
+[冷启动（从零拟合）](cold_start/cold_start_20261026.md)（与 [CV 诊断](cold_start/cv_diagnosis_20261026.md) 配套）。
+
+2026-10-26 SLM 偏离前焦面的 ABCD 校正、当前光路双曝光采集及距离可辨识性检查见
+[SLM 轴向平面校正](axial_plane/axial_plane_20261026.md)。
+
+2026-10-26 的严格 CV 验收与允许暂时恶化的同预算实验见
+[1200 像元方形探索策略对照](square1200_exploration/exploration_20261026.md)。
+
+2026-10-26 的 1200 CCD 像元方形、Mono12 和原生像元尺寸验证见
+[大方形物理预测模型可微匀化实验](square1200/square1200_20261026.md)。
+
+2026-10-26 冷启动模型的 CV 误差诊断见
+[曝光偏置、目标核心泛化与采样收敛检查](cold_start/cv_diagnosis_20261026.md)。
+曝光偏置修正改善整体窗口预测，但最终整形核心预测仍有偏差，尚不能据此认定物理匀化效果提高。
+
+2026-10-27 的从零训练物理预测模型 + 正方形/三角形/五角星/圆形同尺寸整形见
+[多形状物理预测模型闭环整形](multishape1200/multishape1200_20261027.md)。
+
+2026-10-27 光路被手动干扰后的迁移适配与 1200 像元方形整形见
+[迁移学习适配预训练物理预测模型](transfer_square1200/transfer_square1200_20261027.md)。
+干扰把零级移动 76 px，`alignment` 的验证相关只有 0.34、自动升级到 `full` 后 0.84；
+纯模型提议的两块被实测否决，CCD 锚定段接受 2/4 块，核心 CV 0.594 → 0.573。
+同轮修掉了「几何被继承 ⇒ 增益截断为 0 ⇒ 适配永久卡死」这一机制。
+
 2026-10-15 的 GS 方法实验对照、形状 IoU 预检与曝光探测记录见
-[GS issue 实验报告](gs_issue_live_20261015.md)。
+[GS issue 实验报告](gs_refine/gs_issue_live_20261015.md)。
 同日从已有 GS 相位出发的相位平滑、剔零级 CV 和纯均匀度闭环对照见
-[GS 匀化实验报告](gs_uniformity_live_20261015.md)。
+[GS 匀化实验报告](gs_refine/gs_uniformity_live_20261015.md)。
 
 **本轮结论**（100 像素均匀方形目标，Santec SLM #1 + Daheng CCD 在线）：平/blaze/平重放证实光斑位置移动**可逆**，光路状态可信；但 100 像素均匀方形**未实现**——最佳交替重放仅将箱内 CV 改善至约 2.46，远未达均匀。已覆盖《SLM远程光斑整形》文档八项改进中的得分变更与噪声校准两类；背景/注册与自适应搜索仍需用同一调试与重放协议孤立测试。注意该文档示例为 44×33 矩形/八阶模式，其数值设置不直接适用于本 100 像素方形/n_max=8 实验系统。
 
@@ -17,7 +105,49 @@
 轮次 0 为初始相位；后续行记录搜索过程中的测量值。这些短期运行仅为诊断性测试，不会建立
 一个均匀的方形光束。
 
-2026-10-10 的设备在线复测、CCD/SLM 动画与最佳帧见[在线复测报告](online_20261010.md)。
+2026-10-10 的设备在线复测、CCD/SLM 动画与最佳帧见[在线复测报告](gs_refine/online_20261010.md)。
+
+## 后续实验报告索引（2026-10-12 起）
+
+本 README 的正文叙事截至 2026-10-10 的在线复测。其后 20 余份实验记录由
+[形状目标整形实验总结报告（2026-10-09 ~ 2026-10-19）](experiment_summary_20261016.md)
+统一汇总（完整时间线、公式体系、最优实践与悬而未决问题见该报告），主要记录如下：
+
+| 日期       | 报告                                                                                                                                  | 主题                                                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-10-28 | [多形状 × 三尺度同载波闭环整形 — 规划/实验中记录/实验后分析/设备会话/下一轮](multishape_scale/multishape_scale_planning_20261028.md) | Session A（1200 原生 px）16 段×112 块全部实测；H1/H2/H3 暂不能判定；CV 随曝光单调上升并饱和（硬约束）                                                                                                                         |
+| 2026-10-27 | [三角形与五角星 1.5 倍窗口 shaping + 平面相位起始对比](tri_plane_20261027/tri_plane_20261027.md)                                       | 平面起始 3/4 块接受、CV 0.6632→0.5967，优于 GS 起始                                                                                                                                                                           |
+| 2026-10-27 | [迁移学习 + model-in-loop 双优化流程实验方案](dual_optimization/experiment_plan_20261027.md)                                           | G0 前置门禁、逐轮交替判决口径；不含新测量                                                                                                                                                                                      |
+| 2026-10-24 | [仿真预训练与无 GS 迁移复现](sim_pretrain_transfer/sim_pretrain_transfer_20261024.md)                                                  | 仿真预训练分组 CV 与无 GS 逐位复现                                                                                                                                                                                             |
+| 2026-10-26 | [冷启动（从零拟合）](cold_start/cold_start_20261026.md)                                                                                | 无历史权重的物理预测模型从零拟合与 CCD 配对验收                                                                                                                                                                                |
+| 2026-10-23 | [正方形、长方形、三角形：探测与物理预测模型闭环复现](multishape_capability/physical_multishape_reproduction_20261023.md)               | 从零初始化与已有模型迁移的完整命令、模型结构、参数柱状图、逐块 CCD 演变、配对验收及 FAQ                                                                                                                                        |
+| 2026-10-23 | [GS 方形光斑三段扫描：边长 / Zernike 阶数 / 闪耀光栅](hw_gs_square_scans/hw_gs_square_scans_20261023.md)                               | 纯 GS（无 SPGD）三段扫描 + 功率变化后的原子化复测；PIB 与 CV 互相抵消决定 score 峰、低阶 Zernike 只解释 3.25% 相位方差、`predicted_shift_px` 方向可用但标度与 1/P 形状不可用；两处基线「异常」经复测判定为整帧全黑的失败采集 |
+| 2026-10-23 | [离焦光路下的可微整形测试方案](defocus_differentiable_test_plan_20261023.md)                                                           | 对照可微实验负结果；GS 初值、固定 ROI CV、梯度方向配对探测与短块 CCD 验收；仅制定方案                                                                                                                                          |
+| 2026-10-22 | [跨系列联合分析与下一步实验计划](experiment_summary_20261022.md)                                                                       | MIL 损失审计 + 离焦/泽尼克测试 + 当天四轮 campaign 失败的联合分析；规律清单、脚本盘点与阶段 0–6 计划                                                                                                                          |
+| 2026-10-22 | [物理预测采样与响应诊断](model_in_loop/physical_forward_sampling_20261022_r2.md)                                                       | 传播采样、CCD 像素积分、曝光偏置和剩余峰宽；逐步数据保留                                                                                                                                                                       |
+| 2026-10-22 | [主动离焦下的物理预测模型实验](model_in_loop/physical_forward_defocus_live_20261022.md)                                                | 当前功率曝光响应、U/C 配对探针、9–16 参数物理预测与独立验证                                                                                                                                                                   |
+| 2026-10-12 | [GS 重构后真实设备调试](gs_refine/gs_refine_live_20261012.md)                                                                          | GS+SPGD 半径对照                                                                                                                                                                                                               |
+| 2026-10-13 | [物理预测模型闭环实验记录](model_in_loop/model_in_loop_live_20261013.md)                                                               | Step A 校准 + Step B 优化，800 iter                                                                                                                                                                                            |
+| 2026-10-13 | [物理预测模型闭环：暂停实验交接](model_in_loop/model_in_loop_pause_handoff_20261013.md)                                                | 暂停期间状态、证据、工程变更摘要                                                                                                                                                                                               |
+| 2026-10-13 | [物理预测模型闭环整形：暂停期间工作与恢复实验条件](model_in_loop/model_in_loop_next_steps_20261013.md)                                 | 暂停后续步骤与恢复条件                                                                                                                                                                                                         |
+| 2026-10-13 | [GSNet 混合瞳面相位离线验证](gs_refine/gsnet_hybrid_offline_20261013.md)                                                               | 8 阶 Zernike + 可训练残差参数化                                                                                                                                                                                                |
+| 2026-10-14 | [Model-in-loop 实验复核](model_in_loop/model_in_loop_live_20261014.md)                                                                 | 7 轮多形状 + 交错重放                                                                                                                                                                                                          |
+| 2026-10-14 | [GUI 闭环整形功能实验验证](gui_closed_loop_shaping/gui_closed_loop_shaping_20261014.md)                                                | 三次会话交错重放                                                                                                                                                                                                               |
+| 2026-10-15 | [GS 方法实验对照与形状验收预检](gs_refine/gs_issue_live_20261015.md)                                                                   | plain/weighted/adaptive-feedback 五轮对照                                                                                                                                                                                      |
+| 2026-10-15 | [GS 相位匀化与剔零级均匀度实验](gs_refine/gs_uniformity_live_20261015.md)                                                              | 相位平滑 + 纯 CV 闭环                                                                                                                                                                                                          |
+| 2026-10-15 | [Model-in-loop 实验预检](model_in_loop/model_in_loop_live_20261015.md)                                                                 | 面板宽扫作废，光路调整中                                                                                                                                                                                                       |
+| 2026-10-15 | [SLM 整形的实测离轴载波](gs_refine/zero_order_blaze_20261015.md)                                                                       | blaze carrier，位移标度约 7400/P px                                                                                                                                                                                            |
+| 2026-10-16 | [Model-in-loop 匀化权重与重拟合实验对照](model_in_loop/model_in_loop_live_20261016.md)                                                 | CV/EE 权重消融                                                                                                                                                                                                                 |
+| 2026-10-16 | [Model-in-loop 方斑均匀度实验](model_in_loop/model_in_loop_uniformity_live_20261016.md)                                                | 软边缘 CV + 两轮热启动，CV −20.8%                                                                                                                                                                                             |
+| 2026-10-16 | [不确定性采样探针验收](model_in_loop/uncertainty_probe_hw_20261016.md)                                                                 | #134 带限约束才是关键                                                                                                                                                                                                          |
+| 2026-10-16 | [GS-refine Zernike 阶数扫描](gs_refine_zernike/gs_refine_zernike_uniformity.md)                                                        | 仿真 8 阶扫描，仅残差单调降                                                                                                                                                                                                    |
+| 2026-10-19 | [相机位置调整后的物理预测模型校正与多形状整形](model_in_loop/model_in_loop_live_20261019.md)                                           | FWHM 47.23→13.75 px，多形状门槛                                                                                                                                                                                               |
+| 2026-10-19 | [CCD 焦后离焦下的 GS 匀化仿真](gs_defocus_sim/gs_defocus_sim_20261019.md)                                                              | 离焦五组因果链，纯仿真                                                                                                                                                                                                         |
+| 2026-10-19 | [GS → Zernike → SPGD 匀化实验计划](gs_refine/gs_refine_zernike_hardware_plan.md)                                                     | H0–H12 硬件计划，P0 硬门                                                                                                                                                                                                      |
+
+其余支撑文档（[GS 金标参照](gs_golden_reference/gs_golden_reference.md)、[GS 物理预测模型标定](gs_refine_fwdmodel/gs_refine_fwdmodel_calibration.md)、
+[在线重标定效率](online_recal_efficiency/online_recal_efficiency.md)、[少参数在线适配](fast_recal_adapter/fast_recal_adapter.md)、[MIL 验证集 K 折](model_in_loop_cv/model_in_loop_cv.md)、
+[仿真指标五波交付](gs_refine/sim_metrics_waves.md)）见总结报告 §8 完整索引。
 
 ## 确认的结论与悬而未决的问题
 
@@ -152,11 +282,15 @@ PNG/PKL/JSON 记录格式，比较 freeform/GS 正方形相位与 Zernike 基线
 `D:\Projects\TIFO\AO-shaping\docs\SLM远程光斑整形.docx` 提出了独立的 Pearson/CV/
 箱外能量项、阶段权重、重复帧噪声校准、归一化前角背景减除、几何注册、梯度尺度平衡、
 自适应扰动、信赖域与回溯接受策略。上述试验覆盖了前两类得分变更与噪声校准。100 像素
-目标仍远非均匯：最佳重放 CV 约 2.46。背景/注册与自适应搜索想法仍需用相同的调试与重放
+目标仍远非均匀：最佳重放 CV 约 2.46。背景/注册与自适应搜索想法仍需用相同的调试与重放
 协议予以孤立测试。该文档的例子是 44×33 矩形使用八阶模式，因此其数值设置不直接适用于
 本 100 像素方形 / n_max=8 实验系统。
 
-
 ![1791968052647](image/README/1791968052647.png)
 
-![1791968216537](image/README/1791968216537.png)
+![1793269054501](image/README/1793269054501.png)![1791968216537](image/README/1791968216537.png)
+
+## 当前实验方案
+
+- 2026-10-28：[多形状 × 三尺度同载波闭环整形（Session A 1200 原生 px）](multishape_scale/multishape_scale_planning_20261028.md)；规划/实验中记录/实验后分析/设备会话/下一轮方案见 `multishape_scale/`。Session A 全部完成，Session B（600）/C（200）未开始；CV 随曝光单调上升并饱和为新增硬约束。
+- 2026-10-22：[相机主动离焦下的物理预测模型调优与可微优化方案](physical_forward_defocus_plan_20261022.md)。保持当前相机位置，先做离焦/转向及几何探测，以未补偿与 SLM 聚焦补偿两分支配对验证，再进入可微整形；本文没有新增实验数据。

@@ -36,9 +36,9 @@ graph TD
     OPT --> SLM
 ```
 
-## 3. 与 spgd-square 的区别
+## 3. 与 slm-pib square 的区别
 
-| 项 | `spgd-square` | `slm-gsnet` |
+| 项 | `slm-pib square` | `slm-gsnet` |
 |------|---------------|-------------|
 | 相位参数化 | `--basis zernike/freeform` | **固定 freeform** |
 | 子命令 | 无 (单命令) | `spgd` / `heuristic` |
@@ -78,11 +78,11 @@ graph TD
 | `--target-side` | 目标方形边长 (px, 0=自动) | 0 |
 | `--target-mean-brightness` | 目标平均亮度 (>0 自动推导边长) | 0 |
 | `--side-factor` | 自动边长倍率 | 1.5 |
-| `--w-uniformity` | 均匀性权重 | 0.4 |
+| `--w-uniformity` | 均匀度权重 | 0.4 |
 | `--w-efficiency` | 能量效率权重 | 0.6 |
 | `--w-aspect` | 宽高比权重 | 0.0 |
 | `--cam-type` | 相机后端 (miicam/daheng/sim) | daheng |
-| `-t, --exposure-time-ms` | CCD 曝光 ms (0=不固定) | 0 |
+| `-t, --exposure-time-ms` | CCD 曝光 ms: `default`=不改曝光 / `auto`=自动选取（旧 `0` 语义）/ 数字=显式 ms（裸 `0` 报错） | `default` |
 | `--cam-id` | CCD 设备 ID | 0 |
 | `--cam-size` | CCD 开窗大小 (像素) | - |
 | `--slm-number` | SLM 设备编号 | 1 |
@@ -116,7 +116,7 @@ python src/ao_shaping/main.py slm-gsnet heuristic --algorithm ga --cam-type sim 
 
 ## 8. 曝光默认值陷阱 (红线)
 
-同 `spgd-square`：**`--exposure-time-ms 0` = "不固定"，大恒驱动钳到 ~0.02 ms**。实验前必须显式传入实测曝光。
+同 `slm-pib square`：`--exposure-time-ms` 的裸 `0` 现在报错 —— `default`（默认）不改设备当前曝光，`auto` 是自动选取（等同旧 `0` 语义，大恒驱动钳到 ~0.02 ms），数字是显式 ms。实验前必须显式传入实测曝光（不要留给 `auto`）。
 
 ## 9. 关键反模式 (红线)
 

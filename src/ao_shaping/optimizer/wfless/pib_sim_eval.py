@@ -9,8 +9,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ao_shaping.optimizer import combined_optimizer as combined_module
 from ao_shaping.optimizer.wfless import pib as pib_module
 from ao_shaping.optimizer import _camera_inject as camera_inject
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_IMAGE,
+    RECORD_VOLTAGES,
+)
 
 
 @dataclass
@@ -215,15 +220,31 @@ class _SimDMRegistry:
     pib.optimize_pib() builds its default DM via get_dm_registry().create("nlight", ...)
     (pib.py:334), so the simulation patch must intercept the registry rather than a
     module-level NlightDM attribute (which no longer exists in pib.py).
+
+    ``combined_optimizer.optimize_pib`` builds its default DM via the filtering
+    factory ``create_dm()`` (#91: ``NLight.__init__`` rejects ``max_voltage`` /
+    ``min_voltage``, so the unfiltered ``create()`` crashed on hardware with
+    ``dm=None``). Unlike the real registry, this stub does NOT drop those two:
+    ``SimDM`` models them as the update-clipping bounds ``V_Min`` / ``V_Max``,
+    and the per-path characterization baselines depend on that — filtering
+    them here would silently change the simulated trajectory checksums.
     """
 
     def create(self, dm_type: str, **kwargs) -> SimDM:
         return SimDM(**kwargs)
 
+    def create_dm(self, dm_type: str, **kwargs) -> SimDM:
+        return SimDM(**kwargs)
+
 
 @contextmanager
-def patched_pib_simulation():
-    """Temporarily replace physical devices/tqdm with deterministic simulation."""
+def patched_sensorless_simulation():
+    """Temporarily replace physical devices/tqdm with deterministic simulation.
+
+    Covers both sensorless optimizers (``wfless.pib`` and ``combined_optimizer``):
+    each binds ``get_dm_registry`` and ``tqdm`` at module level, so each needs
+    its own seam patched even though the camera is shared.
+    """
     # The camera is injected through the shared ``_camera_inject`` global rather
     # than a module-level ``pib.MIICamera`` alias: the alias would have to be
     # bound at import time, which loads the native MiiCam SDK on every
@@ -231,10 +252,16 @@ def patched_pib_simulation():
     original_camera = camera_inject._CAMERA_CLASS_OVERRIDE
     original_get_dm_registry = pib_module.get_dm_registry
     original_tqdm = pib_module.tqdm.tqdm
+    original_combined_registry = combined_module.get_dm_registry
+    original_combined_tqdm = combined_module.tqdm.tqdm
     SimDM.current_voltages = np.zeros(8, dtype=np.float64)
     camera_inject._CAMERA_CLASS_OVERRIDE = SimCamera
     pib_module.get_dm_registry = lambda: _SimDMRegistry()
     pib_module.tqdm.tqdm = lambda *args, **kwargs: original_tqdm(
+        *args, **({"disable": True} | kwargs)
+    )
+    combined_module.get_dm_registry = lambda: _SimDMRegistry()
+    combined_module.tqdm.tqdm = lambda *args, **kwargs: original_combined_tqdm(
         *args, **({"disable": True} | kwargs)
     )
     try:
@@ -243,6 +270,13 @@ def patched_pib_simulation():
         camera_inject._CAMERA_CLASS_OVERRIDE = original_camera
         pib_module.get_dm_registry = original_get_dm_registry
         pib_module.tqdm.tqdm = original_tqdm
+        combined_module.get_dm_registry = original_combined_registry
+        combined_module.tqdm.tqdm = original_combined_tqdm
+
+
+#: Kept for callers that only drive ``wfless.pib``; both optimizers are patched
+#: either way.
+patched_pib_simulation = patched_sensorless_simulation
 
 
 def run_case(name: str, **kwargs):
@@ -271,17 +305,17 @@ def run_case(name: str, **kwargs):
         **kwargs,
     )
     df = recorder.dataframe.copy()
-    df["global_score"] = df["_v"].apply(
+    df["global_score"] = df[RECORD_VOLTAGES].apply(
         lambda voltages: LANDSCAPE.score(np.asarray(voltages))[1]
     )
-    df["local_score"] = df["_v"].apply(
+    df["local_score"] = df[RECORD_VOLTAGES].apply(
         lambda voltages: LANDSCAPE.score(np.asarray(voltages))[2]
     )
     df["epoch_index"] = np.arange(len(df))
     best_iter, (_, best_pib) = recorder.get_best_iter()
     final = recorder.last
     _, global_score, local_score = LANDSCAPE.score(
-        np.asarray(final["_v"], dtype=np.float64)
+        np.asarray(final[RECORD_VOLTAGES], dtype=np.float64)
     )
     summary = {
         "case": name,
@@ -407,12 +441,12 @@ def save_visualizations(
         best_row = _find_stage_row(
             best_history, stage if stage != "best" else "search_accept"
         )
-        axes[0, col].imshow(baseline_row["_img"], cmap="gray")
+        axes[0, col].imshow(baseline_row[RECORD_IMAGE], cmap="gray")
         axes[0, col].set_title(
             f"Baseline {stage}\nPIB={float(baseline_row['pib']):.3f}"
         )
         axes[0, col].axis("off")
-        axes[1, col].imshow(best_row["_img"], cmap="gray")
+        axes[1, col].imshow(best_row[RECORD_IMAGE], cmap="gray")
         axes[1, col].set_title(f"{best_case} {stage}\nPIB={float(best_row['pib']):.3f}")
         axes[1, col].axis("off")
     fig.tight_layout()
@@ -444,7 +478,7 @@ def save_visualizations(
     axes[0, 1].legend()
 
     voltages = np.vstack(
-        best_history["_v"].apply(lambda value: np.asarray(value, dtype=np.float64))
+        best_history[RECORD_VOLTAGES].apply(lambda value: np.asarray(value, dtype=np.float64))
     )
     im = axes[1, 0].imshow(voltages.T, aspect="auto")
     axes[1, 0].set_title("Voltage History")
@@ -493,19 +527,16 @@ def _format_metric_table(summary_df: pd.DataFrame) -> str:
     return "\n".join(rows)
 
 
-def save_report(
-    summary_df: pd.DataFrame,
-    output_dir: str | Path,
-    artifacts: dict[str, Path],
-) -> dict[str, Path]:
-    """Generate Markdown and HTML summary reports for the regression suite."""
-    output_path = Path(output_dir)
-    best_case = summary_df.sort_values("best_pib", ascending=False).iloc[0]
-    baseline = summary_df.loc[summary_df["case"] == "baseline_adamod"].iloc[0]
-    best_final_gain = float(best_case["final_pib"] - baseline["final_pib"])
-    best_best_gain = float(best_case["best_pib"] - baseline["best_pib"])
 
-    summary_table = _format_metric_table(summary_df)
+def _psr_render_markdown(
+    artifacts: dict[str, Path],
+    best_best_gain: float,
+    best_case: pd.Series,
+    best_final_gain: float,
+    summary_df: pd.DataFrame,
+    summary_table: str,
+) -> str:
+    """Render the Markdown regression report."""
     markdown = f"""# PIB Hybrid Search Regression Report
 
 ## Overview
@@ -538,9 +569,19 @@ def save_report(
 - Summary CSV: `{artifacts["summary_csv"].name}`
 - Summary report HTML: `report.html`
 """
-    markdown_path = output_path / "report.md"
-    markdown_path.write_text(markdown, encoding="utf-8")
+    return markdown
 
+
+
+
+def _psr_render_html(
+    artifacts: dict[str, Path],
+    best_best_gain: float,
+    best_case: pd.Series,
+    best_final_gain: float,
+    summary_df: pd.DataFrame,
+) -> str:
+    """Render the HTML regression report."""
     rows_html = []
     for _, row in summary_df.iterrows():
         rows_html.append(
@@ -666,6 +707,41 @@ def save_report(
 </body>
 </html>
 """
+    return html_report
+
+
+
+def save_report(
+    summary_df: pd.DataFrame,
+    output_dir: str | Path,
+    artifacts: dict[str, Path],
+) -> dict[str, Path]:
+    """Generate Markdown and HTML summary reports for the regression suite."""
+    output_path = Path(output_dir)
+    best_case = summary_df.sort_values("best_pib", ascending=False).iloc[0]
+    baseline = summary_df.loc[summary_df["case"] == "baseline_adamod"].iloc[0]
+    best_final_gain = float(best_case["final_pib"] - baseline["final_pib"])
+    best_best_gain = float(best_case["best_pib"] - baseline["best_pib"])
+
+    summary_table = _format_metric_table(summary_df)
+    markdown = _psr_render_markdown(
+        artifacts=artifacts,
+        best_best_gain=best_best_gain,
+        best_case=best_case,
+        best_final_gain=best_final_gain,
+        summary_df=summary_df,
+        summary_table=summary_table,
+    )
+    markdown_path = output_path / "report.md"
+    markdown_path.write_text(markdown, encoding="utf-8")
+
+    html_report = _psr_render_html(
+        artifacts=artifacts,
+        best_best_gain=best_best_gain,
+        best_case=best_case,
+        best_final_gain=best_final_gain,
+        summary_df=summary_df,
+    )
     html_path = output_path / "report.html"
     html_path.write_text(html_report, encoding="utf-8")
     return {"report_md": markdown_path, "report_html": html_path}

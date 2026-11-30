@@ -40,6 +40,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import sys
 import time
@@ -55,21 +56,13 @@ import torch
 
 from ml.hwdataset import MaterialiserConfig, build_hw_index
 from ml.hwdataset.zernike_dataset import ZERNIKE_COEFF_SOURCES, ZernikeCoeffDataset
+from ml.zernike.eval_stats import ridge
 from ml.zernike.metrics import constant_baseline_metrics
-from ml.zernike.eval_stats import cohens_dz, min_attainable_pvalue, sign_flip_pvalue
+from ml.zernike.eval_stats import cohens_dz, folds_of, min_attainable_pvalue, sign_flip_pvalue
 
 FAMILY = "slm_zernike_shaping"
 MODES = ("none", "gain", "affine")
 K = 4
-
-
-def folds_of(records):
-    groups: dict[str, list[int]] = {}
-    for position, record in enumerate(records):
-        groups.setdefault(str(record.path), []).append(position)
-    keys = sorted(groups)
-    return [(i, [p for kk, ps in groups.items() if kk != k for p in ps], groups[k])
-            for i, k in enumerate(keys)]
 
 
 def load(dataset, positions):
@@ -103,14 +96,6 @@ def apply_mode(frames: np.ndarray, a: np.ndarray, b: np.ndarray, mode: str) -> n
     return (frames - b[:, None]) / np.maximum(a, 1e-6)[:, None]
 
 
-def ridge(x, z, alpha=1.0):
-    xm, zm = x.mean(0, keepdims=True), z.mean(0, keepdims=True)
-    xc, zc = x - xm, z - zm
-    g = xc @ xc.T
-    g.flat[:: g.shape[0] + 1] += alpha
-    return xc.T @ np.linalg.solve(g, zc), xm, zm
-
-
 def score(pred, truth):
     t = torch.from_numpy(np.ascontiguousarray(truth, dtype=np.float32)).reshape(-1, 1, 64, 64)
     p = torch.from_numpy(np.ascontiguousarray(pred, dtype=np.float32)).reshape(-1, 1, 64, 64)
@@ -129,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
         index, config=MaterialiserConfig(grid=64, image_mode="peak"), use_cache=True)
 
     rows = []
-    for fold_i, train_pos, val_pos in folds_of(records):
+    for fold_i, _, train_pos, val_pos in folds_of(records):
         x_tr, y_tr_raw = load(dataset, train_pos)
         x_va, y_va_raw = load(dataset, val_pos)
         row = {"fold": fold_i}
@@ -158,15 +143,15 @@ def main(argv: list[str] | None = None) -> int:
             row[f"r2_const_{mode}"] = score(
                 np.repeat(y_mean, len(y_va), axis=0), y_va)["r2_const"]
         rows.append(row)
-        print("fold %2d  gain spread(sd/mean)=%.3f | ridge skill  " % (fold_i, row["gain_spread"])
+        logger.info("fold %2d  gain spread(sd/mean)=%.3f | ridge skill  " % (fold_i, row["gain_spread"])
               + "  ".join("%s=%+.4f" % (m, row[f"ridge_skill_{m}"]) for m in MODES)
               + "  | knn " + "  ".join("%s=%+.4f" % (m, row[f"knn_skill_{m}"]) for m in MODES),
-              flush=True)
+)
 
-    print("\n=== does removing a per-frame gain/offset help? ===")
+    logger.info("\n=== does removing a per-frame gain/offset help? ===")
     out = {"rows": rows, "seconds": round(time.perf_counter() - started, 1)}
     for arm in ("ridge", "knn"):
-        print("  %s arm:" % arm)
+        logger.info("  %s arm:" % arm)
         base_key = f"{arm}_skill_none"
         for mode in MODES:
             vals = [r[f"{arm}_skill_{mode}"] for r in rows]
@@ -176,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
                 extra = ("  paired vs none: mean=%+.4f p=%.4f (min %.4f) dz=%+.2f"
                          % (np.mean(diffs), sign_flip_pvalue(diffs),
                             min_attainable_pvalue(len(diffs)), cohens_dz(diffs)))
-            print("    %-7s mean skill = %+.4f%s" % (mode, np.mean(vals), extra))
+            logger.info("    %-7s mean skill = %+.4f%s" % (mode, np.mean(vals), extra))
             out[f"{arm}_{mode}_mean_skill"] = float(np.mean(vals))
     best = max(MODES, key=lambda m: out[f"ridge_{m}_mean_skill"])
     out["best_mode"] = best
@@ -199,10 +184,10 @@ def main(argv: list[str] | None = None) -> int:
         verdict = "per-frame gain/offset removal helps and crosses zero"
     out["paired_p_best_vs_none"] = float(paired_p)
     out["verdict"] = verdict
-    print("\nbest mode:", best, " (paired p vs none = %.4f)" % paired_p)
-    print("VERDICT:", verdict)
+    logger.info(f"\nbest mode: {best} (paired p vs none = {paired_p:.4f})")
+    logger.info(f"VERDICT: {verdict}")
     Path(args.out).write_text(json.dumps(out, indent=2), encoding="utf-8")
-    print("wrote", args.out)
+    logger.info(f"wrote {args.out}")
     return 0
 
 

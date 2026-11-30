@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import ctypes
 import threading
 import time
 from pathlib import Path
@@ -16,7 +15,7 @@ import numpy as np
 import streamlit as st
 from loguru import logger
 
-from ao_shaping.drivers.slm.santec import Santec
+from ao_shaping.drivers.slm.santec import Santec, describe_santec_error
 from ao_shaping.gui.slm.bench_settings import (
     DEFAULT_CAMERA_PIXEL_UM,
     KNOWN_CAMERA_PIXEL_UM,
@@ -26,6 +25,7 @@ from ao_shaping.gui.slm.bench_settings import (
     render_bench_settings,
     widget_default,
 )
+from ao_shaping.gui.slm.slm_registry import MAX_SLMS, chain_role_caption as _chain_role_caption, connected_slm_numbers
 from ao_shaping.gui.utils.phase_overlay import (
     OverlaidSantec,
     apply_overlays_to_handle,
@@ -38,15 +38,24 @@ from ao_shaping.gui.slm.pattern_controls import (
     generate_phase_gray,
     refresh_phase_preview,
 )
+from ao_shaping.gui.slm.ccd_live import render_ccd_live
+from ao_shaping.gui.slm.diagnostics_tab import render_diagnostics_tab
+from ao_shaping.gui.slm.helper_tab import render_pattern_helper_tab
 from ao_shaping.gui.slm.shaping_controls import render_closed_loop_shaping
 from ao_shaping.utils.wavefront.pattern_helper import PatternHelper
 
 # Timeout (s) for probing a single SLM during device discovery.  The Santec SDK
 # has historically hung on SLM_Ctrl_ReadSD after rapid open/close cycles, so the
 # probe runs in a daemon thread and is abandoned after this interval.
-SLM_PROBE_TIMEOUT_S = 3.0
+from ao_shaping.drivers.slm.santec.probe import (
+    probe_slm,
+)
 
-# 像元间距的探测与告警已搬到「本次实验光路」区块（bench_settings）—— 那是一次
+# 「未连接」不是一句话的全部。空状态要说清下一步点哪: 这里统一指向侧栏
+# 「SLM 设备」表格里那一列的「连接」按钮 —— 换了措辞也不会各自漂移。
+CONNECT_HINT = "在左侧「SLM 设备」表格里点「连接」"
+
+# 像元间距的探测与告警已搬到「CCD参数设置」区块（bench_settings）—— 那是一次
 # 实验内固定的量，不该和「刷新相机状态」这种一次性诊断按钮混在一起。下面三个名字
 # 是为旧 import 路径保留的再导出。
 _DETECT_CAMERA_PIXEL_UM = detect_camera_pixel_um
@@ -69,23 +78,23 @@ def _scan_camera_status() -> list[dict]:
     (another process already holds the handle); in that case a tip is shown
     to the user rather than offering a force-close button.
     """
-    try:
-        import gxipy as gx  # type: ignore[import-untyped]
-    except (ImportError, OSError) as e:
-        logger.debug(f"Daheng SDK 不可用: {e}")
-        st.warning("Daheng SDK 未安装，无法扫描相机状态")
-        return []
+    from ao_shaping.drivers.ccd.daheng import discovery
 
     result: list[dict] = []
-    try:
-        device_manager = gx.DeviceManager()
-        dev_count, dev_info_list = device_manager.update_device_list()
-    except Exception as e:
-        logger.debug(f"Daheng 相机枚举失败: {e}")
+    # policy: 枚举统一走 discovery 漏斗 (官方 SDK update_device_list, 不 ping 固定 IP)。
+    found = discovery.enumerate_devices()
+    if not found.sdk_ready:
+        logger.debug(f"Daheng SDK 不可用: {found.error}")
+        st.warning("Daheng SDK 未安装，无法扫描相机状态")
         return result
-
-    if not dev_count or not dev_info_list:
+    if found.error:
+        logger.debug(f"Daheng 相机枚举失败: {found.error}")
+    if not found.online:
         return result
+    device_manager = discovery.device_manager()
+    if device_manager is None:
+        return result
+    dev_info_list = found.devices
 
     for idx, dev_info in enumerate(dev_info_list):
         sn = dev_info.get("sn")
@@ -95,7 +104,7 @@ def _scan_camera_status() -> list[dict]:
             if cam is not None:
                 cam.close_device()
             entry["status"] = "可用"
-        except Exception as e:
+        except Exception as e:  # policy: this reads the vendor message, not a typed error: already-open-in-another-session (Access denied / REPEAT_OPENED) is a normal state that must be shown as in use, not as a failure
             msg = str(e)
             if (
                 "Access denied" in msg
@@ -135,7 +144,8 @@ def _scan_camera_status() -> list[dict]:
 
 
 def _initialize_slm_state() -> None:
-    for slm_num in (1, 2):
+    # 初始化针对**可能**连接的槽位, 不是已连接的: 连接发生在扫描之后。
+    for slm_num in range(1, MAX_SLMS + 1):
         prefix = f"slm{slm_num}"
         if prefix not in st.session_state:
             st.session_state[prefix] = None
@@ -199,69 +209,15 @@ def _stop_toggle(slm_num: int) -> None:
 
 
 def _probe_slm(slm_num: int) -> dict | None:
-    """Probe a single SLM by number; return device dict or None.
+    """Thin delegate to :func:`ao_shaping.drivers.slm.santec.probe.probe_slm`.
 
-    Returns ``None`` when no device is attached to ``slm_num``.  When a device
-    is attached but already open (by this or another instance) the returned
-    dict carries ``in_use=True`` / ``status="使用中"`` so the UI can show it
-    without attempting a second ``SLM_Ctrl_Open``.
-
-    Runs in a daemon thread with a timeout so a hung SDK call cannot block
-    the Streamlit server (the Santec SDK has historically hung on
-    ``SLM_Ctrl_ReadSD`` after rapid open/close cycles).
+    Kept under the historical name so existing call sites and monkeypatches
+    that replace ``multi_slm_controller._probe_slm`` keep working.
     """
-    import ao_shaping.drivers.slm.santec._slm_win as slm_sdk
-
-    result: list[dict | None] = [None]
-
-    def worker() -> None:
-        try:
-            ret = slm_sdk.SLM_Ctrl_Open(slm_num)
-            if ret == 0:
-                # Device is free — read its serial then release it.
-                device_id = ctypes.create_string_buffer(256)
-                ret2 = slm_sdk.SLM_Ctrl_ReadSD(slm_num, device_id)
-                serial = device_id.value.decode("utf-8").strip() if ret2 == 0 else None
-                result[0] = {
-                    "slm_number": slm_num,
-                    "serial": serial,
-                    "connected": False,
-                    "in_use": False,
-                    "status": "未连接",
-                }
-            elif ret > 0:
-                # Positive return codes (SLM_NG=1, SLM_IS_BUSY=2, …) mean the
-                # SDK recognised a device at this index but could not open it
-                # — almost always because another instance already holds it.
-                # Negative codes (SLM_NOT_OPEN_USB=-200,
-                # FT_DEVICE_NOT_FOUND=-10002, …) mean no device is attached.
-                logger.debug(f"SLM #{slm_num} 已被占用 (返回码 {ret})")
-                result[0] = {
-                    "slm_number": slm_num,
-                    "serial": None,
-                    "connected": False,
-                    "in_use": True,
-                    "status": "使用中",
-                }
-            else:
-                logger.debug(f"SLM #{slm_num} 无设备 (返回码 {ret})")
-        except Exception:
-            logger.debug(f"扫描 SLM #{slm_num} 时发生异常", exc_info=True)
-        finally:
-            try:
-                slm_sdk.SLM_Ctrl_Close(slm_num)
-            except Exception:
-                pass
-
-    t = threading.Thread(target=worker, daemon=True)
-    t.start()
-    t.join(timeout=SLM_PROBE_TIMEOUT_S)
-    if t.is_alive():
-        logger.warning(f"SLM #{slm_num} 扫描超时 ({SLM_PROBE_TIMEOUT_S}s)，跳过")
-    return result[0]
+    return probe_slm(slm_num)
 
 
-def _scan_available_slms(max_slms: int = 8) -> list[dict]:
+def _scan_available_slms(max_slms: int = MAX_SLMS) -> list[dict]:
     """Scan for available SLM devices without disrupting existing connections."""
     available: list[dict] = []
     for slm_num in range(1, max_slms + 1):
@@ -360,8 +316,12 @@ def render_phase_preview(slm_num: int) -> None:
 
     slm = st.session_state.get(f"slm{slm_num}")
     if slm is not None:
-        max_gray = int(getattr(slm, "_max_gray", None) or Santec.MAX_GRAYSCALE_VALUE)
-        st.caption(f"2π 灰度值: {max_gray} | {colormap}（0→黑蓝, π→青, 2π→黑蓝，循环）")
+        max_gray = Santec.encoding_max_grayscale()
+        device_2pi = int(getattr(slm, "_max_gray", None) or max_gray)
+        st.caption(
+            f"编码 2π 灰度: {max_gray}（设备物理 2π={device_2pi}） | {colormap}"
+            "（0→黑蓝, π→青, 2π→黑蓝，循环）"
+        )
 
 
 def _reset_context_widgets(slm_num: int) -> None:
@@ -426,7 +386,6 @@ def _build_control(pattern_type: str, slm_num: int) -> PatternControl:
         panel_res = getattr(slm, "Panel_Res", (1920, 1200))
         width, height = int(panel_res[0]), int(panel_res[1])
         bits = int(getattr(slm, "Gray_Scale_bits", 10))
-        raw_max_gray = getattr(slm, "_max_gray", None)
         kwargs: dict[str, Any] = dict(
             slm_id=slm_num,
             wavelength=float(getattr(slm, "wavelength", None) or 1064.0),
@@ -436,8 +395,10 @@ def _build_control(pattern_type: str, slm_num: int) -> PatternControl:
             bits=bits,
             helper=_get_slm_helper(slm_num, width, height, bits),
         )
-        if isinstance(raw_max_gray, int):
-            kwargs["max_gray"] = int(raw_max_gray)
+        # ``max_gray`` 编码标度不取设备的 ``_max_gray`` (物理 2π, 实测 993):
+        # 发送/预览/保存一律按配置 ``[slm] two_pi_grayscale`` (缺省 1023),
+        # 与驱动 ``create_phase_from_array`` 的默认值保持一致。
+        kwargs["max_gray"] = Santec.encoding_max_grayscale()
     else:
         width = int(st.session_state.get(f"{prefix}_width", 1920))
         height = int(st.session_state.get(f"{prefix}_height", 1200))
@@ -498,37 +459,43 @@ def main():
     with st.sidebar:
         render_slm_sidebar()
 
-    connected_slms = [
-        slm_num
-        for slm_num in (1, 2)
-        if st.session_state.get(f"slm{slm_num}_connected")
-        and st.session_state.get(f"slm{slm_num}") is not None
-    ]
+    connected_slms = connected_slm_numbers()
 
     count = len(connected_slms)
     if count == 0:
         st.title("SLM200 控制器")
-        st.info("请在左侧连接至少一个 SLM")
+        st.info(f"尚未连接 SLM —— {CONNECT_HINT}, 连上后这里出现相位控制。")
         return
 
-    st.title(f"{'双' if count == 2 else '单'}SLM200 控制器")
+    _layout_titles = {1: "单SLM200 控制器", 2: "双SLM200 控制器"}
+    st.title(_layout_titles.get(count, f"{count} 台 SLM200 控制器"))
 
-    if count == 1:
-        slm_num = connected_slms[0]
-        st.header(f"SLM {slm_num} 相位控制")
-        display_slm_status(slm_num)
-        render_phase_control(slm_num)
-        render_phase_preview(slm_num)
-        with st.expander("闭环整形", expanded=False):
-            render_closed_loop_shaping(slm_num)
-    else:
-        for slm_num in (1, 2):
+    # 主区分 tab: 每台已连接 SLM 各一个「相位控制」(沿用既有管线) 与一个
+    # 「PatternHelper」(直接暴露底层生成 API), 再加一个共用「实时 CCD 画面」。
+    # 空状态 (count == 0) 已在上方 early-return, 这里只管已连接的情形。
+    tab_labels: list[str] = []
+    for slm_num in connected_slms:
+        tab_labels.append(f"SLM {slm_num} 相位控制")
+        tab_labels.append(f"SLM {slm_num} PatternHelper")
+    tab_labels.append("实时 CCD 画面")
+    tab_labels.append("设备诊断")
+
+    tabs = st.tabs(tab_labels)
+    tab_iter = iter(tabs)
+    for slm_num in connected_slms:
+        with next(tab_iter):
             st.header(f"SLM {slm_num} 相位控制")
             display_slm_status(slm_num)
             render_phase_control(slm_num)
             render_phase_preview(slm_num)
             with st.expander("闭环整形", expanded=False):
                 render_closed_loop_shaping(slm_num)
+        with next(tab_iter):
+            render_pattern_helper_tab(slm_num)
+    with next(tab_iter):
+        render_ccd_live()
+    with next(tab_iter):
+        render_diagnostics_tab()
 
 
 def _safe_set_state(key: str, value: Any) -> None:
@@ -545,7 +512,7 @@ def _safe_set_state(key: str, value: Any) -> None:
     """
     try:
         st.session_state[key] = value
-    except Exception:
+    except Exception:  # policy: session_state access can fail outside a script run (background thread, shutdown); letting the caller continue without the value is this helper's whole purpose
         pass
 
 
@@ -594,9 +561,7 @@ def _sync_slm_session_state(slm_num: int, slm: Any) -> None:
     # 这个 key 被图案生成器当**采样间距**用（见 _build_slm_pattern 的
     # pixel_pitch_um），所以必须同步 Pitch_um 而不是有效口径 Pixel_Size_um
     # ——两者相差 0.2 μm，见 slm200_constants 注释。
-    _safe_set_state(
-        f"{prefix}_pixel_pitch_um", float(getattr(slm, "Pitch_um", 8.0))
-    )
+    _safe_set_state(f"{prefix}_pixel_pitch_um", float(getattr(slm, "Pitch_um", 8.0)))
     _safe_set_state(f"{prefix}_bits", int(getattr(slm, "Gray_Scale_bits", 10)))
     _safe_set_state(f"{prefix}_use_120hz", bool(slm._use_120hz))
 
@@ -638,8 +603,8 @@ def connect_slm(slm_num: int):
             # Only try to close if the device thinks it's open
             if getattr(old_slm, "is_open", False):
                 old_slm.close()
-        except Exception:
-            pass  # Ignore errors when cleaning up stale state
+        except Exception:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
+            pass  # policy: a stale handle that refuses to close is expected after a crash or a re-run; session state is reset regardless so the new connect starts clean
         # Always reset state in session
         st.session_state[prefix] = None
         st.session_state[f"{prefix}_connected"] = False
@@ -660,10 +625,12 @@ def connect_slm(slm_num: int):
 
         _refresh_device_list()
         st.rerun()
-    except Exception as e:
+    except Exception as e:  # policy: open failure is the expected not-connected path, so state is cleared and the operator sees the vendor's own diagnosis instead of a traceback
         st.session_state[prefix] = None
         st.session_state[f"{prefix}_connected"] = False
-        st.error(f"SLM {slm_num} 连接失败: {e}")
+        # 只报原始错误码对操作员没有指导意义 (例如 -10003 只是「USB设备已打开」),
+        # 故用驱动层的可执行提示替换: 说明占用/断链的原因并给出下一步动作。
+        st.error(f"SLM {slm_num} 连接失败。\n\n{describe_santec_error(e)}")
         logger.exception(f"Failed to connect SLM {slm_num}: {e}")
 
 
@@ -678,7 +645,7 @@ def disconnect_slm(slm_num: int):
     try:
         if slm is not None and getattr(slm, "is_open", False):
             slm.close()
-    except Exception as e:
+    except Exception as e:  # policy: the finally block must still stop the toggle and clear the slots when close fails, or a controller that refuses to close leaves the panel driving a device it believes is gone
         st.error(f"SLM {slm_num} 断开失败: {e}")
         logger.exception(f"Failed to disconnect SLM {slm_num}: {e}")
     finally:
@@ -718,7 +685,7 @@ def set_wavelength(slm_num: int):
             st.success(f"SLM {slm_num} 波长设置为 {wavelength} nm")
             refresh_phase_preview(slm_num)
             _reset_context_widgets(slm_num)
-    except Exception as e:
+    except Exception as e:  # policy: the value reaches the device, so a rejection must be reported with the device message or the panel advertises a wavelength the LCOS is not using
         st.error(f"设置波长失败: {e}")
         logger.exception(f"Failed to set wavelength for SLM {slm_num}: {e}")
 
@@ -758,7 +725,7 @@ def set_shift(slm_num: int):
             else:
                 st.success(f"SLM {slm_num} 平移参数已更新: shift_x={sx}, shift_y={sy}")
                 st.info("当前没有缓存的相位可自动下发；请先生成或捕获一个相位图案。")
-    except Exception as e:
+    except Exception as e:  # policy: the periodic toggle is stopped first so a failed shift cannot leave the display swapping between the old and the shifted phase
         st.error(f"应用平移失败: {e}")
         logger.exception(f"Failed to set shift for SLM {slm_num}: {e}")
 
@@ -787,7 +754,7 @@ def set_video_mode(slm_num: int, mode_label: str):
             st.session_state[video_mode_key] = mode_label
             st.success(f"SLM {slm_num} 模式设置为 {mode_label}")
             refresh_phase_preview(slm_num)
-    except Exception as e:
+    except Exception as e:  # policy: surfaced and never retried automatically: an unresponsive controller can hang this process (documented DVI-mode failure) and only a power cycle recovers it
         st.error(f"设置模式失败: {e}")
         logger.exception(f"Failed to set video mode for SLM {slm_num}: {e}")
 
@@ -846,42 +813,7 @@ def display_slm_status(slm_num: int):
             st.write("**下一个内存槽**:")
             st.caption(str(st.session_state[next_memory_key]))
     else:
-        st.warning("未连接")
-
-
-def render_auto_calibrate_entry(slm_num: int) -> None:
-    """Per-SLM 「一键光路标定」：一次跑完定位 → 曝光 → 半径 → 几何。
-
-    这是**整链**入口，与 bench_settings D/E 组里的逐步控件并存而不重复：
-    D/E 供手工分步排查（只测半径、只重标几何），这里供「换完光路按一次」。
-
-    四步的顺序不可换 —— 半径要减本会话的中心，几何要瞄准本会话的中心，
-    曝光要被后两步复用 —— 所以编排集中在这里，不散落到各控件。
-    半径与曝光都由 ``calibrate_session`` 同一入口实测，GUI 不另写一份。
-    """
-    from ao_shaping.gui.slm import bench_settings
-
-    prefix = f"slm{slm_num}"
-    if bench_settings.bench_busy():
-        return
-
-    summary = bench_settings.bench_summary_lines(prefix)
-    with st.expander(f"SLM {slm_num} · 一键光路标定", expanded=False):
-        if summary:
-            for line in summary:
-                st.caption(line)
-        else:
-            st.caption(bench_settings.uncalibrated_note(prefix))
-        if st.button(
-            f"一键标定 SLM {slm_num} 光路",
-            key=f"{prefix}_auto_calibrate_all_btn",
-            type="primary",
-            use_container_width=True,
-            help="全板入射定位 → 曝光探测 → 照明半径边界扫描 → sweep 几何。"
-            "约 3–8 分钟（半径扫描占大头）；期间本机不要触碰设备。",
-        ):
-            bench_settings.run_session_calibration(prefix, slm_num)
-            st.rerun()
+        st.warning(f"未连接 —— {CONNECT_HINT}")
 
 
 def render_slm_sidebar():
@@ -890,7 +822,9 @@ def render_slm_sidebar():
 
     available = st.session_state.get("available_slms", [])
     if not available:
-        st.caption("未发现可用设备")
+        # 空状态要说清下一步: 列表为空时下方那个「刷新设备列表」才是动作,
+        # 只写「未发现可用设备」会让人以为是设备坏了。
+        st.caption("未发现可用设备 —— 检查 USB 与电源后点下方「刷新设备列表」")
 
     col_h1, col_h2, col_h3, col_h4 = st.columns([1, 2, 1, 1])
     with col_h1:
@@ -943,6 +877,7 @@ def render_slm_sidebar():
             elif in_use:
                 st.markdown("已被占用")
             else:
+                # 侧栏这一屏的唯一主要按钮: 没有连接, 后面的任何操作都没有对象。
                 if st.button("连接", key=f"{prefix}_connect_table", type="primary"):
                     connect_slm(slm_num)
 
@@ -979,85 +914,314 @@ def render_slm_sidebar():
 
     st.markdown("")
 
-    st.markdown('')
-
-    # 「本次实验光路」区块：相机类型/ID、像元间距（+ 探测 + 自动探测告警）、
+    # 「CCD参数设置」区块：相机类型/ID、像元间距（+ 探测 + 自动探测告警）、
     # 会话曝光（+ 探测）、读出窗口、去零级载波，以及每台已连接 SLM 的面板几何、
     # 照明半径（+ 探测）与标定按钮。
     # 像元间距的 widget key 仍是 camera_pixel_um（不新建同 key widget），
     # 整个区块只在这里实例化一次 —— 主区的整形参数区不再重复它。
+    # 标定入口也只有这一处：光路摘要卡 + 「标定 SLM N 光路」按钮同在一个折叠块里
+    # （2026-10-24 删掉原先独立的「一键光路标定」块 —— 它调的是同一个
+    # run_session_calibration，纯重复入口）。
     render_bench_settings()
 
-    # 自动标定链路的唯一驱动点放在这里（而不是散在 bench_settings 的
-    # D/E 两块里），因为「这台 SLM 现在能不能直接整形」是设备级问题：
-    # 入射定位 → 曝光 → 照明半径 → sweep 几何 四步的顺序不能换，任一步失败
-    # 都不该继续。bench_settings 负责每一步的控件与三态回填，这里负责编排。
-    connected = [
-        slm_num
-        for slm_num in (1, 2)
-        if st.session_state.get(f"slm{slm_num}_connected")
-        and st.session_state.get(f"slm{slm_num}") is not None
-    ]
-    for slm_num in connected:
-        render_auto_calibrate_entry(slm_num)
-
-    for slm_num in (1, 2):
-        prefix = f"slm{slm_num}"
-        if (
-            st.session_state.get(f"{prefix}_connected")
-            and st.session_state.get(prefix) is not None
-        ):
-            _render_slm_settings(slm_num)
+    for slm_num in connected_slm_numbers():
+        _render_slm_settings(slm_num)
 
 
-@st.fragment()
-def _render_grayscale_config(slm_num: int, prefix: str, slm_obj: Santec) -> None:
-    """灰度设置区块（fragment 局部刷新，无 run_every 定时器）。
+def _slm_resolution_label(width: int, height: int) -> str:
+    """The resolution line of the device-info block."""
+    return f"分辨率: {width}×{height}"
 
-    两个按钮处理器在更新 _max_gray 后触发整页 rerun（st.rerun(scope="app")），
-    使主区域的控制组件从新的 _max_gray 重新初始化（仅 fragment 级 rerun 会让
-    flat_gray 滑块保持旧值）；本区块在同一次全页 rerun 中随之重渲染, caption
-    立即显示最新 _max_gray。不设 run_every: 定时器会在设备断开（本区块不再被
-    调用）后持续请求已被剪枝的旧 fragment ID, 触发
-    "The fragment with id ... does not exist anymore" 反复警告。
+
+def _slm_pitch_label(pixel_pitch_um: float, size_um: float | None) -> str:
+    """The pixel-pitch line, with the clear aperture appended when reported.
+
+    7.8 = 有效口径 / 8.0 = 间距, 两个不同的物理量, 并排显示避免混淆
     """
-    st.caption("灰度设置")
-    max_gray = int(getattr(slm_obj, "_max_gray", Santec.MAX_GRAYSCALE_VALUE))
-    max_gray_abs = int(Santec.MAX_GRAYSCALE_VALUE)
-    st.caption(f"最大灰度值 (2π对应): **{max_gray}** / {max_gray_abs}")
-    new_max_gray = st.number_input(
-        "2π 灰度值",
-        min_value=1,
-        max_value=max_gray_abs,
-        step=1,
-        value=max_gray,
-        key=f"{prefix}_max_gray",
-    )
-    if st.button("应用灰度设置", key=f"{prefix}_apply_gray_btn", type="secondary"):
-        try:
-            slm_obj._max_gray = int(new_max_gray)
-            refresh_phase_preview(slm_num)
-            _reset_context_widgets(slm_num)
-            st.rerun(scope="app")
-        except Exception as e:
-            st.error(f"更新灰度设置失败: {e}")
+    label = f"像素间距: {pixel_pitch_um} μm"
+    if size_um is not None:
+        label += f" · 有效口径: {size_um} μm"
+    return label
 
-    if st.button("获取当前2π灰度", key=f"{prefix}_read_max_gray_btn", type="secondary"):
-        try:
-            _wl, current_max_gray = slm_obj.get_wavelength_info()
-            slm_obj._max_gray = int(current_max_gray)
+
+def _slm_serial_label(slm_obj: Santec) -> str:
+    """The serial-number line, showing a dash when the driver reports none."""
+    sn_display = slm_obj._serial_number
+    return f"SLM序列号: {sn_display if sn_display else '-'}"
+
+
+def _render_slm_wavelength_mismatch(slm_num: int, prefix: str, slm_obj: Santec) -> None:
+    """Warn when the sidebar wavelength differs from the device's own value."""
+    if slm_obj is None or slm_obj.wavelength is None:
+        return
+    widget_wl = st.session_state.get(f"{prefix}_wavelength")
+    if widget_wl is None or widget_wl == int(slm_obj.wavelength):
+        return
+    col_wl1, col_wl2 = st.columns([4, 1])
+    with col_wl1:
+        st.warning(f"波长: 设定值 {widget_wl} nm ≠ 设备值 {int(slm_obj.wavelength)} nm")
+    with col_wl2:
+        # 「同步」是告警行里的一次纠正, 不是这一屏的主要动作: 侧栏这一屏的
+        # 唯一主要按钮是表格里的「连接」（没有连接就没有波长可同步）。
+        if st.button("同步", key=f"{prefix}_sync_wl_btn", type="secondary"):
+            st.session_state[f"{prefix}_wavelength"] = int(slm_obj.wavelength)
+            st.rerun()
+
+
+def _render_slm_config_status(slm_num: int, prefix: str, slm_obj: Santec) -> None:
+    """Show the matched configuration file and offer to reload it."""
+    config_info = st.session_state.get(f"{prefix}_wavelength_mismatch")
+    if not config_info or slm_obj is None:
+        return
+    st.caption(f"序列号: {config_info['serial']}")
+    loaded_cfg = st.session_state.get(f"{prefix}_loaded_config", {})
+    if loaded_cfg:
+        st.caption("已加载配置文件:")
+        st.json(loaded_cfg)
+    else:
+        st.caption("未找到匹配的配置文件（使用设备默认值）")
+    if st.button("刷新配置", key=f"{prefix}_refresh_config_btn", type="secondary"):
+        fresh = slm_obj.load_config() if slm_obj._serial_number else {}
+        st.session_state[f"{prefix}_loaded_config"] = fresh
+        st.rerun()
+
+
+def _render_slm_device_section(slm_num: int, prefix: str, slm_obj: Santec) -> None:
+    """Device info, wavelength, video mode, pattern shift and config status."""
+    role_caption = _chain_role_caption(slm_num)
+    if role_caption:
+        st.caption(role_caption)
+    st.markdown("**设备信息**")
+    col_info1, col_info2 = st.columns(2)
+    with col_info1:
+        st.write(
+            _slm_resolution_label(
+                st.session_state[f"{prefix}_width"],
+                st.session_state[f"{prefix}_height"],
+            )
+        )
+        pitch_um = st.session_state[f"{prefix}_pixel_pitch_um"]
+        st.write(_slm_pitch_label(pitch_um, getattr(slm_obj, "Pixel_Size_um", None)))
+    with col_info2:
+        st.write(f"Bit数: {st.session_state[f'{prefix}_bits']}")
+        st.write(_slm_serial_label(slm_obj))
+        st.write(f"SLM编号: {slm_obj.slm_number}")
+
+    st.markdown("")
+
+    st.number_input(
+        "波长 (nm)",
+        min_value=450,
+        max_value=1600,
+        step=1,
+        key=f"{prefix}_wavelength",
+    )
+    _render_slm_wavelength_mismatch(slm_num, prefix, slm_obj)
+    if st.button("设置波长", key=f"{prefix}_set_wl_btn", type="secondary"):
+        set_wavelength(slm_num)
+
+    # DVI 模式已知挂起 (video_mode=1 open() 可挂 120s/300s, 且挂起后 memory 模式
+    # 也挂直到物理断电) —— 强制仅内存模式, 不提供 DVI 选项。
+    st.selectbox(
+        "视频模式",
+        options=["内存模式"],
+        key=f"{prefix}_video_mode",
+        disabled=True,
+    )
+    st.caption("仅内存模式可用: DVI 模式 open() 已知挂起 (需物理断电恢复), 已禁用")
+    if st.button("设置模式", key=f"{prefix}_set_mode_btn", type="secondary"):
+        set_video_mode(slm_num, st.session_state[f"{prefix}_video_mode"])
+
+    st.markdown("**Pattern Shift (像素)**")
+    col_shift1, col_shift2 = st.columns(2)
+    with col_shift1:
+        st.number_input(
+            "Shift X",
+            min_value=-500,
+            max_value=500,
+            step=1,
+            key=f"{prefix}_shift_x",
+        )
+    with col_shift2:
+        st.number_input(
+            "Shift Y",
+            min_value=-500,
+            max_value=500,
+            step=1,
+            key=f"{prefix}_shift_y",
+        )
+    if st.button("应用平移", key=f"{prefix}_apply_shift_btn", type="secondary"):
+        set_shift(slm_num)
+
+    _render_slm_config_status(slm_num, prefix, slm_obj)
+
+
+def _write_upload_to_temp_csv(uploaded_correction: Any) -> str:
+    """Persist an uploaded file as a temporary CSV and return its path."""
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".csv") as tmp:
+        tmp.write(uploaded_correction.getbuffer())
+        tmp_path = tmp.name
+    return tmp_path
+
+
+def _load_correction_into_device(
+    slm: Any, slm_num: int, uploaded_correction: Any
+) -> None:
+    """Hand the uploaded CSV to the device and report the outcome."""
+    tmp_path = _write_upload_to_temp_csv(uploaded_correction)
+    ok = slm.load_correction_from_csv(tmp_path)
+    if ok:
+        st.success(f"矫正已应用: {uploaded_correction.name}")
+        refresh_phase_preview(slm_num)
+    else:
+        st.warning("矫正文件加载失败")
+
+
+def _apply_uploaded_correction(slm_num: int, uploaded_correction: Any) -> None:
+    """Load an uploaded correction CSV into the device; failures are reported."""
+    try:
+        slm = st.session_state.get(f"slm{slm_num}")
+        if slm is None:
+            st.warning(f"SLM未连接，无法应用矫正 —— {CONNECT_HINT}")
+        elif uploaded_correction is None:
+            st.warning("请先选择矫正 CSV 文件")
+        else:
+            _load_correction_into_device(slm, slm_num, uploaded_correction)
+    # policy: the correction is written to the device; on failure the previously displayed phase stays, which is exactly what the message must say
+    except Exception as e:
+        st.error(f"应用矫正失败: {e}")
+        logger.exception(f"Failed to apply correction for SLM {slm_num}: {e}")
+
+
+def _clear_correction(slm_num: int) -> None:
+    """Drop the loaded correction file; failures are reported."""
+    try:
+        slm = st.session_state.get(f"slm{slm_num}")
+        if slm is None:
+            st.warning(f"SLM未连接 —— {CONNECT_HINT}")
+        else:
+            slm.load_correction_from_csv(None)
+            st.success("矫正已清除")
             refresh_phase_preview(slm_num)
-            _reset_context_widgets(slm_num)
-            st.rerun(scope="app")
-        except Exception as e:
-            st.error(f"读取灰度失败: {e}")
+    # policy: a failed clear leaves the correction in place, so the message must not imply the phase was reset
+    except Exception as e:
+        st.error(f"清除矫正失败: {e}")
+
+
+def _render_slm_correction_section(slm_num: int, prefix: str, slm_obj: Santec) -> None:
+    """Wavefront-correction toggle, CSV upload, and apply / clear."""
+    st.caption("叠加矫正")
+    use_correction = st.checkbox(
+        "叠加矫正CSV",
+        # Seed from the mirror key only on the first render; afterwards the
+        # widget key owns the value (Streamlit warns on every rerun when
+        # both are supplied, and ignores the value anyway).
+        value=widget_default(
+            f"{prefix}_use_correction_cb",
+            st.session_state.get(f"{prefix}_use_correction", True),
+        ),
+        key=f"{prefix}_use_correction_cb",
+        help="启用时，写入相位会自动叠加波前误差矫正数据",
+    )
+    if use_correction != st.session_state.get(f"{prefix}_use_correction", True):
+        st.session_state[f"{prefix}_use_correction"] = use_correction
+        toggle_correction(slm_num, use_correction)
+
+    if slm_obj._correction.is_valid:
+        st.caption(f"当前矫正文件: {slm_obj._correction.csv_path.name}")
+    else:
+        st.caption("未加载矫正文件")
+
+    st.markdown("")
+
+    st.caption("加载校正")
+    correction_enabled = bool(getattr(slm_obj, "correction_enabled", False))
+    correction_path = getattr(slm_obj, "correction_csv_path", None)
+    if correction_enabled and correction_path is not None:
+        st.success(
+            f"矫正已启用: {correction_path.name}",
+            icon="✅",
+        )
+    else:
+        st.info("矫正未加载", icon="ℹ️")
+
+    uploaded_correction = st.file_uploader(
+        "加载矫正 CSV 文件",
+        type=["csv"],
+        key=f"{prefix}_correction_csv",
+    )
+    col_corr1, col_corr2 = st.columns(2)
+    with col_corr1:
+        if st.button("应用矫正", key=f"{prefix}_apply_corr_btn", type="secondary"):
+            _apply_uploaded_correction(slm_num, uploaded_correction)
+    with col_corr2:
+        if st.button("清除矫正", key=f"{prefix}_clear_corr_btn", type="secondary"):
+            _clear_correction(slm_num)
+
+
+def _save_slm_config(slm_num: int, prefix: str) -> None:
+    """Write the sidebar shift back to the device and save its configuration."""
+    slm = st.session_state.get(prefix)
+    if slm is None:
+        st.info(f"SLM未连接，配置将在连接后写入设备 —— {CONNECT_HINT}")
+        return
+    try:
+        ui_shift_x = st.session_state.get(f"{prefix}_shift_x", 0)
+        ui_shift_y = st.session_state.get(f"{prefix}_shift_y", 0)
+        if (ui_shift_x, ui_shift_y) != (slm.shift_x, slm.shift_y):
+            slm.set_shift(shift_x=ui_shift_x, shift_y=ui_shift_y)
+        slm.save_config()
+        st.success(
+            f"SLM {slm_num} 配置已保存（序列号: {slm._serial_number or '未知'}）"
+        )
+    # policy: persisting to the device can be refused (firmware or read-only state); the operator believes the configuration is now stored, so the refusal is reported
+    except Exception as e:
+        st.error(f"保存配置到设备失败: {e}")
+
+
+def _save_slm_phase_csv(slm_num: int) -> None:
+    """Write the currently displayed phase to a CSV under the app config dir."""
+    try:
+        slm = st.session_state.get(f"slm{slm_num}")
+        if slm is None:
+            st.warning(f"SLM未连接，无法保存相位 —— {CONNECT_HINT}")
+            return
+        phase, _ = slm.get_displayed_phase()
+        if phase is None:
+            st.warning("无法获取当前显示的相位数据")
+            return
+        save_path = Path.home() / ".config" / "ao_shaping" / f"slm{slm_num}_phase.csv"
+        max_gray = Santec.encoding_max_grayscale()
+        phase_rad = phase.astype(np.float64) / float(max_gray) * 2 * np.pi
+        Santec.save_phase_to_csv(phase_rad, save_path)
+        st.success(f"SLM {slm_num} 相位已保存到 {save_path}")
+    # policy: the CSV write can fail on permissions or disk while the phase stays displayed either way, so the failure is reported without touching the device
+    except Exception as e:
+        st.error(f"保存相位CSV失败: {e}")
+        logger.exception(f"Failed to save phase CSV for SLM {slm_num}: {e}")
+
+
+def _render_slm_save_section(slm_num: int, prefix: str) -> None:
+    """Save the device configuration and the currently displayed phase."""
+    st.markdown("")
+
+    st.caption("保存")
+    if st.button("保存配置", key=f"{prefix}_save_config_btn", type="secondary"):
+        _save_slm_config(slm_num, prefix)
+
+    if st.button("保存当前相位到CSV", key=f"{prefix}_save_csv_btn", type="secondary"):
+        _save_slm_phase_csv(slm_num)
 
 
 def _render_slm_settings(slm_num: int):
     """Render settings controls for a single connected SLM.
 
-    Split into three collapsible sections to keep the sidebar scannable:
-    device/wavelength-mode-shift, grayscale config, and wavefront correction.
+    Split into collapsible sections to keep the sidebar scannable:
+    device/wavelength-mode-shift, grayscale config, wavefront correction,
+    the two long-lived overlays, and save. Each section lives in its own
+    function so no single block nests deeply (issue #167).
     """
     prefix = f"slm{slm_num}"
     slm_obj = st.session_state.get(prefix)
@@ -1065,252 +1229,23 @@ def _render_slm_settings(slm_num: int):
         return
 
     # --- Section 1: Device info + wavelength/mode/shift (expanded by default) ---
-    with st.expander(f"SLM {slm_num} 设置", expanded=True):
-        st.markdown("**设备信息**")
-        col_info1, col_info2 = st.columns(2)
-        with col_info1:
-            st.write(
-                "分辨率: "
-                f"{st.session_state[f'{prefix}_width']}"
-                f"×{st.session_state[f'{prefix}_height']}"
-            )
-            pitch_um = st.session_state[f"{prefix}_pixel_pitch_um"]
-            pitch_label = f"像素间距: {pitch_um} μm"
-            size_um = getattr(slm_obj, "Pixel_Size_um", None)
-            if size_um is not None:
-                # 7.8 = 有效口径 / 8.0 = 间距, 两个不同的物理量, 并排显示避免混淆
-                pitch_label += f" · 有效口径: {size_um} μm"
-            st.write(pitch_label)
-        with col_info2:
-            st.write(f"Bit数: {st.session_state[f'{prefix}_bits']}")
-            sn_display = slm_obj._serial_number
-            st.write(f"SLM序列号: {sn_display if sn_display else '-'}")
-            st.write(f"SLM编号: {slm_obj.slm_number}")
-
-        st.markdown("")
-
-        st.number_input(
-            "波长 (nm)",
-            min_value=450,
-            max_value=1600,
-            step=1,
-            key=f"{prefix}_wavelength",
-        )
-        if slm_obj is not None and slm_obj.wavelength is not None:
-            widget_wl = st.session_state.get(f"{prefix}_wavelength")
-            if widget_wl is not None and widget_wl != int(slm_obj.wavelength):
-                col_wl1, col_wl2 = st.columns([4, 1])
-                with col_wl1:
-                    st.warning(
-                        f"波长: 设定值 {widget_wl} nm ≠ 设备值 {int(slm_obj.wavelength)} nm"
-                    )
-                with col_wl2:
-                    if st.button("同步", key=f"{prefix}_sync_wl_btn", type="primary"):
-                        st.session_state[f"{prefix}_wavelength"] = int(
-                            slm_obj.wavelength
-                        )
-                        st.rerun()
-        if st.button("设置波长", key=f"{prefix}_set_wl_btn", type="secondary"):
-            set_wavelength(slm_num)
-
-        # DVI 模式已知挂起 (video_mode=1 open() 可挂 120s/300s, 且挂起后 memory 模式
-        # 也挂直到物理断电) —— 强制仅内存模式, 不提供 DVI 选项。
-        st.selectbox(
-            "视频模式",
-            options=["内存模式"],
-            key=f"{prefix}_video_mode",
-            disabled=True,
-        )
-        st.caption("仅内存模式可用: DVI 模式 open() 已知挂起 (需物理断电恢复), 已禁用")
-        if st.button("设置模式", key=f"{prefix}_set_mode_btn", type="secondary"):
-            set_video_mode(slm_num, st.session_state[f"{prefix}_video_mode"])
-
-        st.markdown("**Pattern Shift (像素)**")
-        col_shift1, col_shift2 = st.columns(2)
-        with col_shift1:
-            st.number_input(
-                "Shift X",
-                min_value=-500,
-                max_value=500,
-                step=1,
-                key=f"{prefix}_shift_x",
-            )
-        with col_shift2:
-            st.number_input(
-                "Shift Y",
-                min_value=-500,
-                max_value=500,
-                step=1,
-                key=f"{prefix}_shift_y",
-            )
-        if st.button("应用平移", key=f"{prefix}_apply_shift_btn", type="secondary"):
-            set_shift(slm_num)
-
-        config_info = st.session_state.get(f"{prefix}_wavelength_mismatch")
-        if config_info and slm_obj is not None:
-            st.caption(f"序列号: {config_info['serial']}")
-            loaded_cfg = st.session_state.get(f"{prefix}_loaded_config", {})
-            if loaded_cfg:
-                st.caption("已加载配置文件:")
-                st.json(loaded_cfg)
-            else:
-                st.caption("未找到匹配的配置文件（使用设备默认值）")
-            if st.button(
-                "刷新配置", key=f"{prefix}_refresh_config_btn", type="secondary"
-            ):
-                fresh = slm_obj.load_config() if slm_obj._serial_number else {}
-                st.session_state[f"{prefix}_loaded_config"] = fresh
-                st.rerun()
-
-    # --- Section 2: Grayscale config (collapsed by default) ---
-    with st.expander("灰度设置", expanded=False):
-        _render_grayscale_config(slm_num, prefix, slm_obj)
+    # 3 台以上时序号不足以对上物理设备, 序列号是唯一稳定标识。
+    serial = getattr(slm_obj, "_serial_number", None)
+    settings_label = f"SLM {slm_num} 设置" + (f" · {serial}" if serial else "")
+    with st.expander(settings_label, expanded=True):
+        _render_slm_device_section(slm_num, prefix, slm_obj)
 
     # --- Section 3: Wavefront correction (overlay layer 1 of the send pipeline) ---
     with st.expander("波前矫正", expanded=False):
-        st.caption("叠加矫正")
-        use_correction = st.checkbox(
-            "叠加矫正CSV",
-            # Seed from the mirror key only on the first render; afterwards the
-            # widget key owns the value (Streamlit warns on every rerun when
-            # both are supplied, and ignores the value anyway).
-            value=widget_default(
-                f"{prefix}_use_correction_cb",
-                st.session_state.get(f"{prefix}_use_correction", True),
-            ),
-            key=f"{prefix}_use_correction_cb",
-            help="启用时，写入相位会自动叠加波前误差矫正数据",
-        )
-        if use_correction != st.session_state.get(f"{prefix}_use_correction", True):
-            st.session_state[f"{prefix}_use_correction"] = use_correction
-            toggle_correction(slm_num, use_correction)
+        _render_slm_correction_section(slm_num, prefix, slm_obj)
 
-        if slm_obj._correction.is_valid:
-            st.caption(f"当前矫正文件: {slm_obj._correction.csv_path.name}")
-        else:
-            st.caption("未加载矫正文件")
-
-        st.markdown("")
-
-        st.caption("加载校正")
-        correction_enabled = bool(getattr(slm_obj, "correction_enabled", False))
-        correction_path = getattr(slm_obj, "correction_csv_path", None)
-        if correction_enabled and correction_path is not None:
-            st.success(
-                f"矫正已启用: {correction_path.name}",
-                icon="✅",
-            )
-        else:
-            st.info("矫正未加载", icon="ℹ️")
-
-        uploaded_correction = st.file_uploader(
-            "加载矫正 CSV 文件",
-            type=["csv"],
-            key=f"{prefix}_correction_csv",
-        )
-        col_corr1, col_corr2 = st.columns(2)
-        with col_corr1:
-            if st.button("应用矫正", key=f"{prefix}_apply_corr_btn", type="secondary"):
-                try:
-                    slm = st.session_state.get(prefix)
-                    if slm is None:
-                        st.warning("SLM未连接，无法应用矫正")
-                    elif uploaded_correction is None:
-                        st.warning("请先选择矫正 CSV 文件")
-                    else:
-                        import tempfile
-
-                        with tempfile.NamedTemporaryFile(
-                            delete=False, suffix=".csv"
-                        ) as tmp:
-                            tmp.write(uploaded_correction.getbuffer())
-                            tmp_path = tmp.name
-                        ok = slm.load_correction_from_csv(tmp_path)
-                        if ok:
-                            st.success(f"矫正已应用: {uploaded_correction.name}")
-                            refresh_phase_preview(slm_num)
-                        else:
-                            st.warning("矫正文件加载失败")
-                except Exception as e:
-                    st.error(f"应用矫正失败: {e}")
-                    logger.exception(
-                        f"Failed to apply correction for SLM {slm_num}: {e}"
-                    )
-        with col_corr2:
-            if st.button("清除矫正", key=f"{prefix}_clear_corr_btn", type="secondary"):
-                try:
-                    slm = st.session_state.get(prefix)
-                    if slm is None:
-                        st.warning("SLM未连接")
-                    else:
-                        slm.load_correction_from_csv(None)
-                        st.success("矫正已清除")
-                        refresh_phase_preview(slm_num)
-                except Exception as e:
-                    st.error(f"清除矫正失败: {e}")
-
-    # --- Section 3b: Base phase (T4 long-lived overlay) ---
-    with st.expander("底相位 (发送叠加)", expanded=False):
-        _render_base_phase_block(slm_num)
-
-    # --- Section 3b2: Defocus overlay (T4 long-lived overlay) ---
-    with st.expander("离焦叠加 (发送叠加)", expanded=False):
-        _render_defocus_overlay_block(slm_num)
+    # --- Section 3b: 相位叠加（底相位 / 载波 / 离焦，可多选） ---
+    with st.expander("相位叠加（底相位 / 载波 / 离焦）", expanded=False):
+        render_phase_overlay_block(slm_num)
 
     # --- Section 3c: Save (persist) ---
     with st.expander("保存", expanded=False):
-        st.markdown("")
-
-        st.caption("保存")
-        if st.button("保存配置", key=f"{prefix}_save_config_btn", type="secondary"):
-            slm = st.session_state.get(prefix)
-            if slm is None:
-                st.info("SLM未连接，配置将在连接后写入设备")
-            else:
-                try:
-                    ui_shift_x = st.session_state.get(f"{prefix}_shift_x", 0)
-                    ui_shift_y = st.session_state.get(f"{prefix}_shift_y", 0)
-                    if (ui_shift_x, ui_shift_y) != (slm.shift_x, slm.shift_y):
-                        slm.set_shift(shift_x=ui_shift_x, shift_y=ui_shift_y)
-                    slm.save_config()
-                    st.success(
-                        f"SLM {slm_num} 配置已保存"
-                        f"（序列号: {slm._serial_number or '未知'}）"
-                    )
-                except Exception as e:
-                    st.error(f"保存配置到设备失败: {e}")
-
-        if st.button(
-            "保存当前相位到CSV", key=f"{prefix}_save_csv_btn", type="secondary"
-        ):
-            try:
-                slm = st.session_state.get(prefix)
-                if slm is None:
-                    st.warning("SLM未连接，无法保存相位")
-                else:
-                    phase, _ = slm.get_displayed_phase()
-                    if phase is None:
-                        st.warning("无法获取当前显示的相位数据")
-                    else:
-                        save_path = (
-                            Path.home()
-                            / ".config"
-                            / "ao_shaping"
-                            / f"slm{slm_num}_phase.csv"
-                        )
-                        max_gray = (
-                            getattr(slm, "_max_gray", None)
-                            or Santec.MAX_GRAYSCALE_VALUE
-                        )
-                        phase_rad = (
-                            phase.astype(np.float64) / float(max_gray) * 2 * np.pi
-                        )
-                        Santec.save_phase_to_csv(phase_rad, save_path)
-                        st.success(f"SLM {slm_num} 相位已保存到 {save_path}")
-            except Exception as e:
-                st.error(f"保存相位CSV失败: {e}")
-                logger.exception(f"Failed to save phase CSV for SLM {slm_num}: {e}")
-
+        _render_slm_save_section(slm_num, prefix)
 
 
 def _toggle_phases_task(
@@ -1349,6 +1284,7 @@ def _toggle_phases_task(
         # displayed one, pick an alternative in 2..125.
         try:
             current_slot = slm.get_displayed_memory_number()
+        # policy: in set_grayscale mode no slot is displayed and the SDK answers with an error code; that is a normal state, not a fault, so None is the correct value
         except Exception:
             current_slot = None
         if slot == current_slot:
@@ -1357,23 +1293,105 @@ def _toggle_phases_task(
 
         try:
             slm.display_data(target_phase, memory_number=slot)
+        # policy: this runs in the background toggle thread: one failed write is skipped and the next tick retries, because raising here would silence the periodic swap without telling anyone
         except Exception as e:
             logger.warning(f"周期切换失败: {e}")
 
         time.sleep(max(0.01, 1.0 / (2.0 * freq)))
 
 
-def render_phase_control(slm_num: int):
-    """Phase control UI for SLM (parameterized).
+def _toggle_phase_capture_label(slot: str, shape: tuple[int, ...]) -> str:
+    """The confirmation line shown after capturing the displayed phase."""
+    return f"相位 {slot} 已设置 ({shape})"
 
-    操作路线图 (docs/slm/slm_gui_operation_map.md) 主区两段:
-    一次下发 (图案生成 / CSV 加载) + 持续任务 (周期切换)。
-    底相位属长期配置 (T4), 已移至侧栏「底相位 (发送叠加)」区块。
-    """
-    prefix = f"slm{slm_num}"
-    st.subheader("一次下发")
+
+def _toggle_phase_zero_label(slot: str, height: int, width: int) -> str:
+    """The confirmation line shown after filling a toggle slot with zeros."""
+    return f"相位 {slot} 已设为全0相位 ({height}×{width})"
+
+
+def _capture_toggle_phase(prefix: str, slot: str) -> None:
+    """Store the currently displayed phase as one of the two toggle slots."""
+    slm = st.session_state.get(prefix)
+    if slm is not None and getattr(slm, "is_open", False):
+        phase, _ = slm.get_displayed_phase()
+        if phase is not None:
+            st.session_state[f"{prefix}_toggle_phase_{slot.lower()}"] = phase
+            st.success(_toggle_phase_capture_label(slot, phase.shape))
+        else:
+            st.warning("无法获取当前显示相位")
+    else:
+        st.warning(f"SLM 未连接 —— {CONNECT_HINT}")
+
+
+def _fill_toggle_phase_with_zeros(prefix: str, slot: str) -> None:
+    """Fill one of the two toggle slots with an all-zero phase."""
+    slm = st.session_state.get(prefix)
+    if slm is not None and getattr(slm, "is_open", False):
+        h = slm.Panel_Res[1]
+        w = slm.Panel_Res[0]
+        st.session_state[f"{prefix}_toggle_phase_{slot.lower()}"] = np.zeros(
+            (h, w), dtype=np.uint16
+        )
+        st.success(_toggle_phase_zero_label(slot, h, w))
+    else:
+        st.warning(f"SLM 未连接 —— {CONNECT_HINT}")
+
+
+def _start_phase_toggle(slm_num: int, prefix: str) -> None:
+    """Start the background thread that alternates between the two slots."""
+    phase_a = st.session_state.get(f"{prefix}_toggle_phase_a")
+    phase_b = st.session_state.get(f"{prefix}_toggle_phase_b")
+    slm = st.session_state.get(prefix)
+    if phase_a is None or phase_b is None:
+        st.warning("请先设置相位 A 和相位 B —— 上方「设为相位 A」/「设为相位 B」")
+    elif slm is None or not getattr(slm, "is_open", False):
+        st.warning(f"SLM 未连接 —— {CONNECT_HINT}")
+    else:
+        old_stop = st.session_state.get(f"{prefix}_toggle_stop_event")
+        if old_stop is not None:
+            old_stop.set()
+        st.session_state[f"{prefix}_toggle_active"] = True
+        stop_event = threading.Event()
+        freq_ref = [st.session_state.get(f"{prefix}_toggle_frequency", 1.0)]
+        slm_container = [st.session_state.get(prefix)]
+        st.session_state[f"{prefix}_toggle_stop_event"] = stop_event
+        st.session_state[f"{prefix}_toggle_freq_ref"] = freq_ref
+        st.session_state[f"{prefix}_toggle_slm_container"] = slm_container
+        thread = threading.Thread(
+            target=_toggle_phases_task,
+            args=(
+                slm_container,
+                st.session_state.get(f"{prefix}_toggle_phase_a"),
+                st.session_state.get(f"{prefix}_toggle_phase_b"),
+                stop_event,
+                freq_ref,
+            ),
+            daemon=True,
+        )
+        st.session_state[f"{prefix}_toggle_thread"] = thread
+        thread.start()
+        st.success("周期切换已开始")
+
+
+def _stop_phase_toggle(prefix: str) -> None:
+    """Stop the background toggle thread and clear its session state."""
+    stop_event = st.session_state.get(f"{prefix}_toggle_stop_event")
+    if stop_event is not None:
+        stop_event.set()
+    st.session_state[f"{prefix}_toggle_active"] = False
+    st.session_state[f"{prefix}_toggle_thread"] = None
+    st.session_state[f"{prefix}_toggle_stop_event"] = None
+    st.session_state[f"{prefix}_toggle_freq_ref"] = None
+    st.session_state[f"{prefix}_toggle_slm_container"] = None
+    st.success("周期切换已停止")
+
+
+def _render_phase_generate_section(slm_num: int, prefix: str) -> None:
+    """Generate a phase from the pattern generator, or load one from a CSV."""
     pattern_type, params = render_pattern_controls(slm_num)
 
+    # 本页唯一的主要按钮: 生成并把相位下发到面板, 是这一屏的目的本身。
     if st.button(
         "从模式生成器生成相位", key=f"{prefix}_gen_pattern_btn", type="primary"
     ):
@@ -1398,6 +1416,7 @@ def render_phase_control(slm_num: int):
                 f"相位已写入内存槽 {slm.get_displayed_memory_number()} 并显示（验证通过）"
             )
 
+        # policy: generation or display failure is reported with the operator's parameters still in the widgets, so the pattern can be corrected and re-sent
         except Exception as e:
             st.error(f"生成或显示相位失败: {e}")
             logger.exception(f"Failed to generate/display phase for SLM {slm_num}: {e}")
@@ -1445,66 +1464,33 @@ def render_phase_control(slm_num: int):
 
             # Clean up temp file
             temp_path.unlink()
+        # policy: the uploaded file is arbitrary input; a malformed CSV must surface as an error naming this step and leave the displayed phase untouched
         except Exception as e:
             st.error(f"加载CSV相位失败: {e}")
             logger.exception(f"Failed to load CSV phase for SLM {slm_num}: {e}")
 
-    st.markdown("")
-    st.subheader("持续任务：周期切换")
-    st.caption("后台线程在相位 A 与相位 B 之间持续来回切换（运行期间独占面板，需「停止」释放）")
 
+def _render_phase_toggle_section(slm_num: int, prefix: str) -> None:
+    """The two toggle slots, the toggle frequency, and start / stop."""
+    # 分级: 这一屏只有「从模式生成器生成相位」是主要按钮（那是本页真正要做的
+    # 下发动作）。设 A/B 是它的前置准备, 开始/停止切换是后续任务 —— 三档都降为
+    # 次要, 避免四个同等高亮的按钮让操作员挑不出先点哪个。
     col_ph_a, col_ph_b = st.columns(2)
     with col_ph_a:
-        if st.button("设为相位 A", key=f"{prefix}_set_phase_a", type="primary"):
-            slm = st.session_state.get(prefix)
-            if slm is not None and getattr(slm, "is_open", False):
-                phase, _ = slm.get_displayed_phase()
-                if phase is not None:
-                    st.session_state[f"{prefix}_toggle_phase_a"] = phase
-                    st.success(f"相位 A 已设置 ({phase.shape})")
-                else:
-                    st.warning("无法获取当前显示相位")
-            else:
-                st.warning("SLM 未连接")
+        if st.button("设为相位 A", key=f"{prefix}_set_phase_a", type="secondary"):
+            _capture_toggle_phase(prefix, "A")
         if st.button(
             "设为全0相位 A", key=f"{prefix}_set_zero_phase_a", type="secondary"
         ):
-            slm = st.session_state.get(prefix)
-            if slm is not None and getattr(slm, "is_open", False):
-                h = slm.Panel_Res[1]
-                w = slm.Panel_Res[0]
-                st.session_state[f"{prefix}_toggle_phase_a"] = np.zeros(
-                    (h, w), dtype=np.uint16
-                )
-                st.success(f"相位 A 已设为全0相位 ({h}×{w})")
-            else:
-                st.warning("SLM 未连接")
+            _fill_toggle_phase_with_zeros(prefix, "A")
     with col_ph_b:
-        if st.button("设为相位 B", key=f"{prefix}_set_phase_b", type="primary"):
-            slm = st.session_state.get(prefix)
-            if slm is not None and getattr(slm, "is_open", False):
-                phase, _ = slm.get_displayed_phase()
-                if phase is not None:
-                    st.session_state[f"{prefix}_toggle_phase_b"] = phase
-                    st.success(f"相位 B 已设置 ({phase.shape})")
-                else:
-                    st.warning("无法获取当前显示相位")
-            else:
-                st.warning("SLM 未连接")
+        if st.button("设为相位 B", key=f"{prefix}_set_phase_b", type="secondary"):
+            _capture_toggle_phase(prefix, "B")
         if st.button(
             "设为全0相位 B", key=f"{prefix}_set_zero_phase_b", type="secondary"
         ):
-            slm = st.session_state.get(prefix)
-            if slm is not None and getattr(slm, "is_open", False):
-                h = slm.Panel_Res[1]
-                w = slm.Panel_Res[0]
-                st.session_state[f"{prefix}_toggle_phase_b"] = np.zeros(
-                    (h, w), dtype=np.uint16
-                )
-                st.success(f"相位 B 已设为全0相位 ({h}×{w})")
-            else:
-                st.warning("SLM 未连接")
-    _freq = st.number_input(
+            _fill_toggle_phase_with_zeros(prefix, "B")
+    st.number_input(
         "切换频率 (Hz)",
         min_value=0.1,
         max_value=100.0,
@@ -1516,49 +1502,29 @@ def render_phase_control(slm_num: int):
     col_start, col_stop = st.columns(2)
     with col_start:
         if st.button("开始周期切换", key=f"{prefix}_start_toggle", type="secondary"):
-            phase_a = st.session_state.get(f"{prefix}_toggle_phase_a")
-            phase_b = st.session_state.get(f"{prefix}_toggle_phase_b")
-            slm = st.session_state.get(prefix)
-            if phase_a is None or phase_b is None:
-                st.warning("请先设置相位 A 和相位 B")
-            elif slm is None or not getattr(slm, "is_open", False):
-                st.warning("SLM 未连接")
-            else:
-                old_stop = st.session_state.get(f"{prefix}_toggle_stop_event")
-                if old_stop is not None:
-                    old_stop.set()
-                st.session_state[f"{prefix}_toggle_active"] = True
-                stop_event = threading.Event()
-                freq_ref = [st.session_state.get(f"{prefix}_toggle_frequency", 1.0)]
-                slm_container = [st.session_state.get(prefix)]
-                st.session_state[f"{prefix}_toggle_stop_event"] = stop_event
-                st.session_state[f"{prefix}_toggle_freq_ref"] = freq_ref
-                st.session_state[f"{prefix}_toggle_slm_container"] = slm_container
-                thread = threading.Thread(
-                    target=_toggle_phases_task,
-                    args=(
-                        slm_container,
-                        st.session_state.get(f"{prefix}_toggle_phase_a"),
-                        st.session_state.get(f"{prefix}_toggle_phase_b"),
-                        stop_event,
-                        freq_ref,
-                    ),
-                    daemon=True,
-                )
-                st.session_state[f"{prefix}_toggle_thread"] = thread
-                thread.start()
-                st.success("周期切换已开始")
+            _start_phase_toggle(slm_num, prefix)
     with col_stop:
         if st.button("停止周期切换", key=f"{prefix}_stop_toggle", type="secondary"):
-            stop_event = st.session_state.get(f"{prefix}_toggle_stop_event")
-            if stop_event is not None:
-                stop_event.set()
-            st.session_state[f"{prefix}_toggle_active"] = False
-            st.session_state[f"{prefix}_toggle_thread"] = None
-            st.session_state[f"{prefix}_toggle_stop_event"] = None
-            st.session_state[f"{prefix}_toggle_freq_ref"] = None
-            st.session_state[f"{prefix}_toggle_slm_container"] = None
-            st.success("周期切换已停止")
+            _stop_phase_toggle(prefix)
+
+
+def render_phase_control(slm_num: int):
+    """Phase control UI for SLM (parameterized).
+
+    操作路线图 (docs/slm/slm_gui_operation_map.md) 主区两段:
+    一次下发 (图案生成 / CSV 加载) + 持续任务 (周期切换)。
+    底相位属长期配置 (T4), 已移至侧栏「底相位 (发送叠加)」区块。
+    """
+    prefix = f"slm{slm_num}"
+    st.subheader("一次下发")
+    _render_phase_generate_section(slm_num, prefix)
+
+    st.markdown("")
+    st.subheader("持续任务：周期切换")
+    st.caption(
+        "后台线程在相位 A 与相位 B 之间持续来回切换（运行期间独占面板，需「停止」释放）"
+    )
+    _render_phase_toggle_section(slm_num, prefix)
 
 
 def _apply_slm_overlays(slm_num: int) -> None:
@@ -1658,9 +1624,7 @@ def _render_defocus_overlay_block(slm_num: int):
         radius = max(1, int(round(span / 2.0)))
         wl = getattr(slm, "wavelength", None) if connected else None
         wl_text = f"{wl:.0f} nm" if wl else "1064 nm (默认)"
-        st.caption(
-            f"离焦孔径：中心 {centre}，半径 {radius} px，波长 {wl_text}"
-        )
+        st.caption(f"离焦孔径：中心 {centre}，半径 {radius} px，波长 {wl_text}")
 
     # 幂等同步：把当前离焦开关/参数推给驱动（纯 numpy，无硬件 I/O），
     # 使叠加层始终等于 UI 配置。connected 时才推，避免对空句柄操作。
@@ -1674,9 +1638,7 @@ def _render_defocus_overlay_block(slm_num: int):
     applied = bool(st.session_state.get(f"{prefix}_defocus_enabled", False))
     if applied:
         eff_focal = bench_settings.bench_defocus_focal(prefix)
-        eff_fine = float(
-            st.session_state.get(f"{prefix}_defocus_amount", 0.0) or 0.0
-        )
+        eff_fine = float(st.session_state.get(f"{prefix}_defocus_amount", 0.0) or 0.0)
         st.caption(
             f"离焦叠加：**已启用**（焦距 {eff_focal:.1f} mm，"
             f"细调 {eff_fine:+.1f}；作用于所有发送）"
@@ -1685,16 +1647,38 @@ def _render_defocus_overlay_block(slm_num: int):
         st.caption("离焦叠加：**已关闭**（未对发送叠加相位）")
 
 
-def _render_base_phase_block(slm_num: int):
-    """底相位 (T4 长期配置): 发送管线叠加层, 渲染在侧栏「底相位 (发送叠加)」区。
+def _overlay_layer_heading(text: str) -> None:
+    """三层叠加各自的小标题。
 
-    从 render_phase_control 移出 (操作路线图 v1.0 变更项 1): 底相位影响其后的
-    所有相位发送, 属长期配置而非一次下发; widget 键 (slm{N}_base_phase /
-    slm{N}_overlay_base) 不变, session state 行为与 AppTest 断言不受影响。
-    实际叠加由驱动 ``set_base_phase`` 承载，经 :func:`_apply_slm_overlays` 统一
-    推给设备（受「叠加底相位」开关门控）。
+    用标题而不是分隔线区分这三层: 窄侧栏里三条横线只是噪点, 操作员需要的是
+    「这一段在配哪一层」。分隔线只留给跨任务的边界（见 issue #215 规则 19）。
+    """
+    st.markdown(f"**{text}**")
+
+
+def render_phase_overlay_block(slm_num: int) -> None:
+    """相位叠加（底相位 / 载波 / 离焦）：三层可分别勾选，勾中的全部相加。
+
+    为什么合到一处
+    --------------
+    2026-10-23 之前三层散在三个地方、语义还不同：底相位在驱动的灰度槽，载波只
+    作为 ``blaze_period_px`` 喂给整形优化器（于是侧栏「一次下发」的
+    PatternHelper 相位**从来没带上它** —— 这就是「载波没有叠加倾斜相位」），
+    离焦是另一块独立按钮。分开放的后果就是「某一层只对某条发送路径生效」。
+
+    现在三层都经 :func:`build_send_overlay` 汇成一份 ``PhaseOverlay``，由
+    :func:`_apply_slm_overlays` 推到句柄。任何走 ``create_phase_from_array`` 的
+    发送（一键下发 / CSV / 周期切换 / 整形结果 / 优化器自开句柄）都自动带上。
+
+    两个域不能混
+    ------------
+    * 底相位 → 灰度槽（矫正/LUT **之后**）：它是「设备上已显示过的那张图」，
+      按灰度原样叠加才与当初显示一致。
+    * 载波 / 离焦 → 弧度槽（矫正/LUT **之前**）：它们是光路里真实的相位，
+      应当被 LUT 重映射。
     """
     prefix = f"slm{slm_num}"
+    _overlay_layer_heading("底相位")
     st.caption("将当前显示相位保存为底相位，后续发送相位时可自动叠加")
 
     col_base1, col_base2 = st.columns(2)
@@ -1712,7 +1696,7 @@ def _render_base_phase_block(slm_num: int):
                 else:
                     st.warning("无法获取当前显示相位，请先显示一个相位图案")
             else:
-                st.warning("SLM 未连接")
+                st.warning(f"SLM 未连接 —— {CONNECT_HINT}")
     with col_base2:
         overlay = st.checkbox(
             "发送时自动叠加底相位",
@@ -1741,6 +1725,30 @@ def _render_base_phase_block(slm_num: int):
     else:
         st.caption("当前底相位: 未设置")
 
+    # --- 载波（倾斜）-----------------------------------------------------
+    _overlay_layer_heading("载波（倾斜）")
+    from ao_shaping.gui.slm import bench_settings as _bs
+
+    busy = _bs.bench_busy()
+    carrier_on = st.checkbox(
+        "叠加载波（倾斜）",
+        value=widget_default(f"{prefix}_blaze_enabled", False),
+        key=f"{prefix}_blaze_enabled",
+        disabled=busy,
+        help="把 0 级移出读出窗的离轴载波。作为发送叠加层作用于所有发送；"
+        "整形优化器不再另行施加，避免倾斜被加两遍。",
+    )
+    _bs.render_blaze_controls(prefix, busy or not carrier_on)
+    if carrier_on != bool(st.session_state.get(f"{prefix}_blaze_enabled", False)):
+        # checkbox 已经用 key 写回 session，这一支只在语义上兜底（键被外部改过）。
+        st.session_state[f"{prefix}_blaze_enabled"] = carrier_on
+    if not busy:
+        _apply_slm_overlays(slm_num)
+
+    # --- 离焦 ------------------------------------------------------------
+    _overlay_layer_heading("离焦")
+    st.caption("菲涅尔项粗调 + Zernike (2,0) 细调")
+    _render_defocus_overlay_block(slm_num)
 
 
 if __name__ == "__main__":

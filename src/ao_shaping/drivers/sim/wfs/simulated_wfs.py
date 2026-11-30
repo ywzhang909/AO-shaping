@@ -2,7 +2,7 @@
 
 为何用 slope 模型而非焦平面模型
 --------------------------------
-Shack-Hartmann 传感器测量的是**瞳面相位梯度**: 微透镜阵列把瞳孔成像到探测器上, 光斑
+Shack-Hartmann 传感器测量的是**瞳面相位梯度**: 微透镜阵列把瞳面成像到探测器上, 光斑
 位移编码各子孔径的局部 tip/tilt。因此驱动 ``wfs_measure(..., phase_in=)`` 所测得的,
 恰好就是 AO 环路所需的量。
 
@@ -57,7 +57,7 @@ from ao_shaping.drivers.sim import _oopao_compat as oopao
 from ao_shaping.drivers.sim.dm_optics import SimDmOptics
 from ao_shaping.drivers.sim.disturbance import DisturbanceConfig, SimDisturbance
 from ao_shaping.drivers.wfs._registry import register_wfs
-from ao_shaping.drivers.wfs.base import BaseWFS
+from ao_shaping.drivers.wfs.base import BaseWFS, WfsZernikeLayout
 from ao_shaping.utils.wavefront.zernike_utils import (
     generate_zernike_phase,
     list_zernike_modes,
@@ -78,7 +78,7 @@ def get_active_sim_wfs() -> SimulatedWFS | None:
 
 #: Shack-Hartmann 传感器对 piston 是盲的: 子孔径的绝对相位偏移不会移动它的光斑。
 #: ``list_zernike_modes`` 从 Noll 1 (piston) 起, 把它一起拟合会留下一列近零空间向量,
-#: 而 ``pinv`` 会把它放大成一个巨大的伪系数 (实测: 对纯离焦瞳孔为 +0.50 rad)。因此
+#: 而 ``pinv`` 会把它放大成一个巨大的伪系数 (实测: 对纯离焦瞳面为 +0.50 rad)。因此
 #: piston 被排除出拟合基。
 _FIT_FIRST_MODE = 1
 
@@ -101,6 +101,7 @@ class SimulatedWFS(BaseWFS):
 
     manufacturer = "Simulated"
     model = "SimulatedWFS"
+    zernike_layout = WfsZernikeLayout.NOLL_ZERO_BASED
 
     def __init__(
         self,
@@ -140,7 +141,7 @@ class SimulatedWFS(BaseWFS):
         self.high_speed = True
         self.use_custom_ref = False
         self.pupil = np.ones((self.grid, self.grid), dtype=np.float64)
-        # 子孔径间距, 单位像素; SH 网格把瞳孔均分。
+        # 子孔径间距, 单位像素; SH 网格把瞳面均分。
         self.d_x = self.diameter / self.n_subap if self.n_subap else self.diameter
 
         self._phase_rad = np.zeros((self.grid, self.grid), dtype=float)
@@ -216,7 +217,7 @@ class SimulatedWFS(BaseWFS):
 
         通过把每个 Zernike 模式推过传感器来数值标定, 这与 ``zernike-matrix`` 命令在硬件
         上所执行的流程相同。它在构造上就是自洽的: 不假设任何灵敏度, 不依赖外部标定文件,
-        且不可能与正向模型发生漂移。
+        且不可能与物理预测模型发生漂移。
         """
         key = self._matrix_key(order)
         cached = _MATRIX_CACHE.get(key)
@@ -249,7 +250,7 @@ class SimulatedWFS(BaseWFS):
             n_max=order,
             radius=self.grid / 2.4,
         )
-        # 规范生成器在口径外返回 NaN; 瞳孔掩模本就排除了那一块, 因此把它压平供 FFT 使用。
+        # 规范生成器在口径外返回 NaN; 瞳面掩模本就排除了那一块, 因此把它压平供 FFT 使用。
         return np.nan_to_num(np.asarray(phase, dtype=float), nan=0.0)
 
     # ---- 状态 ---------------------------------------------------------
@@ -396,6 +397,11 @@ class SimulatedWFS(BaseWFS):
 
         微米是 WFS 的历史契约。调用方在做任何 waves 相关的运算之前, 必须先用
         ``zernike_utils.um_to_waves()`` 换算。piston 报为零, 因为传感器测不到它。
+
+        ⚠️ 这里的**排序与长度与硬件驱动并不相同**: 本仿真按 0 基 **Noll** 序返回
+        ``calc_n_zernike_terms(n)`` 长 (defocus 落在 ``[3]``), 而 ``ThorlabWFS`` 按 1 基
+        **顺序 m** 序返回多一个空槽 (defocus 落在 ``[5]``)。为驱动写的 ``w[1:]`` / ``w[5]``
+        用到这里会取到别的模式。统一到哪一侧见 ``drivers/wfs/AGENTS.md`` 的未决条目。
         """
         fit_rad = self._zernike_radians(zernike_order)
         n_all = self._n_modes(zernike_order)
@@ -406,7 +412,7 @@ class SimulatedWFS(BaseWFS):
     # ---- Thorlabs 专有接口面 (仿真侧无对应物) ------------------------
 
     def optimize_pupil(self) -> tuple[float, float, float, float]:
-        """返回所配置的瞳孔; 没有可优化的东西。"""
+        """返回所配置的瞳面; 没有可优化的东西。"""
         return (0.0, 0.0, float(self.diameter), float(self.diameter))
 
     def optimize_exposure_time_and_gain(self) -> tuple[float, float]:

@@ -1,7 +1,7 @@
 """Offline report generator for the SLM-Zernike shaping optimizer.
 
 Reads the debug artifact bundles written by
-``src/ao_shaping/optimizer/wfless/slm_zernike_shaping.py`` when ``debug=True``
+``src/ao_shaping/optimizer/wfless/slm_zernike_pib.py`` when ``debug=True``
 (PKL + JSON sidecar + PNG) and produces:
 
 * ``report/slm_zernike_shaping/figures/*.png`` — per-run figures (objective
@@ -33,15 +33,18 @@ import matplotlib
 
 matplotlib.use("Agg")  # headless: must be set before importing pyplot
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from loguru import logger  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from loguru import logger
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ao_shaping.utils.objective_direction import (  # noqa: E402
+from ao_shaping.utils.objective_direction import (
     objective_direction as _objective_direction,
+)
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_IMAGE,
 )
 
 # CJK-capable font fallbacks (per repo script convention).
@@ -321,7 +324,7 @@ def plot_frames(
         return None
     epochs = run["epochs"]
     # ``image_series`` skips records without ``_img``; keep the epoch labels aligned.
-    labels = [e for e in epochs if run["data"].get(e, {}).get("_img") is not None]
+    labels = [e for e in epochs if run["data"].get(e, {}).get(RECORD_IMAGE) is not None]
     idxs = [0, len(imgs) - 1]
     if best_epoch is not None and best_epoch in labels:
         idxs.append(labels.index(best_epoch))
@@ -610,9 +613,10 @@ def cli() -> None:
         except (ValueError, TypeError) as exc:
             logger.warning("{}: objective figure failed: {}", d, exc)
         for group, producer in (
-            ("zernike", lambda: plot_zernike(run, fig_dir, tag)),
-            ("frames", lambda: plot_frames(run, fig_dir, tag, best_epoch)),
-            ("gif", lambda: make_gif(run, fig_dir, tag)),
+            ("zernike", lambda _run=run, _tag=tag: plot_zernike(_run, fig_dir, _tag)),
+            ("frames", lambda _run=run, _tag=tag, _best_epoch=best_epoch:
+             plot_frames(_run, fig_dir, _tag, _best_epoch)),
+            ("gif", lambda _run=run, _tag=tag: make_gif(_run, fig_dir, _tag)),
         ):
             try:
                 path = producer()

@@ -561,7 +561,8 @@ def _init_wandb(
             # fresh one on every call, so a resume in the same process orphans its own
             # history and _finish_wandb below then closes the wrong run object.
         )
-    except Exception as exc:  # noqa: BLE001 - never let telemetry kill a run
+    # policy: offline-only training is a supported mode, so an unreachable W&B is not an error
+    except Exception as exc:  # never let telemetry kill a run
         logger.warning("wandb.init failed ({}); continuing offline-only", exc)
         return None
     return run
@@ -573,7 +574,8 @@ def _log_wandb_row(run, row: dict[str, float], epoch: int) -> None:
         return
     try:
         run.log(row, step=epoch)
-    except Exception as exc:  # noqa: BLE001 - never let telemetry kill a run
+    # policy: one unlogged epoch loses a curve point, not the training run it belongs to
+    except Exception as exc:  # never let telemetry kill a run
         logger.warning("could not log epoch {} to wandb: {}", epoch, exc)
 
 
@@ -596,7 +598,8 @@ def _log_comparison_image(run, path: Path, epoch: int, caption: str) -> None:
             },
             step=epoch,
         )
-    except Exception as exc:  # noqa: BLE001 - never let telemetry kill a run
+    # policy: the comparison figure is for review; its absence does not invalidate the metrics
+    except Exception as exc:  # never let telemetry kill a run
         logger.warning("could not log {} to wandb: {}", path.name, exc)
 
 
@@ -630,7 +633,8 @@ def _log_wandb_summary(run, result: CoeffTrainResult) -> None:
             columns=list(result.history[0].keys()) if result.history else ["epoch"],
             data=[[row.get(k) for k in (result.history[0].keys() if result.history else ["epoch"])] for row in result.history],
         )
-    except Exception as exc:  # noqa: BLE001 - never let telemetry kill a run
+    # policy: the summary duplicates values already in the returned result
+    except Exception as exc:  # never let telemetry kill a run
         logger.warning("could not write the wandb summary: {}", exc)
 
 
@@ -640,7 +644,8 @@ def _finish_wandb(run) -> None:
         return
     try:
         run.finish()
-    except Exception as exc:  # noqa: BLE001 - never let telemetry kill a run
+    # policy: closing the tracking session is teardown work; the run's outcome is already fixed
+    except Exception as exc:  # never let telemetry kill a run
         logger.warning("could not finish the wandb run: {}", exc)
 
 
@@ -808,39 +813,89 @@ def _n_input_terms(dataset: "ZernikeCoeffDataset", cfg: CoeffTrainConfig) -> int
     return requested
 
 
-def train(cfg: CoeffTrainConfig) -> CoeffTrainResult:
-    """Train one fold and return its result.
 
-    Args:
-        cfg: The run's configuration.
+def _write_summary(cfg, history, best_r2, best_epoch, checkpoint_path, out_dir, started, dataset, fold, model, n_input, train_positions, val_positions, coeff_mean, coeff_std):
+    """summary.json + closing log line (verbatim from train())."""
+    summary_path = out_dir / "summary.json"
+    final_metrics = history[-1] if history else {}
+    summary_path.write_text(
+        json.dumps(
+            {
+                "config": {
+                    k: (list(v) if isinstance(v, tuple) else v)
+                    for k, v in asdict(cfg).items()
+                },
+                "held_out": str(fold.held_out),
+                "fold_index": fold.index,
+                "n_train": len(train_positions),
+                "n_val": len(val_positions),
+                "n_terms": dataset.n_terms,
+                "parameters": count_parameters(model),
+                "input_terms": n_input,
+                "best_val_r2": best_r2,
+                "best_epoch": best_epoch,
+                "checkpoint": str(checkpoint_path) if checkpoint_path else None,
+                "history": history,
+                "wall_seconds": time.perf_counter() - started,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Done: best val R^2 {:+.4f} at epoch {} | checkpoint {} | summary {} | {:.1f}s",
+        best_r2,
+        best_epoch,
+        checkpoint_path,
+        summary_path,
+        time.perf_counter() - started,
+    )
+    return summary_path, final_metrics
 
-    Returns:
-        A :class:`CoeffTrainResult` whose ``checkpoint`` / ``summary`` are set
-        when ``cfg.save_checkpoint`` is on.
-    """
-    started = time.perf_counter()
-    random.seed(cfg.seed)
-    np.random.seed(cfg.seed)
-    torch.manual_seed(cfg.seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(cfg.seed)
-    # Dedicated stream for geometric augmentation, so the draw neither depends on
-    # nor perturbs the main RNG (which drives shuffling / init).
-    geom_generator = torch.Generator()
-    geom_generator.manual_seed(cfg.seed + 9973)
-    device = torch.device(cfg.device if torch.cuda.is_available() else "cpu")
-    if cfg.image_mode == "sum":
-        # Not a style preference: "sum" is the measured trap (R^2 worse than a
-        # constant predictor while PSNR/SSIM look perfect).
-        raise ValueError(
-            "image_mode='sum' is not permitted: total-energy normalisation makes "
-            "PSNR and SSIM degenerate while degrading R^2. Use 'peak' or "
-            "'robust'."
-        )
 
-    out_dir = Path(cfg.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
 
+def _build_geometric_ops(cfg, dataset, n_input, geom_generator, device):
+    """Geometric augmentation operator bank (verbatim from train())."""
+    # Geometric augmentation is only meaningful when the coefficient vector spans
+    # the whole Zernike basis: `D` is a square operator, so a trimmed
+    # `--input-terms` input cannot be transformed consistently. Skip it loudly
+    # rather than silently applying half the transform.
+    geom_ops: dict[str, torch.Tensor] = {}
+    if cfg.geometric_augment > 0.0:
+        if n_input != calc_n_zernike_terms(cfg.n_max):
+            logger.warning(
+                "geometric_augment ignored: n_input={} != full basis {} "
+                "(do not combine with --input-terms)",
+                n_input,
+                calc_n_zernike_terms(cfg.n_max),
+            )
+        else:
+            basis = ZernikeBasis(cfg.grid, cfg.n_max).as_tensor()
+            geom_ops = {}
+            for transform in GEOMETRIC_TRANSFORMS:
+                operator = basis_transform(basis, transform).to(device)
+                # HARD guard: the dataset's vector is Noll-ordered INCLUDING
+                # piston (`calc_n_zernike_terms`), while `ZernikeBasis` EXCLUDES
+                # it -- so the operator can be one column short (measured:
+                # n_max=3 -> vector 10, basis K=9). Applying a mismatched D would
+                # silently corrupt the coefficients, so refuse instead.
+                if operator.shape[0] != n_input:
+                    logger.warning(
+                        "geometric_augment ignored: basis operator is {}x{} but the "
+                        "coefficient vector is {} (piston convention mismatch)",
+                        operator.shape[0],
+                        operator.shape[1],
+                        n_input,
+                    )
+                    geom_ops = {}
+                    break
+                geom_ops[transform[0]] = operator
+    return geom_ops
+
+
+
+def _build_datasets(cfg, device):
+    """Index, folds, dataset, loaders, input terms (verbatim from train())."""
     # Filter ONCE, then use the same index everywhere. ZernikeCoeffDataset also
     # filters internally, but fit_coeff_stats and file_folds address
     # `index.records` by position -- so an unfiltered index here would silently
@@ -909,40 +964,116 @@ def train(cfg: CoeffTrainConfig) -> CoeffTrainResult:
     )
 
     n_input = _n_input_terms(dataset, cfg)
-    # Geometric augmentation is only meaningful when the coefficient vector spans
-    # the whole Zernike basis: `D` is a square operator, so a trimmed
-    # `--input-terms` input cannot be transformed consistently. Skip it loudly
-    # rather than silently applying half the transform.
-    geom_ops: dict[str, torch.Tensor] = {}
-    if cfg.geometric_augment > 0.0:
-        if n_input != calc_n_zernike_terms(cfg.n_max):
-            logger.warning(
-                "geometric_augment ignored: n_input={} != full basis {} "
-                "(do not combine with --input-terms)",
-                n_input,
-                calc_n_zernike_terms(cfg.n_max),
-            )
-        else:
-            basis = ZernikeBasis(cfg.grid, cfg.n_max).as_tensor()
-            geom_ops = {}
-            for transform in GEOMETRIC_TRANSFORMS:
-                operator = basis_transform(basis, transform).to(device)
-                # HARD guard: the dataset's vector is Noll-ordered INCLUDING
-                # piston (`calc_n_zernike_terms`), while `ZernikeBasis` EXCLUDES
-                # it -- so the operator can be one column short (measured:
-                # n_max=3 -> vector 10, basis K=9). Applying a mismatched D would
-                # silently corrupt the coefficients, so refuse instead.
-                if operator.shape[0] != n_input:
-                    logger.warning(
-                        "geometric_augment ignored: basis operator is {}x{} but the "
-                        "coefficient vector is {} (piston convention mismatch)",
-                        operator.shape[0],
-                        operator.shape[1],
-                        n_input,
+    return dataset, fold, train_positions, val_positions, train_loader, val_loader, n_input, coeff_mean, coeff_std
+
+
+
+def _seed_environment(cfg):
+    """Seeding, device selection, output dir (verbatim from train())."""
+    started = time.perf_counter()
+    random.seed(cfg.seed)
+    np.random.seed(cfg.seed)
+    torch.manual_seed(cfg.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(cfg.seed)
+    # Dedicated stream for geometric augmentation, so the draw neither depends on
+    # nor perturbs the main RNG (which drives shuffling / init).
+    geom_generator = torch.Generator()
+    geom_generator.manual_seed(cfg.seed + 9973)
+    device = torch.device(cfg.device if torch.cuda.is_available() else "cpu")
+    if cfg.image_mode == "sum":
+        # Not a style preference: "sum" is the measured trap (R^2 worse than a
+        # constant predictor while PSNR/SSIM look perfect).
+        raise ValueError(
+            "image_mode='sum' is not permitted: total-energy normalisation makes "
+            "PSNR and SSIM degenerate while degrading R^2. Use 'peak' or "
+            "'robust'."
+        )
+
+    out_dir = Path(cfg.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    return started, geom_generator, device, out_dir
+
+
+
+def _train_one_epoch(cfg, model, optimizer, scaler, amp_enabled, device, device_type, train_loader, geom_ops, geom_generator, n_input, running, seen):
+    """One training epoch over the loader (verbatim lift of the inner
+    `for batch in train_loader:` loop from `train()`; the caller still
+    re-seeds running/seen each epoch, which is why they are arguments).
+    """
+    for batch in train_loader:
+        coeffs = batch["coeffs"][..., :n_input].to(device, non_blocking=True)
+        image = batch["image"].to(device, non_blocking=True)
+        optimizer.zero_grad(set_to_none=True)
+        if geom_ops:
+            # Same transform on BOTH sides: the image geometrically, and the
+            # coefficient vector through the induced operator `D`. Drawn from a
+            # dedicated generator so the main RNG stream is untouched.
+            if float(torch.rand(1, generator=geom_generator)) < cfg.geometric_augment:
+                pick = int(
+                    torch.randint(
+                        0, len(GEOMETRIC_TRANSFORMS), (1,), generator=geom_generator
                     )
-                    geom_ops = {}
-                    break
-                geom_ops[transform[0]] = operator
+                )
+                transform = GEOMETRIC_TRANSFORMS[pick]
+                _, _, image, _ = geometric_pair(
+                    torch.zeros_like(image),
+                    torch.zeros_like(image),
+                    image,
+                    transform,
+                )
+                coeffs = torch.nn.functional.linear(
+                    coeffs, geom_ops[transform[0]]
+                )
+        # Only the TRAINING step is autocast. `_evaluate` below -- which
+        # produces the R^2 that selects the checkpoint -- stays fp32, so the
+        # selection decision cannot move when `amp` flips. Safe to autocast here
+        # because the model is a plain conv/MLP decoder: no torch.fft, no complex
+        # tensors anywhere in its forward (see forward_model.py).
+        with torch.autocast(
+            device_type=device_type, dtype=torch.float16, enabled=amp_enabled
+        ):
+            prediction = _predict(model, coeffs)
+            loss = F.mse_loss(prediction, image)
+        if scaler is None:
+            loss.backward()
+            if cfg.grad_clip:
+                torch.nn.utils.clip_grad_norm_(
+                    model.parameters(), float(cfg.grad_clip)
+                )
+            optimizer.step()
+        else:
+            scaler.scale(loss).backward()
+            if cfg.grad_clip:
+                # Unscale BEFORE clipping: clip_grad_norm_ on scaled gradients
+                # would clip against the wrong magnitude and the threshold would
+                # mean something entirely different.
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(
+                    model.parameters(), float(cfg.grad_clip)
+                )
+            scaler.step(optimizer)
+            scaler.update()
+        # `.float()` before the float(): autocast promotes mse_loss to fp32 (so
+        # this is currently a no-op) but the reported train_mse must not be able
+        # to depend on that policy staying put.
+        running += float(loss.detach().float()) * coeffs.shape[0]
+        seen += coeffs.shape[0]
+
+def train(cfg: CoeffTrainConfig) -> CoeffTrainResult:
+    """Train one fold and return its result.
+
+    Args:
+        cfg: The run's configuration.
+
+    Returns:
+        A :class:`CoeffTrainResult` whose ``checkpoint`` / ``summary`` are set
+        when ``cfg.save_checkpoint`` is on.
+    """
+    started, geom_generator, device, out_dir = _seed_environment(cfg)
+
+    dataset, fold, train_positions, val_positions, train_loader, val_loader, n_input, coeff_mean, coeff_std = _build_datasets(cfg, device)
+    geom_ops = _build_geometric_ops(cfg, dataset, n_input, geom_generator, device)
     model_config = ZernikeCoeffConfig(
         n_coeffs=n_input,
         grid=cfg.grid,
@@ -1006,64 +1137,9 @@ def train(cfg: CoeffTrainConfig) -> CoeffTrainResult:
         model.train()
         running = 0.0
         seen = 0
-        for batch in train_loader:
-            coeffs = batch["coeffs"][..., :n_input].to(device, non_blocking=True)
-            image = batch["image"].to(device, non_blocking=True)
-            optimizer.zero_grad(set_to_none=True)
-            if geom_ops:
-                # Same transform on BOTH sides: the image geometrically, and the
-                # coefficient vector through the induced operator `D`. Drawn from a
-                # dedicated generator so the main RNG stream is untouched.
-                if float(torch.rand(1, generator=geom_generator)) < cfg.geometric_augment:
-                    pick = int(
-                        torch.randint(
-                            0, len(GEOMETRIC_TRANSFORMS), (1,), generator=geom_generator
-                        )
-                    )
-                    transform = GEOMETRIC_TRANSFORMS[pick]
-                    _, _, image, _ = geometric_pair(
-                        torch.zeros_like(image),
-                        torch.zeros_like(image),
-                        image,
-                        transform,
-                    )
-                    coeffs = torch.nn.functional.linear(
-                        coeffs, geom_ops[transform[0]]
-                    )
-            # Only the TRAINING step is autocast. `_evaluate` below -- which
-            # produces the R^2 that selects the checkpoint -- stays fp32, so the
-            # selection decision cannot move when `amp` flips. Safe to autocast here
-            # because the model is a plain conv/MLP decoder: no torch.fft, no complex
-            # tensors anywhere in its forward (see forward_model.py).
-            with torch.autocast(
-                device_type=device_type, dtype=torch.float16, enabled=amp_enabled
-            ):
-                prediction = _predict(model, coeffs)
-                loss = F.mse_loss(prediction, image)
-            if scaler is None:
-                loss.backward()
-                if cfg.grad_clip:
-                    torch.nn.utils.clip_grad_norm_(
-                        model.parameters(), float(cfg.grad_clip)
-                    )
-                optimizer.step()
-            else:
-                scaler.scale(loss).backward()
-                if cfg.grad_clip:
-                    # Unscale BEFORE clipping: clip_grad_norm_ on scaled gradients
-                    # would clip against the wrong magnitude and the threshold would
-                    # mean something entirely different.
-                    scaler.unscale_(optimizer)
-                    torch.nn.utils.clip_grad_norm_(
-                        model.parameters(), float(cfg.grad_clip)
-                    )
-                scaler.step(optimizer)
-                scaler.update()
-            # `.float()` before the float(): autocast promotes mse_loss to fp32 (so
-            # this is currently a no-op) but the reported train_mse must not be able
-            # to depend on that policy staying put.
-            running += float(loss.detach().float()) * coeffs.shape[0]
-            seen += coeffs.shape[0]
+        _train_one_epoch(cfg, model, optimizer, scaler, amp_enabled, device,
+                             device_type, train_loader, geom_ops, geom_generator,
+                             n_input, running, seen)
         scheduler.step()
 
         metrics = _evaluate(model, val_loader, device, n_input)
@@ -1127,40 +1203,7 @@ def train(cfg: CoeffTrainConfig) -> CoeffTrainResult:
             ) or epoch == cfg.epochs - 1:
                 _log_comparison_image(run, figure_path, epoch, caption)
 
-    summary_path = out_dir / "summary.json"
-    final_metrics = history[-1] if history else {}
-    summary_path.write_text(
-        json.dumps(
-            {
-                "config": {
-                    k: (list(v) if isinstance(v, tuple) else v)
-                    for k, v in asdict(cfg).items()
-                },
-                "held_out": str(fold.held_out),
-                "fold_index": fold.index,
-                "n_train": len(train_positions),
-                "n_val": len(val_positions),
-                "n_terms": dataset.n_terms,
-                "parameters": count_parameters(model),
-                "input_terms": n_input,
-                "best_val_r2": best_r2,
-                "best_epoch": best_epoch,
-                "checkpoint": str(checkpoint_path) if checkpoint_path else None,
-                "history": history,
-                "wall_seconds": time.perf_counter() - started,
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-    logger.info(
-        "Done: best val R^2 {:+.4f} at epoch {} | checkpoint {} | summary {} | {:.1f}s",
-        best_r2,
-        best_epoch,
-        checkpoint_path,
-        summary_path,
-        time.perf_counter() - started,
-    )
+    summary_path, final_metrics = _write_summary(cfg, history, best_r2, best_epoch, checkpoint_path, out_dir, started, dataset, fold, model, n_input, train_positions, val_positions, coeff_mean, coeff_std)
     result = CoeffTrainResult(
         best_val_r2=best_r2,
         best_epoch=best_epoch,

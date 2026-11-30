@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from loguru import logger
 from pathlib import Path
 
 import json
@@ -23,6 +24,9 @@ from ao_shaping.optimizer.wfless.sim_spgd import (
     optimize_sa,
     optimize_spgd,
     optimize_spgd_zernike,
+)
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_EPOCH,
 )
 
 
@@ -143,7 +147,7 @@ def _history_df(recorder) -> pd.DataFrame:
     for row in recorder.history:
         rows.append(
             {
-                "epoch": row.get("_epoch", 0),
+                "epoch": row.get(RECORD_EPOCH, 0),
                 "pib": float(row.get("pib", np.nan)),
                 "J": float(row.get("J", np.nan)),
                 "strehl": float(row.get("strehl", np.nan)),
@@ -404,7 +408,7 @@ def main() -> None:
     optimizer_df.to_csv(output_dir / "optimizer_summary.csv", index=False)
     rl_df.to_csv(output_dir / "rl_rollout.csv", index=False)
     write_report(output_dir, turbulence_df, optimizer_df, rl_df)
-    print(output_dir)
+    logger.info(output_dir)
 
 
 if __name__ == "__main__":

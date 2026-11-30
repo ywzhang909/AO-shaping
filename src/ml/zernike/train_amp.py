@@ -46,6 +46,8 @@ from loguru import logger
 from torch.utils.data import DataLoader
 
 from ml.hwdataset import (
+    DEFAULT_PANEL_CENTER,
+    DEFAULT_PANEL_RADIUS,
     DEFAULT_ROOTS,
     HwCorpusIndex,
     HwPhaseImageDataset,
@@ -153,6 +155,17 @@ class AmpTrainConfig:
     """Everything the training run needs. Every field is a plain value."""
 
     families: tuple[str, ...] = (DEFAULT_FAMILY,)
+    #: Corpus roots to scan.  The default is the canonical ``data/debug`` tree; the
+    #: field exists because the index used to be built from that default no matter
+    #: what the caller supplied, so a test that wrote its own pickle tree still read
+    #: whatever corpus the machine happened to hold -- and with an empty family
+    #: filter that fallback was silent.
+    roots: tuple[str, ...] = DEFAULT_ROOTS
+    #: Panel geometry handed to the materialiser.  Defaults are the corpus values from
+    #: :mod:`ml.hwdataset`; a hermetic fixture with a small synthetic panel overrides
+    #: them so its ROI still intersects that panel.
+    panel_center: tuple[int, int] = DEFAULT_PANEL_CENTER
+    panel_radius: float = DEFAULT_PANEL_RADIUS
     fov_px: int | None = None
     #: Path to the ``ml.hwdataset`` index cache. Defaults to the shared
     #: ``data/hw_index_cache.json`` written by ``python -m ml.hwdataset.inspect``;
@@ -648,7 +661,7 @@ def _select_records(
         keep = [
             i
             for i, r in enumerate(records)
-            if dataset._fov_px(r) == cfg.fov_px  # noqa: SLF001 - same package
+            if dataset._fov_px(r) == cfg.fov_px  # same package
         ]
         if not keep:
             raise SystemExit(f"no records match fov_px={cfg.fov_px}")
@@ -789,7 +802,7 @@ def evaluate(
     """
     model.eval()
     target = tensors["target"]
-    reference = model._normalize(target.clone())  # noqa: SLF001 - same package
+    reference = model._normalize(target.clone())  # same package
     variance = float(torch.var(reference).item())
 
     predictions = []
@@ -886,7 +899,7 @@ def per_objective_r2(
     """
     model.eval()
     target = tensors["target"]
-    reference = model._normalize(target.clone())  # noqa: SLF001 - same package
+    reference = model._normalize(target.clone())  # same package
     n = target.shape[0]
     chunks = [
         model(tensors["phase_cos"][start : start + batch], tensors["phase_sin"][start : start + batch])
@@ -943,7 +956,7 @@ def split_mse_r2(
     """
     model.eval()
     target = tensors["target"]
-    reference = model._normalize(target.clone())  # noqa: SLF001 - same package
+    reference = model._normalize(target.clone())  # same package
     n = target.shape[0]
     prediction = torch.cat(
         [
@@ -998,107 +1011,62 @@ def render_comparison(
 # ---------------------------------------------------------------------------
 # Training
 # ---------------------------------------------------------------------------
-def train(cfg: AmpTrainConfig) -> AmpTrainResult:
-    """Run the full fit and log every diagnostic.
 
-    Args:
-        cfg: The run configuration.
-
-    Returns:
-        An :class:`AmpTrainResult` with the best coefficients and the full history.
-    """
-    torch.manual_seed(cfg.seed)
-    # Dedicated stream for the geometric augmentation, seeded off `cfg.seed`, so the
-    # draw neither depends on nor perturbs the main RNG (which drives the permutation).
-    aug_generator = torch.Generator()
-    aug_generator.manual_seed(cfg.seed + 9973)
-    # Validate the objective name up front. Falling through to MSE on an
-    # unrecognised value would make a typo (e.g. "physcial") silently reproduce
-    # the incumbent run, which is the one outcome this switch must not have.
-    if cfg.loss not in LOSS_CHOICES:
-        raise ValueError(f"loss must be one of {LOSS_CHOICES}, got {cfg.loss!r}")
-    out_dir = Path(cfg.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    device = torch.device(cfg.device if torch.cuda.is_available() else "cpu")
-    # AMP is CUDA-only: GradScaler is a documented no-op when disabled, so gating it
-    # here keeps the CPU path byte-identical to the pre-AMP one (see AmpTrainConfig.amp).
-    amp_enabled = bool(cfg.amp) and device.type == "cuda"
-    if cfg.amp and not amp_enabled:
-        logger.info(
-            "amp requested but disabled: autocast/GradScaler need a CUDA device, "
-            "resolved device is {}",
-            device,
+def _finalize(cfg, out_dir, best, best_coefficients, history, started, corpus, model):
+    """Checkpoint, result, summary.json, closing log (verbatim from train())."""
+    seconds = time.perf_counter() - started
+    checkpoint = None
+    if cfg.save_checkpoint:
+        checkpoint_path = out_dir / "best_coefficients.pt"
+        torch.save(
+            {
+                "coefficients": torch.from_numpy(best_coefficients),
+                "n_max": cfg.n_max,
+                "grid": cfg.grid,
+                "observable": cfg.observable,
+                "normalization": cfg.normalization,
+                "far_field_padding": cfg.far_field_padding,
+                "config": {k: v for k, v in asdict(cfg).items() if k != "extra"},
+            },
+            checkpoint_path,
         )
+        checkpoint = str(checkpoint_path)
 
-    # Keep the unfiltered index: corpus provenance and the staleness check
-    # describe the whole cache, not just the family subset that will be trained.
-    raw_index = build_hw_index(index_cache=cfg.index_cache or None, progress_every=0)
-    stale = _warn_if_index_stale(raw_index, DEFAULT_ROOTS, None, cfg.index_cache)
-    corpus = _corpus_summary(raw_index, cfg.index_cache, stale["stale"])
-    index = raw_index
-    if cfg.families:
-        index = index.filter(families=list(cfg.families))
-    dataset = HwPhaseImageDataset(
-        index,
-        config=MaterialiserConfig(grid=cfg.grid, image_mode=cfg.image_mode),
-        use_cache=True,
+    result = AmpTrainResult(
+        coefficients=[float(v) for v in best_coefficients],
+        n_modes=model.K,
+        n_max=cfg.n_max,
+        best_epoch=best["epoch"],
+        best_val_mse=best["mse"],
+        best_val_r2=best["r2"],
+        best_val_psnr=best["psnr"],
+        final_train_mse=history[-1]["train_mse"] if history else float("nan"),
+        grad_norm_first=history[0]["grad_total"] if history else 0.0,
+        grad_norm_last=history[-1]["grad_total"] if history else 0.0,
+        dead_modes=int(history[-1]["grad_dead"]) if history else 0,
+        seconds=seconds,
+        history=history,
+        checkpoint=checkpoint,
+        corpus=corpus,
     )
-    train_idx, val_idx = _select_records(dataset, cfg)
-    corpus["cam_size_guard"] = _cam_size_guard(
-        [dataset.records[i] for i in train_idx + val_idx], cfg.far_field_padding
+    (out_dir / "summary.json").write_text(
+        json.dumps(asdict(result), indent=2, default=str), encoding="utf-8"
     )
-    # Per-objective labels for the validation samples, aligned to ``val_idx`` order,
-    # so the per-objective R^2 breakdown can be reported every epoch.
-    val_objectives = [objective_of(dataset.records[i].path) for i in val_idx]
     logger.info(
-        "split: train={} val={} from {} records (families={}, fov_px={})",
-        len(train_idx),
-        len(val_idx),
-        len(dataset),
-        list(cfg.families) or "all",
-        cfg.fov_px,
+        "best epoch {} val_mse={:.5f} r2={:.4f} psnr={:.2f}dB in {:.1f}s -> {}",
+        result.best_epoch,
+        result.best_val_mse,
+        result.best_val_r2,
+        result.best_val_psnr,
+        seconds,
+        out_dir,
     )
-    train_t = collect_split(dataset, train_idx, device)
-    val_t = collect_split(dataset, val_idx, device)
+    return result
 
-    model = ZernikeAmpModel(
-        ZernikeAmpConfig(
-            n_max=cfg.n_max,
-            grid=cfg.grid,
-            observable=cfg.observable,
-            normalization=cfg.normalization,
-            conserve_energy=cfg.conserve_energy,
-            far_field_padding=cfg.far_field_padding,
-            center_crop=cfg.center_crop,
-            attention=cfg.attention,
-            attention_grid=cfg.attention_grid,
-            attention_dim=cfg.attention_dim,
-            attention_heads=cfg.attention_heads,
-        )
-    ).to(device)
-    fit_target = model._normalize(train_t["target"].clone())  # noqa: SLF001
-    optimizer = _build_optimizer(model, cfg)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg.epochs)
-    # `enabled=False` makes scale()/step()/update() exact pass-throughs, so the same
-    # three lines serve the AMP and non-AMP runs without a branch in the hot loop.
-    scaler = torch.amp.GradScaler(device.type, enabled=amp_enabled)
 
-    run = _init_wandb(cfg, model, len(train_idx), len(val_idx))
-    perceptual = available_perceptual_metrics()
-    if not perceptual:
-        logger.info(
-            "no perceptual metric available (lpips/torchvision absent); "
-            "reporting SSIM + beam metrics instead"
-        )
-    history: list[dict[str, float]] = []
-    best = {"mse": float("inf"), "epoch": -1, "r2": -float("inf"), "psnr": -float("inf")}
-    best_coefficients = model.coefficients_array()
-    started = time.perf_counter()
-    n_train = train_t["phase_cos"].shape[0]
 
-    # The physical objective needs one ROI mask on the model's own output grid,
-    # built by the canonical shape helper so the loss is scored on exactly the
-    # region the bench optimiser reports.
+def _build_loss_mask(cfg, train_t, device):
+    """Physical-loss mask + grid size (verbatim from train())."""
     grid = int(train_t["target"].shape[-1])
     loss_mask = None
     if (
@@ -1121,6 +1089,140 @@ def train(cfg: AmpTrainConfig) -> AmpTrainResult:
             grid,
             cfg.loss_weights,
         )
+    return grid, loss_mask
+
+
+
+def _build_model_setup(cfg, device, train_t, train_idx, val_idx, amp_enabled):
+    """Model, optimizer, AMP scaler, wandb run (verbatim from train())."""
+    model = ZernikeAmpModel(
+        ZernikeAmpConfig(
+            n_max=cfg.n_max,
+            grid=cfg.grid,
+            observable=cfg.observable,
+            normalization=cfg.normalization,
+            conserve_energy=cfg.conserve_energy,
+            far_field_padding=cfg.far_field_padding,
+            center_crop=cfg.center_crop,
+            attention=cfg.attention,
+            attention_grid=cfg.attention_grid,
+            attention_dim=cfg.attention_dim,
+            attention_heads=cfg.attention_heads,
+        )
+    ).to(device)
+    fit_target = model._normalize(train_t["target"].clone())
+    optimizer = _build_optimizer(model, cfg)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg.epochs)
+    # `enabled=False` makes scale()/step()/update() exact pass-throughs, so the same
+    # three lines serve the AMP and non-AMP runs without a branch in the hot loop.
+    scaler = torch.amp.GradScaler(device.type, enabled=amp_enabled)
+
+    run = _init_wandb(cfg, model, len(train_idx), len(val_idx))
+    perceptual = available_perceptual_metrics()
+    if not perceptual:
+        logger.info(
+            "no perceptual metric available (lpips/torchvision absent); "
+            "reporting SSIM + beam metrics instead"
+        )
+    return model, fit_target, optimizer, scheduler, scaler, run, perceptual
+
+
+
+def _build_corpus(cfg, device):
+    """Index, dataset, split, eager tensors (verbatim from train())."""
+    roots = list(cfg.roots) or list(DEFAULT_ROOTS)
+    raw_index = build_hw_index(
+        roots=roots, index_cache=cfg.index_cache or None, progress_every=0
+    )
+    stale = _warn_if_index_stale(raw_index, roots, None, cfg.index_cache)
+    corpus = _corpus_summary(raw_index, cfg.index_cache, stale["stale"])
+    index = raw_index
+    if cfg.families:
+        index = index.filter(families=list(cfg.families))
+    dataset = HwPhaseImageDataset(
+        index,
+        config=MaterialiserConfig(
+            grid=cfg.grid,
+            image_mode=cfg.image_mode,
+            panel_center=tuple(cfg.panel_center),
+            panel_radius=float(cfg.panel_radius),
+        ),
+        use_cache=True,
+    )
+    train_idx, val_idx = _select_records(dataset, cfg)
+    corpus["cam_size_guard"] = _cam_size_guard(
+        [dataset.records[i] for i in train_idx + val_idx], cfg.far_field_padding
+    )
+    # Per-objective labels for the validation samples, aligned to ``val_idx`` order,
+    # so the per-objective R^2 breakdown can be reported every epoch.
+    val_objectives = [objective_of(dataset.records[i].path) for i in val_idx]
+    logger.info(
+        "split: train={} val={} from {} records (families={}, fov_px={})",
+        len(train_idx),
+        len(val_idx),
+        len(dataset),
+        list(cfg.families) or "all",
+        cfg.fov_px,
+    )
+    train_t = collect_split(dataset, train_idx, device)
+    val_t = collect_split(dataset, val_idx, device)
+    return raw_index, corpus, index, dataset, train_idx, val_idx, val_objectives, train_t, val_t
+
+
+
+def _prepare_environment(cfg):
+    """Seeding, validation, output dir, device, AMP gate (verbatim from train())."""
+    torch.manual_seed(cfg.seed)
+    # Dedicated stream for the geometric augmentation, seeded off `cfg.seed`, so the
+    # draw neither depends on nor perturbs the main RNG (which drives the permutation).
+    aug_generator = torch.Generator()
+    aug_generator.manual_seed(cfg.seed + 9973)
+    # Validate the objective name up front. Falling through to MSE on an
+    # unrecognised value would make a typo (e.g. "physcial") silently reproduce
+    # the incumbent run, which is the one outcome this switch must not have.
+    if cfg.loss not in LOSS_CHOICES:
+        raise ValueError(f"loss must be one of {LOSS_CHOICES}, got {cfg.loss!r}")
+    out_dir = Path(cfg.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    device = torch.device(cfg.device if torch.cuda.is_available() else "cpu")
+    # AMP is CUDA-only: GradScaler is a documented no-op when disabled, so gating it
+    # here keeps the CPU path byte-identical to the pre-AMP one (see AmpTrainConfig.amp).
+    amp_enabled = bool(cfg.amp) and device.type == "cuda"
+    if cfg.amp and not amp_enabled:
+        logger.info(
+            "amp requested but disabled: autocast/GradScaler need a CUDA device, "
+            "resolved device is {}",
+            device,
+        )
+    return aug_generator, out_dir, device, amp_enabled
+
+
+def train(cfg: AmpTrainConfig) -> AmpTrainResult:
+    """Run the full fit and log every diagnostic.
+
+    Args:
+        cfg: The run configuration.
+
+    Returns:
+        An :class:`AmpTrainResult` with the best coefficients and the full history.
+    """
+    aug_generator, out_dir, device, amp_enabled = _prepare_environment(cfg)
+
+    # Keep the unfiltered index: corpus provenance and the staleness check
+    # describe the whole cache, not just the family subset that will be trained.
+    raw_index, corpus, index, dataset, train_idx, val_idx, val_objectives, train_t, val_t = _build_corpus(cfg, device)
+
+    model, fit_target, optimizer, scheduler, scaler, run, perceptual = _build_model_setup(cfg, device, train_t, train_idx, val_idx, amp_enabled)
+    history: list[dict[str, float]] = []
+    best = {"mse": float("inf"), "epoch": -1, "r2": -float("inf"), "psnr": -float("inf")}
+    best_coefficients = model.coefficients_array()
+    started = time.perf_counter()
+    n_train = train_t["phase_cos"].shape[0]
+
+    # The physical objective needs one ROI mask on the model's own output grid,
+    # built by the canonical shape helper so the loss is scored on exactly the
+    # region the bench optimiser reports.
+    grid, loss_mask = _build_loss_mask(cfg, train_t, device)
 
     for epoch in range(cfg.epochs):
         model.train()
@@ -1278,7 +1380,7 @@ def train(cfg: AmpTrainConfig) -> AmpTrainResult:
         if cfg.image_every and (epoch % cfg.image_every == 0 or epoch == cfg.epochs - 1):
             with torch.no_grad():
                 sample = model(val_t["phase_cos"][:1], val_t["phase_sin"][:1])
-            true_img = model._normalize(val_t["target"][:1].clone())  # noqa: SLF001
+            true_img = model._normalize(val_t["target"][:1].clone())
             figure_path = out_dir / f"compare_epoch{epoch:03d}.png"
             caption = (
                 f"epoch {epoch}  val_mse={metrics['mse']:.5f}  "
@@ -1295,53 +1397,7 @@ def train(cfg: AmpTrainConfig) -> AmpTrainResult:
             if run is not None:
                 _log_comparison_image(run, figure_path, epoch, caption)
 
-    seconds = time.perf_counter() - started
-    checkpoint = None
-    if cfg.save_checkpoint:
-        checkpoint_path = out_dir / "best_coefficients.pt"
-        torch.save(
-            {
-                "coefficients": torch.from_numpy(best_coefficients),
-                "n_max": cfg.n_max,
-                "grid": cfg.grid,
-                "observable": cfg.observable,
-                "normalization": cfg.normalization,
-                "far_field_padding": cfg.far_field_padding,
-                "config": {k: v for k, v in asdict(cfg).items() if k != "extra"},
-            },
-            checkpoint_path,
-        )
-        checkpoint = str(checkpoint_path)
-
-    result = AmpTrainResult(
-        coefficients=[float(v) for v in best_coefficients],
-        n_modes=model.K,
-        n_max=cfg.n_max,
-        best_epoch=best["epoch"],
-        best_val_mse=best["mse"],
-        best_val_r2=best["r2"],
-        best_val_psnr=best["psnr"],
-        final_train_mse=history[-1]["train_mse"] if history else float("nan"),
-        grad_norm_first=history[0]["grad_total"] if history else 0.0,
-        grad_norm_last=history[-1]["grad_total"] if history else 0.0,
-        dead_modes=int(history[-1]["grad_dead"]) if history else 0,
-        seconds=seconds,
-        history=history,
-        checkpoint=checkpoint,
-        corpus=corpus,
-    )
-    (out_dir / "summary.json").write_text(
-        json.dumps(asdict(result), indent=2, default=str), encoding="utf-8"
-    )
-    logger.info(
-        "best epoch {} val_mse={:.5f} r2={:.4f} psnr={:.2f}dB in {:.1f}s -> {}",
-        result.best_epoch,
-        result.best_val_mse,
-        result.best_val_r2,
-        result.best_val_psnr,
-        seconds,
-        out_dir,
-    )
+    result = _finalize(cfg, out_dir, best, best_coefficients, history, started, corpus, model)
     if run is not None:
         _log_wandb_summary(run, result)
         run.finish()
@@ -1385,7 +1441,7 @@ def _build_optimizer(
             f"optimizer must be one of ['adam', 'adamw', 'sgd'], got {cfg.optimizer!r}"
         )
     fit = cfg.optimizer_fit_config()
-    return model._build_optimizer(fit)  # noqa: SLF001 - same package
+    return model._build_optimizer(fit)  # same package
 
 
 def _init_wandb(cfg: AmpTrainConfig, model: ZernikeAmpModel, n_train: int, n_val: int):
@@ -1420,7 +1476,8 @@ def _init_wandb(cfg: AmpTrainConfig, model: ZernikeAmpModel, n_train: int, n_val
             },
             reinit="finish_previous",
         )
-    except Exception as exc:  # noqa: BLE001 - never let telemetry kill a run
+    # policy: offline-only training is a supported mode, so an unreachable W&B is not an error
+    except Exception as exc:  # never let telemetry kill a run
         logger.warning("wandb.init failed ({}); continuing offline-only", exc)
         return None
     # One fixed random coefficient vector, so the "true vs pred" panel has a
@@ -1448,7 +1505,8 @@ def _log_comparison_image(run, path: Path, epoch: int, caption: str) -> None:
             },
             step=epoch,
         )
-    except Exception as exc:  # noqa: BLE001 - never let telemetry kill a run
+    # policy: the comparison figure is for review; its absence does not invalidate the metrics
+    except Exception as exc:  # never let telemetry kill a run
         logger.warning("could not log {} to wandb: {}", path.name, exc)
 
 

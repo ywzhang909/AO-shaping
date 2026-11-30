@@ -33,6 +33,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import pickle
 import sys
@@ -44,14 +45,19 @@ import matplotlib
 
 matplotlib.use("Agg")  # headless: must be set before importing pyplot
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
 # `scripts._common` lives in this package, so the REPO ROOT (not just `src`)
 # must be importable. A direct `python scripts/<name>.py` does not put it
 # there; pytest does, via `pythonpath = ["src", ".", "scripts"]` in pyproject.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts._common import fmt_signed
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_EPOCH,
+    RECORD_GATE,
+    RECORD_IMAGE,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -230,19 +236,19 @@ def load_frame_sets(root: Path) -> list[FrameSet]:
             # desynchronises the three lists whenever a row lacks ``_img``:
             # ``frames`` would skip it while ``epochs``/``gates`` kept it,
             # shifting every later gate label by one epoch.
-            kept = [r for r in rows[1:] if "_img" in r]
+            kept = [r for r in rows[1:] if RECORD_IMAGE in r]
             if not kept:
                 continue
-            frames = [np.asarray(r["_img"]) for r in kept]
+            frames = [np.asarray(r[RECORD_IMAGE]) for r in kept]
             epochs = np.asarray(
-                [float(r.get("_epoch", i + 1)) for i, r in enumerate(kept)]
+                [float(r.get(RECORD_EPOCH, i + 1)) for i, r in enumerate(kept)]
             )
-            gates = [str(r.get("_gate", "unknown")) for r in kept]
+            gates = [str(r.get(RECORD_GATE, "unknown")) for r in kept]
             # Anchor on the true pre-optimization row. ``frames[0]`` is the first
             # post-optimization row (row 0 is skipped above), so anchoring on it
             # would silently move the target box by one epoch of drift.
-            anchor = (np.asarray(rows[0]["_img"])
-                      if "_img" in rows[0] else frames[0])
+            anchor = (np.asarray(rows[0][RECORD_IMAGE])
+                      if RECORD_IMAGE in rows[0] else frames[0])
             # Best-effort provenance from the sibling JSON sidecar.
             config: dict | None = None
             for sidecar in sorted(run_dir.glob("*.json")):
@@ -635,20 +641,20 @@ def main() -> int:
     args = parser.parse_args()
 
     if not args.root.is_dir():
-        print(f"error: artifact root not found: {args.root}")
+        logger.info(f"error: artifact root not found: {args.root}")
         return 1
 
     frame_sets = load_frame_sets(args.root)
     if not frame_sets:
-        print(f"error: no recorded frames under {args.root}")
+        logger.info(f"error: no recorded frames under {args.root}")
         return 1
-    print(f"loaded {len(frame_sets)} frame set(s)")
+    logger.info(f"loaded {len(frame_sets)} frame set(s)")
 
     results: list[tuple[FrameSet, dict[str, np.ndarray], tuple[float, float]]] = []
     for fs in frame_sets:
         ys, center = analyse(fs, args.target_side)
         results.append((fs, ys, center))
-        print(f"  {fs.label}: {fs.epochs.size} frames @ center"
+        logger.info(f"  {fs.label}: {fs.epochs.size} frames @ center"
               f"({center[0]:.0f},{center[1]:.0f})")
 
     out = args.out
@@ -662,9 +668,9 @@ def main() -> int:
         figures.append(plot_objective_traces(fs, ys, fig_dir))
 
     report = write_report(results, args.target_side, out, figures)
-    print(f"wrote {report}")
+    logger.info(f"wrote {report}")
     for fig in figures:
-        print(f"wrote {fig}")
+        logger.info(f"wrote {fig}")
     return 0
 
 

@@ -2,21 +2,21 @@
 
 每一轮在两步之间交替:
 
-* **Step A —— 波前拟合。** :class:`ZernikeCoefficientOptimizer` 由 (测量, 瞳孔相位)
-  这一对数据拟合出静态像差。它的正向模型是规范形式
+* **Step A —— 波前拟合。** :class:`ZernikeCoefficientOptimizer` 由 (测量, 瞳面相位)
+  这一对数据拟合出静态像差。它的物理预测模型是规范形式
   ``|fftshift(fft2(ifftshift(U), norm="ortho))|**2``, 与
   :class:`~ao_shaping.drivers.sim.fouriergsnet_env.SimFourierGSNetEnv` **共用同一个**
-  前向模型, 因此拟合出的系数可与注入的真值直接逐位比较。
-* **Step B —— 自由相位整形。** 冻结拟合出的系数, 用
+  物理预测模型, 因此拟合出的系数可与注入的真值直接逐位比较。
+* **Step B —— 全频随机相位整形。** 冻结拟合出的系数, 用
   :mod:`ao_shaping.algorithm.signal_processing.differentiable_shaping` 的规范可微
   损失优化整幅逐像素 SLM 相位, 使远场逼近方形目标。
 
-由于 Step A 与数字孪生共享同一个前向模型, 在同网格下模型对孪生是**观测等价**的:
+由于 Step A 与数字孪生共享同一个物理预测模型, 在同网格下模型对孪生是**观测等价**的:
 孪生的原生振幅等于 :meth:`ZernikeCoefficientOptimizer.native_amplitude`, piston 模式
 的有限支撑恰好就是孪生的孔径掩模。以原生几何 (``BeamParams(native=True)``) 运行孪生
 即可让 SLM 面板本身就是模型网格, 环路内不引入任何重采样。
 
-本模块**不复刻**任何 Zernike 数学、前向模型、指标或损失: 全部委派给上述规范实现,
+本模块**不复刻**任何 Zernike 数学、物理预测模型、指标或损失: 全部委派给上述规范实现,
 自身只做薄编排层。
 
 与其他核心模块的关系
@@ -26,9 +26,9 @@
 * 上游数学: ``algorithm/signal_processing/zernike_coefficient_optimizer.py`` (Step A)
   与 ``.../differentiable_shaping.py`` (Step B); 指标来自
   ``utils/image/beam_metrics.py``, Zernike 计数来自 ``utils/wavefront/zernike_calc.py``。
-* 硬件对应路径: 同一整形目标在真机上由 ``runners/slm/gsnet_runner.py``
+* 硬件对应路径: 同一整形目标在实验系统上由 ``runners/slm/gsnet_runner.py``
   (``slm-gsnet``) 与 ``runners/slm/slm_shaping_runner.py`` (``spgd-square``) 驱动,
-  但那两条走 Zernike/自由相位搜索而非本模块的迭代正向模型闭环。
+  但那两条走 Zernike/全频随机相位搜索而非本模块的迭代物理预测模型闭环。
 
 本模块是**仅仿真**的: 它从不 import 硬件驱动, 唯一接触的"设备"是
 :class:`SimFourierGSNetEnv`。
@@ -37,13 +37,13 @@
 from __future__ import annotations
 
 import json
+import math
 import pickle
 from collections.abc import Callable, Mapping, Sequence
 
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
-
 
 import numpy as np
 from loguru import logger
@@ -59,12 +59,29 @@ from ao_shaping.algorithm.signal_processing.zernike_coefficient_optimizer import
     ZernikeCoefficientOptimizer,
 )
 from ao_shaping.drivers.sim.fouriergsnet_env import BeamParams, SimFourierGSNetEnv
-from ao_shaping.utils.image.beam_metrics import compute_square_metrics, zero_order_center
+from ao_shaping.utils.image.beam_metrics import compute_square_metrics
+from ao_shaping.utils.image.center_preference import resolve_zero_order_center
 from ao_shaping.utils.image.frame_analysis import spot_fwhm
+
 # ``_linear_slope`` was a verbatim copy of the canonical leaf kernel; alias it so the
 # fitting math keeps one home (utils/math/fitting.py, R-49/#65) and the two cannot drift.
 from ao_shaping.utils.math.fitting import fit_linear_slope as _linear_slope
+from ao_shaping.utils.slm.bench_constants import LASER_WAVELENGTH_M, SLM_PITCH_M
 from ao_shaping.utils.wavefront.zernike_calc import calc_n_zernike_terms
+from ao_shaping.utils.io import paths
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_IMAGE,
+    RECORD_PHASE,
+)
+
+#: Largest share of the camera window a measured flat spot may fill before the
+#: geometry is refused (see :meth:`BenchGeometry.self_check_failures`). Measured on
+#: this bench: 13.19 px of 300 (4.4%) for a geometry that shaped acceptably, against
+#: 106.85 px of 300 (36%) for one fitted on an uncorrected defocused pupil -- both of
+#: which cleared the correlation floor, at 0.848 and 0.831. The bound sits ~3.4x above
+#: the usable value and ~2.4x below the broken one.
+GEOMETRY_MAX_SPOT_WINDOW_FRACTION = 0.15
 
 #: ``spot_fwhm`` was sunk to the leaf ``utils/image`` layer (R-48, #64); this alias
 #: keeps the private name used throughout this module and its tests intact.
@@ -99,6 +116,16 @@ _DEFOCUS_MIN_HOLLOWNESS = 0.60
 # spot centroid.
 _MIN_SHIFT_CORRELATION = 0.30
 
+#: A sweep needs at least this many usable points before a response curve can be fitted:
+#: with one, a slope is undefined rather than merely noisy, so that axis/mode/offset is
+#: skipped or reported as dropped instead of fitted.
+_MIN_SWEEP_POINTS = 2
+
+#: Smallest pupil semi-axis, in model pixels, the geometry calibration accepts. Below it the
+#: aperture is too small for the tilt and defocus fits to mean anything.
+_MIN_PUPIL_SEMI_AXIS_PX = 8
+
+
 def _has_both_signs(values: np.ndarray) -> bool:
     """True when the coefficients straddle zero, so an offset is observable."""
     v = np.asarray(values, dtype=np.float64)
@@ -106,7 +133,8 @@ def _has_both_signs(values: np.ndarray) -> bool:
 
 
 #: Directory searched by :func:`calibrate_shared_aberration` when no explicit
-#: records and no ``search_root`` are given.
+#: records and no ``search_root`` are given. 源码检出下的字面量约定; 实际取值在调用点
+#: 经 :func:`ao_shaping.utils.io.paths.data_subdir` 求值 (打包成 exe 后落在 exe 旁)。
 DEFAULT_SEARCH_ROOT = Path("data") / "debug"
 
 
@@ -316,7 +344,7 @@ class StepBConfig:
             ``noise_inject_every`` is set.
     """
 
-    iterations: int = 600
+    iterations: int = 150
     lr: float = 0.05
     target_shape: str = "square"
     target_side: int = 6
@@ -548,9 +576,7 @@ def noll_coefficients_to_dict(coefficients: np.ndarray) -> dict[int, float]:
     """
     values = np.asarray(coefficients, dtype=np.float64).ravel()
     return {
-        index + 1: float(value)
-        for index, value in enumerate(values)
-        if value != 0.0
+        index + 1: float(value) for index, value in enumerate(values) if value != 0.0
     }
 
 
@@ -573,9 +599,7 @@ def make_native_env(
     env = SimFourierGSNetEnv(
         d_eff=params.d_eff,
         K_px=params.resolved_k_px(),
-        beam=BeamParams(
-            region=params.region, w0=params.resolved_w0(), native=True
-        ),
+        beam=BeamParams(region=params.region, w0=params.resolved_w0(), native=True),
         peak_photons=params.peak_photons,
         noise_enabled=params.noise_enabled,
         seed=params.seed,
@@ -613,13 +637,12 @@ def display_and_measure(
 def square_metrics_at_zero_order(
     intensity: np.ndarray, target_side: int
 ) -> tuple[dict[str, float], tuple[int, int]]:
-    """Compute the square metrics with the 0-order located by global argmax.
+    """Compute the square metrics with the 0-order located by the preferred method.
 
-    The optical axis is the frame's global maximum, never the geometric frame
-    centre, so the anchor comes from
-    :func:`~ao_shaping.utils.image.beam_metrics.zero_order_center` with
-    ``refine=False`` (literally ``np.unravel_index(np.argmax(frame))``) and is
-    handed straight to
+    The optical axis is never the geometric frame centre, so the anchor comes
+    from :func:`~ao_shaping.utils.image.center_preference.resolve_zero_order_center`
+    -- the centre method the operator picked in the Beam Quality window, ellipse
+    centre when none was picked -- and is handed straight to
     :func:`~ao_shaping.utils.image.beam_metrics.compute_square_metrics`, which
     shares the ``(x, y)`` convention.
 
@@ -630,7 +653,7 @@ def square_metrics_at_zero_order(
     Returns:
         A tuple of the metric dict and the ``(x, y)`` centre used.
     """
-    center = zero_order_center(intensity, refine=False)
+    center = resolve_zero_order_center(intensity)
     return compute_square_metrics(intensity, target_side, center), center
 
 
@@ -762,7 +785,6 @@ def _fit_aberration_at_probes(
     rearm: Callable[[np.ndarray], _StepAOptimizerT] | None = None,
     on_iteration: Callable[[int, float | None], None] | None = None,
 ) -> tuple[np.ndarray, list[float], int, _StepAOptimizerT]:
-
     """Run Step A for a fixed number of Adam steps over cycling probe frames.
 
     The probes are cycled inside a *single* Adam state rather than fitted one
@@ -848,8 +870,6 @@ def _fit_aberration_at_probes(
     )
 
 
-
-
 def _probe_set_loss(
     optimizer: ZernikeCoefficientOptimizer,
     coefficients: np.ndarray,
@@ -871,6 +891,175 @@ def _probe_set_loss(
             raise ValueError("probe loss requires nonempty finite intensities")
         losses.append(float(np.mean((estimate - target) ** 2)))
     return float(np.mean(losses))
+
+
+def fit_lut_gamma(
+    optimizer: ZernikeCoefficientOptimizer,
+    frames: Sequence[tuple[np.ndarray, np.ndarray]],
+    *,
+    gammas: Sequence[float] = tuple(np.linspace(1.0, 3.0, 21)),
+    coefficients: np.ndarray | None = None,
+    source_amplitude: np.ndarray | None = None,
+) -> tuple[float, list[tuple[float, float]]]:
+    """Fit the SLM's LUT nonlinearity (the gamma) to measured far fields.
+
+    The gamma is the one error level the ideal model cannot absorb: the
+    command phase and the phase the panel actually displays are related by
+    ``actual = 2π · (wrap(cmd) / 2π) ** gamma``, and a bench whose gamma is
+    2 makes every phase the model synthesises half as deep as intended. The
+    measured value on this bench is 2.07, so the model has to know it.
+
+    The fit is a one-dimensional scan: for each candidate gamma the model's
+    far field is computed for every probe and compared with the measurement
+    (peak-normalised MSE -- the same normalisation the forward model itself
+    uses). The coefficients are held fixed (all zeros by default): the gamma
+    is a property of the *command -> actual* map, and letting the Zernike
+    coefficients absorb the mismatch would hide it.
+
+    Args:
+        optimizer: The Step A optimizer. Its region, far-field grid and
+            aperture are used; its own error terms are **replaced** by the
+            candidate gamma during the scan and **restored** before the
+            function returns.
+        frames: One or more ``(measured_far_field, probe_phase)`` pairs.
+            ``probe_phase`` is the raw command phase in radians.
+        gammas: The gamma candidates to try.
+        coefficients: The Zernike coefficients held fixed during the scan.
+            ``None`` means zeros.
+        source_amplitude: The illumination on the model grid. ``None`` uses the
+            optimizer's own amplitude.
+
+    Returns:
+        A tuple of the best gamma and the ``(gamma, loss)`` history, sorted by
+        gamma.
+
+    Raises:
+        ValueError: If no frame was given, or a gamma is not positive.
+    """
+    from dataclasses import replace
+
+    if not frames:
+        raise ValueError("fit_lut_gamma needs at least one frame")
+    candidates = [float(value) for value in gammas]
+    if not candidates:
+        raise ValueError("fit_lut_gamma needs at least one gamma candidate")
+    if any(value <= 0.0 for value in candidates):
+        raise ValueError("every gamma candidate must be positive")
+
+    fixed = (
+        np.zeros(optimizer.n_coefficients, dtype=np.float64)
+        if coefficients is None
+        else np.asarray(coefficients, dtype=np.float64)
+    )
+    base = optimizer.error_terms
+    history: list[tuple[float, float]] = []
+    try:
+        for gamma in sorted(candidates):
+            optimizer.set_error_terms(replace(base, lut_gamma=gamma))
+            losses = []
+            for measured, probe in frames:
+                predicted = optimizer.forward_intensity(fixed, probe, source_amplitude)
+                measured_peak = float(np.max(measured))
+                predicted_peak = float(np.max(predicted))
+                if measured_peak <= 0.0 or predicted_peak <= 0.0:
+                    continue
+                target = np.asarray(measured, dtype=np.float64) / measured_peak
+                estimate = np.asarray(predicted, dtype=np.float64) / predicted_peak
+                losses.append(float(np.mean((estimate - target) ** 2)))
+            if not losses:
+                continue
+            history.append((gamma, float(np.mean(losses))))
+    finally:
+        optimizer.set_error_terms(base)
+    if not history:
+        raise ValueError("fit_lut_gamma could not evaluate any candidate")
+    best = min(history, key=lambda item: item[1])
+    return float(best[0]), history
+
+
+def _mis_build_phase_objective_tensors(background_intensity, coefficients, dev, model_gain, optimizer, psf_sigma, region, source_amplitude, target, tdtype, torch):
+    """Build the torch-side objective tensors (aperture, amplitude, PSF, target)."""
+    aperture = torch.from_numpy(_aperture_from_basis(optimizer.generate_basis())).to(
+        device=dev, dtype=tdtype
+    )
+    amplitude_grid = (
+        ZernikeCoefficientOptimizer.native_amplitude(region)
+        if source_amplitude is None
+        else np.asarray(source_amplitude, dtype=np.float64)
+    )
+    if amplitude_grid.shape != (region, region):
+        raise ValueError(
+            f"source_amplitude must have shape {(region, region)}, "
+            f"got {amplitude_grid.shape}"
+        )
+    if not np.all(np.isfinite(amplitude_grid)):
+        raise ValueError("source_amplitude must be finite")
+    amplitude = torch.from_numpy(np.ascontiguousarray(amplitude_grid)).to(
+        device=dev, dtype=tdtype
+    )
+    background = None
+    if background_intensity is not None:
+        background_array = np.asarray(background_intensity, dtype=np.float64)
+        expected = int(getattr(optimizer, "far_field_size", region))
+        if background_array.shape != (expected, expected):
+            raise ValueError("background_intensity must match the far-field grid")
+        if not np.all(np.isfinite(background_array)) or np.any(background_array < 0):
+            raise ValueError("background_intensity must be finite and nonnegative")
+        background = torch.from_numpy(np.ascontiguousarray(background_array)).to(
+            device=dev, dtype=tdtype
+        )
+    if not np.isfinite(model_gain) or model_gain <= 0:
+        raise ValueError("model_gain must be finite and positive")
+    if not np.isfinite(psf_sigma) or psf_sigma < 0:
+        raise ValueError("psf_sigma must be finite and nonnegative")
+    gaussian_kernel = None
+    if psf_sigma > 0:
+        radius = int(4 * psf_sigma + 0.5)
+        coords = torch.arange(-radius, radius + 1, device=dev, dtype=tdtype)
+        weights = torch.exp(-0.5 * (coords / psf_sigma) ** 2)
+        weights /= weights.sum()
+        gaussian_kernel = torch.outer(weights, weights)[None, None]
+    coefficient_tensor = torch.from_numpy(
+        np.ascontiguousarray(coefficients, dtype=np.float64)
+    ).to(device=dev, dtype=tdtype)
+    target_t = torch.from_numpy(np.ascontiguousarray(target)).to(
+        device=dev, dtype=tdtype
+    )
+    return amplitude, aperture, background, coefficient_tensor, gaussian_kernel, target_t
+
+
+def _mis_run_phase_refinement(aperture, closure, config, dev, noise_rng, on_iteration, opt, phase, region, tdtype, torch):
+    """Drive the optimiser for ``config.iterations`` steps, recording each loss."""
+    history: list[float] = []
+    for index in range(config.iterations):
+        loss_value = float(closure().detach().cpu().item())
+        history.append(loss_value)
+        opt.step()
+        if (
+            config.noise_inject_every > 0
+            and config.noise_sigma_rad > 0
+            and (index + 1) % config.noise_inject_every == 0
+        ):
+            with torch.no_grad():
+                inject = torch.from_numpy(
+                    np.ascontiguousarray(
+                        noise_rng.normal(
+                            0.0,
+                            float(config.noise_sigma_rad),
+                            (region, region),
+                        ).astype(np.float64)
+                    )
+                ).to(device=dev, dtype=tdtype)
+                phase.data += inject * aperture
+        if on_iteration is not None:
+            on_iteration(index, loss_value)
+    logger.debug(
+        "Step B done: iterations={} loss {} -> {}",
+        len(history),
+        history[0],
+        history[-1],
+    )
+    return history
 
 
 def shape_phase_with_frozen_aberration(
@@ -896,6 +1085,14 @@ def shape_phase_with_frozen_aberration(
     the *sum* is masked, because the twin applies
     ``nan_to_num(phi_slm + aberration)`` and the aberration is NaN outside the
     aperture. Gradients therefore flow only into the SLM phase.
+
+    The **error terms** (:attr:`ZernikeCoefficientOptimizer.error_terms`) are
+    applied by the optimizer's own forward model, which this function calls
+    directly: the LUT nonlinearity acts on the *command* phase (before the
+    pupil phase is formed), the defocus and the tilt act on the *focal complex
+    field* (before the intensity is taken). Step A's fit and Step B's
+    synthesis therefore evaluate the *same* chain by construction, not by
+    convention.
 
     Args:
         optimizer: The Step A optimizer, used for its cached basis and native
@@ -925,64 +1122,15 @@ def shape_phase_with_frozen_aberration(
     torch = _require_torch()
     # Function-local, like every other torch touch in this module: the package
     # must stay importable without PyTorch so the CPU-only paths still work.
-    from ao_shaping.utils.wavefront.fraunhofer import interpolated_pupil_intensity
 
     tdtype = getattr(torch, dtype)
     dev = torch.device(device) if device is not None else _auto_device(torch)
 
     region = initial_phase.shape[0]
-    basis_np = optimizer.generate_basis()
-    basis = torch.from_numpy(basis_np).to(device=dev, dtype=tdtype)
-    aperture = torch.from_numpy(_aperture_from_basis(basis_np)).to(
-        device=dev, dtype=tdtype
-    )
-    amplitude_grid = (
-        ZernikeCoefficientOptimizer.native_amplitude(region)
-        if source_amplitude is None
-        else np.asarray(source_amplitude, dtype=np.float64)
-    )
-    if amplitude_grid.shape != (region, region):
-        raise ValueError(
-            f"source_amplitude must have shape {(region, region)}, "
-            f"got {amplitude_grid.shape}"
-        )
-    if not np.all(np.isfinite(amplitude_grid)):
-        raise ValueError("source_amplitude must be finite")
-    amplitude = torch.from_numpy(
-        np.ascontiguousarray(amplitude_grid)
-    ).to(device=dev, dtype=tdtype)
-    background = None
-    if background_intensity is not None:
-        background_array = np.asarray(background_intensity, dtype=np.float64)
-        expected = int(getattr(optimizer, "far_field_size", region))
-        if background_array.shape != (expected, expected):
-            raise ValueError("background_intensity must match the far-field grid")
-        if not np.all(np.isfinite(background_array)) or np.any(background_array < 0):
-            raise ValueError("background_intensity must be finite and nonnegative")
-        background = torch.from_numpy(np.ascontiguousarray(background_array)).to(
-            device=dev, dtype=tdtype
-        )
-    if not np.isfinite(model_gain) or model_gain <= 0:
-        raise ValueError("model_gain must be finite and positive")
-    if not np.isfinite(psf_sigma) or psf_sigma < 0:
-        raise ValueError("psf_sigma must be finite and nonnegative")
-    gaussian_kernel = None
-    if psf_sigma > 0:
-        radius = int(4 * psf_sigma + 0.5)
-        coords = torch.arange(-radius, radius + 1, device=dev, dtype=tdtype)
-        weights = torch.exp(-0.5 * (coords / psf_sigma) ** 2)
-        weights /= weights.sum()
-        gaussian_kernel = torch.outer(weights, weights)[None, None]
-    aberration = torch.einsum(
-        "j,jhw->hw",
-        torch.from_numpy(np.ascontiguousarray(coefficients, dtype=np.float64)).to(
-            device=dev, dtype=tdtype
-        ),
-        basis,
-    )
-    target_t = torch.from_numpy(np.ascontiguousarray(target)).to(
-        device=dev, dtype=tdtype
-    )
+    # The aperture mask is still needed here: the relaxation noise is injected
+    # inside the pupil only. The *forward* itself (the aberration, the error
+    # terms) belongs to the optimizer, so Step A and Step B cannot drift.
+    amplitude, aperture, background, coefficient_tensor, gaussian_kernel, target_t = _mis_build_phase_objective_tensors(background_intensity, coefficients, dev, model_gain, optimizer, psf_sigma, region, source_amplitude, target, tdtype, torch)
     # The target is expressed on the *pupil* grid, but the model's far field is
     # far_field_size pixels wide. When those differ (any zero-padded run, e.g.
     # far_field_size=4096 on a 256 pupil) a target pixel is a different physical
@@ -995,9 +1143,7 @@ def shape_phase_with_frozen_aberration(
     if abs(scale - 1.0) > 1e-9:
         target_t = torch.from_numpy(
             np.ascontiguousarray(
-                np.asarray(
-                    zoom(target, (scale, scale), order=1), dtype=np.float64
-                )
+                np.asarray(zoom(target, (scale, scale), order=1), dtype=np.float64)
             )
         ).to(device=dev, dtype=tdtype)
 
@@ -1007,9 +1153,7 @@ def shape_phase_with_frozen_aberration(
     start_phase = torch.from_numpy(
         np.ascontiguousarray(np.asarray(initial_phase, dtype=np.float64))
     ).to(device=dev, dtype=tdtype)
-    start = start_phase + 0.1 * torch.randn(
-        (region, region), device=dev, dtype=tdtype
-    )
+    start = start_phase + 0.1 * torch.randn((region, region), device=dev, dtype=tdtype)
     phase = torch.nn.Parameter(start.clone())
     opt = torch.optim.Adam([phase], lr=config.lr)
     # Dedicated RNG for the relaxation noise so it is independent of the torch
@@ -1018,16 +1162,12 @@ def shape_phase_with_frozen_aberration(
 
     def closure() -> Any:
         opt.zero_grad()
-        oversampling = int(getattr(optimizer, "_pupil_oversampling", 1))
-        patch = phase + aberration
-        if oversampling == 1:
-            patch = patch * aperture
-        # Honour the optimizer's zero-padding so the far field is sampled at the
-        # same pitch as Step A and as the measurement. Without this the FFT
-        # always ran at `region`, so a padded run compared a `region`-sized
-        # intensity against a `far_field_size`-sized target.
-        pad = int(getattr(optimizer, "far_field_size", region))
-        intensity = interpolated_pupil_intensity(patch, amplitude, pad, oversampling)
+        # The SAME forward the Step A fit uses: the optimizer owns the chain
+        # (LUT nonlinearity on the command, defocus and tilt on the focal
+        # field), so the calibration and the synthesis cannot drift apart.
+        intensity = optimizer.far_field_intensity_tensor(
+            coefficient_tensor, phase, amplitude
+        )
         if gaussian_kernel is not None:
             import torch.nn.functional as F
 
@@ -1050,31 +1190,7 @@ def shape_phase_with_frozen_aberration(
         loss.backward()
         return loss
 
-    history: list[float] = []
-    for index in range(config.iterations):
-        loss_value = float(closure().detach().cpu().item())
-        history.append(loss_value)
-        opt.step()
-        if config.noise_inject_every > 0 and config.noise_sigma_rad > 0 and (index + 1) % config.noise_inject_every == 0:
-            with torch.no_grad():
-                inject = torch.from_numpy(
-                    np.ascontiguousarray(
-                        noise_rng.normal(
-                            0.0,
-                            float(config.noise_sigma_rad),
-                            (region, region),
-                        ).astype(np.float64)
-                    )
-                ).to(device=dev, dtype=tdtype)
-                phase.data += inject * aperture
-        if on_iteration is not None:
-            on_iteration(index, loss_value)
-    logger.debug(
-        "Step B done: iterations={} loss {} -> {}",
-        len(history),
-        history[0],
-        history[-1],
-    )
+    history = _mis_run_phase_refinement(aperture, closure, config, dev, noise_rng, on_iteration, opt, phase, region, tdtype, torch)
     return phase.detach().cpu().numpy().astype(np.float64), history
 
 
@@ -1325,6 +1441,49 @@ class BenchGeometry:
         """
         return self.method == "sweep"
 
+    def self_check_failures(self, cam_size: int) -> list[str]:
+        """Reasons this geometry should be refused despite a good correlation.
+
+        The correlation floor alone does not catch a geometry that was fitted on a
+        pupil phase carrying an uncorrected defocus: on this bench such a geometry
+        scored 0.831 and was accepted, while one that shaped acceptably scored 0.848.
+        Every textual self-diagnostic is shared between the two -- both carry
+        ``waist NOT identifiable``-equivalent output and both report
+        ``no usable phase correlation`` -- so none of them can be used to tell them
+        apart, and neither can ``spot_fwhm_model_px``, which is 8.64 in both.
+
+        What does separate them is the measured flat spot's share of the camera
+        window: 13.19 px of 300 (4.4%) for the usable geometry against 106.85 px of
+        300 (36%) for the defocused one. A diffraction-limited spot is a small
+        fraction of the detector, so a spot filling a third of it means the beam was
+        not focused *or* the scale is wrong -- and either way the geometry cannot
+        drive shaping.
+
+        Args:
+            cam_size: Camera window edge in pixels, the same window the calibration
+                measured in.
+
+        Returns:
+            Human-readable reasons, empty when the geometry vouches for itself.
+        """
+        if cam_size <= 0:
+            raise ValueError(f"cam_size must be positive, got {cam_size}")
+        failures: list[str] = []
+        fwhm = float(self.spot_fwhm_camera_px)
+        if not math.isfinite(fwhm) or fwhm <= 0.0:
+            failures.append(f"measured spot FWHM is not a usable width: {fwhm}")
+        else:
+            share = fwhm / float(cam_size)
+            if share > GEOMETRY_MAX_SPOT_WINDOW_FRACTION:
+                failures.append(
+                    f"flat spot FWHM {fwhm:.1f} px fills {100 * share:.0f}% of the "
+                    f"{cam_size} px camera window (limit "
+                    f"{100 * GEOMETRY_MAX_SPOT_WINDOW_FRACTION:.0f}%); the calibration "
+                    "phase most likely carried an uncorrected defocus, or the "
+                    "camera/model scale is wrong"
+                )
+        return failures
+
     def model_side_for_camera(self, camera_px: float) -> int:
         """Convert a target square side from camera pixels to model pixels.
 
@@ -1365,12 +1524,146 @@ def load_bench_geometry(path: str | Path) -> BenchGeometry:
     return BenchGeometry.from_json_text(Path(path).read_text(encoding="utf-8"))
 
 
+def _cbg_measure_references(camera_pixel, far_field_size, focal_length, panel_span_px, records, region, slm_pitch, wavelength):
+# Reference frame + spot width + optical scale derivation lifted verbatim
+    measured = [np.asarray(r.image, dtype=np.float64) for r in records]
+    widths = [_spot_fwhm(img) for img in measured]
+    finite = [w for w in widths if np.isfinite(w) and w > 0]
+    if not finite:
+        raise ValueError("no record has a measurable spot (all zero or degenerate)")
+    fwhm_meas = float(np.median(finite))
+    reference_index = int(np.nanargmax(widths))
+    reference = measured[reference_index]
+    reference_phase = np.asarray(records[reference_index].phase, dtype=np.float64)
+
+    # The model grid spans `panel_span_px` panel pixels, so its physical pitch is
+    # that span times the SLM pitch divided by the number of samples. Using
+    # `slm_pitch` here (as this did originally) assumes one model pixel per SLM
+    # pixel, which is only true when region == panel_span_px.
+    if panel_span_px is not None and float(panel_span_px) > 0:
+        model_pitch = float(panel_span_px) * slm_pitch / float(region)
+    else:
+        model_pitch = slm_pitch
+    p_fft = wavelength * focal_length / (far_field_size * model_pitch)
+    # How many camera pixels one model pixel spans (1.85 at far_field_size=4096
+    # for a 2.2 um camera and 8 um SLM pitch).
+    camera_px_per_model_px = p_fft / camera_pixel
+    # Model pixels -> panel pixels, for reporting sizes on the panel.
+    model_to_panel = (float(panel_span_px) / float(region)) if panel_span_px else 1.0
+    return camera_px_per_model_px, fwhm_meas, model_to_panel, reference, reference_phase
+
+
+def _cbg_scan_seeds(region):
+# Initial best sentinel + candidate lists lifted verbatim
+    best: tuple[float, BenchGeometry] | None = None
+    # (disc, waist) are searched jointly against the correlation. Matching a
+    # spot *size* first was tried and abandoned: the FWHM of a speckle cut
+    # through the global max is a noisy, non-monotonic function of the beam
+    # waist, so a bisection on it converged to ~60% error, whereas the speckle
+    # correlation peaks exactly when the pupil mapping is right.
+    waist_grid_candidates = [
+        region / float(2**k) for k in range(1, 7)
+    ]  # region/2 .. region/64
+    return best, waist_grid_candidates
+
+
+def _cbg_finalize(best, model_to_panel, region):
+# Saturation guard + geometry report lifted verbatim
+    waist_grid_candidates_all = [region / float(2**k) for k in range(1, 7)]
+    saturated = (
+        best[1].beam_waist_panel_px
+        >= waist_grid_candidates_all[0] * model_to_panel - 1e-9
+    )
+    if best[1].correlation < _MIN_CORRELATION or saturated:
+        logger.warning(
+            "bench geometry is NOT trustworthy: correlation {:.4f}, aperture {} px, "
+            "w0 {:.1f} panel px. The pupil phase must vary across the illuminated "
+            "area for this to work; Zernike runs built over a large radius leave "
+            "the beam nearly flat and cannot pin the geometry. Also check that "
+            "panel_span_px matches the panel box the probes were displayed on, and "
+            "that the displayed phase actually covered the beam (the runbook "
+            "writes one phase/CCD image per probe for exactly this).",
+            best[1].correlation,
+            best[1].panel_disc_radius,
+            best[1].beam_waist_panel_px,
+        )
+    logger.info(
+        "bench geometry: aperture={} px, w0={:.1f} panel px, {:.3f} cam px per "
+        "model px, sigma {:.2f} cam px, correlation {:.4f}",
+        best[1].panel_disc_radius,
+        best[1].beam_waist_panel_px,
+        best[1].camera_px_per_model_px,
+        best[1].spot_fwhm_camera_px,
+        best[1].correlation,
+    )
+    return 
+
+
+
+def _bench_scan_loop(best, camera_px_per_model_px, disc_candidates, far_field_size, fwhm_meas, model_to_panel, pupil, reference, region, waist_grid_candidates):
+# Geometry grid scan loop lifted verbatim
+    for semi_axis in disc_candidates:
+        semi_axis = int(min(int(semi_axis), region // 2))
+        grid = pupil(semi_axis)
+        if grid is None:
+            continue
+        opt = ZernikeCoefficientOptimizer(
+            n_orders=1,
+            region=region,
+            dtype="float64",
+            device="cpu",
+            far_field_size=far_field_size,
+        )
+        zeros = np.zeros(opt.n_coefficients)
+        for waist_grid in waist_grid_candidates:
+            model = opt.forward_intensity(
+                zeros, grid, _pupil_amplitude(region, waist_grid, semi_axis)
+            )
+            window = _model_window(model, reference.shape, camera_px_per_model_px)
+            if window.shape != reference.shape:
+                # Real frames are 250x248, not square, so the window is resampled
+                # per axis rather than through the square-only _resize_grid.
+                window = np.asarray(
+                    zoom(
+                        window,
+                        (
+                            reference.shape[0] / window.shape[0],
+                            reference.shape[1] / window.shape[1],
+                        ),
+                        order=1,
+                    ),
+                    dtype=np.float64,
+                )
+                if window.shape != reference.shape:
+                    continue
+            a = window / (window.max() + 1e-30)
+            b = reference / (reference.max() + 1e-30)
+            corr = float(np.corrcoef(a.ravel(), b.ravel())[0, 1])
+            if not np.isfinite(corr):
+                continue
+            disc_px = int(round(semi_axis * model_to_panel))
+            geo = BenchGeometry(
+                panel_disc_radius=disc_px,
+                region=region,
+                beam_waist_panel_px=float(waist_grid * model_to_panel),
+                far_field_size=far_field_size,
+                camera_px_per_model_px=float(camera_px_per_model_px),
+                spot_fwhm_camera_px=fwhm_meas,
+                spot_fwhm_model_px=float(_spot_fwhm(model)),
+                correlation=corr,
+            )
+            if best is None or geo.correlation > best[1].correlation:
+                best = (corr, geo)
+    return best
+
+
+
 def calibrate_bench_geometry(
     records: Sequence[CalibrationRecord],
     *,
-    wavelength: float = 1064e-9,
+    wavelength: float = LASER_WAVELENGTH_M,
     focal_length: float = 0.125,
-    slm_pitch: float = 8e-6,
+    slm_pitch: float = SLM_PITCH_M,
     camera_pixel: float = 2.2e-6,
     region: int = 256,
     far_field_size: int = 4096,
@@ -1431,30 +1724,7 @@ def calibrate_bench_geometry(
         raise ValueError("calibrate_bench_geometry needs at least one record")
 
     # Camera-side reference: sigma of the brightest real capture.
-    measured = [np.asarray(r.image, dtype=np.float64) for r in records]
-    widths = [_spot_fwhm(img) for img in measured]
-    finite = [w for w in widths if np.isfinite(w) and w > 0]
-    if not finite:
-        raise ValueError("no record has a measurable spot (all zero or degenerate)")
-    fwhm_meas = float(np.median(finite))
-    reference_index = int(np.nanargmax(widths))
-    reference = measured[reference_index]
-    reference_phase = np.asarray(records[reference_index].phase, dtype=np.float64)
-
-    # The model grid spans `panel_span_px` panel pixels, so its physical pitch is
-    # that span times the SLM pitch divided by the number of samples. Using
-    # `slm_pitch` here (as this did originally) assumes one model pixel per SLM
-    # pixel, which is only true when region == panel_span_px.
-    if panel_span_px is not None and float(panel_span_px) > 0:
-        model_pitch = float(panel_span_px) * slm_pitch / float(region)
-    else:
-        model_pitch = slm_pitch
-    p_fft = wavelength * focal_length / (far_field_size * model_pitch)
-    # How many camera pixels one model pixel spans (1.85 at far_field_size=4096
-    # for a 2.2 um camera and 8 um SLM pitch).
-    camera_px_per_model_px = p_fft / camera_pixel
-    # Model pixels -> panel pixels, for reporting sizes on the panel.
-    model_to_panel = (float(panel_span_px) / float(region)) if panel_span_px else 1.0
+    camera_px_per_model_px, fwhm_meas, model_to_panel, reference, reference_phase = _cbg_measure_references(camera_pixel, far_field_size, focal_length, panel_span_px, records, region, slm_pitch, wavelength)
 
     def pupil(semi_axis_model_px: int) -> np.ndarray | None:
         """The pupil phase over the aperture, mapped onto the model grid.
@@ -1475,7 +1745,7 @@ def calibrate_bench_geometry(
         only ever return its own edge.
         """
         a = int(min(int(semi_axis_model_px), region // 2))
-        if a < 8:
+        if a < _MIN_PUPIL_SEMI_AXIS_PX:
             return None
         span_panel = 2.0 * a * model_to_panel
         for phase in (reference_phase,):
@@ -1496,76 +1766,8 @@ def calibrate_bench_geometry(
             )
         return None
 
-    def amplitude(waist_model_px: float, semi_axis_model_px: int) -> np.ndarray:
-        """Gaussian illumination masked to the aperture inscribed in the grid."""
-        yy, xx = np.mgrid[0:region, 0:region]
-        r = int(min(int(semi_axis_model_px), region // 2))
-        r2 = (xx - region / 2.0) ** 2 + (yy - region / 2.0) ** 2
-        amp = np.exp(-r2 / (2.0 * max(float(waist_model_px), 1e-6) ** 2))
-        amp[r2 > float(r) ** 2] = 0.0
-        return amp
-
-    best: tuple[float, BenchGeometry] | None = None
-    # (disc, waist) are searched jointly against the correlation. Matching a
-    # spot *size* first was tried and abandoned: the FWHM of a speckle cut
-    # through the global max is a noisy, non-monotonic function of the beam
-    # waist, so a bisection on it converged to ~60% error, whereas the speckle
-    # correlation peaks exactly when the pupil mapping is right.
-    waist_grid_candidates = [
-        region / float(2**k) for k in range(1, 7)
-    ]  # region/2 .. region/64
-    for semi_axis in disc_candidates:
-        semi_axis = int(min(int(semi_axis), region // 2))
-        grid = pupil(semi_axis)
-        if grid is None:
-            continue
-        opt = ZernikeCoefficientOptimizer(
-            n_orders=1,
-            region=region,
-            dtype="float64",
-            device="cpu",
-            far_field_size=far_field_size,
-        )
-        zeros = np.zeros(opt.n_coefficients)
-        for waist_grid in waist_grid_candidates:
-            model = opt.forward_intensity(
-                zeros, grid, amplitude(waist_grid, semi_axis)
-            )
-            window = _model_window(model, reference.shape, camera_px_per_model_px)
-            if window.shape != reference.shape:
-                # Real frames are 250x248, not square, so the window is resampled
-                # per axis rather than through the square-only _resize_grid.
-                window = np.asarray(
-                    zoom(
-                        window,
-                        (
-                            reference.shape[0] / window.shape[0],
-                            reference.shape[1] / window.shape[1],
-                        ),
-                        order=1,
-                    ),
-                    dtype=np.float64,
-                )
-                if window.shape != reference.shape:
-                    continue
-            a = window / (window.max() + 1e-30)
-            b = reference / (reference.max() + 1e-30)
-            corr = float(np.corrcoef(a.ravel(), b.ravel())[0, 1])
-            if not np.isfinite(corr):
-                continue
-            disc_px = int(round(semi_axis * model_to_panel))
-            geo = BenchGeometry(
-                panel_disc_radius=disc_px,
-                region=region,
-                beam_waist_panel_px=float(waist_grid * model_to_panel),
-                far_field_size=far_field_size,
-                camera_px_per_model_px=float(camera_px_per_model_px),
-                spot_fwhm_camera_px=fwhm_meas,
-                spot_fwhm_model_px=float(_spot_fwhm(model)),
-                correlation=corr,
-            )
-            if best is None or geo.correlation > best[1].correlation:
-                best = (corr, geo)
+    best, waist_grid_candidates = _cbg_scan_seeds(region)
+    best = _bench_scan_loop(best, camera_px_per_model_px, disc_candidates, far_field_size, fwhm_meas, model_to_panel, pupil, reference, region, waist_grid_candidates)
 
     if best is None:
         raise ValueError(
@@ -1576,33 +1778,7 @@ def calibrate_bench_geometry(
     # means the data cannot discriminate the geometry -- not that the geometry
     # was found. Returning the argmax silently would dress that up as a
     # calibration, so say it plainly.
-    waist_grid_candidates_all = [region / float(2**k) for k in range(1, 7)]
-    saturated = (
-        best[1].beam_waist_panel_px
-        >= waist_grid_candidates_all[0] * model_to_panel - 1e-9
-    )
-    if best[1].correlation < _MIN_CORRELATION or saturated:
-        logger.warning(
-            "bench geometry is NOT trustworthy: correlation {:.4f}, aperture {} px, "
-            "w0 {:.1f} panel px. The pupil phase must vary across the illuminated "
-            "area for this to work; Zernike runs built over a large radius leave "
-            "the beam nearly flat and cannot pin the geometry. Also check that "
-            "panel_span_px matches the panel box the probes were displayed on, and "
-            "that the displayed phase actually covered the beam (the runbook "
-            "writes one phase/CCD image per probe for exactly this).",
-            best[1].correlation,
-            best[1].panel_disc_radius,
-            best[1].beam_waist_panel_px,
-        )
-    logger.info(
-        "bench geometry: aperture={} px, w0={:.1f} panel px, {:.3f} cam px per "
-        "model px, sigma {:.2f} cam px, correlation {:.4f}",
-        best[1].panel_disc_radius,
-        best[1].beam_waist_panel_px,
-        best[1].camera_px_per_model_px,
-        best[1].spot_fwhm_camera_px,
-        best[1].correlation,
-    )
+    _cbg_finalize(best, model_to_panel, region)
     return best[1]
 
 
@@ -1647,6 +1823,134 @@ class SweepRecord:
     shift_corr: float = float("nan")
 
 
+class SweepCalibrationError(ValueError):
+    """A sweep calibration could not be completed, with actionable context.
+
+    The sweep route fails in two very different ways that used to look the
+    same: the bench does not respond at all, and the bench does respond but
+    the *measurement* is noise. The second one is the common one -- a campaign
+    whose exposure window put the peak at 24-213 counts produced width series
+    that bounced around at random -- and it used to end the run with a bare
+    ``KeyError: 'defocus'``, which reads like a crash rather than what it is: a
+    signal-to-noise verdict. This exception carries the evidence (which modes
+    were dropped, why, and the raw widths) plus the two concrete next steps.
+
+    Attributes:
+        dropped: Swept modes whose width response was unusable, mapped to the
+            reason (curvature <= 0, offset pinned to the scan edge, too few
+            points, ...).
+        usable_modes: The modes that did produce a usable width response.
+        widths: The measured FWHM series per swept mode, in sweep order.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        dropped: Mapping[str, str] | None = None,
+        usable_modes: Sequence[str] = (),
+        widths: Mapping[str, Sequence[float]] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.dropped: dict[str, str] = dict(dropped or {})
+        self.usable_modes: tuple[str, ...] = tuple(usable_modes)
+        self.widths: dict[str, list[float]] = {
+            mode: [float(v) for v in values] for mode, values in (widths or {}).items()
+        }
+
+
+def _publish_dropped(out: dict[str, str] | None, dropped: Mapping[str, str]) -> None:
+    """Copy the dropped-mode record into the caller's dict, in place.
+
+    The dict is an out-parameter: the caller keeps ownership of it, so the
+    record can be logged, serialised or written next to the geometry without
+    the calibration having to know about any of that.
+    """
+    if out is None:
+        return
+    out.clear()
+    out.update(dropped)
+
+
+def _format_width_series(widths: Sequence[float]) -> str:
+    """Format a measured width series for an error message."""
+    return ", ".join(f"{v:.1f}" for v in widths)
+
+
+def _dropped_summary(reason: str) -> str:
+    """Compact, parse-safe summary of a dropped-mode reason.
+
+    ``scripts/slm/generate_bench_probe_report.py`` pulls numbers out of
+    ``calibration_notes`` with narrow regexes, so the summary must not put a
+    number next to " rad" or in front of a ";" -- those would be read back as
+    a bench offset or a curvature. The full reason stays in the ``dropped``
+    record and in the error message.
+    """
+    if "no model response" in reason:
+        return "no model response"
+    if "curvature" in reason:
+        return "degenerate width response (curvature <= 0)"
+    if "scan edge" in reason:
+        return "degenerate width response (offset at the scan edge)"
+    if "sweep point" in reason or "finite positive FWHM" in reason:
+        return "too few usable points"
+    return "no usable width response"
+
+
+def _sweep_dropped_report(
+    dropped: Mapping[str, str],
+    usable: Sequence[str],
+    widths: Mapping[str, Sequence[float]],
+) -> str:
+    """The shared diagnostic block: what was dropped, why, and what survived."""
+    lines: list[str] = []
+    if dropped:
+        lines.append("被丢弃的模式 (dropped modes):")
+        for mode, reason in sorted(dropped.items()):
+            series = widths.get(mode, ())
+            lines.append(
+                f"  - {mode}: {reason}; 原始宽度序列 (raw FWHM px) = "
+                f"[{_format_width_series(series)}]"
+            )
+    else:
+        lines.append("被丢弃的模式 (dropped modes): 无 (none)")
+    lines.append(
+        "仍可用的模式 (usable modes): " + (", ".join(usable) if usable else "无 (none)")
+    )
+    return "\n".join(lines)
+
+
+def _defocus_degenerate_message(
+    dropped: Mapping[str, str],
+    usable: Sequence[str],
+    widths: Mapping[str, Sequence[float]],
+) -> str:
+    """The diagnostic message for "the defocus width response is degenerate".
+
+    Bilingual on purpose: the operator reads the Chinese half, the log/report
+    greps keep the English terms, and the two concrete next steps are spelled
+    out rather than left as a judgement call.
+    """
+    reason = dropped.get(
+        "defocus",
+        "离焦组的宽度响应不可用 (the defocus group produced no usable response)",
+    )
+    return (
+        "离焦（Noll 4）的宽度响应退化 ⇒ 几何无法标定: the defocus (Noll 4) width "
+        "response is degenerate, so the bench geometry cannot be calibrated -- "
+        "the waist and the focal scale both come from that response.\n"
+        f"  defocus: {reason}\n"
+        f"{_sweep_dropped_report(dropped, usable, widths)}\n"
+        "下一步 (next steps):\n"
+        "  (1) 提高信噪比 (improve the SNR): 提高曝光 (exposure), 并对每一档做多帧"
+        "平均再取均值。判据: 宽度的相对分辨率要 ≲ 25%, 因为 w² 拟合会把宽度的相对"
+        "误差平方放大 (25% 的宽度分辨率 ⇒ w² 约 50% 的不确定度 ⇒ 曲率就拟不出来了)。\n"
+        "  (2) 换用更稳健的宽度估计 (robust width estimator): 用二阶矩半径 "
+        "(second-moment radius) 代替 FWHM —— FWHM 由半高位置决定, 低信噪比下会被"
+        "噪声主导; 二阶矩半径用整幅光强的二阶矩, 对噪声更稳。"
+    )
+
+
 def _pupil_amplitude(
     region: int, waist_model_px: float, semi_axis_model_px: int
 ) -> np.ndarray:
@@ -1657,6 +1961,594 @@ def _pupil_amplitude(
     amp = np.exp(-r2 / (2.0 * max(float(waist_model_px), 1e-6) ** 2))
     amp[r2 > float(r) ** 2] = 0.0
     return amp
+
+
+def _tilt_axis_slopes(tilts: Sequence[SweepRecord]) -> tuple[dict[str, float], dict[str, float], dict[str, str]]:
+    """Per-axis tilt slope/intercept/source: phase-correlation shift preferred,
+    centroid only when no usable correlation (see the sweep report rationale below).
+    """
+    # --- tilt -> far-field scale, per axis -----------------------------------
+    # Prefer the phase-correlation shift over the centroid: a tilt big enough to
+    # give a usable signal also deforms the spot, and the centroid of a
+    # split/multi-lobed spot jumps by several pixels between repeats of the same
+    # phase. Measured here: +/-1.5 rad gave centroid readings scattered over
+    # 1020.8..1035.9 and a slope of 1.72 cam px/rad, against 3.3-3.6 from the
+    # smaller single-lobed range -- a 2x error in the number the whole
+    # calibration rests on.
+    slopes: dict[str, float] = {}
+    intercepts: dict[str, float] = {}
+    sources: dict[str, str] = {}
+    for axis in ("x", "y"):
+        pts = [r for r in tilts if r.axis == axis]
+        if len(pts) < _MIN_SWEEP_POINTS:
+            continue
+        coeffs = np.array([r.coefficient for r in pts], dtype=np.float64)
+        use_shift = all(
+            np.isfinite(r.shift_x) and np.isfinite(r.shift_y) for r in pts
+        ) and all(r.shift_corr >= _MIN_SHIFT_CORRELATION for r in pts)
+        if use_shift:
+            sx, ix = _linear_slope(
+                coeffs, np.array([r.shift_x for r in pts], dtype=np.float64)
+            )
+            sy, iy = _linear_slope(
+                coeffs, np.array([r.shift_y for r in pts], dtype=np.float64)
+            )
+            sources[axis] = "phase-correlation"
+        else:
+            sx, ix = _linear_slope(
+                coeffs, np.array([r.centroid_y for r in pts], dtype=np.float64)
+            )
+            sy, iy = _linear_slope(
+                coeffs, np.array([r.centroid_x for r in pts], dtype=np.float64)
+            )
+            sources[axis] = "centroid (no usable phase correlation)"
+        if np.isfinite(sx) and abs(sx) >= abs(sy):
+            slopes[axis], intercepts[axis] = sx, ix
+        else:
+            slopes[axis], intercepts[axis] = sy, iy
+    return slopes, intercepts, sources
+
+def _ramp_focal_scale(ramps: Sequence[SweepRecord]) -> tuple[float, str]:
+    """Focal-scale route from a phase-ramp sweep: the authoritative camera-px-per-model-px
+    source; returns (nan, "") when no usable ramp sweep exists.
+    """
+    # --- focal scale ---------------------------------------------------------
+    # Preferred source: a **phase ramp** sweep. A 2*pi ramp over P panel px moves
+    # the spot by `S/P` camera px, measured cleanly and repeatably (2-3 repeats
+    # agreeing to 0.2 px, cleanly 1/P, consistent with theory). A Zernike tilt is
+    # equivalent to a ramp of period pi*R/c, so the two must agree -- but on this
+    # bench they did not: the Zernike route returned 1.63 cam px/rad where the
+    # ramp says 5.25, because a Zernike tilt large enough for signal deforms the
+    # spot and the centroid stops tracking the peak. The ramp has no such
+    # failure mode, so it wins.
+    #
+    # With k_tilt = S/(pi*R) and a model semi-axis of `a` model px covering the
+    # same physical R = a*model_to_panel panel px,
+    #     camera_px_per_model_px = k_tilt * pi * a / P_far_field
+    #                              = S / (model_to_panel * far_field_size)
+    ramp_scale = float("nan")
+    ramp_axis = ""
+    if len(ramps) >= _MIN_SWEEP_POINTS:
+        for ax in ("x", "y"):
+            pts = [r for r in ramps if r.axis == ax]
+            if len(pts) < _MIN_SWEEP_POINTS:
+                continue
+            periods = np.array([r.coefficient for r in pts], dtype=np.float64)
+            if np.any(periods <= 0):
+                continue
+            inv = 1.0 / periods
+            sx, _ = _linear_slope(
+                inv, np.array([r.centroid_x for r in pts], dtype=np.float64)
+            )
+            sy, _ = _linear_slope(
+                inv, np.array([r.centroid_y for r in pts], dtype=np.float64)
+            )
+            s = sx if abs(sx) >= abs(sy) else sy
+            if abs(s) > abs(ramp_scale) or not np.isfinite(ramp_scale):
+                ramp_scale, ramp_axis = float(s), ax
+    return ramp_scale, ramp_axis
+
+def _fov_ratio_cross_check(camera_px_per_model_px: float, focal_source: str, *, a: int, far_field_size: int, aperture_m: float | None, camera_pixel_m: float | None, focal_length_m: float | None, wavelength_m: float) -> float:
+    """Independent focal-scale cross-check from the model FOV over the camera FOV;
+    logs the disagreement band (>25%) instead of picking a side.
+    """
+    # Independent cross-check, derived a completely different way: the model's
+    # far-field field of view against the camera's.
+    #
+    #     p_fft = lambda*f / (P_far_field * model_pitch)   [m per model px]
+    #     model FOV  = far_field_size * p_fft
+    #     camera FOV = camera_px * camera_pixel
+    #     -> camera_px_per_model_px = FOV_model / FOV_camera
+    #
+    # Disagreement with the ramp route beyond ~25% means one of the two is wrong,
+    # and the honest response is to say so rather than pick one.
+    fov_ratio = float("nan")
+    if aperture_m and camera_pixel_m and focal_length_m and a > 0:
+        # One model pixel spans aperture_m / a metres, since `a` model pixels
+        # cover the illuminated radius. (Multiplying by model_to_panel here was a
+        # bug: it double-counts the panel->model scale and inflated the pitch 3.5x,
+        # which is most of why the two routes looked 124% apart.)
+        model_pitch_m = aperture_m / a
+        p_fft = wavelength_m * focal_length_m / (far_field_size * model_pitch_m)
+        fov_ratio = (far_field_size * p_fft) / (2592.0 * camera_pixel_m)
+        if np.isfinite(fov_ratio) and fov_ratio > 0:
+            rel = abs(camera_px_per_model_px / fov_ratio - 1.0)
+            logger.info(
+                "focal scale {:.4f} cam px per model px (from {}) vs {:.4f} from "
+                "the independent field-of-view ratio -- {:.0%} apart",
+                camera_px_per_model_px,
+                focal_source,
+                fov_ratio,
+                rel,
+            )
+            if rel > 0.25:
+                logger.warning(
+                    "the two focal-scale routes disagree by {:.0%} ({} vs {:.4f} "
+                    "from the FOV ratio). At least one assumption is wrong -- most "
+                    "likely the illuminated aperture radius, which is what both "
+                    "routes scale with. Re-measure it with "
+                    "`python -m ao_shaping.tools.slm.panel.beam_extent` before "
+                    "trusting either number.",
+                    rel,
+                    focal_source,
+                    fov_ratio,
+                )
+    return fov_ratio
+
+def _tilt_physical_cross_check(k_tilt: float, camera_px_per_model_px: float, *, aperture_m: float | None, camera_pixel_m: float | None, focal_length_m: float | None, wavelength_m: float) -> tuple[float, float]:
+    """Physical sanity band for the tilt slope against f*lambda/(pi*R*camera_pixel);
+    out-of-band values are labelled untrustworthy, not hidden.
+    """
+    # Physical cross-check on the Zernike tilt slope, kept as a diagnostic: the
+    # ramp route is authoritative, but if a Zernike sweep is present and its slope
+    # is nowhere near the ramp's equivalent, say so rather than silently ignoring
+    # it.
+
+    # Physical cross-check on the tilt measurement. A unit-RMS Zernike tilt of
+    # coefficient c over an aperture of radius R imposes a phase gradient 2c/R,
+    # which deflects by (1/k)(2c/R) = c*lambda/(pi*R) and shifts the focal spot by
+    # f times that. So the predicted slope is
+    #     k_pred = f * lambda / (pi * R * camera_pixel)   [camera px per rad]
+    # This is what makes the measurement falsifiable. The wide-angle runs measured
+    # 1.63-1.74 cam px/rad where 5.34 was predicted -- a ratio of 0.31, which
+    # back-solves to an effective aperture of 11 mm, larger than the panel's short
+    # side, so those runs were corrupted (the spot had deformed and the centroid
+    # stopped tracking the peak) rather than revealing a huge beam.
+    if aperture_m and camera_pixel_m and focal_length_m:
+        k_pred = focal_length_m * wavelength_m / (np.pi * aperture_m * camera_pixel_m)
+        ratio = k_tilt / k_pred if k_pred > 0 else float("nan")
+        tilt_ratio = float(ratio)
+        implied_aperture_mm = (
+            focal_length_m * wavelength_m / (np.pi * camera_pixel_m * k_tilt) * 1e3
+            if k_tilt > 0
+            else float("nan")
+        )
+        if not (0.4 <= ratio <= 1.6):
+            logger.warning(
+                "tilt slope {:.3f} cam px/rad is {:.2f}x the {:.3f} predicted for a "
+                "{:.1f} mm illuminated aperture -- OUTSIDE the credible band "
+                "0.4-1.6, so the focal scale derived from it ({:.4f} cam px per "
+                "model px) is NOT trustworthy. It back-solves to an effective "
+                "aperture of {:.1f} mm; the panel's short side is 9.6 mm, so a "
+                "measurement implying more than that is corrupted, not a discovery. "
+                "Re-run the tilt sweep with smaller coefficients.",
+                k_tilt,
+                ratio,
+                k_pred,
+                1e3 * aperture_m,
+                camera_px_per_model_px,
+                implied_aperture_mm,
+            )
+    else:
+        tilt_ratio = float("nan")
+        implied_aperture_mm = float("nan")
+    return tilt_ratio, implied_aperture_mm
+
+def _sweep_width_groups(records: Sequence[SweepRecord]) -> tuple[dict[str, tuple[np.ndarray, np.ndarray]], dict[str, str], dict[str, list[float]]]:
+    """Per-mode width series: min-point / finite-FWHM / single-lobe (hollowness) and
+    per-side monotonicity filters; unusable modes are recorded in dropped_modes.
+    """
+    # --- width responses: defocus + astigmatism, fitted jointly ---------------
+    # Defocus alone cannot identify the waist on this bench: its width response
+    # stayed 16% asymmetric after the bench's own defocus offset was removed,
+    # which is astigmatism/coma the defocus sweep does not contain. Sweeping both
+    # quadratic modes and fitting them together separates the two contributions.
+    groups: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    # Modes that were swept but could not contribute a width response, with the
+    # reason. This used to live only in a log line, which made "the mode does
+    # not respond on this bench" indistinguishable from "the measurement was
+    # noise" -- and a missing defocus group ended the run with a bare
+    # KeyError. The record travels with the result and with the error instead.
+    dropped_modes: dict[str, str] = {}
+    raw_widths: dict[str, list[float]] = {}
+    for mode in ("defocus", "astig_x", "astig_y", "coma_x", "coma_y", "spherical"):
+        pts = [r for r in records if r.mode == mode]
+        if pts:
+            raw_widths[mode] = [float(r.fwhm_px) for r in pts]
+        if len(pts) < _MIN_SWEEP_POINTS:
+            if pts:
+                dropped_modes[mode] = (
+                    f"only {len(pts)} sweep point(s); a width response needs at "
+                    "least two"
+                )
+            continue
+        c = np.array([r.coefficient for r in pts], dtype=np.float64)
+        w = np.array([r.fwhm_px for r in pts], dtype=np.float64)
+        h = np.array([r.hollowness for r in pts], dtype=np.float64)
+        ok = np.isfinite(w) & (w > 0) & np.isfinite(h)
+        if int(ok.sum()) < _MIN_SWEEP_POINTS:
+            dropped_modes[mode] = (
+                f"only {int(ok.sum())} point(s) with a finite positive FWHM"
+            )
+            continue
+        c, w, h = c[ok], w[ok], h[ok]
+
+        # A width of `w` is only meaningful while the focal plane is a SINGLE
+        # lobe. The direct measure of that is hollowness (intensity at the
+        # centroid / peak): a spherical -1.2 rad point read 38.2 px wide with
+        # hollowness 0.43, i.e. a ring whose "width" is a ring diameter, and
+        # fitting it as a Gaussian lobe is meaningless. The constant below was
+        # defined for this but never applied; it is used *alone* here, and only
+        # after an alternative was measured and rejected -- see the note on
+        # _DEFOCUS_SINGLE_LOBE_FACTOR.
+        single_lobe = h >= _DEFOCUS_MIN_HOLLOWNESS
+        if (
+            not single_lobe.all()
+            and int(single_lobe.sum()) >= _MIN_SWEEP_POINTS
+            and _has_both_signs(c[single_lobe])
+        ):
+            logger.info(
+                "{} sweep: dropped {} point(s) that are not a single spot lobe "
+                "(hollowness < {:.2f}): {}",
+                mode,
+                int((~single_lobe).sum()),
+                _DEFOCUS_MIN_HOLLOWNESS,
+                ", ".join(
+                    f"c={cc:+.2f} w={ww:.1f} hollow={hh:.2f}"
+                    for cc, ww, hh in zip(
+                        c[~single_lobe], w[~single_lobe], h[~single_lobe], strict=True
+                    )
+                ),
+            )
+            c, w, h = c[single_lobe], w[single_lobe], h[single_lobe]
+
+        # A single spot lobe under growing |coefficient| must broaden
+        # monotonically. Enforce that per side and drop the violators: a real
+        # sweep had a -4 rad point read *narrower* (12.5 px) than the -2.5 rad one
+        # (30.9 px), and that single outlier is enough to drive the fitted
+        # curvature negative. A width threshold and hollowness both fail to catch
+        # that one -- the outlier's hollowness (0.80) and width both sit inside
+        # the single-lobe range -- so the two filters are complementary and both
+        # are needed.
+        keep = np.ones(c.shape, dtype=bool)
+        for side in (np.sign(c) < 0, np.sign(c) > 0):
+            idx = np.flatnonzero(side)
+            if idx.size == 0:
+                continue
+            running = -np.inf
+            for j in idx[np.argsort(np.abs(c[idx]))]:
+                if w[j] >= running:
+                    running = w[j]
+                else:
+                    keep[j] = False
+        if int(keep.sum()) >= 4 and _has_both_signs(c[keep]):
+            dropped_points = int((~keep).sum())
+            if dropped_points:
+                logger.info(
+                    "{} sweep: dropped {} non-monotonic width point(s); "
+                    "fitting the remaining {}",
+                    mode,
+                    dropped_points,
+                    int(keep.sum()),
+                )
+            c, w = c[keep], w[keep]
+        groups[mode] = (c, w)
+    return groups, dropped_modes, raw_widths
+
+def _fit_curvature_offsets(groups: dict[str, tuple[np.ndarray, np.ndarray]], dropped_modes: dict[str, str]) -> tuple[dict[str, float], dict[str, float]]:
+    """Per-mode bench offset + width^2 curvature via a scanned quadratic fit; modes whose
+    curvature closes downward or whose minimum sits pinned at the scan edge are dropped.
+    """
+    # Per-mode bench offset: the width minimum is where the bench's own
+    # aberration cancels the command, so fit it rather than assuming it sits at
+    # zero (measured -0.171 rad here; assuming zero gave -1.7 rad).
+    offsets: dict[str, float] = {}
+    curvature_report: dict[str, float] = {}
+    for mode, (c, w) in list(groups.items()):
+        grid = np.linspace(c.min() - 1.0, c.max() + 1.0, 241)
+        best_q: tuple[float, float, float] | None = None
+        for c0 in grid:
+            basis = (c - c0) ** 2
+            design = np.stack([np.ones_like(basis), basis], axis=1)
+            sol, *_ = np.linalg.lstsq(design, w**2, rcond=None)
+            resid = design @ sol - w**2
+            rms = float(np.sqrt(np.mean(resid**2)))
+            if best_q is None or rms < best_q[0]:
+                best_q = (rms, float(c0), float(sol[1]))
+        assert best_q is not None
+        rms_q, c0_q, curv_q = best_q
+        # A width response that does not open upward has no physical
+        # interpretation, and an offset pinned to the scan edge means the
+        # minimum was never bracketed. Both happen when a mode simply does not
+        # respond -- emitting a number anyway is how an astig_y "offset" of
+        # +5.0 rad (the grid edge) with curvature -22 appeared. Drop the mode and
+        # keep the ones that do respond.
+        edge = (c0_q <= grid[0] + 1e-9) or (c0_q >= grid[-1] - 1e-9)
+        if curv_q <= 0.0 or edge:
+            reasons: list[str] = []
+            if curv_q <= 0.0:
+                reasons.append(
+                    f"width^2 curvature {curv_q:+.1f} <= 0 (the width does not "
+                    "open upward, so the mode has no usable width response)"
+                )
+            if edge:
+                reasons.append(
+                    f"the fitted minimum sits at coefficient {c0_q:+.3f}, pinned "
+                    f"to the scan edge [{grid[0]:+.2f}, {grid[-1]:+.2f}] (the "
+                    "width minimum was never bracketed)"
+                )
+            reason = "; ".join(reasons)
+            dropped_modes[mode] = reason
+            logger.warning(
+                "{} width response is degenerate (curvature {:.1f}, offset {:+.3f} "
+                "{}) -- dropping this mode from the fit rather than reporting a "
+                "meaningless offset. Check that the mode is actually reachable on "
+                "this bench: its spot widths were {}",
+                mode,
+                curv_q,
+                c0_q,
+                "at the scan edge" if edge else "",
+                ", ".join(f"{v:.1f}" for v in w),
+            )
+            groups.pop(mode)
+            continue
+        offsets[mode] = c0_q
+        curvature_report[mode] = curv_q
+    return offsets, curvature_report
+
+def _defocus_asymmetry(c_d: np.ndarray, w_d: np.ndarray) -> float:
+    """Width asymmetry at matched |c| in the defocus response: a direct read of residual
+    non-defocus aberration.
+    """
+    asym: list[float] = []
+    for c_pos in c_d[c_d > 0]:
+        neg = c_d[np.isclose(c_d, -c_pos)]
+        if neg.size:
+            w_p = float(w_d[c_d == c_pos][0])
+            w_n = float(w_d[c_d == neg[0]][0])
+            if w_p > 0 and w_n > 0:
+                asym.append((w_p - w_n) / (0.5 * (w_p + w_n)))
+    asymmetry = float(np.mean(asym)) if asym else float("nan")
+    return asymmetry
+
+def _fit_joint_waist(groups: dict[str, tuple[np.ndarray, np.ndarray]], dropped_modes: dict[str, str], *, opt: ZernikeCoefficientOptimizer, zeros: np.ndarray, resp_grid: np.ndarray, region: int, a: int, camera_px_per_model_px: float, waist_candidates: Sequence[float]) -> tuple[float, float, dict[str, float]] | None:
+    """Joint waist fit: per-candidate model width responses on resp_grid, per-mode offsets
+    by interpolation, weighted rel-RMS; None when no candidate is finite.
+    """
+    # Per waist: precompute each mode's model width response once, then fit the
+    # per-mode offsets by interpolating against it. Evaluating the model at every
+    # (waist, mode, coefficient, offset) would be ~500x more forward passes.
+    best: tuple[float, float, dict[str, float]] | None = None
+    for waist in waist_candidates:
+        amp = _pupil_amplitude(region, float(waist), a)
+        total = 0.0
+        n_pts = 0
+        per_mode: dict[str, float] = {}
+        ok_waist = True
+        for mode, (c, w) in list(groups.items()):
+            nm = _SWEEP_MODE_NM.get(mode)
+            if nm is None:
+                # A mode without a model response cannot be fitted. Drop it
+                # explicitly instead of dying with a bare KeyError -- the same
+                # failure shape this whole block exists to prevent.
+                logger.warning(
+                    "no model width response for mode {}; dropping it from the "
+                    "joint fit",
+                    mode,
+                )
+                dropped_modes[mode] = "no model response for this mode"
+                groups.pop(mode)
+                continue
+            curve = np.array(
+                [
+                    _spot_fwhm(
+                        opt.forward_intensity(
+                            zeros, _zernike_phase(region, a, nm, float(g)), amp
+                        )
+                    )
+                    * camera_px_per_model_px
+                    for g in resp_grid
+                ],
+                dtype=np.float64,
+            )
+            good = np.isfinite(curve) & (curve > 0)
+            if good.sum() < 3:
+                ok_waist = False
+                break
+            best_off, best_rms = 0.0, np.inf
+            for c0 in resp_grid:
+                pred = np.interp(c - c0, resp_grid, curve)
+                okp = np.isfinite(pred) & (pred > 0)
+                if int(okp.sum()) < _MIN_SWEEP_POINTS:
+                    continue
+                rms = float(np.sqrt(np.mean(((pred[okp] - w[okp]) / w[okp]) ** 2)))
+                if rms < best_rms:
+                    best_rms, best_off = rms, float(c0)
+            if not np.isfinite(best_rms):
+                ok_waist = False
+                break
+            per_mode[mode] = best_off
+            total += best_rms * c.size
+            n_pts += c.size
+        if not ok_waist or n_pts == 0:
+            continue
+        joint = total / n_pts
+        if best is None or joint < best[0]:
+            best = (joint, float(waist), per_mode)
+    return best
+
+def _sweep_calibration_notes(*, k_tilt: float, slopes: dict[str, float], sources: dict[str, str], a: int, far_field_size: int, tilt_ratio: float, focal_source: str, camera_px_per_model_px: float, fov_ratio: float, modes_used: str, fit_rms: float, offsets: dict[str, float], curvature_report: dict[str, float], asymmetry: float, waist_determined: bool, dropped_modes: dict[str, str]) -> str:
+    """One-line provenance string for bench_geometry.json: both focal routes, cross-checks,
+    fitted modes, offsets, curvatures, asymmetry, waist status, dropped modes.
+    """
+    notes = (
+        f"tilt slope {k_tilt:.3f} cam px/rad ("
+        + ", ".join(f"{ax}:{v:+.3f}" for ax, v in sorted(slopes.items()))
+        + f", via {sorted(set(sources.values()))}), semi-axis {a} model px, "
+        f"P={far_field_size}"
+        + (
+            f"; physical tilt check {tilt_ratio:.2f}x predicted"
+            if np.isfinite(tilt_ratio)
+            else ""
+        )
+        + f"; focal scale from {focal_source}"
+        + (
+            f", FOV cross-check {fov_ratio:.3f} ({abs(camera_px_per_model_px / fov_ratio - 1.0):.0%} apart)"
+            if np.isfinite(fov_ratio) and fov_ratio > 0
+            else ""
+        )
+        + f"; modes fitted {modes_used}; joint rel-RMS {fit_rms:.1%}; bench offsets "
+        + ", ".join(f"{m} {o:+.3f}" for m, o in sorted(offsets.items()))
+        + " rad; curvatures "
+        + ", ".join(f"{m} {v:.1f}" for m, v in sorted(curvature_report.items()))
+        + f"; defocus asymmetry {asymmetry:+.0%}; waist "
+        + ("fitted" if waist_determined else "NOT identifiable, flat-top default")
+    )
+    if dropped_modes:
+        # Persisted with the geometry (bench_geometry.json) so a later reader can
+        # tell "this mode did not respond" from "this mode was never swept".
+        # The wording keeps the numbers out of the report parser's way.
+        notes += "; dropped modes " + ", ".join(
+            f"{m} ({_dropped_summary(r)})" for m, r in sorted(dropped_modes.items())
+        )
+    return notes
+
+
+def _milsg_log_modes(curvature_report, groups, offsets):
+# Per-mode calibration logger loop lifted verbatim
+    for mode in sorted(offsets):
+        # ``offsets`` only ever holds modes that survived, but the lookup is
+        # defensive on purpose: this loop must not be the place where a dropped
+        # mode turns into a KeyError.
+        points = groups.get(mode)
+        n_points = int(points[0].size) if points is not None else 0
+        logger.info(
+            "  bench {}: offset {:+.3f} rad, width^2 curvature {:.1f}, {} points",
+            mode,
+            offsets[mode],
+            curvature_report[mode],
+            n_points,
+        )
+    return 
+
+
+def _milsg_build_notes(a, asymmetry, camera_px_per_model_px, curvature_report, dropped, dropped_modes, far_field_size, fit_rms, flats, focal_source, fov_ratio, groups, k_tilt, offsets, opt, region, slopes, sources, tilt_ratio, w_d, waist_determined, waist_model, zeros):
+# Flat-field metrics and calibration notes lifted verbatim
+    flat_fwhm = float(np.median([r.fwhm_px for r in flats])) if flats else float("nan")
+    if not np.isfinite(flat_fwhm):
+        flat_fwhm = float(np.min(w_d))
+    amp = _pupil_amplitude(region, waist_model, a)
+    flat_model = opt.forward_intensity(zeros, np.zeros((region, region)), amp)
+    flat_model_fwhm = float(_spot_fwhm(flat_model))
+
+    modes_used = "+".join(sorted(groups))
+    notes = _sweep_calibration_notes(k_tilt=k_tilt, slopes=slopes, sources=sources,
+                                    a=a, far_field_size=far_field_size,
+                                    tilt_ratio=tilt_ratio, focal_source=focal_source,
+                                    camera_px_per_model_px=camera_px_per_model_px,
+                                    fov_ratio=fov_ratio, modes_used=modes_used,
+                                    fit_rms=fit_rms, offsets=offsets,
+                                    curvature_report=curvature_report,
+                                    asymmetry=asymmetry,
+                                    waist_determined=waist_determined,
+                                    dropped_modes=dropped_modes)
+    _publish_dropped(dropped, dropped_modes)
+    return flat_fwhm, flat_model_fwhm, modes_used, notes
+
+
+def _milsg_fit_waist(a, camera_px_per_model_px, dropped_modes, far_field_size, groups, region, waist_candidates):
+# Joint waist fit lifted verbatim
+    c_d, w_d = groups["defocus"]
+    asymmetry = _defocus_asymmetry(c_d, w_d)
+
+    if waist_candidates is None:
+        waist_candidates = [region / float(2**k) for k in range(0, 8)]
+    opt = ZernikeCoefficientOptimizer(
+        n_orders=1,
+        region=region,
+        dtype="float64",
+        device="cpu",
+        far_field_size=far_field_size,
+    )
+    zeros = np.zeros(opt.n_coefficients)
+    span = max(float(np.max(np.abs(c))) for c, _ in groups.values()) + 1.0
+    resp_grid = np.linspace(-span, span, _SWEEP_RESPONSE_POINTS)
+
+    best = _fit_joint_waist(groups, dropped_modes, opt=opt, zeros=zeros,
+                         resp_grid=resp_grid, region=region, a=a,
+                         camera_px_per_model_px=camera_px_per_model_px,
+                         waist_candidates=waist_candidates)
+    if best is None:
+        raise ValueError("no waist candidate produced a finite width response")
+    fit_rms, waist_fit, mode_offsets = best
+    return asymmetry, fit_rms, mode_offsets, opt, w_d, waist_fit, zeros
+
+
+def _milsg_focal_crosschecks(a, aperture_m, camera_pixel_m, far_field_size, focal_length_m, k_tilt, model_to_panel, ramp_axis, ramp_scale, sources, wavelength_m):
+# Ramp focal scale and physical cross-checks lifted verbatim
+    if np.isfinite(ramp_scale) and ramp_scale != 0.0:
+        camera_px_per_model_px = abs(ramp_scale) / (
+            model_to_panel * float(far_field_size)
+        )
+        focal_source = f"ramp sweep (S={abs(ramp_scale):.0f} cam px per 1/period, axis {ramp_axis})"
+    else:
+        camera_px_per_model_px = k_tilt * np.pi * a / float(far_field_size)
+        focal_source = f"Zernike tilt slope {k_tilt:.2f} cam px/rad via {sorted(set(sources.values()))}"
+        logger.warning(
+            "no usable ramp sweep, so the focal scale comes from the Zernike tilt "
+            "slope -- which has measured 3x too small on this bench when the spot "
+            "deforms. Run --stage sweep with a ramp sweep included, or calibrate "
+            "with `python -m ao_shaping.tools.slm.panel.tilt_probe`."
+        )
+
+    fov_ratio = _fov_ratio_cross_check(camera_px_per_model_px, focal_source,
+                         a=a, far_field_size=far_field_size, aperture_m=aperture_m,
+                         camera_pixel_m=camera_pixel_m, focal_length_m=focal_length_m,
+                         wavelength_m=wavelength_m)
+
+    tilt_ratio, implied_aperture_mm = _tilt_physical_cross_check(
+        k_tilt, camera_px_per_model_px, aperture_m=aperture_m,
+        camera_pixel_m=camera_pixel_m, focal_length_m=focal_length_m,
+        wavelength_m=wavelength_m)
+    return camera_px_per_model_px, focal_source, fov_ratio, tilt_ratio
+
+
+def _milsg_validate_sweeps(dropped, records, region, semi_axis_model_px):
+# Mode bucketing + tilt slope validation lifted verbatim
+    tilts = [r for r in records if r.mode == "tilt"]
+    ramps = [r for r in records if r.mode == "ramp"]
+    defocuses = [r for r in records if r.mode == "defocus"]
+    flats = [r for r in records if r.mode == "flat"]
+    # Start from a clean out-parameter, so a record left over from an earlier
+    # call can never be mistaken for this call's evidence.
+    if dropped is not None:
+        dropped.clear()
+    if len(tilts) < _MIN_SWEEP_POINTS:
+        raise ValueError(f"need >= 2 tilt points, got {len(tilts)}")
+    if len(defocuses) < _MIN_SWEEP_POINTS:
+        raise ValueError(f"need >= 2 defocus points, got {len(defocuses)}")
+
+    a = int(min(semi_axis_model_px or (region // 2), region // 2))
+    if a < _MIN_PUPIL_SEMI_AXIS_PX:
+        raise ValueError(f"semi_axis_model_px must be >= 8, got {a}")
+
+    slopes, intercepts, sources = _tilt_axis_slopes(tilts)
+    if not slopes:
+        raise ValueError("no tilt axis had two usable points")
+    k_tilt = float(np.mean([abs(v) for v in slopes.values()]))
+    if not np.isfinite(k_tilt) or k_tilt <= 0.0:
+        raise ValueError(f"tilt slope is not usable: {slopes}")
+    return a, flats, k_tilt, ramps, slopes, sources
 
 
 def calibrate_bench_geometry_from_sweep(
@@ -1670,7 +2562,8 @@ def calibrate_bench_geometry_from_sweep(
     aperture_m: float | None = None,
     camera_pixel_m: float | None = 2.2e-6,
     focal_length_m: float | None = 0.125,
-    wavelength_m: float = 1064e-9,
+    wavelength_m: float = LASER_WAVELENGTH_M,
+    dropped: dict[str, str] | None = None,
 ) -> BenchGeometry:
     """Calibrate the bench from a tilt + defocus sweep instead of speckle.
 
@@ -1721,394 +2614,69 @@ def calibrate_bench_geometry_from_sweep(
         camera_pixel_m: Camera pixel pitch, metres, for the same check.
         focal_length_m: 2f lens focal length, metres, for the same check.
         wavelength_m: Laser wavelength, metres, for the same check.
+        dropped: Optional out-parameter. On return it holds the swept modes
+            whose width response was unusable, mapped to the reason
+            (``"width^2 curvature -380.1 <= 0 ..."``, ``"only 1 sweep point"``,
+            ...). The dict is filled in place, so the caller owns it and can
+            persist it next to the geometry. It is also populated when the
+            calibration raises :class:`SweepCalibrationError`.
 
     Returns:
         The best-fitting :class:`BenchGeometry`, with ``method="sweep"``.
 
     Raises:
         ValueError: If the records do not contain a usable tilt or defocus sweep.
+        SweepCalibrationError: If the defocus width response is degenerate --
+            a :class:`ValueError` subclass carrying the dropped modes, their
+            reasons, the raw width series and the two concrete next steps
+            (raise the SNR, or switch to a second-moment width estimate).
     """
-    tilts = [r for r in records if r.mode == "tilt"]
-    ramps = [r for r in records if r.mode == "ramp"]
-    defocuses = [r for r in records if r.mode == "defocus"]
-    flats = [r for r in records if r.mode == "flat"]
-    if len(tilts) < 2:
-        raise ValueError(f"need >= 2 tilt points, got {len(tilts)}")
-    if len(defocuses) < 2:
-        raise ValueError(f"need >= 2 defocus points, got {len(defocuses)}")
+    a, flats, k_tilt, ramps, slopes, sources = _milsg_validate_sweeps(dropped, records, region, semi_axis_model_px)
 
-    a = int(min(semi_axis_model_px or (region // 2), region // 2))
-    if a < 8:
-        raise ValueError(f"semi_axis_model_px must be >= 8, got {a}")
+    ramp_scale, ramp_axis = _ramp_focal_scale(ramps)
+    camera_px_per_model_px, focal_source, fov_ratio, tilt_ratio = _milsg_focal_crosschecks(a, aperture_m, camera_pixel_m, far_field_size, focal_length_m, k_tilt, model_to_panel, ramp_axis, ramp_scale, sources, wavelength_m)
 
-    # --- tilt -> far-field scale, per axis -----------------------------------
-    # Prefer the phase-correlation shift over the centroid: a tilt big enough to
-    # give a usable signal also deforms the spot, and the centroid of a
-    # split/multi-lobed spot jumps by several pixels between repeats of the same
-    # phase. Measured here: +/-1.5 rad gave centroid readings scattered over
-    # 1020.8..1035.9 and a slope of 1.72 cam px/rad, against 3.3-3.6 from the
-    # smaller single-lobed range -- a 2x error in the number the whole
-    # calibration rests on.
-    slopes: dict[str, float] = {}
-    intercepts: dict[str, float] = {}
-    sources: dict[str, str] = {}
-    for axis in ("x", "y"):
-        pts = [r for r in tilts if r.axis == axis]
-        if len(pts) < 2:
-            continue
-        coeffs = np.array([r.coefficient for r in pts], dtype=np.float64)
-        use_shift = all(
-            np.isfinite(r.shift_x) and np.isfinite(r.shift_y) for r in pts
-        ) and all(r.shift_corr >= _MIN_SHIFT_CORRELATION for r in pts)
-        if use_shift:
-            sx, ix = _linear_slope(
-                coeffs, np.array([r.shift_x for r in pts], dtype=np.float64)
-            )
-            sy, iy = _linear_slope(
-                coeffs, np.array([r.shift_y for r in pts], dtype=np.float64)
-            )
-            sources[axis] = "phase-correlation"
-        else:
-            sx, ix = _linear_slope(
-                coeffs, np.array([r.centroid_y for r in pts], dtype=np.float64)
-            )
-            sy, iy = _linear_slope(
-                coeffs, np.array([r.centroid_x for r in pts], dtype=np.float64)
-            )
-            sources[axis] = "centroid (no usable phase correlation)"
-        if np.isfinite(sx) and abs(sx) >= abs(sy):
-            slopes[axis], intercepts[axis] = sx, ix
-        else:
-            slopes[axis], intercepts[axis] = sy, iy
-    if not slopes:
-        raise ValueError("no tilt axis had two usable points")
-    k_tilt = float(np.mean([abs(v) for v in slopes.values()]))
-    if not np.isfinite(k_tilt) or k_tilt <= 0.0:
-        raise ValueError(f"tilt slope is not usable: {slopes}")
+    groups, dropped_modes, raw_widths = _sweep_width_groups(records)
 
-    # --- focal scale ---------------------------------------------------------
-    # Preferred source: a **phase ramp** sweep. A 2*pi ramp over P panel px moves
-    # the spot by `S/P` camera px, measured cleanly and repeatably (2-3 repeats
-    # agreeing to 0.2 px, cleanly 1/P, consistent with theory). A Zernike tilt is
-    # equivalent to a ramp of period pi*R/c, so the two must agree -- but on this
-    # bench they did not: the Zernike route returned 1.63 cam px/rad where the
-    # ramp says 5.25, because a Zernike tilt large enough for signal deforms the
-    # spot and the centroid stops tracking the peak. The ramp has no such
-    # failure mode, so it wins.
-    #
-    # With k_tilt = S/(pi*R) and a model semi-axis of `a` model px covering the
-    # same physical R = a*model_to_panel panel px,
-    #     camera_px_per_model_px = k_tilt * pi * a / P_far_field
-    #                              = S / (model_to_panel * far_field_size)
-    ramp_scale = float("nan")
-    ramp_axis = ""
-    if len(ramps) >= 2:
-        for ax in ("x", "y"):
-            pts = [r for r in ramps if r.axis == ax]
-            if len(pts) < 2:
-                continue
-            periods = np.array([r.coefficient for r in pts], dtype=np.float64)
-            if np.any(periods <= 0):
-                continue
-            inv = 1.0 / periods
-            sx, _ = _linear_slope(
-                inv, np.array([r.centroid_x for r in pts], dtype=np.float64)
-            )
-            sy, _ = _linear_slope(
-                inv, np.array([r.centroid_y for r in pts], dtype=np.float64)
-            )
-            s = sx if abs(sx) >= abs(sy) else sy
-            if abs(s) > abs(ramp_scale) or not np.isfinite(ramp_scale):
-                ramp_scale, ramp_axis = float(s), ax
-    if np.isfinite(ramp_scale) and ramp_scale != 0.0:
-        camera_px_per_model_px = abs(ramp_scale) / (model_to_panel * float(far_field_size))
-        focal_source = f"ramp sweep (S={abs(ramp_scale):.0f} cam px per 1/period, axis {ramp_axis})"
-    else:
-        camera_px_per_model_px = k_tilt * np.pi * a / float(far_field_size)
-        focal_source = (
-            f"Zernike tilt slope {k_tilt:.2f} cam px/rad via {sorted(set(sources.values()))}"
-        )
-        logger.warning(
-            "no usable ramp sweep, so the focal scale comes from the Zernike tilt "
-            "slope -- which has measured 3x too small on this bench when the spot "
-            "deforms. Run --stage sweep with a ramp sweep included, or calibrate "
-            "with `python -m ao_shaping.tools.slm.panel.tilt_probe`."
-        )
+    offsets, curvature_report = _fit_curvature_offsets(groups, dropped_modes)
 
-    # Independent cross-check, derived a completely different way: the model's
-    # far-field field of view against the camera's.
-    #
-    #     p_fft = lambda*f / (P_far_field * model_pitch)   [m per model px]
-    #     model FOV  = far_field_size * p_fft
-    #     camera FOV = camera_px * camera_pixel
-    #     -> camera_px_per_model_px = FOV_model / FOV_camera
-    #
-    # Disagreement with the ramp route beyond ~25% means one of the two is wrong,
-    # and the honest response is to say so rather than pick one.
-    fov_ratio = float("nan")
-    if aperture_m and camera_pixel_m and focal_length_m and a > 0:
-        # One model pixel spans aperture_m / a metres, since `a` model pixels
-        # cover the illuminated radius. (Multiplying by model_to_panel here was a
-        # bug: it double-counts the panel->model scale and inflated the pitch 3.5x,
-        # which is most of why the two routes looked 124% apart.)
-        model_pitch_m = aperture_m / a
-        p_fft = wavelength_m * focal_length_m / (far_field_size * model_pitch_m)
-        fov_ratio = (far_field_size * p_fft) / (2592.0 * camera_pixel_m)
-        if np.isfinite(fov_ratio) and fov_ratio > 0:
-            rel = abs(camera_px_per_model_px / fov_ratio - 1.0)
-            logger.info(
-                "focal scale {:.4f} cam px per model px (from {}) vs {:.4f} from "
-                "the independent field-of-view ratio -- {:.0%} apart",
-                camera_px_per_model_px, focal_source, fov_ratio, rel,
-            )
-            if rel > 0.25:
-                logger.warning(
-                    "the two focal-scale routes disagree by {:.0%} ({} vs {:.4f} "
-                    "from the FOV ratio). At least one assumption is wrong -- most "
-                    "likely the illuminated aperture radius, which is what both "
-                    "routes scale with. Re-measure it with "
-                    "`python -m ao_shaping.tools.slm.panel.beam_extent` before "
-                    "trusting either number.",
-                    rel, focal_source, fov_ratio,
-                )
+    # The dropped-mode record is published before any raise, so the caller gets
+    # the same evidence whether the calibration succeeded or not.
+    _publish_dropped(dropped, dropped_modes)
 
-    # Physical cross-check on the Zernike tilt slope, kept as a diagnostic: the
-    # ramp route is authoritative, but if a Zernike sweep is present and its slope
-    # is nowhere near the ramp's equivalent, say so rather than silently ignoring
-    # it.
-
-    # Physical cross-check on the tilt measurement. A unit-RMS Zernike tilt of
-    # coefficient c over an aperture of radius R imposes a phase gradient 2c/R,
-    # which deflects by (1/k)(2c/R) = c*lambda/(pi*R) and shifts the focal spot by
-    # f times that. So the predicted slope is
-    #     k_pred = f * lambda / (pi * R * camera_pixel)   [camera px per rad]
-    # This is what makes the measurement falsifiable. The wide-angle runs measured
-    # 1.63-1.74 cam px/rad where 5.34 was predicted -- a ratio of 0.31, which
-    # back-solves to an effective aperture of 11 mm, larger than the panel's short
-    # side, so those runs were corrupted (the spot had deformed and the centroid
-    # stopped tracking the peak) rather than revealing a huge beam.
-    if aperture_m and camera_pixel_m and focal_length_m:
-        k_pred = (
-            focal_length_m * wavelength_m
-            / (np.pi * aperture_m * camera_pixel_m)
-        )
-        ratio = k_tilt / k_pred if k_pred > 0 else float("nan")
-        tilt_ratio = float(ratio)
-        implied_aperture_mm = (
-            focal_length_m * wavelength_m / (np.pi * camera_pixel_m * k_tilt) * 1e3
-            if k_tilt > 0 else float("nan")
-        )
-        if not (0.4 <= ratio <= 1.6):
-            logger.warning(
-                "tilt slope {:.3f} cam px/rad is {:.2f}x the {:.3f} predicted for a "
-                "{:.1f} mm illuminated aperture -- OUTSIDE the credible band "
-                "0.4-1.6, so the focal scale derived from it ({:.4f} cam px per "
-                "model px) is NOT trustworthy. It back-solves to an effective "
-                "aperture of {:.1f} mm; the panel's short side is 9.6 mm, so a "
-                "measurement implying more than that is corrupted, not a discovery. "
-                "Re-run the tilt sweep with smaller coefficients.",
-                k_tilt, ratio, k_pred, 1e3 * aperture_m,
-                camera_px_per_model_px, implied_aperture_mm,
-            )
-    else:
-        tilt_ratio = float("nan")
-        implied_aperture_mm = float("nan")
-
-    # --- width responses: defocus + astigmatism, fitted jointly ---------------
-    # Defocus alone cannot identify the waist on this bench: its width response
-    # stayed 16% asymmetric after the bench's own defocus offset was removed,
-    # which is astigmatism/coma the defocus sweep does not contain. Sweeping both
-    # quadratic modes and fitting them together separates the two contributions.
-    groups: dict[str, tuple[np.ndarray, np.ndarray]] = {}
-    for mode in ("defocus", "astig_x", "astig_y", "coma_x", "coma_y", "spherical"):
-        pts = [r for r in records if r.mode == mode]
-        if len(pts) < 2:
-            continue
-        c = np.array([r.coefficient for r in pts], dtype=np.float64)
-        w = np.array([r.fwhm_px for r in pts], dtype=np.float64)
-        h = np.array([r.hollowness for r in pts], dtype=np.float64)
-        ok = np.isfinite(w) & (w > 0) & np.isfinite(h)
-        if int(ok.sum()) < 2:
-            continue
-        c, w, h = c[ok], w[ok], h[ok]
-
-        # A width of `w` is only meaningful while the focal plane is a SINGLE
-        # lobe. The direct measure of that is hollowness (intensity at the
-        # centroid / peak): a spherical -1.2 rad point read 38.2 px wide with
-        # hollowness 0.43, i.e. a ring whose "width" is a ring diameter, and
-        # fitting it as a Gaussian lobe is meaningless. The constant below was
-        # defined for this but never applied; it is used *alone* here, and only
-        # after an alternative was measured and rejected -- see the note on
-        # _DEFOCUS_SINGLE_LOBE_FACTOR.
-        single_lobe = h >= _DEFOCUS_MIN_HOLLOWNESS
-        if not single_lobe.all() and int(single_lobe.sum()) >= 2 and _has_both_signs(
-            c[single_lobe]
-        ):
-            logger.info(
-                "{} sweep: dropped {} point(s) that are not a single spot lobe "
-                "(hollowness < {:.2f}): {}",
-                mode, int((~single_lobe).sum()), _DEFOCUS_MIN_HOLLOWNESS,
-                ", ".join(
-                    f"c={cc:+.2f} w={ww:.1f} hollow={hh:.2f}"
-                    for cc, ww, hh in zip(
-                        c[~single_lobe], w[~single_lobe], h[~single_lobe]
-                    )
-                ),
-            )
-            c, w, h = c[single_lobe], w[single_lobe], h[single_lobe]
-
-        # A single spot lobe under growing |coefficient| must broaden
-        # monotonically. Enforce that per side and drop the violators: a real
-        # sweep had a -4 rad point read *narrower* (12.5 px) than the -2.5 rad one
-        # (30.9 px), and that single outlier is enough to drive the fitted
-        # curvature negative. A width threshold and hollowness both fail to catch
-        # that one -- the outlier's hollowness (0.80) and width both sit inside
-        # the single-lobe range -- so the two filters are complementary and both
-        # are needed.
-        keep = np.ones(c.shape, dtype=bool)
-        for side in (np.sign(c) < 0, np.sign(c) > 0):
-            idx = np.flatnonzero(side)
-            if idx.size == 0:
-                continue
-            running = -np.inf
-            for j in idx[np.argsort(np.abs(c[idx]))]:
-                if w[j] >= running:
-                    running = w[j]
-                else:
-                    keep[j] = False
-        if int(keep.sum()) >= 4 and _has_both_signs(c[keep]):
-            dropped = int((~keep).sum())
-            if dropped:
-                logger.info(
-                    "{} sweep: dropped {} non-monotonic width point(s); "
-                    "fitting the remaining {}",
-                    mode, dropped, int(keep.sum()),
-                )
-            c, w = c[keep], w[keep]
-        groups[mode] = (c, w)
-    if "defocus" not in groups:
-        raise ValueError("defocus sweep has fewer than two usable FWHM points")
-
-    # Per-mode bench offset: the width minimum is where the bench's own
-    # aberration cancels the command, so fit it rather than assuming it sits at
-    # zero (measured -0.171 rad here; assuming zero gave -1.7 rad).
-    offsets: dict[str, float] = {}
-    curvature_report: dict[str, float] = {}
-    for mode, (c, w) in list(groups.items()):
-        grid = np.linspace(c.min() - 1.0, c.max() + 1.0, 241)
-        best_q: tuple[float, float, float] | None = None
-        for c0 in grid:
-            basis = (c - c0) ** 2
-            design = np.stack([np.ones_like(basis), basis], axis=1)
-            sol, *_ = np.linalg.lstsq(design, w**2, rcond=None)
-            resid = design @ sol - w**2
-            rms = float(np.sqrt(np.mean(resid**2)))
-            if best_q is None or rms < best_q[0]:
-                best_q = (rms, float(c0), float(sol[1]))
-        assert best_q is not None
-        rms_q, c0_q, curv_q = best_q
-        # A width response that does not open upward has no physical
-        # interpretation, and an offset pinned to the scan edge means the
-        # minimum was never bracketed. Both happen when a mode simply does not
-        # respond -- emitting a number anyway is how an astig_y "offset" of
-        # +5.0 rad (the grid edge) with curvature -22 appeared. Drop the mode and
-        # keep the ones that do respond.
-        edge = (c0_q <= grid[0] + 1e-9) or (c0_q >= grid[-1] - 1e-9)
-        if curv_q <= 0.0 or edge:
-            logger.warning(
-                "{} width response is degenerate (curvature {:.1f}, offset {:+.3f} "
-                "{}) -- dropping this mode from the fit rather than reporting a "
-                "meaningless offset. Check that the mode is actually reachable on "
-                "this bench: its spot widths were {}",
-                mode, curv_q, c0_q, "at the scan edge" if edge else "",
-                ", ".join(f"{v:.1f}" for v in w),
-            )
-            groups.pop(mode)
-            continue
-        offsets[mode] = c0_q
-        curvature_report[mode] = curv_q
     if not groups:
-        raise ValueError(
+        raise SweepCalibrationError(
             "no swept mode produced a usable width response; the spot width does "
-            "not respond to any of them on this bench"
+            "not respond to any of them on this bench.\n"
+            f"{_sweep_dropped_report(dropped_modes, sorted(groups), raw_widths)}\n"
+            "下一步 (next steps):\n"
+            "  (1) 提高信噪比 (improve the SNR): 提高曝光 (exposure), 并对每一档"
+            "做多帧平均再取均值。判据: 宽度的相对分辨率要 ≲ 25%, 因为 w² 拟合会把"
+            "宽度的相对误差平方放大 (25% 的宽度分辨率 ⇒ w² 约 50% 的不确定度 ⇒ "
+            "曲率就拟不出来了)。\n"
+            "  (2) 换用更稳健的宽度估计 (robust width estimator): 用二阶矩半径 "
+            "(second-moment radius) 代替 FWHM —— FWHM 由半高位置决定, 低信噪比下"
+            "会被噪声主导; 二阶矩半径用整幅光强的二阶矩, 对噪声更稳。",
+            dropped=dropped_modes,
+            usable_modes=tuple(sorted(groups)),
+            widths=raw_widths,
+        )
+
+    # Defocus is not optional: the waist and the focal scale both come from its
+    # width response. When it is missing the run cannot continue -- but it must
+    # not die with a bare KeyError, which reads like a crash instead of the
+    # signal-to-noise verdict it actually is.
+    if "defocus" not in groups:
+        raise SweepCalibrationError(
+            _defocus_degenerate_message(dropped_modes, sorted(groups), raw_widths),
+            dropped=dropped_modes,
+            usable_modes=tuple(sorted(groups)),
+            widths=raw_widths,
         )
 
     # Width asymmetry of the defocus response at matched |c| is a direct read of
     # residual non-defocus aberration.
-    c_d, w_d = groups["defocus"]
-    asym: list[float] = []
-    for c_pos in c_d[c_d > 0]:
-        neg = c_d[np.isclose(c_d, -c_pos)]
-        if neg.size:
-            w_p = float(w_d[c_d == c_pos][0])
-            w_n = float(w_d[c_d == neg[0]][0])
-            if w_p > 0 and w_n > 0:
-                asym.append((w_p - w_n) / (0.5 * (w_p + w_n)))
-    asymmetry = float(np.mean(asym)) if asym else float("nan")
-
-    if waist_candidates is None:
-        waist_candidates = [region / float(2**k) for k in range(0, 8)]
-    opt = ZernikeCoefficientOptimizer(
-        n_orders=1, region=region, dtype="float64", device="cpu",
-        far_field_size=far_field_size,
-    )
-    zeros = np.zeros(opt.n_coefficients)
-    span = max(float(np.max(np.abs(c))) for c, _ in groups.values()) + 1.0
-    resp_grid = np.linspace(-span, span, _SWEEP_RESPONSE_POINTS)
-
-    # Per waist: precompute each mode's model width response once, then fit the
-    # per-mode offsets by interpolating against it. Evaluating the model at every
-    # (waist, mode, coefficient, offset) would be ~500x more forward passes.
-    best: tuple[float, float, dict[str, float]] | None = None
-    for waist in waist_candidates:
-        amp = _pupil_amplitude(region, float(waist), a)
-        total = 0.0
-        n_pts = 0
-        per_mode: dict[str, float] = {}
-        ok_waist = True
-        for mode, (c, w) in groups.items():
-            nm = _SWEEP_MODE_NM[mode]
-            curve = np.array(
-                [
-                    _spot_fwhm(
-                        opt.forward_intensity(
-                            zeros, _zernike_phase(region, a, nm, float(g)), amp
-                        )
-                    )
-                    * camera_px_per_model_px
-                    for g in resp_grid
-                ],
-                dtype=np.float64,
-            )
-            good = np.isfinite(curve) & (curve > 0)
-            if good.sum() < 3:
-                ok_waist = False
-                break
-            best_off, best_rms = 0.0, np.inf
-            for c0 in resp_grid:
-                pred = np.interp(c - c0, resp_grid, curve)
-                okp = np.isfinite(pred) & (pred > 0)
-                if int(okp.sum()) < 2:
-                    continue
-                rms = float(
-                    np.sqrt(np.mean(((pred[okp] - w[okp]) / w[okp]) ** 2))
-                )
-                if rms < best_rms:
-                    best_rms, best_off = rms, float(c0)
-            if not np.isfinite(best_rms):
-                ok_waist = False
-                break
-            per_mode[mode] = best_off
-            total += best_rms * c.size
-            n_pts += c.size
-        if not ok_waist or n_pts == 0:
-            continue
-        joint = total / n_pts
-        if best is None or joint < best[0]:
-            best = (joint, float(waist), per_mode)
-    if best is None:
-        raise ValueError("no waist candidate produced a finite width response")
-    fit_rms, waist_fit, mode_offsets = best
+    asymmetry, fit_rms, mode_offsets, opt, w_d, waist_fit, zeros = _milsg_fit_waist(a, camera_px_per_model_px, dropped_modes, far_field_size, groups, region, waist_candidates)
     for mode, off in mode_offsets.items():
         offsets[mode] = off
 
@@ -2129,41 +2697,15 @@ def calibrate_bench_geometry_from_sweep(
             "tilt-derived scale ({:.4f} cam px per model px) is unaffected -- it "
             "comes from the centroid slope alone. Add coma/spherical sweeps to "
             "identify the waist.",
-            fit_rms, asymmetry, waist_model, waist_fit, camera_px_per_model_px,
+            fit_rms,
+            asymmetry,
+            waist_model,
+            waist_fit,
+            camera_px_per_model_px,
         )
 
     # --- reported spot widths ------------------------------------------------
-    flat_fwhm = float(np.median([r.fwhm_px for r in flats])) if flats else float("nan")
-    if not np.isfinite(flat_fwhm):
-        flat_fwhm = float(np.min(w_d))
-    amp = _pupil_amplitude(region, waist_model, a)
-    flat_model = opt.forward_intensity(zeros, np.zeros((region, region)), amp)
-    flat_model_fwhm = float(_spot_fwhm(flat_model))
-
-    modes_used = "+".join(sorted(groups))
-    notes = (
-        f"tilt slope {k_tilt:.3f} cam px/rad ("
-        + ", ".join(f"{ax}:{v:+.3f}" for ax, v in sorted(slopes.items()))
-        + f", via {sorted(set(sources.values()))}), semi-axis {a} model px, "
-        f"P={far_field_size}"
-        + (
-        f"; physical tilt check {tilt_ratio:.2f}x predicted"
-        if np.isfinite(tilt_ratio)
-        else ""
-    )
-        + f"; focal scale from {focal_source}"
-        + (
-            f", FOV cross-check {fov_ratio:.3f} ({abs(camera_px_per_model_px / fov_ratio - 1.0):.0%} apart)"
-            if np.isfinite(fov_ratio) and fov_ratio > 0
-            else ""
-        )
-        + f"; modes fitted {modes_used}; joint rel-RMS {fit_rms:.1%}; bench offsets "
-        + ", ".join(f"{m} {o:+.3f}" for m, o in sorted(offsets.items()))
-        + " rad; curvatures "
-        + ", ".join(f"{m} {v:.1f}" for m, v in sorted(curvature_report.items()))
-        + f"; defocus asymmetry {asymmetry:+.0%}; waist "
-        + ("fitted" if waist_determined else "NOT identifiable, flat-top default")
-    )
+    flat_fwhm, flat_model_fwhm, modes_used, notes = _milsg_build_notes(a, asymmetry, camera_px_per_model_px, curvature_report, dropped, dropped_modes, far_field_size, fit_rms, flats, focal_source, fov_ratio, groups, k_tilt, offsets, opt, region, slopes, sources, tilt_ratio, w_d, waist_determined, waist_model, zeros)
     logger.info(
         "bench geometry from sweep: aperture={} panel px, w0={:.1f} panel px, "
         "{:.4f} cam px per model px, flat FWHM {:.1f} cam px, joint fit {:.1%} "
@@ -2182,11 +2724,7 @@ def calibrate_bench_geometry_from_sweep(
             else ""
         ),
     )
-    for mode in sorted(offsets):
-        logger.info(
-            "  bench {}: offset {:+.3f} rad, width^2 curvature {:.1f}, {} points",
-            mode, offsets[mode], curvature_report[mode], groups[mode][0].size,
-        )
+    _milsg_log_modes(curvature_report, groups, offsets)
     return BenchGeometry(
         panel_disc_radius=int(round(a * model_to_panel)),
         region=region,
@@ -2228,7 +2766,9 @@ def _zernike_phase(
 
     r = int(min(int(semi_axis_model_px), region // 2))
     gen = ZernikeGenerator((region, region), radius=r, n_orders=nm[0])
-    mode = np.asarray(gen.generate_polynomial({nm: float(coefficient)}), dtype=np.float64)
+    mode = np.asarray(
+        gen.generate_polynomial({nm: float(coefficient)}), dtype=np.float64
+    )
     if mode.shape != (region, region):  # generator may return (W, H)
         mode = mode.T
     out = np.zeros((region, region), dtype=np.float64)
@@ -2325,13 +2865,14 @@ def _resize_grid(array: np.ndarray, grid: int) -> np.ndarray:
 
 
 def _crop_to_grid(image: np.ndarray, grid: int) -> np.ndarray:
-    """Crop a far field around its global ``argmax`` onto a ``grid`` window.
+    """Crop a far field around its preferred 0-order centre onto a ``grid`` window.
 
-    The 0-order is the frame's global maximum, never the geometric centre, so
-    the window is anchored by
-    :func:`~ao_shaping.utils.image.beam_metrics.zero_order_center` with
-    ``refine=False``. The window is clamped inside the frame, so a frame smaller
-    than ``grid`` yields a zero-padded result rather than an exception.
+    The 0-order is never the geometric centre, so the window is anchored by
+    :func:`~ao_shaping.utils.image.center_preference.resolve_zero_order_center`
+    -- the centre method the operator picked in the Beam Quality window, ellipse
+    centre when none was picked. The window is clamped inside the frame, so a
+    frame smaller than ``grid`` yields a zero-padded result rather than an
+    exception.
 
     Args:
         image: 2D far-field intensity frame.
@@ -2342,7 +2883,7 @@ def _crop_to_grid(image: np.ndarray, grid: int) -> np.ndarray:
     """
     frame = np.nan_to_num(np.asarray(image, dtype=np.float64), nan=0.0)
     side = int(grid)
-    center_x, center_y = zero_order_center(frame, refine=False)
+    center_x, center_y = resolve_zero_order_center(frame)
     out = np.zeros((side, side), dtype=np.float64)
     top = center_y - side // 2
     left = center_x - side // 2
@@ -2381,9 +2922,9 @@ def _coerce_to_record(
         A record, or ``None`` when the entry lacks an image or a phase.
     """
     if isinstance(item, Mapping):
-        image = item.get("_img", item.get("image"))
-        phase = item.get("_phase", item.get("phase"))
-        truth = item.get("_c", item.get("coefficients"))
+        image = item.get(RECORD_IMAGE, item.get("image"))
+        phase = item.get(RECORD_PHASE, item.get("phase"))
+        truth = item.get(RECORD_COEFFS, item.get("coefficients"))
     else:
         image = getattr(item, "image", None)
         phase = getattr(item, "phase", None)
@@ -2421,7 +2962,7 @@ def _records_from_pkl(
         ValueError: If the file holds no entry with both an image and a phase.
     """
     with path.open("rb") as handle:
-        payload = pickle.load(handle)  # noqa: S301 - trusted local dataset
+        payload = pickle.load(handle)  # trusted local dataset
     entries = payload if isinstance(payload, (list, tuple)) else [payload]
     records: list[CalibrationRecord] = []
     for index, entry in enumerate(entries):
@@ -2431,6 +2972,48 @@ def _records_from_pkl(
     if not records:
         raise ValueError(f"{path} holds no entry with both an image and a phase")
     return records
+
+
+def _per_record_coefficients(
+    path: Path, stored: np.ndarray, n_records: int
+) -> list[np.ndarray]:
+    """Split a cached coefficient array into one vector per frame.
+
+    The cache writer stores ``c_flat.npy`` as a **1-D concatenation** and keeps the record
+    boundaries in ``c_offsets.npy`` so each record's term count stays exact. Indexing the flat
+    array per record instead hands back a single scalar taken from somewhere inside another
+    record's vector: the numbers look plausible and are attributed to the wrong frame, which is
+    how a real cache read as ground truth it never contained.
+    """
+    if stored.ndim == 1:
+        offsets_path = path / "c_offsets.npy"
+        if not offsets_path.exists():
+            raise ValueError(
+                f"{path}/{offsets_path.name} is missing, but c_flat.npy holds {stored.size} "
+                "concatenated values: the per-record boundaries cannot be recovered"
+            )
+        offsets = np.load(offsets_path)
+        if offsets.size != n_records + 1:
+            raise ValueError(
+                f"{path}/{offsets_path.name} holds {offsets.size} boundaries for {n_records} "
+                f"frames (expected {n_records + 1})"
+            )
+        if int(offsets[0]) != 0 or int(offsets[-1]) != stored.size:
+            raise ValueError(
+                f"{path}/{offsets_path.name} spans [{int(offsets[0])}, {int(offsets[-1])}] but "
+                f"c_flat.npy holds {stored.size} values: the cache is truncated or mixed"
+            )
+        return [
+            stored[int(offsets[index]) : int(offsets[index + 1])]
+            for index in range(n_records)
+        ]
+
+    if stored.shape[0] != n_records:
+        raise ValueError(
+            f"{path}/c_flat.npy holds {stored.shape[0]} rows for {n_records} frames: the "
+            "coefficient array and the images are not a pair"
+        )
+    return [stored[index] for index in range(n_records)]
 
 
 def _records_from_cache(
@@ -2453,7 +3036,8 @@ def _records_from_cache(
 
     Raises:
         ValueError: If the cache arrays or the metadata describing their shape
-            are missing or inconsistent.
+            are missing or inconsistent -- including a 1-D ``c_flat.npy`` whose
+            ``c_offsets.npy`` is absent or does not span it.
     """
     coeffs = np.load(path / "c_flat.npy")
     images = np.load(path / "img_flat.npy")
@@ -2472,13 +3056,12 @@ def _records_from_cache(
     frames = images.reshape(images.size // per_record, *shape)
     flat_phase = np.zeros((region, region), dtype=np.float64)
     records: list[CalibrationRecord] = []
+    rows = _per_record_coefficients(path, coeffs, len(frames))
     for index in range(len(frames)):
-        vector: np.ndarray | None = None
-        if index < len(coeffs):
-            vector = np.zeros(n_coeffs, dtype=np.float64)
-            raw = np.asarray(coeffs[index], dtype=np.float64).ravel()
-            keep = min(raw.size, n_coeffs)
-            vector[:keep] = raw[:keep]
+        vector = np.zeros(n_coeffs, dtype=np.float64)
+        raw = np.asarray(rows[index], dtype=np.float64).ravel()
+        keep = min(raw.size, n_coeffs)
+        vector[:keep] = raw[:keep]
         records.append(
             CalibrationRecord(
                 image=_crop_to_grid(frames[index], region),
@@ -2514,7 +3097,9 @@ def _discover_dataset(
     candidates: list[tuple[float, int, Path]] = []
     candidates.extend((p.stat().st_mtime, 0, p) for p in search_root.rglob("*.pkl"))
     candidates.extend(
-        (p.stat().st_mtime, 1, p) for p in search_root.rglob("*.gsnet_cache") if p.is_dir()
+        (p.stat().st_mtime, 1, p)
+        for p in search_root.rglob("*.gsnet_cache")
+        if p.is_dir()
     )
     if not candidates:
         return [], "none"
@@ -2546,12 +3131,12 @@ def calibrate_shared_aberration(
     n_orders: int = 10,
     epochs: int = 50,
     lr: float = 0.05,
-
     dtype: str = "float64",
     device: str | None = None,
     seed: int = 0,
     frozen_modes: tuple[int, ...] = (1, 2, 3),
     far_field_size: int | None = None,
+    pupil_oversampling: int = 1,
 ) -> FitAberrationResult:
     """Fit ONE aberration shared by a whole set of records.
 
@@ -2621,6 +3206,20 @@ def calibrate_shared_aberration(
             native transform rescales every recovered coefficient. On this bench
             the mismatch is ~29.5x, which is larger than any coefficient being
             measured.
+        pupil_oversampling: Integer factor by which :class:`ZernikeCoefficientOptimizer`
+            bilinearly enlarges the pupil before the transform. The real 2f bench
+            displays the panel phase by bilinear upsampling, so a model grid of
+            ``region`` samples covers ``pupil_side / region`` panel pixels per
+            sample; leaving this at ``1`` propagates a piecewise-constant pupil
+            that the panel never shows. Measured on the GS 1000 px bench
+            (``region=64``, 900 px box, 512 far field) with an independent
+            bilinear-900 propagation as ground truth: ``1`` gave a far-field
+            correlation of 0.066 and recovered no aberration (residual 1.92 rad
+            against a 1.20 rad truth), ``14`` gave 0.9999 and 0.084 rad. Use
+            ``round(pupil_side_px / region)`` whenever records come off the real
+            display chain. Note that at ``factor > 1`` the model stops masking the
+            pupil to its circular aperture, which is what makes the two agree --
+            the panel applies the phase over the whole illuminated box.
 
     Returns:
         A :class:`FitAberrationResult`. When no data is available the
@@ -2639,7 +3238,7 @@ def calibrate_shared_aberration(
     n_coeffs = calc_n_zernike_terms(n_orders)
 
     if records is None:
-        root = Path(search_root) if search_root is not None else DEFAULT_SEARCH_ROOT
+        root = Path(search_root) if search_root is not None else paths.data_subdir("debug")
         found, source = _discover_dataset(root, int(region), n_coeffs)
         if not found:
             logger.warning(
@@ -2673,25 +3272,9 @@ def calibrate_shared_aberration(
         dtype=dtype,
         frozen_modes=frozen_modes,
         far_field_size=far_field_size,
+        pupil_oversampling=pupil_oversampling,
     )
-    history: list[float] = []
-    frames: list[tuple[np.ndarray, np.ndarray]] = []
-    for record in records:
-        image = np.asarray(record.image, dtype=np.float64)
-        if image.size == 0:
-            raise ValueError(f"record {record.label!r} has an empty image")
-        if image.shape != (int(region), int(region)):
-            image = _crop_to_grid(image, int(region))
-        phase = np.asarray(record.phase, dtype=np.float64)
-        if phase.size == 0:
-            raise ValueError(f"record {record.label!r} has an empty phase")
-        if phase.shape != (int(region), int(region)):
-            phase = _resize_grid(phase, int(region))
-        # Rescaled to model units: a CCD frame peaks at ``peak_photons`` counts
-        # while the model peaks in the thousands, and that mismatch would turn
-        # the fit into a brightness maximisation rather than a pattern match
-        # (see :func:`_to_model_units`).
-        frames.append((_to_model_units(optimizer, image, phase), phase))
+    frames = _csa_build_frames(records, optimizer, int(region), far_field_size)
 
     def rearm(coefficients: np.ndarray) -> ZernikeCoefficientOptimizer:
         """Rebuild the optimizer around ``coefficients`` to clear a tripped latch.
@@ -2712,6 +3295,7 @@ def calibrate_shared_aberration(
             dtype=dtype,
             frozen_modes=frozen_modes,
             far_field_size=far_field_size,
+            pupil_oversampling=pupil_oversampling,
         )
 
     # All records are driven through consecutive ``update`` calls on ONE
@@ -2720,19 +3304,7 @@ def calibrate_shared_aberration(
     # record to that record's own optimum and restarts Adam -- so the last record
     # wins and the shared vector ends up fitting none of them. ``epochs`` keeps
     # its per-record meaning: the loop runs ``epochs * len(records)`` steps.
-    total = max(1, int(epochs)) * len(frames)
-    count = len(frames)
-    for index in range(total):
-        image, phase = frames[index % count]
-        optimizer.update(image, phase)
-        if optimizer.converged:
-            optimizer = rearm(optimizer.coefficients)
-        # ``last_loss`` is populated by every ``update``; the ``None`` branch only
-        # exists on the type, since the attribute is Optional-typed.
-        loss = optimizer.last_loss
-        if loss is not None:
-            history.append(float(loss))
-
+    optimizer, history = _csa_cycle(optimizer, frames, epochs, rearm)
 
     coefficients = optimizer.coefficients
     errors = [
@@ -2758,3 +3330,83 @@ def calibrate_shared_aberration(
         iterations=len(history),
         record_errors=errors,
     )
+
+
+def _csa_build_frames(
+    records: Sequence[CalibrationRecord],
+    optimizer: ZernikeCoefficientOptimizer,
+    region: int,
+    far_field_size: int | None,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Coerce every record onto the model grids and into model units.
+
+    Args:
+        records: Records supplying the measured far fields and pupil phases.
+        optimizer: Optimizer owning the forward model the frames are scaled for.
+        region: Model grid side length for the pupil phase.
+        far_field_size: Zero-padded FFT side length, or ``None`` for the native grid.
+
+    Returns:
+        One ``(image, phase)`` pair per record, both on the model grids.
+
+    Raises:
+        ValueError: If a record carries an empty image or phase.
+    """
+    frames: list[tuple[np.ndarray, np.ndarray]] = []
+    for record in records:
+        image = np.asarray(record.image, dtype=np.float64)
+        if image.size == 0:
+            raise ValueError(f"record {record.label!r} has an empty image")
+        # A real-bench record must land on the model's *far-field* grid: the
+        # forward model predicts ``far_field_size`` samples, so coercing the
+        # measurement to ``region`` would make ``update`` resample a
+        # ``region``-pixel CCD window up to ``far_field_size`` and fit a window
+        # that covers ~8x less sky than the model does.
+        meas_grid = int(far_field_size) if far_field_size else int(region)
+        if image.shape != (meas_grid, meas_grid):
+            image = _crop_to_grid(image, meas_grid)
+        phase = np.asarray(record.phase, dtype=np.float64)
+        if phase.size == 0:
+            raise ValueError(f"record {record.label!r} has an empty phase")
+        if phase.shape != (region, region):
+            phase = _resize_grid(phase, region)
+        # Rescaled to model units: a CCD frame peaks at ``peak_photons`` counts
+        # while the model peaks in the thousands, and that mismatch would turn
+        # the fit into a brightness maximisation rather than a pattern match
+        # (see :func:`_to_model_units`).
+        frames.append((_to_model_units(optimizer, image, phase), phase))
+    return frames
+
+
+def _csa_cycle(
+    optimizer: ZernikeCoefficientOptimizer,
+    frames: Sequence[tuple[np.ndarray, np.ndarray]],
+    epochs: int,
+    rearm: Callable[[np.ndarray], ZernikeCoefficientOptimizer],
+) -> tuple[ZernikeCoefficientOptimizer, list[float]]:
+    """Cycle one optimizer over ``frames`` for ``epochs`` steps per frame.
+
+    Args:
+        optimizer: Optimizer carrying the coefficients being fitted.
+        frames: ``(image, phase)`` pairs produced by :func:`_csa_build_frames`.
+        epochs: Steps granted to each frame.
+        rearm: Rebuilds the optimizer around its current coefficients to clear a
+            tripped convergence latch.
+
+    Returns:
+        The optimizer after the final step and the per-step loss history.
+    """
+    history: list[float] = []
+    total = max(1, int(epochs)) * len(frames)
+    count = len(frames)
+    for index in range(total):
+        image, phase = frames[index % count]
+        optimizer.update(image, phase)
+        if optimizer.converged:
+            optimizer = rearm(optimizer.coefficients)
+        # ``last_loss`` is populated by every ``update``; the ``None`` branch only
+        # exists on the type, since the attribute is Optional-typed.
+        loss = optimizer.last_loss
+        if loss is not None:
+            history.append(float(loss))
+    return optimizer, history

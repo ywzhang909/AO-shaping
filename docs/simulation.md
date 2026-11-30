@@ -20,13 +20,23 @@ python -c "from ao_shaping.drivers.sim import SimTurbulenceAOEnv; env = SimTurbu
 - 模拟 WFS (`SimulatedWFS`, OOPAO Shack-Hartmann, 瞳面 slope 模型) — `wfs/simulated_wfs.py`
 - DM→瞳面相位耦合 (`SimDmOptics`, 可分离高斯影响力函数) — `dm_optics.py`
 - 2f-Fourier SLM-PIB 数字孪生 (`SimPibSystem`) — `slm_shaping_bench.py` / `slm_pib_sim.py`
+- 2f 实验系统数字孪生核心（参数化误差注入，可被其他任务直接复用）— `bench_twin.py`：
+  口径=瞳面区域→CCD 远场，三族误差（LUT 非线性+量化 / 面板静态相差 / 装调：离焦+倾斜+透镜像差），
+  默认全零=理想系统；`far_field()`/`frame()` 正向、`apply_*` 分阶段注入、`compensate()` 算法级预补偿、
+  `to_dict()/from_dict()` 序列化；焦面标度口径另有 `equivalent_focal_length_m()`（由实测焦面标度
+  反推等效焦距，纯函数）与 `BenchTwinConfig.from_measured_scale()`（按实测标度构造配置的入口，
+  传 `camera_px_per_model_px` 反推 `focal_length_m`，使孪生解析标度与实测逐位一致）
+  （详见 [src/ao_shaping/drivers/sim/AGENTS.md](../src/ao_shaping/drivers/sim/AGENTS.md)）
+- 数字孪生参数反演（联合损失 + 两阶段反演 + 算法级预补偿，接在孪生核心公开 API 上，不另写传播链）—
+  `tools/slm/bench_twin_calibrate.py`（`twin_loss` / `fit_twin` / `compensated_phase`；
+  实测结论：面板 Noll-4 离焦与相机离焦在远场近乎简并，Stage 2 须与粗调量联合重拟合）
 - FourierGSNet 仿真环境 — `fouriergsnet_env.py`
 - 波前干扰 (湍流 + 热晕) — `disturbance.py`
 - 兼容层 (`compat.py`: `AOConfig`, `TraditionalAOSystem`, 供 `sim_spgd.py` 与 RL `envs.py`)
 
 ## 2f-Fourier 整形实验系统的唯一入口
 
-前向模型、目标函数指标与参考优化器**只在** `drivers/sim/slm_shaping_bench.py`。
+物理预测模型、目标函数指标与参考优化器**只在** `drivers/sim/slm_shaping_bench.py`。
 `optimizer/wfless/slm_shaping_bench.py` 是**向后兼容 re-export shim**。
 
 > ⚠️ **不要再手抄第二份实现**。2026-10-01 的 merge 曾在两个模块各留一份
@@ -34,6 +44,9 @@ python -c "from ao_shaping.drivers.sim import SimTurbulenceAOEnv; env = SimTurbu
 > `beam_backend.focal_plane` 走**未加零填充**的瞳面，canonical 版则零填充到
 > `far_field_size` 再做 Fraunhofer FFT —— 同一个方法**按 import 来源返回不同指标**，
 > 且不报任何错。拆分模块时只加 re-export，不要复制函数体。
+> （2026-10-21 新增的 `bench_twin.py` 不违反本条：它是**参数化误差注入**的孪生系统，
+> 与 `slm_shaping_bench.py` 并存、互不替代 —— 前者注入 LUT/面板相差/装调误差供反演与
+> 预补偿，后者是整形物理预测模型+目标函数+参考优化器的唯一入口。）
 
 ## DM→相位耦合已接入仿真 (2026-10-01)
 
@@ -43,7 +56,7 @@ python -c "from ao_shaping.drivers.sim import SimTurbulenceAOEnv; env = SimTurbu
 
 | runner | 驱动量 | 仿真下是否有物理意义 |
 |--------|--------|---------------------|
-| `slm-pib` / `slm-gsnet` / `spgd-square` | SLM 相位 | **有** —— `set_phase_rad` 直接改变远场 |
+| `slm-pib` / `slm-gsnet` / `slm-pib square` | SLM 相位 | **有** —— `set_phase_rad` 直接改变远场 |
 | `pib` / `combined` | DM 电压 | **有** —— `SimulateDM.send_voltages` → `SimDmOptics` → `far_field()` |
 | `wf` / `rms-zernike` 等 | DM 电压 → WFS | **有** —— DM 同时发布给当前活跃的 `SimulatedWFS.dm_optics` |
 
@@ -55,7 +68,7 @@ python -c "from ao_shaping.drivers.sim import SimTurbulenceAOEnv; env = SimTurbu
 - 传感器按自己的瞳面网格 (48×48) 持有一份 `SimDmOptics`, 因此**无需**把 1200×1920 重采样。
 - ⚠️ 以前 DM 只发布到远场, 于是 `wf` 永远读到平 pupil（瞳面）、无论 DM 怎么动 RMS 都是 0。
 
-修复后实测 `main.py pib --cam_type sim --dm_type sim -e 200`, 目标函数真实上升: pib 0.66 → 2.33 → **2.98** (修复前 200 epoch 恒为 0.0145; pib 单位为 %, 故可 >1)。
+修复后实测 `main.py pib --cam-type sim --dm-type sim -e 200`, 目标函数真实上升: pib 0.66 → 2.33 → **2.98** (修复前 200 epoch 恒为 0.0145; pib 单位为 %, 故可 >1)。
 
 ## 相机噪声模型红线
 
@@ -109,7 +122,7 @@ dynamic 用 604 张屏、逐次 RMS 变化 (σ≈0.580 rad ≈0.092 waves)；目
 
 见 [docs/hardware_drivers.md](hardware_drivers.md#波前传感器) 的「仿真 WFS」小节
 （piston 不可测、slope 行块布局、单位写死 532 nm、保真度不足以当波前基准等实测红线）。
-`--wfs_type sim` 在 8 个 runner 命令上透传。
+`--wfs-type sim` 在 8 个 runner 命令上透传。
 
 ## Legacy: Wave 工具与 compat 层
 
@@ -126,7 +139,7 @@ radius_metric`（`power_bucket` 已按 #78 改名 `power_bucket_sum`，见 `612f
 ## 无硬件测试
 
 ```bash
-uv run pytest tests/ao_shaping/drivers/sim -q
+./run_pytest.sh tests/ao_shaping/drivers/sim -q
 ```
 
 关键锁定测试：`test_simulated_wfs.py::TestRunnerFacingSurface`（WFS 接口契约）、

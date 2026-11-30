@@ -32,6 +32,7 @@ Two conventions are load-bearing and easy to get wrong:
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import sys
 from pathlib import Path
@@ -40,7 +41,7 @@ import matplotlib
 
 matplotlib.use("Agg")  # before pyplot, per repo convention
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parents[2]
 # `scripts._common` lives in this package, so the REPO ROOT (not just `src`) must
@@ -49,18 +50,13 @@ sys.path.insert(0, str(ROOT))
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-import numpy as np  # noqa: E402
+import numpy as np
 
-from scripts._common import fmt_metric  # noqa: E402
+from scripts._common import fmt_metric
+from scripts._common.plot_style import CJK_FONTS_INVERSE_SHAPING, setup_cjk_font
 
 DEFAULT_RUN = "logs/shaping_main"
 DEFAULT_OUT = "report/inverse_shaping_unet"
-
-
-def _setup_fonts() -> None:
-    """Use a CJK-capable font so Chinese labels do not render as boxes."""
-    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
-    plt.rcParams["axes.unicode_minus"] = False
 
 
 def _load(run_dir: Path) -> tuple[list[dict], dict, dict]:
@@ -102,7 +98,7 @@ def _load(run_dir: Path) -> tuple[list[dict], dict, dict]:
                 "global_step": payload.get("global_step"),
                 "corpus": payload.get("corpus") or {},
             }
-        except Exception:  # noqa: BLE001 - metadata is a nicety, not required
+        except Exception:  # metadata is a nicety, not required
             meta = {}
     return history, metrics, meta
 
@@ -232,7 +228,7 @@ def build_report(
     add("# 逆向光束整形 U-Net —— 首个真实语料结果")
     add("")
     add(
-        "`ml.shaping` 在真实硬件语料（远场图像 → SLM 相位 phasor）上的首个端到端结果，"
+        "`ml.shaping` 在实验语料（远场图像 → SLM 相位 phasor）上的首个端到端结果，"
         "含数据预处理决策、配对统计评估与 pred-vs-true 可视化。"
     )
     add("")
@@ -264,7 +260,7 @@ def build_report(
     elif phy_sig and not sup_sig:
         add(
             "**物理项显著优于基线，但监督 phasor 指标没有**（p="
-            f"{fmt_metric(sup.get('p_sign_flip'), 4)}）。这是本轮最重要的结论，且**不应被粉饰**："
+            f"{fmt_metric(sup.get('p_sign_flip'), 4)}）。这是本轮最重要的结论，且**不应被拔高**："
             "模型学到的远场表现是真实的，但它在原始 phasor 空间上还没有稳定超过"
             "「直接预测训练集平均相位」这个几乎不需要学习的基线。"
         )
@@ -536,7 +532,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", default=DEFAULT_OUT)
     args = parser.parse_args(argv)
 
-    _setup_fonts()
+    setup_cjk_font(CJK_FONTS_INVERSE_SHAPING)
     run_dir = Path(args.run_dir)
     out_dir = Path(args.out_dir)
     figures = out_dir / "figures"
@@ -545,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         history, metrics, meta = _load(run_dir)
     except FileNotFoundError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        logger.info(f"error: {exc}")
         return 2
 
     _plot_training(history, figures / "training.png")
@@ -565,9 +561,9 @@ def main(argv: list[str] | None = None) -> int:
     report.write_text(
         build_report(history, metrics, meta, rendered, run_dir), encoding="utf-8"
     )
-    print(f"wrote {report}")
+    logger.info(f"wrote {report}")
     for name, path in rendered.items():
-        print(f"  {name}: {path}")
+        logger.info(f"  {name}: {path}")
     return 0
 
 

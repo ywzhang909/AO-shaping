@@ -14,11 +14,19 @@ from ao_shaping.utils.image.spots_calc import power_bucket, radius
 from ao_shaping.utils import logger, Recorder
 
 from ao_shaping.optimizer.constants import create_optimizer
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_DIFF,
+    RECORD_EPOCH,
+    RECORD_GRAD,
+    RECORD_IMAGE,
+    RECORD_PHASE,
+    RECORD_ROI_ENERGY,
+    RECORD_VOLTAGES,
+)
 
 def _current_strehl(ao_sys: TraditionalAOSystem) -> float:
     return float(ao_sys.observe()["strehl"])
-
-
 
 
 def _pib_ratio(
@@ -104,6 +112,193 @@ def _calc_ideal_bucket_radius(
     finally:
         ao_sys._turbulence_phase = saved_turb
         ao_sys.set_dm_voltages(restore_v)
+
+
+def _spgd_run_loop(J, PX, PY, R0, _fix_bucket, _init_r, _init_v, adaptive_optimizer, ao_sys, beta1, current_delta, current_gamma, diff, disturb_v, epochs, flag, gamma, gradient, ideal_bucket_radius, ideal_r, learning_schedule, m_momentum, neg_pib, pos_img, pos_pib, power_ratio_threshold, r_bucket, recorder, total_actuators, update_iter, use_fixed_gain, use_momentum):
+    # Tail of optimize_spgd: device/graph session With block plus
+    # its final `return recorder`, lifted verbatim. Early returns
+    # inside the With terminate this helper exactly as they did the
+    # outer function; the caller ends in `return helper(...)`.
+    with tqdm.tqdm(
+        total=epochs, desc=f"sim_spgd iter {epochs}", dynamic_ncols=True
+    ) as bar:
+        for epoch in range(1, epochs + 1):
+            if flag == 0:
+                disturb_v = (
+                    np.random.binomial(1, 0.5, (total_actuators,)).astype(float) * 2.0
+                    - 1.0
+                )
+                disturb_v = disturb_v * current_delta
+                _init_v = _init_v + disturb_v / 2
+                flag = 1
+
+            if flag == 1:
+                ao_sys.set_dm_voltages(_init_v)
+                pos_img = ao_sys.get_image()
+                pos_pib, pos_ratio = _pib_ratio(pos_img, PX, PY, (R0, R0), r_bucket)
+                _init_v = _init_v - disturb_v
+                flag = -1
+            elif flag == -1:
+                ao_sys.set_dm_voltages(_init_v)
+                neg_img = ao_sys.get_image()
+                neg_pib, neg_ratio = _pib_ratio(neg_img, PX, PY, (R0, R0), r_bucket)
+                J = (pos_pib + neg_pib) / 2
+                diff = pos_pib - neg_pib
+                gradient = diff * disturb_v
+
+                if use_momentum and m_momentum is not None:
+                    m_momentum = beta1 * m_momentum + (1 - beta1) * gradient
+                    gradient = m_momentum
+
+                if use_fixed_gain:
+                    update = current_gamma * gradient
+                else:
+                    update = adaptive_optimizer.update(gradient)
+
+                _init_v = np.clip(_init_v + update + disturb_v / 2, -1.0, 1.0)
+                ao_sys.set_dm_voltages(_init_v)
+                pos_img = ao_sys.get_image()
+                flag = 0
+            else:
+                pos_img = ao_sys.get_image()
+
+            pib, pib_ratio = _pib_ratio(pos_img, PX, PY, (R0, R0), r_bucket)
+
+            strehl = _current_strehl(ao_sys)
+
+            if epoch % update_iter == update_iter - 1 and not _fix_bucket:
+                _init_r = max(_init_r * 0.9, ideal_r)
+
+            if (
+                (
+                    epoch % update_iter == update_iter - 1
+                    or epoch % max(update_iter // 2, 1) == max(update_iter // 2, 1) - 1
+                    or pib_ratio >= power_ratio_threshold
+                )
+                and not _fix_bucket
+                and pib > 0
+            ):
+                power_r = radius(pos_img, center=(R0, R0), energy=0.8)
+                _pr = power_r * 0.9
+                _r = max(r_bucket * 0.9 + 1, ideal_r, r_bucket)
+                r_bucket = min(_r, _pr, _init_r)
+                if learning_schedule:
+                    current_gamma = gamma
+
+            log = {
+                "sim_spgd": epoch,
+                "J": J,
+                RECORD_ROI_ENERGY: pib_ratio,
+                "_max_r": _init_r,
+                "pib": pib,
+                RECORD_DIFF: diff,
+                "gamma": current_gamma,
+                "r": r_bucket,
+                "delta": current_delta,
+                "ideal_r": ideal_bucket_radius,
+                RECORD_EPOCH: epoch,
+                RECORD_VOLTAGES: _init_v.copy(),
+                RECORD_IMAGE: pos_img,
+                "strehl": strehl,
+                RECORD_GRAD: gradient,
+            }
+            recorder.append(log)
+            bar.set_postfix({k: v for k, v in log.items() if k[0] != "_"})
+            bar.update(1)
+
+    return recorder
+
+
+def _spgd_zernike_run_loop(J, PX, PY, R0, _apply_zernike_phase, _fix_bucket, _init_r, adaptive_optimizer, ao_sys, beta1, c, current_delta, current_gamma, diff, disturb_c, epochs, flag, gamma, gradient, ideal_bucket_radius, ideal_r, learning_schedule, m_momentum, neg_pib, nk, phase, pos_img, pos_pib, power_ratio_threshold, r_bucket, recorder, update_iter, use_fixed_gain, use_momentum):
+    # Tail of optimize_spgd_zernike: device/graph session With block plus
+    # its final `return recorder`, lifted verbatim. Early returns
+    # inside the With terminate this helper exactly as they did the
+    # outer function; the caller ends in `return helper(...)`.
+    with tqdm.tqdm(
+        total=epochs, desc=f"sim_spgd_zernike iter {epochs}", dynamic_ncols=True
+    ) as bar:
+        for epoch in range(1, epochs + 1):
+            if flag == 0:
+                disturb_c = np.random.binomial(1, 0.5, nk)
+                disturb_c[disturb_c == 0] = -1
+                disturb_c = current_delta * disturb_c
+                c = c + disturb_c / 2
+                phase = _apply_zernike_phase(c)
+                flag = 1
+
+            if flag == 1:
+                pos_img = ao_sys.get_image()
+                pos_pib, pos_ratio = _pib_ratio(pos_img, PX, PY, (R0, R0), r_bucket)
+                c = c - disturb_c
+                phase = _apply_zernike_phase(c)
+                flag = -1
+            elif flag == -1:
+                neg_img = ao_sys.get_image()
+                neg_pib, neg_ratio = _pib_ratio(neg_img, PX, PY, (R0, R0), r_bucket)
+                J = (pos_pib + neg_pib) / 2
+                diff = pos_pib - neg_pib
+                gradient = diff * disturb_c
+
+                if use_momentum and m_momentum is not None:
+                    m_momentum = beta1 * m_momentum + (1 - beta1) * gradient
+                    gradient = m_momentum
+
+                if use_fixed_gain:
+                    update = current_gamma * gradient
+                else:
+                    update = adaptive_optimizer.update(gradient)
+                c = np.clip(c + update + disturb_c / 2, -5.0, 5.0)
+                phase = _apply_zernike_phase(c)
+                pos_img = ao_sys.get_image()
+                flag = 0
+            else:
+                pos_img = ao_sys.get_image()
+
+            pib, pib_ratio = _pib_ratio(pos_img, PX, PY, (R0, R0), r_bucket)
+            strehl = _current_strehl(ao_sys)
+
+            if epoch % update_iter == update_iter - 1 and not _fix_bucket:
+                _init_r = max(_init_r * 0.9, ideal_r)
+
+            if (
+                (
+                    epoch % update_iter == update_iter - 1
+                    or epoch % max(update_iter // 2, 1) == max(update_iter // 2, 1) - 1
+                    or pib_ratio >= power_ratio_threshold
+                )
+                and not _fix_bucket
+                and pib > 0
+            ):
+                power_r = radius(pos_img, center=(R0, R0), energy=0.8)
+                _pr = power_r * 0.9
+                _r = max(r_bucket * 0.9 + 1, ideal_r, r_bucket)
+                r_bucket = min(_r, _pr, _init_r)
+                if learning_schedule:
+                    current_gamma = gamma
+
+            log = {
+                "sim_spgd_zernike": epoch,
+                "J": J,
+                RECORD_ROI_ENERGY: pib_ratio,
+                "_max_r": _init_r,
+                "pib": pib,
+                RECORD_DIFF: diff,
+                "gamma": current_gamma,
+                "r": r_bucket,
+                "delta": current_delta,
+                "ideal_r": ideal_bucket_radius,
+                RECORD_EPOCH: epoch,
+                RECORD_COEFFS: c.copy(),
+                RECORD_PHASE: phase.copy(),
+                RECORD_IMAGE: pos_img,
+                "strehl": strehl,
+                RECORD_GRAD: gradient,
+            }
+            recorder.append(log)
+            bar.set_postfix({k: v for k, v in log.items() if k[0] != "_"})
+            bar.update(1)
+
+    return recorder
 
 
 def optimize_spgd(
@@ -247,18 +442,18 @@ def optimize_spgd(
             "sim_spgd": "init",
             "J": J0,
             "pib": J0,
-            "_p%": pib_ratio0,
+            RECORD_ROI_ENERGY: pib_ratio0,
             "_max_r": _init_r,
-            "_v": _init_v.copy(),
-            "_img": init_img,
-            "_diff": 0.0,
+            RECORD_VOLTAGES: _init_v.copy(),
+            RECORD_IMAGE: init_img,
+            RECORD_DIFF: 0.0,
             "gamma": current_gamma,
             "r": r_bucket,
             "delta": current_delta,
             "ideal_r": ideal_bucket_radius,
-            "_epoch": 0,
+            RECORD_EPOCH: 0,
             "strehl": _strehl_init,
-            "_grad": np.zeros_like(_init_v),
+            RECORD_GRAD: np.zeros_like(_init_v),
         }
     )
 
@@ -276,94 +471,71 @@ def optimize_spgd(
             **kwargs,
         )
 
-    with tqdm.tqdm(
-        total=epochs, desc=f"sim_spgd iter {epochs}", dynamic_ncols=True
-    ) as bar:
-        for epoch in range(1, epochs + 1):
-            if flag == 0:
-                disturb_v = (
-                    np.random.binomial(1, 0.5, (total_actuators,)).astype(float) * 2.0
-                    - 1.0
-                )
-                disturb_v = disturb_v * current_delta
-                _init_v = _init_v + disturb_v / 2
-                flag = 1
+    return _spgd_run_loop(J, PX, PY, R0, _fix_bucket, _init_r, _init_v, adaptive_optimizer, ao_sys, beta1, current_delta, current_gamma, diff, disturb_v, epochs, flag, gamma, gradient, ideal_bucket_radius, ideal_r, learning_schedule, m_momentum, neg_pib, pos_img, pos_pib, power_ratio_threshold, r_bucket, recorder, total_actuators, update_iter, use_fixed_gain, use_momentum)
 
-            if flag == 1:
-                ao_sys.set_dm_voltages(_init_v)
-                pos_img = ao_sys.get_image()
-                pos_pib, pos_ratio = _pib_ratio(pos_img, PX, PY, (R0, R0), r_bucket)
-                _init_v = _init_v - disturb_v
-                flag = -1
-            elif flag == -1:
-                ao_sys.set_dm_voltages(_init_v)
-                neg_img = ao_sys.get_image()
-                neg_pib, neg_ratio = _pib_ratio(neg_img, PX, PY, (R0, R0), r_bucket)
-                J = (pos_pib + neg_pib) / 2
-                diff = pos_pib - neg_pib
-                gradient = diff * disturb_v
 
-                if use_momentum and m_momentum is not None:
-                    m_momentum = beta1 * m_momentum + (1 - beta1) * gradient
-                    gradient = m_momentum
+def _spgd_zernike_init_gains(ao_sys, cart, delta, epochs, gamma, n_grid, r_bucket, use_momentum):
+    """Resolve bucket radius, gains and perturbation bookkeeping."""
+    ideal_bucket_radius = _calc_ideal_bucket_radius(ao_sys, ao_sys.dm_voltages, n_grid)
+    if r_bucket <= 0:
+        r_bucket = ideal_bucket_radius
+    _fix_bucket = True
 
-                if use_fixed_gain:
-                    update = current_gamma * gradient
-                else:
-                    update = adaptive_optimizer.update(gradient)
+    ideal_r = max(ideal_bucket_radius, 1.0)
+    update_iter = epochs + 1
+    nk = cart.nk
 
-                _init_v = np.clip(_init_v + update + disturb_v / 2, -1.0, 1.0)
-                ao_sys.set_dm_voltages(_init_v)
-                pos_img = ao_sys.get_image()
-                flag = 0
-            else:
-                pos_img = ao_sys.get_image()
+    current_gamma = gamma
+    current_delta = delta
 
-            pib, pib_ratio = _pib_ratio(pos_img, PX, PY, (R0, R0), r_bucket)
+    m_momentum = np.zeros(nk) if use_momentum else None
+    return _fix_bucket, current_delta, current_gamma, ideal_bucket_radius, ideal_r, m_momentum, nk, r_bucket, update_iter
 
-            strehl = _current_strehl(ao_sys)
 
-            if epoch % update_iter == update_iter - 1 and not _fix_bucket:
-                _init_r = max(_init_r * 0.9, ideal_r)
+def _spgd_zernike_init_state(PX, PY, R0, ao_sys, n_grid, nk, r_bucket):
+    """Initialise the metric and coefficient state from the flat frame."""
+    init_img = ao_sys.get_image()
+    init_pib, init_ratio = _pib_ratio(init_img, PX, PY, (R0, R0), r_bucket)
 
-            if (
-                (
-                    epoch % update_iter == update_iter - 1
-                    or epoch % max(update_iter // 2, 1) == max(update_iter // 2, 1) - 1
-                    or pib_ratio >= power_ratio_threshold
-                )
-                and not _fix_bucket
-                and pib > 0
-            ):
-                power_r = radius(pos_img, center=(R0, R0), energy=0.8)
-                _pr = power_r * 0.9
-                _r = max(r_bucket * 0.9 + 1, ideal_r, r_bucket)
-                r_bucket = min(_r, _pr, _init_r)
-                if learning_schedule:
-                    current_gamma = gamma
+    c = np.zeros(nk)
+    disturb_c = np.zeros(nk)
+    pos_pib, neg_pib = 0.0, 0.0
+    flag = 0
+    J = init_pib
+    diff = 0.0
+    gradient = np.zeros(nk)
+    pos_img = ao_sys.get_image()
+    return J, c, diff, disturb_c, flag, gradient, init_pib, init_ratio, neg_pib, pos_img, pos_pib
 
-            log = {
-                "sim_spgd": epoch,
-                "J": J,
-                "_p%": pib_ratio,
-                "_max_r": _init_r,
-                "pib": pib,
-                "_diff": diff,
-                "gamma": current_gamma,
-                "r": r_bucket,
-                "delta": current_delta,
-                "ideal_r": ideal_bucket_radius,
-                "_epoch": epoch,
-                "_v": _init_v.copy(),
-                "_img": pos_img,
-                "strehl": strehl,
-                "_grad": gradient,
-            }
-            recorder.append(log)
-            bar.set_postfix({k: v for k, v in log.items() if k[0] != "_"})
-            bar.update(1)
 
-    return recorder
+def _spgd_zernike_prime_recorder(_apply_zernike_phase, ao_sys, c, current_delta, current_gamma, diff, ideal_bucket_radius, init_pib, init_ratio, nk, r_bucket, recorder):
+    """Apply the initial phase and prime the recorder."""
+    _init_r = r_bucket
+
+    phase = _apply_zernike_phase(c)
+    _strehl_init = _current_strehl(ao_sys)
+
+    recorder.append(
+        {
+            "sim_spgd_zernike": "init",
+            "J": init_pib,
+            "pib": init_pib,
+            RECORD_ROI_ENERGY: init_ratio,
+            "_max_r": _init_r,
+            RECORD_COEFFS: c.copy(),
+            RECORD_PHASE: phase.copy(),
+            RECORD_IMAGE: ao_sys.get_image(),
+            RECORD_DIFF: diff,
+            "gamma": current_gamma,
+            "r": r_bucket,
+            "delta": current_delta,
+            "ideal_r": ideal_bucket_radius,
+            RECORD_EPOCH: 0,
+            "strehl": _strehl_init,
+            RECORD_GRAD: np.zeros(nk),
+        }
+    )
+    return _init_r, phase
 
 
 def optimize_spgd_zernike(
@@ -469,58 +641,11 @@ def optimize_spgd_zernike(
 
     R0 = n_grid / 2
 
-    ideal_bucket_radius = _calc_ideal_bucket_radius(ao_sys, ao_sys.dm_voltages, n_grid)
-    if r_bucket <= 0:
-        r_bucket = ideal_bucket_radius
-    _fix_bucket = True
+    _fix_bucket, current_delta, current_gamma, ideal_bucket_radius, ideal_r, m_momentum, nk, r_bucket, update_iter = _spgd_zernike_init_gains(ao_sys, cart, delta, epochs, gamma, n_grid, r_bucket, use_momentum)
 
-    ideal_r = max(ideal_bucket_radius, 1.0)
-    update_iter = epochs + 1
-    nk = cart.nk
+    J, c, diff, disturb_c, flag, gradient, init_pib, init_ratio, neg_pib, pos_img, pos_pib = _spgd_zernike_init_state(PX, PY, R0, ao_sys, n_grid, nk, r_bucket)
 
-    current_gamma = gamma
-    current_delta = delta
-
-    m_momentum = np.zeros(nk) if use_momentum else None
-
-    init_img = ao_sys.get_image()
-    init_pib, init_ratio = _pib_ratio(init_img, PX, PY, (R0, R0), r_bucket)
-
-    c = np.zeros(nk)
-    disturb_c = np.zeros(nk)
-    phase = np.zeros((n_grid, n_grid))
-    pos_pib, neg_pib = 0.0, 0.0
-    flag = 0
-    J = init_pib
-    diff = 0.0
-    gradient = np.zeros(nk)
-    pos_img = ao_sys.get_image()
-
-    _init_r = r_bucket
-
-    phase = _apply_zernike_phase(c)
-    _strehl_init = _current_strehl(ao_sys)
-
-    recorder.append(
-        {
-            "sim_spgd_zernike": "init",
-            "J": init_pib,
-            "pib": init_pib,
-            "_p%": init_ratio,
-            "_max_r": _init_r,
-            "_c": c.copy(),
-            "_phase": phase.copy(),
-            "_img": ao_sys.get_image(),
-            "_diff": diff,
-            "gamma": current_gamma,
-            "r": r_bucket,
-            "delta": current_delta,
-            "ideal_r": ideal_bucket_radius,
-            "_epoch": 0,
-            "strehl": _strehl_init,
-            "_grad": np.zeros(nk),
-        }
-    )
+    _init_r, phase = _spgd_zernike_prime_recorder(_apply_zernike_phase, ao_sys, c, current_delta, current_gamma, diff, ideal_bucket_radius, init_pib, init_ratio, nk, r_bucket, recorder)
 
     optimizer_key = optimizer_type.lower()
     use_fixed_gain = optimizer_key == "spgd"
@@ -536,91 +661,7 @@ def optimize_spgd_zernike(
             **kwargs,
         )
 
-    with tqdm.tqdm(
-        total=epochs, desc=f"sim_spgd_zernike iter {epochs}", dynamic_ncols=True
-    ) as bar:
-        for epoch in range(1, epochs + 1):
-            if flag == 0:
-                disturb_c = np.random.binomial(1, 0.5, nk)
-                disturb_c[disturb_c == 0] = -1
-                disturb_c = current_delta * disturb_c
-                c = c + disturb_c / 2
-                phase = _apply_zernike_phase(c)
-                flag = 1
-
-            if flag == 1:
-                pos_img = ao_sys.get_image()
-                pos_pib, pos_ratio = _pib_ratio(pos_img, PX, PY, (R0, R0), r_bucket)
-                c = c - disturb_c
-                phase = _apply_zernike_phase(c)
-                flag = -1
-            elif flag == -1:
-                neg_img = ao_sys.get_image()
-                neg_pib, neg_ratio = _pib_ratio(neg_img, PX, PY, (R0, R0), r_bucket)
-                J = (pos_pib + neg_pib) / 2
-                diff = pos_pib - neg_pib
-                gradient = diff * disturb_c
-
-                if use_momentum and m_momentum is not None:
-                    m_momentum = beta1 * m_momentum + (1 - beta1) * gradient
-                    gradient = m_momentum
-
-                if use_fixed_gain:
-                    update = current_gamma * gradient
-                else:
-                    update = adaptive_optimizer.update(gradient)
-                c = np.clip(c + update + disturb_c / 2, -5.0, 5.0)
-                phase = _apply_zernike_phase(c)
-                pos_img = ao_sys.get_image()
-                flag = 0
-            else:
-                pos_img = ao_sys.get_image()
-
-            pib, pib_ratio = _pib_ratio(pos_img, PX, PY, (R0, R0), r_bucket)
-            strehl = _current_strehl(ao_sys)
-
-            if epoch % update_iter == update_iter - 1 and not _fix_bucket:
-                _init_r = max(_init_r * 0.9, ideal_r)
-
-            if (
-                (
-                    epoch % update_iter == update_iter - 1
-                    or epoch % max(update_iter // 2, 1) == max(update_iter // 2, 1) - 1
-                    or pib_ratio >= power_ratio_threshold
-                )
-                and not _fix_bucket
-                and pib > 0
-            ):
-                power_r = radius(pos_img, center=(R0, R0), energy=0.8)
-                _pr = power_r * 0.9
-                _r = max(r_bucket * 0.9 + 1, ideal_r, r_bucket)
-                r_bucket = min(_r, _pr, _init_r)
-                if learning_schedule:
-                    current_gamma = gamma
-
-            log = {
-                "sim_spgd_zernike": epoch,
-                "J": J,
-                "_p%": pib_ratio,
-                "_max_r": _init_r,
-                "pib": pib,
-                "_diff": diff,
-                "gamma": current_gamma,
-                "r": r_bucket,
-                "delta": current_delta,
-                "ideal_r": ideal_bucket_radius,
-                "_epoch": epoch,
-                "_c": c.copy(),
-                "_phase": phase.copy(),
-                "_img": pos_img,
-                "strehl": strehl,
-                "_grad": gradient,
-            }
-            recorder.append(log)
-            bar.set_postfix({k: v for k, v in log.items() if k[0] != "_"})
-            bar.update(1)
-
-    return recorder
+    return _spgd_zernike_run_loop(J, PX, PY, R0, _apply_zernike_phase, _fix_bucket, _init_r, adaptive_optimizer, ao_sys, beta1, c, current_delta, current_gamma, diff, disturb_c, epochs, flag, gamma, gradient, ideal_bucket_radius, ideal_r, learning_schedule, m_momentum, neg_pib, nk, phase, pos_img, pos_pib, power_ratio_threshold, r_bucket, recorder, update_iter, use_fixed_gain, use_momentum)
 
 
 def optimize_pso(
@@ -698,9 +739,9 @@ def optimize_pso(
         {
             "sim_pso": "init",
             "pib": init_pib,
-            "_p%": 0.0,
-            "_v": np.zeros(total_actuators),
-            "_epoch": 0,
+            RECORD_ROI_ENERGY: 0.0,
+            RECORD_VOLTAGES: np.zeros(total_actuators),
+            RECORD_EPOCH: 0,
             "strehl": _strehl_init,
         }
     )
@@ -737,9 +778,9 @@ def optimize_pso(
                 {
                     "sim_pso": epoch,
                     "pib": pib,
-                    "_p%": 0.0,
-                    "_v": global_best.copy(),
-                    "_epoch": epoch,
+                    RECORD_ROI_ENERGY: 0.0,
+                    RECORD_VOLTAGES: global_best.copy(),
+                    RECORD_EPOCH: epoch,
                     "strehl": strehl,
                 }
             )
@@ -824,9 +865,9 @@ def optimize_ga(
         {
             "sim_ga": "init",
             "pib": init_pib,
-            "_p%": 0.0,
-            "_v": np.zeros(total_actuators),
-            "_epoch": 0,
+            RECORD_ROI_ENERGY: 0.0,
+            RECORD_VOLTAGES: np.zeros(total_actuators),
+            RECORD_EPOCH: 0,
             "strehl": _strehl_init,
         }
     )
@@ -879,9 +920,9 @@ def optimize_ga(
                 {
                     "sim_ga": epoch,
                     "pib": pib,
-                    "_p%": 0.0,
-                    "_v": best_ind.copy(),
-                    "_epoch": epoch,
+                    RECORD_ROI_ENERGY: 0.0,
+                    RECORD_VOLTAGES: best_ind.copy(),
+                    RECORD_EPOCH: epoch,
                     "strehl": strehl,
                 }
             )
@@ -961,9 +1002,9 @@ def optimize_sa(
         {
             "sim_sa": "init",
             "pib": init_pib,
-            "_p%": 0.0,
-            "_v": current.copy(),
-            "_epoch": 0,
+            RECORD_ROI_ENERGY: 0.0,
+            RECORD_VOLTAGES: current.copy(),
+            RECORD_EPOCH: 0,
             "strehl": _strehl_init,
             "_T": T,
         }
@@ -996,9 +1037,9 @@ def optimize_sa(
                 {
                     "sim_sa": epoch,
                     "pib": pib,
-                    "_p%": 0.0,
-                    "_v": best.copy(),
-                    "_epoch": epoch,
+                    RECORD_ROI_ENERGY: 0.0,
+                    RECORD_VOLTAGES: best.copy(),
+                    RECORD_EPOCH: epoch,
                     "strehl": strehl,
                     "_T": T,
                 }

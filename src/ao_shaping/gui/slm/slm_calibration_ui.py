@@ -1,4 +1,4 @@
-﻿"""SLM LUT (Look-Up Table) Calibration UI
+"""SLM LUT (Look-Up Table) Calibration UI
 
 Features:
 1. Connect to SLM and camera devices
@@ -14,7 +14,9 @@ Usage:
 from __future__ import annotations
 
 import json
+import queue
 import sys
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -22,7 +24,7 @@ import streamlit as st
 from loguru import logger
 
 from ao_shaping.gui.slm.bench_settings import widget_default
-from ao_shaping.utils.io.file import ROOT_DIR as PROJECT_ROOT
+from ao_shaping.utils.io import paths
 
 # Mock miicam module before importing ccd package
 import types
@@ -31,7 +33,7 @@ if "miicam" not in sys.modules:
     sys.modules["miicam"] = types.ModuleType("miicam")
 
 # Import drivers and calibration module
-from ao_shaping.drivers.slm.santec import Santec
+from ao_shaping.drivers.slm.santec import Santec, describe_santec_error
 from ao_shaping.tools.slm.calibration import (
     CalibrationMethod,
     CalibrationResult,
@@ -93,7 +95,7 @@ def _initialize_state() -> None:
 
     if "slm_cal_storage_dir" not in st.session_state:
         st.session_state.slm_cal_storage_dir = str(
-            PROJECT_ROOT / "data" / "slm_calibration"
+            paths.data_subdir("slm_calibration")
         )
 
     # Calibration state
@@ -128,6 +130,7 @@ def connect_slm() -> bool:
         if st.session_state.slm_cal_slm_connected:
             try:
                 st.session_state.slm_cal_slm.close()
+            # policy: closing the stale SLM handle before a reconnect is best effort: a failure here must not block opening the new one
             except Exception:
                 pass
 
@@ -145,8 +148,9 @@ def connect_slm() -> bool:
         )
         return True
 
-    except Exception as e:
-        st.error(f"SLM connection failed: {e}")
+    except Exception as e:  # 保留宽泛捕获: 设备 API 是多态实现 (实验系统/仿真/mock), 抛出的类型不可枚举
+        # policy: 原始错误码 (如 -10003) 对操作员没有指导意义, 换成可执行的中文提示并返回 False, 面板保持可用重试
+        st.error(f"SLM 连接失败。\n\n{describe_santec_error(e)}")
         logger.exception(f"SLM connection failed: {e}")
         return False
 
@@ -157,6 +161,7 @@ def disconnect_slm() -> None:
     try:
         if had_slm:
             st.session_state.slm_cal_slm.close()
+    # policy: a refused close is surfaced to the operator, while the finally still clears the session -- the panel must not keep a handle the device rejected
     except Exception as e:
         st.error(f"SLM disconnect failed: {e}")
         logger.exception(f"SLM disconnect failed: {e}")
@@ -173,6 +178,7 @@ def connect_camera() -> bool:
         if st.session_state.slm_cal_camera is not None:
             try:
                 st.session_state.slm_cal_camera.close()
+            # policy: same best-effort close as the SLM path: dropping the stale camera handle must not block opening the new one
             except Exception:
                 pass
 
@@ -189,6 +195,7 @@ def connect_camera() -> bool:
         )
         return True
 
+    # policy: a failed camera connect is reported and returned as False so the panel stays usable to retry with a different id
     except Exception as e:
         st.error(f"Camera connection failed: {e}")
         logger.exception(f"Camera connection failed: {e}")
@@ -201,6 +208,7 @@ def disconnect_camera() -> None:
     try:
         if had_camera:
             st.session_state.slm_cal_camera.close()
+    # policy: same contract as the SLM teardown: report the refused close, and let the finally clear the session either way
     except Exception as e:
         st.error(f"Camera disconnect failed: {e}")
         logger.exception(f"Camera disconnect failed: {e}")
@@ -224,8 +232,18 @@ def _calibration_worker(
     target_min: int,
     target_max: int,
     progress_file: str,
+    camera,
+    stop_event: threading.Event,
+    out_q: queue.Queue,
 ) -> None:
-    """Run calibration in background thread with progress updates via JSON file."""
+    """Run calibration in background thread with progress updates via JSON file.
+
+    Thread-boundary contract (AGENTS.md "Streamlit background threads"): the
+    camera handle, a parameter snapshot, ``stop_event`` and ``out_q`` arrive as
+    arguments; st.session_state is touched only by the main thread. The result
+    travels back as a ``("result", obj)`` queue item, errors as ``("error", msg)``,
+    and the ``finally`` self-sets ``stop_event`` for main-thread reconciliation.
+    """
     try:
         progress_path = Path(progress_file)
 
@@ -234,10 +252,11 @@ def _calibration_worker(
             try:
                 with open(progress_path, "w") as f:
                     json.dump(data, f)
+            # policy: progress-file writes exist for UI polling only: a failed write costs one progress tick, never the calibration run itself
             except Exception as e:
                 logger.warning(f"Failed to write progress file: {e}")
 
-        if auto_exposure and st.session_state.slm_cal_camera is not None:
+        if auto_exposure and camera is not None:
             result = calib.calibrate_with_auto_exposure(
                 grayscale_range=grayscale_range,
                 step=step,
@@ -261,7 +280,7 @@ def _calibration_worker(
                 measure_background=measure_background,
             )
 
-        st.session_state.slm_cal_result = result
+        out_q.put(("result", result))
         write_progress(
             {
                 "status": "complete",
@@ -270,13 +289,13 @@ def _calibration_worker(
             }
         )
 
+    # policy: the calibration worker reports through the output queue -- dying silently would leave the panel polling a progress file that never advances
     except Exception as e:
         logger.exception(f"Calibration error: {e}")
-        st.session_state.slm_cal_progress["status"] = "error"
-        st.session_state.slm_cal_progress["message"] = f"Calibration failed: {e}"
+        out_q.put(("error", f"Calibration failed: {e}"))
 
     finally:
-        st.session_state.slm_cal_running = False
+        stop_event.set()
 
 
 def render_sidebar() -> None:
@@ -308,6 +327,7 @@ def render_sidebar() -> None:
             help="选择SLM相位-灰度响应标定方法",
         )
 
+        # 任务级分隔线 1/2：任务选择（存储 / 方法） → 设备与标定参数。
         st.divider()
 
         # SLM settings
@@ -328,9 +348,7 @@ def render_sidebar() -> None:
             step=1,
         )
 
-        st.divider()
-
-        # Camera settings
+        # 相机参数与 SLM 参数同属「设备参数」区块，区块内不画线（靠小标题分层）。
         st.subheader("相机参数")
         st.session_state.slm_cal_exposure_time = st.number_input(
             "曝光时间 (ms)",
@@ -340,9 +358,7 @@ def render_sidebar() -> None:
             step=1,
         )
 
-        st.divider()
-
-        # Calibration parameters
+        # 标定参数与下面 ROI / 自动曝光同属「标定参数」区块，区块内不画线。
         st.subheader("标定参数")
 
         st.session_state.slm_cal_grating_period = st.number_input(
@@ -404,9 +420,7 @@ def render_sidebar() -> None:
             step=10,
         )
 
-        st.divider()
-
-        # ROI settings
+        # ROI settings（「标定参数」区块内，不画线）
         st.subheader("感兴趣区域 (ROI)")
         roi_auto = st.checkbox(
             "自动检测光斑中心",
@@ -447,9 +461,7 @@ def render_sidebar() -> None:
             step=10,
         )
 
-        st.divider()
-
-        # Auto-exposure settings
+        # Auto-exposure settings（「标定参数」区块内，不画线）
         st.subheader("自动曝光")
         st.session_state.slm_cal_auto_exposure = st.checkbox(
             "启用自动曝光",
@@ -476,11 +488,15 @@ def render_sidebar() -> None:
                     step=5,
                 )
 
+        # 任务级分隔线 2/2：参数设置 → 设备连接（连不连得上，决定上面那些参数能不能用）
         st.divider()
 
         # Device connection
         st.subheader("设备连接")
 
+        # 两个连接按钮里「连接SLM」是唯一 primary：它是整页的起点（没它，标定
+        # 按钮根本不渲染）。「连接相机」是同级并列的第二步，降为描边 secondary，
+        # 避免同屏两个 primary 互相抢注意力（Issue #215 规则 6）。
         st.write("**SLM**")
         col1, col2 = st.columns(2)
         with col1:
@@ -496,7 +512,11 @@ def render_sidebar() -> None:
         col1, col2 = st.columns(2)
         with col1:
             if not st.session_state.slm_cal_camera_connected:
-                if st.button("连接相机", type="primary", key="slm_cal_connect_cam"):
+                if st.button(
+                    "连接相机",
+                    type="secondary",
+                    key="slm_cal_connect_cam",
+                ):
                     connect_camera()
             else:
                 st.success("相机已连接")
@@ -513,6 +533,24 @@ def _calibration_progress_fragment() -> None:
     parent re-enables the 开始标定 button and renders the result
     statically (S4/S5).
     """
+    # Drain the worker queue: only this main-thread fragment writes session_state.
+    out_q = st.session_state.get("slm_cal_queue")
+    if out_q is not None:
+        progress = st.session_state.slm_cal_progress
+        while True:
+            try:
+                kind, payload = out_q.get_nowait()
+            except queue.Empty:
+                break
+            if kind == "result":
+                st.session_state.slm_cal_result = payload
+            elif kind == "error":
+                progress["status"] = "error"
+                progress["message"] = str(payload)
+    stop_event = st.session_state.get("slm_cal_stop_event")
+    if stop_event is not None and stop_event.is_set():
+        st.session_state.slm_cal_running = False
+
     if not st.session_state.slm_cal_running:
         # 完成检测: 触发一次全应用 rerun, 重新启用「开始标定」按钮
         if st.session_state.slm_cal_result is not None:
@@ -622,7 +660,10 @@ def render_calibration() -> None:
         not st.session_state.slm_cal_slm_connected
         or not st.session_state.slm_cal_camera_connected
     ):
-        st.warning("请先连接SLM和相机设备")
+        # 空状态说清下一步: 缺哪台就点名哪台, 并给出侧栏里那两个按钮的名字。
+        st.warning(
+            "请先连接SLM和相机设备 —— 左侧「设备连接」里点「连接SLM」与「连接相机」"
+        )
         return
 
     # Show current configuration
@@ -634,7 +675,7 @@ def render_calibration() -> None:
     步长 {st.session_state.slm_cal_step}, 预计 {n_points} 个测量点
     """)
 
-    # Start calibration button
+    # 标定模式里唯一的 primary：按下就是「跑这一次标定」，本页只有这一个动作。
     if st.button("开始标定", type="primary", disabled=st.session_state.slm_cal_running):
         st.session_state.slm_cal_running = True
         st.session_state.slm_cal_full_rerun_done = False
@@ -666,8 +707,11 @@ def render_calibration() -> None:
             ),
         )
 
-        # Run calibration in background thread
-        import threading
+        # Run calibration in background thread (Event/Queue built on the main thread)
+        stop_event = threading.Event()
+        out_q: queue.Queue = queue.Queue()
+        st.session_state.slm_cal_stop_event = stop_event
+        st.session_state.slm_cal_queue = out_q
 
         thread = threading.Thread(
             target=_calibration_worker,
@@ -687,6 +731,9 @@ def render_calibration() -> None:
                 st.session_state.slm_cal_target_min,
                 st.session_state.slm_cal_target_max,
                 str(progress_file),
+                st.session_state.slm_cal_camera,
+                stop_event,
+                out_q,
             ),
             daemon=True,
         )
@@ -706,24 +753,28 @@ def render_load_view() -> None:
     storage_dir = Path(st.session_state.slm_cal_storage_dir)
 
     if not storage_dir.exists():
-        st.warning(f"存储目录不存在: {storage_dir}")
+        st.warning(f"存储目录不存在: {storage_dir} —— 在左侧「存储设置」里改正存储目录")
         return
 
     json_files = list(storage_dir.glob("*.json"))
 
     if not json_files:
-        st.warning("未找到校准结果文件")
+        st.warning(
+            "未找到校准结果文件 —— 先切到上方「标定」跑一次标定, 结果会写进这个目录"
+        )
         return
 
     file_options = [f.stem for f in json_files]
     selected = st.selectbox("选择校定结果", file_options)
 
+    # 加载模式里唯一的 primary（两种模式互斥渲染, 所以主区任何时刻只有一个 primary）。
     if selected and st.button("加载", type="primary"):
         try:
             file_path = storage_dir / f"{selected}.json"
             result = CalibrationResult.load(file_path)
             st.session_state.slm_cal_result = result
             st.success(f"已加载: {selected}")
+        # policy: a missing or corrupt saved calibration is a user-correctable input error: report it in-panel and keep the result already in session untouched
         except Exception as e:
             st.error(f"加载失败: {e}")
 
@@ -777,6 +828,10 @@ def main() -> None:
     render_sidebar()
 
     # Main area - mode selection
+    # 两种模式互斥渲染, 各自只有一个 primary（标定模式:「开始标定」; 加载模式:
+    # 「加载」）。侧栏另算一片界面, 那里唯一的 primary 是「连接SLM」—— 它不随
+    # 主区模式变化, 是整页的起点。规则 6 要防的是「一屏里一排同等高亮的按钮」,
+    # 不是要求把跨界面的唯一入口也降级。
     mode = st.radio(
         "操作模式",
         options=["calibrate", "load_view"],

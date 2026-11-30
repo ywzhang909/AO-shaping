@@ -21,15 +21,18 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import re
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-# Filenames look like: <ip>-<channel>_cx<X>_cy<Y>.png  or  <ip>-<channel>.png
-# (channel is the 3-digit number right after the last dash of the base name).
-_CHANNEL_RE = re.compile(r"-(\d{3})")
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts._common.md_img_channel import _channel_of
 
 # Windows system font for frame labels (falls back gracefully).
 _FONT_CANDIDATES = (
@@ -37,13 +40,6 @@ _FONT_CANDIDATES = (
     "C:/Windows/Fonts/segoeui.ttf",
     "C:/Windows/Fonts/consola.ttf",
 )
-
-
-def _channel_of(path: Path) -> int:
-    m = _CHANNEL_RE.search(path.name)
-    if m is None:
-        raise ValueError(f"Cannot parse channel number from {path.name}")
-    return int(m.group(1))
 
 
 def _centroid_of(path: Path) -> str:
@@ -282,14 +278,14 @@ def main() -> None:
             out_path = args.output / f"{ip_dir.name}.gif"
             try:
                 render_ip_gif(ip_dir, out_path, args.scale, args.fps)
-            except Exception as e:  # noqa: BLE001 - report and continue
-                print(f"[{ip_dir.name}] FAILED: {e}")
+            except Exception as e:  # report and continue
+                logger.info(f"[{ip_dir.name}] FAILED: {e}")
                 continue
             made.append(out_path)
-            print(f"[{ip_dir.name}] {out_path.name} "
+            logger.info(f"[{ip_dir.name}] {out_path.name} "
                   f"({out_path.stat().st_size / 1024:.0f} KiB)")
 
-        print(f"\n{len(made)} GIFs -> {args.output}")
+        logger.info(f"\n{len(made)} GIFs -> {args.output}")
 
     # Step 2: combine all per-IP GIFs into one
     if args.combine or args.combine_only:
@@ -302,9 +298,9 @@ def main() -> None:
                 scale=1.0,  # per-IP GIFs are already scaled
                 fps=args.fps,
             )
-            print(f"\nCombined GIF -> {combine_path} "
+            logger.info(f"\nCombined GIF -> {combine_path} "
                   f"({combine_path.stat().st_size / 1024:.0f} KiB)")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # 保留宽泛捕获: 内部调用链 combine_gifs 的失败类型不可枚举
             raise SystemExit(f"Combine FAILED: {e}")
 
 

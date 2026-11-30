@@ -5,6 +5,10 @@ package so each concern lives in a focused module:
 
 * :mod:`~ao_shaping.utils.image.target.patterns` - parametric target patterns
   on the SLM / image grid (``create_target_shape`` etc.).
+* :mod:`~ao_shaping.utils.image.target.geometry` - pure shape geometry
+  primitives (vertices / area / point-in-polygon / erosion).
+* :mod:`~ao_shaping.utils.image.target.masks` - area-normalised target masks
+  for the physical-forward tooling (``build_polygon_masks`` etc.).
 * :mod:`~ao_shaping.utils.image.target.metrics` - objective / metric
   computations on CCD frames (ROI PIB, RMS, RMSE, shape metrics, stage weights).
 * :mod:`~ao_shaping.utils.image.target.square` - square beam-shaping target
@@ -31,9 +35,24 @@ from ao_shaping.utils.image.target.ccd import (
     generate_target_mask,
     square_target_from_measurement,
 )
+from ao_shaping.utils.image.target.geometry import (
+    ShapeName,
+    points_in_polygon,
+    polygon_area,
+    shape_vertices,
+)
+from ao_shaping.utils.image.target.masks import (
+    SHAPES,
+    build_box_core_masks,
+    build_polygon_masks,
+    shift_mask,
+)
 from ao_shaping.utils.image.target.metrics import (
+    DIFFERENTIABLE_SHAPE_CHOICES,
     LOGGRAD_EPS,
     LOGGRAD_SIGMA,
+    POLYGON_SHAPE_CHOICES,
+    TRANSFER_SHAPE_CHOICES,
     SHAPE_STAGE_WEIGHTS,
     TARGET_SHAPE_CHOICES,
     log_gradient_difference_from_fields,
@@ -48,6 +67,7 @@ from ao_shaping.utils.image.target.metrics import (
     shape_metric,
     shape_stage,
     shape_stage_from_energy,
+    shape_tile_coverage,
     spot_waist_sigma,
     target_shape_roi,
 )
@@ -74,6 +94,7 @@ from ao_shaping.utils.image.target.patterns import (
     load_target_image,
 )
 from ao_shaping.utils.image.target.shapes import (
+    SHAPE_PARAMETER_FIELDS,
     TARGET_SHAPE_LABELS,
     TargetShape,
     coerce_target_shape,
@@ -89,13 +110,26 @@ __all__ = [
     "create_target_shape",
     "create_target_mask",
     "load_target_image",
+    # geometry / masks (issue #199 R1+P2: single shape->mask geometry)
+    "ShapeName",
+    "shape_vertices",
+    "polygon_area",
+    "points_in_polygon",
+    "SHAPES",
+    "build_polygon_masks",
+    "build_box_core_masks",
+    "shift_mask",
     # shapes
     "TargetShape",
     "TARGET_SHAPE_LABELS",
     "target_shape_options",
     "coerce_target_shape",
+    "SHAPE_PARAMETER_FIELDS",
     # metrics
     "TARGET_SHAPE_CHOICES",
+    "POLYGON_SHAPE_CHOICES",
+    "TRANSFER_SHAPE_CHOICES",
+    "DIFFERENTIABLE_SHAPE_CHOICES",
     "target_shape_roi",
     "spot_waist_sigma",
     "roi_energy_loss",

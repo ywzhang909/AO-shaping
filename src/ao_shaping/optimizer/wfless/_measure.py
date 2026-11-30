@@ -2,13 +2,42 @@
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 
+from ao_shaping.drivers.ccd.base import BaseCamera
 from ao_shaping.utils.image.beam_metrics import locate_peak, prepare_frame
+from ao_shaping.utils.image.center_preference import resolve_zero_order_center
 
 
+class SLMHandle(Protocol):
+    """The SLM surface this module drives: ``Santec`` on the bench, ``SimSLMPib`` offline.
+
+    Only the methods the measurement helper actually calls are listed; anything
+    else (wavefront correction, shift, LUT) is the caller's concern.
+    """
+
+    def create_phase_from_array(self, phase_rad: np.ndarray) -> np.ndarray: ...
+
+    def display_data(
+        self, gray: np.ndarray, memory_number: int | None = None
+    ) -> None: ...
+
+    def get_displayed_memory_number(self) -> int | None: ...
+
+    def get_current_grayscale(self) -> np.ndarray: ...
+
+    def set_grayscale(self, gray: np.ndarray) -> None: ...
+
+    def close(self) -> None: ...
+
+    def __enter__(self) -> "SLMHandle": ...
+
+    def __exit__(self, *exc: Any) -> None: ...
+
+
+# AXIS: (row, col)
 def locate_zero_order(frame: np.ndarray) -> tuple[int, int]:
     """Locate the 0-order as the frame global maximum, returned as ``(cy, cx)``.
 
@@ -19,9 +48,22 @@ def locate_zero_order(frame: np.ndarray) -> tuple[int, int]:
     return locate_peak(frame, finite=True)
 
 
+# AXIS: (row, col)
+def locate_zero_order_preferred(frame: np.ndarray) -> tuple[int, int]:
+    """按偏好口径定位 0 级, 返回 ``(cy, cx)`` (行优先)。
+
+    与 :func:`locate_zero_order` 同一坐标序, 但方法来自 Beam Quality 窗口的
+    选择 (操作员没点过时为椭圆中心), 而不是写死的 ``argmax``。``(x, y)`` 由
+    :func:`~ao_shaping.utils.image.center_preference.resolve_zero_order_center`
+    给出, 这里只做行/列换位。
+    """
+    x, y = resolve_zero_order_center(frame)
+    return (int(y), int(x))
+
+
 def display_and_average(
-    cam: Any,
-    slm: Any,
+    cam: BaseCamera,
+    slm: SLMHandle,
     phase_rad: np.ndarray,
     *,
     n_frames: int,

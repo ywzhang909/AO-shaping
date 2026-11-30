@@ -1,0 +1,97 @@
+{
+  "source": "make_moved_light_annotated_figure.py（只读 raw 帧 + analysis_offaxis.json）",
+  "windows": {
+    "r0_px": 48.0,
+    "r1_px": 60.0,
+    "side_px": 61.2
+  },
+  "f0_mean": 336358.8645833333,
+  "m0_window": 213265.0625,
+  "m0_window_over_f0": 0.6340402616240944,
+  "window_overlap": {
+    "sep_px_min": 58.74925169834154,
+    "sep_px_max": 60.94869364258539,
+    "r0_plus_r1_px": 108.0,
+    "g1_inside_zero_disk_mean": 91423.203125,
+    "g1_inside_zero_disk_frac_mean": 0.4289475372269007,
+    "blaze_zero_disk_over_f0_mean": 0.5124492841552446,
+    "m0_clean_upper_bound": 121841.859375,
+    "m0_clean_over_f0": 0.36223769373800324,
+    "r_over_m0_clean": 1.3859760241641774,
+    "note": "圆心距 < r0+r1，两窗相交；交叠区通量按帧逐项列出，m0_clean_upper_bound 是把整个交叠区都归给零级残余的最保守干净 +1 级窗读数"
+  },
+  "frames": [
+    {
+      "pass": 1,
+      "plus1_rc": [
+        1045.0,
+        1231.0
+      ],
+      "zero_center_rc": [
+        1103.754448070751,
+        1228.507825019506
+      ],
+      "sep_px": 58.80727934730518,
+      "g1": 222336.1875,
+      "g1_inside_zero_disk": 99897.6875,
+      "g1_inside_zero_disk_frac": 0.4493091683511934,
+      "g1_outside_zero_disk": 122438.5,
+      "blaze_zero_disk_flux": 178418.375,
+      "blaze_zero_disk_over_f0": 0.5304405317844585
+    },
+    {
+      "pass": 1,
+      "plus1_rc": [
+        1044.0,
+        1232.0
+      ],
+      "zero_center_rc": [
+        1103.754448070751,
+        1228.507825019506
+      ],
+      "sep_px": 59.8564060927022,
+      "g1": 211481.8125,
+      "g1_inside_zero_disk": 88956.25,
+      "g1_inside_zero_disk_frac": 0.42063309817717776,
+      "g1_outside_zero_disk": 122525.5625,
+      "blaze_zero_disk_flux": 176709.1875,
+      "blaze_zero_disk_over_f0": 0.525359091454003
+    },
+    {
+      "pass": 2,
+      "plus1_rc": [
+        1044.0,
+        1229.0
+      ],
+      "zero_center_rc": [
+        1102.7400714169025,
+        1227.9614505056209
+      ],
+      "sep_px": 58.74925169834154,
+      "g1": 203234.9375,
+      "g1_inside_zero_disk": 93411.0625,
+      "g1_inside_zero_disk_frac": 0.4596210850804134,
+      "g1_outside_zero_disk": 109823.875,
+      "blaze_zero_disk_flux": 170604.3125,
+      "blaze_zero_disk_over_f0": 0.507209205594558
+    },
+    {
+      "pass": 2,
+      "plus1_rc": [
+        1042.0,
+        1233.0
+      ],
+      "zero_center_rc": [
+        1102.7400714169025,
+        1227.9614505056209
+      ],
+      "sep_px": 60.94869364258539,
+      "g1": 216007.3125,
+      "g1_inside_zero_disk": 83427.8125,
+      "g1_inside_zero_disk_frac": 0.3862267972988183,
+      "g1_outside_zero_disk": 132579.5,
+      "blaze_zero_disk_flux": 163735.5625,
+      "blaze_zero_disk_over_f0": 0.4867883077879588
+    }
+  ]
+}

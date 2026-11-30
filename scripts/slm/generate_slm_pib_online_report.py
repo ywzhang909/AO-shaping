@@ -39,6 +39,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import pickle
 import sys
@@ -50,14 +51,20 @@ import matplotlib
 
 matplotlib.use("Agg")  # headless: must be set before importing pyplot
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 # `scripts._common` lives in this package, so the REPO ROOT (not just `src`)
 # must be importable. A direct `python scripts/<name>.py` does not put it
 # there; pytest does, via `pythonpath = ["src", ".", "scripts"]` in pyproject.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts._common import fmt_general
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_DIFF,
+    RECORD_EPOCH,
+    RECORD_GATE,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -121,8 +128,8 @@ class Run:
         }
         prev_c: np.ndarray | None = None
         for row in self.rows:
-            c = np.asarray(row["_c"])
-            gate = row.get("_gate")
+            c = np.asarray(row[RECORD_COEFFS])
+            gate = row.get(RECORD_GATE)
             if gate is not None:
                 stats[gate] = stats.get(gate, 0) + 1
                 if gate != "applied":
@@ -130,7 +137,7 @@ class Run:
             elif prev_c is not None:
                 if np.array_equal(c, prev_c):
                     stats["stalled"] += 1
-                    if float(row["_diff"]) == 0.0:
+                    if float(row[RECORD_DIFF]) == 0.0:
                         stats["fold"] += 1
                     else:
                         stats["noise"] += 1
@@ -147,7 +154,7 @@ class Run:
             value = row.get(key)
             if value is None:
                 continue
-            xs.append(float(row.get("_epoch", len(xs) + 1)))
+            xs.append(float(row.get(RECORD_EPOCH, len(xs) + 1)))
             ys.append(float(value))
         return np.asarray(xs, dtype=np.float64), np.asarray(ys, dtype=np.float64)
 
@@ -183,7 +190,7 @@ def _load_run(run_dir: Path) -> Run:
         rows=rows,
     )
     run.has_explicit_gate = bool(rows) and all(
-        row.get("_gate") is not None for row in rows[1:]
+        row.get(RECORD_GATE) is not None for row in rows[1:]
     )
     if missing_recorder:
         run.warnings.append(
@@ -204,8 +211,8 @@ def load_runs(root: Path) -> list[Run]:
     for run_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         try:
             runs.append(_load_run(run_dir))
-        except Exception as exc:  # noqa: BLE001 - one bad dir must not kill the report
-            print(f"  ! skipping {run_dir.name}: {type(exc).__name__}: {exc}")
+        except Exception as exc:  # one bad dir must not kill the report
+            logger.info(f"  ! skipping {run_dir.name}: {type(exc).__name__}: {exc}")
     return runs
 
 
@@ -330,7 +337,7 @@ def plot_gate_timeline(run: Run, out: Path) -> Path | None:
     epochs = run.epochs
     if not epochs:
         return None
-    gates = [str(r.get("_gate", "unknown")) for r in epochs]
+    gates = [str(r.get(RECORD_GATE, "unknown")) for r in epochs]
     fig, ax = plt.subplots(figsize=(9, 2.6))
     for i, g in enumerate(gates):
         ax.bar(i, 1, color=GATE_COLORS.get(g, "gray"), edgecolor="none")
@@ -541,15 +548,15 @@ def main() -> int:
     args = parser.parse_args()
 
     if not args.root.is_dir():
-        print(f"error: artifact root not found: {args.root}")
+        logger.info(f"error: artifact root not found: {args.root}")
         return 1
 
-    print(f"reading {args.root}")
+    logger.info(f"reading {args.root}")
     runs = load_runs(args.root)
     if not runs:
-        print(f"error: no usable runs under {args.root}")
+        logger.info(f"error: no usable runs under {args.root}")
         return 1
-    print(f"  loaded {len(runs)} run(s)")
+    logger.info(f"  loaded {len(runs)} run(s)")
 
     out = args.out
     fig_dir = out / "figures"
@@ -571,9 +578,9 @@ def main() -> int:
                 figures.append(fig)
 
     report = write_report(runs, out, figures)
-    print(f"wrote {report}")
+    logger.info(f"wrote {report}")
     for fig in figures:
-        print(f"wrote {fig}")
+        logger.info(f"wrote {fig}")
     return 0
 
 

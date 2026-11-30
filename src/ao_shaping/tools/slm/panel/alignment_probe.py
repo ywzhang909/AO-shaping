@@ -16,6 +16,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates, median_filter
 
 from ao_shaping.tools.slm.panel.focus_probe import adapt_exposure, sweep_focus
+from loguru import logger
 
 
 def symmetry_metrics(frame: np.ndarray, half_width: int = 100) -> dict:
@@ -119,6 +120,8 @@ def scan_coma(capture, phase_for, *, span_rad=1.5, points=7, passes=2,
 
 
 def run_probe(args) -> dict:
+    from ao_shaping.tools.slm.transfer.hardware import prepare_camera_sdk
+    prepare_camera_sdk(args.cam_type)
     from ao_shaping.drivers.ccd.common import create_camera, get_camera_exposure_range
     from ao_shaping.drivers.slm.santec import Santec
     from ao_shaping.tools.kernels.bench_kernels import (
@@ -207,6 +210,8 @@ def run_probe(args) -> dict:
 
 def verify_saved(args) -> dict:
     """Independent fixed-exposure, reversed-order replay of a saved correction."""
+    from ao_shaping.tools.slm.transfer.hardware import prepare_camera_sdk
+    prepare_camera_sdk(args.cam_type)
     from ao_shaping.drivers.ccd.common import create_camera
     from ao_shaping.drivers.slm.santec import Santec
     from ao_shaping.tools.kernels.bench_kernels import capture_settled, fresnel_panel
@@ -279,7 +284,7 @@ def main():
     if not args.verify_directory and any(getattr(args, name) is None for name in ("center_x", "center_y", "radius")):
         parser.error("new scans require --center-x, --center-y and --radius")
     result = verify_saved(args) if args.verify_directory else run_probe(args)
-    print(json.dumps(result, indent=2))
+    logger.info(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

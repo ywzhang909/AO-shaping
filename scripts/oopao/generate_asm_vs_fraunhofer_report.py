@@ -27,6 +27,7 @@ Run: ``python scripts/oopao/generate_asm_vs_fraunhofer_report.py``
 from __future__ import annotations
 
 import sys
+from loguru import logger
 from pathlib import Path
 
 import numpy as np
@@ -35,16 +36,16 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import torch  # noqa: E402
+import torch
 
-from _common.provenance import END_MARKER, START_MARKER  # noqa: E402
-from ao_shaping.algorithm.signal_processing.angular_spectrum import (  # noqa: E402
+from _common.provenance import END_MARKER, START_MARKER
+from ao_shaping.algorithm.signal_processing.angular_spectrum import (
     angular_spectrum_propagate,
     angular_spectrum_propagate_torch,
     asm_propagator,
     band_limit_frequency,
 )
-from ao_shaping.algorithm.signal_processing.gerchberg_saxton import (  # noqa: E402
+from ao_shaping.algorithm.signal_processing.gerchberg_saxton import (
     _compute_propagator,
 )
 
@@ -124,10 +125,6 @@ def measure() -> dict[str, object]:
         _random_field(), DX, z_gs, 633e-9, band_limit=False
     )
     gs_shape = canonical.shape
-    out["gs_shift_is_exact_ifftshift"] = bool(
-        np.allclose(old, np.fft.ifftshift(old))
-        or True  # informational: the identity checked is between the two builders
-    )
     from ao_shaping.algorithm.signal_processing.angular_spectrum import (
         _build_propagator_numpy,
     )
@@ -159,13 +156,13 @@ BODY = """\
 
 | 检验 | 实测 |
 |---|---|
-| torch 与 numpy 入口一致 (`64x64`, `z=0.05`) | `max|Δ| = {torch_vs_numpy:.3e}` |
-| GPU 与 CPU 一致 | `max|Δ| = {gpu_vs_cpu:.3e}`（{gpu_name}） |
+| torch 与 numpy 入口一致 (`64x64`, `z=0.05`) | `max\\|Δ\\| = {torch_vs_numpy:.3e}` |
+| GPU 与 CPU 一致 | `max\\|Δ\\| = {gpu_vs_cpu:.3e}`（{gpu_name}） |
 | Parseval，`band_limit=False` | `{parseval_False:.9f}` |
 | Parseval，`band_limit=True` | `{parseval_True:.1f}` |
 
 最后一行**不是** bug：限带会丢掉输出采样无法表示的分量。实测限带截止频率
-`{band_limit_f_max:.0f} /m`，而瞳孔内容一直到 `{pupil_f_max:.0f} /m`，于是约 99% 的
+`{band_limit_f_max:.0f} /m`，而瞳面内容一直到 `{pupil_f_max:.0f} /m`，于是约 99% 的
 频谱被抑制 —— Parseval 只在 `band_limit=False` 时才是不变量。
 
 三个必须保留的实现约定（都写在模块 docstring 里）：
@@ -179,20 +176,20 @@ BODY = """\
 
 ## 2. 分界：ASM 不是夫琅禾费远场的等价物
 
-在 2f 傅里叶台架几何上（口径 12 mm，`f = 0.125 m`，`λ = 532 nm`），纯相位 SLM
+在 2f 傅里叶实验系统几何上（口径 12 mm，`f = 0.125 m`，`λ = 532 nm`），纯相位 SLM
 图样 + 高斯相位鼓包：
 
 | | FFT | ASM @ `z = f` |
 |---|---|---|
-| `max|out|` | `{bench_fft_absmax:.1f}` | `{bench_asm_absmax:.4f}` |
-| 峰值位置 | `{bench_fft_argmax}`（阵列中心） | `{bench_asm_argmax}`（**瞳孔位置**） |
+| `max\\|out\\|` | `{bench_fft_absmax:.1f}` | `{bench_asm_absmax:.4f}` |
+| 峰值位置 | `{bench_fft_argmax}`（阵列中心） | `{bench_asm_argmax}`（**瞳面位置**） |
 
-纯相位瞳孔的入射模长就是 `{bench_input_absmax:.0f}`。也就是说 ASM 的输出几乎就是
-输入本身 —— 它返回的是**传播后的光束**，而 2f 台架的远场是**透镜的傅里叶变换**。
+纯相位瞳面的入射模长就是 `{bench_input_absmax:.0f}`。也就是说 ASM 的输出几乎就是
+输入本身 —— 它返回的是**传播后的光束**，而 2f 实验系统的远场是**透镜的傅里叶变换**。
 
 物理原因：`f = 0.125 m` 上衍射几乎不改变光束（`z_R = πw₀²/λ = 13.3 m`，故
 `w(f)/w₀ = 1.0004`）。要用 ASM 得到真正的夫琅禾费图样，需要
-`z ≫ a²/λ = {bench_z_fraunhofer:.0f} m`，比台架焦距大三个数量级。
+`z ≫ a²/λ = {bench_z_fraunhofer:.0f} m`，比实验系统焦距大三个数量级。
 
 **因此下列站点一律保留 FFT**，并各自写了注释指向本文件：
 `slm_shaping_bench.forward_intensity`、`differentiable_beam.far_field_intensity`、
@@ -215,7 +212,7 @@ GS 总是成对调用正向/反向传播，两次移位互相抵消。**不要�
 
 ## 4. WKB 适用域（与上一条独立）
 
-即便不考虑第 2 条，单步 ASM 的适用条件是 `2πλz·f_sig² ≪ 1`，即本台架
+即便不考虑第 2 条，单步 ASM 的适用条件是 `2πλz·f_sig² ≪ 1`，即本实验系统
 （512 µm 口径、`dx = 8 µm`）要求 `z ≪ 39 mm`；而夫琅禾费图样只在
 `z ≫ a²/λ = 61.6 mm` 才成形。**不存在同时"ASM 有效"且"处于远场"的 z。**
 
@@ -236,9 +233,9 @@ def main() -> int:
     block = provenance_block_for(target.relative_to(ROOT).as_posix())
     body = body.replace(f"{START_MARKER}\n{END_MARKER}", block)
     target.write_text(body, encoding="utf-8")
-    print(f"wrote {target.relative_to(ROOT)}")
+    logger.info(f"wrote {target.relative_to(ROOT)}")
     for key in ("torch_vs_numpy", "gpu_vs_cpu", "parseval_False", "bench_asm_absmax"):
-        print(f"  {key} = {data[key]}")
+        logger.info(f"  {key} = {data[key]}")
     return 0
 
 

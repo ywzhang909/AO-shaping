@@ -1,5 +1,10 @@
 """Model-in-the-loop shaping on real SLM + CCD hardware.
 
+.. deprecated:: 2026-11-27
+   MIL 物理闭环实验链已退役，仅保留用于历史复现。新实验改用
+   ``slm-transfer-shapes`` 或 ``slm-gs-refine``；调用本命令会发出
+   ``DeprecationWarning`` 并打印弃用提示。
+
 Each round alternates two steps. **Step A** displays strong, varied random pupil
 probes and refits one shared Zernike aberration of the forward model against the
 measured frames, minimising loss(measured CCD, predicted far field). **Step B**
@@ -23,6 +28,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 import json
 import subprocess
+import warnings
 
 import click
 import numpy as np
@@ -34,6 +40,7 @@ from ao_shaping.runners.runner_common import (
     save_model_in_loop_config,
     save_model_in_loop_results,
 )
+from ao_shaping.utils.cli.exposure import exposure_ms_legacy, resolve_exposure
 from ao_shaping.runners.slm.model_in_loop_session import (
     STEP_PANEL_SCAN,
     STEP_SESSION_GEOMETRY,
@@ -53,36 +60,93 @@ from ao_shaping.utils.cli.params import with_params
 from ao_shaping.utils.io.cli_helpers import resolve_debug
 
 
-@click.command()
-@click.pass_context
-@with_params(SlmModelInLoopParams, kw_name="params")
-def run(ctx: click.Context, params: SlmModelInLoopParams) -> None:
-    """SLM model-in-the-loop shaping (SLM + CCD closed loop).
+def _milr_echo_summary_and_save(debug, params, result, root_dir, save_dir):
+    """Per-round summary table, status lines and the saved-artifact echoes."""
+    recorder = result.recorder
+    rounds = [row for row in recorder.history if row.get("stage") == "round"]
+    accepted = [row for row in rounds if row.get("accepted")]
 
-    Every round: fit the forward model's aberration from measured probe frames,
-    then synthesise a target far-field spot with that aberration frozen. The
-    fitted phase is only adopted if it measurably beats what is already held, and
-    the final phase is kept only if it beats the flat baseline.
-
-    \b
-    Exit codes:
-      0  a shaped phase was adopted (or flat was correctly kept)
-      2  the geometry bake-off failed, or the bench stayed outside the model --
-         the run refused to commit a phase. Use slm-gs-refine for that bench.
-    """
-    debug = resolve_debug(ctx)
-    root_dir = (
-        Path(ctx.parent.obj.get("dir", "data"))
-        if ctx.parent is not None and ctx.parent.obj is not None
-        else Path("data")  # python -m standalone: no main group context
+    click.echo("")
+    click.echo("=" * 68)
+    click.echo("Per-round summary")
+    click.echo("=" * 68)
+    header = (
+        f"{'rd':>3} {'ok':>3} {'reason':<26} {'score':>8} {'CV':>8} "
+        f"{'EE':>7} {'lossA':>9} {'|dc|':>7} {'probes':>7} {'lr':>7}"
     )
+    click.echo(header)
+    for row in recorder.history:
+        score_before = row.get("score_before")
+        before_txt = (
+            "  n/a " if score_before is None or not np.isfinite(score_before)
+            else f"{score_before:6.3f}->"
+        )
+        click.echo(
+            f"{row.get('round', 0):>3} "
+            f"{('Y' if row.get('accepted') else 'n'):>3} "
+            f"{str(row.get('reason', '')):<26} "
+            f"{before_txt}{row.get('score_after', float('nan')):.3f} "
+            f"{row.get('uniformity_cv', float('nan')):>8.4f} "
+            f"{row.get('ee_after', float('nan')):>7.4f} "
+            f"{row.get('loss_after', float('nan')):>9.5f} "
+            f"{row.get('coeff_step_l2', 0.0):>7.3f} "
+            f"{row.get('probe_count', 0):>7} "
+            f"{row.get('step_a_lr', 0.0):>7.4f}"
+        )
 
-    click.echo("=" * 68)
-    click.echo("SLM Model-in-the-Loop Shaping")
-    click.echo("=" * 68)
+    geometry = result.geometry
+    click.echo("")
+    click.echo(f"Status              : {result.status}")
+    click.echo(f"Rounds accepted     : {len(accepted)} / {len(rounds)}")
+    if geometry is not None:
+        click.echo(
+            f"Geometry            : {geometry.method}, correlation "
+            f"{geometry.correlation:.4f}, camera/model px "
+            f"{geometry.camera_px_per_model_px:.4f}"
+        )
+    click.echo(f"Target width        : {result.target_side_camera} cam px "
+               f"({result.target_side_model} model px)")
+    click.echo(f"Flat baseline score : {result.flat_score:.4f}")
+    click.echo(f"Best shaped score   : {result.best_score:.4f}")
+
+    save_result = save_model_in_loop_results(
+        result, params, root_dir=root_dir, debug=debug, save_dir=save_dir
+    )
+    click.echo(f"History saved       : {save_result.csv_file}")
+    if save_result.phase_file is not None:
+        click.echo(
+            f"Best phase saved    : {save_result.phase_file} "
+            "(raw radians; display via Santec.create_phase_from_array)"
+        )
+    if save_result.shaped_phase_file is not None:
+        click.echo(
+            f"Shaped phase saved  : {save_result.shaped_phase_file} "
+            "(raw radians; the phase actually uploaded in Step B)"
+        )
+    if save_result.geometry_file is not None:
+        click.echo(f"Geometry saved      : {save_result.geometry_file}")
+    if save_result.image_file is not None:
+        click.echo(f"Best image saved    : {save_result.image_file}")
+    click.echo(f"Recorder pkl/json   : {save_result.recorder_png.parent}")
+    if debug:
+        click.echo(f"Debug artefacts     : {save_result.recorder_png}")
+
+    if result.status in ("aborted_unidentifiable", "aborted_rejection_streak"):
+        click.echo("")
+        click.echo("!" * 68)
+        click.echo("该实验系统无法被当前物理预测模型描述, 已保留平场/最优已验证相位。")
+        click.echo("建议改用: python src/ao_shaping/main.py slm-gs-refine ...")
+        click.echo("!" * 68)
+        raise SystemExit(2)
+    click.echo("Done.")
+    return 
+
+
+def _milr_echo_banner(exposure_time_ms, params):
+    """Banner echoes describing the config the run is about to use."""
     click.echo(
         f"Camera: {params.cam_type} #{params.cam_id} size={params.cam_size} "
-        f"exposure={params.exposure_time_ms or 0.02}ms initial, "
+        f"exposure={exposure_time_ms or 0.02}ms initial, "
         f"max={params.max_exposure_ms}ms"
     )
     click.echo(f"SLM: #{params.slm_number} @ {params.slm_wavelength}nm")
@@ -119,6 +183,54 @@ def run(ctx: click.Context, params: SlmModelInLoopParams) -> None:
         f"panel_span={params.panel_span_px}px  correlation floor="
         f"{params.min_geometry_correlation}"
     )
+    return 
+
+
+@click.command()
+@click.pass_context
+@with_params(SlmModelInLoopParams, kw_name="params")
+def run(ctx: click.Context, params: SlmModelInLoopParams) -> None:
+    """SLM model-in-the-loop shaping (SLM + CCD closed loop).
+
+    Every round: fit the forward model's aberration from measured probe frames,
+    then synthesise a target far-field spot with that aberration frozen. The
+    fitted phase is only adopted if it measurably beats what is already held, and
+    the final phase is kept only if it beats the flat baseline.
+
+    \b
+    Exit codes:
+      0  a shaped phase was adopted (or flat was correctly kept)
+      2  the geometry bake-off failed, or the bench stayed outside the model --
+         the run refused to commit a phase. Use slm-gs-refine for that bench.
+    """
+    warnings.warn(
+        "slm-model-in-loop is deprecated; use slm-transfer-shapes or "
+        "slm-gs-refine for new experiments (MIL is kept for historical replay).",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    click.echo(
+        "DEPRECATED: slm-model-in-loop 已弃用；新实验请用 slm-transfer-shapes / slm-gs-refine。"
+    )
+    debug = resolve_debug(ctx)
+    root_dir = (
+        Path(ctx.parent.obj.get("dir", "data"))
+        if ctx.parent is not None and ctx.parent.obj is not None
+        else Path("data")  # python -m standalone: no main group context
+    )
+
+    # Resolve the token here so the banner prints a number (or the driver's
+    # minimum) instead of the literal word "auto"; both tokens == 0.0 downstream.
+    exposure_time_ms = exposure_ms_legacy(
+        resolve_exposure(
+            params.exposure_time_ms, param_hint="--exposure-time-ms"
+        )
+    )
+
+    click.echo("=" * 68)
+    click.echo("SLM Model-in-the-Loop Shaping")
+    click.echo("=" * 68)
+    _milr_echo_banner(exposure_time_ms, params)
 
     if params.cam_type != "sim":
         click.echo("!" * 68)
@@ -189,82 +301,11 @@ def run(ctx: click.Context, params: SlmModelInLoopParams) -> None:
         click.echo("")
         click.echo("!" * 68)
         click.echo(f"运行中止, 设备已释放: {exc}")
-        click.echo("该台架不在正向模型描述范围内; 改用 slm-gs-refine。")
+        click.echo("该实验系统不在物理预测模型描述范围内; 改用 slm-gs-refine。")
         click.echo("!" * 68)
         raise SystemExit(2) from exc
 
-    recorder = result.recorder
-    rounds = [row for row in recorder.history if row.get("stage") == "round"]
-    accepted = [row for row in rounds if row.get("accepted")]
-
-    click.echo("")
-    click.echo("=" * 68)
-    click.echo("Per-round summary")
-    click.echo("=" * 68)
-    header = (
-        f"{'rd':>3} {'ok':>3} {'reason':<26} {'score':>8} {'CV':>8} "
-        f"{'EE':>7} {'lossA':>9} {'|dc|':>7} {'probes':>7} {'lr':>7}"
-    )
-    click.echo(header)
-    for row in recorder.history:
-        score_before = row.get("score_before")
-        before_txt = (
-            "  n/a " if score_before is None or not np.isfinite(score_before)
-            else f"{score_before:6.3f}->"
-        )
-        click.echo(
-            f"{row.get('round', 0):>3} "
-            f"{('Y' if row.get('accepted') else 'n'):>3} "
-            f"{str(row.get('reason', '')):<26} "
-            f"{before_txt}{row.get('score_after', float('nan')):.3f} "
-            f"{row.get('uniformity_cv', float('nan')):>8.4f} "
-            f"{row.get('ee_after', float('nan')):>7.4f} "
-            f"{row.get('loss_after', float('nan')):>9.5f} "
-            f"{row.get('coeff_step_l2', 0.0):>7.3f} "
-            f"{row.get('probe_count', 0):>7} "
-            f"{row.get('step_a_lr', 0.0):>7.4f}"
-        )
-
-    geometry = result.geometry
-    click.echo("")
-    click.echo(f"Status              : {result.status}")
-    click.echo(f"Rounds accepted     : {len(accepted)} / {len(rounds)}")
-    if geometry is not None:
-        click.echo(
-            f"Geometry            : {geometry.method}, correlation "
-            f"{geometry.correlation:.4f}, camera/model px "
-            f"{geometry.camera_px_per_model_px:.4f}"
-        )
-    click.echo(f"Target width        : {result.target_side_camera} cam px "
-               f"({result.target_side_model} model px)")
-    click.echo(f"Flat baseline score : {result.flat_score:.4f}")
-    click.echo(f"Best shaped score   : {result.best_score:.4f}")
-
-    save_result = save_model_in_loop_results(
-        result, params, root_dir=root_dir, debug=debug, save_dir=save_dir
-    )
-    click.echo(f"History saved       : {save_result.csv_file}")
-    if save_result.phase_file is not None:
-        click.echo(
-            f"Best phase saved    : {save_result.phase_file} "
-            "(raw radians; display via Santec.create_phase_from_array)"
-        )
-    if save_result.geometry_file is not None:
-        click.echo(f"Geometry saved      : {save_result.geometry_file}")
-    if save_result.image_file is not None:
-        click.echo(f"Best image saved    : {save_result.image_file}")
-    click.echo(f"Recorder pkl/json   : {save_result.recorder_png.parent}")
-    if debug:
-        click.echo(f"Debug artefacts     : {save_result.recorder_png}")
-
-    if result.status in ("aborted_unidentifiable", "aborted_rejection_streak"):
-        click.echo("")
-        click.echo("!" * 68)
-        click.echo("该台架无法被当前正向模型描述, 已保留平场/最优已验证相位。")
-        click.echo("建议改用: python src/ao_shaping/main.py slm-gs-refine ...")
-        click.echo("!" * 68)
-        raise SystemExit(2)
-    click.echo("Done.")
+    _milr_echo_summary_and_save(debug, params, result, root_dir, save_dir)
 
 
 if __name__ == "__main__":

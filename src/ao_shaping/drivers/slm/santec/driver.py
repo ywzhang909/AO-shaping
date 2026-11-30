@@ -3,6 +3,23 @@
 提供对Santec系列空间光调制器(SLM-200/SLM-300 等)的控制接口，
 支持相位图显示、波长设置、内存模式等功能。
 
+🔴 **采集实验开始前必须断言驱动板健康** (2026-10-22 实测确认的静默失效)
+--------------------------------------------------------------------------
+Santec 控制器上有驱动板 (Drive board) 与选板 (Option board) 两块板, 各有一个
+ID, 二者属于**同一台**设备。只有驱动板应答才说明面板驱动链路在线 ——
+2026-10-22 15:33 的实验里驱动板不应答、只剩选板应答, 驱动**静默回退**到选板
+ID 当设备身份, 于是整轮实验在面板根本不调制 (离焦响应落在噪声级) 的状态下跑
+完, 数据全无效却没有任何报错, 还被误读成光路故障。
+
+因此本模块提供:
+  - :meth:`Santec.serial_source` —— 区分身份来源 (``driveboard`` /
+    ``driveboard_readsd`` / ``optionboard_fallback`` / ``None``);
+  - :meth:`Santec.check_drive_board` —— 只读健康检查 (不改设备状态);
+  - :meth:`Santec.require_drive_board` —— **显式断言**, 采集实验开始前调用,
+    驱动板不应答时抛 :class:`SLMDriveBoardError`;
+  - :meth:`Santec.open` 本身**不抛** (保守策略: 不打断既有流程), 只记录
+    warning 级日志与可查询的健康状态 (:meth:`Santec.drive_board_status`)。
+
 智能体 Wiki: docs/slm-200/agent_wiki.md
 """
 
@@ -11,12 +28,11 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import io
-import os
 import random
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Self
+from typing import Any, Callable, Literal, Self
 
 import numpy as np
 import numpy.typing as npt
@@ -49,8 +65,52 @@ from ao_shaping.drivers.slm.santec.slm200_constants import (
     get_max_grayscale,
 )
 from ao_shaping.drivers.slm.santec.wavefront_correction import WavefrontCorrection
+from ao_shaping.utils.io import paths
 from ao_shaping.utils.io.device_config import ConfigHandler, DeviceParam, param
 from ao_shaping.utils.io.file import ROOT_DIR as PROJECT_ROOT
+from ao_shaping.utils.slm.gray_scale import resolve_max_grayscale
+from ao_shaping.utils.slm.slm_lut import require_validated_lut
+
+# ── 两个"灰度"的区别 (2026-11-04 定案, 2026-11-12 更新) ────────────────────
+#
+# 1. ``MAX_GRAYSCALE_VALUE`` = 1023 —— 面板**灰度满量程** (10 bit), 也是**硬件
+#    常量**: 用于灰阶钳制、CSV 导入导出契约与设备诊断换算。它不是编码标度。
+#    **2π 编码标度** (弧度 → 灰度 ``gray = phase / 2π * scale``) 现在**用户可配**:
+#    配置文件 ``[slm] two_pi_grayscale`` (缺省 1023), 唯一解析入口是
+#    :func:`ao_shaping.utils.slm.gray_scale.resolve_max_grayscale` ——
+#    :meth:`Santec.create_phase_from_array`、:meth:`Santec.encoding_max_grayscale`、
+#    ``phase_to_slm_grayscale``、GUI 预览/保存、波前矫正与 CSV 导入导出一律走它。
+#    发送路径不按波长改写这个标度。
+#
+# 2. ``self._max_gray`` —— 设备相位表回报的**物理 2π 灰度**, 只作诊断:
+#    ``SLM_Ctrl_ReadWL`` 回报"满量程 (1023) 处能到多少相位" (单位 0.01π,
+#    200 = 2.00π), 于是 ``_max_gray = 1023 * 2 / phase_pi``。本机 1064 nm
+#    回报 phase=206 ⇒ 2.06π ⇒ ``_max_gray = 993``。设备侧**不可写小**:
+#    请求 196/200 都会被设备吸附成 **206** (手册 ``docs/slm-200/dev.md``
+#    §3.2.4: "Set phase 2.00π ⇒ calculation result 2.01π"), 实测确认;
+#    只有**调大**会被接受 (206→214, 220→224)。它用于日志、上报与翻转等待
+#    估算, **不参与**弧度→灰度编码。
+#
+# 口径代价 (留档, 见
+# ``report/slm/diffraction_efficiency/hw_blaze_20261023/report.md``):
+#   * 按 1023 编码时, _max_gray=993 的面板实际给出 2.06π, 即整体相位标度
+#     **+3% 过调制**; 实测零级地板在 phase ≥ 2.06π 处**饱和于 2.86%**, 再加大
+#     phase 无收益 (在焦, P=32, 瞳面掩膜 600 module; ff ≈ 0.854, η±1_max ≈ 97.1%);
+#   * 该过调制是**有意的**: 与官方软件 / 矫正 CSV 的 1023 满量程约定一致,
+#     避免导入导出与预览出现 1023/993 ≈ 1.03× 的往返缩放差;
+#   * ``SLM_Ctrl_WriteGS`` **不是**灰阶上限/增益 —— gs 900…1023 全段效率平坦
+#     (它只是"全屏均匀相位", 手册 §3.2.7; 下发内存图案即覆盖)。
+#   * 若用户把 ``two_pi_grayscale`` 配成 993 (与物理 2π 对齐), 上述过调制消失,
+#     但导出 CSV / 矫正偏移的 1023 口径会引入 ≈1.03× 缩放差 —— 所以**默认 1023**,
+#     改小属高级调优, 需自行权衡 (见 :mod:`ao_shaping.utils.slm.gray_scale`)。
+#
+# 复核脚本 (都在 ``scripts/slm/``):
+#   * ``probe_wl_phase_vs_efficiency.py`` —— 扫 ``WriteWL`` 的 phase (= 2π 灰度旋钮),
+#     给出"地板饱和 ⇒ ff"与"设备吸附/不能调低"的证据;
+#   * ``probe_gs_ceiling_vs_efficiency.py`` —— 证否 ``WriteGS`` 是灰阶增益;
+#   * ``calib_geometry_from_orders.py`` —— 单帧 ±1 落点实测 Kx/Ky/零级中心;
+#   * ``gen_diffraction_efficiency_hw_report.py`` —— 离线重渲染上述报告。
+# 契约测试: ``tests/ao_shaping/tools/slm/test_slm_diffraction_efficiency.py``。
 
 # LCOS 像素翻转时序常量
 # 0→2π（满相位量程，_max_gray 灰度）翻转耗时至多 200ms（厂商规格）。
@@ -64,6 +124,30 @@ MAX_PIXEL_FLIP_TIME_S = MAX_PIXEL_FLIP_TIME_MS / 1000.0
 # 跨进程重启仍有效)。原 ``utils/slm_slot`` 模块已合并到此处。
 SLOT_MIN: int = 2
 SLOT_MAX: int = 125
+
+# ── 设备身份来源 (canonical identity source) ───────────────────────────────
+# Santec SLM-200 控制器上有驱动板 (Drive board) 与选板 (Option board) 两块板,
+# 各自带一个 ID —— 二者是**同一台**设备的两个 ID, 但只有驱动板负责给 LCOS
+# 面板施加驱动电压。
+#
+# SDK 语义 (docs/slm-200/SLMFuncDLL_Programmer's_Guide(v2.5).md §3.2.41-3.2.43):
+#   - ``SLM_Ctrl_ReadSDO``: 一次读两块板的 ID, **两块都成功才返回 SLM_OK**;
+#   - ``SLM_Ctrl_ReadSD``: 只读驱动板 ID;
+#   - ``SLM_Ctrl_ReadSO``: 只读选板 ID。
+# 于是 "ReadSDO 失败 + ReadSD 失败 + ReadSO 成功" 就是**驱动板不应答**的
+# 确证 (2026-10-22 15:33 实测: 此时面板完全不调制, 而驱动此前会静默把选板
+# ID 当设备身份, 整轮实验数据无效且无任何报错)。
+SERIAL_SOURCE_DRIVEBOARD = "driveboard"
+SERIAL_SOURCE_DRIVEBOARD_READSD = "driveboard_readsd"
+SERIAL_SOURCE_OPTIONBOARD_FALLBACK = "optionboard_fallback"
+
+SerialSource = Literal["driveboard", "driveboard_readsd", "optionboard_fallback"]
+
+#: 视为 canonical 身份的来源 (驱动板 ID 确实读到了)。
+CANONICAL_SERIAL_SOURCES: tuple[SerialSource, ...] = (
+    SERIAL_SOURCE_DRIVEBOARD,
+    SERIAL_SOURCE_DRIVEBOARD_READSD,
+)
 
 
 def apply_lut_remap(
@@ -97,7 +181,7 @@ def read_current_slot(slm: Any) -> int | None:
     """
     try:
         value = slm.get_displayed_memory_number()
-    except Exception:
+    except Exception:  # 入参 slm 是任意 SLM 实现 (含仿真/模拟对象), 各家抛的异常不同; 不支持内存槽是正常行为
         return None
     if value is None:
         return None
@@ -155,21 +239,34 @@ class SlotRotator:
 
     def display_data(self, slm: Any, phase_gray: Any, wait_time_s: float) -> int:
         slot = self.next_slot()
-        slm.display_data(phase_gray, memory_number=slot)
+        # 等待由本类统一负责: 内层传 wait_time_s=0 抑制其自动估算 + sleep,
+        # 避免与下方 time.sleep(wait_time_s) 形成双重等待。
+        slm.display_data(phase_gray, memory_number=slot, wait_time_s=0)
         time.sleep(wait_time_s)
         return slot
 
     def display_phase(self, slm: Any, phase_rad: Any, wait_time_s: float) -> int:
         slot = self.next_slot()
-        slm.display_phase(phase_rad, memory_number=slot)
-        time.sleep(wait_time_s)
+        # 等待透传到 driver（由驱动统一负责），本类不再额外 sleep，避免双重等待。
+        slm.display_phase(phase_rad, memory_number=slot, wait_time_s=wait_time_s)
         return slot
 
 
-# 配置目录: <project_root>/data/slm_configs/ 或取自 SLM_CONFIG_DIR 环境变量
-_SLM_CONFIG_DIR = Path(
-    os.environ.get("SLM_CONFIG_DIR", PROJECT_ROOT / "data" / "slm_configs")
-)
+# 配置目录: 默认走统一解析器 (<锚定目录>/data/slm_configs 或 SLM_CONFIG_DIR 环境
+# 变量或 [paths] slm_config_dir); 测试可 monkeypatch 模块常量覆盖为临时目录。
+_SLM_CONFIG_DIR = PROJECT_ROOT / "data" / "slm_configs"
+_DEFAULT_SLM_CONFIG_DIR = _SLM_CONFIG_DIR
+
+
+def _config_dir() -> Path:
+    """SLM 配置目录: 模块常量 (测试可覆盖) 优先, 否则走统一解析器。
+
+    解析器优先级: 环境变量 ``SLM_CONFIG_DIR`` → 配置文件 ``[paths] slm_config_dir``
+    → 默认 ``<锚定目录>/data/slm_configs``。import 期不读盘, 调用时才解析。
+    """
+    if _SLM_CONFIG_DIR is not _DEFAULT_SLM_CONFIG_DIR:
+        return _SLM_CONFIG_DIR
+    return paths.device_config_dir("slm")
 
 
 # ── SLM 配置参数 dataclass ──────────────────────────────
@@ -202,7 +299,7 @@ class SLMParams(DeviceParam):
 
 
 # 模块级单例，所有 Santec 实例共用
-SLM_CONFIG = ConfigHandler(_SLM_CONFIG_DIR, "slm", SLMParams)
+SLM_CONFIG = ConfigHandler(_config_dir, "slm", SLMParams)
 
 
 class SantecError(Exception):
@@ -227,6 +324,47 @@ class SantecError(Exception):
             super().__init__(full_message)
         else:
             super().__init__(message)
+
+
+class SLMDriveBoardError(SantecError):
+    """驱动板 (Drive board) 不应答 —— 面板很可能不调制。
+
+    抛出时机: :meth:`Santec.require_drive_board` 的显式断言失败 (采集实验
+    开始前调用)。继承 :class:`SantecError`, 因此既有的
+    ``except SantecError`` 仍然兜得住。
+
+    含义 (2026-10-22 实测确认):
+      Santec 控制器上驱动板与选板各有一个 ID, 二者属于同一台设备。读不到驱动
+      板 ID 而只读到选板 ID ⇒ 驱动板不应答 ⇒ 面板不调制 ⇒ 下发的相位不产生
+      任何远场变化, 采集到的是未调制的整束光。此时数据无效, 且现象 (光斑不
+      响应、光路"看起来"正常) 极易被误读成光路故障。
+
+    处置: 给 SLM 控制器**物理断电重置**后再采集 (USB 句柄被抢占中途掉线的
+    常规处置, 见 ``drivers/slm/AGENTS.md``)。
+    """
+
+
+@dataclass(frozen=True)
+class DriveBoardStatus:
+    """驱动板健康检查结果 (只读)。
+
+    Attributes:
+        ok: 驱动板 ID 是否可读 (True = 面板驱动链路在线)。
+        drive_board_id: 读到的驱动板 ID; 不可读时为 None。
+        option_board_id: 读到的选板 ID (仅在驱动板不可读时用于诊断)。
+        source: 身份来源, 与 :meth:`Santec.serial_source` 同义。
+        detail: 人类可读的判定说明。
+    """
+
+    ok: bool
+    drive_board_id: str | None = None
+    option_board_id: str | None = None
+    source: SerialSource | None = None
+    detail: str = ""
+
+    def __bool__(self) -> bool:
+        """``bool(status)`` 等价于 ``status.ok``。"""
+        return self.ok
 
 
 def _is_retryable_santec_error(exception) -> bool:
@@ -287,8 +425,39 @@ class Santec:
     Response_time_ms = RESPONSE_TIME_MS
     Gray_Scale_bits = GRAY_SCALE_BITS
     MAX_GRAYSCALE_VALUE = get_max_grayscale()
+
+    @classmethod
+    def encoding_max_grayscale(cls) -> int:
+        """2π 对应**编码**灰度 (弧度 → 灰度 ``gray = phase/2π × scale``)。
+
+        该标度**用户可配**: 配置文件 ``[slm] two_pi_grayscale`` (缺省 1023),
+        经 :func:`ao_shaping.utils.slm.gray_scale.resolve_max_grayscale` 解析。
+        与 :attr:`MAX_GRAYSCALE_VALUE` (硬件满量程常量) 不同 —— 后者只作灰阶
+        钳制 / CSV 契约 / 诊断, 不是编码标度。
+
+        Returns:
+            实际用于编码的灰度标度 (``1..65535``)。
+        """
+        return resolve_max_grayscale()
+
+    # 厂商随仓库分发的出厂矫正 CSV —— 属于**另一块面板** (序列号 240236000006)
+    # 在 **520nm** 下测得，与本机面板 (22030108 @1064nm) 不匹配。套用会把一片
+    # 无关波前叠加到面板上（零级从 ~14px 弥散成 ~68px 弥散晕），因此**不再自动
+    # 兜底**：只有配置显式给出 ``correction_enabled=true`` 且
+    # ``use_vendor_default_correction=true`` 时才使用。
+    VENDOR_DEFAULT_CORRECTION_CSV = (
+        PROJECT_ROOT
+        / "data"
+        / "calibration"
+        / "Wavefront_correction_Data_240236000006(520nm).csv"
+    )
     MAX_PIXEL_FLIP_TIME_MS = MAX_PIXEL_FLIP_TIME_MS  # 像素全量翻转(0→2π)最大耗时 (ms)
     MAX_PIXEL_FLIP_TIME_S = MAX_PIXEL_FLIP_TIME_S  # 同上，单位秒
+    # 发送管线的两个叠加层都是可选修正项：未设置即"无叠加"，是正常状态而非缺失标定。
+    # 类级默认与 __init__ 的取值一致，使 create_phase_from_array 的 `is not None` 判定
+    # 对任何实例都成立（含不经 __init__ 构造的跨平台纯数学实例）。
+    _phase_overlay: npt.NDArray[np.floating] | None = None
+    _base_phase: npt.NDArray[np.uint16] | None = None
 
     @classmethod
     def from_params(cls, params: Any, **overrides: Any) -> Self:
@@ -331,9 +500,11 @@ class Santec:
             shift_x: X方向平移像素数（正=右，负=左），设为None从配置文件加载
             shift_y: Y方向平移像素数（正=下，负=上），设为None从配置文件加载
             correction_csv_path: 误差矫正CSV文件路径，默认为None；
-                格式如 libs/SLM_DLL_ver.2.51/Wavefront_correction_Data/
-                Wavefront_correction_Data_240236000006(520nm).csv；
-                若提供则在create_phase_from_array时自动叠加矫正
+                若提供则在create_phase_from_array时自动叠加矫正。
+                ⚠️ 厂商随仓库分发的
+                Wavefront_correction_Data_240236000006(520nm).csv 属于别的面板/波长，
+                不会被自动套用（需 ``correction_enabled=true`` 且
+                ``use_vendor_default_correction=true`` 显式 opt-in）
         """
         # 参数验证仅在设备控制函数中进行，此处不重复验证
         self.slm_number = slm_number
@@ -366,6 +537,11 @@ class Santec:
 
         # 设备序列号（open后获取）
         self._serial_number: str | None = None
+        # 身份来源 (最近一次板 ID 读取的结果): "driveboard" /
+        # "driveboard_readsd" / "optionboard_fallback" / None
+        self._serial_source: SerialSource | None = None
+        # 最近一次驱动板健康检查结果 (open() 或 check_drive_board() 之后)
+        self._drive_board_status: DriveBoardStatus | None = None
 
         # 波前误差矫正工具（从CSV加载，在create_phase_from_array中叠加）
         # 文件有效性由 WavefrontCorrection.__init__ 内部判断
@@ -593,6 +769,25 @@ class Santec:
             logger.warning(f"无法读取SLM标识: {e}")
             self._serial_number = None
 
+        # 记录驱动板健康状态 (只读检查)。open() **不抛异常** —— 保守策略:
+        # 驱动板不应答时面板不调制, 但打断既有流程比拿到一条无效数据更糟;
+        # 因此这里只记 warning 级日志 + 可查询的状态, 由上层在采集实验开始前
+        # 显式调用 require_drive_board() 断言 (2026-10-22 静默失效的修复入口)。
+        try:
+            self.check_drive_board()
+        except Exception as e:  # pragma: no cover - 防御性: 健康检查不应影响打开
+            # 保留宽泛捕获: check_drive_board() 一路走到 ctypes SDK 的属性访问
+            # (_Sdk 上缺 SLM_Ctrl_ReadSDO 时会抛 AttributeError), 失败类型不可枚举;
+            # 这里的契约是"健康检查失败不能打断 open()", 收窄会让 SDK 异常逃出。
+            logger.debug(f"SLM #{self.slm_number} 驱动板健康检查失败: {e}")
+        if self._drive_board_status is not None and not self._drive_board_status.ok:
+            logger.warning(
+                f"SLM #{self.slm_number} 驱动板 (Drive board) 应答异常: "
+                f"{self._drive_board_status.detail} "
+                f"⇒ 面板很可能不调制; 采集实验开始前请调用 require_drive_board() 断言, "
+                f"否则数据无效且会被误读成光路故障"
+            )
+
         # 如果 board ID 为空，尝试读取产品序列号作为备用标识
         if not self._serial_number:
             try:
@@ -602,7 +797,7 @@ class Santec:
                         f"SLM #{self.slm_number} 产品序列号(drive):"
                         f" {self._serial_number}"
                     )
-            except Exception as e:
+            except Exception as e:  # 保留宽泛捕获: 同上的 ctypes SDK 读取
                 logger.debug(f"读取产品序列号(drive)失败: {e}")
 
         if not self._serial_number:
@@ -613,7 +808,7 @@ class Santec:
                         f"SLM #{self.slm_number} 产品序列号(option):"
                         f" {self._serial_number}"
                     )
-            except Exception as e:
+            except Exception as e:  # 保留宽泛捕获: 同上的 ctypes SDK 读取
                 logger.debug(f"读取产品序列号(option)失败: {e}")
 
         # 按标识加载配置文件
@@ -683,6 +878,12 @@ class Santec:
         2. SLM_Ctrl_ReadSD 读取 Drive board ID
         3. SLM_Ctrl_ReadSO 读取 Option board ID
 
+        ⚠️ 第 3 步是**回退**: 选板 (Option board) ID 不是 canonical 身份 ——
+        只读到选板 ID 说明**驱动板不应答**, 面板很可能不调制 (2026-10-22 实测:
+        此时整轮实验在面板不调制下跑完, 数据全无效却无任何报错)。因此这里
+        额外打 warning 级日志, 并把来源记进 :meth:`serial_source`; 采集实验
+        开始前请用 :meth:`require_drive_board` 显式断言。
+
         Args:
             timeout: 已弃用（保留参数兼容旧调用）。
 
@@ -691,6 +892,129 @@ class Santec:
         """
         self._ensure_open()
 
+        serial, source = self._read_identity()
+        self._serial_source = source
+
+        if source == SERIAL_SOURCE_OPTIONBOARD_FALLBACK:
+            logger.warning(
+                f"SLM #{self.slm_number} 驱动板 (Drive board) ID 读不到, "
+                f"只拿到选板 (Option board) ID={serial} "
+                f"⇒ 面板很可能不可驱动 (不调制), 采集到的数据无效; "
+                f"需要给 SLM 控制器物理断电重置"
+            )
+        elif source is None:
+            logger.warning(f"SLM #{self.slm_number} 无法读取设备标识")
+
+        return serial
+
+    def serial_source(self) -> SerialSource | None:
+        """返回当前设备身份的来源 (最近一次板 ID 读取的结果)。
+
+        Returns:
+            - ``"driveboard"``: ReadSDO 读到驱动板 ID —— canonical 身份;
+            - ``"driveboard_readsd"``: ReadSDO 没给出驱动板 ID, 但 ReadSD
+              (只读驱动板) 读到 —— 仍是 canonical 身份;
+            - ``"optionboard_fallback"``: **只**读到选板 ID —— 非 canonical,
+              驱动板多半不应答, 面板很可能不调制;
+            - ``None``: 三路都读不到板 ID (尚未 open() 或设备完全无应答)。
+        """
+        return self._serial_source
+
+    def drive_board_status(self) -> DriveBoardStatus | None:
+        """返回最近一次记录的驱动板健康状态。
+
+        记录时机: :meth:`open` 与 :meth:`check_drive_board` 之后。从未检查过时
+        返回 None。
+        """
+        return self._drive_board_status
+
+    def check_drive_board(self) -> DriveBoardStatus:
+        """只读健康检查: 驱动板 (Drive board) ID 是否可读。
+
+        只调用三路板 ID 读取接口, 不下发任何显示/配置命令, **不改变设备状态**。
+
+        判定依据 (SDK 语义, docs/slm-200/SLMFuncDLL_Programmer's_Guide(v2.5).md
+        §3.2.41-3.2.43): ``SLM_Ctrl_ReadSDO`` 一次读两块板的 ID 且**两块都成功
+        才返回 SLM_OK**; ``SLM_Ctrl_ReadSD`` 只读驱动板 ID。因此
+        "ReadSDO 失败 + ReadSD 失败" 即可判定**驱动板不应答** (与选板是否应答
+        无关), 而选板 ID 仍能读到 (ReadSO 成功) 只是说明 USB 链路没全断。
+
+        Returns:
+            DriveBoardStatus: ``ok=True`` 表示驱动板 ID 可读 (面板驱动链路在线)。
+        """
+        self._ensure_open()
+
+        serial, source = self._read_identity()
+        ok = source in CANONICAL_SERIAL_SOURCES
+        if ok:
+            status = DriveBoardStatus(
+                ok=True,
+                drive_board_id=serial,
+                option_board_id=None,
+                source=source,
+                detail=f"驱动板 ID 可读: {serial} (来源 {source})",
+            )
+        else:
+            option_id = serial if source == SERIAL_SOURCE_OPTIONBOARD_FALLBACK else None
+            if option_id:
+                detail = f"驱动板 ID 读不到, 只读到选板 ID={option_id}"
+            else:
+                detail = "驱动板 ID 与选板 ID 都读不到"
+            status = DriveBoardStatus(
+                ok=False,
+                drive_board_id=None,
+                option_board_id=option_id,
+                source=source,
+                detail=detail,
+            )
+
+        self._drive_board_status = status
+        return status
+
+    def require_drive_board(self) -> str:
+        """显式断言驱动板健康 —— **采集实验开始前**调用。
+
+        与 :meth:`check_drive_board` 的区别: 本方法在失败时**抛异常**, 供上层
+        在开始采集前硬拦截 (否则面板不调制, 数据无效, 且极易被误读成光路故障)。
+
+        Returns:
+            驱动板 ID 字符串。
+
+        Raises:
+            SLMDriveBoardError: 驱动板 ID 读不到 (面板很可能不调制)。
+        """
+        status = self.check_drive_board()
+        if status.ok and status.drive_board_id:
+            return status.drive_board_id
+        raise SLMDriveBoardError(self._drive_board_error_message(status))
+
+    def _drive_board_error_message(self, status: DriveBoardStatus) -> str:
+        """构造驱动板不应答的异常消息 (要点齐全, 便于直接贴进实验记录)。"""
+        option_id = status.option_board_id
+        if option_id:
+            seen = f"只读到选板 (Option board) ID={option_id}"
+        else:
+            seen = "选板 (Option board) ID 也读不到"
+        return (
+            f"SLM #{self.slm_number} 驱动板 (Drive board) 不应答: "
+            f"驱动板 ID 读不到, {seen} "
+            f"⇒ 面板很可能不调制 (未调制的整束光直接打到相机), "
+            f"此时采集到的数据无效且会被误读成光路故障; "
+            f"需要给 SLM 控制器物理断电重置后再采集"
+        )
+
+    def _read_identity(self) -> tuple[str | None, SerialSource | None]:
+        """按 SDK 语义依次尝试三路板 ID 读取, 返回 (标识, 来源)。
+
+        回退链 (每一步都留 debug 日志, 便于事后从日志复盘身份来源):
+          1. ``SLM_Ctrl_ReadSDO`` —— 一次读驱动板+选板 ID, 全成功才返回 SLM_OK;
+          2. ``SLM_Ctrl_ReadSD``  —— 只读驱动板 ID;
+          3. ``SLM_Ctrl_ReadSO``  —— 只读选板 ID (**非 canonical**)。
+
+        "ReadSDO 失败 + ReadSD 失败 + ReadSO 成功" 说明**驱动板不应答**:
+        此时若静默把选板 ID 当设备身份, 面板其实不调制, 整轮实验数据无效
+        (2026-10-22 15:33 实测)。
+        """
         drive_id = ctypes.create_string_buffer(16)
         option_id = ctypes.create_string_buffer(16)
 
@@ -699,11 +1023,11 @@ class Santec:
             serial = drive_id.value.decode("utf-8").strip()
             if serial:
                 logger.debug(f"SLM #{self.slm_number} driveboardID: {serial}")
-                return serial
+                return serial, SERIAL_SOURCE_DRIVEBOARD
             serial = option_id.value.decode("utf-8").strip()
             if serial:
                 logger.debug(f"SLM #{self.slm_number} optionboardID: {serial}")
-                return serial
+                return serial, SERIAL_SOURCE_OPTIONBOARD_FALLBACK
 
         device_id = ctypes.create_string_buffer(16)
         ret = self._slm.SLM_Ctrl_ReadSD(self.slm_number, device_id)
@@ -711,7 +1035,7 @@ class Santec:
             serial = device_id.value.decode("utf-8").strip()
             if serial:
                 logger.debug(f"SLM #{self.slm_number} driveboardID(ReadSD): {serial}")
-                return serial
+                return serial, SERIAL_SOURCE_DRIVEBOARD_READSD
 
         option_only = ctypes.create_string_buffer(16)
         ret = self._slm.SLM_Ctrl_ReadSO(self.slm_number, option_only)
@@ -719,10 +1043,9 @@ class Santec:
             serial = option_only.value.decode("utf-8").strip()
             if serial:
                 logger.debug(f"SLM #{self.slm_number} optionboardID(ReadSO): {serial}")
-                return serial
+                return serial, SERIAL_SOURCE_OPTIONBOARD_FALLBACK
 
-        logger.warning(f"SLM #{self.slm_number} 无法读取设备标识")
-        return None
+        return None, None
 
     def get_product_serial_number(self, board: int = 0) -> str | None:
         """读取产品序列号（标签上的 12 位数字）。
@@ -793,43 +1116,54 @@ class Santec:
     def get_device_info(self) -> dict[str, Any]:
         """收集所有可用的设备标识信息。
 
+        ⚠️ ``driveboard_id`` 只在**驱动板确实应答**时才有值; 身份回退到选板
+        ID 时它是 None, 选板 ID 记在 ``optionboard_id``, 回退事实记在
+        ``serial_source`` (2026-10-22 实测: 把选板 ID 当成 driveboard_id 写进
+        实验报告, 会把一台不调样的设备记成正常设备)。
+
         Returns:
-            包含 driveboard_id, optionboard_id, product_serial,
-            lcos_serial, display_name, version 的字典
+            包含 driveboard_id, optionboard_id, serial_source, identity_id,
+            product_serial, lcos_serial, display_name, version 的字典
         """
         info: dict[str, Any] = {}
         try:
-            info["driveboard_id"] = self.get_serial_number()
-        except Exception as e:
+            status = self.check_drive_board()
+            info["driveboard_id"] = status.drive_board_id
+        except (SantecError, RuntimeError) as e:
             logger.debug(f"读取 driveboard_id 失败: {e}")
+            info["driveboard_id"] = None
+
+        # 身份来源与当前持有的标识 (可能是回退到选板 ID 的)
+        info["serial_source"] = self._serial_source
+        info["identity_id"] = self._serial_number
 
         try:
             info["optionboard_id"] = self._read_option_id()
-        except Exception as e:
+        except (SantecError, RuntimeError) as e:
             logger.debug(f"读取 optionboard_id 失败: {e}")
 
         try:
             info["product_serial"] = self.get_product_serial_number(0)
             if not info["product_serial"]:
                 info["product_serial"] = self.get_product_serial_number(1)
-        except Exception as e:
+        except (SantecError, RuntimeError) as e:
             logger.debug(f"读取 product_serial 失败: {e}")
 
         try:
             info["lcos_serial"] = self.get_lcos_serial_number(0)
             if not info["lcos_serial"]:
                 info["lcos_serial"] = self.get_lcos_serial_number(1)
-        except Exception as e:
+        except (SantecError, RuntimeError) as e:
             logger.debug(f"读取 lcos_serial 失败: {e}")
 
         try:
             info["display_name"] = self.get_display_name()
-        except Exception as e:
+        except (SantecError, RuntimeError) as e:
             logger.debug(f"读取 display_name 失败: {e}")
 
         try:
             info["version"] = self.get_version()
-        except Exception as e:
+        except (SantecError, RuntimeError) as e:
             logger.debug(f"读取 version 失败: {e}")
 
         return info
@@ -930,7 +1264,10 @@ class Santec:
         """获取当前波长设置信息
 
         Returns:
-            (wavelength_nm, max_grayscale_for_2pi) 元组
+            (wavelength_nm, max_grayscale_for_2pi) 元组。第二项是**设备物理**
+            2π 灰度（诊断/上报用，如 993 @1064 nm）；弧度→灰度编码一律用
+            :func:`Santec.encoding_max_grayscale` (配置 ``[slm] two_pi_grayscale``,
+            缺省 1023)，不要拿它当编码标度。
 
         Raises:
             SantecError: 读取失败
@@ -1203,7 +1540,7 @@ class Santec:
         """
         try:
             slot = self.get_displayed_memory_number()
-        except Exception:  # noqa: BLE001 - 内存模式之外, 错误码 1 属正常
+        except (SantecError, RuntimeError):  # 内存模式之外, 错误码 1 属正常
             return None
         return int(slot) if isinstance(slot, int) else None
 
@@ -1215,6 +1552,12 @@ class Santec:
         memory_mode: int = MEMORY_MODE_INTERNAL,
     ) -> int:
         """将相位数据写入内存并显示，等待像素翻转完成。
+
+        ⚠️ **灰度上限是 1023（10-bit）**：2026-10-23 实测，写 1024 会**回绕成 0**
+        （灰度 0/1023/1024 三档平场的相机均值 0.20193 / 0.20478 / 0.20201 ——
+        1024 与 0 无法区分）。因此本方法在写入前把数组**硬钳到 1023**并记一条
+        warning，避免 2π 的像素被悄悄变成 0 相位。码空间的"1024 级"只体现在
+        标度上（0…1023 共 1024 个码），不是一个可取的值。
 
         像素下发后的等待时间语义:
           - ``wait_time_s=None`` 或 ``< 0``: 自动估算。按相邻两帧之间最大灰度变化
@@ -1235,6 +1578,16 @@ class Santec:
             RuntimeError: 设备未打开
         """
         self._ensure_open()
+        # 1024 会回绕成 0（2026-10-23 实测：灰度 0/1023/1024 平场的相机均值
+        # 0.20193 / 0.20478 / 0.20201，1024 与 0 无法区分）⇒ 发送前硬钳到 1023，
+        # 绝不把越界码送给面板（否则 2π 的像素会变成 0 相位）。
+        phase_gray = np.asarray(phase_gray)
+        if phase_gray.size and int(phase_gray.max()) > self.MAX_GRAYSCALE_VALUE:
+            logger.warning(
+                "display_data: 灰度最大值 {} 超过 10-bit 上限 {}（写 1024 会回绕成 0），已钳位",
+                int(phase_gray.max()), self.MAX_GRAYSCALE_VALUE,
+            )
+            phase_gray = np.minimum(phase_gray, self.MAX_GRAYSCALE_VALUE).astype(np.uint16)
         # 在显示前记录当前已显示相位，用于计算最大灰度变化
         # （display_memory/display_video 会同步更新 _displayed_phase_cache）
         prev_phase = self._displayed_phase_cache
@@ -1496,7 +1849,8 @@ class Santec:
 
         在 :meth:`create_phase_from_array` 中、矫正/LUT 之后、最终 ``mod`` 之前
         以灰度叠加。``None`` 表示清除。``phase_gray`` 来自 :meth:`get_displayed_phase`
-        （uint16 灰度，2π 满量程对应 ``_max_gray``）。
+        （uint16 灰度，2π 满量程对应 ``encoding_max_grayscale()``，
+        即配置 ``[slm] two_pi_grayscale``，缺省 1023）。
         """
         if phase_gray is None:
             self._base_phase = None
@@ -1519,13 +1873,18 @@ class Santec:
 
         Args:
             phase_rad: 弧度制相位数组 (0-2π), shape (height, width)。
-            max_grayscale: 2π 弧度对应的灰度值。None 时自动计算。
+            max_grayscale: 2π 弧度对应的灰度值。``None`` (默认) 按用户配置
+                ``[slm] two_pi_grayscale`` (缺省 1023, 见
+                :func:`Santec.encoding_max_grayscale` /
+                :mod:`ao_shaping.utils.slm.gray_scale`); 传数字则强制用该标度
+                (诊断 / 复现历史数据时用)。设备相位表回报的物理 2π 灰度
+                ``_max_gray`` (993 @1064 nm) 只作诊断, **不参与**编码。
 
         Returns:
             灰度相位数组, dtype=uint16。
         """
         if max_grayscale is None:
-            max_grayscale = self._max_gray
+            max_grayscale = self.encoding_max_grayscale()
 
         # 调整矩阵shape为SLM面板分辨率 (height, width)
         # 裁切/补零逻辑唯一实现在 _resize_to_panel → WavefrontCorrection.resize_to_panel
@@ -1589,15 +1948,34 @@ class Santec:
 
         return np.mod(grayscale, max_grayscale).astype(np.uint16)
 
+    def _config_identity(self) -> str | None:
+        """返回用于配置读写的设备键。
+
+        身份来自选板回退时返回 None —— **不按回退 ID 存取配置**:
+        选板 ID 与驱动板 ID 是同一台设备的两个 ID, 拿它当配置键会把同一台设备
+        拆成两份互不一致的配置 (2026-10-22 实测误建
+        ``data/slm_configs/slm/23020027.json``)。驱动板恢复应答后, 配置会回到
+        canonical 的驱动板 ID 上。
+        """
+        if self._serial_source == SERIAL_SOURCE_OPTIONBOARD_FALLBACK:
+            return None
+        return self._serial_number
+
     def load_config(self) -> dict:
         """加载当前设备的配置文件
 
         Returns:
             配置字典；无序列号或文件不存在时返回空字典
         """
-        if not self._serial_number:
+        key = self._config_identity()
+        if not key:
+            if self._serial_source == SERIAL_SOURCE_OPTIONBOARD_FALLBACK:
+                logger.warning(
+                    f"SLM #{self.slm_number} 身份来自选板 (Option board) ID, "
+                    f"跳过配置加载 (不按回退 ID 存取配置)"
+                )
             return {}
-        return SLM_CONFIG._manager.load_config(self._serial_number)
+        return SLM_CONFIG._manager.load_config(key)
 
     def save_config(self) -> None:
         """将当前参数保存到JSON配置文件
@@ -1607,9 +1985,15 @@ class Santec:
         同时记录矫正文件的启用状态与当前生效路径，使下次启动时
         保持与上次一致的矫正行为。
         """
-        serial = self._serial_number
+        serial = self._config_identity()
         if not serial:
-            logger.warning("未获取到序列号，跳过配置保存")
+            if self._serial_source == SERIAL_SOURCE_OPTIONBOARD_FALLBACK:
+                logger.warning(
+                    f"SLM #{self.slm_number} 身份来自选板 (Option board) ID, "
+                    f"跳过配置保存 (不按回退 ID 建配置)"
+                )
+            else:
+                logger.warning("未获取到序列号，跳过配置保存")
             return
 
         # 从现有配置文件加载（保留 correction_csv_path 等额外字段）
@@ -1746,15 +2130,56 @@ class Santec:
         logger.info(f"SLM #{self.slm_number} 已清除矫正数据")
         return False
 
+    def _lut_table_or_none(self, table: np.ndarray, *, source: str) -> np.ndarray | None:
+        """校验加载到的 inverse_gray 补偿表，不合格就拒绝采用。
+
+        LUT 会作用于每一帧相位的**每个像素**：一张长度不足、形状不符、或灰度越出面板
+        满量程的表，绝不能在实验上以"远场不对"的形式被发现。此处统一按
+        ``MAX_GRAYSCALE_VALUE``（面板 10 bit 满量程，与波长无关；随波长变的 2π 灰度是
+        ``self._max_gray``）判定，长度下限取其 +1（即灰度索引个数）。
+        """
+        if table.ndim != 1 or table.size < self.MAX_GRAYSCALE_VALUE + 1:
+            logger.warning(
+                f"SLM #{self.slm_number} {source} 形状无效 "
+                f"(ndim={table.ndim}, size={table.size})，保持当前状态"
+            )
+            return None
+
+        lut = table.astype(np.uint16)
+        if int(lut.max()) > self.MAX_GRAYSCALE_VALUE:
+            logger.warning(
+                f"SLM #{self.slm_number} {source} 灰度越界 "
+                f"(max={int(lut.max())}，面板满量程 0..{self.MAX_GRAYSCALE_VALUE})，"
+                f"保持当前状态"
+            )
+            return None
+        return lut
+
     def load_lut(self, lut_dir: str | Path | None) -> None:
         """从 LUT 目录加载相位→灰度补偿表。
 
-        该目录必须包含 ``lut.npz`` (首选) 或 ``lut_inverse.csv``, 即
-        ``ao_shaping.utils.slm.slm_lut.save_lut()`` 的产物。
+        该目录必须同时包含:
+
+        1. ``lut.npz`` (首选) 或 ``lut_inverse.csv``, 即
+           ``ao_shaping.utils.slm.slm_lut.save_lut()`` 的产物;
+        2. ``meta.json`` 元数据, 且 ``status == "validated"`` —— 由
+           ``ao_shaping.utils.slm.slm_lut.save_serial_lut()`` 按 SLM 序列号
+           归档 (``data/calib/lut/<slm_serial>/``)。
+
+        **信任闸门**: 缺 ``meta.json`` 或 status 为 ``provisional`` (测得但未验证)
+        的 LUT 一律拒绝, 并抛出
+        :class:`ao_shaping.utils.slm.slm_lut.LutTrustError` —— 未经验证的相位反演绝不
+        能以"日志里一条 warning"的形式混进生产显示路径, 那正是本次棋盘格标定
+        (0 级谷底 ~0.47 不响应) 要求收口的东西。目录不存在仍按原约定: 记 warning
+        并保持当前状态。
 
         Args:
             lut_dir: LUT 目录路径。``None`` 表示清除已加载的 LUT。
                 目录缺失或格式错误时记录一条告警, 并保持原状态不变。
+
+        Raises:
+            ao_shaping.utils.slm.slm_lut.LutTrustError: 目录存在但不可信 (缺元数据 /
+                status 不是 ``validated`` / 序列号与目录不匹配)。
         """
         if lut_dir is None:
             self._lut = None
@@ -1769,6 +2194,14 @@ class Santec:
                 f"SLM #{self.slm_number} LUT 目录不存在: {lut_path}，保持当前状态"
             )
             return
+
+        # 先过信任闸门, 再读任何表数据: 表本身格式对不对与它可不可信是两件事。
+        meta = require_validated_lut(lut_path)
+        logger.info(
+            f"SLM #{self.slm_number} LUT 信任闸门通过: {lut_path} "
+            f"(serial={meta['serial']}, status={meta['status']}, "
+            f"created_utc={meta['created_utc']}, source={meta['source']})"
+        )
 
         # 优先尝试 npz
         npz_file = lut_path / "lut.npz"
@@ -1788,15 +2221,11 @@ class Santec:
                 )
                 return
 
-            if inverse_gray.ndim != 1 or inverse_gray.size < 1024:
-                logger.warning(
-                    f"SLM #{self.slm_number} inverse_gray 形状无效 "
-                    f"(ndim={inverse_gray.ndim}, size={inverse_gray.size})，"
-                    f"保持当前状态"
-                )
+            lut = self._lut_table_or_none(inverse_gray, source="lut.npz")
+            if lut is None:
                 return
 
-            self._lut = inverse_gray.astype(np.uint16)
+            self._lut = lut
             self._lut_dir = lut_path
             logger.info(
                 f"SLM #{self.slm_number} LUT 已从 {npz_file} 加载 "
@@ -1828,14 +2257,11 @@ class Santec:
                 )
                 return
 
-            if inverse_gray.ndim != 1 or inverse_gray.size < 1024:
-                logger.warning(
-                    f"SLM #{self.slm_number} lut_inverse.csv 数据长度不足 "
-                    f"(len={inverse_gray.size})，保持当前状态"
-                )
+            lut = self._lut_table_or_none(inverse_gray, source="lut_inverse.csv")
+            if lut is None:
                 return
 
-            self._lut = inverse_gray.astype(np.uint16)
+            self._lut = lut
             self._lut_dir = lut_path
             logger.info(
                 f"SLM #{self.slm_number} LUT 已从 {csv_file} 加载 "
@@ -1940,28 +2366,48 @@ class Santec:
     def _load_correction(self, config: dict) -> None:
         """加载波前误差矫正数据（委托至 WavefrontCorrection.resolve）
 
-        优先级（由工具类 resolve() 处理）:
-          __init__ 显式路径 → 配置文件路径 → 默认路径
+        启用状态由配置文件中的 ``correction_enabled`` 决定，三档语义:
 
-        若配置文件记录了 correction_enabled=False，则跳过加载，
-        保持矫正禁用状态（与上次关闭时一致）。
+        - 显式 **False** ⇒ **不加载任何矫正**（保持与上次关闭时一致）;
+        - 显式 **True** ⇒ 按 resolve 优先级加载:
+          ``__init__`` 显式路径 → 配置文件 ``correction_csv_path`` →
+          厂商默认 CSV（**仅当** ``use_vendor_default_correction: true`` opt-in）;
+        - **未记录**（键缺失或值为 null）⇒
+          - **不加载厂商默认 CSV**（本次修复的核心，绝不能回退）;
+          - 但**显式路径仍然加载**：构造参数 ``correction_csv_path`` 与配置里的
+            ``correction_csv_path``（两者都表示「有人明确指定了文件」），
+            取第一个存在的;
+          - 两者都没有 ⇒ 空实例（is_valid=False）+ warning。
+
+        ⚠️ 厂商随仓库分发的矫正 CSV
+        ``Wavefront_correction_Data_240236000006(520nm).csv`` 是**另一块面板**
+        (序列号 240236000006) 在 **520nm** 下测得的，与本机面板
+        (22030108 @1064nm) 不匹配。自动套用会把一片无关波前叠加到面板上，
+        实测零级从 ~14px 弥散成 ~68px 弥散晕、峰值只剩 33/255。
+        因此它**不再自动兜底**，只有显式 opt-in 时才会被使用。
 
         Args:
             config: 从 load_config() 获取的配置字典
         """
-        # 配置文件中记录的矫正启用状态（默认 True，向后兼容）
-        correction_enabled = config.get("correction_enabled", True)
-        if not correction_enabled:
+        enabled = self._parse_correction_enabled(config)
+
+        if enabled is False:
+            # 显式关闭 ⇒ 任何路径都不加载（显式路径也不例外）。
             self._correction = WavefrontCorrection()  # 空实例（is_valid=False）
             logger.info(f"SLM #{self.slm_number} 矫正已禁用（配置文件记录）")
             return
 
-        default_path = (
-            PROJECT_ROOT
-            / "data"
-            / "calibration"
-            / "Wavefront_correction_Data_240236000006(520nm).csv"
-        )
+        # 厂商默认 CSV 只在「显式 True + 显式 opt-in」时才可能生效。
+        default_path = None
+        if enabled is True and self._parse_vendor_default_optin(config):
+            default_path = self.VENDOR_DEFAULT_CORRECTION_CSV
+            logger.warning(
+                f"SLM #{self.slm_number} 显式启用厂商默认矫正 CSV: "
+                f"{self.VENDOR_DEFAULT_CORRECTION_CSV.name} —— "
+                f"该文件是面板 240236000006 在 520nm 下测得的, "
+                f"与本面板/当前工作波长不匹配时会把无关波前叠加到面板上"
+            )
+
         resolved = WavefrontCorrection.resolve(
             explicit_path=self._correction.csv_path
             if self._correction.is_valid
@@ -1972,12 +2418,68 @@ class Santec:
         )
         if resolved is not None:
             self._correction = resolved
-            logger.info(
-                f"SLM #{self.slm_number} 已加载矫正数据: {resolved.csv_path.name}"
-            )
+            if enabled is None:
+                # 未记录启用状态, 但有人明确指定了文件 ⇒ 按显式路径加载。
+                logger.info(
+                    f"SLM #{self.slm_number} 已加载矫正数据: "
+                    f"{resolved.csv_path.name}"
+                    f"（配置未记录矫正启用状态, 按显式路径加载）"
+                )
+            else:
+                logger.info(
+                    f"SLM #{self.slm_number} 已加载矫正数据: {resolved.csv_path.name}"
+                )
         else:
             self._correction = WavefrontCorrection()  # 空实例（is_valid=False）
-            logger.info(f"SLM #{self.slm_number} 未加载矫正数据")
+            if enabled is None:
+                logger.warning(
+                    f"SLM #{self.slm_number} 配置未记录矫正启用状态 ⇒ 视为不启用, "
+                    f"厂商默认矫正 CSV 属于别的面板/波长, 不会自动套用; "
+                    f"如需启用请在配置里写 correction_enabled=true "
+                    f"并给出 correction_csv_path"
+                )
+            else:
+                logger.info(f"SLM #{self.slm_number} 未加载矫正数据")
+
+    @staticmethod
+    def _parse_correction_enabled(config: dict) -> bool | None:
+        """解析配置里的矫正启用状态。
+
+        Args:
+            config: 配置字典
+
+        Returns:
+            True/False 表示显式记录的启用状态；**None 表示未记录**
+            (键缺失或值为 null)，调用方须按「未记录」处理：不套用厂商默认
+            CSV，但显式路径仍然加载。
+        """
+        if not isinstance(config, dict):
+            return None
+        raw = config.get("correction_enabled", None)
+        if raw is None:
+            return None
+        if isinstance(raw, str):
+            return raw.strip().lower() in ("1", "true", "yes", "on")
+        return bool(raw)
+
+    @staticmethod
+    def _parse_vendor_default_optin(config: dict) -> bool:
+        """解析是否显式 opt-in 使用厂商默认矫正 CSV (默认 False)。
+
+        Args:
+            config: 配置字典
+
+        Returns:
+            True 表示配置里写了 ``use_vendor_default_correction: true``
+        """
+        if not isinstance(config, dict):
+            return False
+        raw = config.get("use_vendor_default_correction", False)
+        if raw is None:
+            return False
+        if isinstance(raw, str):
+            return raw.strip().lower() in ("1", "true", "yes", "on")
+        return bool(raw)
 
     def _pick_next_memory_slot(self) -> int:
         """选取下一个内存槽 (2..125, 排除当前显示槽).
@@ -2032,7 +2534,7 @@ class Santec:
             return
         try:
             self.save_config()
-        except Exception as e:
+        except (OSError, ValueError) as e:
             logger.warning(f"SLM #{self.slm_number} 保存平移配置失败: {e}")
 
     def _set_memory_mode(self, mode: int | VideoMode) -> None:
@@ -2150,6 +2652,13 @@ class Santec:
 
         if phase.ndim != 2:
             raise ValueError(f"相位数据必须是2D数组，当前维度: {phase.ndim}")
+
+        # §12.16.5 / §12.16.7 连续性门禁: 下面的 ctypes.memmove 按物理内存布局
+        # 复制字节。若 phase 非 C-contiguous (例如 H 光栅是 F-contiguous (2,2400)),
+        # 送屏字节流即列主序, 而面板按行主序解释 → 图案被转置 (128px 周期变
+        # ~80px、轴由列变行), 与 S1d 指纹一致。写入前强制 C 连续, 使送屏字节流
+        # == 逻辑 C 序 (即 digest() 的定义)。C-contiguous 输入 (B/A/flat) 零改动。
+        phase = np.ascontiguousarray(phase)
 
         height, width = phase.shape
 

@@ -8,19 +8,32 @@ testpaths = ["tests"]
 addopts = [
     "-ra",
     "--strict-markers",
-    # 2026-10-16 default exclusions: three test areas that can BLOCK a plain
-    # `pytest` (hang with no output), so a regular run must not touch them:
+    # 2026-10-16 exclusions, NARROWED AWAY 2026-10-24 by measurement. Only two
+    # areas remain, each backed by a container number:
     #   (1) the only real Streamlit AppTest (needs web automation or it hangs),
-    #   (2) hardware drivers (SLM/CCD SDK waits have no timeout protection; the
-    #       SLM's USB handle is exclusive with a running Streamlit app),
-    #   (3) ml (65 GB hwdataset heavy I/O + torch; multiprocess/mmap has hung
+    #   (2) ml (65 GB hwdataset heavy I/O + torch; multiprocess/mmap has hung
     #       full-tree runs before).
-    # The ignores only prune DISCOVERY from testpaths: a bare `pytest` skips
-    # these areas (5774 of 8218 tests), but explicitly named paths still collect
-    # as usual (`pytest tests/ao_shaping/drivers` works unchanged).
-    "--ignore=tests/ao_shaping/gui/slm/test_zernike_abort_repro.py",
-    "--ignore=tests/ao_shaping/drivers",
+    # drivers/ used to be excluded wholesale -- "SLM/CCD SDK waits have no timeout
+    # protection". Measured domain by domain, that was over-broad by an order of
+    # magnitude and it cost visibility: drivers/ccd rotted to 6 failed + 1 error
+    # for months without CI ever collecting the tree (rot fixed in 29001826).
+    # Now DISCOVERED, with the container numbers behind each:
+    #   ccd 204 / 25, sim 394 / 2 in 63.33 s, wfs 110 / 11, slm 158 / 127 in
+    #   7.95 s, adc 49 in 2.84 s, hardware 37 skipped in 0.06 s, dm 139 / 5 in
+    #   40.22 s, drivers root files 13 / 9.
+    # dm was the last holdout at 560.83 s. That cost was not hardware latency: the
+    # `hardware` mark on TestMicroDMReport was unenforced under dm/ (the skip hook
+    # lived only in the slm/ and hardware/ conftests), so its fixture swept 26
+    # unreachable controllers -- 260 s of *setup* per test. Enforcing the mark where
+    # the tests live (drivers/conftest.py) made dm green and 14x cheaper.
+    # The ignores only prune DISCOVERY from testpaths; explicitly named paths
+    # always collect (measured: `pytest tests/ao_shaping/drivers/dm` still
+    # collects all 144 while that exact path is listed here).
     "--ignore=tests/ao_shaping/ml",
+    # 2026-10-21: 全局超时，避免未被忽略区域的测试在 CI / 本地无限挂起
+    # （硬件驱动 SDK 等待、Streamlit AppTest 等曾有挂起先例；超过阈值即判失败而非卡死）。
+    "--timeout=600",
+    "--timeout-method=thread",
 ]
 markers = [
     "hardware: requires physical hardware device (enable with --hardware)",
@@ -30,6 +43,34 @@ filterwarnings = [
     # aotools karhunenLoeve.py 使用已废弃的 scipy.ndimage.interpolation.map_coordinates
     "ignore:Please import `map_coordinates` from the `scipy\\.ndimage` namespace:DeprecationWarning:aotools",
 ]
+
+# ---------------------------------------------------------------------------
+# Coverage (issue #178) -- deliberately OPT-IN: plain `pytest` never pays for
+# instrumentation; measure with `pytest --cov` (reads the sections below; the
+# container runner takes the same flag). No CI gate enforces a coverage floor
+# yet: the blocking gates remain ruff + pytest shards + the convention guards
+# (TODO.md §6, decision B of #132), so this is measurement infrastructure,
+# not a new hard gate.
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+source = ["src/ao_shaping"]
+branch = true
+# Host and container mount the tree at different roots; reports must embed
+# neither (Windows `spawn` workers also need the relative form to combine).
+relative_files = true
+
+[tool.coverage.report]
+precision = 1
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@abstractmethod",
+    "if __name__ == .__main__.:",
+]
+
+[tool.coverage.xml]
+output = "coverage.xml"
 
 [project]
 name = "ao_shaping"
@@ -67,8 +108,31 @@ dependencies = [
     "streamlit-aggrid>=1.2.1.post2",
     "plotly>=6.7.0",
     "streamlit-drawable-canvas>=0.9.3",
+    # 桌面控制台 (`gui/ccd/beam_quality`, 含迁移学习闭环页) 的 Qt 绑定。QtCharts
+    # 在 **Addons** 里, 不在 Essentials —— 2026-11-03 实测: 只装 essentials 时
+    # `from PySide6.QtCharts import ...` 直接 ModuleNotFoundError, 而
+    # `beam_quality/trend_widget.py` 与 `profile_widget.py` 都依赖它, 所以两个包
+    # 都要装。Addons 的其余模块 (WebEngine / Qt3D) 本仓库仍未用到。
+    "pyside6-essentials>=6.12.0",
+    "pyside6-addons>=6.12.0",
     "pygame>=2.6.1",
-    "cupy-cuda13x>=14.2.0",
+    # CuPy brings its own CUDA runtime problem: it loads `cublasLt64_<major>.dll`
+    # and `cublas64_<major>.dll` *by bare name*, i.e. through PATH, while torch
+    # ships its own copies of exactly those two files in `torch/lib`. Whatever
+    # binds the names first wins, and a split pair (one bare name on the toolkit's
+    # build, the other on torch's) does not warn anyone: torch dies with
+    # 0xC0000005 inside cuBLASLt, CuPy raises CUBLAS_STATUS_INVALID_VALUE. The
+    # runtime hook that makes the binding deterministic is
+    # `ao_shaping._cublas_preload.pin_cublas`; the measured DLL table, the four
+    # orderings, and why `.venv` / `uv run` / `os.add_dll_directory()` do NOT fix
+    # it are in docs/environment.md (cuBLAS DLL 与 PATH).
+    #
+    # uv-side invariant: the CUDA *major* in the CuPy flavor must be a major some
+    # torch extra actually provides, and the bound must stay `<15` so a CuPy major
+    # bump cannot silently move it to another CUDA series. The *minor* is the part
+    # no requirement can pin -- see the extras block below for which extra matches
+    # the toolkit installed on the machine.
+    "cupy-cuda13x>=14.2.0,<15",
     "pyarrow>=25.0.1",
     "jsonpickle>=4.1.2",
     "scikit-image>=0.26.0",
@@ -87,11 +151,23 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 include = ["ao_shaping*", "ml*"]
 
+# `ml.sim2f` ships a data asset: the von Karman Zernike covariance that
+# `AberrationConfig(aberration_model="kolmogorov")` reads through
+# `Path(__file__).parent / "assets"`. setuptools' default file set is `*.py`
+# only, so without this block the file exists in a source checkout and is
+# missing from an installed wheel -- i.e. the feature would work from the repo
+# root and fail everywhere else, which is exactly the CWD-relative trap
+# `drivers/AGENTS.md` records for `data/dm_adj.txt`.
+[tool.setuptools.package-data]
+"ml.sim2f" = ["assets/*.npz", "assets/*.json"]
+
 [dependency-groups]
 dev = [
     "ipywidgets>=8.1.8",
     "pytest>=9.0.3",
     "pytest-asyncio>=0.23.0",
+    "pytest-cov>=6.0",
+    "pytest-timeout>=2.3.1",
     "ruff>=0.15.12",
 ]
 ml = [
@@ -131,6 +207,29 @@ data = [
 #   sm_90  (RTX 40xx)  -> torch-cu126 or newer
 #   sm_61  (GTX 10xx)  -> torch-cu126 ONLY (last CUDA 12.x with Pascal)
 #   no CUDA            -> torch-cpu
+#
+# A second, independent rule for the same choice: pick the extra whose CUDA
+# *minor* matches the toolkit that PATH resolves first, so that torch's bundled
+# cuBLAS and CuPy's cuBLAS are literally the same build. Measured file versions
+# on the 2026-11-03 bench (RTX 5080 Laptop, PATH first CUDA dir = v13.2):
+#     torch 2.14.1+cu130 -> cublasLt64_13.dll 6.14.11.1300
+#     torch 2.14.0+cu132 -> cublasLt64_13.dll 6.14.11.1340  (== toolkit v13.2)
+#     CUDA toolkit       -> v13.0 = .1310 / v13.1 = .1321 / v13.2 = .1340
+# So `--extra torch-cu132` on a v13.2 box removes the version split entirely and
+# every import ordering is safe; `--extra torch-cu130` there relies on the
+# `pin_cublas()` hook plus CUDA minor compatibility instead. uv.lock resolves
+# cu132 to torch 2.14.0 (one patch below cu130's 2.14.1) -- that is the cost of
+# the match, not a mistake.
+#
+# The 2026-11-03 bench ADOPTED torch-cu132 for exactly this reason: the transfer
+# GUI's fit stage died with 0xc0000005 on the cu130 build, and after the switch
+# both copies report 6.14.11.1340, so the ordering hazard is gone rather than
+# merely guarded. `pin_cublas()` stays as the fallback for other machines (and
+# for a future extra whose minor does not match the local toolkit).
+#
+# Note what uv does NOT do here: an isolated `.venv` and `uv run` both inherit
+# the shell's PATH, so nothing about the resolution above is "cleaned up" by the
+# package manager. Only the extra choice and the runtime hook are.
 #
 # torch-cu126 is capped at <2.15: NVIDIA stopped publishing cu126 wheels from
 # PyTorch 2.15 onward, so an uncapped requirement silently resolves to a CPU

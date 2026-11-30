@@ -37,23 +37,31 @@ from loguru import logger
 # Repo bootstrap: ROOT + src on sys.path, then Agg BEFORE pyplot
 # ---------------------------------------------------------------------------
 ROOT = Path(__file__).resolve().parents[2]
+# `scripts.*` is imported as a package path, so the repo ROOT itself must be
+# importable -- under a file-form launch (`python scripts/x/y.py`) the cwd is
+# not on sys.path and only the script's own directory is.
+sys.path.insert(0, str(ROOT))
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_IMAGE,
+)
 
 # ---------------------------------------------------------------------------
 # _frames_to_gif: prefer the repo reference implementation, fall back to a
 # verbatim copy (it is a pure module-level function).
 # ---------------------------------------------------------------------------
 try:
-    from scripts.slm.generate_diff_shaping_report import _frames_to_gif  # noqa: E402
+    from scripts.slm.generate_diff_shaping_report import _frames_to_gif
     logger.debug("复用 scripts/generate_diff_shaping_report._frames_to_gif")
-except ImportError as exc:  # noqa: F841
+except ImportError as exc:
 
     def _frames_to_gif(frames: list[np.ndarray], out_path: Path, cmap: str) -> None:
         """Downscale + quantize 2D arrays into an animated GIF (repo convention)."""
@@ -130,7 +138,7 @@ def _load_run(pkl: Path) -> dict:
 
 
 def _make_far_frames(data: dict) -> list[np.ndarray]:
-    frames = [data[e]["_img"] for e in sorted(data) if "_img" in data[e]]
+    frames = [data[e][RECORD_IMAGE] for e in sorted(data) if RECORD_IMAGE in data[e]]
     if not frames:
         raise click.ClickException("pkl 无 _img (CCD far-field) 记录")
     logger.info("提取 {} 帧 far-field (_img)", len(frames))
@@ -140,9 +148,9 @@ def _make_far_frames(data: dict) -> list[np.ndarray]:
 def _make_phase_frames(data: dict) -> list[np.ndarray]:
     frames = []
     for e in sorted(data):
-        if "_c" not in data[e]:
+        if RECORD_COEFFS not in data[e]:
             continue
-        c = np.asarray(data[e]["_c"], dtype=float)
+        c = np.asarray(data[e][RECORD_COEFFS], dtype=float)
         if c.size != PHASE_GRID * PHASE_GRID:
             continue
         frames.append(np.mod(c.reshape(PHASE_GRID, PHASE_GRID), 2.0 * np.pi))
@@ -180,8 +188,8 @@ def cli(pkl: str | None, output: str) -> None:
     _frames_to_gif(_make_phase_frames(data), phase_gif, PHASE_CMAP)
 
     logger.info("GIF 已写入 {} / {}", far_gif, phase_gif)
-    print(f"far:   ![{far_gif.stem}](gifs/{far_gif.name})")
-    print(f"phase: ![{phase_gif.stem}](gifs/{phase_gif.name})")
+    logger.info(f"far:   ![{far_gif.stem}](gifs/{far_gif.name})")
+    logger.info(f"phase: ![{phase_gif.stem}](gifs/{phase_gif.name})")
 
 
 if __name__ == "__main__":

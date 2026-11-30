@@ -11,7 +11,7 @@
 | 类 | 单位与用途 |
 |---|---|
 | `PhaseMap`, `OPDMap` | 未包裹相位 (rad) 与光程差 (m)，用明确的波长相互转换 |
-| `AmplitudeMap`, `ComplexField`, `PSFImage` | 场振幅 `|E|`、复电场与焦面强度；强度转振幅使用平方根 |
+| `AmplitudeMap`, `ComplexField`, `PSFImage` | 场振幅 `\|E\|`、复电场与焦面强度；强度转振幅使用平方根 |
 | `WfsSlopes` | 分开的 `sx`/`sy`，单位为 `arcsec` 或 `rad`，支持 `to_units()` |
 | `DmCommands` | 电压数组、致动器数量和允许范围，支持 `clipped()` |
 | `ZernikeCoefficients` | 带显式 Noll 索引的 `rad`/`waves` 系数 |
@@ -45,7 +45,7 @@ field = ComplexField.from_maps(phase, amplitude)  # 检查形状和像素间距
 可运行以下无硬件测试检查当前环境：
 
 ```bash
-uv run pytest tests/ao_shaping/model tests/ao_shaping/drivers/sim/test_oopao_backend.py -q
+./run_pytest.sh tests/ao_shaping/model tests/ao_shaping/drivers/sim/test_oopao_backend.py -q
 ```
 
 **当前接入范围**: DM 基类、`SimMicroDM`、`SimulateDM` 接受 `DmCommands`；
@@ -55,7 +55,7 @@ uv run pytest tests/ao_shaping/model tests/ao_shaping/drivers/sim/test_oopao_bac
 
 ## 2f-Fourier 整形实验系统的唯一入口
 
-前向模型、目标函数指标与参考优化器**只在** `drivers/sim/slm_shaping_bench.py`。
+物理预测模型、目标函数指标与参考优化器**只在** `drivers/sim/slm_shaping_bench.py`。
 `optimizer/wfless/slm_shaping_bench.py` 是**向后兼容 re-export shim**。
 
 > ⚠️ **不要再手抄第二份实现**。2026-10-01 的 merge 曾在两个模块各留一份
@@ -77,7 +77,7 @@ AO-shaping/
 ├── src/
 │   ├── ao_shaping/               # 主程序包
 │   │   ├── __init__.py
-│   │   ├── main.py               # CLI入口点 (Click-based), 注册 20 个命令
+│   │   ├── main.py               # CLI入口点 (Click-based), 注册 21 个命令
 │   │   ├── config.py             # 中央配置 (DM_N_ACTUATORS, DEFAULTS, PATHS, ao_config)
 │   │   ├── runners/              # 运行器包 (硬件编排层: Click CLI, 设备生命周期)
 │   │   │   ├── __init__.py       # Lazy imports + re-exports (via __getattr__)
@@ -99,10 +99,10 @@ AO-shaping/
 │   │   │   └── slm/                       # SLM 相关 runner
 │   │   │       ├── rms_zernike_runner.py     # SLM Zernike RMS (rms-zernike)
 │   │   │       ├── zernike_matrix_runner.py  # Zernike响应矩阵 (zernike-matrix) + closed-loop
-│   │   │       ├── slm_shaping_runner.py     # SLM Zernike PIB (slm-pib) + 方形整形 (spgd-square)
+│   │   │       ├── slm_shaping_runner.py     # SLM Zernike PIB (slm-pib 命令组) + 方形整形 (square 子命令)
 │   │   │       ├── gsnet_runner.py           # SLM自由相位方形整形 (slm-gsnet)
 │   │   │       ├── gs_refine_runner.py       # GS 预矫正 + SPGD 细化 (slm-gs-refine)
-│   │   │       ├── model_in_loop_runner.py   # 正向模型闭环校正 (slm-model-in-loop)
+│   │   │       ├── model_in_loop_runner.py   # 物理预测模型闭环校正 (slm-model-in-loop)
 │   │   │       └── offset_runner.py          # SLM偏移校准 (standalone, 未注册)
 │   │   ├── algorithm/           # 优化算法 (5 子包: gradient/heuristic/signal_processing/tabu/goal_functions)
 │   │   │   ├── gradient/        # 梯度优化 (Adam, SGD, Muno, MuonW, etc.)
@@ -149,8 +149,8 @@ AO-shaping/
 │   │   ├── zernike/             # Zernike forward/inverse model (models, forward_model, train_coeff, train_amp, losses, metrics, augment, dataset, inverse_design, eval_stats)
 │   │   ├── train.py             # ML 训练入口
 │   │   └── wandb_logger.py      # W&B 集成
-│   ├── calculators/               # Cython扩展 (standalone)
 │   └── optical_ui/                # [DEPRECATED] Empty package
+├── experiments/                   # Cython 扩展 (原 src/calculators, 不随包发布)
 ├── tests/ao_shaping/              # Tests (镜像 src 结构)
 ├── scripts/                      # 实用脚本 (含报告生成 generate_*_report.py)
 ├── docs/                         # 设备说明文档 (设备规格/SDK用法/操作手册/图集)

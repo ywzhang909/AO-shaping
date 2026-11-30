@@ -19,8 +19,7 @@ on the other. One module, one set of shared helpers, one sim patch.
 Usage:
     python src/ao_shaping/main.py slm-pib spgd [OPTIONS]         # PIB, SPGD
     python src/ao_shaping/main.py slm-pib heuristic [OPTIONS]    # PIB, black-box
-    python src/ao_shaping/main.py spgd-square [OPTIONS]          # square shaping
-    python src/ao_shaping/main.py slm-pib square [OPTIONS]       # same command
+    python src/ao_shaping/main.py slm-pib square [OPTIONS]       # square shaping
 
 Without a subcommand ``slm-pib`` runs the SPGD (gradient) search.
 
@@ -28,7 +27,7 @@ Offline dry-run (no hardware) — ``--cam-type sim`` covers **both** devices, so
 neither command can reach for hardware on that path:
 
     python src/ao_shaping/main.py slm-pib spgd --cam-type sim -e 3
-    python src/ao_shaping/main.py spgd-square --cam-type sim -e 3
+    python src/ao_shaping/main.py slm-pib square --cam-type sim -e 3
 
 ``spgd-square`` additionally exposes ``--slm-type`` for symmetry with the other
 SLM runners; it must accompany ``--cam-type sim`` (a simulated SLM only exists
@@ -92,6 +91,7 @@ from ao_shaping.runners.runner_common import (
     resolve_spgd_delta,
 )
 from ao_shaping.utils.cli.params import with_params
+from ao_shaping.utils.cli.exposure import exposure_ms_legacy, resolve_exposure
 from ao_shaping.utils.image.targets import ObjectiveSpec
 from ao_shaping.utils.io.cli_helpers import get_debug_mode, setup_coredumpy
 from ao_shaping.utils.io.file import (
@@ -100,6 +100,10 @@ from ao_shaping.utils.io.file import (
     save_recorder_debug_artifacts,
 )
 from ao_shaping.display.frames import save_best_image
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_IMAGE,
+)
 
 # Backward-compatible aliases / re-exports — tests and external callers
 # import the parameter dataclasses from the runner module they configure, so
@@ -397,7 +401,18 @@ def _resolve_auto_camera(
             )
             display_rotating(probe_slm, flat, _pib_module._SLOT_ROTATOR)
             time.sleep(0.3)
-            probe = open_camera(camera.cam_type, camera.cam_id, camera.exposure_time_ms)
+            # ``CameraParams.exposure_time_ms`` is a token ("default"/"auto"/a decimal),
+            # not the float ``open_camera`` wants. Both tokens collapse onto the
+            # legacy 0.0 rung, which the probe then overrides anyway.
+            probe = open_camera(
+                camera.cam_type,
+                camera.cam_id,
+                exposure_ms_legacy(
+                    resolve_exposure(
+                        camera.exposure_time_ms, param_hint="--exposure-time-ms"
+                    )
+                ),
+            )
             try:
                 exposure, center = auto_find_exposure_and_center(
                     probe,
@@ -414,6 +429,7 @@ def _resolve_auto_camera(
             camera.exposure_time_ms = float(exposure)
         if center is not None:
             camera.center = (int(center[0]), int(center[1]))
+    # policy: auto exposure/centre probe is best effort; the CLI camera values remain the fallback
     except Exception as exc:  # probe is best-effort, never blocks the run
         logger.warning(
             "Auto exposure/centre probe failed ({}); using CLI camera values", exc
@@ -791,7 +807,7 @@ def _save_square_summary(recorder: Recorder, root_dir: Path) -> tuple[Path, dict
     click.echo(f"  AR: {best_iter.get('ar', 'N/A')}")
     click.echo(f"  Side: {best_iter.get('side', 'N/A')} px")
 
-    best_c = best_iter.get("_c")
+    best_c = best_iter.get(RECORD_COEFFS)
     if best_c is not None:
         coeffs_file = save_dir / "best_coefficients.csv"
         np.savetxt(coeffs_file, best_c, fmt="%.6f")
@@ -801,7 +817,7 @@ def _save_square_summary(recorder: Recorder, root_dir: Path) -> tuple[Path, dict
 
 def _save_square_best_image(save_dir: Path, best_iter: dict) -> None:
     """Render the best far field, marking the target box half-diagonal."""
-    best_img = best_iter.get("_img")
+    best_img = best_iter.get(RECORD_IMAGE)
     if best_img is None:
         return
 

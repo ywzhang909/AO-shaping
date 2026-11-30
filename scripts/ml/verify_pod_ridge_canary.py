@@ -27,6 +27,7 @@ Usage
 from __future__ import annotations
 
 import json
+from loguru import logger
 import sys
 from pathlib import Path
 
@@ -40,19 +41,11 @@ import torch
 
 from ml.hwdataset import MaterialiserConfig, build_hw_index
 from ml.hwdataset.zernike_dataset import ZERNIKE_COEFF_SOURCES, ZernikeCoeffDataset
+from ml.zernike.eval_stats import folds_of
 from ml.zernike.metrics import batch_image_metrics
 
 FAMILY = "slm_zernike_shaping"
 K = 4
-
-
-def folds_of(records, protocol="file"):
-    groups: dict[str, list[int]] = {}
-    for position, record in enumerate(records):
-        groups.setdefault(str(record.path), []).append(position)
-    keys = sorted(groups)
-    return [(k, [p for kk, ps in groups.items() if kk != k for p in ps], groups[k])
-            for k in keys]
 
 
 def ridge(x, z, alpha):
@@ -87,7 +80,7 @@ def main() -> int:
         return np.stack(c), np.stack(im)
 
     out = {"k": K, "folds": []}
-    for index_i, (held, train_pos, val_pos) in enumerate(folds_of(records)):
+    for index_i, _, train_pos, val_pos in folds_of(records):
         x_tr, y_tr = stack(train_pos)
         x_va, y_va = stack(val_pos)
         centred = y_tr - y_tr.mean(0, keepdims=True)
@@ -107,17 +100,17 @@ def main() -> int:
 
         out["folds"].append({"fold": index_i, "real": real, "mean": mean_r2,
                              "permuted": perm_r2})
-        print("fold %2d  real=%+.4f  mean=%+.4f  permuted=%+.4f"
-              % (index_i, real, mean_r2, perm_r2), flush=True)
+        logger.info("fold %2d  real=%+.4f  mean=%+.4f  permuted=%+.4f"
+              % (index_i, real, mean_r2, perm_r2))
 
     for arm in ("real", "mean", "permuted"):
         vals = [f[arm] for f in out["folds"]]
         out[arm + "_mean"] = float(np.mean(vals))
-        print("\n%-8s mean over %d folds: %+.4f" % (arm, len(vals), np.mean(vals)))
+        logger.info("\n%-8s mean over %d folds: %+.4f" % (arm, len(vals), np.mean(vals)))
     verdict = (out["real_mean"] > 0.5 and out["mean_mean"] < 0.2
                and out["permuted_mean"] < 0.2)
     out["verdict"] = "PASS" if verdict else "SUSPECT"
-    print("\nverdict:", out["verdict"], "(real >> 0 >= mean, permuted)")
+    logger.info(f"\nverdict: {out['verdict']} (real >> 0 >= mean, permuted)")
     Path("logs/pod_ridge_canary.json").write_text(
         json.dumps(out, indent=2), encoding="utf-8")
     return 0 if verdict else 1

@@ -2,8 +2,8 @@
 
 ## 1. 概述
 
-`multi_slm_controller.py` 是 Santec SLM-200 空间光调制器的 Streamlit 前端页面。
-支持最多两台 SLM，每台可独立连接、配置和相位编程。
+`multi_slm_controller.py` 是 Santec SLM-200 的 Streamlit 前端页面。
+支持最多 8 台 SLM（2026-11-19 `1d776314` 起从硬编码 2 台改为 N 台，`MAX_SLMS=8`），每台可独立连接、配置和相位编程。
 
 启动方式：
 
@@ -113,9 +113,15 @@ classDiagram
 | ----------------------- | ---------------------------------------------------------- |
 | multi_slm_controller.py | Streamlit 页面：设备发现、连接、相位控制、周期切换后台线程 |
 | pattern_controls.py     | 图案类型注册表 + 相位生成流水线（generate_phase_gray）     |
-| bench_settings.py       | 侧栏「本次实验光路」区块 + 三态（探测/人工）session 契约  |
-| shaping_controls.py     | 闭环整形主区：GS+SPGD 闭环 / 正向模型闭环（render_closed_loop_shaping） |
+| bench_settings.py       | 侧栏「CCD参数设置」区块 + 三态（探测/人工）session 契约  |
+| shaping_controls.py     | 闭环整形主区：GS+SPGD 闭环 / 物理预测模型闭环 / 迁移学习闭环，三个适配器共用一个方法选择器（render_closed_loop_shaping） |
 | slm_calibration_ui.py   | 独立的 LUT 标定页面（不在本说明书范围）                    |
+| multishape_campaign_ui.py | 独立的多形状整形 campaign 操作台（形状 + 尺寸是唯一必填，参数由 `tools/slm/transfer/campaign.py` 派生；不在本说明书范围） |
+| diagnostics_tab.py      | 固定尾 tab「设备诊断」：衍射效率探针 + 相位响应两个实验工具的参数收集与产物展示（采集/分析仍留在 `python -m ...` 工具目录，页面只拼命令并跑子进程） |
+| precheck.py             | 上述操作台的运行前检查卡（六项，红停 + 黄勾选；无设备可用） |
+
+主体 tab 条在每个已连接 SLM 的「相位控制 / 图案生成器」之后固定追加「实时 CCD 画面」与
+「设备诊断」两页（`multi_slm_controller.py:480-498`）；设备诊断页与 SLM 台数无关，只渲染一次。
 
 ---
 
@@ -156,7 +162,7 @@ classDiagram
 | slm{N}_preview_colormap     | str             | 预览色图标签                |
 | slm{N}_preview_colormap_widget | str          | 预览色图 radio（widget 键）   |
 | available_slms              | list[dict]      | 设备发现缓存              |
-| camera_pixel_um             | float           | 相机像元间距（μm，全局；**已在「本次实验光路」区块内**，key 不变） |
+| camera_pixel_um             | float           | 相机像元间距（μm，全局；**已在「CCD参数设置」区块内**，key 不变） |
 | _cam_pixel_checked/mismatch/detected | bool/bool/float | 像素间距自动探测状态（一次性） |
 | bench_busy                  | bool            | 标定或闭环整形运行中（侧栏光路控件据此 disabled） |
 | bench_detected              | dict            | 实验级探测值（exposure_ms 等） |
@@ -166,6 +172,12 @@ classDiagram
 | bench_exposure_ms           | float           | 会话曝光（0 = 自动起曝，widget 键） |
 | bench_cam_crop/cam_size     | bool / int      | 读出窗口开关与边长（widget 键） |
 | bench_blaze_period_px/direction | int / str   | 去零级载波（widget 键）  |
+| bench_probe_window_btn      | —（button）     | 「探测窗口上限」按钮（B 读出窗口，widget 键） |
+| detect_camera_pixel_btn     | —（button）     | 「探测」按钮，实测相机像元间距（A 相机，widget 键） |
+| adopt_camera_pixel_btn      | —（button）     | 「采用」按钮，把硬件探测的像元间距写回会话值（仅探测值 ≠ 会话值时显示，widget 键） |
+| detect_exposure_btn         | —（button）     | 「探测」按钮，按当前光路实测会话曝光（A 相机，仅 daheng 可用，widget 键） |
+| refresh_devices_btn         | —（button）     | 「刷新设备列表」按钮（主区设备表，widget 键） |
+| refresh_camera_status_btn   | —（button）     | 「刷新相机状态」按钮（主区相机工具，widget 键） |
 | bench_window_probe          | dict            | 相机窗口上限探测缓存（按 cam_type/cam_id 失效） |
 | slm{N}_bench_detected       | dict            | 该 SLM 的探测值（pupil_center / geometry_file / geometry_correlation / evidence_dir / calibrated_at / geometry_source） |
 | slm{N}_bench_manual         | dict            | 该 SLM 的人工覆盖        |
@@ -184,6 +196,26 @@ classDiagram
 | slm{N}_defocus_use_reco      | bool            | 「用推荐值」按钮（把焦距写回探测推荐值，widget 键） |
 | slm{N}_shp_pending         | dict            | 主区预算预设的单次 flush 待写值（非 widget key） |
 | slm{N}_shp_budget_preset*   | str             | 预算预设选择与其「已应用」标记（widget 键） |
+| diff_opt_session_dir        | str             | 可微优化模型控制器页的会话目录（轨迹图数据源，非 widget key） |
+| diff_opt_subheader_box      | SpecialBlock/None | 可微优化页「专用子标题」折叠面板句柄（默认 None=主区，非 widget key） |
+| diff_opt_layout_choice      | str             | 可微优化页「页面布局」选择器（默认主区 / 专用子标题，widget 键） |
+| msc_side_preset / msc_side_custom | int / float | 多形状 campaign 页的边长（预设 / 自填，widget 键） |
+| msc_overrides               | dict            | 该页手工覆盖的 campaign 参数（按参数名；非 widget key） |
+| msc_overrides_reset         | bool            | 一次性「按尺寸重新推导」信号（消费后清，非 widget key） |
+| msc_out_text / msc_out_side | str / float     | `--out` 根目录（widget 键）与它对应的边长（换尺寸才重写目录） |
+| msc_model_choice / msc_model_custom / msc_model | str | 物理预测模型目录（下拉 / 手填 / 生效值；`None` = 从零训练） |
+| msc_budget_hours            | float           | 设备占用预算（h，widget 键；缺省 `precheck.BUDGET_HOURS`） |
+| msc_acks / msc_ack_<check>  | dict / bool     | 检查卡黄项勾选总表 / 单条勾选框（六项之一，widget 键） |
+| msc_resume / msc_resume_dir | bool / str      | 「从断点续跑」开关（widget 键）与它对应的目录（非 widget key） |
+| msc_run                     | `_CampaignRun`  | 运行体：目录、线程、`stop_event`、`out_q`、形状快照（非 widget key） |
+| msc_summary / msc_error / msc_optical_path | dict | 三种终态回传：完成摘要 / 异常 / 光路无光（`reason`,`cause`,`report`） |
+| msc_history_choice          | str             | ⑦ 历史会话选中的 campaign 目录（widget 键） |
+| msc_start / msc_stop / msc_reset_overrides | —（button） | 该页三个按钮（widget 键） |
+
+> `msc_*` 这些键属于**独立的** `gui/slm/multishape_campaign_ui.py`
+> （`streamlit run` 单独启动，不挂进本页）；列在这里是因为它复用本节的
+> `bench_settings` 侧栏与 `slm{N}_*` 设备键。完整说明见
+> [`docs/GUI/slm/multishape_campaign_ui/multishape_campaign_ui_user_manual.md`](../../GUI/slm/multishape_campaign_ui/multishape_campaign_ui_user_manual.md)。
 
 ---
 
@@ -596,39 +628,71 @@ flowchart LR
 > 原因：在本 2f-Fourier 实验系统上，用未标定实验系统参数做开环方形整形已被实测证明行不通
 > （Zernike SPGD 与未标定 GS 从未产出过均匀方形），见
 > [`report/shape_trials/README.md`](../../report/shape_trials/README.md) 与
-> [`report/shape_trials/online_20261010.md`](../../report/shape_trials/online_20261010.md)。
-> 取而代之的是下方 §8「闭环整形」区（GS+SPGD 闭环 / 正向模型闭环，均走已验证的闭环管线）。
+> [`report/shape_trials/gs_refine/online_20261010.md`](../../report/shape_trials/gs_refine/online_20261010.md)。
+> 取而代之的是下方 §8「闭环整形」区（GS+SPGD 闭环 / 物理预测模型闭环，均走已验证的闭环管线）。
 
 ---
 
 ## 8. 闭环整形
 
 `render_closed_loop_shaping(slm_num)`（`src/ao_shaping/gui/slm/shaping_controls.py`）在
-单/双 SLM 布局中渲染为独立的「闭环整形」区，取代上文已移除的开环方形整形。两种方法均
+单/双 SLM 布局中渲染为独立的「闭环整形」区，取代上文已移除的开环方形整形。**三种方法**
+共用**一个方法选择器**与一条运行路径（`ShapingMethod` 适配器 + `shaping_session` 装饰器）：
+每个方法只实现 `execute` / `build_params` / `validate`，均
 **在 GUI 内调用 canonical 优化器管线**（与对应 CLI 同一代码路径），并在结束后把最佳
 相位（raw 弧度）经常规 `display_phase` 路径下发显示。
 
 | 方法 | 代码路径（与 CLI 等价） | 说明 |
 | --- | --- | --- |
 | **GS+SPGD 闭环整形（已验证配方）** | `SlmGsRefineParams` → `build_gs_refine_config` → `optimize_slm_gs_refine` → `save_gs_refine_results`（同 CLI `slm-gs-refine`） | 默认值即交替重放验证过的配方 |
-| **正向模型闭环整形（前沿）** | `SlmModelInLoopParams` → `build_model_in_loop_config` → `optimize_slm_model_in_loop`（同 CLI `slm-model-in-loop`） | 需要 torch |
+| **物理预测模型闭环整形（前沿，需 torch）** | `SlmModelInLoopParams` → `build_model_in_loop_config` → `optimize_slm_model_in_loop`（同 CLI `slm-model-in-loop`） | 需 torch；硬件上**必须有可复用的 sweep 几何**，否则运行前即被校验拒绝（§8.1.1） |
+| **迁移学习闭环整形（物理预测模型，需 torch）** | `TransferSession` → `ao_shaping.tools.slm.transfer.workflow.run_session`（同 `python -m ao_shaping.tools.slm.transfer`） | 单一入口、GUI 侧不做编排；阶段进度条由 `on_stage` 回调驱动；相位**自带载波**（`ramp_matrix`） |
+
+**共有的部分只有一份实现**：曝光校验 `validate_exposure`（GS+SPGD 固定曝光，物理预测模型允许
+自动曝光令牌）、torch 可用性 `validate_torch`、目标入窗校验 `validate_target_fits_window`；
+发送叠加层由 `ShapingMethod.prepare_config` 从 `bench_settings.build_send_overlay` 装到
+优化器**自己打开的那个句柄**上（载波 / 离焦 / 底相位，整轮口径一致；迁移学习
+`applies_send_overlay = False`，见下）；
+最佳相位下发统一走 `ShapingMethod.show_phase`；参数对象共有的光路字段
+（`common_param_values`：相机类型 / ID / 像元间距 / 读出窗 / 入射中心，
+`blaze_period_px` 恒 `-1`）、目标方边长控件、数值控件与
+格子布局、光路快照与结果表也都是同一份。
 
 1. **GS+SPGD 闭环整形（已验证配方）**：GS 开环预矫正（对比择优，仅当实测优于平场才采用）
    + 无感知 SPGD 细化。GUI 默认值取自交替重放验证过的配方
-   （[`report/shape_trials/gs_refine_live_20261012.md`](../../report/shape_trials/gs_refine_live_20261012.md)）：
+   （[`report/shape_trials/gs_refine/gs_refine_live_20261012.md`](../../report/shape_trials/gs_refine/gs_refine_live_20261012.md)）：
    曝光 `0.05 ms`（大恒曝光上限按会话：`AO_DAHENG_MAX_EXPOSURE_MS`，0 = 画面探测）、
    模型覆盖 `900` 面板px（= 2×`beam_radius_px=450`）、`target_side=100`、`cam_size=250`、`gs_iters=12`、
    `far_field_padding=3`、`phase_grid=12`、`epochs=12`、`seed=0`、`confirm_best` 开、
    `gs_method=plain`。验证结果：**flat 0.527 → plain GS 0.775 → SPGD best 0.780**
    （两次一致的交替重放）。⚠️ `cam_type` / `pupil_center` / `camera_pixel_um` 已不在主区，
-   改由侧栏「本次实验光路」提供（见 §8.1）。
+   改由侧栏「CCD参数设置」提供（见 §8.1）。
 
-2. **正向模型闭环整形（前沿）**：每轮用强随机探针重拟合正向模型的 Zernike 像差
+2. **物理预测模型闭环整形（前沿）**：每轮用强随机探针重拟合物理预测模型的 Zernike 像差
    （Step A），再冻结该像差合成目标方斑相位（Step B），带 trust region 与逐轮验收。
-   需 `torch`。目前最佳均匀性 **CV 0.643 / EE 0.786**，但未成为被接受的均匀方形，
-   见 [`report/shape_trials/model_in_loop_live_20261013.md`](../../report/shape_trials/model_in_loop_live_20261013.md)。
+   需 `torch`。目前最佳均匀度 **CV 0.643 / EE 0.786**，但未成为被接受的均匀方形，
+   见 [`report/shape_trials/model_in_loop/model_in_loop_live_20261013.md`](../../report/shape_trials/model_in_loop/model_in_loop_live_20261013.md)。
 
-> **设备生命周期**：上述优化器在**内部**自行打开/关闭 SLM 与相机（Santec SDK 句柄**不可重入**），
+3. **迁移学习闭环整形（物理预测模型）**：少参数物理预测模型 + 当前光路重测几何 + 检查点迁移，
+   再用 CCD 锚定短块与 A–B–B–A 配对验收生成目标相位。GUI **不做任何编排** —— 它把
+   `TransferSession`（参数对象**就是** config）直接交给 `run_session`，与
+   `python -m ao_shaping.tools.slm.transfer` 同一入口，因此阶段序列、journal、审计与
+   验收规则和报告里那些运行逐条一致；阶段进度条由 `on_stage` 回调驱动。
+   需 `torch`，且**只对大恒 / MiiCam 相机**做过实验验证（其他后端仅有接口支持，选它会被校验阻塞）。目标形状可多选
+   （正方形 / 长方形 / 三角形 / 五角星），只选一个形状时自动跳过跨形状展宽校准阶段
+   （等价 CLI `--skip-calibration`）。侧栏的曝光与读出窗口**不驱动它的测量**：它自己做
+   逐帧曝光搜索、读自己的固定测量窗（`half_span_px=220`），只有
+   `AO_DAHENG_MAX_EXPOSURE_MS` 仍然钳住它。配方与验收见
+   [`report/shape_trials/multishape_capability/physical_multishape_reproduction_20261023.md`](../../report/shape_trials/multishape_capability/physical_multishape_reproduction_20261023.md)。
+
+> **迁移学习是唯一相位自带载波的方法**：载波写在模型与相位内部（`ramp_matrix`），
+> 不是侧栏「相位叠加」里那一层。它的测量阶段会清掉驱动的**弧度叠加层**
+> （`set_phase_overlay(None)` —— 侧栏的载波与离焦都在这一层），**运行期间不施加侧栏的
+> 载波 / 离焦叠加**（两者都由模型自己拟合）。下发接受相位时也只临时摘掉侧栏的**载波层**，
+> 底相位与离焦照常叠加，下发后立刻恢复，之后每次发送仍是操作员选的那一套。
+> 其余两种方法相反：载波 / 离焦作为叠加层由优化器装在自己打开的句柄上。
+
+> **设备生命周期**：三种方法的优化器都在**内部**自行打开/关闭 SLM 与相机（Santec SDK 句柄**不可重入**），
 > GUI 与标定按钮共用 `with_slm_ownership(slm_num)`：停背景相位切换 → 释放目标 SLM 句柄 →
 > `finally` 重连（只释放目标 SLM，另一台保持连接）。整个过程在 session 里置 `bench_busy`，
 > 侧栏光路控件据此 `disabled=True`。
@@ -638,7 +702,7 @@ flowchart LR
 > 运行结束时额外落盘 **`{save_dir}/params.json`** —— 本次运行**生效**的光路参数
 > （逐字段带 `detected` / `manual` / `unset` 三态标记）。
 
-### 8.1 侧栏「本次实验光路」（`bench_settings.py`）
+### 8.1 侧栏「CCD参数设置」（`bench_settings.py`）
 
 **一次实验 = 一条光路**。相机、读出窗口、曝光、载波，以及每台 SLM 的入射位置与几何，
 都在侧栏按「实验级 / 每 SLM 级」两层下沉到 `st.expander(..., expanded=False)`，
@@ -648,9 +712,15 @@ flowchart LR
 | --- | --- |
 | A 相机 | 相机类型（daheng/miicam/sim）、相机 ID、像元间距 `μm`（**含「探测」按钮与渲染期自动探测告警**，`key="camera_pixel_um"` 未变，从旧「相机工具」区整体搬来）、会话曝光 `ms`（0 = 自动；caption 写明 0 会被大恒钳到约 0.02 ms，比可用区间暗 20–75×；超 `AO_DAHENG_MAX_EXPOSURE_MS` 立即 warning，运行前再 error 一次）**+ 「探测」按钮（`key="detect_exposure_btn"`，仅 daheng 可用）**：点一下按当前光路实测曝光 |
 | B 读出窗口 | 「启用开窗」+ 窗口边长 `px`。上界 = `min(max_width, max_height)`、step = 设备特征网格 `inc`（**取得到相机时是真值，取不到时用保守兜底并在 caption 说明来源**，点「探测窗口上限」重读）。⚠️ 已**取消** `cam_size_min = max(16, target_side)` 互夹：侧栏先渲染、拿不到主区目标边长，而 Streamlit 对「min 变化后越界」是**抛异常不是夹取** → 改到运行前校验（§8.2） |
-| C 去零级载波 | 载波（-1 关 / 0 实测自动 / 128 / 96 / 64）+ 光栅方向 |
+| C 载波（已移出） | **载波控件已并入侧栏「相位叠加（底相位 / 载波 / 离焦）」区块** —— 它现在是一层**发送叠加**，不再是实验光路的固定参数。见下方 §相位叠加 |
 | D 面板与瞳面（每 SLM） | 入射中心 `x,y`（**空 = 自动定位**）、模型覆盖宽度（32 – `PANEL_RES[0]=1920`，step 10；GS 的 `beam_radius_px×2` 落同一字段）、**实测照明半径**（面板px，0 = 未实测）+ **「探测半径」按钮**（两轴各一次半平面随机相位边界扫描，约 5–10 分钟；证据落 `data/debug/bench_settings/beam_radius/`）+ **「探测焦面」按钮**（`key="detect_focus_btn"`，plain 相位上扫菲涅尔焦距 ±6 m⁻¹，逐点自动重调曝光，约 1–2 分钟；结果写 `slm{N}_bench_focus_probe`，供侧栏「离焦叠加 (发送叠加)」的推荐焦距做粗补偿，证据落 `data/debug/bench_settings/focus_probe/`）；SLM 面板 caption 并排展示**像素间距 `8 μm`（`PITCH_UM`，面板模型用这个）** 与**有效口径 `7.8 μm`（`PIXEL_SIZE_UM`）** —— 相差 0.2 μm 是真实器件几何，不是待修误差（见 `slm200_constants` 注释） |
-| E 标定（每 SLM） | 几何来源（自动标定（推荐）/ 复用已标定几何 / 沿用上次结果）+ 条件显示的几何文件路径（复用模式下用 `discover_model_in_loop_geometry(region=…)` 给建议值）+ 「标定 SLM N 光路」primary 按钮（**复用模式下 disabled**：那时两步都不测，点下去只会刷新 `calibrated_at`，却让人以为重新量过）+ 有手动改动时出现的「恢复探测值」 |
+| E 标定（每 SLM） | 几何来源（**只描述按钮口径，不影响运行**：自动标定（点按钮时全测）/ 复用已标定几何 / 沿用上次几何（只重测中心））+ 条件显示的几何文件路径（复用模式下用 `discover_model_in_loop_geometry(region=…)` 给建议值）+ 「标定 SLM N 光路」primary 按钮（**复用模式下 disabled**：那时两步都不测，点下去只会刷新 `calibrated_at`，却让人以为重新量过）+ 有手动改动时出现的「恢复探测值」 |
+
+「SLM N · 光路几何与标定」的**折叠标题**自带标定状态（`● 已标定` / `○ 未标定`，
+由 `bench_settings.calibration_marker` 给出，与摘要卡同一个判据 `is_calibrated`：
+入射中心或 sweep 几何任一存在即算已标定）。放在标题里是为了**折叠状态下也能看出
+这台 SLM 能不能直接整形** —— D/E 组块内只有字段，字段为空并不等于没标定，
+标定状态不必展开再读。
 
 **自动探测但允许人工修改（三态）**
 
@@ -673,40 +743,60 @@ key 并清空 pending，再实例化控件。**不使用 `_safe_set_state()` 做
 
 标定走 `ao_shaping.runners.slm.model_in_loop_session.calibrate_session` —— 与 CLI
 `slm-model-in-loop` **同一个入口**（入射定位 → 曝光探测 → sweep 几何；该函数抛**普通异常**，
-不是 click 异常；相关度 < 0.50 直接中止、不提交相位）。只在**换光路 / 换 SLM / 换相机**后重标。
+不是 click 异常；相关度 < 0.50 直接中止、不提交相位）。只在**换光路 / 换 SLM / 换相机**后重标；
+这也是闭环整形运行唯一读到的标定结果 —— 运行路径**不再**重测（§8.1.1）。
 
-### 8.1.1 运行路径自动标定（不必先点标定按钮）
+### 8.1.1 光路标定只在侧栏执行一次，运行直接复用
 
-**「正向模型闭环」的运行按钮自己会标定**，与 CLI 的 `auto_session` 同一判定：`ShapingMethod`
-的 `auto_calibrate` 钩子在 `shaping_session` 交出 SLM 句柄之后、优化器启动之前被调用 ——
-这个位置正是 CLI `run()` 里预检的位置。跳过条件与 CLI 对齐：
+**运行路径不测量光路。** 唯一的测量入口是侧栏「CCD参数设置」→「SLM N · 光路几何与
+标定」这一块里的**一个**主按钮「标定 SLM N 光路」（`bench_settings.run_session_calibration`，
+与 CLI `slm-model-in-loop` 共用 `calibrate_session`）。折叠标题自带状态标记
+（`● 已标定` / `○ 未标定`），展开后**顶部是光路摘要卡**（入射中心 / 相关度 / 曝光 /
+几何文件，未标定时那行直接指向下面的按钮），再往下是 D 组（面板几何与离焦）与
+E 组（几何来源 / 标定按钮 / 三态回填 / 证据目录）。
 
-| 条件 | 是否测量 | 理由 |
-|------|----------|------|
-| `cam_type == "sim"` | 否 | 数字孪生没有面板可扫、没有硬件几何可测，也不该碰硬件 |
-| 几何来源 `reuse` 且已填几何文件 | 否 | 已有实测几何 |
-| 几何来源 `keep` 且 `bench_detected` 已有本次会话结果 | 否 | 本会话已量过 |
-| 其余（`auto`，或 `keep` 但还没有结果） | **是** | 否则整场实验跑在未标定的实验系统上 |
+**测量哪几步由「几何来源」决定，按钮本身只有一个**：`auto` = 入射定位 + sweep 几何
+（几何步在会话没带几何文件、`cam_type != "sim"`、曝光 > 0 时还会做一次**照明半径
+边界扫描**，耗时主要由它决定：带扫描约 3–8 分钟，不带约 1–3 分钟，口径只写在按钮
+提示里）；`keep` = 只重测入射中心、沿用已有几何；`reuse` = 两步都不跑，按钮因此
+**禁用**（否则点下去只刷新一个 `calibrated_at` 时间戳，却让人以为重新量过了）。
+原先并存的第二个折叠块「SLM N · 一键光路标定 / 一键标定 SLM N 光路」已于 2026-10-24
+删除 —— 它调的是同一个 `run_session_calibration`，只是把摘要卡放在自己的块里，
+属于纯重复入口。
+原先挂在运行按钮上的 `ModelInLoopMethod.auto_calibrate`（及其逐字段合并逻辑）**已删除** ——
+运行不再有「先自己标定一遍」这条分支。
 
-三条必须保持的性质：
+**唯一规则**：运行前先在侧栏点一次「标定 SLM N 光路」，之后每次运行都**复用**这次结果；
+只有**换光路 / 换 SLM / 换相机**之后才需要重标。未标定时摘要卡那行的措辞是
+「几何来源「…」—— 还没标定：先点本区块的「标定 … 光路」按钮（入射定位 → 曝光探测 →
+sweep 几何）。闭环整形直接复用这次结果，不再在运行时重测。」
 
-1. **用运行自己的 `params`/`config`**（已合并侧栏光路值），不是侧栏按钮那条
-   `build_calibration_params` 独立路径 —— 标定的是即将整形的那一套光路。
-2. **人工值优先**：探测值只在 `bench_manual` 里没有该字段时才写回 config；有人工值就保留，
-   并提示「探测到新值，当前仍使用人工值」。
-3. **失败即中止**：标定被拒就抛，由 `shaping_session` 那一条路径上屏（只上屏一次），
-   **不在未标定的实验系统上继续整形**。
+运行直接读侧栏的这几项：
 
-证据（`panel_scan/`、`session_geometry/`）落在**本次运行的 `debug_dir`** 下，与结果同目录；
-`debug_dir` 为空时回落到 `debug_run_dir(data, "slm_model_in_loop")`（判空必须判**原始字符串**：
-`str(Path(""))` 是 `"."`，为真值，判 Path 会把证据写进当前工作目录）。
+| 运行要用的量 | 来源 |
+| --- | --- |
+| 入射中心 | `bench_pupil_center`（人工 → 探测 → 兜底实测值 `PUPIL_CENTER_FALLBACK`） |
+| sweep 几何 | `bench_settings.reusable_geometry_file`（几何来源「复用已标定几何」的文本框 → 本会话按钮的探测产物） |
+| 曝光 | 侧栏会话曝光 `ms`（`0` = 不固定；大恒会从约 0.02 ms 起步，比本光路可用区间暗 20–75×） |
+| 读出窗口 | 侧栏「启用开窗」+ 窗口边长 |
+| 载波 | 侧栏「相位叠加（底相位 / 载波 / 离焦）」的载波层（迁移学习除外，见 §8） |
 
-GS+SPGD 没有会话标定（CLI 侧同样没有），它的入射中心只来自侧栏：从未标定时会明确提示
-当前用的是兜底实测值 `PUPIL_CENTER_FALLBACK`，换光路必须先标定或手填。
+几何来源下拉**只描述按钮做什么**，不改变运行行为：`auto` = 点按钮时全测；
+`reuse` = 用给定几何文件（按钮 `disabled`）；`keep` = 只重测入射中心、沿用已有几何。
 
-`measure_session_geometry` 的 `--exposure-ms` 取 `config.exposure_time_ms`（缺省 0 时仍是
-CLI 原有行为）。侧栏实测曝光因此真正传到 sweep —— `0` 只是「不固定」，大恒会从约 0.02 ms
-起步，比本光路可用区间暗 20–75 倍。
+例外与提示：
+
+- **`cam_type="sim"` 不需要标定**：数字孪生自带几何，没有面板可扫、也没有硬件几何可测，
+  也不该碰硬件。
+- **物理预测模型闭环在硬件上必须有可复用的 sweep 几何**：没有时**运行按钮之前**就被 `validate`
+  拒绝（不是等优化器回落到 speckle 求解才中止），消息提示去侧栏点一次「标定 SLM N 光路」，
+  或把几何来源切到「复用已标定几何」并填一条几何文件。
+- **GS+SPGD 与物理预测模型闭环共用同一条提示**（提示不是错误）：从未标定时 caption 说明入射
+  中心用的是兜底实测值 `PUPIL_CENTER_FALLBACK`，换光路必须先标定或手填。
+- **人工值优先**：标定成功也**不覆盖**手动值，只提示「探测到新几何，当前仍使用手动值」；
+  标定成功后几何来源回填为「复用已标定几何」（人工选的值仍优先）。
+- **失败即中止**：相关度 < 0.50 直接中止、不提交相位；按钮那次 sweep 的 `--exposure-ms`
+  取侧栏实测曝光，`0` 只是「不固定」。
 
 ### 8.2 主区固定顺序与上限放开
 
@@ -717,21 +807,25 @@ CLI 原有行为）。侧栏实测曝光因此真正传到 sweep —— `0` 只�
 ```
 
 - **状态条**：`光路 SLM {n}：● 已标定 {时间} · 入射中心 (…) 探测值 · 相关度 … · N 项手动覆盖（…）`；
-  未标定时提示运行时会先自动标定（约 1–3 分钟）。
-- **目标与评分**：共用区块标题与公式 caption，内部按方法渲染两套一行 4 列
+  未标定时提示**先去侧栏点一次「标定 SLM N 光路」**，运行会复用那次结果（§8.1.1）。
+- **目标与评分**：共用区块标题与公式 caption，内部按方法渲染三套一行 4 列
   （GS：目标方边长(0=自动推导) / 边长因子 / w_pib / w_unif；
-  MIL：目标形状 / 目标边长 / w_eff / w_uni）。
-- **预算**：MIL 给「预设」（快速 2/40/300、**标准 6/80/600** = `slm_model_in_loop.md` §5 默认值、
-  长跑 12/160/1200）+ 轮数 / Step A 步数 / Step B 步数；预设**只在切换时**覆写，不冲掉手改值。
+  MIL：目标形状 / 目标边长 / w_eff / w_uni；
+  迁移学习：目标形状 / 目标边长 / 载波周期）。
+- **预算**：MIL 给「预设」（快速 2/40/100、**标准 6/80/150** = `slm_model_in_loop.md` §5 默认值、
+  长跑 12/160/300）+ 轮数 / Step A 步数 / Step B 步数；预设**只在切换时**覆写，不冲掉手改值。
   GS **不给预设**，只显示 12/12 已验证配方并指向 `report/shape_trials/`。
-- **高级参数**（默认收起）：MIL 专属（探针数、探针 σ、留出探针、全频随机相位留出探针、region、
+  迁移学习按 CLI 同名口径给探针数 / 拟合迭代 / 锚定块数 / 每块更新数 / 每点帧数。
+- **高级参数**（默认收起）：MIL 专属（探针数、探针 σ、验证集探针、全频随机相位验证集探针、region、
   远场补零、相关度门限、热启动、面板像素间距、学习率、Zernike 阶数…）；
   GS 专属（相位网格、扰动 δ、confirm-best、启用 GS、GS 变体、远场补零、面板像素间距、
-  每测量均帧）。**`far_field_padding` 不合并**（GS 验证值 3，MIL 默认 8）。
+  每测量均帧）；迁移学习专属（历史检查点、历史接受相位目录、迁移策略、验收指标等）。
+  **`far_field_padding` 不合并**（GS 验证值 3，MIL 默认 8）。
 - **校验区**在按钮**之前**渲染（否则按钮无法 `disabled`）：未连接 SLM / torch 缺失 /
   目标边长 > 窗口边长 / 复用几何与 region 不一致 / 曝光超上限 / 窗口边长非设备步长整数倍 /
-  留出探针 < 1（控件允许 0 以便「看到可以关」，但 Step A 拟合要求 ≥1，错误信息指向
-  「全频随机相位留出探针」）。
+  验证集探针 < 1（控件允许 0 以便「看到可以关」，但 Step A 拟合要求 ≥1，错误信息指向
+  「全频随机相位验证集探针」）；迁移学习另有「至少选一个目标形状」/「只对大恒 / MiiCam 相机做过实验验证，
+  请选择 daheng 或 miicam」/ `TransferSession.validate()` 的全部前置（检查点、几何窗等）。
 
 | 字段 | 原上限 | 现上限 | 来源 |
 | --- | --- | --- | --- |
@@ -742,18 +836,57 @@ CLI 原有行为）。侧栏实测曝光因此真正传到 sweep —— `0` 只�
 | region | 8–256 | 8–512（仍须 8 的倍数）+ 内存 caption | — |
 | 远场补零 | 1–16 | 1–64（各自默认值不变） | — |
 | GS 相位网格 | 2–64 | 2–128 + 耗时 caption | — |
-| 留出探针 | min 1 | min 0（0 = 不做留出验证；见校验区） | — |
+| 验证集探针 | min 1 | min 0（0 = 不做验证集验证；见校验区） | — |
 | 探针 σ | 3.0–8.0 | 3.0–12.0（>6 rad 时 caption 提示可辨识性下降） | — |
 
 保留的硬约束：`w_eff > 0`（min 0.01，help 保留「只优化 -CV 会掏空目标框 实测环围能量→0.002」）；
 探针 σ ≥ 3.0；窗口边长必须是设备 `inc` 的整数倍；曝光 min 0（0 时大恒强制 warning）。
 
-### 8.3 离焦叠加（发送管线 T4 叠加层）
+### 8.2.1 远场尺寸换算（`link_design_assist.py`）
+
+「目标方边长」控件紧邻一个**「远场尺寸换算」popover**（`ShapingMethod.render_link_assist`）：
+操作员手上通常只有望远镜一侧的指标（1 km 处 10 cm 光斑），而这里要填的是诊断相机上的像素数。
+
+- **换算只有一份实现**：远场边长（cm / mm / m，按目标距离）↔ 诊断相机 µm / px 全部走
+  `ao_shaping.utils.wavefront.link_design`（issue #204 的单一事实源，`W_ccd = f_eff·θ`、
+  `f_eff = f_c·M_t`）；popover 给出 CCD 边长、分辨单元 N、零级 Airy 斑半径与当前读出窗能覆盖的
+  远场边长，反向「相机像素 → 远场」用同一个 `ccd_to_far`。
+- **「填入目标方边长」**：换算出的像素数经 pending-flush 排进 `target_side`（与「预算预设」同一条
+  路径），并夹到该方法的下界至当前读出窗边长（GS 下界 0 = 由照明瞳推导，MIL 下界 8）；物理边长
+  装不进读出窗时按钮给出 warning 并说明夹到多少，而不是静默截断。
+- **「光路参数」expander**：默认值即 issue #204 的锁定设计点（L = 1 km、f_c = 200 mm、M_t = 10、
+  λ = 1064 nm、出瞳 90 mm、像元 2.2 µm）；改动**只影响本助手的换算**，不写回侧栏光路、也不改
+  优化器参数，「恢复锁定参数」一键回到设计点。
+
+### 8.3 相位叠加：底相位 / 载波 / 离焦（三层可多选）
+
+三层都是**驱动层全局叠加**，且渲染在**同一个**侧栏区块
+「相位叠加（底相位 / 载波 / 离焦）」里，各自一个 checkbox —— 可多选，勾中的**全部相加**。
+
+| 层 | 驱动槽位 | 域 | 为什么在那一域 |
+| --- | --- | --- | --- |
+| 底相位 | `set_base_phase(gray)` | 灰度 | 它是「设备上已显示过的那张图」，按灰度原样叠加才与当初显示一致；送进 LUT 会改变它 |
+| 载波（倾斜） | `set_phase_overlay(rad)` | 弧度 | 光路里真实的相位，应该被 LUT 重映射 |
+| 离焦 | `set_phase_overlay(rad)` | 弧度 | 同上；菲涅尔粗调 + Zernike (2,0) 细调 |
+
+**单一漏斗**：三层由 `bench_settings.build_send_overlay` 汇成一份 `PhaseOverlay`，
+经 `_apply_slm_overlays` → `apply_overlays_to_handle` 推到句柄。因此任何走
+`create_phase_from_array` 的发送（一键下发 / CSV / 周期切换 / 整形结果 / 优化器自开
+句柄）都自动带上，不需要每个调用点各写一遍。
+
+> **2026-10-23 修的缺陷**：载波原先只作为 `blaze_period_px` 喂给整形优化器、由优化器
+> 自己在相位里加，于是侧栏「一次下发」的 PatternHelper 相位**从来没带上它**。
+> 现在载波是叠加层的一层。实验验证：平场 + 周期 128 载波，0 级位移
+> `(1218,964) → (1219,906)`，Δy = **−58 px**，与预测 `TILT_SHIFT_SCALE/128 = 57.8 px`
+> 一致；关掉后回到 964（可逆、不累积）。
+
+⚠️ **不重复施加**：载波叠加层在优化器打开句柄时就装到它的 SLM 上，所以整轮优化与最终
+相位口径一致；因此 GUI 给整形优化器传 `blaze_period_px = -1`，否则倾斜会被加两遍。
+**迁移学习是唯一例外**：它的载波在模型与相位内部（`ramp_matrix`），测量阶段会
+`set_phase_overlay(None)` 清掉这一层，下发接受相位时也只临时摘掉载波层（见 §8）。
 
 离焦不再是「整形完成后的手动微调」（旧版 `defocus_trim_fragment` 滑块，拖动即触发整页
-rerun、面板丢失），而是**驱动层全局叠加**：侧栏「离焦叠加 (发送叠加)」区一个主开关一开，
-`set_phase_overlay` 就承载该层，作用于其后**所有**发送路径（优化器 / 一键下发 / CSV / 周期
-切换都走 `create_phase_from_array`），与底相位同属 T4 发送管线叠加层、同机制。
+rerun、面板丢失），而是与上面两层同机制的全局叠加。
 
 **侧栏控件（`multi_slm_controller._render_defocus_overlay_block`，每台 SLM 一份）：**
 

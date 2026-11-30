@@ -44,14 +44,14 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ao_shaping.drivers.ccd.common import create_camera  # noqa: E402
-from ao_shaping.drivers.slm.santec import Santec  # noqa: E402
-from ao_shaping.tools.kernels.bench_kernels import (  # noqa: E402
+from ao_shaping.drivers.ccd.common import create_camera
+from ao_shaping.drivers.slm.santec import Santec
+from ao_shaping.tools.kernels.bench_kernels import (
     despike_frame,
     fresnel_panel,
     measure_spot,
 )
-from ao_shaping.tools.slm.panel.focus_probe import adapt_exposure  # noqa: E402
+from ao_shaping.tools.slm.panel.focus_probe import adapt_exposure
 
 PANEL = (1200, 1920)
 DEFAULT_OUT = ROOT / "data" / "debug" / "bench_settings" / "focus_probe"
@@ -147,10 +147,10 @@ def ladder(rig: Rig, repeats: int = 3) -> list[dict[str, float]]:
                 "in_box_frac": frac,
             }
         )
-        print(
+        logger.info(
             f"  ladder {ms:6.2f} ms  peak={peak:6.1f}  "
             f"counts/ms={peak / float(ms):7.1f}  fwhm={m.fwhm_px:6.1f}",
-            flush=True,
+
         )
     return rows
 
@@ -227,10 +227,10 @@ def main(argv: list[str] | None = None) -> int:
         with create_camera("daheng", 0, exposure_time_ms=0.2) as cam:
             rig = Rig(cam=cam, slm=slm)
             if not args.no_ladder:
-                print("exposure ladder on a flat phase:", flush=True)
+                logger.info("exposure ladder on a flat phase:")
                 payload["ladder"] = ladder(rig, int(args.repeats))
 
-            print("\nverification sweep (each point adapted to ~50% full scale):")
+            logger.info("\nverification sweep (each point adapted to ~50% full scale):")
             rows = [measure_focal(rig, f, int(args.frames)) for f in focals]
             rig.apply_flat()
 
@@ -276,18 +276,18 @@ def main(argv: list[str] | None = None) -> int:
     path = out / f"verify_{stamp}.json"
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print("\n  f (mm)     exp     peak   peak/ms    fwhm   E/ms      in_box  gain")
+    logger.info("\n  f (mm)     exp     peak   peak/ms    fwhm   E/ms      in_box  gain")
     for row in rows:
-        print(
+        logger.info(
             f"  {row['focal_mm'] if row['focal_mm'] else 'plain':>6}"
             f"{row['exposure_ms']:9.3f}{row['peak']:8.1f}{row['peak_per_ms']:9.1f}"
             f"{row['fwhm_px']:9.1f}{row['energy_per_ms']:10.0f}"
             f"{row['in_box_frac']:9.3f}"
             f"{row.get('peak_gain_vs_plain', 0.0):7.2f}"
         )
-    print(f"\nlinearity at the best non-plain point: {linearity}")
+    logger.info(f"\nlinearity at the best non-plain point: {linearity}")
     logger.info("wrote {}", path)
-    print(f"wrote {path}")
+    logger.info(f"wrote {path}")
     return 0
 
 

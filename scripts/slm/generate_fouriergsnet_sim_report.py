@@ -50,13 +50,13 @@ sys.path.insert(0, str(ROOT))
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
-from PIL import Image  # noqa: E402
+from PIL import Image
 # `scripts._common` lives in this package, so the REPO ROOT (not just `src`)
 # must be importable. A direct `python scripts/<name>.py` does not put it
 # there; pytest does, via `pythonpath = ["src", ".", "scripts"]` in pyproject.
@@ -70,10 +70,10 @@ from scripts._common import fmt_metric, markdown_table, savefig
 # ---------------------------------------------------------------------------
 try:
     sys.path.insert(0, str(ROOT / "scripts"))
-    from scripts.slm.generate_diff_shaping_report import _frames_to_gif  # noqa: E402
+    from scripts.slm.generate_diff_shaping_report import _frames_to_gif
 
     logger.debug("复用 scripts/generate_diff_shaping_report._frames_to_gif")
-except Exception as exc:  # noqa: BLE001 — fallback copy keeps the report self-contained
+except Exception as exc:  # fallback copy keeps the report self-contained
     logger.warning(
         "无法导入 generate_diff_shaping_report._frames_to_gif ({}), 使用内置副本", exc
     )
@@ -167,7 +167,7 @@ def _load_matrix_config(matrix_dir: Path) -> dict:
     if cfg_path.exists():
         try:
             cfg = _load_json(cfg_path)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
             logger.warning("顶层 config.json 解析失败: {}", exc)
     # env noise params live in per-cell config.json (not top-level); fall back
     # to the first available cell config. Also fill shared matrix keys
@@ -178,7 +178,7 @@ def _load_matrix_config(matrix_dir: Path) -> dict:
             continue
         try:
             cc = _load_json(d / "config.json")
-        except Exception:  # noqa: BLE001
+        except Exception:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
             continue
         if "env" not in cfg and "env" in cc:
             cfg["env"] = cc["env"]
@@ -197,7 +197,7 @@ def _discover_cells(matrix_dir: Path) -> list[dict]:
     if summary_path.exists():
         try:
             cells = list(_load_json(summary_path).get("cells", []))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
             logger.warning("summary.json 解析失败: {}", exc)
 
     seen = {c.get("scenario") for c in cells}
@@ -225,7 +225,7 @@ def _discover_cells(matrix_dir: Path) -> list[dict]:
                     "wall_time_s": final.get("wall_time_s"),
                 }
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
             logger.warning("扫描 cell {} 失败: {}", d.name, exc)
     return cells
 
@@ -430,7 +430,7 @@ def _render_scenario(cell: dict, matrix_dir: Path, fig_dir: Path, gif_dir: Path)
         _make_metrics_figure(cell_dir, scenario, fig_dir / f"{scenario}_metrics.png")
         lines.append(f"![{scenario}_metrics](figures/{scenario}_metrics.png)")
         lines.append("")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
         logger.warning("{} metrics 图失败: {}", scenario, exc)
 
     # frames montage (needs frames; missing -> degrade to static-only)
@@ -440,7 +440,7 @@ def _render_scenario(cell: dict, matrix_dir: Path, fig_dir: Path, gif_dir: Path)
         has_frames = True
         lines.append(f"![{scenario}_frames](figures/{scenario}_frames.png)")
         lines.append("")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
         logger.warning("{} 帧蒙太奇失败 (降级为仅静态图): {}", scenario, exc)
 
     # animated GIFs (only when frames exist)
@@ -452,7 +452,7 @@ def _render_scenario(cell: dict, matrix_dir: Path, fig_dir: Path, gif_dir: Path)
             lines.append("")
             lines.append(f"![{scenario}_far](gifs/{scenario}_far.gif)")
             lines.append("")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
             logger.warning("{} GIF 生成失败: {}", scenario, exc)
 
     # interpretation
@@ -460,7 +460,7 @@ def _render_scenario(cell: dict, matrix_dir: Path, fig_dir: Path, gif_dir: Path)
         df = pd.read_csv(cell_dir / "metrics.csv")
         lines.append(_scenario_interpretation(cell, df))
         lines.append("")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
         logger.warning("{} 解读文本失败: {}", scenario, exc)
 
     return "\n".join(lines)
@@ -625,7 +625,7 @@ $command_block
 | 模块 | 文件 | 职责 |
 |---|---|---|
 | 数字孪生环境 | `src/ao_shaping/drivers/sim/fouriergsnet_env.py` | 2f Fourier 光路的物理仿真: SLM 前焦面 → 透镜 (f=0.125 m) → CCD 后焦面; 含 CCD 泊松/读出噪声与标定噪声注入 |
-| 物理前向 | `fouriergsnet_optimize.py:prop` | 归一化傅里叶对 `fftshift(fft2(ifftshift(U),norm="ortho"))`, 0 级在画面中心 |
+| 物理预测 | `fouriergsnet_optimize.py:prop` | 归一化傅里叶对 `fftshift(fft2(ifftshift(U),norm="ortho"))`, 0 级在画面中心 |
 | 几何标定 | `SLMCCDCalibrator` (A) | 0 级质心 / K-尺度 / 旋转 / 光束位置 / workzone 取窗 |
 | LUT 标定 | `SLMLUTCalibrator` (B) | 灰度↔相位曲线 (本仿真用理想 2π, 256 点线性) |
 | 神经网络 | `FourierGSNetLite` (C) | GS 物理展开 + CNN 残差回归 (见 5.4) |
@@ -779,7 +779,7 @@ recorder.append({step, uniformity, encircled, inference_ms, ccd, phase})
 
 ### 5.6 slm-gsnet 无硬件仿真演示 (Freeform SPGD, `--cam-type sim`)
 
-本小节用 **`slm-gsnet`** 命令 (自由相位 per-pixel SPGD 方形整形, 见 README `slm-gsnet` 节)
+本小节用 **`slm-gsnet`** 命令 (全频随机相位 per-pixel SPGD 方形整形, 见 README `slm-gsnet` 节)
 在纯数值仿真下跑一次完整搜索, 展示 freeform 相位自由度如何把远场整形成方形。
 
 **运行命令** (无硬件, 无 DVI 挂起风险):
@@ -901,13 +901,13 @@ def cli(matrix_dir: str | None, output: str) -> None:
         scenario = cell["scenario"]
         try:
             sections.append(_render_scenario(cell, matrix_dir, fig_dir, gif_dir))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
             logger.warning("cell {} 报告段失败: {}", scenario, exc)
             sections.append(f"### {scenario}\n\n> ⚠️ 该 cell 报告段生成失败: {exc}\n")
 
     try:
         turb_section = _build_turbulence_impact(ok_cells, out_dir)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # 保留宽泛捕获: 本处契约是任何失败都不应向上抛出, 具体类型不可枚举
         logger.warning("湍流影响段失败: {}", exc)
         turb_section = ""
 

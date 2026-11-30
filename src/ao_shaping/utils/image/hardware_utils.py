@@ -5,6 +5,8 @@ re-exports these names for backward compatibility.
 
 Contains:
 - ``capture_amplitude``: CCD 远场采集 → float32 振幅。
+- ``capture_frame``: 平均帧采集 (可丢弃前置帧, 来自已退役的
+  ``utils/slm_phase.py``, issue #199 P3)。
 - ``call_with_timeout``: 硬件 SDK 调用 (可能挂起) 的看门狗超时。
 - Auto-exposure helpers (纯目标计算 + 相机应用)。
 - Frame recording (``frames/`` 目录 + PNG + JSONL 元数据)。
@@ -33,6 +35,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = [
     "capture_amplitude",
+    "capture_frame",
     "init_frame_recording",
     "save_frame_png",
     "record_frame",
@@ -78,6 +81,7 @@ def capture_amplitude(
                 (int(center[0]), int(center[1])),
                 (int(size[0]), int(size[1])),
             )
+        # policy: reset_window is optional per driver; without it the full frame is the window
         except Exception:  # pragma: no cover - driver may not support
             logger.debug("Camera does not support reset_window; using full frame")
 
@@ -89,6 +93,39 @@ def capture_amplitude(
     if amax > 0:
         amp = amp / amax
     return amp.astype(np.float32)
+
+
+def capture_frame(
+    camera: Any,
+    n_sample: int = 1,
+    skip_first: bool = True,
+    discard_count: int = 0,
+) -> np.ndarray:
+    """Capture a fresh averaged frame with optional discarded leading frames.
+
+    A thin wrapper over ``camera.get_numpy_image`` used by the SLM
+    calibration probes; ``skip_first``/``discard_count`` drop stale frames
+    that the sensor still holds from the previous display.
+
+    Args:
+        camera: An opened camera exposing ``get_numpy_image``.
+        n_sample: Frames to average (>= 1).
+        skip_first: Forwarded to ``get_numpy_image``; also forces one extra
+            discard when ``n_sample == 1``.
+        discard_count: Additional frames to grab and drop before capturing.
+
+    Returns:
+        The averaged frame array (dtype/shape from the driver).
+
+    Raises:
+        ValueError: If ``n_sample < 1``.
+    """
+    if n_sample < 1:
+        raise ValueError("n_sample must be at least 1")
+    discard = 1 if skip_first and n_sample == 1 else 0
+    for _ in range(discard + discard_count):
+        camera.get_numpy_image(n_sample=1)
+    return camera.get_numpy_image(n_sample=n_sample, skip_first=skip_first)
 
 
 # ---------------------------------------------------------------------------
@@ -131,6 +168,7 @@ def save_frame_png(frame: np.ndarray, path: Path, title: str) -> None:
         fig.tight_layout()
         fig.savefig(path, dpi=100)
         plt.close(fig)
+    # policy: plotting must never break an optimisation loop: a lost picture is cheaper than a lost run
     except Exception:  # pragma: no cover - plotting must never break the loop
         logger.warning("PNG 保存失败: {}", path.name)
 
@@ -400,7 +438,7 @@ def find_exposure_ms(
     # 热像素守卫: 某探针峰值 > ceiling 而下一探针峰值 < floor 在物理上不
     # 可能 (真实光束曝光更高只会更亮) —— 视为热像素帧, 剔除该探针。
     guarded_peaks: list[tuple[float, float]] = []  # (exposure, peak)
-    for i, (ms, peak) in enumerate(zip(probes, peaks)):
+    for i, (ms, peak) in enumerate(zip(probes, peaks, strict=True)):
         if peak > peak_ceiling and i + 1 < len(peaks) and peaks[i + 1] < peak_floor:
             logger.warning("探针 {:.3f}ms 峰值 {:.0f} 判为热像素, 已剔除", ms, peak)
             continue
@@ -624,7 +662,8 @@ def call_with_timeout(fn: Any, timeout_s: float, desc: str) -> Any:
     def _runner() -> None:
         try:
             result.append(fn())
-        except BaseException as exc:  # noqa: BLE001
+        # policy: BaseException is captured only to re-raise it in the calling thread after the timeout; swallowing it in the worker would hide the real failure
+        except BaseException as exc:
             error.append(exc)
 
     thread = threading.Thread(target=_runner, daemon=True)
@@ -677,6 +716,7 @@ def open_camera(
         except ImportError as e:
             logger.warning("Daheng相机不可用: {}", e)
             raise
+        # policy: construction boundary adds device context to the log, then propagates the failure unchanged
         except Exception as e:
             logger.error("Daheng相机初始化失败: {}", e)
             raise
@@ -694,6 +734,7 @@ def open_camera(
         except ImportError as e:
             logger.warning("MiiCam相机不可用: {}", e)
             raise
+        # policy: construction boundary adds device context to the log, then propagates the failure unchanged
         except Exception as e:
             logger.error("MiiCam相机初始化失败: {}", e)
             raise

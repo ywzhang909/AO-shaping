@@ -7,19 +7,24 @@
 - 摄像头设备 (在 Windows 上经 DirectShow)
 - 按时间戳命名的图像文件目录 (虚拟 CCD)
 
-注意: 曝光时间控制是仿真的 —— 它控制的是内部帧处理延迟, 而非真实硬件曝光。
+注意: 曝光时间控制是仿真的 —— 它控制的是内部帧处理延迟, 而非实测曝光。
 """
 
 from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from ao_shaping.drivers.ccd.base import AveragedFrame, BaseCamera, CameraError
 from ao_shaping.utils.io.file import logger
 from ao_shaping.utils.io.timestamp import TimestampParser
+
+#: Auto-exposure state reported by the file-backed cameras below: they have no
+#: exposure hardware to query, so the contract answer is a fresh copy of this.
+_UNSUPPORTED_AUTO_EXPOSURE = {"enabled": False, "mode": 0, "target": 0}
 
 
 class FFmpegCameraError(CameraError):
@@ -171,6 +176,9 @@ class FFmpegCamera(BaseCamera):
         self._frame_count = 0
         logger.info(f"Closed FFmpeg camera: {self.cam_id}")
 
+    def _device_open(self) -> bool:
+        return self._cap is not None and self._cap.isOpened()
+
     def reset_exposure_time(self, time_ms: float) -> float:
         """设置仿真的曝光时间。
 
@@ -184,9 +192,9 @@ class FFmpegCamera(BaseCamera):
             float: 所设定的曝光时间。
 
         异常:
-            AssertionError: 相机未初始化。
+            CameraError: 相机未初始化。
         """
-        assert self._cap is not None and self._cap.isOpened(), "camera not initialized"
+        self._ensure_open()
         self.exposure_time_ms = max(0.011, float(time_ms))
         logger.warning(
             f"[FFmpegCamera] Exposure time is SIMULATED only - adds {self.exposure_time_ms}ms "
@@ -211,9 +219,9 @@ class FFmpegCamera(BaseCamera):
             ((width, height), (center_x, center_y))。
 
         异常:
-            AssertionError: 相机未初始化。
+            CameraError: 相机未初始化。
         """
-        assert self._cap is not None and self._cap.isOpened(), "camera not initialized"
+        self._ensure_open()
         # FFmpeg 不支持 ROI —— 返回当前尺寸
         center_x = self.cam_width // 2
         center_y = self.cam_height // 2
@@ -234,11 +242,13 @@ class FFmpegCamera(BaseCamera):
             np.ndarray: 单帧为 uint8，多帧平均为 float32 原始灰度值。
 
         异常:
-            AssertionError: n_sample 不是正数, 或相机未初始化。
+            AssertionError: n_sample 不是正数。
+            CameraError: 相机未初始化。
             FFmpegCameraError: 采集帧失败。
         """
-        assert self._cap is not None and self._cap.isOpened(), "camera not initialized"
-        assert n_sample > 0, "Sample count must be > 0"
+        self._ensure_open()
+        if n_sample <= 0:
+            raise ValueError("Sample count must be > 0")
 
         import cv2
 
@@ -291,7 +301,7 @@ class FFmpegCamera(BaseCamera):
             if skip_count > 0:
                 self._cap.set(cv2.CAP_PROP_POS_FRAMES, skip_count)
 
-        return frames[0] if n_sample == 1 else AveragedFrame(avg_img, frames[0].dtype)
+        return frames[0] if n_sample == 1 else AveragedFrame(avg_img, frames[0].dtype, full_scale=self._full_scale(frames[0].dtype))
 
     def enable_auto_exposure(self, enable: bool = True, mode: int = 1) -> bool:
         """启用或关闭自动曝光。
@@ -330,11 +340,7 @@ class FFmpegCamera(BaseCamera):
         返回:
             dict: 始终指示禁用状态。
         """
-        return {
-            "enabled": False,
-            "mode": 0,
-            "target": 0,
-        }
+        return dict(_UNSUPPORTED_AUTO_EXPOSURE)
 
     def set_auto_exposure_range(
         self,
@@ -360,7 +366,7 @@ class FFmpegCamera(BaseCamera):
         return False
 
     @staticmethod
-    def get_cam_list() -> list:
+    def get_cam_list() -> list[Any]:
         """获取可用视频采集设备列表。
 
         注意: 这是尽力而为的列表。在 Windows 上, 它可能只能探测到 DirectShow
@@ -381,7 +387,8 @@ class FFmpegCamera(BaseCamera):
                     if cap is not None and cap.isOpened():
                         devices.append(i)
                         cap.release()
-                except Exception:
+                # policy: enumeration probes every index; a failed open means there is no device at that index
+                except Exception:  # 保留宽泛捕获: cv2.VideoCapture 的第三方异常类型不可枚举 (本机无 cv2, 无法确认 cv2.error)
                     pass
         else:
             # 尝试默认后端
@@ -391,7 +398,8 @@ class FFmpegCamera(BaseCamera):
                     if cap is not None and cap.isOpened():
                         devices.append(i)
                         cap.release()
-                except Exception:
+                # policy: enumeration probes every index; a failed open means there is no device at that index
+                except Exception:  # 同上: cv2.VideoCapture 枚举摄像头, 异常类型不可枚举
                     pass
 
         return devices
@@ -548,7 +556,7 @@ class ImageFolderCamera(BaseCamera):
                 return None
 
             return img
-        except Exception as e:
+        except Exception as e:  # 保留宽泛捕获: np.load + cv2.imread 组合, 各自的失败类型不可枚举
             logger.warning(f"Error reading {image_path}: {e}")
             return None
 
@@ -565,6 +573,11 @@ class ImageFolderCamera(BaseCamera):
         self.cam_height = 0
         logger.info(f"Closed ImageFolder camera: {self.cam_id}")
 
+    def _ensure_recording(self) -> None:
+        """图像序列/录制源尚未就绪 ⇒ 抛 :class:`CameraError` (同样不用 `assert`)。"""
+        if self._folder_path is None:
+            raise CameraError("camera not initialized")
+
     def reset_exposure_time(self, time_ms: float) -> float:
         """设置仿真的曝光时间 (读帧之间的延迟)。
 
@@ -578,9 +591,9 @@ class ImageFolderCamera(BaseCamera):
             float: 所设定的延迟时间。
 
         异常:
-            AssertionError: 相机未初始化。
+            CameraError: 相机未初始化。
         """
-        assert self._folder_path is not None, "camera not initialized"
+        self._ensure_recording()
         self.exposure_time_ms = max(0.0, float(time_ms))
         logger.warning(
             f"[ImageFolderCamera] Delay is SIMULATED only - adds {self.exposure_time_ms}ms "
@@ -605,9 +618,9 @@ class ImageFolderCamera(BaseCamera):
             ((width, height), (center_x, center_y))。
 
         异常:
-            AssertionError: 相机未初始化。
+            CameraError: 相机未初始化。
         """
-        assert self._folder_path is not None, "camera not initialized"
+        self._ensure_recording()
         center_x = self.cam_width // 2
         center_y = self.cam_height // 2
         return (self.cam_width, self.cam_height), (center_x, center_y)
@@ -627,11 +640,13 @@ class ImageFolderCamera(BaseCamera):
             np.ndarray: 采集到的图像, 为 uint8 数组。
 
         异常:
-            AssertionError: n_sample 不是正数, 或相机未初始化。
+            AssertionError: n_sample 不是正数。
+            CameraError: 相机未初始化。
             FFmpegCameraError: 读图失败。
         """
-        assert self._folder_path is not None, "camera not initialized"
-        assert n_sample > 0, "Sample count must be > 0"
+        self._ensure_recording()
+        if n_sample <= 0:
+            raise ValueError("Sample count must be > 0")
 
         # 按需跳过第一张图
         if skip_first:
@@ -710,11 +725,7 @@ class ImageFolderCamera(BaseCamera):
         返回:
             dict: 始终指示禁用状态。
         """
-        return {
-            "enabled": False,
-            "mode": 0,
-            "target": 0,
-        }
+        return dict(_UNSUPPORTED_AUTO_EXPOSURE)
 
     def set_auto_exposure_range(
         self,
@@ -740,7 +751,7 @@ class ImageFolderCamera(BaseCamera):
         return False
 
     @staticmethod
-    def get_cam_list() -> list:
+    def get_cam_list() -> list[Any]:
         """获取可用图像目录列表 (不适用)。
 
         返回:

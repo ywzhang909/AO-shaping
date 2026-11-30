@@ -91,6 +91,10 @@ HW_VOLTAGE_MIN = -20.0
 HW_VOLTAGE_MAX = 120.0
 SINGLE_CHANNELS = 50
 
+#: Backoff after a failed ADC read; only the error path needs pacing, the success
+#: path is paced by the DAQ sample window itself.
+_ADC_READ_RETRY_S = 0.005
+
 #: Selectors accepted by :func:`main` for `python -m` dispatch.
 
 # Global state for signal handler
@@ -146,13 +150,32 @@ def _adc_worker(
     t_start: float,
 ) -> None:
     """Background thread that continuously reads ADC and pushes (timestamp, value) into queue."""
+    read_errors = 0
     while not stop_event.is_set():
         try:
             mean_v = adc.read_mean()
             ts = time.time() - t_start
             result_queue.put((ts, mean_v))
-        except Exception:
-            pass
+        # policy: a worker thread that raises ends acquisition silently, so the failure is counted and the recorded series shows the gap
+        except Exception as exc:
+            # Never raise: killing this thread would end acquisition silently. The
+            # drain loop only counts what it received, so an unreported read failure
+            # leaves gaps in the recorded (timestamp, voltage) series with no trace.
+            read_errors += 1
+            if read_errors == 1 or read_errors % 100 == 0:
+                logger.warning(
+                    "ADC 读取失败 (第 {} 次): {} —— 该采样点未入队, 记录将出现缺口",
+                    read_errors,
+                    exc,
+                )
+            # A failed read returns instantly: measured 40,800 attempts in a 20 ms
+            # window, stealing CPU from the voltage loop while hammering a dead
+            # device. Success-path pacing is owned by the DAQ and is untouched.
+            stop_event.wait(_ADC_READ_RETRY_S)
+    if read_errors:
+        logger.warning(
+            "ADC 采集线程结束: 共 {} 次读取失败, 相应采样点未入队", read_errors
+        )
 
 
 def _resolve_port(ip: str, port: int | None) -> int:
@@ -265,6 +288,12 @@ def run(ctx: click.Context, params: AltVoltageRunnerParams) -> None:
     adc_queue: queue.Queue[tuple[float, float]] | None = None
     adc_data: list[dict[str, float]] = []
     adc_t_start = 0.0
+    # ADC 滚动统计 (min/max/sum): 显示端若每次都对全量 adc_data 求值,
+    # 长跑 (小时级, 采样率 kHz) 会退化成 O(n^2) 并随持续时间线性变慢。
+    adc_min = float("inf")
+    adc_max = float("-inf")
+    adc_sum = 0.0
+    adc_n = 0
 
     if params.adc_enabled:
         if not ADC_AVAILABLE:
@@ -282,6 +311,7 @@ def run(ctx: click.Context, params: AltVoltageRunnerParams) -> None:
                 adc.open()
                 click.echo("✅")
                 logger.info("ADC connected: {}/{} @ {} Hz", params.adc_device, params.adc_channel, params.adc_sample_rate)
+            # policy: ADC recording is optional -- the voltage sweep still runs when acquisition cannot be opened
             except Exception as e:
                 click.echo(f"❌ {e}")
                 logger.error("ADC connection failed: {}", e)
@@ -341,6 +371,12 @@ def run(ctx: click.Context, params: AltVoltageRunnerParams) -> None:
                             "adc_mean_V": adc_mean,
                         })
                         n_drained += 1
+                        if adc_mean < adc_min:
+                            adc_min = adc_mean
+                        if adc_mean > adc_max:
+                            adc_max = adc_mean
+                        adc_sum += adc_mean
+                        adc_n += 1
                     except queue.Empty:
                         break
                 if n_drained > 0:
@@ -361,10 +397,9 @@ def run(ctx: click.Context, params: AltVoltageRunnerParams) -> None:
 
             if adc_data:
                 latest = adc_data[-1]
-                vals = [d["adc_mean_V"] for d in adc_data]
                 click.echo(
                     f"  ADC: {latest['adc_mean_V']:.4f}V"
-                    f"  [min={min(vals):.4f}  max={max(vals):.4f}  avg={sum(vals)/len(vals):.4f}]"
+                    f"  [min={adc_min:.4f}  max={adc_max:.4f}  avg={adc_sum / adc_n:.4f}]"
                 )
             else:
                 click.echo("")
@@ -373,6 +408,7 @@ def run(ctx: click.Context, params: AltVoltageRunnerParams) -> None:
             cycle_count += 1
             time.sleep(half_period)
 
+    # policy: an interrupted alternation loop is reported to the operator and the log, then execution falls through to the safe-shutdown path
     except Exception as e:
         click.echo(f"\n❌ 运行异常: {e}")
         logger.exception("Alt voltage loop error")
@@ -396,7 +432,8 @@ def run(ctx: click.Context, params: AltVoltageRunnerParams) -> None:
                     writer.writerows(adc_data)
                 click.echo(f"📄 ADC 数据已保存: {csv_path}  ({len(adc_data)} 条记录)")
                 logger.info("ADC data saved: {} ({} records)", csv_path, len(adc_data))
-            except Exception as e:
+            # policy: writing the recorded series is a side output; the experiment has already run, so a failed export is reported rather than raised
+            except OSError as e:
                 logger.exception("Failed to save ADC data")
                 click.echo(f"⚠️ ADC 数据保存失败: {e}")
 
@@ -406,6 +443,7 @@ def run(ctx: click.Context, params: AltVoltageRunnerParams) -> None:
                 adc.close()
                 click.echo("  ✅ ADC 已关闭")
                 logger.info("ADC closed")
+            # policy: best-effort device close in teardown; the acquisition outcome is already logged
             except Exception as e:
                 logger.exception("ADC close error")
                 click.echo(f"  ⚠️ ADC 关闭失败: {e}")
@@ -426,6 +464,7 @@ def _safe_shutdown(ctrl: R50Controller, channels: list[int]) -> None:
             for ch in channels:
                 ctrl.set_channel_voltage(ch, 0.0)
         click.echo("  ✅ 已下发 0V 到所有通道")
+    # policy: a failed 0 V write during safe shutdown must reach the bench -- the channels may still be live
     except Exception as e:
         click.echo(f"  ⚠️  下发 0V 失败: {e}")
 
@@ -433,6 +472,7 @@ def _safe_shutdown(ctrl: R50Controller, channels: list[int]) -> None:
     try:
         ctrl.set_relay(False)
         click.echo("  ✅ 继电器已下电")
+    # policy: the operator has to know whether the relay is still energised; raising here would stop the remaining shutdown steps
     except Exception as e:
         click.echo(f"  ⚠️  继电器下电失败: {e}")
 
@@ -440,6 +480,7 @@ def _safe_shutdown(ctrl: R50Controller, channels: list[int]) -> None:
     try:
         ctrl.close()
         click.echo("  ✅ 连接已关闭")
+    # policy: closing the link after a failed run is best effort -- the instrument state has already been reported by the steps above
     except Exception as e:
         click.echo(f"  ⚠️  关闭连接失败: {e}")
 
@@ -592,6 +633,7 @@ async def _amain(
                 if remaining <= 0:
                     break
                 await asyncio.sleep(min(remaining, SLEEP_SLICE))
+    # policy: same as the alternation loop: report to operator and log, do not abandon the shutdown sequence
     except Exception as e:
         click.echo(f"\n❌ 运行异常: {e}")
         logger.exception("Full voltage loop error")

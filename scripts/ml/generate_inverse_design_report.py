@@ -27,18 +27,20 @@ Usage
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
+import math
 import sys
 from functools import partial
 from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")  # noqa: E402  (must precede pyplot)
+matplotlib.use("Agg")  # (must precede pyplot)
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import torch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -46,10 +48,10 @@ sys.path.insert(0, str(ROOT / "src"))
 # importable for a bare `python scripts/<name>.py`.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from ml.zernike import inverse_design as inv  # noqa: E402
-from ml.zernike.losses import LossConfig  # noqa: E402
-from scripts._common import fmt_signed  # noqa: E402
-from scripts._common.provenance import insert_header  # noqa: E402
+from ml.zernike import inverse_design as inv
+from ml.zernike.losses import LossConfig
+from scripts._common import fmt_signed
+from scripts._common.provenance import insert_header
 
 #: Bound to ``missing="MISSING"`` so this report keeps its own absence token. A
 #: ``def _fmt`` copy of ``fmt_signed`` is banned by
@@ -59,7 +61,7 @@ _fmt = partial(fmt_signed, missing="MISSING")
 
 OUT_DIR = ROOT / "report" / "loss_defects"
 FIG_DIR = OUT_DIR / "figures"
-REPORT_KEY = "report/loss_defects/inverse_design_report.md"
+REPORT_KEY = "report/loss_defects/inverse_design_report/inverse_design_report.md"
 
 SIZE_FRAC, ASPECT = 0.375, 4.0 / 3.0
 
@@ -174,7 +176,7 @@ def figure_forward(index, path: Path, checkpoint: Path | None = None) -> dict:
     axes[3].grid(alpha=0.3)
 
     fig.suptitle(
-        "正向模型：pred vs true —— 模型能否预测一次真实测量"
+        "物理预测模型：pred vs true —— 模型能否预测一次真实测量"
         + (
             f"（已训练 n_max={blob['n_max']}, pad={blob['far_field_padding']}）"
             if trained
@@ -297,7 +299,7 @@ def figure_phases(path: Path) -> dict:
         ax.set_xticks([])
         ax.set_yticks([])
         fig.colorbar(im, ax=ax, fraction=0.046)
-    fig.suptitle("瞳孔相位分布（弧度，mod 2π 显示仅为观看）", fontsize=13, y=1.03)
+    fig.suptitle("瞳面相位分布（弧度，mod 2π 显示仅为观看）", fontsize=13, y=1.03)
     fig.tight_layout()
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
@@ -367,21 +369,21 @@ GLOSSARY = """
 
 | 术语 | 英文 / 符号 | 含义 |
 |---|---|---|
-| 正向模型 | forward model | 给定**实测**的瞳孔相位，预测相机拍到的远场。`ZernikeAmpModel.forward(phase_cos, phase_sin)` |
-| 逆向整形 | inverse design / shaping | 给定**想要的**远场目标，反解出一块瞳孔相位。对应 `correction_far_field()` |
+| 物理预测模型 | forward model | 给定**实测**的瞳面相位，预测相机拍到的远场。`ZernikeAmpModel.forward(phase_cos, phase_sin)` |
+| 逆向整形 | inverse design / shaping | 给定**想要的**远场目标，反解出一块瞳面相位。对应 `correction_far_field()` |
 | pred | prediction | 模型给出的图 |
 | true | ground truth | 独立来源的参照图：正向用 CCD 实测帧，逆向用独立仿真 |
-| 瞳孔相位 | pupil phase | SLM 上逐像素施加的相位 `φ(x,y)`，单位弧度（rad） |
+| 瞳面相位 | pupil phase | SLM 上逐像素施加的相位 `φ(x,y)`，单位弧度（rad） |
 | 相位矢量 | phasor | `exp(i·φ)` 的复数表示，拆成 `phase_cos`/`phase_sin` 两张实数图 |
-| 远场 | far field | 2f 傅里叶透镜后焦面上的光强分布，`I ∝ |FFT(pupil·exp(iφ))|²` |
-| GS | Gerchberg–Saxton | 一种**开环**迭代算法：在瞳孔面与远场面之间反复来回投影，快速得到一个近似解 |
-| Zernike 系数 | Zernike coefficients | 用 135 个正交基（n_max=15）把瞳孔相位展开成一串系数 |
+| 远场 | far field | 2f 傅里叶透镜后焦面上的光强分布，`I ∝ \\|FFT(pupil·exp(iφ))\\|²` |
+| GS | Gerchberg–Saxton | 一种**开环**迭代算法：在瞳面面与远场面之间反复来回投影，快速得到一个近似解 |
+| Zernike 系数 | Zernike coefficients | 用 135 个正交基（n_max=15）把瞳面相位展开成一串系数 |
 | 梯度精修 | gradient refinement | 以上一步的结果为起点，用 AdamW 再优化若干步 |
 | shape_sum | — | 本项目的评价指标，等于 `pib_term + uniformity_term`，越高越好 |
 | PIB | power in bucket | 目标框内的能量占比 |
-| 均匀性 | uniformity | 目标框内光强是否平整，越接近 1 越均匀 |
+| 均匀度 | uniformity | 目标框内光强是否平整，越接近 1 越均匀 |
 | 目标框 | ROI (region of interest) | 评价用的方形区域，大小由 `SIZE_FRAC × ASPECT` 决定 |
-| 平场 | flat phase | 瞳孔相位全零，即不做任何矫正的基准 |
+| 平场 | flat phase | 瞳面相位全零，即不做任何矫正的基准 |
 | R² | coefficient of determination | 预测与实测的吻合度，1 为完美，0 等于"只猜均值" |
 | Spearman | Spearman rank correlation | 只看**排名**的相关性；本项目用它是因为少量样本下 Pearson 会被极端点主导 |
 | 独立仿真 | independent simulator | `SimPibSystem`，一套与模型完全无关的 numpy 傅里叶光路 |
@@ -492,7 +494,7 @@ def _taxonomy_rows() -> list[str]:
         "peak_penalty": "峰值强度惩罚",
         "ssim_loss": "SSIM Loss",
         "energy_conservation": "总能量守恒",
-        "phase_smoothness": "相位平滑 `||∇φ||₁`（实现于 `losses.py`）",
+        "phase_smoothness": "相位平滑 `\\|\\|∇φ\\|\\|₁`（实现于 `losses.py`）",
         "phase_modulation_depth": "相位调制深度（峰谷）",
     }
     out = ["| 候选 loss | 相对判别力 | 退化安全 | 与现有项最大 │ρ│ | 是否有独立信息 |",
@@ -507,11 +509,11 @@ def _taxonomy_rows() -> list[str]:
         r = v[name]
         if not r.get("screenable_here", True):
             out.append(
-                f"| {labels[name]} | — | — | — | **本台架无法筛选**（见下） |"
+                f"| {labels[name]} | — | — | — | **本实验系统无法筛选**（见下） |"
             )
             continue
         rho = r["max_abs_spearman_vs_incumbent"]
-        rho_s = "—" if rho != rho else f"{rho:.2f}"
+        rho_s = "—" if math.isnan(rho) else f"{rho:.2f}"
         # "Independent information" = it moves beyond what the incumbent set already
         # captures on at least one corruption. `covers` empty means it does not.
         indep = "**有**（" + "、".join(r["covers"]) + "）" if r["covers"] else "无"
@@ -552,14 +554,14 @@ def build_report(stats: dict, figures_ok: bool) -> str:
     TAXONOMY_ROWS = _taxonomy_rows()
     CROSSTALK_ROWS = _removed_note(
         "串扰增强实验（`scripts/crosstalk_augmentation_train.py`）",
-        "实验作废：该台架当时**不可复现**（两次相同调用 R² 差 0.006、拟合系数差 0.065），"
-        "且一次并行 `git stash` 移走了 `SimPibSystem._pupil_field` seam，使每一臂静默变成空操作。"
+        "实验作废：该实验系统当时**不可复现**（两次相同调用 R² 差 0.006、拟合系数差 0.065），"
+        "且一次并行 `git stash` 移走了 `SimPibSystem._pupil_field` seam，使每一个变体静默变成空操作。"
         "真实结果未知，需要重做。",
     )
     INVERSE_TRANSFER_ROWS = _removed_note(
         "串扰模型的逆向转移检验（`scripts/inverse_crosstalk_check.py`）",
         "随上一条一并作废（同一生成器，故 `D2+xt2.0` 与 `D2+same` 配置等价）。"
-        "**但第 8 节的结论不受影响**：那三次解离来自各自独立的脚本，不在这个非确定性台架上。",
+        "**但第 8 节的结论不受影响**：那三次解离来自各自独立的脚本，不在这个非确定性实验系统上。",
     )
     PHASE_SMOOTH_ROWS = _removed_note(
         "`losses.phase_smoothness_penalty`（相位 TV + 2π 峰谷铰链）与 `LossConfig.w_phase_smooth`",
@@ -579,7 +581,7 @@ def build_report(stats: dict, figures_ok: bool) -> str:
         "",
         "## 1. 一句话结论",
         "",
-        "正向模型**可以**预测实测帧；逆向整形**可以**把远场整成方形。"
+        "物理预测模型**可以**预测实测帧；逆向整形**可以**把远场整成方形。"
         "但两件事都要用**独立来源**验证——用模型自己给自己打分是不成立的，"
         "这一点有实测证据（见 §5）。",
         "",
@@ -595,7 +597,7 @@ def build_report(stats: dict, figures_ok: bool) -> str:
     if figures_ok:
         lines += _inverse_figures(invst)
     lines += [
-        "## 4. 瞳孔相位",
+        "## 4. 瞳面相位",
         "",
     ]
     if figures_ok:
@@ -616,7 +618,7 @@ def _forward_figures(fwd: dict):
             "",
             f"- R² = **{fwd['r2']:+.4f}**，相关系数 = **{fwd['corr']:+.4f}**",
             f"- 目标框内 PIB：实测 **{fwd['pib_true']:.4f}** / 预测 **{fwd['pib_pred']:.4f}**",
-            f"- 目标框内均匀性：实测 **{fwd['uni_true']:.4f}** / 预测 **{fwd['uni_pred']:.4f}**",
+            f"- 目标框内均匀度：实测 **{fwd['uni_true']:.4f}** / 预测 **{fwd['uni_pred']:.4f}**",
             "",
             "**怎么看这张图**：①②应当肉眼难分，③残差应接近 0（以蓝白为主），"
             "④两条曲线应基本重合。R² 是定量版本。",
@@ -647,9 +649,9 @@ def _inverse_figures(invst: dict):
 
 
 def _phase_figures(ph: dict):
-    """§4 瞳孔相位图表块（figures_ok 时插入）。"""
+    """§4 瞳面相位图表块（figures_ok 时插入）。"""
     return [
-            "![瞳孔相位](figures/phases.png)",
+            "![瞳面相位](figures/phases.png)",
             "",
             f"GS 相位在独立仿真上 shape_sum = **{ph['gs_score']:.4f}**；"
             f"再做 60 步 Zernike 梯度精修后 = **{ph['refined_score']:.4f}**。",
@@ -711,8 +713,8 @@ def _tail_section_5():
         "2. **GS 单独用常常不比平场好。** `GS − 平场` 在 90/90 次里都是负的"
         "（−0.0025…−0.0364）。真正的收益来自 **GS + 精修**：GS 给出正确的盆地，梯度把它走完。",
         "",
-        "自由相位参数化下结论**不一致**：精修反而在 9/9 个 ROI 里都**破坏** GS 解（−0.2779）。"
-        "原因是自由相位有 576 个自由度，而模型只表达 135 个 Zernike 模式——"
+        "全频随机相位参数化下结论**不一致**：精修反而在 9/9 个 ROI 里都**破坏** GS 解（−0.2779）。"
+        "原因是全频随机相位有 576 个自由度，而模型只表达 135 个 Zernike 模式——"
         "精修在一个目标函数看不见的方向上走了。这与 §9 的正向结论是同一件事。",
         "",
         "---",
@@ -725,7 +727,7 @@ def _tail_section_5():
 def _tail_section_6(search_rows, combined_rows):
     """§6 小节。"""
     return [
-        "## 6. 正向模型的改进尝试：逐项贡献",
+        "## 6. 物理预测模型的改进尝试：逐项贡献",
         "",
         "![各 arm 对 R² 的贡献](figures/forward_search_summary.png)",
         "",
@@ -746,7 +748,7 @@ def _tail_section_6(search_rows, combined_rows):
         "| physics + attention | −0.0137，0/3 | 参数 ×45 无收益，第三次被否 |",
         "| U-Net 单独 | +0.0168 ± 0.0221 | 标准误比均值还大，且**过度平滑**（见下） |",
         "| 相位 π 翻转 | +0.0000，逐位相同 | **物理上必然无效**：加 π 使相量取负，"
-        "而 `|FFT(−E)| = |FFT(E)|`，强度目标完全不变 |",
+        "而 `\\|FFT(−E)\\| = \\|FFT(E)\\|`，强度目标完全不变 |",
         "| 相位噪声 / 平移 / 合成强相位 | 全在噪声内或为负 | "
         "验证/训练误差比 1.08，没有泛化间隙可压 |",
         "",
@@ -837,9 +839,9 @@ def _tail_section_9():
     return [
         "## 9. 尚未验证的边界",
         "",
-        "* 以上全部是**仿真**结论，不是台架实测结论。",
-        "* 只覆盖了 Zernike（135 自由度）与自由相位 `phase-grid=24`（576 自由度）两种参数化；"
-        "未试原生全分辨率自由相位（4096 自由度）。",
+        "* 以上全部是**仿真**结论，不是实验系统实测结论。",
+        "* 只覆盖了 Zernike（135 自由度）与全频随机相位 `phase-grid=24`（576 自由度）两种参数化；"
+        "未试原生全分辨率全频随机相位（4096 自由度）。",
         "* ROI 几何扫描用的是 `SIZE_FRAC × ASPECT` 的 3×3 组合，中间没有更密的采样。",
         "* 跨目标的分组比较**做不了**：每个 seed 的验证划分只覆盖 1–2 个优化目标，"
         "只有 `rmse_out` 出现在 2 个以上的 seed 里。要做这件事需要 10 折分组交叉验证。",
@@ -873,7 +875,7 @@ def _tail_section_10(taxonomy_rows):
         "`image_mode='abs255'` 加上模型的 `normalization='peak'` 已经把总量除掉了，"
         "这个「光路损耗告警」几乎没有可告警的东西。",
         "* **physics-informed 已经存在**，就是 `slm_model_in_loop` 本身：它每轮重新拟合"
-        "正向模型的像差，也就是清单里「定期重新标定 F_err」那一条，已经按轮做了。",
+        "物理预测模型的像差，也就是清单里「定期重新标定 F_err」那一条，已经按轮做了。",
         "* **冷启动配方（physics-informed + MSE）已经被否**：合成强相位增强 "
         "C4 +strong 25% 实测 **−0.0211，0/3 配对**。原因见下。",
         "* **峰值惩罚退化不安全**：空 ROI 天然没有热像素，所以它可以靠把光打空取胜。",
@@ -900,13 +902,13 @@ def _tail_section_10(taxonomy_rows):
         "以及像差本身的大幅偏离。但仿真器里没有任何一项的模型，"
         "所以这三者都只能作为**训练数据的生成器**引入，不能靠仿真自己长出来。",
         "",
-        "### 两个我自己的台架错误（都曾伪造出读数）",
+        "### 两个我自己的实验系统错误（都曾伪造出读数）",
         "",
         "* **用「真值处的取值」做归一化**：清单里每一项都是 anchored 的，真值处取值按"
         "构造为 0，于是所有比值都是 `inf`。改为「该项自身动态范围」才可比。",
         "* **在扰动扫描上给相位域项打分**：它们按构造与输入无关，于是必然得到 "
-        "`判别力=0 / 不安全`。这是台架的伪影不是结论，现在显式标为"
-        "**本台架无法筛选**，必须配训练实验。",
+        "`判别力=0 / 不安全`。这是实验系统的伪影不是结论，现在显式标为"
+        "**本实验系统无法筛选**，必须配训练实验。",
         "",
     ]
 
@@ -942,7 +944,7 @@ def _tail_section_11(phase_smooth_rows):
         "**仿真器的相位响应是理想的**——没有串扰、没有填充因子、没有效率耦合。"
         "所以可实现性惩罚在这里**只可能损失精度，不可能赚回任何东西**，"
         "因为不存在一个会向它收费的串扰模型。",
-        "换句话说：**PV 23 rad 在真实台架上是否真的损失效率，这是一个本仓无法回答的硬件问题。**"
+        "换句话说：**PV 23 rad 在真实实验系统上是否真的损失效率，这是一个本仓无法回答的硬件问题。**"
         "在有人实测之前，`w_phase_smooth` 保持 0。本报告能给出的只是："
         "模型确实在命令一个面板撑不住的相位，以及用仿真无法判断这件事的代价。",
         "",
@@ -973,10 +975,10 @@ def _tail_section_12(crosstalk_rows, inverse_transfer_rows):
 def _tail_section_13():
     """§13 小节。"""
     return [
-        "## 13. 保留下来的一条方法学发现：这套训练台架此前**不可复现**",
+        "## 13. 保留下来的一条方法学发现：这套训练实验系统此前**不可复现**",
         "",
         "串扰实验作废的直接原因，是一条本来应该让整个实验从头就作废的发现。"
-        "把同一臂、同一 seed、同样的代码**跑两遍**，结果不一样：",
+        "把同一个变体、同一 seed、同样的代码**跑两遍**，结果不一样：",
         "",
         "| | val R² |",
         "|---|---|",
@@ -985,7 +987,7 @@ def _tail_section_13():
         "",
         "拟合系数的最大差达到 **0.065**。原因：cudnn.deterministic 默认 False，"
         "卷积反向使用非确定性原子操作。**这个幅度与本仓要测的效应同量级**，"
-        "而且因为噪声在各臂之间独立，配对差里它不会抵消、只会累积——"
+        "而且因为噪声在各变体之间独立，配对差里它不会抵消、只会累积——"
         "**所以本报告所有配对标准误都是真实波动的下界。**",
         "",
         "### 修法（已验证，保留备查）",
@@ -1006,11 +1008,11 @@ def _tail_section_13():
         "",
         "### 一个可复用的教训",
         "",
-        "**退化守卫是唯一抓住它的东西。** 当时脚本里有一条断言：实验臂的目标"
-        "与对照臂的平均绝对差必须 > 1e-4。第一次运行是 0.0105（注入生效），"
+        "**退化守卫是唯一抓住它的东西。** 当时脚本里有一条断言：实验变体的目标"
+        "与对照变体的平均绝对差必须 > 1e-4。第一次运行是 0.0105（注入生效），"
         "第二次掉到**恰好 0.0**——一次并行的 git stash 移走了工作区里引入"
         "_pupil_field 的改动，于是子类覆盖了一个基类根本不调用的方法，"
-        "**每一臂静默变成空操作**。这与本仓更早那次「所有配置都给出全零指标、"
+        "**每一个变体静默变成空操作**。这与本仓更早那次「所有配置都给出全零指标、"
         "而结果看起来完全自洽」的评测器 bug 是同一类失败。",
         "",
         "---",
@@ -1073,12 +1075,12 @@ def main() -> int:
         )
         stats["phase"] = figure_phases(FIG_DIR / "phases.png")
         figure_roi_sweep(FIG_DIR / "roi_sweep.png")
-        print(f"figures written to {FIG_DIR}")
+        logger.info(f"figures written to {FIG_DIR}")
 
     report = build_report(stats, figures_ok)
     out = OUT_DIR / "inverse_design_report.md"
     out.write_text(report, encoding="utf-8")
-    print(f"wrote {out}")
+    logger.info(f"wrote {out}")
 
     (OUT_DIR / "inverse_design_report_stats.json").write_text(
         json.dumps(stats, indent=2, ensure_ascii=False), encoding="utf-8"

@@ -4,7 +4,6 @@ import os
 from typing import cast
 
 import click
-from pathlib import Path
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -15,16 +14,23 @@ from ao_shaping.optimizer.wf.rms import optimizer_rms_dm
 from ao_shaping.optimizer.wfless.pib import optimize_pib
 from ao_shaping.utils.io.cli_helpers import (
     setup_coredumpy,
-    get_date_dir_name,
     get_debug_mode,
 )
 from ao_shaping.drivers.dm._registry import resolve_dm
 from ao_shaping.runners.runner_common import (
+    load_init_v,
+    save_best_voltages,
+    truncate_to_int,
     PipelineDeviceParams,
     PipelineRunParams,
     WfsParams,
 )
 from ao_shaping.utils.cli.params import with_params
+from ao_shaping.utils.cli.exposure import exposure_ms_legacy, resolve_exposure
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_IMAGE,
+    RECORD_VOLTAGES,
+)
 
 
 @click.command()
@@ -43,11 +49,14 @@ def run(
 
     dm = resolve_dm(device.dm_type)
 
-    if run.load_file:
-        last_v = np.loadtxt(run.load_file)
-        init_v = last_v.tolist()
-    else:
-        init_v = []
+# CLI token -> the legacy float the optimizer has always taken ('auto' == 0).
+    exposure_time_ms = exposure_ms_legacy(
+        resolve_exposure(
+            device.exposure_time_ms, param_hint="--exposure-time-ms"
+        )
+    )
+
+    init_v = load_init_v(run.load_file)
 
     try:
         dm.open()
@@ -82,7 +91,7 @@ def run(
         ccd_records = optimize_pib(
             cam_id=cast(int, device.cam_id),
             center="mass",
-            exposure_time_ms=device.exposure_time_ms,
+            exposure_time_ms=exposure_time_ms,
             cam_size=device.cam_size,
             dm_unit_mask=dm_available,
             target_max_brightness=0,
@@ -92,24 +101,16 @@ def run(
             shrink_iter=20,
             shrink_ratio=0.8,
             r_bucket=int(os.environ.get("IDEAL_SPOT_RADIUS", 6)),
-            init_v=min_iter["_v"],
+            init_v=min_iter[RECORD_VOLTAGES],
             show=False,
             dm=dm,
         )
 
         max_pid_iter, (max_epoch, max_pib) = ccd_records.get_best_iter()
-        last_V = max_pid_iter["_v"]
+        last_V = max_pid_iter[RECORD_VOLTAGES]
 
-        save_dir = Path(run.dir) / "flatten_voltages" / get_date_dir_name()
-
-        def np_array_to_int(arr):
-            return arr.astype(int)
-
-        wf_records.save_best(
-            saved_dir=save_dir, target="_v", process_fn=np_array_to_int, fmt="%d"
-        )
-        ccd_records.save_best(
-            saved_dir=save_dir, target="_v", process_fn=np_array_to_int, fmt="%d"
+        save_best_voltages(
+            [wf_records, ccd_records], run.dir, process_fn=truncate_to_int
         )
 
         if debug:
@@ -124,8 +125,8 @@ def run(
             )
             axim = plot_funcs["wavefront"](min_wf, ax[1, 1], "Best WF")
             plt.colorbar(axim, ax=ax[1, 1], orientation="vertical")
-            plot_funcs["img"](ccd_records.first["_img"], ax[0, 2], "Init CCD")
-            axim2 = plot_funcs["img"](max_pid_iter["_img"], ax[1, 2], "Best CCD")
+            plot_funcs["img"](ccd_records.first[RECORD_IMAGE], ax[0, 2], "Init CCD")
+            axim2 = plot_funcs["img"](max_pid_iter[RECORD_IMAGE], ax[1, 2], "Best CCD")
             plt.colorbar(
                 axim2, ax=ax[1, 2], fraction=0.046, pad=0.04, orientation="vertical"
             )
@@ -159,7 +160,7 @@ def run(
                         "wfs_res": wfs_params.wfs_res,
                         "pupil_diameter": wfs_params.pupil_diameter,
                         "cam_id": device.cam_id,
-                        "exposure_time_ms": device.exposure_time_ms,
+                        "exposure_time_ms": exposure_time_ms,
                         "cam_size": device.cam_size,
                         "rms_threshold": run.rms_threshold,
                         "debug": debug,

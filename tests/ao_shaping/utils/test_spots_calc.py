@@ -1,9 +1,6 @@
-import os
-import sys
-import time
-
 import numpy as np
 import pytest
+from pathlib import Path
 
 from scipy.ndimage import center_of_mass
 
@@ -17,7 +14,7 @@ except ImportError as exc:
     CUPY_UNAVAILABLE_REASON = (
         f"CuPy is not installed in the active Python environment ({exc})"
     )
-except Exception as exc:
+except (ImportError, RuntimeError) as exc:
     cp = None
     CUPY_AVAILABLE = False
     CUPY_UNAVAILABLE_REASON = (
@@ -51,8 +48,6 @@ from ao_shaping.utils.image.spots_calc import (
 
 if CUPY_AVAILABLE:
     from ao_shaping.utils.image.spots_calc import (
-        calculate_sharpness_cupy,
-        crop_cupy,
         center_of_mass_cupy,
         center_of_brightness_cupy,
     )
@@ -119,16 +114,13 @@ class TestCenterOfMassNumba:
         cx, cy = center_of_mass_numba(intensity, xv, yv)
         assert cx == 2.0
         assert cy == 2.0
-        try:
-            if CUPY_AVAILABLE:
-                intensity_cp = cp.asarray(intensity)
-                xv_cp = cp.asarray(xv)
-                yv_cp = cp.asarray(yv)
-                cx_cp, cy_cp = center_of_mass_cupy(intensity_cp, xv_cp, yv_cp)
-                assert cx_cp == 2.0
-                assert cy_cp == 2.0
-        except Exception:
-            pass  # Skip if cupy not working
+        if not CUPY_AVAILABLE:
+            pytest.skip(CUPY_UNAVAILABLE_REASON)
+        cx_cp, cy_cp = center_of_mass_cupy(
+            cp.asarray(intensity), cp.asarray(xv), cp.asarray(yv)
+        )
+        assert cx_cp == 2.0
+        assert cy_cp == 2.0
 
     def test_center_of_mass_numba_shifted(self):
         intensity = np.zeros((5, 5))
@@ -137,16 +129,13 @@ class TestCenterOfMassNumba:
         cx, cy = center_of_mass_numba(intensity, xv, yv)
         assert cx == 3.0
         assert cy == 1.0
-        try:
-            if CUPY_AVAILABLE:
-                intensity_cp = cp.asarray(intensity)
-                xv_cp = cp.asarray(xv)
-                yv_cp = cp.asarray(yv)
-                cx_cp, cy_cp = center_of_mass_cupy(intensity_cp, xv_cp, yv_cp)
-                assert cx_cp == 3.0
-                assert cy_cp == 1.0
-        except Exception:
-            pass
+        if not CUPY_AVAILABLE:
+            pytest.skip(CUPY_UNAVAILABLE_REASON)
+        cx_cp, cy_cp = center_of_mass_cupy(
+            cp.asarray(intensity), cp.asarray(xv), cp.asarray(yv)
+        )
+        assert cx_cp == 3.0
+        assert cy_cp == 1.0
 
     def test_center_of_mass_numba_moment_2(self):
         intensity = np.ones((3, 3))
@@ -154,16 +143,13 @@ class TestCenterOfMassNumba:
         cx, cy = center_of_mass_numba(intensity, xv, yv, moment=2)
         assert cx == 1.0
         assert cy == 1.0
-        try:
-            if CUPY_AVAILABLE:
-                intensity_cp = cp.asarray(intensity)
-                xv_cp = cp.asarray(xv)
-                yv_cp = cp.asarray(yv)
-                cx_cp, cy_cp = center_of_mass_cupy(intensity_cp, xv_cp, yv_cp, moment=2)
-                assert cx_cp == 1.0
-                assert cy_cp == 1.0
-        except Exception:
-            pass
+        if not CUPY_AVAILABLE:
+            pytest.skip(CUPY_UNAVAILABLE_REASON)
+        cx_cp, cy_cp = center_of_mass_cupy(
+            cp.asarray(intensity), cp.asarray(xv), cp.asarray(yv), moment=2
+        )
+        assert cx_cp == 1.0
+        assert cy_cp == 1.0
 
 
 class TestCenterOfBrightnessNumba:
@@ -173,14 +159,11 @@ class TestCenterOfBrightnessNumba:
         cx, cy = center_of_brightness_numba(img)
         assert cx == 3
         assert cy == 2
-        try:
-            if CUPY_AVAILABLE:
-                img_cp = cp.asarray(img)
-                cx_cp, cy_cp = center_of_brightness_cupy(img_cp)
-                assert cx_cp == 3
-                assert cy_cp == 2
-        except Exception:
-            pass
+        if not CUPY_AVAILABLE:
+            pytest.skip(CUPY_UNAVAILABLE_REASON)
+        cx_cp, cy_cp = center_of_brightness_cupy(cp.asarray(img))
+        assert cx_cp == 3
+        assert cy_cp == 2
 
 
 class TestDiffractionLimit:
@@ -632,169 +615,68 @@ class TestDisp:
         # If no exception, test passes
 
 
-class TestPerformance:
-    def test_performance_comparison(self):
-        # Generate test data
-        img = np.random.rand(100, 100).astype(np.float32)
-        xv, yv = np.meshgrid(np.arange(100), np.arange(100))
+class TestBackendBenchmark:
+    """The NumPy/Numba/CuPy kernel benchmark, exercised without writing a report.
 
-        results = {}
-        cupy_reasons = {}
+    Report generation lives in ``scripts/generate_backend_kernels_report.py``;
+    these tests keep its computation honest so the tracked artifact cannot rot
+    silently, while touching no file -- ``run_pytest.sh`` mounts the checkout
+    read-only. The removed predecessor wrote into ``report/`` from inside a test
+    and failed deterministically with ``OSError [Errno 30]`` (issue #162), while
+    asserting nothing.
+    """
 
-        # Test calculate_sharpness
-        def time_func(func, *args, n=100):
-            times = []
-            for _ in range(n):
-                start = time.perf_counter()
-                func(*args)
-                end = time.perf_counter()
-                times.append(end - start)
-            return np.mean(times)
+    @staticmethod
+    def _module():
+        from scripts import generate_backend_kernels_report as module
 
-        # Numpy version
-        calculate_sharpness(img)  # warmup
-        results['calculate_sharpness_numpy'] = time_func(calculate_sharpness, img)
+        return module
 
-        # Numba version
-        calculate_sharpness_numba(img)  # warmup
-        results['calculate_sharpness_numba'] = time_func(calculate_sharpness_numba, img)
+    def test_every_row_is_measurable(self) -> None:
+        module = self._module()
+        results, _reasons = module.run_benchmark()
 
-        # Cupy version
-        try:
-            if CUPY_AVAILABLE:
-                img_cp = cp.asarray(img)
-                results['calculate_sharpness_cupy'] = time_func(calculate_sharpness_cupy, img_cp)
-            else:
-                results['calculate_sharpness_cupy'] = 'N/A'
-                cupy_reasons['calculate_sharpness'] = CUPY_UNAVAILABLE_REASON
-        except Exception as exc:
-            results['calculate_sharpness_cupy'] = 'N/A'
-            cupy_reasons['calculate_sharpness'] = f"{type(exc).__name__}: {exc}"
-
-        # Test crop
-        crop(img, 10)  # warmup
-        results['crop_numpy'] = time_func(crop, img, 10)
-
-        crop_numba(img, 10)  # warmup
-        results['crop_numba'] = time_func(crop_numba, img, 10)
-
-        try:
-            if CUPY_AVAILABLE:
-                img_cp = cp.asarray(img)
-                results['crop_cupy'] = time_func(crop_cupy, img_cp, 10)
-            else:
-                results['crop_cupy'] = 'N/A'
-                cupy_reasons['crop'] = CUPY_UNAVAILABLE_REASON
-        except Exception as exc:
-            results['crop_cupy'] = 'N/A'
-            cupy_reasons['crop'] = f"{type(exc).__name__}: {exc}"
-
-        # Test center_of_mass
-        centroid(img)  # warmup
-        results['center_of_mass_numpy'] = time_func(centroid, img)
-
-        # Test center_of_mass_numba
-        center_of_mass_numba(img, xv, yv)  # warmup
-        results['center_of_mass_numba'] = time_func(center_of_mass_numba, img, xv, yv)
-
-        try:
-            if CUPY_AVAILABLE:
-                img_cp = cp.asarray(img)
-                xv_cp = cp.asarray(xv)
-                yv_cp = cp.asarray(yv)
-                results['center_of_mass_cupy'] = time_func(center_of_mass_cupy, img_cp, xv_cp, yv_cp)
-            else:
-                results['center_of_mass_cupy'] = 'N/A'
-                cupy_reasons['center_of_mass'] = CUPY_UNAVAILABLE_REASON
-        except Exception as exc:
-            results['center_of_mass_cupy'] = 'N/A'
-            cupy_reasons['center_of_mass'] = f"{type(exc).__name__}: {exc}"
-
-        # Test center_of_brightness
-        center_of_brightness(img)  # warmup
-        results['center_of_brightness_numpy'] = time_func(center_of_brightness, img)
-
-        # Test center_of_brightness_numba
-        center_of_brightness_numba(img)  # warmup
-        results['center_of_brightness_numba'] = time_func(center_of_brightness_numba, img)
-
-        try:
-            if CUPY_AVAILABLE:
-                img_cp = cp.asarray(img)
-                results['center_of_brightness_cupy'] = time_func(center_of_brightness_cupy, img_cp)
-            else:
-                results['center_of_brightness_cupy'] = 'N/A'
-                cupy_reasons['center_of_brightness'] = CUPY_UNAVAILABLE_REASON
-        except Exception as exc:
-            results['center_of_brightness_cupy'] = 'N/A'
-            cupy_reasons['center_of_brightness'] = f"{type(exc).__name__}: {exc}"
-
-        # Generate markdown
-        markdown = "# Performance Comparison\n\n"
-        markdown += "| Function | NumPy (s) | Numba (s) | CuPy (s) |\n"
-        markdown += "|----------|-----------|-----------|----------|\n"
-
-        functions = [
-            'calculate_sharpness',
-            'crop',
-            'center_of_mass',
-            'center_of_brightness'
-        ]
-
-        for func in functions:
-            numpy_time = results.get(f'{func}_numpy', 'N/A')
-            numba_time = results.get(f'{func}_numba', 'N/A')
-            cupy_time = results.get(f'{func}_cupy', 'N/A')
-            markdown += f"| {func} | {numpy_time} | {numba_time} | {cupy_time} |\n"
-
-        markdown += "\n### CuPy availability\n\n"
-        na_reasons = [
-            (func, cupy_reasons.get(func, "CuPy benchmark unavailable"))
-            for func in functions
-            if results.get(f"{func}_cupy") == 'N/A'
-        ]
-        if na_reasons:
-            for func, reason in na_reasons:
-                markdown += f"- `{func}`: {reason}\n"
-        else:
-            markdown += "- No CuPy benchmark returned N/A.\n"
-
-        print(markdown)
-        # The run artefact always lands in logs/ (git-ignored); the tracked
-        # report/benchmarks copy is updated only on explicit request, otherwise
-        # any plain suite run silently rewrites it with whatever backend this
-        # machine happens to have -- a CPU-container run once clobbered the
-        # measured CuPy columns with N/A.
-        from datetime import datetime
-        from pathlib import Path
-
-        root = Path(__file__).resolve().parents[3]
-        stem = "backend_kernels_performance"
-
-        def _stamp(body: str) -> str:
-            header = (
-                f"> **运行环境标记**: {datetime.now():%Y-%m-%d %H:%M:%S} | {sys.platform} "
-                f"| Python {sys.version.split()[0]} | numpy {np.__version__}\n\n"
+        for row in module.ROWS:
+            for backend in ("numpy", "numba"):
+                value = results[f"{row}_{backend}"]
+                assert isinstance(value, float)
+                assert value > 0.0
+            # CuPy is optional: either a timing or exactly the "N/A" sentinel.
+            cupy_value = results[f"{row}_cupy"]
+            assert cupy_value == "N/A" or (
+                isinstance(cupy_value, float) and cupy_value > 0.0
             )
-            return header + body
 
-        run_dir = root / "logs" / "benchmarks"
-        run_dir.mkdir(parents=True, exist_ok=True)
-        (run_dir / f"{stem}_{datetime.now():%Y%m%d_%H%M%S}.md").write_text(
-            _stamp(markdown), encoding="utf-8"
-        )
+    def test_rendered_table_covers_every_row(self) -> None:
+        module = self._module()
+        results, reasons = module.run_benchmark()
+        markdown = module.render_markdown(results, reasons)
 
-        if os.environ.get("AO_UPDATE_BENCHMARK_REPORT") == "1":
-            # This test is the tracked report's writer, so it must also stamp
-            # the provenance header -- a sync pass would just be erased by the
-            # next explicit update run.
-            from scripts._common.provenance import insert_header
+        assert "| Function | NumPy (s) | Numba (s) | CuPy (s) |" in markdown
+        for row in module.ROWS:
+            assert f"| {row} |" in markdown
 
-            tracked = root / "report" / "benchmarks" / f"{stem}.md"
-            tracked.write_text(
-                _stamp(insert_header(markdown, f"report/benchmarks/{stem}.md")),
-                encoding="utf-8",
-            )
+    def test_unavailable_cupy_row_carries_a_reason(self) -> None:
+        module = self._module()
+        results, reasons = module.run_benchmark()
+        markdown = module.render_markdown(results, reasons)
+
+        for row in module.ROWS:
+            if results[f"{row}_cupy"] == "N/A":
+                assert f"- `{row}`:" in markdown
+                assert reasons.get(row)
+
+    def test_benchmark_writes_no_report(self) -> None:
+        """Regression guard: the benchmark path must never touch the artifact."""
+        module = self._module()
+        artifact = Path(module.ROOT) / module.REPORT_KEY
+        before = artifact.read_bytes() if artifact.exists() else None
+
+        results, reasons = module.run_benchmark()
+        module.render_markdown(results, reasons)
+
+        after = artifact.read_bytes() if artifact.exists() else None
+        assert after == before
 
 class TestPowerInBucketMask:
     def test_uniform_image_full_mask(self):

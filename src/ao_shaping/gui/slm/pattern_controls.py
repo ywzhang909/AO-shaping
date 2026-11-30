@@ -74,9 +74,15 @@ class PatternControl(ABC):
         self.width = int(width)
         self.height = int(height)
         self.bits = int(bits)
-        #: 2π max-grayscale: the driver's real device value (slm._max_gray,
-        #: e.g. 993 @1064nm) when provided, else derived from bit depth.
-        self.max_gray = int(max_gray) if max_gray is not None else (1 << self.bits) - 1
+        #: 2π **编码**标度 (配置口径 ``[slm] two_pi_grayscale``, 缺省 1023 = 面板满量程)。
+        #: 设备回报的物理 2π 灰度 (``slm._max_gray``, 本机 1064 nm 实测 993) 只作诊断,
+        #: 绝不参与这里的编码; 非 10 bit 的面板按位深算满量程。
+        if max_gray is not None:
+            self.max_gray = int(max_gray)
+        elif self.bits == 10:
+            self.max_gray = Santec.encoding_max_grayscale()
+        else:
+            self.max_gray = (1 << self.bits) - 1
         # Instance specs: render() pulls every widget's value/min/max from
         # these (never from st.session_state, never falling back to min_value).
         self.defaults = dict(self.DEFAULTS)
@@ -844,7 +850,7 @@ class ZernikeControl(PatternControl):
             for start in range(0, len(modes), self.n_columns):
                 columns = st.columns(self.n_columns)
                 for column, (n, m) in zip(
-                    columns, modes[start : start + self.n_columns]
+                    columns, modes[start : start + self.n_columns], strict=True
                 ):
                     with column:
                         coefficients[(n, m)] = float(
@@ -1200,12 +1206,14 @@ def _phase_to_preview(
     through the cyclic ``twilight`` colormap — smooth, hue-based rendering that
     keeps fine phase structure visible (0 ≈ 2π wrap at the same color).
     ``colormap="灰度"`` falls back to a plain grayscale normalization
-    replicated over RGB. ``max_gray`` is the device's 2π maximum grayscale
-    value (``slm._max_gray``); when ``None``, falls back to
-    ``Santec.MAX_GRAYSCALE_VALUE`` (full 10-bit range).
+    replicated over RGB. ``max_gray`` is the 2π **encoding** scale — by default
+    the configured ``[slm] two_pi_grayscale`` (``Santec.encoding_max_grayscale()``,
+    default 1023). Never pass the device's physical 2π gray
+    (``slm._max_gray``, e.g. 993 @1064 nm): previewing with it would rescale
+    every frame by 1023/993 and hide the real gray codes being sent.
     """
     if max_gray is None:
-        max_gray = Santec.MAX_GRAYSCALE_VALUE
+        max_gray = Santec.encoding_max_grayscale()
     max_gray = int(max(1, int(max_gray)))
 
     normalized = np.clip(
@@ -1214,7 +1222,7 @@ def _phase_to_preview(
         1.0,
     )
     if colormap == "灰度":
-        gray = np.minimum(1.0, normalized * (1023 / max_gray))
+        gray = normalized
         return np.stack([gray, gray, gray], axis=-1)
 
     import matplotlib
@@ -1235,7 +1243,7 @@ def refresh_phase_preview(slm_num: int) -> None:
         return
 
     phase_gray, source = slm.get_displayed_phase()
-    max_gray = getattr(slm, "_max_gray", Santec.MAX_GRAYSCALE_VALUE)
+    max_gray = Santec.encoding_max_grayscale()
     colormap = st.session_state.get(colormap_key, PREVIEW_COLORMAP_DEFAULT)
     st.session_state[phase_key] = (
         None
@@ -1251,7 +1259,6 @@ def _build_control(pattern_type: str, slm: Santec) -> PatternControl:
     if cls is None:
         raise ValueError(f"未知相位图类型: {pattern_type}")
     panel_res = getattr(slm, "Panel_Res", (1920, 1200))
-    raw_max_gray = getattr(slm, "_max_gray", None)
     return cls(
         slm_id=int(getattr(slm, "slm_number", 0)),
         wavelength=float(getattr(slm, "wavelength", None) or 1064.0),
@@ -1259,7 +1266,7 @@ def _build_control(pattern_type: str, slm: Santec) -> PatternControl:
         width=int(panel_res[0]),
         height=int(panel_res[1]),
         bits=int(getattr(slm, "Gray_Scale_bits", 10)),
-        max_gray=int(raw_max_gray) if isinstance(raw_max_gray, int) else None,
+        max_gray=Santec.MAX_GRAYSCALE_VALUE,
     )
 
 

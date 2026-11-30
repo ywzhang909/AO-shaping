@@ -29,7 +29,8 @@ except ImportError:
 from ao_shaping.drivers.ccd.miicam.driver import MIICamera
 from ao_shaping.drivers.slm.santec import Santec, SlotRotator
 from ao_shaping.utils.cli.params import option, with_params
-from ao_shaping.utils.slm_phase import capture_frame, flat_gray
+from ao_shaping.utils.image.hardware_utils import capture_frame
+from ao_shaping.utils.slm.panel_geometry import flat_gray
 
 FIELDNAMES = [
     "gray_value",
@@ -103,7 +104,7 @@ def _fit_and_plot(
         x_smooth = np.linspace(0, max_gray, 500)
         y_smooth = _sin_model(x_smooth, *popt)
         fit_label = f"sin fit: period={period_fit:.1f}"
-    except Exception as exc:
+    except Exception as exc:  # 保留宽泛捕获: 除 curve_fit 自身 (RuntimeError/TypeError/ValueError) 外还有 _sin_model 求值, 拟合失败的异常类型不可枚举
         logger.warning(f"Sin fit failed: {exc}, skipping fit line")
         popt = None
         x_smooth = np.linspace(0, max_gray, 500)
@@ -281,7 +282,7 @@ def acquire_gray_response(
 @dataclass
 class GrayResponseParams:
     """CLI 表面: 11 个选项, 字段顺序 **就是** ``--help`` 顺序 (迁移前的
-    ``@click.option`` 声明顺序, 由 ``tests/ao_shaping/runners/_cli_help_golden.json``
+    ``@click.option`` 声明顺序, 由 ``tests/ao_shaping/runners/cli_help_golden.json``
     逐字节冻结, 勿调整)。默认值只写在 dataclass 字段上 (``with_params`` 会注入
     click, 在 ``option(...)`` 里再写 ``default=`` 会 ``TypeError``), 因此
     ``show_default=True`` 渲染的正是这些字段默认值。

@@ -59,9 +59,13 @@ import numpy as np
 
 from ao_shaping.utils.image.beam_metrics import zero_order_center
 from ao_shaping.utils.image.targets import roi_pib_metric, target_shape_roi
+from ao_shaping.utils.slm.bench_constants import SLM_PANEL_H, SLM_PANEL_W
 from ao_shaping.utils.slm.phase_display import phase_to_slm_grayscale
 from ao_shaping.utils.wavefront.zernike_calc import zernike_modes
 from ao_shaping.utils.wavefront.zernike_utils import generate_zernike_phase
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_GATE,
+)
 
 # === SECTION: slm_scan_analysis (from slm_scan_analysis.py) ===
 LINEARITY_AMPS: tuple[float, float, float] = (2.0, 5.0, 10.0)
@@ -534,8 +538,8 @@ def explore_delta(
         guarded = [r for r in rows if abs(float(r.get("J", 0.0))) > GUARD_SENTINEL]
         scored = [r for r in rows if abs(float(r.get("J", 0.0))) <= GUARD_SENTINEL]
         accepted = None
-        if any("_gate" in r for r in rows):
-            accepted = sum(1 for r in rows if str(r.get("_gate")) == "applied")
+        if any(RECORD_GATE in r for r in rows):
+            accepted = sum(1 for r in rows if str(r.get(RECORD_GATE)) == "applied")
 
         vals = [float(r[key]) for r in scored if key in r]
         if not vals:
@@ -767,13 +771,44 @@ def _write_zernike(
     slm.display_data(_phase_to_gray(phase, slm))
 
 
+
+def _snr_measure_loop(deltas, measure_multi, measure_single, modes, n_frames, pairs, pattern, score, write, write_flat):
+# Single and multi delta measurement loop lifted verbatim
+    sigma, noise_values = measure_noise_floor(score, n_frames=n_frames)
+
+    single: dict[str, float] = {}
+    multi: dict[str, float] = {}
+    for delta in deltas:
+        key = str(delta)
+        if measure_single:
+            single[key] = abba_signal(
+                score,
+                lambda a, _d=delta: write({REFERENCE_MODE: a}),
+                write_flat,
+                delta,
+                pairs=pairs,
+            )
+        if measure_multi and pattern is not None:
+            multi[key] = abba_signal(
+                score,
+                lambda a, _d=delta, _p=pattern: write(
+                    {k: a * _d * float(v) for k, v in zip(modes, _p, strict=True)}
+                ),
+                write_flat,
+                delta,
+                pairs=pairs,
+            )
+    return multi, noise_values, sigma, single
+
+
+
 def snr_sweep(
     cam: Any,
     slm: Any,
     *,
     n_max: int = 9,
     radius: float | None = 480.0,
-    resolution: tuple[int, int] = (1920, 1200),
+    resolution: tuple[int, int] = (SLM_PANEL_W, SLM_PANEL_H),
     target_shape: str = "square",
     target_size: float = 50.0,
     deltas: Sequence[float] = DEFAULT_DELTAS,
@@ -874,30 +909,7 @@ def snr_sweep(
             )[0]
         )
 
-    sigma, noise_values = measure_noise_floor(score, n_frames=n_frames)
-
-    single: dict[str, float] = {}
-    multi: dict[str, float] = {}
-    for delta in deltas:
-        key = str(delta)
-        if measure_single:
-            single[key] = abba_signal(
-                score,
-                lambda a, _d=delta: write({REFERENCE_MODE: a}),
-                write_flat,
-                delta,
-                pairs=pairs,
-            )
-        if measure_multi and pattern is not None:
-            multi[key] = abba_signal(
-                score,
-                lambda a, _d=delta, _p=pattern: write(
-                    {k: a * _d * float(v) for k, v in zip(modes, _p, strict=True)}
-                ),
-                write_flat,
-                delta,
-                pairs=pairs,
-            )
+    multi, noise_values, sigma, single = _snr_measure_loop(deltas, measure_multi, measure_single, modes, n_frames, pairs, pattern, score, write, write_flat)
     write_flat()  # leave the bench flat, not on a perturbation
 
     # Diagnostic: what fraction of the frame's light does the scored ROI actually

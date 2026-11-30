@@ -22,6 +22,7 @@ import streamlit as st
 
 from ao_shaping.gui.slm import bench_settings as bs
 from ao_shaping.gui.slm import shaping_controls as sc
+from ao_shaping.gui.slm import slm_ownership
 from ao_shaping.gui.slm.shaping_controls import GsRefineMethod, SlmOwnership
 from ao_shaping.gui.utils.phase_overlay import OverlaidSantec
 
@@ -71,7 +72,7 @@ def state(monkeypatch):
     state: dict[str, Any] = {}
     monkeypatch.setattr(st, "session_state", state)
     monkeypatch.setattr(bs, "probe_camera_window", lambda *a, **k: None)
-    monkeypatch.setattr(sc, "Santec", lambda slm_number: _FakeSLM())
+    monkeypatch.setattr(slm_ownership, "Santec", lambda slm_number: _FakeSLM())
     monkeypatch.setattr(
         "ao_shaping.gui.slm.multi_slm_controller._stop_toggle", lambda n: None
     )
@@ -135,7 +136,7 @@ class TestWithSlmOwnership:
         def boom(_slm_num):
             raise RuntimeError("SLM controller is wedged")
 
-        monkeypatch.setattr(sc, "_reacquire_slm_handle", boom)
+        monkeypatch.setattr(slm_ownership, "_reacquire_slm_handle", boom)
 
         with pytest.raises(RuntimeError, match="wedged"):
             with sc.with_slm_ownership(1):
@@ -252,7 +253,7 @@ class TestValidationGate:
         monkeypatch.setitem(__import__("sys").modules, "torch", object())
         method = sc.ModelInLoopMethod("slm1", 1)
         message = method._validate_holdout({"holdout_probe_count": 0})
-        assert message is not None and "自由相位留出探针" in message
+        assert message is not None and "全频随机相位验证集探针" in message
         assert method._validate_holdout({"holdout_probe_count": 2}) is None
 
 
@@ -417,7 +418,7 @@ class TestRelaxedBounds:
         assert widgets["远场补零"]["max_value"] == 64
         assert widgets["探针 σ (rad)"]["max_value"] == pytest.approx(12.0)
         assert widgets["探针 σ (rad)"]["min_value"] == pytest.approx(3.0)  # hard floor
-        assert widgets["留出探针"]["min_value"] == 0
+        assert widgets["验证集探针"]["min_value"] == 0
         # The padding default stays MIL's 8; GS's 3 lives in its own hook.
         assert widgets["远场补零"]["value"] == 8
 
@@ -491,7 +492,9 @@ class TestRelaxedBounds:
         state["bench_cam_size"] = 4  # 网格步长，不是窗口边长
 
         for method in (sc.ModelInLoopMethod("slm1", 1), sc.GsRefineMethod("slm1", 1)):
-            spec = self._capture(monkeypatch, lambda: method.render_objective({}))[
+            spec = self._capture(
+                monkeypatch, lambda _method=method: _method.render_objective({})
+            )[
                 "目标方边长"
             ]
             assert spec["min_value"] <= spec["value"] <= spec["max_value"]
@@ -505,9 +508,9 @@ class TestRelaxedBounds:
         assert "掏空" in widgets["权重 w_eff"]["help"]
 
     def test_budget_preset_matches_the_doc_defaults(self) -> None:
-        assert sc.MIL_BUDGET_PRESETS["标准 6/80/600"] == (6, 80, 600)
-        assert sc.MIL_BUDGET_PRESETS["快速 2/40/300"] == (2, 40, 300)
-        assert sc.MIL_BUDGET_PRESETS["长跑 12/160/1200"] == (12, 160, 1200)
+        assert sc.MIL_BUDGET_PRESETS["标准 6/80/150"] == (6, 80, 150)
+        assert sc.MIL_BUDGET_PRESETS["快速 2/40/100"] == (2, 40, 100)
+        assert sc.MIL_BUDGET_PRESETS["长跑 12/160/300"] == (12, 160, 300)
         # GS is validated evidence, never a preset.
         assert sc.GS_VALIDATED_BUDGET == (12, 12)
 

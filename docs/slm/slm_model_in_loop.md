@@ -1,15 +1,15 @@
-# 正向模型闭环整形 (slm-model-in-loop)
+# 物理预测模型闭环整形 (slm-model-in-loop)
 
-> **生成脚本**: [`scripts/slm/generate_model_in_loop_report.py`](../../scripts/slm/generate_model_in_loop_report.py)
-> **复现命令**: `python scripts/slm/generate_model_in_loop_report.py`
+> **⚠️ 已弃用（2026-11-27）**：MIL 物理闭环实验链已退役，代码仅保留用于历史复现与模型对照；新实验改用 `slm-transfer-shapes` 或 `slm-gs-refine`。CLI 调用会打印弃用提示并发出 `DeprecationWarning`，公开入口 `optimize_slm_model_in_loop()` 同样带弃用装饰器。
+
+> **性质**: 人工维护文档（原生成脚本已移除，内容随源码手工校订）
 > **运行环境**: 离线 (纯源码静态分析 + 可选 torch 实测; 不开设备)
-> **详细算法文档**: [`docs/slm/model_in_loop_algorithm.md`](model_in_loop_algorithm.md)
 
 ## 1. 这条命令做什么
 
-每轮交替两步，用实测数据在闭环里持续修正正向模型，再用修正后的模型合成相位：
+每轮交替两步，用实测数据在闭环里持续修正物理预测模型，再用修正后的模型合成相位：
 
-1. **Step A —— 拟合正向模型**：显示若干个**强随机探针**相位，把每个探针的远场实测帧与正向模型的预测对比，重拟合**一个共享的 Zernike 像差向量**。
+1. **Step A —— 拟合物理预测模型**：显示若干个**强随机探针**相位，把每个探针的远场实测帧与物理预测模型的预测对比，重拟合**一个共享的 Zernike 像差向量**。
 2. **Step B —— 合成方形**：**冻结**刚拟合出的像差，优化**全像素 SLM 相位**逼近方形目标，下发实测；本轮相位成为下一轮的热启动。
 
 两个守卫 (§6) 抑制两步相互耦合振荡；最终相位只有**实测优于平场基线**才提交。
@@ -73,8 +73,13 @@ graph TD
 `update` 连续 30 步无改善会锁存 (`PLATEAU_PATIENCE`)，无东西清锁存 → re-arm 必须绕**当前**系数重建优化器。
 
 ### Step B 只在最后测一次
-Step B 是纯计算 (可微前向模型过 FFT)，硬件上不可微的只有「真实测量」。
-实测只在末尾做一次，交给验收测试。因此 `step_b_iterations=600` 不产生 600 次设备往返。
+Step B 是纯计算 (可微物理预测模型过 FFT)，硬件上不可微的只有「真实测量」。
+实测只在末尾做一次，交给验收测试。因此 `step_b_iterations=150` 不产生 150 次设备往返。
+
+> **150 步的依据**：在硬件有效采样（`far_field_size=4096`）下，150 步 Step B 把均匀度 CV
+> 从 13.83 压到 0.651（21×）且能量无损失（EE 保持 1.0000），见
+> `report/slm/model_in_loop_hw_runbook/model_in_loop_bench_calibration.md`。步数再往上
+> （文档记录 400 步比 80 步模型内损失更低、实测 CCD 反而更差）是过拟合，不增步数。
 
 ### 冻结 Noll 1,2,3 (piston/tip/tilt)
 它们**无法从远场强度辨识**：piston 常数无贡献；tip/tilt 只是搬 0 阶位置。
@@ -92,12 +97,12 @@ Step B 是纯计算 (可微前向模型过 FFT)，硬件上不可微的只有「
 | `--probe-count` / `--probe-spread` | 每轮探针数 / 探针相位 std (rad) | 8 / 4.0 |
 | `--step-a-iterations` / `--step-a-lr` | Step A Adam 步数/学习率 | 80 / 0.05 |
 | `--n-orders` | 拟合 Zernike 阶数 | 10 |
-| `--step-b-iterations` / `--step-b-lr` | Step B Adam 步数/学习率 | 600 / 0.05 |
+| `--step-b-iterations` / `--step-b-lr` | Step B Adam 步数/学习率 | 150 / 0.05 |
 | `--frozen-modes` | 冻结的 1-based Noll 序号 | 1,2,3 |
-| `--region` / `--far-field-padding` | 正向模型瞳面网格 / 远场补零倍数 | 64 / 8 |
+| `--region` / `--far-field-padding` | 物理预测模型瞳面网格 / 远场补零倍数 | 64 / 8 |
 | `--pupil-oversampling` | 瞳面双线性过采样 (Step A/B 子像素插值, 放大瞳面后按匹配远场采样再裁回 `--region`, 视场不变只提采样率) | 1 (可选 1/2/4) |
 | `--panel-span-px` / `--pupil-center` | 探针覆盖面板宽度 / 光斑面板坐标 | 900 / (960,600) |
-| `--camera-pixel-um` / `--slm-pixel-um` / `--focal-length-m` | 光路模型测量锚点 | 2.2 / 8.0 / 0.0 |
+| `--camera-pixel-um` / `--slm-pixel-um` / `--focal-length-m` | 光路模型测量锚点 | 0.0 / 8.0 / 0.0（`--camera-pixel-um 0` = 由相机型号配置解析，正数为显式覆盖） |
 | `--target-side` | 目标方形边长 (相机像素) | 60 |
 | `--w-efficiency` / `--w-uniformity` | 质量分权重。**w-efficiency 必须非零** | 0.6 / 0.4 |
 | `--max-cv-regression` | 已验收成形相位之间允许的最大 CV 绝对增量 | 0.02 |
@@ -114,18 +119,18 @@ Step B 是纯计算 (可微前向模型过 FFT)，硬件上不可微的只有「
 
 ### 守卫 2：逐轮验收
 `acceptance_verdict(loss_before, loss_after, score_before, score_after)`：
-- 拟合 loss 变差、或实测综合分变差 (容差 `acceptance_score_eps=0.001`) → reject
+- 拟合 loss 变差、或实测复合分数变差 (容差 `acceptance_score_eps=0.001`) → reject
 - 连续 reject ≥ `max_rejection_streak=3` → 中止 (实验系统落在模型之外)
 
 对匀化任务，另以 `max_cv_regression=0.02` 限制相对最佳已验收成形相位的 CV 回退。
-首轮仍由最终平场 对比择优 验收；之后即使 EE 提升使综合分微升，只要 CV
+首轮仍由最终平场 对比择优 验收；之后即使 EE 提升使复合分数微升，只要 CV
 增加超过容差，就拒绝该轮并保留先前相位。容差只覆盖测量抖动，
 `shape_iou_after` 仍须单独检查，CV 下降不等于方斑轮廓形成。
 
 ## 7. 会话曝光
 
-`--exposure-time-ms 0` 从 Daheng 的最小曝光 `0.02 ms` 打开相机，
-随后定位、几何 sweep 与优化器分别从当前画面探测曝光上限，并检查设备回读。
+`--exposure-time-ms auto`（本命令默认，等同旧 `0` 语义；裸 `0` 现在报错）从 Daheng 的最小曝光 `0.02 ms` 打开相机，
+随后定位、几何 sweep 与优化器分别从当前画面探测曝光上限，并检查设备回读；`default` 则不改设备当前曝光。
 本次 2026-10-16 光路以该自动路径完成实测闭环，探测上限约 `0.20 ms`。
 显式曝光仅用于已在**当前**光路测定的复现实验，必须仍受本次画面探测限制。
 
@@ -144,7 +149,7 @@ python src/ao_shaping/main.py slm-model-in-loop --cam-type sim -r 2
 
 ```bash
 python src/ao_shaping/main.py slm-model-in-loop \
-    --cam-type daheng --cam-id 0 --exposure-time-ms 0 \
+    --cam-type daheng --cam-id 0 --exposure-time-ms auto \
     --max-exposure-ms 0 --slm-number 1 --slm-wavelength 1064 \
     --panel-span-px 900 --camera-pixel-um 2.2 \
     --region 64 --far-field-padding 3 \
@@ -183,7 +188,7 @@ python -m ao_shaping.tools.zernike.abba_probe --exposure-ms <当前曝光>
 
 见 [`pre_run_characterization.md`](pre_run_characterization.md)。
 
-若实验系统无法被正向模型描述 (对比择优 失败)，改用 `slm-gs-refine`。
+若实验系统无法被物理预测模型描述 (对比择优 失败)，改用 `slm-gs-refine`。
 
 ## 11. 输出契约
 
@@ -192,9 +197,8 @@ python -m ao_shaping.tools.zernike.abba_probe --exposure-ms <当前曝光>
 
 ## 12. 终止状态
 
-跨光路的一次性配置、自动运行、逐项验收与失败恢复见
-[`model_in_loop_handoff.md`](model_in_loop_handoff.md)。自动脚本调用本 CLI 的
-现有会话探测，不复用历史几何；三个独立诊断探针用于深入排查异常，
+跨光路的一次性配置、自动运行、逐项验收与失败恢复由自动脚本调用本 CLI 的
+现有会话探测完成，不复用历史几何；三个独立诊断探针用于深入排查异常，
 不要求在每次自动会话前重复执行。
 
 | 状态 | 含义 |

@@ -1,0 +1,75 @@
+{
+  "schema": "c0_paired_baseline/summary/1",
+  "created_utc": "2026-11-30T02:43:16+00:00",
+  "git_head": "a831395e41",
+  "script": "scripts\\slm\\paired_baseline_comparison_20261130.py",
+  "config": {
+    "margin_floor": 0.18135874723872572,
+    "mde_coeff": 3.9597979746446663,
+    "sigma_frame_calibrated": 0.0458,
+    "metric": "cv",
+    "runs": [
+      "data\\debug\\slm_transfer\\ab_session_20261124\\ab_replay_square_retry2"
+    ]
+  },
+  "windows": [
+    {
+      "run_dir": "data\\debug\\slm_transfer\\ab_session_20261124\\ab_replay_square_retry2",
+      "sequence": [
+        "A",
+        "B",
+        "B",
+        "A"
+      ],
+      "exposure_ms_effective": 0.12,
+      "saturated_any": false,
+      "saturated_by_stage": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "cv_by_stage": [
+        1.8970155813469434,
+        1.8621182493812365,
+        1.84337266715026,
+        1.93299791783555
+      ],
+      "frames_by_stage": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "frames_per_arm": 2,
+      "sigma_window": null,
+      "sigma_dof": 0,
+      "sigma_used": 0.0458,
+      "sigma_source": "calibrated_floor",
+      "margin_floor": 0.18135874723872572,
+      "margin_gate": 0.18135874723872572,
+      "baseline": 1.9150067495912468,
+      "candidate": 1.852745458265748,
+      "effect": 0.062261291325498735,
+      "drift": 0.035982336488606714,
+      "margin_cost": 0.21734108372733243,
+      "effect_over_cost": 0.2864681184879399,
+      "accepted_repro_margin0": true,
+      "accepted_gate": false,
+      "headroom": -0.1550797924018337,
+      "n_req_ignore_drift": 9,
+      "n_req_with_drift": 48
+    }
+  ],
+  "summary": {
+    "n_windows": 1,
+    "mean_effect": 0.062261291325498735,
+    "between_window_sd": null,
+    "accepted_gate_count": 0,
+    "accepted_repro_count": 1
+  },
+  "device": {
+    "used": false,
+    "note": "纯离线；只读已落盘 npz 与掩膜，未申请 DeviceLock"
+  }
+}

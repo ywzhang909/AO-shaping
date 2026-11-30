@@ -40,7 +40,12 @@ from loguru import logger
 from tqdm import tqdm
 
 from ao_shaping.utils.wavefront.matrix_utils import compute_lstsq, compute_pinv
-from ao_shaping.utils.wavefront.wfs_utils import flatten_slopes
+from ao_shaping.utils.wavefront.wfs_utils import (
+    decode_amplitude_diagnostics,
+    encode_amplitude_diagnostics,
+    flatten_slopes,
+    truncated_mean,
+)
 
 if TYPE_CHECKING:
     from ao_shaping.drivers.dm.base import DM
@@ -205,8 +210,7 @@ class DMResponseMatrixResult:
             d["pinv_matrix"] = self.pinv_matrix.tolist()
         if self.lstsq_matrix is not None:
             d["lstsq_matrix"] = self.lstsq_matrix.tolist()
-        if self.amplitude_optimization is not None:
-            d["amplitude_optimization"] = self.amplitude_optimization
+        d["amplitude_optimization"] = encode_amplitude_diagnostics(self.amplitude_optimization)
         return d
 
     @classmethod
@@ -227,11 +231,35 @@ class DMResponseMatrixResult:
             d["lstsq_matrix"] = np.array(d["lstsq_matrix"])
         else:
             d["lstsq_matrix"] = None
-        if "amplitude_optimization" in d and d["amplitude_optimization"] is not None:
-            d["amplitude_optimization"] = d["amplitude_optimization"]
-        else:
-            d["amplitude_optimization"] = None
+        d["amplitude_optimization"] = decode_amplitude_diagnostics(
+            d.get("amplitude_optimization")
+        )
         return cls(**d)
+
+
+def _measure_averaged_slopes(
+    wfs: ThorlabWFS, n_averages: int, cancel_tile: bool
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Take ``n_averages`` **separate** WFS readings and average them per channel.
+
+    Every reading is its own acquisition (``n_sample=1``), which is what lets
+    :func:`truncated_mean` discard a single bad frame per channel. Returns the flattened
+    slopes plus the two component arrays, which callers reuse for diagnostics.
+
+    Not interchangeable with ``interaction_matrix._single_shot_slopes``: that one issues a
+    single ``take_image(n_sample=n_averages)`` and leaves ``cancel_tile`` at its default.
+    """
+    all_dev_x: list[np.ndarray] = []
+    all_dev_y: list[np.ndarray] = []
+    for _ in range(n_averages):
+        wfs.take_image(n_sample=1)
+        dev_x, dev_y = wfs.get_spot_deviation(cancel_tile=cancel_tile)
+        all_dev_x.append(dev_x)
+        all_dev_y.append(dev_y)
+
+    mean_dev_x = truncated_mean(np.array(all_dev_x))
+    mean_dev_y = truncated_mean(np.array(all_dev_y))
+    return flatten_slopes(mean_dev_x, mean_dev_y), mean_dev_x, mean_dev_y
 
 
 def measure_actuator_response(
@@ -280,31 +308,6 @@ def measure_actuator_response(
     """
     total_actuators = dm.DM_NUM if hasattr(dm, "DM_NUM") else 64
 
-    def measure_slopes_with_averaging() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Take n_averages WFS readings and return truncated-mean slopes."""
-        all_dev_x = []
-        all_dev_y = []
-        for _ in range(n_averages):
-            wfs.take_image(n_sample=1)
-            dev_x, dev_y = wfs.get_spot_deviation(cancel_tile=cancel_tile)
-            all_dev_x.append(dev_x)
-            all_dev_y.append(dev_y)
-
-        dev_x_arr = np.array(all_dev_x)
-        dev_y_arr = np.array(all_dev_y)
-
-        if n_averages > 5:
-            sorted_x = np.sort(dev_x_arr, axis=0)
-            sorted_y = np.sort(dev_y_arr, axis=0)
-            mean_dev_x = np.mean(sorted_x[1:-1], axis=0)
-            mean_dev_y = np.mean(sorted_y[1:-1], axis=0)
-        else:
-            mean_dev_x = np.mean(dev_x_arr, axis=0)
-            mean_dev_y = np.mean(dev_y_arr, axis=0)
-
-        slopes = flatten_slopes(mean_dev_x, mean_dev_y)
-        return slopes, mean_dev_x, mean_dev_y
-
     def apply_actuator_voltage(voltage: float) -> None:
         """Set a single actuator to voltage, all others to zero."""
         vs = np.zeros(total_actuators, dtype=np.float64)
@@ -318,7 +321,9 @@ def measure_actuator_response(
     for cycle in range(n_cycles):
         # --- Positive perturbation ---
         apply_actuator_voltage(+disturb_voltage)
-        slopes_plus, dev_x_plus, dev_y_plus = measure_slopes_with_averaging()
+        slopes_plus, dev_x_plus, dev_y_plus = _measure_averaged_slopes(
+            wfs, n_averages, cancel_tile
+        )
 
         if debug_data_callback is not None:
             debug_data_callback(
@@ -335,7 +340,9 @@ def measure_actuator_response(
 
         # --- Negative perturbation ---
         apply_actuator_voltage(-disturb_voltage)
-        slopes_minus, dev_x_minus, dev_y_minus = measure_slopes_with_averaging()
+        slopes_minus, dev_x_minus, dev_y_minus = _measure_averaged_slopes(
+            wfs, n_averages, cancel_tile
+        )
 
         if debug_data_callback is not None:
             debug_data_callback(
@@ -465,6 +472,7 @@ def _build_device_config(
         if hasattr(dm, "max_neibor_diff"):
             dm_config["max_neighbor_diff"] = dm.max_neibor_diff
         config["dm"] = dm_config
+    # policy: device config is best-effort metadata for the calibration record; a driver without the attribute must not fail the calibration
     except Exception as e:
         logger.debug(f"Could not capture DM config: {e}")
 
@@ -482,10 +490,213 @@ def _build_device_config(
         if hasattr(wfs, "serial_num"):
             wfs_config["serial_number"] = str(wfs.serial_num)
         config["wfs"] = wfs_config
+    # policy: same as the DM config above -- metadata capture is optional, the matrix is not
     except Exception as e:
         logger.debug(f"Could not capture WFS config: {e}")
 
     return config
+
+
+def _run_calibration_sweep(cancel_tile, debug_data_callback, disturb_voltage, dm, hadamard_order, mode, n_averages, n_cycles, n_total_slopes_unfiltered, n_valid, total_actuators, valid_indices, valid_rows, verbose, wait_time, wfs, response_matrix, variance_matrix, result_hadamard_order):
+    """Run the mode-dependent response/variance sweep (verbatim lift of
+    the calibration If from `calibrate_dm_response_matrix`). The two
+    matrices and `result_hadamard_order` are passed in and returned so
+    every branch path keeps exactly the original rebinding semantics.
+    """
+    if mode == "sequential":
+        actuator_iter = valid_indices
+        if verbose:
+            actuator_iter = tqdm(valid_indices, desc="Actuators")
+
+        for j, actuator_idx in enumerate(actuator_iter):
+            if verbose and not isinstance(actuator_iter, tqdm):
+                logger.info(f"Measuring actuator {actuator_idx + 1}/{total_actuators} "
+                            f"(index {j + 1}/{n_valid})")
+
+            mean_resp, var_resp, _, _ = measure_actuator_response(
+                dm=dm,
+                wfs=wfs,
+                actuator_idx=actuator_idx,
+                disturb_voltage=disturb_voltage,
+                n_averages=n_averages,
+                n_cycles=n_cycles,
+                wait_time=wait_time,
+                debug_data_callback=debug_data_callback,
+                cancel_tile=cancel_tile,
+            )
+
+            # Apply subaperture mask filtering if available
+            if valid_rows is not None:
+                mean_resp = mean_resp[valid_rows]
+                var_resp = var_resp[valid_rows]
+
+            response_matrix[:, j] = mean_resp
+            variance_matrix[:, j] = var_resp
+
+            logger.debug(
+                f"Actuator {actuator_idx} response RMS = "
+                f"{float(np.sqrt(np.mean(mean_resp ** 2))):.6f}"
+            )
+    else:
+        # --- Hadamard mode: simultaneous push-pull sweeps over Hadamard patterns ---
+        order = _next_hadamard_order(n_valid) if hadamard_order is None else hadamard_order
+        if order < n_valid:
+            raise ValueError(
+                f"hadamard_order ({order}) must be >= n_valid ({n_valid})"
+            )
+        result_hadamard_order = order
+        H = _hadamard_matrix(order)
+
+        # Full-length voltage patterns. Zeros outside the valid columns are
+        # essential: the WFS mock computes last_volts @ true_resp_full.T over the
+        # FULL vector, so any non-zero entry outside valid columns would corrupt
+        # the measured response.
+        patterns_full = np.zeros((order, total_actuators), dtype=np.float64)
+        patterns_full[:, valid_indices] = H[:, :n_valid]
+
+        logger.info(
+            f"Hadamard calibration: order={order}, patterns={order}, "
+            f"valid_actuators={n_valid}"
+        )
+        logger.info(
+            "Per-actuator WFS debug data is sequential-only in Hadamard mode; "
+            "debug_data_callback receives negative actuator_idx sentinels per pattern row."
+        )
+
+        # Per-cycle decoded responses: (n_cycles, n_slopes, n_valid)
+        cycle_decoded: list[np.ndarray] = []
+
+        for cycle in range(n_cycles):
+            row_responses = np.zeros(
+                (order, n_total_slopes_unfiltered), dtype=np.float64
+            )
+            for r in range(order):
+                # --- Positive perturbation ---
+                dm.send_voltages(+disturb_voltage * patterns_full[r], wait_time)
+                slopes_plus, dev_x_plus, dev_y_plus = _measure_averaged_slopes(
+                    wfs, n_averages, cancel_tile
+                )
+
+                if debug_data_callback is not None:
+                    debug_data_callback(
+                        actuator_idx=-(r + 1),
+                        cycle=cycle,
+                        sample=-1,
+                        dev_x=dev_x_plus,
+                        dev_y=dev_y_plus,
+                        is_plus=True,
+                    )
+
+                # Reset DM to zero
+                dm.send_voltages(np.zeros(total_actuators, dtype=np.float64), wait_time)
+
+                # --- Negative perturbation ---
+                dm.send_voltages(-disturb_voltage * patterns_full[r], wait_time)
+                slopes_minus, dev_x_minus, dev_y_minus = _measure_averaged_slopes(
+                    wfs, n_averages, cancel_tile
+                )
+
+                if debug_data_callback is not None:
+                    debug_data_callback(
+                        actuator_idx=-(r + 1),
+                        cycle=cycle,
+                        sample=-1,
+                        dev_x=dev_x_minus,
+                        dev_y=dev_y_minus,
+                        is_plus=False,
+                    )
+
+                # Reset DM to zero
+                dm.send_voltages(np.zeros(total_actuators, dtype=np.float64), wait_time)
+
+                # Compute response for this pattern row
+                row_responses[r, :] = (slopes_plus - slopes_minus) / (
+                    2.0 * disturb_voltage
+                )
+
+            # Decode: (n_slopes_unf, order) -> trim to n_valid columns
+            decoded = _decode_hadamard_responses(row_responses, H)[:, :n_valid]
+
+            # Apply subaperture mask filtering if available
+            if valid_rows is not None:
+                decoded = decoded[valid_rows]
+
+            cycle_decoded.append(decoded)
+
+        cycle_decoded_arr = np.array(cycle_decoded)  # (n_cycles, n_slopes, n_valid)
+        response_matrix = np.mean(cycle_decoded_arr, axis=0)
+        variance_matrix = np.var(cycle_decoded_arr, axis=0)
+    return response_matrix, variance_matrix, result_hadamard_order
+
+
+def _drm_resolve_disturb_voltage(auto_optimize_voltage, cancel_tile, disturb_voltage, dm, optimize_n_avg, valid_indices, wfs):
+    """Pick the default disturb voltage and optionally optimize it."""
+    amplitude_optimization: dict | None = None
+    if disturb_voltage is None or disturb_voltage == 0:
+        if auto_optimize_voltage:
+            logger.info("Auto-optimizing perturbation voltage for each actuator...")
+            test_voltages = np.array([10, 20, 30, 50, 80, 100, 150, 200], dtype=np.float64)
+            amplitude_optimization = {}
+            for actuator_idx in valid_indices:
+                opt_v, diagnostics = _optimize_perturbation_voltage(
+                    dm=dm,
+                    wfs=wfs,
+                    actuator_idx=actuator_idx,
+                    test_voltages=test_voltages,
+                    n_avg=optimize_n_avg,
+                    cancel_tile=cancel_tile,
+                )
+                amplitude_optimization[actuator_idx] = diagnostics
+            # Use mean optimal voltage across all actuators
+            disturb_voltage = float(np.mean(
+                [v["optimal_voltage"] for v in amplitude_optimization.values()]
+            ))
+            logger.info(f"Using average optimal voltage: {disturb_voltage:.1f} V")
+        else:
+            disturb_voltage = DEFAULT_DISTURB_VOLTAGE
+    return amplitude_optimization, disturb_voltage
+
+
+def _drm_resolve_subaperture_slopes(disturb_voltage, mask_edge_clip, mask_n_avg, mask_threshold_ratio, n_averages, n_cycles, n_valid, subaperture_mask, total_actuators, wfs):
+    """Derive the subaperture mask and the resulting slope row count."""
+    if subaperture_mask is None:
+        logger.info("Building subaperture mask automatically...")
+        subaperture_mask, _ = wfs.build_subaperture_mask(
+            n_avg=mask_n_avg,
+            threshold_ratio=mask_threshold_ratio,
+            edge_clip=mask_edge_clip,
+        )
+
+    # Determine slope count
+    nx = wfs.num_spots_x
+    ny = wfs.num_spots_y
+    n_total_slopes_unfiltered = 2 * nx * ny
+
+    if subaperture_mask is not None:
+        mask_flat = subaperture_mask.flatten()
+        valid_rows = np.concatenate([mask_flat, mask_flat])
+        n_slopes = int(np.sum(valid_rows))
+    else:
+        valid_rows = None
+        n_slopes = n_total_slopes_unfiltered
+
+    logger.info(
+        f"Starting DM response matrix calibration: "
+        f"total_actuators={total_actuators}, valid_actuators={n_valid}, "
+        f"total_slopes={n_total_slopes_unfiltered}, filtered_slopes={n_slopes}, "
+        f"voltage={disturb_voltage} V, cycles={n_cycles}, averages={n_averages}"
+    )
+    return n_slopes, n_total_slopes_unfiltered, subaperture_mask, valid_rows
+
+
+def _drm_zero_dm_baseline(dm, total_actuators, wait_time, wfs):
+    """Reset the DM to zero and re-record the WFS reference flat."""
+    logger.info("Initializing DM to zero and saving WFS reference...")
+    dm.send_voltages(np.zeros(total_actuators, dtype=np.float64), wait_time)
+    wfs.save_user_ref()
+    wfs.load_user_ref()
+    time.sleep(wait_time)
+    return 
 
 
 def calibrate_dm_response_matrix(
@@ -568,216 +779,27 @@ def calibrate_dm_response_matrix(
     n_valid = len(valid_indices)
 
     # Auto-optimize voltage if needed
-    amplitude_optimization: dict | None = None
-    if disturb_voltage is None or disturb_voltage == 0:
-        if auto_optimize_voltage:
-            logger.info("Auto-optimizing perturbation voltage for each actuator...")
-            test_voltages = np.array([10, 20, 30, 50, 80, 100, 150, 200], dtype=np.float64)
-            amplitude_optimization = {}
-            for actuator_idx in valid_indices:
-                opt_v, diagnostics = _optimize_perturbation_voltage(
-                    dm=dm,
-                    wfs=wfs,
-                    actuator_idx=actuator_idx,
-                    test_voltages=test_voltages,
-                    n_avg=optimize_n_avg,
-                    cancel_tile=cancel_tile,
-                )
-                amplitude_optimization[actuator_idx] = diagnostics
-            # Use mean optimal voltage across all actuators
-            disturb_voltage = float(np.mean(
-                [v["optimal_voltage"] for v in amplitude_optimization.values()]
-            ))
-            logger.info(f"Using average optimal voltage: {disturb_voltage:.1f} V")
-        else:
-            disturb_voltage = DEFAULT_DISTURB_VOLTAGE
+    amplitude_optimization, disturb_voltage = _drm_resolve_disturb_voltage(auto_optimize_voltage, cancel_tile, disturb_voltage, dm, optimize_n_avg, valid_indices, wfs)
 
     # Build subaperture mask if not provided
-    if subaperture_mask is None:
-        logger.info("Building subaperture mask automatically...")
-        subaperture_mask, _ = wfs.build_subaperture_mask(
-            n_avg=mask_n_avg,
-            threshold_ratio=mask_threshold_ratio,
-            edge_clip=mask_edge_clip,
-        )
-
-    # Determine slope count
-    nx = wfs.num_spots_x
-    ny = wfs.num_spots_y
-    n_total_slopes_unfiltered = 2 * nx * ny
-
-    if subaperture_mask is not None:
-        mask_flat = subaperture_mask.flatten()
-        valid_rows = np.concatenate([mask_flat, mask_flat])
-        n_slopes = int(np.sum(valid_rows))
-    else:
-        valid_rows = None
-        n_slopes = n_total_slopes_unfiltered
-
-    logger.info(
-        f"Starting DM response matrix calibration: "
-        f"total_actuators={total_actuators}, valid_actuators={n_valid}, "
-        f"total_slopes={n_total_slopes_unfiltered}, filtered_slopes={n_slopes}, "
-        f"voltage={disturb_voltage} V, cycles={n_cycles}, averages={n_averages}"
-    )
+    n_slopes, n_total_slopes_unfiltered, subaperture_mask, valid_rows = _drm_resolve_subaperture_slopes(disturb_voltage, mask_edge_clip, mask_n_avg, mask_threshold_ratio, n_averages, n_cycles, n_valid, subaperture_mask, total_actuators, wfs)
 
     # Initialize response and variance matrices
     response_matrix = np.zeros((n_slopes, n_valid), dtype=np.float64)
     variance_matrix = np.zeros((n_slopes, n_valid), dtype=np.float64)
 
     # Initialize DM to zero and save WFS reference
-    logger.info("Initializing DM to zero and saving WFS reference...")
-    dm.send_voltages(np.zeros(total_actuators, dtype=np.float64), wait_time)
-    wfs.save_user_ref()
-    wfs.load_user_ref()
-    time.sleep(wait_time)
+    _drm_zero_dm_baseline(dm, total_actuators, wait_time, wfs)
 
     # Calibrate each valid actuator
     result_hadamard_order: int | None = None
-    if mode == "sequential":
-        actuator_iter = valid_indices
-        if verbose:
-            actuator_iter = tqdm(valid_indices, desc="Actuators")
-
-        for j, actuator_idx in enumerate(actuator_iter):
-            if verbose and not isinstance(actuator_iter, tqdm):
-                logger.info(f"Measuring actuator {actuator_idx + 1}/{total_actuators} "
-                            f"(index {j + 1}/{n_valid})")
-
-            mean_resp, var_resp, _, _ = measure_actuator_response(
-                dm=dm,
-                wfs=wfs,
-                actuator_idx=actuator_idx,
-                disturb_voltage=disturb_voltage,
-                n_averages=n_averages,
-                n_cycles=n_cycles,
-                wait_time=wait_time,
-                debug_data_callback=debug_data_callback,
-                cancel_tile=cancel_tile,
-            )
-
-            # Apply subaperture mask filtering if available
-            if valid_rows is not None:
-                mean_resp = mean_resp[valid_rows]
-                var_resp = var_resp[valid_rows]
-
-            response_matrix[:, j] = mean_resp
-            variance_matrix[:, j] = var_resp
-
-            logger.debug(
-                f"Actuator {actuator_idx} response RMS = "
-                f"{float(np.sqrt(np.mean(mean_resp ** 2))):.6f}"
-            )
-    else:
-        # --- Hadamard mode: simultaneous push-pull sweeps over Hadamard patterns ---
-        order = _next_hadamard_order(n_valid) if hadamard_order is None else hadamard_order
-        if order < n_valid:
-            raise ValueError(
-                f"hadamard_order ({order}) must be >= n_valid ({n_valid})"
-            )
-        result_hadamard_order = order
-        H = _hadamard_matrix(order)
-
-        # Full-length voltage patterns. Zeros outside the valid columns are
-        # essential: the WFS mock computes last_volts @ true_resp_full.T over the
-        # FULL vector, so any non-zero entry outside valid columns would corrupt
-        # the measured response.
-        patterns_full = np.zeros((order, total_actuators), dtype=np.float64)
-        patterns_full[:, valid_indices] = H[:, :n_valid]
-
-        logger.info(
-            f"Hadamard calibration: order={order}, patterns={order}, "
-            f"valid_actuators={n_valid}"
-        )
-        logger.info(
-            "Per-actuator WFS debug data is sequential-only in Hadamard mode; "
-            "debug_data_callback receives negative actuator_idx sentinels per pattern row."
-        )
-
-        def measure_pattern_slopes() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-            """Take n_averages WFS readings and return truncated-mean slopes."""
-            all_dev_x = []
-            all_dev_y = []
-            for _ in range(n_averages):
-                wfs.take_image(n_sample=1)
-                dev_x, dev_y = wfs.get_spot_deviation(cancel_tile=cancel_tile)
-                all_dev_x.append(dev_x)
-                all_dev_y.append(dev_y)
-
-            dev_x_arr = np.array(all_dev_x)
-            dev_y_arr = np.array(all_dev_y)
-
-            if n_averages > 5:
-                sorted_x = np.sort(dev_x_arr, axis=0)
-                sorted_y = np.sort(dev_y_arr, axis=0)
-                mean_dev_x = np.mean(sorted_x[1:-1], axis=0)
-                mean_dev_y = np.mean(sorted_y[1:-1], axis=0)
-            else:
-                mean_dev_x = np.mean(dev_x_arr, axis=0)
-                mean_dev_y = np.mean(dev_y_arr, axis=0)
-
-            slopes = flatten_slopes(mean_dev_x, mean_dev_y)
-            return slopes, mean_dev_x, mean_dev_y
-
-        # Per-cycle decoded responses: (n_cycles, n_slopes, n_valid)
-        cycle_decoded: list[np.ndarray] = []
-
-        for cycle in range(n_cycles):
-            row_responses = np.zeros(
-                (order, n_total_slopes_unfiltered), dtype=np.float64
-            )
-            for r in range(order):
-                # --- Positive perturbation ---
-                dm.send_voltages(+disturb_voltage * patterns_full[r], wait_time)
-                slopes_plus, dev_x_plus, dev_y_plus = measure_pattern_slopes()
-
-                if debug_data_callback is not None:
-                    debug_data_callback(
-                        actuator_idx=-(r + 1),
-                        cycle=cycle,
-                        sample=-1,
-                        dev_x=dev_x_plus,
-                        dev_y=dev_y_plus,
-                        is_plus=True,
-                    )
-
-                # Reset DM to zero
-                dm.send_voltages(np.zeros(total_actuators, dtype=np.float64), wait_time)
-
-                # --- Negative perturbation ---
-                dm.send_voltages(-disturb_voltage * patterns_full[r], wait_time)
-                slopes_minus, dev_x_minus, dev_y_minus = measure_pattern_slopes()
-
-                if debug_data_callback is not None:
-                    debug_data_callback(
-                        actuator_idx=-(r + 1),
-                        cycle=cycle,
-                        sample=-1,
-                        dev_x=dev_x_minus,
-                        dev_y=dev_y_minus,
-                        is_plus=False,
-                    )
-
-                # Reset DM to zero
-                dm.send_voltages(np.zeros(total_actuators, dtype=np.float64), wait_time)
-
-                # Compute response for this pattern row
-                row_responses[r, :] = (slopes_plus - slopes_minus) / (
-                    2.0 * disturb_voltage
-                )
-
-            # Decode: (n_slopes_unf, order) -> trim to n_valid columns
-            decoded = _decode_hadamard_responses(row_responses, H)[:, :n_valid]
-
-            # Apply subaperture mask filtering if available
-            if valid_rows is not None:
-                decoded = decoded[valid_rows]
-
-            cycle_decoded.append(decoded)
-
-        cycle_decoded_arr = np.array(cycle_decoded)  # (n_cycles, n_slopes, n_valid)
-        response_matrix = np.mean(cycle_decoded_arr, axis=0)
-        variance_matrix = np.var(cycle_decoded_arr, axis=0)
+    response_matrix, variance_matrix, result_hadamard_order = \
+        _run_calibration_sweep(
+            cancel_tile, debug_data_callback, disturb_voltage, dm,
+            hadamard_order, mode, n_averages, n_cycles,
+            n_total_slopes_unfiltered, n_valid, total_actuators,
+            valid_indices, valid_rows, verbose, wait_time, wfs,
+            response_matrix, variance_matrix, result_hadamard_order)
 
     # Compute inverse matrices (optional)
     pinv_matrix = None

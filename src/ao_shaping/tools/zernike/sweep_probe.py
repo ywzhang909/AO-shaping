@@ -8,8 +8,9 @@ this bench, not just to that one script.
 
 What it buys over calling :mod:`ao_shaping.tools.kernels.bench_kernels` directly:
 
-* **One settle criterion, applied once.** :func:`display_and_average` discards
-  frames until two consecutive readings agree. An unsettled frame is not a noisy
+* **One settle criterion, applied once.**
+  :func:`bench_kernels.display_and_average` discards frames until two consecutive
+  readings agree. An unsettled frame is not a noisy
   frame, it is a *wrong* frame that still looks plausible -- see the module
   docstring of :mod:`ao_shaping.tools.kernels.bench_kernels` for the measurement
   that cost a 3.3x error.
@@ -41,13 +42,11 @@ import numpy as np
 from loguru import logger
 
 from ao_shaping.tools.slm.params import SlmAcquireParams, SlmBenchParams
-from ao_shaping.tools.kernels.bench_kernels import (  # noqa: F401  (capture_settled re-export)
-    capture_settled,
-    SLM_PITCH_M,
+from ao_shaping.tools.kernels.bench_kernels import (
     SLM_PANEL_H,
     SLM_PANEL_W,
-    core_fraction,
-    display_and_average,
+    SLM_PITCH_M,
+    capture_settled,
     measure_spot,
     ramp_panel,
     zernike_panel,
@@ -58,6 +57,7 @@ from ao_shaping.utils.io.cli_helpers import (
     parse_tuple,
     setup_coredumpy,
 )
+from ao_shaping.utils.io.recorder_keys import (RECORD_EPOCH, RECORD_IMAGE, RECORD_PHASE)
 
 #: Panel raster of the Santec SLM-200 used on this bench (height, width).
 DEFAULT_PANEL_SHAPE: tuple[int, int] = (SLM_PANEL_H, SLM_PANEL_W)
@@ -309,7 +309,7 @@ def sweep_to_recorder_rows(result: SweepResult) -> list[dict[str, Any]]:
         point = measured.point
         rows.append({
             "peak": measured.peak,
-            "_epoch": index,
+            RECORD_EPOCH: index,
             "mode_id": MODE_CODES[point.mode],
             "axis_id": AXIS_CODES[point.axis],
             "coefficient": float(point.coefficient),
@@ -317,8 +317,8 @@ def sweep_to_recorder_rows(result: SweepResult) -> list[dict[str, Any]]:
             "centroid_x": measured.centroid_x,
             "centroid_y": measured.centroid_y,
             "hollowness": measured.hollowness,
-            "_phase": np.asarray(measured.phase_rad, dtype=np.float32),
-            "_img": np.asarray(measured.frame, dtype=np.float32),
+            RECORD_PHASE: np.asarray(measured.phase_rad, dtype=np.float32),
+            RECORD_IMAGE: np.asarray(measured.frame, dtype=np.float32),
         })
     return rows
 
@@ -432,7 +432,7 @@ class SweepProbeParams:
 @click.command()
 @with_params(SweepProbeParams, kw_name="params")
 def main(params: SweepProbeParams) -> None:
-    """光滑 Zernike 台架扫描探针 (需硬件: Santec SLM-200 + 远场相机)."""
+    """光滑 Zernike 实验系统扫描探针 (需硬件: Santec SLM-200 + 远场相机)."""
     from ao_shaping.drivers.ccd.common import create_camera
     from ao_shaping.drivers.slm.santec import Santec
     from ao_shaping.utils.io.file import Recorder, save_recorder_debug_artifacts

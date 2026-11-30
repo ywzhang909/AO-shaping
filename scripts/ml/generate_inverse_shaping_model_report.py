@@ -25,6 +25,7 @@ Outputs ``report/inverse_shaping_unet/model.md`` plus
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import collections
 import sys
 from pathlib import Path
@@ -33,21 +34,22 @@ import matplotlib
 
 matplotlib.use("Agg")  # before pyplot, per repo convention
 
-import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
+import matplotlib.pyplot as plt
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))  # so `scripts._common` imports
 sys.path.insert(0, str(ROOT / "src"))
 
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+import numpy as np
+import torch
 
-from scripts._common import fmt_metric  # noqa: E402
+from scripts._common import fmt_metric
+from scripts._common.plot_style import CJK_FONTS_INVERSE_SHAPING, setup_cjk_font
 
-from ml.shaping.config import ShapingConfig  # noqa: E402
-from ml.shaping.models import PhasorUNet, unit_phasor  # noqa: E402
-from ml.zernike.models import (  # noqa: E402
+from ml.shaping.config import ShapingConfig
+from ml.shaping.models import PhasorUNet, unit_phasor
+from ml.zernike.models import (
     NO_VALID_PADDING_FOV,
     PADDING_BY_FOV_PX,
     ZernikeAmpModel,
@@ -65,12 +67,6 @@ FLOOR_FAMILIES = (
     "slm_gsnet_square",
 )
 FLOOR_PER_FAMILY = 6
-
-
-def _setup_fonts() -> None:
-    """Use a CJK-capable font so Chinese labels do not render as boxes."""
-    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
-    plt.rcParams["axes.unicode_minus"] = False
 
 
 def _count(module: torch.nn.Module) -> int:
@@ -303,7 +299,7 @@ def _floor_table(snapshot: Path) -> list[dict] | None:
 
     try:
         index = build_hw_index("data/debug", index_cache=str(snapshot), progress_every=0)
-    except Exception:  # noqa: BLE001 - a missing corpus must not kill the report
+    except Exception:  # a missing corpus must not kill the report
         return None
 
     by_family: dict[str, list] = collections.defaultdict(list)
@@ -322,7 +318,7 @@ def _floor_table(snapshot: Path) -> list[dict] | None:
         for record in sample:
             try:
                 sample_obj = materialiser.materialise(record)
-            except Exception:  # noqa: BLE001 - skip an unreadable pickle
+            except Exception:  # skip an unreadable pickle
                 continue
             magnitude = np.hypot(sample_obj.phase_cos, sample_obj.phase_sin).ravel()
             norms.append(float(magnitude.mean()))
@@ -574,7 +570,7 @@ def _section_4(add, cfg, rows, meta, total, stage_totals, floors) -> None:
 
 
 def _section_5(add, cfg, rows, meta, total, stage_totals, floors) -> None:
-    add("## 5. 物理前向模型：可微的「预测相位 → 相机图像」")
+    add("## 5. 物理预测模型：可微的「预测相位 → 相机图像」")
     add("")
     add(
         "监督项只要求网络输出「像语料里的相位」；物理项要求「把预测相位真的传一遍光路，"
@@ -589,8 +585,8 @@ def _section_5(add, cfg, rows, meta, total, stage_totals, floors) -> None:
     add("输入 pred phasor (B,2,64,64)  ── 网络输出，已过 unit_phasor")
     add("   │")
     add("   ├─(1) 拆成复数场   measured = complex(cos, sin)          (B,64,64) complex")
-    add("   ├─(2) 瞳孔掩模     cos,sin *= inscribed_mask(64)          半径 32px，覆盖 78.81%")
-    add("   ├─(3) 叠加台架像差 field = measured * exp(i·correction)   correction = Σ c_k·Z_k")
+    add("   ├─(2) 瞳面掩模     cos,sin *= inscribed_mask(64)          半径 32px，覆盖 78.81%")
+    add("   ├─(3) 叠加实验系统像差 field = measured * exp(i·correction)   correction = Σ c_k·Z_k")
     add("   ├─(4) 补零 + FFT   fftshift(fft2(ifftshift(field_padded)))")
     add("   │                   padding = recommended_padding(fov)    ★ 按 FOV 分桶")
     add("   ├─(5) 中心裁剪回   (B,64,64)   ← 与语料 image 同尺寸，才能逐像素比")
@@ -604,12 +600,12 @@ def _section_5(add, cfg, rows, meta, total, stage_totals, floors) -> None:
         "初始化时 `correction ≡ 0`（实测 `|correction|max = 0`），即起步是纯 Fraunhofer 模型。"
     )
     add("")
-    add("**关键语义：这是一个「台架前向模型」，不是生成器。** 它的公式是")
+    add("**关键语义：这是一个「实验系统物理预测模型」，不是生成器。** 它的公式是")
     add("")
     add("```")
     add("field = measured_phasor · exp(i·correction)")
     add("        ^^^^^^^^^^^^^^^   ^^^^^^^^^^^^^^^^")
-    add("        你下发的相位       台架自身的像差")
+    add("        你下发的相位       实验系统自身的像差")
     add("```")
     add(
         "所以把它喂零 phasor 会让整场恒为零、梯度**精确**为 0（`ZernikeAmpModel` 的"
@@ -650,12 +646,12 @@ def _section_5(add, cfg, rows, meta, total, stage_totals, floors) -> None:
     add(
         "`ForwardBank.forward` 在传播前把 phasor 乘上 `inscribed_mask`（内接圆，半径 "
         "`grid/2 = 32 px`，覆盖网格的 78.81% ≡ π/4）。理由：`forward()` 直接使用输入的 phasor，"
-        "若不掩模，一个「只有相位」的瞳面在照明圆盘之外仍是单位振幅，而台架只照亮有限圆盘。"
+        "若不掩模，一个「只有相位」的瞳面在照明圆盘之外仍是单位振幅，而实验系统只照亮有限圆盘。"
     )
     add("")
     add(
         "但**监督项 `L_sup` 不掩模** —— 它对完整 `grid×grid` 逐格求 L1。"
-        "这是一个刻意的不对称，后果在 §7.1 量化：瞳孔外那些格子的目标 phasor 模长很小"
+        "这是一个刻意的不对称，后果在 §7.1 量化：瞳面外那些格子的目标 phasor 模长很小"
         "（如 `panel_gray` 源填的是小常值），而 `unit_phasor` 强制预测模长为 1，"
         "于是**这些格子的误差不可能被消除**，构成一块结构性地板。"
     )
@@ -714,7 +710,7 @@ def _section_6(add, cfg, rows, meta, total, stage_totals, floors) -> None:
     add("| 项 | 权重（默认） | 覆盖范围 | 是否掩模 |")
     add("|---|---|---|---|")
     add(f"| `sup` 监督 phasor L1 | `{cfg.w_sup}` | 全图 64×64 逐格 | ❌ 不掩模 |")
-    add(f"| `phy` 物理往返 L1 | `{cfg.w_phy}` | 仅已标定 FOV 的行 | ✅ 瞳孔内接圆 |")
+    add(f"| `phy` 物理往返 L1 | `{cfg.w_phy}` | 仅已标定 FOV 的行 | ✅ 瞳面内接圆 |")
     add(f"| `smooth` 全变差 | `{cfg.w_smooth}` | 全图 | ❌ |")
     add("")
     add("### 6.1 监督项 `L_sup`")
@@ -747,7 +743,7 @@ def _section_6(add, cfg, rows, meta, total, stage_totals, floors) -> None:
         "`mean|1 − |t||` —— 逐家族实测见 §7.1。"
     )
     add(
-        "2. **不掩模**：瞳孔外的格子也计入。这些格子目标模长小、预测模长为 1，"
+        "2. **不掩模**：瞳面外的格子也计入。这些格子目标模长小、预测模长为 1，"
         "其误差无法消除（同上）。物理项掩模而监督项不掩模，是刻意保留的不对称。"
     )
     add("")
@@ -795,7 +791,7 @@ def _section_6(add, cfg, rows, meta, total, stage_totals, floors) -> None:
     )
     add(
         "- `ForwardBank` 的**模型参数是冻结的**（`requires_grad_(False)`），"
-        "但梯度仍流到**输入相位** —— 这正是 `L_phy` 需要的：不训练前向模型，只用它约束预测。"
+        "但梯度仍流到**输入相位** —— 这正是 `L_phy` 需要的：不训练物理预测模型，只用它约束预测。"
     )
     add(
         "- 前向 bank 可能与网络不在同一 device（它默认偏爱 CUDA），"
@@ -828,7 +824,7 @@ def _section_7(add, cfg, rows, meta, total, stage_totals, floors) -> None:
     add("")
     add(
         "`unit_phasor` 强制预测模长为 1，但**语料给出的目标 phasor 本身并不总是单位模长**"
-        "（例如 `panel_gray` 源在瞳孔外填的是一个小的常值，`phase_sin ≡ 0`）。"
+        "（例如 `panel_gray` 源在瞳面外填的是一个小的常值，`phase_sin ≡ 0`）。"
         "单位模长的预测对模长 `r` 的目标，最小可能 L1 是 `|1 − r|` —— "
         "这是一块**任何模型都无法消除的误差地板**。"
     )
@@ -955,7 +951,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--snapshot", default=DEFAULT_SNAPSHOT)
     args = parser.parse_args(argv)
 
-    _setup_fonts()
+    setup_cjk_font(CJK_FONTS_INVERSE_SHAPING)
     out_dir = Path(args.out_dir)
     figures = out_dir / "figures"
     figures.mkdir(parents=True, exist_ok=True)
@@ -991,9 +987,9 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     report = out_dir / "model.md"
     report.write_text(build_report(cfg, rows, meta, floors), encoding="utf-8")
-    print(f"wrote {report}")
-    print(f"  params: {meta['total_params']:,}")
-    print(f"  model floor table: {'yes' if floors else 'no (snapshot/corpus absent)'}")
+    logger.info(f"wrote {report}")
+    logger.info(f"  params: {meta['total_params']:,}")
+    logger.info(f"  model floor table: {'yes' if floors else 'no (snapshot/corpus absent)'}")
     return 0
 
 

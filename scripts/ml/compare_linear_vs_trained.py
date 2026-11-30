@@ -23,13 +23,17 @@ Usage
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for _p in (str(ROOT / "src"), str(ROOT), str(ROOT / "scripts")):
+# `ml.*` / `ao_shaping.*` live under src/. ROOT/"scripts" is deliberately
+# NOT added: it would shadow the real `ml` package (src/ml) with the
+# scripts/ml folder, and `ml.hwdataset` & co. would vanish.
+for _p in (str(ROOT / "src"), str(ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -38,6 +42,7 @@ import torch
 
 from ml.hwdataset import MaterialiserConfig, build_hw_index
 from ml.hwdataset.zernike_dataset import ZERNIKE_COEFF_SOURCES, ZernikeCoeffDataset
+from ml.zernike.eval_stats import folds_of
 from ml.zernike.metrics import constant_baseline_metrics
 
 FAMILY = "slm_zernike_shaping"
@@ -48,15 +53,6 @@ def peak_normalise(x: torch.Tensor) -> torch.Tensor:
     """The same normalisation ``compare_models_cv`` applies to CV targets."""
     scale = x.amax(dim=(-2, -1), keepdim=True)
     return x / torch.clamp(scale, min=EPS)
-
-
-def folds_of(records):
-    groups: dict[str, list[int]] = {}
-    for position, record in enumerate(records):
-        groups.setdefault(str(record.path), []).append(position)
-    keys = sorted(groups)
-    return [(i, k, [p for kk, ps in groups.items() if kk != k for p in ps], groups[k])
-            for i, k in enumerate(keys)]
 
 
 def ridge(x: np.ndarray, z: np.ndarray, alpha: float):
@@ -129,20 +125,20 @@ def main(argv: list[str] | None = None) -> int:
             "mse_ridge": m_pred["mse"],
             "mse_const": m_const["mse_const"],
         })
-        print("fold %2d  skill_ridge=%+.4f  r2_const=%+.4f  mse_ridge=%.6f "
+        logger.info("fold %2d  skill_ridge=%+.4f  r2_const=%+.4f  mse_ridge=%.6f "
               "mse_const=%.6f"
               % (index_i, m_pred["skill"], m_const["r2_const"],
-                 m_pred["mse"], m_const["mse_const"]), flush=True)
+                 m_pred["mse"], m_const["mse_const"]))
 
     skill = [r["skill_ridge"] for r in rows]
-    print("\nK=%d ridge: mean skill = %+.4f  (min %+.4f, max %+.4f)"
+    logger.info("\nK=%d ridge: mean skill = %+.4f  (min %+.4f, max %+.4f)"
           % (args.k, float(np.mean(skill)), float(np.min(skill)), float(np.max(skill))))
-    print("constant baseline r2 = %+.4f"
+    logger.info("constant baseline r2 = %+.4f"
           % float(np.mean([r["r2_const"] for r in rows])))
-    print("\nfor reference, from logs/cv_skill.json (same folds, same target):")
-    print("  unet    skill = -0.9938")
-    print("  physics skill = -1.2674")
-    print("  hybrid  skill = -1.4056")
+    logger.info("\nfor reference, from logs/cv_skill.json (same folds, same target):")
+    logger.info("  unet    skill = -0.9938")
+    logger.info("  physics skill = -1.2674")
+    logger.info("  hybrid  skill = -1.4056")
 
     Path(args.out).write_text(json.dumps({
         "k": args.k, "rows": rows,
@@ -150,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
         "mean_r2_const": float(np.mean([r["r2_const"] for r in rows])),
         "seconds": round(time.perf_counter() - started, 1),
     }, indent=2), encoding="utf-8")
-    print("\nwrote", args.out)
+    logger.info(f"\nwrote {args.out}")
     return 0
 
 

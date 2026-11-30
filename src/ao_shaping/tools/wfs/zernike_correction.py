@@ -47,10 +47,10 @@ from ao_shaping.drivers.slm import Santec
 from ao_shaping.drivers.wfs import ThorlabWFS
 from ao_shaping.tools.zernike.common import (
     DEFAULT_EXPOSURE_MS,
-    MAX_EXPOSURE_MS,
     PANEL_H,
     PANEL_W,
     SETTLE_REDUNDANCY_S,
+    WFS_EXPOSURE_SAFETY_MAX_MS,
     WFS_ZERNIKE_ORDER,
     calibrate_center_shift,
     collect_device_info,
@@ -63,6 +63,7 @@ from ao_shaping.tools.zernike.common import (
     measure_wavefront,
     measure_zernike,
     nm_of,
+    require_wfs_exposure_within_safety_ceiling,
     safe_pinv,
     show_phase,
     um_to_waves,
@@ -197,8 +198,8 @@ def scan_response_matrix(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
         if not keep.all():
             click.echo(f"   逐点剔除 [{key[0]}] R={key[1]:.0f}: 保留 {int(keep.sum())}"
                        f"/{len(vecs)}  (|resp|={np.round(norms, 3).tolist()})")
-            curves[key] = [v for v, kp in zip(vecs, keep) if kp]
-            amps_of[key] = [a for a, kp in zip(amps_of[key], keep) if kp]
+            curves[key] = [v for v, kp in zip(vecs, keep, strict=True) if kp]
+            amps_of[key] = [a for a, kp in zip(amps_of[key], keep, strict=True) if kp]
 
     # 线性度 metrics (正确判据: CV + 方向一致性)
     metrics: list[dict] = []
@@ -548,9 +549,9 @@ class ZernikeCorrectionParams:
 @with_params(ZernikeCorrectionParams, kw_name="params")
 def main(params: ZernikeCorrectionParams) -> int:
     """SLM Zernike 模式法波前矫正 — 三阶段流程."""
-    if params.wfs_exposure_ms > MAX_EXPOSURE_MS:
+    if params.wfs_exposure_ms > WFS_EXPOSURE_SAFETY_MAX_MS:
         raise click.BadParameter(
-            f"WFS 曝光 {params.wfs_exposure_ms}ms > {MAX_EXPOSURE_MS}ms")
+            f"WFS 曝光 {params.wfs_exposure_ms}ms > {WFS_EXPOSURE_SAFETY_MAX_MS}ms")
     if not 2 <= params.wfs_order <= 10:
         raise click.BadParameter("--wfs-order 必须在 2..10")
 
@@ -582,7 +583,7 @@ def main(params: ZernikeCorrectionParams) -> int:
         slm.open()
         wfs.open()
         exp = float(wfs.exposure_time)
-        assert exp <= MAX_EXPOSURE_MS
+        require_wfs_exposure_within_safety_ceiling(exp, source="WFS")
         wl, max_gray = slm.get_wavelength_info()
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
         cx, cy, dx, dy = wfs.pupil = wfs.optimize_pupil()
@@ -701,7 +702,7 @@ def main(params: ZernikeCorrectionParams) -> int:
 
         slm.display_data(flat_gray(), wait_time_s=0.5)
 
-    except Exception as e:
+    except Exception as e:  # policy: whole correction flow: SLM/WFS open, the exposure ceiling's ValueError, SDK reads and WFS measurement all live in here, so the failure type belongs to the driver; the contract is [FAIL] plus exit 1
         logger.exception("流程失败")
         click.echo(f"[FAIL] {type(e).__name__}: {e}")
         return 1
@@ -709,7 +710,7 @@ def main(params: ZernikeCorrectionParams) -> int:
         for dev in (wfs, slm):
             try:
                 dev.close()
-            except Exception:
+            except Exception:  # policy: teardown: attempt every close; the citation on this very line is the point -- the guard statement must stay put
                 pass
 
     rp = out / f"report_{ts}.json"

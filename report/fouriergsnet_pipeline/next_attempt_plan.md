@@ -6,16 +6,16 @@
 > **说明**: GS 家族整形下一步尝试方案 (slm-gs-refine × FourierGSNet, 2026-10-12)
 <!-- provenance:end -->
 
-**本轮结论**（方案制定所依据的既有实验证据）：(1) `slm-gs-refine` 已于 2026-10-12 首次实验运行成功——平场 composite 0.527 → plain GS 0.774 → 最佳 0.778，交错重放两次一致（+0.0043 可复现），但 30 轮 SPGD 的 +0.0674 增益落在 25.7k/33.6k 两簇分布中不可复现，均匀性 CV 仍为 0.65–0.73，是当前唯一瓶颈（PIB 已达 0.97–0.98）。(2) GS 变体（weighted / hio-weighted / adaptive-feedback）实验系统全部弱于 plain GS，算法默认保持 plain，不再投入。(3) 2026-10-01 `slm-gsnet spgd` 失败的根因已由 H-14 证明为**慢漂移而非步长 δ**（1000× 全扫描 8 档 `dec` 均在 0.43–0.56），历史 51 次运行中 32 次为随机游走；收敛判定只认 `dec`/`late`。(4) 曝光无固定值可写死，功率日内漂移显著（8 分钟 +21%），每次会话必须以只读平场会话内在线确定的曝光。(5) 实验前须清完阶段 A 七项离线修复（H-7 EE guard、H-8 小幅初始化、H-9 ABBA、H-10 曝光默认值、H-11 焦距常数统一、H-12 参数语义、H-13 可达目标重定义）及 PANEL_RES 转置 bug；路线为 A（离线修复）→ B（表征探针，ABBA 残余漂移 < 单帧信号一半为 go 判据）→ C（分段实验）。
+**本轮结论**（方案制定所依据的既有实验证据）：(1) `slm-gs-refine` 已于 2026-10-12 首次实验运行成功——平场 composite 0.527 → plain GS 0.774 → 最佳 0.778，交错重放两次一致（+0.0043 可复现），但 30 轮 SPGD 的 +0.0674 增益落在 25.7k/33.6k 两簇分布中不可复现，均匀度 CV 仍为 0.65–0.73，是当前唯一瓶颈（PIB 已达 0.97–0.98）。(2) GS 变体（weighted / hio-weighted / adaptive-feedback）实验系统全部弱于 plain GS，算法默认保持 plain，不再投入。(3) 2026-10-01 `slm-gsnet spgd` 失败的根因已由 H-14 证明为**慢漂移而非步长 δ**（1000× 全扫描 8 档 `dec` 均在 0.43–0.56），历史 51 次运行中 32 次为随机游走；收敛判定只认 `dec`/`late`。(4) 曝光无固定值可写死，功率日内漂移显著（8 分钟 +21%），每次会话必须以只读平场会话内在线确定的曝光。(5) 实验前须清完阶段 A 七项离线修复（H-7 EE guard、H-8 小幅初始化、H-9 ABBA、H-10 曝光默认值、H-11 焦距常数统一、H-12 参数语义、H-13 可达目标重定义）及 PANEL_RES 转置 bug；路线为 A（离线修复）→ B（表征探针，ABBA 残余漂移 < 单帧信号一半为 go 判据）→ C（分段实验）。
 
 > 日期: 2026-10-12（当日首次实验运行后修订）。
 > 依据材料:
 > - [`docs/slm/slm_gs_refine.md`](../../docs/slm/slm_gs_refine.md) — GS 预整形 + SPGD 细化（硬件移植版）
-> - [`report/shape_trials/gs_refine_live_20261012.md`](../shape_trials/gs_refine_live_20261012.md) — **2026-10-12 gs-refine 首次实验运行成功**（含 GS 变体、半径扫描、30 轮 SPGD、交错重放）
-> - [`report/fouriergsnet_pipeline/report.md`](report.md) — FourierGSNet 管线 5 项集成测试（离线通过）
-> - [`report/fouriergsnet_pipeline/hardware_run_20261001.md`](hardware_run_20261001.md) — 2026-10-01 实验系统 `slm-gsnet spgd` 失败复盘（随机游走）
-> - [`report/fouriergsnet_pipeline/TODO.md`](TODO.md) — 实验系统验证待办清单
-> - [`report/fouriergsnet_sim/report.md`](../fouriergsnet_sim/report.md) — 湍流仿真矩阵（12 场景全过）
+> - [`report/shape_trials/gs_refine/gs_refine_live_20261012.md`](../shape_trials/gs_refine/gs_refine_live_20261012.md) — **2026-10-12 gs-refine 首次实验运行成功**（含 GS 变体、半径扫描、30 轮 SPGD、交错重放）
+> - [`report/fouriergsnet_pipeline/fouriergsnet_pipeline_report/report.md`](./offline_training/report.md) — FourierGSNet 管线 5 项集成测试（离线通过）
+> - [`report/fouriergsnet_pipeline/hardware_run_20261001.md`](./hardware_run_20261001.md) — 2026-10-01 实验系统 `slm-gsnet spgd` 失败复盘（随机游走）
+> - [`report/fouriergsnet_pipeline/TODO.md`](./TODO.md) — 实验系统验证待办清单
+> - [`report/fouriergsnet_sim/fouriergsnet_sim_report/report.md`](./fouriergsnet_pipeline_report/report.md) — 湍流仿真矩阵（12 场景全过）
 > - [`TODO.md`](../../TODO.md) §1.2–1.4 — H-x 硬件账本
 
 ## 1. 现状小结
@@ -54,7 +54,7 @@ A (离线修复) ──全绿──▶ B (表征探针 + smoke) ──ABBA 增�
 | H-7 | 方形目标函数加 encircled-energy guard（照搬 `slm-pib` 同款），防「散光换 CV」 | 离线：故意加散光扰动，composite 不升反降 |
 | H-8 | 初始化改小幅（与 docstring "small init" 一致），弃满幅 `uniform(-π,π)` | sim：初值 EE 高于满幅起点基线 |
 | H-9 | 方形路径接入 ABBA 漂移对消（`slm-pib` 已有实现可照搬） | sim 端到端 + 与 H-19 实验验收合并做 |
-| H-10 | `--exposure_time_ms` 默认 80.0 ms 改为实验系统实测量级（~1.0–1.5 ms），并修复「传值即关饱和保护」死代码 | 离线单测：饱和保护在显式曝光下仍生效 |
+| H-10 | `--exposure-time-ms` 默认 80.0 ms 改为实验系统实测量级（~1.0–1.5 ms），并修复「传值即关饱和保护」死代码 | 离线单测：饱和保护在显式曝光下仍生效 |
 | H-11 | 焦距标定常数统一（`132940/P` vs `7600/P` 差 17.5×，以实测 `K` ⇒ f=0.1224 m 为准） | 文档与代码单一权威值 |
 | H-12 | `lr=0` 时 `learning_schedule()` 静默覆盖 `--delta`；`_param_scale` 两基不一致；"per-pixel" 名不副实（`np.kron` 分块） | 参数语义与 help 一致 |
 | H-13 | 可达目标重定义：本实验系统 80 px staircase 只能影响大尺度结构，`--target-side` 用推导值而非刻 50 px 平顶 | 目标在可达带宽内 |
@@ -63,9 +63,9 @@ A (离线修复) ──全绿──▶ B (表征探针 + smoke) ──ABBA 增�
 
 - **PANEL_RES 转置 bug**：真实驱动 `PANEL_RES=(1920,1200)` 是 (宽,高)，管线 `place_on_panel` 当 (h,w) 用；仿真侧 `PANEL_H,PANEL_W=1920,1200` 恰好抵消。修 `place_on_panel` 并补一条形状回归测试，否则实验图案转置。
 
-**阶段 A go 判据**：`utils/` + `wfless/` 测试全绿，`slm-gs-refine --cam_type sim` 与 `slm-gsnet spgd --cam_type sim` 端到端分数不低于现有基线（0.587 / 0.849 口径）。
+**阶段 A go 判据**：`utils/` + `wfless/` 测试全绿，`slm-gs-refine --cam-type sim` 与 `slm-gsnet spgd --cam-type sim` 端到端分数不低于现有基线（0.587 / 0.849 口径）。
 
-可选顺带：H-25 `--w_loggrad` 验收放在 δ=0.05 档（勿用 0.0005），它不能修复不收敛，默认仍 0.0。
+可选顺带：H-32 `--w-loggrad` 验收放在 δ=0.05 档（勿用 0.0005），它不能修复不收敛，默认仍 0.0。（H-32 即原 TODO 中的 H-25，2026-10-19 因与 GitHub 硬件验收批次 H-25~H-31 撞号而重编，见 TODO §1.1 编号说明。）
 
 ## 4. 阶段 B：表征探针 + smoke（激光开，独立进程 + 看门狗硬超时）
 
@@ -77,7 +77,7 @@ python -m ao_shaping.tools.slm.slm_floor_probe --exposure-ms <现定>
 python -m ao_shaping.tools.slm.slm_abba_probe --exposure-ms <现定>
 ```
 
-- 曝光**必须显式传入且每次会话现定**：先只读平场检查，取峰值 ≤ ~230/255 的最大档。10-01 实验系统功率低时干净点在 ~1.5 ms；10-12 下午功率升高后安全曝光降到 0.05 → 0.04 → 0.020 ms（驱动下限）。`--exposure_time_ms 0` 会被大恒驱动钳到 ~0.02 ms。
+- 曝光**必须显式传入且每次会话现定**：先只读平场检查，取峰值 ≤ ~230/255 的最大档。10-01 实验系统功率低时干净点在 ~1.5 ms；10-12 下午功率升高后安全曝光降到 0.05 → 0.04 → 0.020 ms（驱动下限）。「不固定」语义现在用令牌 `--exposure-time-ms auto` / `default` 表达，**裸 `0` 会被 CLI 拒绝**；若让 `0.0` 真的到了大恒驱动手里，它会被钳到 ~0.02 ms。
 - 补齐 `report/fouriergsnet_pipeline/TODO.md` §2 smoke 结果区（H-4，末尾 `SMOKE_OK`）。
 - **go 判据**：ABBA 探针显示对消后残余漂移 < 单帧信号的一半。若不达标，先处理激光功率漂移（10-01 实测 8 分钟 +21%；10-12 一天内安全曝光连降两档同样证明功率不稳）再谈任何闭环。
 
@@ -93,13 +93,13 @@ python -m ao_shaping.tools.slm.slm_abba_probe --exposure-ms <现定>
 
 1. **对 `20261012_180222` 的最佳相位做独立交错重放**（`scripts/slm/replay_gs_refine_hw.py`，先只读平场会话内在线确定的曝光）——判定 0.7895 是真实增益还是会话内运气。
 2. **排查两簇状态**：原始图总和 25.7k vs 33.6k 说明光路/采集存在双稳态（怀疑功率漂移或面板弛豫未 settled）。必要时先跑 B 阶段 drift 探针定量。
-3. **主攻均匀性**：PIB 已 0.97–0.98，瓶颈全在 CV 0.65–0.73（热点与空洞）。候选手段按代价排序：`--phase-grid` 12→16→24 逐级升 DOF（每级用 `dec`/`late` 判收敛，不收敛即退回）；H-9 ABBA 进 refine 路径；H-7 EE guard 已在 refine 侧生效与否需确认。
+3. **主攻均匀度**：PIB 已 0.97–0.98，瓶颈全在 CV 0.65–0.73（热点与空洞）。候选手段按代价排序：`--phase-grid` 12→16→24 逐级升 DOF（每级用 `dec`/`late` 判收敛，不收敛即退回）；H-9 ABBA 进 refine 路径；H-7 EE guard 已在 refine 侧生效与否需确认。
 4. GS 变体不再投入：weighted / hio-weighted / adaptive-feedback β=0.6 实验系统全部弱于 plain，默认保持 plain。
 
 ```bash
 # 下一轮 refine 模板（曝光以只读平场现定，勿照抄）
 python src/ao_shaping/main.py --dir data slm-gs-refine \
-  --cam_type daheng --cam-id 0 --slm_number 1 --slm_wavelength 1064 \
+  --cam-type daheng --cam-id 0 --slm-number 1 --slm-wavelength 1064 \
   --pupil-center 960,690 --beam-radius-px 450 --target-side 100 --cam-size 250 \
   --exposure-time-ms <现定> --phase-grid 16 -e 60 --confirm-best --debug
 ```
@@ -112,8 +112,8 @@ python src/ao_shaping/main.py --dir data slm-gs-refine \
 
 ```bash
 python src/ao_shaping/main.py --dir data slm-gsnet spgd \
-  --cam_type daheng --cam-id 0 --slm_number 1 --slm_wavelength 1064 \
-  -c max --exposure_time_ms <现定> -e 50
+  --cam-type daheng --cam-id 0 --slm-number 1 --slm-wavelength 1064 \
+  -c max --exposure-time-ms <现定> -e 50
 ```
 
 - **判据**：同 C2（`dec>0.55`、`late_gain≥10%`）；产物落盘 + 0 阶 `argmax` 正确（H-6 验收项）。
@@ -121,7 +121,7 @@ python src/ao_shaping/main.py --dir data slm-gsnet spgd \
 
 ### C4. FourierGSNet 实验系统 `run`（最后做，H-3~H-6）
 
-前置：C2 增益可复现化或 C3 收敛——证明实验系统前向模型与测量链可信后，网络微调（collect+finetune，域随机化 N_PERTURB=240）才有意义；否则是在污染的数据上拟合。执行按 `TODO.md` §4 命令，含 `--debug` 产物归档（H-24：方形家族进 hwdataset 会换 `fov_px`，`far_field_padding` 标定需重扫）。
+前置：C2 增益可复现化或 C3 收敛——证明实验系统物理预测模型与测量链可信后，网络微调（collect+finetune，域随机化 N_PERTURB=240）才有意义；否则是在污染的数据上拟合。执行按 `TODO.md` §4 命令，含 `--debug` 产物归档（H-24：方形家族进 hwdataset 会换 `fov_px`，`far_field_padding` 标定需重扫）。
 
 ## 6. 红线（违反即停，AGENTS.md）
 

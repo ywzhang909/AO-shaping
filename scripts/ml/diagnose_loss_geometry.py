@@ -28,6 +28,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import sys
 import time
@@ -43,28 +44,12 @@ import torch
 
 from ml.hwdataset import MaterialiserConfig, build_hw_index
 from ml.hwdataset.zernike_dataset import ZERNIKE_COEFF_SOURCES, ZernikeCoeffDataset
+from ml.zernike.eval_stats import folds_of, ridge
 from ml.zernike.metrics import constant_baseline_metrics
 
 FAMILY = "slm_zernike_shaping"
 LOSSES = ("mse", "sqrt_mse", "log_mse")
 K = 4
-
-
-def folds_of(records):
-    groups: dict[str, list[int]] = {}
-    for position, record in enumerate(records):
-        groups.setdefault(str(record.path), []).append(position)
-    keys = sorted(groups)
-    return [(i, [p for kk, ps in groups.items() if kk != k for p in ps], groups[k])
-            for i, k in enumerate(keys)]
-
-
-def ridge(x: np.ndarray, z: np.ndarray, alpha: float = 1.0):
-    xm, zm = x.mean(0, keepdims=True), z.mean(0, keepdims=True)
-    xc, zc = x - xm, z - zm
-    g = xc @ xc.T
-    g.flat[:: g.shape[0] + 1] += alpha
-    return xc.T @ np.linalg.solve(g, zc), xm, zm
 
 
 def to_loss_space(y: np.ndarray, kind: str) -> np.ndarray:
@@ -100,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
 
     started = time.perf_counter()
     out: dict = {"folds": []}
-    for fold_i, train_pos, val_pos in folds_of(records):
+    for fold_i, _, train_pos, val_pos in folds_of(records):
         x_tr, y_tr = stack(train_pos)
         x_va, y_va = stack(val_pos)
         row = {"fold": fold_i}
@@ -127,21 +112,21 @@ def main(argv: list[str] | None = None) -> int:
             }
             row["mse_const"] = constant_baseline_metrics(const, tt)["mse"]
         out["folds"].append(row)
-        print("fold %2d  " % fold_i + "  ".join(
-            "%s skill=%+.4f" % (kind, row[kind]["skill"]) for kind in LOSSES), flush=True)
+        logger.info("fold %2d  " % fold_i + "  ".join(
+            "%s skill=%+.4f" % (kind, row[kind]["skill"]) for kind in LOSSES))
 
-    print()
+    logger.info()
     for kind in LOSSES:
         vals = [r[kind]["skill"] for r in out["folds"]]
         mses = [r[kind]["mse"] for r in out["folds"]]
-        print("%-9s mean skill = %+.4f  (min %+.4f, max %+.4f)   mean mse = %.6g"
+        logger.info("%-9s mean skill = %+.4f  (min %+.4f, max %+.4f)   mean mse = %.6g"
               % (kind, float(np.mean(vals)), float(np.min(vals)),
                  float(np.max(vals)), float(np.mean(mses))))
     best = max(LOSSES, key=lambda k: float(np.mean([r[k]["skill"] for r in out["folds"]])))
     out["best_loss"] = best
-    print("\nbest loss space:", best)
+    logger.info(f"\nbest loss space: {best}")
     Path(args.out).write_text(json.dumps(out, indent=2), encoding="utf-8")
-    print("wrote", args.out, "in %.1fs" % (time.perf_counter() - started))
+    logger.info(f"wrote {args.out} in {(time.perf_counter() - started):.1f}s")
     return 0
 
 

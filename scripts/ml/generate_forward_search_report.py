@@ -21,21 +21,26 @@ of the forward figure meaningless.
 from __future__ import annotations
 
 import json
+from loguru import logger
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# `scripts.*` is imported as a package path, so the repo ROOT itself must be
+# importable -- under a file-form launch (`python scripts/x/y.py`) the cwd is
+# not on sys.path and only the script's own directory is.
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import torch
 
-from scripts.ml.compare_unet_baseline import _peak_normalise, _select_records, _inputs  # noqa: E402
-from scripts.ml.forward_search import (  # noqa: E402
+from scripts.ml.compare_unet_baseline import _peak_normalise, _select_records, _inputs
+from scripts.ml.forward_search import (
     APERTURE_R,
     BEAM_W0,
     Arm,
@@ -45,14 +50,14 @@ from scripts.ml.forward_search import (  # noqa: E402
     fwd,
     train_arm,
 )
-from ml.hwdataset import (  # noqa: E402
+from ml.hwdataset import (
     HwPhaseImageDataset,
     MaterialiserConfig,
     build_hw_index,
 )
-from ml.zernike import augment as aug  # noqa: E402
-from ml.zernike.metrics import batch_image_metrics  # noqa: E402
-from ml.zernike.train_amp import AmpTrainConfig, collect_split  # noqa: E402
+from ml.zernike import augment as aug
+from ml.zernike.metrics import batch_image_metrics
+from ml.zernike.train_amp import AmpTrainConfig, collect_split
 
 FIG_DIR = ROOT / "report" / "loss_defects" / "figures"
 CJK = {"Microsoft YaHei", "SimHei", "DejaVu Sans"}
@@ -153,7 +158,7 @@ def main() -> None:
     )
     fig.savefig(FIG_DIR / "forward_search_pred_vs_true.png", bbox_inches="tight", dpi=140)
     plt.close(fig)
-    print(f"wrote {FIG_DIR / 'forward_search_pred_vs_true.png'}")
+    logger.info(f"wrote {FIG_DIR / 'forward_search_pred_vs_true.png'}")
 
     # ---------------------------------------------------------------- arm summary
     data = json.loads((ROOT / "report" / "loss_defects" / "forward_search.json").read_text(encoding="utf-8"))
@@ -188,14 +193,14 @@ def main() -> None:
     ax2.set_title("结构相似度", fontsize=11)
     ax2.grid(alpha=0.3, axis="x")
     fig.suptitle(
-        "正向模型搜索：没有一个 arm 显著提升 R²\n"
+        "物理预测模型搜索：没有一个 arm 显著提升 R²\n"
         "误差棒 = 配对差值的标准误；括号内 = 3 个 seed 中胜过基线的个数",
         fontsize=12,
     )
     fig.tight_layout()
     fig.savefig(FIG_DIR / "forward_search_summary.png", bbox_inches="tight", dpi=140)
     plt.close(fig)
-    print(f"wrote {FIG_DIR / 'forward_search_summary.png'}")
+    logger.info(f"wrote {FIG_DIR / 'forward_search_summary.png'}")
 
 
 def _peak_norm(t: torch.Tensor) -> torch.Tensor:

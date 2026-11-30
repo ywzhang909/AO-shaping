@@ -97,6 +97,11 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from loguru import logger
 
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_IMAGE,
+    RECORD_PHASE,
+)
 from ml.hwdataset.index import HwRecordRef, PhaseSource, dict_sort_key
 from ml.hwdataset.transforms import (
     DEFAULT_PANEL_CENTER,
@@ -146,9 +151,9 @@ _ZERNIKE_APERTURE_RADIUS: float = 300.0
 #: the config and therefore of the cache key, so it stays explicit here.
 _FREEFORM_BEAM_RADIUS: float = 450.0
 
-_PHASE_KEY = "_phase"
-_COEFF_KEY = "_c"
-_IMAGE_KEY = "_img"
+_PHASE_KEY = RECORD_PHASE
+_COEFF_KEY = RECORD_COEFFS
+_IMAGE_KEY = RECORD_IMAGE
 _HISTORY_ATTR = "history"
 
 #: Scaling modes accepted by
@@ -258,7 +263,7 @@ class MaterialiserConfig:
             raise ValueError(
                 f"panel_center must be (x, y), got {self.panel_center!r}"
             )
-        for axis, value in zip("xy", center):
+        for axis, value in zip("xy", center, strict=True):
             if not np.isfinite(float(value)):
                 raise ValueError(
                     f"panel_center {axis} must be finite, got {self.panel_center!r}"
@@ -278,7 +283,7 @@ class MaterialiserConfig:
                 f"panel_resolution must be (width, height), got "
                 f"{self.panel_resolution!r}"
             )
-        for axis, value in zip(("width", "height"), resolution):
+        for axis, value in zip(("width", "height"), resolution, strict=True):
             if int(value) < 1:
                 raise ValueError(
                     f"panel_resolution {axis} must be >= 1, got "
@@ -374,7 +379,7 @@ def _load_payload(path: Path) -> Any:
     """
     try:
         with open(path, "rb") as handle:
-            return pickle.load(handle)  # noqa: S301 - repo-internal debug dumps
+            return pickle.load(handle)  # repo-internal debug dumps
     except _LOAD_ERRORS as exc:
         raise HwRecordError(f"Could not unpickle debug payload {path}: {exc}") from exc
 

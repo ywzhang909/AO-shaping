@@ -38,7 +38,7 @@
 | 2 | 断开 SLM | 设备表「断开」 | 侧栏 | 侧栏 | 不变 |
 | 3 | 刷新设备列表 | 按钮 | 侧栏 | 侧栏 | 不变 |
 | 4 | 刷新相机状态 | 按钮 | 侧栏「相机工具」 | 侧栏「相机工具」 | 不变（诊断按钮留在原位） |
-| 5 | 相机像素间距 | number_input + 「探测」+ 渲染期自动探测 | 侧栏「相机工具」 | 侧栏「**本次实验光路**」A 组 | **本轮搬迁**（`key="camera_pixel_um"` 不变、不新建同 key widget） |
+| 5 | 相机像素间距 | number_input + 「探测」+ 渲染期自动探测 | 侧栏「相机工具」 | 侧栏「**CCD参数设置**」A 组 | **本轮搬迁**（`key="camera_pixel_um"` 不变、不新建同 key widget） |
 
 ### T4 长期配置（17 项）
 
@@ -88,9 +88,9 @@
 
 | # | 操作 | 入口 | 当前位置 | 目标位置 | 变化 |
 |---|---|---|---|---|---|
-| 30 | 闭环整形 | 方法 selectbox + 状态条 + 目标/预算/高级参数 + 校验区 +「开始」按钮（阻塞，进度条） | 主区 expander | 主区 expander | **本轮重构**（见 §4.1；仍缺停止入口，遗留项 1） |
-| 31 | 标定光路 | 「标定 SLM N 光路」按钮（阻塞，定位→曝光探测→sweep 几何） | **无**（主区只有手填 `pupil_center` / `panel_span_px`） | 侧栏「本次实验光路」D/E 组 | **本轮新增** |
-| 32 | 恢复探测值 | 「恢复探测值」secondary 按钮（仅手动覆盖时出现） | **无** | 侧栏「本次实验光路」E 组 | **本轮新增** |
+| 30 | 闭环整形 | 方法 selectbox + 状态条 + 目标/评分（含「远场尺寸换算」popover）+ 预算/高级参数 + 校验区 +「开始」按钮（阻塞，进度条） | 主区 expander | 主区 expander | **本轮重构**（见 §4.1；仍缺停止入口，遗留项 1） |
+| 31 | 标定光路 | 「标定 SLM N 光路」按钮（阻塞，定位→曝光探测→sweep 几何） | **无**（主区只有手填 `pupil_center` / `panel_span_px`） | 侧栏「CCD参数设置」D/E 组 | **本轮新增** |
+| 32 | 恢复探测值 | 「恢复探测值」secondary 按钮（仅手动覆盖时出现） | **无** | 侧栏「CCD参数设置」E 组 | **本轮新增** |
 
 ---
 
@@ -148,10 +148,10 @@ SLM N 设置 [expander, expanded]
 ```
 SLM 设备表（连接/断开）+ 刷新设备列表
 相机工具：刷新相机状态                    ← 只剩诊断按钮
-本次实验光路 [expander, 收起]            ← v1.1 新增；折叠态仍可见光路摘要卡
+CCD参数设置 [expander, 收起]            ← v1.1 新增；折叠态仍可见光路摘要卡
   A 相机：类型 / ID / 像元间距(探测+告警) / 会话曝光
   B 读出窗口：启用开窗 / 窗口边长（上下界来自设备 Width/Height 特征网格）
-  C 去零级载波：载波 / 光栅方向
+  （C 载波已移出 → 见下方「相位叠加」区块）
   ── 光路摘要卡（● 已标定 / ○ 未标定 / ✎ 手动覆盖）──
   SLM N · 光路几何与标定 [expander, 收起]   ← 每台已连接 SLM 一份
     D 面板与瞳面：入射中心(空=自动定位) / 模型覆盖宽度
@@ -159,8 +159,10 @@ SLM 设备表（连接/断开）+ 刷新设备列表
 SLM N 设置 [expander, expanded]        ← 工作条件
 灰度设置 [expander, 收起]              ← 相位换算
 波前矫正 [expander, 收起]              ← 发送管线叠加层(1)
-底相位 (发送叠加) [expander, 收起]     ← 发送管线叠加层(2)
-离焦 (发送叠加) [expander, 收起]       ← 发送管线叠加层(3)：主开关 / 推荐值 / 焦距 / 细调
+相位叠加（底相位 / 载波 / 离焦）[expander, 收起]   ← 三层可多选，勾中的全部相加
+  底相位 [checkbox]：保存当前相位 / 清除
+  载波（倾斜）[checkbox]：载波周期 / 光栅方向
+  离焦 [checkbox]：推荐值 / 焦距 / 细调 Zernike (2,0)
 保存 [expander, 收起]                  ← 持久化
 ```
 
@@ -199,7 +201,7 @@ SLM N 设置 [expander, expanded]        ← 工作条件
 | 诉求 | 做法 |
 |---|---|
 | 一次实验光路固定 | 实验级（相机/窗口/曝光/载波）与每 SLM 级（入射中心/几何）两层下沉侧栏 |
-| 换光路能用 | **点「开始」即可**：「正向模型闭环」的运行路径自己调 CLI 同一个 `calibrate_session`（约 1–3 分钟）。侧栏「标定 SLM N 光路」是**可选的**提前预热 —— 想先看到探测值、或 GS+SPGD 需要那个中心时才点 |
+| 换光路能用 | **运行前在侧栏点一次「标定 SLM N 光路」**（约 1–3 分钟：入射定位 → 曝光探测 → sweep 几何）；闭环整形运行**直接复用**这次结果，不再重测。只有改光路 / 换 SLM / 换相机之后才需要重标。⚠️ 物理预测模型闭环若没有可复用的 sweep 几何，运行按钮前即被校验拒绝（提示去侧栏标定，或切「复用已标定几何」并填几何文件） |
 | 自动探测但允许人工修改 | 三态（`unset` / `detected` / `manual`）+ 差异阈值提示；`manual` 优先且重标不覆盖 |
 | 上限不合理 | 窗口边长取设备 `Width/Height.get_range()` 的 `max` 与 `inc`；模型覆盖取 `PANEL_RES[0]`；目标边长取当前窗口 |
 
@@ -221,11 +223,11 @@ SLM N 设置 [expander, expanded]        ← 工作条件
 
 **路线 4 闭环整形**（v1.1 重写；T3，约 6 步）：
 
-(1) 左侧「本次实验光路」→ A/B/C 组：选相机、按当前激光功率实测**曝光**（0 会被钳到约 0.02 ms，比可用区间暗 20–75×）、决定开窗与窗口边长、选载波；像元间距可点「探测」 (2) SLM N · 光路几何与标定：入射中心留空（= 自动定位），必要时点「标定 SLM N 光路」等 1–3 分钟（只在**换光路 / 换 SLM / 换相机**后需要） (3) 主区：选方法 → 看状态条（●/○/✎）→ 确认目标与预算 → 展开「高级参数」按需微调 → 确认校验区无红字 (4)「开始」：页面阻塞，进度条推进，SLM 句柄临时交优化器（另一台 SLM 不受影响），侧栏光路控件全部 disabled (5) 结束后自动显示最佳相位并落盘 `{save_dir}/params.json`（本次生效的光路参数 + 每字段三态标记），预览目检 (6) 若远场仍偏模糊：侧栏「离焦 (发送叠加)」开总开关，点「用推荐值」取「探测焦面」实测焦距（或手填焦距 + Zernike (2,0) 细调），该层经 `set_phase_overlay` 对**其后所有发送**自动叠加
+(1) 左侧「CCD参数设置」→ A/B/C 组：选相机、按当前激光功率实测**曝光**（0 会被钳到约 0.02 ms，比可用区间暗 20–75×）、决定开窗与窗口边长、选载波；像元间距可点「探测」 (2) SLM N · 光路几何与标定：入射中心留空（= 自动定位）；**先点「标定 SLM N 光路」**等 1–3 分钟（只在**换光路 / 换 SLM / 换相机**后重标），运行会直接复用这次结果、不再重测 (3) 主区：选方法 → 看状态条（●/○/✎）→ 确认目标与预算 → 展开「高级参数」按需微调 → 确认校验区无红字 (4)「开始」：页面阻塞，进度条推进，SLM 句柄临时交优化器（另一台 SLM 不受影响），侧栏光路控件全部 disabled (5) 结束后自动显示最佳相位并落盘 `{save_dir}/params.json`（本次生效的光路参数 + 每字段三态标记），预览目检 (6) 若远场仍偏模糊：侧栏「离焦 (发送叠加)」开总开关，点「用推荐值」取「探测焦面」实测焦距（或手填焦距 + Zernike (2,0) 细调），该层经 `set_phase_overlay` 对**其后所有发送**自动叠加
 
 **路线 5 换光路**（v1.1 新增，3 步）：
 
-(1) 改 A 组的相机 / 曝光（按新激光功率重测） (2) 改 B 组窗口边长（点「探测窗口上限」读设备真值） (3) 直接点主区「开始正向模型闭环整形」—— 运行路径会自己标定（入射定位 → 曝光探测 → sweep 几何，约 1–3 分钟），摘要卡随后转成 `● 已标定`。想先看到探测值再决定、或用 GS+SPGD（它没有自动标定）时，才需要先点「标定 SLM N 光路」。⚠️ 若之前手改过某字段，标定**不会覆盖**它，会以 `✎` 列出「人工值 / 探测值 / 差值」，确认无误后点「恢复探测值」
+(1) 改 A 组的相机 / 曝光（按新激光功率重测） (2) 改 B 组窗口边长（点「探测窗口上限」读设备真值） (3) 点侧栏「标定 SLM N 光路」（入射定位 → 曝光探测 → sweep 几何，约 1–3 分钟），摘要卡转成 `● 已标定` → 回主区点「开始」。运行**直接复用**这次标定结果，不再重测。⚠️ 若之前手改过某字段，标定**不会覆盖**它，会以 `✎` 列出「人工值 / 探测值 / 差值」，确认无误后点「恢复探测值」
 
 ---
 
@@ -247,18 +249,18 @@ SLM N 设置 [expander, expanded]        ← 工作条件
 
 | 项 | 文件 | 说明 |
 |---|---|---|
-| 5 | `bench_settings.py`（新） | 侧栏「本次实验光路」区块（实验级 A/B/C + 每 SLM 级 D/E）+ 三态 session 契约（`{prefix}_bench_{detected,manual,pending,effective}`）+ `bench_busy` + pending-flush 写值机制 + `calibrate_session` 调用 + 光路摘要卡 |
+| 5 | `bench_settings.py`（新） | 侧栏「CCD参数设置」区块（实验级 A/B/C + 每 SLM 级 D/E）+ 三态 session 契约（`{prefix}_bench_{detected,manual,pending,effective}`）+ `bench_busy` + pending-flush 写值机制 + `calibrate_session` 调用 + 光路摘要卡 |
 | 6 | `shaping_controls.py` | 抽 `with_slm_ownership(slm_num)`（停 toggle → 释放句柄 → `finally` 重连，全程置 `bench_busy`），`shaping_session` 改为其薄封装（语义不变）；`ShapingMethod` 拆 `render_objective` / `render_budget` / `render_advanced` 三钩子；主区固定八段顺序；校验区移到按钮之前；新增状态条 + 生效光路参数快照（写 session + `{save_dir}/params.json`）；上限放开 |
 | 7 | `multi_slm_controller.py` | 相机像元间距控件 /「探测」按钮 / `auto_check_camera_pixel_um` 告警整体搬进 `bench_settings` 并从「相机工具」删除；侧栏改调 `render_bench_settings()` |
 | 8 | `tests/ao_shaping/gui/slm/test_bench_settings.py`（新） | 37 项：session key 契约、pending-flush（含"必须抛异常而非吞掉"）、三态与恢复探测值、差异阈值、`WindowSize` 真值/兜底与缓存、曝光与步长校验、`bench_busy` 使控件 disabled、摘要卡、`geometry_region_mismatch`、`merge_bench_values` |
-| 9 | `tests/ao_shaping/gui/slm/test_shaping_session_contract.py`（新） | 27 项：`with_slm_ownership` 三步与异常路径、`shaping_session` 复用 CM、目标/窗口交叉校验、复用几何 region 不一致、留出探针 0 的拦截、上限放开逐项断言、快照写入 `params.json`、按钮 disabled |
+| 9 | `tests/ao_shaping/gui/slm/test_shaping_session_contract.py`（新） | 27 项：`with_slm_ownership` 三步与异常路径、`shaping_session` 复用 CM、目标/窗口交叉校验、复用几何 region 不一致、验证集探针 0 的拦截、上限放开逐项断言、快照写入 `params.json`、按钮 disabled |
 | 10 | `docs/slm/slm_gui_manual.md` | §8 重写：新增 §8.1（侧栏光路区块 + 三态 + pending-flush）与 §8.2（主区固定顺序 + 上限对照表）；§4 Session State 补登全部新键 |
 | 11 | `docs/slm/slm_gui_operation_map.md` | §1 补判据 5、§2 清单 1/4/5 改位置、新增 #28/#29、§4 目标布局与 §4.1 根因分析、新增路线 5「换光路」、§6 变更清单 |
 
 **不变更**：`shaping_session` 语义（停 toggle、释放/重取句柄、异常只上屏一次）；
 `_sync_slm_session_state` / `_release_slm_handle` / `_reacquire_slm_handle` / `_safe_set_state`；
 `build_gs_refine_params` / `build_model_in_loop_params` 的 values→params 映射；
-`GS_REFINE_RECIPE` 全部已验证值；`camera_pixel_um` 与 `slm1_shp_*` 的 widget key；
+`GS_REFINE_RECIPE` 全部已验证值（现为 `optimizer/wfless/slm_gs_refine.py::VALIDATED_GS_REFINE_RECIPE` 的副本，取值未变）；`camera_pixel_um` 与 `slm1_shp_*` 的 widget key；
 预览 fragment 结构。
 
 ### v1.2（2026-10-19，本轮）
@@ -269,8 +271,8 @@ SLM N 设置 [expander, expanded]        ← 工作条件
 | 2 | `bench_settings.py` | 新增 `build_defocus_overlay`（纯函数：菲涅尔粗调 + Zernike (2,0) 细调，半径=覆盖宽度/2，中心走 `bench_pupil_center`）+ `bench_defocus_focal`（三态：自动/哨兵/手动）+ `rebuild_defocus_overlay`（开关门控推送） |
 | 3 | `multi_slm_controller.py` | 新增侧栏「离焦 (发送叠加)」区块 `_render_defocus_overlay_block`（主开关 / 推荐值 / 焦距 / 细调）+ `_apply_slm_overlays`（底相位+离焦统一推送的单一真源，首连/整形后/底相位变更均调用） |
 | 4 | `shaping_controls.py` | 删除主区 `defocus_trim_fragment` + `_dispatch_defocus` + `_gs_base_phase` 缓存，改为只读状态行，消除"拖动滑块触发整页 rerun、面板丢失"的回归 |
-| 5 | `tests/.../drivers/slm/test_phase_overlay.py`（新） | 10 项：叠加在 LUT 前/后、灰度空间、与底相位叠加、resize 后全板覆盖、set/get 副本独立 |
-| 6 | `tests/.../gui/slm/test_defocus_trim.py`（重写） | 20 项：三态焦距、纯函数非累积、开关门控推送、断连不动、越界中心不崩、widget 顺序（推荐值按钮先于焦距输入） |
+| 5 | `tests/ao_shaping/drivers/slm/test_phase_overlay.py`（新） | 10 项：叠加在 LUT 前/后、灰度空间、与底相位叠加、resize 后全板覆盖、set/get 副本独立 |
+| 6 | `tests/ao_shaping/gui/slm/test_defocus_trim.py`（重写） | 20 项：三态焦距、纯函数非累积、开关门控推送、断连不动、越界中心不崩、widget 顺序（推荐值按钮先于焦距输入） |
 | 7 | `docs/slm/slm_gui_manual.md` | §8.3 新增「离焦叠加（发送管线 T4 叠加层）」；§4 Schema 替换旧 `defocus_rad/_focal_mm/_apply_defocus_btn/_clear_defocus_btn` 为新键 |
 | 8 | `docs/slm/slm_gui_operation_map.md` | §2 清单 T4 新增 #20-22（启用/推荐值/焦距+细调）并全量重编号至 32；§4 目标布局 + 路线 4 增补离焦步骤；§6 增 v1.2 变更清单 |
 
@@ -288,14 +290,14 @@ SLM N 设置 [expander, expanded]        ← 工作条件
 4. **移除「设置模式」按钮**：视频模式已锁死内存模式，该按钮为 no-op，保留只会误导。
 5. **`_stop_toggle` 副作用提示**：一次下发/CSV 加载前静默停止周期切换，建议改为先 warning 再停（与遗留项 2 一并做）。
 6. **`calibrate_session` 是惰性 import**：`ao_shaping.runners.slm.model_in_loop_session` 在 `bench_settings.run_session_calibration()` 函数体内 import（模块级会拖入 runners 包，破坏 GUI 的惰性契约）。若该 lane 接口变动，这里会是第一个报 `ImportError` 的地方。
-7. **`holdout_probe_count=0` 的语义缺口**：控件下界已放开到 0（0 = 不做留出验证），但 `SlmModelInLoopConfig.__post_init__` 要求 ≥ 1，所以 0 目前只能靠运行前校验拦下，错误信息指向「全频随机相位留出探针」。真要支持 0 需在 optimizer 侧放行并跳过 holdout 验收 —— **不在本次写入范围**。
+7. **`holdout_probe_count=0` 的语义缺口**：控件下界已放开到 0（0 = 不做验证集验证），但 `SlmModelInLoopConfig.__post_init__` 要求 ≥ 1，所以 0 目前只能靠运行前校验拦下，错误信息指向「全频随机相位验证集探针」。真要支持 0 需在 optimizer 侧放行并跳过 holdout 验收 —— **不在本次写入范围**。
 
 ---
 
 ## 8. 验证
 
 ```
-python -m pytest tests/ao_shaping/gui/ -q
+./run_pytest.sh tests/ao_shaping/gui/ -q
 python -m ruff check src/ao_shaping/gui/slm/ tests/ao_shaping/gui/
 python scripts/_common/term_unify_20261016.py          # dry-run，应输出 0 个文件
 ```

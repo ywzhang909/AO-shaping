@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -27,7 +28,9 @@ import pytest
 
 from ao_shaping.tools.slm.calibration.train_data_collect import (
     CollectParams,
+    _RECOGNISED_FAMILIES,
     _effective_store_panel,
+    _get_recognised_families,
     build_plan,
     make_phase,
     sidecar_payload,
@@ -116,14 +119,18 @@ class TestPlan:
         coeffs = plan[0].coeffs or {}
         n_terms = calc_n_zernike_terms(4)
         assert n_terms == 15
-        assert 1 not in coeffs, "piston is invisible to the detector; do not randomise it"
+        assert 1 not in coeffs, (
+            "piston is invisible to the detector; do not randomise it"
+        )
         assert set(coeffs) == set(range(2, n_terms + 1))
 
     def test_freeform_plan_carries_grid(self) -> None:
         plan = build_plan(_params(mode="freeform", phase_grid=16))
         assert plan[0].phase_grid == 16
 
-    @pytest.mark.parametrize("prefix", ["slm_pib", "slm_zernike_shaping", "slm_gsnet_square"])
+    @pytest.mark.parametrize(
+        "prefix", ["slm_pib", "slm_zernike_shaping", "slm_gsnet_square"]
+    )
     def test_validate_accepts_known_family_prefixes(self, prefix: str) -> None:
         assert validate_family_prefix(prefix) == prefix
 
@@ -331,26 +338,35 @@ class TestWriterContract:
 class TestNoHardware:
     """``--no-hw`` must work on a machine with no SLM/CCD and no SDK."""
 
-    def test_main_no_hw_exits_zero_and_prints_plan(self, capsys) -> None:
+    def test_main_no_hw_exits_zero_and_prints_plan(self) -> None:
+        from loguru import logger
+
         from ao_shaping.tools.slm.calibration.train_data_collect import main
 
-        code = main(
-            [
-                "--no-hw",
-                "--samples",
-                "3",
-                "--mode",
-                "zernike",
-                "--n-max",
-                "4",
-                "--exposure-ms",
-                "0.4,1.2",
-                "--cam-size",
-                "250,320",
-            ]
-        )
+        # 该模块用 loguru 输出计划, 不写 stdout —— capsys 永远抓不到。
+        # 按仓库惯例 (test_slm_floor_probe.py) 挂一个 loguru sink 收集。
+        logged: list[str] = []
+        sink_id = logger.add(logged.append, level="INFO")
+        try:
+            code = main(
+                [
+                    "--no-hw",
+                    "--samples",
+                    "3",
+                    "--mode",
+                    "zernike",
+                    "--n-max",
+                    "4",
+                    "--exposure-ms",
+                    "0.4,1.2",
+                    "--cam-size",
+                    "250,320",
+                ]
+            )
+        finally:
+            logger.remove(sink_id)
         assert code == 0
-        out = capsys.readouterr().out
+        out = "".join(logged)
         assert "zernike" in out
         assert "_c len=15" in out, "plan must state the stored vector length"
 
@@ -385,3 +401,112 @@ class TestNoHardware:
         assert out.returncode == 0, out.stderr
         assert "NATIVE=[]" in out.stdout, out.stdout
         assert "gxipy=False" in out.stdout, out.stdout
+
+
+class TestOnRecordFailureIsAttributable:
+    """A failing ``on_record`` sink must not abort acquisition, but must not be silent.
+
+    ``history`` -- fed **only** by ``on_record`` -- is the single queue that reaches the
+    writer: ``main()`` flushes once ``len(history) >= flush_every`` and hands
+    ``batch.history`` to ``save_recorder_debug_artifacts``. So a swallowed callback
+    failure drops a collected record from the persisted corpus *and* shifts the
+    batching, with nothing left to attribute it to. Same failure class as a silently
+    dropped camera frame (TODO 8.9 item 5), not a harmless observer hiccup:
+    ``recorder.append(rec)`` holds an in-process copy that never reaches the writer, so
+    it is not a second chance at persistence.
+
+    Deliberately unchanged: the loop never raises, because losing the rest of a
+    hardware acquisition is worse than losing one record.
+    """
+
+    @staticmethod
+    def _drain(params: CollectParams, on_record) -> list[dict]:
+        from ao_shaping.tools.slm.calibration.train_data_collect import acquire
+
+        return list(
+            acquire(
+                _FakeCamera(),
+                _FakeSlm(),
+                None,
+                build_plan(params),
+                params,
+                on_record=on_record,
+            )
+        )
+
+    @staticmethod
+    def _always_fail(record) -> None:
+        raise RuntimeError("sink down")
+
+    def test_sink_failure_still_yields_every_record(self) -> None:
+        """Attribution must not cost us the run: the handler stays non-raising."""
+        params = _params()
+        plan_len = len(build_plan(params))
+
+        rows = self._drain(params, self._always_fail)
+
+        assert plan_len > 0
+        assert len(rows) == plan_len
+
+    def test_sink_failure_is_counted_once_reported_not_spammed(self) -> None:
+        from loguru import logger
+
+        params = _params()
+        plan_len = len(build_plan(params))
+        messages: list[str] = []
+
+        sink_id = logger.add(
+            lambda m: messages.append(m.record["message"]), level="WARNING"
+        )
+        try:
+            rows = self._drain(params, self._always_fail)
+        finally:
+            logger.remove(sink_id)
+
+        assert rows
+        drops = [m for m in messages if "on_record" in m]
+        assert drops, f"{plan_len} records dropped with zero attribution: {messages}"
+        # The total is load-bearing; the per-record throttle is not, so pin them apart.
+        assert any(
+            f"{plan_len} 条记录" in m and "未进入落盘队列" in m for m in drops
+        ), drops
+        # "累计" marks a per-record line: first failure, then every 100th.
+        assert len([m for m in drops if "累计" in m]) == 1 + (plan_len - 1) // 100, drops
+
+
+class TestRecognisedFamiliesFallback:
+    """The probe's whole failure surface is one optional import, so its handler is narrowed.
+
+    The last case is the one that pays for the narrowing: under a broad handler it would have
+    passed vacuously, since everything was swallowed.
+    """
+
+    def test_uses_ml_families_when_the_index_module_exposes_them(self, monkeypatch) -> None:
+        pkg = types.ModuleType("ml")
+        pkg.__path__ = []
+        hw = types.ModuleType("ml.hwdataset")
+        hw.__path__ = []
+        idx = types.ModuleType("ml.hwdataset.index")
+        idx._RECOGNISED_FAMILIES = ("alpha", "beta")
+        hw.index = idx
+        monkeypatch.setitem(sys.modules, "ml", pkg)
+        monkeypatch.setitem(sys.modules, "ml.hwdataset", hw)
+        assert _get_recognised_families() == ("alpha", "beta")
+
+    def test_falls_back_to_local_families_when_ml_is_absent(self, monkeypatch) -> None:
+        monkeypatch.setitem(sys.modules, "ml.hwdataset", None)
+        assert _get_recognised_families() == _RECOGNISED_FAMILIES
+
+    def test_non_import_error_from_the_optional_package_is_not_swallowed(
+        self, monkeypatch
+    ) -> None:
+        class Boom(types.ModuleType):
+            def __getattr__(self, name):
+                raise RuntimeError("probe failure is not an import problem")
+
+        pkg = types.ModuleType("ml")
+        pkg.__path__ = []
+        monkeypatch.setitem(sys.modules, "ml", pkg)
+        monkeypatch.setitem(sys.modules, "ml.hwdataset", Boom("ml.hwdataset"))
+        with pytest.raises(RuntimeError, match="not an import problem"):
+            _get_recognised_families()

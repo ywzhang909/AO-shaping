@@ -7,8 +7,13 @@ import tqdm
 from loguru import logger
 from ao_shaping.utils import centroid
 from ao_shaping.drivers import MIICamera, NlightDM
-
-ROOT_DIR = r"D:\ao-project\data"
+from ao_shaping.optimizer.constants import KEEP_VOLTAGE_WHEN_EXIT
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_DIFF,
+    RECORD_EPOCH,
+    RECORD_IMAGE,
+    RECORD_VOLTAGES,
+)
 
 # display settings
 VOLT_HEIGHT = 200
@@ -31,18 +36,32 @@ CAM_EXP_TIME = 100
 CAM_EXP_TIME_ADJ_RATE = 0
 IMG_SIZE = (200, 200)
 
-# dm parameters
-KEEP_VOLTAGE_WHEN_EXIT = True
-
 V_MAX = 499
 V_MIN = -300
 UPDATE_MAX = 20
-DM_Adj = np.loadtxt(r'data\dm_adj.txt')
 Tolerance = 300
-logger.info(f"相邻单元矩阵加载完成:{DM_Adj.shape},最大压差:{Tolerance}")
 
-def check_dm_unit_grad_safe(vs, adj_mat=DM_Adj, tolerance=Tolerance):
-    assert len(vs) == DM_Adj.shape[0] == DM_Adj.shape[1]
+
+def _dm_adjacency() -> np.ndarray:
+    """相邻单元矩阵 (惰性加载)。
+
+    原先在模块级 ``np.loadtxt(r'data\\dm_adj.txt')`` —— 那是 import 期磁盘 I/O,
+    工作目录不对时 ``import ao_shaping.optimizer.wfless.gready_cam`` 直接以
+    ``FileNotFoundError`` 失败, 打包 exe 里更没有 ``data/`` 可读。矩阵本身是
+    **仓库输入资产**, 走 :func:`ao_shaping.drivers.dm._adjacency.load_adjacency`
+    (包内锚定路径 + 合成网格兜底), 与其它驱动共用同一份。
+    """
+    from ao_shaping.drivers.dm._adjacency import load_adjacency
+
+    matrix = load_adjacency()
+    logger.info(f"相邻单元矩阵加载完成:{matrix.shape},最大压差:{Tolerance}")
+    return matrix
+
+
+def check_dm_unit_grad_safe(vs, adj_mat=None, tolerance=Tolerance):
+    if adj_mat is None:
+        adj_mat = _dm_adjacency()
+    assert len(vs) == adj_mat.shape[0] == adj_mat.shape[1]
     diff_mat = (vs[:,None] - vs[None,:]) * adj_mat
     return not np.any(diff_mat[diff_mat > tolerance])
 
@@ -59,7 +78,7 @@ def render(window, img, log, center, r, info="") -> None:
     # 清空之前绘制的条形统计图
     plot_area = pygame.Rect(0, IMG_SIZE[1], IMG_SIZE[0], VOLT_HEIGHT)
     window.fill(BACKGROUND_COLOR, plot_area)
-    volts = log[-1]['_v']
+    volts = log[-1][RECORD_VOLTAGES]
     bar_width = int(IMG_SIZE[0] / len(volts))
     for i,value in enumerate(volts):
         normed_v = (value-V_MIN)/(-V_MIN+V_MAX)
@@ -152,13 +171,13 @@ def optimizer(
         history = [
             {
                 "J": calc_j(init_img),
-                "_v": _init_v,
-                "_img": init_img,
-                "_diff": 0,
+                RECORD_VOLTAGES: _init_v,
+                RECORD_IMAGE: init_img,
+                RECORD_DIFF: 0,
                 "gamma": lr,
                 "r": r_bucket,
                 "_delta": delta,
-                "_epoch": -1,
+                RECORD_EPOCH: -1,
             }
         ]
         with tqdm.tqdm(
@@ -195,9 +214,9 @@ def optimizer(
                     "_gamma": lr,
                     "r": r_bucket,
                     "_delta": delta,
-                    "_epoch": epoch,
-                    "_v": _init_v,
-                    "_img": img
+                    RECORD_EPOCH: epoch,
+                    RECORD_VOLTAGES: _init_v,
+                    RECORD_IMAGE: img
                 }
                 history.append(log)
                 # earlying schedule
@@ -245,14 +264,16 @@ def run():
     res_df = pd.DataFrame(res_list)
     res_df.to_pickle('record.pkl', compression=None)
     max_j_id = -1
-    last_V = res_df.iloc[max_j_id]["_v"]
+    last_V = res_df.iloc[max_j_id][RECORD_VOLTAGES]
     logger.info(f"{max_j_id} -> {res_df.iloc[max_j_id]['J']}")
 
+    dm_adj = _dm_adjacency()
+
     def get_nerbors(unit_id):
-        return (a for a in np.where(DM_Adj[unit_id, :] == 1)[0])
+        return (a for a in np.where(dm_adj[unit_id, :] == 1)[0])
 
     base_unit_id = np.argmin(np.abs(last_V[1:]))+1
-    checked_mask = np.zeros_like(DM_Adj, dtype=bool)
+    checked_mask = np.zeros_like(dm_adj, dtype=bool)
     def reset_nerbors(unit_id, v):
         min, max = v[unit_id]-Tolerance, v[unit_id]+Tolerance
         for nerbor in get_nerbors(unit_id):

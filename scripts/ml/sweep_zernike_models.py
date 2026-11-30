@@ -34,24 +34,38 @@ import sys
 import time
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+# `scripts.*` is imported as a package path, so the repo ROOT itself must be
+# importable -- under a file-form launch (`python scripts/x/y.py`) the cwd is
+# not on sys.path and only the script's own directory is.
+sys.path.insert(0, str(ROOT))
+# `ml.*` / `ao_shaping.*` live under src/. ROOT/"scripts" is deliberately
+# NOT added: it would shadow the real `ml` package (src/ml) with the
+# scripts/ml folder, and `ml.hwdataset` & co. would vanish.
+sys.path.insert(0, str(ROOT / "src"))
+
 import numpy as np
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from loguru import logger  # noqa: E402
+from loguru import logger
 
-from scripts.ml.compare_models_cv import build_folds, exact_sign_flip_p, objective_of  # noqa: E402
-from scripts.ml.compare_unet_baseline import (  # noqa: E402
+from scripts.ml.compare_models_cv import (
+    _predict,
+    build_folds,
+    exact_sign_flip_p,
+    objective_of,
+)
+from scripts.ml.compare_unet_baseline import (
     _inputs,
     _peak_normalise,
     build_model,
     fit,
     forward_for,
 )
-from ml.hwdataset import HwPhaseImageDataset, MaterialiserConfig, build_hw_index  # noqa: E402
-from ml.zernike.metrics import batch_image_metrics  # noqa: E402
-from ml.zernike.train_amp import AmpTrainConfig, collect_split  # noqa: E402
+from ml.hwdataset import HwPhaseImageDataset, MaterialiserConfig, build_hw_index
+from ml.zernike.metrics import batch_image_metrics
+from ml.zernike.train_amp import AmpTrainConfig, collect_split
 
 METRICS = ("mse", "r2", "ssim", "psnr", "nrmse")
 
@@ -75,15 +89,6 @@ UNET_BEST = (50, 0.01, [16, 32, 64, 128, 256])
 def _metrics(prediction: torch.Tensor, target: torch.Tensor) -> dict[str, float]:
     values = batch_image_metrics(prediction, target)
     return {key: float(values[key]) for key in METRICS}
-
-
-def _predict(model, stacked: torch.Tensor, forward) -> torch.Tensor:
-    chunks = []
-    with torch.no_grad():
-        for start in range(0, stacked.shape[0], 256):
-            stop = min(start + 256, stacked.shape[0])
-            chunks.append(forward(model, stacked[start:stop]))
-    return torch.cat(chunks)
 
 
 def run_config(

@@ -2,7 +2,7 @@
 
 > 从 `main.py` 出发的函数调用图 + 逐函数优化文档（llm-wiki 式互链 Markdown）。
 > 数据源：AST 静态调用图 `raw/assets/call_graph_final.json`（`scripts/call_graph/build_call_graph.py` 生成，可重跑）
-> + 源码 docstring 逐字摘录。Last updated: 2026-10-14 | 总页数: 50
+> + 源码 docstring 逐字摘录。Last updated: 2026-10-29 | 总页数: 51
 
 ## 入口 (entry)
 
@@ -53,7 +53,6 @@
 | 页面 | 一句话 |
 |---|---|
 | [[commands/slm-pib]] | SLM Zernike 整形（`spgd`/`heuristic` 子命令） |
-| [[commands/spgd-square]] | SLM 方形远场均匀性整形（SPGD，CV/EE/AR） |
 | [[commands/slm-gsnet]] | freeform 方形整形（`spgd`/`heuristic`/`train`） |
 | [[commands/slm-gs-refine]] | GS 开环预整形 + 自由相位 SPGD 细化 |
 | [[commands/slm-model-in-loop]] | 正向模型闭环方形整形（每轮重拟合像差） |
@@ -69,28 +68,28 @@
 ### 优化器 (optimizer/)
 | 页面 | 签名 | 位置 |
 |---|---|---|
-| [[functions/optimizer-rms-dm]] | `optimizer_rms_dm(epochs, wfs_res, …, dm, wfs_type, …)` | `optimizer/wf/rms.py:45` |
-| [[functions/optimize-pib-wfless]] | `optimize_pib(center, epochs, r_bucket, …, dm, optimizer_type, …)` | `optimizer/wfless/pib.py:289` |
-| [[functions/optimize-pib-combined]] | `optimize_pib(center, epochs, r_bucket, …)` (AdaMOD) | `optimizer/combined_optimizer.py:118` |
-| [[functions/optimizer-rms-slm]] | `optimizer_rms_slm(epochs, init_z, lr, …)` (38 参) | `optimizer/wf/rms_by_zernike.py:433` |
-| [[functions/optimizer-ga]] | `optimizer_ga(n_generations, population_size, …)` | `optimizer/wf/ga_zernike.py:135` |
-| [[functions/optimizer-greedy]] | `optimizer_greedy(epochs, n_init, n_directions, …)` | `optimizer/wf/greedy_zernike.py:73` |
-| [[functions/optimize-slm-square]] | `optimize_slm_square(center, epochs, …)` (40 参) | `optimizer/wfless/slm_square_shaping.py:1129` |
+| [[functions/optimizer-rms-dm]] | `optimizer_rms_dm(epochs, wfs_res, …, dm, wfs_type, …)` | `optimizer/wf/rms.py:50` |
+| [[functions/optimize-pib-wfless]] | `optimize_pib(center, epochs, r_bucket, …, dm, optimizer_type, …)` | `optimizer/wfless/pib.py:509` |
+| [[functions/optimize-pib-combined]] | `optimize_pib(center, epochs, r_bucket, …)` (AdaMOD) | `optimizer/combined_optimizer.py:421` |
+| [[functions/optimizer-rms-slm]] | `optimizer_rms_slm(epochs, init_z, lr, …)` (38 参) | `optimizer/wf/rms_by_zernike.py:894` |
+| [[functions/optimizer-ga]] | `optimizer_ga(n_generations, population_size, …)` | `optimizer/wf/ga_zernike.py:218` |
+| [[functions/optimizer-greedy]] | `optimizer_greedy(epochs, n_init, n_directions, …)` | `optimizer/wf/greedy_zernike.py:355` |
+| [[functions/optimize-slm-square]] | `optimize_slm_square(center, epochs, …)` (40 参) | `optimizer/wfless/slm_square_shaping.py:1420`（2026-11-16 跟进 #205 第九十九批 `109d5816` 三闭包外提后重钉，1487→1420） |
 | [[functions/spgd-gradient]] | `spgd_gradient(pos_obj, neg_obj, disturb, *, maximize)` | `optimizer/spgd.py:40` |
 
 ### 标定内核 (calibration)
 | 页面 | 签名 | 位置 |
 |---|---|---|
-| [[functions/calibrate-dm-matrix]] | `calibrate_dm_response_matrix(dm, wfs, disturb_voltage, …)` | `optimizer/wf/dm_response_matrix.py:491` |
-| [[functions/save-dm-matrix]] | `save_dm_response_matrix(…)` | `optimizer/wf/dm_response_matrix.py:826` |
-| [[functions/save-zernike-matrix]] | `save_zernike_response_matrix(…)` | `optimizer/wf/zernike_response_matrix.py:617` |
+| [[functions/calibrate-dm-matrix]] | `calibrate_dm_response_matrix(dm, wfs, disturb_voltage, …)` | `optimizer/wf/dm_response_matrix.py:702`（2026-11-15 跟进 f9a7dd60 第 87 批 `calibrate_dm_response_matrix` 三缝后重钉，634→702） |
+| [[functions/save-dm-matrix]] | `save_dm_response_matrix(…)` | `optimizer/wf/dm_response_matrix.py:848`（2026-11-15 跟进 f9a7dd60 第 87 批重钉，832→848） |
+| [[functions/save-zernike-matrix]] | `save_zernike_response_matrix(…)` | `optimizer/wf/zernike_response_matrix.py:659` |
 
 ### 驱动 / 注册表 (drivers/)
 | 页面 | 签名 | 位置 |
 |---|---|---|
 | [[functions/resolve-dm]] | `resolve_dm(dm_type, **kwargs)` | `drivers/dm/_registry.py:230` |
 | [[functions/resolve-wfs]] | `resolve_wfs(wfs_type, **kwargs)` | `drivers/wfs/_registry.py:147` |
-| [[functions/create-camera]] | `create_camera(camera_type, cam_id, exposure_time_ms, **kwargs)` | `drivers/ccd/common.py:221` |
+| [[functions/create-camera]] | `create_camera(camera_type, cam_id, exposure_time_ms, **kwargs)` | `drivers/ccd/common.py:222` |
 
 ### 算法 (algorithm/)
 | 页面 | 签名 | 位置 |
@@ -102,13 +101,13 @@
 |---|---|---|
 | [[functions/with-params]] | `with_params(arg_class, kw_name)` — dataclass→Click options | `utils/cli/params.py:244` |
 | [[functions/debug-mode]] | `get_debug_mode()` / `resolve_debug()` — DEBUG 判定 | `utils/io/cli_helpers.py:29` |
-| [[functions/path-dirs]] | `gen_date_dir()` / `make_date_dir()` / 时间戳 | `utils/io/file.py:113` |
-| [[functions/recorder]] | `Recorder` 类 — 优化过程逐行记录 | `utils/io/file.py:426` |
-| [[functions/debug-artifacts]] | `save_optimization_debug_artifacts()` / `save_recorder_debug_artifacts()` | `utils/io/file.py:739` |
-| [[functions/zernike-calc]] | `zernike_modes(n)` / `calc_n_zernike_terms(n)` | `utils/wavefront/zernike_calc.py:78` |
-| [[functions/spots]] | `centroid()` / `radius()` / `pib_ratio_mask()` | `utils/image/spots_calc.py:234` |
-| [[functions/matrix-utils]] | `compute_pinv()` / `compute_lstsq()` / `safe_pinv()` / `effective_cond()` | `utils/wavefront/matrix_utils.py:12` |
-| [[functions/slm-lut]] | `build_inverse_lut()` / `invert_depth_scan()` / `depth_pattern()` | `utils/slm/slm_lut.py:43` |
+| [[functions/path-dirs]] | `gen_date_dir()` / `make_date_dir()` / 时间戳 | `utils/io/file.py:160`（2026-11-18 复核重钉 159→160，与函数页 `path-dirs.md` 对齐） |
+| [[functions/recorder]] | `Recorder` 类 — 优化过程逐行记录 | `utils/io/file.py:473`（2026-11-18 复核重钉 472→473，与函数页 `recorder.md` 对齐） |
+| [[functions/debug-artifacts]] | `save_optimization_debug_artifacts()` / `save_recorder_debug_artifacts()` | `utils/io/file.py:1369`（2026-11-18 复核重钉 1368→1369，与函数页 `debug-artifacts.md` 对齐） |
+| [[functions/zernike-calc]] | `zernike_modes(n)` / `calc_n_zernike_terms(n)` | `utils/wavefront/zernike_calc.py:90` |
+| [[functions/spots]] | `centroid()` / `radius()` / `pib_ratio_mask()` | `utils/image/spots_calc.py:228` |
+| [[functions/matrix-utils]] | `compute_pinv()` / `compute_lstsq()` / `safe_pinv()` / `effective_cond()` | `utils/wavefront/matrix_utils.py:16` |
+| [[functions/slm-lut]] | `build_inverse_lut()` / `invert_depth_scan()` / `depth_pattern()` | `utils/slm/slm_lut.py:359` |
 | [[functions/runner-common]] | `runner_common` 共享工具（center 解析 / 配置构建 / 结果保存） | `runners/runner_common.py` |
 
 ## 关系层 (relations) — 相似函数
@@ -124,7 +123,7 @@
 
 ## 原始数据 (raw)
 
-- `raw/assets/call_graph_final.json` — 完整调用图（193 已解析节点 / 290 边）+ `recovered.json` 恢复映射
+- `raw/assets/call_graph_final.json` — 完整调用图（191 已解析节点 / 287 边）+ `recovered.json` 恢复映射
 - `raw/assets/similar_functions.json` — 相似函数关联（5 相似对 / 4 相似簇，含逐维得分与理由）
 - `assets/diagram_layers.svg` / `.png` — 分层调用图
 - `assets/global-call-graph.svg` / `.png` — 全局调用图（包级聚合）

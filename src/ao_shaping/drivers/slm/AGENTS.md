@@ -10,8 +10,10 @@ slm/
 │   ├── __init__.py              # re-export (Santec, SantecError, 常量, WavefrontCorrection)
 │   ├── driver.py                # Santec SDK 权威驱动
 │   ├── constants.py             # 驱动常量 (SDK 协议/错误码/模式/范围)
+│   ├── errors.py                # 连接/USB 错误中文提示 (describe_santec_error / extract_error_code)
 │   ├── slm200_constants.py      # SLM-200 设备硬件常量 (像素/面板/翻转时间)
 │   ├── _slm_win.py              # SDK bindings (internal, Windows)
+│   ├── probe.py                 # 硬件探针 (驱动板/面板健康检测, 离线诊断用)
 │   └── wavefront_correction.py  # 波前误差校正 (CSV → correction map)
 ├── factory.py                 # Bench 设备工厂 (open_slm / open_camera / sync_device_wavelength)
 ├── zernike_slm.py               # Zernike 系数驱动 SLM
@@ -62,6 +64,13 @@ Santec.save_phase_to_csv(phase, dest)            # → WavefrontCorrection.save_
   量化），输出严格 `0..1023` uint16。
 - `tools/slm/slm_zernike_common.save_driver_correction_csv` 是薄 wrapper，唯一实现如上述。
 
+> 📌 **物理 2π 灰度从设备读取**：上面 `two_pi_gray`（如 532nm→998）只是波长相关的
+> **典型设备读数**，运行时一律经 `Santec.get_wavelength_info()[1]`（内部走
+> `SLM_Ctrl_ReadWL` 读相位表再换算）动态查询，不冻结为常量；它只作诊断/上报，
+> 与 rad→gray **编码标度**（配置 `[slm] two_pi_grayscale`，缺省 1023）严格分开。
+> 两个概念的区分与 fallback 策略见
+> [决策记录](../../../../docs/dev/two_pi_grayscale_source_decision_20261119.md)。
+
 > 详见 `tests/ao_shaping/drivers/slm/test_gray_csv.py` 与 `test_correction_csv.py`。
 
 ## Santec 接口
@@ -78,6 +87,7 @@ Santec.save_phase_to_csv(phase, dest)            # → WavefrontCorrection.save_
 | `save_phase_to_csv(phase_rad, destination)` | **导出弧度制相位 CSV**（保留 `Y/X` 行列索引；目标可为路径、`BytesIO` 或文本流） |
 | `shift_phase(phase, sx, sy)` | **纯函数**平移 (static; 平移数学唯一实现, 空白填0) |
 | `apply_shift(sx, sy, *, wait_time_s, save_config)` | **平移 + 自动重绘当前显示相位** (绝对定位不累积, 槽轮换, 配置保存) → 驱动层统一入口, 与多SLM控制器"应用平移"按钮一致 |
+| `require_drive_board()` | **采集入口准入断言** (#186, 2026-10-22 实测): 驱动板不应答 (三路身份读取只剩选板一路) → 抛 `SLMDriveBoardError`; 此时面板硬件不调制, 整段测量数据全无效。在 `open()` 成功之后、第一帧测量之前调用。`--cam-type sim` 的仿真面板与测试替身没有此方法, 因此所有接线点统一走 duck-typed 的 `drivers/slm/factory.require_drive_board_entry(slm)` (无该方法即 no-op); 会话体接线由 `tests/ao_shaping/drivers/slm/test_drive_board_entry_guard.py` 的 AST 钉住。 |
 
 ## SLM 故障排查 (2026-09 固化)
 
@@ -184,6 +194,6 @@ X 粗扫 tip 几乎不变 (+0.39→+0.22) 而 tilt 强线性 (+2.72→−1.50); 
 - 输入必须是**弧度制**相位数组，shape 为 `(PANEL_RES[1], PANEL_RES[0])`，即 `(1200, 1920)`；函数拒绝非面板尺寸及 NaN/无穷值。
 - 输出保留 Santec 索引格式：首行首列为 `Y/X`，随后是列索引 `0..1919`；每行首列为行索引 `0..1199`，数据区为 float 弧度值。
 - `destination` 可为文件路径、`io.BytesIO` 或文本流；写入路径不存在时自动创建父目录。
-- GUI 导出前按当前设备的 `_max_gray` 将灰度相位转换为弧度，再调用该函数；导出的弧度 CSV **不能**交给 `load_gray_from_csv()` 或 `csv_to_phase()`，后两者只接受 0..1023 灰度 CSV。需要重新加载时，应读取数据区为弧度并传入 `create_phase_from_array()`。
+- GUI 导出前按满量程 1023 (`Santec.MAX_GRAYSCALE_VALUE`) 将灰度相位转换为弧度，再调用该函数；导出的弧度 CSV **不能**交给 `load_gray_from_csv()` 或 `csv_to_phase()`，后两者只接受 0..1023 灰度 CSV。需要重新加载时，应读取数据区为弧度并传入 `create_phase_from_array()`。
 
 **注意**: CSV 灰度值必须走 `csv_to_phase`（视为原始灰度），**不能**直接当弧度传入 `create_phase_from_array()`。扁平相位仍须用 `np.full((h,w), gray, dtype=np.uint16)` 直接发送。

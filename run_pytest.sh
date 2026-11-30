@@ -68,7 +68,7 @@ mkdir -p "$AO_TEST_DATA"
 # them on the host silently does nothing inside the container -- which looks
 # exactly like the regeneration having failed.
 AO_PASSTHROUGH_ENV=""
-for var in AO_UPDATE_HELP_GOLDEN AO_CLI_CONTRACT_UPDATE AO_PROBE_HELP_UPDATE AO_FAULT_HANDLER AO_FAULT_SECS; do
+for var in AO_UPDATE_HELP_GOLDEN AO_CLI_CONTRACT_UPDATE AO_PROBE_HELP_UPDATE AO_SLM_SETTINGS_GOLDEN_UPDATE AO_DIFF_SHAPING_GOLDEN_UPDATE AO_GS_REFINE_GOLDEN_UPDATE AO_FAULT_HANDLER AO_FAULT_SECS; do
     if [ -n "${!var:-}" ]; then
         AO_PASSTHROUGH_ENV="${AO_PASSTHROUGH_ENV:+$AO_PASSTHROUGH_ENV }${var}=${!var}"
     fi
@@ -122,10 +122,16 @@ done
 # forbids. Opt in explicitly rather than mounting the tree read-write by default
 # -- a plain test run has no business writing to the checkout.
 MOUNT_MODE=ro
-if [ -n "${AO_UPDATE_HELP_GOLDEN:-}${AO_CLI_CONTRACT_UPDATE:-}${AO_PROBE_HELP_UPDATE:-}" ]; then
+if [ -n "${AO_UPDATE_HELP_GOLDEN:-}${AO_CLI_CONTRACT_UPDATE:-}${AO_PROBE_HELP_UPDATE:-}${AO_SLM_SETTINGS_GOLDEN_UPDATE:-}${AO_DIFF_SHAPING_GOLDEN_UPDATE:-}${AO_GS_REFINE_GOLDEN_UPDATE:-}" ]; then
     MOUNT_MODE=rw
 fi
 
+# The bind-mounted checkout is host-owned while the container runs as root, so
+# git refuses every command ("dubious ownership") and tests that shell out to it
+# silently lose their signal. Env-based config is the only option here: the repo
+# is mounted read-only, so `git config` cannot write to it. These three -e lines
+# must stay inside the continuation chain without comments -- a '#' there joins
+# into one logical line and comments out the rest of the docker command.
 exec docker run --rm \
     --name ao-pytest \
     --cpus="$CPU_LIMIT" \
@@ -146,6 +152,9 @@ exec docker run --rm \
     -e NUMBA_CACHE_DIR=/tmp/numba-cache \
     -e MPLBACKEND=Agg \
     -e PYTHONUNBUFFERED=1 \
+    -e GIT_CONFIG_COUNT=1 \
+    -e GIT_CONFIG_KEY_0=safe.directory \
+    -e "GIT_CONFIG_VALUE_0=$WORKDIR_IN_CONTAINER" \
     -w "$AO_SCRATCH" \
     -e AO_PYTEST_ROOT="$WORKDIR_IN_CONTAINER" \
     "$IMAGE" \

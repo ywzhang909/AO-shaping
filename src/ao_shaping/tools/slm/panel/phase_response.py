@@ -44,9 +44,9 @@ from loguru import logger
 import matplotlib
 
 matplotlib.use("Agg")  # 无界面后端, 只保存 PNG
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
-from ao_shaping.utils.slm_phase import flat_gray
+from ao_shaping.utils.slm.panel_geometry import flat_gray
 from ao_shaping.drivers.slm.santec import SlotRotator
 from ao_shaping.utils.cli.params import option, with_params
 
@@ -93,7 +93,7 @@ def _defocus_normalized_builder(slm: "Santec") -> np.ndarray:
     """控制器同款 Zernike 离焦: generate_zernike_polynomial({(2,0): 1.0})。
 
     弧度相位 → ``slm.create_phase_from_array()`` 转换: 保留系数绝对幅度
-    (mod-2π 包裹, 整个瞳孔 0~1023 灰度 ≈ 一个 2π 周期) + 驱动波前校正/LUT。
+    (mod-2π 包裹, 整个瞳面 0~1023 灰度 ≈ 一个 2π 周期) + 驱动波前校正/LUT。
     (2026-09: 原实现经 PatternHelper min-max 归一化, 已删除)
     """
     from ao_shaping.utils.wavefront.pattern_helper import PatternHelper
@@ -236,7 +236,7 @@ def _render(frames: dict[str, np.ndarray], metrics: dict, out: Path) -> None:
     names = list(frames.keys())
     fig, axes = plt.subplots(1, len(names), figsize=(5 * len(names), 5))
     axes = np.atleast_1d(axes)
-    for ax, name in zip(axes, names):
+    for ax, name in zip(axes, names, strict=True):
         m = metrics[name]
         im = ax.imshow(frames[name], cmap="jet", aspect="auto")
         ax.set_title(
@@ -274,6 +274,7 @@ def build_sequence(cases: list[PhaseCase]) -> list[tuple[str, str, object]]:
     """
     assert 1 <= len(cases) <= 2, "相位响应探针支持 1~2 个相位用例"
     seq: list[tuple[str, str, object]] = [(_BASELINE, "flat baseline", None)]
+    # 1 个用例只用前缀 B; 2 个用例用 B/C。前缀表比用例长, 故不用 strict。
     for c, prefix in zip(cases, ("B", "C")):
         seq.append((f"{prefix}_{c.name}", c.description, c.builder))
     seq.append((_REPEAT, "flat repeat (reversibility check)", None))
@@ -423,7 +424,7 @@ def _render_only(cases: list[PhaseCase], out: Path) -> dict:
 @dataclass
 class PhaseResponseParams:
     """CLI 表面: 11 个选项, 字段顺序 **就是** ``--help`` 顺序 (迁移前的
-    ``@click.option`` 声明顺序, 由 ``tests/ao_shaping/runners/_cli_help_golden.json``
+    ``@click.option`` 声明顺序, 由 ``tests/ao_shaping/runners/cli_help_golden.json``
     逐字节冻结, 勿调整)。
 
     默认值只写在 dataclass 字段上 —— ``with_params`` 把它注入 click 选项
@@ -447,27 +448,21 @@ class PhaseResponseParams:
             help="相位用例组 (默认 lens)",
         ),
     ] = "lens"
-    slm_number: Annotated[
-        int, option("--slm-number", help="SLM 设备编号 (默认 1)")
-    ] = 1
+    slm_number: Annotated[int, option("--slm-number", help="SLM 设备编号 (默认 1)")] = 1
     slm_wavelength: Annotated[
         int, option("--slm-wavelength", help="SLM 工作波长 nm (默认 1064)")
     ] = 1064
-    cam_id: Annotated[
-        int, option("--cam-id", help="MiiCam 相机 ID (默认 0)")
-    ] = 0
+    cam_id: Annotated[int, option("--cam-id", help="MiiCam 相机 ID (默认 0)")] = 0
     exposure_ms: Annotated[
         float, option("--exposure-ms", help="相机曝光 ms (默认 0.02)")
     ] = 0.02
-    n_sample: Annotated[
-        int, option("--n-sample", help="每帧平均采样数 (默认 10)")
-    ] = 10
-    slot_min: Annotated[
-        int, option("--slot-min", help="内存槽下限 (默认 2)")
-    ] = _SLOT_MIN
-    slot_max: Annotated[
-        int, option("--slot-max", help="内存槽上限 (默认 125)")
-    ] = _SLOT_MAX
+    n_sample: Annotated[int, option("--n-sample", help="每帧平均采样数 (默认 10)")] = 10
+    slot_min: Annotated[int, option("--slot-min", help="内存槽下限 (默认 2)")] = (
+        _SLOT_MIN
+    )
+    slot_max: Annotated[int, option("--slot-max", help="内存槽上限 (默认 125)")] = (
+        _SLOT_MAX
+    )
     settle_s: Annotated[
         float, option("--settle-s", help="写相位后稳定等待 s (默认 0.4)")
     ] = 0.4
@@ -580,7 +575,7 @@ def main(params: PhaseResponseParams) -> None:
         click.echo(f"[DONE] 产物已保存到 {out.resolve()}")
     except SystemExit:
         raise
-    except Exception:
+    except Exception:  # 保留宽泛捕获: 设备 API 是多态实现 (实验系统/仿真/mock), 抛出的类型不可枚举
         logger.exception("SLM phase probe failed")
         raise
     finally:
@@ -592,7 +587,7 @@ def main(params: PhaseResponseParams) -> None:
         if slm is not None:
             try:
                 slm.close()
-            except Exception:
+            except Exception:  # 保留宽泛捕获: 设备 API 是多态实现 (实验系统/仿真/mock), 抛出的类型不可枚举
                 pass
 
 

@@ -28,10 +28,21 @@ from ao_shaping.utils.wavefront.matrix_utils import (
     noll_to_index,
     index_to_noll,
 )
+from ao_shaping.utils.wavefront.model_error_terms import (
+    ModelErrorTerms,
+    load_error_terms,
+    save_error_terms,
+)
 from ao_shaping.utils.wavefront.phase_unwrap import (
     PhaseUnwrapper,
     UnwrapStrategy,
+    default_quality_map,
+    herraez_unreliability,
+    herraez_unwrap,
+    unwrap_1d,
+    unwrap2,
     unwrap_phase,
+    wls_unwrap,
 )
 from ao_shaping.utils.wavefront.wavefront_calc import (
     normalize_01,
@@ -75,10 +86,20 @@ __all__ = [
     "calc_n_zernike_terms",
     "noll_to_index",
     "index_to_noll",
+    # model_error_terms
+    "ModelErrorTerms",
+    "load_error_terms",
+    "save_error_terms",
     # phase_unwrap
     "PhaseUnwrapper",
     "UnwrapStrategy",
+    "default_quality_map",
+    "herraez_unreliability",
+    "herraez_unwrap",
+    "unwrap_1d",
+    "unwrap2",
     "unwrap_phase",
+    "wls_unwrap",
     # wavefront_calc
     "normalize_01",
     "centroid_calculation",

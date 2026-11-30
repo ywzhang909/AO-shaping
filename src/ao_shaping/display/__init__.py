@@ -1,4 +1,25 @@
+"""显示与可视化包 (display & visualization).
+
+统一暴露所有面向用户的帧渲染与交互窗口：相机/相位/截面三件套
+(:mod:`ao_shaping.display.beam_profile`)、GUI 帧对象
+(:mod:`~ao_shaping.display.frames`)、GS 动画 (:mod:`~ao_shaping.display.gs_visualization`)、
+Zernike 校准与电压面板 (:mod:`~ao_shaping.display.image_display`) 与
+各 Slm* 显示窗口 (:mod:`~ao_shaping.display.windows`)。
+"""
+
 from __future__ import annotations
+from ao_shaping.display.beam_profile import (
+    ProfileCut,
+    cut_point,
+    describe_artifact,
+    frame_artifact_paths,
+    plot_xy_profile,
+    save_far_field,
+    save_frame_artifacts,
+    save_phase,
+    save_xy_profile,
+    select_epochs,
+)
 from ao_shaping.display.frames import (
     EpochCurveFrame,
     Image2DFrame,
@@ -55,7 +76,18 @@ __all__ = (
     "SlmSquareDisplay",
     "SlmZernikeDisplay",
     "phase_for_display",
+    "ProfileCut",
     "VoltageFrame",
+    "beam_profile",
+    "cut_point",
+    "describe_artifact",
+    "frame_artifact_paths",
+    "plot_xy_profile",
+    "save_far_field",
+    "save_frame_artifacts",
+    "save_phase",
+    "save_xy_profile",
+    "select_epochs",
     "plot_funcs",
     "VOLT_HEIGHT",
     "LOG_J_HEIGHT",
@@ -76,6 +108,7 @@ __all__ = (
     "save_frames_as_gif",
     "to_display_uint8",
     "windows",
+    "beam_profile",
     "frames",
     "gs_visualization",
     "image_display",

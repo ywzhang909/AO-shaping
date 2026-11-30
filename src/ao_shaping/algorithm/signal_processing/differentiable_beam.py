@@ -33,11 +33,14 @@ Gerchberg-Saxton 循环, 而是把相位图形 ``φ`` 当作一个*可学习*张
 
 from __future__ import annotations
 
+import math
+import time
 from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
 
+from ao_shaping.algorithm._torch_support import peak_normalized_loss, require_torch
 from ao_shaping.algorithm.signal_processing.iterative_base import IterativeOptimizer
 
 if TYPE_CHECKING:  # pragma: no cover – type-only imports
@@ -53,13 +56,9 @@ def _torch():
     Raises:
         ImportError: 若未安装 PyTorch。
     """
-    try:
-        import torch as _t
-    except ImportError:
-        raise ImportError(
-            "differentiable_beam requires PyTorch. Install with: uv sync --extra ml"
-        ) from None
-    return _t
+    return require_torch(
+        "differentiable_beam requires PyTorch. Install with: uv sync --extra ml"
+    )
 
 
 def _to_tensor(x: npt.NDArray[np.floating], device: torch.device) -> torch.Tensor:
@@ -90,11 +89,11 @@ def differentiable_far_field(
     ⚠️ **不要把这里换成角谱 (ASM) 传播** —— 已实测, 它不是傅里叶远场的等价物。
     规范实现见 ``signal_processing/angular_spectrum.py``; 边界由
     ``tests/ao_shaping/algorithm/test_angular_spectrum.py::TestNotAFraunhoferSubstitute``
-    锁定。在 2f 傅里叶台架几何 (口径 12 mm, ``f = 0.125 m``, ``lambda = 532 nm``)
+    锁定。在 2f 傅里叶实验系统几何 (口径 12 mm, ``f = 0.125 m``, ``lambda = 532 nm``)
     实测: FFT 峰值在阵列中心、``max|F| = 4057``; 而 ASM 在 ``z = f`` 处
-    ``max|out| = 1.0066`` (纯相位瞳孔的入射模长就是 1) 且峰值落在**瞳孔位置** ——
+    ``max|out| = 1.0066`` (纯相位瞳面的入射模长就是 1) 且峰值落在**瞳面位置** ——
     ASM 返回的是**传播后的光束**, 而远场是**透镜的傅里叶变换**。真正的夫琅禾费
-    图样需要 ``z >> a**2/lambda = 271 m``, 比台架焦距大三个数量级。
+    图样需要 ``z >> a**2/lambda = 271 m``, 比实验系统焦距大三个数量级。
     """
     torch = _torch()
     amp = _to_tensor(amplitude, phase.device)
@@ -231,6 +230,9 @@ class DifferentiableBeamOptimizer(IterativeOptimizer):
         self._step = 0
         self._loss_history: list[float] = []
         self._converged = False
+        # 上一次 update() 的耗时拆分: 前向+反向 vs 优化器步。
+        self._last_forward_s = 0.0
+        self._last_step_s = 0.0
 
     @property
     def step(self) -> int:
@@ -267,6 +269,21 @@ class DifferentiableBeamOptimizer(IterativeOptimizer):
         """是否满足提前停止条件。"""
         return self._converged
 
+    @property
+    def last_forward_s(self) -> float:
+        """上一次 :meth:`update` 里「前向 + 反向」的耗时 (秒)。
+
+        这是**物理传播 + CUDA kernel** 的代价, 与优化器步分开计时 ——
+        两者相加才是整步耗时, 所以「该提速物理预测模型还是优化器」这个问题
+        直接看 ``forward_s`` 与 ``step_s`` 的比例即可。
+        """
+        return self._last_forward_s
+
+    @property
+    def last_step_s(self) -> float:
+        """上一次 :meth:`update` 里优化器步 (Adam) 的耗时 (秒)。"""
+        return self._last_step_s
+
     def _intensity_loss(self, i_tensor: torch.Tensor) -> torch.Tensor:
         """峰值归一化强度图与目标之间的 MSE。
 
@@ -280,9 +297,7 @@ class DifferentiableBeamOptimizer(IterativeOptimizer):
         Returns:
             标量 MSE 损失张量 (对 ``i_tensor`` 可微)。
         """
-        torch = _torch()
-        i_norm = i_tensor / (i_tensor.max() + 1e-8)
-        return torch.mean((i_norm - self._target_t) ** 2)
+        return peak_normalized_loss(i_tensor, self._target_t)
 
     def loss_value(self) -> torch.Tensor:
         """计算当前的 MSE 损失张量 (不做 backward)。
@@ -326,9 +341,14 @@ class DifferentiableBeamOptimizer(IterativeOptimizer):
         self._opt.zero_grad(set_to_none=True)
 
         if measured_intensity is None:
+            t_fwd = time.perf_counter()
             loss = self.loss_value()
             loss.backward()
+            t_step = time.perf_counter()
             self._opt.step()
+            t_end = time.perf_counter()
+            self._last_forward_s = t_step - t_fwd
+            self._last_step_s = t_end - t_step
             self._step += 1
             self._loss_history.append(float(loss.detach().cpu()))
             self._record(float(loss.detach().cpu()))
@@ -349,12 +369,41 @@ class DifferentiableBeamOptimizer(IterativeOptimizer):
         loss_meas.backward()  # -> i_meas.grad = 在实测图像处求值的 ∂ℓ/∂I
 
         # 用实测图像处的损失梯度给模型 Jacobian ∂I_sim/∂φ 加权:
-        # 相位梯度由此锚定在真实硬件图像上。
+        # 相位梯度由此锚定在实验图像上。
+        t_fwd = time.perf_counter()
         i_sim = far_field_intensity(self._source_amplitude, self._phase)
         i_sim.backward(gradient=i_meas.grad)
-
+        t_step = time.perf_counter()
         self._opt.step()
+        t_end = time.perf_counter()
+        self._last_forward_s = t_step - t_fwd
+        self._last_step_s = t_end - t_step
         self._step += 1
         self._loss_history.append(float(loss_meas.detach().cpu()))
         self._record(float(loss_meas.detach().cpu()))
         return self.current_phase
+
+    def set_lr(self, lr: float) -> None:
+        """设置 Adam 学习率, 供外部学习率调度在每次 :meth:`update` 前调用。
+
+        同时更新 ``self._lr`` 与底层 ``torch.optim.Adam`` 每个
+        ``param_groups`` 条目里的 ``lr``, 因此下一次 :meth:`update` 立即
+        以新学习率执行。不调用本方法时行为与从前完全一致 (构造时的固定
+        学习率); 离线扫描 ``scripts/slm/sweep_differentiable_lr.py`` 用它
+        驱动余弦/阶梯/预热衰减等调度。
+
+        Args:
+            lr: 新的学习率, 必须为正的有限值。
+
+        Returns:
+            None。
+
+        Raises:
+            ValueError: 若 ``lr`` 非有限或 <= 0。
+        """
+        lr_f = float(lr)
+        if not math.isfinite(lr_f) or lr_f <= 0.0:
+            raise ValueError(f"lr must be finite and > 0, got {lr}")
+        self._lr = lr_f
+        for group in self._opt.param_groups:
+            group["lr"] = lr_f

@@ -47,31 +47,31 @@
 
 | 文件 | 订正内容 |
 |---|---|
-| `report/slm_pib_shape_50px/report.md` | 目标方向写反（`shape` 是 max）→ 已加警示 + 改正解读；11 处反斜杠死链 |
-| `report/zernike_farfield_sim/report.md` | §6 结论 2 与自己的 §5.1 表格矛盾（n=4 实为退化**更慢**）→ 改写 |
-| `report/slm_pib_heuristic_hw/report.md` | 4 处内部矛盾（加载预算 30→82-116、初始值 -34→-1.21、曝光"安全上限"作废、附录 A/B ROI 不可比）；待办 ③ 已完成 |
-| `report/diff_beam/README.md` | runner 与 `diff-beam` 命令已删除 → 归档标注 + 5 条路径订正 |
+| `report/slm_pib_shape_50px/slm_pib_sim_report/report.md` | 目标方向写反（`shape` 是 max）→ 已加警示 + 改正解读；11 处反斜杠死链 |
+| `report/zernike_farfield_sim/zernike_farfield_sim_report/report.md` | §6 结论 2 与自己的 §5.1 表格矛盾（n=4 实为退化**更慢**）→ 改写 |
+| `report/slm_pib_heuristic_hw/slm_pib_heuristic_hw_report/report.md` | 4 处内部矛盾（加载预算 30→82-116、初始值 -34→-1.21、曝光"安全上限"作废、附录 A/B ROI 不可比）；待办 ③ 已完成 |
+| `report/diff_beam/diff_beam_frame_analysis/README.md` | runner 与 `diff-beam` 命令已删除 → 归档标注 + 5 条路径订正 |
 | `report/slm/slm_shaping_diff/readme.md` | `diff-shaping` 命令已删除 → 归档标注 + 3 条路径订正 |
 | `docs/slm/slm_pattern_helper.md` | Noll 表与 canonical **相反** → 按 `list_zernike_modes()` 实输出改正；2 处会 `TypeError` 的签名；11 个不存在的插图 |
 | `docs/slm/slm_gui_manual.md` | §7 图案表把 5 个控制类标成「原始 uint16」**与代码相反**（违反 raw-radians 契约）→ 改正 + 补漏 `GSSquareGaussianControl` |
 | `report/slm/slm_square_spgd/README.md` | B2/B3 已修复（`_zernike_to_uint16` 已删）；3 个已移除命令 |
 | `report/slm/report2.md` | 12 处漂移行号/路径（`L1369→L1457` 等）；`_apply_shift` 已不存在；SLM 序列号存疑标注 |
-| `report/slm/report3.md` / `daily_2026-09-16.md` | `python -m` 路径补 `slm/` 段 |
-| `report/slm/daily_2026-09-08.md` | 状态表 3 项「待修复」其实早已修完；**P1「面板不调制」结论已被 RETRACTED** |
-| `report/slm/model_in_loop_bench_calibration.md` | `132940/P` → `7600/P`（与自身另外三处差 17.5×）；相机序列号自相矛盾；曝光默认值已被取代 |
+| `report/slm/zernike_response_matrix_report/report3.md` / `daily_2026-09-16.md` | `python -m` 路径补 `slm/` 段 |
+| `report/slm/daily/daily_2026-09-08.md` | 状态表 3 项「待修复」其实早已修完；**P1「面板不调制」结论已被 RETRACTED** |
+| `report/slm/model_in_loop_hw_runbook/model_in_loop_bench_calibration.md` | `132940/P` → `7600/P`（与自身另外三处差 17.5×）；相机序列号自相矛盾；曝光默认值已被取代 |
 | `docs/slm/align_windowed.md` | `AGENTS.md L592` → `:667`（原行号是代码围栏） |
-| `report/beam_shaping/papers/literature_survey.md` | 5 个已删除 runner、`utils/beam_metrics` 旧路径、DOI 漏首位 `0` |
-| `report/oopao_impact/report.md` | 加「**本报告是对的，`sim/AGENTS.md` 是错的**」警示（F-10）；POSIX 路径 |
-| `report/fouriergsnet_pipeline/report.md` | `phi.detach()` bug **已修复**（原文仍写「待修」）；7 处漂移行号 |
-| `report/fouriergsnet_sim/report.md` / `oopao_vs_numpy` | POSIX 路径；`optimizer/rl/envs/fouriergsnet_env.py` **从未存在**；`K` vs `K_UNROLL` 消歧 |
-| `report/slm_pib_bench/report.md` + `EXPERIMENT_REPORT.md` | 死链；δ=0.2 折叠门两个分母（45/60 vs 144/200）未对账；run 总数 51/44 未对账；两个 `### 3.4` 重编号为 3.4–3.7；悬空的 `§3.3.1` |
+| `docs/beam_shaping/papers/literature_survey.md` | 5 个已删除 runner、`utils/beam_metrics` 旧路径、DOI 漏首位 `0` |
+| `report/oopao_impact/oopao_impact_report/report.md` | 加「**本报告是对的，`sim/AGENTS.md` 是错的**」警示（F-10）；POSIX 路径 |
+| `report/fouriergsnet_pipeline/fouriergsnet_pipeline_report/report.md` | `phi.detach()` bug **已修复**（原文仍写「待修」）；7 处漂移行号 |
+| `report/fouriergsnet_sim/fouriergsnet_sim_report/report.md` / `oopao_vs_numpy` | POSIX 路径；`optimizer/rl/envs/fouriergsnet_env.py` **从未存在**；`K` vs `K_UNROLL` 消歧 |
+| `report/slm_pib_bench/pib_bench_report/report.md` + `EXPERIMENT_REPORT.md` | 死链；δ=0.2 折叠门两个分母（45/60 vs 144/200）未对账；run 总数 51/44 未对账；两个 `### 3.4` 重编号为 3.4–3.7；悬空的 `§3.3.1` |
 | `docs/issues_report.md` + `AGENTS.md`/`README.md`/`sim/AGENTS.md`/`drivers/AGENTS.md` | 见 §3 F-10~F-12 及各文件内修订标记 |
 
 **未改动**（复核后确认干净或仍成立）：`report/heuristic_pib/`、`report/strehl_benchmark/`、
-`report/beam_shaping/papers/beam_shaping_papers.md`、`report/fouriergsnet_pipeline/offline_training/`、
-`report/slm_pib_sim/report.md`、`report/slm/zernike_response_matrix_report/`、`report/slm/bench_probe/`、
-`report/slm/bench_calibration_20261001.md`（最新）、`report/slm/zernike_linearity/linearity.md`、
-`report/oopao_vs_numpy/report.md`（数值部分）、`report/zotero_objectives/README.md`（仅 1 条路径）。
+`docs/beam_shaping/papers/beam_shaping_papers.md`、`report/fouriergsnet_pipeline/offline_training/`、
+`report/slm_pib_sim/slm_pib_sim_report/report.md`、`report/slm/zernike_response_matrix_report/`、`report/slm/bench_probe/`、
+`report/slm/bench/bench_calibration_20261001.md`（最新）、`report/slm/zernike_linearity/linearity.md`、
+`report/oopao_vs_numpy/oopao_vs_numpy_report/report.md`（数值部分）、`report/zotero_objectives/README.md`（仅 1 条路径）。
 
 ---
 
@@ -79,7 +79,7 @@
 
 | # | 原结论 | 实际情况 | 提出 |
 |---|---|---|---|
-| X-1 | `docs/refactor/TODO.md` #16：「`utils/image/resample.py` **0 导入** → 删模块并修 README」 | ❌ **现在有 1 个生产导入方**：`FourierGSNet.py:42` `from ao_shaping.utils.image.resample import resample_to_grid`（用于 `:345`、`:419`）。**照原文删会直接打断 FourierGSNet** | 2026-10-01 |
+| X-1 | `TODO.md` #16：「`utils/image/resample.py` **0 导入** → 删模块并修 README」 | ❌ **现在有 1 个生产导入方**：`FourierGSNet.py:42` `from ao_shaping.utils.image.resample import resample_to_grid`（用于 `:345`、`:419`）。**照原文删会直接打断 FourierGSNet** | 2026-10-01 |
 | X-2 | `tools/slm/TODO.md` D2：「`calibration.py:2182` min-max 归一化 → 尺度无关反模式（系数 ×1 与 ×4 输出字节相同）」 | ❌ **误报**。该处 `P` 是**实测功率-扫描位置曲线**，归一化到 [0,1] 后用 `np.interp` 找 50%/84%/16% 交点是标准做法，功能正确。它**不是** `PatternHelper._zernike_to_uint16` / `ZernikeDM.generate_phase` 那类系数归一化 | 2026-10-01 |
 | **X-3** | ~~两个 runner 的 `ZERNIKE_APERTURE_RADIUS` 默认值不同：`slm_zernike_pib.py` = **300.0**，`slm_zernike_shaping.py` = `min(PANEL_RES)/2.0` = **600**，README 记 **600**~~ | ✅ **2026-10-04 解开，原结论的前提是错的**（见 §5.17）。实测：`_zernike_to_phase` 两份**逐字节相同**，但读各自的模块常量 ⇒ pib=**300**、shaping=**600**（import 实测，非读码）。**但 `slm_zernike_shaping` 没有任何生产导入方**（只有测试 + 自己的 legacy `__main__`）：`slm-pib`→`slm_zernike_pib`、`rms-zernike`→**`optimizer.wf.rms_by_zernike`**（不是 shaping）、`delta_explorer`→`slm_zernike_pib`。所以**不存在"换个 runner 就换光阑"的生产风险**，也**不需要硬件对比**：语料 `test_gsnet_dataset.py:328-333` 钉的 **300** 与 pib 一致，shaping 的 600 是死代码 | 2026-10-03 |
 
@@ -89,12 +89,12 @@
 
 | 原项 | 落地情况 |
 |---|---|
-| `docs/TODO.md` P2-6：文件尾 argparse `__main__` 块 | ✅ 已删。文件 1592 行结束于 `return recorder`，全文件无 `__main__` / `argparse`；`main.py` Click 是唯一入口 |
+| `TODO.md` P2-6：文件尾 argparse `__main__` 块 | ✅ 已删。文件 1592 行结束于 `return recorder`，全文件无 `__main__` / `argparse`；`main.py` Click 是唯一入口 |
 | `docs/issues_report.md` §1.2：`config.py` 依赖具体硬件 | ✅ 已改为 `drivers.dm._registry.get_dm_registry()` + `list_reachable_types()`，不再直接 import `NLight` |
 | `docs/issues_report.md` §10.4：删空目录 `drivers/sim/wfs/` | ✅ 目录已有内容（`simulated_wfs.py`） |
 | `report/slm/report2.md` §2.3：`ZernikeDM.generate_phase` min-max 归一化 | ✅ 2026-09-16 已移除，`zernike_dm.py:90,117-118` 注明；系数即弧度 |
 | `OBJECTIVE_TARGET_SHAPE_MERGE_PLAN.md`（2026-09-26）：`objective`/`target_shape` 合并 | ✅ 已落地为 `runner_common.py:622` 的 `ObjectiveTarget`（`target_shape` 成为 objective 下级字段） |
-| `docs/refactor/TODO.md` §一：`tools/` 是中间层、`scripts/` 是同级 | ✅ 架构结论已采纳为文档，不再是待办 |
+| `TODO.md` §一：`tools/` 是中间层、`scripts/` 是同级 | ✅ 架构结论已采纳为文档，不再是待办 |
 | `README.md` `--wfs-type` / `--disturbance-cn2` / `--lr` / `--delta` CLI 文档（2026-10-01 merge 引入） | ✅ 已补文档 |
 | **slm-pib ABBA 漂移对消（2026-10-02）** | ✅ 提交 `e9d1769`（`_spgd_capture_signs` + `SlmZernikePibConfig.abba_sampling` + 采集循环改为按符号序列驱动，fold 门/基线 EMA/饱和检查/符号均值全部覆盖每一帧）、`139a461`（`--abba-sampling` + `_build_slm_pib_config` 透传）、`796d3ce`（执行真实 epoch 循环的回归测试，断言每轮采集 2 vs 4 帧 + `_pos_c` 绑定）、`1d6329e`（README）。**opt-in，默认 `False` ⇒ 2 帧路径逐字节不变。** 过程中修掉一个 subagent 引入的**首轮必崩 bug**（4 元组切 `[2:]` 得 2 元组却解包 3 名 ⇒ `ValueError`，默认模式同样崩），并补上缺失的循环级测试（原有 12 个测试只测符号助手与漂移代数，不执行循环，故漏检）；变异测试确认可捕获。⚠️ **实验验收仍未做 → 转 H-19** |
 
@@ -122,7 +122,7 @@
 | **R-1 P0** 能量守卫惩罚被绕过 | ✅ `ObjectiveResult` 新增**必填**字段 `tracking`（"best" 跟踪值），`raw()` 返回值从 2 元组扩为 `(j, ratio, tracking)`，`__call__` 对 `j` 与 `tracking` **施加同一个** `GUARD_PENALTY`；`ShapingObjective.tracking_value()` **整体删除**，6 个调用点改读 `res.tracking`。`GUARD_PENALTY = 1e3` 提取为 `drivers/ccd/common.py` 常量并经 `utils/image/target` 导出（顺带完成 R-11 的一半）。`ratio` 明确**不**惩罚（离线报告要靠它统计并排除 guard 行）。测试：新增 4 条 guard×tracking 用例 + 1 条"无守卫时 tracking 必须等于旧 `tracking_value` 返回值"的**前后一致性**断言 + 1 条"`tracking` 必须必填否则 `TypeError`"（防止默认值把 R-1 悄悄放回来）。**变异验证：撤掉惩罚 ⇒ 3 条失败** |
 | **R-2 P0** `learning_schedule` 坐标系 | ✅ 两侧都改为 `radius(init_img, center=reference_center, energy=0.8)`（窗口局部光斑位），与已修的 `r_bucket` 块和 SPGD 分支的 `pos_center` 一致。**实测危害比"读数错"更严重**：`radius()` 对越界中心**不抛异常、静默返回 0.0**（实测窗口局部 14.53 vs 全帧 (633,934) 得 0.0）⇒ 自动调度一直吃的是"零半径"。测试：1 条钉住"越界中心静默返回 0"这个陷阱本身，1 条 AST 守卫断言**两个模块**的 `learning_schedule(radius(...))` 都不再锚在裸 `center` 上。**变异验证：改回 `center` ⇒ 守卫失败并报出行号** |
 | **R-3 P0** 饱和判定硬编码 255 | ✅ 新增 `full_scale(img)` / `is_saturated(img)` 到 `drivers/ccd/common.py`（**紧邻既有的 `resample_on_saturation`**，即饱和逻辑的天然归属），经 `utils/image/target` 同层导出；4 个优化器模块（`slm_zernike_pib` / `slm_zernike_shaping` / `slm_square_shaping` / `pib` / `combined_optimizer` 共 6 处调用点）统一改用之。整数 dtype 读 `np.iinfo(dtype).max`（uint8→255、uint16→65535）；**浮点 dtype 用 255.0 而非 1.0** —— 语料实测 uint8/float32/float64 帧**逐帧最大值全 ≤ 255，同一个 0–255 探测器量纲**，当成已归一化会压缩最多 255×。`resample_on_saturation` 的 `saturation_threshold` 默认值 `255.0` → `None`（按 dtype 派生）。测试：uint8/uint16/float32/float64 各钉"恰在满量程触发、差 1 不触发"，外加一条**显式记录旧字面量会误判 uint16**（`300 >= 255` 但 `300` 离 65535 很远）。**变异验证：退回硬编码 255 ⇒ 3 条失败** |
-| **R-4 P0** `_log_row` 漏列 | ✅ 两侧 `_log_row` 补齐 `w_ee` / `ee_term`（6 项齐全）。**额外发现 `optimizer` 列也有同一类不对称**（`_row0` 有、`_log_row` 无）⇒ 一并补齐。测试：`test_rms_pib_adaptive_columns_are_present_on_every_row[spgd|ga]` + `..._are_not_nan_on_later_rows`（NaN 判据）+ `test_both_engines_log_the_full_adaptive_column_set`（**参数化两个模块**）。⚠️ 最后这条是必需的：原有 sim 测试从 `slm_zernike_shaping` 导入 `optimize_slm_zernike_pib`，**只覆盖副本一侧** —— 我第一版测试因此在变异 `slm_zernike_pib.py` 时**假通过**，补上参数化后两个模块各自都能被捕获 |
+| **R-4 P0** `_log_row` 漏列 | ✅ 两侧 `_log_row` 补齐 `w_ee` / `ee_term`（6 项齐全）。**额外发现 `optimizer` 列也有同一类不对称**（`_row0` 有、`_log_row` 无）⇒ 一并补齐。测试：`test_rms_pib_adaptive_columns_are_present_on_every_row[spgd\|ga]` + `..._are_not_nan_on_later_rows`（NaN 判据）+ `test_both_engines_log_the_full_adaptive_column_set`（**参数化两个模块**）。⚠️ 最后这条是必需的：原有 sim 测试从 `slm_zernike_shaping` 导入 `optimize_slm_zernike_pib`，**只覆盖副本一侧** —— 我第一版测试因此在变异 `slm_zernike_pib.py` 时**假通过**，补上参数化后两个模块各自都能被捕获 |
 | **附带修复：`src/ml/zernike/models.py` 语法损坏** | ✅ 工作区里该文件有 2 行被压到第 0 列（`observable:` / 缩进错乱的 `normalization:`），`ast.parse` 直接 `IndentationError`。它经 `ao_shaping.runners.__init__` → `slm_gsnet_runner` → `gsnet_train` → `gsnet_dataset` → `ml` 的导入链**打挂整条 `import ao_shaping.runners`**，任何 import `runner_common` 的测试都无法收集（不止 `ml` 的测试）。按同文件 docstring 与 `__post_init__` 校验逻辑恢复为 `observable="intensity"` / `normalization="peak"`，`ast.parse` 通过、29 个 sim 测试恢复收集。⚠️ **不属于 TODO 任何条目，是工作区既有损坏**，建议单独提交并复核 `ml/hwdataset` 那批 WIP |
 | **R-9 P2** 300px 光阑注释挂错常量 | ✅ 两侧都把那段硬件坑说明从 `TARGET_BOX_WAIST_FACTOR` 之后的**裸字符串字面量**（不是 docstring、不可达）搬回 `ZERNIKE_APERTURE_RADIUS` 正下方，真正变成它自己的 docstring |
 | **R-10 P2** 死代码 `gauss_center` | ⚠️ **不是"零调用"——有 2 个专属测试**（`test_slm_zernike_pib_shape.py`），但零生产调用。彻底删：两侧 `gauss_center` 定义（各 50 行）+ 那 2 个只测死代码的测试 + import。它与 `spots_calc` 现有任何函数**不重复**（`centroid` 带阈值、`center_of_brightness` 无背景扣除），但既无生产调用方，就不占 utils 位置 |
@@ -272,7 +272,7 @@ TODO 指定的那处极小值修复**（`0.0000` → `1.000e-07`）。
 
 | 原项 | 落地情况 |
 |---|---|
-| **R-22** `utils/hardware_utils.py` → `utils/image/hardware_utils.py` 迁移收尾 | ✅ **先做了 TODO 要求的 grep**（见下方"前置核查"），然后把**全部 11 处旧路径导入**改到 canonical 路径并**删掉 16 行 `sys.modules` 别名**（`src/ao_shaping/utils/hardware_utils.py`）。6 个 src：`beam_shaping_utils` / `differentiable_beam` / `micro_dm_image_collect` / `phase_capture` / `slm_diagnose` / `slm_lut_runner`；3 个 test：`test_slm_diagnose_hardware` / `test_auto_camera_finders` / `test_hardware_utils`。**不留兼容 shim** —— 旧路径现在 `ImportError` |
+| **R-22** `utils/hardware_utils.py` → `utils/image/hardware_utils.py` 迁移收尾 | ✅ **先做了 TODO 要求的 grep**（见下方"前置核查"），然后把**全部 11 处旧路径导入**改到 canonical 路径并**删掉 16 行 `sys.modules` 别名**（`src/ao_shaping/utils/image/hardware_utils.py`）。6 个 src：`beam_shaping_utils` / `differentiable_beam` / `micro_dm_image_collect` / `phase_capture` / `slm_diagnose` / `slm_lut_runner`；3 个 test：`test_slm_diagnose_hardware` / `test_auto_camera_finders` / `test_hardware_utils`。**不留兼容 shim** —— 旧路径现在 `ImportError` |
 
 **前置核查（TODO 原文警告的"各有两个家，移动会静默撕裂"）**：实测结论与 TODO 的
 担忧**不一致**，据此调整了做法：
@@ -357,7 +357,7 @@ stdlib + `click`。三条守卫覆盖不同退化方式：
    模块导入」。是 import 时的 `ImportError` 抓到的。这正好说明为什么 R-36 需要
    自己的测试而不是只靠 lint。
 2. **私有名不该跨模块 re-export**：`_collect_click_annotations` 原本被
-   `tests/.../test_gsnet_train.py` 从 `runner_common` 取。已让测试直接 import
+   `tests/ao_shaping/ml/gsnet_debug/test_gsnet_train.py` 从 `runner_common` 取。已让测试直接 import
    叶子模块，`runner_common` 不再导出私有名。
 
 ⚠️ **顺带发现，未修**（不在 R-36 范围，单独记）：
@@ -678,7 +678,7 @@ runners 重组进 `micro_drive/` 与 `slm/` 子包后，**文档里的模块路�
 
 | | 修前 | 修后 |
 |---|---|---|
-| README 指向 | `docs/beam_shaping_benchmark_metrics.md`（**1 行 smoke 残留**） | `report/benchmarks/device_less_full/beam_shaping_benchmark_metrics.md`（**9 单元**） |
+| README 指向 | `report/benchmarks/device_less_full/beam_shaping_benchmark_metrics.md`（**1 行 smoke 残留**） | `report/benchmarks/device_less_full/beam_shaping_benchmark_metrics.md`（**9 单元**） |
 | 权威 9 行网格 | 被 `.gitignore` 排除，**本 checkout 不存在** | **已提交**（~100 KB，含 6 个 GIF） |
 
 ⚠️ 那个残留文件**自己就带着 2026-10-01 的警告横幅**描述了这个问题 ——
@@ -702,7 +702,7 @@ runners 重组进 `micro_drive/` 与 `slm/` 子包后，**文档里的模块路�
 | `spgd-sim` | **0/3** |
 
 `spgd-sim` 的实测面积塌到 **~1 px**、`uniformity_cv` **16–34**，无设备下它的
-均匀性/能量数字描述的是噪声。这句话已写进**生成报告的头部**，这样表格单独被
+均匀度/能量数字描述的是噪声。这句话已写进**生成报告的头部**，这样表格单独被
 读到时也不会被误读；并明确要求**先看 `area_met` 再比较任意两行**。
 没有为了让报告好看而调整任何 CSV/GIF。
 
@@ -1553,7 +1553,7 @@ runner / 工具，而 README 只登记了 20 个 `main.py` 命令。**「冗余�
 2. **「≥500 行」不等于违规**。README 的规范是**两档**：
    工具/算法 `< 500`，驱动/优化器 `< 800`。所以 117 个里有相当一部分（驱动、
    优化器）按 800 的上限算并不超标。要按档位分别统计才有意义，上表只给原始分布。
-   真要找最该拆的，`src/ao_shaping/tools/slm/calibration.py`（2827 行）和
+   真要找最该拆的，`src/ao_shaping/tools/slm/calibration/calibration.py`（2827 行）和
    `optimizer/wfless/model_in_loop_shaping.py`（2671 行）排前两位。
 
 **结论：F-5 不是一个条目，是 5 个独立切片**（print→loguru / 宽泛 except /
@@ -1738,3 +1738,204 @@ send-time phase overlay（`_phase_overlay` 弧度层 + `_base_phase` 灰度层�
 优化器 import 不拉 torch/streamlit（`gui/utils/phase_overlay.py` 零重依赖）。
 
 ---
+
+### 5.38 两份 `--help` golden 合并成一份（2026-10-25）
+
+**问题**：CLI 表层有两份 golden，覆盖重叠、口径不同：
+
+| 文件 | 消费者 | 范围 | 采集口径 |
+|---|---|---|---|
+| `cli_help_golden.json` | `test_cli_contract_freeze.py`（R-35） | 19 条 main 命令 | `get_help` 强制 `terminal_width=88`，Usage 行带真名，`--dm-type` → `[<DM_TYPES>]` |
+| `_cli_help_golden.json` | `test_cli_help_golden.py`（T1.1/T1.3） | 19 条 main + 17 个 tools 探针 + `:exit` | `CliRunner` 环境宽度，Usage → `<prog>`，路径分隔符归一 |
+
+同一批命令在两份文件里存的是**不同文本**（Usage 行、换行宽度、占位符、路径斜杠），
+一次有意的 CLI 改动要重生两次，reviewer 单看一份看不到全表面。
+
+**改动**：
+- 新增 `tests/ao_shaping/runners/cli_help_snapshot.py`：唯一的采集 + golden IO
+  （`normalize` / `collect` / `load_golden` / `rewrite_golden`），两个测试模块共用。
+  保留 CliRunner 口径 —— 它是可移植的那一半（prog 名、平台、DM 注册表全归一）。
+- `cli_help_golden.json` 成为唯一 golden（72 键 = 36 命令 × help + exit），
+  内容即原 `_cli_help_golden.json`；后者删除。`AO_CLI_CONTRACT_UPDATE=1` 这条
+  重生入口随之退役，统一走 `AO_UPDATE_HELP_GOLDEN=1`。
+- `test_cli_contract_freeze.py` 的 golden 测试改为消费共享快照，并从 R-35 方向
+  补一条断言：冻结清单与 golden 的 `main:` 键集合必须一致。
+- 合并丢了「Usage 行钉住 Group B 的解析名」—— `test_cli_help_golden.py` 的
+  碰撞测试从「碰撞多重集」升级为**全量解析名映射**（17 条）补偿。
+
+**验证**：三个消费者（两个 golden 测试 + display 测试）141 passed，与合并前
+基线同数；`AO_UPDATE_HELP_GOLDEN=1` 重生后与提交版逐字节一致（round-trip 证明
+拷贝未过期）；7 个 src docstring 的路径引用同步更新；ruff 全过。
+
+---
+
+### 5.39 形状→掩膜几何单一化 + 词表/几何层归位（issue #199 step 3，2026-10-25）
+
+**问题**：形状→掩膜几何有 5 份实现（`patterns` / `differentiable_shaping` /
+`target_masks` / `ddu.build_masks` / `hw_square_carrier_probe.square_target`），
+且 `target_masks` 放错层（在 `algorithm/signal_processing`，纯几何却依赖上层包）。
+像素口径不统一：patterns 方盒是闭合 `[-h,h]^2`，even-odd PIP 是半开盒；
+`build_masks` 用**平均** CCD 步长单一取整，各向异性步长下两轴同宽（U1）。
+
+**改动**：
+- 新建 `utils/image/target/geometry.py`（纯原语：多边形顶点 / 鞋面积 /
+  even-odd PIP / 盒核掩膜）与 `masks.py`（工厂：`build_polygon_masks` /
+  `build_box_core_masks` / `shift_mask`，含轴对齐矩形闭合盒快路径）。
+- `patterns` 三角/星形 PIP 委托共享原语（孪生测试钉住逐位一致，输出不动）；
+  `target_masks.py` 删除（几何并入 geometry.py，git 记为 rename 源）；
+  `ddu.build_masks` 更名为 `build_box_core_masks` 并按轴精确取半边；
+  `hw_square_carrier_probe.square_target` 委托 `create_target_shape`（逐位一致）。
+- 像素级契约测试 `test_mask_factories_agree_pixelwise.py`：闭合 vs 半开盒口径、
+  委托孪生、三角形 `(3sqrt(3)/4)R^2` 与五角星 `5*R*r*sin(36deg)` 解析面积
+  （r/R = sin36/sin54 ~ 0.727；旧 docstring 的 18deg 是笔误，已修正）、各向异性。
+- 消费者转向：7 个 scripts/slm 生成脚本、`target_size.py` docstring、
+  `provenance.py` 4 处路径登记、4 份能力报告溯源行、report README 索引。
+
+**共享工作树事故**：本提交最初被并发 agent 的整索引提交扫入其 sim2f 工作
+（92 文件混提交）。已用 soft reset + 显式路径拆分：对方文件从原提交
+`rev-parse` 取 blob 钉索引，逐字节复原（树差异仅 README 索引 4 行）。
+拆分手法与「subprocess text=True 会污染 blob 换行符」的教训已入 MEMORY.md。
+
+**验证**：utils/image/target 31 passed；utils 全量、algorithm 全量（仅存量
+golden 浮点噪声）、脚本 smoke import、square_target 逐位一致；ruff 全过。
+
+---
+
+### 5.40 物理预测核心抽取：两份前向共享同一套几何（issue #199 step 4，2026-10-25）
+
+**问题**：`FrozenDefocusForward`（冻结推理）与 `PhysicalForwardFit`（拟合）
+各自内联实现同一套物理——面板网格、高斯照明幅度、相机采样网格、FFT 辐照度
+标度全部复制两份；`PhysicalForwardFit` 还把 `1064e-9` / `1200` / `1920.` /
+`960*8e-6` 写死在函数体里（R2 + P5：同包零共享）。
+
+**改动**：
+- 新建 `algorithm/signal_processing/defocus_forward_core.py`：常量
+  （`PANEL_PITCH_PX` / `PANEL_HALF_SPAN_PX` / `PANEL_PIXEL_PITCH_M` /
+  `WAVELENGTH_M` / `PANEL_ILLUMINATION_CEILING_PX` / 辐照度参考值）+
+  `diopter_scale()` / `panel_grid()` / `gaussian_amplitude()` /
+  `subpixel_offsets()` / `camera_sample_grids()` / `sample_intensity()` /
+  `irradiance_scale()` / `defocus_phase()`。torch 由调用方传入，模块本身
+  不依赖 ML extra。
+- 两个前向类改为调用核心；按类保留：Zernike 基构造（Frozen 从 1920² 采样
+  +7 px，Fit 在控制网格上生成）与 refit 后处理（blaze / 增益 / 背景，
+  仅 Frozen 有）。
+- 关键细节：`defocus_phase()` 的表达式按两个类原有的求值顺序书写
+  （float 标点 vs 0 维 tensor 的混合乘法各自保持原 rounding），所以抽取
+  **不移动任何一个数**。
+
+**验证（逐位）**：
+- 孪生测试 `test_two_forwards_agree_bit_for_bit`：同一几何驱动两个前向，
+  `np.array_equal` 逐位一致。两处输入耦合写进测试自校准：拟合器宽度是
+  `__init__` 写死的 `exp(log(260))`（float32 回环差 1 ULP），冻结侧直接
+  采用该恢复值；拟合器的 z4 由冻结侧的采样基注入。
+- 重构前后各转储 15 个数组（合成孪生 + 真实检查点存档预测 + 全部中间量：
+  amplitude / z4 / grids / blaze / illumination），`np.array_equal` 全部
+  逐位一致；检查点存档预测相对 L1 仍为 9.976e-08。
+- golden（`defocus_forward_core_golden.json`）按仓库 shape+容差方案固化
+  冻结侧后处理；algorithm 套件 733 passed（仅存量 differentiable-shaping
+  golden 浮点噪声，与基线一致）。
+
+---
+
+### 5.41 CV/EE 指标收敛到 numpy 原语 + torch 薄封装（issue #199 step 5，2026-10-25）
+
+**问题**（R3）：同一"框内 CV + ROI 能量"有四份口径——
+`multishape_objective.ShapeObjective`（torch）/ `image_metrics`（numpy）、
+`differentiable_defocus_uniformity.UniformityObjective.cv`（torch 损失）、
+`hw_square_carrier_probe.metrics`（自带内联盒/核，CV 用
+`sqrt(mean((v/m-1)²))`、EE 用 `max(total, 1.0)`）、
+`beam_metrics.compute_square_metrics`（区域切片 + `max(., 1e-10)` 下限）。
+transfer 判定与 bench 指标若漂移，报告数字不可比。
+
+**改动**：
+- `utils/image/beam_metrics.py` 新增两个 numpy 原语（R3 的唯一口径）：
+  `masked_cv(intensity, mask=None, *, floor=0.0)`（`std/mean`；空选或均值
+  非正 → `0.0`）与 `masked_energy_fraction(intensity, mask=None, *,
+  floor=0.0, nonnegative=False)`（掩膜能量/全帧能量；总能量非正 →
+  `0.0`）。`mask` 接受布尔数组或基础索引元组（半开盒切片）；**不转换
+  dtype**（float32 调用方保持 float32 累计与相除，复现 `image_metrics`
+  的历史行为）。`floor` / `nonnegative` 复现各调用点的历史下限/截断口径；
+  退化策略（`0.0` / `None` / `nan`）保留在调用点——那是消费者契约，不是
+  指标定义。
+- 消费者改薄封装：`compute_square_metrics`（1e-10 下限）、
+  `compute_shaping_metrics`（同模块内存量，一并收敛）、`image_metrics`
+  （`None` 退化 + 1e-9 下限）、`_metrics_at` 非方路径（非负截断；issue
+  清单之外的同定义存量，顺手收敛）、探针 `metrics`（`nan` 退化 + 1.0
+  下限）。
+- 探针盒/核几何委托 `build_box_core_masks`。**关键细节**：`_erode` 除盒
+  边界外还腐蚀**数组**边界，而旧内联公式只相对中心内缩；因此按内缩量
+  （3 px）边衬后再委托、裁回画幅，"盒被画幅裁剪"才不与"内缩"叠加，两者
+  逐位一致。
+- torch 侧（`UniformityObjective.cv` / `ShapeObjective` 的 `cv2`）公式不
+  动、保持可微，只补两层结构文档；一致性由契约测试钉住
+  （`torch == numpy²`，float32 容差 1e-4 / float64 1e-9）。
+
+**验证（逐位）**：前后比对脚本内嵌 R3 前的四份内联实现作参照，1091 例合成
+输入（float32/float64/uint16/int64/均匀/全零/单像素/NaN/画幅裁剪/半整数
+中心/边外中心/边长 2~84.85）全部逐位一致。唯一差异：① 探针 CV 的数学形式
+`sqrt(mean((v/m-1)²))` → `std/mean`（代数等价，ULP 级）；② 边长 < 8 px 时
+旧 `max(1, half-3)` 钳位不再保留（实际量级 PSF FWHM 24 px）——均在提交信息
+与 `test_metric_layers_agree.py` 中显式记录。
+- 新测试：`test_metric_layers_agree.py`（torch==numpy 契约；`image_metrics` /
+  探针 `metrics` 的 R3 前内联孪生参照；边衬委派与旧盒核逐位一致；小边长
+  分歧在案）+ `test_beam_metrics.py::TestMaskedMetricPrimitives`。
+- 套件：utils 1410 passed；algorithm 776 passed（仅存量
+  differentiable-shaping golden index-2 浮点噪声）；tools 与 wfless 直接
+  消费者通过；`test_device_mutex` 父进程判定失败在未改动 HEAD 的只读克隆
+  上同样复现（沙箱进程树环境问题，非本次引入）。
+- 不在 R3 范围（不同退化策略/层，保持独立，已在提交信息记录）：
+  `square_shaping.uniformity_cv` / `power_in_bucket`（+inf 退化、仿真
+  canonical）、`slm_square_shaping.square_encircled_energy`（<1e-10 守卫）、
+  `ml/gsnet/evaluate.py` 自带指标、`transfer/fit.py::metrics`（全帧 CV）。
+
+---
+
+---
+
+### 5.42 Step 6（issue #199 P3+P4：遗留清理与门面文档）
+
+- **P3**：删顶层 `utils/slm_phase.py`。`flat_gray`/`DEFAULT_PANEL_RES` 上移
+  `utils/slm/panel_geometry.py`（与 `phase_to_panel` 同家的面板尺寸图案创建；
+  `DEFAULT_PANEL_RES` 改从 `bench_constants.SLM_PANEL_H/W` 派生，消除第三方
+  面板尺寸字面量，值 `(1200, 1920)` 逐位不变）；`capture_frame` 上移
+  `utils/image/hardware_utils.py`（相机采集的家，duck-typed `Any` 符合该
+  叶子层约束）。三个消费者（`panel/phase_response`、`calibration/
+  phase_capture`、`calibration/gray_response`）改 import 后行为逐位不变
+  （fake-camera 调用序列断言：skip_first/n_sample==1 的额外丢弃、
+  discard_count、n_sample<1 ValueError 全部复现旧语义）。
+- **P4**：`algorithm/signal_processing/beam_shaping_utils.py`（deprecated
+  re-export 门面）docstring 的腐烂路径 `ao_shaping.utils.targets` /
+  `ao_shaping.utils.beam_metrics` 修正为 `ao_shaping.utils.image.*`（连同
+  import 块注释）；两个测试文件 docstring 头部同类腐烂一并修。
+- 范围外记录：`tools/zernike/common.py::flat_gray()`（无参数第三份，
+  wfs/report/runner 消费者）签名不同，属 R-28 去重范围，未动；
+  `ml/hwdataset/records.py::DEFAULT_PANEL_RESOLUTION`（(w,h) 顺序相反）
+  是 ml 侧独立常量，未动。
+- 套件：utils+tools/slm+import-resolve 守卫 2783 passed；runners 533 passed
+  （2 个 CLI golden 失败在未改动 HEAD 只读克隆上复现，系并发 agent 的 CLI
+  WIP）；ruff 对触及文件全清（剩余 5 个在 runs/ 他人 WIP）。
+
+---
+
+### 5.43 Step 7（issue #199 守卫测试 + 收尾）
+
+- 新增三个守卫（均经负向验证：临时注入对应漂移 → 守卫失败）：
+  - `tests/ao_shaping/utils/image/test_shape_vocabulary_single_source.py`：
+    AST 扫 src，判据 = "纯字符串 List/Tuple/Set 字面量、成员 ⊆ 词表、
+    ≥3 个、且等于某个已登记视图"；豁免 Literal 类型别名 slice、
+    `in`/`not in` 比较操作数、收窄支持集（benchmark 3 形状/wrapper 4
+    形状等功能限制）。附视图子集/顺序断言。
+  - `tests/ao_shaping/utils/image/test_no_duplicate_gaussian_kernel.py`：
+    名字含 `gaussian_kernel_1d` 的 def 全 src 唯一且在
+    `exposure_fusion.py`；所有 import 必须来自该模块；两个历史消费者
+    identity 委托 + sigma=0 identity kernel。
+  - `tests/ao_shaping/algorithm/test_forward_core_single_import.py`：
+    core 七个专属符号唯一定义于 `defocus_forward_core.py`；
+    `diopter_scale` = core def + ddu 的 `@property` 单行委托（剥
+    docstring 后判据）；两个前向模块正向 import 断言。
+- 顺带收敛守卫抓到的唯一真漂移：`tools/slm/transfer/workflow.py` 的
+  `set(self.shapes) <= {"square","rectangle","triangle","star"}`（=
+  POLYGON_SHAPE_CHOICES 精确镜像）改 import 视图。
+- 范围外记录：`fraunhofer.focal_intensity`（同名的不同职责 Fraunhofer
+  传播原语）与 20+ 处 `1.064e-06` 波长字面量散布均为 #199 范围外存量，
+  前者不进专属符号集、后者由 Step 4 孪生测试覆盖行为风险。

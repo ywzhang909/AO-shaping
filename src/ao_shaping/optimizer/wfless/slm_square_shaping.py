@@ -13,12 +13,12 @@ Key differences from slm_zernike_pib.py:
 ==================== 使用方法 ====================
 
 CLI 入口 (推荐):
-    python src/ao_shaping/main.py spgd-square -e 2000 -n 4 --target-side 0 \
+    python src/ao_shaping/main.py slm-pib square -e 2000 -n 4 --target-side 0 \
         --w-uniformity 0.4 --w-efficiency 0.6 --w-aspect 0.0
 
     # 或用 --init-coeffs 指定起始 Zernike 系数 (Noll 索引 dict)。
     # zernike 基只优化 Defocus (2,0) [Noll 4] 与 Spherical (4,0) [Noll 11]:
-    python src/ao_shaping/main.py spgd-square --init-coeffs '{"4":1.0,"11":0.5}'
+    python src/ao_shaping/main.py slm-pib square --init-coeffs '{"4":1.0,"11":0.5}'
 
 编程调用:
     >>> from ao_shaping.optimizer.wfless.slm_square_shaping import optimize_slm_square
@@ -33,7 +33,7 @@ CLI 入口 (推荐):
     ...     slm_number=1,          # SLM 编号 (SLM200 多片级联时指定)
     ...     slm_wavelength=0,      # 0 = 询问设备实际波长 (勿假设某台 SLM)
     ...     optimizer_type="adamod",
-    ...     w_uniformity=0.4,      # 均匀性 (CV) 权重
+    ...     w_uniformity=0.4,      # 均匀度 (CV) 权重
     ...     w_efficiency=0.6,      # 环围能量权重
     ...     w_aspect=0.0,          # 宽高比权重
     ... )
@@ -52,7 +52,7 @@ CLI 入口 (推荐):
 其中 CV 为目标区域内光强变异系数, EE 为环围能量占比, AR 为方形度偏差。
 
 注意事项:
-- 依赖真实硬件 (SLM200 + Daheng/MiiCam 相机), 无模拟模式。
+- 依赖硬件 (SLM200 + Daheng/MiiCam 相机), 无模拟模式。
 - Zernike 约定: 使用 aotools Noll 1976 约定 (见 zernike_utils 模块文档),
   Noll 5 = (2, -2), Noll 11 = (4, 0)。
 - zernike 基 (--basis zernike) 只优化 Defocus (2,0) 与 Spherical (4,0) 两种
@@ -79,10 +79,10 @@ Example:
 from __future__ import annotations
 
 import contextlib
-import os
+from functools import partial
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Final
 
 import numpy as np
 import tqdm
@@ -98,7 +98,16 @@ from ao_shaping.drivers.ccd.common import (
     resample_on_saturation,
 )
 from ao_shaping.drivers.slm import Santec
-from ao_shaping.optimizer.constants import create_optimizer
+from ao_shaping.drivers.slm.factory import require_drive_board_entry
+from ao_shaping.optimizer.constants import (
+    CAM_SAMPLE_ITER,
+    TEST_EXPOSURE_TIME_BRIGHTNESS,
+    create_optimizer,
+)
+from ao_shaping.optimizer.wfless._convergence_diagnostics import (
+    MIN_HISTORY,
+    convergence_lr_delta_factors,
+)
 from ao_shaping.optimizer.wfless.adaptive_spgd_core import (
     AdaptiveSpgdConfig,
     get_stage_weights,
@@ -107,7 +116,6 @@ from ao_shaping.optimizer.wfless.adaptive_spgd_core import (
 from ao_shaping.utils import Recorder, logger
 from ao_shaping.utils.image.beam_metrics import smart_zero_order_center
 from ao_shaping.utils.image.exposure_control import (
-    DAHENG_EXPOSURE_LIMIT_ENV,
     resolve_daheng_exposure_limit,
 )
 from ao_shaping.utils.image.hardware_utils import log_center_brightness
@@ -116,11 +124,23 @@ from ao_shaping.utils.image.targets import (
     SQUARE_OBJECTIVE_CHOICES,
     pearson_shape_metric,
 )
+from ao_shaping.utils.slm.bench_constants import (
+    BLAZE_PERIOD_MIN_PX,
+    MAX_SLM_NUMBER,
+    MIN_CAM_SIZE_PX,
+)
 from ao_shaping.utils.wavefront.pattern_helper import PatternHelper
 from ao_shaping.utils.wavefront.zernike_calc import (
     ZernikeGenerator,
     calc_n_zernike_terms,
     noll_indices,
+)
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_DIFF,
+    RECORD_EPOCH,
+    RECORD_GRAD,
+    RECORD_IMAGE,
 )
 
 # Adam parameters
@@ -129,14 +149,16 @@ beta2 = 0.99
 beta3 = 0.9999
 
 # Camera parameters
-CAM_SAMPLE_ITER = 1
 ADVISE_EXPOSURE_TIME_BRIGHTNESS = int(255 / 3)
-TEST_EXPOSURE_TIME_BRIGHTNESS = 220
-IDEAL_SPOT_RADIUS = int(os.environ.get("IDEAL_SPOT_RADIUS", 6))
 
 # SLM parameters
 SLM_RESPONSE_TIME_S = 0.3  # Santec SLM-200 response time ~300ms
 SLM_RESET_ON_EXIT = True
+
+#: Below this, a frame statistic (mean / total power / peak / span) is
+#: numerically degenerate and the metric is reported as unusable rather than
+#: dividing through it.
+_DEGENERATE_EPS: Final[float] = 1e-10
 
 #: Simulation / test injection point; ``None`` means the real driver.
 _SLM_CLASS_OVERRIDE: type | None = None
@@ -380,7 +402,7 @@ def square_uniformity_cost(
         return 0.0, float("inf"), 0.0
 
     mean_val = float(np.mean(region))
-    if mean_val < 1e-10:
+    if mean_val < _DEGENERATE_EPS:
         return 0.0, float("inf"), 0.0
 
     std_val = float(np.std(region))
@@ -416,7 +438,7 @@ def square_encircled_energy(
     x1 = min(w, cx + half)
 
     total = float(np.sum(img))
-    if total < 1e-10:
+    if total < _DEGENERATE_EPS:
         return 0.0
 
     region_sum = float(np.sum(img[y0:y1, x0:x1]))
@@ -535,7 +557,7 @@ def square_aspect_ratio(
         return 0.0
 
     peak = float(np.max(region))
-    if peak < 1e-10:
+    if peak < _DEGENERATE_EPS:
         return 0.0
 
     mask = region > peak * threshold_ratio
@@ -551,7 +573,7 @@ def square_aspect_ratio(
     height_px = float(r_max - r_min + 1)
     width_px = float(c_max - c_min + 1)
 
-    if height_px < 1e-10:
+    if height_px < _DEGENERATE_EPS:
         return 0.0
 
     return width_px / height_px
@@ -727,59 +749,26 @@ def learning_schedule(
     else:
         base_lr, base_delta = 1.0, 1.0
 
-    if gradient_history is None or cv_history is None or len(gradient_history) < 5:
+    if (
+        gradient_history is None
+        or cv_history is None
+        or len(gradient_history) < MIN_HISTORY
+    ):
         return base_lr, base_delta
 
-    recent_grads = (
-        list(gradient_history[-10:])
-        if len(gradient_history) >= 10
-        else gradient_history
+    # Convergence state detection (shared: _convergence_diagnostics). CV is
+    # lower-is-better (rising CV = divergence) and needs no std gate for
+    # stagnation, so higher_is_better=False / stagnant_needs_low_std=False.
+    lr_factor, delta_factor = convergence_lr_delta_factors(
+        gradient_history,
+        cv_history,
+        epoch,
+        higher_is_better=False,
+        stagnant_needs_low_std=False,
     )
-    recent_cvs = list(cv_history[-10:]) if len(cv_history) >= 10 else cv_history
-
-    grad_mean = np.mean(recent_grads)
-    grad_std = np.std(recent_grads) if len(recent_grads) > 1 else 0
-    grad_cv = grad_std / (grad_mean + 1e-8)
-
-    cv_trend = (
-        (recent_cvs[-1] - recent_cvs[0]) / (len(recent_cvs) + 1e-8)
-        if len(recent_cvs) > 1
-        else 0
-    )
-
-    lr_factor = 1.0
-    delta_factor = 1.0
-
-    # Gradient variance control
-    if grad_cv < 0.1:
-        lr_factor = 0.5
-        delta_factor = 0.5
-    elif grad_cv < 0.3:
-        lr_factor = 0.8
-        delta_factor = 0.8
-    elif grad_cv > 0.8:
-        lr_factor = 0.3
-        delta_factor = 1.2
-
-    # CV trend control
-    if abs(cv_trend) < 1e-5:  # Stagnant
-        delta_factor = max(delta_factor, 1.5)
-        lr_factor = min(lr_factor, 0.7)
-    elif cv_trend > 0.001:  # CV increasing (diverging)
-        lr_factor = 0.4
-        delta_factor = 0.6
-    elif cv_trend < -0.001:  # CV decreasing (converging)
-        lr_factor = min(lr_factor, 1.1)
-
-    # Early warmup
-    if epoch < 20:
-        lr_factor *= 1.2
-        delta_factor *= 1.1
-
-    lr_factor = np.clip(lr_factor, 0.2, 2.0)
-    delta_factor = np.clip(delta_factor, 0.3, 2.5)
 
     return base_lr * lr_factor, base_delta * delta_factor
+
 
 @dataclass
 class SlmSquareConfig:
@@ -831,7 +820,7 @@ class SlmSquareConfig:
     #: may only update the learning rate. Set by the CLI when the user actually
     #: typed ``--delta``; otherwise the schedule owns ``delta`` as before.
     delta_pinned: bool = False
-#: When True (default), the target box center is fixed from the initial
+    #: When True (default), the target box center is fixed from the initial
     #: detection and NOT re-detected after exposure adjustment. When False, the
     #: center is re-detected on the post-exposure frame (legacy behavior).
     fix_target: bool = True
@@ -853,12 +842,18 @@ class SlmSquareConfig:
         """
         if self.n_max < 1:
             raise ValueError(f"n_max must be at least 1, got {self.n_max}")
-        if self.blaze_period_px < -1 or 0 < self.blaze_period_px < 4:
-            raise ValueError("blaze_period_px must be -1 (off), 0 (auto), or >=4")
+        if self.blaze_period_px < -1 or 0 < self.blaze_period_px < BLAZE_PERIOD_MIN_PX:
+            raise ValueError(
+                f"blaze_period_px must be -1 (off), 0 (auto), or >={BLAZE_PERIOD_MIN_PX}"
+            )
         if self.blaze_direction not in ("vertical", "horizontal"):
             raise ValueError("blaze_direction must be vertical or horizontal")
-        if self.blaze_period_px >= 0 and (self.target_side < 1 or self.exposure_time_ms <= 0):
-            raise ValueError("off-axis shaping requires target_side and a fixed exposure")
+        if self.blaze_period_px >= 0 and (
+            self.target_side < 1 or self.exposure_time_ms <= 0
+        ):
+            raise ValueError(
+                "off-axis shaping requires target_side and a fixed exposure"
+            )
         if self.blaze_period_px >= 0 and self.cam_type == "sim":
             raise ValueError("blaze calibration requires a full-frame hardware CCD")
         if self.target_side < 0:
@@ -883,14 +878,16 @@ class SlmSquareConfig:
             raise ValueError(f"lr must be non-negative, got {self.lr}")
         if self.cam_id < 0:
             raise ValueError(f"cam_id must be non-negative, got {self.cam_id}")
-        if self.cam_size < 16:
-            raise ValueError(f"cam_size must be at least 16, got {self.cam_size}")
+        if self.cam_size < MIN_CAM_SIZE_PX:
+            raise ValueError(f"cam_size must be >={MIN_CAM_SIZE_PX}, got {self.cam_size}")
         if self.target_max_brightness <= 0:
             raise ValueError(
                 f"target_max_brightness must be positive, got {self.target_max_brightness}"
             )
-        if self.slm_number < 1 or self.slm_number > 8:
-            raise ValueError(f"slm_number must be in 1..8, got {self.slm_number}")
+        if self.slm_number < 1 or self.slm_number > MAX_SLM_NUMBER:
+            raise ValueError(
+                f"slm_number must be in 1..{MAX_SLM_NUMBER}, got {self.slm_number}"
+            )
         if self.slm_wavelength < 0:
             raise ValueError(
                 f"slm_wavelength must be non-negative, got {self.slm_wavelength}"
@@ -939,6 +936,484 @@ class SlmSquareConfig:
             raise ValueError(
                 f"min_improve_frac must be in [0, 1), got {self.min_improve_frac}"
             )
+
+
+
+def _session_wire_energy_guard(_guard_enabled, _guard_ref_ee, _params, _record_vec, _score_column, ar, best_quality, cam, cost, cv, delta, ee, init_img, lr, max_roi_energy_loss, mean_int, optimizer_type, pbr, quality, recorder, show, target_mean_brightness, target_side):
+# Energy-guard wiring and optional display context lifted verbatim. Returns guard refs and display handles
+    if _guard_enabled:
+        if not 0.0 <= float(max_roi_energy_loss) <= 1.0:
+            raise ValueError(
+                "max_roi_energy_loss must be within 0..1 "
+                f"(0 disables the guard), got {max_roi_energy_loss!r}"
+            )
+        _guard_ref_ee = float(ee) if np.isfinite(ee) and ee > 0.0 else None
+        if _guard_ref_ee is None:
+            _guard_enabled = False
+            logger.warning(
+                "ROI energy guard disabled: initial encircled energy is not "
+                "positive (ee={})",
+                ee,
+            )
+        else:
+            logger.info(
+                "ROI energy guard armed: reference ee={:.4f}, max loss {:.1%}",
+                _guard_ref_ee,
+                float(max_roi_energy_loss),
+            )
+    _n_energy_gated = 0
+
+    # Record initial state
+    recorder.append(
+        {
+            "J": cost,
+            _score_column: quality,
+            "cv": cv,
+            "ee": ee,
+            "ar": ar,
+            "pbr": pbr,
+            "side": target_side,
+            RECORD_COEFFS: _record_vec(_params),
+            RECORD_IMAGE: init_img,
+            RECORD_DIFF: 0,
+            "lr": lr,
+            "delta": delta,
+            RECORD_EPOCH: 0,
+            "exp_t": get_camera_exposure_ms(cam),
+            "max_brt": np.max(init_img),
+            "mean_b": mean_int,
+            "target_mean_b": target_mean_brightness,
+            RECORD_GRAD: _record_vec(np.zeros_like(_params)),
+            "optimizer": optimizer_type,
+            f"best_{_score_column}": best_quality,
+        }
+    )
+
+    # pygame 实时显示 (2×2 面板), 初始化失败则禁用显示但不中断优化
+    display_stack = contextlib.ExitStack()
+    display_ctx: SlmSquareDisplay | None = None
+    if show:
+        try:
+            display_ctx = SlmSquareDisplay()
+            display_stack.enter_context(display_ctx)
+        # policy: the pygame display is optional; if it cannot start, the run proceeds without it instead of failing at the window
+        except Exception as _e:
+            logger.warning("pygame显示初始化失败, 本次运行禁用显示: {}", _e)
+            display_ctx = None
+            display_stack.close()
+    return _guard_enabled, _guard_ref_ee, display_ctx, display_stack, _n_energy_gated
+
+
+
+
+def _session_init_iteration(_active_modes, _fix_target, _has_rotation, _param_clip, _params, _pattern_helper, _rot_clip, basis, blaze_choice, cam, cam_size, center, exposure_time_ms, n_max, objective, phase_grid, side_factor, slm, target_max_brightness, target_mean_brightness, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity, zernike_radius):
+    # Per-iteration callables are bound here; their bodies live at module scope
+    # (`_sq_params_to_gray` / `_sq_apply_update`) so both stay independently
+    # testable and the session body keeps only capture/metric wiring.
+    _params_to_gray = partial(
+        _sq_params_to_gray,
+        active_modes=_active_modes,
+        basis=basis,
+        blaze_choice=blaze_choice,
+        has_rotation=_has_rotation,
+        n_max=n_max,
+        pattern_helper=_pattern_helper,
+        phase_grid=phase_grid,
+        slm=slm,
+        zernike_radius=zernike_radius,
+    )
+    _apply_update = partial(
+        _sq_apply_update,
+        has_rotation=_has_rotation,
+        param_clip=_param_clip,
+        rot_clip=_rot_clip,
+    )
+
+    # Display initial phase (uint16 grayscale, direct write — no radian wrap)
+    slm.display_data(_params_to_gray(_params))
+    time.sleep(SLM_RESPONSE_TIME_S)
+
+    # Auto-exposure for initial image
+    _img = capture_with_exposure(
+        cam,
+        exposure_time_ms if blaze_choice is not None else 0.0,
+        TEST_EXPOSURE_TIME_BRIGHTNESS,
+        auto_n_sample=20,
+    )
+
+    # Track the user-chosen mode for post-exposure re-detection:
+    #   None/"shape"  : smart_zero_order_center (argmax + flat-core centroid)
+    #   "centroid_thresh" : threshold centroid (threshold=0.1×max)
+    #   "max"         : global argmax
+    #   "mass"        : full-image centroid
+    #   (x, y) tuple  : explicit — fixed, not re-detected
+    _center_mode: str | None = None
+    if center is None:
+        _center_mode = "shape"
+        center = _locate_square_center(_img, _center_mode)
+    elif isinstance(center, str):
+        _center_mode = center
+        _img = cam.get_numpy_image(10)
+        center = _locate_square_center(_img, _center_mode)
+    else:
+        _center_mode = "fixed"
+
+    log_center_brightness(_img, center, get_camera_exposure_ms(cam))
+
+    # NOTE: this runner does NOT resize the CCD window (user choice) —
+    # full-frame capture is kept; cam_size only bounds the target side.
+
+    # Set exposure
+    init_img = capture_with_exposure(
+        cam,
+        exposure_time_ms,
+        target_max_brightness or ADVISE_EXPOSURE_TIME_BRIGHTNESS,
+        auto_n_sample=20,
+    )
+    logger.debug(
+        f"Initial Image Max brightness: {np.max(init_img)} "
+        f"@ {get_camera_exposure_ms(cam)}ms"
+    )
+
+    # Re-detect the spot centre on the (full-frame) image so the target box
+    # is guaranteed to sit on the beam (AGENTS.md: 0-order located by argmax,
+    # never by geometry — it can sit off the frame centre).
+    # Post-exposure re-detection by the selected mode; explicit (x, y) tuples
+    # are fixed and not re-detected. When fix_target=True (default), the
+    # initial center is kept and NOT re-detected after exposure adjustment.
+    if _center_mode != "fixed" and not _fix_target:
+        center = _locate_square_center(init_img, _center_mode)
+    logger.info(f"target box center @ {center} (fix_target={_fix_target})")
+
+    # Compute target square side length
+    if target_mean_brightness > 0:
+        # 平均亮度模式: 能量守恒推导边长 side = sqrt(total_brightness / target_mean_brightness)
+        _w, _h = init_img.shape[1], init_img.shape[0]
+        total_brt = float(np.sum(init_img))
+        if total_brt <= 0:
+            raise ValueError(
+                "target_mean_brightness 模式需要初始图像总亮度 > 0 "
+                f"(当前 total={total_brt:.1f})"
+            )
+        target_side = int(round(np.sqrt(total_brt / target_mean_brightness)))
+        target_side = max(target_side, 20)  # minimum 20px
+        target_side = min(target_side, min(cam_size, _w, _h) - 4)
+        logger.info(
+            f"target_mean_brightness={target_mean_brightness:.2f} → "
+            f"auto target_side={target_side} (total_brt={total_brt:.1f})"
+        )
+    elif target_side <= 0:
+        # Auto-compute from spot size (90% encircled energy diameter)
+        _w, _h = init_img.shape[1], init_img.shape[0]
+        from ao_shaping.algorithm.goal_functions.target_func import ImageTargetFunc
+
+        _target_func = ImageTargetFunc(_w, _h, center)
+        spot_radius = _target_func.radius(init_img, energy=0.90)
+        target_side = int(spot_radius * 2 * side_factor)
+        target_side = max(target_side, 20)  # minimum 20px
+        target_side = min(target_side, min(cam_size, _w, _h) - 4)
+        logger.info(
+            f"Auto target_side={target_side} (spot_r={spot_radius:.1f}, factor={side_factor})"
+        )
+    else:
+        logger.info(f"User target_side={target_side}")
+
+    # Compute initial metrics
+    cost, cv, mean_int = square_uniformity_cost(init_img, center, target_side)
+    ee = square_encircled_energy(init_img, center, target_side)
+    ar = square_aspect_ratio(init_img, center, target_side)
+    pbr = square_peak_to_background_ratio(init_img, center, target_side)
+    quality = square_objective_score(
+        init_img,
+        cv,
+        ee,
+        ar,
+        center,
+        target_side,
+        objective,
+        w_uniformity,
+        w_efficiency,
+        w_aspect,
+        peak_to_background=pbr,
+        w_pbr=w_pbr,
+    )
+    return _apply_update, _params_to_gray, ar, cost, cv, ee, init_img, mean_int, pbr, quality, center, target_side
+
+
+
+
+def _session_arm_exposure(blaze_direction, blaze_period_px, cam, cam_size, cam_type, exposure_time_ms, slm, target_side):
+# Capture entry guard plus exposure resolution and re-arm lifted verbatim. Returns the resolved blaze choice
+    if cam_type == "daheng":
+        # The exposure ceiling is set by the optical path, not the sensor,
+        # so resolve it per session before any measurement can fire an
+        # over-limit exposure: explicit config, env, else probe the image.
+        ceiling = resolve_daheng_exposure_limit(camera=cam)
+        if exposure_time_ms > ceiling + 1e-9:
+            logger.warning(
+                "Daheng exposure_time_ms {} ms exceeds resolved ceiling {} ms; "
+                "clamping to ceiling",
+                exposure_time_ms,
+                ceiling,
+            )
+            exposure_time_ms = ceiling
+        # The probe left the camera at the last ladder step; re-arm the
+        # working exposure before the first measurement.
+        cam.reset_exposure_time(exposure_time_ms)
+    blaze_choice = None
+    if blaze_period_px >= 0:
+        from ao_shaping.optimizer.wfless._blaze_calibration import select_blaze
+
+        actual_exposure = float(cam.reset_exposure_time(exposure_time_ms))
+        if abs(actual_exposure - exposure_time_ms) > 0.001:
+            raise RuntimeError("CCD did not accept the fixed blaze probe exposure")
+
+        def capture_blaze(phase: np.ndarray) -> np.ndarray:
+            slm.display_data(slm.create_phase_from_array(phase))
+            time.sleep(SLM_RESPONSE_TIME_S)
+            frame = np.asarray(cam.get_numpy_image(1), dtype=np.float64)
+            if cam_type == "daheng" and float(frame.max()) >= 250:
+                raise RuntimeError("blaze CCD probe saturated; reduce exposure")
+            return frame
+
+        blaze_choice = select_blaze(
+            capture_blaze,
+            (SLM_HEIGHT, SLM_WIDTH),
+            target_side=target_side,
+            window_size=cam_size,
+            period_px=blaze_period_px,
+            direction=blaze_direction,
+        )
+        logger.info("measured blaze: {}", blaze_choice)
+    return blaze_choice, exposure_time_ms
+
+
+
+def _run_square_session(
+    *,
+    _active_modes: object,
+    _adaptive_boost_active: object,
+    _adaptive_cfg: object,
+    _base_w_aspect: object,
+    _base_w_efficiency: object,
+    _base_w_uniformity: object,
+    _cv_history: object,
+    _delta_pinned: object,
+    _dim: object,
+    _fix_target: object,
+    _gradient_history: object,
+    _has_rotation: object,
+    _heuristic_bounds: object,
+    _max_history_len: object,
+    _param_clip: object,
+    _param_scale: object,
+    _record_vec: object,
+    _rot_clip: object,
+    _rot_delta: object,
+    _score_column: object,
+    algorithm: object,
+    basis: object,
+    blaze_direction: object,
+    blaze_period_px: object,
+    cam_id: object,
+    cam_size: object,
+    cam_type: object,
+    center: object,
+    delta: object,
+    epochs: object,
+    exposure_time_ms: object,
+    init_amplitude_rad: object,
+    init_c: object,
+    kwargs: object,
+    lr: object,
+    max_roi_energy_loss: object,
+    n_max: object,
+    objective: object,
+    optimizer_type: object,
+    phase_grid: object,
+    pop_size: object,
+    random_seed: object,
+    recorder: object,
+    rng: object,
+    show: object,
+    side_factor: object,
+    slm_number: object,
+    slm_type: object,
+    slm_wavelength: object,
+    target_max_brightness: object,
+    target_mean_brightness: object,
+    target_side: object,
+    w_aspect: object,
+    w_efficiency: object,
+    w_pbr: object,
+    w_uniformity: object,
+    zernike_radius: object,
+):
+    """#205 batch-15: former 886-line With session of optimize_slm_square."""
+    with (
+        create_camera(
+            cam_type,
+            cam_id=cam_id,
+            exposure_time_ms=exposure_time_ms,
+            skip_sampling=False,
+        ) as cam,
+        _slm_cls(slm_type)(
+            slm_number=slm_number, wavelength=slm_wavelength or None
+        ) as slm,
+    ):
+        # 采集入口守卫 (#186): 驱动板不应答在第一帧前失败; 仿真面板 no-op。
+        require_drive_board_entry(slm)
+        blaze_choice, exposure_time_ms = _session_arm_exposure(blaze_direction, blaze_period_px, cam, cam_size, cam_type, exposure_time_ms, slm, target_side)
+        recorder.blaze_choice = blaze_choice
+        # Initialize parameter vector (zernike: mapped onto the active modes)
+        if basis == "zernike":
+            if init_c is None or len(init_c) == 0:
+                _params = np.zeros(_dim, dtype=np.float64)
+            else:
+                _params = _map_init_to_active_modes(
+                    np.asarray(init_c, dtype=np.float64), n_max, _active_modes
+                )
+        else:
+            # Freeform init. HARDWARE MEASURED (2026-10-01, bench 2f/SLM #1 +
+            # Daheng, report/fouriergsnet_pipeline/hardware_run_20261001.md): the
+            # flat state is the BEST-focus state (FWHM 13.6 px, hollowness 0.92),
+            # and a full-amplitude random start destroys it -- the failed run
+            # began at 0-order peak 225 and ended at 17, with its best iterate
+            # being the initial one. A dense +/-0.5 rad random phase was measured
+            # to leave the in-box energy unchanged within 2.6%, i.e. it
+            # redistributes light rather than focusing it, so starting there just
+            # wastes the objective's dynamic range. Default to flat (zeros) and
+            # let `init_amplitude_rad` request a small random escape.
+            if init_amplitude_rad > 0.0:
+                _params = rng.uniform(
+                    -float(init_amplitude_rad), float(init_amplitude_rad), size=_dim
+                ).astype(np.float64)
+            else:
+                _params = np.zeros(_dim, dtype=np.float64)
+
+        # Rotation DOF starts at 0° (middle of the search range)
+        if _has_rotation:
+            _params = np.concatenate([_params, np.zeros(1, dtype=_params.dtype)])
+        _opt_dim = _dim  # full dimension including rotation (used by optimizer)
+
+        # GUI-consistent zernike generation (multi_slm_controller.py): uint16
+        # grayscale, min-max normalised inside a circular aperture of radius
+        # `zernike_radius`. Built once per run (generator cached in helper).
+        _pattern_helper: PatternHelper | None = (
+            PatternHelper(SLM_RESOLUTION, bits=slm.Gray_Scale_bits or 10)
+            if basis == "zernike"
+            else None
+        )
+
+        _apply_update, _params_to_gray, ar, cost, cv, ee, init_img, mean_int, pbr, quality, center, target_side = _session_init_iteration(_active_modes, _fix_target, _has_rotation, _param_clip, _params, _pattern_helper, _rot_clip, basis, blaze_choice, cam, cam_size, center, exposure_time_ms, n_max, objective, phase_grid, side_factor, slm, target_max_brightness, target_mean_brightness, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity, zernike_radius)
+
+        best_quality = quality
+        best_cost = cost
+        best_cv = cv
+        best_ee = ee
+        best_ar = ar
+        best_c = _params.copy()
+        best_img = init_img.copy()
+        last_best_epoch = 0
+
+        # ------------------------------------------------------------------
+        # In-ROI energy guard, armed from the initial (flat) frame.
+        #
+        # HARDWARE MEASURED (2026-10-01): without this guard the square search
+        # is free to raise the combined score by SCATTERING light out of the
+        # box, because `square_quality_score` is w_cv*exp(-2*cv) + w_ee*ee with
+        # no absolute-energy term. The failed run traded 6x of encircled energy
+        # (0.158 -> 0.026) for a +0.0118 uniformity gain and ended 35.9% worse.
+        #
+        # Deliberately NOT a bare sentinel: the slm-pib family only subtracts
+        # 1e3 from the objective, which protects the best-so-far track but still
+        # lets `diff = pos["q"] - neg["q"]` build a huge REAL gradient from the
+        # penalised pair. Here the epoch is SKIPPED outright, so the
+        # coefficients never move toward a state that empties the box.
+        # ------------------------------------------------------------------
+        _guard_enabled = float(max_roi_energy_loss) > 0.0
+        _guard_ref_ee: float | None = None
+        _guard_enabled, _guard_ref_ee, display_ctx, display_stack, _n_energy_gated = _session_wire_energy_guard(_guard_enabled, _guard_ref_ee, _params, _record_vec, _score_column, ar, best_quality, cam, cost, cv, delta, ee, init_img, lr, max_roi_energy_loss, mean_int, optimizer_type, pbr, quality, recorder, show, target_mean_brightness, target_side)
+
+        # ── Black-box heuristic search branch (shared driver) ──────────────
+        _stage_early, _n_energy_gated, best_ar, best_cv, best_ee, best_quality, last_best_epoch = _run_square_search_stage(
+            _adaptive_boost_active=_adaptive_boost_active,
+            _adaptive_cfg=_adaptive_cfg,
+            _apply_update=_apply_update,
+            _base_w_aspect=_base_w_aspect,
+            _base_w_efficiency=_base_w_efficiency,
+            _base_w_uniformity=_base_w_uniformity,
+            _cv_history=_cv_history,
+            _delta_pinned=_delta_pinned,
+            _dim=_dim,
+            _gradient_history=_gradient_history,
+            _guard_enabled=_guard_enabled,
+            _guard_ref_ee=_guard_ref_ee,
+            _has_rotation=_has_rotation,
+            _heuristic_bounds=_heuristic_bounds,
+            _max_history_len=_max_history_len,
+            _n_energy_gated=_n_energy_gated,
+            _opt_dim=_opt_dim,
+            _param_scale=_param_scale,
+            _params=_params,
+            _params_to_gray=_params_to_gray,
+            _record_vec=_record_vec,
+            _rot_delta=_rot_delta,
+            _score_column=_score_column,
+            algorithm=algorithm,
+            best_ar=best_ar,
+            best_cv=best_cv,
+            best_ee=best_ee,
+            best_quality=best_quality,
+            cam=cam,
+            center=center,
+            cv=cv,
+            delta=delta,
+            display_ctx=display_ctx,
+            display_stack=display_stack,
+            ee=ee,
+            epochs=epochs,
+            exposure_time_ms=exposure_time_ms,
+            kwargs=kwargs,
+            last_best_epoch=last_best_epoch,
+            lr=lr,
+            max_roi_energy_loss=max_roi_energy_loss,
+            objective=objective,
+            optimizer_type=optimizer_type,
+            pop_size=pop_size,
+            quality=quality,
+            random_seed=random_seed,
+            recorder=recorder,
+            rng=rng,
+            slm=slm,
+            target_max_brightness=target_max_brightness,
+            target_mean_brightness=target_mean_brightness,
+            target_side=target_side,
+            w_aspect=w_aspect,
+            w_efficiency=w_efficiency,
+            w_pbr=w_pbr,
+            w_uniformity=w_uniformity,
+        )
+        if _stage_early:
+            return recorder
+
+        # Reset SLM to flat phase on exit
+        if SLM_RESET_ON_EXIT:
+            slm.set_grayscale(0)
+
+        logger.info(
+            f"Optimization complete. Best quality={best_quality:.4f} "
+            f"(CV={best_cv:.4f}, EE={best_ee:.4f}, AR={best_ar:.4f}) "
+            f"@ epoch {last_best_epoch}"
+        )
+        if _guard_enabled:
+            logger.info(
+                "Energy guard: {} of {} epochs skipped", _n_energy_gated, epochs
+            )
+
+        display_stack.close()
+
+        return recorder
 
 
 def optimize_slm_square(
@@ -1226,12 +1701,1012 @@ def optimize_slm_square(
     basis = str(basis).lower().strip()
     if basis not in ("zernike", "freeform"):
         raise ValueError(f"Unknown basis: {basis!r} (expected 'zernike' or 'freeform')")
+    # Phase parameterisation basis: "zernike" (active-mode coefficient vector)
+    # or "freeform" (flat per-pixel phase map). Resolution lives in
+    # `_sq_resolve_basis`; the subset matters because low-order Zernike modes
+    # are smooth and cannot synthesise a square far-field.
+    basis = str(basis).lower().strip()
+    if basis not in ("zernike", "freeform"):
+        raise ValueError(f"Unknown basis: {basis!r} (expected 'zernike' or 'freeform')")
+    _active_modes, _dim, _param_clip, _param_scale, zernike_radius = _sq_resolve_basis(
+        basis=basis,
+        n_max=n_max,
+        zernike_radius=zernike_radius,
+        zernike_mask=zernike_mask,
+        phase_grid=phase_grid,
+    )
+
+    _dim, _has_rotation, _rot_clip, _rot_delta, _heuristic_bounds = _sq_plan_rotation(
+        rotation_search_deg=rotation_search_deg,
+        algorithm=algorithm,
+        clip=_param_clip,
+        dim=_dim,
+    )
+
+    # --- Debug-record representation -------------------------------------
+    # `_c` / `_grad` are recorded in FULL Noll order for the Zernike basis so
+    # `ml.hwdataset.index` classifies the debug record as ZERNIKE (rule 1) --
+    # an active-mode vector of length 2 matches no accepted length (TODO H-23).
+    # The optimiser's own work-vector stays active-mode; this only remaps what is
+    # *recorded*. Freeform (`_c` = grid*grid radians) is passed through untouched.
+    if basis == "zernike":
+        _noll_modes = _zernike_indices(n_max)
+        nk = len(_noll_modes)
+        _noll_position = {mode: i for i, mode in enumerate(_noll_modes)}
+        _active_pos = [_noll_position[m] for m in _active_modes]
+
+        def _record_vec(vec: np.ndarray) -> np.ndarray:
+            return _scatter_active_to_noll(vec, _active_pos, nk, _has_rotation)
+
+    else:
+
+        def _record_vec(vec: np.ndarray) -> np.ndarray:
+            return vec
+
+    return _run_square_session(
+        _active_modes=_active_modes,
+        _adaptive_boost_active=_adaptive_boost_active,
+        _adaptive_cfg=_adaptive_cfg,
+        _base_w_aspect=_base_w_aspect,
+        _base_w_efficiency=_base_w_efficiency,
+        _base_w_uniformity=_base_w_uniformity,
+        _cv_history=_cv_history,
+        _delta_pinned=_delta_pinned,
+        _dim=_dim,
+        _fix_target=_fix_target,
+        _gradient_history=_gradient_history,
+        _has_rotation=_has_rotation,
+        _heuristic_bounds=_heuristic_bounds,
+        _max_history_len=_max_history_len,
+        _param_clip=_param_clip,
+        _param_scale=_param_scale,
+        _record_vec=_record_vec,
+        _rot_clip=_rot_clip,
+        _rot_delta=_rot_delta,
+        _score_column=_score_column,
+        algorithm=algorithm,
+        basis=basis,
+        blaze_direction=blaze_direction,
+        blaze_period_px=blaze_period_px,
+        cam_id=cam_id,
+        cam_size=cam_size,
+        cam_type=cam_type,
+        center=center,
+        delta=delta,
+        epochs=epochs,
+        exposure_time_ms=exposure_time_ms,
+        init_amplitude_rad=init_amplitude_rad,
+        init_c=init_c,
+        kwargs=kwargs,
+        lr=lr,
+        max_roi_energy_loss=max_roi_energy_loss,
+        n_max=n_max,
+        objective=objective,
+        optimizer_type=optimizer_type,
+        phase_grid=phase_grid,
+        pop_size=pop_size,
+        random_seed=random_seed,
+        recorder=recorder,
+        rng=rng,
+        show=show,
+        side_factor=side_factor,
+        slm_number=slm_number,
+        slm_type=slm_type,
+        slm_wavelength=slm_wavelength,
+        target_max_brightness=target_max_brightness,
+        target_mean_brightness=target_mean_brightness,
+        target_side=target_side,
+        w_aspect=w_aspect,
+        w_efficiency=w_efficiency,
+        w_pbr=w_pbr,
+        w_uniformity=w_uniformity,
+        zernike_radius=zernike_radius,
+    )
+
+
+
+def _sq_heuristic_session(_dim, _evaluate_quality, _heuristic_bounds, _params, _record_vec, _score_column, algorithm, best_ar, best_c, best_cost, best_cv, best_ee, best_img, best_quality, cam, delta, display_ctx, epochs, last_best_epoch, last_eval, pop_size, random_seed, recorder, target_mean_brightness, target_side):
+# Tqdm heuristic search session lifted verbatim
+    with tqdm.tqdm(
+        total=None, desc=f"slm_square {algorithm}", dynamic_ncols=True
+    ) as hbar:
+
+        def _on_evaluate(params: np.ndarray, value: float, index: int) -> None:
+            nonlocal best_quality, best_cost, best_cv, best_ee, best_ar
+            nonlocal best_c, best_img, last_best_epoch
+            if value > best_quality + 1e-6:
+                best_quality = float(value)
+                best_cost = last_eval["cost"]
+                best_cv = last_eval["cv"]
+                best_ee = last_eval["ee"]
+                best_ar = last_eval["ar"]
+                best_c = np.asarray(params, dtype=np.float64).copy()
+                best_img = last_eval["img"].copy()
+                last_best_epoch = index
+
+            row = {
+                "J": last_eval["cost"],
+                _score_column: float(value),
+                "cv": last_eval["cv"],
+                "ee": last_eval["ee"],
+                "ar": last_eval["ar"],
+                "pbr": last_eval["pbr"],
+                "side": target_side,
+                RECORD_COEFFS: _record_vec(
+                    np.asarray(params, dtype=np.float64)
+                ),
+                RECORD_IMAGE: last_eval["img"],
+                RECORD_DIFF: 0.0,
+                "lr": 0.0,
+                "delta": float(delta),
+                RECORD_EPOCH: index,
+                "exp_t": get_camera_exposure_ms(cam),
+                "max_brt": float(np.max(last_eval["img"])),
+                "mean_b": last_eval["mean"],
+                "target_mean_b": target_mean_brightness,
+                RECORD_GRAD: _record_vec(np.zeros_like(params)),
+                "optimizer": algorithm,
+            }
+            recorder.append(row)
+
+            if display_ctx is not None:
+                try:
+                    display_ctx.update(
+                        img=last_eval["img"],
+                        phase=last_eval["gray"],
+                        quality=float(value),
+                        cv=last_eval["cv"],
+                        ee=last_eval["ee"],
+                        epoch=index,
+                        total_epochs=epochs,
+                    )
+                # policy: a display refresh inside the heuristic callback must not abort a search that is already driving the SLM
+                except Exception:
+                    pass
+
+            hbar.set_postfix({k: v for k, v in row.items() if k[0] != "_"})
+            hbar.update(1)
+
+        result = run_heuristic_search(
+            algorithm,
+            _evaluate_quality,
+            dim=_dim,
+            iterations=epochs,
+            bounds=_heuristic_bounds,
+            x0=_params,
+            maximize=True,
+            seed=random_seed,
+            pop_size=pop_size,
+            on_evaluate=_on_evaluate,
+        )
+    return best_ar, best_c, best_cost, best_cv, best_ee, best_img, best_quality, last_best_epoch, result
+
+
+
+def _run_square_heuristic_stage(
+    *,
+    algorithm: object,
+    best_ar: object,
+    best_cv: object,
+    best_ee: object,
+    best_quality: object,
+    cam: object,
+    center: object,
+    delta: object,
+    display_ctx: object,
+    display_stack: object,
+    epochs: object,
+    last_best_epoch: object,
+    objective: object,
+    pop_size: object,
+    random_seed: object,
+    recorder: object,
+    slm: object,
+    target_mean_brightness: object,
+    target_side: object,
+    _dim: object,
+    _heuristic_bounds: object,
+    _n_energy_gated: object,
+    _params: object,
+    _params_to_gray: object,
+    _record_vec: object,
+    _score_column: object,
+    w_aspect: object,
+    w_efficiency: object,
+    w_pbr: object,
+    w_uniformity: object,
+) -> tuple:
+    """#205 batch-26: the non-SPGD heuristic branch of the search stage.
+
+    Verbatim move out of ``_run_square_search_stage``. The branch ends the
+    session itself, so it needs no epoch-loop state back. ``best_cost`` /
+    ``best_c`` / ``best_img`` are local to this branch (the SPGD loop only
+    wrote them), hence the explicit initialisation before ``_on_evaluate``
+    first stores into them; the five names the caller keeps are parameters.
+    """
+    best_cost = 0.0
+    best_c = np.asarray(_params, dtype=np.float64).copy()
+    best_img = None
+    last_eval: dict = {}
+
+    def _evaluate_quality(params: np.ndarray) -> float:
+        """Load one phase and return its HIGHER-IS-BETTER square score."""
+        slm.display_data(_params_to_gray(params))
+        time.sleep(SLM_RESPONSE_TIME_S)
+        img = cam.get_numpy_image(CAM_SAMPLE_ITER)
+        _cost, _cv, _mean = square_uniformity_cost(img, center, target_side)
+        _ee = square_encircled_energy(img, center, target_side)
+        _ar = square_aspect_ratio(img, center, target_side)
+        _pbr = square_peak_to_background_ratio(img, center, target_side)
+        _q = square_objective_score(
+            img,
+            _cv,
+            _ee,
+            _ar,
+            center,
+            target_side,
+            objective,
+            w_uniformity,
+            w_efficiency,
+            w_aspect,
+            peak_to_background=_pbr,
+            w_pbr=w_pbr,
+        )
+        last_eval.update(
+            {
+                "img": img,
+                "cost": float(_cost),
+                "cv": float(_cv),
+                "ee": float(_ee),
+                "ar": float(_ar),
+                "pbr": float(_pbr),
+                "mean": float(_mean),
+                "gray": _params_to_gray(params),
+            }
+        )
+        return float(_q)
+
+    best_ar, best_c, best_cost, best_cv, best_ee, best_img, best_quality, last_best_epoch, result = _sq_heuristic_session(_dim, _evaluate_quality, _heuristic_bounds, _params, _record_vec, _score_column, algorithm, best_ar, best_c, best_cost, best_cv, best_ee, best_img, best_quality, cam, delta, display_ctx, epochs, last_best_epoch, last_eval, pop_size, random_seed, recorder, target_mean_brightness, target_side)
+
+    # Leave the best phase found on the SLM.
+    slm.display_data(_params_to_gray(result.best_x))
+    logger.info(
+        "{} search finished: best quality={:.4f} over {} evaluations "
+        "(epoch {})",
+        algorithm,
+        result.best_value,
+        result.evaluations,
+        last_best_epoch,
+    )
+    display_stack.close()
+    return True, _n_energy_gated, best_ar, best_cv, best_ee, best_quality, last_best_epoch
+
+
+def _square_stage_weights(
+    *,
+    _adaptive_boost_active: object,
+    _adaptive_cfg: object,
+    _cv_history: object,
+    epoch: int,
+    epochs: int,
+    w_aspect: object,
+    w_efficiency: object,
+    w_uniformity: object,
+) -> tuple:
+    """#205 batch-27: per-epoch adaptive weights for the square objective.
+
+    Verbatim move of the ``if _adaptive_cfg is not None`` block: schedule the
+    quality weights by epoch thirds, then temporarily boost ``w_uniformity``
+    while best-CV stagnates. Returns the four names the loop keeps, so the
+    None case (adaptive off) simply hands them back unchanged.
+    """
+    if _adaptive_cfg is None:
+        return w_uniformity, w_efficiency, w_aspect, _adaptive_boost_active
+    # Adaptive SPGD (only active when --adaptive is on): schedule the
+    # quality weights from stage_weights by epoch thirds, then detect
+    # best-CV stagnation over the last `stagnate_win` epochs and
+    # temporarily boost w_uniformity.
+    if _adaptive_cfg is not None:
+        w_uniformity, w_efficiency, w_aspect = get_stage_weights(
+            _adaptive_cfg, epoch, epochs
+        )
+        if (
+            _adaptive_cfg.enable_stagnate_boost
+            and _adaptive_cfg.stagnate_boost > 1.0
+            and should_boost_stagnation(
+                _cv_history,
+                win=_adaptive_cfg.stagnate_win,
+                min_improve_frac=_adaptive_cfg.min_improve_frac,
+            )
+        ):
+            if not _adaptive_boost_active:
+                logger.info(
+                    "Adaptive SPGD: best-CV stagnation over the last "
+                    "{} epochs (win={}, min_improve_frac={}); boosting "
+                    "w_uniformity x{} for this epoch",
+                    _adaptive_cfg.stagnate_win,
+                    _adaptive_cfg.stagnate_win,
+                    _adaptive_cfg.min_improve_frac,
+                    _adaptive_cfg.stagnate_boost,
+                )
+            _adaptive_boost_active = True
+            w_uniformity *= _adaptive_cfg.stagnate_boost
+        else:
+            _adaptive_boost_active = False
+    return w_uniformity, w_efficiency, w_aspect, _adaptive_boost_active
+
+
+def _square_perturbation_measurement(
+    *,
+    _params_to_gray: object,
+    c: object,
+    cam: object,
+    center: object,
+    objective: object,
+    slm: object,
+    target_side: object,
+    w_aspect: object,
+    w_efficiency: object,
+    w_pbr: object,
+    w_uniformity: object,
+) -> dict:
+    """#205 batch-28: load one perturbed phase and measure its far field.
+
+    The SPGD epoch needs the identical procedure twice, on ``+/- disturb_c``;
+    the two copies differed only in their variable prefixes, which is how a
+    one-sided change (a metric dropped from the record, a stale weight) would
+    silently desynchronise the pair. One measurement, one record.
+    """
+    slm.display_data(_params_to_gray(c))
+    time.sleep(SLM_RESPONSE_TIME_S)
+    img = cam.get_numpy_image(CAM_SAMPLE_ITER)
+    cost, cv, mean = square_uniformity_cost(img, center, target_side)
+    ee = square_encircled_energy(img, center, target_side)
+    ar = square_aspect_ratio(img, center, target_side)
+    pbr = square_peak_to_background_ratio(img, center, target_side)
+    return {
+        "c": c,
+        "img": img,
+        "cost": cost,
+        "cv": cv,
+        "mean": mean,
+        "ee": ee,
+        "ar": ar,
+        "pbr": pbr,
+        "q": square_objective_score(
+            img,
+            cv,
+            ee,
+            ar,
+            center,
+            target_side,
+            objective,
+            w_uniformity,
+            w_efficiency,
+            w_aspect,
+            peak_to_background=pbr,
+            w_pbr=w_pbr,
+        ),
+    }
+
+
+def _select_better_square_perturbation(
+    *,
+    _adaptive_cfg: object,
+    _base_w_aspect: object,
+    _base_w_efficiency: object,
+    _base_w_uniformity: object,
+    center: object,
+    neg: dict,
+    objective: object,
+    pos: dict,
+    target_side: object,
+    w_aspect: object,
+    w_efficiency: object,
+    w_pbr: object,
+    w_uniformity: object,
+) -> tuple:
+    """#205 batch-27: pick the better perturbation and score it.
+
+    Verbatim move of the selection plus the two score computations. Pure: it
+    reads the paired measurements and returns what the loop records, tracks
+    and schedules from. ``quality`` uses the (possibly boosted) weights while
+    ``_track_quality`` uses the frozen base weights -- that asymmetry is the
+    adaptive contract, so the two stay computed side by side.
+    """
+    # Metrics for the better perturbation
+    if pos["q"] >= neg["q"]:
+        eval_img, eval_cv, eval_ee, eval_ar, eval_c, eval_pbr = (
+            pos["img"],
+            pos["cv"],
+            pos["ee"],
+            pos["ar"],
+            pos["c"].copy(),
+            pos["pbr"],
+        )
+    else:
+        eval_img, eval_cv, eval_ee, eval_ar, eval_c, eval_pbr = (
+            neg["img"],
+            neg["cv"],
+            neg["ee"],
+            neg["ar"],
+            neg["c"].copy(),
+            neg["pbr"],
+        )
+
+    quality = square_objective_score(
+        eval_img,
+        eval_cv,
+        eval_ee,
+        eval_ar,
+        center,
+        target_side,
+        objective,
+        w_uniformity,
+        w_efficiency,
+        w_aspect,
+        peak_to_background=eval_pbr,
+        w_pbr=w_pbr,
+    )
+    J = (pos["cost"] + neg["cost"]) / 2
+
+    # Best-tracking uses the FROZEN base weights (adaptive contract):
+    # the logged `quality` reflects the scheduled/boosted weights,
+    # while best-* selection must stay comparable across epochs.
+    _track_quality = (
+        square_objective_score(
+            eval_img,
+            eval_cv,
+            eval_ee,
+            eval_ar,
+            center,
+            target_side,
+            objective,
+            _base_w_uniformity,
+            _base_w_efficiency,
+            _base_w_aspect,
+            peak_to_background=eval_pbr,
+            w_pbr=w_pbr,
+        )
+        if _adaptive_cfg is not None
+        else quality
+    )
+    return (
+        eval_img,
+        eval_cv,
+        eval_ee,
+        eval_ar,
+        eval_c,
+        eval_pbr,
+        quality,
+        J,
+        _track_quality,
+    )
+
+
+
+def _sq_display_epoch(_params_to_gray, display_ctx, epoch, epochs, eval_c, eval_cv, eval_ee, eval_img, quality):
+# Epoch display block lifted verbatim
+    if display_ctx is not None:
+        try:
+            display_ctx.update(
+                img=eval_img,
+                phase=_params_to_gray(eval_c),
+                quality=quality,
+                cv=eval_cv,
+                ee=eval_ee,
+                epoch=epoch,
+                total_epochs=epochs,
+            )
+        # policy: a display refresh inside the optimisation loop must not abort the run -- the recorded metrics, not the window, decide the outcome
+        except Exception:
+            pass
+    return 
+
+
+
+
+def _sq_record_epoch(J, _record_vec, _score_column, cam, delta, diff, epoch, eval_ar, eval_c, eval_cv, eval_ee, eval_img, eval_pbr, gradient, max_brightness, neg, optimizer, pos, quality, recorder, target_mean_brightness, target_side):
+# Epoch log dict + recorder append lifted verbatim
+    log = {
+        "J": J,
+        "gate": "applied",
+        _score_column: quality,
+        "cv": eval_cv,
+        "ee": eval_ee,
+        "ar": eval_ar,
+        "pbr": eval_pbr,
+        "side": target_side,
+        RECORD_DIFF: diff,
+        "lr": optimizer.lr,
+        "delta": delta,
+        RECORD_EPOCH: epoch,
+        RECORD_COEFFS: _record_vec(eval_c),
+        RECORD_IMAGE: eval_img,
+        "exp_t": get_camera_exposure_ms(cam),
+        "max_brt": max_brightness,
+        "mean_b": (pos["mean"] + neg["mean"]) / 2,
+        "target_mean_b": target_mean_brightness,
+        RECORD_GRAD: _record_vec(gradient),
+    }
+    recorder.append(log)
+    return log
+
+
+
+
+def _sq_adapt_lr(_adaptive_cfg, _cv_history, _delta_pinned, _gradient_history, _max_history_len, _param_scale, delta, epoch, eval_cv, eval_ee, gradient, lr, optimizer):
+# Adaptive lr schedule block lifted verbatim
+    if lr == 0:
+        _grad_mag = float(np.linalg.norm(gradient))
+        _gradient_history.append(_grad_mag)
+        _cv_history.append(eval_cv)
+        if len(_gradient_history) > _max_history_len:
+            _gradient_history.pop(0)
+            _cv_history.pop(0)
+        optimizer.lr, _auto_delta = learning_schedule(
+            cv=eval_cv,
+            encircled_energy=eval_ee,
+            gradient_history=_gradient_history,
+            cv_history=_cv_history,
+            epoch=epoch,
+        )
+        optimizer.lr *= _param_scale
+        if not _delta_pinned:
+            delta = _auto_delta * _param_scale
+        elif epoch == 1:
+            logger.info(
+                "delta pinned at {:.4g} rad by the caller; the adaptive "
+                "schedule will not override it",
+                delta,
+            )
+        delta *= _param_scale
+
+    # Adaptive-only: the CV history is normally collected only for
+    # the `lr == 0` schedule, but stagnation detection needs it for
+    # ANY lr once --adaptive is on.
+    elif _adaptive_cfg is not None:
+        _cv_history.append(eval_cv)
+        _max_history_len = max(_max_history_len, len(_cv_history))
+        if len(_cv_history) > _max_history_len:
+            _cv_history.pop(0)
+    return delta
+
+
+
+
+def _sq_epoch_metrics(_adaptive_cfg, _base_w_aspect, _base_w_efficiency, _base_w_uniformity, center, neg, objective, pos, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity):
+# Epoch eval metrics tuple unpack lifted verbatim
+    (
+        eval_img,
+        eval_cv,
+        eval_ee,
+        eval_ar,
+        eval_c,
+        eval_pbr,
+        quality,
+        J,
+        _track_quality,
+    ) = _select_better_square_perturbation(
+        _adaptive_cfg=_adaptive_cfg,
+        _base_w_aspect=_base_w_aspect,
+        _base_w_efficiency=_base_w_efficiency,
+        _base_w_uniformity=_base_w_uniformity,
+        center=center,
+        neg=neg,
+        objective=objective,
+        pos=pos,
+        target_side=target_side,
+        w_aspect=w_aspect,
+        w_efficiency=w_efficiency,
+        w_pbr=w_pbr,
+        w_uniformity=w_uniformity,
+    )
+    return J, _track_quality, eval_ar, eval_c, eval_cv, eval_ee, eval_img, eval_pbr, quality
+
+
+
+
+def _sq_saturation_resample(cam, exposure_time_ms, neg, optimizer, pos, target_max_brightness):
+# Saturation resample block lifted verbatim
+    max_brightness = max(np.max(pos["img"]), np.max(neg["img"]))
+    if max_brightness == 255 and exposure_time_ms == 0:
+        _resample_img = resample_on_saturation(
+            pos["img"],
+            cam,
+            exposure_time_ms,
+            target_max_brightness,
+            auto_exposure_fn=lambda c, t, n_sample=1: c.auto_exposure(
+                target_max=t, twice_valid=False, n_sample=max(n_sample, 20)
+            ),
+            saturation_threshold=float(max_brightness),
+        )
+        optimizer.scale_momentum(np.sum(_resample_img) / np.sum(pos["img"]))
+    return max_brightness
+
+
+
+
+def _sq_measure_pair(_apply_update, _params, _params_to_gray, cam, center, disturb_c, objective, slm, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity):
+# Positive and negative perturbation measurements lifted verbatim
+    pos = _square_perturbation_measurement(
+        _params_to_gray=_params_to_gray,
+        c=_apply_update(_params, disturb_c),
+        cam=cam,
+        center=center,
+        objective=objective,
+        slm=slm,
+        target_side=target_side,
+        w_aspect=w_aspect,
+        w_efficiency=w_efficiency,
+        w_pbr=w_pbr,
+        w_uniformity=w_uniformity,
+    )
+    neg = _square_perturbation_measurement(
+        _params_to_gray=_params_to_gray,
+        c=_apply_update(_params, -disturb_c),
+        cam=cam,
+        center=center,
+        objective=objective,
+        slm=slm,
+        target_side=target_side,
+        w_aspect=w_aspect,
+        w_efficiency=w_efficiency,
+        w_pbr=w_pbr,
+        w_uniformity=w_uniformity,
+    )
+    return neg, pos
+
+
+
+
+def _sq_adaptive_weights(_adaptive_boost_active, _adaptive_cfg, _cv_history, epoch, epochs, w_aspect, w_efficiency, w_uniformity):
+# Adaptive weight boost block lifted verbatim
+    w_uniformity, w_efficiency, w_aspect, _adaptive_boost_active = (
+        _square_stage_weights(
+            _adaptive_boost_active=_adaptive_boost_active,
+            _adaptive_cfg=_adaptive_cfg,
+            _cv_history=_cv_history,
+            epoch=epoch,
+            epochs=epochs,
+            w_aspect=w_aspect,
+            w_efficiency=w_efficiency,
+            w_uniformity=w_uniformity,
+        )
+    )
+    return w_aspect, w_efficiency, w_uniformity
+
+
+
+
+def _sq_log_epoch(J, _params_to_gray, _record_vec, _score_column, bar, cam, delta, diff, display_ctx, epoch, epochs, eval_ar, eval_c, eval_cv, eval_ee, eval_img, eval_pbr, gradient, max_brightness, neg, optimizer, pos, quality, recorder, target_mean_brightness, target_side):
+# Per-epoch record display and progress bar lifted verbatim
+    log = _sq_record_epoch(J, _record_vec, _score_column, cam, delta, diff, epoch, eval_ar, eval_c, eval_cv, eval_ee, eval_img, eval_pbr, gradient, max_brightness, neg, optimizer, pos, quality, recorder, target_mean_brightness, target_side)
+
+    _sq_display_epoch(_params_to_gray, display_ctx, epoch, epochs, eval_c, eval_cv, eval_ee, eval_img, quality)
+
+    bar.set_postfix({k: v for k, v in log.items() if k[0] != "_"})
+    bar.update(1)
+    return 
+
+
+
+
+def _sq_energy_gate(_guard_enabled, _guard_ref_ee, _n_energy_gated, delta, epoch, max_roi_energy_loss, neg, pos):
+# Energy-guard gating decision lifted verbatim
+    _gated = False
+    _gate = None
+    if _guard_enabled and _guard_ref_ee is not None:
+        _pos_loss = (_guard_ref_ee - pos["ee"]) / _guard_ref_ee
+        _neg_loss = (_guard_ref_ee - neg["ee"]) / _guard_ref_ee
+        if (
+            _pos_loss > max_roi_energy_loss
+            or _neg_loss > max_roi_energy_loss
+        ):
+            _gated = True
+            _n_energy_gated += 1
+            _gate = "energy"
+            if _n_energy_gated <= 5 or _n_energy_gated % 50 == 0:
+                logger.warning(
+                    "epoch {}: in-ROI energy loss {:.1%}/{:.1%} exceeds "
+                    "{:.1%} - epoch skipped (#{} gated)",
+                    epoch,
+                    _pos_loss,
+                    _neg_loss,
+                    float(max_roi_energy_loss),
+                    _n_energy_gated,
+                )
+    return _gate, _gated, _n_energy_gated
+
+
+
+
+def _sq_epoch_perturbation(_adaptive_boost_active, _adaptive_cfg, _cv_history, _dim, _has_rotation, _rot_delta, delta, epoch, epochs, rng, w_aspect, w_efficiency, w_uniformity):
+# Adaptive weights and SPGD perturbation lifted verbatim
+    w_aspect, w_efficiency, w_uniformity = _sq_adaptive_weights(_adaptive_boost_active, _adaptive_cfg, _cv_history, epoch, epochs, w_aspect, w_efficiency, w_uniformity)
+
+    # Generate random perturbation (±1 pattern), dim = _dim
+    disturb_c = rng.binomial(1, 0.5, (_dim,)).astype(float) * 2.0 - 1.0
+    disturb_c = disturb_c * delta
+
+    if _has_rotation:
+        # rotation DOF uses a fixed 1° step, not the amplitude delta
+        disturb_c[-1] = np.sign(disturb_c[-1]) * _rot_delta
+        if disturb_c[-1] == 0.0:
+            disturb_c[-1] = _rot_delta
+    return disturb_c, w_aspect, w_efficiency, w_uniformity
+
+
+
+
+def _sq_make_optimizer(_cv_history, _gradient_history, _opt_dim, _param_scale, cv, delta, ee, kwargs, lr, optimizer_type):
+# Optimizer construction and learning schedule lifted verbatim
+    optimizer = create_optimizer(
+        optimizer_type=optimizer_type,
+        dim=_opt_dim,
+        lr=lr,
+        beta1=beta1,
+        beta2=beta2,
+        beta3=beta3,
+        **kwargs,
+    )
+    if lr == 0:
+        optimizer.lr, delta = learning_schedule(
+            cv=cv,
+            encircled_energy=ee,
+            gradient_history=_gradient_history,
+            cv_history=_cv_history,
+            epoch=0,
+        )
+        optimizer.lr *= _param_scale
+        delta *= _param_scale
+    return delta, optimizer
+
+
+
+
+def _sq_gradient_step(_adaptive_cfg, _apply_update, _base_w_aspect, _base_w_efficiency, _base_w_uniformity, _cv_history, _delta_pinned, _gradient_history, _max_history_len, _param_scale, _params, best_ar, best_cv, best_ee, best_quality, center, delta, disturb_c, epoch, last_best_epoch, lr, neg, objective, optimizer, pos, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity):
+# SPGD gradient update plus evaluation and best-update lifted verbatim
+    diff = pos["q"] - neg["q"]
+    gradient = diff * disturb_c
+    update = optimizer.update(gradient)
+    _params = _apply_update(_params, update)
+
+    J, _track_quality, eval_ar, eval_c, eval_cv, eval_ee, eval_img, eval_pbr, quality = _sq_epoch_metrics(_adaptive_cfg, _base_w_aspect, _base_w_efficiency, _base_w_uniformity, center, neg, objective, pos, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity)
+
+    # Track best
+    if _track_quality > best_quality + 1e-6:
+        best_quality = _track_quality
+        best_cv = eval_cv
+        best_ee = eval_ee
+        best_ar = eval_ar
+        last_best_epoch = epoch
+
+    # Adaptive learning schedule. Only touches `delta` when the caller
+    # did NOT pin one: an explicit `--delta` used to be silently
+    # overwritten here whenever `lr` was left at 0 (its default),
+    # which made the flag a no-op unless you also passed an explicit
+    # `--lr`. `--delta` pinned is now reported, not discarded.
+    delta = _sq_adapt_lr(_adaptive_cfg, _cv_history, _delta_pinned, _gradient_history, _max_history_len, _param_scale, delta, epoch, eval_cv, eval_ee, gradient, lr, optimizer)
+    return J, _params, best_ar, best_cv, best_ee, best_quality, delta, diff, eval_ar, eval_c, eval_cv, eval_ee, eval_img, eval_pbr, gradient, last_best_epoch, quality
+
+
+
+
+def _square_search_with(_adaptive_boost_active, _adaptive_cfg, _apply_update, _base_w_aspect, _base_w_efficiency, _base_w_uniformity, _cv_history, _delta_pinned, _dim, _gradient_history, _guard_enabled, _guard_ref_ee, _has_rotation, _max_history_len, _n_energy_gated, _param_scale, _params, _params_to_gray, _record_vec, _rot_delta, _score_column, best_ar, best_cv, best_ee, best_quality, cam, center, delta, display_ctx, epochs, exposure_time_ms, last_best_epoch, lr, max_roi_energy_loss, objective, optimizer, quality, recorder, rng, slm, target_max_brightness, target_mean_brightness, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity):
+# Brightness search device session lifted verbatim
+    with tqdm.tqdm(
+        total=epochs, desc=f"slm_square iter {epochs}", dynamic_ncols=True
+    ) as bar:
+        for epoch in range(1, epochs + 1):
+            disturb_c, w_aspect, w_efficiency, w_uniformity = _sq_epoch_perturbation(_adaptive_boost_active, _adaptive_cfg, _cv_history, _dim, _has_rotation, _rot_delta, delta, epoch, epochs, rng, w_aspect, w_efficiency, w_uniformity)
+
+            # Positive / negative perturbation. The two measurements are the
+            # same procedure on +/- disturb_c, so they share one record.
+            neg, pos = _sq_measure_pair(_apply_update, _params, _params_to_gray, cam, center, disturb_c, objective, slm, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity)
+
+            # Auto-exposure adjustment if saturated
+            max_brightness = _sq_saturation_resample(cam, exposure_time_ms, neg, optimizer, pos, target_max_brightness)
+
+            # In-ROI energy guard: abandon the whole epoch if either
+            # perturbation has driven the in-box energy fraction below
+            # (1 - max_roi_energy_loss) of the armed reference. Skipping
+            # (rather than only penalising the score) is essential -- see the
+            # arming comment above.
+            _gate, _gated, _n_energy_gated = _sq_energy_gate(_guard_enabled, _guard_ref_ee, _n_energy_gated, delta, epoch, max_roi_energy_loss, neg, pos)
+            if _gated:
+                # Record honestly (unchanged coefficients, diff=0) and skip.
+                recorder.append(
+                    {
+                        "J": (pos["cost"] + neg["cost"]) / 2,
+                        _score_column: float("nan"),
+                        "cv": (pos["cv"] + neg["cv"]) / 2,
+                        "ee": (pos["ee"] + neg["ee"]) / 2,
+                        "ar": (pos["ar"] + neg["ar"]) / 2,
+                        "pbr": (pos["pbr"] + neg["pbr"]) / 2,
+                        "side": target_side,
+                        RECORD_DIFF: 0.0,
+                        "lr": optimizer.lr,
+                        "delta": delta,
+                        RECORD_EPOCH: epoch,
+                        RECORD_COEFFS: _record_vec(_params.copy()),
+                        RECORD_IMAGE: pos["img"],
+                        "exp_t": get_camera_exposure_ms(cam),
+                        "max_brt": max_brightness,
+                        "mean_b": (pos["mean"] + neg["mean"]) / 2,
+                        "target_mean_b": target_mean_brightness,
+                        RECORD_GRAD: _record_vec(np.zeros_like(disturb_c)),
+                        "gate": _gate,
+                    }
+                )
+                # Leave the panel on the accepted state, not on the rejected
+                # perturbation (see the end-of-epoch resync below).
+                slm.display_data(_params_to_gray(_params))
+                time.sleep(SLM_RESPONSE_TIME_S)
+                bar.update(1)
+                continue
+
+            # SPGD gradient update. The objective is the combined quality
+            # score (uniformity + energy + aspect), NOT -CV alone: optimising
+            # -CV alone lets the optimizer minimise CV by EMPTYING the target
+            # box (observed on hardware: EE collapsed to ~0.002).
+            J, _params, best_ar, best_cv, best_ee, best_quality, delta, diff, eval_ar, eval_c, eval_cv, eval_ee, eval_img, eval_pbr, gradient, last_best_epoch, quality = _sq_gradient_step(_adaptive_cfg, _apply_update, _base_w_aspect, _base_w_efficiency, _base_w_uniformity, _cv_history, _delta_pinned, _gradient_history, _max_history_len, _param_scale, _params, best_ar, best_cv, best_ee, best_quality, center, delta, disturb_c, epoch, last_best_epoch, lr, neg, objective, optimizer, pos, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity)
+
+            _sq_log_epoch(J, _params_to_gray, _record_vec, _score_column, bar, cam, delta, diff, display_ctx, epoch, epochs, eval_ar, eval_c, eval_cv, eval_ee, eval_img, eval_pbr, gradient, max_brightness, neg, optimizer, pos, quality, recorder, target_mean_brightness, target_side)
+
+            # Re-display the ACCEPTED state. Without this the last write of
+            # every epoch is `neg["c"]` (the rejected -delta perturbation), so
+            # the panel sits on a state 2*delta away in all 576 dimensions
+            # while the loop believes it is at `_params`. That desync is a
+            # plausible contributor to the 0-order collapse seen on hardware
+            # (peak 225 -> 17). It also makes the next epoch's baseline
+            # ambiguous, which matters once the energy guard is armed.
+            slm.display_data(_params_to_gray(_params))
+            time.sleep(SLM_RESPONSE_TIME_S)
+    return _n_energy_gated, best_ar, best_cv, best_ee, best_quality, last_best_epoch
+
+
+
+def _run_square_search_stage(
+    *,
+    _adaptive_boost_active: object,
+    _adaptive_cfg: object,
+    _apply_update: object,
+    _base_w_aspect: object,
+    _base_w_efficiency: object,
+    _base_w_uniformity: object,
+    _cv_history: object,
+    _delta_pinned: object,
+    _dim: object,
+    _gradient_history: object,
+    _guard_enabled: object,
+    _guard_ref_ee: object,
+    _has_rotation: object,
+    _heuristic_bounds: object,
+    _max_history_len: object,
+    _n_energy_gated: object,
+    _opt_dim: object,
+    _param_scale: object,
+    _params: object,
+    _params_to_gray: object,
+    _record_vec: object,
+    _rot_delta: object,
+    _score_column: object,
+    algorithm: object,
+    best_ar: object,
+    best_cv: object,
+    best_ee: object,
+    best_quality: object,
+    cam: object,
+    center: object,
+    cv: object,
+    delta: object,
+    display_ctx: object,
+    display_stack: object,
+    ee: object,
+    epochs: object,
+    exposure_time_ms: object,
+    kwargs: object,
+    last_best_epoch: object,
+    lr: object,
+    max_roi_energy_loss: object,
+    objective: object,
+    optimizer_type: object,
+    pop_size: object,
+    quality: object,
+    random_seed: object,
+    recorder: object,
+    rng: object,
+    slm: object,
+    target_max_brightness: object,
+    target_mean_brightness: object,
+    target_side: object,
+    w_aspect: object,
+    w_efficiency: object,
+    w_pbr: object,
+    w_uniformity: object,
+) -> tuple:
+    """#205 batch-25: the search-and-epoch stage of _run_square_session.
+
+    The objective closure, the black-box search that consumes it, and
+    the epoch loop that re-weights it stay in one scope, so no captured
+    cell is left behind. Names the stage hands back leave through the
+    returned tuple.
+    Moved verbatim except for one declared control-flow conversion:
+    the early ``return recorder`` became ``return True, ...`` and the
+    caller performs that return on the flag, so the heuristic branch
+    still leaves _run_square_session without touching the epoch loop.
+    """
+    if algorithm != "spgd":
+        return _run_square_heuristic_stage(
+            algorithm=algorithm,
+            best_ar=best_ar,
+            best_cv=best_cv,
+            best_ee=best_ee,
+            best_quality=best_quality,
+            cam=cam,
+            center=center,
+            delta=delta,
+            display_ctx=display_ctx,
+            display_stack=display_stack,
+            epochs=epochs,
+            last_best_epoch=last_best_epoch,
+            objective=objective,
+            pop_size=pop_size,
+            random_seed=random_seed,
+            recorder=recorder,
+            slm=slm,
+            target_mean_brightness=target_mean_brightness,
+            target_side=target_side,
+            _dim=_dim,
+            _heuristic_bounds=_heuristic_bounds,
+            _n_energy_gated=_n_energy_gated,
+            _params=_params,
+            _params_to_gray=_params_to_gray,
+            _record_vec=_record_vec,
+            _score_column=_score_column,
+            w_aspect=w_aspect,
+            w_efficiency=w_efficiency,
+            w_pbr=w_pbr,
+            w_uniformity=w_uniformity,
+        )
+    # Create optimizer
+    delta, optimizer = _sq_make_optimizer(_cv_history, _gradient_history, _opt_dim, _param_scale, cv, delta, ee, kwargs, lr, optimizer_type)
+
+    # Main optimization loop
+    _n_energy_gated, best_ar, best_cv, best_ee, best_quality, last_best_epoch = _square_search_with(_adaptive_boost_active, _adaptive_cfg, _apply_update, _base_w_aspect, _base_w_efficiency, _base_w_uniformity, _cv_history, _delta_pinned, _dim, _gradient_history, _guard_enabled, _guard_ref_ee, _has_rotation, _max_history_len, _n_energy_gated, _param_scale, _params, _params_to_gray, _record_vec, _rot_delta, _score_column, best_ar, best_cv, best_ee, best_quality, cam, center, delta, display_ctx, epochs, exposure_time_ms, last_best_epoch, lr, max_roi_energy_loss, objective, optimizer, quality, recorder, rng, slm, target_max_brightness, target_mean_brightness, target_side, w_aspect, w_efficiency, w_pbr, w_uniformity)
+    return False, _n_energy_gated, best_ar, best_cv, best_ee, best_quality, last_best_epoch
+
+
+def _sq_resolve_basis(
+    *,
+    basis: str,
+    n_max: int,
+    zernike_radius: float | int | None,
+    zernike_mask: "np.ndarray | list[int] | None",
+    phase_grid: int,
+) -> tuple[
+    tuple[tuple[int, int], ...],
+    int,
+    tuple[float, float] | None,
+    float,
+    float | int | None,
+]:
+    """Resolve the phase basis into ``(active_modes, dim, clip, scale, radius)``.
+
+    ``zernike`` uses an active-mode coefficient vector (piston/tip/tilt masked),
+    ``freeform`` the SLM's native per-pixel phase in radians. Freeform scales
+    the auto learning schedule down by 10: the schedule returns lr/delta ~1-3
+    tuned for Zernike amplitudes, while freeform parameters are radians.
+    ``zernike_radius`` defaults to half the SLM panel's short edge, matching the
+    GUI multi-SLM controller.
+    """
     if basis == "zernike":
         # 与 GUI multi_slm_controller.py 一致: 默认孔径 = SLM 面板短边一半
         if zernike_radius is None:
             zernike_radius = min(SLM_HEIGHT, SLM_WIDTH) / 2.0
-        _noll_modes = _zernike_indices(n_max)
-        nk = len(_noll_modes)
+        noll_modes = _zernike_indices(n_max)
+        nk = len(noll_modes)
         if zernike_mask is not None:
             # --- mask-based mode selection ---
             _mask = np.asarray(zernike_mask, dtype=int).ravel()
@@ -1253,961 +2728,220 @@ def optimize_slm_square(
                 _mask = _mask[:nk]
             # Noll 1,2,3 (piston, tip, tilt) 强制为 0
             _mask[0] = _mask[1] = _mask[2] = 0
-            _active_modes: tuple[tuple[int, int], ...] = tuple(
-                _noll_modes[i] for i in range(nk) if _mask[i] == 1
+            active_modes: tuple[tuple[int, int], ...] = tuple(
+                noll_modes[i] for i in range(nk) if _mask[i] == 1
             )
-            if not _active_modes:
+            if not active_modes:
                 raise ValueError(
                     "zernike_mask 全为 0 (强制屏蔽 piston/tip/tilt 后): "
                     "至少需要一个活动模式"
                 )
             logger.info(
                 "zernike_mask 活动模式: {} (Noll 索引 {})",
-                _active_modes,
+                active_modes,
                 [i for i in range(nk) if _mask[i] == 1],
             )
         else:
             # --- default: hardcoded active modes (backward compatible) ---
-            _active_modes = tuple(
+            active_modes = tuple(
                 m for m in ZERNIKE_ACTIVE_MODES if m[0] <= n_max and abs(m[1]) <= n_max
             )
-            if not _active_modes:
+            if not active_modes:
                 raise ValueError(
                     f"n_max={n_max} 过小: Zernike 活动模式 {ZERNIKE_ACTIVE_MODES} "
                     "超出最大径向阶数上限"
                 )
-        _dim = len(_active_modes)
+        dim = len(active_modes)
         logger.info(
             "Zernike 基启用 {} 个活动模式 (dim={}): {}",
-            _dim,
-            _dim,
-            [(i + 1, m) for i, m in enumerate(_active_modes)],
+            dim,
+            dim,
+            [(i + 1, m) for i, m in enumerate(active_modes)],
         )
-        _param_clip: tuple[float, float] | None = (-5.0, 5.0)
-        _param_scale = 1.0
+        clip: tuple[float, float] | None = (-5.0, 5.0)
+        scale = 1.0
     else:
-        _active_modes = ()
-        _dim = int(phase_grid) * int(phase_grid)
-        _param_clip = None
+        active_modes = ()
+        dim = int(phase_grid) * int(phase_grid)
+        clip = None
         # The auto learning schedule returns lr/delta ~1-3, tuned for Zernike
         # amplitudes. Freeform parameters are radians, so scale down.
-        _param_scale = 0.1
+        scale = 0.1
+    return active_modes, dim, clip, scale, zernike_radius
 
+
+def _sq_plan_rotation(
+    *,
+    rotation_search_deg: float,
+    algorithm: str,
+    clip: tuple[float, float] | None,
+    dim: int,
+) -> tuple[int, bool, tuple[float, float] | None, float, tuple[float, float]]:
+    """Resolve the SLM↔camera rotation DOF.
+
+    Returns ``(dim, has_rotation, rot_clip, rot_delta, heuristic_bounds)`` where
+    ``dim`` already includes the rotation angle as the last parameter-vector
+    element. Heuristic search rejects a positive range: its single shared
+    ``(lo, hi)`` bounds cannot express the extra DOF.
+    """
     # --- SLM↔camera relative rotation search (extra SPGD DOF) ---
-    _rotation_search_deg = float(rotation_search_deg)
-    _has_rotation = _rotation_search_deg > 0.0
-    _rot_clip: tuple[float, float] | None = (
-        (-_rotation_search_deg / 2.0, _rotation_search_deg / 2.0)
-        if _has_rotation
+    search_deg = float(rotation_search_deg)
+    has_rotation = search_deg > 0.0
+    rot_clip: tuple[float, float] | None = (
+        (-search_deg / 2.0, search_deg / 2.0)
+        if has_rotation
         else None
     )
-    _rot_delta = 1.0  # fixed 1° perturbation step for the rotation DOF
-    if _has_rotation:
-        _dim += 1  # rotation angle is the last element of the parameter vector
+    rot_delta = 1.0  # fixed 1° perturbation step for the rotation DOF
+    if has_rotation:
+        dim += 1  # rotation angle is the last element of the parameter vector
         logger.info(
             "启用 SLM↔相机旋转校正: 搜索范围 ±{:.1f}°, 作为第 {} 维 SPGD 自由度 (初始 0°, 扰动 {:.1f}°)",
-            _rotation_search_deg / 2.0,
-            _dim,
-            _rot_delta,
+            search_deg / 2.0,
+            dim,
+            rot_delta,
         )
 
     # Heuristic-search bounds: zernike coefficients are clipped to ±5, freeform
     # parameters are radians. Rotation is an extra DOF with its own bounds, which
     # the shared driver's single (lo, hi) cannot express — reject that combination
     # instead of searching with wrong bounds.
-    if algorithm != "spgd" and _has_rotation:
+    if algorithm != "spgd" and has_rotation:
         raise ValueError(
             "启发式搜索暂不支持 rotation_search_deg > 0 "
             "(旋转角是额外自由度, 与统一 bounds 不兼容); 请使用 --algorithm spgd"
         )
-    _heuristic_bounds: tuple[float, float] = (
-        _param_clip if _param_clip is not None else (-np.pi, np.pi)
+    bounds: tuple[float, float] = (
+        clip if clip is not None else (-np.pi, np.pi)
+    )
+    return dim, has_rotation, rot_clip, rot_delta, bounds
+
+
+def _sq_rotate_pattern(arr: np.ndarray, angle_deg: float) -> np.ndarray:
+    """Rotate a phase map by ``angle_deg`` degrees around its center.
+
+    傅里叶变换保旋转: SLM 近场相位旋转 θ → 相机远场同向旋转 θ,
+    用于补偿 SLM↔相机 的相对装配旋转 (metrics 保持相机轴对齐不变)。
+    """
+    """Rotate a phase map by angle_deg degrees around its center.
+
+    傅里叶变换保旋转: SLM 近场相位旋转 θ → 相机远场同向旋转 θ,
+    用于补偿 SLM↔相机 的相对装配旋转 (metrics 保持相机轴对齐不变)。
+    """
+    from scipy.ndimage import rotate
+
+    if angle_deg == 0.0:
+        return arr
+    return rotate(
+        arr,
+        angle_deg,
+        reshape=False,
+        order=1,
+        mode="constant",
+        cval=0.0,
     )
 
-    # --- Debug-record representation -------------------------------------
-    # `_c` / `_grad` are recorded in FULL Noll order for the Zernike basis so
-    # `ml.hwdataset.index` classifies the debug record as ZERNIKE (rule 1) --
-    # an active-mode vector of length 2 matches no accepted length (TODO H-23).
-    # The optimiser's own work-vector stays active-mode; this only remaps what is
-    # *recorded*. Freeform (`_c` = grid*grid radians) is passed through untouched.
-    if basis == "zernike":
-        _noll_position = {mode: i for i, mode in enumerate(_noll_modes)}
-        _active_pos = [_noll_position[m] for m in _active_modes]
 
-        def _record_vec(vec: np.ndarray) -> np.ndarray:
-            return _scatter_active_to_noll(vec, _active_pos, nk, _has_rotation)
+def _sq_params_to_gray(
+    p: np.ndarray,
+    *,
+    active_modes: "tuple[tuple[int, int], ...]",
+    basis: str,
+    blaze_choice: object,
+    has_rotation: bool,
+    n_max: int,
+    pattern_helper: object,
+    phase_grid: int,
+    slm: object,
+    zernike_radius: "float | int | None",
+) -> np.ndarray:
+    """Parameter vector -> uint16 grayscale phase map on the SLM panel.
 
+    zernike: ``PatternHelper.generate_zernike_polynomial`` (radians,
+    identical to the GUI Zernike branch) then the SLM driver
+    ``slm.create_phase_from_array()``; freeform: raw radians converted by the
+    SLM driver. If rotation search is enabled the LAST element of ``p`` is the
+    rotation angle (degrees); the base pattern is generated from the remaining
+    elements and then rotated.
+    """
+    """Parameter vector -> uint16 grayscale phase map on the SLM panel.
+
+    zernike: ``PatternHelper.generate_zernike_polynomial`` (radians,
+    identical to the GUI Zernike branch) then the SLM driver
+    ``slm.create_phase_from_array()``; freeform: raw radians
+    converted by the SLM driver. If rotation search is enabled the LAST
+    element of ``p`` is the rotation angle (degrees); the base pattern
+    is generated from the remaining elements and then rotated.
+    """
+    if has_rotation:
+        _rot = float(p[-1])
+        _head = p[:-1]
     else:
-
-        def _record_vec(vec: np.ndarray) -> np.ndarray:
-            return vec
-
-    with (
-        create_camera(
-            cam_type,
-            cam_id=cam_id,
-            exposure_time_ms=exposure_time_ms,
-            skip_sampling=False,
-        ) as cam,
-        _slm_cls(slm_type)(
-            slm_number=slm_number, wavelength=slm_wavelength or None
-        ) as slm,
-    ):
-        if cam_type == "daheng":
-            # The exposure ceiling is set by the optical path, not the sensor,
-            # so resolve it per session before any measurement can fire an
-            # over-limit exposure: explicit config, env, else probe the image.
-            ceiling = resolve_daheng_exposure_limit(camera=cam)
-            if exposure_time_ms > ceiling + 1e-9:
-                raise ValueError(
-                    f"Daheng exposure_time_ms {exposure_time_ms} ms exceeds the "
-                    f"resolved ceiling {ceiling} ms ({DAHENG_EXPOSURE_LIMIT_ENV} or probe)"
-                )
-            # The probe left the camera at the last ladder step; re-arm the
-            # working exposure before the first measurement.
-            cam.reset_exposure_time(exposure_time_ms)
-        blaze_choice = None
-        if blaze_period_px >= 0:
-            from ao_shaping.optimizer.wfless._blaze_calibration import select_blaze
-
-            actual_exposure = float(cam.reset_exposure_time(exposure_time_ms))
-            if abs(actual_exposure - exposure_time_ms) > 0.001:
-                raise RuntimeError("CCD did not accept the fixed blaze probe exposure")
-
-            def capture_blaze(phase: np.ndarray) -> np.ndarray:
-                slm.display_data(slm.create_phase_from_array(phase))
-                time.sleep(SLM_RESPONSE_TIME_S)
-                frame = np.asarray(cam.get_numpy_image(1), dtype=np.float64)
-                if cam_type == "daheng" and float(frame.max()) >= 250:
-                    raise RuntimeError("blaze CCD probe saturated; reduce exposure")
-                return frame
-
-            blaze_choice = select_blaze(
-                capture_blaze, (SLM_HEIGHT, SLM_WIDTH), target_side=target_side,
-                window_size=cam_size, period_px=blaze_period_px,
-                direction=blaze_direction,
+        _rot = 0.0
+        _head = p
+    if basis == "zernike":
+        assert pattern_helper is not None
+        assert zernike_radius is not None
+        coeffs_dict = {
+            m: float(_head[i])
+            for i, m in enumerate(active_modes)
+            if i < len(_head)
+        }
+        _rad = pattern_helper.generate_zernike_polynomial(
+            coefficients=coeffs_dict,
+            radius=float(zernike_radius),
+            n_max=n_max,
+        )
+        if has_rotation:
+            _rad = _sq_rotate_pattern(_rad, _rot)
+        if blaze_choice is not None:
+            from ao_shaping.utils.wavefront.zero_order_overlay import (
+                apply_zero_order_overlay,
             )
-            center = blaze_choice.signal_xy
-            logger.info("measured blaze: {}", blaze_choice)
-        recorder.blaze_choice = blaze_choice
-        # Initialize parameter vector (zernike: mapped onto the active modes)
-        if basis == "zernike":
-            if init_c is None or len(init_c) == 0:
-                _params = np.zeros(_dim, dtype=np.float64)
-            else:
-                _params = _map_init_to_active_modes(
-                    np.asarray(init_c, dtype=np.float64), n_max, _active_modes
-                )
+
+            _rad = apply_zero_order_overlay(_rad, blaze_choice.params)
+        return slm.create_phase_from_array(_rad)
+    _rad = _freeform_phase_radians(_head, SLM_RESOLUTION, int(phase_grid))
+    if has_rotation:
+        _rad = _sq_rotate_pattern(_rad, _rot)
+    if blaze_choice is not None:
+        from ao_shaping.utils.wavefront.zero_order_overlay import (
+            apply_zero_order_overlay,
+        )
+
+        _rad = apply_zero_order_overlay(_rad, blaze_choice.params)
+    return slm.create_phase_from_array(_rad)
+
+
+def _sq_apply_update(
+    p: np.ndarray,
+    upd: np.ndarray,
+    *,
+    has_rotation: bool,
+    param_clip: "tuple[float, float] | None",
+    rot_clip: "tuple[float, float] | None",
+) -> np.ndarray:
+    """Apply an optimizer update, respecting the basis bounds.
+
+    With rotation search active, the last element (rotation angle) is clipped
+    to ``rot_clip``; the head (Zernike/freeform part) follows the basis bounds.
+    """
+    """Apply an optimizer update, respecting the basis bounds.
+
+    With rotation search active, the last element (rotation angle) is
+    clipped to `rot_clip`; the head (Zernike/freeform part) follows the
+    basis bounds.
+    """
+    p = p + upd
+    if has_rotation:
+        assert rot_clip is not None  # set when rotation search is enabled
+        _head = p[:-1]
+        _rot = float(np.clip(p[-1], *rot_clip))
+        if param_clip is not None:
+            _head = np.clip(_head, *param_clip)
         else:
-            # Freeform init. HARDWARE MEASURED (2026-10-01, bench 2f/SLM #1 +
-            # Daheng, report/fouriergsnet_pipeline/hardware_run_20261001.md): the
-            # flat state is the BEST-focus state (FWHM 13.6 px, hollowness 0.92),
-            # and a full-amplitude random start destroys it -- the failed run
-            # began at 0-order peak 225 and ended at 17, with its best iterate
-            # being the initial one. A dense +/-0.5 rad random phase was measured
-            # to leave the in-box energy unchanged within 2.6%, i.e. it
-            # redistributes light rather than focusing it, so starting there just
-            # wastes the objective's dynamic range. Default to flat (zeros) and
-            # let `init_amplitude_rad` request a small random escape.
-            if init_amplitude_rad > 0.0:
-                _params = rng.uniform(
-                    -float(init_amplitude_rad), float(init_amplitude_rad), size=_dim
-                ).astype(np.float64)
-            else:
-                _params = np.zeros(_dim, dtype=np.float64)
-
-        # Rotation DOF starts at 0° (middle of the search range)
-        if _has_rotation:
-            _params = np.concatenate([_params, np.zeros(1, dtype=_params.dtype)])
-        _opt_dim = _dim  # full dimension including rotation (used by optimizer)
-
-        # GUI-consistent zernike generation (multi_slm_controller.py): uint16
-        # grayscale, min-max normalised inside a circular aperture of radius
-        # `zernike_radius`. Built once per run (generator cached in helper).
-        _pattern_helper: PatternHelper | None = (
-            PatternHelper(SLM_RESOLUTION, bits=slm.Gray_Scale_bits or 10)
-            if basis == "zernike"
-            else None
-        )
-
-        def _rotate_pattern(arr: np.ndarray, angle_deg: float) -> np.ndarray:
-            """Rotate a phase map by angle_deg degrees around its center.
-
-            傅里叶变换保旋转: SLM 近场相位旋转 θ → 相机远场同向旋转 θ,
-            用于补偿 SLM↔相机 的相对装配旋转 (metrics 保持相机轴对齐不变)。
-            """
-            from scipy.ndimage import rotate
-
-            if angle_deg == 0.0:
-                return arr
-            return rotate(
-                arr,
-                angle_deg,
-                reshape=False,
-                order=1,
-                mode="constant",
-                cval=0.0,
-            )
-
-        def _params_to_gray(p: np.ndarray) -> np.ndarray:
-            """Parameter vector -> uint16 grayscale phase map on the SLM panel.
-
-            zernike: ``PatternHelper.generate_zernike_polynomial`` (radians,
-            identical to the GUI Zernike branch) then the SLM driver
-            ``slm.create_phase_from_array()``; freeform: raw radians
-            converted by the SLM driver. If rotation search is enabled the LAST
-            element of ``p`` is the rotation angle (degrees); the base pattern
-            is generated from the remaining elements and then rotated.
-            """
-            if _has_rotation:
-                _rot = float(p[-1])
-                _head = p[:-1]
-            else:
-                _rot = 0.0
-                _head = p
-            if basis == "zernike":
-                assert _pattern_helper is not None
-                assert zernike_radius is not None  # set in the basis block above
-                coeffs_dict = {
-                    m: float(_head[i])
-                    for i, m in enumerate(_active_modes)
-                    if i < len(_head)
-                }
-                _rad = _pattern_helper.generate_zernike_polynomial(
-                    coefficients=coeffs_dict,
-                    radius=float(zernike_radius),
-                    n_max=n_max,
-                )
-                if _has_rotation:
-                    _rad = _rotate_pattern(_rad, _rot)
-                if blaze_choice is not None:
-                    from ao_shaping.utils.wavefront.zero_order_overlay import apply_zero_order_overlay
-
-                    _rad = apply_zero_order_overlay(_rad, blaze_choice.params)
-                return slm.create_phase_from_array(_rad)
-            _rad = _freeform_phase_radians(_head, SLM_RESOLUTION, int(phase_grid))
-            if _has_rotation:
-                _rad = _rotate_pattern(_rad, _rot)
-            if blaze_choice is not None:
-                from ao_shaping.utils.wavefront.zero_order_overlay import apply_zero_order_overlay
-
-                _rad = apply_zero_order_overlay(_rad, blaze_choice.params)
-            return slm.create_phase_from_array(_rad)
-
-        def _apply_update(p: np.ndarray, upd: np.ndarray) -> np.ndarray:
-            """Apply an optimizer update, respecting the basis bounds.
-
-            With rotation search active, the last element (rotation angle) is
-            clipped to `_rot_clip`; the head (Zernike/freeform part) follows the
-            basis bounds.
-            """
-            p = p + upd
-            if _has_rotation:
-                assert _rot_clip is not None  # set when rotation search is enabled
-                _head = p[:-1]
-                _rot = float(np.clip(p[-1], *_rot_clip))
-                if _param_clip is not None:
-                    _head = np.clip(_head, *_param_clip)
-                else:
-                    _head = np.mod(_head + np.pi, 2.0 * np.pi) - np.pi
-                return np.concatenate([_head, np.array([_rot], dtype=p.dtype)])
-            if _param_clip is not None:
-                return np.clip(p, *_param_clip)
-            return np.mod(p + np.pi, 2.0 * np.pi) - np.pi
-
-        # Display initial phase (uint16 grayscale, direct write — no radian wrap)
-        slm.display_data(_params_to_gray(_params))
-        time.sleep(SLM_RESPONSE_TIME_S)
-
-        # Auto-exposure for initial image
-        _img = capture_with_exposure(
-            cam,
-            exposure_time_ms if blaze_choice is not None else 0.0,
-            TEST_EXPOSURE_TIME_BRIGHTNESS,
-            auto_n_sample=20,
-        )
-
-        # Track the user-chosen mode for post-exposure re-detection:
-        #   None/"shape"  : smart_zero_order_center (argmax + flat-core centroid)
-        #   "centroid_thresh" : threshold centroid (threshold=0.1×max)
-        #   "max"         : global argmax
-        #   "mass"        : full-image centroid
-        #   (x, y) tuple  : explicit — fixed, not re-detected
-        _center_mode: str | None = None
-        if center is None:
-            _center_mode = "shape"
-            center = _locate_square_center(_img, _center_mode)
-        elif isinstance(center, str):
-            _center_mode = center
-            _img = cam.get_numpy_image(10)
-            center = _locate_square_center(_img, _center_mode)
-        else:
-            _center_mode = "fixed"
-
-        log_center_brightness(_img, center, get_camera_exposure_ms(cam))
-
-        # NOTE: this runner does NOT resize the CCD window (user choice) —
-        # full-frame capture is kept; cam_size only bounds the target side.
-
-        # Set exposure
-        init_img = capture_with_exposure(
-            cam,
-            exposure_time_ms,
-            target_max_brightness or ADVISE_EXPOSURE_TIME_BRIGHTNESS,
-            auto_n_sample=20,
-        )
-        logger.debug(
-            f"Initial Image Max brightness: {np.max(init_img)} "
-            f"@ {get_camera_exposure_ms(cam)}ms"
-        )
-
-        # Re-detect the spot centre on the (full-frame) image so the target box
-        # is guaranteed to sit on the beam (AGENTS.md: 0-order located by argmax,
-        # never by geometry — it can sit off the frame centre).
-        # Post-exposure re-detection by the selected mode; explicit (x, y) tuples
-        # are fixed and not re-detected. When fix_target=True (default), the
-        # initial center is kept and NOT re-detected after exposure adjustment.
-        if _center_mode != "fixed" and not _fix_target:
-            center = _locate_square_center(init_img, _center_mode)
-        logger.info(f"target box center @ {center} (fix_target={_fix_target})")
-
-        # Compute target square side length
-        if target_mean_brightness > 0:
-            # 平均亮度模式: 能量守恒推导边长 side = sqrt(total_brightness / target_mean_brightness)
-            _w, _h = init_img.shape[1], init_img.shape[0]
-            total_brt = float(np.sum(init_img))
-            if total_brt <= 0:
-                raise ValueError(
-                    "target_mean_brightness 模式需要初始图像总亮度 > 0 "
-                    f"(当前 total={total_brt:.1f})"
-                )
-            target_side = int(round(np.sqrt(total_brt / target_mean_brightness)))
-            target_side = max(target_side, 20)  # minimum 20px
-            target_side = min(target_side, min(cam_size, _w, _h) - 4)
-            logger.info(
-                f"target_mean_brightness={target_mean_brightness:.2f} → "
-                f"auto target_side={target_side} (total_brt={total_brt:.1f})"
-            )
-        elif target_side <= 0:
-            # Auto-compute from spot size (90% encircled energy diameter)
-            _w, _h = init_img.shape[1], init_img.shape[0]
-            from ao_shaping.algorithm.goal_functions.target_func import ImageTargetFunc
-
-            _target_func = ImageTargetFunc(_w, _h, center)
-            spot_radius = _target_func.radius(init_img, energy=0.90)
-            target_side = int(spot_radius * 2 * side_factor)
-            target_side = max(target_side, 20)  # minimum 20px
-            target_side = min(target_side, min(cam_size, _w, _h) - 4)
-            logger.info(
-                f"Auto target_side={target_side} (spot_r={spot_radius:.1f}, factor={side_factor})"
-            )
-        else:
-            logger.info(f"User target_side={target_side}")
-
-        # Compute initial metrics
-        cost, cv, mean_int = square_uniformity_cost(init_img, center, target_side)
-        ee = square_encircled_energy(init_img, center, target_side)
-        ar = square_aspect_ratio(init_img, center, target_side)
-        pbr = square_peak_to_background_ratio(init_img, center, target_side)
-        quality = square_objective_score(
-            init_img,
-            cv,
-            ee,
-            ar,
-            center,
-            target_side,
-            objective,
-            w_uniformity,
-            w_efficiency,
-            w_aspect,
-            peak_to_background=pbr,
-            w_pbr=w_pbr,
-        )
-
-        best_quality = quality
-        best_cost = cost
-        best_cv = cv
-        best_ee = ee
-        best_ar = ar
-        best_c = _params.copy()
-        best_img = init_img.copy()
-        last_best_epoch = 0
-
-        # ------------------------------------------------------------------
-        # In-ROI energy guard, armed from the initial (flat) frame.
-        #
-        # HARDWARE MEASURED (2026-10-01): without this guard the square search
-        # is free to raise the combined score by SCATTERING light out of the
-        # box, because `square_quality_score` is w_cv*exp(-2*cv) + w_ee*ee with
-        # no absolute-energy term. The failed run traded 6x of encircled energy
-        # (0.158 -> 0.026) for a +0.0118 uniformity gain and ended 35.9% worse.
-        #
-        # Deliberately NOT a bare sentinel: the slm-pib family only subtracts
-        # 1e3 from the objective, which protects the best-so-far track but still
-        # lets `diff = pos_q - neg_q` build a huge REAL gradient from the
-        # penalised pair. Here the epoch is SKIPPED outright, so the
-        # coefficients never move toward a state that empties the box.
-        # ------------------------------------------------------------------
-        _guard_enabled = float(max_roi_energy_loss) > 0.0
-        _guard_ref_ee: float | None = None
-        if _guard_enabled:
-            if not 0.0 <= float(max_roi_energy_loss) <= 1.0:
-                raise ValueError(
-                    "max_roi_energy_loss must be within 0..1 "
-                    f"(0 disables the guard), got {max_roi_energy_loss!r}"
-                )
-            _guard_ref_ee = float(ee) if np.isfinite(ee) and ee > 0.0 else None
-            if _guard_ref_ee is None:
-                _guard_enabled = False
-                logger.warning(
-                    "ROI energy guard disabled: initial encircled energy is not "
-                    "positive (ee={})",
-                    ee,
-                )
-            else:
-                logger.info(
-                    "ROI energy guard armed: reference ee={:.4f}, max loss {:.1%}",
-                    _guard_ref_ee,
-                    float(max_roi_energy_loss),
-                )
-        _n_energy_gated = 0
-
-        # Record initial state
-        recorder.append(
-            {
-                "J": cost,
-                _score_column: quality,
-                "cv": cv,
-                "ee": ee,
-                "ar": ar,
-                "pbr": pbr,
-                "side": target_side,
-                "_c": _record_vec(_params),
-                "_img": init_img,
-                "_diff": 0,
-                "lr": lr,
-                "delta": delta,
-                "_epoch": 0,
-                "exp_t": get_camera_exposure_ms(cam),
-                "max_brt": np.max(init_img),
-                "mean_b": mean_int,
-                "target_mean_b": target_mean_brightness,
-                "_grad": _record_vec(np.zeros_like(_params)),
-                "optimizer": optimizer_type,
-                f"best_{_score_column}": best_quality,
-            }
-        )
-
-        # pygame 实时显示 (2×2 面板), 初始化失败则禁用显示但不中断优化
-        display_stack = contextlib.ExitStack()
-        display_ctx: SlmSquareDisplay | None = None
-        if show:
-            try:
-                display_ctx = SlmSquareDisplay()
-                display_stack.enter_context(display_ctx)
-            except Exception as _e:
-                logger.warning("pygame显示初始化失败, 本次运行禁用显示: {}", _e)
-                display_ctx = None
-                display_stack.close()
-
-        # ── Black-box heuristic search branch (shared driver) ──────────────
-        if algorithm != "spgd":
-            last_eval: dict = {}
-
-            def _evaluate_quality(params: np.ndarray) -> float:
-                """Load one phase and return its HIGHER-IS-BETTER square score."""
-                slm.display_data(_params_to_gray(params))
-                time.sleep(SLM_RESPONSE_TIME_S)
-                img = cam.get_numpy_image(CAM_SAMPLE_ITER)
-                _cost, _cv, _mean = square_uniformity_cost(img, center, target_side)
-                _ee = square_encircled_energy(img, center, target_side)
-                _ar = square_aspect_ratio(img, center, target_side)
-                _pbr = square_peak_to_background_ratio(img, center, target_side)
-                _q = square_objective_score(
-                    img,
-                    _cv,
-                    _ee,
-                    _ar,
-                    center,
-                    target_side,
-                    objective,
-                    w_uniformity,
-                    w_efficiency,
-                    w_aspect,
-                    peak_to_background=_pbr,
-                    w_pbr=w_pbr,
-                )
-                last_eval.update(
-                    {
-                        "img": img,
-                        "cost": float(_cost),
-                        "cv": float(_cv),
-                        "ee": float(_ee),
-                        "ar": float(_ar),
-                        "pbr": float(_pbr),
-                        "mean": float(_mean),
-                        "gray": _params_to_gray(params),
-                    }
-                )
-                return float(_q)
-
-            with tqdm.tqdm(
-                total=None, desc=f"slm_square {algorithm}", dynamic_ncols=True
-            ) as hbar:
-
-                def _on_evaluate(params: np.ndarray, value: float, index: int) -> None:
-                    nonlocal best_quality, best_cost, best_cv, best_ee, best_ar
-                    nonlocal best_c, best_img, last_best_epoch
-                    if value > best_quality + 1e-6:
-                        best_quality = float(value)
-                        best_cost = last_eval["cost"]
-                        best_cv = last_eval["cv"]
-                        best_ee = last_eval["ee"]
-                        best_ar = last_eval["ar"]
-                        best_c = np.asarray(params, dtype=np.float64).copy()
-                        best_img = last_eval["img"].copy()
-                        last_best_epoch = index
-
-                    row = {
-                        "J": last_eval["cost"],
-                        _score_column: float(value),
-                        "cv": last_eval["cv"],
-                        "ee": last_eval["ee"],
-                        "ar": last_eval["ar"],
-                        "pbr": last_eval["pbr"],
-                        "side": target_side,
-                        "_c": _record_vec(np.asarray(params, dtype=np.float64)),
-                        "_img": last_eval["img"],
-                        "_diff": 0.0,
-                        "lr": 0.0,
-                        "delta": float(delta),
-                        "_epoch": index,
-                        "exp_t": get_camera_exposure_ms(cam),
-                        "max_brt": float(np.max(last_eval["img"])),
-                        "mean_b": last_eval["mean"],
-                        "target_mean_b": target_mean_brightness,
-                        "_grad": _record_vec(np.zeros_like(params)),
-                        "optimizer": algorithm,
-                    }
-                    recorder.append(row)
-
-                    if display_ctx is not None:
-                        try:
-                            display_ctx.update(
-                                img=last_eval["img"],
-                                phase=last_eval["gray"],
-                                quality=float(value),
-                                cv=last_eval["cv"],
-                                ee=last_eval["ee"],
-                                epoch=index,
-                                total_epochs=epochs,
-                            )
-                        except Exception:
-                            pass
-
-                    hbar.set_postfix({k: v for k, v in row.items() if k[0] != "_"})
-                    hbar.update(1)
-
-                result = run_heuristic_search(
-                    algorithm,
-                    _evaluate_quality,
-                    dim=_dim,
-                    iterations=epochs,
-                    bounds=_heuristic_bounds,
-                    x0=_params,
-                    maximize=True,
-                    seed=random_seed,
-                    pop_size=pop_size,
-                    on_evaluate=_on_evaluate,
-                )
-
-            # Leave the best phase found on the SLM.
-            slm.display_data(_params_to_gray(result.best_x))
-            logger.info(
-                "{} search finished: best quality={:.4f} over {} evaluations "
-                "(epoch {})",
-                algorithm,
-                result.best_value,
-                result.evaluations,
-                last_best_epoch,
-            )
-            display_stack.close()
-            return recorder
-
-        # Create optimizer
-        optimizer = create_optimizer(
-            optimizer_type=optimizer_type,
-            dim=_opt_dim,
-            lr=lr,
-            beta1=beta1,
-            beta2=beta2,
-            beta3=beta3,
-            **kwargs,
-        )
-        if lr == 0:
-            optimizer.lr, delta = learning_schedule(
-                cv=cv,
-                encircled_energy=ee,
-                gradient_history=_gradient_history,
-                cv_history=_cv_history,
-                epoch=0,
-            )
-            optimizer.lr *= _param_scale
-            delta *= _param_scale
-
-        # Main optimization loop
-        with tqdm.tqdm(
-            total=epochs, desc=f"slm_square iter {epochs}", dynamic_ncols=True
-        ) as bar:
-            for epoch in range(1, epochs + 1):
-                # Adaptive SPGD (only active when --adaptive is on): schedule the
-                # quality weights from stage_weights by epoch thirds, then detect
-                # best-CV stagnation over the last `stagnate_win` epochs and
-                # temporarily boost w_uniformity.
-                if _adaptive_cfg is not None:
-                    w_uniformity, w_efficiency, w_aspect = get_stage_weights(
-                        _adaptive_cfg, epoch, epochs
-                    )
-                    if (
-                        _adaptive_cfg.enable_stagnate_boost
-                        and _adaptive_cfg.stagnate_boost > 1.0
-                        and should_boost_stagnation(
-                            _cv_history,
-                            win=_adaptive_cfg.stagnate_win,
-                            min_improve_frac=_adaptive_cfg.min_improve_frac,
-                        )
-                    ):
-                        if not _adaptive_boost_active:
-                            logger.info(
-                                "Adaptive SPGD: best-CV stagnation over the last "
-                                "{} epochs (win={}, min_improve_frac={}); boosting "
-                                "w_uniformity x{} for this epoch",
-                                _adaptive_cfg.stagnate_win,
-                                _adaptive_cfg.stagnate_win,
-                                _adaptive_cfg.min_improve_frac,
-                                _adaptive_cfg.stagnate_boost,
-                            )
-                        _adaptive_boost_active = True
-                        w_uniformity *= _adaptive_cfg.stagnate_boost
-                    else:
-                        _adaptive_boost_active = False
-
-                # Generate random perturbation (±1 pattern), dim = _dim
-                disturb_c = rng.binomial(1, 0.5, (_dim,)).astype(float) * 2.0 - 1.0
-                disturb_c = disturb_c * delta
-
-                if _has_rotation:
-                    # rotation DOF uses a fixed 1° step, not the amplitude delta
-                    disturb_c[-1] = np.sign(disturb_c[-1]) * _rot_delta
-                    if disturb_c[-1] == 0.0:
-                        disturb_c[-1] = _rot_delta
-
-                # Positive perturbation
-                _pos_c = _apply_update(_params, disturb_c)
-                slm.display_data(_params_to_gray(_pos_c))
-                time.sleep(SLM_RESPONSE_TIME_S)
-                pos_img = cam.get_numpy_image(CAM_SAMPLE_ITER)
-                pos_cost, pos_cv, pos_mean = square_uniformity_cost(
-                    pos_img, center, target_side
-                )
-                pos_ee = square_encircled_energy(pos_img, center, target_side)
-                pos_ar = square_aspect_ratio(pos_img, center, target_side)
-                pos_pbr = square_peak_to_background_ratio(pos_img, center, target_side)
-                pos_q = square_objective_score(
-                    pos_img,
-                    pos_cv,
-                    pos_ee,
-                    pos_ar,
-                    center,
-                    target_side,
-                    objective,
-                    w_uniformity,
-                    w_efficiency,
-                    w_aspect,
-                    peak_to_background=pos_pbr,
-                    w_pbr=w_pbr,
-                )
-
-                # Negative perturbation
-                _neg_c = _apply_update(_params, -disturb_c)
-                slm.display_data(_params_to_gray(_neg_c))
-                time.sleep(SLM_RESPONSE_TIME_S)
-                neg_img = cam.get_numpy_image(CAM_SAMPLE_ITER)
-                neg_cost, neg_cv, neg_mean = square_uniformity_cost(
-                    neg_img, center, target_side
-                )
-                neg_ee = square_encircled_energy(neg_img, center, target_side)
-                neg_ar = square_aspect_ratio(neg_img, center, target_side)
-                neg_pbr = square_peak_to_background_ratio(neg_img, center, target_side)
-                neg_q = square_objective_score(
-                    neg_img,
-                    neg_cv,
-                    neg_ee,
-                    neg_ar,
-                    center,
-                    target_side,
-                    objective,
-                    w_uniformity,
-                    w_efficiency,
-                    w_aspect,
-                    peak_to_background=neg_pbr,
-                    w_pbr=w_pbr,
-                )
-
-                # Auto-exposure adjustment if saturated
-                max_brightness = max(np.max(pos_img), np.max(neg_img))
-                if max_brightness == 255 and exposure_time_ms == 0:
-                    _resample_img = resample_on_saturation(
-                        pos_img,
-                        cam,
-                        exposure_time_ms,
-                        target_max_brightness,
-                        auto_exposure_fn=lambda c, t, n_sample=1: c.auto_exposure(
-                            target_max=t, twice_valid=False, n_sample=max(n_sample, 20)
-                        ),
-                        saturation_threshold=float(max_brightness),
-                    )
-                    optimizer.scale_momentum(np.sum(_resample_img) / np.sum(pos_img))
-
-                # In-ROI energy guard: abandon the whole epoch if either
-                # perturbation has driven the in-box energy fraction below
-                # (1 - max_roi_energy_loss) of the armed reference. Skipping
-                # (rather than only penalising the score) is essential -- see the
-                # arming comment above.
-                _gated = False
-                if _guard_enabled and _guard_ref_ee is not None:
-                    _pos_loss = (_guard_ref_ee - pos_ee) / _guard_ref_ee
-                    _neg_loss = (_guard_ref_ee - neg_ee) / _guard_ref_ee
-                    if (
-                        _pos_loss > max_roi_energy_loss
-                        or _neg_loss > max_roi_energy_loss
-                    ):
-                        _gated = True
-                        _n_energy_gated += 1
-                        _gate = "energy"
-                        if _n_energy_gated <= 5 or _n_energy_gated % 50 == 0:
-                            logger.warning(
-                                "epoch {}: in-ROI energy loss {:.1%}/{:.1%} exceeds "
-                                "{:.1%} - epoch skipped (#{} gated)",
-                                epoch,
-                                _pos_loss,
-                                _neg_loss,
-                                float(max_roi_energy_loss),
-                                _n_energy_gated,
-                            )
-                if _gated:
-                    # Record honestly (unchanged coefficients, diff=0) and skip.
-                    recorder.append(
-                        {
-                            "J": (pos_cost + neg_cost) / 2,
-                            _score_column: float("nan"),
-                            "cv": (pos_cv + neg_cv) / 2,
-                            "ee": (pos_ee + neg_ee) / 2,
-                            "ar": (pos_ar + neg_ar) / 2,
-                            "pbr": (pos_pbr + neg_pbr) / 2,
-                            "side": target_side,
-                            "_diff": 0.0,
-                            "lr": optimizer.lr,
-                            "delta": delta,
-                            "_epoch": epoch,
-                            "_c": _record_vec(_params.copy()),
-                            "_img": pos_img,
-                            "exp_t": get_camera_exposure_ms(cam),
-                            "max_brt": max_brightness,
-                            "mean_b": (pos_mean + neg_mean) / 2,
-                            "target_mean_b": target_mean_brightness,
-                            "_grad": _record_vec(np.zeros_like(disturb_c)),
-                            "gate": _gate,
-                        }
-                    )
-                    # Leave the panel on the accepted state, not on the rejected
-                    # perturbation (see the end-of-epoch resync below).
-                    slm.display_data(_params_to_gray(_params))
-                    time.sleep(SLM_RESPONSE_TIME_S)
-                    bar.update(1)
-                    continue
-
-                # SPGD gradient update. The objective is the combined quality
-                # score (uniformity + energy + aspect), NOT -CV alone: optimising
-                # -CV alone lets the optimizer minimise CV by EMPTYING the target
-                # box (observed on hardware: EE collapsed to ~0.002).
-                diff = pos_q - neg_q
-                gradient = diff * disturb_c
-                update = optimizer.update(gradient)
-                _params = _apply_update(_params, update)
-
-                # Metrics for the better perturbation
-                if pos_q >= neg_q:
-                    eval_img, eval_cv, eval_ee, eval_ar, eval_c, eval_pbr = (
-                        pos_img,
-                        pos_cv,
-                        pos_ee,
-                        pos_ar,
-                        _pos_c.copy(),
-                        pos_pbr,
-                    )
-                else:
-                    eval_img, eval_cv, eval_ee, eval_ar, eval_c, eval_pbr = (
-                        neg_img,
-                        neg_cv,
-                        neg_ee,
-                        neg_ar,
-                        _neg_c.copy(),
-                        neg_pbr,
-                    )
-
-                quality = square_objective_score(
-                    eval_img,
-                    eval_cv,
-                    eval_ee,
-                    eval_ar,
-                    center,
-                    target_side,
-                    objective,
-                    w_uniformity,
-                    w_efficiency,
-                    w_aspect,
-                    peak_to_background=eval_pbr,
-                    w_pbr=w_pbr,
-                )
-                J = (pos_cost + neg_cost) / 2
-
-                # Best-tracking uses the FROZEN base weights (adaptive contract):
-                # the logged `quality` reflects the scheduled/boosted weights,
-                # while best-* selection must stay comparable across epochs.
-                _track_quality = (
-                    square_objective_score(
-                        eval_img,
-                        eval_cv,
-                        eval_ee,
-                        eval_ar,
-                        center,
-                        target_side,
-                        objective,
-                        _base_w_uniformity,
-                        _base_w_efficiency,
-                        _base_w_aspect,
-                        peak_to_background=eval_pbr,
-                        w_pbr=w_pbr,
-                    )
-                    if _adaptive_cfg is not None
-                    else quality
-                )
-
-                # Track best
-                if _track_quality > best_quality + 1e-6:
-                    best_quality = _track_quality
-                    best_cost = float(J)
-                    best_cv = eval_cv
-                    best_ee = eval_ee
-                    best_ar = eval_ar
-                    best_c = eval_c.copy()
-                    best_img = eval_img.copy()
-                    last_best_epoch = epoch
-
-                # Adaptive learning schedule. Only touches `delta` when the caller
-                # did NOT pin one: an explicit `--delta` used to be silently
-                # overwritten here whenever `lr` was left at 0 (its default),
-                # which made the flag a no-op unless you also passed an explicit
-                # `--lr`. `--delta` pinned is now reported, not discarded.
-                if lr == 0:
-                    _grad_mag = float(np.linalg.norm(gradient))
-                    _gradient_history.append(_grad_mag)
-                    _cv_history.append(eval_cv)
-                    if len(_gradient_history) > _max_history_len:
-                        _gradient_history.pop(0)
-                        _cv_history.pop(0)
-                    optimizer.lr, _auto_delta = learning_schedule(
-                        cv=eval_cv,
-                        encircled_energy=eval_ee,
-                        gradient_history=_gradient_history,
-                        cv_history=_cv_history,
-                        epoch=epoch,
-                    )
-                    optimizer.lr *= _param_scale
-                    if not _delta_pinned:
-                        delta = _auto_delta * _param_scale
-                    elif epoch == 1:
-                        logger.info(
-                            "delta pinned at {:.4g} rad by the caller; the adaptive "
-                            "schedule will not override it",
-                            delta,
-                        )
-                    delta *= _param_scale
-
-                # Adaptive-only: the CV history is normally collected only for
-                # the `lr == 0` schedule, but stagnation detection needs it for
-                # ANY lr once --adaptive is on.
-                elif _adaptive_cfg is not None:
-                    _cv_history.append(eval_cv)
-                    _max_history_len = max(_max_history_len, len(_cv_history))
-                    if len(_cv_history) > _max_history_len:
-                        _cv_history.pop(0)
-
-                log = {
-                    "J": J,
-                    "gate": "applied",
-                    _score_column: quality,
-                    "cv": eval_cv,
-                    "ee": eval_ee,
-                    "ar": eval_ar,
-                    "pbr": eval_pbr,
-                    "side": target_side,
-                    "_diff": diff,
-                    "lr": optimizer.lr,
-                    "delta": delta,
-                    "_epoch": epoch,
-                    "_c": _record_vec(eval_c),
-                    "_img": eval_img,
-                    "exp_t": get_camera_exposure_ms(cam),
-                    "max_brt": max_brightness,
-                    "mean_b": (pos_mean + neg_mean) / 2,
-                    "target_mean_b": target_mean_brightness,
-                    "_grad": _record_vec(gradient),
-                }
-                recorder.append(log)
-
-                if display_ctx is not None:
-                    try:
-                        display_ctx.update(
-                            img=eval_img,
-                            phase=_params_to_gray(eval_c),
-                            quality=quality,
-                            cv=eval_cv,
-                            ee=eval_ee,
-                            epoch=epoch,
-                            total_epochs=epochs,
-                        )
-                    except Exception:
-                        pass
-
-                bar.set_postfix({k: v for k, v in log.items() if k[0] != "_"})
-                bar.update(1)
-
-                # Re-display the ACCEPTED state. Without this the last write of
-                # every epoch is `_neg_c` (the rejected -delta perturbation), so
-                # the panel sits on a state 2*delta away in all 576 dimensions
-                # while the loop believes it is at `_params`. That desync is a
-                # plausible contributor to the 0-order collapse seen on hardware
-                # (peak 225 -> 17). It also makes the next epoch's baseline
-                # ambiguous, which matters once the energy guard is armed.
-                slm.display_data(_params_to_gray(_params))
-                time.sleep(SLM_RESPONSE_TIME_S)
-
-        # Reset SLM to flat phase on exit
-        if SLM_RESET_ON_EXIT:
-            slm.set_grayscale(0)
-
-        logger.info(
-            f"Optimization complete. Best quality={best_quality:.4f} "
-            f"(CV={best_cv:.4f}, EE={best_ee:.4f}, AR={best_ar:.4f}) "
-            f"@ epoch {last_best_epoch}"
-        )
-        if _guard_enabled:
-            logger.info(
-                "Energy guard: {} of {} epochs skipped", _n_energy_gated, epochs
-            )
-
-        display_stack.close()
-
-        return recorder
+            _head = np.mod(_head + np.pi, 2.0 * np.pi) - np.pi
+        return np.concatenate([_head, np.array([_rot], dtype=p.dtype)])
+    if param_clip is not None:
+        return np.clip(p, *param_clip)
+    return np.mod(p + np.pi, 2.0 * np.pi) - np.pi

@@ -22,6 +22,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import csv
 import json
 import pickle
@@ -31,10 +32,10 @@ from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")  # noqa: E402  (must precede pyplot import)
+matplotlib.use("Agg")  # (must precede pyplot import)
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -315,7 +316,7 @@ def build_markdown(
     lines.append("## 1. 光学模型与适用范围")
     lines.append("")
     lines.append(
-        "SLM 位于 2f 光路前焦面, CCD 位于后焦面, 因此 CCD 图像 = SLM 瞳孔场的 2D FFT"
+        "SLM 位于 2f 光路前焦面, CCD 位于后焦面, 因此 CCD 图像 = SLM 瞳面场的 2D FFT"
         "(夫琅禾费远场), 0 级光斑位于帧中心。"
     )
     lines.append("")
@@ -392,7 +393,7 @@ def build_markdown(
     lines.append("")
     if runs:
         lines.append(
-            "1. **SLM 家族 3 个 runner 均可在纯仿真下端到端跑通**, 调试产物与硬件运行"
+            "1. **SLM 家族 3 个 runner 均可在纯仿真下端到端在线实现**, 调试产物与硬件运行"
             "同格式, 因此离线报告可在断电状态下重生成。"
         )
         lines.append(
@@ -425,10 +426,10 @@ def main() -> int:
     for runner in ("slm-pib", "slm-gsnet", "spgd-square"):
         loaded = load_runner(runner)
         if loaded is None:
-            print(f"  [skip] {runner}: no artefacts")
+            logger.info(f"  [skip] {runner}: no artefacts")
             continue
         runs[runner] = loaded
-        print(f"  [ok]   {runner}: {len(loaded[0])} epochs")
+        logger.info(f"  [ok]   {runner}: {len(loaded[0])} epochs")
 
     manifest = None
     mpath = Path(args.manifest)
@@ -449,10 +450,10 @@ def main() -> int:
 
     missing = [f.name for f in figures if not f.is_file()]
     if missing:
-        print(f"ERROR: figures missing: {missing}", file=sys.stderr)
+        logger.info(f"ERROR: figures missing: {missing}")
         return 1
-    print(f"report -> {out_md}")
-    print(f"figures -> {len(figures)} written to {fig_dir}")
+    logger.info(f"report -> {out_md}")
+    logger.info(f"figures -> {len(figures)} written to {fig_dir}")
     return 0
 
 

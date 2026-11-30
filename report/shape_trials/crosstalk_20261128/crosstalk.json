@@ -1,0 +1,388 @@
+{
+  "schema_version": 1,
+  "generated_utc": "2026-11-28T07:34:28.270939+00:00",
+  "issue": "#238",
+  "criterion": "docs/dev/issue_validity_verdict_20261127.md §6.3：耦合 <=1% 峰值 -> 3×3/5×5 串扰核可省",
+  "environment": {
+    "mode": "offline",
+    "hardware_opened": false,
+    "AO_CPU_THREADS": "4",
+    "fft_backend": "numpy (pib._scipy_fft=None; scipy.fft workers=-1 hangs here)"
+  },
+  "inputs": {
+    "meta": {
+      "path": "data/debug/issue238_crosstalk_20261128/stage_x_crosstalk/crosstalk_meta.json",
+      "sha256": "025e19c14e543f075b5a845db5ebd47fdb148696fb19450e427ebad04888fd05"
+    },
+    "dark": {
+      "path": "data/debug/unified_missing_20261127_dark_window/stage_b_dark_signal/raw/00_dark.npy",
+      "sha256": "bec79ba53bc986aed8f5debcc3341809b8d0a6cc750b8e14bcda1627d9ab1864"
+    },
+    "geometry": {
+      "path": "data/debug/unified_missing_20261127_analysis/analysis_20261127.json",
+      "sha256": "a3e9a97300ea3b9d5f85ed6463b2b4c6570a76e1688988b96fed5d5eb5dd771e"
+    },
+    "capture_script": {
+      "path": "scripts/slm/capture_issue247_238_probes_20261128.py",
+      "sha256": "566662a5bd01168ee3d2983c7664bba9b83b3b15eb9e2dbd2257bc1f9434b1cb"
+    },
+    "gate_script": {
+      "path": "scripts/slm/capture_missing_data_unified_20261127.py",
+      "sha256": "f08a7a8b05eb37d5fef823587045b394d34caa0b2ddca4fa1d267f41260104b6"
+    },
+    "twin_params": {
+      "path": "report/shape_trials/sim_vs_hw/artifacts/sim_twin_params_20261023.json",
+      "sha256": "b79bf0497e3bdc7226866f071783d49e35c33f49cc86f4baf44c0ede26a91b04"
+    },
+    "frames": {
+      "flat": [
+        {
+          "path": "data/debug/issue238_crosstalk_20261128/stage_x_crosstalk/raw/00_flat.npy",
+          "sha256": "c40772918f5eabb68789b79e26bcf3a5ea1eb9e2358a789e273cea129400d721"
+        },
+        {
+          "path": "data/debug/issue238_crosstalk_20261128/stage_x_crosstalk/raw/01_flat.npy",
+          "sha256": "df1ce451a2f6f4b171170c7539c43bdf3bac9c4b4d506591ad6ea4e1a8f1557b"
+        }
+      ],
+      "single_pi": [
+        {
+          "path": "data/debug/issue238_crosstalk_20261128/stage_x_crosstalk/raw/00_single_pi.npy",
+          "sha256": "20e9396fb9ab9a9f75b8faf49aabd2bc9d80da775b967b87a60bfefaa0aa0e07"
+        },
+        {
+          "path": "data/debug/issue238_crosstalk_20261128/stage_x_crosstalk/raw/01_single_pi.npy",
+          "sha256": "1d0f1cbf7e271e63bda047084dd1de5e387c66a1446fadc254a67d0cbc6f5dbb"
+        }
+      ],
+      "block3_pi": [
+        {
+          "path": "data/debug/issue238_crosstalk_20261128/stage_x_crosstalk/raw/00_block3_pi.npy",
+          "sha256": "16a04fc50d53df58ca0ef3367dfee2597d6574d62d448027d691cd144843cf87"
+        },
+        {
+          "path": "data/debug/issue238_crosstalk_20261128/stage_x_crosstalk/raw/01_block3_pi.npy",
+          "sha256": "47f783bd233978965fe518b62523566ce08bd9f81725e3c2d6ccd056fb274ebd"
+        }
+      ]
+    }
+  },
+  "gate_recheck": {
+    "flat": [
+      {
+        "file": "00_flat.npy",
+        "recomputed": {
+          "raw_peak_counts": 2886,
+          "raw_peak_snr": 1936.462970457305,
+          "raw_median_counts": 15.0,
+          "raw_sigma_counts": 1.4826,
+          "signal_pixels": 5764,
+          "signal_weight_counts": 965286.0,
+          "saturated": false,
+          "has_signal": true
+        },
+        "matches_metadata": true
+      },
+      {
+        "file": "01_flat.npy",
+        "recomputed": {
+          "raw_peak_counts": 2907,
+          "raw_peak_snr": 1950.6272764063133,
+          "raw_median_counts": 15.0,
+          "raw_sigma_counts": 1.4826,
+          "signal_pixels": 5439,
+          "signal_weight_counts": 966494.0,
+          "saturated": false,
+          "has_signal": true
+        },
+        "matches_metadata": true
+      }
+    ],
+    "single_pi": [
+      {
+        "file": "00_single_pi.npy",
+        "recomputed": {
+          "raw_peak_counts": 2909,
+          "raw_peak_snr": 1951.9762579252665,
+          "raw_median_counts": 15.0,
+          "raw_sigma_counts": 1.4826,
+          "signal_pixels": 5295,
+          "signal_weight_counts": 966319.0,
+          "saturated": false,
+          "has_signal": true
+        },
+        "matches_metadata": true
+      },
+      {
+        "file": "01_single_pi.npy",
+        "recomputed": {
+          "raw_peak_counts": 2863,
+          "raw_peak_snr": 1920.949682989343,
+          "raw_median_counts": 15.0,
+          "raw_sigma_counts": 1.4826,
+          "signal_pixels": 5795,
+          "signal_weight_counts": 965862.0,
+          "saturated": false,
+          "has_signal": true
+        },
+        "matches_metadata": true
+      }
+    ],
+    "block3_pi": [
+      {
+        "file": "00_block3_pi.npy",
+        "recomputed": {
+          "raw_peak_counts": 2861,
+          "raw_peak_snr": 1919.60070147039,
+          "raw_median_counts": 15.0,
+          "raw_sigma_counts": 1.4826,
+          "signal_pixels": 5761,
+          "signal_weight_counts": 963531.0,
+          "saturated": false,
+          "has_signal": true
+        },
+        "matches_metadata": true
+      },
+      {
+        "file": "01_block3_pi.npy",
+        "recomputed": {
+          "raw_peak_counts": 2895,
+          "raw_peak_snr": 1942.5333872925942,
+          "raw_median_counts": 15.0,
+          "raw_sigma_counts": 1.4826,
+          "signal_pixels": 5263,
+          "signal_weight_counts": 962623.0,
+          "saturated": false,
+          "has_signal": true
+        },
+        "matches_metadata": true
+      }
+    ]
+  },
+  "gate_summary": {
+    "all_match_metadata": true,
+    "no_saturation": true,
+    "all_have_signal": true,
+    "gray_sha256_all_match": true,
+    "full_scale_counts": 4095,
+    "dark_median_counts": 15.0,
+    "dark_std_counts": 0.986441561692246,
+    "dark_peak_counts": 36
+  },
+  "gray_reconstruction": {
+    "flat": {
+      "gray_sha256_recomputed": "cb228af4065a8be95006792a8199172366d0b63a4d39ce365f9591246861db16",
+      "matches_metadata": true,
+      "shape": [
+        1200,
+        1920
+      ],
+      "n_modified_px": 0
+    },
+    "single_pi": {
+      "gray_sha256_recomputed": "bbe11f188e6e49d213a486c18a775a4d07abff0c84bae67e9b571be41b16c244",
+      "matches_metadata": true,
+      "shape": [
+        1200,
+        1920
+      ],
+      "n_modified_px": 9
+    },
+    "block3_pi": {
+      "gray_sha256_recomputed": "a5900636fc816b00d894ea4125fb150d78cc8b5bedfeb5c61eef285520a85598",
+      "matches_metadata": true,
+      "shape": [
+        1200,
+        1920
+      ],
+      "n_modified_px": 81
+    }
+  },
+  "model": {
+    "source_path": "src/ao_shaping/drivers/sim/slm_pib_sim.py",
+    "symbol": "SimPibSystem._compute_far_field_raw",
+    "params_source": "report/shape_trials/sim_vs_hw/artifacts/sim_twin_params_20261023.json",
+    "params": {
+      "beam_w0_px": 120.0,
+      "far_field_padding": [
+        4,
+        4
+      ],
+      "far_field_window": 620,
+      "slm_shape": [
+        1200,
+        1920
+      ],
+      "slm_pixel_um": 8.0,
+      "wavelength_nm": 1064.0,
+      "focal_length_m": 0.125,
+      "ccd_pixel_um": 2.2,
+      "two_pi_gray": 993,
+      "zero_order_eta": 0.0,
+      "panel_aberration": false,
+      "camera_defocus_m": 0.0,
+      "noise": false
+    },
+    "camera_px_per_model_px": [
+      1.5743371212121213,
+      0.9839607007575758
+    ],
+    "model_peak_intensity": {
+      "flat": 8186235286.634008,
+      "single_pi": 8185841314.398809,
+      "block3_pi": 8182689999.622148
+    },
+    "flat_calibration": {
+      "shift_row_px": -0.25,
+      "shift_col_px": 1.25,
+      "residual_rms_counts": 7.268919237980416,
+      "scale_counts_per_model_intensity": 3.1135219011812324e-07
+    },
+    "flat_residual_to_avg_noise_ratio": 7.666827945538426,
+    "flat_model_mismatch": true
+  },
+  "geometry_reference": {
+    "path": "data/debug/unified_missing_20261127_analysis/analysis_20261127.json",
+    "panel_to_ccd": "对照明区域使用 SimPibSystem 的 (行,列) 角标度；59 px CCD pitch 仅作为帧内方向的既有基准，未用它反推本探针耦合。"
+  },
+  "observables": {
+    "psf": {
+      "flat": {
+        "measured": {
+          "n_px": 2999,
+          "weight_sum": 924909.0,
+          "center_row": 487.91047822001946,
+          "center_col": 305.4301212335484,
+          "sigma_row": 10.11413055109922,
+          "sigma_col": 8.33730498617489
+        },
+        "ideal_model": {
+          "n_px": 1466,
+          "weight_sum": 797079.8319811786,
+          "center_row": 488.0376532078567,
+          "center_col": 306.23883876393296,
+          "sigma_row": 6.965801484898594,
+          "sigma_col": 6.9402876654580234
+        },
+        "sigma_row_delta_measured_px": 0.0,
+        "sigma_col_delta_measured_px": 0.0,
+        "sigma_row_delta_model_px": 0.0,
+        "sigma_col_delta_model_px": 0.0
+      },
+      "single_pi": {
+        "measured": {
+          "n_px": 2987,
+          "weight_sum": 925669.5,
+          "center_row": 487.89741370975275,
+          "center_col": 305.4352822470655,
+          "sigma_row": 10.102074368294518,
+          "sigma_col": 8.328855877066065
+        },
+        "ideal_model": {
+          "n_px": 1466,
+          "weight_sum": 797015.5304636232,
+          "center_row": 488.03765321722557,
+          "center_col": 306.2388399572278,
+          "sigma_row": 6.965665619642733,
+          "sigma_col": 6.940129674063756
+        },
+        "sigma_row_delta_measured_px": -0.012056182804702331,
+        "sigma_col_delta_measured_px": -0.008449109108825681,
+        "sigma_row_delta_model_px": -0.00013586525586095632,
+        "sigma_col_delta_model_px": -0.00015799139426775355
+      },
+      "block3_pi": {
+        "measured": {
+          "n_px": 2984,
+          "weight_sum": 923051.5,
+          "center_row": 487.8505522172923,
+          "center_col": 305.4866629868431,
+          "sigma_row": 10.091575346913361,
+          "sigma_col": 8.323911072126409
+        },
+        "ideal_model": {
+          "n_px": 1466,
+          "weight_sum": 796501.2925134008,
+          "center_row": 488.0376532920802,
+          "center_col": 306.2388494972087,
+          "sigma_row": 6.964578765261705,
+          "sigma_col": 6.938865701569254
+        },
+        "sigma_row_delta_measured_px": -0.02255520418585988,
+        "sigma_col_delta_measured_px": -0.013393914048482003,
+        "sigma_row_delta_model_px": -0.0012227196368890247,
+        "sigma_col_delta_model_px": -0.001421963888769362
+      }
+    },
+    "energy_ratio": {
+      "single_pi": {
+        "measured_probe_over_flat": 1.000833054927566,
+        "ideal_probe_over_flat": 0.999912768370759,
+        "measured_block_over_single": null
+      },
+      "block3_pi": {
+        "measured_probe_over_flat": 0.9980857576258854,
+        "ideal_probe_over_flat": 0.9992153213109994,
+        "measured_block_over_single": 0.9972549894428903,
+        "ideal_block_over_single": 0.9993024920954895
+      }
+    },
+    "delta_intensity": {
+      "single_pi": {
+        "measured_delta_l1_counts": 487920.5,
+        "ideal_delta_l1_counts": 72.17139537851371,
+        "measured_delta_peak_abs_counts": 80.0,
+        "ideal_delta_peak_abs_counts": 0.12194630121837477,
+        "measured_ideal_correlation": -0.02331506928565738,
+        "best_fit_amplitude_alpha": -11.41823753497042,
+        "alpha_sigma_noise_only": 0.4652274364884363,
+        "alpha_significant_3sigma": true
+      },
+      "block3_pi": {
+        "measured_delta_l1_counts": 490922.0,
+        "ideal_delta_l1_counts": 698.8140334283017,
+        "measured_delta_peak_abs_counts": 90.0,
+        "ideal_delta_peak_abs_counts": 1.0973727805596512,
+        "measured_ideal_correlation": 0.03584812765296088,
+        "best_fit_amplitude_alpha": 2.090010412602524,
+        "alpha_sigma_noise_only": 0.051703778109783285,
+        "alpha_significant_3sigma": true
+      }
+    },
+    "noise": {
+      "definition": "single_pi 中心 π 凸起的 4 邻域各加 0.01× 凸起灰度；同一理想前向",
+      "coupled_minus_ideal_peak_abs_counts": 0.00011227783140466104,
+      "coupled_minus_ideal_l1_counts": 0.075282725448272,
+      "coupled_minus_ideal_rms_counts": 2.5913833845210868e-06,
+      "noise_sigma_single_frame_counts": 1.8961999120406594,
+      "noise_sigma_two_frame_average_counts": 0.9480999560203297
+    }
+  },
+  "sensitivity_1pct_neighbor_coupling": {
+    "definition": "single_pi 中心 π 凸起的 4 邻域各加 0.01× 凸起灰度；同一理想前向",
+    "coupled_minus_ideal_peak_abs_counts": 0.00011227783140466104,
+    "coupled_minus_ideal_l1_counts": 0.075282725448272,
+    "coupled_minus_ideal_rms_counts": 2.5913833845210868e-06,
+    "noise_sigma_single_frame_counts": 1.8961999120406594,
+    "noise_sigma_two_frame_average_counts": 0.9480999560203297
+  },
+  "verdict": "not_assessable",
+  "verdict_basis": {
+    "flat_model_mismatch": true,
+    "ideal_delta_below_or_near_noise": false,
+    "delta_alpha_not_significant": false,
+    "delta_correlation_near_zero": true
+  },
+  "gaps": [
+    "flat 帧理想前向残差 7.27 counts RMS，是两帧平均噪声 0.95 counts 的 7.7×；仅放开全局标度与 0 级位置无法解释平场 PSF：实测 σ=(10.11, 8.34) px，理想 σ=(6.97, 6.94) px。",
+    "实测与理想差分的空间相关性仅 single_pi=-0.023, block3_pi=+0.036；α 拟合不具耦合含义，不能换算成相邻像元耦合百分比。",
+    "9 个探针中心中只有 (600,960) 落在 beam_w0=120 px 的高斯照明内；其余 8 个距中心 >=300 px，幅度 exp(-r²/(2w0²)) <= 3.7e-6，不足以标定 3×3/5×5 串扰核的空间范围。",
+    "本窗口缺少与本曝光同批的面板相差 / 零级分量 / 离焦标定（sim_twin_params_20261023.json 属于另一会话）；不得把该参数当本窗口实测值。",
+    "每探针仅 2 帧；重复帧差分 L1 与探针差分同量级，统计样本不足以分离漂移。"
+  ],
+  "notes": [
+    "本报告不是算法收益评估；不修改、不替代、不改判任何冻结判据。",
+    "未占用 SLM / CCD / 激光；输入全部为既有只读归档。",
+    "scripts/_common/provenance.py::REPORTS 已登记本报告；溯源块与 report/README.md 由 sync_report_provenance.py 统一生成。"
+  ]
+}

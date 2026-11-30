@@ -1,10 +1,10 @@
 """FourierGSNet 仿真环境 (SimSLM / SimCCD / SimFourierGSNetEnv)。
 
-真实 2f 傅里叶台架 (SLM 前焦面 → f=125mm 透镜 → CCD 后焦面) 的数字孪生:
+真实 2f 傅里叶实验系统 (SLM 前焦面 → f=125mm 透镜 → CCD 后焦面) 的数字孪生:
 SLM 面板按 Santec SLM200 的 1920×1200 建, CCD 远场即 SLM 场的夫琅禾费衍射图样,
 按 CCD 像元格采样。
 
-物理模型
+物理预测模型
 ---------
 * 夫琅禾费传播采用归一化 FFT 约定 (0 级落在画面正中)::
 
@@ -43,7 +43,7 @@ SLM 面板按 Santec SLM200 的 1920×1200 建, CCD 远场即 SLM 场的夫琅�
 本模块是 **纯仿真层**, 不 import 任何硬件驱动, 因此可被离线训练/评估直接消费:
 
 * 上游物理口径唯一: FFT 约定与 K 定律同时被
-  ``algorithm/signal_processing/zernike_coefficient_optimizer.py`` 的正向模型采用,
+  ``algorithm/signal_processing/zernike_coefficient_optimizer.py`` 的物理预测模型采用,
   两边逐位可比 —— 这是 model-in-the-loop 拟合结果可直接与注入真值比较的前提。
 * 下游主要消费者:
   - ``optimizer/wfless/model_in_loop_shaping.py`` — 仅仿真, 用 ``BeamParams(native=True)``
@@ -52,7 +52,7 @@ SLM 面板按 Santec SLM200 的 1920×1200 建, CCD 远场即 SLM 场的夫琅�
     ``fouriergsnet_optimize.py`` 已于 f19dced 从仓库根删除, 脚本目前不可运行);
   - 物理回归测试 ``tests/ao_shaping/drivers/sim/test_sim_fouriergsnet.py`` 与湍流测试
     ``test_sim_fouriergsnet_turbulence.py``。
-* 与 ``drivers/sim/slm_pib_sim.py`` 的区别: 后者是 SLM-PIB 族的台架孪生并注册为
+* 与 ``drivers/sim/slm_pib_sim.py`` 的区别: 后者是 SLM-PIB 族的实验系统孪生并注册为
   ``--cam-type sim`` 的相机, 本模块**不注册**任何设备类型, 只能被显式构造。
 """
 from __future__ import annotations
@@ -64,16 +64,26 @@ import numpy as np
 from loguru import logger
 from scipy import ndimage
 
+from ao_shaping.utils.slm.bench_constants import (
+    LASER_WAVELENGTH_M,
+    SLM_PANEL_H,
+    SLM_PANEL_W,
+    SLM_PITCH_M,
+)
 from ao_shaping.utils.wavefront.zernike_calc import ZernikeGenerator
 
 # 硬件契约字面量 (对齐真实 Santec SLM200 驱动)。
 MEMORY_MODE_INTERNAL = 0
-PANEL_RES = (1920, 1200)  # (宽, 高) — 驱动约定
-PANEL_H, PANEL_W = 1920, 1200  # 标定器约定 (h, w)
+PANEL_RES = (SLM_PANEL_W, SLM_PANEL_H)  # (宽, 高) — 驱动约定
+# 标定器约定的 (h, w) 与驱动约定的 PANEL_RES (宽, 高) **互为转置**: 本环境
+# 自初始提交 (b5ecc3c3) 起即以 1920 行 x 1200 列的朝向渲染, display_phase 的
+# 形状校验与全部 sim 测试都钉住该朝向 —— 勿"顺手"改回 (SLM_PANEL_H,
+# SLM_PANEL_W); 换 bench 时两者一起翻转, 转置关系不变。
+PANEL_H, PANEL_W = SLM_PANEL_W, SLM_PANEL_H  # 标定器约定 (h, w)
 
-# 2f 傅里叶台架的默认光学参数。
-LAMBDA = 1064e-9
-D_SLM = 8e-6
+# 2f 傅里叶实验系统的默认光学参数。
+LAMBDA = LASER_WAVELENGTH_M
+D_SLM = SLM_PITCH_M
 D_CCD = 2.2e-6
 F_LENS = 0.125
 D_EFF = 7.8e-6
@@ -118,7 +128,7 @@ class SimSLM:
     """
 
     MEMORY_MODE_INTERNAL = 0
-    Panel_Res = (1920, 1200)
+    Panel_Res = (SLM_PANEL_W, SLM_PANEL_H)
     _max_gray = 255  # 工厂 LUT: 2π 对应灰度 255 (SLMLUTCalibrator.factory_2pi)
 
     def __init__(
@@ -239,7 +249,7 @@ class SimCCD:
 
 
 class SimFourierGSNetEnv:
-    """2f 傅里叶台架 (SLM → 透镜 → CCD) 的数字孪生。"""
+    """2f 傅里叶实验系统 (SLM → 透镜 → CCD) 的数字孪生。"""
 
     def __init__(
         self,

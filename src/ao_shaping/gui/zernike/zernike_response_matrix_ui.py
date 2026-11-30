@@ -1,4 +1,4 @@
-﻿"""
+"""
 Zernike Response Matrix Calibration UI (Streamlit)
 
 Features:
@@ -13,7 +13,9 @@ Usage:
 from __future__ import annotations
 
 import json
+import queue
 import sys
+import threading
 import time
 import types
 from datetime import datetime
@@ -24,6 +26,7 @@ import streamlit as st
 from loguru import logger
 
 # Import drivers
+from ao_shaping.drivers.slm.santec import describe_santec_error
 from ao_shaping.drivers.slm.zernike_slm import ZernikeSLM
 from ao_shaping.drivers.wfs import ThorlabWFS
 from ao_shaping.optimizer.wf.zernike_response_matrix import (
@@ -35,7 +38,9 @@ from ao_shaping.optimizer.wf.zernike_response_matrix import (
     calibrate_zernike_response_matrix,
     load_zernike_response_matrix,
     save_zernike_response_matrix,
+    slm_mode_slot,
 )
+from ao_shaping.utils.io import paths
 from ao_shaping.utils.io.file import ROOT_DIR as PROJECT_ROOT
 from ao_shaping.utils.wavefront.matrix_utils import calc_n_zernike_terms
 
@@ -94,7 +99,7 @@ def _initialize_state() -> None:
         st.session_state.zrm_verbose = True
 
     if "zrm_storage_dir" not in st.session_state:
-        st.session_state.zrm_storage_dir = str(PROJECT_ROOT / "data" / "zernike_calibration")
+        st.session_state.zrm_storage_dir = str(paths.data_subdir("zernike_calibration"))
 
     if "zrm_slm_wavelength" not in st.session_state:
         st.session_state.zrm_slm_wavelength = 1064
@@ -174,7 +179,7 @@ def _initialize_state() -> None:
     # Progress tracking
     if "zrm_progress_file" not in st.session_state:
         # Create a unique progress file path in the storage directory
-        progress_dir = Path(st.session_state.get("zrm_storage_dir", str(PROJECT_ROOT / "data" / "zernike_calibration")))
+        progress_dir = Path(st.session_state.get("zrm_storage_dir", str(paths.data_subdir("zernike_calibration"))))
         progress_dir.mkdir(parents=True, exist_ok=True)
         st.session_state.zrm_progress_file = str(progress_dir / f"progress_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json")
 
@@ -219,7 +224,7 @@ def set_slm_shift() -> None:
         shift_y = st.session_state.zrm_shift_y
         slm.set_shift(shift_x, shift_y)
         st.success(f"SLM shift set to ({shift_x}, {shift_y})")
-    except Exception as e:
+    except Exception as e:  # policy: the shift reaches the device, so a rejected shift must be reported or the operator believes the pattern moved
         st.error(f"设置shift失败: {e}")
         logger.exception(f"Failed to set SLM shift: {e}")
 
@@ -254,8 +259,9 @@ def connect_slm() -> bool:
         st.success(f"SLM {slm_number} connected (wavelength={slm.wavelength}nm, resolution={st.session_state.zrm_slm_width}×{st.session_state.zrm_slm_height})")
         return True
 
-    except Exception as e:
-        st.error(f"SLM connection failed: {e}")
+    except Exception as e:  # policy: open failure is the expected not-connected path: the vendor's own diagnosis is shown and the caller is told the connect did not happen
+        # 原始错误码 (如 -10003) 对操作员没有指导意义, 换成可执行的中文提示。
+        st.error(f"SLM 连接失败。\n\n{describe_santec_error(e)}")
         logger.exception(f"ZernikeSLM connection failed: {e}")
         return False
 
@@ -268,7 +274,7 @@ def disconnect_slm() -> None:
         st.session_state.zrm_slm = None
         st.session_state.zrm_slm_connected = False
         st.success("SLM disconnected")
-    except Exception as e:
+    except Exception as e:  # policy: the session handle is cleared inside this try, so a failure must surface as an error rather than leave the panel claiming a free device
         st.error(f"SLM disconnect failed: {e}")
         logger.exception(f"ZernikeSLM disconnect failed: {e}")
 
@@ -280,7 +286,7 @@ def connect_wfs() -> bool:
         if st.session_state.zrm_wfs is not None:
             try:
                 st.session_state.zrm_wfs.close()
-            except Exception as e:
+            except Exception as e:  # policy: closing a leftover handle is housekeeping before the fresh open; failing it must not block the new connection
                 logger.warning(f"Previous WFS close warning: {e}")
             st.session_state.zrm_wfs = None
             st.session_state.zrm_wfs_connected = False
@@ -316,7 +322,7 @@ def connect_wfs() -> bool:
         mode_str = "自动曝光" if st.session_state.zrm_wfs_auto_exposure else f"手动曝光 {exp_time:.3f}ms"
         st.success(f"WFS connected ({mode_str})")
         return True
-    except Exception as e:
+    except Exception as e:  # policy: the vendor SDK can refuse the open (no MLA found, controller busy); the message is the vendor's and the caller is told it failed
         logger.exception(f"fail to connect wfs: {e}")
         st.error(f"fail to connect wfs: {e}")
         return False
@@ -329,18 +335,18 @@ def disconnect_wfs() -> None:
             if st.session_state.zrm_wfs_use_user_ref and st.session_state.zrm_wfs is not None:
                 try:
                     st.session_state.zrm_wfs.save_config()
-                except Exception as e:
+                except Exception as e:  # policy: persisting the configuration on the way out is best-effort: the disconnect must still proceed when the write fails
                     logger.warning(f"Failed to save WFS config on disconnect: {e}")
             
             try:
                 st.session_state.zrm_wfs.close()
-            except Exception as e:
+            except Exception as e:  # policy: close is best-effort and the finally block still clears the session, so a dead handle cannot stay in the panel
                 logger.warning(f"WFS close warning: {e}")
             finally:
                 st.session_state.zrm_wfs = None
                 st.session_state.zrm_wfs_connected = False
         st.success("WFS disconnected")
-    except Exception as e:
+    except Exception as e:  # policy: the success banner shares this try with the session update, so a failure must be an error, not a silent half-disconnect
         st.error(f"WFS disconnect failed: {e}")
         logger.exception(f"Failed to disconnect WFS: {e}")
 
@@ -398,18 +404,15 @@ def _send_current_zernike_phase_interactive(coeff: float = 1.0) -> None:
     # Get coefficient from session state
     coeff = st.session_state.zrm_interactive_current_coeff if "zrm_interactive_current_coeff" in st.session_state else 1.0
 
-    # Noll offset: same logic as calibrate_zernike_response_matrix
-    if excluded_piston and excluded_tip_tilt:
-        noll_offset = 3
-    elif excluded_piston:
-        noll_offset = 1
-    else:
-        noll_offset = 0
+    # 系数数组是 0 基 Noll: 下标 = mode_idx + 被排除的模式个数 (唯一实现: slm_mode_slot)
+    slot = slm_mode_slot(
+        mode_idx, excluded_piston=excluded_piston, excluded_tip_tilt=excluded_tip_tilt
+    )
 
     full_terms = calc_n_zernike_terms(DEFAULT_N_MAX)
     coeffs = np.zeros(full_terms, dtype=np.float64)
-    coeffs[mode_idx + noll_offset] = coeff * magnitude
-    noll_index = mode_idx + noll_offset + 1  # 1-based Noll for logging
+    coeffs[slot] = coeff * magnitude
+    noll_index = slot + 1  # 1-based Noll for logging
 
     st.session_state.zrm_interactive_call_seq += 1
     seq = st.session_state.zrm_interactive_call_seq
@@ -418,7 +421,7 @@ def _send_current_zernike_phase_interactive(coeff: float = 1.0) -> None:
         logger.debug(
             f"[INT#{seq:04d}] SLM.send_zernike — "
             f"mode_idx={mode_idx}, noll=Z{noll_index}, coeff={coeff:+.4f}, "
-            f"magnitude={magnitude:.4f}λ, coeffs[active]={coeffs[mode_idx + noll_offset]:.4f}"
+            f"magnitude={magnitude:.4f}λ, coeffs[active]={coeffs[slot]:.4f}"
         )
         slm.send_zernike(coeffs)
         st.session_state.zrm_interactive_phase_sent = True
@@ -441,7 +444,7 @@ def _send_current_zernike_phase_interactive(coeff: float = 1.0) -> None:
         st.session_state.zrm_interactive_last_dev_x = dev_x
         st.session_state.zrm_interactive_last_dev_y = dev_y
         st.session_state.zrm_interactive_last_zernike = zernike
-    except Exception as e:
+    except Exception as e:  # policy: the phase goes to the panel; on failure the sent flag is not set, so the interactive flow cannot claim a phase it never wrote
         st.error(f"发送相位失败: {e}")
         logger.exception(f"[INT#{seq:04d}] Failed to send Zernike phase: {e}")
 
@@ -494,7 +497,7 @@ def _capture_wfs_data_interactive() -> None:
         st.session_state.zrm_interactive_last_dev_y = dev_y
         st.session_state.zrm_interactive_last_zernike = zernike
 
-    except Exception as e:
+    except Exception as e:  # policy: a failed WFS read ends this step: the coefficient it would have produced does not exist, so the step is the only thing to report
         st.error(f"WFS采集失败: {e}")
         logger.exception(f"WFS capture failed: {e}")
 
@@ -535,7 +538,7 @@ def _set_slm_flat_interactive() -> None:
             st.session_state.zrm_interactive_last_dev_x = dev_x
             st.session_state.zrm_interactive_last_dev_y = dev_y
             st.session_state.zrm_interactive_last_zernike = zernike
-    except Exception as e:
+    except Exception as e:  # policy: the flat phase is the baseline every later coefficient is referenced to; if it cannot be applied the flow must be told
         st.error(f"设置平相位失败: {e}")
         logger.exception(f"[INT#{seq:04d}] Failed to set SLM flat: {e}")
 
@@ -632,10 +635,12 @@ def _display_calibration_result_summary(result) -> None:
 # ── Progress callback ────────────────────────────────────────────────────────
 
 
-def _progress_callback(progress_data: dict) -> None:
+def _progress_callback(progress_file: str | None, progress_data: dict) -> None:
     """Write progress data to JSON file for UI polling.
 
     Args:
+        progress_file: Progress JSON path handed in by the calling thread; this
+            callback runs off the main thread and must not touch st.session_state.
         progress_data: Dictionary containing progress information with keys like:
             - current_mode: Current Zernike mode being calibrated
             - total_modes: Total number of modes to calibrate
@@ -644,11 +649,10 @@ def _progress_callback(progress_data: dict) -> None:
             - timestamp: ISO format timestamp
     """
     try:
-        progress_file = st.session_state.get("zrm_progress_file")
         if progress_file:
             with open(progress_file, "w") as f:
                 json.dump(progress_data, f)
-    except Exception as e:
+    except Exception as e:  # policy: progress is a side channel: a failed write is logged and the calibration itself must keep running
         logger.warning(f"Failed to write progress file: {e}")
 
 
@@ -666,11 +670,17 @@ def _run_calibration_thread(
     compute_inverses,
     verbose,
     save_path,
+    progress_file: str | None,
+    stop_event: threading.Event,
+    out_q: queue.Queue,
 ) -> None:
     """Run calibration in a background thread and update progress.
 
     This function runs the calibration in a separate thread, writing progress
-    updates to a JSON file that the UI can poll.
+    updates to a JSON file that the UI can poll. It never touches
+    st.session_state: the result travels back on ``out_q`` as a
+    ``("result", obj)`` tuple and ``stop_event`` is self-set in the ``finally``
+    so the main thread can reconcile the terminal state.
     """
     try:
         total_modes = calc_n_zernike_terms(n_max) - (1 if excluded_piston else 0) - (2 if excluded_tip_tilt else 0)
@@ -679,7 +689,7 @@ def _run_calibration_thread(
         def callback(mode_index: int, total_modes: int, mean_resp: np.ndarray, var_resp: np.ndarray) -> None:
             # Calculate progress percentage
             percent = ((mode_index + 1) / total_modes) * 100.0
-            _progress_callback({
+            _progress_callback(progress_file, {
                 "current_mode": mode_index,
                 "total_modes": total_modes,
                 "percent": percent,
@@ -710,7 +720,7 @@ def _run_calibration_thread(
         save_zernike_response_matrix(result, str(save_path))
 
         # Write completion status
-        _progress_callback({
+        _progress_callback(progress_file, {
             "current_mode": total_modes,
             "total_modes": total_modes,
             "percent": 100.0,
@@ -720,19 +730,19 @@ def _run_calibration_thread(
             "result_path": str(save_path),
         })
 
-        # Store result in session state (will be picked up on next rerun)
-        st.session_state.zrm_calibration_result = result
+        # Hand the result to the main thread via the queue (picked up on next rerun)
+        out_q.put(("result", result))
 
-    except Exception as e:
+    except Exception as e:  # policy: this is the calibration worker, so an exception becomes a failed progress message instead of a silently dead thread
         logger.exception(f"Calibration thread error: {e}")
-        _progress_callback({
+        _progress_callback(progress_file, {
             "percent": -1,
             "message": f"Calibration failed: {e}",
             "timestamp": datetime.now().isoformat(),
             "status": "error",
         })
     finally:
-        st.session_state.zrm_calibration_running = False
+        stop_event.set()
 
 
 @st.fragment(run_every=0.5)
@@ -747,6 +757,20 @@ def _render_calibration_polling() -> None:
     progress_bar = st.empty()
     status_text = st.empty()
     status_text.warning("校准进行中...")
+
+    # Drain the worker queue: only this main-thread fragment writes session_state.
+    out_q = st.session_state.get("zrm_calib_queue")
+    if out_q is not None:
+        while True:
+            try:
+                kind, payload = out_q.get_nowait()
+            except queue.Empty:
+                break
+            if kind == "result":
+                st.session_state.zrm_calibration_result = payload
+    stop_event = st.session_state.get("zrm_calib_stop_event")
+    if stop_event is not None and stop_event.is_set():
+        st.session_state.zrm_calibration_running = False
 
     # Read progress from JSON file
     progress_file = st.session_state.get("zrm_progress_file")
@@ -792,10 +816,10 @@ def _render_calibration_polling() -> None:
 
                         plot_response_matrix(result, save_path.parent)
                         st.success("可视化图表已生成")
-                    except Exception as e:
+                    except Exception as e:  # policy: plotting is a convenience over an already saved result; failing it must not invalidate a calibration that succeeded
                         logger.warning(f"可视化生成失败: {e}")
 
-                except Exception as e:
+                except Exception as e:  # policy: the saved result is the only record of the run, so a load failure is reported instead of showing an empty matrix
                     st.error(f"加载结果失败: {e}")
                     logger.exception(f"Failed to load calibration result: {e}")
 
@@ -805,7 +829,7 @@ def _render_calibration_polling() -> None:
                 try:
                     if Path(progress_file).exists():
                         Path(progress_file).unlink()
-                except Exception:
+                except Exception:  # policy: cleaning up the progress file is best-effort once the result is loaded; a leftover file is harmless and must not fail the run
                     pass
 
                 # 完成检测: 触发一次全应用 rerun, 重新启用「开始校准」按钮
@@ -826,7 +850,7 @@ def _render_calibration_polling() -> None:
         except json.JSONDecodeError:
             # File might be partially written, retry on next poll
             pass
-        except Exception as e:
+        except Exception as e:  # policy: the progress file is polled while the worker writes it, so a partial read is expected and the next poll picks up the finished file
             logger.warning(f"Failed to read progress file: {e}")
 
 
@@ -1003,7 +1027,7 @@ def render_sidebar() -> None:
         )
 
         st.session_state.zrm_wfs_pupil_diameter = st.number_input(
-            "瞳孔直径 (mm)",
+            "瞳面直径 (mm)",
             min_value=0.5,
             max_value=10.0,
             value=st.session_state.zrm_wfs_pupil_diameter,
@@ -1013,9 +1037,9 @@ def render_sidebar() -> None:
 
         col1, col2 = st.columns(2)
         with col1:
-            st.session_state.zrm_wfs_pupil_center_x = st.number_input("瞳孔中心 X", value=st.session_state.zrm_wfs_pupil_center_x, step=0.1, format="%.1f")
+            st.session_state.zrm_wfs_pupil_center_x = st.number_input("瞳面中心 X", value=st.session_state.zrm_wfs_pupil_center_x, step=0.1, format="%.1f")
         with col2:
-            st.session_state.zrm_wfs_pupil_center_y = st.number_input("瞳孔中心 Y", value=st.session_state.zrm_wfs_pupil_center_y, step=0.1, format="%.1f")
+            st.session_state.zrm_wfs_pupil_center_y = st.number_input("瞳面中心 Y", value=st.session_state.zrm_wfs_pupil_center_y, step=0.1, format="%.1f")
 
         # Use user reference checkbox
         st.session_state.zrm_wfs_use_user_ref = st.checkbox(
@@ -1191,8 +1215,11 @@ def render_calibrate_mode() -> None:
         st.session_state.zrm_calibration_running = True
         st.session_state.zrm_calib_full_rerun_done = False
 
-        # Start calibration in background thread
-        import threading
+        # Start calibration in background thread (Event/Queue built on the main thread)
+        stop_event = threading.Event()
+        out_q: queue.Queue = queue.Queue()
+        st.session_state.zrm_calib_stop_event = stop_event
+        st.session_state.zrm_calib_queue = out_q
 
         calibration_thread = threading.Thread(
             target=_run_calibration_thread,
@@ -1210,6 +1237,9 @@ def render_calibrate_mode() -> None:
                 st.session_state.zrm_compute_inverses,
                 st.session_state.zrm_verbose,
                 save_path,
+                st.session_state.zrm_progress_file,
+                stop_event,
+                out_q,
             ),
             daemon=True,
         )
@@ -1412,6 +1442,7 @@ def render_load_view_mode() -> None:
                 result = load_zernike_response_matrix(str(file_path))
                 st.session_state.zrm_calibration_result = result
                 st.success(f"已加载: {selected_file}")
+            # policy: a saved matrix read from disk can be foreign or corrupt; returning without replacing the matrix already on screen keeps the view honest
             except Exception as e:
                 st.error(f"加载失败: {e}")
                 return
@@ -1544,6 +1575,7 @@ def render_load_view_mode() -> None:
 
         except ImportError:
             st.warning("matplotlib未安装，无法生成可视化")
+        # policy: rendering is the last step of the view, and an empty figure would read as an empty matrix, so the failure names the step
         except Exception as e:
             st.error(f"可视化生成失败: {e}")
 

@@ -17,6 +17,10 @@ from ao_shaping.drivers.sim.slm_shaping_bench import (
     forward_intensity,
 )
 from ao_shaping.utils.slm.phase_embed import pupil_side
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_IMAGE,
+    RECORD_PHASE,
+)
 
 
 MAX_GRAYSCALE = 1023
@@ -115,22 +119,35 @@ def generate_gif(
     geometry = _pupil_geometry(pkl_path, pupil_center)
     if geometry is None:
         logger.warning(
-            "缺少瞳孔几何, 跳过第三栏仿真 (pupil centre / beam radius unknown). "
+            "缺少瞳面几何, 跳过第三栏仿真 (pupil centre / beam radius unknown). "
             "来源需为: {}.json, 同目录 forward_diagnostic.json, "
             "或命令行第三参数 pupil_x,pupil_y。",
             pkl_path.stem,
         )
-    with open(pkl_path, "rb") as f:
-        data = pickle.load(f)
+    # Reconstruct a Recorder first (unified load path), then project its
+    # history into the epoch-keyed dict this renderer expects.
+    from ao_shaping.utils.io.file import Recorder
+    from ao_shaping.utils.io.recorder_keys import RECORD_EPOCH
+
+    rec = Recorder.from_saved(pkl_path)
+    data = {}
+    for i, r in enumerate(rec.history):
+        if not isinstance(r, dict):
+            continue
+        epoch = r.get(RECORD_EPOCH, i)
+        data[epoch] = r
+    if not data:
+        logger.warning("no records restored from {}", pkl_path)
+        return pkl_path.with_suffix(".gif")
 
     keys = sorted(data.keys())
-    print("Keys:", keys)
+    logger.info(f"Keys: {keys}")
 
     frames = []
     for k in keys:
         entry = data[k]
-        img = entry.get("_img")
-        phase = entry.get("_phase")
+        img = entry.get(RECORD_IMAGE)
+        phase = entry.get(RECORD_PHASE)
 
         if img is None or phase is None:
             continue
@@ -198,13 +215,13 @@ def generate_gif(
 
     gif_path = pkl_path.with_suffix(".gif")
     imageio.mimsave(gif_path, frames, fps=fps)
-    print("Saved GIF to", gif_path)
+    logger.info(f"Saved GIF to {gif_path}")
     return gif_path
 
 
 def main():
     if len(sys.argv) < 2:
-        print(
+        logger.info(
             "Usage: python generate_gif_from_pkl.py <pkl_path> [fps] [pupil_x,pupil_y]"
         )
         sys.exit(1)
@@ -216,10 +233,10 @@ def main():
             if pkls:
                 pkl_path = pkls[0]
             else:
-                print("No .pkl found in", pkl_path)
+                logger.info(f"No .pkl found in {pkl_path}")
                 sys.exit(1)
         else:
-            print("File not found:", pkl_path)
+            logger.info(f"File not found: {pkl_path}")
             sys.exit(1)
 
     fps = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0

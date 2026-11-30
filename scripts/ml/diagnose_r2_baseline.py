@@ -20,6 +20,7 @@ Usage
 from __future__ import annotations
 
 import json
+from loguru import logger
 import sys
 from pathlib import Path
 
@@ -33,27 +34,11 @@ import torch
 
 from ml.hwdataset import MaterialiserConfig, build_hw_index
 from ml.hwdataset.zernike_dataset import ZERNIKE_COEFF_SOURCES, ZernikeCoeffDataset
+from ml.zernike.eval_stats import folds_of, ridge
 from ml.zernike.metrics import batch_image_metrics
 
 FAMILY = "slm_zernike_shaping"
 K = 4
-
-
-def folds_of(records):
-    groups: dict[str, list[int]] = {}
-    for position, record in enumerate(records):
-        groups.setdefault(str(record.path), []).append(position)
-    keys = sorted(groups)
-    return [(k, [p for kk, ps in groups.items() if kk != k for p in ps], groups[k])
-            for k in keys]
-
-
-def ridge(x, z, alpha=1.0):
-    xm, zm = x.mean(0, keepdims=True), z.mean(0, keepdims=True)
-    xc, zc = x - xm, z - zm
-    g = xc @ xc.T
-    g.flat[:: g.shape[0] + 1] += alpha
-    return xc.T @ np.linalg.solve(g, zc), xm, zm
 
 
 def main() -> int:
@@ -73,7 +58,7 @@ def main() -> int:
         return np.stack(c), np.stack(im)
 
     rows = []
-    for i, (held, train_pos, val_pos) in enumerate(folds_of(records)):
+    for i, _, train_pos, val_pos in folds_of(records):
         x_tr, y_tr = stack(train_pos)
         x_va, y_va = stack(val_pos)
         centred = y_tr - y_tr.mean(0, keepdims=True)
@@ -103,19 +88,19 @@ def main() -> int:
             "skill_vs_const": 1.0 - float(m_ridge["mse"]) / float(m_const["mse"]),
         })
         r = rows[-1]
-        print("fold %2d  var=%.5f  mse_const=%.5f  mse_ridge=%.5f  "
+        logger.info("fold %2d  var=%.5f  mse_const=%.5f  mse_ridge=%.5f  "
               "r2_const=%+.4f  r2_ridge=%+.4f  skill=%+.4f"
               % (i, r["var_pooled"], r["mse_const"], r["mse_ridge"],
-                 r["r2_const"], r["r2_ridge"], r["skill_vs_const"]), flush=True)
+                 r["r2_const"], r["r2_ridge"], r["skill_vs_const"]))
 
-    print()
+    logger.info()
     for key in ("r2_const", "r2_ridge", "skill_vs_const"):
         vals = [r[key] for r in rows]
-        print("%-16s mean over %d folds: %+.4f  (min %+.4f, max %+.4f)"
+        logger.info("%-16s mean over %d folds: %+.4f  (min %+.4f, max %+.4f)"
               % (key, len(vals), np.mean(vals), np.min(vals), np.max(vals)))
     Path("logs/r2_baseline.json").write_text(json.dumps(
         {"k": K, "rows": rows}, indent=2), encoding="utf-8")
-    print("\nwrote logs/r2_baseline.json")
+    logger.info("\nwrote logs/r2_baseline.json")
     return 0
 
 

@@ -56,6 +56,8 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+
+from tests.ao_shaping.census_repin import yellow_or_red
 from click import Command
 from click.testing import CliRunner
 from loguru import logger
@@ -361,6 +363,7 @@ CASES: tuple[Case, ...] = (
             "--align-min-window", "96",
             "--exposure-ms", "2.4",
             "--settle-s", "0.5",
+            "--defocus-focal-mm", "1500.0",
         ),
     ),
     Case(
@@ -685,6 +688,7 @@ CASES: tuple[Case, ...] = (
             "--refine", "5",
             "--frames", "5",
             "--max-exposure-ms", "8.0",
+            "--debug-dir", "data/debug/_argv_binding_probe",
         ),
     ),
     Case(
@@ -750,7 +754,7 @@ def _discover_click_commands() -> set[tuple[str, str]]:
     """
     found: set[tuple[str, str]] = set()
     for path in _iter_probe_sources():
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
         module_id = _STEM_TO_ID.get(path.stem, path.stem)
         for node in tree.body:
             if not isinstance(node, ast.FunctionDef):
@@ -799,22 +803,57 @@ def _tested_names(test: ast.AST) -> set[str]:
     }
 
 
+def _device_opening_funcs(tree: ast.Module) -> set[str]:
+    """Module-level function names whose bodies (transitively) open a device.
+
+    A split entry function delegates the physical open to a helper
+    (``main`` → ``_zr_prepare_session``). The exemption honesty check must
+    follow those calls: otherwise a legitimate ``return`` branch that precedes
+    the open stops being recognised and a still-genuinely-exempt field gets
+    rejected. Transitive fixed-point, so helper→helper chains resolve too.
+    """
+    device_names = {n for _, n in _DEVICE_SOURCES} | _DEVICE_NAMES
+    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    opening: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for name, fn in funcs.items():
+            if name in opening:
+                continue
+            for call in ast.walk(fn):
+                if not isinstance(call, ast.Call):
+                    continue
+                if not isinstance(call.func, ast.Name):
+                    continue
+                if call.func.id in device_names or call.func.id in opening:
+                    opening.add(name)
+                    changed = True
+                    break
+    return opening
+
+
 def _diverges_before_device_open(module_name: str, attr: str, field: str) -> bool:
     """True if ``attr`` returns/raises on ``field`` before its first device open."""
     source = _source_file(module_name)
-    tree = ast.parse(source.read_text(encoding="utf-8"))
+    tree = ast.parse(source.read_text(encoding="utf-8-sig"))
     device_names = {n for _, n in _DEVICE_SOURCES} | _DEVICE_NAMES
+    opening = _device_opening_funcs(tree)
+
+    def opens_device(stmt: ast.AST) -> bool:
+        return any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and (call.func.id in device_names or call.func.id in opening)
+            for call in ast.walk(stmt)
+        )
+
     for node in tree.body:
         if not (isinstance(node, ast.FunctionDef) and node.name == attr):
             continue
         device_stmt: int | None = None
         for index, stmt in enumerate(node.body):
-            if any(
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Name)
-                and call.func.id in device_names
-                for call in ast.walk(stmt)
-            ):
+            if opens_device(stmt):
                 device_stmt = index
                 break
         for index, stmt in enumerate(node.body):
@@ -841,8 +880,18 @@ def _gates_device_open(module_name: str, attr: str, field: str) -> bool:
     run on without ever reaching the blocked device.
     """
     source = _source_file(module_name)
-    tree = ast.parse(source.read_text(encoding="utf-8"))
+    tree = ast.parse(source.read_text(encoding="utf-8-sig"))
     device_names = {n for _, n in _DEVICE_SOURCES} | _DEVICE_NAMES
+    opening = _device_opening_funcs(tree)
+
+    def opens_device(stmt: ast.AST) -> bool:
+        return any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and (call.func.id in device_names or call.func.id in opening)
+            for call in ast.walk(stmt)
+        )
+
     for node in tree.body:
         if not (isinstance(node, ast.FunctionDef) and node.name == attr):
             continue
@@ -852,14 +901,8 @@ def _gates_device_open(module_name: str, attr: str, field: str) -> bool:
             tested = _tested_names(stmt.test)
             if field not in tested:
                 continue
-            for inner in stmt.body:
-                if any(
-                    isinstance(call, ast.Call)
-                    and isinstance(call.func, ast.Name)
-                    and call.func.id in device_names
-                    for call in ast.walk(inner)
-                ):
-                    return True
+            if any(opens_device(inner) for inner in stmt.body):
+                return True
     return False
 
 
@@ -1124,7 +1167,7 @@ def _code_only(path: Path) -> str:
 
 def _module_docstring(path: Path) -> str:
     return (
-        ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")), clean=False)
+        ast.get_docstring(ast.parse(path.read_text(encoding="utf-8-sig")), clean=False)
         or ""
     )
 
@@ -1151,6 +1194,84 @@ def _construction_sites(pattern: re.Pattern[str]) -> dict[str, int]:
     return counts
 
 
+# #251 P0-B 同批: 钉死快照提为模块常量, 漂移判定的唯一参照。
+_PINNED_SANTEC = {
+        "slm/calibration/calibration.py": 2,
+        "slm/calibration/diffraction_efficiency/measure.py": 1,
+        "slm/calibration/diffraction_efficiency/probe.py": 1,
+        "slm/calibration/gray_response.py": 1,
+        "slm/calibration/lut_runner.py": 1,
+        "slm/calibration/phase_capture.py": 1,
+        "slm/calibration/train_data_collect.py": 1,
+        "slm/cartographer/slm_cartographer_ui.py": 1,
+        "slm/gs_refine_replay.py": 1,
+        "slm/panel/alignment_probe.py": 2,
+        "slm/panel/bench_fingerprint.py": 1,
+        "slm/panel/beam_extent.py": 1,
+        "slm/panel/focus_probe.py": 1,
+        "slm/panel/diagnose.py": 1,
+        "slm/panel/panel_locate.py": 1,
+        "slm/panel/phase_resolution.py": 1,
+        "slm/panel/phase_response.py": 1,
+        "slm/panel/tilt_probe.py": 1,
+        "slm/phase_speed/measure.py": 1,
+        "slm/transfer/capture.py": 1,
+        "slm/transfer/capture_response.py": 1,
+        "slm/transfer/open_loop.py": 1,
+        "slm/transfer/optical_probe.py": 1,
+        "slm/transfer/replay_phases.py": 1,
+        "slm/transfer/validate.py": 1,
+        "ccd/drift_probe.py": 1,
+        "ccd/floor_probe.py": 1,
+        "ccd/short_exposure_probe.py": 1,
+        "wfs/wfs_probe.py": 1,
+        "wfs/wfs_reference.py": 1,
+        "wfs/zernike_correction.py": 1,
+        "wfs/zernike_response.py": 1,
+        "zernike/abba_probe.py": 1,
+        "zernike/sweep_probe.py": 1,
+        "kernels/device_mutex.py": 1,
+        "kernels/sweep_analysis.py": 1,
+}
+
+_PINNED_CAMERA = {
+        "slm/calibration/calibration.py": 1,
+        "slm/calibration/diffraction_efficiency/measure.py": 1,
+        "slm/calibration/gray_response.py": 1,
+        "slm/calibration/lut_runner.py": 2,
+        "slm/calibration/phase_capture.py": 2,
+        "slm/calibration/train_data_collect.py": 2,
+        "slm/gs_refine_replay.py": 1,
+        "slm/panel/alignment_probe.py": 2,
+        "slm/panel/bench_fingerprint.py": 1,
+        "slm/panel/beam_extent.py": 1,
+        "slm/panel/diagnose.py": 1,
+        "slm/panel/focus_probe.py": 1,
+        "slm/panel/panel_locate.py": 1,
+        "slm/panel/phase_resolution.py": 1,
+        "slm/panel/phase_response.py": 1,
+        "slm/panel/tilt_probe.py": 1,
+        "slm/phase_speed/measure.py": 1,
+        "slm/transfer/auto_reuse.py": 1,
+        "slm/transfer/camera_probe.py": 1,
+        "slm/transfer/capture.py": 2,
+        "slm/transfer/capture_response.py": 1,
+        "slm/transfer/exposure_policy.py": 1,
+        "slm/transfer/optical_probe.py": 1,
+        "slm/transfer/replay_phases.py": 1,
+        "slm/transfer/validate.py": 1,
+        "ccd/capture_darks.py": 1,
+        "ccd/drift_probe.py": 1,
+        "ccd/exposure_check.py": 1,
+        "ccd/floor_probe.py": 1,
+        "ccd/short_exposure_probe.py": 1,
+        "zernike/abba_probe.py": 1,
+        "zernike/sweep_probe.py": 1,
+        "kernels/device_mutex.py": 2,
+        "kernels/sweep_analysis.py": 1,
+}
+
+
 def test_santec_and_camera_call_sites_are_stable() -> None:
     """Freeze the per-file device-session census.
 
@@ -1172,67 +1293,65 @@ def test_santec_and_camera_call_sites_are_stable() -> None:
     # (1 Santec + 1 camera) landed upstream. 25 -> 29 and 23 -> 27 on 2026-10-19:
     # slm/panel/focus_probe (1+1), slm/panel/bench_fingerprint (1+1) and
     # slm/panel/alignment_probe (2 Santec + 2 camera — one session each in its
-    # scan path and its replay-verify path) landed upstream. This guard pins the census so a
-    # *refactor* cannot quietly consolidate device sessions; adding a genuinely
-    # new probe is a legitimate change and must be re-baselined here deliberately.
-    assert sum(santec.values()) == 29, f"Santec( construction sites changed: {santec}"
-    assert sum(camera.values()) == 27, f"camera-open call sites changed: {camera}"
-
-    assert santec == {
-        "slm/calibration/calibration.py": 2,
-        "slm/calibration/gray_response.py": 1,
-        "slm/calibration/lut_runner.py": 1,
-        "slm/calibration/phase_capture.py": 1,
-        "slm/calibration/train_data_collect.py": 1,
-        "slm/cartographer/slm_cartographer_ui.py": 1,
-        "slm/gs_refine_replay.py": 1,
-        "slm/panel/alignment_probe.py": 2,
-        "slm/panel/bench_fingerprint.py": 1,
-        "slm/panel/beam_extent.py": 1,
-        "slm/panel/focus_probe.py": 1,
-        "slm/panel/diagnose.py": 1,
-        "slm/panel/panel_locate.py": 1,
-        "slm/panel/phase_resolution.py": 1,
-        "slm/panel/phase_response.py": 1,
-        "slm/panel/tilt_probe.py": 1,
-        "slm/replay_disturbance.py": 1,
-        "ccd/drift_probe.py": 1,
-        "ccd/floor_probe.py": 1,
-        "ccd/short_exposure_probe.py": 1,
-        "wfs/wfs_probe.py": 1,
-        "wfs/wfs_reference.py": 1,
-        "wfs/zernike_correction.py": 1,
-        "wfs/zernike_response.py": 1,
-        "zernike/abba_probe.py": 1,
-        "zernike/sweep_probe.py": 1,
-        "kernels/sweep_analysis.py": 1,
-    }, f"Santec( per-file census drifted: {santec}"
-
-    assert camera == {
-        "slm/calibration/calibration.py": 1,
-        "slm/calibration/gray_response.py": 1,
-        "slm/calibration/lut_runner.py": 2,
-        "slm/calibration/phase_capture.py": 2,
-        "slm/calibration/train_data_collect.py": 2,
-        "slm/gs_refine_replay.py": 1,
-        "slm/panel/alignment_probe.py": 2,
-        "slm/panel/bench_fingerprint.py": 1,
-        "slm/panel/beam_extent.py": 1,
-        "slm/panel/diagnose.py": 1,
-        "slm/panel/focus_probe.py": 1,
-        "slm/panel/panel_locate.py": 1,
-        "slm/panel/phase_resolution.py": 1,
-        "slm/panel/phase_response.py": 1,
-        "slm/panel/tilt_probe.py": 1,
-        "slm/replay_disturbance.py": 1,
-        "ccd/drift_probe.py": 1,
-        "ccd/exposure_check.py": 1,
-        "ccd/floor_probe.py": 1,
-        "ccd/short_exposure_probe.py": 1,
-        "zernike/abba_probe.py": 1,
-        "zernike/sweep_probe.py": 1,
-        "kernels/sweep_analysis.py": 1,
-    }, f"camera-open per-file census drifted: {camera}"
+    # scan path and its replay-verify path) landed upstream. 29 -> 30 and 27 -> 28
+    # on 2026-10-21: slm/calibration/diffraction_efficiency/measure.py
+    # (1 Santec + 1 camera — the blazed-grating diffraction-efficiency sweep)
+    # landed upstream. 30 -> 31 and 28 -> 30 when kernels/device_mutex.py
+    # landed (ff46321d: 1 Santec + 1 camera in its acquire path, plus 1 camera
+    # in the module docstring's usage example) without a re-baseline; 31 -> 34
+    # and 30 -> 33 on 2026-10-23 when tools/slm/transfer landed
+    # (capture.py / capture_response.py / validate.py — 1 Santec + 1 camera
+    # each; the package's remaining modules construct no device). 34 -> 35 and
+    # 33 -> 35 on 2026-10-26 when tools/slm/transfer/replay_phases.py
+    # (1 Santec + 1 camera — archived-phase replay at a common native bit
+    # depth) and transfer/camera_probe.py (0 Santec + 1 camera, by design it
+    # never opens an SLM) landed upstream. 35 -> 36 (camera only) on 2026-10-29
+    # when transfer/capture.py gained its "is there light on this path" probe —
+    # a second, independent camera-open (0 Santec) that deliberately does not
+    # touch the measurement loop. 36 -> 37 (Santec) and 36 -> 37 (camera) on
+    # 2026-11-05 when transfer/optical_probe.py landed (1 Santec + 1 camera — the
+    # light-path reuse probe that verifies the measured and reused paths agree);
+    # 37 -> 38 (camera) on 2026-11-07 when transfer/auto_reuse.py landed
+    # (0 Santec + 1 camera — the auto-reuse fingerprint probe that opens a camera
+    # before deciding whether to reuse a historical checkpoint; camera only);
+    # 38 -> 39 (camera) on 2026-11-13 when transfer/exposure_policy.py landed
+    # (0 Santec + 1 camera — no device open in code; the single count is the
+    # module docstring quoting the create_camera(exposure_time_ms=...) seed
+    # contract); a genuine new module, re-baselined here deliberately. This guard pins the
+    # census so a *refactor* cannot quietly consolidate device sessions; adding a
+    # genuinely new probe is a legitimate change and must be re-baselined here
+    # deliberately. 36 -> 37 (Santec) and 39 -> 40 (camera) on 2026-11-20 after the
+    # upstream hardware merge: slm/transfer/open_loop.py opens Santec only (the
+    # ccd_mode=none open-loop display path, no camera); ccd/capture_darks.py opens
+    # a camera only (dark-frame capture, no SLM). 37 -> 36 (Santec) and 40 -> 39
+    # (camera) on 2026-11-21 when upstream e7d9a305 (MIL 外围移除) deleted
+    # slm/replay_disturbance.py (was 1 Santec + 1 camera); deletion is the
+    # legitimate direction the census ratchets toward.
+    # 2026-11-21 (local lane, merged): +2 Santec / +1 camera from the two new
+    # probe tools — slm/calibration/diffraction_efficiency/probe.py
+    # (Santec+1) and slm/phase_speed/measure.py (Santec+1, camera+1), both real
+    # device-open sites in their hardware backends. Net with the upstream
+    # deletion above: pinned totals 38 Santec / 40 camera.
+    # #251 P0-A meta-guard: drift whose files are already registered in the
+    # TODO ledger degrades to xfail (yellow, re-baseline pending across the
+    # merge window); unknown drift stays a hard failure. Re-baselining in the
+    # same commit as the feature (CONTRIBUTING.md) remains the requirement --
+    # this only stops half-window merges from manufacturing fake regressions.
+    drift_files: set[str] = set()
+    problems: list[str] = []
+    for label, actual, pinned, pinned_total in (
+        ("Santec(", santec, _PINNED_SANTEC, 38),
+        ("camera-open", camera, _PINNED_CAMERA, 40),
+    ):
+        drift = {f for f in set(actual) | set(pinned) if actual.get(f) != pinned.get(f)}
+        if sum(actual.values()) != pinned_total or actual != pinned:
+            problems.append(
+                f"{label} census drifted: total {sum(actual.values())} != "
+                f"{pinned_total}, per-file diff {sorted(drift)}"
+            )
+            drift_files |= drift
+    if problems:
+        yellow_or_red(drift_files, "\n".join(problems))
 
     # ``sweep_analysis`` (merged from ``slm_scan_analysis`` + ``delta_explorer`` +
     # ``slm_snr_probe``) is not a CLI and constructs no device, so callers keep
@@ -1240,7 +1359,7 @@ def test_santec_and_camera_call_sites_are_stable() -> None:
     # ``Santec(`` hits are the ``Typical use::`` module-docstring example — hence
     # the census key above is 1, not 0.
     snr_path = TOOLS_DIR / "kernels" / "sweep_analysis.py"
-    snr_source = snr_path.read_text(encoding="utf-8")
+    snr_source = snr_path.read_text(encoding="utf-8-sig")
     assert "import click" not in snr_source, "sweep_analysis must stay CLI-free"
     assert "@click.command" not in snr_source
     assert not _SANTEC_RE.search(_code_only(snr_path)), (
@@ -1271,7 +1390,7 @@ def test_params_module_does_not_import_runners() -> None:
     metadata and must never reach for hardware orchestration.
     """
     params_path = TOOLS_SLM_DIR / "params.py"
-    tree = ast.parse(params_path.read_text(encoding="utf-8"))
+    tree = ast.parse(params_path.read_text(encoding="utf-8-sig"))
 
     offenders: list[str] = []
     for node in ast.walk(tree):
@@ -1291,3 +1410,43 @@ def test_params_module_does_not_import_runners() -> None:
         "tools/slm/params.py must not import ao_shaping.runners "
         f"(would close the runners -> tools.slm import cycle): {sorted(set(offenders))}"
     )
+
+
+# ---------------------------------------------------------------------------
+# 曝光质量门禁: 不合格的帧必须以非零退出码终止 (2026-11-21)
+# ---------------------------------------------------------------------------
+
+
+def test_probe_cli_fails_when_the_quality_gate_rejects_the_frame(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """门禁判否时 CLI 报「曝光质量门禁」并非零退出, 不许把错数当正式效率引用。
+
+    ``probe`` 命令在函数体内才 import ``probe_diffraction_efficiency``, 所以
+    monkeypatch 后端模块的属性即可在调用时生效, 不需要碰任何真实设备。
+    """
+    import importlib
+
+    probe_module = importlib.import_module(
+        "ao_shaping.tools.slm.calibration.diffraction_efficiency.__main__"
+    )
+
+    def _rejected(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {
+            "artifacts": {"summary_json": "x.json"},
+            "quality": {
+                "qualified": False,
+                "problems": [
+                    "平场帧有 3 个像素顶到满量程 255 (峰值 255); 窗口能量被截断"
+                ],
+            },
+        }
+
+    monkeypatch.setattr(
+        "ao_shaping.tools.slm.calibration.diffraction_efficiency.probe"
+        ".probe_diffraction_efficiency",
+        _rejected,
+    )
+    result = CliRunner().invoke(probe_module.probe, [])
+    assert result.exit_code != 0
+    assert "曝光质量门禁" in result.output

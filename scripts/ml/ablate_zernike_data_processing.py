@@ -27,10 +27,19 @@ Usage
     python scripts/ml/ablate_zernike_data_processing.py --trainer amp
     python scripts/ml/ablate_zernike_data_processing.py --trainer coeff
     python scripts/ml/ablate_zernike_data_processing.py --trainer both --epochs 30
+
+删除条件 (AGENTS.md 「scripts/ 目录」规则 3): 产物写到 ``logs/`` (默认
+``logs/ablate_zernike_data_processing``, 不入库), 且 ``report/zernike_r2_baseline/
+pod_ridge/report.md``「最终判决」表里 image_mode abs255/peak/robust 一行虽记录了
+对应结论 (skill 全为负), 但该报告的 provenance 条目没有登记本脚本 —— 结论归属
+``diagnose_pod_ridge.py`` / ``sweep_target_transform.py`` 等。当本消融被明确归属
+到某 report/ 条目 (pod_ridge 报告或 issue)、且不再需要重跑两个 trainer 的
+image_mode 配对对比时, 可删。
 """
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import sys
 import time
@@ -210,11 +219,11 @@ def main(argv: list[str] | None = None) -> int:
                 all_rows.append(row)
                 mse_txt = ("n/a" if row["val_mse"] is None
                            else f"{row['val_mse']:.5f}")
-                print(
+                logger.info(
                     f"[{t}] mode={mode:7s} seed={seed} "
                     f"val_r2={row['val_r2']:+.4f} val_mse={mse_txt} "
                     f"({row['seconds']:.0f}s)",
-                    flush=True,
+
                 )
 
     report = {
@@ -235,10 +244,10 @@ def main(argv: list[str] | None = None) -> int:
     path = out_root / f"ablation_{'_'.join(trainers)}.json"
     path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
-    print("\n=== summary (judged on val R^2) ===")
+    logger.info("\n=== summary (judged on val R^2) ===")
     for t in trainers:
         rep = report["reports"][t]
-        print(f"\n[{t}] baseline={rep['baseline']}  ranking: {' > '.join(rep['ranking'])}")
+        logger.info(f"\n[{t}] baseline={rep['baseline']}  ranking: {' > '.join(rep['ranking'])}")
         for mode, e in sorted(rep["modes"].items(), key=lambda kv: -kv[1]["val_r2_mean"]):
             line = (f"  {mode:7s} R2={e['val_r2_mean']:+.4f} +/- {e['val_r2_sd']:.4f} "
                     f"(n={e['n_seeds']})")
@@ -247,8 +256,8 @@ def main(argv: list[str] | None = None) -> int:
                 line += (f" | vs base: d={pv['mean_diff']:+.4f} "
                          f"p={pv['p_signflip']:.4f} (min {pv['min_attainable_p']:.4f}) "
                          f"dz={pv['cohens_dz']:+.2f}")
-            print(line)
-    print(f"\nwrote {path}")
+            logger.info(line)
+    logger.info(f"\nwrote {path}")
     return 0
 
 

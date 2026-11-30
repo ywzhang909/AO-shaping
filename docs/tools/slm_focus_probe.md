@@ -24,7 +24,7 @@ graph TD
     CLI --> CCD
 ```
 
-GUI 入口为 `probe_session_focus`（侧栏「本次实验光路」D 组「探测焦面」按钮）。
+GUI 入口为 `probe_session_focus`（侧栏「CCD参数设置」D 组「探测焦面」按钮）。
 
 ## 3. 测量原理
 
@@ -51,7 +51,7 @@ GUI 入口为 `probe_session_focus`（侧栏「本次实验光路」D 组「探�
 |------|------|--------|
 | `--slm-number` | SLM 设备编号 | 1 |
 | `--slm-wavelength` | SLM 波长 (nm) | 1064 |
-| `--cam-type` | 相机类型 (daheng/miicam) | daheng |
+| `--cam-type` | 相机类型 (daheng/miicam/sim；`sim` 走数字孪生 `SimSLMPib` + 仿真相机，同结构产物，无需硬件) | daheng |
 | `--cam-id` | 相机 ID | 0 |
 | `--exposure-ms` | 起始曝光 ms（每点自动调整） | 0.1 |
 | `--radius-px` | 照明半径 (面板px) | `BEAM_RADIUS_PANEL` |
@@ -73,6 +73,24 @@ python -m ao_shaping.tools.slm.panel.focus_probe --steps 25 --frames 3
 
 - 控制台打印：最佳焦距 (mm)、光焦度 (m⁻¹)、峰值/曝光比、线性复验结果
 - 证据文件：`data/debug/bench_settings/focus_probe/`
+
+### 7.1 退出码：光路受阻 ≠ 没找到焦面
+
+| 码 | 含义 |
+|---|---|
+| 0 | 找到了焦面（最佳 1/f 与焦距都写进了证据文件） |
+| 1 | 探测本身失败（设备报错，证据文件里有 `error`） |
+| 2 | 没找到焦面 —— 扫描范围内没有任何一点落进可用曝光带 |
+| 3 | **光路受阻** —— 画面里根本没有光，不是「没对上焦」，是光没到相机 |
+
+🔴 **2 与 3 必须分开**。光路被挡住时画面里同样「找不到光斑」，而「被挡住」这件事
+**只能靠结构看出来**：峰值停在读出噪声本底（2026-10-21 实测 1–2 counts，即便
+20 ms 曝光）+ 帧里没有任何局域结构（FWHM ≈ 整个画幅，实测 2592×1944 上
+2267 px）。两者的处置完全不同：2 要重扫焦距 / 挪相机，3 要去查
+**光束 → SLM 面板 → 2f 透镜 → CCD 三段光路**。
+
+判据在 `utils/image/frame_analysis.py::assess_spot`（三个脚本共用：焦面探测、
+离焦探针、泽尼克阶次扫描）。证据 JSON 里带 `path_blocked` 与 `blockage_reason`。
 
 ## 8. 与离焦叠加的关系
 

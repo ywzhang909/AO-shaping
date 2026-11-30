@@ -2,7 +2,7 @@
 
 用途
 ----
-实机标定前确认两件事:
+实验标定前确认两件事:
 
 1. **光强**: SLM 纯平相位下 WFS 点阵光强是否足够且不饱和
    (max 强度、有效子孔径比例、均值/中位数); 曝光时间强制满足 ≤ 安全上限。
@@ -36,12 +36,15 @@ import numpy as np
 from loguru import logger
 
 from ao_shaping.drivers.slm import Santec
-from ao_shaping.drivers.wfs import MlaRes, ThorlabWFS
+from ao_shaping.drivers.wfs import MlaRes, ThorlabWFS, WfsError
+from ao_shaping.tools.zernike.common import (
+    WFS_EXPOSURE_SAFETY_MAX_MS,
+    require_wfs_exposure_within_safety_ceiling,
+)
 from ao_shaping.utils.cli.params import option, with_params
 
 PANEL_H, PANEL_W = 1200, 1920
 DEFAULT_OUTPUT = Path("data/calibration/wfs_light_pupil_probe.json")
-MAX_EXPOSURE_MS = 7.0
 DEFAULT_EXPOSURE_MS = 4.0
 
 
@@ -59,7 +62,7 @@ class WfsProbeParams:
     exposure_ms: Annotated[
         float,
         option("--exposure-ms", show_default=True,
-               help=f"WFS 曝光 ms (必须 ≤ {MAX_EXPOSURE_MS})"),
+               help=f"WFS 曝光 ms (必须 ≤ {WFS_EXPOSURE_SAFETY_MAX_MS})"),
     ] = DEFAULT_EXPOSURE_MS
     no_save: Annotated[
         bool, option("--no-save", is_flag=True, help="不写回 pupil / 不保存报告")
@@ -73,9 +76,9 @@ class WfsProbeParams:
 @with_params(WfsProbeParams, kw_name="params")
 def main(params: WfsProbeParams) -> int:
     """SLM 纯平 + WFS 光强/pupil 检查."""
-    if params.exposure_ms > MAX_EXPOSURE_MS:
+    if params.exposure_ms > WFS_EXPOSURE_SAFETY_MAX_MS:
         raise click.BadParameter(
-            f"WFS 曝光 {params.exposure_ms}ms 超过安全上限 {MAX_EXPOSURE_MS}ms"
+            f"WFS 曝光 {params.exposure_ms}ms 超过安全上限 {WFS_EXPOSURE_SAFETY_MAX_MS}ms"
         )
 
     click.echo("=" * 72)
@@ -110,7 +113,7 @@ def main(params: WfsProbeParams) -> int:
         click.echo(f"[OK] WFS open: serial={wfs.serial_num}, exposure={exp:.4f}ms, "
                    f"MLA={wfs.get_mla_name()} "
                    f"{wfs.num_spots_x}x{wfs.num_spots_y} spots")
-        assert exp <= MAX_EXPOSURE_MS, f"曝光 {exp}ms 超过 {MAX_EXPOSURE_MS}ms"
+        require_wfs_exposure_within_safety_ceiling(exp, source="WFS")
 
         # SLM 纯平相位
         flat = np.full((PANEL_H, PANEL_W), 0, dtype=np.uint16)
@@ -120,7 +123,7 @@ def main(params: WfsProbeParams) -> int:
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
         try:
             intensity, (cent_x, cent_y) = wfs.get_spots_statics()
-        except AssertionError:
+        except WfsError:
             logger.error("get_spots_statics 需要关闭 high speed mode")
             raise
         arr = np.asarray(intensity, dtype=float)
@@ -156,9 +159,7 @@ def main(params: WfsProbeParams) -> int:
             click.echo("[INFO] --no-save: pupil 未写回")
 
         ok = True
-    except AssertionError as e:
-        click.echo(f"[FAIL] 断言失败: {e}")
-    except Exception as e:
+    except Exception as e:  # policy: probe body spans SLM open, SDK metadata reads and the exposure safety ceiling's ValueError; the probe's job is to report the failure and name its type, not to raise past the CLI
         logger.exception("探针失败")
         click.echo(f"[FAIL] {type(e).__name__}: {e}")
     finally:
@@ -166,7 +167,7 @@ def main(params: WfsProbeParams) -> int:
             try:
                 dev.close()
                 click.echo(f"[INFO] {name} close")
-            except Exception as e:
+            except Exception as e:  # policy: teardown: the close is best-effort and its failure is logged with the device name, so one stuck controller cannot hide the others' state
                 logger.warning("{} close: {}", name, e)
 
     if not params.no_save:

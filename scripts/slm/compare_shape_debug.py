@@ -13,10 +13,14 @@ frame. Scores from different optimizers select the best row but are not compared
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import pickle
 from pathlib import Path
 
 import numpy as np
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_IMAGE,
+)
 
 
 def _pkl_path(path: Path) -> Path:
@@ -91,13 +95,13 @@ def _metrics(frame: np.ndarray, center: tuple[int, int], side: int, bins: int) -
 
 def compare(path: Path, side: int = 100, bins: int = 5) -> dict:
     with _pkl_path(path).open("rb") as stream:
-        rows = pickle.load(stream)  # noqa: S301 - trusted local hardware debug artifact
+        rows = pickle.load(stream)  # trusted local hardware debug artifact
     if not isinstance(rows, dict) or not rows:
         raise ValueError(f"expected a nonempty row dictionary in {path}")
     flat_key = min(rows)
     score_key = _score_key(rows[flat_key])
     best_key = max(rows, key=lambda key: float(rows[key].get(score_key, -np.inf)))
-    flat = np.asarray(rows[flat_key]["_img"])
+    flat = np.asarray(rows[flat_key][RECORD_IMAGE])
     center = tuple(int(v) for v in np.unravel_index(np.nanargmax(flat), flat.shape))
     return {
         "run": str(path),
@@ -106,7 +110,7 @@ def compare(path: Path, side: int = 100, bins: int = 5) -> dict:
         "score_key": score_key,
         "best_row": best_key,
         "flat": _metrics(flat, center, side, bins),
-        "best": _metrics(rows[best_key]["_img"], center, side, bins),
+        "best": _metrics(rows[best_key][RECORD_IMAGE], center, side, bins),
     }
 
 
@@ -124,14 +128,14 @@ def main() -> None:
     args = parser.parse_args()
     if args.side < 1 or args.bins < 1:
         parser.error("--side and --bins must be positive")
-    print(
+    logger.info(
         "run\tframe\tcenter_yx\tbest_row\tstage\tbackground\tpib\tcv\tcoverage\tbelow_10pct_mean\tbelow_50pct_mean"
     )
     for run in args.runs:
         result = compare(run, side=args.side, bins=args.bins)
         for stage in ("flat", "best"):
             values = result[stage]
-            print(
+            logger.info(
                 f"{run.name}\t{result['frame_shape']}\t{result['center']}\t"
                 f"{result['best_row']}\t{stage}\t"
                 + "\t".join(

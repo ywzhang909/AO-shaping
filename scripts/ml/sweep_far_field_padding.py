@@ -20,6 +20,7 @@ cross-check because a single number is what got this repo into trouble before.
 from __future__ import annotations
 
 import json
+from loguru import logger
 import sys
 from pathlib import Path
 
@@ -27,14 +28,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+import numpy as np
+import torch
 
-from ml.hwdataset import MaterialiserConfig, build_hw_index  # noqa: E402
-from ml.hwdataset.records import Materialiser  # noqa: E402
-from ml.zernike.models import ZernikeAmpConfig, ZernikeAmpModel  # noqa: E402
-from ml.zernike.train_amp import evaluate  # noqa: E402
-from scripts._common import refuse_empty_overwrite  # noqa: E402
+from ml.hwdataset import MaterialiserConfig, build_hw_index
+from ml.hwdataset.records import Materialiser
+from ml.zernike.models import ZernikeAmpConfig, ZernikeAmpModel
+from ml.zernike.train_amp import evaluate
+from scripts._common import refuse_empty_overwrite
 
 GRID = 64
 N_MAX = 15
@@ -92,11 +93,11 @@ for family, refs in families.items():
         "r2_at_10": row["10"]["r2"],
         "gain_vs_10": row[best]["r2"] - row["10"]["r2"],
     }
-    print(
+    logger.info(
         f"{family:<26} n={len(subset.records):>5} fov={fov} "
         f"best_pad={best:>3} R2={row[best]['r2']:+.4f} "
         f"(pad10 {row['10']['r2']:+.4f}, gain {row[best]['r2'] - row['10']['r2']:+.4f})",
-        flush=True,
+
     )
 
 Path("report/loss_defects").mkdir(parents=True, exist_ok=True)
@@ -111,21 +112,21 @@ if refuse_empty_overwrite(_out, results):
     )
 _out.write_text(json.dumps(results, indent=2), encoding="utf-8")
 
-print("\n" + "=" * 96)
-print("R2 at Z=0 per family x padding  (the model default is 10)")
-print("=" * 96)
-print(f"{'family':<26}" + "".join(f"{p:>8}" for p in PADDINGS) + f"{'best':>7}")
+logger.info("\n" + "=" * 96)
+logger.info("R2 at Z=0 per family x padding  (the model default is 10)")
+logger.info("=" * 96)
+logger.info(f"{'family':<26}" + "".join(f"{p:>8}" for p in PADDINGS) + f"{'best':>7}")
 for family, data in results.items():
     cells = "".join(
         f"{data['by_padding'][str(p)]['r2']:>8.2f}" for p in PADDINGS
     )
-    print(f"{family:<26}{cells}{data['best_padding']:>7}")
+    logger.info(f"{family:<26}{cells}{data['best_padding']:>7}")
 
-print("\nSSIM cross-check at each family's best padding vs padding 10:")
+logger.info("\nSSIM cross-check at each family's best padding vs padding 10:")
 for family, data in results.items():
     b = str(data["best_padding"])
-    print(
+    logger.info(
         f"  {family:<26} best {b:>3}: SSIM {data['by_padding'][b]['ssim']:.4f}"
         f"   pad10: SSIM {data['by_padding']['10']['ssim']:.4f}"
     )
-print("\nwrote report/loss_defects/padding_sweep.json")
+logger.info("\nwrote report/loss_defects/padding_sweep.json")

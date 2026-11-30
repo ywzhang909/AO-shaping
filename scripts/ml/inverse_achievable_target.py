@@ -24,6 +24,7 @@ the achievable target's own quality as a reference point.
 from __future__ import annotations
 
 import json
+from loguru import logger
 import sys
 from pathlib import Path
 
@@ -32,14 +33,14 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+import numpy as np
+import torch
 
-from ao_shaping.algorithm.signal_processing.gerchberg_saxton import (  # noqa: E402
+from ao_shaping.algorithm.signal_processing.gerchberg_saxton import (
     gerchberg_saxton,
 )
-from ao_shaping.utils.wavefront.zernike_calc import fit_zernike  # noqa: E402
-from scripts.ml.inverse_design_sim_eval import (  # noqa: E402
+from ao_shaping.utils.wavefront.zernike_calc import fit_zernike
+from scripts.ml.inverse_design_sim_eval import (
     ASPECT,
     GRID,
     N_MAX,
@@ -47,8 +48,9 @@ from scripts.ml.inverse_design_sim_eval import (  # noqa: E402
     SIZE_FRAC,
     score_on_sim,
 )
-from ml.zernike.losses import LossConfig, composite_loss, roi_mask  # noqa: E402
-from ml.zernike.models import ZernikeAmpConfig, ZernikeAmpModel  # noqa: E402
+from ml.zernike.losses import LossConfig, composite_loss, roi_mask
+from ml.zernike.models import ZernikeAmpConfig, ZernikeAmpModel
+from ml.zernike.inverse_design import square_amplitude  # single source of truth (#210)
 
 RESTARTS = 16
 STEPS = 60
@@ -57,13 +59,6 @@ N_MODES = N_MAX * (N_MAX + 3) // 2
 PIXEL_UM = 8.0
 
 
-def square_amplitude(grid: int) -> np.ndarray:
-    amp = np.zeros((grid, grid), dtype=np.float64)
-    half_w = int(SIZE_FRAC * grid * ASPECT / 2)
-    half_h = int(SIZE_FRAC * grid / 2)
-    c = grid // 2
-    amp[c - half_h : c + half_h, c - half_w : c + half_w] = 1.0
-    return amp
 
 
 def binary_target(grid: int) -> torch.Tensor:
@@ -123,16 +118,16 @@ def main() -> None:
     binary = binary_target(GRID)
     gs_target, gs_coeffs = achievable_target(GRID)
 
-    print("=" * 92)
-    print("ACHIEVABLE (GS-derived) TARGET vs BINARY SQUARE for inverse design")
-    print("=" * 92)
-    print(f"flat = {flat:.4f}")
-    print(f"GS coefficients: n={len(gs_coeffs)} absmax={np.abs(gs_coeffs).max():.4f} rad")
-    print(f"achievable target: peak={float(gs_target.max()):.4f} "
+    logger.info("=" * 92)
+    logger.info("ACHIEVABLE (GS-derived) TARGET vs BINARY SQUARE for inverse design")
+    logger.info("=" * 92)
+    logger.info(f"flat = {flat:.4f}")
+    logger.info(f"GS coefficients: n={len(gs_coeffs)} absmax={np.abs(gs_coeffs).max():.4f} rad")
+    logger.info(f"achievable target: peak={float(gs_target.max()):.4f} "
           f"mean={float(gs_target.mean()):.5f} "
           f"(binary square mean={float(binary.mean()):.5f})")
     gs_sim = score_on_sim(np.asarray(gs_coeffs, dtype=np.float64), GRID, N_MAX)["shape_sum"]
-    print(f"sim shape_sum of the GS target coefficients themselves: {gs_sim:.4f}")
+    logger.info(f"sim shape_sum of the GS target coefficients themselves: {gs_sim:.4f}")
 
     starts = [
         np.random.default_rng(52000 + r).normal(0.0, SIGMA, N_MODES) for r in range(RESTARTS)
@@ -158,22 +153,22 @@ def main() -> None:
     d = enriched - base
     se = d.std(ddof=1) / np.sqrt(len(d)) if len(d) > 1 else 0.0
 
-    print(f"\n{'target':<16}{'sim mean':>11}{'sim sd':>10}{'vs flat':>10}")
+    logger.info(f"\n{'target':<16}{'sim mean':>11}{'sim sd':>10}{'vs flat':>10}")
     for name in arms:
         s = arr(name)
-        print(f"{name:<16}{s.mean():>11.4f}{s.std():>10.4f}{s.mean() - flat:>+10.4f}")
+        logger.info(f"{name:<16}{s.mean():>11.4f}{s.std():>10.4f}{s.mean() - flat:>+10.4f}")
 
-    print("\npaired delta (gs_achievable - binary_square), same restart:")
-    print(f"  delta={d.mean():+.4f} +/- {se:.4f}  positives={int((d > 0).sum())}/{len(d)}"
+    logger.info("\npaired delta (gs_achievable - binary_square), same restart:")
+    logger.info(f"  delta={d.mean():+.4f} +/- {se:.4f}  positives={int((d > 0).sum())}/{len(d)}"
           + (f"  t={d.mean() / se:+.2f}" if se else ""))
 
-    print("\nreference points:")
-    print(f"  flat                     {flat:.4f}")
-    print(f"  GS target coefficients   {gs_sim:.4f}")
+    logger.info("\nreference points:")
+    logger.info(f"  flat                     {flat:.4f}")
+    logger.info(f"  GS target coefficients   {gs_sim:.4f}")
 
     out = Path("report/loss_defects/achievable_target.json")
     out.write_text(json.dumps({"rows": rows, "gs_coefficients": gs_coeffs.tolist()}, indent=2), encoding="utf-8")
-    print(f"\nwrote {out}")
+    logger.info(f"\nwrote {out}")
 
 
 if __name__ == "__main__":

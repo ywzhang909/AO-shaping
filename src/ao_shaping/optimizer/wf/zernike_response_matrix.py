@@ -42,7 +42,12 @@ from ao_shaping.utils.wavefront.matrix_utils import (
     compute_lstsq,
     compute_pinv,
 )
-from ao_shaping.utils.wavefront.wfs_utils import flatten_slopes
+from ao_shaping.utils.wavefront.wfs_utils import (
+    decode_amplitude_diagnostics,
+    encode_amplitude_diagnostics,
+    flatten_slopes,
+    truncated_mean,
+)
 
 if TYPE_CHECKING:
     from ao_shaping.drivers.slm.zernike_slm import ZernikeSLM
@@ -127,8 +132,7 @@ class ZernikeResponseMatrixResult:
             d["pinv_matrix"] = self.pinv_matrix.tolist()
         if self.lstsq_matrix is not None:
             d["lstsq_matrix"] = self.lstsq_matrix.tolist()
-        if self.amplitude_optimization is not None:
-            d["amplitude_optimization"] = self.amplitude_optimization
+        d["amplitude_optimization"] = encode_amplitude_diagnostics(self.amplitude_optimization)
         return d
 
     @classmethod
@@ -153,11 +157,24 @@ class ZernikeResponseMatrixResult:
             d["lstsq_matrix"] = np.array(d["lstsq_matrix"])
         else:
             d["lstsq_matrix"] = None
-        if "amplitude_optimization" in d and d["amplitude_optimization"] is not None:
-            d["amplitude_optimization"] = d["amplitude_optimization"]
-        else:
-            d["amplitude_optimization"] = None
+        d["amplitude_optimization"] = decode_amplitude_diagnostics(
+            d.get("amplitude_optimization")
+        )
         return cls(**d)
+
+
+def slm_mode_slot(
+    mode_idx: int, *, excluded_piston: bool, excluded_tip_tilt: bool
+) -> int:
+    """第 ``mode_idx`` 个待标定模式在 SLM 系数数组里的下标 (唯一实现)。
+
+    系数数组是 **0 基 Noll** (``index 0 = piston``; 权威见
+    ``drivers/dm/zernike_dm.py`` 的 ``_noll_to_dict`` → ``Noll j = idx + 1``), 所以偏移就是
+    「被排除的模式个数」: 去 piston → 1, 再去 tip/tilt → +2。
+    ⚠️ 这与 **Noll 编号** 不是一回事 (去 piston 时 mode 0 的 Noll 编号是 2, 数组下标是 1);
+    旧注释里的 ``i+2`` / ``i+4`` 说的是 Noll 编号, 代码里的 ``i+1`` / ``i+3`` 是数组下标。
+    """
+    return mode_idx + (1 if excluded_piston else 0) + (2 if excluded_tip_tilt else 0)
 
 
 def set_slm_flat(slm) -> None:
@@ -171,6 +188,8 @@ def _optimize_perturbation_amplitude(
     wfs: WFSManager,
     mode_idx: int,
     test_amps: np.ndarray,
+    excluded_piston: bool,
+    excluded_tip_tilt: bool,
     n_avg: int = 20,
     zernike_order: int = 10,
     cancel_tile: bool = False,
@@ -193,10 +212,12 @@ def _optimize_perturbation_amplitude(
             - optimal_amplitude: Best amplitude found
             - diagnostics: dict with test_amps, responses, linearity scores, best_idx
     """
-    noll_offset = 3  # exclude piston + tip/tilt
+    slot = slm_mode_slot(
+        mode_idx, excluded_piston=excluded_piston, excluded_tip_tilt=excluded_tip_tilt
+    )
     n_full = wfs.calc_n_zernike_terms(zernike_order)
     coeffs = np.zeros(n_full, dtype=np.float64)
-    coeffs[mode_idx + noll_offset] = 1.0
+    coeffs[slot] = 1.0
 
     responses = []
     for a in test_amps:
@@ -205,7 +226,8 @@ def _optimize_perturbation_amplitude(
 
         s_pos = measure_zernike_mode_response(
             zslm, wfs, coeffs * a, a, n_averages=n_avg, n_cycles=1,
-            excluded_piston=True, excluded_tip_tilt=True, zernike_order=zernike_order,
+            excluded_piston=excluded_piston, excluded_tip_tilt=excluded_tip_tilt,
+            zernike_order=zernike_order,
             mode_index=mode_idx, cancel_tile=cancel_tile,
         )[0]
 
@@ -214,7 +236,8 @@ def _optimize_perturbation_amplitude(
 
         s_neg = measure_zernike_mode_response(
             zslm, wfs, coeffs * (-a), a, n_averages=n_avg, n_cycles=1,
-            excluded_piston=True, excluded_tip_tilt=True, zernike_order=zernike_order,
+            excluded_piston=excluded_piston, excluded_tip_tilt=excluded_tip_tilt,
+            zernike_order=zernike_order,
             mode_index=mode_idx, cancel_tile=cancel_tile,
         )[0]
 
@@ -321,23 +344,12 @@ def measure_zernike_mode_response(
                     is_plus=is_plus,
                 )
 
-        if len(responses) > 5:
-            arr = np.array(responses)
-            sorted_arr = np.sort(arr, axis=0)
-            mean_resp = np.mean(sorted_arr[1:-1], axis=0)
-        else:
-            mean_resp = np.mean(responses, axis=0)
+        mean_resp = truncated_mean(responses)
 
         dev_x_arr = np.array([d[0] for d in deviations])
         dev_y_arr = np.array([d[1] for d in deviations])
-        if len(deviations) > 5:
-            sorted_x = np.sort(dev_x_arr, axis=0)
-            sorted_y = np.sort(dev_y_arr, axis=0)
-            mean_dev_x = np.mean(sorted_x[1:-1], axis=0)
-            mean_dev_y = np.mean(sorted_y[1:-1], axis=0)
-        else:
-            mean_dev_x = np.mean(dev_x_arr, axis=0)
-            mean_dev_y = np.mean(dev_y_arr, axis=0)
+        mean_dev_x = truncated_mean(dev_x_arr)
+        mean_dev_y = truncated_mean(dev_y_arr)
 
         mean_dev = flatten_slopes(mean_dev_x, mean_dev_y)
         return mean_resp, mean_dev
@@ -375,6 +387,110 @@ def measure_zernike_mode_response(
     variance_deviation = np.var(all_deviations, axis=0)
 
     return mean_response, variance_response, mean_deviation, variance_deviation
+
+
+def _zrm_auto_amplitude(amplitude_optimization, auto_optimize_amplitude, cancel_tile, magnitude, n_max, n_slm_terms, optimize_n_avg, wfs, zslm):
+# Amplitude auto-optimisation lifted verbatim
+    if magnitude is None or magnitude == 0:
+        if auto_optimize_amplitude:
+            logger.info("Auto-optimizing perturbation amplitude...")
+            test_amps = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])
+            amplitude_optimization = {}
+            for mode_idx in range(n_slm_terms):
+                opt_amp, diagnostics = _optimize_perturbation_amplitude(
+                    zslm, wfs, mode_idx, test_amps, n_avg=optimize_n_avg, zernike_order=n_max,
+                    cancel_tile=cancel_tile,
+                    # 已知未决 (见 drivers/wfs/AGENTS.md): 这里沿用「两者都排除」, **没有**
+                    # 转发本次标定的 excluded_* 选择。转发会同时改变寻幅探针的模式与比对的
+                    # 行集合, 是只有实验系统能重定的数值 ⇒ 显式写出而非隐式继承。
+                    excluded_piston=True,
+                    excluded_tip_tilt=True,
+                )
+                amplitude_optimization[mode_idx] = diagnostics
+            magnitude = float(np.mean([v["optimal_amplitude"] for v in amplitude_optimization.values()]))
+            logger.info(f"Using average optimal amplitude: {magnitude:.3%}λ")
+        else:
+            magnitude = DEFAULT_MAGNITUDE
+    return amplitude_optimization, magnitude
+
+
+
+
+def _zrm_buffers(magnitude, mask_edge_clip, mask_n_avg, mask_threshold_ratio, n_averages, n_cycles, n_max, n_slm_terms, n_wfs_terms, subaperture_mask, wfs):
+# Subaperture mask derivation and matrix buffers lifted verbatim
+    if subaperture_mask is None:
+        logger.info("Building subaperture mask automatically...")
+        subaperture_mask, _ = wfs.build_subaperture_mask(
+            n_avg=mask_n_avg,
+            threshold_ratio=mask_threshold_ratio,
+            edge_clip=mask_edge_clip,
+        )
+
+    valid_count = np.sum(subaperture_mask)
+    total_count = subaperture_mask.size
+    logger.info(
+        f"Starting Zernike response matrix calibration: n_max={n_max}, "
+        f"SLM terms={n_slm_terms}, WFS terms={n_wfs_terms}, "
+        f"valid subapertures={valid_count}/{total_count} ({valid_count/total_count*100:.1f}%), "
+        f"magnitude={magnitude}λ, cycles={n_cycles}, averages={n_averages}"
+    )
+
+    response_matrix = np.zeros((n_wfs_terms, n_slm_terms), dtype=np.float64)
+    variance_matrix = np.zeros((n_wfs_terms, n_slm_terms), dtype=np.float64)
+    deviation_response_matrix = np.zeros((2 * wfs.num_spots_x * wfs.num_spots_y, n_slm_terms), dtype=np.float64)
+    return deviation_response_matrix, response_matrix, subaperture_mask, variance_matrix
+
+
+
+
+def _zrm_initial_spots(wait_time, wfs, zslm):
+# Flat send and initial spot baseline lifted verbatim
+    set_slm_flat(zslm._slm)
+    time.sleep(wait_time)
+
+    # Capture initial intensity baseline at flat state
+    wfs.take_image(5)
+    initial_intensity, _ = wfs.get_spots_statics()
+    initial_valid_mask = ~np.isnan(initial_intensity)
+    np.argwhere(initial_valid_mask)
+    logger.info(
+        f"Initial intensity baseline captured: "
+        f"{np.sum(initial_valid_mask)}/{initial_valid_mask.size} valid spots"
+    )
+    return initial_valid_mask
+
+
+
+
+def _zrm_build_result(amplitude_optimization, deviation_response_matrix, excluded_piston, excluded_tip_tilt, lstsq_matrix, magnitude, n_averages, n_cycles, n_max, pinv_matrix, response_matrix, subaperture_mask, variance_matrix, zslm):
+# Result dataclass assembly and summary logging lifted verbatim
+    result = ZernikeResponseMatrixResult(
+        matrix=response_matrix,
+        variance_matrix=variance_matrix,
+        deviation_response_matrix=deviation_response_matrix,
+        subaperture_mask=subaperture_mask,
+        n_max=n_max,
+        magnitude=magnitude,
+        wavelength_nm=zslm.wavelength,
+        n_averages=n_averages,
+        n_cycles=n_cycles,
+        timestamp=datetime.now().isoformat(),
+        excluded_piston=excluded_piston,
+        excluded_tip_tilt=excluded_tip_tilt,
+        pinv_matrix=pinv_matrix,
+        lstsq_matrix=lstsq_matrix,
+        amplitude_optimization=amplitude_optimization,
+    )
+
+    logger.info(
+        f"Calibration complete: matrix shape={result.matrix.shape}, "
+        f"valid_subapertures={np.sum(subaperture_mask)}/{subaperture_mask.size}, "
+        f"mean_variance={result.mean_variance:.6f}, "
+        f"timestamp={result.timestamp}"
+    )
+    return result
+
+
 
 def calibrate_zernike_response_matrix(
     zslm: ZernikeSLM,
@@ -432,55 +548,11 @@ def calibrate_zernike_response_matrix(
     n_wfs_terms = wfs.calc_n_zernike_terms(DEFAULT_N_MAX) - n_remove
 
     amplitude_optimization = None
-    if magnitude is None or magnitude == 0:
-        if auto_optimize_amplitude:
-            logger.info("Auto-optimizing perturbation amplitude...")
-            test_amps = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])
-            amplitude_optimization = {}
-            for mode_idx in range(n_slm_terms):
-                opt_amp, diagnostics = _optimize_perturbation_amplitude(
-                    zslm, wfs, mode_idx, test_amps, n_avg=optimize_n_avg, zernike_order=n_max,
-                    cancel_tile=cancel_tile,
-                )
-                amplitude_optimization[mode_idx] = diagnostics
-            magnitude = float(np.mean([v["optimal_amplitude"] for v in amplitude_optimization.values()]))
-            logger.info(f"Using average optimal amplitude: {magnitude:.3%}λ")
-        else:
-            magnitude = DEFAULT_MAGNITUDE
+    amplitude_optimization, magnitude = _zrm_auto_amplitude(amplitude_optimization, auto_optimize_amplitude, cancel_tile, magnitude, n_max, n_slm_terms, optimize_n_avg, wfs, zslm)
 
-    if subaperture_mask is None:
-        logger.info("Building subaperture mask automatically...")
-        subaperture_mask, _ = wfs.build_subaperture_mask(
-            n_avg=mask_n_avg,
-            threshold_ratio=mask_threshold_ratio,
-            edge_clip=mask_edge_clip,
-        )
+    deviation_response_matrix, response_matrix, subaperture_mask, variance_matrix = _zrm_buffers(magnitude, mask_edge_clip, mask_n_avg, mask_threshold_ratio, n_averages, n_cycles, n_max, n_slm_terms, n_wfs_terms, subaperture_mask, wfs)
 
-    valid_count = np.sum(subaperture_mask)
-    total_count = subaperture_mask.size
-    logger.info(
-        f"Starting Zernike response matrix calibration: n_max={n_max}, "
-        f"SLM terms={n_slm_terms}, WFS terms={n_wfs_terms}, "
-        f"valid subapertures={valid_count}/{total_count} ({valid_count/total_count*100:.1f}%), "
-        f"magnitude={magnitude}λ, cycles={n_cycles}, averages={n_averages}"
-    )
-
-    response_matrix = np.zeros((n_wfs_terms, n_slm_terms), dtype=np.float64)
-    variance_matrix = np.zeros((n_wfs_terms, n_slm_terms), dtype=np.float64)
-    deviation_response_matrix = np.zeros((2 * wfs.num_spots_x * wfs.num_spots_y, n_slm_terms), dtype=np.float64)
-
-    set_slm_flat(zslm._slm)
-    time.sleep(wait_time)
-
-    # Capture initial intensity baseline at flat state
-    wfs.take_image(5)
-    initial_intensity, _ = wfs.get_spots_statics()
-    initial_valid_mask = ~np.isnan(initial_intensity)
-    np.argwhere(initial_valid_mask)
-    logger.info(
-        f"Initial intensity baseline captured: "
-        f"{np.sum(initial_valid_mask)}/{initial_valid_mask.size} valid spots"
-    )
+    initial_valid_mask = _zrm_initial_spots(wait_time, wfs, zslm)
 
     # Initialize display window if provided
     if display is not None:
@@ -503,17 +575,10 @@ def calibrate_zernike_response_matrix(
         coeffs_full = np.zeros(n_full, dtype=np.float64)
         coeff_value = magnitude
 
-        # Calculate which Noll index this mode corresponds to
-        if excluded_piston and excluded_tip_tilt:
-            # Skip piston (1) + tip/tilt (2) = 3 terms
-            noll_offset = 3
-        elif excluded_piston:
-            # Skip piston (1) = 1 term
-            noll_offset = 1
-        else:
-            noll_offset = 0
-
-        coeffs_full[i + noll_offset] = coeff_value
+        slot = slm_mode_slot(
+            i, excluded_piston=excluded_piston, excluded_tip_tilt=excluded_tip_tilt
+        )
+        coeffs_full[slot] = coeff_value
 
         mean_resp, var_resp, mean_dev, var_dev = measure_zernike_mode_response(
             zslm=zslm,
@@ -556,7 +621,7 @@ def calibrate_zernike_response_matrix(
 
         # Update display if provided
         if display is not None:
-            noll_index = i + noll_offset + 1  # Noll index is 1-based
+            noll_index = slot + 1  # Noll index is 1-based
             mode_name = f"Z{noll_index}"
             continue_flag = display.update(
                 mode_index=i,
@@ -582,30 +647,7 @@ def calibrate_zernike_response_matrix(
         logger.info("计算最小二乘逆矩阵...")
         lstsq_matrix = compute_lstsq(response_matrix)
 
-    result = ZernikeResponseMatrixResult(
-        matrix=response_matrix,
-        variance_matrix=variance_matrix,
-        deviation_response_matrix=deviation_response_matrix,
-        subaperture_mask=subaperture_mask,
-        n_max=n_max,
-        magnitude=magnitude,
-        wavelength_nm=zslm.wavelength,
-        n_averages=n_averages,
-        n_cycles=n_cycles,
-        timestamp=datetime.now().isoformat(),
-        excluded_piston=excluded_piston,
-        excluded_tip_tilt=excluded_tip_tilt,
-        pinv_matrix=pinv_matrix,
-        lstsq_matrix=lstsq_matrix,
-        amplitude_optimization=amplitude_optimization,
-    )
-
-    logger.info(
-        f"Calibration complete: matrix shape={result.matrix.shape}, "
-        f"valid_subapertures={np.sum(subaperture_mask)}/{subaperture_mask.size}, "
-        f"mean_variance={result.mean_variance:.6f}, "
-        f"timestamp={result.timestamp}"
-    )
+    result = _zrm_build_result(amplitude_optimization, deviation_response_matrix, excluded_piston, excluded_tip_tilt, lstsq_matrix, magnitude, n_averages, n_cycles, n_max, pinv_matrix, response_matrix, subaperture_mask, variance_matrix, zslm)
 
     # Close display window if provided
     if display is not None:
@@ -835,4 +877,5 @@ __all__ = [
     "measure_zernike_mode_response",
     "plot_response_matrix",
     "save_zernike_response_matrix",
+    "slm_mode_slot",
 ]

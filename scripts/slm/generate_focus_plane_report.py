@@ -46,16 +46,16 @@ sys.path.insert(0, str(ROOT / "src"))
 # is ``scripts/slm`` and ``scripts._common`` would not resolve without this.
 sys.path.insert(0, str(ROOT))
 
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
-from loguru import logger  # noqa: E402
+from loguru import logger
 
 # Cell formatting is shared: scripts/_common owns it, and a second copy drifts.
-from scripts._common import fmt_metric  # noqa: E402
+from scripts._common import fmt_metric
 
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
@@ -212,7 +212,7 @@ def build_figure(runs: list[dict], verify: dict, path: Path) -> bool:
         fig.savefig(path)
         plt.close(fig)
         return True
-    except Exception as exc:  # noqa: BLE001 - a figure must never break the report
+    except Exception as exc:  # a figure must never break the report
         logger.warning("figure generation failed: {}", exc)
         return False
 
@@ -732,12 +732,12 @@ def main(argv: list[str] | None = None) -> int:
 
     runs = _load("slm1_*.json")
     if not runs:
-        print(f"no focus-probe evidence under {EVIDENCE}; run the probe first")
+        logger.info(f"no focus-probe evidence under {EVIDENCE}; run the probe first")
         return 1
     verifies = _load("verify_*.json")
     drifts = _load("flat_drift_*.json")
     if not verifies:
-        print("no verify_*.json evidence; run scripts/slm/verify_focus_plane_hw.py")
+        logger.info("no verify_*.json evidence; run scripts/slm/verify_focus_plane_hw.py")
         return 1
 
     # The newest verify file may predate the ladder flag; prefer one that has it.
@@ -764,9 +764,9 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
-    print(f"wrote {out} ({len(text.splitlines())} lines)")
+    logger.info(f"wrote {out} ({len(text.splitlines())} lines)")
     if fig_ok:
-        print(f"wrote {OUT_PNG}")
+        logger.info(f"wrote {OUT_PNG}")
     return 0
 
 

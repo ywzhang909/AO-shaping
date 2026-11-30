@@ -2,7 +2,7 @@
 
 ## 1. 概述
 
-`multi_slm_controller.py` 是 Santec SLM-200 空间光调制器的 Streamlit 前端页面。支持最多两台 SLM，每台可独立连接、配置和相位编程，并内置闭环远场光束整形（GS+SPGD 与正向模型闭环）。
+`multi_slm_controller.py` 是 Santec SLM-200 空间光调制器的 Streamlit 前端页面。支持最多 8 台 SLM（2026-11-19 `1d776314` 起从硬编码 2 台改为 N 台，`MAX_SLMS=8`），每台可独立连接、配置和相位编程，并内置闭环远场光束整形（GS+SPGD 与物理预测模型闭环）。
 
 启动方式：
 
@@ -51,25 +51,25 @@ CSV 格式要求：1200×1920，值 0~1023，首行/首列为 Y/X 索引。
 
 | 方法 | 代码路径（与 CLI 等价） | 说明 |
 |------|-------------------------|------|
-| **GS+SPGD 闭环整形（已验证配方）** | `SlmGsRefineParams` → `build_gs_refine_config` → `optimize_slm_gs_refine` → `save_gs_refine_results`（同 CLI `slm-gs-refine`） | 默认值即交替重放验证过的配方 |
-| **正向模型闭环整形（前沿）** | `SlmModelInLoopParams` → `build_model_in_loop_config` → `optimize_slm_model_in_loop`（同 CLI `slm-model-in-loop`） | 需要 torch |
+| **GS+SPGD 闭环整形（已验证配方）** | `SlmGsRefineParams` → `build_gs_refine_config` → `optimize_slm_gs_refine` → `save_gs_refine_results`（同 CLI `slm-gs-refine`） | GUI 预置（preset）取自交替重放验证过的配方；它与 dataclass 默认值是两份东西 |
+| **物理预测模型闭环整形（前沿）** | `SlmModelInLoopParams` → `build_model_in_loop_config` → `optimize_slm_model_in_loop`（同 CLI `slm-model-in-loop`） | 需要 torch |
 
 ### 3.1 GS+SPGD 闭环整形（已验证配方）
 
 GS 开环预矫正（对比择优，仅当实测优于平场才采用）+ 无感知 SPGD 细化。
 
-GUI 默认值取自交替重放验证过的配方（[`report/shape_trials/gs_refine_live_20261012.md`](../../report/shape_trials/gs_refine_live_20261012.md)）：
+GUI 的预置值（preset）取自交替重放验证过的配方（[`report/shape_trials/gs_refine/gs_refine_live_20261012.md`](../../../../report/shape_trials/gs_refine/gs_refine_live_20261012.md)）。它只有一份定义：`optimizer/wfless/slm_gs_refine.py::VALIDATED_GS_REFINE_RECIPE`，GUI 的 `GS_REFINE_RECIPE` 是它的副本，因此预置与 CLI 侧不会各自漂移；而 dataclass 默认值仍是另一回事（不是这张配方）：
 
 - `cam_type=daheng`、曝光 `0.05 ms`（大恒曝光上限按会话：`AO_DAHENG_MAX_EXPOSURE_MS`，0 = 画面探测）
 - `pupil_center=960,690`、`beam_radius_px=450`、`target_side=100`、`cam_size=250`
 - `gs_iters=12`、`far_field_padding=3`、`phase_grid=12`、`epochs=12`、`seed=0`、`confirm_best` 开、`gs_method=plain`
 - 验证结果：**flat 0.527 → plain GS 0.775 → SPGD best 0.780**（两次一致的交替重放）
 
-### 3.2 正向模型闭环整形（前沿）
+### 3.2 物理预测模型闭环整形（前沿）
 
-每轮用强随机探针重拟合正向模型的 Zernike 像差（Step A），再冻结该像差合成目标方斑相位（Step B），带 trust region 与逐轮验收。
+每轮用强随机探针重拟合物理预测模型的 Zernike 像差（Step A），再冻结该像差合成目标方斑相位（Step B），带 trust region 与逐轮验收。
 
-需 `torch`。目前最佳均匀性 **CV 0.643 / EE 0.786**，但尚未成为被接受的均匀方形，见 [`report/shape_trials/model_in_loop_live_20261013.md`](../../report/shape_trials/model_in_loop_live_20261013.md)。
+需 `torch`。目前最佳均匀度 **CV 0.643 / EE 0.786**，但尚未成为被接受的均匀方形，见 [`report/shape_trials/model_in_loop/model_in_loop_live_20261013.md`](../../../../report/shape_trials/model_in_loop/model_in_loop_live_20261013.md)。
 
 ### 3.3 设备生命周期注意
 
@@ -95,9 +95,31 @@ GUI 默认值取自交替重放验证过的配方（[`report/shape_trials/gs_ref
 
 旧的开环方形整形功能（**GS方形整形** / **GS方形整形(高斯版)** / **稳像法整形**，含 `_gs_square_phase_radians` / `generate_gs_square_phase`）已移除。
 
-原因：在本 2f-Fourier 实验系统上，用未标定实验系统参数做开环方形整形已被实测证明行不通 —— Zernike SPGD 与未标定 GS 从未产出过均匀方形，见 [`report/shape_trials/README.md`](../../report/shape_trials/README.md) 与 [`report/shape_trials/online_20261010.md`](../../report/shape_trials/online_20261010.md)。
+原因：在本 2f-Fourier 实验系统上，用未标定实验系统参数做开环方形整形已被实测证明行不通 —— Zernike SPGD 与未标定 GS 从未产出过均匀方形，见 [`report/shape_trials/README.md`](../../../../README.md) 与 [`report/shape_trials/gs_refine/online_20261010.md`](../../../../report/shape_trials/gs_refine/online_20261010.md)。
 
-取而代之的是上方第 3 节「闭环整形」区（GS+SPGD 闭环 / 正向模型闭环，均走已验证的闭环管线）。
+取而代之的是上方第 3 节「闭环整形」区（GS+SPGD 闭环 / 物理预测模型闭环，均走已验证的闭环管线）。
+
+---
+
+## 6. 设备诊断（固定尾 tab）
+
+主体 tab 条在每台已连接 SLM 的「相位控制 / 图案生成器」与「实时 CCD 画面」之后，**固定追加**一个
+「设备诊断」页（`multi_slm_controller.py:481,498` → `diagnostics_tab.render_diagnostics_tab()`）。
+它与 SLM 台数无关，只渲染一次，把两个上机前的实验测量工具收进同一页：
+
+| 区块 | 背后的命令 | 用途 |
+|---|---|---|
+| 衍射效率 | `python -m ao_shaping.tools.slm.calibration.diffraction_efficiency probe` | 单灰度深度快探：±1 级是否点亮、能量占比、散斑形状；**不需要**光路标定 `.npz`，无焦面门禁 |
+| 相位响应 | `python -m ao_shaping.tools.slm.phase_speed`（图案固定 `blaze`） | 量 SLM+CCD **系统**相位响应速度 |
+
+三条使用前提（页面文案按此固定，勿自行改口径）：
+
+1. **页面不实现采集/分析**，只收集参数、拼 `python -m ...` 命令、跑子进程并展示产物；口径以工具目录为准。
+2. **不并行**：两个工具共享 `st.session_state["diag_running"]` 门闩，任一在跑时两个运行按钮都禁用。
+3. **不走 GUI 句柄**：两个工具在子进程里自行 `open()` SLM 与相机（Santec 句柄不可重入），页面在运行时
+   用 `with_slm_ownership` 让出设备；相位响应量的是系统响应，不等于 SLM 像素上升时间或实验帧率提升。
+
+产物目录由页面「共享设备设置」里的 `--out-dir` 决定（衍射效率默认 `data/diffraction_efficiency/probe`）。
 
 ---
 
@@ -572,7 +594,7 @@ sequenceDiagram
 ## 11. 相关文档
 
 - 需求规格说明书: [`docs/GUI/slm/multi_slm_controller/multi_slm_controller_srs.md`](./multi_slm_controller_srs.md)
-- SLM GUI 操作时长分类与路线图: [`docs/slm/slm_gui_operation_map.md`](../slm/slm_gui_operation_map.md)
+- SLM GUI 操作时长分类与路线图: [`docs/slm/slm_gui_operation_map.md`](../../../slm/slm_gui_operation_map.md)
 - GUI 索引: [`docs/gui.md`](../../../gui.md)
-- 闭环整形实测报告: [`report/shape_trials/gs_refine_live_20261012.md`](../../report/shape_trials/gs_refine_live_20261012.md)
-- 正向模型闭环实测报告: [`report/shape_trials/model_in_loop_live_20261013.md`](../../report/shape_trials/model_in_loop_live_20261013.md)
+- 闭环整形实测报告: [`report/shape_trials/gs_refine/gs_refine_live_20261012.md`](../../../../report/shape_trials/gs_refine/gs_refine_live_20261012.md)
+- 物理预测模型闭环实测报告: [`report/shape_trials/model_in_loop/model_in_loop_live_20261013.md`](../../../../report/shape_trials/model_in_loop/model_in_loop_live_20261013.md)

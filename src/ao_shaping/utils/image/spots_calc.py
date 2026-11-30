@@ -2,6 +2,16 @@ from __future__ import annotations
 
 import numpy as np
 
+# Importing CuPy is what hands this process a CUDA runtime, and on Windows cupy's
+# import loads ``cublasLt64_13.dll`` / ``cublas64_13.dll`` *by bare name*, binding
+# whichever build PATH exposes. A *mixed* pair -- cupy's cuBLASLt from one build,
+# torch's cublas from another -- is what faulted with 0xC0000005 in the 2026-11-03
+# transfer fit. ``pin_cublas()`` pins both bare names to one coherent build first;
+# see ``ao_shaping._cublas_preload``.
+from ao_shaping._cublas_preload import pin_cublas
+
+pin_cublas()
+
 try:
     import cupy as cp
 except ImportError:  # pragma: no cover - optional dependency

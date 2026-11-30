@@ -15,16 +15,19 @@ closed-loop pipeline the CLI runners drive:
 - **Model-in-loop** (``slm-model-in-loop``): the frontier method
   (``report/shape_trials/model_in_loop_live_20261013.md``), best uniformity so
   far but not yet an accepted uniform square; needs torch.
+- **迁移学习** (``slm_transfer`` / ``ao_shaping.tools.slm.transfer``): 少参数物理
+  物理预测模型 + 当前光路重测几何 + 检查点迁移，再用按 CCD 实测校正短块与 A–B–B–A 配对
+  验收（``report/shape_trials/multishape_capability/``）；同样需要 torch。
 
 Architecture — why adapters + decorators
 ----------------------------------------
-Both optimizers are **actively being developed**, and they do not share a
+All three optimizers are **actively being developed**, and they do not share a
 result type, a parameter object or even a lifecycle. Rather than letting that
 leak into the page, every algorithm is a small adapter implementing
 :class:`ShapingMethod`, and the cross-cutting concerns are decorators:
 
 - :func:`register_shaping_method` — class decorator that registers an adapter
-  in :data:`SHAPING_METHODS`. Adding a third algorithm is one decorated class;
+  in :data:`SHAPING_METHODS`. Adding a fourth algorithm is one decorated class;
   the selector, the run button and the lifecycle need no edit.
 - :func:`shaping_session` — method decorator wrapping :meth:`ShapingMethod.run`.
   It owns the parts that must never be forgotten: the optimizers open and close
@@ -54,9 +57,8 @@ from __future__ import annotations
 
 import functools
 import json
-import subprocess
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -66,7 +68,10 @@ import numpy as np
 import streamlit as st
 from loguru import logger
 
-from ao_shaping.drivers.slm.santec import MEMORY_MODE_INTERNAL, Santec
+from ao_shaping.drivers.slm.santec import (
+    MEMORY_MODE_INTERNAL,
+    Santec,
+)
 from ao_shaping.drivers.slm.santec.slm200_constants import (
     PITCH_UM as SLM_PITCH_UM,
 )
@@ -75,9 +80,43 @@ from ao_shaping.drivers.slm.santec.slm200_constants import (
 )
 from ao_shaping.gui.slm import bench_settings
 from ao_shaping.gui.slm.bench_settings import (
+    CAM_TYPE_OPTIONS,
     MIL_TARGET_SIDE_MIN_PX,
 )
+from ao_shaping.gui.slm.slm_registry import connected_slm_numbers
+from ao_shaping.gui.slm.bench_status_view import (
+    render_bench_status,
+    render_exposure_status,
+)
+from ao_shaping.gui.slm.link_design_assist import (
+    DEFAULT_FAR_SIDE,
+    FAR_UNITS,
+    LINK_FIELDS,
+    build_params,
+    compute_link_summary,
+    compute_reverse,
+    far_side_to_m,
+    format_ccd_length,
+    format_far_length,
+    summary_rows,
+)
+from ao_shaping.gui.slm import sampling_assist
 from ao_shaping.gui.slm.pattern_controls import refresh_phase_preview
+from ao_shaping.gui.slm.slm_ownership import SlmOwnership, with_slm_ownership
+from ao_shaping.gui.slm.transfer_candidates import (
+    TRANSFER_FP_SESSION_KEY,
+    TRANSFER_NO_SOURCE_LABEL,
+    TRANSFER_SHAPE_LABELS,
+    _candidate_root,
+    _unique_labels,
+    fingerprint_from_state,
+    transfer_checkpoint_candidates,
+    transfer_seed_run_candidates,
+)
+from ao_shaping.gui.slm.transfer_progress import collect_progress, render_progress
+from ao_shaping.gui.utils.phase_overlay import apply_overlays_to_handle
+from ao_shaping.optimizer.wfless.slm_gs_refine import VALIDATED_GS_REFINE_RECIPE
+from ao_shaping.utils.io.timestamp import format_ts
 from ao_shaping.runners.runner_common import (
     SlmGsRefineParams,
     SlmModelInLoopParams,
@@ -86,6 +125,10 @@ from ao_shaping.runners.runner_common import (
     save_gs_refine_results,
     save_model_in_loop_results,
 )
+from ao_shaping.utils.cli.exposure import (
+    AUTO_EXPOSURE_TOKEN,
+    DEFAULT_EXPOSURE_TOKEN,
+)
 from ao_shaping.utils.image.exposure_control import (
     DAHENG_EXPOSURE_LIMIT_ENV,
     configured_daheng_exposure_limit,
@@ -93,76 +136,66 @@ from ao_shaping.utils.image.exposure_control import (
 from ao_shaping.utils.image.target.shapes import (
     TARGET_SHAPE_LABELS as MIL_TARGET_SHAPE_LABELS,
 )
+from ao_shaping.utils.wavefront.sampling_limit import evaluate_sampling
 
 __all__ = [
     "CAM_TYPE_OPTIONS",
     "GS_REFINE_RECIPE",
     "MIL_BUDGET_PRESETS",
     "SHAPING_METHODS",
+    "TRANSFER_FP_SESSION_KEY",
+    "TRANSFER_NO_SOURCE_LABEL",
+    "TRANSFER_RECIPE",
+    "TRANSFER_SHAPE_LABELS",
+    "TRANSFER_STAGE_LABELS",
     "GsRefineMethod",
     "ModelInLoopMethod",
     "SlmOwnership",
     "ShapingMethod",
     "ShapingOutcome",
+    "TransferMethod",
     "build_gs_refine_params",
     "build_model_in_loop_params",
+    "discover_transfer_checkpoint",
     "get_shaping_method",
     "get_shaping_method_by_label",
     "outcome_from_gs_recorder",
     "outcome_from_model_in_loop",
+    "outcome_from_transfer",
+    "plan_transfer_session_dir",
     "register_shaping_method",
     "render_closed_loop_shaping",
     "shaping_method_labels",
     "shaping_session",
+    "transfer_checkpoint_candidates",
+    "transfer_seed_run_candidates",
     "validate_daheng_exposure",
     "validate_daheng_fixed_exposure",
+    "validate_exposure",
+    "validate_torch",
     "with_slm_ownership",
 ]
 
 #: The interleaved-replay validated gs-refine recipe
 #: (report/shape_trials/gs_refine_live_20261012.md).  Changing a default here
 #: silently abandons that evidence — change it only with new replay evidence.
-GS_REFINE_RECIPE: dict[str, Any] = {
-    "target_side": 100,
-    "side_factor": 1.0,
-    "w_pib": 0.5,
-    "w_unif": 0.5,
-    "phase_grid": 12,
-    "delta": 0.35,
-    "confirm_best": True,
-    "epochs": 12,
-    "seed": 0,
-    "gs_warm_start": True,
-    "gs_iters": 12,
-    "gs_method": "plain",
-    # 面板模型取的是**像素间距** ``PITCH_UM`` = 8.0, 不是有效口径 7.8（相差 0.2 μm
-    # 的器件几何, 见 ``slm200_constants``）。换成像元尺寸会让孔径算小 2.5% 并作废下面
-    # 这份交错重放验证配方。
-    "panel_pixel_um": 8.0,
-    "camera_pixel_um": 2.2,
-    "beam_radius_px": 450.0,
-    "pupil_center": "960,690",
-    "far_field_padding": 3,
-    "cam_type": "daheng",
-    "cam_id": 0,
-    "exposure_time_ms": 0.05,
-    "cam_size": 250,
-    "n_eval_frames": 4,
-}
-
-#: CCD backends, in the order the selector shows them.
-CAM_TYPE_OPTIONS: tuple[str, ...] = ("daheng", "miicam", "sim")
+#:
+#: The values live in the optimiser
+#: (:data:`ao_shaping.optimizer.wfless.slm_gs_refine.VALIDATED_GS_REFINE_RECIPE`)
+#: so the CLI/library side and this GUI preset cannot drift apart; this name is
+#: kept because the GUI and its tests import it, and it is a **copy** so a widget
+#: default can never mutate the validated table.
+GS_REFINE_RECIPE: dict[str, Any] = dict(VALIDATED_GS_REFINE_RECIPE)
 
 #: Model-in-loop budget presets: ``(轮数, Step A 步数, Step B 步数)``.
 #: The "标准" row is verbatim the ``docs/slm/slm_model_in_loop.md`` §5 defaults
-#: (``n_rounds=6`` / ``step_a_iterations=80`` / ``step_b_iterations=600``); the
-#: other two are coarse/fine brackets around it for the operator, not new
-#: evidence.  Selecting a preset only overwrites the three budget fields when the
-#: selection **changed**, so hand-tuned values are never clobbered.
+#: (``n_rounds=6`` / ``step_a_iterations=80`` / ``step_b_iterations=150``); the
+#: other two are coarse/fine brackets.  Step B stays at the hardware-validated
+#: 150 (more steps overfit the CCD image).  A preset overwrites the budget fields
 MIL_BUDGET_PRESETS: dict[str, tuple[int, int, int]] = {
-    "快速 2/40/300": (2, 40, 300),
-    "标准 6/80/600": (6, 80, 600),
-    "长跑 12/160/1200": (12, 160, 1200),
+    "快速 2/40/100": (2, 40, 100),
+    "标准 6/80/150": (6, 80, 150),
+    "长跑 12/160/300": (12, 160, 300),
 }
 
 #: The GS+SPGD validation recipe budget (SPGD 轮数 / GS 迭代).  Shown read-only —
@@ -191,7 +224,7 @@ MIL_WIDGET_DEFAULTS: dict[str, Any] = {
     "probe_count": 8,
     "probe_spread": 4.0,
     "step_a_iterations": 80,
-    "step_b_iterations": 600,
+    "step_b_iterations": 150,
     "holdout_probe_count": 2,
     "freeform_holdout_count": 0,
     "panel_span_px": 900.0,
@@ -206,16 +239,17 @@ MIL_WIDGET_DEFAULTS: dict[str, Any] = {
 #: because ``MIL_WIDGET_DEFAULTS`` is the table tests and callers reach for.
 MIL_PUPIL_CENTER_FALLBACK: str = bench_settings.PUPIL_CENTER_FALLBACK
 
-#: Shared 目标与评分 caption — one formula for both methods, so switching the
-#: algorithm never means re-learning what the score means.
+#: Shared 目标与评分 caption — one formula for the methods that score a far field,
+#: so switching the algorithm never means re-learning what the score means.
 _OBJECTIVE_CAPTION = (
-    "目标与评分（相机像素；综合分 = w_pib·PIB + w_unif·1/(1+CV)）。"
-    "GS 的权重是 w_pib / w_unif，正向模型的是 w_eff / w_uni。"
+    "目标与评分（相机像素；复合分数 = w_pib·PIB + w_unif·1/(1+CV)）。"
+    "GS 的权重是 w_pib / w_unif，物理预测模型的是 w_eff / w_uni，迁移学习的是形状 + "
+    "目标尺寸。"
 )
 
 #: GS 相位网格上限放开后的耗时提示（上界 64 → 128 时的代价必须说清）。
 _PHASE_GRID_HELP = (
-    "自由相位网格边长。验证配方用 12；网格边长翻倍 = 可控自由度 ×4，"
+    "全频随机相位网格边长。验证配方用 12；网格边长翻倍 = 可控自由度 ×4，"
     "而 SPGD 每轮要遍历整个网格，耗时随之上升（本实验系统 12 网格约 1 s/轮）。"
 )
 
@@ -225,13 +259,13 @@ _PROBE_SPREAD_HELP = (
     "量化本底两个数量级才良态）"
 )
 
-#: 正向模型瞳面网格 / 远场补零的耗时与内存提示。
+#: 物理预测模型瞳面网格 / 远场补零的耗时与内存提示。
 _MIL_REGION_HELP = (
-    "正向模型瞳面网格边长，必须是 8 的倍数。网格边长 ×8 = 远场采样点 ×64，"
+    "物理预测模型瞳面网格边长，必须是 8 的倍数。网格边长 ×8 = 远场采样点 ×64，"
     "内存与耗时随之上升（本实验系统 64 网格可跑）。"
 )
 _MIL_PADDING_HELP = (
-    "远场补零倍数。正向模型默认 8（docs/slm/slm_model_in_loop.md §5），"
+    "远场补零倍数。物理预测模型默认 8（docs/slm/slm_model_in_loop.md §5），"
     "与 GS 验证值 3 **不合并** —— 两者是各自标定产物的一部分。"
 )
 
@@ -241,8 +275,8 @@ _PROBE_COUNT_HELP = (
     "往返就多一轮（本实验系统一轮探针约 2 s）。"
 )
 _HOLDOUT_HELP = (
-    "留出探针数（不参与拟合，只用来验相关度）。0 = 不做留出验证；"
-    "注意 Step A 拟合本身要求 ≥ 1，真要关闭留出请用「自由相位留出探针」= 0。"
+    "验证集探针数（不参与拟合，只用来验相关度）。0 = 不做验证集验证；"
+    "注意 Step A 拟合本身要求 ≥ 1，真要关闭验证集请用「全频随机相位验证集探针」= 0。"
 )
 
 #: MIL 权重默认值（``SlmModelInLoopParams`` 的 0.6 / 0.4）。
@@ -357,127 +391,43 @@ def validate_daheng_fixed_exposure(cam_type: str, exposure_ms: float) -> str | N
     return None
 
 
-# ---------------------------------------------------------------------------
-# Device lifecycle — the optimizer owns the handles while a run is in flight
-# ---------------------------------------------------------------------------
+_AUTO_EXPOSURE_TOKENS = frozenset({AUTO_EXPOSURE_TOKEN, DEFAULT_EXPOSURE_TOKEN})
 
 
-def _stop_background_toggle(slm_num: int) -> None:
-    """Stop any phase-A/B toggle thread bound to this SLM.
+def exposure_param(raw: Any) -> float | str:
+    """Translate the GUI's numeric ``0`` into the explicit ``auto`` token.
 
-    Lazy import: ``multi_slm_controller`` imports this module at module level,
-    so the reverse edge has to be deferred.
+    The runner contract rejects a bare ``0`` so it can never be confused with
+    "leave the device alone"; the 会话曝光 widget keeps using ``0`` for "let the
+    session decide", which is exactly ``auto``. The translation lives here, at the
+    boundary between the widget and the params object, so the CLI stays strict
+    while the widget keeps the meaning it has always had.
+
+    Args:
+        raw: Widget value -- a number, ``None``, or an already-explicit token.
+
+    Returns:
+        A positive float, or one of the two tokens. A malformed string is passed
+        through unchanged so the shared resolver reports it, rather than this
+        helper inventing a second error message.
     """
-    from ao_shaping.gui.slm.multi_slm_controller import _stop_toggle
+    if isinstance(raw, str):
+        text = raw.strip()
+        return text.lower() if text.lower() in _AUTO_EXPOSURE_TOKENS else text
+    if raw is None:
+        return AUTO_EXPOSURE_TOKEN
+    value = float(raw)
+    return AUTO_EXPOSURE_TOKEN if value <= 0 else value
 
-    _stop_toggle(slm_num)
 
+def numeric_exposure(raw: Any) -> float | None:
+    """The number to range-check, or ``None`` when the value defers to the device.
 
-def _release_slm_handle(slm_num: int) -> None:
-    """Close the GUI's SLM handle so the optimizer can open its own.
-
-    Only the target SLM is released; the other SLM (dual layout) stays
-    connected.  Session state is cleared the same way ``disconnect_slm`` does
-    (minus the rerun), so the sidebar reflects reality during the run.
+    Validation compares against the saturation ceiling, and there is nothing to
+    compare when no exposure has been chosen yet.
     """
-    prefix = f"slm{slm_num}"
-    slm = st.session_state.get(prefix)
-    if slm is not None and getattr(slm, "is_open", False):
-        try:
-            slm.close()
-        except Exception as exc:  # noqa: BLE001 - must not block the reacquire
-            logger.exception("SLM {} 整形前释放句柄失败: {}", slm_num, exc)
-    st.session_state[prefix] = None
-    st.session_state[f"{prefix}_connected"] = False
-    st.session_state[f"{prefix}_phase_preview"] = None
-    st.session_state[f"{prefix}_phase_source"] = "闭环整形运行中"
-
-
-def _reacquire_slm_handle(slm_num: int) -> Any:
-    """Re-open the SLM after the optimizer closed its own handle.
-
-    ``Santec.open()`` reloads the per-serial config file itself (wavelength,
-    shift, correction), so the reacquired device carries the same settings the
-    sidebar had before the run.  The fresh :class:`Santec` is wrapped in the
-    controller-layer overlay proxy (same as ``connect_slm``) so the send
-    pipeline overlay (defocus + base phase) is carried on the session handle,
-    and the proxy is both stored and returned (the session holds exactly what
-    the caller gets back).
-    """
-    from ao_shaping.gui.slm.multi_slm_controller import _sync_slm_session_state
-    from ao_shaping.gui.utils.phase_overlay import OverlaidSantec
-
-    prefix = f"slm{slm_num}"
-    try:
-        raw = Santec(slm_number=slm_num)
-        raw.open()
-    except Exception as exc:
-        logger.exception("SLM {} 整形后重新连接失败: {}", slm_num, exc)
-        st.error(f"SLM {slm_num} 整形后重新连接失败: {exc}（请在侧边栏手动重连）")
-        return None
-    slm = OverlaidSantec(raw)
-    st.session_state[prefix] = slm
-    st.session_state[f"{prefix}_connected"] = True
-    _sync_slm_session_state(slm_num, slm)
-    return slm
-
-
-@dataclass
-class SlmOwnership:
-    """The SLM-handle handover slot yielded by :func:`with_slm_ownership`.
-
-    Inside the ``with`` body the GUI owns **no** handle (``slm`` is ``None`` by
-    construction — the optimizer or the calibrator has it).  On exit the
-    re-acquired handle lands in :attr:`slm`, so the caller can adopt a phase
-    afterwards — the only point at which the GUI owns the device again.
-
-    ``st.session_state`` lives on the ``Streamlit`` object, not on this module,
-    so the tests can swap in a plain dict and drive the whole handover offline.
-    """
-
-    slm_num: int
-    slm: Any = None
-
-
-@contextmanager
-def with_slm_ownership(
-    slm_num: int, slot: SlmOwnership | None = None
-) -> Iterator[SlmOwnership]:
-    """Hand the SLM to whoever needs it for the whole body, then take it back.
-
-    Three steps, in this order:
-
-    1. stop the background phase toggle (it would fight for the panel);
-    2. release the GUI's handle — Santec SDK handles are not re-entrant, and
-       the optimizers *and* the session calibrator open their own;
-    3. ``finally``: re-acquire, so a crash or an abort cannot strand the page
-       without a device.
-
-    The whole body also runs under the session ``bench_busy`` flag, which is what
-    disables the sidebar optical-path controls while a run or a calibration is
-    in flight.
-
-    Both entry points share it: :func:`shaping_session` (a shaping run) and the
-    sidebar calibration button.  ``slot`` is optional, so a caller can hold the
-    reference *before* entering — that is what lets the ``finally`` of
-    :func:`shaping_session` read :attr:`SlmOwnership.slm` even when step 1 or 2
-    raised.  Exceptions from the body propagate untouched — surfacing them once
-    is the caller's job.
-    """
-    owned = slot if slot is not None else SlmOwnership(slm_num)
-    _stop_background_toggle(slm_num)
-    bench_settings.set_bench_busy(True)
-    _release_slm_handle(slm_num)
-    try:
-        yield owned
-    finally:
-        # Nested, not sequential: a re-acquire that raised would otherwise leave
-        # ``bench_busy`` stuck True, which disables the sidebar optical-path
-        # controls for the rest of the session with no way to clear them.
-        try:
-            owned.slm = _reacquire_slm_handle(slm_num)
-        finally:
-            bench_settings.set_bench_busy(False)
+    value = exposure_param(raw)
+    return None if isinstance(value, str) else value
 
 
 # ---------------------------------------------------------------------------
@@ -566,7 +516,7 @@ def shaping_session(
             with with_slm_ownership(self.slm_num, owned):
                 outcome = run(self, *args, **kwargs)
             return outcome
-        except Exception as exc:  # noqa: BLE001 - surfaced to the operator
+        except Exception as exc:  # policy: surfaced to the operator as panel feedback: the finally still releases ownership, so the error text is the operator's record of why a closed-loop run stopped
             logger.exception("闭环整形 [{}] 失败: {}", self.key, exc)
             st.error(f"{self.label} 失败: {exc}")
             return None
@@ -580,16 +530,6 @@ def shaping_session(
 # ---------------------------------------------------------------------------
 # Adapter base class
 # ---------------------------------------------------------------------------
-
-
-def _format_center(center: Any) -> str:
-    """面板坐标 → ``"x,y"``（``SlmModelInLoopParams.pupil_center`` 的文本形式）。"""
-    point = getattr(center, "pupil_center", center)
-    try:
-        x, y = point[0], point[1]
-    except (TypeError, IndexError, KeyError):
-        return bench_settings.PUPIL_CENTER_FALLBACK
-    return f"{int(round(float(x)))},{int(round(float(y)))}"
 
 
 def validate_target_fits_window(values: Mapping[str, Any]) -> str | None:
@@ -609,9 +549,77 @@ def validate_target_fits_window(values: Mapping[str, Any]) -> str | None:
     if side > window_side:
         return (
             f"目标方边长 {side} px 超过读出窗口边长 {window_side} px —— "
-            "在左侧「本次实验光路」把窗口边长调大，或把目标边长调小"
+            "在左侧「CCD参数设置」把窗口边长调大，或把目标边长调小"
         )
     return None
+
+
+def validate_torch(requirement: str) -> str | None:
+    """算法需要 torch 时统一的一条拒绝路径（未安装 → 错误文本）。"""
+    try:
+        import torch  # noqa: F401
+    except ImportError as exc:
+        return f"{requirement}需要 torch（未安装）: {exc}"
+    return None
+
+
+def validate_exposure(
+    values: Mapping[str, Any], *, fixed: bool, auto_rejected: str | None = None
+) -> str | None:
+    """共享曝光校验。
+
+    ``fixed=True``：该算法每轮都观察同一相位，「让设备自己决定」会观察到上一轮
+    残留，所以自动曝光是错误（``auto_rejected`` 给出该算法的措辞）。
+    ``fixed=False``：允许 ``default``/``auto`` 令牌，只对显式数值做上限检查。
+    """
+    exposure = numeric_exposure(
+        values.get("exposure_time_ms", DEFAULT_EXPOSURE_TOKEN)
+    )
+    if exposure is None:
+        return auto_rejected if fixed else None
+    validator = validate_daheng_fixed_exposure if fixed else validate_daheng_exposure
+    return validator(str(values.get("cam_type", "")), exposure)
+
+
+# ---------------------------------------------------------------------------
+# 响应式行宽（issue #131 变更 7「双 SLM 布局」）
+# ---------------------------------------------------------------------------
+
+
+def _slms_on_screen() -> int:
+    """本页当前渲染几台 SLM 的区块 —— 与 ``multi_slm_controller.main`` 同一判定。
+
+    判定只有一份 (``bench_settings.connected_slm_numbers``), 所以这里不会与主区
+    漂移。只读**已存在**的 session_state 信号（``slm{N}`` 句柄与
+    ``slm{N}_connected``），不新增键、不读硬件、不探测窗口尺寸。双 SLM 并排时
+    每台主区列只有 ~500 px，一行 4/5 个控件会把 number_input 挤到 ~100 px
+    （标签换行、控件变形）。
+    """
+    return len(connected_slm_numbers())
+
+
+def _param_cells(count: int) -> list[Any]:
+    """为 ``count`` 个参数控件铺格子：单 SLM 每行最多 4 个，双 SLM 每行最多 2 个。
+
+    列数按**组大小**定，不铺满整行：小参数组（frames/seed 这种 2 个字段的）就
+    占 2 列，5 个字段的组（GS 目标行）拆成 3+2 —— 塞成一行 5 列时每格只剩
+    ~120 px，number_input 的标签换行、数字被截（#215 审计 8/10）。4 个一组是
+    真正的四参数组，保持一行 4 列。
+
+    格子顺序 = ``st.columns`` 逐行创建顺序；调用方按返回顺序放置控件，
+    ``values[key] = ...`` 的写入顺序就与重排前逐一相同（预设联动依赖这个顺序）。
+    """
+    if _slms_on_screen() >= 2:
+        per_row = min(2, count)
+    elif count > 4:
+        per_row = 3
+    else:
+        per_row = count
+    per_row = max(1, per_row)
+    cells: list[Any] = []
+    while len(cells) < count:
+        cells.extend(st.columns(per_row))
+    return cells[:count]
 
 
 class ShapingMethod(ABC):
@@ -632,6 +640,13 @@ class ShapingMethod(ABC):
     blurb: ClassVar[str] = ""
     #: Verb used in the run button, e.g. "开始 GS+SPGD 闭环整形".
     action: ClassVar[str] = "开始闭环整形"
+    #: True when the optimizer takes the GUI's send-pipeline overlay (载波 / 离焦 /
+    #: 底相位) and applies it to the SLM handle it opens itself.
+    applies_send_overlay: ClassVar[bool] = True
+    #: True when the adopted phase already carries the zero-order carrier
+    #: (``ramp_matrix`` baked into the model phase).  Such a phase must be sent
+    #: with the sidebar carrier layer **skipped**, or the tilt is applied twice.
+    phase_carries_carrier: ClassVar[bool] = False
 
     def __init__(self, prefix: str, slm_num: int) -> None:
         self.prefix = prefix
@@ -671,7 +686,7 @@ class ShapingMethod(ABC):
 
         The order is fixed by the page contract: 目标与评分 → 预算 → 高级参数.
         Optical-path settings (camera, window, exposure, carrier, panel centre,
-        geometry) are **not** here — they live in the sidebar 「本次实验光路」
+        geometry) are **not** here — they live in the sidebar 「CCD参数设置」
         block and come back through :func:`bench_settings.merge_bench_values`,
         applied by :func:`render_closed_loop_shaping`.
         """
@@ -683,8 +698,9 @@ class ShapingMethod(ABC):
         with st.expander("高级参数", expanded=False):
             self.render_advanced(values)
         st.caption(
-            "面板与瞳面几何、相机、读出窗口、曝光与去零级载波在左侧「本次实验光路」"
-            "（一次实验固定；换光路后在那里重标定即可，不必重填主区）。"
+            "面板与瞳面几何、相机、读出窗口、曝光与去零级载波在左侧「CCD参数设置」"
+            "（一次实验固定；运行直接复用那里的标定结果，换光路后在那里点一次"
+            "「标定」即可，不必重填主区）。"
         )
         return values
 
@@ -712,22 +728,33 @@ class ShapingMethod(ABC):
         """Return an error message when the inputs must not be run as-is."""
         return None
 
-    def prepare_config(self, config: Any, values: Mapping[str, Any]) -> None:
-        """Hook for per-run config tweaks (progress callback, debug dir, ...)."""
+    def hint_bench_calibration(self, values: Mapping[str, Any]) -> None:
+        """「本次直接复用侧栏标定」这一事实必须出声 —— 但只是提示，不是错误。
 
-    def auto_calibrate(
-        self, params: Any, config: Any, values: Mapping[str, Any]
-    ) -> tuple[Any, Any] | None:
-        """Return a (possibly) calibrated (params, config), or None to leave them alone.
-
-        Called inside the SLM-ownership handover, i.e. with the devices free.
-        Raising aborts the run -- a bench that cannot be calibrated must not be
-        shaped blind.
-
-        Default is no-op: an algorithm that needs no session preflight (GS+SPGD
-        has none, on the CLI side either) simply does not override it.
+        三种方法都不在运行时重新标定：入射中心 / sweep 几何 / 曝光只来自侧栏。
+        从未标定过时光路会落到 ``PUPIL_CENTER_FALLBACK``（本实验系统的实测值），
+        换一条光路则静默失效 —— 正是这一行存在的理由。
         """
-        return None
+        prefix = str(values.get("bench_prefix", self.prefix))
+        if bench_settings.detected_state(prefix).get("pupil_center"):
+            return
+        st.caption(
+            "本次直接复用左侧「CCD参数设置」的标定结果：还没有标定记录，"
+            f"入射中心用的是兜底实测值 {bench_settings.PUPIL_CENTER_FALLBACK}。"
+            f"换过光路请先点「标定 SLM {self.slm_num} 光路」或手填入射中心。"
+        )
+
+    def prepare_config(self, config: Any, values: Mapping[str, Any]) -> None:
+        """共有：把 GUI 同一条发送管线用的叠加层交给优化器。
+
+        优化器在自己打开 SLM 句柄时装上这一层，所以整轮闭环与最终下发的口径
+        一致；CLI 运行 ``send_overlay`` 仍为 ``None``。整条相位自带载波的方法
+        （``applies_send_overlay = False``）不接这一层，否则倾斜会加两遍。
+        """
+        if not self.applies_send_overlay:
+            return
+        prefix = str(values.get("bench_prefix", self.prefix))
+        config.send_overlay = bench_settings.build_send_overlay(prefix)
 
     # --- shared template --------------------------------------------------
 
@@ -750,14 +777,6 @@ class ShapingMethod(ABC):
         params = self.build_params(values)
         config = self.make_config(params, debug=debug)
         self.prepare_config(config, values)
-        # Session preflight belongs here and nowhere else: the devices are the
-        # calibrator's at this point (``shaping_session`` already handed the
-        # SLM over), and it is the same position the CLI holds in ``run()`` --
-        # before ``optimize_slm_model_in_loop`` opens Step A.  Raising from the
-        # hook aborts the run through the one and only error path.
-        calibrated = self.auto_calibrate(params, config, values)
-        if calibrated is not None:
-            params, config = calibrated
         # Snapshot the optical path **as it is right now**, before any device
         # moves: afterwards a re-acquire + re-render would read different values.
         prefix = str(values.get("bench_prefix", self.prefix))
@@ -781,6 +800,37 @@ class ShapingMethod(ABC):
         st.caption(snapshot_summary_line(str(self.prefix)))
         self.summarise(outcome)
 
+    @contextmanager
+    def _phase_send_overlay(self, slm: Any) -> Iterator[None]:
+        """下发最佳相位期间的发送叠加层。
+
+        只有 ``phase_carries_carrier`` 的方法（迁移学习）需要临时摘掉侧栏载波层；
+        换层成功与否都不许丢相位，且退出时立刻恢复完整叠加层，否则操作员之后的
+        每一次手动下发都会丢掉载波。
+        """
+        if not self.phase_carries_carrier or slm is None:
+            yield
+            return
+        try:
+            apply_overlays_to_handle(
+                slm,
+                bench_settings.build_send_overlay(
+                    self.prefix, slm, include_carrier=False
+                ),
+            )
+        except Exception as exc:  # policy: 换层失败不该丢掉相位：切换叠加层失败只记 warning，相位仍按当前叠加下发
+            logger.warning("下发接受相位前切换叠加层失败（按当前叠加继续）: {}", exc)
+        try:
+            yield
+        finally:
+            try:
+                apply_overlays_to_handle(
+                    slm, bench_settings.build_send_overlay(self.prefix, slm)
+                )
+            # policy: restoring the send overlay after the phase send is best effort: failing here leaves the panel overlay state uncertain but must not mask the send that already happened
+            except Exception as exc:
+                logger.warning("恢复发送叠加层失败: {}", exc)
+
     def show_phase(self, slm: Any, outcome: ShapingOutcome | None) -> None:
         """Display the adopted phase once the GUI owns the SLM again.
 
@@ -792,16 +842,17 @@ class ShapingMethod(ABC):
         """
         if outcome is None or outcome.panel_phase is None:
             return
-        try:
-            phase_gray = slm.create_phase_from_array(outcome.panel_phase)
-            slm.display_data(phase_gray, memory_mode=MEMORY_MODE_INTERNAL)
-            refresh_phase_preview(self.slm_num)
-            max_gray = getattr(slm, "_max_gray", None) or Santec.MAX_GRAYSCALE_VALUE
-            st.success(f"最佳相位已下发（raw 弧度走驱动管线，2π={max_gray}）")
-        except Exception as exc:  # noqa: BLE001 - surfaced to the operator
-            logger.exception("下发最佳相位失败: {}", exc)
-            st.error(f"最佳相位下发失败: {exc}")
-            return
+        with self._phase_send_overlay(slm):
+            try:
+                phase_gray = slm.create_phase_from_array(outcome.panel_phase)
+                slm.display_data(phase_gray, memory_mode=MEMORY_MODE_INTERNAL)
+                refresh_phase_preview(self.slm_num)
+                max_gray = Santec.MAX_GRAYSCALE_VALUE
+                st.success(f"最佳相位已下发（raw 弧度走驱动管线，2π 编码灰度={max_gray}）")
+            except Exception as exc:  # policy: surfaced to the operator: a failed best-phase send must not look like a completed one, and the run returns instead of falling through to the success message
+                logger.exception("下发最佳相位失败: {}", exc)
+                st.error(f"最佳相位下发失败: {exc}")
+                return
 
     def summarise(self, outcome: ShapingOutcome) -> None:
         """Render the results table plus the verdict line (shared)."""
@@ -851,13 +902,15 @@ class ShapingMethod(ABC):
         """One row of method-specific numeric inputs (e.g. frames per measurement).
 
         相机类型 / ID / 像元间距 / 曝光 / 读出窗口 / 载波 **不在这里** ——
-        它们已经搬到侧栏「本次实验光路」区块
+        它们已经搬到侧栏「CCD参数设置」区块
         (:mod:`ao_shaping.gui.slm.bench_settings`)，因为一次实验内固定，本来
         就不该每跑一次就重填一遍。真正喂给优化器的值经
         :func:`merge_bench_values` 回来，由
         :func:`render_closed_loop_shaping` 在 ``render_inputs`` 之后并入。
         """
-        for cell, (name, spec) in zip(st.columns(len(extra)), extra.items()):
+        for cell, (name, spec) in zip(
+            _param_cells(len(extra)), extra.items(), strict=True
+        ):
             with cell:
                 values[name] = st.number_input(**spec, key=self.wkey(name))
 
@@ -876,6 +929,10 @@ class ShapingMethod(ABC):
         窗内。这里**不再**用 ``cam_size_min = max(16, target_side)`` 去反向夹
         窗口：侧栏先渲染，拿不到主区的目标边长，而 Streamlit 对「min 变化后越界」
         是抛异常而不是夹取 —— 所以那个交叉校验挪到 :meth:`validate`（运行前）。
+
+        控件**之前**先渲染 :meth:`render_link_assist` 的「远场尺寸换算」popover：
+        它紧挨着目标方边长，换算结果一键就能填进来（填写走 pending-flush，见该
+        方法的 docstring）。
         """
         # 上界取当前窗口边长（关窗 = 传感器短边），因为目标方斑必须整个落在读出
         # 窗内。但窗口可以比目标默认边长**小**（操作员刚把窗口调小，或窗口默认值
@@ -884,6 +941,7 @@ class ShapingMethod(ABC):
         # 挪到 :meth:`validate` 是同一个理由，只是那条只管 min/hi，管不到 value。
         window_side = max(int(lo), bench_settings.bench_window_side())
         default = max(int(lo), min(int(default), window_side))
+        self.render_link_assist(lo=lo, window_side=window_side, current_side=default)
         value = self.num_input(
             "target_side", "目标方边长", default, lo, window_side, step, help=help
         )
@@ -894,6 +952,244 @@ class ShapingMethod(ABC):
                 "目标框在读出噪声里没有意义"
             )
         return side
+
+    def link_wkey(self, name: str) -> str:
+        """换算 popover 自己的 widget key（统一 ``link_`` 前缀）。
+
+        与算法参数键分开：这个 popover 是换算器，不是优化器输入。将来某个参数
+        若与本助手的字段同名（``wavelength_nm`` 之类），也不会互相覆盖。
+        """
+        return self.wkey(f"link_{name}")
+
+    def render_link_assist(
+        self, *, lo: int, window_side: int, current_side: int
+    ) -> None:
+        """「远场尺寸换算」popover：望远镜远场光斑 ↔ 诊断相机像素。
+
+        操作员手上通常只有望远镜一侧的指标（1 km 处 10 cm 光斑），而这里要填的
+        是诊断相机上的像素数。这个助手把两者连起来，并能一键把换算结果填进
+        :meth:`render_target_side` 的目标方边长。
+
+        换算**全部**走 :mod:`ao_shaping.utils.wavefront.link_design`（issue #204
+        的单一事实源，见 :mod:`ao_shaping.gui.slm.link_design_assist`）；本方法
+        只摆控件、显示结果、处理「填入」与「恢复锁定参数」。
+
+        为什么「填入」不直接写 widget key：Streamlit 只允许在控件实例化**之前**
+        写它的 key，而按钮被点击时 ``target_side`` 早已在本次运行里创建。所以两个
+        按钮都走本模块既有的 pending-flush —— :func:`queue_widget_writes` 排队 +
+        ``st.rerun()``，下一次 :meth:`render_inputs` 的第一行
+        :func:`flush_pending_widgets` 在任何控件之前把值写进 key（与「预算预设」
+        同一条路径）。
+
+        Args:
+            lo: 目标方边长的下界（GS 允许 0 = 由照明瞳自动推导）。
+            window_side: 当前读出窗边长，也是目标方边长的上界。
+            current_side: 目标方边长控件的当前值（反向换算的默认值）。
+        """
+        state = st.session_state
+        fields = {
+            field.name: float(state.get(self.link_wkey(field.name), field.default))
+            for field in LINK_FIELDS
+        }
+        params = build_params(**fields)
+        current_px = int(state.get(self.wkey("target_side"), current_side))
+
+        with st.popover(
+            "远场尺寸换算",
+            help="把目标处的远场光斑边长换算成诊断相机上的像素，可直接填入目标方边长。",
+        ):
+            st.caption(
+                "远场边长 ↔ 相机上的方斑边长。换算用 f_eff = f_c·M_t，口径取出瞳直径。"
+            )
+            unit_col, value_col = st.columns([1, 2])
+            unit = unit_col.selectbox(
+                "单位",
+                options=list(FAR_UNITS),
+                index=list(FAR_UNITS).index(str(DEFAULT_FAR_SIDE["unit"])),
+                key=self.link_wkey("far_unit"),
+                label_visibility="collapsed",
+            )
+            far_value = value_col.number_input(
+                "远场边长",
+                min_value=0.001,
+                value=bench_settings.widget_default(
+                    self.link_wkey("far_value"), float(DEFAULT_FAR_SIDE["value"])
+                ),
+                step=1.0,
+                key=self.link_wkey("far_value"),
+            )
+            far_side_m = far_side_to_m(float(far_value), str(unit))
+
+            summary = compute_link_summary(
+                far_side_m, window_side_px=window_side, params=params
+            )
+            for label, text in summary_rows(summary):
+                st.markdown(f"- **{label}**：{text}")
+            st.caption(f"换算系数 L/(f_c·M_t) = {summary['scale']:.0f}")
+
+            px = int(round(summary["ccd_side_px"]))
+            filled = min(max(px, int(lo)), int(window_side))
+            if filled != px:
+                st.warning(
+                    f"远场 {format_far_length(far_side_m)} 换算得 {px} px，"
+                    f"超出当前读出窗能容纳的 {int(lo)}–{int(window_side)} px；"
+                    f"已夹到 {filled} px。这个物理边长超出相机视场："
+                    "要完整覆盖它，得先开大读出窗或提高望远镜放大率。"
+                )
+            if st.button("填入目标方边长", key=self.link_wkey("apply"), type="primary"):
+                # 走本模块既有的 pending-flush（``queue_widget_writes`` →
+                # ``flush_pending_widgets``），而不是在这一帧直接写 widget key：
+                # 排队 + rerun 后，下一次 ``render_inputs`` 的第一行在任何控件
+                # 实例化之前把值写进 key，与「预算预设」是同一条路径。
+                queue_widget_writes(self, {"target_side": int(filled)})
+                st.rerun()
+
+            st.divider()
+            st.caption("反向：相机像素 → 远场")
+            rev_px = st.number_input(
+                "CCD 边长 (px)",
+                min_value=1,
+                value=bench_settings.widget_default(
+                    self.link_wkey("rev_px"), max(1, current_px)
+                ),
+                step=1,
+                key=self.link_wkey("rev_px"),
+            )
+            rev = compute_reverse(float(rev_px), params=params)
+            st.caption(
+                f"{int(rev_px)} px = {format_ccd_length(rev['ccd_side_m'])}"
+                f" → 远场 {format_far_length(rev['far_side_m'])}"
+            )
+
+            with st.expander("光路参数"):
+                st.caption("默认值 = issue #204 的锁定设计点；改动只影响本助手的换算。")
+                left, right = st.columns(2)
+                for index, field in enumerate(LINK_FIELDS):
+                    cell = left if index % 2 == 0 else right
+                    cell.number_input(
+                        field.label,
+                        min_value=field.lo,
+                        max_value=field.hi,
+                        value=bench_settings.widget_default(
+                            self.link_wkey(field.name), field.default
+                        ),
+                        step=field.step,
+                        key=self.link_wkey(field.name),
+                    )
+                if st.button("恢复锁定参数", key=self.link_wkey("reset")):
+                    # queue_widget_writes 自己加 ``wkey`` 前缀，所以这里传的键名
+                    # 要与 :meth:`link_wkey` 的前缀一致（``link_<字段>``）。
+                    queue_widget_writes(
+                        self,
+                        {f"link_{field.name}": field.default for field in LINK_FIELDS},
+                    )
+                    st.rerun()
+
+            st.divider()
+            self._render_sampling_assist(lo=lo, window_side=window_side)
+
+    def _render_sampling_assist(self, *, lo: int, window_side: int) -> None:
+        """popover 的第二段：主路方斑 ``S`` ↔ 采样相机像素 + 物理可达性判据。
+
+        与上一段（望远镜远场）**口径不同、不可互换**：上一段量的是一公里外目标的
+        角尺度，这一段量的是主路焦面上已有的方斑被采样透镜以 ``f_sample/f_main``
+        再次成像后的大小。换算与全部判据在
+        :mod:`ao_shaping.utils.wavefront.sampling_limit`（单一实现），字段表与文本
+        在 :mod:`ao_shaping.gui.slm.sampling_assist`；这里只摆控件、显示、填入。
+
+        「填入」把 ``S_CCD`` 折成采样相机像元数，与本页「目标方边长」同一个单位 ——
+        前提是侧栏那个读出窗就是采样相机。超出窗口时照上一段的做法**夹取 + 警告**，
+        不静默改数值。
+        """
+        sampling_state = st.session_state
+        fields = {
+            field.name: float(
+                sampling_state.get(self.link_wkey(field.name), field.default)
+            )
+            for field in sampling_assist.SAMPLING_FIELDS
+        }
+        # 相机像元是相机侧的唯一事实源（侧栏设置），本段不另设控件。
+        camera_pixel_um = float(
+            sampling_state.get(
+                "camera_pixel_um", bench_settings.DEFAULT_CAMERA_PIXEL_UM
+            )
+        )
+        st.caption(
+            "主路方斑 S ↔ 采样相机像素：S_CCD = S·f_sample/f_main"
+            "（N 与 w 不进这条式子，只决定下面的可达性判据）。"
+        )
+        left, right = st.columns(2)
+        for index, field in enumerate(sampling_assist.SAMPLING_FIELDS):
+            cell = left if index % 2 == 0 else right
+            cell.number_input(
+                field.label,
+                min_value=field.lo,
+                max_value=field.hi,
+                value=bench_settings.widget_default(
+                    self.link_wkey(field.name), field.default
+                ),
+                step=field.step,
+                key=self.link_wkey(field.name),
+                help=field.help or None,
+            )
+        setup = sampling_assist.build_setup(
+            **fields, camera_pixel_m=camera_pixel_um * 1.0e-6
+        )
+        summary = sampling_assist.compute_sampling_summary(
+            evaluate_sampling(setup), window_side_px=int(window_side)
+        )
+        for label, text in sampling_assist.summary_rows(summary):
+            st.markdown(f"- **{label}**：{text}")
+        for label, text in sampling_assist.violation_rows(summary):
+            st.warning(f"{label}：{text}")
+
+        px = int(round(float(summary["side_on_camera_px"])))
+        filled = min(max(px, int(lo)), int(window_side))
+        if st.button(
+            "填入目标方边长（采样相机）",
+            key=self.link_wkey("sampling_apply"),
+            type="primary",
+        ):
+            queue_widget_writes(self, {"target_side": int(filled)})
+            st.rerun()
+
+        if st.button(
+            "恢复采样光路参数", key=self.link_wkey("sampling_reset")
+        ):
+            # 只恢复**光路参数**：目标边长 S 每次实验都不同，复位它会把操作员
+            # 刚测出来的目标抹掉。
+            queue_widget_writes(
+                self,
+                {
+                    f"link_{field.name}": field.default
+                    for field in sampling_assist.SAMPLING_FIELDS
+                    if field.is_optical
+                },
+            )
+            st.rerun()
+
+    def common_param_values(self, values: Mapping[str, Any]) -> dict[str, Any]:
+        """所有优化器参数对象共有的光路字段（一个映射，三份参数对象共用）。
+
+        ``blaze_period_px`` 恒为 -1：载波由发送叠加层承载并在优化器打开句柄时
+        装上，优化器自己再加一次会让相位斜率翻倍。
+        """
+        return {
+            "camera_pixel_um": float(
+                st.session_state.get(
+                    "camera_pixel_um",
+                    values.get("camera_pixel_um", bench_settings.DEFAULT_CAMERA_PIXEL_UM),
+                )
+            ),
+            "cam_type": str(values.get("cam_type", "daheng")),
+            "cam_id": int(values.get("cam_id", 0)),
+            "cam_size": int(values.get("cam_size", bench_settings.DEFAULT_WINDOW_SIDE_PX)),
+            "pupil_center": str(
+                values.get("pupil_center", bench_settings.PUPIL_CENTER_FALLBACK)
+            ),
+            "blaze_period_px": -1,
+            "blaze_direction": str(values.get("blaze_direction", "vertical")),
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -1145,7 +1441,8 @@ class GsRefineMethod(ShapingMethod):
     def render_objective(self, values: dict[str, Any]) -> None:
         """GS 目标与评分，一行 4 列（与 MIL 共用区块标题与公式 caption）。"""
         r = GS_REFINE_RECIPE
-        with st.columns(4)[0]:
+        cells = _param_cells(4)
+        with cells[0]:
             values["target_side"] = self.render_target_side(
                 values,
                 int(r["target_side"]),
@@ -1154,12 +1451,13 @@ class GsRefineMethod(ShapingMethod):
                 help="0 = 由照明瞳自动推导",
             )
         for cell, (key, label, lo, hi, step, help_) in zip(
-            st.columns(3)[1:],
+            cells[1:],
             (
                 ("side_factor", "边长因子", 0.1, 5.0, 0.1, None),
                 ("w_pib", "权重 w_pib", 0.0, 2.0, 0.05, None),
                 ("w_unif", "权重 w_unif", 0.0, 2.0, 0.05, None),
             ),
+            strict=True,
         ):
             with cell:
                 values[key] = self.num_input(
@@ -1181,19 +1479,23 @@ class GsRefineMethod(ShapingMethod):
     def render_advanced(self, values: dict[str, Any]) -> None:
         """GS 专属高级参数（默认收起）。"""
         r = GS_REFINE_RECIPE
-        st.caption("SPGD 细化（粗网格自由相位）")
+        st.caption("SPGD 细化（粗网格全频随机相位）")
         spgd_fields = (
             ("epochs", "SPGD 轮数", 1, 400, 1, None),
             ("phase_grid", "相位网格", 2, 128, 1, _PHASE_GRID_HELP),
             ("delta", "扰动 δ (rad)", 0.0, 2.0, 0.05, None),
             ("seed", "随机种子", 0, 99999, 1, None),
         )
-        for cell, (key, label, lo, hi, step, help_) in zip(st.columns(5), spgd_fields):
+        cells = _param_cells(5)
+        # 第 5 格留给下面的 confirm_best 复选框, 这里只配前 len(spgd_fields) 格。
+        for cell, (key, label, lo, hi, step, help_) in zip(
+            cells[: len(spgd_fields)], spgd_fields, strict=True
+        ):
             with cell:
                 values[key] = self.num_input(
                     key, label, r[key], lo, hi, step, help=help_
                 )
-        with st.columns(5)[4]:
+        with cells[4]:
             values["confirm_best"] = st.checkbox(
                 "confirm-best 复测",
                 value=bool(r["confirm_best"]),
@@ -1202,7 +1504,7 @@ class GsRefineMethod(ShapingMethod):
             )
 
         st.caption("GS 预矫正（对比择优：仅实测优于平场才采用）")
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3 = _param_cells(3)
         with c1:
             values["gs_warm_start"] = st.checkbox(
                 "启用 GS 预矫正",
@@ -1230,7 +1532,8 @@ class GsRefineMethod(ShapingMethod):
             )
 
         st.caption("数值细节")
-        with st.columns(3)[0]:
+        cells = _param_cells(3)
+        with cells[0]:
             values["far_field_padding"] = self.num_input(
                 "far_field_padding",
                 "远场补零",
@@ -1240,7 +1543,7 @@ class GsRefineMethod(ShapingMethod):
                 1,
                 help="GS 验证值 3；与 MIL 的默认值 8 不同，故两者不合并",
             )
-        with st.columns(3)[1]:
+        with cells[1]:
             values["panel_pixel_um"] = self.num_input(
                 "panel_pixel_um",
                 "面板像素间距 (μm)",
@@ -1254,7 +1557,7 @@ class GsRefineMethod(ShapingMethod):
                     "几何、不是待修误差，改动前先看 report/shape_trials/"
                 ),
             )
-        with st.columns(3)[2]:
+        with cells[2]:
             self.render_extra_row(
                 values,
                 {
@@ -1293,28 +1596,16 @@ class GsRefineMethod(ShapingMethod):
             panel_pixel_um=float(
                 values.get("panel_pixel_um", r.get("panel_pixel_um", 8.0))
             ),
-            camera_pixel_um=float(
-                st.session_state.get(
-                    "camera_pixel_um", values.get("camera_pixel_um", 2.2)
-                )
-            ),
             beam_radius_px=float(
                 values.get("beam_radius_px", r.get("beam_radius_px", 450.0))
-            ),
-            pupil_center=str(
-                values.get("pupil_center", r.get("pupil_center", "960,690"))
             ),
             far_field_padding=int(
                 values.get("far_field_padding", r.get("far_field_padding", 3))
             ),
-            cam_type=str(values.get("cam_type", "daheng")),
-            cam_id=int(values.get("cam_id", 0)),
-            exposure_time_ms=float(values.get("exposure_time_ms", 0.1)),
-            cam_size=int(values.get("cam_size", 250)),
+            exposure_time_ms=exposure_param(values.get("exposure_time_ms", 0.1)),
             slm_number=self.slm_num,
             n_eval_frames=int(values.get("n_eval_frames", r.get("n_eval_frames", 4))),
-            blaze_period_px=int(values.get("blaze_period_px", -1)),
-            blaze_direction=str(values.get("blaze_direction", "vertical")),
+            **self.common_param_values(values),
         )
 
     def make_config(self, params: SlmGsRefineParams, *, debug: bool) -> Any:
@@ -1336,12 +1627,7 @@ class GsRefineMethod(ShapingMethod):
             )
 
         config.callback = _callback
-        # Send-pipeline overlay (离焦 / 底相位 T4): hand the optimizer the same
-        # overlay the GUI's own send path uses, so the closed loop (which opens
-        # its own SLM) sends the identical phase. The optimizer applies it to its
-        # handle at open time (driver slot); CLI runs leave ``send_overlay`` None.
-        prefix = str(values.get("bench_prefix", self.prefix))
-        config.send_overlay = bench_settings.build_send_overlay(prefix)
+        super().prepare_config(config, values)
 
     def execute(self, config: Any) -> ShapingOutcome:
         from ao_shaping.optimizer.wfless.slm_gs_refine import optimize_slm_gs_refine
@@ -1360,31 +1646,15 @@ class GsRefineMethod(ShapingMethod):
         return result.save_dir
 
     def validate(self, values: Mapping[str, Any]) -> str | None:
-        error = validate_daheng_fixed_exposure(
-            str(values["cam_type"]), float(values["exposure_time_ms"])
+        error = validate_exposure(
+            values,
+            fixed=True,
+            auto_rejected="gs-refine 需要显式正曝光；自动曝光会观察到上一相位残留",
         ) or validate_target_fits_window(values)
         if error is not None:
             return error
-        self._hint_uncalibrated_centre(values)
+        self.hint_bench_calibration(values)
         return None
-
-    def _hint_uncalibrated_centre(self, values: Mapping[str, Any]) -> None:
-        """「现在用的是兜底瞳面中心」必须出声 —— 但只是提示，不是错误。
-
-        GS+SPGD 没有会话标定（CLI 侧同样没有：``slm-gs-refine`` 不跑 panel scan，
-        也不做 sweep），所以它的入射中心只能来自侧栏。而
-        ``bench_settings.PUPIL_CENTER_FALLBACK`` 是**本实验系统**的实测值：
-        仿真、或者已经确认过中心的那条光路都能直接用它跑，挡住它们等于挡住合法
-        的实验。换一条光路则会静默失效 —— 正是这一行存在的理由。
-        """
-        prefix = str(values.get("bench_prefix", self.prefix))
-        if bench_settings.detected_state(prefix).get("pupil_center"):
-            return
-        st.caption(
-            "GS+SPGD 没有自动会话标定：本次用的入射中心是兜底实测值 "
-            f"{bench_settings.PUPIL_CENTER_FALLBACK}。若这条光路换过，"
-            "请在左侧「本次实验光路」标定 SLM 光路或手填入射中心，否则会直接失效。"
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -1404,10 +1674,10 @@ class ModelInLoopMethod(ShapingMethod):
     """
 
     key: ClassVar[str] = "model-in-loop"
-    label: ClassVar[str] = "正向模型闭环整形（前沿，需 torch）"
-    action: ClassVar[str] = "开始正向模型闭环整形"
+    label: ClassVar[str] = "物理预测模型闭环整形（前沿，需 torch）"
+    action: ClassVar[str] = "开始物理预测模型闭环整形"
     blurb: ClassVar[str] = (
-        "每轮重拟合正向模型 Zernike 像差（Step A）后冻结并合成目标相位（Step B），"
+        "每轮重拟合物理预测模型 Zernike 像差（Step A）后冻结并合成目标相位（Step B），"
         "带 trust region 与逐轮验收。需 torch；目前最佳 CV 0.643 / EE 0.786，"
         "尚未达到验收的均匀方斑口径。"
     )
@@ -1415,7 +1685,8 @@ class ModelInLoopMethod(ShapingMethod):
     def render_objective(self, values: dict[str, Any]) -> None:
         """MIL 目标与评分，一行 4 列：目标形状 / 目标边长 / w_eff / w_uni。"""
         d = MIL_WIDGET_DEFAULTS
-        with st.columns(4)[0]:
+        cells = _param_cells(4)
+        with cells[0]:
             values["target_shape"] = st.selectbox(
                 "目标形状",
                 options=list(MIL_TARGET_SHAPE_LABELS),
@@ -1423,7 +1694,7 @@ class ModelInLoopMethod(ShapingMethod):
                 format_func=MIL_TARGET_SHAPE_LABELS.__getitem__,
                 key=self.wkey("target_shape"),
             )
-        with st.columns(4)[1]:
+        with cells[1]:
             values["target_side"] = self.render_target_side(
                 values,
                 int(d["target_side"]),
@@ -1431,7 +1702,7 @@ class ModelInLoopMethod(ShapingMethod):
                 step=5,
                 help="目标方斑边长（相机像素），上界 = 当前读出窗口边长",
             )
-        with st.columns(4)[2]:
+        with cells[2]:
             values["w_efficiency"] = self.num_input(
                 "w_eff",
                 "权重 w_eff",
@@ -1441,7 +1712,7 @@ class ModelInLoopMethod(ShapingMethod):
                 0.05,
                 help="必须 >0：只优化 -CV 会掏空目标框（实测环围能量 → 0.002）",
             )
-        with st.columns(4)[3]:
+        with cells[3]:
             values["w_uniformity"] = self.num_input(
                 "w_uni", "权重 w_uni", _MIL_W_UNIFORMITY, 0.0, 2.0, 0.05
             )
@@ -1459,9 +1730,9 @@ class ModelInLoopMethod(ShapingMethod):
         chosen = st.selectbox(
             "预设",
             options=labels,
-            index=labels.index("标准 6/80/600"),
+            index=labels.index("标准 6/80/150"),
             key=self.wkey("budget_preset"),
-            help="「标准」= docs/slm/slm_model_in_loop.md §5 默认值（6/80/600）；"
+            help="「标准」= docs/slm/slm_model_in_loop.md §5 默认值（6/80/150）；"
             "只在切换预设时覆写预算，手改的值不会被冲掉",
         )
         rounds, step_a, step_b = MIL_BUDGET_PRESETS[chosen]
@@ -1476,7 +1747,7 @@ class ModelInLoopMethod(ShapingMethod):
                 },
             )
         for cell, (key, label, lo, hi, step, default) in zip(
-            st.columns(4),
+            _param_cells(4),
             (
                 ("n_rounds", "轮数", 1, 20, 1, d["n_rounds"]),
                 (
@@ -1497,6 +1768,7 @@ class ModelInLoopMethod(ShapingMethod):
                 ),
                 ("seed", "随机种子", 0, 99999, 1, d["seed"]),
             ),
+            strict=True,
         ):
             with cell:
                 values[key] = self.num_input(key, label, default, lo, hi, step)
@@ -1508,10 +1780,12 @@ class ModelInLoopMethod(ShapingMethod):
         probe_fields = (
             ("probe_count", "探针数", 1, 64, 1, _PROBE_COUNT_HELP),
             ("probe_spread", "探针 σ (rad)", 3.0, 12.0, 0.5, _PROBE_SPREAD_HELP),
-            ("holdout_probe_count", "留出探针", 0, 8, 1, _HOLDOUT_HELP),
-            ("freeform_holdout_count", "自由相位留出探针", 0, 8, 1, None),
+            ("holdout_probe_count", "验证集探针", 0, 8, 1, _HOLDOUT_HELP),
+            ("freeform_holdout_count", "全频随机相位验证集探针", 0, 8, 1, None),
         )
-        for cell, (key, label, lo, hi, step, help_) in zip(st.columns(4), probe_fields):
+        for cell, (key, label, lo, hi, step, help_) in zip(
+            _param_cells(4), probe_fields, strict=True
+        ):
             with cell:
                 values[key] = self.num_input(
                     key, label, d[key], lo, hi, step, help=help_
@@ -1523,15 +1797,16 @@ class ModelInLoopMethod(ShapingMethod):
             0.0,
             1.0,
             0.01,
-            help="留出探针相关度低于此值即判定拟合失败（实测 speckle 路线 corr≈0.07）",
+            help="验证集探针相关度低于此值即判定拟合失败（实测 speckle 路线 corr≈0.07）",
         )
-        st.caption("正向模型几何")
+        st.caption("物理预测模型几何")
         for cell, (key, label, lo, hi, step, help_) in zip(
             st.columns(2),
             (
                 ("region", "模型网格", 8, 512, 8, _MIL_REGION_HELP),
                 ("far_field_padding", "远场补零", 1, 64, 1, _MIL_PADDING_HELP),
             ),
+            strict=True,
         ):
             with cell:
                 values[key] = self.num_input(
@@ -1587,9 +1862,6 @@ class ModelInLoopMethod(ShapingMethod):
         )
 
     def build_params(self, values: Mapping[str, Any]) -> SlmModelInLoopParams:
-        camera_pixel_um = float(
-            st.session_state.get("camera_pixel_um", values.get("camera_pixel_um", 2.2))
-        )
         return SlmModelInLoopParams(
             n_rounds=int(values["n_rounds"]),
             seed=int(values["seed"]),
@@ -1610,18 +1882,14 @@ class ModelInLoopMethod(ShapingMethod):
             warm_start=bool(values.get("warm_start", True)),
             region=int(values["region"]),
             panel_span_px=float(values["panel_span_px"]),
-            pupil_center=str(values["pupil_center"]),
             far_field_padding=int(values["far_field_padding"]),
             geometry_file=str(values.get("geometry_file", "")).strip() or None,
-            cam_type=str(values["cam_type"]),
-            cam_id=int(values["cam_id"]),
-            exposure_time_ms=float(values["exposure_time_ms"]),
+            # ``bench_settings`` may hand back the ``default`` token when the session
+            # exposure was never probed; anything numeric passes through as-is.
+            exposure_time_ms=exposure_param(values["exposure_time_ms"]),
             max_exposure_ms=float(values["max_exposure_ms"]),
-            cam_size=int(values["cam_size"]),
-            camera_pixel_um=camera_pixel_um,
             slm_number=self.slm_num,
-            blaze_period_px=int(values.get("blaze_period_px", -1)),
-            blaze_direction=str(values.get("blaze_direction", "vertical")),
+            **self.common_param_values(values),
         )
 
     def make_config(self, params: SlmModelInLoopParams, *, debug: bool) -> Any:
@@ -1638,13 +1906,9 @@ class ModelInLoopMethod(ShapingMethod):
 
         if not getattr(config, "debug_dir", None):
             config.debug_dir = str(debug_run_dir(Path("data"), "slm_model_in_loop"))
-        # Send-pipeline overlay (离焦 / 底相位 T4): hand the optimizer the same
-        # overlay the GUI's own send path uses (the optimizer applies it to the
-        # SLM it opens at run start). CLI runs leave ``send_overlay`` None.
-        prefix = str(values.get("bench_prefix", self.prefix))
-        config.send_overlay = bench_settings.build_send_overlay(prefix)
+        super().prepare_config(config, values)
         st.info(
-            f"正向模型闭环运行中：{config.n_rounds} 轮 × (Step A "
+            f"物理预测模型闭环运行中：{config.n_rounds} 轮 × (Step A "
             f"{config.step_a_iterations} 步拟合 + Step B {config.step_b_iterations} "
             "步优化)，耗时较长，请勿断开设备。"
         )
@@ -1655,146 +1919,6 @@ class ModelInLoopMethod(ShapingMethod):
         )
 
         return outcome_from_model_in_loop(optimize_slm_model_in_loop(config), config)
-
-    def auto_calibrate(
-        self, params: SlmModelInLoopParams, config: Any, values: Mapping[str, Any]
-    ) -> tuple[SlmModelInLoopParams, Any] | None:
-        """会话预检：入射定位 + sweep 几何，与 CLI ``slm-model-in-loop`` 同一入口。
-
-        CLI 的 ``auto_session = cam_type != "sim" and geometry_file is None`` 在
-        ``run()`` 里自动做这一步；GUI 以前只能靠操作员先点一次侧栏标定按钮，
-        于是每次运行都要靠人工，标定一次忘了就整场实验在**未标定**的光路上跑。
-        这里把它接回运行路径：
-
-        * ``cam_type == "sim"`` —— 数字孪生自带几何，不标定（也不碰任何硬件）；
-        * 几何来源 ``reuse`` 且已填几何文件 —— 已有实测几何，不标定；
-        * 几何来源 ``keep`` 且 ``bench_detected`` 里已有本次会话的标定 —— 不标定；
-        * 其余（``auto``，或 ``keep`` 但还没有结果）—— 标定。
-
-        三个刻意的选择：
-
-        1. **用运行自己的 params / config**，不是 ``build_calibration_params``
-           —— 后者是侧栏按钮那条独立路径（探针参数取默认值）。标定的是即将整形的
-           那一套光路，用别的参数标出来的几何对不上这次运行。
-        2. **手动值优先**：``apply_session_calibration`` 会无脑写回探测值，而
-           三态契约规定人工值永远优先，所以这里逐字段判断后再写。
-        3. **失败即中止**：未标定的实验系统上整形出来的相位毫无意义，因此上抛，
-           由 :func:`shaping_session` 那一条路径上屏（只上屏一次）。
-        """
-        from ao_shaping.runners.slm.model_in_loop_session import calibrate_session
-
-        prefix = str(values.get("bench_prefix", self.prefix))
-        cam_type = str(getattr(params, "cam_type", "") or values.get("cam_type", ""))
-        if cam_type == "sim":
-            # 数字孪生没有面板可扫，也没有硬件几何可测。
-            return None
-        source = bench_settings.bench_geometry_source(prefix)
-        geometry_file = str(getattr(params, "geometry_file", "") or "").strip()
-        if source == "reuse" and geometry_file:
-            return None
-        detected = bench_settings.detected_state(prefix)
-        if source == "keep" and (
-            detected.get("pupil_center") or detected.get("geometry_file")
-        ):
-            return None
-
-        # ``debug_dir`` is the run's own directory: the evidence (panel_scan/,
-        # session_geometry/) has to sit next to the results it explains.
-        # Guard on the *string* -- ``str(Path(""))`` is ``"."`` (truthy), so
-        # testing the Path would let an unset debug_dir send the evidence to the
-        # current working directory.
-        raw_save_dir = str(getattr(config, "debug_dir", "") or "").strip()
-        if raw_save_dir:
-            save_dir = Path(raw_save_dir)
-        else:
-            from ao_shaping.utils.io.file import debug_run_dir
-
-            save_dir = debug_run_dir(Path("data"), "slm_model_in_loop")
-        st.info(
-            "本次先自动标定再整形：全板入射定位 → 曝光探测 → sweep 几何"
-            "（约 1–3 分钟，证据随本次运行存放）"
-        )
-        try:
-            with st.spinner("正在自动标定，请勿触碰设备（约 1–3 分钟）"):
-                calibration = calibrate_session(
-                    params, config, save_dir, locate=True, geometry=True
-                )
-        except (
-            RuntimeError,
-            ValueError,
-            OSError,
-            subprocess.CalledProcessError,
-        ) as exc:
-            step = getattr(exc, "preflight_step", "会话标定")
-            message = (
-                f"{step}未通过，已中止本次运行: {exc}\n"
-                f"证据目录: {save_dir}\n"
-                "在未标定的实验系统上整形得到的相位没有意义，因此不会继续。"
-                "若该实验系统无法被正向模型描述，请改用 GS+SPGD 闭环整形"
-                "（gs-refine 不依赖正向模型几何）。"
-            )
-            logger.exception("SLM {} 运行前会话标定失败: {}", self.slm_num, exc)
-            raise RuntimeError(message) from exc
-
-        resolved_params, resolved_config = self._merge_calibration(
-            params, config, calibration, prefix
-        )
-        bench_settings.publish_session_calibration(
-            prefix,
-            resolved_config,
-            calibration,
-            source=source,
-            save_dir=save_dir,
-            # 一次运行不该把操作员选的「自动标定」悄悄改成「复用已标定几何」——
-            # 否则第二次运行就静默地不再测量了。
-            pin_geometry_source=False,
-        )
-        for line in calibration.summary_lines():
-            st.caption(line)
-        kept = [
-            name
-            for name, measured in (
-                ("pupil_center", calibration.pupil_center),
-                ("geometry_file", calibration.geometry_file),
-            )
-            if measured is not None and name in bench_settings.manual_state(prefix)
-        ]
-        if kept:
-            st.caption(
-                "探测到新值，当前仍使用人工值（人工值优先）："
-                + "；".join(bench_settings.field_hint(prefix, name) for name in kept)
-                + "。在左侧「本次实验光路」点「恢复探测值」可改回探测值。"
-            )
-        # The widgets are back-filled through the pending table, so they only take
-        # the new values on the **next** render.  ``values`` is the run's own copy
-        # of them, so refresh it here or the effective-optical-path snapshot
-        # (params.json) would report the pre-calibration centre.
-        if isinstance(values, MutableMapping):
-            values["pupil_center"] = _format_center(resolved_config.pupil_center)
-            values["geometry_file"] = str(resolved_config.geometry_file or "")
-        return resolved_params, resolved_config
-
-    @staticmethod
-    def _merge_calibration(
-        params: SlmModelInLoopParams,
-        config: Any,
-        calibration: Any,
-        prefix: str,
-    ) -> tuple[SlmModelInLoopParams, Any]:
-        """把探测值并进来，但**逐字段**尊重人工覆盖表。
-
-        ``apply_session_calibration`` 是无脑合并：它不知道三态契约，会把操作员手
-        填的入射中心直接冲掉。所以这里只对「人工表里没有」的字段调用 ``replace``。
-        """
-        manual = bench_settings.manual_state(prefix)
-        center = getattr(calibration, "pupil_center", None)
-        if center is not None and "pupil_center" not in manual:
-            params = replace(params, pupil_center=f"{center[0]},{center[1]}")
-            config = replace(config, pupil_center=tuple(center))
-        geometry = getattr(calibration, "geometry_file", None)
-        if geometry is not None and "geometry_file" not in manual:
-            config = replace(config, geometry_file=str(geometry))
-        return params, config
 
     def save(
         self, params: SlmModelInLoopParams, outcome: ShapingOutcome, *, debug: bool
@@ -1810,21 +1934,20 @@ class ModelInLoopMethod(ShapingMethod):
         return saved.save_dir
 
     def validate(self, values: Mapping[str, Any]) -> str | None:
-        try:
-            import torch  # noqa: F401
-        except ImportError as exc:
-            return f"正向模型闭环需要 torch（未安装）: {exc}"
-        return (
-            validate_daheng_exposure(
-                str(values["cam_type"]), float(values["exposure_time_ms"])
-            )
+        error = (
+            validate_torch("物理预测模型闭环")
+            or validate_exposure(values, fixed=False)
             or validate_target_fits_window(values)
             or self._validate_holdout(values)
             or self._validate_geometry_region(values)
+            or self._require_session_geometry(values)
         )
+        if error is None:
+            self.hint_bench_calibration(values)
+        return error
 
     def _validate_holdout(self, values: Mapping[str, Any]) -> str | None:
-        """留出探针 0 被控件允许，但 Step A 拟合本身要求 ≥ 1。
+        """验证集探针 0 被控件允许，但 Step A 拟合本身要求 ≥ 1。
 
         The widget bound is 0 so the operator can *see* that holdout validation is
         optional (the caption says how to actually turn it off), but
@@ -1834,8 +1957,27 @@ class ModelInLoopMethod(ShapingMethod):
         if int(values.get("holdout_probe_count", 1) or 0) >= 1:
             return None
         return (
-            "留出探针必须 ≥ 1（Step A 拟合依赖它）。真要关闭留出验证请把"
-            "「自由相位留出探针」设为 0。"
+            "验证集探针必须 ≥ 1（Step A 拟合依赖它）。真要关闭验证集验证请把"
+            "「全频随机相位验证集探针」设为 0。"
+        )
+
+    def _require_session_geometry(self, values: Mapping[str, Any]) -> str | None:
+        """硬件上物理预测模型没有 sweep 几何就跑不起来，且**不再**在运行时替操作员测。
+
+        无 ``geometry_file`` 时优化器回落到 speckle 求解 —— 在本实验系统是实测
+        失败（相关度 ≈0.07，低于 0.50 门槛），要等几分钟才中止。所以运行前就拒绝，
+        并把唯一可行的动作写清楚。
+        """
+        if str(values.get("cam_type", "")) == "sim":
+            return None
+        if str(values.get("geometry_file", "") or "").strip():
+            return None
+        return (
+            "没有可复用的 sweep 几何：物理预测模型闭环不再在运行时自动标定。"
+            f"请在左侧「CCD参数设置」的「SLM {self.slm_num} · 光路几何与标定」点一次"
+            f"「标定 SLM {self.slm_num} 光路」（入射定位 → 曝光探测 → sweep 几何，"
+            "约 1–3 分钟），之后每次运行直接复用那次结果；"
+            "或把几何来源切到「复用已标定几何」并填一条几何文件。"
         )
 
     def _validate_geometry_region(self, values: Mapping[str, Any]) -> str | None:
@@ -1853,9 +1995,693 @@ class ModelInLoopMethod(ShapingMethod):
             return None
         return (
             f"几何文件的 region={found} 与当前模型网格 region={values['region']} "
-            "不一致（模型网格本身不同）：在左侧「本次实验光路」改 region，"
-            "或把几何来源切回「自动标定」重标"
+            "不一致（模型网格本身不同）：在左侧「CCD参数设置」改 region，"
+            f"或点一次「标定 SLM {self.slm_num} 光路」重标（运行路径不测量）"
         )
+
+
+# ---------------------------------------------------------------------------
+# Transfer: physical-forward-model closed loop (docs/slm/slm_transfer_workflow.md)
+# ---------------------------------------------------------------------------
+
+#: The recipe the reproduction report ran (report/shape_trials/multishape_capability/
+#: physical_multishape_reproduction_20261023.md); the GUI defaults to it so the
+#: operator reproduces measured behaviour rather than a guessed budget. One
+#: deliberate deviation: ``updates`` 5 instead of the report's 10, because at the
+#: default phase_lr 0.30 the step_rms_cap binds after 2-3 updates and the rest
+#: only re-solve the same saturated phase (report/shape_trials/defocus_differentiable/
+#: diffopt_efficiency_20261108.md §10.4: 18 steps / 3 accepts vs 32 for the same travel).
+TRANSFER_RECIPE: dict[str, Any] = {
+    "shapes": ["square"],
+    "count": 24,
+    "iterations": 200,
+    "patience": 8,
+    "min_delta": 1e-4,
+    "blocks": 4,
+    "updates": 5,
+    "frames": 3,
+    "side": 80.0,
+    "period": 64.0,
+    "seed": 102319,
+    "adaptation": "auto",
+    "objective": "shape",
+    "accept_metric": "loss",
+    "seed_policy": "transfer",
+    "abba": False,
+    "adaptive_exposure": False,
+    "save_dataset": False,
+    "device": "auto",
+}
+
+#: Stage names emitted by ``run_session`` → operator-readable labels.  Keeping the
+#: mapping here (not in the transfer package) means the measurement code has no
+#: presentation knowledge.
+TRANSFER_STAGE_LABELS: dict[str, str] = {
+    "capture": "当前光路采集（探针 + 逐帧自动曝光）",
+    "reuse_capture": "复用已有采集",
+    "nominal_initialization": "初始模型准备（冷启动，先用几何设计初值起手，未实测标定）",
+    "fit": "物理预测模型迁移 / 拟合",
+    "CCD_model_blocks": "CCD 实测对照块（模型预测 vs 实测）",
+    "exposure_response_capture": "曝光阶梯诊断",
+    "exposure_response_analysis": "曝光响应分析",
+    "blur_calibration": "有效展宽 / 辐射尺度校准",
+    "CCD_anchored_blocks": "CCD 实测校正迭代（按实测校正，验收：A–B–B–A 或仅模型损失）",
+    "GS_and_differentiable_synthesis": "GS + 可微相位合成（离线）",
+    "transferred_phase_differentiable_synthesis": "历史接受相位迁移 + 可微合成（离线）",
+    "raw_data_audit": "原始数据审计",
+    "summary": "指标摘要",
+    "direction_check": "方向核对",
+}
+
+
+def _device_choices() -> tuple[str, ...]:
+    """Accepted ``device`` values, imported lazily (the GUI stays torch-free)."""
+    from ao_shaping.tools.slm.transfer.device import DEVICE_CHOICES
+
+    return DEVICE_CHOICES
+
+
+def discover_transfer_checkpoint() -> Path | None:
+    """最近一次 transfer 会话留下的 ``fit/frozen_parameters.json``（按 mtime）。
+
+    The workflow's recommended loop is "keep the last accepted checkpoint and
+    re-run against it" (§7).  Finding it automatically removes the one step where
+    an operator most easily types a stale path; the field stays editable, and an
+    empty box still means a cold start.
+    """
+    root = Path("data") / "debug" / "slm_transfer"
+    if not root.is_dir():
+        return None
+    candidates = sorted(
+        root.glob("*/fit/frozen_parameters.json"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    return candidates[0] if candidates else None
+
+
+# 候选/文案层在 ``ao_shaping.gui.slm.transfer_candidates``（纯数据，不 import
+# streamlit）；本文件只做 re-export（``__all__`` 逐名未变）与 session_state 接线。
+def _session_fingerprint() -> dict[str, Any] | None:
+    """``st.session_state`` 里放的当前光路指纹；没放 ⇒ ``None``（候选不带兼容分）。"""
+    try:
+        stored = st.session_state.get(TRANSFER_FP_SESSION_KEY)
+    except Exception:  # 裸模式/无脚本上下文：当作没放
+        return None
+    return fingerprint_from_state(stored)
+
+
+def plan_transfer_session_dir(root_dir: Path = Path("data")) -> Path:
+    """Planned ``<root>/debug/slm_transfer/<stamp>`` session dir, **not created**.
+
+    ``run_session`` creates the session directory itself with ``exist_ok=False``
+    (refusing to merge two sessions' evidence is the documented behaviour), so the
+    GUI must hand it a path that does not exist yet.  ``debug_run_dir`` creates on
+    call, which would collide -- hence this planned variant, on the same
+    two-level ``data/debug/<script>/<stamp>`` convention.
+    """
+    base = root_dir / "debug" / "slm_transfer"
+    stamp = format_ts()
+    candidate = base / stamp
+    # Second resolution is enough for a human, but two runs started in the same
+    # second are possible when an operator double-clicks.
+    suffix = 2
+    while candidate.exists():
+        candidate = base / f"{stamp}-{suffix}"
+        suffix += 1
+    return candidate
+
+
+def outcome_from_transfer(session_dir: Path, shapes: Sequence[str]) -> ShapingOutcome:
+    """Normalise one finished transfer session into the page's result view.
+
+    Reads only what the session wrote (``anchored/manifest.json`` +
+    ``anchored/<shape>_best.npy`` + ``journal.json``) -- the transfer pipeline is
+    the only writer, so the GUI never re-derives a metric and cannot disagree
+    with the audit.
+
+    The accepted phase is on the **model control grid** (the pipeline tiling it
+    onto the panel is ``capture.to_panel``), so it is tiled here, exactly the way
+    the pipeline tiled it when it was measured.  No resampling, no re-wrapping:
+    the phase stays raw radians and goes through the normal driver pipeline.
+    """
+    anchored = session_dir / "anchored"
+    rows: list[dict[str, Any]] = []
+    cv_by_shape: dict[str, dict[str, float]] = {}
+    manifest = anchored / "manifest.json"
+    if manifest.is_file():
+        records = json.loads(manifest.read_text(encoding="utf-8"))
+        by_label = {str(r.get("label")): r for r in records}
+        for shape in shapes:
+            for suffix, stage in (("_seed", "接受初值 (seed)"), ("_final", "验收后 (final)")):
+                row = by_label.get(f"{shape}{suffix}")
+                if row is None:
+                    continue
+                metrics = row.get("metrics") or {}
+                cv = _round_metric(metrics.get("cv"))
+                ee = _round_metric(metrics.get("ee_roi"))
+                rows.append(
+                    {
+                        "形状": TRANSFER_SHAPE_LABELS.get(shape, shape),
+                        "阶段": stage,
+                        "CV": cv,
+                        "EE_ROI": ee,
+                        "曝光 ms": _round_metric(row.get("exposure_ms"), 3),
+                    }
+                )
+                if cv is not None:
+                    cv_by_shape.setdefault(shape, {})[suffix] = cv
+
+    # Accepted phases are saved per shape as <shape>_best.npy; the page can put
+    # exactly one on the panel, so it takes the first requested shape that has one.
+    displayed = next(
+        (s for s in shapes if (anchored / f"{s}_best.npy").is_file()), None
+    )
+    panel_phase: np.ndarray | None = None
+    best_score = float("nan")
+    flat_score: float | None = None
+    if displayed is not None:
+        from ao_shaping.tools.slm.transfer.capture import to_panel
+
+        model_phase = np.load(anchored / f"{displayed}_best.npy")
+        panel_phase = to_panel(np.asarray(model_phase, dtype=np.float64))
+        scores = cv_by_shape.get(displayed, {})
+        best_score = float(scores.get("_final", float("nan")))
+        if "_seed" in scores:
+            flat_score = float(scores["_seed"])
+
+    stages = _transfer_stage_states(session_dir)
+    failed = [name for name, status in stages.items() if status == "failed"]
+    note_parts = [
+        "已下发形状："
+        + TRANSFER_SHAPE_LABELS.get(displayed, displayed or "")
+        + f"（其余形状的接受相位在 {anchored}/<shape>_best.npy）"
+        if displayed
+        else "本轮没有可下发的接受相位"
+    ]
+    if len(shapes) > 1:
+        note_parts.append("多个形状时下发第一个已保存的形状；其余请用「一次下发」的 CSV/npz 载入")
+    if failed:
+        note_parts.append("失败阶段：" + "、".join(TRANSFER_STAGE_LABELS.get(s, s) for s in failed))
+    return ShapingOutcome(
+        panel_phase=panel_phase,
+        best_score=best_score,
+        flat_score=flat_score,
+        rows=tuple(rows),
+        note="；".join(note_parts),
+        saved_dir=session_dir,
+        raw_result=session_dir,
+    )
+
+
+def _round_metric(value: Any, digits: int = 4) -> float | None:
+    try:
+        return round(float(value), digits)
+    except (TypeError, ValueError):
+        return None
+
+
+def _transfer_stage_states(session_dir: Path) -> dict[str, str]:
+    """``journal.json`` → ``{stage: status}`` (last entry per stage wins)."""
+    journal = session_dir / "journal.json"
+    if not journal.is_file():
+        return {}
+    states: dict[str, str] = {}
+    for entry in json.loads(journal.read_text(encoding="utf-8")):
+        states[str(entry.get("stage"))] = str(entry.get("status"))
+    return states
+
+
+@register_shaping_method
+class TransferMethod(ShapingMethod):
+    """Physical-forward-model transfer closed loop (``ao_shaping.tools.slm.transfer``).
+
+    Same entry as the CLI: a :class:`TransferSession` handed to ``run_session``.
+    There is deliberately no GUI-side orchestrator -- the stage sequence, the
+    journal, the audit and the acceptance rules must be identical to the runs the
+    reproduction report describes.
+
+    What this pipeline is *not* like the other two adapters
+    -------------------------------------------------------
+    * It carries its **own** optical-path model: it re-measures the geometry with
+      tilt probes, fits/migrates a low-parameter physical forward model, and the
+      carrier is baked into the phase through ``ramp_matrix``.  Consequently
+      ``validate.run`` clears the driver's radian overlay, and the sidebar 离焦
+      叠加 is *not* applied during a transfer run -- the model fits defocus
+      instead.  Showing the accepted phase must therefore also skip the carrier
+      layer, or the tilt would be applied twice.
+    * It does its **own** per-frame exposure search and reads its own fixed
+      measurement window (``half_span_px=220``), so the sidebar exposure and
+      readout window do not steer the measurement.  Only
+      ``AO_DAHENG_MAX_EXPOSURE_MS`` still bounds it.
+    """
+
+    key: ClassVar[str] = "transfer"
+    label: ClassVar[str] = "迁移学习闭环整形（物理预测模型，需 torch）"
+    action: ClassVar[str] = "开始迁移学习闭环整形"
+    #: 本方法的相位自带载波（``ramp_matrix``），且 ``validate.run`` 测量期间会
+    #: 清掉驱动叠加层 —— 所以运行时不接侧栏叠加层。
+    applies_send_overlay: ClassVar[bool] = False
+    phase_carries_carrier: ClassVar[bool] = True
+    blurb: ClassVar[str] = (
+        "少参数物理预测模型 + 当前光路重测几何 + 检查点迁移，再用按 CCD 实测校正短块与 "
+        "A–B–B–A 配对验收生成目标相位（配对验收可关闭，关闭后只按模型损失接受）。"
+        "与 CLI ``-m ao_shaping.tools.slm.transfer`` "
+        "同一入口；配方与验收见 "
+        "report/shape_trials/multishape_capability/physical_multishape_reproduction_20261023.md。"
+    )
+
+    def __init__(self, prefix: str, slm_num: int) -> None:
+        super().__init__(prefix, slm_num)
+        #: Widget handle for stage progress; created in :meth:`prepare_config`.
+        self._progress: Any = None
+        #: Placeholder for the detail panel under the progress bar; same lifecycle.
+        self._panel: Any = None
+        self._session_dir: Path | None = None
+        # Initialised here (not just in ``prepare_config``) so a direct
+        # ``execute()`` / ``_on_stage()`` cannot raise ``AttributeError``.
+        self._stage_total: int = 0
+        self._stage_index: int = 0
+
+    # --- widgets ----------------------------------------------------------
+
+    def render_objective(self, values: dict[str, Any]) -> None:
+        """目标：形状（可多选）/ 目标尺寸 / 载波周期。"""
+        d = TRANSFER_RECIPE
+        cells = _param_cells(3)
+        with cells[0]:
+            values["shapes"] = st.multiselect(
+                "目标形状",
+                options=list(TRANSFER_SHAPE_LABELS),
+                default=list(d["shapes"]),
+                format_func=TRANSFER_SHAPE_LABELS.__getitem__,
+                key=self.wkey("shapes"),
+                help="长方形用于验证、正方形+三角形用于跨形状展宽校准；"
+                "只选一个形状时自动跳过校准阶段（等价 CLI --skip-calibration）",
+            )
+        with cells[1]:
+            values["side"] = self.num_input(
+                "side",
+                "目标尺寸 (CCD px)",
+                d["side"],
+                8.0,
+                400.0,
+                5.0,
+                help="正方形边长 / 长方形 2:1 的短边 / 三角形外接圆半径的一半 —— "
+                "沿用 CLI --side 的口径，三角形不按边长解释",
+            )
+        with cells[2]:
+            values["period"] = self.num_input(
+                "period",
+                "载波周期 (面板 px)",
+                d["period"],
+                4.0,
+                1024.0,
+                1.0,
+                help="去零级载波的斜率光栅周期，写进物理预测模型的 ramp_matrix；"
+                "支持任意周期（无 8 倍网格限制），目标落在窗内的组合约束由运行前检查校验",
+            )
+        st.caption(
+            "本方法的载波在**模型与相位内部**（``ramp_matrix``），不是侧栏「相位叠加」里那一层 —— "
+            "两者不能同时施加，下发接受相位时会自动跳过叠加层里的载波。"
+        )
+
+    def render_budget(self, values: dict[str, Any]) -> None:
+        """预算：探针数 / 拟合迭代 / 实测迭代轮次数 / 每轮更新数 / 每点帧数 / 随机种子。"""
+        d = TRANSFER_RECIPE
+        for cell, (name, label, lo, hi, step, help_text) in zip(
+            _param_cells(4),
+            (
+                ("count", "探针数", 6, 96, 6, "分组随机探针数（CLI --count）"),
+                ("iterations", "拟合迭代", 0, 99999, 10, "模型参数拟合迭代（CLI --iterations）；上限由时间预算约束"),
+                ("blocks", "实测迭代轮次数", 1, 99999, 1, "CCD 按实测校正的迭代轮次数，每轮一次 A–B–B–A 验收；上限由时间预算约束"),
+                ("updates", "每轮更新数", 1, 99999, 1, "每轮内的模型更新次数；上限由时间预算约束"),
+            ),
+            strict=True,
+        ):
+            with cell:
+                values[name] = self.num_input(
+                    name, label, d[name], lo, hi, step, help=help_text
+                )
+        for cell, (name, label, lo, hi, step, help_text) in zip(
+            _param_cells(2),
+            (
+                ("frames", "每点帧数", 1, 9999, 1, "每个测量点的原始帧数（中位数前的样本数）；1 帧即物理合法"),
+                ("seed", "随机种子", 0, 999999999, 1, "探针/初始化随机种子（CLI --seed）；上限容纳 CLI 默认（如 20261027）"),
+            ),
+            strict=True,
+        ):
+            with cell:
+                values[name] = self.num_input(
+                    name, label, d[name], lo, hi, step, help=help_text
+                )
+
+    def render_advanced(self, values: dict[str, Any]) -> None:
+        """迁移来源与验收口径（与 CLI 的 --checkpoint/--seed-run/--adaptation/... 同名）。"""
+        d = TRANSFER_RECIPE
+        self._render_load_source(values)
+        cells = _param_cells(4)
+        with cells[0]:
+            values["adaptation"] = st.selectbox(
+                "模型适配",
+                options=["auto", "alignment", "full"],
+                index=["auto", "alignment", "full"].index(str(d["adaptation"])),
+                key=self.wkey("adaptation"),
+                help="auto = 先只调位置（≤30 次），验证不足再解冻离焦/宽度/像差完整拟合",
+            )
+        with cells[1]:
+            values["seed_policy"] = st.selectbox(
+                "历史相位迁移策略",
+                options=["transfer", "strict"],
+                index=["transfer", "strict"].index(str(d["seed_policy"])),
+                key=self.wkey("seed_policy"),
+                help="transfer = 按新旧模型静态像差差值与几何修正历史相位；"
+                "strict = 要求网格与目标逐项相同",
+            )
+        with cells[2]:
+            values["objective"] = st.selectbox(
+                "图像优化目标",
+                options=["shape", "cv"],
+                index=["shape", "cv"].index(str(d["objective"])),
+                key=self.wkey("objective"),
+                help="cv = 只以目标核心内 CV² 为图像项（匀化优先，EE 仍记录但不参与目标）",
+            )
+        with cells[3]:
+            values["accept_metric"] = st.selectbox(
+                "A–B–B–A 验收指标",
+                options=["loss", "cv"],
+                index=["loss", "cv"].index(str(d["accept_metric"])),
+                key=self.wkey("accept_metric"),
+                help="cv = 候选平均 CV 必须优于参考平均 CV 减去前后参考漂移；"
+                "这样 EE 上升而 CV 退化的候选不会被接受",
+            )
+        values["device"] = st.selectbox(
+            "计算设备",
+            options=list(_device_choices()),
+            index=list(_device_choices()).index(str(d["device"])),
+            key=self.wkey("device"),
+            help="auto = 有可用 CUDA 就用 GPU，否则 CPU；cpu = 与历史产物逐位对照"
+            "（拟合 / 合成 / CCD 块都受影响）。实际使用的设备写进 session.json 与各阶段 config.json",
+        )
+        values["calibration"] = st.checkbox(
+            "跨形状校准（曝光阶梯 + 有效展宽）",
+            value=True,
+            key=self.wkey("calibration"),
+            help="需要同时选正方形/长方形/三角形；只选一个形状时自动跳过（CLI --skip-calibration）",
+        )
+        values["abba"] = st.checkbox(
+            "A–B–B–A 配对验收（CCD 实测）",
+            value=bool(d["abba"]),
+            key=self.wkey("abba"),
+            help="开 = 每块测 A1/B1/B2/A2，由实测指标判定候选是否接受；"
+            "关（默认）= 保留按 CCD 实测校正的反馈，跳过 B1/B2/A2 与方向核对，候选只按模型损失接受，"
+            "摘要写 acceptance=model_only（等价 CLI --no-abba）",
+        )
+        values["adaptive_exposure"] = st.checkbox(
+            "运行中自动调整 CCD 曝光（块间）",
+            value=bool(d["adaptive_exposure"]),
+            key=self.wkey("adaptive_exposure"),
+            help="每个优化块前重新测光；启用配对时块内曝光保持一致。保存搜索帧和曝光读回值，结束时同曝光重拍初始与最终相位。",
+        )
+        values["save_dataset"] = st.checkbox(
+            "保存采集 npz（离线 --dataset 用）",
+            value=bool(d["save_dataset"]),
+            key=self.wkey("save_dataset"),
+            help="关（默认）= 探针只留在内存里直接交给拟合，不写 sample_*.npz；"
+            "开 = 按原样写出（离线 --dataset 与 scripts/slm 的分析脚本需要），"
+            "每条探针多 60-80 MB 与大部分耗时（等价 CLI --save-dataset）",
+        )
+        st.caption(
+            "曝光与读出窗由本流程自己确定：逐帧自动曝光、测量窗固定 half_span=220 px。"
+            f"附加曝光上限仍受 {DAHENG_EXPOSURE_LIMIT_ENV} 约束"
+            f"（当前 {configured_daheng_exposure_limit() or '未设置 = 由画面探测'}）。"
+        )
+
+    # --- 迁移来源：候选下拉（默认） / 手动路径（折叠，降级） -------------
+
+    def _render_load_source(self, values: dict[str, Any]) -> None:
+        """迁移来源：候选下拉为准，手打路径降级成折叠区（默认路径上没有输入框）。
+
+        实测依据（2026-10-29）：这两个框曾是主路径上唯一要手打路径的地方，而
+        「打错一个字 → 跑十分钟才发现读的是空目录」是这条链路上最贵的一类错误；
+        候选本来就在 ``checkpoint_registry`` 的索引里，没有理由再让人抄一遍。
+        索引不可用/为空时回落 :meth:`_render_manual_load_source`（功能不能丢）。
+        """
+        root = _candidate_root(None)
+        rows = transfer_checkpoint_candidates(root=root, current_fp=_session_fingerprint())
+        seeds = transfer_seed_run_candidates(root=root)
+        if rows is None:
+            self._render_manual_load_source(values, "候选索引不可用，请手动填写")
+            return
+        if not rows:
+            self._render_manual_load_source(
+                values,
+                f"候选索引为空（{root} 下还没有登记过的检查点），请手动填写",
+            )
+            return
+
+        picked = self._checkpoint_selectbox(rows)
+        seed = self._seed_run_selectbox(seeds or ())
+        with st.expander("手动指定路径（未校验）", expanded=False):
+            st.caption(
+                "索引覆盖不到的历史目录才需要手填；手填值优先于上面的候选，"
+                "且不经过索引校验。"
+            )
+            manual_checkpoint = st.text_input(
+                "手动检查点路径 (frozen_parameters.json)",
+                value="",
+                key=self.wkey("checkpoint_manual"),
+                help="必须是 frozen_parameters.json 文件的完整路径；留空 = 用上面的候选",
+            )
+            manual_seed = st.text_input(
+                "手动历史接受相位目录",
+                value="",
+                key=self.wkey("seed_run_manual"),
+                help="目录里必须有 manifest.json 与 config.json；留空 = 用上面的候选",
+            )
+            self._note_manual_path("检查点", manual_checkpoint)
+            self._note_manual_path("初始种子目录", manual_seed)
+
+        values["checkpoint"] = str(manual_checkpoint or "").strip() or (
+            picked["file"] if picked is not None else ""
+        )
+        values["seed_run"] = str(manual_seed or "").strip() or (
+            seed["path"] if seed is not None else ""
+        )
+
+    def _checkpoint_selectbox(self, rows: Sequence[Mapping[str, Any]]
+                              ) -> Mapping[str, Any] | None:
+        """检查点下拉；返回选中的候选行，选「不使用」时返回 ``None``。"""
+        labels = [TRANSFER_NO_SOURCE_LABEL] + _unique_labels(
+            [str(row["label"]) for row in rows]
+        )
+        choice = st.selectbox(
+            "历史检查点（来自检查点索引）",
+            options=labels,
+            index=0,
+            key=self.wkey("checkpoint_pick"),
+            help="首项 = 冷启动（先用几何设计初值起手再完整拟合，慢且初值未实测标定）；"
+            "其余项的「兼容分」由 optical_session 按当前光路指纹打分，"
+            "未提供当前指纹时留空",
+        )
+        index = labels.index(choice)
+        if index == 0:
+            st.caption("不使用历史检查点：本轮先用几何设计初值起手，再完整拟合。")
+            return None
+        picked = rows[index - 1]
+        st.caption(f"选用检查点：{picked['file']}")
+        if picked["rejected"]:
+            st.warning("索引判定这条候选不能直接使用：" + "；".join(picked["reasons"]))
+        return picked
+
+    def _seed_run_selectbox(self, rows: Sequence[Mapping[str, Any]]
+                            ) -> Mapping[str, Any] | None:
+        """历史接受相位目录下拉；返回选中行，选「不使用」时返回 ``None``。"""
+        labels = [TRANSFER_NO_SOURCE_LABEL] + _unique_labels(
+            [str(row["label"]) for row in rows]
+        )
+        choice = st.selectbox(
+            "历史接受相位目录（跳过 GS）",
+            options=labels,
+            index=0,
+            key=self.wkey("seed_run_pick"),
+            help="候选 = 带 manifest.json + config.json 的历史会话产物（与运行前校验同一条判据）；"
+            "选中后初值来自历史接受相位，本轮不调用 GS（CLI --seed-run）",
+        )
+        if not rows:
+            st.caption(
+                "还没发现可用的历史接受相位目录（需要同时有 manifest.json 与 config.json）。"
+            )
+            return None
+        index = labels.index(choice)
+        if index == 0:
+            return None
+        picked = rows[index - 1]
+        st.caption(f"选用历史接受相位：{picked['path']}")
+        return picked
+
+    def _render_manual_load_source(self, values: dict[str, Any], reason: str) -> None:
+        """降级通道：索引不可用/为空时保留原来的自由文本框，并说清为什么。
+
+        没有索引的机器上功能不能丢 —— 这里就是改动前的两个输入框本身。
+        """
+        st.info(reason)
+        found = discover_transfer_checkpoint()
+        values["checkpoint"] = st.text_input(
+            "历史检查点 (frozen_parameters.json)",
+            value=str(found) if found is not None else "",
+            key=self.wkey("checkpoint"),
+            help="留空 = 冷启动（先用几何设计初值起手再完整拟合，慢且初值未实测标定）。"
+            "默认自动填入最近一次 transfer 会话的冻结检查点",
+        )
+        if found is not None:
+            st.caption(f"自动发现最近检查点：{found}")
+        values["seed_run"] = st.text_input(
+            "历史接受相位目录 (跳过 GS)",
+            value="",
+            key=self.wkey("seed_run"),
+            help="指向历史会话的 anchored/ 目录；填写后初值来自历史接受相位，"
+            "本轮不调用 GS（CLI --seed-run）",
+        )
+        self._note_manual_path("检查点", values["checkpoint"])
+        self._note_manual_path("初始种子目录", values["seed_run"])
+
+    @staticmethod
+    def _note_manual_path(label: str, raw: Any) -> None:
+        """手动值非空时明确标注：它没经过索引校验。"""
+        text = str(raw or "").strip()
+        if text:
+            st.warning(f"手工路径，未校验：{label} = {text}")
+
+    # --- mapping ----------------------------------------------------------
+
+    def build_params(self, values: Mapping[str, Any]) -> Any:
+        """Widget values → :class:`TransferSession`（与 CLI 同一个参数对象）。"""
+        from ao_shaping.tools.slm.transfer.workflow import TransferSession
+
+        session_dir = plan_transfer_session_dir()
+        self._session_dir = session_dir
+        checkpoint = str(values.get("checkpoint", "") or "").strip()
+        seed_run = str(values.get("seed_run", "") or "").strip()
+        shapes = tuple(values.get("shapes") or ())
+        calibration = values.get("calibration", True)
+        return TransferSession(
+            out=session_dir,
+            checkpoint=Path(checkpoint) if checkpoint else None,
+            seed_run=Path(seed_run) if seed_run else None,
+            shapes=shapes,
+            count=int(values["count"]),
+            iterations=int(values["iterations"]),
+            patience=int(values.get("patience", 8)),
+            min_delta=float(values.get("min_delta", 1e-4)),
+            blocks=int(values["blocks"]),
+            updates=int(values["updates"]),
+            frames=int(values["frames"]),
+            side=float(values["side"]),
+            period=float(values["period"]),
+            seed=int(values["seed"]),
+            camera=str(values.get("cam_type", "daheng")),
+            cam_id=int(values.get("cam_id", 0)),
+            slm_number=int(values.get("slm_number", self.slm_num)),
+            calibration=None if calibration is True else False,
+            adaptation=str(values["adaptation"]),
+            accept_metric=str(values["accept_metric"]),
+            objective=str(values["objective"]),
+            seed_policy=str(values["seed_policy"]),
+            abba=bool(values["abba"]),
+            adaptive_exposure=bool(values.get("adaptive_exposure", False)),
+            save_dataset=bool(values["save_dataset"]),
+            device=str(values["device"]),
+        )
+
+    def make_config(self, params: Any, *, debug: bool) -> Any:
+        """``TransferSession`` *is* the config; ``debug`` never switches evidence off.
+
+        The pipeline's evidence model is a session directory with journal/audit
+        from the first stage on -- there is no "run without saving" mode to mirror,
+        so the debug checkbox cannot remove it.
+        """
+        return params
+
+    def prepare_config(self, config: Any, values: Mapping[str, Any]) -> None:
+        """Stage progress: the run blocks the page, so the only live signal is this bar."""
+        stages = config.plan()["stages"]
+        self._progress = st.progress(0.0, text=f"共 {len(stages)} 个阶段：{stages[0]}")
+        # The detail panel lives under the bar; it is redrawn from the stage
+        # hook, so it keeps updating while the run blocks this script.
+        self._panel = st.empty()
+        self._stage_total = len(stages)
+        self._stage_index = 0
+
+    def _on_stage(self, name: str, status: str) -> None:
+        """``run_session`` stage hook → progress bar + detail panel.
+
+        Runs on the Streamlit thread; the panel is redrawn on every event
+        (including failures) so the operator sees *where* the run is.
+        """
+        if self._panel is not None and self._session_dir is not None:
+            with self._panel.container():
+                render_progress(
+                    collect_progress(self._session_dir), running=status != "failed"
+                )
+        if status != "complete" or self._progress is None:
+            return
+        self._stage_index += 1
+        label = TRANSFER_STAGE_LABELS.get(name, name)
+        self._progress.progress(
+            min(1.0, self._stage_index / max(1, self._stage_total)),
+            text=f"{self._stage_index}/{self._stage_total} {label}",
+        )
+
+    def execute(self, config: Any) -> ShapingOutcome:
+        """The only place the transfer pipeline is invoked."""
+        from ao_shaping.tools.slm.transfer.workflow import run_session
+
+        run_session(config, on_stage=self._on_stage)
+        return outcome_from_transfer(Path(config.out), tuple(config.shapes))
+
+    def validate(self, values: Mapping[str, Any]) -> str | None:
+        """运行前拒绝：让 transfer 自己的规则先跑一遍，而不是等硬件阶段失败。
+
+        ``TransferSession.validate`` is the authoritative rule set; calling it here
+        means the run button is disabled instead of the operator losing several
+        minutes to a device stage that was going to fail anyway.
+        """
+        error = validate_torch("迁移学习闭环")
+        if error is not None:
+            return error
+        cam_type = str(values.get("cam_type", ""))
+        if cam_type != "daheng":
+            return (
+                f"迁移学习闭环目前只对大恒相机做过实验验证（相机类型 {cam_type!r}）。"
+                "其他后端仅有接口支持；请先在左侧「CCD参数设置」把相机类型设为 daheng"
+            )
+        if not values.get("shapes"):
+            return "至少选择一个目标形状"
+        # 参数级前置检查：载波周期若不是标定档、或目标根本放不进采样窗，
+        # 以前要等到第一个 CCD 分块才报 "empty target core"（2026-10-26 实测），
+        # 那时采集与拟合已经跑了几分钟。这里在按「开始」之前就给出可执行的改法。
+        from ao_shaping.tools.slm.transfer.preflight import check_parameters
+
+        problems = check_parameters(
+            side=float(values.get("side", 80.0)),
+            period=float(values.get("period", 64.0)),
+            count=int(values.get("count", 24)),
+            iterations=int(values.get("iterations", 200)),
+            blocks=int(values.get("blocks", 4)),
+            updates=int(values.get("updates", 5)),
+            frames=int(values.get("frames", 3)),
+            shapes=tuple(values.get("shapes", ())),
+        )
+        errors = [problem for problem in problems if problem.severity == "error"]
+        if errors:
+            first = errors[0]
+            return f"{first.message} → {first.hint}"
+        try:
+            self.build_params(values).validate()
+        except (FileNotFoundError, ValueError) as exc:
+            return str(exc)
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -1884,36 +2710,6 @@ def build_model_in_loop_params(values: Mapping[str, Any]) -> SlmModelInLoopParam
 # ---------------------------------------------------------------------------
 
 
-def render_bench_status(prefix: str, slm_num: int) -> str | None:
-    """状态条：一句话说清「这条光路现在是什么状态」。
-
-    Three cases, and each one answers a question the operator actually has:
-    not calibrated at all (it will be measured before the run), calibrated with
-    some fields hand-overridden, or calibrated and trusted.
-    """
-    detected = bench_settings.detected_state(prefix)
-    manual = bench_settings.manual_fields(prefix)
-    calibrated = bool(detected.get("pupil_center") or detected.get("geometry_file"))
-    if not calibrated:
-        return (
-            f"光路 SLM {slm_num}：○ 未标定 —— {bench_settings.uncalibrated_note(prefix)}；"
-            "也可先在左侧「本次实验光路」手动标定"
-        )
-    parts = [f"光路 SLM {slm_num}：● 已标定 {detected.get('calibrated_at') or '-'}"]
-    parts.append(
-        f"入射中心 {bench_settings.bench_pupil_center(prefix, '未定位')} 探测值"
-    )
-    if detected.get("geometry_correlation") is not None:
-        parts.append(f"相关度 {float(detected['geometry_correlation']):.4f}")
-    parts.append(f"曝光 {detected.get('exposure_ms', '?')} ms")
-    if detected.get("geometry_file"):
-        parts.append(f"几何 {detected['geometry_file']}")
-    line = " · ".join(parts)
-    if manual:
-        line += f" · {len(manual)} 项手动覆盖（{'、'.join(manual)}）"
-    return line
-
-
 def render_closed_loop_shaping(slm_num: int) -> None:
     """Render the closed-loop shaping section for one SLM.
 
@@ -1929,7 +2725,7 @@ def render_closed_loop_shaping(slm_num: int) -> None:
     校验区 has to come *before* the button so the button can be ``disabled``;
     结果 last because a run blocks the page and only then has anything to show.
     Optical-path settings are **not** here — they are in the sidebar
-    「本次实验光路」 block (:mod:`ao_shaping.gui.slm.bench_settings`), because one
+    「CCD参数设置」 block (:mod:`ao_shaping.gui.slm.bench_settings`), because one
     experiment fixes one optical path.
     """
     prefix = f"slm{slm_num}"
@@ -1937,7 +2733,7 @@ def render_closed_loop_shaping(slm_num: int) -> None:
     st.subheader("闭环整形 (SLM + CCD)")
     st.caption(
         "开环整形（旧 GS方形整形/稳像法）在本实验系统已被实测证伪；此处复用 CLI "
-        "`slm-gs-refine` / `slm-model-in-loop` 的闭环管线，默认值即 "
+        "`slm-gs-refine` / `slm-model-in-loop` / 迁移学习工具入口的闭环管线，默认值即 "
         "[report/shape_trials](../../../../report/shape_trials/README.md) 的"
         "交错重放验证配方。运行期间本页阻塞，且 SLM 句柄临时交给优化器"
         "（另一台 SLM 不受影响）。"
@@ -1960,6 +2756,9 @@ def render_closed_loop_shaping(slm_num: int) -> None:
     status = render_bench_status(prefix, slm_num)
     if status is not None:
         st.caption(status)
+    # L2 会话曝光时效（值 + 实测时刻 + 过期黄点 + 重测按钮）。放在连接判定
+    # 之前：曝光属于实验系统，SLM 没连上也应该先看见它过期了。
+    render_exposure_status(prefix)
     if bench_settings.manual_fields(prefix):
         st.warning(
             "光路参数有手动覆盖，标定不会改动它们："
@@ -2001,7 +2800,7 @@ def render_closed_loop_shaping(slm_num: int) -> None:
         method.action,
         key=f"{prefix}_shp_run_{method.key}",
         type="primary",
-        disabled=bool(errors),
+        disabled=bool(errors) or bench_settings.bench_busy(),
         use_container_width=True,
     ):
         method.run(values, debug=bool(debug))

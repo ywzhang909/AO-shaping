@@ -40,6 +40,7 @@ Writes ``report/loss_defects/metric_discrimination.json``.
 from __future__ import annotations
 
 import json
+from loguru import logger
 import sys
 from pathlib import Path
 
@@ -47,6 +48,10 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[2]
+# `scripts.*` is imported as a package path, so the repo ROOT itself must be
+# importable -- under a file-form launch (`python scripts/x/y.py`) the cwd is
+# not on sys.path and only the script's own directory is.
+sys.path.insert(0, str(ROOT))
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
@@ -56,11 +61,13 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 
-from ml.hwdataset import (  # noqa: E402
+from ml.hwdataset import (
     MaterialiserConfig,
     HwPhaseImageDataset,
     build_hw_index,
 )
+from ml.zernike.eval_stats import spearman
+from scripts.ml._speckle_aug import _blur
 
 OUT_DIR = ROOT / "report" / "loss_defects"
 
@@ -101,33 +108,6 @@ def _load_targets() -> torch.Tensor:
 
 
 # --------------------------------------------------------------------------- variants
-
-
-def _gauss_kernel(sigma: float) -> torch.Tensor:
-    """Separable 1-D Gaussian, truncated at 4 sigma."""
-    r = int(4 * sigma + 0.5)
-    x = torch.arange(-r, r + 1, dtype=torch.float32)
-    k = torch.exp(-(x**2) / (2 * sigma**2))
-    return k / k.sum()
-
-
-def _blur(img: torch.Tensor, sigma: float) -> torch.Tensor:
-    """Separable Gaussian blur over the last two dims, reflect-padded so edges stay put.
-
-    ``conv2d`` rejects ``mode='reflect'`` with an integer pad, so the reflect padding is
-    materialised by ``F.pad`` first and the convolution itself runs 'valid'. That keeps the
-    border value equal to its true local mean instead of shrinking toward zero, which a
-    zero-pad would do and which would contaminate the edge pixels we are measuring.
-    """
-    k = _gauss_kernel(sigma)
-    r = (k.numel() - 1) // 2
-    n, c, h, w = img.shape
-    flat = img.reshape(n * c, 1, h, w)
-    flat = torch.nn.functional.pad(flat, (r, r, 0, 0), mode="reflect")
-    flat = torch.nn.functional.conv2d(flat, k.view(1, 1, 1, -1))
-    flat = torch.nn.functional.pad(flat, (0, 0, r, r), mode="reflect")
-    flat = torch.nn.functional.conv2d(flat, k.view(1, 1, -1, 1))
-    return flat.reshape(n, c, h, w)
 
 
 def _shift(img: torch.Tensor, px: int) -> torch.Tensor:
@@ -206,7 +186,7 @@ def _probe(fn, p: torch.Tensor, t: torch.Tensor, **kw) -> float:
     """
     try:
         return float(fn(p, t, **kw).mean())
-    except Exception as exc:  # noqa: BLE001 - the reason is the payload here
+    except Exception as exc:  # the reason is the payload here
         _REJECTED[fn.__name__] = f"{type(exc).__name__}: {exc}"
         return float("nan")
 
@@ -300,7 +280,7 @@ def main() -> None:
     rows: dict[str, dict[str, float]] = {}
     for name, pred in variants.items():
         rows[name] = compute_all(pred, target)
-        print(f"  {name:8s} done", flush=True)
+        logger.info(f"  {name:8s} done")
 
     # A candidate is only worth reporting if it (a) separates exact from the corruptions by
     # more than R2 does, and (b) is not a monotone restatement of R2.
@@ -320,7 +300,7 @@ def main() -> None:
         # rank correlation between this metric and R2 across the 5 variants
         xs = [rows[n][k] for n in rows]
         ys = [rows[n]["r2"] for n in rows]
-        rho = _spearman(xs, ys)
+        rho = spearman(xs, ys)
         verdict[k] = {
             "values": order[k],
             "delta_vs_exact": spread,
@@ -349,32 +329,7 @@ def main() -> None:
     )
 
     _plot(payload)
-    print(f"wrote {OUT_DIR / 'metric_discrimination.json'}")
-
-
-def _spearman(a: list[float], b: list[float]) -> float:
-    """Spearman rho without a scipy dependency (5 points, ties averaged)."""
-    def rank(v: list[float]) -> list[float]:
-        order = sorted(range(len(v)), key=lambda i: v[i])
-        r = [0.0] * len(v)
-        i = 0
-        while i < len(order):
-            j = i
-            while j + 1 < len(order) and v[order[j + 1]] == v[order[i]]:
-                j += 1
-            avg = (i + j) / 2.0 + 1.0
-            for k in range(i, j + 1):
-                r[order[k]] = avg
-            i = j + 1
-        return r
-
-    ra, rb = rank(a), rank(b)
-    n = len(a)
-    ma, mb = sum(ra) / n, sum(rb) / n
-    num = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
-    da = sum((x - ma) ** 2 for x in ra) ** 0.5
-    db = sum((y - mb) ** 2 for y in rb) ** 0.5
-    return float(num / (da * db)) if da > 0 and db > 0 else float("nan")
+    logger.info(f"wrote {OUT_DIR / 'metric_discrimination.json'}")
 
 
 def _plot(payload: dict) -> None:

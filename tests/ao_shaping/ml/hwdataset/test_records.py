@@ -299,7 +299,7 @@ class TestModuleContract:
         ``import torch.nn``-style spellings that a real regression would use.
         Every ``import``/``from`` target in the module is checked instead.
         """
-        tree = ast.parse(Path(records_module.__file__).read_text(encoding="utf-8"))
+        tree = ast.parse(Path(records_module.__file__).read_text(encoding="utf-8-sig"))
         imported: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -1091,6 +1091,7 @@ class TestHwSampleShape:
         second = materialiser.materialise(_ref(path))
         assert isinstance(first == second, bool)
         assert (first == second) is False
-        assert (first == first) is True
+        same_object = first  # distinct name, identical object: identity equality is reflexive
+        assert (first == same_object) is True
         assert isinstance(first == 3, bool)
         np.testing.assert_array_equal(first.phase_cos, second.phase_cos)

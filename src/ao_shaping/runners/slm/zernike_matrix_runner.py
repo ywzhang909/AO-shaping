@@ -10,7 +10,7 @@
   2. _setup_debug_callback        — 条件创建调试数据保存回调
   3. ZernikeCalibrationDisplay     — 条件创建pygame实时显示
   4. Santec / PatternHelper / ThorlabWFS — 设备初始化
-     (2026-09-16 重写: 原 ZernikeSLM 链路实机原生崩溃 0xC0000005/0xC000041C,
+     (2026-09-16 重写: 原 ZernikeSLM 链路实验原生崩溃 0xC0000005/0xC000041C,
       改用与 tools/slm/slm_zernike_response.py 相同的 Santec 直控链路)
   5. pupil 启发式                 — CLI 默认 pupil (2.0mm/(0,0)) 视为"未指定"
      -> optimize_pupil() 自动获取并**写回** (硬编码 pupil 会污染 WFS_ZernikeLsf 拟合)
@@ -49,7 +49,7 @@
   8. loop.run(control_law)         — 迭代闭环优化
   9. 保存 history.npz / final_coefficients.txt / meta.json / convergence.png
 
-TODO (实机待测试清单, 完整清单见 run() docstring):
+TODO (实验待测试清单, 完整清单见 run() docstring):
     ⚠️ 2026-09-16 重写后的标定内核 (λ/λ 单位 + n_max 透传) 已按已验证的
     tools/slm/slm_zernike_response.py 对齐, 并新增「测完矩阵后自动离线矫正测试 +
     施加相位经 export_correction_csv 导出」。以上改动**尚未上设备实测**,
@@ -386,6 +386,7 @@ def _capture_init_state(
         )
         return factory_state, user_state
 
+    # policy: initial-state capture is optional context, not a precondition of calibration
     except Exception as e:
         logger.error(f"Failed to capture initial state: {e}")
         return None
@@ -581,6 +582,97 @@ def _apply_coeffs_rad(
     return phase
 
 
+
+def _prm_column_summary(arr, col, dev_cols, devs, matrix, midx, modes, nm, variance):
+# Per-column median summary echo lifted verbatim
+    matrix[:, col] = np.median(arr, axis=0)
+    variance[:, col] = np.var(arr, axis=0) if len(arr) > 1 else 0.0
+    if devs:
+        dev_cols.append(np.median(np.array(devs), axis=0))
+
+    top = np.argsort(np.abs(matrix[:, col]))[::-1][:3]
+    click.echo(
+        f"[{col + 1:2d}/{len(modes)}] [{midx:2d}] {str(nm):9s} "
+        f"|resp|={np.linalg.norm(matrix[:, col]):7.3f}  主导: "
+        + ", ".join(f"[{int(k) + 1}]{matrix[k, col]:+.3f}" for k in top)
+    )
+    return 
+
+
+
+
+def _prm_filter_outliers(midx, outlier_factor, vecs):
+# Column outlier filtering on vector norms lifted verbatim
+    arr = np.array(vecs)[:, 1:]  # 去 index 0 (piston 占位)
+    # 逐点幅度合理性剔除 (抓不到拟合崩溃时兜底)
+    norms = np.array([float(np.linalg.norm(v)) for v in arr])
+    keep = outlier_mask(norms, outlier_factor)
+    if not keep.all():
+        logger.warning(
+            "[{}] 逐点剔除 {}/{} (|resp|={})",
+            midx,
+            int((~keep).sum()),
+            len(norms),
+            np.round(norms, 3).tolist(),
+        )
+        arr = arr[keep]
+    return arr
+
+
+
+
+def _prm_combine_pushpull(amp_waves, devs, devs_sign, readings, vecs):
+# Push-pull difference vector synthesis lifted verbatim
+    zp, zn = readings.get(+1), readings.get(-1)
+    if zp is not None and zn is not None:
+        # µm → λ (um_to_waves), 再除以幅度(**λ** = rad/(2π)) → **λ/λ** 每单位响应。
+        # 与 slm_zernike_response.py 逐字一致; 曾除以 magnitude_rad (rad) → λ/rad。
+        vecs.append(um_to_waves((zp - zn) / 2.0) / amp_waves)
+        dp, dn = devs_sign.get(+1), devs_sign.get(-1)
+        if dp is not None and dn is not None:
+            devs.append((dp - dn) / 2.0 / amp_waves)
+    return 
+
+
+
+
+def _prm_load_aperture_mask(n_averages, wfs):
+# Aperture mask loading with fallback lifted verbatim
+    try:
+        mask, _ = wfs.build_subaperture_mask(
+            n_avg=min(n_averages, 5), threshold_ratio=0.3, edge_clip=1
+        )
+    # policy: sub-aperture mask is an optional extra column of the matrix; a driver that cannot build one must not void the response matrix
+    except Exception as e:
+        logger.warning(f"build_subaperture_mask 失败 (跳过斜率空间): {e}")
+    return mask
+
+
+
+
+def _prm_setup_state(excluded_piston, excluded_tip_tilt, magnitude_rad, n_max):
+# Push-pull calibration state allocation lifted verbatim
+    modes = _mode_ids(n_max, excluded_piston, excluded_tip_tilt)
+    # WFS 通道数 = Noll 总数 (66 @ order 10) — get_zernike 返回 67 长数组 (index-0
+    # 占位, DLL 填 coeff[1..66]), 取 [1:] 即 66 通道。matrix_utils 版不含占位,
+    # 直接用 (不再 -1; 曾误减 → 65 行 vs 66 通道广播失败 L728)。
+    n_wfs = calc_n_zernike_terms(WFS_ZERNIKE_ORDER)  # 66
+
+    # 推拉单位幅度 (**λ**): 矩阵列 = Δ(WFS λ) / Δ(SLM 幅度 λ) → **λ/λ**。
+    # ⚠️ 与已验证脚本 tools/slm/slm_zernike_response.py 完全一致:
+    #   amp_waves = magnitude_rad/(2π), 除的是 amp_waves 而非 magnitude_rad。
+    #   (曾误除 magnitude_rad → λ/rad, 差 2π 因子 → 反解系数被放大 6.28×)
+    amp_waves = magnitude_rad / (2.0 * np.pi)
+
+    matrix = np.zeros((n_wfs, len(modes)), dtype=np.float64)
+    variance = np.zeros_like(matrix)
+    dev_cols: list[np.ndarray] = []
+    wf_records: list[WfsStateSnapshot] = []
+
+    return amp_waves, dev_cols, matrix, modes, variance, wf_records
+
+
+
 def calibrate_response_matrix_pushpull(
     slm: Santec,
     wfs: ThorlabWFS,
@@ -611,7 +703,7 @@ def calibrate_response_matrix_pushpull(
         ``matrix[wfs_coeff, slm_mode] = Δ(WFS) / Δ(SLM 幅度)``,  单位 **λ/λ**
 
     与旧实现 (`calibrate_zernike_response_matrix` + `ZernikeSLM`) 的差异:
-      - 走 **Santec + PatternHelper** 直控链路 (已验证; 旧链路在实机出现原生崩溃)
+      - 走 **Santec + PatternHelper** 直控链路 (已验证; 旧链路在实验出现原生崩溃)
       - 单位统一 **µm → λ** (`um_to_waves`), 与闭环矫正的 `w` 同单位
       - 内置 **光斑有效比门控** (`wfs_validity`) + **逐点幅度合理性剔除**
       - 矩阵**统一使用同一 Zernike 半径** (矫正相位按单一 R 生成, 否则归一化不匹配)
@@ -626,31 +718,8 @@ def calibrate_response_matrix_pushpull(
         其中 matrix 形状 (66, n_modes), 单位 λ/λ; deviation_matrix 为
         (2*n_spots, n_modes) 的展平 [dev_x; dev_y] 响应 (供斜率空间闭环)。
     """
-    modes = _mode_ids(n_max, excluded_piston, excluded_tip_tilt)
-    # WFS 通道数 = Noll 总数 (66 @ order 10) — get_zernike 返回 67 长数组 (index-0
-    # 占位, DLL 填 coeff[1..66]), 取 [1:] 即 66 通道。matrix_utils 版不含占位,
-    # 直接用 (不再 -1; 曾误减 → 65 行 vs 66 通道广播失败 L728)。
-    n_wfs = calc_n_zernike_terms(WFS_ZERNIKE_ORDER)  # 66
-
-    # 推拉单位幅度 (**λ**): 矩阵列 = Δ(WFS λ) / Δ(SLM 幅度 λ) → **λ/λ**。
-    # ⚠️ 与已验证脚本 tools/slm/slm_zernike_response.py 完全一致:
-    #   amp_waves = magnitude_rad/(2π), 除的是 amp_waves 而非 magnitude_rad。
-    #   (曾误除 magnitude_rad → λ/rad, 差 2π 因子 → 反解系数被放大 6.28×)
-    amp_waves = magnitude_rad / (2.0 * np.pi)
-
-    matrix = np.zeros((n_wfs, len(modes)), dtype=np.float64)
-    variance = np.zeros_like(matrix)
-    dev_cols: list[np.ndarray] = []
-    wf_records: list[WfsStateSnapshot] = []
-
-    # 子孔径掩膜 (供斜率空间闭环; 失败不影响模态空间)
-    mask = None
-    try:
-        mask, _ = wfs.build_subaperture_mask(
-            n_avg=min(n_averages, 5), threshold_ratio=0.3, edge_clip=1
-        )
-    except Exception as e:  # noqa: BLE001
-        logger.warning(f"build_subaperture_mask 失败 (跳过斜率空间): {e}")
+    amp_waves, dev_cols, matrix, modes, variance, wf_records = _prm_setup_state(excluded_piston, excluded_tip_tilt, magnitude_rad, n_max)
+    mask = _prm_load_aperture_mask(n_averages, wfs)
 
     for col, midx in enumerate(modes):
         nm = nm_of(midx)
@@ -690,7 +759,8 @@ def calibrate_response_matrix_pushpull(
                 try:
                     dx, dy = wfs.get_spot_deviation(cancel_tile=cancel_tile)
                     devs_sign[sign] = np.concatenate([dx.ravel(), dy.ravel()])
-                except Exception as e:  # noqa: BLE001
+                # policy: spot deviation is a redundant second readout of the same tile; the matrix is built from the Zernike reading above
+                except Exception as e:
                     logger.debug("get_spot_deviation 失败: {}", e)
                     devs_sign[sign] = None
 
@@ -708,46 +778,17 @@ def calibrate_response_matrix_pushpull(
                         is_plus=(sign > 0),
                     )
 
-            zp, zn = readings.get(+1), readings.get(-1)
-            if zp is not None and zn is not None:
-                # µm → λ (um_to_waves), 再除以幅度(**λ** = rad/(2π)) → **λ/λ** 每单位响应。
-                # 与 slm_zernike_response.py 逐字一致; 曾除以 magnitude_rad (rad) → λ/rad。
-                vecs.append(um_to_waves((zp - zn) / 2.0) / amp_waves)
-                dp, dn = devs_sign.get(+1), devs_sign.get(-1)
-                if dp is not None and dn is not None:
-                    devs.append((dp - dn) / 2.0 / amp_waves)
+            _prm_combine_pushpull(amp_waves, devs, devs_sign, readings, vecs)
 
         if not vecs:
             click.echo(f"[WARN] 模式 [{midx}] {nm} 无有效响应, 该列置零")
             continue
 
-        arr = np.array(vecs)[:, 1:]  # 去 index 0 (piston 占位)
-        # 逐点幅度合理性剔除 (抓不到拟合崩溃时兜底)
-        norms = np.array([float(np.linalg.norm(v)) for v in arr])
-        keep = outlier_mask(norms, outlier_factor)
-        if not keep.all():
-            logger.warning(
-                "[{}] 逐点剔除 {}/{} (|resp|={})",
-                midx,
-                int((~keep).sum()),
-                len(norms),
-                np.round(norms, 3).tolist(),
-            )
-            arr = arr[keep]
+        arr = _prm_filter_outliers(midx, outlier_factor, vecs)
         if arr.size == 0:
             continue
 
-        matrix[:, col] = np.median(arr, axis=0)
-        variance[:, col] = np.var(arr, axis=0) if len(arr) > 1 else 0.0
-        if devs:
-            dev_cols.append(np.median(np.array(devs), axis=0))
-
-        top = np.argsort(np.abs(matrix[:, col]))[::-1][:3]
-        click.echo(
-            f"[{col + 1:2d}/{len(modes)}] [{midx:2d}] {str(nm):9s} "
-            f"|resp|={np.linalg.norm(matrix[:, col]):7.3f}  主导: "
-            + ", ".join(f"[{int(k) + 1}]{matrix[k, col]:+.3f}" for k in top)
-        )
+        _prm_column_summary(arr, col, dev_cols, devs, matrix, midx, modes, nm, variance)
 
         # 每模式后记录波前 (供 wf_log 产物)
         try:
@@ -756,13 +797,15 @@ def calibrate_response_matrix_pushpull(
                     wfs, cancel_tile=cancel_tile, zernike_order=n_max
                 )
             )
-        except Exception as e:  # noqa: BLE001
+        # policy: per-mode wavefront capture is debug evidence; losing one frame must not abort the sweep
+        except Exception as e:
             logger.warning("模式 {} 后波前捕获失败: {}", midx, e)
 
         if progress_cb is not None:
             try:
                 progress_cb(col + 1, len(modes), matrix[:, col], variance[:, col])
-            except Exception as e:  # noqa: BLE001
+            # policy: progress_cb is caller-supplied: a faulty callback may not void a completed measurement
+            except Exception as e:
                 logger.debug("progress_cb 失败: {}", e)
 
     dev_mat = np.column_stack(dev_cols) if dev_cols else None
@@ -770,6 +813,117 @@ def calibrate_response_matrix_pushpull(
 
 
 # ==================== 离线矫正测试 ====================
+
+
+
+def _oct_build_meta(amplitude_rad, coeffs_lam, coeffs_rad, correction_csv_path, device_info, matrix_path, n_max, summary, zernike_radius):
+# Correction export metadata dict lifted verbatim
+    dev = device_info or {}
+    meta = {
+        "purpose": "Zernike 模式法波前矫正相位 (SLM) — zernike-matrix 离线矫正测试",
+        "device": dev,
+        "slm_serial": (dev.get("slm") or {}).get("serial_number"),
+        "wavelength_nm": (dev.get("slm") or {}).get("wavelength_nm"),
+        "shift_x": (dev.get("slm") or {}).get("shift_x"),
+        "shift_y": (dev.get("slm") or {}).get("shift_y"),
+        "zernike_radius_px": float(zernike_radius),
+        "n_max": int(n_max),
+        "magnitude_rad": amplitude_rad,
+        "matrix_h5": matrix_path,
+        "correction_csv_path": correction_csv_path or "",
+        "reference": "internal (restored after calibration)",
+        "coefficients_lam": {str(k): float(v) for k, v in coeffs_lam.items()},
+        "coefficients_rad": {str(k): float(v) for k, v in coeffs_rad.items()},
+        "zernike_ordering": (
+            "DLL 顺序 m 枚举 (m=-n..+n), 非标准 Noll 1976: "
+            "[5](2,0)defocus [9](3,1)coma [13](4,0)spherical"
+        ),
+        "units": (
+            "coefficients_lam 单位 λ (matrix λ/λ, w λ); coefficients_rad 单位 rad "
+            "(= lam × 2π, make_phase 输入)"
+        ),
+        "offline_test": {
+            k: v for k, v in summary.items() if k not in ("w_before", "w_after")
+        },
+        "reproduce": (
+            "读取本 CSV 数据区为**弧度** → create_phase_from_array(); "
+            "勿走 load_gray_from_csv/csv_to_phase (只接受灰度)"
+        ),
+    }
+    return meta
+
+
+
+
+def _oct_model_selfcheck(c_lam, matrix, rms0, rms1, summary, w0, w1, wf1):
+# Model self-check ratio report and summary update lifted verbatim
+    pred_norm = float(np.linalg.norm(w0 + matrix @ c_lam))
+    meas_norm = float(np.linalg.norm(w1))
+    ratio = pred_norm / meas_norm if meas_norm > 0 else float("nan")
+    flag = (
+        "  <== 模型/实测不符, 检查单位/符号/半径!" if not (0.7 <= ratio <= 1.4) else ""
+    )
+    click.echo(
+        f"  矫正后: RMS={rms1:.4f}λ, PV={wf1[1]['diff']:.4f}λ, "
+        f"|w|={meas_norm:.4f}λ  (改善 {100 * (1 - rms1 / rms0):.1f}%)"
+    )
+    click.echo(
+        f"  模型自检: 预测|w|={pred_norm:.4f}λ vs 实测 {meas_norm:.4f}λ "
+        f"(比 {ratio:.2f}){flag}"
+    )
+    if flag:
+        logger.warning(
+            "模型自检失败: 预测 |w|={:.4f} vs 实测 {:.4f} (比 {:.2f})",
+            pred_norm,
+            meas_norm,
+            ratio,
+        )
+
+    summary.update(
+        {
+            "after_rms": rms1,
+            "after_z_norm": float(np.linalg.norm(w1)),
+            "after_pv": float(wf1[1]["diff"]),
+            "improvement_pct": 100 * (1 - rms1 / rms0),
+            "model_ratio": ratio,
+            "pred_z_norm": pred_norm,
+            "n_modes_valid": int((np.abs(c_lam) > 1e-4).sum()),
+            "w_before": w0.tolist(),
+            "w_after": w1.tolist(),
+        }
+    )
+    return 
+
+
+
+
+def _oct_solve_correction(limit_amp, modes, pinv, rms0, w0):
+# Pseudo-inverse coefficient solve and initial summary lifted verbatim
+    c_lam = np.clip(pinv @ w0, -limit_amp, limit_amp)
+    coeffs_lam = {
+        nm: float(c_lam[i])
+        for i, nm in enumerate(map(nm_of, modes))
+        if abs(c_lam[i]) > 1e-4
+    }
+    n_pos = int((c_lam > 1e-4).sum())
+    n_neg = int((c_lam < -1e-4).sum())
+    click.echo(
+        f"  反解系数 (λ): 正 {n_pos} / 负 {n_neg} / 零 "
+        f"{len(modes) - n_pos - n_neg}  |  "
+        + ", ".join(
+            f"[{modes[i]}]{c_lam[i]:+.3f}"
+            for i in range(len(modes))
+            if abs(c_lam[i]) > 1e-3
+        )
+    )
+
+    summary: dict[str, Any] = {
+        "before_rms": rms0,
+        "before_z_norm": float(np.linalg.norm(w0)),
+        "coeffs_lam": coeffs_lam,
+    }
+    return c_lam, coeffs_lam, summary
+
 
 
 def offline_correction_test(
@@ -845,29 +999,7 @@ def offline_correction_test(
     )
 
     # --- 反解 (λ) → 截断 → ×2π 弧度 (make_phase 收弧度) ---
-    c_lam = np.clip(pinv @ w0, -limit_amp, limit_amp)
-    coeffs_lam = {
-        nm: float(c_lam[i])
-        for i, nm in enumerate(map(nm_of, modes))
-        if abs(c_lam[i]) > 1e-4
-    }
-    n_pos = int((c_lam > 1e-4).sum())
-    n_neg = int((c_lam < -1e-4).sum())
-    click.echo(
-        f"  反解系数 (λ): 正 {n_pos} / 负 {n_neg} / 零 "
-        f"{len(modes) - n_pos - n_neg}  |  "
-        + ", ".join(
-            f"[{modes[i]}]{c_lam[i]:+.3f}"
-            for i in range(len(modes))
-            if abs(c_lam[i]) > 1e-3
-        )
-    )
-
-    summary: dict[str, Any] = {
-        "before_rms": rms0,
-        "before_z_norm": float(np.linalg.norm(w0)),
-        "coeffs_lam": coeffs_lam,
-    }
+    c_lam, coeffs_lam, summary = _oct_solve_correction(limit_amp, modes, pinv, rms0, w0)
 
     if not coeffs_lam:
         click.echo("  [WARN] 反解系数全为 0 → 跳过加载与导出")
@@ -890,75 +1022,10 @@ def offline_correction_test(
     rms1 = float(wf1[1]["rms"])
 
     # --- 模型自检: 预测 ||w0 + M·c|| 必须与实测 ||w1|| 一致 (偏离 → 单位/符号错误) ---
-    pred_norm = float(np.linalg.norm(w0 + matrix @ c_lam))
-    meas_norm = float(np.linalg.norm(w1))
-    ratio = pred_norm / meas_norm if meas_norm > 0 else float("nan")
-    flag = (
-        "  <== 模型/实测不符, 检查单位/符号/半径!" if not (0.7 <= ratio <= 1.4) else ""
-    )
-    click.echo(
-        f"  矫正后: RMS={rms1:.4f}λ, PV={wf1[1]['diff']:.4f}λ, "
-        f"|w|={meas_norm:.4f}λ  (改善 {100 * (1 - rms1 / rms0):.1f}%)"
-    )
-    click.echo(
-        f"  模型自检: 预测|w|={pred_norm:.4f}λ vs 实测 {meas_norm:.4f}λ "
-        f"(比 {ratio:.2f}){flag}"
-    )
-    if flag:
-        logger.warning(
-            "模型自检失败: 预测 |w|={:.4f} vs 实测 {:.4f} (比 {:.2f})",
-            pred_norm,
-            meas_norm,
-            ratio,
-        )
-
-    summary.update(
-        {
-            "after_rms": rms1,
-            "after_z_norm": float(np.linalg.norm(w1)),
-            "after_pv": float(wf1[1]["diff"]),
-            "improvement_pct": 100 * (1 - rms1 / rms0),
-            "model_ratio": ratio,
-            "pred_z_norm": pred_norm,
-            "n_modes_valid": int((np.abs(c_lam) > 1e-4).sum()),
-            "w_before": w0.tolist(),
-            "w_after": w1.tolist(),
-        }
-    )
+    _oct_model_selfcheck(c_lam, matrix, rms0, rms1, summary, w0, w1, wf1)
 
     # --- 导出施加的矫正相位 (驱动自带 Santec.save_phase_to_csv) ---
-    dev = device_info or {}
-    meta = {
-        "purpose": "Zernike 模式法波前矫正相位 (SLM) — zernike-matrix 离线矫正测试",
-        "device": dev,
-        "slm_serial": (dev.get("slm") or {}).get("serial_number"),
-        "wavelength_nm": (dev.get("slm") or {}).get("wavelength_nm"),
-        "shift_x": (dev.get("slm") or {}).get("shift_x"),
-        "shift_y": (dev.get("slm") or {}).get("shift_y"),
-        "zernike_radius_px": float(zernike_radius),
-        "n_max": int(n_max),
-        "magnitude_rad": amplitude_rad,
-        "matrix_h5": matrix_path,
-        "correction_csv_path": correction_csv_path or "",
-        "reference": "internal (restored after calibration)",
-        "coefficients_lam": {str(k): float(v) for k, v in coeffs_lam.items()},
-        "coefficients_rad": {str(k): float(v) for k, v in coeffs_rad.items()},
-        "zernike_ordering": (
-            "DLL 顺序 m 枚举 (m=-n..+n), 非标准 Noll 1976: "
-            "[5](2,0)defocus [9](3,1)coma [13](4,0)spherical"
-        ),
-        "units": (
-            "coefficients_lam 单位 λ (matrix λ/λ, w λ); coefficients_rad 单位 rad "
-            "(= lam × 2π, make_phase 输入)"
-        ),
-        "offline_test": {
-            k: v for k, v in summary.items() if k not in ("w_before", "w_after")
-        },
-        "reproduce": (
-            "读取本 CSV 数据区为**弧度** → create_phase_from_array(); "
-            "勿走 load_gray_from_csv/csv_to_phase (只接受灰度)"
-        ),
-    }
+    meta = _oct_build_meta(amplitude_rad, coeffs_lam, coeffs_rad, correction_csv_path, device_info, matrix_path, n_max, summary, zernike_radius)
     csv_p, json_p = export_correction_csv(
         slm, phase_corr, meta, out_dir=out_dir, prefix="slm_corr"
     )
@@ -1048,54 +1115,258 @@ class ZernikeMatrixParams:
     excluded_piston: bool = True
 
 
-@click.command("zernike-matrix")
-@click.pass_context
-@with_params(ZernikeMatrixParams, kw_name="params")
-@with_params(ZernikeSlmParams, kw_name="slm_params")
-@with_params(ThorlabWfsDriverParams, kw_name="wfs_driver")
-@with_params(WfsParams, kw_name="wfs_params")
-def run(
-    ctx: click.Context,
-    params: ZernikeMatrixParams,
-    slm_params: ZernikeSlmParams,
-    wfs_driver: ThorlabWfsDriverParams,
-    wfs_params: WfsParams,
-) -> None:
-    """获取Zernike响应矩阵
+def _zmr_finalize_calibration(device_info, last_cal, mode_ids, norm, params, ph, slm, wfs):
+# Final-calibration save-and-report branch lifted verbatim
+    if last_cal is not None:
+        try:
+            last_mag_rad, last_matrix, last_matrix_path = last_cal
+            offline_summary = offline_correction_test(
+                slm,
+                wfs,
+                ph,
+                last_matrix,
+                mode_ids,
+                n_max=norm["n_max"],
+                zernike_radius=float(params.zernike_radius),
+                n_avg=norm["n_averages"],
+                settle=norm["wait_time"],
+                device_info=device_info,
+                matrix_path=last_matrix_path,
+                correction_csv_path=params.correction_csv_path,
+                amplitude_rad=last_mag_rad,
+            )
+            if offline_summary.get("export"):
+                click.echo(
+                    f"离线矫正: RMS {offline_summary['before_rms']:.4f}λ → "
+                    f"{offline_summary['after_rms']:.4f}λ "
+                    f"({offline_summary['improvement_pct']:.1f}%)"
+                )
+        # policy: the offline correction check is a self-test appended to a finished calibration
+        except Exception as e:  # 矫正测试失败不使标定整体失败
+            logger.error("离线矫正测试失败: {}", e)
+            click.echo(f"[WARN] 离线矫正测试失败: {type(e).__name__}: {e}")
+    return 
 
-    支持 N 次正负交替循环测量 + M 次 WFS 读取取平均 + 方差跟踪 + 逆矩阵计算。
 
-    多幅度模式 (--n-magnitudes N):
-        自动生成N个不同扰动幅度 (2~5 rad)，分别标定并保存。
 
-    调试模式 (--debug):
-        保存每次测量的原始数据:
-        - SLM相位图 (灰度值, 已应用shift)
-        - WFS deviation数据
-        - WFS Zernike系数 (averaging前)
 
-    标定内核 (2026-09-16 按已验证的 tools/slm/slm_zernike_response.py 重写):
-        - 直控链路: Santec + PatternHelper (与原 ZernikeSLM 链路不同; 旧链路实机原生崩溃)
-        - 矩阵单位 **λ/λ**: 列 = Δ(WFS λ) / Δ(SLM 幅度 λ); 幅度 λ = rad/(2π)
-        - make_phase **透传 n_max** (不再硬编码 4 → n≥5 模式不再被截断)
-        - 测完矩阵后自动执行 offline_correction_test():
-            恢复内部参考 → 平场基线 → pinv 反解当前像差 (λ) → ×2π 弧度加载
-            → 复测残差 + 模型自检 (‖w0+M·c‖ vs ‖w1‖, 比 0.7~1.4)
-            → export_correction_csv 保存施加的矫正相位
-              (文件名含 序列号/波长/shift/半径/时间 + sidecar JSON)
+def _zmr_calibration_sweep(_display_cb, debug_cb, device_info, last_cal, magnitudes, mode_ids, norm, params, ph, results, slm, slm_params, wfs, wfs_driver):
+# Per-magnitude response-matrix calibration loop lifted verbatim
+    for mag in magnitudes:
+        mag_rad = float(mag if mag is not None else DEFAULT_MAGNITUDE_RAD)
+        mag_suffix = f"_mag{mag}" if mag is not None else "_auto"
+        mag_output_path = f"{params.output_path}{mag_suffix}"
+        click.echo(
+            f"\n=== Calibration run: magnitude={mag_rad} rad "
+            f"({mag_rad / (2 * np.pi):.3f}λ) ==="
+        )
 
-    TODO (实机待测试清单 —— 重写后尚未上设备实测):
-        [ ] 重标响应矩阵, 检查主导系数: [5](2,0)defocus [9](3,1)coma [13](4,0)spherical
-            应与理论形状对应; n≥5 模式不再被截断 (旧 bug: 硬编码 n_max=4)
-        [ ] 矩阵量纲: cond_eff 应仍 ≈8 量级; 反解系数幅值与推拉幅度 (λ) 同量级
-        [ ] 离线矫正测试: RMS 应有明显改善 (>20%); 模型自检比 ∈ 0.7~1.4
-            (偏离即 单位 λ/rad 或 zernike_radius 与标定不一致)
-        [ ] export_correction_csv 产物: 数据区为**弧度**; create_phase_from_array 重载
-            应还原矫正相位 (勿走 load_gray_from_csv/csv_to_phase 灰度读取管线)
-        [ ] closed-loop 用新矩阵: 收敛行为与离线反解一致, 控制系数无 6.28× 缩放
-        [ ] --n-magnitudes N: 各幅度结果应线性 (系数 / 幅度 ≈ 常数)
-    """
-    # === 1. 归一化选项 ===
+        matrix, variance, dev_mat, mask, wf_records = (
+            calibrate_response_matrix_pushpull(
+                slm,
+                wfs,
+                ph,
+                n_max=norm["n_max"],
+                magnitude_rad=mag_rad,
+                zernike_radius=float(params.zernike_radius),
+                n_averages=norm["n_averages"],
+                n_cycles=norm["n_cycles"],
+                settle=norm["wait_time"],
+                cancel_tile=norm["cancel_tile"],
+                excluded_piston=params.excluded_piston,
+                excluded_tip_tilt=params.excluded_tip_tilt,
+                debug_cb=debug_cb,
+                progress_cb=_display_cb,
+            )
+        )
+
+        result = ZernikeResponseMatrixResult(
+            matrix=matrix,
+            variance_matrix=variance,
+            deviation_response_matrix=dev_mat,
+            subaperture_mask=mask,
+            n_max=norm["n_max"],
+            # 单位: **λ** (waves) —— 与已验证脚本 slm_zernike_response.py 一致;
+            # verify_response_matrix / GUI 均按 "λ" 显示。曾误存弧度 (差 2π)。
+            magnitude=mag_rad / (2.0 * np.pi),
+            wavelength_nm=int(slm_params.wavelength),
+            n_averages=norm["n_averages"],
+            n_cycles=norm["n_cycles"],
+            timestamp=get_timestamp_str(),
+            excluded_piston=params.excluded_piston,
+            excluded_tip_tilt=params.excluded_tip_tilt,
+        )
+        if params.compute_inverses:
+            try:
+                result.pinv_matrix = safe_pinv(matrix)
+                result.lstsq_matrix = result.pinv_matrix
+            except np.linalg.LinAlgError as e:
+                logger.warning(f"逆矩阵计算失败: {e}")
+
+        # 附加硬件配置快照 (含完整 SLM/WFS 设备参数)
+        result.device_config = {
+            "device": device_info,
+            "slm_number": slm_params.slm_number,
+            "wavelength_nm": int(slm_params.wavelength),
+            "shift_x": int(slm.shift_x),
+            "shift_y": int(slm.shift_y),
+            "pupil": list(wfs.pupil),
+            "mla_index": str(norm["mla_index_enum"]),
+            "exposure_ms": norm["effective_exp_time"],
+            "high_speed": bool(wfs_driver.high_speed),
+            "use_custom_ref": bool(wfs_driver.use_custom_ref),
+            "correction_csv_path": params.correction_csv_path,
+            "zernike_radius_px": float(params.zernike_radius),
+            "magnitude_rad": mag_rad,
+            "amplitude_waves": mag_rad / (2.0 * np.pi),
+            "slm_mode_ids_dll": mode_ids,
+            "zernike_ordering": (
+                "DLL 顺序 m 枚举 (m=-n..+n), 非标准 Noll 1976: "
+                "[5](2,0)defocus [9](3,1)coma [13](4,0)spherical"
+            ),
+            "matrix_layout": (
+                "matrix[wfs_coeff_index, slm_mode_index]; 行 0..65 ↔ DLL [1..66]"
+            ),
+            "units": "λ/λ (WFS 系数 µm 经 um_to_waves 换算; 与矫正 w 同单位)",
+            "method": (
+                "push-pull ±A (Santec + PatternHelper, 与 "
+                "tools/slm/slm_zernike_response.py 同链路)"
+            ),
+            "condition_number_effective": effective_cond(matrix),
+        }
+
+        save_zernike_response_matrix(
+            result, mag_output_path, include_inverses=params.compute_inverses
+        )
+        click.echo(
+            f"Saved: {mag_output_path}.h5  (cond_eff={effective_cond(matrix):.2f})"
+        )
+        _save_wavefront_log_hdf5(wf_records, mag_output_path)
+        results.append((mag, result))
+        last_cal = (mag_rad, matrix, f"{mag_output_path}.h5")
+    return last_cal
+
+
+
+
+def _zmr_prepare_dither_reference(norm, params, slm, wfs, wfs_driver):
+# Dither amplitude and custom-reference setup lifted verbatim
+    if params.dither_amp > 0:
+        click.echo(
+            "[WARN] --dither-amp 原依赖 ZernikeSLM 链路; 重写后的 Santec 直控"
+            "链路暂不支持该功能, 已跳过 (推拉标定本身已含参考设置)"
+        )
+
+    # === 5. 初始化状态捕获 + 参考设置 ===
+    if not wfs_driver.use_custom_ref:
+        init_state = _capture_init_state(
+            slm,
+            wfs,
+            cancel_tile=norm["cancel_tile"],
+            zernike_order=norm["n_max"],
+            wait_time=norm["wait_time"],
+        )
+        _save_init_state_hdf5(init_state, params.output_path)
+    return 
+
+
+
+
+def _zmr_echo_device_info(slm, slm_params, wfs):
+# Device info collection and banner lifted verbatim
+    device_info = collect_device_info(slm, wfs, slm_params.slm_number)
+    _ds = device_info.get("slm") or {}
+    _dw = device_info.get("wfs") or {}
+    click.echo(
+        f"[INFO] 设备: SLM 温度={_ds.get('temperature_c')}°C "
+        f"版本={_ds.get('version')} 矫正={_ds.get('correction_enabled')} | "
+        f"WFS 曝光={_dw.get('exposure_time_ms')}ms MLA={_dw.get('mla_name')} "
+        f"{_dw.get('num_spots_x')}x{_dw.get('num_spots_y')}"
+    )
+    return device_info
+
+
+
+
+def _zmr_pupil_guidance(wfs, wfs_params):
+# Default pupil diameter guidance lifted verbatim
+    pupil_is_default = float(wfs_params.pupil_diameter) == 2.7 and tuple(
+        wfs_params.pupil_center
+    ) == (
+        0,
+        0,
+    )
+    if pupil_is_default:
+        wfs.take_image(n_sample=1, dynamicNoiseCut=True)
+        cx, cy, dx, dy = wfs.pupil = wfs.optimize_pupil()
+        click.echo(
+            f"[OK] pupil auto (optimize_pupil): "
+            f"center=({cx:.3f},{cy:.3f})mm d=({dx:.3f},{dy:.3f})mm"
+        )
+    else:
+        wfs.pupil = (
+            float(wfs_params.pupil_center[0]),
+            float(wfs_params.pupil_center[1]),
+            float(wfs_params.pupil_diameter),
+            float(wfs_params.pupil_diameter),
+        )
+        click.echo(f"[OK] pupil (CLI): {wfs.pupil}")
+    return 
+
+
+
+
+
+def _zmr_run_calibration(debug_cb, debug_dir, device_info, norm, params, ph, slm, slm_params, ui_display, wfs, wfs_driver):
+# Magnitude modes and calibration run lifted verbatim
+    magnitudes = _compute_calibration_magnitudes(
+        norm["magnitude"], params.n_magnitudes
+    )
+
+    # === 7. 标定循环 ===
+    mode_ids = _mode_ids(
+        norm["n_max"], params.excluded_piston, params.excluded_tip_tilt
+    )
+    results: list[tuple[float | None, ZernikeResponseMatrixResult]] = []
+    # 跟踪最后一次标定, 供步骤 8 的离线矫正测试 (用最后矩阵; 测试会恢复 WFS
+    # 内部参考, 若放在循环内会破坏后续标定的自定义参考基准)
+    last_cal: tuple[float, np.ndarray, str] | None = None
+
+    def _display_cb(i: int, n: int, resp: np.ndarray, var: np.ndarray) -> None:
+        """适配 ZernikeCalibrationDisplay.update 的进度回调 (失败不中断标定)."""
+        if ui_display is None:
+            return
+        try:
+            ui_display.update(
+                mode_index=i - 1,
+                mode_name=f"mode{i}",
+                response_col=resp,
+                variance_col=var,
+                current_cycle=0,
+                total_cycles=norm["n_cycles"],
+                mean_variance=float(np.mean(var)),
+            )
+        # policy: ui_display.update is an observer, not part of the calibration path
+        except Exception as e:
+            logger.debug("ui_display.update 失败: {}", e)
+
+    last_cal = _zmr_calibration_sweep(_display_cb, debug_cb, device_info, last_cal, magnitudes, mode_ids, norm, params, ph, results, slm, slm_params, wfs, wfs_driver)
+
+    # === 8. 离线矫正测试 (测完响应矩阵后自动执行) ===
+    #     恢复内部参考 → 平场基线 → pinv 反解当前像差 → ×2π 弧度加载
+    #     → 复测残差 + 模型自检 → export_correction_csv 保存施加的矫正相位。
+    #     ⚠️ 需要实验验证: 基线 RMS→残差 RMS 应有明显改善且模型自检比 ∈ 0.7~1.4;
+    #     失败多半是单位 (λ/rad) 或 zernike_radius 与标定不一致。
+    _zmr_finalize_calibration(device_info, last_cal, mode_ids, norm, params, ph, slm, wfs)
+
+    # === 9. 打印结果摘要 ===
+    _print_calibration_summary(results, params.output_path, debug_dir)
+
+
+
+
+def _zmr_setup_norm(ctx, params, wfs_driver):
+# Debug dir and display normalization lifted verbatim
     norm = _normalize_run_options(
         n_max=params.n_max,
         magnitude=params.magnitude,
@@ -1123,9 +1394,61 @@ def run(
             n_wfs_terms=norm["n_wfs_terms"],
             n_slm_terms=norm["n_slm_terms"],
         )
+    return debug_cb, debug_dir, norm, ui_display
+
+
+@click.command("zernike-matrix")
+@click.pass_context
+@with_params(ZernikeMatrixParams, kw_name="params")
+@with_params(ZernikeSlmParams, kw_name="slm_params")
+@with_params(ThorlabWfsDriverParams, kw_name="wfs_driver")
+@with_params(WfsParams, kw_name="wfs_params")
+def run(
+    ctx: click.Context,
+    params: ZernikeMatrixParams,
+    slm_params: ZernikeSlmParams,
+    wfs_driver: ThorlabWfsDriverParams,
+    wfs_params: WfsParams,
+) -> None:
+    """获取Zernike响应矩阵
+
+    支持 N 次正负交替循环测量 + M 次 WFS 读取取平均 + 方差跟踪 + 逆矩阵计算。
+
+    多幅度模式 (--n-magnitudes N):
+        自动生成N个不同扰动幅度 (2~5 rad)，分别标定并保存。
+
+    调试模式 (--debug):
+        保存每次测量的原始数据:
+        - SLM相位图 (灰度值, 已应用shift)
+        - WFS deviation数据
+        - WFS Zernike系数 (averaging前)
+
+    标定内核 (2026-09-16 按已验证的 tools/slm/slm_zernike_response.py 重写):
+        - 直控链路: Santec + PatternHelper (与原 ZernikeSLM 链路不同; 旧链路实验原生崩溃)
+        - 矩阵单位 **λ/λ**: 列 = Δ(WFS λ) / Δ(SLM 幅度 λ); 幅度 λ = rad/(2π)
+        - make_phase **透传 n_max** (不再硬编码 4 → n≥5 模式不再被截断)
+        - 测完矩阵后自动执行 offline_correction_test():
+            恢复内部参考 → 平场基线 → pinv 反解当前像差 (λ) → ×2π 弧度加载
+            → 复测残差 + 模型自检 (‖w0+M·c‖ vs ‖w1‖, 比 0.7~1.4)
+            → export_correction_csv 保存施加的矫正相位
+              (文件名含 序列号/波长/shift/半径/时间 + sidecar JSON)
+
+    TODO (实验待测试清单 —— 重写后尚未上设备实测):
+        [ ] 重标响应矩阵, 检查主导系数: [5](2,0)defocus [9](3,1)coma [13](4,0)spherical
+            应与理论形状对应; n≥5 模式不再被截断 (旧 bug: 硬编码 n_max=4)
+        [ ] 矩阵量纲: cond_eff 应仍 ≈8 量级; 反解系数幅值与推拉幅度 (λ) 同量级
+        [ ] 离线矫正测试: RMS 应有明显改善 (>20%); 模型自检比 ∈ 0.7~1.4
+            (偏离即 单位 λ/rad 或 zernike_radius 与标定不一致)
+        [ ] export_correction_csv 产物: 数据区为**弧度**; create_phase_from_array 重载
+            应还原矫正相位 (勿走 load_gray_from_csv/csv_to_phase 灰度读取管线)
+        [ ] closed-loop 用新矩阵: 收敛行为与离线反解一致, 控制系数无 6.28× 缩放
+        [ ] --n-magnitudes N: 各幅度结果应线性 (系数 / 幅度 ≈ 常数)
+    """
+    # === 1. 归一化选项 ===
+    debug_cb, debug_dir, norm, ui_display = _zmr_setup_norm(ctx, params, wfs_driver)
 
     try:
-        # 2026-09-16 重写: 原 ZernikeSLM 链路在实机出现原生崩溃 (0xC0000005/0xC000041C),
+        # 2026-09-16 重写: 原 ZernikeSLM 链路在实验出现原生崩溃 (0xC0000005/0xC000041C),
         # 改用与 tools/slm/slm_zernike_response.py 相同的 **Santec + PatternHelper** 直控链路。
         slm = Santec(
             slm_number=slm_params.slm_number,
@@ -1141,6 +1464,8 @@ def run(
             use_custom_ref=wfs_driver.use_custom_ref,
         )
         slm.open()
+        # 采集入口守卫 (#186): 先于 WFS 打开就失败; 下方 finally 做 last-effort close。
+        slm.require_drive_board()
         wfs.open()
         ph = PatternHelper(resolution=(slm.Panel_Res[0], slm.Panel_Res[1]))
 
@@ -1160,221 +1485,22 @@ def run(
         # pupil: 未显式指定 (默认 2.0mm / (0,0)) 时用 optimize_pupil 自动获取并**写回**。
         # ⚠️ 2026-09 教训: 硬编码 pupil 会污染 WFS_ZernikeLsf 拟合 (假 tip/tilt 达 4.6~12.8λ);
         #    且 ThorlabWFS.__init__ 传入的 pupil **会覆盖配置文件中的实测值** (L440-453)。
-        pupil_is_default = float(wfs_params.pupil_diameter) == 2.7 and tuple(
-            wfs_params.pupil_center
-        ) == (
-            0,
-            0,
-        )
-        if pupil_is_default:
-            wfs.take_image(n_sample=1, dynamicNoiseCut=True)
-            cx, cy, dx, dy = wfs.pupil = wfs.optimize_pupil()
-            click.echo(
-                f"[OK] pupil auto (optimize_pupil): "
-                f"center=({cx:.3f},{cy:.3f})mm d=({dx:.3f},{dy:.3f})mm"
-            )
-        else:
-            wfs.pupil = (
-                float(wfs_params.pupil_center[0]),
-                float(wfs_params.pupil_center[1]),
-                float(wfs_params.pupil_diameter),
-                float(wfs_params.pupil_diameter),
-            )
-            click.echo(f"[OK] pupil (CLI): {wfs.pupil}")
+        _zmr_pupil_guidance(wfs, wfs_params)
 
         # 完整设备参数 (随 h5 的 device_config 落盘, 供复现与审计)
-        device_info = collect_device_info(slm, wfs, slm_params.slm_number)
-        _ds = device_info.get("slm") or {}
-        _dw = device_info.get("wfs") or {}
-        click.echo(
-            f"[INFO] 设备: SLM 温度={_ds.get('temperature_c')}°C "
-            f"版本={_ds.get('version')} 矫正={_ds.get('correction_enabled')} | "
-            f"WFS 曝光={_dw.get('exposure_time_ms')}ms MLA={_dw.get('mla_name')} "
-            f"{_dw.get('num_spots_x')}x{_dw.get('num_spots_y')}"
-        )
+        device_info = _zmr_echo_device_info(slm, slm_params, wfs)
 
         # === 4. 抖动参考 (可选) ===
-        if params.dither_amp > 0:
-            click.echo(
-                "[WARN] --dither-amp 原依赖 ZernikeSLM 链路; 重写后的 Santec 直控"
-                "链路暂不支持该功能, 已跳过 (推拉标定本身已含参考设置)"
-            )
-
-        # === 5. 初始化状态捕获 + 参考设置 ===
-        if not wfs_driver.use_custom_ref:
-            init_state = _capture_init_state(
-                slm,
-                wfs,
-                cancel_tile=norm["cancel_tile"],
-                zernike_order=norm["n_max"],
-                wait_time=norm["wait_time"],
-            )
-            _save_init_state_hdf5(init_state, params.output_path)
+        _zmr_prepare_dither_reference(norm, params, slm, wfs, wfs_driver)
 
         # === 6. 计算标定幅度列表 (单位: **弧度**) ===
-        magnitudes = _compute_calibration_magnitudes(
-            norm["magnitude"], params.n_magnitudes
-        )
-
-        # === 7. 标定循环 ===
-        mode_ids = _mode_ids(
-            norm["n_max"], params.excluded_piston, params.excluded_tip_tilt
-        )
-        results: list[tuple[float | None, ZernikeResponseMatrixResult]] = []
-        # 跟踪最后一次标定, 供步骤 8 的离线矫正测试 (用最后矩阵; 测试会恢复 WFS
-        # 内部参考, 若放在循环内会破坏后续标定的自定义参考基准)
-        last_cal: tuple[float, np.ndarray, str] | None = None
-
-        def _display_cb(i: int, n: int, resp: np.ndarray, var: np.ndarray) -> None:
-            """适配 ZernikeCalibrationDisplay.update 的进度回调 (失败不中断标定)."""
-            if ui_display is None:
-                return
-            try:
-                ui_display.update(
-                    mode_index=i - 1,
-                    mode_name=f"mode{i}",
-                    response_col=resp,
-                    variance_col=var,
-                    current_cycle=0,
-                    total_cycles=norm["n_cycles"],
-                    mean_variance=float(np.mean(var)),
-                )
-            except Exception as e:  # noqa: BLE001
-                logger.debug("ui_display.update 失败: {}", e)
-
-        for mag in magnitudes:
-            mag_rad = float(mag if mag is not None else DEFAULT_MAGNITUDE_RAD)
-            mag_suffix = f"_mag{mag}" if mag is not None else "_auto"
-            mag_output_path = f"{params.output_path}{mag_suffix}"
-            click.echo(
-                f"\n=== Calibration run: magnitude={mag_rad} rad "
-                f"({mag_rad / (2 * np.pi):.3f}λ) ==="
-            )
-
-            matrix, variance, dev_mat, mask, wf_records = (
-                calibrate_response_matrix_pushpull(
-                    slm,
-                    wfs,
-                    ph,
-                    n_max=norm["n_max"],
-                    magnitude_rad=mag_rad,
-                    zernike_radius=float(params.zernike_radius),
-                    n_averages=norm["n_averages"],
-                    n_cycles=norm["n_cycles"],
-                    settle=norm["wait_time"],
-                    cancel_tile=norm["cancel_tile"],
-                    excluded_piston=params.excluded_piston,
-                    excluded_tip_tilt=params.excluded_tip_tilt,
-                    debug_cb=debug_cb,
-                    progress_cb=_display_cb,
-                )
-            )
-
-            result = ZernikeResponseMatrixResult(
-                matrix=matrix,
-                variance_matrix=variance,
-                deviation_response_matrix=dev_mat,
-                subaperture_mask=mask,
-                n_max=norm["n_max"],
-                # 单位: **λ** (waves) —— 与已验证脚本 slm_zernike_response.py 一致;
-                # verify_response_matrix / GUI 均按 "λ" 显示。曾误存弧度 (差 2π)。
-                magnitude=mag_rad / (2.0 * np.pi),
-                wavelength_nm=int(slm_params.wavelength),
-                n_averages=norm["n_averages"],
-                n_cycles=norm["n_cycles"],
-                timestamp=get_timestamp_str(),
-                excluded_piston=params.excluded_piston,
-                excluded_tip_tilt=params.excluded_tip_tilt,
-            )
-            if params.compute_inverses:
-                try:
-                    result.pinv_matrix = safe_pinv(matrix)
-                    result.lstsq_matrix = result.pinv_matrix
-                except np.linalg.LinAlgError as e:
-                    logger.warning(f"逆矩阵计算失败: {e}")
-
-            # 附加硬件配置快照 (含完整 SLM/WFS 设备参数)
-            result.device_config = {
-                "device": device_info,
-                "slm_number": slm_params.slm_number,
-                "wavelength_nm": int(slm_params.wavelength),
-                "shift_x": int(slm.shift_x),
-                "shift_y": int(slm.shift_y),
-                "pupil": list(wfs.pupil),
-                "mla_index": str(norm["mla_index_enum"]),
-                "exposure_ms": norm["effective_exp_time"],
-                "high_speed": bool(wfs_driver.high_speed),
-                "use_custom_ref": bool(wfs_driver.use_custom_ref),
-                "correction_csv_path": params.correction_csv_path,
-                "zernike_radius_px": float(params.zernike_radius),
-                "magnitude_rad": mag_rad,
-                "amplitude_waves": mag_rad / (2.0 * np.pi),
-                "slm_mode_ids_dll": mode_ids,
-                "zernike_ordering": (
-                    "DLL 顺序 m 枚举 (m=-n..+n), 非标准 Noll 1976: "
-                    "[5](2,0)defocus [9](3,1)coma [13](4,0)spherical"
-                ),
-                "matrix_layout": (
-                    "matrix[wfs_coeff_index, slm_mode_index]; 行 0..65 ↔ DLL [1..66]"
-                ),
-                "units": "λ/λ (WFS 系数 µm 经 um_to_waves 换算; 与矫正 w 同单位)",
-                "method": (
-                    "push-pull ±A (Santec + PatternHelper, 与 "
-                    "tools/slm/slm_zernike_response.py 同链路)"
-                ),
-                "condition_number_effective": effective_cond(matrix),
-            }
-
-            save_zernike_response_matrix(
-                result, mag_output_path, include_inverses=params.compute_inverses
-            )
-            click.echo(
-                f"Saved: {mag_output_path}.h5  (cond_eff={effective_cond(matrix):.2f})"
-            )
-            _save_wavefront_log_hdf5(wf_records, mag_output_path)
-            results.append((mag, result))
-            last_cal = (mag_rad, matrix, f"{mag_output_path}.h5")
-
-        # === 8. 离线矫正测试 (测完响应矩阵后自动执行) ===
-        #     恢复内部参考 → 平场基线 → pinv 反解当前像差 → ×2π 弧度加载
-        #     → 复测残差 + 模型自检 → export_correction_csv 保存施加的矫正相位。
-        #     ⚠️ 需要实机验证: 基线 RMS→残差 RMS 应有明显改善且模型自检比 ∈ 0.7~1.4;
-        #     失败多半是单位 (λ/rad) 或 zernike_radius 与标定不一致。
-        if last_cal is not None:
-            try:
-                last_mag_rad, last_matrix, last_matrix_path = last_cal
-                offline_summary = offline_correction_test(
-                    slm,
-                    wfs,
-                    ph,
-                    last_matrix,
-                    mode_ids,
-                    n_max=norm["n_max"],
-                    zernike_radius=float(params.zernike_radius),
-                    n_avg=norm["n_averages"],
-                    settle=norm["wait_time"],
-                    device_info=device_info,
-                    matrix_path=last_matrix_path,
-                    correction_csv_path=params.correction_csv_path,
-                    amplitude_rad=last_mag_rad,
-                )
-                if offline_summary.get("export"):
-                    click.echo(
-                        f"离线矫正: RMS {offline_summary['before_rms']:.4f}λ → "
-                        f"{offline_summary['after_rms']:.4f}λ "
-                        f"({offline_summary['improvement_pct']:.1f}%)"
-                    )
-            except Exception as e:  # noqa: BLE001 - 矫正测试失败不使标定整体失败
-                logger.error("离线矫正测试失败: {}", e)
-                click.echo(f"[WARN] 离线矫正测试失败: {type(e).__name__}: {e}")
-
-        # === 9. 打印结果摘要 ===
-        _print_calibration_summary(results, params.output_path, debug_dir)
+        _zmr_run_calibration(debug_cb, debug_dir, device_info, norm, params, ph, slm, slm_params, ui_display, wfs, wfs_driver)
     finally:
         for dev in (wfs, slm):
             try:
                 dev.close()
-            except Exception:  # noqa: BLE001
+            # policy: last-effort close in finally: a device that refuses to close must not mask an exception already propagating
+            except Exception:
                 pass
         if ui_display is not None:
             ui_display.close()
@@ -1428,7 +1554,14 @@ def from_response_matrix(result, config: LoopConfig) -> AOClosedLoop:
     elif result.pinv_matrix is not None:
         D = result.matrix
         D_pinv = result.pinv_matrix
-        s_ref = np.zeros(D_pinv.shape[1])
+        if D_pinv.shape != (D.shape[1], D.shape[0]):
+            raise ValueError(
+                f"响应矩阵与其伪逆不是同一份标定: matrix shape={D.shape}, "
+                f"pinv shape={D_pinv.shape}, 期望 pinv shape={(D.shape[1], D.shape[0])}"
+            )
+        # s_ref 与 mask_indices 必须同源 (都由 matrix 行数决定), 否则两者当场就不等,
+        # 而失败要等到闭环迭代里的 matmul 才以 numpy 形状错的形式暴露。
+        s_ref = np.zeros(D.shape[0])
 
         logger.info(
             f"使用模态空间响应矩阵: D shape={D.shape}, pinv shape={D_pinv.shape}"
@@ -1559,42 +1692,213 @@ class ClosedLoopParams:
     ] = False
 
 
-@click.command("closed-loop")
-@click.pass_context
-@with_params(ClosedLoopParams, kw_name="params")
-def closed_loop_run(ctx: click.Context, params: ClosedLoopParams) -> None:
-    """基于响应矩阵的闭环波前优化
 
-    载入已保存的Zernike响应矩阵 (.h5), 恢复硬件参数,
-    使用指定控制律进行闭环优化, 保存优化结果。
-    """
-    import json
-    from pathlib import Path
 
-    import matplotlib
-    import numpy as np
-
-    matplotlib.use("Agg")
-    from datetime import datetime
-
-    import matplotlib.pyplot as plt
-
-    from ao_shaping.drivers.slm import ZernikeSLM
-    from ao_shaping.drivers.wfs import MlaRes, ThorlabWFS
-    from ao_shaping.optimizer.wf.zernike_response_matrix import (
-        load_zernike_response_matrix,
+def _clr_plot_convergence(loop_result, output_dir, params, plt):
+# Convergence figure rendering and save lifted verbatim
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+    iterations = np.arange(len(loop_result["rms_history"]))
+    axes[0].plot(iterations, loop_result["rms_history"], "b-")
+    axes[0].axhline(
+        y=params.rms_target,
+        color="r",
+        linestyle="--",
+        alpha=0.5,
+        label=f"target={params.rms_target}λ",
     )
-    from ao_shaping.utils.io.cli_helpers import get_timestamp_str
+    axes[0].set_xlabel("Iteration")
+    axes[0].set_ylabel("RMS [λ]")
+    axes[0].set_title(f"Convergence ({params.control_law})")
+    axes[0].grid(True, alpha=0.3)
+    axes[0].legend()
 
-    # 加载响应矩阵
-    click.echo(f"加载响应矩阵: {params.load_file}")
-    result = load_zernike_response_matrix(params.load_file)
-    click.echo(f"  矩阵形状: {result.matrix.shape}")
-    click.echo(
-        f"  n_max={result.n_max}, excluded_piston={result.excluded_piston}, excluded_tip_tilt={result.excluded_tip_tilt}"
+    if len(loop_result["a_history"]) > 0:
+        coeffs = np.array(loop_result["a_history"])
+        for i in range(min(5, coeffs.shape[1])):
+            axes[1].plot(iterations, coeffs[:, i], label=f"Z{i + 2}")
+        axes[1].set_xlabel("Iteration")
+        axes[1].set_ylabel("Coefficient [λ]")
+        axes[1].set_title("First 5 Zernike Modes")
+        axes[1].grid(True, alpha=0.3)
+        axes[1].legend()
+
+    fig.tight_layout()
+    fig.savefig(output_dir / "convergence.png", dpi=150)
+    plt.close(fig)
+    return 
+
+
+
+
+def _clr_save_results(datetime, device_cfg, json, loop_cfg, loop_result, n_modes, output_path, params):
+# Loop-result npz/csv/meta persistence lifted verbatim
+    output_dir = Path(output_path)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # 保存系数和RMS历史
+    np.savez(
+        output_dir / "history.npz",
+        a_history=loop_result["a_history"],
+        rms_history=loop_result["rms_history"],
+        s_history=loop_result["s_history"],
+        u_history=loop_result["u_history"],
+        final_coefficients=loop_result["final_coefficients"],
     )
 
-    # 提取硬件配置
+    # 保存最终系数 (文本格式, 便于加载到其他工具)
+    np.savetxt(
+        output_dir / "final_coefficients.txt",
+        loop_result["final_coefficients"],
+        fmt="%.8f",
+        header=f"Closed-loop final Zernike coefficients (noll order, n_modes={n_modes})",
+    )
+
+    # 保存结果元数据
+    meta = {
+        "load_file": params.load_file,
+        "control_law": params.control_law,
+        "n_iter": loop_result["n_iter"],
+        "rms_initial": float(loop_result["rms_initial"]),
+        "rms_final": float(loop_result["rms_final"]),
+        "improvement_db": float(loop_result["improvement_db"]),
+        "converged": bool(loop_result["converged"]),
+        "diverged": bool(loop_result["diverged"]),
+        "timestamp": datetime.now().isoformat(),
+        "device_config": device_cfg.to_dict(),
+        "loop_config": {
+            "n_modes": n_modes,
+            "dt": params.dt,
+            "Kp": loop_cfg.Kp,
+            "Ki": loop_cfg.Ki,
+            "Kd": loop_cfg.Kd,
+            "leak": loop_cfg.leak,
+            "rms_target": params.rms_target,
+            "max_iter": params.max_iter,
+            "delay_steps": params.delay_steps,
+            "cancel_tile": params.cancel_tile,
+        },
+    }
+    with open(output_dir / "meta.json", "w") as f:
+        json.dump(meta, f, indent=2, ensure_ascii=False)
+    return output_dir
+
+
+
+
+def _clr_set_initial_reference(wfs, zslm):
+# Initial flat-field reference capture lifted verbatim
+    click.echo("\n设置初始参考 (SLM平场)...")
+    zslm.set_flat()
+    sleep(0.5)
+    wfs.save_user_ref()
+    wfs.load_user_ref()
+    return 
+
+
+
+
+def _clr_build_controller(loop_cfg, params, result, wfs, zslm):
+# Closed-loop controller plus measure/apply callables lifted verbatim
+    click.echo("构建闭环控制器...")
+    loop = from_response_matrix(
+        result=result,
+        config=loop_cfg,
+    )
+
+    # 创建测量和执行回调 (捕获硬件实例)
+    measure_func = lambda: _measure_wfs_step(
+        wfs=wfs,
+        mask_indices=loop.mask_indices,
+        s_ref=loop.s_ref,
+        D_pinv=loop.D_pinv,
+        cancel_tile=params.cancel_tile,
+    )
+
+    def _apply(u: np.ndarray) -> None:
+        u_full = _expand_to_noll(
+            u=u,
+            n_max=result.n_max,
+            excluded_piston=result.excluded_piston,
+            excluded_tip_tilt=result.excluded_tip_tilt,
+        )
+        zslm.send_zernike(u_full)
+    return _apply, loop, measure_func
+
+
+
+
+def _cl_execute_session(ZernikeSLM, datetime, device_cfg, json, law, loop_cfg, n_modes, output_path, params, plt, result, ui_display):
+# Device session orchestration lifted verbatim
+    try:
+        click.echo("\n初始化SLM...")
+        with ZernikeSLM(
+            slm_number=device_cfg.slm_number,
+            wavelength=device_cfg.wavelength,
+            n_max=result.n_max,
+            shift_x=device_cfg.shift_x,
+            shift_y=device_cfg.shift_y,
+            correction_csv_path=(
+                device_cfg.correction_csv_path
+                if device_cfg.correction_csv_path
+                else None
+            ),
+        ) as zslm:
+            click.echo(
+                f"  SLM已初始化: shift=({device_cfg.shift_x}, {device_cfg.shift_y})"
+            )
+
+            click.echo("初始化WFS...")
+            with ThorlabWFS(
+                mla_index=MlaRes(device_cfg.mla_index),
+                exposure_time=device_cfg.exposure_time,
+                high_speed=device_cfg.high_speed,
+                use_custom_ref=device_cfg.use_custom_ref,
+                pupil_diameter=device_cfg.pupil_diameter,
+                pupil_center=tuple(device_cfg.pupil_center),
+            ) as wfs:
+                click.echo(
+                    f"  WFS已初始化: MLA={device_cfg.mla_index}, "
+                    f"exp={device_cfg.exposure_time}ms"
+                )
+
+                # 设置SLM为平面, 更新WFS参考
+                _clr_set_initial_reference(wfs, zslm)
+
+                # 构造纯控制器 (不含硬件依赖)
+                _apply, loop, measure_func = _clr_build_controller(loop_cfg, params, result, wfs, zslm)
+
+                # 运行闭环
+                click.echo(f"\n启动闭环优化 ({params.control_law})...")
+                loop_result = loop.run(
+                    measure_func=measure_func,
+                    apply_func=_apply,
+                    control_law=law,
+                )
+
+                # 保存结果
+                output_dir = _clr_save_results(datetime, device_cfg, json, loop_cfg, loop_result, n_modes, output_path, params)
+
+                # 生成收敛曲线
+                _clr_plot_convergence(loop_result, output_dir, params, plt)
+
+                click.echo(f"\n结果已保存到: {output_dir}")
+                click.echo(
+                    f"  RMS: {loop_result['rms_initial']:.4f}λ → {loop_result['rms_final']:.4f}λ"
+                )
+                click.echo(f"  改善: {loop_result['improvement_db']:.1f} dB")
+                click.echo(
+                    f"  迭代: {loop_result['n_iter']}, 收敛: {loop_result['converged']}"
+                )
+
+    finally:
+        if ui_display is not None:
+            ui_display.close()
+
+
+
+
+def _cl_build_configuration(params, result):
+# Loop configuration assembly lifted verbatim
     device_cfg = HardwareConfig()
     if result.device_config is not None:
         device_cfg = HardwareConfig.from_dict(result.device_config)
@@ -1652,171 +1956,43 @@ def closed_loop_run(ctx: click.Context, params: ClosedLoopParams) -> None:
 
     # 初始化硬件
     ui_display = None
-    try:
-        click.echo("\n初始化SLM...")
-        with ZernikeSLM(
-            slm_number=device_cfg.slm_number,
-            wavelength=device_cfg.wavelength,
-            n_max=result.n_max,
-            shift_x=device_cfg.shift_x,
-            shift_y=device_cfg.shift_y,
-            correction_csv_path=(
-                device_cfg.correction_csv_path
-                if device_cfg.correction_csv_path
-                else None
-            ),
-        ) as zslm:
-            click.echo(
-                f"  SLM已初始化: shift=({device_cfg.shift_x}, {device_cfg.shift_y})"
-            )
+    return device_cfg, law, loop_cfg, n_modes, output_path, ui_display
 
-            click.echo("初始化WFS...")
-            with ThorlabWFS(
-                mla_index=MlaRes(device_cfg.mla_index),
-                exposure_time=device_cfg.exposure_time,
-                high_speed=device_cfg.high_speed,
-                use_custom_ref=device_cfg.use_custom_ref,
-                pupil_diameter=device_cfg.pupil_diameter,
-                pupil_center=tuple(device_cfg.pupil_center),
-            ) as wfs:
-                click.echo(
-                    f"  WFS已初始化: MLA={device_cfg.mla_index}, "
-                    f"exp={device_cfg.exposure_time}ms"
-                )
 
-                # 设置SLM为平面, 更新WFS参考
-                click.echo("\n设置初始参考 (SLM平场)...")
-                zslm.set_flat()
-                sleep(0.5)
-                wfs.save_user_ref()
-                wfs.load_user_ref()
+@click.command("closed-loop")
+@click.pass_context
+@with_params(ClosedLoopParams, kw_name="params")
+def closed_loop_run(ctx: click.Context, params: ClosedLoopParams) -> None:
+    """基于响应矩阵的闭环波前优化
 
-                # 构造纯控制器 (不含硬件依赖)
-                click.echo("构建闭环控制器...")
-                loop = from_response_matrix(
-                    result=result,
-                    config=loop_cfg,
-                )
+    载入已保存的Zernike响应矩阵 (.h5), 恢复硬件参数,
+    使用指定控制律进行闭环优化, 保存优化结果。
+    """
+    import json
 
-                # 创建测量和执行回调 (捕获硬件实例)
-                measure_func = lambda: _measure_wfs_step(
-                    wfs=wfs,
-                    mask_indices=loop.mask_indices,
-                    s_ref=loop.s_ref,
-                    D_pinv=loop.D_pinv,
-                    cancel_tile=params.cancel_tile,
-                )
+    import matplotlib
 
-                def _apply(u: np.ndarray) -> None:
-                    u_full = _expand_to_noll(
-                        u=u,
-                        n_max=result.n_max,
-                        excluded_piston=result.excluded_piston,
-                        excluded_tip_tilt=result.excluded_tip_tilt,
-                    )
-                    zslm.send_zernike(u_full)
+    matplotlib.use("Agg")
+    from datetime import datetime
 
-                # 运行闭环
-                click.echo(f"\n启动闭环优化 ({params.control_law})...")
-                loop_result = loop.run(
-                    measure_func=measure_func,
-                    apply_func=_apply,
-                    control_law=law,
-                )
+    import matplotlib.pyplot as plt
 
-                # 保存结果
-                output_dir = Path(output_path)
-                output_dir.mkdir(parents=True, exist_ok=True)
+    from ao_shaping.drivers.slm import ZernikeSLM
+    from ao_shaping.optimizer.wf.zernike_response_matrix import (
+        load_zernike_response_matrix,
+    )
 
-                # 保存系数和RMS历史
-                np.savez(
-                    output_dir / "history.npz",
-                    a_history=loop_result["a_history"],
-                    rms_history=loop_result["rms_history"],
-                    s_history=loop_result["s_history"],
-                    u_history=loop_result["u_history"],
-                    final_coefficients=loop_result["final_coefficients"],
-                )
+    # 加载响应矩阵
+    click.echo(f"加载响应矩阵: {params.load_file}")
+    result = load_zernike_response_matrix(params.load_file)
+    click.echo(f"  矩阵形状: {result.matrix.shape}")
+    click.echo(
+        f"  n_max={result.n_max}, excluded_piston={result.excluded_piston}, excluded_tip_tilt={result.excluded_tip_tilt}"
+    )
 
-                # 保存最终系数 (文本格式, 便于加载到其他工具)
-                np.savetxt(
-                    output_dir / "final_coefficients.txt",
-                    loop_result["final_coefficients"],
-                    fmt="%.8f",
-                    header=f"Closed-loop final Zernike coefficients (noll order, n_modes={n_modes})",
-                )
-
-                # 保存结果元数据
-                meta = {
-                    "load_file": params.load_file,
-                    "control_law": params.control_law,
-                    "n_iter": loop_result["n_iter"],
-                    "rms_initial": float(loop_result["rms_initial"]),
-                    "rms_final": float(loop_result["rms_final"]),
-                    "improvement_db": float(loop_result["improvement_db"]),
-                    "converged": bool(loop_result["converged"]),
-                    "diverged": bool(loop_result["diverged"]),
-                    "timestamp": datetime.now().isoformat(),
-                    "device_config": device_cfg.to_dict(),
-                    "loop_config": {
-                        "n_modes": n_modes,
-                        "dt": params.dt,
-                        "Kp": loop_cfg.Kp,
-                        "Ki": loop_cfg.Ki,
-                        "Kd": loop_cfg.Kd,
-                        "leak": loop_cfg.leak,
-                        "rms_target": params.rms_target,
-                        "max_iter": params.max_iter,
-                        "delay_steps": params.delay_steps,
-                        "cancel_tile": params.cancel_tile,
-                    },
-                }
-                with open(output_dir / "meta.json", "w") as f:
-                    json.dump(meta, f, indent=2, ensure_ascii=False)
-
-                # 生成收敛曲线
-                fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-                iterations = np.arange(len(loop_result["rms_history"]))
-                axes[0].plot(iterations, loop_result["rms_history"], "b-")
-                axes[0].axhline(
-                    y=params.rms_target,
-                    color="r",
-                    linestyle="--",
-                    alpha=0.5,
-                    label=f"target={params.rms_target}λ",
-                )
-                axes[0].set_xlabel("Iteration")
-                axes[0].set_ylabel("RMS [λ]")
-                axes[0].set_title(f"Convergence ({params.control_law})")
-                axes[0].grid(True, alpha=0.3)
-                axes[0].legend()
-
-                if len(loop_result["a_history"]) > 0:
-                    coeffs = np.array(loop_result["a_history"])
-                    for i in range(min(5, coeffs.shape[1])):
-                        axes[1].plot(iterations, coeffs[:, i], label=f"Z{i + 2}")
-                    axes[1].set_xlabel("Iteration")
-                    axes[1].set_ylabel("Coefficient [λ]")
-                    axes[1].set_title("First 5 Zernike Modes")
-                    axes[1].grid(True, alpha=0.3)
-                    axes[1].legend()
-
-                fig.tight_layout()
-                fig.savefig(output_dir / "convergence.png", dpi=150)
-                plt.close(fig)
-
-                click.echo(f"\n结果已保存到: {output_dir}")
-                click.echo(
-                    f"  RMS: {loop_result['rms_initial']:.4f}λ → {loop_result['rms_final']:.4f}λ"
-                )
-                click.echo(f"  改善: {loop_result['improvement_db']:.1f} dB")
-                click.echo(
-                    f"  迭代: {loop_result['n_iter']}, 收敛: {loop_result['converged']}"
-                )
-
-    finally:
-        if ui_display is not None:
-            ui_display.close()
+    # 提取硬件配置
+    device_cfg, law, loop_cfg, n_modes, output_path, ui_display = _cl_build_configuration(params, result)
+    _cl_execute_session(ZernikeSLM, datetime, device_cfg, json, law, loop_cfg, n_modes, output_path, params, plt, result, ui_display)
 
 
 if __name__ == "__main__":

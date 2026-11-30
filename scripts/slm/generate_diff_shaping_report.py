@@ -1,6 +1,6 @@
 """Generate the illustrated verification report for differentiable beam shaping.
 
-This script verifies ``src/ao_shaping/algorithm/differentiable_shaping.py``
+This script verifies ``src/ao_shaping/algorithm/signal_processing/differentiable_shaping.py``
 (PyTorch gradient-descent SLM phase optimisation) against the Gerchberg-Saxton
 baseline and the OLD broken default weights, and writes a complete illustrated
 report to ``report/slm_differential_shaping/`` (README.md + figures/ + gifs/ +
@@ -16,6 +16,7 @@ GPU (CUDA) is recommended; the script falls back to CPU automatically.
 from __future__ import annotations
 
 import json
+from loguru import logger
 import sys
 import time
 from datetime import datetime
@@ -30,16 +31,16 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
-from PIL import Image  # noqa: E402
+from PIL import Image
 
-from ao_shaping.algorithm.signal_processing.differentiable_shaping import (  # noqa: E402
+from ao_shaping.algorithm.signal_processing.differentiable_shaping import (
     angular_spectrum_propagate_torch,
     create_target_mask,
     train_beam_shaping,
 )
-from ao_shaping.algorithm.signal_processing.gerchberg_saxton import (  # noqa: E402
+from ao_shaping.algorithm.signal_processing.gerchberg_saxton import (
     angular_spectrum_propagate,
     gerchberg_saxton,
 )
@@ -567,7 +568,7 @@ def build_readme(runs: dict, metrics: dict, asm_max_err: float) -> str:
     lines.append("## 1. 概述")
     lines.append("")
     lines.append(
-        "本报告验证 `src/ao_shaping/algorithm/differentiable_shaping.py` —— 一个基于 "
+        "本报告验证 `src/ao_shaping/algorithm/signal_processing/differentiable_shaping.py`（原位于 `algorithm/` 顶层，`bbb3820b` 移入 `signal_processing/`）—— 一个基于 "
         "PyTorch 梯度下降的 SLM 相位优化模块（1064 nm），用于方形与聚焦光斑整形。"
         "将其与 Gerchberg-Saxton (GS) 基线以及**旧的损坏默认权重**进行对比，"
         "量化收敛性、光束质量（CV/EE）与数值一致性。"
@@ -575,15 +576,17 @@ def build_readme(runs: dict, metrics: dict, asm_max_err: float) -> str:
     lines.append("")
     lines.append(
         "相关代码：算法模块 "
-        "`src/ao_shaping/algorithm/differentiable_shaping.py`，运行器 "
-        "`src/ao_shaping/runners/diff_shaping_runner.py`，CLI 命令 `diff-shaping`。"
+        "`src/ao_shaping/algorithm/signal_processing/differentiable_shaping.py`；其运行器 "
+        "`src/ao_shaping/runners/diff_shaping_runner.py` 与 CLI 命令 `diff-shaping` 已于 "
+        "`fbef1926` 移除，仅存回归测试 "
+        "`tests/ao_shaping/runners/test_diff_shaping_runner.py`。"
     )
     lines.append("")
     lines.append("## 2. 方法")
     lines.append("")
     lines.append("损失函数由四项加权组成：")
     lines.append("")
-    lines.append("- **均匀性损失 (uniformity)**：目标区域内强度标准差/均值（CV）。")
+    lines.append("- **均匀度损失 (uniformity)**：目标区域内强度标准差/均值（CV）。")
     lines.append("- **效率损失 (efficiency)**：目标区域内能量占比（EE）。")
     lines.append("- **零级惩罚 (zero-order)**：中心 5×5 窗口强度占比。")
     lines.append("- **平滑正则 (smoothness)**：相位梯度平方均值。")
@@ -726,17 +729,25 @@ def build_readme(runs: dict, metrics: dict, asm_max_err: float) -> str:
         "可微分优化达到其约 90%（EE≈0.84-0.90），且 CV 更低（更均匀）。"
     )
     lines.append("")
-    lines.append("## 7. 推荐配置与 CLI 用法")
+    lines.append("## 7. 推荐配置")
     lines.append("")
     lines.append("推荐配置（模块默认值现已匹配）：")
     lines.append("")
-    lines.append("```bash")
-    lines.append("python src/ao_shaping/main.py diff-shaping \\")
-    lines.append("    --propagation fft --optimizer adam \\")
-    lines.append("    --iterations 600 --lr 3e-2 \\")
-    lines.append("    --w-uniformity 0.4 --w-efficiency 0.6 \\")
-    lines.append("    --w-zero-order 0 --w-smoothness 0")
-    lines.append("```")
+    lines.append("| 参数 | 推荐值 |")
+    lines.append("| --- | --- |")
+    lines.append("| `propagation` | `fft` |")
+    lines.append("| `optimizer` | `adam` |")
+    lines.append("| `iterations` | 600 |")
+    lines.append("| `lr` | 3e-2 |")
+    lines.append("| `w_uniformity` / `w_efficiency` | 0.4 / 0.6 |")
+    lines.append("| `w_zero_order` / `w_smoothness` | 0 / 0 |")
+    lines.append("")
+    lines.append(
+        "本节原先在此给出 `main.py diff-shaping …` 命令行；该命令与其运行器已于 `fbef1926` "
+        "移除，功能并入 `slm-gsnet` 与 `algorithm/signal_processing/`（见 "
+        "`docs/user/cli-reference.md` 的历史沿革）。参数作为当时的实验结论保留，"
+        "不可运行的命令行不再重述。"
+    )
     lines.append("")
     lines.append("## 8. 复现")
     lines.append("")
@@ -756,8 +767,8 @@ def build_readme(runs: dict, metrics: dict, asm_max_err: float) -> str:
 # ---------------------------------------------------------------------------
 def main() -> int:
     _mkdirs()
-    print(f"[report] output dir: {OUT_DIR}")
-    print(f"[report] device: {DEVICE}")
+    logger.info(f"[report] output dir: {OUT_DIR}")
+    logger.info(f"[report] device: {DEVICE}")
 
     metrics: dict = {
         "generated": datetime.now().isoformat(timespec="seconds"),
@@ -771,11 +782,11 @@ def main() -> int:
         t0 = time.time()
         parity = run_asm_parity()
         asm_max_err = parity["max_abs_error"]
-        print(
+        logger.info(
             f"[report] asm_parity done max_err={asm_max_err:.2e} ({time.time() - t0:.1f}s)"
         )
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] asm_parity FAILED: {e}")
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 run_asm_parity 的失败类型不可枚举
+        logger.info(f"[report] asm_parity FAILED: {e}")
         metrics["errors"]["asm_parity"] = str(e)
         asm_max_err = float("nan")
 
@@ -805,12 +816,12 @@ def main() -> int:
             "final_loss": runs["gs_baseline"]["final_loss"],
             "loss0": runs["gs_baseline"]["loss0"],
         }
-        print(
+        logger.info(
             f"[report] gs_baseline done CV={runs['gs_baseline']['CV']:.4f} "
             f"EE={runs['gs_baseline']['EE']:.4f} ({time.time() - t0:.1f}s)"
         )
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] gs_baseline FAILED: {e}")
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 run_gs_baseline 的失败类型不可枚举
+        logger.info(f"[report] gs_baseline FAILED: {e}")
         metrics["errors"]["gs_baseline"] = str(e)
 
     # --- Run 3: old_default (documented failure) ---
@@ -842,12 +853,12 @@ def main() -> int:
             "final_loss": runs["old_default"]["final_loss"],
             "loss0": runs["old_default"]["loss0"],
         }
-        print(
+        logger.info(
             f"[report] old_default done CV={runs['old_default']['CV']:.4f} "
             f"EE={runs['old_default']['EE']:.4f} ({time.time() - t0:.1f}s)"
         )
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] old_default FAILED: {e}")
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 run_diff 的失败类型不可枚举
+        logger.info(f"[report] old_default FAILED: {e}")
         metrics["errors"]["old_default"] = str(e)
 
     # --- Run 4: win_fft ---
@@ -879,12 +890,12 @@ def main() -> int:
             "final_loss": runs["win_fft"]["final_loss"],
             "loss0": runs["win_fft"]["loss0"],
         }
-        print(
+        logger.info(
             f"[report] win_fft done CV={runs['win_fft']['CV']:.4f} "
             f"EE={runs['win_fft']['EE']:.4f} ({time.time() - t0:.1f}s)"
         )
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] win_fft FAILED: {e}")
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 run_diff 的失败类型不可枚举
+        logger.info(f"[report] win_fft FAILED: {e}")
         metrics["errors"]["win_fft"] = str(e)
 
     # --- Run 5: win_asm ---
@@ -916,12 +927,12 @@ def main() -> int:
             "final_loss": runs["win_asm"]["final_loss"],
             "loss0": runs["win_asm"]["loss0"],
         }
-        print(
+        logger.info(
             f"[report] win_asm done CV={runs['win_asm']['CV']:.4f} "
             f"EE={runs['win_asm']['EE']:.4f} ({time.time() - t0:.1f}s)"
         )
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] win_asm FAILED: {e}")
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 run_diff 的失败类型不可枚举
+        logger.info(f"[report] win_asm FAILED: {e}")
         metrics["errors"]["win_asm"] = str(e)
 
     # --- Run 6: win_spot ---
@@ -953,12 +964,12 @@ def main() -> int:
             "final_loss": runs["win_spot"]["final_loss"],
             "loss0": runs["win_spot"]["loss0"],
         }
-        print(
+        logger.info(
             f"[report] win_spot done CV={runs['win_spot']['CV']:.4f} "
             f"EE={runs['win_spot']['EE']:.4f} ({time.time() - t0:.1f}s)"
         )
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] win_spot FAILED: {e}")
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 run_diff 的失败类型不可枚举
+        logger.info(f"[report] win_spot FAILED: {e}")
         metrics["errors"]["win_spot"] = str(e)
 
     # --- Run 7: win_lbfgs ---
@@ -990,12 +1001,12 @@ def main() -> int:
             "final_loss": runs["win_lbfgs"]["final_loss"],
             "loss0": runs["win_lbfgs"]["loss0"],
         }
-        print(
+        logger.info(
             f"[report] win_lbfgs done CV={runs['win_lbfgs']['CV']:.4f} "
             f"EE={runs['win_lbfgs']['EE']:.4f} ({time.time() - t0:.1f}s)"
         )
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] win_lbfgs FAILED: {e}")
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 run_diff 的失败类型不可枚举
+        logger.info(f"[report] win_lbfgs FAILED: {e}")
         metrics["errors"]["win_lbfgs"] = str(e)
 
     # --- Figures (only for runs that succeeded) ---
@@ -1026,26 +1037,26 @@ def main() -> int:
     if all(k in runs for k in ("win_fft", "win_spot")):
         try:
             make_gifs(runs)
-            print("[report] gifs done")
-        except Exception as e:  # noqa: BLE001
-            print(f"[report] gifs FAILED: {e}")
+            logger.info("[report] gifs done")
+        except Exception as e:  # 保留宽泛捕获: 内部调用链 make_gifs 的失败类型不可枚举
+            logger.info(f"[report] gifs FAILED: {e}")
             metrics["errors"]["gifs"] = str(e)
 
     # --- Data persistence ---
     try:
         save_data(runs, metrics)
-        print("[report] data saved")
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] save_data FAILED: {e}")
+        logger.info("[report] data saved")
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 save_data 的失败类型不可枚举
+        logger.info(f"[report] save_data FAILED: {e}")
         metrics["errors"]["save_data"] = str(e)
 
     # --- README ---
     try:
         readme = build_readme(runs, metrics, asm_max_err)
         (OUT_DIR / "README.md").write_text(readme, encoding="utf-8")
-        print("[report] README written")
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] README FAILED: {e}")
+        logger.info("[report] README written")
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 build_readme 的失败类型不可枚举
+        logger.info(f"[report] README FAILED: {e}")
         metrics["errors"]["readme"] = str(e)
 
     # Re-write metrics_summary.json (in case README step added errors)
@@ -1054,10 +1065,10 @@ def main() -> int:
             json.dumps(metrics, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
-    except Exception as e:  # noqa: BLE001
-        print(f"[report] final metrics write FAILED: {e}")
+    except (OSError, TypeError, ValueError) as e:
+        logger.info(f"[report] final metrics write FAILED: {e}")
 
-    print("[report] DONE")
+    logger.info("[report] DONE")
     return 0
 
 

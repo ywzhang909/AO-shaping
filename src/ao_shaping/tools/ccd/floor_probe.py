@@ -56,6 +56,8 @@ from ao_shaping.tools.kernels.bench_kernels import (
 )
 from ao_shaping.tools.kernels.bench_kernels import measure_spot
 from ao_shaping.tools.kernels.sweep_analysis import SIGMA_FLOOR
+from ao_shaping.utils.io.npz_summary import save_summary_npz
+from ao_shaping.utils.io.recorder_keys import (RECORD_EPOCH)
 
 #: Full width of the analysis ROI in pixels; half of this is the half-width
 #: handed to :func:`~ao_shaping.tools.kernels.bench_kernels.crop_roi`.
@@ -219,7 +221,7 @@ def repeatability_floor(
             "fwhm_px": _frame_metrics(frames[i])["fwhm_px"],
             "norm": float(series[i - 1]) if i > 0 else 0.0,
             "index": int(i),
-            "_epoch": int(i),
+            RECORD_EPOCH: int(i),
         }
         for i in range(count)
     ]
@@ -305,7 +307,7 @@ def settle_curve(
             "norm": float(norms[i]),
             "t_s": float(times[i]),
             "index": int(i),
-            "_epoch": int(i),
+            RECORD_EPOCH: int(i),
         }
         for i in range(n_samples)
     ]
@@ -395,7 +397,7 @@ def snr_ladder(
                 "snr": float(snr[k]),
                 "k": int(k),
                 "index": int(position),
-                "_epoch": int(position),
+                RECORD_EPOCH: int(position),
             }
         )
     summary: dict[str, Any] = {
@@ -465,19 +467,19 @@ def save_floor_records_pkl(path: Path, rows: Sequence[dict[str, Any]]) -> Path:
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {int(row["_epoch"]): row for row in rows}
+    payload = {int(row[RECORD_EPOCH]): row for row in rows}
     with path.open("wb") as handle:
         pickle.dump(payload, handle, protocol=pickle.HIGHEST_PROTOCOL)
     return path
 
 
 def save_floor_summary_npz(path: Path, summary: dict[str, Any]) -> Path:
-    """Write the summary dict to a compressed ``.npz``; parents are created."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, **{k: np.asarray(v) for k, v in summary.items()})
-    logger.info("summary -> {}", path)
-    return path
+    """Write the summary dict to a compressed ``.npz``; parents are created.
+
+    Thin wrapper over :func:`~ao_shaping.utils.io.npz_summary.save_summary_npz`
+    (the shared probe writer); the domain name is kept for the run scripts.
+    """
+    return save_summary_npz(path, summary)
 
 
 # ---------------------------------------------------------------------------
@@ -495,7 +497,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     setup_coredumpy()
     ap = argparse.ArgumentParser(
         description=(
-            "SLM 台架本底探针 (需硬件: Santec SLM-200 + 远场相机): "
+            "SLM 实验系统本底探针 (需硬件: Santec SLM-200 + 远场相机): "
             "重复性本底 / 稳定时间 / SNR-平均帧数 梯度"
         ),
     )
@@ -557,6 +559,57 @@ def _plan_lines(args: argparse.Namespace, shape: tuple[int, int]) -> list[str]:
     ]
 
 
+
+def _floor_build_summary(args, center, floor, half, repeat_summary, settle_summary, shape, snr_summary):
+# Summary payload assembly lifted verbatim
+    summary: dict[str, Any] = {
+        "stage_repeat_floor": floor,
+        "repeat_series": np.asarray(repeat_summary["series"], dtype=np.float64),
+        "n_repeat": int(args.n_repeat),
+        "settle_times_s": np.asarray(settle_summary["times_s"], dtype=np.float64),
+        "settle_norms": np.asarray(settle_summary["norms"], dtype=np.float64),
+        "settle_s": (
+            float("nan")
+            if settle_summary["settle_s"] is None
+            else float(settle_summary["settle_s"])
+        ),
+        "settled": bool(settle_summary["settled"]),
+        "snr_ks": np.asarray(snr_summary["ks"], dtype=np.int64),
+        "snr_values": np.asarray(
+            [snr_summary["snr"][k] for k in snr_summary["ks"]], dtype=np.float64
+        ),
+        "snr_norms": np.asarray(snr_summary["norms"], dtype=np.float64),
+        "snr_improves": bool(snr_summary["improves"]),
+        "verdict": str(snr_summary["verdict"]),
+        "exposure_ms": float(args.exposure_ms),
+        "perturbation_rad": float(args.perturbation_rad),
+        "cell_grid": int(args.cell_grid),
+        "n_dof": int(args.cell_grid) * int(args.cell_grid),
+        "panel_shape": np.asarray(shape, dtype=np.int64),
+        "roi_center": np.asarray(center, dtype=np.int64),
+        "roi_half": int(half),
+    }
+    return summary
+
+
+
+
+def _floor_setup(args, shape):
+# Probe grid and record scaffolding lifted verbatim
+    ks = _parse_ints(args.ks)
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    flat_phase = np.zeros(shape, dtype=np.float64)
+    current: dict[str, np.ndarray] = {"phase": flat_phase}
+    pattern = perturbation_pattern(
+        int(args.cell_grid), float(args.perturbation_rad), shape
+    )
+    rows: list[dict[str, Any]] = []
+    records_path = out_dir / "floor_records.pkl"
+    return current, flat_phase, ks, out_dir, pattern, records_path, rows
+
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the floor probe on hardware and persist it.
 
@@ -586,16 +639,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from ao_shaping.drivers.ccd.common import create_camera
     from ao_shaping.drivers.slm.santec import Santec
 
-    ks = _parse_ints(args.ks)
-    out_dir = Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    flat_phase = np.zeros(shape, dtype=np.float64)
-    current: dict[str, np.ndarray] = {"phase": flat_phase}
-    pattern = perturbation_pattern(
-        int(args.cell_grid), float(args.perturbation_rad), shape
-    )
-    rows: list[dict[str, Any]] = []
-    records_path = out_dir / "floor_records.pkl"
+    current, flat_phase, ks, out_dir, pattern, records_path, rows = _floor_setup(args, shape)
 
     def checkpoint(row: dict[str, Any]) -> None:
         rows.append(row)
@@ -681,33 +725,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         display_phase(flat_phase)  # leave the bench flat, not on a perturbation
 
-    summary: dict[str, Any] = {
-        "stage_repeat_floor": floor,
-        "repeat_series": np.asarray(repeat_summary["series"], dtype=np.float64),
-        "n_repeat": int(args.n_repeat),
-        "settle_times_s": np.asarray(settle_summary["times_s"], dtype=np.float64),
-        "settle_norms": np.asarray(settle_summary["norms"], dtype=np.float64),
-        "settle_s": (
-            float("nan")
-            if settle_summary["settle_s"] is None
-            else float(settle_summary["settle_s"])
-        ),
-        "settled": bool(settle_summary["settled"]),
-        "snr_ks": np.asarray(snr_summary["ks"], dtype=np.int64),
-        "snr_values": np.asarray(
-            [snr_summary["snr"][k] for k in snr_summary["ks"]], dtype=np.float64
-        ),
-        "snr_norms": np.asarray(snr_summary["norms"], dtype=np.float64),
-        "snr_improves": bool(snr_summary["improves"]),
-        "verdict": str(snr_summary["verdict"]),
-        "exposure_ms": float(args.exposure_ms),
-        "perturbation_rad": float(args.perturbation_rad),
-        "cell_grid": int(args.cell_grid),
-        "n_dof": int(args.cell_grid) * int(args.cell_grid),
-        "panel_shape": np.asarray(shape, dtype=np.int64),
-        "roi_center": np.asarray(center, dtype=np.int64),
-        "roi_half": int(half),
-    }
+    summary = _floor_build_summary(args, center, floor, half, repeat_summary, settle_summary, shape, snr_summary)
 
     save_floor_records_pkl(records_path, rows)
     summary_path = save_floor_summary_npz(out_dir / "floor_summary.npz", summary)

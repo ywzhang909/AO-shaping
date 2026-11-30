@@ -6,7 +6,7 @@ drives the **canonical** bench forward model
 :func:`~ao_shaping.drivers.sim.slm_shaping_bench.camera_window_from_far_field`.
 Never opens a device, and never reimplements the far-field model.
 
-Writes ``report/shape_trials/gs_refine_fwdmodel_calibration.md`` + ``figures/``.
+Writes ``report/shape_trials/gs_refine_fwdmodel/gs_refine_fwdmodel_calibration.md`` + ``figures/``.
 Provenance is stamped at write time so a re-run cannot delete it.
 
 Run:
@@ -16,6 +16,7 @@ Run:
 from __future__ import annotations
 
 import json
+from loguru import logger
 import pickle
 import sys
 from pathlib import Path
@@ -28,23 +29,34 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
+# `scripts.*` is imported as a package path, so the repo ROOT itself must be
+# importable -- under a file-form launch (`python scripts/x/y.py`) the cwd is
+# not on sys.path and only the script's own directory is.
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "scripts"))
 
-from _common.provenance import insert_header  # noqa: E402
-from scripts.slm.generate_gif_from_pkl import (  # noqa: E402
+from scripts._common.provenance import insert_header
+from scripts.slm.generate_gif_from_pkl import (
     _build_bench_config,
     _extract_pupil_phase,
     _gray_to_radians,
 )
 
-from ao_shaping.drivers.sim.slm_shaping_bench import (  # noqa: E402
+from ao_shaping.drivers.sim.slm_shaping_bench import (
     camera_window_from_far_field,
     forward_intensity,
 )
+from scripts.slm._fwdmodel_sections import (
+    SECTION_1_1,
+    SECTION_4X,
+)
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_IMAGE,
+    RECORD_PHASE,
+)
 
-REPORT_KEY = "report/shape_trials/gs_refine_fwdmodel_calibration.md"
-OUT_DIR = ROOT / "report" / "shape_trials"
+REPORT_KEY = "report/shape_trials/gs_refine_fwdmodel/gs_refine_fwdmodel_calibration.md"
+OUT_DIR = ROOT / "report" / "shape_trials" / "gs_refine_fwdmodel"
 FIG_DIR = OUT_DIR / "figures"
 
 
@@ -110,8 +122,8 @@ def collect(debug_root: Path):
         wavelength = int(cfg.get("slm_wavelength", 0)) or 1064
         for label, k in (("flat", keys[0]), ("GS", best)):
             rec = data[k]
-            img = np.asarray(rec["_img"], float)
-            gray = np.asarray(rec["_phase"])
+            img = np.asarray(rec[RECORD_IMAGE], float)
+            gray = np.asarray(rec[RECORD_PHASE])
             pupil_gray = _extract_pupil_phase(gray, radius, center)
             rad = _gray_to_radians(pupil_gray, wavelength)
             out.append(
@@ -138,8 +150,8 @@ def simulate(sample, blur_camera_px: float = 0.0):
     if blur_camera_px > 0:
         # Multiplicative focal-plane low-pass, applied on the CAMERA grid.
         rows, cols = cam.shape
-        y = (np.arange(rows) - (rows - 1) / 2.0)
-        x = (np.arange(cols) - (cols - 1) / 2.0)
+        y = np.arange(rows) - (rows - 1) / 2.0
+        x = np.arange(cols) - (cols - 1) / 2.0
         ry = np.exp(-0.5 * (y / blur_camera_px) ** 2)
         rx = np.exp(-0.5 * (x / blur_camera_px) ** 2)
         cam = cam * ry[:, None] * rx[None, :]
@@ -147,8 +159,10 @@ def simulate(sample, blur_camera_px: float = 0.0):
 
 
 def gate(samples, blur=0.0):
-    print(f"{'run':16s} {'phase':5s} | {'pib m':>7s} {'pib p':>7s} "
-          f"| {'cv m':>7s} {'cv p':>7s} | {'sc m':>7s} {'sc p':>7s} {'corr':>7s}")
+    logger.info(
+        f"{'run':16s} {'phase':5s} | {'pib m':>7s} {'pib p':>7s} "
+        f"| {'cv m':>7s} {'cv p':>7s} | {'sc m':>7s} {'sc p':>7s} {'corr':>7s}"
+    )
     rows = []
     for s in samples:
         cam = simulate(s, blur)
@@ -159,8 +173,10 @@ def gate(samples, blur=0.0):
         comp = 0.5 * pib + 0.5 / (1.0 + cv)
         c = pearson(s["img"], cam)
         rows.append((s, pib, cv, comp, c))
-        print(f"{s['run']:16s} {s['phase']:5s} | {s['pib']:7.4f} {pib:7.4f} "
-              f"| {s['cv']:7.4f} {cv:7.4f} | {s['score']:7.4f} {comp:7.4f} {c:+7.4f}")
+        logger.info(
+            f"{s['run']:16s} {s['phase']:5s} | {s['pib']:7.4f} {pib:7.4f} "
+            f"| {s['cv']:7.4f} {cv:7.4f} | {s['score']:7.4f} {comp:7.4f} {c:+7.4f}"
+        )
     return rows
 
 
@@ -179,8 +195,9 @@ def render_figures(samples, rows, blur_sweep):
         ax[1, j].set_title("simulated", fontsize=7)
         for r in (0, 1):
             ax[r, j].axis("off")
-    fig.suptitle("Measured CCD vs simulated far field (same camera pixel grid)",
-                 fontsize=12)
+    fig.suptitle(
+        "Measured CCD vs simulated far field (same camera pixel grid)", fontsize=12
+    )
     fig.tight_layout()
     fig.savefig(FIG_DIR / "measured_vs_simulated.png", dpi=115)
     plt.close(fig)
@@ -195,8 +212,9 @@ def render_figures(samples, rows, blur_sweep):
         ax[k].bar(x - 0.2, meas, 0.4, label="measured", color="#2b6cb0")
         ax[k].bar(x + 0.2, simv, 0.4, label="simulated", color="#c53030")
         ax[k].set_xticks(x)
-        ax[k].set_xticklabels([f"{s['run'][-6:]}\n{s['phase']}" for s in samples],
-                              fontsize=7)
+        ax[k].set_xticklabels(
+            [f"{s['run'][-6:]}\n{s['phase']}" for s in samples], fontsize=7
+        )
         ax[k].set_ylabel(ylab)
         ax[k].set_title(title)
         ax[k].legend(fontsize=8)
@@ -244,14 +262,16 @@ def build_markdown(samples, rows, blur_sweep):
     scM = max(s["score"] for s in samples if s["phase"] == "GS")
     scp = min(r[3] for r in gs)
     scP = max(r[3] for r in gs)
-    maxdev = max(abs(s["score"] - r[3]) for s, r in zip(
-        [r[0] for r in rows if r[0]["phase"] == "GS"], gs))
+    maxdev = max(
+        abs(s["score"] - r[3])
+        for s, r in zip([r[0] for r in rows if r[0]["phase"] == "GS"], gs)
+    )
 
-    return f"""# slm-gs-refine 正向模型标定 (2026-10-13)
+    return f"""# slm-gs-refine 物理预测模型标定 (2026-10-13)
 
 ## 0. 一句话
 
-三栏 GIF 的第三栏此前与实测 CCD 相差极大。本记录把它接到**台架的正向模型**上并
+三栏 GIF 的第三栏此前与实测 CCD 相差极大。本记录把它接到**实验系统的物理预测模型**上并
 补上**相机像元标定**，实测相关 **{corr:+.3f}**（平场 {flat_c:+.3f}，GS {gs_c:+.3f}）；
 同时给出两个**被证伪的解释**，其中一个直接否掉了"用离线模型选参数"这条路。
 
@@ -259,10 +279,10 @@ def build_markdown(samples, rows, blur_sweep):
 
 `gs_refine_live_20261012.md` 的三栏动画里，仿真栏与 CCD 栏肉眼差异极大。旧实现
 （`idealized_far_field`）是一个**未标定的同尺寸 FFT**：无波长、无焦距、无像元间距，
-`2π` 取 1023 灰度而非台架实测的 993，且 1200×1920 不补零 ⇒ 远场像元
+`2π` 取 1023 灰度而非实验系统实测的 993，且 1200×1920 不补零 ⇒ 远场像元
 8.66 µm(x) / 13.85 µm(y)，**各向异性 1.60×**，平场核心塌到 1~3 px。
-
-## 2. 硬件基线（先确认台架是好的）
+{SECTION_1_1}
+## 2. 硬件基线（先确认实验系统是好的）
 
 | 量 | 值 |
 |---|---|
@@ -298,15 +318,15 @@ GS 把 11.5 px 的平场展开成 ~86 px 方斑，**尺度正确** ⇒ 问题在
 ## 4. 真正的缺陷：第三栏不在相机像元网格上
 
 `forward_intensity` 的远场像元间距是 `λf/(aperture_size·padding)`，**与相机无关**。
-本台架 `n_grid = pupil_side(450) = 900`、`padding = 3` ⇒ 远场视场约 **16.6 mm**，
+本实验系统 `n_grid = pupil_side(450) = 900`、`padding = 3` ⇒ 远场视场约 **16.6 mm**，
 而相机 250 px 窗只覆盖 **0.55 mm**，相差约 **30×**。旧代码再取"相对像素"的
 500×500 中心裁剪，于是第三栏与第一栏**永远无法逐像素比较**。
 
 修复：在 canonical bench 模块新增
 `camera_window_from_far_field()`，按 `λf/(aperture·padding)` 与相机像元间距之比
-重采样（**两个方向都要处理**：远场比相机细则抽稀，比相机粗则插值放大——本台架
+重采样（**两个方向都要处理**：远场比相机细则抽稀，比相机粗则插值放大——本实验系统
 `padding=3` 属后者，早期实现漏了后者，光斑被画得比真实更小）。
-
+{SECTION_4X}
 ## 5. 标定后验证
 
 ![measured vs simulated](figures/measured_vs_simulated.png)
@@ -327,22 +347,22 @@ GS 把 11.5 px 的平场展开成 ~86 px 方斑，**尺度正确** ⇒ 问题在
 |---|---|---|
 | PIB | {pibm:.3f} ~ {pibM:.3f} | {pibp:.3f} ~ {pibP:.3f} |
 | CV | {cvm:.3f} | {cvp:.3f}（≈{ratio:.2f}×） |
-| 综合分 | {scm:.3f} ~ {scM:.3f} | {scp:.3f} ~ {scP:.3f} |
+| 复合分数 | {scm:.3f} ~ {scM:.3f} | {scp:.3f} ~ {scP:.3f} |
 
-**结论比预期好**：综合分逐 run 对得上（最大偏差 {maxdev:.3f}），PIB 也在同一量级，
+**结论比预期好**：复合分数逐 run 对得上（最大偏差 {maxdev:.3f}），PIB 也在同一量级，
 CV 系统性**偏低约 {bias:.0%}**——理想瞳面做出的方形内部散斑比实测更均匀。
 
 > ⚠️ 曾经的**错误结论**（已推翻，留档）：早先用一个"硬边圆盘 + 自建标定"的
-> 自研前向模型时，预测 CV 高达实测的 3.7 倍（2.43 vs 0.68），据此判定
-> "模型不能用来选参、路线不可用"。换成台架的正向模型后该结论不成立。
-> 根因是**瞳面模型**而非几何：台架的 `make_gaussian_pupil` 是
-> "σ=aperture/3.5 的高斯 ⊕ 半径 aperture/2 的硬截断"（软边圆盘，且因瞳孔裁剪而居中、
+> 自研物理预测模型时，预测 CV 高达实测的 3.7 倍（2.43 vs 0.68），据此判定
+> "模型不能用来选参、路线不可用"。换成实验系统的物理预测模型后该结论不成立。
+> 根因是**瞳面模型**而非几何：实验系统的 `make_gaussian_pupil` 是
+> "σ=aperture/3.5 的高斯 ⊕ 半径 aperture/2 的硬截断"（软边圆盘，且因瞳面裁剪而居中、
 > 无边缘截断），比我试过的 top-hat(R=450) 与 高斯(σ=450)都更贴近真实光束。
-> 这也是"前向模型只放在 `slm_shaping_bench.py` 一处"这条红线值钱的原因——
+> 这也是"物理预测模型只放在 `slm_shaping_bench.py` 一处"这条红线值钱的原因——
 > 自己抄一份只会抄错瞳面。
 
 因此**离线代理可用**，但使用时须知：CV 绝对值不可信，只可信**同一模型下的相对
-排序**；且台架跨会话 CV 波动大于多数参数效应，任何离线结论都只能当**上机假设**。
+排序**；且实验系统跨会话 CV 波动大于多数参数效应，任何离线结论都只能当**实验假设**。
 
 ## 7. 结论与边界
 
@@ -360,14 +380,18 @@ def main() -> None:
     import argparse
 
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--data-root", type=Path, default=None,
-                    help="dir holding slm_gs_refine/ (default <repo>/data/debug)")
+    ap.add_argument(
+        "--data-root",
+        type=Path,
+        default=None,
+        help="dir holding slm_gs_refine/ (default <repo>/data/debug)",
+    )
     args = ap.parse_args()
 
     debug_root = args.data_root or (ROOT / "data" / "debug")
     samples = collect(debug_root)
     if not samples:
-        print("no gs_refine samples with a recorded pupil centre under", debug_root)
+        logger.info(f"no gs_refine samples with a recorded pupil centre under {debug_root}")
         return
 
     rows = gate(samples)
@@ -390,9 +414,11 @@ def main() -> None:
     render_figures(samples, rows, sweep)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = ROOT / REPORT_KEY
-    out.write_text(insert_header(build_markdown(samples, rows, sweep), REPORT_KEY),
-                   encoding="utf-8")
-    print(f"\nWrote {out}")
+    out.write_text(
+        insert_header(build_markdown(samples, rows, sweep), REPORT_KEY),
+        encoding="utf-8",
+    )
+    logger.info(f"\nWrote {out}")
 
 
 if __name__ == "__main__":

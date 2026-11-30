@@ -25,6 +25,7 @@ Hardware: Santec SLM-200 (memory mode) + Thorlabs WFS. WFS exposure is capped at
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import sys
 import time
@@ -41,28 +42,29 @@ if str(SRC) not in sys.path:
 # ---------------------------------------------------------------------------
 # Matplotlib must be configured to Agg BEFORE importing pyplot (repo-wide rule)
 # ---------------------------------------------------------------------------
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
-from ao_shaping.drivers.slm import Santec  # noqa: E402
-from ao_shaping.drivers.wfs import ThorlabWFS  # noqa: E402
-from ao_shaping.tools.zernike.common import (  # noqa: E402
+from ao_shaping.drivers.slm import Santec
+from ao_shaping.drivers.wfs import ThorlabWFS
+from ao_shaping.tools.zernike.common import (
     DEFAULT_EXPOSURE_MS,
     DLL_ZERNIKE_NAMES,
-    MAX_EXPOSURE_MS,
     PANEL_H,
     PANEL_W,
     SETTLE_REDUNDANCY_S,
+    WFS_EXPOSURE_SAFETY_MAX_MS,
     WFS_ZERNIKE_ORDER,
     flat_gray,
     make_phase,
     measure_zernike,
+    require_wfs_exposure_within_safety_ceiling,
     show_phase,
 )
-from ao_shaping.utils.wavefront.pattern_helper import PatternHelper  # noqa: E402
+from ao_shaping.utils.wavefront.pattern_helper import PatternHelper
 
 # ---------------------------------------------------------------------------
 # Global matplotlib conventions (repo-wide)
@@ -246,9 +248,9 @@ def acquire(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper, out: Path,
             msg = (f"RMS={cap['stats']['rms']:.4f}λ [2]={z[2]:+.4f} [3]={z[3]:+.4f} "
                    f"[5]={z[5]:+.4f} |z[2..6]|={np.linalg.norm(z[2:7]):.4f}λ"
                    if z is not None else f"RMS={cap['stats']['rms']:.4f}λ")
-            print(f"[{i:02d}] {label:16s} {msg}")
-        except Exception as e:  # noqa: BLE001 - keep going per case
-            print(f"[WARN] case {label} failed: {type(e).__name__}: {e}")
+            logger.info(f"[{i:02d}] {label:16s} {msg}")
+        except Exception as e:  # keep going per case
+            logger.info(f"[WARN] case {label} failed: {type(e).__name__}: {e}")
     return records
 
 
@@ -357,15 +359,15 @@ def main() -> int:
     ap.add_argument("-o", "--output-dir", default=str(DEFAULT_OUTPUT))
     args = ap.parse_args()
 
-    if args.wfs_exposure_ms > MAX_EXPOSURE_MS:
-        raise SystemExit(f"WFS exposure {args.wfs_exposure_ms}ms > {MAX_EXPOSURE_MS}ms")
+    if args.wfs_exposure_ms > WFS_EXPOSURE_SAFETY_MAX_MS:
+        raise SystemExit(f"WFS exposure {args.wfs_exposure_ms}ms > {WFS_EXPOSURE_SAFETY_MAX_MS}ms")
 
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    print("=" * 72)
-    print("[Zernike → WFS 分布报告] 带图 md")
-    print("=" * 72)
+    logger.info("=" * 72)
+    logger.info("[Zernike → WFS 分布报告] 带图 md")
+    logger.info("=" * 72)
 
     slm = Santec(slm_number=args.slm_number, wavelength=args.slm_wavelength,
                  video_mode=0)
@@ -378,7 +380,7 @@ def main() -> int:
         slm.open()
         wfs.open()
         exp = float(wfs.exposure_time)
-        assert exp <= MAX_EXPOSURE_MS
+        require_wfs_exposure_within_safety_ceiling(exp, source="WFS")
         wl, max_gray = slm.get_wavelength_info()
         sx = slm.shift_x if args.shift_x is None else args.shift_x
         sy = slm.shift_y if args.shift_y is None else args.shift_y
@@ -391,7 +393,7 @@ def main() -> int:
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
         ok_ref = wfs.create_default_user_ref()
         wfs.set_ref_plane(custom=True)
-        print(f"[OK] SLM #{slm._serial_number} shift=({sx},{sy}); "
+        logger.info(f"[OK] SLM #{slm._serial_number} shift=({sx},{sy}); "
               f"WFS {wfs.serial_num} exp={exp:.3f}ms; "
               f"flat ref create={ok_ref} use_custom_ref={wfs.use_custom_ref}")
 
@@ -404,20 +406,20 @@ def main() -> int:
 
         records = acquire(slm, wfs, ph, out, (sx, sy), args.settle_extra_s, max_gray)
         slm.display_data(flat_gray(), wait_time_s=0.5)
-    except Exception as e:  # noqa: BLE001
-        print(f"[FAIL] {type(e).__name__}: {e}")
+    except Exception as e:  # 保留宽泛捕获: 设备 API 是多态实现 (实验系统/仿真/mock), 抛出的类型不可枚举
+        logger.info(f"[FAIL] {type(e).__name__}: {e}")
         return 1
     finally:
         for dev in (wfs, slm):
             try:
                 dev.close()
-            except Exception:  # noqa: BLE001
+            except Exception:  # 保留宽泛捕获: 设备 API 是多态实现 (实验系统/仿真/mock), 抛出的类型不可枚举
                 pass
 
     write_markdown(out, meta, records)
-    print(f"\n[OK] 报告: {out / 'report.md'}")
-    print(f"[OK] 图: {out / 'phase'} | {out / 'wfs'} ({len(records)} 用例)")
-    print("=" * 72)
+    logger.info(f"\n[OK] 报告: {out / 'report.md'}")
+    logger.info(f"[OK] 图: {out / 'phase'} | {out / 'wfs'} ({len(records)} 用例)")
+    logger.info("=" * 72)
     return 0
 
 

@@ -53,13 +53,25 @@ from ao_shaping.runners.runner_common import (
     resolve_spgd_delta,
 )
 from ao_shaping.utils.cli.params import with_params
+from ao_shaping.utils.cli.exposure import (
+    DEFAULT_EXPOSURE_TOKEN,
+    ExposureChoice,
+    exposure_ms_legacy,
+    resolve_exposure,
+)
 from ao_shaping.utils.image.exposure_control import (
     DAHENG_EXPOSURE_LIMIT_ENV,
     configured_daheng_exposure_limit,
 )
+from ao_shaping.utils.slm.bench_constants import SLM_PANEL_H, SLM_PANEL_W
 from ao_shaping.utils.io.file import Recorder, save_recorder_debug_artifacts
 from ao_shaping.utils.io.cli_helpers import setup_coredumpy
 from ao_shaping.display import AutoDisplay, FrameInfo
+from ao_shaping.utils.io.recorder_keys import (
+    RECORD_COEFFS,
+    RECORD_EPOCH,
+    RECORD_IMAGE,
+)
 
 # --- debug artifact fields -------------------------------------------------
 # The square-shaping recorder stores the metric keys below. Image-like entries
@@ -209,6 +221,7 @@ class _FreeformSquareDisplay:
         }
         try:
             alive = self._display.render(frame_data, info=info)
+        # policy: display liveness probe: any render failure means the window is gone, and the caller treats that as a closed display
         except Exception:
             alive = False
         if not alive:
@@ -297,6 +310,10 @@ def _build_square_config(cfg: SlmGsnetConfig) -> SlmSquareConfig:
     zernike_radius: float | int | None = (
         slm.zernike_radius if slm.zernike_radius > 0 else None
     )
+# CLI token -> the legacy float the optimizer has always taken ('auto' == 0).
+    exposure_time_ms = exposure_ms_legacy(
+        resolve_exposure(cam.exposure_time_ms, param_hint="--exposure-time-ms")
+    )
 
     common: dict[str, Any] = dict(
         blaze_period_px=slm.blaze_period_px,
@@ -305,7 +322,7 @@ def _build_square_config(cfg: SlmGsnetConfig) -> SlmSquareConfig:
         target_side=obj.target_side,
         target_mean_brightness=obj.target_mean_brightness,
         side_factor=obj.side_factor,
-        exposure_time_ms=cam.exposure_time_ms,
+        exposure_time_ms=exposure_time_ms,
         cam_id=cam.cam_id,
         cam_type=cam.cam_type,
         show=search.show,
@@ -452,16 +469,26 @@ run.add_command(train, name="train")
 
 
 def _validate_daheng_exposure(camera: CameraParams) -> None:
-    """Reject auto or over-limit exposure before opening the live camera."""
+    """Reject auto/default or over-limit exposure before opening the live camera.
+
+    Both tokens are refused, not just ``auto``: before they existed, the two of
+    them plus a literal ``0`` all meant "no fixed value", and this gate refused
+    that value on Daheng.  Refusing only one of them would have silently opened
+    the camera where the old code refused.  The numeric range check runs on the
+    resolved value.
+    """
     if camera.cam_type.lower() == "daheng":
-        if camera.exposure_time_ms <= 0:
+        exposure = resolve_exposure(
+            camera.exposure_time_ms, param_hint="--exposure-time-ms"
+        )
+        if isinstance(exposure, ExposureChoice):
             raise click.BadParameter(
                 "Daheng GSNet runs require an explicit positive exposure "
-                "(auto-exposure is not allowed)",
+                f"in ms ('auto'/'{DEFAULT_EXPOSURE_TOKEN}' are not allowed here)",
                 param_hint="--exposure-time-ms",
             )
         ceiling = configured_daheng_exposure_limit()
-        if ceiling > 0 and camera.exposure_time_ms > ceiling:
+        if ceiling > 0 and exposure > ceiling:
             raise click.BadParameter(
                 f"Daheng GSNet runs require exposure in (0, {ceiling}] ms "
                 f"({DAHENG_EXPOSURE_LIMIT_ENV})",
@@ -520,15 +547,15 @@ def _show_best_result(res: Recorder, config: SlmSquareConfig) -> None:
     Press ESC or close window to exit.
     """
     best_iter, _ = res.get_best_iter()
-    best_img = best_iter.get("_img")
-    best_phase = best_iter.get("_c")
+    best_img = best_iter.get(RECORD_IMAGE)
+    best_phase = best_iter.get(RECORD_COEFFS)
     if best_img is None or best_phase is None:
         logger.warning("No best frame/phase recorded; skipping result viewer")
         return
 
     # Reconstruct the full-panel phase for display (freeform: upsample grid -> panel)
     phase_grid = int(config.phase_grid)
-    panel_h, panel_w = 1200, 1920
+    panel_h, panel_w = SLM_PANEL_H, SLM_PANEL_W
     cells = np.asarray(best_phase, dtype=np.float64).reshape(phase_grid, phase_grid)
     block_h = int(np.ceil(panel_h / phase_grid))
     block_w = int(np.ceil(panel_w / phase_grid))
@@ -598,7 +625,7 @@ def _show_best_result(res: Recorder, config: SlmSquareConfig) -> None:
         cv = best_iter.get("cv", float("nan"))
         ee = best_iter.get("ee", float("nan"))
         ar = best_iter.get("ar", float("nan"))
-        epoch = best_iter.get("_epoch", -1)
+        epoch = best_iter.get(RECORD_EPOCH, -1)
         lines = [
             f"Best @ epoch {epoch} | Quality={quality:.4f} | CV={cv:.4f} | EE={ee:.4f} | AR={ar:.4f}",
             f"Target side: {target_side or 'auto'} px | Basis: freeform ({phase_grid}x{phase_grid})",

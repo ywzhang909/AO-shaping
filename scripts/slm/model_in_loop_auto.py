@@ -8,6 +8,7 @@ repeatable invocation and reviews the result without duplicating those steps.
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import math
 import re
@@ -18,11 +19,65 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ao_shaping.tools.slm.model_in_loop_summary import summarize_session  # noqa: E402
+from ao_shaping.tools.slm.model_in_loop_summary import summarize_session
+
+
+def _exposure_ms(raw: object) -> float | None:
+    """Return the profile's exposure in ms, or ``None`` for a session-chosen one.
+
+    ``auto`` and ``default`` let the session pick (or keep) the exposure, so
+    there is no number to compare against ``max_exposure_ms``. A bare ``0`` is
+    **not** accepted: the runner rejects it outright (``0`` is not a synonym
+    for ``auto``), so a profile that still carries the legacy ``0`` would fail
+    only after the device was already open. Rejecting it here keeps the failure
+    in the dry run.
+
+    Args:
+        raw: The profile value -- a positive number of milliseconds, or one of
+            the words ``auto`` / ``default``.
+
+    Returns:
+        The exposure in ms, or ``None`` when the session chooses it.
+
+    Raises:
+        ValueError: For anything else, including a bare ``0``.
+    """
+    text = str(raw).strip().lower()
+    if text in ("auto", "default"):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "exposure_time_ms must be a positive number of milliseconds or the "
+            "word 'auto'/'default'"
+        ) from exc
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(
+            "exposure_time_ms must be a positive number of milliseconds or the "
+            "word 'auto'/'default'; a bare 0 is not a synonym for 'auto'"
+        )
+    return value
 
 
 def build_command(profile: dict) -> list[str]:
-    """Validate the portable profile before any device can be opened."""
+    """Validate the portable profile before any device can be opened.
+
+    Two profile fields change what the run does rather than only how it is
+    parameterised, and both are documented here because they are the ones a
+    caller can get wrong:
+
+    * ``geometry_file`` -- a measured geometry JSON. Passing it **skips** this
+      run's automatic session calibration (the full-panel locate, the exposure
+      probe and the geometry sweep), so the caller must guarantee that the
+      geometry belongs to the *current* experimental setup. The hardware A/B
+      campaign relies on that: it measures the geometry once and hands the same
+      file to every arm, so the arms differ only in the gate under test.
+    * ``error_params`` -- a calibration JSON with the forward model's error
+      terms (the SLM's LUT nonlinearity above all). Without it the model
+      assumes "command phase = actual phase", which the measured gamma on this
+      bench contradicts.
+    """
     required = ("cam_type", "cam_id", "slm_number", "slm_wavelength", "target_shape",
                 "target_side", "region", "far_field_padding", "n_rounds",
                 "max_cv", "min_ee", "min_iou")
@@ -41,12 +96,18 @@ def build_command(profile: dict) -> list[str]:
         upper = float("inf") if name == "max_cv" else 1.0
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= upper:
             raise ValueError(f"{name} is outside its valid range")
-    exposure = float(profile.get("exposure_time_ms", 0))
+    exposure = _exposure_ms(profile.get("exposure_time_ms", "auto"))
     ceiling = float(profile.get("max_exposure_ms", 0))
-    if not math.isfinite(exposure) or not math.isfinite(ceiling) or exposure < 0 or ceiling < 0 or (ceiling > 0 and exposure > ceiling):
+    if not math.isfinite(ceiling) or ceiling < 0 or (exposure is not None and ceiling > 0 and exposure > ceiling):
         raise ValueError("invalid exposure and session ceiling")
     if profile.get("geometry_file"):
-        raise ValueError("geometry_file bypasses fresh session calibration")
+        # Allowed on purpose: a geometry file SKIPS this run's automatic session
+        # calibration (the full-panel locate and the geometry sweep), so the
+        # caller has to guarantee that the geometry was measured on the current
+        # experimental setup. The campaign uses exactly that to give its A and B
+        # arms the same geometry, so that the only difference between them is
+        # the gate under test.
+        pass
     mapping = {
         "cam_type": "--cam-type", "cam_id": "--cam-id", "slm_number": "--slm-number",
         "slm_wavelength": "--slm-wavelength", "target_shape": "--target-shape",
@@ -59,7 +120,14 @@ def build_command(profile: dict) -> list[str]:
         "step_b_iterations": "--step-b-iterations", "seed": "--seed",
         "w_uniformity": "--w-uniformity", "w_efficiency": "--w-efficiency",
         "max_cv_regression": "--max-cv-regression", "min_geometry_correlation": "--min-geometry-correlation",
+        "loss_kind": "--loss-kind",
         "min_holdout_correlation": "--min-holdout-correlation",
+        "panel_scan_max_flat_drift": "--panel-scan-max-flat-drift",
+        "panel_scan_step_px": "--panel-scan-step-px",
+        "panel_scan_radius_px": "--panel-scan-radius-px",
+        "panel_scan_max_session_shift_px": "--panel-scan-max-session-shift-px",
+        "geometry_file": "--geometry-file",
+        "error_params": "--error-params",
     }
     unknown = set(profile) - set(mapping) - {"max_cv", "min_ee", "min_iou"}
     if unknown:
@@ -107,9 +175,9 @@ def main(argv: list[str] | None = None) -> int:
         (session_dir / "handoff_summary.json").write_text(
             json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
         )
-        print(f"Recorded gate verdict: {summary['verdict']} ({session_dir})")
+        logger.info(f"Recorded gate verdict: {summary['verdict']} ({session_dir})")
     elif session_dir is not None:
-        print(f"Run stopped; inspect evidence in {session_dir}")
+        logger.info(f"Run stopped; inspect evidence in {session_dir}")
     return code
 
 

@@ -210,6 +210,13 @@ def _build_report(
 def _print_report(report: Mapping[str, Any]) -> None:
     """Print the human-readable corpus report.
 
+    Writes to **stdout**: like the ``--json`` branch, this table is the CLI's
+    product, so it must not travel on loguru's default stderr sink (the
+    print->loguru sweep broke the six stdout-product scripts the same way;
+    67d8e327 reverted those, issue #211 this one). Diagnostics elsewhere in
+    this module (sample-failure warnings, index/empty-corpus errors,
+    cache-unavailable notice) stay on loguru/stderr.
+
     Args:
         report: Mapping produced by :func:`_build_report`.
     """
@@ -299,7 +306,7 @@ def _maybe_build_cache(args: argparse.Namespace) -> int | None:
     try:
         from ml.hwdataset.cache import prepare_hw_cache
     except ImportError as exc:
-        print(f"ml.hwdataset.cache is unavailable: {exc}", file=sys.stderr)
+        logger.warning(f"ml.hwdataset.cache is unavailable: {exc}")
         return EXIT_ERROR
 
     index = _build_index(args)
@@ -330,14 +337,13 @@ def _build_index(args: argparse.Namespace) -> HwCorpusIndex | None:
             progress_every=args.progress_every,
         )
     except (OSError, ValueError) as exc:
-        print(f"could not index the corpus: {exc}", file=sys.stderr)
+        logger.error(f"could not index the corpus: {exc}")
         return None
     index = index.filter(families=families, require_exposure=args.require_exposure)
     if len(index) == 0:
-        print(
+        logger.error(
             "no usable records in the corpus: every record was excluded "
-            "(see the exclusion reasons in ml.hwdataset.index.build_hw_index)",
-            file=sys.stderr,
+            "(see the exclusion reasons in ml.hwdataset.index.build_hw_index)"
         )
         return None
     return index
@@ -402,6 +408,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         no usable records.
     """
     args = _parse_args(argv)
+
+    # CLI boundary contract: the product (table via print, --json via dump) is
+    # stdout; diagnostics are stderr. Rebind the sink here because loguru's
+    # default sink captured sys.stderr at import time, so warnings/errors would
+    # escape stream capture (and any redirection) made after the import.
+    logger.remove()
+    logger.add(sys.stderr, level="WARNING", colorize=False)
 
     cache_status = _maybe_build_cache(args)
     if cache_status is not None:

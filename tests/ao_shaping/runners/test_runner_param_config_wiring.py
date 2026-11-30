@@ -110,21 +110,41 @@ MIL = _Family(
 #: Config fields deliberately unreachable from the CLI. Each is either a
 #: callback, a progress knob, or something the library sets on a caller's behalf
 #: (``debug_dir`` is injected by the runner via ``dataclasses.replace`` once the
-#: debug directory exists).
+#: debug directory exists). ``send_overlay`` (both families) is filled by the GUI
+#: session via ``build_send_overlay``; the click runner leaves it ``None``. The
+#: three ``time_budget_s`` / ``chunk_epochs`` / ``resume_state`` fields are
+#: consumed by the chunk scheduler ``scripts/slm/run_gs_refine_zernike_sweep.py``
+#: (per-block ``--chunk-epochs`` / ``--time-budget-s``), not by the
+#: ``slm-gs-refine`` click runner.
 LIBRARY_ONLY: dict[str, set[str]] = {
     GS.label: {
         "callback",
+        "chunk_epochs",
         "gs_relax",
         "lr_min_ratio",
         "phase_disturbance_file",
         "progress_every",
+        "resume_state",
         "send_overlay",
         "settle_max_discard",
+        "time_budget_s",
     },
     MIL.label: {
         "adaptive_trust_region",
         "callback",
+        # 派生出处字段: 由 _resolve_camera_pixel_um / require_camera_pixel_um 写入
+        # (0c07aa54 引入), 记录 pitch 是 input / derived / unresolved —— 没有 CLI 入口。
+        "camera_pixel_um_source",
         "debug_dir",
+        # 库调用者直接塞 ModelErrorTerms 对象; CLI 走 --error-params (str 路径)
+        # 由 __post_init__ 解析填充, 不走 builder 的 kwargs。
+        "error_terms",
+        # 焦面补偿前置阶段 (focus_preflight, feb4d292 引入): 由 HW runbook 自己的
+        # argparse + build_focus_preflight 设置 (设备打开前运行), 与 panel_scan 同类,
+        # 不走通用 click builder; 默认全关, 现有 run 的位级行为保持不变。
+        "focus_compensation",
+        "focus_dir",
+        "focus_live_probe",
         "holdout_on_sim",
         "output_subdir",
         "probe_split_hook",
@@ -150,7 +170,7 @@ def _config_call_kwargs(builder_name: str) -> dict[str, str]:
     Read off the AST rather than by calling the builder, so a kwarg whose value
     is a literal is still visible (a call would hide it behind the default).
     """
-    tree = ast.parse(Path(runner_common.__file__).read_text(encoding="utf-8"))
+    tree = ast.parse(Path(runner_common.__file__).read_text(encoding="utf-8-sig"))
     func = next(
         node
         for node in tree.body
@@ -164,6 +184,49 @@ def _config_call_kwargs(builder_name: str) -> dict[str, str]:
         ):
             return {kw.arg: ast.unparse(kw.value) for kw in node.keywords if kw.arg}
     raise AssertionError(f"no *Config(...) call found in {builder_name}()")
+
+
+#: Kwargs whose value is *resolved* instead of copied: the builder hands
+#: ``params`` to a helper that combines the operator's override with the camera
+#: model (``--camera-pixel-um 0`` means "ask the model"). Reading
+#: ``params.<field>`` straight into the ``Config(...)`` call would bypass that
+#: single source, so the check follows the call one level into the helper rather
+#: than exempting the field outright: the helper itself must read
+#: ``params.<field>``, which :func:`_resolved_through` verifies.
+_RESOLVED_KWARGS: dict[tuple[str, str], str] = {
+    ("build_gs_refine_config", "camera_pixel_um"): "_resolve_camera_pixel_um",
+    ("build_model_in_loop_config", "camera_pixel_um"): "_resolve_camera_pixel_um",
+}
+
+
+def _function_node(name: str) -> ast.FunctionDef:
+    tree = ast.parse(Path(runner_common.__file__).read_text(encoding="utf-8-sig"))
+    return next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == name
+    )
+
+
+def _resolved_through(builder_name: str, resolver_name: str, field: str) -> bool:
+    """True iff ``builder`` passes ``params`` to ``resolver``, which reads ``field``.
+
+    Both halves matter: the first pins *which* helper resolves the kwarg, the
+    second keeps the "the CLI value is actually read" proof that a plain
+    exemption would drop.
+    """
+    builder = _function_node(builder_name)
+    hands_over_params = any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == resolver_name
+        and any(isinstance(arg, ast.Name) and arg.id == "params" for arg in node.args)
+        for node in ast.walk(builder)
+    )
+    if not hands_over_params:
+        return False
+    resolver_src = ast.unparse(_function_node(resolver_name))
+    return f"params.{field}" in resolver_src
 
 
 def _field_names(cls: type) -> set[str]:
@@ -193,7 +256,9 @@ class TestWiring:
         A ``TypeError`` at runtime would catch the obvious case; this pins it
         statically so the failure names the field instead of the traceback.
         """
-        unknown = sorted(set(_config_call_kwargs(family.builder_name)) - _field_names(family.config))
+        unknown = sorted(
+            set(_config_call_kwargs(family.builder_name)) - _field_names(family.config)
+        )
         assert not unknown, (
             f"{family.builder_name}() passes {unknown}, which "
             f"{family.config.__name__} does not declare — this is a field wired "
@@ -201,20 +266,27 @@ class TestWiring:
         )
 
     @pytest.mark.parametrize("family", FAMILIES, ids=lambda f: f.label)
-    def test_every_wired_field_reads_its_own_params_field(self, family: _Family) -> None:
+    def test_every_wired_field_reads_its_own_params_field(
+        self, family: _Family
+    ) -> None:
         """Breaks on (3): right kwarg name, wrong (or literal) value.
 
         A builder-local kwarg such as ``record_debug=debug`` is exempt because
         its name is not a params field; everything whose name *is* a params
-        field must read ``params.<that same field>``.
+        field must read ``params.<that same field>`` — directly, or through the
+        registered resolver in :data:`_RESOLVED_KWARGS` (which must itself read
+        the field, see :func:`_resolved_through`).
         """
         kwargs = _config_call_kwargs(family.builder_name)
         params_fields = _field_names(family.params)
-        wrong = {
-            name: src
-            for name, src in kwargs.items()
-            if name in params_fields and f"params.{name}" not in src
-        }
+        wrong = {}
+        for name, src in kwargs.items():
+            if name not in params_fields or f"params.{name}" in src:
+                continue
+            resolver = _RESOLVED_KWARGS.get((family.builder_name, name))
+            if resolver and _resolved_through(family.builder_name, resolver, name):
+                continue
+            wrong[name] = src
         assert not wrong, (
             f"{family.builder_name}() sets {wrong} without reading the matching "
             f"params field — a hardcoded or mis-sourced value"
@@ -252,7 +324,9 @@ class TestWiring:
         here.
         """
         kwargs = set(_config_call_kwargs(family.builder_name))
-        unreachable = sorted(_field_names(family.config) - kwargs - LIBRARY_ONLY[family.label])
+        unreachable = sorted(
+            _field_names(family.config) - kwargs - LIBRARY_ONLY[family.label]
+        )
         assert not unreachable, (
             f"{family.config.__name__} declares {unreachable}, which the CLI "
             f"cannot set — give it a params field or add it to LIBRARY_ONLY"
@@ -268,7 +342,9 @@ class TestCuratedExceptions:
     """An exception list is only useful while it is honest."""
 
     @pytest.mark.parametrize("family", FAMILIES, ids=lambda f: f.label)
-    def test_cli_only_fields_are_consumed_by_their_runner(self, family: _Family) -> None:
+    def test_cli_only_fields_are_consumed_by_their_runner(
+        self, family: _Family
+    ) -> None:
         """A CLI-only field must still be read somewhere.
 
         Without this, ``cli_only`` becomes a place to hide a dead flag: move a
@@ -277,7 +353,7 @@ class TestCuratedExceptions:
         """
         dead = {}
         for field, consumer in family.cli_only.items():
-            source = Path(consumer.__file__).read_text(encoding="utf-8")
+            source = Path(consumer.__file__).read_text(encoding="utf-8-sig")
             if f"params.{field}" not in source:
                 dead[field] = consumer.__name__
         assert not dead, (
@@ -372,8 +448,13 @@ class TestFarFieldPaddingStaysOnItsOwnFamily:
 
     def test_each_builder_routes_padding_to_its_own_config(self) -> None:
         """``SlmGsRefineConfig`` never sees 8, and vice versa."""
-        assert build_gs_refine_config(SlmGsRefineParams(), debug=False).far_field_padding == 3
         assert (
-            build_model_in_loop_config(SlmModelInLoopParams(), debug=False).far_field_padding
+            build_gs_refine_config(SlmGsRefineParams(), debug=False).far_field_padding
+            == 3
+        )
+        assert (
+            build_model_in_loop_config(
+                SlmModelInLoopParams(), debug=False
+            ).far_field_padding
             == 8
         )

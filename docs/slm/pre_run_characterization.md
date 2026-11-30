@@ -181,6 +181,9 @@ K = λ·f / (d_slm · p_cam)          K = utils/slm/bench_constants.TILT_SHIFT_S
 所以换锚点对比值只影响 **+0.02%** ⇒ GS 目标边长实质不变。只有 GS 传播用到了 `f`
 的**绝对值**, 那一项由 对比择优 兜底。
 
+`--target-side-mm` 走的是同一张像元间距表 (相机型号配置): `mm·1000/p_cam` 取整。
+所以它同样对锚点替换不敏感 —— 它读的本来就是型号级属性, 不是某次会话的显式覆盖值。
+
 ### 3.1 环围能量(EE)归一化约定不一致
 
 仓库里同时存在**三套** EE/重叠度约定, 分母不同:
@@ -188,7 +191,7 @@ K = λ·f / (d_slm · p_cam)          K = utils/slm/bench_constants.TILT_SHIFT_S
 | 位置 | 形式 |
 |---|---|
 | `utils/image/beam_metrics.py:223` | `in_mask.sum() / total`(全图 sum) |
-| `optimizer/wfless/slm_square_shaping.py:369` | `np.sum(img)`(全图 sum) |
+| `optimizer/wfless/slm_square_shaping.py:440` | `np.sum(img)`(全图 sum)（2026-10-23 重钉，跟进 `2ceb288f` 顶部 import 块下移 +16，原 `:418`；2026-10-24 重钉，经 `31d60cff`+`1de0104c` 合并净移 −1，434→433；2026-11-06 复核 `572d446c` #173（guard 阈值命名 +10，433→438）与 `081f5dc7` #186（采集入口守卫 +1）后重钉至 `:439`，位于 `square_encircled_energy` 内；2026-11-16 复核 #205 第九十九批 `109d5816`（`partial` import 插入本钉之上 +1，闭包外提区在本钉之下不影响，439→440）后重钉至 `:440`）|
 | `utils/image/beam_metrics.py:159` | `2·Σmin(m,t) / (Σm + Σt)` |
 
 标准的环围能量是**全图能量归一化**(Born & Wolf; Siegman)。用全图分母时,
@@ -216,15 +219,15 @@ K = λ·f / (d_slm · p_cam)          K = utils/slm/bench_constants.TILT_SHIFT_S
 |---|---|---|---|
 | 1 | `tools/slm/slm_zernike_sweep_probe.py:527` | `_root=`/`name=`/`extra_meta=` | **已修(`dc3d2e3`)**。此前: 扫描与 npz 都成功后仍 `TypeError`, 调试产物全丢 |
 | 2 | `drivers/slm/santec/driver.py:1258` | `target_slot` 未绑定 | **仅 DVI 模式**触发 `UnboundLocalError`。超出本次写入范围, **未修**; DVI 本就不该自动尝试(`open()` 已知会挂起) |
-| 3 | `optimizer/wfless/slm_zernike_pib.py:137`<br>`optimizer/wfless/slm_zernike_shaping.py:123` | `SLM_RESPONSE_TIME_S = 0.0` | **零稳定等待**, 各有 7 处 sleep 调用点。静默读到未稳定帧 |
-| 4 | `drivers/ccd/daheng/driver.py:205-218` | 曝光越界被**钳到量程端点** | `0` 不是"保持设备设置", 而是被钳到**设备最小值 ~0.02 ms**(比可用区间暗 20–75 倍)。**这是 `0` 默认值的真实代价, 务必先 bracket** |
+| 3 | `optimizer/wfless/slm_zernike_pib.py:146` | `SLM_RESPONSE_TIME_S = 0.0` | **零稳定等待**, pib 现有 6 处 sleep 调用点。静默读到未稳定帧（2026-10-20 复核，原 `:137`；`1ce4717a` 常量收敛后整体 −1 至 `:134`；`slm_zernike_shaping.py` 早已并入 pib，其最后的再导出 shim 亦已整体删除（2026-10-20，#138 / `8792ced1`），故不再单列；2026-10-28 复核 `f67b8c89` #44 上提闭包后整体下移至 `:145`；2026-10-31 复核 #186 采集入口守卫接线（factory 导入 +1 行于其上）再下移至 `:146`）|
+| 4 | `drivers/ccd/daheng/driver.py:322-338` | 曝光越界被**钳到量程端点** | `0` 不是"保持设备设置", 而是被钳到**设备最小值 ~0.02 ms**(比可用区间暗 20–75 倍)。**这是 `0` 默认值的真实代价, 务必先 bracket** (2026-11-14 重钉 `47a8eb51`：原 `:205-218` 位深逻辑拆出 `_bit_depth.py` 后钳制块上移至 `:318-334`；2026-11-14 跟进上游 `75858203`：`open()` docstring +4 行致钳制块再下移至 `:322-338`) |
 | 5 | `runners/runner_common.py` + `optimizer/wfless/slm_gs_refine.py` | `camera_pixel_um` | **已修(`015890f` + `d4a071b`)**。原硬编码 3.31 µm(推得焦点标度 5023, 比实测低 33%); 先改为由实测焦点标度反推, 最终改为**以像元间距为锚点**(2.2 µm 数据手册值)、**焦距改为派生**(见 §3) |
 | 6 | ~~`far_field_padding` 3 vs 8~~ | — | **不是冲突, 已撤回**。`far_field_size = n_grid × padding`, 仿真 `n_grid=512` 用 8、实验 `n_grid≈900` 用 3; 物理量 `λf/(aperture·padding)` 与 `n_grid` 无关, 代价才是平方级。**不要"统一"它** |
 | 7 | `optimizer/wfless/slm_gs_refine.py` | `focal_length_m` | **已修(`d4a071b`)**: 写死的 `0.125` 已改为 `0` = 由实测标度派生。GUI 侧仍不一致(`gui/slm/pattern_controls.py:1181` GS 用 `100.0` mm, `:453`/`:1381`/`:1663` 用 `300.0` mm), 换成透镜后请一并复核 |
 | 8 | `utils/slm/bench_constants.py:36` (R-81 下沉, 原 `tools/slm/slm_bench_probe.py:78`; `bench_kernels` 仅再导出) | `TILT_SHIFT_SCALE = 7400.0` | 文档里同时存在 `7600/P`、`5021/Λ`、`132940/P` 四种说法。**现在整条光路几何都由它派生, 两者不会再漂移**; ⚠️ `K ∝ λ`, 换波长须按 §3.0.1 折算 |
-| 9 | `optimizer/wfless/slm_zernike_pib.py:1214,1443,1470` | 每次迭代 `set_reference_center(zero_order_center(...))` | 散斑上 argmax 在近似等亮的颗粒间跳 ⇒ 目标框漂移 ⇒ 指标不连续, 优化器追一个会动的框 |
+| 9 | `optimizer/wfless/slm_zernike_pib.py:582,596`（另 ABBA 探针 `optimizer/wfless/slm_zernike_pib.py:2066`）| 每帧 `set_reference_center(recenter(...))`（`recenter` 即 `zero_order_center`，`:581`）| 散斑上 argmax 在近似等亮的颗粒间跳 ⇒ 目标框漂移 ⇒ 指标不连续, 优化器追一个会动的框（2026-10-20 复核，原 `:1214,1443,1470` 三处现收敛到 `recenter`/`score`；`1ce4717a` 常量收敛后整体 −1；2026-10-28 复核 `f67b8c89` #44 上提闭包后整体下移：recenter 至 `:580`、set_reference_center 至 `:594`、ABBA 探针至 `:1787`；2026-10-28 复核 `2ee69348` #44 第二步（`_prepare_geometry` 上提到模块级）后再下移：回路内 `set_reference_center(pos_center)` 至 `:1870`；2026-10-28 复核 `#44 第三步（_log_row/_debug_report 上提）`后再下移至 `:1944`；本批 `# policy:` 标记插入使回路内该调用再 +2 至 `:1946`；2026-10-28 `#44` 第二刀（`_run_heuristic` 上提到模块级 + 新增 `_RunState`）使回路内该调用前移至 `:1707`；同日第三刀（`_run_spgd` 上提）使该调用随函数体移到文件尾部 `:2169`；2026-10-30 按内容实测复核：表头钉较调用实际位置超前 4 行，且 `ff288621` #44 持有者权威刀（入口净 −5 行）使其再上移 5 行，统一修正为 `:2160`；同日复核 `ca0c7ea6` #44 值通道收口刀（调用点与签名两处删除均在本调用之上）再上移 4 行至 `:2156`；2026-10-31 复核 #186 采集入口守卫接线（factory 导入 +1、with 体首行守卫 +2，均在其上）再下移 3 行至 `:2159`；2026-11-01 复核 `2a446813` #205 第十一批（324 行 With 会话提为 `_run_pib_session`，入口体下移）整体下移 120 行至 `:2279`；2026-11-01 复核 #205 第十四批（350 行 tqdm With 会话提为 `_run_spgd_session`，区域体上移）整体上移 34 行至 `:2245`；2026-11-12 复核 #205 第五十九批（`_run_spgd_session` 四缝提取，探针随 `_spgd_batch_objective` 上移）至 `:2085`；2026-11-16 复核 #205 第一百批 `e10e9d73`（`_szp_resolve_targets`/`_szp_display_ctx` 两 helper 自 1598–1698 外提至模块尾，提取区收缩 93→18 行，ABBA 探针调用点随之整体上移 −75）至 `:2066`；2026-11-21 复核上游合并 `e7d9a305` 后表头两调用点各 +1 至 `:582,596`）|
 | 10 | `utils/image/beam_metrics.py:371,414,462,512` | 4 个 0 阶定位实现 | 暗帧上裸 `argmax`: 峰值 22–46 而帧均值 0.26, 单个热像素即可取胜; 参考质心曾在 60 px 内自漂 |
-| 11 | `optimizer/wfless/slm_square_shaping.py:435`<br>vs `optimizer/wfless/slm_gs_refine.py:268` | 截零 vs 扣中位数 | **故意不同**, 见 §2。统一会引入 1600× 误差 |
+| 11 | `optimizer/wfless/slm_square_shaping.py:503`<br>vs `utils/image/beam_metrics.py:674` | 截零 vs 扣中位数 | **故意不同**, 见 §2。统一会引入 1600× 误差。扣中位数侧原钉 `slm_gs_refine.py:251/268` 指向其私有 `_prepare_frame`（含 `np.median`），该函数在 `4edc8b84`（2026-10-11, Extract square-shaping algorithm layer）随算法层抽取一并移除; gs_refine 现经 `_measure.display_and_average` 消费 `beam_metrics.prepare_frame`（`:674` `np.clip(clean - np.median(clean), ...)`，§2 认定的 canonical 镜像），扣中位数实际位置随之搬移（2026-10-23 重钉; slm_square_shaping.py 侧 `:502` 跟进 `2ceb288f` 顶部 import 块下移，原 `:435`；2026-10-24 重钉，经 `31d60cff`+`1de0104c` 合并净移 −1，497→496；2026-11-06 复核 `572d446c` #173（guard 阈值命名 +10，496→501）与 `081f5dc7` #186（采集入口守卫 +1）后重钉至 `:502`，位于 `square_peak_to_background_ratio` 内；2026-11-16 复核 #205 第九十九批 `109d5816`（`partial` import 插入本钉之上 +1，闭包外提区在本钉之下不影响，502→503）后重钉至 `:503`）|
 | 12 | `utils/image/beam_metrics.py:223` 等三处 | EE 分母约定不统一 | 见 §3 |
 | 13 | ~~`MAX_GRAYSCALE_VALUE` 1023 vs 993~~ | — | **不是冲突, 已撤回**。1023 = `2^bits−1`(满量程, 与波长无关, 矫正 CSV 契约); 993 = 设备在 1064 nm 动态查询的 2π 灰度。**两个不同的量** |
 | 14 | `tools/kernels/bench_kernels.py:capture_settled` (原 `tools/slm/slm_bench_probe.py:262`)<br>vs `optimizer/wfless/slm_gs_refine.py:351` | 两份 settle 实现 | 后者是私有第三份拷贝, **不要照抄**。`slm_zernike_sweep_probe.capture_settled` 是认可的薄封装 |
@@ -233,7 +236,7 @@ K = λ·f / (d_slm · p_cam)          K = utils/slm/bench_constants.TILT_SHIFT_S
 ### 4.1 曝光默认值的语义(重要)
 
 曝光默认值已统一为 **`0` = 不固定**, 由
-`drivers/ccd/common.py:554` `resolve_initial_exposure` 分派:
+`drivers/ccd/common.py:691` `resolve_initial_exposure` 分派 (2026-11-14 重钉：`75858203` 上游曝光/位深契约扩展致 `common.py` 该函数自 `:585` 下移至 `:691`):
 
 | `exposure_time_ms` | `target_max_brightness` | 行为 |
 |---|---|---|
@@ -242,7 +245,7 @@ K = λ·f / (d_slm · p_cam)          K = utils/slm/bench_constants.TILT_SHIFT_S
 | `0` | `== 0` | `("keep", 0.0)` 交给驱动 |
 
 ⚠️ **`("keep", 0.0)` 在 Daheng 上不等于"保持"**: 驱动会把越界值**钳到量程端点**
-(`driver.py:205-218`, 注释说明这是为了避免 SDK 写失败), 于是 `0` → **设备最小值
+(`driver.py:374-390`, 注释说明这是为了避免 SDK 写失败), 于是 `0` → **设备最小值
 ~0.02 ms**, 比可用区间 0.4–1.5 ms 暗 20–75 倍。
 
 所以 `0` 的含义是"**不再内置某个实验系统的猜测**", 而**不是**"自动安全"。
@@ -302,4 +305,4 @@ K = λ·f / (d_slm · p_cam)          K = utils/slm/bench_constants.TILT_SHIFT_S
 - 探针: `src/ao_shaping/tools/ccd/{drift,floor}_probe.py` 与 `src/ao_shaping/tools/zernike/abba_probe.py`（2026-10 前位于 `tools/slm/slm_{drift,floor,abba}_probe.py`）
 - 测量/分析内核: `src/ao_shaping/tools/kernels/bench_kernels.py`（合并自 `tools/slm/slm_bench_probe.py` + `slm_bench_metrics.py`，设备由参数注入）
 - 目录说明: [`src/ao_shaping/tools/slm/README.md`](../../src/ao_shaping/tools/slm/README.md)
-- 实测标定报告: [`report/slm/bench_calibration_20261001.md`](../../report/slm/bench_calibration_20261001.md)
+- 实测标定报告: [`report/slm/bench/bench_calibration_20261001.md`](../../report/slm/bench/bench_calibration_20261001.md)

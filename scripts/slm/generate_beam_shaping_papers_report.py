@@ -34,16 +34,16 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "libs"))
 
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")  # must be set BEFORE pyplot (repo-wide rule)
-import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib import rcParams  # noqa: E402
+import matplotlib.pyplot as plt
+from matplotlib import rcParams
 
 rcParams["font.family"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
 rcParams["axes.unicode_minus"] = False
 
-from loguru import logger  # noqa: E402
+from loguru import logger
 
 from ao_shaping.algorithm.signal_processing.square_shaping import (
     ShapingResult,
@@ -53,7 +53,7 @@ from ao_shaping.algorithm.signal_processing.square_shaping import (
     make_square_target as make_target,
     spgd_shape,
 )
-from ao_shaping.drivers.sim.slm_shaping_bench import (  # noqa: E402
+from ao_shaping.drivers.sim.slm_shaping_bench import (
     ShapingBenchConfig,
     compute_bench_metrics,
     forward_intensity,
@@ -173,7 +173,7 @@ def main() -> int:
         df = differentiable_shape(CONFIG, n_iters=200, lr=0.05)
         record("differentiable_shape", df)
         logger.info("diff elapsed: {:.1f}s", time.time() - t0)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # 保留宽泛捕获: 内部调用链 differentiable_shape 的失败类型不可枚举
         logger.warning("differentiable_shape failed: {}", e)
 
     # --- SPGD ---------------------------------------------------------------
@@ -215,13 +215,13 @@ def main() -> int:
     md += ["", "## 说明", ""]
     md += [
         "- **PIB** (power-in-bucket): 目标区域内能量占比，越高越好。",
-        "- **CV** (均匀性, 目标区内强度系数变异): 越低越好。",
+        "- **CV** (均匀度, 目标区内强度系数变异): 越低越好。",
         "- **zero_order**: 中心零级(未衍射)占比；相位型 SLM 会保留零级，故非零。",
         "- **Strehl**: 归一化重叠（余弦相似度），越接近 1 越匹配目标。",
         "- `analytic_amplitude_target` 是纯振幅基线（理想上界）；`unshaped_zero_phase` 是无整形基线。",
         "",
         "> 本报告由 `scripts/slm/generate_beam_shaping_papers_report.py` 生成，仿真基于 "
-        "`ao_shaping.drivers.sim.slm_shaping_bench` 的前向模型和 "
+        "`ao_shaping.drivers.sim.slm_shaping_bench` 的物理预测模型和 "
         "`ao_shaping.drivers.sim.slm_shaping_bench` 的优化方法。",
     ]
     (OUT_DIR / "beam_shaping_papers.md").write_text("\n".join(md), encoding="utf-8")

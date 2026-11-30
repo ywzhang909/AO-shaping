@@ -33,6 +33,7 @@ Two conventions worth stating because they are easy to get wrong:
 from __future__ import annotations
 
 import argparse
+from loguru import logger
 import json
 import math
 import statistics
@@ -43,15 +44,18 @@ import matplotlib
 
 matplotlib.use("Agg")  # before pyplot, per repo convention
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import torch
 
 ROOT = Path(__file__).resolve().parents[2]
+# `ml.*` / `ao_shaping.*` live under src/. ROOT/"scripts" is deliberately
+# NOT added: it would shadow the real `ml` package (src/ml) with the
+# scripts/ml folder, and `ml.hwdataset` & co. would vanish.
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
 
-from scripts._common import markdown_table, savefig  # noqa: E402
+from scripts._common import markdown_table, savefig
 
 # CJK glyphs: without this every Chinese label renders as a tofu box.
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
@@ -60,7 +64,7 @@ plt.rcParams["axes.unicode_minus"] = False
 FIGURES = ROOT / "report" / "zernike_phase2amp" / "figures"
 MODELS = ("physics", "hybrid", "unet")
 LABELS = {
-    "physics": "物理模型 physics",
+    "physics": "物理预测模型 physics",
     "hybrid": "混合 hybrid",
     "unet": "U-Net",
 }
@@ -120,7 +124,7 @@ def fig_training_curves(history_path: Path) -> str:
     ax.grid(alpha=0.3)
 
     fig.suptitle(
-        f"物理模型训练历史（n_max={data['n_max']}, K={data['n_modes']}, "
+        f"物理预测模型训练历史（n_max={data['n_max']}, K={data['n_modes']}, "
         f"{data['seconds']:.1f}s, grad_norm {data['grad_norm_first']:.2e} → {data['grad_norm_last']:.2e}）",
         fontsize=11,
     )
@@ -155,7 +159,7 @@ def fig_physics_grid(sweep: dict) -> str:
         else:
             ax.set_ylim(0.68, 0.79)
         ax.set_ylabel(METRIC_LABEL[metric])
-        ax.set_title(f"物理模型：({metric_label_cn(metric)}) 随 (n_max, lr) 变化")
+        ax.set_title(f"物理预测模型：({metric_label_cn(metric)}) 随 (n_max, lr) 变化")
         ax.legend(fontsize=8)
         ax.grid(alpha=0.3, axis="y")
     fig.suptitle("联合扫描才有意义 —— lr=0.02 单独用无效，配 n_max=20 才是最优点", fontsize=11)
@@ -237,7 +241,7 @@ def fig_per_fold(sweep: dict) -> str:
             values = sweep["final"][name]["summary"][metric]["per_fold"]
             ax.plot(xs, values, "o-", label=LABELS[name], color=COLOURS[name], alpha=0.85)
         ax.set_xticks(xs)
-        ax.set_xlabel("留出折（按源 pickle 分组）")
+        ax.set_xlabel("验证集折（按源 pickle 分组）")
         ax.set_ylabel(METRIC_LABEL[metric])
         ax.set_title(f"每折 {METRIC_LABEL[metric]}（三个模型共用同一批折）")
         ax.legend(fontsize=8)
@@ -334,7 +338,7 @@ def fig_objective_mixture(index_cache: str) -> str | None:
     try:
         index = build_hw_index(index_cache=index_cache).filter(families=["slm_zernike_shaping"])
     except Exception as exc:  # pragma: no cover - corpus may be absent offline
-        print(f"skip objective-mixture figure: {exc}")
+        logger.info(f"skip objective-mixture figure: {exc}")
         return None
     records = list(index.records)
     dataset = HwPhaseImageDataset(index, config=MaterialiserConfig(grid=64), use_cache=True)
@@ -526,7 +530,7 @@ def synthesis_table(synthesis: dict) -> str:
         ])
     rows += [
         ["仓库参照：GS 单次", "—", "0.41", "—", "—", "数值仿真"],
-        ["仓库参照：GS + 自由相位细化", "—", "0.12", "—", "—", "数值仿真"],
+        ["仓库参照：GS + 全频随机相位细化", "—", "0.12", "—", "—", "数值仿真"],
     ]
     return markdown_table(["方案", "参数量", "CV", "EE", "quality", "评判者"], rows)
 
@@ -546,7 +550,7 @@ def fig_parametrization_sweep(sweep: dict, iteration: dict | None) -> dict[str, 
     ax.set_xticks(range(len(rows)))
     ax.set_xticklabels(labels, fontsize=7)
     ax.set_ylabel("CV（越低越好）")
-    ax.set_title("参数化扫描：带限 vs 自由相位")
+    ax.set_title("参数化扫描：带限 vs 全频随机相位")
     ax.invert_yaxis()
     ax.grid(alpha=0.3, axis="y")
 
@@ -605,8 +609,44 @@ def iteration_table(iteration: dict | None) -> str:
             f"{r['synth_cv']:.4f}", f"{r['synth_quality']:.4f}",
         ])
     return markdown_table(
-        ["代理", "DOF", "留出 R²（3 折）", "合成相位 CV", "quality"], rows
+        ["代理", "DOF", "验证集 R²（3 折）", "合成相位 CV", "quality"], rows
     )
+
+
+#: Emitted verbatim: the f-string in build_report() ends at the section-12 code fence, so
+#: without this constant regenerating the report silently deletes 附录 A. It was hand-pasted
+#: into the artifact (TODO 8.9 item 27 caught one row of it, the piston row).
+#: Raw on purpose: the glossary carries escaped pipes in cells and braces inside LaTeX, both
+#: of which an f-string would reinterpret.
+GLOSSARY_APPENDIX = r"""
+---
+
+## 附录 A: 名词解释 (Glossary)
+
+| 缩写/术语 | 完整名称 | 定义 |
+|---|---|---|
+| **NNLS** | Nonnegative Least Squares | 约束最小二乘法，要求解向量 `x ≥ 0`。在本项目用于 `slm_model_in_loop.py:_fit_flat_leakage`，拟合物理上不可为负的模型增益 `g ≥ 0`。实现: `scipy.optimize.nnls`。 |
+| **CV** | Coefficient of Variation | 质量分中的均匀度项: `CV = std(box) / mean(box)`。越小表示光斑越均匀。CV=0 获得最大奖励。 |
+| **EE** | Encircled Energy | 质量分中的能量项: 落在目标 box 内的总能量 / 全帧总能量。衡量目标框内光斑能量覆盖率。 |
+| **R²** | Coefficient of Determination | 决定系数: `R² = 1 - SS_res / SS_tot`。衡量模型解释方差的比例。本文使用 `ml.zernike.metrics` 的实现。 |
+| **SSIM** | Structural Similarity Index | 结构相似性指标。衡量亮度、对比度、结构三个维度的相似度。注意: SSIM 在散斑场上偏弱，详见 §9 局限。 |
+| **PSNR** | Peak Signal-to-Noise Ratio | 峰值信噪比: `PSNR = 10 · log10(MAX² / MSE)`。图像质量指标，单位 dB。 |
+| **NRMSE** | Normalized RMSE | 归一化均方根误差: `RMSE / (max - min)`。 |
+| **DOF** | Degrees of Freedom | 可优化参数的维度。物理预测模型: 135 (Zernike 系数); U-Net: 7,778,465; Freeform: 4,096 (64×64 网格)。 |
+| **FOV** | Field of View | 视场角 / 相机视野范围。各 family 的 `fov_px` 不同: 64 / 248 / 320 / 1944 px。详见 §2 数据管线。 |
+| **Zernike** | Zernike polynomials | 圆形瞳面上的正交多项式基。Noll 1976 约定 (Noll 4 = defocus, Noll 5 = astigmatism x²−y²)。 |
+| **FFT** | Fast Fourier Transform | 快速傅里叶变换。用于 Fraunhofer 远场传播: `fftshift(fft2(ifftshift(field)))`。 |
+| **SPGD** | Stochastic Parallel Gradient Descent | 无感知优化算法。通过比较带正负扰动的两次测量估计梯度，每次迭代需 2 次相机读数。 |
+| **GS** | Gerchberg-Saxton | 迭代相位恢复算法。用于没有 WFS 的闭环校正，仓库实现见 `algorithm/signal_processing/gerchberg_saxton.py`。 |
+| **PIB** | Power-in-Bucket | 桶内功率: 落在目标半径内的光功率总和。整形质量的一个指标。 |
+| **piston** | Zernike Noll 1 (0,0) | 常数相位项。远场强度不受 piston 影响 (`\|FFT(e^{iφ₀}U)\| = \|FFT(U)\|`), 因此从可学习参数中排除。 |
+| **far_field_padding** | -- | FFT 网格相对于瞳面网格的 padding 倍数。标定物理尺度以匹配相机视场。默认 10 (适用于 248 px fov)。详见 §3.1。 |
+| **zfrac** | Zernike energy fraction | 合成相位中落在 Zernike 张成空间的能量占比。衡量相位是否"出流形"。 |
+| **wfs** | Wavefront Sensor | 波前传感器。Thorlabs 模块，详见 `drivers/wfs/`。 |
+| **CCD** | Charge-Coupled Device | 电荷耦合器件，相机传感器。详见 `drivers/ccd/`。 |
+| **SLM** | Spatial Light Modulator | 空间光调制器。Santec 设备，详见 `drivers/slm/`。 |
+| **DM** | Deformable Mirror | 可变反射镜。NLight 设备，详见 `drivers/dm/`。 |
+"""
 
 
 # --------------------------------------------------------------------------- #
@@ -623,10 +663,10 @@ def build_report(
     def star(p: float) -> str:
         return "***" if p < 0.01 else ("*" if p < 0.05 else "ns")
 
-    fig_ref = lambda name: f"figures/{name}" if name else ""  # noqa: E731
+    fig_ref = lambda name: f"figures/{name}" if name else ""
 
     hybrid_verdict = (
-        f"在物理模型的最优 lr 下，hybrid 反而**显著更差**"
+        f"在物理预测模型的最优 lr 下，hybrid 反而**显著更差**"
         f"（R² {paired_ph['r2']['mean_diff']:+.4f}，p = {paired_ph['r2']['p_signflip']:.4f}）；"
         f"而在较温和的 lr=0.01 下它与 physics 统计不可区分。"
         f"零初始化残差只保证**起点**与 physics 相同，并不保证提高 lr 后仍然中性 ——"
@@ -680,7 +720,7 @@ def build_report(
 
 ## 1. 模型是什么
 
-`src/ml/zernike/models.py` 实现了一个可微的瞳孔 → 远场前向模型，唯一可训练参数是一个
+`src/ml/zernike/models.py` 实现了一个可微的瞳面 → 远场物理预测模型，唯一可训练参数是一个
 **全局** Zernike 向量 `Z`：
 
 ```
@@ -712,7 +752,7 @@ loss   = MSE(observable(focal), ccd)
 ## 3. 三个靠测量发现的陷阱
 
 **3.1 尺度不匹配（最关键）。** `_anchored_window` 取的是以 0 阶为中心的 `grid×grid`
-窗口，**不缩放**。若 `far_field_padding=1`，FFT 展的是瞳孔完整衍射场，与目标的角尺度差约
+窗口，**不缩放**。若 `far_field_padding=1`，FFT 展的是瞳面完整衍射场，与目标的角尺度差约
 4 倍，逐像素不可比：
 
 | `far_field_padding`（中心裁剪） | `Z=0` 时 val R² |
@@ -883,7 +923,7 @@ Cohen's `d_z`、以及跨模型×指标族的 Holm–Bonferroni 校正。
 
 1. **U-Net 显著更好**：R² {paired_pu['r2']['mean_diff']:+.4f}（p = {paired_pu['r2']['p_signflip']:.4f}），
    SSIM {paired_pu['ssim']['mean_diff']:+.4f}（p = {paired_pu['ssim']['p_signflip']:.4f}）。
-   注意这是在**物理模型调优之后**的对比。
+   注意这是在**物理预测模型调优之后**的对比。
 2. **hybrid 不会更好**：{hybrid_verdict}
    ⇒ **不提升为训练入口的模型选项**，只作为已记录的反面结果保留。
 
@@ -891,13 +931,13 @@ Cohen's `d_z`、以及跨模型×指标族的 Holm–Bonferroni 校正。
 
 ![按目标分解]({fig_ref(figures.get("per_objective"))})
 
-物理模型在 `roi_pib` 这个孤立目标上反而最好（该目标分布最"窄"，方差最低），
+物理预测模型在 `roi_pib` 这个孤立目标上反而最好（该目标分布最"窄"，方差最低），
 在 `rms_pib` / `rmse_out` 上最难 —— 这也解释了为什么池化 R² 对目标配比如此敏感。
 
 ### 两者用途不可互换
 
 U-Net 出的是**图像**，反解成可下发的 SLM 相位是另一个反问题。就"要下发什么相位"这个
-用途而言，230 参数的物理模型是唯一能**闭式给出可实现相位**的（`Σ Z_k B_k`，
+用途而言，230 参数的物理预测模型是唯一能**闭式给出可实现相位**的（`Σ Z_k B_k`，
 230 个可解释弧度），参数少 34000×、墙钟少 40%。U-Net 的 {s_unet['r2']['mean']:+.4f}
 买的是更高的拟合度，不是可下发性。
 
@@ -1017,11 +1057,11 @@ CV 0.168 进一步到 {s_cv:.4f}，EE 也从 0.887 升到 {s_ee:.4f}。
 | 独立训练的 U-Net 代理 | {s_x_flat_cv} | **{s_x_cv}** |
 
 U-Net 也看到光斑变均匀（{s_x_flat_cv} → {s_x_cv}），所以这个相位**不是纯粹的
-物理模型伪影**；但两个代理相差 {s_gap:.1f} 倍（图中第三、四幅可以直接看出：一个说
+物理预测模型伪影**；但两个代理相差 {s_gap:.1f} 倍（图中第三、四幅可以直接看出：一个说
 "完美方斑"，另一个说"一个中心亮斑"）。
 
 **关键在于这个分歧有多少来自外推。** 语料相位是 `n_max` 限定的 Zernike 相位，
-天然带限；自由相位不是。定量测一下：
+天然带限；全频随机相位不是。定量测一下：
 
 | | Zernike 张成空间内的能量占比 | 0.25×Nyquist 以上的能量占比 |
 |---|---|---|
@@ -1052,19 +1092,19 @@ U-Net 也看到光斑变均匀（{s_x_flat_cv} → {s_x_cv}），所以这个相
    带限让它差 **{s_ratio:.1f} 倍**，且恰好落在仓库 GS 基线 0.41 上 —— 这就定量证实了
    仓库那条反模式："低阶 Zernike 造不出方斑远场"。
 2. **`n_max` 非单调**：4→8→15 依次改善（0.76→0.57→0.39），到 20/30 反而变差
-   （0.43/0.48）。更高的模式让优化器去追局部纹理，牺牲了框内均匀性。
+   （0.43/0.48）。更高的模式让优化器去追局部纹理，牺牲了框内均匀度。
 3. **`n_max>15` 也出流形**：zfrac 从 1.000 掉到 0.639/0.362。代理是在 `n_max=15`
    上训练并验证的，所以"带限"的分界不是数学上的，是**验证过的**分界。
 
 **4. 迭代优化这个模型 —— 试了，但它不是瓶颈。** 用一个代理"动物园"（DOF 14→135、
-epoch 25→100，横跨欠拟合到过训练）迭代，每个都在**留出 pickle** 上评 R²，
+epoch 25→100，横跨欠拟合到过训练）迭代，每个都在**验证集 pickle** 上评 R²，
 再各自在可信流形内合成相位：
 
 {iteration_table(iteration)}
 
-**结论一：更好的模型并不给出更好的相位。** 留出 R² 从 +0.849 升到 +0.872，
+**结论一：更好的模型并不给出更好的相位。** 验证集 R² 从 +0.849 升到 +0.872，
 合成相位 CV 却在 0.39–0.44 之间（跨度仅 **{s_cv_spread:.3f}**），
-`corr(留出 R², 合成 CV) = {s_corr:+.3f}`（n=5，**p = {s_corr_p:.3f}，不显著**）。
+`corr(验证集 R², 合成 CV) = {s_corr:+.3f}`（n=5，**p = {s_corr_p:.3f}，不显著**）。
 
 **结论二：每个代理都认为自己的相位最好。** 交叉评判矩阵里，**对角线在每一行都是最小值**
 （自评 0.399/0.418/0.387/0.410/0.443，逐行等于该行的最优裁判）。这是把
@@ -1077,11 +1117,11 @@ self-confirmation bias 直接量化出来了。
 ![参数化与迭代]({fig_ref(figures.get("parametrization"))})
 
 所以"把模型迭代得更好"**不是**做出更好方斑相位的杠杆。杠杆是一个**可信的、散斑敏感的**
-前向模型，而那需要硬件 —— 学习到的回归器按定义就把散斑抹平了。第 2 节那个 {s_gap:.1f} 倍
+物理预测模型，而那需要硬件 —— 学习到的回归器按定义就把散斑抹平了。第 2 节那个 {s_gap:.1f} 倍
 的分歧、以及这里 {s_noise_ratio:.0f} 倍的模型间噪声，都指向同一件事。
 
-> **这条结论只到"代理空间"为止。** 物理模型在留出 pickle 上 R² ≈ 0.88，
-> 一个把代理优化到 CV 0.17 的相位，并不因此在真实台架上也是 CV 0.17。
+> **这条结论只到"代理空间"为止。** 物理预测模型在验证集 pickle 上 R² ≈ 0.88，
+> 一个把代理优化到 CV 0.17 的相位，并不因此在实验系统上也是 CV 0.17。
 > **必须在硬件上验证**；上面的 U-Net 交叉检验是硬件不可用时能做的最强旁证，
 > 而它的结论是"有改善但远不如代理声称的"。
 
@@ -1091,7 +1131,7 @@ self-confirmation bias 直接量化出来了。
 
 | 版本 | 结论 | 为什么错 |
 |---|---|---|
-| v1 | "U-Net R² 高 +0.022；SSIM 是真实且区间不重叠的差距" | 方向对、证据错：单 seed，且 U-Net 只给 25 epoch 而物理模型第 13 epoch 就收敛 |
+| v1 | "U-Net R² 高 +0.022；SSIM 是真实且区间不重叠的差距" | 方向对、证据错：单 seed，且 U-Net 只给 25 epoch 而物理预测模型第 13 epoch 就收敛 |
 | v2 | "两者打平，无任何指标能区分" | **过度纠正**：把折间方差当成了模型差异 |
 | v3 | "U-Net 显著更好；hybrid 不会更好，且在调优 lr 下更差" | 分组 CV + 配对精确检验，4 折与 10 折均成立 |
 | d1 | "目标均值图互相预测 R² = −0.670，比常数还差" | **算错**：分母量纲不一致。重算后全表为正（最低 +0.54） |
@@ -1167,7 +1207,7 @@ def main() -> int:
     if (synthesis_dir / "summary.json").exists():
         synthesis = json.loads((synthesis_dir / "summary.json").read_text(encoding="utf-8"))
     else:
-        print(f"note: no inversion results at {synthesis_dir}; section 10 will be omitted")
+        logger.info(f"note: no inversion results at {synthesis_dir}; section 10 will be omitted")
     out_dir = ROOT / args.out_dir
     FIGURES.mkdir(parents=True, exist_ok=True)
 
@@ -1205,7 +1245,7 @@ def main() -> int:
                     t_stat = rho * math.sqrt((n - 2) / (1.0 - rho * rho))
                     p_value = float(stats.t.sf(abs(t_stat), df=n - 2)) * 2.0
                     synthesis["iteration_corr"] = {"r": rho, "p": p_value}
-        print(f"rendered {sum(1 for v in figures.values() if v)} figures -> {FIGURES}")
+        logger.info(f"rendered {sum(1 for v in figures.values() if v)} figures -> {FIGURES}")
 
     text = build_report(sweep, history, figures, synthesis)
     if synthesis is None:
@@ -1216,8 +1256,8 @@ def main() -> int:
             text = text[:start] + text[end:]
             text = text.replace("## 11. 本报告中被推翻的结论", "## 10. 本报告中被推翻的结论")
             text = text.replace("## 12. 复现", "## 11. 复现")
-    (out_dir / "report.md").write_text(text, encoding="utf-8")
-    print(f"wrote {out_dir / 'report.md'}")
+    (out_dir / "report.md").write_text(text + GLOSSARY_APPENDIX, encoding="utf-8")
+    logger.info(f"wrote {out_dir / 'report.md'}")
     return 0
 
 
