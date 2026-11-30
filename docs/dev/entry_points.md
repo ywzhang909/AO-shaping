@@ -55,7 +55,7 @@ main (click.group)                                  # 21 个命令，逐个由 c
 
 需直接运行 `python -m ao_shaping.runners.<name>` 或 standalone 脚本：
 
-- `runners/slm/offset_runner.py` (计划迁移至 `tools/slm/`)。
+- `runners/slm/offset_runner.py`。
 - ⚠️ `hadamard_matrix_runner` 曾列于此并标注「正在注册」—— 2026-10-25 实测**已注册**（cli.add_command(hadamard_matrix_run, name="hadamard-matrix")，已进入 `EXPECTED_COMMANDS` 与 help golden），故移出本行。
 - ⚠️ `slm_shaping_runner` 曾列于此 (2026-10-05 前未注册), 现以 `slm-pib` **命令组**注册（其 `square` 子命令即方形整形）。
 

@@ -90,8 +90,6 @@ core = binary_erosion(box, iterations=2) # 内缩 2 px，避开边缘软过渡
 - ❌ **撤回的错误方案**：`masks.build_box_core_masks()`
   (`src/ao_shaping/utils/image/target/masks.py:143`) 只能构造**方框**，
   三角/圆/星无法表达，不能作为多形状统一入口。
-- ⏳ 待办（非本轮）：给 `multishape_objective` 的 `target > .5` + 2 次腐蚀
-  加一条等式测试，钉住与任何未来重构的一致性。
 
 ---
 
