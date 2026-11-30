@@ -2,8 +2,10 @@
 
 **数据批次**：`offaxis_20261128_capture_P32`（离轴载频 P=32，曝光 0.04 ms，14 帧 + 同曝光暗库，2026-11-28 06:59–07:00 UTC）
 **数值真源**：`data/debug/efficiency_match/offaxis_20261128_analysis_P32/analysis_offaxis.json`
-**出图脚本**：`artifacts/make_movable_light_figure.py`、`artifacts/make_offaxis_evidence_figure.py`、
-`artifacts/make_moved_light_annotated_figure.py`（各自聚合重算与登记值逐项相等才出图，容差 1e-6）
+**出图 / 数据入口**：图 1、图 2 由 `artifacts/make_movable_light_figure.py`、`artifacts/make_offaxis_evidence_figure.py` 生成；
+图 3 及其结构化数据由库内子命令 `python -m ao_shaping.tools.slm.calibration.diffraction_efficiency movable-light`
+（`src/ao_shaping/tools/slm/calibration/diffraction_efficiency/{capture,movable_light,movable_light_figures}.py`）生成。
+三者都要求聚合重算与登记值逐项相等才出图（相对容差 1e-6）
 **本文所有数值都是同一批帧、同一暗帧、采集前冻结的窗口算出来的，没有跨批次代入。**
 
 ---
@@ -158,9 +160,11 @@
 - **要回答本题的原问**，需要：① 用与目标位移 `Δrc = −236.37 px` 匹配的闪耀周期重采一批
   （按 59.1 px ↔ 128 px 的比例，周期约 32 px）；② 保证 +1 级窗与零级盘几何分离
   （分离 ≥ r0 + r1 + 余量）。在此之前，本题的实测答案只能写成 §0 的口径边界形式。
-- 该图由 `artifacts/make_moved_light_annotated_figure.py` 生成：**8 项**聚合重算与
-  `analysis_offaxis.json` 逐项相等（相对容差 1e-6），任一不符即退出码 1 且不出图；
-  交叠诊断逐帧数值写入 `figures/fig_moved_light_annotated_20261128.diagnostics.json`（只读 raw 帧，不改登记文件）。
+- 该图与本文的结构化数据由库子命令 `movable-light` 生成（`capture.py` 读冻结采集 → `movable_light.py` 做光度学与对账 →
+  `movable_light_figures.py` 出图）：**8 项**聚合重算与 `analysis_offaxis.json` 逐项相等（相对容差 1e-6），
+  并另算 `window_overlap` 交叠诊断；任一不符即退出码 1 且不出图（JSON 仍落盘，供诊断）。
+  交叠诊断的历史逐帧数值保留在只读产物 `figures/fig_moved_light_annotated_20261128.diagnostics.json`
+  （由已删除的一次性脚本写入）；新命令的 `movable_light.json` 含同口径 `window_overlap` 与逐帧 `frames[]` 块。
 
 ---
 
@@ -178,25 +182,39 @@
 ## 8. 复算与证据链
 
 ```bash
+# 图 1 / 图 2（一次性脚本，仍保留）
 .venv/Scripts/python.exe docs/beam_shaping/energy_utilization_20261126/artifacts/make_movable_light_figure.py
 .venv/Scripts/python.exe docs/beam_shaping/energy_utilization_20261126/artifacts/make_offaxis_evidence_figure.py
+
+# 图 3 + 结构化数据（库内子命令，取代已删除的 artifacts/make_moved_light_annotated_figure.py）
+.venv/Scripts/python.exe -m ao_shaping.tools.slm.calibration.diffraction_efficiency movable-light \
+  --capture data/debug/efficiency_match/offaxis_20261128_capture_P32 \
+  --analysis data/debug/efficiency_match/offaxis_20261128_analysis_P32/analysis_offaxis.json \
+  --out-dir tmp/movable_light \
+  --figure-out tmp/movable_light/fig_moved_light_annotated.png
 ```
 
-- 两条命令的退出码均为 0；断言数分别为 **8 项**（图 1：F0/G0/S0/S 均值 + F0 轮1/轮2 + G1 轮1/轮2）与
-  **28 项**（图 2：前述 8 项 + 平相位 6 帧的 `F0`/`S0` + 整形 4 帧的 `G0`/`S`），全部 `ok`（相对容差 1e-6）；
+- 三条命令的退出码均为 0；断言数分别为 **8 项**（图 1：F0/G0/S0/S 均值 + F0 轮1/轮2 + G1 轮1/轮2）、
+  **28 项**（图 2：前述 8 项 + 平相位 6 帧的 `F0`/`S0` + 整形 4 帧的 `G0`/`S`）与
+  **8 项**（图 3，同一组聚合，另附 `window_overlap` 交叠诊断），全部 `ok`（相对容差 1e-6）；
   任一不符即退出码 1 且不出图。
-- 所有积分直接调用冻结的 v1 光度学实现 `scripts/slm/efficiency_match_analyze_20261123.py`：`disk_mask` / `square_mask` / `integrate` / `refine_centroid` / `global_peak` / `find_order_peaks`，窗形、半径、方框边长、暗减方式与正式分析完全一致。
+- 光度学口径与冻结的 v1 实现 `scripts/slm/efficiency_match_analyze_20261123.py` 一致：`disk_mask` / `square_mask` /
+  `integrate` / `refine_centroid` / `global_peak` / `find_order_peaks` 逐字移植进
+  `src/ao_shaping/tools/slm/calibration/diffraction_efficiency/movable_light.py`，窗形、半径、方框边长、暗减方式与正式分析完全相同；
+  库内不 import 该脚本，二者等价由 8 项对账证明。
 - 输入：`data/debug/efficiency_match/offaxis_20261128_capture_P32/`（raw 帧 + `dark_library_0.04ms.npy` + journal + config）；登记值：`.../offaxis_20261128_analysis_P32/analysis_offaxis.json`；判定与门禁：冻结 v2 分析器 `scripts/slm/efficiency_match_offaxis_analyze_20261127.py`。
 - 输出：`figures/fig_movable_light_20261128.png`（2015×1368）、`figures/fig_offaxis_20261128_farfield.png`（2253×1426）、
   `figures/fig_moved_light_annotated_20261128.png`（2507×1528，8 项断言全 ok，退出码 0）＋
-  `figures/fig_moved_light_annotated_20261128.diagnostics.json`（窗口交叠逐帧诊断）。
+  `figures/fig_moved_light_annotated_20261128.diagnostics.json`（窗口交叠逐帧诊断，历史只读）。
+  `movable-light` 子命令默认写 `<out-dir>/movable_light.json`（schema `movable-light-report/v1`）与
+  `<out-dir>/fig_moved_light_annotated.png`。
 
 ---
 
 ## 9. 本轮改动的两栏说明
 
-- **对算法的改进**：无。本轮不修改任何计算路径，只把"可搬光"的口径固化为可重跑脚本：`R/M0`、`ΔS/M0`、`(R−ΔS)/M0`、`ΔS/R` 全部由冻结分析器逐帧重算得出，不再依赖手算或历史中间值。
-- **对实验流程的改进**：把"能不能搬"从定性描述变成**同批可复算的判据**：可搬光取同批闪耀帧实测 M0（不是理论值），并附窗口半径敏感性（60/80/100 px）作为边界披露；任何复核不通过（8 项任一不符）即不出图，避免图与登记值脱钩。
+- **对算法的改进**：无。本轮不修改任何计算路径，只把"可搬光"的口径固化下来：`R/M0`、`ΔS/M0`、`(R−ΔS)/M0`、`ΔS/R` 全部由冻结分析器逐帧重算得出，不再依赖手算或历史中间值；2026-11-30 把采集读取、光度学与出图归拢进库（`capture.py` / `movable_light.py` / `movable_light_figures.py`，子命令 `movable-light`），返回结构化 `MovableLightReport` 并保留 8 项对账门禁。
+- **对实验流程的改进**：把"能不能搬"从定性描述变成**同批可复算的判据**：可搬光取同批闪耀帧实测 M0（不是理论值），并附窗口半径敏感性（60/80/100 px）作为边界披露；任何复核不通过（8 项任一不符）即不出图，避免图与登记值脱钩。库内实现不再复制粘贴脚本，同一口径只有一份代码。
 
 **可执行的下一步**
 

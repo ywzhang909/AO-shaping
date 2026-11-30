@@ -1,6 +1,6 @@
 """``python -m ao_shaping.tools.slm.calibration.diffraction_efficiency`` 入口。
 
-四个子命令:
+五个子命令:
 
 ``simulate``
     用数字孪生跑完整条链路 (图案 → 远场 → 阶次识别 → 效率 → 拟合),
@@ -15,6 +15,9 @@
     相对指标。
 ``analyze``
     对已保存的扫描 CSV 重新拟合 (离线, 不碰硬件)。
+``movable-light``
+    可搬光实测 (``efficiency_match`` 离轴批) 复算: 读采集目录与登记分析
+    JSON, 与 8 项登记值逐项对账, 写结构化报告与图 3 (离线, 不碰硬件)。
 """
 
 from __future__ import annotations
@@ -592,6 +595,107 @@ def analyze(params: AnalyzeParams) -> None:
         logger.info("诊断: {}", note)
 
 
+# ---------------------------------------------------------------------------
+# movable-light
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class MovableLightParams:
+    """可搬光（``efficiency_match`` 离轴批）复算参数。"""
+
+    capture: Annotated[
+        Path, option("--capture", type=click.Path(file_okay=False, path_type=Path))
+    ] = Path("data/debug/efficiency_match/offaxis_20261128_capture_P32")
+    analysis: Annotated[
+        Path, option("--analysis", type=click.Path(dir_okay=False, path_type=Path))
+    ] = Path(
+        "data/debug/efficiency_match/offaxis_20261128_analysis_P32/analysis_offaxis.json"
+    )
+    out_dir: Annotated[
+        Path, option("--out-dir", "-o", type=click.Path(file_okay=False, path_type=Path))
+    ] = Path("data/diffraction_efficiency/movable_light")
+    figure_out: Annotated[
+        Path | None, option("--figure-out", type=click.Path(dir_okay=False, path_type=Path))
+    ] = None
+    no_figure: Annotated[bool, option("--no-figure", is_flag=True)] = False
+
+
+@click.command()
+@with_params(MovableLightParams, kw_name="params")
+def movable_light(params: MovableLightParams) -> None:
+    """可搬光实测复算：读采集目录 + 登记分析 JSON，写结构化报告与图 3。
+
+    8 项聚合量（F0 / G0 / S0 / S / 每轮 F0 / 每轮 G1）逐项与
+    ``analysis_offaxis.json`` 的登记值比对（相对容差 1e-6）；任一项不符即打印差异并以退出码 1
+    结束，**不写图**（JSON 仍写，便于诊断）。
+    """
+    from ao_shaping.tools.slm.calibration.diffraction_efficiency.movable_light import (
+        MovableLightError,
+        analyze_movable_light,
+        write_report_json,
+    )
+
+    try:
+        report = analyze_movable_light(Path(params.capture), Path(params.analysis))
+    except MovableLightError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    out_dir = Path(params.out_dir)
+    json_path = write_report_json(report, out_dir / "movable_light.json")
+
+    print(f"逐项复核（与 {Path(params.analysis).name} 登记值比对，相对容差 1e-6）")
+    for check in report.checks:
+        print(
+            f"  {'ok  ' if check.ok else 'FAIL'} {check.name:<14} "
+            f"重算={check.recomputed:>14.4f} 登记={check.registered:>14.4f}"
+        )
+    failures = sum(1 for check in report.checks if not check.ok)
+    if failures:
+        print(f"\n{failures} 项不符：不出图，退出码 1（诊断用 JSON: {json_path}）")
+        raise SystemExit(1)
+    print(f"  {len(report.checks)} 项全部 ok\n")
+
+    print("聚合量（图上标签写的就是这些）")
+    print(
+        f"  F0={report.f0:,.2f}  G0={report.g0:,.2f}  R={report.moved:,.2f}  "
+        f"R/F0={report.r_over_f0:.4f}"
+    )
+    print(
+        f"  S0={report.s0:,.2f}  S={report.s:,.2f}  dS={report.delta_s:,.2f}  "
+        f"dS/F0={report.ds_over_f0:.4f}"
+    )
+    print(
+        f"  M0={report.m0:,.2f}  M0/F0={report.m0_over_f0:.4f}  "
+        f"R/M0={report.r_over_m0:.4f}  dS/M0={report.ds_over_m0:.4f}"
+    )
+    overlap = report.overlap
+    print(
+        f"  窗口交叠：圆心距 {overlap.sep_px_min:.2f}–{overlap.sep_px_max:.2f} px"
+        f"（< r0+r1={overlap.r0_plus_r1_px:.0f} px）；干净 +1 窗上限 "
+        f"{overlap.m0_clean_upper_bound:,.2f}（{overlap.m0_clean_over_f0:.2%} × F0）；"
+        f"R/干净上限={overlap.r_over_m0_clean:.2%}"
+        f"{'（>100% ⇒ 该闪耀不是可搬光上界）' if not overlap.movable_light_upper_bound_valid else ''}"
+    )
+    print(f"写出 {json_path}")
+
+    if params.no_figure:
+        return
+    from ao_shaping.tools.slm.calibration.diffraction_efficiency.movable_light_figures import (
+        render_annotated_figure,
+    )
+
+    figure_path = (
+        Path(params.figure_out)
+        if params.figure_out is not None
+        else out_dir / "fig_moved_light_annotated.png"
+    )
+    rendered = render_annotated_figure(
+        report, figure_path, report_json_name=json_path.name
+    )
+    print(f"写出 {rendered}")
+
+
 def _read_points(csv_path: Path) -> list[SweepPoint]:
     """从测量 CSV 读回扫描点 (缺失值 → None)。"""
     points: list[SweepPoint] = []
@@ -646,6 +750,7 @@ main.add_command(simulate)
 main.add_command(measure)
 main.add_command(probe)
 main.add_command(analyze)
+main.add_command(movable_light)
 
 
 if __name__ == "__main__":

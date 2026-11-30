@@ -18,6 +18,9 @@
     硬件后端 (Santec SLM + Daheng CCD) 与产物写出 (CSV / JSON / PNG)。
 ``probe``
     轻量探针 (单个灰度深度, 无需几何标定 .npz / 焦面门禁; 结果粗略/未定标)。
+``capture`` / ``movable_light`` / ``movable_light_figures``
+    可搬光实测 (``efficiency_match`` 离轴批): 采集目录读取、光度学复算与
+    登记值逐项对账、标注图 3 渲染 (全部离线, 不碰设备)。
 
 命令行::
 
@@ -76,6 +79,13 @@ __all__ = [
     # probe —— 轻量探针 (无需几何标定 .npz)
     "ProbeConfig",
     "probe_diffraction_efficiency",
+    # capture / movable_light —— 可搬光实测 (efficiency_match 离轴批)
+    "Capture",
+    "MovableLightReport",
+    "WindowOverlap",
+    "analyze_movable_light",
+    "read_capture",
+    "render_annotated_figure",
     # artifacts —— 产物写出
     "plot_efficiency",
     "write_measurements_csv",
@@ -116,6 +126,12 @@ _LAZY.update(
         "run_measurement": ("measure", "run_measurement"),
         "ProbeConfig": ("probe", "ProbeConfig"),
         "probe_diffraction_efficiency": ("probe", "probe_diffraction_efficiency"),
+        "Capture": ("capture", "Capture"),
+        "read_capture": ("capture", "read_capture"),
+        "MovableLightReport": ("movable_light", "MovableLightReport"),
+        "WindowOverlap": ("movable_light", "WindowOverlap"),
+        "analyze_movable_light": ("movable_light", "analyze_movable_light"),
+        "render_annotated_figure": ("movable_light_figures", "render_annotated_figure"),
         "plot_efficiency": ("artifacts", "plot_efficiency"),
         "write_measurements_csv": ("artifacts", "write_measurements_csv"),
         "write_summary_json": ("artifacts", "write_summary_json"),
