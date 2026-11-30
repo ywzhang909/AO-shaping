@@ -248,7 +248,11 @@ class SessionHardwareBench(HardwareBench):   # 复用页 3 硬件实现，不改
    该门只挡真平场，形状好坏由 corr/rel_l2 判。
 4. **候选确定性重复（已落地）**：`refine_phase` 入参逐轮全同 + 被拒后回滚同一 `best`，
    冻结 forward 下每轮产出同一候选（实测 7 次下发逐字节相同）。已加 `candidate_digest`
-   去重与被拒候选记录。
+   去重与被拒候选记录。**2026-11-30 补**：回滚后重新生成的相位并不逐字节相同（实测
+   `max|Δ| ≤ 1.2e-3 rad`、sha256 不同、Pearson 1.0000），逐字节判等漏掉了 6 轮；
+   去重改为「容差判等」——`ClosedLoopConfig.duplicate_candidate_tolerance_rad`（默认
+   `0.01` rad，逐像素 `max|Δ|`）+ `rejected_candidate_phases` 保存被拒相位副本，
+   `matching_rejected_candidate()` 判等；`tolerance_rad=0` 退化为旧逐字节行为。
 5. **目标尺寸 vs PSF（口径已修正）**：零相位 PSF 必须用 **1 px 步长、以检查点
    `origin_xy` 为中心**的专用探针网格量。正确读数：`FWHM_x = 15.53 px`、`FWHM_y = 9.86 px`
    （`probe_registered_ceiling.py`）；在首轮 2 px 步长、span 4 的 5×5 网格上
@@ -269,3 +273,15 @@ class SessionHardwareBench(HardwareBench):   # 复用页 3 硬件实现，不改
    `phase_rms_cap` 在 1.2 / 2.0 / None 下逐位相同（不生效）；迭代 60 与 150 差异很小
    （rms 0.52–0.71）。故 `AcceptancePolicy.max_step_rad` 默认 0.35 → 2.0，
    `phase_rms_cap` 保持 1.2、`step_iterations` 保持 60。
+9. **下发几何（2026-11-30 订正，取代「命令相位响应过强约 4×」的旧解释）**：驱动把
+   640×640 命令相位以 **1:1 居中补零**进 1200×1920 面板（`WavefrontCorrection.resize_to_panel`
+   不插值），而冻结前向一直按「控制网格铺满面板（3 px/样本）」解释——真实相位只落在面板
+   中央 640 px，模型却按 1920 px 展开，等价于把相位频率整体压缩 3×。按真实交付几何重建后
+   `phase_gain = 1.0` 即可复现实测：`session_20261130` 生产 2 px/13×13 网格上 9 帧
+   mean corr `0.9662`（零相位 `0.9651`），而同一检查点按历史 `control_grid` 解释是
+   `-0.32`（跨会话同样 0.84 / 0.93）。故新增检查点参数 `command_panel_layout`
+   （`control_grid` 默认、逐位保持历史；`center_padded` 复现真实下发）与派生检查点
+   `promoted_0016_delivery20261130`（`registration_scale=1.37`、`shift=(9.35,−1.81)`、
+   `phase_gain=1.0`）。`phase_gain` / `registration_scale` 保留为可选旋钮，默认 1.0
+   使历史基线逐位不变；`gain`/`scale`/`sigma` 三者强退化，读数只能表述为
+   「等效标定、非唯一分解」。

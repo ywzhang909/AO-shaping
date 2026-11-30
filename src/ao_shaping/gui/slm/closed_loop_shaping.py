@@ -35,6 +35,12 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from ao_shaping.gui.slm.exposure_preflight import (
+    AutoExposurePolicy,
+    ExposureProbe,
+    auto_expose,
+)
+
 __all__ = [
     "AdaptationPolicy",
     "AdaptationResult",
@@ -595,6 +601,36 @@ def candidate_digest(phase: np.ndarray) -> str:
     里 7 轮逐字节相同）。``float32`` + ``tobytes`` 是下发的实际字节，不是近似。
     """
     return hashlib.sha256(np.asarray(phase, dtype=np.float32).tobytes()).hexdigest()[:16]
+
+
+def matching_rejected_candidate(
+    phase: Any,
+    hashes: Mapping[str, int],
+    phases: Mapping[str, Any],
+    tolerance_rad: float,
+) -> tuple[str, int, float] | None:
+    """在已拒候选里找逐像素 ``max|Δ| ≤ tolerance_rad`` 的那个。
+
+    为什么不能只比 ``candidate_digest``：回滚到同一 ``best`` 后重新生成的相位
+    并不是逐字节相同。2026-11-30 实测第 3–8 轮候选与首轮被拒候选 ``max|Δ|``
+    ``≤ 1.2e-3`` rad（``sha256`` 不同、Pearson corr ``1.0000``），旧指纹因此把
+    6 轮近似重复当成了新候选。量化哈希也不能用：逐像素舍入到 ``tolerance`` 的
+    格点后，409600 个元素里必然有元素跨格边界，同一候选会算出不同哈希。
+
+    返回 ``(digest, 首次被拒轮号, max|Δ|)``；无可匹配者返回 ``None``。
+    """
+    if tolerance_rad <= 0.0:
+        return None
+    candidate = np.asarray(phase, dtype=np.float32)
+    best: tuple[str, int, float] | None = None
+    for digest, stored in phases.items():
+        round_index = hashes.get(digest)
+        if round_index is None:
+            continue
+        delta = float(np.max(np.abs(candidate - np.asarray(stored, dtype=np.float32))))
+        if delta <= tolerance_rad and (best is None or delta < best[2]):
+            best = (digest, int(round_index), delta)
+    return best
 
 
 def _pearson(p: Any, t: Any, torch: Any) -> Any:
@@ -1303,6 +1339,13 @@ class ClosedLoopConfig:
     phase_rms_cap: float | None = 1.2
     adapt: bool = True
     exposure_ms: float | None = None
+    #: 开场自动曝光：在起点相位下收放曝光，把峰值压进门禁可用区间再开始闭环。
+    #: 默认关闭以保持旧行为逐位不变；上机脚本应显式打开（2026-11-30 的
+    #: ``--exposure-ms 0.2`` 让基准帧直接饱和、10 轮一轮未跑）。
+    auto_expose: bool = False
+    auto_expose_target_fraction: float = 0.6
+    auto_expose_max_steps: int = 6
+    auto_expose_band: float = 0.2
     validation_every: int = 3
     #: 门禁通过但被拒绝的候选轮也登记为适配样本（默认关闭，旧行为逐位不变）。
     #: 被拒只说明"没比当前相位更好"，并不否定这一帧是 (候选相位, 实测帧) 的
@@ -1317,6 +1360,14 @@ class ClosedLoopConfig:
     #: ``phase_sha256 -> 首次被拒的轮号``。会话层传同一个 dict 给每个路径点的
     #: runner，就能跨路径点去重。
     rejected_candidate_hashes: dict[str, int] = field(default_factory=dict)
+    #: 候选去重的幅值容差（弧度，逐像素最大允许差）。0 表示只认逐字节相同。
+    #: 冻结 forward 回滚同一 ``best`` 后重新生成的相位只差数值噪声
+    #: （2026-11-30 实测 max|Δ| ≤ 1.2e-3 rad，真不同候选 ≥ 1.2 rad），
+    #: 逐字节指纹漏掉了这些近似重复。
+    duplicate_candidate_tolerance_rad: float = 0.01
+    #: ``phase_sha256 -> 首次被拒的相位数组``，供容差判等；与
+    #: ``rejected_candidate_hashes`` 同生命周期、同样跨路径点共享。
+    rejected_candidate_phases: dict[str, np.ndarray] = field(default_factory=dict)
     thresholds: GateThresholds = GateThresholds()
 
     def __post_init__(self) -> None:
@@ -1337,10 +1388,19 @@ class ClosedLoopConfig:
         if self.exposure_ms is not None:
             if not np.isfinite(self.exposure_ms) or self.exposure_ms <= 0:
                 raise ValueError("exposure_ms must be finite and positive")
+        if not 0.0 < float(self.auto_expose_target_fraction) < 1.0:
+            raise ValueError("auto_expose_target_fraction must be in (0, 1)")
+        if int(self.auto_expose_max_steps) < 1:
+            raise ValueError("auto_expose_max_steps must be >= 1")
+        if not 0.0 <= float(self.auto_expose_band) < 1.0:
+            raise ValueError("auto_expose_band must be in [0, 1)")
         if self.validation_every < 0:
             raise ValueError("validation_every must be >= 0")
         if int(self.max_consecutive_duplicate_candidates) < 1:
             raise ValueError("max_consecutive_duplicate_candidates must be >= 1")
+        tolerance = float(self.duplicate_candidate_tolerance_rad)
+        if not np.isfinite(tolerance) or tolerance < 0:
+            raise ValueError("duplicate_candidate_tolerance_rad must be finite and >= 0")
 
 
 class ClosedLoopRunner:
@@ -1375,6 +1435,12 @@ class ClosedLoopRunner:
         self._pause = threading.Event()
         self._pause.set()
         self._stop = threading.Event()
+        #: **生效曝光**：曝光前处理会把工作点从 ``config.exposure_ms`` 挪走，
+        #: 此后门禁的 ``expected_exposure_ms`` 与 ``forward_bias`` 都必须用这个
+        #: 值，否则改完曝光每帧都会被判 ``exposure_mismatch``。
+        requested = config.exposure_ms
+        self._exposure_ms = float(requested) if requested is not None else float("nan")
+        self._exposure_probe: ExposureProbe | None = None
 
     # -- 外部控制（GUI 线程） ---------------------------------------------- #
 
@@ -1441,6 +1507,47 @@ class ClosedLoopRunner:
             opened = True
             info = self.bench.describe()
             self._emit(LoopEvent("bench", info))
+            actual = getattr(self.bench, "exposure_ms", None)
+            if actual is not None:
+                try:
+                    value = float(actual)
+                except (TypeError, ValueError):
+                    value = float("nan")
+                if np.isfinite(value) and value > 0:
+                    self._exposure_ms = value
+
+            if config.auto_expose:
+                setter = getattr(self.bench, "set_exposure", None)
+                if setter is None:
+                    return self._finish(
+                        LoopState.FAULT,
+                        "配置要求自动曝光，但 Bench 未实现 set_exposure",
+                    )
+                self._set_state(LoopState.PREFLIGHT, "自动曝光")
+                probe = auto_expose(
+                    self.bench,
+                    applied_phase,
+                    policy=AutoExposurePolicy(
+                        target_peak_fraction=float(config.auto_expose_target_fraction),
+                        saturating_fraction=float(config.thresholds.saturation_fraction),
+                        min_peak_fraction=float(config.thresholds.min_peak_fraction),
+                        min_peak_counts=float(config.thresholds.min_peak_counts),
+                        max_steps=int(config.auto_expose_max_steps),
+                        band=float(config.auto_expose_band),
+                    ),
+                )
+                self._exposure_probe = probe
+                self._emit(LoopEvent("exposure", probe.as_dict()))
+                if not probe.ok:
+                    return self._finish(
+                        LoopState.FAULT,
+                        f"自动曝光未取得可用工作点：{probe.reason}",
+                    )
+                self._exposure_ms = float(probe.exposure_ms)
+                info = dict(info)
+                info["exposure_ms"] = self._exposure_ms
+                info["auto_expose"] = probe.as_dict()
+                self._emit(LoopEvent("bench", info))
 
             baseline = self._measure(applied_phase, "r00", 0, None)
             if not baseline.gate.ok:
@@ -1483,7 +1590,10 @@ class ClosedLoopRunner:
                 self._set_state(LoopState.UPDATING, f"生成第 {index} 轮候选")
                 # 候选生成与验收必须同一口径：同一个 bias 既进损失（refine_phase）
                 # 也进实测指标（_measure），否则"预测变好"与"实测变好"会再次分家。
-                bias = forward_bias(forward, config.exposure_ms)
+                bias = forward_bias(
+                    forward,
+                    self._exposure_ms if np.isfinite(self._exposure_ms) else None,
+                )
                 proposal = refine_phase(
                     forward,
                     target,
@@ -1492,25 +1602,41 @@ class ClosedLoopRunner:
                     lr=config.step_lr,
                     max_step_rad=config.max_step_rad,
                     phase_rms_cap=config.phase_rms_cap,
-                    exposure_ms=config.exposure_ms,
+                    exposure_ms=(
+                        self._exposure_ms if np.isfinite(self._exposure_ms) else None
+                    ),
                     bias=bias,
                 )
 
                 digest = candidate_digest(proposal.phase)
-                matched_round = (
-                    config.rejected_candidate_hashes.get(digest)
-                    if config.reject_duplicate_candidates
-                    else None
-                )
+                matched_digest: str | None = None
+                matched_round: int | None = None
+                matched_delta = 0.0
+                if config.reject_duplicate_candidates:
+                    matched_round = config.rejected_candidate_hashes.get(digest)
+                    if matched_round is not None:
+                        matched_digest = digest
+                    else:
+                        match = matching_rejected_candidate(
+                            proposal.phase,
+                            config.rejected_candidate_hashes,
+                            config.rejected_candidate_phases,
+                            float(config.duplicate_candidate_tolerance_rad),
+                        )
+                        if match is not None:
+                            matched_digest, matched_round, matched_delta = match
                 if matched_round is not None:
-                    # 与已被拒相位逐字节相同：不下发、不取帧、不落盘相位/帧，
-                    # 只留一条 duplicate_candidate 记录。冻结 forward 下重复生成
-                    # 是常态，不能靠"再试一次"消耗轮次。
+                    # 与已被拒相位相同（逐字节相同，或逐像素差 ≤ 容差）：不下发、
+                    # 不取帧、不落盘相位/帧，只留一条 duplicate_candidate 记录。
+                    # 冻结 forward 下重复生成是常态，不能靠"再试一次"消耗轮次。
                     duplicate_streak += 1
                     duplicate = {
                         "event": "duplicate_candidate",
                         "phase_sha256": digest,
+                        "matched_phase_sha256": matched_digest,
                         "matches_round": int(matched_round),
+                        "max_abs_delta_rad": float(matched_delta),
+                        "tolerance_rad": float(config.duplicate_candidate_tolerance_rad),
                         "round_index": int(index),
                         "consecutive": int(duplicate_streak),
                     }
@@ -1523,7 +1649,8 @@ class ClosedLoopRunner:
                             LoopState.STOPPED,
                             (
                                 f"连续 {duplicate_streak} 次候选与已被拒相位相同"
-                                f"（sha256 {digest}，首见于第 {int(matched_round)} 轮）："
+                                f"（sha256 {matched_digest}，首见于第 {int(matched_round)} 轮，"
+                                f"max|Δ|={matched_delta:.2e} rad）："
                                 "不再静默消耗轮次，转人工决策"
                             ),
                         )
@@ -1580,8 +1707,12 @@ class ClosedLoopRunner:
                     record.decision = "accept" if accepted else "reject"
 
                 if not accepted and config.reject_duplicate_candidates:
-                    # 记下"这个相位字节被拒过"：下一轮再生成同一候选就不下发。
+                    # 记下"这个相位被拒过"：下一轮再生成同一候选（含容差内近似）
+                    # 就不下发。形状不同时 setdefault 保留首见轮号。
                     config.rejected_candidate_hashes.setdefault(digest, int(index))
+                    config.rejected_candidate_phases.setdefault(
+                        digest, np.asarray(proposal.phase, dtype=np.float32).copy()
+                    )
 
                 if accepted:
                     self.summary.applied_phase = proposal.phase
@@ -1689,7 +1820,9 @@ class ClosedLoopRunner:
             captured.frame,
             full_scale=captured.full_scale,
             exposure_ms=captured.exposure_ms,
-            expected_exposure_ms=self.config.exposure_ms,
+            expected_exposure_ms=(
+                self._exposure_ms if np.isfinite(self._exposure_ms) else None
+            ),
             thresholds=self.config.thresholds,
             previous_centroid=previous_centroid,
         )

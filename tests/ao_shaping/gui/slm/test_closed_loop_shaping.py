@@ -35,6 +35,7 @@ from ao_shaping.gui.slm.closed_loop_shaping import (
     compare_to_target,
     describe_gate,
     forward_bias,
+    matching_rejected_candidate,
     measured_frame_bias,
     promotion_decision,
     refine_phase,
@@ -128,6 +129,31 @@ class _Bench:
 
     def close(self) -> None:
         self.closed = True
+
+
+class _ScaledExposureBench(_Bench):
+    """帧强度随曝光线性变化，用来验证"前处理改曝光后门禁跟着改口径"。"""
+
+    def __init__(self, frames, *, base_exposure_ms: float = 0.2) -> None:
+        super().__init__(frames)
+        self.exposure_ms = base_exposure_ms
+        self.base_exposure_ms = base_exposure_ms
+
+    def set_exposure(self, exposure_ms: float) -> float:
+        self.exposure_ms = float(exposure_ms)
+        return self.exposure_ms
+
+    def capture(self) -> CapturedFrame:
+        frame = super().capture()
+        scale = self.exposure_ms / self.base_exposure_ms
+        data = np.clip(np.asarray(frame.frame, dtype=np.float64) * scale, 0.0, 255.0)
+        return CapturedFrame(
+            frame=data,
+            frame_id=frame.frame_id,
+            exposure_ms=self.exposure_ms,
+            full_scale=frame.full_scale,
+            monotonic_ns=frame.monotonic_ns,
+        )
 
 
 class _SquareForward:
@@ -501,6 +527,55 @@ def test_runner_accepts_only_a_measured_improvement() -> None:
     assert bench.closed
 
 
+def test_runner_auto_expose_updates_gate_exposure_and_reports_probe() -> None:
+    """前处理把曝光挪走后，门禁必须按**生效曝光**判定，不能仍拿请求值。"""
+    bench = _ScaledExposureBench(lambda n: _embed(_good()))
+    events: list = []
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(
+            max_rounds=1,
+            adapt=False,
+            exposure_ms=0.2,
+            auto_expose=True,
+            auto_expose_target_fraction=0.8,
+            auto_expose_band=0.15,
+        ),
+        forward=_SquareForward(_target()),
+        on_event=events.append,
+    )
+    summary = runner.run()
+
+    assert summary.state is LoopState.STOPPED
+    assert summary.rounds[0].gate.ok, summary.rounds[0].gate.reasons
+    assert "exposure_mismatch" not in summary.rounds[0].gate.reasons
+    assert summary.rounds[0].exposure_ms == pytest.approx(0.8 * 255.0 / (66.0 / 0.2))
+    exposure_events = [event for event in events if event.kind == "exposure"]
+    assert len(exposure_events) == 1
+    assert exposure_events[0].payload["ok"] is True
+
+
+def test_runner_auto_expose_failure_faults_before_baseline() -> None:
+    bench = _ScaledExposureBench(lambda n: _embed(_good()))
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(
+            max_rounds=1,
+            adapt=False,
+            auto_expose=True,
+            auto_expose_target_fraction=0.8,
+            auto_expose_max_steps=1,
+        ),
+        forward=_SquareForward(_target()),
+    )
+    summary = runner.run()
+
+    assert summary.state is LoopState.FAULT
+    assert "自动曝光未取得可用工作点" in summary.reason
+    assert summary.rounds == []
+    assert bench.closed
+
+
 def test_runner_opens_the_bench_before_any_device_call() -> None:
     """设备必须先 open 再 describe/下发/采集: 真实 HardwareBench 的硬契约。"""
     bench = _Bench(lambda n: _embed(_good()))
@@ -606,6 +681,76 @@ def test_runner_does_not_dedupe_unless_enabled() -> None:
 
     assert [r.decision for r in summary.rounds] == ["baseline", "reject", "reject", "reject"]
     assert bench.calls.count("capture") == 4
+
+
+def test_tolerance_match_accepts_near_duplicates_and_rejects_distinct_phases() -> None:
+    """容差判等只吞「回滚同一 best 后的数值噪声」，不吞真不同的候选。"""
+    base = np.linspace(-1.0, 1.0, 64, dtype=np.float32).reshape(8, 8)
+    near = (base + np.float32(5.0e-4)).astype(np.float32)
+    near[3, 3] += np.float32(5.0e-4)
+    digest = candidate_digest(base)
+    hashes = {digest: 7}
+    phases = {digest: base}
+
+    match = matching_rejected_candidate(near, hashes, phases, 0.01)
+    assert match is not None
+    assert match[0] == digest
+    assert match[1] == 7
+    assert match[2] == pytest.approx(1.0e-3, abs=1e-6)
+    # 逐字节指纹漏掉的正是这种情形（2026-11-30 实测 sha256 不同、corr 1.0000）。
+    assert candidate_digest(near) != digest
+
+    assert matching_rejected_candidate(base + np.float32(0.2), hashes, phases, 0.01) is None
+    # 容差 0 退化为逐字节判等，旧行为不变。
+    assert matching_rejected_candidate(near, hashes, phases, 0.0) is None
+    assert matching_rejected_candidate(base, hashes, phases, 0.0) is None
+
+
+def test_runner_dedupes_a_near_identical_rejected_candidate_within_tolerance() -> None:
+    """被拒候选重新生成时只差 ≤1.2e-3 rad（实测），容差判等必须认得出来。
+
+    2026-11-30 会话里第 3–8 轮的候选与首轮被拒候选 ``max|Δ| ≤ 1.2e-3`` rad，
+    逐字节 sha256 判等全部漏判，6 轮设备时间被静默烧掉。
+    """
+    probe_bench = _Bench(lambda n: _embed(_blob()))
+    probe = ClosedLoopRunner(
+        probe_bench,
+        config=_config(max_rounds=2, auto_accept_margin=1e-6, max_rounds_without_improvement=9),
+        forward=_SquareForward(_target()),
+    )
+    probe.run()
+    candidate = np.asarray(probe_bench.applied[1], dtype=np.float32)
+
+    noisy = (candidate + np.float32(5.0e-4)).astype(np.float32)
+    noisy_digest = candidate_digest(noisy)
+    assert candidate_digest(candidate) != noisy_digest
+    bench = _Bench(lambda n: _embed(_blob()))
+    events: list[LoopEvent] = []
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(
+            max_rounds=8,
+            auto_accept_margin=1e-6,
+            max_rounds_without_improvement=9,
+            reject_duplicate_candidates=True,
+            max_consecutive_duplicate_candidates=3,
+            rejected_candidate_hashes={noisy_digest: 7},
+            rejected_candidate_phases={noisy_digest: noisy},
+        ),
+        forward=_SquareForward(_target()),
+        on_event=events.append,
+    )
+    summary = runner.run()
+
+    assert summary.state is LoopState.STOPPED
+    assert [r.decision for r in summary.rounds] == ["baseline"]
+    assert bench.calls.count("capture") == 1
+    duplicates = [e for e in events if e.kind == "duplicate_candidate"]
+    assert [e.payload["consecutive"] for e in duplicates] == [1, 2, 3]
+    assert duplicates[0].payload["matched_phase_sha256"] == noisy_digest
+    assert duplicates[0].payload["phase_sha256"] != noisy_digest
+    assert duplicates[0].payload["matches_round"] == 7
+    assert duplicates[0].payload["max_abs_delta_rad"] == pytest.approx(5.0e-4, rel=0.05)
 
 
 def test_runner_refuses_to_accept_a_gate_failed_frame() -> None:

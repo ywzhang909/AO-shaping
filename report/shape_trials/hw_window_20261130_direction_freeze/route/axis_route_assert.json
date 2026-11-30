@@ -1,0 +1,263 @@
+{
+  "schema": "hw-window-20261130-axis-route-assert/v2",
+  "generated_utc": "2026-11-30T12:37:09+00:00",
+  "routing_dir": "data/debug/hw_window_20261130_route/stage_p_panel_routing",
+  "out_dir": "report/shape_trials/hw_window_20261130_direction_freeze/route",
+  "n_frames": 8,
+  "n_assessable": 8,
+  "axes_seen": [
+    "row"
+  ],
+  "pitch_min_px": 57.796,
+  "pitch_max_px": 59.847,
+  "pitch_mean_px": 58.535,
+  "pitch_std_px": 0.64,
+  "pitch_median_px": 58.264,
+  "pitch_window_gate_basis": "batch_median",
+  "pitch_frames_out_of_window": [
+    {
+      "file": "00_display_data_slot0_00.npy",
+      "pitch_px": 59.847,
+      "excess_px": 0.047
+    }
+  ],
+  "expected_axis": "row",
+  "pitch_window_px": [
+    57.46,
+    59.8
+  ],
+  "require_all_frames": true,
+  "criteria": [
+    {
+      "name": "axes_seen",
+      "pass": true,
+      "detail": "axes_seen=['row'] expected=['row']"
+    },
+    {
+      "name": "pitch_window",
+      "pass": true,
+      "detail": "中位数 58.264 px ∈ [57.460, 59.800] px，n=8"
+    },
+    {
+      "name": "principal_present",
+      "pass": true,
+      "detail": "assessable=8/8，require_all_frames=True"
+    }
+  ],
+  "route_assert_pass": true,
+  "failures": [
+    {
+      "kind": "info",
+      "file": "00_display_data_slot0_00.npy",
+      "reasons": [
+        "pitch_frame_out_of_window(信息项, 不参与判据): 59.847 px 超出 [57.460, 59.800] px 共 0.047 px"
+      ]
+    }
+  ],
+  "pitch_reference": {
+    "source": "归档轴路由采集 data/debug/issue247_panel_20261128/stage_p_panel_routing，用本脚本可复现定义（find_spots 最亮点质心 + principal）实测",
+    "n_frames": 8,
+    "pitch_observed_px": {
+      "min": 58.197,
+      "max": 59.374,
+      "mean": 58.634,
+      "std_ddof0": 0.39
+    },
+    "derivation": "mean ± 3σ = 58.634 ± 1.170",
+    "window_px": [
+      57.46,
+      59.8
+    ],
+    "legacy_window_px": [
+      58.6,
+      59.2
+    ],
+    "legacy_reason": "旧窗来自未入库脚本 axis_route_check.py（profile 峰 + 条带质心），其 zero/mass 定义在仓库中已不存在、不可复现，故以同批归档帧 + 可复现定义重定参考窗并取代之",
+    "archive_repro_max_abs_diff": {
+      "zero.row_px": 0.593,
+      "zero.col_px": 5.389,
+      "pitch_px": 0.778,
+      "cross_coupling_px": 3.997,
+      "zero.mass_counts": 170501.0
+    }
+  },
+  "addressing": {
+    "provided": true,
+    "match": true,
+    "status": "ok",
+    "baseline": "c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152",
+    "panel_dump": "data/debug/hw_window_20261130_panel_state/20261130T052205Z/panel_state_dump.json",
+    "measured": "c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152",
+    "detail": "指纹逐位一致"
+  },
+  "records": [
+    {
+      "index": 0,
+      "label": "display_data_slot0",
+      "slot": 3,
+      "file": "00_display_data_slot0_00.npy",
+      "axis": "row",
+      "zero": {
+        "row": 1104.49,
+        "col": 1229.012,
+        "mass": 185314.0
+      },
+      "pitch_px": 59.847,
+      "cross_coupling_px": -1.616,
+      "dr_px": 59.847,
+      "dc_px": -1.616,
+      "dist_px": 59.869,
+      "principal_peak": 757.0,
+      "pitch_in_window": false,
+      "status": "ok",
+      "failure_reasons": []
+    },
+    {
+      "index": 0,
+      "label": "display_data_slot0",
+      "slot": 3,
+      "file": "00_display_data_slot0_01.npy",
+      "axis": "row",
+      "zero": {
+        "row": 1105.115,
+        "col": 1228.513,
+        "mass": 187709.0
+      },
+      "pitch_px": 58.273,
+      "cross_coupling_px": -0.43,
+      "dr_px": 58.273,
+      "dc_px": -0.43,
+      "dist_px": 58.274,
+      "principal_peak": 637.0,
+      "pitch_in_window": true,
+      "status": "ok",
+      "failure_reasons": []
+    },
+    {
+      "index": 1,
+      "label": "display_data_slot0",
+      "slot": 4,
+      "file": "01_display_data_slot0_00.npy",
+      "axis": "row",
+      "zero": {
+        "row": 1105.128,
+        "col": 1228.97,
+        "mass": 193762.0
+      },
+      "pitch_px": 58.254,
+      "cross_coupling_px": -1.572,
+      "dr_px": 58.254,
+      "dc_px": -1.572,
+      "dist_px": 58.275,
+      "principal_peak": 767.0,
+      "pitch_in_window": true,
+      "status": "ok",
+      "failure_reasons": []
+    },
+    {
+      "index": 1,
+      "label": "display_data_slot0",
+      "slot": 4,
+      "file": "01_display_data_slot0_01.npy",
+      "axis": "row",
+      "zero": {
+        "row": 1105.045,
+        "col": 1228.447,
+        "mass": 200097.0
+      },
+      "pitch_px": 58.343,
+      "cross_coupling_px": -0.379,
+      "dr_px": 58.343,
+      "dc_px": -0.379,
+      "dist_px": 58.344,
+      "principal_peak": 714.0,
+      "pitch_in_window": true,
+      "status": "ok",
+      "failure_reasons": []
+    },
+    {
+      "index": 2,
+      "label": "display_data_slot0",
+      "slot": 5,
+      "file": "02_display_data_slot0_00.npy",
+      "axis": "row",
+      "zero": {
+        "row": 1105.125,
+        "col": 1228.509,
+        "mass": 206311.0
+      },
+      "pitch_px": 57.796,
+      "cross_coupling_px": -0.421,
+      "dr_px": 57.796,
+      "dc_px": -0.421,
+      "dist_px": 57.797,
+      "principal_peak": 713.0,
+      "pitch_in_window": true,
+      "status": "ok",
+      "failure_reasons": []
+    },
+    {
+      "index": 2,
+      "label": "display_data_slot0",
+      "slot": 5,
+      "file": "02_display_data_slot0_01.npy",
+      "axis": "row",
+      "zero": {
+        "row": 1104.523,
+        "col": 1228.846,
+        "mass": 205506.0
+      },
+      "pitch_px": 59.327,
+      "cross_coupling_px": -1.487,
+      "dr_px": 59.327,
+      "dc_px": -1.487,
+      "dist_px": 59.346,
+      "principal_peak": 762.0,
+      "pitch_in_window": true,
+      "status": "ok",
+      "failure_reasons": []
+    },
+    {
+      "index": 4,
+      "label": "display_data_slot0_restore",
+      "slot": 6,
+      "file": "04_display_data_slot0_restore_00.npy",
+      "axis": "row",
+      "zero": {
+        "row": 1105.005,
+        "col": 1229.208,
+        "mass": 207191.0
+      },
+      "pitch_px": 58.236,
+      "cross_coupling_px": 0.374,
+      "dr_px": 58.236,
+      "dc_px": 0.374,
+      "dist_px": 58.237,
+      "principal_peak": 638.0,
+      "pitch_in_window": true,
+      "status": "ok",
+      "failure_reasons": []
+    },
+    {
+      "index": 4,
+      "label": "display_data_slot0_restore",
+      "slot": 6,
+      "file": "04_display_data_slot0_restore_01.npy",
+      "axis": "row",
+      "zero": {
+        "row": 1105.141,
+        "col": 1227.929,
+        "mass": 209832.0
+      },
+      "pitch_px": 58.206,
+      "cross_coupling_px": -0.579,
+      "dr_px": 58.206,
+      "dc_px": -0.579,
+      "dist_px": 58.209,
+      "principal_peak": 729.0,
+      "pitch_in_window": true,
+      "status": "ok",
+      "failure_reasons": []
+    }
+  ]
+}

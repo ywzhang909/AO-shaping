@@ -44,6 +44,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--fitted-from", default=DEFAULT_FIT, help="拟合所用会话目录")
     parser.add_argument(
+        "--fitted-utc",
+        default="2026-11-28",
+        help="拟合日期（provenance.fitted_utc；默认保持 2026-11-28 历史值）",
+    )
+    parser.add_argument(
+        "--scale",
+        type=float,
+        default=1.0,
+        help="配准放大率（registration_scale，默认 1.0 逐位保持历史网格）",
+    )
+    parser.add_argument(
+        "--command-panel-layout",
+        choices=("control_grid", "center_padded"),
+        default="control_grid",
+        help="命令相位落到面板的方式；center_padded 复现驱动的 1:1 居中补零",
+    )
+    parser.add_argument(
+        "--phase-gain",
+        type=float,
+        default=1.0,
+        help="命令相位增益（默认 1.0；仅在另行标定时非 1）",
+    )
+    parser.add_argument(
         "--method",
         default=(
             "probe_registration_fit_fine.py: maximise mean Pearson corr of predicted "
@@ -75,30 +98,40 @@ def main(argv: list[str] | None = None) -> int:
 
     payload = json.loads(source_json.read_text(encoding="utf-8"))
     payload["registration_shift_ccd_px"] = [float(v) for v in args.shift]
-    result = (
-        json.loads(args.result)
-        if args.result is not None
-        else {
+    payload["registration_scale"] = float(args.scale)
+    payload["command_panel_layout"] = str(args.command_panel_layout)
+    payload["phase_gain"] = float(args.phase_gain)
+    if args.result is not None:
+        result_path = resolve(args.result)
+        result = (json.loads(result_path.read_text(encoding="utf-8"))
+                  if result_path.is_file() else json.loads(args.result))
+    else:
+        result = {
             "mean_corr_no_shift_1px": 0.3469,
             "mean_corr_shifted_1px": 0.9233,
             "mean_corr_no_shift_5x5": 0.5568,
             "mean_corr_shifted_5x5": 0.8737,
         }
-    )
     payload["provenance"] = {
         "source_checkpoint": Path(args.source).as_posix(),
-        "fitted_utc": "2026-11-28",
+        "fitted_utc": str(args.fitted_utc),
         "fitted_from": Path(args.fitted_from).as_posix(),
         "method": str(args.method),
         "result": result,
         "note": (
             "registration_shift_ccd_px is (dy, dx) = displacement of predicted content "
-            "on the detector, per defocus_forward_core.registration_sample_grid"
+            "on the detector, per defocus_forward_core.registration_sample_grid. "
+            "registration_scale magnifies about the sampling-grid centroid; "
+            "command_panel_layout='center_padded' reproduces the driver's 1:1 "
+            "center padding of a sub-panel command array"
         ),
     }
 
     if args.dry_run:
         print(json.dumps({"target": str(target), "registration_shift_ccd_px": args.shift,
+                          "registration_scale": args.scale,
+                          "command_panel_layout": args.command_panel_layout,
+                          "phase_gain": args.phase_gain,
                           "provenance": payload["provenance"]}, ensure_ascii=False, indent=2))
         return 0
 
@@ -118,6 +151,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"registration_shift_ccd_px = {shift}")
     if shift is None or any(abs(a - b) > 1e-12 for a, b in zip(shift, args.shift, strict=True)):
         print("读回值与写入值不一致", file=sys.stderr)
+        return 3
+    if abs(params.registration_scale - float(args.scale)) > 1e-12:
+        print("registration_scale 读回值与写入值不一致", file=sys.stderr)
+        return 3
+    if params.command_panel_layout != str(args.command_panel_layout):
+        print("command_panel_layout 读回值与写入值不一致", file=sys.stderr)
+        return 3
+    if abs(params.phase_gain - float(args.phase_gain)) > 1e-12:
+        print("phase_gain 读回值与写入值不一致", file=sys.stderr)
         return 3
     return 0
 

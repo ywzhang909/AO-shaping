@@ -75,6 +75,10 @@ class HardwareBench:
         self._rotator: Any | None = None
         self._frame_id = 0
         self._last_step_gray = 0.0
+        #: 上一帧实际下发的面板灰度（用于按**真实**变化量算稳定等待）。
+        self._last_gray: np.ndarray | None = None
+        #: 每轮实测的稳定等待秒数（落盘可审计：谁在 settle 上花了多少）。
+        self.settle_history_s: list[float] = []
 
     # -- Bench 接口 -------------------------------------------------------- #
 
@@ -140,6 +144,22 @@ class HardwareBench:
             self.close()
             raise
 
+    def set_exposure(self, exposure_ms: float) -> float:
+        """改曝光并丢弃过渡帧，返回驱动回读的**生效**曝光。
+
+        曝光要停流→改参数→复流，所以这里必须自己 ``_discard()``：否则下一帧可能
+        是旧曝光下的缓冲帧，曝光前处理会按错帧继续收放，闭环也会拿旧帧配对。
+        """
+        if self._camera is None:
+            raise RuntimeError("HardwareBench.open() must be called first")
+        value = float(exposure_ms)
+        if not np.isfinite(value) or value <= 0:
+            raise ValueError("exposure_ms must be finite and positive")
+        effective = float(self._camera.reset_exposure_time(value))
+        self.exposure_ms = effective
+        self._discard()
+        return effective
+
     def apply_phase(self, phase: np.ndarray) -> str:
         """把控制网格相位（rad）写进 SLM，并在返回前完成稳定等待。"""
         if self._slm is None:
@@ -150,12 +170,27 @@ class HardwareBench:
         if phase.ndim != 2:
             raise ValueError(f"phase must be a 2-D control grid, got {phase.shape}")
         gray = self._slm.create_phase_from_array(phase)
+        gray = np.asarray(gray)
         # 写入量按 uint16 灰度码估算：即使相邻两轮相位差很小也不省等待，
         # 因为真值要看上一轮实际下发的码（含 LUT/矫正），这里用当前帧极值近似。
-        self._last_step_gray = float(np.ptp(gray)) if gray.size else 0.0
-        settle = max(pixel_flip_wait_s(self._last_step_gray), self.settle_s)
+        #
+        # 2026-11-30 修正：原来用 ``np.ptp(gray)`` —— 相位是把 0…2π 环绕编码的，
+        # 任意一张正常相位图 ptp 都接近满码 1023，于是 ``pixel_flip_wait_s`` 恒取
+        # 上限 0.2 s，逐轮白付 0.2 s 且完全不反映"这一轮只改了一点点"。改为对
+        # **上一帧真实下发灰度**取环绕码差的最大值：小幅更新（典型候选 |Δ|≈几十
+        # 码）落到 10–50 ms，量级上省一个数量级；首帧没有参考帧时退回 ptp。
+        from ao_shaping.utils.slm.transition_timeline import wrapped_gray_delta
+
+        if self._last_gray is not None and self._last_gray.shape == gray.shape:
+            step_gray = float(np.max(np.abs(wrapped_gray_delta(self._last_gray, gray))))
+        else:
+            step_gray = float(np.ptp(gray)) if gray.size else 0.0
+        self._last_step_gray = step_gray
+        settle = max(pixel_flip_wait_s(step_gray), self.settle_s)
+        self.settle_history_s.append(float(settle))
         slot = self._rotator.next_slot()
         self._slm.display_data(gray, wait_time_s=0, memory_number=slot)
+        self._last_gray = gray
         self._sleep(settle)
         return f"slot-{slot}"
 

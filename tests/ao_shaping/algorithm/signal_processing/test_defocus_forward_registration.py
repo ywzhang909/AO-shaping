@@ -101,6 +101,14 @@ def _predict(registration: Any = None, camera_xy: np.ndarray | None = None) -> n
         return forward.predict(_phases()).numpy()
 
 
+def _predict_layout(layout: str) -> np.ndarray:
+    import torch
+
+    forward = _forward(command_panel_layout=layout)
+    with torch.no_grad():
+        return forward.predict(_phases()).numpy()
+
+
 # ---------------------------------------------------------------- default off
 
 
@@ -287,3 +295,79 @@ def test_load_frozen_parameters_round_trip(tmp_path: Path) -> None:
               if key != "registration_shift_ccd_px"}
     (tmp_path / "frozen_parameters.json").write_text(json.dumps(legacy), encoding="utf-8")
     assert load_frozen_parameters(tmp_path).registration_shift_ccd_px is None
+
+# ------------------------------------------- delivered panel geometry (2026-11-30)
+
+
+def test_center_padded_grid_matches_the_driver_resize_convention() -> None:
+    """A sub-panel command is a centered 1:1 patch, not a scaled control grid."""
+    import torch
+
+    from ao_shaping.algorithm.signal_processing.defocus_forward_core import (
+        PANEL_PITCH_PX,
+        center_padded_control_grid,
+    )
+
+    size = 64
+    command = torch.arange(size * size, dtype=torch.float32).reshape(size, size)
+    delivered = center_padded_control_grid(torch, command, size).numpy()
+
+    panel_h, panel_w = 1200, 1920
+    pitch = PANEL_PITCH_PX / size
+    coords = np.rint(np.arange(size) * pitch).astype(int)
+    off_y, off_x = (panel_h - size) // 2, (panel_w - size) // 2
+    source_y, source_x = coords - off_y, coords - off_x
+    valid_y = (source_y >= 0) & (source_y < size)
+    valid_x = (source_x >= 0) & (source_x < size)
+    expected = np.zeros((size, size), dtype=np.float32)
+    expected[np.ix_(valid_y, valid_x)] = command.numpy()[
+        np.ix_(source_y[valid_y], source_x[valid_x])]
+
+    assert np.array_equal(delivered, expected)
+    assert delivered.dtype == np.float32
+
+
+def test_layout_default_is_the_historical_prediction() -> None:
+    assert _params().command_panel_layout == "control_grid"
+    assert _forward().command_panel_layout == "control_grid"
+    assert np.array_equal(_predict(), _predict_layout("control_grid"))
+
+
+def test_center_padded_layout_reinterprets_the_command_and_is_differentiable() -> None:
+    import torch
+
+    historical = _predict_layout("control_grid")
+    delivered = _predict_layout("center_padded")
+    assert not np.array_equal(historical, delivered)
+
+    forward = _forward(command_panel_layout="center_padded")
+    phase = torch.tensor(_phases()[:1], dtype=torch.float32, requires_grad=True)
+    phase.grad = None
+    forward.predict(phase).sum().backward()
+    assert phase.grad is not None
+    assert bool(torch.isfinite(phase.grad).all())
+
+
+def test_delivery_layout_and_registration_scale_round_trip() -> None:
+    payload = json.loads(json.dumps(_params().to_dict()))
+    payload["command_panel_layout"] = "center_padded"
+    payload["registration_scale"] = 1.37
+    payload["phase_gain"] = 1.0
+    back = FrozenDefocusParameters.from_dicts(payload, RAMP_MATRIX, fft_size=FFT_SIZE,
+                                              pixel_samples=PIXEL_SAMPLES, grid_size=SIZE)
+    assert back.command_panel_layout == "center_padded"
+    assert back.registration_scale == 1.37
+    assert back.to_dict()["command_panel_layout"] == "center_padded"
+
+    legacy = {key: value for key, value in payload.items()
+              if key not in {"command_panel_layout", "registration_scale", "phase_gain"}}
+    back_legacy = FrozenDefocusParameters.from_dicts(legacy, RAMP_MATRIX, fft_size=FFT_SIZE,
+                                                     pixel_samples=PIXEL_SAMPLES, grid_size=SIZE)
+    assert back_legacy.command_panel_layout == "control_grid"
+    assert back_legacy.registration_scale == 1.0
+    assert back_legacy.phase_gain == 1.0
+
+
+def test_invalid_command_panel_layout_is_rejected() -> None:
+    with pytest.raises(ValueError, match="command_panel_layout"):
+        _forward(command_panel_layout="scaled")

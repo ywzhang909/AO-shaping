@@ -28,6 +28,7 @@ from ao_shaping.algorithm.signal_processing.defocus_forward_core import (
     scoped_command_phase,
     axial_plane_correction,
     camera_sample_grids,
+    center_padded_control_grid,
     defocus_phase,
     diopter_scale,
     gaussian_amplitude,
@@ -42,6 +43,7 @@ from ao_shaping.algorithm.signal_processing.differentiable_candidates import (
     remove_piston_and_tilt,
 )
 from ao_shaping.algorithm.signal_processing.iterative_base import IterativeOptimizer
+from ao_shaping.algorithm.signal_processing.mode_basis_cache import sampled_mode_basis
 from ao_shaping.utils.image.ranks import NDIM_SINGLE_CHANNEL
 
 #: Side length of the panel-ramp matrix: it maps ``(x, y)`` panel slopes to ``(dx, dy)``
@@ -52,6 +54,8 @@ _RAMP_MATRIX_SIDE = 2
 
 #: Legal values for ``FrozenDefocusParameters.phase_sign_scope``.
 _VALID_PHASE_SIGN_SCOPES = PHASE_SIGN_SCOPES
+#: Legal values for ``FrozenDefocusParameters.command_panel_layout``.
+_VALID_COMMAND_PANEL_LAYOUTS = ("control_grid", "center_padded")
 
 
 def _torch():
@@ -121,6 +125,27 @@ class FrozenDefocusParameters:
     #: ``None`` disables registration entirely -- the default, which keeps the
     #: historical baseline bit-for-bit.  (issue #237)
     registration_shift_ccd_px: tuple[float, float] | None = None
+    #: Commanded-phase gain applied to the **command only** (not the model's
+    #: own defocus/residual aberration) before propagation.  ``1.0`` is the
+    #: historical model, bit-for-bit.  A value < 1 means the model over-estimates
+    #: how strongly the commanded pattern reshapes the far field (2026-11-30
+    #: joint fit across two sessions: ≈0.22–0.25, systematic, not session drift).
+    phase_gain: float = 1.0
+    #: Camera-grid magnification about the sampling-grid centroid, applied before
+    #: the registration shift.  ``1.0`` keeps the historical grid.  ≈1.27–1.35 is
+    #: a shared fixed calibration error (focal-length scale), present in both
+    #: sessions.  Only the camera<->panel correspondence changes; the panel grid,
+    #: resolution and camera grid shape are untouched.
+    registration_scale: float = 1.0
+    #: How a command array is laid onto the SLM panel.  ``"control_grid"`` is the
+    #: historical interpretation: the array already spans the full panel at
+    #: ``PANEL_PITCH_PX / grid_size`` px per sample.  ``"center_padded"`` mirrors
+    #: what the upload path actually does -- ``WavefrontCorrection.resize_to_panel``
+    #: center-pads the array into 1200x1920 without scaling, so a 640x640 command
+    #: covers only 640x640 panel pixels.  Default keeps the historical model
+    #: bit-for-bit; checkpoints written after the 2026-11-30 delivery-geometry
+    #: finding set this to ``"center_padded"``.
+    command_panel_layout: str = "control_grid"
 
     def __post_init__(self) -> None:
         if self.phase_sign_scope not in _VALID_PHASE_SIGN_SCOPES:
@@ -136,6 +161,14 @@ class FrozenDefocusParameters:
                     f"got {self.registration_shift_ccd_px!r}"
                 )
             object.__setattr__(self, "registration_shift_ccd_px", value)
+        for name in ("phase_gain", "registration_scale"):
+            value = float(getattr(self, name))
+            if not np.isfinite(value) or value <= 0.0:
+                raise ValueError(f"{name} must be a finite positive value, got {value!r}")
+            object.__setattr__(self, name, value)
+        if self.command_panel_layout not in _VALID_COMMAND_PANEL_LAYOUTS:
+            raise ValueError(f"command_panel_layout must be one of "
+                             f"{_VALID_COMMAND_PANEL_LAYOUTS}, got {self.command_panel_layout!r}")
 
     @classmethod
     def from_dicts(cls, parameters: Mapping[str, Any], ramp_matrix: Sequence[Sequence[float]], *,
@@ -169,6 +202,9 @@ class FrozenDefocusParameters:
             registration_shift_ccd_px=(
                 tuple(float(v) for v in parameters["registration_shift_ccd_px"])
                 if parameters.get("registration_shift_ccd_px") is not None else None),
+            phase_gain=float(parameters.get("phase_gain", 1.0)),
+            registration_scale=float(parameters.get("registration_scale", 1.0)),
+            command_panel_layout=str(parameters.get("command_panel_layout", "control_grid")),
         )
 
     @property
@@ -193,7 +229,10 @@ class FrozenDefocusParameters:
                      phase_sign=self.phase_sign,
                      phase_sign_scope=self.phase_sign_scope,
                      registration_shift_ccd_px=(None if self.registration_shift_ccd_px is None
-                                                else tuple(self.registration_shift_ccd_px)))
+                                                else tuple(self.registration_shift_ccd_px)),
+                     phase_gain=self.phase_gain,
+                     registration_scale=self.registration_scale,
+                     command_panel_layout=self.command_panel_layout)
 
     def effective_parameters(self):
         """Absorb input-plane offset into the identifiable intensity parameters.
@@ -289,9 +328,13 @@ class FrozenDefocusForward:
         # ``None`` keeps the historical sampling grid exactly as it was.
         self.registration_shift = (None if params.registration_shift_ccd_px is None
                                    else tuple(float(v) for v in params.registration_shift_ccd_px))
+        self.registration_scale = float(params.registration_scale)
+        self.phase_gain = float(params.phase_gain)
+        self.command_panel_layout = str(params.command_panel_layout)
         self._grid_offsets = subpixel_offsets(torch, params.pixel_samples, device=self._device)
         # Sampling grids depend only on constants (never on the phase), so they are built once here.
-        xy_reg = registration_sample_grid(torch, self._xy_t, self.registration_shift)
+        xy_reg = registration_sample_grid(torch, self._xy_t, self.registration_shift,
+                                          scale=self.registration_scale)
         self._sample_grids = camera_sample_grids(torch, xy_reg, self.origin, self.inverse / self.axial_scale,
                                                  self._grid_offsets, fft_size=params.fft_size, pitch=self.pitch)
         self._blaze_kernel = self._build_blaze_kernel(params.sigma_ccd_px)
@@ -303,16 +346,14 @@ class FrozenDefocusForward:
         self._monotonic_ccd = self._build_monotonic_ccd_model(params)
 
     def _mode_basis(self, noll: int):
-        """单个 Noll 模式在该控制网格上的基（物理中心 952.5 面板像元）。"""
+        """单个 Noll 模式在该控制网格上的基（物理中心 952.5 面板像元）。
+
+        生成与采样走 :func:`sampled_mode_basis` 的进程内缓存：基只取决于
+        ``(noll, grid_size)``，每次 refit / 晋级重建都重算 1920² Zernike 是
+        纯浪费（8 个模式 0.58 s，2026-11-30 实测）。
+        """
         torch = _torch()
-        from scipy.ndimage import map_coordinates
-
-        from ao_shaping.utils.wavefront.zernike_utils import generate_zernike_phase
-
-        size = int(self.params.grid_size)
-        full = np.nan_to_num(generate_zernike_phase({noll: 1.0}, (1920, 1920)))
-        yy, xx = np.mgrid[:size, :size] * (PANEL_PITCH_PX / size)
-        sampled = map_coordinates(full, [yy + 7, xx + 7], order=1, mode="constant").astype(np.float32)
+        sampled = sampled_mode_basis(int(noll), int(self.params.grid_size))
         return torch.tensor(sampled, dtype=torch.float32, device=self._device)
 
     def _build_blaze_kernel(self, sigma_px: float):
@@ -407,6 +448,14 @@ class FrozenDefocusForward:
         # The command total is formed first; polarity is then applied by
         # ``scoped_command_phase`` (tilt-plane split for the aberration scopes).
         total = self.total_phase_grid(phase, focus_phase=focus_phase, carrier_phase=carrier_phase)
+        if self.command_panel_layout == "center_padded":
+            # The driver center-pads a sub-panel command into 1200x1920 instead of
+            # scaling it; sample what the panel really displays before propagation.
+            total = center_padded_control_grid(torch, total, int(self.params.grid_size))
+        if self.phase_gain != 1.0:
+            # Command-only gain (not the model's own defocus/residual): the fitted
+            # value says how strongly the *commanded* pattern reshapes the far field.
+            total = total * self.phase_gain
         if total.ndim == NDIM_SINGLE_CHANNEL:
             total = total[None]
         if self.phase_sign < 0:
