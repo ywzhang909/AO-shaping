@@ -133,6 +133,7 @@
 | 轴路由归档回归（新窗） | 对 11-28 归档 8 帧重算：`PASS`、`n_frames=8/8`、`axes_seen=['row']`、`pitch ∈ [58.197, 59.374] ⊂ [57.46, 59.80]`、`mean=58.634`、`std(ddof=0)=0.3901`；三条判据 `axes_seen/pitch_window/principal_present` 全 True；归档目录 15 个文件运行前后不变（无新增、无改写） | 0 |
 | 全车道 ruff | 4 个 `.py`（两脚本 + 两测试）`check` All checks passed | 0 |
 | 编码 / 术语门禁 | 5 个车道文件（预注册 + 两脚本 + 两测试）：UTF-8 无 BOM、CR=0；`transform`/`transform_py` 0 变化行 | 0 命中 |
+| **2026-12-01 复检**（删除失败目录、补 §10 后） | 采集 `--self-test` all invariants passed；六方向 plan-only 6 id 全识别、`_plan_only_w1130` 未创建；两判读脚本合并 pytest `28 passed in 14.58s`；缺输入实跑 `A=B=C=not_assessable`、exit 1 | 0 / 0 / 0 / 1（缺输入合法） |
 
 **已证实非形式判据**：判据 B 对 11-20b 归档给出 FAIL 而非恒通过，说明它能识别真实轴路由异常。
 
@@ -145,13 +146,18 @@
 | P0-a 面板态 dump | SLM #1（SDK 只读，不写显示数据），约 10 s | `SLM_Ctrl_Close -> 0`、`slm_released=True`、`residual_processes=0` | **MATCH**：`addressing_fingerprint = c1a9af41…7152`，与 11-28 基线逐位相同；`overall_status=ok`；产物 `data/debug/hw_window_20261130_panel_state/20261130T052205Z/` |
 | P0-b 轴路由采集 | SLM #1 + 大恒 cam 0（写显示数据，8 帧），13.2 s | `slm_closed/camera_closed/lock_released` 全 true、`status=ok`，released 2026-11-30T05:23:12Z | 8/8 帧 `axis=row`、8/8 主级可定位；pitch 57.796–59.847、mean 58.535、median 58.264、std 0.640；`00_…_00` 帧 59.847 越上界 0.047 px → 触发 §7.2 中止，判读产物 `report/shape_trials/hw_window_20261130_direction_freeze/route/`（v1 口径，exit 1） |
 | 判门口径更正 | 无设备 | — | 采得路由数据后、采方向数据前，把 pitch 判门对象由单帧改为批量中位数（详见 §2「判门对象更换」）；**六方向 r1 尚未采集** |
-| 六方向 r1（第 1 次尝试） | 申请台面锁成功，**SLM 打开失败**（`-10002 未找到USB设备`），4.6 s 后退出；cam 未打开 | `slm_closed=true`、`camera_closed=false`（从未打开）、`lock_released=true`、`closed_normally=false`、`status=error`，0 帧 | 中止；产物改名为 `data/debug/hw_window_20261130_dir_r1_aborted_20261130T1239Z/` 留证 |
+| 六方向 r1（第 1 次尝试） | 申请台面锁成功，**SLM 打开失败**（`-10002 未找到USB设备`），4.6 s 后退出；cam 未打开 | `slm_closed=true`、`camera_closed=false`（从未打开）、`lock_released=true`、`closed_normally=false`、`status=error`，0 帧 | 中止；产物改名为 `data/debug/hw_window_20261130_dir_r1_aborted_20261130T1239Z/` 留证；2026-12-01 核对本节数值与 `summary.json`/`released.json` 逐条一致后**已删除该目录**（见本节末），本节即该次失败的唯一留证 |
 | 六方向 r1（重试） | 待执行（设备须先恢复枚举） | — | — |
 | 六方向 r2 + 全量 | scan 2，另行放行 | — | — |
 
 **2026-11-30T12:39Z 设备不可达（非锁冲突）**：同一时刻另一车道 `mil_transfer_rounds_20261130.py`（锁持有 12:35:58–12:39:30Z）也在 12:39:28 以**完全相同**的 `-10002 未找到USB设备` 失败（其 `session.json`：`state=fault`、`exit_code=4`、`rounds_recorded=0`）。本窗口在 05:22–05:23Z（13:22–13:23 本地）同一设备读写正常，故 SLM 在 13:23–20:35 本地之间脱离 USB 总线；`Get-PnpDevice` 现无 COM/FTDI/Santec 类设备，也无错误态设备。判定为**物理层不可用**（电源/线缆/控制器），非软件或锁竞争；两车道同时重试无意义，需先恢复设备枚举。
 
-## 10. 窗口状态与恢复步骤（2026-11-30 暂停）
+**2026-12-01 离线复核与失败目录清理（零设备）**：
+
+- P0-a 复核：`panel_state_dump.json` 的 `addressing_fingerprint = c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152` 与 11-28 基线逐位相同；`release.slm_released=true`、`residual_processes.count=0`。P0-a 维持 PASS。
+- P0-b 复核：同 slot 相邻帧 pitch 差为 −1.574 / +0.089 / +1.531 / −0.030 px（slot 3/4/5/6），证实越界来自帧间抖动而非路由变化；零级质心 8 帧稳定在 row≈1104.5–1105.1、col≈1227.9–1229.2（漂移 <1.3 px），主级间距 mean 58.535 px 与参考批 mean 58.634 px 差 −0.17%。故 §2 的中位数口径（median 58.264）成立，P0-b 维持 PASS，**不扩窗**。
+- 缺输入行为实跑：`.venv\Scripts\python.exe scripts/slm/hw_window_20261130_direction_verdict.py --out <临时目录>` → `A=B=C=not_assessable`、`not_assessable=4`、`direction_freeze_pass=false`、exit 1，与 §7.4 一致。注意本机**系统 Python 3.15 与已装 numpy（cp314 扩展）不兼容**，判读/采集一律用 `.venv\Scripts\python.exe`（3.13.2 + numpy 2.4.4）。
+- 删除范围：仅 `data/debug/hw_window_20261130_dir_r1_aborted_20261130T1239Z/`（3 文件 + 空 `frames/`，12,708 字节，0 个 `.npy`）。保留 P0-a dump、P0-b 路由 8 帧原始数据与 `report/` 判读产物。`camera_closed=false` 的含义是**相机从未被打开**（失败在 SLM open 阶段），不是未关闭；`slm_closed=true`、`lock_released=true` 表明无残留占用。
 
 **状态：暂停（设备不可达）**。已完成并可复用：P0-a PASS、P0-b PASS（中位数口径）、两个判读脚本与测试全部离线可用。未完成：六方向 r1/r2、全量 15 图样、三项判据（A/B/C）的实测。**本窗口不产出方向冻结结论**，任何 A/B/C 值均不得从其它窗口迁移。
 
@@ -164,3 +170,49 @@
 5. 离线判读两条命令见 §4。
 
 **不要做**：不要用一个窗口的数据补另一个窗口的缺项；不要在设备未枚举时反复 open；不要与并行车道同时抢设备（另一车道 `mil_transfer_rounds_20261130.py` 亦被同一故障阻塞）。
+
+### 10.1 重采硬约束（2026-12-01 细化，判据不变）
+
+1. **只读探测先行**：设备恢复枚举后第一步只能是 P0-a 只读 dump；指纹不一致即本窗口作废、重开归因，不得先采方向帧再补探测。
+2. **`--out` 一律全新目录**：重采用 `data/debug/hw_window_20261130_retry<N>_*` 前缀（见 §10.2），**不得**复用/覆盖 `hw_window_20261130_route`、`..._dir_r1` 等既有目录，也不得向已删除的 `..._dir_r1_aborted_20261130T1239Z` 写回。每次尝试若失败，先把该次新目录改名为 `..._aborted_<UTC>Z` 并把要点补进 §9，再决定是否删除；不得直接覆盖旧失败证据。
+3. **P0-b 轴路由复核必须重做**：路由属设备态断言，跨设备重启/重插不迁移；11-30 的 PASS 只作对照，不作本次放行依据。判门口径仍为 §2 的**批量中位数**（`[57.46, 59.80]`），逐帧越界仅信息项，不得为凑通过而扩窗或重采单帧。
+4. 单设备串行、单次 Open/Close、每步 `--wait-until-idle`；相邻两次 SLM open 之间按实际剩余冷却等满 **200 s**（背对背 open/close 会假死）；取不到锁报「未接触设备」退出。
+5. 每步结束在回复中给出实测 `slm_released` / `residual_processes`；任一步 `-10002` 或 `-1000` 立即中止并按 `hardware_discipline.md` 走恢复，不自动重试。
+6. 全部命令用 `.venv\Scripts\python.exe`（系统 Python 3.15 与 numpy 二进制不兼容，见 §9）。
+
+### 10.2 恢复前置与重采命令（`<R>` = 本次重采序号，如 `retry1`）
+
+恢复前置（不占设备）：用户恢复 SLM 控制器电源 / 重插 USB，`Get-PnpDevice` 能枚举到设备（11-30 故障时 COM/FTDI/Santec 全无）；确认无他会话持锁、无持有 SLM SDK 的 python；重跑 §3 预检门的零设备项（`--self-test`、六方向 id plan-only、两个判读脚本 pytest、ruff、术语/编码门禁），任一不过不接触设备。
+
+```powershell
+$R = 'retry1'   # 本批所有 --out 均为该前缀下的全新目录
+
+# 1) P0-a 只读寻址指纹（SDK 只读，不写显示数据；产物 <out>/<UTC>/panel_state_dump.json）
+.venv\Scripts\python.exe scripts\slm\panel_state_dump_20261128.py --execute --wait-until-idle 120 --out "data\debug\hw_window_20261130_${R}_panel_state"
+#    门：slm_released=True 且 addressing_fingerprint == c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152；不一致 → 中止
+
+# 2) P0-b 轴路由复核（新目录重采 8 帧；等满 200 s 冷却后再开）
+.venv\Scripts\python.exe scripts\slm\capture_issue247_238_probes_20261128.py --stages P --frames 2 --wait-until-idle 120 --out "data\debug\hw_window_20261130_${R}_route" --execute
+#    门：8/8 axis=row、8/8 主级可定位、median(pitch) ∈ [57.46,59.80]；不过 → 按 §7.2 中止，不进入六方向
+
+# 3) 六方向 r1（24 帧）
+.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out "data\debug\hw_window_20261130_${R}_dir_r1" --execute
+
+# 4) 六方向 r2（24 帧，r1 判读可评估后再放行；等满冷却）
+.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out "data\debug\hw_window_20261130_${R}_dir_r2" --execute
+
+# 5) 全量 15 图样（60 帧，含 4 条 blaze2d_*；scan 2，另行放行）
+.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --out "data\debug\hw_window_20261130_${R}_dir_full" --execute
+```
+
+### 10.3 离线判读（零设备，输入目录只读）
+
+```powershell
+# P0-b：<UTC> 换成第 1 步实际生成的目录名
+.venv\Scripts\python.exe scripts\slm\hw_window_20261130_axis_route_assert.py --routing-dir "data\debug\hw_window_20261130_${R}_route\stage_p_panel_routing" --panel-dump "data\debug\hw_window_20261130_${R}_panel_state\<UTC>\panel_state_dump.json" --baseline-addressing-fingerprint c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152 --out "report\shape_trials\hw_window_20261130_direction_freeze\route_${R}"
+
+# A/B/C：缺任一输入即对应判据 not_assessable、总判 false（exit 1），不得宣称方向已冻结
+.venv\Scripts\python.exe scripts\slm\hw_window_20261130_direction_verdict.py --r1 "data\debug\hw_window_20261130_${R}_dir_r1" --r2 "data\debug\hw_window_20261130_${R}_dir_r2" --full "data\debug\hw_window_20261130_${R}_dir_full" --out "report\shape_trials\hw_window_20261130_direction_freeze\verdict_${R}"
+```
+
+判读产物用 `route_${R}` / `verdict_${R}` 新目录，不覆盖 11-30 的 `route/` 结果；#247 维持 OPEN，是否关闭由人工判读决定。
