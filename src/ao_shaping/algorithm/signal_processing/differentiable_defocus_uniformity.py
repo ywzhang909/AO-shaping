@@ -43,6 +43,7 @@ from ao_shaping.algorithm.signal_processing.differentiable_candidates import (
     remove_piston_and_tilt,
 )
 from ao_shaping.algorithm.signal_processing.iterative_base import IterativeOptimizer
+from ao_shaping.algorithm.signal_processing.mode_basis_cache import sampled_mode_basis
 from ao_shaping.utils.image.ranks import NDIM_SINGLE_CHANNEL
 
 #: Side length of the panel-ramp matrix: it maps ``(x, y)`` panel slopes to ``(dx, dy)``
@@ -345,16 +346,14 @@ class FrozenDefocusForward:
         self._monotonic_ccd = self._build_monotonic_ccd_model(params)
 
     def _mode_basis(self, noll: int):
-        """单个 Noll 模式在该控制网格上的基（物理中心 952.5 面板像元）。"""
+        """单个 Noll 模式在该控制网格上的基（物理中心 952.5 面板像元）。
+
+        生成与采样走 :func:`sampled_mode_basis` 的进程内缓存：基只取决于
+        ``(noll, grid_size)``，每次 refit / 晋级重建都重算 1920² Zernike 是
+        纯浪费（8 个模式 0.58 s，2026-11-30 实测）。
+        """
         torch = _torch()
-        from scipy.ndimage import map_coordinates
-
-        from ao_shaping.utils.wavefront.zernike_utils import generate_zernike_phase
-
-        size = int(self.params.grid_size)
-        full = np.nan_to_num(generate_zernike_phase({noll: 1.0}, (1920, 1920)))
-        yy, xx = np.mgrid[:size, :size] * (PANEL_PITCH_PX / size)
-        sampled = map_coordinates(full, [yy + 7, xx + 7], order=1, mode="constant").astype(np.float32)
+        sampled = sampled_mode_basis(int(noll), int(self.params.grid_size))
         return torch.tensor(sampled, dtype=torch.float32, device=self._device)
 
     def _build_blaze_kernel(self, sigma_px: float):

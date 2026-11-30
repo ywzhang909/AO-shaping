@@ -21,7 +21,7 @@
 | 分析窗口 `span` | 110 px（采样步长 2 → 111×111 网格） | 与 `fit --span` 同义 |
 | 控制网格 `grid_size` | **384**（自动从检查点对齐，忽略 `--grid-size`） | 当前 checkpoint |
 | 窗口中心 | `checkpoint origin = (1224.5659, 1102.6848)` | `checkpoint_origin()` 已验证 |
-| 曝光 | 0.2 ms（默认） | pilot 已验证 |
+| 曝光 | **开场自动曝光**：起点相位下把峰值定到 `0.80×full_scale`、带宽 `±0.15`、最多 6 步 | `--auto-expose`（默认开） |
 | 轮数 | 基线 `r00` + 候选 `r01`–`r10` = 10 | `--max-rounds 10` |
 
 **已离线验证**：`checkpoint_grid_size()==384`、`checkpoint_origin()` 非空、`analysis_grid(centre,110)` 与 `transfer.fit.load_dataset` 同式、四形状 `target_at` / 二形状 `target_field` 两路目标一致、`plan` 里 `target_inside>0`、适配输入（负 ramp / `reference_start` / 会话目录为空）校验通过。
@@ -48,10 +48,11 @@
   --checkpoint data\slm_models\22030108\latest\frozen_parameters.json `
   --source-dataset data\debug\closed_loop_timing_20261128_cuda `
   --shape square --side 80 --span 110 `
-  --exposure-ms 0.2 `
   --compute-device cuda `
   --max-rounds 10
 ```
+
+> **不要再写死 `--exposure-ms 0.2`**：2026-11-30 11:49 那次按 0.2 ms 上机，起点相位第一帧峰值 255/255、饱和 140 px，门禁判 `saturated` 直接 FAULT、`rounds=0`。0.2 ms 来自别的光路/别的检查点（2026-11-16 实跑在 0.08–0.18 ms）。现在默认 `--auto-expose` 在起点相位下只改曝光不收放相位，把峰值压进目标带再开闭环；最小曝光仍饱和则 FAULT 并给出原因，绝不"过曝着继续跑"。`--exposure-ms` 此时只是自动曝光的**起始值**。
 
 > `--wait-until-idle 3600`：排队等设备锁最多 1 h；等锁期间**不构造设备、不打开 SLM**，所以不会与在跑的硬件会话冲撞。
 > `--post-acquire-delay-s 210`：拿到锁后持锁空等 210 s 再开设备，落实"背对背 open/close ≥ 200 s"；即使别的车道在"释放→我开启"之间插队，间隔也不会被压到 200 s 以下。
@@ -66,7 +67,7 @@
 
 - **锁**：`--execute` 才拿 `DeviceLock.default()`；`--wait-until-idle 300` 表示被占时最多等 300 s，超时退出码 `3`，不抢设备。锁在 `finally` 释放，释放失败只记录不掩盖退出码。
 - **SLM #1 背对背 open/close 需间隔 ≥ 200 s**：上一场结束到本场开始请留足间隔；开跑前确认无 `bench.lock`。
-- **上机前复核光路**：`data/runs/20261124_133208_gui_device_smoke/optical_path_record.json`（SLM #1 `22030108`、MER2-507-23GM 12-bit、光路有效）。
+- **上机前复核光路**：`data/runs/20261124_133208_gui_device_smoke/optical_path_record.json`（SLM #1 `22030108`、MER2-507-23GM、光路有效）。传感器标称 12 bit，但**当前采集链路按 8 bit 交付**（`full_scale=255`，2026-11-30 11:49 实测峰值 255/255 即顶格）；曝光与门禁阈值都按 255 理解，不要照搬 4095 的口径。
 - 上机全程**不得**用模型预测冒充实测；`measured_score` 一律来自 CCD 帧。
 
 ---
@@ -96,3 +97,21 @@
 - `ruff check` 两文件：**All checks passed**。
 - 数字孪生（`mil_twin_probe.py`，真实 adapter/refine_phase/refit + 假设备）CUDA 7 轮：`seed_error=null`、逐轮 `add_round`、`r02` 晋级（验证 0.6926 < 在位 0.7199）、`state=stopped`、全程 48 s。
 - 脚本 `py_compile` 通过。
+
+---
+
+## 8. 参数 A/B（CUDA 数字孪生，8 轮，真实 adapter/refine_phase/refit + 假设备）
+
+| 配置 | r3 | r5 | r6 | r8 | 终局 |
+|---|---|---|---|---|---|
+| 默认 `max_step_rad=0.35, phase_rms_cap=0.2` | 1.808 | 1.361 | 1.183 | 0.902 | `stopped`，10 轮全过门禁 |
+| `max_step_rad=0.6, phase_rms_cap=0.35` | 1.385 | 0.905 | 0.790 | — | r7/r8 `gate_fail`（峰值 68/4095 低于 `min_peak`） |
+
+- 大信赖域**收敛更快**（同样 6 轮 1.183 → 0.790），但整形越好能量越散，峰值先触到 `min_peak` 地板——这是**门禁**先失效，不是候选变差。
+- 孪生是 12 bit（4095），实机是 8 bit（255），地板相对位置不同，**不能**把孪生的 gate_fail 当成实机结论。
+- 因此**默认仍为 `0.35/0.2`**；`--max-step-rad 0.6 --phase-rms-cap 0.35` 只作为已离线验证的第二配置，等实机基线跑出来再决定是否改默认。
+
+## 9. refit 成本（2026-11-30 实测，384 网格，11 行数据）
+
+- 模式基缓存后，同进程内 `FrozenDefocusForward` 构造 **580 ms → 5 ms**（8 个 Noll 模式在 1920² 上生成+采样是纯固定成本，只取决于 `(noll, grid_size)`）。
+- 稳态 `build_fit_model` 现在 ≈ **0.45–0.51 s**，几乎全部是 `load_dataset` 重读 11 个 npz；`PhysicalForwardFit` 只需 7–9 ms。
