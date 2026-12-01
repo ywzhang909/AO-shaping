@@ -898,6 +898,16 @@ def _bench_probe(config: SlmGsRefineConfig, radius_px: float) -> ShapingBenchCon
     ``far_field_pixel_size`` to report the derived bench-space target side. Both
     must see the same optics, so the probe is built once here rather than twice.
     """
+    if config.slm_wavelength <= 0:
+        raise ValueError(
+            "slm_wavelength 仍为 0（= 询问设备）：_bench_probe 必须在 SLM 打开、"
+            "sync_device_wavelength 之后调用，否则远场像素尺寸为 0"
+        )
+    if config.focal_length_m <= 0:
+        raise ValueError(
+            "focal_length_m 未定（=0）：像元尺寸没解析出来，2f 焦距推不出来，"
+            "远场像素尺寸为 0；请显式传 --focal-length-m 或可用的 --cam-type"
+        )
     n_grid = pupil_side(radius_px)
     return ShapingBenchConfig(
         n_grid=n_grid,

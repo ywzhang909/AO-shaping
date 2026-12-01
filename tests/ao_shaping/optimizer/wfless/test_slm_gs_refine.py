@@ -29,6 +29,7 @@ from ao_shaping.optimizer.constants import create_optimizer
 from ao_shaping.optimizer.wfless._measure import locate_zero_order
 from ao_shaping.optimizer.wfless.slm_gs_refine import (
     SlmGsRefineConfig,
+    _bench_probe,
     _derive_target_side,
     _lr_at,
     _metrics,
@@ -434,6 +435,27 @@ class TestTargetSide:
         pinned = SlmGsRefineConfig(slm_wavelength=1064)
         sync_device_wavelength(pinned, Reports532())
         assert pinned.slm_wavelength == 1064, "an explicit wavelength must win"
+
+    def test_bench_probe_refuses_an_unsynced_wavelength(self):
+        """A 0 wavelength must fail loudly, never build a zero-pitch far field."""
+        unsynced = SlmGsRefineConfig(camera_pixel_um=2.2)
+        assert unsynced.slm_wavelength == 0
+        with pytest.raises(ValueError, match="slm_wavelength"):
+            _bench_probe(unsynced, 300.0)
+
+    def test_bench_probe_refuses_an_unresolved_pitch(self):
+        """An unknown camera backend leaves the focal length undetermined."""
+        no_pitch = SlmGsRefineConfig(slm_wavelength=1064, cam_type="unknown-backend")
+        assert no_pitch.camera_pixel_um == 0.0
+        assert no_pitch.focal_length_m == 0.0
+        with pytest.raises(ValueError, match="focal_length_m"):
+            _bench_probe(no_pitch, 300.0)
+
+    def test_bench_probe_builds_a_usable_grid_once_both_are_known(self):
+        synced = SlmGsRefineConfig(slm_wavelength=1064, camera_pixel_um=2.2)
+        probe = _bench_probe(synced, 300.0)
+        assert probe.far_field_pixel_size > 0.0
+        assert probe.focal_length > 0.0
 
     def test_never_degenerate(self):
         assert _derive_target_side(SlmGsRefineConfig(target_side=1), 10.0) >= 3

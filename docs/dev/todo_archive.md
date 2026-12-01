@@ -2040,13 +2040,12 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
   分支派发之前（`recorder.gs_warm_start` 记录是否采用）。
   CLI：`SlmParamsPib.gs_warm_start` / `gs_iters`（见 §5.45 的教训，不放
   `RunParams`）。
-- **顺带发现的既有缺口（未改）**：`slm_gs_refine._bench_probe` 用
+- **顺带发现的既有缺口（已修，见 §5.47）**：`slm_gs_refine._bench_probe` 用
   `wavelength=config.slm_wavelength * 1e-9`，**没有** `_derive_focal_length`
-  那条 `or DEFAULT_WAVELENGTH_NM` 回退 ⇒ `slm_wavelength=0`（「问设备」）时
-  `far_field_pixel_size=0`，`bench_target_side_px` 直接 `ZeroDivisionError`。
-  pib 侧已绕开（显式传 `DEFAULT_WAVELENGTH_NM`，并在 `focal_length_m<=0` 时
-  告警跳过 GS 而不是崩）；gs_refine 自己的 GS-only 路径仍有这个洞，宜单开
-  issue。
+  那条 `or DEFAULT_WAVELENGTH_NM` 回退 ⇒ 波长为 0 时 `far_field_pixel_size=0`，
+  `bench_target_side_px` 直接 `ZeroDivisionError`；排查中还发现第二条等价路径：
+  像元尺寸解析不出（`camera_pixel_um=0`）⇒ `focal_length_m=0` ⇒ 同样零间距。
+  pib 侧显式传 `DEFAULT_WAVELENGTH_NM`，并在 `focal_length_m<=0` 时告警跳过 GS。
 - 残留（使用 `gs_warm_start` 时必须知道）：① row0 基线行仍是**挂 GS 之前**
   的 flat 记录（诚实基线，不是漏改）；② `_init_r` / `r_bucket` 由 flat 几何
   推得，采用 GS 后不重推；③ `m_*` 与 `_c` 的语义变成「GS 基底之上的残差」，
@@ -2060,3 +2059,27 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
 - 门禁现状：`test_cli_help_golden[main:slm-turb-shaping]` 红，**与本次无关**
   —— 漂移内容是 `16dd17b4`（2026-12-01 08:30，恢复 turb 的
   `gs_refine/model_in_loop` 变体与 `--phase-grid`）未同步 golden，HEAD 上即红。
+
+---
+
+### 5.47 `_bench_probe` 前置校验 —— 零间距远场改为显式报错（2026-12-01，离线）
+
+- 现象：pib 首次接入 GS（§5.46）时在 `bench_target_side_px` 抛
+  `ZeroDivisionError`，栈深两帧、离病因远，无法一眼看出缺了哪个标定。
+- 病因两条，结果等价（远场像素间距 = 0）：
+  1. `_bench_probe` 直取 `config.slm_wavelength * 1e-9`，而 `0` 的语义是
+     「问设备」，答案由 `factory.sync_device_wavelength` 在 SLM 打开后补上
+     （仿真面板补 `DEFAULT_WAVELENGTH_NM`）。调用方若没走那一步（pib 用的是
+     一次性 `SlmGsRefineConfig`），波长就停在 0。
+  2. `camera_pixel_um` 解析不出（未知 `cam_type`、无厂商 SDK）⇒
+     `__post_init__` 不推焦距 ⇒ `focal_length_m=0`，同样零间距。
+- 处理：`_bench_probe` 进门各抛一条 `ValueError`，分别点名「波长未 sync」与
+  「焦距未定」。**不做静默回退**：波长是设备真值，悄悄按 1064nm 建模会把
+  「忘了 sync」伪装成一次看起来合理的错误计算；焦距同理。
+  `sync_device_wavelength` 的契约因此从文档承诺升级为运行期强制。
+- 测试：`test_slm_gs_refine.py` 三条（波长未 sync、未知后端致像元未解析、
+  两者齐备时 `far_field_pixel_size > 0`）；回归 `test_slm_gs_refine` +
+  `test_gs_refine_session_golden` + `test_gs_refine_target_shapes` +
+  `test_pib_gs_warm_start` 共 **137 passed**；`ruff` 全清。
+- 影响面：gs_refine 正常流程不变（SLM 先开、sync 先跑，sim 有孪生像元
+  2.2 µm）；只有「未 sync 就建模型」的新调用方会看到显式报错。
