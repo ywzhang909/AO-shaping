@@ -2083,3 +2083,35 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
   `test_pib_gs_warm_start` 共 **137 passed**；`ruff` 全清。
 - 影响面：gs_refine 正常流程不变（SLM 先开、sync 先跑，sim 有孪生像元
   2.2 µm）；只有「未 sync 就建模型」的新调用方会看到显式报错。
+
+---
+
+### 5.48 R-64 第一片 —— 未标注盲捕清零 + 实测口径重建（2026-12-01，离线）
+
+- 本片（`ee36e5b8`）做掉 §8.4 之外没人认领的 4 处**未标注**盲捕（棘轮上限是 0，
+  此前 4 处一直红）：1 处真实收窄（`continuous_shaping_bench.py:67` →
+  `(TypeError, ValueError)`，try 块里只有 `_as_temperature_list()`，它自己只显式
+  抛这两类），3 处按边界性质标注判定（厂商 SDK 状态探针、相机首帧读取、段尾曝光
+  尽力回写）。四处都是**同行尾**改动，不移动行号 ⇒ 没有连带打红行号锚点与
+  call-graph span（§8.9 反复记录过插入注释的这份连带成本）。
+- **实测口径（按 §8.13 的规矩写明工具版本，否则数字不可比）**：
+  - `ruff 0.16.0` + `--extend-select BLE001`，`src/` ⇒ **461** 条
+    （本片前为 463，减去我删掉的 1 处与收窄的 1 处）；
+  - `test_conventions.py` 的 AST 计数 ⇒ 总数 **485** / 未标注 **0**；
+  - 两个口径**不是同一个谓词**（AST 计 485、ruff 计 461），而真正当门禁的是
+    conventions 棘轮 ⇒ R-64 的进度以棘轮数为准，ruff 数只用于跨版本对照；
+  - `except Exception` 行内含 `# policy:` 判定的：**154** 处。
+- **账本需复核的两处旧数**（我只测了数、未逐条核对语义，故不在此下结论）：
+  §8.4 头写的「`BLE001` 31 条 / 514 / 518」与「`except BaseException` 现树 5 处
+  = `src/` 3 + `scripts/` 2」均已与现树不符 —— `grep -rn "except BaseException" src/`
+  命中 7 行（其中含文档字符串内的引用，需按 §8.9 第 14 项逐处再判一次）。
+- **本片没动、也不该由我动的一块**：总数 485 仍高于上限 463（差 22 处），
+  全部来自并发会话落进 `src/` 的漂移，热点是 GUI 层
+  （`zernike_response_matrix_ui.py` 19、`ccd_analyzer.py` 18、
+  `multi_slm_controller.py` 16、`micro_dm_ui.py` 15）。按门禁自己的措辞，抬高上限
+  必须先在 §8.9 记理由；否则就是逐处判定这 22 条，其中 GUI 回调层多为「包住任意
+  回调/设备读」的正当宽捕获，收窄反而会更脆 ⇒ 这一片需要单独决策，不在本次范围。
+- 同时补记：本次为 R-14/R-18 修复的自身门禁破坏 —— 盲捕回退到基线（`c1e5ef56`，
+  不靠抬上限吸收）、5 处行号锚点重钉（`5aa6caaf`）、19 处 call-graph span 重钉
+  （`3690f709`，`repin_spans.py --check` 先证 `moved=0 unresolved=0`，写盘后核对
+  「非 span 行改动 0 条 + 两份 JSON 逐字节一致」）。
