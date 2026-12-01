@@ -281,12 +281,14 @@ def _render_provenance(lines: Sequence[str], index: int, resolver: ImageResolver
         if raw:
             label_match = re.match(r"^\*\*(?P<label>.+?)\*\*\s*[:：]\s*(?P<value>.*)$", raw)
             if label_match:
-                rows.append(
-                    (
-                        html.escape(label_match.group("label").strip(), quote=False),
-                        _inline(label_match.group("value").strip(), resolver, notes),
-                    )
-                )
+                label = html.escape(label_match.group("label").strip(), quote=False)
+                value = _inline(label_match.group("value").strip(), resolver, notes)
+                # 同一键在报告里常被作者重复使用（连续的"数据/关联脚本"），逐条渲染
+                # 视觉上像缺陷。合并为一行、以分号续接，语义不变、条数更少。
+                if rows and rows[-1][0] == label:
+                    rows[-1] = (label, f"{rows[-1][1]}；{value}")
+                else:
+                    rows.append((label, value))
             else:
                 rows.append(("", _inline(raw, resolver, notes)))
         cursor += 1
@@ -434,22 +436,23 @@ body{margin:0;background:var(--bg);color:var(--ink);
 .report-head{padding-bottom:20px;margin-bottom:28px;border-bottom:1px solid var(--line)}
 .eyebrow{margin:0 0 6px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
 .report-head h1{margin:0 0 10px;font-size:30px;line-height:1.3;font-weight:650;letter-spacing:-.01em}
-.meta{margin:0;font-size:12.5px;color:var(--muted)}
+.meta{margin:0;font-size:13.5px;color:var(--muted)}
 .meta code{background:var(--head);padding:1px 6px;border-radius:5px}
 .layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:44px;align-items:start}
-.toc{position:sticky;top:28px;max-height:calc(100vh - 56px);overflow:auto;
-  font-size:13px;line-height:1.6;border-left:2px solid var(--line);padding-left:14px}
+.toc{position:sticky;top:28px;max-height:calc(100vh - 56px);overflow-y:auto;overflow-x:hidden;
+  font-size:13.5px;line-height:1.65;border-left:2px solid var(--line);padding-left:14px;
+  padding-bottom:10px;margin:0 0 24px}
 .toc-title{margin:0 0 8px;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .toc ul{list-style:none;margin:0;padding:0}
 .toc li{margin:3px 0}
-.toc a{color:var(--muted);text-decoration:none;display:block;padding:2px 0}
+.toc a{color:var(--muted);text-decoration:none;display:block;padding:2px 0;overflow-wrap:anywhere}
 .toc a:hover{color:var(--accent)}
 .toc .toc-sub ul{margin-left:10px;padding-left:10px;border-left:1px solid var(--line)}
 .report h2{margin:44px 0 14px;padding-bottom:8px;font-size:22px;font-weight:640;border-bottom:1px solid var(--line);scroll-margin-top:24px}
 .report h3{margin:30px 0 10px;font-size:17px;font-weight:640;color:var(--accent);scroll-margin-top:24px}
 .report h4{margin:22px 0 8px;font-size:15px;font-weight:640}
 .report p{margin:0 0 14px}
-.report a{color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.report a{color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 40%,transparent);overflow-wrap:anywhere}
 .report a:hover{border-bottom-color:var(--accent)}
 .report a.xref{border-bottom-style:dashed;color:var(--muted)}
 .report ul,.report ol{margin:0 0 16px;padding-left:22px}
@@ -484,8 +487,10 @@ body{margin:0;background:var(--bg);color:var(--ink);
 .provenance{margin:0 0 26px;padding:14px 18px;background:var(--panel);border:1px solid var(--line);
   border-radius:10px;font-size:13px}
 .prov-title{margin:0 0 8px;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.prov-row{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;padding:3px 0}
-.prov-key{color:var(--muted)}
+.prov-row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;padding:5px 0;
+  border-bottom:1px solid var(--line)}
+.prov-row:last-child{border-bottom:0}
+.prov-key{color:var(--muted);white-space:nowrap}
 .prov-val{word-break:break-word}
 .report-foot{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);
   font-size:12px;color:var(--muted)}

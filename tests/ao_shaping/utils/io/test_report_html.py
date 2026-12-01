@@ -118,6 +118,24 @@ def test_provenance_block_becomes_a_card() -> None:
     assert "人工撰写" in page.body_html
 
 
+def test_repeated_provenance_keys_merge_into_one_row() -> None:
+    md = (
+        "<!-- provenance:start -->\n"
+        "> **数据/关联脚本**: `scripts/slm/a.py`\n"
+        "> **数据/关联脚本**: `scripts/slm/b.py`\n"
+        "> **运行环境**: 实测\n"
+        "<!-- provenance:end -->\n"
+    )
+    page = convert_markdown(md, image_resolver=_resolve)
+
+    assert page.body_html.count('<span class="prov-key">数据/关联脚本</span>') == 1
+    assert "scripts/slm/a.py" in page.body_html
+    assert "scripts/slm/b.py" in page.body_html
+    # 两条命令在同一段值里以分号续接，顺序保留。
+    assert page.body_html.index("scripts/slm/a.py") < page.body_html.index("scripts/slm/b.py")
+    assert '<span class="prov-key">运行环境</span>' in page.body_html
+
+
 def test_page_shell_carries_title_source_and_content() -> None:
     report = convert_markdown(REPORT, image_resolver=_resolve)
     html = render_report_html(report, source_label="report/shape_trials/x/r.md", generated_at="2026-12-01 10:00")
