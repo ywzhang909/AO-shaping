@@ -104,7 +104,7 @@
 
 ### 2.1 `slm_zernike_pib.py` —— 行为 bug 优先
 
-> ⚠️ 该文件已从 2179 行大幅重构（现 **1720 行**，#135-A `3b8cfc9c` 移除重复 `TargetShape` 后），`calc_objective` 已抽成
+> ⚠️ 该文件已从 2179 行大幅重构（现 **2673 行**，2026-12-01 实测；TODO 早前记的 1720 行已过期），`calc_objective` 已抽成
 > `ShapingObjective.__call__` ⇒ **旧账本行号全部失效**，但 bug 逐条存活。
 > 🔴→✅ **`slm_zernike_shaping.py` 已不再是同源副本**（2026-10-15，X-4/#74，PR #129
 > `ee96acfe` 合入）：该 1600 行分叉（`_row0`/`_log_row`/`learning_schedule`/饱和分支
@@ -117,14 +117,14 @@
 
 | ID | 摘要 | issue |
 |---|---|---|
-| R-5 P1 | 目标函数 if/elif 链 → `Objective` 类族 + `GuardedObjective` | [#42](https://github.com/ywzhang909/AO-shaping/issues/42) |
-| R-6 P1 | 两个搜索分支共享 `BenchSession`（序列重复，**饱和策略还不一致**） | [#43](https://github.com/ywzhang909/AO-shaping/issues/43) |
-| R-7 P1 | 巨型函数拆编排器：~900 行 → `prepare_geometry`（**不可变 dataclass**，字段必须区分 `window_center_full_frame` / `reference_center_window_local`）+ `_run_spgd` / `_run_heuristic` | [#44](https://github.com/ywzhang909/AO-shaping/issues/44) |
-| R-8 P1 | 硬件安全 try/finally：任何异常（相机掉线、越界、`KeyboardInterrupt`）都让 SLM 停在随机相位 | [#45](https://github.com/ywzhang909/AO-shaping/issues/45) |
+| ~~R-5~~ P1 | ✅ **已完成**：目标函数收口到 `ObjectiveSpec` + `ShapingObjective`（七族目标 + `rms_pib` 权重 + in-ROI 护栏 + `m_*` 面板；护栏为组合实现，无独立 `GuardedObjective` 类）→ archive §5.44 | [#42](https://github.com/ywzhang909/AO-shaping/issues/42) |
+| ~~R-6~~ P1 | ✅ **已完成**（`8c512eb5`）：`BenchSession` 共享两分支的采集/饱和重采/重定位/评分序列；饱和后的分支差异留在调用点并由 `test_saturation_is_the_known_branch_asymmetry` 钉住 → archive §5.44 | [#43](https://github.com/ywzhang909/AO-shaping/issues/43) |
+| ~~R-7~~ P1 | ✅ **已完成**（`dee78fc7` + `ca0c7ea6`）：`_PibGeometry` / `_PibGeometryInputs` + `_prepare_geometry` + `_run_spgd` / `_run_heuristic` 已拆分；全场坐标与窗口局部坐标字段注释区分 → archive §5.44 | [#44](https://github.com/ywzhang909/AO-shaping/issues/44) |
+| ~~R-8~~ P1 | ✅ **已完成**：`_run_pib_session` 的 `try/finally`（`:1413`/`:1495`）调用 `_apply_best_on_exit`；清理捕获 `BaseException`，恢复失败强制 flat（gray 0）且自身不再抛 → archive §5.44 | [#45](https://github.com/ywzhang909/AO-shaping/issues/45) |
 | ~~R-13~~ | ✅ **收敛完成**（#46）：实测**不是 5 份相同副本，而是 4 种不同实现** —— 只有 `slm_square_shaping` 与 `pib` 逐字节相同（9 行）；`slm_zernike_pib` + `slm_zernike_shaping` **早已是「响亮失败」版**（检测 `accepts_var_keyword`、转发 `**kwargs`、并 warning 列出被丢参数），而 `pib` / `slm_square_shaping` / `sim_spgd` **仍静默吞参**（且永远不转发给声明 `**kwargs` 的 callee，即 `**config.kwargs` 逃生口失效）。canonical 落在 `optimizer/constants.py::create_optimizer`，紧邻它本就该集中管理的 `OPTIMIZER_MAP`。🎁 **额外发现**：3 个文件各自还定义了一份 `OPTIMIZER_MAP`，与 canonical **内容完全相同**（仅差类型标注）→ 一并改为导入。守卫 `test_optimizer_factory_single_home.py`（12 项）除结构检查外**锁定行为**：丢参必须被报告、声明 `**kwargs` 的 callee 必须收到传参 | ✅ |
 | R-14 P2 | `metric_panel` 每 epoch 全量指标 → 加 `panel_every_n`。⚠️ **前置是产品决策**（跳过轮次留空 vs 沿用上一轮） | [#47](https://github.com/ywzhang909/AO-shaping/issues/47) |
 | R-18 P3 | ⚠️ **2026-10-06 复核：原描述已过期，改为需设计决策**。①「删陈旧注释」**已完成** —— `slm_zernike_pib.py` 与死分叉里 `--init-gs` / `gs_warm` / `gerchberg` **零痕迹**。②「接入已有实现」**无物可接** —— `gs_warm_start` 只是 `runner_common.py:2529` 的**布尔 CLI flag**（2026-11-20 跟进 `080279f0` #205 外提 `model_in_loop_io` 在 `runner_common` 顶部 +2 行后由 `:2527` 重钉）；GS 相位由 `_gs_pupil_phase`（`slm_gs_refine.py:1198`，内调 `gs_shape` 于 `:1245`）生成（2026-10-22 重钉，行号随代码漂移；2026-11-14 跟进 148e7bff 第 78 批 `__post_init__` 拆两段校验 helper 后重钉 573/626→1198/1245），但该函数签名绑死 `SlmGsRefineConfig` + `radius_px`/`target_side_cam`，slm-pib 用的是 `SlmZernikePibConfig`，**无法直接复用**。③ 真正的障碍：slm-pib 每轮由 `_c` 重建面板相位，注入全面板 GS 相位会破坏该不变式；改为拟合 Zernike 系数则对**方形**目标受 AGENTS.md「n≤4 无法合成方形远场」限制 | [#48](https://github.com/ywzhang909/AO-shaping/issues/48)（**仍开放**，待决策） |
-| R-19 P3 | 🟡 注入机制已统一（archive §5.34），**`BenchSession` 本体未做** ⇒ R-5~R-8 仍待办。本条是那四项的跟踪父项 | [#49](https://github.com/ywzhang909/AO-shaping/issues/49) |
+| ~~R-19~~ P3 | ✅ **父项已收口**：R-5/R-6/R-7/R-8 全部实测完成（见上四行）；注入机制统一见 archive §5.34 → archive §5.44 | [#49](https://github.com/ywzhang909/AO-shaping/issues/49) |
 
 ### 2.2 `utils/` + `scripts/` + `tools/` 架构重构
 
@@ -269,7 +269,7 @@ ao_shaping/__init__.py ─lazy/shim─→ sim.*
 | ~~第 3 批（架构重构）~~ | ~~R-20、R-21、R-22、R-25、R-26、R-27、R-28、R-32、R-36、R-37、R-41、R-42、F-14、F-15~~ ✅ → archive §5.4–§5.13 |
 | **第 3 批剩余（离线）** | ~~**R-29**~~ ✅ #50 ⇒ ~~**R-33**~~ ✅ #51（上游已实现，判据已失效）⇒ ~~**R-43**~~ ✅ #53（补 38 项测试）⇒ ~~**R-39**~~ ✅ 实测判定无需改代码（见 §2.2；#52 仍开放待硬件） |
 | **第 3.5 批（函数归属，2026-10-06 新增，见 §7）** | ~~**R-45**（#61）⇒ 误报，已结案~~ ⇒ **R-58**（#77，叶子层唯一的真违规）⇒ ~~**R-46**（#62 optimizer→tools，`gaussian_grid` 下沉 `utils/wavefront/beam_amplitude`）~~ ✅（`57ba939c`）⇒ ~~**R-47**（#63 面板几何下沉）~~ ✅（`78a9d3d7`）⇒ ~~**R-48**（#64 帧分析下沉）~~ ✅（`4d068c8f`）⇒ ~~**R-49**（#65 新建 `utils/math`）~~ ✅（`252d81e1`）⇒ ~~**R-50**（#66 Zernike 第三套 API 层）~~ ✅（重复实现已在 `531fc1fb`/`6d5e0f6d` 收口为委托；本仓补数值特征测试 `tests/ao_shaping/utils/wavefront/test_zernike_single_home.py`，见 §7 R-50 行） ⇒ ~~**R-51**（#67 重复收口）~~ ✅（`290ee51`，第三项 `power_bucket` 拆 R-59/#78）⇒ ~~**R-52**（#68 报告脚本参数化）~~ ✅（`3a5b23f`）⇒ ~~**R-53**（#69 `compute_metrics` 改名）~~ ✅（`3aece31`）⇒ ~~**R-54**（#70 runner 重复）~~ ✅（误报 not-planned）⇒ ~~**R-55**（#71 叶子层 matplotlib）~~ ✅ ⇒ **R-56**（#72 optimizer 内渲染面）🟡部分（item 42-45 pygame 状态机 + 47-48 开放；~~无 `__main__` 守卫的 3 文件拆 R-61~~ ⇒ ~~**R-61**（#81）~~ ✅（误报：AST 复核证伪，3 文件均有 `__main__` 守卫 + 渲染 import 已函数局部，`test_rl_no_module_rendering_import.py` 钉死））。**X-4**（#74 死分叉单向移植 ~80 LOC）待做；**F-13**（#73）已结案 |
-| **第 4 批（内部重构，需先补特征测试）** | **R-19**（#49，父项）⇒ **R-5 / R-6 / R-7 / R-8**（#42–#45）；**R-14**（#47，需先做产品决策）；**R-13**（#46）；~~**R-44**（#54）~~ ✅（`7284dc1f` 已修，见 §2.2）；**R-18**（#48，接入已有实现或删注释） |
+| ~~第 4 批~~（内部重构） | ~~**R-19**（#49）⇒ **R-5 / R-6 / R-7 / R-8**（#42–#45）~~ ✅ 实测已完成（archive §5.44）；~~**R-13**（#46）~~ ✅；~~**R-44**（#54）~~ ✅（`7284dc1f`）。**剩余**：**R-14**（#47，需先做产品决策）、**R-18**（#48，接入已有实现或删注释） |
 | **纯离线但要实验系统数据** | ~~**F-4**~~ ✅ 已决策（#55，2026-10-14：保留 `src/ml/` 不迁移）；**F-5**（#56，先切片）；~~**H-23**~~ ✅（`8a756060` 已实施，`Closes` #40）；~~**X-2**（#60，加误报标记）~~ ✅（`f4b9afee` 已加代码标记） |
 | **硬件轨道（并行，需设备在线）** | **H-7~H-13**（复测前必修）⇒ **H-19 + H-9 合并做**（ABBA 对消，`dec>0.`55` 且 `late_gain≥10%`）⇒ **H-14 复扫 δ** ⇒ **H-15 / H-16 / F-12**（曝光回读 + 标定常数）⇒ **H-1 / H-2** ⇒ **H-3~H-6**（FourierGSNet）⇒ **H-17 / H-18**。**H-20 / H-21 / H-22** 独立于上述轨道（合并回归 + `--delta` A/B），**H-24** 需先有实验系统 `--debug` 产物。**H-33**（GS→Zernike→SPGD 阶数扫描）同样独立成轨：它的两个 P0 门（GS bake-off、噪声地板 σ）与上述任何一条都无依赖，但 **P0-1 若失败须先查 F-12 / H-16 的标定常数** —— 未定案前不要单独改 `K` |
 

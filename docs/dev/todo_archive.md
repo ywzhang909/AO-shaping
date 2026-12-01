@@ -1939,3 +1939,40 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
 - 范围外记录：`fraunhofer.focal_intensity`（同名的不同职责 Fraunhofer
   传播原语）与 20+ 处 `1.064e-06` 波长字面量散布均为 #199 范围外存量，
   前者不进专属符号集、后者由 Step 4 孪生测试覆盖行为风险。
+
+---
+
+### 5.44 R-19 父项收口 —— R-5/R-6/R-7/R-8 实测已完成（2026-12-01，离线）
+
+- 起因：TODO §2.1 仍把这四项列为待办，但代码在合并后的 master 基底上已实现。
+  逐项核对后判定是**账本陈旧**，不是"另有一份未收口的实现"。
+- **R-5**（#42）：`utils/image/target/objective.py` 的 `ObjectiveSpec`（:452，
+  `(objective, target_shape)` 的唯一校验/提升规则）与 `ShapingObjective`（:604，
+  七族目标 + `rms_pib` 自适应权重 + in-ROI 能量护栏 + 跨目标 `m_*` 面板）。
+  护栏是 `ShapingObjective` 内的组合（`GUARDED_OBJECTIVES` +
+  `max_roi_energy_loss`，:736 起），没有独立的 `GuardedObjective` 包装类 ——
+  行为目标满足，只是类名与 issue 措辞不同。
+- **R-6**（#43，`8c512eb5`）：`BenchSession`（`slm_zernike_pib.py:466`）共享
+  两分支的 采集 → 饱和重采 → 重定位 → 评分 序列。饱和后的分支差异
+  （heuristic 先重曝光再评分；SPGD 先评分、只在 ABBA 对之后缩放动量）留在
+  调用点，由 `test_slm_zernike_pib_production_sim.py::
+  test_saturation_is_the_known_branch_asymmetry` 钉住；单元契约见
+  `test_slm_zernike_bench_session.py`（8 项）。
+- **R-7**（#44，`dee78fc7` + `ca0c7ea6`）：`_PibGeometry`（:601）+
+  `_PibGeometryInputs`（:702）+ `_prepare_geometry`（:830）+ `_run_spgd` /
+  `_run_heuristic`（:2434 / :1847）已拆开。`center` / `center_full` 是全场
+  坐标、`reference_center` 是窗口局部坐标，字段注释明确区分。
+- **R-8**（#45）：`_run_pib_session` 的 `try/finally`（:1413 / :1495）调用
+  `_apply_best_on_exit`（:1694）；清理路径捕获 `BaseException`，恢复失败时
+  强制 `set_grayscale(0)` 且自身不再抛异常。
+- 验证：容器 `ao-shaping-test:gpu` 跑 6 个模块 **122 passed / 164 s** ——
+  `test_slm_zernike_bench_session`、`test_slm_zernike_objectives_sim`、
+  `test_pib_objective_columns`、`test_pib_objective_sign`、
+  `test_slm_zernike_shaping_objective`、`test_slm_zernike_pib_production_sim`；
+  `ruff check` 对相关文件全清。
+- **残留（未改，待硬件）**：`_pib_open_session` / `_pib_record_row0` 在
+  `try` 之前；若在这个窗口抛异常，SLM 停在打开后上次显示的图案（不是随机
+  相位，但也不是本轮的 exit phase）。风险低于搜索循环内异常，现有硬件安全
+  套件未覆盖该窗口，上机时补一个场景即可。
+- issue：#42–#45 / #49 的代码目标已满足，可关闭；`gh` 因 TLS 证书问题不可用，
+  本次未操作。
