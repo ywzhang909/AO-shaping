@@ -52,6 +52,8 @@ python libs/skills/slm-mil-transfer/scripts/session_review.py compare --run REPL
 
 报告是人工撰写的结构化叙述，不是自动生成文件；`libs/skills/slm-mil-transfer/scripts/session_review.py` 产出的 JSON 是报告的输入数据之一。图片遵循规范中的渲染口径（相位 `twilight`、远场 `inferno`、X/Y 过质心剖面、目标轮廓对照），并写明渲染图与原始 CCD 强度数组的口径差异。
 
+**每份报告定稿后发布为页面**：`python scripts/report/render_report_artifact.py <报告>.md` 渲染成单文件 HTML，再 `publish_artifact({"file_path": ...})` 发布为本机私密地址（自动留版本，报告改动后重渲染、用同一 id 重发）。页面把溯源块、当前可信事实、指标表与图放在一处，方便交接与手机阅读；渲染只呈现报告，不重算指标、不挑选最佳相位，`run` 目录里的原始帧与分析 JSON 仍是证据。发布后把地址写回报告 `provenance` 块（`> **页面**: <url>`）。细节见 `docs/dev/report_artifact.md`。
+
 ## 历史依据
 
 需要确定经验来自何处、哪些结论尚未证明时，读取 [历史证据与适用边界](references/history.md)。不要将其中一次实验的数值或阈值写成所有设备的固定要求。

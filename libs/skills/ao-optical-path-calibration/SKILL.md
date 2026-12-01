@@ -211,6 +211,14 @@ description: "Optical-path probing and device calibration for AO-shaping hardwar
 
 **比较规则**：两次实验若 `optical_path.config_id`、`fresnel_compensation_m_inv`、`two_pi_grayscale`、`exposure_used_ms` 或 `geometry_calib_mtime` 不同，结论比较前先说明差异，不能直接把算法效果归因于算法本身。
 
+**报告页面（给人看的那一层）**：探针落盘 `optical_path_probe.json` + `optical_path_record.json` 之后，人写的探测报告（或探针摘要 markdown）应渲染成页面再交接：
+
+```powershell
+python scripts/report/render_report_artifact.py report/<topic>/<report>.md
+```
+
+再把打印出的绝对路径交给 `publish_artifact({"file_path": ...})`，得到本机私密地址；报告改了就重渲染、用同一 id 重发，版本自动保留，地址不变。这样做的好处是设备身份、`saturation_threshold_counts`、过曝采集说明与冲突清单能一起递出去，不必让对方先找 JSON。边界：页面只呈现报告，**跨实验比较仍以 `optical_path_record.json` 为准**；两者不一致时先改报告再重发。用法见 `docs/dev/report_artifact.md`。
+
 ---
 
 ## 5. 红线

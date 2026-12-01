@@ -23,6 +23,13 @@ selection, paired shape error) live in
 `src/ao_shaping/tools/slm/transfer/uncertainty.py` with an offline
 `rank`/`evaluate` CLI; they are experimental diagnostics, not an acceptance gate.
 
+`report/render_report_artifact.py` turns one experiment report under `report/` into
+a self-contained HTML page (images inlined as `data:` URIs) that can be published
+as a private artifact page. It is device-free and read-only: it never recomputes a
+number or edits the report. Usage and publishing steps are in
+`docs/dev/report_artifact.md`; the markdown→HTML conversion itself lives in
+`src/ao_shaping/utils/io/report_html.py`.
+
 `ml/sim2f_local_forward_experiment.py` identifies a local CCD intensity response
 from paired smooth phase probes, differentiates that forward model for shaping,
 and verifies candidates and the final phase using independent ABBA captures.
