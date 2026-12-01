@@ -344,6 +344,7 @@ def _build_slm_pib_config(
         "slm": slm,
         "record_phase": run.debug,
         "random_seed": run.seed,
+        "panel_every_n": run.panel_every_n,
     }
 
     if isinstance(search, SpgdParamsPib):

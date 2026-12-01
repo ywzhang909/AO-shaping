@@ -1976,3 +1976,33 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
   套件未覆盖该窗口，上机时补一个场景即可。
 - issue：#42–#45 / #49 的代码目标已满足，可关闭；`gh` 因 TLS 证书问题不可用，
   本次未操作。
+
+---
+
+### 5.45 R-14 `panel_every_n` —— 面板按轮抽样，跳过轮留空（2026-12-01，离线）
+
+- 决策（用户拍板）：跳过轮**留空**（NaN/空白），不回填上一轮 —— 回填会制造
+  不存在的平台期，离线报告会把它误读成收敛停滞。
+- 实现：
+  - `SlmZernikePibConfig.panel_every_n`（`slm_zernike_pib.py:324`）：`1`（默认）
+    每轮计算，记录列集与既有钉死契约逐字节一致；`N>1` 仅 `epoch % N == 0`
+    计算；`0` 只保留 epoch-0 基线行。只砍面板，采集/评分不动。
+  - `_log_row(...)`（`:1007`）新增同名参数，按条件调用
+    `shaping.metric_panel(img)`；跳过轮**不写入** `m_*` 键 ⇒ CSV 空白单元格
+    （`Recorder.append` 只断言 mark 键在场，允许列集不一致）。
+  - 四路产出都接入：SPGD 正常运行行（`_spgd_epoch_log_row`）、fold/peak
+    门控行（`_run_spgd_session` 两处）、heuristic 分支（`_run_heuristic`，
+    由 `_run_pib_session` 传 `config.panel_every_n`）。
+  - CLI：`RunParams.panel_every_n` → `--panel-every-n`
+    （`runner_common.py:801`），`_build_slm_pib_config` 透传
+    （`slm_shaping_runner.py:347`）。
+- 测试：`test_slm_zernike_pib_production_sim.py::
+  test_panel_every_n_skips_panel_without_carrying_it_forward`，spgd + ga 双分支，
+  `epochs=4` / `N=2`，逐行断言：偶数轮 `m_*` 键集完整、奇数轮 `m_*` 全无
+  （fold/peak 行同样受控）。回归 `test_slm_zernike_pib_production_sim` +
+  `test_pib_objective_columns` + `test_slm_pib_runner_debug` 共
+  **60 passed / 97 s**；`ruff check` 全清。
+- 残留：`save_recorder_debug_artifacts` 按 `if k in rec` 抽取，缺列不会
+  KeyError，但 debug 图对应曲线会出现缺口；报告脚本若对 `m_*` 直接
+  `mean()` 会传播 NaN —— 使用 `panel_every_n>1` 时按 `dropna()` 或逐轮比较
+  处理。基线行（epoch 0）始终带面板，可作参照。

@@ -798,6 +798,17 @@ class RunParams:
             help="Random seed for reproducible runs (reproducible only in 'sim' mode).",
         ),
     ] = None
+    panel_every_n: Annotated[
+        int,
+        option(
+            "--panel-every-n",
+            type=int,
+            help=(
+                "slm-zernike/pib: 每 N 轮计算一次跨目标指标面板 m_* "
+                "(1=每轮，0=仅第 0 轮；跳过的轮次留空，不回填上一轮)。"
+            ),
+        ),
+    ] = 1
 
 
 # ---------------------------------------------------------------------------

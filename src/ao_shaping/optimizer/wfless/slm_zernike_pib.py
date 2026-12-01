@@ -321,6 +321,14 @@ class SlmZernikePibConfig:
     show: bool = False
     # --- Recording ---------------------------------------------------------------
     record_phase: bool = False
+    #: Cadence of the cross-objective ``m_*`` metric panel (R-14/#47). ``1``
+    #: (default) evaluates it on every epoch, which keeps the recorder schema
+    #: byte-identical to the pinned contract; ``N > 1`` evaluates it only when
+    #: ``epoch % N == 0`` and leaves the ``m_*`` cells blank elsewhere (an
+    #: honest gap — values are never carried forward from the previous epoch);
+    #: ``0`` disables it after the epoch-0 baseline row. The panel is the only
+    #: per-epoch cost this switch removes: capture/scoring are untouched.
+    panel_every_n: int = 1
     # --- Send-pipeline overlay (GUI 离焦 / 底相位 T4 叠加层) ---------------
     send_overlay: PhaseOverlay | None = field(default=None, repr=False)
     """Send-pipeline overlay (defocus + base phase) applied to the SLM this run
@@ -996,8 +1004,13 @@ def _log_row(
     recorder: Any,
     shaping: Any,
     w_loggrad: Any,
+    panel_every_n: int = 1,
 ):
     """Append one search step to the recorder (shared by both branches).
+
+    ``panel_every_n`` gates :meth:`ShapingObjective.metric_panel` exactly as
+    ``SlmZernikePibConfig.panel_every_n`` describes; skipped epochs simply do
+    not carry the ``m_*`` keys, so the CSV leaves those cells blank.
 
     ``gate`` records the SPGD evaluation verdict for offline stats:
     ``"applied"`` (gradient adopted), ``"fold"`` (brightness fold
@@ -1043,7 +1056,8 @@ def _log_row(
         row["pib_term"] = float(_terms[1])
         row["rms_term"] = float(_terms[2])
         row["ee_term"] = float(_terms[3])
-    row.update(shaping.metric_panel(img))
+    if panel_every_n == 1 or (panel_every_n > 1 and epoch % panel_every_n == 0):
+        row.update(shaping.metric_panel(img))
     recorder.append(row)
     return row
 
@@ -1428,6 +1442,7 @@ def _run_pib_session(
                     objective=objective,
                     objective_mode=objective_mode,
                     optimizer_type=optimizer_type,
+                    panel_every_n=config.panel_every_n,
                     pop_size=pop_size,
                     random_seed=random_seed,
                     record_phase=record_phase,
@@ -1861,6 +1876,7 @@ def _run_heuristic(
     objective,
     objective_mode,
     optimizer_type,
+    panel_every_n,
     pop_size,
     random_seed,
     record_phase,
@@ -1913,6 +1929,7 @@ def _run_heuristic(
                         lr_val=0.0,
                         delta_val=float(state.delta),
                         max_brt=float(np.max(img)),
+                        panel_every_n=panel_every_n,
                         loggrad=float(last_eval.get("loggrad", 0.0)),
                         _init_r=state._init_r,
                         best_objective=state.best_objective,
@@ -2181,7 +2198,7 @@ def _spgd_record_improved(J, _fix_bucket, _gradient_history, _max_history_len, _
 
 
 
-def _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, diff, epoch, gradient, max_brightness, objective, objective_ratio, objective_val, optimizer, optimizer_type, pos_img, pos_phase, record_phase, recorder, shaping, state, w_loggrad):
+def _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, diff, epoch, gradient, max_brightness, objective, objective_ratio, objective_val, optimizer, optimizer_type, pos_img, pos_phase, record_phase, recorder, shaping, state, w_loggrad, panel_every_n=1):
 # Epoch log row construction lifted verbatim
     log = _log_row(
         epoch=epoch,
@@ -2208,6 +2225,7 @@ def _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, dif
         recorder=recorder,
         shaping=shaping,
         w_loggrad=w_loggrad,
+        panel_every_n=panel_every_n,
 )
     return log
 
@@ -2316,6 +2334,7 @@ def _run_spgd_session(
                             lr_val=optimizer.lr,
                             delta_val=state.delta,
                             max_brt=float(max(pk for _, _, pk, _ in _frame_stats)),
+                            panel_every_n=config.panel_every_n,
                                                     _init_r=state._init_r,
                             best_objective=state.best_objective,
                             cam=cam,
@@ -2376,6 +2395,7 @@ def _run_spgd_session(
                             lr_val=optimizer.lr,
                             delta_val=state.delta,
                             max_brt=_peak_observed,
+                            panel_every_n=config.panel_every_n,
                                                     _init_r=state._init_r,
                             best_objective=state.best_objective,
                             cam=cam,
@@ -2399,7 +2419,7 @@ def _run_spgd_session(
 
                     _spgd_record_improved(J, _fix_bucket, _gradient_history, _max_history_len, _pib_history, _pos_c, epoch, gradient, lr, objective_mode, objective_ratio, objective_val, optimizer, pos_center, pos_img, shaping, shrink_iter, shrink_ratio, state, update_iter)
 
-                    log = _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, diff, epoch, gradient, max_brightness, objective, objective_ratio, objective_val, optimizer, optimizer_type, pos_img, pos_phase, record_phase, recorder, shaping, state, w_loggrad)
+                    log = _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, diff, epoch, gradient, max_brightness, objective, objective_ratio, objective_val, optimizer, optimizer_type, pos_img, pos_phase, record_phase, recorder, shaping, state, w_loggrad, config.panel_every_n)
                     if live_display is not None:
                         text = (
                             f"epoch {epoch} | {objective} {objective_val:.4f} "
