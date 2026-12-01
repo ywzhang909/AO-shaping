@@ -1,0 +1,134 @@
+{
+  "scope": "2026-11-22 through 2026-12-01; selected source audit, not raw-frame reanalysis",
+  "hardware_used": false,
+  "sources": [
+    {
+      "path": "docs/dev/hardware_discipline.md",
+      "sha256": "e0be89202090121cf5e4c91e3f26b79826b02d873bc862548238e91ce75c0f19"
+    },
+    {
+      "path": "libs/skills/ao-diffraction-efficiency/SKILL.md",
+      "sha256": "f92cef3e621342072c66985b1d269ba1d0476eee6e27c85f8ba6f920dd32ca16"
+    },
+    {
+      "path": "libs/skills/ao-optical-path-calibration/SKILL.md",
+      "sha256": "53f39ff8c040fc5cd436c0c9291a5df7ea705fe9818201bf11accafe5e121a5c"
+    },
+    {
+      "path": "report/shape_trials/airy_scale_20261201/airy_scale.md",
+      "sha256": "00fe560b5f25548d7e349345c869b4c9bcf915658acb0ee3da5d2e7142ac12a7"
+    },
+    {
+      "path": "report/shape_trials/c0_paired_baseline_20261130/c0_paired_baseline.md",
+      "sha256": "e04e023ffd6993588fcc91c6670b8152b687b935bbd400c288f38ed7425736ce"
+    },
+    {
+      "path": "report/shape_trials/closed_loop_gain_calibration_20261130/gain_calibration.md",
+      "sha256": "a209d61ae08814a1472c575de0d49bf22a92da19d50fe4aed049539e31d3927f"
+    },
+    {
+      "path": "report/shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md",
+      "sha256": "531777c2563745c72c086150017d5b40262ef06b599be0382a0520164ec2edf6"
+    },
+    {
+      "path": "report/shape_trials/crosstalk_20261128/summary.md",
+      "sha256": "fcf319d75b1a4d4690089fd3e218d47a843926b0f96d75093d801e01b202d14e"
+    },
+    {
+      "path": "report/shape_trials/direction_abba_20261201/direction_abba_analysis_r2.json",
+      "sha256": "ee9cdef04844bd9487a5fd38e18e7eb3f10d534ae461a2898ef7807b1cea46a7"
+    },
+    {
+      "path": "report/shape_trials/direction_abba_20261201/direction_abba_analysis_r2.md",
+      "sha256": "45cb9a102b3b1b91cbef61cbd3aa7b87e5563da511789fafab7395cd6aabdf48"
+    },
+    {
+      "path": "report/shape_trials/direction_abba_20261201/direction_adaptive_abba_20261201.md",
+      "sha256": "44174720777891b23294149675e5eb79de0c1dc34128ccb087049ff5de805e24"
+    },
+    {
+      "path": "report/shape_trials/efficiency_match_overlap_recompute_20261130/window_table.md",
+      "sha256": "6f2a51c922c87b1e1ddcf986302c849f25c93a81d0cb085e25f98dde07fa8d87"
+    },
+    {
+      "path": "report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md",
+      "sha256": "a754f259a484de8e1cff26b14a098226e82a7339ce65362b953269cac6f07f6b"
+    },
+    {
+      "path": "report/shape_trials/hmws_zernike_probe/hmws_zernike_probe_20261124.md",
+      "sha256": "801708b1a91e3735fb6dc4a4b4aba4f62af5f997d5615b6d1237ed776ccde665"
+    },
+    {
+      "path": "report/shape_trials/hw_window_20261130_direction_freeze/route/axis_route_assert.md",
+      "sha256": "7563d95d620a6ac76a810b4e4d0dfc9e9587894c8c3a17be81551658a2d29563"
+    },
+    {
+      "path": "report/shape_trials/hw_window_20261130_direction_freeze/verdict/direction_verdict.md",
+      "sha256": "4f0bd454a06554d66bbf2357576de0adb507dad9b6963136f08b89c51b59e9c0"
+    },
+    {
+      "path": "report/shape_trials/joint_refit_20261128/summary.md",
+      "sha256": "2b61489e61a6417f8a89b8d49d383192579eaac7fe3b069fb214e2a2aafbdee9"
+    },
+    {
+      "path": "report/shape_trials/mil_transfer_loop_20261130/mil_transfer_loop_20261130.md",
+      "sha256": "817d3cd54b4546606ddaebe8851a94348f33f5b8c25c0c11bc4921c5c4bb074e"
+    },
+    {
+      "path": "report/shape_trials/pilot_multishape_20261128/pilot_multishape_20261128.md",
+      "sha256": "24f1f43cabc671384168573615c249042ee9a6b7cc2a0cfdfa08e842bb3e280d"
+    },
+    {
+      "path": "report/shape_trials/s1e_postfix_20261126/s1e_postfix_official_20261127.md",
+      "sha256": "d61c8be3b4f638f260c2aad4c64074f6465667d1bf0a2df89f605d58ef9aa467"
+    },
+    {
+      "path": "report/shape_trials/s1f_jitter_attribution_20261127/s1f_jitter_attribution_official_20261127.md",
+      "sha256": "7d457f408a98d888251a1e5bf0b0f06f570d1da5cbad5ea6c5bf9d1938f1c259"
+    },
+    {
+      "path": "report/shape_trials/single_mode_abba_20261130/single_mode_abba_20261130.md",
+      "sha256": "ba9e9789ae99bbd8107158b2d6255a0ce7ea829326bce3b3a21584b7a0f2bf1e"
+    },
+    {
+      "path": "report/shape_trials/time_to_target_20261127/time_to_target_report_20261127.md",
+      "sha256": "e7e3a16c8af7cb7379ece6ea44f385cdc7537877cf109b108d88ad9d02762564"
+    },
+    {
+      "path": "report/shape_trials/transfer_geometry_adaptation_20261124.md",
+      "sha256": "6d9516e6877af5de6b71bd4338005cf1ce15912068f615dbeffd9719fb1ac6d9"
+    },
+    {
+      "path": "report/shape_trials/transfer_psf_adaptation_20261124.md",
+      "sha256": "557c8b32e803cec033d79a806b4afa01e6a437bfc11c90a84455d3e9429120f8"
+    },
+    {
+      "path": "report/shape_trials/transfer_twin_snapshot_demo_20261127/report.md",
+      "sha256": "0a189e5f2fdacc759cc61258269642d23f24cfa8dfd472fb9e594e6ac4cfce8d"
+    },
+    {
+      "path": "scripts/slm/direction_abba_analysis_20261201.py",
+      "sha256": "c752251420140a70a4857cf34a3fb92d324de94858ba7c4ffe3a404e461fd360"
+    },
+    {
+      "path": "scripts/slm/forward_model_review_20261201.py",
+      "sha256": "7900e480320e222e328cbec3baf60b196b297b3fa6cc0ab9633e4858adf789fe"
+    },
+    {
+      "path": "src/ao_shaping/algorithm/signal_processing/physical_forward_fit.py",
+      "sha256": "7aa484144c642f4128e6d86c0d7bd5ac277cdbd920f7ef7990fe2250fff8e915"
+    },
+    {
+      "path": "src/ao_shaping/algorithm/signal_processing/slm_phase_nonlinearity.py",
+      "sha256": "6e81a5c9719fcfff2985dc3d0790182cbbd860aef061bf2790dca1311fdcbbcb"
+    },
+    {
+      "path": "src/ao_shaping/tools/slm/transfer/adaptation.py",
+      "sha256": "091ead1fa3177e30117a8e234660114fc26240f741c189a7afcf03b9c6cb7a50"
+    },
+    {
+      "path": "src/ao_shaping/tools/slm/transfer/fit.py",
+      "sha256": "0bab4944e5860ce4bb56a37b105988e70a93b650bf4d09e16da94ca9d8c50c1e"
+    }
+  ]
+}

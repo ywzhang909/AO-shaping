@@ -86,6 +86,15 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md": ReportProvenance(
+        script="",
+        environment="离线证据复核；不占用 SLM、CCD 或激光",
+        note=(
+            "2026-11-22 至 2026-12-01 物理预测模型复盘、修复清单与未执行实验计划。"
+            "正文人工撰写；附属脚本复算方向谱、绘图并记录来源 SHA256。"
+        ),
+        extra_scripts=("scripts/slm/forward_model_review_20261201.py",),
+    ),
     "report/shape_trials/hw_window_20261130_direction_freeze/route/axis_route_assert.md": ReportProvenance(
         script="scripts/slm/hw_window_20261130_axis_route_assert.py",
         command=(

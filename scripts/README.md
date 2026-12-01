@@ -2,6 +2,14 @@
 
 This directory contains various utility scripts for the AO-Shaping project, including build scripts, simulation scripts, training scripts, and analysis tools.
 
+`slm/forward_model_review_20261201.py` reproduces two figures, the normalized
+direction-response Gram spectrum, and source SHA256 hashes for the hand-written
+ten-day review in `report/shape_trials/forward_model_review_20261201/`.
+Run `uv run python scripts/slm/forward_model_review_20261201.py` from the repository
+root. It reads saved reports/JSON only and never opens SLM, CCD, or laser devices.
+The report separates historical fixes, unresolved defects, and proposed neural
+residual/active-sampling experiments; it does not claim new experimental results.
+
 `slm/transfer_uncertainty_experiment.py` tests phase-bootstrap uncertainty for the
 production `slm-transfer-shapes` physical model. It compares four actively
 selected CCD samples with four random controls on eight untouched commands;
