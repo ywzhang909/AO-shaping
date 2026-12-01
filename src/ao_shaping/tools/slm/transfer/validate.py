@@ -985,7 +985,7 @@ def _run_validate_session(
                     # 段尾把生效曝光/位深写回会话, 供同位深的下一段作阶梯起点。
                     try:
                         session.exposure_ms = float(get_camera_exposure_ms(cam))
-                    except Exception as exc:
+                    except Exception as exc:  # policy: 段尾曝光回读尽力而为，失败让下一段重推导
                         logger.warning("shared session exposure write-back failed: {}", exc)
                     session.bit_depth = bit_depth
 

@@ -670,7 +670,7 @@ def _settle_exposure(
     try:
         first = np.asarray(read_frame())
         full_scale_value = float(full_scale_fn(first, camera=camera))
-    except Exception as exc:
+    except Exception as exc:  # policy: 相机首帧读取跨 SDK/驱动，失败按「跳过预检」降级
         info["reason"] = f"预检首帧读取失败: {type(exc).__name__}: {exc}"
         logger.warning("曝光预检跳过: {}", info["reason"])
         return info
