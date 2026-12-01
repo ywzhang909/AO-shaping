@@ -285,3 +285,7 @@ class SessionHardwareBench(HardwareBench):   # 复用页 3 硬件实现，不改
    `phase_gain=1.0`）。`phase_gain` / `registration_scale` 保留为可选旋钮，默认 1.0
    使历史基线逐位不变；`gain`/`scale`/`sigma` 三者强退化，读数只能表述为
    「等效标定、非唯一分解」。
+   **2026-12-01 补**：`control_grid` 默认只服务于「历史基线逐位不变」。**新会话一律
+   `command_panel_layout="center_padded"`**，并把该字段、命令网格尺寸与原子数组哈希写进
+   采集记录与检查点。统一口径见
+   [unified_shaping_measurement_standard_20261201.md](unified_shaping_measurement_standard_20261201.md) §2.1。

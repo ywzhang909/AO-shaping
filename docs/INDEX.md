@@ -45,6 +45,7 @@
 | `dev/project_structure.md` | 项目包结构逐文件详解（外迁自根 AGENTS.md 的 `Project Structure`；根文档只留精简树 + 指向本文） |
 | `dev/extension_guide.md` | 二次开发与扩展指南：改动分层路由 + 最小模板（何时加新设备/算法/CLI，复用哪些 canonical 入口） |
 | `dev/todo_archive.md` | 已决事项档案（每条都是"一次决策的证据"，非变更日志） |
+| `dev/unified_shaping_measurement_standard_20261201.md` | **整形测量与验收统一口径（唯一）**：复核 11-22—12-01 文本指出的 I1–I19 不一致逐条归属 + 统一标准（有效方向数 `n_eff`、交付布局 `center_padded`、counts vs counts/ms、三分母、验收三段式、归因边界）；只登记不改生产代码 |
 
 ## 开发手册（call_graph_wiki）— 53 篇
 
