@@ -527,6 +527,53 @@ def test_runner_accepts_only_a_measured_improvement() -> None:
     assert bench.closed
 
 
+def test_runner_keeps_flat_and_best_frames_from_real_frames() -> None:
+    """平相位起点: 基准轮给 F0 帧, 被接受且更好的候选轮同步刷新最优帧。"""
+    bench = _Bench(lambda n: _embed(_blob()) if n == 1 else _embed(_good()))
+    runner = ClosedLoopRunner(
+        bench, config=_config(max_rounds=1), forward=_SquareForward(_target())
+    )
+    summary = runner.run()
+
+    baseline, round_one = summary.rounds
+    assert summary.flat_frame is not None
+    assert summary.flat_frame_id == baseline.frame_id
+    assert summary.flat_frame.shape == (_SENSOR, _SENSOR)
+    assert summary.best_frame is not None
+    assert summary.best_frame_id == round_one.frame_id
+    assert not np.shares_memory(summary.best_frame, summary.flat_frame)
+
+
+def test_runner_does_not_replace_best_frame_with_a_rejected_candidate() -> None:
+    """候选实测没改善 -> 拒绝, 最优帧仍是被接受的那一轮 (这里就是基准轮)。"""
+    bench = _Bench(lambda n: _embed(_good()) if n == 1 else _embed(_blob()))
+    runner = ClosedLoopRunner(
+        bench, config=_config(max_rounds=1), forward=_SquareForward(_target())
+    )
+    summary = runner.run()
+
+    baseline, round_one = summary.rounds
+    assert round_one.decision == "reject"
+    assert summary.best_frame_id == baseline.frame_id
+    assert summary.flat_frame_id == baseline.frame_id
+
+
+def test_runner_does_not_treat_a_nonzero_start_phase_as_flate_frame() -> None:
+    """非全零起点不是平相位, 不能当 F0; 最优帧照常保存。"""
+    bench = _Bench(lambda n: _embed(_good()))
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(max_rounds=2, start_phase=np.full((8, 8), 0.3)),
+        forward=_SquareForward(_target()),
+    )
+    summary = runner.run()
+
+    assert summary.flat_frame is None
+    assert summary.flat_frame_id is None
+    assert summary.best_frame is not None
+    assert summary.best_frame_id == summary.rounds[0].frame_id
+
+
 def test_runner_auto_expose_updates_gate_exposure_and_reports_probe() -> None:
     """前处理把曝光挪走后，门禁必须按**生效曝光**判定，不能仍拿请求值。"""
     bench = _ScaledExposureBench(lambda n: _embed(_good()))

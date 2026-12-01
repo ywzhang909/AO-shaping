@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from ao_shaping.gui.slm.closed_loop_shaping import (
@@ -625,6 +626,194 @@ def test_start_clears_the_previous_result(app) -> None:
         page._clear_rounds()
         assert page._eff_utilization_value.text() == "—"
         assert page._eff_relative_value.text() == "—"
+        assert page._eff_zero_removal_value.text() == "—"
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def _disc_frame(scale: float) -> np.ndarray:
+    """以光斑中心为圆心的 0 级圆盘：``scale=1`` 为平相位帧，``0.4`` 为搬走 60%。"""
+    frame = np.zeros((_SENSOR, _SENSOR), dtype=np.float64)
+    yy, xx = np.mgrid[0:_SENSOR, 0:_SENSOR]
+    mask = (xx - _CENTRE[0]) ** 2 + (yy - _CENTRE[1]) ** 2 <= 4.0**2
+    frame[mask] = 1.0 * scale
+    return frame
+
+
+def _summary_with_frames(*rounds: RoundRecord, flat_scale: float = 1.0,
+                          best_scale: float = 0.4) -> LoopSummary:
+    summary = _finished_summary(*rounds)
+    summary.flat_frame = _disc_frame(flat_scale)
+    summary.best_frame = _disc_frame(best_scale)
+    return summary
+
+
+def test_zero_order_removal_controls_exist_and_browse_uses_standard_icon(app) -> None:
+    """暗帧路径 + 零级窗半径在运行参数区；浏览按钮用标准打开图标。"""
+    page = _make_page()
+    try:
+        assert page._zero_order_dark_edit.objectName() == "closedLoopZeroOrderDark"
+        assert page._zero_order_radius.minimum() == 1.0
+        assert page._zero_order_radius.maximum() == 512.0
+        assert page._zero_order_radius.decimals() == 1
+        assert page._zero_order_radius.value() == 16.0
+        assert not page._zero_order_dark_button.icon().isNull()
+        assert page._eff_zero_removal_value.objectName() == "closedLoopZeroOrderRemoval"
+        assert (
+            page._eff_zero_removal_value.textInteractionFlags()
+            & Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        assert "F0" in page.findChild(
+            type(page._eff_zero_removal_status), "closedLoopZeroOrderRemovalNote"
+        ).text()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_finished_without_dark_reports_removal_unavailable(app) -> None:
+    """暗帧留空：占比报未计算，既有能量利用率照常显示。"""
+    page = _make_page()
+    try:
+        page._on_finished(
+            _summary_with_frames(_finished_round(0, 0.20, 0.25))
+        )
+        assert page._eff_utilization_value.text() == "25.0%"
+        assert page._eff_zero_removal_value.text() == "未计算"
+        status = page._eff_zero_removal_status.text()
+        assert "未提供同曝光暗帧" in status
+        assert "未计算" in status
+        assert "未提供同曝光暗帧" in page._log.toPlainText()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_finished_with_dark_reports_zero_order_removal(app, tmp_path) -> None:
+    """同曝光暗帧 + 同场两帧：按 (F0−G0)/F0 报百分比，并给出 F0/G0/R。"""
+    dark_path = tmp_path / "dark.npy"
+    np.save(dark_path, np.zeros((_SENSOR, _SENSOR), dtype=np.float64))
+    page = _make_page()
+    try:
+        page._zero_order_dark_edit.setText(str(dark_path))
+        page._zero_order_radius.setValue(16.0)
+        page._on_finished(
+            _summary_with_frames(_finished_round(0, 0.20, 0.25))
+        )
+        # 圆盘同形、幅度 1.0 → 0.4，圆窗（半径 16px 覆盖整个圆盘）内搬走 60%。
+        assert page._eff_zero_removal_value.text() == "60.00%"
+        assert page._eff_utilization_value.text() == "25.0%"
+        status = page._eff_zero_removal_status.text()
+        assert "F0=" in status
+        assert "G0=" in status
+        # R 是搬走的能量 F0−G0，不是零级圆窗半径；半径单独可见。
+        expected_removed = float(
+            _disc_frame(1.0).sum() - _disc_frame(0.4).sum()
+        )
+        assert f"R={expected_removed:.6g}" in status
+        assert "R=16.0px" not in status
+        assert "零级圆窗半径=16.0px" in status
+        tooltip = page._eff_zero_removal_value.toolTip()
+        assert "(F0−G0)/F0" in tooltip
+        assert f"R={expected_removed:.6g}" in tooltip
+        assert "零级圆窗半径=16.0px" in tooltip
+        assert "能量利用率" in tooltip
+        assert "SLM 衍射效率" in tooltip
+        log = page._log.toPlainText()
+        assert "搬走 0 级能量占比 60.00%" in log
+        assert f"R={expected_removed:.6g}" in log
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_zero_order_description_missing_fields_use_dash() -> None:
+    """缺字段逐项显示 ``—``；R 与半径是两件事。"""
+    from ao_shaping.gui.slm.closed_loop_shaping_page import ClosedLoopShapingPage
+
+    text = ClosedLoopShapingPage._describe_zero_order_removal(
+        {"removed_zero_energy": 3.5, "radius_px": 8.0, "center_x": 4.0, "center_y": 5.0}
+    )
+    assert "F0=—" in text
+    assert "G0=—" in text
+    assert "R=3.5" in text
+    assert "零级圆窗半径=8.0px" in text
+    assert "圆窗中心=(4.0, 5.0)" in text
+    assert "R=8.0px" not in text
+
+
+def test_finished_passes_dark_center_and_radius_to_core(app, tmp_path, monkeypatch) -> None:
+    """页面把暗帧、当前光斑中心与零级窗半径原样交给核心，不自己算。"""
+    from ao_shaping.gui.slm import closed_loop_shaping_page as page_module
+
+    dark_path = tmp_path / "dark.npy"
+    np.save(dark_path, np.zeros((_SENSOR, _SENSOR), dtype=np.float64))
+    captured: dict[str, object] = {}
+    real = page_module.shaping_efficiency_report
+
+    def spy(summary, **kwargs):
+        captured.update(kwargs)
+        return real(summary, **kwargs)
+
+    monkeypatch.setattr(page_module, "shaping_efficiency_report", spy)
+    page = _make_page()
+    try:
+        page._zero_order_dark_edit.setText(str(dark_path))
+        page._zero_order_radius.setValue(12.5)
+        page._on_finished(_summary_with_frames(_finished_round(0, 0.20, 0.25)))
+        dark = captured["zero_order_dark"]
+        assert isinstance(dark, np.ndarray)
+        assert dark.shape == (_SENSOR, _SENSOR)
+        assert captured["zero_order_center_xy"] == (_CENTRE[0], _CENTRE[1])
+        assert captured["zero_order_radius_px"] == 12.5
+        assert page._eff_zero_removal_value.text() == "60.00%"
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_finished_with_bad_dark_keeps_utilization(app, tmp_path) -> None:
+    """坏暗帧：结果区与日志留原因，不崩，原能量利用率保留。"""
+    bad_path = tmp_path / "dark.npy"
+    bad_path.write_text("not a numpy array", encoding="utf-8")
+    page = _make_page()
+    try:
+        page._zero_order_dark_edit.setText(str(bad_path))
+        page._on_finished(
+            _summary_with_frames(_finished_round(0, 0.20, 0.30))
+        )
+        assert page._eff_utilization_value.text() == "30.0%"
+        assert page._eff_zero_removal_value.text() == "未计算"
+        assert "同曝光暗帧读取失败" in page._eff_zero_removal_status.text()
+        assert "同曝光暗帧读取失败" in page._log.toPlainText()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_bad_dark_shape_and_nan_are_rejected(app, tmp_path) -> None:
+    """暗帧校验是 2D 且有限：1D 与 NaN 都只报原因，不参与计算。"""
+    page = _make_page()
+    try:
+        flat_path = tmp_path / "flat_dark.npy"
+        np.save(flat_path, np.zeros(_SENSOR, dtype=np.float64))
+        page._zero_order_dark_edit.setText(str(flat_path))
+        dark, error = page._read_zero_order_dark()
+        assert dark is None
+        assert "2D" in (error or "")
+
+        nan_path = tmp_path / "nan_dark.npy"
+        bad = np.zeros((_SENSOR, _SENSOR), dtype=np.float64)
+        bad[0, 0] = np.nan
+        np.save(nan_path, bad)
+        page._zero_order_dark_edit.setText(str(nan_path))
+        dark, error = page._read_zero_order_dark()
+        assert dark is None
+        assert "有限" in (error or "")
+
+        page._zero_order_dark_edit.clear()
+        assert page._read_zero_order_dark() == (None, None)
     finally:
         page.close()
         app.processEvents()

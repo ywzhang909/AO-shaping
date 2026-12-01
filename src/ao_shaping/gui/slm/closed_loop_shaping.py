@@ -72,6 +72,7 @@ __all__ = [
     "shaping_efficiency_report",
     "target_field",
     "window_fraction",
+    "zero_order_removal_measurement",
 ]
 
 
@@ -421,6 +422,70 @@ def flat_zero_transfer_fraction(energy: float, flat_zero_energy: float) -> float
     return numerator / denominator
 
 
+def zero_order_removal_measurement(
+    flat_frame: np.ndarray,
+    shaped_frame: np.ndarray,
+    *,
+    dark: np.ndarray,
+    center_xy: tuple[float, float],
+    radius_px: float,
+) -> dict[str, float]:
+    """同场两帧、同一零级圆窗的「搬走 0 级能量占比」``R/F0``。
+
+    ``F0`` = 平相位基准帧在圆窗内的暗减能量，``G0`` = 当前最优轮帧在同一
+    圆窗内的暗减能量，``R = F0 - G0``，``R/F0`` 即从平相位 0 级搬走的份额。
+    圆窗固定由调用方给出（``center_xy`` 用相机像素坐标 ``(x, y)``），不随帧
+    的质心漂移；暗减一律 ``np.clip(frame - dark, 0, None)``。
+
+    这不是 ``window_fraction``（目标窗口 / CCD 全帧），也不是 ``R/M0``：
+    分母必须是**同场平相位零级圆窗**积分。
+    """
+    flat = np.asarray(flat_frame, dtype=np.float64)
+    shaped = np.asarray(shaped_frame, dtype=np.float64)
+    if flat.ndim != 2 or shaped.ndim != 2:
+        raise ValueError(
+            f"flat_frame 与 shaped_frame 必须是二维帧，得到 {flat.shape} 与 {shaped.shape}"
+        )
+    if flat.shape != shaped.shape:
+        raise ValueError(f"两帧形状必须相同，得到 {flat.shape} 与 {shaped.shape}")
+    if not (np.all(np.isfinite(flat)) and np.all(np.isfinite(shaped))):
+        raise ValueError("帧内有非有限强度值")
+    dark_value = np.asarray(dark, dtype=np.float64)
+    if dark_value.ndim != 0 and dark_value.shape != flat.shape:
+        raise ValueError(
+            f"暗帧必须是标量或与帧同形状，得到 {dark_value.shape} 与 {flat.shape}"
+        )
+    try:
+        cx, cy = float(center_xy[0]), float(center_xy[1])
+    except (TypeError, IndexError, ValueError) as exc:
+        raise ValueError(f"center_xy 必须是 (x, y)，得到 {center_xy!r}") from exc
+    radius = float(radius_px)
+    if not (np.isfinite(cx) and np.isfinite(cy) and np.isfinite(radius) and radius > 0):
+        raise ValueError(
+            f"零级圆窗必须由有限圆心和正半径给出，得到 {center_xy!r}, {radius_px!r}"
+        )
+    if not np.all(np.isfinite(dark_value)):
+        raise ValueError("暗帧内有非有限值")
+    height, width = flat.shape
+    ys = np.arange(height, dtype=np.float64)[:, None]
+    xs = np.arange(width, dtype=np.float64)[None, :]
+    mask = (xs - cx) ** 2 + (ys - cy) ** 2 <= radius * radius
+    flat_zero_energy = float(np.clip(flat - dark_value, 0.0, None)[mask].sum())
+    shaped_zero_energy = float(np.clip(shaped - dark_value, 0.0, None)[mask].sum())
+    if not np.isfinite(flat_zero_energy) or flat_zero_energy <= 0:
+        raise ValueError(f"平相位 0 级圆窗能量必须为正有限数，得到 {flat_zero_energy!r}")
+    removed = flat_zero_energy - shaped_zero_energy
+    return {
+        "flat_zero_energy": flat_zero_energy,
+        "shaped_zero_energy": shaped_zero_energy,
+        "removed_zero_energy": removed,
+        "removed_over_flat_zero": removed / flat_zero_energy,
+        "center_x": cx,
+        "center_y": cy,
+        "radius_px": radius,
+    }
+
+
 def load_slm_diffraction_efficiency(path: str | Path) -> dict[str, Any]:
     """从衍射效率探针的 ``summary.json`` 读 SLM 衍射效率 ``η = E_blaze / F0``。
 
@@ -474,6 +539,9 @@ def shaping_efficiency_report(
     summary: LoopSummary,
     *,
     slm_diffraction_efficiency: float | None = None,
+    zero_order_dark: np.ndarray | None = None,
+    zero_order_center_xy: tuple[float, float] | None = None,
+    zero_order_radius_px: float | None = None,
 ) -> dict[str, Any]:
     """整形完成后的能量利用率报告：当前（最优）结果 vs SLM 衍射效率。
 
@@ -488,6 +556,12 @@ def shaping_efficiency_report(
     粗对照，不是严格的“同一池子里拿到了几成”。严格同分母的对比需要同轮平相位
     帧（``η_s = (S - S0) / F0``），完成态不采集，因此只报数值、不设硬判定，
     并在页面文案里注明口径。
+
+    可选地（``zero_order_dark`` / ``zero_order_center_xy`` /
+    ``zero_order_radius_px`` 全部给出，且摘要保存了同场平相位与最优轮帧）另报
+    ``zero_order_removal`` = 同一零级圆窗的 ``R/F0``（见
+    :func:`zero_order_removal_measurement`）；缺失原因写入
+    ``zero_order_removal_error``，既有键与数值不受影响。
 
     最优轮按 ``summary.best_score`` 匹配（它对应 best_phase）；缺 best_score
     时退化为实测分数最低且带 window_fraction 的轮次；没有任何有效轮次时
@@ -514,11 +588,49 @@ def shaping_efficiency_report(
         if not np.isfinite(efficiency) or efficiency <= 0:
             raise ValueError("slm_diffraction_efficiency 必须为正的有限数")
         relative = utilization / efficiency
+    zero_order_removal: dict[str, float] | None = None
+    zero_order_removal_error: str | None = None
+    if (
+        zero_order_dark is None
+        and zero_order_center_xy is None
+        and zero_order_radius_px is None
+    ):
+        # 调用方未请求该口径：既有利用率报告逐键、逐值保持不变。
+        pass
+    elif zero_order_dark is None:
+        zero_order_removal_error = "未提供同曝光暗帧，未计算搬走 0 级能量占比"
+    elif zero_order_center_xy is None or zero_order_radius_px is None:
+        zero_order_removal_error = (
+            "未提供完整的零级圆窗参数（center_xy、radius_px），"
+            "未计算搬走 0 级能量占比"
+        )
+    elif summary.flat_frame is None and summary.best_frame is None:
+        zero_order_removal_error = "无同场平相位与最优轮实测帧，未计算搬走 0 级能量占比"
+    elif summary.flat_frame is None:
+        zero_order_removal_error = (
+            "无同场平相位实测帧（起点相位非全零或未采集），"
+            "未计算搬走 0 级能量占比"
+        )
+    elif summary.best_frame is None:
+        zero_order_removal_error = "无最优轮实测帧，未计算搬走 0 级能量占比"
+    else:
+        try:
+            zero_order_removal = zero_order_removal_measurement(
+                summary.flat_frame,
+                summary.best_frame,
+                dark=zero_order_dark,
+                center_xy=zero_order_center_xy,
+                radius_px=float(zero_order_radius_px),
+            )
+        except ValueError as exc:
+            zero_order_removal_error = f"计算搬走 0 级能量占比失败：{exc}"
     return {
         "round_index": best.round_index if best is not None else None,
         "window_fraction": utilization,
         "slm_diffraction_efficiency": slm_diffraction_efficiency,
         "relative_to_slm": relative,
+        "zero_order_removal": zero_order_removal,
+        "zero_order_removal_error": zero_order_removal_error,
     }
 
 
@@ -1319,6 +1431,13 @@ class LoopSummary:
     applied_score: float | None = None
     reason: str = ""
     adaptation: AdaptationResult | None = None
+    #: 同场平相位基准帧（仅当 ``config.start_phase`` 全零时保存）及其帧号，
+    #: 供完成态计算「搬走 0 级能量占比」。大数组不进 repr、不序列化。
+    flat_frame: np.ndarray | None = field(default=None, repr=False)
+    flat_frame_id: int | None = None
+    #: 当前最优轮实测帧及其帧号；基准轮即最优时与 ``flat_frame`` 指向不同副本。
+    best_frame: np.ndarray | None = field(default=None, repr=False)
+    best_frame_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1564,6 +1683,13 @@ class ClosedLoopRunner:
             self.summary.best_phase = applied_phase
             self.summary.applied_score = baseline.measured_score
             self.summary.best_score = baseline.measured_score
+            baseline_frame = np.array(self._last_frame, dtype=np.float64, copy=True)
+            if np.all(np.asarray(config.start_phase, dtype=np.float64) == 0.0):
+                # 只有全零起点才是「平相位同场基准」；其它起点不得冒充 F0。
+                self.summary.flat_frame = np.array(baseline_frame, copy=True)
+                self.summary.flat_frame_id = baseline.frame_id
+            self.summary.best_frame = np.array(baseline_frame, copy=True)
+            self.summary.best_frame_id = baseline.frame_id
             self.summary.rounds.append(baseline)
             self._emit(LoopEvent("round", baseline), state=LoopState.MEASURING)
 
@@ -1720,6 +1846,10 @@ class ClosedLoopRunner:
                     if self.summary.best_score is None or measured < self.summary.best_score:
                         self.summary.best_score = measured
                         self.summary.best_phase = proposal.phase
+                        self.summary.best_frame = np.array(
+                            self._last_frame, dtype=np.float64, copy=True
+                        )
+                        self.summary.best_frame_id = record.frame_id
                     since_improvement = 0
                     if config.adapt and self.adapter is not None:
                         # 验证族按**事先声明的规则**划分（每 N 个被接受的轮次留一

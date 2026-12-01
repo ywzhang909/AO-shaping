@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
 import pytest
 
 from ao_shaping.gui.slm.closed_loop_shaping import (
@@ -21,6 +22,7 @@ from ao_shaping.gui.slm.closed_loop_shaping import (
     flat_zero_transfer_fraction,
     load_slm_diffraction_efficiency,
     shaping_efficiency_report,
+    zero_order_removal_measurement,
 )
 
 
@@ -221,3 +223,161 @@ def test_report_without_utilization_has_no_relative():
     report = shaping_efficiency_report(_summary([]), slm_diffraction_efficiency=0.4)
     assert report["window_fraction"] is None
     assert report["relative_to_slm"] is None
+
+
+# ---------------------------------------------------------------------------
+# 搬走 0 级能量占比: R/F0 = (F0 - G0) / F0
+# ---------------------------------------------------------------------------
+
+def _disc(value: float) -> np.ndarray:
+    """21x21 帧, 以 (10, 10) 为心、半径 3 的实心圆盘 (含边界)。"""
+    yy, xx = np.indices((21, 21), dtype=np.float64)
+    frame = np.zeros((21, 21), dtype=np.float64)
+    frame[(xx - 10.0) ** 2 + (yy - 10.0) ** 2 <= 9.0] = value
+    return frame
+
+
+def test_zero_order_removal_subtracts_dark_inside_a_fixed_window():
+    """F0 / G0 都是同窗暗减积分, 窗口外的亮像素不算进去。"""
+    flat = _disc(100.0)
+    shaped = _disc(40.0)
+    shaped[0, 0] = 1000.0  # 圆窗外的强光不该影响 G0
+    dark = np.full_like(flat, 10.0)
+    out = zero_order_removal_measurement(
+        flat, shaped, dark=dark, center_xy=(10.0, 10.0), radius_px=3.0
+    )
+
+    count = 29  # 半径 3、整数圆心的格点数 (含边界)
+    assert out["flat_zero_energy"] == pytest.approx(count * 90.0)
+    assert out["shaped_zero_energy"] == pytest.approx(count * 30.0)
+    assert out["removed_zero_energy"] == pytest.approx(count * 60.0)
+    assert out["removed_over_flat_zero"] == pytest.approx(2.0 / 3.0)
+    assert out["center_x"] == pytest.approx(10.0)
+    assert out["center_y"] == pytest.approx(10.0)
+    assert out["radius_px"] == pytest.approx(3.0)
+
+
+def test_zero_order_removal_clips_below_dark_and_allows_full_removal():
+    """暗减用 clip(frame - dark, 0): 低于暗帧的像素记 0, 比值不 clip。"""
+    flat = _disc(100.0)
+    shaped = _disc(5.0)  # 全部低于暗帧 10 -> G0 = 0
+    out = zero_order_removal_measurement(
+        flat, shaped, dark=np.array(10.0), center_xy=(10.0, 10.0), radius_px=3.0
+    )
+    assert out["shaped_zero_energy"] == pytest.approx(0.0)
+    assert out["removed_over_flat_zero"] == pytest.approx(1.0)
+
+
+def test_zero_order_removal_rejects_invalid_frames():
+    with pytest.raises(ValueError, match="二维"):
+        zero_order_removal_measurement(
+            np.zeros(4), np.zeros(4), dark=0.0, center_xy=(0.0, 0.0), radius_px=1.0
+        )
+    with pytest.raises(ValueError, match="形状必须相同"):
+        zero_order_removal_measurement(
+            np.zeros((4, 4)), np.zeros((4, 5)),
+            dark=0.0, center_xy=(1.0, 1.0), radius_px=1.0,
+        )
+    with pytest.raises(ValueError, match="暗帧"):
+        zero_order_removal_measurement(
+            np.zeros((4, 4)), np.zeros((4, 4)),
+            dark=np.zeros((3, 3)), center_xy=(1.0, 1.0), radius_px=1.0,
+        )
+    with pytest.raises(ValueError, match="平相位 0 级圆窗能量"):
+        zero_order_removal_measurement(
+            np.zeros((4, 4)), np.zeros((4, 4)),
+            dark=np.zeros((4, 4)), center_xy=(1.0, 1.0), radius_px=1.0,
+        )
+    with pytest.raises(ValueError, match="正半径"):
+        zero_order_removal_measurement(
+            np.ones((4, 4)), np.ones((4, 4)),
+            dark=0.0, center_xy=(1.0, 1.0), radius_px=0.0,
+        )
+
+
+def test_report_reports_zero_order_removal_when_all_inputs_are_present():
+    flat = _disc(100.0)
+    shaped = _disc(40.0)
+    summary = LoopSummary(
+        state=LoopState.STOPPED,
+        rounds=[_round(0, 1.2, 0.10), _round(1, 0.8, 0.30)],
+        best_score=0.8,
+        flat_frame=flat,
+        flat_frame_id=1,
+        best_frame=shaped,
+        best_frame_id=2,
+    )
+    report = shaping_efficiency_report(
+        summary,
+        slm_diffraction_efficiency=0.4,
+        zero_order_dark=np.full_like(flat, 10.0),
+        zero_order_center_xy=(10.0, 10.0),
+        zero_order_radius_px=3.0,
+    )
+    assert report["round_index"] == 1
+    assert report["window_fraction"] == pytest.approx(0.30)  # 既有口径不变
+    assert report["relative_to_slm"] == pytest.approx(0.30 / 0.4)
+    assert report["zero_order_removal_error"] is None
+    assert report["zero_order_removal"]["removed_over_flat_zero"] == pytest.approx(2.0 / 3.0)
+
+
+def test_report_without_zero_order_inputs_keeps_existing_result():
+    """不传零级参数: 既有键逐值不变, 新键只是不影响报告的 None。"""
+    summary = _summary([_round(1, 0.8, 0.30)], best_score=0.8)
+    old = shaping_efficiency_report(summary, slm_diffraction_efficiency=0.4)
+    new = shaping_efficiency_report(
+        summary, slm_diffraction_efficiency=0.4, zero_order_dark=None,
+    )
+    assert new["zero_order_removal"] is None
+    assert new["zero_order_removal_error"] is None
+    assert new["window_fraction"] == old["window_fraction"]
+    assert new["relative_to_slm"] == old["relative_to_slm"]
+
+
+def test_report_explains_missing_dark_frame():
+    summary = _summary([_round(1, 0.8, 0.30)], best_score=0.8)
+    report = shaping_efficiency_report(
+        summary, zero_order_center_xy=(10.0, 10.0), zero_order_radius_px=3.0
+    )
+    assert report["zero_order_removal"] is None
+    assert report["zero_order_removal_error"] == "未提供同曝光暗帧，未计算搬走 0 级能量占比"
+
+
+def test_report_explains_missing_phase_frame():
+    summary = LoopSummary(
+        state=LoopState.STOPPED,
+        rounds=[_round(1, 0.8, 0.30)],
+        best_score=0.8,
+        best_frame=_disc(40.0),
+        best_frame_id=2,
+    )
+    report = shaping_efficiency_report(
+        summary,
+        zero_order_dark=np.zeros((21, 21)),
+        zero_order_center_xy=(10.0, 10.0),
+        zero_order_radius_px=3.0,
+    )
+    assert report["zero_order_removal"] is None
+    assert "平相位实测帧" in report["zero_order_removal_error"]
+
+
+def test_report_surfaces_measurement_failure_instead_of_raising():
+    """非法窗/全黑平相位帧只写错误, 不让既有利用率报告一起失败。"""
+    summary = LoopSummary(
+        state=LoopState.STOPPED,
+        rounds=[_round(1, 0.8, 0.30)],
+        best_score=0.8,
+        flat_frame=np.zeros((21, 21)),
+        flat_frame_id=1,
+        best_frame=_disc(40.0),
+        best_frame_id=2,
+    )
+    report = shaping_efficiency_report(
+        summary,
+        zero_order_dark=np.zeros((21, 21)),
+        zero_order_center_xy=(10.0, 10.0),
+        zero_order_radius_px=3.0,
+    )
+    assert report["window_fraction"] == pytest.approx(0.30)
+    assert report["zero_order_removal"] is None
+    assert "计算搬走 0 级能量占比失败" in report["zero_order_removal_error"]
