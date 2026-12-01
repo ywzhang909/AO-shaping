@@ -287,18 +287,28 @@ REPORTS: dict[str, ReportProvenance] = {
     "report/shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md": ReportProvenance(
         script=HANDWRITTEN,
         environment=(
-            "离线实施与自检 + 2026-11-28 10:12 UTC 实验采集（SLM #1 + 大恒 cam 0，"
-            "设备锁 27.169 s，已释放）；可达性核查为离线探针，不占设备"
+            "离线实施与自检 + 2026-11-28 10:12 / 2026-11-30 01:01 / "
+            "2026-12-01 04:56（第三次上机）/ 2026-12-01 11:02（纯倾斜验证）"
+            "四次实验采集（SLM #1 + 大恒 cam 0，各只开一次设备，均已释放）；"
+            "判读、可达性与差分探针为离线脚本，不占设备"
         ),
         note=(
-            "持续整形（矩形过渡）功能实施与首轮实测报告：页 4 交互入口 + ContinuousShapingSession 核心 + "
-            "SessionHardwareBench；离线自测（核心 28 + 页面 16 + 外壳 16）与 ruff 全绿。"
+            "持续整形（矩形过渡）功能实施与四轮实测报告：页 4 交互入口 + ContinuousShapingSession 核心 + "
+            "SessionHardwareBench；离线自测（核心 43 + 页面 17 + 外壳 16）与 ruff 全绿。"
             "实验系统运行入口 scripts/slm/continuous_shaping_run_20261128.py "
             "（plan-only / self-check / check-model / execute）。"
-            "首轮实测会话 data/debug/continuous_shaping_20261128/session_20261128_101201"
-            "（9 轮未达标，state=stopped，设备已释放）；可达性探针与判读脚本归档在该会话 analysis/ 下。"
+            "首轮会话 data/debug/continuous_shaping_20261128/session_20261128_101201"
+            "（9 轮未达标，state=stopped）；复测 session_20261130_010137"
+            "（路径点 0 共 9 轮后 abort）；第三次 session_20261201_045625"
+            "（wp0 第 4 轮后 abort，3 连 duplicate_candidate 触发转人工决策）；"
+            "纯倾斜验证 session_20261201_110213（4 帧，证实相位到达光束、能量按闪耀光栅重分配，"
+            "位移方向受 90° 轴交换影响落在 −y）。各会话探针与判读脚本归档在各自 analysis/ 下；"
+            "纯倾斜脚本为 scripts/slm/tilt_verification_20261201.py。"
         ),
-        extra_scripts=("scripts/slm/continuous_shaping_run_20261128.py",),
+        extra_scripts=(
+            "scripts/slm/continuous_shaping_run_20261128.py",
+            "scripts/slm/tilt_verification_20261201.py",
+        ),
     ),
     "report/shape_trials/s1f_jitter_attribution_20261127/s1f_jitter_attribution_official_20261127.md": ReportProvenance(
         script=HANDWRITTEN,
