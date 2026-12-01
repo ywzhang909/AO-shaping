@@ -268,8 +268,8 @@ class ClosedLoopShapingPage(QWidget):
         form.addRow("目标矩形半宽/半高（px）", shape_row)
 
         self._grid_size = QSpinBox()
-        self._grid_size.setRange(8, 512)
-        self._grid_size.setValue(128)
+        self._grid_size.setRange(8, 1920)
+        self._grid_size.setValue(1920)
         form.addRow("SLM 控制网格边长", self._grid_size)
 
         self._rounds = QSpinBox()

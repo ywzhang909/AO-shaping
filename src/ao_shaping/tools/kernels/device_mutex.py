@@ -1336,6 +1336,63 @@ class DeviceLock:
         """默认路径上的锁。"""
         return cls(default_lock_path(label), label=label)
 
+    # 单进程单锁对象注册表 (key = resolved path, value = 已持有的实例)
+    _INSTANCES: dict[str, "DeviceLock"] = {}
+
+    @classmethod
+    def get_or_acquire(
+        cls, path: str | Path | None = None, *, label: str = "bench", timeout: float = 0.0
+    ) -> "DeviceLock":
+        """获取或复用同一路径的锁实例 (算法 B: 单进程单锁对象)。
+
+        本方法解决「wait_until_idle 已持锁、调用方又新建对象抢锁」导致的
+        `_LOCAL_HOLDERS` 误判问题。同一进程内同一路径的锁只会有一个实例：
+        - 若已有实例已持有锁 → 直接返回该实例 (不再新建)。
+        - 否则创建新实例并尝试获取锁。
+
+        用法 (替代旧模式)::
+
+            # 旧模式 (会误判)：
+            #   lock = DeviceLock.default()
+            #   lock.acquire()  # 同进程 _LOCAL_HOLDERS 已有注册 → 失败
+
+            # 新模式 (推荐)：
+            #   lock = DeviceLock.get_or_acquire(label="bench", timeout=30.0)
+            #   if not lock.is_held:
+            #       raise RuntimeError("设备锁获取失败")
+            #   try:
+            #       ...用设备...
+            #   finally:
+            #       lock.release()  # 仅当前实例最后一次 release 清理注册表
+
+        Args:
+            path: 锁文件路径; ``None`` = :func:`default_lock_path`。
+            label: 锁的名字 (只用于默认路径)。
+            timeout: 获取锁的超时 (s); ``0`` = 不等。
+
+        Returns:
+            已持有锁的 DeviceLock 实例。
+        """
+        resolved = (
+            Path(path).resolve() if path is not None else default_lock_path(label)
+        )
+        key = str(resolved)
+
+        # 已有实例已持有锁 → 复用 (不再新建，避免 _LOCAL_HOLDERS 误判)
+        existing = cls._INSTANCES.get(key)
+        if existing is not None and existing._held:
+            return existing
+
+        # 否则创建新实例并获取锁
+        instance = cls(path, label=label)
+        if instance.acquire(timeout=timeout):
+            cls._INSTANCES[key] = instance
+            return instance
+
+        # 获取失败，返回实例供调用方查询 holder
+        cls._INSTANCES[key] = instance  # 记录失败实例，下次复用同路径时会再尝试
+        return instance
+
     def __repr__(self) -> str:  # pragma: no cover - 调试用
         return f"DeviceLock(path={str(self._path)!r}, held={self._held})"
 
@@ -1399,6 +1456,10 @@ class DeviceLock:
         """放锁 (幂等)。**释放一定要在 ``finally`` 里。**"""
         handle, self._handle = self._handle, None
         _LOCAL_HOLDERS.pop(str(self._path.resolve()), None)
+        # 从单进程单锁对象注册表中移除本实例
+        key = str(self._path.resolve())
+        if DeviceLock._INSTANCES.get(key) is self:
+            DeviceLock._INSTANCES.pop(key, None)
         if handle is None:
             return
         try:

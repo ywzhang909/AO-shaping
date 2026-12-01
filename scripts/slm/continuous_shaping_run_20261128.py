@@ -138,6 +138,21 @@ def build_plan(args: argparse.Namespace, specs: tuple[Any, Any]) -> Any:
     )
 
 
+def build_carrier_phase(alpha: float, grid_size: int) -> np.ndarray:
+    """构造沿 x 轴的线性载波相位（弧度），mod 2π 由 ``create_phase_from_array`` 负责。
+
+    与 ``scripts/slm/tilt_verification_20261201.py:88-96`` 同式：
+    ``alpha * (x - centre)`` 沿列方向线性斜坡，tiled 到整面板。
+    SLM↔相机 90° 轴交换下，该相位在 CCD 上把衍射斑搬向 −y 方向。
+    ``alpha=0.0`` 时返回全零相位，等价于原行为。
+    """
+    if alpha == 0.0:
+        return np.zeros((grid_size, grid_size), dtype=np.float64)
+    centre = (grid_size - 1) / 2.0
+    x = np.arange(grid_size, dtype=np.float64) - centre
+    return np.tile(alpha * x, (grid_size, 1)).astype(np.float64)
+
+
 def psf_precheck(
     specs: Any,
     checkpoint: Path,
@@ -147,6 +162,7 @@ def psf_precheck(
     soften_edge_px: float = 0.0,
     normalize_amplitude: bool = False,
     max_step_rad: float = 0.35,
+    carrier_tilt_y: float = 0.0,
 ) -> tuple[dict[str, Any], str | None]:
     """零相位 PSF 分辨率预检 + 窗口对比度可达性检查（离线，不占设备）。
 
@@ -244,7 +260,7 @@ def psf_precheck(
         proposal = refine_phase(
             analysis_forward,
             target_field,
-            np.zeros((grid_size, grid_size), dtype=np.float64),
+            build_carrier_phase(carrier_tilt_y, grid_size),
             iterations=60,
             lr=0.02,
             max_step_rad=float(max_step_rad),
@@ -599,15 +615,20 @@ def execute(args: argparse.Namespace) -> int:
     # 用 refine_phase 优化后的模型在目标窗口内可达的 cv_field 与目标 CV 比较。
     # 目标 CV 超过可达上限时拒绝启动，避免跑满轮次后归因为"算法不收敛"。
     if not bool(args.allow_target_below_psf):
-        _psf, precheck_reason = psf_precheck(
-            specs,
-            checkpoint,
-            xy=xy,
-            exposure_ms=float(args.exposure_ms),
-            soften_edge_px=float(policy.soften_edge_px),
-            normalize_amplitude=bool(policy.normalize_target_amplitude),
-            max_step_rad=float(policy.max_step_rad),
-        )
+        try:
+            _psf, precheck_reason = psf_precheck(
+                specs,
+                checkpoint,
+                xy=xy,
+                exposure_ms=float(args.exposure_ms),
+                soften_edge_px=float(policy.soften_edge_px),
+                normalize_amplitude=bool(policy.normalize_target_amplitude),
+                max_step_rad=float(policy.max_step_rad),
+                carrier_tilt_y=float(args.carrier_tilt_y),
+            )
+        except Exception as exc:  # 载波相位下模型预测可能过饱和
+            logger.error("PSF 预检异常（可用 --allow-target-below-psf 跳过）：{}", exc)
+            return 2
         if precheck_reason is not None:
             logger.error("PSF 预检拒绝启动：{}", precheck_reason)
             return 2
@@ -631,7 +652,7 @@ def execute(args: argparse.Namespace) -> int:
         plan=plan,
         policy=policy,
         recorder=recorder,
-        start_phase=np.zeros((grid_size, grid_size), dtype=np.float64),
+        start_phase=build_carrier_phase(float(args.carrier_tilt_y), grid_size),
         forward=forward,
         candidate_policy="auto",
         allow_target_below_psf=bool(args.allow_target_below_psf),
@@ -746,25 +767,31 @@ def check_model(args: argparse.Namespace) -> int:
     forward = FrozenDefocusForward(params, np.asarray(xy), device=None)
     # 分辨率预检：目标小于 PSF 极限时如实报告（不拦 --check-model，它是诊断）。
     # 与 plan-only 共用同一探针口径：1 px 步长、以检查点 origin_xy 为中心。
-    psf, _ = psf_precheck(
-        specs,
-        checkpoint,
-        xy=xy,
-        exposure_ms=float(args.exposure_ms),
-        soften_edge_px=float(policy.soften_edge_px),
-        normalize_amplitude=bool(policy.normalize_target_amplitude),
-        max_step_rad=float(policy.max_step_rad),
-    )
+    try:
+        psf, _ = psf_precheck(
+            specs,
+            checkpoint,
+            xy=xy,
+            exposure_ms=float(args.exposure_ms),
+            soften_edge_px=float(policy.soften_edge_px),
+            normalize_amplitude=bool(policy.normalize_target_amplitude),
+            max_step_rad=float(policy.max_step_rad),
+            carrier_tilt_y=float(args.carrier_tilt_y),
+        )
+    except Exception as exc:  # 载波相位下模型预测可能过饱和
+        logger.error("零相位 PSF 预检失败：{}", exc)
+        psf = None
     psf_rejects = [
         reason
         for spec in specs
-        if (reason := check_target_against_psf(spec, psf)) is not None
+        if psf is not None
+        and (reason := check_target_against_psf(spec, psf)) is not None
     ]
     started = time.monotonic()
     proposal = refine_phase(
         forward,
         target,
-        np.zeros((grid_size, grid_size), dtype=np.float64),
+        build_carrier_phase(float(args.carrier_tilt_y), grid_size),
         iterations=int(args.check_iterations),
         max_step_rad=float(policy.max_step_rad),
         exposure_ms=float(args.exposure_ms),
@@ -784,11 +811,15 @@ def check_model(args: argparse.Namespace) -> int:
     predicted_np = predicted.detach().cpu().numpy()
     while predicted_np.ndim > 2:
         predicted_np = predicted_np[0]
-    predicted_metrics = compare_to_target(
-        predicted_np,
-        target,
-        bias=forward_bias(forward, float(args.exposure_ms)),
-    )
+    try:
+        predicted_metrics = compare_to_target(
+            predicted_np,
+            target,
+            bias=forward_bias(forward, float(args.exposure_ms)),
+        )
+    except ValueError as exc:  # 载波相位下模型预测可能过饱和
+        logger.warning("模型预测指标不可算：{}", exc)
+        predicted_metrics = None
     document = {
         "mode": "check-model",
         "ok": bool(np.isfinite(proposal.predicted_score)),
@@ -799,16 +830,20 @@ def check_model(args: argparse.Namespace) -> int:
         "phase_shape": list(np.asarray(proposal.phase).shape),
         "predicted_score": float(proposal.predicted_score),
         "predicted_score_scale": "验收尺度（0–2，越小越好；与 compare_to_target 同式）",
-        "predicted_metrics": {
-            key: float(predicted_metrics[key])
-            for key in (
-                "correlation",
-                "relative_l2",
-                "cv_field",
-                "cv_target",
-                "clipped_fraction",
-            )
-        },
+        "predicted_metrics": (
+            {
+                key: float(predicted_metrics[key])
+                for key in (
+                    "correlation",
+                    "relative_l2",
+                    "cv_field",
+                    "cv_target",
+                    "clipped_fraction",
+                )
+            }
+            if predicted_metrics is not None
+            else None
+        ),
         "psf": psf,
         "psf_reject": psf_rejects or None,
         "allow_target_below_psf": bool(args.allow_target_below_psf),
@@ -1019,6 +1054,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=12,
         help="分析窗口半宽（步长 2 px）；默认 12 由注册偏移拟合同时验证的模型-实测一致性支撑",
     )
+    geometry.add_argument(
+        "--carrier-tilt-y",
+        type=float,
+        default=0.0,
+        help="线性载波相位幅度（rad/控制像素，沿 x 轴）；SLM↔相机 90° 轴交换下在 CCD 上把衍射斑搬向 −y。"
+        "0.0=全零相位（原行为）；0.1 ≈ 搬移 −120 px（2026-12-01 纯倾斜实测）",
+    )
     for prefix, label, hw, hh in (
         ("start", "初始", 6.0, 6.0),
         ("final", "最终", 8.0, 5.0),
@@ -1180,6 +1222,7 @@ def main(argv: list[str] | None = None) -> int:
                     soften_edge_px=float(policy.soften_edge_px),
                     normalize_amplitude=bool(policy.normalize_target_amplitude),
                     max_step_rad=float(policy.max_step_rad),
+                    carrier_tilt_y=float(args.carrier_tilt_y),
                 )
             except Exception as exc:  # 预测失败与 run 里的预检同源，早报更便宜
                 logger.error("零相位 PSF 预检失败：{}", exc)

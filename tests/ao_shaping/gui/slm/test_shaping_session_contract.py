@@ -427,7 +427,7 @@ class TestRelaxedBounds:
             monkeypatch, lambda: sc.GsRefineMethod("slm1", 1).render_advanced({})
         )
 
-        assert widgets["相位网格"]["max_value"] == 128
+        assert widgets["相位网格"]["max_value"] == 1920
         assert widgets["远场补零"]["max_value"] == 64
         # The GS padding default stays 3 — deliberately NOT merged with MIL's 8.
         assert widgets["远场补零"]["value"] == 3

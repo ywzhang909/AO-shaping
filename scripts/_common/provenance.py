@@ -4125,45 +4125,19 @@ REPORTS: dict[str, ReportProvenance] = {
             "python scripts/slm/mil_transfer_report_20261130.py "
             "--artifacts report/shape_trials/mil_transfer_loop_20261130/artifacts"
         ),
-        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）",
+        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）；§4 实机 10 轮为真实设备运行，设备占用已在该节逐项报告",
         note=(
             "MIL 闭环本轮交付：模式基缓存使 refit 的 build 中位 0.935→0.245 s (3.8x)、"
             "total 2.504→1.659 s (1.51x)，loss 40 步 0.836 s 不随缓存下降；"
             "孪生 A/B 默认 0.35/0.2 得 2.740→0.902 且 9 轮全过门禁，0.6/0.35 先快后 r7-r8 low_signal；"
-            "实机 10 轮在开设备阶段 FAULT (SLM #1 -10002 未找到 USB, rounds=0, 锁已正常释放)，"
-            "因此实测质量与实测耗时列空缺，孪生不作为实机证据"
+            "实机 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、"
+            "质量单调收敛（measured 2.418→2.138，-11.6%），实测质量与实测耗时已回填 §4/§5"
         ),
         extra_scripts=(
             "scripts/slm/mil_transfer_twin_bench_20261130.py",
             "scripts/slm/mil_transfer_refit_timing_20261130.py",
             "scripts/slm/mil_transfer_rounds_20261130.py",
         ),
-    ),
-}
-
-
-#: Report directories that hold generated figures with no markdown of their own.
-#: Kept separate from :data:`REPORTS` because there is no file to attach a header
-#: to; the index lists them so the directory is still traceable to its script.
-FIGURE_ONLY_DIRS: dict[str, ReportProvenance] = {
-    "report/iterative_zernike_shaping": ReportProvenance(
-        script="scripts/slm/generate_iterative_zernike_shaping_report.py",
-        command="python scripts/slm/generate_iterative_zernike_shaping_report.py",
-        environment="离线",
-        note="GS 预整形 + 全频随机相位细化对比 (data.json + *.npy + png)",
-    ),
-    "report/pearson_gifs": ReportProvenance(
-        script="scripts/slm/generate_pearson_pkl_gif.py",
-        command="python scripts/slm/generate_pearson_pkl_gif.py",
-        environment="离线",
-        note="逐 epoch 的 CCD/相位同步 GIF",
-    ),
-    "report/simulation": ReportProvenance(
-        script="scripts/rl/simulate_atmospheric_comparison.py",
-        command="python scripts/rl/simulate_atmospheric_comparison.py",
-        environment="离线",
-        note="湍流对比图 + SPGD Zernike 调参 json",
-        extra_scripts=("scripts/dm/tune_sim_spgd_zernike.py",),
     ),
     "report/shape_trials/direction_amplitude_abba_20261201/direction_amplitude_abba_20261201.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -4200,6 +4174,32 @@ FIGURE_ONLY_DIRS: dict[str, ReportProvenance] = {
         extra_scripts=(
             "scripts/slm/direction_amplitude_abba_capture_20261201.py",
         ),
+    ),
+}
+
+
+#: Report directories that hold generated figures with no markdown of their own.
+#: Kept separate from :data:`REPORTS` because there is no file to attach a header
+#: to; the index lists them so the directory is still traceable to its script.
+FIGURE_ONLY_DIRS: dict[str, ReportProvenance] = {
+    "report/iterative_zernike_shaping": ReportProvenance(
+        script="scripts/slm/generate_iterative_zernike_shaping_report.py",
+        command="python scripts/slm/generate_iterative_zernike_shaping_report.py",
+        environment="离线",
+        note="GS 预整形 + 全频随机相位细化对比 (data.json + *.npy + png)",
+    ),
+    "report/pearson_gifs": ReportProvenance(
+        script="scripts/slm/generate_pearson_pkl_gif.py",
+        command="python scripts/slm/generate_pearson_pkl_gif.py",
+        environment="离线",
+        note="逐 epoch 的 CCD/相位同步 GIF",
+    ),
+    "report/simulation": ReportProvenance(
+        script="scripts/rl/simulate_atmospheric_comparison.py",
+        command="python scripts/rl/simulate_atmospheric_comparison.py",
+        environment="离线",
+        note="湍流对比图 + SPGD Zernike 调参 json",
+        extra_scripts=("scripts/dm/tune_sim_spgd_zernike.py",),
     ),
 }
 
