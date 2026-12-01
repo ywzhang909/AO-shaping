@@ -223,24 +223,39 @@ def _render_table(lines: Sequence[str], index: int, resolver: ImageResolver | No
         rows.append(_split_row(lines[cursor]))
         cursor += 1
 
+    def body_of(text: str) -> str:
+        return _inline(text, resolver, notes)
+
     def cell(tag: str, text: str, column: int) -> str:
         align = aligns[column] if column < len(aligns) else "left"
         cls = f' class="{align}"' if align != "left" else ""
-        body = _inline(text, resolver, notes)
-        if tag == "th" and "<a " not in body:
-            # 表头里的标识符（target_pearson、cv 模型/实测）在窄屏必须能折行。
-            # <wbr> 只给浏览器加断点，不插入字符，复制粘贴不会带上零宽字符。
-            body = body.replace("_", "_<wbr>").replace("/", "/<wbr>")
-        return f"<{tag}{cls}>{body}</{tag}>"
+        return f"<{tag}{cls}>{body_of(text)}</{tag}>"
 
     head = "".join(cell("th", text, column) for column, text in enumerate(header))
     body = "".join(
         "<tr>" + "".join(cell("td", row[column] if column < len(row) else "", column) for column in range(len(header))) + "</tr>"
         for row in rows
     )
+    column_count = len(header)
+    # 窄屏 (max-width:900px) 换一份「标签: 值」的堆叠版：宽表在手机上必然
+    # 把第 5、6 列挤出屏幕且滚动条不显眼，读者以为数据缺失。堆叠版把每一行
+    # 摊成若干标签-值对，首列作为该组的标题，全部内容都在屏内。
+    stacked = "".join(
+        "<div class=\"stack-row\">"
+        + f'<div class="stack-lead">{body_of(row[0] if row else "")}</div>'
+        + "".join(
+            f'<div class="stack-item"><span class="stack-key">{body_of(header[column])}</span>'
+            f'<span class="stack-val">{body_of(row[column] if column < len(row) else "")}</span></div>'
+            for column in range(1, column_count)
+        )
+        + "</div>"
+        for row in rows
+    )
     return (
-        '<div class="table-wrap"><table><thead><tr>'
-        f"{head}</tr></thead><tbody>{body}</tbody></table></div>",
+        '<div class="table-wrap">'
+        f'<table class="table-wide"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+        f'<div class="table-stack">{stacked}</div>'
+        "</div>",
         cursor,
     )
 
@@ -480,7 +495,7 @@ body{margin:0;background:var(--bg);color:var(--ink);
 .report ul,.report ol{margin:0 0 16px;padding-left:22px}
 .report li{margin:5px 0}
 .report code{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:.88em;
-  background:var(--head);padding:1.5px 5px;border-radius:5px;word-break:break-word}
+  background:var(--head);padding:1.5px 5px;border-radius:5px;overflow-wrap:break-word;word-break:normal}
 .report pre{background:var(--code-bg);color:var(--code-ink);padding:14px 16px;border-radius:10px;
   overflow:auto;margin:0 0 18px;font-size:13px;line-height:1.6}
 .report pre code{background:none;padding:0;color:inherit;font-size:inherit;white-space:pre}
@@ -494,12 +509,17 @@ body{margin:0;background:var(--bg);color:var(--ink);
 .table-wrap{overflow-x:auto;margin:0 0 20px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .report table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.55}
 .report th,.report td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);
-  overflow-wrap:anywhere}
-.report th{background:var(--head);font-weight:620;white-space:nowrap}
+  overflow-wrap:break-word}.report th{background:var(--head);font-weight:620;white-space:normal}
+/* 标识符 (clipped_px、target_pearson) 在表头允许断开, 避免 nowrap 把整张表
+   撑宽到必须横向滚动; break-word 只在单个词本身放不下时才断, 不会把
+   "final" 拆成 "fina" / "l"。 */
+.report th code{overflow-wrap:break-word;word-break:break-word}
 .report tbody tr:nth-child(even){background:var(--zebra)}
 .report tbody tr:last-child td{border-bottom:0}
 .report td.right,.report th.right{text-align:right;font-variant-numeric:tabular-nums}
 .report td.center,.report th.center{text-align:center}
+/* 窄屏用的堆叠版默认不显示；桌面端只有对照表。 */
+.table-stack{display:none}
 .report figure{margin:0 0 22px}
 .report figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .report figcaption{margin-top:7px;font-size:12.5px;color:var(--muted)}
@@ -524,17 +544,33 @@ body{margin:0;background:var(--bg);color:var(--ink);
     border-bottom:1px solid var(--line);padding-bottom:14px}
   .report-head h1{font-size:24px}
   .prov-row{grid-template-columns:1fr}
-  /* 窄屏上表格不再横向滚动：表头允许折行（<wbr> 给了标识符断点），
-     字号与内边距收紧，六列数据表在手机宽度内完整可见。 */
-  .report th{white-space:normal}
-  .report th,.report td{padding:6px 8px}
-  .report table{font-size:12.5px}
+  /* 窄屏上表格不再横向滚动：换成「标签: 值」的堆叠版，每一行摊成若干
+     标签-值对，首列作为该组标题，全部列都在屏幕内可读。 */
+  .table-wrap{overflow-x:visible}
+  .table-wide{display:none}
+  .table-stack{display:block}
+  .stack-row{padding:10px 12px;border-bottom:1px solid var(--line)}
+  .stack-row:last-child{border-bottom:0}
+  .stack-lead{font-weight:620;margin-bottom:4px}
+  /* 数值 (0.565 [0.556, 0.566]) 在空格处折行, 不断在数字中间: 表格里的
+     数字是证据, 折断等于改数。 */
+  .stack-val{white-space:normal}
+  .stack-val code{overflow-wrap:break-word;word-break:normal}
+  .stack-item{display:block;padding:2px 0;font-size:13px}
+  /* 键一行、值一行: 值占满整行宽度, 数值 (0.565) 不会被从中间折断,
+     长文本 (实测 cv_gain 全部为负: ...) 也不会被挤成细长条。 */
+  .stack-key{display:block;color:var(--muted);font-size:12px}
+  .stack-val{display:block;padding-left:12px;overflow-wrap:break-word;word-break:normal}
+  .stack-key code,.stack-val code{font-size:.9em}
 }
 @media print{
   body{background:#fff}
   .toc{display:none}
   .layout{grid-template-columns:1fr}
   .report a{color:inherit;border:0}
+  /* 打印用对照表，堆叠版只在窄屏出现。 */
+  .table-wide{display:table}
+  .table-stack{display:none}
 }
 """
 

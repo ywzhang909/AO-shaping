@@ -94,13 +94,30 @@ def test_table_alignment_and_cells_survive() -> None:
     assert "0.0137" in page.body_html
 
 
-def test_table_header_identifiers_carry_break_points() -> None:
-    md = "| 形状 | target_pearson 模型/实测 |\n| --- | --- |\n| 方框 | -0.19% |\n"
+def test_table_headers_keep_identifiers_intact() -> None:
+    md = "| 形状 | target_pearson | clipped_px |\n| --- | --- | --- |\n| 方框 | 0.565 | 0 |\n"
     page = convert_markdown(md, image_resolver=_resolve)
 
-    # 窄屏下表头要能折行；<wbr> 只是断点元素，不改动文字本身。
-    assert "<th>target_<wbr>pearson 模型/<wbr>实测</th>" in page.body_html
-    assert "target_pearson 模型/实测" in page.body_html.replace("<wbr>", "")
+    # 表头是列名: 不得被插入断点元素 (会让读者以为是两个字段), 也不得被
+    # 换成 <wbr> 之类的标记。折行交给 CSS 的 break-word。
+    assert "<th>target_pearson</th>" in page.body_html
+    assert "<th>clipped_px</th>" in page.body_html
+    assert "<wbr>" not in page.body_html
+
+
+def test_table_also_renders_a_stacked_view_for_narrow_screens() -> None:
+    md = "| 形状 | cv | 阶段 |\n| --- | --- | --- |\n| 方框 | 1.240 | seed |\n"
+    page = convert_markdown(md, image_resolver=_resolve)
+
+    # 宽表在手机上会把第 5、6 列挤出屏幕且滚动条不显眼，因此同时输出一份
+    # 「标签: 值」的堆叠版，由 CSS 在窄屏切换。
+    assert '<div class="table-stack">' in page.body_html
+    assert '<div class="stack-lead">方框</div>' in page.body_html
+    assert '<span class="stack-key">cv</span>' in page.body_html
+    assert '<span class="stack-val">1.240</span>' in page.body_html
+    # 两份视图内容一致：堆叠版不丢数字。
+    assert "1.240" in page.body_html
+    assert '<table class="table-wide">' in page.body_html
 
 
 def test_code_fence_is_escaped_and_language_tagged() -> None:
