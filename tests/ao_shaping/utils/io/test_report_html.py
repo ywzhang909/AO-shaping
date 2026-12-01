@@ -79,6 +79,15 @@ def test_table_alignment_and_cells_survive() -> None:
     assert "0.0137" in page.body_html
 
 
+def test_table_header_identifiers_carry_break_points() -> None:
+    md = "| 形状 | target_pearson 模型/实测 |\n| --- | --- |\n| 方框 | -0.19% |\n"
+    page = convert_markdown(md, image_resolver=_resolve)
+
+    # 窄屏下表头要能折行；<wbr> 只是断点元素，不改动文字本身。
+    assert "<th>target_<wbr>pearson 模型/<wbr>实测</th>" in page.body_html
+    assert "target_pearson 模型/实测" in page.body_html.replace("<wbr>", "")
+
+
 def test_code_fence_is_escaped_and_language_tagged() -> None:
     page = convert_markdown("```powershell\nGet-Item *.md | Where-Object { $_.Name -like '*a*' }\n```\n", image_resolver=_resolve)
 

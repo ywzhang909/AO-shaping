@@ -211,7 +211,12 @@ def _render_table(lines: Sequence[str], index: int, resolver: ImageResolver | No
     def cell(tag: str, text: str, column: int) -> str:
         align = aligns[column] if column < len(aligns) else "left"
         cls = f' class="{align}"' if align != "left" else ""
-        return f"<{tag}{cls}>{_inline(text, resolver, notes)}</{tag}>"
+        body = _inline(text, resolver, notes)
+        if tag == "th" and "<a " not in body:
+            # 表头里的标识符（target_pearson、cv 模型/实测）在窄屏必须能折行。
+            # <wbr> 只给浏览器加断点，不插入字符，复制粘贴不会带上零宽字符。
+            body = body.replace("_", "_<wbr>").replace("/", "/<wbr>")
+        return f"<{tag}{cls}>{body}</{tag}>"
 
     head = "".join(cell("th", text, column) for column, text in enumerate(header))
     body = "".join(
@@ -471,7 +476,8 @@ body{margin:0;background:var(--bg);color:var(--ink);
 .report hr{border:0;border-top:1px solid var(--line);margin:30px 0}
 .table-wrap{overflow-x:auto;margin:0 0 20px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .report table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.55}
-.report th,.report td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.report th,.report td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);
+  overflow-wrap:anywhere}
 .report th{background:var(--head);font-weight:620;white-space:nowrap}
 .report tbody tr:nth-child(even){background:var(--zebra)}
 .report tbody tr:last-child td{border-bottom:0}
@@ -496,11 +502,16 @@ body{margin:0;background:var(--bg);color:var(--ink);
   font-size:12px;color:var(--muted)}
 @media (max-width:900px){
   .page{padding:24px 16px 56px}
-  .layout{grid-template-columns:1fr;gap:24px}
+  .layout{grid-template-columns:minmax(0,1fr);gap:24px}
   .toc{position:static;max-height:none;order:-1;border-left:0;padding-left:0;
     border-bottom:1px solid var(--line);padding-bottom:14px}
   .report-head h1{font-size:24px}
   .prov-row{grid-template-columns:1fr}
+  /* 窄屏上表格不再横向滚动：表头允许折行（<wbr> 给了标识符断点），
+     字号与内边距收紧，六列数据表在手机宽度内完整可见。 */
+  .report th{white-space:normal}
+  .report th,.report td{padding:6px 8px}
+  .report table{font-size:12.5px}
 }
 @media print{
   body{background:#fff}
