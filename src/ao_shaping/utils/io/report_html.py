@@ -79,10 +79,10 @@ class ConvertedReport:
                 sections[-1][2].append((text, anchor))
         items: list[str] = []
         for text, anchor, subs in sections:
-            label = html.escape(text, quote=False)
+            label = _inline(text, None, None, anchors=False)
             if subs:
                 inner = "".join(
-                    f'<li><a href="#{sub_anchor}">{html.escape(sub_text, quote=False)}</a></li>'
+                    f'<li><a href="#{sub_anchor}">{_inline(sub_text, None, None, anchors=False)}</a></li>'
                     for sub_text, sub_anchor in subs
                 )
                 items.append(f'<li><a href="#{anchor}">{label}</a><ul class="toc-sub">{inner}</ul></li>')
@@ -136,9 +136,21 @@ def _link_html(match: re.Match[str]) -> str:
     return f'<a href="{html.escape(href)}"{cls}>{text}</a>'
 
 
-def _inline(text: str, resolver: ImageResolver | None, notes: list[str]) -> str:
-    """Convert one line of inline markdown, keeping code and links verbatim."""
+def _inline(
+    text: str,
+    resolver: ImageResolver | None,
+    notes: list[str] | None = None,
+    *,
+    anchors: bool = True,
+) -> str:
+    """Convert one line of inline markdown, keeping code and links verbatim.
+
+    ``anchors=False`` renders a markdown link as its text only: the table of
+    contents already wraps every entry in an ``<a>``, and a nested anchor
+    would be invalid HTML and steal the entry's own target.
+    """
     held: list[str] = []
+    image_notes: list[str] = notes if notes is not None else []
 
     def hold(fragment: str) -> str:
         held.append(fragment)
@@ -146,8 +158,11 @@ def _inline(text: str, resolver: ImageResolver | None, notes: list[str]) -> str:
 
     text = _CODE_SPAN_RE.sub(lambda m: hold(f"<code>{html.escape(m.group(1))}</code>"), text)
     text = _BR_RE.sub(lambda _m: hold("<br>"), text)
-    text = _IMAGE_RE.sub(lambda m: hold(_image_html(m, resolver, notes)), text)
-    text = _LINK_RE.sub(lambda m: hold(_link_html(m)), text)
+    text = _IMAGE_RE.sub(lambda m: hold(_image_html(m, resolver, image_notes)), text)
+    if anchors:
+        text = _LINK_RE.sub(lambda m: hold(_link_html(m)), text)
+    else:
+        text = _LINK_RE.sub(lambda m: hold(html.escape(m.group("text").strip(), quote=False)), text)
     text = html.escape(text, quote=False)
     text = _BOLD_RE.sub(lambda m: f"<strong>{m.group(1) or m.group(2)}</strong>", text)
     text = _ITALIC_RE.sub(r"<em>\1</em>", text)
@@ -452,6 +467,8 @@ body{margin:0;background:var(--bg);color:var(--ink);
 .toc li{margin:3px 0}
 .toc a{color:var(--muted);text-decoration:none;display:block;padding:2px 0;overflow-wrap:anywhere}
 .toc a:hover{color:var(--accent)}
+.toc code{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:.9em;
+  color:var(--accent);background:none;padding:0}
 .toc .toc-sub ul{margin-left:10px;padding-left:10px;border-left:1px solid var(--line)}
 .report h2{margin:44px 0 14px;padding-bottom:8px;font-size:22px;font-weight:640;border-bottom:1px solid var(--line);scroll-margin-top:24px}
 .report h3{margin:30px 0 10px;font-size:17px;font-weight:640;color:var(--accent);scroll-margin-top:24px}

@@ -67,6 +67,21 @@ def test_first_heading_is_the_title_and_headings_keep_anchors() -> None:
     assert toc.index('href="#sec-1"') < toc.index("toc-sub") < toc.index('href="#sec-2"')
 
 
+def test_toc_renders_heading_markup_without_markers_or_nested_links() -> None:
+    md = (
+        "# 报告标题\n\n## 1 摘要\n\n## 2 `pilot_report.json` 与 [依据](report/x.md)\n\n### 2.1 细节\n"
+    )
+    page = convert_markdown(md)
+    toc = page.toc_html()
+
+    # 目录条目走与正文相同的行内转换：反引号变成 <code>，链接只留文字，
+    # 因为每条目录本身已经是一个 <a>（嵌套锚点是非法 HTML）。
+    assert "`" not in toc
+    assert "<code>pilot_report.json</code>" in toc
+    assert "依据" in toc and "<a href=\"report/x.md\"" not in toc
+    assert toc.count("<a ") == 3
+
+
 def test_table_alignment_and_cells_survive() -> None:
     page = convert_markdown(REPORT, image_resolver=_resolve)
 
