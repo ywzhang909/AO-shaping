@@ -128,6 +128,79 @@ class TestOpticalLimits:
 
 
 # --------------------------------------------------------------------------- #
+# OpticalLimits 的艾里斑尺度与光栅斜坡（只读属性 / 方法）
+# --------------------------------------------------------------------------- #
+class TestAiryAndRampScale:
+    def test_ccd_px_per_rad(self):
+        # f/p_ccd = 0.125 / 2.2e-6 ≈ 5.6818e4 CCD px/rad
+        assert S.ccd_px_per_rad == pytest.approx(FOCAL_M / 2.2e-6, rel=1e-12)
+
+    def test_ramp_gain_matches_measured_k(self):
+        # λf/(p_slm·p_ccd) ≈ 7556.8；npz 的 Kx=7555.52 / Ky=7628.99 与理论一致到 0.02% / 0.95%
+        assert S.ramp_gain_px == pytest.approx(7556.818, rel=1e-6)
+        assert S.ramp_gain_px == pytest.approx(7555.5235, rel=3e-4)
+        assert S.ramp_gain_px == pytest.approx(7628.9913, rel=1e-2)
+
+    def test_ramp_period_to_shift_and_pair_spacing(self):
+        for period in (64.0, 128.0):
+            shift = S.ramp_period_to_shift_px(period)
+            assert shift == pytest.approx(S.ramp_gain_px / period, rel=1e-12)
+            # ±1 两斑间距 = 2·shift
+            assert 2.0 * shift == pytest.approx(
+                2.0 * S.ramp_gain_px / period, rel=1e-12
+            )
+
+    def test_airy_radius_and_fwhm_self_consistent(self):
+        r0_px = S.airy_first_zero_radius_px(4e-3)
+        assert r0_px == pytest.approx(
+            S.airy_first_zero_radius_m(4e-3) / 2.2e-6, rel=1e-12
+        )
+        # FWHM 直径 = 0.8436·r0_px，且 ≈ 1.0289·λf/(D·p_ccd)
+        assert S.airy_fwhm_diameter_px(4e-3) == pytest.approx(0.8436 * r0_px, rel=1e-15)
+        expected = 1.0289 * LAMBDA_M * FOCAL_M / (4e-3 * 2.2e-6)
+        assert S.airy_fwhm_diameter_px(4e-3) == pytest.approx(expected, rel=1e-4)
+
+    def test_focal_roundtrip_from_ramp_gain(self):
+        assert S.focal_from_ramp_gain(S.ramp_gain_px) == pytest.approx(
+            FOCAL_M, rel=1e-12
+        )
+        # 实测 K=7555.5235 反解 f ≈ 0.124995 m
+        assert S.focal_from_ramp_gain(7555.5235) == pytest.approx(FOCAL_M, rel=1e-3)
+
+    def test_aperture_fwhm_r0_roundtrip(self):
+        for diameter in (1e-3, 4.04e-3, 8e-3):
+            fwhm_px = S.airy_fwhm_diameter_px(diameter)
+            assert S.aperture_from_fwhm_px(fwhm_px) == pytest.approx(diameter, rel=1e-9)
+            r0_px = S.airy_first_zero_radius_px(diameter)
+            assert r0_px == pytest.approx(
+                S.airy_fwhm_diameter_px(diameter) / 0.8436, rel=1e-14
+            )
+            # 口径 ↔ FWHM ↔ r0 三者闭环
+            assert S.airy_fwhm_diameter_px(
+                S.aperture_from_fwhm_px(fwhm_px)
+            ) == pytest.approx(fwhm_px, rel=1e-9)
+
+    @pytest.mark.parametrize("bad", [0.0, -1.0, float("nan"), float("inf")])
+    def test_invalid_diameter_rejected(self, bad):
+        for method in (
+            S.airy_first_zero_radius_m,
+            S.airy_first_zero_radius_px,
+            S.airy_fwhm_diameter_px,
+        ):
+            with pytest.raises(ValueError):
+                method(bad)
+
+    @pytest.mark.parametrize("bad", [0.0, -1.0, float("nan"), float("inf")])
+    def test_invalid_period_and_k_rejected(self, bad):
+        with pytest.raises(ValueError):
+            S.ramp_period_to_shift_px(bad)
+        with pytest.raises(ValueError):
+            S.focal_from_ramp_gain(bad)
+        with pytest.raises(ValueError):
+            S.aperture_from_fwhm_px(bad)
+
+
+# --------------------------------------------------------------------------- #
 # SizeMetrics 口径与序列化
 # --------------------------------------------------------------------------- #
 class TestSizeMetrics:

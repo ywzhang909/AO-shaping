@@ -30,7 +30,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ao_shaping.utils.image.target.metrics import POLYGON_SHAPE_CHOICES
+from ao_shaping.utils.image.target.metrics import TRANSFER_SHAPE_CHOICES
 from ao_shaping.utils.io.paths import data_dir
 from ao_shaping.utils.io.timestamp import format_ts
 from ao_shaping.tools.slm.panel.target_size import DEFAULT_SYSTEM
@@ -129,8 +129,9 @@ ACCEPTANCE_UPPER_DEFAULT = 0.25  # relative_l2 上界（算法建议）
 CAMERA_CHOICES: tuple[str, ...] = ("daheng", "miicam", "sim")
 
 #: 目标形状选项（顺序即下拉/勾选的显示顺序）。镜像
-#: ``utils.image.target.metrics.POLYGON_SHAPE_CHOICES``。
-SHAPE_CHOICES: tuple[str, ...] = POLYGON_SHAPE_CHOICES
+#: ``utils.image.target.metrics.TRANSFER_SHAPE_CHOICES``（多边形族 + 圆盘 + 艾里斑；
+#: 校验闸在 ``tools/slm/transfer/workflow.py`` 用同一个视图，改一处必须改另一处）。
+SHAPE_CHOICES: tuple[str, ...] = TRANSFER_SHAPE_CHOICES
 
 #: 形状 → 中文名。镜像 ``transfer_candidates.TRANSFER_SHAPE_LABELS``（该模块
 #: import Streamlit，桌面页不能依赖）。
@@ -139,6 +140,8 @@ SHAPE_LABELS: dict[str, str] = {
     "rectangle": "长方形",
     "triangle": "三角形",
     "star": "五角星",
+    "circle": "圆形",
+    "airy": "艾里斑（衍射极限）",
 }
 
 #: ``run_session`` 发出的阶段名 → 操作员读得懂的标签。values 与

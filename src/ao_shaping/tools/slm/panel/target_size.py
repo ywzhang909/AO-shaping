@@ -90,6 +90,22 @@ def _now_utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+#: 艾里斑第一零点半径系数：硬圆孔、焦平面、小角近似下 ``r0 = 1.21967·λf/D``。
+AIRY_FIRST_ZERO_COEFF = 1.21967
+
+#: 艾里斑 FWHM（**直径**）与第一零点半径之比 ``0.8436``；乘积即 1.02891，
+#: 与工程常用的 ``1.0289`` 一致到 1.4e-5（本模块用乘积定义以免两个常数互相矛盾）。
+AIRY_FWHM_DIAMETER_PER_R0 = 0.8436
+
+
+def _require_positive_finite(name: str, value: float) -> float:
+    """把入参规约为 float，非有限或 ≤0 一律 ValueError（与 ``__post_init__`` 同口径）。"""
+    result = float(value)
+    if not math.isfinite(result) or result <= 0.0:
+        raise ValueError(f"{name} 必须是正的有限值: {value!r}")
+    return result
+
+
 def default_fractions() -> tuple[float, ...]:
     """默认扫描分数：0.05 到 0.80、步长 0.05（**含两端**）。
 
@@ -195,6 +211,69 @@ class OpticalLimits:
         if len(out) < 2:
             raise ValueError(f"候选尺寸去重后不足 2 个: {out}")
         return tuple(out)
+
+    # -- 艾里斑尺度与光栅斜坡（衍射极限 / 焦距自检）---------------------------
+    @property
+    def ccd_px_per_rad(self) -> float:
+        """角 → 相机像素换算 ``f / camera_pixel_m`` (CCD px / rad)，小角近似。"""
+        return self.focal_m / self.camera_pixel_m
+
+    @property
+    def ramp_gain_px(self) -> float:
+        """光栅斜坡增益 ``λ f / (p_slm · p_ccd)`` (CCD px · SLM px / 周期)。
+
+        推导：相位坡度 ``g`` (rad / SLM px) 使光偏转 ``θ = λ g /(2π p_slm)``，
+        相机位移 ``= f θ / p_ccd = [λ f /(2π p_slm p_ccd)]·g``。本属性给出
+        2π 倍的系数，即「每 rad/SLM px 的 CCD 位移」乘以 2π。周期 ``Λ``
+        (SLM px) 的 +1 级相对零级位移 ``= ramp_gain_px / Λ``，故 ``±1`` 两斑
+        间距 ``= 2·ramp_gain_px / Λ``。本台架 ≈ 7556，与实测 K 一致到 0.01%，
+        这就是焦距自检恒等式 ``f = K·p_slm·p_ccd/λ`` 的来源。
+        """
+        return (
+            self.wavelength_m
+            * self.focal_m
+            / (self.pixel_pitch_m * self.camera_pixel_m)
+        )
+
+    def airy_first_zero_radius_m(self, diameter_m: float) -> float:
+        """艾里斑第一零点半径 ``r0 = 1.21967·λf/D`` (m)，硬圆孔 + 焦面 + 小角近似。"""
+        aperture = _require_positive_finite("diameter_m", diameter_m)
+        return AIRY_FIRST_ZERO_COEFF * self.wavelength_m * self.focal_m / aperture
+
+    def airy_first_zero_radius_px(self, diameter_m: float) -> float:
+        """同上，换成相机像元：``r0_px = r0 / camera_pixel_m``。"""
+        aperture = _require_positive_finite("diameter_m", diameter_m)
+        return self.airy_first_zero_radius_m(aperture) / self.camera_pixel_m
+
+    def airy_fwhm_diameter_px(self, diameter_m: float) -> float:
+        """艾里斑 FWHM **直径** ``0.8436·r0_px ≈ 1.0289·λf/(D·p_ccd)`` (CCD px)。
+
+        口径是「主瓣半高全宽、按直径计」，与 ``airy_first_zero_radius_px``
+        严格自洽（同一 ``0.8436`` 系数）。第一环峰在 ``r ≈ 1.34·r0``。
+        """
+        aperture = _require_positive_finite("diameter_m", diameter_m)
+        return AIRY_FWHM_DIAMETER_PER_R0 * self.airy_first_zero_radius_px(aperture)
+
+    def ramp_period_to_shift_px(self, period_slm_px: float) -> float:
+        """周期 ``Λ`` (SLM px) 的 +1 级相对零级的相机位移 ``ramp_gain_px / Λ`` (CCD px)。"""
+        period = _require_positive_finite("period_slm_px", period_slm_px)
+        return self.ramp_gain_px / period
+
+    def focal_from_ramp_gain(self, k_px: float) -> float:
+        """由实测斜坡增益反解焦距 ``f = K·p_slm·p_ccd/λ`` (m)；``K`` 单位同上。"""
+        k_value = _require_positive_finite("k_px", k_px)
+        return k_value * self.pixel_pitch_m * self.camera_pixel_m / self.wavelength_m
+
+    def aperture_from_fwhm_px(self, fwhm_px: float) -> float:
+        """由实测 FWHM 直径反解等效口径 ``D = 1.0289·λf/(FWHM_px·p_ccd)`` (m)。"""
+        fwhm = _require_positive_finite("fwhm_px", fwhm_px)
+        coefficient = AIRY_FWHM_DIAMETER_PER_R0 * AIRY_FIRST_ZERO_COEFF
+        return (
+            coefficient
+            * self.wavelength_m
+            * self.focal_m
+            / (fwhm * self.camera_pixel_m)
+        )
 
     def signature(self) -> str:
         """对 (λ, f, N, p, 相机像元, 相机尺寸) 的稳定哈希（16 位 hex）。

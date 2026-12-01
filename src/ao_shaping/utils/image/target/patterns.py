@@ -1,6 +1,11 @@
 """Parametric target-pattern generation on the SLM / image grid.
 
 Part of the :mod:`ao_shaping.utils.image.target` package (split by type).
+
+``"airy"`` is the ideal diffraction-limited spot: its ``radius`` -- i.e. the
+``radius_ratio * min(height, width) / 2`` this module derives from the caller's
+ratio -- is the **first zero** ``r0`` of the Airy intensity, so ``side`` (where
+callers derive it from the ratio) equals the first-zero **diameter** ``2*r0``.
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ TargetShape = Literal[
     "pentagon",
     "triangle",
     "star",
+    "airy",
 ]
 
 
@@ -79,6 +85,45 @@ def _pat_disk(
     """#205 batch-9: circle|spot branch of the former if/elif chain."""
     pattern = (r <= radius).astype(np.float32)
     return pattern
+
+
+def _pat_airy(
+    *,
+    aspect_ratio: object,
+    cx: object,
+    cy: object,
+    height: object,
+    inner_radius: object,
+    line_width: object,
+    nx: object,
+    ny: object,
+    outer_radius: object,
+    r: object,
+    radius: object,
+    shape: object,
+    side: object,
+    thickness: object,
+    width: object,
+    x: object,
+    y: object,
+) -> np.ndarray:
+    """Ideal diffraction-limited (Airy) intensity; ``radius`` is its first zero.
+
+    ``I(v) = (2*J1(v)/v)**2`` with ``v = 3.8317 * r / r0``, so ``r == radius``
+    is the first dark ring (``J1``'s first zero) and ``I -> 1`` at the core.
+    Imported locally: the ``target`` package is a leaf of ``utils`` and stays
+    free of a module-level scipy import (see ``metrics`` module docs).
+    """
+    from scipy.special import j1
+
+    r0 = float(radius)
+    if not np.isfinite(r0) or r0 <= 0:
+        raise ValueError(f"airy needs a positive first-zero radius r0, got {radius!r}")
+    v = 3.8317 * np.asarray(r, dtype=np.float64) / r0
+    pattern = np.ones(v.shape, dtype=np.float64)
+    off_core = np.abs(v) >= 1e-6
+    pattern[off_core] = (2.0 * j1(v[off_core]) / v[off_core]) ** 2
+    return pattern.astype(np.float32)
 
 
 def _pat_square(
@@ -309,6 +354,7 @@ _SHAPE_HELPERS: dict[str, object] = {
     "pentagon": _pat_pentagon,
     "triangle": _pat_poly,
     "star": _pat_poly,
+    "airy": _pat_airy,
 }
 
 def _dispatch_shape(shape: str, *, aspect_ratio, cx, cy, height, inner_radius, line_width, nx, ny, outer_radius, r, radius, side, thickness, width, x, y) -> np.ndarray:
@@ -318,7 +364,7 @@ def _dispatch_shape(shape: str, *, aspect_ratio, cx, cy, height, inner_radius, l
         raise ValueError(
             f"Unknown shape: {shape}. Use 'gaussian', 'circle', 'spot', "
             "'square', 'annular', 'grid', 'cross', 'rectangle', 'pentagon', "
-            "'triangle', or 'star'."
+            "'triangle', 'star', or 'airy'."
         )
     return handler(
         aspect_ratio=aspect_ratio,
@@ -364,11 +410,15 @@ def create_target_shape(
             ``"annular"`` (ring), ``"grid"`` (grid lines), ``"cross"``,
             ``"rectangle"`` (aspect-ratio rectangle, long axis horizontal),
             ``"pentagon"`` (regular pentagon, point-up), ``"triangle"``
-            (point-up) or ``"star"`` (5-pointed).
+            (point-up), ``"star"`` (5-pointed) or ``"airy"`` (ideal
+            diffraction-limited spot: ``radius`` is its first zero ``r0``, so
+            ``side`` -- when callers derive it from ``radius_ratio`` -- is the
+            first-zero **diameter** ``2*r0``).
         size: Side length of the square output array, or ``(height, width)``
             tuple for a rectangular grid (e.g. the SLM panel 1200x1920).
         radius_ratio: Fraction of half-size defining the base radius
-            (used for gaussian sigma, circle radius, and annular defaults).
+            (used for gaussian sigma, circle radius, airy first zero ``r0``,
+            and annular defaults).
         side: Side length in grid pixels. For ``"square"`` it is the full
             side; for ``"rectangle"`` it is the SHORT side (the long side is
             ``side * aspect_ratio``). Defaults to the radius-derived size.

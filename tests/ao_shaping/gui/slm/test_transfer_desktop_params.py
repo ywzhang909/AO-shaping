@@ -60,15 +60,19 @@ def test_camera_choices_match_the_bench_camera_options() -> None:
     assert CAMERA_CHOICES == ("daheng", "miicam", "sim")
 
 
-def test_shape_choices_are_the_four_transfer_shapes_in_display_order() -> None:
-    assert SHAPE_CHOICES == ("square", "rectangle", "triangle", "star")
+def test_shape_choices_are_the_transfer_shapes_in_display_order() -> None:
+    from ao_shaping.utils.image.target.metrics import TRANSFER_SHAPE_CHOICES
+
+    assert SHAPE_CHOICES == TRANSFER_SHAPE_CHOICES
     assert SHAPE_LABELS == {
         "square": "正方形",
         "rectangle": "长方形",
         "triangle": "三角形",
         "star": "五角星",
+        "circle": "圆形",
+        "airy": "艾里斑（衍射极限）",
     }
-    assert "circle" not in SHAPE_CHOICES
+    assert set(SHAPE_LABELS) == set(SHAPE_CHOICES)
 
 
 def test_stage_labels_cover_every_stage_run_session_emits() -> None:

@@ -66,6 +66,7 @@ TARGET_SHAPE_CHOICES: tuple[str, ...] = (
     "triangle",
     "star",
     "spot",
+    "airy",
 )
 
 #: Polygon family accepted by the physical-forward transfer tooling. Subset view
@@ -86,15 +87,18 @@ DIFFERENTIABLE_SHAPE_CHOICES: tuple[str, ...] = tuple(
     if s in {"square", "rectangle", "triangle", "star", "circle", "gaussian", "spot"}
 )
 
-#: The polygon family **plus the uniform disc** -- the shape set the
-#: physical-forward transfer tooling can seed and validate (transfer CLI
-#: choices, the shape-general non-GS back-projection seed). Subset view of
-#: :data:`TARGET_SHAPE_CHOICES` (order preserved). The disc is not a polygon,
-#: so it is not in :data:`POLYGON_SHAPE_CHOICES`; it is a target raster
-#: (``create_target_shape``) rather than a polygon mask (``target.masks``),
+#: The polygon family **plus the uniform disc and the diffraction-limited
+#: spot** -- the shape set the physical-forward transfer tooling can seed and
+#: validate (transfer CLI choices, the shape-general non-GS back-projection
+#: seed). Subset view of :data:`TARGET_SHAPE_CHOICES` (order preserved). Neither
+#: the disc nor the Airy pattern is a polygon, so neither is in
+#: :data:`POLYGON_SHAPE_CHOICES`; both are target rasters
+#: (``create_target_shape``) rather than polygon masks (``target.masks``),
 #: which is why the mask family stays polygon-only.
 TRANSFER_SHAPE_CHOICES: tuple[str, ...] = tuple(
-    s for s in TARGET_SHAPE_CHOICES if s in {"square", "rectangle", "triangle", "star", "circle"}
+    s
+    for s in TARGET_SHAPE_CHOICES
+    if s in {"square", "rectangle", "triangle", "star", "circle", "airy"}
 )
 
 # The views above must never drift out of the canonical vocabulary.
@@ -110,7 +114,12 @@ def target_shape_roi(
     size: float,
     aspect_ratio: float = 4.0 / 3.0,
 ) -> np.ndarray:
-    """Build a target-shaped ROI centred at ``(x, y)`` in an image."""
+    """Build a target-shaped ROI centred at ``(x, y)`` in an image.
+
+    ``size`` is the shape's characteristic size: square edge / circle, pentagon
+    and ``airy`` (first-zero) diameter / rectangle short side. For ``airy`` the
+    ROI is the main lobe (``r <= r0``); its rings are not part of the support.
+    """
     if len(image_shape) != 2:
         raise ValueError(f"image_shape must be (height, width), got {image_shape!r}")
     height, width = (int(image_shape[0]), int(image_shape[1]))
@@ -164,9 +173,14 @@ def target_shape_roi(
         "pentagon",
         "triangle",
         "star",
+        "airy",
     }:
         # ``spot`` is the documented alias of ``circle``; ``triangle`` / ``star``
         # take their circumradius from ``size`` exactly like ``pentagon``.
+        # ``airy`` reads ``radius`` as its first-zero radius ``r0``, so
+        # ``radius_ratio=1.0`` gives ``r0 = size / 2``: ``size`` is the
+        # first-zero (main-lobe) diameter, the same reading as ``circle``'s
+        # diameter.
         kwargs["radius_ratio"] = 1.0
     if shape == "annular":
         kwargs["outer_radius"] = template_h / 2.0
@@ -191,6 +205,18 @@ def target_shape_roi(
     src_x0 = dst_x0 - x_start
     src_x1 = dst_x1 - x_start
     roi[dst_y0:dst_y1, dst_x0:dst_x1] = template[src_y0:src_y1, src_x0:src_x1] > 0
+    if shape == "airy":
+        # An Airy pattern never reaches zero on the pixel grid (the sampled
+        # minimum is ~1e-9), so a plain ``> 0`` test would return the whole
+        # square template. Its support is the main lobe, ``r <= r0``, matching
+        # the documented ``size`` == first-zero diameter.
+        grid_y, grid_x = np.mgrid[0:template_h, 0:template_w]
+        r0_t = 0.5 * min(template_h, template_w)
+        main_lobe = (
+            np.hypot(grid_y - (template_h - 1) / 2.0, grid_x - (template_w - 1) / 2.0)
+            <= r0_t
+        )
+        roi[dst_y0:dst_y1, dst_x0:dst_x1] = main_lobe[src_y0:src_y1, src_x0:src_x1]
     if shape == "gaussian":
         roi[dst_y0:dst_y1, dst_x0:dst_x1] &= (
             template[src_y0:src_y1, src_x0:src_x1] >= 0.01

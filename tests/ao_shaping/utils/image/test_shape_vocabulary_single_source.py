@@ -134,10 +134,18 @@ def test_subset_views_are_views_of_the_canonical_vocabulary() -> None:
         "gaussian",
         "spot",
     }
-    # The transfer family is the polygon family plus the uniform disc: the
-    # disc is a target raster, not a polygon mask, so it is not in the polygon
-    # view -- but it must be in the transfer view (the transfer CLI accepts it).
-    assert set(TRANSFER_SHAPE_CHOICES) == {"square", "rectangle", "triangle", "star", "circle"}
+    # The transfer family is the polygon family plus the two radial rasters
+    # (uniform disc and Airy spot): neither is a polygon mask, so neither is in
+    # the polygon view -- but both must be in the transfer view (the CLI
+    # accepts them).
+    assert set(TRANSFER_SHAPE_CHOICES) == {
+        "square",
+        "rectangle",
+        "triangle",
+        "star",
+        "circle",
+        "airy",
+    }
     assert set(POLYGON_SHAPE_CHOICES) <= set(TARGET_SHAPE_CHOICES)
     assert set(DIFFERENTIABLE_SHAPE_CHOICES) <= set(TARGET_SHAPE_CHOICES)
     assert set(TRANSFER_SHAPE_CHOICES) <= set(TARGET_SHAPE_CHOICES)

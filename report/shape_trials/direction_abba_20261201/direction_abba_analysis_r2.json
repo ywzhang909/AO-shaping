@@ -1,0 +1,675 @@
+{
+  "schema": "direction_abba_analysis/1",
+  "generated_utc": "2026-12-01T03:03:21.950398+00:00",
+  "run_dir": "data\\debug\\slm_transfer\\direction_abba_20261201_r2",
+  "design_path": "report\\shape_trials\\direction_abba_20261201\\direction_design.json",
+  "design_npz": "report\\shape_trials\\direction_abba_20261201\\direction_design.npz",
+  "crop": 128,
+  "crop_origin_xy": [
+    1164,
+    1040
+  ],
+  "crop_origin_note": "顺序为 [x0, y0]；窗口 raw[:, y0:y0+crop, x0:x0+crop]",
+  "n_manifest_rows": 42,
+  "foreign_labels": {
+    "count": 10,
+    "examples": [
+      "reference_start",
+      "ramp_x_64_-1",
+      "ramp_x_64_1",
+      "ramp_x_128_-1",
+      "ramp_x_128_1",
+      "ramp_y_64_-1",
+      "ramp_y_64_1",
+      "ramp_y_128_-1",
+      "ramp_y_128_1",
+      "reference_end"
+    ]
+  },
+  "unexpected_directions": [],
+  "skipped_blocks": {},
+  "noise_convention": "单探针均值噪声：帧间方差/帧数，4 探针平均后开方取 RMS；不含差分 sqrt(2) 放大（与采集期在线判读同口径）",
+  "target_snr": 6.0,
+  "blocks": [
+    {
+      "direction": "E1",
+      "block": 1,
+      "status": "ok",
+      "probe_labels": [
+        "dE1_b01_p0_+",
+        "dE1_b01_p1_-",
+        "dE1_b01_p2_-",
+        "dE1_b01_p3_+"
+      ],
+      "probe_files": [
+        "sample_0009.npz",
+        "sample_0010.npz",
+        "sample_0011.npz",
+        "sample_0012.npz"
+      ],
+      "frames": 20,
+      "probe_frame_counts": [
+        5
+      ],
+      "exposure_ms": [
+        0.068,
+        0.068,
+        0.068,
+        0.068
+      ],
+      "diff_rms": 517.7579124856805,
+      "noise_rms": 37.990843292649174,
+      "diff_snr": 13.628492226332371,
+      "cosine_vs_predicted": 0.933057810897037,
+      "predicted_diff_rms": 399.99999977591784,
+      "online": {
+        "diff_rms": 517.7579124856805,
+        "noise_rms": 37.990843292649174,
+        "diff_snr": 13.628492226332371,
+        "cosine_vs_predicted": 0.933057810897037
+      },
+      "deviation": {
+        "diff_rms": 0.0,
+        "noise_rms": 0.0,
+        "diff_snr": 0.0,
+        "cosine_vs_predicted": 0.0
+      }
+    },
+    {
+      "direction": "E1",
+      "block": 2,
+      "status": "ok",
+      "probe_labels": [
+        "dE1_b02_p0_+",
+        "dE1_b02_p1_-",
+        "dE1_b02_p2_-",
+        "dE1_b02_p3_+"
+      ],
+      "probe_files": [
+        "sample_0013.npz",
+        "sample_0014.npz",
+        "sample_0015.npz",
+        "sample_0016.npz"
+      ],
+      "frames": 20,
+      "probe_frame_counts": [
+        5
+      ],
+      "exposure_ms": [
+        0.068,
+        0.068,
+        0.068,
+        0.068
+      ],
+      "diff_rms": 539.2295332301964,
+      "noise_rms": 37.6809870830487,
+      "diff_snr": 14.310387677523874,
+      "cosine_vs_predicted": 0.9366254180463383,
+      "predicted_diff_rms": 399.99999977591784,
+      "online": {
+        "diff_rms": 539.2295332301964,
+        "noise_rms": 37.6809870830487,
+        "diff_snr": 14.310387677523874,
+        "cosine_vs_predicted": 0.9366254180463383
+      },
+      "deviation": {
+        "diff_rms": 0.0,
+        "noise_rms": 0.0,
+        "diff_snr": 0.0,
+        "cosine_vs_predicted": 0.0
+      }
+    },
+    {
+      "direction": "E2",
+      "block": 1,
+      "status": "ok",
+      "probe_labels": [
+        "dE2_b01_p0_+",
+        "dE2_b01_p1_-",
+        "dE2_b01_p2_-",
+        "dE2_b01_p3_+"
+      ],
+      "probe_files": [
+        "sample_0017.npz",
+        "sample_0018.npz",
+        "sample_0019.npz",
+        "sample_0020.npz"
+      ],
+      "frames": 20,
+      "probe_frame_counts": [
+        5
+      ],
+      "exposure_ms": [
+        0.068,
+        0.068,
+        0.068,
+        0.068
+      ],
+      "diff_rms": 378.9813404699554,
+      "noise_rms": 36.602526020233235,
+      "diff_snr": 10.353966834432715,
+      "cosine_vs_predicted": 0.6986395598226699,
+      "predicted_diff_rms": 399.9999995523426,
+      "online": {
+        "diff_rms": 378.9813404699554,
+        "noise_rms": 36.602526020233235,
+        "diff_snr": 10.353966834432715,
+        "cosine_vs_predicted": 0.6986395598226699
+      },
+      "deviation": {
+        "diff_rms": 0.0,
+        "noise_rms": 0.0,
+        "diff_snr": 0.0,
+        "cosine_vs_predicted": 0.0
+      }
+    },
+    {
+      "direction": "E2",
+      "block": 2,
+      "status": "ok",
+      "probe_labels": [
+        "dE2_b02_p0_+",
+        "dE2_b02_p1_-",
+        "dE2_b02_p2_-",
+        "dE2_b02_p3_+"
+      ],
+      "probe_files": [
+        "sample_0021.npz",
+        "sample_0022.npz",
+        "sample_0023.npz",
+        "sample_0024.npz"
+      ],
+      "frames": 20,
+      "probe_frame_counts": [
+        5
+      ],
+      "exposure_ms": [
+        0.068,
+        0.068,
+        0.068,
+        0.068
+      ],
+      "diff_rms": 380.5936252265393,
+      "noise_rms": 31.83506368773689,
+      "diff_snr": 11.955170844314877,
+      "cosine_vs_predicted": 0.7461555416610848,
+      "predicted_diff_rms": 399.9999995523426,
+      "online": {
+        "diff_rms": 380.5936252265393,
+        "noise_rms": 31.83506368773689,
+        "diff_snr": 11.955170844314877,
+        "cosine_vs_predicted": 0.7461555416610848
+      },
+      "deviation": {
+        "diff_rms": 0.0,
+        "noise_rms": 0.0,
+        "diff_snr": 0.0,
+        "cosine_vs_predicted": 0.0
+      }
+    },
+    {
+      "direction": "E3",
+      "block": 1,
+      "status": "ok",
+      "probe_labels": [
+        "dE3_b01_p0_+",
+        "dE3_b01_p1_-",
+        "dE3_b01_p2_-",
+        "dE3_b01_p3_+"
+      ],
+      "probe_files": [
+        "sample_0025.npz",
+        "sample_0026.npz",
+        "sample_0027.npz",
+        "sample_0028.npz"
+      ],
+      "frames": 20,
+      "probe_frame_counts": [
+        5
+      ],
+      "exposure_ms": [
+        0.068,
+        0.068,
+        0.068,
+        0.068
+      ],
+      "diff_rms": 293.1419232096999,
+      "noise_rms": 36.23666583379783,
+      "diff_snr": 8.089649432820812,
+      "cosine_vs_predicted": 0.38600269302857093,
+      "predicted_diff_rms": 400.0000002625067,
+      "online": {
+        "diff_rms": 293.1419232096999,
+        "noise_rms": 36.23666583379783,
+        "diff_snr": 8.089649432820812,
+        "cosine_vs_predicted": 0.38600269302857093
+      },
+      "deviation": {
+        "diff_rms": 0.0,
+        "noise_rms": 0.0,
+        "diff_snr": 0.0,
+        "cosine_vs_predicted": 0.0
+      }
+    },
+    {
+      "direction": "E3",
+      "block": 2,
+      "status": "ok",
+      "probe_labels": [
+        "dE3_b02_p0_+",
+        "dE3_b02_p1_-",
+        "dE3_b02_p2_-",
+        "dE3_b02_p3_+"
+      ],
+      "probe_files": [
+        "sample_0029.npz",
+        "sample_0030.npz",
+        "sample_0031.npz",
+        "sample_0032.npz"
+      ],
+      "frames": 20,
+      "probe_frame_counts": [
+        5
+      ],
+      "exposure_ms": [
+        0.068,
+        0.068,
+        0.068,
+        0.068
+      ],
+      "diff_rms": 286.08425808039084,
+      "noise_rms": 32.60127651421635,
+      "diff_snr": 8.775247127382844,
+      "cosine_vs_predicted": 0.39717975456356575,
+      "predicted_diff_rms": 400.0000002625067,
+      "online": {
+        "diff_rms": 286.08425808039084,
+        "noise_rms": 32.60127651421635,
+        "diff_snr": 8.775247127382844,
+        "cosine_vs_predicted": 0.39717975456356575
+      },
+      "deviation": {
+        "diff_rms": 0.0,
+        "noise_rms": 0.0,
+        "diff_snr": 0.0,
+        "cosine_vs_predicted": 0.0
+      }
+    },
+    {
+      "direction": "M2",
+      "block": 1,
+      "status": "ok",
+      "probe_labels": [
+        "dM2_b01_p0_+",
+        "dM2_b01_p1_-",
+        "dM2_b01_p2_-",
+        "dM2_b01_p3_+"
+      ],
+      "probe_files": [
+        "sample_0033.npz",
+        "sample_0034.npz",
+        "sample_0035.npz",
+        "sample_0036.npz"
+      ],
+      "frames": 20,
+      "probe_frame_counts": [
+        5
+      ],
+      "exposure_ms": [
+        0.068,
+        0.068,
+        0.068,
+        0.068
+      ],
+      "diff_rms": 452.97187849745507,
+      "noise_rms": 35.98038817443026,
+      "diff_snr": 12.589410550588862,
+      "cosine_vs_predicted": 0.9690835843054182,
+      "predicted_diff_rms": 400.0000005229588,
+      "online": {
+        "diff_rms": 452.97187849745507,
+        "noise_rms": 35.98038817443026,
+        "diff_snr": 12.589410550588862,
+        "cosine_vs_predicted": 0.9690835843054182
+      },
+      "deviation": {
+        "diff_rms": 0.0,
+        "noise_rms": 0.0,
+        "diff_snr": 0.0,
+        "cosine_vs_predicted": 0.0
+      }
+    },
+    {
+      "direction": "M2",
+      "block": 2,
+      "status": "ok",
+      "probe_labels": [
+        "dM2_b02_p0_+",
+        "dM2_b02_p1_-",
+        "dM2_b02_p2_-",
+        "dM2_b02_p3_+"
+      ],
+      "probe_files": [
+        "sample_0037.npz",
+        "sample_0038.npz",
+        "sample_0039.npz",
+        "sample_0040.npz"
+      ],
+      "frames": 20,
+      "probe_frame_counts": [
+        5
+      ],
+      "exposure_ms": [
+        0.068,
+        0.068,
+        0.068,
+        0.068
+      ],
+      "diff_rms": 474.345980323791,
+      "noise_rms": 36.42328397566982,
+      "diff_snr": 13.023152460405456,
+      "cosine_vs_predicted": 0.9736362834127416,
+      "predicted_diff_rms": 400.0000005229588,
+      "online": {
+        "diff_rms": 474.345980323791,
+        "noise_rms": 36.42328397566982,
+        "diff_snr": 13.023152460405456,
+        "cosine_vs_predicted": 0.9736362834127416
+      },
+      "deviation": {
+        "diff_rms": 0.0,
+        "noise_rms": 0.0,
+        "diff_snr": 0.0,
+        "cosine_vs_predicted": 0.0
+      }
+    }
+  ],
+  "online_comparison": {
+    "matched_blocks": 8,
+    "missing_online": [],
+    "unmatched_online": [],
+    "status_mismatch": [],
+    "max_abs_deviation": {
+      "diff_rms": 0.0,
+      "noise_rms": 0.0,
+      "diff_snr": 0.0,
+      "cosine_vs_predicted": 0.0
+    },
+    "n_compared": {
+      "diff_rms": 8,
+      "noise_rms": 8,
+      "diff_snr": 8,
+      "cosine_vs_predicted": 8
+    },
+    "log_state": {
+      "found": true,
+      "screen_snr": 2.0,
+      "directions": {
+        "E1": "target_reached",
+        "E2": "target_reached",
+        "E3": "target_reached",
+        "M2": "target_reached"
+      }
+    }
+  },
+  "adaptive_log_verdict": {
+    "log_found": true,
+    "stopped_by": {
+      "E1": "target_reached",
+      "E2": "target_reached",
+      "E3": "target_reached",
+      "M2": "target_reached"
+    },
+    "online_incomplete_directions": [],
+    "degraded": false
+  },
+  "directions": [
+    {
+      "name": "E1",
+      "kind": "empirical_svd",
+      "amp_rad": 0.030688539119024635,
+      "n_blocks": 2,
+      "n_probes": 8,
+      "frames": 40,
+      "blocks": [
+        1,
+        2
+      ],
+      "stopped_by": "target_reached",
+      "diff_rms": 527.273900630339,
+      "noise_rms": 26.754256491442206,
+      "snr_pooled": 19.70803788918583,
+      "cosine_vs_predicted": 0.9370406445320608,
+      "predicted_diff_rms": 399.99999977591784,
+      "beta": {
+        "status": "ok",
+        "definition": "measured ≈ α·common + β·predicted（counts/ms，均含振幅）",
+        "beta": 1.3753300095261527,
+        "alpha": 0.05938499949848698,
+        "sigma_stat": 0.002426832199099077,
+        "sigma_resid": 0.002453895070814551,
+        "sigma_used": 0.002453895070814551,
+        "ci95": [
+          1.3705203751873563,
+          1.3801396438649491
+        ],
+        "r2_two_param": 0.9508463498596484,
+        "collinearity": -0.36655878356902616,
+        "common_mode_rms": 152.9220695925074,
+        "residual_rms": 116.88714696402023,
+        "ci95_note": "正态近似：σ 取 max(sigma_stat, sigma_resid)，β ± 1.96σ"
+      },
+      "status": "ok"
+    },
+    {
+      "name": "E2",
+      "kind": "empirical_svd",
+      "amp_rad": 0.0621219008028211,
+      "n_blocks": 2,
+      "n_probes": 8,
+      "frames": 40,
+      "blocks": [
+        1,
+        2
+      ],
+      "stopped_by": "target_reached",
+      "diff_rms": 378.8694328187753,
+      "noise_rms": 24.25497985499119,
+      "snr_pooled": 15.620274066762892,
+      "cosine_vs_predicted": 0.7241985654370339,
+      "predicted_diff_rms": 399.9999995523426,
+      "beta": {
+        "status": "ok",
+        "definition": "measured ≈ α·common + β·predicted（counts/ms，均含振幅）",
+        "beta": 0.8397345086840363,
+        "alpha": 0.055881477387158617,
+        "sigma_stat": 0.0024217685543671424,
+        "sigma_resid": 0.005117616229451773,
+        "sigma_used": 0.005117616229451773,
+        "ci95": [
+          0.8297039808743109,
+          0.8497650364937618
+        ],
+        "r2_two_param": 0.6227405604434086,
+        "collinearity": -0.4597306670010963,
+        "common_mode_rms": 133.81118071519643,
+        "residual_rms": 232.6765903319263,
+        "ci95_note": "正态近似：σ 取 max(sigma_stat, sigma_resid)，β ± 1.96σ"
+      },
+      "status": "ok"
+    },
+    {
+      "name": "E3",
+      "kind": "empirical_svd",
+      "amp_rad": 0.07791600202314075,
+      "n_blocks": 2,
+      "n_probes": 8,
+      "frames": 40,
+      "blocks": [
+        1,
+        2
+      ],
+      "stopped_by": "target_reached",
+      "diff_rms": 288.7848949882482,
+      "noise_rms": 24.371803283234527,
+      "snr_pooled": 11.849139418702949,
+      "cosine_vs_predicted": 0.392645964423826,
+      "predicted_diff_rms": 400.0000002625067,
+      "beta": {
+        "status": "ok",
+        "definition": "measured ≈ α·common + β·predicted（counts/ms，均含振幅）",
+        "beta": 0.3537961464593721,
+        "alpha": -0.033994021828421365,
+        "sigma_stat": 0.0020792441703246655,
+        "sigma_resid": 0.005355585292449973,
+        "sigma_used": 0.005355585292449973,
+        "ci95": [
+          0.34329919928617014,
+          0.364293093632574
+        ],
+        "r2_two_param": 0.21671311871878407,
+        "collinearity": 0.36239833892712703,
+        "common_mode_rms": 77.61689845544475,
+        "residual_rms": 255.55075317234522,
+        "ci95_note": "正态近似：σ 取 max(sigma_stat, sigma_resid)，β ± 1.96σ"
+      },
+      "status": "ok"
+    },
+    {
+      "name": "M2",
+      "kind": "model_svd_bridge",
+      "amp_rad": 0.04263073756477147,
+      "n_blocks": 2,
+      "n_probes": 8,
+      "frames": 40,
+      "blocks": [
+        1,
+        2
+      ],
+      "stopped_by": "target_reached",
+      "diff_rms": 463.100535170431,
+      "noise_rms": 25.599042700631244,
+      "snr_pooled": 18.090541141954947,
+      "cosine_vs_predicted": 0.972583705400583,
+      "predicted_diff_rms": 400.0000005229588,
+      "beta": {
+        "status": "ok",
+        "definition": "measured ≈ α·common + β·predicted（counts/ms，均含振幅）",
+        "beta": 1.1581835084654677,
+        "alpha": -0.023542354982044034,
+        "sigma_stat": 0.0024518539483838,
+        "sigma_resid": 0.0019075908870800518,
+        "sigma_used": 0.0024518539483838,
+        "ci95": [
+          1.1533778747266354,
+          1.1629891422043
+        ],
+        "r2_two_param": 0.9581633486087423,
+        "collinearity": 0.24356648326259397,
+        "common_mode_rms": 52.83719397854947,
+        "residual_rms": 94.72150238213918,
+        "ci95_note": "正态近似：σ 取 max(sigma_stat, sigma_resid)，β ± 1.96σ"
+      },
+      "status": "ok"
+    }
+  ],
+  "decorrelation": {
+    "empirical_pairs": [
+      {
+        "pair": "E1_E2",
+        "measured": 0.09929142376205533,
+        "design": -1.5019506705718728e-15
+      },
+      {
+        "pair": "E1_E3",
+        "measured": -0.0885404809284853,
+        "design": 8.469418361561948e-16
+      },
+      {
+        "pair": "E2_E3",
+        "measured": -0.8436938405053721,
+        "design": -1.9947271986000023e-16
+      }
+    ],
+    "bridge_pairs": [
+      {
+        "pair": "M2_E1",
+        "measured": -0.991694869144394,
+        "design": -0.9840124518855772
+      },
+      {
+        "pair": "M2_E2",
+        "measured": -0.14256702655708156,
+        "design": 0.04170432809387711
+      },
+      {
+        "pair": "M2_E3",
+        "measured": 0.10753040008519445,
+        "design": -0.03320007688513011
+      }
+    ],
+    "empirical_abs_max": 0.8436938405053721,
+    "note": "经验方向实测余弦应接近 0；design 一列是设计阶段的模型预测余弦。"
+  },
+  "comparison_with_uniform": {
+    "target_snr": 6.0,
+    "new": {
+      "n_probes": 32,
+      "frames": 160,
+      "measurable_directions": 4,
+      "cosine_median": 0.8306196049845473,
+      "cosine_abs_median": 0.8306196049845473,
+      "info_per_probe": 34.377171972968576,
+      "n_directions": 4
+    },
+    "old": {
+      "available": true,
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\report\\shape_trials\\single_mode_abba_20261130\\abba_analysis.json",
+      "n_probes": 168,
+      "frames": 840,
+      "n_directions": 7,
+      "measurable_directions": 1,
+      "direction_corr_median": 0.013683239052126123,
+      "snr_median": 4.295209637678424,
+      "info_per_probe": 0.10981443947384294,
+      "schema": "single_mode_abba_analysis/2",
+      "design_path": "D:\\Projects\\TIFO\\AO-shaping\\report\\shape_trials\\single_mode_abba_20261130\\abba_sampling_design.json"
+    },
+    "rows": [
+      {
+        "metric": "探针数",
+        "new": 32,
+        "old": 168,
+        "note": "方向块 × 4 探针"
+      },
+      {
+        "metric": "帧数",
+        "new": 160,
+        "old": 840,
+        "note": "探针数 × 每探针帧数"
+      },
+      {
+        "metric": "可测方向数（SNR≥6）",
+        "new": 4,
+        "old": 1,
+        "note": "新方案用 snr_pooled；原方案用 per_mode 的 diff_snr_median"
+      },
+      {
+        "metric": "方向一致性（实测余弦）",
+        "new": 0.8306196049845473,
+        "old": 0.013683239052126123,
+        "note": "新方案是合并差分 vs 设计预测的余弦中位；原方案是 direction_corr_median"
+      },
+      {
+        "metric": "每探针平均可测信息（SNR²/探针数，启发式）",
+        "new": 34.377171972968576,
+        "old": 0.10981443947384294,
+        "note": "启发式指标：不是严格统计量，只用于比较同等探针预算下的分辨力"
+      }
+    ],
+    "info_metric_note": "每探针可测信息 = snr²/探针数，启发式，未做统计检验。"
+  },
+  "warnings": [
+    "有 10 条样本不是方向探针（含标定帧）"
+  ]
+}

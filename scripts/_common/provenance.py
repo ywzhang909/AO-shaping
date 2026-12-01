@@ -86,6 +86,90 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/hw_window_20261130_direction_freeze/route/axis_route_assert.md": ReportProvenance(
+        script="scripts/slm/hw_window_20261130_axis_route_assert.py",
+        command=(
+            "python scripts/slm/hw_window_20261130_axis_route_assert.py "
+            "--routing-dir data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing "
+            "--out report/shape_trials/hw_window_20261130_direction_freeze/route"
+        ),
+        environment="硬件采集 + 离线判读；判读阶段不占设备",
+        note="P0-b 轴路由断言（axes_seen 与批量中位数 pitch 门）；raw 帧由 stage P 采集脚本产生。",
+        extra_scripts=("scripts/slm/capture_issue247_238_probes_20261128.py",),
+    ),
+    "report/shape_trials/hw_window_20261130_direction_freeze/verdict/direction_verdict.md": ReportProvenance(
+        script="scripts/slm/hw_window_20261130_direction_verdict.py",
+        command=(
+            "python scripts/slm/hw_window_20261130_direction_verdict.py "
+            "--r1 data/debug/hw_window_20261130_dir_r1_flat "
+            "--r2 data/debug/hw_window_20261130_dir_r2_flat "
+            "--full data/debug/hw_window_20261130_dir_full "
+            "--convention p0b_row --grating-axis "
+            "--out report/shape_trials/hw_window_20261130_direction_freeze/verdict"
+        ),
+        environment="硬件采集 + 离线判读；判读阶段不占设备",
+        note=(
+            "W1130 #247 方向判据 A/B/C；--convention p0b_row 与 --grating-axis 为 2026-12-01 "
+            "用户裁定的缺陷 #2 更正（预注册 §11.5），去掉两参数即复现原冻结判据。"
+        ),
+        extra_scripts=("scripts/slm/issue247_geometry_capture_20261120.py",),
+    ),
+    "report/shape_trials/airy_scale_20261201/airy_scale.md": ReportProvenance(
+        script="scripts/slm/airy_scale_probe_20261201.py",
+        command=(
+            "python scripts/slm/airy_scale_probe_20261201.py "
+            "--run data/debug/slm_transfer/direction_abba_20261201_r2 "
+            "--out-json report/shape_trials/airy_scale_20261201/airy_scale.json"
+        ),
+        environment="纯离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "艾里斑尺度标定与自动探测：斜坡反解 K→焦距自检、reference 零相位斑 FWHM→"
+            "等效口径与 r0。约 3 分钟可复算；`--self-test` 先跑合成自检。"
+        ),
+    ),
+    "report/shape_trials/direction_abba_20261201/direction_abba_analysis_r2.md": ReportProvenance(
+        script="scripts/slm/direction_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_abba_analysis_20261201.py "
+            "--run data/debug/slm_transfer/direction_abba_20261201_r2 "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--out-json report/shape_trials/direction_abba_20261201/"
+            "direction_abba_analysis_r2.json "
+            "--out-md report/shape_trials/direction_abba_20261201/"
+            "direction_abba_analysis_r2.md"
+        ),
+        environment="纯离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "自适应 ABBA（r2）判读：逐方向差分/SNR/余弦/β、逐块 SNR、去相关矩阵与均匀方案对照。"
+            "噪声口径=逐探针均值图逐像素 var(frames)/n（与设计 14.16 同尺度）。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_abba_design_20261201.py",
+            "scripts/slm/direction_abba_capture_20261201.py",
+        ),
+    ),
+    "report/shape_trials/direction_abba_20261201/direction_adaptive_abba_20261201.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集 + 离线判读；报告阶段不占设备",
+        note="前 3 个去相关方向 + 自适应 ABBA 采样（r2）；设备锁已释放。",
+        extra_scripts=(
+            "scripts/slm/direction_abba_design_20261201.py",
+            "scripts/slm/direction_abba_capture_20261201.py",
+            "scripts/slm/direction_abba_analysis_20261201.py",
+        ),
+    ),
+    "report/shape_trials/airy_scale_20261201/airy_shape_20261201.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="纯离线判读（复用 r2 采集目录；不占 SLM / CCD / 激光）",
+        note=(
+            "`airy` 形状注册与栅格化、衍射极限尺度公式、由斜坡与零相位参考斑反解焦距/口径，"
+            "以及该形状在本台架闭环目标函数中的可用边界。"
+        ),
+        extra_scripts=(
+            "scripts/slm/airy_scale_probe_20261201.py",
+            "scripts/slm/direction_abba_capture_20261201.py",
+        ),
+    ),
     "report/shape_trials/single_mode_abba_20261130/single_mode_abba_20261130.md": ReportProvenance(
         script=HANDWRITTEN,
         command=(

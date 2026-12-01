@@ -9,9 +9,9 @@ and validated in one place.
 Scope note: :data:`ao_shaping.utils.image.target.metrics.TargetShape` is a
 separate ``Literal`` that belongs to the slm-pib objective system (its own
 ``TARGET_SHAPE_CHOICES`` also carries ``annular`` / ``grid`` / ``cross`` /
-``gaussian`` / ``pentagon``).  The two vocabularies are intentionally **not**
-merged in this change; this module only covers the five shapes the closed-loop
-shaping chain supports.
+``gaussian`` / ``pentagon`` / ``airy``).  The two vocabularies are intentionally
+**not** merged in this change; this module only covers the six shapes the
+closed-loop shaping chain supports.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from enum import Enum
 
 
 class TargetShape(str, Enum):
-    """The five target shapes supported by the closed-loop shaping chain.
+    """The six target shapes supported by the closed-loop shaping chain.
 
     Subclasses :class:`str` so members compare equal to their raw string values
     (existing callers pass bare strings such as ``"square"`` around).
@@ -32,6 +32,7 @@ class TargetShape(str, Enum):
     TRIANGLE = "triangle"
     STAR = "star"
     CIRCLE = "circle"
+    AIRY = "airy"
 
 
 #: Chinese GUI labels for each shape, in declaration order.  Preserved verbatim
@@ -42,6 +43,7 @@ TARGET_SHAPE_LABELS: dict[str, str] = {
     "triangle": "三角形",
     "star": "五角星",
     "circle": "圆形",
+    "airy": "艾里斑（衍射极限）",
 }
 
 
@@ -59,8 +61,8 @@ TARGET_SHAPE_LABELS: dict[str, str] = {
 #:   canonical rasteriser (``rectangle`` -> ``aspect_ratio``; ``annular`` ->
 #:   ``inner_radius``/``outer_radius``; ``grid`` -> ``nx``/``ny``/``line_width``;
 #:   ``cross`` -> ``thickness``; ``gaussian`` -> ``radius_ratio``; ``circle`` /
-#:   ``spot`` / ``pentagon`` / ``triangle`` / ``star`` -> ``radius_ratio`` only;
-#:   ``square`` -> ``side`` only).
+#:   ``spot`` / ``airy`` / ``pentagon`` / ``triangle`` / ``star`` ->
+#:   ``radius_ratio`` only; ``square`` -> ``side`` only).
 #: * ``target_geometry`` in ``optimizer/wfless/slm_gs_refine.py`` -- the one
 #:   place that turns those knobs into pixels.
 #:
@@ -79,6 +81,7 @@ SHAPE_PARAMETER_FIELDS: Mapping[str, tuple[str, ...]] = {
     "triangle": (),
     "star": (),
     "spot": (),
+    "airy": (),
 }
 
 
