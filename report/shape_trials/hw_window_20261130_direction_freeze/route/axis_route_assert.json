@@ -1,26 +1,20 @@
 {
   "schema": "hw-window-20261130-axis-route-assert/v2",
-  "generated_utc": "2026-11-30T12:37:09+00:00",
-  "routing_dir": "data/debug/hw_window_20261130_route/stage_p_panel_routing",
+  "generated_utc": "2026-12-01T02:19:01+00:00",
+  "routing_dir": "data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing",
   "out_dir": "report/shape_trials/hw_window_20261130_direction_freeze/route",
   "n_frames": 8,
   "n_assessable": 8,
   "axes_seen": [
     "row"
   ],
-  "pitch_min_px": 57.796,
-  "pitch_max_px": 59.847,
-  "pitch_mean_px": 58.535,
-  "pitch_std_px": 0.64,
-  "pitch_median_px": 58.264,
+  "pitch_min_px": 57.947,
+  "pitch_max_px": 59.566,
+  "pitch_mean_px": 58.71,
+  "pitch_std_px": 0.5227,
+  "pitch_median_px": 58.782,
   "pitch_window_gate_basis": "batch_median",
-  "pitch_frames_out_of_window": [
-    {
-      "file": "00_display_data_slot0_00.npy",
-      "pitch_px": 59.847,
-      "excess_px": 0.047
-    }
-  ],
+  "pitch_frames_out_of_window": [],
   "expected_axis": "row",
   "pitch_window_px": [
     57.46,
@@ -36,7 +30,7 @@
     {
       "name": "pitch_window",
       "pass": true,
-      "detail": "中位数 58.264 px ∈ [57.460, 59.800] px，n=8"
+      "detail": "中位数 58.782 px ∈ [57.460, 59.800] px，n=8"
     },
     {
       "name": "principal_present",
@@ -45,15 +39,7 @@
     }
   ],
   "route_assert_pass": true,
-  "failures": [
-    {
-      "kind": "info",
-      "file": "00_display_data_slot0_00.npy",
-      "reasons": [
-        "pitch_frame_out_of_window(信息项, 不参与判据): 59.847 px 超出 [57.460, 59.800] px 共 0.047 px"
-      ]
-    }
-  ],
+  "failures": [],
   "pitch_reference": {
     "source": "归档轴路由采集 data/debug/issue247_panel_20261128/stage_p_panel_routing，用本脚本可复现定义（find_spots 最亮点质心 + principal）实测",
     "n_frames": 8,
@@ -86,7 +72,7 @@
     "match": true,
     "status": "ok",
     "baseline": "c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152",
-    "panel_dump": "data/debug/hw_window_20261130_panel_state/20261130T052205Z/panel_state_dump.json",
+    "panel_dump": "data/debug/hw_window_20261130_panel_state_retry1/20261201T021432Z/panel_state_dump.json",
     "measured": "c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152",
     "detail": "指纹逐位一致"
   },
@@ -98,17 +84,17 @@
       "file": "00_display_data_slot0_00.npy",
       "axis": "row",
       "zero": {
-        "row": 1104.49,
-        "col": 1229.012,
-        "mass": 185314.0
+        "row": 1104.1,
+        "col": 1228.456,
+        "mass": 168381.0
       },
-      "pitch_px": 59.847,
-      "cross_coupling_px": -1.616,
-      "dr_px": 59.847,
-      "dc_px": -1.616,
-      "dist_px": 59.869,
-      "principal_peak": 757.0,
-      "pitch_in_window": false,
+      "pitch_px": 58.57,
+      "cross_coupling_px": -0.616,
+      "dr_px": 58.57,
+      "dc_px": -0.616,
+      "dist_px": 58.573,
+      "principal_peak": 943.0,
+      "pitch_in_window": true,
       "status": "ok",
       "failure_reasons": []
     },
@@ -119,16 +105,16 @@
       "file": "00_display_data_slot0_01.npy",
       "axis": "row",
       "zero": {
-        "row": 1105.115,
-        "col": 1228.513,
-        "mass": 187709.0
+        "row": 1103.59,
+        "col": 1229.011,
+        "mass": 174238.0
       },
-      "pitch_px": 58.273,
-      "cross_coupling_px": -0.43,
-      "dr_px": 58.273,
-      "dc_px": -0.43,
-      "dist_px": 58.274,
-      "principal_peak": 637.0,
+      "pitch_px": 59.048,
+      "cross_coupling_px": -1.116,
+      "dr_px": 59.048,
+      "dc_px": -1.116,
+      "dist_px": 59.059,
+      "principal_peak": 955.0,
       "pitch_in_window": true,
       "status": "ok",
       "failure_reasons": []
@@ -140,16 +126,16 @@
       "file": "01_display_data_slot0_00.npy",
       "axis": "row",
       "zero": {
-        "row": 1105.128,
-        "col": 1228.97,
-        "mass": 193762.0
+        "row": 1104.697,
+        "col": 1228.422,
+        "mass": 177829.0
       },
-      "pitch_px": 58.254,
-      "cross_coupling_px": -1.572,
-      "dr_px": 58.254,
-      "dc_px": -1.572,
-      "dist_px": 58.275,
-      "principal_peak": 767.0,
+      "pitch_px": 57.988,
+      "cross_coupling_px": -0.562,
+      "dr_px": 57.988,
+      "dc_px": -0.562,
+      "dist_px": 57.991,
+      "principal_peak": 954.0,
       "pitch_in_window": true,
       "status": "ok",
       "failure_reasons": []
@@ -161,16 +147,16 @@
       "file": "01_display_data_slot0_01.npy",
       "axis": "row",
       "zero": {
-        "row": 1105.045,
-        "col": 1228.447,
-        "mass": 200097.0
+        "row": 1104.223,
+        "col": 1228.969,
+        "mass": 178662.0
       },
-      "pitch_px": 58.343,
-      "cross_coupling_px": -0.379,
-      "dr_px": 58.343,
-      "dc_px": -0.379,
-      "dist_px": 58.344,
-      "principal_peak": 714.0,
+      "pitch_px": 59.035,
+      "cross_coupling_px": -1.1,
+      "dr_px": 59.035,
+      "dc_px": -1.1,
+      "dist_px": 59.045,
+      "principal_peak": 992.0,
       "pitch_in_window": true,
       "status": "ok",
       "failure_reasons": []
@@ -182,16 +168,16 @@
       "file": "02_display_data_slot0_00.npy",
       "axis": "row",
       "zero": {
-        "row": 1105.125,
-        "col": 1228.509,
-        "mass": 206311.0
+        "row": 1104.187,
+        "col": 1228.418,
+        "mass": 181886.0
       },
-      "pitch_px": 57.796,
-      "cross_coupling_px": -0.421,
-      "dr_px": 57.796,
-      "dc_px": -0.421,
-      "dist_px": 57.797,
-      "principal_peak": 713.0,
+      "pitch_px": 58.536,
+      "cross_coupling_px": -0.489,
+      "dr_px": 58.536,
+      "dc_px": -0.489,
+      "dist_px": 58.538,
+      "principal_peak": 889.0,
       "pitch_in_window": true,
       "status": "ok",
       "failure_reasons": []
@@ -203,16 +189,16 @@
       "file": "02_display_data_slot0_01.npy",
       "axis": "row",
       "zero": {
-        "row": 1104.523,
-        "col": 1228.846,
-        "mass": 205506.0
+        "row": 1104.185,
+        "col": 1228.401,
+        "mass": 183610.0
       },
-      "pitch_px": 59.327,
-      "cross_coupling_px": -1.487,
-      "dr_px": 59.327,
-      "dc_px": -1.487,
-      "dist_px": 59.346,
-      "principal_peak": 762.0,
+      "pitch_px": 59.566,
+      "cross_coupling_px": -1.764,
+      "dr_px": 59.566,
+      "dc_px": -1.764,
+      "dist_px": 59.592,
+      "principal_peak": 968.0,
       "pitch_in_window": true,
       "status": "ok",
       "failure_reasons": []
@@ -224,16 +210,16 @@
       "file": "04_display_data_slot0_restore_00.npy",
       "axis": "row",
       "zero": {
-        "row": 1105.005,
-        "col": 1229.208,
-        "mass": 207191.0
+        "row": 1104.73,
+        "col": 1228.405,
+        "mass": 184760.0
       },
-      "pitch_px": 58.236,
-      "cross_coupling_px": 0.374,
-      "dr_px": 58.236,
-      "dc_px": 0.374,
-      "dist_px": 58.237,
-      "principal_peak": 638.0,
+      "pitch_px": 57.947,
+      "cross_coupling_px": -0.54,
+      "dr_px": 57.947,
+      "dc_px": -0.54,
+      "dist_px": 57.95,
+      "principal_peak": 914.0,
       "pitch_in_window": true,
       "status": "ok",
       "failure_reasons": []
@@ -245,16 +231,16 @@
       "file": "04_display_data_slot0_restore_01.npy",
       "axis": "row",
       "zero": {
-        "row": 1105.141,
-        "col": 1227.929,
-        "mass": 209832.0
+        "row": 1104.206,
+        "col": 1228.408,
+        "mass": 188080.0
       },
-      "pitch_px": 58.206,
-      "cross_coupling_px": -0.579,
-      "dr_px": 58.206,
-      "dc_px": -0.579,
-      "dist_px": 58.209,
-      "principal_peak": 729.0,
+      "pitch_px": 58.993,
+      "cross_coupling_px": -1.152,
+      "dr_px": 58.993,
+      "dc_px": -1.152,
+      "dist_px": 59.005,
+      "principal_peak": 901.0,
       "pitch_in_window": true,
       "status": "ok",
       "failure_reasons": []

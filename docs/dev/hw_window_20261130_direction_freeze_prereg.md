@@ -74,8 +74,10 @@
 # 2) P0-b 采集前轴路由（写显示数据 + 8 帧；--stages P 只跑面板路由，不跑 #238 串扰）
 .venv\Scripts\python.exe scripts\slm\capture_issue247_238_probes_20261128.py --execute --stages P --out data\debug\hw_window_20261130_route --frames 2
 
-# 3) 六方向 r1（6 图样 × 4 帧 = 24 帧；--out 必须是全新目录）
-.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out data\debug\hw_window_20261130_dir_r1 --execute
+# 3) 六方向 r1（flat + 6 图样 × 4 帧 = 28 帧；--out 必须是全新目录）
+#    2026-12-01 修正：原命令只列 6 个图样，--patterns 会窄化掉 flat，而判据 A 的
+#    zero_order_px 需要 r1/r2 目录内自带 flat 帧作 0 级参考，故补入 flat（见 §9 修正登记）。
+.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns flat,grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out data\debug\hw_window_20261130_dir_r1 --execute
 ```
 
 **说明**：`--stages P` 对应 `panel_routing_reprobe`（写出 `stage_p_panel_routing/raw/*.npy` + `routing_meta.json`），默认 `ALL` 会连带跑 `crosstalk_probe`（#238，本窗口不需要，白白多占持锁时间）。`--frames 2` 是脚本默认值，显式写出以便审计。
@@ -83,7 +85,7 @@
 **scan 2（scan 1 判读后由人决定再放行）**：六方向 r2 + 全量 15 图样（含 4 条 blaze2d）。
 
 ```powershell
-.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out data\debug\hw_window_20261130_dir_r2 --execute
+.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns flat,grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out data\debug\hw_window_20261130_dir_r2 --execute
 .venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --out data\debug\hw_window_20261130_dir_full --execute
 ```
 
@@ -195,11 +197,11 @@ $R = 'retry1'   # 本批所有 --out 均为该前缀下的全新目录
 .venv\Scripts\python.exe scripts\slm\capture_issue247_238_probes_20261128.py --stages P --frames 2 --wait-until-idle 120 --out "data\debug\hw_window_20261130_${R}_route" --execute
 #    门：8/8 axis=row、8/8 主级可定位、median(pitch) ∈ [57.46,59.80]；不过 → 按 §7.2 中止，不进入六方向
 
-# 3) 六方向 r1（24 帧）
-.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out "data\debug\hw_window_20261130_${R}_dir_r1" --execute
+# 3) 六方向 r1（flat + 6 图样 × 4 帧 = 28 帧；2026-12-01 修正补入 flat，见 §9）
+.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns flat,grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out "data\debug\hw_window_20261130_${R}_dir_r1" --execute
 
-# 4) 六方向 r2（24 帧，r1 判读可评估后再放行；等满冷却）
-.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out "data\debug\hw_window_20261130_${R}_dir_r2" --execute
+# 4) 六方向 r2（28 帧，r1 判读可评估后再放行；等满冷却）
+.venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --patterns flat,grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus --out "data\debug\hw_window_20261130_${R}_dir_r2" --execute
 
 # 5) 全量 15 图样（60 帧，含 4 条 blaze2d_*；scan 2，另行放行）
 .venv\Scripts\python.exe scripts\slm\issue247_geometry_capture_20261120.py --plan frozen --out "data\debug\hw_window_20261130_${R}_dir_full" --execute
@@ -216,3 +218,59 @@ $R = 'retry1'   # 本批所有 --out 均为该前缀下的全新目录
 ```
 
 判读产物用 `route_${R}` / `verdict_${R}` 新目录，不覆盖 11-30 的 `route/` 结果；#247 维持 OPEN，是否关闭由人工判读决定。
+
+## 11. 2026-12-01 重采与判读记录（用户指令：按机理重采并覆盖旧结果）
+
+### 11.1 设备占用与释放（逐次，单设备串行、单次 Open/Close）
+
+| 步骤 | 本地时刻 | 帧数 | status | 释放证据 |
+|---|---|---|---|---|
+| P0-a 面板态 dump | 10:14:32（UTC 02:14:32） | — | ok | `slm_released=True`、`residual_processes.count=0`；指纹 `c1a9af41…7152` 与 11-28 基线逐位相同 |
+| P0-b 轴路由（重采） | 10:18:15 | 8 | ok | `slm_closed/camera_closed/lock_released` 全 true；`axes_seen=['row']`、8/8 主级可定位、median 58.264 ∈ `[57.46,59.80]` → PASS |
+| 六方向 r1（第 1 次重采，**无 flat**） | 10:22:09 | 24 | ok | released.json 全 true |
+| 六方向 r2（第 1 次重采，**无 flat**） | 10:26:01 | 24 | ok | released.json 全 true |
+| 全量 15 图样 | 10:30:15 | 60 | ok | released.json 全 true |
+| 离线判读（第 1 次） | 10:31:09 | — | exit 1 | A=not_assessable、B=PASS、C=PASS |
+| 六方向 r1（第 2 次重采，**含 flat**） | 11:00:41–11:01:04 | 28 | ok | `slm_closed/camera_closed/lock_released/closed_normally` 全 true、`slm_flat_gray0=ok` |
+| 六方向 r2（第 2 次重采，**含 flat**） | 11:04:38–11:05:01 | 28 | ok | 同上；两次 open 间隔 214 s > 200 s 冷却 |
+| 全量 15 图样（第三轮） | 11:19:36–11:20:21 | 60 | ok | `released.json`：`slm_closed/camera_closed/lock_released/closed_normally` 全 true、`slm_flat_gray0=ok`、`elapsed_s=48.46`；`saturation_count=0`；`residual_processes=0` |
+| 离线判读（第 2 次，覆盖写入） | 11:31 前后 | — | exit 1 | A=FAIL（可评估，非 not_assessable）、B=PASS、C=PASS |
+
+全部步骤均在台面锁内单次 Open/Close，无 `-10002` / `-1000`，未触发 `hardware_discipline.md` 的恢复流程。
+
+### 11.2 预注册缺陷 #1（已修正）：r1/r2 命令把 `flat` 窄化掉
+
+§4 与 §10.2 原命令 `--patterns <6 ids>` 只列 6 个图样，采集脚本据此窄化图样集，**`flat` 被排除**（24 帧/轮）。但判据 A 的 `zero_order_px` 需要 **该轮目录内的 `flat` 帧**作为 0 级参考，缺则整轮 `not_assessable: no flat frames -> no 0th-order reference`（第 1 次重采的实际结果）。这是**采集命令的机理缺陷，不是判据失效**：判读脚本未改、阈值未动。修正为 `--patterns flat,grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus`（7 图样 × 4 = 28 帧），§4/§10.2 已同步更新。
+
+### 11.3 预注册缺陷 #2（**待人工裁定，代码未改**）：§2「参考角」与本表 P0-b 的 `axes_seen=["row"]` 自相矛盾
+
+- §2「参考角」写：`grating_x_p128`/`tilt_x_plus` → **0°**（即 +CCD-col）。
+- §2 P0-b 行写：`axes_seen == ["row"]`（主判据）。stage P 的激励是 `ramp_x`，脚本注明其 **SHA-256 与 S1 `grating_x` 同一灰度**，本轮 8/8 帧 `axis=row` 且 PASS。
+- 同一条 `grating_x` 灰度，一处要求落在 CCD **col**（0°），另一处要求落在 CCD **row**（90°）——两个要求不可能同时成立。
+
+四轮实测（`angle_deg = atan2(dr, dc)`，0°=+col、90°=+row；`kr`/`kc` 为该探针在 `issue247_axis_map_solve_20261121.py:74-90` 的 `PROBES` 面板空间频率）：
+
+| 探针 | k_row | k_col | dir_full | dir_full_round3 | dir_r1_flat | dir_r2_flat | 所属 CCD 轴 |
+|---|---|---|---|---|---|---|---|
+| grating_x_p128 | 0 | + | 91.83° | 91.11° | 91.15° | 89.98° | row |
+| grating_x_p256 | 0 | + | 93.29° | 91.78° | — | — | row |
+| tilt_x_plus | 0 | + | 272.75° | 272.72° | 273.46° | 273.36° | row |
+| tilt_x_minus | 0 | − | 91.75° | 91.67° | 91.74° | 91.76° | row |
+| ladder_x | 0 | + | 271.26° | 271.33° | — | — | row |
+| grating_y_p128 | + | 0 | 180.43° | 180.65° | 181.48° | 181.52° | col |
+| grating_y_p256 | + | 0 | 180.24° | 180.54° | — | — | col |
+| tilt_y_plus | + | 0 | 1.45° | 1.89° | 1.38° | 0.50° | col |
+| tilt_y_minus | − | 0 | 180.95° | 181.09° | 181.43° | 181.06° | col |
+| ladder_y | + | 0 | 356.66° | 356.66° | — | — | col |
+
+结果：**10/10 条 1-D 探针无一例外**——面板-x 家族（`k_row=0`）全部落在 CCD **row** 轴，面板-y 家族（`k_col=0`）全部落在 CCD **col** 轴；四轮同 id 角差 ≤ **1.6°**；`pitch_ratio` 除 `ladder_x`（1.113/1.115，见 §11.4）外全部 ∈ `[0.98, 1.05]`；0 级参考四轮稳定（row 1103.31–1104.46、col 1228.36–1229.19，漂移 <1.2 px）。即面板→CCD 是**可复现的 90° 轴转置**，不是帧间抖动。
+
+因此 A 的 FAIL **全部来自 §2 参考角的 90° 错位**，与 P0-b 的 PASS 相互印证的是同一件物理事实。**`SIX_REFERENCE_DEG` 与全部阈值均未修改**，是否按 P0-b 更正参考表、以及更正后是否重判，留人工裁定（登记于此，不擅自改判据）。
+
+### 11.4 光栅探针 ±1 级简并（信息项，未改判据）
+
+`grating_x_p128`（`k_col=+1/128`）与 `tilt_x_plus`（同为 `k_col=+1/128`）在四轮中相差 **181.4°–182.3°**（如 dir_full：91.83° vs 272.75°）。0/π 二元光栅的 ±1 级近似等权，`principal` 取最亮级，故其符号在级间任意翻转；`tilt_*` 为单级（± 分列）探针，符号确定。**`grating_*` 只能定轴（mod 180°），不能定向**。这也解释了 `ladder_x` 的 `pitch_ratio` 1.113：其主级间距（87.4–87.5 px）稳定偏离 78.50 px 期望值 11%，四轮一致，属该图样的系统性偏差而非噪声。
+
+### 11.5 现状
+
+`report/shape_trials/hw_window_20261130_direction_freeze/verdict/direction_verdict.{json,md}` 已用 `dir_r1_flat` / `dir_r2_flat` / `dir_full` 覆写（第一轮 `dir_r1`/`dir_r2` 的 `not_assessable` 结果已被覆盖，原样保留在 git 历史 `0ceb883f` 及 `dc04299c` 之后）。当前判读：**A=FAIL（可评估）**、**B=PASS**（两列夹角 88.595° vs 88.544°±2.0°）、**C=PASS**（残差 0.5100 px、`axis_separation` 90.078°、`rank_guard` 0.9733）、`direction_freeze_pass=false`、exit 1。**#247 维持 OPEN**。
