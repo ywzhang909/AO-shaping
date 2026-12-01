@@ -23,6 +23,7 @@ def summarize(run: Path, out: Path):
     config = json.loads((run / "config.json").read_text())
     records = json.loads((run / "manifest.json").read_text())
     from .artifacts import resolve_recorded_path
+    from .zero_order import measure_session
     checkpoint = resolve_recorded_path(config["checkpoint"], relative_to=run)
     params = load_frozen_parameters(checkpoint)
     shapes = config["shapes"]
@@ -32,6 +33,15 @@ def summarize(run: Path, out: Path):
     results = []
     for index, shape in enumerate(shapes):
         item = dict(shape=shape)
+        try:
+            item["zero_order_removal"] = measure_session(
+                run, shape=shape, session=out
+            ).as_dict()
+        except Exception as exc:  # 取数失败不得中断整份摘要 (只把该指标标成不可计算)
+            logger.warning(f"{shape}: 零级搬光占比取数失败: {exc}")
+            item["zero_order_removal"] = {
+                "available": False, "reason": f"取数失败: {exc}",
+            }
         seed_label = "seed_replay" if any(r["label"] == shape+"_seed_replay" for r in records) else "seed"
         selected = [next(r for r in records if r["label"] == f"{shape}_{label}") for label in (seed_label, "final")]
         for col, row in enumerate(selected):

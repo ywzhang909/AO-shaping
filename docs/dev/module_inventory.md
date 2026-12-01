@@ -343,7 +343,8 @@ dataclass→click 参数绑定机制 (`Annotated[T, option(...)]` + `with_params
 | `slm/transfer/` | `uncertainty.py` | 离线预测诊断与实验性委员会排序: 均值归一化分歧、wrapped 去重选样、配对形状误差与冻结预测复用 (零设备 import, 非生产验收门) |
 | `slm/transfer/` | `response.py` | 固定 CCD 网格上的照明曝光响应拟合与独立校验 |
 | `slm/transfer/` | `simulation.py` | 生成已知真值的线性相机探针, 供免设备迁移测试 |
-| `slm/transfer/` | `summary.py` | 免开设备的配对实验运行汇总 |
+| `slm/transfer/` | `summary.py` | 免开设备的配对实验运行汇总; 逐形状把 `zero_order_removal` 写进 `results.json` (既有键值不变) |
+| `slm/transfer/` | `zero_order.py` | 零级搬光占比 `R/F0=(F0−G0)/F0` (2026-12-01 新增, 免设备纯算术): 平相位帧与 `{shape}_final` 不同曝光, 各自 `clip(frame-dark,0)` 后除以自身曝光再差; 暗帧取同 ROI/同生效位深的最近曝光档, 固定 16 px 零级圆窗; 饱和/`F0` 非正/归一化总光量比越出 0.6–1.6 一律不可计算, 结果标注「近似暗帧·曝光归一化」 |
 | `slm/transfer/` | `axial.py` | 已记录相位/CCD 对上的条件 ABCD 输入面扫描 (免设备; 拟合距离是相对冻结标称标定的有效修正, 非 SLM-透镜绝对距离) |
 | `slm/transfer/` | `camera_probe.py` | 不开 SLM 记录相机实际格式与原始精度 |
 | `slm/transfer/` | `device.py` | Which compute device the torch stages use (fit, synthesis, validation) |
