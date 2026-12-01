@@ -25,10 +25,12 @@ from ao_shaping.gui.slm.closed_loop_shaping import (
     CapturedFrame,
     ClosedLoopConfig,
     ClosedLoopRunner,
+    FrameGate,
     GateThresholds,
     LoopEvent,
     LoopState,
     OnlineTransferAdapter,
+    RoundRecord,
     analysis_grid,
     candidate_digest,
     check_frame,
@@ -42,6 +44,7 @@ from ao_shaping.gui.slm.closed_loop_shaping import (
     sample_on_grid,
     score_from_metrics,
     target_field,
+    window_contrast_diagnosis,
     window_fraction,
 )
 
@@ -83,7 +86,9 @@ def _blob(offset: float = 1.6) -> np.ndarray:
     grid = _xy()
     gy = grid[..., 1] - _CENTRE[1]
     gx = grid[..., 0] - _CENTRE[0]
-    return 60.0 * np.exp(-((gx - offset) ** 2 + (gy + offset) ** 2) / (2 * 0.9**2)) + 4.0
+    return (
+        60.0 * np.exp(-((gx - offset) ** 2 + (gy + offset) ** 2) / (2 * 0.9**2)) + 4.0
+    )
 
 
 def _good() -> np.ndarray:
@@ -218,12 +223,16 @@ def test_gate_rejects_low_signal() -> None:
 
 
 def test_gate_rejects_exposure_mismatch_and_invalid() -> None:
-    assert "exposure_mismatch" in check_frame(
-        _embed(_good()), full_scale=255.0, exposure_ms=3.0, expected_exposure_ms=1.0
-    ).reasons
-    assert "exposure_invalid" in check_frame(
-        _embed(_good()), full_scale=255.0, exposure_ms=0.0
-    ).reasons
+    assert (
+        "exposure_mismatch"
+        in check_frame(
+            _embed(_good()), full_scale=255.0, exposure_ms=3.0, expected_exposure_ms=1.0
+        ).reasons
+    )
+    assert (
+        "exposure_invalid"
+        in check_frame(_embed(_good()), full_scale=255.0, exposure_ms=0.0).reasons
+    )
 
 
 def test_gate_flags_centroid_jump() -> None:
@@ -241,9 +250,10 @@ def test_gate_flags_centroid_jump() -> None:
 
 
 def test_gate_rejects_empty_and_nonfinite() -> None:
-    assert "empty_frame" in check_frame(
-        np.zeros((0, 0)), full_scale=255.0, exposure_ms=1.0
-    ).reasons
+    assert (
+        "empty_frame"
+        in check_frame(np.zeros((0, 0)), full_scale=255.0, exposure_ms=1.0).reasons
+    )
     bad = _embed(_good())
     bad[0, 0] = np.nan
     assert "nonfinite" in check_frame(bad, full_scale=255.0, exposure_ms=1.0).reasons
@@ -374,6 +384,60 @@ def test_measured_frame_bias_rejects_bad_inputs() -> None:
         measured_frame_bias(np.zeros((0, 8)))
     with pytest.raises(ValueError):
         measured_frame_bias(np.zeros(8))
+
+
+def _round_with_cv(cv_field: float, cv_target: float) -> RoundRecord:
+    return RoundRecord(
+        round_index=0,
+        phase_id="p",
+        frame_id=0,
+        exposure_ms=0.05,
+        gate=FrameGate(
+            ok=True,
+            reasons=(),
+            peak=100.0,
+            full_scale=255.0,
+            saturation_pixels=0,
+            centroid_xy=(0.0, 0.0),
+            exposure_ms=0.05,
+        ),
+        metrics={"cv_field": cv_field, "cv_target": cv_target},
+    )
+
+
+def test_window_contrast_diagnosis_reports_large_gap() -> None:
+    """窗口 CV 远低于目标 CV 时给出「窗口对比度不足」诊断（报告 §4.6.3）。"""
+    rounds = [_round_with_cv(0.61, 1.68)]
+    diagnosis = window_contrast_diagnosis(rounds)
+    assert diagnosis is not None
+    assert "窗口对比度不足" in diagnosis
+    assert "0.61" in diagnosis
+    assert "1.68" in diagnosis
+
+
+def test_window_contrast_diagnosis_returns_none_when_reachable() -> None:
+    """目标 CV 与窗口 CV 接近时（可达），不误报诊断。"""
+    rounds = [_round_with_cv(1.50, 1.68)]
+    assert window_contrast_diagnosis(rounds) is None
+
+
+def test_window_contrast_diagnosis_ignores_metricless_rounds() -> None:
+    """无对比度指标的轮次不触发诊断，也不抛错。"""
+    gate = FrameGate(
+        ok=True,
+        reasons=(),
+        peak=100.0,
+        full_scale=255.0,
+        saturation_pixels=0,
+        centroid_xy=(0.0, 0.0),
+        exposure_ms=0.05,
+    )
+    rounds = [
+        RoundRecord(
+            round_index=0, phase_id="p", frame_id=0, exposure_ms=0.05, gate=gate
+        )
+    ]
+    assert window_contrast_diagnosis(rounds) is None
 
 
 def test_frame_bias_regression_for_the_model_unit_bug() -> None:
@@ -667,7 +731,8 @@ def test_runner_rolls_back_a_worse_candidate() -> None:
     # 基线是好形状（低分），每个候选都更差（blob，高分）→ 全部拒绝。
     bench = _Bench(lambda n: _embed(_good()) if n == 1 else _embed(_blob()))
     runner = ClosedLoopRunner(
-        bench, config=_config(max_rounds=5, max_rounds_without_improvement=2),
+        bench,
+        config=_config(max_rounds=5, max_rounds_without_improvement=2),
         forward=_SquareForward(_target()),
     )
     summary = runner.run()
@@ -721,12 +786,19 @@ def test_runner_does_not_dedupe_unless_enabled() -> None:
     bench = _Bench(lambda n: _embed(_blob()))
     runner = ClosedLoopRunner(
         bench,
-        config=_config(max_rounds=3, auto_accept_margin=1e-6, max_rounds_without_improvement=9),
+        config=_config(
+            max_rounds=3, auto_accept_margin=1e-6, max_rounds_without_improvement=9
+        ),
         forward=_SquareForward(_target()),
     )
     summary = runner.run()
 
-    assert [r.decision for r in summary.rounds] == ["baseline", "reject", "reject", "reject"]
+    assert [r.decision for r in summary.rounds] == [
+        "baseline",
+        "reject",
+        "reject",
+        "reject",
+    ]
     assert bench.calls.count("capture") == 4
 
 
@@ -747,7 +819,10 @@ def test_tolerance_match_accepts_near_duplicates_and_rejects_distinct_phases() -
     # 逐字节指纹漏掉的正是这种情形（2026-11-30 实测 sha256 不同、corr 1.0000）。
     assert candidate_digest(near) != digest
 
-    assert matching_rejected_candidate(base + np.float32(0.2), hashes, phases, 0.01) is None
+    assert (
+        matching_rejected_candidate(base + np.float32(0.2), hashes, phases, 0.01)
+        is None
+    )
     # 容差 0 退化为逐字节判等，旧行为不变。
     assert matching_rejected_candidate(near, hashes, phases, 0.0) is None
     assert matching_rejected_candidate(base, hashes, phases, 0.0) is None
@@ -762,7 +837,9 @@ def test_runner_dedupes_a_near_identical_rejected_candidate_within_tolerance() -
     probe_bench = _Bench(lambda n: _embed(_blob()))
     probe = ClosedLoopRunner(
         probe_bench,
-        config=_config(max_rounds=2, auto_accept_margin=1e-6, max_rounds_without_improvement=9),
+        config=_config(
+            max_rounds=2, auto_accept_margin=1e-6, max_rounds_without_improvement=9
+        ),
         forward=_SquareForward(_target()),
     )
     probe.run()
@@ -903,9 +980,7 @@ def test_runner_registers_training_samples_only_from_accepted_rounds() -> None:
 
     spy = _SpyAdapter()
     # 基线差 → 第 1 轮好（接受）→ 第 2 轮差（拒绝）。
-    bench = _Bench(
-        lambda n: _embed(_blob()) if n in {1, 3} else _embed(_good())
-    )
+    bench = _Bench(lambda n: _embed(_blob()) if n in {1, 3} else _embed(_good()))
     runner = ClosedLoopRunner(
         bench,
         config=_config(max_rounds=2, validation_every=0),
@@ -981,11 +1056,16 @@ def test_export_checkpoint_handles_missing_registration(tmp_path: Path) -> None:
     entry = {"parameters": {}}
 
     path = adapter._export_checkpoint(entry, comps) / "frozen_parameters.json"
-    assert json.loads(path.read_text(encoding="utf-8"))["registration_shift_ccd_px"] is None
+    assert (
+        json.loads(path.read_text(encoding="utf-8"))["registration_shift_ccd_px"]
+        is None
+    )
 
     comps.model.registration_value = (1.5, -2.5)
     path = adapter._export_checkpoint(entry, comps) / "frozen_parameters.json"
-    assert json.loads(path.read_text(encoding="utf-8"))["registration_shift_ccd_px"] == [1.5, -2.5]
+    assert json.loads(path.read_text(encoding="utf-8"))[
+        "registration_shift_ccd_px"
+    ] == [1.5, -2.5]
 
 
 def test_runner_reserves_declared_validation_rounds() -> None:
@@ -1161,11 +1241,18 @@ def test_adapter_rejects_bad_round_arguments(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError):
         adapter.add_round(
-            phase=np.zeros((8, 8)), frame=_embed(_good()), exposure_ms=0.0,
-            spot_xy=_CENTRE, label="x",
+            phase=np.zeros((8, 8)),
+            frame=_embed(_good()),
+            exposure_ms=0.0,
+            spot_xy=_CENTRE,
+            label="x",
         )
     with pytest.raises(ValueError):
         adapter.add_round(
-            phase=np.zeros((8, 8)), frame=_embed(_good()), exposure_ms=1.0,
-            spot_xy=_CENTRE, label="x", split="test",
+            phase=np.zeros((8, 8)),
+            frame=_embed(_good()),
+            exposure_ms=1.0,
+            spot_xy=_CENTRE,
+            label="x",
+            split="test",
         )
