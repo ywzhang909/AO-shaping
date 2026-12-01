@@ -111,7 +111,7 @@ r2 上的新增 `reference_end` 判读（落盘 JSON 原文）：
 
 噪声底（r2 `reference_start` 成片实算）：`median=15.0`、`sigma=0.593`、`threshold=17.372`。即使按最暗情景，斜坡最暗点 ≈790 counts，是阈值的 **45 倍**、噪声 σ 的 1300 倍，锁定判死不会误触发。
 
-**注意**：r2 已实测会话内功率漂移 −21.4%。若今天激光更弱、首探针阶梯自动抬高锁值（或压低），扫描区间的上/下界随之平移；**以 `manifest.json` 的 `exposure_lock` 块与行内 `exposure_locked_ms` 为准，不要按本表假设锁值。**
+**注意**：r2 已实测会话内功率漂移 −21.4%。若今天激光更弱、首探针阶梯自动抬高锁值（或压低），扫描区间的上/下界随之平移；**以 `_optical_probe.json` 的 `exposure_lock` 块（实测落位 `{"requested":"auto","locked_ms":0.066}`）与 `manifest.json` 行内 `exposure_locked_ms`（仅 `reference_start` 之后 9 条探针带值，均为 0.066）为准，不要按本表假设锁值。**
 
 ## 6. 采后判读
 
@@ -170,7 +170,7 @@ r2 上的新增 `reference_end` 判读（落盘 JSON 原文）：
 | 关闭与释放 | ~10 s | — |
 | 合计 | **约 4.5–5.5 分钟** | — |
 
-采集结束后必须报告：占机起止时刻、SLM #1 / 大恒 CCD cam0 / 激光的占用与释放、`bench.lock` 释放、`manifest` 的 `exposure_lock` 块实际锁值、每探针峰值（是否落在 §5 预期区间）。
+采集结束后必须报告：占机起止时刻、SLM #1 / 大恒 CCD cam0 / 激光的占用与释放、`bench.lock` 释放、`_optical_probe.json` 的 `exposure_lock` 块实际锁值与 `manifest` 行内 `exposure_locked_ms`、每探针峰值（是否落在 §5 预期区间）。
 
 ## 9. 本轮改动清单（提交范围）
 

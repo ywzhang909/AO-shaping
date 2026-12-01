@@ -127,13 +127,16 @@ REPORTS: dict[str, ReportProvenance] = {
         script="scripts/slm/airy_scale_probe_20261201.py",
         command=(
             "python scripts/slm/airy_scale_probe_20261201.py "
-            "--run data/debug/slm_transfer/direction_abba_20261201_r2 "
-            "--out-json report/shape_trials/airy_scale_20261201/airy_scale.json"
+            "--run data/debug/slm_transfer/airy_sameexposure_20261201 "
+            "--out-json report/shape_trials/airy_scale_20261201/airy_scale.json "
+            "--out-md report/shape_trials/airy_scale_20261201/airy_scale.md"
         ),
         environment="纯离线判读已落盘采集；不占 SLM / CCD / 激光",
         note=(
             "艾里斑尺度标定与自动探测：斜坡反解 K→焦距自检、reference 零相位斑 FWHM→"
             "等效口径与 r0。约 3 分钟可复算；`--self-test` 先跑合成自检。"
+            "2026-12-01 起以同曝光锁采集（reference+ramp 全 0.066 ms）覆盖 r2 口径结果；"
+            "FWHM 对外引用 measure_spot 口径（与 npz fwhm0 同源）。"
         ),
     ),
     "report/shape_trials/direction_abba_20261201/direction_abba_analysis_r2.md": ReportProvenance(

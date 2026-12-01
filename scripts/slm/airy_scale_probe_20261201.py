@@ -81,6 +81,7 @@ from ao_shaping.tools.slm.panel.target_size import (
     OpticalLimits,
 )
 from ao_shaping.utils.image.beam_metrics import measure_spot_diameter_cam
+from ao_shaping.utils.image.frame_analysis import despike_frame, measure_spot, smooth_frame
 
 logger = logging.getLogger(__name__)
 
@@ -234,6 +235,69 @@ def _half_max_crossing(
     return None
 
 
+# --------------------------------------------------------------------------- #
+# FWHM 两种口径（为什么必须并列，不能替换）
+# --------------------------------------------------------------------------- #
+def measure_spot_fwhm(frame: np.ndarray) -> float:
+    """``measure_spot`` 口径的 FWHM 直径（px）——几何标定 npz 用的就是这一路。
+
+    与 :func:`measure_fwhm_profiles` 的差别有两处, 都会让同一帧给出不同的数:
+
+    * 本函数先 ``despike(3) + smooth(5)``（box 5×5 模糊）再测宽; 脚本自己的剖面
+      法**不平滑**。实测 box 模糊把宽度撑大 0.8–0.95 px（本台架的斑比高斯更
+      尖峰, 所以相对展宽比纯高斯的 +0.354 px 更大）。
+    * 本函数在**单峰像素行/列**上测半高; 脚本自己的剖面法取过中心 5 行/列的
+      **平均**剖面。尖峰上单行取到的局部峰更高 ⇒ 半高交点更靠外 ⇒ 更宽。
+
+    合起来两条路径在同一帧上差约 1 px（实测新采集 15.724 vs 14.689、r2
+    15.104 vs 14.303）。几何标定 npz 的 ``fwhm0 = 15.404`` 是 ``measure_spot``
+    产出的, 所以**对外引用 FWHM 必须用本函数**, 否则跨会话比较会把口径差
+    误读成物理变化。
+
+    底噪扣除对 FWHM 几乎无影响（p0→p75 只变 0.02–0.04 px）: 半高交点在峰
+    附近, 离底噪很远。所以「减底噪」不是口径差的主因, 平滑才是。
+    """
+    spot = measure_spot(np.asarray(frame, dtype=np.float64))
+    value = float(spot.fwhm_px)
+    return value if math.isfinite(value) else float("nan")
+
+
+def measure_spot_fwhm_for_row(run_dir: Path, row: dict[str, Any]) -> dict[str, Any]:
+    """按几何标定 npz 的口径量一条探针: **整帧**均值帧上的 ``measure_spot``。
+
+    为什么必须用整帧而不是 96-px 窗口
+    ----------------------------------
+    ``scripts/slm/calib_geometry_from_orders.py`` 写 npz 时走的是
+    ``measure_spot(整帧均值帧)``（``capture()`` 对整帧取平均后整帧送进
+    ``measure_spot``）。要与 npz 的 ``fwhm0`` 比大小, 就得照它的口径来:
+    窗口会切掉斑外的照明包络, 而 ``measure_spot`` 的 argmax 与半高交点都
+    取自**平滑后**的图, 窗口边界附近的 ``edge`` padding 会轻微改值。
+
+    同时给出**逐轴**宽度（despike+smooth 后过质心的 5 行/列平均剖面）:
+    单看一个 FWHM 直径会漏掉像散 —— 2026-12-01 那次会话内漂移就是 x 向
+    展宽、y 向收窄, 而总功率守恒, 直径只涨了 3%。
+
+    返回 ``fwhm_px`` / ``fwhm_x_px`` / ``fwhm_y_px`` / ``peak`` /
+    ``centroid_xy``（npz 口径的质心, 供漂移对照）。
+    """
+    with np.load(Path(run_dir) / str(row["file"])) as payload:
+        raw = np.asarray(payload["raw_frames"])
+    mean = np.asarray(raw.mean(axis=0), dtype=np.float64)
+    spot = measure_spot(mean)
+    smoothed = smooth_frame(despike_frame(mean, 3), 5)
+    profiles = measure_fwhm_profiles(
+        smoothed, (float(spot.centroid_x), float(spot.centroid_y))
+    )
+    return {
+        "fwhm_px": float(spot.fwhm_px),
+        "fwhm_x_px": profiles.get("fwhm_x"),
+        "fwhm_y_px": profiles.get("fwhm_y"),
+        "peak": float(spot.peak),
+        "centroid_xy": [float(spot.centroid_x), float(spot.centroid_y)],
+        "hollowness": float(spot.hollowness),
+    }
+
+
 def measure_fwhm_profiles(
     win: np.ndarray, center_xy: tuple[float, float], band: int = 2
 ) -> dict[str, Any]:
@@ -375,6 +439,15 @@ def _reference_end_block(
     fwhm_end = 0.5 * (float(fwhm["fwhm_x"]) + float(fwhm["fwhm_y"]))
     dx = float(measured["centroid_xy"][0] - reference["centroid_xy"][0])
     dy = float(measured["centroid_xy"][1] - reference["centroid_xy"][1])
+    # npz 口径（对外引用口径）的会话内漂移：与 spot 块的 fwhm_measure_spot_px 同源。
+    spot_measured = measure_spot_fwhm_for_row(run_dir, row)
+    spot_reference = measure_spot_fwhm_for_row(
+        run_dir, next(r for r in rows if r.get("label") == REFERENCE_LABEL)
+    )
+    fwhm_end_spot = float(spot_measured["fwhm_px"])
+    fwhm_ref_spot = float(spot_reference["fwhm_px"])
+    astig_x = float(spot_measured["fwhm_x_px"]) - float(spot_measured["fwhm_y_px"])
+    astig_ref = float(spot_reference["fwhm_x_px"]) - float(spot_reference["fwhm_y_px"])
     return {
         "label": REFERENCE_END_LABEL,
         "exposure_ms": float(measured["exposure_ms"]),
@@ -382,6 +455,17 @@ def _reference_end_block(
         "fwhm_y_px": float(fwhm["fwhm_y"]),
         "fwhm_diameter_px": fwhm_end,
         "fwhm_rel_dev_vs_reference": abs(fwhm_end - fwhm_px) / fwhm_px,
+        "fwhm_measure_spot_px": fwhm_end_spot,
+        "fwhm_measure_spot_rel_dev_vs_reference": (
+            abs(fwhm_end_spot - fwhm_ref_spot) / fwhm_ref_spot
+            if math.isfinite(fwhm_ref_spot) and fwhm_ref_spot > 0.0
+            else None
+        ),
+        "fwhm_measure_spot_x_px": float(spot_measured["fwhm_x_px"]),
+        "fwhm_measure_spot_y_px": float(spot_measured["fwhm_y_px"]),
+        "astigmatism_x_minus_y_px": astig_x,
+        "astigmatism_x_minus_y_reference_px": astig_ref,
+        "astigmatism_shift_px": astig_x - astig_ref,
         "identical_exposure": abs(
             float(measured["exposure_ms"]) - float(reference["exposure_ms"])
         )
@@ -530,7 +614,10 @@ def analyse_ramp(
 
 
 def _cross_checks(
-    limits: OpticalLimits, ramp: dict[str, Any], spot_fwhm_px: float
+    limits: OpticalLimits,
+    ramp: dict[str, Any],
+    spot_fwhm_px: float,
+    spot_fwhm_measure_spot_px: float | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """与既有几何标定 npz / 标定焦距比对；返回 ``(数字块, 警告)``。"""
     checks: dict[str, Any] = {}
@@ -558,11 +645,34 @@ def _cross_checks(
     checks["fwhm_npz_px"] = fwhm0
     checks["fwhm_measured_px"] = spot_fwhm_px
     checks["fwhm_rel_dev_vs_npz"] = abs(spot_fwhm_px - fwhm0) / fwhm0
+    # npz 同款口径（measure_spot）的对比：这是**对外引用**的口径。
+    # npz 的 fwhm0 就是 measure_spot 产的, 拿剖面口径去比它会把约 1 px 的
+    # 口径差算成「光斑小了 7%」。
+    if (
+        spot_fwhm_measure_spot_px is not None
+        and math.isfinite(spot_fwhm_measure_spot_px)
+    ):
+        checks["fwhm_measure_spot_px"] = spot_fwhm_measure_spot_px
+        checks["fwhm_measure_spot_rel_dev_vs_npz"] = (
+            abs(spot_fwhm_measure_spot_px - fwhm0) / fwhm0
+        )
+        checks["fwhm_profile_vs_measure_spot_delta_px"] = (
+            spot_fwhm_px - spot_fwhm_measure_spot_px
+        )
     if checks["fwhm_rel_dev_vs_npz"] > 0.05:
         warnings.append(
-            f"FWHM 实测 {spot_fwhm_px:.3f} px 与 npz fwhm0 偏差 "
-            f"{checks['fwhm_rel_dev_vs_npz']:.2%}（>5%）：两次采集的光斑尺寸不一致，"
-            "r0 只对本目录成立"
+            f"FWHM（剖面口径）{spot_fwhm_px:.3f} px 与 npz fwhm0 偏差 "
+            f"{checks['fwhm_rel_dev_vs_npz']:.2%}（>5%）：**口径不同不可比**，"
+            "npz 的 fwhm0 是 measure_spot 口径，对照请看 fwhm_measure_spot_rel_dev_vs_npz"
+        )
+    if (
+        checks.get("fwhm_measure_spot_rel_dev_vs_npz") is not None
+        and checks["fwhm_measure_spot_rel_dev_vs_npz"] > 0.05
+    ):
+        warnings.append(
+            f"FWHM（measure_spot 口径，对外引用）{checks['fwhm_measure_spot_px']:.3f} px "
+            f"与 npz fwhm0 偏差 {checks['fwhm_measure_spot_rel_dev_vs_npz']:.2%}"
+            f"（>5%）：同口径下两次采集的光斑尺寸不一致，r0 只对本目录成立"
         )
     f_values = [block["f_est_m"] for block in ramp.values() if "f_est_m" in block]
     if f_values:
@@ -745,6 +855,12 @@ def analyse_run(
     end_block = _reference_end_block(rows, run_dir, half, centroid_method, mask_radius, fwhm_px, reference)
     ramp = analyse_ramp(probes, reference, limits)
 
+    # 几何标定 npz 的口径（measure_spot, 整帧均值帧）—— 对外引用 FWHM 用这一路。
+    ref_spot = measure_spot_fwhm_for_row(
+        run_dir, next(row for row in targets if row["label"] == REFERENCE_LABEL)
+    )
+    fwhm_spot_px = float(ref_spot["fwhm_px"])
+
     ref_window = reference["_mean_bg"]
     ee90_px = float(measure_spot_diameter_cam(np.asarray(ref_window), energy=0.90))
     warnings.append("实测斑无零点，r0 为等效量；本台架高斯照明无硬光阑")
@@ -775,6 +891,28 @@ def analyse_run(
         "ee90_diameter_px": ee90_px,
         "ee90_over_fwhm": ee90_px / fwhm_px,
     }
+    # npz 同款口径的艾里等效量 —— 对外引用这一套。r0 / D_eff / side 都随 FWHM
+    # 线性变化, 所以口径差会整块平移; 报告里的 r0 必须标明是哪个口径。
+    d_eff_spot = limits.aperture_from_fwhm_px(fwhm_spot_px)
+    r0_spot = fwhm_spot_px / AIRY_FWHM_DIAMETER_PER_R0
+    airy_measure_spot = {
+        "fwhm_diameter_px": fwhm_spot_px,
+        "r0_px": r0_spot,
+        "r0_px_from_formula": limits.airy_first_zero_radius_px(d_eff_spot),
+        "r0_closure_rel_err": abs(
+            limits.airy_first_zero_radius_px(d_eff_spot) - r0_spot
+        )
+        / r0_spot,
+        "D_eff_m": d_eff_spot,
+        "recommended_side_px": 2.0 * r0_spot,
+        "fwhm_x_px": float(ref_spot["fwhm_x_px"]),
+        "fwhm_y_px": float(ref_spot["fwhm_y_px"]),
+        "astigmatism_x_minus_y_px": float(ref_spot["fwhm_x_px"])
+        - float(ref_spot["fwhm_y_px"]),
+        "peak": float(ref_spot["peak"]),
+        "centroid_xy": list(ref_spot["centroid_xy"]),
+        "hollowness": float(ref_spot["hollowness"]),
+    }
     # 同一窗口、同一 r0 的合成艾里斑 EE90：只差「尾巴」，用它判实测是否长尾。
     synthetic = _airy_image(
         r0_px,
@@ -798,7 +936,7 @@ def analyse_run(
             "实测斑比艾里更长尾（高斯照明包络/像差），EE90 不宜用于反解口径"
         )
 
-    cross, cross_warnings = _cross_checks(limits, ramp, fwhm_px)
+    cross, cross_warnings = _cross_checks(limits, ramp, fwhm_px, fwhm_spot_px)
     warnings.extend(cross_warnings)
     exposures = sorted({float(p["exposure_ms"]) for p in probes.values()})
     if len(exposures) > 1:
@@ -819,6 +957,24 @@ def analyse_run(
                 f"{end_block['peak_ratio_vs_reference'] - 1.0:+.1%}"
                 "（reference_end / reference_start，已按 counts/ms 归一）"
             )
+        # 像散漂移: 直径可能只涨 3%, 但 x 涨 y 跌就是像散/模式变化, 不是均匀离焦。
+        astig_shift = float(end_block.get("astigmatism_shift_px") or 0.0)
+        astig_ref = float(end_block.get("astigmatism_x_minus_y_reference_px") or 0.0)
+        if abs(astig_shift) > 0.5:
+            warnings.append(
+                f"会话内像散差 (FWHM_x−FWHM_y) 变化 {astig_shift:+.2f} px "
+                f"（{astig_ref:+.2f} → "
+                f"{astig_ref + astig_shift:+.2f} px）：各向异性宽度变化，"
+                "总功率守恒下更像像散/模式漂移，不是均匀离焦"
+            )
+    # 口径差: 同一帧上两法差 ~1 px。不记这条, 读报告的人会把口径差当成物理变化。
+    delta_spot = fwhm_px - fwhm_spot_px
+    if abs(delta_spot) > 0.3:
+        warnings.append(
+            f"FWHM 两口径差 {delta_spot:+.3f} px（剖面 {fwhm_px:.3f} vs npz 同款 "
+            f"measure_spot {fwhm_spot_px:.3f}）：主因是 measure_spot 的 box5 平滑"
+            "（+0.8~0.95 px）与单峰行取样，不是光斑变了；对外引用请用 measure_spot 口径"
+        )
 
     for label, probe in probes.items():
         offset = float(
@@ -846,11 +1002,33 @@ def analyse_run(
             "ramp_gain_px": limits.ramp_gain_px,
         },
         "ramp": ramp,
+        "judgement_params": {
+            "half_window_px": half,
+            "mask_factor": float(mask_factor),
+            "mask_radius_px": mask_radius,
+            "centroid_method": centroid_method,
+            "fwhm_caliber": {
+                "primary": "measure_spot (整帧均值帧, despike3+smooth5+单峰行半高)",
+                "primary_source": "与 data/slm_geometry_calib_20261111.npz 的 fwhm0 同源",
+                "secondary": "过质心 5 行/列平均剖面 (窗口内, 减 25 分位底噪, 不平滑)",
+                "secondary_note": "仅内部参考: mask_radius 由它定, 不可与 npz 的 fwhm0 直接比",
+            },
+            "note": "K 对掩膜半径敏感（mask_factor 2→3 使 Ky 变约 -0.37%），"
+            "跨会话比较 K 时必须用同一 mask_factor",
+        },
         "spot": {
             "fwhm_x_px": float(fwhm["fwhm_x"]),
             "fwhm_y_px": float(fwhm["fwhm_y"]),
             "fwhm_diameter_px": fwhm_px,
             "fwhm_profile_peak_px": [fwhm["peak_x"], fwhm["peak_y"]],
+            "fwhm_measure_spot_px": fwhm_spot_px,
+            "fwhm_measure_spot_x_px": float(ref_spot["fwhm_x_px"]),
+            "fwhm_measure_spot_y_px": float(ref_spot["fwhm_y_px"]),
+            "fwhm_measure_spot_astigmatism_x_minus_y_px": float(
+                ref_spot["fwhm_x_px"]
+            )
+            - float(ref_spot["fwhm_y_px"]),
+            "fwhm_caliber_delta_px": fwhm_px - fwhm_spot_px,
             "ee90_diameter_px": ee90_px,
             "ee90_over_fwhm": ee90_px / fwhm_px,
             "frames": reference["frames"],
@@ -864,10 +1042,12 @@ def analyse_run(
             "window": reference["window"],
             "half_window_px": reference["half_window_px"],
             "centroid_method": reference["centroid_method"],
-            "method": "FWHM: 过质心的水平/垂直剖面(各 5 行/列平均)+半高线性插值; "
+            "method": "FWHM 主口径 measure_spot(整帧均值帧, 与 npz fwhm0 同源); "
+            "并列给出过质心水平/垂直剖面(各 5 行/列平均)+半高线性插值的窗口口径; "
             "EE90: beam_metrics.measure_spot_diameter_cam; 未用二阶矩",
         },
         "airy": airy,
+        "airy_measure_spot": airy_measure_spot,
         "cross_checks": cross,
         "reference_end": end_block,
         "warnings": warnings,
@@ -967,7 +1147,14 @@ def render_markdown(report: dict[str, Any]) -> str:
         "| --- | --- |",
         f"| FWHM_x | {spot['fwhm_x_px']:.3f} px |",
         f"| FWHM_y | {spot['fwhm_y_px']:.3f} px |",
-        f"| FWHM 直径（均值） | {spot['fwhm_diameter_px']:.3f} px |",
+        f"| FWHM 直径（均值，剖面口径） | {spot['fwhm_diameter_px']:.3f} px |",
+        f"| **FWHM 直径（measure_spot 口径，对外引用）** | "
+        f"**{spot['fwhm_measure_spot_px']:.3f} px** |",
+        f"| 两口径差（剖面 − measure_spot） | {spot['fwhm_caliber_delta_px']:+.3f} px |",
+        f"| FWHM_x（measure_spot 口径） | {spot['fwhm_measure_spot_x_px']:.3f} px |",
+        f"| FWHM_y（measure_spot 口径） | {spot['fwhm_measure_spot_y_px']:.3f} px |",
+        f"| 像散差 FWHM_x−FWHM_y（measure_spot） | "
+        f"{spot['fwhm_measure_spot_astigmatism_x_minus_y_px']:+.3f} px |",
         f"| EE90 直径 | {spot['ee90_diameter_px']:.3f} px |",
         f"| EE90 / FWHM | {spot['ee90_over_fwhm']:.2f} |",
         f"| EE90（同窗口同 r0 的合成艾里） | {report['airy']['ee90_synthetic_airy_px']:.3f} px "
@@ -983,8 +1170,21 @@ def render_markdown(report: dict[str, Any]) -> str:
             "",
             "| 量 | 值 |",
             "| --- | --- |",
-            f"| FWHM 直径（reference_end） | {end['fwhm_diameter_px']:.3f} px "
+            f"| FWHM 直径（reference_end，剖面口径） | {end['fwhm_diameter_px']:.3f} px "
             f"（对 reference_start 偏 {end['fwhm_rel_dev_vs_reference']:+.2%}） |",
+        ]
+        if end.get("fwhm_measure_spot_px") is not None:
+            lines += [
+                f"| FWHM 直径（reference_end，measure_spot 口径） | "
+                f"{end['fwhm_measure_spot_px']:.3f} px "
+                f"（对 reference_start 偏 "
+                f"{end['fwhm_measure_spot_rel_dev_vs_reference']:+.2%}） |",
+                f"| 像散差变化（FWHM_x−FWHM_y） | "
+                f"{end.get('astigmatism_shift_px', 0.0):+.2f} px "
+                f"（{end.get('astigmatism_x_minus_y_reference_px', 0.0):+.2f} → "
+                f"{end.get('astigmatism_x_minus_y_px', 0.0):+.2f} px） |",
+            ]
+        lines += [
             f"| 曝光是否相同 | {'是' if end['identical_exposure'] else '否'} "
             f"（{end['exposure_ms']:g} ms） |",
             f"| 峰值功率比（end/start） | {end['peak_ratio_vs_reference']:.3f} |",
@@ -994,13 +1194,23 @@ def render_markdown(report: dict[str, Any]) -> str:
         "",
         "## 4. 艾里等效量",
         "",
-        "| 量 | 值 |",
-        "| --- | --- |",
-        f"| r0_px = FWHM/0.8436 | {report['airy']['r0_px']:.3f} px |",
-        f"| r0_px（由 D_eff 回代） | {report['airy']['r0_px_from_formula']:.3f} px |",
-        f"| FWHM_px（由 D_eff 回代） | {report['airy']['fwhm_px_from_formula']:.3f} px |",
-        f"| 等效口径 D_eff | {report['airy']['D_eff_m'] * 1e3:.3f} mm |",
-        f"| recommended_side_px = 2·r0_px | {report['airy']['recommended_side_px']:.2f} px |",
+        "对外引用用 measure_spot 口径（与 `data/slm_geometry_calib_20261111.npz` 的 "
+        "`fwhm0` 同源）；剖面口径只作内部参考，因为它定的 `mask_radius` 会反过来影响 K。",
+        "",
+        "| 量 | measure_spot 口径（主） | 剖面口径（内部参考） |",
+        "| --- | --- | --- |",
+        f"| FWHM 直径 | {report['airy_measure_spot']['fwhm_diameter_px']:.3f} px | "
+        f"{report['airy']['fwhm_diameter_px']:.3f} px |",
+        f"| r0_px = FWHM/0.8436 | {report['airy_measure_spot']['r0_px']:.3f} px | "
+        f"{report['airy']['r0_px']:.3f} px |",
+        f"| r0_px（由 D_eff 回代） | "
+        f"{report['airy_measure_spot']['r0_px_from_formula']:.3f} px | "
+        f"{report['airy']['r0_px_from_formula']:.3f} px |",
+        f"| 等效口径 D_eff | {report['airy_measure_spot']['D_eff_m'] * 1e3:.3f} mm | "
+        f"{report['airy']['D_eff_m'] * 1e3:.3f} mm |",
+        f"| recommended_side_px = 2·r0_px | "
+        f"{report['airy_measure_spot']['recommended_side_px']:.2f} px | "
+        f"{report['airy']['recommended_side_px']:.2f} px |",
         "",
         "## 5. 交叉核对",
         "",
