@@ -1973,7 +1973,7 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
 - **残留（未改，待硬件）**：`_pib_open_session` / `_pib_record_row0` 在
   `try` 之前；若在这个窗口抛异常，SLM 停在打开后上次显示的图案（不是随机
   相位，但也不是本轮的 exit phase）。风险低于搜索循环内异常，现有硬件安全
-  套件未覆盖该窗口，上机时补一个场景即可。
+  套件未覆盖该窗口，实验时补一个场景即可。
 - issue：#42–#45 / #49 的代码目标已满足，可关闭；`gh` 因 TLS 证书问题不可用，
   本次未操作。
 
@@ -1993,9 +1993,13 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
   - 四路产出都接入：SPGD 正常运行行（`_spgd_epoch_log_row`）、fold/peak
     门控行（`_run_spgd_session` 两处）、heuristic 分支（`_run_heuristic`，
     由 `_run_pib_session` 传 `config.panel_every_n`）。
-  - CLI：`RunParams.panel_every_n` → `--panel-every-n`
-    （`runner_common.py:801`），`_build_slm_pib_config` 透传
-    （`slm_shaping_runner.py:347`）。
+  - CLI：`--panel-every-n`。首版挂在 `RunParams`（全局参数类），
+    `test_cli_help_golden.py` 立刻抓到副作用 —— 它同时出现在
+    `main:slm-pib` 与 `main:slm-gsnet` 的 `--help` 里，把 pib 专属开关
+    广播给了无关子命令。已改挂 `SlmParamsPib.panel_every_n`
+    （`runner_common.py:1329`，与 `zernike_radius` 同族），`_build_slm_pib_config`
+    从 `slm` 透传（`slm_shaping_runner.py:347`），gsnet 的 help 恢复原样。
+    教训：**新增 pib 专属 CLI 一律放 `SlmParamsPib`，不要放 `RunParams`**。
 - 测试：`test_slm_zernike_pib_production_sim.py::
   test_panel_every_n_skips_panel_without_carrying_it_forward`，spgd + ga 双分支，
   `epochs=4` / `N=2`，逐行断言：偶数轮 `m_*` 键集完整、奇数轮 `m_*` 全无
@@ -2006,3 +2010,53 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
   KeyError，但 debug 图对应曲线会出现缺口；报告脚本若对 `m_*` 直接
   `mean()` 会传播 NaN —— 使用 `panel_every_n>1` 时按 `dropna()` 或逐轮比较
   处理。基线行（epoch 0）始终带面板，可作参照。
+
+---
+
+### 5.46 R-18 GS warm start —— 经发送叠加层注入，不动 `_c` 不变式（2026-12-01，离线）
+
+- 原条目（TODO §7 R-18）写的障碍是「slm-pib 每轮由 `_c` 重建面板相位，注入
+  全面板 GS 相位会破坏该不变式」。**实测该判断已过期**：注入通道早就存在，
+  且恰好不破坏不变式。
+  - `optimize_slm_zernike_pib` 打开的 `slm_ctx`（`slm_zernike_pib.py:1796`）
+    就是搜索循环里的 `slm`（`with cam_ctx as cam, slm_ctx as slm`），
+    `apply_overlays_to_handle` 写的驱动槽对**每一次发送**生效；
+  - `PhaseOverlay.phase_rad` 是弧度层，在「弧度→灰度」**之前**相加
+    （`gui/utils/phase_overlay.py` compose；硬件 `santec/driver.py` 内
+    `create_phase_from_array`；孪生 `sim/slm_pib_sim.py` 同语义）
+    ⇒ 面板 = `zernike(_c) + gs_base`，`_c` 仍是搜索的唯一自由度。
+- 几何复用既有件，不新写数学：`utils/slm/phase_embed.embed_pupil_square`
+  （其 docstring 本就点名「the freeform DOF and the **GS phase**」）+
+  `slm_gs_refine._gs_pupil_phase`（纯前向模型，不开相机、不写面板）。
+- 决策（用户拍板）：① GS 光瞳**跟 Zernike 同孔径**（`zernike_radius`，
+  缺省回退 `ZERNIKE_APERTURE_RADIUS`）+ 面板中心 ⇒ 两层落在同一孔径；
+  ② **仅 sim 做 对比择优**（走 `BenchSession.capture`，与搜索同一套饱和/
+  重定位；输了把驱动层恢复成挂载前的离焦层，不顺手清 GUI 离焦），
+  实验系统不额外占曝光、显式开开关即视为接受；③ 光学常数**复用 gs_refine 默认**，
+  不给 pib 加光学 CLI。
+- 实现：`SlmZernikePibConfig.gs_warm_start` / `gs_iters`（默认关）；
+  `_gs_base_panel` / `_apply_gs_base` / `_set_gs_overlay` /
+  `_current_phase_overlay` 四个 helper；注入点在 `_pib_open_session` 之后、
+  分支派发之前（`recorder.gs_warm_start` 记录是否采用）。
+  CLI：`SlmParamsPib.gs_warm_start` / `gs_iters`（见 §5.45 的教训，不放
+  `RunParams`）。
+- **顺带发现的既有缺口（未改）**：`slm_gs_refine._bench_probe` 用
+  `wavelength=config.slm_wavelength * 1e-9`，**没有** `_derive_focal_length`
+  那条 `or DEFAULT_WAVELENGTH_NM` 回退 ⇒ `slm_wavelength=0`（「问设备」）时
+  `far_field_pixel_size=0`，`bench_target_side_px` 直接 `ZeroDivisionError`。
+  pib 侧已绕开（显式传 `DEFAULT_WAVELENGTH_NM`，并在 `focal_length_m<=0` 时
+  告警跳过 GS 而不是崩）；gs_refine 自己的 GS-only 路径仍有这个洞，宜单开
+  issue。
+- 残留（使用 `gs_warm_start` 时必须知道）：① row0 基线行仍是**挂 GS 之前**
+  的 flat 记录（诚实基线，不是漏改）；② `_init_r` / `r_bucket` 由 flat 几何
+  推得，采用 GS 后不重推；③ `m_*` 与 `_c` 的语义变成「GS 基底之上的残差」，
+  跨运行比较要带上 `recorder.gs_warm_start`；④ 实验系统首次启用需实验确认 GS
+  基底的绝对效率与 ROI 能量护栏行为。
+- 验证：`tests/ao_shaping/optimizer/wfless/test_pib_gs_warm_start.py`
+  **7 passed / 21 s**（配准与 Zernike 同孔径、GS 退化/关闭返回 None、
+  对比择优 三种情形含实验系统不采集、关时完全不进 GS 代码路径、开时 `_c` 仍移动）；
+  回归 golden + production_sim + runner_debug 共 **142 passed**；
+  `ruff check` 全清。
+- 门禁现状：`test_cli_help_golden[main:slm-turb-shaping]` 红，**与本次无关**
+  —— 漂移内容是 `16dd17b4`（2026-12-01 08:30，恢复 turb 的
+  `gs_refine/model_in_loop` 变体与 `--phase-grid`）未同步 golden，HEAD 上即红。

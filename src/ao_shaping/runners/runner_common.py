@@ -798,17 +798,6 @@ class RunParams:
             help="Random seed for reproducible runs (reproducible only in 'sim' mode).",
         ),
     ] = None
-    panel_every_n: Annotated[
-        int,
-        option(
-            "--panel-every-n",
-            type=int,
-            help=(
-                "slm-zernike/pib: 每 N 轮计算一次跨目标指标面板 m_* "
-                "(1=每轮，0=仅第 0 轮；跳过的轮次留空，不回填上一轮)。"
-            ),
-        ),
-    ] = 1
 
 
 # ---------------------------------------------------------------------------
@@ -1324,6 +1313,30 @@ class SlmParamsPib(SlmParams):
             help="Initial Zernike coefficients (JSON or comma-separated).",
         ),
     ] = None
+    gs_warm_start: Annotated[
+        bool,
+        option(
+            "--gs-warm-start/--no-gs-warm-start",
+            help=(
+                "整形前把 GS 逐像素相位挂成驱动弧度叠加层："
+                "面板 = zernike(_c) + GS 基底，_c 重建不变式不动。默认关闭。"
+            ),
+        ),
+    ] = False
+    gs_iters: Annotated[
+        int, option("--gs-iters", help="GS warm start 迭代次数 (0 = 不算 GS)。")
+    ] = 200
+    panel_every_n: Annotated[
+        int,
+        option(
+            "--panel-every-n",
+            type=int,
+            help=(
+                "每 N 轮计算一次跨目标指标面板 m_* "
+                "(1=每轮，0=仅第 0 轮；跳过的轮次留空，不回填上一轮)。"
+            ),
+        ),
+    ] = 1
 
     def __post_init__(self) -> None:
         """Validate the slm-pib-specific fields; parent validates n_max etc."""
@@ -1331,6 +1344,12 @@ class SlmParamsPib(SlmParams):
         if not np.isfinite(self.zernike_radius) or self.zernike_radius <= 0:
             raise ValueError(
                 f"zernike_radius must be positive, got {self.zernike_radius!r}"
+            )
+        if self.gs_iters < 0:
+            raise ValueError(f"gs_iters must be non-negative, got {self.gs_iters!r}")
+        if self.panel_every_n < 0:
+            raise ValueError(
+                f"panel_every_n must be non-negative, got {self.panel_every_n!r}"
             )
 
 

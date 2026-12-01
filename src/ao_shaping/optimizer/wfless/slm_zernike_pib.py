@@ -102,6 +102,7 @@ from ao_shaping.utils.io.file import (
     _DATA_MODE_OBJECTIVE_KEYS,
     save_recorder_debug_artifacts,
 )
+from ao_shaping.utils.slm.phase_embed import embed_pupil_square
 from ao_shaping.utils.wavefront.pattern_helper import PatternHelper
 from ao_shaping.utils.wavefront.zernike_calc import calc_n_zernike_terms
 from ao_shaping.utils.wavefront.zernike_calc import noll_indices as _zernike_indices
@@ -329,6 +330,15 @@ class SlmZernikePibConfig:
     #: ``0`` disables it after the epoch-0 baseline row. The panel is the only
     #: per-epoch cost this switch removes: capture/scoring are untouched.
     panel_every_n: int = 1
+    # --- GS warm start (R-18/#48) -----------------------------------------------
+    #: Send a GS 逐像素相位 as the driver's radian overlay layer before the
+    #: search starts, so the panel is ``zernike(_c) + gs_base``: the ``_c``
+    #: rebuild invariant and the coefficient search stay untouched. Off by
+    #: default; the GS forward-model optics constants are the ``slm_gs_refine``
+    #: defaults, and the pupil follows this run's Zernike aperture.
+    gs_warm_start: bool = False
+    #: GS iterations for that base (read only when ``gs_warm_start``).
+    gs_iters: int = 200
     # --- Send-pipeline overlay (GUI 离焦 / 底相位 T4 叠加层) ---------------
     send_overlay: PhaseOverlay | None = field(default=None, repr=False)
     """Send-pipeline overlay (defocus + base phase) applied to the SLM this run
@@ -1295,6 +1305,128 @@ def _pib_arm_blaze(blaze_direction, blaze_period_px, cam, cam_size, camera_confi
 
 
 
+def _current_phase_overlay(slm: Any) -> np.ndarray | None:
+    """读取句柄当前的弧度叠加层（GUI 离焦），读不到按「无叠加」处理。"""
+    getter = getattr(slm, "get_phase_overlay", None)
+    if not callable(getter):
+        return None
+    try:
+        return getter()
+    except Exception as exc:  # policy: 叠加层读取失败按无叠加继续，不卡整形主流程
+        logger.warning("读取相位叠加层失败，按无叠加处理: {}", exc)
+        return None
+
+
+def _set_gs_overlay(
+    slm: Any, base_layer: np.ndarray | None, gs_panel: np.ndarray | None
+) -> None:
+    """把 GS 基底并进驱动层的弧度叠加，与已有离焦相加而不是互相覆盖。
+
+    ``gs_panel=None`` 恢复到 ``base_layer``（挂载前的离焦层），因此 对比择优
+    失败退回时不会顺手清掉 GUI 离焦。
+    """
+    if gs_panel is None:
+        merged = base_layer
+    elif base_layer is None:
+        merged = gs_panel
+    elif np.shape(base_layer) == np.shape(gs_panel):
+        merged = np.asarray(base_layer, dtype=np.float64) + gs_panel
+    else:
+        logger.warning(
+            "GS 基底与离焦层尺寸不一致 {} vs {}，仅保留 GS",
+            np.shape(base_layer),
+            gs_panel.shape,
+        )
+        merged = gs_panel
+    base_getter = getattr(slm, "get_base_phase", None)
+    base_gray = base_getter() if callable(base_getter) else None
+    apply_overlays_to_handle(slm, PhaseOverlay(merged, base_gray))
+
+
+def _gs_base_panel(
+    config: SlmZernikePibConfig, radius_px: float, target_side_cam: int
+) -> np.ndarray | None:
+    """GS 逐像素相位嵌到整面板（与 Zernike 层同孔径、同中心），或 ``None``。
+
+    复用 :func:`slm_gs_refine._gs_pupil_phase`：纯前向模型算术，不开相机、
+    不写面板；光学常数取 ``SlmGsRefineConfig`` 默认值。
+    """
+    if not config.gs_warm_start or target_side_cam < 3:
+        return None
+    from ao_shaping.drivers.slm.factory import DEFAULT_WAVELENGTH_NM
+    from ao_shaping.optimizer.wfless.slm_gs_refine import (
+        SlmGsRefineConfig,
+        _gs_pupil_phase,
+    )
+
+    camera = config.camera
+    gs_config = SlmGsRefineConfig(
+        beam_radius_px=float(radius_px),
+        target_side=int(target_side_cam),
+        gs_warm_start=True,
+        gs_iters=int(config.gs_iters),
+        seed=config.random_seed,
+        cam_type=str(camera.cam_type),
+        cam_id=int(camera.cam_id),
+        camera_pixel_um=float(getattr(camera, "camera_pixel_um", 0.0) or 0.0),
+        slm_wavelength=int(
+            getattr(config.slm, "slm_wavelength", 0) or DEFAULT_WAVELENGTH_NM
+        ),
+    )
+    if gs_config.focal_length_m <= 0.0:
+        logger.warning(
+            "GS warm start 跳过：像元尺寸未解析（{}），前向模型无法建立",
+            gs_config.camera_pixel_um_source,
+        )
+        return None
+    box = _gs_pupil_phase(gs_config, float(radius_px), int(target_side_cam))
+    if box is None:
+        return None
+    return embed_pupil_square(box, SLM_RESOLUTION, float(radius_px))
+
+
+def _apply_gs_base(
+    *,
+    slm: Any,
+    session: Any,
+    shaping: Any,
+    cam_type: str,
+    objective_mode: str,
+    gs_panel: np.ndarray,
+    init_c: np.ndarray,
+    init_img: np.ndarray,
+    flat_j: float,
+    flat_ratio: float,
+) -> tuple[np.ndarray, float, float, bool]:
+    """挂上 GS 基底，返回 ``(init_img, j, ratio, admitted)``。
+
+    仿真多花一次采集做 对比择优（走 :meth:`BenchSession.capture`，与搜索同一套
+    饱和/重定位逻辑），输了就把驱动层恢复成挂载前的离焦层。实验系统不额外占曝光：
+    操作员显式打开开关即视为接受。
+    """
+    base_layer = _current_phase_overlay(slm)
+    _set_gs_overlay(slm, base_layer, gs_panel)
+    if cam_type != "sim":
+        logger.info("GS warm start: 基底已挂载（实验系统不做 对比择优）")
+        return init_img, flat_j, flat_ratio, True
+
+    _, _, gs_img = session.capture(init_c)
+    res = shaping(gs_img)
+    wins = res.j < flat_j if objective_mode == "min" else res.j > flat_j
+    if not wins:
+        _set_gs_overlay(slm, base_layer, None)
+        logger.info(
+            "GS warm start: J {:.4g} 未打赢 flat {:.4g}，退回 flat", float(res.j), flat_j
+        )
+        return init_img, flat_j, flat_ratio, False
+    logger.info(
+        "GS warm start: J {:.4g} 优于 flat {:.4g}，采用 GS 基底",
+        float(res.j),
+        flat_j,
+    )
+    return gs_img, float(res.j), float(res.ratio), True
+
+
 def _run_pib_session(
     *,
     _gradient_history: object,
@@ -1424,6 +1556,27 @@ def _run_pib_session(
 
 
         session, state = _pib_open_session(_init_c, _init_r, best_c, best_objective, blaze_choice, cam, config, delta, exposure_time_ms, last_best_epoch, n_max, pattern_helper, r_bucket, reference_center, shaping, slm, target_max_brightness, to_gray, zernike_radius)
+        recorder.gs_warm_start = False
+        if config.gs_warm_start:
+            gs_panel = _gs_base_panel(
+                config,
+                float(zernike_radius or ZERNIKE_APERTURE_RADIUS),
+                int(round(float(target_size))) if target_size else 0,
+            )
+            if gs_panel is not None:
+                init_img, j, pib_ratio, _gs_admitted = _apply_gs_base(
+                    slm=slm,
+                    session=session,
+                    shaping=shaping,
+                    cam_type=camera_config.cam_type,
+                    objective_mode=objective_mode,
+                    gs_panel=gs_panel,
+                    init_c=_init_c,
+                    init_img=init_img,
+                    flat_j=float(j),
+                    flat_ratio=float(pib_ratio),
+                )
+                recorder.gs_warm_start = bool(_gs_admitted)
         try:
             if algorithm != "spgd":
                 _rec = _run_heuristic(
