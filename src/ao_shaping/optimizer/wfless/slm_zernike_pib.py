@@ -1306,15 +1306,16 @@ def _pib_arm_blaze(blaze_direction, blaze_period_px, cam, cam_size, camera_confi
 
 
 def _current_phase_overlay(slm: Any) -> np.ndarray | None:
-    """读取句柄当前的弧度叠加层（GUI 离焦），读不到按「无叠加」处理。"""
+    """读取句柄当前的弧度叠加层（GUI 离焦），作为 GS 基底的合并基底。
+
+    两个驱动与代理的 ``get_phase_overlay`` 都只是返回内存里的数组副本，因此
+    这里**不设兜底**：读不出来就让它抛，静默按「无叠加」继续会把用户的离焦
+    悄悄丢掉。句柄没有该能力时返回 ``None``（真无叠加）。
+    """
     getter = getattr(slm, "get_phase_overlay", None)
     if not callable(getter):
         return None
-    try:
-        return getter()
-    except Exception as exc:  # policy: 叠加层读取失败按无叠加继续，不卡整形主流程
-        logger.warning("读取相位叠加层失败，按无叠加处理: {}", exc)
-        return None
+    return getter()
 
 
 def _set_gs_overlay(
