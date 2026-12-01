@@ -1,6 +1,14 @@
 # W1130 #247 采集前轴路由断言
 
-- 生成时间 (UTC)：`2026-12-01T02:19:01+00:00`
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/hw_window_20261130_axis_route_assert.py`](../../../../scripts/slm/hw_window_20261130_axis_route_assert.py)
+> **复现命令**: `python scripts/slm/hw_window_20261130_axis_route_assert.py --routing-dir data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing --out report/shape_trials/hw_window_20261130_direction_freeze/route`
+> **数据/关联脚本**: [`scripts/slm/capture_issue247_238_probes_20261128.py`](../../../../scripts/slm/capture_issue247_238_probes_20261128.py)
+> **运行环境**: 硬件采集 + 离线判读；判读阶段不占设备
+> **说明**: P0-b 轴路由断言（axes_seen 与批量中位数 pitch 门）；raw 帧由 stage P 采集脚本产生。
+<!-- provenance:end -->
+
+- 生成时间 (UTC)：`2026-12-01T03:54:01+00:00`
 - 输入目录：`data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing`
 - 输出目录：`report/shape_trials/hw_window_20261130_direction_freeze/route`
 - schema：`hw-window-20261130-axis-route-assert/v2`

@@ -1,8 +1,26 @@
 # W1130 #247 方向判据判读（自动生成）
 
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/hw_window_20261130_direction_verdict.py`](../../../../scripts/slm/hw_window_20261130_direction_verdict.py)
+> **复现命令**: `python scripts/slm/hw_window_20261130_direction_verdict.py --r1 data/debug/hw_window_20261130_dir_r1_flat --r2 data/debug/hw_window_20261130_dir_r2_flat --full data/debug/hw_window_20261130_dir_full --convention p0b_row --grating-axis --out report/shape_trials/hw_window_20261130_direction_freeze/verdict`
+> **数据/关联脚本**: [`scripts/slm/issue247_geometry_capture_20261120.py`](../../../../scripts/slm/issue247_geometry_capture_20261120.py)
+> **运行环境**: 硬件采集 + 离线判读；判读阶段不占设备
+> **说明**: W1130 #247 方向判据 A/B/C；--convention p0b_row 与 --grating-axis 为 2026-12-01 用户裁定的缺陷 #2 更正（预注册 §11.5），去掉两参数即复现原冻结判据。
+<!-- provenance:end -->
+
 - schema：`hw-window-20261130-direction-verdict/v1`
-- 生成时间：`2026-12-01T03:05:36+00:00`
-- 总判 `direction_freeze_pass`：**FAIL**
+- 生成时间：`2026-12-01T03:53:31+00:00`
+- 总判 `direction_freeze_pass`：**PASS**
+
+## 判据版本
+
+| 项 | 值 |
+|---|---|
+| A 参考角口径 `reference_convention` | `p0b_row` |
+| `grating_*` 轴判定 `grating_axis_mode` | True |
+| 是否预注册原判据 | False |
+
+口径说明：`prereg_col` = 预注册 §2「参考角」原样（panel-x → 0°）；`p0b_row` = 同一表 P0-b 行口径（panel-x → CCD row，`(dr,dc) ∝ (+k_col,+k_row)`）。两者相差 90°，属预注册缺陷 #2（`docs/dev/hw_window_20261130_direction_freeze_prereg.md` §11.3），阈值、容差、参考位移均未改动。`grating_axis_mode=true` 时 `grating_*` 只按轴（mod 180°）判定，因其 ±1 级等亮、带符号角无意义。
 
 ## 输入与阈值
 
@@ -23,8 +41,8 @@
 
 ## 判据 A：六方向单门 2/2
 
-- `six_direction_2of2` = **FAIL**
-- r1 = FAIL，r2 = FAIL
+- `six_direction_2of2` = **PASS**
+- r1 = PASS，r2 = PASS
 
 ### r1（`data\debug\hw_window_20261130_dir_r1_flat`，28 帧）
 
@@ -32,14 +50,14 @@
 
 | id | 参考角 | 实测角 | 夹角 | 轴夹角* | dist px | 期望 px | pitch 比 | 判定 |
 |---|---|---|---|---|---|---|---|---|
-| grating_x_p128 | 0° | 91.15° | 91.15° | 88.85° | 59.02 | 58.88 | 1.0020 | FAIL |
-| grating_y_p128 | 90° | 181.48° | 91.48° | 88.52° | 59.21 | 58.88 | 1.0060 | FAIL |
-| tilt_x_plus | 0° | 273.46° | 86.54° | 86.54° | 59.23 | 58.88 | 1.0060 | FAIL |
-| tilt_x_minus | 180° | 91.74° | 88.26° | 88.26° | 59.09 | 58.88 | 1.0040 | FAIL |
-| tilt_y_plus | 90° | 1.38° | 88.62° | 88.62° | 63.85 | 62.80 | 1.0170 | FAIL |
-| tilt_y_minus | 270° | 181.43° | 88.57° | 88.57° | 63.19 | 62.80 | 1.0060 | FAIL |
+| grating_x_p128 | 270° | 91.15° | 1.15° | 1.15° | 59.02 | 58.88 | 1.0020 | PASS |
+| grating_y_p128 | 0° | 181.48° | 1.48° | 1.48° | 59.21 | 58.88 | 1.0060 | PASS |
+| tilt_x_plus | 270° | 273.46° | 3.46° | 3.46° | 59.23 | 58.88 | 1.0060 | PASS |
+| tilt_x_minus | 90° | 91.74° | 1.74° | 1.74° | 59.09 | 58.88 | 1.0040 | PASS |
+| tilt_y_plus | 0° | 1.38° | 1.38° | 1.38° | 63.85 | 62.80 | 1.0170 | PASS |
+| tilt_y_minus | 180° | 181.43° | 1.43° | 1.43° | 63.19 | 62.80 | 1.0060 | PASS |
 
-\* 轴夹角 = min(夹角, 180°−夹角)，仅信息项，不进判据（0/π 二元光栅的 ±1 级等亮，落点在哪一侧由数据决定）。
+\* 轴夹角 = min(夹角, 180°−夹角)，不进判据（0/π 二元光栅的 ±1 级等亮，落点在哪一侧由数据决定）。 本轮 `grating_axis_mode=true`，`grating_*` 的判定用的是轴夹角。
 
 ### r2（`data\debug\hw_window_20261130_dir_r2_flat`，28 帧）
 
@@ -47,14 +65,14 @@
 
 | id | 参考角 | 实测角 | 夹角 | 轴夹角* | dist px | 期望 px | pitch 比 | 判定 |
 |---|---|---|---|---|---|---|---|---|
-| grating_x_p128 | 0° | 89.98° | 89.98° | 89.98° | 58.97 | 58.88 | 1.0020 | FAIL |
-| grating_y_p128 | 90° | 181.52° | 91.52° | 88.48° | 59.20 | 58.88 | 1.0050 | FAIL |
-| tilt_x_plus | 0° | 273.36° | 86.64° | 86.64° | 59.79 | 58.88 | 1.0150 | FAIL |
-| tilt_x_minus | 180° | 91.76° | 88.24° | 88.24° | 57.91 | 58.88 | 0.9840 | FAIL |
-| tilt_y_plus | 90° | 0.50° | 89.50° | 89.50° | 64.41 | 62.80 | 1.0260 | FAIL |
-| tilt_y_minus | 270° | 181.06° | 88.94° | 88.94° | 63.21 | 62.80 | 1.0060 | FAIL |
+| grating_x_p128 | 270° | 89.98° | 0.02° | 0.02° | 58.97 | 58.88 | 1.0020 | PASS |
+| grating_y_p128 | 0° | 181.52° | 1.52° | 1.52° | 59.20 | 58.88 | 1.0050 | PASS |
+| tilt_x_plus | 270° | 273.36° | 3.36° | 3.36° | 59.79 | 58.88 | 1.0150 | PASS |
+| tilt_x_minus | 90° | 91.76° | 1.76° | 1.76° | 57.91 | 58.88 | 0.9840 | PASS |
+| tilt_y_plus | 0° | 0.50° | 0.50° | 0.50° | 64.41 | 62.80 | 1.0260 | PASS |
+| tilt_y_minus | 180° | 181.06° | 1.05° | 1.05° | 63.21 | 62.80 | 1.0060 | PASS |
 
-\* 轴夹角 = min(夹角, 180°−夹角)，仅信息项，不进判据（0/π 二元光栅的 ±1 级等亮，落点在哪一侧由数据决定）。
+\* 轴夹角 = min(夹角, 180°−夹角)，不进判据（0/π 二元光栅的 ±1 级等亮，落点在哪一侧由数据决定）。 本轮 `grating_axis_mode=true`，`grating_*` 的判定用的是轴夹角。
 
 ### 信息项：同 id 两遍主级位移差（G1，不进判据）
 

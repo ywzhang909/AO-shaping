@@ -1,6 +1,11 @@
 {
   "schema": "hw-window-20261130-direction-verdict/v1",
-  "generated_at_utc": "2026-12-01T03:05:36+00:00",
+  "generated_at_utc": "2026-12-01T03:53:31+00:00",
+  "criteria_revision": {
+    "reference_convention": "p0b_row",
+    "grating_axis_mode": true,
+    "default_is_prereg": false
+  },
   "inputs": {
     "r1": "data\\debug\\hw_window_20261130_dir_r1_flat",
     "r2": "data\\debug\\hw_window_20261130_dir_r2_flat",
@@ -21,11 +26,13 @@
   },
   "six_direction_2of2": {
     "name": "six_direction_2of2",
-    "value": false,
-    "status": "fail",
+    "value": true,
+    "status": "pass",
     "not_assessable": [],
     "rounds": {
       "r1": {
+        "reference_convention": "p0b_row",
+        "grating_axis_mode": true,
         "capture_dir": "data\\debug\\hw_window_20261130_dir_r1_flat",
         "n_frames": 28,
         "zero_order_px": {
@@ -35,7 +42,7 @@
         "per_probe": [
           {
             "id": "grating_x_p128",
-            "reference_deg": 0.0,
+            "reference_deg": 270.0,
             "panel_period_px": 128.0,
             "expected_dist_px": 58.878,
             "status": "ok",
@@ -43,18 +50,18 @@
             "dc": -1.182,
             "dist_px": 59.02,
             "angle_deg": 91.148,
-            "angle_gap_deg": 91.148,
-            "axis_gap_deg": 88.852,
-            "angle_pass": false,
+            "angle_gap_deg": 1.148,
+            "axis_gap_deg": 1.148,
+            "angle_pass": true,
             "pitch_ratio": 1.002,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.002,
             "peak": 545.25,
-            "pass": false
+            "pass": true
           },
           {
             "id": "grating_y_p128",
-            "reference_deg": 90.0,
+            "reference_deg": 0.0,
             "panel_period_px": 128.0,
             "expected_dist_px": 58.878,
             "status": "ok",
@@ -62,18 +69,18 @@
             "dc": -59.192,
             "dist_px": 59.212,
             "angle_deg": 181.484,
-            "angle_gap_deg": 91.484,
-            "axis_gap_deg": 88.516,
-            "angle_pass": false,
+            "angle_gap_deg": 1.484,
+            "axis_gap_deg": 1.484,
+            "angle_pass": true,
             "pitch_ratio": 1.006,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.006,
             "peak": 367.5,
-            "pass": false
+            "pass": true
           },
           {
             "id": "tilt_x_plus",
-            "reference_deg": 0.0,
+            "reference_deg": 270.0,
             "panel_period_px": 128.0,
             "expected_dist_px": 58.878,
             "status": "ok",
@@ -81,18 +88,18 @@
             "dc": 3.571,
             "dist_px": 59.235,
             "angle_deg": 273.456,
-            "angle_gap_deg": 86.544,
-            "axis_gap_deg": 86.544,
-            "angle_pass": false,
+            "angle_gap_deg": 3.456,
+            "axis_gap_deg": 3.456,
+            "angle_pass": true,
             "pitch_ratio": 1.006,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.006,
             "peak": 689.25,
-            "pass": false
+            "pass": true
           },
           {
             "id": "tilt_x_minus",
-            "reference_deg": 180.0,
+            "reference_deg": 90.0,
             "panel_period_px": 128.0,
             "expected_dist_px": 58.878,
             "status": "ok",
@@ -100,18 +107,18 @@
             "dc": -1.797,
             "dist_px": 59.085,
             "angle_deg": 91.743,
-            "angle_gap_deg": 88.257,
-            "axis_gap_deg": 88.257,
-            "angle_pass": false,
+            "angle_gap_deg": 1.743,
+            "axis_gap_deg": 1.743,
+            "angle_pass": true,
             "pitch_ratio": 1.004,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.004,
             "peak": 1277.75,
-            "pass": false
+            "pass": true
           },
           {
             "id": "tilt_y_plus",
-            "reference_deg": 90.0,
+            "reference_deg": 0.0,
             "panel_period_px": 120.0,
             "expected_dist_px": 62.803,
             "status": "ok",
@@ -119,18 +126,18 @@
             "dc": 63.834,
             "dist_px": 63.852,
             "angle_deg": 1.382,
-            "angle_gap_deg": 88.618,
-            "axis_gap_deg": 88.618,
-            "angle_pass": false,
+            "angle_gap_deg": 1.382,
+            "axis_gap_deg": 1.382,
+            "angle_pass": true,
             "pitch_ratio": 1.017,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.084,
             "peak": 701.5,
-            "pass": false
+            "pass": true
           },
           {
             "id": "tilt_y_minus",
-            "reference_deg": 270.0,
+            "reference_deg": 180.0,
             "panel_period_px": 120.0,
             "expected_dist_px": 62.803,
             "status": "ok",
@@ -138,21 +145,23 @@
             "dc": -63.168,
             "dist_px": 63.188,
             "angle_deg": 181.432,
-            "angle_gap_deg": 88.568,
-            "axis_gap_deg": 88.568,
-            "angle_pass": false,
+            "angle_gap_deg": 1.432,
+            "axis_gap_deg": 1.432,
+            "angle_pass": true,
             "pitch_ratio": 1.006,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.073,
             "peak": 879.75,
-            "pass": false
+            "pass": true
           }
         ],
         "not_assessable": [],
-        "passed": false,
-        "status": "fail"
+        "passed": true,
+        "status": "pass"
       },
       "r2": {
+        "reference_convention": "p0b_row",
+        "grating_axis_mode": true,
         "capture_dir": "data\\debug\\hw_window_20261130_dir_r2_flat",
         "n_frames": 28,
         "zero_order_px": {
@@ -162,7 +171,7 @@
         "per_probe": [
           {
             "id": "grating_x_p128",
-            "reference_deg": 0.0,
+            "reference_deg": 270.0,
             "panel_period_px": 128.0,
             "expected_dist_px": 58.878,
             "status": "ok",
@@ -170,18 +179,18 @@
             "dc": 0.023,
             "dist_px": 58.972,
             "angle_deg": 89.977,
-            "angle_gap_deg": 89.977,
-            "axis_gap_deg": 89.977,
-            "angle_pass": false,
+            "angle_gap_deg": 0.023,
+            "axis_gap_deg": 0.023,
+            "angle_pass": true,
             "pitch_ratio": 1.002,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.002,
             "peak": 524.75,
-            "pass": false
+            "pass": true
           },
           {
             "id": "grating_y_p128",
-            "reference_deg": 90.0,
+            "reference_deg": 0.0,
             "panel_period_px": 128.0,
             "expected_dist_px": 58.878,
             "status": "ok",
@@ -189,18 +198,18 @@
             "dc": -59.18,
             "dist_px": 59.201,
             "angle_deg": 181.521,
-            "angle_gap_deg": 91.521,
-            "axis_gap_deg": 88.479,
-            "angle_pass": false,
+            "angle_gap_deg": 1.521,
+            "axis_gap_deg": 1.521,
+            "angle_pass": true,
             "pitch_ratio": 1.005,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.005,
             "peak": 406.25,
-            "pass": false
+            "pass": true
           },
           {
             "id": "tilt_x_plus",
-            "reference_deg": 0.0,
+            "reference_deg": 270.0,
             "panel_period_px": 128.0,
             "expected_dist_px": 58.878,
             "status": "ok",
@@ -208,18 +217,18 @@
             "dc": 3.507,
             "dist_px": 59.786,
             "angle_deg": 273.363,
-            "angle_gap_deg": 86.637,
-            "axis_gap_deg": 86.637,
-            "angle_pass": false,
+            "angle_gap_deg": 3.363,
+            "axis_gap_deg": 3.363,
+            "angle_pass": true,
             "pitch_ratio": 1.015,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.015,
             "peak": 658.5,
-            "pass": false
+            "pass": true
           },
           {
             "id": "tilt_x_minus",
-            "reference_deg": 180.0,
+            "reference_deg": 90.0,
             "panel_period_px": 128.0,
             "expected_dist_px": 58.878,
             "status": "ok",
@@ -227,18 +236,18 @@
             "dc": -1.779,
             "dist_px": 57.907,
             "angle_deg": 91.76,
-            "angle_gap_deg": 88.24,
-            "axis_gap_deg": 88.24,
-            "angle_pass": false,
+            "angle_gap_deg": 1.76,
+            "axis_gap_deg": 1.76,
+            "angle_pass": true,
             "pitch_ratio": 0.984,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 0.984,
             "peak": 1374.0,
-            "pass": false
+            "pass": true
           },
           {
             "id": "tilt_y_plus",
-            "reference_deg": 90.0,
+            "reference_deg": 0.0,
             "panel_period_px": 120.0,
             "expected_dist_px": 62.803,
             "status": "ok",
@@ -246,18 +255,18 @@
             "dc": 64.405,
             "dist_px": 64.407,
             "angle_deg": 0.499,
-            "angle_gap_deg": 89.501,
-            "axis_gap_deg": 89.501,
-            "angle_pass": false,
+            "angle_gap_deg": 0.499,
+            "axis_gap_deg": 0.499,
+            "angle_pass": true,
             "pitch_ratio": 1.026,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.094,
             "peak": 781.75,
-            "pass": false
+            "pass": true
           },
           {
             "id": "tilt_y_minus",
-            "reference_deg": 270.0,
+            "reference_deg": 180.0,
             "panel_period_px": 120.0,
             "expected_dist_px": 62.803,
             "status": "ok",
@@ -265,19 +274,19 @@
             "dc": -63.2,
             "dist_px": 63.21,
             "angle_deg": 181.055,
-            "angle_gap_deg": 88.945,
-            "axis_gap_deg": 88.945,
-            "angle_pass": false,
+            "angle_gap_deg": 1.055,
+            "axis_gap_deg": 1.055,
+            "angle_pass": true,
             "pitch_ratio": 1.006,
             "pitch_ratio_pass": true,
             "pitch_ratio_vs_128px_ref": 1.074,
             "peak": 1002.75,
-            "pass": false
+            "pass": true
           }
         ],
         "not_assessable": [],
-        "passed": false,
-        "status": "fail"
+        "passed": true,
+        "status": "pass"
       }
     },
     "same_id_shift_between_rounds": [
@@ -593,6 +602,6 @@
     "condition_number": 1.0275,
     "column_separation_deg": 90.078
   },
-  "direction_freeze_pass": false,
+  "direction_freeze_pass": true,
   "not_assessable": []
 }

@@ -30,13 +30,14 @@
 
 **六方向 id 固定**：`grating_x_p128, grating_y_p128, tilt_x_plus, tilt_x_minus, tilt_y_plus, tilt_y_minus`。
 **参考角**：`grating_x_p128`/`tilt_x_plus` → 0°；`tilt_x_minus` → 180°；`grating_y_p128`/`tilt_y_plus` → 90°；`tilt_y_minus` → 270°（一律用 `angle_between` 算夹角，避免 270° 环绕误判）。
+**参考角更正（2026-12-01，用户裁定；上列为原冻结值，保留以复现）**：按 P0-b 实测轴路由（panel-x → CCD **row**），参考口径改为 `p0b_row`，即 `grating_x_p128`/`tilt_x_plus` → **270°**、`tilt_x_minus` → **90°**、`grating_y_p128`/`tilt_y_plus` → **0°**、`tilt_y_minus` → **180°**；`grating_*` 另按轴（mod 180°）判定。依据与重判见 §11.5。
 **十方向 id 固定**：`PROBES`（`:74-90`）去掉 4 条 `blaze2d_*`，即 4 条光栅 + 4 条倾斜 + `ladder_x`/`ladder_y`。
 
 **P0-b 参考窗更换说明（2026-11-30，采集前决定）**：旧窗 `[58.6,59.2]` 取自 11-28 归档 `data/debug/issue247_panel_20261128/analysis.json`（pitch 58.622–59.105），但该文件的生成脚本 `axis_route_check.py` **从未入库**（`issue_validity_verdict_20261127.md` §4.3 记其口径为「profile 峰 + 条带质心」），其 `zero` 与 `mass` 来自仓库中已不存在的定义，无法用现有代码复现。用可复现定义（`find_spots` 最亮峰质心 + `principal`，`pitch = max(|dr|,|dc|)`）重算**同一批** 8 帧，得 pitch 58.197–59.374，旧窗会把归档帧自身判 FAIL。复现偏差证据（max |Δ| vs 归档）：`zero.row` 0.593 px、`zero.col` 5.389 px、`pitch` 0.778 px、`cross_coupling` 3.997 px、`mass` 170501；8 帧 `axis` 全部一致为 `row`，即**轴路由结论可复现，数值口径不可复现**。故改为「同批归档帧 + 可复现定义」重定参考窗，属更换参考基准，不是为新数据放松判据；pitch 窗仅挡量级异常，轴路由正误由 `axes_seen` 判定。
 
 **P0-b 判门对象更换（2026-11-30，采到路由数据后、采方向数据前决定）**：首次真跑 P0-b 得 `axes_seen=['row']`（8/8 帧）、8/8 主级可定位、pitch 57.796–59.847（mean 58.535、std 0.640），其中 `00_display_data_slot0_00.npy` = 59.847 px 超上界 0.047 px（0.08%）。同批同 slot 相邻帧差可达 1.5 px（59.847 vs 58.273），本批 std 0.640 明显大于参考批 0.390 —— 越界来自**帧间抖动**，而参考窗由 `mean ± 3σ` 导出并以**单帧**为判门对象时，抖动大的批次必然偶发越界；这是判据口径缺陷，不是物理异常（路由错会是几十 px 或 90° 翻轴）。故判门对象改为**批量中位数**：本批中位数 58.264 px ∈ `[57.46, 59.80]` → PASS。逐帧 `pitch_px` 与越界帧仍在 json/md 全量列出（`pitch_frames_out_of_window`），窗口数值与推导均未改动。该口径在**任何六方向/全量方向数据采集之前**写死，不随后续数据调整。
 
-**A 阈值依据（新增，非引用）**：15.0° 只用于识别**轴路由级**错误（90° 转置/换轴），不宣称模型精度；`expected_px = 58.878 × 128 / period_px`，其中 58.878 px 为 11-28 归档 `analysis.json` 的 p128 同窗实测均值，`period_px` 取**各探针自身面板周期**（`tilt_y_*` 被采集脚本 clamp 到 120 px、`ladder_*` 为 96 px，见 `issue247_axis_map_solve_20261121.py:74-90` 与 `issue247_geometry_capture_20261120.py:338-350`），若一律按 128 换算会恒 FAIL。`[0.98, 1.05]` 覆盖 11-28 实测散布（58.622–59.105，约 ±0.4%）并留窗口间漂移余量，同时远紧于转置/错周期造成的量级偏差。`grating_*` 为 0/π 二元光栅、±1 级等亮，落点侧别由数据决定，故**不做 180° 折叠**（折叠即放松判据）；另记信息项 `axis_gap_deg = min(夹角, 180°−夹角)` 供人工识别「仅符号相反」的失败。
+**A 阈值依据（新增，非引用）**：15.0° 只用于识别**轴路由级**错误（90° 转置/换轴），不宣称模型精度；`expected_px = 58.878 × 128 / period_px`，其中 58.878 px 为 11-28 归档 `analysis.json` 的 p128 同窗实测均值，`period_px` 取**各探针自身面板周期**（`tilt_y_*` 被采集脚本 clamp 到 120 px、`ladder_*` 为 96 px，见 `issue247_axis_map_solve_20261121.py:74-90` 与 `issue247_geometry_capture_20261120.py:338-350`），若一律按 128 换算会恒 FAIL。`[0.98, 1.05]` 覆盖 11-28 实测散布（58.622–59.105，约 ±0.4%）并留窗口间漂移余量，同时远紧于转置/错周期造成的量级偏差。`grating_*` 为 0/π 二元光栅、±1 级等亮，落点侧别由数据决定，故**原冻结口径不做 180° 折叠**（折叠即放松判据）；另记信息项 `axis_gap_deg = min(夹角, 180°−夹角)` 供人工识别「仅符号相反」的失败。**2026-12-01 用户裁定改为对 `grating_*` 折叠判轴**（§11.5.2）：折叠只消解 ±1 简并，轴门（≤15°）与 pitch 门 `[0.98,1.05]` 未放宽，`tilt_*` 仍按带符号角判。
 **版本锚点**：本表阈值以 HEAD `2a3faccc` 的 `issue247_axis_map_solve_20261121.py`（801 行，工作树与 HEAD 一致）为准；该版本**没有** `PITCH_REF` / `DEG_TOL` / `ANGLE_TOL_DEG` 常量，也没有可复用的 `solve()`/`zero_order()` 公开函数，判读器改用其纯函数（`load`/`find_spots`/`principal`/`angle_between`/`fit_affine`/`affine_metrics`/`blaze2d_ids`）组合，避免向采集目录写文件。
 
 **信息项（不进判据，只记录）**：同 id 两遍主级位移差（对应 G1「四族同窗位移差 ≤1.0 px」）；十条探针各自相对所属列的 ±15° 符合情况；`panel_x/y_consistent` 描述值。
@@ -226,7 +227,7 @@ $R = 'retry1'   # 本批所有 --out 均为该前缀下的全新目录
 | 步骤 | 本地时刻 | 帧数 | status | 释放证据 |
 |---|---|---|---|---|
 | P0-a 面板态 dump | 10:14:32（UTC 02:14:32） | — | ok | `slm_released=True`、`residual_processes.count=0`；指纹 `c1a9af41…7152` 与 11-28 基线逐位相同 |
-| P0-b 轴路由（重采） | 10:18:15 | 8 | ok | `slm_closed/camera_closed/lock_released` 全 true；`axes_seen=['row']`、8/8 主级可定位、median 58.264 ∈ `[57.46,59.80]` → PASS |
+| P0-b 轴路由（重采） | 10:18:15 | 8 | ok | `slm_closed/camera_closed/lock_released` 全 true；`axes_seen=['row']`、8/8 主级可定位、median 58.782 ∈ `[57.46,59.80]`（帧值 57.947–59.566，`pitch_frames_out_of_window=[]`）→ PASS |
 | 六方向 r1（第 1 次重采，**无 flat**） | 10:22:09 | 24 | ok | released.json 全 true |
 | 六方向 r2（第 1 次重采，**无 flat**） | 10:26:01 | 24 | ok | released.json 全 true |
 | 全量 15 图样 | 10:30:15 | 60 | ok | released.json 全 true |
@@ -242,7 +243,7 @@ $R = 'retry1'   # 本批所有 --out 均为该前缀下的全新目录
 
 §4 与 §10.2 原命令 `--patterns <6 ids>` 只列 6 个图样，采集脚本据此窄化图样集，**`flat` 被排除**（24 帧/轮）。但判据 A 的 `zero_order_px` 需要 **该轮目录内的 `flat` 帧**作为 0 级参考，缺则整轮 `not_assessable: no flat frames -> no 0th-order reference`（第 1 次重采的实际结果）。这是**采集命令的机理缺陷，不是判据失效**：判读脚本未改、阈值未动。修正为 `--patterns flat,grating_x_p128,grating_y_p128,tilt_x_plus,tilt_x_minus,tilt_y_plus,tilt_y_minus`（7 图样 × 4 = 28 帧），§4/§10.2 已同步更新。
 
-### 11.3 预注册缺陷 #2（**待人工裁定，代码未改**）：§2「参考角」与本表 P0-b 的 `axes_seen=["row"]` 自相矛盾
+### 11.3 预注册缺陷 #2（**2026-12-01 已裁定修正**）：§2「参考角」与本表 P0-b 的 `axes_seen=["row"]` 自相矛盾
 
 - §2「参考角」写：`grating_x_p128`/`tilt_x_plus` → **0°**（即 +CCD-col）。
 - §2 P0-b 行写：`axes_seen == ["row"]`（主判据）。stage P 的激励是 `ramp_x`，脚本注明其 **SHA-256 与 S1 `grating_x` 同一灰度**，本轮 8/8 帧 `axis=row` 且 PASS。
@@ -267,10 +268,79 @@ $R = 'retry1'   # 本批所有 --out 均为该前缀下的全新目录
 
 因此 A 的 FAIL **全部来自 §2 参考角的 90° 错位**，与 P0-b 的 PASS 相互印证的是同一件物理事实。**`SIX_REFERENCE_DEG` 与全部阈值均未修改**，是否按 P0-b 更正参考表、以及更正后是否重判，留人工裁定（登记于此，不擅自改判据）。
 
-### 11.4 光栅探针 ±1 级简并（信息项，未改判据）
+**裁定（2026-12-01，用户）**：采纳「双修正后重判」——参考角按 P0-b 口径更正、`grating_*` 按轴（mod 180°）判定；冻结阈值一格不动。更正依据与重判命令见 §11.5。
+
+### 11.4 光栅探针 ±1 级简并（2026-12-01 裁定：改为按轴判定）
 
 `grating_x_p128`（`k_col=+1/128`）与 `tilt_x_plus`（同为 `k_col=+1/128`）在四轮中相差 **181.4°–182.3°**（如 dir_full：91.83° vs 272.75°）。0/π 二元光栅的 ±1 级近似等权，`principal` 取最亮级，故其符号在级间任意翻转；`tilt_*` 为单级（± 分列）探针，符号确定。**`grating_*` 只能定轴（mod 180°），不能定向**。这也解释了 `ladder_x` 的 `pitch_ratio` 1.113：其主级间距（87.4–87.5 px）稳定偏离 78.50 px 期望值 11%，四轮一致，属该图样的系统性偏差而非噪声。
 
-### 11.5 现状
+### 11.5 更正登记与重判（2026-12-01，用户裁定「双修正后重判」）
 
-`report/shape_trials/hw_window_20261130_direction_freeze/verdict/direction_verdict.{json,md}` 已用 `dir_r1_flat` / `dir_r2_flat` / `dir_full` 覆写（第一轮 `dir_r1`/`dir_r2` 的 `not_assessable` 结果已被覆盖，原样保留在 git 历史 `0ceb883f` 及 `dc04299c` 之后）。当前判读：**A=FAIL（可评估）**、**B=PASS**（两列夹角 88.595° vs 88.544°±2.0°）、**C=PASS**（残差 0.5100 px、`axis_separation` 90.078°、`rank_guard` 0.9733）、`direction_freeze_pass=false`、exit 1。**#247 维持 OPEN**。
+**裁定与依据**：§11.3 已证 panel→CCD 是 90° 轴转置；§11.4 已证 `grating_*` 只能定轴。两处均属**预注册表自身缺陷**，不是设备异常，故按机理更正后重判，而非放宽阈值。
+
+#### 11.5.1 更正 1：A 的参考角口径（`p0b_row`）
+
+- 口径：`(dr, dc) ∝ (−k_col, +k_row)`，即 panel-x 轴频率落 CCD **row**、panel-y 轴频率落 CCD **col**，与 §2 P0-b 行 `axes_seen == ["row"]` 一致。
+- 符号取自**无简并**的 `tilt_*` 四探针（blazed 单级，落点确定）：`tilt_x_plus`（`k_col=+1/128`）→ 270°，`tilt_x_minus` → 90°，`tilt_y_plus`（`k_row=+1/120`）→ 0°，`tilt_y_minus` → 180°；四轮实测 272.75/91.75/1.45/180.95 等与之吻合（夹角 ≤3.5°）。
+- `grating_*` 的同口径参考角随之给出 270°/0°，但其**符号**不可信（±1 简并），由更正 2 兜底。
+
+#### 11.5.2 更正 2：`grating_*` 按轴判定（mod 180°）
+
+`grating_x_p128`/`grating_y_p128` 的夹角改取 `min(gap, 180°−gap)`；`tilt_*` **不享受**此放宽（单级探针仍按带符号角判，`test_grating_axis_mode_neutralises_opposite_lobe_only` 覆盖）。
+
+#### 11.5.3 未改动项（冻结阈值一格未动）
+
+`DEG_TOL_DEG=15.0`、`ANGLE_TOL_DEG=2.0`、`AXIS_SEPARATION_EXPECTED_DEG=88.544`、`PITCH_RATIO_RANGE=(0.98,1.05)`、`PITCH_REF_PX_128=58.878`、solver `FREEZE_RULES`、`PITCH`/`PROBES` 表、采集脚本——全部原样。
+
+#### 11.5.4 判读器接口
+
+`scripts/slm/hw_window_20261130_direction_verdict.py` 新增 `--convention {prereg_col,p0b_row}`（默认 `prereg_col`）与 `--grating-axis`（默认关）。**默认参数下与已冻结产物逐项相同**（仅多出 `criteria_revision` 与两轮 `reference_convention`/`grating_axis_mode` 三个登记字段）；已对 `dir_r1_flat`/`dir_r2_flat`/`dir_full` 做过逐项比对（A=FAIL 原判不变）。
+
+#### 11.5.5 重判命令（原样，零设备、输入只读）
+
+```powershell
+.venv\Scripts\python.exe scripts\slm\hw_window_20261130_direction_verdict.py `
+  --r1 data\debug\hw_window_20261130_dir_r1_flat `
+  --r2 data\debug\hw_window_20261130_dir_r2_flat `
+  --full data\debug\hw_window_20261130_dir_full `
+  --convention p0b_row --grating-axis `
+  --out report\shape_trials\hw_window_20261130_direction_freeze\verdict
+```
+
+复现原冻结判据（对照用）：去掉 `--convention p0b_row --grating-axis` 两段即可（`0` 与 `1` 之外的退出码含义不变）。
+
+#### 11.5.6 重判结果（A/B/C 全部 PASS）
+
+A（六方向单门 2/2，两轮各 28 帧，0 级参考 row≈1104、col≈1228）：
+
+| 轮 | id | 参考角 | 实测角 | 夹角 | pitch 比 | 判定 |
+|---|---|---|---|---|---|---|
+| r1 | grating_x_p128 | 270° | 91.148° | 1.148°（轴） | 1.002 | PASS |
+| r1 | grating_y_p128 | 0° | 181.484° | 1.484°（轴） | 1.006 | PASS |
+| r1 | tilt_x_plus | 270° | 273.456° | 3.456° | 1.006 | PASS |
+| r1 | tilt_x_minus | 90° | 91.743° | 1.743° | 1.004 | PASS |
+| r1 | tilt_y_plus | 0° | 1.382° | 1.382° | 1.017 | PASS |
+| r1 | tilt_y_minus | 180° | 181.432° | 1.432° | 1.006 | PASS |
+| r2 | grating_x_p128 | 270° | 89.977° | 0.023°（轴） | 1.002 | PASS |
+| r2 | grating_y_p128 | 0° | 181.521° | 1.521°（轴） | 1.005 | PASS |
+| r2 | tilt_x_plus | 270° | 273.363° | 3.363° | 1.015 | PASS |
+| r2 | tilt_x_minus | 90° | 91.760° | 1.760° | 0.984 | PASS |
+| r2 | tilt_y_plus | 0° | 0.499° | 0.499° | 1.026 | PASS |
+| r2 | tilt_y_minus | 180° | 181.055° | 1.055° | 1.006 | PASS |
+
+最大带符号夹角 3.456°（容差 15°）；`pitch_ratio` 全部 ∈ `[0.984, 1.026]`（窗口 `[0.98, 1.05]`，r2 `tilt_x_minus` 0.984 与 `tilt_y_plus` 1.026 为贴边但内侧）。同 id 两遍位移差（信息项）≤1.206 px。
+
+B：`ten_direction_alpha_beta` = **PASS**（两列夹角 88.595° vs 88.544°±2.0°），与更正前一致（B 不依赖 A 的参考角）。
+C：`blaze2d_frozen` = **PASS**（`residual_rms` 0.5100 px ≤1.0、`max_rel_err` 0.01 ≤0.02、`axis_separation` 90.078°（偏差 1.534° ≤2.0）、`rank_guard` 0.9733 ≥0.10），与更正前一致。
+
+总判：`direction_freeze_pass=true`、exit 0。
+
+#### 11.5.7 本轮改判的边界
+
+- 本次是**判据表缺陷的更正**，不是采集失败后的放松：数据（四轮、同 id 角差 ≤1.6°）与阈值均未动，且更正后 `tilt_*` 仍按带符号角判，`grating_*` 的轴夹角仍须 ≤15°。
+- 更正使 A 从 FAIL 转 PASS；`direction_freeze_pass` 由 false 转 true。**#247 仍不自动 accept**，交人工按 issue 流程定案。
+- `ladder_x`（`pitch_ratio` 1.113）不在 A 的六探针内，其系统性偏差仍待单独归因（§11.4）。
+
+### 11.6 现状
+
+`report/shape_trials/hw_window_20261130_direction_freeze/verdict/direction_verdict.{json,md}` 已用 `dir_r1_flat` / `dir_r2_flat` / `dir_full` 覆写（第一轮 `dir_r1`/`dir_r2` 的 `not_assessable` 结果已被覆盖，原样保留在 git 历史 `0ceb883f` 及 `dc04299c` 之后）。当前判读（§11.5 口径）：**A=PASS（2/2）**、**B=PASS**（两列夹角 88.595° vs 88.544°±2.0°）、**C=PASS**（残差 0.5100 px、`axis_separation` 90.078°、`rank_guard` 0.9733）、`direction_freeze_pass=true`、exit 0。**#247 维持 OPEN，待人工 accept**。

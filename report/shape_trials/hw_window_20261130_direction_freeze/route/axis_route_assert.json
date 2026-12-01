@@ -1,6 +1,6 @@
 {
   "schema": "hw-window-20261130-axis-route-assert/v2",
-  "generated_utc": "2026-12-01T02:19:01+00:00",
+  "generated_utc": "2026-12-01T03:54:01+00:00",
   "routing_dir": "data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing",
   "out_dir": "report/shape_trials/hw_window_20261130_direction_freeze/route",
   "n_frames": 8,
