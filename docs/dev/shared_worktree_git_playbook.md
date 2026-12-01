@@ -20,6 +20,28 @@
 git diff -U0 HEAD -- <file>
 ```
 
+### 1.1 恢复路径内容：`git checkout -- <path>` 恢复的是**索引**，不是 HEAD
+
+当你自己的改动（含错误版本）已被 `git add` 暂存，再 `git checkout -- <path>` 得到的
+是**索引里的那份**，即把坏版本原样还回来，看似"恢复"实则无效。要从 HEAD 重置
+工作树与索引，必须显式指定来源：
+
+```powershell
+git checkout HEAD -- <path>     # 工作树 + 索引一起回 HEAD
+```
+
+（对应 `restore --source=HEAD --staged --worktree`。）判据：`git diff --quiet HEAD -- <path>`
+exit 0 且 `git diff --quiet -- <path>` exit 0 才真干净。
+
+### 1.2 字节级删除字典条目：条目闭合是 `},` 不是 `}`
+
+按行删除 `_PREEXISTING_BROKEN` 这类 `dict[str, dict[str, str]]` 的条目时，若以
+`lines[i].strip() == b"}"` 找闭合，会**跳过**条目自己的 `    },`（strip 为 `},`），
+一路扫到字典最外层 `}`，把整段尾部连同字典闭合括号一起删掉，留下未闭合的 `{`
+（`SyntaxError: '{' was never closed`）。找条目闭合须匹配 `strip() == b"},"`，
+并断言该行恰为 4 空格缩进（内层 tuple 闭合是 8 空格、strip 为 `),`）。删除后必须
+`ast.parse` 自检。
+
 ## 2. hunk 拆分与 blob 重建（cacheinfo 法）
 
 把一行改动从混合 diff 里拆出来、单独暂存：
