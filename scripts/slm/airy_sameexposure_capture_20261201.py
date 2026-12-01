@@ -12,7 +12,8 @@
 ``r0``、``EE90`` 三个量一个字都不随掩膜变，``K`` 只在 x 轴上变 1%–2%。所以差异不是
 分析口径造成的，只能来自采集条件。
 
-本脚本只采 6 条探针，全部锁在同一个曝光下：
+本脚本只采 10 条探针（reference_start、±x/±y 各 @64、@128、reference_end），
+全部锁在同一个曝光下：
 
 * ``--exposure-lock-ms auto``（默认）：首个探针 ``reference_start`` 仍走正常曝光阶梯，
   落定后**其后全部探针**沿用该曝光，不再跑阶梯；
@@ -56,8 +57,10 @@ PLAN_NAME = "probe_plan.json"
 LOCK_EVIDENCE_NAME = "device_lock.json"
 SCHEMA = "airy_sameexposure_capture/1"
 
-#: 只采一个斜坡周期：艾里标定只需要 ±位移的两个采样点，多周期只增加占机时间。
-RAMP_PERIOD = 64
+#: 斜坡周期取 (64, 128)：与 r2 采集的探针族**逐条可比**，且每条轴有 4 个采样点
+#: （±1 × 两周期）—— 两点拟合（只有 ±64）没有残差可看，斜率对不对、轴是否线性
+#: 都判不出来；多采 4 条探针只多几十帧，占机时间相对 210 s 持锁空等可忽略。
+RAMP_PERIODS = (64, 128)
 
 
 def _utc_now() -> str:
@@ -69,7 +72,7 @@ def expected_labels(grid: int, seed: int) -> list[str]:
     """本脚本要采的探针清单 —— 直接问 ``capture.probes``，不另抄一份标签表。"""
     return [
         str(label)
-        for label, _split, _grid in capture.probes(grid, 0, seed, (RAMP_PERIOD,))
+        for label, _split, _grid in capture.probes(grid, 0, seed, RAMP_PERIODS)
     ]
 
 
@@ -80,7 +83,7 @@ def build_plan_doc(args: argparse.Namespace, labels: list[str]) -> dict[str, Any
         "schema": SCHEMA,
         "grid": int(args.grid),
         "frames": per_probe_frames,
-        "ramp_period": RAMP_PERIOD,
+        "ramp_periods": list(RAMP_PERIODS),
         "seed": int(args.seed),
         "probes": labels,
         "probe_count": len(labels),
@@ -126,8 +129,12 @@ def self_test() -> int:
         "reference_start",
         "ramp_x_64_-1",
         "ramp_x_64_1",
+        "ramp_x_128_-1",
+        "ramp_x_128_1",
         "ramp_y_64_-1",
         "ramp_y_64_1",
+        "ramp_y_128_-1",
+        "ramp_y_128_1",
         "reference_end",
     ]:
         raise SystemExit(f"self-test FAIL: 探针清单不符: {labels}")
@@ -135,17 +142,18 @@ def self_test() -> int:
         raise SystemExit("self-test FAIL: 探针标签重复")
     phases = {
         str(label): np.asarray(phase, dtype=np.float64)
-        for label, _split, phase in capture.probes(grid, 0, seed, (RAMP_PERIOD,))
+        for label, _split, phase in capture.probes(grid, 0, seed, RAMP_PERIODS)
     }
     for axis in ("x", "y"):
-        positive = phases[f"ramp_{axis}_{RAMP_PERIOD}_1"]
-        negative = phases[f"ramp_{axis}_{RAMP_PERIOD}_-1"]
-        if not np.isfinite(positive).all() or not np.isfinite(negative).all():
-            raise SystemExit(f"self-test FAIL: {axis} 斜坡相位含 NaN/Inf")
-        if float(np.abs(positive + negative).max()) != 0.0:
-            raise SystemExit(f"self-test FAIL: {axis} ± 斜坡相位不互为负")
-        if float(np.abs(positive).max()) <= 0.0:
-            raise SystemExit(f"self-test FAIL: {axis} 斜坡相位恒零")
+        for period in RAMP_PERIODS:
+            positive = phases[f"ramp_{axis}_{period}_1"]
+            negative = phases[f"ramp_{axis}_{period}_-1"]
+            if not np.isfinite(positive).all() or not np.isfinite(negative).all():
+                raise SystemExit(f"self-test FAIL: {axis}@{period} 斜坡相位含 NaN/Inf")
+            if float(np.abs(positive + negative).max()) != 0.0:
+                raise SystemExit(f"self-test FAIL: {axis}@{period} ± 斜坡相位不互为负")
+            if float(np.abs(positive).max()) <= 0.0:
+                raise SystemExit(f"self-test FAIL: {axis}@{period} 斜坡相位恒零")
     if parse_exposure_lock("auto") != "auto":
         raise SystemExit("self-test FAIL: 'auto' 未被识别")
     if float(parse_exposure_lock("0.066")) != 0.066:
@@ -157,7 +165,7 @@ def self_test() -> int:
         raise SystemExit(f"self-test FAIL: 计划文档字段不符: {doc}")
     print(
         f"self-test OK: probes={len(labels)} frames={doc['planned_frames']} "
-        f"lock={doc['exposure_lock']!r} ramp_period={RAMP_PERIOD}"
+        f"lock={doc['exposure_lock']!r} ramp_periods={list(RAMP_PERIODS)}"
     )
     return 0
 
@@ -215,7 +223,7 @@ def main() -> None:
     print(f"probes={labels}")
     print(
         f"frames/probe={args.frames} planned_frames={plan_doc['planned_frames']} "
-        f"grid={args.grid} ramp_period={RAMP_PERIOD}"
+        f"grid={args.grid} ramp_periods={list(RAMP_PERIODS)}"
     )
     print(
         f"exposure_lock={args.exposure_lock_ms!r} seed_exposure_ms={args.exposure_ms} "
@@ -237,7 +245,7 @@ def main() -> None:
         bit_depth=args.bit_depth,
         slm_number=args.slm_number,
         grid=args.grid,
-        ramp_periods=(RAMP_PERIOD,),
+        ramp_periods=RAMP_PERIODS,
         # count=0：只采标定段（reference_start + ±斜坡 + reference_end），没有逐模式
         # 验证探针 —— 本脚本只为艾里尺度复核取证。
         count=0,

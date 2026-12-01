@@ -97,6 +97,9 @@ RAMP_LABEL_RE = re.compile(r"ramp_([xy])_(\d+)_([+-]?1)")
 DEFAULT_HALF_WINDOW_PX = 96
 DEFAULT_MASK_FACTOR = 2.0
 REFERENCE_LABEL = "reference_start"
+#: 同一次会话末尾的第二个零相位参考。不参与斜坡反解，只作**会话内**漂移对照
+#: （同一曝光下再量一次 FWHM / 峰值），用来把「跨会话差」与「会话内漂移」分开。
+REFERENCE_END_LABEL = "reference_end"
 
 
 # --------------------------------------------------------------------------- #
@@ -337,6 +340,57 @@ def measure_probe(
         "background_floor_counts_per_ms": floor,
         "fwhm_profile": fwhm_raw,
         "_mean_bg": mean_bg,
+    }
+
+
+def _reference_end_block(
+    rows: list[dict[str, Any]],
+    run_dir: Path,
+    half: int,
+    centroid_method: str,
+    mask_radius: float | None,
+    fwhm_px: float,
+    reference: dict[str, Any],
+) -> dict[str, Any] | None:
+    """会话末尾的第二个零相位参考：同曝光下的 FWHM / 峰值 / 质心漂移。
+
+    为什么单列一块
+    --------------
+    ``reference_start`` 与 ``reference_end`` 是**同一次会话**里同一相位（零相位）、
+    锁定模式下同一曝光的两次取样，两者的差只能来自激光功率、光路或温漂。有这块数字，
+    才能把「跨会话差（对 npz 的偏差）」与「会话内漂移」分开，而不是把 FWHM 的偏差一律
+    归给曝光。没有 ``reference_end`` 行（旧采集 / 只跑了斜坡）时返回 ``None``。
+    """
+    row = next(
+        (record for record in rows if record.get("label") == REFERENCE_END_LABEL), None
+    )
+    if row is None:
+        return None
+    measured = measure_probe(
+        run_dir, row, half, centroid_method, mask_radius_px=mask_radius
+    )
+    fwhm = measured["fwhm_profile"]
+    if fwhm.get("fwhm_x") is None or fwhm.get("fwhm_y") is None:
+        return {"label": REFERENCE_END_LABEL, "skipped": "FWHM 剖面未找到半高交点"}
+    fwhm_end = 0.5 * (float(fwhm["fwhm_x"]) + float(fwhm["fwhm_y"]))
+    dx = float(measured["centroid_xy"][0] - reference["centroid_xy"][0])
+    dy = float(measured["centroid_xy"][1] - reference["centroid_xy"][1])
+    return {
+        "label": REFERENCE_END_LABEL,
+        "exposure_ms": float(measured["exposure_ms"]),
+        "fwhm_x_px": float(fwhm["fwhm_x"]),
+        "fwhm_y_px": float(fwhm["fwhm_y"]),
+        "fwhm_diameter_px": fwhm_end,
+        "fwhm_rel_dev_vs_reference": abs(fwhm_end - fwhm_px) / fwhm_px,
+        "identical_exposure": abs(
+            float(measured["exposure_ms"]) - float(reference["exposure_ms"])
+        )
+        < 1e-9,
+        "peak_counts_per_ms": float(measured["peak_counts_per_ms"]),
+        "peak_ratio_vs_reference": float(measured["peak_counts_per_ms"])
+        / float(reference["peak_counts_per_ms"]),
+        "centroid_shift_px": [dx, dy],
+        "centroid_shift_norm_px": float(np.hypot(dx, dy)),
     }
 
 
@@ -688,6 +742,7 @@ def analyse_run(
             run_dir, row, half, centroid_method, mask_radius_px=mask_radius
         )
     reference = probes[REFERENCE_LABEL]
+    end_block = _reference_end_block(rows, run_dir, half, centroid_method, mask_radius, fwhm_px, reference)
     ramp = analyse_ramp(probes, reference, limits)
 
     ref_window = reference["_mean_bg"]
@@ -751,6 +806,19 @@ def analyse_run(
             "reference 与 ramp 探针曝光不同 "
             f"({', '.join(f'{v:g}' for v in exposures)} ms)；已按 counts/ms 归一"
         )
+    if end_block is not None and "fwhm_diameter_px" in end_block:
+        if end_block["fwhm_rel_dev_vs_reference"] > 0.02:
+            warnings.append(
+                f"会话内 FWHM 漂移 {end_block['fwhm_rel_dev_vs_reference']:.2%}："
+                f"reference_start {fwhm_px:.3f} px → reference_end "
+                f"{end_block['fwhm_diameter_px']:.3f} px"
+            )
+        if abs(end_block["peak_ratio_vs_reference"] - 1.0) > 0.10:
+            warnings.append(
+                "会话内峰值功率漂移 "
+                f"{end_block['peak_ratio_vs_reference'] - 1.0:+.1%}"
+                "（reference_end / reference_start，已按 counts/ms 归一）"
+            )
 
     for label, probe in probes.items():
         offset = float(
@@ -801,6 +869,7 @@ def analyse_run(
         },
         "airy": airy,
         "cross_checks": cross,
+        "reference_end": end_block,
         "warnings": warnings,
         "probes": {
             label: {k: v for k, v in probe.items() if not k.startswith("_")}
@@ -905,6 +974,23 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"（实测偏 {report['airy']['ee90_rel_dev_vs_synthetic_airy']:+.1%}） |",
         f"| 帧数 / 曝光 | {spot['frames']} / {spot['exposure_ms']:g} ms |",
         f"| 质心 | ({spot['centroid_xy'][0]:.2f}, {spot['centroid_xy'][1]:.2f}) px |",
+    ]
+    end = report.get("reference_end") or {}
+    if "fwhm_diameter_px" in end:
+        lines += [
+            "",
+            "会话末的第二次零相位参考（同曝光；不加这一块，跨会话差与会话内漂移分不开）：",
+            "",
+            "| 量 | 值 |",
+            "| --- | --- |",
+            f"| FWHM 直径（reference_end） | {end['fwhm_diameter_px']:.3f} px "
+            f"（对 reference_start 偏 {end['fwhm_rel_dev_vs_reference']:+.2%}） |",
+            f"| 曝光是否相同 | {'是' if end['identical_exposure'] else '否'} "
+            f"（{end['exposure_ms']:g} ms） |",
+            f"| 峰值功率比（end/start） | {end['peak_ratio_vs_reference']:.3f} |",
+            f"| 质心漂移 | {end['centroid_shift_norm_px']:.2f} px |",
+        ]
+    lines += [
         "",
         "## 4. 艾里等效量",
         "",
