@@ -14,5 +14,15 @@
 - 仅在需要宽架构回顾、或 `query`/`path`/`explain` 未给出足够上下文时，才读
   `graphify-out/GRAPH_REPORT.md`。
 - 修改代码后运行 `graphify update .` 保持图谱最新（仅 AST，无 API 开销）。
-- 已提交的 `graphify-out/graph.json` 每次构建整体重写，PR 中出现该文件的大 diff 属正常，
-  不要把它标为 churn，也不要建议跳过图谱重建及其 hooks。
+  当前本地仓库于 2026-12-01 安装了 git hooks（post-commit / post-checkout / post-merge /
+  post-rewrite）；未保留忽略产物无需使用的 merge driver。其他克隆需自行 `graphify hook install`，
+  用 `graphify hook status` 核验。hooks 在对应 git 事件后异步更新，不能替代未提交改动后的
+  手动同步；使用图谱前仍须确认更新已完成。
+- 社区集合变化后，AST 更新会用枢纽节点名称补充社区名，并不等于 LLM 命名成功。
+  需要语义名称时，在确认后端可用后运行 `graphify label . --backend=<name>`；
+  `Community N` 是占位名，命名失败时检查日志，不要仅凭 `Done` 判定成功。
+  `graphify update .` 无 LLM API 开销，也不会修复语义抽取或社区命名后端。
+- `graphify-out/` 当前被 `.gitignore` 的 `graphify*` 规则忽略，属于本地派生数据：
+  不要提交 `graph.json`、`GRAPH_REPORT.md`、标签文件或 wiki 产物，也不要标记其 churn。
+  因此 hook 注册的 `graphify-out/graph.json` merge driver 只在图谱被 Git 跟踪时才生效；
+  若将来决定跨克隆共享图谱，须同时改忽略规则与本节。

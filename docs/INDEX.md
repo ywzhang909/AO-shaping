@@ -15,6 +15,9 @@
 |---|---|
 | `architecture.md` | `ao_shaping.model` 光场数据类模型（PhaseMap/ComplexField/OPD 等，像素间距+波长+来源元数据） |
 | `drivers_architecture.md` | `drivers/` 硬件抽象层设计：多品牌设备接入 + 虚拟仿真环境 |
+| `diagrams/ao_shaping_architecture.drawio` | 当前架构总览图：①入口 → ②运行器 → ③策略 → ④a算法/④b设备 → ⑤数据与工具，右侧 2f-Fourier 实验光路与指标闭环；同目录 `.yaml` 为可再生成的源，`.png`/`.svg` 为导出 |
+| `diagrams/ao_shaping_target_architecture.drawio` | 远期目标架构图：在当前骨架上扩展「认知与可解释决策 / 统一表征 / 泛化与持续学习」三层与人机环境闭环；同目录 `.yaml`/`.png`/`.svg` |
+| `dev/roadmap_multimodal_xai_20261130.md` | 远期规划：多模态统一表征与泛化学习、人机环境可解释智能两条主线的需求映射、目标架构、分期路线与验收口径 |
 | `gui.md` | Streamlit GUI 总览，按设备域分包于 `src/ao_shaping/gui/` |
 | `sampling_assist_usage.md` | SLM 整形页「远场尺寸换算 → 采样光路」popover 的用户手册：`S_CCD = S·f_sample/f_main` 换算、五条可达性判据、操作步骤与界面截图（截图由 `scripts/slm/screenshot_sampling_assist.py` 无设备渲染） |
 | `hardware_drivers.md` | 硬件驱动清单（Thorlabs WFS / SLM / CCD / DM 各品牌支持矩阵） |
