@@ -583,6 +583,7 @@ def iterate_plan(plan: dict[str, Any], args: argparse.Namespace) -> int:
         "detail": "waiting disabled (--wait-until-idle 0)",
         "remedy": "",
     }
+    verdict = None
     if args.wait_until_idle > 0:
         wait_kwargs: dict[str, object] = {
             "slm_number": args.slm_number,
@@ -607,13 +608,22 @@ def iterate_plan(plan: dict[str, Any], args: argparse.Namespace) -> int:
         }
 
     try:
-        lock = DeviceLock.default()
-        if not lock.acquire(timeout=0.0):
-            print(
-                "未接触设备: device lock could not be acquired right after the idle wait"
-            )
-            report_release()
-            return 2
+        # wait_until_idle 放行时已持锁, 直接复用 (新建对象会因同进程
+        # _LOCAL_HOLDERS 注册而被判「被占」); 未走 wait 时才新建抢锁。
+        if (
+            verdict is not None
+            and verdict.ok
+            and getattr(verdict, "lock", None) is not None
+        ):
+            lock = verdict.lock
+        else:
+            lock = DeviceLock.default()
+            if not lock.acquire(timeout=0.0):
+                print(
+                    "未接触设备: device lock could not be acquired right after the idle wait"
+                )
+                report_release()
+                return 2
     except Exception as exc:  # pragma: no cover - 面向操作者的保护
         print(f"未接触设备: 设备锁获取失败 ({type(exc).__name__}: {exc})")
         report_release()

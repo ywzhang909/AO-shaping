@@ -273,22 +273,63 @@ def resolve_full_scale(run_dir: Path, override: float | None) -> tuple[float, st
 
 
 def load_dark(path: Path) -> np.ndarray | None:
-    """读暗场（目录内 ``*.npz`` 的 ``raw_frames``，或 ``.npy``），返回 2D counts 均值。"""
+    """读暗场，返回 2D counts 均值。
+
+    兼容三种标准产出:
+
+    * 目录内 ``*.npz`` 的 ``raw_frames``（旧契约）;
+    * 目录内 ``frames/*.npy`` 逐帧（``capture_dark_flat_baselines.py`` 产出）;
+    * 目录内 ``dark_calib_<sn>.npz`` 的 ``mean`` / ``median``（暗场脚本校准拷贝）;
+    * 单个 ``.npy`` / ``.npz`` 文件。
+    """
     if not path.exists():
         raise AnalysisError(f"暗场不存在: {path}")
     arrays: list[np.ndarray] = []
     if path.is_dir():
-        files = sorted(path.glob("*.npz"))
-        if not files:
-            raise AnalysisError(f"暗场目录里没有 *.npz: {path}")
-        for file in files:
-            with np.load(file) as state:
-                if "raw_frames" not in state.files:
-                    raise AnalysisError(f"{file}: 缺少 raw_frames")
-                arrays.append(np.asarray(state["raw_frames"], dtype=np.float64))
+        npz_files = sorted(path.glob("*.npz"))
+        frame_files = sorted(path.glob("frames/*.npy"))
+        if npz_files and all(
+            "raw_frames" in np.load(f).files for f in npz_files
+        ):
+            for file in npz_files:
+                with np.load(file) as state:
+                    arrays.append(
+                        np.asarray(state["raw_frames"], dtype=np.float64)
+                    )
+        elif frame_files:
+            for file in frame_files:
+                arrays.append(np.asarray(np.load(file), dtype=np.float64))
+        elif npz_files:
+            # dark_calib_<sn>.npz：优先 mean，回退 median。
+            calib = None
+            for file in npz_files:
+                with np.load(file) as state:
+                    if "mean" in state.files:
+                        calib = np.asarray(state["mean"], dtype=np.float64)
+                        break
+                    if "median" in state.files:
+                        calib = np.asarray(state["median"], dtype=np.float64)
+            if calib is None:
+                raise AnalysisError(f"暗场目录里没有可识别的帧: {path}")
+            arrays.append(calib[None])
+        else:
+            raise AnalysisError(f"暗场目录里没有可识别的帧: {path}")
     else:
-        array = np.asarray(np.load(path), dtype=np.float64)
-        arrays.append(array[None] if array.ndim == 2 else array)
+        if path.suffix == ".npz":
+            with np.load(path) as state:
+                if "raw_frames" in state.files:
+                    arrays.append(
+                        np.asarray(state["raw_frames"], dtype=np.float64)
+                    )
+                elif "mean" in state.files:
+                    arrays.append(np.asarray(state["mean"], dtype=np.float64))
+                elif "median" in state.files:
+                    arrays.append(np.asarray(state["median"], dtype=np.float64))
+                else:
+                    raise AnalysisError(f"{path}: 无法识别的 npz（无 raw_frames/mean/median）")
+        else:
+            array = np.asarray(np.load(path), dtype=np.float64)
+            arrays.append(array[None] if array.ndim == 2 else array)
     frame_shape = arrays[0].shape[-2:]
     for array in arrays:
         if array.shape[-2:] != frame_shape:

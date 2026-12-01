@@ -4165,6 +4165,42 @@ FIGURE_ONLY_DIRS: dict[str, ReportProvenance] = {
         note="湍流对比图 + SPGD Zernike 调参 json",
         extra_scripts=("scripts/dm/tune_sim_spgd_zernike.py",),
     ),
+    "report/shape_trials/direction_amplitude_abba_20261201/direction_amplitude_abba_20261201.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集 + 离线判读；报告阶段不占设备",
+        note=(
+            "E1 同方向多幅值 ABBA（3 方向 × 3 幅值 0.030/0.060/0.090 rad × 2 块 × "
+            "(+ - - +)）：冻结判据下三方向均 gradient_usable=false；核心信号为 β 随幅值"
+            "单调下降、实测 diff_rms 不随幅值增长（亚线性压缩），以及参考帧质心漂移 "
+            "1.07–1.30 px 超容限。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_capture_20261201.py",
+            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        ),
+    ),
+    "report/shape_trials/direction_amplitude_abba_20261201/run1/amplitude_abba_analysis.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run report/shape_trials/direction_amplitude_abba_20261201/run1 "
+            "--dark report/shape_trials/direction_amplitude_abba_20261201/run1_dark "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--out-json report/shape_trials/direction_amplitude_abba_20261201/run1/"
+            "amplitude_abba_analysis.json "
+            "--out-md report/shape_trials/direction_amplitude_abba_20261201/run1/"
+            "amplitude_abba_analysis.md"
+        ),
+        environment="纯离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "E1 同方向多幅值 ABBA 判读速览：逐方向 × 幅值 × 块的差分/SNR/余弦/β、"
+            "两块一致性、参考漂移。正式判读报告见同目录 "
+            "direction_amplitude_abba_20261201.md。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_capture_20261201.py",
+        ),
+    ),
 }
 
 

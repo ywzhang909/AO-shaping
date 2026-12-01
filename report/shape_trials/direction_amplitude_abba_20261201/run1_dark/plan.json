@@ -1,0 +1,47 @@
+{
+  "script": "scripts/slm/capture_dark_flat_baselines.py",
+  "issues": [
+    "#237",
+    "#238"
+  ],
+  "mode": "execute",
+  "slm_number": 1,
+  "cam_id": 0,
+  "camera_sn": "FJB24112232",
+  "camera_sn_source": "cam.sn (opened)",
+  "slm_sn": "22030108",
+  "slm_sn_source": "slm.get_serial_number()",
+  "exposure_ms_requested": 0.141,
+  "exposure_readback_verified": false,
+  "exposure_readback_note": "plan-only records no readback; --execute reads the effective exposure via get_camera_exposure_ms() and records its source (device get_exposure_time_ms() where the backend has it)",
+  "frames_per_condition": 3,
+  "condition": "dark",
+  "beam_blocked": true,
+  "conditions": [
+    {
+      "name": "dark",
+      "slm_state": "uniform gray 0",
+      "beam": "blocked by the operator (required via --beam-blocked at execute)",
+      "purpose": "camera pedestal, read noise, and fixed hot spots; separates additive background from complex-amplitude stray light (#237 (5))"
+    }
+  ],
+  "dark_calibration_cache": {
+    "applies_to": "dark only",
+    "path": "data\\calib\\dark\\<camera_sn>.npz",
+    "reuse_rule": "serial + frame shape (when known without opening) and exposure within 10% or 0.005 ms; flat is never cache-keyed"
+  },
+  "outputs": [
+    "plan.json -- this plan",
+    "frames/<condition>_<index>.npy -- raw uint8 frames, unquantised",
+    "frames/<condition>_<index>.png -- 8-bit preview (convenience only)",
+    "dark_calib_<camera_sn>.npz -- dark calibration copy (dark only)",
+    "summary.json -- per-frame stats, provenance and the gap list",
+    "release.json -- per-step device release status"
+  ],
+  "discipline": [
+    "plan-only by default: no device is opened and no directory is created",
+    "the bench device lock is taken before any hardware is touched",
+    "a matching dark cache is reused without opening any device; flat is always captured fresh",
+    "the SLM returns to uniform gray 0 and is closed, and the camera is closed, in finally; each step is recorded separately in release.json"
+  ]
+}

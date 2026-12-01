@@ -1,0 +1,161 @@
+{
+  "script": "scripts/slm/capture_dark_flat_baselines.py",
+  "issues": [
+    "#237",
+    "#238"
+  ],
+  "mode": "execute",
+  "slm_number": 1,
+  "cam_id": 0,
+  "camera_sn": "FJB24112232",
+  "camera_sn_source": "cam.sn (opened)",
+  "slm_sn": "22030108",
+  "slm_sn_source": "slm.get_serial_number()",
+  "exposure_ms_requested": 0.141,
+  "exposure_ms": 0.141,
+  "exposure_ms_source": "requested via set_camera_exposure_ms; readback below is authoritative",
+  "exposure_ms_readback": 0.141,
+  "exposure_readback_verified": true,
+  "exposure_readback_note": "cam.get_exposure_time_ms() live device readback via get_camera_exposure_ms",
+  "beam_blocked": true,
+  "beam_blocked_source": "operator flag --beam-blocked (dark only)",
+  "condition": "dark",
+  "frames_per_condition": 3,
+  "frames_captured": 3,
+  "settle_s": 0.3,
+  "dark_reused": false,
+  "dark_updated": true,
+  "dark_cache_path": "data\\calib\\dark\\FJB24112232.npz",
+  "reuse_reason": "exposure changed",
+  "dark_calibration": {
+    "cache_path": "data\\calib\\dark\\FJB24112232.npz",
+    "output_copy": "dark_calib_FJB24112232.npz",
+    "n_frames": 3,
+    "exposure_ms": 0.141,
+    "capture_utc": "2026-12-01T12:39:13Z",
+    "script_sha256": "82249211dc205fc1634e40d53f3e09625b0a20df28168cf0126c3a1657e7a552",
+    "mean_frame": "float32 per-pixel mean of the raw frames",
+    "mean_use": "fixed-pattern/background calibration for this camera: dark current, bias/pedestal and fixed hot spots",
+    "median_frame": "float32 per-pixel median of the raw frames",
+    "median_use": "robust background for hot-spot/transient rejection: a hot pixel or a single-frame transient does not move the median",
+    "mean_stats": {
+      "shape": [
+        1944,
+        2592
+      ],
+      "min": 0.0,
+      "max": 2.0,
+      "mean": 0.2990272045135498,
+      "median": 0.3333333432674408,
+      "std": 0.2806842625141144
+    },
+    "median_stats": {
+      "shape": [
+        1944,
+        2592
+      ],
+      "min": 0.0,
+      "max": 2.0,
+      "mean": 0.22436775267124176,
+      "median": 0.0,
+      "std": 0.41716623306274414
+    },
+    "mean_sha256": "54da85392212e2e2cea7b68c33906b083f7964144f1d50e7a561337d4bb5e9dc",
+    "median_sha256": "8555a042bdd8530217fa28b2b236aff43c497cc8c784f1cb62d273e037b05f0e"
+  },
+  "conditions": {
+    "dark": [
+      {
+        "condition": "dark",
+        "index": 0,
+        "frame_file": "frames/dark_00.npy",
+        "sha256": "165461ad56ed370737d6ba10d7a0267f3928ac77301c91aaa4af3a7e6c583dc5",
+        "stats": {
+          "shape": [
+            1944,
+            2592
+          ],
+          "min": 0,
+          "max": 2,
+          "mean": 0.2988923261824925,
+          "median": 0.0,
+          "std": 0.457773412687928,
+          "sum": 1506073.0,
+          "saturated_px": 0,
+          "saturation_full_scale": 255
+        },
+        "started_utc": "2026-12-01T12:39:11Z",
+        "ended_utc": "2026-12-01T12:39:11Z",
+        "started_monotonic_s": 539144.091484,
+        "ended_monotonic_s": 539144.1140032,
+        "duration_s": 0.022519199992530048
+      },
+      {
+        "condition": "dark",
+        "index": 1,
+        "frame_file": "frames/dark_01.npy",
+        "sha256": "4010815a6d5fa8ca1fe3671467de51d0db85a179bf44777cd93dbe693d798274",
+        "stats": {
+          "shape": [
+            1944,
+            2592
+          ],
+          "min": 0,
+          "max": 2,
+          "mean": 0.29828425068587106,
+          "median": 0.0,
+          "std": 0.4575062264352268,
+          "sum": 1503009.0,
+          "saturated_px": 0,
+          "saturation_full_scale": 255
+        },
+        "started_utc": "2026-12-01T12:39:11Z",
+        "ended_utc": "2026-12-01T12:39:11Z",
+        "started_monotonic_s": 539144.507265,
+        "ended_monotonic_s": 539144.5384759,
+        "duration_s": 0.031210899935103953
+      },
+      {
+        "condition": "dark",
+        "index": 2,
+        "frame_file": "frames/dark_02.npy",
+        "sha256": "5b71fd3f4a8a50b09664db7c5ed4967cff04220524c76b1dce0f44f86d820fa8",
+        "stats": {
+          "shape": [
+            1944,
+            2592
+          ],
+          "min": 0,
+          "max": 2,
+          "mean": 0.29990505766397396,
+          "median": 0.0,
+          "std": 0.45821698777302383,
+          "sum": 1511176.0,
+          "saturated_px": 0,
+          "saturation_full_scale": 255
+        },
+        "started_utc": "2026-12-01T12:39:12Z",
+        "ended_utc": "2026-12-01T12:39:12Z",
+        "started_monotonic_s": 539144.9534861,
+        "ended_monotonic_s": 539144.96147,
+        "duration_s": 0.007983900024555624
+      }
+    ]
+  },
+  "diagnostics": {
+    "dark": {
+      "frames": 3,
+      "usable": true,
+      "usable_as": "dark-frame pedestal/noise/hot-spot statistics",
+      "peak": 2,
+      "mean_level": 0.2990272115107792,
+      "peak_spread": 0,
+      "peak_spread_note": "the spread of the per-frame peak; a large value means the illumination or the exposure was not stable across the burst",
+      "gaps": []
+    }
+  },
+  "gaps": [],
+  "failures": [],
+  "elapsed_s": 5.228170394897461,
+  "done_utc": "2026-12-01T12:39:13Z"
+}
