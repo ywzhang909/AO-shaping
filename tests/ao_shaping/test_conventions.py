@@ -5278,6 +5278,9 @@ _PRINT_CONTRACT_ALLOWLIST: dict[tuple[str, str], int] = {
     ("tools/kernels/device_mutex.py", "_wait_idle_loop"): 9,
     ("tools/kernels/device_mutex.py", "_resolve_probe_state"): 4,
     ("tools/kernels/device_mutex.py", "_probe_main"): 2,
+    # movable_light 是离线复核 CLI: 逐项 check 与图上的聚合量标签必须逐字一致,
+    # 走 loguru 会混入时间戳/级别前缀, 破坏与人/图的比对, print 即 stdout 契约。
+    ("tools/slm/calibration/diffraction_efficiency/__main__.py", "movable_light"): 11,
     ("tools/slm/shaping/__main__.py", "main"): 1,
     ("tools/slm/transfer/fit.py", "fit"): 3,
     ("tools/slm/transfer/fit.py", "fit_adaptive"): 1,
