@@ -1,5 +1,11 @@
 # 采集脚本单会话复用（方案 A）实施报告
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线
+> **说明**: 采集脚本单会话复用方案 A 实施报告，新增 --reuse-device-session flag，离线估算可回收设备占用
+<!-- provenance:end -->
+
 **日期**：2026-11-24
 **提交**：`71d274f2`（本地 master，未推送——gitub/master 落后 6 提交，对齐属独立任务）
 **关联**：`report/shape_trials/physical_refine/closed_loop_refit_abba_plan_20261124.md`（A/B–ABBA 主实验）、会话 S 耗时分析（`data/debug/slm_transfer/ab_session_20261124/journal.json`）

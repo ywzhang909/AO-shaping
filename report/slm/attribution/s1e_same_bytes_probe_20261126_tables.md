@@ -1,3 +1,12 @@
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/s1e_same_bytes_probe_judge_20261126.py`](../../../scripts/slm/s1e_same_bytes_probe_judge_20261126.py)
+> **复现命令**: `python scripts/slm/s1e_same_bytes_probe_judge_20261126.py`
+> **数据/关联脚本**: [`scripts/slm/s1e_same_bytes_probe_capture_postfix_20261126.py`](../../../scripts/slm/s1e_same_bytes_probe_capture_postfix_20261126.py)
+> **数据/关联脚本**: [`scripts/slm/s1e_same_bytes_probe_capture_20261124.py`](../../../scripts/slm/s1e_same_bytes_probe_capture_20261124.py)
+> **运行环境**: 离线
+> **说明**: S1e 同字节探针判读结果表格，记录各 pattern 帧内差、轴型与峰值等判读指标
+<!-- provenance:end -->
+
 | pattern_id | 数组 | 前驱 | 帧内差 px | dr | dc | dist px | 轴型 | 峰值 | 有效 |
 |---|---|---|---|---|---|---|---|---|---|
 | flat | flat | — | — | — | — | — | — | — | 参考 |

@@ -1,5 +1,14 @@
 # 闭环整形重采实验清单（origin 修复后 · 2026-11-27）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/shape_transition_timing_20261106.py`](../../../scripts/slm/shape_transition_timing_20261106.py)
+> **数据/关联脚本**: [`scripts/slm/diagnose_model_origin_drift_20261127.py`](../../../scripts/slm/diagnose_model_origin_drift_20261127.py)
+> **数据/关联脚本**: [`scripts/slm/random_seed_best_arm_20261127.py`](../../../scripts/slm/random_seed_best_arm_20261127.py)
+> **运行环境**: 离线
+> **说明**: origin 修复后闭环整形重采实验清单，含离线自检证据与嫌疑数据归档处置，待用户授权
+<!-- provenance:end -->
+
 > 状态：**离线备妥，等待用户授权**。本清单不含任何已执行的设备操作。
 > 本轮（截至 14:45 本地）未占用 SLM / CCD / 激光，全部为离线分析与数据归档。
 

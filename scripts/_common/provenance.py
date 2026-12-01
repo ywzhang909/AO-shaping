@@ -419,33 +419,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "显式 opt-in**；默认 `learn_psf=False` 保持不变。人工撰写。"
         ),
     ),
-    "report/shape_trials/target_lock_hold_20261123.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="硬件",
-        note=(
-            "固定 CCD 目标保持·标定与保持物理实验（2026-11-23，SLM #1 1064 nm + Daheng CCD "
-            "MER2-507-23GM NIR，cam_id=0）：两次实验（0.10/0.05 ms）标定均成功、保持均未达成，"
-            "归因于标定口径错位（整帧 vs 窗口）/适配种子 [WinError 2]/起点光斑不在窗口，"
-            "非真实物理漂移；并含倾斜注入幅度扫（≈0.628 px/峰谷-rad）与 registration "
-            "等价性探针（整数平移逐点等价）。输入为 data/debug 磁盘证据，未据此完成物理验收。"
-        ),
-        extra_scripts=(
-            "scripts/slm/target_lock_ondevice_20261123.py",
-            "scripts/slm/target_lock_probe_20261123.py",
-        ),
-    ),
-    "report/shape_trials/experiment_summary_20261123.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线（仅回放已归档数据，不占用 SLM / CCD / 激光）",
-        note=(
-            "六项已落盘实验的离线有效性汇总: 效率匹配(3 门触发→不可判定)、T4/T5 动态解耦"
-            "(30/30 ok, 2.196-2.542 fps)、#238 run1/run4 g2π fold(有效但不可定标)、"
-            "#235 零级四法(边界通过 3.0px)、P2a/P2b 方向+强度双门(0/3, 不放行闭环)、"
-            "S7b 轴失配三变体(CI 含 0, 无收益)。三分类: 有效 3 / 无效 2 / 不可判定 1; "
-            "数字全部复核自已归档 analysis.json / summary.json / run_summary.json / "
-            "paired_bootstrap_heldout.json 与既有报告; 本轮未实验、未写标定、未改双门、未发布 #238。人工撰写。"
-        ),
-    ),
     "report/shape_trials/multishape1200/wall_clock_budget_20261111.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线",
@@ -639,23 +612,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "数字来自同目录 reconciliation.json。无独立生成脚本，四法直接调用生产函数完成。人工撰写。"
         ),
     ),
-    "report/shape_trials/issue247_evidence_summary_20261124/issue247_evidence_summary_20261124.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线汇总（只读历史报告、原始数据与 GitHub issue 评论；未占用 SLM/CCD/激光）",
-        note=(
-            "Issue #247 全阶段证据汇总：按原始验收项区分物理现象成立、局部标定有效与校正算法收益未证明。"
-            "支持零级/目标级分离、探针标度与局部 2D/patch 映射；否定单一全局映射、单一族归因与直接轴校正收益；"
-            "根因、跨会话复现、加性判定、合成模板恢复、统一观测校正、默认路径逐位不变以及 Step A/holdout/Step B 收益仍证据不足。"
-            "明确披露 11-24 同窗口重复性含检查期新增的 8 px 边界排除、core_exclude_px=41.0 会吞掉距零级 37–40 px 的真实 p192 波瓣，"
-            "故只记限定口径下的同窗口可重复。issue 保持 OPEN，不冻结映射、不宣称闭环收益。人工撰写。"
-        ),
-        extra_scripts=(
-            "scripts/slm/issue247_zero_order_stability_20261117.py",
-            "scripts/slm/issue247_axis_map_solve_20261121.py",
-            "scripts/slm/issue247_waveform_probe_solve_20261122.py",
-            "scripts/slm/issue247_reproducibility_check_20261124.py",
-        ),
-    ),
     "report/shape_trials/issue247_zero_order_20261117/issue247_zero_order_20261117.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线+硬件（Santec SLM-200 #1 + Daheng CCD #0，2026-11-17 真线性 tilt 全幅采集；报告本体不占用设备）",
@@ -686,31 +642,6 @@ REPORTS: dict[str, ReportProvenance] = {
         extra_scripts=(
             "scripts/slm/issue247_geometry_capture_20261120.py",
             "scripts/slm/issue247_waveform_probe_solve_20261122.py",
-            "scripts/slm/probe_optical_path_validity.py",
-        ),
-    ),
-    "report/shape_trials/issue247_reproducibility_20261124/issue247_reproducibility_20261124.md": ReportProvenance(
-        script="scripts/slm/issue247_reproducibility_check_20261124.py",
-        command=(
-            "python scripts/slm/issue247_reproducibility_check_20261124.py "
-            "--dir data/debug/hw_window_20261124_issue247_reproducibility_v2 "
-            "--baseline-dir data/debug/hw_window_20261123_issue247_waveform_attribution "
-            "--probe-dir data/debug/optical_path_probe/issue247_reproducibility_20261124_v2/20261124_103335Z "
-            "--out-dir report/shape_trials/issue247_reproducibility_20261124"
-        ),
-        environment="离线+硬件（Santec SLM-200 #1 1064 nm + Daheng MER2-507-23GM cam 0，2026-11-24 采集；报告本体不占用设备）",
-        note=(
-            "Issue #247 波形归因信号同窗口重复性复核（预注册 hw_window_20261124_issue247_reproducibility_prereg.md）："
-            "同一 SLM 打开周期内 23 图样 × 4 帧 × 3 轮（frozen / reversed / frozen）= 69 唯一图样 / 276 帧，"
-            "曝光 0.04 ms、settle 0.8 s、饱和门 0.9 × full_scale、零饱和帧；每轮独立重跑同一分析器。"
-            "方向重复性门（至少两轮可评估且任两轮 axis_angle_deg 差 ≤ 2°）：复现 15 / 未复现 0 / 缺测 5，"
-            "overall_pass=True；可评估项轮间最大轴角差 1.343°（tilt_y_plus），flat 跨轮最大漂移 0.469 px。"
-            "5 个 p192 图样因 principal 峰心落在帧边界 8 px 带内（peak 21.75–25.0 counts / 背景 15.5）"
-            "按预注册保留为缺测、不调阈值救回；逐轮 G1–G4 全 fail（verdict=tilt_specific），与 v2 归因窗口一致。"
-            "本轮只回答同窗口重复性，不冻结映射、不证明根因、不关闭 issue。"
-        ),
-        extra_scripts=(
-            "scripts/slm/issue247_geometry_capture_20261120.py",
             "scripts/slm/probe_optical_path_validity.py",
         ),
     ),
@@ -3610,218 +3541,6 @@ REPORTS: dict[str, ReportProvenance] = {
         environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
         note="矩阵单元 heuristic (PSO) x cn2=2e-12 (实测 σ≈0.885 rad); 相位/光斑双 GIF + metrics.png",
     ),
-    "report/turbulence_shaping/matrix_20261121_m3/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note=(
-            "M3 调参轮矩阵汇总 (n_max=8, 120 epochs, 与 matrix_20261121 基线 n_max=4/60ep 同轴同种子); "
-            "实测结论: spgd 三档全面大幅改善且对 σ 平坦, square 高 σ 退化修复, heuristic-PSO 提维反而变差"
-        ),
-        extra_scripts=("scripts/slm/generate_turbulence_shaping_report.py",),
-    ),
-    "report/turbulence_shaping/matrix_20261121_m3/spgd_cn21e-14/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M3 单元 spgd x cn2=1e-14 (实测 σ≈0.064 rad, n_max=8/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m3/spgd_cn22e-13/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M3 单元 spgd x cn2=2e-13 (实测 σ≈0.270 rad, n_max=8/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m3/spgd_cn22e-12/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M3 单元 spgd x cn2=2e-12 (实测 σ≈0.903 rad, n_max=8/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m3/square_cn21e-14/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M3 单元 square x cn2=1e-14 (实测 σ≈0.062 rad, n_max=8/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m3/square_cn22e-13/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M3 单元 square x cn2=2e-13 (实测 σ≈0.284 rad, n_max=8/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m3/square_cn22e-12/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M3 单元 square x cn2=2e-12 (实测 σ≈0.893 rad, n_max=8/120ep); 高 σ 末值退化已修复 (0.557→0.604); 双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m3/heuristic_cn21e-14/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M3 单元 heuristic (PSO) x cn2=1e-14 (实测 σ≈0.063 rad, n_max=8/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m3/heuristic_cn22e-13/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M3 单元 heuristic (PSO) x cn2=2e-13 (实测 σ≈0.286 rad, n_max=8/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m3/heuristic_cn22e-12/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--out-root data/turb_matrix_m3 --report-root report/turbulence_shaping/matrix_20261121_m3"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M3 单元 heuristic (PSO) x cn2=2e-12 (实测 σ≈0.894 rad, n_max=8/120ep); 提维后 best 反劣于基线 n_max=4 (维度固定种群 12 的采样不足); 双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m4/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 11 "
-            "--variants spgd,heuristic --out-root data/turb_matrix_m4b "
-            "--report-root report/turbulence_shaping/matrix_20261121_m4"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note=(
-            "M4 拐点扫描汇总 (n_max=11, 120 epochs; spgd x heuristic 两变体 x 三档, "
-            "与 M3/matrix_20261121 同轴): spgd n8→n11 增益不超出档间波动 (拐点=8); "
-            "heuristic-PSO 提维劣化三档复现 (固定种群 12); 本目录为 f5e7550a 冻结"
-            "槽位契约后的**配对重跑版** (data/turb_matrix_m4b, 6 单元与基线/M3 逐"
-            "单元同 dist_seed, 首值逐位同可配对; 早期未配对版仅 spgd 1e-14 slot 0 "
-            "恰好配对, 其结论方向不变、幅度以本版为准)"
-        ),
-        extra_scripts=("scripts/slm/generate_turbulence_shaping_report.py",),
-    ),
-    "report/turbulence_shaping/matrix_20261121_m4/spgd_cn21e-14/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 11 "
-            "--variants spgd,heuristic --out-root data/turb_matrix_m4b "
-            "--report-root report/turbulence_shaping/matrix_20261121_m4"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M4 单元 spgd x cn2=1e-14 (实测 σ≈0.064 rad, n_max=11/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m4/spgd_cn22e-13/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 11 "
-            "--variants spgd,heuristic --out-root data/turb_matrix_m4b "
-            "--report-root report/turbulence_shaping/matrix_20261121_m4"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M4 单元 spgd x cn2=2e-13 (实测 σ≈0.270 rad, n_max=11/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m4/spgd_cn22e-12/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 11 "
-            "--variants spgd,heuristic --out-root data/turb_matrix_m4b "
-            "--report-root report/turbulence_shaping/matrix_20261121_m4"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M4 单元 spgd x cn2=2e-12 (实测 σ≈0.903 rad, n_max=11/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m4/heuristic_cn21e-14/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 11 "
-            "--variants spgd,heuristic --out-root data/turb_matrix_m4b "
-            "--report-root report/turbulence_shaping/matrix_20261121_m4"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M4 单元 heuristic (PSO) x cn2=1e-14 (实测 σ≈0.063 rad, n_max=11/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m4/heuristic_cn22e-13/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 11 "
-            "--variants spgd,heuristic --out-root data/turb_matrix_m4b "
-            "--report-root report/turbulence_shaping/matrix_20261121_m4"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M4 单元 heuristic (PSO) x cn2=2e-13 (实测 σ≈0.286 rad, n_max=11/120ep); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m4/heuristic_cn22e-12/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 11 "
-            "--variants spgd,heuristic --out-root data/turb_matrix_m4b "
-            "--report-root report/turbulence_shaping/matrix_20261121_m4"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M4 单元 heuristic (PSO) x cn2=2e-12 (实测 σ≈0.894 rad, n_max=11/120ep); 提维劣化第三档复现; 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m5a/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --variants gs_refine "
-            "--out-root data/turb_matrix_m5a --report-root report/turbulence_shaping/matrix_20261121_m5a"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note=(
-            "M5a/M5b 汇总: GS-refine freeform (12x12 全频网格) 湍流矩阵三档 (gs_refine 变体自带孪生湍流通道, "
-            "测量走 SimPibCCD 真光路); 高 σ 末值不降反为三档最高, Zernike square 的高 σ 退化在 freeform 下消失"
-        ),
-        extra_scripts=("scripts/slm/generate_turbulence_shaping_report.py",),
-    ),
-    "report/turbulence_shaping/matrix_20261121_m5a/gs_refine_cn21e-14/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --variants gs_refine "
-            "--out-root data/turb_matrix_m5a --report-root report/turbulence_shaping/matrix_20261121_m5a"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M5a 单元 gs_refine x cn2=1e-14 (实测 σ≈0.063 rad); freeform 相位帧取逐轮下发面板灰度; 双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m5a/gs_refine_cn22e-13/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --variants gs_refine "
-            "--out-root data/turb_matrix_m5a --report-root report/turbulence_shaping/matrix_20261121_m5a"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M5a 单元 gs_refine x cn2=2e-13 (实测 σ≈0.278 rad); freeform 相位帧取逐轮下发面板灰度; 双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m5a/gs_refine_cn22e-12/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --variants gs_refine "
-            "--out-root data/turb_matrix_m5a --report-root report/turbulence_shaping/matrix_20261121_m5a"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M5a 单元 gs_refine x cn2=2e-12 (实测 σ≈0.911 rad); 综合质量 0.279→0.593 (最优 0.623), 高 σ 无退化; 双 GIF + metrics.png",
-    ),
     "report/shape_trials/gui_closed_loop_energy_efficiency_20261125.md": ReportProvenance(
         script=HANDWRITTEN,
         command="python scripts/slm/analyze_diffraction_vs_shaping_utilization_20261126.py",
@@ -3860,11 +3579,6 @@ REPORTS: dict[str, ReportProvenance] = {
         command="python scripts/slm/s1e_arm_p_d5_judge_20261126.py",
         environment="离线 CPU 判读（读两个变体冻结 JSON, 不打开设备）",
         note="s1e arm-p vs d5 对比冻结表格 (缺省读 s1e_same_bytes_probe_20261126.json 与 s1e_arm_p_20261126.json)",
-    ),
-    "report/shape_trials/energy_utilization_20261126/energy_utilization_20261126.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线分析（复用实验系统已采集 JSON/CSV）+ 本地渲染图（未入库, 见链接债务登记）",
-        note="能量利用率修订报告 (P32 四档 lr sweep 追加页, 2d9b1dea); 29 张引用图为编写期本地渲染未入库, 已在 test_report_provenance._PREEXISTING_BROKEN 挂账 (第 190 批)",
     ),
     "report/shape_trials/s1e_postfix_20261126/s1e_postfix_official_20261127.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -3994,62 +3708,6 @@ REPORTS: dict[str, ReportProvenance] = {
         environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
         note="M5b 单元 model_in_loop x cn2=2e-12 (实测 σ≈1.227 rad, static 屏); quality 0.667→0.721 最优 0.753; 双 GIF + metrics.png",
     ),
-    "report/turbulence_shaping/matrix_20261121_m5c_n8p24/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--pop-size 24 --variants heuristic --cn2-grid 2e-12 "
-            "--out-root data/turb_matrix_m5c_n8p24b "
-            "--report-root report/turbulence_shaping/matrix_20261121_m5c_n8p24"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note=(
-            "M5c 汇总 (heuristic n8 pop24 @2e-12): 与基线/M3/m4b 同 slot 配对 (首值逐位同); "
-            "best -0.632 vs 8×12 的 -0.621 (2× 求值, 增益噪声量级) → n8 种群翻倍无收益; "
-            "配对口径结论表与 n4/n8/n11 × pop12/24/36 六行对照见正文 M5c 节; "
-            "#253 择优终判不变 (n_max=8 spgd-adamod)"
-        ),
-        extra_scripts=("scripts/slm/generate_turbulence_shaping_report.py",),
-    ),
-    "report/turbulence_shaping/matrix_20261121_m5c_n8p24/heuristic_cn22e-12/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 8 "
-            "--pop-size 24 --variants heuristic --cn2-grid 2e-12 "
-            "--out-root data/turb_matrix_m5c_n8p24b "
-            "--report-root report/turbulence_shaping/matrix_20261121_m5c_n8p24"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M5c 单元 heuristic(PSO) x cn2=2e-12 (实测 σ≈0.898 rad, n_max=8/pop=24/120ep, 2908 求值; 首-1.3575/末-0.9161/最优-0.6325); 相位/光斑双 GIF + metrics.png",
-    ),
-    "report/turbulence_shaping/matrix_20261121_m5c_n11p36/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 11 "
-            "--pop-size 36 --variants heuristic --cn2-grid 2e-12 "
-            "--out-root data/turb_matrix_m5c_n11p36 "
-            "--report-root report/turbulence_shaping/matrix_20261121_m5c_n11p36"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note=(
-            "M5c 汇总 (heuristic n11 pop36 @2e-12): 同 slot 配对; best -0.702 vs 11×12 的 "
-            "-0.840 (3× 求值收复 0.138, 仍劣于 8×12 且远差于 4×12) → 种群重配不能翻案维度排序, "
-            "升维劣化主因是 PSO 搜索结构而非种群不足; 六行对照表见正文 M5c 节; "
-            "#253 择优终判不变 (n_max=8 spgd-adamod)"
-        ),
-        extra_scripts=("scripts/slm/generate_turbulence_shaping_report.py",),
-    ),
-    "report/turbulence_shaping/matrix_20261121_m5c_n11p36/heuristic_cn22e-12/report.md": ReportProvenance(
-        script="scripts/slm/run_turb_shaping_matrix.py",
-        command=(
-            "python scripts/slm/run_turb_shaping_matrix.py --epochs 120 --n-max 11 "
-            "--pop-size 36 --variants heuristic --cn2-grid 2e-12 "
-            "--out-root data/turb_matrix_m5c_n11p36 "
-            "--report-root report/turbulence_shaping/matrix_20261121_m5c_n11p36"
-        ),
-        environment="离线（数字孪生 sim 设备，无需 SLM / CCD / 激光）",
-        note="M5c 单元 heuristic(PSO) x cn2=2e-12 (实测 σ≈0.897 rad, n_max=11/pop=36/120ep, 4360 求值; 首-1.3575/末-0.8253/最优-0.7022); 相位/光斑双 GIF + metrics.png",
-    ),
     "report/shape_trials/s1_offline_judge_20261127/judgment.md": ReportProvenance(
         script="scripts/slm/judge_s1_criteria_offline_20261127.py",
         command="python scripts/slm/judge_s1_criteria_offline_20261127.py",
@@ -4175,6 +3833,128 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/direction_amplitude_abba_capture_20261201.py",
         ),
     ),
+    "report/models_analysis/models_report/tmp_sac_run_showcase.md": ReportProvenance(
+        script="scripts/rl/generate_models_report.py",
+        command="python scripts/rl/generate_models_report.py",
+        environment="离线",
+        note=(
+            "临时调试家族 SAC 最佳 run 成果展示，对比各 run 的 Strehl 与 rollout 奖励，原始检查点与 tfevents 已随清理删除"
+        ),
+    ),
+
+    "report/shape_trials/closed_loop_speed_tsne_20261125/closed_loop_speed_analysis_20261125.md": ReportProvenance(
+        script="scripts/slm/visualize_closed_loop_tsne_20261125.py",
+        command="python scripts/slm/visualize_closed_loop_tsne_20261125.py",
+        environment="离线",
+        note=(
+            "闭环整形流程与速度分析，分阶段耗时拆解及 t-SNE 轨迹图，基于实测会话 journal 离线复算"
+        ),
+    ),
+
+    "report/shape_trials/physical_refine/device_session_reuse_20261124.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线",
+        note=(
+            "采集脚本单会话复用方案 A 实施报告，新增 --reuse-device-session flag，离线估算可回收设备占用"
+        ),
+    ),
+
+    "report/shape_trials/time_to_target_20261127/b_model_refit_plan_20261127.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件",
+        note=(
+            "B 线冻结物理预测模型重拟合与独立验证计划，含五项验收判据与短链路采集设备占用记录"
+        ),
+        extra_scripts=(
+            "scripts/slm/validate_b_model_refit_20261127.py",
+            "scripts/slm/zero_phase_recapture_20261127.py",
+            "scripts/slm/judge_zero_phase_refit_20261127.py",
+            "scripts/slm/estimate_zero_phase_sigma_20261127.py",
+            "scripts/slm/diagnose_zero_phase_exposure_20261127.py",
+            "scripts/slm/audit_anchor_normalization_20261127.py",
+            "scripts/slm/diagnose_anchor_efficiency_20261128.py",
+            "scripts/slm/rejudge_zero_phase_light_drift_20261128.py",
+            "scripts/slm/zero_phase_recapture_retry_20261127.py",
+        ),
+    ),
+
+    "report/shape_trials/time_to_target_20261127/recapture_checklist_originfix_20261127.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线",
+        note=(
+            "origin 修复后闭环整形重采实验清单，含离线自检证据与嫌疑数据归档处置，待用户授权"
+        ),
+        extra_scripts=(
+            "scripts/slm/shape_transition_timing_20261106.py",
+            "scripts/slm/diagnose_model_origin_drift_20261127.py",
+            "scripts/slm/random_seed_best_arm_20261127.py",
+        ),
+    ),
+
+    "report/shape_trials/time_to_target_20261127/time_to_target_report_20261127.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件",
+        note=(
+            "闭环整形到目标时间实测报告，8 变体矩阵与 origin 修复重采，定位 CV 停滞于 1.3-1.7 的根因"
+        ),
+        extra_scripts=(
+            "scripts/slm/time_to_target_matrix_20261127.py",
+            "scripts/slm/analyze_time_to_target_20261127.py",
+            "scripts/slm/analyze_random_seed_arm_20261127.py",
+            "scripts/slm/diagnose_model_origin_drift_20261127.py",
+            "scripts/slm/plot_control_cv_20261127.py",
+            "scripts/slm/plot_originfix_recapture_20261127.py",
+            "scripts/slm/hw_lr_farfield_sweep_20261127.py",
+            "scripts/slm/random_seed_best_arm_20261127.py",
+            "scripts/slm/shape_transition_timing_20261106.py",
+        ),
+    ),
+
+    "report/shape_trials/transfer_efficiency_and_closed_loop_data_reuse_plan_20261121/plan.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线",
+        note=(
+            "Transfer 效率与闭环数据复用并行优化预注册计划，提出三层分组与配对物理比较，未上机"
+        ),
+        extra_scripts=(
+            "src/ao_shaping/gui/slm/closed_loop_shaping.py",
+            "src/ao_shaping/tools/slm/transfer/adaptation.py",
+            "src/ao_shaping/tools/slm/transfer/fit.py",
+            "src/ao_shaping/tools/slm/transfer/parallel_fit.py",
+        ),
+    ),
+
+    "report/slm/attribution/s1e_same_bytes_probe_20261126_tables.md": ReportProvenance(
+        script="scripts/slm/s1e_same_bytes_probe_judge_20261126.py",
+        command="python scripts/slm/s1e_same_bytes_probe_judge_20261126.py",
+        environment="离线",
+        note=(
+            "S1e 同字节探针判读结果表格，记录各 pattern 帧内差、轴型与峰值等判读指标"
+        ),
+        extra_scripts=(
+            "scripts/slm/s1e_same_bytes_probe_capture_postfix_20261126.py",
+            "scripts/slm/s1e_same_bytes_probe_capture_20261124.py",
+        ),
+    ),
+
+    "report/slm_pib_online/measure_shape_sensitivity/sensitivity.md": ReportProvenance(
+        script="scripts/slm/measure_shape_sensitivity.py",
+        command="python scripts/slm/measure_shape_sensitivity.py",
+        environment="硬件",
+        note=(
+            "整形目标函数灵敏度（噪声地板）实测，测 dJ 信噪比与最佳 dA 判定，测量内核已下沉"
+        ),
+    ),
+
+    "report/slm_pib_online_hw/shape_objective_comparison/objective_comparison.md": ReportProvenance(
+        script="scripts/slm/generate_shape_objective_comparison.py",
+        command="python scripts/slm/generate_shape_objective_comparison.py",
+        environment="离线",
+        note=(
+            "三种整形目标函数在实测 CCD 帧上的排序一致性（Spearman）离线比较"
+        ),
+    ),
+
 }
 
 
