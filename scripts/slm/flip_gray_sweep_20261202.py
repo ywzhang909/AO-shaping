@@ -89,6 +89,12 @@ DEFAULT_DELTAS: tuple[int, ...] = (16, 64, 128, 256, 512)
 DEFAULT_ANCHORS: tuple[int, ...] = (0,)
 #: 默认产物目录 (派生产物, 不碰 dump/ 与原始数据).
 DEFAULT_OUT_DIR = Path("data/debug/flip_gray_sweep_20261202")
+#: 默认曝光 (ms). 取自 2026-12-02 光路探针
+#: (``data/debug/optical_path_probe/e1_run2_20261202``) 的曝光阶梯: 0.05 ms 峰值
+#: ~2637 counts (满量程 4095 / 饱和阈值 3890), 0.2 ms 即削顶. 0.5 ms 会全帧饱和,
+#: 0 级指标被削平 → 每一对都判 no_transition. 换光路/换日必须先跑
+#: ``probe_optical_path_validity.py`` 重标定, 再据此档位改 ``--exposure-ms``.
+DEFAULT_EXPOSURE_MS = 0.05
 #: 汇总表文件名.
 SUMMARY_CSV_NAME = "flip_gray_sweep_summary.csv"
 SUMMARY_JSON_NAME = "flip_gray_sweep_summary.json"
@@ -567,9 +573,15 @@ def build_plan(
             f"{len(runs)} 对意味着 {len(runs)} 次开关, 上机前请确认耗时可接受.",
             "灰度限定 0..1022 (1023 被 clip, 1024 回绕成 0).",
             "Δgray 小于噪声阈时 0 级调制度弱, 需更高曝光或更大 Δ 才能看到跃迁.",
+            "blaze 的 0 级效率 η0=sinc²(Φ/2) 在 g≈0 与 g≈993 处取极大/极小、"
+            "斜率≈0: 锚 0 的小 Δ 只产生极小的 0 级变化 (可能判 no_transition)."
+            " 小 Δ 建议加中段锚 (如 --anchors 0,480, 那里 dη0/dg 最大),"
+            " φ 与灰度关系见 build_pattern 的 blaze 分支.",
         ],
         "needs_operator_confirmation": [
-            "exposure_ms (默认按 2f 焦面工作点给 0.5 ms, 偏离焦面时需重新标定)",
+            "exposure_ms (默认 0.05 ms 取自 2026-12-02 光路探针: 0.2 ms 即削顶)"
+            " —— 换光路/换日必先跑 probe_optical_path_validity.py 重标定,"
+            " 确认最亮帧(gray≈0/1022 的 0 级峰)低于饱和阈值 3890 再上机",
             "gray 对清单 (默认 Δ=16/64/128/256/512, 锚 0, 升降成对)",
             "n_frames (默认 80: 足以覆盖 ~0.1-1 s 的稳定过程)",
         ],
@@ -621,7 +633,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--anchors", default="0", help="起点锚, 逗号分隔 (0 只盖低起点)"
     )
-    parser.add_argument("--exposure-ms", type=float, default=0.5, help="相机曝光 ms")
+    parser.add_argument(
+        "--exposure-ms",
+        type=float,
+        default=DEFAULT_EXPOSURE_MS,
+        help=(
+            "相机曝光 ms (默认 0.05, 取自 2026-12-02 光路探针; 换光路/换日先跑"
+            " probe_optical_path_validity.py 重标定, 确认最亮帧不削顶)"
+        ),
+    )
     parser.add_argument("--n-frames", type=int, default=80, help="阶跃后采集帧数")
     parser.add_argument(
         "--settle-s", type=float, default=0.0, help="写 A 后的额外稳定秒数"
