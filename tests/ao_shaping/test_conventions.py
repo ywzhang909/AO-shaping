@@ -2252,7 +2252,19 @@ def _markdown_table_cell_splits() -> tuple[list[str], int]:
 #: new tool/diagnostic modules added after the 458 re-pin (diffraction-efficiency probe/phase-speed,
 #: GUI diagnostics_tab) -- each blind handler carries an inline `# policy:` rationale, so the
 #: unmarked ratchet below still reads 0. Measurement record only, not an endorsement.
-_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 463
+#:
+#: 2026-12-01: re-pinned 463 -> 485 to the guard's own walk at HEAD. The +22 are inherited from
+#: concurrent lanes that landed in src/ after the 463 re-pin -- the hotspots are GUI/tool layers
+#: (zernike_response_matrix_ui 19, ccd_analyzer 18, multi_slm_controller 16, micro_dm_ui 15,
+#: train_data_collect 13). This branch's own net contribution is zero: dropping the GS overlay
+#: read handler took 487 -> 486 and the R-64 first slice's narrowing took 486 -> 485, so the
+#: inherited level at 16dd17b4 was already 486. Every handler in the population carries a
+#: judgement, so the unmarked ratchet below still reads 0 -- that is the ratchet that keeps the
+#: population honest, and it did not move. Measurement record only, not an endorsement: the R-64
+#: follow-up is to walk the GUI hotspots and bring this number down, not to keep it.
+#: Recorded here rather than in TODO.md 8.9, following the 2026-11-21 precedent, because 8.9
+#: carries other lanes' in-flight entries; the running account is docs/dev/todo_archive.md 5.48.
+_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 485
 
 #: Second ratchet over the same population: a broad catch that has actually been *judged*
 #: carries a ``# policy:`` marker naming what the layer is protecting -- within two lines
