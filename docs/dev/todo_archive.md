@@ -2118,3 +2118,23 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
   不靠抬上限吸收）、5 处行号锚点重钉（`5aa6caaf`）、19 处 call-graph span 重钉
   （`3690f709`，`repin_spans.py --check` 先证 `moved=0 unresolved=0`，写盘后核对
   「非 span 行改动 0 条 + 两份 JSON 逐字节一致」）。
+
+---
+
+### 5.49 X-4 复核收口 —— 账本「待做」陈旧六周（2026-12-01，离线）
+
+- 触发：§6 第 3.5 批与 §7 的 X-4 行都写「待做（#74 死分叉单向移植 ~80 LOC）」，
+  但同文件 §2.1 的批注已写它于 2026-10-15 经 PR #129 合入 —— 同一份 TODO 自相矛盾。
+- 实测三条（全部可复跑）：
+  1. `src/ao_shaping/optimizer/wfless/slm_zernike_shaping.py` **不存在**；
+  2. `git log` 有 `ee96acfe refactor(wfless): X-4/#74 -- collapse slm_zernike_shaping fork
+     into slm_zernike_pib`，删除分叉的最后 44 行重导出 shim 是 `8792ced1`（#138，
+     2026-10-20，实测零生产导入方、零测试导入方）；
+  3. `grep -rn slm_zernike_shaping src/ tests/` 仅剩 4 处**文字**命中：两处调试产物目录
+     前缀（`slm_zernike_shaping_<objective>_<ts>`）、`slm_zernike_primitives.py` 的
+     「两个目标族」说明、`sim_bench_patch.py` 的历史说明 —— 无任何 `import`。
+- 处置：§6 与 §7 两处改判 ✅ 并留证据；不改代码（无事可做）。
+- **本日第三次同类**：R-5/R-6/R-7/R-8（§5.44）、R-18 的障碍判断（§5.46）、X-4（本节）。
+  三次的共同形态是「代码已收口，账本仍挂待办/待决」。⇒ 建议在认领 §6 任一项之前先跑
+  一条**存在性复核**（文件在不在、锚点提交在不在、导入方有没有），
+  成本几十秒，能避免按陈旧账本重写已经存在的实现。
