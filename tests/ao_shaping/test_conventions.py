@@ -2026,7 +2026,20 @@ _MD_ENTRY = re.compile(r'"([^"]+\.md)":\s*ReportProvenance\(')
 # The entry's OWN script field: a fixed window past the key spills into the next
 # entry, and a neighbouring script=HANDWRITTEN then reclassifies a generated report
 # as hand-written (measured: models_report/report.md, 4 offenders mis-bucketed).
-_MD_SCRIPT_FIELD = re.compile(r'script\s*=\s*(HANDWRITTEN|"[^"]+")')
+# The value pattern must also accept the empty string, because HANDWRITTEN's *value*
+# is "" -- skipping it makes the search land on the NEXT entry's script and hand a
+# hand-written report that neighbour as its generator.
+_MD_SCRIPT_FIELD = re.compile(r'script\s*=\s*(HANDWRITTEN|"[^"]*")')
+
+
+def _script_is_handwritten(raw: str) -> bool:
+    """True for either spelling of provenance.HANDWRITTEN, whose value is the empty string.
+
+    Comparing only against the bare name ``HANDWRITTEN`` silently reclassifies a report
+    registered as ``script=""`` (the sentinel's own value) as generated, handing it to the
+    generator-facing guards -- which then demand a section no emitter can produce.
+    """
+    return raw in ("HANDWRITTEN", "", '""')
 
 # Driven to zero in three stages (TODO 8.9 item 27): 24 -> 19 by correcting two wrong
 # DELIMITER rows (generate_models_report declared 7 for an 8-column header,
@@ -2083,7 +2096,7 @@ def _generated_report_paths() -> tuple[set[str], set[str]]:
         field = _MD_SCRIPT_FIELD.search(text, match.end())
         if field is None:
             continue  # no script field: unknown, falls into the must-be-zero bucket
-        if field.group(1) == "HANDWRITTEN":
+        if _script_is_handwritten(field.group(1)):
             handwritten.add(match.group(1))
         else:
             generated.add(match.group(1))
@@ -3144,9 +3157,29 @@ def _report_owners() -> dict[str, str]:
         for kw in value.keywords:
             if kw.arg == "script":
                 script = kw.value.value if isinstance(kw.value, ast.Constant) else getattr(kw.value, "id", None)
-        if isinstance(script, str) and script != "HANDWRITTEN":
+        if isinstance(script, str) and not _script_is_handwritten(script):
             owners[str(key.value)] = script
     return owners
+
+
+#: Registered through the sentinel's *value* (``script=""``), which both readers used to
+#: mis-bucket as a generator, sending a hand-written report into the generator-facing guards.
+_SENTINEL_BY_VALUE_ENTRY = (
+    "report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md"
+)
+
+
+def test_provenance_sentinel_spelled_by_value_is_not_a_generator() -> None:
+    """``script=""`` is ``provenance.HANDWRITTEN`` itself, not an unnamed generating script."""
+    generated, handwritten = _generated_report_paths()
+    owners = _report_owners()
+    assert _SENTINEL_BY_VALUE_ENTRY in handwritten
+    assert _SENTINEL_BY_VALUE_ENTRY not in generated
+    assert _SENTINEL_BY_VALUE_ENTRY not in owners
+    assert handwritten.isdisjoint(owners), (
+        f"{sorted(handwritten & owners)[:3]} read as hand-written yet carry a generator owner "
+        "-- the two provenance readers disagree on the sentinel"
+    )
 
 
 def test_generated_reports_do_not_end_with_a_section_nobody_emits() -> None:
