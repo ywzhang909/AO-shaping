@@ -2015,7 +2015,10 @@ def test_the_utils_leaf_layer_never_binds_a_native_sdk() -> None:
 
 
 _MD_SKIP = re.compile(
-    r"(^|/)(call_graph_wiki|node_modules|\.venv|__pycache__|\.git)(/|$)"
+    # .kilo = a nested agent worktree (a second full checkout, gitignored => invisible
+    # to CI). Scanning it reported offenders CI cannot reproduce and that belong to
+    # another session's tree.
+    r"(^|/)(call_graph_wiki|node_modules|\.venv|__pycache__|\.git|\.kilo)(/|$)"
 )
 _MD_FENCE = re.compile(r"^\s*(```|~~~)")
 _MD_SEP_ROW = re.compile(r"^\|[\s:|-]*-[\s:|-]*\|?\s*$")

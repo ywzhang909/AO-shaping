@@ -712,6 +712,11 @@ LOCAL_DIR_PREFIXES = (
     ".slim/",
     ".streamlit/",
     ".auto_doc_review/",
+    # Nested agent worktrees (.kilo/worktrees/<name>/ is a full second checkout of
+    # this repo). It is gitignored, so CI never sees it -- and --apply must not write
+    # into another session's working tree. Measured 2026-12-01: scanning it inflated
+    # the local gate by 156 lines the CI check cannot even reproduce.
+    ".kilo/",
     "_scripts/",
     "logs/",
     ".history/",
