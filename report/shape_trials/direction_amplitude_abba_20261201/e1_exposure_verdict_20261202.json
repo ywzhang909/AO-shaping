@@ -1,0 +1,101 @@
+{
+  "purpose": "E1 高曝光补充验证：各曝光档采集结果、可采纳档位、下次上机一致性预检步骤",
+  "date": "2026-12-02",
+  "design": "report\\shape_trials\\direction_abba_20261201\\direction_design.json",
+  "crop": {"size": 128, "origin_xy": [1164, 1040]},
+  "full_scale_counts": 4095,
+  "saturation_threshold_counts": 3890.25,
+  "frozen_gates": {
+    "note": "判据预注册冻结，本文件只记录结果，不回套旧批次、不回头调阈值",
+    "diff_snr_min": 6.0,
+    "cosine_min": 0.8,
+    "beta_range": [0.75, 1.25],
+    "two_block_cosine_min": 0.8,
+    "two_block_rms_ratio": [0.7, 1.4],
+    "saturated_fraction": 0.0,
+    "reference_drift_px_max": 1.0
+  },
+  "exposure_ladder": [
+    {
+      "exposure_lock_ms": 0.05,
+      "role": "光路探针 / 饱和守卫档位",
+      "probe_session": "e1_highexp_20261202",
+      "probe_peak_counts": 2057,
+      "note": "四档 0.05/0.08/0.09/0.10 合并探针，全部 < 3890.25，判 ok"
+    },
+    {
+      "exposure_lock_ms": 0.066,
+      "role": "run2 自动锁定档（历史）",
+      "run_dir": "report\\shape_trials\\direction_amplitude_abba_20261201\\run2",
+      "diff_snr_pass": false,
+      "diff_snr_note": "参考漂移通过，但 SNR 不足 6.0",
+      "verdict": "不采纳：SNR 不足"
+    },
+    {
+      "exposure_lock_ms": 0.08,
+      "role": "run3",
+      "run_dir": "report\\shape_trials\\direction_amplitude_abba_20261201\\run3",
+      "light_check_counts_per_ms": 36100.0,
+      "saturated_fraction": 0.0,
+      "reference_drift_px": {"E1": 0.41},
+      "diff_snr_range": [8.16, 13.03],
+      "diff_snr_pass": true,
+      "e1_cosine_range": [0.957, 0.974],
+      "e2_cosine_range": [0.751, 0.830],
+      "e3_cosine_range": [0.418, 0.647],
+      "beta_sequence": {"0.030": 0.930, "0.060": 0.419, "0.090": 0.239},
+      "gradient_usable": false,
+      "gate_failures": ["E1 β 越界（0.060/0.090）", "E2 cosine < 0.8", "E3 cosine < 0.8"],
+      "verdict": "SNR 与参考漂移均通过；β / cosine / 两块一致性未过"
+    },
+    {
+      "exposure_lock_ms": 0.09,
+      "role": "run4",
+      "run_dir": "report\\shape_trials\\direction_amplitude_abba_20261201\\run4",
+      "light_check_counts_per_ms": 37540.0,
+      "saturated_fraction": 0.0,
+      "reference_drift_pass": true,
+      "diff_snr_range": [6.86, 16.38],
+      "diff_snr_pass": true,
+      "e1_cosine_range": [0.966, 0.985],
+      "beta_sequence": {"0.030": 1.146, "0.060": 0.527, "0.090": 0.287},
+      "gradient_usable": false,
+      "gate_failures": ["E1 β 越界（0.060/0.090）", "E2 cosine < 0.8", "E3 cosine < 0.8"],
+      "verdict": "SNR 与参考漂移均通过；β / cosine / 两块一致性未过"
+    },
+    {
+      "exposure_lock_ms": 0.10,
+      "role": "run5（中断，未采成）",
+      "run_dir": "report\\shape_trials\\direction_amplitude_abba_20261201\\run5",
+      "run5_state": "8/86 状态残留，不得作为有效数据；后台链在采集阶段超过 3600 s 超时被 SIGTERM",
+      "projected_peak_counts": 3754.0,
+      "projected_peak_fraction_of_threshold": 0.965,
+      "recommendation": "不再补采",
+      "reason": [
+        "0.10 ms 的预计峰值 3754 counts 达安全线 3890.25 的 96.5%，与被放弃的 0.11 ms 同属高危档",
+        "β 与 cosine 是前向模型对幅值的系统性响应偏差，与曝光档无关：0.08 → 0.09 的 E1 β 序列仅 0.930/0.419/0.239 变为 1.146/0.527/0.287，E2/E3 cosine 无可辨变化",
+        "SNR 在 0.08 已 8.16–13.03 全部超过门限 6.0，0.09 为 6.86–16.38，再升一档不改善判据",
+        "gate 判负项（β、cosine、两块一致性）不依赖曝光，补采 0.10 不会改变 gradient_usable 结论"
+      ]
+    }
+  ],
+  "adopted_exposure_ms": 0.08,
+  "adoption_rationale": "0.08 ms（run3）SNR 全部通过且余量最大（最小 8.16 vs 门限 6.0），峰值 36100 counts/ms × 0.08 = 2888 counts，仅为安全线 3890.25 的 74%，比 0.09（86.3%）与 0.10（96.5%）留有更大余量；0.09 可作备用档。",
+  "open_conclusions": [
+    "β 随幅值单调下降（本会话本幅值区间 0.030→0.090 rad 的描述，不外推为非线性结论）",
+    "E2/E3 cosine 远低于 0.8，与曝光档无关，指向前向模型本身的方向/幅值响应偏差",
+    "gradient_usable 在 0.08 与 0.09 两档均为 false，E2–E4 维持阻塞"
+  ],
+  "next_session_precheck": {
+    "goal": "优先验证本次结果可复现；一致则直接采用 0.08 ms，不一致才继续测试",
+    "steps": [
+      "1. 上机先走光路探针（scripts/slm/probe_optical_path_validity.py），写 optical_path_record.json；确认无 SLM/CCD 持有者、无残留进程",
+      "2. 高曝光档饱和守卫：取 light_check 的 counts_per_ms，确认 counts_per_ms × exposure_lock_ms < 3890.25 且有 ≥ 15% 余量；否则降档",
+      "3. 用 0.08 ms 锁定采集一个短子集（E1 三幅值 × 两块，约 8 状态），跑冻结判据分析",
+      "4. 与 run3 比对：diff_snr 是否 ≥ 6.0、E1 cosine 是否 ≥ 0.95、β 序列形状是否一致（0.030 最高、0.090 最低）",
+      "5. 一致 → 采用 0.08 ms 作为 E1 采集档位，直接进入 F03/F09/F10 闭环接入；不一致 → 定位是光路漂移还是设备状态（先看参考漂移是否 ≤ 1 px），再决定降档或重标定",
+      "6. 若需更高 SNR 而不追求峰值余量，才考虑 0.09 ms；0.10 ms 与 0.11 ms 不再进入候选"
+    ]
+  },
+  "generated_by": "E1 高曝光补充验证会话（run3/run4 完成，run5 中断未采纳）"
+}

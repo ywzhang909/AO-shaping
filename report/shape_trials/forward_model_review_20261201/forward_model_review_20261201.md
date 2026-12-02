@@ -96,7 +96,7 @@ S04 中模型曾通过变暗获得较低 CV：模型核心均值约 3.3 counts�
 | F01 / P0 | 历史已修；面板连续性和铺放映射曾错误 [S03, S05]；本轮（12-02）离线实现并单测 | 将实际下发数组的形状、stride、dtype、载波、填充区域及哈希写入记录；用同一离散映射构造传播输入 | transfer 路径模型传播输入与 SLM 下发**共用 `to_panel` 铺满映射**（3×3 重复、裁 1200 行，非居中补零）；非方形标记与正负 x/y ramp 的字节/方向/周期经 `fit.geometry` 单测一致；`test_panel_layout.py` 6 项通过，`audit_run` 复核哈希/几何/载波/填充。居中补零的 `resize_to_panel` 属 GUI/脚本路径，为 I3/I4 跨路径项，本轮未改该路径 |
 | F02 / P0 | 部分完成（离线）；坐标与曝光契约已形成可核验记录 [S04, S05, S12] | checkpoint 与采集绑定光学原点、CCD crop、注册矩阵、曝光、位深和暗场；读取时拒绝不兼容组合 | 光路指纹已含 CCD crop 原点/位深/暗场引用/窗口单位，读取对已知不匹配硬拒绝、缺失字段保持中性；`test_optical_session_layout.py` 10 项 + 既有 `test_optical_session.py` 14 项通过。checkpoint 重载预测回归待 fit.py 车道合并后补（fit.py 未提交改动属他车道，本轮未改） |
 | F03 / P0 | 部分完成（离线）；门禁已实现但未接入运行管线 [S04, S16] | 固定目标窗口；同时约束核心净能量、SNR、泄漏及分辨率；独立记录分母与窗口相交面积 | `acceptance_gate`（SNR≥6 预注册、最小能量占比、最大漏光、最大零级交叠）与 `accept_fixed_aperture` 已实现：变暗/低 SNR/高漏光/负能量/无效交叠→不可判定，CV 单独不能通过；`test_protocol.py`+11、`test_zero_overlap.py`+4 通过。门禁调用方接入闭环为运行管线车道任务 |
-| F04 / P0 | 部分完成（离线）；E1 已执行并复测，三方向梯度仍未通过 [S07, S08, S20] | 给每个待用方向建立相位±扰动的差分验收；在 fit 中规划差分监督与噪声权重 | 差分验收原语（`differential_snr`/`amplitude_ratio`/β）已统一到 `direction_metrics`；E1（同方向多幅值 ABBA）run1 三方向均 `gradient_usable=false`（β 0.99→0.41→0.24、diff_rms 不随幅值增长、参考漂移 1.07–1.30 px 超 1.0 px 容限）；run2 锁定单一曝光 0.066 ms 复测，参考漂移降至 0.39–0.87 px 通过容限，但 SNR 普遍 3.1–5.8 < 6 仍不通过，β 随幅值下降趋势在排除混曝光标量效应后仍存在；未通过方向不得用于大步梯度更新；fit 中规划差分监督待 MIL 车道合并 |
+| F04 / P0 | 部分完成（离线）；E1 已执行并复测，三方向梯度仍未通过 [S07, S08, S20] | 给每个待用方向建立相位±扰动的差分验收；在 fit 中规划差分监督与噪声权重 | 差分验收原语（`differential_snr`/`amplitude_ratio`/β）已统一到 `direction_metrics`；E1（同方向多幅值 ABBA）run1 三方向均 `gradient_usable=false`（β 0.99→0.41→0.24、diff_rms 不随幅值增长、参考漂移 1.07–1.30 px 超 1.0 px 容限）；run2 锁定单一曝光 0.066 ms 复测，参考漂移降至 0.39–0.87 px 通过容限，但 SNR 普遍 3.1–5.8 < 6 仍不通过；run3 @0.08 ms（SNR 最小 8.16、参考漂移 0.41 px）与 run4 @0.09 ms（SNR 最小 6.86、参考漂移 0.48 px）两档 SNR 与漂移均通过，但 β 仍越界（E1 序列 0.93→0.42→0.24 与 1.15→0.53→0.29），E2/E3 cosine 不足，三方向 `gradient_usable=false`，判负结构一致，属前向模型响应偏差；未通过方向不得用于大步梯度更新；fit 中规划差分监督待 MIL 车道合并 |
 | F05 / P1 | 已有可选功能、外推未证；PSF 定义与作用范围有限 [S02]；本轮未动，待 E2 数据 | 明确 sigma/2 定义，防止重复卷积；同数据/预算重比静态 PSF 与学习 PSF | 本轮仅登记，未改生产默认值；静态与学习 PSF 的同预算复比待 E2 采集后执行（不凭现有数据回套） |
 | F06 / P1 | 部分完成（离线）；方向冗余与相位重复的去重原语已就位 [S05, S08, S11] | 基于照明内实测差分重建设计；按相位距离与响应相似性共同去重 | 去重与设计脚本已统一到 `direction_metrics`（相位距离、响应相似性、六余弦 Gram 谱），三个 ABBA 脚本薄适配并联合去重，26 项单测通过。设计重建的**实测**去重前后独立相位数仍待 E2 采集；`n_eff` 口径为六余弦 Gram 前两项累计 95.91% 的首达维数=2，不称「秩」，不作硬截断 |
 | F07 / P1 | 部分完成（离线）；ABBA 差分与估噪定义已统一 [S08–S10] | 统一 ABBA 差分定义；同会话估噪；按完整块与会话重采样；同方向多幅值识别非线性 | 差分 SNR、核心净能量、β/`amplitude_ratio` 的 ABBA 定义已统一到 `direction_metrics`，解析方差与合成噪声核对、块数不足只报描述区间、禁止额外盲乘 √2 均已落实于单测。**β 仅描述本会话本幅值区间序列**，不写「β 非线性成立」；跨会话噪声不得借用，重采样须按完整块与会话进行 |
@@ -175,6 +175,24 @@ run2 按 `--exposure-lock-ms` 锁定单一曝光 0.066 ms（消除 run1 的 0.06
 - **核心判据仍不通过**：E1/E2/E3 三方向 `gradient_usable=false`，diff_snr 普遍 3.1–5.8 < 6.0；E1 β 仍随幅值下降（0.030 rad 块 1.58/块 2 0.46 → 0.090 rad 0.27/0.31），排除混曝光标量效应后趋势仍在；E2/E3 cosine 0.52–0.80 不足 0.8。
 - 结论：锁定单一曝光解决了参考漂移超限，但 0.066 ms 曝光下信号过弱致 SNR 不足。E1 冻结判据未通过，E2–E4 维持阻塞；预注册阈值保持冻结，不回套本批数据、不回头调整。下一步需在不饱和前提下提高曝光档以保证 SNR≥6，再判读 β 是否回到 [0.75, 1.25]。
 
+#### E1 高曝光复测（run3 @0.08 ms、run4 @0.09 ms，2026-12-02）
+
+先经合并光路探针 `e1_highexp_20261202`（0.05/0.08/0.09/0.10 四档）判 `ok`，峰值 2057/2093/2503/2410 counts，均低于安全线 3890.25。据此采纳 0.08 ms（run3）作为曝光档，0.09 ms（run4）作备用档。0.10 ms（run5）未执行：其预计峰值约 3754 counts，已达安全线 96.5%，而升曝光对 β 与方向余弦无改善（论证见 `e1_exposure_verdict_20261202.json`）。[S20, S21]
+
+| 指标 | run2 @0.066 | run3 @0.08 | run4 @0.09 |
+|---|---|---|---|
+| 参考漂移（worst） | 0.87 px | 0.41 px，通过 | 0.48 px，通过 |
+| diff_snr 最小值 | 3.1 | 8.16，通过 | 6.86，通过 |
+| 饱和 | 0 | 0 | 0 |
+| E1 cosine | — | 0.957–0.974，通过 | 0.966–0.985，通过 |
+| E2 cosine | — | 0.751–0.830，多数不足 | 0.705–0.763，不足 |
+| E3 cosine | — | 0.418–0.647，不足 | 0.342–0.557，不足 |
+| β（E1 序列） | 1.58/0.46/0.27 | 0.930→0.419→0.239 | 1.146→0.527→0.287 |
+| 两块一致性 | — | 通过 | 通过 |
+| `gradient_usable`（E1/E2/E3） | false | false | false |
+
+结论：SNR 与参考漂移两项在 0.08–0.09 ms 下均已通过，升曝光也不再改善 SNR。剩余判负项（β 越界、E2/E3 cosine 不足）在两档中结构一致，属于前向模型对幅值与方向的响应偏差，而非观测或曝光问题。E1 冻结判据整体仍未通过，E2–E4 维持阻塞；判据阈值保持冻结，不回套本批数据、不回头调整。
+
 ### E2：局部混合相位采样与独立数据划分
 
 采集前预注册清单与执行步骤见 [artifacts/e2_e3_device_prereg_20261202.md](artifacts/e2_e3_device_prereg_20261202.md)；采集脚本 `scripts/slm/e2_mixed_phase_capture_20261202.py` 默认 dry-run，E1 未通过时拒绝进入采集分支。
@@ -249,6 +267,7 @@ run2 按 `--exposure-lock-ms` 锁定单一曝光 0.066 ms（消除 run1 的 0.06
 | S18 | [11-24 HMWS Zernike 探针](../hmws_zernike_probe/hmws_zernike_probe_20261124.md) | 不同模式的可观测性差异 |
 | S19 | [11-27 数字孪生拟合演示](../transfer_twin_snapshot_demo_20261127/report.md) | 人工相位演示属于流程验证，非设备收益 |
 | S20 | [12-02 E1 复测](../direction_amplitude_abba_20261201/run2/amplitude_abba_analysis.json)、[采集记录](../direction_amplitude_abba_20261201/run2/manifest.json) | E1 锁定单一曝光复测：参考漂移通过、SNR 不足、β 随幅值下降 |
+| S21 | [12-02 E1 高曝光复测](../direction_amplitude_abba_20261201/run3/amplitude_abba_analysis.json)、[run4 判读](../direction_amplitude_abba_20261201/run4/amplitude_abba_analysis.json)、[曝光决定](../direction_amplitude_abba_20261201/e1_exposure_verdict_20261202.json) | run3 @0.08 ms、run4 @0.09 ms：SNR 与漂移通过，β 与 E2/E3 cosine 判负结构一致；采纳 0.08 ms，0.10 ms 不补采 |
 | C04 | [SLM 周期非线性实现](../../../src/ao_shaping/algorithm/signal_processing/slm_phase_nonlinearity.py) | 已有非线性参数化；本次未改实现 |
 | C05 | [方向 ABBA 分析实现](../../../scripts/slm/direction_abba_analysis_20261201.py) | 四探针差分方差及 β 区间的统计定义 |
 
@@ -283,5 +302,7 @@ alidate.py 为闭环接受点（约 1474 行）。本轮未接入，列为后续
 - **E1 复测（run2）设备操作**：SLM #1 于 2026-12-02 11:24 UTC（19:24 +08:00）占用，CCD 同开、激光开启；光路探针（`--session e1_run2_20261202`）判 `ok`，峰值 1978.3 < 3890.25 未饱和；采集期间 86 探针曝光全部锁定 0.066 ms、零饱和，11:47 UTC 采集完成，SLM_Ctrl_Close→0、`slm_released=true`、残留进程 0。产物 `report/shape_trials/direction_amplitude_abba_20261201/run2/`、`data/debug/optical_path_probe/e1_run2_20261202/`。暗场复用 0.141 ms 缓存（暗场变化极小，核心判据不依赖暗场）。
 - **设备释放**：SLM #1 已在 run2 采集结束时释放；本轮 E2 入口复核未采集相位帧、未开 CCD、未开激光。
 
-**未完成（需用户/硬件）**：面板读取异常排查、在不饱和前提下提高曝光档以保证 SNR≥6 的 E1 再复测、E2–E4 采集；F03/F09/F10 接入闭环 
+- **E1 高曝光复测设备操作（run3/run4，2026-12-02）**：先以合并探针 `e1_highexp_20261202` 完成光路检查（判 `ok`，四档峰值均未饱和）；随后后台链 `_e1_high_exposure_chain.ps1` 顺序采集 run3（0.08 ms）与 run4（0.09 ms）。每档占用 SLM #1、CCD、激光，采集结束后 SLM_Ctrl_Close→0、`slm_released=true`、残留进程 0。run5（0.10 ms）启动后因决定不补采而中断，中断后核查 SLM #1 与 CCD 开/关正常，无残留进程，设备已归还。产物 `report/shape_trials/direction_amplitude_abba_20261201/run3/`、`run4/`，光路记录 `data/debug/optical_path_probe/e1_highexp_20261202/`。
+
+**未完成（需用户/硬件）**：面板读取异常排查、E2–E4 采集；F03/F09/F10 接入闭环 
 alidate.py 的运行管线。

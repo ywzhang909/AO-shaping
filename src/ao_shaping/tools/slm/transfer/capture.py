@@ -30,7 +30,11 @@ from loguru import logger
 import argparse
 import hashlib
 import json
+import os
 import pickle
+import queue
+import sys
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, replace
@@ -564,28 +568,163 @@ def _cap_spot_xy(args, exposure, flat_frame_name, frame, label, session_zero, sl
 
 
 
-def _cap_record_dataset(args, exposure_frames, frame, gray, grid, panel, path, raw, samples, save_dataset):
-# Save-dataset branch lifted verbatim
-    if save_dataset:
-        np.savez_compressed(
-            args.out / path,
-            raw_frames=raw,
-            frame=frame,
-            model_phase=grid.astype(np.float32),
-            panel_phase=panel.astype(np.float32),
-            panel_gray=gray,
-            # 固定曝光锁下一次会话没有阶梯读帧: 用成片均值帧占位 (1 帧),
-            # 保持 npz 里该键的存在与「≥1 帧」的形状契约, 而不是让 np.stack([]) 抛。
-            exposure_probe_frames=(
-                np.stack(exposure_frames)
-                if exposure_frames
-                else np.asarray(frame, dtype=np.float32)[None]
-            ),
+def _dataset_npz_payload(
+    exposure_frames: list[np.ndarray],
+    frame: np.ndarray,
+    gray: np.ndarray,
+    grid: np.ndarray,
+    panel: np.ndarray,
+    raw: np.ndarray,
+) -> dict[str, np.ndarray]:
+    """The probe npz key set, in the order the synchronous writer used.
+
+    The dict is built once and handed to either writer unchanged, so the two
+    paths produce the same zip entry order (``savez_compressed(**payload)``) and
+    the same bytes.
+    """
+    return dict(
+        raw_frames=raw,
+        frame=frame,
+        model_phase=grid.astype(np.float32),
+        panel_phase=panel.astype(np.float32),
+        panel_gray=gray,
+        # 固定曝光锁下一次会话没有阶梯读帧: 用成片均值帧占位 (1 帧),
+        # 保持 npz 里该键的存在与「≥1 帧」的形状契约, 而不是让 np.stack([]) 抛。
+        exposure_probe_frames=(
+            np.stack(exposure_frames)
+            if exposure_frames
+            else np.asarray(frame, dtype=np.float32)[None]
+        ),
+    )
+
+
+def _write_dataset_npz(path: Path, payload: dict[str, np.ndarray]) -> None:
+    """Write ``payload`` to ``path`` atomically (temp file, then ``os.replace``).
+
+    ``np.savez_compressed`` would append ``.npz`` to a string path, so the temp
+    name would end in ``.npz`` and a crash mid-write would leave a file that a
+    glob over ``*.npz`` reads as a complete probe. Passing an open file handle
+    skips that suffix rule: the temp file is ``<name>.tmp`` (never matched by an
+    ``*.npz`` sweep) and only a full archive is renamed onto the final path.
+    """
+    partial = path.with_name(path.name + ".tmp")
+    try:
+        # 文件句柄路径: np.savez* 不补后缀, 临时名因此不带 .npz。
+        with partial.open("wb") as stream:
+            # allow_pickle 显式给出 (仍是默认值): ``**payload`` 的键全部是数组,
+            # 显式传参让「哪些是数组键」对读者/类型检查都无歧义。
+            np.savez_compressed(stream, allow_pickle=True, **payload)
+        os.replace(partial, path)
+    except Exception:
+        # 半成品清掉, 让「缺失 npz」成为失败唯一可见的形态; 原异常继续上抛。
+        try:
+            partial.unlink()
+        except OSError:
+            pass
+        raise
+
+
+class _DatasetWriter:
+    """Serialise dataset npz writes on one background thread.
+
+    Why: ``np.savez_compressed`` of one probe's ~60-80 MB payload costs ~5.8 s
+    here, most of a probe's in-state overhead. Once :func:`_dataset_npz_payload`
+    has built the arrays the acquisition loop no longer needs them, so the bytes
+    are handed to one worker and the loop moves on to the next probe. One worker
+    keeps writes ordered and keeps ``savez`` from writing two files at once.
+
+    The queue is bounded: a slowing disk blocks :meth:`submit` (backpressure)
+    instead of dropping a probe or growing memory without limit. Every failure
+    is logged where it happens and re-raised together by :meth:`close`, so a
+    probe whose npz never reached the disk cannot pass silently.
+    """
+
+    #: Pending payloads allowed before :meth:`submit` waits for the oldest one.
+    MAX_PENDING = 3
+    _STOP = object()
+
+    def __init__(self) -> None:
+        self._queue: queue.Queue[Any] = queue.Queue(maxsize=self.MAX_PENDING)
+        self._errors: list[tuple[Path, Exception]] = []
+        self._closed = False
+        self._thread = threading.Thread(
+            target=self._run, name="dataset-writer", daemon=True
         )
+        self._thread.start()
+
+    def submit(self, path: Path, payload: dict[str, np.ndarray]) -> None:
+        """Hand one probe's npz to the worker; blocks only when the queue is full."""
+        if self._closed:
+            raise RuntimeError(f"后台落盘器已关闭, 拒绝新任务: {path}")
+        self._queue.put((path, payload))
+
+    def _run(self) -> None:
+        while True:
+            job = self._queue.get()
+            if job is self._STOP:
+                return
+            path, payload = job
+            try:
+                _write_dataset_npz(path, payload)
+            except Exception as exc:  # policy: 单探针落盘失败先记录并继续, 最终由 close() 汇总抛出
+                logger.error(f"数据集落盘失败 (该探针 npz 未完成): {path}: {exc!r}")
+                self._errors.append((path, exc))
+
+    def close(self) -> None:
+        """Wait for every queued write, then raise one error if any failed."""
+        if self._closed:
+            return
+        self._closed = True
+        logger.info(f"等待后台数据集落盘完成: 队列中还有 {self._queue.qsize()} 项 ...")
+        self._queue.put(self._STOP)
+        self._thread.join()
+        if self._errors:
+            first_path, first_exc = self._errors[0]
+            logger.error(
+                f"后台落盘失败 {len(self._errors)} 个任务, 首个: {first_path}: {first_exc!r}"
+            )
+            raise RuntimeError(
+                f"{len(self._errors)} 个数据集 npz 落盘失败 (数据不完整), "
+                f"首个: {first_path}: {first_exc!r}"
+            ) from first_exc
+        logger.info("后台数据集落盘已全部完成")
+
+
+def _drain_dataset_writes(writer: _DatasetWriter | None) -> None:
+    """Wait for every queued npz before the process leaves the capture stage.
+
+    Called from the acquisition block's ``finally`` so a mid-run abort still
+    drains. On an exception path the acquisition error is the one worth
+    surfacing: a writer failure is logged instead of replacing it (the traceback
+    still chains the two).
+    """
+    if writer is None:
+        return
+    inflight = sys.exc_info()[1]
+    try:
+        writer.close()
+    except RuntimeError as exc:
+        if inflight is None:
+            raise
+        logger.error(f"后台落盘失败, 但采集本身已异常退出, 保留原异常: {exc!r}")
+
+
+def _cap_record_dataset(
+    args, exposure_frames, frame, gray, grid, panel, path, raw, samples, save_dataset,
+    writer: _DatasetWriter | None = None,
+):
+# Save-dataset branch lifted verbatim; the npz bytes go to ``writer`` when one is given
+    if save_dataset:
+        payload = _dataset_npz_payload(exposure_frames, frame, gray, grid, panel, raw)
+        if writer is None:
+            np.savez_compressed(args.out / path, allow_pickle=True, **payload)
+        else:
+            # 后台落盘: 投递即返回, 写盘在采集循环之外完成 (见 _DatasetWriter)。
+            writer.submit(args.out / path, payload)
     samples[path] = dict(
         model_phase=grid.astype(np.float32), raw_frames=raw
     )
-    return 
+    return
 
 
 
@@ -745,6 +884,8 @@ def capture(args, *, on_frame=None):
     early_stopped = False
     slm_serial: list[str | None] = [None]
     flat_frame_name: str | None = None
+    # 数据集 npz 的后台写入器: 只有 save_dataset 才起线程, 采集循环不等待落盘。
+    writer: _DatasetWriter | None = None
     with opened_device(
         create_camera(args.camera, args.cam_id, **camera_kwargs)
     ) as cam:
@@ -763,6 +904,8 @@ def capture(args, *, on_frame=None):
                 logger.warning(f"无法读取 SLM 序列号, 跳过最新模型按序列号保存: {exc!r}")
             slm.set_phase_overlay(None)
             try:
+                # 落盘器随采集段创建; save_dataset 关闭时不额外起线程。
+                writer = _DatasetWriter() if save_dataset else None
                 floor, ceiling = get_camera_exposure_range(cam)
                 limit = (
                     configured_daheng_exposure_limit() if args.camera == "daheng" else 0
@@ -796,18 +939,22 @@ def capture(args, *, on_frame=None):
                 read = _cap_live_reader(cam, live_label, live_phase, live_prediction, live_seen, observer)
 
                 # 便宜的光路检查, 在探针族之前: 2026-10-28 光路失效那次, 单条探针
-                # 先烧掉整个阶梯 (每档 0.6 s settle + 落盘) 才报「曝光不收敛」,
+                # 先烧掉整个阶梯 (每档 settle + 落盘) 才报「曝光不收敛」,
                 # 一条 lane 几十秒换来一句无法诊断的话。这里先显示平场 (第一号
                 # 探针 reference_start 本来就是它, 所以不多一次显示语义), 再用
                 # 0.05/0.4/3.2 ms 三档少数几帧回答「有没有光」; 没有光就直接抛
                 # OpticalPathInvalid (exit code 3), 不进探针族。
+                #
+                # settle 交给 ``display_data`` 自己的像素翻转估算 (上限
+                # ``MAX_PIXEL_FLIP_TIME_MS`` = 200 ms, Santec 原生 SDK 实测足够),
+                # 不再叠加固定 sleep: 固定值无论相位变化多小都付满, 且与驱动的
+                # 估算重复等待 (2026-12-02 单帧拆解中这是一项纯开销)。
                 slm.display_data(
                     slm.create_phase_from_array(
                         to_panel(np.zeros((args.grid, args.grid), np.float32))
                     )
                 )
                 live_phase[0] = np.zeros((args.grid, args.grid), np.float32)
-                time.sleep(0.6)
                 _cap_verify_light(args, cam, ceiling, floor, read)
 
                 # reference_start 是本会话零级；之后 ramp 帧用它屏蔽零级邻域再定位。
@@ -838,7 +985,8 @@ def capture(args, *, on_frame=None):
                     gray = slm.create_phase_from_array(panel)
                     slm.display_data(gray)
                     live_phase[0] = grid
-                    time.sleep(0.6)
+                    # settle 由 ``display_data`` 的像素翻转估算负责 (≤200 ms, 按相位
+                    # 变化比例线性); 不再固定 sleep, 否则相位几乎不变时也白付满额。
                     exposure_frames, exposure_clocks = [], []
 
                     def probe_read(_clocks=exposure_clocks, _frames=exposure_frames):
@@ -912,7 +1060,7 @@ def capture(args, *, on_frame=None):
                     path = f"sample_{len(manifest):04d}.npz"
                     # 哈希先于落盘计算：manifest 里的布局契约就是即将写入 npz 的数组。
                     layout = panel_layout(panel, gray, grid, label)
-                    _cap_record_dataset(args, exposure_frames, frame, gray, grid, panel, path, raw, samples, save_dataset)
+                    _cap_record_dataset(args, exposure_frames, frame, gray, grid, panel, path, raw, samples, save_dataset, writer)
                     flat_frame_name, session_zero, x, y = _cap_spot_xy(args, exposure, flat_frame_name, frame, label, session_zero, slm_serial)
                     row = _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name, label, live_prediction, path, raw, setting, split, x, y, full_scale=full_scale, layout=layout)
                     if locked_now:
@@ -951,6 +1099,9 @@ def capture(args, *, on_frame=None):
             finally:
                 slm.display_data(slm.create_phase_from_array(np.zeros((1200, 1920))))
                 time.sleep(0.3)
+                # 采集段结束(或异常退出)先排空后台落盘: 之后 fit 读的是内存
+                # samples, 但进程退出前所有 npz 必须写全, 落盘失败在此汇总抛出。
+                _drain_dataset_writes(writer)
         # 光路复用探针的**参照条件**: 本次采集用的相机曝光区间与取图格式。
         # 与实测零点 (拟合后写进 frozen_parameters.json 的 origin) 一起构成
         # 「这条光路的条件」, 供下次会话的光路复用判比用。
