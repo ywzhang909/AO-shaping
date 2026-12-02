@@ -29,6 +29,9 @@ CAPTURE = pytest.importorskip(
 ANALYSIS = pytest.importorskip(
     "scripts.slm.direction_amplitude_abba_analysis_20261201"
 )
+METRICS = pytest.importorskip(
+    "ao_shaping.utils.image.direction_metrics"
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -226,7 +229,44 @@ def test_half_scale_is_not_usable(tmp_path: Path) -> None:
     direction = document["directions"][0]
     assert direction["gradient_usable"] is False
     assert abs(float(direction["amps"][0]["beta_median"]) - 0.5) < 0.05
+    first_block = direction["amps"][0]["blocks"][0]
+    assert first_block["beta"] == pytest.approx(0.5, abs=0.05)
+    assert first_block["amplitude_ratio"] * first_block["beta"] == pytest.approx(
+        first_block["cosine_vs_predicted"] ** 2
+    )
+    assert first_block["relative_amplitude_error"] == pytest.approx(
+        abs(first_block["amplitude_ratio"] - 1.0)
+    )
     assert any("β" in reason for reason in direction["reasons"])
+
+
+def test_legacy_beta_and_shared_amplitude_ratio_stay_distinct() -> None:
+    """脚本输出的 legacy beta 与共享 ratio 使用相反分母，不得合并。"""
+    predicted = np.array([1.0])
+    measured = np.array([4.0])
+    legacy_beta = float(measured.ravel() @ predicted.ravel() / np.dot(predicted, predicted))
+    shared = METRICS.amplitude_ratio(predicted, measured)
+    assert legacy_beta == pytest.approx(4.0)
+    assert shared["amplitude_ratio"] == pytest.approx(0.25)
+    assert shared["relative_amplitude_error"] == pytest.approx(0.75)
+    assert METRICS.cosine(predicted, predicted) == pytest.approx(1.0)
+
+
+def test_dark_energy_uses_shared_primitives_with_recorded_sources(
+    tmp_path: Path,
+) -> None:
+    run, design = ANALYSIS._synthetic_run(tmp_path / "sources", scale=1.0)
+    dark = tmp_path / "dark.npy"
+    np.save(dark, np.zeros((24, 24), dtype=np.float64))
+    document = ANALYSIS.analyse(run, design, dark_path=dark)
+    energy = document["net_energy"]
+
+    assert energy["F0"]["value"] > 0.0
+    assert energy["S0"]["value"] > energy["F0"]["value"]
+    assert energy["sources"]["analysis_crop"].startswith("reference_start")
+    assert energy["sources"]["full_frame"] == "reference_start.full_sum_rate"
+    for block in energy["per_block"]:
+        assert block["M0_over_F0"] == pytest.approx(block["M0"] / energy["F0"]["value"])
 
 
 def test_dark_enables_energy_triplet(tmp_path: Path) -> None:

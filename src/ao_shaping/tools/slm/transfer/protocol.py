@@ -36,13 +36,20 @@ sessions, which is exactly what the campaign's cross-scale comparison needs.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
 import numpy as np
 
 __all__ = [
+    "ACCEPTANCE_VERDICTS",
+    "DEFAULT_MAX_LEAKAGE_FRACTION",
+    "DEFAULT_MAX_ZERO_OVERLAP_FRACTION",
+    "DEFAULT_MIN_ENERGY_FRACTION",
+    "DEFAULT_MIN_SNR",
     "FixedAperture",
+    "acceptance_gate",
     "aperture_metrics",
     "repeat_statistics",
     "verdict_with_uncertainty",
@@ -59,6 +66,21 @@ __all__ = [
     "REPLAY_PEAK_GUARD_FRACTION",
     "REPLAY_LADDER_FRACTIONS",
 ]
+
+#: The only verdict strings :func:`acceptance_gate` may return. Kept as a tuple
+#: so a caller cannot invent a softer word for a failed read-out.
+ACCEPTANCE_VERDICTS = ("accepted", "indeterminate", "rejected")
+
+#: Frozen default acceptance thresholds. ``min_snr`` is the pre-registered
+#: SNR >= 6 (do not change it here without the campaign's written decision);
+#: the other three are conservative defaults chosen so a darkened box, a window
+#: that holds a minority of the frame energy, or a zero-order disk biting into
+#: the box cannot report a CV "pass". They live as ``FixedAperture`` fields so a
+#: campaign can record the exact numbers it accepted against.
+DEFAULT_MIN_SNR: float = 6.0
+DEFAULT_MIN_ENERGY_FRACTION: float = 0.30
+DEFAULT_MAX_LEAKAGE_FRACTION: float = 0.70
+DEFAULT_MAX_ZERO_OVERLAP_FRACTION: float = 0.05
 
 #: Metric keys a shape-agreement read-out must report. Kept as a tuple so a
 #: caller cannot silently ship a verdict that omits the boundary term.
@@ -83,6 +105,25 @@ class FixedAperture:
     overlaps the 200 px target box by 5.61 % (measured, see the planning
     report's H3 erratum): a uniformity number that includes un-modulated zero
     order is not a shaping result.
+
+    Acceptance thresholds are frozen on the aperture too, so the exact numbers a
+    verdict used are archived with the read-out instead of living in a caller's
+    head:
+
+    * ``min_snr`` -- pre-registered core SNR >= 6. A box below this is too dark
+      to decide anything and must read as ``indeterminate``, not as uniform.
+    * ``min_energy_fraction`` -- the box must hold at least this share of the
+      full-frame energy above background. Default 0.30.
+    * ``max_leakage_fraction`` -- the out-of-box share may not exceed this.
+      Default 0.70 (the complement of the energy default).
+    * ``max_zero_overlap_fraction`` -- the zero-order cut disk may cover at most
+      this share of the box. Default 0.05: the measured 200 px case (5.61 %)
+      therefore flags, while 600 px (3.14 %) and 1200 px (0.79 %) pass.
+
+    ``resolution`` labels the spatial grid the aperture is expressed in (for
+    example ``"sensor_px"`` or ``"2x2_binned_px"``). It is carried into the
+    metrics so a cross-scale comparison can see it; it says nothing about the
+    *statistical* resolvability, which is ``core_snr``'s job.
     """
 
     centre_xy: tuple[float, float]
@@ -92,6 +133,11 @@ class FixedAperture:
     zero_radius: float = 0.0
     exclude_zero: bool = True
     full_scale: float | None = None
+    min_snr: float = DEFAULT_MIN_SNR
+    min_energy_fraction: float = DEFAULT_MIN_ENERGY_FRACTION
+    max_leakage_fraction: float = DEFAULT_MAX_LEAKAGE_FRACTION
+    max_zero_overlap_fraction: float = DEFAULT_MAX_ZERO_OVERLAP_FRACTION
+    resolution: str | None = None
 
     def __post_init__(self) -> None:
         if self.half_side <= 0:
@@ -100,6 +146,13 @@ class FixedAperture:
             raise ValueError("core_margin_px and zero_radius must be non-negative")
         if self.exclude_zero and self.zero_radius > 0 and self.zero_xy is None:
             raise ValueError("zero_radius needs zero_xy")
+        if not math.isfinite(self.min_snr) or self.min_snr < 0:
+            raise ValueError("min_snr must be a finite, non-negative number")
+        for name in ("min_energy_fraction", "max_leakage_fraction",
+                     "max_zero_overlap_fraction"):
+            value = getattr(self, name)
+            if not (0.0 <= value <= 1.0):
+                raise ValueError(f"{name} must be a fraction in [0, 1]")
 
     # -- masks -----------------------------------------------------------
 
@@ -139,7 +192,12 @@ class FixedAperture:
                     core_margin_px=float(self.core_margin_px),
                     zero_xy=None if self.zero_xy is None else list(self.zero_xy),
                     zero_radius=float(self.zero_radius), exclude_zero=bool(self.exclude_zero),
-                    full_scale=None if self.full_scale is None else float(self.full_scale))
+                    full_scale=None if self.full_scale is None else float(self.full_scale),
+                    resolution=self.resolution,
+                    min_snr=float(self.min_snr),
+                    min_energy_fraction=float(self.min_energy_fraction),
+                    max_leakage_fraction=float(self.max_leakage_fraction),
+                    max_zero_overlap_fraction=float(self.max_zero_overlap_fraction))
 
 
 def _robust_background(frame: np.ndarray) -> float:
@@ -153,7 +211,21 @@ def _robust_background(frame: np.ndarray) -> float:
     return float(np.median(frame))
 
 
-def aperture_metrics(frame: np.ndarray, aperture: FixedAperture) -> dict:
+def _robust_noise(frame: np.ndarray) -> float:
+    """Robust per-pixel noise scale: ``1.4826 * MAD`` about the frame median.
+
+    ``aperture_metrics`` needs a noise scale to turn the core's mean into an
+    SNR. A single frame carries no repeat information, so the frame's own
+    background pixels supply the answer; a caller that already measured a
+    repeat-frame noise passes it as ``noise`` and overrides this.
+    """
+    median = float(np.median(frame))
+    mad = float(np.median(np.abs(frame - median)))
+    return float(1.4826 * mad)
+
+
+def aperture_metrics(frame: np.ndarray, aperture: FixedAperture, *,
+                     noise: float | None = None) -> dict:
     """Uniformity and relative-energy read-out through one frozen aperture.
 
     Two numbers, both required before a shaping verdict:
@@ -168,9 +240,22 @@ def aperture_metrics(frame: np.ndarray, aperture: FixedAperture) -> dict:
       receives, so it is only comparable between frames taken at the same
       exposure and optical-path state (callers record both).
 
-    The returned dict also carries ``mean``, ``target_peak`` and
-    ``zero_excluded_fraction`` so an auditor can see how much of the box the
-    zero-order cut removed.
+    The gate companions, so a uniform-but-dark box cannot pass on CV alone:
+
+    * ``core_snr`` -- core net-signal mean divided by the noise scale. The
+      scale is ``noise`` when the caller measured one (repeat-frame noise),
+      otherwise :func:`_robust_noise` of this frame. ``None`` when the core has
+      no net signal or no noise scale can be estimated.
+    * ``leakage_fraction`` -- the out-of-box share of the full-frame energy
+      above background (``1 - ee_rel``). ``None`` when the frame has no energy.
+    * ``negative_energy`` -- True when the core's *unclipped* net mean, or the
+      whole frame's net sum, is below the background. A background-subtracted
+      frame can carry this; clipping would otherwise hide it as "no signal".
+
+    The returned dict also carries ``mean``, ``target_peak``, ``noise_scale``,
+    ``zero_excluded_fraction``, the aperture's ``resolution`` identifier and
+    the full ``aperture`` description so an auditor can see how much of the box
+    the zero-order cut removed and which thresholds a verdict was judged against.
     """
     image = np.asarray(frame, dtype=np.float64)
     if image.ndim != 2:
@@ -178,7 +263,8 @@ def aperture_metrics(frame: np.ndarray, aperture: FixedAperture) -> dict:
     box = aperture.box_mask(image.shape)
     core = aperture.core_mask(image.shape)
     background = _robust_background(image)
-    prepared = np.clip(image - background, 0.0, None)
+    net = image - background
+    prepared = np.clip(net, 0.0, None)
 
     box_values = prepared[box]
     core_values = prepared[core]
@@ -189,9 +275,23 @@ def aperture_metrics(frame: np.ndarray, aperture: FixedAperture) -> dict:
         cv = None
     total = float(prepared.sum())
     ee_rel = float(box_values.sum() / total) if total > 0 else None
+
+    noise_scale = (
+        float(noise)
+        if noise is not None and math.isfinite(noise) and noise > 0
+        else _robust_noise(image)
+    )
+    core_snr = float(mean / noise_scale) if mean > 0 and noise_scale > 0 else None
+    leakage_fraction = float(1.0 - ee_rel) if ee_rel is not None else None
+    net_core_mean = float(net[core].mean()) if core.size else 0.0
+    negative_energy = bool(net_core_mean < 0.0 or float(net.sum()) < 0.0)
+
     box_pixels = int(box.sum())
     excluded = float(1.0 - (core.sum() / box_pixels)) if box_pixels else None
-    return dict(cv=cv, ee_rel=ee_rel, mean=mean,
+    return dict(cv=cv, ee_rel=ee_rel, core_snr=core_snr,
+                leakage_fraction=leakage_fraction, negative_energy=negative_energy,
+                noise_scale=noise_scale, resolution=aperture.resolution,
+                mean=mean,
                 target_peak=float(box_values.max()) if box_values.size else 0.0,
                 zero_excluded_fraction=excluded,
                 background=background,
@@ -212,6 +312,160 @@ def _saturated_fraction(image: np.ndarray, full_scale: float | None) -> float | 
     if full_scale is None:
         return None
     return float(np.mean(image >= float(full_scale)))
+
+
+#: Chinese one-liners for the gate's machine-readable reasons. Kept beside the
+#: reasons so a GUI can show the same wording the report audit uses.
+_REASON_TEXT: dict[str, str] = {
+    "unavailable_metrics": "核心指标缺失（暗场 / 无信号 / 无法估计噪声），不能给出 CV 结论",
+    "negative_energy": "核心净能量为负（背景扣除过度或目标为空心）",
+    "low_snr": "核心信噪比低于阈值",
+    "low_energy": "目标框内能量占比低于阈值",
+    "high_leakage": "目标框漏光占比高于阈值",
+    "high_zero_overlap": "零级剔除圆盘与目标框重叠超过阈值",
+    "zero_overlap_unknown": "零级位置未测，窗口有效性不可判定",
+    "invalid_zero_overlap": "零级重叠占比不是 [0,1] 内的有限数",
+    "saturated": "核心饱和，CV 会被裁顶压低",
+}
+
+#: Reasons that are positive evidence the window is wrong, as opposed to reasons
+#: that only mean "not enough information to decide".
+_REJECT_REASONS = frozenset({"negative_energy", "low_energy", "high_leakage"})
+
+
+def _threshold_value(thresholds: Mapping | FixedAperture | None, name: str,
+                     default: float) -> float:
+    """Read one threshold from a ``FixedAperture``, a mapping, or the default."""
+    if thresholds is None:
+        return float(default)
+    if isinstance(thresholds, Mapping):
+        return float(thresholds.get(name, default))
+    return float(getattr(thresholds, name, default))
+
+
+def acceptance_gate(
+    metrics: Mapping,
+    thresholds: Mapping | FixedAperture | None = None,
+    zero_overlap: float | None = None,
+) -> dict:
+    """Decide whether a fixed-aperture read-out may be read as a shaping result.
+
+    CV alone cannot decide: a darkened box has *lower* CV than a shaped one, so
+    every verdict here requires the companion numbers
+    (:func:`aperture_metrics`) **and** a valid window. The result vocabulary is
+    exactly :data:`ACCEPTANCE_VERDICTS`:
+
+    * ``accepted`` -- every threshold met, including a measured zero-overlap
+      fraction at or below ``max_zero_overlap_fraction``.
+    * ``rejected`` -- positive evidence that the window is wrong: negative core
+      energy, too little energy in the box, or too much energy leaking out.
+    * ``indeterminate`` -- not enough information: dark/low-SNR core, missing
+      metrics, unmeasured zero position, or a zero disk biting into the box.
+
+    ``available`` is True only when the read-out itself has all of ``cv``,
+    ``ee_rel``, ``core_snr`` and ``leakage_fraction``; a dark frame therefore
+    reports ``available=False`` and ``verdict="indeterminate"`` rather than a
+    bare CV pass. ``checks`` records every value against the threshold that
+    judged it, and ``summary`` is a displayable Chinese sentence.
+
+    Args:
+        metrics: A :func:`aperture_metrics` dict (extra keys are ignored).
+        thresholds: A :class:`FixedAperture` (its frozen thresholds), a mapping
+            with the same field names, or ``None`` for the module defaults.
+        zero_overlap: Zero-order disk ∩ target box as a fraction of the box area
+            (``preflight.ZeroOverlap.fraction(...)``). ``None`` means the zero
+            position was not measured, which is undecidable -- not zero overlap.
+
+    Returns:
+        ``{"available", "verdict", "reasons", "checks", "summary"}``.
+    """
+    min_snr = _threshold_value(thresholds, "min_snr", DEFAULT_MIN_SNR)
+    min_energy = _threshold_value(thresholds, "min_energy_fraction",
+                                  DEFAULT_MIN_ENERGY_FRACTION)
+    max_leak = _threshold_value(thresholds, "max_leakage_fraction",
+                                DEFAULT_MAX_LEAKAGE_FRACTION)
+    max_overlap = _threshold_value(thresholds, "max_zero_overlap_fraction",
+                                   DEFAULT_MAX_ZERO_OVERLAP_FRACTION)
+
+    cv = metrics.get("cv")
+    ee = metrics.get("ee_rel")
+    snr = metrics.get("core_snr")
+    leakage = metrics.get("leakage_fraction")
+
+    reasons: list[str] = []
+    if cv is None or ee is None or snr is None or leakage is None:
+        reasons.append("unavailable_metrics")
+    if bool(metrics.get("negative_energy")):
+        reasons.append("negative_energy")
+    if snr is not None and (not math.isfinite(float(snr)) or float(snr) < min_snr):
+        reasons.append("low_snr")
+    if leakage is not None and (not math.isfinite(float(leakage)) or float(leakage) > max_leak):
+        reasons.append("high_leakage")
+    if ee is not None and (not math.isfinite(float(ee)) or float(ee) < min_energy):
+        reasons.append("low_energy")
+
+    if zero_overlap is None:
+        reasons.append("zero_overlap_unknown")
+    elif not math.isfinite(zero_overlap) or zero_overlap < 0.0 or zero_overlap > 1.0:
+        reasons.append("invalid_zero_overlap")
+    elif zero_overlap > max_overlap:
+        reasons.append("high_zero_overlap")
+
+    saturated = metrics.get("saturated_fraction")
+    if saturated is not None and float(saturated) > 0.0:
+        reasons.append("saturated")
+
+    unique = list(dict.fromkeys(reasons))
+    if not unique:
+        verdict = "accepted"
+    elif any(reason in _REJECT_REASONS for reason in unique):
+        verdict = "rejected"
+    else:
+        verdict = "indeterminate"
+
+    available = "unavailable_metrics" not in unique
+    overlap_ok = (
+        None if zero_overlap is None
+        else bool(math.isfinite(zero_overlap) and 0.0 <= zero_overlap <= max_overlap)
+    )
+    checks = {
+        "snr": {"value": None if snr is None else float(snr),
+                "threshold": min_snr,
+                "ok": None if snr is None else bool(float(snr) >= min_snr)},
+        "energy_fraction": {"value": None if ee is None else float(ee),
+                            "threshold": min_energy,
+                            "ok": None if ee is None else bool(float(ee) >= min_energy)},
+        "leakage_fraction": {"value": None if leakage is None else float(leakage),
+                             "threshold": max_leak,
+                             "ok": None if leakage is None else bool(float(leakage) <= max_leak)},
+        "zero_overlap_fraction": {"value": zero_overlap, "threshold": max_overlap,
+                                  "ok": overlap_ok},
+    }
+
+    if verdict == "accepted":
+        summary = (
+            f"验收通过：核心信噪比 {float(snr):.2f} ≥ {min_snr:g}，"
+            f"框内能量 {float(ee):.3f} ≥ {min_energy:g}，"
+            f"漏光 {float(leakage):.3f} ≤ {max_leak:g}，"
+            f"零级重叠 {float(zero_overlap):.3f} ≤ {max_overlap:g}"
+        )
+    else:
+        parts: list[str] = []
+        for reason in unique:
+            text = _REASON_TEXT.get(reason, reason)
+            if reason == "low_snr" and snr is not None:
+                text += f"（{float(snr):.2f} < {min_snr:g}）"
+            elif reason == "high_leakage" and leakage is not None:
+                text += f"（{float(leakage):.3f} > {max_leak:g}）"
+            elif reason == "low_energy" and ee is not None:
+                text += f"（{float(ee):.3f} < {min_energy:g}）"
+            elif reason == "high_zero_overlap" and zero_overlap is not None:
+                text += f"（{float(zero_overlap):.3f} > {max_overlap:g}）"
+            parts.append(text)
+        summary = "；".join(parts)
+
+    return dict(available=available, verdict=verdict, reasons=unique,
+                checks=checks, summary=summary)
 
 
 def repeat_statistics(values: Sequence[float], *, coverage: float = 0.95) -> dict:

@@ -50,6 +50,8 @@ for _entry in (str(ROOT), str(ROOT / "src"), str(Path(__file__).resolve().parent
 
 import single_mode_response_ratio_20261130 as rr
 
+from ao_shaping.utils.image.direction_metrics import cosine, direction_dedup
+
 SCHEMA = "direction_abba_design/1"
 LABEL_RE = re.compile(r"^p(\d+)_Z(\d+)_([+-])(\d+(?:\.\d+)?)$")
 MODES: tuple[int, ...] = (5, 6, 7, 8, 9, 10, 11)
@@ -126,6 +128,18 @@ def main() -> None:
     parser.add_argument("--max-amp", type=float, default=0.10)
     parser.add_argument("--target-snr", type=float, default=3.5, help="保守 SNR（差分噪声含 sqrt2）目标")
     parser.add_argument("--max-blocks", type=int, default=3)
+    parser.add_argument(
+        "--dedup-phase-distance-max",
+        type=float,
+        default=1e-8,
+        help="联合去重的相位系数距离上限（默认仅近重复）",
+    )
+    parser.add_argument(
+        "--dedup-response-similarity-min",
+        type=float,
+        default=0.999999,
+        help="联合去重的实测响应余弦下限（默认仅近重复）",
+    )
     args = parser.parse_args()
 
     manifest = json.loads((args.in_dir / "manifest.json").read_text(encoding="utf-8"))
@@ -199,6 +213,32 @@ def main() -> None:
                 }
             )
 
+    # 只有相位距离与实测响应相似性同时满足才去除，单独相近不构成冗余。
+    candidate_coefficients = np.stack(
+        [np.asarray(direction["zernike_coefficients"], dtype=np.float64) for direction in directions]
+    )
+    candidate_responses = candidate_coefficients @ response
+    phase_distances = np.linalg.norm(
+        candidate_coefficients[:, None, :] - candidate_coefficients[None, :, :], axis=2
+    )
+    response_similarities = np.asarray(
+        [
+            [cosine(left, right) for right in candidate_responses]
+            for left in candidate_responses
+        ]
+    )
+    noise_stability = noise_median * np.linalg.norm(candidate_coefficients, axis=1)
+    dedup = direction_dedup(
+        candidate_coefficients,
+        phase_distances,
+        response_similarities,
+        phase_distance_max=float(args.dedup_phase_distance_max),
+        response_similarity_min=float(args.dedup_response_similarity_min),
+        noise_stability=noise_stability,
+        measured_responses=candidate_responses,
+    )
+    directions = [directions[int(index)] for index in dedup["retained_indices"]]
+
     # 方向之间的经验预测余弦（判读时用来核对是否真的去相关）。
     cosines: list[list[float]] = []
     for a in directions:
@@ -231,12 +271,59 @@ def main() -> None:
         "empirical_response_rms_per_rad": [float(value) for value in response_rms],
         "empirical_singular_values": [float(value) for value in s],
         "empirical_energy_share": [float(value) for value in energy],
-        "empirical_effective_rank": float(
-            np.exp(-float((energy * np.log(np.maximum(energy, 1e-30))).sum()))
+        "empirical_effective_directions": int(
+            (np.flatnonzero(np.cumsum(energy) >= 0.90)[0] + 1)
+            if np.any(np.cumsum(energy) >= 0.90)
+            else 0
         ),
         "empirical_gram": (
             (response @ response.T) / np.outer(np.linalg.norm(response, axis=1), np.linalg.norm(response, axis=1))
         ).tolist(),
+        "direction_dedup": {
+            "retained_indices": [int(index) for index in dedup["retained_indices"]],
+            "duplicates": dedup["duplicates"],
+            "independent_direction_count_before": int(
+                dedup["independent_direction_count_before"]
+            ),
+            "independent_direction_count_after": int(
+                dedup["independent_direction_count_after"]
+            ),
+            "effective_directions_before": {
+                "n_eff": int(dedup["effective_directions_before"]["n_eff"]),
+                "shares": [
+                    float(value)
+                    for value in dedup["effective_directions_before"]["shares"]
+                ],
+                "cumulative_shares": [
+                    float(value)
+                    for value in dedup["effective_directions_before"]["cumulative_shares"]
+                ],
+            },
+            "effective_directions_after": {
+                "n_eff": int(dedup["effective_directions_after"]["n_eff"]),
+                "shares": [
+                    float(value)
+                    for value in dedup["effective_directions_after"]["shares"]
+                ],
+                "cumulative_shares": [
+                    float(value)
+                    for value in dedup["effective_directions_after"]["cumulative_shares"]
+                ],
+            },
+            "measured_spectrum": {
+                "singular_values": [
+                    float(value)
+                    for value in dedup["measured_spectrum"]["singular_values"]
+                ],
+                "energy_shares": [
+                    float(value)
+                    for value in dedup["measured_spectrum"]["energy_shares"]
+                ],
+            },
+            "noise_stability": dedup["noise_stability"],
+            "phase_distance_max": float(args.dedup_phase_distance_max),
+            "response_similarity_min": float(args.dedup_response_similarity_min),
+        },
         "direction_expected_cosines": cosines,
         "target_diff_rms": float(args.target_rms),
         "amp_bounds_rad": [float(args.min_amp), float(args.max_amp)],
@@ -264,7 +351,16 @@ def main() -> None:
         {
             "noise_rms_median": noise_median,
             "empirical_singular_values": doc["empirical_singular_values"],
-            "empirical_effective_rank": doc["empirical_effective_rank"],
+            "empirical_effective_directions": doc["empirical_effective_directions"],
+            "direction_dedup": {
+                "retained_indices": doc["direction_dedup"]["retained_indices"],
+                "independent_direction_count_before": doc["direction_dedup"][
+                    "independent_direction_count_before"
+                ],
+                "independent_direction_count_after": doc["direction_dedup"][
+                    "independent_direction_count_after"
+                ],
+            },
             "direction_expected_cosines": cosines,
             "directions": [
                 {k: direction[k] for k in ("name", "amp_rad", "expected_diff_rms", "expected_snr_diff_noise")}

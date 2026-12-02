@@ -73,6 +73,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
+from ao_shaping.utils.image.direction_metrics import (
+    amplitude_ratio,
+    core_net_energy_segment,
+    cosine,
+)
+
 SCHEMA = "direction_amplitude_abba_analysis/1"
 OUT_NAME = "amplitude_abba_analysis.json"
 
@@ -425,11 +431,8 @@ def load_probe(
 
 
 def _cosine(left: np.ndarray, right: np.ndarray) -> float:
-    """两图余弦；任一为零图时返回 ``nan``。"""
-    denom = float(np.linalg.norm(left) * np.linalg.norm(right))
-    if denom <= 0.0:
-        return float("nan")
-    return float(np.asarray(left).ravel() @ np.asarray(right).ravel() / denom)
+    """保留脚本名；两图任一为零图时返回 ``nan``。"""
+    return cosine(left, right)
 
 
 def block_metric(
@@ -457,6 +460,7 @@ def block_metric(
         ) from exc
     pred_energy = float(pred.ravel() @ pred.ravel())
     beta = float(diff.ravel() @ pred.ravel() / pred_energy) if pred_energy > 0 else float("nan")
+    shared_ratio = amplitude_ratio(pred, diff)
 
     return {
         "status": "ok",
@@ -465,6 +469,8 @@ def block_metric(
         "diff_snr": diff_snr,
         "cosine_vs_predicted": _cosine(diff, pred),
         "beta": beta,
+        "amplitude_ratio": shared_ratio["amplitude_ratio"],
+        "relative_amplitude_error": shared_ratio["relative_amplitude_error"],
         "predicted_diff_rms": float(np.sqrt(np.mean(pred**2))),
         "saturated_fraction": max(probe.saturated_fraction for probe in probes),
         "probe_labels": list(labels),
@@ -733,16 +739,30 @@ def net_energy_segment(
             "reason": f"F0 ≤ 0（窗内暗减能量 {start.window_sum_rate:.6g} counts/ms）",
         }
 
-    per_block = [
-        {
-            "name": name,
-            "amp_rad": amp,
-            "block": block,
-            "M0": float(np.asarray(data.diff).sum()),
-            "M0_over_F0": float(np.asarray(data.diff).sum()) / start.window_sum_rate,
-        }
-        for (name, amp, block), data in sorted(blocks.items())
-    ]
+    # Probe.mean / BlockData.diff 已经暗减并按曝光归一，故以 1 ms 传入纯函数。
+    reference = dict(
+        reference_intensity=start.mean,
+        reference_exposure_ms=1.0,
+        reference_dark=0.0,
+        full_frame=np.array([[start.full_sum_rate]]),
+        full_frame_exposure_ms=1.0,
+        dark_full_frame=0.0,
+    )
+    per_block = []
+    for (name, amp, block), data in sorted(blocks.items()):
+        segment = core_net_energy_segment(data.diff, 1.0, 0.0, **reference)
+        per_block.append(
+            {
+                "name": name,
+                "amp_rad": amp,
+                "block": block,
+                "M0": segment["M0"],
+                "M0_over_F0": segment["M0"] / start.window_sum_rate,
+            }
+        )
+    sources = core_net_energy_segment(
+        np.zeros_like(start.mean), 1.0, 0.0, **reference
+    )
     return {
         "available": True,
         "unit": "counts/ms",
@@ -751,15 +771,20 @@ def net_energy_segment(
             "origin_xy": None,
             "crop": int(start.mean.shape[0]),
         },
+        "sources": {
+            "analysis_crop": "reference_start.mean / BlockData.diff",
+            "full_frame": "reference_start.full_sum_rate",
+            "dark": "load_probe 同曝光暗场（已进入净 counts/ms）",
+        },
         "F0": {
-            "value": start.window_sum_rate,
+            "value": sources["F0"],
             "denominator": "F0",
             "window": "analysis_crop",
             "unit": "counts/ms",
             "definition": "平相位同窗能量（reference_start，暗减）",
         },
         "S0": {
-            "value": start.full_sum_rate,
+            "value": sources["S0"],
             "denominator": "S0",
             "window": "full_frame",
             "unit": "counts/ms",

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .capture import to_panel
+from .capture import PANEL_LAYOUT_SCHEMA, panel_array_sha256, panel_layout, to_panel
 from ao_shaping.algorithm.signal_processing.multishape_objective import ShapeObjective, image_metrics
 from ao_shaping.utils.io import paths
 
@@ -37,6 +37,46 @@ def resolve_recorded_path(value, *, relative_to=None):
     raise FileNotFoundError(f"Recorded artifact unavailable: {value}; restore its data directory")
 
 
+def _verify_panel_layout(row: dict, saved, label: str) -> None:
+    """按 capture 写入的面板布局契约复核 npz；没有契约键的历史行不臆造，原样通过。
+
+    数组几何 (形状 / dtype / 步长 / 连续性) 与哈希都从 npz 里的**实际数组**重算，
+    载波与填充由 :func:`panel_layout` 以同一份实现给出期望值。缺键、值不符、
+    或载波/填充为 null 却没有原因，都是契约破坏，直接报错而不是降级。
+    """
+    if "panel_phase_sha256" not in row:
+        return
+    if row.get("panel_layout_schema") != PANEL_LAYOUT_SCHEMA:
+        raise ValueError(
+            f"panel layout schema mismatch: {label}: "
+            f"{row.get('panel_layout_schema')!r} != {PANEL_LAYOUT_SCHEMA!r}"
+        )
+    phase = np.asarray(saved["panel_phase"])
+    gray = np.asarray(saved["panel_gray"])
+    model = np.asarray(saved["model_phase"])
+    actual = (
+        ("panel_phase_sha256", panel_array_sha256(phase)),
+        ("panel_gray_sha256", panel_array_sha256(gray)),
+        ("panel_shape", [int(v) for v in phase.shape]),
+        ("panel_dtype", str(phase.dtype)),
+        ("panel_strides", [int(v) for v in phase.strides]),
+        ("panel_c_contiguous", bool(phase.flags["C_CONTIGUOUS"])),
+    )
+    for key, value in actual:
+        if row.get(key) != value:
+            raise ValueError(f"panel layout {key} mismatch: {label}: {row.get(key)!r} != {value!r}")
+    expected = panel_layout(phase, gray, model, label)
+    for key in ("panel_carrier", "panel_fill"):
+        if row.get(key) != expected[key]:
+            raise ValueError(
+                f"panel layout {key} mismatch: {label}: {row.get(key)!r} != {expected[key]!r}"
+            )
+    for key, reason_key in (("panel_carrier", "panel_carrier_reason"),
+                            ("panel_fill", "panel_fill_reason")):
+        if row.get(key) is None and not row.get(reason_key):
+            raise ValueError(f"panel layout {key} absent without a reason: {label}")
+
+
 def audit_run(run: Path):
     """Recompute metrics from raw CCD frames and verify phase/mask/clock contracts."""
     run = Path(run)
@@ -62,6 +102,7 @@ def audit_run(run: Path):
                 raise ValueError(f"display/model phase mismatch: {label}")
             if saved["panel_gray"].shape != saved["panel_phase"].shape:
                 raise ValueError(f"grayscale shape mismatch: {label}")
+            _verify_panel_layout(row, saved, label)
             if xy.shape != (*target.shape, 2) or core.shape != target.shape:
                 raise ValueError(f"camera/target shape mismatch: {label}")
             x, y = xy[..., 0].astype(int), xy[..., 1].astype(int)

@@ -36,6 +36,7 @@ from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
@@ -99,6 +100,84 @@ def exposure_setter(cam) -> Callable[[float], float]:
         return get_camera_exposure_ms(cam)
 
     return set_exposure
+
+
+#: 面板布局契约的版本标记：每条 manifest 行记录**实际显示在面板上的数组**契约
+#: (哈希 / 形状 / dtype / 步长 / 连续性 / 载波 / 填充)。``artifacts.audit_run`` 用同一个
+#: :func:`panel_layout` 复核，字段语义变化必须同步递增，否则旧记录会被误当成新契约。
+PANEL_LAYOUT_SCHEMA = "panel-layout/v1"
+#: 无面板数组可哈希时 (旧调用点直接拼 manifest 行) 的显式原因：缺项写 null 并说明，
+#: 绝不静默省略 —— 省略会让「没记」与「记了但没差别」不可区分。
+PANEL_LAYOUT_UNAVAILABLE = "该调用点没有面板数组，布局无法重算"
+#: 非 ramp 探针没有独立载波相位：载波布局记 null 并注明原因。
+PANEL_CARRIER_ABSENT = "非 ramp 标签：相位即完整控制网格，没有独立载波"
+
+
+def panel_array_sha256(array: np.ndarray) -> str:
+    """数组 C 序原始字节的 sha256；与 ``np.savez`` 落盘的 ``.npy`` 数据段一一对应。"""
+    return hashlib.sha256(np.ascontiguousarray(array).tobytes(order="C")).hexdigest()
+
+
+def _unavailable_layout() -> dict[str, Any]:
+    """布局不可重算时的显式空记录（键齐全，值 null + 原因）。"""
+    return dict.fromkeys(
+        ("panel_phase_sha256", "panel_gray_sha256", "panel_shape", "panel_dtype",
+         "panel_strides", "panel_c_contiguous", "panel_carrier", "panel_fill"),
+    ) | dict(
+        panel_layout_schema=PANEL_LAYOUT_SCHEMA,
+        panel_carrier_reason=PANEL_LAYOUT_UNAVAILABLE,
+        panel_fill_reason=PANEL_LAYOUT_UNAVAILABLE,
+    )
+
+
+def panel_layout(panel: np.ndarray, gray: np.ndarray, grid: np.ndarray, label: str) -> dict[str, Any]:
+    """记录一次显示的面板布局契约：哈希、数组几何、载波与填充方式。
+
+    哈希必须在写 npz **之前**计算，且 ``panel_phase`` 按落盘口径转成 float32
+    (ramp 相位在内存里是 float64)，这样 manifest 里的哈希与 ``audit_run`` 从 npz
+    重算的哈希逐字节可比。载波来自 ``ramp_<axis>_<period>_<sign>`` 标签
+    (``fit.geometry`` 的同一份标签语义)；非 ramp 行载波为 null 并带原因。
+    """
+    phase = np.asarray(panel, dtype=np.float32)
+    display = np.asarray(gray)
+    size = int(np.asarray(grid).shape[0])
+    pitch = 1920 // size
+    carrier: dict[str, Any] | None = None
+    carrier_reason: str | None = PANEL_CARRIER_ABSENT
+    parts = str(label).split("_")
+    if len(parts) == 4 and parts[0] == "ramp":
+        _, axis, period, sign = parts
+        carrier = dict(
+            axis=axis,
+            period_px=float(period),
+            sign=int(sign),
+            control_grid=size,
+            # 控制网格一格的相位步进：探针相位在面板 px 坐标上定义
+            # (``probes()`` 的 ``xx * (1920 / size)``)。
+            phase_rad_per_control=float(int(sign) * 2 * np.pi * pitch / float(period)),
+        )
+        carrier_reason = None
+    return dict(
+        panel_layout_schema=PANEL_LAYOUT_SCHEMA,
+        panel_phase_sha256=panel_array_sha256(phase),
+        panel_gray_sha256=panel_array_sha256(display),
+        panel_shape=[int(v) for v in phase.shape],
+        panel_dtype=str(phase.dtype),
+        panel_strides=[int(v) for v in phase.strides],
+        panel_c_contiguous=bool(phase.flags["C_CONTIGUOUS"]),
+        panel_carrier=carrier,
+        panel_carrier_reason=carrier_reason,
+        panel_fill=dict(
+            mode="repeat",
+            grid_shape=[size, size],
+            pitch_xy=[pitch, pitch],
+            panel_shape=[1200, 1920],
+            # to_panel 重复后只保留前 1200 行，无平移/居中。
+            crop_rows=1200,
+            offset_xy=[0, 0],
+        ),
+        panel_fill_reason=None,
+    )
 
 
 def to_panel(grid: np.ndarray) -> np.ndarray:
@@ -417,7 +496,7 @@ def parse_exposure_lock(raw):
     return value
 
 
-def _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name, label, live_prediction, path, raw, setting, split, x, y, full_scale: float = 255.0):
+def _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name, label, live_prediction, path, raw, setting, split, x, y, full_scale: float = 255.0, layout: dict[str, Any] | None = None):
 # Manifest row build plus live-prediction annotation lifted verbatim
     row = dict(
         file=path,
@@ -433,6 +512,8 @@ def _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name,
         spot_xy=[x, y],
         **clock(),
     )
+    # 面板布局契约：哈希在 save_dataset 写 npz 之前算好，审计端按同一函数复核。
+    row.update(layout if layout is not None else _unavailable_layout())
     if label == "reference_start" and live_prediction[0] is not None:
         try:
             # 第一张平场读完后才有一次会话的零点；下一张曝光/
@@ -829,9 +910,11 @@ def capture(args, *, on_frame=None):
                                 )
                                 exposure = float(setting.exposure_ms)
                     path = f"sample_{len(manifest):04d}.npz"
+                    # 哈希先于落盘计算：manifest 里的布局契约就是即将写入 npz 的数组。
+                    layout = panel_layout(panel, gray, grid, label)
                     _cap_record_dataset(args, exposure_frames, frame, gray, grid, panel, path, raw, samples, save_dataset)
                     flat_frame_name, session_zero, x, y = _cap_spot_xy(args, exposure, flat_frame_name, frame, label, session_zero, slm_serial)
-                    row = _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name, label, live_prediction, path, raw, setting, split, x, y, full_scale=full_scale)
+                    row = _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name, label, live_prediction, path, raw, setting, split, x, y, full_scale=full_scale, layout=layout)
                     if locked_now:
                         # 强制锁定的出处也写进行内: 读某一行的人不必回查 config.json
                         # 就知道这个曝光不是阶梯选出来的, 而是被钉住的。

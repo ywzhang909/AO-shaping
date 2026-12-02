@@ -1,4 +1,4 @@
-"""Report <-> generating-script provenance: the single source of truth.
+﻿"""Report <-> generating-script provenance: the single source of truth.
 
 **Why this exists.** Every report in ``report/`` answers "where did this number
 come from?", but the answer was previously scattered: some reports named their
@@ -94,6 +94,15 @@ REPORTS: dict[str, ReportProvenance] = {
             "正文人工撰写；附属脚本复算方向谱、绘图并记录来源 SHA256。"
         ),
         extra_scripts=("scripts/slm/forward_model_review_20261201.py",),
+    ),
+    "report/shape_trials/forward_model_review_20261201/artifacts/e3_model_compare_offline_20261202.md": ReportProvenance(
+        script="scripts/slm/e3_model_compare_offline_20261202.py",
+        command="python scripts/slm/e3_model_compare_offline_20261202.py",
+        environment="离线；仅合成数据与现有物理预测传播仿真，未使用任何设备",
+        note=(
+            "F08 三种差分残差族（局部线性/局部二次/小 MLP）离线比较。"
+            "同一 split/预处理/早停/预算口径；不选验收阈值，不构成硬件效果声明或 E3 晋级结论。"
+        ),
     ),
     "report/shape_trials/hw_window_20261130_direction_freeze/route/axis_route_assert.md": ReportProvenance(
         script="scripts/slm/hw_window_20261130_axis_route_assert.py",
