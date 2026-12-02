@@ -67,6 +67,10 @@ from ao_shaping.tools.slm.transfer.jacobian_guard import (
 from ao_shaping.tools.slm.transfer.session_plan import (
     model_only_decision, remaining_blocks, session_plan, skips_shape,
 )
+from ao_shaping.tools.slm.transfer.acceptance_state import (
+    AcceptanceState, CandidateHistory, EvidenceRecord,
+)
+from ao_shaping.tools.slm.transfer.protocol import acceptance_gate
 from ao_shaping.utils.image.target import TRANSFER_SHAPE_CHOICES
 
 
@@ -143,6 +147,158 @@ def _sequential_ccd_decision(args, anchor_row, b1):
                     accept_metric=metric, baseline=float(av),
                     candidate=float(bv), tolerance=tolerance)
     return metric, av, bv, decision
+
+
+#: 候选决策里标明"独立 CCD 实测"的 acceptance 标签。只有这些来源允许把候选
+#: 推进到 device_pass / accepted；model_only 只有模型损失，永远停在 model_pass。
+_CCD_DECISION_SOURCES = frozenset({"paired_abba", "sequential_ccd", "nonmonotone_ccd"})
+
+
+def _evidence_records(decision: dict) -> dict[str, EvidenceRecord]:
+    """读取候选决策里**显式记录**的 CCD 证据，不派生、不补默认值。
+
+    契约：``decision["evidence"]`` 是一个映射，``device_pass`` 与 ``accepted``
+    两条各自是一次**单独采集**的 CCD 记录，可以是 :class:`EvidenceRecord` 或带
+    ``evidence_id`` / ``acquisition_id`` 的 mapping，且必须 ``kind="ccd"``、
+    ``independent=True``、id 非空。缺任一条、类型不符或 id 为空，都按「没有这条
+    证据」处理（返回里没有该键），绝不在这里造一个 id。
+
+    已知缺口（记录而非填补）：本仓库当前的采集行
+    （``_capture_manifest_rows`` 仅 label/file/exposure_ms/metrics/epoch）、
+    ``_sequential_ccd_decision`` 与 ``preflight.accept_fixed_aperture`` 的返回
+    都不写 ``evidence`` / 采集 id，固定孔径阈值也只是
+    ``protocol.DEFAULT_FIXED_APERTURE`` 常量、并非由冻结窗口实测冻结。因此在
+    上游补上「逐次采集 id + 冻结窗口实测阈值」之前，
+    :func:`_resolve_acceptance_state` 不会给出 ACCEPTED —— 这是拒绝把没有的
+    证据说成有，不是放松门禁。
+    """
+    raw = decision.get("evidence")
+    if not isinstance(raw, dict):
+        return {}
+    records: dict[str, EvidenceRecord] = {}
+    for role in ("device_pass", "accepted"):
+        item = raw.get(role)
+        if isinstance(item, EvidenceRecord):
+            record = item
+        elif isinstance(item, dict):
+            evidence_id = item.get("evidence_id", item.get("acquisition_id"))
+            if not isinstance(evidence_id, str) or not evidence_id.strip():
+                continue
+            record = EvidenceRecord(
+                evidence_id=evidence_id,
+                kind=str(item.get("kind", "ccd")),
+                independent=bool(item.get("independent", True)),
+                note=str(item.get("note", "")),
+            )
+        else:
+            continue
+        if record.kind != "ccd" or not record.independent or not record.evidence_id.strip():
+            continue
+        records[role] = record
+    return records
+
+
+def _fixed_aperture_verdict(decision: dict) -> dict:
+    """用 protocol.acceptance_gate 对固定孔径指标做独立门禁判读。
+
+    _sequential_ccd_decision 目前只比较 B1 与锚点的单一指标（cv/loss），
+    **不产出** 固定孔径读数（ee_rel / core_snr / leakage_fraction / 零级重叠）。
+    缺任何一项就让 acceptance_gate 判 indeterminate，绝不臆造数值。
+    """
+    metrics = decision.get("aperture_metrics") or {}
+    thresholds = decision.get("fixed_aperture")
+    zero_overlap = decision.get("zero_overlap_fraction")
+    return acceptance_gate(metrics, thresholds, zero_overlap)
+
+
+def _resolve_acceptance_state(decision: dict, *, shape: str, block: int) -> dict:
+    """把一次候选决策映射到 AcceptanceState 阶梯（纯离线，无设备）。
+
+    规则（与 acceptance_state.py 契约一致）：
+    - model_only：没有 CCD 证据，最多停在 MODEL_PASS（模型损失改善时），
+      否则 REJECTED；两种情况都不允许更新 best。
+    - 有独立 CCD 证据（paired/sequential/nonmonotone）：
+      顺序 CCD 判据接受 → 先 device_pass（B1 实测），再用固定孔径门禁判
+      accepted；只有门禁判 accepted 才推进到 ACCEPTED 并允许更新 best。
+      门禁 indeterminate → 停在 DEVICE_PASS；rejected → REJECTED 终态。
+    - 顺序 CCD 判据拒绝 → REJECTED 终态。
+    - 证据独立性：DEVICE_PASS 与 ACCEPTED 各需一条**单独采集**的显式证据记录
+      （见 :func:`_evidence_records`），且两条 evidence_id 必须不同。缺 device
+      记录 → 最多 MODEL_PASS；缺 acceptance 记录或两条指向同一次采集 → 最多
+      DEVICE_PASS。绝不给同一次采集加后缀（``_accept``）冒充第二次独立取图。
+
+    Returns:
+        ``{"accepted", "acceptance_state", "verdict", "reasons", "summary"}``；
+        前两项直接并入 summary entry，后三项是门禁报告（缺口写进 reasons）。
+    """
+    history = CandidateHistory(f"{shape}_{block}")
+    source = str(decision.get("acceptance", "model_only"))
+    # device_pass 与 accepted 各需一次独立的 CCD 实测（acceptance_state 契约：
+    # 两次验收步不得共用同一次取图）。证据只能来自上游显式记录，缺了就是缺了，
+    # 不用 shape/block 或 evidence_id 后缀臆造。
+    evidence = _evidence_records(decision)
+    report: dict[str, Any] = {"accepted": False}
+
+    if source not in _CCD_DECISION_SOURCES:
+        # 模型-only 路径：没有独立 CCD 证据，不允许 device_pass / accepted。
+        if decision.get("accepted"):
+            history = history.advance(AcceptanceState.MODEL_PASS, reason="model loss improved")
+        else:
+            history = history.advance(AcceptanceState.REJECTED, reason="model loss did not improve")
+        report.update(state=history.state, verdict=None,
+                      reasons=["no_independent_ccd_evidence"],
+                      summary="仅模型损失判定，无独立 CCD 实测，停在 model_pass，不更新 best")
+        return report
+
+    if not decision.get("accepted"):
+        history = history.advance(AcceptanceState.REJECTED, reason="CCD decision rejected")
+        report.update(state=history.state, verdict="rejected",
+                      reasons=["ccd_decision_rejected"], summary="CCD 判据拒绝，候选进入 rejected 终态")
+        return report
+
+    # 顺序 CCD 判据接受：先 device_pass（B1 是独立实测），再走固定孔径门禁。
+    # 但 device_pass / accepted 各需一条**单独采集**的显式证据记录；缺了就不能
+    # 自称到了那一级，更不能给同一次采集加 "_accept" 后缀冒充第二次取图。
+    device_record = evidence.get("device_pass")
+    accept_record = evidence.get("accepted")
+    history = history.advance(AcceptanceState.MODEL_PASS, reason="model stage")
+    gate = _fixed_aperture_verdict(decision)
+    reasons: list[str] = list(gate["reasons"])
+    if gate["verdict"] == "rejected":
+        # rejected 是「窗口错了」的正面证据（负能量 / 能量不足 / 泄漏过多），
+        # 属终态；证据记录缺失不能把这条实测结论降级成「待定」。
+        history = history.advance(AcceptanceState.REJECTED, reason="fixed-aperture gate rejected")
+        report.update(state=history.state, verdict=gate["verdict"],
+                      reasons=reasons, summary=gate["summary"])
+        return report
+    if device_record is None:
+        # 没有 device_pass 这次独立采集的记录：CCD 判据不是采集证据。
+        reasons.append("no_device_pass_evidence_record")
+        report.update(state=history.state, verdict=gate["verdict"], reasons=reasons,
+                      summary="缺少 device_pass 的独立 CCD 采集记录，停在 model_pass，不更新 best")
+        return report
+    history = history.advance(AcceptanceState.DEVICE_PASS, evidence=(device_record,),
+                              reason="independent CCD sequential pass")
+    if gate["verdict"] == "accepted":
+        if accept_record is None:
+            # 门禁读数合格，但验收采集没有单独记录：一条证据不能用两次。
+            reasons.append("no_acceptance_evidence_record")
+        elif accept_record.evidence_id == device_record.evidence_id:
+            # 同一采集被同时当作 device pass 与 acceptance：不是独立证据。
+            reasons.append("acceptance_acquisition_reused")
+        else:
+            history = history.advance(AcceptanceState.ACCEPTED, evidence=(accept_record,),
+                                      reason="fixed-aperture gate accepted")
+            report["accepted"] = True
+            report["device_evidence_id"] = device_record.evidence_id
+            report["acceptance_evidence_id"] = accept_record.evidence_id
+            reasons.append("independent_acceptance_capture")
+    elif gate["verdict"] == "rejected":
+        history = history.advance(AcceptanceState.REJECTED, reason="fixed-aperture gate rejected")
+    # indeterminate：停在 device_pass，不更新 best。
+    report.update(state=history.state, verdict=gate["verdict"],
+                  reasons=reasons, summary=gate["summary"])
+    return report
 def _predicted_frame(forward, phase):
     """Far-field intensity on the camera grid for ``phase``.
 
@@ -1435,6 +1591,7 @@ def _run_validate_blocks(
                                        metric=getattr(args, "accept_metric", "loss"),
                                        rel_tol=float(getattr(args, "accept_rel_tol", 0.0)),
                                        abs_tol=float(getattr(args, "accept_abs_tol", 0.0)))
+            decision["acceptance"] = "paired_abba"
             entry = dict(shape=shape, block=block, **decision, **clock())
         elif getattr(args, "ccd_check", False):
             if anchor_row is None:
@@ -1471,7 +1628,15 @@ def _run_validate_blocks(
             else:
                 decision = model_only_decision(optimizer.loss_history)
             entry = dict(shape=shape, block=block, **decision, **clock())
-        accepted = decision["accepted"]
+        # 把候选决策映射到 AcceptanceState 阶梯。只有"独立 CCD 证据 + 固定孔径
+        # 门禁判 accepted"才推进到 ACCEPTED 并更新 best；model_only 最多停在
+        # MODEL_PASS，indeterminate/rejected 不更新 best。
+        acceptance = _resolve_acceptance_state(decision, shape=shape, block=block)
+        entry["acceptance_state"] = str(acceptance["state"])
+        entry["acceptance_verdict"] = acceptance["verdict"]
+        entry["acceptance_reasons"] = list(acceptance["reasons"])
+        entry["acceptance_summary"] = acceptance["summary"]
+        accepted = acceptance["accepted"]
         entry["phase_lr"] = phase_lr
         # Which loss weights this block actually optimised
         # (issue #213 item 4c): without it a staged run cannot be
