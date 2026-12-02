@@ -15,6 +15,7 @@ import numpy as np
 from ao_shaping.utils.image.target.metrics import TRANSFER_SHAPE_CHOICES
 from ao_shaping.utils.slm.bench_constants import TILT_SHIFT_SCALE
 
+from .acceptance_state import AcceptanceState
 from .capture import clock
 from .device import DEVICE_CHOICES, resolve_device
 from .light_guard import OpticalPathInvalid
@@ -740,7 +741,10 @@ def _write_run_success(out: Path, anchored_dir: Path, *, usb_error_codes=None,
     """在会话结束时把 run_success 判决写入 ``out/run_success.json``。
 
     证据来源（只读文件，不碰设备）：
-    - 设备轮数 = 锚定块汇总 ``summary.json`` 中 ``acceptance`` 属于 CCD 实测来源的块数。
+    - 设备轮数 = 锚定块汇总 ``summary.json`` 中 ``acceptance_state`` 为
+      ``accepted`` 且 ``acceptance`` 属于 CCD 实测来源的块数（acceptance ladder
+      契约：只有 ACCEPTED 才是独立 CCD 验收通过；``device_pass`` /
+      ``model_pass`` / ``rejected`` / 未记录一律不计为设备证据）。
       拟合阶段的验证集指标是模型侧量，不计为设备证据。
     - USB 错误码：转移流程目前没有采集，``usb_error_codes=None`` 即"未采集"。
     - 发布/重开间隔：转移流程未测量，留给 run_success_verdict 判为 None（不计失败）。
@@ -768,9 +772,20 @@ def _write_run_success(out: Path, anchored_dir: Path, *, usb_error_codes=None,
             entries = [dict(entry) for entry in loaded if isinstance(entry, dict)]
         except Exception as exc:  # policy: 汇总不可读时判未通过, 不中断会话收尾
             gaps.append(f"anchored_summary_unreadable: {exc}")
-    ccd_blocks = [entry for entry in entries if entry.get("acceptance") in _CCD_DECISION_SOURCES]
+    # 只有 acceptance_state 已到 ACCEPTED 的块才是"独立 CCD 验收通过"的设备证据。
+    # 单纯 acceptance 属于 CCD 来源还不够: device_pass / model_pass / rejected
+    # 或未记录的块都停在阶梯中途, 不能证明 run 成功 (acceptance ladder 契约)。
+    # 用 acceptance_state 判据而不是 (source, bool accepted) 组合, 是为了与
+    # validate._resolve_acceptance_state 的唯一真源一致, 不在 workflow 里重新推导。
+
+    ccd_blocks = [
+        entry
+        for entry in entries
+        if entry.get("acceptance_state") == AcceptanceState.ACCEPTED.value
+        and entry.get("acceptance") in _CCD_DECISION_SOURCES
+    ]
     if entries and not ccd_blocks:
-        gaps.append("no_independent_ccd_block: 全部块为模型-only, 无 CCD 实测证据")
+        gaps.append("no_independent_ccd_block: 无任何块到达 ACCEPTED, 无独立 CCD 实测证据")
     if usb_error_codes is None:
         gaps.append("usb_error_codes_not_captured: 未记录 USB 错误码, slm_absent 无法排除")
     # 释放-重开间隔未测量时 run_success_verdict 记 None 而不判失败; 这里按缺输入登记。

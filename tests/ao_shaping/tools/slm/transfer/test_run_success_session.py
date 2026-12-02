@@ -125,16 +125,42 @@ def test_slm_absent_code_is_no_success(tmp_path: Path) -> None:
     assert record["device"]["slm_absent_seen"] is True
 
 
-def test_mixed_blocks_count_only_ccd_as_device_evidence(tmp_path: Path) -> None:
+def test_mixed_blocks_count_only_accepted_ccd_as_device_evidence(tmp_path: Path) -> None:
+    """只有 ACCEPTED 且来源为 CCD 的块才计为设备证据; device_pass 停在阶梯中途。
+
+    acceptance ladder 契约: device_pass 说明固定孔径门禁还没判 ACCEPTED (或门禁
+    indeterminate), 不能证明 run 成功 —— 不得按 ``acceptance in CCD_SOURCES`` 简单
+    按来源计数, 否则会把没验收通过的块当成设备轮数。
+    """
     out = tmp_path / "session"
     anchored = out / "anchored"
     _write_anchored(anchored, [
         dict(shape="square", block=0, acceptance="model_only", accepted=True),
         _ccd_entry("device_pass"),
+        _ccd_entry("accepted"),
     ])
+
+    record = _write_run_success(out, anchored, usb_error_codes=[],
+                               release_reopen_interval_s=210.0)
+
+    assert record["evidence"]["ccd_blocks"] == 1
+    assert record["evidence"]["blocks"] == 3
+    assert record["evidence"]["acceptance_states"] == {
+        "device_pass": 1, "accepted": 1, "unrecorded": 1,
+    }
+    assert record["success"] is True
+    assert record["verdict"] == SUCCESS
+
+
+def test_device_pass_never_counts_as_device_evidence(tmp_path: Path) -> None:
+    """device_pass 块不计为设备证据 → 无 ACCEPTED → 判失败 (不报成功)。"""
+    out = tmp_path / "session"
+    anchored = out / "anchored"
+    _write_anchored(anchored, [_ccd_entry("device_pass")])
 
     record = _write_run_success(out, anchored, usb_error_codes=[])
 
-    assert record["evidence"]["ccd_blocks"] == 1
-    assert record["evidence"]["blocks"] == 2
-    assert record["evidence"]["acceptance_states"] == {"device_pass": 1, "unrecorded": 1}
+    assert record["evidence"]["ccd_blocks"] == 0
+    assert record["success"] is False
+    assert record["verdict"] == NO_SUCCESS
+    assert any("no_independent_ccd_block" in gap for gap in record["gaps"])
