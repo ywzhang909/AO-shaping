@@ -433,10 +433,16 @@ def direction_dedup(
     *,
     phase_distance_max: float,
     response_similarity_min: float,
+    response_opposition_min: float = 0.9,
     noise_stability: ArrayLike | None = None,
     measured_responses: ArrayLike | None = None,
 ) -> dict[str, Any]:
-    """Greedily deduplicate only when phase AND response criteria both match."""
+    """Greedily deduplicate only when phase AND response criteria both match.
+
+    ``response_similarity_min`` 捕获近同向（余弦接近 +1）的冗余方向；
+    ``response_opposition_min`` 捕获近反平行（余弦接近 -1）的冗余方向——
+    两者在响应空间中共线，只贡献一个自由度。
+    """
     directions = _array(candidates)
     phase_distance = _array(phase_distance_matrix)
     response_similarity = _array(response_similarity_matrix)
@@ -446,7 +452,11 @@ def direction_dedup(
     expected_shape = (n_directions, n_directions)
     if phase_distance.shape != expected_shape or response_similarity.shape != expected_shape:
         raise ValueError("dedup matrices must both have shape (n_directions, n_directions)")
-    if phase_distance_max < 0.0 or not 0.0 <= response_similarity_min <= 1.0:
+    if (
+        phase_distance_max < 0.0
+        or not 0.0 <= response_similarity_min <= 1.0
+        or not 0.0 <= response_opposition_min <= 1.0
+    ):
         raise ValueError("invalid dedup thresholds")
     retained: list[int] = []
     duplicates: list[dict[str, int]] = []
@@ -456,7 +466,10 @@ def direction_dedup(
                 kept
                 for kept in retained
                 if phase_distance[index, kept] <= phase_distance_max
-                and response_similarity[index, kept] >= response_similarity_min
+                and (
+                    response_similarity[index, kept] >= response_similarity_min
+                    or response_similarity[index, kept] <= -response_opposition_min
+                )
             ),
             None,
         )
@@ -506,4 +519,5 @@ def direction_dedup(
         "noise_stability": stability,
         "phase_distance_max": float(phase_distance_max),
         "response_similarity_min": float(response_similarity_min),
+        "response_opposition_min": float(response_opposition_min),
     }

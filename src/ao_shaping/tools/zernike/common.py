@@ -41,7 +41,7 @@ from ao_shaping.utils.wavefront.zernike_utils import (
 PANEL_H, PANEL_W = 1200, 1920
 WFS_EXPOSURE_SAFETY_MAX_MS = 7.0
 DEFAULT_EXPOSURE_MS = 4.0
-SETTLE_REDUNDANCY_S = 0.1          # 像素翻转估算之外额外等待
+SETTLE_REDUNDANCY_S = 0.0          # 驱动已按像素翻转估算自动等待; 默认不再额外等待
 WFS_ZERNIKE_ORDER = 10             # orders 有效值 0=auto 或 2..10 (10 → 66 项); 15 非法!
 
 
@@ -429,10 +429,11 @@ def flat_gray() -> np.ndarray:
 
 def show_phase(slm: Santec, phase_rad: np.ndarray,
                extra_sleep: float = SETTLE_REDUNDANCY_S) -> None:
-    """下发相位: ``wait_time_s=None`` 自动按像素翻转估算等待 + ``extra_sleep`` 冗余.
+    """下发相位: ``wait_time_s=None`` 由驱动按像素翻转估算自动等待.
 
     估算见 ``Santec._estimate_pixel_flip_wait``:
     ``wait = max_gray_change / _max_gray × MAX_PIXEL_FLIP_TIME_S`` (上限 200 ms)。
+    ``extra_sleep`` 默认 0 (不再叠加固定冗余); 仅调用方显式覆盖时才额外等待。
     """
     slm.display_phase(phase_rad, wait_time_s=None)
     if extra_sleep > 0:
@@ -599,8 +600,7 @@ def calibrate_center_shift(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
     r_use = max(r_beam * 3.0, 450.0)      # 盘需足够大以免平移裁切光束
     phase = make_phase(ph, {(2, 0): amp_rad}, r_use, n_max=5)
     slm.set_shift(0, 0)
-    slm.display_data(flat_gray(), wait_time_s=0.5)
-    time.sleep(0.3)
+    slm.display_data(flat_gray())
     base = measure_zernike(wfs, max(n_avg, 3))
     if base is None:
         raise RuntimeError("基线测量失败")

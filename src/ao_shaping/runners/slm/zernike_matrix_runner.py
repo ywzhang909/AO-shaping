@@ -335,7 +335,7 @@ def _capture_init_state(
         wfs: ThorlabWFS实例
         cancel_tile: 是否去除WFS tip/tilt
         zernike_order: Zernike阶数
-        wait_time: 等待时间(秒)
+        wait_time: WFS 参考切换后的等待时间(秒); SLM 平场下发由驱动自动等待
 
     Returns:
         (factory_ref_state, user_ref_state) 或 None (失败时)
@@ -345,8 +345,7 @@ def _capture_init_state(
 
         # 1. 设置SLM平面 (纯平灰度直发)
         flat = np.full((slm.Panel_Res[1], slm.Panel_Res[0]), 0, dtype=np.uint16)
-        slm.display_data(flat, wait_time_s=wait_time)
-        sleep(wait_time)
+        slm.display_data(flat)
 
         # 2. 捕获出厂参考状态
         click.echo("  出厂参考 (save_user_ref前)...")
@@ -976,16 +975,13 @@ def offline_correction_test(
         dict: before/after RMS、|w|、模型自检 ratio、反解系数 (λ)、导出路径。
         系数全零时跳过加载与导出。
     """
-    import time as _time
-
     wfs.set_ref_plane(custom=False)
     click.echo(f"\n[离线矫正测试] 恢复内部参考: use_custom_ref={wfs.use_custom_ref}")
 
     pinv = safe_pinv(matrix)
 
     # --- 基线: 平场 → 内部参考下的当前像差 ---
-    slm.display_data(flat_gray(), wait_time_s=0.5)
-    _time.sleep(0.4)
+    slm.display_data(flat_gray())
     z0 = measure_zernike(wfs, n_avg=max(n_avg, 3), order=WFS_ZERNIKE_ORDER)
     wf0 = measure_wavefront(wfs, max(n_avg, 3))
     if z0 is None or wf0 is None:
@@ -1003,7 +999,7 @@ def offline_correction_test(
 
     if not coeffs_lam:
         click.echo("  [WARN] 反解系数全为 0 → 跳过加载与导出")
-        slm.display_data(flat_gray(), wait_time_s=0.5)
+        slm.display_data(flat_gray())
         return summary
 
     coeffs_rad = {nm: v * 2.0 * np.pi for nm, v in coeffs_lam.items()}
@@ -1011,7 +1007,6 @@ def offline_correction_test(
     phase_corr = _apply_coeffs_rad(
         slm, ph, coeffs_rad, zernike_radius, settle, n_max=n_max
     )
-    _time.sleep(0.3)
 
     # --- 复测残差 ---
     z1 = measure_zernike(wfs, n_avg=max(n_avg, 3), order=WFS_ZERNIKE_ORDER)
@@ -1034,7 +1029,7 @@ def offline_correction_test(
     summary["export"] = {"csv": str(csv_p), "json": str(json_p)}
 
     # 恢复平场, 交还干净状态
-    slm.display_data(flat_gray(), wait_time_s=0.5)
+    slm.display_data(flat_gray())
     return summary
 
 
@@ -1789,7 +1784,6 @@ def _clr_set_initial_reference(wfs, zslm):
 # Initial flat-field reference capture lifted verbatim
     click.echo("\n设置初始参考 (SLM平场)...")
     zslm.set_flat()
-    sleep(0.5)
     wfs.save_user_ref()
     wfs.load_user_ref()
     return 
