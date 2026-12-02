@@ -674,6 +674,19 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
         extra_scripts=("scripts/slm/transfer_candidates_gpu_bench_20261117.py",),
     ),
+    "report/shape_trials/transfer_speedup_analysis_20261202/transfer_speedup_analysis_20261202.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="纯离线分析，未占用 SLM / CCD / 激光；2026-12-02 生成",
+        note=(
+            "transfer shaping 四阶段 CCD 锚定整形（transport_cv → mono12_cv → mono12_continue → "
+            "mono12_dense）的计算流程与并行度分析：阶段/形状间严格串行，单设备会话为关键路径唯一瓶颈；"
+            "实测 ab_session_20261124 单形状墙钟 779.3 s（square）/ 838.1 s（star），每块 7.8–18.3 s；"
+            "GPU 微基准优化器单步 7.4–53.0 ms、K=8 相对 K=1 为 2.42–4.23×（次线性）；"
+            "端到端 301 s（=300.96 s，落盘 journal.json 核算）中优化器 <0.5%。"
+            "按收益排序的加速点：减曝光阶梯/探针设备等待、默认异步落盘、并行拟合早停、"
+            "复用已落盘采集离线重拟合、收紧迭代与早停参数。数字均由落盘 JSON 复核。人工撰写。"
+        ),
+    ),
     "report/shape_trials/model_optim_efficiency_20261116/model_optim_efficiency_20261116.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线+硬件（Santec SLM-200 #1 + Daheng MER2-507-23GM，2026-11-16 两次实验锚定闭环后离线汇总；报告本体不占用设备）",
