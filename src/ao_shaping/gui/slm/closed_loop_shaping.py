@@ -22,12 +22,13 @@
 本模块顶层只导入 numpy/stdlib；torch 与 transfer 拟合链在函数内部惰性导入，
 因此导入本模块不会拉起 torch 或设备 SDK。
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -72,6 +73,8 @@ __all__ = [
     "shaping_efficiency_report",
     "target_field",
     "window_fraction",
+    "window_contrast_diagnosis",
+    "zero_order_removal_measurement",
 ]
 
 
@@ -184,20 +187,33 @@ def check_frame(
     exposure = float(exposure_ms)
     if not np.isfinite(exposure) or exposure <= 0:
         reasons.append("exposure_invalid")
-    elif expected_exposure_ms is not None and abs(exposure - float(expected_exposure_ms)) > thresholds.exposure_tolerance_ms:
+    elif (
+        expected_exposure_ms is not None
+        and abs(exposure - float(expected_exposure_ms))
+        > thresholds.exposure_tolerance_ms
+    ):
         reasons.append("exposure_mismatch")
 
     if data.size and np.all(np.isfinite(data)):
         peak = float(data.max())
-        saturated = int(np.count_nonzero(data >= thresholds.saturation_fraction * float(full_scale)))
+        saturated = int(
+            np.count_nonzero(data >= thresholds.saturation_fraction * float(full_scale))
+        )
         if saturated > 0:
             reasons.append("saturated")
-        floor = max(thresholds.min_peak_counts, thresholds.min_peak_fraction * float(full_scale))
+        floor = max(
+            thresholds.min_peak_counts, thresholds.min_peak_fraction * float(full_scale)
+        )
         if peak < floor:
             reasons.append("low_signal")
         centroid = _centroid(data.astype(np.float64, copy=False))
         if previous_centroid is not None and centroid is not None:
-            jump = float(np.hypot(centroid[0] - previous_centroid[0], centroid[1] - previous_centroid[1]))
+            jump = float(
+                np.hypot(
+                    centroid[0] - previous_centroid[0],
+                    centroid[1] - previous_centroid[1],
+                )
+            )
             if jump > thresholds.max_centroid_jump_px:
                 reasons.append("centroid_jump")
 
@@ -235,8 +251,10 @@ def analysis_grid(centre_xy: tuple[float, float], span: int) -> np.ndarray:
     span = int(span)
     if span < 1:
         raise ValueError("span must be >= 1")
-    yy, xx = np.mgrid[-span:span + 1:2, -span:span + 1:2]
-    return np.stack((xx + round(float(centre_xy[0])), yy + round(float(centre_xy[1]))), axis=-1)
+    yy, xx = np.mgrid[-span : span + 1 : 2, -span : span + 1 : 2]
+    return np.stack(
+        (xx + round(float(centre_xy[0])), yy + round(float(centre_xy[1]))), axis=-1
+    )
 
 
 def forward_bias(forward: Any | None, exposure_ms: float | None = None) -> float:
@@ -268,7 +286,11 @@ def forward_bias(forward: Any | None, exposure_ms: float | None = None) -> float
     bias_counts = float(getattr(params, "bias_counts", 0.0) or 0.0)
     if bias_counts == 0.0:
         return background
-    exposure = exposure_ms if exposure_ms is not None else getattr(forward, "exposure_ms", None)
+    exposure = (
+        exposure_ms
+        if exposure_ms is not None
+        else getattr(forward, "exposure_ms", None)
+    )
     if exposure is None:
         return background
     number = float(exposure)
@@ -289,7 +311,9 @@ def measured_frame_bias(frame: np.ndarray, *, quantile: float = 50.0) -> float:
     """
     array = np.asarray(frame, dtype=np.float64)
     if array.ndim not in (2, 3) or array.size == 0:
-        raise ValueError(f"frame must be a non-empty 2-D or 3-D array, got {array.shape}")
+        raise ValueError(
+            f"frame must be a non-empty 2-D or 3-D array, got {array.shape}"
+        )
     level = float(quantile)
     if not np.isfinite(level) or not 0.0 <= level <= 100.0:
         raise ValueError(f"quantile must be within [0, 100], got {quantile!r}")
@@ -336,7 +360,9 @@ def compare_to_target(
     measured = np.asarray(measured, dtype=np.float64)
     target = np.asarray(target, dtype=np.float64)
     if measured.shape != target.shape:
-        raise ValueError(f"measured {measured.shape} and target {target.shape} must share the grid")
+        raise ValueError(
+            f"measured {measured.shape} and target {target.shape} must share the grid"
+        )
     if not (np.all(np.isfinite(measured)) and np.all(np.isfinite(target))):
         raise ValueError("non-finite intensity in measured frame or target")
     if float(measured.min()) < 0 or float(target.min()) < 0:
@@ -345,7 +371,9 @@ def compare_to_target(
     if not np.isfinite(bias_value):
         raise ValueError(f"bias must be finite, got {bias!r}")
     field = np.clip(measured - bias_value, 0.0, None)
-    clipped_fraction = float(np.count_nonzero(measured < bias_value)) / float(measured.size)
+    clipped_fraction = float(np.count_nonzero(measured < bias_value)) / float(
+        measured.size
+    )
     field_mean = float(field.mean())
     target_mean = float(target.mean())
     if target_mean <= 0:
@@ -361,7 +389,9 @@ def compare_to_target(
     cv_target = float(target.std() / max(target_mean, 1e-9))
     if float(field.std()) <= 0 or float(target.std()) <= 0:
         # np.corrcoef 在常值输入上给 nan；闭环里"平场"必须是可判定的低分。
-        degenerate_l2 = float(np.linalg.norm(1.0 - target_n) / max(np.linalg.norm(target_n), 1e-9))
+        degenerate_l2 = float(
+            np.linalg.norm(1.0 - target_n) / max(np.linalg.norm(target_n), 1e-9)
+        )
         return {
             "correlation": 0.0,
             "relative_l2": degenerate_l2,
@@ -421,6 +451,72 @@ def flat_zero_transfer_fraction(energy: float, flat_zero_energy: float) -> float
     return numerator / denominator
 
 
+def zero_order_removal_measurement(
+    flat_frame: np.ndarray,
+    shaped_frame: np.ndarray,
+    *,
+    dark: np.ndarray,
+    center_xy: tuple[float, float],
+    radius_px: float,
+) -> dict[str, float]:
+    """同场两帧、同一零级圆窗的「搬走 0 级能量占比」``R/F0``。
+
+    ``F0`` = 平相位基准帧在圆窗内的暗减能量，``G0`` = 当前最优轮帧在同一
+    圆窗内的暗减能量，``R = F0 - G0``，``R/F0`` 即从平相位 0 级搬走的份额。
+    圆窗固定由调用方给出（``center_xy`` 用相机像素坐标 ``(x, y)``），不随帧
+    的质心漂移；暗减一律 ``np.clip(frame - dark, 0, None)``。
+
+    这不是 ``window_fraction``（目标窗口 / CCD 全帧），也不是 ``R/M0``：
+    分母必须是**同场平相位零级圆窗**积分。
+    """
+    flat = np.asarray(flat_frame, dtype=np.float64)
+    shaped = np.asarray(shaped_frame, dtype=np.float64)
+    if flat.ndim != 2 or shaped.ndim != 2:
+        raise ValueError(
+            f"flat_frame 与 shaped_frame 必须是二维帧，得到 {flat.shape} 与 {shaped.shape}"
+        )
+    if flat.shape != shaped.shape:
+        raise ValueError(f"两帧形状必须相同，得到 {flat.shape} 与 {shaped.shape}")
+    if not (np.all(np.isfinite(flat)) and np.all(np.isfinite(shaped))):
+        raise ValueError("帧内有非有限强度值")
+    dark_value = np.asarray(dark, dtype=np.float64)
+    if dark_value.ndim != 0 and dark_value.shape != flat.shape:
+        raise ValueError(
+            f"暗帧必须是标量或与帧同形状，得到 {dark_value.shape} 与 {flat.shape}"
+        )
+    try:
+        cx, cy = float(center_xy[0]), float(center_xy[1])
+    except (TypeError, IndexError, ValueError) as exc:
+        raise ValueError(f"center_xy 必须是 (x, y)，得到 {center_xy!r}") from exc
+    radius = float(radius_px)
+    if not (np.isfinite(cx) and np.isfinite(cy) and np.isfinite(radius) and radius > 0):
+        raise ValueError(
+            f"零级圆窗必须由有限圆心和正半径给出，得到 {center_xy!r}, {radius_px!r}"
+        )
+    if not np.all(np.isfinite(dark_value)):
+        raise ValueError("暗帧内有非有限值")
+    height, width = flat.shape
+    ys = np.arange(height, dtype=np.float64)[:, None]
+    xs = np.arange(width, dtype=np.float64)[None, :]
+    mask = (xs - cx) ** 2 + (ys - cy) ** 2 <= radius * radius
+    flat_zero_energy = float(np.clip(flat - dark_value, 0.0, None)[mask].sum())
+    shaped_zero_energy = float(np.clip(shaped - dark_value, 0.0, None)[mask].sum())
+    if not np.isfinite(flat_zero_energy) or flat_zero_energy <= 0:
+        raise ValueError(
+            f"平相位 0 级圆窗能量必须为正有限数，得到 {flat_zero_energy!r}"
+        )
+    removed = flat_zero_energy - shaped_zero_energy
+    return {
+        "flat_zero_energy": flat_zero_energy,
+        "shaped_zero_energy": shaped_zero_energy,
+        "removed_zero_energy": removed,
+        "removed_over_flat_zero": removed / flat_zero_energy,
+        "center_x": cx,
+        "center_y": cy,
+        "radius_px": radius,
+    }
+
+
 def load_slm_diffraction_efficiency(path: str | Path) -> dict[str, Any]:
     """从衍射效率探针的 ``summary.json`` 读 SLM 衍射效率 ``η = E_blaze / F0``。
 
@@ -447,7 +543,9 @@ def load_slm_diffraction_efficiency(path: str | Path) -> dict[str, Any]:
     energies = lobe["energies"]
     relative = payload["relative_efficiency"]
     flat_zero = float(relative["baseline_zero_window_counts"])
-    blaze_order = relative.get("blaze_order") or lobe.get("orders", {}).get("blaze_order")
+    blaze_order = relative.get("blaze_order") or lobe.get("orders", {}).get(
+        "blaze_order"
+    )
     if blaze_order is None:
         first_orders = [o for o in ("plus_one", "minus_one") if o in energies]
         if not first_orders:
@@ -474,6 +572,9 @@ def shaping_efficiency_report(
     summary: LoopSummary,
     *,
     slm_diffraction_efficiency: float | None = None,
+    zero_order_dark: np.ndarray | None = None,
+    zero_order_center_xy: tuple[float, float] | None = None,
+    zero_order_radius_px: float | None = None,
 ) -> dict[str, Any]:
     """整形完成后的能量利用率报告：当前（最优）结果 vs SLM 衍射效率。
 
@@ -489,6 +590,12 @@ def shaping_efficiency_report(
     帧（``η_s = (S - S0) / F0``），完成态不采集，因此只报数值、不设硬判定，
     并在页面文案里注明口径。
 
+    可选地（``zero_order_dark`` / ``zero_order_center_xy`` /
+    ``zero_order_radius_px`` 全部给出，且摘要保存了同场平相位与最优轮帧）另报
+    ``zero_order_removal`` = 同一零级圆窗的 ``R/F0``（见
+    :func:`zero_order_removal_measurement`）；缺失原因写入
+    ``zero_order_removal_error``，既有键与数值不受影响。
+
     最优轮按 ``summary.best_score`` 匹配（它对应 best_phase）；缺 best_score
     时退化为实测分数最低且带 window_fraction 的轮次；没有任何有效轮次时
     ``round_index`` / ``window_fraction`` 为 ``None``。
@@ -496,15 +603,21 @@ def shaping_efficiency_report(
     best: RoundRecord | None = None
     if summary.best_score is not None:
         best = next(
-            (r for r in summary.rounds
-             if r.measured_score is not None
-             and abs(r.measured_score - summary.best_score) < 1e-12
-             and r.window_fraction is not None),
+            (
+                r
+                for r in summary.rounds
+                if r.measured_score is not None
+                and abs(r.measured_score - summary.best_score) < 1e-12
+                and r.window_fraction is not None
+            ),
             None,
         )
     if best is None:
-        candidates = [r for r in summary.rounds
-                      if r.measured_score is not None and r.window_fraction is not None]
+        candidates = [
+            r
+            for r in summary.rounds
+            if r.measured_score is not None and r.window_fraction is not None
+        ]
         if candidates:
             best = min(candidates, key=lambda r: r.measured_score)
     utilization = best.window_fraction if best is not None else None
@@ -514,18 +627,87 @@ def shaping_efficiency_report(
         if not np.isfinite(efficiency) or efficiency <= 0:
             raise ValueError("slm_diffraction_efficiency 必须为正的有限数")
         relative = utilization / efficiency
+    zero_order_removal: dict[str, float] | None = None
+    zero_order_removal_error: str | None = None
+    if (
+        zero_order_dark is None
+        and zero_order_center_xy is None
+        and zero_order_radius_px is None
+    ):
+        # 调用方未请求该口径：既有利用率报告逐键、逐值保持不变。
+        pass
+    elif zero_order_dark is None:
+        zero_order_removal_error = "未提供同曝光暗帧，未计算搬走 0 级能量占比"
+    elif zero_order_center_xy is None or zero_order_radius_px is None:
+        zero_order_removal_error = (
+            "未提供完整的零级圆窗参数（center_xy、radius_px），未计算搬走 0 级能量占比"
+        )
+    elif summary.flat_frame is None and summary.best_frame is None:
+        zero_order_removal_error = "无同场平相位与最优轮实测帧，未计算搬走 0 级能量占比"
+    elif summary.flat_frame is None:
+        zero_order_removal_error = (
+            "无同场平相位实测帧（起点相位非全零或未采集），未计算搬走 0 级能量占比"
+        )
+    elif summary.best_frame is None:
+        zero_order_removal_error = "无最优轮实测帧，未计算搬走 0 级能量占比"
+    else:
+        try:
+            zero_order_removal = zero_order_removal_measurement(
+                summary.flat_frame,
+                summary.best_frame,
+                dark=zero_order_dark,
+                center_xy=zero_order_center_xy,
+                radius_px=float(zero_order_radius_px),
+            )
+        except ValueError as exc:
+            zero_order_removal_error = f"计算搬走 0 级能量占比失败：{exc}"
     return {
         "round_index": best.round_index if best is not None else None,
         "window_fraction": utilization,
         "slm_diffraction_efficiency": slm_diffraction_efficiency,
         "relative_to_slm": relative,
+        "zero_order_removal": zero_order_removal,
+        "zero_order_removal_error": zero_order_removal_error,
     }
-
 
 
 def score_from_metrics(entry: Mapping[str, float]) -> float:
     """闭环分数，与 transfer 验证质量同式：``1 - correlation + relative_l2``。"""
     return 1.0 - float(entry["correlation"]) + float(entry["relative_l2"])
+
+
+def window_contrast_diagnosis(
+    rounds: Sequence[RoundRecord],
+    *,
+    min_gap_ratio: float = 2.0,
+) -> str | None:
+    """从已测轮次诊断「窗口对比度不足」：返回中文诊断或 ``None``。
+
+    判据：存在至少一轮带 ``cv_field`` / ``cv_target`` 的实测记录，且最近一轮的
+    ``cv_field`` 比 ``cv_target`` 低 ``min_gap_ratio`` 倍以上 —— 说明实测场在窗口内
+    的对比度远低于目标所需，窗口锁在静止的弥散背景上（报告 §4.6.3：窗口
+    ``cv 0.60–0.63`` vs 目标 ``cv 1.6813``），闭环优化无法凭空造出目标对比度。
+
+    只读最近一轮有对比度指标的记录，返回形如
+    ``"窗口对比度不足：实测 cv_field=0.61 vs 目标 cv_target=1.68"`` 的字符串。
+    """
+    for record in reversed(rounds):
+        metrics = record.metrics
+        if not metrics:
+            continue
+        cv_field = metrics.get("cv_field")
+        cv_target = metrics.get("cv_target")
+        if cv_field is None or cv_target is None:
+            continue
+        cv_field = float(cv_field)
+        cv_target = float(cv_target)
+        if cv_target > 0 and cv_field / cv_target < 1.0 / max(min_gap_ratio, 1e-9):
+            return (
+                f"窗口对比度不足：实测 cv_field={cv_field:.2f} vs 目标 "
+                f"cv_target={cv_target:.2f}，目标对比度在当前窗口内物理不可达，"
+                "闭环优化无法凭空造出（报告 §4.6.3）"
+            )
+    return None
 
 
 def target_field(
@@ -600,7 +782,9 @@ def candidate_digest(phase: np.ndarray) -> str:
     每轮会产出逐字节相同的相位，旧的闭环因此静默消耗轮次（2026-11-28 实测 8 轮
     里 7 轮逐字节相同）。``float32`` + ``tobytes`` 是下发的实际字节，不是近似。
     """
-    return hashlib.sha256(np.asarray(phase, dtype=np.float32).tobytes()).hexdigest()[:16]
+    return hashlib.sha256(np.asarray(phase, dtype=np.float32).tobytes()).hexdigest()[
+        :16
+    ]
 
 
 def matching_rejected_candidate(
@@ -695,7 +879,9 @@ def refine_phase(
     init = torch.as_tensor(np.asarray(initial_phase, dtype=np.float32), device=device)
     target_t = torch.as_tensor(np.asarray(target, dtype=np.float32), device=device)
     if init.ndim != 2:
-        raise ValueError(f"initial phase must be a 2-D control grid, got {tuple(init.shape)}")
+        raise ValueError(
+            f"initial phase must be a 2-D control grid, got {tuple(init.shape)}"
+        )
     expected = tuple(target_t.shape)
     target_mean = float(target_t.detach().mean())
     if not np.isfinite(target_mean) or target_mean <= 0.0:
@@ -735,7 +921,9 @@ def refine_phase(
             # sqrt 在 0 处导数无穷；raw=0 起步时 delta=0、rms=0，若不夹紧会
             # 让 `0 * inf = nan` 顺着 clamp 反传污染第一步（实测过）。
             rms = torch.sqrt((delta * delta).mean().clamp_min(1e-12))
-            cap = torch.as_tensor(float(phase_rms_cap), dtype=delta.dtype, device=delta.device)
+            cap = torch.as_tensor(
+                float(phase_rms_cap), dtype=delta.dtype, device=delta.device
+            )
             delta = delta * torch.clamp(cap / rms, max=1.0)
         phase = init + delta
         predicted = _predict(phase)
@@ -750,7 +938,9 @@ def refine_phase(
             continue
         field_n = field / mean_field.clamp_min(1e-12)
         correlation = _pearson(field, target_t, torch)
-        rel_l2 = torch.linalg.norm(field_n - target_n) / torch.clamp(target_norm, min=1e-9)
+        rel_l2 = torch.linalg.norm(field_n - target_n) / torch.clamp(
+            target_norm, min=1e-9
+        )
         loss = (1.0 - correlation) + rel_l2
         optimizer.zero_grad()
         loss.backward()
@@ -836,7 +1026,10 @@ def promotion_decision(
         return False, "验证分数不是有限值"
     if candidate <= incumbent - float(margin):
         return True, f"验证分数 {candidate:.4f} 优于在位 {incumbent:.4f}"
-    return False, f"验证分数 {candidate:.4f} 未超过在位 {incumbent:.4f} - {float(margin):.4f}"
+    return (
+        False,
+        f"验证分数 {candidate:.4f} 未超过在位 {incumbent:.4f} - {float(margin):.4f}",
+    )
 
 
 class OnlineTransferAdapter:
@@ -1051,7 +1244,11 @@ class OnlineTransferAdapter:
         """
         if self._sample_cache_disabled or name in self._samples:
             return
-        kept = {key: np.asarray(payload[key]) for key in _SAMPLE_CACHE_KEYS if key in payload}
+        kept = {
+            key: np.asarray(payload[key])
+            for key in _SAMPLE_CACHE_KEYS
+            if key in payload
+        }
         if not {"model_phase", "raw_frames"} <= kept.keys():
             return
         size = sum(int(array.nbytes) for array in kept.values())
@@ -1091,11 +1288,15 @@ class OnlineTransferAdapter:
         if not self.seeded:
             return AdaptationResult(
                 status="insufficient",
-                detail=self.seed_error or "未提供开场标定（reference_start + ramp_*），不改模型",
+                detail=self.seed_error
+                or "未提供开场标定（reference_start + ramp_*），不改模型",
                 train_rows=train,
                 validation_rows=validation,
             )
-        if train < self.policy.min_train_rows or validation < self.policy.min_validation_rows:
+        if (
+            train < self.policy.min_train_rows
+            or validation < self.policy.min_validation_rows
+        ):
             return AdaptationResult(
                 status="insufficient",
                 detail=f"训练 {train}/验证 {validation} 行不足",
@@ -1319,6 +1520,13 @@ class LoopSummary:
     applied_score: float | None = None
     reason: str = ""
     adaptation: AdaptationResult | None = None
+    #: 同场平相位基准帧（仅当 ``config.start_phase`` 全零时保存）及其帧号，
+    #: 供完成态计算「搬走 0 级能量占比」。大数组不进 repr、不序列化。
+    flat_frame: np.ndarray | None = field(default=None, repr=False)
+    flat_frame_id: int | None = None
+    #: 当前最优轮实测帧及其帧号；基准轮即最优时与 ``flat_frame`` 指向不同副本。
+    best_frame: np.ndarray | None = field(default=None, repr=False)
+    best_frame_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1400,7 +1608,9 @@ class ClosedLoopConfig:
             raise ValueError("max_consecutive_duplicate_candidates must be >= 1")
         tolerance = float(self.duplicate_candidate_tolerance_rad)
         if not np.isfinite(tolerance) or tolerance < 0:
-            raise ValueError("duplicate_candidate_tolerance_rad must be finite and >= 0")
+            raise ValueError(
+                "duplicate_candidate_tolerance_rad must be finite and >= 0"
+            )
 
 
 class ClosedLoopRunner:
@@ -1529,7 +1739,9 @@ class ClosedLoopRunner:
                     applied_phase,
                     policy=AutoExposurePolicy(
                         target_peak_fraction=float(config.auto_expose_target_fraction),
-                        saturating_fraction=float(config.thresholds.saturation_fraction),
+                        saturating_fraction=float(
+                            config.thresholds.saturation_fraction
+                        ),
                         min_peak_fraction=float(config.thresholds.min_peak_fraction),
                         min_peak_counts=float(config.thresholds.min_peak_counts),
                         max_steps=int(config.auto_expose_max_steps),
@@ -1564,6 +1776,13 @@ class ClosedLoopRunner:
             self.summary.best_phase = applied_phase
             self.summary.applied_score = baseline.measured_score
             self.summary.best_score = baseline.measured_score
+            baseline_frame = np.array(self._last_frame, dtype=np.float64, copy=True)
+            if np.all(np.asarray(config.start_phase, dtype=np.float64) == 0.0):
+                # 只有全零起点才是「平相位同场基准」；其它起点不得冒充 F0。
+                self.summary.flat_frame = np.array(baseline_frame, copy=True)
+                self.summary.flat_frame_id = baseline.frame_id
+            self.summary.best_frame = np.array(baseline_frame, copy=True)
+            self.summary.best_frame_id = baseline.frame_id
             self.summary.rounds.append(baseline)
             self._emit(LoopEvent("round", baseline), state=LoopState.MEASURING)
 
@@ -1583,9 +1802,15 @@ class ClosedLoopRunner:
                     if adaptation.promoted:
                         self.forward = self.adapter.forward(grid)
 
-                forward = self.forward if self.forward is not None else self._adapter_forward(grid)
+                forward = (
+                    self.forward
+                    if self.forward is not None
+                    else self._adapter_forward(grid)
+                )
                 if forward is None:
-                    return self._finish(LoopState.FAULT, "没有可用的物理预测模型，无法生成候选")
+                    return self._finish(
+                        LoopState.FAULT, "没有可用的物理预测模型，无法生成候选"
+                    )
 
                 self._set_state(LoopState.UPDATING, f"生成第 {index} 轮候选")
                 # 候选生成与验收必须同一口径：同一个 bias 既进损失（refine_phase）
@@ -1636,7 +1861,9 @@ class ClosedLoopRunner:
                         "matched_phase_sha256": matched_digest,
                         "matches_round": int(matched_round),
                         "max_abs_delta_rad": float(matched_delta),
-                        "tolerance_rad": float(config.duplicate_candidate_tolerance_rad),
+                        "tolerance_rad": float(
+                            config.duplicate_candidate_tolerance_rad
+                        ),
                         "round_index": int(index),
                         "consecutive": int(duplicate_streak),
                     }
@@ -1644,24 +1871,34 @@ class ClosedLoopRunner:
                         LoopEvent("duplicate_candidate", duplicate),
                         state=LoopState.UPDATING,
                     )
-                    if duplicate_streak >= int(config.max_consecutive_duplicate_candidates):
+                    if duplicate_streak >= int(
+                        config.max_consecutive_duplicate_candidates
+                    ):
+                        base_reason = (
+                            f"连续 {duplicate_streak} 次候选与已被拒相位相同"
+                            f"（sha256 {matched_digest}，首见于第 {int(matched_round)} 轮，"
+                            f"max|Δ|={matched_delta:.2e} rad）："
+                            "不再静默消耗轮次，转人工决策"
+                        )
+                        diagnosis = window_contrast_diagnosis(self.summary.rounds)
+                        if diagnosis is not None:
+                            base_reason = f"{base_reason}；{diagnosis}"
                         return self._finish(
                             LoopState.STOPPED,
-                            (
-                                f"连续 {duplicate_streak} 次候选与已被拒相位相同"
-                                f"（sha256 {matched_digest}，首见于第 {int(matched_round)} 轮，"
-                                f"max|Δ|={matched_delta:.2e} rad）："
-                                "不再静默消耗轮次，转人工决策"
-                            ),
+                            base_reason,
                         )
                     continue
                 duplicate_streak = 0
 
                 self._set_state(LoopState.MEASURING, f"下发第 {index} 轮候选")
-                record = self._measure(proposal.phase, f"r{index:02d}", index, previous_centroid)
+                record = self._measure(
+                    proposal.phase, f"r{index:02d}", index, previous_centroid
+                )
                 record.predicted_score = proposal.predicted_score
                 record.phase_step_rms = proposal.rms_rad
-                record.adaptation = adaptation.status if adaptation is not None else None
+                record.adaptation = (
+                    adaptation.status if adaptation is not None else None
+                )
 
                 if not record.gate.ok:
                     # 门禁失败 = 本轮没有可用证据。回滚到已确认相位，绝不"因为
@@ -1698,11 +1935,15 @@ class ClosedLoopRunner:
                     if not accepted:
                         record.note = "实测未改善，自动拒绝"
                 else:
-                    self._set_state(LoopState.AWAITING_DECISION, f"第 {index} 轮候选待确认")
+                    self._set_state(
+                        LoopState.AWAITING_DECISION, f"第 {index} 轮候选待确认"
+                    )
                     decision = self._await_decision(record)
                     if decision == "stop":
                         self.bench.apply_phase(self.summary.applied_phase)
-                        return self._finish(LoopState.STOPPED, "候选待确认时停止：当前相位保持")
+                        return self._finish(
+                            LoopState.STOPPED, "候选待确认时停止：当前相位保持"
+                        )
                     accepted = decision == "accept"
                     record.decision = "accept" if accepted else "reject"
 
@@ -1717,9 +1958,16 @@ class ClosedLoopRunner:
                 if accepted:
                     self.summary.applied_phase = proposal.phase
                     self.summary.applied_score = measured
-                    if self.summary.best_score is None or measured < self.summary.best_score:
+                    if (
+                        self.summary.best_score is None
+                        or measured < self.summary.best_score
+                    ):
                         self.summary.best_score = measured
                         self.summary.best_phase = proposal.phase
+                        self.summary.best_frame = np.array(
+                            self._last_frame, dtype=np.float64, copy=True
+                        )
+                        self.summary.best_frame_id = record.frame_id
                     since_improvement = 0
                     if config.adapt and self.adapter is not None:
                         # 验证族按**事先声明的规则**划分（每 N 个被接受的轮次留一
@@ -1740,7 +1988,9 @@ class ClosedLoopRunner:
                                 full_scale=record.gate.full_scale,
                             )
                         except Exception as exc:  # 落盘失败不该毁掉闭环
-                            record.note = f"{record.note}（样本登记失败：{exc}）".strip()
+                            record.note = (
+                                f"{record.note}（样本登记失败：{exc}）".strip()
+                            )
                 else:
                     if config.register_rejected_samples and self.adapter is not None:
                         # 门禁已通过：被拒的是"没比当前相位更好"，不是"没有可用观测"。
@@ -1760,7 +2010,9 @@ class ClosedLoopRunner:
                                 full_scale=record.gate.full_scale,
                             )
                         except Exception as exc:  # 落盘失败不该毁掉闭环
-                            record.note = f"{record.note}（样本登记失败：{exc}）".strip()
+                            record.note = (
+                                f"{record.note}（样本登记失败：{exc}）".strip()
+                            )
                     # 回滚 = 重新下发最后确认过的相位；候选从未成为"当前相位"。
                     self.bench.apply_phase(self.summary.applied_phase)
                     since_improvement += 1

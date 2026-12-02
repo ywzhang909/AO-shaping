@@ -1,0 +1,447 @@
+# AO-Shaping 远期目标架构（分层 + 实验光路 + 人机环境闭环）
+# 规划来源：docs/dev/roadmap_multimodal_xai_20261130.md
+# 渲染：node <drawio-skill>/scripts/cli.js docs/diagrams/ao_shaping_target_architecture.yaml docs/diagrams/ao_shaping_target_architecture.png --use-desktop
+meta:
+  title: AO-Shaping 自适应光学整形系统 · 远期目标架构
+  description: 现状骨架 + 认知与可解释决策 / 统一表征 / 泛化与持续学习三层；右侧 2f-Fourier 光路与人机环境闭环。
+  theme: tech-blue
+  source: generated
+  layout: vertical
+  routing: orthogonal
+  font:
+    primary: Segoe UI
+    cjk: Microsoft YaHei
+    formula: Cambria Math
+
+modules:
+  - id: entry
+    label: "① 交互入口"
+    color: "#EEF4FF"
+  - id: cognition
+    label: "② 认知与可解释决策层 · 远期新增（方向二）"
+    color: "#F3EEFF"
+  - id: runners
+    label: "③ runners/ · 运行器层"
+    color: "#EAF7F1"
+  - id: optimizer
+    label: "④ optimizer/ · 策略层"
+    color: "#FFF3E6"
+  - id: representation
+    label: "⑤ 统一表征层 · 远期新增（方向一）"
+    color: "#E8F1FB"
+  - id: generalization
+    label: "⑥ 泛化与持续学习层 · 远期新增（方向一）"
+    color: "#E0F0FF"
+  - id: algorithm
+    label: "⑦a algorithm/"
+    color: "#F6F2FF"
+  - id: drivers
+    label: "⑦b drivers/ · 设备层（硬件 ↔ 仿真孪生）"
+    color: "#E8F1FB"
+  - id: core
+    label: "⑧ model/ · utils/"
+    color: "#F2F4F7"
+  - id: optical
+    label: "实验光路 · 2f-Fourier 整形系统"
+    color: "#FFF0F3"
+  - id: human
+    label: "人机环境闭环 · 持续演进（方向二）"
+    color: "#FDF2F8"
+  - id: side
+    label: "独立 / 离线（不进入运行时依赖）"
+    color: "#F6F6F6"
+
+nodes:
+  # ---------------- ① 入口 ----------------
+  - id: cli
+    label: "CLI · main.py\nClick · 21 个命令"
+    type: terminal
+    module: entry
+    bounds: { x: 170, y: 76, width: 242, height: 62 }
+    style: { fontSize: 14 }
+  - id: gui
+    label: "Streamlit GUI · gui/\n操作面板 / 数据查看"
+    type: service
+    module: entry
+    bounds: { x: 426, y: 76, width: 242, height: 62 }
+    style: { fontSize: 13 }
+  - id: nb
+    label: "Notebooks · scripts/\n离线分析 · 报告"
+    type: document
+    module: entry
+    bounds: { x: 682, y: 76, width: 242, height: 62 }
+    style: { fontSize: 13 }
+  - id: intent_input
+    label: "自然语言交互 · 远期\n实验意图 / 约束输入"
+    type: user
+    module: entry
+    bounds: { x: 938, y: 76, width: 242, height: 62 }
+    style: { fontSize: 12 }
+
+  # ---------------- ② 认知与可解释决策（新增） ----------------
+  - id: intent_align
+    label: "实验意图解析\n任务语义映射 · 约束识别\n人机认知对齐"
+    type: service
+    module: cognition
+    bounds: { x: 170, y: 220, width: 242, height: 92 }
+    style: { fontSize: 12 }
+  - id: causal
+    label: "因果归因与解释\n因果辨识 · 反事实推理\n决策归因"
+    type: service
+    module: cognition
+    bounds: { x: 426, y: 220, width: 242, height: 92 }
+    style: { fontSize: 12 }
+  - id: reachable
+    label: "目标可达性分析\n物理 / 安全约束\n任务规划"
+    type: service
+    module: cognition
+    bounds: { x: 682, y: 220, width: 242, height: 92 }
+    style: { fontSize: 12 }
+  - id: trusted
+    label: "多约束可信决策\n协同优化 · 决策验证\n反馈驱动策略修正"
+    type: service
+    module: cognition
+    bounds: { x: 938, y: 220, width: 242, height: 92 }
+    style: { fontSize: 12 }
+
+  # ---------------- ③ 运行器 ----------------
+  - id: dm_run
+    label: "DM 运行器 · nlight_dm\nwf · pib · pipeline · combined"
+    type: service
+    module: runners
+    bounds: { x: 170, y: 395, width: 242, height: 88 }
+    style: { fontSize: 12 }
+  - id: cal_run
+    label: "标定运行器\nmatrix · zernike-matrix\nga · greedy"
+    type: service
+    module: runners
+    bounds: { x: 426, y: 395, width: 242, height: 88 }
+    style: { fontSize: 13 }
+  - id: slm_run
+    label: "SLM 运行器 · slm\nslm-pib · gsnet · gs-refine\ntransfer · turb-shaping"
+    type: service
+    module: runners
+    bounds: { x: 682, y: 395, width: 242, height: 88 }
+    style: { fontSize: 13 }
+  - id: v_run
+    label: "Micro-DM · micro_drive\nalt-voltage · full-voltage"
+    type: service
+    module: runners
+    bounds: { x: 938, y: 395, width: 242, height: 88 }
+    style: { fontSize: 13 }
+
+  # ---------------- ④ 策略 ----------------
+  - id: opt_wf
+    label: "wf/ 波前闭环\nclosed-loop · 响应矩阵\nRMS / Zernike 优化"
+    type: service
+    module: optimizer
+    bounds: { x: 170, y: 568, width: 242, height: 92 }
+    style: { fontSize: 13 }
+  - id: opt_rl
+    label: "rl/ 强化学习\nSAC 训练 · 环境 · 湍流"
+    type: service
+    module: optimizer
+    bounds: { x: 426, y: 568, width: 242, height: 92 }
+    style: { fontSize: 13 }
+  - id: opt_wl
+    label: "wfless/ 无波前\nSPGD · PIB · 可微整形\nmodel-in-loop · GS 细化"
+    type: service
+    module: optimizer
+    bounds: { x: 682, y: 568, width: 242, height: 92 }
+    style: { fontSize: 13 }
+  - id: opt_cm
+    label: "通用 / 混合\nspgd · combined\nSPID-PIB 闭环"
+    type: service
+    module: optimizer
+    bounds: { x: 938, y: 568, width: 242, height: 92 }
+    style: { fontSize: 13 }
+
+  # ---------------- ⑤ 统一表征层（新增） ----------------
+  - id: multimodal
+    label: "多模态感知与对齐\n光场 / 环境 / 设备 / 实验\n统一时空基准 · 事件关联"
+    type: service
+    module: representation
+    bounds: { x: 170, y: 745, width: 242, height: 92 }
+    style: { fontSize: 12 }
+  - id: physics
+    label: "物理一致性表征\n物理量数据类\n物理约束嵌入"
+    type: service
+    module: representation
+    bounds: { x: 426, y: 745, width: 242, height: 92 }
+    style: { fontSize: 12 }
+  - id: foundation
+    label: "光学领域基础模型\n专业模型体系\n跨模态推理"
+    type: service
+    module: representation
+    bounds: { x: 682, y: 745, width: 242, height: 92 }
+    style: { fontSize: 12 }
+  - id: missing
+    label: "跨尺度融合\n多尺度信息融合\n缺失信息重构"
+    type: service
+    module: representation
+    bounds: { x: 938, y: 745, width: 242, height: 92 }
+    style: { fontSize: 12 }
+
+  # ---------------- ⑥ 泛化与持续学习层（新增） ----------------
+  - id: fewshot
+    label: "少样本学习\n跨工况适配"
+    type: service
+    module: generalization
+    bounds: { x: 170, y: 922, width: 242, height: 92 }
+    style: { fontSize: 12 }
+  - id: sim2real
+    label: "仿真 ↔ 实测迁移\n数字孪生 sim/"
+    type: service
+    module: generalization
+    bounds: { x: 426, y: 922, width: 242, height: 92 }
+    style: { fontSize: 12 }
+  - id: domain
+    label: "适用域识别\n不确定性量化"
+    type: service
+    module: generalization
+    bounds: { x: 682, y: 922, width: 242, height: 92 }
+    style: { fontSize: 12 }
+  - id: continual
+    label: "持续学习\n实验反馈验证\n受控更新"
+    type: service
+    module: generalization
+    bounds: { x: 938, y: 922, width: 242, height: 92 }
+    style: { fontSize: 12 }
+
+  # ---------------- ⑦a 算法 ----------------
+  - id: alg_g
+    label: "gradient/\nAdam · 梯度加速"
+    type: service
+    module: algorithm
+    bounds: { x: 180, y: 1100, width: 210, height: 80 }
+    style: { fontSize: 13 }
+  - id: alg_h
+    label: "heuristic/\nGA · 差分进化 · 交叉熵"
+    type: service
+    module: algorithm
+    bounds: { x: 410, y: 1100, width: 210, height: 80 }
+    style: { fontSize: 12 }
+  - id: alg_o
+    label: "goal_functions/ · signal_processing/\n目标函数 · 评价指标 · 信号处理"
+    type: service
+    module: algorithm
+    bounds: { x: 180, y: 1195, width: 440, height: 70 }
+    style: { fontSize: 12 }
+  - id: alg_b
+    label: "base.py · 优化器基类 · 数组 / torch 后端适配"
+    type: service
+    module: algorithm
+    bounds: { x: 180, y: 1280, width: 440, height: 52 }
+    style: { fontSize: 12 }
+
+  # ---------------- ⑦b 设备 ----------------
+  - id: drv_base
+    label: "Device 基座\nABC · Registry\n状态 / 元数据"
+    type: service
+    module: drivers
+    bounds: { x: 670, y: 1100, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_ccd
+    label: "CCD 相机\ndrivers/ccd"
+    type: service
+    module: drivers
+    bounds: { x: 850, y: 1100, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_dm
+    label: "DM 变形镜\ndrivers/dm"
+    type: service
+    module: drivers
+    bounds: { x: 1030, y: 1100, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_slm
+    label: "SLM 调制器\ndrivers/slm"
+    type: service
+    module: drivers
+    bounds: { x: 670, y: 1205, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_wfs
+    label: "WFS · ADC · TM\n波前 / 采集 / 倾斜镜"
+    type: service
+    module: drivers
+    bounds: { x: 850, y: 1205, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_sim
+    label: "sim/ 数字孪生\nslm_shaping_bench\n唯一物理预测模型"
+    type: service
+    module: drivers
+    bounds: { x: 1030, y: 1205, width: 160, height: 90 }
+    style: { fontSize: 12 }
+
+  # ---------------- ⑧ 数据 / 工具 ----------------
+  - id: utils
+    label: "utils/ 叶子工具层\nio · image · math · wavefront · slm · cli"
+    type: service
+    module: core
+    bounds: { x: 175, y: 1415, width: 430, height: 78 }
+    style: { fontSize: 13 }
+  - id: model
+    label: "model/ 物理数据类\nPhaseMap · OPDMap · ComplexField · PSFImage\nDmCommands · ZernikeCoefficients · WfsSlopes"
+    type: service
+    module: core
+    bounds: { x: 635, y: 1415, width: 540, height: 78 }
+    style: { fontSize: 12 }
+
+  # ---------------- 实验光路 ----------------
+  - id: laser
+    label: "激光源"
+    type: terminal
+    module: optical
+    bounds: { x: 1270, y: 80, width: 210, height: 46 }
+    style: { fontSize: 13 }
+  - id: mod
+    label: "光调制\nSLM 相位 / DM 波前"
+    type: service
+    module: optical
+    bounds: { x: 1270, y: 150, width: 210, height: 56 }
+    style: { fontSize: 12 }
+  - id: fourier
+    label: "2f 傅里叶系统\n→ 焦面光斑"
+    type: service
+    module: optical
+    bounds: { x: 1270, y: 230, width: 210, height: 56 }
+    style: { fontSize: 12 }
+  - id: ccd
+    label: "CCD 采集成像"
+    type: service
+    module: optical
+    bounds: { x: 1270, y: 310, width: 210, height: 46 }
+    style: { fontSize: 12 }
+  - id: metric
+    label: "指标计算\nPIB · RMS · 均匀性"
+    type: service
+    module: optical
+    bounds: { x: 1270, y: 380, width: 210, height: 56 }
+    style: { fontSize: 12 }
+
+  # ---------------- 人机环境闭环 ----------------
+  - id: researcher
+    label: "科研者\n实验意图 / 专家知识"
+    type: user
+    module: human
+    bounds: { x: 1270, y: 700, width: 210, height: 56 }
+    style: { fontSize: 12 }
+  - id: hsystem
+    label: "智能系统\n认知对齐 · 可信决策"
+    type: service
+    module: human
+    bounds: { x: 1270, y: 770, width: 210, height: 56 }
+    style: { fontSize: 12 }
+  - id: hdevice
+    label: "物理装置\nSLM / DM / CCD"
+    type: service
+    module: human
+    bounds: { x: 1270, y: 840, width: 210, height: 56 }
+    style: { fontSize: 12 }
+  - id: henv
+    label: "动态环境\n扰动 / 工况"
+    type: process
+    module: human
+    bounds: { x: 1270, y: 910, width: 210, height: 56 }
+    style: { fontSize: 12 }
+  - id: hfeedback
+    label: "长程观测与实验反馈\n认知对齐 · 受控演进"
+    type: document
+    module: human
+    bounds: { x: 1270, y: 980, width: 210, height: 56 }
+    style: { fontSize: 12 }
+
+  # ---------------- 独立 / 离线 ----------------
+  - id: ml
+    label: "src/ml/ · 可选独立包\ngsnet · phase · shaping"
+    type: service
+    module: side
+    bounds: { x: 1270, y: 1150, width: 210, height: 66 }
+    style: { fontSize: 12 }
+  - id: artifact
+    label: "runs/ · logs/ · report/\n实验产物、日志与报告"
+    type: service
+    module: side
+    bounds: { x: 1270, y: 1240, width: 210, height: 66 }
+    style: { fontSize: 12 }
+
+  - id: legend
+    label: "实线 = 调用 / 依赖　·　虚线 = 数据 / 反馈　·　依赖只能向下：utils/ 是叶子层；浅蓝/紫色标注 = 远期新增层"
+    type: text
+    bounds: { x: 170, y: 1530, width: 1010, height: 34 }
+    style: { fontSize: 11, align: left }
+
+edges:
+  # ① → ② 入口进入认知决策（gui 列保留，避免列1箭头穿过层标题）
+  - from: gui
+    to: causal
+    type: primary
+  - from: intent_input
+    to: trusted
+    type: primary
+
+  # ② → ③ 决策驱动运行器（尾列保留）
+  - from: trusted
+    to: v_run
+    type: primary
+
+  # ③ → ④ 运行器进入策略（slm 列保留）
+  - from: slm_run
+    to: opt_wl
+    type: primary
+
+  # ④ → ⑤ 策略调用统一表征
+  - from: opt_wl
+    to: foundation
+    type: primary
+
+  # ⑤ → ⑥ 表征支撑泛化学习
+  - from: foundation
+    to: domain
+    type: primary
+
+  # ⑥ → ⑦a 泛化学习落到算法（列1对齐；⑦b 由层序表达，不画穿盒竖线）
+  - from: fewshot
+    to: alg_g
+    type: primary
+
+  # ⑦ → ⑧ 算法 / 设备落到数据
+  - from: alg_b
+    to: utils
+    type: primary
+  - from: drv_sim
+    to: model
+    type: primary
+  - from: model
+    to: utils
+    type: data
+
+  # 实验光路
+  - from: laser
+    to: mod
+    type: primary
+  - from: mod
+    to: fourier
+    type: primary
+  - from: fourier
+    to: ccd
+    type: primary
+  - from: ccd
+    to: metric
+    type: primary
+  - from: metric
+    to: opt_cm
+    type: data
+
+  # 人机环境闭环
+  - from: researcher
+    to: hsystem
+    type: primary
+  - from: hsystem
+    to: hdevice
+    type: primary
+  - from: hdevice
+    to: henv
+    type: primary
+  - from: henv
+    to: hfeedback
+    type: primary

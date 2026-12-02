@@ -18,6 +18,7 @@
 - [../environment.md](../environment.md) / [ci_testing.md](ci_testing.md)
 - 集中配置：`src/ao_shaping/config.py`
 - CUDA 原生库入口：[cuda_native_libs.md](cuda_native_libs.md)（`import cupy`/OOPAO 前先 `pin_cublas()`；数据见 environment.md §cuBLAS DLL 与 PATH）
+- 解释器：一律 `.venv\Scripts\python.exe`。系统 `python` 为 3.15，而 site-packages 里 numpy 只有 `cp314` 扩展，`import numpy` 直接 `ModuleNotFoundError: numpy._core._multiarray_umath`（2026-12-01 实测；`.venv` = 3.13.2 + numpy 2.4.4）。
 
 ## 门禁（ruff / 模块登记）
 

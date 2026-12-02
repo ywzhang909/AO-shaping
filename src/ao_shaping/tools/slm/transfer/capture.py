@@ -324,6 +324,99 @@ def _verify_capture_bit_depth(args, cam) -> float:
     return float(full_scale_fn())
 
 
+def _camera_exposure_ms(cam) -> float:
+    """相机当前**生效**曝光 (ms)。
+
+    惰性导入相机 SDK 侧的读取, 保证本模块在模块级保持无设备依赖 (同一个 SDK 在
+    ``capture()`` 里也是先 ``prepare_camera_sdk`` 再导入)。
+    """
+    from ao_shaping.drivers.ccd.common import get_camera_exposure_ms
+
+    return float(get_camera_exposure_ms(cam))
+
+
+def _cap_frames_at_camera_exposure(cam, read, frames_n: int):
+# One probe's frames at whatever exposure the camera is already set to
+    frames, clocks = [], []
+    for _ in range(frames_n):
+        stamp = clock()
+        frames.append(read().copy())
+        clocks.append(
+            {
+                **stamp,
+                "end_monotonic_ns": time.monotonic_ns(),
+                "exposure_ms": _camera_exposure_ms(cam),
+            }
+        )
+    return np.stack(frames), clocks
+
+
+def _cap_locked_setting(label, exposure_ms, raw, full_scale):
+# Locked-exposure verdict: no ladder to back off, so saturation/dark are fatal
+    """固定曝光下的一张成片: 判饱和与无光, 返回 ``status="ok"`` 的曝光记录。
+
+    锁定曝光没有阶梯可以退 (``adapt_exposure`` 的 ``clipped``/``dim`` 两条退路都
+    不存在), 所以两种不可用状态都当场判死, 并在报错里带够数字: 饱和要能看出是
+    「真峰到量程」而不是热像素, 无光要能看出峰值与它自己噪声底的差距。
+
+    落在带内时 ``status`` 仍是 ``"ok"``: 这个字段的语义是「曝光可用」(峰值在带内、
+    未饱和、未到噪声底), 不是「跑过阶梯」. ``fit.valid`` / ``validate`` 等下游只认
+    ``{"ok"}`` 这一个可用值, 造一个 ``"locked"`` 会让整批 manifest 行被判不可用.
+    「本次为强制锁定、未跑阶梯」这条出处由 manifest 的 ``exposure_lock`` 块和每行的
+    成片时钟承担.
+    """
+    from ao_shaping.tools.slm.panel.exposure_adapt import ExposureSetting, robust_peak
+    from ao_shaping.utils.image.exposure_control import frame_noise_floor
+
+    peak = float(raw.max())
+    clean_peak = robust_peak(raw)
+    noise = frame_noise_floor(raw)
+    if clean_peak >= float(full_scale):
+        raise RuntimeError(
+            f"Locked exposure {float(exposure_ms):.5f} ms saturates {label}: "
+            f"despiked peak={clean_peak:.1f} >= full scale {float(full_scale):.1f} "
+            f"(raw peak={peak:.1f}, "
+            f"saturation_pixels={int((raw >= full_scale).sum())}); a locked exposure "
+            f"has no ladder to back off -- lower --exposure-lock-ms; "
+            f"data retained, releasing devices"
+        )
+    if clean_peak <= float(noise.threshold_counts):
+        raise RuntimeError(
+            f"Locked exposure {float(exposure_ms):.5f} ms leaves {label} at its own "
+            f"noise floor: despiked peak={clean_peak:.1f} <= "
+            f"threshold={float(noise.threshold_counts):.1f} "
+            f"(median={float(noise.median_counts):.1f}, "
+            f"sigma={float(noise.sigma_counts):.1f}); raise --exposure-lock-ms; "
+            f"data retained, releasing devices"
+        )
+    return ExposureSetting(
+        exposure_ms=float(exposure_ms),
+        peak=peak,
+        fraction=(peak / float(full_scale)) if full_scale else 0.0,
+        status="ok",
+        reads=1,
+    )
+
+
+def parse_exposure_lock(raw):
+    """``--exposure-lock-ms`` 的 CLI 类型: ``auto`` 或正的毫秒数。"""
+    text = str(raw).strip().lower()
+    if text == "auto":
+        return "auto"
+    try:
+        value = float(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"--exposure-lock-ms expects 'auto' or a positive millisecond value, "
+            f"got {raw!r}"
+        ) from exc
+    if not value > 0.0:
+        raise argparse.ArgumentTypeError(
+            f"--exposure-lock-ms must be positive, got {value}"
+        )
+    return value
+
+
 def _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name, label, live_prediction, path, raw, setting, split, x, y, full_scale: float = 255.0):
 # Manifest row build plus live-prediction annotation lifted verbatim
     row = dict(
@@ -400,7 +493,13 @@ def _cap_record_dataset(args, exposure_frames, frame, gray, grid, panel, path, r
             model_phase=grid.astype(np.float32),
             panel_phase=panel.astype(np.float32),
             panel_gray=gray,
-            exposure_probe_frames=np.stack(exposure_frames),
+            # 固定曝光锁下一次会话没有阶梯读帧: 用成片均值帧占位 (1 帧),
+            # 保持 npz 里该键的存在与「≥1 帧」的形状契约, 而不是让 np.stack([]) 抛。
+            exposure_probe_frames=(
+                np.stack(exposure_frames)
+                if exposure_frames
+                else np.asarray(frame, dtype=np.float32)[None]
+            ),
         )
     samples[path] = dict(
         model_phase=grid.astype(np.float32), raw_frames=raw
@@ -632,6 +731,15 @@ def capture(args, *, on_frame=None):
 
                 # reference_start 是本会话零级；之后 ramp 帧用它屏蔽零级邻域再定位。
                 session_zero: tuple[float, float] | None = None
+                # 固定曝光锁 (``--exposure-lock-ms``): 一次会话里所有探针共用同一个
+                # 曝光, 不再逐探针自适应。``auto`` = 首个探针的阶梯落定后锁定, 数字 =
+                # 连参考探针也锁死在该值 (完全不跑阶梯)。缺省 (None) 原样保留逐探针
+                # 阶梯的历史行为 —— 既有调用方一个字段都不用加。
+                lock_requested = getattr(args, "exposure_lock_ms", None)
+                lock_ms: float | None = (
+                    None if lock_requested in (None, "auto") else float(lock_requested)
+                )
+                lock_after_first = lock_requested == "auto"
                 for label, split, grid in probes(
                     args.grid,
                     args.count,
@@ -667,52 +775,67 @@ def capture(args, *, on_frame=None):
                     budgets = (exposure_steps,) + (
                         EXPOSURE_RETRY_STEPS,
                     ) * EXPOSURE_RETRIES
-                    for attempt, steps in enumerate(budgets, start=1):
-                        setting = adapt_exposure(
-                            cam.reset_exposure_time,
-                            probe_read,
-                            start_ms=exposure,
-                            floor_ms=floor,
-                            ceiling_ms=ceiling,
-                            full_scale=full_scale,
-                            max_steps=steps,
-                            ratio_bounds=EXPOSURE_RATIO_BOUNDS,
-                            on_step=LightGuard(
-                                label=f"probe {label}", max_steps=steps
-                            ).observe,
+                    # 本探针是否走固定曝光锁 (auto 模式下 reference_start 之后才为 True)。
+                    locked_now = lock_ms is not None
+                    if locked_now:
+                        # 同曝光重采: 不跑阶梯 —— 曝光一旦逐探针变化, 跨探针的形状/
+                        # 尺度比较就多出一个「亮度」变量 (2026-12-01 的艾里尺度复核里
+                        # 参考 0.066 ms / 斜坡 0.124 ms 正是这样被污染的)。
+                        cam.reset_exposure_time(float(lock_ms))
+                        exposure = _camera_exposure_ms(cam)
+                        raw, clocks = _cap_frames_at_camera_exposure(
+                            cam, read, args.frames
                         )
-                        exposure = float(get_camera_exposure_ms(cam))
-                        frames, clocks = [], []
-                        for _ in range(args.frames):
-                            stamp = clock()
-                            frames.append(read().copy())
-                            clocks.append(
-                                {
-                                    **stamp,
-                                    "end_monotonic_ns": time.monotonic_ns(),
-                                    "exposure_ms": float(get_camera_exposure_ms(cam)),
-                                }
-                            )
-                        raw = np.stack(frames)
                         frame = raw.mean(0)
-                        if setting.status == "ok" and raw.max() < near_full_scale:
-                            break
-                        # 阶梯停在了接受带外 (clipped = 峰值达到量程饱和, dim = 到上限仍太暗)。
-                        # 从阶梯**算好、但还没测过**的那一档接着走, 而不是把整条 lane
-                        # 判死: 撞过头只是这一步跨度太大, 换一档就能回来。
-                        if attempt < len(budgets):
-                            logger.warning(
-                                f"{label}: exposure ladder ended {setting.status} "
-                                f"(measured {exposure:.5f} ms -> peak={setting.peak:.1f} "
-                                f"fraction={setting.fraction:.3f}, attempt={attempt}); "
-                                f"resuming at {float(setting.exposure_ms):.5f} ms with "
-                                f"{budgets[attempt]} steps"
+                        attempt = 1
+                        setting = _cap_locked_setting(label, exposure, raw, full_scale)
+                        # 锁定模式没有阶梯读帧, 所以这里不伪造阶梯证据: 每帧的曝光
+                        # 已在 row["frames"] 的时钟里逐帧记录, 「全程同一曝光」看那里
+                        # 与 config.json 的 exposure_lock 块 (npz 里对应的单帧见
+                        # _cap_record_dataset 的空列表兜底)。
+                        exposure_clocks = []
+                    else:
+                        for attempt, steps in enumerate(budgets, start=1):
+                            setting = adapt_exposure(
+                                cam.reset_exposure_time,
+                                probe_read,
+                                start_ms=exposure,
+                                floor_ms=floor,
+                                ceiling_ms=ceiling,
+                                full_scale=full_scale,
+                                max_steps=steps,
+                                ratio_bounds=EXPOSURE_RATIO_BOUNDS,
+                                on_step=LightGuard(
+                                    label=f"probe {label}", max_steps=steps
+                                ).observe,
                             )
-                            exposure = float(setting.exposure_ms)
+                            exposure = _camera_exposure_ms(cam)
+                            raw, clocks = _cap_frames_at_camera_exposure(
+                                cam, read, args.frames
+                            )
+                            frame = raw.mean(0)
+                            if setting.status == "ok" and raw.max() < near_full_scale:
+                                break
+                            # 阶梯停在了接受带外 (clipped = 峰值达到量程饱和, dim = 到上限仍太暗)。
+                            # 从阶梯**算好、但还没测过**的那一档接着走, 而不是把整条 lane
+                            # 判死: 撞过头只是这一步跨度太大, 换一档就能回来。
+                            if attempt < len(budgets):
+                                logger.warning(
+                                    f"{label}: exposure ladder ended {setting.status} "
+                                    f"(measured {exposure:.5f} ms -> peak={setting.peak:.1f} "
+                                    f"fraction={setting.fraction:.3f}, attempt={attempt}); "
+                                    f"resuming at {float(setting.exposure_ms):.5f} ms with "
+                                    f"{budgets[attempt]} steps"
+                                )
+                                exposure = float(setting.exposure_ms)
                     path = f"sample_{len(manifest):04d}.npz"
                     _cap_record_dataset(args, exposure_frames, frame, gray, grid, panel, path, raw, samples, save_dataset)
                     flat_frame_name, session_zero, x, y = _cap_spot_xy(args, exposure, flat_frame_name, frame, label, session_zero, slm_serial)
                     row = _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name, label, live_prediction, path, raw, setting, split, x, y, full_scale=full_scale)
+                    if locked_now:
+                        # 强制锁定的出处也写进行内: 读某一行的人不必回查 config.json
+                        # 就知道这个曝光不是阶梯选出来的, 而是被钉住的。
+                        row["exposure_locked_ms"] = float(exposure)
                     manifest.append(row)
                     (args.out / "manifest.json").write_text(
                         json.dumps(manifest, indent=2), encoding="utf-8"
@@ -721,12 +844,26 @@ def capture(args, *, on_frame=None):
                         pickle.dump(manifest, stream, protocol=5)
                     logger.info(
                         f"{label}: exposure={exposure:.5f} peak={raw.max():.1f} spot=({x:.1f},{y:.1f}) {setting.status}"
+                        f"{' (locked)' if locked_now else ''}"
                     )
                     if setting.status != "ok" or raw.max() >= near_full_scale:
+                        where = (
+                            "at its locked exposure (no ladder to back off)"
+                            if locked_now
+                            else f"after {attempt} ladder attempt(s)"
+                        )
                         raise RuntimeError(
-                            f"Unusable exposure for {label} after {attempt} ladder "
-                            f"attempt(s): exposure={exposure:.5f} ms peak={raw.max():.1f} "
+                            f"Unusable exposure for {label} {where}: "
+                            f"exposure={exposure:.5f} ms peak={raw.max():.1f} "
                             f"status={setting.status}; data retained, releasing devices"
+                        )
+                    if lock_after_first and label == "reference_start":
+                        # auto 锁在**首个探针的阶梯落定值**上: 参考帧已经在这个曝光
+                        # 下拍完, 之后每条探针沿用同一个值。
+                        lock_ms = float(exposure)
+                        logger.info(
+                            f"曝光锁: reference_start 落定 {lock_ms:.5f} ms, "
+                            f"其后所有探针沿用同一曝光 (不再跑阶梯)"
                         )
             finally:
                 slm.display_data(slm.create_phase_from_array(np.zeros((1200, 1920))))
@@ -745,6 +882,13 @@ def capture(args, *, on_frame=None):
             bit_depth=_camera_bit_depth(cam),
             slm_serial=slm_serial[0],
         )
+        if lock_requested is not None or lock_ms is not None:
+            # 同曝光锁的落地证据: 请求值 + 实际锁死的曝光。没有它, 读 manifest 的
+            # 人只能看到每条探针各自的 exposure_ms, 看不出它们是被**强制**对齐的。
+            probe_record["exposure_lock"] = {
+                "requested": lock_requested,
+                "locked_ms": float(lock_ms) if lock_ms is not None else None,
+            }
         if flat_frame_name is not None:
             # 平场帧真的落盘了才登记文件名 (形状判比按这个键找帧)。
             probe_record["flat_frame"] = flat_frame_name
@@ -877,6 +1021,16 @@ def main():
         "camera backend/id, falling back to 0.02; 'default' leaves the camera's "
         "own configured exposure untouched (the ladder starts from the read-back "
         "value); a positive number seeds the ladder at that many milliseconds.",
+    )
+    parser.add_argument(
+        "--exposure-lock-ms",
+        type=parse_exposure_lock,
+        default=None,
+        help="Lock every probe to one exposure (same-exposure re-acquisition): "
+        "'auto' settles the exposure on the first probe (reference_start) with the "
+        "normal ladder, then reuses that value for every later probe; a positive "
+        "number locks all probes, reference included, to it and never runs the "
+        "ladder. Omit for the historical per-probe ladder.",
     )
     parser.add_argument(
         "--save-dataset",

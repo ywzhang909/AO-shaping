@@ -1,0 +1,6138 @@
+[
+  {
+    "file": "sample_0000.npz",
+    "label": "reference_start",
+    "split": "calibration",
+    "exposure_ms": 0.066,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:51:38.586208+00:00",
+        "monotonic_ns": 536291151896800,
+        "end_monotonic_ns": 536291166915800,
+        "exposure_ms": 0.066
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:51:38.604345+00:00",
+        "monotonic_ns": 536291170010500,
+        "end_monotonic_ns": 536291190056700,
+        "exposure_ms": 0.066
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:51:38.627640+00:00",
+        "monotonic_ns": 536291193312200,
+        "end_monotonic_ns": 536291284460100,
+        "exposure_ms": 0.066
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:51:38.722586+00:00",
+        "monotonic_ns": 536291288262700,
+        "end_monotonic_ns": 536291379617600,
+        "exposure_ms": 0.066
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:51:38.817043+00:00",
+        "monotonic_ns": 536291382717700,
+        "end_monotonic_ns": 536291472760800,
+        "exposure_ms": 0.066
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:51:36.358200+00:00",
+        "monotonic_ns": 536288923883500,
+        "exposure_ms": 0.066
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:51:36.460988+00:00",
+        "monotonic_ns": 536289026673900,
+        "exposure_ms": 0.066
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:51:36.553496+00:00",
+        "monotonic_ns": 536289119181700,
+        "exposure_ms": 0.066
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.066,
+      "peak": 1673.0,
+      "fraction": 0.40854700854700854,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1687.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.1422660822207,
+      1102.112281990413
+    ],
+    "timestamp_utc": "2026-12-01T11:52:00.409742+00:00",
+    "monotonic_ns": 536312975376100
+  },
+  {
+    "file": "sample_0001.npz",
+    "label": "ramp_x_64_-1",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:52:06.308496+00:00",
+        "monotonic_ns": 536318874105200,
+        "end_monotonic_ns": 536318884568300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:06.322283+00:00",
+        "monotonic_ns": 536318887892200,
+        "end_monotonic_ns": 536318954490200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:06.391969+00:00",
+        "monotonic_ns": 536318957588600,
+        "end_monotonic_ns": 536319047980100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:06.485393+00:00",
+        "monotonic_ns": 536319050997100,
+        "end_monotonic_ns": 536319138455700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:06.577154+00:00",
+        "monotonic_ns": 536319142765600,
+        "end_monotonic_ns": 536319234918000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:52:02.303974+00:00",
+        "monotonic_ns": 536314869597300,
+        "exposure_ms": 0.066
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:02.321646+00:00",
+        "monotonic_ns": 536314887271700,
+        "exposure_ms": 0.066
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:02.342556+00:00",
+        "monotonic_ns": 536314908176500,
+        "exposure_ms": 0.066
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:04.311332+00:00",
+        "monotonic_ns": 536316876951900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:04.410999+00:00",
+        "monotonic_ns": 536316976607900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:04.507497+00:00",
+        "monotonic_ns": 536317073118600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.14191540256709453,
+      "peak": 1440.0,
+      "fraction": 0.3516483516483517,
+      "status": "ok",
+      "reads": 6
+    },
+    "peak": 1488.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1225.1194084074637,
+      1221.010451499677
+    ],
+    "timestamp_utc": "2026-12-01T11:52:27.441548+00:00",
+    "monotonic_ns": 536340007116800
+  },
+  {
+    "file": "sample_0002.npz",
+    "label": "ramp_x_64_1",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:52:31.055876+00:00",
+        "monotonic_ns": 536343621439800,
+        "end_monotonic_ns": 536343633578600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:31.071719+00:00",
+        "monotonic_ns": 536343637300200,
+        "end_monotonic_ns": 536343709505800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:31.146893+00:00",
+        "monotonic_ns": 536343712465600,
+        "end_monotonic_ns": 536343804090300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:31.241391+00:00",
+        "monotonic_ns": 536343806971200,
+        "end_monotonic_ns": 536343898512700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:31.336887+00:00",
+        "monotonic_ns": 536343902457000,
+        "end_monotonic_ns": 536343993605100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:52:29.329372+00:00",
+        "monotonic_ns": 536341894943200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:29.347625+00:00",
+        "monotonic_ns": 536341913200900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:29.366659+00:00",
+        "monotonic_ns": 536341932231700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2485.0,
+      "fraction": 0.6068376068376068,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2684.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1229.2439498266667,
+      984.8869662430599
+    ],
+    "timestamp_utc": "2026-12-01T11:52:48.300787+00:00",
+    "monotonic_ns": 536360866321600
+  },
+  {
+    "file": "sample_0003.npz",
+    "label": "ramp_x_128_-1",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:52:51.946079+00:00",
+        "monotonic_ns": 536364511618600,
+        "end_monotonic_ns": 536364529570000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:51.968104+00:00",
+        "monotonic_ns": 536364533637600,
+        "end_monotonic_ns": 536364608277600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:52.046486+00:00",
+        "monotonic_ns": 536364612031600,
+        "end_monotonic_ns": 536364700471000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:52.138969+00:00",
+        "monotonic_ns": 536364704504000,
+        "end_monotonic_ns": 536364797944300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:52.236253+00:00",
+        "monotonic_ns": 536364801800700,
+        "end_monotonic_ns": 536364890833100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:52:49.953618+00:00",
+        "monotonic_ns": 536362519155000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:49.974195+00:00",
+        "monotonic_ns": 536362539732100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:52:50.061518+00:00",
+        "monotonic_ns": 536362627048300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2898.0,
+      "fraction": 0.7076923076923077,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3025.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.252522399283,
+      1161.1918686537472
+    ],
+    "timestamp_utc": "2026-12-01T11:53:11.832063+00:00",
+    "monotonic_ns": 536384397566200
+  },
+  {
+    "file": "sample_0004.npz",
+    "label": "ramp_x_128_1",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:53:16.041695+00:00",
+        "monotonic_ns": 536388607181300,
+        "end_monotonic_ns": 536388626751000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:16.065336+00:00",
+        "monotonic_ns": 536388630823700,
+        "end_monotonic_ns": 536388703342100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:16.141385+00:00",
+        "monotonic_ns": 536388706874100,
+        "end_monotonic_ns": 536388798308600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:16.236654+00:00",
+        "monotonic_ns": 536388802145100,
+        "end_monotonic_ns": 536388897326300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:16.337647+00:00",
+        "monotonic_ns": 536388903136200,
+        "end_monotonic_ns": 536388985328900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:53:13.574033+00:00",
+        "monotonic_ns": 536386139509000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:13.590811+00:00",
+        "monotonic_ns": 536386156301100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:13.609332+00:00",
+        "monotonic_ns": 536386174819600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 1514.0,
+      "fraction": 0.36971916971916974,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1601.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1229.5035511945282,
+      1044.6374345430634
+    ],
+    "timestamp_utc": "2026-12-01T11:53:34.608398+00:00",
+    "monotonic_ns": 536407173831900
+  },
+  {
+    "file": "sample_0005.npz",
+    "label": "ramp_y_64_-1",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:53:37.899809+00:00",
+        "monotonic_ns": 536410465248500,
+        "end_monotonic_ns": 536410481982600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:37.920725+00:00",
+        "monotonic_ns": 536410486162600,
+        "end_monotonic_ns": 536410535875000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:37.973529+00:00",
+        "monotonic_ns": 536410538963400,
+        "end_monotonic_ns": 536410630770800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:38.068466+00:00",
+        "monotonic_ns": 536410633895800,
+        "end_monotonic_ns": 536410727448600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:38.165864+00:00",
+        "monotonic_ns": 536410731298300,
+        "end_monotonic_ns": 536410818588800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:53:36.190153+00:00",
+        "monotonic_ns": 536408755581000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:36.205991+00:00",
+        "monotonic_ns": 536408771428700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:36.275443+00:00",
+        "monotonic_ns": 536408840883000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2462.0,
+      "fraction": 0.6012210012210012,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2536.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1108.778890466069,
+      1100.1855832665278
+    ],
+    "timestamp_utc": "2026-12-01T11:53:52.584228+00:00",
+    "monotonic_ns": 536425149632600
+  },
+  {
+    "file": "sample_0006.npz",
+    "label": "ramp_y_64_1",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:53:56.189044+00:00",
+        "monotonic_ns": 536428754444000,
+        "end_monotonic_ns": 536428770409900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:56.208463+00:00",
+        "monotonic_ns": 536428773860000,
+        "end_monotonic_ns": 536428795991100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:56.233651+00:00",
+        "monotonic_ns": 536428799046900,
+        "end_monotonic_ns": 536428890793500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:56.329518+00:00",
+        "monotonic_ns": 536428894918300,
+        "end_monotonic_ns": 536428985755200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:56.424273+00:00",
+        "monotonic_ns": 536428989670800,
+        "end_monotonic_ns": 536429079019100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:53:54.225492+00:00",
+        "monotonic_ns": 536426790898500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:54.244004+00:00",
+        "monotonic_ns": 536426809409300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:53:54.266013+00:00",
+        "monotonic_ns": 536426831426400,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 1406.0,
+      "fraction": 0.34334554334554335,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1468.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1345.9553690851606,
+      1105.3239142428456
+    ],
+    "timestamp_utc": "2026-12-01T11:54:14.840284+00:00",
+    "monotonic_ns": 536447405637900
+  },
+  {
+    "file": "sample_0007.npz",
+    "label": "ramp_y_128_-1",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:54:17.958786+00:00",
+        "monotonic_ns": 536450524139900,
+        "end_monotonic_ns": 536450537509700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:17.976623+00:00",
+        "monotonic_ns": 536450541973500,
+        "end_monotonic_ns": 536450629957700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:18.067563+00:00",
+        "monotonic_ns": 536450632907100,
+        "end_monotonic_ns": 536450722466300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:18.160443+00:00",
+        "monotonic_ns": 536450725792300,
+        "end_monotonic_ns": 536450818072500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:18.256132+00:00",
+        "monotonic_ns": 536450821480400,
+        "end_monotonic_ns": 536450911001100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:54:16.722913+00:00",
+        "monotonic_ns": 536449288257700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:16.735868+00:00",
+        "monotonic_ns": 536449301221500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:16.749611+00:00",
+        "monotonic_ns": 536449314972100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 1807.0,
+      "fraction": 0.44126984126984126,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1921.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1168.0822873555503,
+      1101.378825652831
+    ],
+    "timestamp_utc": "2026-12-01T11:54:29.880340+00:00",
+    "monotonic_ns": 536462445688000
+  },
+  {
+    "file": "sample_0008.npz",
+    "label": "ramp_y_128_1",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:54:33.548770+00:00",
+        "monotonic_ns": 536466114100600,
+        "end_monotonic_ns": 536466126727200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:33.564387+00:00",
+        "monotonic_ns": 536466129714900,
+        "end_monotonic_ns": 536466161439700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:33.598744+00:00",
+        "monotonic_ns": 536466164065300,
+        "end_monotonic_ns": 536466256084700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:33.694277+00:00",
+        "monotonic_ns": 536466259598800,
+        "end_monotonic_ns": 536466348689000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:33.786392+00:00",
+        "monotonic_ns": 536466351711100,
+        "end_monotonic_ns": 536466444385700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:54:31.606224+00:00",
+        "monotonic_ns": 536464171564400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:31.626206+00:00",
+        "monotonic_ns": 536464191535700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:31.714840+00:00",
+        "monotonic_ns": 536464280177500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 1505.0,
+      "fraction": 0.36752136752136755,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1748.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1286.613400717786,
+      1104.1520464315333
+    ],
+    "timestamp_utc": "2026-12-01T11:54:46.999417+00:00",
+    "monotonic_ns": 536479564720500
+  },
+  {
+    "file": "sample_0009.npz",
+    "label": "aE2_amp0.090_b02_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:54:50.549123+00:00",
+        "monotonic_ns": 536483114419800,
+        "end_monotonic_ns": 536483127434000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:50.565098+00:00",
+        "monotonic_ns": 536483130401100,
+        "end_monotonic_ns": 536483198476700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:50.636850+00:00",
+        "monotonic_ns": 536483202151300,
+        "end_monotonic_ns": 536483293625000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:50.731861+00:00",
+        "monotonic_ns": 536483297169500,
+        "end_monotonic_ns": 536483382832100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:50.820826+00:00",
+        "monotonic_ns": 536483386119700,
+        "end_monotonic_ns": 536483477205600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:54:48.762728+00:00",
+        "monotonic_ns": 536481328034700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:48.780661+00:00",
+        "monotonic_ns": 536481345971800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:54:48.843655+00:00",
+        "monotonic_ns": 536481408969800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2800.0,
+      "fraction": 0.6837606837606838,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2852.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.7481870089227,
+      1102.672577088484
+    ],
+    "timestamp_utc": "2026-12-01T11:55:08.283362+00:00",
+    "monotonic_ns": 536500848646600
+  },
+  {
+    "file": "sample_0010.npz",
+    "label": "aE2_amp0.090_b02_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:55:12.009282+00:00",
+        "monotonic_ns": 536504574543600,
+        "end_monotonic_ns": 536504587099400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:12.024949+00:00",
+        "monotonic_ns": 536504590220400,
+        "end_monotonic_ns": 536504658245500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:12.096051+00:00",
+        "monotonic_ns": 536504661343100,
+        "end_monotonic_ns": 536504750355100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:12.188455+00:00",
+        "monotonic_ns": 536504753728900,
+        "end_monotonic_ns": 536504847107300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:12.285328+00:00",
+        "monotonic_ns": 536504850605000,
+        "end_monotonic_ns": 536504940495900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:55:10.092645+00:00",
+        "monotonic_ns": 536502657922200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:10.111200+00:00",
+        "monotonic_ns": 536502676495900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:10.130839+00:00",
+        "monotonic_ns": 536502696115900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2792.0,
+      "fraction": 0.6818070818070818,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2869.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.7777170268953,
+      1103.079312996082
+    ],
+    "timestamp_utc": "2026-12-01T11:55:27.844867+00:00",
+    "monotonic_ns": 536520410109500
+  },
+  {
+    "file": "sample_0011.npz",
+    "label": "aE2_amp0.090_b02_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:55:31.497664+00:00",
+        "monotonic_ns": 536524062904400,
+        "end_monotonic_ns": 536524075879100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:31.514161+00:00",
+        "monotonic_ns": 536524079404700,
+        "end_monotonic_ns": 536524141856100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:31.580893+00:00",
+        "monotonic_ns": 536524146137200,
+        "end_monotonic_ns": 536524235972000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:31.673983+00:00",
+        "monotonic_ns": 536524239218500,
+        "end_monotonic_ns": 536524328685800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:31.767502+00:00",
+        "monotonic_ns": 536524332743300,
+        "end_monotonic_ns": 536524422314000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:55:29.739987+00:00",
+        "monotonic_ns": 536522305238600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:29.758669+00:00",
+        "monotonic_ns": 536522323946400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:29.788561+00:00",
+        "monotonic_ns": 536522353843100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2736.0,
+      "fraction": 0.6681318681318681,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2879.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.7366287515922,
+      1102.8317617367707
+    ],
+    "timestamp_utc": "2026-12-01T11:55:44.580481+00:00",
+    "monotonic_ns": 536537145713900
+  },
+  {
+    "file": "sample_0012.npz",
+    "label": "aE2_amp0.090_b02_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:55:48.334999+00:00",
+        "monotonic_ns": 536540900224200,
+        "end_monotonic_ns": 536540912709300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:48.350972+00:00",
+        "monotonic_ns": 536540916196700,
+        "end_monotonic_ns": 536540986768900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:48.425285+00:00",
+        "monotonic_ns": 536540990505300,
+        "end_monotonic_ns": 536541082763000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:48.521421+00:00",
+        "monotonic_ns": 536541086640000,
+        "end_monotonic_ns": 536541175688700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:48.613320+00:00",
+        "monotonic_ns": 536541178533700,
+        "end_monotonic_ns": 536541267284400,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:55:46.464728+00:00",
+        "monotonic_ns": 536539029956300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:46.481995+00:00",
+        "monotonic_ns": 536539047225500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:55:46.539863+00:00",
+        "monotonic_ns": 536539105088700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2669.0,
+      "fraction": 0.6517704517704518,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2910.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.9415896590929,
+      1103.0629014952026
+    ],
+    "timestamp_utc": "2026-12-01T11:56:03.652848+00:00",
+    "monotonic_ns": 536556218041200
+  },
+  {
+    "file": "sample_0013.npz",
+    "label": "aE1_amp0.060_b01_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:56:07.237241+00:00",
+        "monotonic_ns": 536559802449000,
+        "end_monotonic_ns": 536559818308000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:07.256584+00:00",
+        "monotonic_ns": 536559821789000,
+        "end_monotonic_ns": 536559907426000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:07.345048+00:00",
+        "monotonic_ns": 536559910240600,
+        "end_monotonic_ns": 536559999841900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:07.438119+00:00",
+        "monotonic_ns": 536560003323600,
+        "end_monotonic_ns": 536560093456500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:07.530964+00:00",
+        "monotonic_ns": 536560096158500,
+        "end_monotonic_ns": 536560187950000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:56:05.562751+00:00",
+        "monotonic_ns": 536558127939100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:05.574885+00:00",
+        "monotonic_ns": 536558140078200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:05.643970+00:00",
+        "monotonic_ns": 536558209160100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2713.0,
+      "fraction": 0.6625152625152625,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3041.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.2656832494272,
+      1103.267379418611
+    ],
+    "timestamp_utc": "2026-12-01T11:56:20.346580+00:00",
+    "monotonic_ns": 536572911752100
+  },
+  {
+    "file": "sample_0014.npz",
+    "label": "aE1_amp0.060_b01_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:56:23.823855+00:00",
+        "monotonic_ns": 536576389020300,
+        "end_monotonic_ns": 536576401236000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:23.840128+00:00",
+        "monotonic_ns": 536576405298000,
+        "end_monotonic_ns": 536576470430500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:23.908634+00:00",
+        "monotonic_ns": 536576473805100,
+        "end_monotonic_ns": 536576564100600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:24.001537+00:00",
+        "monotonic_ns": 536576566701000,
+        "end_monotonic_ns": 536576658671400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:24.096876+00:00",
+        "monotonic_ns": 536576662042000,
+        "end_monotonic_ns": 536576753633500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:56:22.054864+00:00",
+        "monotonic_ns": 536574620033600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:22.071217+00:00",
+        "monotonic_ns": 536574636390300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:22.120562+00:00",
+        "monotonic_ns": 536574685745500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2821.0,
+      "fraction": 0.6888888888888889,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3047.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.533280721594,
+      1102.3413857562173
+    ],
+    "timestamp_utc": "2026-12-01T11:56:42.144474+00:00",
+    "monotonic_ns": 536594709629000
+  },
+  {
+    "file": "sample_0015.npz",
+    "label": "aE1_amp0.060_b01_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:56:45.828716+00:00",
+        "monotonic_ns": 536598393860600,
+        "end_monotonic_ns": 536598406948000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:45.845697+00:00",
+        "monotonic_ns": 536598410836700,
+        "end_monotonic_ns": 536598496649200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:45.935163+00:00",
+        "monotonic_ns": 536598500302600,
+        "end_monotonic_ns": 536598590942200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:46.029601+00:00",
+        "monotonic_ns": 536598594745400,
+        "end_monotonic_ns": 536598685252400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:46.123447+00:00",
+        "monotonic_ns": 536598688593900,
+        "end_monotonic_ns": 536598781317300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:56:43.812915+00:00",
+        "monotonic_ns": 536596378065900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:43.832282+00:00",
+        "monotonic_ns": 536596397438900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:56:43.861710+00:00",
+        "monotonic_ns": 536596426863200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2872.0,
+      "fraction": 0.7013431013431013,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3002.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.5473645155841,
+      1102.0483721288672
+    ],
+    "timestamp_utc": "2026-12-01T11:57:03.886436+00:00",
+    "monotonic_ns": 536616451555000
+  },
+  {
+    "file": "sample_0016.npz",
+    "label": "aE1_amp0.060_b01_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:57:07.704475+00:00",
+        "monotonic_ns": 536620269594000,
+        "end_monotonic_ns": 536620282168200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:07.720100+00:00",
+        "monotonic_ns": 536620285208300,
+        "end_monotonic_ns": 536620333145900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:07.771417+00:00",
+        "monotonic_ns": 536620336519900,
+        "end_monotonic_ns": 536620428179600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:07.866447+00:00",
+        "monotonic_ns": 536620431586400,
+        "end_monotonic_ns": 536620518998800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:07.956912+00:00",
+        "monotonic_ns": 536620522024300,
+        "end_monotonic_ns": 536620615366100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:57:05.826282+00:00",
+        "monotonic_ns": 536618391391700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:05.843825+00:00",
+        "monotonic_ns": 536618408938600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:05.883582+00:00",
+        "monotonic_ns": 536618448688300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2599.0,
+      "fraction": 0.6346764346764346,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2756.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.36214155187,
+      1103.4000535857485
+    ],
+    "timestamp_utc": "2026-12-01T11:57:22.604636+00:00",
+    "monotonic_ns": 536635169717100
+  },
+  {
+    "file": "sample_0017.npz",
+    "label": "aE2_amp0.060_b01_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:57:25.856188+00:00",
+        "monotonic_ns": 536638421271200,
+        "end_monotonic_ns": 536638433146500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:25.870687+00:00",
+        "monotonic_ns": 536638435767700,
+        "end_monotonic_ns": 536638496254900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:25.935015+00:00",
+        "monotonic_ns": 536638500092000,
+        "end_monotonic_ns": 536638590433700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:26.027877+00:00",
+        "monotonic_ns": 536638592952600,
+        "end_monotonic_ns": 536638684566400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:26.122343+00:00",
+        "monotonic_ns": 536638687432000,
+        "end_monotonic_ns": 536638778950500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:57:24.328148+00:00",
+        "monotonic_ns": 536636893228600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:24.344126+00:00",
+        "monotonic_ns": 536636909215200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:24.426523+00:00",
+        "monotonic_ns": 536636991610300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2669.0,
+      "fraction": 0.6517704517704518,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2745.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.7535705366458,
+      1103.1012963393546
+    ],
+    "timestamp_utc": "2026-12-01T11:57:39.812881+00:00",
+    "monotonic_ns": 536652377939500
+  },
+  {
+    "file": "sample_0018.npz",
+    "label": "aE2_amp0.060_b01_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:57:42.813349+00:00",
+        "monotonic_ns": 536655378418400,
+        "end_monotonic_ns": 536655390033200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:42.828155+00:00",
+        "monotonic_ns": 536655393215100,
+        "end_monotonic_ns": 536655442173700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:42.880501+00:00",
+        "monotonic_ns": 536655445566500,
+        "end_monotonic_ns": 536655532406400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:42.970682+00:00",
+        "monotonic_ns": 536655535731800,
+        "end_monotonic_ns": 536655626218300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:43.065202+00:00",
+        "monotonic_ns": 536655630255600,
+        "end_monotonic_ns": 536655719505800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:57:41.398912+00:00",
+        "monotonic_ns": 536653963967800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:41.413943+00:00",
+        "monotonic_ns": 536653978999200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:41.461035+00:00",
+        "monotonic_ns": 536654026101700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2742.0,
+      "fraction": 0.6695970695970695,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2820.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.7274149613204,
+      1102.7948715047798
+    ],
+    "timestamp_utc": "2026-12-01T11:57:54.866169+00:00",
+    "monotonic_ns": 536667431223500
+  },
+  {
+    "file": "sample_0019.npz",
+    "label": "aE2_amp0.060_b01_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:57:57.710130+00:00",
+        "monotonic_ns": 536670275161300,
+        "end_monotonic_ns": 536670284567200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:57.722547+00:00",
+        "monotonic_ns": 536670287592200,
+        "end_monotonic_ns": 536670309438800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:57.748391+00:00",
+        "monotonic_ns": 536670313424600,
+        "end_monotonic_ns": 536670404059200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:57.841884+00:00",
+        "monotonic_ns": 536670406913600,
+        "end_monotonic_ns": 536670496403600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:57.934239+00:00",
+        "monotonic_ns": 536670499271100,
+        "end_monotonic_ns": 536670591117400,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:57:56.386217+00:00",
+        "monotonic_ns": 536668951254800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:56.401410+00:00",
+        "monotonic_ns": 536668966453800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:57:56.426612+00:00",
+        "monotonic_ns": 536668991650800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2826.0,
+      "fraction": 0.6901098901098901,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2833.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.8399729920145,
+      1102.8940628900234
+    ],
+    "timestamp_utc": "2026-12-01T11:58:08.462938+00:00",
+    "monotonic_ns": 536681027961900
+  },
+  {
+    "file": "sample_0020.npz",
+    "label": "aE2_amp0.060_b01_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:58:11.475093+00:00",
+        "monotonic_ns": 536684040108300,
+        "end_monotonic_ns": 536684051758700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:11.490945+00:00",
+        "monotonic_ns": 536684055961300,
+        "end_monotonic_ns": 536684145116200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:11.584228+00:00",
+        "monotonic_ns": 536684149241300,
+        "end_monotonic_ns": 536684238908000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:11.677622+00:00",
+        "monotonic_ns": 536684242650100,
+        "end_monotonic_ns": 536684332743700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:11.770484+00:00",
+        "monotonic_ns": 536684335497400,
+        "end_monotonic_ns": 536684427591600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:58:10.188437+00:00",
+        "monotonic_ns": 536682753450600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:10.201917+00:00",
+        "monotonic_ns": 536682766941900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:10.263175+00:00",
+        "monotonic_ns": 536682828191700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2665.0,
+      "fraction": 0.6507936507936508,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2734.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.7131961836303,
+      1102.860650548776
+    ],
+    "timestamp_utc": "2026-12-01T11:58:24.217439+00:00",
+    "monotonic_ns": 536696782434100
+  },
+  {
+    "file": "sample_0021.npz",
+    "label": "aE2_amp0.030_b02_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:58:27.344982+00:00",
+        "monotonic_ns": 536699909975400,
+        "end_monotonic_ns": 536699920427700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:27.358071+00:00",
+        "monotonic_ns": 536699923068000,
+        "end_monotonic_ns": 536699957449800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:27.395703+00:00",
+        "monotonic_ns": 536699960694700,
+        "end_monotonic_ns": 536700052005300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:27.490468+00:00",
+        "monotonic_ns": 536700055458900,
+        "end_monotonic_ns": 536700146158200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:27.584579+00:00",
+        "monotonic_ns": 536700149590800,
+        "end_monotonic_ns": 536700240783500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:58:25.962853+00:00",
+        "monotonic_ns": 536698527851000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:25.978033+00:00",
+        "monotonic_ns": 536698543044000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:25.995656+00:00",
+        "monotonic_ns": 536698560653100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2630.0,
+      "fraction": 0.6422466422466423,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2736.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.5431893003872,
+      1102.8483145710593
+    ],
+    "timestamp_utc": "2026-12-01T11:58:38.926734+00:00",
+    "monotonic_ns": 536711491712000
+  },
+  {
+    "file": "sample_0022.npz",
+    "label": "aE2_amp0.030_b02_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:58:42.290934+00:00",
+        "monotonic_ns": 536714855909600,
+        "end_monotonic_ns": 536714869499500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:42.307414+00:00",
+        "monotonic_ns": 536714872386600,
+        "end_monotonic_ns": 536714924888000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:42.363257+00:00",
+        "monotonic_ns": 536714928230700,
+        "end_monotonic_ns": 536715019496400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:42.458024+00:00",
+        "monotonic_ns": 536715022997900,
+        "end_monotonic_ns": 536715114568800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:42.552637+00:00",
+        "monotonic_ns": 536715117610100,
+        "end_monotonic_ns": 536715205556600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:58:40.773824+00:00",
+        "monotonic_ns": 536713338805200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:40.791241+00:00",
+        "monotonic_ns": 536713356222600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:40.853305+00:00",
+        "monotonic_ns": 536713418290100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2796.0,
+      "fraction": 0.6827838827838828,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2834.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1228.1870867167213,
+      1102.948117180336
+    ],
+    "timestamp_utc": "2026-12-01T11:58:56.131070+00:00",
+    "monotonic_ns": 536728696022100
+  },
+  {
+    "file": "sample_0023.npz",
+    "label": "aE2_amp0.030_b02_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:58:59.553813+00:00",
+        "monotonic_ns": 536732118776000,
+        "end_monotonic_ns": 536732133431600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:59.572551+00:00",
+        "monotonic_ns": 536732137514400,
+        "end_monotonic_ns": 536732150652700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:59.588411+00:00",
+        "monotonic_ns": 536732153362300,
+        "end_monotonic_ns": 536732242347800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:59.680890+00:00",
+        "monotonic_ns": 536732245855700,
+        "end_monotonic_ns": 536732337230800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:59.776252+00:00",
+        "monotonic_ns": 536732341198700,
+        "end_monotonic_ns": 536732430781900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:58:57.852046+00:00",
+        "monotonic_ns": 536730417006500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:57.867581+00:00",
+        "monotonic_ns": 536730432536800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:58:57.890075+00:00",
+        "monotonic_ns": 536730455046700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2794.0,
+      "fraction": 0.6822954822954823,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2844.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.9341756188971,
+      1102.8311654301492
+    ],
+    "timestamp_utc": "2026-12-01T11:59:11.382207+00:00",
+    "monotonic_ns": 536743947145400
+  },
+  {
+    "file": "sample_0024.npz",
+    "label": "aE2_amp0.030_b02_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:59:14.310579+00:00",
+        "monotonic_ns": 536746875502100,
+        "end_monotonic_ns": 536746886469100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:14.324909+00:00",
+        "monotonic_ns": 536746889833700,
+        "end_monotonic_ns": 536746924113700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:14.363103+00:00",
+        "monotonic_ns": 536746928032500,
+        "end_monotonic_ns": 536747017711200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:14.456110+00:00",
+        "monotonic_ns": 536747021033200,
+        "end_monotonic_ns": 536747111810600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:14.550062+00:00",
+        "monotonic_ns": 536747114998900,
+        "end_monotonic_ns": 536747206165600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:59:12.963946+00:00",
+        "monotonic_ns": 536745528879000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:12.978083+00:00",
+        "monotonic_ns": 536745543015200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:13.042593+00:00",
+        "monotonic_ns": 536745607520100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2657.0,
+      "fraction": 0.6488400488400489,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2979.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.6310320965893,
+      1103.1548926384064
+    ],
+    "timestamp_utc": "2026-12-01T11:59:25.868262+00:00",
+    "monotonic_ns": 536758433190100
+  },
+  {
+    "file": "sample_0025.npz",
+    "label": "reference_mid01",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:59:29.132285+00:00",
+        "monotonic_ns": 536761697191700,
+        "end_monotonic_ns": 536761707364600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:29.145690+00:00",
+        "monotonic_ns": 536761710602600,
+        "end_monotonic_ns": 536761794422100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:29.232861+00:00",
+        "monotonic_ns": 536761797781000,
+        "end_monotonic_ns": 536761888900100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:29.327003+00:00",
+        "monotonic_ns": 536761891914700,
+        "end_monotonic_ns": 536761984616800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:29.423580+00:00",
+        "monotonic_ns": 536761988483800,
+        "end_monotonic_ns": 536762077829600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:59:27.682313+00:00",
+        "monotonic_ns": 536760247226600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:27.699036+00:00",
+        "monotonic_ns": 536760263963400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:27.727122+00:00",
+        "monotonic_ns": 536760292045200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2858.0,
+      "fraction": 0.6979242979242979,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3080.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.3802395445152,
+      1103.1862596971155
+    ],
+    "timestamp_utc": "2026-12-01T11:59:42.505555+00:00",
+    "monotonic_ns": 536775070449600
+  },
+  {
+    "file": "sample_0026.npz",
+    "label": "aE3_amp0.060_b01_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T11:59:45.651380+00:00",
+        "monotonic_ns": 536778216260800,
+        "end_monotonic_ns": 536778227334400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:45.665590+00:00",
+        "monotonic_ns": 536778230476200,
+        "end_monotonic_ns": 536778268781800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:45.707311+00:00",
+        "monotonic_ns": 536778272244700,
+        "end_monotonic_ns": 536778364242400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:45.803574+00:00",
+        "monotonic_ns": 536778368456100,
+        "end_monotonic_ns": 536778457296500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:45.895875+00:00",
+        "monotonic_ns": 536778460758900,
+        "end_monotonic_ns": 536778551857000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T11:59:44.066294+00:00",
+        "monotonic_ns": 536776631182600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:44.087019+00:00",
+        "monotonic_ns": 536776651918800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T11:59:44.106865+00:00",
+        "monotonic_ns": 536776671770600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2628.0,
+      "fraction": 0.6417582417582418,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2970.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.5672540338105,
+      1102.8420143964715
+    ],
+    "timestamp_utc": "2026-12-01T11:59:58.723511+00:00",
+    "monotonic_ns": 536791288389900
+  },
+  {
+    "file": "sample_0027.npz",
+    "label": "aE3_amp0.060_b01_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:00:02.897317+00:00",
+        "monotonic_ns": 536795462191300,
+        "end_monotonic_ns": 536795477648000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:02.916218+00:00",
+        "monotonic_ns": 536795481090400,
+        "end_monotonic_ns": 536795495785500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:02.934000+00:00",
+        "monotonic_ns": 536795498864100,
+        "end_monotonic_ns": 536795587430600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:03.026123+00:00",
+        "monotonic_ns": 536795590990800,
+        "end_monotonic_ns": 536795683566500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:03.121816+00:00",
+        "monotonic_ns": 536795686672400,
+        "end_monotonic_ns": 536795780138500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:00:00.701127+00:00",
+        "monotonic_ns": 536793266007900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:00.722191+00:00",
+        "monotonic_ns": 536793287084700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:00.766101+00:00",
+        "monotonic_ns": 536793330978300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2659.0,
+      "fraction": 0.6493284493284494,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2737.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.016327886267,
+      1102.7400688141483
+    ],
+    "timestamp_utc": "2026-12-01T12:00:18.378604+00:00",
+    "monotonic_ns": 536810943442700
+  },
+  {
+    "file": "sample_0028.npz",
+    "label": "aE3_amp0.060_b01_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:00:21.690905+00:00",
+        "monotonic_ns": 536814255738400,
+        "end_monotonic_ns": 536814267841300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:21.707118+00:00",
+        "monotonic_ns": 536814271953300,
+        "end_monotonic_ns": 536814317383000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:21.756052+00:00",
+        "monotonic_ns": 536814320899100,
+        "end_monotonic_ns": 536814413133900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:21.851681+00:00",
+        "monotonic_ns": 536814416513300,
+        "end_monotonic_ns": 536814504371800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:21.943677+00:00",
+        "monotonic_ns": 536814508511200,
+        "end_monotonic_ns": 536814598081000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:00:19.943744+00:00",
+        "monotonic_ns": 536812508580400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:19.960362+00:00",
+        "monotonic_ns": 536812525208900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:19.978877+00:00",
+        "monotonic_ns": 536812543722200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2641.0,
+      "fraction": 0.644932844932845,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3118.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.3084681873859,
+      1103.5073831149323
+    ],
+    "timestamp_utc": "2026-12-01T12:00:38.569525+00:00",
+    "monotonic_ns": 536831134338700
+  },
+  {
+    "file": "sample_0029.npz",
+    "label": "aE3_amp0.060_b01_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:00:42.432604+00:00",
+        "monotonic_ns": 536834997415500,
+        "end_monotonic_ns": 536835009882800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:42.448095+00:00",
+        "monotonic_ns": 536835012898900,
+        "end_monotonic_ns": 536835026161000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:42.464749+00:00",
+        "monotonic_ns": 536835029548600,
+        "end_monotonic_ns": 536835118011500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:42.556224+00:00",
+        "monotonic_ns": 536835121022500,
+        "end_monotonic_ns": 536835211822300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:42.649590+00:00",
+        "monotonic_ns": 536835214388600,
+        "end_monotonic_ns": 536835305880700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:00:40.533467+00:00",
+        "monotonic_ns": 536833098270900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:40.550521+00:00",
+        "monotonic_ns": 536833115327000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:00:40.580486+00:00",
+        "monotonic_ns": 536833145312500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2682.0,
+      "fraction": 0.654945054945055,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2772.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.678183356593,
+      1102.717615587782
+    ],
+    "timestamp_utc": "2026-12-01T12:01:00.505083+00:00",
+    "monotonic_ns": 536853069872400
+  },
+  {
+    "file": "sample_0030.npz",
+    "label": "aE3_amp0.030_b01_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:01:04.248332+00:00",
+        "monotonic_ns": 536856813106200,
+        "end_monotonic_ns": 536856829088900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:04.267848+00:00",
+        "monotonic_ns": 536856832620400,
+        "end_monotonic_ns": 536856861082600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:04.299097+00:00",
+        "monotonic_ns": 536856863892500,
+        "end_monotonic_ns": 536856954053600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:04.392556+00:00",
+        "monotonic_ns": 536856957337600,
+        "end_monotonic_ns": 536857049797200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:04.488175+00:00",
+        "monotonic_ns": 536857052947200,
+        "end_monotonic_ns": 536857141684000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:01:02.326446+00:00",
+        "monotonic_ns": 536854891235100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:02.342355+00:00",
+        "monotonic_ns": 536854907139300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:02.414773+00:00",
+        "monotonic_ns": 536854979561700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2587.0,
+      "fraction": 0.6317460317460317,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2774.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.8135854428815,
+      1103.0689697643954
+    ],
+    "timestamp_utc": "2026-12-01T12:01:22.236623+00:00",
+    "monotonic_ns": 536874801378000
+  },
+  {
+    "file": "sample_0031.npz",
+    "label": "aE3_amp0.030_b01_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:01:26.070918+00:00",
+        "monotonic_ns": 536878635675900,
+        "end_monotonic_ns": 536878651001700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:26.089299+00:00",
+        "monotonic_ns": 536878654039200,
+        "end_monotonic_ns": 536878698520400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:26.137469+00:00",
+        "monotonic_ns": 536878702207500,
+        "end_monotonic_ns": 536878794091400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:26.232485+00:00",
+        "monotonic_ns": 536878797232700,
+        "end_monotonic_ns": 536878885187100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:26.324057+00:00",
+        "monotonic_ns": 536878888798300,
+        "end_monotonic_ns": 536878979279200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:01:24.059033+00:00",
+        "monotonic_ns": 536876623784400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:24.075757+00:00",
+        "monotonic_ns": 536876640516200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:24.157879+00:00",
+        "monotonic_ns": 536876722647500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2665.0,
+      "fraction": 0.6507936507936508,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2999.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.133549448928,
+      1103.3486430346989
+    ],
+    "timestamp_utc": "2026-12-01T12:01:42.992669+00:00",
+    "monotonic_ns": 536895557379200
+  },
+  {
+    "file": "sample_0032.npz",
+    "label": "aE3_amp0.030_b01_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:01:46.116744+00:00",
+        "monotonic_ns": 536898681455400,
+        "end_monotonic_ns": 536898696260800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:46.134759+00:00",
+        "monotonic_ns": 536898699482700,
+        "end_monotonic_ns": 536898748157000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:46.187497+00:00",
+        "monotonic_ns": 536898752215000,
+        "end_monotonic_ns": 536898840664200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:46.279257+00:00",
+        "monotonic_ns": 536898843975000,
+        "end_monotonic_ns": 536898934444900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:46.373661+00:00",
+        "monotonic_ns": 536898938378600,
+        "end_monotonic_ns": 536899027787800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:01:44.447085+00:00",
+        "monotonic_ns": 536897011794100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:44.459959+00:00",
+        "monotonic_ns": 536897024683300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:01:44.485369+00:00",
+        "monotonic_ns": 536897050087100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2697.0,
+      "fraction": 0.6586080586080586,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2830.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.3065829884774,
+      1103.0670915615876
+    ],
+    "timestamp_utc": "2026-12-01T12:02:02.268546+00:00",
+    "monotonic_ns": 536914833237600
+  },
+  {
+    "file": "sample_0033.npz",
+    "label": "aE3_amp0.030_b01_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:02:05.032402+00:00",
+        "monotonic_ns": 536917597087600,
+        "end_monotonic_ns": 536917607099300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:05.045196+00:00",
+        "monotonic_ns": 536917609881300,
+        "end_monotonic_ns": 536917660574700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:05.098861+00:00",
+        "monotonic_ns": 536917663546600,
+        "end_monotonic_ns": 536917754383100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:05.192731+00:00",
+        "monotonic_ns": 536917757414000,
+        "end_monotonic_ns": 536917848181800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:05.286739+00:00",
+        "monotonic_ns": 536917851425600,
+        "end_monotonic_ns": 536917942166500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:02:03.822816+00:00",
+        "monotonic_ns": 536916387503700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:03.835315+00:00",
+        "monotonic_ns": 536916400004900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:03.871927+00:00",
+        "monotonic_ns": 536916436615600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2747.0,
+      "fraction": 0.6708180708180708,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2803.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.9904630769308,
+      1102.8953968291328
+    ],
+    "timestamp_utc": "2026-12-01T12:02:16.617265+00:00",
+    "monotonic_ns": 536929181944600
+  },
+  {
+    "file": "sample_0034.npz",
+    "label": "aE1_amp0.090_b01_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:02:20.338563+00:00",
+        "monotonic_ns": 536932903233100,
+        "end_monotonic_ns": 536932915524700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:20.354505+00:00",
+        "monotonic_ns": 536932919171600,
+        "end_monotonic_ns": 536933004226300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:20.442201+00:00",
+        "monotonic_ns": 536933006868100,
+        "end_monotonic_ns": 536933098252800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:20.537598+00:00",
+        "monotonic_ns": 536933102264500,
+        "end_monotonic_ns": 536933191855700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:20.630727+00:00",
+        "monotonic_ns": 536933195393900,
+        "end_monotonic_ns": 536933286291300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:02:18.674028+00:00",
+        "monotonic_ns": 536931238698600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:18.693594+00:00",
+        "monotonic_ns": 536931258273300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:18.748462+00:00",
+        "monotonic_ns": 536931313139300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2683.0,
+      "fraction": 0.6551892551892552,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2954.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.1208631225522,
+      1103.6478292109684
+    ],
+    "timestamp_utc": "2026-12-01T12:02:32.339720+00:00",
+    "monotonic_ns": 536944904372600
+  },
+  {
+    "file": "sample_0035.npz",
+    "label": "aE1_amp0.090_b01_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:02:35.413526+00:00",
+        "monotonic_ns": 536947978171200,
+        "end_monotonic_ns": 536947989192200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:35.427669+00:00",
+        "monotonic_ns": 536947992315200,
+        "end_monotonic_ns": 536948064167700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:35.502554+00:00",
+        "monotonic_ns": 536948067201000,
+        "end_monotonic_ns": 536948157805100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:35.596270+00:00",
+        "monotonic_ns": 536948160916800,
+        "end_monotonic_ns": 536948251009500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:35.689693+00:00",
+        "monotonic_ns": 536948254343500,
+        "end_monotonic_ns": 536948345384000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:02:34.091559+00:00",
+        "monotonic_ns": 536946656201900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:34.103353+00:00",
+        "monotonic_ns": 536946667999200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:34.178671+00:00",
+        "monotonic_ns": 536946743314800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2927.0,
+      "fraction": 0.7147741147741148,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3006.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.282153090508,
+      1102.624532671022
+    ],
+    "timestamp_utc": "2026-12-01T12:02:47.623108+00:00",
+    "monotonic_ns": 536960187737500
+  },
+  {
+    "file": "sample_0036.npz",
+    "label": "aE1_amp0.090_b01_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:02:50.249989+00:00",
+        "monotonic_ns": 536962814610400,
+        "end_monotonic_ns": 536962824160700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:50.263093+00:00",
+        "monotonic_ns": 536962827714100,
+        "end_monotonic_ns": 536962838924100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:50.278424+00:00",
+        "monotonic_ns": 536962843047700,
+        "end_monotonic_ns": 536962932554400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:50.370968+00:00",
+        "monotonic_ns": 536962935588800,
+        "end_monotonic_ns": 536963027148600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:50.465944+00:00",
+        "monotonic_ns": 536963030563400,
+        "end_monotonic_ns": 536963121208100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:02:48.976164+00:00",
+        "monotonic_ns": 536961540846600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:48.990621+00:00",
+        "monotonic_ns": 536961555258000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:02:49.051822+00:00",
+        "monotonic_ns": 536961616456100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2914.0,
+      "fraction": 0.7115995115995116,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2996.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.358242622876,
+      1102.5787136549873
+    ],
+    "timestamp_utc": "2026-12-01T12:03:08.032935+00:00",
+    "monotonic_ns": 536980597542500
+  },
+  {
+    "file": "sample_0037.npz",
+    "label": "aE1_amp0.090_b01_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:03:12.114189+00:00",
+        "monotonic_ns": 536984678795600,
+        "end_monotonic_ns": 536984694042900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:12.133038+00:00",
+        "monotonic_ns": 536984697642000,
+        "end_monotonic_ns": 536984776677900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:12.216132+00:00",
+        "monotonic_ns": 536984780736200,
+        "end_monotonic_ns": 536984869589600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:12.309079+00:00",
+        "monotonic_ns": 536984873678900,
+        "end_monotonic_ns": 536984963246600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:12.402003+00:00",
+        "monotonic_ns": 536984966605500,
+        "end_monotonic_ns": 536985057562300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:03:10.031069+00:00",
+        "monotonic_ns": 536982595673100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:10.050768+00:00",
+        "monotonic_ns": 536982615373900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:10.137554+00:00",
+        "monotonic_ns": 536982702155200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2642.0,
+      "fraction": 0.6451770451770452,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2706.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.4546886126193,
+      1103.5891059901353
+    ],
+    "timestamp_utc": "2026-12-01T12:03:24.554878+00:00",
+    "monotonic_ns": 536997119454000
+  },
+  {
+    "file": "sample_0038.npz",
+    "label": "reference_mid02",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:03:28.007420+00:00",
+        "monotonic_ns": 537000572005600,
+        "end_monotonic_ns": 537000585274900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:28.024745+00:00",
+        "monotonic_ns": 537000589316600,
+        "end_monotonic_ns": 537000677292100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:28.115992+00:00",
+        "monotonic_ns": 537000680566900,
+        "end_monotonic_ns": 537000772689400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:28.210871+00:00",
+        "monotonic_ns": 537000775438800,
+        "end_monotonic_ns": 537000865278900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:28.304010+00:00",
+        "monotonic_ns": 537000868579500,
+        "end_monotonic_ns": 537000961532300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:03:26.534866+00:00",
+        "monotonic_ns": 536999099445200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:26.548920+00:00",
+        "monotonic_ns": 536999113487900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:26.607234+00:00",
+        "monotonic_ns": 536999171810600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2844.0,
+      "fraction": 0.6945054945054945,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3041.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.2897581946104,
+      1103.187186814579
+    ],
+    "timestamp_utc": "2026-12-01T12:03:42.550460+00:00",
+    "monotonic_ns": 537015115014400
+  },
+  {
+    "file": "sample_0039.npz",
+    "label": "aE3_amp0.090_b01_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:03:45.805076+00:00",
+        "monotonic_ns": 537018369635900,
+        "end_monotonic_ns": 537018379601000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:45.817955+00:00",
+        "monotonic_ns": 537018382506800,
+        "end_monotonic_ns": 537018465342700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:45.903965+00:00",
+        "monotonic_ns": 537018468509400,
+        "end_monotonic_ns": 537018559803500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:45.999364+00:00",
+        "monotonic_ns": 537018563908600,
+        "end_monotonic_ns": 537018655302800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:46.095657+00:00",
+        "monotonic_ns": 537018660216700,
+        "end_monotonic_ns": 537018748115300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:03:44.550987+00:00",
+        "monotonic_ns": 537017115531400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:44.565402+00:00",
+        "monotonic_ns": 537017129951400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:03:44.582811+00:00",
+        "monotonic_ns": 537017147359000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2733.0,
+      "fraction": 0.6673992673992674,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2938.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.812447547099,
+      1102.6220920340745
+    ],
+    "timestamp_utc": "2026-12-01T12:03:59.266338+00:00",
+    "monotonic_ns": 537031830877700
+  },
+  {
+    "file": "sample_0040.npz",
+    "label": "aE3_amp0.090_b01_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:04:03.066249+00:00",
+        "monotonic_ns": 537035630774700,
+        "end_monotonic_ns": 537035644112100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:03.083236+00:00",
+        "monotonic_ns": 537035647759300,
+        "end_monotonic_ns": 537035692143900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:03.130655+00:00",
+        "monotonic_ns": 537035695179200,
+        "end_monotonic_ns": 537035785874900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:03.224432+00:00",
+        "monotonic_ns": 537035788951900,
+        "end_monotonic_ns": 537035877909700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:03.316746+00:00",
+        "monotonic_ns": 537035881260800,
+        "end_monotonic_ns": 537035972740000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:04:01.131868+00:00",
+        "monotonic_ns": 537033696399400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:01.151152+00:00",
+        "monotonic_ns": 537033715695200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:01.171501+00:00",
+        "monotonic_ns": 537033736042000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2692.0,
+      "fraction": 0.6573870573870574,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2976.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.9505008051713,
+      1103.0976716408152
+    ],
+    "timestamp_utc": "2026-12-01T12:04:15.378078+00:00",
+    "monotonic_ns": 537047942597400
+  },
+  {
+    "file": "sample_0041.npz",
+    "label": "aE3_amp0.090_b01_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:04:18.453805+00:00",
+        "monotonic_ns": 537051018302900,
+        "end_monotonic_ns": 537051028103600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:18.468102+00:00",
+        "monotonic_ns": 537051032603700,
+        "end_monotonic_ns": 537051042701800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:18.481474+00:00",
+        "monotonic_ns": 537051045998700,
+        "end_monotonic_ns": 537051127111400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:18.566078+00:00",
+        "monotonic_ns": 537051130581600,
+        "end_monotonic_ns": 537051220829500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:18.660933+00:00",
+        "monotonic_ns": 537051225436500,
+        "end_monotonic_ns": 537051313793800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:04:17.189723+00:00",
+        "monotonic_ns": 537049754221900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:17.203669+00:00",
+        "monotonic_ns": 537049768171400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:17.243865+00:00",
+        "monotonic_ns": 537049808367300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2614.0,
+      "fraction": 0.6383394383394383,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2824.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.7604893313235,
+      1103.202534207794
+    ],
+    "timestamp_utc": "2026-12-01T12:04:29.459736+00:00",
+    "monotonic_ns": 537062024223100
+  },
+  {
+    "file": "sample_0042.npz",
+    "label": "aE3_amp0.090_b01_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:04:32.979824+00:00",
+        "monotonic_ns": 537065544307700,
+        "end_monotonic_ns": 537065557845000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:32.995509+00:00",
+        "monotonic_ns": 537065559986400,
+        "end_monotonic_ns": 537065623350400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:33.061908+00:00",
+        "monotonic_ns": 537065626400100,
+        "end_monotonic_ns": 537065716025700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:33.154253+00:00",
+        "monotonic_ns": 537065718731000,
+        "end_monotonic_ns": 537065809141900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:33.248008+00:00",
+        "monotonic_ns": 537065812486100,
+        "end_monotonic_ns": 537065902299400,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:04:31.284833+00:00",
+        "monotonic_ns": 537063849317700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:31.303460+00:00",
+        "monotonic_ns": 537063867967500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:31.366466+00:00",
+        "monotonic_ns": 537063930962000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2708.0,
+      "fraction": 0.6612942612942613,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2926.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.6768702122404,
+      1102.9439649580895
+    ],
+    "timestamp_utc": "2026-12-01T12:04:45.320222+00:00",
+    "monotonic_ns": 537077884693500
+  },
+  {
+    "file": "sample_0043.npz",
+    "label": "aE1_amp0.030_b02_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:04:48.382721+00:00",
+        "monotonic_ns": 537080947184500,
+        "end_monotonic_ns": 537080956882600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:48.396449+00:00",
+        "monotonic_ns": 537080960911400,
+        "end_monotonic_ns": 537080971998900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:48.409758+00:00",
+        "monotonic_ns": 537080974212100,
+        "end_monotonic_ns": 537081056658800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:48.495873+00:00",
+        "monotonic_ns": 537081060333400,
+        "end_monotonic_ns": 537081150117500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:48.589369+00:00",
+        "monotonic_ns": 537081153830000,
+        "end_monotonic_ns": 537081246958400,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:04:46.984044+00:00",
+        "monotonic_ns": 537079548505300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:46.996506+00:00",
+        "monotonic_ns": 537079560964000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:04:47.082203+00:00",
+        "monotonic_ns": 537079646683100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2829.0,
+      "fraction": 0.6908424908424908,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2981.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.1082221961317,
+      1103.7328333024839
+    ],
+    "timestamp_utc": "2026-12-01T12:05:00.161862+00:00",
+    "monotonic_ns": 537092726304300
+  },
+  {
+    "file": "sample_0044.npz",
+    "label": "aE1_amp0.030_b02_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:05:03.554142+00:00",
+        "monotonic_ns": 537096118578600,
+        "end_monotonic_ns": 537096131508300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:03.570599+00:00",
+        "monotonic_ns": 537096135038200,
+        "end_monotonic_ns": 537096213833100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:03.653317+00:00",
+        "monotonic_ns": 537096217758300,
+        "end_monotonic_ns": 537096305735300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:03.744700+00:00",
+        "monotonic_ns": 537096309144500,
+        "end_monotonic_ns": 537096402529900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:03.841444+00:00",
+        "monotonic_ns": 537096405904100,
+        "end_monotonic_ns": 537096493428600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:05:02.050530+00:00",
+        "monotonic_ns": 537094614969900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:02.066497+00:00",
+        "monotonic_ns": 537094630957000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:02.142100+00:00",
+        "monotonic_ns": 537094706543700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2902.0,
+      "fraction": 0.7086691086691087,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3309.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.353658173155,
+      1102.134672652634
+    ],
+    "timestamp_utc": "2026-12-01T12:05:16.433877+00:00",
+    "monotonic_ns": 537108998302000
+  },
+  {
+    "file": "sample_0045.npz",
+    "label": "aE1_amp0.030_b02_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:05:19.706881+00:00",
+        "monotonic_ns": 537112271310400,
+        "end_monotonic_ns": 537112284390900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:19.724501+00:00",
+        "monotonic_ns": 537112288930500,
+        "end_monotonic_ns": 537112307435100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:19.747119+00:00",
+        "monotonic_ns": 537112311534700,
+        "end_monotonic_ns": 537112405743000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:19.844667+00:00",
+        "monotonic_ns": 537112409088500,
+        "end_monotonic_ns": 537112499965200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:19.939189+00:00",
+        "monotonic_ns": 537112503623600,
+        "end_monotonic_ns": 537112591970900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:05:17.983220+00:00",
+        "monotonic_ns": 537110547644100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:17.998770+00:00",
+        "monotonic_ns": 537110563211400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:18.048836+00:00",
+        "monotonic_ns": 537110613253900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2994.0,
+      "fraction": 0.7311355311355311,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3078.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.3959987784826,
+      1102.1165008212574
+    ],
+    "timestamp_utc": "2026-12-01T12:05:31.800235+00:00",
+    "monotonic_ns": 537124364642200
+  },
+  {
+    "file": "sample_0046.npz",
+    "label": "aE1_amp0.030_b02_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:05:34.916030+00:00",
+        "monotonic_ns": 537127480421900,
+        "end_monotonic_ns": 537127491292500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:34.929333+00:00",
+        "monotonic_ns": 537127493723300,
+        "end_monotonic_ns": 537127552611500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:34.990791+00:00",
+        "monotonic_ns": 537127555182300,
+        "end_monotonic_ns": 537127646194900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:35.084883+00:00",
+        "monotonic_ns": 537127649275400,
+        "end_monotonic_ns": 537127740326900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:35.178920+00:00",
+        "monotonic_ns": 537127743310000,
+        "end_monotonic_ns": 537127833992700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:05:33.750014+00:00",
+        "monotonic_ns": 537126314404500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:33.762526+00:00",
+        "monotonic_ns": 537126326917900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:33.774132+00:00",
+        "monotonic_ns": 537126338523700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2553.0,
+      "fraction": 0.6234432234432234,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2884.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.368340508972,
+      1103.3596047315907
+    ],
+    "timestamp_utc": "2026-12-01T12:05:46.903264+00:00",
+    "monotonic_ns": 537139467644300
+  },
+  {
+    "file": "sample_0047.npz",
+    "label": "aE2_amp0.090_b01_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:05:49.733529+00:00",
+        "monotonic_ns": 537142297900800,
+        "end_monotonic_ns": 537142309498100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:49.748062+00:00",
+        "monotonic_ns": 537142312429900,
+        "end_monotonic_ns": 537142328715200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:49.767646+00:00",
+        "monotonic_ns": 537142332014500,
+        "end_monotonic_ns": 537142424947200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:49.863859+00:00",
+        "monotonic_ns": 537142428232300,
+        "end_monotonic_ns": 537142518710200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:49.958230+00:00",
+        "monotonic_ns": 537142522606700,
+        "end_monotonic_ns": 537142611103600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:05:48.470679+00:00",
+        "monotonic_ns": 537141035050300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:48.481676+00:00",
+        "monotonic_ns": 537141046048700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:05:48.540254+00:00",
+        "monotonic_ns": 537141104625200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2573.0,
+      "fraction": 0.6283272283272283,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2798.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.8529979160805,
+      1103.2550639240833
+    ],
+    "timestamp_utc": "2026-12-01T12:06:00.089344+00:00",
+    "monotonic_ns": 537152653705000
+  },
+  {
+    "file": "sample_0048.npz",
+    "label": "aE2_amp0.090_b01_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:06:03.003317+00:00",
+        "monotonic_ns": 537155567665200,
+        "end_monotonic_ns": 537155576493600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:03.015410+00:00",
+        "monotonic_ns": 537155579766300,
+        "end_monotonic_ns": 537155598939500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:03.038361+00:00",
+        "monotonic_ns": 537155602710600,
+        "end_monotonic_ns": 537155693899800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:03.133435+00:00",
+        "monotonic_ns": 537155697782300,
+        "end_monotonic_ns": 537155787941400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:03.226749+00:00",
+        "monotonic_ns": 537155791096600,
+        "end_monotonic_ns": 537155881675800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:06:01.915164+00:00",
+        "monotonic_ns": 537154479518200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:01.925891+00:00",
+        "monotonic_ns": 537154490241200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:01.999553+00:00",
+        "monotonic_ns": 537154563903300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2771.0,
+      "fraction": 0.6766788766788767,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2808.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.870290481032,
+      1103.2001021303795
+    ],
+    "timestamp_utc": "2026-12-01T12:06:13.544678+00:00",
+    "monotonic_ns": 537166109017100
+  },
+  {
+    "file": "sample_0049.npz",
+    "label": "aE2_amp0.090_b01_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:06:16.697391+00:00",
+        "monotonic_ns": 537169261725600,
+        "end_monotonic_ns": 537169272311500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:16.710721+00:00",
+        "monotonic_ns": 537169275054100,
+        "end_monotonic_ns": 537169343395700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:16.782157+00:00",
+        "monotonic_ns": 537169346489500,
+        "end_monotonic_ns": 537169437317200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:16.876210+00:00",
+        "monotonic_ns": 537169440541200,
+        "end_monotonic_ns": 537169531236300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:16.970111+00:00",
+        "monotonic_ns": 537169534450900,
+        "end_monotonic_ns": 537169624986700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:06:15.298339+00:00",
+        "monotonic_ns": 537167862682400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:15.311474+00:00",
+        "monotonic_ns": 537167875814100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:15.370097+00:00",
+        "monotonic_ns": 537167934459500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2763.0,
+      "fraction": 0.6747252747252748,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3142.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.919958264153,
+      1103.3288671902533
+    ],
+    "timestamp_utc": "2026-12-01T12:06:27.995616+00:00",
+    "monotonic_ns": 537180559934700
+  },
+  {
+    "file": "sample_0050.npz",
+    "label": "aE2_amp0.090_b01_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:06:31.083547+00:00",
+        "monotonic_ns": 537183647871500,
+        "end_monotonic_ns": 537183663370900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:31.103084+00:00",
+        "monotonic_ns": 537183667415500,
+        "end_monotonic_ns": 537183747702900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:31.186253+00:00",
+        "monotonic_ns": 537183750578500,
+        "end_monotonic_ns": 537183841596000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:31.281018+00:00",
+        "monotonic_ns": 537183845345100,
+        "end_monotonic_ns": 537183936119200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:31.375471+00:00",
+        "monotonic_ns": 537183939796400,
+        "end_monotonic_ns": 537184030041100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:06:29.598382+00:00",
+        "monotonic_ns": 537182162697400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:29.610483+00:00",
+        "monotonic_ns": 537182174801000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:29.673235+00:00",
+        "monotonic_ns": 537182237554000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2808.0,
+      "fraction": 0.6857142857142857,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2962.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.8581656459958,
+      1103.0149232468707
+    ],
+    "timestamp_utc": "2026-12-01T12:06:48.027494+00:00",
+    "monotonic_ns": 537200591807000
+  },
+  {
+    "file": "sample_0051.npz",
+    "label": "aE3_amp0.090_b02_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:06:51.101986+00:00",
+        "monotonic_ns": 537203666273900,
+        "end_monotonic_ns": 537203676839800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:51.115702+00:00",
+        "monotonic_ns": 537203679986100,
+        "end_monotonic_ns": 537203697511400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:51.137430+00:00",
+        "monotonic_ns": 537203701719900,
+        "end_monotonic_ns": 537203790294100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:51.230114+00:00",
+        "monotonic_ns": 537203794402200,
+        "end_monotonic_ns": 537203885767800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:51.324789+00:00",
+        "monotonic_ns": 537203889071800,
+        "end_monotonic_ns": 537203980722900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:06:49.755679+00:00",
+        "monotonic_ns": 537202319968200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:49.771211+00:00",
+        "monotonic_ns": 537202335508400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:06:49.816710+00:00",
+        "monotonic_ns": 537202380999600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2755.0,
+      "fraction": 0.6727716727716728,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3118.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.6914635087303,
+      1102.9594253477705
+    ],
+    "timestamp_utc": "2026-12-01T12:07:02.231771+00:00",
+    "monotonic_ns": 537214796045200
+  },
+  {
+    "file": "sample_0052.npz",
+    "label": "aE3_amp0.090_b02_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:07:05.501470+00:00",
+        "monotonic_ns": 537218065735600,
+        "end_monotonic_ns": 537218076081100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:05.515401+00:00",
+        "monotonic_ns": 537218079665900,
+        "end_monotonic_ns": 537218098444900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:05.537396+00:00",
+        "monotonic_ns": 537218101661600,
+        "end_monotonic_ns": 537218191151400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:05.630399+00:00",
+        "monotonic_ns": 537218194660100,
+        "end_monotonic_ns": 537218285807900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:05.724883+00:00",
+        "monotonic_ns": 537218289144900,
+        "end_monotonic_ns": 537218379308800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:07:03.971040+00:00",
+        "monotonic_ns": 537216535316400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:03.990239+00:00",
+        "monotonic_ns": 537216554523600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:04.027857+00:00",
+        "monotonic_ns": 537216592135300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2599.0,
+      "fraction": 0.6346764346764346,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2821.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.976553602434,
+      1103.2002510825914
+    ],
+    "timestamp_utc": "2026-12-01T12:07:19.991324+00:00",
+    "monotonic_ns": 537232555573700
+  },
+  {
+    "file": "sample_0053.npz",
+    "label": "aE3_amp0.090_b02_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:07:23.662720+00:00",
+        "monotonic_ns": 537236226974700,
+        "end_monotonic_ns": 537236244243200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:23.683524+00:00",
+        "monotonic_ns": 537236247776700,
+        "end_monotonic_ns": 537236268512800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:23.707640+00:00",
+        "monotonic_ns": 537236271887600,
+        "end_monotonic_ns": 537236359719900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:23.798754+00:00",
+        "monotonic_ns": 537236363007600,
+        "end_monotonic_ns": 537236454706800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:23.893582+00:00",
+        "monotonic_ns": 537236457833000,
+        "end_monotonic_ns": 537236547483600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:07:21.736931+00:00",
+        "monotonic_ns": 537234301177400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:21.751973+00:00",
+        "monotonic_ns": 537234316228700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:21.816330+00:00",
+        "monotonic_ns": 537234380571100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2730.0,
+      "fraction": 0.6666666666666666,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3032.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.322979037755,
+      1103.2096971675421
+    ],
+    "timestamp_utc": "2026-12-01T12:07:40.804082+00:00",
+    "monotonic_ns": 537253368302500
+  },
+  {
+    "file": "sample_0054.npz",
+    "label": "aE3_amp0.090_b02_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:07:44.370659+00:00",
+        "monotonic_ns": 537256934877100,
+        "end_monotonic_ns": 537256949751200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:44.388706+00:00",
+        "monotonic_ns": 537256952922300,
+        "end_monotonic_ns": 537256973685500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:44.412384+00:00",
+        "monotonic_ns": 537256976604800,
+        "end_monotonic_ns": 537257067175300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:44.506476+00:00",
+        "monotonic_ns": 537257070699500,
+        "end_monotonic_ns": 537257162865400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:44.601934+00:00",
+        "monotonic_ns": 537257166164100,
+        "end_monotonic_ns": 537257256920400,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:07:42.537651+00:00",
+        "monotonic_ns": 537255101875700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:42.556432+00:00",
+        "monotonic_ns": 537255120655300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:07:42.622859+00:00",
+        "monotonic_ns": 537255187105700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2784.0,
+      "fraction": 0.6798534798534799,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3076.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.675545290286,
+      1102.8543036939145
+    ],
+    "timestamp_utc": "2026-12-01T12:08:01.544193+00:00",
+    "monotonic_ns": 537274108390100
+  },
+  {
+    "file": "sample_0055.npz",
+    "label": "reference_mid03",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:08:05.634693+00:00",
+        "monotonic_ns": 537278198901200,
+        "end_monotonic_ns": 537278220232100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:05.660222+00:00",
+        "monotonic_ns": 537278224425900,
+        "end_monotonic_ns": 537278250544900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:05.693316+00:00",
+        "monotonic_ns": 537278257519600,
+        "end_monotonic_ns": 537278346360800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:05.786405+00:00",
+        "monotonic_ns": 537278350613500,
+        "end_monotonic_ns": 537278448056000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:05.888155+00:00",
+        "monotonic_ns": 537278452360900,
+        "end_monotonic_ns": 537278536906500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:08:03.618083+00:00",
+        "monotonic_ns": 537276182275400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:03.636054+00:00",
+        "monotonic_ns": 537276200251600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:03.704793+00:00",
+        "monotonic_ns": 537276268987500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2831.0,
+      "fraction": 0.6913308913308913,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3132.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.4227244696528,
+      1103.1484801750164
+    ],
+    "timestamp_utc": "2026-12-01T12:08:28.355746+00:00",
+    "monotonic_ns": 537300919902100
+  },
+  {
+    "file": "sample_0056.npz",
+    "label": "aE2_amp0.030_b01_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:08:31.473379+00:00",
+        "monotonic_ns": 537304037533300,
+        "end_monotonic_ns": 537304054904400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:31.495646+00:00",
+        "monotonic_ns": 537304059800700,
+        "end_monotonic_ns": 537304135557700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:31.575322+00:00",
+        "monotonic_ns": 537304139494100,
+        "end_monotonic_ns": 537304228673400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:31.668618+00:00",
+        "monotonic_ns": 537304232777900,
+        "end_monotonic_ns": 537304323070900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:31.762800+00:00",
+        "monotonic_ns": 537304326969600,
+        "end_monotonic_ns": 537304427024500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:08:30.083176+00:00",
+        "monotonic_ns": 537302647322000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:30.095006+00:00",
+        "monotonic_ns": 537302659155600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:30.148719+00:00",
+        "monotonic_ns": 537302712870800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2615.0,
+      "fraction": 0.6385836385836385,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2999.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.635841849865,
+      1103.0719455550022
+    ],
+    "timestamp_utc": "2026-12-01T12:08:49.567964+00:00",
+    "monotonic_ns": 537322132105400
+  },
+  {
+    "file": "sample_0057.npz",
+    "label": "aE2_amp0.030_b01_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:08:53.128768+00:00",
+        "monotonic_ns": 537325692896500,
+        "end_monotonic_ns": 537325709134400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:53.148458+00:00",
+        "monotonic_ns": 537325712581700,
+        "end_monotonic_ns": 537325779017300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:53.218215+00:00",
+        "monotonic_ns": 537325782346400,
+        "end_monotonic_ns": 537325871515200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:53.310998+00:00",
+        "monotonic_ns": 537325875123800,
+        "end_monotonic_ns": 537325965399800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:53.404824+00:00",
+        "monotonic_ns": 537325968948500,
+        "end_monotonic_ns": 537326059791900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:08:51.436425+00:00",
+        "monotonic_ns": 537324000550800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:51.453505+00:00",
+        "monotonic_ns": 537324017635200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:08:51.517605+00:00",
+        "monotonic_ns": 537324081731900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2843.0,
+      "fraction": 0.6942612942612942,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3066.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1228.345146933282,
+      1103.0740603441936
+    ],
+    "timestamp_utc": "2026-12-01T12:09:07.296060+00:00",
+    "monotonic_ns": 537339860167700
+  },
+  {
+    "file": "sample_0058.npz",
+    "label": "aE2_amp0.030_b01_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:09:11.561703+00:00",
+        "monotonic_ns": 537344125797700,
+        "end_monotonic_ns": 537344141701500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:11.584637+00:00",
+        "monotonic_ns": 537344148732200,
+        "end_monotonic_ns": 537344224929000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:11.663999+00:00",
+        "monotonic_ns": 537344228096000,
+        "end_monotonic_ns": 537344319134400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:11.758161+00:00",
+        "monotonic_ns": 537344322257300,
+        "end_monotonic_ns": 537344412631800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:11.852331+00:00",
+        "monotonic_ns": 537344416426600,
+        "end_monotonic_ns": 537344506263700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:09:09.220364+00:00",
+        "monotonic_ns": 537341784466400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:09.240830+00:00",
+        "monotonic_ns": 537341804933600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:09.307915+00:00",
+        "monotonic_ns": 537341872018200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2644.0,
+      "fraction": 0.6456654456654457,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2847.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1228.0864921353982,
+      1103.1282468872312
+    ],
+    "timestamp_utc": "2026-12-01T12:09:27.466926+00:00",
+    "monotonic_ns": 537360030998800
+  },
+  {
+    "file": "sample_0059.npz",
+    "label": "aE2_amp0.030_b01_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:09:30.768014+00:00",
+        "monotonic_ns": 537363332100000,
+        "end_monotonic_ns": 537363352721000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:30.792936+00:00",
+        "monotonic_ns": 537363357029700,
+        "end_monotonic_ns": 537363431615000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:30.872333+00:00",
+        "monotonic_ns": 537363436410100,
+        "end_monotonic_ns": 537363525206400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:30.965247+00:00",
+        "monotonic_ns": 537363529325800,
+        "end_monotonic_ns": 537363618176500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:31.058395+00:00",
+        "monotonic_ns": 537363622481100,
+        "end_monotonic_ns": 537363709090700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:09:29.180786+00:00",
+        "monotonic_ns": 537361744853300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:29.194444+00:00",
+        "monotonic_ns": 537361758515800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:29.258648+00:00",
+        "monotonic_ns": 537361822718300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2535.0,
+      "fraction": 0.6190476190476191,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3004.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.615712109149,
+      1103.042095376652
+    ],
+    "timestamp_utc": "2026-12-01T12:09:49.891826+00:00",
+    "monotonic_ns": 537382455870300
+  },
+  {
+    "file": "sample_0060.npz",
+    "label": "aE2_amp0.060_b02_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:09:53.633248+00:00",
+        "monotonic_ns": 537386197294300,
+        "end_monotonic_ns": 537386217833100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:53.657946+00:00",
+        "monotonic_ns": 537386221998600,
+        "end_monotonic_ns": 537386301973900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:53.741711+00:00",
+        "monotonic_ns": 537386305752300,
+        "end_monotonic_ns": 537386397284400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:53.836680+00:00",
+        "monotonic_ns": 537386400723700,
+        "end_monotonic_ns": 537386488288200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:53.927630+00:00",
+        "monotonic_ns": 537386491671400,
+        "end_monotonic_ns": 537386584434000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:09:51.719363+00:00",
+        "monotonic_ns": 537384283406100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:51.739117+00:00",
+        "monotonic_ns": 537384303159600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:09:51.757926+00:00",
+        "monotonic_ns": 537384321969700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2684.0,
+      "fraction": 0.6554334554334554,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2939.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.582649502165,
+      1103.1629810895954
+    ],
+    "timestamp_utc": "2026-12-01T12:10:10.880740+00:00",
+    "monotonic_ns": 537403444751100
+  },
+  {
+    "file": "sample_0061.npz",
+    "label": "aE2_amp0.060_b02_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:10:14.209257+00:00",
+        "monotonic_ns": 537406773266400,
+        "end_monotonic_ns": 537406786368000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:14.225942+00:00",
+        "monotonic_ns": 537406789946900,
+        "end_monotonic_ns": 537406813759500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:14.253091+00:00",
+        "monotonic_ns": 537406817095200,
+        "end_monotonic_ns": 537406907820100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:14.346552+00:00",
+        "monotonic_ns": 537406910558600,
+        "end_monotonic_ns": 537407001688700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:14.441070+00:00",
+        "monotonic_ns": 537407005075800,
+        "end_monotonic_ns": 537407097088100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:10:12.768758+00:00",
+        "monotonic_ns": 537405332764400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:12.782318+00:00",
+        "monotonic_ns": 537405346329100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:12.836598+00:00",
+        "monotonic_ns": 537405400607000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2596.0,
+      "fraction": 0.6339438339438339,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3170.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.9276452892896,
+      1103.132470337684
+    ],
+    "timestamp_utc": "2026-12-01T12:10:30.877309+00:00",
+    "monotonic_ns": 537423441297600
+  },
+  {
+    "file": "sample_0062.npz",
+    "label": "aE2_amp0.060_b02_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:10:34.361343+00:00",
+        "monotonic_ns": 537426925326900,
+        "end_monotonic_ns": 537426942021300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:34.382291+00:00",
+        "monotonic_ns": 537426946274400,
+        "end_monotonic_ns": 537426962888200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:34.401933+00:00",
+        "monotonic_ns": 537426965911100,
+        "end_monotonic_ns": 537427051617300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:34.491744+00:00",
+        "monotonic_ns": 537427055722800,
+        "end_monotonic_ns": 537427145416800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:34.584689+00:00",
+        "monotonic_ns": 537427148666100,
+        "end_monotonic_ns": 537427239928300,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:10:32.288209+00:00",
+        "monotonic_ns": 537424852203300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:32.309680+00:00",
+        "monotonic_ns": 537424873680700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:32.331688+00:00",
+        "monotonic_ns": 537424895674100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2893.0,
+      "fraction": 0.7064713064713065,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3021.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.823607725036,
+      1103.1532646769313
+    ],
+    "timestamp_utc": "2026-12-01T12:10:50.872546+00:00",
+    "monotonic_ns": 537443436503300
+  },
+  {
+    "file": "sample_0063.npz",
+    "label": "aE2_amp0.060_b02_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:10:54.036726+00:00",
+        "monotonic_ns": 537446600679800,
+        "end_monotonic_ns": 537446613361700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:54.053354+00:00",
+        "monotonic_ns": 537446617306200,
+        "end_monotonic_ns": 537446630086600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:54.069399+00:00",
+        "monotonic_ns": 537446633353600,
+        "end_monotonic_ns": 537446721716500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:54.160404+00:00",
+        "monotonic_ns": 537446724359400,
+        "end_monotonic_ns": 537446815287400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:54.254564+00:00",
+        "monotonic_ns": 537446818517500,
+        "end_monotonic_ns": 537446909369200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:10:52.529477+00:00",
+        "monotonic_ns": 537445093426300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:52.543629+00:00",
+        "monotonic_ns": 537445107580500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:10:52.560154+00:00",
+        "monotonic_ns": 537445124106400,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2916.0,
+      "fraction": 0.7120879120879121,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2987.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.651121230868,
+      1103.066660548606
+    ],
+    "timestamp_utc": "2026-12-01T12:11:13.243130+00:00",
+    "monotonic_ns": 537465807076400
+  },
+  {
+    "file": "sample_0064.npz",
+    "label": "aE1_amp0.090_b02_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:11:17.806723+00:00",
+        "monotonic_ns": 537470370663600,
+        "end_monotonic_ns": 537470399437400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:17.839793+00:00",
+        "monotonic_ns": 537470403712900,
+        "end_monotonic_ns": 537470446635700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:17.886895+00:00",
+        "monotonic_ns": 537470450816000,
+        "end_monotonic_ns": 537470539297100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:17.978377+00:00",
+        "monotonic_ns": 537470542293300,
+        "end_monotonic_ns": 537470631610400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:18.071368+00:00",
+        "monotonic_ns": 537470635284400,
+        "end_monotonic_ns": 537470725892700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:11:15.354246+00:00",
+        "monotonic_ns": 537467918183800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:15.388790+00:00",
+        "monotonic_ns": 537467952731200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:15.440957+00:00",
+        "monotonic_ns": 537468004892100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2684.0,
+      "fraction": 0.6554334554334554,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3074.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.294312262044,
+      1103.6520241871074
+    ],
+    "timestamp_utc": "2026-12-01T12:11:43.406256+00:00",
+    "monotonic_ns": 537495970162200
+  },
+  {
+    "file": "sample_0065.npz",
+    "label": "aE1_amp0.090_b02_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:11:46.770084+00:00",
+        "monotonic_ns": 537499333990000,
+        "end_monotonic_ns": 537499346143600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:46.785133+00:00",
+        "monotonic_ns": 537499349013900,
+        "end_monotonic_ns": 537499429136200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:46.867911+00:00",
+        "monotonic_ns": 537499431794000,
+        "end_monotonic_ns": 537499523137100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:46.962327+00:00",
+        "monotonic_ns": 537499526209500,
+        "end_monotonic_ns": 537499617192300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:47.056546+00:00",
+        "monotonic_ns": 537499620426200,
+        "end_monotonic_ns": 537499710794000,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:11:45.304119+00:00",
+        "monotonic_ns": 537497868002000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:45.318577+00:00",
+        "monotonic_ns": 537497882462200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:11:45.358815+00:00",
+        "monotonic_ns": 537497922705800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 3087.0,
+      "fraction": 0.7538461538461538,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3264.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.4718382664014,
+      1102.4495414222567
+    ],
+    "timestamp_utc": "2026-12-01T12:12:07.513408+00:00",
+    "monotonic_ns": 537520077295800
+  },
+  {
+    "file": "sample_0066.npz",
+    "label": "aE1_amp0.090_b02_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:12:11.255549+00:00",
+        "monotonic_ns": 537523819410500,
+        "end_monotonic_ns": 537523837491500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:11.276752+00:00",
+        "monotonic_ns": 537523840617100,
+        "end_monotonic_ns": 537523906301100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:11.348905+00:00",
+        "monotonic_ns": 537523912763200,
+        "end_monotonic_ns": 537524002437500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:11.442713+00:00",
+        "monotonic_ns": 537524006577200,
+        "end_monotonic_ns": 537524092963000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:11.532218+00:00",
+        "monotonic_ns": 537524096075800,
+        "end_monotonic_ns": 537524186619600,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:12:09.154845+00:00",
+        "monotonic_ns": 537521718719400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:09.177282+00:00",
+        "monotonic_ns": 537521741150800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:09.198621+00:00",
+        "monotonic_ns": 537521762497100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 3175.0,
+      "fraction": 0.7753357753357754,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3185.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.307975173209,
+      1102.4935452215059
+    ],
+    "timestamp_utc": "2026-12-01T12:12:35.632765+00:00",
+    "monotonic_ns": 537548196603300
+  },
+  {
+    "file": "sample_0067.npz",
+    "label": "aE1_amp0.090_b02_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:12:39.171777+00:00",
+        "monotonic_ns": 537551735612500,
+        "end_monotonic_ns": 537551754910800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:39.195697+00:00",
+        "monotonic_ns": 537551759530900,
+        "end_monotonic_ns": 537551774957200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:39.214126+00:00",
+        "monotonic_ns": 537551777962700,
+        "end_monotonic_ns": 537551858480500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:39.298134+00:00",
+        "monotonic_ns": 537551861982100,
+        "end_monotonic_ns": 537551951730500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:39.391514+00:00",
+        "monotonic_ns": 537551955346300,
+        "end_monotonic_ns": 537552046077200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:12:37.232190+00:00",
+        "monotonic_ns": 537549796024000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:37.251846+00:00",
+        "monotonic_ns": 537549815699500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:37.321820+00:00",
+        "monotonic_ns": 537549885679200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2755.0,
+      "fraction": 0.6727716727716728,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3068.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.3795433383143,
+      1103.2812799450544
+    ],
+    "timestamp_utc": "2026-12-01T12:12:55.246519+00:00",
+    "monotonic_ns": 537567810344300
+  },
+  {
+    "file": "sample_0068.npz",
+    "label": "reference_mid04",
+    "split": "calibration",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:12:58.818927+00:00",
+        "monotonic_ns": 537571382737900,
+        "end_monotonic_ns": 537571395135200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:58.834028+00:00",
+        "monotonic_ns": 537571397837000,
+        "end_monotonic_ns": 537571432032600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:58.870770+00:00",
+        "monotonic_ns": 537571434577800,
+        "end_monotonic_ns": 537571526510400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:58.966174+00:00",
+        "monotonic_ns": 537571529983100,
+        "end_monotonic_ns": 537571621589100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:59.061441+00:00",
+        "monotonic_ns": 537571625253600,
+        "end_monotonic_ns": 537571716263400,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:12:57.319960+00:00",
+        "monotonic_ns": 537569883772900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:57.335282+00:00",
+        "monotonic_ns": 537569899101000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:12:57.363484+00:00",
+        "monotonic_ns": 537569927299800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 3092.0,
+      "fraction": 0.755067155067155,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3108.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.376149911748,
+      1103.3681890875073
+    ],
+    "timestamp_utc": "2026-12-01T12:13:14.468295+00:00",
+    "monotonic_ns": 537587032089800
+  },
+  {
+    "file": "sample_0069.npz",
+    "label": "aE1_amp0.060_b02_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:13:17.843978+00:00",
+        "monotonic_ns": 537590407810900,
+        "end_monotonic_ns": 537590431213000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:17.870606+00:00",
+        "monotonic_ns": 537590434416800,
+        "end_monotonic_ns": 537590457100900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:17.897486+00:00",
+        "monotonic_ns": 537590461357800,
+        "end_monotonic_ns": 537590548450500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:17.988950+00:00",
+        "monotonic_ns": 537590552768100,
+        "end_monotonic_ns": 537590642802500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:18.082596+00:00",
+        "monotonic_ns": 537590646408000,
+        "end_monotonic_ns": 537590737117700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:13:16.322720+00:00",
+        "monotonic_ns": 537588886511100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:16.335989+00:00",
+        "monotonic_ns": 537588899781300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:16.373908+00:00",
+        "monotonic_ns": 537588937709400,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 3046.0,
+      "fraction": 0.7438339438339439,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3047.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.150289382953,
+      1103.6588377553805
+    ],
+    "timestamp_utc": "2026-12-01T12:13:43.981482+00:00",
+    "monotonic_ns": 537616545262700
+  },
+  {
+    "file": "sample_0070.npz",
+    "label": "aE1_amp0.060_b02_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:13:48.119280+00:00",
+        "monotonic_ns": 537620683056200,
+        "end_monotonic_ns": 537620703687600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:48.143279+00:00",
+        "monotonic_ns": 537620707072200,
+        "end_monotonic_ns": 537620757465400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:48.197006+00:00",
+        "monotonic_ns": 537620760775000,
+        "end_monotonic_ns": 537620851646900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:48.291975+00:00",
+        "monotonic_ns": 537620855750400,
+        "end_monotonic_ns": 537620944674400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:48.386974+00:00",
+        "monotonic_ns": 537620950739500,
+        "end_monotonic_ns": 537621039324500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:13:45.734132+00:00",
+        "monotonic_ns": 537618297896700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:45.758884+00:00",
+        "monotonic_ns": 537618322675600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:13:45.837580+00:00",
+        "monotonic_ns": 537618401350200,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2966.0,
+      "fraction": 0.7242979242979243,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3401.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.5182370105008,
+      1102.5610291673756
+    ],
+    "timestamp_utc": "2026-12-01T12:14:13.221336+00:00",
+    "monotonic_ns": 537645785079300
+  },
+  {
+    "file": "sample_0071.npz",
+    "label": "aE1_amp0.060_b02_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:14:16.991301+00:00",
+        "monotonic_ns": 537649555045800,
+        "end_monotonic_ns": 537649576052200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:17.016373+00:00",
+        "monotonic_ns": 537649580121300,
+        "end_monotonic_ns": 537649650609700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:17.090076+00:00",
+        "monotonic_ns": 537649653814200,
+        "end_monotonic_ns": 537649745494200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:17.185387+00:00",
+        "monotonic_ns": 537649749130400,
+        "end_monotonic_ns": 537649839037500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:17.279197+00:00",
+        "monotonic_ns": 537649842942300,
+        "end_monotonic_ns": 537649934036800,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:14:14.922535+00:00",
+        "monotonic_ns": 537647486273300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:14.939724+00:00",
+        "monotonic_ns": 537647503464000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:15.017213+00:00",
+        "monotonic_ns": 537647580952500,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2845.0,
+      "fraction": 0.6947496947496947,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3265.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.2294037457561,
+      1102.3256167526104
+    ],
+    "timestamp_utc": "2026-12-01T12:14:34.705718+00:00",
+    "monotonic_ns": 537667269438900
+  },
+  {
+    "file": "sample_0072.npz",
+    "label": "aE1_amp0.060_b02_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:14:37.875435+00:00",
+        "monotonic_ns": 537670439147300,
+        "end_monotonic_ns": 537670452398700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:37.891338+00:00",
+        "monotonic_ns": 537670455051000,
+        "end_monotonic_ns": 537670542905800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:37.981899+00:00",
+        "monotonic_ns": 537670545609800,
+        "end_monotonic_ns": 537670637036100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:38.076209+00:00",
+        "monotonic_ns": 537670639917700,
+        "end_monotonic_ns": 537670731356200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:38.171368+00:00",
+        "monotonic_ns": 537670735081000,
+        "end_monotonic_ns": 537670826042700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:14:36.344026+00:00",
+        "monotonic_ns": 537668907739400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:36.357544+00:00",
+        "monotonic_ns": 537668921262500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:36.378832+00:00",
+        "monotonic_ns": 537668942546900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2997.0,
+      "fraction": 0.7318681318681318,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3078.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.115214315625,
+      1103.7346321858731
+    ],
+    "timestamp_utc": "2026-12-01T12:14:54.818498+00:00",
+    "monotonic_ns": 537687382199000
+  },
+  {
+    "file": "sample_0073.npz",
+    "label": "aE3_amp0.030_b02_p0_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:14:58.341074+00:00",
+        "monotonic_ns": 537690904772000,
+        "end_monotonic_ns": 537690919223200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:58.359180+00:00",
+        "monotonic_ns": 537690922875900,
+        "end_monotonic_ns": 537690968958600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:58.408793+00:00",
+        "monotonic_ns": 537690972487800,
+        "end_monotonic_ns": 537691062724100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:58.502660+00:00",
+        "monotonic_ns": 537691066354000,
+        "end_monotonic_ns": 537691156888100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:58.595913+00:00",
+        "monotonic_ns": 537691159607100,
+        "end_monotonic_ns": 537691251378100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:14:56.524405+00:00",
+        "monotonic_ns": 537689088106600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:56.545980+00:00",
+        "monotonic_ns": 537689109693900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:14:56.618020+00:00",
+        "monotonic_ns": 537689181723900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 3131.0,
+      "fraction": 0.7645909645909645,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3163.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.8985214404388,
+      1102.8570563353007
+    ],
+    "timestamp_utc": "2026-12-01T12:15:20.442440+00:00",
+    "monotonic_ns": 537713006135500
+  },
+  {
+    "file": "sample_0074.npz",
+    "label": "aE3_amp0.030_b02_p1_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:15:25.333655+00:00",
+        "monotonic_ns": 537717897339600,
+        "end_monotonic_ns": 537717928560700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:25.369389+00:00",
+        "monotonic_ns": 537717933063900,
+        "end_monotonic_ns": 537717988147100,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:25.428208+00:00",
+        "monotonic_ns": 537717991891600,
+        "end_monotonic_ns": 537718085930600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:25.525899+00:00",
+        "monotonic_ns": 537718089571200,
+        "end_monotonic_ns": 537718170812500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:25.609811+00:00",
+        "monotonic_ns": 537718173473000,
+        "end_monotonic_ns": 537718275732900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:15:22.385309+00:00",
+        "monotonic_ns": 537714948985300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:22.409505+00:00",
+        "monotonic_ns": 537714973183500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:22.435859+00:00",
+        "monotonic_ns": 537714999537100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 2868.0,
+      "fraction": 0.7003663003663003,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3230.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.8547142532113,
+      1103.3091964341118
+    ],
+    "timestamp_utc": "2026-12-01T12:15:51.040226+00:00",
+    "monotonic_ns": 537743603866100
+  },
+  {
+    "file": "sample_0075.npz",
+    "label": "aE3_amp0.030_b02_p2_-",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:15:54.054121+00:00",
+        "monotonic_ns": 537746617755600,
+        "end_monotonic_ns": 537746629230400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:54.068354+00:00",
+        "monotonic_ns": 537746631987500,
+        "end_monotonic_ns": 537746686437600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:54.125688+00:00",
+        "monotonic_ns": 537746689322700,
+        "end_monotonic_ns": 537746780273200,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:54.219517+00:00",
+        "monotonic_ns": 537746783148400,
+        "end_monotonic_ns": 537746874300900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:54.313749+00:00",
+        "monotonic_ns": 537746877383200,
+        "end_monotonic_ns": 537746968379100,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:15:52.650546+00:00",
+        "monotonic_ns": 537745214181600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:52.663188+00:00",
+        "monotonic_ns": 537745226825900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:15:52.710213+00:00",
+        "monotonic_ns": 537745273850700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 3150.0,
+      "fraction": 0.7692307692307693,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3275.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.88053096805,
+      1103.3700596882281
+    ],
+    "timestamp_utc": "2026-12-01T12:16:11.364033+00:00",
+    "monotonic_ns": 537763927670300
+  },
+  {
+    "file": "sample_0076.npz",
+    "label": "aE3_amp0.030_b02_p3_+",
+    "split": "test",
+    "exposure_ms": 0.141,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:16:15.333649+00:00",
+        "monotonic_ns": 537767897313600,
+        "end_monotonic_ns": 537767913144900,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:15.352824+00:00",
+        "monotonic_ns": 537767916445100,
+        "end_monotonic_ns": 537767961886500,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:15.402204+00:00",
+        "monotonic_ns": 537767965835700,
+        "end_monotonic_ns": 537768055486400,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:15.495797+00:00",
+        "monotonic_ns": 537768059419700,
+        "end_monotonic_ns": 537768149494600,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:15.589831+00:00",
+        "monotonic_ns": 537768153448800,
+        "end_monotonic_ns": 537768243938700,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:16:13.429103+00:00",
+        "monotonic_ns": 537765992723000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:13.448157+00:00",
+        "monotonic_ns": 537766011781700,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:13.515524+00:00",
+        "monotonic_ns": 537766079167900,
+        "exposure_ms": 0.141
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.141,
+      "peak": 3073.0,
+      "fraction": 0.7504273504273504,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 3494.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1228.0253557055116,
+      1102.9485978855482
+    ],
+    "timestamp_utc": "2026-12-01T12:16:41.630661+00:00",
+    "monotonic_ns": 537794194274600
+  },
+  {
+    "file": "sample_0077.npz",
+    "label": "aE1_amp0.030_b01_p0_+",
+    "split": "test",
+    "exposure_ms": 0.074,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:16:47.789117+00:00",
+        "monotonic_ns": 537800352702300,
+        "end_monotonic_ns": 537800366491900,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:47.806457+00:00",
+        "monotonic_ns": 537800370041200,
+        "end_monotonic_ns": 537800432822000,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:47.872757+00:00",
+        "monotonic_ns": 537800436340900,
+        "end_monotonic_ns": 537800527738100,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:47.968289+00:00",
+        "monotonic_ns": 537800531872600,
+        "end_monotonic_ns": 537800620769800,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:48.060515+00:00",
+        "monotonic_ns": 537800624098900,
+        "end_monotonic_ns": 537800714131200,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:16:43.623323+00:00",
+        "monotonic_ns": 537796186921300,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:43.648617+00:00",
+        "monotonic_ns": 537796212220800,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:43.729979+00:00",
+        "monotonic_ns": 537796293578000,
+        "exposure_ms": 0.141
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:45.884835+00:00",
+        "monotonic_ns": 537798448425300,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:45.987402+00:00",
+        "monotonic_ns": 537798550992000,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:16:46.081897+00:00",
+        "monotonic_ns": 537798645493100,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.07498636363636363,
+      "peak": 1712.0,
+      "fraction": 0.4180708180708181,
+      "status": "ok",
+      "reads": 6
+    },
+    "peak": 1926.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.2057502275409,
+      1103.7298890958866
+    ],
+    "timestamp_utc": "2026-12-01T12:17:15.698488+00:00",
+    "monotonic_ns": 537828262056200
+  },
+  {
+    "file": "sample_0078.npz",
+    "label": "aE1_amp0.030_b01_p1_-",
+    "split": "test",
+    "exposure_ms": 0.074,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:17:19.800506+00:00",
+        "monotonic_ns": 537832364103300,
+        "end_monotonic_ns": 537832386710300,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:19.827497+00:00",
+        "monotonic_ns": 537832391067400,
+        "end_monotonic_ns": 537832440505500,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:19.880666+00:00",
+        "monotonic_ns": 537832444250000,
+        "end_monotonic_ns": 537832532014600,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:19.973240+00:00",
+        "monotonic_ns": 537832536797600,
+        "end_monotonic_ns": 537832625784500,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:20.065590+00:00",
+        "monotonic_ns": 537832629152300,
+        "end_monotonic_ns": 537832722932300,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:17:17.496732+00:00",
+        "monotonic_ns": 537830060303800,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:17.514905+00:00",
+        "monotonic_ns": 537830078594400,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:17.535869+00:00",
+        "monotonic_ns": 537830099427700,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.074,
+      "peak": 1848.0,
+      "fraction": 0.4512820512820513,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1874.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.4993016514813,
+      1102.430122194883
+    ],
+    "timestamp_utc": "2026-12-01T12:17:45.967061+00:00",
+    "monotonic_ns": 537858530618400
+  },
+  {
+    "file": "sample_0079.npz",
+    "label": "aE1_amp0.030_b01_p2_-",
+    "split": "test",
+    "exposure_ms": 0.074,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:17:50.843075+00:00",
+        "monotonic_ns": 537863406614700,
+        "end_monotonic_ns": 537863430521300,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:50.871080+00:00",
+        "monotonic_ns": 537863434618800,
+        "end_monotonic_ns": 537863500312500,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:50.940298+00:00",
+        "monotonic_ns": 537863503825500,
+        "end_monotonic_ns": 537863592782600,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:51.032549+00:00",
+        "monotonic_ns": 537863596083000,
+        "end_monotonic_ns": 537863688090800,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:51.128253+00:00",
+        "monotonic_ns": 537863691776700,
+        "end_monotonic_ns": 537863784567300,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:17:47.894186+00:00",
+        "monotonic_ns": 537860457743700,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:47.937176+00:00",
+        "monotonic_ns": 537860500721200,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:17:48.026168+00:00",
+        "monotonic_ns": 537860589726300,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.074,
+      "peak": 1624.0,
+      "fraction": 0.39658119658119656,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1988.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.4074860590151,
+      1102.1528461984233
+    ],
+    "timestamp_utc": "2026-12-01T12:18:16.599499+00:00",
+    "monotonic_ns": 537889163018200
+  },
+  {
+    "file": "sample_0080.npz",
+    "label": "aE1_amp0.030_b01_p3_+",
+    "split": "test",
+    "exposure_ms": 0.074,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:18:21.999155+00:00",
+        "monotonic_ns": 537894562672700,
+        "end_monotonic_ns": 537894586653100,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:22.027405+00:00",
+        "monotonic_ns": 537894590910600,
+        "end_monotonic_ns": 537894653543900,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:22.094078+00:00",
+        "monotonic_ns": 537894657574700,
+        "end_monotonic_ns": 537894747872700,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:22.187780+00:00",
+        "monotonic_ns": 537894751311800,
+        "end_monotonic_ns": 537894849322400,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:22.292094+00:00",
+        "monotonic_ns": 537894855609000,
+        "end_monotonic_ns": 537894949905600,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:18:18.721443+00:00",
+        "monotonic_ns": 537891284957700,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:18.756903+00:00",
+        "monotonic_ns": 537891320423200,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:18.800974+00:00",
+        "monotonic_ns": 537891364495800,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.074,
+      "peak": 1483.0,
+      "fraction": 0.36214896214896214,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1807.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.0769535877212,
+      1103.781857790681
+    ],
+    "timestamp_utc": "2026-12-01T12:18:46.937868+00:00",
+    "monotonic_ns": 537919501339500
+  },
+  {
+    "file": "sample_0081.npz",
+    "label": "aE3_amp0.060_b02_p0_+",
+    "split": "test",
+    "exposure_ms": 0.074,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:18:51.168563+00:00",
+        "monotonic_ns": 537923732029600,
+        "end_monotonic_ns": 537923748918900,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:51.188879+00:00",
+        "monotonic_ns": 537923752341900,
+        "end_monotonic_ns": 537923831241500,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:51.270727+00:00",
+        "monotonic_ns": 537923834211100,
+        "end_monotonic_ns": 537923925194600,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:51.365865+00:00",
+        "monotonic_ns": 537923929337700,
+        "end_monotonic_ns": 537924016930400,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:51.456491+00:00",
+        "monotonic_ns": 537924019951600,
+        "end_monotonic_ns": 537924111541600,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:18:48.627686+00:00",
+        "monotonic_ns": 537921191163200,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:48.647503+00:00",
+        "monotonic_ns": 537921210970100,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:18:48.723065+00:00",
+        "monotonic_ns": 537921286535100,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.074,
+      "peak": 2026.0,
+      "fraction": 0.49474969474969477,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 2027.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.7689822822902,
+      1102.9197665476756
+    ],
+    "timestamp_utc": "2026-12-01T12:19:20.355763+00:00",
+    "monotonic_ns": 537952919217800
+  },
+  {
+    "file": "sample_0082.npz",
+    "label": "aE3_amp0.060_b02_p1_-",
+    "split": "test",
+    "exposure_ms": 0.074,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:19:25.051264+00:00",
+        "monotonic_ns": 537957614733200,
+        "end_monotonic_ns": 537957642887800,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:19:25.082518+00:00",
+        "monotonic_ns": 537957645968900,
+        "end_monotonic_ns": 537957714590900,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:19:25.154347+00:00",
+        "monotonic_ns": 537957717795200,
+        "end_monotonic_ns": 537957812645000,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:19:25.252589+00:00",
+        "monotonic_ns": 537957816014300,
+        "end_monotonic_ns": 537957903786400,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:19:25.344613+00:00",
+        "monotonic_ns": 537957908055800,
+        "end_monotonic_ns": 537958002103700,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:19:22.263400+00:00",
+        "monotonic_ns": 537954826835900,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:19:22.287838+00:00",
+        "monotonic_ns": 537954851277500,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:19:22.326735+00:00",
+        "monotonic_ns": 537954890195900,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.074,
+      "peak": 1656.0,
+      "fraction": 0.4043956043956044,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1960.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.26118592058,
+      1103.2101783322419
+    ],
+    "timestamp_utc": "2026-12-01T12:19:56.186664+00:00",
+    "monotonic_ns": 537988750081000
+  },
+  {
+    "file": "sample_0083.npz",
+    "label": "aE3_amp0.060_b02_p2_-",
+    "split": "test",
+    "exposure_ms": 0.074,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:20:00.517143+00:00",
+        "monotonic_ns": 537993080540300,
+        "end_monotonic_ns": 537993105328800,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:00.545292+00:00",
+        "monotonic_ns": 537993108687700,
+        "end_monotonic_ns": 537993130072700,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:00.569891+00:00",
+        "monotonic_ns": 537993133287400,
+        "end_monotonic_ns": 537993198282400,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:00.638304+00:00",
+        "monotonic_ns": 537993201697000,
+        "end_monotonic_ns": 537993293132200,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:00.733184+00:00",
+        "monotonic_ns": 537993296581900,
+        "end_monotonic_ns": 537993387626800,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:19:57.667214+00:00",
+        "monotonic_ns": 537990230612400,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:19:57.698090+00:00",
+        "monotonic_ns": 537990261507600,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:19:57.723797+00:00",
+        "monotonic_ns": 537990287195100,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.074,
+      "peak": 1622.0,
+      "fraction": 0.3960927960927961,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1986.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.1687694652892,
+      1102.629868318899
+    ],
+    "timestamp_utc": "2026-12-01T12:20:31.606465+00:00",
+    "monotonic_ns": 538024169831900
+  },
+  {
+    "file": "sample_0084.npz",
+    "label": "aE3_amp0.060_b02_p3_+",
+    "split": "test",
+    "exposure_ms": 0.074,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:20:36.475500+00:00",
+        "monotonic_ns": 538029038872900,
+        "end_monotonic_ns": 538029064782800,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:36.505456+00:00",
+        "monotonic_ns": 538029068823300,
+        "end_monotonic_ns": 538029154109500,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:36.594490+00:00",
+        "monotonic_ns": 538029157851100,
+        "end_monotonic_ns": 538029248077700,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:36.688673+00:00",
+        "monotonic_ns": 538029252033400,
+        "end_monotonic_ns": 538029349003100,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:36.789135+00:00",
+        "monotonic_ns": 538029352491200,
+        "end_monotonic_ns": 538029437342600,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:20:33.737293+00:00",
+        "monotonic_ns": 538026300654500,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:33.766132+00:00",
+        "monotonic_ns": 538026329497400,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:20:33.790355+00:00",
+        "monotonic_ns": 538026353724800,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.074,
+      "peak": 1501.0,
+      "fraction": 0.3665445665445665,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1592.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.827603285603,
+      1102.611892197421
+    ],
+    "timestamp_utc": "2026-12-01T12:21:06.790330+00:00",
+    "monotonic_ns": 538059353675100
+  },
+  {
+    "file": "sample_0085.npz",
+    "label": "reference_end",
+    "split": "calibration",
+    "exposure_ms": 0.074,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-01T12:21:11.475902+00:00",
+        "monotonic_ns": 538064039232400,
+        "end_monotonic_ns": 538064059568600,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:21:11.501107+00:00",
+        "monotonic_ns": 538064064433300,
+        "end_monotonic_ns": 538064083880700,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:21:11.523874+00:00",
+        "monotonic_ns": 538064087197900,
+        "end_monotonic_ns": 538064166079500,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:21:11.606695+00:00",
+        "monotonic_ns": 538064170015400,
+        "end_monotonic_ns": 538064258114100,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:21:11.698315+00:00",
+        "monotonic_ns": 538064261637000,
+        "end_monotonic_ns": 538064352899000,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_probe_clocks": [
+      {
+        "timestamp_utc": "2026-12-01T12:21:08.476174+00:00",
+        "monotonic_ns": 538061039498600,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:21:08.497272+00:00",
+        "monotonic_ns": 538061060596200,
+        "exposure_ms": 0.074
+      },
+      {
+        "timestamp_utc": "2026-12-01T12:21:08.587275+00:00",
+        "monotonic_ns": 538061150620600,
+        "exposure_ms": 0.074
+      }
+    ],
+    "exposure_setting": {
+      "exposure_ms": 0.074,
+      "peak": 1744.0,
+      "fraction": 0.42588522588522587,
+      "status": "ok",
+      "reads": 3
+    },
+    "peak": 1714.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.4314883569261,
+      1103.3475097140206
+    ],
+    "timestamp_utc": "2026-12-01T12:21:44.077644+00:00",
+    "monotonic_ns": 538096640963900
+  }
+]

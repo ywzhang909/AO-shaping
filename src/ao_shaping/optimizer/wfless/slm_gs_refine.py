@@ -452,8 +452,9 @@ class SlmGsRefineConfig:
     """Characteristic target size in **camera** pixels. 0 = derive from the pupil
     image.
 
-    Its per-shape meaning is the one the CLI documents: square edge / circle and
-    pentagon diameter / rectangle SHORT side / annular OUTER diameter / grid and
+    Its per-shape meaning is the one the CLI documents: square edge / circle,
+    pentagon and airy diameter (for ``airy``: the **first-zero** diameter, i.e.
+    ``2 * r0``) / rectangle SHORT side / annular OUTER diameter / grid and
     cross bounding size / gaussian characteristic size (``sigma = ratio*side``).
     """
 
@@ -1003,8 +1004,11 @@ def _rasterise_target(
         return create_target_shape(
             shape, (height, width), side=geom.side, center=(cx, cy)
         )
-    if shape in {"circle", "spot", "pentagon"}:
-        # Both are sized by a radius = side/2 -> radius_ratio = side / min(h, w).
+    if shape in {"circle", "spot", "pentagon", "airy"}:
+        # All are sized by a radius = side/2 -> radius_ratio = side / min(h, w).
+        # For ``airy`` that radius is the first-zero radius r0, and its
+        # documented ``side`` is the first-zero diameter (2 * r0) -- the same
+        # conversion as a circle's diameter.
         return create_target_shape(
             shape,
             (height, width),
@@ -1064,7 +1068,8 @@ def _target_mask(
       "``|x-cx| <= half`` 含端点" 差一个像素; 方斑必须逐位不变, 所以这里显式
       委托, 由测试锁定两者相同。
     * 其余形状由 :func:`_rasterise_target` 出图案后取阈值。``gaussian`` 取 1/e²
-      等强线 (``r <= 2 sigma``, 严格大于判据), 其余取 ``> 0``。
+      等强线 (``r <= 2 sigma``, 严格大于判据), ``airy`` 取主瓣 (``r <= r0 =
+      side/2``), 其余取 ``> 0``。
 
     形状掩膜的意义: 对方斑以外的形状, **方框切片会把框内的空白像素算进 CV 与
     PIB 的分母** —— cross / grid / annular 的框内大部分是空的, 于是 CV 被空白
@@ -1074,6 +1079,14 @@ def _target_mask(
     shape = config.target_shape
     if shape == "square":
         mask = square_mask(frame.shape, cy, cx, side)
+    elif shape == "airy":
+        # An Airy pattern never reaches zero on the pixel grid, so ``> 0`` would
+        # make the whole frame the target (the same trap as gaussian). Its
+        # support is the main lobe, r <= r0, where r0 = side/2 by the documented
+        # ``side`` == first-zero diameter.
+        grid_y, grid_x = np.mgrid[0 : frame.shape[0], 0 : frame.shape[1]]
+        r0 = 0.5 * float(geom.side)
+        mask = np.hypot(grid_y - float(cy), grid_x - float(cx)) <= r0
     else:
         pattern = _rasterise_target(shape, frame.shape, cy, cx, geom)
         level = _GAUSSIAN_SUPPORT_LEVEL if shape == "gaussian" else 0.0

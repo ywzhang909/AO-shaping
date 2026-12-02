@@ -34,17 +34,21 @@ __all__ = [
 ]
 
 
-#: 本页选项集（迁移学习历来跑的四种）→ 中文名，仅用于显示；校验走
+#: 本页选项集 → 中文名，仅用于显示；校验走
 #: :data:`ao_shaping.utils.image.target.TRANSFER_SHAPE_CHOICES`，名字的唯一来源是
 #: :data:`ao_shaping.utils.image.target.shapes.TARGET_SHAPE_LABELS`。
 #: 原先 ``star`` 的文案写着「尚无实验结果」——那条已过期：2026-10-28 的 multishape
 #: campaign 里 star 四段全部跑完
 #: （``report/shape_trials/multishape_scale/multishape_scale_live_20261028.md`` §3.2）。
+#: ``circle`` / ``airy`` 补在末尾：两处手抄表此前都漏了 ``circle``，而 airy 是
+#: 2026-12-01 新增的衍射极限形状；键集必须与 ``TRANSFER_SHAPE_CHOICES`` 一致。
 TRANSFER_SHAPE_LABELS: dict[str, str] = {
     "square": "正方形",
     "rectangle": "长方形",
     "triangle": "三角形",
     "star": "五角星",
+    "circle": "圆形",
+    "airy": "艾里斑（衍射极限）",
 }
 
 #: 迁移来源下拉的第一项：本轮不接历史产物（等价 CLI 不给 ``--checkpoint`` /

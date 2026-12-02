@@ -5,7 +5,6 @@ description: "Optical-path probing and device calibration for AO-shaping hardwar
 ---
 
 # AO 光路探测与设备标定
-
 > 安装副本：源文件在 `libs/skills/ao-optical-path-calibration/SKILL.md`，改内容先改源再同步到这里。
 
 **目的**：每次实验前后，用同一套检查项确认"设备在线 / 光路有效 / 曝光不超量程 / SLM 真在调制"，并把光路与设备状态写成标准记录。这样跨实验比较算法效果时，能排除光路或设备变动的干扰。
@@ -21,19 +20,7 @@ description: "Optical-path probing and device calibration for AO-shaping hardwar
 - 占用 SLM / 相机 / 激光前后，都要在回复中报告：占用了什么、做了什么、何时释放、是否正常关闭（`docs/dev/hardware_discipline.md`）。
 - 设备被占用时，不要并行启动第二个占用同一设备的进程；带 `--wait-until-idle` 的脚本可以用。
 - **DVI 模式打开 SLM 会挂起**，挂起后内存模式打开也可能挂。恢复方式是**给 SLM 控制器断电重启**，软件无法恢复（`report/fouriergsnet_pipeline/TODO.md:35, :71, :142`）。
-- 背对背 open/close SLM 会触发驱动板假死（memory 中已记录）：从上次 `close()` 或异常退出/被 kill 的时刻算起，下一次 `open()` 前至少间隔 **200 s**。启动前按**实际剩余冷却**等待，不要无条件写死 `Start-Sleep 210`；只有无法确认上次退出时刻时才用 210 s（200 s + 10 s 余量）兜底。`Start-Sleep` 只是启动前等待，不占设备，也不是采集耗时：
-
-  ```powershell
-  # 从日志“成功关闭SLM #1”或进程退出时刻取本机时间；异常退出后重新计时
-  $lastSlmExit = [datetime]"2026-11-24 21:20:44"
-  $remaining = [Math]::Max(0, [int](210 - ([datetime]::Now - $lastSlmExit).TotalSeconds))
-  if ($remaining -gt 0) {
-      Write-Host "SLM 冷却剩余 $remaining s"
-      Start-Sleep -Seconds $remaining
-  }
-  ```
-
-  只有 `$remaining -eq 0` 且设备锁空闲、无硬件进程时才启动下一段；中途 kill/断电会产生新的异常退出，后续从该时刻重新计时。
+- 背对背 open/close SLM 会触发驱动板假死（memory 中已记录），两次开关之间要间隔一个 settle 时长。
 - **CCD 不做物理开窗**：实验期间保持全幅采集，需要缩小分析范围时只在后处理做算法裁切。物理开窗一旦设错，原始数据就丢了全幅上下文，无法从记录里复盘当时到底裁掉了什么（memory 中已记录此类教训）。
 - **未加倾斜 / 离焦相位时轻微过曝采集**：SLM 只做整形相位、不叠加倾斜或离焦相位时，0 级光斑未被分离，强度远强于被整形的图案，CCD 上可能完全看不清整形图样。此时应**轻微过曝采集**，让整形图案的弱峰可见；这是采集策略上的例外，与 Step 4「正常采集不超量程」的判据区分开，记录中要注明本次采用了过曝采集。
 
@@ -224,6 +211,14 @@ description: "Optical-path probing and device calibration for AO-shaping hardwar
 **全幅采集与裁切**：采集期间不做物理开窗，相机以全幅读出，原始数据保持完整上下文。需要缩小分析范围时，只在后处理阶段做算法裁切，并把裁切后的 ROI 与坐标记入 `operator_note`（或单独的后处理记录）。这样原始数据始终可复盘——物理开窗一旦设错，全幅上下文就永久丢失，无法从记录还原当时裁掉了什么。
 
 **比较规则**：两次实验若 `optical_path.config_id`、`fresnel_compensation_m_inv`、`two_pi_grayscale`、`exposure_used_ms` 或 `geometry_calib_mtime` 不同，结论比较前先说明差异，不能直接把算法效果归因于算法本身。
+
+**报告页面（给人看的那一层）**：探针落盘 `optical_path_probe.json` + `optical_path_record.json` 之后，人写的探测报告（或探针摘要 markdown）应渲染成页面再交接：
+
+```powershell
+python scripts/report/render_report_artifact.py report/<topic>/<report>.md
+```
+
+再把打印出的绝对路径交给 `publish_artifact({"file_path": ...})`，得到本机私密地址；报告改了就重渲染、用同一 id 重发，版本自动保留，地址不变。这样做的好处是设备身份、`saturation_threshold_counts`、过曝采集说明与冲突清单能一起递出去，不必让对方先找 JSON。边界：页面只呈现报告，**跨实验比较仍以 `optical_path_record.json` 为准**；两者不一致时先改报告再重发。用法见 `docs/dev/report_artifact.md`。
 
 ---
 

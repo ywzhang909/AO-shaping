@@ -734,8 +734,52 @@ def _audit_metrics(out: Path) -> tuple[list[dict[str, Any]], list[str]]:
     return metrics, []
 
 
+def _zero_order_removal_metrics(
+    rows: Sequence[Mapping[str, Any]],
+) -> tuple[dict[str, Any], list[str]]:
+    """零级搬光占比 ``R/F0=(F0−G0)/F0``（近似暗帧 + 曝光归一化），逐形状汇总。
+
+    口径由 ``tools/slm/transfer/zero_order.py`` 落进 ``summary/results.json``；
+    这里只读结论，缺输入或门禁不过一律显示不可计算，绝不套用历史批次的值。
+    """
+    label = "搬走 0 级占比 R/F0=(F0−G0)/F0"
+    values: list[float] = []
+    lines: list[str] = []
+    for item in rows:
+        entry = item.get("zero_order_removal")
+        if not isinstance(entry, Mapping):
+            continue
+        shape = _shape_name(item.get("shape"))
+        ratio = _finite(entry.get("r_over_f0"))
+        if entry.get("available") and ratio is not None:
+            values.append(ratio)
+            lines.append(
+                f"{shape}：搬走 0 级占比 {ratio * 100:.1f}%"
+                f"（F0={_figure(entry.get('flat_zero_counts_per_ms'), 0)}、"
+                f"G0={_figure(entry.get('shaped_zero_counts_per_ms'), 0)} counts/ms，"
+                f"零级窗 r={_figure(entry.get('radius_px'), 0)}px，"
+                f"暗帧 {_figure(entry.get('flat_dark_exposure_ms'), 3)}/ "
+                f"{_figure(entry.get('shaped_dark_exposure_ms'), 3)} ms 近似·曝光归一化）"
+            )
+        else:
+            lines.append(f"{shape}：搬走 0 级占比不可计算（{entry.get('reason') or '缺输入'}）")
+    if not values:
+        return _metric("zero_order_removal", label, None, MISSING), lines
+    low, high = min(values), max(values)
+    body = f"{low * 100:.1f}%" if low == high else f"{low * 100:.1f}–{high * 100:.1f}%"
+    return (
+        _metric(
+            "zero_order_removal",
+            label,
+            low if low == high else [low, high],
+            f"{body}（近似暗帧·曝光归一化）",
+        ),
+        lines,
+    )
+
+
 def _summary_metrics(out: Path) -> tuple[list[dict[str, Any]], list[str]]:
-    """``summary/results.json`` —— 逐形状 seed/final 的实测 CV 与模型相关系数。"""
+    """``summary/results.json`` —— 逐形状 seed/final 的实测 CV、模型相关系数与零级搬光占比。"""
     root = out / "summary"
     data = _read_json(root / "results.json")
     if not isinstance(data, Mapping):
@@ -747,6 +791,8 @@ def _summary_metrics(out: Path) -> tuple[list[dict[str, Any]], list[str]]:
         _int("accepted", "接受", acceptance.get("accepted_blocks")
              if isinstance(acceptance, Mapping) else None, suffix=" 块"),
     ]
+    zero_order, zero_lines = _zero_order_removal_metrics(_rows(data.get("shapes")))
+    metrics.append(zero_order)
     details = []
     for item in _rows(data.get("shapes")):
         seed = (item.get("seed") or {})
@@ -758,6 +804,7 @@ def _summary_metrics(out: Path) -> tuple[list[dict[str, Any]], list[str]]:
             f"{_shape_name(item.get('shape'))}：CV {_figure(seed_cv, 3)} → "
             f"{_figure(final_cv, 3)} · 模型相关系数 {_figure(correlation, 3)}"
         )
+    details.extend(zero_lines)
     figure = root / "ccd_model_comparison.png"
     if figure.is_file():
         details.append(f"图 {_relative(figure, out)}")

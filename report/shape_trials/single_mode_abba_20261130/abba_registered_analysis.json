@@ -1,0 +1,936 @@
+{
+  "schema": "single_mode_abba_registered_analysis/1",
+  "source_dir": "data\\debug\\slm_transfer\\b1_single_mode_20261130",
+  "fit_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\slm_transfer\\defocus_forward_20261107_focus_r2_fit\\forward_fit.json",
+  "crop": 128,
+  "summary": {
+    "n_entries": 42,
+    "measured_box_origin_xy": [
+      1164,
+      1040
+    ],
+    "measured_base_centroid_reference": [
+      63.42720380176405,
+      64.32548925028581
+    ],
+    "correlation_min": 0.5,
+    "raw_correlation_median": 0.01368323905212612,
+    "registered_correlation_median": 0.5706909865178069,
+    "raw_pass_count": 0,
+    "registered_pass_count": 22,
+    "per_mode": {
+      "Z5": {
+        "raw_correlation_median": 0.03143726447829717,
+        "registered_correlation_median": 0.674113309452532
+      },
+      "Z6": {
+        "raw_correlation_median": 0.034266856108330544,
+        "registered_correlation_median": 0.11735624452936161
+      },
+      "Z7": {
+        "raw_correlation_median": 0.0585019678127207,
+        "registered_correlation_median": -0.1500956877257275
+      },
+      "Z8": {
+        "raw_correlation_median": 0.21534666462362778,
+        "registered_correlation_median": 0.7340031328266328
+      },
+      "Z9": {
+        "raw_correlation_median": -0.04395880123840481,
+        "registered_correlation_median": 0.040240218789862274
+      },
+      "Z10": {
+        "raw_correlation_median": -0.011600774705190525,
+        "registered_correlation_median": 0.59824620842173
+      },
+      "Z11": {
+        "raw_correlation_median": -0.4018525411616087,
+        "registered_correlation_median": 0.7334619369540558
+      }
+    }
+  },
+  "entries": [
+    {
+      "mode": 5,
+      "repeat": 1,
+      "base_centroid_measured": [
+        63.1005653182298,
+        64.30011349987852
+      ],
+      "base_centroid_model": [
+        62.02229891130712,
+        44.57082821684205
+      ],
+      "model_offset_to_reference_px": [
+        1.4049048904569332,
+        19.75466103344376
+      ],
+      "diff_rms": 719.4040690995513,
+      "direction_correlation_raw": 0.03245431198423066,
+      "direction_correlation_registered": 0.68361818774012,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 5,
+      "repeat": 2,
+      "base_centroid_measured": [
+        63.284484581042506,
+        64.38839596803619
+      ],
+      "base_centroid_model": [
+        62.02229891130712,
+        44.57082821684205
+      ],
+      "model_offset_to_reference_px": [
+        1.4049048904569332,
+        19.75466103344376
+      ],
+      "diff_rms": 767.7800790323188,
+      "direction_correlation_raw": 0.013166233826460332,
+      "direction_correlation_registered": 0.58461467114593,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 5,
+      "repeat": 3,
+      "base_centroid_measured": [
+        63.00460698043011,
+        64.25489701410895
+      ],
+      "base_centroid_model": [
+        62.02229891130712,
+        44.57082821684205
+      ],
+      "model_offset_to_reference_px": [
+        1.4049048904569332,
+        19.75466103344376
+      ],
+      "diff_rms": 599.3892477158612,
+      "direction_correlation_raw": 0.013371744333279728,
+      "direction_correlation_registered": 0.4719011403236062,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 5,
+      "repeat": 4,
+      "base_centroid_measured": [
+        63.433408065676836,
+        64.24324407069643
+      ],
+      "base_centroid_model": [
+        62.02229891130712,
+        44.57082821684205
+      ],
+      "model_offset_to_reference_px": [
+        1.4049048904569332,
+        19.75466103344376
+      ],
+      "diff_rms": 680.819291201251,
+      "direction_correlation_raw": 0.03867778696320536,
+      "direction_correlation_registered": 0.6695418541676397,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 5,
+      "repeat": 5,
+      "base_centroid_measured": [
+        63.036529817340444,
+        64.43649927741367
+      ],
+      "base_centroid_model": [
+        62.02229891130712,
+        44.57082821684205
+      ],
+      "model_offset_to_reference_px": [
+        1.4049048904569332,
+        19.75466103344376
+      ],
+      "diff_rms": 1244.8647716413116,
+      "direction_correlation_raw": 0.041943843203177206,
+      "direction_correlation_registered": 0.8069110637730125,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 5,
+      "repeat": 6,
+      "base_centroid_measured": [
+        63.453719056358615,
+        64.73609045389793
+      ],
+      "base_centroid_model": [
+        62.02229891130712,
+        44.57082821684205
+      ],
+      "model_offset_to_reference_px": [
+        1.4049048904569332,
+        19.75466103344376
+      ],
+      "diff_rms": 789.3189900969013,
+      "direction_correlation_raw": 0.030420216972363676,
+      "direction_correlation_registered": 0.6786847647374243,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 6,
+      "repeat": 1,
+      "base_centroid_measured": [
+        63.1801606328674,
+        64.29712027652101
+      ],
+      "base_centroid_model": [
+        62.02230161531912,
+        44.570815894299535
+      ],
+      "model_offset_to_reference_px": [
+        1.4049021864449287,
+        19.754673355986277
+      ],
+      "diff_rms": 416.59647541106733,
+      "direction_correlation_raw": 0.03385071489789405,
+      "direction_correlation_registered": 0.0860974153830064,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 6,
+      "repeat": 2,
+      "base_centroid_measured": [
+        63.37727478212484,
+        64.29623402988426
+      ],
+      "base_centroid_model": [
+        62.02230161531912,
+        44.570815894299535
+      ],
+      "model_offset_to_reference_px": [
+        1.4049021864449287,
+        19.754673355986277
+      ],
+      "diff_rms": 455.7324228967664,
+      "direction_correlation_raw": 0.013994733770972512,
+      "direction_correlation_registered": 0.2616862415804498,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 6,
+      "repeat": 3,
+      "base_centroid_measured": [
+        63.29753631382184,
+        64.20826183798214
+      ],
+      "base_centroid_model": [
+        62.02230161531912,
+        44.570815894299535
+      ],
+      "model_offset_to_reference_px": [
+        1.4049021864449287,
+        19.754673355986277
+      ],
+      "diff_rms": 392.7155646645772,
+      "direction_correlation_raw": 0.03468299731876704,
+      "direction_correlation_registered": 0.17167441822421414,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 6,
+      "repeat": 4,
+      "base_centroid_measured": [
+        63.47063226022838,
+        64.19093489980942
+      ],
+      "base_centroid_model": [
+        62.02230161531912,
+        44.570815894299535
+      ],
+      "model_offset_to_reference_px": [
+        1.4049021864449287,
+        19.754673355986277
+      ],
+      "diff_rms": 397.9462954867353,
+      "direction_correlation_raw": 0.02678674045433131,
+      "direction_correlation_registered": 0.1486150736757168,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 6,
+      "repeat": 5,
+      "base_centroid_measured": [
+        63.62048990726976,
+        64.41462436617716
+      ],
+      "base_centroid_model": [
+        62.02230161531912,
+        44.570815894299535
+      ],
+      "model_offset_to_reference_px": [
+        1.4049021864449287,
+        19.754673355986277
+      ],
+      "diff_rms": 362.0669789862865,
+      "direction_correlation_raw": 0.18372287815581162,
+      "direction_correlation_registered": -0.14325016054342832,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 6,
+      "repeat": 6,
+      "base_centroid_measured": [
+        63.67838398972948,
+        64.61551091146758
+      ],
+      "base_centroid_model": [
+        62.02230161531912,
+        44.570815894299535
+      ],
+      "model_offset_to_reference_px": [
+        1.4049021864449287,
+        19.754673355986277
+      ],
+      "diff_rms": 400.6260188147755,
+      "direction_correlation_raw": 0.13176256695225236,
+      "direction_correlation_registered": 0.026790181730386033,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 7,
+      "repeat": 1,
+      "base_centroid_measured": [
+        63.327832125656094,
+        64.2627459729697
+      ],
+      "base_centroid_model": [
+        62.02237519389349,
+        44.57146868592448
+      ],
+      "model_offset_to_reference_px": [
+        1.404828607870563,
+        19.754020564361333
+      ],
+      "diff_rms": 127.79265423112253,
+      "direction_correlation_raw": 0.008482143613898261,
+      "direction_correlation_registered": -0.07665005335720466,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 7,
+      "repeat": 2,
+      "base_centroid_measured": [
+        63.44963186511371,
+        64.53266068837243
+      ],
+      "base_centroid_model": [
+        62.02237519389349,
+        44.57146868592448
+      ],
+      "model_offset_to_reference_px": [
+        1.404828607870563,
+        19.754020564361333
+      ],
+      "diff_rms": 207.69861355373814,
+      "direction_correlation_raw": 0.07200264839907267,
+      "direction_correlation_registered": -0.1691040575990043,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 7,
+      "repeat": 3,
+      "base_centroid_measured": [
+        63.37701393160483,
+        64.14096173001258
+      ],
+      "base_centroid_model": [
+        62.02237519389349,
+        44.57146868592448
+      ],
+      "model_offset_to_reference_px": [
+        1.404828607870563,
+        19.754020564361333
+      ],
+      "diff_rms": 123.99727535862475,
+      "direction_correlation_raw": 0.011420074979451906,
+      "direction_correlation_registered": -0.032549691549608635,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 7,
+      "repeat": 4,
+      "base_centroid_measured": [
+        63.48399568399904,
+        64.21842501034085
+      ],
+      "base_centroid_model": [
+        62.02237519389349,
+        44.57146868592448
+      ],
+      "model_offset_to_reference_px": [
+        1.404828607870563,
+        19.754020564361333
+      ],
+      "diff_rms": 200.5603381825652,
+      "direction_correlation_raw": 0.14220396955226097,
+      "direction_correlation_registered": -0.4496251717376394,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 7,
+      "repeat": 5,
+      "base_centroid_measured": [
+        63.69446421435413,
+        64.40332530290537
+      ],
+      "base_centroid_model": [
+        62.02237519389349,
+        44.57146868592448
+      ],
+      "model_offset_to_reference_px": [
+        1.404828607870563,
+        19.754020564361333
+      ],
+      "diff_rms": 145.90448813364185,
+      "direction_correlation_raw": 0.1659472847457569,
+      "direction_correlation_registered": -0.506871060156631,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 7,
+      "repeat": 6,
+      "base_centroid_measured": [
+        63.61480946410333,
+        64.47593315300463
+      ],
+      "base_centroid_model": [
+        62.02237519389349,
+        44.57146868592448
+      ],
+      "model_offset_to_reference_px": [
+        1.404828607870563,
+        19.754020564361333
+      ],
+      "diff_rms": 147.26293548707415,
+      "direction_correlation_raw": 0.04500128722636873,
+      "direction_correlation_registered": -0.1310873178524507,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 8,
+      "repeat": 1,
+      "base_centroid_measured": [
+        63.24167452172888,
+        64.33129088804391
+      ],
+      "base_centroid_model": [
+        62.02226910903537,
+        44.570645634372
+      ],
+      "model_offset_to_reference_px": [
+        1.4049346927286805,
+        19.754843615913813
+      ],
+      "diff_rms": 639.5355287741337,
+      "direction_correlation_raw": 0.19846024379528557,
+      "direction_correlation_registered": 0.6856169720444425,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 8,
+      "repeat": 2,
+      "base_centroid_measured": [
+        63.044683450570545,
+        64.38748624821959
+      ],
+      "base_centroid_model": [
+        62.02226910903537,
+        44.570645634372
+      ],
+      "model_offset_to_reference_px": [
+        1.4049346927286805,
+        19.754843615913813
+      ],
+      "diff_rms": 820.6337344893715,
+      "direction_correlation_raw": 0.2369058104354061,
+      "direction_correlation_registered": 0.8319714156112133,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 8,
+      "repeat": 3,
+      "base_centroid_measured": [
+        62.91257266918809,
+        64.22519705287979
+      ],
+      "base_centroid_model": [
+        62.02226910903537,
+        44.570645634372
+      ],
+      "model_offset_to_reference_px": [
+        1.4049346927286805,
+        19.754843615913813
+      ],
+      "diff_rms": 869.7246905589335,
+      "direction_correlation_raw": 0.24973707192174757,
+      "direction_correlation_registered": 0.8413224111046416,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 8,
+      "repeat": 4,
+      "base_centroid_measured": [
+        63.41849507876276,
+        64.40101002580164
+      ],
+      "base_centroid_model": [
+        62.02226910903537,
+        44.570645634372
+      ],
+      "model_offset_to_reference_px": [
+        1.4049346927286805,
+        19.754843615913813
+      ],
+      "diff_rms": 593.7251432196715,
+      "direction_correlation_raw": 0.22035374587405201,
+      "direction_correlation_registered": 0.7370468283174297,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 8,
+      "repeat": 5,
+      "base_centroid_measured": [
+        63.65115470894668,
+        64.44690254708907
+      ],
+      "base_centroid_model": [
+        62.02226910903537,
+        44.570645634372
+      ],
+      "model_offset_to_reference_px": [
+        1.4049346927286805,
+        19.754843615913813
+      ],
+      "diff_rms": 578.9154951441272,
+      "direction_correlation_raw": 0.2003804865404198,
+      "direction_correlation_registered": 0.6668581547510656,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 8,
+      "repeat": 6,
+      "base_centroid_measured": [
+        63.58118219345155,
+        64.58730508958517
+      ],
+      "base_centroid_model": [
+        62.02226910903537,
+        44.570645634372
+      ],
+      "model_offset_to_reference_px": [
+        1.4049346927286805,
+        19.754843615913813
+      ],
+      "diff_rms": 654.5718882457455,
+      "direction_correlation_raw": 0.21033958337320358,
+      "direction_correlation_registered": 0.7309594373358357,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 9,
+      "repeat": 1,
+      "base_centroid_measured": [
+        63.304158926687506,
+        64.2724069765907
+      ],
+      "base_centroid_model": [
+        62.02231438355506,
+        44.57091412685506
+      ],
+      "model_offset_to_reference_px": [
+        1.4048894182089882,
+        19.754575123430755
+      ],
+      "diff_rms": 588.4275104510152,
+      "direction_correlation_raw": -0.04315513194953974,
+      "direction_correlation_registered": 0.11740696181577569,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 9,
+      "repeat": 2,
+      "base_centroid_measured": [
+        63.27298946411093,
+        64.25592559714035
+      ],
+      "base_centroid_model": [
+        62.02231438355506,
+        44.57091412685506
+      ],
+      "model_offset_to_reference_px": [
+        1.4048894182089882,
+        19.754575123430755
+      ],
+      "diff_rms": 542.582326036541,
+      "direction_correlation_raw": -0.016279564254596972,
+      "direction_correlation_registered": -0.03635895369714797,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 9,
+      "repeat": 3,
+      "base_centroid_measured": [
+        63.46340717197923,
+        64.21114904080052
+      ],
+      "base_centroid_model": [
+        62.02231438355506,
+        44.57091412685506
+      ],
+      "model_offset_to_reference_px": [
+        1.4048894182089882,
+        19.754575123430755
+      ],
+      "diff_rms": 491.9931729685496,
+      "direction_correlation_raw": -0.04476247052726988,
+      "direction_correlation_registered": 0.06429843512283503,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 9,
+      "repeat": 4,
+      "base_centroid_measured": [
+        63.47176561127823,
+        64.30310601817563
+      ],
+      "base_centroid_model": [
+        62.02231438355506,
+        44.57091412685506
+      ],
+      "model_offset_to_reference_px": [
+        1.4048894182089882,
+        19.754575123430755
+      ],
+      "diff_rms": 516.3686282377503,
+      "direction_correlation_raw": 0.020860119841573644,
+      "direction_correlation_registered": -0.10761782083947084,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 9,
+      "repeat": 5,
+      "base_centroid_measured": [
+        63.57917760738959,
+        64.55767321511863
+      ],
+      "base_centroid_model": [
+        62.02231438355506,
+        44.57091412685506
+      ],
+      "model_offset_to_reference_px": [
+        1.4048894182089882,
+        19.754575123430755
+      ],
+      "diff_rms": 532.2086206130297,
+      "direction_correlation_raw": -0.05011050924261228,
+      "direction_correlation_registered": 0.01618200245688951,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 9,
+      "repeat": 6,
+      "base_centroid_measured": [
+        63.88308171778075,
+        64.41488314978929
+      ],
+      "base_centroid_model": [
+        62.02231438355506,
+        44.57091412685506
+      ],
+      "model_offset_to_reference_px": [
+        1.4048894182089882,
+        19.754575123430755
+      ],
+      "diff_rms": 579.1137240144263,
+      "direction_correlation_raw": -0.05871736853217576,
+      "direction_correlation_registered": 0.10959531396583821,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 10,
+      "repeat": 1,
+      "base_centroid_measured": [
+        63.22914607468909,
+        64.4444783095198
+      ],
+      "base_centroid_model": [
+        62.022307178699016,
+        44.57093159807911
+      ],
+      "model_offset_to_reference_px": [
+        1.404896623065035,
+        19.7545576522067
+      ],
+      "diff_rms": 739.8574580570297,
+      "direction_correlation_raw": -0.010584441788255319,
+      "direction_correlation_registered": 0.5764563828945628,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 10,
+      "repeat": 2,
+      "base_centroid_measured": [
+        62.758110140593736,
+        64.31173670174744
+      ],
+      "base_centroid_model": [
+        62.022307178699016,
+        44.57093159807911
+      ],
+      "model_offset_to_reference_px": [
+        1.404896623065035,
+        19.7545576522067
+      ],
+      "diff_rms": 734.4715231531477,
+      "direction_correlation_raw": -0.01206461101500371,
+      "direction_correlation_registered": 0.6414365257584812,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 10,
+      "repeat": 3,
+      "base_centroid_measured": [
+        63.04407190862089,
+        64.13498481932444
+      ],
+      "base_centroid_model": [
+        62.022307178699016,
+        44.57093159807911
+      ],
+      "model_offset_to_reference_px": [
+        1.404896623065035,
+        19.7545576522067
+      ],
+      "diff_rms": 954.7036259413376,
+      "direction_correlation_raw": -0.013027813843535099,
+      "direction_correlation_registered": 0.7249163283939879,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 10,
+      "repeat": 4,
+      "base_centroid_measured": [
+        63.421955103997625,
+        64.34241381499253
+      ],
+      "base_centroid_model": [
+        62.022307178699016,
+        44.57093159807911
+      ],
+      "model_offset_to_reference_px": [
+        1.404896623065035,
+        19.7545576522067
+      ],
+      "diff_rms": 663.5737857334285,
+      "direction_correlation_raw": -0.011136938395377343,
+      "direction_correlation_registered": 0.5649255901410509,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 10,
+      "repeat": 5,
+      "base_centroid_measured": [
+        63.614183407054696,
+        64.34896259857071
+      ],
+      "base_centroid_model": [
+        62.022307178699016,
+        44.57093159807911
+      ],
+      "model_offset_to_reference_px": [
+        1.404896623065035,
+        19.7545576522067
+      ],
+      "diff_rms": 796.8500208489088,
+      "direction_correlation_raw": -0.009795211612626038,
+      "direction_correlation_registered": 0.5873428297308332,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 10,
+      "repeat": 6,
+      "base_centroid_measured": [
+        63.781778919252446,
+        64.33727866185329
+      ],
+      "base_centroid_model": [
+        62.022307178699016,
+        44.57093159807911
+      ],
+      "model_offset_to_reference_px": [
+        1.404896623065035,
+        19.7545576522067
+      ],
+      "diff_rms": 642.0851777052272,
+      "direction_correlation_raw": -0.015660950801500678,
+      "direction_correlation_registered": 0.6091495871126269,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 11,
+      "repeat": 1,
+      "base_centroid_measured": [
+        62.670395398669235,
+        64.21675607817374
+      ],
+      "base_centroid_model": [
+        62.02234755254106,
+        44.57126596505347
+      ],
+      "model_offset_to_reference_px": [
+        1.4048562492229877,
+        19.754223285232342
+      ],
+      "diff_rms": 539.0061145013544,
+      "direction_correlation_raw": -0.5076759001321335,
+      "direction_correlation_registered": 0.7359881731528218,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 11,
+      "repeat": 2,
+      "base_centroid_measured": [
+        63.43245249953048,
+        64.21151686473249
+      ],
+      "base_centroid_model": [
+        62.02234755254106,
+        44.57126596505347
+      ],
+      "model_offset_to_reference_px": [
+        1.4048562492229877,
+        19.754223285232342
+      ],
+      "diff_rms": 554.0237488919852,
+      "direction_correlation_raw": -0.237840072454218,
+      "direction_correlation_registered": 0.5962945990874889,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 11,
+      "repeat": 3,
+      "base_centroid_measured": [
+        63.10313062491446,
+        64.2076281974454
+      ],
+      "base_centroid_model": [
+        62.02234755254106,
+        44.57126596505347
+      ],
+      "model_offset_to_reference_px": [
+        1.4048562492229877,
+        19.754223285232342
+      ],
+      "diff_rms": 532.456425030506,
+      "direction_correlation_raw": -0.3238540981747041,
+      "direction_correlation_registered": 0.49303589171045675,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "fail"
+    },
+    {
+      "mode": 11,
+      "repeat": 4,
+      "base_centroid_measured": [
+        63.443412126025414,
+        64.3196876125277
+      ],
+      "base_centroid_model": [
+        62.02234755254106,
+        44.57126596505347
+      ],
+      "model_offset_to_reference_px": [
+        1.4048562492229877,
+        19.754223285232342
+      ],
+      "diff_rms": 470.1688410403823,
+      "direction_correlation_raw": -0.44729901253688414,
+      "direction_correlation_registered": 0.7309357007552898,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 11,
+      "repeat": 5,
+      "base_centroid_measured": [
+        63.651376228363496,
+        64.61480005087277
+      ],
+      "base_centroid_model": [
+        62.02234755254106,
+        44.57126596505347
+      ],
+      "model_offset_to_reference_px": [
+        1.4048562492229877,
+        19.754223285232342
+      ],
+      "diff_rms": 457.2160562249104,
+      "direction_correlation_raw": -0.5090019585402268,
+      "direction_correlation_registered": 0.7732812734088725,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    },
+    {
+      "mode": 11,
+      "repeat": 6,
+      "base_centroid_measured": [
+        63.78195133567137,
+        64.58944177673912
+      ],
+      "base_centroid_model": [
+        62.02234755254106,
+        44.57126596505347
+      ],
+      "model_offset_to_reference_px": [
+        1.4048562492229877,
+        19.754223285232342
+      ],
+      "diff_rms": 585.9391685933032,
+      "direction_correlation_raw": -0.3564060697863332,
+      "direction_correlation_registered": 0.7526870120663395,
+      "direction_verdict_raw": "fail",
+      "direction_verdict_registered": "pass"
+    }
+  ]
+}

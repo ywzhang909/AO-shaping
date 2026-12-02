@@ -1,0 +1,38 @@
+{
+  "out": "report\\shape_trials\\direction_amplitude_abba_20261201\\run1",
+  "execute": true,
+  "camera": "daheng",
+  "cam_id": 0,
+  "bit_depth": 12,
+  "slm_number": 1,
+  "grid": 128,
+  "ramp_periods": [
+    64,
+    128
+  ],
+  "count": 0,
+  "frames": 5,
+  "seed": 120122,
+  "exposure_max_steps": 6,
+  "exposure_ms": null,
+  "save_dataset": true,
+  "device": null,
+  "checkpoint": null,
+  "timestamp_utc": "2026-12-01T11:51:29.451418+00:00",
+  "monotonic_ns": 536282017098400,
+  "exposure_adaptation": {
+    "max_steps": 6,
+    "ratio_bounds": [
+      0.1,
+      50.0
+    ]
+  },
+  "script_sha256": "d3a76e9ed405ad83368a672979472442ef5088b5c63035e9f8a83a6e59ffa3ca",
+  "exposure_seed_policy": {
+    "source": "auto",
+    "requested": null,
+    "seed_ms": 0.066,
+    "effective_ms": 0.074,
+    "floor_ms": 0.02
+  }
+}

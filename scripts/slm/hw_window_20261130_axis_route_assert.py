@@ -784,6 +784,27 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _with_provenance(text: str, md_path: Path) -> str:
+    """按 ``report/AGENTS.md`` 给报告正文补溯源块（登记缺失时原样返回）。"""
+    repo_root = Path(__file__).resolve().parents[2]
+    try:
+        key = Path(md_path).resolve().relative_to(repo_root).as_posix()
+    except ValueError:
+        return text
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    try:
+        from scripts._common.provenance import insert_header
+    except Exception as exc:  # pragma: no cover - 缺 registry 时不阻断判读
+        logger.warning(f"provenance 渲染跳过：{exc}")
+        return text
+    try:
+        return insert_header(text, key)
+    except Exception as exc:  # pragma: no cover - 同上
+        logger.warning(f"provenance 渲染失败：{exc}")
+        return text
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -889,7 +910,11 @@ def main(argv: list[str] | None = None) -> int:
             encoding="utf-8",
             newline="\n",
         )
-        md_path.write_text(render_md(payload), encoding="utf-8", newline="\n")
+        md_path.write_text(
+            _with_provenance(render_md(payload), md_path),
+            encoding="utf-8",
+            newline="\n",
+        )
     except OSError as exc:
         logger.error("写出失败: {}", exc)
         print(f"axis_route_assert: OUTPUT_FAILED {out_dir}: {exc}")

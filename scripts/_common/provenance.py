@@ -86,6 +86,131 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md": ReportProvenance(
+        script="",
+        environment="离线证据复核；不占用 SLM、CCD 或激光",
+        note=(
+            "2026-11-22 至 2026-12-01 物理预测模型复盘、修复清单与未执行实验计划。"
+            "正文人工撰写；附属脚本复算方向谱、绘图并记录来源 SHA256。"
+        ),
+        extra_scripts=("scripts/slm/forward_model_review_20261201.py",),
+    ),
+    "report/shape_trials/hw_window_20261130_direction_freeze/route/axis_route_assert.md": ReportProvenance(
+        script="scripts/slm/hw_window_20261130_axis_route_assert.py",
+        command=(
+            "python scripts/slm/hw_window_20261130_axis_route_assert.py "
+            "--routing-dir data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing "
+            "--out report/shape_trials/hw_window_20261130_direction_freeze/route"
+        ),
+        environment="硬件采集 + 离线判读；判读阶段不占设备",
+        note="P0-b 轴路由断言（axes_seen 与批量中位数 pitch 门）；raw 帧由 stage P 采集脚本产生。",
+        extra_scripts=("scripts/slm/capture_issue247_238_probes_20261128.py",),
+    ),
+    "report/shape_trials/hw_window_20261130_direction_freeze/verdict/direction_verdict.md": ReportProvenance(
+        script="scripts/slm/hw_window_20261130_direction_verdict.py",
+        command=(
+            "python scripts/slm/hw_window_20261130_direction_verdict.py "
+            "--r1 data/debug/hw_window_20261130_dir_r1_flat "
+            "--r2 data/debug/hw_window_20261130_dir_r2_flat "
+            "--full data/debug/hw_window_20261130_dir_full "
+            "--convention p0b_row --grating-axis "
+            "--out report/shape_trials/hw_window_20261130_direction_freeze/verdict"
+        ),
+        environment="硬件采集 + 离线判读；判读阶段不占设备",
+        note=(
+            "W1130 #247 方向判据 A/B/C；--convention p0b_row 与 --grating-axis 为 2026-12-01 "
+            "用户裁定的缺陷 #2 更正（预注册 §11.5），去掉两参数即复现原冻结判据。"
+        ),
+        extra_scripts=("scripts/slm/issue247_geometry_capture_20261120.py",),
+    ),
+    "report/shape_trials/airy_scale_20261201/airy_scale.md": ReportProvenance(
+        script="scripts/slm/airy_scale_probe_20261201.py",
+        command=(
+            "python scripts/slm/airy_scale_probe_20261201.py "
+            "--run data/debug/slm_transfer/airy_sameexposure_20261201 "
+            "--out-json report/shape_trials/airy_scale_20261201/airy_scale.json "
+            "--out-md report/shape_trials/airy_scale_20261201/airy_scale.md"
+        ),
+        environment="纯离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "艾里斑尺度标定与自动探测：斜坡反解 K→焦距自检、reference 零相位斑 FWHM→"
+            "等效口径与 r0。约 3 分钟可复算；`--self-test` 先跑合成自检。"
+            "2026-12-01 起以同曝光锁采集（reference+ramp 全 0.066 ms）覆盖 r2 口径结果；"
+            "FWHM 对外引用 measure_spot 口径（与 npz fwhm0 同源）。"
+        ),
+    ),
+    "report/shape_trials/direction_abba_20261201/direction_abba_analysis_r2.md": ReportProvenance(
+        script="scripts/slm/direction_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_abba_analysis_20261201.py "
+            "--run data/debug/slm_transfer/direction_abba_20261201_r2 "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--out-json report/shape_trials/direction_abba_20261201/"
+            "direction_abba_analysis_r2.json "
+            "--out-md report/shape_trials/direction_abba_20261201/"
+            "direction_abba_analysis_r2.md"
+        ),
+        environment="纯离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "自适应 ABBA（r2）判读：逐方向差分/SNR/余弦/β、逐块 SNR、去相关矩阵与均匀方案对照。"
+            "噪声口径=逐探针均值图逐像素 var(frames)/n（与设计 14.16 同尺度）。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_abba_design_20261201.py",
+            "scripts/slm/direction_abba_capture_20261201.py",
+        ),
+    ),
+    "report/shape_trials/direction_abba_20261201/direction_adaptive_abba_20261201.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集 + 离线判读；报告阶段不占设备",
+        note="前 3 个去相关方向 + 自适应 ABBA 采样（r2）；设备锁已释放。",
+        extra_scripts=(
+            "scripts/slm/direction_abba_design_20261201.py",
+            "scripts/slm/direction_abba_capture_20261201.py",
+            "scripts/slm/direction_abba_analysis_20261201.py",
+        ),
+    ),
+    "report/shape_trials/airy_scale_20261201/airy_shape_20261201.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="纯离线判读（复用 r2 采集目录；不占 SLM / CCD / 激光）",
+        note=(
+            "`airy` 形状注册与栅格化、衍射极限尺度公式、由斜坡与零相位参考斑反解焦距/口径，"
+            "以及该形状在本台架闭环目标函数中的可用边界。"
+        ),
+        extra_scripts=(
+            "scripts/slm/airy_scale_probe_20261201.py",
+            "scripts/slm/direction_abba_capture_20261201.py",
+        ),
+    ),
+    "report/shape_trials/single_mode_abba_20261130/single_mode_abba_20261130.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=(
+            "python scripts/slm/single_mode_abba_capture_20261130.py "
+            "--out data/debug/slm_transfer/b1_single_mode_20261130 --execute; "
+            "python scripts/slm/single_mode_abba_gif_20261130.py "
+            "--out data/debug/slm_transfer/b1_single_mode_20261130 "
+            "--report-dir report/shape_trials/single_mode_abba_20261130; "
+            "python scripts/slm/single_mode_abba_analysis_20261130.py "
+            "--out data/debug/slm_transfer/b1_single_mode_20261130 "
+            "--out-dir report/shape_trials/single_mode_abba_20261130; "
+            "python scripts/slm/single_mode_abba_registered_20261130.py "
+            "--in data/debug/slm_transfer/b1_single_mode_20261130 "
+            "--out-dir report/shape_trials/single_mode_abba_20261130; "
+            "python scripts/slm/single_mode_abba_sampling_design_20261130.py "
+            "--in data/debug/slm_transfer/b1_single_mode_20261130 "
+            "--analysis report/shape_trials/single_mode_abba_20261130/abba_analysis.json "
+            "--out report/shape_trials/single_mode_abba_20261130/abba_sampling_design.json"
+        ),
+        environment="硬件采集 + 离线判读；报告阶段不占设备",
+        note="B-1 单模 ABBA 标定、质心注册复核与自适应采样设计；设备锁已释放。",
+        extra_scripts=(
+            "scripts/slm/single_mode_abba_capture_20261130.py",
+            "scripts/slm/single_mode_abba_gif_20261130.py",
+            "scripts/slm/single_mode_abba_analysis_20261130.py",
+            "scripts/slm/single_mode_abba_registered_20261130.py",
+            "scripts/slm/single_mode_abba_sampling_design_20261130.py",
+        ),
+    ),
     "report/shape_trials/pilot_multishape_20261128/pilot_multishape_20261128.md": ReportProvenance(
         script="scripts/slm/make_pilot_multishape_figures_20261128.py",
         command=(
@@ -165,18 +290,28 @@ REPORTS: dict[str, ReportProvenance] = {
     "report/shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md": ReportProvenance(
         script=HANDWRITTEN,
         environment=(
-            "离线实施与自检 + 2026-11-28 10:12 UTC 实验采集（SLM #1 + 大恒 cam 0，"
-            "设备锁 27.169 s，已释放）；可达性核查为离线探针，不占设备"
+            "离线实施与自检 + 2026-11-28 10:12 / 2026-11-30 01:01 / "
+            "2026-12-01 04:56（第三次上机）/ 2026-12-01 11:02（纯倾斜验证）"
+            "四次实验采集（SLM #1 + 大恒 cam 0，各只开一次设备，均已释放）；"
+            "判读、可达性与差分探针为离线脚本，不占设备"
         ),
         note=(
-            "持续整形（矩形过渡）功能实施与首轮实测报告：页 4 交互入口 + ContinuousShapingSession 核心 + "
-            "SessionHardwareBench；离线自测（核心 28 + 页面 16 + 外壳 16）与 ruff 全绿。"
+            "持续整形（矩形过渡）功能实施与四轮实测报告：页 4 交互入口 + ContinuousShapingSession 核心 + "
+            "SessionHardwareBench；离线自测（核心 43 + 页面 17 + 外壳 16）与 ruff 全绿。"
             "实验系统运行入口 scripts/slm/continuous_shaping_run_20261128.py "
             "（plan-only / self-check / check-model / execute）。"
-            "首轮实测会话 data/debug/continuous_shaping_20261128/session_20261128_101201"
-            "（9 轮未达标，state=stopped，设备已释放）；可达性探针与判读脚本归档在该会话 analysis/ 下。"
+            "首轮会话 data/debug/continuous_shaping_20261128/session_20261128_101201"
+            "（9 轮未达标，state=stopped）；复测 session_20261130_010137"
+            "（路径点 0 共 9 轮后 abort）；第三次 session_20261201_045625"
+            "（wp0 第 4 轮后 abort，3 连 duplicate_candidate 触发转人工决策）；"
+            "纯倾斜验证 session_20261201_110213（4 帧，证实相位到达光束、能量按闪耀光栅重分配，"
+            "位移方向受 90° 轴交换影响落在 −y）。各会话探针与判读脚本归档在各自 analysis/ 下；"
+            "纯倾斜脚本为 scripts/slm/tilt_verification_20261201.py。"
         ),
-        extra_scripts=("scripts/slm/continuous_shaping_run_20261128.py",),
+        extra_scripts=(
+            "scripts/slm/continuous_shaping_run_20261128.py",
+            "scripts/slm/tilt_verification_20261201.py",
+        ),
     ),
     "report/shape_trials/s1f_jitter_attribution_20261127/s1f_jitter_attribution_official_20261127.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -3990,18 +4125,54 @@ REPORTS: dict[str, ReportProvenance] = {
             "python scripts/slm/mil_transfer_report_20261130.py "
             "--artifacts report/shape_trials/mil_transfer_loop_20261130/artifacts"
         ),
-        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）",
+        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）；§4 实机 10 轮为真实设备运行，设备占用已在该节逐项报告",
         note=(
             "MIL 闭环本轮交付：模式基缓存使 refit 的 build 中位 0.935→0.245 s (3.8x)、"
             "total 2.504→1.659 s (1.51x)，loss 40 步 0.836 s 不随缓存下降；"
             "孪生 A/B 默认 0.35/0.2 得 2.740→0.902 且 9 轮全过门禁，0.6/0.35 先快后 r7-r8 low_signal；"
-            "实机 10 轮在开设备阶段 FAULT (SLM #1 -10002 未找到 USB, rounds=0, 锁已正常释放)，"
-            "因此实测质量与实测耗时列空缺，孪生不作为实机证据"
+            "实机 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、"
+            "质量单调收敛（measured 2.418→2.138，-11.6%），实测质量与实测耗时已回填 §4/§5"
         ),
         extra_scripts=(
             "scripts/slm/mil_transfer_twin_bench_20261130.py",
             "scripts/slm/mil_transfer_refit_timing_20261130.py",
             "scripts/slm/mil_transfer_rounds_20261130.py",
+        ),
+    ),
+    "report/shape_trials/direction_amplitude_abba_20261201/direction_amplitude_abba_20261201.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集 + 离线判读；报告阶段不占设备",
+        note=(
+            "E1 同方向多幅值 ABBA（3 方向 × 3 幅值 0.030/0.060/0.090 rad × 2 块 × "
+            "(+ - - +)）：冻结判据下三方向均 gradient_usable=false；核心信号为 β 随幅值"
+            "单调下降、实测 diff_rms 不随幅值增长（亚线性压缩），以及参考帧质心漂移 "
+            "1.07–1.30 px 超容限。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_capture_20261201.py",
+            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        ),
+    ),
+    "report/shape_trials/direction_amplitude_abba_20261201/run1/amplitude_abba_analysis.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run report/shape_trials/direction_amplitude_abba_20261201/run1 "
+            "--dark report/shape_trials/direction_amplitude_abba_20261201/run1_dark "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--out-json report/shape_trials/direction_amplitude_abba_20261201/run1/"
+            "amplitude_abba_analysis.json "
+            "--out-md report/shape_trials/direction_amplitude_abba_20261201/run1/"
+            "amplitude_abba_analysis.md"
+        ),
+        environment="纯离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "E1 同方向多幅值 ABBA 判读速览：逐方向 × 幅值 × 块的差分/SNR/余弦/β、"
+            "两块一致性、参考漂移。正式判读报告见同目录 "
+            "direction_amplitude_abba_20261201.md。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_capture_20261201.py",
         ),
     ),
 }

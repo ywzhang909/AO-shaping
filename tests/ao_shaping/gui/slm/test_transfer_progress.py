@@ -465,6 +465,75 @@ class TestAcceptanceMetrics:
         assert _metric(stage, "acceptance")["text"] == "CCD 配对 ABBA 交错测量 验收"
         assert _metric(stage, "accepted")["text"] == "3 块"
         assert stage["details"] == ["正方形：CV 0.612 → 0.524 · 模型相关系数 0.941"]
+        assert _metric(stage, "zero_order_removal")["text"] == tp.MISSING
+
+    def test_the_summary_stage_reports_the_zero_order_removal_share(self, tmp_path):
+        out = _session(
+            tmp_path, stages=STAGES,
+            journal=[_entry("summary", "complete", seconds=20.0)],
+        )
+        _write(
+            out / "summary" / "results.json",
+            {
+                "acceptance": {"scopes": ["paired"], "accepted_blocks": 1},
+                "shapes": [
+                    {
+                        "shape": "square",
+                        "final": {"measured": {"cv": 0.524}, "correlation": 0.941},
+                        "zero_order_removal": {
+                            "available": True,
+                            "reason": None,
+                            "r_over_f0": 0.563,
+                            "radius_px": 16.0,
+                            "flat_zero_counts_per_ms": 3180000.0,
+                            "shaped_zero_counts_per_ms": 1390000.0,
+                            "flat_dark_exposure_ms": 0.047,
+                            "shaped_dark_exposure_ms": 0.087,
+                        },
+                    }
+                ],
+            },
+        )
+
+        stage = _stage(tp.collect_progress(out), "summary")
+
+        metric = _metric(stage, "zero_order_removal")
+        assert metric["label"] == "搬走 0 级占比 R/F0=(F0−G0)/F0"
+        assert metric["text"] == "56.3%（近似暗帧·曝光归一化）"
+        assert metric["value"] == pytest.approx(0.563)
+        detail = next(line for line in stage["details"] if "搬走 0 级占比" in line)
+        assert "正方形：搬走 0 级占比 56.3%" in detail
+        assert "零级窗 r=16px" in detail
+        assert "暗帧 0.047/ 0.087 ms 近似·曝光归一化" in detail
+
+    def test_a_zero_order_removal_without_dark_reads_missing_never_zero(self, tmp_path):
+        out = _session(
+            tmp_path, stages=STAGES,
+            journal=[_entry("summary", "complete", seconds=20.0)],
+        )
+        _write(
+            out / "summary" / "results.json",
+            {
+                "acceptance": {"scopes": ["paired"], "accepted_blocks": 1},
+                "shapes": [
+                    {
+                        "shape": "square",
+                        "zero_order_removal": {
+                            "available": False,
+                            "reason": "缺暗帧",
+                            "r_over_f0": None,
+                        },
+                    }
+                ],
+            },
+        )
+
+        stage = _stage(tp.collect_progress(out), "summary")
+
+        metric = _metric(stage, "zero_order_removal")
+        assert metric["text"] == tp.MISSING
+        assert metric["value"] is None
+        assert any("不可计算（缺暗帧）" in line for line in stage["details"])
 
 
 # ---------------------------------------------------------------------------

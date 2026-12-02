@@ -1892,7 +1892,7 @@ class Santec:
         target_h, target_w = self.Panel_Res[1], self.Panel_Res[0]
         if (h, w) != (target_h, target_w):
             if h > target_h or w > target_w:
-                logger.warning(
+                logger.info(
                     f"输入相位图尺寸 ({h}, {w}) 超过SLM面板 ({target_h}, {target_w})，"
                     f"将从中心裁切"
                 )

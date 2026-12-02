@@ -142,6 +142,17 @@ def test_session_rejects_incomplete_calibration_shapes(tmp_path):
         TransferSession(tmp_path, shapes=("square",), calibration=True).validate()
 
 
+def test_session_accepts_the_radial_raster_shapes(tmp_path):
+    """``circle`` / ``airy`` are target rasters, not polygons, but the transfer
+    gate accepts the transfer vocabulary (2026-12-01: airy = diffraction limit)."""
+    from ao_shaping.utils.image.target.metrics import TRANSFER_SHAPE_CHOICES
+
+    assert {"circle", "airy"} <= set(TRANSFER_SHAPE_CHOICES)
+    TransferSession(
+        tmp_path, shapes=("square", "circle", "airy"), calibration=False
+    ).validate()
+
+
 def test_relocated_archive_resolves_against_run_ancestors(tmp_path):
     from ao_shaping.tools.slm.transfer.artifacts import resolve_recorded_path
     checkpoint = tmp_path / "data/debug/model/frozen_parameters.json"

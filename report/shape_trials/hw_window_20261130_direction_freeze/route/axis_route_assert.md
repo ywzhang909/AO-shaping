@@ -1,7 +1,15 @@
 # W1130 #247 采集前轴路由断言
 
-- 生成时间 (UTC)：`2026-11-30T12:37:09+00:00`
-- 输入目录：`data/debug/hw_window_20261130_route/stage_p_panel_routing`
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/hw_window_20261130_axis_route_assert.py`](../../../../scripts/slm/hw_window_20261130_axis_route_assert.py)
+> **复现命令**: `python scripts/slm/hw_window_20261130_axis_route_assert.py --routing-dir data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing --out report/shape_trials/hw_window_20261130_direction_freeze/route`
+> **数据/关联脚本**: [`scripts/slm/capture_issue247_238_probes_20261128.py`](../../../../scripts/slm/capture_issue247_238_probes_20261128.py)
+> **运行环境**: 硬件采集 + 离线判读；判读阶段不占设备
+> **说明**: P0-b 轴路由断言（axes_seen 与批量中位数 pitch 门）；raw 帧由 stage P 采集脚本产生。
+<!-- provenance:end -->
+
+- 生成时间 (UTC)：`2026-12-01T03:54:01+00:00`
+- 输入目录：`data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing`
 - 输出目录：`report/shape_trials/hw_window_20261130_direction_freeze/route`
 - schema：`hw-window-20261130-axis-route-assert/v2`
 
@@ -12,40 +20,34 @@
 | 判据 | 结果 | 说明 |
 |---|---|---|
 | `axes_seen` | PASS | axes_seen=['row'] expected=['row'] |
-| `pitch_window` | PASS | 中位数 58.264 px ∈ [57.460, 59.800] px，n=8 |
+| `pitch_window` | PASS | 中位数 58.782 px ∈ [57.460, 59.800] px，n=8 |
 | `principal_present` | PASS | assessable=8/8，require_all_frames=True |
 
 ## 2. 汇总
 
 - n_frames = 8，n_assessable = 8
 - axes_seen = ['row']，expected_axis = `row`
-- pitch：min 57.796 / max 59.847 / mean 58.535 / std(ddof=0) 0.64 px
-- pitch 中位数（判门依据）：58.264 px，gate_basis=`batch_median`
+- pitch：min 57.947 / max 59.566 / mean 58.71 / std(ddof=0) 0.5227 px
+- pitch 中位数（判门依据）：58.782 px，gate_basis=`batch_median`
 - pitch 窗口：[57.46, 59.80] px
-- 逐帧越界：1 帧（信息项，不参与判据，见下表）
-
-### 2.1 逐帧 pitch 越界（信息项，不参与判据）
-
-| file | pitch_px | 超出 px |
-|---|---|---|
-| `00_display_data_slot0_00.npy` | 59.847 | 0.047 |
+- 逐帧越界：0 帧（信息项，不参与判据，见下表）
 
 ## 3. 逐帧量测
 
 | # | file | index | label | slot | axis | zero.row | zero.col | mass | pitch_px | cross_px | status |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 0 | `00_display_data_slot0_00.npy` | 0 | display_data_slot0 | 3 | row | 1104.49 | 1229.012 | 185314.0 | 59.847 | -1.616 | ok |
-| 1 | `00_display_data_slot0_01.npy` | 0 | display_data_slot0 | 3 | row | 1105.115 | 1228.513 | 187709.0 | 58.273 | -0.43 | ok |
-| 2 | `01_display_data_slot0_00.npy` | 1 | display_data_slot0 | 4 | row | 1105.128 | 1228.97 | 193762.0 | 58.254 | -1.572 | ok |
-| 3 | `01_display_data_slot0_01.npy` | 1 | display_data_slot0 | 4 | row | 1105.045 | 1228.447 | 200097.0 | 58.343 | -0.379 | ok |
-| 4 | `02_display_data_slot0_00.npy` | 2 | display_data_slot0 | 5 | row | 1105.125 | 1228.509 | 206311.0 | 57.796 | -0.421 | ok |
-| 5 | `02_display_data_slot0_01.npy` | 2 | display_data_slot0 | 5 | row | 1104.523 | 1228.846 | 205506.0 | 59.327 | -1.487 | ok |
-| 6 | `04_display_data_slot0_restore_00.npy` | 4 | display_data_slot0_restore | 6 | row | 1105.005 | 1229.208 | 207191.0 | 58.236 | 0.374 | ok |
-| 7 | `04_display_data_slot0_restore_01.npy` | 4 | display_data_slot0_restore | 6 | row | 1105.141 | 1227.929 | 209832.0 | 58.206 | -0.579 | ok |
+| 0 | `00_display_data_slot0_00.npy` | 0 | display_data_slot0 | 3 | row | 1104.1 | 1228.456 | 168381.0 | 58.57 | -0.616 | ok |
+| 1 | `00_display_data_slot0_01.npy` | 0 | display_data_slot0 | 3 | row | 1103.59 | 1229.011 | 174238.0 | 59.048 | -1.116 | ok |
+| 2 | `01_display_data_slot0_00.npy` | 1 | display_data_slot0 | 4 | row | 1104.697 | 1228.422 | 177829.0 | 57.988 | -0.562 | ok |
+| 3 | `01_display_data_slot0_01.npy` | 1 | display_data_slot0 | 4 | row | 1104.223 | 1228.969 | 178662.0 | 59.035 | -1.1 | ok |
+| 4 | `02_display_data_slot0_00.npy` | 2 | display_data_slot0 | 5 | row | 1104.187 | 1228.418 | 181886.0 | 58.536 | -0.489 | ok |
+| 5 | `02_display_data_slot0_01.npy` | 2 | display_data_slot0 | 5 | row | 1104.185 | 1228.401 | 183610.0 | 59.566 | -1.764 | ok |
+| 6 | `04_display_data_slot0_restore_00.npy` | 4 | display_data_slot0_restore | 6 | row | 1104.73 | 1228.405 | 184760.0 | 57.947 | -0.54 | ok |
+| 7 | `04_display_data_slot0_restore_01.npy` | 4 | display_data_slot0_restore | 6 | row | 1104.206 | 1228.408 | 188080.0 | 58.993 | -1.152 | ok |
 
 逐帧失败原因：
 
-- `00_display_data_slot0_00.npy`：pitch_frame_out_of_window(信息项, 不参与判据): 59.847 px 超出 [57.460, 59.800] px 共 0.047 px
+- 无
 
 ## 4. 寻址指纹对照（辅助，不参与主判据）
 

@@ -1,0 +1,657 @@
+{
+  "schema": "ao_shaping.airy_scale.v1",
+  "run_dir": "data\\debug\\slm_transfer\\airy_sameexposure_20261201",
+  "generated_by": "scripts/slm/airy_scale_probe_20261201.py",
+  "optics": {
+    "wavelength_m": 1.064e-06,
+    "focal_m": 0.125,
+    "pixel_pitch_m": 8e-06,
+    "camera_pixel_m": 2.2e-06,
+    "slm_pixels": [
+      1200,
+      1920
+    ],
+    "camera_shape": [
+      1944,
+      2592
+    ],
+    "sources": {
+      "wavelength_m": "OpticalLimits 默认值",
+      "focal_m": "OpticalLimits 默认值",
+      "pixel_pitch_m": "OpticalLimits 默认值",
+      "camera_pixel_m": "OpticalLimits 默认值"
+    },
+    "ccd_px_per_rad": 56818.181818181816,
+    "ramp_gain_px": 7556.818181818183
+  },
+  "ramp": {
+    "x": {
+      "ccd_axis_unit": [
+        0.015524325378213006,
+        -0.9998794903994938
+      ],
+      "points": [
+        {
+          "label": "ramp_x_64_-1",
+          "period_slm_px": 64,
+          "sign": -1,
+          "g_rad_per_slm_px": -0.09817477042468103,
+          "displacement_px": -117.5590029073033,
+          "delta_xy_px": [
+            -1.8982118233366236,
+            117.5436995936011
+          ],
+          "residual_to_theory_px": 0.5162811836058125
+        },
+        {
+          "label": "ramp_x_64_1",
+          "period_slm_px": 64,
+          "sign": 1,
+          "g_rad_per_slm_px": 0.09817477042468103,
+          "displacement_px": 118.48279166313505,
+          "delta_xy_px": [
+            1.8393654094975318,
+            -118.46851334924486
+          ],
+          "residual_to_theory_px": 0.4075075722259385
+        },
+        {
+          "label": "ramp_x_128_-1",
+          "period_slm_px": 128,
+          "sign": -1,
+          "g_rad_per_slm_px": -0.04908738521234052,
+          "displacement_px": -57.964069659205,
+          "delta_xy_px": [
+            -1.0881401286774235,
+            57.95416105058621
+          ],
+          "residual_to_theory_px": 1.0735723862495519
+        },
+        {
+          "label": "ramp_x_128_1",
+          "period_slm_px": 128,
+          "sign": 1,
+          "g_rad_per_slm_px": 0.04908738521234052,
+          "displacement_px": 59.6360166972228,
+          "delta_xy_px": [
+            1.7456026438833305,
+            -59.61610170639847
+          ],
+          "residual_to_theory_px": 0.5983746517682462
+        }
+      ],
+      "slope_C_px_per_rad_per_slm_px": 1201.2937192447125,
+      "intercept_b_px": 0.648933948462388,
+      "residual_rms_px": 0.22954734746724834,
+      "K_px_per_period": 7547.951046365497,
+      "K_abs_px_per_period": 7547.951046365497,
+      "f_est_m": 0.12485332557897812,
+      "ramp_gain_theory_px": 7556.818181818183,
+      "K_rel_dev_vs_theory": 0.0011733953681749819,
+      "C_rel_dev_vs_theory": 0.00117339536817503,
+      "K_from_full_window_centroid": 6729.258238111016,
+      "K_from_manifest_spot_xy": 7549.928595586959,
+      "K_rel_dev_centroid_vs_spot_xy": 0.00026192952640877247
+    },
+    "y": {
+      "ccd_axis_unit": [
+        0.9999543005369579,
+        0.00956016933131124
+      ],
+      "points": [
+        {
+          "label": "ramp_y_64_-1",
+          "period_slm_px": 64,
+          "sign": -1,
+          "g_rad_per_slm_px": -0.09817477042468103,
+          "displacement_px": -118.61864722093746,
+          "delta_xy_px": [
+            -118.59312669361157,
+            -3.2363620835615166
+          ],
+          "residual_to_theory_px": -0.5433631300283537
+        },
+        {
+          "label": "ramp_y_64_1",
+          "period_slm_px": 64,
+          "sign": 1,
+          "g_rad_per_slm_px": 0.09817477042468103,
+          "displacement_px": 118.71134996283293,
+          "delta_xy_px": [
+            118.70592491788261,
+            1.1349006071932308
+          ],
+          "residual_to_theory_px": 0.6360658719238188
+        },
+        {
+          "label": "ramp_y_128_-1",
+          "period_slm_px": 128,
+          "sign": -1,
+          "g_rad_per_slm_px": -0.04908738521234052,
+          "displacement_px": -59.358533101248206,
+          "delta_xy_px": [
+            -59.33680323016847,
+            -2.5566002315395053
+          ],
+          "residual_to_theory_px": -0.32089105579365196
+        },
+        {
+          "label": "ramp_y_128_1",
+          "period_slm_px": 128,
+          "sign": 1,
+          "g_rad_per_slm_px": 0.04908738521234052,
+          "displacement_px": 59.40908436222389,
+          "delta_xy_px": [
+            59.41031645443536,
+            0.15511517613049364
+          ],
+          "residual_to_theory_px": 0.3714423167693397
+        }
+      ],
+      "slope_C_px_per_rad_per_slm_px": 1208.9208037135895,
+      "intercept_b_px": 0.03581350071779473,
+      "residual_rms_px": 0.03411905610593771,
+      "K_px_per_period": 7595.873431436962,
+      "K_abs_px_per_period": 7595.873431436962,
+      "f_est_m": 0.12564602668542343,
+      "ramp_gain_theory_px": 7556.818181818183,
+      "K_rel_dev_vs_theory": 0.0051682134833873315,
+      "C_rel_dev_vs_theory": 0.005168213483387333,
+      "K_from_full_window_centroid": 6788.306653243772,
+      "K_from_manifest_spot_xy": 7596.651522929785,
+      "K_rel_dev_centroid_vs_spot_xy": 0.00010242558717797857
+    }
+  },
+  "judgement_params": {
+    "half_window_px": 96,
+    "mask_factor": 2.0,
+    "mask_radius_px": 29.090374550449596,
+    "centroid_method": "centroid",
+    "fwhm_caliber": {
+      "primary": "measure_spot (整帧均值帧, despike3+smooth5+单峰行半高)",
+      "primary_source": "与 data/slm_geometry_calib_20261111.npz 的 fwhm0 同源",
+      "secondary": "过质心 5 行/列平均剖面 (窗口内, 减 25 分位底噪, 不平滑)",
+      "secondary_note": "仅内部参考: mask_radius 由它定, 不可与 npz 的 fwhm0 直接比"
+    },
+    "note": "K 对掩膜半径敏感（mask_factor 2→3 使 Ky 变约 -0.37%），跨会话比较 K 时必须用同一 mask_factor"
+  },
+  "spot": {
+    "fwhm_x_px": 15.161799549402772,
+    "fwhm_y_px": 13.928575001046823,
+    "fwhm_diameter_px": 14.545187275224798,
+    "fwhm_profile_peak_px": [
+      96.0,
+      96.0
+    ],
+    "fwhm_measure_spot_px": 15.723798342881082,
+    "fwhm_measure_spot_x_px": 16.46605630835984,
+    "fwhm_measure_spot_y_px": 14.666947195392595,
+    "fwhm_measure_spot_astigmatism_x_minus_y_px": 1.799109112967244,
+    "fwhm_caliber_delta_px": -1.1786110676562842,
+    "ee90_diameter_px": 51.501220703125,
+    "ee90_over_fwhm": 3.54077398445384,
+    "frames": 5,
+    "exposure_ms": 0.066,
+    "centroid_xy": [
+      1227.8362798202518,
+      1107.3265190299485
+    ],
+    "centroid_std_px": [
+      0.014144218075897653,
+      0.027958061826139254
+    ],
+    "peak_counts_per_ms": 22469.696969696965,
+    "background_floor_counts_per_ms": 239.39393939393935,
+    "window": [
+      1132,
+      1011,
+      1325,
+      1204
+    ],
+    "half_window_px": 96,
+    "centroid_method": "centroid",
+    "method": "FWHM 主口径 measure_spot(整帧均值帧, 与 npz fwhm0 同源); 并列给出过质心水平/垂直剖面(各 5 行/列平均)+半高线性插值的窗口口径; EE90: beam_metrics.measure_spot_diameter_cam; 未用二阶矩"
+  },
+  "airy": {
+    "fwhm_diameter_px": 14.545187275224798,
+    "r0_px": 17.24180568423992,
+    "r0_px_from_formula": 17.241805684239925,
+    "r0_closure_rel_err": 2.0605229776182325e-16,
+    "fwhm_px_from_formula": 14.545187275224801,
+    "D_eff_m": 0.004276500779842533,
+    "recommended_side_px": 34.48361136847984,
+    "ee90_diameter_px": 51.501220703125,
+    "ee90_over_fwhm": 3.54077398445384,
+    "ee90_synthetic_airy_px": 30.486083984375,
+    "ee90_rel_dev_vs_synthetic_airy": 0.6893353941267388
+  },
+  "airy_measure_spot": {
+    "fwhm_diameter_px": 15.723798342881082,
+    "r0_px": 18.63892643774429,
+    "r0_px_from_formula": 18.638926437744292,
+    "r0_closure_rel_err": 1.9060720533808038e-16,
+    "D_eff_m": 0.003955946481189553,
+    "recommended_side_px": 37.27785287548858,
+    "fwhm_x_px": 16.46605630835984,
+    "fwhm_y_px": 14.666947195392595,
+    "astigmatism_x_minus_y_px": 1.799109112967244,
+    "peak": 1498.8,
+    "centroid_xy": [
+      1227.7809339137664,
+      1107.0510156412965
+    ],
+    "hollowness": 0.9439391513210569
+  },
+  "cross_checks": {
+    "K_x_measured_px_per_period": 7547.951046365497,
+    "K_x_npz_Kx": 7555.523517943778,
+    "K_x_rel_dev_vs_npz": 0.0010022431351443424,
+    "K_y_measured_px_per_period": 7595.873431436962,
+    "K_y_npz_Ky": 7628.991286959672,
+    "K_y_rel_dev_vs_npz": 0.004341053001242578,
+    "fwhm_npz_px": 15.404010823869498,
+    "fwhm_measured_px": 14.545187275224798,
+    "fwhm_rel_dev_vs_npz": 0.05575324235126468,
+    "fwhm_measure_spot_px": 15.723798342881082,
+    "fwhm_measure_spot_rel_dev_vs_npz": 0.020760016509210222,
+    "fwhm_profile_vs_measure_spot_delta_px": -1.1786110676562842,
+    "f_est_mean_m": 0.12524967613220078,
+    "focal_rel_dev_vs_calibration": 0.0019974090576062586,
+    "f_from_npz_Kx_m": 0.12497858450734066,
+    "f_from_npz_Ky_m": 0.1261938408369269
+  },
+  "reference_end": {
+    "label": "reference_end",
+    "exposure_ms": 0.066,
+    "fwhm_x_px": 17.238419700934273,
+    "fwhm_y_px": 13.175924109850115,
+    "fwhm_diameter_px": 15.207171905392194,
+    "fwhm_rel_dev_vs_reference": 0.045512279604331525,
+    "fwhm_measure_spot_px": 16.226827199214654,
+    "fwhm_measure_spot_rel_dev_vs_reference": 0.03199156115871436,
+    "fwhm_measure_spot_x_px": 18.44804424981453,
+    "fwhm_measure_spot_y_px": 13.956061039541055,
+    "astigmatism_x_minus_y_px": 4.4919832102734745,
+    "astigmatism_x_minus_y_reference_px": 1.799109112967244,
+    "astigmatism_shift_px": 2.6928740973062304,
+    "identical_exposure": true,
+    "peak_counts_per_ms": 22581.81818181818,
+    "peak_ratio_vs_reference": 1.0049898853674986,
+    "centroid_shift_px": [
+      0.0758188857089408,
+      -0.958369370612445
+    ],
+    "centroid_shift_norm_px": 0.9613637989638675
+  },
+  "warnings": [
+    "实测斑无零点，r0 为等效量；本台架高斯照明无硬光阑",
+    "重信用圆孔掩膜半径 29.09 px = 2×FWHM；整窗重心在 Λ=128（相邻级间距 ~59 px）会被零级拉低，见 ramp.K_from_full_window_centroid",
+    "EE90 实测 51.50 px 比同窗口同 r0 的合成艾里斑 30.49 px 大 68.9%：实测斑比艾里更长尾（高斯照明包络/像差），EE90 不宜用于反解口径",
+    "FWHM（剖面口径）14.545 px 与 npz fwhm0 偏差 5.58%（>5%）：**口径不同不可比**，npz 的 fwhm0 是 measure_spot 口径，对照请看 fwhm_measure_spot_rel_dev_vs_npz",
+    "会话内 FWHM 漂移 4.55%：reference_start 14.545 px → reference_end 15.207 px",
+    "会话内像散差 (FWHM_x−FWHM_y) 变化 +2.69 px （+1.80 → +4.49 px）：各向异性宽度变化，总功率守恒下更像像散/模式漂移，不是均匀离焦",
+    "FWHM 两口径差 -1.179 px（剖面 14.545 vs npz 同款 measure_spot 15.724）：主因是 measure_spot 的 box5 平滑（+0.8~0.95 px）与单峰行取样，不是光斑变了；对外引用请用 measure_spot 口径"
+  ],
+  "probes": {
+    "reference_start": {
+      "label": "reference_start",
+      "file": "sample_0000.npz",
+      "exposure_ms": 0.066,
+      "frames": 5,
+      "half_window_px": 96,
+      "mask_radius_px": 29.090374550449596,
+      "window_clipped": false,
+      "window": [
+        1132,
+        1011,
+        1325,
+        1204
+      ],
+      "spot_xy_manifest": [
+        1227.8260089583257,
+        1107.3015170949968
+      ],
+      "centroid_xy": [
+        1227.8362798202518,
+        1107.3265190299485
+      ],
+      "centroid_full_window": [
+        1227.6026637517416,
+        1105.9791934527675
+      ],
+      "centroid_method": "centroid",
+      "centroid_std_px": [
+        0.014144218075897653,
+        0.027958061826139254
+      ],
+      "peak_counts_per_ms": 22469.696969696965,
+      "background_floor_counts_per_ms": 239.39393939393935,
+      "fwhm_profile": {
+        "fwhm_x": 15.161799549402772,
+        "peak_x": 96.0,
+        "fwhm_y": 13.928575001046823,
+        "peak_y": 96.0
+      }
+    },
+    "ramp_x_64_-1": {
+      "label": "ramp_x_64_-1",
+      "file": "sample_0001.npz",
+      "exposure_ms": 0.066,
+      "frames": 5,
+      "half_window_px": 96,
+      "mask_radius_px": 29.090374550449596,
+      "window_clipped": false,
+      "window": [
+        1130,
+        1129,
+        1323,
+        1322
+      ],
+      "spot_xy_manifest": [
+        1225.924614061334,
+        1224.864283501351
+      ],
+      "centroid_xy": [
+        1225.9380679969152,
+        1224.8702186235496
+      ],
+      "centroid_full_window": [
+        1225.3867240728312,
+        1219.8576403166005
+      ],
+      "centroid_method": "centroid",
+      "centroid_std_px": [
+        0.06440905348355563,
+        0.0611978663877919
+      ],
+      "peak_counts_per_ms": 8809.090909090908,
+      "background_floor_counts_per_ms": 233.33333333333331,
+      "fwhm_profile": {
+        "fwhm_x": 13.548119300911864,
+        "peak_x": 96.0,
+        "fwhm_y": 13.456695430160295,
+        "peak_y": 97.0
+      }
+    },
+    "ramp_x_64_1": {
+      "label": "ramp_x_64_1",
+      "file": "sample_0002.npz",
+      "exposure_ms": 0.066,
+      "frames": 5,
+      "half_window_px": 96,
+      "mask_radius_px": 29.090374550449596,
+      "window_clipped": false,
+      "window": [
+        1134,
+        893,
+        1327,
+        1086
+      ],
+      "spot_xy_manifest": [
+        1229.6821305087328,
+        988.86680199765
+      ],
+      "centroid_xy": [
+        1229.6756452297493,
+        988.8580056807036
+      ],
+      "centroid_full_window": [
+        1229.4663210802544,
+        991.2758205718281
+      ],
+      "centroid_method": "centroid",
+      "centroid_std_px": [
+        0.06722917795217478,
+        0.15001948646449279
+      ],
+      "peak_counts_per_ms": 18042.424242424244,
+      "background_floor_counts_per_ms": 233.33333333333331,
+      "fwhm_profile": {
+        "fwhm_x": 15.614964623282617,
+        "peak_x": 96.0,
+        "fwhm_y": 12.867177035576987,
+        "peak_y": 97.0
+      }
+    },
+    "ramp_x_128_-1": {
+      "label": "ramp_x_128_-1",
+      "file": "sample_0003.npz",
+      "exposure_ms": 0.066,
+      "frames": 5,
+      "half_window_px": 96,
+      "mask_radius_px": 29.090374550449596,
+      "window_clipped": false,
+      "window": [
+        1131,
+        1069,
+        1324,
+        1262
+      ],
+      "spot_xy_manifest": [
+        1226.7513703970837,
+        1165.3525336751204
+      ],
+      "centroid_xy": [
+        1226.7481396915744,
+        1165.2806800805347
+      ],
+      "centroid_full_window": [
+        1226.9090140417588,
+        1143.132340713083
+      ],
+      "centroid_method": "centroid",
+      "centroid_std_px": [
+        0.029977907822435885,
+        0.0664308172997375
+      ],
+      "peak_counts_per_ms": 19106.060606060604,
+      "background_floor_counts_per_ms": 230.3030303030303,
+      "fwhm_profile": {
+        "fwhm_x": 15.692113312940549,
+        "peak_x": 97.0,
+        "fwhm_y": 13.423856623071856,
+        "peak_y": 97.0
+      }
+    },
+    "ramp_x_128_1": {
+      "label": "ramp_x_128_1",
+      "file": "sample_0004.npz",
+      "exposure_ms": 0.066,
+      "frames": 5,
+      "half_window_px": 96,
+      "mask_radius_px": 29.090374550449596,
+      "window_clipped": false,
+      "window": [
+        1133,
+        952,
+        1326,
+        1145
+      ],
+      "spot_xy_manifest": [
+        1229.4042286961694,
+        1047.596104098877
+      ],
+      "centroid_xy": [
+        1229.581882464135,
+        1047.71041732355
+      ],
+      "centroid_full_window": [
+        1228.022533675802,
+        1074.6532879831805
+      ],
+      "centroid_method": "centroid",
+      "centroid_std_px": [
+        0.03756422723777429,
+        0.051736488307704505
+      ],
+      "peak_counts_per_ms": 12257.575757575756,
+      "background_floor_counts_per_ms": 236.36363636363635,
+      "fwhm_profile": {
+        "fwhm_x": 17.448367754830116,
+        "peak_x": 95.0,
+        "fwhm_y": 14.881821840852268,
+        "peak_y": 156.0
+      }
+    },
+    "ramp_y_64_-1": {
+      "label": "ramp_y_64_-1",
+      "file": "sample_0005.npz",
+      "exposure_ms": 0.066,
+      "frames": 5,
+      "half_window_px": 96,
+      "mask_radius_px": 29.090374550449596,
+      "window_clipped": false,
+      "window": [
+        1013,
+        1008,
+        1206,
+        1201
+      ],
+      "spot_xy_manifest": [
+        1109.2291143162026,
+        1104.0628899948842
+      ],
+      "centroid_xy": [
+        1109.2431531266402,
+        1104.090156946387
+      ],
+      "centroid_full_window": [
+        1110.7021348637427,
+        1103.4334077251704
+      ],
+      "centroid_method": "centroid",
+      "centroid_std_px": [
+        0.02523399495200495,
+        0.04182192445577911
+      ],
+      "peak_counts_per_ms": 16163.636363636362,
+      "background_floor_counts_per_ms": 233.33333333333331,
+      "fwhm_profile": {
+        "fwhm_x": 14.426080844659381,
+        "peak_x": 96.0,
+        "fwhm_y": 13.487149657133031,
+        "peak_y": 97.0
+      }
+    },
+    "ramp_y_64_1": {
+      "label": "ramp_y_64_1",
+      "file": "sample_0006.npz",
+      "exposure_ms": 0.066,
+      "frames": 5,
+      "half_window_px": 96,
+      "mask_radius_px": 29.090374550449596,
+      "window_clipped": false,
+      "window": [
+        1251,
+        1012,
+        1444,
+        1205
+      ],
+      "spot_xy_manifest": [
+        1346.5207671782227,
+        1108.4417604216242
+      ],
+      "centroid_xy": [
+        1346.5422047381344,
+        1108.4614196371417
+      ],
+      "centroid_full_window": [
+        1343.9750590783246,
+        1107.4410550348603
+      ],
+      "centroid_method": "centroid",
+      "centroid_std_px": [
+        0.051736565485465784,
+        0.05578212276136758
+      ],
+      "peak_counts_per_ms": 9672.727272727272,
+      "background_floor_counts_per_ms": 236.36363636363635,
+      "fwhm_profile": {
+        "fwhm_x": 16.537551038457565,
+        "peak_x": 96.0,
+        "fwhm_y": 12.27816038232963,
+        "peak_y": 97.0
+      }
+    },
+    "ramp_y_128_-1": {
+      "label": "ramp_y_128_-1",
+      "file": "sample_0007.npz",
+      "exposure_ms": 0.066,
+      "frames": 5,
+      "half_window_px": 96,
+      "mask_radius_px": 29.090374550449596,
+      "window_clipped": false,
+      "window": [
+        1072,
+        1009,
+        1265,
+        1202
+      ],
+      "spot_xy_manifest": [
+        1168.4062758401885,
+        1104.7721158706327
+      ],
+      "centroid_xy": [
+        1168.4994765900833,
+        1104.769918798409
+      ],
+      "centroid_full_window": [
+        1195.35147502522,
+        1104.9282942748107
+      ],
+      "centroid_method": "centroid",
+      "centroid_std_px": [
+        0.05690878974815216,
+        0.06638460342384396
+      ],
+      "peak_counts_per_ms": 11045.454545454544,
+      "background_floor_counts_per_ms": 239.3939393939394,
+      "fwhm_profile": {
+        "fwhm_x": 15.647457266039325,
+        "peak_x": 97.0,
+        "fwhm_y": 26.279761904761898,
+        "peak_y": 98.0
+      }
+    },
+    "ramp_y_128_1": {
+      "label": "ramp_y_128_1",
+      "file": "sample_0008.npz",
+      "exposure_ms": 0.066,
+      "frames": 5,
+      "half_window_px": 96,
+      "mask_radius_px": 29.090374550449596,
+      "window_clipped": false,
+      "window": [
+        1191,
+        1011,
+        1384,
+        1204
+      ],
+      "spot_xy_manifest": [
+        1287.229463212695,
+        1107.4185130260757
+      ],
+      "centroid_xy": [
+        1287.2465962746871,
+        1107.481634206079
+      ],
+      "centroid_full_window": [
+        1259.0769047335161,
+        1106.265580848149
+      ],
+      "centroid_method": "centroid",
+      "centroid_std_px": [
+        0.015548677169053364,
+        0.09128708523019892
+      ],
+      "peak_counts_per_ms": 10509.09090909091,
+      "background_floor_counts_per_ms": 236.36363636363635,
+      "fwhm_profile": {
+        "fwhm_x": 14.216688918558077,
+        "peak_x": 37.0,
+        "fwhm_y": 23.535714285714306,
+        "peak_y": 98.0
+      }
+    }
+  }
+}

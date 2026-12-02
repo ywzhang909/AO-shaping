@@ -109,9 +109,29 @@ def _snapshot(root: Path) -> dict[str, str]:
     }
 
 
-def _run(tmp_path: Path, **captures: Path) -> tuple[int, dict]:
+def _make_capture_convention(
+    path: Path, ids: tuple[str, ...], convention: str, *, scale: float = 1.0
+) -> Path:
+    """Capture whose spots sit exactly on ``convention``'s reference directions."""
+    frames = path / "frames"
+    frames.mkdir(parents=True)
+    _write_frames(frames, "flat", None)
+    for pid in ids:
+        distance = verdict.expected_pitch_px(verdict.probe_period_px(pid)) * scale
+        angle = math.radians(verdict.reference_deg(pid, convention))
+        _write_frames(frames, pid, (distance * math.sin(angle), distance * math.cos(angle)))
+    return path
+
+
+def _run(
+    tmp_path: Path, *, convention: str | None = None, grating_axis: bool = False, **captures
+) -> tuple[int, dict]:
     out = tmp_path / "out"
     argv = ["--out", str(out)]
+    if convention is not None:
+        argv += ["--convention", convention]
+    if grating_axis:
+        argv += ["--grating-axis"]
     for label in ("r1", "r2", "full"):
         if label in captures:
             argv += [f"--{label}", str(captures[label])]
@@ -272,3 +292,76 @@ def test_unreadable_input_returns_two(tmp_path: Path) -> None:
     code = verdict.main(["--r1", str(missing), "--out", str(out)])
     assert code == 2
     assert not out.exists()
+
+
+def test_p0b_row_convention_reproduces_axis_transposed_map(tmp_path: Path) -> None:
+    """预注册缺陷 #2：panel-x → CCD row 时，只有 p0b_row 口径判 A=PASS。"""
+    assert verdict.reference_deg("tilt_x_plus", "p0b_row") == 270.0
+    assert verdict.reference_deg("tilt_x_minus", "p0b_row") == 90.0
+    assert verdict.reference_deg("tilt_y_plus", "p0b_row") == 0.0
+    assert verdict.reference_deg("tilt_y_minus", "p0b_row") == 180.0
+    r1 = _make_capture_convention(
+        tmp_path / "r1", verdict.SIX_DIRECTION_IDS, "p0b_row"
+    )
+    r2 = _make_capture_convention(
+        tmp_path / "r2", verdict.SIX_DIRECTION_IDS, "p0b_row"
+    )
+    full = _make_capture(tmp_path / "full", _full_ids())
+
+    default_code, default_report = _run(tmp_path / "default", r1=r1, r2=r2, full=full)
+    fixed_code, fixed_report = _run(
+        tmp_path / "fixed", convention="p0b_row", r1=r1, r2=r2, full=full
+    )
+
+    assert default_code == 1
+    assert default_report["six_direction_2of2"]["value"] is False
+    assert default_report["criteria_revision"]["default_is_prereg"] is True
+    assert fixed_code == 0
+    assert fixed_report["six_direction_2of2"]["value"] is True
+    for round_data in fixed_report["six_direction_2of2"]["rounds"].values():
+        assert round_data["reference_convention"] == "p0b_row"
+        assert all(row["angle_gap_deg"] <= verdict.DEG_TOL_DEG for row in round_data["per_probe"])
+    assert fixed_report["direction_freeze_pass"] is True
+
+
+def test_grating_axis_mode_neutralises_opposite_lobe_only(tmp_path: Path) -> None:
+    """±1 简并：grating 落点翻 180° 时按轴判通过，tilt 仍严格判。"""
+    override = {
+        "grating_x_p128": 180.0,
+        "grating_y_p128": 270.0,
+    }
+    r1 = _make_capture(
+        tmp_path / "r1", verdict.SIX_DIRECTION_IDS, angle_override=override
+    )
+    r2 = _make_capture(
+        tmp_path / "r2", verdict.SIX_DIRECTION_IDS, angle_override=override
+    )
+    full = _make_capture(tmp_path / "full", _full_ids())
+
+    strict_code, strict = _run(tmp_path / "strict", r1=r1, r2=r2, full=full)
+    axis_code, axis = _run(
+        tmp_path / "axis", grating_axis=True, r1=r1, r2=r2, full=full
+    )
+
+    assert strict_code == 1
+    assert strict["six_direction_2of2"]["value"] is False
+    assert axis_code == 0
+    assert axis["criteria_revision"]["grating_axis_mode"] is True
+    rows = {row["id"]: row for row in axis["six_direction_2of2"]["rounds"]["r1"]["per_probe"]}
+    assert rows["grating_x_p128"]["pass"] is True
+    assert rows["grating_x_p128"]["axis_gap_deg"] <= verdict.DEG_TOL_DEG
+    assert rows["tilt_x_plus"]["pass"] is True
+
+    # tilt 不享受按轴放宽：人为把 tilt 翻 180° 仍应 FAIL。
+    bad_override = {"tilt_x_plus": 180.0}
+    r1_bad = _make_capture(
+        tmp_path / "r1_bad", verdict.SIX_DIRECTION_IDS, angle_override=bad_override
+    )
+    r2_bad = _make_capture(
+        tmp_path / "r2_bad", verdict.SIX_DIRECTION_IDS, angle_override=bad_override
+    )
+    bad_code, bad = _run(
+        tmp_path / "bad", grating_axis=True, r1=r1_bad, r2=r2_bad, full=full
+    )
+    assert bad_code == 1
+    assert bad["six_direction_2of2"]["value"] is False

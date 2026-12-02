@@ -1,0 +1,607 @@
+{
+  "schema": "hw-window-20261130-direction-verdict/v1",
+  "generated_at_utc": "2026-12-01T03:53:31+00:00",
+  "criteria_revision": {
+    "reference_convention": "p0b_row",
+    "grating_axis_mode": true,
+    "default_is_prereg": false
+  },
+  "inputs": {
+    "r1": "data\\debug\\hw_window_20261130_dir_r1_flat",
+    "r2": "data\\debug\\hw_window_20261130_dir_r2_flat",
+    "full": "data\\debug\\hw_window_20261130_dir_full"
+  },
+  "thresholds": {
+    "deg_tol_deg": 15.0,
+    "angle_tol_deg": 2.0,
+    "axis_separation_expected_deg": 88.544,
+    "pitch_ratio_range": [
+      0.98,
+      1.05
+    ],
+    "pitch_ref_px_128": 58.878,
+    "blaze2d_residual_rms_max_px": 1.0,
+    "blaze2d_max_rel_err_max": 0.02,
+    "blaze2d_rank_guard_min": 0.1
+  },
+  "six_direction_2of2": {
+    "name": "six_direction_2of2",
+    "value": true,
+    "status": "pass",
+    "not_assessable": [],
+    "rounds": {
+      "r1": {
+        "reference_convention": "p0b_row",
+        "grating_axis_mode": true,
+        "capture_dir": "data\\debug\\hw_window_20261130_dir_r1_flat",
+        "n_frames": 28,
+        "zero_order_px": {
+          "row": 1103.885,
+          "col": 1228.39
+        },
+        "per_probe": [
+          {
+            "id": "grating_x_p128",
+            "reference_deg": 270.0,
+            "panel_period_px": 128.0,
+            "expected_dist_px": 58.878,
+            "status": "ok",
+            "dr": 59.008,
+            "dc": -1.182,
+            "dist_px": 59.02,
+            "angle_deg": 91.148,
+            "angle_gap_deg": 1.148,
+            "axis_gap_deg": 1.148,
+            "angle_pass": true,
+            "pitch_ratio": 1.002,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.002,
+            "peak": 545.25,
+            "pass": true
+          },
+          {
+            "id": "grating_y_p128",
+            "reference_deg": 0.0,
+            "panel_period_px": 128.0,
+            "expected_dist_px": 58.878,
+            "status": "ok",
+            "dr": -1.533,
+            "dc": -59.192,
+            "dist_px": 59.212,
+            "angle_deg": 181.484,
+            "angle_gap_deg": 1.484,
+            "axis_gap_deg": 1.484,
+            "angle_pass": true,
+            "pitch_ratio": 1.006,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.006,
+            "peak": 367.5,
+            "pass": true
+          },
+          {
+            "id": "tilt_x_plus",
+            "reference_deg": 270.0,
+            "panel_period_px": 128.0,
+            "expected_dist_px": 58.878,
+            "status": "ok",
+            "dr": -59.127,
+            "dc": 3.571,
+            "dist_px": 59.235,
+            "angle_deg": 273.456,
+            "angle_gap_deg": 3.456,
+            "axis_gap_deg": 3.456,
+            "angle_pass": true,
+            "pitch_ratio": 1.006,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.006,
+            "peak": 689.25,
+            "pass": true
+          },
+          {
+            "id": "tilt_x_minus",
+            "reference_deg": 90.0,
+            "panel_period_px": 128.0,
+            "expected_dist_px": 58.878,
+            "status": "ok",
+            "dr": 59.058,
+            "dc": -1.797,
+            "dist_px": 59.085,
+            "angle_deg": 91.743,
+            "angle_gap_deg": 1.743,
+            "axis_gap_deg": 1.743,
+            "angle_pass": true,
+            "pitch_ratio": 1.004,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.004,
+            "peak": 1277.75,
+            "pass": true
+          },
+          {
+            "id": "tilt_y_plus",
+            "reference_deg": 0.0,
+            "panel_period_px": 120.0,
+            "expected_dist_px": 62.803,
+            "status": "ok",
+            "dr": 1.54,
+            "dc": 63.834,
+            "dist_px": 63.852,
+            "angle_deg": 1.382,
+            "angle_gap_deg": 1.382,
+            "axis_gap_deg": 1.382,
+            "angle_pass": true,
+            "pitch_ratio": 1.017,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.084,
+            "peak": 701.5,
+            "pass": true
+          },
+          {
+            "id": "tilt_y_minus",
+            "reference_deg": 180.0,
+            "panel_period_px": 120.0,
+            "expected_dist_px": 62.803,
+            "status": "ok",
+            "dr": -1.579,
+            "dc": -63.168,
+            "dist_px": 63.188,
+            "angle_deg": 181.432,
+            "angle_gap_deg": 1.432,
+            "axis_gap_deg": 1.432,
+            "angle_pass": true,
+            "pitch_ratio": 1.006,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.073,
+            "peak": 879.75,
+            "pass": true
+          }
+        ],
+        "not_assessable": [],
+        "passed": true,
+        "status": "pass"
+      },
+      "r2": {
+        "reference_convention": "p0b_row",
+        "grating_axis_mode": true,
+        "capture_dir": "data\\debug\\hw_window_20261130_dir_r2_flat",
+        "n_frames": 28,
+        "zero_order_px": {
+          "row": 1104.462,
+          "col": 1228.356
+        },
+        "per_probe": [
+          {
+            "id": "grating_x_p128",
+            "reference_deg": 270.0,
+            "panel_period_px": 128.0,
+            "expected_dist_px": 58.878,
+            "status": "ok",
+            "dr": 58.972,
+            "dc": 0.023,
+            "dist_px": 58.972,
+            "angle_deg": 89.977,
+            "angle_gap_deg": 0.023,
+            "axis_gap_deg": 0.023,
+            "angle_pass": true,
+            "pitch_ratio": 1.002,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.002,
+            "peak": 524.75,
+            "pass": true
+          },
+          {
+            "id": "grating_y_p128",
+            "reference_deg": 0.0,
+            "panel_period_px": 128.0,
+            "expected_dist_px": 58.878,
+            "status": "ok",
+            "dr": -1.572,
+            "dc": -59.18,
+            "dist_px": 59.201,
+            "angle_deg": 181.521,
+            "angle_gap_deg": 1.521,
+            "axis_gap_deg": 1.521,
+            "angle_pass": true,
+            "pitch_ratio": 1.005,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.005,
+            "peak": 406.25,
+            "pass": true
+          },
+          {
+            "id": "tilt_x_plus",
+            "reference_deg": 270.0,
+            "panel_period_px": 128.0,
+            "expected_dist_px": 58.878,
+            "status": "ok",
+            "dr": -59.683,
+            "dc": 3.507,
+            "dist_px": 59.786,
+            "angle_deg": 273.363,
+            "angle_gap_deg": 3.363,
+            "axis_gap_deg": 3.363,
+            "angle_pass": true,
+            "pitch_ratio": 1.015,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.015,
+            "peak": 658.5,
+            "pass": true
+          },
+          {
+            "id": "tilt_x_minus",
+            "reference_deg": 90.0,
+            "panel_period_px": 128.0,
+            "expected_dist_px": 58.878,
+            "status": "ok",
+            "dr": 57.88,
+            "dc": -1.779,
+            "dist_px": 57.907,
+            "angle_deg": 91.76,
+            "angle_gap_deg": 1.76,
+            "axis_gap_deg": 1.76,
+            "angle_pass": true,
+            "pitch_ratio": 0.984,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 0.984,
+            "peak": 1374.0,
+            "pass": true
+          },
+          {
+            "id": "tilt_y_plus",
+            "reference_deg": 0.0,
+            "panel_period_px": 120.0,
+            "expected_dist_px": 62.803,
+            "status": "ok",
+            "dr": 0.561,
+            "dc": 64.405,
+            "dist_px": 64.407,
+            "angle_deg": 0.499,
+            "angle_gap_deg": 0.499,
+            "axis_gap_deg": 0.499,
+            "angle_pass": true,
+            "pitch_ratio": 1.026,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.094,
+            "peak": 781.75,
+            "pass": true
+          },
+          {
+            "id": "tilt_y_minus",
+            "reference_deg": 180.0,
+            "panel_period_px": 120.0,
+            "expected_dist_px": 62.803,
+            "status": "ok",
+            "dr": -1.164,
+            "dc": -63.2,
+            "dist_px": 63.21,
+            "angle_deg": 181.055,
+            "angle_gap_deg": 1.055,
+            "axis_gap_deg": 1.055,
+            "angle_pass": true,
+            "pitch_ratio": 1.006,
+            "pitch_ratio_pass": true,
+            "pitch_ratio_vs_128px_ref": 1.074,
+            "peak": 1002.75,
+            "pass": true
+          }
+        ],
+        "not_assessable": [],
+        "passed": true,
+        "status": "pass"
+      }
+    },
+    "same_id_shift_between_rounds": [
+      {
+        "id": "grating_x_p128",
+        "dr_r2_minus_r1": -0.036,
+        "dc_r2_minus_r1": 1.205,
+        "euclid_px": 1.206,
+        "le_1_0_px": false,
+        "note": "G1 信息项：不进判据"
+      },
+      {
+        "id": "grating_y_p128",
+        "dr_r2_minus_r1": -0.039,
+        "dc_r2_minus_r1": 0.012,
+        "euclid_px": 0.041,
+        "le_1_0_px": true,
+        "note": "G1 信息项：不进判据"
+      },
+      {
+        "id": "tilt_x_plus",
+        "dr_r2_minus_r1": -0.556,
+        "dc_r2_minus_r1": -0.064,
+        "euclid_px": 0.56,
+        "le_1_0_px": true,
+        "note": "G1 信息项：不进判据"
+      },
+      {
+        "id": "tilt_x_minus",
+        "dr_r2_minus_r1": -1.178,
+        "dc_r2_minus_r1": 0.018,
+        "euclid_px": 1.178,
+        "le_1_0_px": false,
+        "note": "G1 信息项：不进判据"
+      },
+      {
+        "id": "tilt_y_plus",
+        "dr_r2_minus_r1": -0.979,
+        "dc_r2_minus_r1": 0.571,
+        "euclid_px": 1.133,
+        "le_1_0_px": false,
+        "note": "G1 信息项：不进判据"
+      },
+      {
+        "id": "tilt_y_minus",
+        "dr_r2_minus_r1": 0.415,
+        "dc_r2_minus_r1": -0.032,
+        "euclid_px": 0.416,
+        "le_1_0_px": true,
+        "note": "G1 信息项：不进判据"
+      }
+    ]
+  },
+  "ten_direction_alpha_beta": {
+    "name": "ten_direction_alpha_beta",
+    "value": true,
+    "status": "pass",
+    "not_assessable": [],
+    "per_probe": [
+      {
+        "id": "grating_x_p128",
+        "nominal_deg": 0.0,
+        "status": "ok",
+        "dr": 59.039,
+        "dc": -1.888,
+        "dist_px": 59.069,
+        "angle_deg": 91.832,
+        "angle_gap_deg": 91.832,
+        "within_15deg": false
+      },
+      {
+        "id": "grating_y_p128",
+        "nominal_deg": 90.0,
+        "status": "ok",
+        "dr": -0.436,
+        "dc": -58.557,
+        "dist_px": 58.559,
+        "angle_deg": 180.427,
+        "angle_gap_deg": 90.427,
+        "within_15deg": false
+      },
+      {
+        "id": "grating_x_p256",
+        "nominal_deg": 0.0,
+        "status": "ok",
+        "dr": 28.859,
+        "dc": -1.659,
+        "dist_px": 28.906,
+        "angle_deg": 93.291,
+        "angle_gap_deg": 93.291,
+        "within_15deg": false
+      },
+      {
+        "id": "grating_y_p256",
+        "nominal_deg": 90.0,
+        "status": "ok",
+        "dr": -0.124,
+        "dc": -29.736,
+        "dist_px": 29.737,
+        "angle_deg": 180.239,
+        "angle_gap_deg": 90.239,
+        "within_15deg": false
+      },
+      {
+        "id": "tilt_x_plus",
+        "nominal_deg": 0.0,
+        "status": "ok",
+        "dr": -58.47,
+        "dc": 2.806,
+        "dist_px": 58.537,
+        "angle_deg": 272.748,
+        "angle_gap_deg": 87.252,
+        "within_15deg": false
+      },
+      {
+        "id": "tilt_x_minus",
+        "nominal_deg": 180.0,
+        "status": "ok",
+        "dr": 59.975,
+        "dc": -1.83,
+        "dist_px": 60.003,
+        "angle_deg": 91.748,
+        "angle_gap_deg": 88.252,
+        "within_15deg": false
+      },
+      {
+        "id": "tilt_y_plus",
+        "nominal_deg": 90.0,
+        "status": "ok",
+        "dr": 1.6,
+        "dc": 63.301,
+        "dist_px": 63.322,
+        "angle_deg": 1.448,
+        "angle_gap_deg": 88.552,
+        "within_15deg": false
+      },
+      {
+        "id": "tilt_y_minus",
+        "nominal_deg": 270.0,
+        "status": "ok",
+        "dr": -1.032,
+        "dc": -62.531,
+        "dist_px": 62.54,
+        "angle_deg": 180.946,
+        "angle_gap_deg": 89.054,
+        "within_15deg": false
+      },
+      {
+        "id": "ladder_x",
+        "nominal_deg": 0.0,
+        "status": "ok",
+        "dr": -87.336,
+        "dc": 1.918,
+        "dist_px": 87.358,
+        "angle_deg": 271.258,
+        "angle_gap_deg": 88.742,
+        "within_15deg": false
+      },
+      {
+        "id": "ladder_y",
+        "nominal_deg": 90.0,
+        "status": "ok",
+        "dr": -4.569,
+        "dc": 78.179,
+        "dist_px": 78.312,
+        "angle_deg": 356.655,
+        "angle_gap_deg": 93.345,
+        "within_15deg": false
+      }
+    ],
+    "capture_dir": "data\\debug\\hw_window_20261130_dir_full",
+    "n_frames": 60,
+    "zero_order_px": {
+      "row": 1103.314,
+      "col": 1229.185
+    },
+    "column_angles_deg": {
+      "fy": {
+        "source_probe": "grating_y_p128",
+        "vector": [
+          -0.436,
+          -58.557
+        ],
+        "angle_deg": 180.427,
+        "ideal_deg": 90.0,
+        "deviation_deg": 90.427
+      },
+      "fx": {
+        "source_probe": "grating_x_p128",
+        "vector": [
+          59.039,
+          -1.888
+        ],
+        "angle_deg": 91.832,
+        "ideal_deg": 0.0,
+        "deviation_deg": 91.832
+      }
+    },
+    "column_separation_deg": 88.595,
+    "separation_minus_expected_deg": 0.051,
+    "angle_tol_deg": 2.0,
+    "separation_pass": true
+  },
+  "blaze2d_frozen": {
+    "name": "blaze2d_frozen",
+    "value": true,
+    "status": "pass",
+    "not_assessable": [],
+    "conditions": [
+      {
+        "name": "residual_rms_px",
+        "observed": 0.51,
+        "limit": 1.0,
+        "comparison": "<=",
+        "pass": true
+      },
+      {
+        "name": "max_rel_err",
+        "observed": 0.01,
+        "limit": 0.02,
+        "comparison": "<=",
+        "pass": true
+      },
+      {
+        "name": "axis_separation_deg",
+        "observed": 90.078,
+        "limit": "88.544 +- 2.000",
+        "comparison": "|delta| <=",
+        "deviation": 1.534,
+        "pass": true
+      },
+      {
+        "name": "rank_guard",
+        "observed": 0.97327,
+        "limit": 0.1,
+        "comparison": ">=",
+        "pass": true
+      }
+    ],
+    "per_point": [
+      {
+        "id": "blaze2d_px128_py192_sx+1_sy+1",
+        "fy": 0.005208,
+        "fx": 0.007812,
+        "measured_dr": -57.506,
+        "measured_dc": 41.624,
+        "predicted_dr": -57.426,
+        "predicted_dc": 41.257,
+        "residual_px": 0.375
+      },
+      {
+        "id": "blaze2d_px128_py192_sx+1_sy-1",
+        "fy": -0.005208,
+        "fx": 0.007812,
+        "measured_dr": -58.988,
+        "measured_dc": -39.327,
+        "predicted_dr": -59.295,
+        "predicted_dc": -38.688,
+        "residual_px": 0.709
+      },
+      {
+        "id": "blaze2d_px192_py128_sx+1_sy+1",
+        "fy": 0.007812,
+        "fx": 0.005208,
+        "measured_dr": -37.547,
+        "measured_dc": 60.685,
+        "predicted_dr": -37.505,
+        "predicted_dc": 60.816,
+        "residual_px": 0.137
+      },
+      {
+        "id": "blaze2d_px192_py128_sx+1_sy-1",
+        "fy": -0.007812,
+        "fx": 0.005208,
+        "measured_dr": -40.608,
+        "measured_dc": -58.564,
+        "predicted_dr": -40.308,
+        "predicted_dc": -59.103,
+        "residual_px": 0.617
+      }
+    ],
+    "capture_dir": "data\\debug\\hw_window_20261130_dir_full",
+    "zero_order_px": {
+      "row": 1103.314,
+      "col": 1229.185
+    },
+    "ids_listed": [
+      "blaze2d_px128_py192_sx+1_sy+1",
+      "blaze2d_px128_py192_sx+1_sy-1",
+      "blaze2d_px192_py128_sx+1_sy+1",
+      "blaze2d_px192_py128_sx+1_sy-1"
+    ],
+    "ids_used": [
+      "blaze2d_px128_py192_sx+1_sy+1",
+      "blaze2d_px128_py192_sx+1_sy-1",
+      "blaze2d_px192_py128_sx+1_sy+1",
+      "blaze2d_px192_py128_sx+1_sy-1"
+    ],
+    "A_matrix": [
+      [
+        179.4043,
+        -7470.1196
+      ],
+      [
+        7674.7829,
+        164.4338
+      ]
+    ],
+    "singular_values": [
+      7677.0076,
+      7471.7975
+    ],
+    "condition_number": 1.0275,
+    "column_separation_deg": 90.078
+  },
+  "direction_freeze_pass": true,
+  "not_assessable": []
+}

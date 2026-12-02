@@ -62,7 +62,9 @@ import numpy as np
 from loguru import logger
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CHECKPOINT = "data/debug/closed_loop_timing_20261128_cuda/promoted_0016_reg20261128"
+DEFAULT_CHECKPOINT = (
+    "data/debug/closed_loop_timing_20261128_cuda/promoted_0016_reg20261128"
+)
 DEFAULT_OUT = "data/debug/continuous_shaping_20261128"
 LOCK_POLL_S = 1.0
 SESSION_SCHEMA = "continuous_shaping_run/session/1"
@@ -136,18 +138,48 @@ def build_plan(args: argparse.Namespace, specs: tuple[Any, Any]) -> Any:
     )
 
 
+def build_carrier_phase(alpha: float, grid_size: int) -> np.ndarray:
+    """构造沿 x 轴的线性载波相位（弧度），mod 2π 由 ``create_phase_from_array`` 负责。
+
+    与 ``scripts/slm/tilt_verification_20261201.py:88-96`` 同式：
+    ``alpha * (x - centre)`` 沿列方向线性斜坡，tiled 到整面板。
+    SLM↔相机 90° 轴交换下，该相位在 CCD 上把衍射斑搬向 −y 方向。
+    ``alpha=0.0`` 时返回全零相位，等价于原行为。
+    """
+    if alpha == 0.0:
+        return np.zeros((grid_size, grid_size), dtype=np.float64)
+    centre = (grid_size - 1) / 2.0
+    x = np.arange(grid_size, dtype=np.float64) - centre
+    return np.tile(alpha * x, (grid_size, 1)).astype(np.float64)
+
+
 def psf_precheck(
     specs: Any,
     checkpoint: Path,
     *,
     xy: np.ndarray,
     exposure_ms: float,
+    soften_edge_px: float = 0.0,
+    normalize_amplitude: bool = False,
+    max_step_rad: float = 0.35,
+    carrier_tilt_y: float = 0.0,
 ) -> tuple[dict[str, Any], str | None]:
-    """零相位 PSF 分辨率预检（离线，不占设备）。
+    """零相位 PSF 分辨率预检 + 窗口对比度可达性检查（离线，不占设备）。
 
     返回（PSF 摘要, 最差目标的拒绝理由或 ``None``）。目标最小边长低于
     ``0.5 × FWHM`` 时，起点 PSF 已比目标宽，必须在采第一帧之前拒绝，而不是跑满
     轮次后归因为"算法不收敛"。
+
+    对比度可达性（报告 §4.6.3 第 9 条）：用 ``refine_phase`` 在分析网格上优化
+    出的相位预测，在目标窗口内算可达 CV（cv_field，与决策时
+    ``compare_to_target`` 同口径），与目标 CV 比较。目标 CV 超过可达 CV 时，
+    窗口内物理上不存在目标对比度，闭环再优化也无法达成，在计划阶段拒绝。
+    注意：可达上限是**优化后模型能拿到的 cv_field**，不是零相位 PSF 的 CV
+    （零相位只是未整形的下界参考，整形可以把对比度提高）。
+
+    ``soften_edge_px`` / ``normalize_amplitude`` / ``max_step_rad`` 要传会话自己的
+    口径（policy 的值）：这里报的 ``cv_target`` / ``cv_field`` 必须与闭环验收读到的
+    是同一组数，否则同一窗口在这里报 1.957、在闭环里读 1.68，两边对不上。
 
     FWHM 必须量在 **1 px 步长、以检查点 ``origin_xy`` 为中心**的探针网格上：
     会话分析网格步长 2 px，采样不足会把 FWHM 算偏（2026-11-28：同一点 2 px 网格
@@ -175,15 +207,93 @@ def psf_precheck(
         forward = FrozenDefocusForward(params, np.asarray(xy), device=None)
         psf = predict_psf_fwhm(forward, exposure_ms=float(exposure_ms))
         psf["probe_grid"] = "analysis"
+
+    # 窗口对比度可达性检查（报告 §4.6.3 第 9 条）：用 ``refine_phase``
+    # 在分析网格上优化出的相位预测，在目标窗口内算可达 CV（cv_field），
+    # 与目标 CV（cv_target）比较。目标 CV 超过可达 CV 时，窗口内物理上
+    # 不存在目标对比度，闭环再优化也无法达成，必须在计划阶段拒绝。
+    #
+    # 注意：**不是**用零相位 PSF 的 CV 当上限 —— 零相位是未整形的参考，
+    # 整形可以把对比度提高，所以零相位 CV 只是下界而非上界。真正的可达
+    # 上限是 ``refine_phase`` 优化后能拿到的 cv_field（与 ``--check-model``
+    # 同口径，也与决策时 compare_to_target 的 cv_field 同口径）。
+    import torch
+
+    from ao_shaping.gui.slm.continuous_shaping import build_target
+    from ao_shaping.gui.slm.closed_loop_shaping import (
+        compare_to_target,
+        forward_bias,
+        refine_phase,
+    )
+
+    analysis_forward = FrozenDefocusForward(params, np.asarray(xy), device=None)
+    grid_size = int(getattr(analysis_forward.params, "grid_size", 0) or 0)
+    device = getattr(analysis_forward, "device", None)
+    bias = forward_bias(analysis_forward, float(exposure_ms))
+
     worst: tuple[float, str] | None = None
+    worst_contrast: tuple[float, str] | None = None
     for spec in specs:
         reason = check_target_against_psf(spec, psf)
-        if reason is None:
-            continue
-        edge = 2.0 * min(float(spec.half_width), float(spec.half_height))
-        ratio = edge / float(psf["fwhm_px"])
-        if worst is None or ratio < worst[0]:
-            worst = (ratio, reason)
+        if reason is not None:
+            edge = 2.0 * min(float(spec.half_width), float(spec.half_height))
+            ratio = edge / float(psf["fwhm_px"])
+            if worst is None or ratio < worst[0]:
+                worst = (ratio, reason)
+
+        # 对比度可达性：refine_phase 优化后模型在窗口内能达到的 cv_field
+        target_field = build_target(
+            np.asarray(xy),
+            spec,
+            soften_edge_px=float(soften_edge_px),
+            normalize_amplitude=bool(normalize_amplitude),
+        )
+        target_cv = (
+            float(np.std(target_field) / np.mean(target_field))
+            if np.mean(target_field) > 0
+            else 0.0
+        )
+        # 优化相位后在窗口内的可达 CV（与 decision-time cv_field 同口径）
+        # iterations/lr/phase_rms_cap 取闭环默认值（step_iterations=60、step_lr=0.02、
+        # phase_rms_cap=1.2），只把 max_step_rad 交给 policy，与第 1822 行的候选生成
+        # 同式。
+        proposal = refine_phase(
+            analysis_forward,
+            target_field,
+            build_carrier_phase(carrier_tilt_y, grid_size),
+            iterations=60,
+            lr=0.02,
+            max_step_rad=float(max_step_rad),
+            phase_rms_cap=1.2,
+            device=device,
+            exposure_ms=float(exposure_ms),
+            bias=bias,
+        )
+        with torch.no_grad():
+            predicted = analysis_forward.predict(
+                torch.as_tensor(
+                    np.asarray(proposal.phase, dtype=np.float32), device=device
+                ),
+                exposure_ms=float(exposure_ms),
+            )
+        predicted_np = predicted.detach().cpu().numpy()
+        while predicted_np.ndim > 2:
+            predicted_np = predicted_np[0]
+        metrics = compare_to_target(predicted_np, target_field, bias=bias)
+        reachable_cv = float(metrics.get("cv_field", 0.0))
+        if target_cv > reachable_cv and reachable_cv > 0:
+            contrast_reason = (
+                f"目标 CV {target_cv:.3f} > 窗口可达上限 {reachable_cv:.3f}"
+                f"（refine_phase 优化后模型在目标窗口内可达的 cv_field；"
+                f"模型预测分数 {proposal.predicted_score:.3f}）。"
+                "目标对比度在当前分析窗口内物理不可达，闭环优化无法凭空造出（报告 §4.6.3）。"
+            )
+            if worst_contrast is None or target_cv > worst_contrast[0]:
+                worst_contrast = (target_cv, contrast_reason)
+
+    # 优先返回更严重的拒绝理由：先比对度可达性，再比分辨率
+    if worst_contrast is not None:
+        return psf, worst_contrast[1]
     return psf, None if worst is None else worst[1]
 
 
@@ -268,7 +378,12 @@ def build_config(
 
 def event_sink() -> tuple[Callable[[Any], None], dict[str, Any]]:
     """会话事件 → 日志 + 一个线程可读的小状态盒（当前阶段、设备描述）。"""
-    box: dict[str, Any] = {"stage": None, "bench": None, "exposure_ms": None, "events": []}
+    box: dict[str, Any] = {
+        "stage": None,
+        "bench": None,
+        "exposure_ms": None,
+        "events": [],
+    }
     interesting = {
         "session_started",
         "stage",
@@ -324,7 +439,9 @@ def drive_session(
         finally:
             done.set()
 
-    thread = threading.Thread(target=worker, name="continuous-shaping-session", daemon=True)
+    thread = threading.Thread(
+        target=worker, name="continuous-shaping-session", daemon=True
+    )
     started = time.monotonic()
     hold_started: float | None = None
     stop_requested = False
@@ -346,7 +463,10 @@ def drive_session(
                 if hold_started is None:
                     hold_started = time.monotonic()
                     logger.info("进入保持阶段，预算 {:.1f} s", hold_seconds)
-                elif not stop_requested and time.monotonic() - hold_started >= hold_seconds:
+                elif (
+                    not stop_requested
+                    and time.monotonic() - hold_started >= hold_seconds
+                ):
                     logger.info("保持预算到点：请求停止（相位保持，不回零，不动激光）")
                     session.request_stop()
                     stop_requested = True
@@ -367,7 +487,11 @@ def drive_session(
 def acquire_lock(wait_s: float) -> tuple[Any, dict[str, Any]]:
     from ao_shaping.tools.kernels.device_mutex import DeviceLock
 
-    record: dict[str, Any] = {"acquired_utc": None, "released_utc": None, "released": None}
+    record: dict[str, Any] = {
+        "acquired_utc": None,
+        "released_utc": None,
+        "released": None,
+    }
     lock = DeviceLock.default()
     deadline = time.monotonic() + max(0.0, float(wait_s))
     while True:
@@ -387,7 +511,8 @@ def release_lock(lock: Any, record: dict[str, Any]) -> None:
     acquired = record.get("acquired_utc")
     if acquired is not None:
         record["held_s"] = round(
-            (datetime.now(UTC) - datetime.fromisoformat(str(acquired))).total_seconds(), 3
+            (datetime.now(UTC) - datetime.fromisoformat(str(acquired))).total_seconds(),
+            3,
         )
     try:
         lock.release()
@@ -399,7 +524,10 @@ def release_lock(lock: Any, record: dict[str, Any]) -> None:
 
 
 def write_optical_path_record(
-    session_dir: Path, args: argparse.Namespace, config: Mapping[str, Any], box: Mapping[str, Any]
+    session_dir: Path,
+    args: argparse.Namespace,
+    config: Mapping[str, Any],
+    box: Mapping[str, Any],
 ) -> None:
     """标准光路记录：只写本次确知的字段，探针状态如实标注为沿用。"""
     record = {
@@ -442,7 +570,10 @@ def write_optical_path_record(
 
 def execute(args: argparse.Namespace) -> int:
     from ao_shaping.gui.slm.closed_loop_shaping import analysis_grid
-    from ao_shaping.gui.slm.continuous_shaping import ContinuousShapingSession, SessionRecorder
+    from ao_shaping.gui.slm.continuous_shaping import (
+        ContinuousShapingSession,
+        SessionRecorder,
+    )
     from ao_shaping.gui.slm.continuous_shaping_bench import SessionHardwareBench
 
     checkpoint = resolve_path(args.checkpoint)
@@ -456,7 +587,12 @@ def execute(args: argparse.Namespace) -> int:
     policy = build_policy(args)
     xy = analysis_grid((float(args.centre_x), float(args.centre_y)), int(args.span))
     config = build_config(
-        args, specs=specs, plan=plan, policy=policy, grid_size=grid_size, checkpoint=checkpoint
+        args,
+        specs=specs,
+        plan=plan,
+        policy=policy,
+        grid_size=grid_size,
+        checkpoint=checkpoint,
     )
 
     # 先建物理预测模型：模型加载失败时不持锁、不占设备。
@@ -474,6 +610,28 @@ def execute(args: argparse.Namespace) -> int:
         args.span,
         len(plan.waypoints),
     )
+
+    # 计划阶段对比度可达性预检（报告 §4.6.3 第 9 条）：在拿锁、占设备之前，
+    # 用 refine_phase 优化后的模型在目标窗口内可达的 cv_field 与目标 CV 比较。
+    # 目标 CV 超过可达上限时拒绝启动，避免跑满轮次后归因为"算法不收敛"。
+    if not bool(args.allow_target_below_psf):
+        try:
+            _psf, precheck_reason = psf_precheck(
+                specs,
+                checkpoint,
+                xy=xy,
+                exposure_ms=float(args.exposure_ms),
+                soften_edge_px=float(policy.soften_edge_px),
+                normalize_amplitude=bool(policy.normalize_target_amplitude),
+                max_step_rad=float(policy.max_step_rad),
+                carrier_tilt_y=float(args.carrier_tilt_y),
+            )
+        except Exception as exc:  # 载波相位下模型预测可能过饱和
+            logger.error("PSF 预检异常（可用 --allow-target-below-psf 跳过）：{}", exc)
+            return 2
+        if precheck_reason is not None:
+            logger.error("PSF 预检拒绝启动：{}", precheck_reason)
+            return 2
 
     session_dir = resolve_path(args.out) / f"session_{datetime.now(UTC):%Y%m%d_%H%M%S}"
     lock, lock_record = acquire_lock(float(args.wait_until_idle))
@@ -494,7 +652,7 @@ def execute(args: argparse.Namespace) -> int:
         plan=plan,
         policy=policy,
         recorder=recorder,
-        start_phase=np.zeros((grid_size, grid_size), dtype=np.float64),
+        start_phase=build_carrier_phase(float(args.carrier_tilt_y), grid_size),
         forward=forward,
         candidate_policy="auto",
         allow_target_below_psf=bool(args.allow_target_below_psf),
@@ -512,7 +670,9 @@ def execute(args: argparse.Namespace) -> int:
         )
         summary = result["summary"]
         if result["traceback"]:
-            (session_dir / "error.txt").write_text(str(result["traceback"]), encoding="utf-8")
+            (session_dir / "error.txt").write_text(
+                str(result["traceback"]), encoding="utf-8"
+            )
             logger.error("会话异常：{}\n{}", result["error"], result["traceback"])
         if summary is not None:
             accepted = sum(1 for w in summary.waypoints if w.get("state") == "accepted")
@@ -543,7 +703,8 @@ def execute(args: argparse.Namespace) -> int:
             "exit_code": exit_code,
         }
         (session_dir / "session.json").write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+            json.dumps(payload, ensure_ascii=False, indent=2, default=str),
+            encoding="utf-8",
         )
         write_optical_path_record(session_dir, args, config, box)
         logger.info("会话目录：{}", session_dir)
@@ -558,7 +719,11 @@ def execute(args: argparse.Namespace) -> int:
         (session_dir / "release.json").write_text(
             json.dumps(release, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        logger.info("设备锁已释放：{}；会话设备已关闭：{}", lock_record["released"], session.bench.closed)
+        logger.info(
+            "设备锁已释放：{}；会话设备已关闭：{}",
+            lock_record["released"],
+            session.bench.closed,
+        )
     return exit_code
 
 
@@ -602,17 +767,31 @@ def check_model(args: argparse.Namespace) -> int:
     forward = FrozenDefocusForward(params, np.asarray(xy), device=None)
     # 分辨率预检：目标小于 PSF 极限时如实报告（不拦 --check-model，它是诊断）。
     # 与 plan-only 共用同一探针口径：1 px 步长、以检查点 origin_xy 为中心。
-    psf, _ = psf_precheck(specs, checkpoint, xy=xy, exposure_ms=float(args.exposure_ms))
+    try:
+        psf, _ = psf_precheck(
+            specs,
+            checkpoint,
+            xy=xy,
+            exposure_ms=float(args.exposure_ms),
+            soften_edge_px=float(policy.soften_edge_px),
+            normalize_amplitude=bool(policy.normalize_target_amplitude),
+            max_step_rad=float(policy.max_step_rad),
+            carrier_tilt_y=float(args.carrier_tilt_y),
+        )
+    except Exception as exc:  # 载波相位下模型预测可能过饱和
+        logger.error("零相位 PSF 预检失败：{}", exc)
+        psf = None
     psf_rejects = [
         reason
         for spec in specs
-        if (reason := check_target_against_psf(spec, psf)) is not None
+        if psf is not None
+        and (reason := check_target_against_psf(spec, psf)) is not None
     ]
     started = time.monotonic()
     proposal = refine_phase(
         forward,
         target,
-        np.zeros((grid_size, grid_size), dtype=np.float64),
+        build_carrier_phase(float(args.carrier_tilt_y), grid_size),
         iterations=int(args.check_iterations),
         max_step_rad=float(policy.max_step_rad),
         exposure_ms=float(args.exposure_ms),
@@ -632,11 +811,15 @@ def check_model(args: argparse.Namespace) -> int:
     predicted_np = predicted.detach().cpu().numpy()
     while predicted_np.ndim > 2:
         predicted_np = predicted_np[0]
-    predicted_metrics = compare_to_target(
-        predicted_np,
-        target,
-        bias=forward_bias(forward, float(args.exposure_ms)),
-    )
+    try:
+        predicted_metrics = compare_to_target(
+            predicted_np,
+            target,
+            bias=forward_bias(forward, float(args.exposure_ms)),
+        )
+    except ValueError as exc:  # 载波相位下模型预测可能过饱和
+        logger.warning("模型预测指标不可算：{}", exc)
+        predicted_metrics = None
     document = {
         "mode": "check-model",
         "ok": bool(np.isfinite(proposal.predicted_score)),
@@ -647,10 +830,20 @@ def check_model(args: argparse.Namespace) -> int:
         "phase_shape": list(np.asarray(proposal.phase).shape),
         "predicted_score": float(proposal.predicted_score),
         "predicted_score_scale": "验收尺度（0–2，越小越好；与 compare_to_target 同式）",
-        "predicted_metrics": {
-            key: float(predicted_metrics[key])
-            for key in ("correlation", "relative_l2", "cv_field", "cv_target", "clipped_fraction")
-        },
+        "predicted_metrics": (
+            {
+                key: float(predicted_metrics[key])
+                for key in (
+                    "correlation",
+                    "relative_l2",
+                    "cv_field",
+                    "cv_target",
+                    "clipped_fraction",
+                )
+            }
+            if predicted_metrics is not None
+            else None
+        ),
         "psf": psf,
         "psf_reject": psf_rejects or None,
         "allow_target_below_psf": bool(args.allow_target_below_psf),
@@ -713,7 +906,11 @@ class _SimForward:
         import torch
         import torch.nn.functional as functional
 
-        tensor = phase if torch.is_tensor(phase) else torch.as_tensor(phase, dtype=torch.float32)
+        tensor = (
+            phase
+            if torch.is_tensor(phase)
+            else torch.as_tensor(phase, dtype=torch.float32)
+        )
         pooled = functional.adaptive_avg_pool2d(
             torch.sigmoid(tensor.float())[None, None], self._shape
         )
@@ -723,7 +920,10 @@ class _SimForward:
 def self_check(args: argparse.Namespace) -> int:
     """离线跑完整编排并断言落盘契约；不导入任何驱动、不需要检查点。"""
     from ao_shaping.gui.slm.closed_loop_shaping import analysis_grid
-    from ao_shaping.gui.slm.continuous_shaping import ContinuousShapingSession, SessionRecorder
+    from ao_shaping.gui.slm.continuous_shaping import (
+        ContinuousShapingSession,
+        SessionRecorder,
+    )
 
     import tempfile
 
@@ -797,9 +997,15 @@ def self_check(args: argparse.Namespace) -> int:
             counts = payload.get("counts", {})
             details["counts"] = counts
             # 核心契约：每次下发都有相位落盘，每次采集都有原始帧落盘。
-            checks["every_push_saved"] = counts.get("phase_pushes") == counts.get("phases") == len(phases)
-            checks["every_capture_saved"] = counts.get("captures") == counts.get("frames") == len(frames)
-            checks["slm_state_recorded"] = (session_dir / "slm_state.jsonl").stat().st_size > 0
+            checks["every_push_saved"] = (
+                counts.get("phase_pushes") == counts.get("phases") == len(phases)
+            )
+            checks["every_capture_saved"] = (
+                counts.get("captures") == counts.get("frames") == len(frames)
+            )
+            checks["slm_state_recorded"] = (
+                session_dir / "slm_state.jsonl"
+            ).stat().st_size > 0
         checks["records_jsonl"] = (session_dir / "records.jsonl").stat().st_size > 0
         checks["bench_closed"] = bool(bench.closed)
         checks["no_driver_imported"] = (
@@ -819,29 +1025,82 @@ def self_check(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     mode = parser.add_argument_group("模式（默认 plan-only，不占设备）")
-    mode.add_argument("--execute", action="store_true", help="真实采集：拿设备锁、开 SLM/CCD")
-    mode.add_argument("--self-check", action="store_true", help="离线自检：离线仿真台 + 假模型，不断言收敛")
-    mode.add_argument("--check-model", action="store_true", help="模型预检：真实检查点跑候选生成，不占设备")
-    mode.add_argument("--check-iterations", type=int, default=3, help="--check-model 的迭代数")
+    mode.add_argument(
+        "--execute", action="store_true", help="真实采集：拿设备锁、开 SLM/CCD"
+    )
+    mode.add_argument(
+        "--self-check",
+        action="store_true",
+        help="离线自检：离线仿真台 + 假模型，不断言收敛",
+    )
+    mode.add_argument(
+        "--check-model",
+        action="store_true",
+        help="模型预检：真实检查点跑候选生成，不占设备",
+    )
+    mode.add_argument(
+        "--check-iterations", type=int, default=3, help="--check-model 的迭代数"
+    )
     geometry = parser.add_argument_group("分析窗口与矩形（坐标为 CCD 像素）")
     geometry.add_argument("--centre-x", type=float, default=1226.0)
     geometry.add_argument("--centre-y", type=float, default=1105.0)
     geometry.add_argument(
-        "--span", type=int, default=12,
+        "--span",
+        type=int,
+        default=12,
         help="分析窗口半宽（步长 2 px）；默认 12 由注册偏移拟合同时验证的模型-实测一致性支撑",
     )
-    for prefix, label, hw, hh in (("start", "初始", 6.0, 6.0), ("final", "最终", 8.0, 5.0)):
-        geometry.add_argument(f"--{prefix}-cx", type=float, default=None, help=f"{label}矩形中心 x（默认=分析中心）")
-        geometry.add_argument(f"--{prefix}-cy", type=float, default=None, help=f"{label}矩形中心 y（默认=分析中心）")
-        geometry.add_argument(f"--{prefix}-hw", type=float, default=hw, help=f"{label}矩形半宽")
-        geometry.add_argument(f"--{prefix}-hh", type=float, default=hh, help=f"{label}矩形半高")
-    geometry.add_argument("--max-step-px", type=float, default=1.0, help="相邻路径点最大几何变化")
-    geometry.add_argument("--steps", type=int, default=None, help="路径步数（默认按 max-step-px 自动）")
+    geometry.add_argument(
+        "--carrier-tilt-y",
+        type=float,
+        default=0.0,
+        help="线性载波相位幅度（rad/控制像素，沿 x 轴）；SLM↔相机 90° 轴交换下在 CCD 上把衍射斑搬向 −y。"
+        "0.0=全零相位（原行为）；0.1 ≈ 搬移 −120 px（2026-12-01 纯倾斜实测）",
+    )
+    for prefix, label, hw, hh in (
+        ("start", "初始", 6.0, 6.0),
+        ("final", "最终", 8.0, 5.0),
+    ):
+        geometry.add_argument(
+            f"--{prefix}-cx",
+            type=float,
+            default=None,
+            help=f"{label}矩形中心 x（默认=分析中心）",
+        )
+        geometry.add_argument(
+            f"--{prefix}-cy",
+            type=float,
+            default=None,
+            help=f"{label}矩形中心 y（默认=分析中心）",
+        )
+        geometry.add_argument(
+            f"--{prefix}-hw", type=float, default=hw, help=f"{label}矩形半宽"
+        )
+        geometry.add_argument(
+            f"--{prefix}-hh", type=float, default=hh, help=f"{label}矩形半高"
+        )
+    geometry.add_argument(
+        "--max-step-px", type=float, default=1.0, help="相邻路径点最大几何变化"
+    )
+    geometry.add_argument(
+        "--steps", type=int, default=None, help="路径步数（默认按 max-step-px 自动）"
+    )
     model = parser.add_argument_group("物理预测模型")
-    model.add_argument("--checkpoint", default=DEFAULT_CHECKPOINT, help="frozen_parameters.json 或其目录")
-    model.add_argument("--grid-size", type=int, default=128, help="控制网格兜底；检查点可读时以检查点为准")
+    model.add_argument(
+        "--checkpoint",
+        default=DEFAULT_CHECKPOINT,
+        help="frozen_parameters.json 或其目录",
+    )
+    model.add_argument(
+        "--grid-size",
+        type=int,
+        default=128,
+        help="控制网格兜底；检查点可读时以检查点为准",
+    )
     device = parser.add_argument_group("设备（--execute 才生效）")
     device.add_argument("--slm-number", type=int, default=1)
     device.add_argument("--wavelength", type=int, default=1064)
@@ -850,25 +1109,62 @@ def build_parser() -> argparse.ArgumentParser:
     device.add_argument("--exposure-ms", type=float, default=0.05)
     device.add_argument("--settle-s", type=float, default=0.15)
     device.add_argument("--discard-frames", type=int, default=3)
-    device.add_argument("--wait-until-idle", type=float, default=120.0, help="设备锁等待上限（秒）")
+    device.add_argument(
+        "--wait-until-idle", type=float, default=120.0, help="设备锁等待上限（秒）"
+    )
     policy_group = parser.add_argument_group("判据与节奏")
     policy_group.add_argument("--max-l2", type=float, default=0.5)
     policy_group.add_argument("--min-corr", type=float, default=0.90)
-    policy_group.add_argument("--min-cv-field", type=float, default=0.05, help="归一化场 CV 下限（挡平场骗过高相关）")
-    policy_group.add_argument("--dwell-ms", type=float, default=200.0, help="每次下发后的停留（用户指定 200 ms）")
-    policy_group.add_argument("--max-rounds", type=int, default=8, help="每路径点最大轮次")
-    policy_group.add_argument("--hold-interval", type=float, default=1.0, help="保持阶段采样间隔（秒）")
-    policy_group.add_argument("--soften-edge", type=float, default=1.0, help="目标边缘软化 px（契约 §2 默认 1.0；0=硬边缘）")
-    policy_group.add_argument("--allow-target-below-psf", action="store_true", help="放行小于 PSF 分辨率极限的目标（记录进 config，结果不可达属预期）")
-    policy_group.add_argument("--no-normalize", action="store_true", help="关闭目标幅值归一（记录进 config）")
     policy_group.add_argument(
-        "--max-step-rad", type=float, default=2.0,
+        "--min-cv-field",
+        type=float,
+        default=0.05,
+        help="归一化场 CV 下限（挡平场骗过高相关）",
+    )
+    policy_group.add_argument(
+        "--dwell-ms",
+        type=float,
+        default=200.0,
+        help="每次下发后的停留（用户指定 200 ms）",
+    )
+    policy_group.add_argument(
+        "--max-rounds", type=int, default=8, help="每路径点最大轮次"
+    )
+    policy_group.add_argument(
+        "--hold-interval", type=float, default=1.0, help="保持阶段采样间隔（秒）"
+    )
+    policy_group.add_argument(
+        "--soften-edge",
+        type=float,
+        default=1.0,
+        help="目标边缘软化 px（契约 §2 默认 1.0；0=硬边缘）",
+    )
+    policy_group.add_argument(
+        "--allow-target-below-psf",
+        action="store_true",
+        help="放行小于 PSF 分辨率极限的目标（记录进 config，结果不可达属预期）",
+    )
+    policy_group.add_argument(
+        "--no-normalize", action="store_true", help="关闭目标幅值归一（记录进 config）"
+    )
+    policy_group.add_argument(
+        "--max-step-rad",
+        type=float,
+        default=2.0,
         help="相位信赖域半径（rad）；0.35 时优化器几乎不动（2026-11-28 探针）",
     )
-    policy_group.add_argument("--on-blocked", choices=["abort", "skip", "retry"], default="abort")
-    policy_group.add_argument("--hold-seconds", type=float, default=60.0, help="保持阶段预算，到点停止")
-    policy_group.add_argument("--max-seconds", type=float, default=900.0, help="整场墙钟兜底")
-    parser.add_argument("--out", default=DEFAULT_OUT, help="会话根目录（其下建 session_<时间戳>）")
+    policy_group.add_argument(
+        "--on-blocked", choices=["abort", "skip", "retry"], default="abort"
+    )
+    policy_group.add_argument(
+        "--hold-seconds", type=float, default=60.0, help="保持阶段预算，到点停止"
+    )
+    policy_group.add_argument(
+        "--max-seconds", type=float, default=900.0, help="整场墙钟兜底"
+    )
+    parser.add_argument(
+        "--out", default=DEFAULT_OUT, help="会话根目录（其下建 session_<时间戳>）"
+    )
     return parser
 
 
@@ -897,7 +1193,12 @@ def main(argv: list[str] | None = None) -> int:
             "checkpoint_exists": checkpoint.exists(),
             "grid_size": grid_size,
             "config": build_config(
-                args, specs=specs, plan=plan, policy=policy, grid_size=grid_size, checkpoint=checkpoint
+                args,
+                specs=specs,
+                plan=plan,
+                policy=policy,
+                grid_size=grid_size,
+                checkpoint=checkpoint,
             ),
             "waypoints": [spec.as_dict() for spec in plan.waypoints],
             "session_root": str(resolve_path(args.out)),
@@ -909,13 +1210,19 @@ def main(argv: list[str] | None = None) -> int:
             # 分辨率预检：目标比 PSF 还小时拒绝启动（离线即可判定）。
             from ao_shaping.gui.slm.closed_loop_shaping import analysis_grid
 
-            xy = analysis_grid((float(args.centre_x), float(args.centre_y)), int(args.span))
+            xy = analysis_grid(
+                (float(args.centre_x), float(args.centre_y)), int(args.span)
+            )
             try:
                 psf, reason = psf_precheck(
                     plan.waypoints,
                     checkpoint,
                     xy=xy,
                     exposure_ms=float(args.exposure_ms),
+                    soften_edge_px=float(policy.soften_edge_px),
+                    normalize_amplitude=bool(policy.normalize_target_amplitude),
+                    max_step_rad=float(policy.max_step_rad),
+                    carrier_tilt_y=float(args.carrier_tilt_y),
                 )
             except Exception as exc:  # 预测失败与 run 里的预检同源，早报更便宜
                 logger.error("零相位 PSF 预检失败：{}", exc)

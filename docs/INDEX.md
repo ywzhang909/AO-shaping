@@ -15,6 +15,9 @@
 |---|---|
 | `architecture.md` | `ao_shaping.model` 光场数据类模型（PhaseMap/ComplexField/OPD 等，像素间距+波长+来源元数据） |
 | `drivers_architecture.md` | `drivers/` 硬件抽象层设计：多品牌设备接入 + 虚拟仿真环境 |
+| `diagrams/ao_shaping_architecture.drawio` | 当前架构总览图：①入口 → ②运行器 → ③策略 → ④a算法/④b设备 → ⑤数据与工具，右侧 2f-Fourier 实验光路与指标闭环；同目录 `.yaml` 为可再生成的源，`.png`/`.svg` 为导出 |
+| `diagrams/ao_shaping_target_architecture.drawio` | 远期目标架构图：在当前骨架上扩展「认知与可解释决策 / 统一表征 / 泛化与持续学习」三层与人机环境闭环；同目录 `.yaml`/`.png`/`.svg` |
+| `dev/roadmap_multimodal_xai_20261130.md` | 远期规划：多模态统一表征与泛化学习、人机环境可解释智能两条主线的需求映射、目标架构、分期路线与验收口径 |
 | `gui.md` | Streamlit GUI 总览，按设备域分包于 `src/ao_shaping/gui/` |
 | `sampling_assist_usage.md` | SLM 整形页「远场尺寸换算 → 采样光路」popover 的用户手册：`S_CCD = S·f_sample/f_main` 换算、五条可达性判据、操作步骤与界面截图（截图由 `scripts/slm/screenshot_sampling_assist.py` 无设备渲染） |
 | `hardware_drivers.md` | 硬件驱动清单（Thorlabs WFS / SLM / CCD / DM 各品牌支持矩阵） |
@@ -42,6 +45,8 @@
 | `dev/project_structure.md` | 项目包结构逐文件详解（外迁自根 AGENTS.md 的 `Project Structure`；根文档只留精简树 + 指向本文） |
 | `dev/extension_guide.md` | 二次开发与扩展指南：改动分层路由 + 最小模板（何时加新设备/算法/CLI，复用哪些 canonical 入口） |
 | `dev/todo_archive.md` | 已决事项档案（每条都是"一次决策的证据"，非变更日志） |
+| `dev/unified_shaping_measurement_standard_20261201.md` | **整形测量与验收统一口径（唯一）**：复核 11-22—12-01 文本指出的 I1–I19 不一致逐条归属 + 统一标准（有效方向数 `n_eff`、交付布局 `center_padded`、counts vs counts/ms、三分母、验收三段式、归因边界）；只登记不改生产代码 |
+| `dev/amplitude_abba_onmachine_checklist_20261201.md` | **E1 同方向多幅值 ABBA 上机清单**：86 状态/430 帧采集命令、暗场与判读步骤、设备纪律四点、冻结判据表、失败处置 |
 
 ## 开发手册（call_graph_wiki）— 53 篇
 

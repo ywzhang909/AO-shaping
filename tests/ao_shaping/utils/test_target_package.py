@@ -193,6 +193,7 @@ class TestBehaviourThroughBothPaths:
             "triangle",
             "star",
             "spot",
+            "airy",
         }
 
     def test_square_amplitude_both_paths(self) -> None:

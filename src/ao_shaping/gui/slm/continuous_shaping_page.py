@@ -952,9 +952,9 @@ class ContinuousShapingPage(QWidget):
         form.addRow("曝光", self._exposure)
 
         self._grid_size = QSpinBox()
-        # 上限 2048：默认检查点的控制网格是 640，原来的 512 上限填不进去。
+        # 上限 2048：覆盖 SLM 面板宽度 1920 及更大检查点网格。
         self._grid_size.setRange(8, 2048)
-        self._grid_size.setValue(640)
+        self._grid_size.setValue(1920)
         self._grid_size.setToolTip(
             "SLM 相位控制网格边长（记录值）。填了检查点时起始相位按检查点的 "
             "grid_size 对齐，实际生效尺寸见日志。"

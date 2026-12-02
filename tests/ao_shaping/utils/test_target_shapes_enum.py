@@ -1,6 +1,6 @@
 """Tests for the canonical closed-loop shaping ``TargetShape`` vocabulary.
 
-Pins the contract of :mod:`ao_shaping.utils.image.target.shapes`: exactly five
+Pins the contract of :mod:`ao_shaping.utils.image.target.shapes`: exactly six
 members, string-comparable, labels covering the members, and the coercion
 helper.  Also guards the GUI re-export so ``shaping_controls`` keeps exposing
 ``MIL_TARGET_SHAPE_LABELS`` for existing callers.
@@ -19,13 +19,14 @@ from ao_shaping.utils.image.target.shapes import (
 
 
 class TestTargetShapeEnum:
-    def test_members_are_exactly_the_five_supported(self) -> None:
+    def test_members_are_exactly_the_six_supported(self) -> None:
         assert {member.value for member in TargetShape} == {
             "square",
             "rectangle",
             "triangle",
             "star",
             "circle",
+            "airy",
         }
 
     def test_members_compare_equal_to_raw_strings(self) -> None:

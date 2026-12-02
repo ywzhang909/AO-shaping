@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSpinBox,
+    QStyle,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -267,8 +268,8 @@ class ClosedLoopShapingPage(QWidget):
         form.addRow("目标矩形半宽/半高（px）", shape_row)
 
         self._grid_size = QSpinBox()
-        self._grid_size.setRange(8, 512)
-        self._grid_size.setValue(128)
+        self._grid_size.setRange(8, 1920)
+        self._grid_size.setValue(1920)
         form.addRow("SLM 控制网格边长", self._grid_size)
 
         self._rounds = QSpinBox()
@@ -295,18 +296,51 @@ class ClosedLoopShapingPage(QWidget):
         efficiency_row.addWidget(self._efficiency_ref_button)
         form.addRow("SLM 衍射效率参照", efficiency_row)
 
+        self._zero_order_dark_edit = QLineEdit()
+        self._zero_order_dark_edit.setObjectName("closedLoopZeroOrderDark")
+        self._zero_order_dark_edit.setPlaceholderText(
+            "可选：同曝光暗帧 .npy（留空则不算搬走 0 级能量占比）"
+        )
+        self._zero_order_dark_button = QPushButton()
+        self._zero_order_dark_button.setObjectName("closedLoopZeroOrderDarkBrowse")
+        self._zero_order_dark_button.setToolTip("选择同曝光暗帧 .npy")
+        self._zero_order_dark_button.setIcon(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton)
+        )
+        self._zero_order_dark_button.clicked.connect(
+            self.on_browse_zero_order_dark
+        )
+        dark_row = QHBoxLayout()
+        dark_row.addWidget(self._zero_order_dark_edit, 1)
+        dark_row.addWidget(self._zero_order_dark_button)
+        form.addRow("同曝光暗帧（.npy，可选）", dark_row)
+
+        self._zero_order_radius = QDoubleSpinBox()
+        self._zero_order_radius.setObjectName("closedLoopZeroOrderRadius")
+        self._zero_order_radius.setRange(1.0, 512.0)
+        self._zero_order_radius.setDecimals(1)
+        self._zero_order_radius.setSingleStep(1.0)
+        self._zero_order_radius.setValue(16.0)
+        self._zero_order_radius.setToolTip(
+            "零级圆窗半径（相机像素）：以光斑中心为圆心，统计零级能量。"
+        )
+        form.addRow("零级窗半径（px）", self._zero_order_radius)
+
         self._auto_accept = QCheckBox("自动接受实测改善（默认关闭，需人工确认）")
         self._auto_accept.setChecked(False)
         form.addRow("", self._auto_accept)
         return box
 
     def _build_efficiency_result(self) -> QGroupBox:
-        """完成态结果区：能量利用率与 SLM 一级衍射效率的对比。
+        """完成态结果区：能量利用率、SLM 一级衍射效率与搬走 0 级能量占比。
 
         数字只在 :meth:`_on_finished` 里用该场闭环已落账的量填进来，这里不采集
-        任何数据、不打开设备。参照留空时只报能量利用率。
+        任何数据、不打开设备。参照留空时只报能量利用率；同曝光暗帧留空时
+        搬走 0 级能量占比报"未计算"，不阻止也不重跑本场闭环。
         """
-        box = QGroupBox("整形结果 · 能量利用率 vs SLM 一级衍射效率")
+        box = QGroupBox(
+            "整形结果 · 能量利用率 / SLM 一级衍射效率 / 搬走 0 级能量占比"
+        )
         form = QFormLayout(box)
 
         self._eff_utilization_value = QLabel("—")
@@ -342,6 +376,29 @@ class ClosedLoopShapingPage(QWidget):
         caption.setWordWrap(True)
         caption.setStyleSheet("color: #888;")
         form.addRow("", caption)
+
+        self._eff_zero_removal_value = QLabel("—")
+        self._eff_zero_removal_value.setObjectName("closedLoopZeroOrderRemoval")
+        self._eff_zero_removal_value.setStyleSheet("font-size: 17px; font-weight: 600;")
+        self._eff_zero_removal_value.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        form.addRow("搬走 0 级能量占比（(F0−G0)/F0）", self._eff_zero_removal_value)
+
+        self._eff_zero_removal_status = QLabel("")
+        self._eff_zero_removal_status.setObjectName("closedLoopZeroOrderRemovalStatus")
+        self._eff_zero_removal_status.setWordWrap(True)
+        form.addRow("", self._eff_zero_removal_status)
+
+        zero_note = QLabel(
+            "F0 = 平相位零级能量，G0 = 最优轮零级能量，二者来自同场闭环；"
+            "暗帧须与整形帧同曝光。零级圆窗半径见运行参数。"
+            "该占比既不等于能量利用率（整帧分母），也不等于 SLM 衍射效率（探针口径）。"
+        )
+        zero_note.setObjectName("closedLoopZeroOrderRemovalNote")
+        zero_note.setWordWrap(True)
+        zero_note.setStyleSheet("color: #888;")
+        form.addRow("", zero_note)
 
         self._reset_efficiency_result()
         return box
@@ -647,6 +704,17 @@ class ClosedLoopShapingPage(QWidget):
         if chosen:
             self._efficiency_ref_edit.setText(chosen)
 
+    def on_browse_zero_order_dark(self) -> None:
+        start = self._zero_order_dark_edit.text().strip() or str(Path.home())
+        chosen, _ = QFileDialog.getOpenFileName(
+            self,
+            "选择同曝光暗帧 .npy",
+            start,
+            "NumPy 数组 (*.npy);;所有文件 (*)",
+        )
+        if chosen:
+            self._zero_order_dark_edit.setText(chosen)
+
     # -- 控件动作 ---------------------------------------------------------- #
 
     def on_start(self) -> None:
@@ -841,14 +909,57 @@ class ClosedLoopShapingPage(QWidget):
             return None, detail or type(exc).__name__
         return reference, None
 
+    def _read_zero_order_dark(self) -> tuple[np.ndarray | None, str | None]:
+        """只读加载同曝光暗帧；返回 ``(暗帧, 失败原因)``，从不抛异常。
+
+        完成态才读，且不采集、不打开设备。暗帧是可选项：留空时整条
+        "搬走 0 级能量占比" 不计算，但能量利用率照常报出。
+        """
+        text = self._zero_order_dark_edit.text().strip()
+        if not text:
+            return None, None
+        try:
+            dark = np.load(text, allow_pickle=False)
+        # policy: 暗帧只是可选的补充指标，读不出来要留在结果区与日志里，同时
+        # 保住本场能量利用率；所以宽泛捕获，并把异常文本原样交给操作员。
+        except Exception as exc:
+            detail = str(exc).strip() or type(exc).__name__
+            return None, f"同曝光暗帧读取失败：{detail}"
+        dark = np.asarray(dark)
+        if dark.ndim != 2:
+            return None, f"同曝光暗帧须为 2D 数组（实际 {dark.ndim} 维）"
+        if not np.issubdtype(dark.dtype, np.number):
+            return None, f"同曝光暗帧须为数值数组（实际 {dark.dtype}）"
+        if not np.all(np.isfinite(dark)):
+            return None, "同曝光暗帧含非有限值，未计算搬走 0 级能量占比"
+        return dark.astype(np.float64, copy=False), None
+
     def _show_shaping_efficiency(self, summary: LoopSummary) -> None:
         reference, reference_error = self._read_efficiency_reference()
         efficiency = (
             float(reference["efficiency"]) if reference is not None else None
         )
+        dark, dark_error = self._read_zero_order_dark()
+        # 缺暗帧时三个零级参数一起传 None：没有暗帧就没有可扣除的底噪基线，
+        # 单独给中心/半径只会让核心误以为可以做同场扣除。
         report = shaping_efficiency_report(
-            summary, slm_diffraction_efficiency=efficiency
+            summary,
+            slm_diffraction_efficiency=efficiency,
+            zero_order_dark=dark,
+            zero_order_center_xy=(
+                (self._centre_x.value(), self._centre_y.value())
+                if dark is not None
+                else None
+            ),
+            zero_order_radius_px=(
+                float(self._zero_order_radius.value()) if dark is not None else None
+            ),
         )
+        if dark_error is not None:
+            # 暗帧读取失败是可选项的问题：留在结果区与日志，但既有利用率照常渲染。
+            report = dict(report)
+            report["zero_order_removal"] = None
+            report["zero_order_removal_error"] = dark_error
         self._render_efficiency_report(
             report, reference=reference, reference_error=reference_error
         )
@@ -861,6 +972,33 @@ class ClosedLoopShapingPage(QWidget):
         gray_text = "—" if gray is None else str(gray)
         stamp = reference.get("timestamp_utc") or "—"
         return f"参照探针：闪耀级 {order}，灰度 {gray_text}，采集于 {stamp}"
+
+    @staticmethod
+    def _describe_zero_order_removal(removal: dict[str, Any]) -> str:
+        """F0/G0/R/零级圆窗一行说明；缺字段时逐项退化为 ``—``，不伪造数字。
+
+        ``R`` 是搬走的能量 ``F0−G0``（与核心 ``removed_zero_energy`` 同义），
+        **不是**零级圆窗半径；半径单独以「零级圆窗半径」标出。
+        """
+        flat_zero = removal.get("flat_zero_energy")
+        shaped_zero = removal.get("shaped_zero_energy")
+        removed_zero = removal.get("removed_zero_energy")
+        radius_px = removal.get("radius_px")
+        center_x = removal.get("center_x")
+        center_y = removal.get("center_y")
+        flat_text = "—" if flat_zero is None else f"{float(flat_zero):.6g}"
+        shaped_text = "—" if shaped_zero is None else f"{float(shaped_zero):.6g}"
+        removed_text = "—" if removed_zero is None else f"{float(removed_zero):.6g}"
+        radius_text = "—" if radius_px is None else f"{float(radius_px):.1f}px"
+        if center_x is None or center_y is None:
+            center_text = "—"
+        else:
+            center_text = f"({float(center_x):.1f}, {float(center_y):.1f})"
+        return (
+            f"F0={flat_text}，G0={shaped_text}，R={removed_text}"
+            "（F0−G0，零级圆窗能量计数），"
+            f"零级圆窗半径={radius_text}，圆窗中心={center_text}"
+        )
 
     def _render_efficiency_report(
         self,
@@ -922,6 +1060,39 @@ class ClosedLoopShapingPage(QWidget):
                     "（目标窗口拿到一级可用光的几成，可超过 100%）"
                 )
 
+        removal = report.get("zero_order_removal")
+        removal_error = report.get("zero_order_removal_error")
+        if removal is None:
+            reason = removal_error or "未提供同曝光暗帧，未计算搬走 0 级能量占比"
+            self._eff_zero_removal_value.setText("未计算")
+            self._eff_zero_removal_status.setText(reason)
+            self._eff_zero_removal_status.setStyleSheet("color: #888;")
+            parts.append(f"搬走 0 级能量占比：{reason}")
+        else:
+            ratio = removal.get("removed_over_flat_zero")
+            if ratio is None or not np.isfinite(float(ratio)):
+                self._eff_zero_removal_value.setText("未计算")
+                self._eff_zero_removal_status.setText(
+                    "零级窗口能量无效，未计算搬走 0 级能量占比"
+                )
+                self._eff_zero_removal_status.setStyleSheet("color: #888;")
+                parts.append("搬走 0 级能量占比：零级窗口能量无效，未计算")
+            else:
+                percent = 100.0 * float(ratio)
+                self._eff_zero_removal_value.setText(f"{percent:.2f}%")
+                detail = self._describe_zero_order_removal(removal)
+                self._eff_zero_removal_value.setToolTip(
+                    "搬走 0 级能量占比 = (F0−G0)/F0；"
+                    + detail
+                    + "。F0 来自平相位帧、G0 来自最优轮，同场闭环同曝光；"
+                    "口径与能量利用率（整帧分母）、SLM 衍射效率（探针口径）不同。"
+                )
+                self._eff_zero_removal_status.setText(detail)
+                self._eff_zero_removal_status.setStyleSheet("color: #888;")
+                parts.append(
+                    f"搬走 0 级能量占比 {percent:.2f}%（{detail}）"
+                )
+
         self._append_log("整形结果：" + "；".join(parts) + "。")
 
     def _reset_efficiency_result(self) -> None:
@@ -934,6 +1105,12 @@ class ClosedLoopShapingPage(QWidget):
             "尚未产生结果：闭环结束后显示本场最优轮的能量利用率。"
         )
         self._eff_status_label.setStyleSheet("color: #888;")
+        self._eff_zero_removal_value.setText("—")
+        self._eff_zero_removal_value.setToolTip("")
+        self._eff_zero_removal_status.setText(
+            "搬走 0 级能量占比：留空同曝光暗帧时不可计算，闭环结束仍会报能量利用率。"
+        )
+        self._eff_zero_removal_status.setStyleSheet("color: #888;")
 
     def _on_failed(self, message: str) -> None:
         self._state_label.setText("状态：故障")
@@ -955,6 +1132,8 @@ class ClosedLoopShapingPage(QWidget):
             self._session_dir_edit, self._session_dir_button,
             self._source_dataset_edit, self._source_dataset_button,
             self._efficiency_ref_edit, self._efficiency_ref_button,
+            self._zero_order_dark_edit, self._zero_order_dark_button,
+            self._zero_order_radius,
         ):
             widget.setEnabled(not running)
         self._pause_button.setText("暂停")

@@ -2,6 +2,14 @@
 
 This directory contains various utility scripts for the AO-Shaping project, including build scripts, simulation scripts, training scripts, and analysis tools.
 
+`slm/forward_model_review_20261201.py` reproduces two figures, the normalized
+direction-response Gram spectrum, and source SHA256 hashes for the hand-written
+ten-day review in `report/shape_trials/forward_model_review_20261201/`.
+Run `uv run python scripts/slm/forward_model_review_20261201.py` from the repository
+root. It reads saved reports/JSON only and never opens SLM, CCD, or laser devices.
+The report separates historical fixes, unresolved defects, and proposed neural
+residual/active-sampling experiments; it does not claim new experimental results.
+
 `slm/transfer_uncertainty_experiment.py` tests phase-bootstrap uncertainty for the
 production `slm-transfer-shapes` physical model. It compares four actively
 selected CCD samples with four random controls on eight untouched commands;
@@ -14,6 +22,13 @@ ranking helpers (mean-normalised disagreement, wrapped-command diversity
 selection, paired shape error) live in
 `src/ao_shaping/tools/slm/transfer/uncertainty.py` with an offline
 `rank`/`evaluate` CLI; they are experimental diagnostics, not an acceptance gate.
+
+`report/render_report_artifact.py` turns one experiment report under `report/` into
+a self-contained HTML page (images inlined as `data:` URIs) that can be published
+as a private artifact page. It is device-free and read-only: it never recomputes a
+number or edits the report. Usage and publishing steps are in
+`docs/dev/report_artifact.md`; the markdown→HTML conversion itself lives in
+`src/ao_shaping/utils/io/report_html.py`.
 
 `ml/sim2f_local_forward_experiment.py` identifies a local CCD intensity response
 from paired smooth phase probes, differentiates that forward model for shaping,

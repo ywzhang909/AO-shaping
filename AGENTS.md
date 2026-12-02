@@ -13,6 +13,7 @@
 - **汇报与写作细则**（结论汇报标准 / 改进两栏说明 / 用词约束）：见 [docs/dev/agent_rules.md](docs/dev/agent_rules.md)（该文件分列表达，实际仅 §1–§2，全文 15 行）。所有结论 / 判读 / 审查一律遵守当前实际章节。
 - 工程纪律：见 [docs/dev/engineering_discipline.md](docs/dev/engineering_discipline.md)。
 - **共享工作树并行会话 git 规程**：见 [docs/dev/shared_worktree_git_playbook.md](docs/dev/shared_worktree_git_playbook.md)（暂存/回滚前必读）。
+- **实验报告发布为页面**：见 [docs/dev/report_artifact.md](docs/dev/report_artifact.md)（`scripts/report/render_report_artifact.py` 渲染 → `publish_artifact`；页面是呈现层，证据仍以报告与 `data/` 为准）。
 - 细则与决策记录（SLM 物理 2π 灰度、渲染层降级等）：见 [docs/dev/agent_rules.md](docs/dev/agent_rules.md) §1–§2。
 
 ## Project Overview

@@ -5,6 +5,7 @@ description: Plan, conduct, and analyze SLM beam-shaping experiments using model
 ---
 
 # SLM MIL 与迁移学习实验
+> 安装副本：源文件在 `libs/skills/slm-mil-transfer/SKILL.md`，改内容先改源再同步到这里。
 
 目标：用可验证的物理预测模型适配当前光路，通过可微相位优化获得目标形状，并用 CCD 数据确认效果。经验来自 AO-shaping 的 MIL、离焦、多形状、冷启动与 1200 像元匀化实验；历史配置是实例，不是新光路的默认标定。
 
@@ -51,6 +52,8 @@ python libs/skills/slm-mil-transfer/scripts/session_review.py compare --run REPL
 每篇报告必须包含**当前可信事实**小节：设备型号与在线状态、SLM 波长与 LUT、CCD 像元尺寸与格式、光路是否离焦、几何与入射来源、曝光范围与实际读回满量程、已获授权与时长，并逐项标注本次实测 / 沿用历史 / 待定。**历史数值只作经验来源，不得继承为当前默认标定。** 所有具体数值（设备型号、波长、像元尺寸、曝光、几何、像素格式）均为历史会话实例，新实验必须在报告中显式记录当前实测值。
 
 报告是人工撰写的结构化叙述，不是自动生成文件；`libs/skills/slm-mil-transfer/scripts/session_review.py` 产出的 JSON 是报告的输入数据之一。图片遵循规范中的渲染口径（相位 `twilight`、远场 `inferno`、X/Y 过质心剖面、目标轮廓对照），并写明渲染图与原始 CCD 强度数组的口径差异。
+
+**每份报告定稿后发布为页面**：`python scripts/report/render_report_artifact.py <报告>.md` 渲染成单文件 HTML，再 `publish_artifact({"file_path": ...})` 发布为本机私密地址（自动留版本，报告改动后重渲染、用同一 id 重发）。页面把溯源块、当前可信事实、指标表与图放在一处，方便交接与手机阅读；渲染只呈现报告，不重算指标、不挑选最佳相位，`run` 目录里的原始帧与分析 JSON 仍是证据。发布后把地址写回报告 `provenance` 块（`> **页面**: <url>`）。细节见 `docs/dev/report_artifact.md`。
 
 ## 历史依据
 

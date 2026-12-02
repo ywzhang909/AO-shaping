@@ -1,0 +1,171 @@
+{
+  "schema": "single_mode_abba_sampling_design/1",
+  "source_dir": "data\\debug\\slm_transfer\\b1_single_mode_20261130",
+  "analysis_path": "report\\shape_trials\\single_mode_abba_20261130\\abba_analysis.json",
+  "fit_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\slm_transfer\\defocus_forward_20261107_focus_r2_fit\\forward_fit.json",
+  "base_amp_rad": 0.1,
+  "target_diff_snr": 6.0,
+  "response_diagnostics": {
+    "unit_amplitude_response_norms": [
+      784.4049066591851,
+      784.0617024384884,
+      1334.4833632300895,
+      1626.5403334902298,
+      647.3463241725374,
+      647.5022748399741,
+      2765.2574466521155
+    ],
+    "max_over_min_norm": 4.271681700188492,
+    "singular_values": [
+      2907.5804827872907,
+      1814.9182926555634,
+      1255.6712617119783,
+      647.1636942613462,
+      625.2734675404362,
+      61.847231476310746,
+      56.67885695616825
+    ],
+    "singular_value_condition": 51.2992081868522,
+    "energy_share": [
+      0.597817151405889,
+      0.23292657283049897,
+      0.11149535903514612,
+      0.02961646169790972,
+      0.027646800702519837,
+      0.0002704863840938567,
+      0.00022716794394241253
+    ],
+    "effective_rank": 3.001465096122212,
+    "normalized_gram_eigenvalues": [
+      2.7107240373391974,
+      2.586775805441438,
+      0.9138288491751828,
+      0.41363568192541494,
+      0.3625961017965499,
+      0.006759378199505648,
+      0.005680146122710755
+    ],
+    "normalized_gram_condition": 477.2278703361155
+  },
+  "adaptive_plan": {
+    "noise_rms_median": 132.6702807282148,
+    "observed_diff_rms_median": 566.4696220180562,
+    "candidate_directions": [
+      {
+        "rank": 1,
+        "zernike_coefficients": [
+          -0.04296527811668499,
+          0.38118183555427076,
+          0.003990111978414828,
+          0.11708743441005111,
+          0.5388865939339107,
+          0.14190847816574603,
+          0.727043483935105
+        ],
+        "unit_amplitude_response_norm": 2907.5804827872907,
+        "amp_rad": 0.03,
+        "expected_diff_rms_model_scaled": 629.9256938944241,
+        "adaptive_repeats": 2,
+        "probes": 8,
+        "frames": 40,
+        "exposure_ms_recommended": 0.036
+      },
+      {
+        "rank": 2,
+        "zernike_coefficients": [
+          -0.2260178902192655,
+          -0.072528554722025,
+          0.021639986685810672,
+          0.6153850764147062,
+          -0.1024947402658755,
+          0.7307799161488413,
+          -0.14122316780328353
+        ],
+        "unit_amplitude_response_norm": 1814.9182926555634,
+        "amp_rad": 0.04321984685665682,
+        "expected_diff_rms_model_scaled": 566.4696220180562,
+        "adaptive_repeats": 2,
+        "probes": 8,
+        "frames": 40,
+        "exposure_ms_recommended": 0.036
+      },
+      {
+        "rank": 3,
+        "zernike_coefficients": [
+          0.16909371062108083,
+          0.08319722379964932,
+          0.980414400893564,
+          -0.013155384626059155,
+          -0.042064543108128086,
+          0.034303679803591426,
+          -0.012406011499194606
+        ],
+        "unit_amplitude_response_norm": 1255.6712617119783,
+        "amp_rad": 0.062468970229495414,
+        "expected_diff_rms_model_scaled": 566.4696220180562,
+        "adaptive_repeats": 2,
+        "probes": 8,
+        "frames": 40,
+        "exposure_ms_recommended": 0.036
+      }
+    ],
+    "per_mode_screening": [
+      {
+        "mode": 5,
+        "current_diff_snr": 5.341912916547596,
+        "screening_repeats": 1,
+        "full_repeats": 2,
+        "decision_rule": "diff_snr >= 2.0 时进入全量 ABBA，否则只保留一次筛查或跳过"
+      },
+      {
+        "mode": 6,
+        "current_diff_snr": 3.011595932370223,
+        "screening_repeats": 1,
+        "full_repeats": 4,
+        "decision_rule": "diff_snr >= 2.0 时进入全量 ABBA，否则只保留一次筛查或跳过"
+      },
+      {
+        "mode": 7,
+        "current_diff_snr": 1.1479043307501962,
+        "screening_repeats": 1,
+        "full_repeats": 8,
+        "decision_rule": "diff_snr >= 2.0 时进入全量 ABBA，否则只保留一次筛查或跳过"
+      },
+      {
+        "mode": 8,
+        "current_diff_snr": 4.372953648165988,
+        "screening_repeats": 1,
+        "full_repeats": 2,
+        "decision_rule": "diff_snr >= 2.0 时进入全量 ABBA，否则只保留一次筛查或跳过"
+      },
+      {
+        "mode": 9,
+        "current_diff_snr": 4.249495195880035,
+        "screening_repeats": 1,
+        "full_repeats": 2,
+        "decision_rule": "diff_snr >= 2.0 时进入全量 ABBA，否则只保留一次筛查或跳过"
+      },
+      {
+        "mode": 10,
+        "current_diff_snr": 5.477084876436112,
+        "screening_repeats": 1,
+        "full_repeats": 2,
+        "decision_rule": "diff_snr >= 2.0 时进入全量 ABBA，否则只保留一次筛查或跳过"
+      },
+      {
+        "mode": 11,
+        "current_diff_snr": 4.239282470360195,
+        "screening_repeats": 1,
+        "full_repeats": 3,
+        "decision_rule": "diff_snr >= 2.0 时进入全量 ABBA，否则只保留一次筛查或跳过"
+      }
+    ],
+    "rules": [
+      "ABBA 保持 + - - + 紧邻，探针内多帧；设备会话内漂移由回文配对抵消。",
+      "先采低振幅去相关方向；振幅按单位响应等化，重复次数按目标 SNR 反推。",
+      "对当前低 SNR 模式只做 1 次筛查；达到 diff_snr>=2 再按目标 SNR 补足重复。",
+      "曝光从 0.036 ms 起步，低响应方向可升到 0.069 ms；每批检查 saturation_pixels_max=0。",
+      "探针序列按方向分块；块间记录 spot_xy 与 reference，避免跨长会话漂移混入方向判据。"
+    ]
+  }
+}

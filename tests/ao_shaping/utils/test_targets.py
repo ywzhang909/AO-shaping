@@ -68,6 +68,36 @@ class TestCreateTargetShape:
         amp = create_target_shape("circle", 7, radius_ratio=0.3, as_amplitude=True)
         assert np.array_equal(amp, intensity)  # sqrt of 0/1 mask is itself
 
+    def test_airy_shape(self) -> None:
+        # radius = 0.2 * 201 / 2 = 20.1 px is the first zero r0 of the Airy
+        # intensity; the 201-px canvas resolves the first bright ring at
+        # 1.34 * r0 ~= 26.9 px.
+        size = 201
+        out = create_target_shape("airy", size, radius_ratio=0.2)
+        r0 = 0.2 * size / 2
+        assert out.shape == (size, size)
+        assert out.dtype == np.float32
+        assert np.isfinite(out).all()
+        assert np.all(out >= 0.0)
+        assert out.max() == 1.0  # normalised by the core peak
+        assert out[size // 2, size // 2] == 1.0  # r = 0 is the peak, no NaN
+        assert np.allclose(out, out.T)  # radially symmetric about the centre
+
+        row = out[size // 2, size // 2 :]
+        radii = np.arange(row.size, dtype=np.float64)
+        inside = radii <= r0
+        assert np.all(np.diff(row[inside]) <= 0.0)  # monotone down to the core zero
+        near_zero = float(row[int(round(r0))])
+        assert near_zero < 0.02, near_zero  # the first dark ring is ~0 at r = r0
+
+        ring = radii >= r0 + 1
+        ring_radius = float(radii[ring][int(np.argmax(row[ring]))])
+        assert abs(ring_radius - 1.34 * r0) <= 0.1 * r0, ring_radius
+
+    def test_airy_rejects_non_positive_first_zero(self) -> None:
+        with pytest.raises(ValueError, match="positive first-zero radius"):
+            create_target_shape("airy", 9, radius_ratio=0.0)
+
     def test_square(self) -> None:
         out = create_target_shape("square", 7, side=3)
         assert out.shape == (7, 7)
@@ -407,6 +437,19 @@ class TestTargetShapeRoi:
         assert roi.dtype == bool
         assert roi.sum() == 100  # scaled to the full frame
 
+    def test_airy_roi_is_the_main_lobe_not_the_square(self) -> None:
+        """``airy``: ``size`` is the first-zero diameter, ROI = r <= r0."""
+        roi = target_shape_roi((64, 64), (32, 32), "airy", 20)
+        # An Airy pattern never reaches zero on the grid, so a ``> 0`` support
+        # would hand back the whole 20x20 box (400 px). The main lobe is a disc
+        # of radius 10 -> ~pi*100 px, i.e. 79% of the box.
+        assert roi.sum() < 0.85 * 400
+        assert roi[32, 32]
+        assert not roi[23, 23]  # inside the box corner, outside the disc
+        ys, xs = np.nonzero(roi)
+        assert abs(ys.mean() - 32) <= 0.5
+        assert abs(xs.mean() - 32) <= 0.5
+
     def test_unknown_shape_raises(self) -> None:
         with pytest.raises(ValueError, match="Unknown target shape"):
             target_shape_roi((10, 10), (5, 5), "bogus", 3)
@@ -653,6 +696,7 @@ class TestShapeConstants:
             "triangle",
             "star",
             "spot",
+            "airy",
         }
 
     def test_shape_stage_weights(self) -> None:

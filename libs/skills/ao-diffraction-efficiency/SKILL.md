@@ -191,6 +191,7 @@ python scripts/slm/efficiency_match_overlap_recompute_20261130.py \
 | 5 | 同口径复算 | `overlap_recompute` 差为 0 才算可用 |
 | 6 | 出图 / 结构化数据 | `movable-light`（8 项 check 全 `ok`，退出码 0） |
 | 7 | 报告 | 数值 + 窗几何 + 门禁状态 + 口径边界，四样一起写 |
+| 8 | 发布报告页面 | `python scripts/report/render_report_artifact.py <报告>.md` → `publish_artifact({"file_path": ...})`；发布后核对页面上 §1 口径表与门禁状态原样呈现，且未内联的图都有原因 |
 
 **采集参数（离轴 P=32 批）**：`--exposure-ms 0.04`、`--blaze-period-px 128`、`--blaze-axis 1`、两轮 ABBA、帧间 `cooldown ≥ 20 s`、`--saturation-fraction` 只记录不中断。
 
@@ -219,6 +220,7 @@ python scripts/slm/efficiency_match_overlap_recompute_20261130.py \
 - [ ] 门禁状态原样照抄，未通过的写在结论里
 - [ ] 没有把 `R/M0`、`PIB`、`ratios` 读成效率
 - [ ] 设备占用与释放已在回复中报告（若本轮碰过硬件）
+- [ ] 报告已渲染为页面并发布；页面上的口径对照表与门禁状态与 `analysis_offaxis.json` 一致（页面替代不了 JSON）
 
 ## 参考
 

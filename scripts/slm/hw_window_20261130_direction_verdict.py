@@ -90,6 +90,31 @@ SIX_REFERENCE_DEG: dict[str, float] = {
     "tilt_y_minus": 270.0,
 }
 
+#: A 判据的参考角口径。``prereg_col`` = 预注册 §2「参考角」原样（panel-x → 0°/+col），
+#: 默认值，保证冻结判据可逐位复现；``p0b_row`` = 同一张表 P0-b 行要求的口径
+#: （``axes_seen == ["row"]``，panel-x → CCD row），即把 ``PROBES`` 的
+#: ``(k_row, k_col)`` 按 ``(dr, dc) ∝ (-k_col, +k_row)`` 读——面板 x 轴频率落
+#: CCD row（沿 -row 一侧），面板 y 轴频率落 CCD col。
+#: 符号取自无简并的 ``tilt_*`` 四探针（blazed 单级，落点确定）；``grating_*``
+#: 的 ±1 级等亮、主级在哪一侧由数据决定，故只在 ``grating_axis_mode`` 下按轴判。
+#: 两者口径相差 90°，2026-12-01 登记为预注册缺陷 #2（预注册 §11.3/§11.4）。
+REFERENCE_CONVENTIONS: tuple[str, ...] = ("prereg_col", "p0b_row")
+
+
+def reference_deg(pid: str, convention: str = "prereg_col") -> float:
+    """某探针在给定口径下的参考角（度，``atan2(dr, dc)`` 约定）。"""
+    if convention == "prereg_col":
+        return SIX_REFERENCE_DEG[pid]
+    if convention == "p0b_row":
+        _, k_row, k_col = probe_table()[pid]
+        return angle_mod_360(-k_col, k_row)
+    raise ValueError(f"unknown reference convention: {convention!r}")
+
+
+def is_grating(pid: str) -> bool:
+    """``grating_*`` 是 0/π 二元光栅：±1 级等亮，主级落在哪一侧由数据决定。"""
+    return probe_table()[pid][0] == "grating"
+
 
 # ---------------------------------------------------------------------------
 # reuse of the frozen solver (pure functions only)
@@ -202,10 +227,21 @@ def _round(value: float | None, digits: int = 3) -> float | None:
 # ---------------------------------------------------------------------------
 # Criterion A: six-direction 2/2
 # ---------------------------------------------------------------------------
-def assess_six_round(capture_dir: Path) -> dict:
-    """One round: six probes, each angle + pitch ratio + locatability."""
+def assess_six_round(
+    capture_dir: Path,
+    convention: str = "prereg_col",
+    grating_axis: bool = False,
+) -> dict:
+    """One round: six probes, each angle + pitch ratio + locatability.
+
+    ``convention``：参考角口径（见 ``REFERENCE_CONVENTIONS``）。
+    ``grating_axis``：为 True 时，``grating_*`` 只按轴（mod 180°）判定，
+    因其 ±1 级等亮、带符号角无意义（预注册缺陷 #2 的第二处，§11.3）。
+    """
     zero = zero_order_px(capture_dir)
     entry: dict = {
+        "reference_convention": convention,
+        "grating_axis_mode": bool(grating_axis),
         "capture_dir": str(Path(capture_dir)),
         "n_frames": frame_count(capture_dir),
         "zero_order_px": None
@@ -225,12 +261,12 @@ def assess_six_round(capture_dir: Path) -> dict:
     lo, hi = PITCH_RATIO_RANGE
     all_ok = True
     for pid in SIX_DIRECTION_IDS:
-        reference_deg = SIX_REFERENCE_DEG[pid]
+        ref_deg = reference_deg(pid, convention)
         period = probe_period_px(pid)
         expected = expected_pitch_px(period)
         row: dict = {
             "id": pid,
-            "reference_deg": reference_deg,
+            "reference_deg": ref_deg,
             "panel_period_px": _round(period),
             "expected_dist_px": _round(expected),
             "status": "ok",
@@ -253,7 +289,9 @@ def assess_six_round(capture_dir: Path) -> dict:
             continue
 
         measured = (float(spot["dr"]), float(spot["dc"]))
-        gap = angle_gap_deg(measured, reference_deg)
+        gap = angle_gap_deg(measured, ref_deg)
+        if grating_axis and is_grating(pid):
+            gap = min(gap, 180.0 - gap)  # 轴判定：mod 180°
         ratio = float(spot["dist"]) / expected
         ratio_vs_128 = float(spot["dist"]) / PITCH_REF_PX_128
         passed = gap <= DEG_TOL_DEG and lo <= ratio <= hi
@@ -304,7 +342,12 @@ def six_direction_info_shift(r1: dict, r2: dict) -> list[dict]:
     return rows
 
 
-def assess_six_direction(r1: Path | None, r2: Path | None) -> dict:
+def assess_six_direction(
+    r1: Path | None,
+    r2: Path | None,
+    convention: str = "prereg_col",
+    grating_axis: bool = False,
+) -> dict:
     result: dict = {
         "name": "six_direction_2of2",
         "value": None,
@@ -321,7 +364,9 @@ def assess_six_direction(r1: Path | None, r2: Path | None) -> dict:
         if not has_frames(capture):
             result["not_assessable"].append(f"{label}: no frames directory")
             continue
-        result["rounds"][label] = assess_six_round(capture)
+        result["rounds"][label] = assess_six_round(
+            capture, convention=convention, grating_axis=grating_axis
+        )
         result["not_assessable"].extend(
             f"{label}: {reason}" for reason in result["rounds"][label]["not_assessable"]
         )
@@ -605,6 +650,20 @@ def render_markdown(report: dict) -> str:
         f"- 生成时间：`{report['generated_at_utc']}`",
         f"- 总判 `direction_freeze_pass`：**{_verdict_text(report['direction_freeze_pass'])}**",
         "",
+        "## 判据版本",
+        "",
+        "| 项 | 值 |",
+        "|---|---|",
+        f"| A 参考角口径 `reference_convention` | `{report['criteria_revision']['reference_convention']}` |",
+        f"| `grating_*` 轴判定 `grating_axis_mode` | {report['criteria_revision']['grating_axis_mode']} |",
+        f"| 是否预注册原判据 | {report['criteria_revision']['default_is_prereg']} |",
+        "",
+        "口径说明：`prereg_col` = 预注册 §2「参考角」原样（panel-x → 0°）；"
+        "`p0b_row` = 同一表 P0-b 行口径（panel-x → CCD row，`(dr,dc) ∝ (+k_col,+k_row)`）。"
+        "两者相差 90°，属预注册缺陷 #2（`docs/dev/hw_window_20261130_direction_freeze_prereg.md` §11.3），"
+        "阈值、容差、参考位移均未改动。`grating_axis_mode=true` 时 `grating_*` 只按轴（"
+        "mod 180°）判定，因其 ±1 级等亮、带符号角无意义。",
+        "",
         "## 输入与阈值",
         "",
         "| 项 | 值 |",
@@ -669,8 +728,13 @@ def render_markdown(report: dict) -> str:
             )
         lines += [
             "",
-            "\\* 轴夹角 = min(夹角, 180°−夹角)，仅信息项，不进判据"
-            "（0/π 二元光栅的 ±1 级等亮，落点在哪一侧由数据决定）。",
+            "\\* 轴夹角 = min(夹角, 180°−夹角)，不进判据"
+            "（0/π 二元光栅的 ±1 级等亮，落点在哪一侧由数据决定）。"
+            + (
+                " 本轮 `grating_axis_mode=true`，`grating_*` 的判定用的是轴夹角。"
+                if round_data.get("grating_axis_mode")
+                else ""
+            ),
         ]
         lines.append("")
 
@@ -810,8 +874,16 @@ def render_markdown(report: dict) -> str:
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
-def build_report(r1: Path | None, r2: Path | None, full: Path | None) -> dict:
-    six = assess_six_direction(r1, r2)
+def build_report(
+    r1: Path | None,
+    r2: Path | None,
+    full: Path | None,
+    convention: str = "prereg_col",
+    grating_axis: bool = False,
+) -> dict:
+    six = assess_six_direction(
+        r1, r2, convention=convention, grating_axis=grating_axis
+    )
     ten = assess_ten_direction(full)
     blaze = assess_blaze2d_frozen(full)
 
@@ -826,6 +898,11 @@ def build_report(r1: Path | None, r2: Path | None, full: Path | None) -> dict:
     return {
         "schema": SCHEMA,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "criteria_revision": {
+            "reference_convention": convention,
+            "grating_axis_mode": bool(grating_axis),
+            "default_is_prereg": convention == "prereg_col" and not grating_axis,
+        },
         "inputs": {
             "r1": None if r1 is None else str(Path(r1)),
             "r2": None if r2 is None else str(Path(r2)),
@@ -863,6 +940,31 @@ def _unreadable_inputs(paths: dict[str, Path | None]) -> list[str]:
     return bad
 
 
+def _with_provenance(text: str, md_path: Path) -> str:
+    """按 ``report/AGENTS.md`` 给报告正文补溯源块（登记缺失时原样返回）。
+
+    ``--out`` 在仓库外（合成测试）时 ``key`` 不入 registry，``insert_header``
+    原样返回，不产生副作用。
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    try:
+        key = Path(md_path).resolve().relative_to(repo_root).as_posix()
+    except ValueError:
+        return text
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    try:
+        from scripts._common.provenance import insert_header
+    except Exception as exc:  # pragma: no cover - 缺 registry 时不阻断判读
+        logger.warning(f"provenance 渲染跳过：{exc}")
+        return text
+    try:
+        return insert_header(text, key)
+    except Exception as exc:  # pragma: no cover - 同上
+        logger.warning(f"provenance 渲染失败：{exc}")
+        return text
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="W1130 #247 方向判据 A/B/C 离线判读（只读帧，只写 --out）。"
@@ -873,6 +975,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--out", type=Path, required=True, help="输出目录（唯一可写位置）"
     )
+    parser.add_argument(
+        "--convention",
+        choices=REFERENCE_CONVENTIONS,
+        default="prereg_col",
+        help="A 参考角口径；默认 prereg_col 复现原冻结判读，p0b_row 为缺陷 #2 修正口径",
+    )
+    parser.add_argument(
+        "--grating-axis",
+        action="store_true",
+        help="grating_* 按轴（mod 180°）判定（缺陷 #2 修正，需签字后使用）",
+    )
     args = parser.parse_args(argv)
 
     bad = _unreadable_inputs({"r1": args.r1, "r2": args.r2, "full": args.full})
@@ -881,7 +994,13 @@ def main(argv: list[str] | None = None) -> int:
             logger.error(reason)
         return 2
 
-    report = build_report(args.r1, args.r2, args.full)
+    report = build_report(
+        args.r1,
+        args.r2,
+        args.full,
+        convention=args.convention,
+        grating_axis=args.grating_axis,
+    )
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     json_path = out / "direction_verdict.json"
@@ -892,7 +1011,9 @@ def main(argv: list[str] | None = None) -> int:
         encoding="utf-8",
         newline="\n",
     )
-    md_path.write_text(render_markdown(report), encoding="utf-8", newline="\n")
+    md_path.write_text(
+        _with_provenance(render_markdown(report), md_path), encoding="utf-8", newline="\n"
+    )
 
     six, ten, blaze = (
         report["six_direction_2of2"],

@@ -1,0 +1,296 @@
+﻿# AO-Shaping 项目架构总览（分层 + 实验光路）
+# 渲染：node <drawio-skill>/scripts/cli.js docs/diagrams/ao_shaping_architecture.yaml docs/diagrams/ao_shaping_architecture.png --use-desktop
+meta:
+  title: AO-Shaping 自适应光学整形系统 · 架构总览
+  description: 入口 → 运行器 → 策略 → 算法/设备 → 数据与工具；右侧为 2f-Fourier 实验光路与指标闭环。
+  theme: tech-blue
+  source: generated
+  layout: vertical
+  routing: orthogonal
+  font:
+    primary: Segoe UI
+    cjk: Microsoft YaHei
+    formula: Cambria Math
+
+modules:
+  - id: entry
+    label: "① 交互入口"
+    color: "#EEF4FF"
+  - id: runners
+    label: "② runners/ · 运行器层"
+    color: "#EAF7F1"
+  - id: optimizer
+    label: "③ optimizer/ · 策略层"
+    color: "#FFF3E6"
+  - id: algorithm
+    label: "④a algorithm/"
+    color: "#F3EEFF"
+  - id: drivers
+    label: "④b drivers/ · 设备层"
+    color: "#E8F1FB"
+  - id: core
+    label: "⑤ model/ · utils/"
+    color: "#F2F4F7"
+  - id: optical
+    label: "实验光路 · 2f-Fourier 整形系统"
+    color: "#FFF0F3"
+  - id: side
+    label: "独立 / 离线（不进入运行时依赖）"
+    color: "#F6F6F6"
+
+nodes:
+  # ---------------- ① 入口 ----------------
+  - id: cli
+    label: "CLI · main.py\nClick · 21 个命令"
+    type: terminal
+    module: entry
+    bounds: { x: 170, y: 76, width: 242, height: 62 }
+    style: { fontSize: 14 }
+  - id: gui
+    label: "Streamlit GUI · gui/\n操作面板 / 数据查看"
+    type: service
+    module: entry
+    bounds: { x: 426, y: 76, width: 242, height: 62 }
+    style: { fontSize: 13 }
+  - id: nb
+    label: "Notebooks · scripts/\n离线分析 · 报告"
+    type: document
+    module: entry
+    bounds: { x: 682, y: 76, width: 242, height: 62 }
+    style: { fontSize: 13 }
+
+  # ---------------- ② 运行器 ----------------
+  - id: dm_run
+    label: "DM 运行器 · nlight_dm\nwf · pib · pipeline · combined"
+    type: service
+    module: runners
+    bounds: { x: 170, y: 235, width: 242, height: 88 }
+    style: { fontSize: 13 }
+  - id: cal_run
+    label: "标定运行器\nmatrix · zernike-matrix\nga · greedy"
+    type: service
+    module: runners
+    bounds: { x: 426, y: 235, width: 242, height: 88 }
+    style: { fontSize: 13 }
+  - id: slm_run
+    label: "SLM 运行器 · slm/\nslm-pib · gsnet · gs-refine\ntransfer · turb-shaping"
+    type: service
+    module: runners
+    bounds: { x: 682, y: 235, width: 242, height: 88 }
+    style: { fontSize: 13 }
+  - id: v_run
+    label: "Micro-DM · micro_drive/\nalt-voltage · full-voltage"
+    type: service
+    module: runners
+    bounds: { x: 938, y: 235, width: 242, height: 88 }
+    style: { fontSize: 13 }
+
+  # ---------------- ③ 策略 ----------------
+  - id: opt_wf
+    label: "wf/ 波前闭环\nclosed-loop · 响应矩阵\nRMS / Zernike 优化"
+    type: service
+    module: optimizer
+    bounds: { x: 170, y: 400, width: 242, height: 92 }
+    style: { fontSize: 13 }
+  - id: opt_rl
+    label: "rl/ 强化学习\nSAC 训练 · 环境 · 湍流"
+    type: service
+    module: optimizer
+    bounds: { x: 426, y: 400, width: 242, height: 92 }
+    style: { fontSize: 13 }
+  - id: opt_wl
+    label: "wfless/ 无波前\nSPGD · PIB · 可微整形\nmodel-in-loop · GS 细化"
+    type: service
+    module: optimizer
+    bounds: { x: 682, y: 400, width: 242, height: 92 }
+    style: { fontSize: 13 }
+  - id: opt_cm
+    label: "通用 / 混合\nspgd · combined\nSPID-PIB 闭环"
+    type: service
+    module: optimizer
+    bounds: { x: 938, y: 400, width: 242, height: 92 }
+    style: { fontSize: 13 }
+
+  # ---------------- ④a 算法 ----------------
+  - id: alg_g
+    label: "gradient/\nAdam · 梯度加速"
+    type: service
+    module: algorithm
+    bounds: { x: 180, y: 610, width: 210, height: 80 }
+    style: { fontSize: 13 }
+  - id: alg_h
+    label: "heuristic/\nGA · 差分进化 · 交叉熵"
+    type: service
+    module: algorithm
+    bounds: { x: 410, y: 610, width: 210, height: 80 }
+    style: { fontSize: 12 }
+  - id: alg_o
+    label: "goal_functions/ · signal_processing/\n目标函数 · 评价指标 · 信号处理"
+    type: service
+    module: algorithm
+    bounds: { x: 180, y: 705, width: 440, height: 70 }
+    style: { fontSize: 12 }
+  - id: alg_b
+    label: "base.py · 优化器基类 · 数组 / torch 后端适配"
+    type: service
+    module: algorithm
+    bounds: { x: 180, y: 790, width: 440, height: 52 }
+    style: { fontSize: 12 }
+
+  # ---------------- ④b 设备 ----------------
+  - id: drv_base
+    label: "Device 基座\nABC · Registry\n状态 / 元数据"
+    type: service
+    module: drivers
+    bounds: { x: 655, y: 610, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_ccd
+    label: "CCD 相机\ndrivers/ccd"
+    type: service
+    module: drivers
+    bounds: { x: 835, y: 610, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_dm
+    label: "DM 变形镜\ndrivers/dm"
+    type: service
+    module: drivers
+    bounds: { x: 1015, y: 610, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_slm
+    label: "SLM 调制器\ndrivers/slm"
+    type: service
+    module: drivers
+    bounds: { x: 655, y: 715, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_wfs
+    label: "WFS · ADC · TM\n波前 / 采集 / 倾斜镜"
+    type: service
+    module: drivers
+    bounds: { x: 835, y: 715, width: 160, height: 90 }
+    style: { fontSize: 12 }
+  - id: drv_sim
+    label: "sim/ 数字孪生\nslm_shaping_bench\n唯一物理预测模型"
+    type: service
+    module: drivers
+    bounds: { x: 1015, y: 715, width: 160, height: 90 }
+    style: { fontSize: 12 }
+
+  # ---------------- ⑤ 数据 / 工具 ----------------
+  - id: utils
+    label: "utils/ 叶子工具层\nio · image · math · wavefront · slm · cli"
+    type: service
+    module: core
+    bounds: { x: 175, y: 890, width: 430, height: 78 }
+    style: { fontSize: 13 }
+  - id: model
+    label: "model/ 物理数据类\nPhaseMap · OPDMap · ComplexField · PSFImage\nDmCommands · ZernikeCoefficients · WfsSlopes"
+    type: service
+    module: core
+    bounds: { x: 635, y: 890, width: 540, height: 78 }
+    style: { fontSize: 12 }
+
+  # ---------------- 实验光路 ----------------
+  - id: laser
+    label: "激光源"
+    type: terminal
+    module: optical
+    bounds: { x: 1270, y: 80, width: 210, height: 46 }
+    style: { fontSize: 13 }
+  - id: mod
+    label: "光调制\nSLM 相位 / DM 波前"
+    type: service
+    module: optical
+    bounds: { x: 1270, y: 150, width: 210, height: 56 }
+    style: { fontSize: 12 }
+  - id: fourier
+    label: "2f 傅里叶系统\n→ 焦面光斑"
+    type: service
+    module: optical
+    bounds: { x: 1270, y: 230, width: 210, height: 56 }
+    style: { fontSize: 12 }
+  - id: ccd
+    label: "CCD 采集成像"
+    type: service
+    module: optical
+    bounds: { x: 1270, y: 310, width: 210, height: 46 }
+    style: { fontSize: 12 }
+  - id: metric
+    label: "指标计算\nPIB · RMS · 均匀性"
+    type: service
+    module: optical
+    bounds: { x: 1270, y: 380, width: 210, height: 56 }
+    style: { fontSize: 12 }
+
+
+  # ---------------- 独立 / 离线 ----------------
+  - id: ml
+    label: "src/ml/ · 可选独立包\ngsnet · phase · shaping"
+    type: service
+    module: side
+    bounds: { x: 1270, y: 550, width: 210, height: 66 }
+    style: { fontSize: 12 }
+  - id: artifact
+    label: "runs/ · logs/ · report/\n实验产物、日志与报告"
+    type: service
+    module: side
+    bounds: { x: 1270, y: 640, width: 210, height: 66 }
+    style: { fontSize: 12 }
+
+
+  - id: legend
+    label: "实线 = 调用 / 依赖　·　虚线 = 数据 / 反馈　·　依赖只能向下：utils/ 是叶子层，不得反向 import；algorithm/ 纯数学；drivers/ 惰性加载 SDK"
+    type: text
+    bounds: { x: 170, y: 1005, width: 1010, height: 34 }
+    style: { fontSize: 11, align: left }
+
+edges:
+  # 入口 → 运行器
+  - from: cli
+    to: dm_run
+    type: primary
+
+  # 运行器 → 策略
+  - from: dm_run
+    to: opt_wf
+    type: primary
+  - from: slm_run
+    to: opt_wl
+    type: primary
+
+  # 策略 → 算法 / 设备
+  - from: opt_wf
+    to: alg_g
+    type: primary
+  - from: opt_cm
+    to: drv_dm
+    type: primary
+
+  # 设备 / 算法 → 数据 / 工具
+  - from: drv_sim
+    to: model
+    type: primary
+  - from: alg_b
+    to: utils
+    type: primary
+  - from: model
+    to: utils
+    type: data
+
+  # 实验光路
+  - from: laser
+    to: mod
+    type: primary
+  - from: mod
+    to: fourier
+    type: primary
+  - from: fourier
+    to: ccd
+    type: primary
+  - from: ccd
+    to: metric
+    type: primary
+  - from: metric
+    to: opt_cm
+    type: data
+    label: "闭环反馈"
+    labelOffset: { x: -20, y: -26 }

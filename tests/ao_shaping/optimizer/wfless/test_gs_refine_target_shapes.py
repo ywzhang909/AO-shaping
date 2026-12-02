@@ -194,10 +194,21 @@ class TestShapeMasks:
         assert abs(ys.mean() - CENTRE[0]) <= 1.0, f"{shape} row centre off"
         assert abs(xs.mean() - CENTRE[1]) <= 1.0, f"{shape} col centre off"
 
-    @pytest.mark.parametrize("shape", ["circle", "rectangle", "annular", "pentagon"])
+    @pytest.mark.parametrize(
+        "shape", ["circle", "rectangle", "annular", "pentagon", "airy"]
+    )
     def test_square_box_and_shape_differ_where_the_shape_is_not_a_box(self, shape):
         """方框口径与形状口径**不是**同一个掩膜 (方斑除外)。"""
         assert not np.array_equal(_mask(shape), square_mask(FRAME, *CENTRE, SIDE))
+
+    def test_airy_support_is_the_first_zero_main_lobe(self):
+        """艾里斑在像素网格上永不为零, 所以支撑域取主瓣 (r <= r0 = side/2)。"""
+        mask = _mask("airy")
+        # 主瓣 = 直径 SIDE 的圆盘 -> pi*(SIDE/2)**2 / 256**2 ~= 12.0%.
+        assert float(mask.mean()) == pytest.approx(0.12, abs=0.01)
+        # NPC 口径: 支撑域之外 (仍落在同尺寸方框内) 的角落必须为 False.
+        assert not mask[CENTRE[0] - 45, CENTRE[1] - 45]
+        assert mask[CENTRE[0], CENTRE[1]]
 
     def test_gaussian_support_is_the_one_over_e_squared_contour(self):
         """高斯目标永远不为零, 所以支撑域取 1/e² 等强线 (r = 2 sigma)。"""

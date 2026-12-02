@@ -1482,7 +1482,7 @@ class GsRefineMethod(ShapingMethod):
         st.caption("SPGD 细化（粗网格全频随机相位）")
         spgd_fields = (
             ("epochs", "SPGD 轮数", 1, 400, 1, None),
-            ("phase_grid", "相位网格", 2, 128, 1, _PHASE_GRID_HELP),
+            ("phase_grid", "相位网格", 2, 1920, 1, _PHASE_GRID_HELP),
             ("delta", "扰动 δ (rad)", 0.0, 2.0, 0.05, None),
             ("seed", "随机种子", 0, 99999, 1, None),
         )

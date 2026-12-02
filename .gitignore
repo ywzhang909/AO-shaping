@@ -120,6 +120,10 @@ report/**/*.npy
 # be reached.)
 !report/benchmarks/device_less_full/
 !report/benchmarks/device_less_full/**
+# 报告页面是派生产物：`scripts/dev/render_report_artifact.py` 把一份报告 markdown
+# 渲染成自包含 HTML 再发布为 artifacts 页面，随时可由源报告重建。源报告本身照常
+# 入库，只有 `<stem>.artifact.html` 这一层不入库，避免同一份内容出现两份待改副本。
+report/**/*.artifact.html
 # `*.npz` is ignored above because every other .npz in this repo is a probe/run
 # artefact under data/. This one is *source data*: the 66 measured Zernike base
 # maps that ZernikeCentroidCalculator needs (R-34). It replaced 66 tracked ASCII

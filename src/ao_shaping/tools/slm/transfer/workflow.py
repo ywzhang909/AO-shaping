@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ao_shaping.utils.image.target.metrics import POLYGON_SHAPE_CHOICES
+from ao_shaping.utils.image.target.metrics import TRANSFER_SHAPE_CHOICES
 from ao_shaping.utils.slm.bench_constants import TILT_SHIFT_SCALE
 
 from .capture import clock
@@ -201,9 +201,12 @@ class TransferSession:
         if (
             not self.shapes
             or len(set(self.shapes)) != len(self.shapes)
-            or not set(self.shapes) <= set(POLYGON_SHAPE_CHOICES)
+            or not set(self.shapes) <= set(TRANSFER_SHAPE_CHOICES)
         ):
-            raise ValueError("unique supported shapes required")
+            raise ValueError(
+                "unique supported shapes required; supported: "
+                f"{list(TRANSFER_SHAPE_CHOICES)}"
+            )
         # Parameter-level pre-flight. A carrier period the calibration never
         # measured (or a target that cannot fit the sampling window at all) used
         # to be discovered minutes later, in the first CCD block, as "empty
