@@ -301,6 +301,20 @@ class TestCrossProcessMutex:
         lock.release()
         lock.release()
 
+    def test_release_deletes_the_lock_file_and_acquire_recreates_it(self, tmp_path):
+        """解锁后不留锁文件; 下一次 acquire 自行重建 (Windows 共享冲突时保留文件)。"""
+        lock = DeviceLock(tmp_path / "bench.lock")
+        assert lock.acquire(timeout=0.0) is True
+        assert lock.path.exists() is True
+        lock.release()
+        if os.name == "nt":
+            assert lock.path.exists() is False
+        assert lock.holder() is None
+        assert lock.is_locked() is False
+        assert lock.acquire(timeout=0.0) is True
+        assert lock.path.exists() is True
+        lock.release()
+
 
 # ---------------------------------------------------------------------------
 # 场景 A: 自己这一棵进程树持有 ⇒ 不是冲突

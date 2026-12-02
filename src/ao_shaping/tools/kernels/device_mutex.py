@@ -1453,7 +1453,13 @@ class DeviceLock:
             time.sleep(min(float(poll_s), remaining))
 
     def release(self) -> None:
-        """放锁 (幂等)。**释放一定要在 ``finally`` 里。**"""
+        """放锁 (幂等), 并删掉锁文件。**释放一定要在 ``finally`` 里。**
+
+        锁文件只代表"有人持有"这件事; 解锁后留下空文件会被误读成陈旧锁, 故
+        这里一并 unlink。Windows 上若别的进程还开着该文件句柄, unlink 会失败
+        (共享冲突), 文件保留 ⇒ 互斥语义不变; 下一个 :meth:`acquire` 由
+        :meth:`_open` 自动重建文件。
+        """
         handle, self._handle = self._handle, None
         _LOCAL_HOLDERS.pop(str(self._path.resolve()), None)
         # 从单进程单锁对象注册表中移除本实例
@@ -1470,6 +1476,9 @@ class DeviceLock:
             finally:
                 with contextlib.suppress(OSError):
                     handle.close()
+        # 句柄已关闭才删; 失败 (别的进程还开着句柄/只读目录) 不影响解锁正确性。
+        with contextlib.suppress(OSError):
+            self._path.unlink(missing_ok=True)
 
     def __enter__(self) -> "DeviceLock":
         """加锁 (拿不到就抛)。"""
