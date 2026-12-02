@@ -103,7 +103,6 @@ def test_run_phase_probe_rotates_slots_and_writes_artifacts(
     monkeypatch.setattr(
         phase_response.random, "choice", lambda candidates: candidates[0]
     )
-    monkeypatch.setattr(phase_response.time, "sleep", lambda _: None)
     monkeypatch.setattr(phase_response, "_render", lambda frames, metrics, out: None)
 
     result = run_phase_probe(
