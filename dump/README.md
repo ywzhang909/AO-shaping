@@ -328,7 +328,7 @@ top 级零引用清单由 `scripts/_common/data_reference_inventory.py --tops` �
 | 豁免 run | 依据 |
 |---|---|
 | `data/debug/differentiable_opt/lr_farfield_hw_20261127_real`（1.512 GB） | `report/shape_trials/time_to_target_20261127/time_to_target_report_20261127.md` 第 1 轮 lr 扫描（lr=0.02/0.05/0.08/0.12，与该 run 子目录逐一对应）的 figure `lr_farfield_hw.gif` 数据源 |
-| `data/debug/time_to_target_20261127_originfix/_offline_check`（1.2 KB） | 同目录被 `recapture_checklist_originfix_20261127.md`、`time_to_target_report_20261127.md` 声明为默认输出根；`_offline_check/plan.json` 是同车道**上机前离线自检**计划（`script=shape_transition_timing_20261106.py`，`out=该目录`） |
+| `data/debug/time_to_target_20261127_originfix/_offline_check`（1.2 KB） | 同目录被 `recapture_checklist_originfix_20261127.md`、`time_to_target_report_20261127.md` 声明为默认输出根；`_offline_check/plan.json` 是同车道**实验前离线自检**计划（`script=shape_transition_timing_20261106.py`，`out=该目录`） |
 
 ### ③ top 级：移出 1 项
 
@@ -343,7 +343,7 @@ top 级零引用清单由 `scripts/_common/data_reference_inventory.py --tops` �
 
 | 零引用 top | 处置 | 理由 |
 |---|---|---|
-| `data/runs` | 保留（判断项） | `optical_path_record.py` 的 `data/runs/<run_id>/` 是设备会话标准记录的唯一写入口，本轮仅 1 份 3.3 KB（`20261124_133208_gui_device_smoke`）；无读取方，但它是上机占用/释放的溯源证据，代价可忽略 |
+| `data/runs` | 保留（判断项） | `optical_path_record.py` 的 `data/runs/<run_id>/` 是设备会话标准记录的唯一写入口，本轮仅 1 份 3.3 KB（`20261124_133208_gui_device_smoke`）；无读取方，但它是实验占用/释放的溯源证据，代价可忽略 |
 
 ### ⑤ 验证
 

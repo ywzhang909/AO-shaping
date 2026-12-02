@@ -4,12 +4,12 @@
 这里只做两件事，保证报告里的数字与图都能重跑：
 
 * 从 ``artifacts/`` 读回本轮全部定量证据（孪生 A/B 的 ``rounds.jsonl``、2026-11-28
-  实机基线 ``rounds.jsonl``、refit 计时 JSON），把报告用到的逐轮值与稳态分段打到
+  实验基线 ``rounds.jsonl``、refit 计时 JSON），把报告用到的逐轮值与稳态分段打到
   stdout，便于逐项核对；
 * 画出报告唯一的图 ``figures/twin_ab_and_refit_20261130.png``（左：孪生 A/B 实测
   分数逐轮；右：refit 稳态分段墙钟，模式基缓存开/关对照）。
 
-数字全部来自 artifacts，不在这里重算闭环：孪生与实机的采样各有自己的入口脚本
+数字全部来自 artifacts，不在这里重算闭环：孪生与实验的采样各有自己的入口脚本
 （``mil_transfer_twin_bench_20261130.py`` / ``mil_transfer_rounds_20261130.py``），
 本脚本只做呈现，因此改动这里不会改到任何被测行为。
 """
@@ -89,7 +89,7 @@ def print_tables(artifacts: Path) -> dict[str, Any]:
                 ",".join(row.get("gate_reasons") or []),
             )
 
-    logger.info("== 2026-11-28 实机基线逐阶段（ms）==")
+    logger.info("== 2026-11-28 实验基线逐阶段（ms）==")
     for row in baseline:
         logger.info(
             "r{:02d} {} measured={:.4f} apply={} capture={:.1f} ccd={:.1f} candidate={} fit={}",

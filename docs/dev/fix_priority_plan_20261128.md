@@ -42,7 +42,7 @@
 | 各形状独立生成掩膜 | `src/ao_shaping/algorithm/signal_processing/multishape_objective.py:73–96` | ⚠ 每形状各自算 `box`/`core`，但 `box = target > 0.5`、`core = erosion(box, 2)` 是**同一确定性口径**，可比值成立 |
 | 方框掩膜构建器 | `src/ao_shaping/utils/image/target/masks.py:143` `build_box_core_masks` | ❌ **不能**作为多形状统一入口（只支持方框，表达不了三角/圆/星） |
 | 形状验收判读 | `src/ao_shaping/tools/slm/transfer/validate.py:989–991` | ✅ 逐 shape 调 `target_at`，掩膜由 `ShapeObjective` 内部派生 |
-| relL2 阈值 | 无 | ❌ 无预注册阈值；且 `rel_l2` 已被前向模型 A/B 占用，形状验收不得借用 |
+| relL2 阈值 | 无 | ❌ 无预注册阈值；且 `rel_l2` 已被物理预测模型 A/B 占用，形状验收不得借用 |
 
 **CV=0.1530 的归属**：来自 `report/shape_trials/multishape_capability/diagnosis_and_transfer_20261023.md`
 的列方向低信号区，不是真实光斑均匀度；不得再用作验收结论。
@@ -55,7 +55,7 @@
 - ✅ 离线 pilot 探针：`scripts/slm/pilot_multishape_acceptance_probe_20261128.py`
   （+ 10 测试）。跑 `live_no_gs_cv_20261024` 得 pearson 0.877–0.884、ee 0.409–0.640、
   cv 0.310–0.416；复算值与产线 `manifest.metrics` 最大差 `8.44e-04` → 同一口径。
-- ✅ 上机 pilot 驱动：`scripts/slm/pilot_multishape_acceptance_live_20261128.py`
+- ✅ 实验 pilot 驱动：`scripts/slm/pilot_multishape_acceptance_live_20261128.py`
   （+ 10 测试）。只调已有加锁外壳（`--wait-until-idle --execute`），判读走离线探针。
 - ⏳ 代码侧「`ShapeObjective` 接收预计算 `(box, core)`」**本轮未做**：该文件正被其他车道
   修改，避免冲突；且已确认掩膜口径本身是一致的，此改动只省一次腐蚀，不是正确性问题。
@@ -119,8 +119,8 @@
 | 6 | 多形状掩膜代码统一 | `multishape_objective.py` | ⏳ 下一阶段（文件被其他车道占用；已确认口径本身一致，改为纯性能项） |
 | 7 | 报告模板饱和列检查 | `report/shape_trials/energy_utilization_20261126.md` | ✅ 已有饱和/资格列（探针表 §4） |
 | 8 | 多形状 pilot 离线探针 + 单测 | `scripts/slm/pilot_multishape_acceptance_probe_20261128.py`、`tests/ao_shaping/scripts/test_pilot_multishape_acceptance_probe_20261128.py`（新建） | ✅ 10 测试通过；真实运行口径对账差 8.44e-04 |
-| 9 | 多形状 pilot 上机驱动 + 单测 | `scripts/slm/pilot_multishape_acceptance_live_20261128.py`、`tests/ao_shaping/scripts/test_pilot_multishape_acceptance_live_20261128.py`（新建） | ✅ 10 测试通过；空跑自检 + 外壳命令构造已验证，**未上机** |
-| 10 | pilot 离线复盘（前向模型 vs 实测 + 阶段时间线 + 逐迭代指标） | `scripts/slm/analyze_pilot_run_20261128.py`（新建） | ✅ 真实 run 复算：图相关 0.595–0.822、模型 cv 0.10–0.20 vs 实测 0.58–1.25 ⇒ 该 checkpoint 不能当验收判据 |
+| 9 | 多形状 pilot 实验驱动 + 单测 | `scripts/slm/pilot_multishape_acceptance_live_20261128.py`、`tests/ao_shaping/scripts/test_pilot_multishape_acceptance_live_20261128.py`（新建） | ✅ 10 测试通过；空跑自检 + 外壳命令构造已验证，**未实验** |
+| 10 | pilot 离线复盘（物理预测模型 vs 实测 + 阶段时间线 + 逐迭代指标） | `scripts/slm/analyze_pilot_run_20261128.py`（新建） | ✅ 真实 run 复算：图相关 0.595–0.822、模型 cv 0.10–0.20 vs 实测 0.58–1.25 ⇒ 该 checkpoint 不能当验收判据 |
 | 11 | 采集脚本补记录（默认 `--dump-history --timing-out` + 采后自动复盘） | `scripts/slm/pilot_multishape_acceptance_live_20261128.py`、同名单测 | ✅ 15 测试通过；`--from-run` 离线重跑 exit 0 |
 | 12 | 平面相位起跑 200 iter 可微优化验证 | `scripts/slm/offline_diffopt_from_plane_20261128.py`（新建） | ✅ `--accept-every 1` 下 46–99 步追平闭环参照 cv，200 步末 0.063–0.083；不 accept 则被 RMS cap 卡死（假阴性） |
 

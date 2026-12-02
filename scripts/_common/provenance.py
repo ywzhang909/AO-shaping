@@ -175,7 +175,7 @@ REPORTS: dict[str, ReportProvenance] = {
         environment="纯离线判读（复用 r2 采集目录；不占 SLM / CCD / 激光）",
         note=(
             "`airy` 形状注册与栅格化、衍射极限尺度公式、由斜坡与零相位参考斑反解焦距/口径，"
-            "以及该形状在本台架闭环目标函数中的可用边界。"
+            "以及该形状在本实验系统闭环目标函数中的可用边界。"
         ),
         extra_scripts=(
             "scripts/slm/airy_scale_probe_20261201.py",
@@ -291,7 +291,7 @@ REPORTS: dict[str, ReportProvenance] = {
         script=HANDWRITTEN,
         environment=(
             "离线实施与自检 + 2026-11-28 10:12 / 2026-11-30 01:01 / "
-            "2026-12-01 04:56（第三次上机）/ 2026-12-01 11:02（纯倾斜验证）"
+            "2026-12-01 04:56（第三次实验）/ 2026-12-01 11:02（纯倾斜验证）"
             "四次实验采集（SLM #1 + 大恒 cam 0，各只开一次设备，均已释放）；"
             "判读、可达性与差分探针为离线脚本，不占设备"
         ),
@@ -4125,12 +4125,12 @@ REPORTS: dict[str, ReportProvenance] = {
             "python scripts/slm/mil_transfer_report_20261130.py "
             "--artifacts report/shape_trials/mil_transfer_loop_20261130/artifacts"
         ),
-        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）；§4 实机 10 轮为真实设备运行，设备占用已在该节逐项报告",
+        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）；§4 实验 10 轮为真实设备运行，设备占用已在该节逐项报告",
         note=(
             "MIL 闭环本轮交付：模式基缓存使 refit 的 build 中位 0.935→0.245 s (3.8x)、"
             "total 2.504→1.659 s (1.51x)，loss 40 步 0.836 s 不随缓存下降；"
             "孪生 A/B 默认 0.35/0.2 得 2.740→0.902 且 9 轮全过门禁，0.6/0.35 先快后 r7-r8 low_signal；"
-            "实机 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、"
+            "实验 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、"
             "质量单调收敛（measured 2.418→2.138，-11.6%），实测质量与实测耗时已回填 §4/§5"
         ),
         extra_scripts=(

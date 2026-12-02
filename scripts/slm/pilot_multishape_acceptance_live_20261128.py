@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""多形状验收 pilot 的上机采集驱动（2026-11-28）。
+"""多形状验收 pilot 的实验采集驱动（2026-11-28）。
 
 **只做两件事**：把已有加锁外壳
 (``scripts/slm/validate_transfer_shapes_hardware.py --wait-until-idle --execute``)
@@ -25,7 +25,7 @@ pilot ≠ 验收：输出只用于判断阈值可否达，不产出通过/不通
         --from-run data/debug/slm_transfer/live_no_gs_cv_20261024 \
         --report data/debug/pilot_multishape_live_20261024.json
 
-    # 3) 上机：先做六步光路探测并读当日 agent_notes，再执行
+    # 3) 实验：先做六步光路探测并读当日 agent_notes，再执行
     python scripts/slm/pilot_multishape_acceptance_live_20261128.py \
         --checkpoint data/slm_models/<SLM 序列号>/latest/frozen_parameters.json \
         --out data/debug/slm_transfer/pilot_multishape_20261129 \
@@ -77,7 +77,7 @@ def _load_probe() -> Any:
 def _with_default_bit_depth(forwarded: list[str]) -> list[str]:
     """默认按 12-bit 采集；``forwarded`` 里显式给了 ``--bit-depth`` 则尊重调用方。
 
-    2026-11-28 上机实测：不传该参数时链路跑在 8-bit（``full_scale=255``），
+    2026-11-28 实验实测：不传该参数时链路跑在 8-bit（``full_scale=255``），
     ``fixed_exposure_ms=2.0`` 直接把目标打满 255 触发饱和门禁；12-bit 下
     0.2 ms 峰值 1781/4095、零饱和。
     """
@@ -123,7 +123,7 @@ def _build_wrapper_command(
 def _run_offline_analysis(run_dir: Path, device: str | None = None) -> int:
     """采集结束后立刻离线复盘（只读运行目录，不碰设备）。
 
-    产出 ``<run>/offline_analysis.json``：前向模型 vs 实测逐标签比对 + 各阶段
+    产出 ``<run>/offline_analysis.json``：物理预测模型 vs 实测逐标签比对 + 各阶段
     墙钟 + 逐迭代模型侧 cv / ee_roi / target_pearson。失败不算采集失败。
     """
     if not ANALYZE_SCRIPT.is_file():
@@ -142,7 +142,7 @@ def _preflight(
     shapes: list[str],
     forwarded: list[str] | None = None,
 ) -> list[str]:
-    """返回阻断性问题（空列表表示可以上机）。"""
+    """返回阻断性问题（空列表表示可以实验）。"""
     problems: list[str] = []
     if checkpoint is None:
         problems.append("缺 --checkpoint（冻结参数 frozen_parameters.json）")
@@ -353,10 +353,10 @@ def main(argv: list[str] | None = None) -> int:
         "--checkpoint",
         type=Path,
         default=None,
-        help="冻结参数 frozen_parameters.json（上机模式必需）。",
+        help="冻结参数 frozen_parameters.json（实验模式必需）。",
     )
     parser.add_argument(
-        "--out", type=Path, default=None, help="本次运行目录（上机模式必需）。"
+        "--out", type=Path, default=None, help="本次运行目录（实验模式必需）。"
     )
     parser.add_argument(
         "--shapes",
@@ -440,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {problem}", file=sys.stderr)
         return 2
 
-    print("\n前置自检通过。上机前仍须：")
+    print("\n前置自检通过。实验前仍须：")
     print("  1) 读最新 docs/dev/agent_notes_*.md 确认光路与设备状态")
     print("  2) 走 docs/dev/../libs/skills/ao-optical-path-calibration 六步探测")
     print(

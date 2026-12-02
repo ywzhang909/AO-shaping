@@ -33,7 +33,7 @@
 用法::
 
     python scripts/slm/airy_sameexposure_capture_20261201.py --out <dir>            # plan-only
-    python scripts/slm/airy_sameexposure_capture_20261201.py --out <dir> --execute  # 上机
+    python scripts/slm/airy_sameexposure_capture_20261201.py --out <dir> --execute  # 实验
     python scripts/slm/airy_sameexposure_capture_20261201.py --self-test
 """
 

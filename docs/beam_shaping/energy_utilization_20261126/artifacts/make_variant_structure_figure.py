@@ -336,7 +336,7 @@ def main() -> None:
 
     def band_spans(size: int) -> list[Span]:
         return [
-            Span("基线→候选→候选→基线交错四帧：同一光路、同一曝光、仅前向模型不同；",
+            Span("基线→候选→候选→基线交错四帧：同一光路、同一曝光、仅物理预测模型不同；",
                  f(size, bold=True), NAVY),
             Span("候选 B 的目标区不均匀度 CV 1.852745", f(size, bold=True), TEAL),
             Span(" < 基线 A 1.915007，", f(size), NAVY),

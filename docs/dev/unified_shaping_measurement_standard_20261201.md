@@ -7,7 +7,7 @@
 **来源**：复核文本
 [`report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md`](../../report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md)
 （下称「复核」）§3–§4；其 §4 末行原文「生产代码本轮不作改动」。归属行号按 2026-12-01
-HEAD `6532ad03` 核对；复核给出的建议（低维校正、物理模型 + 小型残差 MLP）仍属**未采纳建议**，
+HEAD `6532ad03` 核对；复核给出的建议（低维校正、物理预测模型 + 小型残差 MLP）仍属**未采纳建议**，
 不是既定方案。
 
 **使用规则**

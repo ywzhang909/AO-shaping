@@ -226,7 +226,7 @@ class OpticalLimits:
         相机位移 ``= f θ / p_ccd = [λ f /(2π p_slm p_ccd)]·g``。本属性给出
         2π 倍的系数，即「每 rad/SLM px 的 CCD 位移」乘以 2π。周期 ``Λ``
         (SLM px) 的 +1 级相对零级位移 ``= ramp_gain_px / Λ``，故 ``±1`` 两斑
-        间距 ``= 2·ramp_gain_px / Λ``。本台架 ≈ 7556，与实测 K 一致到 0.01%，
+        间距 ``= 2·ramp_gain_px / Λ``。本实验系统 ≈ 7556，与实测 K 一致到 0.01%，
         这就是焦距自检恒等式 ``f = K·p_slm·p_ccd/λ`` 的来源。
         """
         return (

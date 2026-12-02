@@ -39,22 +39,22 @@
 
 ### D 生产 bug：候选生成设备错配（本轮暴露并修复）
 
-- **暴露方式**：A 的口径改回生产后，第一次 cuda 上机重测第一轮候选即 fault：`Expected all tensors to be on the same device, but found at least two devices, cuda:0 and cpu!`（`data/debug/closed_loop_timing_20261128_cuda` 首跑 `state=fault rounds=1`，SLM 已正常关闭）。
+- **暴露方式**：A 的口径改回生产后，第一次 cuda 实验重测第一轮候选即 fault：`Expected all tensors to be on the same device, but found at least two devices, cuda:0 and cpu!`（`data/debug/closed_loop_timing_20261128_cuda` 首跑 `state=fault rounds=1`，SLM 已正常关闭）。
 - **根因**：`refine_phase` 的 `device` 参数**没有调用方传**；`forward()` 用 `FrozenDefocusForward(..., device=self.device)`，`self.device=None` 时该类自行解析成 cuda，而 `refine_phase` 把 `init`/`target` 建在 CPU，第一步 `_pearson(cuda, cpu)` 就抛错 ⇒ 有 CUDA 的机器上，生产 GUI 的 `adapt=true` 闭环第一轮候选必 fault。此前被「计时脚本写死 cpu」掩盖。
 - **修复**（不改计算式）：`FrozenDefocusForward` 增加公开 `device` 属性；`refine_phase` 在 `device is None` 时取 `getattr(forward, "device", None)`，显式传参仍优先、无该属性的假 forward 仍走 CPU。回归测试 `test_refine_phase_follows_the_forward_device`（无 CUDA 自动 skip）。
 - **等价性** `refine_device_equiv_20261128.py`（真实检查点、640 网格、20 迭代、cuda 预热）：cuda 246.9 ms vs cpu 1834.2 ms（7.43×）；端点相位中位差 0、99.99% 像素 ≤ 2.0e-5 rad、最大 1.7e-3 rad（= 0.27 个灰阶，2π/993=6.33e-3 rad）；loss 曲线 max diff 1.2e-4。
 - **自检**：`test_closed_loop_shaping.py` **36 passed**（+1 新测试）；ruff 0、compileall 0。
 
-### 上机重测（CUDA 口径）与「第 4 轮起 refit 失败」归因
+### 实验重测（CUDA 口径）与「第 4 轮起 refit 失败」归因
 
-- **上机**：`data/debug/closed_loop_timing_20261128_cuda`，本地 16:23:28→16:24:31（session 08:23:28.76Z→08:24:31.28Z），`exit=0`、`state=stopped`、9 条记录（r00 + r01–r08）。SLM #1 16:23:33 打开、16:24:31 关闭；大恒 cam 0 同区间占用；激光随光路常开未单独改动。两设备进程退出前已释放。
+- **实验**：`data/debug/closed_loop_timing_20261128_cuda`，本地 16:23:28→16:24:31（session 08:23:28.76Z→08:24:31.28Z），`exit=0`、`state=stopped`、9 条记录（r00 + r01–r08）。SLM #1 16:23:33 打开、16:24:31 关闭；大恒 cam 0 同区间占用；激光随光路常开未单独改动。两设备进程退出前已释放。
 - **有效加速证据只有两轮**：r02/r03 `adaptation=promoted`，`fit_ms` 4565.0 / 3027.6 对 CPU 口径 38592.4 / 46396.5 = **8.5× / 15.3×**；`candidate_ms` 中位 6516.5 → 763.8（8.5×）。r04–r08 的 1430–1741 ms **不是**加速证据（refit 抛异常提前返回，没跑完 40 迭代）⇒ 先前口头引用的「稳态 1620 ms / 37.7×」**作废**。
 - **失败原因第一次没拿到**：`rounds.jsonl` 只记 `adaptation` 状态，`AdaptationResult.detail` 未落盘。已给计时脚本 `Timeline.on_event` 补记 `detail`（`session.json`，schema 不变，回归 `test_adaptation_event_records_failure_detail`），提交 `4bc5c892`。
 - **离线复现**：`refit_sequence_20261128.py`（`%TEMP%\opencode\`）按生产顺序重放 —— 14 行种子 → 每轮 `forward()` → `refit()` → `add_round(N)`，cuda、缓存开。旧代码在**同一轮 r04** 复现同一失败，异常文本 `重拟合失败：nonfinite validation quality`。
 - **根因（生产 bug，非 A/B/C）**：`add_round` 从 `_next_index=0` 取 `sample_NNNN.npz`，与 `seed_from_source` 复制的 14 个种子行同名 ⇒ round_01 覆盖 `reference_start`、round_02/03 覆盖 `ramp_*`；适配器载荷缓存按文件名键，先到者占位，于是 r02/r03 的「训练/验证行」实际是 ramp 载荷。r04 首次把 ramp 载荷带进验证集，`np.corrcoef` 零方差除法出 nan，`validation_quality` 抛 `nonfinite validation quality`。r05–r08 每轮再加一个被顶替行，继续失败。副产品：r02/r03 的在位基线用的是被覆盖后的 `reference_start`，这两轮的晋级数字不能当适配效果验收。
 - **修复**：`add_round` 取号时跳过已登记行与磁盘已占用名字（`taken = {row["file"] for row in self.rows}` + `while` 前进）；回归 `test_adapter_round_files_do_not_overwrite_seeded_payloads`（种子 2 行 → 首轮拿 `sample_0002.npz`，种子字节不变）。`test_closed_loop_shaping.py` **37 passed**。
-- **验收（离线，未再上机）**：同一重放脚本换修复后代码，8 轮登记中的 **7 次 refit 全部完成**（r02–r08 全 `promoted`，缓存 1→21 键、约 450 MiB，未触 768 MiB）；旧代码为 r02/r03 promoted、r04–r08 failed。文件名改从 `sample_0014` 起；`promoted_NNNN` 按 `len(rows)` 命名，不受影响。
-- **报告**：`docs/dev/refit_acceleration_profile_20261128.md` 新增 §2.3（上机重测，含逐轮对照表与作废口径）、§3.G（载荷覆盖根因/修复/验收），改写 §1 第 5–6 条与 §5 两栏。
+- **验收（离线，未再实验）**：同一重放脚本换修复后代码，8 轮登记中的 **7 次 refit 全部完成**（r02–r08 全 `promoted`，缓存 1→21 键、约 450 MiB，未触 768 MiB）；旧代码为 r02/r03 promoted、r04–r08 failed。文件名改从 `sample_0014` 起；`promoted_NNNN` 按 `len(rows)` 命名，不受影响。
+- **报告**：`docs/dev/refit_acceleration_profile_20261128.md` 新增 §2.3（实验重测，含逐轮对照表与作废口径）、§3.G（载荷覆盖根因/修复/验收），改写 §1 第 5–6 条与 §5 两栏。
 
 ## 离轴 P=32 正式采集与判定（2026-11-28 06:59–07:00 UTC）
 
@@ -75,10 +75,10 @@
 - 几何：当日 14:54 的 `offaxis_P32_restart_20261128` 探测 0 级质心 (x=1227.51, y=1103.38)；v4 实测帧内峰值 `(row 1104, col 1227)`，与质心差 ≤0.6 px ⇒ `--zero-xy`/`--target-xy` 正确，几何不是失败原因。
 - 口径踩坑（已改代码）：不传 `--bit-depth` 时链路跑 **8-bit**（`full_scale=255`）。v2 用 0.1 ms 得峰值 76/255（指标失真：pearson 0.567 / ee 0.284 / cv 1.15）；v3 用 2.0 ms 直接打满 255（饱和 1598 px）被饱和门禁拒绝。传 `--bit-depth 12` + 固定 0.2 ms 后峰值 1781/4095、零饱和、背景 15 counts ⇒ **曝光与位深已可复现良好帧**。
 - 真实阻塞（算法侧，不是阈值）：`--checkpoint data/slm_models/<序列号>/latest/frozen_parameters.json`（11-24 重拟合，`grid_size=384`）下，GS 初相 `MSE=7583.55 converged=False`，闭环两段均 accepted 但形状没出来：square seed pearson 0.594 / ee_roi 0.282 / cv 1.125 → final 0.587 / 0.284 / 1.145；改 `--initial-phase plane` 更差（seed CV 2.197 → final 2.046）。`grid_size=128` 的旧权重则连 `assert_target_within_fft_window` 都过不了（side=80 需 ≥240 网格，直接 exit 1）。
-- 结论：pilot 目前**产不出可用的 square 分布**，卡在「前向模型 + GS 初相」这一 P1 项，与 `target_pearson ≥ 0.85` 之类阈值无关；先用 4 次运行把「几何对、位深对、曝光对」三项钉死，下一步应修前向模型/GS 再谈冻结阈值。
+- 结论：pilot 目前**产不出可用的 square 分布**，卡在「物理预测模型 + GS 初相」这一 P1 项，与 `target_pearson ≥ 0.85` 之类阈值无关；先用 4 次运行把「几何对、位深对、曝光对」三项钉死，下一步应修物理预测模型/GS 再谈冻结阈值。
 - 产物：`data/debug/slm_transfer/pilot_multishape_20261128_square_v{2,3,4,5}`（不入库）。
 - 改进（算法）：`pilot_multishape_acceptance_live_20261128.py` 的 `_build_wrapper_command` 默认注入 `--bit-depth 12`（调用方显式给出则尊重）；`_preflight` 新增 `--zero-xy` 必填校验（缺则在空跑阶段 exit 2，不再白占设备锁）。
-- 改进（实验流程）：上机前先查当日 `optical_path_probe.json` 的 0 级质心当 `--zero-xy`，先跑空跑自检再 `--execute`；单形状运行实测 45–66 s，可在短窗口内多次试错。
+- 改进（实验流程）：实验前先查当日 `optical_path_probe.json` 的 0 级质心当 `--zero-xy`，先跑空跑自检再 `--execute`；单形状运行实测 45–66 s，可在短窗口内多次试错。
 
 ### 按流程补跑：六步探测 + 4 形状 pilot（2026-11-28 18:14–18:20）
 
@@ -86,12 +86,12 @@
 - Step 6 采集：`pilot_multishape_20261128_4shapes`，4 形状、12-bit、固定 0.2 ms（形变相位下峰值 ~1800，零饱和）、`--zero-xy/--target-xy` 取上面质心；设备锁 held 174 s 后 `released=True`、`validator_exit_code=0`，18:20:51 SLM「成功关闭SLM #1」。
 - 结果（每形状 3 帧中位；seed → final）：square pearson 0.565→0.563、ee 0.316→0.322、cv 1.236→1.238；triangle 0.757→0.746、0.278→0.281、0.652→0.673；circle 0.652→0.646、0.328→0.312、0.995→1.013；star 0.760→0.749、0.263→0.265、0.576→0.597。四形状 `cv_gain` 全为负（−0.002 / −0.020 / −0.018 / −0.021），`no_clipping` 全 true，`champion_best_cv` 全 null（CV 从未改善，不写 champion）。
 - 判据可达性：四形状 `pearson_ok` / `ee_ok` / `cv_ok` **全 false**；参照线 pearson ≥0.85 / ee ≥0.70 / cv ≤0.30。最高 ee 仅 0.328（square），最低 cv 仍 0.576（star）。
-- 关键归因：本 run 的接受判据是 **`model_only`**（`--ccd-check` 未开、非 abba），即相位更新只按模型 loss 接受、无 CCD 验证；结果 4/4 形状真实 CV 反而变差 → 直接证据表明「模型 accepted ≠ 光学变好」，这正是 P1 曝光/CCD 验收门禁要解决的点，也是「前向模型需重拟合」的现场证据。
-- 结论：流程本身跑通（探测 ok → 采集零饱和 → 设备正常释放），**pilot 仍产不出可接受分布**；在修好前向模型与 CCD 验收门禁之前，阈值无可冻结对象。
+- 关键归因：本 run 的接受判据是 **`model_only`**（`--ccd-check` 未开、非 abba），即相位更新只按模型 loss 接受、无 CCD 验证；结果 4/4 形状真实 CV 反而变差 → 直接证据表明「模型 accepted ≠ 光学变好」，这正是 P1 曝光/CCD 验收门禁要解决的点，也是「物理预测模型需重拟合」的现场证据。
+- 结论：流程本身在线实现（探测 ok → 采集零饱和 → 设备正常释放），**pilot 仍产不出可接受分布**；在修好物理预测模型与 CCD 验收门禁之前，阈值无可冻结对象。
 
 ## 离线复盘三项（未开设备，18:30–19:05）
 
-### 1) 前向模型 vs 实测（`scripts/slm/analyze_pilot_run_20261128.py`）
+### 1) 物理预测模型 vs 实测（`scripts/slm/analyze_pilot_run_20261128.py`）
 
 - 口径：取 run 目录已落盘的 `capture_*.npz`（`model_phase` 384 网格、`raw_frames` 3 帧、`camera_xy`），把 `model_phase` 重过 `FrozenDefocusForward.predict`，实测帧按 `camera_xy` 取样，两侧同一 `ShapeObjective` 比 `image_metrics`。不重跑采集。
 - 指标对账（seed/final 八条）：`target_pearson` 模型 0.916–0.960 / 实测 0.563–0.754；`cv` 模型 0.098–0.202 / 实测 0.576–1.245；`ee_roi` 模型 0.099–0.126 / 实测 0.260–0.328；整窗图相关（模型预测 vs 实测）0.595–0.822。
@@ -116,7 +116,7 @@
 - 对照（`--start gs --accept-every 1`）：追平参照只要 7–20 步，但 200 步末 `cv` 0.080–0.104，square / triangle / circle **三个形状反而比平面起跑差** ⇒ GS 初相是局部盆地。
 - 对照（`--accept-every 10`）：200 步只够 20 次重新基准，square 0.137（参照 0.139，勉强）、triangle / circle 未达参照 ⇒ **accept 粒度比迭代预算更关键**。
 - 结论：**能**。200 iter 从平面相位起跑不只追平，还超过本轮闭环的模型侧质量；前提是每步 accept 重新基准 RMS cap，200 步预算够用（最慢的 square 99 步）。
-- 但 `ee_roi` 在所有 arm 都停在 0.098–0.126（起点 0.11–0.13，还略降），预注册门禁是 ≥0.70。目标函数里 energy 权重 2.0 却拉不动该项 ⇒ **门禁指标与目标函数不一致**，这是阈值不可冻结的又一条原因；且在前向模型修好前，模型侧 `ee` 本身也不可信（见本节 1）。
+- 但 `ee_roi` 在所有 arm 都停在 0.098–0.126（起点 0.11–0.13，还略降），预注册门禁是 ≥0.70。目标函数里 energy 权重 2.0 却拉不动该项 ⇒ **门禁指标与目标函数不一致**，这是阈值不可冻结的又一条原因；且在物理预测模型修好前，模型侧 `ee` 本身也不可信（见本节 1）。
 - 改进（算法）：无（未改优化器）。改进（实验流程）：「平面起跑 + 每步 accept」列为下一轮候选默认，**等用户确认**；`accept_every` 与 `phase_rms_cap` 必须成对调，只调 cap 会得到第 1 条那种假阴性。
 
 ### 4) 设备与提交

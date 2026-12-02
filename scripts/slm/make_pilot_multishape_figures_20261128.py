@@ -183,7 +183,7 @@ def fig_iteration_evolution(data: dict, out: Path, device: str | None) -> Path:
             if col == 0:
                 ax.set_ylabel(SHAPE_CN[shape], fontsize=11)
     fig.suptitle(
-        "逐迭代模型预测帧（冻结前向模型重放 iterations.pkl 的相位；不是实测，窗口 220 px）",
+        "逐迭代模型预测帧（冻结物理预测模型重放 iterations.pkl 的相位；不是实测，窗口 220 px）",
         fontsize=12,
     )
     path = out / "fig02_iteration_evolution.png"
@@ -378,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", required=True, help="pilot run 目录")
     parser.add_argument("--out", required=True, help="配图输出目录")
-    parser.add_argument("--device", default=None, help="前向模型推理设备（默认自动）")
+    parser.add_argument("--device", default=None, help="物理预测模型推理设备（默认自动）")
     args = parser.parse_args(argv)
 
     run_dir = Path(args.run)

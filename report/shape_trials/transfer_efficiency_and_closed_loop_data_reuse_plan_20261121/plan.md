@@ -7,11 +7,11 @@
 > **数据/关联脚本**: [`src/ao_shaping/tools/slm/transfer/fit.py`](../../../src/ao_shaping/tools/slm/transfer/fit.py)
 > **数据/关联脚本**: [`src/ao_shaping/tools/slm/transfer/parallel_fit.py`](../../../src/ao_shaping/tools/slm/transfer/parallel_fit.py)
 > **运行环境**: 离线
-> **说明**: Transfer 效率与闭环数据复用并行优化预注册计划：梳理 #234/#236 双门 fail、#247 轴映射未冻结、#238 缺暗场、SLM USB 物理掉线，置顶物理测试门控；提出 train/selection_validation/final_test 三层分组、冻结快照并行分支与同起点同预算配对物理比较。人工撰写，未上机。
+> **说明**: Transfer 效率与闭环数据复用并行优化预注册计划：梳理 #234/#236 双门 fail、#247 轴映射未冻结、#238 缺暗场、SLM USB 物理掉线，置顶物理测试门控；提出 train/selection_validation/final_test 三层分组、冻结快照并行分支与同起点同预算配对物理比较。人工撰写，未实验。
 <!-- provenance:end -->
 
 > 状态：**离线预注册计划；本轮未占用设备，未执行任何硬件采集**。
-> 设备纪律：任何上机段须单独批准，按 `docs/dev/hardware_discipline.md` 报告占用/释放；
+> 设备纪律：任何实验段须单独批准，按 `docs/dev/hardware_discipline.md` 报告占用/释放；
 > 当前 SLM 控制器 USB 物理掉线未排除前不申请窗口，详见 §1.1。
 > 本文只定义实验口径与判据，不改动模型、脚本或任何门控状态。
 
@@ -32,7 +32,7 @@
 
 ### 1.1 物理状态
 
-- 2026-11-21 最后一次真机尝试在打开设备前失败：`-10002 未找到USB设备`；
+- 2026-11-21 最后一次实验系统尝试在打开设备前失败：`-10002 未找到USB设备`；
   `Get-PnpDevice` 枚举不到 Santec/SLM，无残留进程句柄，判为控制器/线缆/供电层物理掉线，
   非代码问题。本轮未开任何设备，SLM/CCD/激光空闲，无锁持有。证据：
   `docs/dev/agent_notes_20261121.md` §98–120。
@@ -159,7 +159,7 @@ flowchart LR
 
 ## 4. 物理配对比较与验收
 
-采用 2×2 因子（模型：在位冻结 vs 适配；优化器：当前 vs 候选），每次物理臂从同一
+采用 2×2 因子（模型：在位冻结 vs 适配；优化器：当前 vs 候选），每次物理变体从同一
 起点相位、同一目标、同随机种子/候选顺序、同 CCD 调用预算出发。顺序交错或 A–B–B–A 平衡
 并记录 session/顺序；不能并行占设备时按配对顺序执行。
 

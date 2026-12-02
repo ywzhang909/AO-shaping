@@ -12,7 +12,7 @@
   差分图相关系数、差分信噪比 ``|diff|rms / noise_rms``；
 * **模型方向**：``direction_agreement`` 的 Pearson 相关（B-1 先验 ``≥ 0.5``）。
 
-注册口径（2026-11-30 修正）：实测裁剪盒以**实测光斑质心**为心，前向模型的
+注册口径（2026-11-30 修正）：实测裁剪盒以**实测光斑质心**为心，物理预测模型的
 预测图以模型自身 ``origin`` 为心 —— 冻结模型的 ``origin`` 与本轮光路相差约
 （+92, −158) px，旧口径把实测盒放在暗区里，判读结果无效。
 
@@ -124,7 +124,7 @@ def sign_mean(reader: Reader, sel: list[dict[str, Any]]) -> tuple[np.ndarray, np
 
 
 def predict_image(forward: Any, phase: np.ndarray) -> np.ndarray:
-    """前向模型预测图，压掉可能的批次维。"""
+    """物理预测模型预测图，压掉可能的批次维。"""
     image = np.asarray(forward.predict(phase), dtype=np.float64)
     return image[0] if image.ndim == 3 else image
 

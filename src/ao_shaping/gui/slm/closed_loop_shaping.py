@@ -858,7 +858,7 @@ def refine_phase(
     ``device`` 不显式给出时跟随 ``forward.device``：模型在 cuda 上而相位/目标留在
     CPU 时，``_pearson`` 第一次就会抛 "Expected all tensors to be on the same
     device"。生产 GUI 正是这条路径（它不传 ``device``），2026-11-28 的 cuda 口径
-    上机重测第一轮候选就因这个错配 fault。
+    实验重测第一轮候选就因这个错配 fault。
 
     损失与**验收同口径**（``bias`` 为 ``None`` 时由 :func:`forward_bias` 从
     ``forward.params`` 自动取）::
@@ -1548,7 +1548,7 @@ class ClosedLoopConfig:
     adapt: bool = True
     exposure_ms: float | None = None
     #: 开场自动曝光：在起点相位下收放曝光，把峰值压进门禁可用区间再开始闭环。
-    #: 默认关闭以保持旧行为逐位不变；上机脚本应显式打开（2026-11-30 的
+    #: 默认关闭以保持旧行为逐位不变；实验脚本应显式打开（2026-11-30 的
     #: ``--exposure-ms 0.2`` 让基准帧直接饱和、10 轮一轮未跑）。
     auto_expose: bool = False
     auto_expose_target_fraction: float = 0.6
