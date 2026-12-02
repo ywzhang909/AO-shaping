@@ -2264,7 +2264,11 @@ def _markdown_table_cell_splits() -> tuple[list[str], int]:
 #: follow-up is to walk the GUI hotspots and bring this number down, not to keep it.
 #: Recorded here rather than in TODO.md 8.9, following the 2026-11-21 precedent, because 8.9
 #: carries other lanes' in-flight entries; the running account is docs/dev/todo_archive.md 5.48.
-_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 485
+#:
+#: 2026-12-01 (post-merge): re-pinned 485 -> 487 after merging origin/master -- the 27 commits
+#: carried 2 further src/ handlers. Both carry judgements, so the unmarked ratchet still reads
+#: 0 and the population stays honest; this is the same measurement-record-not-endorsement case.
+_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 487
 
 #: Second ratchet over the same population: a broad catch that has actually been *judged*
 #: carries a ``# policy:`` marker naming what the layer is protecting -- within two lines
