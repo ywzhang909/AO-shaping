@@ -104,6 +104,15 @@ REPORTS: dict[str, ReportProvenance] = {
             "同一 split/预处理/早停/预算口径；不选验收阈值，不构成硬件效果声明或 E3 晋级结论。"
         ),
     ),
+    "report/shape_trials/forward_model_review_20261201/artifacts/e2_e3_device_prereg_20261202.md": ReportProvenance(
+        script="",
+        environment="离线准备的设备实验方案；编写时不占用 SLM、CCD 或激光",
+        note=(
+            "E2/E3 采集前预注册清单：E1 前置门禁、采样预算、冻结划分与判据、"
+            "执行步骤与中止规则。阈值只读冻结，不因离线或旧批数据回改。"
+        ),
+        extra_scripts=("scripts/slm/e2_mixed_phase_capture_20261202.py",),
+    ),
     "report/shape_trials/hw_window_20261130_direction_freeze/route/axis_route_assert.md": ReportProvenance(
         script="scripts/slm/hw_window_20261130_axis_route_assert.py",
         command=(
