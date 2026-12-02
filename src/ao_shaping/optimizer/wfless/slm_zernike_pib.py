@@ -1349,7 +1349,7 @@ def _gs_base_panel(
 ) -> np.ndarray | None:
     """GS 逐像素相位嵌到整面板（与 Zernike 层同孔径、同中心），或 ``None``。
 
-    复用 :func:`slm_gs_refine._gs_pupil_phase`：纯前向模型算术，不开相机、
+    复用 :func:`slm_gs_refine._gs_pupil_phase`：纯 bench 模型算术，不开相机、
     不写面板；光学常数取 ``SlmGsRefineConfig`` 默认值。
     """
     if not config.gs_warm_start or target_side_cam < 3:
@@ -1376,7 +1376,7 @@ def _gs_base_panel(
     )
     if gs_config.focal_length_m <= 0.0:
         logger.warning(
-            "GS warm start 跳过：像元尺寸未解析（{}），前向模型无法建立",
+            "GS warm start 跳过：像元尺寸未解析（{}），bench 模型无法建立",
             gs_config.camera_pixel_um_source,
         )
         return None

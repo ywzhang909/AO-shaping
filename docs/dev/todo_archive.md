@@ -2027,7 +2027,7 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
     ⇒ 面板 = `zernike(_c) + gs_base`，`_c` 仍是搜索的唯一自由度。
 - 几何复用既有件，不新写数学：`utils/slm/phase_embed.embed_pupil_square`
   （其 docstring 本就点名「the freeform DOF and the **GS phase**」）+
-  `slm_gs_refine._gs_pupil_phase`（纯前向模型，不开相机、不写面板）。
+  `slm_gs_refine._gs_pupil_phase`（纯 bench 模型算术，不开相机、不写面板）。
 - 决策（用户拍板）：① GS 光瞳**跟 Zernike 同孔径**（`zernike_radius`，
   缺省回退 `ZERNIKE_APERTURE_RADIUS`）+ 面板中心 ⇒ 两层落在同一孔径；
   ② **仅 sim 做 对比择优**（走 `BenchSession.capture`，与搜索同一套饱和/
