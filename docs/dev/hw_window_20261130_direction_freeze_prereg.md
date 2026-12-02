@@ -26,7 +26,7 @@
 | P0-b | 采集前轴路由断言 | `stage_p_panel_routing/raw/*.npy` | `axes_seen == ["row"]`（主判据）；**批量中位数** `median(pitch_px) ∈ [57.46, 59.80]`（逐帧数值全量列出，越界帧作信息项）；每帧主级均可定位（缺帧 = FAIL，不静默丢帧） | **W1130 重定**：11-28 归档同 8 帧在可复现定义下 `mean=58.634`、`std=0.390` 的 **mean ± 3σ**；判门对象由单帧改为批量中位数，理由见下 |
 | A | 六方向单门 2/2 | `dir_r1`、`dir_r2` 两遍，各 6 图样 | 单遍通过 = 6 个 id 全部满足：与参考向量的夹角 ≤ 15.0°，`pitch_ratio = dist / expected_px ∈ [0.98, 1.05]`，主级可定位；`six_direction_2of2 = r1_pass and r2_pass` | **W1130 新增阈值**（非引用 11-21b 冻结规则），依据见本节末「A 阈值依据」 |
 | B | 十方向 α/β | `dir_full` 的 10 条 1-D 探针 | `column_angles_deg` 的 `fy`、`fx` 两列夹角与 `88.544°` 之差 ≤ 2.0°；十条主级均可定位，缺一条即 `not_assessable` | `issue247_axis_map_solve_20261121.py:62-68`（`axis_separation_expected_deg=88.544`、`axis_separation_tol_deg=2.0`）、`:219` |
-| C | blaze2d 冻结门 | `dir_full` 的 4 条 blaze2d | 原样落 `FREEZE_RULES` 四项并全过：blaze2d 残差 RMS ≤ 1.0 px；逐点相对误差 ≤ 0.02；两列方向差 `88.544° ± 2.0°`；秩保护 `|det A| / sigma_max(A)^2 ≥ 0.10` | 同上 `:28-36`、`:62-68`（HEAD `2a3faccc`） |
+| C | blaze2d 冻结门 | `dir_full` 的 4 条 blaze2d | 原样落 `FREEZE_RULES` 四项并全过：blaze2d 残差 RMS ≤ 1.0 px；逐点相对误差 ≤ 0.02；两列方向差 `88.544° ± 2.0°`；秩保护 `\|det A\| / sigma_max(A)^2 ≥ 0.10` | 同上 `:28-36`、`:62-68`（HEAD `2a3faccc`） |
 
 **六方向 id 固定**：`grating_x_p128, grating_y_p128, tilt_x_plus, tilt_x_minus, tilt_y_plus, tilt_y_minus`。
 **参考角**：`grating_x_p128`/`tilt_x_plus` → 0°；`tilt_x_minus` → 180°；`grating_y_p128`/`tilt_y_plus` → 90°；`tilt_y_minus` → 270°（一律用 `angle_between` 算夹角，避免 270° 环绕误判）。
