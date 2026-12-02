@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 from loguru import logger
 import json
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -205,7 +204,6 @@ def main() -> None:
             for label, array in (("flat", np.zeros((1200, 1920), dtype=np.uint16)),
                                  ("shaped", phase_to_slm_grayscale(panel, slm=slm))):
                 slm.display_data(array)
-                time.sleep(0.4)
                 for _ in range(2):
                     cam.get_numpy_image(n_sample=1)
                 stack = []
