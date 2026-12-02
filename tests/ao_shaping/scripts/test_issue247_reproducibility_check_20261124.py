@@ -126,9 +126,6 @@ def _make_capture(
 def _stub_analyzer(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stub only expensive signal interpretation; retain real validation and records."""
 
-    def discover_frames(frames_dir: Path, pattern_id: str) -> list[Path]:
-        return sorted(frames_dir.glob(f"{pattern_id}_*.npy"))
-
     def analyze(capture: Any, _thresholds: dict[str, float]) -> dict[str, Any]:
         patterns: dict[str, dict[str, Any]] = {}
         flat_centroids: dict[str, dict[str, float]] = {}
@@ -222,7 +219,6 @@ def _stub_analyzer(monkeypatch: pytest.MonkeyPatch) -> None:
             "saturated": False,
         }
 
-    monkeypatch.setattr(ANALYZER, "discover_frames", discover_frames)
     monkeypatch.setattr(ANALYZER, "analyze", analyze)
     monkeypatch.setattr(ANALYZER, "_measure_pattern", measure_pattern)
 
@@ -237,6 +233,12 @@ def test_check_capture_uses_axis_angle_and_preserves_missing_peak(tmp_path: Path
     repeatability = result["repeatability"]
     assert repeatability["axis_metric"] == "axis_angle_deg"
     assert repeatability["overall_pass"] is True
+    assert repeatability["n_pinned_patterns"] == 15
+    assert repeatability["pinned_reproduced"] == 15
+    assert repeatability["non_pinned_patterns"]["patch_x_minus_p192"] == "not_assessable"
+    assert repeatability["contradiction_outside_gate"] is False, (
+        "主门只由 pinned 15 项决定：p192 补审缺测既不算通过也不算失败"
+    )
     patterns = {item["base_id"]: item for item in repeatability["patterns"]}
     assert patterns["grating_x_p128"]["round_max_diff_deg"] == pytest.approx(0.8)
     missing = patterns["patch_x_minus_p192"]
@@ -256,7 +258,7 @@ def test_check_capture_uses_axis_angle_and_preserves_missing_peak(tmp_path: Path
 def test_rejects_duplicate_round_pattern_id(tmp_path: Path) -> None:
     capture = _make_capture(tmp_path, duplicate_id=True)
 
-    with pytest.raises(SCRIPT.CheckError, match="pattern id 重复"):
+    with pytest.raises(SCRIPT.CheckError, match="pattern id 中存在重复"):
         SCRIPT.check_capture(capture)
 
 

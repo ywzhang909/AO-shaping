@@ -61,7 +61,7 @@ def _analyze(scene: str, thresholds: dict[str, float] | None = None):
 def _write_capture(target: Path, capture: SCRIPT.Capture) -> None:
     """按采集脚本的命名把合成帧与 plan.json 写到磁盘。
 
-    ``summary.json`` 按真机 schema 写满量程（采集脚本会写 ``full_scale``），
+    ``summary.json`` 按实验系统 schema 写满量程（采集脚本会写 ``full_scale``），
     这样默认路径与真采集一致；需要测推断分支时由用例自行删掉它。
     """
     frames_dir = target / "frames"
@@ -381,9 +381,18 @@ def test_role_parsing_default_legal_and_invalid():
         SCRIPT.build_specs(plan)
 
 
+#: 旧窗口的真实产物目录：`data/debug` 按 CI 环境契约刻意不进容器（见
+#: docs/ci-environment-contract.md），因此这条只能在本地有产物时跑。
+_OLD_15_WINDOW_DIR = ROOT / "data" / "debug" / "hw_window_20261123_issue247_waveform_probe"
+
+
+@pytest.mark.skipif(
+    not (_OLD_15_WINDOW_DIR / SCRIPT.ANALYSIS_JSON_NAME).is_file(),
+    reason="旧窗口真实产物在 data/debug 下，按 CI 契约不入容器",
+)
 def test_old_15_pattern_json_keeps_gates_and_verdict():
     """旧窗口没有 role 字段；新增产物不得改动旧 gates/verdict 的口径。"""
-    old_dir = ROOT / "data" / "debug" / "hw_window_20261123_issue247_waveform_probe"
+    old_dir = _OLD_15_WINDOW_DIR
     payload = json.loads(
         (old_dir / SCRIPT.ANALYSIS_JSON_NAME).read_text(encoding="utf-8")
     )

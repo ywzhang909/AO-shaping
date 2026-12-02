@@ -107,7 +107,9 @@
 
 ## 7. #247 跨会话 15+5 判定修正
 
-实现：`scripts/slm/issue247_cross_session_check_20261124.py`；测试：`tests/ao_shaping/scripts/test_issue247_cross_session_check_20261124.py`。
+实现（现行）：`scripts/slm/issue247_cross_session_capture_20261124.py`（会话清单与预检）+ `scripts/slm/issue247_reproducibility_check_20261124.py`（离线判定），测试同名位于 `tests/ao_shaping/scripts/`。
+
+> ⚠️ 独立的 `scripts/slm/issue247_cross_session_check_20261124.py` 已于 `46c70387` 退役，其判定职责并入上列两脚本；它遗留的测试按文件名反推 import 已不存在的模块（34 项全部无法收集），已随本次一并删除。下两段命令是**当时的复核留痕**，不可再直接执行；本节记录的判定语义与退出码由现行 `issue247_reproducibility_check_20261124.py` 承担。
 
 - `overall_pass`/`verdict` 只由 `PINNED_MAIN_BASE_IDS` 的 15 项决定；全部 reproduced 才是主门通过。
 - 5 个非 pinned p192 如实记录在 `counts` 和 `non_pinned_patterns`，主门不计通过也不计失败；若出现 `not_reproduced`，只置 `contradiction_outside_gate`，不升级主门。
@@ -137,7 +139,7 @@ python scripts/slm/issue247_cross_session_check_20261124.py --root <cross-sessio
 
 | 对象 | 必补证据 | 冻结执行口径 / 现有计划 | 入口（详见清单） |
 |---|---|---|---|
-| #247 | 三独立会话 15+5 复现、轴映射冻结、校正前后实测配对 | 每会话独立预检/open/close/release；内部 r1/r2/r3；主门 pinned 15/15、轴差 ≤2°；p192 沿用 35–45 px、`peak-background≥100`、每会话至少 3/4 帧强候选与轴角稳定门。见 `hw_window_20261124_issue247_cross_session_prereg.md`（按契约重建）。 | `issue247_cross_session_capture_20261124.py`（无 `--execute`，演练必须 `--dry-run`）+ `issue247_geometry_capture_20261120.py`；离线 `issue247_reproducibility_check_20261124.py`、`issue247_core_blind_audit_20261124.py`、`scripts/slm/issue247_cross_session_check_20261124.py`（HEAD 可恢复）。 |
+| #247 | 三独立会话 15+5 复现、轴映射冻结、校正前后实测配对 | 每会话独立预检/open/close/release；内部 r1/r2/r3；主门 pinned 15/15、轴差 ≤2°；p192 沿用 35–45 px、`peak-background≥100`、每会话至少 3/4 帧强候选与轴角稳定门。见 `hw_window_20261124_issue247_cross_session_prereg.md`（按契约重建）。 | `issue247_cross_session_capture_20261124.py`（无 `--execute`，演练必须 `--dry-run`）+ `issue247_geometry_capture_20261120.py`；离线 `issue247_reproducibility_check_20261124.py`、`issue247_core_blind_audit_20261124.py`（原独立 `issue247_cross_session_check_20261124.py` 已于 `46c70387` 退役并入前者）。 |
 | #234/#236/#254 | Mono12 可分辨强度/方向门、三层 split、端到端效率配对 | 同会话同曝光同 bit-depth 暗场；train/selection_validation/final_test 隔离；final_test 只读一次；双门达门后做同起点/同 CCD 预算 2×2 交错，适配耗时计入总墙钟，失败/饱和不得增加。见 `transfer_efficiency_and_closed_loop_data_reuse_plan_20261121/plan.md`。 | 诊断：`efficiency_match_capture/analyze_20261123.py`、`content_axis_2x2_capture_20261124.py`；终验外壳：`validate_transfer_shapes_hardware.py`（演练 `--plan-only`）、`replay_transfer_shapes_hardware.py`。 |
 | #238 | 可发布 g₂π 与串扰独立验收 | Mono12/4095、全幅、≥4 曝光 bracket、同曝光熄灯暗场、`--wait-until-idle`；先冻结拟合和漂移门，再决定是否更新 LUT。 | `issue238_gray_phase_probes.py`（≥4 档 bracket；**无熄灯 hook，暗场须独立采集**）、`issue238_binary_fit.py`、`calib_slm_lut_checkerboard.py`；`capture_slm_lut_probes.py` 不满足硬门。 |
 | PSF/refit | 跨会话、跨形状稳健性及实测整形转化 | 保持默认关闭；新鲜验证集不参与选型；按 `closed_loop_refit_abba_plan_20261124.md`（按契约重建）做默认 vs refit 的同曝光 A–B–B–A，只认实测 core CV 主判据。 | `refit_transfer_forward.py`、`evaluate_transfer_on_new_session.py`；ABBA replay 脚本已按契约重建，实验前需重新验证。 |

@@ -2,7 +2,7 @@
 
 输入是一个采集目录：``plan.json``（必需）、``frames/*.npy``（每图样 4 帧，
 命名沿用采集脚本的 ``{frame_index:04d}_{pattern_id}.npy``）、可选 ``summary.json``。
-全部计算都是确定性的离线处理，**不打开相机/SLM、不读真机状态、不拟合映射**。
+全部计算都是确定性的离线处理，**不打开相机/SLM、不读实验系统状态、不拟合映射**。
 
 算法（与 ``docs/dev/issue247_waveform_diagnostic_plan_20261121.md`` 对齐）：
 
@@ -283,11 +283,23 @@ def resolve_thresholds(plan: dict[str, Any]) -> tuple[dict[str, float], dict[str
 # 帧读取与满量程
 # ---------------------------------------------------------------------------
 def discover_frames(frames_dir: Path, pattern_id: str) -> list[Path]:
-    """按采集脚本的命名找帧，兼容几种历史写法。"""
-    for pattern in (f"*_{pattern_id}.npy", f"{pattern_id}_*.npy", f"{pattern_id}.npy"):
-        hits = sorted(frames_dir.glob(pattern))
+    """按采集脚本的命名找帧，兼容几种历史写法。
+
+    历史写法 ``{pattern_id}_{index}.npy`` 的 index 必须是纯数字：
+    ``tilt_x_plus`` 与 ``tilt_x_plus_p192`` 是同目录下的合法图样，宽松前缀匹配会把
+    后者的帧也算到前者头上（实测 4 帧读成 8 帧，于是合规采集被误判为不合预注册）。
+    """
+    prefix = f"{pattern_id}_"
+    for pattern, index_must_be_digits in (
+        (f"*_{pattern_id}.npy", False),
+        (f"{pattern_id}_*.npy", True),
+        (f"{pattern_id}.npy", False),
+    ):
+        hits = [path for path in sorted(frames_dir.glob(pattern)) if path.is_file()]
+        if index_must_be_digits:
+            hits = [path for path in hits if path.stem.removeprefix(prefix).isdigit()]
         if hits:
-            return [path for path in hits if path.is_file()]
+            return hits
     subdir = frames_dir / pattern_id
     if subdir.is_dir():
         return sorted(path for path in subdir.glob("*.npy") if path.is_file())
@@ -513,7 +525,7 @@ def _find_peaks(
     raw: list[dict[str, float]] = []
     for row, col in np.argwhere(mask):
         if row < 100 and col < 100:
-            # 本台架左上有固定杂散光；与既有离线脚本保持同一屏蔽口径。
+            # 本实验系统左上有固定杂散光；与既有离线脚本保持同一屏蔽口径。
             continue
         center_row, center_col = _subpixel_peak(work, int(row), int(col))
         raw.append(
@@ -1996,7 +2008,7 @@ def build_report(analysis: dict[str, Any], catalog: list[PatternSpec]) -> str:
             )
         elif verdict == "binary_grating_specific":
             lines.append(
-                "- 异常只出现在二值 grating 族：应排查灰度/LUT/选峰口径（H1），不改正向模型。"
+                "- 异常只出现在二值 grating 族：应排查灰度/LUT/选峰口径（H1），不改物理预测模型。"
             )
         elif verdict == "tilt_specific":
             lines.append(
