@@ -36,8 +36,12 @@ reference_end            1       5
 
     python scripts/slm/capture_dark_flat_baselines.py --condition dark
 
-且必须与本次采集**同一曝光档**（逐探针曝光阶梯的落点见 ``config.json`` 与各行的
-``exposure_ms``）。没有同曝光暗场时，离线判读的能量段一律 ``available=false``，
+且必须与本次采集**同一曝光档**。逐探针曝光阶梯会让曝光跨探针漂移
+（2026-12-01 run1 就混了 0.066/0.141/0.074 ms），一个暗场只能覆盖其中一档；
+要「一个暗场覆盖全部探针」，采集时加 ``--exposure-lock-ms auto``（在
+``reference_start`` 落定后全会话锁死同一曝光，``manifest.json`` 的
+``exposure_lock`` 块给出锁值），暗场再按该锁值采一次即可。没有同曝光暗场时，
+离线判读的能量段一律 ``available=false``，
 不得套用历史批次的值（``docs/dev/unified_shaping_measurement_standard_20261201.md``
 §3.3）。
 
@@ -678,6 +682,7 @@ def iterate_plan(plan: dict[str, Any], args: argparse.Namespace) -> int:
         seed=args.seed,
         exposure_max_steps=args.exposure_max_steps,
         exposure_ms=args.exposure_ms,
+        exposure_lock_ms=args.exposure_lock_ms,
         save_dataset=True,
         device=None,
         checkpoint=None,
@@ -921,6 +926,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--slm-number", type=int, default=1)
     parser.add_argument("--exposure-ms", type=float, default=None)
     parser.add_argument("--exposure-max-steps", type=int, default=6)
+    parser.add_argument(
+        "--exposure-lock-ms",
+        type=capture.parse_exposure_lock,
+        default=None,
+        metavar="MS|auto",
+        help="把所有探针锁在同一曝光: 'auto' 在 reference_start 用常规阶梯落定后"
+        "全会话沿用同一值；正数则全部锁死在该值且不跑阶梯。缺省 = 每探针各自阶梯"
+        "（曝光会跨探针漂移，暗场无法一一对应）",
+    )
     parser.add_argument(
         "--post-acquire-delay-s",
         type=float,

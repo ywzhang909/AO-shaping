@@ -199,6 +199,19 @@ def test_self_test_returns_zero() -> None:
     assert CAPTURE.self_test() == 0
 
 
+def test_exposure_lock_flag_parses() -> None:
+    """``--exposure-lock-ms`` 复用 capture 的解析器（auto 或正数毫秒）。
+
+    锁定曝光是「一个暗场覆盖全部探针」的前提：逐探针阶梯会让曝光漂移
+    （run1 已混 0.066/0.141/0.074 ms）；锁值经 ``iterate_plan`` 原样交给
+    ``capture.capture`` 的命名空间（``exposure_lock_ms``），缺省仍是旧行为。
+    """
+    parser = CAPTURE.build_parser()
+    assert parser.parse_args(["--exposure-lock-ms", "auto"]).exposure_lock_ms == "auto"
+    assert parser.parse_args(["--exposure-lock-ms", "0.07"]).exposure_lock_ms == 0.07
+    assert parser.parse_args([]).exposure_lock_ms is None
+
+
 # --------------------------------------------------------------------------- #
 # 离线判读
 # --------------------------------------------------------------------------- #
