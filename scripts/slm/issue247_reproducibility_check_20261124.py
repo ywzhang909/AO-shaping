@@ -1387,7 +1387,7 @@ def check_capture(
             analysis = analyzer.analyze(capture, thresholds)
         except CheckError:
             raise
-        except Exception as exc:  # noqa: BLE001 - 统一转为可报告的拒绝
+        except Exception as exc:  # policy: 统一转为可报告的拒绝，不静默放过
             raise CheckError(f"{round_id} 分析失败：{exc}") from exc
         _require(
             analysis.get("gates", {}).get("saturation_gate", {}).get("pass")
