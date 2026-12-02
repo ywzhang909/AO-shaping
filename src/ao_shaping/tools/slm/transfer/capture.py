@@ -1098,7 +1098,6 @@ def capture(args, *, on_frame=None):
                         )
             finally:
                 slm.display_data(slm.create_phase_from_array(np.zeros((1200, 1920))))
-                time.sleep(0.3)
                 # 采集段结束(或异常退出)先排空后台落盘: 之后 fit 读的是内存
                 # samples, 但进程退出前所有 npz 必须写全, 落盘失败在此汇总抛出。
                 _drain_dataset_writes(writer)

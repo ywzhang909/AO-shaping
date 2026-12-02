@@ -40,7 +40,6 @@ def _capresp_pattern_loop(adapt_exposure, args, cam, ceiling, floor, get_camera_
         panel = to_panel(phase)
         gray = slm.create_phase_from_array(panel)
         slm.display_data(gray)
-        time.sleep(0.6)
         reads, stamps = [], []
 
         def read_probe(_reads=reads, _stamps=stamps, _phase=phase_name):
@@ -198,7 +197,6 @@ def capture(args, *, on_frame=None):
                 _capresp_pattern_loop(adapt_exposure, args, cam, ceiling, floor, get_camera_exposure_ms, observer, rows, shape_phase, slm, target, xy)
             finally:
                 slm.display_data(slm.create_phase_from_array(np.zeros((1200, 1920))))
-                time.sleep(0.3)
 
 
 def main():

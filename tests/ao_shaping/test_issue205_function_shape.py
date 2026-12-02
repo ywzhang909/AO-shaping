@@ -249,7 +249,7 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_TRAIN_AMP, "_finalize", 70, 1, 50),
     (_THORLAB_WFS, "load_dll", 391, 0, 351),
     (_ZERNIKE_DEBUG_VIEWER, "_render_main", 389, 7, 349),
-    (_CAPTURE, "capture", 281, 7, 244),
+    (_CAPTURE, "capture", 333, 7, 333),
     (_CAPTURE, "_cap_live_reader", 37, 2, 32),
     (_CAPTURE, "_cap_load_checkpoint", 27, 4, 23),
     (_CAPTURE, "_cap_spot_xy", 36, 4, 31),

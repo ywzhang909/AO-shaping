@@ -366,7 +366,6 @@ def flat_phase_light_precheck(
     try:
         gray = slm.create_phase_from_array(to_panel(flat_phase))
         slm.display_data(gray)
-        time.sleep(.6)
         return verify_light(
             read_flat_frame,
             exposure_setter(cam),
@@ -382,7 +381,6 @@ def flat_phase_light_precheck(
         finally:
             gray = slm.create_phase_from_array(to_panel(phase))
             slm.display_data(gray)
-            time.sleep(.6)
 
 
 
@@ -861,7 +859,6 @@ def _session_capture(_probe_results, args, bit_depth, cam, counts_scale, forward
     gray = slm.create_phase_from_array(panel)
     slm.display_data(gray)
     written = time.perf_counter()
-    time.sleep(.6)
     settled = time.perf_counter()
     frames, stamps = [], []
     for index in range(args.frames):
@@ -1136,7 +1133,6 @@ def _run_validate_session(
                 )
             finally:
                 _hold_best_phase_or_flatten(slm=slm, last_best=last_best)
-                time.sleep(.3)
                 if session is not None:
                     # 段尾把生效曝光/位深写回会话, 供同位深的下一段作阶梯起点。
                     try:

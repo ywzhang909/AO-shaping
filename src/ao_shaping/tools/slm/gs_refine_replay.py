@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 import json
 import math
 import pickle
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -176,7 +175,6 @@ def run_replay(
         work_slots = [slot for slot in (126, 127, 124) if slot != protected][:2]
         cam.reset_exposure_time(0.02)
         slm.display_data(plan.phases["flat"], memory_number=work_slots[0])
-        time.sleep(0.8)
         ceiling = resolve_daheng_exposure_limit(camera=cam)
         if plan.exposure_ms > ceiling + 1e-9:
             raise ValueError(
@@ -193,7 +191,6 @@ def run_replay(
         cv_mask = None
         for index, name in enumerate(SEQUENCE):
             slm.display_data(plan.phases[name], memory_number=work_slots[index % 2])
-            time.sleep(0.8)
             for _ in range(3):
                 cam.get_numpy_image(n_sample=1)
             raw_frames = [

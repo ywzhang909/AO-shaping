@@ -184,7 +184,6 @@ def replay(args):
                         name = source["name"]
                         gray = slm.create_phase_from_array(to_panel(phase))
                         slm.display_data(gray)
-                        time.sleep(.6)
                         frames, stamps = [], []
                         for _ in range(args.frames):
                             stamp = clock()
@@ -225,7 +224,6 @@ def replay(args):
                             logger.warning("core saturated at {}; block verdict void, raw replay retained, continuing", name)
             finally:
                 slm.display_data(slm.create_phase_from_array(np.zeros((1200, 1920))))
-                time.sleep(.3)
     (args.out / "released.json").write_text(json.dumps(dict(status="camera and SLM contexts closed", **clock()), indent=2), encoding="utf-8")
 
 
