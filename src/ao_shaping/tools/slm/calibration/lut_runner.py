@@ -679,8 +679,7 @@ def run(params: LutRunnerParams) -> None:
         )
         calib_pattern = stack_halves(ref_calib, test_calib, axis=0)
 
-        slm.display_data(calib_pattern, wait_time_s=params.settle_time)
-        time.sleep(params.settle_time)
+        slm.display_data(calib_pattern)
 
         calib_frame = np.asarray(
             camera.get_numpy_image(n_sample=params.n_frames, skip_first=True),

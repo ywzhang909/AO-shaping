@@ -233,9 +233,7 @@ class TestPickSlmSlot:
 
 
 class TestDisplayPhase:
-    def test_full_call_sequence(self, first_candidate: None, monkeypatch) -> None:
-        sleeps: list[float] = []
-        monkeypatch.setattr(phase_display.time, "sleep", sleeps.append)
+    def test_full_call_sequence(self, first_candidate: None) -> None:
         slm = MockSLM(displayed_slot=3)
         phase = np.zeros((2, 2))
 
@@ -248,13 +246,11 @@ class TestDisplayPhase:
         assert slm.calls[1] == ("write_phase", "GRAY", 2)
         # display_memory receives the same slot.
         assert slm.calls[2] == ("display_memory", 2)
-        # Fixed settle time only (0.05s settle is now internal to display_phase)
-        assert sleeps == [0.7]
+        # settle_time_s is legacy/ignored: the driver's display_phase already
+        # sleeps per-pixel-flip when wait_time_s=None, so no extra sleep happens.
+        assert len(slm.calls) == 3
 
-    def test_slot_used_is_within_range(
-        self, first_candidate: None, monkeypatch
-    ) -> None:
-        monkeypatch.setattr(phase_display.time, "sleep", lambda _t: None)
+    def test_slot_used_is_within_range(self, first_candidate: None) -> None:
         slm = MockSLM(displayed_slot=3)
         display_phase(slm, np.zeros((2, 2)), settle_time_s=0.1)
         slot = slm.calls[1][2]
@@ -262,9 +258,8 @@ class TestDisplayPhase:
         assert slm.calls[2][1] == slot
 
     def test_uses_different_slot_on_consecutive_displays(
-        self, first_candidate: None, monkeypatch
+        self, first_candidate: None
     ) -> None:
-        monkeypatch.setattr(phase_display.time, "sleep", lambda _t: None)
         slm = MockSLM(displayed_slot=3)
         display_phase(slm, np.zeros((2, 2)), settle_time_s=0.1)
         display_phase(slm, np.zeros((2, 2)), settle_time_s=0.1)
