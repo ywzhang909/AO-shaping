@@ -80,7 +80,6 @@ from __future__ import annotations
 
 import contextlib
 from functools import partial
-import time
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -1031,7 +1030,6 @@ def _session_init_iteration(_active_modes, _fix_target, _has_rotation, _param_cl
 
     # Display initial phase (uint16 grayscale, direct write — no radian wrap)
     slm.display_data(_params_to_gray(_params))
-    time.sleep(SLM_RESPONSE_TIME_S)
 
     # Auto-exposure for initial image
     _img = capture_with_exposure(
@@ -1170,7 +1168,6 @@ def _session_arm_exposure(blaze_direction, blaze_period_px, cam, cam_size, cam_t
 
         def capture_blaze(phase: np.ndarray) -> np.ndarray:
             slm.display_data(slm.create_phase_from_array(phase))
-            time.sleep(SLM_RESPONSE_TIME_S)
             frame = np.asarray(cam.get_numpy_image(1), dtype=np.float64)
             if cam_type == "daheng" and float(frame.max()) >= 250:
                 raise RuntimeError("blaze CCD probe saturated; reduce exposure")
@@ -1932,7 +1929,6 @@ def _run_square_heuristic_stage(
     def _evaluate_quality(params: np.ndarray) -> float:
         """Load one phase and return its HIGHER-IS-BETTER square score."""
         slm.display_data(_params_to_gray(params))
-        time.sleep(SLM_RESPONSE_TIME_S)
         img = cam.get_numpy_image(CAM_SAMPLE_ITER)
         _cost, _cv, _mean = square_uniformity_cost(img, center, target_side)
         _ee = square_encircled_energy(img, center, target_side)
@@ -2058,7 +2054,6 @@ def _square_perturbation_measurement(
     silently desynchronise the pair. One measurement, one record.
     """
     slm.display_data(_params_to_gray(c))
-    time.sleep(SLM_RESPONSE_TIME_S)
     img = cam.get_numpy_image(CAM_SAMPLE_ITER)
     cost, cv, mean = square_uniformity_cost(img, center, target_side)
     ee = square_encircled_energy(img, center, target_side)
@@ -2542,7 +2537,6 @@ def _square_search_with(_adaptive_boost_active, _adaptive_cfg, _apply_update, _b
                 # Leave the panel on the accepted state, not on the rejected
                 # perturbation (see the end-of-epoch resync below).
                 slm.display_data(_params_to_gray(_params))
-                time.sleep(SLM_RESPONSE_TIME_S)
                 bar.update(1)
                 continue
 
@@ -2562,7 +2556,6 @@ def _square_search_with(_adaptive_boost_active, _adaptive_cfg, _apply_update, _b
             # (peak 225 -> 17). It also makes the next epoch's baseline
             # ambiguous, which matters once the energy guard is armed.
             slm.display_data(_params_to_gray(_params))
-            time.sleep(SLM_RESPONSE_TIME_S)
     return _n_energy_gated, best_ar, best_cv, best_ee, best_quality, last_best_epoch
 
 

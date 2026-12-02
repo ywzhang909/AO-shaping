@@ -45,7 +45,6 @@ that is what the two counting tests assert.
 
 from __future__ import annotations
 
-import time as _time
 from typing import Any
 
 import numpy as np
@@ -203,38 +202,22 @@ class _FakeSlm:
         return False
 
 
-class _FakeTime:
-    """``time`` stand-in: records ``sleep`` calls, forwards everything else."""
-
-    def __init__(self) -> None:
-        self.slept: list[float] = []
-
-    def sleep(self, seconds: float) -> None:
-        self.slept.append(float(seconds))
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(_time, name)
-
-
 class _Harness:
     def __init__(
         self,
         bench: _Bench,
         camera: _FakeCamera,
         slm: _FakeSlm,
-        fake_time: _FakeTime,
     ) -> None:
         self.bench = bench
         self.camera = camera
         self.slm = slm
-        self.fake_time = fake_time
 
 
 def _install_fakes(monkeypatch: pytest.MonkeyPatch) -> _Harness:
     bench = _Bench()
     camera = _FakeCamera(bench)
     slm = _FakeSlm(bench)
-    fake_time = _FakeTime()
 
     class _StubSantec:
         @staticmethod
@@ -243,7 +226,6 @@ def _install_fakes(monkeypatch: pytest.MonkeyPatch) -> _Harness:
 
     monkeypatch.setattr(pib_mod, "create_camera", lambda params: camera)
     monkeypatch.setattr(pib_mod, "Santec", _StubSantec)
-    monkeypatch.setattr(pib_mod, "time", fake_time)
     monkeypatch.setattr(pib_mod, "SLM_RESPONSE_TIME_S", 0.0)
     # module-level slot rotation is shared state -> reset for isolation
     # the rotator is module-level shared state -> reset it for isolation
@@ -251,7 +233,7 @@ def _install_fakes(monkeypatch: pytest.MonkeyPatch) -> _Harness:
         pib_mod, "_SLOT_ROTATOR",
         pib_mod.SlotRotator(slot_min=pib_mod._SLOT_MIN, slot_max=pib_mod._SLOT_MAX),
     )
-    return _Harness(bench, camera, slm, fake_time)
+    return _Harness(bench, camera, slm)
 
 
 def _config(epochs: int, *, abba: bool) -> SlmZernikePibConfig:

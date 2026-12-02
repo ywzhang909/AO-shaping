@@ -51,7 +51,6 @@ from __future__ import annotations
 
 import json
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -400,7 +399,6 @@ def _resolve_auto_camera(
                 np.zeros((SLM_RESOLUTION[1], SLM_RESOLUTION[0]), dtype=np.float32)
             )
             display_rotating(probe_slm, flat, _pib_module._SLOT_ROTATOR)
-            time.sleep(0.3)
             # ``CameraParams.exposure_time_ms`` is a token ("default"/"auto"/a decimal),
             # not the float ``open_camera`` wants. Both tokens collapse onto the
             # legacy 0.0 rung, which the probe then overrides anyway.
