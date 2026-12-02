@@ -66,8 +66,8 @@ def _sessions(plan: dict) -> list[dict]:
     ]
 
 
-def _e1_doc(usable: bool = True, drift: float = 0.5) -> dict:
-    return {
+def _e1_doc(usable: bool = True, drift: float = 0.5, design_sha: str | None = None) -> dict:
+    doc: dict = {
         "directions": [
             {
                 "name": name,
@@ -77,6 +77,13 @@ def _e1_doc(usable: bool = True, drift: float = 0.5) -> dict:
             for name in ("E1", "E2", "E3")
         ]
     }
+    if design_sha is not None:
+        doc["design_sha256"] = design_sha
+    return doc
+
+
+def _design_sha(path: Path) -> str:
+    return MODULE.sha256_file(path)
 
 
 # --------------------------------------------------------------------------- #
@@ -235,9 +242,41 @@ def test_write_offline_outputs(tmp_path: Path) -> None:
 
 def test_e1_evidence_accept(tmp_path: Path) -> None:
     path = tmp_path / "e1.json"
-    path.write_text(json.dumps(_e1_doc()), encoding="utf-8")
-    doc = MODULE.gate_e1(path)
+    design = _design_file(tmp_path)
+    path.write_text(json.dumps(_e1_doc(design_sha=_design_sha(design))), encoding="utf-8")
+    doc = MODULE.gate_e1(path, design_path=design)
     assert doc["directions"][0]["gradient_usable"] is True
+
+
+def test_e1_evidence_rejects_unbound_design(tmp_path: Path) -> None:
+    path = tmp_path / "e1.json"
+    design = _design_file(tmp_path)
+    path.write_text(json.dumps(_e1_doc()), encoding="utf-8")
+    with pytest.raises(SystemExit) as excinfo:
+        MODULE.gate_e1(path, design_path=design)
+    assert "未绑定当前 design" in str(excinfo.value)
+
+
+def test_e1_evidence_rejects_wrong_design_hash(tmp_path: Path) -> None:
+    path = tmp_path / "e1.json"
+    design = _design_file(tmp_path)
+    path.write_text(json.dumps(_e1_doc(design_sha="0" * 64)), encoding="utf-8")
+    with pytest.raises(SystemExit) as excinfo:
+        MODULE.gate_e1(path, design_path=design)
+    assert "未绑定当前 design" in str(excinfo.value)
+
+
+def test_probe_stream_is_three_tuples(tmp_path: Path) -> None:
+    """capture.capture 以 ``for label, split, grid in probes(...)`` 解包，形状必须一致。"""
+    plan = _plan()
+    session = _sessions(plan)[0]
+    items = list(MODULE.make_probes(session)(64, 0, 0))
+    assert items, "探针流为空"
+    for entry in items:
+        assert isinstance(entry, tuple) and len(entry) == 3
+        label, split, grid = entry
+        assert isinstance(label, str) and isinstance(split, str)
+        assert grid.shape == (64, 64)
 
 
 def test_e1_evidence_reject_gradient(tmp_path: Path, capsys) -> None:

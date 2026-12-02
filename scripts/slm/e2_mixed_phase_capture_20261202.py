@@ -46,6 +46,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import time
@@ -281,7 +282,9 @@ def build_phase_plan(
 
 def phase_array(phase: dict[str, Any], grid: int = DEFAULT_GRID) -> np.ndarray:
     """混合相位的 SLM 网格数组（φ₀=0 加方向基线性组合），供采集生成器使用。"""
-    return generate_zernike_phase(phase["zernike_coefficients"], grid)
+    return generate_zernike_phase(
+        phase["zernike_coefficients"], (int(grid), int(grid))
+    )
 
 
 def _calibration_items(ramp: int, references: int) -> list[dict[str, Any]]:
@@ -523,10 +526,36 @@ def check_e1_evidence(
     return problems
 
 
-def gate_e1(path: Path, drift_limit_px: float = E1_DRIFT_LIMIT_PX) -> dict[str, Any]:
-    """``--execute`` 前置门禁；未通过则明确拒绝并非零退出。"""
+def gate_e1(
+    path: Path,
+    drift_limit_px: float = E1_DRIFT_LIMIT_PX,
+    design_path: Path | None = None,
+) -> dict[str, Any]:
+    """``--execute`` 前置门禁；未通过则明确拒绝并非零退出。
+
+    证据必须绑定当前 design（sha256）且方向集合与 design 一致，
+    否则任意合成 JSON 都能放行。
+    """
     doc = load_e1_evidence(path)
     problems = check_e1_evidence(doc, drift_limit_px)
+    if design_path is not None:
+        bound = doc.get("design_sha256")
+        if bound != sha256_file(design_path):
+            problems.append("证据未绑定当前 design（design_sha256 不一致或缺失）")
+        expected = {
+            str(d.get("name"))
+            for d in json.loads(design_path.read_text(encoding="utf-8")).get(
+                "directions", []
+            )
+            if isinstance(d, dict)
+        }
+        got = {
+            str(d.get("name"))
+            for d in (doc.get("directions") or [])
+            if isinstance(d, dict)
+        }
+        if expected and got != expected:
+            problems.append(f"证据方向集合 {sorted(got)} 与 design {sorted(expected)} 不一致")
     if problems:
         details = "\n".join(f"  - {p}" for p in problems)
         raise SystemExit(f"{E1_REFUSAL}\n{details}")
@@ -567,14 +596,15 @@ def make_probes(session: dict[str, Any]):
         yy, xx = np.mgrid[:size, :size] * (1920.0 / size)
         for item in session["items"]:
             kind = str(item["kind"])
+            split = str(item.get("split", "calibration"))
             if kind == "reference":
-                yield item["label"], np.zeros((size, size), dtype=np.float64)
+                yield item["label"], split, np.zeros((size, size), dtype=np.float64)
             elif kind == "ramp":
                 slope = 2.0 * np.pi * int(item["sign"]) / int(item["period"])
                 axis = xx if item["axis"] == "x" else yy
-                yield item["label"], slope * axis
+                yield item["label"], split, slope * axis
             else:
-                yield item["label"], phase_array(item, size)
+                yield item["label"], split, phase_array(item, size)
 
     return probes
 
@@ -588,7 +618,7 @@ def execute_capture(
     设备会话单一所有者；每会话只 open/close 一次。USB -10002/-1000 不循环重试，
     立即中止并记 no_success（见 ``ao_shaping.utils.io.run_success``）。
     """
-    gate_e1(args.e1_evidence)
+    gate_e1(args.e1_evidence, design_path=args.design)
     from unittest.mock import patch
 
     from ao_shaping.tools.kernels.device_mutex import DeviceLock
@@ -628,7 +658,9 @@ def execute_capture(
                 capture.capture(namespace)
         except BaseException as exc:
             message = str(exc)
-            if str(SLM_ABSENT_CODE) in message or "-1000" in message:
+            if re.search(rf"(?<![\w-]){SLM_ABSENT_CODE}(?![\w])", message) or re.search(
+                r"(?<![\w-])-1000(?![\w])", message
+            ):
                 print(
                     f"ABORT(no_success): 设备层错误，立即中止且不重试: {exc}",
                     file=sys.stderr,
@@ -689,7 +721,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.execute:
         # 在构造任何设备相关对象之前先过门禁；execute_capture 内再复核一次。
         try:
-            gate_e1(args.e1_evidence)
+            gate_e1(args.e1_evidence, design_path=args.design)
         except SystemExit as exc:
             if isinstance(exc.code, str):
                 print(exc.code, file=sys.stderr)

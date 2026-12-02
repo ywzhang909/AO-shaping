@@ -261,3 +261,17 @@ uv run python scripts/sync_report_provenance.py --check
 本轮（2026-12-02）新增实现配套的聚焦测试共 **167 项通过**（覆盖 F01/F02/F03/F06/F07/F08/F09/F10），`ruff check` 改动文件无问题，`git diff --check` 干净。本报告新增附属产物 `artifacts/e3_model_compare_offline_20261202.md` 已登记 `provenance.py::REPORTS`。测试启动时环境中仍可能出现 CUDA/cublas 预加载异常提示，报告测试正常完成并给出上述汇总；此结果不代表 GPU 环境健康检查。
 
 **边界声明**：以上通过数证明代码契约与单测就位，不构成设备整形效果提升的证据；E1 三方向均未通过梯度可用性判定，E2/E3/E4 与全部设备实验项仍待执行。
+
+### 2026-12-02 设备面板只读检查与 E2 采集入口复核
+
+- **只读面板检查（SLM #1）**：panel_state_dump_20261128.py --execute --wait-until-idle 120，持锁后空等 210 s，SLM_Ctrl_Open(1)→0、SLM_Ctrl_Close→0，slm_released=true，残留进程 0。产物 data/debug/forward_review_20261202/panel_preflight/20261202T050446Z/。结果 overall_status=error：identity.display_info 未读到，state.displayed_memory_number 返回状态 1；PN/VR/PS、video_mode、current_grayscale、寻址表 1..128 全部成功。驱动板序列号与 2026-11-28 记录一致。**面板态未全通过，E1 复测前需先处理该读取异常并重标定参考漂移。**
+- **E2 采集入口复核（审计结论）并已修复**：(1) make_probes 原输出二元组，capture.capture 以三元组解包，首帧即崩，已改为 (label, split, grid)；(2) phase_array 把 grid 当 
+esolution 传入，已改为 (grid, grid)；(3) E1 证据门禁原只校验布尔与漂移，现强制 design_sha256 与 design 文件一致、方向集合一致；(4) 设备错误码匹配由裸子串 -1000 改为整词匹配。暗场仍为计划计数、未在 execute_capture 中采集，manifest 须标明由外部命令采集。
+- **运行管线接入（F03/F09/F10）**：审计确认 cceptance_gate、cceptance_state、
+un_success_verdict 生产代码无调用方，仍是孤立模块；
+alidate.py 为闭环接受点（约 1474 行）。本轮未接入，列为后续实施项。
+- **验证**：	est_e2_mixed_phase_capture_20261202.py 24 项通过；ruff 通过；--dry-run 不触设备。
+- **设备释放**：SLM #1 已在本轮结束时释放；未采集相位帧、未开 CCD、未开激光。
+
+**未完成（需用户/硬件）**：面板读取异常排查、E1 参考漂移重标定与 E1 复测、E2–E4 采集；F03/F09/F10 接入闭环 
+alidate.py 的运行管线。
