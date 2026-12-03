@@ -1,8 +1,10 @@
 <!-- provenance:start -->
 > **生成脚本**: [`scripts/slm/s1e_same_bytes_probe_judge_20261126.py`](../../../scripts/slm/s1e_same_bytes_probe_judge_20261126.py)
 > **复现命令**: `python scripts/slm/s1e_same_bytes_probe_judge_20261126.py`
-> **运行环境**: 离线 CPU 判读（读采集目录, 不打开设备）
-> **说明**: s1e 同字节复现探针的冻结表格：judge 脚本缺省 --capture-dir/--out-dir 即落到本路径（DEFAULT_OUT_DIR = report/slm/attribution），与 shape_trials 下显式 --out-dir 的同名产物同源；46c70387 把默认产物一并入库却漏登记。
+> **数据/关联脚本**: [`scripts/slm/s1e_same_bytes_probe_capture_postfix_20261126.py`](../../../scripts/slm/s1e_same_bytes_probe_capture_postfix_20261126.py)
+> **数据/关联脚本**: [`scripts/slm/s1e_same_bytes_probe_capture_20261124.py`](../../../scripts/slm/s1e_same_bytes_probe_capture_20261124.py)
+> **运行环境**: 离线
+> **说明**: S1e 同字节探针判读结果表格，记录各 pattern 帧内差、轴型与峰值等判读指标
 <!-- provenance:end -->
 
 | pattern_id | 数组 | 前驱 | 帧内差 px | dr | dc | dist px | 轴型 | 峰值 | 有效 |

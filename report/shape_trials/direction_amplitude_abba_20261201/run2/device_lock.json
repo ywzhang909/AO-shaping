@@ -1,0 +1,32 @@
+{
+  "schema": "direction_amplitude_abba_capture/1/device_lock/1",
+  "generated_at_utc": "2026-12-02T11:47:26.481764+00:00",
+  "wait_budget_s": 180.0,
+  "device_wait": {
+    "budget_s": 180.0,
+    "status": "idle",
+    "waited_s": 13.773,
+    "own_process_tree": false,
+    "holder_pid": null,
+    "holder_cmdline": null,
+    "detail": "设备可用",
+    "remedy": ""
+  },
+  "lock": {
+    "path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\ao_shaping\\device_mutex\\bench.lock",
+    "held": true,
+    "acquired_utc": "2026-12-02T11:20:56.151835+00:00",
+    "held_s": 1587.882,
+    "released": true,
+    "release_error": null,
+    "released_utc": "2026-12-02T11:47:24.034126+00:00"
+  },
+  "release": {
+    "slm_released": true,
+    "residual_processes": {
+      "count": 0,
+      "processes": [],
+      "error": null
+    }
+  }
+}

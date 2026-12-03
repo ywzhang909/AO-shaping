@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import json
 import random
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Callable
@@ -309,6 +308,10 @@ def run_phase_probe(
 ) -> dict:
     """执行探针: 逐用例写相位 + 采集 + 统计 + 存档 + 渲染。
 
+    ``settle_s`` 为 legacy 参数, 仅保留 API/CLI 兼容, 不再等待: 驱动
+    ``display_data`` (默认 ``wait_time_s=None``) 已按像素翻转自动等待, 本函数
+    不再叠加固定 sleep。
+
     返回 ``dict`` 含 ``{"noise", "metrics", "deltas", "verdict", "exposure_ms",
     "n_sample"}``。任何异常向上传播 (由 main finally 硬件释放); 产物在每步后
     增量写入, 中断亦可复现已采集帧。
@@ -325,8 +328,6 @@ def run_phase_probe(
     def _write_display(gray: np.ndarray) -> int:
         slot = slot_rotator.next_slot()
         slm.display_data(gray, memory_number=slot)
-        time.sleep(0.05)
-        time.sleep(settle_s)
         logger.info(
             "写入槽 {} 灰度范围 [{}, {}]", slot, int(gray.min()), int(gray.max())
         )
@@ -437,7 +438,8 @@ class PhaseResponseParams:
     ``--exposure-ms`` 默认值是 3.0 而本命令是 0.02 (2026-09 固化的近饱和基线);
     :class:`~ao_shaping.tools.slm.params.SlmAcquireParams` 会引入
     ``--frames/--discard/--stable-tol/--max-wait-s`` 且 ``--settle-s`` 默认 0.5
-    而本命令是 0.4。两者都会改变 ``--help`` 与默认采集行为, 违反行为中性。
+    而本命令是 0.4 (本命令的 ``--settle-s`` 现为 legacy 忽略, 由驱动自动等待)。
+    两者都会改变 ``--help`` 与默认采集行为, 违反行为中性。
     """
 
     probe: Annotated[
@@ -464,7 +466,14 @@ class PhaseResponseParams:
         _SLOT_MAX
     )
     settle_s: Annotated[
-        float, option("--settle-s", help="写相位后稳定等待 s (默认 0.4)")
+        float,
+        option(
+            "--settle-s",
+            help=(
+                "写相位后稳定等待 s (legacy: 已忽略, 由驱动 display_data 自动等待; "
+                "参数仅为 API/CLI 兼容保留)"
+            ),
+        ),
     ] = 0.4
     output: Annotated[
         str | None,

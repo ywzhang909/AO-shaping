@@ -40,6 +40,9 @@
 
 from __future__ import annotations
 
+import math
+
+import numpy as np
 from loguru import logger
 
 from ao_shaping.utils.io import paths
@@ -49,6 +52,7 @@ __all__ = [
     "CONFIG_KEY",
     "DEFAULT_MAX_GRAYSCALE",
     "configured_max_grayscale",
+    "phase_after_slm_encoding",
     "resolve_max_grayscale",
 ]
 
@@ -121,3 +125,42 @@ def resolve_max_grayscale(explicit: int | None = None) -> int:
     if isinstance(explicit, bool) or not isinstance(explicit, int) or explicit < 1:
         raise ValueError(f"max_grayscale 必须是正整数, 收到 {explicit!r}")
     return explicit
+
+
+def phase_after_slm_encoding(
+    phase_rad: np.ndarray | float,
+    *,
+    encoding_max_gray: int | None = None,
+    physical_two_pi_gray: float,
+) -> np.ndarray:
+    """模拟「弧度 → 灰度编码 → 面板物理响应 → 实际弧度」的完整回绕链。
+
+    编码满量程只经 :func:`resolve_max_grayscale` 解析 (显式 > 配置 > 缺省 1023);
+    ``physical_two_pi_gray`` 是设备相位表里的**物理** 2π 灰度 (如 1064 nm 的 993),
+    两者不能混用。传递函数 (纯 numpy, 无硬件 I/O)::
+
+        gray = remainder(φ / 2π × encoding_max_gray, encoding_max_gray)
+        φ'   = remainder(gray / physical_two_pi_gray × 2π, 2π)
+
+    ``encoding_max_gray > physical_two_pi_gray`` 时, 负相位的小灰度会绕到编码
+    满量程尾部 (如 1023−g), 再被物理标度解释为超出 2π 的相位并回绕成
+    ``+0.1898 rad`` 的固定 pedestal; 这正是离线幅度分析必须建模的效应。
+
+    Args:
+        phase_rad: 命令相位 (rad), 标量或任意形状数组。
+        encoding_max_gray: 编码满量程; ``None`` 走配置解析。
+        physical_two_pi_gray: 设备物理 2π 对应灰度, 必须为正有限数。
+
+    Returns:
+        与输入同形状的实际相位数组 (rad, 主值 ``[0, 2π)``)。
+
+    Raises:
+        ValueError: ``physical_two_pi_gray`` 非正或非有限; 或编码标度非法。
+    """
+    max_gray = resolve_max_grayscale(encoding_max_gray)
+    physical = float(physical_two_pi_gray)
+    if not math.isfinite(physical) or physical <= 0.0:
+        raise ValueError(f"physical_two_pi_gray 必须是正有限数, 收到 {physical_two_pi_gray!r}")
+    phase = np.asarray(phase_rad, dtype=np.float64)
+    gray = np.remainder(phase / (2.0 * np.pi) * max_gray, max_gray)
+    return np.remainder(gray / physical * (2.0 * np.pi), 2.0 * np.pi)

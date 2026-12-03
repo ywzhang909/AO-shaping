@@ -2284,7 +2284,12 @@ def _markdown_table_cell_splits() -> tuple[list[str], int]:
 #: 2026-12-01 (post-merge): re-pinned 485 -> 487 after merging origin/master -- the 27 commits
 #: carried 2 further src/ handlers. Both carry judgements, so the unmarked ratchet still reads
 #: 0 and the population stays honest; this is the same measurement-record-not-endorsement case.
-_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 487
+#:
+#: 2026-12-03 (post-merge): re-pinned 487 -> 494 after merging origin/master -- the 42 commits
+#: carried 7 further src/ handlers. Measured with this module's own detector: total 494, unmarked
+#: 0, so every incoming handler arrived with a `# policy:` judgement and the zero-ratchet holds.
+#: Re-pinning records the merged population; it does not endorse the 7 additions.
+_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 494
 
 #: Second ratchet over the same population: a broad catch that has actually been *judged*
 #: carries a ``# policy:`` marker naming what the layer is protecting -- within two lines
@@ -3127,6 +3132,10 @@ _UNEMITTED_FINAL_SECTIONS: dict[str, str] = {
     'report/shape_trials/fov_generalization/fov_generalization_20261101.md': '## 附录 B. 原始产物契约',
     'report/shape_trials/mask_closed_loop/mask_closed_loop_20261031.md': '## 6. 归因与边界',
     'report/slm/gs_control_1000px/report.md': '## 9 本次运行的边界（写清楚，避免被引用成结论）',
+    # 2026-12-03 post-merge: the generator does write this .md, but the closing section carries
+    # THIS run's measured figures (168+10 rows, R (7,16384) rank=7); emitting it statically would
+    # bake one run's numbers into every future regeneration, so it stays a recorded hand-append.
+    'report/shape_trials/direction_amplitude_abba_20261201/frame_judgement_20261203/judgement_report_20261203.md': '## 4. 未达标项与局限',
 }
 
 

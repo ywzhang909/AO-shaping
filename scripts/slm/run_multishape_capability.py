@@ -188,7 +188,6 @@ def main() -> None:
 
             # ---- 同帧定心：显示初值 → 抓一帧 → 用该帧 argmax 建两侧掩膜 ----
             slm.display_data(phase_to_slm_grayscale(seed_panel, slm=slm))
-            time.sleep(0.4)
             base = grab(1, discard=2)
             spot_row, spot_col = (int(v) for v in np.unravel_index(int(np.argmax(base)), base.shape))
             records["spot_xy"] = [float(spot_col), float(spot_row)]
@@ -234,7 +233,6 @@ def main() -> None:
                 for label, phase_panel in (("A1", accepted_panel), ("B1", candidate_panel),
                                            ("B2", candidate_panel), ("A2", accepted_panel)):
                     slm.display_data(phase_to_slm_grayscale(phase_panel, slm=slm))
-                    time.sleep(0.4)
                     frame = grab()
                     stats.setdefault(label, []).append(
                         mask_stats(frame, box_f, core_f, zero_mask))
@@ -276,7 +274,6 @@ def main() -> None:
             for tag, phase_panel in (("best", best["panel"]),
                                      ("best_plus_carrier", best["panel"] + carrier)):
                 slm.display_data(phase_to_slm_grayscale(phase_panel, slm=slm))
-                time.sleep(0.4)
                 frame = grab()
                 np.save(args.out / f"final_{tag}.npy", frame.astype(np.float32))
                 final[tag] = {

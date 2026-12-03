@@ -11,9 +11,24 @@
   均值，按 ``exposure_ms`` 归一成 ``counts / ms``；噪声取 4 个探针「均值图逐像素
   方差（逐帧方差 / 帧数）」的平均后开方取 RMS（ABBA 差分的严格传播）。
 * ``cosine_vs_predicted``：预测差分 = 设计 ``predicted_diff`` × ``amp / 设计幅值``
-  （模型在设计幅值下线性外推到本档幅值，**外推这一步是否成立正是要检验的**）。
+  × ``fac``（模型在设计幅值下线性外推到本档幅值；``fac`` 是 SLM 编码回绕导致的
+  压缩因子 ``k(amp)/k(design_amp)``，外推这一步是否成立正是要检验的）。
 * ``beta`` = ``<实测, 预测> / <预测, 预测>``：β≈1 表示实测与模型同尺度。
 * ``saturated_fraction``：原始帧 ≥ 满量程−1 的像素比例（默认满量程 255 → 阈值 254）。
+
+issue #260 新增口径（**旧字段一律不动，只加新字段**）
+------------------------------------------------
+* ``beta_ci_*``：由噪声协方差传播 ``Var(β̂)=σ²/‖pred‖²`` 得到双侧 95% 解析 CI
+  （z=1.96；σ² 取 diff_var 窗内均值）。``beta_ci_state`` 三态：
+  ``inside``（CI 整体落入 [0.75,1.25]）/ ``low_confidence``（CI 跨边界，待加帧，
+  不判负）/ ``outside``（CI 整体在外，高置信判负）。
+* ``template_gate``：先判模板再判 β。cosine 低于预注册门限或残差与 pred 相关时，
+  β 标 ``template_mismatch``（无效），作为 L2 体制改变探针上报。
+* ``beta_state``：合并模板门、SNR 与 CI 的最终状态；低 SNR（< 冻结的 6.0）一律
+  ``low_confidence``，不再用 β 点值直接判负。
+* ``beta_robust_*``：帧级鲁棒加权（逐帧能量/峰值相对中位数的 MAD 偏离，3σ 下权）
+  后的并列估计；只报数，不改旧口径。
+* ``frame_budget``：按 SNR ∝ √n 给出把 diff_snr 拉到 6 所需的每探针帧数。
 
 总判据（**冻结，不得按数据回头调**）
 ------------------------------------
@@ -61,6 +76,8 @@ import math
 import re
 import sys
 import tempfile
+from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -73,7 +90,29 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
-SCHEMA = "direction_amplitude_abba_analysis/1"
+from ao_shaping.utils.image.direction_metrics import (
+    BETA_CI_Z_95,
+    ROBUST_MAD_SCALE,
+    amplitude_ratio,
+    beta_confidence_interval,
+    classify_beta_interval,
+    core_net_energy_segment,
+    cosine,
+    frame_budget,
+    resolve_beta_state,
+    robust_frame_weights,
+    template_consistency_gate,
+)
+from ao_shaping.utils.slm.gray_scale import (
+    phase_after_slm_encoding,
+    resolve_max_grayscale,
+)
+from ao_shaping.utils.wavefront.zernike_utils import (
+    generate_zernike_phase,
+    noll_to_nm,
+)
+
+SCHEMA = "direction_amplitude_abba_analysis/2"
 OUT_NAME = "amplitude_abba_analysis.json"
 
 #: ABBA 回文：块内位次 0..3 的符号，与采集脚本 ``SIGN_PATTERN`` 一致。
@@ -95,9 +134,253 @@ THRESHOLDS: dict[str, Any] = {
     "saturated_fraction_max": 0.0,
 }
 
+#: issue #260 新增估计器参数（不是判读门限，不按数据回看调整）。
+#: * z=1.96：双侧 95% 正态分位；σ² 由整幅窗口（128² 像素 × 多帧）池化，
+#:   有效自由度远大于 30，t 分位差 <1%。
+#: * cosine_min 复用冻结判据，不另设"识别 run6"的阈值。
+#: * mad_scale=3：逐帧离群下权的固定 3σ 规则。
+ESTIMATOR_CONFIG: dict[str, Any] = {
+    "beta_ci_z": BETA_CI_Z_95,
+    "beta_ci_level": 0.95,
+    "beta_ci_variance": "mean(diff_var) = noise_rms^2",
+    "template_cosine_min_source": "THRESHOLDS.cosine_min",
+    "robust_mad_scale": ROBUST_MAD_SCALE,
+    "frame_budget_target_snr_source": "THRESHOLDS.diff_snr_min",
+}
+
 #: 退回的满量程（8-bit counts）；有 run 元数据时按 ``bit_depth`` 推导，见
 #: :func:`resolve_full_scale`，``--full-scale`` 可显式覆盖。
 DEFAULT_FULL_SCALE = 255.0
+
+#: 设备物理 2π 灰度 (相位表读数) 只在采集 log / manifest 里出现; 读不到时回落
+#: SLM#1 @1064 nm 的已标定值 993, 并把来源写进 JSON, 绝不把 ``[slm]
+#: two_pi_grayscale`` (编码标度 1023) 当成物理灰度。
+PHYSICAL_TWO_PI_GRAY_FALLBACK = 993.0
+_PHYSICAL_GRAY_RE = re.compile(
+    r"(?:2π\s*对应灰度值|slm_physical_two_pi_gray|physical_two_pi_gray)"
+    r"\s*[:=：]\s*(\d+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+
+
+def _positive_number(raw: object) -> float | None:
+    """把灰度读数转成正有限 float; 非法返回 ``None`` (bool 一律拒绝)。"""
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0.0 else None
+
+
+def resolve_slm_physical_two_pi_gray(
+    run_dir: Path, rows: list[dict[str, Any]]
+) -> tuple[float, str]:
+    """从 manifest / config / 同级采集 log 读设备物理 2π 灰度，附来源。
+
+    优先级: manifest 行 ``slm_physical_two_pi_gray`` / ``physical_two_pi_gray``
+    > ``config.json`` 同名字段 > ``<run>_capture.log`` 的「2π对应灰度值」
+    > :data:`PHYSICAL_TWO_PI_GRAY_FALLBACK`。只读，不打开任何设备。
+    """
+    keys = ("slm_physical_two_pi_gray", "physical_two_pi_gray")
+    for key in keys:
+        for row in rows:
+            if key in row:
+                value = _positive_number(row[key])
+                if value is not None:
+                    return value, f"manifest.json:{key}"
+
+    config_path = run_dir / "config.json"
+    if config_path.is_file():
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            config = {}
+        if isinstance(config, dict):
+            for key in keys:
+                value = _positive_number(config.get(key))
+                if value is not None:
+                    return value, f"config.json:{key}"
+
+    log_candidates = (
+        run_dir.parent / f"{run_dir.name}_capture.log",
+        run_dir / "capture.log",
+        run_dir.parent / "capture.log",
+    )
+    for log_path in log_candidates:
+        if not log_path.is_file():
+            continue
+        try:
+            text = log_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        match = _PHYSICAL_GRAY_RE.search(text)
+        if match is not None:
+            value = _positive_number(match.group(1))
+            if value is not None:
+                return value, f"{log_path.name}:2π对应灰度值"
+
+    logger.warning(
+        "未在 {} 的 manifest/config/采集日志读到物理 2π 灰度，回落 {}",
+        run_dir,
+        PHYSICAL_TWO_PI_GRAY_FALLBACK,
+    )
+    return PHYSICAL_TWO_PI_GRAY_FALLBACK, "fallback:993 (manifest/config/log 均未记录)"
+
+
+def encoded_diff_rms(
+    z: np.ndarray,
+    amp: float,
+    *,
+    physical_two_pi_gray: float,
+    encoding_max_gray: int | None = None,
+) -> float:
+    """``rms(wrap(enc(a·z) − enc(−a·z)))``，差值取主值 ``(-π, π]``。
+
+    面板编码在物理 2π 灰度处有 ``2π`` 跳变；不取主值会把少量像素的 ``±2π``
+    跳变算进 RMS，得到完全错误的压缩因子。
+    """
+    positive = phase_after_slm_encoding(
+        amp * z,
+        encoding_max_gray=encoding_max_gray,
+        physical_two_pi_gray=physical_two_pi_gray,
+    )
+    negative = phase_after_slm_encoding(
+        -amp * z,
+        encoding_max_gray=encoding_max_gray,
+        physical_two_pi_gray=physical_two_pi_gray,
+    )
+    diff = np.angle(np.exp(1j * (positive - negative)))
+    return float(np.sqrt(np.mean(diff**2)))
+
+
+def encoding_factor_from_field(
+    z: np.ndarray,
+    amp: float,
+    design_amp: float,
+    *,
+    physical_two_pi_gray: float,
+    encoding_max_gray: int | None = None,
+) -> float:
+    """编码压缩因子 ``fac = k(amp) / k(design_amp)``。
+
+    ``k(a) = rms(d_enc(a)) / (2·a·rms(z))``；于是
+    ``pred_corrected = pred_linear × fac``。退化场 (全零) 或零幅值返回 1.0。
+    """
+    if amp <= 0.0 or design_amp <= 0.0 or z.size == 0:
+        return 1.0
+    d_amp = encoded_diff_rms(
+        z, amp,
+        physical_two_pi_gray=physical_two_pi_gray,
+        encoding_max_gray=encoding_max_gray,
+    )
+    d_design = encoded_diff_rms(
+        z, design_amp,
+        physical_two_pi_gray=physical_two_pi_gray,
+        encoding_max_gray=encoding_max_gray,
+    )
+    if d_amp <= 0.0 or d_design <= 0.0:
+        return 1.0
+    return float((d_amp / amp) / (d_design / design_amp))
+
+
+@dataclass(frozen=True)
+class EncodingContext:
+    """逐方向的编码修正上下文；通过 ContextVar 传给 ``summarise_direction``。"""
+
+    factor: Callable[[str, float], float]
+    physical_two_pi_gray: float
+    physical_two_pi_gray_source: str
+    encoding_max_gray: int
+    rms_z: dict[str, float]
+
+
+def _identity_factor(name: str, amp: float) -> float:
+    """未构造编码上下文时的恒等因子（兼容直接调用 ``summarise_direction``）。"""
+    return 1.0
+
+
+_DEFAULT_ENCODING_CONTEXT = EncodingContext(
+    factor=_identity_factor,
+    physical_two_pi_gray=PHYSICAL_TWO_PI_GRAY_FALLBACK,
+    physical_two_pi_gray_source="not-applied (直接调用 summarise_direction)",
+    encoding_max_gray=0,
+    rms_z={},
+)
+_ENCODING_CONTEXT: ContextVar[EncodingContext] = ContextVar(
+    "direction_amplitude_abba_encoding_context", default=_DEFAULT_ENCODING_CONTEXT
+)
+
+
+def build_encoding_context(
+    design: dict[str, Any],
+    physical_two_pi_gray: float,
+    physical_two_pi_gray_source: str,
+) -> EncodingContext:
+    """按 design 的 mode_order / zernike_coefficients 构造逐方向压缩因子。"""
+    encoding_max_gray = resolve_max_grayscale()
+    grid = int(design.get("grid", design.get("crop", 0)) or 0)
+    if grid <= 0:
+        raise AnalysisError("design 缺少可用的 grid / crop，无法生成设计场")
+    mode_order = design.get("mode_order")
+    fields: dict[str, tuple[np.ndarray, float]] = {}
+    rms_z: dict[str, float] = {}
+
+    for direction in design.get("directions", []):
+        if not isinstance(direction, dict):
+            continue
+        name = str(direction.get("name", ""))
+        raw = direction.get("zernike_coefficients")
+        design_amp = _positive_number(direction.get("amp_rad"))
+        if not name or not isinstance(raw, (list, tuple)) or not raw or design_amp is None:
+            continue
+        try:
+            coeffs = [float(value) for value in raw]
+        except (TypeError, ValueError):
+            continue
+        if not all(math.isfinite(value) for value in coeffs):
+            continue
+        if isinstance(mode_order, (list, tuple)) and len(mode_order) == len(coeffs):
+            try:
+                modes = [int(value) for value in mode_order]
+            except (TypeError, ValueError):
+                modes = list(range(1, len(coeffs) + 1))
+        else:
+            modes = list(range(1, len(coeffs) + 1))
+        try:
+            n_max = max(noll_to_nm(mode)[0] for mode in modes)
+        except (ValueError, IndexError):
+            n_max = 6
+        field = np.nan_to_num(
+            generate_zernike_phase(
+                dict(zip(modes, coeffs, strict=True)), (grid, grid), n_max=n_max
+            )
+        )
+        rms = float(np.sqrt(np.mean(field**2)))
+        if not math.isfinite(rms) or rms <= 0.0:
+            continue
+        fields[name] = (field, design_amp)
+        rms_z[name] = rms
+
+    def factor(name: str, amp: float) -> float:
+        field = fields.get(name)
+        if field is None:
+            return 1.0
+        z, design_amp = field
+        return encoding_factor_from_field(
+            z, amp, design_amp,
+            physical_two_pi_gray=physical_two_pi_gray,
+            encoding_max_gray=encoding_max_gray,
+        )
+
+    return EncodingContext(
+        factor=factor,
+        physical_two_pi_gray=physical_two_pi_gray,
+        physical_two_pi_gray_source=physical_two_pi_gray_source,
+        encoding_max_gray=encoding_max_gray,
+        rms_z=rms_z,
+    )
 
 
 class AnalysisError(RuntimeError):
@@ -118,6 +401,9 @@ class Probe:
     full_sum_rate: float
     centroid_xy: tuple[float, float] | None
     n_frames: int
+    #: issue #260：逐帧 crop 窗口（float32，n_frames×crop×crop），供帧级鲁棒加权。
+    #: 只为省内存而降精度；旧口径的 mean / var_of_mean 仍由 float64 box 计算。
+    frame_windows: np.ndarray | None = None
 
 
 @dataclass
@@ -380,6 +666,9 @@ def load_probe(
         raise AnalysisError(f"manifest 行 exposure_ms 必须为正: {exposure_ms}")
 
     box = raw[:, y0 : y0 + crop, x0 : x0 + crop] / exposure_ms
+    # 逐帧窗口以 float32 留存：430 帧 × 128² × 4 B ≈ 28 MB/run，可控；
+    # 均值/方差仍用 float64 的 box，保证旧字段逐位不变。
+    frame_windows = box.astype(np.float32, copy=True)
     mean = box.mean(axis=0)
     var_of_mean = (
         box.var(axis=0, ddof=1) / box.shape[0] if box.shape[0] > 1 else np.zeros_like(mean)
@@ -421,15 +710,77 @@ def load_probe(
         full_sum_rate=full_sum_rate,
         centroid_xy=centroid,
         n_frames=int(raw.shape[0]),
+        frame_windows=frame_windows,
     )
 
 
 def _cosine(left: np.ndarray, right: np.ndarray) -> float:
-    """两图余弦；任一为零图时返回 ``nan``。"""
-    denom = float(np.linalg.norm(left) * np.linalg.norm(right))
-    if denom <= 0.0:
-        return float("nan")
-    return float(np.asarray(left).ravel() @ np.asarray(right).ravel() / denom)
+    """保留脚本名；两图任一为零图时返回 ``nan``。"""
+    return cosine(left, right)
+
+
+def _robust_block_metric(
+    probes: list[Probe], signs: list[float], pred: np.ndarray, pred_energy: float
+) -> dict[str, Any] | None:
+    """帧级鲁棒加权的并列估计；没有逐帧窗口时返回 ``None``。
+
+    权重只用于新增字段；调用方的 ``diff`` / ``beta`` 等旧口径仍走等权均值。
+    """
+    if any(probe.frame_windows is None for probe in probes):
+        return None
+    weighted_means: list[np.ndarray] = []
+    weighted_var_of_mean: list[np.ndarray] = []
+    weights_by_probe: list[list[float]] = []
+    n_downweighted = 0
+    for probe in probes:
+        windows = np.asarray(probe.frame_windows, dtype=np.float64)
+        result = robust_frame_weights(windows)
+        weights = np.asarray(result["weights"], dtype=np.float64)
+        n_downweighted += int(result["n_downweighted"])
+        total = float(weights.sum())
+        center = np.average(windows, axis=0, weights=weights)
+        deviation = windows - center
+        # 有效样本数：(Σw)² / Σw²，等权时退化为 n_frames。
+        effective_n = total**2 / float(np.square(weights).sum())
+        variance_of_mean = (
+            np.sum(weights[:, None, None] * np.square(deviation), axis=0)
+            / total
+            / effective_n
+            if effective_n > 0.0
+            else np.zeros_like(center)
+        )
+        weighted_means.append(center)
+        weighted_var_of_mean.append(variance_of_mean)
+        weights_by_probe.append([float(value) for value in weights])
+
+    plus = np.mean(
+        [mean for mean, sign in zip(weighted_means, signs) if sign > 0], axis=0
+    )
+    minus = np.mean(
+        [mean for mean, sign in zip(weighted_means, signs) if sign < 0], axis=0
+    )
+    robust_diff = plus - minus
+    robust_var = np.mean(weighted_var_of_mean, axis=0)
+    robust_noise_rms = float(np.sqrt(np.mean(robust_var)))
+    robust_diff_rms = float(np.sqrt(np.mean(robust_diff**2)))
+    robust_beta = (
+        float(robust_diff.ravel() @ pred.ravel() / pred_energy)
+        if pred_energy > 0.0
+        else float("nan")
+    )
+    return {
+        "beta_robust": robust_beta,
+        "diff_snr_robust": (
+            robust_diff_rms / robust_noise_rms if robust_noise_rms > 0.0 else float("nan")
+        ),
+        "cosine_robust": _cosine(robust_diff, pred),
+        "noise_rms_robust": robust_noise_rms,
+        "frame_weights": weights_by_probe,
+        "n_downweighted_frames": n_downweighted,
+        "robust_note": (
+            "逐帧窗口sum/peak相对中位数的3σ MAD下权；仅新字段，旧等权口径不变"
+        ),
+    }
 
 
 def block_metric(
@@ -457,14 +808,59 @@ def block_metric(
         ) from exc
     pred_energy = float(pred.ravel() @ pred.ravel())
     beta = float(diff.ravel() @ pred.ravel() / pred_energy) if pred_energy > 0 else float("nan")
+    shared_ratio = amplitude_ratio(pred, diff)
+
+    # ---- issue #260：以下全是新增字段，上面的旧口径逐位保持 ----
+    cosine_value = _cosine(diff, pred)
+    interval = beta_confidence_interval(diff, pred, diff_var)
+    ci_state = classify_beta_interval(
+        interval["beta_ci_low"], interval["beta_ci_high"], THRESHOLDS["beta_range"]
+    )
+    gate = template_consistency_gate(
+        diff, pred, beta, cosine_value, cosine_min=THRESHOLDS["cosine_min"]
+    )
+    beta_state = resolve_beta_state(
+        template_valid=gate["valid"],
+        ci_state=ci_state,
+        diff_snr=diff_snr,
+        snr_min=THRESHOLDS["diff_snr_min"],
+    )
+    frames_per_probe = min((probe.n_frames for probe in probes), default=0)
+    budget: dict[str, Any] | None
+    if math.isfinite(diff_snr) and diff_snr > 0.0 and frames_per_probe > 0:
+        budget = frame_budget(
+            current_snr=diff_snr,
+            target_snr=THRESHOLDS["diff_snr_min"],
+            frames_per_probe=frames_per_probe,
+        )
+    else:
+        budget = {
+            "available": False,
+            "reason": "diff_snr 非正/非有限，无法按 SNR∝√n 估计帧预算",
+        }
+    robust = _robust_block_metric(probes, signs, pred, pred_energy)
 
     return {
         "status": "ok",
         "diff_rms": diff_rms,
         "noise_rms": noise_rms,
         "diff_snr": diff_snr,
-        "cosine_vs_predicted": _cosine(diff, pred),
+        "cosine_vs_predicted": cosine_value,
         "beta": beta,
+        # issue #260 新增（旧 beta / cosine 保持不变）
+        "beta_ci_low": interval["beta_ci_low"],
+        "beta_ci_high": interval["beta_ci_high"],
+        "beta_ci_width": interval["beta_ci_width"],
+        "beta_se": interval["beta_se"],
+        "beta_ci_z": interval["beta_ci_z"],
+        "beta_ci_level": ESTIMATOR_CONFIG["beta_ci_level"],
+        "beta_ci_state": ci_state,
+        "template_gate": gate,
+        "beta_state": beta_state,
+        "frame_budget": budget,
+        "robust_estimate": robust,
+        "amplitude_ratio": shared_ratio["amplitude_ratio"],
+        "relative_amplitude_error": shared_ratio["relative_amplitude_error"],
         "predicted_diff_rms": float(np.sqrt(np.mean(pred**2))),
         "saturated_fraction": max(probe.saturated_fraction for probe in probes),
         "probe_labels": list(labels),
@@ -490,8 +886,36 @@ def _amp_range_reasons(
         reasons.append(f"{tag}: cosine {cosine} < {thresholds['cosine_min']}")
     beta = entry.get("beta")
     low, high = thresholds["beta_range"]
-    if beta is None or not math.isfinite(float(beta)) or not low <= float(beta) <= high:
-        reasons.append(f"{tag}: β {beta} 超出 [{low}, {high}]")
+    beta_state = entry.get("beta_state")
+    if beta_state is None:
+        # 兼容没有新字段的历史条目：保持原点值口径，便于并列对比。
+        if beta is None or not math.isfinite(float(beta)) or not low <= float(beta) <= high:
+            reasons.append(f"{tag}: β {beta} 超出 [{low}, {high}]")
+    elif beta_state == "template_mismatch":
+        gate = entry.get("template_gate") or {}
+        detail = "、".join(str(item) for item in gate.get("reasons") or [])
+        reasons.append(
+            f"{tag}: 模板失配，β 无效（{detail}；"
+            "疑似 L2 体制改变，上报硬件排查）"
+        )
+    elif beta_state == "low_confidence":
+        budget = entry.get("frame_budget") or {}
+        need = (
+            f"；帧预算每探针 {budget['frames_per_probe_now']}→"
+            f"{budget['frames_per_probe_required']} 帧"
+            if budget.get("available")
+            else ""
+        )
+        reasons.append(
+            f"{tag}: β 低置信，待加帧（diff_snr {entry.get('diff_snr')} < "
+            f"{thresholds['diff_snr_min']}{need}）；不用 β 点值直接判负"
+        )
+    elif beta_state == "outside":
+        reasons.append(
+            f"{tag}: β 95% CI [{_fmt(entry.get('beta_ci_low'), 3)}, "
+            f"{_fmt(entry.get('beta_ci_high'), 3)}] 整体在 [{low}, {high}] 外"
+        )
+    # beta_state == "inside" → β 判据通过，不写原因。
     if float(entry.get("saturated_fraction", 0.0)) > thresholds["saturated_fraction_max"]:
         reasons.append(
             f"{tag}: saturated_fraction {entry['saturated_fraction']:.4f} > "
@@ -530,13 +954,22 @@ def summarise_direction(
                 "status": "missing",
                 "blocks": [],
                 "reasons": [f"{name} @ {amp:.3f} rad: 无数据"],
+                "encoding_compression_factor": _ENCODING_CONTEXT.get().factor(name, amp),
+                "slm_physical_two_pi_gray": _ENCODING_CONTEXT.get().physical_two_pi_gray,
             }
             amp_entries.append(missing)
             if not outside:
                 direction_reasons.extend(missing["reasons"])
             continue
+        # SLM 编码回绕不是线性相位：设计幅值与本档幅值的有效相位差 RMS 不同，
+        # 线性外推 pred × amp/design_amp 需再乘压缩因子 fac = k(amp)/k(design)。
+        # 余弦判据不受影响（正标量因子），只改 β 的尺度。
+        encoding = _ENCODING_CONTEXT.get()
+        fac = float(encoding.factor(name, amp))
+        if not math.isfinite(fac) or fac <= 0.0:
+            fac = 1.0
         scale = amp / design_amp if design_amp > 0 else 0.0
-        pred = np.asarray(predicted, dtype=np.float64) * scale
+        pred = np.asarray(predicted, dtype=np.float64) * scale * fac
         block_entries = []
         for block in cell_blocks:
             data = blocks[(name, amp, block)]
@@ -590,6 +1023,8 @@ def summarise_direction(
             "amp_rad": amp,
             "outside_verified_range": outside,
             "scale_vs_design_amp": scale,
+            "encoding_compression_factor": fac,
+            "slm_physical_two_pi_gray": encoding.physical_two_pi_gray,
             "n_blocks": len(ok_entries),
             "beta_median": _median([item.get("beta") for item in ok_entries]),
             "cosine_median": _median(
@@ -603,6 +1038,31 @@ def summarise_direction(
                 default=None,
             ),
             "diff_rms_median": _median([item.get("diff_rms") for item in ok_entries]),
+            # issue #260：并列新口径汇总（不动 beta_median 等旧字段）
+            "beta_ci_low_median": _median(
+                [item.get("beta_ci_low") for item in ok_entries]
+            ),
+            "beta_ci_high_median": _median(
+                [item.get("beta_ci_high") for item in ok_entries]
+            ),
+            "beta_state_counts": {
+                state: sum(
+                    1 for item in ok_entries if item.get("beta_state") == state
+                )
+                for state in ("inside", "low_confidence", "outside", "template_mismatch")
+            },
+            "template_mismatch_blocks": [
+                item.get("block")
+                for item in ok_entries
+                if item.get("beta_state") == "template_mismatch"
+            ],
+            "frame_budget_median_per_probe": _median(
+                [
+                    (item.get("frame_budget") or {}).get("frames_per_probe_required")
+                    for item in ok_entries
+                    if (item.get("frame_budget") or {}).get("available")
+                ]
+            ),
             "blocks": block_entries,
             "reasons": reasons,
             "outside_range_note": (
@@ -635,9 +1095,31 @@ def summarise_direction(
                 "amp_rad": entry["amp_rad"],
                 "beta_median": entry.get("beta_median"),
                 "outside_verified_range": entry["outside_verified_range"],
+                # issue #260：新口径并列，不改变上面的旧点估计序列
+                "beta_ci_low_median": entry.get("beta_ci_low_median"),
+                "beta_ci_high_median": entry.get("beta_ci_high_median"),
+                "beta_state_counts": entry.get("beta_state_counts"),
             }
             for entry in amp_entries
         ],
+        "beta_state_counts": {
+            state: sum(
+                int(entry.get("beta_state_counts", {}).get(state, 0))
+                for entry in amp_entries
+            )
+            for state in ("inside", "low_confidence", "outside", "template_mismatch")
+        },
+        "l2_probe": {
+            "template_mismatch_amps": [
+                entry["amp_rad"]
+                for entry in amp_entries
+                if entry.get("template_mismatch_blocks")
+            ],
+            "note": (
+                "模板失配是 L2（调制体制改变）探针，只上报硬件排查；"
+                "不为此调整任何冻结阈值"
+            ),
+        },
         "amps": amp_entries,
         "outside_range": outside_entries,
         "note": (
@@ -733,16 +1215,30 @@ def net_energy_segment(
             "reason": f"F0 ≤ 0（窗内暗减能量 {start.window_sum_rate:.6g} counts/ms）",
         }
 
-    per_block = [
-        {
-            "name": name,
-            "amp_rad": amp,
-            "block": block,
-            "M0": float(np.asarray(data.diff).sum()),
-            "M0_over_F0": float(np.asarray(data.diff).sum()) / start.window_sum_rate,
-        }
-        for (name, amp, block), data in sorted(blocks.items())
-    ]
+    # Probe.mean / BlockData.diff 已经暗减并按曝光归一，故以 1 ms 传入纯函数。
+    reference = dict(
+        reference_intensity=start.mean,
+        reference_exposure_ms=1.0,
+        reference_dark=0.0,
+        full_frame=np.array([[start.full_sum_rate]]),
+        full_frame_exposure_ms=1.0,
+        dark_full_frame=0.0,
+    )
+    per_block = []
+    for (name, amp, block), data in sorted(blocks.items()):
+        segment = core_net_energy_segment(data.diff, 1.0, 0.0, **reference)
+        per_block.append(
+            {
+                "name": name,
+                "amp_rad": amp,
+                "block": block,
+                "M0": segment["M0"],
+                "M0_over_F0": segment["M0"] / start.window_sum_rate,
+            }
+        )
+    sources = core_net_energy_segment(
+        np.zeros_like(start.mean), 1.0, 0.0, **reference
+    )
     return {
         "available": True,
         "unit": "counts/ms",
@@ -751,15 +1247,20 @@ def net_energy_segment(
             "origin_xy": None,
             "crop": int(start.mean.shape[0]),
         },
+        "sources": {
+            "analysis_crop": "reference_start.mean / BlockData.diff",
+            "full_frame": "reference_start.full_sum_rate",
+            "dark": "load_probe 同曝光暗场（已进入净 counts/ms）",
+        },
         "F0": {
-            "value": start.window_sum_rate,
+            "value": sources["F0"],
             "denominator": "F0",
             "window": "analysis_crop",
             "unit": "counts/ms",
             "definition": "平相位同窗能量（reference_start，暗减）",
         },
         "S0": {
-            "value": start.full_sum_rate,
+            "value": sources["S0"],
             "denominator": "S0",
             "window": "full_frame",
             "unit": "counts/ms",
@@ -790,6 +1291,8 @@ def analyse(
     """读一个采集目录，输出逐块 / 逐档 / 逐方向判读与能量的完整文档。"""
     design, predicted, design_amp = load_design(design_path)
     rows = load_manifest(run_dir)
+    physical_gray, physical_gray_source = resolve_slm_physical_two_pi_gray(run_dir, rows)
+    encoding = build_encoding_context(design, physical_gray, physical_gray_source)
     full_scale, full_scale_source = resolve_full_scale(run_dir, full_scale)
     crop = int(crop if crop is not None else design.get("crop", 0))
     if crop <= 0:
@@ -869,23 +1372,27 @@ def analyse(
             known.append(amp)
 
     directions: list[dict[str, Any]] = []
-    for name in names:
-        if name not in amps_by_name:
-            continue
-        if name not in design_amp or name not in predicted:
-            raise AnalysisError(f"设计里没有方向 {name} 的幅值或预测差分")
-        directions.append(
-            summarise_direction(
-                name,
-                amps_by_name[name],
-                blocks,
-                predicted[name],
-                design_amp[name],
-                bounds,
-                bool(drift["drift_ok"]),
-                list(drift["reasons"]),
+    token = _ENCODING_CONTEXT.set(encoding)
+    try:
+        for name in names:
+            if name not in amps_by_name:
+                continue
+            if name not in design_amp or name not in predicted:
+                raise AnalysisError(f"设计里没有方向 {name} 的幅值或预测差分")
+            directions.append(
+                summarise_direction(
+                    name,
+                    amps_by_name[name],
+                    blocks,
+                    predicted[name],
+                    design_amp[name],
+                    bounds,
+                    bool(drift["drift_ok"]),
+                    list(drift["reasons"]),
+                )
             )
-        )
+    finally:
+        _ENCODING_CONTEXT.reset(token)
 
     net_energy = net_energy_segment(blocks, references, dark is not None)
     if net_energy.get("available") and net_energy.get("window") is not None:
@@ -912,7 +1419,19 @@ def analyse(
         "crop": crop,
         "full_scale": float(full_scale),
         "full_scale_source": full_scale_source,
+        "slm_encoding": {
+            "physical_two_pi_gray": encoding.physical_two_pi_gray,
+            "physical_two_pi_gray_source": encoding.physical_two_pi_gray_source,
+            "encoding_max_gray": encoding.encoding_max_gray,
+            "rms_z_by_direction": encoding.rms_z,
+            "note": (
+                "pred = predicted_diff × amp/design_amp × fac; "
+                "fac = k(amp)/k(design_amp)，k(a)=rms(d_enc(a))/(2·a·rms(z))，"
+                "d_enc 取主值 (-π, π]。余弦判据不受正标量影响。"
+            ),
+        },
         "thresholds": THRESHOLDS,
+        "estimator_config": ESTIMATOR_CONFIG,
         "manifest": {
             "probes": len(rows),
             "blocks": len(blocks),
@@ -967,6 +1486,31 @@ def render_markdown(document: dict[str, Any]) -> str:
         f"| 饱和 | saturated_fraction = {THRESHOLDS['saturated_fraction_max']} |",
         f"| 参考漂移 | 质心位移 ≤ {document['reference_drift']['tol_px']:g} px |",
         "",
+        "## issue #260 新口径（与冻结判据并列，旧点估计不变）",
+        "",
+        "- **β 解析 CI**：`Var(β̂)=σ²/‖pred‖²`，σ² 取 `diff_var` 窗内均值"
+        "（即旧 `noise_rms²`）；双侧 95%，z=1.96。σ² 由整幅窗口的像素×帧池化，"
+        "有效自由度远大于 30，t 分位与 1.96 差 <1%，故固定用正态分位。"
+        "- **三态**（`beta_ci_state`）：",
+        "",
+        "| 状态 | 定义 | 处置 |",
+        "|---|---|---|",
+        "| `inside` | CI 整体落入 [0.75, 1.25] | β 判据通过 |",
+        "| `low_confidence` | CI 跨 0.75 或 1.25 边界（或不可计算） | 低置信，待加帧，不判负 |",
+        "| `outside` | CI 整体在 [0.75, 1.25] 外 | 高置信判负 |",
+        "",
+        "- **β 最终状态**（`beta_state`）：先过模板门，再看 SNR；SNR < 6.0 "
+        "（冻结门限）一律 `low_confidence`，不用 β 点值直接判负。"
+        "- **模板门**（`template_gate`）：cosine < 0.8（复用冻结门限，不为 run6 另设阈值）"
+        "或残差与 pred 相关（最小二乘下 residual ⟂ pred 是恒等式，"
+        "容差 0.1 仅防数值失控）→ β 标 `template_mismatch`、无效，"
+        "作为 L2 体制改变探针上报硬件排查。"
+        "- **鲁棒帧加权**：逐帧窗口 sum/peak 相对中位数的 MAD 偏离，"
+        "`w=1/(1+(d/3)²)`（3σ 规则，固定常数）；只产新字段 `beta_robust_*`，"
+        "旧等权点估计保持原样。"
+        "- **帧预算**：逐帧噪声独立时 SNR ∝ √n，"
+        "`n_target = n_now × (6/SNR_now)²`；仅作采集前预算，不事后救块。",
+        "",
         "## 逐方向",
         "",
     ]
@@ -975,14 +1519,18 @@ def render_markdown(document: dict[str, Any]) -> str:
         lines.append("")
         lines.append(
             "| amp (rad) | 块 | diff_rms | noise_rms | diff_snr | cosine | β |"
-            " 两块余弦 | 两块RMS比 | 饱和 | 范围内 |"
+            " β 95% CI | β 状态 | 两块余弦 | 两块RMS比 | 饱和 | 范围内 |"
         )
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for entry in direction["amps"]:
             for block in entry.get("blocks") or [{"block": "-"}]:
+                ci_text = (
+                    f"[{_fmt(block.get('beta_ci_low'), 3)}, "
+                    f"{_fmt(block.get('beta_ci_high'), 3)}]"
+                )
                 lines.append(
                     "| {amp} | {block} | {dr} | {nr} | {snr} | {cos} | {beta} |"
-                    " {tbc} | {tbr} | {sat} | {inside} |".format(
+                    " {ci} | {state} | {tbc} | {tbr} | {sat} | {inside} |".format(
                         amp=f"{entry['amp_rad']:.3f}",
                         block=block.get("block", "-"),
                         dr=_fmt(block.get("diff_rms")),
@@ -990,6 +1538,8 @@ def render_markdown(document: dict[str, Any]) -> str:
                         snr=_fmt(block.get("diff_snr"), 2),
                         cos=_fmt(block.get("cosine_vs_predicted"), 3),
                         beta=_fmt(block.get("beta"), 3),
+                        ci=ci_text,
+                        state=block.get("beta_state", "—"),
                         tbc=_fmt(entry.get("two_block_cosine"), 3),
                         tbr=_fmt(entry.get("two_block_rms_ratio"), 3),
                         sat=_fmt(block.get("saturated_fraction"), 4),
@@ -1191,6 +1741,15 @@ def self_test() -> int:
         checks.append(
             "β=1 / cosine=1：gradient_usable=true；无暗场时能量段 available=false"
         )
+        first_ok = amp_entry["blocks"][0]
+        assert first_ok["beta_state"] == "inside", first_ok
+        assert first_ok["beta_ci_low"] < 1.0 < first_ok["beta_ci_high"]
+        assert first_ok["template_gate"]["state"] == "ok"
+        assert first_ok["robust_estimate"] is not None
+        assert first_ok["frame_budget"]["frames_per_probe_required"] >= 1
+        checks.append(
+            "新字段：CI 三态 inside + 模板门 ok + 逐帧鲁棒加权 + 帧预算可用"
+        )
 
         run_half, design_half = _synthetic_run(root / "half", scale=0.5)
         half = analyse(run_half, design_half, dark_path=None, ref_shift_tol_px=1.0)
@@ -1199,7 +1758,10 @@ def self_test() -> int:
         assert half_direction["gradient_usable"] is False, half_direction["reasons"]
         assert abs(float(half_entry["beta_median"]) - 0.5) < 0.05, half_entry
         assert any("β" in reason for reason in half_direction["reasons"]), half_direction["reasons"]
-        checks.append("测量差分 ×0.5：β≈0.5，gradient_usable=false 且原因含 β")
+        half_block = half_entry["blocks"][0]
+        assert half_block["beta_ci_state"] == "outside", half_block
+        assert half_block["beta_state"] == "outside", half_block
+        checks.append("测量差分 ×0.5：β≈0.5，CI 三态 outside，原因含 β")
 
         run_shift, design_shift = _synthetic_run(root / "shift", scale=1.0, shift_px=3.0)
         shifted = analyse(run_shift, design_shift, ref_shift_tol_px=1.0)

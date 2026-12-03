@@ -211,7 +211,6 @@ def _pgl_sweep_grayscale(all_measurements, capture, cosine_pattern, grayscale_va
         ).astype(np.uint16)
 
         cal.slm.display_data(display_pattern, memory_number=1)
-        time.sleep(0.2)
 
         try:
             measurement = capture.capture_measurement(

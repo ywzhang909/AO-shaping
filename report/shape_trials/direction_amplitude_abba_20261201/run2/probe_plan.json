@@ -1,0 +1,930 @@
+{
+  "schema": "direction_amplitude_abba_capture/1",
+  "directions": [
+    {
+      "name": "E1",
+      "kind": "empirical_svd",
+      "design_amp_rad": 0.030688539119024635,
+      "zernike_coefficients": [
+        -0.5178831010523537,
+        0.019110010982859523,
+        0.022114455877011975,
+        -0.6151394974045877,
+        0.06730947932252998,
+        -0.5779259585794035,
+        0.11839455685181062
+      ]
+    },
+    {
+      "name": "E2",
+      "kind": "empirical_svd",
+      "design_amp_rad": 0.0621219008028211,
+      "zernike_coefficients": [
+        -0.07945761246010072,
+        0.3171686004127903,
+        0.03799294662992742,
+        0.0849469475090137,
+        -0.7839292768478708,
+        0.007839368618714752,
+        0.5194463899672837
+      ]
+    },
+    {
+      "name": "E3",
+      "kind": "empirical_svd",
+      "design_amp_rad": 0.07791600202314075,
+      "zernike_coefficients": [
+        0.04515369024501396,
+        0.6192600377848521,
+        0.13611835053161014,
+        -0.027225321284513434,
+        -0.22861384135299231,
+        -0.15978433977777295,
+        -0.7193145366896738
+      ]
+    }
+  ],
+  "amps": [
+    0.03,
+    0.06,
+    0.09
+  ],
+  "blocks": 2,
+  "frames": 5,
+  "seed": 120122,
+  "reference_count": 4,
+  "cell_order": [
+    "E2@0.090#b02",
+    "E1@0.060#b01",
+    "E2@0.060#b01",
+    "E2@0.030#b02",
+    "E3@0.060#b01",
+    "E3@0.030#b01",
+    "E1@0.090#b01",
+    "E3@0.090#b01",
+    "E1@0.030#b02",
+    "E2@0.090#b01",
+    "E3@0.090#b02",
+    "E2@0.030#b01",
+    "E2@0.060#b02",
+    "E1@0.090#b02",
+    "E1@0.060#b02",
+    "E3@0.030#b02",
+    "E1@0.030#b01",
+    "E3@0.060#b02"
+  ],
+  "insert_after": {
+    "4": [
+      1
+    ],
+    "7": [
+      2
+    ],
+    "11": [
+      3
+    ],
+    "14": [
+      4
+    ]
+  },
+  "items": [
+    {
+      "kind": "reference",
+      "label": "reference_start",
+      "split": "calibration",
+      "role": "start"
+    },
+    {
+      "kind": "ramp",
+      "label": "ramp_x_64_-1",
+      "split": "calibration",
+      "axis": "x",
+      "period": 64,
+      "sign": -1
+    },
+    {
+      "kind": "ramp",
+      "label": "ramp_x_64_1",
+      "split": "calibration",
+      "axis": "x",
+      "period": 64,
+      "sign": 1
+    },
+    {
+      "kind": "ramp",
+      "label": "ramp_x_128_-1",
+      "split": "calibration",
+      "axis": "x",
+      "period": 128,
+      "sign": -1
+    },
+    {
+      "kind": "ramp",
+      "label": "ramp_x_128_1",
+      "split": "calibration",
+      "axis": "x",
+      "period": 128,
+      "sign": 1
+    },
+    {
+      "kind": "ramp",
+      "label": "ramp_y_64_-1",
+      "split": "calibration",
+      "axis": "y",
+      "period": 64,
+      "sign": -1
+    },
+    {
+      "kind": "ramp",
+      "label": "ramp_y_64_1",
+      "split": "calibration",
+      "axis": "y",
+      "period": 64,
+      "sign": 1
+    },
+    {
+      "kind": "ramp",
+      "label": "ramp_y_128_-1",
+      "split": "calibration",
+      "axis": "y",
+      "period": 128,
+      "sign": -1
+    },
+    {
+      "kind": "ramp",
+      "label": "ramp_y_128_1",
+      "split": "calibration",
+      "axis": "y",
+      "period": 128,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.090_b02_p0_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.09,
+      "block": 2,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.090_b02_p1_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.09,
+      "block": 2,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.090_b02_p2_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.09,
+      "block": 2,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.090_b02_p3_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.09,
+      "block": 2,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.060_b01_p0_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.06,
+      "block": 1,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.060_b01_p1_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.06,
+      "block": 1,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.060_b01_p2_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.06,
+      "block": 1,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.060_b01_p3_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.06,
+      "block": 1,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.060_b01_p0_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.06,
+      "block": 1,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.060_b01_p1_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.06,
+      "block": 1,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.060_b01_p2_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.06,
+      "block": 1,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.060_b01_p3_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.06,
+      "block": 1,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.030_b02_p0_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.03,
+      "block": 2,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.030_b02_p1_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.03,
+      "block": 2,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.030_b02_p2_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.03,
+      "block": 2,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.030_b02_p3_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.03,
+      "block": 2,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "reference",
+      "label": "reference_mid01",
+      "split": "calibration",
+      "role": "mid"
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.060_b01_p0_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.06,
+      "block": 1,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.060_b01_p1_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.06,
+      "block": 1,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.060_b01_p2_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.06,
+      "block": 1,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.060_b01_p3_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.06,
+      "block": 1,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.030_b01_p0_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.03,
+      "block": 1,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.030_b01_p1_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.03,
+      "block": 1,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.030_b01_p2_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.03,
+      "block": 1,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.030_b01_p3_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.03,
+      "block": 1,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.090_b01_p0_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.09,
+      "block": 1,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.090_b01_p1_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.09,
+      "block": 1,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.090_b01_p2_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.09,
+      "block": 1,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.090_b01_p3_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.09,
+      "block": 1,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "reference",
+      "label": "reference_mid02",
+      "split": "calibration",
+      "role": "mid"
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.090_b01_p0_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.09,
+      "block": 1,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.090_b01_p1_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.09,
+      "block": 1,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.090_b01_p2_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.09,
+      "block": 1,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.090_b01_p3_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.09,
+      "block": 1,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.030_b02_p0_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.03,
+      "block": 2,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.030_b02_p1_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.03,
+      "block": 2,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.030_b02_p2_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.03,
+      "block": 2,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.030_b02_p3_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.03,
+      "block": 2,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.090_b01_p0_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.09,
+      "block": 1,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.090_b01_p1_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.09,
+      "block": 1,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.090_b01_p2_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.09,
+      "block": 1,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.090_b01_p3_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.09,
+      "block": 1,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.090_b02_p0_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.09,
+      "block": 2,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.090_b02_p1_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.09,
+      "block": 2,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.090_b02_p2_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.09,
+      "block": 2,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.090_b02_p3_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.09,
+      "block": 2,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "reference",
+      "label": "reference_mid03",
+      "split": "calibration",
+      "role": "mid"
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.030_b01_p0_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.03,
+      "block": 1,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.030_b01_p1_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.03,
+      "block": 1,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.030_b01_p2_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.03,
+      "block": 1,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.030_b01_p3_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.03,
+      "block": 1,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.060_b02_p0_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.06,
+      "block": 2,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.060_b02_p1_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.06,
+      "block": 2,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.060_b02_p2_-",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.06,
+      "block": 2,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE2_amp0.060_b02_p3_+",
+      "split": "test",
+      "name": "E2",
+      "amp": 0.06,
+      "block": 2,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.090_b02_p0_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.09,
+      "block": 2,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.090_b02_p1_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.09,
+      "block": 2,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.090_b02_p2_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.09,
+      "block": 2,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.090_b02_p3_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.09,
+      "block": 2,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "reference",
+      "label": "reference_mid04",
+      "split": "calibration",
+      "role": "mid"
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.060_b02_p0_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.06,
+      "block": 2,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.060_b02_p1_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.06,
+      "block": 2,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.060_b02_p2_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.06,
+      "block": 2,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.060_b02_p3_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.06,
+      "block": 2,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.030_b02_p0_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.03,
+      "block": 2,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.030_b02_p1_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.03,
+      "block": 2,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.030_b02_p2_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.03,
+      "block": 2,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.030_b02_p3_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.03,
+      "block": 2,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.030_b01_p0_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.03,
+      "block": 1,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.030_b01_p1_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.03,
+      "block": 1,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.030_b01_p2_-",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.03,
+      "block": 1,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE1_amp0.030_b01_p3_+",
+      "split": "test",
+      "name": "E1",
+      "amp": 0.03,
+      "block": 1,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.060_b02_p0_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.06,
+      "block": 2,
+      "step": 0,
+      "sign": 1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.060_b02_p1_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.06,
+      "block": 2,
+      "step": 1,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.060_b02_p2_-",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.06,
+      "block": 2,
+      "step": 2,
+      "sign": -1
+    },
+    {
+      "kind": "direction",
+      "label": "aE3_amp0.060_b02_p3_+",
+      "split": "test",
+      "name": "E3",
+      "amp": 0.06,
+      "block": 2,
+      "step": 3,
+      "sign": 1
+    },
+    {
+      "kind": "reference",
+      "label": "reference_end",
+      "split": "calibration",
+      "role": "end"
+    }
+  ],
+  "counts": {
+    "states": 86,
+    "frames": 430,
+    "direction_states": 72,
+    "calibration_states": 14
+  },
+  "amp_bounds_rad": [
+    0.03,
+    0.1
+  ],
+  "outside_range_amps": [],
+  "dark_field": {
+    "captured_here": false,
+    "reason": "暗场另走 scripts/slm/capture_dark_flat_baselines.py --condition dark",
+    "requirement": "必须与本次采集同一曝光档；无同曝光暗场时能量段不可判定"
+  },
+  "design_path": "report\\shape_trials\\direction_abba_20261201\\direction_design.json",
+  "generated_at_utc": "2026-12-02T11:20:42.366120+00:00"
+}

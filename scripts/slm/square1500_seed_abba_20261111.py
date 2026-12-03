@@ -697,7 +697,6 @@ def run_execute(resolved: Resolved, plan: dict, args: argparse.Namespace) -> Non
                     slm.display_data(
                         slm.create_phase_from_array(np.zeros((1200, 1920)))
                     )
-                    time.sleep(0.3)
                     release["restore_flat"] = "ok"
                 except Exception as exc:
                     release["restore_flat"] = f"failed: {exc}"

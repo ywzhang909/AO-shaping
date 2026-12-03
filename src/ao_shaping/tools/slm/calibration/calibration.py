@@ -571,9 +571,6 @@ class SLMCalibratorBase(ABC):
         grating = self.create_blazed_grating(grayscale_depth)
         self.slm.display_data(grating, memory_number=memory_number)
 
-        # 等待SLM响应
-        time.sleep(0.1)
-
         # 获取图像
         img = self.camera.get_numpy_image(n_sample=n_samples)
 
@@ -612,7 +609,6 @@ class SLMCalibratorBase(ABC):
         # 测量光栅相位时的零级光强
         grating = self.create_blazed_grating(grayscale_depth)
         self.slm.display_data(grating, memory_number=memory_number)
-        time.sleep(0.1)
 
         grating_img = self.camera.get_numpy_image(n_sample=n_samples)
         grating_intensity = self._calculate_roi_intensity(grating_img)
@@ -1066,7 +1062,6 @@ class SantecCalibrator(SLMCalibratorBase):
             # 先显示一个测试图案来调整曝光
             test_grating = self.create_blazed_grating(512)  # 中等灰度值测试
             self.slm.display_data(test_grating, memory_number=1)
-            time.sleep(0.2)
 
             optimal_exposure = auto_expo_ctrl.auto_adjust(n_samples=3)
             logger.info(f"自动曝光调整完成，最佳曝光时间: {optimal_exposure}ms")
@@ -1491,8 +1486,7 @@ def diagnose_radius(
     for r in radii:
         phase = make_phase(ph, {(2, 0): amplitude}, r, n_max=5)
         slm.set_shift(0, 0)
-        slm.display_phase(phase, wait_time_s=0.5)
-        time.sleep(0.25)
+        slm.display_phase(phase)
         zt, zd = measure_tilt_defocus(wfs, n_avg=n_avg)
         rec = {"radius": r, "amplitude": amplitude,
                "defocus": None if zd is None else zd}
@@ -1688,8 +1682,7 @@ def _shift_eval_closures(base_tilt, params, phase_rad, report, slm, wfs):
 # Evaluate and scan_axis closures lifted verbatim
     def evaluate(sx: int, sy: int, n_avg: int, tag: str) -> float | None:
         slm.set_shift(clamp_shift(sx, params.shift_limit), clamp_shift(sy, params.shift_limit))
-        slm.display_phase(phase_rad, wait_time_s=0.5)
-        time.sleep(0.25)
+        slm.display_phase(phase_rad)
         zt, zd = measure_tilt_defocus(wfs, n_avg=n_avg)
         if zt is None:
             logger.warning("{} shift=({},{}) 无有效 zernike", tag, sx, sy)
@@ -1784,8 +1777,7 @@ def main_shift_calib(params: ShiftCalibParams) -> int:
 
         # 基线: 纯平下的静态倾斜 (判据基准)
         slm.set_shift(0, 0)
-        slm.display_data(flat, wait_time_s=0.5)
-        time.sleep(0.3)
+        slm.display_data(flat)
         base_tilt, base_def = measure_tilt_defocus(wfs, n_avg=params.n_avg_verify)
         if base_tilt is None:
             raise RuntimeError("基线测量失败: 无有效 zernike")
@@ -2054,7 +2046,6 @@ class SLMCCDCalibrator:
         if self._defocus_phase is not None:
             phase = phase + self._defocus_phase
         self.slm.display_phase(phase)
-        time.sleep(self.settle_s)
 
     @staticmethod
     def _blaze(period_px: float, axis: str, panel_res) -> np.ndarray:
@@ -2724,7 +2715,6 @@ class SLMLUTCalibrator:
 
         def psi(g):
             self.slm.display_data(self._split_gray_pattern(g, g_ref))
-            time.sleep(self.settle_s)
             ph, k, period = self._fringe_phase(self.ccd.get_numpy_image(CAMERA_SAMPLES))
             return ph
 
@@ -2802,7 +2792,6 @@ class SLMLUTCalibrator:
         )[0, 0].numpy()
         gray = self.phase2gray(full)
         self.slm.display_data(gray.astype(np.uint16))
-        time.sleep(self.settle_s)
 
     # ------------------------------------------------------------ LUT验证
     def verify(self, n_test: int = 9) -> dict:
@@ -2823,7 +2812,6 @@ class SLMLUTCalibrator:
             self.slm.display_data(
                 self._split_gray_pattern(gray_test, self.result["g_ref"])
             )
-            time.sleep(self.settle_s)
             ph, _, _ = self._fringe_phase(self.ccd.get_numpy_image(CAMERA_SAMPLES))
             res.append((t, ph))
         res = np.asarray(res)

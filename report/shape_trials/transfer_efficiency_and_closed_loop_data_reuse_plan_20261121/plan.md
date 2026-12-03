@@ -7,7 +7,7 @@
 > **数据/关联脚本**: [`src/ao_shaping/tools/slm/transfer/fit.py`](../../../src/ao_shaping/tools/slm/transfer/fit.py)
 > **数据/关联脚本**: [`src/ao_shaping/tools/slm/transfer/parallel_fit.py`](../../../src/ao_shaping/tools/slm/transfer/parallel_fit.py)
 > **运行环境**: 离线
-> **说明**: Transfer 效率与闭环数据复用并行优化预注册计划：梳理 #234/#236 双门 fail、#247 轴映射未冻结、#238 缺暗场、SLM USB 物理掉线，置顶物理测试门控；提出 train/selection_validation/final_test 三层分组、冻结快照并行分支与同起点同预算配对物理比较。人工撰写，未实验。
+> **说明**: Transfer 效率与闭环数据复用并行优化预注册计划，提出三层分组与配对物理比较，未实验
 <!-- provenance:end -->
 
 > 状态：**离线预注册计划；本轮未占用设备，未执行任何硬件采集**。

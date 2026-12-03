@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Self
@@ -123,6 +124,12 @@ class DahengCamera(BaseCamera):
         #: **永不返回** (阻塞等一帧不会来的数据), 故 ``__take_one_shot`` 以本标记为准
         #: 直接抛 ``CameraError``, 不裸等 SDK。失败路径保持为假 = 不取帧 (失败即安全)。
         self._acquisition_on = False
+        #: 驱动侧触发状态 (软件标记, 每次 set_trigger_mode 后由设备回读确认)。
+        #: 只影响取帧等待策略: 触发模式下 __take_one_shot 用有限超时, 避免无触发
+        #: 时 SDK 的 get_image() 无限阻塞。close() 后归零。
+        self._trigger_enabled = False
+        #: 触发模式下等待一帧的超时 (秒); 可在实例上直接改, 0/负数按 0 处理。
+        self.trigger_frame_timeout_s = float(self.TRIGGER_FRAME_TIMEOUT_S)
 
     @property
     def device_manager(self):
@@ -180,6 +187,8 @@ class DahengCamera(BaseCamera):
         cam, self.cam = self.cam, None
         self._sn = None
         self._acquisition_on = False
+        #: 设备重新打开后不继承上一次的触发状态: 必须显式 set_trigger_mode(True)。
+        self._trigger_enabled = False
         if cam is None:
             return
         try:
@@ -431,6 +440,10 @@ class DahengCamera(BaseCamera):
     """改曝光后主动丢掉的帧数 (大恒 SDK 改曝光后 1~2 帧仍在上次曝光, 留 1 帧余量;
     设 0 退回「不消费」的旧行为)。"""
 
+    #: 触发模式下 ``__take_one_shot`` 等待一帧的上限 (秒), 可在实例上改小做测试。
+    #: 无外部触发/软件触发时 SDK 会一直阻塞, 这里必须有界并抛 CameraError。
+    TRIGGER_FRAME_TIMEOUT_S: float = 5.0
+
     def reset_exposure_time(self, time_ms: float) -> float:
         """重设曝光时间, 并让**改曝光后的第一帧就是新曝光**。
 
@@ -547,6 +560,109 @@ class DahengCamera(BaseCamera):
             for _ in range(self.EXPOSURE_CHANGE_DISCARD_FRAMES):
                 self.get_numpy_image(1, skip_first=False)
         return effective
+
+    # =========================================================================
+    # 触发 (TriggerMode / TriggerSource / TriggerActivation / TriggerSoftware)
+    # =========================================================================
+    # 手册 V1.0.28: Line0 是光耦隔离输入 (逻辑 1 需 5-24 V); TriggerSource 可用
+    # Line0 / Line2 / Line3 / Software; TriggerSelector 只有 FrameStart /
+    # FrameBurstStart (没有 EXPOSURE_START); 切触发模式**不需要 AcquisitionStop**。
+    # 因此下面只写 GenICam 特征, 不碰停流/复流, 也不动 reset_window 的既有逻辑。
+
+    @staticmethod
+    def _read_enum_value(raw: Any) -> int:
+        """把 gxipy ``EnumFeature.get()`` 的 ``(value, symbolic)`` 归一成整数值。"""
+        if isinstance(raw, tuple):
+            if not raw:
+                raise CameraError("Daheng 枚举特征回读为空 tuple")
+            raw = raw[0]
+        if raw is None:
+            raise CameraError("Daheng 枚举特征回读为 None (特征不可读/设备未打开?)")
+        try:
+            return int(raw)
+        except (TypeError, ValueError) as exc:
+            raise CameraError(f"Daheng 枚举特征回读无法解析: {raw!r}") from exc
+
+    def _set_enum_readback(self, feature: Any, name: str, value: int) -> int:
+        """写枚举特征并回读校验, 返回设备生效值。
+
+        gxipy 的 ``EnumFeature.set`` 对不支持的值**不抛异常**, 只 print 噪声后
+        保留旧值 —— 与 ``IntFeature.set`` 越界的坑同源, 必须回读。
+        """
+        try:
+            feature.set(int(value))
+        except Exception as exc:  # SDK 异常类型不稳定 (gxiapi 无统一基类)
+            raise CameraError(
+                f"Daheng {name} 写入失败 ({type(exc).__name__}: {exc})"
+            ) from exc
+        effective = self._read_enum_value(feature.get())
+        if effective != int(value):
+            raise CameraError(
+                f"Daheng {name} 回读不符: 请求 {int(value)}, 设备仍为 {effective}; "
+                "请查设备 get_range() 的支持值"
+            )
+        return effective
+
+    def set_trigger_mode(self, enabled: bool) -> None:
+        """开启/关闭触发采集 (Selector 固定为 FrameStart)。
+
+        开启后每一帧都须由外部触发或 :meth:`trigger_software` 发起;
+        ``__take_one_shot`` 会按 :attr:`trigger_frame_timeout_s` 限时等待。
+        切换本身**不停流** (手册确认无需 AcquisitionStop), 也不重设曝光。
+
+        参数:
+            enabled: True = 触发模式, False = 连续采集 (默认)。
+        """
+        self._ensure_open()
+        self._set_enum_readback(
+            self.cam.TriggerSelector,
+            "TriggerSelector",
+            constants.GxTriggerSelectorEntry.FRAME_START.value,
+        )
+        value = (
+            constants.GxTriggerModeEntry.ON.value
+            if bool(enabled)
+            else constants.GxTriggerModeEntry.OFF.value
+        )
+        self._set_enum_readback(self.cam.TriggerMode, "TriggerMode", value)
+        self._trigger_enabled = bool(enabled)
+        logger.info("Daheng TriggerMode set to {}, selector=FrameStart", "On" if enabled else "Off")
+
+    def set_trigger_source(self, source: str) -> None:
+        """选择触发源 (``"software"`` / ``"line0"`` / ``"line2"`` / ``"line3"``)。
+
+        硬件 Line0 为光耦隔离输入, 逻辑 1 需 5–24 V (手册 V1.0.28)。
+        """
+        self._ensure_open()
+        entry = constants.resolve_trigger_source(source)
+        self._set_enum_readback(self.cam.TriggerSource, "TriggerSource", entry.value)
+        logger.info("Daheng TriggerSource set to {}", entry.name)
+
+    def set_trigger_activation(self, rising: bool) -> None:
+        """选择硬件触发的有效边沿 (True=上升沿, False=下降沿)。"""
+        self._ensure_open()
+        value = (
+            constants.GxTriggerActivationEntry.RISING_EDGE.value
+            if bool(rising)
+            else constants.GxTriggerActivationEntry.FALLING_EDGE.value
+        )
+        self._set_enum_readback(self.cam.TriggerActivation, "TriggerActivation", value)
+        logger.info("Daheng TriggerActivation set to {}", "RisingEdge" if rising else "FallingEdge")
+
+    def trigger_software(self) -> None:
+        """发一次软件触发 (需先开启触发模式并把触发源设为 ``software``)。"""
+        self._ensure_open()
+        if not self._trigger_enabled:
+            raise CameraError(
+                "Daheng 软件触发前须先调用 set_trigger_mode(True) 并设 "
+                "set_trigger_source('software')"
+            )
+        try:
+            self.cam.TriggerSoftware.send_command()
+        except Exception as exc:  # SDK 异常类型不稳定
+            raise CameraError(
+                f"Daheng TriggerSoftware 发送失败 ({type(exc).__name__}: {exc})"
+            ) from exc
 
     @staticmethod
     def _clamp_int(value: int, int_range: dict | None) -> int:
@@ -715,7 +831,12 @@ class DahengCamera(BaseCamera):
             np.ndarray: 拍摄到的图像数据, 数据类型 uint8。
 
         抛出:
-            CameraError: 设备未打开, 或 SDK 取流未开启。
+            CameraError: 设备未打开, SDK 取流未开启, 或**触发模式下**在
+                ``trigger_frame_timeout_s`` 内没有等到一帧。
+
+        触发模式 (``_trigger_enabled``): SDK 的 ``get_image()`` 在无触发时会无限
+        阻塞, 故这里改为有界等待 + 明确异常; 连续模式的调用方式保持不变
+        (``get_image()`` 默认 1000 ms 单次超时, 循环跳过坏帧)。
         """
         self._ensure_open()
         if not self._acquisition_on:
@@ -723,6 +844,22 @@ class DahengCamera(BaseCamera):
                 "Daheng 取流未开启 (_acquisition_on=False): get_image() 在停流状态下"
                 "永不返回, 拒绝取帧以免死等; 请先 initialize()/open()"
             )
+        if self._trigger_enabled:
+            deadline = time.monotonic() + max(0.0, float(self.trigger_frame_timeout_s))
+            while True:
+                remaining_ms = int((deadline - time.monotonic()) * 1000)
+                if remaining_ms <= 0:
+                    raise CameraError(
+                        f"Daheng 触发模式下等待一帧超时 "
+                        f"({self.trigger_frame_timeout_s:g} s): "
+                        "请确认已调用 trigger_software() 或外部触发信号已接入 "
+                        "(Line0 逻辑 1 需 5-24 V)"
+                    )
+                raw_image = self.cam.data_stream[0].get_image(
+                    timeout=min(remaining_ms, 1000)
+                )
+                if raw_image and raw_image.get_status() == gx.GxFrameStatusList.SUCCESS:
+                    return raw_image.get_numpy_array()
         while True:
             raw_image = self.cam.data_stream[0].get_image()
             if raw_image and raw_image.get_status() == gx.GxFrameStatusList.SUCCESS:

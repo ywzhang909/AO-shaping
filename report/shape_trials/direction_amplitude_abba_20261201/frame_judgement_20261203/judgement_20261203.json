@@ -1,0 +1,2336 @@
+{
+  "criterion_doc": "docs/dev/frame_stability_criterion_frozen_20261203.md",
+  "sigma_floor": 0.03917315422841699,
+  "T_effect_k3": 0.11751946268525096,
+  "flat_cv": {
+    "flat_stability_20261203_batch1": 0.04269778608457883,
+    "flat_stability_20261203_batch2": 0.024808955821510843,
+    "flat_stability_20261203_batch3": 0.038065211183670934,
+    "flat_stability_20261203": 0.04744047344702387
+  },
+  "old_gate": 0.03,
+  "bootstrap": {
+    "B": 2000,
+    "seed": 20261203
+  },
+  "flat_rows": [
+    {
+      "dataset": "flat_stability_20261203_batch1",
+      "repeats": 6,
+      "peak_cv": 0.04269778608457883,
+      "old_pass": false,
+      "new_pass": true
+    },
+    {
+      "dataset": "flat_stability_20261203_batch2",
+      "repeats": 6,
+      "peak_cv": 0.024808955821510843,
+      "old_pass": true,
+      "new_pass": true
+    },
+    {
+      "dataset": "flat_stability_20261203_batch3",
+      "repeats": 6,
+      "peak_cv": 0.038065211183670934,
+      "old_pass": false,
+      "new_pass": true
+    },
+    {
+      "dataset": "flat_stability_20261203",
+      "repeats": 6,
+      "peak_cv": 0.04744047344702387,
+      "old_pass": false,
+      "new_pass": true
+    }
+  ],
+  "runs": [
+    {
+      "run": "run3",
+      "blocks_total": 18,
+      "old_pass_blocks": 2,
+      "new_pass_blocks": 3,
+      "old_pass_fraction": 0.1111111111111111,
+      "new_pass_fraction": 0.16666666666666666,
+      "beta_ci_width_median_n5": 0.05397906677887074,
+      "beta_ci_width_median_n3": 0.06325307300584643,
+      "cos_ci_width_median_n5": 0.060456706889705836,
+      "cos_ci_width_median_n3": 0.06242885570268103,
+      "blocks": [
+        {
+          "name": "E1",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.01518742982536644,
+          "beta_point": 0.9005431218131315,
+          "beta_ci95": [
+            0.8785593116715688,
+            0.9224921296702785
+          ],
+          "beta_ci95_n3": [
+            0.873655214183958,
+            0.9298285889151854
+          ],
+          "cos_point": 0.9579090321879185,
+          "cos_point_recomputed": 0.9579090321879179,
+          "cos_ci95": [
+            0.9419696503703849,
+            0.9654694199567583
+          ],
+          "cos_ci95_n3": [
+            0.932363121906757,
+            0.9617725184243602
+          ],
+          "old_pass": true,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.02080681702096099,
+          "beta_point": 0.9592386371591809,
+          "beta_ci95": [
+            0.9172553972971604,
+            1.010735022556986
+          ],
+          "beta_ci95_n3": [
+            0.9007487356778815,
+            1.0387882115711222
+          ],
+          "cos_point": 0.9739318621273517,
+          "cos_point_recomputed": 0.9739318621273513,
+          "cos_ci95": [
+            0.958727278563229,
+            0.9815000578957277
+          ],
+          "cos_ci95_n3": [
+            0.957688369177622,
+            0.9827223309277947
+          ],
+          "old_pass": true,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.018276305325446527,
+          "beta_point": 0.41147484340118234,
+          "beta_ci95": [
+            0.38919369436368556,
+            0.4359186027777312
+          ],
+          "beta_ci95_n3": [
+            0.3844892014744598,
+            0.44237528979813445
+          ],
+          "cos_point": 0.965763634846711,
+          "cos_point_recomputed": 0.965763634846711,
+          "cos_ci95": [
+            0.9495496876369617,
+            0.9726764417395768
+          ],
+          "cos_ci95_n3": [
+            0.9502106988678453,
+            0.9741835974377544
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.011544467678305009,
+          "beta_point": 0.42574304532017926,
+          "beta_ci95": [
+            0.4188804182756276,
+            0.43340476803344863
+          ],
+          "beta_ci95_n3": [
+            0.4183660322695178,
+            0.4344300014232492
+          ],
+          "cos_point": 0.9721509946443438,
+          "cos_point_recomputed": 0.9721509946443436,
+          "cos_ci95": [
+            0.9636871522651139,
+            0.9745356777188321
+          ],
+          "cos_ci95_n3": [
+            0.9615687541592337,
+            0.9740752822779352
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.023778187805778554,
+          "beta_point": 0.24174650485879312,
+          "beta_ci95": [
+            0.22648424614713658,
+            0.25424910701641806
+          ],
+          "beta_ci95_n3": [
+            0.22217948775966093,
+            0.25610808563894344
+          ],
+          "cos_point": 0.9573646039189329,
+          "cos_point_recomputed": 0.9573646039189339,
+          "cos_ci95": [
+            0.9058490591938227,
+            0.9722365045143607
+          ],
+          "cos_ci95_n3": [
+            0.8370002491048576,
+            0.9686838995685841
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.01596909413840319,
+          "beta_point": 0.2368129558827659,
+          "beta_ci95": [
+            0.23070087946630707,
+            0.24329245346097758
+          ],
+          "beta_ci95_n3": [
+            0.22923570715037575,
+            0.24518761034137437
+          ],
+          "cos_point": 0.9736096425931644,
+          "cos_point_recomputed": 0.973609642593164,
+          "cos_ci95": [
+            0.9594627854017944,
+            0.9761746759636213
+          ],
+          "cos_ci95_n3": [
+            0.9508624615292834,
+            0.9726968794068518
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.013212368594400482,
+          "beta_point": 1.2153193248920313,
+          "beta_ci95": [
+            1.1455236470250845,
+            1.2860226115400155
+          ],
+          "beta_ci95_n3": [
+            1.1230644686199796,
+            1.3109788088421055
+          ],
+          "cos_point": 0.7631315432032126,
+          "cos_point_recomputed": 0.7631315432032126,
+          "cos_ci95": [
+            0.7330980142646952,
+            0.7881508914465682
+          ],
+          "cos_ci95_n3": [
+            0.7127293205264863,
+            0.7909854195746485
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.022413026581726413,
+          "beta_point": 1.3516504333268144,
+          "beta_ci95": [
+            1.2440185068739833,
+            1.4467479546483568
+          ],
+          "beta_ci95_n3": [
+            1.2834756300082748,
+            1.4226354788031117
+          ],
+          "cos_point": 0.772883673158328,
+          "cos_point_recomputed": 0.7728836731583274,
+          "cos_ci95": [
+            0.7077799408552783,
+            0.8103253105401073
+          ],
+          "cos_ci95_n3": [
+            0.7729421235403969,
+            0.8291747346555015
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.01980974296670286,
+          "beta_point": 0.5636214550260269,
+          "beta_ci95": [
+            0.508640794205564,
+            0.6272430694815683
+          ],
+          "beta_ci95_n3": [
+            0.48483078592409745,
+            0.6546623697784549
+          ],
+          "cos_point": 0.8040177603961735,
+          "cos_point_recomputed": 0.8040177603961735,
+          "cos_ci95": [
+            0.7535052667581986,
+            0.8399845158355782
+          ],
+          "cos_ci95_n3": [
+            0.763958209808136,
+            0.863260768319582
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.013206195638943615,
+          "beta_point": 0.5016065711596265,
+          "beta_ci95": [
+            0.46842775937825604,
+            0.5349849120538364
+          ],
+          "beta_ci95_n3": [
+            0.4701220388321109,
+            0.5390186672341969
+          ],
+          "cos_point": 0.7510790850606021,
+          "cos_point_recomputed": 0.7510790850606022,
+          "cos_ci95": [
+            0.7121981917715119,
+            0.7800216145761155
+          ],
+          "cos_ci95_n3": [
+            0.7090960716754217,
+            0.7681719518060746
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.017429809900841906,
+          "beta_point": 0.3310040595923461,
+          "beta_ci95": [
+            0.30322528933191045,
+            0.35894318338303266
+          ],
+          "beta_ci95_n3": [
+            0.29129497940012467,
+            0.37246378549410003
+          ],
+          "cos_point": 0.8304478278186106,
+          "cos_point_recomputed": 0.8304478278186105,
+          "cos_ci95": [
+            0.781709069038242,
+            0.8653358484865474
+          ],
+          "cos_ci95_n3": [
+            0.7701532555700266,
+            0.8660315474436269
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.014327045736616677,
+          "beta_point": 0.3113521563710651,
+          "beta_ci95": [
+            0.2783001538290093,
+            0.34434558455310876
+          ],
+          "beta_ci95_n3": [
+            0.26914309800901004,
+            0.3627444246441759
+          ],
+          "cos_point": 0.7739560136513304,
+          "cos_point_recomputed": 0.7739560136513305,
+          "cos_ci95": [
+            0.717415378909457,
+            0.8149778370621372
+          ],
+          "cos_ci95_n3": [
+            0.693619688951144,
+            0.8367281104052563
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.010496929254769138,
+          "beta_point": 0.7553270627405373,
+          "beta_ci95": [
+            0.72444037124582,
+            0.7885898969231013
+          ],
+          "beta_ci95_n3": [
+            0.7226110386675934,
+            0.7888989892370785
+          ],
+          "cos_point": 0.46229640805145744,
+          "cos_point_recomputed": 0.46229640805145766,
+          "cos_ci95": [
+            0.41396651835220366,
+            0.5046956621888423
+          ],
+          "cos_ci95_n3": [
+            0.39305530140251094,
+            0.46024654188771885
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.015045101667868144,
+          "beta_point": 0.7078239334343259,
+          "beta_ci95": [
+            0.6826250171370178,
+            0.7348652566436371
+          ],
+          "beta_ci95_n3": [
+            0.6871449389763992,
+            0.7299615515465396
+          ],
+          "cos_point": 0.4183076299875024,
+          "cos_point_recomputed": 0.41830762998750204,
+          "cos_ci95": [
+            0.4004552088160914,
+            0.43135642109126326
+          ],
+          "cos_ci95_n3": [
+            0.402379195916693,
+            0.4329884759603213
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.01600849233827292,
+          "beta_point": 0.4024579646897563,
+          "beta_ci95": [
+            0.3865446433020651,
+            0.42046016403290326
+          ],
+          "beta_ci95_n3": [
+            0.3793796272371988,
+            0.4229124156137175
+          ],
+          "cos_point": 0.5949758070778797,
+          "cos_point_recomputed": 0.5949758070778791,
+          "cos_ci95": [
+            0.5575688786873909,
+            0.6183128578339876
+          ],
+          "cos_ci95_n3": [
+            0.5608515513700001,
+            0.623211867848116
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.012234671523120046,
+          "beta_point": 0.3929994524076055,
+          "beta_ci95": [
+            0.3742671333041418,
+            0.41449136557942895
+          ],
+          "beta_ci95_n3": [
+            0.3658324281654029,
+            0.42605062360761065
+          ],
+          "cos_point": 0.4901507606049761,
+          "cos_point_recomputed": 0.4901507606049755,
+          "cos_ci95": [
+            0.4674619338234786,
+            0.5110264257518039
+          ],
+          "cos_ci95_n3": [
+            0.46390842835244617,
+            0.5264058232796923
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.018643133427894858,
+          "beta_point": 0.277518586056606,
+          "beta_ci95": [
+            0.26146597159269724,
+            0.29552513578540685
+          ],
+          "beta_ci95_n3": [
+            0.26491155069717326,
+            0.28878918771990214
+          ],
+          "cos_point": 0.5768242214436705,
+          "cos_point_recomputed": 0.5768242214436706,
+          "cos_ci95": [
+            0.5399950444140851,
+            0.6001644790469001
+          ],
+          "cos_ci95_n3": [
+            0.515537827690764,
+            0.5841985725838635
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.015847492665256785,
+          "beta_point": 0.30757905591613677,
+          "beta_ci95": [
+            0.2798837272058849,
+            0.3364521175197014
+          ],
+          "beta_ci95_n3": [
+            0.27330594431049543,
+            0.3515034585364645
+          ],
+          "cos_point": 0.6469964865372002,
+          "cos_point_recomputed": 0.6469964865371999,
+          "cos_ci95": [
+            0.5988432343526724,
+            0.6815989835748337
+          ],
+          "cos_ci95_n3": [
+            0.5602173238682773,
+            0.6702439061408029
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        }
+      ]
+    },
+    {
+      "run": "run4",
+      "blocks_total": 18,
+      "old_pass_blocks": 2,
+      "new_pass_blocks": 2,
+      "old_pass_fraction": 0.1111111111111111,
+      "new_pass_fraction": 0.1111111111111111,
+      "beta_ci_width_median_n5": 0.08652211590273257,
+      "beta_ci_width_median_n3": 0.08181372050381794,
+      "cos_ci_width_median_n5": 0.09339078005187781,
+      "cos_ci_width_median_n3": 0.05603674071220066,
+      "blocks": [
+        {
+          "name": "E1",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.02438260424998053,
+          "beta_point": 1.1334354955055235,
+          "beta_ci95": [
+            1.066226266553522,
+            1.1983379925181776
+          ],
+          "beta_ci95_n3": [
+            1.0383962945066432,
+            1.2201773168581194
+          ],
+          "cos_point": 0.9833294833243115,
+          "cos_point_recomputed": 0.9833294833243108,
+          "cos_ci95": [
+            0.9693379216437175,
+            0.9873566260857751
+          ],
+          "cos_ci95_n3": [
+            0.9607506362500525,
+            0.9865524669015573
+          ],
+          "old_pass": true,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.015880085345255028,
+          "beta_point": 1.1585367110889513,
+          "beta_ci95": [
+            1.1332483123866002,
+            1.1854685675265866
+          ],
+          "beta_ci95_n3": [
+            1.1318003650839272,
+            1.182646733259251
+          ],
+          "cos_point": 0.9664332971655376,
+          "cos_point_recomputed": 0.9664332971655383,
+          "cos_ci95": [
+            0.9570048676338775,
+            0.9717540812540877
+          ],
+          "cos_ci95_n3": [
+            0.9487982006451716,
+            0.9703505266153952
+          ],
+          "old_pass": true,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.01958102879779946,
+          "beta_point": 0.5092413292764869,
+          "beta_ci95": [
+            0.4931320809924846,
+            0.5254929600618385
+          ],
+          "beta_ci95_n3": [
+            0.49452482580296797,
+            0.5250030321270448
+          ],
+          "cos_point": 0.9694531311569027,
+          "cos_point_recomputed": 0.9694531311569036,
+          "cos_ci95": [
+            0.9518169476005502,
+            0.9763561218490034
+          ],
+          "cos_ci95_n3": [
+            0.9599904282199343,
+            0.9770304856059382
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.013937337612552215,
+          "beta_point": 0.5442983532253348,
+          "beta_ci95": [
+            0.5173284162606236,
+            0.571758341350335
+          ],
+          "beta_ci95_n3": [
+            0.5162460811968487,
+            0.5747080554064949
+          ],
+          "cos_point": 0.9704174886284571,
+          "cos_point_recomputed": 0.9704174886284567,
+          "cos_ci95": [
+            0.9594842422111077,
+            0.9746002923153706
+          ],
+          "cos_ci95_n3": [
+            0.9494227913833722,
+            0.9719845279062269
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.019959763251067852,
+          "beta_point": 0.28388814163802384,
+          "beta_ci95": [
+            0.2707982610019616,
+            0.3003698316748556
+          ],
+          "beta_ci95_n3": [
+            0.27079211686601484,
+            0.2998427042954476
+          ],
+          "cos_point": 0.9756546677155407,
+          "cos_point_recomputed": 0.9756546677155394,
+          "cos_ci95": [
+            0.9624266547864117,
+            0.9764285531873782
+          ],
+          "cos_ci95_n3": [
+            0.9574391178173879,
+            0.9746706110051306
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.013174025200650571,
+          "beta_point": 0.29068487996403175,
+          "beta_ci95": [
+            0.26805960991179284,
+            0.3178825025684682
+          ],
+          "beta_ci95_n3": [
+            0.26089432923722233,
+            0.3198842293252955
+          ],
+          "cos_point": 0.9848733631180464,
+          "cos_point_recomputed": 0.9848733631180469,
+          "cos_ci95": [
+            0.9770671445122611,
+            0.9849880861875484
+          ],
+          "cos_ci95_n3": [
+            0.9694575445417374,
+            0.9826054566173883
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.02306252152167138,
+          "beta_point": 1.2519081423824598,
+          "beta_ci95": [
+            1.1650944426054908,
+            1.3280052045408188
+          ],
+          "beta_ci95_n3": [
+            1.2100435590055532,
+            1.2956444942168117
+          ],
+          "cos_point": 0.713461681074369,
+          "cos_point_recomputed": 0.7134616810743696,
+          "cos_ci95": [
+            0.6560310654289078,
+            0.7487227536639052
+          ],
+          "cos_ci95_n3": [
+            0.679307994941111,
+            0.7364602787067552
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.04311644384426197,
+          "beta_point": 1.5631975779717024,
+          "beta_ci95": [
+            1.4082737287552485,
+            1.7444849486746516
+          ],
+          "beta_ci95_n3": [
+            1.3990108849352119,
+            1.7331536809265093
+          ],
+          "cos_point": 0.7384138715878428,
+          "cos_point_recomputed": 0.7384138715878449,
+          "cos_ci95": [
+            0.6532970461852552,
+            0.7988739736990186
+          ],
+          "cos_ci95_n3": [
+            0.6646432372098592,
+            0.7945941001937157
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.0265655449369086,
+          "beta_point": 0.6071470365004883,
+          "beta_ci95": [
+            0.5424791967993405,
+            0.6677319680044724
+          ],
+          "beta_ci95_n3": [
+            0.5589289540882819,
+            0.6497704855452974
+          ],
+          "cos_point": 0.7054753516436554,
+          "cos_point_recomputed": 0.7054753516436558,
+          "cos_ci95": [
+            0.6140855686127408,
+            0.7587767725530762
+          ],
+          "cos_ci95_n3": [
+            0.7187671909831718,
+            0.7736883886419289
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.0235442589275126,
+          "beta_point": 0.6009213538307029,
+          "beta_ci95": [
+            0.5505408595687312,
+            0.6517636721202971
+          ],
+          "beta_ci95_n3": [
+            0.569868959649183,
+            0.6340512409045371
+          ],
+          "cos_point": 0.7626203478749848,
+          "cos_point_recomputed": 0.7626203478749839,
+          "cos_ci95": [
+            0.704480739108686,
+            0.8068502709500421
+          ],
+          "cos_ci95_n3": [
+            0.7523194405884988,
+            0.8059769323951944
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.019423358348761008,
+          "beta_point": 0.4105503492140966,
+          "beta_ci95": [
+            0.3651305720529705,
+            0.4536140348983545
+          ],
+          "beta_ci95_n3": [
+            0.3566780742048436,
+            0.47064871747799586
+          ],
+          "cos_point": 0.8197358870904029,
+          "cos_point_recomputed": 0.8197358870904036,
+          "cos_ci95": [
+            0.7568864593896326,
+            0.856061721346388
+          ],
+          "cos_ci95_n3": [
+            0.6813026297777325,
+            0.833670837672777
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.02675991203263647,
+          "beta_point": 0.3581585731984779,
+          "beta_ci95": [
+            0.3083830625992354,
+            0.412794480859082
+          ],
+          "beta_ci95_n3": [
+            0.3058176804848563,
+            0.4161116948745318
+          ],
+          "cos_point": 0.7322434916453889,
+          "cos_point_recomputed": 0.7322434916453859,
+          "cos_ci95": [
+            0.6361844012035817,
+            0.8031825428786703
+          ],
+          "cos_ci95_n3": [
+            0.6269543775470457,
+            0.8039149214333181
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.03641848490107924,
+          "beta_point": 0.757582224934707,
+          "beta_ci95": [
+            0.6317084966522614,
+            0.8717580513553942
+          ],
+          "beta_ci95_n3": [
+            0.5751379510672238,
+            0.9115556989292339
+          ],
+          "cos_point": 0.39619349279283833,
+          "cos_point_recomputed": 0.3961934927928405,
+          "cos_ci95": [
+            0.3141630916485666,
+            0.45936520977016987
+          ],
+          "cos_ci95_n3": [
+            0.24591741482009152,
+            0.4349662490446521
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.01967764914745009,
+          "beta_point": 0.7369674603961254,
+          "beta_ci95": [
+            0.6247422541645339,
+            0.8315859511158418
+          ],
+          "beta_ci95_n3": [
+            0.5737843507884931,
+            0.8837335073350977
+          ],
+          "cos_point": 0.34196766130279826,
+          "cos_point_recomputed": 0.3419676613027983,
+          "cos_ci95": [
+            0.28160852768338024,
+            0.389171296536986
+          ],
+          "cos_ci95_n3": [
+            0.23311866532486664,
+            0.378567941344116
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.014709147234354568,
+          "beta_point": 0.4169053801167371,
+          "beta_ci95": [
+            0.37759873776151265,
+            0.4621595067215938
+          ],
+          "beta_ci95_n3": [
+            0.3781285116209392,
+            0.4561550174173165
+          ],
+          "cos_point": 0.5233419473957581,
+          "cos_point_recomputed": 0.5233419473957606,
+          "cos_ci95": [
+            0.4733847160238678,
+            0.5712677694536884
+          ],
+          "cos_ci95_n3": [
+            0.4287780715173223,
+            0.5281892959205188
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.013244450088328454,
+          "beta_point": 0.43628186693204574,
+          "beta_ci95": [
+            0.40450217112984926,
+            0.4735872111923368
+          ],
+          "beta_ci95_n3": [
+            0.38853932289659476,
+            0.48505342161491516
+          ],
+          "cos_point": 0.5028778087074606,
+          "cos_point_recomputed": 0.5028778087074632,
+          "cos_ci95": [
+            0.46394326386847495,
+            0.5400159470234194
+          ],
+          "cos_ci95_n3": [
+            0.4695493950579474,
+            0.5695757046126199
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.026308335250788246,
+          "beta_point": 0.32816328052853666,
+          "beta_ci95": [
+            0.2986816679487775,
+            0.36108440338641395
+          ],
+          "beta_ci95_n3": [
+            0.3133048661793941,
+            0.3449697657506356
+          ],
+          "cos_point": 0.5573747107449353,
+          "cos_point_recomputed": 0.5573747107449348,
+          "cos_ci95": [
+            0.5134085233145845,
+            0.5944234417000422
+          ],
+          "cos_ci95_n3": [
+            0.4930754688553283,
+            0.5293237748523038
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.01719096687653654,
+          "beta_point": 0.28019499819484706,
+          "beta_ci95": [
+            0.24992136991190592,
+            0.3090366516878074
+          ],
+          "beta_ci95_n3": [
+            0.25454270170143434,
+            0.3100617730608589
+          ],
+          "cos_point": 0.5089219755863634,
+          "cos_point_recomputed": 0.5089219755863651,
+          "cos_ci95": [
+            0.45775989640178655,
+            0.5518497682705448
+          ],
+          "cos_ci95_n3": [
+            0.4759710811977362,
+            0.5528692851222483
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": true
+        }
+      ]
+    },
+    {
+      "run": "run6",
+      "blocks_total": 18,
+      "old_pass_blocks": 0,
+      "new_pass_blocks": 5,
+      "old_pass_fraction": 0.0,
+      "new_pass_fraction": 0.2777777777777778,
+      "beta_ci_width_median_n5": 0.4843985631585851,
+      "beta_ci_width_median_n3": 1.801952440113113,
+      "cos_ci_width_median_n5": 0.5398754583607059,
+      "cos_ci_width_median_n3": 1.030779633430355,
+      "blocks": [
+        {
+          "name": "E1",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.07633254647438903,
+          "beta_point": 0.6106839833907448,
+          "beta_ci95": [
+            0.22066883935052312,
+            0.9536531944704606
+          ],
+          "beta_ci95_n3": [
+            -0.5778236978310949,
+            1.664016404999063
+          ],
+          "cos_point": 0.805959758286311,
+          "cos_point_recomputed": 0.8059597582863107,
+          "cos_ci95": [
+            0.3320173489594825,
+            0.9718150910068245
+          ],
+          "cos_ci95_n3": [
+            -0.3435682588722212,
+            0.9607970910494973
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.10464584725562268,
+          "beta_point": 0.4672773461438337,
+          "beta_ci95": [
+            -0.03037254008946999,
+            0.8856589537227781
+          ],
+          "beta_ci95_n3": [
+            -1.3309688757322236,
+            2.1174880792349913
+          ],
+          "cos_point": 0.9432252322133784,
+          "cos_point_recomputed": 0.9432252322133787,
+          "cos_ci95": [
+            -0.08327877754253941,
+            0.9718489105630189
+          ],
+          "cos_ci95_n3": [
+            -0.6870884345063614,
+            0.9507918107011653
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.11191305584329218,
+          "beta_point": 0.6251936566841786,
+          "beta_ci95": [
+            0.10235918739308782,
+            1.0939641237933853
+          ],
+          "beta_ci95_n3": [
+            -3.6238401011562744,
+            4.994327459329806
+          ],
+          "cos_point": 0.8687462688266634,
+          "cos_point_recomputed": 0.8687462688266634,
+          "cos_ci95": [
+            0.18482339579306586,
+            0.9648607992529449
+          ],
+          "cos_ci95_n3": [
+            -0.6421066299587334,
+            0.870860311344839
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.1292826706449294,
+          "beta_point": 0.7742981281426917,
+          "beta_ci95": [
+            0.2513968023756201,
+            1.2636441068909658
+          ],
+          "beta_ci95_n3": [
+            -0.6916470911990907,
+            2.1389037327492058
+          ],
+          "cos_point": 0.9370636341099424,
+          "cos_point_recomputed": 0.9370636341099429,
+          "cos_ci95": [
+            0.4267928539699415,
+            0.9744927590425777
+          ],
+          "cos_ci95_n3": [
+            -0.5402653941229328,
+            0.9358758275893975
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": false,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.07023259117382101,
+          "beta_point": 0.8489533303236644,
+          "beta_ci95": [
+            0.44926832446985476,
+            1.1916725234039143
+          ],
+          "beta_ci95_n3": [
+            -0.04929807584682246,
+            1.6150510427540716
+          ],
+          "cos_point": 0.8859647136652966,
+          "cos_point_recomputed": 0.8859647136652966,
+          "cos_ci95": [
+            0.568766237796883,
+            0.9630778678823357
+          ],
+          "cos_ci95_n3": [
+            -0.03051213247557907,
+            0.833111582388559
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.10386329436057952,
+          "beta_point": 0.5899278293130178,
+          "beta_ci95": [
+            0.1901471577419921,
+            0.9293380092250093
+          ],
+          "beta_ci95_n3": [
+            -0.4315521262715595,
+            1.5080036353537725
+          ],
+          "cos_point": 0.9519705872034057,
+          "cos_point_recomputed": 0.951970587203406,
+          "cos_ci95": [
+            0.4437387846186439,
+            0.9720567408846704
+          ],
+          "cos_ci95_n3": [
+            -0.5506934087729466,
+            0.9356041944398922
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.0893375248359202,
+          "beta_point": 0.38735162104917464,
+          "beta_ci95": [
+            0.14753914586668657,
+            0.5963310082172176
+          ],
+          "beta_ci95_n3": [
+            0.06276730995742066,
+            0.6973724727019835
+          ],
+          "cos_point": 0.7666655741045446,
+          "cos_point_recomputed": 0.7666655741045445,
+          "cos_ci95": [
+            0.41535759976738,
+            0.836350072402791
+          ],
+          "cos_ci95_n3": [
+            0.15917140286693118,
+            0.8339432663554447
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.08053664888764774,
+          "beta_point": 0.20287803794546164,
+          "beta_ci95": [
+            -0.030351835467415645,
+            0.4206101029681068
+          ],
+          "beta_ci95_n3": [
+            -2.8121570467983887,
+            3.251773291721116
+          ],
+          "cos_point": 0.4873632706226362,
+          "cos_point_recomputed": 0.4873632706226362,
+          "cos_ci95": [
+            -0.09267919559735577,
+            0.6761843409280378
+          ],
+          "cos_ci95_n3": [
+            -0.7187873123747088,
+            0.4914282443282026
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.08686117230465801,
+          "beta_point": 0.37305008723917965,
+          "beta_ci95": [
+            0.11166756249545993,
+            0.6038461314464846
+          ],
+          "beta_ci95_n3": [
+            -0.08505504312993192,
+            0.7844186237490905
+          ],
+          "cos_point": 0.6861097449271538,
+          "cos_point_recomputed": 0.6861097449271537,
+          "cos_ci95": [
+            0.24998040765702995,
+            0.7820314193058056
+          ],
+          "cos_ci95_n3": [
+            -0.1250861223948437,
+            0.6513793211993756
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.0860227902473507,
+          "beta_point": 0.30547350094665016,
+          "beta_ci95": [
+            -0.059306780893123315,
+            0.6323688609338186
+          ],
+          "beta_ci95_n3": [
+            -6.937758645510636,
+            6.92287584984602
+          ],
+          "cos_point": 0.5186516264016279,
+          "cos_point_recomputed": 0.5186516264016275,
+          "cos_ci95": [
+            -0.11753551815412319,
+            0.7951138320611556
+          ],
+          "cos_ci95_n3": [
+            -0.6074447122283523,
+            0.7164823320816996
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.09371496440895787,
+          "beta_point": 0.24848369762756953,
+          "beta_ci95": [
+            0.009221048631878248,
+            0.48583960599802384
+          ],
+          "beta_ci95_n3": [
+            -1.5867268782634274,
+            2.1353955872602044
+          ],
+          "cos_point": 0.4560520979014103,
+          "cos_point_recomputed": 0.45605209790141055,
+          "cos_ci95": [
+            0.02120867621501754,
+            0.801195948758032
+          ],
+          "cos_ci95_n3": [
+            -0.49703782331669033,
+            0.7008977286798815
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.1117407227482364,
+          "beta_point": 0.2665952286944913,
+          "beta_ci95": [
+            -0.044124313977743,
+            0.534390401100994
+          ],
+          "beta_ci95_n3": [
+            -6.2416633991798,
+            6.054358120760219
+          ],
+          "cos_point": 0.6804608987847951,
+          "cos_point_recomputed": 0.6804608987847953,
+          "cos_ci95": [
+            -0.11972447002215306,
+            0.7742634133135259
+          ],
+          "cos_ci95_n3": [
+            -0.7116135485099253,
+            0.5720315528776035
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.10093536195529307,
+          "beta_point": 0.3362707856241803,
+          "beta_ci95": [
+            0.13212390085379971,
+            0.5127909730416613
+          ],
+          "beta_ci95_n3": [
+            -0.029609917284724434,
+            0.6363077812509048
+          ],
+          "cos_point": 0.6873824956317256,
+          "cos_point_recomputed": 0.6873824956317258,
+          "cos_ci95": [
+            0.36653002119818673,
+            0.7304248946346382
+          ],
+          "cos_ci95_n3": [
+            -0.04615254945937774,
+            0.7412438803810228
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.08676437978544246,
+          "beta_point": 0.26144086098498404,
+          "beta_ci95": [
+            0.11724184998646615,
+            0.38903200735177046
+          ],
+          "beta_ci95_n3": [
+            -0.05437380225687446,
+            0.5552186322017116
+          ],
+          "cos_point": 0.6311924238308987,
+          "cos_point_recomputed": 0.6311924238308988,
+          "cos_ci95": [
+            0.22798414919809595,
+            0.7167422975276422
+          ],
+          "cos_ci95_n3": [
+            -0.05423627112967921,
+            0.7092931861814968
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.10832906768381675,
+          "beta_point": 0.3163005823677097,
+          "beta_ci95": [
+            0.08676504654766411,
+            0.555309583111481
+          ],
+          "beta_ci95_n3": [
+            0.11875422586916029,
+            0.5195366032231022
+          ],
+          "cos_point": 0.610330941422424,
+          "cos_point_recomputed": 0.6103309414224242,
+          "cos_ci95": [
+            0.15292710701848006,
+            0.6793812707921627
+          ],
+          "cos_ci95_n3": [
+            0.3950577229643721,
+            0.6786564312135028
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.14128927610412106,
+          "beta_point": 0.09003760793165089,
+          "beta_ci95": [
+            -0.1452627493906184,
+            0.3274464144920742
+          ],
+          "beta_ci95_n3": [
+            -0.11173912064475627,
+            0.31789697923199334
+          ],
+          "cos_point": 0.19871456635368034,
+          "cos_point_recomputed": 0.19871456635368026,
+          "cos_ci95": [
+            -0.15702783144998825,
+            0.6868211917219633
+          ],
+          "cos_ci95_n3": [
+            -0.2523001731938256,
+            0.30389081442006555
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": false,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.05637094002292338,
+          "beta_point": 0.2941909719293159,
+          "beta_ci95": [
+            0.13035203809510593,
+            0.4563179816216804
+          ],
+          "beta_ci95_n3": [
+            -0.00675024264037367,
+            0.5965063557223168
+          ],
+          "cos_point": 0.7420417109633405,
+          "cos_point_recomputed": 0.7420417109633403,
+          "cos_ci95": [
+            0.33494602469267404,
+            0.8323883254226371
+          ],
+          "cos_ci95_n3": [
+            -0.009779916189644923,
+            0.7473140120333569
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.12034774738974421,
+          "beta_point": 0.3975461830642817,
+          "beta_ci95": [
+            0.1612138488379134,
+            0.614882264630929
+          ],
+          "beta_ci95_n3": [
+            -0.024548413194663124,
+            0.7796424253098704
+          ],
+          "cos_point": 0.7974700924486435,
+          "cos_point_recomputed": 0.7974700924486438,
+          "cos_ci95": [
+            0.4645900466130284,
+            0.8555477540821692
+          ],
+          "cos_ci95_n3": [
+            -0.03818323782736667,
+            0.804619537718031
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": false,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        }
+      ]
+    },
+    {
+      "run": "run7",
+      "blocks_total": 18,
+      "old_pass_blocks": 0,
+      "new_pass_blocks": 7,
+      "old_pass_fraction": 0.0,
+      "new_pass_fraction": 0.3888888888888889,
+      "beta_ci_width_median_n5": 0.5110872425511304,
+      "beta_ci_width_median_n3": 2.5439275624738635,
+      "cos_ci_width_median_n5": 0.5542629558890257,
+      "cos_ci_width_median_n3": 1.0769735671487144,
+      "blocks": [
+        {
+          "name": "E1",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.08706171649553784,
+          "beta_point": 0.6183770818435473,
+          "beta_ci95": [
+            0.18807762217536542,
+            0.9903939131178483
+          ],
+          "beta_ci95_n3": [
+            -0.5175853447309605,
+            1.5753536510485135
+          ],
+          "cos_point": 0.8946912303197377,
+          "cos_point_recomputed": 0.8946912303197376,
+          "cos_ci95": [
+            0.35902965616991067,
+            0.958509152775808
+          ],
+          "cos_ci95_n3": [
+            -0.3332786823917652,
+            0.9021469954922524
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.0641882904500255,
+          "beta_point": 0.5378852145379396,
+          "beta_ci95": [
+            0.07665437453944704,
+            0.9297579227071734
+          ],
+          "beta_ci95_n3": [
+            -2.315766739200085,
+            3.026482309921485
+          ],
+          "cos_point": 0.8869894154243959,
+          "cos_point_recomputed": 0.8869894154243957,
+          "cos_ci95": [
+            0.187770086302835,
+            0.9563812628041543
+          ],
+          "cos_ci95_n3": [
+            -0.675033236762703,
+            0.8755721315222272
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.06842745132751774,
+          "beta_point": 0.7552114934210123,
+          "beta_ci95": [
+            0.20938636954131767,
+            1.2107683407303946
+          ],
+          "beta_ci95_n3": [
+            -0.8143121537537028,
+            2.18060397541455
+          ],
+          "cos_point": 0.9052804763696933,
+          "cos_point_recomputed": 0.9052804763696936,
+          "cos_ci95": [
+            0.4628094096874691,
+            0.9718558248596234
+          ],
+          "cos_ci95_n3": [
+            -0.6548099784326465,
+            0.9001274354538537
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.06591879569072644,
+          "beta_point": 0.3834500228517881,
+          "beta_ci95": [
+            -0.17426826595676345,
+            0.855315011237449
+          ],
+          "beta_ci95_n3": [
+            -1.8958111863682354,
+            2.9131846450227643
+          ],
+          "cos_point": 0.794245632015261,
+          "cos_point_recomputed": 0.7942456320152625,
+          "cos_ci95": [
+            -0.38892910846306383,
+            0.9533586701725392
+          ],
+          "cos_ci95_n3": [
+            -0.9074691205128893,
+            0.8196602632311935
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.05243093562358286,
+          "beta_point": 0.45035887521444146,
+          "beta_ci95": [
+            0.012441200165845576,
+            0.8356500123681976
+          ],
+          "beta_ci95_n3": [
+            -6.504120154455094,
+            6.653710537556616
+          ],
+          "cos_point": 0.5850441307719354,
+          "cos_point_recomputed": 0.5850441307719352,
+          "cos_ci95": [
+            0.016653777141114573,
+            0.8595035962337114
+          ],
+          "cos_ci95_n3": [
+            -0.5455109032085572,
+            0.6254469374260768
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E1",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.07237879868836825,
+          "beta_point": 0.5312588965423053,
+          "beta_ci95": [
+            0.0014648581043715842,
+            0.9652512332644068
+          ],
+          "beta_ci95_n3": [
+            -6.582227704628659,
+            6.845975174944312
+          ],
+          "cos_point": 0.8937296271086732,
+          "cos_point_recomputed": 0.893729627108673,
+          "cos_ci95": [
+            0.003302197220526556,
+            0.9695309724009037
+          ],
+          "cos_ci95_n3": [
+            -0.766771707880366,
+            0.8625673034429828
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.06065214249659927,
+          "beta_point": 0.33909089921732366,
+          "beta_ci95": [
+            0.12500156657752204,
+            0.5121699653972737
+          ],
+          "beta_ci95_n3": [
+            -0.12958010223448244,
+            0.7843081295420202
+          ],
+          "cos_point": 0.6694117993063675,
+          "cos_point_recomputed": 0.6694117993063669,
+          "cos_ci95": [
+            0.37946779412374904,
+            0.7520099396104687
+          ],
+          "cos_ci95_n3": [
+            -0.2520209291517898,
+            0.7692665859520069
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.050743076815523085,
+          "beta_point": 0.4291789681255104,
+          "beta_ci95": [
+            0.20825938939265906,
+            0.6153946684379696
+          ],
+          "beta_ci95_n3": [
+            -0.05229873797273104,
+            0.8721358921836458
+          ],
+          "cos_point": 0.7609614760191012,
+          "cos_point_recomputed": 0.7609614760191018,
+          "cos_ci95": [
+            0.5439089799292375,
+            0.8026217468067739
+          ],
+          "cos_ci95_n3": [
+            -0.10368624715260909,
+            0.7900105256058136
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.06941995112700171,
+          "beta_point": 0.37863025028034863,
+          "beta_ci95": [
+            0.04737532329222273,
+            0.6879497995372513
+          ],
+          "beta_ci95_n3": [
+            -1.9704730995114341,
+            2.628446422318566
+          ],
+          "cos_point": 0.8114572118357497,
+          "cos_point_recomputed": 0.811457211835749,
+          "cos_ci95": [
+            0.1196957379027649,
+            0.8284319141075829
+          ],
+          "cos_ci95_n3": [
+            -0.5388204298509964,
+            0.77932722860004
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.07631960796143855,
+          "beta_point": 0.5672999461474257,
+          "beta_ci95": [
+            0.2836946836383812,
+            0.800019859434499
+          ],
+          "beta_ci95_n3": [
+            -0.01928443559577315,
+            1.0701631292791007
+          ],
+          "cos_point": 0.8153033041464867,
+          "cos_point_recomputed": 0.8153033041464864,
+          "cos_ci95": [
+            0.5369056741865554,
+            0.8464244467157225
+          ],
+          "cos_ci95_n3": [
+            -0.03398750335785121,
+            0.8229978955065645
+          ],
+          "old_pass": false,
+          "new_pass": true,
+          "new_stab_ok": true,
+          "new_beta_ok": true,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.05674510214612996,
+          "beta_point": 0.25850640837960004,
+          "beta_ci95": [
+            -0.011437205442463062,
+            0.49441210386367973
+          ],
+          "beta_ci95_n3": [
+            -3.8215186161475807,
+            3.894093892765974
+          ],
+          "cos_point": 0.49059356451776476,
+          "cos_point_recomputed": 0.4905935645177645,
+          "cos_ci95": [
+            -0.02402406108341801,
+            0.7226517027688184
+          ],
+          "cos_ci95_n3": [
+            -0.4278900643706472,
+            0.580949891440814
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E2",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.08237040044437562,
+          "beta_point": 0.26969435712452616,
+          "beta_ci95": [
+            -0.019202016665780502,
+            0.5226632322748554
+          ],
+          "beta_ci95_n3": [
+            -3.505997578117194,
+            3.993737008601265
+          ],
+          "cos_point": 0.7287089594613478,
+          "cos_point_recomputed": 0.7287089594613482,
+          "cos_ci95": [
+            -0.051018109523811084,
+            0.7726764376325909
+          ],
+          "cos_ci95_n3": [
+            -0.6121024422325293,
+            0.6447320337099625
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.03,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.08991108115534834,
+          "beta_point": 0.2971710583160174,
+          "beta_ci95": [
+            0.1332330399223362,
+            0.4667589297055996
+          ],
+          "beta_ci95_n3": [
+            0.025521432851227675,
+            0.5885000859270142
+          ],
+          "cos_point": 0.6828645902449083,
+          "cos_point_recomputed": 0.6828645902449081,
+          "cos_ci95": [
+            0.3437935151657772,
+            0.7514704932619604
+          ],
+          "cos_ci95_n3": [
+            0.10173042346731465,
+            0.7464556180824896
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.03,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.07514609887817776,
+          "beta_point": 0.28466902511923814,
+          "beta_ci95": [
+            0.12269871978665786,
+            0.4419715086674872
+          ],
+          "beta_ci95_n3": [
+            0.07170275113457139,
+            0.5243125292629865
+          ],
+          "cos_point": 0.6403202385327924,
+          "cos_point_recomputed": 0.6403202385327924,
+          "cos_ci95": [
+            0.24721838250680278,
+            0.7554323626799074
+          ],
+          "cos_ci95_n3": [
+            0.11053888143659565,
+            0.7398461499150987
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.06,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.04419576858477838,
+          "beta_point": 0.28009557478838604,
+          "beta_ci95": [
+            0.15309176133368976,
+            0.4020592946996369
+          ],
+          "beta_ci95_n3": [
+            0.026814749825560133,
+            0.5262321070875714
+          ],
+          "cos_point": 0.5631377838897691,
+          "cos_point_recomputed": 0.5631377838897688,
+          "cos_ci95": [
+            0.34833463881246873,
+            0.7046055069598585
+          ],
+          "cos_ci95_n3": [
+            0.05723968198890844,
+            0.6576699323717625
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.06,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.07342077239457953,
+          "beta_point": 0.3804948238342059,
+          "beta_ci95": [
+            0.23133770321789643,
+            0.5405912320770201
+          ],
+          "beta_ci95_n3": [
+            0.2418333214657588,
+            0.5056558834482876
+          ],
+          "cos_point": 0.7508006148886506,
+          "cos_point_recomputed": 0.7508006148886508,
+          "cos_ci95": [
+            0.45581538420029405,
+            0.7798606138217323
+          ],
+          "cos_ci95_n3": [
+            0.36154602743006875,
+            0.7344341617867186
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": false,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.09,
+          "block": 1,
+          "stab_peak_std_over_mean": 0.060290049255805875,
+          "beta_point": 0.45029511900533,
+          "beta_ci95": [
+            0.290661816757356,
+            0.6019159359074656
+          ],
+          "beta_ci95_n3": [
+            0.24043118793800944,
+            0.6777950151167135
+          ],
+          "cos_point": 0.8099335360748773,
+          "cos_point_recomputed": 0.8099335360748774,
+          "cos_ci95": [
+            0.6293275887497757,
+            0.8402696851374415
+          ],
+          "cos_ci95_n3": [
+            0.3530424230747249,
+            0.7526243344687777
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        },
+        {
+          "name": "E3",
+          "amp_rad": 0.09,
+          "block": 2,
+          "stab_peak_std_over_mean": 0.061312638201673174,
+          "beta_point": 0.16254925611057258,
+          "beta_ci95": [
+            -0.028102830651313238,
+            0.3444092568091457
+          ],
+          "beta_ci95_n3": [
+            -10.05555737454944,
+            11.589417902084014
+          ],
+          "cos_point": 0.5926010238123541,
+          "cos_point_recomputed": 0.5926010238123544,
+          "cos_ci95": [
+            -0.08338815292166997,
+            0.8274106030991322
+          ],
+          "cos_ci95_n3": [
+            -0.38623160368117204,
+            0.7464280155124602
+          ],
+          "old_pass": false,
+          "new_pass": false,
+          "new_stab_ok": true,
+          "new_beta_ok": false,
+          "new_cos_ok": true,
+          "old_stab_ok": false
+        }
+      ]
+    }
+  ]
+}

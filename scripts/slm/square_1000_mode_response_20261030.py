@@ -557,7 +557,6 @@ def execute(args, seed: np.ndarray, xy: np.ndarray, modes, deltas, protocol, met
                 finally:
                     with contextlib.suppress(Exception):
                         slm.display_data(np.zeros((1200, 1920), dtype=np.uint16))
-                        time.sleep(0.3)
     except Exception as exc:
         write_json(
             args.out / "failure.json",

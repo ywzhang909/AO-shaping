@@ -267,7 +267,6 @@ class DynamicCompensator:
         logger.info("Applying compensation to SLM (driver-rotated memory slot)...")
         # 刻意省略 display_data 的槽位参数: 固定槽位是固件 no-op (同一槽连续 display_memory 不刷新面板, 之后每帧都是旧图), 省略后驱动在 1~127 槽间自行轮换
         self.slm.display_data(compensation_grayscale)
-        time.sleep(0.3)
         logger.info("Compensation applied.")
 
     def verify_correction(self) -> tuple[np.ndarray, dict[str, float]]:

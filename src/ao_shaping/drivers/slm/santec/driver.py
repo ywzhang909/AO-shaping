@@ -870,6 +870,27 @@ class Santec:
         # 留出时间让设备在重启后稳定下来
         time.sleep(0.5)
 
+    def set_trigger_output(self, enabled: bool) -> None:
+        """开关 SLM 控制器的 trigger output (TTL 触发输出)。
+
+        内部调用 SDK 的 ``SLM_Ctrl_WriteTM(slm_number, onoff)``：
+        ``enabled=True`` 写入 1 (打开触发输出)，``False`` 写入 0 (关闭)。
+        该方法只改触发输出状态，不触碰 ``display_data()`` 的显示/写入时序。
+
+        Args:
+            enabled: 是否打开 trigger output。
+
+        Raises:
+            RuntimeError: 设备未打开 (经 :meth:`_ensure_open`)。
+            SantecError: SDK 返回非 ``SLM_OK`` 错误码。
+        """
+        self._ensure_open()
+        onoff = 1 if enabled else 0
+        ret = self._slm.SLM_Ctrl_WriteTM(self.slm_number, onoff)
+        if ret != SLM_OK:
+            raise SantecError("设置触发输出失败", code=ret)
+        logger.debug("SLM #{} trigger output 已{}", self.slm_number, "打开" if enabled else "关闭")
+
     def get_serial_number(self, timeout: float = 0.0) -> str | None:
         """读取SLM设备标识。
 

@@ -19,7 +19,6 @@
 from __future__ import annotations
 
 import random
-import time
 from typing import Any
 
 import numpy as np
@@ -136,8 +135,9 @@ def display_phase(slm: Any, phase_rad: np.ndarray, settle_time_s: float) -> None
     Args:
         slm: 已打开的 SLM 设备。
         phase_rad: 以弧度表示的二维相位数组。
-        settle_time_s: ``display_phase`` 后的等待时间。
+        settle_time_s: legacy, ignored. 驱动 ``display_phase`` 在
+            ``wait_time_s=None`` 时已按像素翻转自动等待 (上限 200ms),
+            此处再次 sleep 是重复等待; 保留参数仅为兼容既有调用方。
     """
     slot = pick_slm_slot(slm)
     slm.display_phase(phase_rad, memory_number=slot)
-    time.sleep(settle_time_s)

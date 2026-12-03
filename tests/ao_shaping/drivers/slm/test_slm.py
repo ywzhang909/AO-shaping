@@ -6,7 +6,7 @@
 import numpy as np
 import pytest
 
-from ao_shaping.drivers.slm.santec import Santec, VideoMode
+from ao_shaping.drivers.slm.santec import FLAGS_RATE120, Santec, VideoMode
 
 pytestmark = pytest.mark.hardware
 
@@ -61,14 +61,14 @@ class TestSLMInitialization:
     def test_120hz_flag(self):
         """测试 120Hz 刷新率标志"""
         slm = Santec(use_120hz=True)
-        assert slm.flags == 1
+        assert slm.flags == FLAGS_RATE120
 
     def test_custom_parameters(self):
         """测试自定义参数"""
         slm = Santec(slm_number=2, wavelength=532, use_120hz=True)
         assert slm.slm_number == 2
         assert slm.wavelength == 532
-        assert slm.flags == 1
+        assert slm.flags == FLAGS_RATE120
 
     def test_str_representation_closed(self, slm):
         """测试字符串表示（未连接状态）"""

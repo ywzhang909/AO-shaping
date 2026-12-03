@@ -41,6 +41,12 @@ from typing import Sequence
 
 import numpy as np
 
+from ao_shaping.tools.slm.transfer.protocol import (
+    FixedAperture,
+    acceptance_gate,
+    aperture_metrics,
+)
+
 __all__ = [
     "CALIBRATED_PERIODS_PX",
     "HALF_SPAN_PX",
@@ -51,6 +57,7 @@ __all__ = [
     "WINDOW_MARGIN_PX",
     "Problem",
     "ZeroOverlap",
+    "accept_fixed_aperture",
     "check_geometry",
     "check_parameters",
     "check_zero_overlap",
@@ -476,6 +483,9 @@ class ZeroOverlap:
         depth_px: 圆盘压进方框的深度（px）。圆心在框内时为 0；圆心在框外时为
             ``半径 - 圆心到框的距离``（夹到 0 以上）。
         note: 一句中文说明，带数字，可直接显示在 GUI 的校验区。
+        measured: 是否实测了零级位置。``False`` 时重叠面积无意义，验收门必须
+            判「不可判定」，不能把未测当成 0 重叠。
+        side_px: 目标框边长（px），用于把面积换算成 ``fraction``。
     """
 
     intersects: bool
@@ -483,6 +493,18 @@ class ZeroOverlap:
     pct: float
     depth_px: float
     note: str
+    measured: bool = True
+    side_px: float | None = None
+
+    def fraction(self) -> float | None:
+        """重叠面积占目标框面积的比例；零级未测或没有边长时返回 ``None``。
+
+        ``None`` 表示「不可判定」，与 ``0.0``（实测为零重叠）严格区分 ——
+        :func:`ao_shaping.tools.slm.transfer.protocol.acceptance_gate` 依赖这一区别。
+        """
+        if not self.measured or self.side_px is None or self.side_px <= 0:
+            return None
+        return float(self.area_px / (float(self.side_px) ** 2))
 
 
 def check_zero_overlap(
@@ -532,6 +554,7 @@ def check_zero_overlap(
             intersects=False, area_px=0.0, pct=0.0, depth_px=0.0,
             note="零级位置未测：无法判断剔除区与目标框是否重叠，运行前请做光路探针"
                  "（scripts/slm/probe_optical_path_validity.py）",
+            measured=False, side_px=side_value,
         )
 
     zx, zy = (float(v) for v in zero_xy)
@@ -564,7 +587,39 @@ def check_zero_overlap(
                 f"这部分能量落在核心内，CV 必须与该剔除面积一起读"
                 f"（圆心在框外 {distance:.2f} px，半径 {radius:g} px）")
 
-    return ZeroOverlap(intersects=intersects, area_px=area, pct=pct, depth_px=depth, note=note)
+    return ZeroOverlap(intersects=intersects, area_px=area, pct=pct, depth_px=depth, note=note,
+                       measured=True, side_px=side_value)
+
+
+def accept_fixed_aperture(
+    frame: np.ndarray,
+    aperture: FixedAperture,
+    zero_overlap: ZeroOverlap | None,
+    *,
+    noise: float | None = None,
+) -> dict:
+    """固定孔径读数 + 冻结阈值 + 本模块的零级重叠守卫。
+
+    为什么放在这里：零级圆盘 ∩ 目标框的解析几何只在本模块
+    （:func:`check_zero_overlap`）实现一次，离线复算由
+    ``calibration/diffraction_efficiency/movable_light.py`` 负责；本函数不复制
+    那套数学，只把算出的 ``fraction`` 交给
+    :func:`ao_shaping.tools.slm.transfer.protocol.acceptance_gate`。于是零级未测
+    （``ZeroOverlap.measured is False`` → ``fraction() is None``）或重叠超阈值时，
+    验收门返回 ``indeterminate``，而不是让一个 CV 数字冒充结论。
+
+    Args:
+        frame: 全幅 CCD 帧（sensor px，与 ``aperture`` 同一坐标系）。
+        aperture: :class:`protocol.FixedAperture`；其冻结阈值直接作为判据。
+        zero_overlap: :func:`check_zero_overlap` 的结果；``None`` 视同未测。
+        noise: 可选的重复帧噪声标度，传入 ``aperture_metrics``。
+
+    Returns:
+        :func:`protocol.acceptance_gate` 的返回值。
+    """
+    metrics = aperture_metrics(frame, aperture, noise=noise)
+    fraction = None if zero_overlap is None else zero_overlap.fraction()
+    return acceptance_gate(metrics, aperture, fraction)
 
 
 def _positive_length(value: float, name: str) -> float:

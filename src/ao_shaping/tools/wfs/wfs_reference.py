@@ -22,7 +22,6 @@
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -206,8 +205,7 @@ def main(params: WfsReferenceParams) -> int:
         click.echo("\n" + "=" * 72)
         click.echo("[STEP 1] SLM 纯平相位 → 保存为 WFS 参考波前 + 平整度校验")
         click.echo("=" * 72)
-        slm.display_data(flat_gray(), wait_time_s=0.5)
-        time.sleep(0.4)
+        slm.display_data(flat_gray())
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
         ok = wfs.create_default_user_ref()
         backup = wfs.save_user_ref(backup_dir=Path("data/calibration"))
@@ -297,7 +295,7 @@ def main(params: WfsReferenceParams) -> int:
                            "k_zernike": k_z, "r2_zernike": r2_z, "ok": lin_ok}
         all_ok &= lin_ok
 
-        slm.display_data(flat_gray(), wait_time_s=0.5)
+        slm.display_data(flat_gray())
 
     except Exception as e:  # policy: top-level flow guard: it spans SLM/WFS open, the exposure read and the deliberate ValueError from the WFS exposure safety ceiling, so the type is not ours; reporting [FAIL] and clearing all_ok is the contract
         logger.exception("流程失败")

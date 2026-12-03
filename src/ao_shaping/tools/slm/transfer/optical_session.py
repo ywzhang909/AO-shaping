@@ -7,13 +7,15 @@
 抛异常；指纹的唯一落盘/读取入口；以及逐维度打分与推荐（权重与硬拒绝条件只在这里
 有一份实现）。字段在任一侧缺席时该维度记 ``0.5`` 并注明 ``字段缺失`` ——「不知道」
 既不能当兼容也不能当不兼容。硬拒绝四种：光路探针 ``low_snr`` / ``no_response``、
-零级位移超过窗口跨度一半、条目已标 ``stale``、注册哈希对不上。
+零级位移超过窗口跨度一半、条目已标 ``stale``、注册哈希对不上；另有传感器布局的
+已知不兼容（相机位深、CCD 裁剪原点、暗场参考、窗口单位，均只在两侧都有记录时才判）。
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -56,10 +58,24 @@ _FINGERPRINT_KEYS = (
     "created_at", "ramp_matrix_sha256", "window_span", "window_step", "zero_xy", "zero_radius",
     "period", "peak_counts", "full_scale", "exposure_ms", "camera_format", "pixel_size_um",
     "control_grid", "fft_size", "optics_validity", "origin_px",
+    "ccd_crop_origin_xy", "bit_depth", "dark_field_sha256", "dark_field_ref",
+    "window_span_unit", "window_step_unit",
 )
 #: 计划类产物（journal 的 ``plan`` / config.json）里要搬进指纹的键。
 _PARAM_KEYS = ("window_span", "window_step", "zero_radius", "period", "control_grid",
                "fft_size", "zero_xy", "pixel_size_um", "camera_format")
+#: 传感器布局键的历史别名：配置 / manifest 行里出现过哪种命名就接受哪种。
+_CROP_KEYS = ("ccd_crop_origin_xy", "crop_origin_xy", "window_origin_xy")
+_DARK_KEYS = ("dark_field_sha256", "dark_sha256")
+_UNIT_KEYS = ("window_span_unit", "window_step_unit")
+#: ``window_span`` / ``window_step`` 的唯一物理单位：采样窗口以 CCD 像素计。
+#: 旧记录没写单位时，数值本身就是 px（validate 的 ``half_span_px`` / ``step_px``），
+#: 因此这里补记 ``px`` 而不是留 ``None``；显式写了别的单位的记录以记录为准。
+_WINDOW_UNIT = "px"
+#: 相机格式名里的位深标记（``Mono8`` / ``Mono12``），比 dtype 容器更准：
+#: 12 位数据装在 uint16 容器里，dtype 只能给出容器宽度。
+_FORMAT_BIT_DEPTH = re.compile(r"mono\s*(\d{1,2})", re.IGNORECASE)
+_DTYPE_BIT_DEPTH = {"uint8": 8, "int8": 8, "uint16": 16, "uint32": 32}
 #: 各来源产物所在的模式（相对会话目录；先读到的优先，见 :func:`_put`）。
 _CONFIG_PATTERNS = ("config.json", "shape/*/*/config.json", "*/*/config.json")
 _MANIFEST_PATTERNS = ("shape/*/*/manifest.json", "capture/manifest.json",
@@ -68,6 +84,9 @@ _CAMERA_PATTERNS = ("formats.json", "camera_probe/formats.json",
                     "*/formats.json", "*/*/formats.json")
 _PROBE_PATTERNS = ("optical_path_probe.json", "*/optical_path_probe.json",
                    "*/*/optical_path_probe.json")
+#: 显式暗场引用 sidecar：``{"sha256": ...}`` 或 ``{"file": <暗场均值 npy/npz>}``。
+#: 只有文件时按文件字节取哈希，引用里同时记下出处，避免「不知道哪来的暗场」。
+_DARK_PATTERNS = ("dark_field.json", "*/dark_field.json", "*/*/dark_field.json")
 
 
 def _read_json(path: Path) -> Any:
@@ -129,6 +148,66 @@ def _matrix_sha256(matrix: Any) -> str | None:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _observation_bit_depth(payload: Mapping[str, Any]) -> int | None:
+    """位深：显式 ``bit_depth`` > 格式名（Mono8/Mono12）> dtype 容器宽度。"""
+    explicit = _number(payload.get("bit_depth"))
+    if explicit is not None:
+        return int(explicit)
+    fmt = payload.get("format")
+    parts = (list(fmt) if isinstance(fmt, Sequence) and not isinstance(fmt, (str, bytes))
+             else [fmt])
+    for part in parts:
+        match = _FORMAT_BIT_DEPTH.search(str(part))
+        if match:
+            return int(match.group(1))
+    return _DTYPE_BIT_DEPTH.get(str(payload.get("dtype", "")).strip().lower())
+
+
+def _put_sensor_layout(fingerprint: dict[str, Any], payload: Mapping[str, Any]) -> None:
+    """搬位深 / CCD 裁剪原点 / 暗场引用 / 窗口单位；缺项保持 ``None``（不臆造）。"""
+    depth = _observation_bit_depth(payload)
+    if depth is not None:
+        _put(fingerprint, "bit_depth", depth)
+    for key in _CROP_KEYS:
+        pair = _pair(payload.get(key))
+        if pair is not None:
+            _put(fingerprint, "ccd_crop_origin_xy", list(pair))
+            break
+    for key in _DARK_KEYS:
+        _put(fingerprint, "dark_field_sha256", payload.get(key))
+    _put(fingerprint, "dark_field_ref", payload.get("dark_field_ref"))
+    for key in _UNIT_KEYS:
+        _put(fingerprint, key, payload.get(key))
+
+
+def _fill_from_sensor_layout(fingerprint: dict[str, Any], root: Path) -> None:
+    """配置 / 逐段 manifest / 显式暗场 sidecar 里的传感器布局。"""
+    for config in _iter_json(root, _CONFIG_PATTERNS):
+        _put_sensor_layout(fingerprint, config)
+    for pattern in _MANIFEST_PATTERNS:
+        for path in sorted(root.glob(pattern)):
+            for row in _entries(_read_json(path)):
+                _put_sensor_layout(fingerprint, row)
+    for pattern in _DARK_PATTERNS:
+        for path in sorted(root.glob(pattern)):
+            payload = _read_json(path)
+            if not isinstance(payload, Mapping):
+                continue
+            digest = payload.get("sha256")
+            source = Path(str(payload["file"])) if payload.get("file") else None
+            if digest is None and source is not None:
+                candidate = source if source.is_absolute() else path.parent / source
+                try:
+                    digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+                except OSError:
+                    digest = None
+            _put(fingerprint, "dark_field_sha256", digest)
+            if digest is not None:
+                _put(fingerprint, "dark_field_ref",
+                     {"sidecar": str(path), "file": None if source is None else str(source),
+                      "sha256": digest})
+
+
 def _fill_from_params(fingerprint: dict[str, Any], root: Path) -> None:
     """campaign 的 journal ``plan`` 与逐阶段 ``config.json``（非 campaign 会话）。"""
     for entry in _entries(_read_json(root / "journal.json")):
@@ -188,6 +267,8 @@ def _fill_from_camera(fingerprint: dict[str, Any], root: Path) -> None:
         _put(fingerprint, "camera_format", chosen.get("format"))
         _put(fingerprint, "pixel_size_um", chosen.get("pixel_size_um"))
         _put(fingerprint, "exposure_ms", _number(chosen.get("exposure_ms")))
+        # 位深与相机格式同源：同一条观测同时给出格式、像元与位深，不拼接不同观测。
+        _put_sensor_layout(fingerprint, chosen)
 
 
 def _fill_from_probe(fingerprint: dict[str, Any], root: Path) -> None:
@@ -209,16 +290,23 @@ def compute_optical_fingerprint(root: str | Path | None = None,
         base = base.parent if base.is_file() else base
         if base.is_dir():
             for fill in (_fill_from_params, _fill_from_manifests, _fill_from_model,
-                         _fill_from_camera, _fill_from_probe):
+                         _fill_from_camera, _fill_from_sensor_layout, _fill_from_probe):
                 fill(fingerprint, base)
     fingerprint.update({key: value for key, value in overrides.items()
                         if key in fingerprint and value is not None})
     if fingerprint.get("created_at") is None:
         fingerprint["created_at"] = datetime.now(timezone.utc).isoformat(timespec="microseconds")
-    for key in ("zero_xy", "origin_px"):
+    for key in ("zero_xy", "origin_px", "ccd_crop_origin_xy"):
         pair = _pair(fingerprint[key]) if fingerprint.get(key) is not None else None
         if pair is not None:
             fingerprint[key] = list(pair)
+    depth = _number(fingerprint.get("bit_depth"))
+    fingerprint["bit_depth"] = None if depth is None else int(depth)
+    # 窗口量纲：旧记录没写单位时数值本身就是 px（见 _WINDOW_UNIT），显式记录优先。
+    for value_key, unit_key in (("window_span", "window_span_unit"),
+                                ("window_step", "window_step_unit")):
+        if fingerprint.get(value_key) is not None and fingerprint.get(unit_key) is None:
+            fingerprint[unit_key] = _WINDOW_UNIT
     return fingerprint
 
 
@@ -369,10 +457,40 @@ def _entry_fingerprint(entry: Mapping[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def _sensor_layout_reject_reasons(current: Mapping[str, Any],
+                                  candidate: Mapping[str, Any]) -> list[str]:
+    """传感器布局的已知不兼容：位深 / CCD 裁剪原点 / 暗场 / 窗口单位。
+
+    只比较两侧**都已知**的字段；任一侧缺失就保持既有的中立 0.5 口径
+    （历史数据没有这些字段，不能把「没记」当不兼容）。
+    """
+    reasons: list[str] = []
+    a_depth, b_depth = _number(current.get("bit_depth")), _number(candidate.get("bit_depth"))
+    if a_depth is not None and b_depth is not None and int(a_depth) != int(b_depth):
+        reasons.append(f"相机位深不同（{int(a_depth)} bit 对 {int(b_depth)} bit）")
+    a_crop, b_crop = (_pair(current.get("ccd_crop_origin_xy")),
+                      _pair(candidate.get("ccd_crop_origin_xy")))
+    if a_crop is not None and b_crop is not None and a_crop != b_crop:
+        reasons.append(f"CCD 裁剪原点不同（{list(a_crop)} 对 {list(b_crop)}）")
+    a_dark, b_dark = current.get("dark_field_sha256"), candidate.get("dark_field_sha256")
+    if a_dark is not None and b_dark is not None and str(a_dark) != str(b_dark):
+        reasons.append("暗场参考 sha256 不同")
+    elif a_dark is None or b_dark is None:
+        # 哈希不全时只比较显式引用；两边都没有引用就无从比较，不臆造。
+        a_ref, b_ref = current.get("dark_field_ref"), candidate.get("dark_field_ref")
+        if a_ref is not None and b_ref is not None and a_ref != b_ref:
+            reasons.append("暗场参考出处不同")
+    for unit_key, label in (("window_span_unit", "窗口跨度"), ("window_step_unit", "窗口步长")):
+        a_unit, b_unit = current.get(unit_key), candidate.get(unit_key)
+        if a_unit is not None and b_unit is not None and str(a_unit) != str(b_unit):
+            reasons.append(f"{label}单位不同（{a_unit} 对 {b_unit}）")
+    return reasons
+
+
 def _reject_reasons(current: Mapping[str, Any], candidate: Mapping[str, Any],
                     entry: Mapping[str, Any]) -> tuple[list[str], bool]:
     """返回 ``(硬拒绝原因, 是否被拒)``；被拒候选仍留在 ``ranked`` 里供手选。"""
-    reasons: list[str] = []
+    reasons: list[str] = _sensor_layout_reject_reasons(current, candidate)
     if entry.get("stale"):
         reasons.append("检查点已标 stale（文件缺失或注册哈希不符）")
     if entry.get("sha256_ok") is False or entry.get("verified") is False:

@@ -1,0 +1,64 @@
+{
+  "schema": "direction-amplitude-abba-run-verdict/v1",
+  "generated_at_utc": "2026-12-03T08:30:00Z",
+  "run": "report/shape_trials/direction_amplitude_abba_20261201/run6",
+  "chain": {
+    "script": "report/shape_trials/direction_amplitude_abba_20261201/_run6_verification_chain.ps1",
+    "steps": {"probe": 0, "capture": 0, "analysis": 0},
+    "device_released": true,
+    "bench_lock_absent": true,
+    "note": "首轮被后台 shell 300 s 上限误杀（探针已完成并正常释放、陈旧锁已清理）；第二轮 1 h 上限完整跑完。探针记录 closed_normally=true。"
+  },
+  "config": {
+    "exposure_lock_ms": 0.08,
+    "physical_two_pi_gray": 993.0,
+    "physical_two_pi_gray_source": "run6_capture.log:2π对应灰度值",
+    "encoding_fix_active": true,
+    "origin_xy": [1164, 1040],
+    "crop": 128,
+    "dark": "data/calib/dark/FJB24112232.npz (曝光 0.141 ms，与 run6 0.08 ms 不同——口径待办)"
+  },
+  "gates": {
+    "E1_beta_0.75_1.25": {"pass": false, "values": [0.539, 0.700, 0.719], "at_amps": [0.03, 0.06, 0.09]},
+    "E1_cosine_ge_0.95": {"pass": false, "values": [0.875, 0.903, 0.919]},
+    "diff_snr_ge_6": {"pass": false, "values": [1.20, 2.58], "note": "E1 各块 1.20–2.58；run3 为 8.16–13.03"},
+    "reference_drift_le_1px": {"pass": true, "worst_shift_px": 0.753},
+    "saturated_fraction_eq_0": {"pass": true, "value": 0.0}
+  },
+  "verdict": "E1 β 验证未通过。三档 β=0.539/0.700/0.719 全部低于 0.75 下限；E1 cosine 0.875–0.919 低于 0.95；diff_snr 崩到 1.2–2.6。编码修正本身生效且正确（灰度 993、压缩因子 1.029/0.426/0.292 已应用），但新采集数据质量不满足验证前提。",
+  "rootcause": {
+    "primary": "run6 采集的帧间不稳定性：同一探针内 5 帧峰值起伏 6–11%（run3 约 1%），var_of_mean 推出的 noise_rms 8.6–14.8 counts（run3 为 2.0–3.3），4–5 倍恶化，直接把 diff_snr 从 ~12 压到 ~1.5。",
+    "evidence": {
+      "frame_stability_E1": {
+        "run3_stdev_over_mean": [0.0157, 0.0128, 0.0131, 0.0157, 0.0106, 0.0118],
+        "run6_stdev_over_mean": [0.0415, 0.0814, 0.1040, 0.1073, 0.0898, 0.0961]
+      },
+      "noise_rms_E1_b01": {"run3": 2.18, "run6": 8.58},
+      "raw_frame_noise_recomputed_from_npz": {"run3": 0.485, "run6": 0.458, "note": "未曝光归一化的单探针原始帧噪声相同——证明相机本底无变化，恶化来自帧间/相位保持"},
+      "beta_profile": {
+        "run3": [0.930, 0.419, 0.239],
+        "run6_encoding_corrected": [0.539, 0.700, 0.719],
+        "note": "run3 β 随幅值单调下降，run6 单调上升，方向相反；编码修正按 run3/run4 标定，无法在质量不同的 run6 上复现"
+      },
+      "beam": {
+        "S0_full_frame_counts_per_ms": {"run3": 934799053.7, "run6": 936100000.0, "note": "全光量几乎相同"},
+        "F0_window": {"run3": 11593067.5, "run6": 14320000.0, "note": "窗内平相位能量 +23%，光斑更集中于分析窗"},
+        "counts_per_ms_lightcheck": {"run3": 36100.0, "run6": 42730.0, "note": "探针光强 +18%"},
+        "reference_flat_frames": {"run3_sum_stdev_over_mean": 0.0004, "run6_sum_stdev_over_mean": 0.0003, "note": "平相位帧总量稳定——不稳定性只在加整形相位后出现，指向 SLM 面板在 5 帧内保持不佳"}
+      }
+    },
+    "secondary": "探针与采集日志均复现「SLM #1 驱动板 ID 读不到」告警（与 run3 同类时序虚警，最终读到 driveboardID=22030108，调制有信号），但与帧间不稳定同时出现，需现场确认控制器/面板状态。",
+    "excluded": [
+      "编码修正计算错误：灰度 993、压缩因子均在分析 JSON 中确认生效",
+      "相机本底噪声变化：单探针原始帧噪声 run3/run6 相同（0.485/0.458）",
+      "参考漂移：0.753 px ≤ 1 px",
+      "饱和：0"
+    ]
+  },
+  "conclusion": "run6 不能用于判定编码感知 β 修正是否通过验证：数据因采集期帧间不稳定而不满足 diff_snr ≥6 的冻结判据，β/cosine 的偏移是低信噪与相位保持不佳的下游表现。修正本身在 run3/run4 回放中仍全部落入 [0.75,1.25]，这一点未被 run6 推翻。",
+  "next_options": [
+    "现场排查 SLM 面板/驱动板在 5 帧内相位保持不佳的原因（告警复现 + 加相位才不稳），再决定是否重采 run7",
+    "重采时把每探针帧间的峰值起伏纳入在线判据，避免低信噪数据再次进入判读",
+    "补采与 run6 同曝光（0.08 ms）的暗场，替换当前 0.141 ms 暗场口径"
+  ]
+}

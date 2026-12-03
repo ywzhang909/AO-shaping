@@ -27,7 +27,6 @@ Example:
 
 from __future__ import annotations
 
-import time
 from functools import partial
 from collections import deque
 from contextlib import nullcontext
@@ -489,10 +488,10 @@ class BenchSession:
 
     1. ``capture`` - clip coefficients to ±``ZERNIKE_CLIP``, synthesise the
        phase (``zernike_to_phase`` -> ``to_gray``), write it to a rotating
-       display slot, wait ``SLM_RESPONSE_TIME_S``, grab ``n_eval_frames``.
-       The clip is idempotent for the heuristic branch (its driver already
-       clips candidates to the same bounds) and matches the SPGD branch's own
-       pre-refactor clip.
+       display slot (the driver already waits for the pixel flip), grab
+       ``n_eval_frames``. The clip is idempotent for the heuristic branch
+       (its driver already clips candidates to the same bounds) and matches
+       the SPGD branch's own pre-refactor clip.
     2. ``resample_if_saturated`` - one saturation guard for both branches:
        fire only under auto-exposure (``exposure_time_ms == 0``) and only when
        the peak reaches ``full_scale(img, cam)`` - the ceiling comes from the
@@ -563,7 +562,6 @@ class BenchSession:
             )
         )
         display_rotating(self._slm, phase_gray, _SLOT_ROTATOR)
-        time.sleep(SLM_RESPONSE_TIME_S)
         img = self._cam.get_numpy_image(self._n_eval_frames)
         return clipped, phase_gray, img
 
@@ -654,7 +652,6 @@ def _capture_blaze(
     open devices and the camera parameters, so it can be tested without the run context.
     """
     display_rotating(slm, slm.create_phase_from_array(phase), _SLOT_ROTATOR)
-    time.sleep(SLM_RESPONSE_TIME_S)
     frame = np.asarray(cam.get_numpy_image(1), dtype=np.float64)
     if camera_config.cam_type == "daheng" and float(frame.max()) >= 250:
         raise RuntimeError("blaze CCD probe saturated; reduce exposure")
@@ -875,7 +872,6 @@ def _prepare_geometry(inp: _PibGeometryInputs) -> _PibGeometry:
         zernike_to_phase(_init_c, n_max, pattern_helper, zernike_radius, default_radius=ZERNIKE_APERTURE_RADIUS)
     )
     display_rotating(slm, initial_phase, _SLOT_ROTATOR)
-    time.sleep(SLM_RESPONSE_TIME_S)
 
     # Initial acquisition used to locate the spot. When a fixed exposure was
     # requested we honour it here too: auto-exposing to
@@ -1907,7 +1903,6 @@ def _apply_best_on_exit(
                 zernike_to_phase(best_c, n_max, pattern_helper, zernike_radius, default_radius=ZERNIKE_APERTURE_RADIUS)
             )
             display_rotating(slm, best_phase, _SLOT_ROTATOR)
-            time.sleep(SLM_RESPONSE_TIME_S)
             # Un-windowed (full-frame) before/after for the report: the metric
             # window hides the energy that leaves the box, so the illustrative
             # comparison must be captured on the raw sensor.
@@ -1946,14 +1941,12 @@ def _apply_best_on_exit(
                     _raw_w = max(400, _raw_w // 2)
                     _raw_h = max(400, _raw_h // 2)
                 display_rotating(slm, initial_phase, _SLOT_ROTATOR)
-                time.sleep(SLM_RESPONSE_TIME_S)
                 setattr(
                     recorder,
                     "raw_before_img",
                     cam.get_numpy_image(config.n_eval_frames),
                 )
                 display_rotating(slm, best_phase, _SLOT_ROTATOR)
-                time.sleep(SLM_RESPONSE_TIME_S)
                 setattr(
                     recorder,
                     "raw_after_img",

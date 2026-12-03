@@ -15,9 +15,13 @@ ABBA 重复 6 次」；归档 ladder（`issue234_*_screen_20261107`）是「3 �
 1. 标定段：``reference_start`` + 带符号 ``ramp_*``（来自 ``capture.probes``）+
    ``reference_end``，与既有数据集布局一致。
 2. 标定行之后，按 ``repeat → mode → block(+,-,-,+)`` 展开：
-   ``p{repeat:02d}_Z{mode}_{sign}{amp:.2f}``，``split=test``，每探针 ``--frames`` 帧。
-   同一次采集里 sign 重复出现（ABBA），因此设备会话内漂移可以在离线配对时按
-   ``(+ - - +)`` 回文抵消，不需要重复 open/close SLM。
+   ``p{repeat:02d}_Z{mode}_{sign}{amp:.2f}``，``split=--split``（默认 ``test``），
+   每探针 ``--frames`` 帧。同一次采集里 sign 重复出现（ABBA），因此设备会话内漂移
+   可以在离线配对时按 ``(+ - - +)`` 回文抵消，不需要重复 open/close SLM。
+
+``--split train`` 用于产出带 train 划分的 7 模单模采集，供
+``refit_transfer_forward.py`` 在 ``split == "train"`` 掩码上重估经验响应矩阵 `R`
+（2026-12-03：B-1 原采集全部为 ``test``，无 train 行，重拟合因此阻塞）。
 
 默认只打印计划（plan-only），不接触任何硬件；``--execute`` 才打开 SLM/CCD，
 并在整个采集期间持有 `device_mutex` 锁（``--wait-until-idle`` 默认 120 s）。
@@ -65,14 +69,18 @@ def build_plan(
     modes: tuple[int, ...],
     amp: float,
     repeats: int,
+    split: str = "test",
 ) -> list[tuple[str, str, int, float]]:
-    """展开 ABBA 探针计划：``(label, split, mode, signed_amp)``。"""
+    """展开 ABBA 探针计划：``(label, split, mode, signed_amp)``。
+
+    ``split`` 默认 ``"test"`` 以保持既有数据集布局；``"train"`` 供重拟合采集。
+    """
     plan: list[tuple[str, str, int, float]] = []
     for repeat in range(1, repeats + 1):
         for mode in modes:
             for sign in SIGN_PATTERN:
                 label = f"p{repeat:02d}_Z{mode}_{'+' if sign > 0 else '-'}{amp:.2f}"
-                plan.append((label, "test", int(mode), sign * float(amp)))
+                plan.append((label, split, int(mode), sign * float(amp)))
     return plan
 
 
@@ -105,6 +113,7 @@ def build_plan_doc(
     per_block = len(SIGN_PATTERN) if plan else 0
     return {
         "schema": "single_mode_abba_capture_20261130/1",
+        "split": str(args.split),
         "grid": args.grid,
         "modes": [int(m) for m in args.modes],
         "amp_rad": float(args.amp),
@@ -166,11 +175,27 @@ def self_test() -> int:
         assert int(match.group(2)) == int(mode)
         assert abs(float(match.group(4)) - 0.10) < 1e-12
         assert (match.group(3) == "+") == (amp > 0)
-        assert split == "test"
+        assert split == "test"  # 默认仍为 test，保持历史布局
+
+    # train 划分：7 模全覆盖，split 全为 train，标签与数量不变。
+    train_plan = build_plan((5, 6, 7, 8, 9, 10, 11), 0.10, 2, split="train")
+    assert len(train_plan) == 7 * 2 * len(SIGN_PATTERN), len(train_plan)
+    assert all(s == "train" for _l, s, _m, _a in train_plan)
+    assert {m for _l, _s, m, _a in train_plan} == set(range(5, 12))
+    train_doc = build_plan_doc(
+        SimpleNamespace(
+            grid=128, modes=(5, 6, 7, 8, 9, 10, 11), amp=0.1, frames=5,
+            repeats=2, seed=0, split="train",
+        ),
+        train_plan,
+    )
+    assert train_doc["split"] == "train" and train_doc["n_probes"] == 56
 
     # 探针生成器在无硬件时也可展开：用假 capture.probes 只查数量与顺序。
     doc = build_plan_doc(
-        SimpleNamespace(grid=128, modes=(5, 6), amp=0.1, frames=5, repeats=2, seed=0),
+        SimpleNamespace(
+            grid=128, modes=(5, 6), amp=0.1, frames=5, repeats=2, seed=0, split="test"
+        ),
         plan,
     )
     assert doc["n_probes"] == 16 and doc["n_frames"] == 80
@@ -211,6 +236,12 @@ def main() -> None:
     parser.add_argument("--repeats", type=int, default=DEFAULT_REPEATS)
     parser.add_argument("--frames", type=int, default=DEFAULT_FRAMES)
     parser.add_argument("--grid", type=int, default=128)
+    parser.add_argument(
+        "--split",
+        choices=("test", "train", "validation"),
+        default="test",
+        help="ABBA 探针写入 manifest 的 split；默认 test 保持原布局，train 供重拟合采集。",
+    )
     parser.add_argument("--seed", type=int, default=102319)
     parser.add_argument(
         "--bit-depth",
@@ -258,7 +289,7 @@ def main() -> None:
         parser.error("--out 必填")
 
     modes = tuple(int(m) for m in args.modes)
-    plan = build_plan(modes, args.amp, args.repeats)
+    plan = build_plan(modes, args.amp, args.repeats, split=args.split)
     plan_doc = build_plan_doc(args, plan)
 
     if not args.execute:

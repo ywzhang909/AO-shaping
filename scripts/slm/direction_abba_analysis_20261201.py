@@ -81,6 +81,12 @@ sys.path.insert(0, str(ROOT))
 
 from scripts.slm.single_mode_response_ratio_20261130 import two_term_fit
 
+from ao_shaping.utils.image.direction_metrics import (
+    block_merge,
+    cosine,
+    relative_l2,
+)
+
 SCHEMA = "direction_abba_analysis/1"
 ADAPTIVE_LOG_NAME = "adaptive_log.json"
 OUT_JSON_NAME = "direction_abba_analysis.json"
@@ -306,10 +312,8 @@ def load_probe(
 
 
 def _cosine(left: np.ndarray, right: np.ndarray) -> float:
-    """两个同形数组的余弦；任一为零向量时返回 NaN。"""
-    numerator = float(np.ravel(left) @ np.ravel(right))
-    denominator = float(np.linalg.norm(left) * np.linalg.norm(right))
-    return numerator / denominator if denominator > 0.0 else float("nan")
+    """保留脚本名；两个同形数组任一为零向量时返回 NaN。"""
+    return cosine(left, right)
 
 
 def _finite(value: Any) -> float | None:
@@ -428,8 +432,9 @@ def summarise_direction(
     commons = np.stack([block.common for block in blocks], axis=0)
     n_blocks = int(diffs.shape[0])
 
-    pooled_diff = diffs.mean(axis=0)
-    pooled_var = variances.mean(axis=0) / n_blocks
+    merged = block_merge(diffs, variances)
+    pooled_diff = merged["difference"]
+    pooled_var = merged["analytic_variance"]
     pooled_common = commons.mean(axis=0)
 
     diff_rms = float(np.sqrt(np.mean(pooled_diff**2)))
@@ -455,6 +460,7 @@ def summarise_direction(
         "noise_rms": noise_rms,
         "snr_pooled": diff_rms / noise_rms if noise_rms > 0.0 else float("nan"),
         "cosine_vs_predicted": _cosine(pooled_diff, pred),
+        "relative_l2_vs_predicted": relative_l2(pred, pooled_diff),
         "predicted_diff_rms": float(np.sqrt(np.mean(pred**2))),
     }
     summary["beta"] = _beta_block(name, pooled_diff, pred, pooled_common, pooled_var)

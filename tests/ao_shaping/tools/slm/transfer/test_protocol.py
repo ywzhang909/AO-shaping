@@ -11,7 +11,10 @@ import pytest
 
 from ao_shaping.tools.slm.transfer import protocol as protocol_module
 from ao_shaping.tools.slm.transfer.protocol import (
+    ACCEPTANCE_VERDICTS,
+    DEFAULT_MIN_SNR,
     FixedAperture,
+    acceptance_gate,
     aperture_metrics,
     compare_repeats,
     derive_replay_exposures,
@@ -492,3 +495,137 @@ def test_reported_keys_are_the_frozen_contract():
     result = target_intensity_rmse(_spot(shape=(5, 5)), _spot(shape=(5, 5)))
 
     assert set(TARGET_INTENSITY_KEYS) <= set(result)
+
+
+# -- acceptance gate -------------------------------------------------------
+#
+# The multishape review's first defect was that CV alone cannot tell "uniform"
+# from "empty". These tests pin the gate that makes that impossible: a dark,
+# leaking, negative-energy or contaminated window must never read as a pass,
+# and the pre-registered SNR threshold must stay 6.
+
+
+def test_pre_registered_thresholds_are_unchanged():
+    aperture = FixedAperture(centre_xy=(0.0, 0.0), half_side=1.0)
+    assert DEFAULT_MIN_SNR == 6.0
+    assert aperture.min_snr == 6.0
+    # The verdict vocabulary is frozen too, so a caller cannot invent a softer word.
+    assert ACCEPTANCE_VERDICTS == ("accepted", "indeterminate", "rejected")
+
+
+def test_darkened_construction_sample_cannot_pass():
+    # A 200x200 construction sample with no light: CV is None, SNR is None, so
+    # the gate must not return "accepted" even though zero overlap is known.
+    aperture = _aperture()
+    metrics = aperture_metrics(np.zeros((200, 200)), aperture)
+    result = acceptance_gate(metrics, aperture, zero_overlap=0.0)
+
+    assert result["verdict"] == "indeterminate"
+    assert result["available"] is False
+    assert "unavailable_metrics" in result["reasons"]
+
+
+def test_bare_cv_cannot_pass():
+    # A caller handing only {"cv": 0.0} -- the exact shape of the old defect.
+    result = acceptance_gate({"cv": 0.0}, None, 0.0)
+
+    assert result["verdict"] == "indeterminate"
+    assert result["available"] is False
+    assert "unavailable_metrics" in result["reasons"]
+
+
+def test_low_snr_box_is_indeterminate_even_with_zero_cv():
+    # A perfectly flat (CV == 0) but very dim box: the much-vaunted improvement
+    # is just darkness. Repeat-frame noise is passed explicitly so the SNR is
+    # deterministic: core mean 3.0 over noise 10.0 -> 0.3 < 6.
+    aperture = _aperture()
+    metrics = aperture_metrics(_flat_box(3.0), aperture, noise=10.0)
+    assert metrics["cv"] == pytest.approx(0.0, abs=1e-9)
+    assert metrics["core_snr"] == pytest.approx(0.3)
+
+    result = acceptance_gate(metrics, aperture, zero_overlap=0.0)
+
+    assert result["verdict"] == "indeterminate"
+    assert "low_snr" in result["reasons"]
+    assert result["available"] is True
+
+
+def test_high_leakage_box_is_rejected():
+    # Most of the frame's energy sits outside the frozen box: a CV measured in
+    # the box is not a shaping result.
+    aperture = _aperture()
+    metrics = aperture_metrics(_flat_box(100.0, total_extra=5000.0), aperture, noise=1.0)
+    assert metrics["leakage_fraction"] > 0.7
+
+    result = acceptance_gate(metrics, aperture, zero_overlap=0.0)
+
+    assert result["verdict"] == "rejected"
+    assert "high_leakage" in result["reasons"]
+
+
+def test_negative_energy_box_is_rejected():
+    # The core is darker than the frame background: background subtraction
+    # would clip this to "no signal", so the gate must see the raw sign.
+    frame = np.full((200, 200), 100.0)
+    frame[60:141, 60:141] = 50.0
+    aperture = _aperture()
+    metrics = aperture_metrics(frame, aperture)
+    assert metrics["negative_energy"] is True
+
+    result = acceptance_gate(metrics, aperture, zero_overlap=0.0)
+
+    assert result["verdict"] == "rejected"
+    assert "negative_energy" in result["reasons"]
+
+
+def test_high_zero_overlap_is_indeterminate():
+    aperture = _aperture()
+    metrics = aperture_metrics(_flat_box(100.0), aperture, noise=1.0)
+
+    result = acceptance_gate(metrics, aperture, zero_overlap=0.10)
+
+    assert result["verdict"] == "indeterminate"
+    assert "high_zero_overlap" in result["reasons"]
+
+
+def test_unmeasured_zero_overlap_is_indeterminate():
+    aperture = _aperture()
+    metrics = aperture_metrics(_flat_box(100.0), aperture, noise=1.0)
+
+    result = acceptance_gate(metrics, aperture, zero_overlap=None)
+
+    assert result["verdict"] == "indeterminate"
+    assert "zero_overlap_unknown" in result["reasons"]
+
+
+def test_clean_window_and_energy_are_accepted():
+    aperture = _aperture()
+    metrics = aperture_metrics(_flat_box(100.0), aperture, noise=1.0)
+
+    result = acceptance_gate(metrics, aperture, zero_overlap=0.0)
+
+    assert result["verdict"] == "accepted"
+    assert result["available"] is True
+    assert result["checks"]["snr"]["ok"] is True
+
+
+def test_thresholds_are_read_from_the_aperture():
+    # A campaign can tighten a threshold on the aperture and have the gate obey
+    # it without a second code path.
+    aperture = _aperture(min_snr=1000.0)
+    metrics = aperture_metrics(_flat_box(100.0), aperture, noise=1.0)
+
+    result = acceptance_gate(metrics, aperture, zero_overlap=0.0)
+
+    assert result["verdict"] == "indeterminate"
+    assert "low_snr" in result["reasons"]
+
+
+def test_resolution_identifier_is_carried_not_conflated_with_snr():
+    aperture = _aperture(resolution="sensor_px")
+    metrics = aperture_metrics(_flat_box(100.0), aperture, noise=1.0)
+
+    assert metrics["resolution"] == "sensor_px"
+    assert metrics["aperture"]["resolution"] == "sensor_px"
+    # The spatial-grid label is not a noise number: SNR still comes from the data.
+    assert metrics["core_snr"] == pytest.approx(100.0)

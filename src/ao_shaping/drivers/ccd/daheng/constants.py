@@ -102,6 +102,19 @@ class GxTriggerActivationEntry(Enum):
     RISING_EDGE = 1
 
 
+class GxTriggerModeEntry(Enum):
+    """``TriggerMode`` 开关值。
+
+    随包 ``gxipy`` 只定义了特征 ID (``ENUM_TRIGGER_MODE``) 而没有对应的
+    ``GxTriggerModeEntry``; 这里按 GenICam 常规约定登记 Off=0 / On=1, 驱动
+    写入后**必须回读校验** (gxipy 的 ``EnumFeature.set`` 对不认识的值只会
+    print 噪声并保留旧值)。实验时用 ``TriggerMode.get_range()`` 核对符号表。
+    """
+
+    OFF = 0
+    ON = 1
+
+
 class GxExposureModeEntry(Enum):
     TIMED = 1
     TRIGGER_WIDTH = 2
@@ -177,6 +190,12 @@ class GxTestPatternEntry(Enum):
 
 
 class GxTriggerSelectorEntry(Enum):
+    """``TriggerSelector`` 可选值 (手册 V1.0.28 仅 FrameStart / FrameBurstStart)。
+
+    ⚠️ **不存在 EXPOSURE_START** —— SDK 的 ``GxTimerTriggerSourceEntry`` 里有
+    ``EXPOSURE_START``, 那是 Timer 触发源, 不是 TriggerSelector 的值, 不要混用。
+    """
+
     FRAME_START = 1
     FRAME_BURST_START = 2
 
@@ -428,3 +447,47 @@ class DxImageMirrorMode(Enum):
 class DxRGBChannelOrder(Enum):
     ORDER_RGB = 0
     ORDER_BGR = 1
+
+
+#: 触发源名称 → 设备枚举值。名称大小写、``_``/``-`` 分隔均不敏感。
+#: 手册 V1.0.28 明确可用 Line0 / Line2 / Line3 / Software; LINE1 / COUNTER2END
+#: 是 SDK 登记值, 保留在该表里, 但不保证本型号支持 —— 驱动写入后必须回读校验。
+TRIGGER_SOURCE_ALIASES: dict[str, GxTriggerSourceEntry] = {
+    "software": GxTriggerSourceEntry.SOFTWARE,
+    "line0": GxTriggerSourceEntry.LINE0,
+    "line1": GxTriggerSourceEntry.LINE1,
+    "line2": GxTriggerSourceEntry.LINE2,
+    "line3": GxTriggerSourceEntry.LINE3,
+    "counter2end": GxTriggerSourceEntry.COUNTER2END,
+}
+
+
+def resolve_trigger_source(source: str | int | GxTriggerSourceEntry) -> GxTriggerSourceEntry:
+    """把公开 API 的触发源参数归一到 :class:`GxTriggerSourceEntry`。
+
+    参数:
+        source: 名称串 (``"line0"`` / ``"software"`` 等)、SDK 整数值或枚举成员。
+
+    返回:
+        GxTriggerSourceEntry: 对应的枚举成员。
+
+    抛出:
+        ValueError: 名称或数值不在登记表里。
+    """
+    if isinstance(source, GxTriggerSourceEntry):
+        return source
+    if isinstance(source, int):
+        try:
+            return GxTriggerSourceEntry(source)
+        except ValueError as exc:
+            raise ValueError(
+                f"未知的触发源数值 {source}; 可用: "
+                f"{[item.value for item in GxTriggerSourceEntry]}"
+            ) from exc
+    key = str(source).strip().lower().replace("_", "").replace("-", "")
+    try:
+        return TRIGGER_SOURCE_ALIASES[key]
+    except KeyError as exc:
+        raise ValueError(
+            f"未知的触发源 {source!r}; 可用名称: {sorted(TRIGGER_SOURCE_ALIASES)}"
+        ) from exc

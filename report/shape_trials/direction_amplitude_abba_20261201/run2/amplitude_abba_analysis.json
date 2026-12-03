@@ -1,0 +1,1252 @@
+{
+  "schema": "direction_amplitude_abba_analysis/1",
+  "generated_at_utc": "2026-12-02T12:07:26.528867+00:00",
+  "run": "report\\shape_trials\\direction_amplitude_abba_20261201\\run2",
+  "design": "report\\shape_trials\\direction_abba_20261201\\direction_design.json",
+  "origin_xy": [
+    1164,
+    1040
+  ],
+  "crop": 128,
+  "full_scale": 4095.0,
+  "full_scale_source": "_optical_probe.json:bit_depth=12",
+  "thresholds": {
+    "diff_snr_min": 6.0,
+    "cosine_min": 0.8,
+    "beta_range": [
+      0.75,
+      1.25
+    ],
+    "two_block_cosine_min": 0.8,
+    "two_block_rms_ratio_range": [
+      0.7,
+      1.4
+    ],
+    "saturated_fraction_max": 0.0
+  },
+  "manifest": {
+    "probes": 86,
+    "blocks": 18,
+    "incomplete_blocks": [],
+    "foreign_labels": []
+  },
+  "reference_drift": {
+    "reference_start": "reference_start",
+    "reference_start_centroid_xy": [
+      63.09029501217341,
+      62.84512083181875
+    ],
+    "tol_px": 1.0,
+    "worst_shift_px": 0.8737127214135576,
+    "drift_ok": true,
+    "reasons": [],
+    "entries": [
+      {
+        "label": "reference_end",
+        "centroid_xy": [
+          63.32875825018012,
+          63.243839065657276
+        ],
+        "shift_px": 0.4645868550400065,
+        "diff_rms": 337.4943637030215,
+        "diff_rms_ratio": 0.11239047191104554
+      },
+      {
+        "label": "reference_mid01",
+        "centroid_xy": [
+          63.14216020558894,
+          63.55175593865742
+        ],
+        "shift_px": 0.7085359359305188,
+        "diff_rms": 265.7288119451004,
+        "diff_rms_ratio": 0.08849151211648495
+      },
+      {
+        "label": "reference_mid02",
+        "centroid_xy": [
+          63.36742596678835,
+          63.67371744872838
+        ],
+        "shift_px": 0.8737127214135576,
+        "diff_rms": 363.67444773369493,
+        "diff_rms_ratio": 0.12110881602380048
+      },
+      {
+        "label": "reference_mid03",
+        "centroid_xy": [
+          62.94858453653675,
+          62.25054436850225
+        ],
+        "shift_px": 0.6112307499096594,
+        "diff_rms": 266.40712728986364,
+        "diff_rms_ratio": 0.08871740087168066
+      },
+      {
+        "label": "reference_mid04",
+        "centroid_xy": [
+          63.15165467438668,
+          62.46296128619846
+        ],
+        "shift_px": 0.3870541647568634,
+        "diff_rms": 271.0904730895964,
+        "diff_rms_ratio": 0.09027702230884858
+      }
+    ]
+  },
+  "directions": [
+    {
+      "name": "E1",
+      "design_amp_rad": 0.030688539119024635,
+      "amp_bounds_rad": [
+        0.03,
+        0.1
+      ],
+      "gradient_usable": false,
+      "reasons": [
+        "E1 @ 0.030 rad 块 1: diff_snr 5.396545270309203 < 6.0",
+        "E1 @ 0.030 rad 块 2: diff_snr 5.178166765736651 < 6.0",
+        "E1 @ 0.030 rad 块 2: β 1.5796564443458865 超出 [0.75, 1.25]",
+        "E1 @ 0.030 rad: two_block_rms_ratio 1.7653709423998805 超出 [0.7, 1.4]",
+        "E1 @ 0.060 rad 块 1: diff_snr 5.723017079990182 < 6.0",
+        "E1 @ 0.060 rad 块 2: diff_snr 4.187822200703798 < 6.0",
+        "E1 @ 0.060 rad 块 2: β 0.464842337060588 超出 [0.75, 1.25]",
+        "E1 @ 0.060 rad: two_block_rms_ratio 0.6443277018574829 超出 [0.7, 1.4]",
+        "E1 @ 0.090 rad 块 1: diff_snr 3.217922904855888 < 6.0",
+        "E1 @ 0.090 rad 块 1: β 0.26531643649541764 超出 [0.75, 1.25]",
+        "E1 @ 0.090 rad 块 2: diff_snr 4.326817158279718 < 6.0",
+        "E1 @ 0.090 rad 块 2: β 0.306866476290337 超出 [0.75, 1.25]"
+      ],
+      "beta_sequence": [
+        {
+          "amp_rad": 0.03,
+          "beta_median": 1.234685671991943,
+          "outside_verified_range": false
+        },
+        {
+          "amp_rad": 0.06,
+          "beta_median": 0.6098829969077322,
+          "outside_verified_range": false
+        },
+        {
+          "amp_rad": 0.09,
+          "beta_median": 0.2860914563928773,
+          "outside_verified_range": false
+        }
+      ],
+      "amps": [
+        {
+          "amp_rad": 0.03,
+          "outside_verified_range": false,
+          "scale_vs_design_amp": 0.9775636397563874,
+          "n_blocks": 2,
+          "beta_median": 1.234685671991943,
+          "cosine_median": 0.9380779626526651,
+          "snr_median": 5.287356018022927,
+          "two_block_cosine": 0.8644060407277405,
+          "two_block_rms_ratio": 1.7653709423998805,
+          "saturated_fraction_max": 0.0,
+          "diff_rms_median": 514.2567815296186,
+          "blocks": [
+            {
+              "status": "ok",
+              "diff_rms": 371.9260759161152,
+              "noise_rms": 68.919291377464,
+              "diff_snr": 5.396545270309203,
+              "cosine_vs_predicted": 0.9354040939517636,
+              "beta": 0.8897148996379997,
+              "amplitude_ratio": 0.9834395482617242,
+              "relative_amplitude_error": 0.016560451738275805,
+              "predicted_diff_rms": 391.0254556835004,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE1_amp0.030_b01_p0_+",
+                "aE1_amp0.030_b01_p1_-",
+                "aE1_amp0.030_b01_p2_-",
+                "aE1_amp0.030_b01_p3_+"
+              ],
+              "probe_files": [
+                "sample_0077.npz",
+                "sample_0078.npz",
+                "sample_0079.npz",
+                "sample_0080.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 1
+            },
+            {
+              "status": "ok",
+              "diff_rms": 656.5874871431218,
+              "noise_rms": 126.79921617968886,
+              "diff_snr": 5.178166765736651,
+              "cosine_vs_predicted": 0.9407518313535665,
+              "beta": 1.5796564443458865,
+              "amplitude_ratio": 0.5602572707267126,
+              "relative_amplitude_error": 0.4397427292732874,
+              "predicted_diff_rms": 391.0254556835004,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE1_amp0.030_b02_p0_+",
+                "aE1_amp0.030_b02_p1_-",
+                "aE1_amp0.030_b02_p2_-",
+                "aE1_amp0.030_b02_p3_+"
+              ],
+              "probe_files": [
+                "sample_0043.npz",
+                "sample_0044.npz",
+                "sample_0045.npz",
+                "sample_0046.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 2
+            }
+          ],
+          "reasons": [
+            "E1 @ 0.030 rad 块 1: diff_snr 5.396545270309203 < 6.0",
+            "E1 @ 0.030 rad 块 2: diff_snr 5.178166765736651 < 6.0",
+            "E1 @ 0.030 rad 块 2: β 1.5796564443458865 超出 [0.75, 1.25]",
+            "E1 @ 0.030 rad: two_block_rms_ratio 1.7653709423998805 超出 [0.7, 1.4]"
+          ],
+          "outside_range_note": null
+        },
+        {
+          "amp_rad": 0.06,
+          "outside_verified_range": false,
+          "scale_vs_design_amp": 1.9551272795127748,
+          "n_blocks": 2,
+          "beta_median": 0.6098829969077322,
+          "cosine_median": 0.953388788448126,
+          "snr_median": 4.955419640346991,
+          "two_block_cosine": 0.8863668623461697,
+          "two_block_rms_ratio": 0.6443277018574829,
+          "saturated_fraction_max": 0.0,
+          "diff_rms_median": 497.83572233504117,
+          "blocks": [
+            {
+              "status": "ok",
+              "diff_rms": 605.518865579739,
+              "noise_rms": 105.80413392384595,
+              "diff_snr": 5.723017079990182,
+              "cosine_vs_predicted": 0.9750129473049647,
+              "beta": 0.7549236567548765,
+              "amplitude_ratio": 1.2592667336705143,
+              "relative_amplitude_error": 0.25926673367051434,
+              "predicted_diff_rms": 782.0509113670008,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE1_amp0.060_b01_p0_+",
+                "aE1_amp0.060_b01_p1_-",
+                "aE1_amp0.060_b01_p2_-",
+                "aE1_amp0.060_b01_p3_+"
+              ],
+              "probe_files": [
+                "sample_0013.npz",
+                "sample_0014.npz",
+                "sample_0015.npz",
+                "sample_0016.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 1
+            },
+            {
+              "status": "ok",
+              "diff_rms": 390.15257909034335,
+              "noise_rms": 93.16359682719457,
+              "diff_snr": 4.187822200703798,
+              "cosine_vs_predicted": 0.9317646295912875,
+              "beta": 0.464842337060588,
+              "amplitude_ratio": 1.8676984769660283,
+              "relative_amplitude_error": 0.8676984769660283,
+              "predicted_diff_rms": 782.0509113670008,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE1_amp0.060_b02_p0_+",
+                "aE1_amp0.060_b02_p1_-",
+                "aE1_amp0.060_b02_p2_-",
+                "aE1_amp0.060_b02_p3_+"
+              ],
+              "probe_files": [
+                "sample_0069.npz",
+                "sample_0070.npz",
+                "sample_0071.npz",
+                "sample_0072.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 2
+            }
+          ],
+          "reasons": [
+            "E1 @ 0.060 rad 块 1: diff_snr 5.723017079990182 < 6.0",
+            "E1 @ 0.060 rad 块 2: diff_snr 4.187822200703798 < 6.0",
+            "E1 @ 0.060 rad 块 2: β 0.464842337060588 超出 [0.75, 1.25]",
+            "E1 @ 0.060 rad: two_block_rms_ratio 0.6443277018574829 超出 [0.7, 1.4]"
+          ],
+          "outside_range_note": null
+        },
+        {
+          "amp_rad": 0.09,
+          "outside_verified_range": false,
+          "scale_vs_design_amp": 2.932690919269162,
+          "n_blocks": 2,
+          "beta_median": 0.2860914563928773,
+          "cosine_median": 0.9320132893639164,
+          "snr_median": 3.772370031567803,
+          "two_block_cosine": 0.8993091977160875,
+          "two_block_rms_ratio": 1.0793498685221359,
+          "saturated_fraction_max": 0.0,
+          "diff_rms_median": 359.6141907382977,
+          "blocks": [
+            {
+              "status": "ok",
+              "diff_rms": 345.8909885077566,
+              "noise_rms": 107.48889850213706,
+              "diff_snr": 3.217922904855888,
+              "cosine_vs_predicted": 0.8998107836968122,
+              "beta": 0.26531643649541764,
+              "amplitude_ratio": 3.0516746612155536,
+              "relative_amplitude_error": 2.0516746612155536,
+              "predicted_diff_rms": 1173.0763670505012,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE1_amp0.090_b01_p0_+",
+                "aE1_amp0.090_b01_p1_-",
+                "aE1_amp0.090_b01_p2_-",
+                "aE1_amp0.090_b01_p3_+"
+              ],
+              "probe_files": [
+                "sample_0034.npz",
+                "sample_0035.npz",
+                "sample_0036.npz",
+                "sample_0037.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 1
+            },
+            {
+              "status": "ok",
+              "diff_rms": 373.3373929688387,
+              "noise_rms": 86.28453186528279,
+              "diff_snr": 4.326817158279718,
+              "cosine_vs_predicted": 0.9642157950310205,
+              "beta": 0.306866476290337,
+              "amplitude_ratio": 3.0296958815001687,
+              "relative_amplitude_error": 2.0296958815001687,
+              "predicted_diff_rms": 1173.0763670505012,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE1_amp0.090_b02_p0_+",
+                "aE1_amp0.090_b02_p1_-",
+                "aE1_amp0.090_b02_p2_-",
+                "aE1_amp0.090_b02_p3_+"
+              ],
+              "probe_files": [
+                "sample_0064.npz",
+                "sample_0065.npz",
+                "sample_0066.npz",
+                "sample_0067.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 2
+            }
+          ],
+          "reasons": [
+            "E1 @ 0.090 rad 块 1: diff_snr 3.217922904855888 < 6.0",
+            "E1 @ 0.090 rad 块 1: β 0.26531643649541764 超出 [0.75, 1.25]",
+            "E1 @ 0.090 rad 块 2: diff_snr 4.326817158279718 < 6.0",
+            "E1 @ 0.090 rad 块 2: β 0.306866476290337 超出 [0.75, 1.25]"
+          ],
+          "outside_range_note": null
+        }
+      ],
+      "outside_range": [],
+      "note": "β 只描述本会话、本幅值区间；本文件不推断「β 非线性成立」，也不据此给串扰强度结论"
+    },
+    {
+      "name": "E2",
+      "design_amp_rad": 0.0621219008028211,
+      "amp_bounds_rad": [
+        0.03,
+        0.1
+      ],
+      "gradient_usable": false,
+      "reasons": [
+        "E2 @ 0.030 rad 块 1: cosine 0.7339662635330134 < 0.8",
+        "E2 @ 0.030 rad 块 1: diff_snr 5.135739100944314 < 6.0",
+        "E2 @ 0.030 rad 块 1: β 1.8571670518482233 超出 [0.75, 1.25]",
+        "E2 @ 0.030 rad 块 2: cosine 0.7572562071151229 < 0.8",
+        "E2 @ 0.030 rad 块 2: diff_snr 3.89056992095087 < 6.0",
+        "E2 @ 0.030 rad 块 2: β 1.7115625750423322 超出 [0.75, 1.25]",
+        "E2 @ 0.060 rad 块 1: cosine 0.518946280895071 < 0.8",
+        "E2 @ 0.060 rad 块 1: diff_snr 3.2975430102279226 < 6.0",
+        "E2 @ 0.060 rad 块 1: β 0.5738786680858332 超出 [0.75, 1.25]",
+        "E2 @ 0.060 rad 块 2: diff_snr 5.796668174156332 < 6.0",
+        "E2 @ 0.090 rad 块 1: cosine 0.7950722564841987 < 0.8",
+        "E2 @ 0.090 rad 块 1: diff_snr 4.145390956564847 < 6.0",
+        "E2 @ 0.090 rad 块 1: β 0.6269467480086991 超出 [0.75, 1.25]",
+        "E2 @ 0.090 rad 块 2: cosine 0.7614459614527969 < 0.8",
+        "E2 @ 0.090 rad 块 2: diff_snr 4.124735867893485 < 6.0",
+        "E2 @ 0.090 rad 块 2: β 0.45150170359123554 超出 [0.75, 1.25]"
+      ],
+      "beta_sequence": [
+        {
+          "amp_rad": 0.03,
+          "beta_median": 1.7843648134452779,
+          "outside_verified_range": false
+        },
+        {
+          "amp_rad": 0.06,
+          "beta_median": 0.8023511130876804,
+          "outside_verified_range": false
+        },
+        {
+          "amp_rad": 0.09,
+          "beta_median": 0.5392242257999673,
+          "outside_verified_range": false
+        }
+      ],
+      "amps": [
+        {
+          "amp_rad": 0.03,
+          "outside_verified_range": false,
+          "scale_vs_design_amp": 0.48292147555532666,
+          "n_blocks": 2,
+          "beta_median": 1.7843648134452779,
+          "cosine_median": 0.7456112353240681,
+          "snr_median": 4.513154510947592,
+          "two_block_cosine": 0.9904481559193481,
+          "two_block_rms_ratio": 0.8932542018203345,
+          "saturated_fraction_max": 0.0,
+          "diff_rms_median": 462.690215391344,
+          "blocks": [
+            {
+              "status": "ok",
+              "diff_rms": 488.7776981521811,
+              "noise_rms": 95.17183185226621,
+              "diff_snr": 5.135739100944314,
+              "cosine_vs_predicted": 0.7339662635330134,
+              "beta": 1.8571670518482233,
+              "amplitude_ratio": 0.2900689388542085,
+              "relative_amplitude_error": 0.7099310611457915,
+              "predicted_diff_rms": 193.16859000594735,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE2_amp0.030_b01_p0_+",
+                "aE2_amp0.030_b01_p1_-",
+                "aE2_amp0.030_b01_p2_-",
+                "aE2_amp0.030_b01_p3_+"
+              ],
+              "probe_files": [
+                "sample_0056.npz",
+                "sample_0057.npz",
+                "sample_0058.npz",
+                "sample_0059.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 1
+            },
+            {
+              "status": "ok",
+              "diff_rms": 436.6027326305069,
+              "noise_rms": 112.2207649525547,
+              "diff_snr": 3.89056992095087,
+              "cosine_vs_predicted": 0.7572562071151229,
+              "beta": 1.7115625750423322,
+              "amplitude_ratio": 0.3350371009369604,
+              "relative_amplitude_error": 0.6649628990630396,
+              "predicted_diff_rms": 193.16859000594735,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE2_amp0.030_b02_p0_+",
+                "aE2_amp0.030_b02_p1_-",
+                "aE2_amp0.030_b02_p2_-",
+                "aE2_amp0.030_b02_p3_+"
+              ],
+              "probe_files": [
+                "sample_0021.npz",
+                "sample_0022.npz",
+                "sample_0023.npz",
+                "sample_0024.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 2
+            }
+          ],
+          "reasons": [
+            "E2 @ 0.030 rad 块 1: diff_snr 5.135739100944314 < 6.0",
+            "E2 @ 0.030 rad 块 1: cosine 0.7339662635330134 < 0.8",
+            "E2 @ 0.030 rad 块 1: β 1.8571670518482233 超出 [0.75, 1.25]",
+            "E2 @ 0.030 rad 块 2: diff_snr 3.89056992095087 < 6.0",
+            "E2 @ 0.030 rad 块 2: cosine 0.7572562071151229 < 0.8",
+            "E2 @ 0.030 rad 块 2: β 1.7115625750423322 超出 [0.75, 1.25]"
+          ],
+          "outside_range_note": null
+        },
+        {
+          "amp_rad": 0.06,
+          "outside_verified_range": false,
+          "scale_vs_design_amp": 0.9658429511106533,
+          "n_blocks": 2,
+          "beta_median": 0.8023511130876804,
+          "cosine_median": 0.6760677405963623,
+          "snr_median": 4.5471055921921275,
+          "two_block_cosine": 0.8051347269732108,
+          "two_block_rms_ratio": 1.1187757012944108,
+          "saturated_fraction_max": 0.0,
+          "diff_rms_median": 452.6048164929589,
+          "blocks": [
+            {
+              "status": "ok",
+              "diff_rms": 427.23240238827714,
+              "noise_rms": 129.56082788401517,
+              "diff_snr": 3.2975430102279226,
+              "cosine_vs_predicted": 0.518946280895071,
+              "beta": 0.5738786680858332,
+              "amplitude_ratio": 0.4692720908290441,
+              "relative_amplitude_error": 0.5307279091709559,
+              "predicted_diff_rms": 386.3371800118947,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE2_amp0.060_b01_p0_+",
+                "aE2_amp0.060_b01_p1_-",
+                "aE2_amp0.060_b01_p2_-",
+                "aE2_amp0.060_b01_p3_+"
+              ],
+              "probe_files": [
+                "sample_0017.npz",
+                "sample_0018.npz",
+                "sample_0019.npz",
+                "sample_0020.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 1
+            },
+            {
+              "status": "ok",
+              "diff_rms": 477.9772305976407,
+              "noise_rms": 82.457235128386,
+              "diff_snr": 5.796668174156332,
+              "cosine_vs_predicted": 0.8331892002976536,
+              "beta": 1.0308235580895275,
+              "amplitude_ratio": 0.6734462343674451,
+              "relative_amplitude_error": 0.3265537656325549,
+              "predicted_diff_rms": 386.3371800118947,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE2_amp0.060_b02_p0_+",
+                "aE2_amp0.060_b02_p1_-",
+                "aE2_amp0.060_b02_p2_-",
+                "aE2_amp0.060_b02_p3_+"
+              ],
+              "probe_files": [
+                "sample_0060.npz",
+                "sample_0061.npz",
+                "sample_0062.npz",
+                "sample_0063.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 2
+            }
+          ],
+          "reasons": [
+            "E2 @ 0.060 rad 块 1: diff_snr 3.2975430102279226 < 6.0",
+            "E2 @ 0.060 rad 块 1: cosine 0.518946280895071 < 0.8",
+            "E2 @ 0.060 rad 块 1: β 0.5738786680858332 超出 [0.75, 1.25]",
+            "E2 @ 0.060 rad 块 2: diff_snr 5.796668174156332 < 6.0"
+          ],
+          "outside_range_note": null
+        },
+        {
+          "amp_rad": 0.09,
+          "outside_verified_range": false,
+          "scale_vs_design_amp": 1.44876442666598,
+          "n_blocks": 2,
+          "beta_median": 0.5392242257999673,
+          "cosine_median": 0.7782591089684978,
+          "snr_median": 4.135063412229166,
+          "two_block_cosine": 0.9492657048632326,
+          "two_block_rms_ratio": 0.751962617581599,
+          "saturated_fraction_max": 0.0,
+          "diff_rms_median": 400.2917678305073,
+          "blocks": [
+            {
+              "status": "ok",
+              "diff_rms": 456.96382310150904,
+              "noise_rms": 110.2341921159061,
+              "diff_snr": 4.145390956564847,
+              "cosine_vs_predicted": 0.7950722564841987,
+              "beta": 0.6269467480086991,
+              "amplitude_ratio": 1.008283231452545,
+              "relative_amplitude_error": 0.008283231452544948,
+              "predicted_diff_rms": 579.505770017842,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE2_amp0.090_b01_p0_+",
+                "aE2_amp0.090_b01_p1_-",
+                "aE2_amp0.090_b01_p2_-",
+                "aE2_amp0.090_b01_p3_+"
+              ],
+              "probe_files": [
+                "sample_0047.npz",
+                "sample_0048.npz",
+                "sample_0049.npz",
+                "sample_0050.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 1
+            },
+            {
+              "status": "ok",
+              "diff_rms": 343.6197125595055,
+              "noise_rms": 83.30708282055235,
+              "diff_snr": 4.124735867893485,
+              "cosine_vs_predicted": 0.7614459614527969,
+              "beta": 0.45150170359123554,
+              "amplitude_ratio": 1.2841589469121757,
+              "relative_amplitude_error": 0.2841589469121757,
+              "predicted_diff_rms": 579.505770017842,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE2_amp0.090_b02_p0_+",
+                "aE2_amp0.090_b02_p1_-",
+                "aE2_amp0.090_b02_p2_-",
+                "aE2_amp0.090_b02_p3_+"
+              ],
+              "probe_files": [
+                "sample_0009.npz",
+                "sample_0010.npz",
+                "sample_0011.npz",
+                "sample_0012.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 2
+            }
+          ],
+          "reasons": [
+            "E2 @ 0.090 rad 块 1: diff_snr 4.145390956564847 < 6.0",
+            "E2 @ 0.090 rad 块 1: cosine 0.7950722564841987 < 0.8",
+            "E2 @ 0.090 rad 块 1: β 0.6269467480086991 超出 [0.75, 1.25]",
+            "E2 @ 0.090 rad 块 2: diff_snr 4.124735867893485 < 6.0",
+            "E2 @ 0.090 rad 块 2: cosine 0.7614459614527969 < 0.8",
+            "E2 @ 0.090 rad 块 2: β 0.45150170359123554 超出 [0.75, 1.25]"
+          ],
+          "outside_range_note": null
+        }
+      ],
+      "outside_range": [],
+      "note": "β 只描述本会话、本幅值区间；本文件不推断「β 非线性成立」，也不据此给串扰强度结论"
+    },
+    {
+      "name": "E3",
+      "design_amp_rad": 0.07791600202314075,
+      "amp_bounds_rad": [
+        0.03,
+        0.1
+      ],
+      "gradient_usable": false,
+      "reasons": [
+        "E3 @ 0.030 rad 块 1: cosine 0.30427789259546384 < 0.8",
+        "E3 @ 0.030 rad 块 1: diff_snr 3.8768595481450268 < 6.0",
+        "E3 @ 0.030 rad 块 2: cosine 0.2641380809726567 < 0.8",
+        "E3 @ 0.030 rad 块 2: diff_snr 5.971108024440656 < 6.0",
+        "E3 @ 0.060 rad 块 1: cosine 0.46403825884563416 < 0.8",
+        "E3 @ 0.060 rad 块 1: diff_snr 3.8939576032976966 < 6.0",
+        "E3 @ 0.060 rad 块 1: β 0.6072667645340045 超出 [0.75, 1.25]",
+        "E3 @ 0.060 rad 块 2: cosine 0.43961728954873536 < 0.8",
+        "E3 @ 0.060 rad 块 2: diff_snr 5.606445645792427 < 6.0",
+        "E3 @ 0.060 rad 块 2: β 0.46347607378262423 超出 [0.75, 1.25]",
+        "E3 @ 0.060 rad: two_block_cosine 0.6889870241550046 < 0.8",
+        "E3 @ 0.090 rad 块 1: cosine 0.4554615521742735 < 0.8",
+        "E3 @ 0.090 rad 块 1: diff_snr 3.0942412629059772 < 6.0",
+        "E3 @ 0.090 rad 块 1: β 0.33075526018066137 超出 [0.75, 1.25]",
+        "E3 @ 0.090 rad 块 2: cosine 0.5366412222604691 < 0.8",
+        "E3 @ 0.090 rad 块 2: diff_snr 3.459625822868044 < 6.0",
+        "E3 @ 0.090 rad 块 2: β 0.4417547220676065 超出 [0.75, 1.25]",
+        "E3 @ 0.090 rad: two_block_cosine 0.7918924440087941 < 0.8"
+      ],
+      "beta_sequence": [
+        {
+          "amp_rad": 0.03,
+          "beta_median": 0.7869275270856992,
+          "outside_verified_range": false
+        },
+        {
+          "amp_rad": 0.06,
+          "beta_median": 0.5353714191583143,
+          "outside_verified_range": false
+        },
+        {
+          "amp_rad": 0.09,
+          "beta_median": 0.386254991124134,
+          "outside_verified_range": false
+        }
+      ],
+      "amps": [
+        {
+          "amp_rad": 0.03,
+          "outside_verified_range": false,
+          "scale_vs_design_amp": 0.38503002234496214,
+          "n_blocks": 2,
+          "beta_median": 0.7869275270856992,
+          "cosine_median": 0.28420798678406023,
+          "snr_median": 4.923983786292841,
+          "two_block_cosine": 0.8684774945865463,
+          "two_block_rms_ratio": 1.1437904038382907,
+          "saturated_fraction_max": 0.0,
+          "diff_rms_median": 428.4646174786683,
+          "blocks": [
+            {
+              "status": "ok",
+              "diff_rms": 399.72622016735926,
+              "noise_rms": 103.10567489054834,
+              "diff_snr": 3.8768595481450268,
+              "cosine_vs_predicted": 0.30427789259546384,
+              "beta": 0.7897296622942523,
+              "amplitude_ratio": 0.11723636624381918,
+              "relative_amplitude_error": 0.8827636337561808,
+              "predicted_diff_rms": 154.01200903905783,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE3_amp0.030_b01_p0_+",
+                "aE3_amp0.030_b01_p1_-",
+                "aE3_amp0.030_b01_p2_-",
+                "aE3_amp0.030_b01_p3_+"
+              ],
+              "probe_files": [
+                "sample_0030.npz",
+                "sample_0031.npz",
+                "sample_0032.npz",
+                "sample_0033.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 1
+            },
+            {
+              "status": "ok",
+              "diff_rms": 457.2030147899773,
+              "noise_rms": 76.56920841468211,
+              "diff_snr": 5.971108024440656,
+              "cosine_vs_predicted": 0.2641380809726567,
+              "beta": 0.7841253918771461,
+              "amplitude_ratio": 0.0889767459932593,
+              "relative_amplitude_error": 0.9110232540067407,
+              "predicted_diff_rms": 154.01200903905783,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE3_amp0.030_b02_p0_+",
+                "aE3_amp0.030_b02_p1_-",
+                "aE3_amp0.030_b02_p2_-",
+                "aE3_amp0.030_b02_p3_+"
+              ],
+              "probe_files": [
+                "sample_0073.npz",
+                "sample_0074.npz",
+                "sample_0075.npz",
+                "sample_0076.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 2
+            }
+          ],
+          "reasons": [
+            "E3 @ 0.030 rad 块 1: diff_snr 3.8768595481450268 < 6.0",
+            "E3 @ 0.030 rad 块 1: cosine 0.30427789259546384 < 0.8",
+            "E3 @ 0.030 rad 块 2: diff_snr 5.971108024440656 < 6.0",
+            "E3 @ 0.030 rad 块 2: cosine 0.2641380809726567 < 0.8"
+          ],
+          "outside_range_note": null
+        },
+        {
+          "amp_rad": 0.06,
+          "outside_verified_range": false,
+          "scale_vs_design_amp": 0.7700600446899243,
+          "n_blocks": 2,
+          "beta_median": 0.5353714191583143,
+          "cosine_median": 0.4518277741971848,
+          "snr_median": 4.750201624545062,
+          "two_block_cosine": 0.6889870241550046,
+          "two_block_rms_ratio": 0.805613676783195,
+          "saturated_fraction_max": 0.0,
+          "diff_rms_median": 363.9193484351847,
+          "blocks": [
+            {
+              "status": "ok",
+              "diff_rms": 403.0976870794732,
+              "noise_rms": 103.51876629013621,
+              "diff_snr": 3.8939576032976966,
+              "cosine_vs_predicted": 0.46403825884563416,
+              "beta": 0.6072667645340045,
+              "amplitude_ratio": 0.35459129043185117,
+              "relative_amplitude_error": 0.6454087095681489,
+              "predicted_diff_rms": 308.02401807811566,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE3_amp0.060_b01_p0_+",
+                "aE3_amp0.060_b01_p1_-",
+                "aE3_amp0.060_b01_p2_-",
+                "aE3_amp0.060_b01_p3_+"
+              ],
+              "probe_files": [
+                "sample_0026.npz",
+                "sample_0027.npz",
+                "sample_0028.npz",
+                "sample_0029.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 1
+            },
+            {
+              "status": "ok",
+              "diff_rms": 324.74100979089616,
+              "noise_rms": 57.92279642175975,
+              "diff_snr": 5.606445645792427,
+              "cosine_vs_predicted": 0.43961728954873536,
+              "beta": 0.46347607378262423,
+              "amplitude_ratio": 0.41698670590020454,
+              "relative_amplitude_error": 0.5830132940997954,
+              "predicted_diff_rms": 308.02401807811566,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE3_amp0.060_b02_p0_+",
+                "aE3_amp0.060_b02_p1_-",
+                "aE3_amp0.060_b02_p2_-",
+                "aE3_amp0.060_b02_p3_+"
+              ],
+              "probe_files": [
+                "sample_0081.npz",
+                "sample_0082.npz",
+                "sample_0083.npz",
+                "sample_0084.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 2
+            }
+          ],
+          "reasons": [
+            "E3 @ 0.060 rad 块 1: diff_snr 3.8939576032976966 < 6.0",
+            "E3 @ 0.060 rad 块 1: cosine 0.46403825884563416 < 0.8",
+            "E3 @ 0.060 rad 块 1: β 0.6072667645340045 超出 [0.75, 1.25]",
+            "E3 @ 0.060 rad 块 2: diff_snr 5.606445645792427 < 6.0",
+            "E3 @ 0.060 rad 块 2: cosine 0.43961728954873536 < 0.8",
+            "E3 @ 0.060 rad 块 2: β 0.46347607378262423 超出 [0.75, 1.25]",
+            "E3 @ 0.060 rad: two_block_cosine 0.6889870241550046 < 0.8"
+          ],
+          "outside_range_note": null
+        },
+        {
+          "amp_rad": 0.09,
+          "outside_verified_range": false,
+          "scale_vs_design_amp": 1.1550900670348865,
+          "n_blocks": 2,
+          "beta_median": 0.386254991124134,
+          "cosine_median": 0.4960513872173713,
+          "snr_median": 3.2769335428870106,
+          "two_block_cosine": 0.7918924440087941,
+          "two_block_rms_ratio": 1.1335537880017983,
+          "saturated_fraction_max": 0.0,
+          "diff_rms_median": 357.9352571965128,
+          "blocks": [
+            {
+              "status": "ok",
+              "diff_rms": 335.52963061853785,
+              "noise_rms": 108.43680311580583,
+              "diff_snr": 3.0942412629059772,
+              "cosine_vs_predicted": 0.4554615521742735,
+              "beta": 0.33075526018066137,
+              "amplitude_ratio": 0.6271864743608009,
+              "relative_amplitude_error": 0.3728135256391991,
+              "predicted_diff_rms": 462.0360271171735,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE3_amp0.090_b01_p0_+",
+                "aE3_amp0.090_b01_p1_-",
+                "aE3_amp0.090_b01_p2_-",
+                "aE3_amp0.090_b01_p3_+"
+              ],
+              "probe_files": [
+                "sample_0039.npz",
+                "sample_0040.npz",
+                "sample_0041.npz",
+                "sample_0042.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 1
+            },
+            {
+              "status": "ok",
+              "diff_rms": 380.34088377448774,
+              "noise_rms": 109.93699990919353,
+              "diff_snr": 3.459625822868044,
+              "cosine_vs_predicted": 0.5366412222604691,
+              "beta": 0.4417547220676065,
+              "amplitude_ratio": 0.6519088241577118,
+              "relative_amplitude_error": 0.3480911758422882,
+              "predicted_diff_rms": 462.0360271171735,
+              "saturated_fraction": 0.0,
+              "probe_labels": [
+                "aE3_amp0.090_b02_p0_+",
+                "aE3_amp0.090_b02_p1_-",
+                "aE3_amp0.090_b02_p2_-",
+                "aE3_amp0.090_b02_p3_+"
+              ],
+              "probe_files": [
+                "sample_0051.npz",
+                "sample_0052.npz",
+                "sample_0053.npz",
+                "sample_0054.npz"
+              ],
+              "exposure_ms": [
+                0.066,
+                0.066,
+                0.066,
+                0.066
+              ],
+              "n_frames": 20,
+              "block": 2
+            }
+          ],
+          "reasons": [
+            "E3 @ 0.090 rad 块 1: diff_snr 3.0942412629059772 < 6.0",
+            "E3 @ 0.090 rad 块 1: cosine 0.4554615521742735 < 0.8",
+            "E3 @ 0.090 rad 块 1: β 0.33075526018066137 超出 [0.75, 1.25]",
+            "E3 @ 0.090 rad 块 2: diff_snr 3.459625822868044 < 6.0",
+            "E3 @ 0.090 rad 块 2: cosine 0.5366412222604691 < 0.8",
+            "E3 @ 0.090 rad 块 2: β 0.4417547220676065 超出 [0.75, 1.25]",
+            "E3 @ 0.090 rad: two_block_cosine 0.7918924440087941 < 0.8"
+          ],
+          "outside_range_note": null
+        }
+      ],
+      "outside_range": [],
+      "note": "β 只描述本会话、本幅值区间；本文件不推断「β 非线性成立」，也不据此给串扰强度结论"
+    }
+  ],
+  "net_energy": {
+    "available": true,
+    "unit": "counts/ms",
+    "window": {
+      "name": "analysis_crop",
+      "origin_xy": [
+        1164,
+        1040
+      ],
+      "crop": 128
+    },
+    "sources": {
+      "analysis_crop": "reference_start.mean / BlockData.diff",
+      "full_frame": "reference_start.full_sum_rate",
+      "dark": "load_probe 同曝光暗场（已进入净 counts/ms）"
+    },
+    "F0": {
+      "value": 15308681.818181816,
+      "denominator": "F0",
+      "window": "analysis_crop",
+      "unit": "counts/ms",
+      "definition": "平相位同窗能量（reference_start，暗减）"
+    },
+    "S0": {
+      "value": 1131721334.7687128,
+      "denominator": "S0",
+      "window": "full_frame",
+      "unit": "counts/ms",
+      "definition": "平相位全光量（reference_start 全帧，暗减）"
+    },
+    "M0": {
+      "definition": "同方向 ± 差分在 analysis_crop 内的净积分（ABBA 可动信号）",
+      "window": "analysis_crop",
+      "unit": "counts/ms"
+    },
+    "per_block": [
+      {
+        "name": "E1",
+        "amp_rad": 0.03,
+        "block": 1,
+        "M0": 193981.81818181806,
+        "M0_over_F0": 0.012736253079323424
+      },
+      {
+        "name": "E1",
+        "amp_rad": 0.03,
+        "block": 2,
+        "M0": -97389.39393939404,
+        "M0_over_F0": -0.006394289836439474
+      },
+      {
+        "name": "E1",
+        "amp_rad": 0.06,
+        "block": 1,
+        "M0": -338387.87878787867,
+        "M0_over_F0": -0.02221751349489
+      },
+      {
+        "name": "E1",
+        "amp_rad": 0.06,
+        "block": 2,
+        "M0": -151746.9696969696,
+        "M0_over_F0": -0.009963242061529345
+      },
+      {
+        "name": "E1",
+        "amp_rad": 0.09,
+        "block": 1,
+        "M0": 82119.6969696969,
+        "M0_over_F0": 0.0053917282207505395
+      },
+      {
+        "name": "E1",
+        "amp_rad": 0.09,
+        "block": 2,
+        "M0": -174051.5151515152,
+        "M0_over_F0": -0.011427690319572283
+      },
+      {
+        "name": "E2",
+        "amp_rad": 0.03,
+        "block": 1,
+        "M0": 153996.96969696973,
+        "M0_over_F0": 0.010110970182118562
+      },
+      {
+        "name": "E2",
+        "amp_rad": 0.03,
+        "block": 2,
+        "M0": 267865.15151515155,
+        "M0_over_F0": 0.017587206846523176
+      },
+      {
+        "name": "E2",
+        "amp_rad": 0.06,
+        "block": 1,
+        "M0": 12149.999999999884,
+        "M0_over_F0": 0.0007977318511817229
+      },
+      {
+        "name": "E2",
+        "amp_rad": 0.06,
+        "block": 2,
+        "M0": -161245.45454545447,
+        "M0_over_F0": -0.010586883534912344
+      },
+      {
+        "name": "E2",
+        "amp_rad": 0.09,
+        "block": 1,
+        "M0": -297178.78787878784,
+        "M0_over_F0": -0.01951185058325006
+      },
+      {
+        "name": "E2",
+        "amp_rad": 0.09,
+        "block": 2,
+        "M0": 154407.57575757577,
+        "M0_over_F0": 0.010137929320623393
+      },
+      {
+        "name": "E3",
+        "amp_rad": 0.03,
+        "block": 1,
+        "M0": -23187.878787878697,
+        "M0_over_F0": -0.0015224452239038727
+      },
+      {
+        "name": "E3",
+        "amp_rad": 0.03,
+        "block": 2,
+        "M0": -235590.90909090906,
+        "M0_over_F0": -0.01546817876795701
+      },
+      {
+        "name": "E3",
+        "amp_rad": 0.06,
+        "block": 1,
+        "M0": 224854.5454545453,
+        "M0_over_F0": 0.014763261958195967
+      },
+      {
+        "name": "E3",
+        "amp_rad": 0.06,
+        "block": 2,
+        "M0": -62096.96969696969,
+        "M0_over_F0": -0.004077097167830408
+      },
+      {
+        "name": "E3",
+        "amp_rad": 0.09,
+        "block": 1,
+        "M0": -284783.3333333334,
+        "M0_over_F0": -0.01869800293709497
+      },
+      {
+        "name": "E3",
+        "amp_rad": 0.09,
+        "block": 2,
+        "M0": 439112.1212121212,
+        "M0_over_F0": 0.028830759286492338
+      }
+    ],
+    "caveat": "M0 是差分净积分，不是衍射效率分子；F0 / M0 / S0 三个分母不可互换"
+  },
+  "summary": {
+    "gradient_usable_directions": [],
+    "unusable_directions": {
+      "E1": [
+        "E1 @ 0.030 rad 块 1: diff_snr 5.396545270309203 < 6.0",
+        "E1 @ 0.030 rad 块 2: diff_snr 5.178166765736651 < 6.0",
+        "E1 @ 0.030 rad 块 2: β 1.5796564443458865 超出 [0.75, 1.25]",
+        "E1 @ 0.030 rad: two_block_rms_ratio 1.7653709423998805 超出 [0.7, 1.4]",
+        "E1 @ 0.060 rad 块 1: diff_snr 5.723017079990182 < 6.0",
+        "E1 @ 0.060 rad 块 2: diff_snr 4.187822200703798 < 6.0",
+        "E1 @ 0.060 rad 块 2: β 0.464842337060588 超出 [0.75, 1.25]",
+        "E1 @ 0.060 rad: two_block_rms_ratio 0.6443277018574829 超出 [0.7, 1.4]",
+        "E1 @ 0.090 rad 块 1: diff_snr 3.217922904855888 < 6.0",
+        "E1 @ 0.090 rad 块 1: β 0.26531643649541764 超出 [0.75, 1.25]",
+        "E1 @ 0.090 rad 块 2: diff_snr 4.326817158279718 < 6.0",
+        "E1 @ 0.090 rad 块 2: β 0.306866476290337 超出 [0.75, 1.25]"
+      ],
+      "E2": [
+        "E2 @ 0.030 rad 块 1: cosine 0.7339662635330134 < 0.8",
+        "E2 @ 0.030 rad 块 1: diff_snr 5.135739100944314 < 6.0",
+        "E2 @ 0.030 rad 块 1: β 1.8571670518482233 超出 [0.75, 1.25]",
+        "E2 @ 0.030 rad 块 2: cosine 0.7572562071151229 < 0.8",
+        "E2 @ 0.030 rad 块 2: diff_snr 3.89056992095087 < 6.0",
+        "E2 @ 0.030 rad 块 2: β 1.7115625750423322 超出 [0.75, 1.25]",
+        "E2 @ 0.060 rad 块 1: cosine 0.518946280895071 < 0.8",
+        "E2 @ 0.060 rad 块 1: diff_snr 3.2975430102279226 < 6.0",
+        "E2 @ 0.060 rad 块 1: β 0.5738786680858332 超出 [0.75, 1.25]",
+        "E2 @ 0.060 rad 块 2: diff_snr 5.796668174156332 < 6.0",
+        "E2 @ 0.090 rad 块 1: cosine 0.7950722564841987 < 0.8",
+        "E2 @ 0.090 rad 块 1: diff_snr 4.145390956564847 < 6.0",
+        "E2 @ 0.090 rad 块 1: β 0.6269467480086991 超出 [0.75, 1.25]",
+        "E2 @ 0.090 rad 块 2: cosine 0.7614459614527969 < 0.8",
+        "E2 @ 0.090 rad 块 2: diff_snr 4.124735867893485 < 6.0",
+        "E2 @ 0.090 rad 块 2: β 0.45150170359123554 超出 [0.75, 1.25]"
+      ],
+      "E3": [
+        "E3 @ 0.030 rad 块 1: cosine 0.30427789259546384 < 0.8",
+        "E3 @ 0.030 rad 块 1: diff_snr 3.8768595481450268 < 6.0",
+        "E3 @ 0.030 rad 块 2: cosine 0.2641380809726567 < 0.8",
+        "E3 @ 0.030 rad 块 2: diff_snr 5.971108024440656 < 6.0",
+        "E3 @ 0.060 rad 块 1: cosine 0.46403825884563416 < 0.8",
+        "E3 @ 0.060 rad 块 1: diff_snr 3.8939576032976966 < 6.0",
+        "E3 @ 0.060 rad 块 1: β 0.6072667645340045 超出 [0.75, 1.25]",
+        "E3 @ 0.060 rad 块 2: cosine 0.43961728954873536 < 0.8",
+        "E3 @ 0.060 rad 块 2: diff_snr 5.606445645792427 < 6.0",
+        "E3 @ 0.060 rad 块 2: β 0.46347607378262423 超出 [0.75, 1.25]",
+        "E3 @ 0.060 rad: two_block_cosine 0.6889870241550046 < 0.8",
+        "E3 @ 0.090 rad 块 1: cosine 0.4554615521742735 < 0.8",
+        "E3 @ 0.090 rad 块 1: diff_snr 3.0942412629059772 < 6.0",
+        "E3 @ 0.090 rad 块 1: β 0.33075526018066137 超出 [0.75, 1.25]",
+        "E3 @ 0.090 rad 块 2: cosine 0.5366412222604691 < 0.8",
+        "E3 @ 0.090 rad 块 2: diff_snr 3.459625822868044 < 6.0",
+        "E3 @ 0.090 rad 块 2: β 0.4417547220676065 超出 [0.75, 1.25]",
+        "E3 @ 0.090 rad: two_block_cosine 0.7918924440087941 < 0.8"
+      ]
+    },
+    "outside_verified_range": [],
+    "not_judgeable": [
+      "β 只描述本会话、本幅值区间的序列；不得写「β 非线性成立」",
+      "照明覆盖不足的探针不能判定串扰强度，只能写「不能判定」",
+      "能量段按 F0 / M0 / S0 命名分母；三者不可互换"
+    ]
+  }
+}

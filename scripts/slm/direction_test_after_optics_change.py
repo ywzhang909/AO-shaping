@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import time
 from pathlib import Path
 
 import numpy as np
@@ -125,7 +124,6 @@ def main() -> None:
             gray = {k: phase_to_slm_grayscale(v, slm=slm) for k, v in phases.items()}
             with create_camera("daheng", 0, exposure_time_ms=exposure) as cam:
                 slm.display_data(gray["A"])
-                time.sleep(0.4)
                 cam.get_numpy_image(n_sample=1)
                 first = np.asarray(cam.get_numpy_image(n_sample=1), dtype=float)
                 if first.ndim == 1:
@@ -145,7 +143,6 @@ def main() -> None:
                 core_mask = (np.abs(yy - row) <= half - 3) & (np.abs(xx - col) <= half - 3)
                 for label in order:
                     slm.display_data(gray[label])
-                    time.sleep(0.4)
                     for _ in range(2):
                         cam.get_numpy_image(n_sample=1)
                     for _ in range(args.frames):

@@ -517,7 +517,6 @@ def execute(args: argparse.Namespace, plan: dict[str, Any]) -> int:
                 pattern_id = item["id"]
                 phase, gray = arrays[pattern_id]
                 slm.display_data(gray)
-                time.sleep(0.8)
                 frame = np.asarray(cam.get_numpy_image(1, True)).copy()
                 if frame.shape != NATIVE_CCD_SHAPE:
                     raise RuntimeError(

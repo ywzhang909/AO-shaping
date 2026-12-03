@@ -14,7 +14,14 @@
 
 from __future__ import annotations
 
-from .core import PhaseStepResult, analyze_step, far_field_metric
+from .core import (
+    PhaseStepResult,
+    analyze_step,
+    combine_ratio_trace,
+    dual_far_field_metric,
+    far_field_metric,
+    reference_energy,
+)
 from .measure import (
     SpeedMeasurementResult,
     build_pattern,
@@ -27,7 +34,10 @@ __all__ = [
     "SpeedMeasurementResult",
     "analyze_step",
     "build_pattern",
+    "combine_ratio_trace",
+    "dual_far_field_metric",
     "far_field_metric",
+    "reference_energy",
     "run_speed_measurement",
     "write_pattern",
 ]

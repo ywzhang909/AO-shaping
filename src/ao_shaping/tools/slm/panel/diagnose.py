@@ -142,7 +142,6 @@ def step_freezing(
     ]:
         slot = 10 + len(frames)
         slm.display_data(pat, memory_number=slot, memory_mode=MEMORY_MODE_INTERNAL)
-        time.sleep(settle_s)
         frames[tag] = _grab_frame(camera)
 
     px, py, peak, bucket = peak_and_bucket(frames["flat"])
@@ -225,7 +224,6 @@ def step_linearity(
     w, h = slm.Panel_Res[0], slm.Panel_Res[1]
     pat = depth_pattern(period_ref, gray_for_2pi, h, w)
     slm.display_data(pat, memory_number=12, memory_mode=MEMORY_MODE_INTERNAL)
-    time.sleep(settle_s)
 
     values: list[float] = []
     exposures = [base_exposure_ms, base_exposure_ms * 4, base_exposure_ms * 20]

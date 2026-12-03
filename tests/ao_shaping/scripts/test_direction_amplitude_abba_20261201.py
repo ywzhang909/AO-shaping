@@ -29,6 +29,9 @@ CAPTURE = pytest.importorskip(
 ANALYSIS = pytest.importorskip(
     "scripts.slm.direction_amplitude_abba_analysis_20261201"
 )
+METRICS = pytest.importorskip(
+    "ao_shaping.utils.image.direction_metrics"
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -196,6 +199,19 @@ def test_self_test_returns_zero() -> None:
     assert CAPTURE.self_test() == 0
 
 
+def test_exposure_lock_flag_parses() -> None:
+    """``--exposure-lock-ms`` 复用 capture 的解析器（auto 或正数毫秒）。
+
+    锁定曝光是「一个暗场覆盖全部探针」的前提：逐探针阶梯会让曝光漂移
+    （run1 已混 0.066/0.141/0.074 ms）；锁值经 ``iterate_plan`` 原样交给
+    ``capture.capture`` 的命名空间（``exposure_lock_ms``），缺省仍是旧行为。
+    """
+    parser = CAPTURE.build_parser()
+    assert parser.parse_args(["--exposure-lock-ms", "auto"]).exposure_lock_ms == "auto"
+    assert parser.parse_args(["--exposure-lock-ms", "0.07"]).exposure_lock_ms == 0.07
+    assert parser.parse_args([]).exposure_lock_ms is None
+
+
 # --------------------------------------------------------------------------- #
 # 离线判读
 # --------------------------------------------------------------------------- #
@@ -204,6 +220,30 @@ def test_self_test_returns_zero() -> None:
 def test_analysis_self_test_returns_zero() -> None:
     """判读脚本自检（β=1、β≈0.5、参考漂移、产物）全部通过。"""
     assert ANALYSIS.self_test() == 0
+
+
+def test_beta_ci_and_template_gate_fields_in_analysis(tmp_path: Path) -> None:
+    """合成会话的分析文档含 #260 新字段，且旧 β 点估计不变。"""
+    run, design = ANALYSIS._synthetic_run(tmp_path / "ok260", scale=1.0)
+    document = ANALYSIS.analyse(run, design, dark_path=None, ref_shift_tol_px=1.0)
+
+    assert document["schema"] == ANALYSIS.SCHEMA
+    assert "estimator_config" in document
+    direction = document["directions"][0]
+    assert direction["beta_state_counts"]["inside"] > 0
+    assert direction["l2_probe"]["template_mismatch_amps"] == []
+    block = direction["amps"][0]["blocks"][0]
+    assert block["beta_state"] == "inside"
+    assert block["beta_ci_state"] == "inside"
+    assert block["template_gate"]["state"] == "ok"
+    assert block["robust_estimate"] is not None
+    assert block["frame_budget"]["frames_per_probe_required"] >= 1
+    assert block["beta"] == pytest.approx(1.0, abs=0.05)
+
+    summary_seq = direction["beta_sequence"][0]
+    assert summary_seq["beta_ci_low_median"] is not None
+    assert summary_seq["beta_ci_high_median"] is not None
+    assert summary_seq["beta_state_counts"]["inside"] > 0
 
 
 def test_beta_one_is_usable_without_dark(tmp_path: Path) -> None:
@@ -226,7 +266,44 @@ def test_half_scale_is_not_usable(tmp_path: Path) -> None:
     direction = document["directions"][0]
     assert direction["gradient_usable"] is False
     assert abs(float(direction["amps"][0]["beta_median"]) - 0.5) < 0.05
+    first_block = direction["amps"][0]["blocks"][0]
+    assert first_block["beta"] == pytest.approx(0.5, abs=0.05)
+    assert first_block["amplitude_ratio"] * first_block["beta"] == pytest.approx(
+        first_block["cosine_vs_predicted"] ** 2
+    )
+    assert first_block["relative_amplitude_error"] == pytest.approx(
+        abs(first_block["amplitude_ratio"] - 1.0)
+    )
     assert any("β" in reason for reason in direction["reasons"])
+
+
+def test_legacy_beta_and_shared_amplitude_ratio_stay_distinct() -> None:
+    """脚本输出的 legacy beta 与共享 ratio 使用相反分母，不得合并。"""
+    predicted = np.array([1.0])
+    measured = np.array([4.0])
+    legacy_beta = float(measured.ravel() @ predicted.ravel() / np.dot(predicted, predicted))
+    shared = METRICS.amplitude_ratio(predicted, measured)
+    assert legacy_beta == pytest.approx(4.0)
+    assert shared["amplitude_ratio"] == pytest.approx(0.25)
+    assert shared["relative_amplitude_error"] == pytest.approx(0.75)
+    assert METRICS.cosine(predicted, predicted) == pytest.approx(1.0)
+
+
+def test_dark_energy_uses_shared_primitives_with_recorded_sources(
+    tmp_path: Path,
+) -> None:
+    run, design = ANALYSIS._synthetic_run(tmp_path / "sources", scale=1.0)
+    dark = tmp_path / "dark.npy"
+    np.save(dark, np.zeros((24, 24), dtype=np.float64))
+    document = ANALYSIS.analyse(run, design, dark_path=dark)
+    energy = document["net_energy"]
+
+    assert energy["F0"]["value"] > 0.0
+    assert energy["S0"]["value"] > energy["F0"]["value"]
+    assert energy["sources"]["analysis_crop"].startswith("reference_start")
+    assert energy["sources"]["full_frame"] == "reference_start.full_sum_rate"
+    for block in energy["per_block"]:
+        assert block["M0_over_F0"] == pytest.approx(block["M0"] / energy["F0"]["value"])
 
 
 def test_dark_enables_energy_triplet(tmp_path: Path) -> None:

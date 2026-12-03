@@ -12,7 +12,6 @@ wavefront correction using Santec and ThorlabWFS.
 
 from __future__ import annotations
 import json
-import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -362,7 +361,9 @@ def calculate_zernike_slm_response_matrix(
         magnitude_rad: Phase perturbation magnitude in radians (~0.5 rad recommended)
         n_cycles: Number of positive/negative cycles for averaging
         n_averages: WFS frames to average per measurement
-        wait_time_s: Wait time after applying SLM pattern
+        wait_time_s: legacy, ignored — Santec ``display_phase`` 在
+            ``wait_time_s=None`` 时已按像素翻转自动等待 (上限 200ms),
+            此处再 sleep 是重复等待; 保留参数仅为兼容既有调用方。
         save_path: Path to save results (None to skip saving).
             Saves: {save_path}.matrix.npy, {save_path}.variance.npy, {save_path}.json
 
@@ -402,7 +403,6 @@ def calculate_zernike_slm_response_matrix(
     # Reset SLM to flat
     zero_phase = np.zeros(slm_resolution, dtype=np.float64)
     slm.display_phase(zero_phase, memory_number=1)
-    time.sleep(wait_time_s * 2)  # Extra wait for SLM to stabilize
 
     # Measure each Zernike mode
     for mode_idx, (n, m) in enumerate(tqdm(slm_zernike_modes, desc="Zernike modes")):
@@ -415,22 +415,18 @@ def calculate_zernike_slm_response_matrix(
             # Positive perturbation
             phase_pos = generate_noll_polynomial(n, m, slm_resolution, magnitude_rad)
             slm.display_phase(phase_pos, memory_number=1)
-            time.sleep(wait_time_s)
             slopes_pos = measure_slopes()
 
-            # Reset to flat briefly
+            # Reset to flat
             slm.display_phase(zero_phase, memory_number=1)
-            time.sleep(wait_time_s)
 
             # Negative perturbation
             phase_neg = generate_noll_polynomial(n, m, slm_resolution, -magnitude_rad)
             slm.display_phase(phase_neg, memory_number=1)
-            time.sleep(wait_time_s)
             slopes_neg = measure_slopes()
 
             # Reset to flat
             slm.display_phase(zero_phase, memory_number=1)
-            time.sleep(wait_time_s)
 
             # Calculate response for this cycle
             response = (slopes_pos - slopes_neg) / (2 * magnitude_rad)
@@ -709,10 +705,6 @@ def _apply_zernike_correction_pid(
 
         # Apply to SLM
         slm.display_phase(current_correction, memory_number=1)
-
-        # Wait time between iterations
-        if wait_time_s > 0:
-            time.sleep(wait_time_s)
 
     logger.info(f"PID loop completed: {max_iterations} iterations")
 

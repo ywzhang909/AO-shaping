@@ -23,8 +23,10 @@ import pytest
 from ao_shaping.tools.slm.transfer.preflight import (
     ZeroOverlap,
     _disc_box_area,
+    accept_fixed_aperture,
     check_zero_overlap,
 )
+from ao_shaping.tools.slm.transfer.protocol import FixedAperture
 
 #: ``geometry_plan.json`` 的零级位置（sensor px）。
 ZERO_XY = (1294.8, 982.4)
@@ -138,6 +140,61 @@ def test_invalid_lengths_raise(side, radius) -> None:
     """边长/半径非正直接报错（静默返回 0 会把配置错误读成"没有重叠"）。"""
     with pytest.raises(ValueError):
         check_zero_overlap(100.0, 100.0, side, ZERO_XY, zero_radius=radius)
+
+
+# -- overlap → acceptance gate ---------------------------------------------
+#
+# Issue #214 的下一步：重叠面积不能只是一个显示数字，它必须能阻止一个 CV 被
+# 当成结论。未测零级与超阈值重叠都要返回「不可判定」。
+
+
+def _flat_target_frame(size: int = 400) -> np.ndarray:
+    """目标框中心 (100, 100)、边长 200 的平场帧（外部全黑）。"""
+    frame = np.zeros((size, size), dtype=float)
+    frame[0:201, 0:201] = 100.0
+    return frame
+
+
+def _target_aperture() -> FixedAperture:
+    return FixedAperture(centre_xy=(100.0, 100.0), half_side=100.0)
+
+
+def test_overlap_fraction_distinguishes_unmeasured_from_zero() -> None:
+    unmeasured = check_zero_overlap(100.0, 100.0, 200.0, None)
+    clean = check_zero_overlap(100.0, 100.0, 200.0, (500.0, 500.0))
+    measured = check_zero_overlap(100.0, 100.0, 200.0, (100.0, 220.0))
+
+    assert unmeasured.fraction() is None, "未测零级 ≠ 0 重叠"
+    assert clean.fraction() == 0.0
+    assert measured.fraction() == pytest.approx(measured.pct / 100.0)
+    assert measured.fraction() > 0.05
+
+
+def test_high_zero_overlap_makes_the_gate_undecidable() -> None:
+    overlap = check_zero_overlap(100.0, 100.0, 200.0, (100.0, 220.0))
+    result = accept_fixed_aperture(_flat_target_frame(), _target_aperture(), overlap, noise=1.0)
+
+    assert overlap.fraction() > 0.05
+    assert result["verdict"] == "indeterminate"
+    assert "high_zero_overlap" in result["reasons"]
+
+
+def test_unmeasured_zero_position_makes_the_gate_undecidable() -> None:
+    overlap = check_zero_overlap(100.0, 100.0, 200.0, None)
+    result = accept_fixed_aperture(_flat_target_frame(), _target_aperture(), overlap, noise=1.0)
+
+    assert overlap.fraction() is None
+    assert result["verdict"] == "indeterminate"
+    assert "zero_overlap_unknown" in result["reasons"]
+
+
+def test_clean_window_is_accepted_through_the_preflight_wrapper() -> None:
+    overlap = check_zero_overlap(100.0, 100.0, 200.0, (500.0, 500.0))
+    result = accept_fixed_aperture(_flat_target_frame(), _target_aperture(), overlap, noise=1.0)
+
+    assert overlap.fraction() == 0.0
+    assert result["verdict"] == "accepted"
+    assert result["available"] is True
 
 
 def _numeric_disc_box_area(cx, cy, radius, x0, x1, y0, y1, samples: int = 40001) -> float:

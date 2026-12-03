@@ -18,6 +18,7 @@ import pytest
 
 import ao_shaping.drivers.slm.santec.driver as slm_module
 from ao_shaping.drivers.slm.santec import (
+    FLAGS_RATE120,
     Santec,
     VideoMode,
 )
@@ -113,7 +114,7 @@ class TestExplicitInit:
         ) as slm:
             assert slm.wavelength == 1064
             assert slm._use_120hz is True
-            assert slm.flags == 1
+            assert slm.flags == FLAGS_RATE120
             assert slm._shift_x == 100
             assert slm._shift_y == -50
             assert slm.video_mode == 0
@@ -135,10 +136,11 @@ class TestExplicitInit:
             assert slm.wavelength is not None  # read from device
 
     def test_120hz_true(self, slm_config_dir):
-        """``use_120hz=True`` sets ``flags`` to ``FLAGS_RATE120`` (1)."""
+        """``use_120hz=True`` sets ``flags`` to ``FLAGS_RATE120`` (0x20000000)."""
         with Santec(use_120hz=True) as slm:
             assert slm._use_120hz is True
-            assert slm.flags == 1
+            assert FLAGS_RATE120 == 0x20000000
+            assert slm.flags == FLAGS_RATE120
 
     def test_120hz_false(self, slm_config_dir):
         """``use_120hz=False`` keeps ``flags`` at 0."""

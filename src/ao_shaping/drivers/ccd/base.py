@@ -591,6 +591,47 @@ class BaseCamera(ABC):
             f"(supported_bit_depths={tuple(self.supported_bit_depths)})"
         )
 
+    # --- 触发接口 (后端能力; 基类只定契约, 默认不支持) -------------------
+    # 触发开启后不再连续曝光: 每一帧都由外部信号或 trigger_software() 发起。
+    # 基类一律抛 CameraError 而不是静默 no-op: 调用方不能把「设了没生效」误当成
+    # 已经进入同步采集。支持的后端 (大恒) 覆写并回读设备真值校验。
+
+    def set_trigger_mode(self, enabled: bool) -> None:
+        """启用 (True) 或关闭 (False) 触发采集。
+
+        开启后 :meth:`get_numpy_image` 只在收到触发时拿到一帧; 关闭则恢复
+        连续采集。建议先设好曝光/位深再开触发: 改曝光后的丢帧不变量仍需
+        取到帧才能完成, 在触发模式下会等待下一次触发。
+
+        抛出:
+            CameraError: 后端不支持触发。
+        """
+        raise CameraError(f"{type(self).__name__} does not support trigger mode")
+
+    def set_trigger_source(self, source: str) -> None:
+        """选择触发源, 如 ``"software"`` / ``"line0"`` / ``"line2"`` / ``"line3"``。
+
+        抛出:
+            CameraError: 后端不支持触发, 或触发源不在设备支持列表内。
+        """
+        raise CameraError(f"{type(self).__name__} does not support trigger source")
+
+    def set_trigger_activation(self, rising: bool) -> None:
+        """选择硬件触发的有效边沿: True=上升沿, False=下降沿。
+
+        抛出:
+            CameraError: 后端不支持触发边沿选择。
+        """
+        raise CameraError(f"{type(self).__name__} does not support trigger activation")
+
+    def trigger_software(self) -> None:
+        """发一次软件触发 (须先开启触发且触发源设为 software)。
+
+        抛出:
+            CameraError: 后端不支持软件触发。
+        """
+        raise CameraError(f"{type(self).__name__} does not support software trigger")
+
     @abstractmethod
     def __exit__(self, exc_type, exc_value, traceback):
         """上下文管理器出口 —— 清理相机资源。

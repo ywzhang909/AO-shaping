@@ -42,7 +42,6 @@
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -550,8 +549,7 @@ def main(params: ZernikeResponseParams) -> int:
 
         # 纯平用户参考 → 读数只反映加载相位
         flat = np.full((PANEL_H, PANEL_W), 0, dtype=np.uint16)
-        slm.display_data(flat, wait_time_s=0.6)
-        time.sleep(0.4)
+        slm.display_data(flat)
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
         wfs.create_default_user_ref()
         wfs.set_ref_plane(custom=True)
@@ -621,7 +619,7 @@ def main(params: ZernikeResponseParams) -> int:
             click.echo(f"[{col + 1:2d}/{len(mode_ids)}] [{midx:2d}] {str(nm):9s} "
                        f"|resp|={np.linalg.norm(col_vec):7.3f}  主导: {tops}")
 
-        slm.display_data(flat, wait_time_s=0.5)
+        slm.display_data(flat)
 
     except Exception as e:  # policy: whole response-matrix calibration: device opens, the exposure ceiling's ValueError, SDK reads and per-mode WFS measurement; reporting [FAIL] and returning 1 is the documented degradation
         logger.exception("标定失败")

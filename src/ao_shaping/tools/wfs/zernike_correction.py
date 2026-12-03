@@ -33,7 +33,6 @@
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -80,8 +79,7 @@ def setup_flat_reference(slm: Santec, wfs: ThorlabWFS, n_avg: int,
                          extra_sleep: float) -> dict[str, Any]:
     """SLM 纯 0 相位 → 用户参考, 并校验纯平波前平整度."""
     click.echo("\n[1.3/1.4] SLM 纯 0 相位 → 用户参考 + 平整度校验")
-    slm.display_data(flat_gray(), wait_time_s=0.5)
-    time.sleep(0.4)
+    slm.display_data(flat_gray())
     wfs.take_image(n_sample=1, dynamicNoiseCut=True)
     ok = wfs.create_default_user_ref()
     backup = wfs.save_user_ref(backup_dir=Path("data/calibration"))
@@ -347,8 +345,7 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
     c_total = np.zeros(len(modes))
     history: list[dict] = []
 
-    slm.display_data(flat_gray(), wait_time_s=0.5)
-    time.sleep(0.4)
+    slm.display_data(flat_gray())
     z0 = measure_zernike(wfs, n_avg, WFS_ZERNIKE_ORDER)
     wf0 = measure_wavefront(wfs, n_avg)
     if z0 is None or wf0 is None:
@@ -398,7 +395,6 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
                              for i in range(len(modes)) if abs(c_total[i]) > 1e-3))
         phase = make_phase(ph, coeffs_rad, r_used)
         show_phase(slm, phase, extra_sleep)
-        time.sleep(0.3)
         z = measure_zernike(wfs, n_avg, WFS_ZERNIKE_ORDER)
         wf = measure_wavefront(wfs, n_avg)
         if z is None or wf is None:
@@ -700,7 +696,7 @@ def main(params: ZernikeCorrectionParams) -> int:
                         report["correction_export"] = {"csv": str(csv_p),
                                                        "json": str(json_p)}
 
-        slm.display_data(flat_gray(), wait_time_s=0.5)
+        slm.display_data(flat_gray())
 
     except Exception as e:  # policy: whole correction flow: SLM/WFS open, the exposure ceiling's ValueError, SDK reads and WFS measurement all live in here, so the failure type belongs to the driver; the contract is [FAIL] plus exit 1
         logger.exception("流程失败")
