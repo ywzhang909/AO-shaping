@@ -11,7 +11,8 @@
   均值，按 ``exposure_ms`` 归一成 ``counts / ms``；噪声取 4 个探针「均值图逐像素
   方差（逐帧方差 / 帧数）」的平均后开方取 RMS（ABBA 差分的严格传播）。
 * ``cosine_vs_predicted``：预测差分 = 设计 ``predicted_diff`` × ``amp / 设计幅值``
-  （模型在设计幅值下线性外推到本档幅值，**外推这一步是否成立正是要检验的**）。
+  × ``fac``（模型在设计幅值下线性外推到本档幅值；``fac`` 是 SLM 编码回绕导致的
+  压缩因子 ``k(amp)/k(design_amp)``，外推这一步是否成立正是要检验的）。
 * ``beta`` = ``<实测, 预测> / <预测, 预测>``：β≈1 表示实测与模型同尺度。
 * ``saturated_fraction``：原始帧 ≥ 满量程−1 的像素比例（默认满量程 255 → 阈值 254）。
 
@@ -61,6 +62,8 @@ import math
 import re
 import sys
 import tempfile
+from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -77,6 +80,14 @@ from ao_shaping.utils.image.direction_metrics import (
     amplitude_ratio,
     core_net_energy_segment,
     cosine,
+)
+from ao_shaping.utils.slm.gray_scale import (
+    phase_after_slm_encoding,
+    resolve_max_grayscale,
+)
+from ao_shaping.utils.wavefront.zernike_utils import (
+    generate_zernike_phase,
+    noll_to_nm,
 )
 
 SCHEMA = "direction_amplitude_abba_analysis/1"
@@ -104,6 +115,236 @@ THRESHOLDS: dict[str, Any] = {
 #: 退回的满量程（8-bit counts）；有 run 元数据时按 ``bit_depth`` 推导，见
 #: :func:`resolve_full_scale`，``--full-scale`` 可显式覆盖。
 DEFAULT_FULL_SCALE = 255.0
+
+#: 设备物理 2π 灰度 (相位表读数) 只在采集 log / manifest 里出现; 读不到时回落
+#: SLM#1 @1064 nm 的已标定值 993, 并把来源写进 JSON, 绝不把 ``[slm]
+#: two_pi_grayscale`` (编码标度 1023) 当成物理灰度。
+PHYSICAL_TWO_PI_GRAY_FALLBACK = 993.0
+_PHYSICAL_GRAY_RE = re.compile(
+    r"(?:2π\s*对应灰度值|slm_physical_two_pi_gray|physical_two_pi_gray)"
+    r"\s*[:=：]\s*(\d+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+
+
+def _positive_number(raw: object) -> float | None:
+    """把灰度读数转成正有限 float; 非法返回 ``None`` (bool 一律拒绝)。"""
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0.0 else None
+
+
+def resolve_slm_physical_two_pi_gray(
+    run_dir: Path, rows: list[dict[str, Any]]
+) -> tuple[float, str]:
+    """从 manifest / config / 同级采集 log 读设备物理 2π 灰度，附来源。
+
+    优先级: manifest 行 ``slm_physical_two_pi_gray`` / ``physical_two_pi_gray``
+    > ``config.json`` 同名字段 > ``<run>_capture.log`` 的「2π对应灰度值」
+    > :data:`PHYSICAL_TWO_PI_GRAY_FALLBACK`。只读，不打开任何设备。
+    """
+    keys = ("slm_physical_two_pi_gray", "physical_two_pi_gray")
+    for key in keys:
+        for row in rows:
+            if key in row:
+                value = _positive_number(row[key])
+                if value is not None:
+                    return value, f"manifest.json:{key}"
+
+    config_path = run_dir / "config.json"
+    if config_path.is_file():
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            config = {}
+        if isinstance(config, dict):
+            for key in keys:
+                value = _positive_number(config.get(key))
+                if value is not None:
+                    return value, f"config.json:{key}"
+
+    log_candidates = (
+        run_dir.parent / f"{run_dir.name}_capture.log",
+        run_dir / "capture.log",
+        run_dir.parent / "capture.log",
+    )
+    for log_path in log_candidates:
+        if not log_path.is_file():
+            continue
+        try:
+            text = log_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        match = _PHYSICAL_GRAY_RE.search(text)
+        if match is not None:
+            value = _positive_number(match.group(1))
+            if value is not None:
+                return value, f"{log_path.name}:2π对应灰度值"
+
+    logger.warning(
+        "未在 {} 的 manifest/config/采集日志读到物理 2π 灰度，回落 {}",
+        run_dir,
+        PHYSICAL_TWO_PI_GRAY_FALLBACK,
+    )
+    return PHYSICAL_TWO_PI_GRAY_FALLBACK, "fallback:993 (manifest/config/log 均未记录)"
+
+
+def encoded_diff_rms(
+    z: np.ndarray,
+    amp: float,
+    *,
+    physical_two_pi_gray: float,
+    encoding_max_gray: int | None = None,
+) -> float:
+    """``rms(wrap(enc(a·z) − enc(−a·z)))``，差值取主值 ``(-π, π]``。
+
+    面板编码在物理 2π 灰度处有 ``2π`` 跳变；不取主值会把少量像素的 ``±2π``
+    跳变算进 RMS，得到完全错误的压缩因子。
+    """
+    positive = phase_after_slm_encoding(
+        amp * z,
+        encoding_max_gray=encoding_max_gray,
+        physical_two_pi_gray=physical_two_pi_gray,
+    )
+    negative = phase_after_slm_encoding(
+        -amp * z,
+        encoding_max_gray=encoding_max_gray,
+        physical_two_pi_gray=physical_two_pi_gray,
+    )
+    diff = np.angle(np.exp(1j * (positive - negative)))
+    return float(np.sqrt(np.mean(diff**2)))
+
+
+def encoding_factor_from_field(
+    z: np.ndarray,
+    amp: float,
+    design_amp: float,
+    *,
+    physical_two_pi_gray: float,
+    encoding_max_gray: int | None = None,
+) -> float:
+    """编码压缩因子 ``fac = k(amp) / k(design_amp)``。
+
+    ``k(a) = rms(d_enc(a)) / (2·a·rms(z))``；于是
+    ``pred_corrected = pred_linear × fac``。退化场 (全零) 或零幅值返回 1.0。
+    """
+    if amp <= 0.0 or design_amp <= 0.0 or z.size == 0:
+        return 1.0
+    d_amp = encoded_diff_rms(
+        z, amp,
+        physical_two_pi_gray=physical_two_pi_gray,
+        encoding_max_gray=encoding_max_gray,
+    )
+    d_design = encoded_diff_rms(
+        z, design_amp,
+        physical_two_pi_gray=physical_two_pi_gray,
+        encoding_max_gray=encoding_max_gray,
+    )
+    if d_amp <= 0.0 or d_design <= 0.0:
+        return 1.0
+    return float((d_amp / amp) / (d_design / design_amp))
+
+
+@dataclass(frozen=True)
+class EncodingContext:
+    """逐方向的编码修正上下文；通过 ContextVar 传给 ``summarise_direction``。"""
+
+    factor: Callable[[str, float], float]
+    physical_two_pi_gray: float
+    physical_two_pi_gray_source: str
+    encoding_max_gray: int
+    rms_z: dict[str, float]
+
+
+def _identity_factor(name: str, amp: float) -> float:
+    """未构造编码上下文时的恒等因子（兼容直接调用 ``summarise_direction``）。"""
+    return 1.0
+
+
+_DEFAULT_ENCODING_CONTEXT = EncodingContext(
+    factor=_identity_factor,
+    physical_two_pi_gray=PHYSICAL_TWO_PI_GRAY_FALLBACK,
+    physical_two_pi_gray_source="not-applied (直接调用 summarise_direction)",
+    encoding_max_gray=0,
+    rms_z={},
+)
+_ENCODING_CONTEXT: ContextVar[EncodingContext] = ContextVar(
+    "direction_amplitude_abba_encoding_context", default=_DEFAULT_ENCODING_CONTEXT
+)
+
+
+def build_encoding_context(
+    design: dict[str, Any],
+    physical_two_pi_gray: float,
+    physical_two_pi_gray_source: str,
+) -> EncodingContext:
+    """按 design 的 mode_order / zernike_coefficients 构造逐方向压缩因子。"""
+    encoding_max_gray = resolve_max_grayscale()
+    grid = int(design.get("grid", design.get("crop", 0)) or 0)
+    if grid <= 0:
+        raise AnalysisError("design 缺少可用的 grid / crop，无法生成设计场")
+    mode_order = design.get("mode_order")
+    fields: dict[str, tuple[np.ndarray, float]] = {}
+    rms_z: dict[str, float] = {}
+
+    for direction in design.get("directions", []):
+        if not isinstance(direction, dict):
+            continue
+        name = str(direction.get("name", ""))
+        raw = direction.get("zernike_coefficients")
+        design_amp = _positive_number(direction.get("amp_rad"))
+        if not name or not isinstance(raw, (list, tuple)) or not raw or design_amp is None:
+            continue
+        try:
+            coeffs = [float(value) for value in raw]
+        except (TypeError, ValueError):
+            continue
+        if not all(math.isfinite(value) for value in coeffs):
+            continue
+        if isinstance(mode_order, (list, tuple)) and len(mode_order) == len(coeffs):
+            try:
+                modes = [int(value) for value in mode_order]
+            except (TypeError, ValueError):
+                modes = list(range(1, len(coeffs) + 1))
+        else:
+            modes = list(range(1, len(coeffs) + 1))
+        try:
+            n_max = max(noll_to_nm(mode)[0] for mode in modes)
+        except (ValueError, IndexError):
+            n_max = 6
+        field = np.nan_to_num(
+            generate_zernike_phase(
+                dict(zip(modes, coeffs, strict=True)), (grid, grid), n_max=n_max
+            )
+        )
+        rms = float(np.sqrt(np.mean(field**2)))
+        if not math.isfinite(rms) or rms <= 0.0:
+            continue
+        fields[name] = (field, design_amp)
+        rms_z[name] = rms
+
+    def factor(name: str, amp: float) -> float:
+        field = fields.get(name)
+        if field is None:
+            return 1.0
+        z, design_amp = field
+        return encoding_factor_from_field(
+            z, amp, design_amp,
+            physical_two_pi_gray=physical_two_pi_gray,
+            encoding_max_gray=encoding_max_gray,
+        )
+
+    return EncodingContext(
+        factor=factor,
+        physical_two_pi_gray=physical_two_pi_gray,
+        physical_two_pi_gray_source=physical_two_pi_gray_source,
+        encoding_max_gray=encoding_max_gray,
+        rms_z=rms_z,
+    )
 
 
 class AnalysisError(RuntimeError):
@@ -536,13 +777,22 @@ def summarise_direction(
                 "status": "missing",
                 "blocks": [],
                 "reasons": [f"{name} @ {amp:.3f} rad: 无数据"],
+                "encoding_compression_factor": _ENCODING_CONTEXT.get().factor(name, amp),
+                "slm_physical_two_pi_gray": _ENCODING_CONTEXT.get().physical_two_pi_gray,
             }
             amp_entries.append(missing)
             if not outside:
                 direction_reasons.extend(missing["reasons"])
             continue
+        # SLM 编码回绕不是线性相位：设计幅值与本档幅值的有效相位差 RMS 不同，
+        # 线性外推 pred × amp/design_amp 需再乘压缩因子 fac = k(amp)/k(design)。
+        # 余弦判据不受影响（正标量因子），只改 β 的尺度。
+        encoding = _ENCODING_CONTEXT.get()
+        fac = float(encoding.factor(name, amp))
+        if not math.isfinite(fac) or fac <= 0.0:
+            fac = 1.0
         scale = amp / design_amp if design_amp > 0 else 0.0
-        pred = np.asarray(predicted, dtype=np.float64) * scale
+        pred = np.asarray(predicted, dtype=np.float64) * scale * fac
         block_entries = []
         for block in cell_blocks:
             data = blocks[(name, amp, block)]
@@ -596,6 +846,8 @@ def summarise_direction(
             "amp_rad": amp,
             "outside_verified_range": outside,
             "scale_vs_design_amp": scale,
+            "encoding_compression_factor": fac,
+            "slm_physical_two_pi_gray": encoding.physical_two_pi_gray,
             "n_blocks": len(ok_entries),
             "beta_median": _median([item.get("beta") for item in ok_entries]),
             "cosine_median": _median(
@@ -815,6 +1067,8 @@ def analyse(
     """读一个采集目录，输出逐块 / 逐档 / 逐方向判读与能量的完整文档。"""
     design, predicted, design_amp = load_design(design_path)
     rows = load_manifest(run_dir)
+    physical_gray, physical_gray_source = resolve_slm_physical_two_pi_gray(run_dir, rows)
+    encoding = build_encoding_context(design, physical_gray, physical_gray_source)
     full_scale, full_scale_source = resolve_full_scale(run_dir, full_scale)
     crop = int(crop if crop is not None else design.get("crop", 0))
     if crop <= 0:
@@ -894,23 +1148,27 @@ def analyse(
             known.append(amp)
 
     directions: list[dict[str, Any]] = []
-    for name in names:
-        if name not in amps_by_name:
-            continue
-        if name not in design_amp or name not in predicted:
-            raise AnalysisError(f"设计里没有方向 {name} 的幅值或预测差分")
-        directions.append(
-            summarise_direction(
-                name,
-                amps_by_name[name],
-                blocks,
-                predicted[name],
-                design_amp[name],
-                bounds,
-                bool(drift["drift_ok"]),
-                list(drift["reasons"]),
+    token = _ENCODING_CONTEXT.set(encoding)
+    try:
+        for name in names:
+            if name not in amps_by_name:
+                continue
+            if name not in design_amp or name not in predicted:
+                raise AnalysisError(f"设计里没有方向 {name} 的幅值或预测差分")
+            directions.append(
+                summarise_direction(
+                    name,
+                    amps_by_name[name],
+                    blocks,
+                    predicted[name],
+                    design_amp[name],
+                    bounds,
+                    bool(drift["drift_ok"]),
+                    list(drift["reasons"]),
+                )
             )
-        )
+    finally:
+        _ENCODING_CONTEXT.reset(token)
 
     net_energy = net_energy_segment(blocks, references, dark is not None)
     if net_energy.get("available") and net_energy.get("window") is not None:
@@ -937,6 +1195,17 @@ def analyse(
         "crop": crop,
         "full_scale": float(full_scale),
         "full_scale_source": full_scale_source,
+        "slm_encoding": {
+            "physical_two_pi_gray": encoding.physical_two_pi_gray,
+            "physical_two_pi_gray_source": encoding.physical_two_pi_gray_source,
+            "encoding_max_gray": encoding.encoding_max_gray,
+            "rms_z_by_direction": encoding.rms_z,
+            "note": (
+                "pred = predicted_diff × amp/design_amp × fac; "
+                "fac = k(amp)/k(design_amp)，k(a)=rms(d_enc(a))/(2·a·rms(z))，"
+                "d_enc 取主值 (-π, π]。余弦判据不受正标量影响。"
+            ),
+        },
         "thresholds": THRESHOLDS,
         "manifest": {
             "probes": len(rows),

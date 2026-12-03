@@ -204,5 +204,6 @@ class TestSharedScaleAcrossPaths:
             "CONFIG_KEY",
             "DEFAULT_MAX_GRAYSCALE",
             "configured_max_grayscale",
+            "phase_after_slm_encoding",
             "resolve_max_grayscale",
         }

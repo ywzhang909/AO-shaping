@@ -1,0 +1,140 @@
+{
+  "purpose": "E1 β 塌缩与 E2/E3 cosine 判负的根因诊断、模型改进实现、离线验证与下次上机测试方案",
+  "date": "2026-12-03",
+  "status": "根因闭合；编码感知幅度修正已实现并通过离线回放；未上机",
+  "design": "report\\shape_trials\\direction_abba_20261201\\direction_design.json",
+  "evidence_runs": [
+    "report\\shape_trials\\direction_amplitude_abba_20261201\\run3\\amplitude_abba_analysis.json",
+    "report\\shape_trials\\direction_amplitude_abba_20261201\\run4\\amplitude_abba_analysis.json"
+  ],
+  "device_state": "全程离线诊断：SLM #1、CCD、激光未占用、未启动，无需释放或关闭",
+
+  "root_cause": {
+    "verdict": "SLM 相位编码回绕引入固定 pedestal，使 ±探针实际相位差 rms 不随幅值线性增长；分析侧用 pred = predicted_diff × amp/design_amp 线性外推，导致 β 随幅值单调塌缩",
+    "mechanism": {
+      "encode": "gray = mod(φ/(2π) × 1023, 1023); 实际相位 = gray/993 × 2π (mod 2π)",
+      "encoding_max_gray": 1023,
+      "physical_two_pi_gray": 993,
+      "physical_gray_source": "run3/run4 *_capture.log 的设备波长信息（1064nm → 993）",
+      "small_phase_equivalence": "enc(φ) ≈ 1.0302φ + 0.1898·[φ<0], |φ|<0.36 rad",
+      "probe_diff": "d(z) = enc(amp·z) − enc(−amp·z) ≈ 2.0604·amp·z − 0.1898·sign(z)；pedestal 项不随 amp 增长，与 amp 线性项竞争，使 rms(d) 非单调",
+      "why_beta_collapses": "design 在 design_amp=0.030688539 处锚定 predicted_diff；线性外推忽略固定 pedestal，pred 随 amp 线性放大 3×，而实测 diff_rms 不增反降，β = diff·pred/‖pred‖² 随之塌缩"
+    },
+    "decisive_evidence": {
+      "diff_rms_over_encoded_probe_rms": [2889, 3132, 2617],
+      "interpretation": "±10% 常数；实测 diff_rms 严格正比于编码后相位差 rms",
+      "diff_rms_over_linear_probe_rms": [7054, 3166, 1817],
+      "linear_interpretation": "线性口径变化约 4×，故线性外推错误",
+      "single_mode_direction_cos": {
+        "note": "sign(z) 投影到 mode 5-11 后与各方向设计系数的余弦",
+        "E1": 0.9856,
+        "E2": 0.9877,
+        "E3": 0.9867
+      },
+      "shape_consequence": "pedestal 与设计方向几乎共线 ⇒ 只改幅度不改远场图形状，故 E1 cosine 仍 0.96–0.98"
+    }
+  },
+
+  "excluded_hypotheses": [
+    {
+      "name": "包裹相位相干平均衰减",
+      "result": "|⟨e^{iφ}⟩|² 仅 0.999288→0.993620（约 0.5%），β 却从 0.93 塌到 0.24（约 74%）",
+      "verdict": "排除"
+    },
+    {
+      "name": "远场相位差分物理饱和",
+      "result": "离线模拟 diff_rms 严格线性 1.00→1.995→2.978；饱和点在 amp≈0.3 才轻微、0.5 明显，实测最大 amp=0.09 距饱和点 5–13 倍",
+      "verdict": "排除"
+    },
+    {
+      "name": "相机曝光/裁剪/clip/背景口径",
+      "result": "run3 全档 0.08ms、run4 全档 0.09ms 一致；raw Mono12 满量程 4095，峰值 1668–2434，0 值 0%、≥4095 0%；dark 均值 0.30、峰值 2；plus/minus 均值不随 amp 上升",
+      "verdict": "排除"
+    },
+    {
+      "name": "reference_start 误配",
+      "result": "probes() 对 reference_start 返回 np.zeros，零相位映射为均匀满 blaze 参考基线，无误配",
+      "verdict": "排除"
+    },
+    {
+      "name": "用 FF 强度差分代理 design 的 predicted_diff",
+      "result": "design predicted_diff 来自实测 response 矩阵（散斑），与 FF（衍射环）cosine 仅 0.02；且把 design_amp 的 wrapped 预测线性缩放会忽略 pedestal 的固定性",
+      "verdict": "方法论错误，已弃用"
+    }
+  ],
+
+  "e2e3_cosine_attribution": {
+    "verdict": "与 E1 β 塌缩不同源：主因是弱奇异值方向对噪声/参考漂移敏感，非回绕形状扭曲",
+    "evidence": {
+      "singular_value": {"E1": 1668375, "E2": 824186, "E3": 657000},
+      "energy_share": {"E1": 0.68, "E2": 0.17, "E3": 0.11},
+      "measured_cosine_r2": {"E1": 0.937, "E2": 0.724, "E3": 0.393},
+      "diff_rms_r2": {"E1": 527, "E2": 389, "E3": 289},
+      "note": "cosine 随 sv/能量/SNR 单调下降，diff_rms 下降而噪声约 25 恒定；弱方向信号被固定杂散/参考漂移淹没"
+    },
+    "consequence": "本次编码感知幅度修正只治 β，不改善 cosine（cosine 对正标量因子不变）；E2/E3 需走采集侧措施"
+  },
+
+  "model_fix": {
+    "principle": "pred_corrected = pred_linear × fac，fac = k(amp)/k(design_amp)，k(a) = rms(enc(a·z) − enc(−a·z)) / (2·a·rms(z))",
+    "equivalent_form": "pred_corrected = predicted_diff × rms(d_enc(amp))/rms(d_enc(design_amp))",
+    "implementation": [
+      "src/ao_shaping/utils/slm/gray_scale.py：新增纯 numpy phase_after_slm_encoding，编码标度经 resolve_max_grayscale()，显式拒绝非法物理灰度",
+      "scripts/slm/direction_amplitude_abba_analysis_20261201.py：新增灰度来源解析、编码差 RMS、压缩因子与 ContextVar 上下文；pred 乘 fac；新增 encoding_compression_factor / slm_physical_two_pi_gray 诊断字段；对外签名与原 JSON 字段不变",
+      "tests/ao_shaping/scripts/test_direction_amplitude_encoding_correction_20261201.py：新增 8 个测试",
+      "tests/ao_shaping/utils/test_gray_scale.py：同步 __all__ 的 API 断言 1 行"
+    ],
+    "not_touched": [
+      "two_pi_grayscale=1023 约定",
+      "Santec 驱动",
+      "design.json",
+      "report/ 下已有报告 md 与 run3/run4 JSON",
+      "run5/ 中断残留",
+      "src/ml/sim2f/optics.py::_lut_round_trip（torch 私有 + straight-through + gamma==1 恒等，语义不符）"
+    ],
+    "phase_wrapping_note": "编码差取主值 np.angle(exp(i·Δ)) 是必要的：设备相位 mod 2π，raw 的 ±6.09 rad 与 −0.19 rad 是同一物理相位；不取主值会把同一相位算作 6.09 而高估 RMS（amp=0.060 raw 0.468 vs angle 0.108）"
+  },
+
+  "offline_validation": {
+    "beta_corrected": {
+      "run3": {"0.030": [0.930, 0.904], "0.060": [0.419, 0.983], "0.090": [0.239, 0.818]},
+      "run4": {"0.030": [1.146, 1.114], "0.060": [0.527, 1.237], "0.090": [0.287, 0.982]},
+      "format": "[修正前, 修正后]",
+      "result": "全部落入冻结带 [0.75, 1.25]，单调塌缩消失"
+    },
+    "compression_factor_E1": {"0.030": 1.029, "0.060": 0.426, "0.090": 0.292},
+    "self_checks": {
+      "rms_z_E1": 0.889288990,
+      "two_algorithm_max_relative_diff": 4.425e-16,
+      "end_to_end": "analyse() 端到端重算与 scratch 回放一致"
+    },
+    "commands": [
+      "& .venv\\Scripts\\python.exe C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\e1_encoding_replay_20261203.py",
+      "& .venv\\Scripts\\python.exe -m ruff check src/ao_shaping/utils/slm/gray_scale.py scripts/slm/direction_amplitude_abba_analysis_20261201.py tests/ao_shaping/scripts/test_direction_amplitude_encoding_correction_20261201.py tests/ao_shaping/utils/test_gray_scale.py",
+      "& .venv\\Scripts\\python.exe -m pytest tests/ao_shaping/scripts/test_direction_amplitude_encoding_correction_20261201.py tests/ao_shaping/scripts/test_direction_amplitude_abba_20261201.py tests/ao_shaping/utils/test_gray_scale.py -q --import-mode=importlib"
+    ],
+    "results": {
+      "ruff": "All checks passed, exit 0",
+      "pytest": "58 passed in 9.65s, exit 0",
+      "replay": "RESULT: PASS, exit 0"
+    }
+  },
+
+  "next_up_machine_plan": {
+    "goal": "验证编码感知修正在新采集上成立，并攻 E2/E3 cosine 判负",
+    "preconditions": [
+      "上机前先离线自检脚本（本文件 commands 全绿），再向用户提供上机清单",
+      "回复中明确报告 SLM #1 / CCD / 激光占用、释放与关闭状态"
+    ],
+    "steps": [
+      "1. 光路探针：scripts/slm/probe_optical_path_validity.py，写 optical_path_record.json；确认无设备持有者、无残留进程",
+      "2. 曝光锁定：沿用 0.08ms（run3 余量最大，峰值 2888/3890=74%）；counts_per_ms × exposure_ms < 3890.25 且 ≥15% 余量",
+      "3. 采集前用 0.08ms 短子集（E1 三幅值 × 两块，约 8 状态）验证；分析用新版脚本，确认 β 修正后落在 [0.75,1.25]",
+      "4. E2/E3 针对性措施（按优先级）：①收紧参考对准、抑制 ABBA 块间漂移（主因）；②加密 A/B 交替、缩短块间隔；③若仍判负，重选 sv/能量占比更高的方向（优先 E1 类强方向）；④更长采集平均仅压随机噪声，优先级最低",
+      "5. 复现判据：diff_snr ≥ 6、E1 cosine ≥ 0.95、β 修正后全档 ∈ [0.75,1.25]、参考漂移 ≤ 1px、饱和分数 0",
+      "6. 通过后进入 F03/F09/F10 闭环接入；E2/E3 cosine 未过则维持阻塞并单独复议"
+    ]
+  },
+
+  "generated_by": "E1 β 根因诊断与模型改进会话（全离线；run3/run4 数据回放）"
+}
