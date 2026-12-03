@@ -146,7 +146,7 @@ m = Table(["现象", "处置", "是否继续"], [
 按 `docs/dev/hardware_discipline.md` 模板：
 
 1. **占用了什么**：SLM #1、Daheng CCD（WFS/DM 未用）；激光是否常亮。
-2. **做了什么**：Phase 0 暗场 → probe → capture run7 @0.08 ms → 采集后 `--strict` 门禁 → 离线判读 + 帧质检。
+2. **做了什么**：Phase 0 暗场 → probe → capture run7 @0.08 ms → 离线判读（产出 analysis JSON）→ `--strict` 帧间门禁 → 帧质检汇总。
 3. **何时释放**：各设备步骤结束即 close；整链结束后 SLM normal close、CCD 关闭；激光由用户按规程关闭。
 4. **是否正常关闭**：`closed_normally=true`？`bench.lock` 是否 ABSENT？有无残留进程？
 5. **产物**：`dark_0p08ms_20261203/`、`run7/`（manifest、`sample_*.npz`、`frame_stability.json`）、`amplitude_abba_analysis.{json,md}`。
