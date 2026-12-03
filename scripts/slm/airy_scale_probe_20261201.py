@@ -1105,7 +1105,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         "",
         "## 2. 斜坡反解（f = K·p_slm·p_ccd/λ）",
         "",
-        "| 轴 | C (px per rad/SLM px) | K (px/周期) | f_est (m) | 残差 RMS (px) | 理论 K | \|ΔK/K\| | K（整窗重心） | K（manifest spot_xy） |",
+        "| 轴 | C (px per rad/SLM px) | K (px/周期) | f_est (m) | 残差 RMS (px) | 理论 K | \\|ΔK/K\\| | K（整窗重心） | K（manifest spot_xy） |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for axis in ("x", "y"):
