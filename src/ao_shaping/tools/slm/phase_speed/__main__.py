@@ -16,7 +16,12 @@ import click
 from ao_shaping.drivers.ccd.common import CAMERA_TYPE_CHOICES
 from ao_shaping.utils.cli.params import option, with_params
 
-from .measure import run_speed_measurement
+from .measure import (
+    CAMERA_TRIGGER_SOURCES,
+    build_plan_payload,
+    run_speed_measurement,
+    write_plan,
+)
 
 
 @dataclass
@@ -48,8 +53,34 @@ class SpeedConfig:
     ] = "daheng"
     cam_id: Annotated[int, option("--cam-id", help="相机编号 (默认 0)")] = 0
     exposure_ms: Annotated[
-        float, option("--exposure-ms", help="曝光时间 ms (默认 5.0)")
-    ] = 5.0
+        float | None,
+        option(
+            "--exposure-ms",
+            help=(
+                "显式设置曝光 ms (默认 None=不在采集前改曝光, 沿用相机构造默认 5.0); "
+                "由用户按 SLM 刷新周期选择, 工具不假设整数刷新周期自动对齐"
+            ),
+        ),
+    ] = None
+    trigger_output: Annotated[
+        bool,
+        option(
+            "--trigger-output",
+            is_flag=True,
+            help="采集前打开 SLM Trigger OUT, 结束后关闭 (默认关闭; 仅此开关)",
+        ),
+    ] = False
+    camera_trigger: Annotated[
+        str | None,
+        option(
+            "--camera-trigger",
+            type=click.Choice(CAMERA_TRIGGER_SOURCES),
+            help=(
+                "相机触发源: software=逐帧发软件触发; line0/line2/line3=等待外部硬件沿 "
+                "(默认 None=连续采集)"
+            ),
+        ),
+    ] = None
     gray_a: Annotated[int, option("--gray-a", help="阶跃前平场灰度 (默认 0)")] = 0
     gray_b: Annotated[int, option("--gray-b", help="阶跃后平场灰度 (默认 993)")] = 993
     n_frames: Annotated[
@@ -162,6 +193,14 @@ class SpeedConfig:
             help="相机输出位深 (8/12/16); 默认 None=不切换, 沿用相机当前位深",
         ),
     ] = None
+    plan_only: Annotated[
+        bool,
+        option(
+            "--plan-only",
+            is_flag=True,
+            help="只写 <tag>_plan.json 后退出, 不打开任何设备 (默认关闭)",
+        ),
+    ] = False
 
 
 def _parse_roi_arg(value: str | None) -> tuple[int, int] | None:
@@ -226,6 +265,11 @@ def main(config: SpeedConfig) -> None:
     改用闪耀光栅深度阶跃, 让 0 级亮度随相位变化.
     """
     config = _convert_roi_params(config)
+    if config.plan_only:
+        plan = build_plan_payload(config, status="plan_only")
+        path = write_plan(plan, config.out_dir)
+        click.echo(f"plan-only: 已写入 {path} (未打开 SLM/CCD)")
+        return
     run_speed_measurement(config)
 
 

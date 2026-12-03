@@ -29,6 +29,15 @@ SLM 上升时间. 这一点写进 JSON 的 ``caveats`` 与终端摘要.
 
 ⚠️ 真开设备前必须先拿台面跨进程互斥锁 (``DeviceLock``): SLM 的 USB 句柄独占,
 第二个进程 open 会被驱动拒绝, 现象却像"设备没插".
+
+可选同步采集 (默认全关, 不触碰既有连续采集行为)
+------------------------------------------------
+``--trigger-output`` 只打开 SLM Trigger OUT (退出时关); ``--camera-trigger``
+选 software 时每帧前发一次软件触发, 选 line0/2/3 时只等待外部硬件沿 (依靠驱动
+有界等待), 退出时恢复连续采集. ``--exposure-ms`` 在采集前经相机驱动统一入口写入
+并记录**设备回读生效值**; 曝光/触发相位**由用户按 SLM 刷新周期选择**, 本工具不
+假设整数刷新周期自动对齐. 请求参数写 ``<tag>_plan.json`` (``--plan-only`` 只写
+它即退出), 实际触发状态与曝光回读写 ``<tag>_result.json``.
 """
 
 from __future__ import annotations
@@ -43,7 +52,12 @@ from typing import TYPE_CHECKING, Any, Callable
 import numpy as np
 from loguru import logger
 
-from ao_shaping.drivers.ccd.common import create_camera, full_scale, is_saturated
+from ao_shaping.drivers.ccd.common import (
+    create_camera,
+    full_scale,
+    is_saturated,
+    set_camera_exposure_ms,
+)
 from ao_shaping.drivers.slm.factory import require_drive_board_entry
 from ao_shaping.drivers.slm.santec import SlotRotator
 from ao_shaping.utils.slm.panel_geometry import flat_gray
@@ -57,13 +71,19 @@ if TYPE_CHECKING:
     from .__main__ import SpeedConfig
 
 __all__ = [
+    "CAMERA_TRIGGER_SOURCES",
     "SpeedMeasurementResult",
-    "build_pattern",
+    "build_plan_payload",
     "run_speed_measurement",
     "write_pattern",
+    "write_plan",
 ]
 
 
+#: 相机触发源 (软件 / 外部硬件线). 默认 None = 触发采集关闭.
+CAMERA_TRIGGER_SOURCES = ("line0", "line2", "line3", "software")
+#: 未显式给 ``--exposure-ms`` 时, 构造相机仍沿用历史默认曝光 (保持既有行为).
+_DEFAULT_CONSTRUCTION_EXPOSURE_MS = 5.0
 #: 槽位轮换范围 (与 Santec 驱动常量一致).
 _SLOT_MIN, _SLOT_MAX = 2, 125
 #: raw 灰度编码上限 (10-bit, 0..1023; 写 1024 会回绕成 0, 实测固化).
@@ -98,6 +118,125 @@ def _bench_lock_context(
     finally:
         lock.release()
         logger.info("phase_speed: 已释放台面互斥锁")
+
+
+def build_plan_payload(
+    config: "SpeedConfig", *, status: str = "planned"
+) -> dict[str, Any]:
+    """把 CLI 参数与触发开关落成 plan (纯函数, 不接触任何设备).
+
+    ``--exposure-ms`` 仅表示"由调用方显式指定曝光": 工具不会假设整数刷新周期
+    自动对齐, 具体曝光/触发相位关系须由用户按 SLM 刷新周期选择。外部触发源
+    (line0/2/3) 依赖外部硬件沿, 本工具只等待有界取帧, 不主动发软件触发。
+    """
+    source = getattr(config, "camera_trigger", None)
+    return {
+        "instrument": "SLM phase-change speed (SLM+CCD combined response)",
+        "status": status,
+        "config": {
+            "out_dir": str(config.out_dir),
+            "slm_number": config.slm_number,
+            "wavelength_nm": config.wavelength_nm,
+            "cam_type": config.cam_type,
+            "cam_id": config.cam_id,
+            "exposure_ms": config.exposure_ms,
+            "trigger_output": bool(getattr(config, "trigger_output", False)),
+            "camera_trigger": source,
+            "gray_a": config.gray_a,
+            "gray_b": config.gray_b,
+            "pattern": config.pattern,
+            "period_px": config.period_px,
+            "n_frames": config.n_frames,
+            "capture_window_s": config.capture_window_s,
+            "baseline_window": config.baseline_window,
+            "settle_s": config.settle_s,
+            "save_frames": bool(getattr(config, "save_frames", False)),
+            "tag": str(getattr(config, "tag", "phase_speed") or "phase_speed"),
+        },
+        "trigger": {
+            "slm_trigger_output_requested": bool(
+                getattr(config, "trigger_output", False)
+            ),
+            "camera_trigger_mode_requested": source is not None,
+            "camera_trigger_source": source,
+            "camera_trigger_activation": "rising" if source is not None else None,
+            "software_trigger_per_frame": source == "software",
+            "exposure_set_requested": config.exposure_ms is not None,
+        },
+        "notes": [
+            "曝光与触发相位由用户按 SLM 刷新周期选择; 工具不假设整数刷新周期自动对齐.",
+            "外部触发源 (line0/line2/line3) 由外部硬件沿驱动, 工具不主动发 software "
+            "trigger, 只依靠驱动的有界等待取帧 (trigger_frame_timeout_s).",
+            "触发相关开关默认全关; 原始帧仅 save_frames=True 时保存.",
+        ],
+    }
+
+
+def write_plan(plan: dict[str, Any], out_dir: Path) -> Path:
+    """把 plan 写到 ``out_dir/<tag>_plan.json`` (plan-only 与真采集共用)."""
+    directory = Path(out_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    tag = str(plan["config"].get("tag") or "phase_speed")
+    path = directory / f"{tag}_plan.json"
+    _save_json(path, plan)
+    return path
+
+
+@contextmanager
+def _slm_trigger_output_context(slm: Any, enabled: bool) -> Iterator[bool]:
+    """采集前打开 SLM Trigger OUT; 无论成功失败都在退出时关掉."""
+    if not enabled:
+        yield False
+        return
+    slm.set_trigger_output(True)
+    logger.info("phase_speed: 已打开 SLM trigger output")
+    try:
+        yield True
+    finally:
+        slm.set_trigger_output(False)
+        logger.info("phase_speed: 已关闭 SLM trigger output")
+
+
+@contextmanager
+def _camera_trigger_context(cam: Any, source: str | None) -> Iterator[bool]:
+    """开启相机触发采集; 退出 (含异常) 时恢复连续采集."""
+    if source is None:
+        yield False
+        return
+    cam.set_trigger_mode(True)
+    try:
+        cam.set_trigger_source(source)
+        cam.set_trigger_activation(rising=True)
+        logger.info("phase_speed: 相机触发已开启 (source={})", source)
+        yield True
+    finally:
+        cam.set_trigger_mode(False)
+        logger.info("phase_speed: 相机触发已关闭, 恢复连续采集")
+
+
+def _trigger_before_frame(cam: Any, source: str | None) -> None:
+    """每帧前发一次触发; 外部硬件源不主动发软件触发."""
+    if source == "software":
+        cam.trigger_software()
+
+
+def _set_exposure_effective_ms(cam: Any, requested_ms: float) -> float | None:
+    """设置曝光并返回设备回读; 无写入口的测试替身不报错, 只回读现值.
+
+    真相机 (大恒/MiiCam) 走 :func:`set_camera_exposure_ms` 统一入口, 返回的是
+    设备实际生效值 (钳制+量化后), 不是请求值.
+    """
+    can_write = callable(getattr(cam, "reset_exposure_time", None)) or any(
+        hasattr(cam, attr) for attr in ("exposure_time_ms", "exposure_time")
+    )
+    if can_write:
+        return set_camera_exposure_ms(cam, requested_ms)
+    logger.warning(
+        "相机 {} 无曝光写入口, --exposure-ms={} 未生效; 仅记录当前回读",
+        type(cam).__name__,
+        requested_ms,
+    )
+    return _call_exposure(cam)
 
 
 class SpeedMeasurementResult:
@@ -179,10 +318,16 @@ def _open_slm(config: "SpeedConfig") -> "Santec":
 
 
 def _open_camera(config: "SpeedConfig") -> "BaseCamera":
+    # 未显式给 --exposure-ms 时仍按历史默认曝光构造相机 (保持既有行为).
+    exposure_ms = (
+        config.exposure_ms
+        if config.exposure_ms is not None
+        else _DEFAULT_CONSTRUCTION_EXPOSURE_MS
+    )
     return create_camera(
         config.cam_type,
         config.cam_id,
-        exposure_time_ms=config.exposure_ms,
+        exposure_time_ms=exposure_ms,
     )
 
 
@@ -208,6 +353,10 @@ def run_speed_measurement(
     injected_devices = slm_factory is not None or camera_factory is not None
     slm_factory = slm_factory or _open_slm
     camera_factory = camera_factory or _open_camera
+
+    # plan 在任何设备调用之前落盘: plan-only 与真采集共用同一份参数真源.
+    plan = build_plan_payload(config)
+    write_plan(plan, config.out_dir)
 
     with ExitStack() as stack:
         # SLM 的 USB 句柄独占: 真开设备前必须先拿台面跨进程锁, 否则第二个
@@ -238,11 +387,51 @@ def run_speed_measurement(
                 config.roi_center, config.roi_size, actual_center, actual_size,
             )
 
-        return _run_session(config, slm, cam)
+        # 曝光必须在开触发前设好: 改曝光后的丢帧不变量由驱动消费, 触发模式下
+        # 再改曝光会等待下一次触发, 且触发相位应与 SLM 刷新周期由用户对齐.
+        exposure_set_requested = config.exposure_ms is not None
+        if exposure_set_requested:
+            exposure_effective_ms = _set_exposure_effective_ms(
+                cam, float(config.exposure_ms)
+            )
+            logger.info(
+                "已设曝光: 请求 {} ms → 设备回读生效 {} ms",
+                config.exposure_ms,
+                exposure_effective_ms,
+            )
+        else:
+            exposure_effective_ms = _call_exposure(cam)
+
+        runtime: dict[str, Any] = {
+            "exposure_set_requested": exposure_set_requested,
+            "exposure_effective_ms": exposure_effective_ms,
+        }
+        # 先开 SLM Trigger OUT, 再开相机触发; 退出时逆序恢复 (相机先关, SLM 后关).
+        with _slm_trigger_output_context(
+            slm, bool(config.trigger_output)
+        ) as slm_trigger_active, _camera_trigger_context(
+            cam, config.camera_trigger
+        ) as camera_trigger_active:
+            runtime["slm_trigger_output_active"] = slm_trigger_active
+            runtime["camera_trigger_active"] = camera_trigger_active
+            return _run_session(config, slm, cam, plan=plan, runtime=runtime)
 
 
-def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementResult:
-    """已打开设备后的测量会话 (设备生命周期由 :func:`run_speed_measurement` 管理)."""
+def _run_session(
+    config: "SpeedConfig",
+    slm: Any,
+    cam: Any,
+    *,
+    plan: dict[str, Any] | None = None,
+    runtime: dict[str, Any] | None = None,
+) -> SpeedMeasurementResult:
+    """已打开设备后的测量会话 (设备生命周期由 :func:`run_speed_measurement` 管理).
+
+    ``runtime`` 携带采集前实际设置的曝光回读与触发使能状态; 缺省时按未开启处理,
+    保持旧调用方式可用.
+    """
+    plan = plan or build_plan_payload(config)
+    runtime = runtime or {}
     # 采集准入: 驱动板必须应答 (测试替身/仿真面板无该方法 ⇒ no-op).
     drive_board = require_drive_board_entry(slm)
 
@@ -260,6 +449,7 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
     baseline_metrics: list[float] = []
     baseline_frames: list[np.ndarray] = []
     for _ in range(n_baseline):
+        _trigger_before_frame(cam, config.camera_trigger)
         frame = np.asarray(cam.get_numpy_image(1, skip_first=False))
         baseline_frames.append(frame.copy())
         baseline_metrics.append(
@@ -291,6 +481,7 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
                 n_frames,
             )
             break
+        _trigger_before_frame(cam, config.camera_trigger)
         t0 = time.perf_counter()
         frame = np.asarray(cam.get_numpy_image(1, skip_first=False))
         t1 = time.perf_counter()
@@ -311,7 +502,16 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
         fps_measured = 1000.0 / float(np.median(intervals_ms))
     else:
         fps_measured = 0.0
-    fps_requested = 1000.0 / float(config.exposure_ms) if config.exposure_ms > 0 else 0.0
+    exposure_for_fps = runtime.get("exposure_effective_ms")
+    if exposure_for_fps is None:
+        exposure_for_fps = (
+            config.exposure_ms
+            if config.exposure_ms is not None
+            else _DEFAULT_CONSTRUCTION_EXPOSURE_MS
+        )
+    fps_requested = (
+        1000.0 / float(exposure_for_fps) if float(exposure_for_fps) > 0 else 0.0
+    )
 
     # 4) 阶跃时序解算: 基线帧 + 阶跃后帧拼成一条 trace, before 落在基线帧上.
     # 时间戳分辨率不足导致 fps 为 0 时, 退回请求帧率, 保证 analyze_step 可算.
@@ -357,9 +557,23 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
             "0 级峰值被削顶会低估响应幅度, 请降低曝光重测."
         )
 
-    exposure_effective = _call_exposure(cam)
+    exposure_effective = runtime.get("exposure_effective_ms")
+    if exposure_effective is None:
+        exposure_effective = _call_exposure(cam)
+    source = config.camera_trigger
+    trigger_state = {
+        "slm_trigger_output_requested": bool(config.trigger_output),
+        "slm_trigger_output_active": bool(runtime.get("slm_trigger_output_active", False)),
+        "camera_trigger_mode_requested": source is not None,
+        "camera_trigger_active": bool(runtime.get("camera_trigger_active", False)),
+        "camera_trigger_source": source,
+        "camera_trigger_activation": "rising" if source is not None else None,
+        "software_trigger_per_frame": source == "software",
+        "exposure_set_requested": bool(runtime.get("exposure_set_requested", False)),
+    }
     payload: dict[str, Any] = {
         "instrument": "SLM phase-change speed (SLM+CCD combined response)",
+        "status": "completed",
         "config": {
             "out_dir": str(config.out_dir),
             "slm_number": config.slm_number,
@@ -367,6 +581,8 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
             "cam_type": config.cam_type,
             "cam_id": config.cam_id,
             "exposure_ms": config.exposure_ms,
+            "trigger_output": bool(config.trigger_output),
+            "camera_trigger": source,
             "gray_a": config.gray_a,
             "gray_b": config.gray_b,
             "pattern": config.pattern,
@@ -387,6 +603,7 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
             "zero_center": config.zero_center,
             "dwell_frames": max(1, int(config.dwell_frames)),
         },
+        "trigger": trigger_state,
         "device": {
             "panel_shape": list(shape),
             "slot_a": slot_a,

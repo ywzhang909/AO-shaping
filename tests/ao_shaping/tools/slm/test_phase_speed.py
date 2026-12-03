@@ -421,6 +421,9 @@ def test_cli_help_shows_flags() -> None:
         "--cam-type",
         "--cam-id",
         "--exposure-ms",
+        "--trigger-output",
+        "--camera-trigger",
+        "--plan-only",
         "--gray-a",
         "--gray-b",
         "--n-frames",
@@ -565,3 +568,171 @@ def test_run_speed_measurement_records_metric_config_and_dwell(tmp_path: Path) -
     assert saved["t_settle_dwell_ms"] == outcome.payload["t_settle_dwell_ms"]
     assert saved["t_settle_slope_ms"] == outcome.payload["t_settle_slope_ms"]
     assert saved["config"]["metric"] == "window_sum"
+
+
+# ── 可选触发 / 曝光 (默认全关, 假 SLM + 假相机离线锁定) ──────────────────────
+
+
+class TriggerSLM(FakeSLM):
+    """在本车道假 SLM 上记录 trigger output 开关."""
+
+    def __init__(self, events: list[str]) -> None:
+        super().__init__()
+        self.events = events
+
+    def set_trigger_output(self, enabled: bool) -> None:
+        self.events.append(f"slm.trigger_output({enabled})")
+
+
+class TriggerCamera(FakeCamera):
+    """在本车道假相机上记录曝光/触发调用顺序 (回读值故意不同于请求值)."""
+
+    def __init__(self, frames: list[np.ndarray], events: list[str]) -> None:
+        super().__init__(frames)
+        self.events = events
+        self.exposure_back = 4.8
+        self.fail_on_frame: int | None = None
+
+    def reset_exposure_time(self, time_ms: float) -> float:
+        self.events.append(f"cam.exposure({time_ms})")
+        self.exposure_back = float(time_ms) - 0.2  # 模拟设备钳制/量化后的回读
+        return self.exposure_back
+
+    def get_exposure_time_ms(self) -> float:
+        return self.exposure_back
+
+    def set_trigger_mode(self, enabled: bool) -> None:
+        self.events.append(f"cam.trigger_mode({enabled})")
+
+    def set_trigger_source(self, source: str) -> None:
+        self.events.append(f"cam.trigger_source({source})")
+
+    def set_trigger_activation(self, *, rising: bool) -> None:
+        self.events.append(f"cam.trigger_activation(rising={rising})")
+
+    def trigger_software(self) -> None:
+        self.events.append("cam.software_trigger")
+
+    def get_numpy_image(self, n_sample: int = 1, skip_first: bool = True) -> np.ndarray:
+        if self.fail_on_frame is not None and self.index == self.fail_on_frame:
+            raise RuntimeError("fake camera timeout")
+        self.events.append("cam.frame")
+        return super().get_numpy_image(n_sample, skip_first)
+
+
+def _trigger_events(outcome: Any) -> dict[str, Any]:
+    return outcome.payload["trigger"]
+
+
+def test_trigger_switches_default_off_no_device_calls(tmp_path: Path) -> None:
+    events: list[str] = []
+    slm = TriggerSLM(events)
+    cam = TriggerCamera(_make_frames(n_baseline=3, n_steps=8), events)
+    outcome = _run_with_fakes(tmp_path, slm, cam, exposure_ms=None)
+
+    assert not [e for e in events if "trigger" in e]
+    assert not [e for e in events if e.startswith("cam.exposure")]
+    cfg = outcome.payload["config"]
+    assert cfg["trigger_output"] is False
+    assert cfg["camera_trigger"] is None
+    state = _trigger_events(outcome)
+    assert state["slm_trigger_output_active"] is False
+    assert state["camera_trigger_active"] is False
+    assert state["camera_trigger_source"] is None
+    assert state["software_trigger_per_frame"] is False
+    assert state["exposure_set_requested"] is False
+    assert outcome.payload["device"]["exposure_effective_ms"] == pytest.approx(4.8)
+
+
+def test_software_trigger_and_slm_output_setup_then_finally_restore(
+    tmp_path: Path,
+) -> None:
+    events: list[str] = []
+    slm = TriggerSLM(events)
+    cam = TriggerCamera(_make_frames(n_baseline=3, n_steps=8), events)
+    outcome = _run_with_fakes(
+        tmp_path,
+        slm,
+        cam,
+        exposure_ms=2.5,
+        trigger_output=True,
+        camera_trigger="software",
+    )
+
+    assert events[:5] == [
+        "cam.exposure(2.5)",
+        "slm.trigger_output(True)",
+        "cam.trigger_mode(True)",
+        "cam.trigger_source(software)",
+        "cam.trigger_activation(rising=True)",
+    ]
+    assert events[-2:] == ["cam.trigger_mode(False)", "slm.trigger_output(False)"]
+    # 基线 3 帧 + 阶跃 8 帧, 每帧前恰好一次软件触发.
+    assert events.count("cam.software_trigger") == 11
+    assert events.count("cam.frame") == 11
+    assert events.index("cam.software_trigger") < events.index("cam.frame")
+
+    state = _trigger_events(outcome)
+    assert state["slm_trigger_output_active"] is True
+    assert state["camera_trigger_active"] is True
+    assert state["camera_trigger_source"] == "software"
+    assert state["software_trigger_per_frame"] is True
+    assert state["exposure_set_requested"] is True
+    # 记录设备回读, 不是请求值.
+    assert outcome.payload["config"]["exposure_ms"] == 2.5
+    assert outcome.payload["device"]["exposure_effective_ms"] == pytest.approx(2.3)
+
+
+def test_external_trigger_never_sends_software_trigger(tmp_path: Path) -> None:
+    events: list[str] = []
+    slm = TriggerSLM(events)
+    cam = TriggerCamera(_make_frames(n_baseline=3, n_steps=8), events)
+    _run_with_fakes(tmp_path, slm, cam, camera_trigger="line0", exposure_ms=None)
+
+    assert events[0] == "cam.trigger_mode(True)"
+    assert "cam.trigger_source(line0)" in events
+    assert "cam.trigger_activation(rising=True)" in events
+    assert "cam.software_trigger" not in events
+    assert events.count("cam.frame") == 11
+    assert events[-1] == "cam.trigger_mode(False)"
+
+
+def test_trigger_state_restored_on_capture_failure(tmp_path: Path) -> None:
+    events: list[str] = []
+    slm = TriggerSLM(events)
+    cam = TriggerCamera(_make_frames(n_baseline=3, n_steps=8), events)
+    cam.fail_on_frame = 4
+    with pytest.raises(RuntimeError, match="fake camera timeout"):
+        _run_with_fakes(
+            tmp_path, slm, cam, trigger_output=True, camera_trigger="line2"
+        )
+    assert events[-2:] == ["cam.trigger_mode(False)", "slm.trigger_output(False)"]
+
+
+def test_cli_plan_only_writes_plan_without_devices(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        main,
+        [
+            "--plan-only",
+            "--out-dir",
+            str(tmp_path),
+            "--tag",
+            "test",
+            "--trigger-output",
+            "--camera-trigger",
+            "software",
+            "--exposure-ms",
+            "3.25",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    plan = json.loads((tmp_path / "test_plan.json").read_text(encoding="utf-8"))
+    assert plan["status"] == "plan_only"
+    assert plan["config"]["trigger_output"] is True
+    assert plan["config"]["camera_trigger"] == "software"
+    assert plan["config"]["exposure_ms"] == 3.25
+    assert plan["trigger"]["software_trigger_per_frame"] is True
+    assert plan["trigger"]["exposure_set_requested"] is True
+    assert any("刷新周期" in note for note in plan["notes"])
+    assert not (tmp_path / "test_result.json").exists()
+
