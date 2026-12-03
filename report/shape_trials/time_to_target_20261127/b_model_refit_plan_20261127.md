@@ -1,5 +1,14 @@
 # B 线：冻结物理预测模型重拟合与独立验证计划（2026-11-27）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/audit_anchor_normalization_20261127.py`](../../../scripts/slm/audit_anchor_normalization_20261127.py)
+> **数据/关联脚本**: [`scripts/slm/diagnose_zero_phase_exposure_20261127.py`](../../../scripts/slm/diagnose_zero_phase_exposure_20261127.py)
+> **数据/关联脚本**: [`scripts/slm/validate_b_model_refit_20261127.py`](../../../scripts/slm/validate_b_model_refit_20261127.py)
+> **运行环境**: 离线（预注册计划，撰写阶段不占设备）
+> **说明**: B 线冻结物理预测模型重拟合与独立验证预注册：判据、分组与预算先行冻结。正文人工撰写；涉及的采集与判读脚本见正文所列（audit_anchor_normalization、diagnose_zero_phase_exposure、validate_b_model_refit 等 2026-11-27 批次）。
+<!-- provenance:end -->
+
 > **状态**：第 1–4 项已完成（门禁 ok / 短链路采集 / 派生数据集 / `--adaptation full` 重拟合），
 > 第 5 项独立验证进行中；第 6 项接入 driver 需用户再次明确授权。
 > **优先级**：B > A > C（见 `time_to_target_report_20261127.md` §五）。A 线（指标与目标函数）离线并行推进，不占设备。

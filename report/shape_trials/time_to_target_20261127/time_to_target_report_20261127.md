@@ -1,5 +1,14 @@
 # 闭环整形到目标时间实测报告（2026-11-27）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/analyze_time_to_target_20261127.py`](../../../scripts/slm/analyze_time_to_target_20261127.py)
+> **数据/关联脚本**: [`scripts/slm/analyze_random_seed_arm_20261127.py`](../../../scripts/slm/analyze_random_seed_arm_20261127.py)
+> **数据/关联脚本**: [`scripts/slm/diagnose_model_origin_drift_20261127.py`](../../../scripts/slm/diagnose_model_origin_drift_20261127.py)
+> **运行环境**: 硬件采集 + 离线判读；报告阶段不占设备
+> **说明**: 闭环整形「到目标时间」实测报告。正文人工撰写；数字由 scripts/slm/analyze_time_to_target_20261127.py、scripts/slm/analyze_random_seed_arm_20261127.py 与 scripts/slm/diagnose_model_origin_drift_20261127.py 从 data/debug/time_to_target_20261127_originfix 复算。
+<!-- provenance:end -->
+
 > **实验日期**：2026-11-27 09:50–11:31（首轮 8 变体与补充变体）、15:50–15:58（origin 修复后重采）
 > **设备**：Santec SLM-200 #1（22030108，1064 nm，2π 灰度 993）+ Daheng MER2-507-23GM（FJB24112232，2592×1944）
 > **目标形状**：square，边长 61.032 px（CCD 坐标）

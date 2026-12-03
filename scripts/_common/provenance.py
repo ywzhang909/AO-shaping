@@ -86,6 +86,98 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    # 补登记：文件已入库却不在 REPORTS，故既无溯源块也不被守卫覆盖。归类判据是「谁写这份
+    # .md」——只有 s1e 有写入点，其余 6 份全仓无写入点，按 script 的定义归 HANDWRITTEN。
+    "report/slm/attribution/s1e_same_bytes_probe_20261126_tables.md": ReportProvenance(
+        script="scripts/slm/s1e_same_bytes_probe_judge_20261126.py",
+        command="python scripts/slm/s1e_same_bytes_probe_judge_20261126.py",
+        environment="离线 CPU 判读（读采集目录, 不打开设备）",
+        note=(
+            "s1e 同字节复现探针的冻结表格：judge 脚本缺省 --capture-dir/--out-dir 即落到本"
+            "路径（DEFAULT_OUT_DIR = report/slm/attribution），与 shape_trials 下显式 "
+            "--out-dir 的同名产物同源；46c70387 把默认产物一并入库却漏登记。"
+        ),
+    ),
+    "report/shape_trials/transfer_efficiency_and_closed_loop_data_reuse_plan_20261121/plan.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线",
+        note=(
+            "Transfer 效率与闭环数据复用并行优化预注册计划：梳理 #234/#236 双门 fail、"
+            "#247 轴映射未冻结、#238 缺暗场、SLM USB 物理掉线，置顶物理测试门控；提出 "
+            "train/selection_validation/final_test 三层分组、冻结快照并行分支与同起点同预算"
+            "配对物理比较。人工撰写，未实验。"
+        ),
+        extra_scripts=(
+            "src/ao_shaping/gui/slm/closed_loop_shaping.py",
+            "src/ao_shaping/tools/slm/transfer/adaptation.py",
+            "src/ao_shaping/tools/slm/transfer/fit.py",
+            "src/ao_shaping/tools/slm/transfer/parallel_fit.py",
+        ),
+    ),
+    "report/shape_trials/closed_loop_speed_tsne_20261125/closed_loop_speed_analysis_20261125.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集 + 离线判读；报告阶段不占设备",
+        note=(
+            "闭环整形流程拆解与逐阶段耗时分析（含 t-SNE 权重可视化）。正文人工撰写；"
+            "配图由 scripts/slm/visualize_closed_loop_tsne_20261125.py 生成，"
+            "耗时取自 data/debug/slm_transfer/20261124_200949 的会话记录。"
+        ),
+        extra_scripts=("scripts/slm/visualize_closed_loop_tsne_20261125.py",),
+    ),
+    "report/shape_trials/physical_refine/device_session_reuse_20261124.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集 + 离线判读；报告阶段不占设备",
+        note=(
+            "采集脚本单会话复用（方案 A）实施报告：会话复用前后的曝光与稳定等待对比。"
+            "正文人工撰写；journal 见 data/debug/slm_transfer/ab_session_20261124，"
+            "验收由 scripts/slm/validate_transfer_shapes_hardware.py 复算。"
+        ),
+        extra_scripts=("scripts/slm/validate_transfer_shapes_hardware.py",),
+    ),
+    "report/shape_trials/time_to_target_20261127/time_to_target_report_20261127.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集 + 离线判读；报告阶段不占设备",
+        note=(
+            "闭环整形「到目标时间」实测报告。正文人工撰写；数字由 "
+            "scripts/slm/analyze_time_to_target_20261127.py、"
+            "scripts/slm/analyze_random_seed_arm_20261127.py 与 "
+            "scripts/slm/diagnose_model_origin_drift_20261127.py 从 "
+            "data/debug/time_to_target_20261127_originfix 复算。"
+        ),
+        extra_scripts=(
+            "scripts/slm/analyze_time_to_target_20261127.py",
+            "scripts/slm/analyze_random_seed_arm_20261127.py",
+            "scripts/slm/diagnose_model_origin_drift_20261127.py",
+        ),
+    ),
+    "report/shape_trials/time_to_target_20261127/b_model_refit_plan_20261127.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线（预注册计划，撰写阶段不占设备）",
+        note=(
+            "B 线冻结物理预测模型重拟合与独立验证预注册：判据、分组与预算先行冻结。"
+            "正文人工撰写；涉及的采集与判读脚本见正文所列（audit_anchor_normalization、"
+            "diagnose_zero_phase_exposure、validate_b_model_refit 等 2026-11-27 批次）。"
+        ),
+        extra_scripts=(
+            "scripts/slm/audit_anchor_normalization_20261127.py",
+            "scripts/slm/diagnose_zero_phase_exposure_20261127.py",
+            "scripts/slm/validate_b_model_refit_20261127.py",
+        ),
+    ),
+    "report/shape_trials/time_to_target_20261127/recapture_checklist_originfix_20261127.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线（实验清单，撰写阶段不占设备）",
+        note=(
+            "origin 修复后的闭环整形重采实验清单：图样、帧数、曝光与判据逐项预注册。"
+            "正文人工撰写；执行入口为 scripts/slm/random_seed_best_arm_20261127.py 与 "
+            "scripts/slm/shape_transition_timing_20261106.py，落盘目录 "
+            "data/debug/time_to_target_20261127_originfix。"
+        ),
+        extra_scripts=(
+            "scripts/slm/random_seed_best_arm_20261127.py",
+            "scripts/slm/shape_transition_timing_20261106.py",
+        ),
+    ),
     "report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md": ReportProvenance(
         script="",
         environment="离线证据复核；不占用 SLM、CCD 或激光",

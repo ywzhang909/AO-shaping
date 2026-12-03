@@ -1,5 +1,12 @@
 # 采集脚本单会话复用（方案 A）实施报告
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/validate_transfer_shapes_hardware.py`](../../../scripts/slm/validate_transfer_shapes_hardware.py)
+> **运行环境**: 硬件采集 + 离线判读；报告阶段不占设备
+> **说明**: 采集脚本单会话复用（方案 A）实施报告：会话复用前后的曝光与稳定等待对比。正文人工撰写；journal 见 data/debug/slm_transfer/ab_session_20261124，验收由 scripts/slm/validate_transfer_shapes_hardware.py 复算。
+<!-- provenance:end -->
+
 **日期**：2026-11-24
 **提交**：`71d274f2`（本地 master，未推送——gitub/master 落后 6 提交，对齐属独立任务）
 **关联**：`report/shape_trials/physical_refine/closed_loop_refit_abba_plan_20261124.md`（A/B–ABBA 主实验）、会话 S 耗时分析（`data/debug/slm_transfer/ab_session_20261124/journal.json`）
