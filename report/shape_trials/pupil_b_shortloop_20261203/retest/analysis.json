@@ -1,0 +1,132 @@
+{
+  "full_scale": 4095,
+  "target_side": 40,
+  "runs": {
+    "run1_default": {
+      "stamp": "20261203_201728",
+      "weights_u_e": [
+        0.4,
+        0.6
+      ],
+      "exposure_ms": 0.05,
+      "centers": {
+        "before": [
+          1228,
+          1104
+        ],
+        "shaped": [
+          1227,
+          1103
+        ]
+      },
+      "peak_adu": {
+        "before": 2091.0,
+        "shaped": 1131.3333333333333
+      },
+      "peak_fraction_fs": {
+        "before": 0.5106227106227106,
+        "shaped": 0.27627187627187627
+      },
+      "phase_range_rad": 9.532481911042453,
+      "metrics": {
+        "before": {
+          "aspect_ratio": 1.0714285714285714,
+          "squareness": 0.0714285714285714,
+          "uniformity_cv": 1.1786962647774135,
+          "encircled_energy": 0.008143532037900018,
+          "flatness_factor": 0.1852058424996015,
+          "intensity_max": 2091.0,
+          "intensity_mean": 15.100267164240716
+        },
+        "shaped": {
+          "aspect_ratio": 1.1333333333333333,
+          "squareness": 0.1333333333333333,
+          "uniformity_cv": 1.0165914296534886,
+          "encircled_energy": 0.00502925675255621,
+          "flatness_factor": 0.21107837360047144,
+          "intensity_max": 1131.3333333333333,
+          "intensity_mean": 15.077149446328475
+        },
+        "shaped_at_before_center": {
+          "aspect_ratio": 1.1333333333333333,
+          "squareness": 0.1333333333333333,
+          "uniformity_cv": 1.0212708601245937,
+          "encircled_energy": 0.0050149619115980966,
+          "flatness_factor": 0.2104784177961108,
+          "intensity_max": 1131.3333333333333,
+          "intensity_mean": 15.077149446328475
+        }
+      },
+      "delta": {
+        "cv": -0.16210483512392493,
+        "flat": 0.025872531100869928,
+        "ee": -0.003114275285343808
+      }
+    },
+    "run2_ee_weight": {
+      "stamp": "20261203_230621",
+      "weights_u_e": [
+        0.2,
+        0.8
+      ],
+      "exposure_ms": 0.08,
+      "centers": {
+        "before": [
+          1228,
+          1104
+        ],
+        "shaped": [
+          1228,
+          1103
+        ]
+      },
+      "peak_adu": {
+        "before": 2269.3333333333335,
+        "shaped": 1247.0
+      },
+      "peak_fraction_fs": {
+        "before": 0.5541717541717542,
+        "shaped": 0.3045177045177045
+      },
+      "phase_range_rad": 10.076762456587856,
+      "metrics": {
+        "before": {
+          "aspect_ratio": 1.3076923076923077,
+          "squareness": 0.3076923076923077,
+          "uniformity_cv": 1.176355929641963,
+          "encircled_energy": 0.008874169993939486,
+          "flatness_factor": 0.18518461736192715,
+          "intensity_max": 2269.3333333333335,
+          "intensity_mean": 15.037103255876474
+        },
+        "shaped": {
+          "aspect_ratio": 1.0666666666666667,
+          "squareness": 0.06666666666666665,
+          "uniformity_cv": 1.0180715342540823,
+          "encircled_energy": 0.005518106418811792,
+          "flatness_factor": 0.20932371023790433,
+          "intensity_max": 1247.0,
+          "intensity_mean": 15.020470287388438
+        },
+        "shaped_at_before_center": {
+          "aspect_ratio": 1.0666666666666667,
+          "squareness": 0.06666666666666665,
+          "uniformity_cv": 1.0241742552497042,
+          "encircled_energy": 0.00549645112077288,
+          "flatness_factor": 0.2085022387062283,
+          "intensity_max": 1247.0,
+          "intensity_mean": 15.020470287388438
+        }
+      },
+      "delta": {
+        "cv": -0.15828439538788075,
+        "flat": 0.02413909287597718,
+        "ee": -0.003356063575127694
+      }
+    }
+  },
+  "figures": [
+    "fig1_shaped_roi_compare.png",
+    "fig2_metrics_compare.png"
+  ]
+}

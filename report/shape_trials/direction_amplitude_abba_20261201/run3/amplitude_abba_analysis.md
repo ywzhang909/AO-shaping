@@ -1,5 +1,13 @@
 # 同方向多幅值 ABBA 判读
 
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/direction_amplitude_abba_analysis_20261201.py`](../../../../scripts/slm/direction_amplitude_abba_analysis_20261201.py)
+> **复现命令**: `python scripts/slm/direction_amplitude_abba_analysis_20261201.py --run report/shape_trials/direction_amplitude_abba_20261201/run3 --design report/shape_trials/direction_abba_20261201/direction_design.json --dark data/calib/dark/FJB24112232.npz`
+> **数据/关联脚本**: [`scripts/slm/direction_amplitude_abba_capture_20261201.py`](../../../../scripts/slm/direction_amplitude_abba_capture_20261201.py)
+> **运行环境**: 纯离线判读已落盘采集；不占 SLM / CCD / 激光
+> **说明**: E1 高曝光链 run3（曝光 0.08 ms）冻结判据判读；采集与判读命令见同目录 _e1_high_exposure_chain.ps1。
+<!-- provenance:end -->
+
 - run: `report\shape_trials\direction_amplitude_abba_20261201\run3`
 - design: `report\shape_trials\direction_abba_20261201\direction_design.json`
 - crop: 128 @ origin_xy=[1164, 1040]

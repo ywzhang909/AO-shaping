@@ -1,0 +1,88 @@
+{
+  "frames": {
+    "before": {
+      "shape": [
+        1944,
+        2592
+      ],
+      "min": 6.666666666666667,
+      "max": 2091.0,
+      "peak_fraction_full_scale": 0.5106227106227106
+    },
+    "shaped": {
+      "shape": [
+        1944,
+        2592
+      ],
+      "min": 7.666666666666667,
+      "max": 1131.3333333333333,
+      "peak_fraction_full_scale": 0.27627187627187627
+    },
+    "phase": {
+      "shape": [
+        256,
+        256
+      ],
+      "min": -4.9175115668734755,
+      "max": 4.614970344168977,
+      "range_rad": 9.532481911042453
+    }
+  },
+  "centers": {
+    "before": [
+      1228,
+      1104
+    ],
+    "shaped": [
+      1227,
+      1103
+    ]
+  },
+  "metrics": {
+    "before": {
+      "aspect_ratio": 1.0714285714285714,
+      "squareness": 0.0714285714285714,
+      "uniformity_cv": 1.1786962647774135,
+      "encircled_energy": 0.008143532037900018,
+      "flatness_factor": 0.1852058424996015,
+      "intensity_max": 2091.0,
+      "intensity_mean": 15.100267164240716
+    },
+    "shaped": {
+      "aspect_ratio": 1.1333333333333333,
+      "squareness": 0.1333333333333333,
+      "uniformity_cv": 1.0165914296534886,
+      "encircled_energy": 0.00502925675255621,
+      "flatness_factor": 0.21107837360047144,
+      "intensity_max": 1131.3333333333333,
+      "intensity_mean": 15.077149446328475
+    },
+    "shaped_at_before_center": {
+      "aspect_ratio": 1.1333333333333333,
+      "squareness": 0.1333333333333333,
+      "uniformity_cv": 1.0212708601245937,
+      "encircled_energy": 0.0050149619115980966,
+      "flatness_factor": 0.2104784177961108,
+      "intensity_max": 1131.3333333333333,
+      "intensity_mean": 15.077149446328475
+    }
+  },
+  "delta": {
+    "cv": -0.16210483512392493,
+    "flat": 0.025872531100869928,
+    "ee": -0.003114275285343808
+  },
+  "source_npy": [
+    "data\\model_in_loop_hw\\hw_before_20261203_201728.npy",
+    "data\\model_in_loop_hw\\hw_shaped_20261203_201728.npy",
+    "data\\model_in_loop_hw\\hw_phase_20261203_201728.npy"
+  ],
+  "figures": [
+    "fig1_ccd_full_compare.png",
+    "fig2_roi_zoom.png",
+    "fig3_profiles.png",
+    "fig4_slm_phase.png",
+    "fig5_metrics.png",
+    "fig6_radial.png"
+  ]
+}

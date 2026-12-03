@@ -259,8 +259,8 @@ def fit_profile(x: np.ndarray, y: np.ndarray) -> GaussianFit | None:
         logger.debug("高斯拟合失败: {}", exc)
         return None
 
-    fitted = gaussian_1d(x, *popt)
-    residual = float(np.sum((y - fitted) ** 2))
+    # result.fun 是解处残差 (gaussian_1d(x, *popt) - y), 与重算逐位一致, 免一次求值。
+    residual = float(np.sum(result.fun**2))
     total = float(np.sum((y - np.mean(y)) ** 2))
     r_squared = 1.0 - residual / total if total > 0.0 else 0.0
     if not np.all(np.isfinite(popt)):
@@ -459,17 +459,21 @@ def analyze_frame(
     arr = _as_2d(img)
     height, width = (int(arr.shape[0]), int(arr.shape[1]))
 
-    peak = float(arr.max()) if arr.size else 0.0
+    # 峰值与 argmax 一次遍历同时得到 (argmax 索引处的值即最大值, 位等)。
+    flat = int(np.argmax(arr)) if arr.size else 0
+    peak = float(arr.flat[flat]) if arr.size else 0.0
     mean_value = float(arr.mean()) if arr.size else 0.0
     std_value = float(arr.std()) if arr.size else 0.0
+    # 峰值 < 阈值 ⇒ 整帧必无饱和像素, 短路跳过整帧布尔比较 (与显式统计位等)。
     sat_ratio = (
-        float(np.count_nonzero(arr >= sat_threshold) / arr.size) if arr.size else 0.0
+        0.0
+        if not arr.size or peak < sat_threshold
+        else float(np.count_nonzero(arr >= sat_threshold) / arr.size)
     )
 
     bg = _background_estimate(arr) if background is None else float(background)
 
-    # --- 最大值口径; 保持原有 argmax 展平索引约定 ---
-    flat = int(np.argmax(arr)) if arr.size else 0
+    # --- 最大值口径; flat 已与 peak 一次计算, 此处仅换算坐标 ---
     peak_xy = (float(flat % width), float(flat // width)) if width else (0.0, 0.0)
 
     # --- 质心 (扣背景后的一阶矩, 用可分离求和避免构造大网格) ---
