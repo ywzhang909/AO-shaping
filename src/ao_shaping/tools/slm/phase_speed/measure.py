@@ -289,7 +289,7 @@ class _SessionOutcome:
 
     ``_run_session`` 只做采集与分析, 把全部落盘数据打包带回;
     ``run_speed_measurement`` 在 ``ExitStack`` 退出 (硬件已释放) 后再写
-    json/plot/npz/print, 使 npz 压缩不再占用上机时间.
+    json/plot/npz/print, 使 npz 压缩不再占用实验时间.
     """
 
     def __init__(
@@ -471,7 +471,7 @@ def run_speed_measurement(
             outcome = _run_session(config, slm, cam, plan=plan, runtime=runtime)
 
     # 设备窗口已释放 (ExitStack 退出): 所有落盘在硬件关闭后进行,
-    # npz 压缩不再占用上机时间.
+    # npz 压缩不再占用实验时间.
     out_dir = Path(config.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     tag = str(getattr(config, "tag", "phase_speed") or "phase_speed")
