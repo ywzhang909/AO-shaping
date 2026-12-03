@@ -21,7 +21,6 @@ import argparse
 import json
 import pickle
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -72,6 +71,7 @@ from ao_shaping.tools.slm.transfer.acceptance_state import (
 )
 from ao_shaping.tools.slm.transfer.protocol import acceptance_gate
 from ao_shaping.utils.image.target import TRANSFER_SHAPE_CHOICES
+from ao_shaping.utils.slm.round_writer import CaptureRoundWriter
 
 
 def replay_seed(directory, shape, xy, target):
@@ -83,7 +83,7 @@ def replay_seed(directory, shape, xy, target):
         return saved["model_phase"].copy()
 
 
-class _CaptureWriter:
+class _CaptureWriter(CaptureRoundWriter):
     """Serialise capture npz writes on one background thread.
 
     Why: ``np.savez_compressed`` of one capture costs 1155 ms here (46 MB of
@@ -93,28 +93,17 @@ class _CaptureWriter:
     settle therefore removes it from the critical path.
 
     One worker, so writes stay in order. Exceptions are re-raised by
-    :meth:`close` rather than lost in the thread.
+    :meth:`close` rather than lost in the thread. 实现委托共享
+    :class:`CaptureRoundWriter` (见 :mod:`ao_shaping.utils.slm.round_writer`),
+    合并了原先 ``_CaptureWriter`` 与 ``_DatasetWriter`` 两份重复实现.
     """
 
     #: Beyond this backlog the loop waits for the oldest write instead of
     #: queueing more: a slowing disk must slow the session, not grow memory.
-    _MAX_PENDING = 3
+    _MAX_PENDING = CaptureRoundWriter.DEFAULT_MAX_PENDING
 
     def __init__(self) -> None:
-        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture-writer")
-        self._pending: list = []
-
-    def submit(self, path: Path, payload: dict) -> None:
-        if len(self._pending) >= self._MAX_PENDING:
-            self._pending.pop(0).result()
-        self._pending.append(self._pool.submit(np.savez_compressed, Path(path), **payload))
-
-    def close(self) -> None:
-        """Wait for every queued write, then re-raise the first failure."""
-        self._pool.shutdown(wait=True)
-        for future in self._pending:
-            future.result()
-        self._pending.clear()
+        super().__init__(workers=1, max_pending=self._MAX_PENDING)
 
 
 def _milliseconds(**segments: float) -> dict:

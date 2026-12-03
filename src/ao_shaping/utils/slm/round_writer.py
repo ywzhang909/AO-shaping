@@ -1,0 +1,237 @@
+"""采集轮次 npz 后台落盘器: 把「一轮采集」的压缩写盘从硬件窗口剥离.
+
+对应工作流: **SLM 发相位 → CCD 探测 → 保存这一轮数据**.
+本模块只负责「保存」这一环, 发相位与探测由调用方在硬件窗口内完成;
+调用方采集完立即 :meth:`CaptureRoundWriter.submit` 入队即返回,
+压缩与写盘交由后台 worker 完成, 与下一轮 SLM settle / 采集重叠,
+从而最大程度减少硬件占用.
+
+设计目标
+--------
+1. **最大程度减少硬件占用**
+   ``submit()`` 入队即返回 (队列有界时仅在满时背压阻塞), 压缩写盘在后台
+   worker 完成; 硬件窗口 (发相位 → 采集) 内零压缩阻塞.
+
+2. **确保成功**
+   - 队列有界 (背压): 磁盘变慢拖慢会话, 不无限增长内存、不丢轮;
+   - 写盘走 ``.tmp`` + ``os.replace`` 原子落盘: 半成品不会被 ``*.npz``
+     扫描误读为完整数据, 崩溃只留下「缺失 npz」这一可判定的失败形态;
+   - ``close()`` 排空全部后台写并汇总抛出首个失败: 落盘失败绝不静默,
+     也不会被上下文管理器的原异常掩盖.
+
+3. **协程并行**
+   - 多 worker 线程并发压缩 (zlib 在压缩时释放 GIL, 线程级真并行);
+   - 提供 ``submit_async`` / ``aclose``, 经 :func:`asyncio.to_thread`
+     协程级调度: 异步采集循环可并发投递多轮而不阻塞事件循环,
+     多轮压缩在 worker 线程池中并行执行.
+
+合并自 :class:`~ao_shaping.tools.slm.transfer.validate._CaptureWriter`
+与 :class:`~ao_shaping.tools.slm.transfer.capture._DatasetWriter` 两份
+重复实现, 统一为单一契约, 供 phase_speed / transfer / calibration /
+scripts 共用.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import queue
+import threading
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from loguru import logger
+
+
+class CaptureRoundWriter:
+    """有界背压 + 多 worker 并行压缩 + 原子落盘 + close 汇总抛错的后台 npz 写器.
+
+    典型用法 (同步, 硬件窗口后落盘)
+    --------------------------------
+    .. code-block:: python
+
+        with CaptureRoundWriter(workers=2) as writer:
+            for phase, path in rounds:
+                frames = capture(phase)                  # 硬件窗口: 只采集
+                writer.submit(path, {"frames": frames})  # 入队即返回, 不压缩
+        # with 退出 (硬件已释放): close 排空并抛错, 压缩不在上机窗口内
+
+    典型用法 (协程并行)
+    -------------------
+    .. code-block:: python
+
+        async with CaptureRoundWriter(workers=2) as writer:
+            await asyncio.gather(*[
+                writer.submit_async(path, payload) for path, payload in rounds
+            ])
+        # aclose 排空; 协程级投递 + worker 线程池并行压缩
+
+    ``workers=1`` (默认) 保持写入顺序, 与既有 ``_CaptureWriter`` 行为一致;
+    ``workers>1`` 启用并行压缩, 写入顺序不再保证 (各轮 npz 互相独立, 无顺序依赖).
+    """
+
+    #: 队列默认容量: 超过后 ``submit`` 阻塞等最老的一轮落盘 (背压).
+    DEFAULT_MAX_PENDING = 3
+
+    #: 停止哨兵: 投递给 worker 令其退出.
+    _STOP: Any = object()
+
+    def __init__(
+        self,
+        *,
+        workers: int = 1,
+        max_pending: int = DEFAULT_MAX_PENDING,
+    ) -> None:
+        """初始化后台写器并启动 ``workers`` 个消费线程.
+
+        Args:
+            workers: 并发压缩的 worker 线程数; ``>= 1``. ``1`` 保序, ``>1`` 并行.
+            max_pending: 队列容量; ``>= 1``. 满时 ``submit`` 背压阻塞.
+
+        Raises:
+            ValueError: ``workers`` 或 ``max_pending`` 小于 1.
+        """
+        if workers < 1:
+            raise ValueError("workers 必须 >= 1")
+        if max_pending < 1:
+            raise ValueError("max_pending 必须 >= 1")
+        self._queue: queue.Queue[Any] = queue.Queue(maxsize=max_pending)
+        self._errors: list[tuple[Path, Exception]] = []
+        self._closed = False
+        self._workers: list[threading.Thread] = [
+            threading.Thread(
+                target=self._run,
+                name=f"round-writer-{index}",
+                daemon=True,
+            )
+            for index in range(workers)
+        ]
+        for thread in self._workers:
+            thread.start()
+
+    # ------------------------------------------------------------------ #
+    # 同步接口
+    # ------------------------------------------------------------------ #
+    def submit(self, path: Path, payload: dict[str, Any]) -> None:
+        """投递一轮 npz 落盘; 队列满时背压阻塞, 否则立即返回.
+
+        Args:
+            path: 目标 npz 路径 (``.npz`` 后缀可选, 写盘不补后缀).
+            payload: 数组键值对, 直接传给 ``np.savez_compressed``.
+                **投递后调用方不得再修改数组** (worker 持有引用直至写盘完成).
+
+        Raises:
+            RuntimeError: 写器已关闭后仍尝试投递.
+        """
+        if self._closed:
+            raise RuntimeError("CaptureRoundWriter 已关闭, 不能再 submit")
+        # 有界队列: 满时 put 阻塞, 形成背压, 不丢轮、不无限占内存.
+        self._queue.put((Path(path), payload))
+
+    def close(self) -> None:
+        """排空全部后台写, 等待所有 worker 退出, 汇总抛出首个失败.
+
+        幂等: 重复调用只排空一次. 无失败时静默返回.
+        """
+        if self._closed:
+            return
+        self._closed = True
+        # 每个 worker 投递一个哨兵, 令其退出消费循环.
+        for _ in self._workers:
+            self._queue.put(self._STOP)
+        for thread in self._workers:
+            thread.join()
+        if self._errors:
+            path, exc = self._errors[0]
+            logger.error("后台 npz 落盘失败 (共 {} 轮): {}", len(self._errors), path)
+            raise exc
+
+    # ------------------------------------------------------------------ #
+    # 协程接口
+    # ------------------------------------------------------------------ #
+    async def submit_async(self, path: Path, payload: dict[str, Any]) -> None:
+        """协程级投递: 经 :func:`asyncio.to_thread` 委托 :meth:`submit`.
+
+        多轮可经 :func:`asyncio.gather` 并发投递; 队列满时该协程 await
+        背压, 不阻塞事件循环, 压缩在 worker 线程池并行执行.
+        """
+        await asyncio.to_thread(self.submit, path, payload)
+
+    async def aclose(self) -> None:
+        """协程级排空: 经 :func:`asyncio.to_thread` 委托 :meth:`close`.
+
+        失败时抛出首个后台写异常.
+        """
+        await asyncio.to_thread(self.close)
+
+    # ------------------------------------------------------------------ #
+    # 上下文管理
+    # ------------------------------------------------------------------ #
+    def __enter__(self) -> "CaptureRoundWriter":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+        """退出时排空; 已有原始异常时保留原异常, 否则抛出后台写失败."""
+        try:
+            self.close()
+        except Exception:
+            if exc_type is not None:
+                # 采集/会话已异常: 后台落盘失败仅记日志, 不掩盖原始异常.
+                logger.warning("后台 npz 落盘失败 (已有原始异常, 保留原异常)", exc_info=True)
+            else:
+                raise
+        return False
+
+    async def __aenter__(self) -> "CaptureRoundWriter":
+        return self
+
+    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+        try:
+            await self.aclose()
+        except Exception:
+            if exc_type is not None:
+                logger.warning("后台 npz 落盘失败 (已有原始异常, 保留原异常)", exc_info=True)
+            else:
+                raise
+        return False
+
+    # ------------------------------------------------------------------ #
+    # worker 内部
+    # ------------------------------------------------------------------ #
+    def _run(self) -> None:
+        """消费线程主循环: 取一轮 → 原子写盘 → 记录失败, 直到收到哨兵."""
+        while True:
+            item = self._queue.get()
+            try:
+                if item is self._STOP:
+                    return
+                path, payload = item
+                self._write_atomic(path, payload)
+            except Exception as exc:
+                # 逐次记录, close 时汇总抛出; 不在此抛出以免杀死 worker.
+                self._errors.append((path, exc))
+                logger.warning("后台 npz 落盘失败 {}: {}: {}", path, type(exc).__name__, exc)
+            finally:
+                self._queue.task_done()
+
+    @staticmethod
+    def _write_atomic(path: Path, payload: dict[str, Any]) -> None:
+        """原子写盘: 先写 ``<name>.tmp``, 再 ``os.replace`` 到目标路径.
+
+        ``np.savez_compressed`` 对字符串路径会补 ``.npz`` 后缀, 直接传路径会让
+        临时文件名带 ``.npz`` 而被 ``*.npz`` 扫描误读为完整数据; 传文件句柄
+        则跳过后缀规则, 临时名 ``<name>.tmp`` 永不被误读, 仅完整归档才重命名
+        为目标. 失败时清掉半成品, 让「缺失 npz」成为唯一可见的失败形态.
+        """
+        partial = path.with_name(path.name + ".tmp")
+        try:
+            with partial.open("wb") as stream:
+                np.savez_compressed(stream, allow_pickle=True, **payload)
+            os.replace(partial, path)
+        except Exception:
+            try:
+                partial.unlink()
+            except OSError:
+                pass
+            raise
