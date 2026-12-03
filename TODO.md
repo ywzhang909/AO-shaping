@@ -6297,3 +6297,24 @@ JSON/文件读写）且异常谱系可由代码本身确定时，才收窄为具
 **残留缺陷（本轮实测撞到两次，值得单独立项）**：`term_unify` 的 `--apply` 会把中文「跑」
 替换成「在线实现」，作用在叙述性正文上产出「实现在线实现过」这类不通中文。属会静默污染
 文档文本的改写规则，应收紧到只在代码/标识词语境生效。
+
+### 9.5 §9.1 provenance 行的更正 + 幻影登记清除（2026-12-03）
+
+§9.1 表里 provenance 那行记的是"30 条登记指向不存在的报告"等 4 条真因；合并与本轮之后实际
+只剩 2 条，且本轮已清掉其中 1 条，故补正如下（原表按当时实测保留，不追溯改写）。
+
+- **已修**：`test_pending_registry_entries_are_bounded_and_justified` 的上限是
+  `_MAX_PENDING_REPORTS = 1`，而 pending 有 3 条。逐条查同名文件在不在别处后分成两种性质：
+  - `tmp_sac_run_showcase.md`：全仓无同名文件 ⇒ 作者声明的合法 pending（带 note），保留；
+  - `slm_pib_online/measure_shape_sensitivity/sensitivity.md` 与
+    `slm_pib_online_hw/shape_objective_comparison/objective_comparison.md`：真实文件分别在
+    `slm_pib_heuristic_hw/…` 与 `slm_pib_online/…`，**目录改名而登记键没跟上**（与我本轮修的
+    s1e 同一类）。关键判据：这两条真实路径**各自已有登记项且 `script` 字段与陈旧键完全相同**
+    ⇒ 陈旧键是幻影条目，只能删除；若按直觉"改指"到新路径，就会造出同一文件的重复登记键，
+    正是本轮 `32cd969b` 新守卫要拦的静默覆盖。删除前另核实两条在版条目各自带 note
+    （75 / 25 字）且无测试引用陈旧路径，确认不丢信息、不打破断言。
+  - 结果：pending 3 → 1（= 上限内），该守卫转绿；`REPORTS` 317 条 / 唯一键 317 / 重复 0。
+- **仍红 1 条**：`test_report_relative_links_resolve[mil_transfer_loop_20261130]`——该报告引用
+  `figures/real_ccd_windows_r1_r5_r10.png`，此图从未入库（同目录只有
+  `twin_ab_and_refit_20261130.png`），引用行由 `506ae5bc` 引入；属该 lane 补图或改文，
+  不由他侧代删证据引用。

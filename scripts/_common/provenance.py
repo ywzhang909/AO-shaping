@@ -4060,23 +4060,7 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
-    "report/slm_pib_online/measure_shape_sensitivity/sensitivity.md": ReportProvenance(
-        script="scripts/slm/measure_shape_sensitivity.py",
-        command="python scripts/slm/measure_shape_sensitivity.py",
-        environment="硬件",
-        note=(
-            "整形目标函数灵敏度（噪声地板）实测，测 dJ 信噪比与最佳 dA 判定，测量内核已下沉"
-        ),
-    ),
 
-    "report/slm_pib_online_hw/shape_objective_comparison/objective_comparison.md": ReportProvenance(
-        script="scripts/slm/generate_shape_objective_comparison.py",
-        command="python scripts/slm/generate_shape_objective_comparison.py",
-        environment="离线",
-        note=(
-            "三种整形目标函数在实测 CCD 帧上的排序一致性（Spearman）离线比较"
-        ),
-    ),
 
 }
 
