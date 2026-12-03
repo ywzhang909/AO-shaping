@@ -5407,3 +5407,66 @@ def test_src_print_calls_stay_within_cli_contract_allowlist() -> None:
         f"  count drift (site, actual, pinned):                        {drift}"
     )
 
+
+def _duplicate_literal_keys(tree: ast.AST) -> list[str]:
+    """Describe every dict/set literal in ``tree`` whose constant keys repeat.
+
+    Python resolves a repeated literal key by keeping the last entry and raising nothing, so a
+    merge or a copy-paste makes one entry silently overwrite another.
+    """
+    offenders: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
+        elif isinstance(node, ast.Set):
+            keys = [k.value for k in node.elts if isinstance(k, ast.Constant)]
+        else:
+            continue
+        counts: dict = {}
+        for k in keys:
+            counts[k] = counts.get(k, 0) + 1
+        dup = [k for k, c in counts.items() if c > 1]
+        if dup:
+            offenders.append(f"line {node.lineno} repeats {sorted(map(repr, dup))[:3]}")
+    return offenders
+
+
+def test_no_tracked_py_has_a_duplicate_literal_key() -> None:
+    """No dict/set literal may repeat a constant key; the last entry would win silently."""
+    import subprocess
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "*.py"], capture_output=True, cwd=str(REPO), check=False
+    ).stdout.split(b"\0")
+    parsed = 0
+    offenders: list[str] = []
+    for raw in tracked:
+        rel = raw.decode("utf-8", errors="replace")
+        if not rel or not (REPO / rel).is_file():
+            continue
+        try:
+            tree = ast.parse((REPO / rel).read_text(encoding="utf-8-sig"), filename=rel)
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        parsed += 1
+        offenders += [f"{rel}: {o}" for o in _duplicate_literal_keys(tree)]
+
+    assert parsed >= 1500, (
+        f"only {parsed} file(s) parsed -- the corpus is empty or git ls-files failed, so this "
+        "guard would be measuring nothing"
+    )
+    assert not offenders, (
+        f"{len(offenders)} literal(s) repeat a key, silently keeping only the last entry:\n  "
+        + "\n  ".join(offenders[:10])
+        + "\nDrop the loser or key the two entries apart."
+    )
+
+
+def test_duplicate_key_guard_actually_detects_a_repeat() -> None:
+    """Non-vacuity: the detector must flag a dict and a set that repeat a key."""
+    tree = ast.parse('REPORT = {"a": 1, "b": 2, "a": 3}\nFLAGS = {"x", "y", "x"}\n')
+    found = _duplicate_literal_keys(tree)
+    assert len(found) == 2, found
+    winner = ast.literal_eval('{"a": 1, "b": 2, "a": 3}')
+    assert winner == {"a": 3, "b": 2}, "Python stopped letting a later key win here"
+
