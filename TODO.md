@@ -6330,3 +6330,41 @@ T-30 应用，但确有语义错置，例如 `docs/paper_gs_refine_experiment.md
   `figures/real_ccd_windows_r1_r5_r10.png`，此图从未入库（同目录只有
   `twin_ab_and_refit_20261130.png`），引用行由 `506ae5bc` 引入；属该 lane 补图或改文，
   不由他侧代删证据引用。
+
+### 9.6 `transfer/protocol.py` 越线的量化结论与拆分接缝（2026-12-03，离线）
+
+体积工具对这条写的是「新越线文件应拆分而非登记」，但也给了替代分支：「若这些增长不是经审查的
+功能性改动…请在提交信息里写明理由」。本轮按替代分支在 `ba7fb367` 写明了理由，并把"拆分"挂为
+待办；本节把该项**量化到可执行**，并纠正一个我一度相信的错误前提。
+
+**先纠正我自己**：我起初怀疑这份手写统计是"重造轮子且可能有数值偏差"（`pyproject.toml:101`
+已声明 `scipy>=1.15.0`，`src/` 亦多处使用）。实测**推翻**该怀疑——与 scipy 对比：
+`_student_t_cdf` 最大绝对误差 7.7e-14、`_betainc` 1.1e-12、`_student_t_975(2)` 与
+`scipy.stats.t.ppf(.975, 2)` 相差约 1e-10。⇒ 它是正确的实现，**不构成必须改的正确性缺陷**；
+改用 scipy 属可选清理，且会改动实验门禁路径的末位数值，需另立专项。
+（探针脚本曾对 `_student_t_cdf_inverse` 报 "ERR p must lie strictly between 0.5 and 1"，
+那是**探针传了非法入参 p=0.5**：该私有 helper 只做上尾分位，真实调用点传 0.975。非缺陷。）
+
+**拆分的算术**（决定了"搬哪一段"才不白做）：全文件 973 行，门禁阈值 800。
+- 只搬私有统计件（`_student_t_975`/`_student_t_cdf_inverse`/`_student_t_cdf`/`_betainc`/
+  `_betacf` 于 575-657，加 `_min_attainable_pvalue`/`_min_repeats_for_alpha` 于 954-971，约 100 行）
+  ⇒ 973-100 = **873，仍在阈值之上**，白搬一次还要新增登记项。
+- 真要让门禁"收紧到不需要登记"，最小充分接缝是 `FixedAperture`(96-200) 连同
+  `_robust_background`(203)、`_robust_noise`(214)、`aperture_metrics`(227)、
+  `_saturated_fraction`(302)、`_threshold_value`(336) ≈ **248 行** → `transfer/aperture.py`，
+  使 protocol.py 降到约 725。
+
+**引用面实测**：`import` 该模块的有 5 个 `src/` 生产点（`runners/slm/transfer_shapes_runner.py`、
+`transfer/{validate,preflight,replay_phases}.py`、`gui/slm/precheck.py`）、2 个测试
+（`test_protocol.py`、`test_zero_overlap.py`）与 4 个脚本；但**行号锚点全仓只有 1 处**
+`protocol.py:NNN`，所以文档面风险极小，风险集中在代码面。
+
+**为何本轮不搬**：这是共享工作树（`docs/dev/shared_worktree_git_playbook.md`），另有 lane 并发
+在写。搬移必须一次做完并当场跑完 `tests/ao_shaping/tools/slm/transfer/` 全套 +
+`scripts/call_graph/repin_spans.py` 的 MOVED 回指（函数换文件＝该守卫的 MOVED 表用途），
+否则半成品状态会绊到别人。认领时的验收清单：
+1. 新模块 `transfer/aperture.py` 只依赖 numpy/math 与本包类型，不得反向 import 上层；
+2. `protocol.py` 末尾**显式 re-export** `FixedAperture` 与 `aperture_metrics`，保持 12 处调用点
+   与 `test_protocol.py` 私有引用不破（单一事实源：实体只在新模块，protocol.py 仅转发）；
+3. 跑 `check_module_size.py --check` 前先从基线 JSON **删掉** protocol.py 那一项（收紧，不是再钉一次）；
+4. 跑 call-graph 重钉并核对 diff 只动 `file`/`lineno`/`end` 字段。
