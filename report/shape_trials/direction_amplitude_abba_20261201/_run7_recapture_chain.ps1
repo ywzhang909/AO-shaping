@@ -111,21 +111,24 @@ if ($capText -match 'driveboardID[^\r\n]*') {
     Write-Chain '[capture] WARN: 采集日志未见 driveboardID，请人工核对 SLM 控制器面板/驱动读数'
 }
 
-# 在线判据（采集后质检门禁）：--strict 下任一帧间稳定性 FAIL 即退出 2，拦截低质量数据。
+# ---------- Step 4: 离线判读 + 帧间质检门禁（纯离线，不占设备）----------
+Write-Chain '=== [Step 4/4] 离线判读 + 帧间质检门禁（不占设备）==='
+# 必须先跑 analysis 产出 amplitude_abba_analysis.json：帧稳定性脚本从它读取 origin_xy / crop。
+& $py scripts/slm/direction_amplitude_abba_analysis_20261201.py --run $out --design $design --dark $darkDir *>&1 | Tee-Object -FilePath $analysisLog | Tee-Object -FilePath $log -Append
+$anaCode = $LASTEXITCODE
+Write-Chain "[analysis] exit=$anaCode"
+if ($anaCode -ne 0) { Write-Chain 'STOP: analysis failed'; exit $anaCode }
+
+# 采集后质检门禁：analysis JSON 已就位，--strict 下任一帧间稳定性 FAIL 即退出 2，拦截低质量数据（β 不采信）。
 Write-Chain '[qc] 采集后帧间稳定性门禁（--frame-stability-max 0.03 --strict）'
 & $py scripts/slm/abba_frame_stability_20261203.py --run $out --frame-stability-max 0.03 --strict --json $stabilityJson *>&1 | Tee-Object -FilePath $log -Append
 $qcCode = $LASTEXITCODE
 Write-Chain "[qc] exit=$qcCode"
 if ($qcCode -ne 0) { Write-Chain 'STOP: 帧间稳定性门禁未通过（数据不可用于判读，先排查 SLM 相位保持/控制器状态）'; exit $qcCode }
 
-# ---------- Step 4: 帧间质检汇总 + 离线判读（纯离线，不占设备）----------
-Write-Chain '=== [Step 4/4] 帧间质检汇总 + 离线判读（不占设备）==='
+# 帧间质检汇总表（便于人工查看各项 peak/sum/noise）
 & $py scripts/slm/abba_frame_stability_20261203.py --run $out --frame-stability-max 0.03 *>&1 | Tee-Object -FilePath $log -Append
 $fsCode = $LASTEXITCODE
 if ($fsCode -ne 0) { Write-Chain "STOP: 帧间质检汇总失败 exit=$fsCode"; exit $fsCode }
-& $py scripts/slm/direction_amplitude_abba_analysis_20261201.py --run $out --design $design --dark $darkDir *>&1 | Tee-Object -FilePath $analysisLog | Tee-Object -FilePath $log -Append
-$anaCode = $LASTEXITCODE
-Write-Chain "[analysis] exit=$anaCode"
-if ($anaCode -ne 0) { Write-Chain 'STOP: analysis failed'; exit $anaCode }
 
 Write-Chain 'RUN7 CHAIN COMPLETE — SLM #1 / CCD 已释放关闭（激光如为常亮则按实验室规程关闭）'

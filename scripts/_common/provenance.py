@@ -3864,6 +3864,37 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/direction_amplitude_abba_capture_20261201.py",
         ),
     ),
+    "report/shape_trials/direction_amplitude_abba_20261201/run6/amplitude_abba_analysis.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run report/shape_trials/direction_amplitude_abba_20261201/run6 "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--dark data/calib/dark/FJB24112232.npz"
+        ),
+        environment="纯离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "E1 高曝光链 run6（曝光 0.08 ms）冻结判据判读；本次判负，根因为采集期帧间不稳"
+            "（见 run6_verdict_20261203.json）；采集/判读链见同目录 _run6_verification_chain.ps1。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_capture_20261201.py",
+        ),
+    ),
+    "report/shape_trials/direction_amplitude_abba_20261201/run7_bench_checklist_20261203.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线（清单撰写；执行阶段占 SLM #1 + Daheng CCD）",
+        note=(
+            "run6 判负后的 run7 重采上机清单：帧间稳定性质检前置、200 s 防假死空等、"
+            "无 piston 约定、0.08 ms 曝光与暗场口径、失败即停矩阵"
+        ),
+        extra_scripts=(
+            "scripts/slm/probe_optical_path_validity.py",
+            "scripts/slm/direction_amplitude_abba_capture_20261201.py",
+            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+            "scripts/slm/abba_frame_stability_20261203.py",
+        ),
+    ),
     "report/models_analysis/models_report/tmp_sac_run_showcase.md": ReportProvenance(
         script="scripts/rl/generate_models_report.py",
         command="python scripts/rl/generate_models_report.py",
