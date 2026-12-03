@@ -237,16 +237,18 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
     "report/shape_trials/joint_refit_20261128/summary.md": ReportProvenance(
-        script="scripts/slm/joint_refit_20261128.py",
-        command="python scripts/slm/joint_refit_20261128.py",
+        script=HANDWRITTEN,
         environment="离线（AO_CPU_THREADS=4 PYTHONPATH=src；只读冻结帧，无硬件窗口）",
         note=(
             "issue #234/#236 §6.1 方向门 + 强度门联合重拟合：pitch_x 59.6577 vs C 58.834"
             "（Δ+0.8237 px PASS）、pitch_y 59.7182 vs C 59.096（Δ+0.6222 px PASS）、"
             "残差 RMS 0.8028 px；12-bit δ=0.20% FS = 8.19 counts = 8.30σ ⇒ 强度门可评估。"
             "均为测量可评估性结论，非算法收益；未改判 S1 冻结判据。"
+            "正文人工撰写；数字由 scripts/slm/joint_refit_20261128.py 复算并落 "
+            "joint_refit.json，复现命令 `python scripts/slm/joint_refit_20261128.py`。"
         ),
         extra_scripts=(
+            "scripts/slm/joint_refit_20261128.py",
             "scripts/slm/capture_missing_data_unified_20261127.py",
             "scripts/slm/capture_xy_grating_scale_20261127.py",
             "scripts/slm/issue247_geometry_capture_20261120.py",
@@ -4120,11 +4122,7 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
     "report/shape_trials/mil_transfer_loop_20261130/mil_transfer_loop_20261130.md": ReportProvenance(
-        script="scripts/slm/mil_transfer_report_20261130.py",
-        command=(
-            "python scripts/slm/mil_transfer_report_20261130.py "
-            "--artifacts report/shape_trials/mil_transfer_loop_20261130/artifacts"
-        ),
+        script=HANDWRITTEN,
         environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）；§4 实验 10 轮为真实设备运行，设备占用已在该节逐项报告",
         note=(
             "MIL 闭环本轮交付：模式基缓存使 refit 的 build 中位 0.935→0.245 s (3.8x)、"
@@ -4132,8 +4130,13 @@ REPORTS: dict[str, ReportProvenance] = {
             "孪生 A/B 默认 0.35/0.2 得 2.740→0.902 且 9 轮全过门禁，0.6/0.35 先快后 r7-r8 low_signal；"
             "实验 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、"
             "质量单调收敛（measured 2.418→2.138，-11.6%），实测质量与实测耗时已回填 §4/§5"
+            "。正文人工撰写；§4/§5 的数字由 scripts/slm/mil_transfer_report_20261130.py "
+            "从 artifacts 复算，复现命令 "
+            "`python scripts/slm/mil_transfer_report_20261130.py --artifacts "
+            "report/shape_trials/mil_transfer_loop_20261130/artifacts`。"
         ),
         extra_scripts=(
+            "scripts/slm/mil_transfer_report_20261130.py",
             "scripts/slm/mil_transfer_twin_bench_20261130.py",
             "scripts/slm/mil_transfer_refit_timing_20261130.py",
             "scripts/slm/mil_transfer_rounds_20261130.py",

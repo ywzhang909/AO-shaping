@@ -2138,3 +2138,44 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
   三次的共同形态是「代码已收口，账本仍挂待办/待决」。⇒ 建议在认领 §6 任一项之前先跑
   一条**存在性复核**（文件在不在、锚点提交在不在、导入方有没有），
   成本几十秒，能避免按陈旧账本重写已经存在的实现。
+
+### 5.50 CI 红清零过程中的三处真缺陷（2026-12-03，离线）
+
+本轮把 `ci.yml` 三个硬门禁与 `test_conventions.py` 推到只剩 1 条红，过程中挖出的
+不是格式问题，而是三个会影响判定正确性的缺陷：
+
+1. **表格里的裸竖线（8 行，提交 `13e8a746`）**：`test_markdown_table_rows_never_write_more_cells_than_declared`
+   先报手写桶 5 行，修完才暴露生成报告桶 3 行；成因同一 —— 绝对值/差值记号
+   （`mean|anchor|`、`|det A|`、`max |φ|`、`|ΔK/K|`、`模型 |Δ| RMS`、`|delta| <=`）写成裸 `|`，
+   **行内代码不保护它**，于是该行比分隔行多写 2 个单元格，整块不再被解析成表格。
+   生成报告按守卫判词「改发射端而不是产物」处理：表头字面量就地转义，`|delta| <=` 这类
+   **数据值**则在渲染处过 canonical 的 `scripts._common.escape_md_cell`（幂等）。
+   未重跑生成器 —— 输入是已冻结的实验产物，重跑会改动报告里的测量数字；改法只加反斜杠，
+   并已逐条断言「产物 == 发射端输出」。
+
+2. **provenance 哨兵被读成生成器（提交 `6c28b70a`）**：`HANDWRITTEN` 的定义就是空串，
+   但守卫的读取正则值模式是 `"[^"]+"`（至少一个字符），`script=""` 匹配不上，`search`
+   便从本条 key 扫到**下一条**的 `script=`，把 `forward_model_review_20261201.md` 这条
+   人工撰写报告（note 自陈「正文人工撰写」）登记成"由邻居 `hw_window_20261130_axis_route_assert.py`
+   生成"。这正是该正则上方注释想防的 spill-over，被空值拼法重新打开；`_report_owners`
+   拿标识符名 `"HANDWRITTEN"` 比较则漏掉其值。修法：值模式放宽为 `"[^"]*"` +
+   `_script_is_handwritten` 归一两种拼法，并加差分测试钉住「人工条目绝不得带生成器」。
+   **该缺陷制造了一条假红**（把人工报告塞进"生成报告不得以无人发射段落收尾"守卫）。
+
+3. **两条登记语义错（本节提交）**：`joint_refit_20261128/summary.md` 与
+   `mil_transfer_loop_20261130.md` 登记 `script=<某脚本>`，但实测**那两个脚本都不写 .md**
+   （前者只落 `joint_refit.json`，后者不写任何 md、docstring 自陈「报告正文是 …md」）。
+   按 `ReportProvenance.script` 的 docstring（"the generating script"）与 `extra_scripts`
+   （"fed the report **without writing it**"）的定义，正确拼法是 `script=HANDWRITTEN` +
+   复算脚本移入 `extra_scripts`；`command` 依定义清空，但把原复现命令搬进 `note` 以免丢失
+   可复现性。经 `sync_report_provenance.py` 回写后影响面：两份产物溯源块各 2 行 +
+   `report/README.md` 索引 2 行，**既存数字多重集逐条比对 `only-old` 全空**（新增数字
+   只来自归因子句里的脚本名与章节号），并同步修正 `summary.md:77` 那句因重登记而失真的
+   「主生成脚本为 …」。
+- 判据留痕：`test_registry_script_paths_exist` 与 link 校验都有 `if not script: continue`，
+  `test_commands_name_the_same_script_as_the_registry` 在 `command` 为空时断言的正是
+  `not prov.script` —— 所以「清空 command」不是可选美化，而是与 `script=HANDWRITTEN` 配对的必要项。
+- 剩余 1 条红：`test_wiki_source_citations_land_on_definitions`（wiki 引用
+  `model_in_loop_runner.py:186` 非定义头，须走 `build_call_graph → finalize_graph → gen_wiki_pages`
+  重生成链）。另 `sync_report_provenance --check` 报 7 份 **UNREGISTERED** 报告
+  （他线既有债务，对应 scripts 分片 `test_report_provenance` 的 11 条既存红，非本轮引入）。

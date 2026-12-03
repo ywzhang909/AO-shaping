@@ -1,13 +1,13 @@
 # MIL transfer 模型在环闭环 2026-11-30：曝光前处理、refit 加速与实验 10 轮验收
 
 <!-- provenance:start -->
-> **生成脚本**: [`scripts/slm/mil_transfer_report_20261130.py`](../../../scripts/slm/mil_transfer_report_20261130.py)
-> **复现命令**: `python scripts/slm/mil_transfer_report_20261130.py --artifacts report/shape_trials/mil_transfer_loop_20261130/artifacts`
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/mil_transfer_report_20261130.py`](../../../scripts/slm/mil_transfer_report_20261130.py)
 > **数据/关联脚本**: [`scripts/slm/mil_transfer_twin_bench_20261130.py`](../../../scripts/slm/mil_transfer_twin_bench_20261130.py)
 > **数据/关联脚本**: [`scripts/slm/mil_transfer_refit_timing_20261130.py`](../../../scripts/slm/mil_transfer_refit_timing_20261130.py)
 > **数据/关联脚本**: [`scripts/slm/mil_transfer_rounds_20261130.py`](../../../scripts/slm/mil_transfer_rounds_20261130.py)
 > **运行环境**: 离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）；§4 实验 10 轮为真实设备运行，设备占用已在该节逐项报告
-> **说明**: MIL 闭环本轮交付：模式基缓存使 refit 的 build 中位 0.935→0.245 s (3.8x)、total 2.504→1.659 s (1.51x)，loss 40 步 0.836 s 不随缓存下降；孪生 A/B 默认 0.35/0.2 得 2.740→0.902 且 9 轮全过门禁，0.6/0.35 先快后 r7-r8 low_signal；实验 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、质量单调收敛（measured 2.418→2.138，-11.6%），实测质量与实测耗时已回填 §4/§5
+> **说明**: MIL 闭环本轮交付：模式基缓存使 refit 的 build 中位 0.935→0.245 s (3.8x)、total 2.504→1.659 s (1.51x)，loss 40 步 0.836 s 不随缓存下降；孪生 A/B 默认 0.35/0.2 得 2.740→0.902 且 9 轮全过门禁，0.6/0.35 先快后 r7-r8 low_signal；实验 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、质量单调收敛（measured 2.418→2.138，-11.6%），实测质量与实测耗时已回填 §4/§5。正文人工撰写；§4/§5 的数字由 scripts/slm/mil_transfer_report_20261130.py 从 artifacts 复算，复现命令 `python scripts/slm/mil_transfer_report_20261130.py --artifacts report/shape_trials/mil_transfer_loop_20261130/artifacts`。
 <!-- provenance:end -->
 
 ## 摘要
