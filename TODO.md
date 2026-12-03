@@ -6189,7 +6189,12 @@ archive §4 中复述 2026-10-01 那次误覆盖事故的段落**保持原路径
 而 `git ls-files data/debug/efficiency_match/*` 为空（`data/` 全仓仅 4 个跟踪文件），
 该件不在库内、测试也无法自带。⇒ 只能由该 lane 取舍（补守卫覆盖并改造测试，或明确接受其在 CI 恒红）。
 当前实测 8 failed / 1 passed | 该 lane |
-| `test_probe_optical_path_validity` | 7 | **不是数据依赖**（先前此处记错，已订正）：实测为符号漂移——6 条 `AttributeError: module 'probe_optical_path_validity' has no attribute 'sweep_focus'`，1 条 `'Namespace' object has no attribute 'focus_calibration'`。即测试引用的函数与 CLI 参数在 `scripts/slm/probe_optical_path_validity.py` 中已不存在，与 turb 的 `slot_of`、`_fmt` 复发同属 `46c70387` 那次"本地改动收口"留下的测试／实现脱节 | 该 lane |
+| `test_probe_optical_path_validity` | 7 | **不是数据依赖**（先前此处记错，已订正）：实测为符号漂移——6 条 `AttributeError: module 'probe_optical_path_validity' has no attribute 'sweep_focus'`，1 条 `'Namespace' object has no attribute 'focus_calibration'`。即测试引用的函数与 CLI 参数在 `scripts/slm/probe_optical_path_validity.py` 中已不存在，与 turb 的 `slot_of`、`_fmt` 复发同属 `46c70387` 那次"本地改动收口"留下的测试／实现脱节。**进一步查实（排除"功能搬走"这一可能）**：`probe_optical_path_validity.py`
+有 21 处 `add_argument` 却无任何 `sweep_focus`、也无 `--focus-*` 开关（只有 `--defocus-amps` 等四个）；
+全仓唯一提到 `focus_calibration` 的地方是 `run_hw_sweep_groups.py:882` 的**注释**，该文件并不调用
+`sweep_focus`。⇒ 焦点校准是从宿主**删除**而非迁移，认领者需在"补回 probe 的焦面标定段"与
+"退掉这 7 条测试"之间取舍；这两条都是语义决定，且该测试守的是「focus 标定默认关闭 ⇒ 绝不碰设备」，
+他侧盲改只会把这条设备安全断言悄悄削弱，故本轮不动 | 该 lane |
 | `test_report_provenance` | 4 | 四条真因均已实测：① 30 条登记指向盘上不存在的报告（守卫上限 1）；② 基线里的 `report/shape_trials/energy_utilization_20261126/energy_utilization_20261126.md` 已不存在（基线本身过期）；③ `mil_transfer_loop_20261130.md` 引用 `figures/real_ccd_windows_r1_r5_r10.png`，而该图**从未入库**（同目录只有 `twin_ab_and_refit_20261130.png`），引用行由 `506ae5bc` 引入；④ `target_lock_hold_20261123.md` 指向从未入库的 `target_lock_ondevice_20261123.py` | 该 lane |
 | `test_sim2f_fov_hw_refine` | 1 | 拒收轮的 `phase_sha256` 与上一轮**完全相同** ⇒ 搜索起点未推进到候选；需该 lane 判定是精修循环回归，还是该断言的前提（拒收即前进）已被改掉的语义取代。已代查根因线索：`scripts/ml/sim2f_fov_hw_refine.py` 与该测试**最后由同一 WIP 提交 `71d7a9ec`（wip: local changes before sync with remote）改动**，即测试与实现是在同一次收口中被留在互相矛盾的状态，与 `46c70387` 造成的 `slot_of`、`sweep_focus` 同一族。不盲改的理由：改的是拒收后搜索起点的推进语义，会影响真实实验行为，离线无法判定本意 | 该 lane |
 | `test_run_turb_shaping_matrix` | 1 | 测试调用 `matrix.slot_of(...)`，但 `scripts/slm/run_turb_shaping_matrix.py` **从未定义** `slot_of`（只有 `cell_plan(args, variant, cn2, slot)` 与 `CN2_GRID` 枚举，槽号由 `enumerate` 现算）⇒ `46c70387` 引入的测试漂移，与本轮修掉的孤儿测试、`_fmt` 复发同源 | 该 lane |
