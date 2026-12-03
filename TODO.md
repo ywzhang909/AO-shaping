@@ -6281,10 +6281,19 @@ JSON/文件读写）且异常谱系可由代码本身确定时，才收窄为具
   `scripts._common` 导入不触规则 A）。
 - **订正首记的一处错**：我曾写这份的 `_fmt` 是"函数内嵌套定义"——实际是**顶层**（当时只对
   其余 4 个文件 grep 过行首 `^def _fmt`，把结论外推了）。
-- **仍红 2 个**：`audit_p3_finite_difference_20261123`、`direction_amplitude_abba_analysis_20261201`
-  （各 19 与 4 处带 `digits` 的调用）。**推荐做法**：不改任何调用点，改用一行**委托别名**
-  （`_fmt = lambda value, digits=N: fmt_general(value, spec=f".{digits}f", ...)`）——守卫只扫
-  `ast.FunctionDef`，别名不构成重复实现，实现体来自 canonical、显示策略留在本地。执行前必须把
-  对拍扩成 `digits` 取 0/1/2/3/4/6 与 17 点输入的**笛卡尔积**逐点等价，才算可证。
-  本轮没顺手做掉这 2 个，是因为剩余上下文已不足以在改完后跑完笛卡尔积对拍与全量守卫复跑；
-  留一个带验收口径的红，优于留一个没验证过的绿。
+- **后续（同日执行完毕，7 份全部收口）**：剩下这 2 份也做了，但做法不是改名藏重复，而是
+  **改名 + 函数体改为委托 canonical**（`_fmt` → `_fmt_fixed`，body 调 `fmt_general`），
+  于是重复实现真正消失，唯一事实源回到 `fmt_general`，R-25 的意图被满足而非规避。
+  等价性用**笛卡尔积穷尽证明**（不需要重跑生成器，因为该函数是纯函数）：从
+  `git show HEAD:` 导出**改前实现**（不手抄，避免抄错导致自证失真），与改后实现比对
+  `digits` 取 0/1/2/3/4/6/8 与 24 个输入（含 None、布尔、np.uint32、2**70、±inf、NaN、
+  空串、`abc`、1e-9、1e308）= 各 **168 组合、差异 0**。
+  另需记录一个坑：`audit_p3_finite_difference_20261123` 原先只把 `ROOT/src` 与
+  `ROOT/scripts/slm` 放进 sys.path，**没有 `ROOT` 本身**，因此新增 `scripts._common` 导入必须
+  同时补 `sys.path.insert(0, str(ROOT))`，否则 `python scripts/...` 形态直接 ImportError。
+  验收：R-25 `test_common_helpers_not_reintroduced` 77 passed（`[_fmt]` 转绿）；这两份脚本的既有
+  测试 29 passed；`test_script_file_form_imports` 通过；ruff 双版本 rc=0；术语 0/0；module-size rc=0。
+
+**残留缺陷（本轮实测撞到两次，值得单独立项）**：`term_unify` 的 `--apply` 会把中文「跑」
+替换成「在线实现」，作用在叙述性正文上产出「实现在线实现过」这类不通中文。属会静默污染
+文档文本的改写规则，应收紧到只在代码/标识词语境生效。
