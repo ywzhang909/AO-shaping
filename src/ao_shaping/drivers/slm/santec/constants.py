@@ -11,7 +11,8 @@ from enum import IntEnum
 
 # SDK基础常量
 SLM_OK = 0
-FLAGS_RATE120 = 1
+# 120Hz 刷新率标志, 与 SDK 头文件 SLMFunc.h 中 FLAGS_RATE120 保持一致 (0x20000000UL)
+FLAGS_RATE120 = 0x20000000
 
 # 内存模式
 MEMORY_MODE_INTERNAL = 0  # 内部内存模式
