@@ -7,8 +7,9 @@
 #   Step 1 光路探针   -> 占用 SLM #1 + Daheng CCD
 #   Step 2 采集 run6  -> 占用 SLM #1 + Daheng CCD
 #   Step 3 判读       -> 纯离线，不占设备
-# 防假死: capture 的 --post-acquire-delay-s 210 保证拿锁后空等 210 s 才开设备,
-#         与 Step 1 探针关闭之间远超硬件纪律要求的 200 s 间隔。
+# 防假死: 探针 close SLM 后, capture 以 --post-acquire-delay-s 200 持锁空等满 200 s 才开 SLM
+#         (硬件纪律 200 s 下限; 原 210 s 只是余量, 这里收紧到下限)。
+#         设备当前已空闲 (12:04 flip 车道结束, 无 bench.lock), 探针可立即开始。
 # 结束后 SLM #1 / CCD 正常释放关闭；激光如为常亮则由用户按实验室规程关闭。
 $ErrorActionPreference = 'Continue'
 $root = 'D:\Projects\TIFO\AO-shaping'
@@ -28,9 +29,10 @@ $probeCode = $LASTEXITCODE
 Write-Host "[probe] exit=$probeCode"
 if ($probeCode -ne 0) { Write-Host 'STOP: probe failed'; exit $probeCode }
 
-# Step 2: 采集 run6 @ 0.08 ms（占用 SLM #1 + CCD；持锁空等 210 s 防假死）
+# Step 2: 采集 run6 @ 0.08 ms（占用 SLM #1 + CCD）
+# 探针刚刚 close SLM，此处必须持锁空等满 200 s 才能再开 SLM（驱动板假死约束，不可省）。
 Write-Host '=== [capture] run6 @ 0.08 ms（占用 SLM #1 + CCD）==='
-& $py scripts/slm/direction_amplitude_abba_capture_20261201.py --design $design --out $out --exposure-lock-ms 0.08 --post-acquire-delay-s 210 --wait-until-idle 180 --execute *>&1 | Out-File -FilePath (Join-Path $base 'run6_capture.log') -Encoding utf8
+& $py scripts/slm/direction_amplitude_abba_capture_20261201.py --design $design --out $out --exposure-lock-ms 0.08 --post-acquire-delay-s 200 --wait-until-idle 180 --execute *>&1 | Out-File -FilePath (Join-Path $base 'run6_capture.log') -Encoding utf8
 $capCode = $LASTEXITCODE
 Write-Host "[capture] exit=$capCode"
 if ($capCode -ne 0) { Write-Host 'STOP: capture failed'; exit $capCode }
