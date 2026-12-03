@@ -6363,8 +6363,16 @@ T-30 应用，但确有语义错置，例如 `docs/paper_gs_refine_experiment.md
 在写。搬移必须一次做完并当场跑完 `tests/ao_shaping/tools/slm/transfer/` 全套 +
 `scripts/call_graph/repin_spans.py` 的 MOVED 回指（函数换文件＝该守卫的 MOVED 表用途），
 否则半成品状态会绊到别人。认领时的验收清单：
-1. 新模块 `transfer/aperture.py` 只依赖 numpy/math 与本包类型，不得反向 import 上层；
-2. `protocol.py` 末尾**显式 re-export** `FixedAperture` 与 `aperture_metrics`，保持 12 处调用点
-   与 `test_protocol.py` 私有引用不破（单一事实源：实体只在新模块，protocol.py 仅转发）；
+1. **该段并非自包含**（实测，纠正本节初稿"只依赖 numpy/math 与本包类型"的错判）：它用到 4 个
+   `DEFAULT_*` 常量（`DEFAULT_MIN_SNR`、`DEFAULT_MIN_ENERGY_FRACTION`、
+   `DEFAULT_MAX_LEAKAGE_FRACTION`、`DEFAULT_MAX_ZERO_OVERLAP_FRACTION`），而每个常量在区段
+   **之外还各被用 3 次**，`tests/ao_shaping/tools/slm/transfer/test_protocol.py` 也直接引用它们。
+   ⇒ 只搬类与度量会让新模块反过来 import `protocol` 的常量，与"`protocol` re-export 新模块"
+   形成循环导入。**必须让常量随段一起迁到新模块**，再由 `protocol.py` 从新模块 re-export
+   这 4 个常量（方向只有 `protocol -> aperture`，无环），
+   `protocol.DEFAULT_MIN_SNR` 这类既有引用才继续可解析；
+   （已核实 `cx/cy/xx/yy/width/height` 是局部变量：`yy, xx = np.indices(...)`，非外部依赖。）
+2. `protocol.py` 末尾**显式 re-export** `FixedAperture`、`aperture_metrics` 与上述 4 个常量，
+   保持 12 处调用点与 `test_protocol.py` 的引用不破（单一事实源：实体只在新模块，protocol.py 仅转发）；
 3. 跑 `check_module_size.py --check` 前先从基线 JSON **删掉** protocol.py 那一项（收紧，不是再钉一次）；
 4. 跑 call-graph 重钉并核对 diff 只动 `file`/`lineno`/`end` 字段。
