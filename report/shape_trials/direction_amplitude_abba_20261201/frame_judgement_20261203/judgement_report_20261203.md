@@ -1,5 +1,15 @@
 # 冻结判据离线重判报告（2026-12-03）
 
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/frame_judgement_20261203.py`](../../../../scripts/slm/frame_judgement_20261203.py)
+> **复现命令**: `python scripts/slm/frame_judgement_20261203.py`
+> **数据/关联脚本**: [`scripts/slm/direction_abba_design_20261201.py`](../../../../scripts/slm/direction_abba_design_20261201.py)
+> **数据/关联脚本**: [`scripts/slm/direction_amplitude_abba_analysis_20261201.py`](../../../../scripts/slm/direction_amplitude_abba_analysis_20261201.py)
+> **数据/关联脚本**: [`scripts/slm/abba_frame_stability_20261203.py`](../../../../scripts/slm/abba_frame_stability_20261203.py)
+> **运行环境**: 离线（只读 npz / json 重判；不占 SLM、CCD 或激光）
+> **说明**: 冻结判据（docs/dev/frame_stability_criterion_frozen_20261203.md，预登记提交 3129eeb8）对 run3/4/6/7 与 20261203 平相位批次的离线重判：σ_floor=0.0392、T_effect=3·σ_floor=0.1175，β 与方向余弦按重复数重采样的 bootstrap 95% CI，新旧门槛结论并列；前向模型重拟合因无 train 划分且 4 方向对 7 模式欠定而阻塞（见报告 §4）；md 正文围绕脚本输出的 JSON 证据撰写
+<!-- provenance:end -->
+
 判据：`docs/dev/frame_stability_criterion_frozen_20261203.md`（预登记，冻结提交 `3129eeb8`）。
 本报告只读 npz/json，未占用 SLM 或 CCD，未修改原始数据。
 

@@ -20,7 +20,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "slm"))
-import direction_amplitude_abba_analysis_20261201 as A  # noqa: E402
+import direction_amplitude_abba_analysis_20261201 as A
 
 BASE = ROOT / "report" / "shape_trials" / "direction_amplitude_abba_20261201"
 OUT = BASE / "frame_judgement_20261203"

@@ -3895,6 +3895,23 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/abba_frame_stability_20261203.py",
         ),
     ),
+"report/shape_trials/direction_amplitude_abba_20261201/frame_judgement_20261203/judgement_report_20261203.md": ReportProvenance(
+        script="scripts/slm/frame_judgement_20261203.py",
+        command="python scripts/slm/frame_judgement_20261203.py",
+        environment="离线（只读 npz / json 重判；不占 SLM、CCD 或激光）",
+        note=(
+            "冻结判据（docs/dev/frame_stability_criterion_frozen_20261203.md，预登记提交 3129eeb8）"
+            "对 run3/4/6/7 与 20261203 平相位批次的离线重判：σ_floor=0.0392、T_effect=3·σ_floor=0.1175，"
+            "β 与方向余弦按重复数重采样的 bootstrap 95% CI，新旧门槛结论并列；"
+            "前向模型重拟合因无 train 划分且 4 方向对 7 模式欠定而阻塞（见报告 §4）；"
+            "md 正文围绕脚本输出的 JSON 证据撰写"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_abba_design_20261201.py",
+            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+            "scripts/slm/abba_frame_stability_20261203.py",
+        ),
+    ),
     "report/models_analysis/models_report/tmp_sac_run_showcase.md": ReportProvenance(
         script="scripts/rl/generate_models_report.py",
         command="python scripts/rl/generate_models_report.py",
