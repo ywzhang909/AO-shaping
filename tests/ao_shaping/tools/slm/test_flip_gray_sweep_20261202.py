@@ -406,6 +406,8 @@ def test_repeat_consistency_flags_inconsistent_metric() -> None:
         status=sweep.STATUS_MEASURED,
         t_response_ms=10.0,
         t_settle_ms=20.0,
+        t_settle_dwell_ms=None,
+        t_settle_slope_ms=None,
         t_settle_upper_bound_ms=None,
         frames_to_settle=2,
         fps_measured=100.0,
@@ -430,6 +432,44 @@ def test_repeat_consistency_flags_inconsistent_metric() -> None:
     assert entries[0]["t_settle_ms"]["verdict"] == "consistent"
 
 
+def test_repeat_consistency_includes_dwell_metric() -> None:
+    """t_settle_dwell_ms 必须进一致性汇总 (升级判据依赖它)."""
+    base = sweep.FlipRecord(
+        seq=1,
+        gray_a=0,
+        gray_b=512,
+        delta_gray=512,
+        direction="up",
+        status=sweep.STATUS_MEASURED,
+        t_response_ms=10.0,
+        t_settle_ms=20.0,
+        t_settle_dwell_ms=181.0,
+        t_settle_slope_ms=None,
+        t_settle_upper_bound_ms=None,
+        frames_to_settle=2,
+        fps_measured=100.0,
+        fps_requested=200.0,
+        median_frame_interval_ms=10.0,
+        n_frames=8,
+        exposure_ms=0.5,
+        pattern="blaze",
+        saturated_frame_count=0,
+        run_dir="run",
+    )
+    records = [
+        replace(base, repeat=1, t_settle_dwell_ms=181.0),
+        replace(base, repeat=2, t_settle_dwell_ms=185.0),
+        replace(base, repeat=3, t_settle_dwell_ms=269.0),
+    ]
+    entry = sweep.repeat_consistency(records)[0]
+    stat = entry["t_settle_dwell_ms"]
+    assert stat["n"] == 3
+    assert stat["median_ms"] == 185.0
+    # 269 相对中位 185 偏 45% ⇒ inconsistent (12bit 先导出现过这个抖动).
+    assert stat["verdict"] == "inconsistent"
+    assert "t_settle_dwell_ms" in base.to_row()
+
+
 def test_repeat_consistency_needs_three_repeats() -> None:
     def make_record(repeat: int) -> sweep.FlipRecord:
         return sweep.FlipRecord(
@@ -441,6 +481,8 @@ def test_repeat_consistency_needs_three_repeats() -> None:
             status=sweep.STATUS_MEASURED,
             t_response_ms=1.0,
             t_settle_ms=2.0,
+            t_settle_dwell_ms=None,
+            t_settle_slope_ms=None,
             t_settle_upper_bound_ms=None,
             frames_to_settle=1,
             fps_measured=100.0,
@@ -487,6 +529,70 @@ def test_parse_args_repeat_and_capture_window() -> None:
     assert args.capture_window_s == 6.0
     config = sweep._build_base_config(args)
     assert config.capture_window_s == 6.0
+
+
+def test_metric_flags_flow_into_config_and_plan(tmp_path: Path) -> None:
+    """CLI --metric/--window-radius/--zero-center/--dwell-frames 写入 SpeedConfig 与 plan.json."""
+    args = sweep.parse_args(
+        [
+            "--out-dir", str(tmp_path),
+            "--deltas", "16",
+            "--anchors", "0",
+            "--metric", "window_sum",
+            "--window-radius", "8",
+            "--zero-center", "1105,1226",
+            "--dwell-frames", "7",
+        ]
+    )
+    config = sweep._build_base_config(args)
+    assert config.metric == "window_sum"
+    assert config.window_radius == 8
+    assert config.zero_center == (1105, 1226)
+    assert config.dwell_frames == 7
+
+    plan = sweep.build_plan(
+        [sweep.FlipPair(0, 16)], tmp_path, config, repeat=1
+    )
+    params = plan["parameters"]
+    assert params["metric"] == "window_sum"
+    assert params["window_radius"] == 8
+    assert params["zero_center"] == [1105, 1226]
+    assert params["dwell_frames"] == 7
+
+
+def test_bit_depth_flag_flows_into_config_plan_and_summary(tmp_path: Path) -> None:
+    """CLI --bit-depth 写入 SpeedConfig / plan.json / 汇总 CSV (12bit 提 SNR 用)."""
+    args = sweep.parse_args(
+        [
+            "--out-dir", str(tmp_path),
+            "--deltas", "16",
+            "--anchors", "0",
+            "--bit-depth", "12",
+        ]
+    )
+    config = sweep._build_base_config(args)
+    assert config.bit_depth == 12
+
+    plan = sweep.build_plan([sweep.FlipPair(0, 16)], tmp_path, config, repeat=1)
+    assert plan["parameters"]["bit_depth"] == 12
+
+    # 用 _error_record 验证 bit_depth 落列 (无需真机 / 假帧).
+    err = sweep._error_record(1, sweep.FlipPair(0, 16), config, tmp_path, RuntimeError("x"))
+    assert err.bit_depth == 12
+    assert err.to_row()["bit_depth"] == "12"
+
+
+def test_plan_only_metric_fields_default(tmp_path: Path) -> None:
+    """不传新 flag 时 plan.json 记录兼容默认值 (peak/16/None/10)."""
+    args = sweep.parse_args(["--out-dir", str(tmp_path), "--deltas", "16"])
+    config = sweep._build_base_config(args)
+    plan = sweep.build_plan([sweep.FlipPair(0, 16)], tmp_path, config)
+    params = plan["parameters"]
+    assert params["metric"] == "peak"
+    assert params["window_radius"] == 16
+    assert params["zero_center"] is None
+    assert params["dwell_frames"] == 10
+    assert params["bit_depth"] is None
 
 
 def test_run_sweep_continues_after_single_pair_failure(tmp_path: Path) -> None:

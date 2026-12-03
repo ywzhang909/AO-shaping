@@ -19,6 +19,10 @@ from ao_shaping.tools.slm.phase_speed import (
     build_pattern,
     far_field_metric,
 )
+from ao_shaping.tools.slm.phase_speed.core import (
+    first_dwell_index,
+    first_slope_stable_index,
+)
 from ao_shaping.tools.slm.phase_speed.__main__ import main
 from ao_shaping.tools.slm.phase_speed.measure import run_speed_measurement
 
@@ -425,8 +429,139 @@ def test_cli_help_shows_flags() -> None:
         "--save-frames",
         "--pattern",
         "--period-px",
+        "--metric",
+        "--window-radius",
+        "--zero-center",
+        "--dwell-frames",
     ):
         assert flag in result.output
     assert "SLM+CCD" in result.output
     assert "帧率" in result.output
     assert "blaze" in result.output
+
+
+# ── 稳健指标与驻留稳定判据 ──────────────────────────────────────────────────
+
+
+def test_far_field_metric_window_sum_exact_and_edge_clipping() -> None:
+    """window_sum = Σ(窗口像素 - 全帧中位数); 边界窗口按帧裁剪."""
+    frame = np.full((9, 9), 2.0, dtype=np.float64)
+    frame[4, 4] = 100.0  # 中心
+    frame[4, 5] = 10.0  # 邻域也亮, 单像素 peak 会漏掉
+    # 中位数 2, 窗口 r=1 覆盖 (3:6,3:6), 只有两个亮点有贡献.
+    expected = (100.0 - 2.0) + (10.0 - 2.0)
+    assert far_field_metric(
+        frame, zero_center=(4, 4), metric="window_sum", window_radius=1
+    ) == pytest.approx(expected)
+
+    # 角落中心: 窗口被裁成 2×2, 只计入帧内的 4 个像素.
+    corner = np.full((9, 9), 2.0, dtype=np.float64)
+    corner[0, 0] = 12.0
+    corner[0, 1] = 3.0
+    corner[1, 0] = 4.0
+    corner[1, 1] = 5.0
+    assert far_field_metric(
+        corner, zero_center=(0, 0), metric="window_sum", window_radius=1
+    ) == pytest.approx((12 - 2) + (3 - 2) + (4 - 2) + (5 - 2))
+
+    # peak 默认口径保持原样 (中心单像素减中位数).
+    assert far_field_metric(frame, zero_center=(4, 4)) == pytest.approx(98.0)
+
+
+def test_far_field_metric_window_sum_rejects_bad_radius_and_metric() -> None:
+    frame = np.ones((5, 5), dtype=np.float64)
+    with pytest.raises(ValueError, match="window_radius"):
+        far_field_metric(frame, metric="window_sum", window_radius=0)
+    with pytest.raises(ValueError, match="metric"):
+        far_field_metric(frame, metric="nope")  # type: ignore[arg-type]
+
+
+def test_first_dwell_index_allows_single_outlier() -> None:
+    """严格判据会被单帧离群点推到末尾, 驻留判据允许窗口内 1 帧离群."""
+    trace = [0.0, 0.0, 0.0, 1.0, 1.0, 1.2, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    # idx=3 起全在 ±0.1 带内? idx=5=1.2 离群 ⇒ 严格判据要 idx=6.
+    strict = analyze_step(trace, fps=100.0, baseline_window=3, settle_window=3)
+    assert strict.frames_to_settle == 6
+
+    # 驻留窗口 [3,13) 内只有 idx=5 一帧离群 (<=1) ⇒ 判为 idx=3 已稳定.
+    assert first_dwell_index(trace, 1.0, 0.1, dwell_frames=10) == 3
+
+    dwell = analyze_step(
+        trace, fps=100.0, baseline_window=3, settle_window=3, dwell_frames=10
+    )
+    assert dwell.frames_to_settle == 6  # 严格判据不变
+    assert dwell.t_settle_ms == pytest.approx(60.0)
+    assert dwell.t_settle_dwell_ms == pytest.approx(30.0)  # 驻留判据更早
+
+
+def test_first_dwell_index_no_window_returns_none() -> None:
+    assert first_dwell_index([1.0, 2.0, 1.0], 1.0, 0.1, dwell_frames=10) is None
+    with pytest.raises(ValueError, match="max_outliers"):
+        first_dwell_index([1.0], 1.0, 0.1, max_outliers=-1)
+
+
+def test_slope_stable_index_is_drift_robust() -> None:
+    """对缓慢漂移的电平, 斜率判据稳定而固定 after 的带宽判据不稳定.
+
+    两段 trace 的绝对电平差 20%, 但"停止变化"的时刻相同 (idx≈10).
+    斜率判据两次应给出相同索引, 体现对绝对电平漂移不敏感.
+    """
+    ramp_then_flat = [0.0] * 3 + [float(i) / 10 for i in range(7)] + [1.0] * 20
+    drifter = [0.0] * 3 + [float(i) / 10 for i in range(7)] + [
+        1.0 + 0.001 * i for i in range(20)
+    ]
+    idx_a = first_slope_stable_index(ramp_then_flat, 1.0, window=5, k=3, threshold_frac=0.05)
+    idx_b = first_slope_stable_index(drifter, 1.0, window=5, k=3, threshold_frac=0.05)
+    assert idx_a is not None and idx_b is not None
+    # 两者斜率一旦进入平段就都低于阈值, 起始索引应一致 (对漂移不敏感).
+    assert idx_a == idx_b
+
+    result = analyze_step(
+        drifter,
+        fps=100.0,
+        baseline_window=3,
+        settle_window=3,
+        slope_window=5,
+        slope_stable_windows=3,
+        slope_threshold_frac=0.05,
+    )
+    assert result.t_settle_slope_ms is not None
+    assert result.t_settle_slope_ms == pytest.approx(idx_b * 10.0)
+
+
+def test_slope_stable_index_never_stable_returns_none() -> None:
+    # 持续线性漂移, 斜率始终显著 > 阈值 ⇒ None.
+    trace = [0.0] * 3 + [0.5 * i for i in range(30)]
+    assert (
+        first_slope_stable_index(trace, 10.0, window=5, k=3, threshold_frac=0.01)
+        is None
+    )
+    with pytest.raises(ValueError, match="window"):
+        first_slope_stable_index([1.0] * 20, 1.0, window=0)
+    with pytest.raises(ValueError, match="threshold_frac"):
+        first_slope_stable_index([1.0] * 20, 1.0, threshold_frac=0.0)
+
+
+def test_run_speed_measurement_records_metric_config_and_dwell(tmp_path: Path) -> None:
+    """window_sum / 中心 / 驻留帧数透传到 config payload, 结果带 t_settle_dwell_ms."""
+    cam = FakeCamera(_make_frames(n_baseline=3, n_steps=12))
+    outcome = _run_with_fakes(
+        tmp_path,
+        FakeSLM(),
+        cam,
+        metric="window_sum",
+        window_radius=3,
+        zero_center=(5, 9),
+        dwell_frames=4,
+    )
+    cfg = outcome.payload["config"]
+    assert cfg["metric"] == "window_sum"
+    assert cfg["window_radius"] == 3
+    assert cfg["zero_center"] == (5, 9)
+    assert cfg["dwell_frames"] == 4
+    assert "t_settle_dwell_ms" in outcome.payload
+    assert "t_settle_slope_ms" in outcome.payload
+    saved = json.loads((tmp_path / "test_result.json").read_text(encoding="utf-8"))
+    assert saved["t_settle_dwell_ms"] == outcome.payload["t_settle_dwell_ms"]
+    assert saved["t_settle_slope_ms"] == outcome.payload["t_settle_slope_ms"]
+    assert saved["config"]["metric"] == "window_sum"

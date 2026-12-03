@@ -218,6 +218,15 @@ def run_speed_measurement(
         slm = stack.enter_context(slm_factory(config))
         cam = stack.enter_context(camera_factory(config))
 
+        # 位深必须在 ROI 之前切换: 大恒 set_bit_depth 会停流改 PixelFormat 再复流,
+        # 且位深决定满量程 (8bit=255 / 12bit=4095), 之后的判据都依赖它。
+        if config.bit_depth is not None:
+            effective_bits = cam.set_bit_depth(int(config.bit_depth))
+            logger.info(
+                "已切换位深: 请求 {} bit → 设备回读生效 {} bit",
+                config.bit_depth, effective_bits,
+            )
+
         # 设置 ROI: 只读 0 级光斑区域, 大幅缩短 GigE 读出时间
         if config.roi_center is not None and config.roi_size is not None:
             actual_size, actual_center = cam.reset_window(
@@ -253,7 +262,14 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
     for _ in range(n_baseline):
         frame = np.asarray(cam.get_numpy_image(1, skip_first=False))
         baseline_frames.append(frame.copy())
-        baseline_metrics.append(far_field_metric(frame))
+        baseline_metrics.append(
+            far_field_metric(
+                frame,
+                metric=config.metric,
+                window_radius=config.window_radius,
+                zero_center=config.zero_center,
+            )
+        )
 
     # 2) 写 B (不等额外稳定) + 立即逐帧采集并记录时间戳.
     # capture_window_s 给定时按墙钟时长采集: n_frames 仅作帧数硬上限, 实际
@@ -279,7 +295,14 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
         frame = np.asarray(cam.get_numpy_image(1, skip_first=False))
         t1 = time.perf_counter()
         step_frames.append(frame.copy())
-        step_metrics.append(far_field_metric(frame))
+        step_metrics.append(
+            far_field_metric(
+                frame,
+                metric=config.metric,
+                window_radius=config.window_radius,
+                zero_center=config.zero_center,
+            )
+        )
         timestamps.append((t0 + t1) / 2.0)
 
     # 3) 帧率: 实测取阶跃段相邻帧间隔中位数; 请求值按曝光给乐观上界.
@@ -303,6 +326,10 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
         baseline_window=n_baseline,
         settle_window=max(1, int(config.settle_window)),
         response_fraction=config.response_fraction,
+        dwell_frames=max(1, int(config.dwell_frames)),
+        slope_window=max(1, int(config.slope_window)),
+        slope_stable_windows=max(1, int(config.slope_stable_windows)),
+        slope_threshold_frac=float(config.slope_threshold_frac),
     )
 
     # 5) 把 t=0 对齐到阶跃帧 (减去基线前缀时长).
@@ -312,8 +339,13 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
             result.t_response_ms = max(0.0, result.t_response_ms - offset_ms)
         if result.t_settle_ms is not None:
             result.t_settle_ms = max(0.0, result.t_settle_ms - offset_ms)
+        if result.t_settle_dwell_ms is not None:
+            result.t_settle_dwell_ms = max(0.0, result.t_settle_dwell_ms - offset_ms)
+        if result.t_settle_slope_ms is not None:
+            result.t_settle_slope_ms = max(0.0, result.t_settle_slope_ms - offset_ms)
     result.notes.append(
-        "measure.py 已把响应时间/稳定时间减去基线前缀时长 (t=0 = 写入图案 B 后的首帧)."
+        "measure.py 已把响应时间/稳定时间/驻留稳定时间/斜率稳定时间减去基线前缀时长 "
+        "(t=0 = 写入图案 B 后的首帧)."
     )
 
     # 6) 饱和检查 (相机感知满量程, 避免 uint16 容器被当成 16-bit).
@@ -350,6 +382,10 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
             "response_fraction": config.response_fraction,
             "roi_center": config.roi_center,
             "roi_size": config.roi_size,
+            "metric": config.metric,
+            "window_radius": int(config.window_radius),
+            "zero_center": config.zero_center,
+            "dwell_frames": max(1, int(config.dwell_frames)),
         },
         "device": {
             "panel_shape": list(shape),
@@ -358,6 +394,12 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
             "drive_board": drive_board,
             "exposure_effective_ms": exposure_effective,
             "full_scale": full_scale_value,
+            "bit_depth": config.bit_depth,
+            "effective_bits": (
+                8 if full_scale_value == 255 else
+                12 if full_scale_value == 4095 else
+                16 if full_scale_value == 65535 else None
+            ),
         },
         "fps_requested": fps_requested,
         "fps_measured": fps_measured,
@@ -368,6 +410,8 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
         "step_metric_after": result.step_metric_after,
         "t_response_ms": result.t_response_ms,
         "t_settle_ms": result.t_settle_ms,
+        "t_settle_dwell_ms": result.t_settle_dwell_ms,
+        "t_settle_slope_ms": result.t_settle_slope_ms,
         "frames_to_settle": result.frames_to_settle,
         "saturated_frames": saturated,
         "notes": result.notes,

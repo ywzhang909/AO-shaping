@@ -111,6 +111,8 @@ CSV_COLUMNS: tuple[str, ...] = (
     "status",
     "t_response_ms",
     "t_settle_ms",
+    "t_settle_dwell_ms",
+    "t_settle_slope_ms",
     "t_settle_upper_bound_ms",
     "frames_to_settle",
     "fps_measured",
@@ -118,6 +120,7 @@ CSV_COLUMNS: tuple[str, ...] = (
     "median_frame_interval_ms",
     "n_frames",
     "exposure_ms",
+    "bit_depth",
     "pattern",
     "saturated_frame_count",
     "run_dir",
@@ -258,6 +261,8 @@ class FlipRecord:
     status: str
     t_response_ms: float | None
     t_settle_ms: float | None
+    t_settle_dwell_ms: float | None
+    t_settle_slope_ms: float | None
     t_settle_upper_bound_ms: float | None
     frames_to_settle: int | None
     fps_measured: float | None
@@ -270,6 +275,7 @@ class FlipRecord:
     run_dir: str
     caveats: list[str] = field(default_factory=list)
     repeat: int = 1
+    bit_depth: int | None = None  # 输出位深（8/12/16）
 
     def to_row(self) -> dict[str, str]:
         """CSV 行: ``None`` 一律空串, 数值保留可读精度."""
@@ -283,6 +289,8 @@ class FlipRecord:
             "status": self.status,
             "t_response_ms": _fmt(self.t_response_ms, 3),
             "t_settle_ms": _fmt(self.t_settle_ms, 3),
+            "t_settle_dwell_ms": _fmt(self.t_settle_dwell_ms, 3),
+            "t_settle_slope_ms": _fmt(self.t_settle_slope_ms, 3),
             "t_settle_upper_bound_ms": _fmt(self.t_settle_upper_bound_ms, 3),
             "frames_to_settle": ""
             if self.frames_to_settle is None
@@ -292,6 +300,7 @@ class FlipRecord:
             "median_frame_interval_ms": _fmt(self.median_frame_interval_ms, 3),
             "n_frames": str(self.n_frames),
             "exposure_ms": _fmt(self.exposure_ms, 3),
+            "bit_depth": str(self.bit_depth) if self.bit_depth is not None else "",
             "pattern": self.pattern,
             "saturated_frame_count": str(self.saturated_frame_count),
             "run_dir": self.run_dir,
@@ -391,6 +400,8 @@ def build_record(
         status=status,
         t_response_ms=result.t_response_ms,
         t_settle_ms=t_settle_reported,
+        t_settle_dwell_ms=result.t_settle_dwell_ms,
+        t_settle_slope_ms=result.t_settle_slope_ms,
         t_settle_upper_bound_ms=t_settle_upper_bound,
         frames_to_settle=result.frames_to_settle,
         fps_measured=fps_measured if fps_measured > 0.0 else None,
@@ -398,6 +409,7 @@ def build_record(
         median_frame_interval_ms=interval_ms,
         n_frames=int(config.n_frames),
         exposure_ms=float(config.exposure_ms),
+        bit_depth=config.bit_depth,
         pattern=str(config.pattern),
         saturated_frame_count=len(saturated),
         run_dir=str(run_dir),
@@ -425,6 +437,8 @@ def _error_record(
         status=STATUS_ERROR,
         t_response_ms=None,
         t_settle_ms=None,
+        t_settle_dwell_ms=None,
+        t_settle_slope_ms=None,
         t_settle_upper_bound_ms=None,
         frames_to_settle=None,
         fps_measured=None,
@@ -432,6 +446,7 @@ def _error_record(
         median_frame_interval_ms=None,
         n_frames=int(config.n_frames),
         exposure_ms=float(config.exposure_ms),
+        bit_depth=config.bit_depth,
         pattern=str(config.pattern),
         saturated_frame_count=0,
         run_dir=str(run_dir),
@@ -536,7 +551,12 @@ def repeat_consistency(records: Sequence[FlipRecord]) -> list[dict[str, Any]]:
                 1 for r in rows if r.status == STATUS_UPPER_BOUND
             ),
         }
-        for attribute in ("t_response_ms", "t_settle_ms"):
+        for attribute in (
+            "t_response_ms",
+            "t_settle_ms",
+            "t_settle_dwell_ms",
+            "t_settle_slope_ms",
+        ):
             values = [
                 float(value)
                 for record in rows
@@ -677,6 +697,16 @@ def build_plan(
             "roi_size": list(base_config.roi_size)
             if base_config.roi_size is not None
             else None,
+            "metric": base_config.metric,
+            "window_radius": int(base_config.window_radius),
+            "zero_center": list(base_config.zero_center)
+            if base_config.zero_center is not None
+            else None,
+            "dwell_frames": max(1, int(base_config.dwell_frames)),
+            "slope_window": max(1, int(base_config.slope_window)),
+            "slope_stable_windows": max(1, int(base_config.slope_stable_windows)),
+            "slope_threshold_frac": float(base_config.slope_threshold_frac),
+            "bit_depth": base_config.bit_depth,
         },
         "gray_pairs": runs,
         "n_pairs": len(runs),
@@ -743,6 +773,14 @@ def _build_base_config(args: argparse.Namespace) -> SpeedConfig:
         response_fraction=args.response_fraction,
         roi_center=_parse_roi_arg(args.roi_center),
         roi_size=_parse_roi_arg(args.roi_size),
+        metric=args.metric,
+        window_radius=args.window_radius,
+        zero_center=_parse_roi_arg(args.zero_center),
+        dwell_frames=args.dwell_frames,
+        slope_window=args.slope_window,
+        slope_stable_windows=args.slope_stable_windows,
+        slope_threshold_frac=args.slope_threshold_frac,
+        bit_depth=args.bit_depth,
     )
 
 
@@ -814,9 +852,52 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--response-fraction", type=float, default=0.9, help="响应判据比例"
     )
     parser.add_argument(
+        "--metric",
+        choices=("peak", "window_sum"),
+        default="peak",
+        help="远场指标: peak=中心单像素 (默认); window_sum=中心窗口扣背景求和",
+    )
+    parser.add_argument(
+        "--window-radius", type=int, default=16, help="window_sum 窗口半径 px"
+    )
+    parser.add_argument(
+        "--zero-center",
+        default=None,
+        help="0 级中心 (ROW,COL), 如 1105,1226; 默认 None=逐帧 argmax",
+    )
+    parser.add_argument(
+        "--dwell-frames", type=int, default=10, help="驻留稳定判据窗口帧数"
+    )
+    parser.add_argument(
+        "--slope-window", type=int, default=10, help="斜率稳定判据窗口帧数"
+    )
+    parser.add_argument(
+        "--slope-stable-windows",
+        type=int,
+        default=5,
+        help="斜率稳定判据需连续满足的窗口数",
+    )
+    parser.add_argument(
+        "--slope-threshold-frac",
+        type=float,
+        default=0.05,
+        help="斜率阈值占阶跃幅度比例 (默认 0.05); 对绝对电平漂移鲁棒",
+    )
+    parser.add_argument(
+        "--bit-depth",
+        type=int,
+        choices=(8, 12, 16),
+        default=None,
+        help=(
+            "相机输出位深 (默认 None=不切换, 沿用相机当前位深). "
+            "8bit 下 0 级阶跃仅约 3 counts, SNR 不足以判稳定时间; "
+            "12bit 分辨率约 ×16 (Mono12), 判据需据此换算满量程"
+        ),
+    )
+    parser.add_argument(
         "--roi-center",
         default=None,
-        help="相机 ROI 中心 (col,row), 如 1103,1228; 默认全帧",
+        help="相机 ROI 中心 (col,row), 如 1226,1105 (实测 0 级位置); 默认全帧",
     )
     parser.add_argument(
         "--roi-size",
@@ -868,7 +949,12 @@ def _print_consistency(entries: Sequence[dict[str, Any]]) -> None:
         return
     print("同 gray 对重复一致性 (相对中位数, 容差 ±20%):")
     for entry in entries:
-        for attribute in ("t_response_ms", "t_settle_ms"):
+        for attribute in (
+            "t_response_ms",
+            "t_settle_ms",
+            "t_settle_dwell_ms",
+            "t_settle_slope_ms",
+        ):
             stat = entry[attribute]
             print(
                 f"  {entry['gray_a']}->{entry['gray_b']} {attribute}: "

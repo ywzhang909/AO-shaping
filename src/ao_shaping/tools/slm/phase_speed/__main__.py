@@ -116,6 +116,52 @@ class SpeedConfig:
             help="相机 ROI 尺寸 (宽,高), 如 128,128; 默认全帧",
         ),
     ] = None
+    metric: Annotated[
+        str,
+        option(
+            "--metric",
+            type=click.Choice(["peak", "window_sum"]),
+            help="远场指标: peak=中心单像素 (默认); window_sum=中心窗口扣背景求和 (抗单像素噪声)",
+        ),
+    ] = "peak"
+    window_radius: Annotated[
+        int,
+        option("--window-radius", help="window_sum 窗口半径 px (默认 16)"),
+    ] = 16
+    zero_center: Annotated[
+        tuple[int, int] | None,
+        option(
+            "--zero-center",
+            type=str,
+            help="0 级中心 (ROW,COL), 如 1105,1226; 默认 None=逐帧 argmax",
+        ),
+    ] = None
+    dwell_frames: Annotated[
+        int,
+        option("--dwell-frames", help="驻留稳定判据窗口帧数 (默认 10)"),
+    ] = 10
+    slope_window: Annotated[
+        int,
+        option("--slope-window", help="斜率稳定判据窗口帧数 (默认 10)"),
+    ] = 10
+    slope_stable_windows: Annotated[
+        int,
+        option("--slope-stable-windows", help="斜率稳定判据需连续满足的窗口数 (默认 5)"),
+    ] = 5
+    slope_threshold_frac: Annotated[
+        float,
+        option(
+            "--slope-threshold-frac",
+            help="斜率阈值占阶跃幅度比例 (默认 0.05); 对绝对电平漂移鲁棒",
+        ),
+    ] = 0.05
+    bit_depth: Annotated[
+        int | None,
+        option(
+            "--bit-depth",
+            help="相机输出位深 (8/12/16); 默认 None=不切换, 沿用相机当前位深",
+        ),
+    ] = None
 
 
 def _parse_roi_arg(value: str | None) -> tuple[int, int] | None:
@@ -135,13 +181,35 @@ def _parse_roi_arg(value: str | None) -> tuple[int, int] | None:
         raise click.BadParameter(f"无效的 ROI 参数 '{value}': {e}")
 
 
+def _parse_zero_center_arg(value: str | None) -> tuple[int, int] | None:
+    """解析 'ROW,COL' 形式的 0 级中心参数为 (row, col) 元组."""
+    if value is None:
+        return None
+    try:
+        parts = value.split(",")
+        if len(parts) != 2:
+            raise ValueError("必须为 'ROW,COL' 格式")
+        row = int(parts[0].strip())
+        col = int(parts[1].strip())
+        if row <= 0 or col <= 0:
+            raise ValueError("ROW,COL 必须为正整数")
+        return (row, col)
+    except Exception as e:
+        raise click.BadParameter(f"无效的 0 级中心参数 '{value}': {e}")
+
+
 def _convert_roi_params(config: SpeedConfig) -> SpeedConfig:
-    """解析 CLI 传入的 ROI 字符串参数为元组."""
+    """解析 CLI 传入的 ROI / 0 级中心字符串参数为元组."""
     from dataclasses import replace
 
     roi_center = _parse_roi_arg(config.roi_center) if config.roi_center else None
     roi_size = _parse_roi_arg(config.roi_size) if config.roi_size else None
-    return replace(config, roi_center=roi_center, roi_size=roi_size)
+    zero_center = (
+        _parse_zero_center_arg(config.zero_center) if config.zero_center else None
+    )
+    return replace(
+        config, roi_center=roi_center, roi_size=roi_size, zero_center=zero_center
+    )
 
 
 @click.command()
