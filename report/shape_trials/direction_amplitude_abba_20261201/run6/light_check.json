@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "exposure_ms": 0.05,
+  "peak_counts": 2136.5,
+  "noise_floor_counts": 17.9652,
+  "counts_per_ms": 42730.0,
+  "readings": [
+    {
+      "index": 1,
+      "exposure_ms": 0.05,
+      "peak_counts": 2136.5,
+      "noise_median_counts": 15.0,
+      "noise_sigma_counts": 0.7413,
+      "noise_floor_counts": 17.9652
+    }
+  ],
+  "timestamp_utc": "2026-12-03T08:08:46.146583+00:00",
+  "monotonic_ns": 695718092297300
+}

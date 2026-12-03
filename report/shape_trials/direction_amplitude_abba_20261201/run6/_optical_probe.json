@@ -1,0 +1,14 @@
+{
+  "exposure_range_ms": [
+    0.02,
+    1000.0
+  ],
+  "camera_format": "(17825797, 'Mono12')",
+  "bit_depth": 12,
+  "slm_serial": "22030108",
+  "exposure_lock": {
+    "requested": 0.08,
+    "locked_ms": 0.08
+  },
+  "flat_frame": "_optical_probe_flat.npz"
+}
