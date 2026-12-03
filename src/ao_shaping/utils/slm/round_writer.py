@@ -49,23 +49,43 @@ class CaptureRoundWriter:
 
     典型用法 (同步, 硬件窗口后落盘)
     --------------------------------
+    一轮采集 = SLM 发相位 → CCD 探测 → 保存该轮数据。``submit()`` 入队即返回,
+    压缩写盘在后台完成, 与下一轮的 SLM settle / 采集重叠, 硬件窗口内零压缩阻塞:
+
     .. code-block:: python
+
+        from pathlib import Path
+        from ao_shaping.utils.slm.round_writer import CaptureRoundWriter
+
+        out_dir = Path("data/shape_trials/r01")
+        rounds = [(phase, out_dir / f"capture_{i:04d}.npz")
+                  for i, phase in enumerate(phases)]
 
         with CaptureRoundWriter(workers=2) as writer:
             for phase, path in rounds:
-                frames = capture(phase)                  # 硬件窗口: 只采集
-                writer.submit(path, {"frames": frames})  # 入队即返回, 不压缩
-        # with 退出 (硬件已释放): close 排空并抛错, 压缩不在上机窗口内
+                slm.display_phase(phase)          # 硬件窗口: 发相位
+                frames = cam.capture_frames()     # 硬件窗口: CCD 探测
+                # 入队即返回, 压缩写盘交后台 worker; 与下一轮 settle 重叠
+                writer.submit(path, {"frames": frames, "phase": phase})
+        # with 退出: 硬件已释放, close 排空全部后台写并抛错 (压缩不在上机窗口)
 
     典型用法 (协程并行)
     -------------------
+    异步采集循环可用 ``submit_async`` 并发投递多轮, ``aclose`` 排空;
+    多轮压缩在 worker 线程池中并行执行, 不阻塞事件循环:
+
     .. code-block:: python
 
+        import asyncio
+        from ao_shaping.utils.slm.round_writer import CaptureRoundWriter
+
         async with CaptureRoundWriter(workers=2) as writer:
-            await asyncio.gather(*[
-                writer.submit_async(path, payload) for path, payload in rounds
-            ])
-        # aclose 排空; 协程级投递 + worker 线程池并行压缩
+            tasks = [
+                writer.submit_async(path, {"frames": frames})
+                for path, frames in round_payloads
+            ]
+            await asyncio.gather(*tasks)   # 协程级并发投递
+        # aclose 排空; 任一轮落盘失败, 退出时抛出
 
     ``workers=1`` (默认) 保持写入顺序, 与既有 ``_CaptureWriter`` 行为一致;
     ``workers>1`` 启用并行压缩, 写入顺序不再保证 (各轮 npz 互相独立, 无顺序依赖).
