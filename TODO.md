@@ -6220,3 +6220,45 @@ archive §4 中复述 2026-10-01 那次误覆盖事故的段落**保持原路径
 JSON/文件读写）且异常谱系可由代码本身确定时，才收窄为具体异常类型；
 按该判据应先从 `src/ao_shaping/utils/io/`（`file`、`cli_helpers`）与 `config` 起步，
 这三处与设备无关且已有测试覆盖，改动能被单测直接钉住。
+
+### 9.4 `[_fmt]` 去重的实测可行性（2026-12-03，离线；本轮**未改代码**）
+
+§9.1 把这条记作"局部 `def _fmt` 在 7 个生成器复活"，读起来像一次机械去重。实测后
+**这个前提是错的**：7 份副本不是同一个函数的拷贝，`fmt_general` 的抽取本身也不覆盖它们全部。
+
+方法：用 AST 从各文件切出 `_fmt` 定义、注入 `math` / `np` 后 exec，与 canonical 格式化器
+在同一输入网格上对拍（17 个输入：None、True/False、整数、分数、1e-4 量级、1e-9、
+1e5 量级、NaN、±inf、字符串、np.float64、np.int64）。
+
+| 文件 | 对拍结果 | 差异实证 |
+|---|---|---|
+| `audit_p3_finite_difference_20261123` | 等价 | 等于 `fmt_general` 取 spec 为 .3f、missing 与 nonfinite 均为长破折号、布尔标签「是/否」、整数原样 |
+| `direction_abba_analysis_20261201` | 等价 | 等于 spec 为 .4g、missing 与 nonfinite 均为半角连字符 |
+| `direction_amplitude_abba_analysis_20261201` | 等价 | 等于 spec 为 .2f、missing 与 nonfinite 均为长破折号 |
+| `efficiency_match_analyze_20261123` | **不等价** | 布尔走 `str()` 得 `True` / `False`；非有限值写 `inf`；None 写长破折号 |
+| `efficiency_match_offaxis_analyze_20261127` | **不等价** | None 写 `n/a`；布尔写 `true` / `false` |
+| `issue247_reproducibility_check_20261124` | **不等价** | 布尔渲染为 **`pass` / `fail`**；默认 3 位小数 |
+| `issue247_waveform_probe_solve_20261122` | **不等价** | 布尔渲染为 **`pass` / `fail`**；默认 2 位小数 |
+
+关键结论：**后 4 份不是"数字格式化器"**。两个 `issue247_*` 把布尔渲染成判读结论 `pass` / `fail`，
+这是判据语义而非数值显示；另两份的布尔与非有限值策略也各不相同。它们只是**恰好共用 `_fmt`
+这个名字**，而守卫是按名字判定的，于是把"名字冲突"报成了"重复实现"。
+
+调用点规模（决定了本轮为什么不能顺手改）：7 文件共 **184 处调用**，其中 **46 处带 `digits`
+实参**。这 46 处要换成 canonical 的 `spec` 形态，属逐处可错的实参改写。
+
+**为什么本轮不做**：这些脚本是报告生成器，其输入是已冻结的 `data/debug` 采集件（容器内刻意
+不存在，见 `docs/ci-environment-contract.md`），因此**无法重跑比对产物**。一旦某处替换写错，
+变化会直接落在报告表格的文字上，而我拿不出"输出未变"的证据。另需注意
+`direction_abba_analysis_20261201.py` 的 `_fmt` 是**函数内嵌套定义**，且该文件当前既无
+`scripts._common` 导入也无仓库根 bootstrap（正是 `d1e0da92` 修的那一类），替换需同时补 bootstrap。
+
+**留给后续的可机械执行配方**（顺序即风险从低到高）：
+1. 先做 4 个**纯标识符改名**（不改函数体，行为可静态证明不变）：两个 `issue247_*` 改为体现
+   判读语义的名字（其渲染的是 pass/fail 结论，不是数值），`efficiency_match_analyze_20261123`
+   与 `efficiency_match_offaxis_analyze_20261127` 各改为带其显示策略含义的名字。验收：改名前后
+   引用计数相等、`py_compile` 通过、守卫该项转绿、报告文字零变化。
+2. 再做 3 个**等价替换**（用本节的 canonical 配置），并补 `scripts._common` 导入与 ROOT bootstrap。
+   验收除守卫转红外，必须先用 `--run`／`--out-dir` 指向临时目录跑一次自包含 self-test
+   （这些脚本自带 self-test 路径），再对同一输入比对 `render_markdown` 的输出字节。
+3. 只有在能重跑生成器、拿到改动前后 .md 做逐字节比对后，才处理那 46 处带 `digits` 的调用点。
