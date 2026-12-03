@@ -6168,10 +6168,18 @@ archive §4 中复述 2026-10-01 那次误覆盖事故的段落**保持原路径
 ### 9.1 scripts 分片既存红（本轮实测，非旧 junit 照抄）
 
 本轮把 root-guards 的 `tests/ao_shaping/test_conventions.py` 推到 75 passed / 0 failed、
-三条硬门禁全绿后，剩余红全在 scripts 分片。以下条数为**本日定向重跑实测**
+三条硬门禁全绿后，剩余红全在 scripts 分片。以下表格里的条数是**首次记录当时的定向重跑实测**
 （改动前的旧分布已失效：例如 `test_sim2f_fov_hw_refine` 由 5 条降到 1 条，
-`test_report_provenance` 由 11 条降到 4 条），合计 25 条；本轮已修掉其中 1 条
-（`test_script_file_form_imports`，见下表），故**尚余 24 条**：
+`test_report_provenance` 由 11 条降到 4 条），当时合计 25 条。
+
+> **现状复测（同一批 8 个文件，tip `144e9c12`）**：**20 failed / 2542 passed**，其中
+> `test_script_imports_resolve` 的 2 条是本地 GPU 镜像缺包、CI 的 CPU 镜像不复现（依据见 §9.2），
+> 故 **CI 可见为 18 条**。与首记 25 条的差额来自：`[_fmt]` 与 `test_script_file_form_imports`
+> 本轮已修（见 §9.4 与 `d1e0d9` 系），`test_report_provenance` 由 4 降到 1（见 §9.5），
+> 以及合入 origin/master 42 提交后他线自身状态的变化。
+> 表格各行**保留首记当时的条数**作为测量记录，不追溯改写；当前数以本段复测为准。
+> 差额对应的提交：`d1e0da92`（file-form bootstrap）、`6d93b1be` 与 `a20c59ff`（`[_fmt]` 7→0）、
+> `e58a0d1c`（幻影登记清除，provenance 4→1）。
 
 | 组 | 条数 | 成因判据 | 归属 |
 |---|---|---|---|
