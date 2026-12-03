@@ -6394,3 +6394,39 @@ T-30 应用，但确有语义错置，例如 `docs/paper_gs_refine_experiment.md
    保持 12 处调用点与 `test_protocol.py` 的引用不破（单一事实源：实体只在新模块，protocol.py 仅转发）；
 3. 跑 `check_module_size.py --check` 前先从基线 JSON **删掉** protocol.py 那一项（收紧，不是再钉一次）；
 4. 跑 call-graph 重钉并核对 diff 只动 `file`/`lineno`/`end` 字段。
+
+### 9.7 认领清单（按归属可直接执行；复现命令逐条可用）
+
+> 用途：§9.1 表是**测量记录**，本节是**交接件**。每条给「复现命令 / 根因 / 两种修法 / 各自代价」，
+> 认领者不必再回读上文。所列修法**均不由本分支单方面执行**，理由写在各行「代价」里。
+
+- **`test_efficiency_match_offaxis_prepare_20261127`（8 条）** — 根因提交待认领，症状确定：
+  `FileNotFoundError: data/debug/efficiency_match/shaping_target_panel_20261123.npy`，
+  而 `git ls-files data/debug/efficiency_match/` 为空。
+  修法 A：把该已录件纳入版本管理并冻结 `BASE_SHA256`。
+  修法 B：改掉断言，使其不再依赖已录件身份。
+  代价：A 需要一次数据入库决策（含体积与可复现性口径）；B 会放弃「跑的就是当年那份相位图」这一保证。
+  注意：契约要求的「自带合成回退」在此**不可行**——`test_derived_phase_support_and_sha`
+  断言 `prep._sha256_array(base) == prep.BASE_SHA256`，任何合成件必然哈希不符；条件 skip 仅对
+  `libs/gxipy`（被 gitignore 的厂商 SDK）合法，不能类推到 `data/`。
+- **`test_probe_optical_path_validity`（7 条）** — 根因 `46c70387`，符号漂移：
+  测试仍 `monkeypatch.setattr(probe, "sweep_focus", ...)` 并断言 `args.focus_calibration` 默认关闭，
+  但两个符号都已从宿主消失（已排除"迁移"：probe 有 21 处 `add_argument` 却无任何 `--focus-*`，
+  只有 `--defocus-*` 四个；全仓唯一提及 `focus_calibration` 的是 `run_hw_sweep_groups.py:882` 的注释，
+  且该文件不调用 `sweep_focus`）。
+  修法 A：补回 probe 的焦面标定段。修法 B：退掉这 7 条测试。
+  代价：这组测试守的是「focus 标定默认关闭 ⇒ 绝不碰设备」，选 B 等于撤掉一条设备安全断言，
+  只能由设备线自己判定。
+- **`test_run_turb_shaping_matrix`（1 条）** — `matrix.slot_of` 从未在
+  `scripts/slm/run_turb_shaping_matrix.py` 中定义（同属 `46c70387` 系的测试／实现脱节）。
+  修法 A：定义 `slot_of`；修法 B：把测试改为引用模块真实 API。代价：A 是替别人定 API 语义。
+- **`test_sim2f_fov_hw_refine`（1 条）** — 拒收轮未推进搜索起点，测试与实现**最后一次改动同属**
+  `71d7a9ec`，因此无法从仓库内判断是期望写错还是实现漏改。
+  代价：直接改实现会改变真实实验的搜索行为，须由该实验作者确认意图。
+- **`test_report_provenance`（1 条）** — `mil_transfer_loop_20261130.md` 第 181 行引用
+  `figures/real_ccd_windows_r1_r5_r10.png`，该图 `git log --all` **从未在任何分支入库**（出生即断，
+  引用写于 `506ae5bc`）。已排除本分支责任：`42ce7f15` 对该行只把 alt 文本里的旧术语替换为「实验」，
+  URL 逐字节未变。
+  修法 A：补采该图（需设备时间）。修法 B：删掉这条图片引用。代价：B 是在改别人已归档的实验报告正文。
+- **`test_script_imports_resolve`（2 条）** — **不是仓库缺陷**，勿据此改代码或加 skip：
+  本地 GPU 镜像缺 `PySide6`，而 CI 用的 CPU 镜像已装（证据链见 §9.2）。
