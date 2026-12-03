@@ -1608,7 +1608,7 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
-def _fmt(value: Any, digits: int = 3) -> str:
+def _fmt_cell(value: Any, digits: int = 3) -> str:
     if value is None:
         return "—"
     if isinstance(value, bool):
@@ -1619,17 +1619,17 @@ def _fmt(value: Any, digits: int = 3) -> str:
 
 
 def _gate_cell(gate: dict[str, Any]) -> str:
-    status = _fmt(gate.get("pass"))
+    status = _fmt_cell(gate.get("pass"))
     details: list[str] = []
     if "measured_spread_deg" in gate:
-        details.append(f"spread={_fmt(gate.get('measured_spread_deg'), 2)}°")
+        details.append(f"spread={_fmt_cell(gate.get('measured_spread_deg'), 2)}°")
     axes = gate.get("axes")
     if isinstance(axes, dict):
         for axis in ("x", "y"):
             item = axes.get(axis) or {}
             if "measured_spread_deg" in item:
                 details.append(
-                    f"{axis}: {_fmt(item.get('measured_spread_deg'), 2)}°"
+                    f"{axis}: {_fmt_cell(item.get('measured_spread_deg'), 2)}°"
                 )
     if "anomalous_family" in gate:
         details.append(f"anomalous={gate.get('anomalous_family') or 'none'}")
@@ -1638,7 +1638,7 @@ def _gate_cell(gate: dict[str, Any]) -> str:
         for name, item in families.items():
             if isinstance(item, dict) and "measured_separation_deg" in item:
                 details.append(
-                    f"{name}: {_fmt(item.get('measured_separation_deg'), 2)}°"
+                    f"{name}: {_fmt_cell(item.get('measured_separation_deg'), 2)}°"
                 )
     if gate.get("axis_routing_failed_families"):
         details.append(
@@ -1691,7 +1691,7 @@ def render_markdown(payload: dict[str, Any]) -> str:
         gate_bits.append(
             f"{round_row['round']}: "
             + ", ".join(
-                f"{key.split('_')[0]}={_fmt(gates[key].get('pass'))}"
+                f"{key.split('_')[0]}={_fmt_cell(gates[key].get('pass'))}"
                 for key in GATE_KEYS
             )
         )
@@ -1711,17 +1711,17 @@ def render_markdown(payload: dict[str, Any]) -> str:
     lines.append(f"| 每轮图样数 | {inv['patterns_per_round']} |")
     lines.append(f"| 唯一 pattern ID | {inv['unique_pattern_ids']} |")
     lines.append(f"| 实际帧数 | {inv['total_frames']} |")
-    lines.append(f"| 曝光 | {_fmt(inv['fixed_parameters']['exposure_ms'], 3)} ms |")
-    lines.append(f"| settle | {_fmt(inv['fixed_parameters']['settle_s'], 3)} s |")
+    lines.append(f"| 曝光 | {_fmt_cell(inv['fixed_parameters']['exposure_ms'], 3)} ms |")
+    lines.append(f"| settle | {_fmt_cell(inv['fixed_parameters']['settle_s'], 3)} s |")
     lines.append(
         f"| 每图样帧数 | {inv['fixed_parameters']['frames_per_pattern']} |"
     )
-    lines.append(f"| full scale | {_fmt(inv['full_scale'], 1)} |")
+    lines.append(f"| full scale | {_fmt_cell(inv['full_scale'], 1)} |")
     lines.append(
-        f"| 饱和门 | {_fmt(inv['saturation_threshold_counts'], 1)} counts |"
+        f"| 饱和门 | {_fmt_cell(inv['saturation_threshold_counts'], 1)} counts |"
     )
     lines.append(
-        f"| flat 跨轮最大漂移 | {_fmt(inv['flat_global_drift']['max_drift_px'])} px "
+        f"| flat 跨轮最大漂移 | {_fmt_cell(inv['flat_global_drift']['max_drift_px'])} px "
         f"(≤ {DRIFT_MAX_PX}) |"
     )
     lines.append(
@@ -1738,8 +1738,8 @@ def render_markdown(payload: dict[str, Any]) -> str:
         + " |"
     )
     lines.append(
-        f"| 设备释放 | status={_fmt(inv['release']['status'])}，"
-        f"closed_normally={_fmt(inv['release']['closed_normally'])} |"
+        f"| 设备释放 | status={_fmt_cell(inv['release']['status'])}，"
+        f"closed_normally={_fmt_cell(inv['release']['closed_normally'])} |"
     )
     supp = inv["supplemental_optical_record"]
     lines.append(
@@ -1768,7 +1768,7 @@ def render_markdown(payload: dict[str, Any]) -> str:
         lines.append(
             f"| {round_row['round']} | {analysis.get('verdict')} | "
             f"{', '.join(analysis.get('failed_gates') or []) or '—'} | "
-            f"{_fmt(held.get('axis_accuracy'), 3)} |"
+            f"{_fmt_cell(held.get('axis_accuracy'), 3)} |"
         )
     lines.append("")
 
@@ -1792,11 +1792,11 @@ def render_markdown(payload: dict[str, Any]) -> str:
         )
         lines.append(
             f"| {item['base_id']} | {item['family']} | "
-            f"{_fmt(angles.get('r1'))} | {_fmt(angles.get('r2'))} | "
-            f"{_fmt(angles.get('r3'))} | "
-            f"{_fmt(spreads.get('r1'), 2)} / {_fmt(spreads.get('r2'), 2)} / "
-            f"{_fmt(spreads.get('r3'), 2)} | "
-            f"{_fmt(item['round_max_diff_deg'], 2)}° | {item['status']} | "
+            f"{_fmt_cell(angles.get('r1'))} | {_fmt_cell(angles.get('r2'))} | "
+            f"{_fmt_cell(angles.get('r3'))} | "
+            f"{_fmt_cell(spreads.get('r1'), 2)} / {_fmt_cell(spreads.get('r2'), 2)} / "
+            f"{_fmt_cell(spreads.get('r3'), 2)} | "
+            f"{_fmt_cell(item['round_max_diff_deg'], 2)}° | {item['status']} | "
             f"{missing or '—'} |"
         )
     lines.append("")

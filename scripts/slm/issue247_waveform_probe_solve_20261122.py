@@ -1628,7 +1628,7 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
         handle.write("\n")
 
 
-def _fmt(value: object, digits: int = 2) -> str:
+def _fmt_cell(value: object, digits: int = 2) -> str:
     if value is None:
         return "—"
     if isinstance(value, bool):
@@ -1646,8 +1646,8 @@ def _report_gate_rows(gates: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         (
             "drift_gate（flat 质心漂移）",
             _status_text(drift["pass"]),
-            f"{_fmt(drift['measured_max_px'])} px",
-            f"≤ {_fmt(drift['threshold_px'])} px",
+            f"{_fmt_cell(drift['measured_max_px'])} px",
+            f"≤ {_fmt_cell(drift['threshold_px'])} px",
         )
     )
     saturation = gates["saturation_gate"]
@@ -1665,7 +1665,7 @@ def _report_gate_rows(gates: dict[str, Any]) -> list[tuple[str, str, str, str]]:
             (
                 f"waveform_gate[{axis}]（grating vs blaze 主方向）",
                 item["status"],
-                f"{_fmt(item['measured_diff_deg'])}°",
+                f"{_fmt_cell(item['measured_diff_deg'])}°",
                 "≤2° 波形无关 / ≥5° 波形依赖",
             )
         )
@@ -1674,8 +1674,8 @@ def _report_gate_rows(gates: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         (
             "axis_gate.blaze（两轴方向差）",
             _status_text(blaze["pass"]),
-            f"{_fmt(blaze['measured_diff_deg'])}°",
-            f"{_fmt(blaze['expected_deg'], 3)}° ± {_fmt(blaze['tol_deg'])}°",
+            f"{_fmt_cell(blaze['measured_diff_deg'])}°",
+            f"{_fmt_cell(blaze['expected_deg'], 3)}° ± {_fmt_cell(blaze['tol_deg'])}°",
         )
     )
     tilt = gates["axis_gate"]["tilt"]
@@ -1683,8 +1683,8 @@ def _report_gate_rows(gates: dict[str, Any]) -> list[tuple[str, str, str, str]]:
         (
             "axis_gate.tilt（两轴方向差）",
             _status_text(tilt["pass"]),
-            f"{_fmt(tilt['measured_diff_deg'])}°",
-            f"> {_fmt(tilt['min_deg'])}°",
+            f"{_fmt_cell(tilt['measured_diff_deg'])}°",
+            f"> {_fmt_cell(tilt['min_deg'])}°",
         )
     )
     for axis in ("x", "y"):
@@ -1693,8 +1693,8 @@ def _report_gate_rows(gates: dict[str, Any]) -> list[tuple[str, str, str, str]]:
             (
                 f"scale_gate[{axis}]（p128/p256 位移比）",
                 _status_text(item["pass"]),
-                _fmt(item["measured_ratio"]),
-                f"{_fmt(item['expected'])} ± {_fmt(item['tol'])}",
+                _fmt_cell(item["measured_ratio"]),
+                f"{_fmt_cell(item['expected'])} ± {_fmt_cell(item['tol'])}",
             )
         )
     for pair in gates["sign_gate"]["pairs"]:
@@ -1702,8 +1702,8 @@ def _report_gate_rows(gates: dict[str, Any]) -> list[tuple[str, str, str, str]]:
             (
                 f"sign_gate[{pair['family']}_{pair['axis']}]（+ 与 − 夹角）",
                 _status_text(pair["pass"]),
-                f"{_fmt(pair['measured_angle_deg'])}°",
-                f"{_fmt(pair['expected_deg'])}° ± {_fmt(pair['tol_deg'])}°",
+                f"{_fmt_cell(pair['measured_angle_deg'])}°",
+                f"{_fmt_cell(pair['expected_deg'])}° ± {_fmt_cell(pair['tol_deg'])}°",
             )
         )
     for pair in gates["patch_gate"]["pairs"]:
@@ -1711,8 +1711,8 @@ def _report_gate_rows(gates: dict[str, Any]) -> list[tuple[str, str, str, str]]:
             (
                 f"patch_gate[{pair['axis']}]（patch vs blaze 主方向）",
                 _status_text(pair["pass"]),
-                f"{_fmt(pair['measured_diff_deg'])}°",
-                f"≤ {_fmt(pair['max_deg'])}°",
+                f"{_fmt_cell(pair['measured_diff_deg'])}°",
+                f"≤ {_fmt_cell(pair['max_deg'])}°",
             )
         )
     return rows
@@ -1752,13 +1752,13 @@ def _report_attribution_section(analysis: dict[str, Any]) -> list[str]:
     for axis in ("x", "y"):
         item = g1["axes"][axis]
         angles = ", ".join(
-            f"{family}={_fmt(item['angles_deg'][family])}°" for family in ATTRIBUTION_FAMILIES
+            f"{family}={_fmt_cell(item['angles_deg'][family])}°" for family in ATTRIBUTION_FAMILIES
         )
         lines.append(
             f"| G1 波形依赖[{axis}] | {item['status']} | "
-            f"极差 {_fmt(item['measured_spread_deg'])}°（{angles}） | "
-            f">{_fmt(g1['dependent_min_deg'])}° pass / "
-            f"≤{_fmt(g1['independent_max_deg'])}° fail |"
+            f"极差 {_fmt_cell(item['measured_spread_deg'])}°（{angles}） | "
+            f">{_fmt_cell(g1['dependent_min_deg'])}° pass / "
+            f"≤{_fmt_cell(g1['independent_max_deg'])}° fail |"
         )
     lines.append(
         f"| G1 波形依赖(总) | {_status_text(g1['pass'])} | 两轴合并 | 两轴均 pass 才 pass |"
@@ -1766,9 +1766,9 @@ def _report_attribution_section(analysis: dict[str, Any]) -> list[str]:
     g2 = gates["G2_single_family_anomaly"]
     for family in ATTRIBUTION_FAMILIES:
         item = g2["families"][family]
-        dev = ", ".join(f"{axis}={_fmt(item['deviation_deg'][axis])}°" for axis in ("x", "y"))
+        dev = ", ".join(f"{axis}={_fmt_cell(item['deviation_deg'][axis])}°" for axis in ("x", "y"))
         spread = ", ".join(
-            f"{axis}={_fmt(item['other_families_spread_deg'][axis])}°" for axis in ("x", "y")
+            f"{axis}={_fmt_cell(item['other_families_spread_deg'][axis])}°" for axis in ("x", "y")
         )
         lines.append(
             f"| G2 单族异常[{family}] | {_status_text(item['anomalous'])} | "
@@ -1784,15 +1784,15 @@ def _report_attribution_section(analysis: dict[str, Any]) -> list[str]:
         routing = "，轴路由失败" if item["axis_routing_failed"] is True else ""
         lines.append(
             f"| G3 轴分离[{family}] | {_status_text(item['pass'])}{routing} | "
-            f"abs(θx−θy)={_fmt(item['measured_separation_deg'])}° | "
-            f"{_fmt(g3['expected_deg'], 3)}° ± {_fmt(g3['tol_deg'])}° |"
+            f"abs(θx−θy)={_fmt_cell(item['measured_separation_deg'])}° | "
+            f"{_fmt_cell(g3['expected_deg'], 3)}° ± {_fmt_cell(g3['tol_deg'])}° |"
         )
     g4 = gates["G4_sign_consistency"]
     for pair in g4["pairs"]:
         lines.append(
             f"| G4 符号[{pair['family']}/{pair['axis']}] | {_status_text(pair['pass'])} | "
-            f"θ(+)−θ(−)={_fmt(pair['measured_angle_deg'])}° | "
-            f"{_fmt(g4['expected_deg'], 0)}° ± {_fmt(g4['tol_deg'], 0)}° |"
+            f"θ(+)−θ(−)={_fmt_cell(pair['measured_angle_deg'])}° | "
+            f"{_fmt_cell(g4['expected_deg'], 0)}° ± {_fmt_cell(g4['tol_deg'], 0)}° |"
         )
     lines.append("")
 
@@ -1806,7 +1806,7 @@ def _report_attribution_section(analysis: dict[str, Any]) -> list[str]:
         )
         lines.append(
             f"| `{item['id']}` | {item['family']} | {item['axis'] or '—'} | "
-            f"{_fmt(item['period_px'], 0)} | {item['predicted_axis_class'] or '—'} | "
+            f"{_fmt_cell(item['period_px'], 0)} | {item['predicted_axis_class'] or '—'} | "
             f"{item['measured_axis_class'] or '—'} | "
             f"{'正确' if item['axis_correct'] is True else ('错误' if item['axis_correct'] is False else '—')} | "
             f"{sign_text} | {item['status']} |"
@@ -1815,8 +1815,8 @@ def _report_attribution_section(analysis: dict[str, Any]) -> list[str]:
     lines.append(
         f"- prediction_rule：`{validation['prediction_rule']}`；"
         f"held_out_axis_accuracy = {validation['axis_correct_count']}/{validation['axis_total_count']}"
-        f" = {_fmt(validation['held_out_axis_accuracy'])}；"
-        f"held_out_sign_accuracy = {_fmt(validation['held_out_sign_accuracy'])}。"
+        f" = {_fmt_cell(validation['held_out_axis_accuracy'])}；"
+        f"held_out_sign_accuracy = {_fmt_cell(validation['held_out_sign_accuracy'])}。"
     )
     lines.append(
         "- 逐族正确数/总数："
@@ -1865,8 +1865,8 @@ def build_report(analysis: dict[str, Any], catalog: list[PatternSpec]) -> str:
     lines.append(f"- 采集目录：`{analysis.get('capture_dir') or '（未记录）'}`")
     flat = analysis["flat_reference"]
     lines.append(
-        f"- flat 参考漂移：最大 {_fmt(flat['max_drift_px'])} px"
-        f"（门限 {_fmt(analysis['thresholds']['drift_max_px'])} px）"
+        f"- flat 参考漂移：最大 {_fmt_cell(flat['max_drift_px'])} px"
+        f"（门限 {_fmt_cell(analysis['thresholds']['drift_max_px'])} px）"
         f" → {_status_text(analysis['gates']['drift_gate']['pass'])}"
     )
     saturation = analysis["gates"]["saturation_gate"]
@@ -1877,7 +1877,7 @@ def build_report(analysis: dict[str, Any], catalog: list[PatternSpec]) -> str:
     )
     full_scale = analysis["full_scale"]
     lines.append(
-        f"- 满量程：{_fmt(full_scale['value'], 0)} counts"
+        f"- 满量程：{_fmt_cell(full_scale['value'], 0)} counts"
         f"（来源 {full_scale['source']}"
         + ("，assumed_full_scale=true" if full_scale["assumed_full_scale"] else "")
         + "）"
@@ -1903,7 +1903,7 @@ def build_report(analysis: dict[str, Any], catalog: list[PatternSpec]) -> str:
         if record is None:
             lines.append(
                 f"| `{spec.pattern_id}` | {spec.family} | {spec.axis or '—'} | "
-                f"{_fmt(spec.period_px, 0)} | — | — | — | — | 0 | 缺帧 |"
+                f"{_fmt_cell(spec.period_px, 0)} | — | — | — | — | 0 | 缺帧 |"
             )
             continue
         principal = record.get("principal")
@@ -1912,11 +1912,11 @@ def build_report(analysis: dict[str, Any], catalog: list[PatternSpec]) -> str:
                 spec.pattern_id,
                 spec.family,
                 spec.axis or "—",
-                _fmt(spec.period_px, 0),
-                _fmt(principal["dr"] if principal else None),
-                _fmt(principal["dc"] if principal else None),
-                _fmt(principal["angle_deg"] if principal else None),
-                _fmt(principal["magnitude"] if principal else None),
+                _fmt_cell(spec.period_px, 0),
+                _fmt_cell(principal["dr"] if principal else None),
+                _fmt_cell(principal["dc"] if principal else None),
+                _fmt_cell(principal["angle_deg"] if principal else None),
+                _fmt_cell(principal["magnitude"] if principal else None),
                 record.get("peak_count", 0),
                 "是" if record["saturated"] else "否",
             )
@@ -1937,11 +1937,11 @@ def build_report(analysis: dict[str, Any], catalog: list[PatternSpec]) -> str:
                     "| `{}` | {} | {} | {} | {} | {} | {} |".format(
                         record["pattern_id"],
                         "A(主峰)" if index == 0 else "B(反向)",
-                        _fmt(lobe["dr"]),
-                        _fmt(lobe["dc"]),
-                        _fmt(lobe["angle_deg"]),
-                        _fmt(lobe["dist"]),
-                        _fmt(lobe["peak"], 1),
+                        _fmt_cell(lobe["dr"]),
+                        _fmt_cell(lobe["dc"]),
+                        _fmt_cell(lobe["angle_deg"]),
+                        _fmt_cell(lobe["dist"]),
+                        _fmt_cell(lobe["peak"], 1),
                     )
                 )
             if not record["lobes"]:

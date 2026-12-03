@@ -1337,7 +1337,7 @@ def analyze_dir(
 # ---------------------------------------------------------------------------
 # 产物
 # ---------------------------------------------------------------------------
-def _fmt(value: Any, digits: int = 4) -> str:
+def _fmt_report_value(value: Any, digits: int = 4) -> str:
     """报告表格里的数值格式。"""
     if value is None:
         return "—"
@@ -1367,18 +1367,18 @@ def render_report(result: dict[str, Any]) -> str:
     lines.append(f"- 判定：**{result['verdict']}**")
     lines.append(f"- 理由：`{result['reason']}`")
     lines.append(
-        f"- mean(d) = {_fmt(stats['mean_d'])}，"
-        f"CI95 = [{_fmt(stats['ci95_low'])}, {_fmt(stats['ci95_high'])}]"
+        f"- mean(d) = {_fmt_report_value(stats['mean_d'])}，"
+        f"CI95 = [{_fmt_report_value(stats['ci95_low'])}, {_fmt_report_value(stats['ci95_high'])}]"
     )
     lines.append(
-        f"- eta_s 组内 sd = {_fmt(stats['sd_eta_s'])}"
-        f"（{_fmt(stats.get('sd_eta_s_basis'))}），"
-        f"eta_d 组内 sd = {_fmt(stats['sd_eta_d'])}"
-        f"（{_fmt(stats.get('sd_eta_d_basis'))}）"
+        f"- eta_s 组内 sd = {_fmt_report_value(stats['sd_eta_s'])}"
+        f"（{_fmt_report_value(stats.get('sd_eta_s_basis'))}），"
+        f"eta_d 组内 sd = {_fmt_report_value(stats['sd_eta_d'])}"
+        f"（{_fmt_report_value(stats.get('sd_eta_d_basis'))}）"
     )
     lines.append(
-        f"- F0 = {_fmt(photo['f0_mean'], 1)} ± {_fmt(photo['f0_sd'], 1)}，"
-        f"S0 = {_fmt(photo['s0_mean'], 1)} ± {_fmt(photo['s0_sd'], 1)}"
+        f"- F0 = {_fmt_report_value(photo['f0_mean'], 1)} ± {_fmt_report_value(photo['f0_sd'], 1)}，"
+        f"S0 = {_fmt_report_value(photo['s0_mean'], 1)} ± {_fmt_report_value(photo['s0_sd'], 1)}"
     )
     lines.append("")
     lines.append("## 2. 口径")
@@ -1388,8 +1388,8 @@ def render_report(result: dict[str, Any]) -> str:
         "分母保留完整 F0。"
     )
     lines.append(
-        f"- F0：全平帧在 R0={_fmt(th['r0_px'])}px 圆盘内的暗减积分均值；"
-        f"S0：全平帧在同一冻结方窗（side={_fmt(th['side_px'])}px）内的暗减积分均值。"
+        f"- F0：全平帧在 R0={_fmt_report_value(th['r0_px'])}px 圆盘内的暗减积分均值；"
+        f"S0：全平帧在同一冻结方窗（side={_fmt_report_value(th['side_px'])}px）内的暗减积分均值。"
     )
     lines.append(
         "- G1：环带内最强峰附近 R1 圆盘内的暗减积分；G-1 只作 blaze 泄漏诊断"
@@ -1408,36 +1408,36 @@ def render_report(result: dict[str, Any]) -> str:
     lines.append("|---|---|---|---|")
     lines.append(
         "| `box_over_f0` | 整形帧目标方窗能量占比 `S/F0` | "
-        f"side={_fmt(th['side_px'])}px 冻结方窗 | F0（R0={_fmt(th['r0_px'])}px 圆盘均值） |"
+        f"side={_fmt_report_value(th['side_px'])}px 冻结方窗 | F0（R0={_fmt_report_value(th['r0_px'])}px 圆盘均值） |"
     )
     lines.append(
         "| `flat_box_over_f0` | 平场在同一方窗上的基线占比 `S0/F0`；"
         "**不是独立分离的 0 级能量** | "
-        f"side={_fmt(th['side_px'])}px 冻结方窗 | 同上 F0 |"
+        f"side={_fmt_report_value(th['side_px'])}px 冻结方窗 | 同上 F0 |"
     )
     lines.append(
         "| `zero_order_g0_over_f0` | blaze 帧中心 0 级能量占比 `G0/F0`（诊断） | "
-        f"中心 R0={_fmt(th['r0_px'])}px 圆盘 | 同上 F0 |"
+        f"中心 R0={_fmt_report_value(th['r0_px'])}px 圆盘 | 同上 F0 |"
     )
     lines.append(
         "| `plus1_over_f0` | blaze 帧 +1 级能量占比 `G1/F0`；与 `eta_d` 同值，"
         "**不是 0 级占比** | "
-        f"+1 级峰 R1={_fmt(th['r1_px'])}px 圆盘 | 同上 F0 |"
+        f"+1 级峰 R1={_fmt_report_value(th['r1_px'])}px 圆盘 | 同上 F0 |"
     )
     lines.append(
         "| `f0_over_f0_mean` | flat 行 F0 漂移比；**不是 S/F0** | "
-        f"R0={_fmt(th['r0_px'])}px 圆盘 | 稳定 flat 的 F0 均值 |"
+        f"R0={_fmt_report_value(th['r0_px'])}px 圆盘 | 稳定 flat 的 F0 均值 |"
     )
     ratios = result.get("ratios") or {}
     ratio_summary = ratios.get("summary") or {}
     if ratios:
         lines.append("")
         lines.append(
-            f"- 汇总：平场方窗占比 `S0/F0` = {_fmt(ratio_summary.get('flat_box_over_f0'))}，"
+            f"- 汇总：平场方窗占比 `S0/F0` = {_fmt_report_value(ratio_summary.get('flat_box_over_f0'))}，"
             f"blaze 中心 0 级占比 `G0/F0` = "
-            f"{_fmt(ratio_summary.get('zero_order_g0_over_f0'))}，"
+            f"{_fmt_report_value(ratio_summary.get('zero_order_g0_over_f0'))}，"
             f"+1 级均值占比 `G1/F0` = "
-            f"{_fmt(ratio_summary.get('plus1_over_f0_mean'))}。"
+            f"{_fmt_report_value(ratio_summary.get('plus1_over_f0_mean'))}。"
         )
         lines.append(
             "- 恒等式：`eta_s == box_over_f0 - flat_box_over_f0`；"
@@ -1452,7 +1452,7 @@ def render_report(result: dict[str, Any]) -> str:
         value_text = (
             json.dumps(value, ensure_ascii=False)
             if isinstance(value, dict)
-            else _fmt(value)
+            else _fmt_report_value(value)
         )
         lines.append(f"| `{key}` | {value_text} |")
     lines.append("")
@@ -1469,15 +1469,15 @@ def render_report(result: dict[str, Any]) -> str:
     for row in result["frames"]:
         lines.append(
             f"| {row['pass']} | `{row['id']}` | {row['role']} | "
-            f"{_fmt(row.get('exposure_ms'), 3)} | "
+            f"{_fmt_report_value(row.get('exposure_ms'), 3)} | "
             f"{'是' if row.get('saturated') else '否'} | "
-            f"{_fmt(row.get('f0', row.get('s')), 1)} | "
-            f"{_fmt(row.get('g0'), 1)} | {_fmt(row.get('g1'), 1)} | "
-            f"{_fmt(row.get('gm1'), 1)} | {_fmt(row.get('eta_s'))} | "
-            f"{_fmt(row.get('eta_d'))} | {_fmt(row.get('box_over_f0'))} | "
-            f"{_fmt(row.get('flat_box_over_f0'))} | "
-            f"{_fmt(row.get('zero_order_g0_over_f0'))} | "
-            f"{_fmt(row.get('f0_over_f0_mean'))} |"
+            f"{_fmt_report_value(row.get('f0', row.get('s')), 1)} | "
+            f"{_fmt_report_value(row.get('g0'), 1)} | {_fmt_report_value(row.get('g1'), 1)} | "
+            f"{_fmt_report_value(row.get('gm1'), 1)} | {_fmt_report_value(row.get('eta_s'))} | "
+            f"{_fmt_report_value(row.get('eta_d'))} | {_fmt_report_value(row.get('box_over_f0'))} | "
+            f"{_fmt_report_value(row.get('flat_box_over_f0'))} | "
+            f"{_fmt_report_value(row.get('zero_order_g0_over_f0'))} | "
+            f"{_fmt_report_value(row.get('f0_over_f0_mean'))} |"
         )
     lines.append("")
     lines.append("## 4. 逐 pass 重复表")
@@ -1487,11 +1487,11 @@ def render_report(result: dict[str, Any]) -> str:
     for row in result["passes"]:
         lines.append(
             f"| {row['pass']} | "
-            + ", ".join(_fmt(v) for v in row["eta_s"])
+            + ", ".join(_fmt_report_value(v) for v in row["eta_s"])
             + " | "
-            + ", ".join(_fmt(v) for v in row["eta_d"])
+            + ", ".join(_fmt_report_value(v) for v in row["eta_d"])
             + " | "
-            + ", ".join(_fmt(v) for v in row["d"])
+            + ", ".join(_fmt_report_value(v) for v in row["d"])
             + " |"
         )
     lines.append("")
@@ -1508,21 +1508,21 @@ def render_report(result: dict[str, Any]) -> str:
     ci_high = stats["ci95_high"]
     lines.append(
         f"| abs(mean(d)) | <= {th['match_abs_d']} | "
-        f"{_fmt(None if mean_d is None else abs(mean_d))} | "
+        f"{_fmt_report_value(None if mean_d is None else abs(mean_d))} | "
         f"{'通过' if mean_d is not None and abs(mean_d) <= th['match_abs_d'] else '未通过'} |"
     )
     lines.append(
-        f"| CI95 上限 | <= {th['match_ci95_high']} | {_fmt(ci_high)} | "
+        f"| CI95 上限 | <= {th['match_ci95_high']} | {_fmt_report_value(ci_high)} | "
         f"{'通过' if ci_high is not None and ci_high <= th['match_ci95_high'] else '未通过'} |"
     )
     sd_s = stats["sd_eta_s"]
     sd_d = stats["sd_eta_d"]
     lines.append(
-        f"| eta_s 组内 sd | <= {th['match_group_sd']} | {_fmt(sd_s)} | "
+        f"| eta_s 组内 sd | <= {th['match_group_sd']} | {_fmt_report_value(sd_s)} | "
         f"{'通过' if sd_s is None or sd_s <= th['match_group_sd'] else '未通过'} |"
     )
     lines.append(
-        f"| eta_d 组内 sd | <= {th['match_group_sd']} | {_fmt(sd_d)} | "
+        f"| eta_d 组内 sd | <= {th['match_group_sd']} | {_fmt_report_value(sd_d)} | "
         f"{'通过' if sd_d is None or sd_d <= th['match_group_sd'] else '未通过'} |"
     )
     blaze_diag = [
@@ -1530,7 +1530,7 @@ def render_report(result: dict[str, Any]) -> str:
         for row in result["frames"]
         if row.get("blaze_leakage_diagnostic")
     ]
-    leak_max = _fmt(max((d["gm1_over_g1"] for d in blaze_diag), default=None))
+    leak_max = _fmt_report_value(max((d["gm1_over_g1"] for d in blaze_diag), default=None))
     lines.append(
         f"| blaze 泄漏诊断（只报告，不门控） | gm1/g1 <= {th['blaze_leakage_expected']} | "
         f"{leak_max} | 诊断 |"
@@ -1835,9 +1835,9 @@ def _self_test_main() -> int:
             f"[{'PASS' if verdict_ok and reason_ok else 'FAIL'}] "
             f"{scenario:12s} verdict={result['verdict']:14s} "
             f"reason={result['reason']} "
-            f"mean_d={_fmt(stats['mean_d'])} "
-            f"eta_s={_fmt(rounds[0].get('eta_s'))} "
-            f"eta_d={_fmt(rounds[0].get('eta_d'))}"
+            f"mean_d={_fmt_report_value(stats['mean_d'])} "
+            f"eta_s={_fmt_report_value(rounds[0].get('eta_s'))} "
+            f"eta_d={_fmt_report_value(rounds[0].get('eta_d'))}"
         )
     known = 2.0 * math.pi / 3.0 - math.sqrt(3.0) / 2.0
     geo_ok = (
@@ -1906,8 +1906,8 @@ def main(argv: list[str] | None = None) -> int:
     stats = result["stats"]
     print(f"verdict={result['verdict']} reason={result['reason']}")
     print(
-        f"eta_s/eta_d 差均值={_fmt(stats['mean_d'])} "
-        f"CI95=[{_fmt(stats['ci95_low'])}, {_fmt(stats['ci95_high'])}]"
+        f"eta_s/eta_d 差均值={_fmt_report_value(stats['mean_d'])} "
+        f"CI95=[{_fmt_report_value(stats['ci95_low'])}, {_fmt_report_value(stats['ci95_high'])}]"
     )
     print(f"已写 {analysis_path.name} 与 {report_path.name}")
     return 0

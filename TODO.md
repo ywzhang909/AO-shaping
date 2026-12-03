@@ -6221,7 +6221,7 @@ JSON/文件读写）且异常谱系可由代码本身确定时，才收窄为具
 按该判据应先从 `src/ao_shaping/utils/io/`（`file`、`cli_helpers`）与 `config` 起步，
 这三处与设备无关且已有测试覆盖，改动能被单测直接钉住。
 
-### 9.4 `[_fmt]` 去重的实测可行性（2026-12-03，离线；本轮**未改代码**）
+### 9.4 `[_fmt]` 去重的实测可行性（2026-12-03 首记）与本轮执行记录（同日）
 
 §9.1 把这条记作"局部 `def _fmt` 在 7 个生成器复活"，读起来像一次机械去重。实测后
 **这个前提是错的**：7 份副本不是同一个函数的拷贝，`fmt_general` 的抽取本身也不覆盖它们全部。
@@ -6262,3 +6262,29 @@ JSON/文件读写）且异常谱系可由代码本身确定时，才收窄为具
    验收除守卫转红外，必须先用 `--run`／`--out-dir` 指向临时目录跑一次自包含 self-test
    （这些脚本自带 self-test 路径），再对同一输入比对 `render_markdown` 的输出字节。
 3. 只有在能重跑生成器、拿到改动前后 .md 做逐字节比对后，才处理那 46 处带 `digits` 的调用点。
+
+**本轮执行记录（同日，已提交）**：
+
+- **改名 5 份**（函数体一字未动，行为可静态证明不变）：两个 `issue247_*` → `_fmt_cell`（它们渲染
+  的是 `pass` / `fail` 判读结论，本就不是数值格式化器）；`efficiency_match_analyze_20261123` 与
+  `efficiency_match_offaxis_analyze_20261127` → `_fmt_report_value`；`flip_gray_sweep_20261202` →
+  `_fmt_fixed_or_empty`（**合并新到的一份，首记未覆盖**：`None` 写空串、`digits` 必填、非数字输入
+  抛 `ValueError`，与 canonical「原样透传以免生成器被怪值打死」的设计相反，故不等价）。
+  验收：逐文件改名前后引用计数相等（21 / 46 / 49 / 35 / 16）、残留 `_fmt` 归零、`py_compile`
+  通过、ruff 双版本 rc=0、`issue247` 两个测试文件 33 passed（与改名前一致，无回归）。
+- **换 canonical 1 份**：`direction_abba_analysis_20261201`（16 处调用、0 处带 `digits`，网格已证
+  等价）删除 `def _fmt`，在原 def 的**同一行位置**放等价别名
+  `functools.partial(fmt_general, spec=".4g", missing_none="-", missing_nonfinite="-")` 以保持名字
+  解析顺序不变。验收：19 点网格**新旧实现 0 差异**、编译干净、ruff 双版本 rc=0、
+  `PYTHONPATH=src python scripts/slm/direction_abba_analysis_20261201.py --help` 按登记复现形态
+  执行通过、`test_script_file_form_imports` 通过（该文件本就带 ROOT bootstrap，故新增
+  `scripts._common` 导入不触规则 A）。
+- **订正首记的一处错**：我曾写这份的 `_fmt` 是"函数内嵌套定义"——实际是**顶层**（当时只对
+  其余 4 个文件 grep 过行首 `^def _fmt`，把结论外推了）。
+- **仍红 2 个**：`audit_p3_finite_difference_20261123`、`direction_amplitude_abba_analysis_20261201`
+  （各 19 与 4 处带 `digits` 的调用）。**推荐做法**：不改任何调用点，改用一行**委托别名**
+  （`_fmt = lambda value, digits=N: fmt_general(value, spec=f".{digits}f", ...)`）——守卫只扫
+  `ast.FunctionDef`，别名不构成重复实现，实现体来自 canonical、显示策略留在本地。执行前必须把
+  对拍扩成 `digits` 取 0/1/2/3/4/6 与 17 点输入的**笛卡尔积**逐点等价，才算可证。
+  本轮没顺手做掉这 2 个，是因为剩余上下文已不足以在改完后跑完笛卡尔积对拍与全量守卫复跑；
+  留一个带验收口径的红，优于留一个没验证过的绿。

@@ -287,19 +287,19 @@ class FlipRecord:
             "delta_gray": str(self.delta_gray),
             "direction": self.direction,
             "status": self.status,
-            "t_response_ms": _fmt(self.t_response_ms, 3),
-            "t_settle_ms": _fmt(self.t_settle_ms, 3),
-            "t_settle_dwell_ms": _fmt(self.t_settle_dwell_ms, 3),
-            "t_settle_slope_ms": _fmt(self.t_settle_slope_ms, 3),
-            "t_settle_upper_bound_ms": _fmt(self.t_settle_upper_bound_ms, 3),
+            "t_response_ms": _fmt_fixed_or_empty(self.t_response_ms, 3),
+            "t_settle_ms": _fmt_fixed_or_empty(self.t_settle_ms, 3),
+            "t_settle_dwell_ms": _fmt_fixed_or_empty(self.t_settle_dwell_ms, 3),
+            "t_settle_slope_ms": _fmt_fixed_or_empty(self.t_settle_slope_ms, 3),
+            "t_settle_upper_bound_ms": _fmt_fixed_or_empty(self.t_settle_upper_bound_ms, 3),
             "frames_to_settle": ""
             if self.frames_to_settle is None
             else str(self.frames_to_settle),
-            "fps_measured": _fmt(self.fps_measured, 2),
-            "fps_requested": _fmt(self.fps_requested, 2),
-            "median_frame_interval_ms": _fmt(self.median_frame_interval_ms, 3),
+            "fps_measured": _fmt_fixed_or_empty(self.fps_measured, 2),
+            "fps_requested": _fmt_fixed_or_empty(self.fps_requested, 2),
+            "median_frame_interval_ms": _fmt_fixed_or_empty(self.median_frame_interval_ms, 3),
             "n_frames": str(self.n_frames),
-            "exposure_ms": _fmt(self.exposure_ms, 3),
+            "exposure_ms": _fmt_fixed_or_empty(self.exposure_ms, 3),
             "bit_depth": str(self.bit_depth) if self.bit_depth is not None else "",
             "pattern": self.pattern,
             "saturated_frame_count": str(self.saturated_frame_count),
@@ -311,7 +311,7 @@ class FlipRecord:
         return asdict(self)
 
 
-def _fmt(value: float | None, digits: int) -> str:
+def _fmt_fixed_or_empty(value: float | None, digits: int) -> str:
     return "" if value is None else f"{float(value):.{digits}f}"
 
 
@@ -357,7 +357,7 @@ def build_record(
         t_settle_upper_bound = result.t_settle_ms
         caveats.append(
             "t_settle 小于单帧间隔 "
-            f"({_fmt(interval_ms, 3)} ms): 只报上界 (upper_bound_only), "
+            f"({_fmt_fixed_or_empty(interval_ms, 3)} ms): 只报上界 (upper_bound_only), "
             "不是精确稳定时间; 需要更高帧率才能分辨."
         )
     else:
@@ -942,9 +942,9 @@ def _print_records(records: Sequence[FlipRecord]) -> None:
     print(header)
     for record in records:
         t_settle = (
-            f"<={_fmt(record.t_settle_upper_bound_ms, 3)}"
+            f"<={_fmt_fixed_or_empty(record.t_settle_upper_bound_ms, 3)}"
             if record.status == STATUS_UPPER_BOUND
-            else _fmt(record.t_settle_ms, 3)
+            else _fmt_fixed_or_empty(record.t_settle_ms, 3)
         )
         frames = "" if record.frames_to_settle is None else record.frames_to_settle
         print(
@@ -953,10 +953,10 @@ def _print_records(records: Sequence[FlipRecord]) -> None:
             f"{record.delta_gray:>5} "
             f"{record.direction:<5} "
             f"{record.status:<17} "
-            f"{_fmt(record.t_response_ms, 3):>8} "
+            f"{_fmt_fixed_or_empty(record.t_response_ms, 3):>8} "
             f"{t_settle:>8} "
-            f"{_fmt(record.fps_measured, 2):>8} "
-            f"{_fmt(record.median_frame_interval_ms, 3):>8} "
+            f"{_fmt_fixed_or_empty(record.fps_measured, 2):>8} "
+            f"{_fmt_fixed_or_empty(record.median_frame_interval_ms, 3):>8} "
             f"{str(frames):>6}"
         )
 
