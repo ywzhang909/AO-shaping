@@ -159,6 +159,31 @@ class SpeedConfig:
         int,
         option("--window-radius", help="window_sum 窗口半径 px (默认 16)"),
     ] = 16
+    reference_mode: Annotated[
+        str,
+        option(
+            "--reference-mode",
+            type=click.Choice(["none", "annulus"]),
+            help=(
+                "参考通道: none=只测 0 级信号 (默认, 旧行为); annulus=同时测 0 级窗口外"
+                "环形区均值, 用 signal/reference 消掉面板刷新造成的乘性共模闪烁"
+            ),
+        ),
+    ] = "none"
+    reference_inner_px: Annotated[
+        int,
+        option(
+            "--reference-inner-px",
+            help="参考环形区内半径 px; <=0 取 window_radius+8 (默认 0)",
+        ),
+    ] = 0
+    reference_outer_px: Annotated[
+        int,
+        option(
+            "--reference-outer-px",
+            help="参考环形区外半径 px; <=0 取帧边界 (默认 0)",
+        ),
+    ] = 0
     zero_center: Annotated[
         tuple[int, int] | None,
         option(

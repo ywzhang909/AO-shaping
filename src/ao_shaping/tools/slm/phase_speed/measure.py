@@ -21,6 +21,10 @@
    把 "基线帧 + 阶跃后帧" 拼成一条 trace 交给 :func:`analyze_step`;
    报告的响应时间/稳定时间**减去基线帧前缀**, 使 ``t=0`` 恰好是阶跃帧.
 
+   ``--reference-mode annulus`` 时, 分析的 trace 是 ``signal/reference``
+   (0 级窗口和 / 0 级窗**外**环形区均值), 用比值消掉面板刷新造成的乘性共模
+   闪烁; 参考通道无效 (``reference<=0`` 或非有限) 时自动回落信号通道.
+
 ⚠️ ``Santec.display_data(wait_time_s=...)`` **内部已经 sleep**; 本模块不再额外
 ``time.sleep`` (避免双重等待). 槽位轮换只用 ``SlotRotator.next_slot()``.
 
@@ -62,7 +66,13 @@ from ao_shaping.drivers.slm.factory import require_drive_board_entry
 from ao_shaping.drivers.slm.santec import SlotRotator
 from ao_shaping.utils.slm.panel_geometry import flat_gray
 
-from .core import PhaseStepResult, analyze_step, far_field_metric
+from .core import (
+    PhaseStepResult,
+    analyze_step,
+    combine_ratio_trace,
+    dual_far_field_metric,
+    far_field_metric,
+)
 
 if TYPE_CHECKING:
     from ao_shaping.drivers.ccd.base import BaseCamera
@@ -151,6 +161,9 @@ def build_plan_payload(
             "baseline_window": config.baseline_window,
             "settle_s": config.settle_s,
             "save_frames": bool(getattr(config, "save_frames", False)),
+            "reference_mode": str(getattr(config, "reference_mode", "none") or "none"),
+            "reference_inner_px": int(getattr(config, "reference_inner_px", 0)),
+            "reference_outer_px": int(getattr(config, "reference_outer_px", 0)),
             "tag": str(getattr(config, "tag", "phase_speed") or "phase_speed"),
         },
         "trigger": {
@@ -432,6 +445,11 @@ def _run_session(
     """
     plan = plan or build_plan_payload(config)
     runtime = runtime or {}
+    reference_mode = str(getattr(config, "reference_mode", "none") or "none")
+    if reference_mode not in ("none", "annulus"):
+        raise ValueError(
+            f"reference_mode must be 'none' or 'annulus', got {reference_mode!r}"
+        )
     # 采集准入: 驱动板必须应答 (测试替身/仿真面板无该方法 ⇒ no-op).
     drive_board = require_drive_board_entry(slm)
 
@@ -447,6 +465,8 @@ def _run_session(
     # 1) 写 A + 稳定 + 采基线.
     slot_a = write_pattern(slm, rotator, pattern_a, config.settle_s)
     baseline_metrics: list[float] = []
+    baseline_dual_signals: list[float] = []
+    baseline_references: list[float] = []
     baseline_frames: list[np.ndarray] = []
     for _ in range(n_baseline):
         _trigger_before_frame(cam, config.camera_trigger)
@@ -460,12 +480,24 @@ def _run_session(
                 zero_center=config.zero_center,
             )
         )
+        if reference_mode == "annulus":
+            dual_signal, dual_reference = dual_far_field_metric(
+                frame,
+                zero_center=config.zero_center,
+                window_radius=config.window_radius,
+                reference_inner_px=int(getattr(config, "reference_inner_px", 0)),
+                reference_outer_px=int(getattr(config, "reference_outer_px", 0)),
+            )
+            baseline_dual_signals.append(dual_signal)
+            baseline_references.append(dual_reference)
 
     # 2) 写 B (不等额外稳定) + 立即逐帧采集并记录时间戳.
     # capture_window_s 给定时按墙钟时长采集: n_frames 仅作帧数硬上限, 实际
     # 帧数由真实帧率决定 (ROI 提帧率后窗口内帧数膨胀, 稳定过程不被窗口截断).
     slot_b = write_pattern(slm, rotator, pattern_b, 0.0)
     step_metrics: list[float] = []
+    step_dual_signals: list[float] = []
+    step_references: list[float] = []
     step_frames: list[np.ndarray] = []
     timestamps: list[float] = []
     window_s = (
@@ -494,6 +526,16 @@ def _run_session(
                 zero_center=config.zero_center,
             )
         )
+        if reference_mode == "annulus":
+            dual_signal, dual_reference = dual_far_field_metric(
+                frame,
+                zero_center=config.zero_center,
+                window_radius=config.window_radius,
+                reference_inner_px=int(getattr(config, "reference_inner_px", 0)),
+                reference_outer_px=int(getattr(config, "reference_outer_px", 0)),
+            )
+            step_dual_signals.append(dual_signal)
+            step_references.append(dual_reference)
         timestamps.append((t0 + t1) / 2.0)
 
     # 3) 帧率: 实测取阶跃段相邻帧间隔中位数; 请求值按曝光给乐观上界.
@@ -518,9 +560,28 @@ def _run_session(
     fps_for_analysis = fps_measured if fps_measured > 0.0 else fps_requested
     if fps_for_analysis <= 0.0:
         fps_for_analysis = 1.0
-    trace = baseline_metrics + step_metrics
+    signal_trace = baseline_metrics + step_metrics
+    reference_trace: list[float] | None = None
+    ratio_trace: list[float] | None = None
+    dual_signal_trace: list[float] | None = None
+    result_note_fallback: str | None = None
+    analyze_channel = "signal"
+    analyze_trace = signal_trace
+    if reference_mode == "annulus":
+        reference_trace = baseline_references + step_references
+        dual_signal_trace = baseline_dual_signals + step_dual_signals
+        candidate = combine_ratio_trace(dual_signal_trace, reference_trace)
+        if all(np.isfinite(v) for v in candidate):
+            ratio_trace = candidate
+            analyze_trace = candidate
+            analyze_channel = "ratio"
+        else:
+            result_note_fallback = (
+                "参考通道存在无效样本 (reference<=0 或非有限), 已回落信号通道; "
+                "ratio_trace 记为 null."
+            )
     result = analyze_step(
-        trace,
+        analyze_trace,
         fps=fps_for_analysis,
         settle_fraction=config.settle_fraction,
         baseline_window=n_baseline,
@@ -531,6 +592,8 @@ def _run_session(
         slope_stable_windows=max(1, int(config.slope_stable_windows)),
         slope_threshold_frac=float(config.slope_threshold_frac),
     )
+    if result_note_fallback:
+        result.notes.append(result_note_fallback)
 
     # 5) 把 t=0 对齐到阶跃帧 (减去基线前缀时长).
     if fps_measured > 0.0:
@@ -600,6 +663,9 @@ def _run_session(
             "roi_size": config.roi_size,
             "metric": config.metric,
             "window_radius": int(config.window_radius),
+            "reference_mode": reference_mode,
+            "reference_inner_px": int(getattr(config, "reference_inner_px", 0)),
+            "reference_outer_px": int(getattr(config, "reference_outer_px", 0)),
             "zero_center": config.zero_center,
             "dwell_frames": max(1, int(config.dwell_frames)),
         },
@@ -622,6 +688,11 @@ def _run_session(
         "fps_measured": fps_measured,
         "frame_intervals_ms": [float(v) for v in intervals_ms],
         "timestamps_unix_s": [float(v) for v in timestamps],
+        "analyze_channel": analyze_channel,
+        "signal_trace": signal_trace,
+        "dual_signal_trace": dual_signal_trace if reference_mode == "annulus" else None,
+        "reference_trace": reference_trace,
+        "ratio_trace": ratio_trace,
         "trace": result.trace,
         "step_metric_before": result.step_metric_before,
         "step_metric_after": result.step_metric_after,
@@ -653,7 +724,7 @@ def _run_session(
             step=np.stack(step_frames) if step_frames else np.empty((0, h, w)),
         )
 
-    _print_summary(result, fps_requested, fps_measured, out_dir)
+    _print_summary(result, fps_requested, fps_measured, out_dir, analyze_channel)
     return SpeedMeasurementResult(result, payload, out_dir)
 
 
@@ -710,10 +781,12 @@ def _print_summary(
     fps_requested: float,
     fps_measured: float,
     out_dir: Path,
+    analyze_channel: str = "signal",
 ) -> None:
     import click
 
     click.echo("=== SLM 相位变化速度测量 ===")
+    click.echo(f"分析通道: {analyze_channel} (ratio=信号/参考 消共模闪烁)")
     click.echo(f"请求帧率(按曝光估算上界): {fps_requested:.2f} fps")
     frame_ms = 1000.0 / fps_measured if fps_measured > 0 else float("nan")
     click.echo(f"实测帧率: {fps_measured:.2f} fps (单帧 {frame_ms:.2f} ms)")

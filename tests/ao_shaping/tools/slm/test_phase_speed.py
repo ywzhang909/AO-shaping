@@ -20,8 +20,11 @@ from ao_shaping.tools.slm.phase_speed import (
     far_field_metric,
 )
 from ao_shaping.tools.slm.phase_speed.core import (
+    combine_ratio_trace,
+    dual_far_field_metric,
     first_dwell_index,
     first_slope_stable_index,
+    reference_energy,
 )
 from ao_shaping.tools.slm.phase_speed.__main__ import main
 from ao_shaping.tools.slm.phase_speed.measure import run_speed_measurement
@@ -477,6 +480,180 @@ def test_far_field_metric_window_sum_rejects_bad_radius_and_metric() -> None:
         far_field_metric(frame, metric="window_sum", window_radius=0)
     with pytest.raises(ValueError, match="metric"):
         far_field_metric(frame, metric="nope")  # type: ignore[arg-type]
+
+
+def test_reference_energy_is_annulus_mean_and_excludes_signal_window() -> None:
+    """参考通道 = 窗口外环形区净亮度均值; 信号窗口内的亮斑不得计入."""
+    frame = np.full((41, 41), 5.0, dtype=np.float64)
+    frame[19:22, 19:22] = 100.0  # 3x3 亮斑, 完全落在信号窗口 (r=2) 内
+    frame[20, 30] = 50.0  # 距中心 10 px, 恰好落在环形区内边界
+    cy, cx, radius = 20, 20, 2
+    inner, outer = 10, 20
+    background = float(np.median(frame))
+    expected_vals: list[float] = []
+    for y in range(frame.shape[0]):
+        for x in range(frame.shape[1]):
+            dist2 = (y - cy) ** 2 + (x - cx) ** 2
+            if not (inner**2 <= dist2 <= outer**2):
+                continue
+            if cy - radius <= y <= cy + radius and cx - radius <= x <= cx + radius:
+                continue
+            expected_vals.append(float(frame[y, x] - background))
+    expected = float(np.mean(expected_vals))
+    kwargs = dict(
+        zero_center=(cy, cx),
+        window_radius=radius,
+        reference_inner_px=inner,
+        reference_outer_px=outer,
+    )
+    actual = reference_energy(frame, **kwargs)
+    assert actual == pytest.approx(expected)
+
+    # 抹掉窗口内中心像素, 参考通道必须逐点不变.
+    without_center = frame.copy()
+    without_center[cy, cx] = 5.0
+    assert reference_energy(without_center, **kwargs) == pytest.approx(actual)
+
+
+def test_dual_far_field_metric_signal_matches_window_sum() -> None:
+    """双通道的信号分量与旧 window_sum 口径逐像素一致."""
+    rng = np.random.default_rng(2)
+    frame = rng.random((30, 30)) * 100.0
+    expected = far_field_metric(
+        frame, zero_center=(12, 17), metric="window_sum", window_radius=3
+    )
+    signal, _ref = dual_far_field_metric(frame, zero_center=(12, 17), window_radius=3)
+    assert signal == pytest.approx(expected)
+
+
+def test_combine_ratio_trace_marks_invalid_reference_nan() -> None:
+    """参考 <=0 或非有限记 nan; 长度不一致报错."""
+    out = combine_ratio_trace([10.0, 4.0, 8.0], [2.0, 0.0, 0.0])
+    assert out[0] == pytest.approx(5.0)
+    assert bool(np.isnan(out[1])) and bool(np.isnan(out[2]))
+    with pytest.raises(ValueError, match="length mismatch"):
+        combine_ratio_trace([1.0, 2.0], [1.0])
+
+
+def test_dual_ratio_cancels_multiplicative_flicker() -> None:
+    """乘性共模闪烁同时缩放信号与参考, 比值保留 blaze 相位阶跃."""
+    h = w = 61
+    cy = cx = 30
+    base = np.full((h, w), 8.0, dtype=np.float64)
+    ys, xs = np.ogrid[:h, :w]
+    dist2 = (ys - cy) ** 2 + (xs - cx) ** 2
+    # 参考环内一条细亮环 (面积远小于半帧), 保证扣中位数后参考均值 > 0.
+    base[(dist2 >= 12**2) & (dist2 <= 14**2)] = 28.0
+    flicker = np.array(
+        [
+            0.70, 0.85, 1.00, 1.15, 1.30, 0.75, 0.95, 1.20,
+            0.78, 1.05, 0.88, 1.25, 0.72, 1.12, 0.92, 1.28,
+        ]
+    )
+    pre_amp, post_amp = 10.0, 80.0
+    n_baseline = 6
+    frames: list[np.ndarray] = []
+    for i, f in enumerate(flicker):
+        amp = pre_amp if i < n_baseline else post_amp
+        frame = base.copy()
+        frame[cy - 1 : cy + 2, cx - 1 : cx + 2] += amp  # 0 级能量只随阶跃变
+        frames.append(frame * f)  # 乘性共模闪烁
+    signals: list[float] = []
+    refs: list[float] = []
+    for frame in frames:
+        s, r = dual_far_field_metric(
+            frame,
+            zero_center=(cy, cx),
+            window_radius=2,
+            reference_inner_px=8,
+            reference_outer_px=28,
+        )
+        signals.append(s)
+        refs.append(r)
+    ratio = combine_ratio_trace(signals, refs)
+    assert all(np.isfinite(v) for v in ratio)
+    sig_step = float(np.mean(signals[n_baseline:])) / float(np.mean(signals[:n_baseline]))
+    rat_step = float(np.mean(ratio[n_baseline:])) / float(np.mean(ratio[:n_baseline]))
+    # 信号通道台阶比随闪烁漂移, 比值通道稳定:
+    assert abs(sig_step - post_amp / pre_amp) > 0.15
+    assert abs(rat_step - post_amp / pre_amp) < 0.05
+    # 基线段的闪烁放大在比值里被压掉 (至少 10x):
+    sig_rel = (max(signals[:n_baseline]) - min(signals[:n_baseline])) / float(
+        np.mean(signals[:n_baseline])
+    )
+    rat_rel = (max(ratio[:n_baseline]) - min(ratio[:n_baseline])) / float(
+        np.mean(ratio[:n_baseline])
+    )
+    assert sig_rel > 0.5
+    assert rat_rel < 0.05
+    assert sig_rel / max(rat_rel, 1e-12) > 10.0
+
+
+def _make_flicker_frames(n_baseline: int, n_steps: int) -> list[np.ndarray]:
+    """12x16 帧: 背景 6, 0 级亮像素 (5,9), 参考区小亮斑, 乘性闪烁循环."""
+    flicker = (0.7, 1.3, 0.8, 1.2, 0.9, 1.1)
+    frames: list[np.ndarray] = []
+    for i in range(n_baseline + n_steps):
+        amp = 16.0 if i < n_baseline else 116.0
+        frame = np.full((12, 16), 6.0)
+        frame[5, 9] = amp
+        # 参考环内 (内半径 4, 窗口 r=2 之外) 的小亮斑, 确保参考净亮度 > 0.
+        frame[1, 1] = frame[1, 2] = frame[10, 14] = 26.0
+        frames.append(frame * flicker[i % len(flicker)])
+    return frames
+
+
+def test_run_speed_measurement_reference_mode_analyzes_ratio(tmp_path: Path) -> None:
+    """annulus 模式把 signal/reference 交给 analyze_step, 并落盘整条通道."""
+    frames = _make_flicker_frames(n_baseline=6, n_steps=12)
+    outcome = _run_with_fakes(
+        tmp_path,
+        FakeSLM(),
+        FakeCamera(frames),
+        reference_mode="annulus",
+        reference_inner_px=4,
+        window_radius=2,
+        zero_center=(5, 9),
+        n_frames=len(frames) - 3,
+    )
+    cfg = outcome.payload["config"]
+    assert cfg["reference_mode"] == "annulus"
+    assert cfg["reference_inner_px"] == 4
+    assert outcome.payload["analyze_channel"] == "ratio"
+    n = len(outcome.payload["signal_trace"])
+    for key in ("dual_signal_trace", "reference_trace", "ratio_trace"):
+        value = outcome.payload[key]
+        assert isinstance(value, list) and len(value) == n
+    assert outcome.payload["ratio_trace"] is not None
+    saved = json.loads((tmp_path / "test_result.json").read_text(encoding="utf-8"))
+    assert saved["config"]["reference_mode"] == "annulus"
+    assert saved["analyze_channel"] == "ratio"
+    for key in ("signal_trace", "dual_signal_trace", "reference_trace", "ratio_trace"):
+        assert saved[key] == outcome.payload[key]
+
+
+def test_run_speed_measurement_reference_mode_falls_back_when_reference_zero(
+    tmp_path: Path,
+) -> None:
+    """环形区净亮度恒为 0 ⇒ 比值全 nan ⇒ 回落信号通道并记 note."""
+    frames: list[np.ndarray] = []
+    for i in range(3 + 8):
+        frame = np.full((12, 16), 6.0)
+        frame[5, 9] = 2.0 if i < 3 else 102.0
+        frames.append(frame)
+    outcome = _run_with_fakes(
+        tmp_path,
+        FakeSLM(),
+        FakeCamera(frames),
+        reference_mode="annulus",
+        reference_inner_px=4,
+        window_radius=2,
+        zero_center=(5, 9),
+    )
+    assert outcome.payload["analyze_channel"] == "signal"
+    assert outcome.payload["ratio_trace"] is None
+    assert outcome.payload["reference_trace"] is not None
+    assert any("回落信号通道" in note for note in outcome.payload["notes"])
 
 
 def test_first_dwell_index_allows_single_outlier() -> None:

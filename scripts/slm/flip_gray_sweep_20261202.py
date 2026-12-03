@@ -699,6 +699,9 @@ def build_plan(
             else None,
             "metric": base_config.metric,
             "window_radius": int(base_config.window_radius),
+            "reference_mode": getattr(base_config, "reference_mode", "none"),
+            "reference_inner_px": int(getattr(base_config, "reference_inner_px", 0)),
+            "reference_outer_px": int(getattr(base_config, "reference_outer_px", 0)),
             "zero_center": list(base_config.zero_center)
             if base_config.zero_center is not None
             else None,
@@ -775,6 +778,9 @@ def _build_base_config(args: argparse.Namespace) -> SpeedConfig:
         roi_size=_parse_roi_arg(args.roi_size),
         metric=args.metric,
         window_radius=args.window_radius,
+        reference_mode=args.reference_mode,
+        reference_inner_px=args.reference_inner_px,
+        reference_outer_px=args.reference_outer_px,
         zero_center=_parse_roi_arg(args.zero_center),
         dwell_frames=args.dwell_frames,
         slope_window=args.slope_window,
@@ -859,6 +865,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--window-radius", type=int, default=16, help="window_sum 窗口半径 px"
+    )
+    parser.add_argument(
+        "--reference-mode", choices=("none", "annulus"), default="none",
+        help="参考通道: annulus=signal/reference 消乘性共模闪烁 (默认 none=旧行为)",
+    )
+    parser.add_argument(
+        "--reference-inner-px", type=int, default=0,
+        help="参考环形区内半径 px (<=0 取 window_radius+8)",
+    )
+    parser.add_argument(
+        "--reference-outer-px", type=int, default=0,
+        help="参考环形区外半径 px (<=0 取帧边界)",
     )
     parser.add_argument(
         "--zero-center",

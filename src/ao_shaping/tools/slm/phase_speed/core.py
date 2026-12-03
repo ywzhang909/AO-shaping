@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -23,8 +24,11 @@ import numpy as np
 __all__ = [
     "PhaseStepResult",
     "analyze_step",
+    "combine_ratio_trace",
+    "dual_far_field_metric",
     "far_field_metric",
     "first_dwell_index",
+    "reference_energy",
 ]
 
 
@@ -133,6 +137,132 @@ def far_field_metric(
     x1 = min(arr.shape[1], cx + radius + 1)
     window = arr[y0:y1, x0:x1]
     return float(np.sum(window.astype(np.float64) - background))
+
+
+def reference_energy(
+    frame: np.ndarray,
+    *,
+    zero_center: tuple[int, int] | None = None,
+    window_radius: int = 16,
+    reference_inner_px: int = 0,
+    reference_outer_px: int = 0,
+    subtract_background: bool = True,
+) -> float:
+    """0 级信号窗口**外**环形区的平均净亮度 (参考通道).
+
+    参考通道用来探测面板刷新造成的乘性共模闪烁: 同一帧里整体亮度按刷新相位
+    滚动, 信号窗口与环形区同乘该因子, 两者相除即消掉共模分量. 返回**均值**
+    而非和, 使指标与环形面积无关 (与窗口和的比值只保留相对变化).
+
+    Args:
+        frame: 单帧二维灰度图.
+        zero_center: 可选 ``(row, col)`` 0 级中心; ``None`` 则自动 argmax.
+        window_radius: 信号窗口半径 (像素), 必须 >= 1.
+        reference_inner_px: 环形区内半径 (像素); <=0 时取
+            ``max(window_radius + 8, window_radius + 1)``.
+        reference_outer_px: 环形区外半径 (像素); <=0 表示取到帧边界.
+        subtract_background: 是否扣除全帧中位数背景.
+
+    Returns:
+        float: 环形区内 ``(arr - 背景)`` 的均值 (可能为负).
+
+    Raises:
+        ValueError: 帧不是二维/为空, ``window_radius < 1``, 或环形区为空.
+    """
+    arr = np.asarray(frame)
+    if arr.ndim != 2:
+        raise ValueError(f"reference_energy expects a 2-D frame, got shape {arr.shape}")
+    if arr.size == 0:
+        raise ValueError("reference_energy got an empty frame")
+    radius = int(window_radius)
+    if radius < 1:
+        raise ValueError(f"window_radius must be >= 1, got {window_radius!r}")
+
+    if zero_center is None:
+        cy, cx = (int(v) for v in np.unravel_index(int(np.argmax(arr)), arr.shape))
+    else:
+        cy = min(max(int(zero_center[0]), 0), arr.shape[0] - 1)
+        cx = min(max(int(zero_center[1]), 0), arr.shape[1] - 1)
+
+    inner = int(reference_inner_px)
+    if inner <= 0:
+        inner = max(radius + 8, radius + 1)
+    outer = int(reference_outer_px)
+
+    rows = np.arange(arr.shape[0], dtype=np.float64) - cy
+    cols = np.arange(arr.shape[1], dtype=np.float64) - cx
+    dist2 = rows[:, None] ** 2 + cols[None, :] ** 2
+    mask = dist2 >= float(inner) ** 2
+    if outer > 0:
+        mask &= dist2 <= float(outer) ** 2
+    # 排除信号窗口 (方窗, 与 far_field_metric 的裁剪口径一致).
+    y0 = max(0, cy - radius)
+    y1 = min(arr.shape[0], cy + radius + 1)
+    x0 = max(0, cx - radius)
+    x1 = min(arr.shape[1], cx + radius + 1)
+    mask[y0:y1, x0:x1] = False
+    if not np.any(mask):
+        raise ValueError(
+            "reference_energy annulus is empty; enlarge reference_outer_px "
+            "or shrink window_radius"
+        )
+    background = float(np.median(arr)) if subtract_background else 0.0
+    annulus = arr[mask].astype(np.float64) - background
+    return float(np.mean(annulus))
+
+
+def dual_far_field_metric(
+    frame: np.ndarray,
+    *,
+    zero_center: tuple[int, int] | None = None,
+    window_radius: int = 16,
+    reference_inner_px: int = 0,
+    reference_outer_px: int = 0,
+    subtract_background: bool = True,
+) -> tuple[float, float]:
+    """同时返回 ``(信号窗口和, 参考环形区均值)``.
+
+    信号分量复用 :func:`far_field_metric` 的 ``window_sum`` 分支, 保证与旧口径
+    逐像素一致; 参考分量见 :func:`reference_energy`.
+    """
+    signal = far_field_metric(
+        frame,
+        zero_center=zero_center,
+        subtract_background=subtract_background,
+        metric="window_sum",
+        window_radius=window_radius,
+    )
+    reference = reference_energy(
+        frame,
+        zero_center=zero_center,
+        window_radius=window_radius,
+        reference_inner_px=reference_inner_px,
+        reference_outer_px=reference_outer_px,
+        subtract_background=subtract_background,
+    )
+    return signal, reference
+
+
+def combine_ratio_trace(
+    signal: Sequence[float], reference: Sequence[float]
+) -> list[float]:
+    """逐点 ``signal/reference``; 无效参考 (``<=0`` 或非有限) 记 ``nan``.
+
+    调用方必须检查返回值里是否有 ``nan``: 出现即说明参考通道不可用 (例如环形区
+    落在饱和/空白区), 此时应回落到信号通道而非把 ``nan`` 灌进 analyze_step.
+    """
+    if len(signal) != len(reference):
+        raise ValueError(
+            f"combine_ratio_trace length mismatch: {len(signal)} vs {len(reference)}"
+        )
+    out: list[float] = []
+    for s, r in zip(signal, reference):
+        sf, rf = float(s), float(r)
+        if not np.isfinite(sf) or not np.isfinite(rf) or rf <= 0.0:
+            out.append(float("nan"))
+        else:
+            out.append(sf / rf)
+    return out
 
 
 def first_dwell_index(

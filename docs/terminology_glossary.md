@@ -225,6 +225,7 @@
 | T-87 | 信噪比够不够看 / 亮度够不够（固定孔径读数的可分辨性语境） | **核心信噪比（`core_snr`）**：核心净信号均值 / 噪声标度（重复帧噪声优先，否则取该帧 `1.4826·MAD`） | 2026-12-02 | 与 T-88/T-89 同批登记（F03 固定目标窗口能量门）：`core_snr` 衡量**统计可分辨性**，与孔径的 `resolution` 标识符（面板/传感器空间采样网格）是两件事，不得互相替代。预注册门槛 SNR ≥ 6（`DEFAULT_MIN_SNR`）。代码标识符 `core_snr` / `min_snr` 保留。**不入** `term_unify_20261016.py` 强制规则。 |
 | T-88 | 漏光 / 跑光 / 框外能量（固定目标窗口读数语境） | **漏光占比（`leakage_fraction`）**：目标框外能量占全帧（扣背景后）能量的比例，等于 `1 − ee_rel` | 2026-12-02 | 与 T-87/T-89 同批登记：用相对比值，不引入绝对辐射标定。默认上限 0.70（`DEFAULT_MAX_LEAKAGE_FRACTION`），与框内能量下限 0.30 互补。代码标识符 `leakage_fraction` 保留。**不入** `term_unify_20261016.py` 强制规则。 |
 | T-89 | 验收通过 / 自动通过 / 直接合格（固定孔径读数裁决语境） | **验收门（`acceptance_gate`）**，裁决词汇固定为 `accepted` / `indeterminate` / `rejected`（已接受 / 不可判定 / 已拒绝） | 2026-12-02 | 与 T-87/T-88 同批登记：CV 单独不能通过——暗场、低信噪比、高漏光、零级重叠超限、负能量、零级未测时，必须返回 `indeterminate` 或 `rejected`，不得返回 `accepted`。中文叙述写「不可判定」而不是「未通过」，以区分「信息不足」与「证据表明不对」。**不入** `term_unify_20261016.py` 强制规则。 |
+| T-90 | 参考通道口径混用 / 双通道差分裸词（面板刷新闪烁抑制语境） | **参考通道（`reference`）**：0 级信号窗口**外**环形区（内半径默认 `window_radius+8`、外半径默认帧边界）内扣全帧中位数后的平均净亮度；**双通道比值（`ratio`）**：`0 级窗口和 / 参考通道均值`，用于消掉乘性共模闪烁 | 2026-12-03 | 双通道差分解闪烁特性登记：面板刷新是乘性共模因子，同时作用于 0 级窗口与窗外观测区，两者相除即消；blaze 相位阶跃只搬出 0 级能量，比值保留阶跃。代码标识符 `reference_mode` / `dual_far_field_metric` / `reference_energy` / `combine_ratio_trace` / `reference_trace` / `ratio_trace` / `analyze_channel` / `--reference-*` 一律保留。**不入** `term_unify_20261016.py` 强制规则。 |
 
 > T-60 说明：代码标签为 `freeform`（`slm_model_in_loop.py::_holdout_phase` 返回的字面量
 > 标签，与 `smooth` / `zernike` 并列）。三者都是去均值、标准差缩放到 `probe_spread` 的
