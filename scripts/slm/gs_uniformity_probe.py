@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import sys
 
 import numpy as np
 
@@ -53,6 +54,11 @@ from ao_shaping.utils.slm.phase_uniformity import (
     wrapped_gradient_rms,
 )
 from loguru import logger
+
+# 直接执行时 sys.path[0] 是本目录，`scripts.*` 不可达（test_script_file_form_imports 规则 A）。
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 #: 被测相位来源: 最新 transfer 整形终稿 / 已保存的 GS 精修相位。
 PHASE_SOURCE_TRANSFER = "transfer"

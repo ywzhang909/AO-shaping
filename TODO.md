@@ -6170,16 +6170,17 @@ archive §4 中复述 2026-10-01 那次误覆盖事故的段落**保持原路径
 本轮把 root-guards 的 `tests/ao_shaping/test_conventions.py` 推到 75 passed / 0 failed、
 三条硬门禁全绿后，剩余红全在 scripts 分片。以下条数为**本日定向重跑实测**
 （改动前的旧分布已失效：例如 `test_sim2f_fov_hw_refine` 由 5 条降到 1 条，
-`test_report_provenance` 由 11 条降到 4 条），合计 25 条：
+`test_report_provenance` 由 11 条降到 4 条），合计 25 条；本轮已修掉其中 1 条
+（`test_script_file_form_imports`，见下表），故**尚余 24 条**：
 
 | 组 | 条数 | 成因判据 | 归属 |
 |---|---|---|---|
 | `test_efficiency_match_offaxis_prepare_20261127` | 8 | 2026-11-27 预注册脚本的几何/泄漏门自校验，依赖容器外的 `data/debug` 冻结件 | 该 lane |
 | `test_probe_optical_path_validity` | 7 | 光路有效性记录（focus 标定、SLM 自检分段）用例，同上为数据依赖 | 该 lane |
 | `test_report_provenance` | 4 | 一条登记指向从未入库的 `target_lock_ondevice_20261123.py`（报告本身 pending）；其余为 pending 条目上限、一条相对链接、既存基线 | 该 lane |
-| `test_sim2f_fov_hw_refine` | 1 | 拒收轮后搜索起点推进语义 | 该 lane |
-| `test_run_turb_shaping_matrix` | 1 | 湍流模式覆盖翻转 MIL 动态段 | 该 lane |
-| `test_script_file_form_imports` | 1 | 某脚本文件形态不可导入 | 该 lane |
+| `test_sim2f_fov_hw_refine` | 1 | 拒收轮的 `phase_sha256` 与上一轮**完全相同** ⇒ 搜索起点未推进到候选；需该 lane 判定是精修循环回归，还是该断言的前提（拒收即前进）已被改掉的语义取代 | 该 lane |
+| `test_run_turb_shaping_matrix` | 1 | 测试调用 `matrix.slot_of(...)`，但 `scripts/slm/run_turb_shaping_matrix.py` **从未定义** `slot_of`（只有 `cell_plan(args, variant, cn2, slot)` 与 `CN2_GRID` 枚举，槽号由 `enumerate` 现算）⇒ `46c70387` 引入的测试漂移，与本轮修掉的孤儿测试、`_fmt` 复发同源 | 该 lane |
+| `test_script_file_form_imports` | ~~1~~ **0（本轮已修）** | `scripts/slm/gs_uniformity_probe.py` 在函数内 `from scripts.slm._transfer_phase import ...`，却无仓库根 bootstrap；原有 `except ImportError` 同级兜底只因 `_transfer_phase` 恰好不导入 `scripts.*` 才侥幸可跑，而守卫规则 A 是静态 AST 判定看不见它。已补与同目录探针一致的 `ROOT = Path(__file__).resolve().parents[2]` bootstrap | 已修 |
 | `test_common_helpers_not_reintroduced` | 1 | 参数化项 `[_fmt]`：局部 `def _fmt` 在 7 个生成器复活——`audit_p3_finite_difference_20261123`、`direction_abba_analysis_20261201`、`direction_amplitude_abba_analysis_20261201`、`efficiency_match_analyze_20261123`、`efficiency_match_offaxis_analyze_20261127`、`issue247_reproducibility_check_20261124`、`issue247_waveform_probe_solve_20261122`（条数是 1 是因为该守卫按 helper 名参数化，不是按文件） | 各脚本 owner |
 | `test_script_imports_resolve` | 2 | **本地噪声，CI 不复现**（见 §9.2） | 无需修 |
 
