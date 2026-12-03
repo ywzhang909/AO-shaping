@@ -78,7 +78,7 @@ def _make_camera(monkeypatch):
     mock_cam = MagicMock()
     mock_cam.ExposureTime = pipeline.exposure
     stream = MagicMock()
-    stream.get_image.side_effect = lambda: _FakeFrame(pipeline.next_payload())
+    stream.get_image.side_effect = lambda timeout=None: _FakeFrame(pipeline.next_payload())
     mock_cam.data_stream = [stream]
     cam.cam = mock_cam
     # 假相机 = 取流进行中: 「停流不许取帧」的把关 (__take_one_shot) 以

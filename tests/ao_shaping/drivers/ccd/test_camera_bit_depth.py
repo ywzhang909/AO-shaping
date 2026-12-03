@@ -68,7 +68,7 @@ class _Stream:
         self.start_calls = 0
         self.stop_calls = 0
 
-    def get_image(self):
+    def get_image(self, timeout: int | None = None):
         self.grabs += 1
         return _Frame(self._success)
 

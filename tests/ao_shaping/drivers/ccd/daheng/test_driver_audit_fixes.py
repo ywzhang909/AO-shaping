@@ -106,7 +106,7 @@ class _FakeCam:
             self._pending.append(_FakeFrame(self._current_ms, self._success))
         self._current_ms = value_us / 1000.0
 
-    def _pop_frame(self) -> _FakeFrame:
+    def _pop_frame(self, timeout: int | None = None) -> _FakeFrame:
         self.grabs += 1
         if self._pending:
             return self._pending.pop(0)

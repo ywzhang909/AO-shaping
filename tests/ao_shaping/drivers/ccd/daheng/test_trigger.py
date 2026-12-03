@@ -5,8 +5,8 @@ TriggerSource 可选 Line0 / Line2 / Line3 / Software; TriggerSelector 仅
 FrameStart / FrameBurstStart (**没有 EXPOSURE_START**); 切换触发模式无需
 AcquisitionStop。这里用假 SDK 锁住这些写入值, 并覆盖两个关键行为:
 
-* 触发模式下 ``__take_one_shot`` 必须**有界等待**, 超时抛 ``CameraError``;
-* 连续模式 (默认) 的取帧调用方式不变, 改曝光丢 3 帧的既有不变量不变。
+* 触发模式与连续模式下 ``__take_one_shot`` 都必须**有界等待**, 超时抛 ``CameraError``;
+* 连续模式坏帧跳过、改曝光丢 3 帧的既有不变量不变。
 
 不打开任何设备。
 """
@@ -278,15 +278,40 @@ class TestTriggerWait:
         frame = cam.get_numpy_image(n_sample=1, skip_first=False)
         assert int(frame[0, 0]) == 7
 
-    def test_continuous_mode_keeps_plain_get_image_call(self, monkeypatch):
-        """默认未触发: get_image() 仍走无 timeout 参数的老路径。"""
+    def test_continuous_mode_passes_bounded_timeout(self, monkeypatch):
+        """默认未触发: get_image() 也走有界超时, 不再裸等。"""
         cam, mock = _make_cam(monkeypatch)
         mock.frames = [_FakeFrame("fake-success", payload=3)]
 
         frame = cam.get_numpy_image(n_sample=1, skip_first=False)
         assert int(frame[0, 0]) == 3
         assert cam._trigger_enabled is False
-        assert mock.timeout_args == [None], "连续模式不应给 get_image 传 timeout"
+        assert mock.timeout_args, "连续取帧必须给 get_image 传有限超时"
+        assert all(0 < t <= 1000 for t in mock.timeout_args)
+
+    def test_continuous_mode_timeout_raises_clear_error(self, monkeypatch):
+        """连续模式无帧时必须在超时后抛 CameraError, 不得无声死循环。"""
+        cam, mock = _make_cam(monkeypatch)
+        cam.continuous_frame_timeout_s = 0.05
+        mock.no_frames = True  # 假 SDK 永远不给帧 (模拟相机掉线/SDK 静默)
+
+        with pytest.raises(CameraError, match="连续模式下等待一帧超时.*连续模式无帧"):
+            cam.get_numpy_image(n_sample=1, skip_first=False)
+        assert mock.timeout_args, "连续取帧每次 get_image 都必须带有限超时"
+        assert all(0 < t <= 1000 for t in mock.timeout_args)
+
+    def test_continuous_mode_skips_bad_frames_before_returning(self, monkeypatch):
+        """坏帧 (非 SUCCESS) 跳过, 好帧到达后正常返回。"""
+        cam, mock = _make_cam(monkeypatch)
+        cam.continuous_frame_timeout_s = 0.5
+        mock.frames = [
+            _FakeFrame("fake-bad", payload=99),
+            _FakeFrame("fake-success", payload=5),
+        ]
+
+        frame = cam.get_numpy_image(n_sample=1, skip_first=False)
+        assert int(frame[0, 0]) == 5, "坏帧应被跳过, 返回第一帧 SUCCESS 的图像"
+        assert len(mock.timeout_args) == 2
 
     def test_exposure_change_discard_invariant_survives_mode_switch(self, monkeypatch):
         """切过触发模式再回到连续模式, 改曝光仍消费 3 帧。"""

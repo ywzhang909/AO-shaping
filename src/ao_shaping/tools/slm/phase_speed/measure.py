@@ -253,17 +253,27 @@ def _set_exposure_effective_ms(cam: Any, requested_ms: float) -> float | None:
 
 
 class SpeedMeasurementResult:
-    """一次测量的全部产物 (供 CLI 与测试读取)."""
+    """一次测量的全部产物 (供 CLI 与测试读取).
+
+    ``baseline_frames`` / ``step_frames`` 仅 ``save_frames=True`` 时非空;
+    原始帧列表由采集会话带回, 供设备释放后延迟落盘 ``<tag>_frames.npz``,
+    使 npz 压缩不再占用硬件窗口.
+    """
 
     def __init__(
         self,
         result: PhaseStepResult,
         payload: dict[str, Any],
         out_dir: Path,
+        *,
+        baseline_frames: list[np.ndarray] | None = None,
+        step_frames: list[np.ndarray] | None = None,
     ) -> None:
         self.result = result
         self.payload = payload
         self.out_dir = out_dir
+        self.baseline_frames = list(baseline_frames or [])
+        self.step_frames = list(step_frames or [])
 
     @property
     def fps_measured(self) -> float:
@@ -272,6 +282,37 @@ class SpeedMeasurementResult:
     @property
     def fps_requested(self) -> float:
         return float(self.payload["fps_requested"])
+
+
+class _SessionOutcome:
+    """采集会话的产物 (不落盘, 交由设备释放后统一写盘).
+
+    ``_run_session`` 只做采集与分析, 把全部落盘数据打包带回;
+    ``run_speed_measurement`` 在 ``ExitStack`` 退出 (硬件已释放) 后再写
+    json/plot/npz/print, 使 npz 压缩不再占用上机时间.
+    """
+
+    def __init__(
+        self,
+        result: PhaseStepResult,
+        payload: dict[str, Any],
+        baseline_frames: list[np.ndarray],
+        step_frames: list[np.ndarray],
+        n_baseline: int,
+        fps_measured: float,
+        fps_requested: float,
+        analyze_channel: str,
+        panel_shape: tuple[int, int],
+    ) -> None:
+        self.result = result
+        self.payload = payload
+        self.baseline_frames = baseline_frames
+        self.step_frames = step_frames
+        self.n_baseline = n_baseline
+        self.fps_measured = fps_measured
+        self.fps_requested = fps_requested
+        self.analyze_channel = analyze_channel
+        self.panel_shape = panel_shape
 
 
 def build_pattern(
@@ -427,7 +468,49 @@ def run_speed_measurement(
         ) as camera_trigger_active:
             runtime["slm_trigger_output_active"] = slm_trigger_active
             runtime["camera_trigger_active"] = camera_trigger_active
-            return _run_session(config, slm, cam, plan=plan, runtime=runtime)
+            outcome = _run_session(config, slm, cam, plan=plan, runtime=runtime)
+
+    # 设备窗口已释放 (ExitStack 退出): 所有落盘在硬件关闭后进行,
+    # npz 压缩不再占用上机时间.
+    out_dir = Path(config.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tag = str(getattr(config, "tag", "phase_speed") or "phase_speed")
+    _save_json(out_dir / f"{tag}_result.json", outcome.payload)
+    _save_plot(
+        out_dir / f"{tag}_trace.png",
+        outcome.result,
+        outcome.n_baseline,
+        outcome.fps_measured,
+    )
+    if getattr(config, "save_frames", False):
+        h, w = outcome.panel_shape
+        np.savez_compressed(
+            out_dir / f"{tag}_frames.npz",
+            baseline=(
+                np.stack(outcome.baseline_frames)
+                if outcome.baseline_frames
+                else np.empty((0, h, w))
+            ),
+            step=(
+                np.stack(outcome.step_frames)
+                if outcome.step_frames
+                else np.empty((0, h, w))
+            ),
+        )
+    _print_summary(
+        outcome.result,
+        outcome.fps_requested,
+        outcome.fps_measured,
+        out_dir,
+        outcome.analyze_channel,
+    )
+    return SpeedMeasurementResult(
+        outcome.result,
+        outcome.payload,
+        out_dir,
+        baseline_frames=outcome.baseline_frames,
+        step_frames=outcome.step_frames,
+    )
 
 
 def _run_session(
@@ -437,8 +520,11 @@ def _run_session(
     *,
     plan: dict[str, Any] | None = None,
     runtime: dict[str, Any] | None = None,
-) -> SpeedMeasurementResult:
+) -> _SessionOutcome:
     """已打开设备后的测量会话 (设备生命周期由 :func:`run_speed_measurement` 管理).
+
+    只做采集与分析, 返回携带全部落盘数据的 :class:`_SessionOutcome`;
+    json/plot/npz/print 由调用方在设备释放后统一写入, 使 npz 压缩不占用硬件窗口.
 
     ``runtime`` 携带采集前实际设置的曝光回读与触发使能状态; 缺省时按未开启处理,
     保持旧调用方式可用.
@@ -464,6 +550,7 @@ def _run_session(
 
     # 1) 写 A + 稳定 + 采基线.
     slot_a = write_pattern(slm, rotator, pattern_a, config.settle_s)
+    save_frames = bool(getattr(config, "save_frames", False))
     baseline_metrics: list[float] = []
     baseline_dual_signals: list[float] = []
     baseline_references: list[float] = []
@@ -471,7 +558,8 @@ def _run_session(
     for _ in range(n_baseline):
         _trigger_before_frame(cam, config.camera_trigger)
         frame = np.asarray(cam.get_numpy_image(1, skip_first=False))
-        baseline_frames.append(frame.copy())
+        if save_frames:
+            baseline_frames.append(frame.copy())
         baseline_metrics.append(
             far_field_metric(
                 frame,
@@ -500,16 +588,19 @@ def _run_session(
     step_references: list[float] = []
     step_frames: list[np.ndarray] = []
     timestamps: list[float] = []
+    saturated_step: list[int] = []
+    last_step_frame: np.ndarray | None = None
+    n_captured = 0
     window_s = (
         float(config.capture_window_s) if config.capture_window_s is not None else 0.0
     )
     deadline = time.perf_counter() + window_s if window_s > 0.0 else None
-    while len(step_frames) < n_frames:
+    while n_captured < n_frames:
         if deadline is not None and time.perf_counter() >= deadline:
             logger.info(
                 "采集窗口 {:.1f}s 已满: 实采 {} 帧 (帧数硬上限 {} 帧)",
                 window_s,
-                len(step_frames),
+                n_captured,
                 n_frames,
             )
             break
@@ -517,7 +608,13 @@ def _run_session(
         t0 = time.perf_counter()
         frame = np.asarray(cam.get_numpy_image(1, skip_first=False))
         t1 = time.perf_counter()
-        step_frames.append(frame.copy())
+        if save_frames:
+            step_frames.append(frame.copy())
+        # 饱和检查逐帧内联: 不依赖原始帧列表, 与 save_frames 解耦.
+        if is_saturated(frame, cam):
+            saturated_step.append(n_captured)
+        last_step_frame = frame
+        n_captured += 1
         step_metrics.append(
             far_field_metric(
                 frame,
@@ -612,11 +709,18 @@ def _run_session(
     )
 
     # 6) 饱和检查 (相机感知满量程, 避免 uint16 容器被当成 16-bit).
-    full_scale_value = full_scale(step_frames[-1], cam)
-    saturated = [i for i, f in enumerate(step_frames) if is_saturated(f, cam)]
-    if saturated:
+    # 饱和已在逐帧采集时内联判定; full_scale 取最后一帧 (未保存帧时也可用).
+    # 空采集 (窗口在首帧前到期) 时无帧可用, 退到相机生效位深推算.
+    if last_step_frame is not None:
+        full_scale_value = full_scale(last_step_frame, cam)
+    else:
+        cam_full_scale = getattr(cam, "_full_scale", None)
+        full_scale_value = float(cam_full_scale()) if callable(cam_full_scale) else 255.0
+        logger.warning("采集窗口无有效帧, 满量程按相机位深推算为 {}", full_scale_value)
+    if saturated_step:
         result.notes.append(
-            f"检测到 {len(saturated)} 帧接近/达到满量程 (前几帧索引 {saturated[:5]}); "
+            f"检测到 {len(saturated_step)} 帧接近/达到满量程 "
+            f"(前几帧索引 {saturated_step[:5]}); "
             "0 级峰值被削顶会低估响应幅度, 请降低曝光重测."
         )
 
@@ -651,7 +755,7 @@ def _run_session(
             "pattern": config.pattern,
             "period_px": config.period_px,
             "n_frames": n_frames,
-            "n_frames_captured": len(step_frames),
+            "n_frames_captured": n_captured,
             "capture_window_s": config.capture_window_s,
             "n_baseline": n_baseline,
             "settle_s": config.settle_s,
@@ -701,7 +805,7 @@ def _run_session(
         "t_settle_dwell_ms": result.t_settle_dwell_ms,
         "t_settle_slope_ms": result.t_settle_slope_ms,
         "frames_to_settle": result.frames_to_settle,
-        "saturated_frames": saturated,
+        "saturated_frames": saturated_step,
         "notes": result.notes,
         "caveats": [
             "本工具测量的是 SLM+CCD 组合系统的响应, 不是孤立的 SLM 上升时间.",
@@ -712,20 +816,17 @@ def _run_session(
         ],
     }
 
-    out_dir = Path(config.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    tag = str(getattr(config, "tag", "phase_speed") or "phase_speed")
-    _save_json(out_dir / f"{tag}_result.json", payload)
-    _save_plot(out_dir / f"{tag}_trace.png", result, n_baseline, fps_measured)
-    if getattr(config, "save_frames", False):
-        np.savez_compressed(
-            out_dir / f"{tag}_frames.npz",
-            baseline=np.stack(baseline_frames) if baseline_frames else np.empty((0, h, w)),
-            step=np.stack(step_frames) if step_frames else np.empty((0, h, w)),
-        )
-
-    _print_summary(result, fps_requested, fps_measured, out_dir, analyze_channel)
-    return SpeedMeasurementResult(result, payload, out_dir)
+    return _SessionOutcome(
+        result=result,
+        payload=payload,
+        baseline_frames=baseline_frames,
+        step_frames=step_frames,
+        n_baseline=n_baseline,
+        fps_measured=fps_measured,
+        fps_requested=fps_requested,
+        analyze_channel=analyze_channel,
+        panel_shape=shape,
+    )
 
 
 def _call_exposure(cam: Any) -> float | None:
