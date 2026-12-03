@@ -6175,8 +6175,8 @@ archive §4 中复述 2026-10-01 那次误覆盖事故的段落**保持原路径
 
 | 组 | 条数 | 成因判据 | 归属 |
 |---|---|---|---|
-| `test_efficiency_match_offaxis_prepare_20261127` | 8 | 2026-11-27 预注册脚本的几何/泄漏门自校验，依赖容器外的 `data/debug` 冻结件 | 该 lane |
-| `test_probe_optical_path_validity` | 7 | 光路有效性记录（focus 标定、SLM 自检分段）用例，同上为数据依赖 | 该 lane |
+| `test_efficiency_match_offaxis_prepare_20261127` | 8 | 实测真因 `FileNotFoundError: 基相位不存在: data/debug/efficiency_match/shaping_target_panel_20261123.npy`（及 `20261127_effmatch_unified_0p04` 采集目录）。`data/debug` 依 `docs/ci-environment-contract.md` 刻意不入测试镜像 ⇒ **CI 同样为红**，因为这 8 条没有 skipif／合成回退。修法二选一（属该 lane 的覆盖率决策，不由他侧代决）：按仓内既有惯用法加 `@pytest.mark.skipif`（本轮 `test_old_15_pattern_json_keeps_gates_and_verdict` 即此法），或改为自包含合成基相位 | 该 lane |
+| `test_probe_optical_path_validity` | 7 | **不是数据依赖**（先前此处记错，已订正）：实测为符号漂移——6 条 `AttributeError: module 'probe_optical_path_validity' has no attribute 'sweep_focus'`，1 条 `'Namespace' object has no attribute 'focus_calibration'`。即测试引用的函数与 CLI 参数在 `scripts/slm/probe_optical_path_validity.py` 中已不存在，与 turb 的 `slot_of`、`_fmt` 复发同属 `46c70387` 那次"本地改动收口"留下的测试／实现脱节 | 该 lane |
 | `test_report_provenance` | 4 | 一条登记指向从未入库的 `target_lock_ondevice_20261123.py`（报告本身 pending）；其余为 pending 条目上限、一条相对链接、既存基线 | 该 lane |
 | `test_sim2f_fov_hw_refine` | 1 | 拒收轮的 `phase_sha256` 与上一轮**完全相同** ⇒ 搜索起点未推进到候选；需该 lane 判定是精修循环回归，还是该断言的前提（拒收即前进）已被改掉的语义取代 | 该 lane |
 | `test_run_turb_shaping_matrix` | 1 | 测试调用 `matrix.slot_of(...)`，但 `scripts/slm/run_turb_shaping_matrix.py` **从未定义** `slot_of`（只有 `cell_plan(args, variant, cn2, slot)` 与 `CN2_GRID` 枚举，槽号由 `enumerate` 现算）⇒ `46c70387` 引入的测试漂移，与本轮修掉的孤儿测试、`_fmt` 复发同源 | 该 lane |
