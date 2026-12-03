@@ -130,6 +130,10 @@ class DahengCamera(BaseCamera):
         self._trigger_enabled = False
         #: 触发模式下等待一帧的超时 (秒); 可在实例上直接改, 0/负数按 0 处理。
         self.trigger_frame_timeout_s = float(self.TRIGGER_FRAME_TIMEOUT_S)
+        #: 连续模式下等待一帧的超时 (秒)。SDK 的 get_image() 在无帧到达时会一直
+        #: 阻塞, 不设上限会让 __take_one_shot 的 while True 变成无声死循环。
+        #: 可在实例上直接改; 长曝光 (>5 s) 需相应调大。0/负数按 0 处理。
+        self.continuous_frame_timeout_s = float(self.CONTINUOUS_FRAME_TIMEOUT_S)
 
     @property
     def device_manager(self):
@@ -443,6 +447,12 @@ class DahengCamera(BaseCamera):
     #: 触发模式下 ``__take_one_shot`` 等待一帧的上限 (秒), 可在实例上改小做测试。
     #: 无外部触发/软件触发时 SDK 会一直阻塞, 这里必须有界并抛 CameraError。
     TRIGGER_FRAME_TIMEOUT_S: float = 5.0
+
+    #: 连续模式下 ``__take_one_shot`` 等待一帧的上限 (秒)。取流已开但没有帧到达时
+    #: (相机掉线/网线断开/SDK 静默), ``get_image()`` 会一直阻塞, 裸 ``while True``
+    #: 就是无声死循环 (2026-12-03 flip_gray sweep 实测挂死 16 分钟)。这里必须有界
+    #: 并抛 CameraError; 长曝光 (>5 s) 需在实例上调大 ``continuous_frame_timeout_s``。
+    CONTINUOUS_FRAME_TIMEOUT_S: float = 5.0
 
     def reset_exposure_time(self, time_ms: float) -> float:
         """重设曝光时间, 并让**改曝光后的第一帧就是新曝光**。
@@ -831,12 +841,14 @@ class DahengCamera(BaseCamera):
             np.ndarray: 拍摄到的图像数据, 数据类型 uint8。
 
         抛出:
-            CameraError: 设备未打开, SDK 取流未开启, 或**触发模式下**在
-                ``trigger_frame_timeout_s`` 内没有等到一帧。
+            CameraError: 设备未打开, SDK 取流未开启, 触发模式下在
+                ``trigger_frame_timeout_s`` 内没有等到一帧, 或连续模式下在
+                ``continuous_frame_timeout_s`` 内没有等到一帧。
 
-        触发模式 (``_trigger_enabled``): SDK 的 ``get_image()`` 在无触发时会无限
-        阻塞, 故这里改为有界等待 + 明确异常; 连续模式的调用方式保持不变
-        (``get_image()`` 默认 1000 ms 单次超时, 循环跳过坏帧)。
+        两种模式都**有界等待 + 明确异常** (SDK 的 ``get_image()`` 在无帧到达时会
+        无限阻塞): 触发模式用 ``trigger_frame_timeout_s``, 连续模式用
+        ``continuous_frame_timeout_s``; 每次 ``get_image(timeout<=1000 ms)``,
+        到 deadline 即抛 CameraError, 不再静默循环。坏帧 (非 SUCCESS) 继续跳过。
         """
         self._ensure_open()
         if not self._acquisition_on:
@@ -860,8 +872,21 @@ class DahengCamera(BaseCamera):
                 )
                 if raw_image and raw_image.get_status() == gx.GxFrameStatusList.SUCCESS:
                     return raw_image.get_numpy_array()
+        # 连续模式: 同样必须有界。取流已开但没有帧到达时 (掉线/SDK 静默),
+        # 裸 get_image() 会无限阻塞, 下面的 while True 会无声挂死。
+        deadline = time.monotonic() + max(0.0, float(self.continuous_frame_timeout_s))
         while True:
-            raw_image = self.cam.data_stream[0].get_image()
+            remaining_ms = int((deadline - time.monotonic()) * 1000)
+            if remaining_ms <= 0:
+                raise CameraError(
+                    f"Daheng 连续模式下等待一帧超时 "
+                    f"({self.continuous_frame_timeout_s:g} s): "
+                    "连续模式无帧到达, 请确认取流已开启 (stream_on)、相机在线、"
+                    "网线连接正常 (长曝光需在实例上调大 continuous_frame_timeout_s)"
+                )
+            raw_image = self.cam.data_stream[0].get_image(
+                timeout=min(remaining_ms, 1000)
+            )
             if raw_image and raw_image.get_status() == gx.GxFrameStatusList.SUCCESS:
                 return raw_image.get_numpy_array()
 

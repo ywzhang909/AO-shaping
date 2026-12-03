@@ -45,7 +45,7 @@ class _FakeStream:
     def __init__(self, cam: "_FakeCam") -> None:
         self._cam = cam
 
-    def get_image(self) -> _FakeFrame:
+    def get_image(self, timeout: int | None = None) -> _FakeFrame:
         return self._cam._pop_frame()
 
 
