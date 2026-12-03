@@ -6443,3 +6443,24 @@ T-30 应用，但确有语义错置，例如 `docs/paper_gs_refine_experiment.md
 > 与符号漂移探测器测不到字符串属性名是同一类固有局限。
 > 之所以不为此再加一条常驻守卫：当前命中为 0，加守卫只会平白多一个每轮全仓解析的开销，
 > 而真正会引入该类缺陷的合并冲突已另有 `REPORTS` 键守卫把守。普查脚本未入库（一次性工具）。
+
+### 9.9 本地验证的**覆盖盲区**（2026-12-04 实测，订正 §9.2 的量级）
+
+本轮试图用一次全量收集来核对"是否有分片被本分支改坏"，结果暴露两件事：
+
+1. **PySide6 的影响面被我严重低估**。§9.1 与 §9.2 把它记成 `test_script_imports_resolve` 的
+   2 条红，但全量收集实测显示：本地镜像缺 `PySide6` 会让 **25 个测试文件在收集阶段直接
+   `ImportError`**，覆盖 `tests/ao_shaping/gui/`（含全部 `transfer_desktop_*` 与 `slm/*` 页面）、
+   `tests/ao_shaping/tools/`、`tests/ao_shaping/utils/`，pytest 随即 `Interrupted: 25 errors
+   during collection`。⇒ **这几个分片在本地环境无法验证**，我对它们的"绿"的判断依据只能是
+   §9.2 的镜像证据链（CI 用 CPU 镜像且已装 pyside，本分支未触碰 pyside 依赖面），
+   不能表述成本地实测通过。已实测抽查其一：`gui/slm/test_static_shaping_page.py`
+   单独收集即报 `No module named 'PySide6'`，与本分支改动无关。
+2. **我的取证手法有两处错，都已纠正**：其一，用 `pgrep -f "run_pytest.sh tests/"` 判活会匹配到
+   执行该探测的 shell 自身命令行，于是"仍在运行"恒为真、等待循环白等满 23 分钟，而 pytest 其实
+   30 秒就退出了；其二，对 `-q --tb=no` 的日志再 grep 异常原因是徒劳的（该模式不打印 traceback），
+   所以我一度把"日志里没有原因"误当成"可能没事"。正确做法是对单个文件带 traceback 重跑收集。
+
+结论不变但依据更硬：本分支可归因的测试面（root-guards 与 scripts 分片）均已在当代 tip 实测通过，
+其余红为 §9.1 所列他线既存问题；而 `gui/`、`tools/`、`utils/` 三个分片本地不可测，
+需以 CI 结果为准。
