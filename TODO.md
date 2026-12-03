@@ -6162,3 +6162,60 @@ dev 组下限 `>=0.15.12` **之下**，等于 CI 跑一个本机开发者根本�
 `docs/<topic>/...` 引用已随之改写为 `report/<topic>/...`；
 archive §4 中复述 2026-10-01 那次误覆盖事故的段落**保持原路径不变** ——
 那里记录的是当时实际被写入的位置。
+
+## 9. scripts 分片既存红台账与 R-64 走查结论（2026-12-03，离线）
+
+### 9.1 scripts 分片既存红（本轮实测，非旧 junit 照抄）
+
+本轮把 root-guards 的 `tests/ao_shaping/test_conventions.py` 推到 75 passed / 0 failed、
+三条硬门禁全绿后，剩余红全在 scripts 分片。以下条数为**本日定向重跑实测**
+（改动前的旧分布已失效：例如 `test_sim2f_fov_hw_refine` 由 5 条降到 1 条，
+`test_report_provenance` 由 11 条降到 4 条），合计 25 条：
+
+| 组 | 条数 | 成因判据 | 归属 |
+|---|---|---|---|
+| `test_efficiency_match_offaxis_prepare_20261127` | 8 | 2026-11-27 预注册脚本的几何/泄漏门自校验，依赖容器外的 `data/debug` 冻结件 | 该 lane |
+| `test_probe_optical_path_validity` | 7 | 光路有效性记录（focus 标定、SLM 自检分段）用例，同上为数据依赖 | 该 lane |
+| `test_report_provenance` | 4 | 一条登记指向从未入库的 `target_lock_ondevice_20261123.py`（报告本身 pending）；其余为 pending 条目上限、一条相对链接、既存基线 | 该 lane |
+| `test_sim2f_fov_hw_refine` | 1 | 拒收轮后搜索起点推进语义 | 该 lane |
+| `test_run_turb_shaping_matrix` | 1 | 湍流模式覆盖翻转 MIL 动态段 | 该 lane |
+| `test_script_file_form_imports` | 1 | 某脚本文件形态不可导入 | 该 lane |
+| `test_common_helpers_not_reintroduced` | 1 | 参数化项 `[_fmt]`：局部 `def _fmt` 在 7 个生成器复活——`audit_p3_finite_difference_20261123`、`direction_abba_analysis_20261201`、`direction_amplitude_abba_analysis_20261201`、`efficiency_match_analyze_20261123`、`efficiency_match_offaxis_analyze_20261127`、`issue247_reproducibility_check_20261124`、`issue247_waveform_probe_solve_20261122`（条数是 1 是因为该守卫按 helper 名参数化，不是按文件） | 各脚本 owner |
+| `test_script_imports_resolve` | 2 | **本地噪声，CI 不复现**（见 §9.2） | 无需修 |
+
+认领前请先跑存在性复核（§5.49 的本日教训）：这三批里已有多项是"代码已收口、账本仍挂待办"。
+
+### 9.2 PySide6 噪声的甄别证据链
+
+`test_script_imports_resolve` 的 2 条（`scripts/build/gui_entry.py`、
+`scripts/slm/capture_transfer_desktop_screens.py`）
+报 `ModuleNotFoundError: No module named 'PySide6'`，抛出点在
+`src/ao_shaping/gui/ccd/beam_quality/app.py`。判定为本地噪声的依据是三段独立证据：
+
+1. PySide6 声明在 `pyproject.toml` 的 `[project] dependencies` 内（`pyside6-essentials` 与
+   `pyside6-addons` 两个包都要，QtCharts 在 Addons 而非 Essentials）；
+2. `docker/Dockerfile.test.cpu`（CI 用镜像）的安装清单含 pyside，
+   而本地 `docker/Dockerfile.test`（GPU 镜像）不含；
+3. `docs/ci-environment-contract.md` 写明 CI 测试镜像按 CPU Dockerfile 内的显式依赖集安装。
+
+⇒ 本机 GPU 镜像缺该包属环境差异，不是仓库缺陷；不要为了让本地绿而给测试加 skip。
+
+### 9.3 R-64 盲捕 `except` 热点走查结论：本轮**不收窄**
+
+走查用守卫自身的检测函数（`_blind_except_handlers_in_src`）统计，与门禁同一口径：
+
+- 总数 487 = 上限 `_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC`；未标注 **0** = 棘轮
+  `_MAX_UNMARKED_BLIND_EXCEPT_HANDLERS_IN_SRC`（上一片已清零，提交 `ee36e5b8`）。
+- Top 12 热点全部是 GUI / 驱动 / 采集层：`zernike_response_matrix_ui`、`ccd_analyzer`、
+  `multi_slm_controller`、`micro_dm_ui`、`train_data_collect`、`frame_source`、
+  `drivers/ccd/daheng/driver`、`md_img_analysis_ui`、`r50_voltage_send` 等，
+  其 `# policy:` 理由一致：设备 SDK 抛出的是任意异常类型，UI 层必须兜住并回显。
+- 非 GUI/驱动/tool 的 74 处分布在 28 个文件，抽样阅读后仍以设备邻接为主
+  （`voltage_runner` 的采集线程与 ADC 连接、`zernike_matrix_runner` 的初态采集可选段）。
+
+**结论**：在不占用实验系统、且拿不到厂商 SDK 异常谱系的前提下收窄这些盲捕，
+属于凭猜测改判定路径，风险高于收益；本轮不做，也不为此下调 487 上限。
+可离线推进的判据留给后续：仅当被保护表达式是纯计算（数值转换、字典取值、
+JSON/文件读写）且异常谱系可由代码本身确定时，才收窄为具体异常类型；
+按该判据应先从 `src/ao_shaping/utils/io/`（`file`、`cli_helpers`）与 `config` 起步，
+这三处与设备无关且已有测试覆盖，改动能被单测直接钉住。
