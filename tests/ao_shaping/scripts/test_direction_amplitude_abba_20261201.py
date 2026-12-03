@@ -222,6 +222,30 @@ def test_analysis_self_test_returns_zero() -> None:
     assert ANALYSIS.self_test() == 0
 
 
+def test_beta_ci_and_template_gate_fields_in_analysis(tmp_path: Path) -> None:
+    """合成会话的分析文档含 #260 新字段，且旧 β 点估计不变。"""
+    run, design = ANALYSIS._synthetic_run(tmp_path / "ok260", scale=1.0)
+    document = ANALYSIS.analyse(run, design, dark_path=None, ref_shift_tol_px=1.0)
+
+    assert document["schema"] == ANALYSIS.SCHEMA
+    assert "estimator_config" in document
+    direction = document["directions"][0]
+    assert direction["beta_state_counts"]["inside"] > 0
+    assert direction["l2_probe"]["template_mismatch_amps"] == []
+    block = direction["amps"][0]["blocks"][0]
+    assert block["beta_state"] == "inside"
+    assert block["beta_ci_state"] == "inside"
+    assert block["template_gate"]["state"] == "ok"
+    assert block["robust_estimate"] is not None
+    assert block["frame_budget"]["frames_per_probe_required"] >= 1
+    assert block["beta"] == pytest.approx(1.0, abs=0.05)
+
+    summary_seq = direction["beta_sequence"][0]
+    assert summary_seq["beta_ci_low_median"] is not None
+    assert summary_seq["beta_ci_high_median"] is not None
+    assert summary_seq["beta_state_counts"]["inside"] > 0
+
+
 def test_beta_one_is_usable_without_dark(tmp_path: Path) -> None:
     """β=1 的合成会话：方向可用；无暗场时能量段 available=false。"""
     run, design = ANALYSIS._synthetic_run(tmp_path / "ok", scale=1.0)

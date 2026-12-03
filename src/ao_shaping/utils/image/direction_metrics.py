@@ -7,6 +7,7 @@ axis.  No function opens or controls hardware.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -520,4 +521,243 @@ def direction_dedup(
         "phase_distance_max": float(phase_distance_max),
         "response_similarity_min": float(response_similarity_min),
         "response_opposition_min": float(response_opposition_min),
+    }
+
+
+# --------------------------------------------------------------------------- #
+# β 解析置信区间 / 模板门 / 鲁棒帧加权 / 帧预算（issue #260 离线部分）
+#
+# 这些函数只加新口径，不改动上面的 amplitude_ratio / cosine 等既有函数：
+# 旧的点估计必须保持逐位一致，便于新旧并列对比。
+# --------------------------------------------------------------------------- #
+
+#: 双侧 95% 正态分位数。σ² 由整幅窗口（128×128 像素 × 多帧）池化估计，
+#: 有效自由度远大于 30，t 分位与 1.96 的差 < 1%，故固定用 1.96。
+BETA_CI_Z_95 = 1.96
+
+#: MAD → 高斯 σ 的换算系数（正态一致估计量）。
+_MAD_TO_SIGMA = 1.4826
+
+#: 逐帧离群下权尺度：3σ 规则。固定常数，不按数据回看调整。
+ROBUST_MAD_SCALE = 3.0
+
+#: 最小二乘恒等式 residual ⟂ pred 的数值容差；只防实现失控，不作模板判据。
+RESIDUAL_ORTHOGONALITY_TOL = 0.1
+
+#: β 区间三态（见 classify_beta_interval）。
+BETA_CI_STATES = ("inside", "low_confidence", "outside")
+
+
+def beta_confidence_interval(
+    diff: ArrayLike,
+    pred: ArrayLike,
+    noise_variance: ArrayLike,
+    *,
+    z: float = BETA_CI_Z_95,
+) -> dict[str, Any]:
+    """由噪声协方差传播 β 方差：``Var(β̂) = σ² / ‖pred‖²``。
+
+    ``noise_variance`` 是差分窗口的逐像素方差图（或池化后的标量 σ²）；
+    按 issue 口径取窗内均值，即既有 ``noise_rms²``。像素间近似独立，
+    因此 ``β̂ = (diff·pred)/(pred·pred)`` 的方差为 σ²/‖pred‖²。
+    返回的点估计与 :func:`amplitude_ratio` 之外的脚本 legacy β 同式，
+    便于逐位校验。
+    """
+    measured = _array(diff).ravel()
+    template = _array(pred).ravel()
+    if measured.shape != template.shape:
+        raise ValueError(
+            f"beta_confidence_interval inputs have different sizes: "
+            f"{measured.shape} vs {template.shape}"
+        )
+    variance = _array(noise_variance)
+    sigma2 = float(np.mean(variance)) if variance.size else float("nan")
+    pred_energy = float(template @ template)
+    beta = float(measured @ template / pred_energy) if pred_energy > 0.0 else float("nan")
+    if pred_energy > 0.0 and math.isfinite(sigma2) and sigma2 >= 0.0:
+        beta_se = math.sqrt(sigma2 / pred_energy)
+        ci_low = beta - z * beta_se
+        ci_high = beta + z * beta_se
+        ci_width = 2.0 * z * beta_se
+    else:
+        beta_se = ci_low = ci_high = ci_width = float("nan")
+    return {
+        "beta_point": beta,
+        "beta_se": beta_se,
+        "beta_ci_low": ci_low,
+        "beta_ci_high": ci_high,
+        "beta_ci_width": ci_width,
+        "beta_ci_z": float(z),
+        "noise_variance_mean": sigma2,
+        "pred_energy": pred_energy,
+        "variance_formula": "Var(beta) = sigma^2 / (pred . pred)",
+    }
+
+
+def classify_beta_interval(
+    ci_low: float,
+    ci_high: float,
+    beta_range: tuple[float, float],
+) -> str:
+    """把 CI 相对 [low, high] 的位置分成三态。
+
+    * ``inside``：CI 整体落入区间 → β 判据通过；
+    * ``low_confidence``：CI 跨过区间边界（或不可计算）→ 低置信，待加帧，
+      不直接判负；
+    * ``outside``：CI 整体在区间外 → 高置信判负。
+    """
+    low, high = float(beta_range[0]), float(beta_range[1])
+    if not (math.isfinite(float(ci_low)) and math.isfinite(float(ci_high))):
+        return "low_confidence"
+    if float(ci_low) >= low and float(ci_high) <= high:
+        return "inside"
+    if float(ci_high) < low or float(ci_low) > high:
+        return "outside"
+    return "low_confidence"
+
+
+def template_consistency_gate(
+    diff: ArrayLike,
+    pred: ArrayLike,
+    beta: float,
+    cosine_vs_predicted: float,
+    *,
+    cosine_min: float,
+) -> dict[str, Any]:
+    """先判模板，再判 β：模板失配时 β 无效，并作为 L2 探针上报。
+
+    两个条件：
+
+    1. ``cosine_vs_predicted >= cosine_min``（沿用预注册门限，不按数据回看调整）；
+    2. 残差与 pred 不相关。注意 β 用最小二乘估计时 ``residual ⟂ pred`` 是
+       恒等式，因此这一项只校验估计器实现没有失控（容差
+       :data:`RESIDUAL_ORTHOGONALITY_TOL`），真正的模板失配由余弦门判定。
+    """
+    measured = _array(diff)
+    template = _array(pred)
+    residual = measured - float(beta) * template
+    residual_cos = cosine(residual, template)
+    cos_value = float(cosine_vs_predicted)
+    cos_ok = math.isfinite(cos_value) and cos_value >= float(cosine_min)
+    orth_ok = math.isnan(residual_cos) or abs(residual_cos) <= RESIDUAL_ORTHOGONALITY_TOL
+    valid = bool(cos_ok and orth_ok)
+    reasons: list[str] = []
+    if not cos_ok:
+        reasons.append(f"cosine {cos_value} < {cosine_min}")
+    if not orth_ok:
+        reasons.append(
+            f"residual 与 pred 相关 {residual_cos:.3g} "
+            f"> {RESIDUAL_ORTHOGONALITY_TOL:g}"
+        )
+    return {
+        "valid": valid,
+        "state": "ok" if valid else "template_mismatch",
+        "cosine_min": float(cosine_min),
+        "residual_cosine": residual_cos,
+        "residual_rms": _rms(residual),
+        "reasons": reasons,
+        "l2_probe_note": (
+            "模板失配是 L2（调制体制改变）探针：上报硬件排查，不据此调阈值"
+            if not valid
+            else None
+        ),
+    }
+
+
+def resolve_beta_state(
+    *,
+    template_valid: bool,
+    ci_state: str,
+    diff_snr: float,
+    snr_min: float,
+) -> str:
+    """合并模板门、SNR 与 CI 三态，得到 β 的最终状态。
+
+    ``low_confidence`` 优先于 ``outside``：低 SNR 下 CI 的方差模型
+    （独立像素高斯噪声）不成立，不能把点估计或窄 CI 当成高置信判负依据。
+    """
+    if not template_valid:
+        return "template_mismatch"
+    if not math.isfinite(float(diff_snr)) or float(diff_snr) < float(snr_min):
+        return "low_confidence"
+    if ci_state not in BETA_CI_STATES:
+        raise ValueError(f"unknown ci_state: {ci_state}")
+    return ci_state
+
+
+def robust_frame_weights(
+    frames: ArrayLike,
+    *,
+    mad_scale: float = ROBUST_MAD_SCALE,
+) -> dict[str, Any]:
+    """按逐帧窗口总能量与峰值的 MAD 偏离给帧下权（Huber/Cauchy 型）。
+
+    ``d_i = max(|sum_i - median(sum)|, |peak_i - median(peak)|) / (1.4826·MAD)``，
+    ``w_i = 1 / (1 + (d_i / 3)²)``。3 是固定 3σ 规则，不按数据回看调整；
+    MAD=0（全帧一致）时权重全为 1。
+    """
+    stack = _array(frames)
+    if stack.ndim != 3:
+        raise ValueError(f"frames must be (n, h, w), got {stack.shape}")
+
+    def _zscores(values: np.ndarray) -> np.ndarray:
+        median = float(np.median(values))
+        mad = float(np.median(np.abs(values - median))) * _MAD_TO_SIGMA
+        if mad <= 0.0:
+            # 超过半数帧完全相同时 MAD 退化：用相对中位数的平均绝对偏差兜底，
+            # 否则单个离群帧会因为 MAD=0 被误当成正常帧。
+            mad = float(np.mean(np.abs(values - median)))
+        if mad <= 0.0:
+            return np.zeros_like(values)
+        return np.abs(values - median) / mad
+
+    sums = stack.reshape(stack.shape[0], -1).sum(axis=1)
+    peaks = stack.reshape(stack.shape[0], -1).max(axis=1)
+    z_scores = np.maximum(_zscores(sums), _zscores(peaks))
+    scale = float(mad_scale)
+    if scale <= 0.0:
+        raise ValueError("mad_scale must be positive")
+    weights = 1.0 / (1.0 + np.square(z_scores / scale))
+    return {
+        "weights": weights,
+        "z_scores": z_scores,
+        "n_downweighted": int(np.count_nonzero(weights < 0.5)),
+        "mad_scale": scale,
+        "frame_sum": sums,
+        "frame_peak": peaks,
+    }
+
+
+def frame_budget(
+    *,
+    current_snr: float,
+    target_snr: float,
+    frames_per_probe: int,
+    probes_per_block: int = 4,
+) -> dict[str, Any]:
+    """每探针帧预算：逐帧噪声独立时 SNR ∝ √n，故 n ∝ SNR²。
+
+    ``n_target = n_now × (SNR_target / SNR_now)²``。这是采集前预算依据，
+    不是把低 SNR 块事后救成通过。
+    """
+    now = float(current_snr)
+    target = float(target_snr)
+    n_now = int(frames_per_probe)
+    if not (math.isfinite(now) and now > 0.0 and math.isfinite(target) and target > 0.0):
+        raise ValueError("current_snr and target_snr must be positive finite")
+    if n_now <= 0:
+        raise ValueError("frames_per_probe must be positive")
+    inflation = (target / now) ** 2
+    n_target = int(math.ceil(n_now * inflation))
+    return {
+        "current_snr": now,
+        "target_snr": target,
+        "frames_per_probe_now": n_now,
+        "frames_per_probe_required": n_target,
+        "inflation_factor": inflation,
+        "total_frames_per_block": int(probes_per_block) * n_target,
+        "formula": (
+            "n_target = n_now * (SNR_target / SNR_now)^2 "
+            "(per-frame noise independent, SNR ~ sqrt(n))"
+        ),
     }

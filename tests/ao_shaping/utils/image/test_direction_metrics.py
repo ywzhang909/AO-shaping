@@ -7,14 +7,20 @@ import pytest
 
 from ao_shaping.utils.image.direction_metrics import (
     amplitude_ratio,
+    beta_confidence_interval,
     block_merge,
+    classify_beta_interval,
     core_net_energy_segment,
     cosine,
     differential_snr,
     direction_dedup,
     effective_directions,
+    frame_budget,
     relative_l2,
+    resolve_beta_state,
+    robust_frame_weights,
     session_resample,
+    template_consistency_gate,
 )
 
 
@@ -192,3 +198,100 @@ def test_effective_directions_and_joint_dedup() -> None:
         response_similarity_min=0.999,
     )
     np.testing.assert_array_equal(not_duplicate["retained_indices"], [0, 1])
+
+
+# --------------------------------------------------------------------------- #
+# issue #260：解析 CI / 模板门 / 鲁棒帧加权 / 帧预算
+# --------------------------------------------------------------------------- #
+
+
+def test_beta_confidence_interval_matches_closed_form_and_scales_with_noise() -> None:
+    pred = np.array([1.0, 2.0, 3.0, 4.0])
+    diff = pred.copy()
+    sigma2 = 0.04
+    result = beta_confidence_interval(diff, pred, np.full(4, sigma2))
+    assert result["beta_point"] == pytest.approx(1.0)
+    assert result["pred_energy"] == pytest.approx(30.0)
+    assert result["beta_se"] == pytest.approx(math.sqrt(sigma2 / 30.0))
+    assert result["beta_ci_z"] == pytest.approx(1.96)
+    assert result["beta_ci_low"] < 1.0 < result["beta_ci_high"]
+
+    # σ² 翻倍 → SE 乘 √2，CI 宽度同比缩放。
+    louder = beta_confidence_interval(diff, pred, np.full(4, 2.0 * sigma2))
+    assert louder["beta_se"] == pytest.approx(result["beta_se"] * math.sqrt(2.0))
+    assert louder["beta_ci_width"] == pytest.approx(result["beta_ci_width"] * math.sqrt(2.0))
+
+    with pytest.raises(ValueError, match="different sizes"):
+        beta_confidence_interval([1.0], [1.0, 2.0], [1.0, 1.0])
+
+
+def test_classify_beta_interval_three_states() -> None:
+    assert classify_beta_interval(0.93, 1.07, (0.75, 1.25)) == "inside"
+    assert classify_beta_interval(0.70, 0.80, (0.75, 1.25)) == "low_confidence"
+    assert classify_beta_interval(1.20, 1.30, (0.75, 1.25)) == "low_confidence"
+    assert classify_beta_interval(0.60, 0.70, (0.75, 1.25)) == "outside"
+    assert classify_beta_interval(float("nan"), float("nan"), (0.75, 1.25)) == "low_confidence"
+
+
+def test_template_gate_and_resolved_beta_state() -> None:
+    pred = np.array([1.0, 2.0, 3.0, 4.0])
+    ok = template_consistency_gate(pred, pred, 1.0, 1.0, cosine_min=0.8)
+    assert ok["state"] == "ok" and ok["valid"] is True
+    # 残差恰为零时 cosine() 按约定返回 nan；正交性检查仍判为通过。
+    assert math.isnan(ok["residual_cosine"])
+
+    # 余弦不过门 → 模板失配；L2 探针说明必须随失配出现。
+    bad = template_consistency_gate(pred, pred, 1.0, 0.5, cosine_min=0.8)
+    assert bad["state"] == "template_mismatch"
+    assert bad["l2_probe_note"] and "L2" in bad["l2_probe_note"]
+
+    # 残差与 pred 相关（非最小二乘 beta）→ 模板失配。
+    tilted = template_consistency_gate(pred * 1.5, pred, 1.0, 0.99, cosine_min=0.8)
+    assert tilted["state"] == "template_mismatch"
+    assert any("residual" in reason for reason in tilted["reasons"])
+
+    assert resolve_beta_state(
+        template_valid=False, ci_state="inside", diff_snr=20.0, snr_min=6.0
+    ) == "template_mismatch"
+    # 低 SNR 优先于 outside：点估计/窄 CI 都不直接判负。
+    assert resolve_beta_state(
+        template_valid=True, ci_state="outside", diff_snr=1.5, snr_min=6.0
+    ) == "low_confidence"
+    assert resolve_beta_state(
+        template_valid=True, ci_state="outside", diff_snr=12.0, snr_min=6.0
+    ) == "outside"
+    assert resolve_beta_state(
+        template_valid=True, ci_state="inside", diff_snr=12.0, snr_min=6.0
+    ) == "inside"
+
+
+def test_robust_frame_weights_stable_and_jitter() -> None:
+    rng = np.random.default_rng(260)
+    base = np.full((4, 4), 10.0)
+    stable = np.stack([base + rng.normal(0.0, 0.05, size=(4, 4)) for _ in range(6)])
+    stable_result = robust_frame_weights(stable)
+    assert stable_result["weights"].shape == (6,)
+    # 稳定帧下 MAD 归一化后的 z 只是小样本噪声；不应出现系统性大幅下权。
+    assert stable_result["n_downweighted"] <= 1
+    assert float(np.min(stable_result["weights"])) > 0.3
+
+    # 一帧峰值跳变 5 倍：该帧被显著下权，其余保持接近 1。
+    jitter = np.stack([base.copy() for _ in range(6)])
+    jitter[2] *= 5.0
+    jitter_result = robust_frame_weights(jitter)
+    assert jitter_result["n_downweighted"] == 1
+    assert jitter_result["weights"][2] < 0.5
+    assert float(np.min(np.delete(jitter_result["weights"], 2))) > 0.9
+
+    with pytest.raises(ValueError, match="must be"):
+        robust_frame_weights(np.zeros((2, 2)))
+
+
+def test_frame_budget_scales_as_snr_squared() -> None:
+    budget = frame_budget(current_snr=1.5, target_snr=6.0, frames_per_probe=5)
+    assert budget["inflation_factor"] == pytest.approx(16.0)
+    assert budget["frames_per_probe_required"] == 80
+    assert budget["total_frames_per_block"] == 320
+    assert "sqrt(n)" in budget["formula"]
+    with pytest.raises(ValueError, match="positive finite"):
+        frame_budget(current_snr=float("nan"), target_snr=6.0, frames_per_probe=5)
