@@ -6480,7 +6480,18 @@ T-30 应用，但确有语义错置，例如 `docs/paper_gs_refine_experiment.md
 
 **本机故障（阻断一切 pytest，与代码无关）**：`nvidia-smi` 报 `Driver/library version mismatch`
 （NVML 580.196），内核驱动模块与用户态库版本不一致；`run_pytest.sh` 无条件传 `--gpus device=0`
-（`AO_GPU=` 置空也绕不过），因此**任何**测试运行都在容器创建阶段失败。三条硬门禁走 `oxpy`
-（不占 GPU）仍可验证，故本轮上述改动只拿到门禁级证据，**未取得 pytest 级证据**。
+（`AO_GPU=` 置空也绕不过），因此经 `run_pytest.sh` 的测试运行都在容器创建阶段失败。
 修复需重载 nvidia 内核模块或重启，属宿主机级破坏性操作，且本机有 Xorg 与其他线可能在用的 GPU
 任务，须由人确认后再做。
+
+**但该故障并不等于无法验证（本轮实测）**：`--gpus` 只是 `run_pytest.sh` 硬编码上去的，
+而 `ao-shaping-test:cpu` 镜像本来就不需要 GPU。按该脚本的参数**逐项等价复刻一条 `docker run`
+并去掉 `--gpus`**，即可正常收集与执行；本轮据此拿到 `test_conventions.py` 与
+`test_phase_speed.py` 合计 **114 passed / 1 skipped**，上述两项门禁修复已取到 pytest 级证据。
+复刻时必须保留 `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_0=safe.directory` / `GIT_CONFIG_VALUE_0`
+三条，否则容器内以 root 跑 git 会因 "dubious ownership" 让所有 shelling-out 的守卫静默失效。
+
+两点踩坑记录：其一，`REPO` 由 `BASH_SOURCE` 推出，把脚本复制成"去掉 `--gpus` 的副本"会把仓库根
+指错，所以宁可手工复刻也不在共享工作树里落未跟踪文件；其二，改用 pybox 之类通用 Python 环境直跑
+pytest 会因仓库 `addopts` 含 `--timeout` 而缺 `pytest-timeout` 报错，且该环境内没有 `git`，
+凡调用 git 的守卫只会报 `FileNotFoundError: 'git'` —— **那不是代码缺陷**，照它改代码就上了当。
