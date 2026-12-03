@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -361,6 +362,131 @@ def test_run_sweep_acquires_and_releases_lock_per_pair(tmp_path: Path) -> None:
     # 每对一次 acquire + 一次 release (复用 measure 的 lock 注入逻辑).
     assert lock.events.count("acquire(timeout=1800.0)") == 2
     assert lock.events.count("release") == 2
+
+
+# ── 重复采集与一致性 ────────────────────────────────────────────────────────
+
+
+def test_run_sweep_repeat_creates_separate_dirs_and_records(tmp_path: Path) -> None:
+    records = sweep.run_sweep(
+        [sweep.FlipPair(0, 256)],
+        _make_config(tmp_path),
+        tmp_path,
+        repeat=3,
+        slm_factory=_slm_factory(),
+        camera_factory=_camera_factory(),
+        lock_factory=lambda: _RecordingLock(),
+    )
+    assert len(records) == 3
+    assert [record.repeat for record in records] == [1, 2, 3]
+    assert records[0].run_dir == str(tmp_path / "01_up_a0_b256" / "r01")
+    assert records[1].run_dir == str(tmp_path / "01_up_a0_b256" / "r02")
+    assert records[2].run_dir == str(tmp_path / "01_up_a0_b256" / "r03")
+    for ri, record in enumerate(records, start=1):
+        assert (
+            Path(record.run_dir) / f"flip_up_0_256_r{ri:02d}_result.json"
+        ).exists()
+    assert (
+        tmp_path / "01_up_a0_b256" / "r02" / "flip_up_0_256_r02_result.json"
+    ).exists()
+
+
+def test_run_sweep_repeat_rejects_zero(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="repeat"):
+        sweep.run_sweep([sweep.FlipPair(0, 16)], _make_config(tmp_path), tmp_path, repeat=0)
+
+
+def test_repeat_consistency_flags_inconsistent_metric() -> None:
+    base = sweep.FlipRecord(
+        seq=1,
+        gray_a=0,
+        gray_b=256,
+        delta_gray=256,
+        direction="up",
+        status=sweep.STATUS_MEASURED,
+        t_response_ms=10.0,
+        t_settle_ms=20.0,
+        t_settle_upper_bound_ms=None,
+        frames_to_settle=2,
+        fps_measured=100.0,
+        fps_requested=200.0,
+        median_frame_interval_ms=10.0,
+        n_frames=8,
+        exposure_ms=0.5,
+        pattern="blaze",
+        saturated_frame_count=0,
+        run_dir="run",
+    )
+    records = [
+        replace(base, repeat=1, t_response_ms=10.0, t_settle_ms=20.0),
+        replace(base, repeat=2, t_response_ms=10.5, t_settle_ms=20.5),
+        replace(base, repeat=3, t_response_ms=18.0, t_settle_ms=20.6),
+    ]
+    entries = sweep.repeat_consistency(records)
+    assert len(entries) == 1
+    assert entries[0]["n_repeats"] == 3
+    # 10/10.5/18 的中位数 10, 18 偏 80% ⇒ inconsistent; settle 偏 3% ⇒ consistent.
+    assert entries[0]["t_response_ms"]["verdict"] == "inconsistent"
+    assert entries[0]["t_settle_ms"]["verdict"] == "consistent"
+
+
+def test_repeat_consistency_needs_three_repeats() -> None:
+    def make_record(repeat: int) -> sweep.FlipRecord:
+        return sweep.FlipRecord(
+            seq=1,
+            gray_a=0,
+            gray_b=16,
+            delta_gray=16,
+            direction="up",
+            status=sweep.STATUS_MEASURED,
+            t_response_ms=1.0,
+            t_settle_ms=2.0,
+            t_settle_upper_bound_ms=None,
+            frames_to_settle=1,
+            fps_measured=100.0,
+            fps_requested=200.0,
+            median_frame_interval_ms=10.0,
+            n_frames=8,
+            exposure_ms=0.5,
+            pattern="blaze",
+            saturated_frame_count=0,
+            run_dir="run",
+            repeat=repeat,
+        )
+
+    assert sweep.repeat_consistency([make_record(1), make_record(2)]) == []
+    entries = sweep.repeat_consistency([make_record(1), make_record(2), make_record(3)])
+    assert entries[0]["t_response_ms"]["verdict"] == "consistent"
+
+
+def test_summary_json_includes_repeat_consistency(tmp_path: Path) -> None:
+    records = sweep.run_sweep(
+        [sweep.FlipPair(0, 256)],
+        _make_config(tmp_path),
+        tmp_path,
+        repeat=3,
+        slm_factory=_slm_factory(),
+        camera_factory=_camera_factory(),
+    )
+    _, json_path = sweep.write_summary(records, tmp_path)
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert "repeat_consistency" in payload
+    assert payload["repeat_consistency"][0]["n_repeats"] == 3
+    assert "repeat" in payload["csv_columns"]
+
+
+def test_parse_args_repeat_and_capture_window() -> None:
+    args = sweep.parse_args(
+        [
+            "--out-dir", str(Path("data/debug/sweep_test")),
+            "--repeat", "3",
+            "--capture-window-s", "6",
+        ]
+    )
+    assert args.repeat == 3
+    assert args.capture_window_s == 6.0
+    config = sweep._build_base_config(args)
+    assert config.capture_window_s == 6.0
 
 
 def test_run_sweep_continues_after_single_pair_failure(tmp_path: Path) -> None:

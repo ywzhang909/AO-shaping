@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -369,6 +370,40 @@ def test_run_speed_measurement_uses_camera_registry(monkeypatch: pytest.MonkeyPa
     CAMERA_TYPES.pop(name, None)
 
 
+def test_capture_window_s_stops_by_wall_clock_and_records_actual_frames(
+    tmp_path: Path,
+) -> None:
+    """给 capture_window_s 时按墙钟停, n_frames 只作硬上限, payload 记实采帧数."""
+
+    class SlowCamera(FakeCamera):
+        def get_numpy_image(
+            self, n_sample: int = 1, skip_first: bool = True
+        ) -> np.ndarray:
+            time.sleep(0.01)
+            return super().get_numpy_image(n_sample, skip_first)
+
+    cam = SlowCamera(_make_frames(n_baseline=3, n_steps=200))
+    outcome = _run_with_fakes(
+        tmp_path, FakeSLM(), cam, n_frames=200, capture_window_s=0.1
+    )
+    config_payload = outcome.payload["config"]
+    n_captured = config_payload["n_frames_captured"]
+    assert config_payload["capture_window_s"] == 0.1
+    assert config_payload["n_frames"] == 200  # 硬上限原样记录
+    assert 2 <= n_captured < 200
+    assert len(outcome.payload["timestamps_unix_s"]) == n_captured
+    assert len(outcome.payload["trace"]) == 3 + n_captured
+
+
+def test_capture_window_s_none_keeps_fixed_frame_count(tmp_path: Path) -> None:
+    """未给 capture_window_s 时仍固定采 n_frames 帧 (向后兼容)."""
+    cam = FakeCamera(_make_frames(n_baseline=3, n_steps=8))
+    outcome = _run_with_fakes(tmp_path, FakeSLM(), cam, n_frames=8)
+    assert outcome.payload["config"]["capture_window_s"] is None
+    assert outcome.payload["config"]["n_frames_captured"] == 8
+    assert len(cam.calls) == 11
+
+
 # ── CLI ────────────────────────────────────────────────────────────────────
 
 
@@ -385,6 +420,7 @@ def test_cli_help_shows_flags() -> None:
         "--gray-a",
         "--gray-b",
         "--n-frames",
+        "--capture-window-s",
         "--settle-s",
         "--save-frames",
         "--pattern",

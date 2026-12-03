@@ -13,8 +13,10 @@
    轮换到一个**新**内存槽, ``wait_time_s=settle_s`` 让像素翻转;
 2. 采集 ``baseline_window`` 帧基线;
 3. 写图案 B (gray-b) 到**另一个**新槽, ``wait_time_s=0`` 立即开始采集;
-4. 逐帧 ``get_numpy_image(1, skip_first=False)`` 采集 ``n_frames`` 帧, 用
-   ``time.perf_counter()`` 记录每帧墙钟时间戳;
+4. 逐帧 ``get_numpy_image(1, skip_first=False)`` 采集: 默认固定 ``n_frames``
+   帧, 给定 ``capture_window_s`` 时改为按墙钟时长采集 (``n_frames`` 退化为
+   帧数硬上限, 实际帧数由真实帧率决定 —— ROI 提帧率后窗口不会提前截断);
+   用 ``time.perf_counter()`` 记录每帧墙钟时间戳;
 5. 每帧取 :func:`~ao_shaping.tools.slm.phase_speed.core.far_field_metric`,
    把 "基线帧 + 阶跃后帧" 拼成一条 trace 交给 :func:`analyze_step`;
    报告的响应时间/稳定时间**减去基线帧前缀**, 使 ``t=0`` 恰好是阶跃帧.
@@ -215,6 +217,18 @@ def run_speed_measurement(
         )
         slm = stack.enter_context(slm_factory(config))
         cam = stack.enter_context(camera_factory(config))
+
+        # 设置 ROI: 只读 0 级光斑区域, 大幅缩短 GigE 读出时间
+        if config.roi_center is not None and config.roi_size is not None:
+            actual_size, actual_center = cam.reset_window(
+                center=config.roi_center,
+                size=config.roi_size,
+            )
+            logger.info(
+                "已设 ROI: 请求 center={} size={} → 生效 center={} size={}",
+                config.roi_center, config.roi_size, actual_center, actual_size,
+            )
+
         return _run_session(config, slm, cam)
 
 
@@ -242,11 +256,25 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
         baseline_metrics.append(far_field_metric(frame))
 
     # 2) 写 B (不等额外稳定) + 立即逐帧采集并记录时间戳.
+    # capture_window_s 给定时按墙钟时长采集: n_frames 仅作帧数硬上限, 实际
+    # 帧数由真实帧率决定 (ROI 提帧率后窗口内帧数膨胀, 稳定过程不被窗口截断).
     slot_b = write_pattern(slm, rotator, pattern_b, 0.0)
     step_metrics: list[float] = []
     step_frames: list[np.ndarray] = []
     timestamps: list[float] = []
-    for _ in range(n_frames):
+    window_s = (
+        float(config.capture_window_s) if config.capture_window_s is not None else 0.0
+    )
+    deadline = time.perf_counter() + window_s if window_s > 0.0 else None
+    while len(step_frames) < n_frames:
+        if deadline is not None and time.perf_counter() >= deadline:
+            logger.info(
+                "采集窗口 {:.1f}s 已满: 实采 {} 帧 (帧数硬上限 {} 帧)",
+                window_s,
+                len(step_frames),
+                n_frames,
+            )
+            break
         t0 = time.perf_counter()
         frame = np.asarray(cam.get_numpy_image(1, skip_first=False))
         t1 = time.perf_counter()
@@ -312,12 +340,16 @@ def _run_session(config: "SpeedConfig", slm: Any, cam: Any) -> SpeedMeasurementR
             "pattern": config.pattern,
             "period_px": config.period_px,
             "n_frames": n_frames,
+            "n_frames_captured": len(step_frames),
+            "capture_window_s": config.capture_window_s,
             "n_baseline": n_baseline,
             "settle_s": config.settle_s,
             "baseline_window": n_baseline,
             "settle_window": int(config.settle_window),
             "settle_fraction": config.settle_fraction,
             "response_fraction": config.response_fraction,
+            "roi_center": config.roi_center,
+            "roi_size": config.roi_size,
         },
         "device": {
             "panel_shape": list(shape),

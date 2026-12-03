@@ -74,6 +74,7 @@ __all__ = [
     "build_record",
     "main",
     "parse_gray_pairs",
+    "repeat_consistency",
     "run_sweep",
     "settle_status",
     "write_summary",
@@ -102,6 +103,7 @@ SUMMARY_JSON_NAME = "flip_gray_sweep_summary.json"
 #: 汇总 CSV 列 (顺序即表头顺序); ``t_settle_ms`` 在 upper_bound_only 行留空.
 CSV_COLUMNS: tuple[str, ...] = (
     "seq",
+    "repeat",
     "gray_a",
     "gray_b",
     "delta_gray",
@@ -128,6 +130,11 @@ STATUS_MEASURED = "measured"
 STATUS_NOT_SETTLED = "not_settled"
 STATUS_NO_TRANSITION = "no_transition"
 STATUS_ERROR = "error"
+
+#: 一致性汇总所需的最少重复次数 (同 gray 对).
+MIN_REPEAT_FOR_CONSISTENCY = 3
+#: t_response/t_settle 相对中位数的允许偏离 (20%).
+REPEAT_CONSISTENCY_TOL = 0.2
 
 
 @dataclass(frozen=True)
@@ -262,11 +269,13 @@ class FlipRecord:
     saturated_frame_count: int
     run_dir: str
     caveats: list[str] = field(default_factory=list)
+    repeat: int = 1
 
     def to_row(self) -> dict[str, str]:
         """CSV 行: ``None`` 一律空串, 数值保留可读精度."""
         return {
             "seq": str(self.seq),
+            "repeat": str(self.repeat),
             "gray_a": str(self.gray_a),
             "gray_b": str(self.gray_b),
             "delta_gray": str(self.delta_gray),
@@ -312,6 +321,8 @@ def build_record(
     outcome: Any,
     config: SpeedConfig,
     run_dir: Path,
+    *,
+    repeat: int = 1,
 ) -> FlipRecord:
     """把 ``SpeedMeasurementResult`` 压成汇总表的一行, 并写上界/失效判读."""
     payload = outcome.payload
@@ -344,8 +355,14 @@ def build_record(
         t_settle_reported = result.t_settle_ms
 
     if status == STATUS_NOT_SETTLED:
+        window_hint = (
+            f"{float(config.capture_window_s):.1f}s 墙钟窗口 (帧上限 {int(config.n_frames)})"
+            if config.capture_window_s is not None
+            else f"{int(config.n_frames)} 帧"
+        )
         caveats.append(
-            f"未在 {int(config.n_frames)} 帧内进入稳定带: 加长 --n-frames 或降曝光重测."
+            f"未在 {window_hint} 内进入稳定带: "
+            "加长 --capture-window-s/--n-frames 或降曝光重测."
         )
     if status == STATUS_NO_TRANSITION:
         caveats.append(
@@ -385,11 +402,18 @@ def build_record(
         saturated_frame_count=len(saturated),
         run_dir=str(run_dir),
         caveats=caveats,
+        repeat=int(repeat),
     )
 
 
 def _error_record(
-    seq: int, pair: FlipPair, config: SpeedConfig, run_dir: Path, exc: BaseException
+    seq: int,
+    pair: FlipPair,
+    config: SpeedConfig,
+    run_dir: Path,
+    exc: BaseException,
+    *,
+    repeat: int = 1,
 ) -> FlipRecord:
     """单对失败时的一行 (数值列留空, 错误写进 caveats)."""
     return FlipRecord(
@@ -412,6 +436,7 @@ def _error_record(
         saturated_frame_count=0,
         run_dir=str(run_dir),
         caveats=[f"测量失败: {type(exc).__name__}: {exc}"],
+        repeat=int(repeat),
     )
 
 
@@ -420,6 +445,7 @@ def run_sweep(
     base_config: SpeedConfig,
     out_dir: Path,
     *,
+    repeat: int = 1,
     slm_factory: Callable[[Any], Any] | None = None,
     camera_factory: Callable[[Any], Any] | None = None,
     lock_factory: Callable[[], Any] | None = None,
@@ -427,51 +453,127 @@ def run_sweep(
 ) -> list[FlipRecord]:
     """逐对执行 ``run_speed_measurement``, 返回汇总行 (不写汇总表).
 
-    每对各自的产物落在 ``out_dir/<seq>_<dir>_a.._b../``; 设备与台面锁的打开/
+    每对各自的产物落在 ``out_dir/<seq>_<dir>_a.._b../``; ``repeat > 1`` 时
+    第 ri 次落在 ``.../r{ri:02d}/`` 子目录, 避免覆盖. 设备与台面锁的打开/
     释放仍由 ``run_speed_measurement`` 负责 (本函数只把工厂透传).
     ``slm_factory``/``camera_factory`` 注入测试替身时即离线运行; 都不注入时
     才是真设备.
     """
+    n_repeat = int(repeat)
+    if n_repeat < 1:
+        raise ValueError(f"repeat 必须 >= 1, 收到 {repeat}")
     out_dir = Path(out_dir)
     _guard_derived_dir(out_dir)
     records: list[FlipRecord] = []
     total = len(pairs)
     for seq, pair in enumerate(pairs, start=1):
-        run_dir = out_dir / f"{seq:02d}_{pair.direction}_a{pair.gray_a}_b{pair.gray_b}"
-        config = replace(
-            base_config,
-            out_dir=run_dir,
-            gray_a=pair.gray_a,
-            gray_b=pair.gray_b,
-            tag=f"flip_{pair.direction}_{pair.gray_a}_{pair.gray_b}",
-            save_frames=save_frames,
-        )
-        logger.info(
-            "扫 [{}/{}] {} {}→{} Δ={} 曝光={}ms 帧数={}",
-            seq,
-            total,
-            pair.direction,
-            pair.gray_a,
-            pair.gray_b,
-            pair.delta_gray,
-            config.exposure_ms,
-            config.n_frames,
-        )
-        try:
-            outcome = run_speed_measurement(
-                config,
-                slm_factory=slm_factory,
-                camera_factory=camera_factory,
-                lock_factory=lock_factory,
+        pair_dir = out_dir / f"{seq:02d}_{pair.direction}_a{pair.gray_a}_b{pair.gray_b}"
+        for ri in range(1, n_repeat + 1):
+            run_dir = pair_dir if n_repeat == 1 else pair_dir / f"r{ri:02d}"
+            tag = f"flip_{pair.direction}_{pair.gray_a}_{pair.gray_b}"
+            if n_repeat > 1:
+                tag += f"_r{ri:02d}"
+            config = replace(
+                base_config,
+                out_dir=run_dir,
+                gray_a=pair.gray_a,
+                gray_b=pair.gray_b,
+                tag=tag,
+                save_frames=save_frames,
             )
-        except Exception as exc:  # 单对失败不中断整轮: 设备偶发超时不该让已采数据白费
-            logger.warning(
-                "扫 [{}/{}] 失败: {}: {}", seq, total, type(exc).__name__, exc
+            logger.info(
+                "扫 [{}/{}] 第 {}/{} 次 {} {}→{} Δ={} 曝光={}ms 帧数={}",
+                seq,
+                total,
+                ri,
+                n_repeat,
+                pair.direction,
+                pair.gray_a,
+                pair.gray_b,
+                pair.delta_gray,
+                config.exposure_ms,
+                config.n_frames,
             )
-            records.append(_error_record(seq, pair, config, run_dir, exc))
-            continue
-        records.append(build_record(seq, pair, outcome, config, run_dir))
+            try:
+                outcome = run_speed_measurement(
+                    config,
+                    slm_factory=slm_factory,
+                    camera_factory=camera_factory,
+                    lock_factory=lock_factory,
+                )
+            except Exception as exc:  # 单次失败不中断整轮: 偶发超时不该让已采数据白费
+                logger.warning(
+                    "扫 [{}/{}] 第 {}/{} 次失败: {}: {}",
+                    seq, total, ri, n_repeat, type(exc).__name__, exc,
+                )
+                records.append(_error_record(seq, pair, config, run_dir, exc, repeat=ri))
+                continue
+            records.append(build_record(seq, pair, outcome, config, run_dir, repeat=ri))
     return records
+
+
+def repeat_consistency(records: Sequence[FlipRecord]) -> list[dict[str, Any]]:
+    """同 gray 对重复 >=3 次时, 统计 t_response/t_settle 相对中位数的偏离.
+
+    判据: 所有非空值与中位数的相对偏离 <= 20% 视为 ``consistent``, 否则
+    ``inconsistent``; 中位数为 0 时只有全部为 0 才 consistent.
+    ``upper_bound_only`` 行的 ``t_settle_ms`` 为空, 不参与 settle 比较.
+    """
+    groups: dict[tuple[int, int], list[FlipRecord]] = {}
+    for record in records:
+        groups.setdefault((record.gray_a, record.gray_b), []).append(record)
+
+    entries: list[dict[str, Any]] = []
+    for (gray_a, gray_b), rows in sorted(groups.items()):
+        if len(rows) < MIN_REPEAT_FOR_CONSISTENCY:
+            continue
+        entry: dict[str, Any] = {
+            "gray_a": gray_a,
+            "gray_b": gray_b,
+            "n_repeats": len(rows),
+            "n_status_measured": sum(1 for r in rows if r.status == STATUS_MEASURED),
+            "n_status_upper_bound": sum(
+                1 for r in rows if r.status == STATUS_UPPER_BOUND
+            ),
+        }
+        for attribute in ("t_response_ms", "t_settle_ms"):
+            values = [
+                float(value)
+                for record in rows
+                if (value := getattr(record, attribute)) is not None
+            ]
+            if not values:
+                entry[attribute] = {"n": 0, "verdict": "n/a"}
+                continue
+            median = statistics.median(values)
+            reported = {
+                "n": len(values),
+                "values_ms": [round(value, 3) for value in values],
+                "median_ms": round(median, 3),
+            }
+            if median == 0.0 and not all(value == 0.0 for value in values):
+                reported.update(
+                    max_relative_deviation=None,
+                    verdict="inconsistent",
+                    reason="中位数为 0 且存在非零值, 相对偏离无定义",
+                )
+            else:
+                max_dev = (
+                    0.0
+                    if median == 0.0
+                    else max(abs(value - median) / median for value in values)
+                )
+                reported.update(
+                    max_relative_deviation=round(max_dev, 4),
+                    verdict=(
+                        "consistent"
+                        if max_dev <= REPEAT_CONSISTENCY_TOL
+                        else "inconsistent"
+                    ),
+                )
+            entry[attribute] = reported
+        entries.append(entry)
+    return entries
 
 
 def write_summary(
@@ -508,6 +610,7 @@ def write_summary(
             "Δgray 相同的 up/down 两行起点不同: 比较方向时先核对 gray_a.",
         ],
         "records": [record.to_json() for record in records],
+        "repeat_consistency": repeat_consistency(records),
     }
     if plan is not None:
         payload["plan"] = plan
@@ -530,6 +633,8 @@ def build_plan(
     pairs: Sequence[FlipPair],
     out_dir: Path,
     base_config: SpeedConfig,
+    *,
+    repeat: int = 1,
 ) -> dict[str, Any]:
     """扫描计划 (plan.json): 灰度对清单、运行目录、参数与上机前确认项."""
     runs = [
@@ -553,6 +658,8 @@ def build_plan(
         "parameters": {
             "exposure_ms": base_config.exposure_ms,
             "n_frames": base_config.n_frames,
+            "capture_window_s": base_config.capture_window_s,
+            "repeat": int(repeat),
             "baseline_window": base_config.baseline_window,
             "settle_window": base_config.settle_window,
             "settle_fraction": base_config.settle_fraction,
@@ -564,18 +671,25 @@ def build_plan(
             "wavelength_nm": base_config.wavelength_nm,
             "cam_type": base_config.cam_type,
             "cam_id": base_config.cam_id,
+            "roi_center": list(base_config.roi_center)
+            if base_config.roi_center is not None
+            else None,
+            "roi_size": list(base_config.roi_size)
+            if base_config.roi_size is not None
+            else None,
         },
         "gray_pairs": runs,
         "n_pairs": len(runs),
         "summary_files": [SUMMARY_CSV_NAME, SUMMARY_JSON_NAME],
         "warnings": [
-            "每对 = 一次设备 open/close + 一次台面锁; "
-            f"{len(runs)} 对意味着 {len(runs)} 次开关, 上机前请确认耗时可接受.",
+            "每对每次重复 = 一次设备 open/close + 一次台面锁; "
+            f"{len(runs)} 对 × {int(repeat)} 次意味着 {len(runs) * int(repeat)} 次开关, "
+            "上机前请确认耗时可接受.",
             "灰度限定 0..1022 (1023 被 clip, 1024 回绕成 0).",
             "Δgray 小于噪声阈时 0 级调制度弱, 需更高曝光或更大 Δ 才能看到跃迁.",
             "blaze 的 0 级效率 η0=sinc²(Φ/2) 在 g≈0 与 g≈993 处取极大/极小、"
             "斜率≈0: 锚 0 的小 Δ 只产生极小的 0 级变化 (可能判 no_transition)."
-            " 小 Δ 建议加中段锚 (如 --anchors 0,480, 那里 dη0/dg 最大),"
+            " 小 Δ 建议用中段锚 (如 --anchors 0,250: 250 兼顾信号强度与斜率),"
             " φ 与灰度关系见 build_pattern 的 blaze 分支.",
         ],
         "needs_operator_confirmation": [
@@ -586,6 +700,23 @@ def build_plan(
             "n_frames (默认 80: 足以覆盖 ~0.1-1 s 的稳定过程)",
         ],
     }
+
+
+def _parse_roi_arg(value: str | None) -> tuple[int, int] | None:
+    """解析 'X,Y' 形式的 ROI 参数为 (x, y) 元组."""
+    if value is None:
+        return None
+    try:
+        parts = value.split(",")
+        if len(parts) != 2:
+            raise ValueError("必须为 'X,Y' 格式")
+        x = int(parts[0].strip())
+        y = int(parts[1].strip())
+        if x <= 0 or y <= 0:
+            raise ValueError("X,Y 必须为正整数")
+        return (x, y)
+    except Exception as e:
+        raise ValueError(f"无效的 ROI 参数 '{value}': {e}")
 
 
 def _build_base_config(args: argparse.Namespace) -> SpeedConfig:
@@ -600,6 +731,7 @@ def _build_base_config(args: argparse.Namespace) -> SpeedConfig:
         gray_a=0,
         gray_b=1,
         n_frames=args.n_frames,
+        capture_window_s=args.capture_window_s,
         settle_s=args.settle_s,
         pattern=args.pattern,
         period_px=args.period_px,
@@ -609,6 +741,8 @@ def _build_base_config(args: argparse.Namespace) -> SpeedConfig:
         settle_window=args.settle_window,
         settle_fraction=args.settle_fraction,
         response_fraction=args.response_fraction,
+        roi_center=_parse_roi_arg(args.roi_center),
+        roi_size=_parse_roi_arg(args.roi_size),
     )
 
 
@@ -642,7 +776,24 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             " probe_optical_path_validity.py 重标定, 确认最亮帧不削顶)"
         ),
     )
-    parser.add_argument("--n-frames", type=int, default=80, help="阶跃后采集帧数")
+    parser.add_argument(
+        "--n-frames", type=int, default=80, help="阶跃后采集帧数 (capture-window-s 给定时作帧数硬上限)"
+    )
+    parser.add_argument(
+        "--capture-window-s",
+        type=float,
+        default=None,
+        help=(
+            "阶跃后按墙钟秒数采集 (给定时实际帧数由真实帧率决定, n-frames 只作上限; "
+            "ROI 提帧率后避免窗口截断稳定过程; 默认 None=固定帧数)"
+        ),
+    )
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="同一 gray 对重复次数 (≥1; ≥3 次时汇总 t_response/t_settle 一致性 ±20%%)",
+    )
     parser.add_argument(
         "--settle-s", type=float, default=0.0, help="写 A 后的额外稳定秒数"
     )
@@ -661,6 +812,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--settle-fraction", type=float, default=0.1, help="稳定带比例")
     parser.add_argument(
         "--response-fraction", type=float, default=0.9, help="响应判据比例"
+    )
+    parser.add_argument(
+        "--roi-center",
+        default=None,
+        help="相机 ROI 中心 (col,row), 如 1103,1228; 默认全帧",
+    )
+    parser.add_argument(
+        "--roi-size",
+        default=None,
+        help="相机 ROI 尺寸 (宽,高), 如 128,128; 默认全帧",
     )
     parser.add_argument("--slm-number", type=int, default=1, help="SLM 设备编号")
     parser.add_argument(
@@ -701,6 +862,21 @@ def _print_records(records: Sequence[FlipRecord]) -> None:
         )
 
 
+def _print_consistency(entries: Sequence[dict[str, Any]]) -> None:
+    """终端打印同 gray 对重复一致性 (只有 >=3 次才有条目)."""
+    if not entries:
+        return
+    print("同 gray 对重复一致性 (相对中位数, 容差 ±20%):")
+    for entry in entries:
+        for attribute in ("t_response_ms", "t_settle_ms"):
+            stat = entry[attribute]
+            print(
+                f"  {entry['gray_a']}->{entry['gray_b']} {attribute}: "
+                f"n={stat['n']} 中位={stat.get('median_ms')} "
+                f"最大偏差={stat.get('max_relative_deviation')} {stat['verdict']}"
+            )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI 入口: 默认只写扫描计划; ``--execute`` 才打开设备."""
     args = parse_args(argv)
@@ -712,7 +888,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else build_pairs(_parse_int_list(args.deltas), _parse_int_list(args.anchors))
     )
     base_config = _build_base_config(args)
-    plan = build_plan(pairs, out_dir, base_config)
+    plan = build_plan(pairs, out_dir, base_config, repeat=args.repeat)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "plan.json").write_text(
         json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -727,12 +903,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     logger.info(
-        "执行扫描: {} 对, 每对一次设备 open/close (台面锁由 run_speed_measurement 持有)",
+        "执行扫描: {} 对 × {} 次, 每次设备 open/close (台面锁由 run_speed_measurement 持有)",
         len(pairs),
+        args.repeat,
     )
-    records = run_sweep(pairs, base_config, out_dir, save_frames=args.save_frames)
+    records = run_sweep(
+        pairs, base_config, out_dir, repeat=args.repeat, save_frames=args.save_frames
+    )
     write_summary(records, out_dir, plan=plan)
     _print_records(records)
+    _print_consistency(repeat_consistency(records))
     failures = sum(1 for record in records if record.status == STATUS_ERROR)
     upper_bounds = sum(1 for record in records if record.status == STATUS_UPPER_BOUND)
     logger.info(

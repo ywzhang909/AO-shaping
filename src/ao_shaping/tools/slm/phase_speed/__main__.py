@@ -55,6 +55,16 @@ class SpeedConfig:
     n_frames: Annotated[
         int, option("--n-frames", help="阶跃后采集帧数 (默认 60)")
     ] = 60
+    capture_window_s: Annotated[
+        float | None,
+        option(
+            "--capture-window-s",
+            help=(
+                "阶跃后按墙钟秒数采集: 给定时 n-frames 仅作帧数硬上限, 实际帧数"
+                "由真实帧率决定 (ROI 提帧率后仍能覆盖足够长的稳定过程; 默认 None=固定帧数)"
+            ),
+        ),
+    ] = None
     settle_s: Annotated[
         float,
         option("--settle-s", help="写入相位后的额外稳定等待秒数 (默认 0.0, 即不额外等)"),
@@ -90,6 +100,48 @@ class SpeedConfig:
     response_fraction: Annotated[
         float, option("--response-fraction", help="响应判据占阶跃幅度比例 (默认 0.9)")
     ] = 0.9
+    roi_center: Annotated[
+        tuple[int, int] | None,
+        option(
+            "--roi-center",
+            type=str,
+            help="相机 ROI 中心 (col,row), 如 1103,1228; 默认全帧",
+        ),
+    ] = None
+    roi_size: Annotated[
+        tuple[int, int] | None,
+        option(
+            "--roi-size",
+            type=str,
+            help="相机 ROI 尺寸 (宽,高), 如 128,128; 默认全帧",
+        ),
+    ] = None
+
+
+def _parse_roi_arg(value: str | None) -> tuple[int, int] | None:
+    """解析 'X,Y' 形式的 ROI 参数为 (x, y) 元组."""
+    if value is None:
+        return None
+    try:
+        parts = value.split(",")
+        if len(parts) != 2:
+            raise ValueError("必须为 'X,Y' 格式")
+        x = int(parts[0].strip())
+        y = int(parts[1].strip())
+        if x <= 0 or y <= 0:
+            raise ValueError("X,Y 必须为正整数")
+        return (x, y)
+    except Exception as e:
+        raise click.BadParameter(f"无效的 ROI 参数 '{value}': {e}")
+
+
+def _convert_roi_params(config: SpeedConfig) -> SpeedConfig:
+    """解析 CLI 传入的 ROI 字符串参数为元组."""
+    from dataclasses import replace
+
+    roi_center = _parse_roi_arg(config.roi_center) if config.roi_center else None
+    roi_size = _parse_roi_arg(config.roi_size) if config.roi_size else None
+    return replace(config, roi_center=roi_center, roi_size=roi_size)
 
 
 @click.command()
@@ -105,6 +157,7 @@ def main(config: SpeedConfig) -> None:
     可分辨的跃迁, 结果里响应/稳定时间返回 None. 此时请用 ``--pattern blaze``
     改用闪耀光栅深度阶跃, 让 0 级亮度随相位变化.
     """
+    config = _convert_roi_params(config)
     run_speed_measurement(config)
 
 
