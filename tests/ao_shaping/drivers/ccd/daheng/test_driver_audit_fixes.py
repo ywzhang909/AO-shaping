@@ -586,6 +586,110 @@ class TestEnableAutoExposureVerifiesTheDevice:
         )
 
 
+class TestGetAutoExposureStateReadsTheRegister:
+    """``ExposureAuto`` 回读是 ``(value, symbol)``, 符号只有 Off/Continuous/Once。
+
+    历史实现按 ``auto_key == "On"`` 判定, 而设备报 ``Continuous`` ⇒ 恒报
+    ``enabled=False`` (2026-12-04 实验系统 D 项)。这里按枚举数值判定, 并锁定
+    时间范围来自寄存器真实回读 (``AutoExposureTimeMin/Max``, µs → ms)。
+    """
+
+    @staticmethod
+    def _camera(mock_cam: MagicMock):
+        from ao_shaping.drivers.ccd.daheng.driver import DahengCamera
+
+        cam = DahengCamera(cam_id=0)
+        cam.cam = mock_cam
+        mock_cam.ExposureTime.get.return_value = 2.0 * 1000.0  # 2.0 ms, µs
+        mock_cam.ExpectedGrayValue.get.return_value = 120
+        mock_cam.AutoExposureTimeMin.get.return_value = 11_000.0  # µs
+        mock_cam.AutoExposureTimeMax.get.return_value = 350_000.0  # µs
+        return cam
+
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
+    def test_continuous_is_enabled(self, _mock_gx):
+        mock_cam = MagicMock()
+        mock_cam.ExposureAuto.get.return_value = (
+            constants.GxAutoEntry.CONTINUOUS.value,
+            "Continuous",
+        )
+
+        state = self._camera(mock_cam).get_auto_exposure_state()
+
+        assert state["enabled"] is True
+        assert state["mode"] == 1
+
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
+    def test_off_is_disabled(self, _mock_gx):
+        mock_cam = MagicMock()
+        mock_cam.ExposureAuto.get.return_value = (
+            constants.GxAutoEntry.OFF.value,
+            "Off",
+        )
+
+        state = self._camera(mock_cam).get_auto_exposure_state()
+
+        assert state["enabled"] is False
+        assert state["mode"] == 0
+
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
+    def test_once_is_enabled_one_shot(self, _mock_gx):
+        """Once 只是单次收敛, 但设备此刻确实在自行调曝光 ⇒ enabled=True / mode=2。"""
+        mock_cam = MagicMock()
+        mock_cam.ExposureAuto.get.return_value = (
+            constants.GxAutoEntry.ONCE.value,
+            "Once",
+        )
+
+        state = self._camera(mock_cam).get_auto_exposure_state()
+
+        assert state["enabled"] is True
+        assert state["mode"] == 2
+
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
+    def test_unrecognized_readback_stays_disabled_without_raising(self, _mock_gx):
+        """认不出的回读不许被当成「已启用」, 也不许把状态查询炸掉。"""
+        mock_cam = MagicMock()  # ExposureAuto.get() → 裸 MagicMock
+
+        state = self._camera(mock_cam).get_auto_exposure_state()
+
+        assert state["enabled"] is False
+        assert state["mode"] == 0
+
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
+    def test_missing_register_keeps_clean_defaults(self, _mock_gx):
+        mock_cam = MagicMock()
+        mock_cam.ExposureAuto.get.side_effect = AttributeError("no such feature")
+
+        state = self._camera(mock_cam).get_auto_exposure_state()
+
+        assert state["enabled"] is False
+        assert state["target"] == 120
+        assert state["auto_time_range_ms"] == (0.0, 0.0)
+
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
+    def test_range_is_a_real_readback_in_ms(self, _mock_gx):
+        mock_cam = MagicMock()
+        mock_cam.ExposureAuto.get.return_value = (
+            constants.GxAutoEntry.CONTINUOUS.value,
+            "Continuous",
+        )
+        cam = self._camera(mock_cam)
+
+        assert cam.get_auto_exposure_range() == (11.0, 350.0)
+        assert cam.get_auto_exposure_state()["auto_time_range_ms"] == (11.0, 350.0)
+
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
+    def test_range_unrecognized_returns_zero_pair(self, _mock_gx):
+        mock_cam = MagicMock()
+        mock_cam.AutoExposureTimeMin.get.return_value = "garbage"
+
+        cam = self._camera(mock_cam)
+        mock_cam.AutoExposureTimeMax.get.return_value = "garbage"
+
+        assert cam.get_auto_exposure_range() == (0.0, 0.0)
+
+
 class TestSetAutoExposureTargetVerifiesTheDevice:
     @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
     def test_returns_the_effective_value_after_readback(self, _mock_gx):

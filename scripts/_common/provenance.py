@@ -1486,6 +1486,12 @@ REPORTS: dict[str, ReportProvenance] = {
         environment="离线",
         note="dual_spot_fsm 自动 PID 整定：数字 FOPDT 阶跃响应 + 三公式对照 + 继电交叉验证 + 模拟相机全链路注入；实验设备接口仅预留，不访问硬件",
     ),
+    "report/benchmarks/dual_spot_fsm_tuning/dual_spot_fsm_pid_methods_report.md": ReportProvenance(
+        script="scripts/generate_dual_spot_fsm_pid_methods_report.py",
+        command="python scripts/generate_dual_spot_fsm_pid_methods_report.py",
+        environment="离线",
+        note="dual_spot_fsm PID 整定方法对比：ZN/Cohen-Coon/AMIGO/SIMC/IMC 阶跃辨识 + 继电反馈（ZN/Tyreus-Luyben）交叉验证，配置矩阵（τc 与控制率）下的排序与适用条件；含 I 项口径更正；全程仿真，不访问硬件",
+    ),
     "report/benchmarks/dual_spot_fsm_centroid_rate/dual_spot_fsm_centroid_rate_report.md": ReportProvenance(
         script="scripts/generate_dual_spot_fsm_centroid_rate_report.py",
         command="python scripts/generate_dual_spot_fsm_centroid_rate_report.py",

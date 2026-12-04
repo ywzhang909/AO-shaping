@@ -33,6 +33,10 @@
 
 - [report/AGENTS.md](../../report/AGENTS.md)
 
+## 相机 / 驱动
+
+- GigE 软件触发闭环丢帧（`INCOMPLETE`）带宽预算与分级应对：[gige_soft_trigger_bandwidth.md](gige_soft_trigger_bandwidth.md)
+
 ## CodeGraph
 
 - 仓库已索引；探索用 `codegraph_explore` / `codegraph explore`；无 `.codegraph/` 时跳过。

@@ -1,0 +1,756 @@
+{
+  "precision": [
+    {
+      "algorithm": "full_frame",
+      "axis": "噪声 σ",
+      "value": 0.0,
+      "rms_px": 0.0016524682866317904,
+      "max_px": 0.0016524682866317902
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "噪声 σ",
+      "value": 2.0,
+      "rms_px": 9.397571103912428,
+      "max_px": 9.844552809104663
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "噪声 σ",
+      "value": 8.0,
+      "rms_px": 12.84520057945767,
+      "max_px": 13.328617746454032
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "噪声 σ",
+      "value": 20.0,
+      "rms_px": 13.549811656231057,
+      "max_px": 14.01866948695512
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "阈值",
+      "value": 0.0,
+      "rms_px": 9.397571103912428,
+      "max_px": 9.844552809104663
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "阈值",
+      "value": 10.0,
+      "rms_px": 9.397571103912428,
+      "max_px": 9.844552809104663
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "阈值",
+      "value": 40.0,
+      "rms_px": 9.397571103912428,
+      "max_px": 9.844552809104663
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "阈值",
+      "value": 90.0,
+      "rms_px": 9.397571103912428,
+      "max_px": 9.844552809104663
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "暗场残差",
+      "value": 0.0,
+      "rms_px": 9.397571103912428,
+      "max_px": 9.844552809104663
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "暗场残差",
+      "value": 3.0,
+      "rms_px": 12.57645968156844,
+      "max_px": 12.863745991274348
+    },
+    {
+      "algorithm": "full_frame",
+      "axis": "暗场残差",
+      "value": 10.0,
+      "rms_px": 13.528475830587384,
+      "max_px": 13.623474132806344
+    },
+    {
+      "algorithm": "roi",
+      "axis": "噪声 σ",
+      "value": 0.0,
+      "rms_px": 0.0016524682866317904,
+      "max_px": 0.0016524682866317902
+    },
+    {
+      "algorithm": "roi",
+      "axis": "噪声 σ",
+      "value": 2.0,
+      "rms_px": 0.4675381110412481,
+      "max_px": 0.6812380692570225
+    },
+    {
+      "algorithm": "roi",
+      "axis": "噪声 σ",
+      "value": 8.0,
+      "rms_px": 1.0618246513024334,
+      "max_px": 1.5106567574161633
+    },
+    {
+      "algorithm": "roi",
+      "axis": "噪声 σ",
+      "value": 20.0,
+      "rms_px": 1.3194901028529773,
+      "max_px": 1.8665539534200501
+    },
+    {
+      "algorithm": "roi",
+      "axis": "阈值",
+      "value": 0.0,
+      "rms_px": 0.4675381110412481,
+      "max_px": 0.6812380692570225
+    },
+    {
+      "algorithm": "roi",
+      "axis": "阈值",
+      "value": 10.0,
+      "rms_px": 0.4675381110412481,
+      "max_px": 0.6812380692570225
+    },
+    {
+      "algorithm": "roi",
+      "axis": "阈值",
+      "value": 40.0,
+      "rms_px": 0.4675381110412481,
+      "max_px": 0.6812380692570225
+    },
+    {
+      "algorithm": "roi",
+      "axis": "阈值",
+      "value": 90.0,
+      "rms_px": 0.4675381110412481,
+      "max_px": 0.6812380692570225
+    },
+    {
+      "algorithm": "roi",
+      "axis": "暗场残差",
+      "value": 0.0,
+      "rms_px": 0.4675381110412481,
+      "max_px": 0.6812380692570225
+    },
+    {
+      "algorithm": "roi",
+      "axis": "暗场残差",
+      "value": 3.0,
+      "rms_px": 0.9390905303523672,
+      "max_px": 1.189308691530181
+    },
+    {
+      "algorithm": "roi",
+      "axis": "暗场残差",
+      "value": 10.0,
+      "rms_px": 1.2509256374612894,
+      "max_px": 1.3612848988228476
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "噪声 σ",
+      "value": 0.0,
+      "rms_px": 0.004069137198253297,
+      "max_px": 0.004069137198253297
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "噪声 σ",
+      "value": 2.0,
+      "rms_px": 0.014126465931898107,
+      "max_px": 0.02428642499710576
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "噪声 σ",
+      "value": 8.0,
+      "rms_px": 1.0085871387190084,
+      "max_px": 1.598194213590896
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "噪声 σ",
+      "value": 20.0,
+      "rms_px": 12.728725494999265,
+      "max_px": 13.689709619098116
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "阈值",
+      "value": 0.0,
+      "rms_px": 9.397571103912428,
+      "max_px": 9.844552809104663
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "阈值",
+      "value": 10.0,
+      "rms_px": 0.014810537289838182,
+      "max_px": 0.027812700325173367
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "阈值",
+      "value": 40.0,
+      "rms_px": 0.015229553642054298,
+      "max_px": 0.025653287592850186
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "阈值",
+      "value": 90.0,
+      "rms_px": 0.0176754491473398,
+      "max_px": 0.04016246020450713
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "暗场残差",
+      "value": 0.0,
+      "rms_px": 0.014126465931898107,
+      "max_px": 0.02428642499710576
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "暗场残差",
+      "value": 3.0,
+      "rms_px": 0.014709549089067698,
+      "max_px": 0.022675155584155962
+    },
+    {
+      "algorithm": "threshold",
+      "axis": "暗场残差",
+      "value": 10.0,
+      "rms_px": 0.014810537289838182,
+      "max_px": 0.027812700325173367
+    },
+    {
+      "algorithm": "moment",
+      "axis": "噪声 σ",
+      "value": 0.0,
+      "rms_px": 0.06518640639065094,
+      "max_px": 0.06518640639065093
+    },
+    {
+      "algorithm": "moment",
+      "axis": "噪声 σ",
+      "value": 2.0,
+      "rms_px": 0.0860157944510836,
+      "max_px": 0.17053147899749188
+    },
+    {
+      "algorithm": "moment",
+      "axis": "噪声 σ",
+      "value": 8.0,
+      "rms_px": 8.501689946395105,
+      "max_px": 12.17194684280827
+    },
+    {
+      "algorithm": "moment",
+      "axis": "噪声 σ",
+      "value": 20.0,
+      "rms_px": 13.736222030866509,
+      "max_px": 15.162003498939093
+    },
+    {
+      "algorithm": "moment",
+      "axis": "阈值",
+      "value": 0.0,
+      "rms_px": 13.65029400401728,
+      "max_px": 14.123881865492729
+    },
+    {
+      "algorithm": "moment",
+      "axis": "阈值",
+      "value": 10.0,
+      "rms_px": 0.11014868737680815,
+      "max_px": 0.19272296177435003
+    },
+    {
+      "algorithm": "moment",
+      "axis": "阈值",
+      "value": 40.0,
+      "rms_px": 0.10374064619632786,
+      "max_px": 0.23169064624097516
+    },
+    {
+      "algorithm": "moment",
+      "axis": "阈值",
+      "value": 90.0,
+      "rms_px": 0.0848926965050855,
+      "max_px": 0.15436048877168504
+    },
+    {
+      "algorithm": "moment",
+      "axis": "暗场残差",
+      "value": 0.0,
+      "rms_px": 0.0860157944510836,
+      "max_px": 0.17053147899749188
+    },
+    {
+      "algorithm": "moment",
+      "axis": "暗场残差",
+      "value": 3.0,
+      "rms_px": 0.0888362562453402,
+      "max_px": 0.1374842271987452
+    },
+    {
+      "algorithm": "moment",
+      "axis": "暗场残差",
+      "value": 10.0,
+      "rms_px": 0.11014868737680815,
+      "max_px": 0.19272296177435003
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "噪声 σ",
+      "value": 0.0,
+      "rms_px": 0.0014455117574759706,
+      "max_px": 0.0014455117574759706
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "噪声 σ",
+      "value": 2.0,
+      "rms_px": 9.397345421128776,
+      "max_px": 9.842893980935749
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "噪声 σ",
+      "value": 8.0,
+      "rms_px": 12.844910591412456,
+      "max_px": 13.326343547933927
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "噪声 σ",
+      "value": 20.0,
+      "rms_px": 13.549517232523156,
+      "max_px": 14.016281692268162
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "阈值",
+      "value": 0.0,
+      "rms_px": 9.397345421128776,
+      "max_px": 9.842893980935749
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "阈值",
+      "value": 10.0,
+      "rms_px": 9.397345421128776,
+      "max_px": 9.842893980935749
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "阈值",
+      "value": 40.0,
+      "rms_px": 9.397345421128776,
+      "max_px": 9.842893980935749
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "阈值",
+      "value": 90.0,
+      "rms_px": 9.397345421128776,
+      "max_px": 9.842893980935749
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "暗场残差",
+      "value": 0.0,
+      "rms_px": 9.397345421128776,
+      "max_px": 9.842893980935749
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "暗场残差",
+      "value": 3.0,
+      "rms_px": 12.576294877317437,
+      "max_px": 12.862393495132197
+    },
+    {
+      "algorithm": "downsample",
+      "axis": "暗场残差",
+      "value": 10.0,
+      "rms_px": 13.52841970522386,
+      "max_px": 13.623054581282533
+    }
+  ],
+  "speed": [
+    {
+      "algorithm": "full_frame",
+      "backend": "numpy-ref",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 156.73008998855948,
+      "median_ms": 161.39630001271144,
+      "ok": true
+    },
+    {
+      "algorithm": "full_frame",
+      "backend": "numba",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 20.678930007852614,
+      "median_ms": 20.850249973591417,
+      "ok": true
+    },
+    {
+      "algorithm": "roi",
+      "backend": "numpy-ref",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 47.49450999079272,
+      "median_ms": 46.8269499251619,
+      "ok": true
+    },
+    {
+      "algorithm": "roi",
+      "backend": "numba",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 22.352319990750402,
+      "median_ms": 23.309000011067837,
+      "ok": true
+    },
+    {
+      "algorithm": "threshold",
+      "backend": "cython",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 9.640320017933846,
+      "median_ms": 9.643700032029301,
+      "ok": true
+    },
+    {
+      "algorithm": "threshold",
+      "backend": "numba",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 7.393169985152781,
+      "median_ms": 7.859699951950461,
+      "ok": true
+    },
+    {
+      "algorithm": "threshold",
+      "backend": "numpy",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 36.1905200057663,
+      "median_ms": 35.77734995633364,
+      "ok": true
+    },
+    {
+      "algorithm": "moment",
+      "backend": "numpy-ref",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 170.18446000292897,
+      "median_ms": 170.7773000234738,
+      "ok": true
+    },
+    {
+      "algorithm": "moment",
+      "backend": "numba",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 33.43622998800129,
+      "median_ms": 32.82685007434338,
+      "ok": true
+    },
+    {
+      "algorithm": "downsample",
+      "backend": "numpy-ref",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 93.28186002094299,
+      "median_ms": 97.32860000804067,
+      "ok": true
+    },
+    {
+      "algorithm": "downsample",
+      "backend": "numba",
+      "width": 2592,
+      "height": 1944,
+      "mean_ms": 26.674860005732626,
+      "median_ms": 27.731249982025474,
+      "ok": true
+    },
+    {
+      "algorithm": "full_frame",
+      "backend": "numpy-ref",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 5.053109978325665,
+      "median_ms": 5.0401000189594924,
+      "ok": true
+    },
+    {
+      "algorithm": "full_frame",
+      "backend": "numba",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 0.7001600228250027,
+      "median_ms": 0.6994000286795199,
+      "ok": true
+    },
+    {
+      "algorithm": "roi",
+      "backend": "numpy-ref",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 0.3435799735598266,
+      "median_ms": 0.3409499768167734,
+      "ok": true
+    },
+    {
+      "algorithm": "roi",
+      "backend": "numba",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 0.7053400040604174,
+      "median_ms": 0.7053000153973699,
+      "ok": true
+    },
+    {
+      "algorithm": "threshold",
+      "backend": "cython",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 0.27590999379754066,
+      "median_ms": 0.27469999622553587,
+      "ok": true
+    },
+    {
+      "algorithm": "threshold",
+      "backend": "numba",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 0.2926100045442581,
+      "median_ms": 0.292050011921674,
+      "ok": true
+    },
+    {
+      "algorithm": "threshold",
+      "backend": "numpy",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 0.9490499971434474,
+      "median_ms": 0.9468999924138188,
+      "ok": true
+    },
+    {
+      "algorithm": "moment",
+      "backend": "numpy-ref",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 6.449140002951026,
+      "median_ms": 6.050650030374527,
+      "ok": true
+    },
+    {
+      "algorithm": "moment",
+      "backend": "numba",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 1.0300500085577369,
+      "median_ms": 0.9572500130161643,
+      "ok": true
+    },
+    {
+      "algorithm": "downsample",
+      "backend": "numpy-ref",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 2.178669988643378,
+      "median_ms": 2.0365999662317336,
+      "ok": true
+    },
+    {
+      "algorithm": "downsample",
+      "backend": "numba",
+      "width": 400,
+      "height": 400,
+      "mean_ms": 1.6958300140686333,
+      "median_ms": 1.7155000241473317,
+      "ok": true
+    }
+  ],
+  "rate": [
+    {
+      "camera_hz": 30.0,
+      "control_hz": 50.0,
+      "settle_rate": 0.0,
+      "steady_err_mean": 2.380191087581446,
+      "overshoot_mean": 0.12957982553887118,
+      "settle_time_mean_s": 1.48,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 60.0,
+      "control_hz": 50.0,
+      "settle_rate": 0.0,
+      "steady_err_mean": 8.452474252171337,
+      "overshoot_mean": 0.0,
+      "settle_time_mean_s": NaN,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 100.0,
+      "control_hz": 50.0,
+      "settle_rate": 0.0,
+      "steady_err_mean": 8.233349408873423,
+      "overshoot_mean": 0.0,
+      "settle_time_mean_s": NaN,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 200.0,
+      "control_hz": 50.0,
+      "settle_rate": 0.0,
+      "steady_err_mean": 8.199752763367323,
+      "overshoot_mean": 0.0,
+      "settle_time_mean_s": NaN,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 500.0,
+      "control_hz": 50.0,
+      "settle_rate": 0.0,
+      "steady_err_mean": 6.756484622173876,
+      "overshoot_mean": 0.0,
+      "settle_time_mean_s": NaN,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 30.0,
+      "control_hz": 100.0,
+      "settle_rate": 0.0,
+      "steady_err_mean": 1.5311479326124544,
+      "overshoot_mean": 0.0,
+      "settle_time_mean_s": NaN,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 60.0,
+      "control_hz": 100.0,
+      "settle_rate": 0.4,
+      "steady_err_mean": 1.0612815229437562,
+      "overshoot_mean": 0.3529463195343759,
+      "settle_time_mean_s": 1.45,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 100.0,
+      "control_hz": 100.0,
+      "settle_rate": 0.2,
+      "steady_err_mean": 1.0855536733242863,
+      "overshoot_mean": 0.3896030823651587,
+      "settle_time_mean_s": 1.4300000000000002,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 200.0,
+      "control_hz": 100.0,
+      "settle_rate": 0.4,
+      "steady_err_mean": 1.0745443741830052,
+      "overshoot_mean": 0.33382630727377505,
+      "settle_time_mean_s": 1.48,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 500.0,
+      "control_hz": 100.0,
+      "settle_rate": 0.4,
+      "steady_err_mean": 1.007857977990437,
+      "overshoot_mean": 0.27925022239431924,
+      "settle_time_mean_s": 1.38,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 30.0,
+      "control_hz": 200.0,
+      "settle_rate": 0.4,
+      "steady_err_mean": 1.0186837866770235,
+      "overshoot_mean": 0.6511316170369468,
+      "settle_time_mean_s": 1.4800000000000002,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 60.0,
+      "control_hz": 200.0,
+      "settle_rate": 0.6,
+      "steady_err_mean": 0.9552787339278499,
+      "overshoot_mean": 0.5036036005918635,
+      "settle_time_mean_s": 1.4716666666666667,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 100.0,
+      "control_hz": 200.0,
+      "settle_rate": 0.4,
+      "steady_err_mean": 1.0561148988782803,
+      "overshoot_mean": 0.7397400423863525,
+      "settle_time_mean_s": 1.4725000000000001,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 200.0,
+      "control_hz": 200.0,
+      "settle_rate": 1.0,
+      "steady_err_mean": 0.8108329865776633,
+      "overshoot_mean": 0.3487497296349081,
+      "settle_time_mean_s": 1.4175,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    },
+    {
+      "camera_hz": 500.0,
+      "control_hz": 200.0,
+      "settle_rate": 0.8,
+      "steady_err_mean": 0.9066706494362752,
+      "overshoot_mean": 0.6676875301691874,
+      "settle_time_mean_s": 1.4525,
+      "pid_p": 26.415218149235656,
+      "pid_i": 326.3625183172801,
+      "pid_d": 0.5345005252666326
+    }
+  ]
+}

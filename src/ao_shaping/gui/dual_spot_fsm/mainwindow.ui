@@ -1,0 +1,4113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ui version="4.0">
+  
+  
+  
+  
+  <class>MainWindow</class>
+  
+  
+  
+  
+  <widget class="QMainWindow" name="MainWindow">
+    
+    
+    
+    
+    <property name="windowTitle">
+      
+      
+      
+      
+      <string>双光斑快反闭环</string>
+      
+      
+    
+    
+    </property>
+    
+    
+    
+    
+    <property name="geometry">
+      
+      
+      
+      
+      <rect>
+        
+        
+        
+        
+        <x>0</x>
+        
+        
+        
+        
+        <y>0</y>
+        
+        
+        
+        
+        <width>1550</width>
+        
+        
+        
+        
+        <height>870</height>
+        
+        
+      
+      
+      </rect>
+      
+      
+    
+    
+    </property>
+    
+    
+    
+    
+    <widget class="QWidget" name="centralwidget">
+      
+      
+      
+      
+      <layout class="QVBoxLayout" name="outerLayout" stretch="3,2">
+        
+        
+        
+        
+        <item>
+          
+          
+          
+          
+          <layout class="QHBoxLayout" name="topLayout" stretch="4,4,3">
+            
+            
+            
+            
+            <item>
+              
+              
+              
+              
+              <widget class="QGroupBox" name="A相机图像Box">
+                
+                
+                
+                
+                <property name="title">
+                  
+                  
+                  
+                  
+                  <string>A 相机图像</string>
+                  
+                  
+                
+                
+                </property>
+                
+                
+                
+                
+                <layout class="QVBoxLayout" name="imageALayout">
+                  
+                  
+                  
+                  
+                  <item>
+                    
+                    
+                    
+                    
+                    <widget class="ImagePanel" name="imageA"/>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                
+                
+                </layout>
+                
+                
+              
+              
+              </widget>
+              
+              
+            
+            
+            </item>
+            
+            
+            
+            
+            <item>
+              
+              
+              
+              
+              <widget class="QGroupBox" name="B相机图像Box">
+                
+                
+                
+                
+                <property name="title">
+                  
+                  
+                  
+                  
+                  <string>B 相机图像</string>
+                  
+                  
+                
+                
+                </property>
+                
+                
+                
+                
+                <layout class="QVBoxLayout" name="imageBLayout">
+                  
+                  
+                  
+                  
+                  <item>
+                    
+                    
+                    
+                    
+                    <widget class="ImagePanel" name="imageB"/>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                
+                
+                </layout>
+                
+                
+              
+              
+              </widget>
+              
+              
+            
+            
+            </item>
+            
+            
+            
+            
+            <item>
+              
+              
+              
+              
+              <widget class="QWidget" name="plotPanel">
+                
+                
+                
+                
+                <layout class="QVBoxLayout" name="plotsLayout">
+                  
+                  
+                  
+                  
+                  <item>
+                    
+                    
+                    
+                    
+                    <widget class="QGroupBox" name="plotXBox">
+                      
+                      
+                      
+                      
+                      <property name="title">
+                        
+                        
+                        
+                        
+                        <string>Δx 曲线</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <layout class="QVBoxLayout" name="plotXLayout">
+                        
+                        
+                        
+                        
+                        <item>
+                          
+                          
+                          
+                          
+                          <widget class="Curve" name="curveX"/>
+                          
+                          
+                        
+                        
+                        </item>
+                        
+                        
+                        
+                        
+                        <item>
+                          
+                          
+                          
+                          
+                          <widget class="QLabel" name="deltaX">
+                            
+                            
+                            
+                            
+                            <property name="text">
+                              
+                              
+                              
+                              
+                              <string>Δx：—</string>
+                              
+                              
+                            
+                            
+                            </property>
+                            
+                            
+                          
+                          
+                          </widget>
+                          
+                          
+                        
+                        
+                        </item>
+                        
+                        
+                      
+                      
+                      </layout>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item>
+                    
+                    
+                    
+                    
+                    <widget class="QGroupBox" name="plotYBox">
+                      
+                      
+                      
+                      
+                      <property name="title">
+                        
+                        
+                        
+                        
+                        <string>Δy 曲线</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <layout class="QVBoxLayout" name="plotYLayout">
+                        
+                        
+                        
+                        
+                        <item>
+                          
+                          
+                          
+                          
+                          <widget class="Curve" name="curveY"/>
+                          
+                          
+                        
+                        
+                        </item>
+                        
+                        
+                        
+                        
+                        <item>
+                          
+                          
+                          
+                          
+                          <widget class="QLabel" name="deltaY">
+                            
+                            
+                            
+                            
+                            <property name="text">
+                              
+                              
+                              
+                              
+                              <string>Δy：—</string>
+                              
+                              
+                            
+                            
+                            </property>
+                            
+                            
+                          
+                          
+                          </widget>
+                          
+                          
+                        
+                        
+                        </item>
+                        
+                        
+                      
+                      
+                      </layout>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                
+                
+                </layout>
+                
+                
+              
+              
+              </widget>
+              
+              
+            
+            
+            </item>
+            
+            
+          
+          
+          </layout>
+          
+          
+        
+        
+        </item>
+        
+        
+        
+        
+        <item>
+          
+          
+          
+          
+          <layout class="QHBoxLayout" name="bottomLayout" stretch="4,4,4">
+            
+            
+            
+            
+            <item>
+              
+              
+              
+              
+              <widget class="QGroupBox" name="cameraBox">
+                
+                
+                
+                
+                <property name="title">
+                  
+                  
+                  
+                  
+                  <string>相机设置</string>
+                  
+                  
+                
+                
+                </property>
+                
+                
+                
+                
+                <layout class="QGridLayout" name="cameraGrid">
+                  
+                  
+                  
+                  
+                  <item row="0" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="roiXLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>ROI X</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="0" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QSpinBox" name="roiX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <number>0</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <number>10000</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="value">
+                        
+                        
+                        
+                        
+                        <number>400</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="0" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="roiYLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>Y</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="0" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QSpinBox" name="roiY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <number>0</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <number>10000</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="value">
+                        
+                        
+                        
+                        
+                        <number>400</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="offsetXLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>Offset X</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QSpinBox" name="offsetX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <number>0</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <number>10000</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="offsetYLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>Y</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QSpinBox" name="offsetY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <number>0</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <number>10000</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="0" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="darkButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>暗场标定</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="2" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="clearDarkButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>暗场清零</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="4" column="0" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="calibrateButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>质心标定</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="4" column="2" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="clearCalButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>质心清零</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="8" column="0" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="openCameraButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>打开相机</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="8" column="2" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="closeCameraButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>关闭相机</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="5" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="exposureLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>曝光 μs</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="5" column="1" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="exposure">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>1</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>1000000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="value">
+                        
+                        
+                        
+                        
+                        <double>1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="decimals">
+                        
+                        
+                        
+                        
+                        <number>0</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="5" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QRadioButton" name="autoExposure">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>自动曝光</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="6" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QLabel" name="gainALabel">
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        <string>A 增益</string>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                  
+                  <item row="6" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="gainA">
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        <double>0</double>
+                        
+                      
+                      </property>
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        <double>48</double>
+                        
+                      
+                      </property>
+                      
+                      
+                      <property name="decimals">
+                        
+                        
+                        <number>2</number>
+                        
+                      
+                      </property>
+                      
+                      
+                      <property name="value">
+                        
+                        
+                        <double>1</double>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                  
+                  <item row="6" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QLabel" name="thresholdALabel">
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        <string>A 阈值</string>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                  
+                  <item row="6" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QSpinBox" name="thresholdA">
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        <number>255</number>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                  
+                  <item row="7" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QLabel" name="gainBLabel">
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        <string>B 增益</string>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                  
+                  <item row="7" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="gainB">
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        <double>0</double>
+                        
+                      
+                      </property>
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        <double>48</double>
+                        
+                      
+                      </property>
+                      
+                      
+                      <property name="decimals">
+                        
+                        
+                        <number>2</number>
+                        
+                      
+                      </property>
+                      
+                      
+                      <property name="value">
+                        
+                        
+                        <double>1</double>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                  
+                  <item row="7" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QLabel" name="thresholdBLabel">
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        <string>B 阈值</string>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                  
+                  <item row="7" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QSpinBox" name="thresholdB">
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        <number>255</number>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                  
+                  <item row="2" column="0" rowspan="1" colspan="4">
+                    
+                    
+                    <widget class="QPushButton" name="loadDarkButton">
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        <string>加载暗场</string>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                
+                </layout>
+                
+                
+              
+              
+              </widget>
+              
+              
+            
+            
+            </item>
+            
+            
+            
+            
+            <item>
+              
+              
+              
+              
+              <widget class="QGroupBox" name="dataBox">
+                
+                
+                
+                
+                <property name="title">
+                  
+                  
+                  
+                  
+                  <string>质心数据</string>
+                  
+                  
+                
+                
+                </property>
+                
+                
+                
+                
+                <layout class="QGridLayout" name="dataGrid">
+                  
+                  
+                  
+                  
+                  <item row="0" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="heading1">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>标定</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="0" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="heading2">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>实时</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="0" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="heading3">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>位移</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="labelAX">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>A X</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="aRefX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="aNowX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="aShiftX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="2" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="labelAY">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>A Y</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="2" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="aRefY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="2" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="aNowY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="2" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="aShiftY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="labelBX">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>B X</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="bRefX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="bNowX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="bShiftX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="4" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="labelBY">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>B Y</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="4" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="bRefY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="4" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="bNowY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="4" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="bShiftY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>100000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="5" column="0" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="loadButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>加载标定</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="6" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="processingRateLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>处理帧率</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="6" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="processingRate">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>0 fps</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="7" column="0" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="storeButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>存储位置</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="7" column="2" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="stopStoreButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>停止存储</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                
+                  
+                  <item row="6" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QLabel" name="storedCountLabel">
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        <string>存储数量</string>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                  
+                  <item row="6" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    <widget class="QLabel" name="storedCount">
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        <string>0</string>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                
+                </layout>
+                
+                
+              
+              
+              </widget>
+              
+              
+            
+            
+            </item>
+            
+            
+            
+            
+            <item>
+              
+              
+              
+              
+              <widget class="QGroupBox" name="fsmBox">
+                
+                
+                
+                
+                <property name="title">
+                  
+                  
+                  
+                  
+                  <string>快反控制</string>
+                  
+                  
+                
+                
+                </property>
+                
+                
+                
+                
+                <layout class="QGridLayout" name="fsmGrid">
+                  
+                  
+                  
+                  
+                  <item row="0" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="portLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>串口</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="0" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QComboBox" name="port"/>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="0" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="baudLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>波特率</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="0" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QComboBox" name="baud"/>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="0" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="openFsmButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>打开快反</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="1" column="2" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="closeFsmButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>关闭快反</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="4" column="2" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="zeroButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>归零</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="7" column="0" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="startLoopButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>开启闭环</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="7" column="2" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="stopLoopButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>停止闭环</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="2" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="manualXLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>手动 X</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="2" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="manualX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="2" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="manualYLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>Y</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="2" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="manualY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="actualXLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>实际 X</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="actualX">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="actualYLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>Y</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="3" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="actualY">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="readOnly">
+                        
+                        
+                        
+                        
+                        <bool>true</bool>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="buttonSymbols">
+                        
+                        
+                        
+                        
+                        <enum>QAbstractSpinBox::NoButtons</enum>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="5" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="pLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>P</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="5" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="pSpin">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="decimals">
+                        
+                        
+                        
+                        
+                        <number>4</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="5" column="2" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="iLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>I</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="5" column="3" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="iSpin">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="decimals">
+                        
+                        
+                        
+                        
+                        <number>4</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="6" column="0" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QLabel" name="dLabel">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>D</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="6" column="1" rowspan="1" colspan="1">
+                    
+                    
+                    
+                    
+                    <widget class="QDoubleSpinBox" name="dSpin">
+                      
+                      
+                      
+                      
+                      <property name="minimum">
+                        
+                        
+                        
+                        
+                        <double>-1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="maximum">
+                        
+                        
+                        
+                        
+                        <double>1000</double>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                      
+                      
+                      <property name="decimals">
+                        
+                        
+                        
+                        
+                        <number>4</number>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                  
+                  
+                  <item row="6" column="2" rowspan="1" colspan="2">
+                    
+                    
+                    
+                    
+                    <widget class="QPushButton" name="fsmCalibrationButton">
+                      
+                      
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        
+                        
+                        <string>快反标定</string>
+                        
+                        
+                      
+                      
+                      </property>
+                      
+                      
+                    
+                    
+                    </widget>
+                    
+                    
+                  
+                  
+                  </item>
+                  
+                  
+                
+                  
+                  <item row="4" column="0" rowspan="1" colspan="2">
+                    
+                    
+                    <widget class="QPushButton" name="fsmLoadButton">
+                      
+                      
+                      <property name="text">
+                        
+                        
+                        <string>快反加载</string>
+                        
+                      
+                      </property>
+                      
+                    
+                    </widget>
+                    
+                  
+                  </item>
+                  
+                
+                </layout>
+                
+                
+              
+              
+              </widget>
+              
+              
+            
+            
+            </item>
+            
+            
+          
+          
+          </layout>
+          
+          
+        
+        
+        </item>
+        
+        
+      
+      
+      </layout>
+      
+      
+    
+    
+    </widget>
+    
+    
+    
+    
+    <widget class="QStatusBar" name="statusbar"/>
+    
+    
+  
+  
+  </widget>
+  
+  
+  
+  
+  <customwidgets>
+    
+    
+    
+    
+    <customwidget>
+      
+      
+      
+      
+      <class>ImagePanel</class>
+      
+      
+      
+      
+      <extends>QWidget</extends>
+      
+      
+      
+      
+      <header>mainwindow.h</header>
+      
+      
+    
+    
+    </customwidget>
+    
+    
+    
+    
+    <customwidget>
+      
+      
+      
+      
+      <class>Curve</class>
+      
+      
+      
+      
+      <extends>QWidget</extends>
+      
+      
+      
+      
+      <header>mainwindow.h</header>
+      
+      
+    
+    
+    </customwidget>
+    
+    
+  
+  
+  </customwidgets>
+  
+  
+  
+  
+  <resources/>
+  
+  
+  
+  
+  <connections/>
+  
+  
+
+
+</ui>

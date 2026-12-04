@@ -1163,6 +1163,23 @@ class DahengCamera(BaseCamera):
             return int(value)
         return None
 
+    @staticmethod
+    def _float_from_readback(raw: Any) -> float | None:
+        """把 GenICam 浮点特征回读值归一化成 float; 认不出来返回 ``None``。
+
+        与 :meth:`_int_from_readback` 同源: gxipy 的 ``get()`` 可能返回纯数值、
+        ``(value, name)`` 元组或带 ``.value`` 的枚举成员。浮点量 (如
+        ``AutoExposureTimeMin`` 的 µs) 走这条路径才不丢精度。
+        """
+        if isinstance(raw, (bool, int, float)):
+            return float(raw)
+        if isinstance(raw, tuple) and raw:
+            return DahengCamera._float_from_readback(raw[0])
+        value = getattr(raw, "value", None)
+        if isinstance(value, (bool, int, float)):
+            return float(value)
+        return None
+
     def _verify_int_feature(self, name: str, expected: int, raw: Any) -> None:
         """校验一个整数特征的回读值; 不符 (含认不出) 抛 :class:`CameraError`。
 
@@ -1225,9 +1242,21 @@ class DahengCamera(BaseCamera):
         return target
 
     def get_auto_exposure_state(self) -> dict:
-        """获取当前自动曝光状态 (SDK ``ExposureAuto`` + ``ExpectedGrayValue``)。
+        """获取当前自动曝光状态 (**以设备寄存器回读为准**, 不合成状态)。
 
-        返回: enabled / mode (1=连续 0=禁用) / target / exposure_time_ms (ms) 字典。
+        返回:
+            enabled / mode / target / exposure_time_ms / auto_time_range_ms 字典。
+
+        ``ExposureAuto`` 是 GenICam 枚举特征, 回读为 ``(value, symbolic)``, 其
+        符号名只有 ``Off`` / ``Continuous`` / ``Once`` (``GxAutoEntry``); **没有
+        ``On``** —— ``On`` 属于二值开关 ``GxSwitchEntry``。历史实现按
+        ``auto_key == "On"`` 判定, 于是设备明明已是 ``Continuous`` 却报
+        ``enabled=False`` (2026-12-04 实验系统检查 D 项)。这里改为按枚举**数值**
+        映射 (Continuous/Once ⇒ 启用, Off ⇒ 关闭), 并区分连续 (mode=1) 与单次
+        (mode=2)。回读认不出来时保持默认 False, 不猜测。
+
+        时间范围经 :meth:`get_auto_exposure_range` 的真实回读填入, 不使用
+        ``set_auto_exposure_range`` 的请求值。
         """
         self._ensure_open()
         state: dict = {
@@ -1235,20 +1264,65 @@ class DahengCamera(BaseCamera):
             "mode": 0,
             "target": 120,
             "exposure_time_ms": 0.0,
+            "auto_time_range_ms": (0.0, 0.0),
         }
         try:
-            _val, auto_key = self.cam.ExposureAuto.get()
-            state["enabled"] = auto_key == "On"
-            state["mode"] = 1 if auto_key == "On" else 0
-            try:
-                state["target"] = self.cam.ExpectedGrayValue.get()
-            # policy: the auto-exposure target is an optional register; a state snapshot records only what this firmware exposes
-            except Exception:  # 同上: gxipy Feature 访问, 不支持时抛出的类型不可枚举
-                pass
-            state["exposure_time_ms"] = self.exposure_time
-        except Exception as e:  # 同上: gxipy Feature 访问, 不支持时抛出的类型不可枚举
+            raw = self.cam.ExposureAuto.get()
+        except Exception as e:  # gxipy Feature 访问, 不支持时抛出的类型不可枚举
             logger.warning(f"Auto exposure state not supported: {e}")
+            return state
+
+        entry_value = self._int_from_readback(raw)
+        if entry_value == constants.GxAutoEntry.CONTINUOUS.value:
+            state["enabled"] = True
+            state["mode"] = 1
+        elif entry_value == constants.GxAutoEntry.ONCE.value:
+            # 单次自动曝光: 收敛期间设备仍在自行调曝光, 但不会长期停在该档。
+            state["enabled"] = True
+            state["mode"] = 2
+        elif entry_value == constants.GxAutoEntry.OFF.value:
+            state["enabled"] = False
+            state["mode"] = 0
+        else:
+            logger.warning(f"Auto exposure readback unrecognized: {raw!r}")
+
+        try:
+            target = self._int_from_readback(self.cam.ExpectedGrayValue.get())
+            if target is not None:
+                state["target"] = target
+        except Exception:  # 可选寄存器: 快照只记录该固件确实暴露的字段
+            pass
+        try:
+            state["exposure_time_ms"] = self.get_exposure_time_ms()
+        except Exception:  # 同上: 曝光真值读不到时保留 0.0, 不抛
+            pass
+        state["auto_time_range_ms"] = self.get_auto_exposure_range()
         return state
+
+    def get_auto_exposure_range(self) -> tuple[float, float]:
+        """回读自动曝光的时间搜索范围 ``(min_ms, max_ms)``, 单位毫秒。
+
+        来源是设备 ``AutoExposureTimeMin/Max`` (FloatFeature, **µs**), 与
+        :meth:`set_auto_exposure_range` 的写入单位对齐后返回。读取失败或该固件
+        不暴露这两个特征时返回 ``(0.0, 0.0)`` 并记 warning —— 这是一个只读
+        诊断入口, 不抛异常。
+        """
+        self._ensure_open()
+        try:
+            raw_min = self.cam.AutoExposureTimeMin.get()
+            raw_max = self.cam.AutoExposureTimeMax.get()
+        except Exception as e:  # gxipy Feature 访问, 不支持时抛出的类型不可枚举
+            logger.warning(f"Auto exposure range not supported: {e}")
+            return (0.0, 0.0)
+        min_us = self._float_from_readback(raw_min)
+        max_us = self._float_from_readback(raw_max)
+        if min_us is None or max_us is None:
+            logger.warning(
+                f"Auto exposure range readback unrecognized: "
+                f"min={raw_min!r}, max={raw_max!r}"
+            )
+            return (0.0, 0.0)
+        return (min_us / 1000.0, max_us / 1000.0)
 
     def set_auto_exposure_range(
         self,
