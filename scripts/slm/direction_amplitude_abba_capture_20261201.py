@@ -683,7 +683,16 @@ def iterate_plan(plan: dict[str, Any], args: argparse.Namespace) -> int:
         exposure_max_steps=args.exposure_max_steps,
         exposure_ms=args.exposure_ms,
         exposure_lock_ms=args.exposure_lock_ms,
+        # 冻结稳定门 (判据 §3.1/§3.3): 默认开, 取冻结默认值; 稳定门只增丢弃帧,
+        # 不改这边离线定好的 86×5 探针计划行数。
+        settle_gate=True,
+        settle_n_stable=capture.SETTLE_N_STABLE,
+        settle_tol=capture.SETTLE_TOL,
+        settle_max_wait_s=capture.SETTLE_MAX_WAIT_S,
+        settle_discard=capture.SETTLE_DISCARD,
         save_dataset=True,
+        dataset_workers=args.dataset_workers,
+        dataset_compresslevel=args.dataset_compresslevel,
         device=None,
         checkpoint=None,
     )
@@ -910,6 +919,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--blocks", type=int, default=2, help="每档幅值的 ABBA 块数")
     parser.add_argument("--frames", type=int, default=5, help="每探针帧数")
+    parser.add_argument(
+        "--dataset-workers",
+        type=int,
+        default=1,
+        help="npz 后台写盘线程数（默认 1）",
+    )
+    parser.add_argument(
+        "--dataset-compresslevel",
+        type=int,
+        default=6,
+        help="npz 压缩级别（默认 6；1 写盘快约 6×，文件仅大 0.7%%）",
+    )
     parser.add_argument("--grid", type=int, default=128, help="SLM 相位网格")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="单元打乱种子")
     parser.add_argument(
