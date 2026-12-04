@@ -63,6 +63,15 @@ from .live_frame import _resolve_observer, frame_payload, notify_frame
 EXPOSURE_MAX_STEPS = 2
 EXPOSURE_RATIO_BOUNDS = (0.1, 50.0)
 
+#: 冻结判据 (docs/dev/frame_stability_criterion_frozen_20261203.md §3.1/§3.3) 的
+#: 采集入口接线: 写完相位、接受均值帧之前先过「连续 N 帧读数一致」稳定门。
+#: 这里的默认值就是冻结值, CLI 可覆盖; ``--no-settle-gate`` 退回历史行为
+#: (稳定门读帧是丢弃探针, 不改 ``args.frames`` 与探针计划行数)。
+SETTLE_N_STABLE = 3
+SETTLE_TOL = 0.02
+SETTLE_MAX_WAIT_S = 6.0
+SETTLE_DISCARD = 3
+
 #: locate() 屏蔽零级邻域的磁盘半径 (px)。2026-11-09 光路零级未压制 (E0/E1~1.2),
 #: argmax 锁零级 -> ramp_matrix 全废; 60 px 覆盖零级 FWHM (~80 px) 的大部又不吃掉
 #: period>=48 的一级 (~113 px 外)。
@@ -144,8 +153,9 @@ def panel_layout(panel: np.ndarray, gray: np.ndarray, grid: np.ndarray, label: s
     """
     phase = np.asarray(panel, dtype=np.float32)
     display = np.asarray(gray)
-    size = int(np.asarray(grid).shape[0])
-    pitch = 1920 // size
+    grid_array = np.asarray(grid)
+    size = int(grid_array.shape[0])
+    pitch = 1920 // size if size < 1200 else 1
     carrier: dict[str, Any] | None = None
     carrier_reason: str | None = PANEL_CARRIER_ABSENT
     parts = str(label).split("_")
@@ -161,6 +171,30 @@ def panel_layout(panel: np.ndarray, gray: np.ndarray, grid: np.ndarray, label: s
             phase_rad_per_control=float(int(sign) * 2 * np.pi * pitch / float(period)),
         )
         carrier_reason = None
+    if size < 1200:
+        panel_fill = dict(
+            mode="repeat",
+            grid_shape=[size, size],
+            pitch_xy=[pitch, pitch],
+            panel_shape=[1200, 1920],
+            # to_panel 重复后只保留前 1200 行，无平移/居中。
+            crop_rows=1200,
+            offset_xy=[0, 0],
+        )
+    else:
+        # 1920² 控制网格：驱动从中心裁切到 1200×1920，与模型
+        # center_padded_control_grid 同一偏移 (off_y=(h-1200)//2、off_x=(w-1920)//2)。
+        panel_fill = dict(
+            mode="center_crop",
+            grid_shape=[int(v) for v in grid_array.shape[-2:]],
+            pitch_xy=[1, 1],
+            panel_shape=[1200, 1920],
+            crop_rows=1200,
+            offset_xy=[
+                (int(grid_array.shape[-1]) - 1920) // 2,
+                (int(grid_array.shape[-2]) - 1200) // 2,
+            ],
+        )
     return dict(
         panel_layout_schema=PANEL_LAYOUT_SCHEMA,
         panel_phase_sha256=panel_array_sha256(phase),
@@ -171,15 +205,7 @@ def panel_layout(panel: np.ndarray, gray: np.ndarray, grid: np.ndarray, label: s
         panel_c_contiguous=bool(phase.flags["C_CONTIGUOUS"]),
         panel_carrier=carrier,
         panel_carrier_reason=carrier_reason,
-        panel_fill=dict(
-            mode="repeat",
-            grid_shape=[size, size],
-            pitch_xy=[pitch, pitch],
-            panel_shape=[1200, 1920],
-            # to_panel 重复后只保留前 1200 行，无平移/居中。
-            crop_rows=1200,
-            offset_xy=[0, 0],
-        ),
+        panel_fill=panel_fill,
         panel_fill_reason=None,
     )
 
@@ -191,6 +217,26 @@ def to_panel(grid: np.ndarray) -> np.ndarray:
         raise ValueError("grid must exactly tile the physical panel")
     pitch = 1920 // size
     return np.repeat(np.repeat(grid, pitch, axis=0), pitch, axis=1)[:1200]
+
+
+def panel_for_display(grid: np.ndarray) -> np.ndarray:
+    """返回真正上屏的 1200×1920 数组（与模型 ``center_padded`` 同一语义）。
+
+    小控制网格 (640/128) 沿用历史 :func:`to_panel`：repeat 到 1920² 后取前
+    1200 行。控制网格本身已是 1920² 时不再 repeat，而按驱动
+    ``resize_to_panel`` 的中心裁切取 ``grid[360:1560]`` —— Step A 驱动日志
+    「输入相位图尺寸 (1920, 1920) 超过面板…将从中心裁切」实证这条路径，模型
+    ``center_padded_control_grid`` 也按同一偏移采样。返回 C 序数组，与 npz
+    落盘的 ``panel_phase`` 逐字节一致，供 ``panel_layout`` 哈希复核。
+    """
+    array = np.asarray(grid)
+    h, w = int(array.shape[-2]), int(array.shape[-1])
+    if h >= 1200 and w >= 1920:
+        off_y, off_x = (h - 1200) // 2, (w - 1920) // 2
+        return np.ascontiguousarray(
+            array[..., off_y : off_y + 1200, off_x : off_x + 1920]
+        )
+    return to_panel(array)
 
 
 def locate(
@@ -325,7 +371,8 @@ class _LivePrediction:
 
         # 与 fit.load_dataset 的非控制网格分支一致：1920² 画布的上方 1200
         # 行是实际面板，其余保持零；不能直接把控制数组 zoom 到另一尺寸。
-        self._panel[:1200] = to_panel(phase)
+        # panel_for_display 对 1920² 控制网格走中心裁切，与上屏语义一致。
+        self._panel[:1200] = panel_for_display(phase)
         return map_coordinates(self._panel, self._sample_coordinates, order=1)
 
     def predict(self, phase_grid: np.ndarray | None) -> np.ndarray | None:
@@ -432,6 +479,83 @@ def _cap_frames_at_camera_exposure(cam, read, frames_n: int):
             }
         )
     return np.stack(frames), clocks
+
+
+def _cap_settle_enabled(args) -> bool:
+    """Whether the frozen settle gate runs (default on; ``--no-settle-gate`` off)."""
+    return bool(getattr(args, "settle_gate", True))
+
+
+def _cap_settle_parameters(args) -> dict[str, float | int]:
+    """Stable-gate parameters: frozen defaults unless the CLI overrode them."""
+    return {
+        "n_stable": int(getattr(args, "settle_n_stable", SETTLE_N_STABLE)),
+        "stable_tol": float(getattr(args, "settle_tol", SETTLE_TOL)),
+        "max_wait_s": float(getattr(args, "settle_max_wait_s", SETTLE_MAX_WAIT_S)),
+        "n_discard": int(getattr(args, "settle_discard", SETTLE_DISCARD)),
+    }
+
+
+def _cap_settle_config(args) -> dict[str, Any]:
+    """``config.json`` block recording what the settle gate was set to."""
+    from ao_shaping.tools.kernels.bench_kernels import DEFAULT_MIN_WAIT_S
+
+    return {
+        "enabled": _cap_settle_enabled(args),
+        **_cap_settle_parameters(args),
+        "min_wait_s": float(DEFAULT_MIN_WAIT_S),
+    }
+
+
+def _cap_run_settle_gate(args, cam, started_at: float):
+    """One phase write's settle criterion; ``None`` when the gate is disabled.
+
+    委托给 :func:`ao_shaping.tools.kernels.bench_kernels.wait_for_settle` —— 台面上
+    「稳定」只有这一个定义。这里读的帧**全部丢弃**: 它们只判面板是否停止变化,
+    正式均值仍按 ``args.frames`` 另取, 所以每探针帧预算与探针计划行数不变。
+    """
+    if not _cap_settle_enabled(args):
+        return None
+    from ao_shaping.tools.kernels.bench_kernels import (
+        DEFAULT_MIN_WAIT_S,
+        wait_for_settle,
+    )
+
+    params = _cap_settle_parameters(args)
+    return wait_for_settle(
+        cam,
+        n_discard=params["n_discard"],
+        min_wait_s=DEFAULT_MIN_WAIT_S,
+        stable_tol=params["stable_tol"],
+        max_wait_s=params["max_wait_s"],
+        n_stable=params["n_stable"],
+        started_at=started_at,
+    )
+
+
+def _cap_settle_row_fields(report) -> dict[str, Any]:
+    """Manifest fields for one settle verdict; empty when the gate was disabled.
+
+    键名是 ``settle`` (不是 ``settled``): ``fit.valid`` 读的是顶层 ``settled``,
+    不该因为采集入口多了一个稳定判读就把一行测得的样片推出拟合。不稳定只说清
+    「没稳住」, 是否接纳由离线判读器 (判据 §3.1 的 s_b) 决定。
+    """
+    if report is None:
+        return {}
+    return {
+        "stable": bool(report.settled),
+        "settle": {
+            "settled": bool(report.settled),
+            "reason": str(report.reason),
+            "n_probes": int(report.n_probes),
+            "n_stable": int(report.n_stable),
+            "waited_s": float(report.waited_s),
+            "peak": float(report.peak),
+            "fwhm_px": float(report.fwhm_px),
+            "centroid_x": float(report.centroid_x),
+            "centroid_y": float(report.centroid_y),
+        },
+    }
 
 
 def _cap_locked_setting(label, exposure_ms, raw, full_scale):
@@ -598,7 +722,11 @@ def _dataset_npz_payload(
     )
 
 
-def _write_dataset_npz(path: Path, payload: dict[str, np.ndarray]) -> None:
+def _write_dataset_npz(
+    path: Path,
+    payload: dict[str, np.ndarray],
+    compresslevel: int = 6,
+) -> None:
     """Write ``payload`` to ``path`` atomically (temp file, then ``os.replace``).
 
     ``np.savez_compressed`` would append ``.npz`` to a string path, so the temp
@@ -606,14 +734,31 @@ def _write_dataset_npz(path: Path, payload: dict[str, np.ndarray]) -> None:
     glob over ``*.npz`` reads as a complete probe. Passing an open file handle
     skips that suffix rule: the temp file is ``<name>.tmp`` (never matched by an
     ``*.npz`` sweep) and only a full archive is renamed onto the final path.
+
+    ``compresslevel``: 6 走 ``np.savez_compressed`` (与旧路径逐位一致); 其他值
+    走 zipfile 手工路径, 以控制 zlib 级别。级别 1 在本机 640 MB payload 上比
+    级别 6 快 4× 而文件大小仅差 2%, 80 帧采集用它把写盘瓶颈从 94 s 压到 22 s。
     """
     partial = path.with_name(path.name + ".tmp")
     try:
         # 文件句柄路径: np.savez* 不补后缀, 临时名因此不带 .npz。
         with partial.open("wb") as stream:
-            # allow_pickle 显式给出 (仍是默认值): ``**payload`` 的键全部是数组,
-            # 显式传参让「哪些是数组键」对读者/类型检查都无歧义。
-            np.savez_compressed(stream, allow_pickle=True, **payload)
+            if compresslevel == 6:
+                # allow_pickle 显式给出 (仍是默认值): ``**payload`` 的键全部是数组,
+                # 显式传参让「哪些是数组键」对读者/类型检查都无歧义。
+                np.savez_compressed(stream, allow_pickle=True, **payload)
+            else:
+                import numpy.lib.format as _fmt
+
+                import zipfile
+
+                with zipfile.ZipFile(
+                    stream, "w", zipfile.ZIP_DEFLATED,
+                    compresslevel=compresslevel, allowZip64=True,
+                ) as zf:
+                    for key, array in payload.items():
+                        with zf.open(f"{key}.npy", "w") as entry:
+                            _fmt.write_array(entry, array, allow_pickle=True)
         os.replace(partial, path)
     except Exception:
         # 半成品清掉, 让「缺失 npz」成为失败唯一可见的形态; 原异常继续上抛。
@@ -643,14 +788,24 @@ class _DatasetWriter:
     MAX_PENDING = 3
     _STOP = object()
 
-    def __init__(self) -> None:
+    def __init__(
+        self, workers: int = 1, compresslevel: int = 6
+    ) -> None:
+        if workers < 1:
+            raise ValueError(f"workers 至少为 1, 收到 {workers}")
+        self._workers = workers
+        self._compresslevel = compresslevel
         self._queue: queue.Queue[Any] = queue.Queue(maxsize=self.MAX_PENDING)
         self._errors: list[tuple[Path, Exception]] = []
         self._closed = False
-        self._thread = threading.Thread(
-            target=self._run, name="dataset-writer", daemon=True
-        )
-        self._thread.start()
+        self._threads = [
+            threading.Thread(
+                target=self._run, name=f"dataset-writer-{i}", daemon=True
+            )
+            for i in range(workers)
+        ]
+        for t in self._threads:
+            t.start()
 
     def submit(self, path: Path, payload: dict[str, np.ndarray]) -> None:
         """Hand one probe's npz to the worker; blocks only when the queue is full."""
@@ -665,7 +820,7 @@ class _DatasetWriter:
                 return
             path, payload = job
             try:
-                _write_dataset_npz(path, payload)
+                _write_dataset_npz(path, payload, self._compresslevel)
             except Exception as exc:  # policy: 单探针落盘失败先记录并继续, 最终由 close() 汇总抛出
                 logger.error(f"数据集落盘失败 (该探针 npz 未完成): {path}: {exc!r}")
                 self._errors.append((path, exc))
@@ -675,9 +830,13 @@ class _DatasetWriter:
         if self._closed:
             return
         self._closed = True
-        logger.info(f"等待后台数据集落盘完成: 队列中还有 {self._queue.qsize()} 项 ...")
-        self._queue.put(self._STOP)
-        self._thread.join()
+        logger.info(
+            f"等待后台数据集落盘完成: 队列中还有 {self._queue.qsize()} 项 ..."
+        )
+        for _ in range(self._workers):
+            self._queue.put(self._STOP)
+        for t in self._threads:
+            t.join()
         if self._errors:
             first_path, first_exc = self._errors[0]
             logger.error(
@@ -863,6 +1022,8 @@ def capture(args, *, on_frame=None):
     from ao_shaping.utils.image.exposure_control import configured_daheng_exposure_limit
 
     save_dataset = bool(getattr(args, "save_dataset", False))
+    dataset_workers = int(getattr(args, "dataset_workers", 1))
+    dataset_compresslevel = int(getattr(args, "dataset_compresslevel", 6))
     observer = _resolve_observer(args, on_frame)
     exposure_steps, exposure_source, seed_exposure, camera_kwargs = (
         _resolve_capture_exposure(args)
@@ -875,6 +1036,7 @@ def capture(args, *, on_frame=None):
         "exposure_adaptation": dict(
             max_steps=exposure_steps, ratio_bounds=list(EXPOSURE_RATIO_BOUNDS)
         ),
+        "settle_gate": _cap_settle_config(args),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
     }
     (args.out / "config.json").write_text(
@@ -905,7 +1067,14 @@ def capture(args, *, on_frame=None):
             slm.set_phase_overlay(None)
             try:
                 # 落盘器随采集段创建; save_dataset 关闭时不额外起线程。
-                writer = _DatasetWriter() if save_dataset else None
+                writer = (
+                    _DatasetWriter(
+                        workers=dataset_workers,
+                        compresslevel=dataset_compresslevel,
+                    )
+                    if save_dataset
+                    else None
+                )
                 floor, ceiling = get_camera_exposure_range(cam)
                 limit = (
                     configured_daheng_exposure_limit() if args.camera == "daheng" else 0
@@ -951,7 +1120,7 @@ def capture(args, *, on_frame=None):
                 # 估算重复等待 (2026-12-02 单帧拆解中这是一项纯开销)。
                 slm.display_data(
                     slm.create_phase_from_array(
-                        to_panel(np.zeros((args.grid, args.grid), np.float32))
+                        panel_for_display(np.zeros((args.grid, args.grid), np.float32))
                     )
                 )
                 live_phase[0] = np.zeros((args.grid, args.grid), np.float32)
@@ -981,12 +1150,26 @@ def capture(args, *, on_frame=None):
                         early_stopped = True
                         break
                     _cap_reuse_guard(label, live_prediction, manifest)
-                    panel = to_panel(grid)
+                    panel = panel_for_display(grid)
                     gray = slm.create_phase_from_array(panel)
+                    # 写相位时刻: 稳定门的 min_wait 与 waiting 上限都从这里起算。
+                    settle_started_at = time.monotonic()
                     slm.display_data(gray)
                     live_phase[0] = grid
                     # settle 由 ``display_data`` 的像素翻转估算负责 (≤200 ms, 按相位
                     # 变化比例线性); 不再固定 sleep, 否则相位几乎不变时也白付满额。
+                    # 冻结稳定门 (判据 §3.1/§3.3): 面板写完先让读数连续 N 帧一致,
+                    # 再接受均值帧。它读的帧全部丢弃, 不改 ``args.frames`` 与计划行数。
+                    settle = _cap_run_settle_gate(args, cam, settle_started_at)
+                    if settle is not None and not settle.settled:
+                        # 不静默接受: 行内落 verdict, 但不中断整条 lane —— run7 里
+                        # 大量块本就没过旧门槛, 中断会白烧整段采集。
+                        logger.warning(
+                            f"{label}: 稳定门未通过 (reason={settle.reason}, "
+                            f"n_probes={settle.n_probes}, "
+                            f"waited_s={settle.waited_s:.2f}); "
+                            "样本仍保存并标记 stable=false"
+                        )
                     exposure_frames, exposure_clocks = [], []
 
                     def probe_read(_clocks=exposure_clocks, _frames=exposure_frames):
@@ -1063,6 +1246,7 @@ def capture(args, *, on_frame=None):
                     _cap_record_dataset(args, exposure_frames, frame, gray, grid, panel, path, raw, samples, save_dataset, writer)
                     flat_frame_name, session_zero, x, y = _cap_spot_xy(args, exposure, flat_frame_name, frame, label, session_zero, slm_serial)
                     row = _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name, label, live_prediction, path, raw, setting, split, x, y, full_scale=full_scale, layout=layout)
+                    row.update(_cap_settle_row_fields(settle))
                     if locked_now:
                         # 强制锁定的出处也写进行内: 读某一行的人不必回查 config.json
                         # 就知道这个曝光不是阶梯选出来的, 而是被钉住的。
@@ -1279,6 +1463,46 @@ def main():
         action="store_false",
         help="Skip the per-probe npz files; the fit stage consumes the "
         "in-memory payload instead",
+    )
+    parser.add_argument(
+        "--settle-n-stable",
+        dest="settle_n_stable",
+        type=int,
+        default=SETTLE_N_STABLE,
+        help="Consecutive agreeing readings the settle gate demands (frozen "
+        "criterion default 3; docs/dev/frame_stability_criterion_frozen_20261203.md).",
+    )
+    parser.add_argument(
+        "--settle-tol",
+        dest="settle_tol",
+        type=float,
+        default=SETTLE_TOL,
+        help="Relative agreement tolerance between settle readings (frozen "
+        "default 0.02; peak/FWHM relative, centroid absolute).",
+    )
+    parser.add_argument(
+        "--settle-max-wait-s",
+        dest="settle_max_wait_s",
+        type=float,
+        default=SETTLE_MAX_WAIT_S,
+        help="Cap on the wait for settle stability per phase write (frozen "
+        "default 6.0 s); on expiry the probe is marked stable=false, not dropped.",
+    )
+    parser.add_argument(
+        "--settle-discard",
+        dest="settle_discard",
+        type=int,
+        default=SETTLE_DISCARD,
+        help="Frames discarded before the first settle probe (frozen default 3). "
+        "These are discarded probes: the args.frames mean frames are still taken.",
+    )
+    parser.add_argument(
+        "--no-settle-gate",
+        dest="settle_gate",
+        action="store_false",
+        default=True,
+        help="Disable the settle gate entirely (historical behaviour: accept the "
+        "mean frame right after the phase write, no settle verdict in the row).",
     )
     args = parser.parse_args()
     if args.frames < 2 or args.count < 6:
