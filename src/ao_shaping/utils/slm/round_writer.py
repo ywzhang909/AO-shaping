@@ -223,6 +223,7 @@ class CaptureRoundWriter:
         """消费线程主循环: 取一轮 → 原子写盘 → 记录失败, 直到收到哨兵."""
         while True:
             item = self._queue.get()
+            path: Path | None = None
             try:
                 if item is self._STOP:
                     return
@@ -230,8 +231,12 @@ class CaptureRoundWriter:
                 self._write_atomic(path, payload)
             except Exception as exc:
                 # 逐次记录, close 时汇总抛出; 不在此抛出以免杀死 worker.
-                self._errors.append((path, exc))
-                logger.warning("后台 npz 落盘失败 {}: {}: {}", path, type(exc).__name__, exc)
+                # 解包本身失败时 path 未定, 无法归因到具体路径, 仅记日志并继续.
+                if path is not None:
+                    self._errors.append((path, exc))
+                    logger.warning("后台 npz 落盘失败 {}: {}: {}", path, type(exc).__name__, exc)
+                else:
+                    logger.error("CaptureRoundWriter 收到非法队列项, 已丢弃: {!r}", item)
             finally:
                 self._queue.task_done()
 
@@ -242,8 +247,10 @@ class CaptureRoundWriter:
         ``np.savez_compressed`` 对字符串路径会补 ``.npz`` 后缀, 直接传路径会让
         临时文件名带 ``.npz`` 而被 ``*.npz`` 扫描误读为完整数据; 传文件句柄
         则跳过后缀规则, 临时名 ``<name>.tmp`` 永不被误读, 仅完整归档才重命名
-        为目标. 失败时清掉半成品, 让「缺失 npz」成为唯一可见的失败形态.
+        为目标. 写盘前自动创建父目录, 调用方无需预建.
+        失败时清掉半成品, 让「缺失 npz」成为唯一可见的失败形态.
         """
+        path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_name(path.name + ".tmp")
         try:
             with partial.open("wb") as stream:
