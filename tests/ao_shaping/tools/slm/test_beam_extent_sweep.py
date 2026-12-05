@@ -16,6 +16,11 @@ hardware and no SDK import happens.
 
 from __future__ import annotations
 
+import argparse
+import importlib.util
+import json
+import sys
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -143,7 +148,8 @@ class TestEdgeRule:
         result = _run(steps=8)
         assert result.profile_rel[0] == pytest.approx(1.0)
         assert result.floor_rel == pytest.approx(0.5)
-        # 1.10 * floor = 0.55; the first index at/below that is index 5 (rel 0.5).
+        # argmin of the profile: the global minimum (0.5) first occurs at
+        # index 5, exactly where the fall pinned.
         assert result.edge_px == result.positions_px[5]
 
     def test_a_monotonic_fall_reports_the_last_step(
@@ -201,11 +207,65 @@ class TestCentreFreeWidth:
         clean_result = _run(steps=16)
         assert noisy_result.radius_px == clean_result.radius_px
 
+    ### 2026-12-02 real-scan regression: two band rules failed on this data.
+    ### floor*1.10 fired mid-fall on x (rel 0.791 at 960, descent ended 1320);
+    ### floor*1.01 latched on a noise touch at y=862 (rel 0.7402) while the
+    ### true floor is at 975. The edge is the first occurrence of the global
+    ### minimum, and the plateau after it never creates a new low.
+    DEC_X_PROFILE = (
+        [1.0232, 0.997, 1.0299, 1.0232, 1.0356, 1.0374, 1.0081, 1.0274,
+         1.0308, 1.0277, 1.0167, 0.995, 0.9568, 0.8726, 0.8301, 0.791,
+         0.7672, 0.7668, 0.7505, 0.7513, 0.7421, 0.7301, 0.7398, 0.7637,
+         0.7368, 0.7361, 0.7358, 0.7358, 0.7399, 0.7322, 0.7492, 0.7403],
+        [60, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720,
+         780, 840, 900, 960, 1020, 1080, 1140, 1200, 1260, 1320, 1380,
+         1440, 1500, 1560, 1620, 1680, 1740, 1800, 1860, 1920],
+    )
+    DEC_Y_PROFILE = (
+        [1.0519, 1.0247, 1.0283, 1.0309, 1.0399, 1.0208, 1.0284, 1.0244,
+         1.0176, 1.0184, 0.9884, 0.9663, 0.9444, 0.9044, 0.8878, 0.8415,
+         0.8005, 0.7917, 0.7828, 0.7585, 0.7572, 0.7438, 0.7402, 0.7475,
+         0.7446, 0.7342, 0.736, 0.7383, 0.7354, 0.7391, 0.7416, 0.7458],
+        [37, 75, 112, 150, 187, 225, 262, 300, 337, 375, 412, 450,
+         487, 525, 562, 600, 637, 675, 712, 750, 787, 825, 862, 900,
+         937, 975, 1012, 1050, 1087, 1125, 1162, 1200],
+    )
+
+    def test_december_measured_edge_is_the_first_global_min(
+        self, stub_devices
+    ) -> None:
+        for axis, (profile, positions) in (
+            ("x", self.DEC_X_PROFILE), ("y", self.DEC_Y_PROFILE),
+        ):
+            stub_devices[1].n_calls = 0
+            stub_devices[1].profile = profile
+            result = _run(axis=axis, steps=32)
+            assert result.positions_px == tuple(positions)
+            edge_idx = int(np.argmin(profile))
+            assert result.edge_px == positions[edge_idx]
+            assert min(profile[edge_idx + 1:]) >= min(profile)
+
     def test_the_uncertainty_is_one_step(self, stub_devices) -> None:
         profile, step = self.MEASURED_X
         stub_devices[1].profile = profile
         result = _run(steps=16)
         assert result.step_px == pytest.approx(step)
+
+    def test_decide_profile_matches_december_measurement(self) -> None:
+        """The pure rule scores the stored December scan identically."""
+        profile, positions = self.DEC_X_PROFILE
+        x = be.decide_profile("x", positions, profile)
+        assert x["edge_px"] == 1320
+        assert x["radius_px"] == 270
+        assert x["centre_px"] == 1050.0
+        assert x["fall_lo_px"] == 780
+
+        profile, positions = self.DEC_Y_PROFILE
+        y = be.decide_profile("y", positions, profile)
+        assert y["edge_px"] == 975
+        assert y["radius_px"] == 262
+        assert y["centre_px"] == 712.5
+        assert y["fall_lo_px"] == 450
 
 
 class TestAxisHandling:
@@ -299,3 +359,70 @@ class TestAcquisitionPolicy:
             # The driver's own flip estimate replaces the unconditional 0.5 s
             # sleep; the min-wait floor plus the 2 discarded frames cover it.
             assert call["wait_time_s"] is None
+
+
+_SCRIPT_PATH = (
+    Path(__file__).resolve().parents[4]
+    / "scripts" / "slm" / "measure_illumination_pupil_20261202.py"
+)
+_SCRIPT_MODULE = "measure_illumination_pupil_recompute_under_test"
+
+
+def _load_pupil_script() -> Any:
+    """Import the runbook script by path without importing any hardware module."""
+    spec = importlib.util.spec_from_file_location(_SCRIPT_MODULE, _SCRIPT_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    # Register before executing: the script's ``from __future__`` annotations and
+    # any dataclasses need their module present in sys.modules.
+    sys.modules[_SCRIPT_MODULE] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestRecomputeMode:
+    def test_recompute_reads_stored_profiles_without_touching_the_source(
+        self, tmp_path: Path
+    ) -> None:
+        module = _load_pupil_script()
+        x_profile, x_positions = TestCentreFreeWidth.DEC_X_PROFILE
+        y_profile, y_positions = TestCentreFreeWidth.DEC_Y_PROFILE
+        evidence = {
+            "created": "2026-12-02T22:50:47",
+            "verdict": {"radius_px": 90, "span_px": 180.0},
+            "axes": {
+                "x": {
+                    "step_px": 60.0,
+                    "positions_px": x_positions,
+                    "profile_rel": x_profile,
+                },
+                "y": {
+                    "step_px": 37.5,
+                    "positions_px": y_positions,
+                    "profile_rel": y_profile,
+                },
+            },
+        }
+        src = tmp_path / "illumination_pupil_fixture.json"
+        src.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+        before = src.read_bytes()
+
+        out_dir = tmp_path / "derived"
+        args = argparse.Namespace(
+            recompute=str(src),
+            recompute_out=str(out_dir),
+            sweep_out="data/model_in_loop_hw_pupil_20261202",
+        )
+        assert module._recompute(args) == 0
+
+        assert src.read_bytes() == before
+        written = sorted(out_dir.glob("derived_verdict_*.json"))
+        assert len(written) == 1
+        payload = json.loads(written[0].read_text(encoding="utf-8"))
+        assert payload["verdict"]["radius_px"] == 262
+        assert payload["derived_from"] == str(src.resolve())
+        assert payload["source_verdict"] == evidence["verdict"]
+        for axis in ("x", "y"):
+            assert payload["axes"][axis]["positions_px"] == evidence["axes"][axis][
+                "positions_px"
+            ]

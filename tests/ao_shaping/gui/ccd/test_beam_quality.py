@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import csv
+import math
 import os
 import time
 
@@ -201,15 +202,19 @@ def test_analyze_frame_scalars_and_rescale() -> None:
 
 
 def test_analyze_frame_scalars_include_ellipse() -> None:
-    """as_scalars 含椭圆半轴; 无椭圆 (全黑) 时为 NaN。"""
+    """as_scalars 含椭圆半轴与高斯 σ; 无椭圆/无拟合时为 NaN。"""
     img = _gaussian_frame()
     scalars = analyze_frame(img).as_scalars()
     assert scalars["semi_major"] > 0.0
     assert scalars["semi_minor"] > 0.0
+    assert scalars["sigma_x"] > 0.0
+    assert scalars["sigma_y"] > 0.0
 
     blank_scalars = analyze_frame(np.zeros((40, 50), dtype=np.uint8)).as_scalars()
     assert np.isnan(blank_scalars["semi_major"])
     assert np.isnan(blank_scalars["semi_minor"])
+    assert np.isnan(blank_scalars["sigma_x"])
+    assert np.isnan(blank_scalars["sigma_y"])
 
 
 def test_trend_buffer_ellipse_nan_and_values() -> None:
@@ -224,6 +229,176 @@ def test_trend_buffer_ellipse_nan_and_values() -> None:
     assert sample_nan is not None
     assert np.isnan(sample_nan.semi_major)
     assert np.isnan(sample_nan.semi_minor)
+    assert np.isnan(sample_nan.sigma_x)
+    assert np.isnan(sample_nan.sigma_y)
+
+    sample_sigma = buffer.append(
+        3.0,
+        _fake_scalars(7.0, semi_major=10.0, semi_minor=5.0, sigma_x=4.0, sigma_y=3.0),
+    )
+    assert sample_sigma is not None
+    assert sample_sigma.sigma_x == pytest.approx(4.0)
+    assert sample_sigma.sigma_y == pytest.approx(3.0)
+
+
+# ------------------------------------------------------------------ 趋势图部件
+def _single_sample_buffer(
+    *,
+    semi_major: float | None,
+    semi_minor: float | None,
+    sigma_x: float | None,
+    sigma_y: float | None,
+) -> TrendBuffer:
+    """含一个样本的缓冲 (椭圆/高斯可选), 供趋势图口径用例使用。"""
+    buffer = TrendBuffer()
+    buffer.append(
+        3.0,
+        _fake_scalars(
+            7.0,
+            semi_major=semi_major,
+            semi_minor=semi_minor,
+            sigma_x=sigma_x,
+            sigma_y=sigma_y,
+        ),
+    )
+    return buffer
+
+
+def _radius_points(series) -> list[tuple[float, float]]:
+    """把 QLineSeries 的点提成 (x, y) 列表 (y 为半径值)。"""
+    return [(p.x(), p.y()) for p in series.points()]
+
+
+def test_trend_widget_view_content_switching(qt_app) -> None:
+    """「查看内容」下拉互斥切换亮度/椭圆/半径子图; 中心位置子图恒显。"""
+    from ao_shaping.gui.ccd.beam_quality.trend_widget import (
+        VIEW_CONTENT_BRIGHTNESS,
+        VIEW_CONTENT_ELLIPSE,
+        VIEW_CONTENT_ITEMS,
+        VIEW_CONTENT_RADIUS,
+        TrendWidget,
+    )
+
+    widget = TrendWidget()
+    widget.show()
+    qt_app.processEvents()
+    assert widget.view_content == VIEW_CONTENT_BRIGHTNESS, "默认看亮度"
+    assert widget._view.isVisible()
+    assert not widget._ellipse_view.isVisible()
+    assert not widget._radius_view.isVisible()
+    assert widget._center_view.isVisible(), "中心位置子图恒显"
+
+    # 切到椭圆两轴长度
+    ellipse_index = next(
+        i
+        for i, (key, _label) in enumerate(VIEW_CONTENT_ITEMS)
+        if key == VIEW_CONTENT_ELLIPSE
+    )
+    widget._view_combo.setCurrentIndex(ellipse_index)
+    qt_app.processEvents()
+    assert widget.view_content == VIEW_CONTENT_ELLIPSE
+    assert not widget._view.isVisible()
+    assert widget._ellipse_view.isVisible()
+    assert widget._center_view.isVisible()
+
+    # 切到光斑半径
+    radius_index = next(
+        i
+        for i, (key, _label) in enumerate(VIEW_CONTENT_ITEMS)
+        if key == VIEW_CONTENT_RADIUS
+    )
+    widget._view_combo.setCurrentIndex(radius_index)
+    qt_app.processEvents()
+    assert widget.view_content == VIEW_CONTENT_RADIUS
+    assert not widget._view.isVisible()
+    assert not widget._ellipse_view.isVisible()
+    assert widget._radius_view.isVisible()
+    assert widget._center_view.isVisible()
+    assert widget._radius_method_combo.isEnabled(), "看半径时口径下拉可用"
+
+    # 切回亮度
+    widget._view_combo.setCurrentIndex(0)
+    qt_app.processEvents()
+    assert widget.view_content == VIEW_CONTENT_BRIGHTNESS
+    assert widget._view.isVisible()
+    assert not widget._radius_view.isVisible()
+    assert not widget._radius_method_combo.isEnabled(), "不看半径时口径下拉禁用"
+    widget.close()
+    qt_app.processEvents()
+
+
+def test_trend_widget_four_radius_methods(qt_app) -> None:
+    """四种半径口径各自正确: 等效/半轴均值来自半轴, FWHM/1-e² 来自 σ。"""
+    from ao_shaping.gui.ccd.beam_quality.trend_widget import (
+        RADIUS_METHODS,
+        TrendWidget,
+    )
+
+    buffer = _single_sample_buffer(
+        semi_major=16.0, semi_minor=4.0, sigma_x=8.0, sigma_y=2.0
+    )
+    widget = TrendWidget(buffer)
+    base = buffer.records(None)[-1]
+
+    for key, _label, fn in RADIUS_METHODS:
+        widget._radius_method_combo.setCurrentIndex(
+            next(i for i, (k, _l, _f) in enumerate(RADIUS_METHODS) if k == key)
+        )
+        widget.update_buffer()  # 取窗内样本
+        widget.refresh()
+        expect = fn(base)
+        points = _radius_points(widget._radius_series)
+        assert points, f"口径 {key} 应有点"
+        assert points[-1][1] == pytest.approx(expect), f"口径 {key} 半径不符"
+
+    # 显式数值: 等效 √(16·4)=8; 半轴均值 10; FWHM 2.3548·5≈11.77; 1/e² 2·5=10
+    for key, expected in (
+        ("equiv", math.sqrt(16.0 * 4.0)),
+        ("mean_axis", 0.5 * (16.0 + 4.0)),
+        ("fwhm", FWHM_TO_SIGMA * 0.5 * (8.0 + 2.0)),
+        ("e2", 2.0 * 0.5 * (8.0 + 2.0)),
+    ):
+        fn = next(f for k, _l, f in RADIUS_METHODS if k == key)
+        assert fn(base) == pytest.approx(expected), f"口径 {key} 公式不符"
+    widget.close()
+    qt_app.processEvents()
+
+
+def test_trend_widget_radius_skips_nan_points(qt_app) -> None:
+    """无椭圆且无高斯的样本 → 半径点被跳过 (NaN 不画点)。"""
+    from ao_shaping.gui.ccd.beam_quality.trend_widget import (
+        RADIUS_METHODS,
+        TrendWidget,
+    )
+
+    buffer = _single_sample_buffer(
+        semi_major=None, semi_minor=None, sigma_x=None, sigma_y=None
+    )
+    widget = TrendWidget(buffer)
+    widget._radius_method_combo.setCurrentIndex(0)  # 等效半径
+    widget.update_buffer()
+    widget.refresh()
+    assert _radius_points(widget._radius_series) == []
+    assert widget._radius_axis_y.min() == pytest.approx(0.0)
+    widget.close()
+    qt_app.processEvents()
+
+    # 只有椭圆、无高斯: 椭圆口径有点, 高斯口径该点被跳过
+    ellipse_buffer = _single_sample_buffer(
+        semi_major=10.0, semi_minor=5.0, sigma_x=None, sigma_y=None
+    )
+    ellipse_widget = TrendWidget(ellipse_buffer)
+    ellipse_widget._radius_method_combo.setCurrentIndex(0)
+    ellipse_widget.update_buffer()
+    ellipse_widget.refresh()
+    assert _radius_points(ellipse_widget._radius_series) != []
+    fwhm_index = next(i for i, (k, _l, _f) in enumerate(RADIUS_METHODS) if k == "fwhm")
+    ellipse_widget._radius_method_combo.setCurrentIndex(fwhm_index)
+    ellipse_widget.update_buffer()
+    ellipse_widget.refresh()
+    assert _radius_points(ellipse_widget._radius_series) == []
+    ellipse_widget.close()
+    qt_app.processEvents()
 
 
 def test_analyze_frame_center_methods() -> None:
@@ -294,7 +469,12 @@ def test_analyze_frame_center_ellipse_falls_back_when_blank() -> None:
 
 # ------------------------------------------------------------------ 趋势缓冲
 def _fake_scalars(
-    value: float, *, semi_major: float | None = None, semi_minor: float | None = None
+    value: float,
+    *,
+    semi_major: float | None = None,
+    semi_minor: float | None = None,
+    sigma_x: float | None = None,
+    sigma_y: float | None = None,
 ) -> dict[str, float]:
     return {
         "max": value,
@@ -306,6 +486,9 @@ def _fake_scalars(
         # None 表示"无椭圆"→ NaN, 趋势图跳过该点
         "semi_major": float("nan") if semi_major is None else semi_major,
         "semi_minor": float("nan") if semi_minor is None else semi_minor,
+        # None 表示"无高斯拟合"→ NaN
+        "sigma_x": float("nan") if sigma_x is None else sigma_x,
+        "sigma_y": float("nan") if sigma_y is None else sigma_y,
     }
 
 
@@ -447,6 +630,15 @@ def test_app_scope_hint_is_read_only_and_distinguishes_model_page(qt_app) -> Non
     assert window._scope_hint.accessibleName()
     assert window._source is None
     assert not window._snapshot_btn.isEnabled()
+    # 开窗参数非法时拒绝打开帧源, 状态栏给出原因 (不静默截断)
+    window._roi_enable.setChecked(True)
+    window._roi_width_spin.setRange(0, 10000)  # 突破 spin 下限制造非法值
+    window._roi_width_spin.setValue(0)
+    window.open_source()
+    qt_app.processEvents()
+    assert window._source is None
+    assert not window._busy
+    assert "开窗参数非法" in window.statusBar().currentMessage()
     window.close()
 
 
@@ -521,6 +713,11 @@ def test_app_smoke_with_sim_source(qt_app) -> None:
     window.show()
     kinds = [kind for _label, kind in SOURCE_KINDS]
     window._source_combo.setCurrentIndex(kinds.index("sim"))
+    # 开窗只在关闭态可配置; 勾选后仿真源按请求尺寸生成帧, 状态栏报告生效值
+    assert window._capture_btn.isEnabled()
+    window._roi_enable.setChecked(True)
+    window._roi_width_spin.setValue(320)
+    window._roi_height_spin.setValue(240)
     window.open_source()
     # open_source 是异步的 (后台线程执行硬件打开), 泵事件等 done 回调落地
     deadline = time.monotonic() + 5.0
@@ -528,6 +725,8 @@ def test_app_smoke_with_sim_source(qt_app) -> None:
         qt_app.processEvents()
         time.sleep(0.01)
     assert window._source is not None
+    assert not window._capture_btn.isEnabled()
+    assert "生效开窗 320×240 (中心 160,120)" in window.statusBar().currentMessage()
 
     deadline = time.monotonic() + 3.0
     while time.monotonic() < deadline and window._processed == 0:
@@ -562,6 +761,7 @@ def test_app_smoke_with_sim_source(qt_app) -> None:
     assert not window._busy
     assert window._source is None
     assert not window._snapshot_btn.isEnabled()
+    assert window._capture_btn.isEnabled()
     window.close()
     qt_app.processEvents()
 

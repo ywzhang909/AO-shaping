@@ -231,7 +231,7 @@ def test_violations_are_ordered_by_severity() -> None:
 
 
 def test_default_sampling_is_the_bench_nominal_set() -> None:
-    """默认取值必须与台面常量自洽：D_SLM 与实测照明半径同量级。"""
+    """默认取值必须与台面常量自洽：D_SLM 与实测硬边半径同量级。"""
     from ao_shaping.utils.slm.bench_constants import BEAM_RADIUS_PANEL
 
     d_slm = 2.0 * DEFAULT_SAMPLING["expansion"] * DEFAULT_SAMPLING["waist_m"]
@@ -239,7 +239,13 @@ def test_default_sampling_is_the_bench_nominal_set() -> None:
 
     assert DEFAULT_SAMPLING["f_main_m"] == pytest.approx(0.125)
     assert d_slm == pytest.approx(8.0e-3)
-    assert d_slm / measured_radius == pytest.approx(2.2, abs=0.2)
+    # 经验自洽带按实测硬边半径重校准：x=270/y=262 px，取小轴 R=262、span=524，
+    # 中心 (1050, 712.5)，见 report/shape_trials/pupil_extent_20261202/
+    # pupil_extent_20261202.md:13-18（"450 px 半径一律作废"）。
+    # d_slm/measured_radius = 8 mm / (262 px × 8 µm) ≈ 3.817；
+    # R∈[240, 270] px → ratio≈3.7–4.2，取 3.8±0.4。仅重校准这一带，
+    # 其余门槛不动；这是一致性检查，不是从实测口径推导 D_SLM（独立的 Gaussian 名义模型）。
+    assert d_slm / measured_radius == pytest.approx(3.8, abs=0.4)
 
 
 def test_the_module_defaults_use_the_panel_constants() -> None:

@@ -15,7 +15,9 @@ from ao_shaping.utils import logger
 from loguru import logger
 
 class SerialPortFSM:
-    MAX, MIN = 1510.0, -1510.0
+    #: 行程限幅。对齐已验证原工程 ``DualSpotFSM/fsm.cpp`` 的
+    #: ``std::clamp(v, -1000.0, +1000.0)``（此前为 ±1510，与实验系统协议不符）。
+    MAX, MIN = 1000.0, -1000.0
     FRAME_LEN = 13
 
     @classmethod
@@ -193,10 +195,15 @@ class SerialPortFSM:
     @staticmethod
     def _pack_position_xy(position_x: float, position_y: float) -> bytes:
         """
-        与 C++ 代码 bit-wise 一致：
-            int16_t xInt = (int16_t)std::round(PositionX / 0.05);
-            写入高 8 位、低 8 位
-        返回 4 字节 bytes：X高 X低 Y高 Y低
+        位置量化为 int16，行为对齐已验证原工程
+        ``(int16_t)qRound(clamp(v, -1000, +1000) / 0.05)``。
+
+        这里用 Python 内建 ``round()`` 而非手写 ``qRound``：``round`` 是 C 内建
+        单次调用，比 ``int(v + 0.5)``（除法 + 加法 + ``int`` 三次 Python 调用）更快。
+        二者仅在恰好落于半步边界（如 ``0.025``、``-0.025``）时取整方向相反——
+        「.5 远离 0」vs「银行家舍入」——编码结果至多相差 1 个计数
+        （= ``0.05`` 位置单位），对闭环的影响可忽略。
+        行程限幅 ±1000 在 :meth:`_build_frame` 内完成。
         """
         # 量化 + 四舍五入，与 C++ 保持相同溢出行为
         x_int = int(round(position_x / 0.05))

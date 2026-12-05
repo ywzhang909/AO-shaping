@@ -23,6 +23,9 @@ from ao_shaping.gui.ccd.beam_quality.analyzer import (
 MAX_POINTS = 1200
 # 拟合曲线采样点数
 FIT_SAMPLES = 400
+#: 剖面纵轴上下留白: max(跨度 * AXIS_PAD_RATIO, AXIS_PAD_MIN 灰度)
+AXIS_PAD_RATIO = 0.08
+AXIS_PAD_MIN = 1.0
 
 #: 拟合读数格: (键, 格标题)。原先是一整行 "σ = … FWHM = … 中心 = … R² = …",
 #: 那条单行文字把面板最小宽度撑到 1536 px (两面板并排后整窗被迫加宽到 2254 px,
@@ -133,14 +136,14 @@ class _ProfilePanel(QWidget):
 
         self._data.replace([QPointF(float(x), float(y)) for x, y in zip(index, picked)])
 
-        x_min = float(index[0]) if index.size else 0.0
-        x_max = float(index[-1]) if index.size else 1.0
+        x_min = float(index[0])
+        x_max = float(index[-1])
         if x_max <= x_min:
             x_max = x_min + 1.0
 
         y_max = float(np.max(values))
         y_min = float(np.min(values))
-        pad = max((y_max - y_min) * 0.08, 1.0)
+        pad = max((y_max - y_min) * AXIS_PAD_RATIO, AXIS_PAD_MIN)
         # 灰度非负: 下界钳到 0, 避免背景扣到 0 的剖面把坐标轴拖进负值区
         self._axis_y.setRange(max(y_min - pad, 0.0), y_max + pad)
 

@@ -7,6 +7,7 @@
 - **硬件设备纪律**：见 [docs/dev/hardware_discipline.md](docs/dev/hardware_discipline.md)（SLM/CCD/激光占用须在回复中明确报告）。
 - **实验前光路与设备标定**：见 [libs/skills/ao-optical-path-calibration/SKILL.md](libs/skills/ao-optical-path-calibration/SKILL.md)（六步探测与 `optical_path_record.json` 标准记录）。
 - **衍射效率与「可搬光」判定口径**：见 [libs/skills/ao-diffraction-efficiency/SKILL.md](libs/skills/ao-diffraction-efficiency/SKILL.md)（三种分母不可互换、窗口采集前冻结、`+1` 与零级窗交叠边界；离线分析入口 `movable-light`）。
+- **SLM MIL / 迁移学习实验与阶段报告**：见 [libs/skills/slm-mil-transfer/SKILL.md](libs/skills/slm-mil-transfer/SKILL.md)（MIL 与 transfer-to-bench 流程、`bench_geometry.json` 几何标定、Zernike sweep 标定、包裹相位与硬边孔径门控；报告结构口径见 [docs/slm/slm_mil_transfer_methodology.md](docs/slm/slm_mil_transfer_methodology.md) §4）。
 - **全局编码规范**：见 [docs/dev/coding_conventions.md](docs/dev/coding_conventions.md)（Python 3.12+、绝对导入、类型注解、日志等）——**所有代码改动必须遵守**。
 - **包/函数放置**：见 [docs/dev/module_inventory.md](docs/dev/module_inventory.md) §WHERE TO LOOK——**新增/移动函数前必查**。
 - 术语：见 [docs/terminology_glossary.md](docs/terminology_glossary.md)（新词先在 §3 登记，校验命令见该文件 §5）。

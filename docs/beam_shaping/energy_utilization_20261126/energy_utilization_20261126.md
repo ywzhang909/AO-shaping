@@ -394,10 +394,10 @@ PIB 仍是整帧口径，不等于 η。*
 | 方向 | 结论 | 关键数值（原样） | 证据 |
 |---|---|---|---|
 | M3 锚定闭环 / 绝对强度保真度 | 方向一致性达到判据不等于强度保真度达到判据；早期「7.5× 分叉」正式撤回 | 零相位起步核心 CV `6.08`、随机起步 RMS1.5 实测 `5.01`（判据 `≤0.10`）；`corr(model_cv_core, measured_cv_core_window)=+0.9497`；`ratio_core` 中位 `5.55`；实测基座 `15.0 counts` vs checkpoint `background=2.8847` | `../anchored_m3_20261116/anchored_m3_20261116.md`；`../model_optim_efficiency_20261116/model_optim_efficiency_20261116.md` |
-| #247 零级/目标级分离与轴映射 | 零级稳定、目标级可分离，但 grating/tilt 与 blaze2d 不能被同一可逆 2×2 映射解释，`frozen=false` | flat 漂移 `2 px`、tilt 下零级 `≤2.3 px`、目标级两瓣 `109–119 px`；安装旋转 `+88.544°`、正交误差 `0.24°`、scale ratio `1.086`、对齐后跨轴 `≤0.12 px`；A1b RMS `0.871 px`、`1.576 %`、`90.36°`、秩 `0.9925` | `../issue247_zero_order_20261117/issue247_zero_order_20261117.md`；`../../../docs/dev/agent_notes_20261121.md` |
+| 零级稳定问题单：零级/目标级分离与轴映射 | 零级稳定、目标级可分离，但 grating/tilt 与 blaze2d 不能被同一可逆 2×2 映射解释，`frozen=false` | flat 漂移 `2 px`、tilt 下零级 `≤2.3 px`、目标级两瓣 `109–119 px`；安装旋转 `+88.544°`、正交误差 `0.24°`、scale ratio `1.086`、对齐后跨轴 `≤0.12 px`；A1b RMS `0.871 px`、`1.576 %`、`90.36°`、秩 `0.9925` | `../issue247_zero_order_20261117/issue247_zero_order_20261117.md`；`../../../docs/dev/agent_notes_20261121.md` |
 | 动态整形速度解耦采集 | `30/30` transition 全成功，约 `2.3 fps`，瓶颈是 SLM 写入 + 换槽，不是 CCD 读出或 LCOS 翻转 | 冻结曝光 `0.08 ms`、peak `2212.6`；fps min/中位/max `2.196`/`2.284`/`2.542`；SLM 写入 + 换槽中位 `0.312 s`（max `0.562 s`）vs CCD `0.075 s` vs LCOS `7.8 ms` | `../speed_decouple_capture_20261120.md` |
 | #238 灰度相位与暗场 | `993` 为设备回读 2π 工作值；二值光栅把 g₂π 收到 `≈964±13`，但缺同曝光熄灯暗场，不发布正式 g₂π | phase `206`→`2.06π`→`993`；峰值法 `938±11`、`CI[917,961]` **撤回**；折叠 `962.6`、抛物线 `962.4`、两级中点 `964.5`、设备码外推 `964.1`；12-bit 暗场 8 档 × 16 帧 | `../../../docs/dev/agent_notes_20261119.md`；`../dark_frame_record_20261119.md` |
-| P4 双门与迁移数据复用门控 | 是有效 `fail`，不是「没测好」；先修三处泄漏，物理测试门控置顶 | 强度门最差 `relL2=0.8848927385498241`（门槛 `δ=0.20`）；方向门 `2/7 + 2/7 = 4/14`（需 `10/14`） | `../transfer_efficiency_and_closed_loop_data_reuse_plan_20261121/plan.md` |
+| 方形图样双门与迁移数据复用门控 | 是有效 `fail`，不是「没测好」；先修三处泄漏，物理测试门控置顶 | 强度门最差 `relL2=0.8848927385498241`（门槛 `δ=0.20`）；方向门 `2/7 + 2/7 = 4/14`（需 `10/14`） | `../../../docs/dev/next_experiment_plan_20261203.md` §2.1 T-B（transfer 科学验收） |
 | `--debug-weights` 与在线参数可视化 | 权重轨迹在真实采集链路上功能正确，但 6 轮全部 `accepted=false`；参数只在 0→1 轮跳变 | 训练损失 `0.39325→0.34548`；跨轮相关性 `0.7599→0.6617`、相对 L2 `0.5481→0.6063`；后 10 轮方向余弦中位 `0.9978`、步长-损失下降 Spearman `0.7417` | `../debug_weights_real_verification_20261121.md`；`../transfer_online_params/transfer_online_params_20261121.md` |
 | 理想光路静态整形测试 | 相位/下发链路正确，但 5 种图案远场全部塌缩成中心暗弱小斑，模型前向假设再次证伪 | SLM `1920×1200`、2π=`993`；CCD 8-bit `2592×1944`、曝光 `0.05 ms`（peak `188`）；五图案 peak `95`/`90`/`94`/`90`/`128`，全部 `observed=false` | `../ideal_path_static_test_20261117/README.md` |
 | #235 零级中心四口径与 12-bit 暗场 | 统一口径下椭圆中心可用；暗场 floor 已回填，manifest 位深混存缺陷只登记不越界修改 | 四法两两最大 `3.0 px`（边界通过）；椭圆中心 `(x=1227, y=1106)`；偏置台阶 `≈15 counts`、`σ≈0.9 counts`、暗电流斜率 `0.079 counts/ms`、floor `14.9375 counts` | `../issue235_zero_order_four_method_20261120/issue235_zero_order_four_method_20261120.md` |
@@ -439,27 +439,27 @@ PIB 仍是整帧口径，不等于 η。*
 | 方向 | 结论 | 关键数值（原样） | 证据 |
 |---|---|---|---|
 | 能量利用率新口径 + A/B–ABBA 实测判定 | `η = E_blaze / F0` 落地；0.12 ms 非饱和同曝光配对判定 `accepted=True`，采用 `refit_forward` | 合格探针 `η=19.27%` vs 旧三衍射级窗口 `39.78%`；效率匹配 `η_d=54.21%`、`η_s=−12.46%`、`verdict=undeterminable`；ABBA 改善 `0.062261` > 漂移 `0.035982` | 本报告 §1–§7；`../gui_closed_loop_energy_efficiency_20261125.md` |
-| #247 S1e 同字节探针 A/P 与根因修复 | 变体 A/P 均 D-fail 且位置抖动；物理断电重启无效应（E2 维持）；根因定位为 F-contiguous 数组被裸 `memmove` 转置，已加守卫，重采待授权 | A：H 两两最大 `2.431 px`、`H/B=1.6004`≈`1920/1200`；P：H `1.585 px`、跨变体 D5 `1.389 px`（阈值 `1.5 px`）⇒ `no_power_cycle_effect`；守卫后 H 物理 SHA `b98be9a6…`→`7276d9da…`，42 项定向 pytest 全过；S1 维持 BLOCKED | `../s1e_same_bytes_probe_20261126/s1e_same_bytes_probe_20261126.md`；`../s1e_postfix_20261126/s1e_postfix_offline_prep_20261126.md` |
-| #247 波形族归因窗口 v2 | 数据有效性门全过，但四族全 fail，`attribution_label=not_assessable`；旧 `tilt_specific` verdict 禁止引用 | 23 图样 × 4 帧 = `92` 帧；x 族极差 `89.84°` pass / y 族 `1.18°` fail；grating `0.35°`、tilt `0.74°`、blaze_patch `89.997°`；验证集方向正确 `0/10` | `../issue247_waveform_attribution_20261123/issue247_waveform_attribution_20261123.md` |
-| #247 同窗口跨会话重复性 | 限定口径下 `overall_pass=true` | `69` 个唯一 id × 4 帧 = `276` 帧、三次独立会话；`reproduced 15`、`not_reproduced 0`、`not_assessable 5` | `../../../docs/dev/next_experiment_plan_20261124.md`；`../../../docs/dev/transfer_mil_issue_validity_verdicts_20261124.md` |
+| 同字节重复实验探针 A/P 与根因修复 | 变体 A/P 均硬失败且位置抖动；物理断电重启无效应（交付不确定结论维持）；根因定位为 F-contiguous 数组被裸 `memmove` 转置，已加守卫，重采待授权 | A：H 两两最大 `2.431 px`、`H/B=1.6004`≈`1920/1200`；P：H `1.585 px`、跨变体硬失败判据 `1.389 px`（阈值 `1.5 px`）⇒ `no_power_cycle_effect`；守卫后 H 物理 SHA `b98be9a6…`→`7276d9da…`，42 项定向 pytest 全过；S1 维持 BLOCKED | `../s1e_same_bytes_probe_20261126/s1e_same_bytes_probe_20261126.md`；`../s1e_postfix_20261126/s1e_postfix_offline_prep_20261126.md` |
+| 波形族归因窗口 v2（零级稳定问题单） | 数据有效性门全过，但四族全 fail，`attribution_label=not_assessable`；旧 `tilt_specific` verdict 禁止引用 | 23 图样 × 4 帧 = `92` 帧；x 族极差 `89.84°` pass / y 族 `1.18°` fail；grating `0.35°`、tilt `0.74°`、blaze_patch `89.997°`；验证集方向正确 `0/10` | `../issue247_waveform_attribution_20261123/issue247_waveform_attribution_20261123.md` |
+| 同窗口跨会话重复性（零级稳定问题单） | 限定口径下 `overall_pass=true` | `69` 个唯一 id × 4 帧 = `276` 帧、三次独立会话；`reproduced 15`、`not_reproduced 0`、`not_assessable 5` | `../../../docs/dev/transfer_mil_issue_validity_verdicts_20261124.md`；口径并入 `../../../docs/dev/next_experiment_plan_20261203.md` §2.1 T-A |
 | 迁移学习静态点扩散函数适配 | 双门通过，支持显式启用项，默认不启用点扩散函数学习 | 验证集相对 L2 `0.60243929→0.43018529`（`−28.5928 %`）、CI `(0.087282, 0.276039)`；独立 192 px `0.52978986→0.41696567`（`−21.2960 %`）、CI `(0.040656, 0.193446)`；`sigma_ccd_px=4.33` | `../transfer_psf_adaptation_20261124.md` |
 | 迁移学习几何残差适配 | 双门失败，`learn_geometry=False` 保持默认 | 验证集改善 `0.6200 %` < `5 %`；独立合并位移 RMSE `7.965166→7.747939 px`，x 轴 `−25.987 %`、y 轴 `+18.962 %` > `10 %` 上限 | `../transfer_geometry_adaptation_20261124.md` |
 | HMWS 五点 Zernike 实验系统验证 | Noll 5（像散）线性可用；Noll 4（离焦）在 8-bit/12-bit 均失效，位深量化假设被证伪；焦面扫描不作补偿 | 6 条记录全 `valid/qualified`、clipped=0；8-bit Noll 5 slope `1.0753`/R² `0.999996`、Noll 4 `0.3947`/`0.9302`；12-bit Noll 5 `0.8662`/`0.9726`、Noll 4 `0.1772`/`0.2911`；`status=ambiguous`、`accepted=false` | `../hmws_zernike_probe/hmws_zernike_probe_20261124.md` |
 | 闭环流程速度 / t-SNE 离线分析 | 一次完整会话约 `209 s`，采集占 40%，异步写盘可省约 `14 s` 但未接线；t-SNE 支持「实测校正块间跳变更大」 | 阶段和 `209.205 s` + 间隙 `0.390 s`；采集 `84.33 s`（`40.3 %`）、拟合 `34.77 s`、模型 `38.04 s`、实测校正 `48.29 s`；GUI 11-23 两次闭环均第 0 轮 fault | `../closed_loop_speed_tsne_20261125/closed_loop_speed_analysis_20261125.md` |
 | 11-23 曝光门禁 + 效率匹配主采集 | 门禁拦住过曝；降功率后主采集 16 帧无饱和，但效率匹配仍只给趋势 | 门禁峰值 `104/255=40.8 %`、`clipped_px=0`、几何偏移 `−471.39 px`；主采集 `0.04 ms`，flat 峰 `2017–2231`、blaze `1039–1178`、shaping `1142–1237`；43 用例通过 | `../../../docs/dev/agent_notes_20261123.md` |
 | GUI 完成态能量利用率页面 | 结果卡片展示完成态利用率并可对比 SLM 效率参照；历史数据按新口径复算 | 后端 `18` 项、页面 `20` 项测试通过；页面 hunk 与 provenance 让渡待合 | `../gui_closed_loop_energy_efficiency_20261125.md` |
-| #254 T2/T3/T4 与 #253 M5c 工程收口 | 快照冻结器/分支预注册训练工具链落地；M5c 三次夭折后收绿 | `--reuse-device-session` 方案 A；M5c `c56c04ef`→`99cded9e` 收绿；`--memory` 上限 OOM-kill 为夭折原因之一 | `../../../docs/dev/next_experiment_plan_20261124.md`；`../../../docs/dev/next_experiment_plan_20261126.md` |
+| #254 T2/T3/T4 与 #253 M5c 工程收口 | 快照冻结器/分支预注册训练工具链落地；M5c 三次夭折后收绿 | `--reuse-device-session` 方案 A；M5c `c56c04ef`→`99cded9e` 收绿；`--memory` 上限 OOM-kill 为夭折原因之一 | `../../../docs/dev/next_experiment_plan_20261203.md` §2.1 T-B（#254 transfer 验收，原 11-24/11-26 计划项并入） |
 | 可微整形加速公平筛选 | K 轴淘汰、L-BFGS 入围；物理复验未获授权 | gate `max_rel_dev=0.0`；K=1 CV `0.28381`→K=4 `0.28365`（约 `0.05 %`），墙钟 `+17 %～+60 %`；L-BFGS 第 5 迭代 `≈0.67 s` vs `5.91 s`（`≈8.9×`） | `../../slm/differentiable_opt/kaxis_screening_20261123.md` |
 
-![图 W7 S1e 变体 A](figures/bw_w07_s1e_arm_a.png)
+![图 W7 同字节重复实验变体 A](figures/bw_w07_s1e_arm_a.png)
 
 **图 W7**：变体 A 三联图——主瓣相对 0 级偏移随上传序位（px）、flat 0 级质心漂移（CCD row/col）、
 H/B 距离比；H 主瓣两两最大 `2.431 px` > `1.5 px`，六次上传全部 `col-type`，是位置抖动而非轴型翻转。
 
-![图 W8 S1e 变体 P](figures/bw_w08_s1e_arm_p.png)
+![图 W8 同字节重复实验变体 P](figures/bw_w08_s1e_arm_p.png)
 
 **图 W8**：变体 P（物理断电重启）同三联图；H 最大两两距离 `1.585 px` 仍 D-fail，
-跨变体 D5 最大 `1.389 px` < `1.5 px` ⇒ `no_power_cycle_effect`，E4 不触发、维持 E2。
+跨变体硬失败判据最大 `1.389 px` < `1.5 px` ⇒ `no_power_cycle_effect`，E4 不触发、维持交付不确定结论。
 
 ![图 W9 点扩散函数适配验证集](figures/bw_w09_psf_validation.png)
 
@@ -511,8 +511,8 @@ H/B 距离比；H 主瓣两两最大 `2.431 px` > `1.5 px`，六次上传全部 
 1. **口径主线**：上周撤回 8-bit「7.5× 分叉」、钉住四口径中心并暴露积分口径坑；本周把它
    收束为 `η = E_blaze / F0` 与同曝光 ABBA 配对。结论是「先固定分母，再谈数值」，
    与 §0、§7 一致。
-2. **模型/归因主线**：上周零级可分离但轴映射不冻结、理想光路前向被证伪、P4 双门有效 fail；
-   本周波形族归因 `not_assessable`、S1e `D-fail` 且根因落在数组内存布局、
+2. **模型/归因主线**：上周零级可分离但轴映射不冻结、理想光路前向被证伪、方形图样双门有效 fail；
+   本周波形族归因 `not_assessable`、同字节重复实验硬失败且根因落在数组内存布局、
    迁移点扩散函数适配达到预注册判据、几何适配未达到判据。结论是「达到判据才启用，未达到判据只登记」，默认关闭项保持关闭。
 3. **速度主线**：上周定位 SLM 写入 + 换槽（`0.312 s`）是瓶颈；本周完整会话 `209.205 s`、
    采集 `84.33 s` 占 `40.3 %`，异步写盘约省 `14 s` 但未接线。可微 K 轴淘汰、L-BFGS

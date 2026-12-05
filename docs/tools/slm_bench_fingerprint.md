@@ -98,7 +98,7 @@ CLI 选项（`--help` 顺序）：
 | `--cam-type` | daheng | 相机类型 |
 | `--cam-id` | 0 | 相机 ID |
 | `--centre-x` / `--centre-y` | 960 / 690 | 入射中心（面板 px） |
-| `--radius-px` | 450 | 照明半径（面板 px） |
+| `--radius-px` | 262 | 照明半径（面板 px） |
 | `--tilt-rad` | 4.0 | 已知倾斜幅度 rad（约 20 px 位移） |
 | `--exposure-ms` | 0.2 | 起始曝光 ms（自动调整） |
 | `--reference` | 最新一份 | 参考指纹 JSON 路径 |

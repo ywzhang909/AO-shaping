@@ -1,0 +1,780 @@
+[
+  {
+    "file": "sample_0000.npz",
+    "label": "reference_start",
+    "split": "calibration",
+    "exposure_ms": 0.1,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-02T13:53:36.838025+00:00",
+        "monotonic_ns": 630009338790400,
+        "end_monotonic_ns": 630009431717600,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:53:36.934905+00:00",
+        "monotonic_ns": 630009435668900,
+        "end_monotonic_ns": 630009525734400,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:53:37.028945+00:00",
+        "monotonic_ns": 630009529709700,
+        "end_monotonic_ns": 630009621939100,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:53:37.124271+00:00",
+        "monotonic_ns": 630009625037500,
+        "end_monotonic_ns": 630009713919000,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:53:37.216989+00:00",
+        "monotonic_ns": 630009717765400,
+        "end_monotonic_ns": 630009808495400,
+        "exposure_ms": 0.1
+      }
+    ],
+    "exposure_probe_clocks": [],
+    "exposure_setting": {
+      "exposure_ms": 0.1,
+      "peak": 2590.0,
+      "fraction": 0.6324786324786325,
+      "status": "ok",
+      "reads": 1
+    },
+    "peak": 2590.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1227.8532864760807,
+      1103.321933288997
+    ],
+    "timestamp_utc": "2026-12-02T13:53:51.367788+00:00",
+    "monotonic_ns": 630023868554300,
+    "panel_layout_schema": "panel-layout/v1",
+    "panel_phase_sha256": "86e0b44db6903280534062590dc72b612ce43ff7aff5d7d1a160913971b6d994",
+    "panel_gray_sha256": "cb228af4065a8be95006792a8199172366d0b63a4d39ce365f9591246861db16",
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "panel_dtype": "float32",
+    "panel_strides": [
+      7680,
+      4
+    ],
+    "panel_c_contiguous": true,
+    "panel_carrier": null,
+    "panel_carrier_reason": "\u975e ramp \u6807\u7b7e\uff1a\u76f8\u4f4d\u5373\u5b8c\u6574\u63a7\u5236\u7f51\u683c\uff0c\u6ca1\u6709\u72ec\u7acb\u8f7d\u6ce2",
+    "panel_fill": {
+      "mode": "repeat",
+      "grid_shape": [
+        128,
+        128
+      ],
+      "pitch_xy": [
+        15,
+        15
+      ],
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "crop_rows": 1200,
+      "offset_xy": [
+        0,
+        0
+      ]
+    },
+    "panel_fill_reason": null,
+    "exposure_locked_ms": 0.1
+  },
+  {
+    "file": "sample_0001.npz",
+    "label": "ramp_x_64_-1",
+    "split": "calibration",
+    "exposure_ms": 0.1,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-02T13:53:53.371986+00:00",
+        "monotonic_ns": 630025872761700,
+        "end_monotonic_ns": 630025886392400,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:53:53.389307+00:00",
+        "monotonic_ns": 630025890069000,
+        "end_monotonic_ns": 630025905778100,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:53:53.409119+00:00",
+        "monotonic_ns": 630025909879900,
+        "end_monotonic_ns": 630026004984200,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:53:53.508771+00:00",
+        "monotonic_ns": 630026009542100,
+        "end_monotonic_ns": 630026099854500,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:53:53.602339+00:00",
+        "monotonic_ns": 630026103108600,
+        "end_monotonic_ns": 630026189426600,
+        "exposure_ms": 0.1
+      }
+    ],
+    "exposure_probe_clocks": [],
+    "exposure_setting": {
+      "exposure_ms": 0.1,
+      "peak": 1335.0,
+      "fraction": 0.326007326007326,
+      "status": "ok",
+      "reads": 1
+    },
+    "peak": 1335.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1225.4666643802036,
+      1220.7434482751662
+    ],
+    "timestamp_utc": "2026-12-02T13:54:07.919516+00:00",
+    "monotonic_ns": 630040420276200,
+    "panel_layout_schema": "panel-layout/v1",
+    "panel_phase_sha256": "ff8206513044e8becd31cdcd7c01f71ac317282ed06ea640619eddeb03ef7580",
+    "panel_gray_sha256": "058a036da956412799db377f12a736f6d6f1a2dab42b02877ddb67ed5da51be1",
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "panel_dtype": "float32",
+    "panel_strides": [
+      7680,
+      4
+    ],
+    "panel_c_contiguous": true,
+    "panel_carrier": {
+      "axis": "x",
+      "period_px": 64.0,
+      "sign": -1,
+      "control_grid": 128,
+      "phase_rad_per_control": -1.4726215563702154
+    },
+    "panel_carrier_reason": null,
+    "panel_fill": {
+      "mode": "repeat",
+      "grid_shape": [
+        128,
+        128
+      ],
+      "pitch_xy": [
+        15,
+        15
+      ],
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "crop_rows": 1200,
+      "offset_xy": [
+        0,
+        0
+      ]
+    },
+    "panel_fill_reason": null,
+    "exposure_locked_ms": 0.1
+  },
+  {
+    "file": "sample_0002.npz",
+    "label": "ramp_x_64_1",
+    "split": "calibration",
+    "exposure_ms": 0.1,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-02T13:54:09.832293+00:00",
+        "monotonic_ns": 630042333060300,
+        "end_monotonic_ns": 630042346382700,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:09.849894+00:00",
+        "monotonic_ns": 630042350677800,
+        "end_monotonic_ns": 630042381280600,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:09.885477+00:00",
+        "monotonic_ns": 630042386246200,
+        "end_monotonic_ns": 630042476858800,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:09.980577+00:00",
+        "monotonic_ns": 630042481338000,
+        "end_monotonic_ns": 630042570366200,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:10.074524+00:00",
+        "monotonic_ns": 630042575296900,
+        "end_monotonic_ns": 630042664551800,
+        "exposure_ms": 0.1
+      }
+    ],
+    "exposure_probe_clocks": [],
+    "exposure_setting": {
+      "exposure_ms": 0.1,
+      "peak": 1315.0,
+      "fraction": 0.32112332112332115,
+      "status": "ok",
+      "reads": 1
+    },
+    "peak": 1315.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1229.8195688880494,
+      985.570475241971
+    ],
+    "timestamp_utc": "2026-12-02T13:54:23.333311+00:00",
+    "monotonic_ns": 630055834066700,
+    "panel_layout_schema": "panel-layout/v1",
+    "panel_phase_sha256": "ced17a652c77b93f05e841dddf9e8beec5d252e3745c2a1e372061592c1f0c33",
+    "panel_gray_sha256": "c87d6ebab8d1ffe2890c47bc03852048292fa32f8d19e281ceefc52b67e2977d",
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "panel_dtype": "float32",
+    "panel_strides": [
+      7680,
+      4
+    ],
+    "panel_c_contiguous": true,
+    "panel_carrier": {
+      "axis": "x",
+      "period_px": 64.0,
+      "sign": 1,
+      "control_grid": 128,
+      "phase_rad_per_control": 1.4726215563702154
+    },
+    "panel_carrier_reason": null,
+    "panel_fill": {
+      "mode": "repeat",
+      "grid_shape": [
+        128,
+        128
+      ],
+      "pitch_xy": [
+        15,
+        15
+      ],
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "crop_rows": 1200,
+      "offset_xy": [
+        0,
+        0
+      ]
+    },
+    "panel_fill_reason": null,
+    "exposure_locked_ms": 0.1
+  },
+  {
+    "file": "sample_0003.npz",
+    "label": "ramp_x_128_-1",
+    "split": "calibration",
+    "exposure_ms": 0.1,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-02T13:54:25.302933+00:00",
+        "monotonic_ns": 630057803688700,
+        "end_monotonic_ns": 630057816648800,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:25.320430+00:00",
+        "monotonic_ns": 630057821198800,
+        "end_monotonic_ns": 630057912409100,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:25.416268+00:00",
+        "monotonic_ns": 630057917033500,
+        "end_monotonic_ns": 630058005491300,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:25.509408+00:00",
+        "monotonic_ns": 630058010169600,
+        "end_monotonic_ns": 630058099890700,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:25.603193+00:00",
+        "monotonic_ns": 630058103945000,
+        "end_monotonic_ns": 630058193442300,
+        "exposure_ms": 0.1
+      }
+    ],
+    "exposure_probe_clocks": [],
+    "exposure_setting": {
+      "exposure_ms": 0.1,
+      "peak": 1957.0,
+      "fraction": 0.4778998778998779,
+      "status": "ok",
+      "reads": 1
+    },
+    "peak": 1957.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1226.3876490267276,
+      1162.4744363543577
+    ],
+    "timestamp_utc": "2026-12-02T13:54:39.623637+00:00",
+    "monotonic_ns": 630072124386000,
+    "panel_layout_schema": "panel-layout/v1",
+    "panel_phase_sha256": "77e6fc481b97a060636da148cab99ad44971e384b6ca6b2ee4c1ec70c11a73da",
+    "panel_gray_sha256": "0f6b10b1a178ca169fd461b2c361c7179aa4b109a84707ef296b8b5a42c1fddf",
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "panel_dtype": "float32",
+    "panel_strides": [
+      7680,
+      4
+    ],
+    "panel_c_contiguous": true,
+    "panel_carrier": {
+      "axis": "x",
+      "period_px": 128.0,
+      "sign": -1,
+      "control_grid": 128,
+      "phase_rad_per_control": -0.7363107781851077
+    },
+    "panel_carrier_reason": null,
+    "panel_fill": {
+      "mode": "repeat",
+      "grid_shape": [
+        128,
+        128
+      ],
+      "pitch_xy": [
+        15,
+        15
+      ],
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "crop_rows": 1200,
+      "offset_xy": [
+        0,
+        0
+      ]
+    },
+    "panel_fill_reason": null,
+    "exposure_locked_ms": 0.1
+  },
+  {
+    "file": "sample_0004.npz",
+    "label": "ramp_x_128_1",
+    "split": "calibration",
+    "exposure_ms": 0.1,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-02T13:54:41.424238+00:00",
+        "monotonic_ns": 630073924991700,
+        "end_monotonic_ns": 630073939857200,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:41.442669+00:00",
+        "monotonic_ns": 630073943412300,
+        "end_monotonic_ns": 630074007775000,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:41.511310+00:00",
+        "monotonic_ns": 630074012072000,
+        "end_monotonic_ns": 630074101669500,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:41.604955+00:00",
+        "monotonic_ns": 630074105710500,
+        "end_monotonic_ns": 630074195878500,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:41.699142+00:00",
+        "monotonic_ns": 630074199898200,
+        "end_monotonic_ns": 630074286991300,
+        "exposure_ms": 0.1
+      }
+    ],
+    "exposure_probe_clocks": [],
+    "exposure_setting": {
+      "exposure_ms": 0.1,
+      "peak": 1685.0,
+      "fraction": 0.41147741147741146,
+      "status": "ok",
+      "reads": 1
+    },
+    "peak": 1685.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1229.037980338248,
+      1044.6144676917827
+    ],
+    "timestamp_utc": "2026-12-02T13:54:54.684918+00:00",
+    "monotonic_ns": 630087185661300,
+    "panel_layout_schema": "panel-layout/v1",
+    "panel_phase_sha256": "89e1e80709c2d5c98edf9730c50e220f8249a7ac0cbab5ddd241912a4b6f94bf",
+    "panel_gray_sha256": "54810eb246a9a1726a8cfba3f09fed56d7b3b61c28e6e8bb1acef26474d6f04d",
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "panel_dtype": "float32",
+    "panel_strides": [
+      7680,
+      4
+    ],
+    "panel_c_contiguous": true,
+    "panel_carrier": {
+      "axis": "x",
+      "period_px": 128.0,
+      "sign": 1,
+      "control_grid": 128,
+      "phase_rad_per_control": 0.7363107781851077
+    },
+    "panel_carrier_reason": null,
+    "panel_fill": {
+      "mode": "repeat",
+      "grid_shape": [
+        128,
+        128
+      ],
+      "pitch_xy": [
+        15,
+        15
+      ],
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "crop_rows": 1200,
+      "offset_xy": [
+        0,
+        0
+      ]
+    },
+    "panel_fill_reason": null,
+    "exposure_locked_ms": 0.1
+  },
+  {
+    "file": "sample_0005.npz",
+    "label": "ramp_y_64_-1",
+    "split": "calibration",
+    "exposure_ms": 0.1,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-02T13:54:56.496180+00:00",
+        "monotonic_ns": 630088996932200,
+        "end_monotonic_ns": 630089012140300,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:56.515668+00:00",
+        "monotonic_ns": 630089016405200,
+        "end_monotonic_ns": 630089066009700,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:56.569368+00:00",
+        "monotonic_ns": 630089070123900,
+        "end_monotonic_ns": 630089159880500,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:56.664178+00:00",
+        "monotonic_ns": 630089164924100,
+        "end_monotonic_ns": 630089252033100,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:54:56.755511+00:00",
+        "monotonic_ns": 630089256256400,
+        "end_monotonic_ns": 630089348703000,
+        "exposure_ms": 0.1
+      }
+    ],
+    "exposure_probe_clocks": [],
+    "exposure_setting": {
+      "exposure_ms": 0.1,
+      "peak": 1418.0,
+      "fraction": 0.34627594627594627,
+      "status": "ok",
+      "reads": 1
+    },
+    "peak": 1418.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1109.1812232599623,
+      1101.1190675564326
+    ],
+    "timestamp_utc": "2026-12-02T13:55:07.626705+00:00",
+    "monotonic_ns": 630100127449100,
+    "panel_layout_schema": "panel-layout/v1",
+    "panel_phase_sha256": "7e794ba4166603ebfac8d59b7663ec38b908434a1d37000bd8b5ceec18a33cc3",
+    "panel_gray_sha256": "5d34e18cc427663455a55f2444a6c2a0512bf1fc98772b6acd60c557143e4b38",
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "panel_dtype": "float32",
+    "panel_strides": [
+      7680,
+      4
+    ],
+    "panel_c_contiguous": true,
+    "panel_carrier": {
+      "axis": "y",
+      "period_px": 64.0,
+      "sign": -1,
+      "control_grid": 128,
+      "phase_rad_per_control": -1.4726215563702154
+    },
+    "panel_carrier_reason": null,
+    "panel_fill": {
+      "mode": "repeat",
+      "grid_shape": [
+        128,
+        128
+      ],
+      "pitch_xy": [
+        15,
+        15
+      ],
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "crop_rows": 1200,
+      "offset_xy": [
+        0,
+        0
+      ]
+    },
+    "panel_fill_reason": null,
+    "exposure_locked_ms": 0.1
+  },
+  {
+    "file": "sample_0006.npz",
+    "label": "ramp_y_64_1",
+    "split": "calibration",
+    "exposure_ms": 0.1,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-02T13:55:09.409523+00:00",
+        "monotonic_ns": 630101910268800,
+        "end_monotonic_ns": 630101921324700,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:55:09.423157+00:00",
+        "monotonic_ns": 630101923890000,
+        "end_monotonic_ns": 630101956747700,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:55:09.459313+00:00",
+        "monotonic_ns": 630101960047500,
+        "end_monotonic_ns": 630102049333500,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:55:09.551988+00:00",
+        "monotonic_ns": 630102052725500,
+        "end_monotonic_ns": 630102143676200,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:55:09.646098+00:00",
+        "monotonic_ns": 630102146832000,
+        "end_monotonic_ns": 630102238390200,
+        "exposure_ms": 0.1
+      }
+    ],
+    "exposure_probe_clocks": [],
+    "exposure_setting": {
+      "exposure_ms": 0.1,
+      "peak": 1136.0,
+      "fraction": 0.2774114774114774,
+      "status": "ok",
+      "reads": 1
+    },
+    "peak": 1136.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1346.0838577075324,
+      1105.6218245434998
+    ],
+    "timestamp_utc": "2026-12-02T13:55:24.892164+00:00",
+    "monotonic_ns": 630117392938200,
+    "panel_layout_schema": "panel-layout/v1",
+    "panel_phase_sha256": "9d51af1e1126eb0b26c725a405846d16ac3417625fb3bf9886d9f6bf5a3da7ba",
+    "panel_gray_sha256": "027fee779acff932a20abaaf2ecb1336da1e9bd0141c0011d90e8452e0c45372",
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "panel_dtype": "float32",
+    "panel_strides": [
+      7680,
+      4
+    ],
+    "panel_c_contiguous": true,
+    "panel_carrier": {
+      "axis": "y",
+      "period_px": 64.0,
+      "sign": 1,
+      "control_grid": 128,
+      "phase_rad_per_control": 1.4726215563702154
+    },
+    "panel_carrier_reason": null,
+    "panel_fill": {
+      "mode": "repeat",
+      "grid_shape": [
+        128,
+        128
+      ],
+      "pitch_xy": [
+        15,
+        15
+      ],
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "crop_rows": 1200,
+      "offset_xy": [
+        0,
+        0
+      ]
+    },
+    "panel_fill_reason": null,
+    "exposure_locked_ms": 0.1
+  },
+  {
+    "file": "sample_0007.npz",
+    "label": "ramp_y_128_-1",
+    "split": "calibration",
+    "exposure_ms": 0.1,
+    "frames": [
+      {
+        "timestamp_utc": "2026-12-02T13:55:26.540147+00:00",
+        "monotonic_ns": 630119040881800,
+        "end_monotonic_ns": 630119055181600,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:55:26.558742+00:00",
+        "monotonic_ns": 630119059473500,
+        "end_monotonic_ns": 630119090786400,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:55:26.594175+00:00",
+        "monotonic_ns": 630119094910600,
+        "end_monotonic_ns": 630119185357200,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:55:26.687928+00:00",
+        "monotonic_ns": 630119188659800,
+        "end_monotonic_ns": 630119280488900,
+        "exposure_ms": 0.1
+      },
+      {
+        "timestamp_utc": "2026-12-02T13:55:26.785065+00:00",
+        "monotonic_ns": 630119285816700,
+        "end_monotonic_ns": 630119371989900,
+        "exposure_ms": 0.1
+      }
+    ],
+    "exposure_probe_clocks": [],
+    "exposure_setting": {
+      "exposure_ms": 0.1,
+      "peak": 1200.0,
+      "fraction": 0.29304029304029305,
+      "status": "ok",
+      "reads": 1
+    },
+    "peak": 1200.0,
+    "saturation_pixels": 0,
+    "exposure_attempts": 1,
+    "spot_xy": [
+      1168.407606456393,
+      1101.9338542226615
+    ],
+    "timestamp_utc": "2026-12-02T13:55:41.992334+00:00",
+    "monotonic_ns": 630134493057100,
+    "panel_layout_schema": "panel-layout/v1",
+    "panel_phase_sha256": "4464189570c1fca3ce541a0ea373a8e4ff9085c559805fe8f8d526e55f7c9edd",
+    "panel_gray_sha256": "480cb6774bc40443eb27bfb05ae5f68084fd118bfaff5e014675e59d2daa8b67",
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "panel_dtype": "float32",
+    "panel_strides": [
+      7680,
+      4
+    ],
+    "panel_c_contiguous": true,
+    "panel_carrier": {
+      "axis": "y",
+      "period_px": 128.0,
+      "sign": -1,
+      "control_grid": 128,
+      "phase_rad_per_control": -0.7363107781851077
+    },
+    "panel_carrier_reason": null,
+    "panel_fill": {
+      "mode": "repeat",
+      "grid_shape": [
+        128,
+        128
+      ],
+      "pitch_xy": [
+        15,
+        15
+      ],
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "crop_rows": 1200,
+      "offset_xy": [
+        0,
+        0
+      ]
+    },
+    "panel_fill_reason": null,
+    "exposure_locked_ms": 0.1
+  }
+]

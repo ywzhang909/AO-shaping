@@ -2,8 +2,8 @@
 
 > **状态：已冻结为预注册工程门槛；尚未用于评价既有数据或放行硬件/科学结论。**
 > 触发：2026-11-19 用户选择先起草预注册方案，随后明确授权自行探测并设定相对合理值。
-> transfer `light/none` 硬件验证仍暂停（见 `hw_plan_consolidated_20261118.md` §7.3 与
-> `agent_notes_20261119.md` §"Transfer 模型资格复核"）。
+> transfer `light/none` 硬件验证仍暂停（该暂停状态已并入 `next_experiment_plan_20261203.md` §2.1 T-B；
+> 另见 `agent_notes_20261119.md` §"Transfer 模型资格复核"）。
 > 硬约束：**不得**从既有结果倒推门槛。`adaptation`/`fit` 里的
 > `relative_l2_above=0.25`（`src/ao_shaping/tools/slm/transfer/fit.py:447`）是升级启发式，
 > 不是验收门；`relL2=0.355`（in-sample、无 held-out）与 `0.217–0.261`（`LocalResponseModel`
@@ -13,8 +13,8 @@
 
 - 适用对象：transfer 科学验收的 `light`（少 CCD + 实测锚点）与 `none`（纯模型开环）两模式。
 - **不覆盖**：锚定闭环、混合模式外推、跨 epoch / 漂移泛化。这些需各自单独计划与预注册。
-- 本草案只定义**判据与口径**，不定义采集数量以外的新实验；采集序仍按
-  `hw_ccd_mode_test_plan_20261118.md`，统一入口
+- 本草案只定义**判据与口径**，不定义采集数量以外的新实验；采集序沿用已并入
+  `next_experiment_plan_20261203.md` §2.1 T-B 的 `light`/`none` 验收目标，统一入口
   `scripts/experiments/run_transfer_window_20261119.py`（`lock_mode="window"`）。
 
 ## 2. 指标定义（必须在评估前锁定）
@@ -63,7 +63,7 @@
 
 ### 选择理由与证据强度
 
-- 本项目已有直接的应用层质量容差：`hw_ccd_mode_test_plan_20261118.md:39` 规定 `light` 相对 `full` 基线的实测 CV 退化须 **< 20% relative**。据此将 20% 选作强度图误差的**同量级工程容差**；这里只借用既有项目的容差尺度作为政策锚点，不声称两种指标有可比较的严格性顺序。
+- 本项目已有直接的应用层质量容差（`light` 相对 `full` 的验收目标，已并入 `next_experiment_plan_20261203.md` §2.1 T-B）：该门槛规定实测 CV 退化须 **< 20% relative**。据此将 20% 选作强度图误差的**同量级工程容差**；这里只借用既有项目的容差尺度作为政策锚点，不声称两种指标有可比较的严格性顺序。
 - **这不是数学换算**：CV 是 `std/mean` 的单一统计量；`relL2` 衡量固定 ROI 内逐像素差异。CV 合格不保证 `relL2 ≤ 0.20`，反之亦然。两者作为相互独立的质量门，不将 CV 20% 宣称为 relL2 的等价容差。
 - 既有报告的约 8% 跨 pass 差异是 CV/标度差异且曝光记账不自洽，并非固定条件重复测量的本门 `relL2` 噪声分布；因此**不**用它推导 0.20，也不声称 0.20 已有统计功效或噪声地板校准。另有历史报告记录同条件重复帧的 scale-free `rel_l2` 极差约 `0.0001–0.0011`（`historical_measured_shape_metrics_reanalysis_20261119.md:32,48`），但该口径先对整窗归一化、消除了绝对标度，**不是本门的未缩放 relL2**，只作测量质量参考，不直接用于阈值换算。首次新验证报告必须同时披露本门口径下的重复帧/重复 pass 测量变异；若有效性或重复性不足以解释观测误差，则报告 `not assessable`，不得事后放宽 δ。
 - `δ=0.20` 是**预先选定的工程政策上限**，不是由模型表现拟合出来的统计参数。现有 `relL2=0.355`、`0.217–0.261` 均不参与设值；`fit.py` 中的 `relative_l2_above=0.25` 仍只是 escalation heuristic。
@@ -81,4 +81,4 @@
 | 依据 | 项目已有的 `light` 相对 `full` 实测 CV 退化 `<20% relative` 应用容差；作为同量级独立工程政策，不声称与 `relL2` 数学等价 |
 | 证据限制 | 现有约 8% 不是 `relL2` 重复性噪声估计；需新验证披露重复性，不据此调整门槛 |
 | 文件版本哈希 | `agent_notes_20261119.md` 中记录的 SHA-256（方案正文冻结快照） |
-| 关联 | `agent_notes_20261119.md` §强度门预注册草案、`hw_ccd_mode_test_plan_20261118.md` §离线判读 |
+| 关联 | `agent_notes_20261119.md` §强度门预注册草案；离线判读口径并入 `next_experiment_plan_20261203.md` §2.1 T-B |

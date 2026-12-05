@@ -102,7 +102,7 @@ class PhaseResolutionParams:
     ] = 3.0
     zernike_radius: Annotated[
         int,
-        option("--zernike-radius", help="Zernike 孔径半径 px (默认 450)"),
+        option("--zernike-radius", help="Zernike 孔径半径 px (默认 262)"),
     ] = BEAM_RADIUS_PANEL
     pupil_center: Annotated[
         str,

@@ -186,6 +186,17 @@ def _calibrate(records, **kwargs):
 # calibration: same numbers, same notes.
 # ---------------------------------------------------------------------------
 
+def test_zernike_phase_wrap_is_needed_for_large_coefficients() -> None:
+    """Document the model/hardware divergence the mod-2*pi wrap fixes: a large
+    defocus coefficient peaks beyond 2*pi, which the SLM's
+    create_phase_from_array() wraps but the old unwrapped model did not."""
+    raw = _zernike_phase(REGION, SEMI_AXIS, (2, 0), 4.0)
+    assert float(np.abs(raw).max()) > 2.0 * np.pi
+    wrapped = np.mod(raw, 2.0 * np.pi)
+    assert float(wrapped.min()) >= 0.0
+    assert float(wrapped.max()) < 2.0 * np.pi
+
+
 REF_ALL_NORMAL_NOTES = (
     "tilt slope 4.584 cam px/rad (x:+4.594, y:+4.574, via ['centroid (no "
     "usable phase correlation)']), semi-axis 32 model px, P=512; focal scale "
@@ -289,6 +300,17 @@ class TestSweepCalibrationDiagnostics:
         assert geometry.method == "sweep"
         _assert_matches_reference(geometry, REF_ALL_NORMAL)
         assert geometry.calibration_notes == REF_ALL_NORMAL_NOTES
+
+    def test_hard_edge_aperture_radius_is_reported_separately_from_waist(
+        self,
+    ) -> None:
+        """Route (b) gates on the hard-edge aperture radius (a * model_to_panel),
+        a distinct quantity from the fitted Gaussian waist."""
+        geometry = _calibrate(_records())
+        assert geometry.aperture_radius_panel_px == pytest.approx(
+            SEMI_AXIS * MODEL_TO_PANEL
+        )
+        assert geometry.aperture_radius_panel_px != geometry.beam_waist_panel_px
 
     def test_a_degenerate_non_defocus_mode_is_recorded_and_the_fit_continues(
         self,

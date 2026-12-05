@@ -226,6 +226,6 @@ python scripts/slm/efficiency_match_overlap_recompute_20261130.py \
 
 - 主报告：`docs/beam_shaping/energy_utilization_20261126/energy_utilization_20261126.md`（§1 口径、§2 探针、§12 离轴判定）
 - 专题：`docs/beam_shaping/energy_utilization_20261126/movable_light_20261128.md`（可搬光口径与图 1–3）
-- 预注册：`docs/dev/efficiency_match_experiment_plan_20261121.md`、`docs/dev/efficiency_match_offaxis_prereg_20261127.md`
+- 预注册：`docs/dev/next_experiment_plan_20261203.md` §2.1 T-B（transfer 科学验收）、`docs/dev/efficiency_match_offaxis_prereg_20261127.md`
 - 代码：`src/ao_shaping/tools/slm/calibration/diffraction_efficiency/{capture,movable_light,movable_light_figures,core,measure,probe,simulate,artifacts}.py`
 - 当日记录：`docs/dev/agent_notes_20261123.md`、`docs/dev/agent_notes_20261128.md`（E 线：窗口交叠的发现与量化）

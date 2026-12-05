@@ -9,8 +9,10 @@ import numpy as np
 import torch
 
 from ao_shaping.algorithm.signal_processing.defocus_forward_core import (
+    COMMAND_PANEL_LAYOUTS,
     PANEL_PITCH_PX,
     PHASE_SIGN_SCOPES,
+    apply_command_panel_layout,
     scoped_command_phase,
     PANEL_W,
     camera_sample_grids,
@@ -18,6 +20,7 @@ from ao_shaping.algorithm.signal_processing.defocus_forward_core import (
     diopter_scale,
     gaussian_amplitude,
     irradiance_scale,
+    lowfreq_phase_contrast,
     panel_grid,
     registration_sample_grid,
     sample_intensity,
@@ -58,9 +61,13 @@ class PhysicalForwardFit(torch.nn.Module):
                  monotonic_ccd_h=(), monotonic_ccd_v_max=255., phase_sign=1.,
                  phase_sign_scope="command", focus_phase=None, carrier_phase=None,
                  registration_shift_ccd_px=None, learn_registration=False,
+                 registration_scale=1.0, phase_gain=1.0, grid_size=None,
+                 command_panel_layout="control_grid",
                  learn_geometry=False, geometry_max_deviation=0.05,
                  learn_psf=False, initial_psf_sigma_ccd_px=1.0,
-                 psf_sigma_max_ccd_px=8.0):
+                 psf_sigma_max_ccd_px=8.0,
+                 learn_lowfreq=False, lowfreq_sigma_panel_px=12.0,
+                 lowfreq_gain_init=1.0):
         super().__init__()
         from ao_shaping.utils.wavefront.fraunhofer import focal_intensity
         from ao_shaping.utils.wavefront.zernike_utils import generate_zernike_phase
@@ -72,9 +79,38 @@ class PhysicalForwardFit(torch.nn.Module):
         # it explicitly -- see ``ao_shaping.tools.slm.transfer.device``.
         self._device = torch.device(device or "cpu")
         self.phases = torch.tensor(phases, dtype=torch.float32, device=self._device)
-        size = self.phases.shape[-1]
-        if self.phases.ndim != 3 or self.phases.shape[-2] != size or size < 8:
-            raise ValueError("phases must be square batched grids of size >= 8")
+        if self.phases.ndim != 3:
+            raise ValueError("phases must be a batched grid (batch, h, w)")
+        command_size = self.phases.shape[-1]
+        self.command_panel_layout = str(command_panel_layout)
+        if self.command_panel_layout not in COMMAND_PANEL_LAYOUTS:
+            raise ValueError(f"command_panel_layout must be one of {COMMAND_PANEL_LAYOUTS}, "
+                             f"got {command_panel_layout!r}")
+        if grid_size is None:
+            # Historical behaviour: the command array itself is the model grid.
+            size = command_size
+            if self.phases.shape[-2] != size or size < 8:
+                raise ValueError("phases must be square batched grids of size >= 8")
+        else:
+            # Decoupled model grid: the model samples ``grid_size`` and a
+            # ``center_padded`` command may have any (h, w) that the driver pads/crops.
+            size = int(grid_size)
+            if size < 8:
+                raise ValueError("grid_size must be >= 8")
+            if self.phases.shape[-2] < 2 or command_size < 2:
+                raise ValueError("phases must be at least 2x2")
+            if self.command_panel_layout == "control_grid" and \
+                    tuple(self.phases.shape[-2:]) != (size, size):
+                raise ValueError(
+                    "control_grid layout needs phases already on the model grid "
+                    f"({size}x{size}), got {tuple(self.phases.shape[-2:])}")
+        self.size = size
+        self.phase_gain = float(phase_gain)
+        if not np.isfinite(self.phase_gain):
+            raise ValueError("phase_gain must be finite")
+        self.registration_scale = float(registration_scale)
+        if not np.isfinite(self.registration_scale) or self.registration_scale <= 0:
+            raise ValueError("registration_scale must be finite and positive")
         self.pitch = PANEL_PITCH_PX / size
         self.fft_size = fft_size or 4 * size
         if self.fft_size < size or self.fft_size % 2 or pixel_samples < 1:
@@ -189,6 +225,29 @@ class PhysicalForwardFit(torch.nn.Module):
             params += [{"params": [self.psf_raw], "lr": .05}]
         else:
             self.psf_raw = None
+        # Optional low-frequency command-phase contrast (default off).  The
+        # command phase gains a band-limited term
+        # ``(g - 1) * (lowpass_sigma(phase) - mean(lowpass_sigma(phase)))``
+        # before the panel layout, modelling a non-ideal low-frequency
+        # command-to-panel transfer without touching high-frequency command
+        # content.  ``g = 2*sigmoid(raw)`` stays in (0, 2); ``raw = 0`` is
+        # exactly g = 1, the identity, so a fitter started at 1.0 reproduces
+        # the historical prediction bit-for-bit.
+        self.lowfreq_sigma = float(lowfreq_sigma_panel_px)
+        if not np.isfinite(self.lowfreq_sigma) or self.lowfreq_sigma < 0:
+            raise ValueError("lowfreq_sigma_panel_px must be finite and >= 0")
+        if learn_lowfreq:
+            start_gain = float(lowfreq_gain_init)
+            if not np.isfinite(start_gain) or not 0 < start_gain < 2:
+                raise ValueError("lowfreq_gain_init must be finite and in (0, 2)")
+            ratio = start_gain / 2.0
+            self.lowfreq_raw = torch.nn.Parameter(
+                torch.tensor(float(np.log(ratio / (1.0 - ratio))),
+                             dtype=torch.float32, device=self._device),
+                requires_grad=True)
+            params += [{"params": [self.lowfreq_raw], "lr": .02, "name": "lowfreq_gain"}]
+        else:
+            self.lowfreq_raw = None
         self.optimizer = torch.optim.Adam(params)
         self.history = []
         self.iteration_records = []
@@ -288,6 +347,23 @@ class PhysicalForwardFit(torch.nn.Module):
         sigma = self.psf_sigma()
         return None if sigma is None else float(sigma.detach().cpu())
 
+    def lowfreq_gain(self):
+        """Bounded low-frequency command-phase gain as a torch scalar, or None when off.
+
+        ``2*sigmoid(raw)`` keeps the gain in (0, 2); the disabled default
+        creates no parameter and returns ``None``, so the historical forward
+        pass and its numbers stay exactly as before.
+        """
+        raw = getattr(self, "lowfreq_raw", None)
+        if raw is None:
+            return None
+        return 2.0 * self.torch.sigmoid(raw)
+
+    def lowfreq_gain_value(self) -> float:
+        """Detached float of :meth:`lowfreq_gain` for provenance/export; 1.0 when off."""
+        gain = self.lowfreq_gain()
+        return 1.0 if gain is None else float(gain.detach().cpu())
+
     def psf_kernel(self):
         """Normalised differentiable 25x25 Gaussian kernel, or None when off.
 
@@ -319,7 +395,8 @@ class PhysicalForwardFit(torch.nn.Module):
         # Optional global 2D registration (issue #237): the camera sampling
         # points move, the panel grid does not.  Disabled (the default) leaves
         # the grid untouched, so the baseline stays bit-for-bit identical.
-        xy = registration_sample_grid(torch, self.xy, self.registration_shift)
+        xy = registration_sample_grid(torch, self.xy, self.registration_shift,
+                                      scale=self.registration_scale)
         grids = camera_sample_grids(
             torch, xy, self.origin, self.effective_inverse(),
             subpixel_offsets(torch, self.pixel_samples, device=self.xy.device),
@@ -327,6 +404,19 @@ class PhysicalForwardFit(torch.nn.Module):
         predictions = []
         for start in range(0, len(self.phases), self.batch_size):
             command = self.phases[start:start+self.batch_size]
+            # Low-frequency command-phase contrast (default off): a structural
+            # gain on the slow component only, applied before the panel layout
+            # so it acts on the command exactly as delivered.
+            lowfreq_gain = self.lowfreq_gain()
+            if lowfreq_gain is not None:
+                command = lowfreq_phase_contrast(
+                    torch, command, self.lowfreq_sigma, lowfreq_gain)
+            # Layout + command gain act before polarity, exactly as the frozen
+            # forward does: pad/crop the delivered command, then scale it.
+            command = apply_command_panel_layout(
+                torch, command, self.command_panel_layout, self.size)
+            if self.phase_gain != 1.0:
+                command = command * self.phase_gain
             # The SLM response acts on commands, not static optical aberrations.
             # Keep this order identical to FrozenDefocusForward.predict: command
             # polarity, then the SLM nonlinearity, then the fitted defocus.

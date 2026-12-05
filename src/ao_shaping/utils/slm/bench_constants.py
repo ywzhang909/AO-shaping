@@ -54,8 +54,11 @@ LASER_WAVELENGTH_M = 1064e-9
 #: Illuminated beam centre in **panel** px (x, y). NOT a camera coordinate: the
 #: two frames are swapped 90 deg and differ >10x in scale.
 BEAM_CENTER_PANEL = (960, 600)
-#: Illuminated beam radius in panel px.
-BEAM_RADIUS_PANEL = 450
+#: Illuminated beam radius in panel px -- the MEASURED extent, not a nominal 450.
+#: Half-plane random-phase edge scan gives x 270 / y 262 px; the smaller axis is
+#: taken, so R = 262 px (diameter 524 px, centre (1050, 712.5)). Source:
+#: report/shape_trials/pupil_extent_20261202/pupil_extent_20261202.md:13-18
+BEAM_RADIUS_PANEL = 262
 
 # ---------------------------------------------------------------------------
 # Device / grating limits shared by the off-axis shaping configs (batch of

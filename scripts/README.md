@@ -3449,7 +3449,7 @@ solve) and is how the logic is verified while the bench is offline.
 | `--out` | `data/model_in_loop_hw` | artefact directory |
 | `--probes` | `12` | calibration records to capture |
 | `--region` / `--far-field-size` | `256` / `4096` | model grid and zero-padding |
-| `--collect-disc` | `200` | panel radius used when probing, px |
+| `--collect-disc` | `262` | panel radius used when probing, px (measured R; span = 2R = 524) |
 | `--focus-dir` | (empty) | dir holding `focus.json` (from `alignment_probe`); the Fresnel focus phase is built from it and added to every displayed pupil phase |
 | `--focus-compensation` / `--no-focus-compensation` | off | enable/disable the focus preflight stage (off ⇒ run stays bit-identical to before) |
 | `--focus-live-probe` | off | allow an on-the-spot focus calibration when `--focus-dir` is empty (**opens the panel and camera**; the offline path never does) |
@@ -4576,9 +4576,9 @@ from _window import Segment, add_window_args, run_window
 
 ### `run_transfer_window_20261119.py`
 
-One window for the four transfer pass segments in
-`docs/dev/hw_plan_consolidated_20261118.md` §4 (S), `hw_ccd_mode_test_plan_20261118.md`
-L1 / N1, and task A of `next_hw_plan_transfer_candidates_issue247_20261117.md`:
+One window for the four transfer pass segments recorded in
+`docs/dev/next_experiment_plan_20261203.md` §2.1 T-D (S segments), T-B (`light`/`none`
+acceptance), and T-A (task A of the #247 transfer candidates):
 
 | Segment | What it answers |
 |---|---|
@@ -4602,7 +4602,7 @@ python scripts/experiments/run_transfer_window_20261119.py \
 
 ### `run_issue238_period_sweep_20261119.py`
 
-Issue #238 (`issue238_binary_gray_capture_plan_20261119.md` §6.2 run3): the
+Issue #238 (`docs/dev/next_experiment_plan_20261203.md` §2.1 T-H; run3): the
 largest-period sweep, two segments — `period32` and `period48` — calling the
 existing gray-phase probe under `scripts/slm/` in binary mode. 265 gray
 levels × 20 frames each, full run ≈ 40 min. The `±1` sub-pixel split is read on

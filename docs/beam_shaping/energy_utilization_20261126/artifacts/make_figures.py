@@ -67,7 +67,7 @@ for i, p in enumerate(probes):
     ax.text(i + w / 2, old[i] / 2, f"{old[i]:.2f}%", ha="center", va="center",
             fontsize=9, color="white" if old[i] > 8 else NAVY, fontweight="bold")
 ax.set_xticks(list(x), labels)
-ax.set_xlabel("探测参数：光栅周期 16 px（图样参数 P16）/ x 轴 / 历史 2π 灰度 993 / 曝光（有效值）")
+ax.set_xlabel("探测参数：光栅周期 16 px / x 轴 / 历史 2π 灰度 993 / 曝光（有效值）")
 ax.set_ylabel("目标级能量转移率 (%)")
 ax.set_title("图1  空间光调制器倾斜效率：主口径 vs 旧口径（横轴为探测参数）")
 ax.legend(fontsize=9)
@@ -139,7 +139,7 @@ ax.spines[["top", "right"]].set_visible(False)
 # 零级残余能量参照: 器件地板为同帧三级次总能量窗口归一, 探针残余为 F0 归一, PIB 为整帧归一
 ref_names = [
     "目标框能量占比 PIB @1800 px\n20 ms · 整帧",
-    "零级残余/F0\n周期 16 px 图样 P16 · 0.02 ms 探针",
+    "零级残余/F0\n周期 16 px 光栅图样 · 0.02 ms 探针",
     "器件零级地板 eta0\nP=32 · 同帧三级次总能量口径归一",
     "零级地板（历史 2π 灰度 993）\n同帧三级次总能量口径归一",
 ]

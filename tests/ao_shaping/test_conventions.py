@@ -5352,10 +5352,21 @@ _PRINT_CONTRACT_ALLOWLIST: dict[tuple[str, str], int] = {
     ("tools/slm/transfer/validate.py", "_run_validate_blocks"): 1,
     # capture_darks 是 CLI 探针: --no-hw 打印采集计划 (机器可读), print 即契约。
     ("tools/ccd/capture_darks.py", "main"): 1,
+    # gige_ptp_probe 同口径: --no-hw 打印采集计划 (机器可读), print 即契约。
+    ("tools/ccd/gige_ptp_probe.py", "main"): 1,
     ("tools/slm/transfer/workflow.py", "_run_reused_session"): 1,
     ("tools/slm/transfer/workflow.py", "_session_write_summary"): 1,
     ("tools/slm/transfer/workflow.py", "run_session"): 1,
     ("tools/slm/transfer/workflow.py", "stage"): 1,
+    # dual_spot_fsm CLI 呈现层: tune/selfcheck 结果与提示是给人读的 stdout,
+    # offline 测试用 capsys 按字面断言 (test_tuning.py), 转 loguru 会混入
+    # 时间戳/级别前缀破坏文本契约; _logging.resolve_level 的警告已转 loguru。
+    ("tools/dual_spot_fsm/__main__.py", "_print_methods"): 4,
+    ("tools/dual_spot_fsm/__main__.py", "_print_tuning"): 7,
+    ("tools/dual_spot_fsm/__main__.py", "main"): 16,
+    # GUI 入口: --frames 自动停止提示是用户可见的 stdout 契约 (GUI 测试按
+    # capsys .out 断言 "自动停止"); 非法 --frames 的警告已转 loguru。
+    ("gui/dual_spot_fsm/__main__.py", "check"): 1,
 }
 
 

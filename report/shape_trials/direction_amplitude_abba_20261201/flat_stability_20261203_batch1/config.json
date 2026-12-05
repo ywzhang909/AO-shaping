@@ -1,0 +1,10 @@
+{
+  "slm_number": 1,
+  "slm_wavelength_nm": 1064,
+  "cam_type": "daheng",
+  "cam_id": 0,
+  "exposure_ms": 0.08,
+  "exposure_ceiling_ms": 0.0,
+  "repeats": 6,
+  "frames_per_repeat": 2
+}

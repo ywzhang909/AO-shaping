@@ -102,6 +102,11 @@ class BaseCamera(ABC):
     _stream_thread: threading.Thread | None = None
     _stream_stop: threading.Event | None = None
 
+    #: 是否正在以「沿用设备现有配置」的方式打开。由
+    #: :meth:`open_existing_configuration` 临时置真, 硬件后端在 ``initialize`` 内
+    #: 据此跳过曝光 / 自动曝光 / ROI / 增益等配置写入。默认假 = 旧 ``open()`` 行为。
+    _preserve_device_config: bool = False
+
     def __init__(
         self,
         cam_id: int = 0,
@@ -667,6 +672,45 @@ class BaseCamera(ABC):
         (``ConnectionAbortedError`` 未找到设备 / ``CameraError`` 初始化失败)。
         """
         pass
+
+    def open_existing_configuration(self) -> None:
+        """打开相机并**沿用设备现有配置** (不写曝光 / 自动曝光 / ROI / 增益)。
+
+        基类默认**明确报不支持**, 而不是委托 :meth:`open`: 大多数真实后端的
+        ``open()`` 自身就会写曝光/开窗/自动曝光, 若默认实现调 ``open()`` 再声称
+        「保留配置」, 调用方会被骗 —— 设备配置实际已被驱动改写。因此只有**真的
+        不写采集配置**的后端才覆写本方法, 并且必须以测试证明其 ``open()`` 路径
+        不触发曝光/ROI 写入 (例如 Daheng / MIICam 用临时 ``_preserve_device_config``
+        标记在 ``initialize`` 内跳过配置写入, 只保留必要触发复位、开流与属性回读,
+        ``try/finally`` 保证标记在失败路径也复位)。
+
+        契约: 覆写实现成功返回 ``None``; 失败抛与 :meth:`open` 相同的异常。打开后
+        曝光等参数应经 :meth:`get_exposure_time_ms` / :meth:`get_window` 读取设备
+        真值, 而不是驱动构造参数。
+
+        异常:
+            CameraError: 本后端未实现「保留现有配置打开」。
+        """
+        raise CameraError(
+            f"{type(self).__name__} does not support opening with the existing "
+            "device configuration (open() would rewrite exposure/ROI); "
+            "override open_existing_configuration() with a real preserve path"
+        )
+
+    def get_window(self) -> tuple[tuple[int, int], tuple[int, int]]:
+        """回读设备当前 ROI 窗口, 返回 ``((width, height), (cx, cy))``。
+
+        这是 :meth:`reset_window` 的读取侧: 应用打开相机后需要显示设备现有开窗,
+        不能拿驱动默认值冒充。默认实现抛 :class:`CameraError` —— 后端若没有可信的
+        窗口回读能力 (例如只有 ``put_Size`` 而没有偏移量回读), 必须明确报不支持。
+
+        异常:
+            CameraError: 后端不支持窗口回读, 或相机未初始化。
+        """
+        raise CameraError(
+            f"{type(self).__name__} does not support reading the ROI window "
+            "from the device"
+        )
 
     @abstractmethod
     def close(self) -> None:

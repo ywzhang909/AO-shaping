@@ -33,6 +33,24 @@ def _geometry(**overrides: float) -> BenchGeometry:
     return BenchGeometry(**payload)  # type: ignore[arg-type]
 
 
+def test_aperture_radius_round_trips_and_defaults_for_old_files() -> None:
+    """The hard-edge aperture radius must survive bench_geometry.json, and an
+    old geometry written before the field existed must still load (0.0 marks
+    'unknown', never a wrong numerical gate)."""
+    geo = _geometry(aperture_radius_panel_px=262.0)  # type: ignore[arg-type]
+    loaded = BenchGeometry.from_json_text(geo.to_json())
+    assert loaded.aperture_radius_panel_px == pytest.approx(262.0)
+
+    # The field is serialized last; removing it from the payload simulates a
+    # geometry written before the field existed.
+    import json
+
+    old_dict = json.loads(geo.to_json())
+    old_dict.pop("aperture_radius_panel_px")
+    old = BenchGeometry.from_json_text(json.dumps(old_dict))
+    assert old.aperture_radius_panel_px == 0.0
+
+
 class TestSpotShareCheck:
     def test_a_usable_geometry_passes(self) -> None:
         assert _geometry().self_check_failures(300) == []

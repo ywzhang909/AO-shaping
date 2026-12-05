@@ -36,6 +36,15 @@ HALF_MAX_TO_SIGMA = float(np.sqrt(2.0 * np.log(2.0)))
 # 全宽 (FWHM) / sigma
 FWHM_TO_SIGMA = 2.0 * HALF_MAX_TO_SIGMA
 
+#: 高斯拟合的初始 sigma 估计取 x 区间的 1/6 (≈ 3σ 覆盖整段区间).
+INITIAL_SIGMA_RANGE_DIVISOR = 6.0
+#: 高斯拟合 sigma 的下限 (px), 防止收敛到退化宽度.
+MIN_SIGMA = 1e-3
+#: 高斯拟合的最大函数调用次数.
+FIT_MAX_NFEV = 4000
+#: 均匀填充椭圆的二阶矩方差到半轴换算: var = a^2 / 4 ⇒ a = VAR_TO_SEMI_AXIS * sqrt(var).
+VAR_TO_SEMI_AXIS = 2.0
+
 #: 逐帧分析降本: 大帧的中值背景用 4 像素步进抽样 (全幅 median 的 partition
 #: 是 UI 线程热点); 小帧 (< 20 万像素) 仍走精确全幅中值, 保持既有测试口径。
 MEDIAN_STRIDE_MIN_PIXELS = 200_000
@@ -45,7 +54,7 @@ MEDIAN_STRIDE = 4
 #: 默认 ``"ellipse"`` (椭圆拟合中心, 与 0 级中心默认口径一致); 其余为操作员
 #: 可选的替代口径。四者都来自本模块的纯 numpy/scipy 计算 —— ``utils/image``
 #: 提供了质心与峰值 (``locate_peak``) 同口径原语, 但椭圆拟合中心只存在于
-#: :func:`_ellipse_from_mask`; 且引入 ``utils/image`` 会连带把
+#: :func:`ellipse_from_mask`; 且引入 ``utils/image`` 会连带把
 #: ``spots_calc`` 的 cuBLAS 预载链拉进 CCD GUI, 故统一在此维护。
 CENTER_METHODS: tuple[tuple[str, str], ...] = (
     ("centroid", "质心"),
@@ -54,6 +63,11 @@ CENTER_METHODS: tuple[tuple[str, str], ...] = (
     ("peak", "最大值"),
 )
 DEFAULT_CENTER_METHOD = "ellipse"
+
+#: 各定心口径的结果映射: 方法键 (见 :data:`CENTER_METHODS`) → ``(cx, cy)`` 像素坐标。
+#: 用 dict 而非固定字段的 dataclass, 是为了让口径集合随 ``CENTER_METHODS`` 扩展
+#: 而无需同步改数据类定义。
+CenterMap = dict[str, tuple[float, float]]
 
 #: 四法一致性容差 (px)。来源: 2026-11-23 四法对账中两两最大差恰为 3.0 px,
 #: 等于既定容差, 且 ``ellipse_centre_usable``。
@@ -116,7 +130,7 @@ class FrameMetrics:
     width: int = 0
     height: int = 0
     sat_threshold: float = 255.0
-    centers: dict[str, tuple[float, float]] = field(default_factory=dict)
+    centers: CenterMap = field(default_factory=dict)
     center_spread_px: float | None = None
 
     def as_scalars(self) -> dict[str, float]:
@@ -135,6 +149,13 @@ class FrameMetrics:
             ),
             "semi_minor": (
                 float(ellipse.semi_minor) if ellipse is not None else float("nan")
+            ),
+            # 一维高斯拟合的 σ (px): 半径的高斯口径由它换算; 拟合失败时 NaN 跳过
+            "sigma_x": (
+                float(self.x_fit.sigma) if self.x_fit is not None else float("nan")
+            ),
+            "sigma_y": (
+                float(self.y_fit.sigma) if self.y_fit is not None else float("nan")
             ),
         }
 
@@ -234,7 +255,7 @@ def fit_profile(x: np.ndarray, y: np.ndarray) -> GaussianFit | None:
     if amplitude0 <= 0.0:
         return None
     center0 = float(x[int(np.argmax(y))])
-    sigma0 = float((x.max() - x.min()) / 6.0)
+    sigma0 = float((x.max() - x.min()) / INITIAL_SIGMA_RANGE_DIVISOR)
     if not np.isfinite(sigma0) or sigma0 <= 0.0:
         sigma0 = 1.0
     x_min, x_max = float(x.min()), float(x.max())
@@ -245,10 +266,10 @@ def fit_profile(x: np.ndarray, y: np.ndarray) -> GaussianFit | None:
             lambda p: gaussian_1d(x, *p) - y,
             [amplitude0, center0, sigma0, offset0],
             bounds=(
-                [0.0, x_min, 1e-3, -np.inf],
-                [np.inf, x_max, max(1e-3, (x_max - x_min)), np.inf],
+                [0.0, x_min, MIN_SIGMA, -np.inf],
+                [np.inf, x_max, max(MIN_SIGMA, (x_max - x_min)), np.inf],
             ),
-            max_nfev=4000,
+            max_nfev=FIT_MAX_NFEV,
             jac=lambda p: _gaussian_1d_jac(x, *p),
         )
         if not result.success:
@@ -259,8 +280,8 @@ def fit_profile(x: np.ndarray, y: np.ndarray) -> GaussianFit | None:
         logger.debug("高斯拟合失败: {}", exc)
         return None
 
-    fitted = gaussian_1d(x, *popt)
-    residual = float(np.sum((y - fitted) ** 2))
+    # result.fun 是解处残差 (gaussian_1d(x, *popt) - y), 与重算逐位一致, 免一次求值。
+    residual = float(np.sum(result.fun**2))
     total = float(np.sum((y - np.mean(y)) ** 2))
     r_squared = 1.0 - residual / total if total > 0.0 else 0.0
     if not np.all(np.isfinite(popt)):
@@ -317,7 +338,7 @@ def _largest_component(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None
     return component_y + y0, component_x + x0
 
 
-def _ellipse_from_mask(
+def ellipse_from_mask(
     component: tuple[np.ndarray, np.ndarray] | None,
 ) -> EllipseParams | None:
     """由最大连通域的 ``(ys, xs)`` 坐标求半高边界椭圆。"""
@@ -341,8 +362,8 @@ def _ellipse_from_mask(
     lam_major = mid + root
     lam_minor = max(mid - root, 0.0)
     # 均匀填充椭圆: var = a^2 / 4
-    semi_major = 2.0 * float(np.sqrt(max(lam_major, 0.0)))
-    semi_minor = 2.0 * float(np.sqrt(lam_minor))
+    semi_major = VAR_TO_SEMI_AXIS * float(np.sqrt(max(lam_major, 0.0)))
+    semi_minor = VAR_TO_SEMI_AXIS * float(np.sqrt(lam_minor))
     angle = 0.5 * float(np.degrees(np.arctan2(2.0 * vxy, vx - vy)))
     if angle > 90.0:
         angle -= 180.0
@@ -403,14 +424,14 @@ def _box_centroid(
 
 def _select_center(
     method: str,
-    centers: dict[str, tuple[float, float]],
+    centers: CenterMap,
     fallback: tuple[float, float],
 ) -> tuple[float, float]:
     """从已计算的口径中选择中心; 缺失口径回退至质心。"""
     return centers.get(method, fallback)
 
 
-def _center_spread(centers: dict[str, tuple[float, float]]) -> float | None:
+def _center_spread(centers: CenterMap) -> float | None:
     """返回所有可用定心口径的最大两两欧氏距离。"""
     points = list(centers.values())
     if len(points) < 2:
@@ -449,27 +470,32 @@ def analyze_frame(
     if full_scale is None:
         sat_threshold = 255.0
     else:
+        # 先统一转 float, 非数值/非有限/非正一律落到同一判据 (单一错误出口)
         try:
             sat_threshold = float(full_scale)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("full_scale 必须是有限正值") from exc
-        if not np.isfinite(sat_threshold) or sat_threshold <= 0.0:
+        except (TypeError, ValueError):
+            sat_threshold = float("nan")
+        if not (np.isfinite(sat_threshold) and sat_threshold > 0.0):
             raise ValueError("full_scale 必须是有限正值")
 
     arr = _as_2d(img)
     height, width = (int(arr.shape[0]), int(arr.shape[1]))
 
-    peak = float(arr.max()) if arr.size else 0.0
+    # 峰值与 argmax 一次遍历同时得到 (argmax 索引处的值即最大值, 位等)。
+    flat = int(np.argmax(arr)) if arr.size else 0
+    peak = float(arr.flat[flat]) if arr.size else 0.0
     mean_value = float(arr.mean()) if arr.size else 0.0
     std_value = float(arr.std()) if arr.size else 0.0
+    # 峰值 < 阈值 ⇒ 整帧必无饱和像素, 短路跳过整帧布尔比较 (与显式统计位等)。
     sat_ratio = (
-        float(np.count_nonzero(arr >= sat_threshold) / arr.size) if arr.size else 0.0
+        0.0
+        if not arr.size or peak < sat_threshold
+        else float(np.count_nonzero(arr >= sat_threshold) / arr.size)
     )
 
     bg = _background_estimate(arr) if background is None else float(background)
 
-    # --- 最大值口径; 保持原有 argmax 展平索引约定 ---
-    flat = int(np.argmax(arr)) if arr.size else 0
+    # --- 最大值口径; flat 已与 peak 一次计算, 此处仅换算坐标 ---
     peak_xy = (float(flat % width), float(flat // width)) if width else (0.0, 0.0)
 
     # --- 质心 (扣背景后的一阶矩, 用可分离求和避免构造大网格) ---
@@ -490,8 +516,8 @@ def analyze_frame(
     # --- 半高最大连通域、框内质心与椭圆均各计算一次 ---
     level = bg + float(threshold_ratio) * (peak - bg)
     component = _largest_component(arr > level)
-    ellipse = None if component is None else _ellipse_from_mask(component)
-    centers: dict[str, tuple[float, float]] = {"centroid": centroid}
+    ellipse = None if component is None else ellipse_from_mask(component)
+    centers: CenterMap = {"centroid": centroid}
     box_center = _box_centroid(weight, component)
     if box_center is not None:
         centers["box_centroid"] = box_center

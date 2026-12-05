@@ -90,4 +90,7 @@ def test_panel_geometry_constants_are_the_bench_values() -> None:
     assert (SLM_PANEL_W, SLM_PANEL_H) == (1920, 1200)
     assert float(SLM_PITCH_M) == 8e-6
     assert BEAM_CENTER_PANEL == (960, 600)
-    assert BEAM_RADIUS_PANEL == 450
+    # Measured illuminated extent R = 262 px (x 270 / y 262, smaller axis taken;
+    # diameter 524). The old 450 was nominal, never measured. See
+    # report/shape_trials/pupil_extent_20261202/pupil_extent_20261202.md:13-18
+    assert BEAM_RADIUS_PANEL == 262

@@ -105,6 +105,8 @@ class _Bench:
         self.closed = False
         self.opened = 0
         self.calls: list[str] = []
+        self.phase_purposes: list[str] = []
+        self.frame_purposes: list[str] = []
         self.exposure_ms = 1.0
         self.full_scale = 255.0
 
@@ -116,13 +118,15 @@ class _Bench:
         self.calls.append("describe")
         return {"name": "fake", "sensor": _SENSOR}
 
-    def apply_phase(self, phase: np.ndarray) -> str:
+    def apply_phase(self, phase: np.ndarray, *, purpose: str = "candidate") -> str:
         self.calls.append("apply_phase")
+        self.phase_purposes.append(purpose)
         self.applied.append(np.array(phase, dtype=np.float64, copy=True))
         return f"phase-{len(self.applied)}"
 
-    def capture(self) -> CapturedFrame:
+    def capture(self, *, purpose: str = "candidate") -> CapturedFrame:
         self.calls.append("capture")
+        self.frame_purposes.append(purpose)
         self._frame_id += 1
         return CapturedFrame(
             frame=np.asarray(self._frames(len(self.applied)), dtype=np.float64),
@@ -771,9 +775,12 @@ def test_runner_dedupes_a_rejected_candidate_instead_of_burning_rounds() -> None
 
     assert summary.state is LoopState.STOPPED
     assert "连续 3 次候选与已被拒相位相同" in summary.reason
-    # 只有基线 + 第一轮有帧/记录；重复轮次不下发、不采集。
+    # 基线 + 第一轮有帧/记录；重复轮次不下发、不采集。回滚恢复写入同样配帧
+    # （每次 SLM 写入须配 CCD 帧），所以捕获 = 基线 1 + 候选 1 + 回滚 1。
     assert [r.decision for r in summary.rounds] == ["baseline", "reject"]
-    assert bench.calls.count("capture") == 2
+    assert bench.calls.count("capture") == 3
+    assert bench.phase_purposes == ["candidate", "candidate", "rollback"]
+    assert bench.frame_purposes == ["candidate", "candidate", "rollback"]
     duplicates = [e for e in events if e.kind == "duplicate_candidate"]
     assert [e.payload["consecutive"] for e in duplicates] == [1, 2, 3]
     assert duplicates[0].payload["phase_sha256"] == candidate_digest(bench.applied[1])
@@ -781,7 +788,31 @@ def test_runner_dedupes_a_rejected_candidate_instead_of_burning_rounds() -> None
     assert np.allclose(summary.applied_phase, start)
 
 
-def test_runner_does_not_dedupe_unless_enabled() -> None:
+def test_runner_pairs_every_rollback_write_with_a_frame() -> None:
+    """硬约束「每次 SLM 写入须配 CCD 帧并落盘」覆盖回滚恢复写入。
+
+    回滚（reject 后恢复已确认相位）也是一次真实 SLM 写入，不是候选观测；
+    但它同样必须配帧，使审计能按 phase/frame 逐条 1:1 配对。这里钉住：
+    每个 ``apply_phase`` 都有且只有一个对应 ``capture``，且 ``purpose``
+    逐条一致（candidate 候选观测 / rollback 恢复现场）。
+    """
+    bench = _Bench(lambda n: _embed(_blob()))
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(
+            max_rounds=3, auto_accept_margin=1e-6, max_rounds_without_improvement=9
+        ),
+        forward=_SquareForward(_target()),
+    )
+    runner.run()
+
+    # 写入与配帧严格 1:1；purpose 逐条对应（含回滚的 rollback 标记）。
+    assert len(bench.phase_purposes) == len(bench.frame_purposes)
+    assert bench.phase_purposes == bench.frame_purposes
+    assert "rollback" in bench.phase_purposes  # 至少发生一次回滚
+    # 每个候选写入后跟一次候选帧；回滚写入后跟一次回滚帧。
+    for purpose in bench.phase_purposes:
+        assert purpose in ("candidate", "rollback")
     """去重是显式开关：默认关闭时必须保留旧行为（每次都下发）。"""
     bench = _Bench(lambda n: _embed(_blob()))
     runner = ClosedLoopRunner(
@@ -799,7 +830,18 @@ def test_runner_does_not_dedupe_unless_enabled() -> None:
         "reject",
         "reject",
     ]
-    assert bench.calls.count("capture") == 4
+    # 每次候选写入配帧（4 轮），每次 reject 回滚恢复也配帧（3 次）。
+    assert bench.calls.count("capture") == 7
+    assert bench.phase_purposes == [
+        "candidate",
+        "candidate",
+        "rollback",
+        "candidate",
+        "rollback",
+        "candidate",
+        "rollback",
+    ]
+    assert bench.frame_purposes == bench.phase_purposes
 
 
 def test_tolerance_match_accepts_near_duplicates_and_rejects_distinct_phases() -> None:
@@ -1066,6 +1108,89 @@ def test_export_checkpoint_handles_missing_registration(tmp_path: Path) -> None:
     assert json.loads(path.read_text(encoding="utf-8"))[
         "registration_shift_ccd_px"
     ] == [1.5, -2.5]
+
+
+def test_export_checkpoint_keeps_the_source_physical_model_configuration(
+    tmp_path: Path,
+) -> None:
+    """布局 / 配准尺度 / 相位增益取自源检查点，entry 里的旧默认值不得覆盖。"""
+    from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
+        load_frozen_parameters,
+    )
+
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "frozen_parameters.json").write_text(
+        json.dumps(
+            dict(
+                defocus_diopter=0.25,
+                origin=[1360.0, 1020.0],
+                amplitude_center=[960.0, 600.0],
+                amplitude_width=[400.0, 300.0],
+                residual_noll_radians={str(j): 0.0 for j in range(5, 12)},
+                gain=1.0,
+                background=0.0,
+                sigma_ccd_px=0.0,
+                ramp_matrix=[[0.0, 1.0], [1.0, 0.0]],
+                grid_size=1920,
+                fft_size=2048,
+                pixel_samples=3,
+                command_panel_layout="center_padded",
+                phase_gain=0.87,
+                registration_scale=1.21,
+            )
+        ),
+        encoding="utf-8",
+    )
+    old = load_frozen_parameters(source)
+    adapter = OnlineTransferAdapter(
+        checkpoint=source,
+        session_dir=tmp_path / "session",
+        span=_SPAN,
+        device="cpu",
+    )
+    comps = SimpleNamespace(
+        matrix=np.asarray(old.ramp_matrix, dtype=float),
+        old=old,
+        model=SimpleNamespace(registration_value=(1.5, -2.5)),
+    )
+    entry = {
+        "parameters": dict(
+            defocus_diopter=0.31,
+            origin=[1.0, 2.0],
+            amplitude_center=[3.0, 4.0],
+            amplitude_width=[5.0, 6.0],
+            residual_noll_radians={},
+            gain=1.0,
+            background=0.0,
+            sigma_ccd_px=0.0,
+            # 旧默认值：导出必须让源检查点胜出。
+            command_panel_layout="control_grid",
+            phase_gain=1.0,
+            registration_scale=1.0,
+            grid_size=128,
+            fft_size=1024,
+        )
+    }
+
+    promoted = adapter._export_checkpoint(entry, comps)
+    exported = json.loads((promoted / "frozen_parameters.json").read_text(encoding="utf-8"))
+    assert exported["command_panel_layout"] == "center_padded"
+    assert exported["phase_gain"] == pytest.approx(0.87)
+    assert exported["registration_scale"] == pytest.approx(1.21)
+    assert exported["grid_size"] == 1920
+    assert exported["fft_size"] == 2048
+    assert exported["ramp_matrix"] == comps.matrix.tolist()
+    # 拟合输出仍然生效，只有物理预测模型配置取自源。
+    assert exported["defocus_diopter"] == pytest.approx(0.31)
+
+    reloaded = load_frozen_parameters(promoted)
+    assert reloaded.command_panel_layout == "center_padded"
+    assert reloaded.registration_scale == pytest.approx(1.21)
+    assert reloaded.phase_gain == pytest.approx(0.87)
+    assert reloaded.grid_size == 1920
+    assert reloaded.fft_size == 2048
+    assert [list(row) for row in reloaded.ramp_matrix] == comps.matrix.tolist()
 
 
 def test_runner_reserves_declared_validation_rounds() -> None:

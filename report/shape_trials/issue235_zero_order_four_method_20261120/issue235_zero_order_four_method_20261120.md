@@ -11,13 +11,13 @@
 对归档的 `flat.npy`（`data/debug/issue235_center_20261117/`，2026-11-17 采集，本次不占设备）用生产函数
 `ao_shaping.utils.image.zero_order.zero_order_center_by_method` 跑 `argmax` / `centroid` / `box_centroid` /
 `ellipse` 四法求零级光斑中心。四法两两欧氏距离最大 **3.0 px**（`argmax` 与 `centroid`/`box_centroid`），
-其余对不超过 2.0 px，全部满足 `hw_plan_consolidated_20261118.md` §3 P1 的「两两差 ≤3 px」判据。
+其余对不超过 2.0 px，全部满足 `docs/dev/next_experiment_plan_20261203.md` §2.1 T-A 的「两两差 ≤3 px」判据。
 默认椭圆中心 `(x=1227, y=1106)` 与其余三法差 1–2 px，**结论：椭圆中心可用**（`verdict=ellipse_centre_usable`）。
 CCD 帧（2592×1944）与 SLM panel 刀口帧（1920×1200）坐标分开报告，**不可混减**。
 
 ## 口径与输入
 
-- 判据来源：`docs/dev/hw_plan_consolidated_20261118.md` §3 P1 第 2 项——对 `flat.npy` 跑四法，两两差 ≤3 px
+- 判据来源：`docs/dev/next_experiment_plan_20261203.md` §2.1 T-A（零级四法判据，原合并计划 §3 P1 第 2 项）——对 `flat.npy` 跑四法，两两差 ≤3 px
   则默认椭圆中心可用；CCD 侧与 panel 侧刀口中心分开比，不可混减。
 - 四法实现：统一复用生产函数 `zero_order_center_by_method`（与 `tests/ao_shaping/utils/image/test_zero_order.py`
   测的是同一实现），避免四套临时口径。`argmax`=全局峰值；`centroid`=扣角点背景后全幅一阶矩；

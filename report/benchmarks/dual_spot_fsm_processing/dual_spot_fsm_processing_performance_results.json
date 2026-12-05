@@ -1,0 +1,67 @@
+{
+  "report_key": "report/benchmarks/dual_spot_fsm_processing/dual_spot_fsm_processing_performance.md",
+  "threshold": 40,
+  "dark_offset": 5,
+  "seed": 42,
+  "python": "3.13.2",
+  "available_backends": [
+    "cython",
+    "numba",
+    "numpy"
+  ],
+  "unavailable": {},
+  "measurements": [
+    {
+      "case": "2592×1944 全帧",
+      "height": 1944,
+      "width": 2592,
+      "dtype": "uint8",
+      "warmup": 3,
+      "reps": 15,
+      "median_ms": {
+        "numpy": 66.73019996378571,
+        "numba": 21.17359999101609,
+        "cython": 13.950499938800931
+      }
+    },
+    {
+      "case": "2592×1944 全帧",
+      "height": 1944,
+      "width": 2592,
+      "dtype": "uint16",
+      "warmup": 3,
+      "reps": 15,
+      "median_ms": {
+        "numpy": 76.86219993047416,
+        "numba": 16.20870002079755,
+        "cython": 19.0268000587821
+      }
+    },
+    {
+      "case": "400×400 ROI",
+      "height": 400,
+      "width": 400,
+      "dtype": "uint8",
+      "warmup": 5,
+      "reps": 40,
+      "median_ms": {
+        "numpy": 1.0895499726757407,
+        "numba": 0.27635000878944993,
+        "cython": 0.2842499525286257
+      }
+    },
+    {
+      "case": "400×400 ROI",
+      "height": 400,
+      "width": 400,
+      "dtype": "uint16",
+      "warmup": 5,
+      "reps": 40,
+      "median_ms": {
+        "numpy": 1.6440499457530677,
+        "numba": 0.5400999798439443,
+        "cython": 0.7676000241190195
+      }
+    }
+  ]
+}

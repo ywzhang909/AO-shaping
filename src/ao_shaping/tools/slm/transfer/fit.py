@@ -141,6 +141,7 @@ def load_dataset(directory, size, span, samples=None, *, train_all=False):
     phases, images = [], []
     for row in selected:
         payload = samples[row["file"]] if samples is not None else np.load(directory / row["file"])
+        has_window_marker = "window_span" in payload
         try:
             model_phase = np.asarray(payload["model_phase"])
             # New captures store exactly the control grid that was displayed.
@@ -152,12 +153,26 @@ def load_dataset(directory, size, span, samples=None, *, train_all=False):
                 gy, gx = np.mgrid[:size, :size] * (1920 / size)
                 phase = map_coordinates(panel, [gy, gx], order=1)
             frame = np.asarray(payload["raw_frames"]).mean(0)
+            # 在 ``finally`` 关闭 NpzFile 前提取标记，之后只读数组不碰载荷。
+            span_marker = int(payload["window_span"]) if has_window_marker else None
         finally:
             if hasattr(payload, "close"):
                 payload.close()
-        if xy[..., 0].min() < 0 or xy[..., 1].min() < 0 or xy[..., 0].max() >= frame.shape[1] or xy[..., 1].max() >= frame.shape[0]:
-            raise ValueError("fixed camera window extends beyond sensor")
-        images.append(count_rate(frame[xy[..., 1].astype(int), xy[..., 0].astype(int)], row))
+        if has_window_marker:
+            # ``raw_frames`` 在采集时已裁剪到分析窗口：``frame`` 即
+            # 窗口网格，顺序与 ``xy`` 同式（``np.mgrid[-span:span+1:2]``
+            # 步长 2，每维 ``span+1`` 点），直接送入 ``count_rate``，无需
+            # 再按绝对坐标索引全幅帧。
+            if frame.shape != xy.shape[:2]:
+                raise ValueError(
+                    f"window_span marker {span_marker} does not match "
+                    f"raw_frames shape {frame.shape} (expected {xy.shape[:2]})"
+                )
+            images.append(count_rate(frame, row))
+        else:
+            if xy[..., 0].min() < 0 or xy[..., 1].min() < 0 or xy[..., 0].max() >= frame.shape[1] or xy[..., 1].max() >= frame.shape[0]:
+                raise ValueError("fixed camera window extends beyond sensor")
+            images.append(count_rate(frame[xy[..., 1].astype(int), xy[..., 0].astype(int)], row))
         phases.append(phase)
     train = np.array([row["split"] == "train" for row in selected])
     if train_all:
@@ -200,7 +215,11 @@ class FitComponents:
 def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full",
                    amplitude_center_lr=None, radiometry="exposure", samples=None,
                    train_all=False, learn_geometry=False, learn_psf=False,
-                   psf_sigma_init=None, psf_sigma_max=8.0):
+                   psf_sigma_init=None, psf_sigma_max=8.0,
+                   command_panel_layout=None, grid_size=None, phase_gain=None,
+                   registration_scale=None,
+                   learn_lowfreq=False, lowfreq_sigma_panel_px=None,
+                   lowfreq_gain_init=None):
     """Assemble a physical-forward fit model from a recorded dataset.
 
     Shared by :func:`fit` (offline) and the headless parallel worker. The model is
@@ -215,6 +234,16 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
     capture that succeeded — ``save_dataset=False`` means no ``sample_*.npz`` was
     ever written, so the disk fallback raises ``FileNotFoundError`` on a file that
     was never supposed to exist (2026-11-03 19:26 session, ``sample_0009.npz``).
+
+    ``command_panel_layout`` / ``grid_size`` / ``phase_gain`` /
+    ``registration_scale`` describe the physical model, not fitted state.  Their
+    ``None`` defaults mean "take it from the checkpoint"; passing a value overrides
+    the checkpoint for this fit only.
+
+    ``learn_lowfreq`` opts into the low-frequency command-phase contrast DOF
+    (``lowfreq_gain``, plus ``lowfreq_sigma_panel_px``).  Off by default, so the
+    historical model is unchanged.  ``None`` init warm-starts from the
+    checkpoint's own gain (floored at 0.05 so the logit stays finite).
     """
     import torch
     from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
@@ -226,6 +255,17 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
 
     dataset = Path(dataset)
     old = load_frozen_parameters(checkpoint).effective_parameters()
+    # Model configuration (panel layout / model grid / phase gain / registration
+    # scale) is checkpoint state, not fitted output.  A caller may override it, but
+    # when omitted it must come from the checkpoint so the refit reproduces the
+    # frozen model instead of silently taking ``PhysicalForwardFit``'s defaults
+    # (issue: the export path dropped these four fields).
+    layout = str(old.command_panel_layout if command_panel_layout is None
+                 else command_panel_layout)
+    model_grid = int(old.grid_size if grid_size is None else grid_size)
+    gain = float(old.phase_gain if phase_gain is None else phase_gain)
+    reg_scale = float(old.registration_scale if registration_scale is None
+                      else registration_scale)
     device = resolve_device(device)
         # Only the retrain loop deviates from the historical split, so the extra
     # keyword is passed *only* when it is set: a caller (or a test) that
@@ -266,15 +306,29 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
         initial_psf_sigma = old_sigma if old_sigma > 0 else 1.0
     else:
         initial_psf_sigma = 1.0 if psf_sigma_init is None else float(psf_sigma_init)
+    # Low-frequency command-phase contrast (default off).  Its sigma is model
+    # configuration carried over from the checkpoint; the gain starts at the
+    # checkpoint's value unless an explicit init overrides it.  The 0.05 floor
+    # keeps the logit finite if a previous fit drove the gain to ~0.
+    lowfreq_sigma = float(old.lowfreq_sigma_panel_px if lowfreq_sigma_panel_px is None
+                          else lowfreq_sigma_panel_px)
+    lowfreq_init = float(old.lowfreq_gain if lowfreq_gain_init is None else lowfreq_gain_init)
+    if learn_lowfreq:
+        lowfreq_init = max(0.05, lowfreq_init)
     model = PhysicalForwardFit(phases, images, xy, matrix, 0., train, old.amplitude_center_xy,
                               learn_amplitude=True, initial_defocus=old.defocus_diopter,
                               learn_residual=True, fft_size=old.fft_size, pixel_samples=old.pixel_samples,
                               basis_arrays=basis, batch_size=4, device=device,
                               registration_shift_ccd_px=old.registration_shift_ccd_px,
+                              registration_scale=reg_scale, phase_gain=gain,
+                              grid_size=model_grid, command_panel_layout=layout,
                               learn_geometry=bool(learn_geometry),
                               learn_psf=bool(learn_psf),
                               initial_psf_sigma_ccd_px=initial_psf_sigma,
-                              psf_sigma_max_ccd_px=float(psf_sigma_max))
+                              psf_sigma_max_ccd_px=float(psf_sigma_max),
+                              learn_lowfreq=bool(learn_lowfreq),
+                              lowfreq_sigma_panel_px=lowfreq_sigma,
+                              lowfreq_gain_init=lowfreq_init)
     with torch.no_grad():
         model.origin.copy_(torch.tensor(measured_origin))
         model.log_width.copy_(torch.tensor(old.amplitude_width_xy).log())
@@ -291,6 +345,8 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
              id(model.log_width): "log_width", id(model.residual): "residual"}
     if getattr(model, "psf_raw", None) is not None:
         owner[id(model.psf_raw)] = "psf_raw"
+    if getattr(model, "lowfreq_raw", None) is not None:
+        owner[id(model.lowfreq_raw)] = "lowfreq_gain"
     for group in model.optimizer.param_groups:
         group.setdefault("name", owner.get(id(group["params"][0]), "unknown"))
     return FitComponents(model=model, rows=rows, phases=phases, images=images, xy=xy,
@@ -345,7 +401,18 @@ def fit_loss(model, comps, radiometry_mode="exposure", iteration=0):
                   amplitude_center=model.center.detach().tolist(),
                   amplitude_width=model.log_width.detach().exp().tolist(),
                   residual_noll_radians={str(j): float(v) for j, v in zip(model.residual_modes, model.residual.detach())},
-                  gain=1., background=0., sigma_ccd_px=sigma_ccd_px)
+                  gain=1., background=0., sigma_ccd_px=sigma_ccd_px,
+                  # Physical-model configuration: the promoted checkpoint must
+                  # carry it, otherwise reloading falls back to the dataclass
+                  # defaults (1.0 / "control_grid") and silently changes the model.
+                  command_panel_layout=str(model.command_panel_layout),
+                  grid_size=int(model.size), phase_gain=float(model.phase_gain),
+                  registration_scale=float(model.registration_scale),
+                  # Low-frequency command-phase contrast: always exported, so a
+                  # promoted checkpoint carries the (possibly fitted) gain and
+                  # the sigma it was fitted with.  1.0 when the DOF is off.
+                  lowfreq_gain=model.lowfreq_gain_value(),
+                  lowfreq_sigma_panel_px=float(model.lowfreq_sigma))
     predicted = prediction.detach().cpu().numpy()
     params.update(radiometry)
     correction = model.geometry_value()
@@ -372,6 +439,7 @@ def _flatten_parameters(parameters):
         "gain": float(parameters.get("gain", 0.0)),
         "background": float(parameters.get("background", 0.0)),
         "sigma_ccd_px": float(parameters.get("sigma_ccd_px", 0.0)),
+        "lowfreq_gain": float(parameters.get("lowfreq_gain", 1.0)),
     }
     for key in ("origin", "amplitude_center", "amplitude_width"):
         values = parameters.get(key) or []
@@ -436,7 +504,10 @@ def fit(args):
                             learn_geometry=bool(getattr(args, "learn_geometry", False)),
                             learn_psf=bool(getattr(args, "learn_psf", False)),
                             psf_sigma_init=getattr(args, "psf_sigma_init", None),
-                            psf_sigma_max=float(getattr(args, "psf_sigma_max", 8.0)))
+                            psf_sigma_max=float(getattr(args, "psf_sigma_max", 8.0)),
+                            learn_lowfreq=bool(getattr(args, "learn_lowfreq", False)),
+                            lowfreq_sigma_panel_px=getattr(args, "lowfreq_sigma", None),
+                            lowfreq_gain_init=getattr(args, "lowfreq_init", None))
     import torch
     args.out.mkdir(parents=True, exist_ok=False)
     provenance = dict(dataset=str(args.dataset.resolve()), checkpoint=str(args.checkpoint.resolve()),
@@ -452,6 +523,9 @@ def fit(args):
                       learn_psf=bool(getattr(args, "learn_psf", False)),
                       psf_sigma_init=getattr(args, "psf_sigma_init", None),
                       psf_sigma_bound_ccd_px=float(getattr(args, "psf_sigma_max", 8.0)),
+                      learn_lowfreq=bool(getattr(args, "learn_lowfreq", False)),
+                      lowfreq_sigma_panel_px=float(comps.model.lowfreq_sigma),
+                      lowfreq_gain_init=getattr(args, "lowfreq_init", None),
                       record_responses=bool(getattr(args, "record_responses", False)),
                       adaptation=adaptation,
                       amplitude_center_lr=getattr(args, "amplitude_center_lr", None),
@@ -568,10 +642,19 @@ def fit(args):
     # The fitted global registration goes out with it so a reloaded checkpoint keeps the
     # camera correspondence it was fitted with (issue #237).  ``ramp_matrix`` carries the
     # effective matrix so ``inv(ramp_matrix) == inv(base) @ G`` reloads directly.
-    (args.out / "frozen_parameters.json").write_text(json.dumps(dict(
-        **best["parameters"], ramp_matrix=exported_matrix.tolist(), grid_size=comps.old.grid_size,
-        fft_size=comps.old.fft_size, pixel_samples=comps.old.pixel_samples,
-        registration_shift_ccd_px=comps.model.registration_value), indent=2), encoding="utf-8")
+    # ``best["parameters"]`` already carries ``grid_size`` / ``phase_gain`` /
+    # ``registration_scale`` / ``command_panel_layout`` (written at fit_loss);
+    # merge, don't splat with duplicate keywords (TypeError when both present).
+    checkpoint_params = dict(best["parameters"])
+    checkpoint_params.update(
+        ramp_matrix=exported_matrix.tolist(),
+        grid_size=comps.old.grid_size,
+        fft_size=comps.old.fft_size,
+        pixel_samples=comps.old.pixel_samples,
+        registration_shift_ccd_px=comps.model.registration_value,
+    )
+    (args.out / "frozen_parameters.json").write_text(
+        json.dumps(checkpoint_params, indent=2), encoding="utf-8")
     print(f"selected iteration={best['iteration']} using training loss only", flush=True)
 
 
@@ -659,6 +742,18 @@ def main():
                         help="Initial PSF sigma in CCD px (default: checkpoint sigma if > 0, else 1.0)")
     parser.add_argument("--psf-sigma-max", type=float, default=8.0,
                         help="Upper bound for the learned PSF sigma in CCD px")
+    parser.add_argument("--learn-lowfreq", action="store_true",
+                        help="Fit a bounded low-frequency command-phase contrast gain: "
+                             "phase' = phase + (g-1)*(lowpass_sigma(phase) - mean(...)), "
+                             "applied before the panel layout. Only the slow command "
+                             "component moves; high-frequency content is untouched. "
+                             "Off by default: g stays 1.0 and the model is bit-identical.")
+    parser.add_argument("--lowfreq-sigma", type=float, default=None,
+                        help="Gaussian low-pass sigma of that contrast term in panel px "
+                             "(default: checkpoint value, else 12.0)")
+    parser.add_argument("--lowfreq-init", type=float, default=None,
+                        help="Initial low-frequency contrast gain (default: checkpoint "
+                             "value, else 1.0; floored at 0.05 when learning)")
     parser.add_argument("--record-responses", action="store_true",
                         help="Record detached physical-stage response statistics in every iteration (adds diagnostic overhead)")
     parser.add_argument("--debug-weights", action="store_true",

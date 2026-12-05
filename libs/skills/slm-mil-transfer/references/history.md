@@ -15,6 +15,14 @@
 | 非单调探索与重放 | `report/shape_trials/square1200_exploration/exploration_20261026.md` | 50 ms 同曝光重放从旧相位 CV=0.385327 到探索相位 0.309347，但时序混杂不允许将全部收益归因于接受恶化；历史最低运行值不能代替重放 |
 | SLM 非前焦面 | `report/shape_trials/axial_plane/axial_plane_20261026.md` | ±0.20 m 条件轴向校正只改善验证相对 L2 0.103%，最优在边界，未采用；单平面强度不能唯一确定实际距离 |
 
+## 从原方法论 reference 撤出的历史实例（仅作经验来源）
+
+无时效规则已迁入 `docs/slm/slm_mil_transfer_methodology.md`；下列是从原 `references/planning.md`、`references/experiment.md`、`references/reporting.md` 撤出的**特定会话实例**，保留在此作为证据链，不得当作当前设备的默认标定：
+
+- 曝光与几何：0.4/0.6 ms、50/100 ms、2.2 µm、1064 nm、Mono12（12 bit）；其中 2.2 µm、50 ms、Mono12 的实测语境见上表 `square1200` 与 `exploration` 报告。
+- 像素编码：历史 Daheng 数据在 `uint16` 容器中右对齐到 4095；当前设备格式必须先验证，不默认套用。
+- 样本与示例目录：报告骨架曾以 `report/shape_trials/model_in_loop/model_in_loop_live_20261014.md` 为样本，`session_review.py` 示例数据目录为 `data/debug/slm_transfer/square1200_explore_20261026_1435`；二者都只是历史样本，不构成通用规范的一部分。
+
 ## 从历史数据归纳的模型层次
 
 原 MIL 路径在 `optimizer/wfless/slm_model_in_loop.py` 与 `runners/slm/model_in_loop_runner.py`：Step A 用相位探针拟合 Zernike/入射误差，Step B 冻结模型合成目标相位，逐轮信任域与验收降低两者耦合。后来 transfer 将采集、少参数拟合、仿真先验、相位初始化、可微优化和 CCD 验收拆成有独立产物的阶段，统一入口位于 `tools/slm/transfer/workflow.py`。

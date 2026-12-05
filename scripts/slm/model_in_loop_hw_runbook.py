@@ -14,10 +14,17 @@ nearly flat, so there is no speckle to correlate and the solve saturates at the
 edge of its search grid (the calibrator warns when that happens).
 
 Usage:
+    python scripts/slm/model_in_loop_hw_runbook.py --stage preflight --out data/model_in_loop_hw
+    python scripts/slm/model_in_loop_hw_runbook.py --stage shape --dry-run
     python scripts/slm/model_in_loop_hw_runbook.py --stage all --target-cam-px 40
     python scripts/slm/model_in_loop_hw_runbook.py --stage collect --probes 12
     python scripts/slm/model_in_loop_hw_runbook.py --stage calibrate
-    python scripts/slm/model_in_loop_hw_runbook.py --stage shape --dry-run
+
+``--stage preflight`` and ``--stage shape --dry-run`` are offline: they check
+the run path (bench_geometry.json), the weight pair, the retest budget point,
+the bench lock and the 220 s cooldown, write ``<out>/preflight_check.json``,
+and print the retest command. Neither opens a device, and the plan-only dry run
+never overwrites the run-path ``bench_geometry.json``.
 
 See report/slm/model_in_loop_bench_calibration.md for the measured constants and
 the failure modes this script works around.
@@ -30,7 +37,9 @@ import json
 import sys
 import time
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from scipy.ndimage import zoom
@@ -47,7 +56,7 @@ from ao_shaping.algorithm.signal_processing.differentiable_shaping import (
 from ao_shaping.algorithm.signal_processing.zernike_coefficient_optimizer import (
     ZernikeCoefficientOptimizer,
 )
-from ao_shaping.drivers.ccd.common import create_camera
+from ao_shaping.drivers.ccd.common import create_camera, full_scale, is_saturated
 from ao_shaping.drivers.slm.santec import Santec
 from ao_shaping.optimizer.wfless.model_in_loop_shaping import (
     BenchGeometry,
@@ -134,7 +143,10 @@ logger.configure(
 # Panel geometry comes from the shared bench kernel rather than being restated
 # here, so a different SLM cannot silently disagree with the sweep constants.
 PANEL_H, PANEL_W = SLM_PANEL_H, SLM_PANEL_W
-FULL_SCALE = 255
+# Full-scale (saturation) value is bit-depth dependent (8/12/16 bit -> 255/4095/65535),
+# so it is never a module constant here: always ask ``common.full_scale(frame, cam)``
+# / ``common.is_saturated(frame, cam)`` with the camera in hand (issue #246: MONO12
+# frames ride in a uint16 container whose dtype upper bound is NOT the full scale).
 
 
 def probe_phase(region: int, seed: int) -> np.ndarray:
@@ -373,6 +385,44 @@ def _resolve_exposure_ceiling(cam, args: argparse.Namespace) -> float:
     return ceiling
 
 
+def _verify_camera_bit_depth(camera: Any, requested: int) -> int | None:
+    """核对相机**设备回读**的位深; 不符即停, 不带着错的满量程继续。
+
+    位深决定满量程 (8/12/16 bit → 255/4095/65535), 全部饱和/线性度判据都按
+    满量程折算 (ccd/AGENTS.md 满量程小节)。8 bit 下 sweep 峰值只到 ~37 counts,
+    远场反演无法区分 tilt/defocus 信号与噪声 —— 所以这里宁可停, 也不静默继续。
+
+    没有位深真值的后端 (ffmpeg / image_folder / 仿真: ``bit_depth`` 恒 ``None``)
+    不参与校验: 它们的满量程按帧 dtype 兜底, 不存在「位深错了」这回事。
+
+    返回:
+        设备回读的位深; 该后端不报告位深时返回 ``None``。
+
+    抛出:
+        RuntimeError: 回读值 ≠ 请求值 (调用方拿到的位深不可信)。
+    """
+    reported = getattr(camera, "bit_depth", None)
+    if reported is None:
+        logger.warning(
+            f"相机 {type(camera).__name__} 不报告位深 (bit_depth=None): "
+            f"跳过 --bit-depth={int(requested)} 的校验, 满量程按帧 dtype 兜底"
+        )
+        return None
+    actual = int(reported)
+    if actual != int(requested):
+        supported = getattr(camera, "supported_bit_depths", None)
+        raise RuntimeError(
+            f"相机位深与请求不符: 请求 {int(requested)} bit, 设备回读 {actual} bit。"
+            f"满量程会按回读位深 ({(1 << actual) - 1}) 折算, 与本次运行假设的 "
+            f"{(1 << int(requested)) - 1} 不是同一量纲; 继续下去饱和判据全错。"
+            f"该后端位深档位: supported_bit_depths={supported} "
+            "(拉流中替换 PixelFormat 不生效, 位深必须在开流前写好)。"
+        )
+    full_scale_value = (1 << actual) - 1
+    logger.info(f"相机位深: {actual} bit (设备回读 = 请求值, 满量程 {full_scale_value})")
+    return actual
+
+
 def shoot(cam, slm, phase_panel: np.ndarray, args: argparse.Namespace) -> np.ndarray:
     """Display a panel phase and return the averaged far-field frame.
 
@@ -405,7 +455,7 @@ def shoot(cam, slm, phase_panel: np.ndarray, args: argparse.Namespace) -> np.nda
                     f"unsafe Daheng exposure readback: {cam.exposure_time} ms "
                     f"(ceiling {ceiling} ms)"
                 )
-        if float(np.max(frame)) >= 250.0:
+        if is_saturated(frame, cam):
             raise RuntimeError("Daheng CCD saturated during sweep")
     return frame
 
@@ -426,8 +476,11 @@ def stage_collect(args: argparse.Namespace, out_dir: Path) -> None:
     with Santec(
         slm_number=args.slm_number, wavelength=args.slm_wavelength, video_mode=0
     ) as slm, create_camera(
-        args.cam_type, args.cam_id, exposure_time_ms=0.02
+        args.cam_type, args.cam_id, exposure_time_ms=0.02,
+        bit_depth=args.bit_depth,
     ) as cam:
+        if not getattr(cam, "is_mock", False):
+            _verify_camera_bit_depth(cam, args.bit_depth)
         # reset_exposure_time takes milliseconds; passing us clamps to 1000 ms
         # and blows every frame out to full scale.
         if args.exposure_ms == 0:
@@ -451,13 +504,13 @@ def stage_collect(args: argparse.Namespace, out_dir: Path) -> None:
         pupil = _pupil_center(args)
         logger.info(
             "[*] flat peak={:.0f}/{} camera 0-order=({},{})",
-            flat.max(), FULL_SCALE, cx, cy,
+            flat.max(), full_scale(flat, cam), cx, cy,
         )
         logger.info(
             "[*] pupil on panel (x,y)={}  [panel centre ({},{})]  disc r={}px",
             pupil, PANEL_W // 2, PANEL_H // 2, args.collect_disc,
         )
-        if flat.max() >= FULL_SCALE * 0.98:
+        if flat.max() >= full_scale(flat, cam) * 0.98:
             logger.info("    WARNING: clipping; lower --exposure-ms")
         defocus = defocus_panel(args.defocus_rad, args.zernike_radius, pupil)
         logger.info(
@@ -684,8 +737,11 @@ def stage_sweep(args: argparse.Namespace, out_dir: Path) -> None:
     with Santec(
         slm_number=args.slm_number, wavelength=args.slm_wavelength, video_mode=0
     ) as slm, create_camera(
-        args.cam_type, args.cam_id, exposure_time_ms=0.02
+        args.cam_type, args.cam_id, exposure_time_ms=0.02,
+        bit_depth=args.bit_depth,
     ) as cam:
+        if not getattr(cam, "is_mock", False):
+            _verify_camera_bit_depth(cam, args.bit_depth)
         if args.exposure_ms == 0:
             measure_flat_reference(cam, slm, n_frames=1)
         if args.cam_type == "daheng" and not getattr(cam, "is_mock", False):
@@ -1110,11 +1166,562 @@ def stage_fit(args: argparse.Namespace, out_dir: Path) -> None:
     logger.info("  VERDICT: {} (tolerance 0.3 rad)", verdict)
 
 
+# ---------------------------------------------------------------------------
+# Retest preflight (offline, never opens a device)
+# ---------------------------------------------------------------------------
+# The retest checklist (docs/dev/pupil_b_retest_checklist_20261203.md) names one
+# selected Step B point and a cooldown on SLM #1. Both are checked here before a
+# run may open anything: the offline budget sweep already picked the point, and
+# a held lock or a still-cold panel is not something the run can recover from
+# once the devices are open.
+#
+# Every probe in this block is read-only. `.lock` files are inspected through
+# `DeviceLock.holder()`, which reads the metadata region and never acquires,
+# rewrites or deletes the lock (a held lock must be released by its owner).
+RETEST_SELECTED_ITERATIONS = 150
+RETEST_SELECTED_TARGET_CAM_PX = 40.0
+RETEST_SELECTED_WEIGHTS: tuple[float, float] = (0.2, 0.8)
+#: Checklist §2: SLM #1 must have been released for at least this long.
+DEFAULT_COOLDOWN_S = 220.0
+PREFLIGHT_SCHEMA = "model-in-loop-hw/preflight-check/v1"
+_RELEASED_KEYS = ("released_utc", "released_at_utc", "released_at", "last_released_at")
+
+
+def _utc_now_iso() -> str:
+    """Current UTC time as a compact ISO 8601 string."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _parse_timestamp(value: object) -> float | None:
+    """ISO 8601 text or epoch seconds to Unix seconds; ``None`` when unusable."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            return float(text)
+        except ValueError:
+            return None
+    if moment.tzinfo is None:
+        # Evidence files from other tools are sometimes naive UTC.
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.timestamp()
+
+
+def _read_json_dict(path: Path) -> dict[str, Any] | None:
+    """Read a JSON object, or ``None`` when the file is absent/unreadable."""
+    try:
+        # utf-8-sig: evidence files written on Windows often carry a BOM.
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _release_epoch(data: dict[str, Any]) -> float | None:
+    """Last release time in a lock evidence document, or ``None``."""
+    for blob in (data.get("lock"), data.get("occupancy"), data):
+        if not isinstance(blob, dict):
+            continue
+        for key in _RELEASED_KEYS:
+            if key in blob:
+                stamp = _parse_timestamp(blob[key])
+                if stamp is not None:
+                    return stamp
+    return None
+
+
+def _pid_is_alive(pid: int) -> bool:
+    """Delegates to the shared mutex helper (conservative when unknowable)."""
+    try:
+        from ao_shaping.tools.kernels.device_mutex import pid_alive
+    except Exception:  # pragma: no cover - import guard
+        return True
+    return bool(pid_alive(int(pid)))
+
+
+def _lock_holder(path: Path) -> dict[str, Any] | None:
+    """Holder of a DeviceLock file, read without acquiring it."""
+    try:
+        from ao_shaping.tools.kernels.device_mutex import DeviceLock
+    except Exception:  # pragma: no cover - import guard
+        return None
+    try:
+        holder = DeviceLock(path).holder()
+    except Exception:  # pragma: no cover - a corrupt lock is handled as unknown
+        return None
+    if holder is None:
+        return None
+    return {
+        "pid": int(holder.pid),
+        "cmdline": holder.cmdline,
+        "acquired_at": holder.acquired_at,
+    }
+
+
+def _inspect_lock_evidence(path: Path) -> dict[str, Any]:
+    """Whether a lock/evidence file is held, plus its last release time.
+
+    Two shapes are handled:
+    * JSON evidence (``device_lock.json``, ``optical_path_record.json``, a
+      hand-written ``.device.lock``) -- ``held`` flag or a live holder pid and
+      no release timestamp means still occupied.
+    * A raw ``DeviceLock`` file (mutex byte first, JSON metadata after it) --
+      parsed by ``DeviceLock.holder()`` so the mutex byte is not mistaken for
+      corruption.
+    """
+    evidence: dict[str, Any] = {
+        "path": str(path),
+        "exists": path.exists(),
+        "held": False,
+        "holder": None,
+        "released_epoch": None,
+    }
+    if not evidence["exists"]:
+        return evidence
+    data = _read_json_dict(path)
+    if data is not None:
+        evidence["released_epoch"] = _release_epoch(data)
+        lock = data.get("lock") if isinstance(data.get("lock"), dict) else data
+        pid = lock.get("pid")
+        if evidence["released_epoch"] is None:
+            if lock.get("held") is True:
+                evidence["held"] = True
+            elif isinstance(pid, int) and pid > 0 and _pid_is_alive(pid):
+                evidence["held"] = True
+            if evidence["held"]:
+                evidence["holder"] = {
+                    "pid": pid,
+                    "cmdline": str(lock.get("cmdline", "")),
+                    "acquired_at": lock.get("acquired_utc") or lock.get("acquired_at"),
+                }
+        return evidence
+    if path.suffix == ".lock":
+        holder = _lock_holder(path)
+        if holder is not None:
+            evidence["held"] = True
+            evidence["holder"] = holder
+    return evidence
+
+
+def preflight_lock_paths(args: argparse.Namespace, out_dir: Path) -> list[Path]:
+    """Lock/evidence files inspected for the cooldown check (deduplicated)."""
+    candidates = [
+        out_dir / "device_lock.json",
+        out_dir / "optical_path_record.json",
+        out_dir / ".device.lock",
+        ROOT / ".device.lock",
+        ROOT / "device_lock.json",
+        ROOT / "bench.lock",
+    ]
+    extra = getattr(args, "preflight_lock", None)
+    if extra:
+        candidates.insert(0, Path(extra))
+    try:
+        from ao_shaping.tools.kernels.device_mutex import default_lock_path
+        candidates.append(default_lock_path("bench"))
+    except Exception:  # pragma: no cover - import guard
+        pass
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for path in candidates:
+        key = str(path.expanduser().resolve())
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(path)
+    return unique
+
+
+def _check(
+    check_id: str, verdict: str, detail: str, evidence: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """One preflight entry: stable id, verdict, human detail, machine evidence."""
+    return {
+        "id": check_id,
+        "verdict": verdict,
+        "detail": detail,
+        "evidence": evidence or {},
+    }
+
+
+def _geometry_check(
+    geo: Any, geo_path: Path, args: argparse.Namespace, *, mismatch_verdict: str
+) -> list[dict[str, Any]]:
+    """bench_geometry.json presence and agreement with the CLI run path."""
+    if geo is None:
+        return [_check(
+            "bench_geometry", "FAIL",
+            f"missing or unreadable {geo_path}; run --stage calibrate first "
+            "(no device was opened)",
+            {"path": str(geo_path), "exists": geo_path.exists()},
+        )]
+    panel_disc = int(geo.panel_disc_radius)
+    collect_disc = int(getattr(args, "collect_disc", panel_disc))
+    zernike_radius = int(getattr(args, "zernike_radius", panel_disc))
+    region = int(getattr(args, "region", geo.region))
+    far_field_size = int(getattr(args, "far_field_size", geo.far_field_size))
+    illumination = float(getattr(args, "illumination_radius_px", 0.0))
+    aperture = getattr(geo, "aperture_radius_panel_px", None)
+
+    mismatches: list[str] = []
+    if collect_disc != panel_disc:
+        mismatches.append(f"--collect-disc {collect_disc} != panel_disc_radius {panel_disc}")
+    if zernike_radius != panel_disc:
+        mismatches.append(f"--zernike-radius {zernike_radius} != panel_disc_radius {panel_disc}")
+    if illumination > 0 and abs(illumination - panel_disc) > 1.0:
+        mismatches.append(
+            f"--illumination-radius-px {illumination:g} != panel_disc_radius {panel_disc}"
+        )
+    expected_span = 2 * panel_disc
+    if abs(float(geo.beam_waist_panel_px) - expected_span) > 0.01 * expected_span:
+        mismatches.append(
+            f"beam_waist_panel_px {float(geo.beam_waist_panel_px):g} != 2*R "
+            f"({expected_span}); run-path span is not {expected_span}"
+        )
+    if aperture is not None and float(aperture) > 0 and abs(float(aperture) - panel_disc) > 1.0:
+        mismatches.append(
+            f"aperture_radius_panel_px {float(aperture):g} != panel_disc_radius {panel_disc}"
+        )
+    if region != int(geo.region):
+        mismatches.append(f"--region {region} != geometry region {int(geo.region)}")
+    if far_field_size != int(geo.far_field_size):
+        mismatches.append(
+            f"--far-field-size {far_field_size} != geometry far_field_size "
+            f"{int(geo.far_field_size)}"
+        )
+    evidence = {
+        "path": str(geo_path),
+        "panel_disc_radius": panel_disc,
+        "span_px": expected_span,
+        "region": int(geo.region),
+        "far_field_size": int(geo.far_field_size),
+        "mismatches": mismatches,
+    }
+    if mismatches:
+        return [_check(
+            "run_path_consistency", mismatch_verdict,
+            "; ".join(mismatches), evidence,
+        )]
+    return [_check(
+        "run_path_consistency", "PASS",
+        f"R={panel_disc} span={expected_span} region={int(geo.region)} "
+        f"far_field_size={int(geo.far_field_size)} match the CLI run path",
+        evidence,
+    )]
+
+
+def _weight_check(args: argparse.Namespace) -> dict[str, Any]:
+    """CLI weight convention: both weights in (0, 1] and summing to 1."""
+    # Same getattr fallbacks as stage_shape, so the offline shortloop caller
+    # (a SimpleNamespace without weight fields) stays valid.
+    w_u = float(getattr(args, "weight_uniformity", 0.4))
+    w_e = float(getattr(args, "weight_efficiency", 0.6))
+    valid = (
+        0.0 < w_u <= 1.0
+        and 0.0 < w_e <= 1.0
+        and abs(w_u + w_e - 1.0) <= 1e-6
+    )
+    evidence = {"weight_uniformity": w_u, "weight_efficiency": w_e, "sum": w_u + w_e}
+    detail = (
+        f"w_uniformity={w_u:g} w_efficiency={w_e:g}"
+        if valid
+        else f"w_uniformity={w_u:g} w_efficiency={w_e:g} must both be in (0, 1] "
+        "and sum to 1"
+    )
+    return _check("weights", "PASS" if valid else "FAIL", detail, evidence)
+
+
+def _budget_check(args: argparse.Namespace) -> dict[str, Any]:
+    """The retest point chosen by the offline budget sweep, else a warning."""
+    iterations = int(getattr(args, "shape_iterations", RETEST_SELECTED_ITERATIONS))
+    target = float(getattr(args, "target_cam_px", RETEST_SELECTED_TARGET_CAM_PX))
+    w_u = float(getattr(args, "weight_uniformity", 0.4))
+    w_e = float(getattr(args, "weight_efficiency", 0.6))
+    selected = (
+        iterations == RETEST_SELECTED_ITERATIONS
+        and abs(target - RETEST_SELECTED_TARGET_CAM_PX) <= 1e-9
+        and abs(w_u - RETEST_SELECTED_WEIGHTS[0]) <= 1e-9
+        and abs(w_e - RETEST_SELECTED_WEIGHTS[1]) <= 1e-9
+    )
+    evidence = {
+        "shape_iterations": iterations,
+        "target_cam_px": target,
+        "weight_uniformity": w_u,
+        "weight_efficiency": w_e,
+        "selected": {
+            "shape_iterations": RETEST_SELECTED_ITERATIONS,
+            "target_cam_px": RETEST_SELECTED_TARGET_CAM_PX,
+            "weights": list(RETEST_SELECTED_WEIGHTS),
+        },
+    }
+    if selected:
+        return _check(
+            "budget_point", "PASS",
+            "150 steps + 0.2/0.8 + target 40 px is the offline-selected retest "
+            "point (EE 0.00589, +32% over 0.4/0.6)",
+            evidence,
+        )
+    return _check(
+        "budget_point", "WARN",
+        f"steps={iterations} target={target:g} px weights={w_u:g}/{w_e:g} is "
+        "not the offline-selected retest point (150, 40, 0.2/0.8); allowed but "
+        "its EE/cv is not the measured one",
+        evidence,
+    )
+
+
+def _cooldown_check(args: argparse.Namespace, out_dir: Path) -> dict[str, Any]:
+    """Refuse to run while the bench lock is held or SLM #1 is still cooling."""
+    cooldown_s = float(getattr(args, "cooldown_s", DEFAULT_COOLDOWN_S))
+    now = time.time()
+    sources = [_inspect_lock_evidence(p) for p in preflight_lock_paths(args, out_dir)]
+    evidence = {
+        "cooldown_s": cooldown_s,
+        "now_utc": _utc_now_iso(),
+        "sources": sources,
+    }
+    held = [source for source in sources if source["held"]]
+    if held:
+        owner = ", ".join(
+            f"{source['path']} ({source['holder']})" for source in held
+        )
+        return _check(
+            "device_cooldown", "FAIL",
+            f"device lock is held: {owner}; abort without killing the holder "
+            "or bypassing the lock",
+            evidence,
+        )
+    released = [
+        source["released_epoch"]
+        for source in sources
+        if source["released_epoch"] is not None
+    ]
+    if not released:
+        return _check(
+            "device_cooldown", "PASS",
+            "no lock/evidence file present; treated as idle (nothing to cool down)",
+            evidence,
+        )
+    last = max(released)
+    age_s = now - last
+    released_utc = datetime.fromtimestamp(last, timezone.utc).isoformat(timespec="seconds")
+    evidence["last_released_utc"] = released_utc
+    evidence["age_s"] = round(age_s, 1)
+    if age_s >= cooldown_s:
+        return _check(
+            "device_cooldown", "PASS",
+            f"last release {released_utc}, {age_s:.0f} s ago >= {cooldown_s:g} s",
+            evidence,
+        )
+    return _check(
+        "device_cooldown", "FAIL",
+        f"last release {released_utc}, only {age_s:.0f} s ago < {cooldown_s:g} s; "
+        f"wait {cooldown_s - age_s:.0f} s before opening SLM #1",
+        evidence,
+    )
+
+
+def _pupil_check(args: argparse.Namespace, out_dir: Path) -> dict[str, Any]:
+    """Cross-check --pupil-center against the coordinates stage_shape will read."""
+    path = out_dir / "beam_offset.json"
+    evidence: dict[str, Any] = {"path": str(path), "exists": path.exists()}
+    if not path.exists():
+        return _check(
+            "pupil_center", "PASS",
+            "no beam_offset.json; --pupil-center is used as given",
+            evidence,
+        )
+    try:
+        wanted = list(_pupil_center(args))
+    except SystemExit as exc:
+        return _check(
+            "pupil_center", "FAIL", f"--pupil-center is malformed: {exc}", evidence
+        )
+    recorded = (_read_json_dict(path) or {}).get("pupil_center_panel")
+    evidence["requested"] = wanted
+    evidence["beam_offset_recorded"] = recorded
+    if recorded == wanted:
+        return _check(
+            "pupil_center", "PASS",
+            f"--pupil-center {wanted[0]},{wanted[1]} matches beam_offset.json",
+            evidence,
+        )
+    return _check(
+        "pupil_center", "WARN",
+        f"--pupil-center {wanted[0]},{wanted[1]} differs from the collect run's "
+        f"{recorded}; the geometry solve used the latter",
+        evidence,
+    )
+
+
+def occupancy_summary(args: argparse.Namespace) -> str:
+    """What a real `--stage shape` run costs the bench, in one line."""
+    frames = int(getattr(args, "frames", 3))
+    discard = int(getattr(args, "discard", 3))
+    max_wait_s = float(getattr(args, "max_wait_s", 6.0))
+    cooldown_s = float(getattr(args, "cooldown_s", DEFAULT_COOLDOWN_S))
+    return (
+        "SLM #1 shoot ×2（before/shaped），窗口数秒"
+        f"（frames={frames} discard={discard}，settle ≤ {max_wait_s:g} s/帧）；"
+        f"冷却 ≥ {cooldown_s:g} s；plan-only 不打开任何设备"
+    )
+
+
+def _fmt_num(value: object) -> str:
+    """Render an argument value the way the checklist command spells it."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    return f"{number:g}"
+
+
+def retest_command(args: argparse.Namespace) -> str:
+    """The retest run command (checklist §3) rebuilt from ``args``."""
+    out_dir = str(getattr(args, "out", "")).replace("\\", "/")
+    parts = [
+        r".\.venv\Scripts\python.exe",
+        "-X", "utf8",
+        "scripts/slm/model_in_loop_hw_runbook.py",
+        "--stage", "shape",
+        "--out", out_dir,
+        "--region", str(int(getattr(args, "region", 256))),
+        "--far-field-size", str(int(getattr(args, "far_field_size", 4096))),
+        "--collect-disc", str(int(getattr(args, "collect_disc", 262))),
+        "--zernike-radius", str(int(getattr(args, "zernike_radius", 262))),
+        "--illumination-radius-px",
+        _fmt_num(getattr(args, "illumination_radius_px", 262.0)),
+        "--pupil-center", str(getattr(args, "pupil_center", "1050,712")),
+        "--target-cam-px", _fmt_num(getattr(args, "target_cam_px", 40.0)),
+        "--shape-iterations", str(int(getattr(args, "shape_iterations", 150))),
+        "--weight-uniformity", _fmt_num(getattr(args, "weight_uniformity", 0.4)),
+        "--weight-efficiency", _fmt_num(getattr(args, "weight_efficiency", 0.6)),
+        "--exposure-ms", _fmt_num(getattr(args, "exposure_ms", 0.08)),
+        "--frames", str(int(getattr(args, "frames", 3))),
+        "--discard", str(int(getattr(args, "discard", 3))),
+        "--settle-s", _fmt_num(getattr(args, "settle_s", 0.5)),
+        "--max-wait-s", _fmt_num(getattr(args, "max_wait_s", 6.0)),
+    ]
+    return " ".join(parts)
+
+
+def run_preflight(
+    args: argparse.Namespace,
+    out_dir: Path,
+    *,
+    strict_geometry: bool,
+    write: bool = True,
+) -> dict[str, Any]:
+    """Run the retest checks, print them, and write ``preflight_check.json``.
+
+    Args:
+        strict_geometry: geometry-vs-CLI mismatches become FAIL (the checklist
+            reading) instead of WARN (the in-run gate's reading -- a run is not
+            aborted for a parameter the solve does not consume).
+        write: write the JSON evidence file under ``out_dir``.
+
+    Returns:
+        The report dict; ``report["overall"]`` is ``pass``/``warn``/``fail``.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    geo_path = out_dir / "bench_geometry.json"
+    geo: Any = None
+    if geo_path.exists():
+        try:
+            geo = geometry_from_json(geo_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError, KeyError, TypeError):
+            geo = None
+    checks: list[dict[str, Any]] = []
+    checks.extend(_geometry_check(
+        geo, geo_path, args,
+        mismatch_verdict="FAIL" if strict_geometry else "WARN",
+    ))
+    checks.append(_weight_check(args))
+    checks.append(_budget_check(args))
+    checks.append(_cooldown_check(args, out_dir))
+    checks.append(_pupil_check(args, out_dir))
+    if any(check["verdict"] == "FAIL" for check in checks):
+        overall = "fail"
+    elif any(check["verdict"] == "WARN" for check in checks):
+        overall = "warn"
+    else:
+        overall = "pass"
+    report: dict[str, Any] = {
+        "schema": PREFLIGHT_SCHEMA,
+        "written_utc": _utc_now_iso(),
+        "out": str(out_dir),
+        "stage": str(getattr(args, "stage", "")),
+        "dry_run": bool(getattr(args, "dry_run", False)),
+        "overall": overall,
+        "command": retest_command(args),
+        "occupancy": occupancy_summary(args),
+        "checks": checks,
+    }
+    for check in checks:
+        print(f"[preflight] {check['verdict']:<4} {check['id']}: {check['detail']}")
+    print(f"[preflight] overall: {overall.upper()}")
+    if write:
+        try:
+            (out_dir / "preflight_check.json").write_text(
+                json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+        except OSError as exc:  # pragma: no cover - operator-facing guard
+            logger.warning("could not write preflight evidence {}: {}", out_dir, exc)
+    return report
+
+
+def plan_only_shape(args: argparse.Namespace, out_dir: Path) -> int:
+    """`--stage shape --dry-run`: retest rehearsal, never opens a device.
+
+    Prints the exact retest command and the device occupancy it would cost, so
+    the operator has a drill artefact before the real run. Step B is not run
+    here on purpose: this path has to stay fast and device-free, and the real
+    stage_shape already solves Step B before opening devices.
+    """
+    report = run_preflight(
+        args, out_dir, strict_geometry=not bool(
+            getattr(args, "preflight_lenient_geometry", False)
+        )
+    )
+    print("=" * 72)
+    print("[plan-only] 实验命令 (仓库根目录执行):")
+    print(retest_command(args))
+    print(f"[plan-only] 预计设备占用: {occupancy_summary(args)}")
+    print("[plan-only] 本次 dry-run 只做离线预检与命令复现, 不打开 SLM/CCD, "
+          "未执行任何采集。")
+    if report["overall"] == "fail":
+        failing = ", ".join(
+            check["id"] for check in report["checks"] if check["verdict"] == "FAIL"
+        )
+        print(f"[plan-only] 预检未通过 ({failing}); 修复后重跑本 dry-run")
+        return 2
+    return 0
+
+
 def stage_shape(args: argparse.Namespace, out_dir: Path) -> None:
     """Compute a square phase with the calibrated model and measure the result."""
     geo_path = out_dir / "bench_geometry.json"
     if not geo_path.exists():
         raise SystemExit(f"missing {geo_path}; run --stage calibrate first")
+    gate = run_preflight(
+        args, out_dir,
+        strict_geometry=bool(getattr(args, "preflight_strict_geometry", False)),
+    )
+    if gate["overall"] == "fail":
+        failing = ", ".join(
+            check["id"] for check in gate["checks"] if check["verdict"] == "FAIL"
+        )
+        raise SystemExit(
+            f"preflight FAIL ({failing}); see {out_dir / 'preflight_check.json'}; "
+            "no device was opened"
+        )
     geo = geometry_from_json(geo_path.read_text(encoding="utf-8"))
     # compute_square_metrics indexes with the side, so it needs an int; the
     # float form is only meaningful for converting to model pixels.
@@ -1129,7 +1736,7 @@ def stage_shape(args: argparse.Namespace, out_dir: Path) -> None:
 
     region = geo.region
     opt = ZernikeCoefficientOptimizer(
-        n_orders=6, region=region, dtype="float64", device="cpu", seed=0,
+        n_orders=6, region=region, dtype="float64", device=None, seed=0,
         far_field_size=geo.far_field_size,
     )
     zeros = np.zeros(opt.n_coefficients)
@@ -1137,16 +1744,27 @@ def stage_shape(args: argparse.Namespace, out_dir: Path) -> None:
         region, geo.beam_waist_panel_px * region / (2.0 * geo.panel_disc_radius)
     )
     target = create_target_mask("square", (region, region), side)
-    step_b = StepBConfig(iterations=args.shape_iterations, lr=0.05, target_side=side)
+    # Weights default to the hardware-validated 0.4/0.6; getattr keeps the
+    # non-CLI callers (verify_bench_geometry_shortloop's SimpleNamespace) valid.
+    w_u = getattr(args, "weight_uniformity", 0.4)
+    w_e = getattr(args, "weight_efficiency", 0.6)
+    step_b = StepBConfig(
+        iterations=args.shape_iterations, lr=0.05, target_side=side,
+        w_uniformity=w_u, w_efficiency=w_e,
+    )
+
+    # Step B is pure CPU/torch: it never touches the SLM or camera. Run it BEFORE
+    # opening the devices so the (for 600+ steps, minutes-long) optimisation is
+    # not charged to hardware occupancy. The device window then covers only the
+    # two short captures, which is what reducing device occupancy requires.
+    phase, history = shape_phase_with_frozen_aberration(
+        opt, zeros, target, np.zeros((region, region)), step_b,
+        dtype="float64", device=None, seed=0, source_amplitude=amp,
+    )
+    logger.info("    Step B loss {:.4f} -> {:.4f}", history[0], history[-1])
 
     if args.dry_run:
-        phase, history = shape_phase_with_frozen_aberration(
-            opt, zeros, target, np.zeros((region, region)), step_b,
-            dtype="float64", device="cpu", seed=0, source_amplitude=amp,
-        )
         predicted = opt.forward_intensity(zeros, phase, amp)
-        logger.info("    [dry-run] Step B loss {:.4f} -> {:.4f}",
-                    history[0], history[-1])
         logger.info("    [dry-run] target {} model px = {:.1f} camera px",
                     side, side * geo.camera_px_per_model_px)
         logger.info("    [dry-run] predicted far field {} finite={}",
@@ -1166,8 +1784,11 @@ def stage_shape(args: argparse.Namespace, out_dir: Path) -> None:
     with Santec(
         slm_number=args.slm_number, wavelength=args.slm_wavelength, video_mode=0
     ) as slm, create_camera(
-        args.cam_type, args.cam_id, exposure_time_ms=0.02
+        args.cam_type, args.cam_id, exposure_time_ms=0.02,
+        bit_depth=args.bit_depth,
     ) as cam:
+        if not getattr(cam, "is_mock", False):
+            _verify_camera_bit_depth(cam, args.bit_depth)
         if args.cam_type == "daheng" and not getattr(cam, "is_mock", False):
             _resolve_exposure_ceiling(cam, args)
         else:
@@ -1182,11 +1803,7 @@ def stage_shape(args: argparse.Namespace, out_dir: Path) -> None:
             base["encircled_energy"], base["uniformity_cv"],
             base["flatness_factor"], base_c,
         )
-        phase, history = shape_phase_with_frozen_aberration(
-            opt, zeros, target, np.zeros((region, region)), step_b,
-            dtype="float64", device="cpu", seed=0, source_amplitude=amp,
-        )
-        logger.info("    Step B loss {:.4f} -> {:.4f}", history[0], history[-1])
+        # Phase already solved before the device window (see above).
         shaped_panel = phase_to_panel(phase, geo.panel_disc_radius, pupil)
         if args.save_frames:
             save_phase_png(vis / "shaped_phase.png", shaped_panel)
@@ -1258,15 +1875,15 @@ def dry_run(args: argparse.Namespace, out_dir: Path) -> None:
     stage_shape(args, out_dir)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--stage", choices=("collect", "sweep", "calibrate", "fit", "shape", "all"),
+    ap.add_argument("--stage", choices=("collect", "sweep", "calibrate", "fit", "shape", "all", "preflight"),
                     default="all")
     ap.add_argument(
         "--sweep-tilt", default="-1.0,1.0",
-        help="Tilt coefficients in rad. Keep this SMALL: theory says 5.34 cam px "
-        "per rad for the 450 px illuminated radius, and the small-angle runs "
-        "measured 3.3-3.6 (ratio 0.63, credible). At +/-1.5-3 rad the spot "
+        help="Tilt coefficients in rad. Keep this SMALL: theory says 9.18 cam px "
+        "per rad for the 262 px illuminated radius, and the small-angle runs "
+        "measured 3.3-3.6 (ratio 0.37, below the credible band). At +/-1.5-3 rad the spot "
         "deforms, the centroid stops tracking the peak, and the measured slope "
         "halves to 1.7 -- which would imply an 1120 mm aperture, larger than the "
         "panel. The calibrator now checks this ratio and warns.",
@@ -1311,7 +1928,12 @@ def main() -> int:
     ap.add_argument("--probes", type=int, default=12)
     ap.add_argument("--region", type=int, default=256)
     ap.add_argument("--far-field-size", type=int, default=4096)
-    ap.add_argument("--collect-disc", type=int, default=200)
+    ap.add_argument(
+        "--collect-disc", type=int, default=262,
+        help="Random-phase disc radius on the panel, px (default 262 = measured "
+        "illuminated radius R; the run path span is 2*R = 524). The preflight "
+        "rejects a value that disagrees with bench_geometry.panel_disc_radius",
+    )
     # argparse has no `--x/--no-x` syntax (that is Click); it needs two options
     # sharing one dest, or `--x/--no-x` silently becomes a value-taking option.
     ap.add_argument(
@@ -1381,14 +2003,30 @@ def main() -> int:
                     help="Step B budget: 150 is the hardware-validated default "
                          "(CV 13.83->0.651 at far_field_size=4096, no energy loss; "
                          "more steps overfit the model-internal loss)")
+    ap.add_argument("--weight-uniformity", type=float, default=0.4,
+                    help="Step B w_uniformity (default 0.4). Offline 2026-12-03 "
+                         "budget sweep: lowering it to 0.2 with w_efficiency=0.8 at "
+                         "150 steps raised EE 0.00446->0.00589 (+32%%).")
+    ap.add_argument("--weight-efficiency", type=float, default=0.6,
+                    help="Step B w_efficiency = weight of (1 - encircled energy). "
+                         "EE is already in the objective; more iterations LOWER EE "
+                         "(150>300>600), so prefer raising this weight over steps.")
     ap.add_argument("--slm-number", type=int, default=1)
     ap.add_argument("--slm-wavelength", type=int, default=1064)
     ap.add_argument("--cam-type", default="daheng")
     ap.add_argument("--cam-id", type=int, default=0)
+    ap.add_argument(
+        "--bit-depth", type=int, default=12,
+        help="Requested camera output bit depth (8/12/16). Default 12 to match the "
+        "optical-path probe (MONO12, full scale 4095); the device read-back is "
+        "verified after open and a mismatch aborts. Full scale is bit-depth "
+        "dependent, so the sweep saturation guard and exposure ceiling both "
+        "resolve it from the camera, never from the frame dtype (issue #246).",
+    )
     ap.add_argument("--exposure-ms", type=float, default=0.02)
     ap.add_argument("--defocus-rad", type=float, default=1.0,
                     help="Noll-4 defocus injected into the DISPLAYED phase only")
-    ap.add_argument("--zernike-radius", type=int, default=200,
+    ap.add_argument("--zernike-radius", type=int, default=262,
                     help="Zernike radius of the injected defocus, panel px")
     ap.add_argument(
         "--method", choices=("speckle", "sweep"), default="sweep",
@@ -1415,7 +2053,33 @@ def main() -> int:
     ap.add_argument("--frames", type=int, default=3)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--dry-run", action="store_true")
-    args = ap.parse_args()
+    ap.add_argument(
+        "--cooldown-s", type=float, default=DEFAULT_COOLDOWN_S,
+        help="Retest preflight: minimum seconds since the bench lock/evidence "
+        "last reported a release before SLM #1 may be opened (default 220, "
+        "checklist §2).",
+    )
+    ap.add_argument(
+        "--preflight-lock", type=Path, default=None,
+        help="Extra lock or release-evidence file to inspect in the cooldown "
+        "check (JSON or a DeviceLock file). Default candidates: "
+        "<out>/device_lock.json, <out>/optical_path_record.json, "
+        "<out>/.device.lock, repo .device.lock / device_lock.json / bench.lock "
+        "and DeviceLock's own bench path.",
+    )
+    ap.add_argument(
+        "--preflight-lenient-geometry", action="store_true", default=False,
+        help="Downgrade run-path geometry mismatches to WARN in the standalone "
+        "--stage preflight and plan-only dry-run (default: FAIL, checklist "
+        "reading). The in-run gate is lenient unless --preflight-strict-geometry.",
+    )
+    ap.add_argument(
+        "--preflight-strict-geometry", action="store_true", default=False,
+        help="Make run-path geometry mismatches abort the real --stage shape "
+        "run (default: WARN; a mismatch of options stage_shape does not consume "
+        "would otherwise stop a valid run).",
+    )
+    args = ap.parse_args(argv)
     if args.cam_type == "daheng":
         if args.exposure_ms < 0:
             ap.error("Daheng exposure must be non-negative (0 = auto)")
@@ -1435,18 +2099,47 @@ def main() -> int:
     args.sweep_spherical = [float(v) for v in str(args.sweep_spherical).split(",") if v.strip()]
     args.sweep_repeats = int(args.sweep_repeats)
 
+    w_u = float(args.weight_uniformity)
+    w_e = float(args.weight_efficiency)
+    if not (
+        0.0 < w_u <= 1.0
+        and 0.0 < w_e <= 1.0
+        and abs(w_u + w_e - 1.0) <= 1e-6
+    ):
+        ap.error(
+            f"--weight-uniformity {w_u:g} + --weight-efficiency {w_e:g} must both "
+            "be in (0, 1] and sum to 1 (checklist uses 0.2 + 0.8)"
+        )
+
+    if args.stage == "preflight":
+        # Standalone retest check (checklist reading: geometry mismatch is FAIL).
+        report = run_preflight(
+            args, args.out,
+            strict_geometry=not bool(args.preflight_lenient_geometry),
+        )
+        return 0 if report["overall"] != "fail" else 2
+
     if args.dry_run:
+        if args.stage == "shape":
+            # Plan-only rehearsal (checklist §3): print the real command and the
+            # occupancy it costs, after the offline preflight. It must not fall
+            # through to the synthetic-geometry simulation below: that would
+            # overwrite the run-path bench_geometry.json with fake numbers.
+            return plan_only_shape(args, args.out)
         # Give the dry run a self-consistent synthetic geometry to consume.
+        # Written to a sandbox subdirectory so the real run-path geometry is
+        # never replaced by a dry run.
         geo = BenchGeometry(
             panel_disc_radius=200, region=128, beam_waist_panel_px=24.0,
             far_field_size=2048, camera_px_per_model_px=(1064e-9 * 0.125 / (2048 * 8e-6)) / 2.2e-6,
             spot_fwhm_camera_px=12.0, spot_fwhm_model_px=44.0, correlation=0.97,
         )
-        args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / "bench_geometry.json").write_text(
+        sandbox = args.out / "dry_run"
+        sandbox.mkdir(parents=True, exist_ok=True)
+        (sandbox / "bench_geometry.json").write_text(
             geometry_to_json(geo), encoding="utf-8"
         )
-        dry_run(args, args.out)
+        dry_run(args, sandbox)
         return 0
 
     args.out.mkdir(parents=True, exist_ok=True)

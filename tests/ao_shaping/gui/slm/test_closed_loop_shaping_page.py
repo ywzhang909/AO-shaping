@@ -75,11 +75,11 @@ class _Bench:
     def describe(self) -> dict:
         return {"name": "fake-bench", "sensor": _SENSOR}
 
-    def apply_phase(self, phase: np.ndarray) -> str:
+    def apply_phase(self, phase: np.ndarray, *, purpose: str = "candidate") -> str:
         self.applied.append(np.array(phase, dtype=np.float64, copy=True))
         return f"phase-{len(self.applied)}"
 
-    def capture(self) -> CapturedFrame:
+    def capture(self, *, purpose: str = "candidate") -> CapturedFrame:
         self._frame_id += 1
         return CapturedFrame(
             frame=_good_frame(),

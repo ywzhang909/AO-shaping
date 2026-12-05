@@ -20,6 +20,7 @@ from ao_shaping.tools.slm.transfer.artifacts import audit_run
 from ao_shaping.tools.slm.transfer.capture import (
     PANEL_LAYOUT_SCHEMA,
     panel_array_sha256,
+    panel_for_display,
     panel_layout,
     to_panel,
 )
@@ -82,6 +83,58 @@ def test_panel_layout_records_explicit_null_carrier_with_reason():
         "mode": "repeat", "grid_shape": [8, 8], "pitch_xy": [240, 240],
         "panel_shape": [1200, 1920], "crop_rows": 1200, "offset_xy": [0, 0],
     }
+
+
+def test_panel_for_display_small_grid_keeps_historical_repeat():
+    grid = np.arange(64 * 64, dtype=np.float32).reshape(64, 64) / (64 * 64)
+    np.testing.assert_array_equal(panel_for_display(grid), to_panel(grid))
+    layout = panel_layout(
+        panel_for_display(grid), np.zeros((1200, 1920), np.uint16), grid, "reference_start"
+    )
+    assert layout["panel_fill"]["mode"] == "repeat"
+
+
+def test_panel_for_display_1920_is_center_crop_and_matches_model():
+    import torch
+
+    from ao_shaping.algorithm.signal_processing.defocus_forward_core import (
+        center_padded_control_grid,
+    )
+
+    grid = np.linspace(0.0, 1.0, 1920 * 1920, dtype=np.float32).reshape(1920, 1920)
+    panel = panel_for_display(grid)
+    # 驱动 resize_to_panel: start_y=(1920-1200)//2=360、start_x=0。
+    np.testing.assert_array_equal(panel, grid[360:1560, :])
+    assert panel.flags["C_CONTIGUOUS"]
+    # 模型返回 (size, size)=1920² 采样；前 1200 行是实际面板（其余被
+    # panel_mask 屏蔽），与真正上屏的数组逐元素一致。
+    model = center_padded_control_grid(torch, torch.from_numpy(grid), 1920).numpy()
+    np.testing.assert_array_equal(model[:1200], panel)
+
+
+def test_panel_layout_1920_records_center_crop_and_hash_roundtrip():
+    grid = np.linspace(0.0, 1.0, 1920 * 1920, dtype=np.float32).reshape(1920, 1920)
+    panel = panel_for_display(grid)
+    gray = np.zeros((1200, 1920), np.uint16)
+    layout = panel_layout(panel, gray, grid, "reference_start")
+    assert layout["panel_shape"] == [1200, 1920]
+    assert layout["panel_phase_sha256"] == panel_array_sha256(panel.astype(np.float32))
+    assert layout["panel_fill"] == {
+        "mode": "center_crop",
+        "grid_shape": [1920, 1920],
+        "pitch_xy": [1, 1],
+        "panel_shape": [1200, 1920],
+        "crop_rows": 1200,
+        "offset_xy": [0, 360],
+    }
+    # 审计复核：从 npz 口径重算的哈希/几何/填充与 manifest 行一致。
+    from ao_shaping.tools.slm.transfer.artifacts import _verify_panel_layout
+
+    _verify_panel_layout(
+        layout,
+        {"panel_phase": panel.astype(np.float32), "panel_gray": gray, "model_phase": grid},
+        "reference_start",
+    )
     assert layout["panel_fill_reason"] is None
     assert layout["panel_dtype"] == "float32"
     assert layout["panel_c_contiguous"] is True

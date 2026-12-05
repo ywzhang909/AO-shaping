@@ -843,7 +843,15 @@ class SessionBench:
         }
         return info
 
-    def apply_phase(self, phase: np.ndarray) -> str:
+    def apply_phase(
+        self, phase: np.ndarray, *, purpose: str = "candidate"
+    ) -> str:
+        """写相位到 SLM 并落盘。
+
+        ``purpose`` 区分写入意图：``"candidate"`` 是待评估候选观测（须配帧），
+        ``"rollback"`` 是回滚恢复已确认相位（同样须配帧，见 :meth:`capture`）。
+        字段保留在记录里供审计逐字段配对。
+        """
         array = np.asarray(phase, dtype=np.float64)
         if array.ndim != 2:
             raise ValueError(f"phase must be a 2-D control-grid array, got {array.shape}")
@@ -869,6 +877,7 @@ class SessionBench:
             "index": self._phase_seq,
             "stage": self._stage,
             "waypoint_index": self._waypoint_index,
+            "purpose": purpose,
             "dwell_s": dwell,
             "dwell_set_s": self._dwell_s,
             "dwell_floor_s": flip_s,
@@ -883,7 +892,7 @@ class SessionBench:
             self._on_push(record)
         return phase_id
 
-    def capture(self) -> CapturedFrame:
+    def capture(self, *, purpose: str = "candidate") -> CapturedFrame:
         captured = self._bench.capture()
         self._frame_seq += 1
         self.last_captured = captured
@@ -900,6 +909,7 @@ class SessionBench:
             else 0,
             "stage": self._stage,
             "waypoint_index": self._waypoint_index,
+            "purpose": purpose,
             "utc": _utc_now(),
             "monotonic_ns": int(captured.monotonic_ns),
         }

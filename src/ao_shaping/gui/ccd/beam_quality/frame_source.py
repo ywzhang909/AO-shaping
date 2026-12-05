@@ -17,7 +17,7 @@ from __future__ import annotations
 import queue
 import threading
 import time
-from typing import Callable, Protocol, runtime_checkable
+from typing import Callable, NamedTuple, Protocol, runtime_checkable
 
 import numpy as np
 from loguru import logger
@@ -27,8 +27,15 @@ from ao_shaping.gui.ccd.beam_quality import ccd_lease
 # 帧回调签名: (图像, 接收时刻 monotonic 秒)
 FrameCallback = Callable[[np.ndarray, float], None]
 
+class ExposureRange(NamedTuple):
+    """曝光量程 (ms), 两端均含。"""
+
+    min_ms: float
+    max_ms: float
+
+
 #: 跨驱动兜底曝光量程 (ms): 源未打开或后端不暴露量程时, 界面用它占位
-FALLBACK_EXPOSURE_RANGE_MS: tuple[float, float] = (0.011, 10000.0)
+FALLBACK_EXPOSURE_RANGE_MS = ExposureRange(0.011, 10000.0)
 
 
 @runtime_checkable
@@ -51,7 +58,7 @@ class FrameSource(Protocol):
         ...
 
     @property
-    def exposure_range_ms(self) -> tuple[float, float]:
+    def exposure_range_ms(self) -> ExposureRange:
         """设备真实量程 ``(min_ms, max_ms)``; 仿真源用宽量程。"""
         ...
 
@@ -115,14 +122,11 @@ class _LatestFrameQueue:
             pass
 
     def drain(self) -> tuple[np.ndarray, float] | None:
-        """取走最新帧, 丢弃积压 (容量 1, 但保持循环以防边界情况)。"""
-        latest: tuple[np.ndarray, float] | None = None
-        while True:
-            try:
-                latest = self._queue.get_nowait()
-            except queue.Empty:
-                break
-        return latest
+        """取走最新帧; 容量为 1, 一次取出即"最新", 取空则返回 ``None``。"""
+        try:
+            return self._queue.get_nowait()
+        except queue.Empty:
+            return None
 
     def reset(self) -> None:
         """清空信箱与帧率统计 (启停时调用)。"""
@@ -162,6 +166,8 @@ class CameraFrameSource:
         cam_id: int = 0,
         exposure_ms: float = 20.0,
         camera: object | None = None,
+        window_size: tuple[int, int] | None = None,
+        window_center: tuple[int, int] | None = None,
         **camera_kwargs: object,
     ) -> None:
         self._camera_type = str(camera_type).lower()
@@ -178,6 +184,20 @@ class CameraFrameSource:
         self._frames = _LatestFrameQueue()
         self._on_frame: FrameCallback | None = None
         self.last_frame_info: object | None = None
+        #: 开窗请求 (宽, 高); None = 不干预, 保持设备默认/现有开窗。
+        self._window_size: tuple[int, int] | None = (
+            None
+            if window_size is None
+            else (int(window_size[0]), int(window_size[1]))
+        )
+        #: 开窗中心请求; None = 保持设备当前窗口中心 (经 ``get_window`` 回读)。
+        self._window_center: tuple[int, int] | None = (
+            None
+            if window_center is None
+            else (int(window_center[0]), int(window_center[1]))
+        )
+        #: 开窗请求生效后的驱动回读值 ``((w, h), (cx, cy))``; 未请求开窗时 None。
+        self._applied_window: tuple[tuple[int, int], tuple[int, int]] | None = None
 
     # ---------------------------------------------------------------- 状态
     @property
@@ -206,7 +226,7 @@ class CameraFrameSource:
         return self._frames.dropped
 
     @property
-    def exposure_range_ms(self) -> tuple[float, float]:
+    def exposure_range_ms(self) -> ExposureRange:
         """设备真实曝光量程 (ms); 未打开时退回跨驱动兜底量程。
 
         量程是设备特征 (大恒真实量程如 ``(0.02, 1000.0)``), 只能在 open 之后读,
@@ -218,13 +238,87 @@ class CameraFrameSource:
         from ao_shaping.drivers.ccd.common import get_camera_exposure_range
 
         try:
-            return get_camera_exposure_range(cam)
+            lo, hi = get_camera_exposure_range(cam)
+            return ExposureRange(float(lo), float(hi))
         # policy: 量程读不回来只影响界面占位, 不能让打开源后的回调抛异常
         except Exception:
             logger.warning("读取相机曝光量程失败, 退回兜底量程")
             return FALLBACK_EXPOSURE_RANGE_MS
 
+    @property
+    def applied_window(self) -> tuple[tuple[int, int], tuple[int, int]] | None:
+        """开窗请求生效后的设备回读值 ``((w, h), (cx, cy))``。
+
+        仅当构造时给了 ``window_size`` (或 ``window_center``) 才有值; 未请求
+        开窗时为 ``None``。回读值才是权威: 驱动可能把请求钳到设备
+        ``[min, max, inc]`` 网格 (见 ``BaseCamera.reset_window`` 契约)。
+        """
+        return self._applied_window
+
     # ---------------------------------------------------------------- 生命周期
+    def _apply_window(self, cam: object) -> None:
+        """在 open 之后、起流之前按请求配置设备开窗。
+
+        驱动契约 (``BaseCamera.reset_window``): 窗口几何与偏移只能在停流状态下
+        写, 返回回读后的生效值 ``((w, h), (cx, cy))`` —— 请求值可能被钳到设备
+        ``[min, max, inc]`` 网格, 因此生效值必须来自回读而不是请求。
+
+        未请求开窗 (``window_size is None`` 且 ``window_center is None``) 时
+        不触碰设备, 保持设备现有开窗; 后端不支持 ``reset_window`` 时记录 warning
+        并跳过 (开窗失败不应让整个采集起不来)。
+        """
+        size, center = self._window_size, self._window_center
+        if size is None and center is None:
+            return
+        if not hasattr(cam, "reset_window"):
+            logger.warning(
+                "相机后端 %s 不支持 reset_window, 忽略开窗请求"
+                " (size=%s, center=%s)",
+                type(cam).__name__,
+                size,
+                center,
+            )
+            return
+        try:
+            # center 未指定时以当前窗口中心为基准, 只改尺寸 (成对契约的默认行为)
+            effective_center = center
+            if effective_center is None:
+                if hasattr(cam, "get_window"):
+                    try:
+                        (_cur_size, cur_center) = cam.get_window()
+                        effective_center = cur_center
+                    except Exception:  # policy: 回读失败退回设备默认中心
+                        logger.warning("回读当前窗口中心失败, 使用设备默认中心")
+                        effective_center = (0, 0)
+                else:
+                    effective_center = (0, 0)
+            result = cam.reset_window(effective_center, size)
+            # 契约返回 ((w, h), (cx, cy)); 个别后端返回 None (未回读) 时保留请求值
+            if result is None:
+                logger.warning(
+                    "reset_window 未返回生效值, 假定请求已生效 (size=%s, center=%s)",
+                    size,
+                    center,
+                )
+                w, h = size if size is not None else (0, 0)
+                self._applied_window = (
+                    (int(w), int(h)),
+                    tuple(map(int, effective_center)),
+                )
+                return
+            applied_size, applied_center = result
+            self._applied_window = (
+                (int(applied_size[0]), int(applied_size[1])),
+                (int(applied_center[0]), int(applied_center[1])),
+            )
+        except Exception:
+            # policy: 开窗失败只影响视野, 不让采集因此起不来; 记录并保持设备现状
+            logger.opt(exception=True).warning(
+                "配置开窗失败 (size=%s, center=%s), 保持设备现有开窗",
+                size,
+                center,
+            )
+
     def start(self, on_frame: FrameCallback | None = None) -> None:
         """打开相机并启动取流。失败时抛异常且不留下半开状态。
 
@@ -250,6 +344,7 @@ class CameraFrameSource:
                 cam.open()
                 self._cam = cam
                 self._on_frame = on_frame
+                self._apply_window(cam)
                 cam.start_stream(self._on_camera_frame)
             # policy: 起流失败必须先把设备关掉再抛, 否则下一次 open 会撞 REPEAT_OPENED
             except Exception:
@@ -441,13 +536,23 @@ class SimBeamSource:
         return self._exposure_ms
 
     @property
-    def exposure_range_ms(self) -> tuple[float, float]:
+    def exposure_range_ms(self) -> ExposureRange:
         """仿真源没有设备约束, 用跨驱动兜底宽量程占位。"""
         return FALLBACK_EXPOSURE_RANGE_MS
 
     @property
     def frame_shape(self) -> tuple[int, int]:
         return (self._height, self._width)
+
+    @property
+    def applied_window(
+        self,
+    ) -> tuple[tuple[int, int], tuple[int, int]] | None:
+        """仿真源实际产帧尺寸, 口径与 :class:`CameraFrameSource` 一致以便状态栏复用。
+
+        仿真源没有设备网格/钳制, 请求尺寸即生效尺寸; 中心取几何中心。
+        """
+        return ((self._width, self._height), (self._width // 2, self._height // 2))
 
     # ---------------------------------------------------------------- 生命周期
     def start(self, on_frame: FrameCallback | None = None) -> None:

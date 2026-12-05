@@ -49,14 +49,42 @@ class _DahengFakeBackend:
         self.frames_pushed = 0
         self.last_frame_info = None
         self.pixel_size_um = 2.2
+        # 开窗契约 (inc=4 网格): 请求值会被钳制, 回读值才是生效值
+        self.events: list[str] = []
+        self.window: tuple[tuple[int, int], tuple[int, int]] = (
+            (640, 480),
+            (320, 240),
+        )
+        self.reset_window_calls: list[tuple[tuple[int, int], tuple[int, int]]] = []
+        self.get_window_calls = 0
 
     def open(self) -> None:
         self.opened = True
+        self.events.append("open")
 
     def close(self) -> None:
         self.closed = True
+        self.events.append("close")
+
+    def get_window(self):
+        self.get_window_calls += 1
+        return self.window
+
+    def reset_window(self, center, size):
+        self.events.append("reset_window")
+        c = (int(center[0]), int(center[1]))
+        s = (int(size[0]), int(size[1]))
+        self.reset_window_calls.append((c, s))
+        inc = 4
+        w = max(inc, (s[0] // inc) * inc)
+        h = max(inc, (s[1] // inc) * inc)
+        cx = (c[0] // inc) * inc
+        cy = (c[1] // inc) * inc
+        self.window = ((w, h), (cx, cy))
+        return self.window
 
     def start_stream(self, on_frame) -> None:
+        self.events.append("start_stream")
         self.streaming = True
         for value in (7, 9):
             self.frames_pushed += 1
@@ -123,6 +151,108 @@ def test_camera_frame_source_exposure_range_fallback_on_raise() -> None:
 
 def test_sim_beam_source_exposure_range() -> None:
     assert SimBeamSource().exposure_range_ms == (0.011, 10000.0)
+
+
+# ------------------------------------------------------- 开窗注入 (离线契约)
+def test_camera_frame_source_applies_window_readback() -> None:
+    """开窗在 open 后、起流前注入; applied_window 取设备回读而非请求值。"""
+    backend = _DahengFakeBackend()
+    source = CameraFrameSource(
+        camera_type="daheng",
+        camera=backend,
+        window_size=(642, 482),  # 不在 inc=4 网格上, 会被钳到 640×480
+        window_center=(321, 241),
+    )
+    assert source.applied_window is None  # 未起流不触碰设备
+    source.start()
+    try:
+        assert backend.events[:3] == ["open", "reset_window", "start_stream"]
+        assert backend.reset_window_calls == [((321, 241), (642, 482))]
+        assert source.applied_window == (((640, 480), (320, 240)))
+    finally:
+        source.stop()
+
+
+def test_camera_frame_source_window_center_defaults_to_current() -> None:
+    """仅给尺寸时中心取 get_window() 回读的当前中心。"""
+    backend = _DahengFakeBackend()
+    backend.window = ((800, 600), (100, 200))
+    source = CameraFrameSource(
+        camera_type="daheng", camera=backend, window_size=(320, 240)
+    )
+    source.start()
+    try:
+        assert backend.get_window_calls >= 1
+        assert backend.reset_window_calls == [((100, 200), (320, 240))]
+        assert source.applied_window == ((320, 240), (100, 200))
+    finally:
+        source.stop()
+
+
+def test_camera_frame_source_no_window_request_does_not_touch_device() -> None:
+    """未请求开窗时既不读也不写设备窗口。"""
+    backend = _DahengFakeBackend()
+    source = CameraFrameSource(camera_type="daheng", camera=backend)
+    source.start()
+    try:
+        assert backend.reset_window_calls == []
+        assert backend.get_window_calls == 0
+        assert source.applied_window is None
+        assert backend.events[:2] == ["open", "start_stream"]
+    finally:
+        source.stop()
+
+
+def test_camera_frame_source_window_failure_does_not_block_stream() -> None:
+    """后端无 reset_window / 回读失败时仅 warning, 采集照常启动。"""
+
+    class _NoWindowBackend:
+        def __init__(self) -> None:
+            self.opened = False
+            self.streaming = False
+            self.closed = False
+            self.exposure_ms = 20.0
+
+        def open(self) -> None:
+            self.opened = True
+
+        def close(self) -> None:
+            self.closed = True
+
+        def start_stream(self, on_frame) -> None:
+            self.streaming = True
+
+        def stop_stream(self) -> None:
+            self.streaming = False
+
+        def get_exposure_range(self) -> tuple[float, float]:
+            return (0.02, 1000.0)
+
+        def get_exposure_time_ms(self) -> float:
+            return self.exposure_ms
+
+        def set_exposure_ms(self, ms: float) -> float:
+            self.exposure_ms = float(ms)
+            return self.exposure_ms
+
+    backend = _NoWindowBackend()
+    source = CameraFrameSource(
+        camera_type="daheng", camera=backend, window_size=(640, 480)
+    )
+    source.start()
+    try:
+        assert backend.opened and backend.streaming
+        assert source.applied_window is None
+    finally:
+        source.stop()
+    assert backend.closed is True
+
+
+def test_sim_beam_source_window_size_and_applied_window() -> None:
+    """仿真源按构造宽高生成帧, applied_window 报告几何中心。"""
+    source = SimBeamSource(width=320, height=240, fps=10)
+    assert source.frame_shape == (240, 320)
+    assert source.applied_window == ((320, 240), (160, 120))
 
 
 # ---------------------------------------------------------------- UI

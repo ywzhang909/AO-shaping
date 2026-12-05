@@ -129,6 +129,7 @@ cam.auto_exposure(
 |------|------|
 | `initialize()` | 初始化相机 |
 | `open()` | 打开相机 (initialize 的别名); 成功返回 `None`, 失败抛异常并携带具体信息 |
+| `open_existing_configuration()` | **沿用设备现有配置**打开 (不写曝光 / 自动曝光 / ROI / 增益); 基类默认抛 `CameraError`, **绝不默认委托 `open()`** (多数后端的 `open()` 自身就写配置, 委托等于欺骗调用方); 只有真正不写采集配置的后端才覆写 (Daheng / MIICam 用临时 `_preserve_device_config` 标记 + `try/finally` 复位); ffmpeg / image_folder 等保持显式报错 |
 | `close()` | 关闭相机 |
 | `reset_exposure_time(time_ms)` | 设置曝光时间 (MIICAM 须 Stop→设置→重启拉流); **返回生效曝光 (ms)**, 不是请求值 |
 | `reset_window(center, size)` | 设置 ROI 窗口; 大恒返回 `((w, h), (cx, cy))` **回读后的生效窗口**, 其余后端返回 `None` |
@@ -141,6 +142,20 @@ cam.auto_exposure(
 | `set_auto_exposure_range(...)` | 设置自动曝光范围 |
 | `set_auto_exposure_target(target)` | 设 SDK 侧目标亮度 (0-255 灰度; 大恒/MiiCam 有原生实现, ffmpeg/image_folder 抛 `NotImplementedError`); 基类记录并**返回生效（钳制后）目标**, 不是请求值 |
 | `get_cam_list()` | 获取可用相机列表 (static) |
+| `get_window()` | **只读**回读设备当前 ROI, 返回 `((w, h), (cx, cy))`; 基类默认抛 `CameraError` (无可信回读能力的后端必须明确报不支持, 不得拿驱动默认值冒充设备开窗) |
+
+### 保留配置打开的边界 (2026-12-04)
+
+「保留现有配置」**不等于完全只读 open**。保留打开仍会写与采集配置无关的打开动作:
+Daheng 为 `TriggerSelector=FrameStart` / `TriggerMode=Off` / `StreamBufferHandlingMode=NewestOnly` / `stream_on()`
+(触发态是设备持久寄存器, 跨进程残留, 必须复位才能出连续帧);
+MIICam 为 `put_Option(MIICAM_OPTION_FLUSH, 3)`、临时句柄 Stop/Close、流 Stop / `StartPullModeWithCallback`。
+这些属于打开本身, 逐条在测试里点明, 不得宣称「完全只读」。
+
+⚠️ **MIICam 保留打开后、首次显式写曝光之前, 曝光回读不可信**: SDK 无可靠 `ExpoTime` getter,
+平时以「已钳制 + 已量化」的驱动缓存为权威, 但保留打开恰恰不写曝光, 缓存此时**不代表设备**。
+因此此状态下 `MIICamera.get_exposure_time_ms()` 抛 `CameraError` 而不是返回一个编造的值;
+显式 `reset_exposure_time()` 之后缓存重新可信, 回读恢复正常。开窗则走 `get_Roi()` 真值回读, 不可用即抛错。
 | `pixel_size_um` | 传感器像元边长 (µm), **类属性**, 默认 `0` = 未知 |
 | `require_pixel_size_um()` | 取像元边长; 未知时抛 `CameraError` 并说明补救办法 |
 | `supports_callback_stream` | 类属性: 后端是否由 SDK 在内部线程推帧 (MiiCam=True); False 时 `start_stream` 走基类轮询 |
@@ -307,6 +322,7 @@ uint8/uint16 数组), 所以判据必须经**相机实例**取满量程, 不能�
   (信息含「连续模式无帧」)。坏帧跳过语义不变。离线锁定:
   `tests/ao_shaping/drivers/ccd/daheng/test_trigger.py::TestTriggerWait`
   (`test_continuous_mode_timeout_raises_clear_error` 等)。
+- **Daheng `TriggerMode`/`TriggerSource` 是设备持久寄存器, 跨进程残留** (2026-12-04 flip_gray sweep 实测, 相机 FJB24112232): 某次采集进程走了 `set_trigger_mode(True)` + `TriggerSource=Software` 后被强杀, 没走清理路径, 之后**每个新进程 `open()` 都继承到 `TriggerMode=(1,'On')`**。软件触发模式下连续拉流必须逐帧 `TriggerSoftware` 才出帧, 于是连续模式永不出帧 —— 表现为「连续模式无帧到达」5 s 超时、`StreamDelivered/Incomplete/Lost` 三计数器全 0, 且复流/改曝光/重开进程/重开相机都救不回 (只有显式写 `TriggerMode=Off` 能恢复)。旧注释「设备重新打开后不继承上一次的触发状态」被证伪。修复: `initialize()` 的 `_configure_opened_device` 在 `stream_on` 之前调用 `set_trigger_mode(False)`, 把设备触发态与驱动标记 `_trigger_enabled=False` 对齐。离线锁定: `tests/ao_shaping/drivers/ccd/test_camera_bit_depth.py::test_daheng_initialize_resets_persisted_trigger_mode_to_off` (假设备从 `TriggerMode=On` 起步, open 后必须变 `Off`)。下次遇到「连续模式无帧、计数器全 0」先查这一条, 不要再去查位深/曝光/SDK 缓冲。
 - **Daheng gxipy `IntFeature.set` 越界会「静默保留旧窗口」** (SDK gxiapi.py `IntFeature.set`/`range_check`): 请求值不在特征 `[min, max, inc]` 网格 (如 `Height.range=[2, 1138, 2]`) 时, gxipy **不抛异常**, 只 `print()` 噪声 "IntFeature.set: int_value out of bounds, ..." 然后**保留上一次的窗口** — 调用方拿到的仍是旧窗口而无从知晓 (2026-09-23 实测: 开窗设置/关闭时缓冲报错, 窗口被钳到 930×632)。修复: `DahengCamera.reset_window` 在 set 前用 `_clamp_int(value, feature.get_range())` 把宽高/偏移钳到合法网格 (warning 记录钳制), 并 readback (`Width.get()`/`Height.get()`/`OffsetX.get()`) 校验 — 若 SDK 确保留旧值则 warning + 返回实际生效窗口 `((w,h), center)`。调用方必须用返回的生效尺寸/中心, 不要拿请求值当生效值。新代码一律经 `reset_window` 返回的 readback 值; 已在 `tests/ao_shaping/drivers/ccd/daheng/test_reset_window.py` 离线锁定 (钳制/读回/全帧分支)。
 - **MiiCam 曝光修改**: 须通过 `reset_exposure_time()` (Stop→put_ExpoTime→重启拉流); 曝光 <0.1ms 信号淹没在噪声 (max≤10), 建议 ≥0.2ms; 峰值可能锁在 ~85, 质量指标优先用 mean/亮区而非 max。
 - **MiiCam 响应呈台阶状, 比例迭代存在死区** (2026-10-22 实测, 探针 `scripts/ccd/miicam_auto_exposure_probe.py`, 产物 `data/debug/miicam_auto_exposure_2026102x_*`): 当前光照下峰值/均值随曝光不是线性而是阶梯 —— 档位 (设备曝光, 均值 counts): ≤17us≈31, 18-22us≈42, 25-30us≈51, 40us≈65, 50us≈71; 峰值对应 ≈185/220/242/255/255 (40us 起饱和)。台阶边界在 17→18us (+6% 曝光 → +35% 均值)、22→25us、~35→40us。因此 `auto_exposure` 的比例迭代: ① 目标带落在台阶之间时在两个相邻档位间振荡直至 `max_iterations` (有界不收敛, 每次约 17s/20 次修改); ② 目标低于最低档位时正确地在最小曝光边界退出 (1 次修改); ③ 目标带覆盖某档位时正常收敛 (0-4 次修改)。另外该场景 0.02ms 峰值实测 200-220 (2026-10-22 晚, 半小时内漂移 ±5%), 而非早前记录的 140; 曝光 ≤11us 亦有 ~180 counts (旧记录 "<0.1ms 淹没在噪声" 是当时光照条件下的结论, 已不适用)。**帧信息 `MiicamFrameInfoV3.expotime` 在本机不回读** (flag=0x3, 无 `MIICAM_FRAMEINFO_FLAG_EXPOTIME`=0x04, 字段恒 0) —— 设备侧曝光真值只能取驱动缓存, 因此该缓存**必须是下发给 SDK 的那个整数微秒**: `MIICamera._quantize_exposure_us()` 先钳到 `[MIN, MAX_EXPOSURE_MS]` 再 `int(round(ms*1000))`, `_clamp_exposure_ms` 把量化结果 (`µs/1000`) 写回 `exposure_time_ms`, 每个 `put_ExpoTime` 调用点都走它 (请求 0.0117ms ⇒ 缓存与设备都是 12µs, 不再漂移)。用 `round` 而不是 `int` 截断: 截断对已量化值不闭合 (`int(1.001*1000) == 1000`), 回读会每读一次再掉 1µs。脏数据排查结论: 帧序号逐帧 +1、时间戳恒 12572us 推进、相邻帧平均绝对差 ~2 counts 无重复帧、交叉切换测试 (16/17/18/19us 多轮交替) 亮度确定性地跟随请求且切换后无滞后 (lag 0-3%) —— **台阶是传感器/SDK 曝光映射的真实属性, 不是读到脏数据**。

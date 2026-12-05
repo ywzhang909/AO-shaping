@@ -193,6 +193,79 @@ def test_build_fit_model_fills_the_residual_basis_from_a_residual_free_checkpoin
     assert set(seen["shapes"].values()) == {(8, 8)}
 
 
+def _write_checkpoint(path: Path, **extra) -> Path:
+    """一份完整的 standalone 检查点（含新增物理预测模型配置字段）。"""
+    parameters = dict(
+        defocus_diopter=0.0,
+        origin=[20.0, 20.0],
+        amplitude_center=[960.0, 600.0],
+        amplitude_width=[400.0, 300.0],
+        residual_noll_radians={str(j): 0.0 for j in range(5, 12)},
+        gain=1.0,
+        background=0.0,
+        sigma_ccd_px=0.0,
+        ramp_matrix=[[0.0, 1.0], [1.0, 0.0]],
+        grid_size=8,
+        fft_size=64,
+        pixel_samples=3,
+    )
+    parameters.update(extra)
+    path.write_text(json.dumps(parameters), encoding="utf-8")
+    return path
+
+
+def test_build_fit_model_carries_the_physical_model_configuration(tmp_path, monkeypatch):
+    """布局 / 模型网格 / 相位增益 / 配准尺度从检查点进入模型构造，不被默认值覆盖。"""
+    _tiny_dataset(tmp_path)
+    checkpoint = _write_checkpoint(
+        tmp_path / "checkpoint.json",
+        command_panel_layout="center_padded",
+        phase_gain=0.8,
+        registration_scale=1.25,
+    )
+    seen: dict = {}
+
+    class _Reached(Exception):
+        """只验证接线，不跑真正的拟合。"""
+
+    class _FakeFit:
+        def __init__(self, *args, **kwargs):
+            seen.update(kwargs)
+            raise _Reached
+
+    import ao_shaping.algorithm.signal_processing.physical_forward_fit as forward_fit
+
+    monkeypatch.setattr(forward_fit, "PhysicalForwardFit", _FakeFit)
+    with pytest.raises(_Reached):
+        fit_module.build_fit_model(tmp_path, checkpoint, span=10)
+
+    assert seen["command_panel_layout"] == "center_padded"
+    assert seen["grid_size"] == 8
+    assert seen["phase_gain"] == pytest.approx(0.8)
+    assert seen["registration_scale"] == pytest.approx(1.25)
+
+    # 显式参数优先于检查点，未显式给出的仍取检查点。
+    seen.clear()
+    with pytest.raises(_Reached):
+        fit_module.build_fit_model(
+            tmp_path, checkpoint, span=10,
+            command_panel_layout="control_grid", phase_gain=0.5,
+        )
+    assert seen["command_panel_layout"] == "control_grid"
+    assert seen["phase_gain"] == pytest.approx(0.5)
+    assert seen["registration_scale"] == pytest.approx(1.25)
+
+    # 旧检查点（无新字段）走的是构造默认值，行为与改动前一致。
+    legacy = _write_checkpoint(tmp_path / "legacy.json", grid_size=8, fft_size=64)
+    seen.clear()
+    with pytest.raises(_Reached):
+        fit_module.build_fit_model(tmp_path, legacy, span=10)
+    assert seen["command_panel_layout"] == "control_grid"
+    assert seen["grid_size"] == 8
+    assert seen["phase_gain"] == pytest.approx(1.0)
+    assert seen["registration_scale"] == pytest.approx(1.0)
+
+
 # ---------------------------------------------------------------------------
 # 2. acceptance_verdict: 只读文件, 缺文件不抛
 # ---------------------------------------------------------------------------

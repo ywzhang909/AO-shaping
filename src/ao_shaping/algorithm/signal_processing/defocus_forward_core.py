@@ -46,6 +46,8 @@ from ao_shaping.utils.slm.bench_constants import (
 
 
 PHASE_SIGN_SCOPES = ("command", "aberration", "aberration_focus", "aberration_carrier")
+#: How a command array is laid onto the SLM panel; shared by both forward classes.
+COMMAND_PANEL_LAYOUTS = ("control_grid", "center_padded")
 
 
 def tilt_plane_split(z: Any, panel_x: Any, panel_y: Any) -> tuple[Any, Any]:
@@ -275,6 +277,78 @@ def center_padded_control_grid(torch: Any, phase: Any, size: int) -> Any:
     sampled = phase[..., gather_y, :][..., gather_x]
     mask = valid_y[:, None] & valid_x[None, :]
     return sampled * mask.to(sampled.dtype)
+
+
+def apply_command_panel_layout(torch: Any, phase: Any, layout: str, size: int) -> Any:
+    """Resample a command array onto the model's panel grid for one layout.
+
+    ``"control_grid"`` is the historical interpretation: the array already spans
+    the full panel at ``PANEL_PITCH_PX / size`` px per sample, so it is returned
+    unchanged.  ``"center_padded"`` mirrors what the upload path actually does
+    (:func:`center_padded_control_grid`).  Single source for the branch shared by
+    ``PhysicalForwardFit.prediction`` and ``FrozenDefocusForward.predict``.
+    """
+    if layout == "control_grid":
+        return phase
+    if layout == "center_padded":
+        return center_padded_control_grid(torch, phase, size)
+    raise ValueError(
+        f"command_panel_layout must be one of {COMMAND_PANEL_LAYOUTS}, got {layout!r}")
+
+
+def lowfreq_phase_contrast(
+    torch: Any, phase: Any, sigma_panel_px: float, gain: Any
+) -> Any:
+    """Frequency-selective contrast term on a batched command phase.
+
+    Structural degrees of freedom (a non-ideal command-to-panel transfer) show
+    up as an over- or under-weighted **low-frequency** component of the command
+    phase.  This helper adds exactly that component back with a gain:
+
+    ``phase' = phase + (gain - 1) * (lowpass(phase) - mean(lowpass(phase)))``
+
+    ``lowpass`` is a separable normalized Gaussian with ``sigma_panel_px`` in
+    panel pixels (radius ``ceil(3*sigma)``) and replicate padding.  Only the
+    low-frequency content is touched: the high-frequency command structure is
+    untouched by construction, because the added field is band-limited to the
+    Gaussian's passband.  Subtracting the spatial mean keeps the term from
+    adding an overall piston.
+
+    ``gain`` may be a plain float or a differentiable torch scalar (the fitter
+    optimises it).  ``sigma_panel_px <= 0`` or ``gain == 1`` is the identity:
+    the input object is returned unchanged, so a disabled term moves no number.
+    """
+    if phase.ndim != 3:
+        raise ValueError(f"phase must be a batched grid (batch, h, w), got shape {tuple(phase.shape)}")
+    sigma = float(sigma_panel_px)
+    if not np.isfinite(sigma) or sigma < 0:
+        raise ValueError(f"sigma_panel_px must be finite and >= 0, got {sigma_panel_px!r}")
+    if torch.is_tensor(gain):
+        gain_detached = gain.detach()
+        if not bool(torch.isfinite(gain_detached).all()) or not bool((gain_detached > 0).all()):
+            raise ValueError("gain must be finite and > 0")
+        is_identity = bool((gain_detached == 1.0).all())
+    else:
+        gain = float(gain)
+        if not np.isfinite(gain) or gain <= 0:
+            raise ValueError(f"gain must be finite and > 0, got {gain!r}")
+        is_identity = gain == 1.0
+    if sigma == 0.0 or is_identity:
+        return phase
+    if not bool(torch.isfinite(phase).all()):
+        raise ValueError("phase must be finite")
+
+    radius = int(np.ceil(3.0 * sigma))
+    coords = torch.arange(-radius, radius + 1, dtype=phase.dtype, device=phase.device)
+    kernel = torch.exp(-0.5 * (coords / sigma) ** 2)
+    kernel = kernel / kernel.sum()
+    # Separable 1D passes with replicate padding: the panel edge does not invent
+    # a dark border, which a zero pad would feed back as fake high frequency.
+    padded = torch.nn.functional.pad(phase.unsqueeze(1), (radius,) * 4, mode="replicate")
+    low = torch.nn.functional.conv2d(padded, kernel.view(1, 1, -1, 1))
+    low = torch.nn.functional.conv2d(low, kernel.view(1, 1, 1, -1)).squeeze(1)
+    low = low - low.mean(dim=(1, 2), keepdim=True)
+    return phase + (gain - 1.0) * low
 
 
 def gaussian_amplitude(

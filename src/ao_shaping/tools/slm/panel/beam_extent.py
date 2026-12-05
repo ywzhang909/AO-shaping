@@ -51,7 +51,7 @@ Usage
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any, Sequence
 
 import click
 import numpy as np
@@ -145,6 +145,71 @@ class BeamExtentResult:
     flat_peak: float
 
 
+def decide_profile(
+    axis: str, positions: Sequence[int], rel: Sequence[float]
+) -> dict[str, Any]:
+    """Turn one scan's raw response into its edge rule, with no device involved.
+
+    Kept separate from :func:`sweep_axis` so an already-*measured* profile can be
+    re-scored offline after the rule changes: the evidence file stores
+    ``positions_px`` and ``profile_rel``, so the verdict it also stores is only a
+    past post-processing result and must not be trusted when the rule moves.
+
+    The beam edge is where rel stops falling -- the far edge of the illuminated
+    area, where the response finally pins at its floor. A ratio band against the
+    floor triggers on noise instead: at x=960 rel was 0.791 (below
+    floor*1.10=0.803) but the profile was still dropping to its true edge at
+    ~1320, and a tighter 1% band latched on a noise touch at y=862 while the
+    floor was really reached at 975.
+
+    The global minimum is the floor, and the last (deepest) part of the plateau
+    is where the descent stopped for good: everything after the first index that
+    reaches it never goes below again. So the edge is the position of that first
+    minimum -- no tunable threshold, and the fall itself supplies the width:
+    onset (where rel drops 3% below flat) to edge. The plateau region right
+    before the edge may dip to the floor a step early; argmin of the whole
+    profile is immune to that because it can only fire where the global minimum
+    actually occurs.
+
+    Returns every quantity the rule derives, so a caller can either build a
+    :class:`BeamExtentResult` from it or print it for review.
+    """
+    floor = float(np.min(rel))
+    edge_idx = int(np.argmin(rel))
+    edge = int(positions[edge_idx])
+
+    # Centre-free width: the response holds at ~1 until the boundary crosses the
+    # beam's near edge, falls across the illuminated width, then pins at the
+    # floor. So the *width of the fall* is the beam's diameter along this axis
+    # and its midpoint is the centre -- both from this one scan, with no
+    # dependency on where ``panel_locate`` happened to put the centre.
+    #
+    # This matters because ``far_edge - centre`` inherits every error in the
+    # centre. Measured 2026-10-17: the same scan gave a radius of 180 px with a
+    # previous session's centre and 300 px with the panel's geometric one -- a
+    # 1.7x swing from the centre alone, far larger than the step size.
+    onset = 0
+    for i, v in enumerate(rel):
+        if v < 1.0 - _ONSET_DROP:
+            onset = i
+            break
+    fall_lo = int(positions[onset])
+    fall_hi = edge
+    width_px = float(fall_hi - fall_lo)
+    centre_px = float(fall_lo + fall_hi) / 2.0
+
+    return {
+        "axis": axis,
+        "edge_px": edge,
+        "radius_px": int(width_px / 2.0),
+        "centre_px": centre_px,
+        "fall_lo_px": fall_lo,
+        "fall_hi_px": fall_hi,
+        "floor_rel": floor,
+        "onset_index": onset,
+    }
+
+
 def sweep_axis(
     *,
     axis: str,
@@ -217,41 +282,17 @@ def sweep_axis(
             )
 
     rel = [c / f0 for _, c in rows]
-    # The beam edge is where rel stops falling; the last index still
-    # meaningfully above the fully-randomised floor.
-    floor = float(np.min(rel))
-    saturated = [i for i, v in enumerate(rel) if v <= floor * 1.10]
-    edge = positions[saturated[0]] if saturated else positions[-1]
-
-    # Centre-free width: the response holds at ~1 until the boundary crosses the
-    # beam's near edge, falls across the illuminated width, then pins at the
-    # floor. So the *width of the fall* is the beam's diameter along this axis
-    # and its midpoint is the centre -- both from this one scan, with no
-    # dependency on where ``panel_locate`` happened to put the centre.
-    #
-    # This matters because ``far_edge - centre`` inherits every error in the
-    # centre. Measured 2026-10-17: the same scan gave a radius of 180 px with a
-    # previous session's centre and 300 px with the panel's geometric one -- a
-    # 1.7x swing from the centre alone, far larger than the step size.
-    onset = 0
-    for i, v in enumerate(rel):
-        if v < 1.0 - _ONSET_DROP:
-            onset = i
-            break
-    fall_lo = positions[onset]
-    fall_hi = positions[saturated[0]] if saturated else positions[-1]
-    width_px = float(fall_hi - fall_lo)
-    centre_px = float(fall_lo + fall_hi) / 2.0
+    decision = decide_profile(axis, positions, rel)
 
     return BeamExtentResult(
         axis=axis,
-        edge_px=int(edge),
-        radius_px=int(width_px / 2.0),
-        centre_px=centre_px,
-        fall_lo_px=int(fall_lo),
-        fall_hi_px=int(fall_hi),
+        edge_px=decision["edge_px"],
+        radius_px=decision["radius_px"],
+        centre_px=decision["centre_px"],
+        fall_lo_px=decision["fall_lo_px"],
+        fall_hi_px=decision["fall_hi_px"],
         step_px=float(positions[1] - positions[0]) if len(positions) > 1 else 0.0,
-        floor_rel=floor,
+        floor_rel=decision["floor_rel"],
         profile_rel=tuple(float(v) for v in rel),
         positions_px=tuple(int(t) for t in positions),
         core_fraction_flat=float(f0),

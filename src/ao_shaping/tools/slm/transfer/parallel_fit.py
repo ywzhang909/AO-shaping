@@ -149,7 +149,8 @@ class ParallelFitWorker:
     def __init__(self, capture_dir, checkpoint, *, span, out, device=None,
                  adaptation="full", radiometry="exposure", amplitude_center_lr=None,
                  poll_iterations=50, early_stopper=None, lr_scheduler=None,
-                 signal_stop=True):
+                 signal_stop=True, learn_lowfreq=False,
+                 lowfreq_sigma_panel_px=None, lowfreq_gain_init=None):
         self.capture_dir = Path(capture_dir)
         self.checkpoint = Path(checkpoint)
         self.span = span
@@ -159,6 +160,9 @@ class ParallelFitWorker:
         self.adaptation = adaptation
         self.radiometry = radiometry
         self.amplitude_center_lr = amplitude_center_lr
+        self.learn_lowfreq = bool(learn_lowfreq)
+        self.lowfreq_sigma_panel_px = lowfreq_sigma_panel_px
+        self.lowfreq_gain_init = lowfreq_gain_init
         self.poll_iterations = poll_iterations
         self.early_stopper = early_stopper or EarlyStopper()
         self.lr_scheduler = lr_scheduler or LRScheduler()
@@ -175,6 +179,9 @@ class ParallelFitWorker:
                     span=self.span, device=self.device, adaptation=self.adaptation,
                     radiometry=self.radiometry,
                     amplitude_center_lr=self.amplitude_center_lr,
+                    learn_lowfreq=self.learn_lowfreq,
+                    lowfreq_sigma_panel_px=self.lowfreq_sigma_panel_px,
+                    lowfreq_gain_init=self.lowfreq_gain_init,
                     poll_iterations=self.poll_iterations,
                     early_stop=self.early_stopper.state(),
                     lr_schedule=self.lr_scheduler.state(),
@@ -214,7 +221,10 @@ class ParallelFitWorker:
             comps = build_fit_model(self.capture_dir, self.checkpoint, span=self.span,
                                     device=self.device, adaptation=self.adaptation,
                                     amplitude_center_lr=self.amplitude_center_lr,
-                                    radiometry=self.radiometry)
+                                    radiometry=self.radiometry,
+                                    learn_lowfreq=self.learn_lowfreq,
+                                    lowfreq_sigma_panel_px=self.lowfreq_sigma_panel_px,
+                                    lowfreq_gain_init=self.lowfreq_gain_init)
         except (ValueError, FileNotFoundError, KeyError, StopIteration) as exc:
             return dict(poll=self.poll_index, status="waiting", error=str(exc), **started)
 
@@ -269,7 +279,10 @@ class ParallelFitWorker:
             dataset=self.capture_dir, checkpoint=self.checkpoint, out=out, span=self.span,
             iterations=iterations, adaptation=self.adaptation, device=self.device,
             amplitude_center_lr=self.amplitude_center_lr, radiometry=self.radiometry,
-            samples=None, record_responses=False)
+            samples=None, record_responses=False,
+            learn_lowfreq=self.learn_lowfreq,
+            lowfreq_sigma=self.lowfreq_sigma_panel_px,
+            lowfreq_init=self.lowfreq_gain_init)
         fit(fit_args)
         self.provenance["finalize"] = dict(out=str(out.resolve()), iterations=iterations,
                                            **clock())

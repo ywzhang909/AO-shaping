@@ -1,4 +1,4 @@
-"""光束质量趋势折线图 (主视图): 峰值/均值/饱和占比 + 中心位置 + 椭圆长短半轴。
+"""光束质量趋势折线图 (主视图): 峰值/均值/饱和占比 + 中心位置 + 椭圆半轴/光斑半径。
 
 数据来自 :class:`TrendBuffer`; 本部件只负责画, 不负责记录 —— 记录与暂停状态
 由缓冲自己持有, 因此暂停时曲线保持在屏幕上不再增长。
@@ -6,15 +6,17 @@
 刷新节流由调用方负责 (主窗口 ~5 Hz 调 :meth:`update_buffer` + :meth:`refresh`),
 这样 30 fps 的采样不会变成 30 次/秒的重绘。
 
-三个子图从上到下:
-1. 主图: 峰值/均值 (左轴, 灰度) + 饱和占比 (右轴, 比例);
-2. 光束中心位置: cx / cy (按当前选择的中心算法算出的中心);
-3. 椭圆长短半轴: semi_major / semi_minor (无椭圆时为 NaN, 跳过该点)。
+「查看内容」下拉互斥显示三块子图 (中心位置子图恒显):
+1. 亮度: 峰值/均值 (左轴, 灰度) + 饱和占比 (右轴, 比例);
+2. 椭圆两轴长度: semi_major / semi_minor (无椭圆时为 NaN, 跳过该点);
+3. 光斑半径: 按所选口径 (等效半径 / 半轴均值 / 高斯 FWHM / 高斯 1-e²) 派生,
+   椭圆口径来自半轴, 高斯口径来自拟合 σ (存原料, 绘图时换算)。
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -31,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ao_shaping.gui.ccd.beam_quality.analyzer import FWHM_TO_SIGMA
 from ao_shaping.gui.ccd.beam_quality.trend_buffer import TrendBuffer, TrendSample
 from ao_shaping.utils.io import paths
 
@@ -42,6 +45,50 @@ WINDOWS: tuple[tuple[str, float | None], ...] = (
     ("全部", None),
 )
 
+#: 「查看内容」下拉: (键, 标签); 互斥显示对应子图, 中心位置子图恒显
+VIEW_CONTENT_BRIGHTNESS = "brightness"
+VIEW_CONTENT_ELLIPSE = "ellipse"
+VIEW_CONTENT_RADIUS = "radius"
+VIEW_CONTENT_ITEMS: tuple[tuple[str, str], ...] = (
+    (VIEW_CONTENT_BRIGHTNESS, "亮度 (max/mean/饱和)"),
+    (VIEW_CONTENT_ELLIPSE, "椭圆两轴长度"),
+    (VIEW_CONTENT_RADIUS, "光斑半径"),
+)
+
+#: 光斑半径口径: (键, 标签, 取值函数)。椭圆口径基于半轴;
+#: 高斯口径基于拟合 σ (强度 FWHM = 2.3548σ, 1/e² 半径 = 2σ)。
+RADIUS_METHODS: tuple[
+    tuple[str, str, Callable[[TrendSample], float]], ...
+] = (
+    (
+        "equiv",
+        "等效 √(a·b)",
+        lambda s: math.sqrt(s.semi_major * s.semi_minor),
+    ),
+    (
+        "mean_axis",
+        "半轴均值 (a+b)/2",
+        lambda s: 0.5 * (s.semi_major + s.semi_minor),
+    ),
+    (
+        "fwhm",
+        "高斯 FWHM 平均",
+        lambda s: FWHM_TO_SIGMA * 0.5 * (s.sigma_x + s.sigma_y),
+    ),
+    (
+        "e2",
+        "高斯 1/e² (2σ) 平均",
+        lambda s: 0.5 * (2.0 * s.sigma_x + 2.0 * s.sigma_y),
+    ),
+)
+
+#: 坐标轴上下留白: max(跨度 * AXIS_PAD_RATIO, AXIS_PAD_MIN 单位)
+AXIS_PAD_RATIO = 0.1
+AXIS_PAD_MIN = 1.0
+#: 饱和占比轴: 上限留 30% 余量, 下限不低于 0.005 (避免全 0 时轴退化)
+SAT_AXIS_OVERSHOOT = 1.3
+SAT_AXIS_MIN_RANGE = 0.005
+
 _MAX_COLOR = QColor(80, 170, 255)
 _MEAN_COLOR = QColor(120, 225, 150)
 _SAT_COLOR = QColor(255, 166, 90)
@@ -49,6 +96,7 @@ _CX_COLOR = QColor(200, 140, 255)
 _CY_COLOR = QColor(100, 210, 235)
 _MAJOR_COLOR = QColor(255, 130, 110)
 _MINOR_COLOR = QColor(140, 255, 170)
+_RADIUS_COLOR = QColor(255, 215, 90)
 
 
 class TrendWidget(QWidget):
@@ -87,6 +135,9 @@ class TrendWidget(QWidget):
         self._cy_series = self._make_series("cy (y 中心)", _CY_COLOR, width=1.2)
         self._major_series = self._make_series("长半轴", _MAJOR_COLOR, width=1.4)
         self._minor_series = self._make_series("短半轴", _MINOR_COLOR, width=1.4)
+        self._radius_series = self._make_series(
+            "光斑半径", _RADIUS_COLOR, width=1.6
+        )
 
         self._axis_x = QValueAxis()
         self._axis_x.setTitleText("时间 (s)")
@@ -137,11 +188,39 @@ class TrendWidget(QWidget):
         )
         self._ellipse_view.setMinimumHeight(110)
 
+        (
+            self._radius_view,
+            self._radius_axis_x,
+            self._radius_axis_y,
+        ) = self._make_panel(
+            "光斑半径趋势", "半径 (px)", [self._radius_series]
+        )
+        self._radius_view.setMinimumHeight(110)
+
         # --- 控件 ---
         self._window_combo = QComboBox()
         for label, seconds in WINDOWS:
             self._window_combo.addItem(label, seconds)
         self._window_combo.setCurrentIndex(0)
+
+        # 「查看内容」: 互斥显示亮度 / 椭圆 / 半径子图 (中心位置子图恒显)
+        self._view_combo = QComboBox()
+        for _key, label in VIEW_CONTENT_ITEMS:
+            self._view_combo.addItem(label)
+        self._view_combo.setCurrentIndex(0)
+        self._view_combo.setToolTip(
+            "切换右侧趋势图显示的内容: 亮度统计 / 椭圆两轴长度 / 光斑半径; "
+            "中心位置子图始终显示"
+        )
+
+        # 「光斑半径」口径: 仅在查看内容=半径时启用
+        self._radius_method_combo = QComboBox()
+        for key, label, _fn in RADIUS_METHODS:
+            self._radius_method_combo.addItem(label, key)
+        self._radius_method_combo.setCurrentIndex(0)
+        self._radius_method_combo.setToolTip(
+            "光斑半径的统计口径: 椭圆拟合的等效/平均半轴, 或高斯拟合的 FWHM / 1-e²"
+        )
 
         self._pause_btn = QPushButton("暂停记录")
         self._pause_btn.setCheckable(True)
@@ -157,6 +236,10 @@ class TrendWidget(QWidget):
         controls.setContentsMargins(0, 0, 0, 0)
         controls.addWidget(QLabel("时间窗"))
         controls.addWidget(self._window_combo)
+        controls.addWidget(QLabel("查看内容"))
+        controls.addWidget(self._view_combo)
+        controls.addWidget(QLabel("半径口径"))
+        controls.addWidget(self._radius_method_combo)
         controls.addWidget(self._pause_btn)
         controls.addWidget(self._clear_btn)
         controls.addWidget(self._export_btn)
@@ -167,9 +250,14 @@ class TrendWidget(QWidget):
         layout.addWidget(self._view, 3)
         layout.addWidget(self._center_view, 2)
         layout.addWidget(self._ellipse_view, 2)
+        layout.addWidget(self._radius_view, 2)
         layout.addWidget(self._status, 0)
 
         self._window_combo.currentIndexChanged.connect(self._on_window_changed)
+        self._view_combo.currentIndexChanged.connect(self._on_view_changed)
+        self._radius_method_combo.currentIndexChanged.connect(
+            lambda *_: self.refresh()
+        )
         self._pause_btn.toggled.connect(self._on_pause_toggled)
         self._clear_btn.clicked.connect(self.clear)
         self._export_btn.clicked.connect(lambda: self.export_csv())
@@ -229,6 +317,25 @@ class TrendWidget(QWidget):
         self.update_buffer()
         self.refresh()
 
+    def _on_view_changed(self, index: int) -> None:
+        """按「查看内容」下拉互斥显示/隐藏对应子图。"""
+        self._apply_view_visibility()
+        self.refresh()
+
+    @property
+    def view_content(self) -> str:
+        """当前「查看内容」键 (测试/持久化用)。"""
+        index = self._view_combo.currentIndex()
+        return VIEW_CONTENT_ITEMS[index][0] if 0 <= index < len(VIEW_CONTENT_ITEMS) else ""
+
+    @property
+    def radius_method(self) -> str:
+        """当前光斑半径口径键 (测试/持久化用)。"""
+        index = self._radius_method_combo.currentIndex()
+        return (
+            RADIUS_METHODS[index][0] if 0 <= index < len(RADIUS_METHODS) else ""
+        )
+
     def _on_pause_toggled(self, checked: bool) -> None:
         self._buffer.paused = checked
         self._pause_btn.setText("继续记录" if checked else "暂停记录")
@@ -264,6 +371,7 @@ class TrendWidget(QWidget):
     def refresh(self) -> None:
         """按已取样本重绘曲线与坐标轴 (调用方负责节流)。"""
         records = self._records
+        self._apply_view_visibility()
         if not records:
             self._clear_all_series()
             self._axis_x.setRange(0.0, 30.0)
@@ -272,6 +380,8 @@ class TrendWidget(QWidget):
             self._center_axis_y.setRange(0.0, 1.0)
             self._ellipse_axis_x.setRange(0.0, 30.0)
             self._ellipse_axis_y.setRange(0.0, 1.0)
+            self._radius_axis_x.setRange(0.0, 30.0)
+            self._radius_axis_y.setRange(0.0, 1.0)
             self._status.setText("暂无数据")
             return
 
@@ -292,17 +402,20 @@ class TrendWidget(QWidget):
         self._axis_x.setRange(xs[0], x_hi)
         self._center_axis_x.setRange(xs[0], x_hi)
         self._ellipse_axis_x.setRange(xs[0], x_hi)
+        self._radius_axis_x.setRange(xs[0], x_hi)
 
         values = [sample.max for sample in records] + [
             sample.mean for sample in records
         ]
         low = min(values)
         high = max(values)
-        pad = max((high - low) * 0.1, 1.0)
+        pad = max((high - low) * AXIS_PAD_RATIO, AXIS_PAD_MIN)
         self._axis_y.setRange(max(low - pad, 0.0), high + pad)
 
         sat_peak = max(sample.sat_ratio for sample in records)
-        self._axis_sat.setRange(0.0, min(max(sat_peak * 1.3, 0.005), 1.0))
+        self._axis_sat.setRange(
+            0.0, min(max(sat_peak * SAT_AXIS_OVERSHOOT, SAT_AXIS_MIN_RANGE), 1.0)
+        )
 
         # 中心位置 (cx/cy 恒有值)
         self._cx_series.replace(
@@ -315,7 +428,7 @@ class TrendWidget(QWidget):
             sample.cx for sample in records
         ] + [sample.cy for sample in records]
         clow, chigh = min(center_vals), max(center_vals)
-        cpad = max((chigh - clow) * 0.1, 1.0)
+        cpad = max((chigh - clow) * AXIS_PAD_RATIO, AXIS_PAD_MIN)
         # 像素坐标非负: 下界钳到 0
         self._center_axis_y.setRange(max(clow - cpad, 0.0), chigh + cpad)
 
@@ -342,10 +455,28 @@ class TrendWidget(QWidget):
         ]
         if ellipse_vals:
             elow, ehigh = min(ellipse_vals), max(ellipse_vals)
-            epad = max((ehigh - elow) * 0.1, 1.0)
+            epad = max((ehigh - elow) * AXIS_PAD_RATIO, AXIS_PAD_MIN)
             self._ellipse_axis_y.setRange(max(elow - epad, 0.0), ehigh + epad)
         else:
             self._ellipse_axis_y.setRange(0.0, 1.0)
+
+        # 光斑半径: 按当前口径从半轴 / 高斯 σ 派生 (无椭圆或无拟合 = NaN, 跳过)
+        radius_fn = self._radius_fn()
+        radius_points: list[QPointF] = []
+        radius_vals: list[float] = []
+        for x, sample in zip(xs, records):
+            value = radius_fn(sample)
+            if math.isnan(value):
+                continue
+            radius_points.append(QPointF(x, value))
+            radius_vals.append(value)
+        self._radius_series.replace(radius_points)
+        if radius_vals:
+            rlow, rhigh = min(radius_vals), max(radius_vals)
+            rpad = max((rhigh - rlow) * AXIS_PAD_RATIO, AXIS_PAD_MIN)
+            self._radius_axis_y.setRange(max(rlow - rpad, 0.0), rhigh + rpad)
+        else:
+            self._radius_axis_y.setRange(0.0, 1.0)
 
         latest = records[-1]
         self._status.setText(
@@ -353,8 +484,29 @@ class TrendWidget(QWidget):
             f"mean {latest.mean:.2f} | 饱和 {latest.sat_ratio * 100:.2f}%"
         )
 
+    def _radius_fn(self) -> Callable[[TrendSample], float]:
+        """当前「光斑半径」口径的取值函数。"""
+        key = self.radius_method
+        for _key, _label, fn in RADIUS_METHODS:
+            if _key == key:
+                return fn
+        return RADIUS_METHODS[0][2]
+
+    def _apply_view_visibility(self) -> None:
+        """把当前「查看内容」下拉映射到子图显隐。
+
+        与 :meth:`_on_view_changed` 同一口径; ``refresh`` 里也要调用, 保证显隐
+        反映最新选择 (含构造期默认态)。
+        """
+        key = self.view_content
+        self._view.setVisible(key == VIEW_CONTENT_BRIGHTNESS)
+        self._ellipse_view.setVisible(key == VIEW_CONTENT_ELLIPSE)
+        self._radius_view.setVisible(key == VIEW_CONTENT_RADIUS)
+        # 半径口径下拉只在真的在看半径时可用
+        self._radius_method_combo.setEnabled(key == VIEW_CONTENT_RADIUS)
+
     def _clear_all_series(self) -> None:
-        """清空全部序列 (主图 + 两个子图)。"""
+        """清空全部序列 (主图 + 三个子图)。"""
         for series in (
             self._max_series,
             self._mean_series,
@@ -363,5 +515,6 @@ class TrendWidget(QWidget):
             self._cy_series,
             self._major_series,
             self._minor_series,
+            self._radius_series,
         ):
             series.clear()

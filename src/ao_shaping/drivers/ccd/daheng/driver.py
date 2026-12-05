@@ -159,6 +159,23 @@ class DahengCamera(BaseCamera):
         """
         self.initialize()
 
+    def open_existing_configuration(self) -> None:
+        """打开相机并**沿用设备当前配置** (不写曝光 / AE / ROI / 增益 / 位深)。
+
+        应用默认走这条路径: 相机在别的软件里配好的曝光与开窗就是用户要显示的值,
+        驱动只回读 (:meth:`get_exposure_time_ms` / :meth:`get_window` / ``bit_depth``),
+        不主动改写。必要的触发复位 (设备持久寄存器, 见 ``initialize`` 的实测记录) 与
+        开流仍然执行, 否则连续拉流会因残留 ``TriggerMode=On`` 永不出帧。
+
+        ``_preserve_device_config`` 用 ``try/finally`` 复位: ``open()`` 失败也不让
+        标记泄漏到下一次调用, 旧 ``open()`` 行为因此保持不变。
+        """
+        self._preserve_device_config = True
+        try:
+            self.open()
+        finally:
+            self._preserve_device_config = False
+
     def close(self) -> None:
         """关闭相机设备并释放资源 (分层兜底: 任一步失败都继续释放, 幂等)。
 
@@ -191,7 +208,9 @@ class DahengCamera(BaseCamera):
         cam, self.cam = self.cam, None
         self._sn = None
         self._acquisition_on = False
-        #: 设备重新打开后不继承上一次的触发状态: 必须显式 set_trigger_mode(True)。
+        #: 驱动侧触发标记归零。⚠️ 设备侧 TriggerMode/TriggerSource 是**持久寄存器**,
+        #: 关闭/重开设备**不会**清掉它 (2026-12-04 跨进程残留实测); open() 必须在
+        #: ``_configure_opened_device`` 里显式 ``set_trigger_mode(False)`` 复位设备态。
         self._trigger_enabled = False
         if cam is None:
             return
@@ -366,6 +385,9 @@ class DahengCamera(BaseCamera):
             sn: 设备序列号 (``initialize`` 从 ``update_device_list`` 取到的那一个)。
             dev_info: 同一台设备的 SDK 设备信息字典, 供 :meth:`_resolve_model` 解析型号。
         """
+        preserve = self._preserve_device_config
+        # 曝光范围是**只读**查询, 保留配置模式下也要刷新本地 min/max ——
+        # reset_exposure_time 用它做钳制边界, 让它与设备同步, 但不写设备。
         # 设置相机的曝光时间
         float_range = self.cam.ExposureTime.get_range()
         if float_range:
@@ -384,52 +406,82 @@ class DahengCamera(BaseCamera):
             logger.warning(
                 f"Exposure time range not found for camera {sn}. Using default value."
             )
-        # 写入前把请求的曝光钳到设备范围内。
-        # 越界的值 (尤其是 0 ms, 即约定俗成的"自动"哨兵值) 会让 SDK 的 `set`
-        # 越界失败, 相机则静默沿用它上一次/默认的 (往往很长的) 曝光 → 饱和帧。
-        _req = self.__exposure_time_ms.ms
-        _lo, _hi = self.__exposure_time_ms.min, self.__exposure_time_ms.max
-        if not (_lo <= _req <= _hi):
-            _clamped = min(max(_req, _lo), _hi)
-            logger.warning(
-                "Exposure {:.3f}ms out of range [{:.3f}, {:.3f}]ms; clamped to {:.3f}ms",
-                _req,
-                _lo,
-                _hi,
-                _clamped,
+        if preserve:
+            # 🔴 沿用设备现有曝光: 不写 ExposureTime, 也不关设备的 ExposureAuto。
+            # 驱动缓存__exposure_time_ms 此时**不代表设备**; 调用方要真值请走
+            # get_exposure_time_ms() (它读 GenICam ExposureTime, 不读缓存)。
+            logger.info(
+                "Preserve mode: keeping device exposure {:.3f}ms (no write)",
+                (self.cam.ExposureTime.get() or 0) / 1000.0,
             )
-            self.__exposure_time_ms.ms = _clamped
-        # 写入 SDK 时再转回 µs
-        self.cam.ExposureTime.set(int(self.__exposure_time_ms.ms * 1000))
-        # 关闭 SDK 原生自动曝光，确保手动曝光控制
-        self.cam.ExposureAuto.set(constants.GxAutoEntry.OFF.value)
+        else:
+            # 写入前把请求的曝光钳到设备范围内。
+            # 越界的值 (尤其是 0 ms, 即约定俗成的"自动"哨兵值) 会让 SDK 的 `set`
+            # 越界失败, 相机则静默沿用它上一次/默认的 (往往很长的) 曝光 → 饱和帧。
+            _req = self.__exposure_time_ms.ms
+            _lo, _hi = self.__exposure_time_ms.min, self.__exposure_time_ms.max
+            if not (_lo <= _req <= _hi):
+                _clamped = min(max(_req, _lo), _hi)
+                logger.warning(
+                    "Exposure {:.3f}ms out of range [{:.3f}, {:.3f}]ms; clamped to {:.3f}ms",
+                    _req,
+                    _lo,
+                    _hi,
+                    _clamped,
+                )
+                self.__exposure_time_ms.ms = _clamped
+            # 写入 SDK 时再转回 µs
+            self.cam.ExposureTime.set(int(self.__exposure_time_ms.ms * 1000))
+            # 关闭 SDK 原生自动曝光，确保手动曝光控制
+            self.cam.ExposureAuto.set(constants.GxAutoEntry.OFF.value)
 
-        # 设置相机的增益
-        self.cam.Gain.set(0.0)
-        # 位深走公共入口 set_bit_depth (写 → 回读 → 不符即报错); 此刻 stream_on
-        # 未及, 故只写格式不消费帧 —— 未开流时取帧会死等。
-        if self.bit_depth is not None:
-            self.set_bit_depth(self.bit_depth)
-        if self.skip_sampling:
-            # 设置相机的合并因子为2
-            self.cam.BinningHorizontal.set(2)
-            self.cam.BinningVertical.set(2)
+        # 🔴 显式复位触发模式到连续自由运行 (2026-12-04 实测, 相机 FJB24112232):
+        # 设备侧 TriggerMode/TriggerSource 是**持久寄存器**, 跨进程残留 —— 此前某次被强杀的
+        # 采集进程走了 set_trigger_mode(True)+Software 却没清理, 之后所有进程 open() 都继承到
+        # TriggerMode=On, 连续拉流永不自动出帧 (软件触发需逐帧 TriggerSoftware), 表现为
+        # "连续模式无帧到达"超时且三计数器全 0, 复流/改曝光/重开进程都救不回。
+        # open() 必须把设备触发态与驱动标记 _trigger_enabled=False 对齐, 否则驱动以为在连续
+        # 模式而设备实际在等触发, __take_one_shot 的连续分支会一直空等到超时。
+        self.set_trigger_mode(False)
 
-        # 设置相机的水平偏移量为0
-        self.cam.OffsetX.set(0)
-        self.cam.OffsetY.set(0)
-        # 设置相机的宽度为最大宽度
-        self.cam.Width.set(self.cam.WidthMax.get())
-        self.cam.Height.set(self.cam.HeightMax.get())
+        # 设置相机的增益 / 位深 / 合并 / 偏移 / 宽高 —— 全部是采集配置, 保留模式一律跳过
+        if not preserve:
+            # 设置相机的增益
+            self.cam.Gain.set(0.0)
+            # 位深走公共入口 set_bit_depth (写 → 回读 → 不符即报错); 此刻 stream_on
+            # 未及, 故只写格式不消费帧 —— 未开流时取帧会死等。
+            if self.bit_depth is not None:
+                self.set_bit_depth(self.bit_depth)
+            if self.skip_sampling:
+                # 设置相机的合并因子为2
+                self.cam.BinningHorizontal.set(2)
+                self.cam.BinningVertical.set(2)
+
+            # 设置相机的水平偏移量为0
+            self.cam.OffsetX.set(0)
+            self.cam.OffsetY.set(0)
+            # 设置相机的宽度为最大宽度
+            self.cam.Width.set(self.cam.WidthMax.get())
+            self.cam.Height.set(self.cam.HeightMax.get())
 
         self._sn = sn
         self._model = self._resolve_model(dev_info)
 
-        # 按序列号加载并应用配置文件（不覆盖 __init__ 显式参数）
-        config = self.load_config()
-        CCD_CONFIG.apply_from_config(self, config, init_values=self._init_values)
-        # 重新应用曝光时间（配置可能覆盖了 exposure_time_ms）
-        self.cam.ExposureTime.set(int(self.__exposure_time_ms.ms * 1000))
+        if preserve:
+            # 位深是满量程唯一来源, 必须回读; 但只读 PixelFormat, 不写。
+            raw_format = self.cam.PixelFormat.get()
+            self.bit_depth = self._bit_depth_of_format(raw_format)
+            logger.info(
+                "Preserve mode: device PixelFormat {} -> bit_depth {}",
+                raw_format,
+                self.bit_depth,
+            )
+        else:
+            # 按序列号加载并应用配置文件（不覆盖 __init__ 显式参数）
+            config = self.load_config()
+            CCD_CONFIG.apply_from_config(self, config, init_values=self._init_values)
+            # 重新应用曝光时间（配置可能覆盖了 exposure_time_ms）
+            self.cam.ExposureTime.set(int(self.__exposure_time_ms.ms * 1000))
 
         self.__update_properties()
         stream_mode = self.cam.data_stream[0].StreamBufferHandlingMode
@@ -737,6 +789,23 @@ class DahengCamera(BaseCamera):
         finally:
             self.cam.stream_on()
             self._acquisition_on = True
+
+    def get_window(self) -> tuple[tuple[int, int], tuple[int, int]]:
+        """从设备回读当前 ROI: ``((width, height), (cx, cy))``。
+
+        与 :meth:`reset_window` 的中心约定互逆: ``cx = OffsetX + width // 2``。
+        四个值全部来自 GenICam 特征回读, 因此应用打开相机后显示的是设备现有开窗,
+        而不是驱动构造参数或"全幅"假设。相机未初始化抛 :class:`CameraError`。
+        """
+        self._ensure_open()
+        width = int(self.cam.Width.get())
+        height = int(self.cam.Height.get())
+        offset_x = int(self.cam.OffsetX.get())
+        offset_y = int(self.cam.OffsetY.get())
+        return (
+            (width, height),
+            (offset_x + width // 2, offset_y + height // 2),
+        )
 
     def _configure_window(
         self, center: tuple[int, int], size: tuple[int, int]
@@ -1163,6 +1232,23 @@ class DahengCamera(BaseCamera):
             return int(value)
         return None
 
+    @staticmethod
+    def _float_from_readback(raw: Any) -> float | None:
+        """把 GenICam 浮点特征回读值归一化成 float; 认不出来返回 ``None``。
+
+        与 :meth:`_int_from_readback` 同源: gxipy 的 ``get()`` 可能返回纯数值、
+        ``(value, name)`` 元组或带 ``.value`` 的枚举成员。浮点量 (如
+        ``AutoExposureTimeMin`` 的 µs) 走这条路径才不丢精度。
+        """
+        if isinstance(raw, (bool, int, float)):
+            return float(raw)
+        if isinstance(raw, tuple) and raw:
+            return DahengCamera._float_from_readback(raw[0])
+        value = getattr(raw, "value", None)
+        if isinstance(value, (bool, int, float)):
+            return float(value)
+        return None
+
     def _verify_int_feature(self, name: str, expected: int, raw: Any) -> None:
         """校验一个整数特征的回读值; 不符 (含认不出) 抛 :class:`CameraError`。
 
@@ -1225,9 +1311,21 @@ class DahengCamera(BaseCamera):
         return target
 
     def get_auto_exposure_state(self) -> dict:
-        """获取当前自动曝光状态 (SDK ``ExposureAuto`` + ``ExpectedGrayValue``)。
+        """获取当前自动曝光状态 (**以设备寄存器回读为准**, 不合成状态)。
 
-        返回: enabled / mode (1=连续 0=禁用) / target / exposure_time_ms (ms) 字典。
+        返回:
+            enabled / mode / target / exposure_time_ms / auto_time_range_ms 字典。
+
+        ``ExposureAuto`` 是 GenICam 枚举特征, 回读为 ``(value, symbolic)``, 其
+        符号名只有 ``Off`` / ``Continuous`` / ``Once`` (``GxAutoEntry``); **没有
+        ``On``** —— ``On`` 属于二值开关 ``GxSwitchEntry``。历史实现按
+        ``auto_key == "On"`` 判定, 于是设备明明已是 ``Continuous`` 却报
+        ``enabled=False`` (2026-12-04 实验系统检查 D 项)。这里改为按枚举**数值**
+        映射 (Continuous/Once ⇒ 启用, Off ⇒ 关闭), 并区分连续 (mode=1) 与单次
+        (mode=2)。回读认不出来时保持默认 False, 不猜测。
+
+        时间范围经 :meth:`get_auto_exposure_range` 的真实回读填入, 不使用
+        ``set_auto_exposure_range`` 的请求值。
         """
         self._ensure_open()
         state: dict = {
@@ -1235,20 +1333,65 @@ class DahengCamera(BaseCamera):
             "mode": 0,
             "target": 120,
             "exposure_time_ms": 0.0,
+            "auto_time_range_ms": (0.0, 0.0),
         }
         try:
-            _val, auto_key = self.cam.ExposureAuto.get()
-            state["enabled"] = auto_key == "On"
-            state["mode"] = 1 if auto_key == "On" else 0
-            try:
-                state["target"] = self.cam.ExpectedGrayValue.get()
-            # policy: the auto-exposure target is an optional register; a state snapshot records only what this firmware exposes
-            except Exception:  # 同上: gxipy Feature 访问, 不支持时抛出的类型不可枚举
-                pass
-            state["exposure_time_ms"] = self.exposure_time
-        except Exception as e:  # 同上: gxipy Feature 访问, 不支持时抛出的类型不可枚举
+            raw = self.cam.ExposureAuto.get()
+        except Exception as e:  # gxipy Feature 访问, 不支持时抛出的类型不可枚举
             logger.warning(f"Auto exposure state not supported: {e}")
+            return state
+
+        entry_value = self._int_from_readback(raw)
+        if entry_value == constants.GxAutoEntry.CONTINUOUS.value:
+            state["enabled"] = True
+            state["mode"] = 1
+        elif entry_value == constants.GxAutoEntry.ONCE.value:
+            # 单次自动曝光: 收敛期间设备仍在自行调曝光, 但不会长期停在该档。
+            state["enabled"] = True
+            state["mode"] = 2
+        elif entry_value == constants.GxAutoEntry.OFF.value:
+            state["enabled"] = False
+            state["mode"] = 0
+        else:
+            logger.warning(f"Auto exposure readback unrecognized: {raw!r}")
+
+        try:
+            target = self._int_from_readback(self.cam.ExpectedGrayValue.get())
+            if target is not None:
+                state["target"] = target
+        except Exception:  # 可选寄存器: 快照只记录该固件确实暴露的字段
+            pass
+        try:
+            state["exposure_time_ms"] = self.get_exposure_time_ms()
+        except Exception:  # 同上: 曝光真值读不到时保留 0.0, 不抛
+            pass
+        state["auto_time_range_ms"] = self.get_auto_exposure_range()
         return state
+
+    def get_auto_exposure_range(self) -> tuple[float, float]:
+        """回读自动曝光的时间搜索范围 ``(min_ms, max_ms)``, 单位毫秒。
+
+        来源是设备 ``AutoExposureTimeMin/Max`` (FloatFeature, **µs**), 与
+        :meth:`set_auto_exposure_range` 的写入单位对齐后返回。读取失败或该固件
+        不暴露这两个特征时返回 ``(0.0, 0.0)`` 并记 warning —— 这是一个只读
+        诊断入口, 不抛异常。
+        """
+        self._ensure_open()
+        try:
+            raw_min = self.cam.AutoExposureTimeMin.get()
+            raw_max = self.cam.AutoExposureTimeMax.get()
+        except Exception as e:  # gxipy Feature 访问, 不支持时抛出的类型不可枚举
+            logger.warning(f"Auto exposure range not supported: {e}")
+            return (0.0, 0.0)
+        min_us = self._float_from_readback(raw_min)
+        max_us = self._float_from_readback(raw_max)
+        if min_us is None or max_us is None:
+            logger.warning(
+                f"Auto exposure range readback unrecognized: "
+                f"min={raw_min!r}, max={raw_max!r}"
+            )
+            return (0.0, 0.0)
+        return (min_us / 1000.0, max_us / 1000.0)
 
     def set_auto_exposure_range(
         self,

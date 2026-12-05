@@ -2,7 +2,7 @@
 
 <!-- provenance:start -->
 > **设计源**: [`hw_window_20261123_attribution_prereg.md`](hw_window_20261123_attribution_prereg.md) §12.16（冻结口径，blob 不变）
-> **现行计划**: [`next_experiment_plan_20261124.md`](next_experiment_plan_20261124.md) §1 / §2.P1
+> **现行计划**: [`next_experiment_plan_20261203.md`](next_experiment_plan_20261203.md) §2.1 T-A（#247 方向/零级；原 11-24 计划有效项已并入）
 > **修复门禁测试**: [`test_santec_write_to_memory_contiguity.py`](../../tests/ao_shaping/drivers/slm/test_santec_write_to_memory_contiguity.py)
 > **修复后采集脚本**: [`s1e_same_bytes_probe_capture_postfix_20261126.py`](../../scripts/slm/s1e_same_bytes_probe_capture_postfix_20261126.py)
 > **修复后采集测试**: [`test_s1e_same_bytes_probe_capture_postfix_20261126.py`](../../tests/ao_shaping/scripts/test_s1e_same_bytes_probe_capture_postfix_20261126.py)
@@ -158,7 +158,7 @@ python scripts/slm/s1e_same_bytes_probe_judge_20261126.py \
   - `tests/ao_shaping/drivers/slm/test_santec_write_to_memory_contiguity.py`（新增）
   - `tests/ao_shaping/scripts/test_s1e_same_bytes_probe_capture_postfix_20261126.py`（新增）
   - `docs/dev/s1e_postfix_prereg_20261126.md`（新增，本文）
-  - `docs/dev/next_experiment_plan_20261124.md`（§2.P1 加一行状态指针；该文件 HEAD 干净、无他车道改动）
+  - 旧 11-24 计划（§2.P1 加一行状态指针；该文件 HEAD 干净、无他车道改动；有效项已并入 `docs/dev/next_experiment_plan_20261203.md` §2.1 T-A，原文件已删除）
 - **不碰**：`scripts/_common/provenance.py`、`hw_window_20261123_attribution_prereg.md`、`driver.py` 的 `SlotRotator` hunk、冻结脚本/冻结测试/冻结 judge。
 - 本轮 commit id：`d273544754d19cccf790b398c2351369ffe3d88c`（短 `d2735447`）；实验后判读报告的实验报告 provenance 头引用该 commit。
 

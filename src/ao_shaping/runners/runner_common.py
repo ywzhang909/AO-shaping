@@ -3042,7 +3042,7 @@ class SlmModelInLoopParams:
                 "aperture ~3.5x too small so no aperture can correlate."
             ),
         ),
-    ] = 900.0
+    ] = 524.0
     pupil_center: Annotated[
         str,
         option(

@@ -10,7 +10,7 @@
 - **开设备门禁**：绝大多数采集脚本遵循 `--execute` 才开设备的约定。**例外**：`issue247_cross_session_capture_20261124.py` 根本没有 `--execute` 开关，真实路径自动向三个子进程注入 `--execute`；它的安全演练模式是显式 `--dry-run`。不要套用"不带 --execute 就安全"的惯例。
 - **`--help` 不是普遍安全查询**：少数固定入口（如 `analyze_cold_start_cv.py`、`report/sim_tue_methods/t*.py`、`evaluate_psf.py`）没有 argparse，裸跑会执行离线分析并写产物。
 - **释放证明**：预注册要求的 open/close/release 以采集目录里的 `released.json` 等产物为准，不能只看进程 exit 0。
-- **位深与曝光**：逐入口核对，不得为没有位深参数的脚本编造 Mono12 命令（历史教训见 `efficiency_match_experiment_plan_20261121.md` §181–192 的量纲问题）。
+- **位深与曝光**：逐入口核对，不得为没有位深参数的脚本编造 Mono12 命令（历史量纲教训见 `next_experiment_plan_20261203.md` §2.1 T-B）。
 
 ## 1. #247 跨会话复现
 
@@ -83,7 +83,7 @@
 
 ## 9. #213 L-BFGS 物理 ABBA
 
-离线冻结筛选：`scripts/slm/sweep_kaxis_frozen_20261123.py`（`--run-dir --baseline-json --ks --seeds --iters --lr`；**CLI 无 `--optimizer`，不能编造 L-BFGS 开关**）。硬件侧可复用 `scripts/slm/hw_differentiable_phase_opt.py` 与通用 validator/replay 外壳，但 Adam vs L-BFGS 同预算物理 ABBA 执行器未确认存在；`hw_plan_consolidated_20261118.md:96` 已登记"Adam 120 iter vs L-BFGS 早停 ABBA ≥4 次待物理复验"。
+离线冻结筛选：`scripts/slm/sweep_kaxis_frozen_20261123.py`（`--run-dir --baseline-json --ks --seeds --iters --lr`；**CLI 无 `--optimizer`，不能编造 L-BFGS 开关**）。硬件侧可复用 `scripts/slm/hw_differentiable_phase_opt.py` 与通用 validator/replay 外壳，但 Adam vs L-BFGS 同预算物理 ABBA 执行器未确认存在；`next_experiment_plan_20261203.md` §2.1 T-G 已登记"Adam 120 iter vs L-BFGS 早停 ABBA ≥4 次待物理复验"。
 
 ## 10. #156 七因子归因
 

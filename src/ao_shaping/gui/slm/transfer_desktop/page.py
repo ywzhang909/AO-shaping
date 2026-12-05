@@ -39,7 +39,7 @@ MiiCam 两台相机 (不开相机、不探针 SLM), 把 ① 的相机类型与 c
 读取零级: 「读取零级」按钮同样只在点击时发生, 走 :class:`_ZeroOrderTask` (后台线程,
 相机 SDK 不在 UI 线程里调), 同样与自检 / 运行互斥。「目标边长」的控件上限因此不再
 写死 400 px, 而是由实测 0 级到最近帧边的距离决定 (:mod:`~ao_shaping.gui.slm.transfer_desktop.zero_order`);
-采样窗半跨随之按边长派生 (``params.effective_window_span``), 所以 ``side=900`` 这类
+采样窗半跨随之按边长派生 (``params.effective_window_span``), 所以 ``side=524`` 这类
 大目标能通过校验 —— 前提确实是 0 级离帧边够远。
 
 关窗: ``run_session`` 没有取消接口, 所以关窗**不假装能停** —— 停轮询, 最多等
@@ -105,6 +105,7 @@ from ao_shaping.gui.slm.transfer_desktop.verdict_lines import (
 from ao_shaping.gui.slm.transfer_desktop.check_task import (
     CcdDetectTask,
     HardwareCheckTask,
+    ReadOnlyTask,
 )
 from ao_shaping.gui.slm.transfer_desktop.live_view import LiveView
 from ao_shaping.gui.slm.transfer_progress import (
@@ -335,41 +336,26 @@ class _SessionTask(QRunnable):
         self.signals.frame.emit(payload)
 
 
-class _ZeroSignals(QObject):
-    """「读取零级」后台任务 → 主线程 (``QRunnable`` 自己发不出信号)。"""
-
-    #: ``ZeroOrderReading`` 或异常实例 —— 全暗 / 贴边也是要上屏的结论。
-    done = Signal(object)
-
-
-class _ZeroOrderTask(QRunnable):
+class _ZeroOrderTask(ReadOnlyTask):
     """在后台线程开一次相机读 0 级 (**只读**, 不碰 SLM)。
 
     打开相机、改曝光、抓帧都是 SDK 调用, 快则几十毫秒、卡住则秒级; 落在 UI
     线程会把窗口冻住。与 :class:`~ao_shaping.gui.slm.transfer_desktop.check_task.HardwareCheckTask`
-    同一套做法: 工作线程只发信号。
+    同一套做法: 工作线程只发信号。信号桥接与失败传导入 :class:`ReadOnlyTask`
+    统一, 这里只保留惰性 import 的接缝。
     """
 
     def __init__(self, camera: str, cam_id: int) -> None:
-        super().__init__()
+        super().__init__("读取零级")
         self._camera = camera
         self._cam_id = cam_id
-        self.signals = _ZeroSignals()
 
-    def run(self) -> None:
-        """线程池入口 (在后台线程执行)。"""
+    def do_work(self) -> object:
         # 惰性 import: ``zero_order`` 会拉起相机 SDK, 页面冷启动不该先付这笔
         # 代价; 也是测试 patch ``zero_order.read_zero_order`` 的接缝。
         from ao_shaping.gui.slm.transfer_desktop.zero_order import read_zero_order
 
-        try:
-            reading = read_zero_order(self._camera, self._cam_id)
-        # policy: 工作线程不碰界面; 任何失败都变成一条回到主线程的结论
-        except Exception as exc:
-            logger.opt(exception=exc).warning("读取零级失败")
-            self.signals.done.emit(exc)
-        else:
-            self.signals.done.emit(reading)
+        return read_zero_order(self._camera, self._cam_id)
 
 
 #: 在飞会话的强引用。页面先关、线程后完时任务对象不能被回收, 否则后台线程还在

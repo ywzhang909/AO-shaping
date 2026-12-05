@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -56,6 +57,7 @@ from PySide6.QtWidgets import (
     QToolButton,
     QVBoxLayout,
     QWidget,
+    QWidgetAction,
 )
 
 from ao_shaping.drivers.ccd.common import full_scale
@@ -86,6 +88,11 @@ from ao_shaping.gui.ccd.beam_quality.profile_widget import ProfileWidget
 from ao_shaping.gui.ccd.beam_quality.trend_buffer import TrendBuffer
 from ao_shaping.gui.ccd.beam_quality.trend_widget import TrendWidget
 from ao_shaping.gui.ccd.beam_quality.video_widget import VideoWidget, to_uint8
+from ao_shaping.gui.dual_spot_fsm.roi_constraints import (
+    RoiConstraintSet,
+    RoiValues,
+    valid as valid_roi,
+)
 from ao_shaping.utils.image.center_preference import (
     set_center_method,
     set_opened_camera,
@@ -321,6 +328,67 @@ class BeamQualityApp(QMainWindow):
         )
         form.addRow(self._source_combo)
         form.addRow("cam_id", self._cam_id_spin)
+
+        # 采集设置: 一级菜单挂 QToolButton, 开窗大小做成二级子菜单。
+        # 仅"相机关闭且非忙碌"时可配置 (由 _set_controls_enabled 统一门控)。
+        # 关闭态无法查询设备 [min,max,inc], 保守校验整数范围 (inc=1),
+        # 应用后由驱动回读生效值并在状态栏报告 —— 请求值绝不当生效值。
+        self._capture_btn = QToolButton()
+        self._capture_btn.setText("采集设置")
+        self._capture_btn.setPopupMode(
+            QToolButton.ToolButtonPopupMode.InstantPopup
+        )
+        self._capture_btn.setToolTip(
+            "开窗大小等采集参数; 仅相机关闭时可修改。设备真实 [min,max,inc] 只有"
+            "打开后才能回读, 这里按保守整数范围校验, 打开后以设备回读值为准"
+        )
+        self._capture_menu = QMenu(self._capture_btn)
+        self._capture_btn.setMenu(self._capture_menu)
+        self._window_menu = self._capture_menu.addMenu("开窗大小")
+
+        roi_widget = QWidget()
+        roi_form = QFormLayout(roi_widget)
+        roi_form.setContentsMargins(8, 6, 8, 6)
+        self._roi_enable = QCheckBox("启用开窗 (关闭则全幅)")
+        self._roi_enable.setToolTip(
+            "勾选后按下面的尺寸/偏移打开相机; 不勾选则保持设备现有开窗"
+        )
+        roi_form.addRow(self._roi_enable)
+
+        conservative = RoiConstraintSet.conservative()
+        self._roi_width_spin = QSpinBox()
+        self._roi_width_spin.setRange(
+            conservative.width.min, conservative.width.max
+        )
+        self._roi_height_spin = QSpinBox()
+        self._roi_height_spin.setRange(
+            conservative.height.min, conservative.height.max
+        )
+        self._roi_offset_x_spin = QSpinBox()
+        self._roi_offset_x_spin.setRange(
+            conservative.offset_x.min, conservative.offset_x.max
+        )
+        self._roi_offset_y_spin = QSpinBox()
+        self._roi_offset_y_spin.setRange(
+            conservative.offset_y.min, conservative.offset_y.max
+        )
+        self._roi_width_spin.setValue(640)
+        self._roi_height_spin.setValue(480)
+        roi_form.addRow("宽度 px", self._roi_width_spin)
+        roi_form.addRow("高度 px", self._roi_height_spin)
+        roi_form.addRow("偏移 X", self._roi_offset_x_spin)
+        roi_form.addRow("偏移 Y", self._roi_offset_y_spin)
+        roi_hint = QLabel(
+            "整数像素; 打开后设备可能按真实 inc 对齐, 实际值见状态栏"
+        )
+        roi_hint.setStyleSheet(MUTED_STYLE)
+        roi_hint.setWordWrap(True)
+        roi_form.addRow(roi_hint)
+
+        roi_action = QWidgetAction(self._window_menu)
+        roi_action.setDefaultWidget(roi_widget)
+        self._window_menu.addAction(roi_action)
+        form.addRow(self._capture_btn)
         layout.addWidget(source_box)
 
         self._open_btn = QPushButton("打开")
@@ -534,6 +602,8 @@ class BeamQualityApp(QMainWindow):
         )
         self._source_combo.setEnabled(enabled and not has_source)
         self._cam_id_spin.setEnabled(enabled and not has_source)
+        # 采集设置 (开窗大小) 只在相机关闭且非忙碌时可配置
+        self._capture_btn.setEnabled(enabled and not has_source)
 
     def _sync_exposure_range(self, source: FrameSource) -> None:
         """按源的设备真实量程刷新曝光控件, 并把值同步到当前生效曝光。"""
@@ -580,13 +650,46 @@ class BeamQualityApp(QMainWindow):
         exposure = float(self._exposure_spin.value())
         cam_id = int(self._cam_id_spin.value())
 
+        # 开窗: 仅勾选时注入; 关闭态无设备约束可查, 用保守整数网格拒绝非法值,
+        # 不截断、不静默 (非法直接拒绝打开并在状态栏给出原因)。
+        window_size: tuple[int, int] | None = None
+        window_center: tuple[int, int] | None = None
+        roi_requested = self._roi_enable.isChecked()
+        if roi_requested:
+            roi = RoiValues(
+                width=int(self._roi_width_spin.value()),
+                height=int(self._roi_height_spin.value()),
+                offset_x=int(self._roi_offset_x_spin.value()),
+                offset_y=int(self._roi_offset_y_spin.value()),
+            )
+            errors: list[str] = []
+            if not valid_roi(roi, RoiConstraintSet.conservative(), errors):
+                self.statusBar().showMessage(
+                    f"开窗参数非法: {'；'.join(errors)}", 8000
+                )
+                return
+            # 驱动 reset_window 的中心 = offset + size//2, 与 get_window 约定互逆
+            window_size = (roi.width, roi.height)
+            window_center = (
+                roi.offset_x + roi.width // 2,
+                roi.offset_y + roi.height // 2,
+            )
+
         def _work() -> FrameSource:
             source: FrameSource
             if kind == "sim":
-                source = SimBeamSource(exposure_ms=exposure)
+                source = SimBeamSource(
+                    exposure_ms=exposure,
+                    width=window_size[0] if window_size else 640,
+                    height=window_size[1] if window_size else 480,
+                )
             else:
                 source = CameraFrameSource(
-                    camera_type=kind, cam_id=cam_id, exposure_ms=exposure
+                    camera_type=kind,
+                    cam_id=cam_id,
+                    exposure_ms=exposure,
+                    window_size=window_size,
+                    window_center=window_center,
                 )
             source.start()
             return source
@@ -614,8 +717,20 @@ class BeamQualityApp(QMainWindow):
             self._sync_exposure_range(source)
             # 交接给整形链路: 操作员实际打开的帧源优先于任何默认
             set_opened_camera(kind, cam_id)
+            window_note = ""
+            if roi_requested:
+                applied = getattr(source, "applied_window", None)
+                if applied is not None:
+                    (_aw, _ah), (_acx, _acy) = applied
+                    window_note = (
+                        f" | 生效开窗 {_aw}×{_ah} "
+                        f"(中心 {_acx},{_acy})"
+                    )
+                else:
+                    window_note = " | 开窗已请求, 设备未回读生效值"
             self.statusBar().showMessage(
-                f"已启动 {SOURCE_KINDS[index][0]} (曝光 {source.exposure_ms:.3f} ms)",
+                f"已启动 {SOURCE_KINDS[index][0]} (曝光 {source.exposure_ms:.3f} ms)"
+                f"{window_note}",
                 5000,
             )
 

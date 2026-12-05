@@ -1,0 +1,504 @@
+{
+  "adapter": {
+    "counts": [
+      8,
+      7
+    ],
+    "seed_error": null,
+    "seeded": true,
+    "session_dir": "data\\debug\\mil_transfer_rounds_20261202_corrected_01\\session"
+  },
+  "applied_phase_sha256": "5aee7ac2f28d6817553b7a73c8d60786d977189008daa4ac5c15817d0ee5d7bc",
+  "applied_score": 2.2980972358633616,
+  "best_phase_sha256": "5aee7ac2f28d6817553b7a73c8d60786d977189008daa4ac5c15817d0ee5d7bc",
+  "best_score": 2.2980972358633616,
+  "device": {
+    "camera": "daheng:0",
+    "discard_frames": 3,
+    "exposure_ms": 0.103,
+    "settle_s": 0.15,
+    "slm_number": 1,
+    "wavelength": 1064
+  },
+  "exit_code": 0,
+  "finished_utc": "2026-12-02T12:19:48.375350+00:00",
+  "lock": {
+    "acquired_utc": "2026-12-02T12:15:23.490521+00:00",
+    "held_s": 264.884,
+    "release_error": null,
+    "released": true,
+    "released_utc": "2026-12-02T12:19:48.375070+00:00"
+  },
+  "mode": "execute",
+  "plan": {
+    "adapter": {
+      "checkpoint": "D:\\Projects\\TIFO\\AO-shaping\\data\\slm_models\\22030108\\latest\\frozen_parameters.json",
+      "compute_device": "auto",
+      "error": null,
+      "source_dataset": "data\\debug\\closed_loop_timing_20261128_cuda",
+      "span": 110
+    },
+    "config": {
+      "auto_accept_margin": 0.0,
+      "candidate_policy": "auto",
+      "exposure_ms": 0.2,
+      "grid_size": 384,
+      "grid_size_cli": 384,
+      "max_consecutive_duplicate_candidates": 3,
+      "max_consecutive_gate_failures": 3,
+      "max_rounds": 10,
+      "max_rounds_without_improvement": 6,
+      "max_step_rad": 0.35,
+      "phase_rms_cap": 0.2,
+      "register_rejected_samples": true,
+      "reject_duplicate_candidates": true,
+      "step_iterations": 60,
+      "step_lr": 0.02,
+      "validation_every": 2
+    },
+    "device": {
+      "auto_expose": true,
+      "auto_expose_band": 0.15,
+      "auto_expose_max_steps": 6,
+      "auto_expose_target_fraction": 0.8,
+      "cam_id": 0,
+      "camera": "daheng",
+      "discard_frames": 3,
+      "exposure_ms": 0.2,
+      "settle_s": 0.15,
+      "slm_number": 1,
+      "wavelength": 1064
+    },
+    "execute": false,
+    "goal": "transfer 模型在环：逐轮可微求相位 → 下发 → 采集 → 重拟合",
+    "mode": "plan",
+    "out": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\mil_transfer_rounds_20261202_corrected_01",
+    "policy": {
+      "adaptation": "alignment",
+      "iterations": 40,
+      "lr": 0.01,
+      "min_train_rows": 2,
+      "min_validation_rows": 1,
+      "promotion_margin": 0.0,
+      "refit_every": 1
+    },
+    "post_acquire_delay_s": 210.0,
+    "schema": "mil_transfer_rounds/session/1",
+    "session_dir": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\mil_transfer_rounds_20261202_corrected_01\\session",
+    "stop_conditions": [
+      "连续 3 轮帧门禁未通过 → FAULT",
+      "连续 6 轮未被接受 → STOPPED",
+      "连续 3 次候选与已被拒相位相同 → STOPPED",
+      "达到 10 轮 → STOPPED（保持当前相位）"
+    ],
+    "target": {
+      "centre_source": "checkpoint_origin",
+      "centre_xy": [
+        1224.56591796875,
+        1102.684814453125
+      ],
+      "grid_shape": [
+        111,
+        111
+      ],
+      "shape": "square",
+      "side_px": 80.0,
+      "span": 110,
+      "target_coverage": 0.136353,
+      "target_inside": 1680,
+      "target_mean": 0.13395153361571976,
+      "target_pixels": 12321,
+      "target_shape": [
+        111,
+        111
+      ]
+    },
+    "wait_until_idle_s": 3600.0
+  },
+  "reason": "达到最大轮数，当前相位保持",
+  "rounds_recorded": 11,
+  "schema": "mil_transfer_rounds/session/1",
+  "started_utc": "2026-12-02T12:18:53.491949+00:00",
+  "state": "stopped",
+  "timeline": [
+    {
+      "kind": "state",
+      "note": "",
+      "state": "preflight",
+      "t_ms": 0.0
+    },
+    {
+      "kind": "bench",
+      "state": null,
+      "t_ms": 3974.827
+    },
+    {
+      "kind": "state",
+      "note": "自动曝光",
+      "state": "preflight",
+      "t_ms": 3974.9
+    },
+    {
+      "kind": "exposure",
+      "state": null,
+      "t_ms": 6382.214
+    },
+    {
+      "kind": "bench",
+      "state": null,
+      "t_ms": 6382.234
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 7536.056
+    },
+    {
+      "kind": "state",
+      "note": "生成第 1 轮候选",
+      "state": "updating",
+      "t_ms": 19560.461
+    },
+    {
+      "kind": "state",
+      "note": "下发第 1 轮候选",
+      "state": "measuring",
+      "t_ms": 21730.158
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 23564.83
+    },
+    {
+      "kind": "state",
+      "note": "适配重拟合",
+      "state": "updating",
+      "t_ms": 23564.869
+    },
+    {
+      "adaptation": {
+        "detail": "验证分数 0.6194 优于在位 0.6892",
+        "incumbent_score": 0.6891533996208106,
+        "status": "promoted",
+        "train_rows": 4,
+        "validation_rows": 2,
+        "validation_score": 0.6194198953191435
+      },
+      "kind": "adaptation",
+      "state": null,
+      "t_ms": 25908.503
+    },
+    {
+      "kind": "state",
+      "note": "生成第 2 轮候选",
+      "state": "updating",
+      "t_ms": 25925.916
+    },
+    {
+      "kind": "state",
+      "note": "下发第 2 轮候选",
+      "state": "measuring",
+      "t_ms": 26217.455
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 27132.252
+    },
+    {
+      "kind": "state",
+      "note": "适配重拟合",
+      "state": "updating",
+      "t_ms": 27132.273
+    },
+    {
+      "adaptation": {
+        "detail": "验证分数 0.5865 优于在位 0.6289",
+        "incumbent_score": 0.628894602933809,
+        "status": "promoted",
+        "train_rows": 4,
+        "validation_rows": 3,
+        "validation_score": 0.5864920000263989
+      },
+      "kind": "adaptation",
+      "state": null,
+      "t_ms": 28385.309
+    },
+    {
+      "kind": "state",
+      "note": "生成第 3 轮候选",
+      "state": "updating",
+      "t_ms": 28408.669
+    },
+    {
+      "kind": "state",
+      "note": "下发第 3 轮候选",
+      "state": "measuring",
+      "t_ms": 28843.348
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 30195.908
+    },
+    {
+      "kind": "state",
+      "note": "适配重拟合",
+      "state": "updating",
+      "t_ms": 30195.942
+    },
+    {
+      "adaptation": {
+        "detail": "验证分数 0.6229 优于在位 0.6498",
+        "incumbent_score": 0.6497602625412575,
+        "status": "promoted",
+        "train_rows": 5,
+        "validation_rows": 3,
+        "validation_score": 0.6228911496069561
+      },
+      "kind": "adaptation",
+      "state": null,
+      "t_ms": 31651.093
+    },
+    {
+      "kind": "state",
+      "note": "生成第 4 轮候选",
+      "state": "updating",
+      "t_ms": 31671.069
+    },
+    {
+      "kind": "state",
+      "note": "下发第 4 轮候选",
+      "state": "measuring",
+      "t_ms": 32213.374
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 33189.467
+    },
+    {
+      "kind": "state",
+      "note": "适配重拟合",
+      "state": "updating",
+      "t_ms": 33189.492
+    },
+    {
+      "adaptation": {
+        "detail": "验证分数 0.6147 优于在位 0.6339",
+        "incumbent_score": 0.6339098748339759,
+        "status": "promoted",
+        "train_rows": 5,
+        "validation_rows": 4,
+        "validation_score": 0.6146845895038413
+      },
+      "kind": "adaptation",
+      "state": null,
+      "t_ms": 34874.804
+    },
+    {
+      "kind": "state",
+      "note": "生成第 5 轮候选",
+      "state": "updating",
+      "t_ms": 34894.923
+    },
+    {
+      "kind": "state",
+      "note": "下发第 5 轮候选",
+      "state": "measuring",
+      "t_ms": 35295.38
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 36658.252
+    },
+    {
+      "kind": "state",
+      "note": "适配重拟合",
+      "state": "updating",
+      "t_ms": 36658.294
+    },
+    {
+      "adaptation": {
+        "detail": "验证分数 0.6422 优于在位 0.6550",
+        "incumbent_score": 0.6549523847322944,
+        "status": "promoted",
+        "train_rows": 6,
+        "validation_rows": 4,
+        "validation_score": 0.6422072692221006
+      },
+      "kind": "adaptation",
+      "state": null,
+      "t_ms": 38140.108
+    },
+    {
+      "kind": "state",
+      "note": "生成第 6 轮候选",
+      "state": "updating",
+      "t_ms": 38159.143
+    },
+    {
+      "kind": "state",
+      "note": "下发第 6 轮候选",
+      "state": "measuring",
+      "t_ms": 38491.676
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 39810.496
+    },
+    {
+      "kind": "state",
+      "note": "适配重拟合",
+      "state": "updating",
+      "t_ms": 39810.541
+    },
+    {
+      "adaptation": {
+        "detail": "验证分数 0.6730 优于在位 0.6859",
+        "incumbent_score": 0.6858826837206261,
+        "status": "promoted",
+        "train_rows": 6,
+        "validation_rows": 5,
+        "validation_score": 0.6729942586785075
+      },
+      "kind": "adaptation",
+      "state": null,
+      "t_ms": 41478.786
+    },
+    {
+      "kind": "state",
+      "note": "生成第 7 轮候选",
+      "state": "updating",
+      "t_ms": 41492.369
+    },
+    {
+      "kind": "state",
+      "note": "下发第 7 轮候选",
+      "state": "measuring",
+      "t_ms": 41890.193
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 43312.395
+    },
+    {
+      "kind": "state",
+      "note": "适配重拟合",
+      "state": "updating",
+      "t_ms": 43312.45
+    },
+    {
+      "adaptation": {
+        "detail": "验证分数 0.6915 优于在位 0.7002",
+        "incumbent_score": 0.700151793064919,
+        "status": "promoted",
+        "train_rows": 7,
+        "validation_rows": 5,
+        "validation_score": 0.6914867847859326
+      },
+      "kind": "adaptation",
+      "state": null,
+      "t_ms": 45407.877
+    },
+    {
+      "kind": "state",
+      "note": "生成第 8 轮候选",
+      "state": "updating",
+      "t_ms": 45426.091
+    },
+    {
+      "kind": "state",
+      "note": "下发第 8 轮候选",
+      "state": "measuring",
+      "t_ms": 45861.674
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 47264.687
+    },
+    {
+      "kind": "state",
+      "note": "适配重拟合",
+      "state": "updating",
+      "t_ms": 47264.728
+    },
+    {
+      "adaptation": {
+        "detail": "验证分数 0.7073 优于在位 0.7136",
+        "incumbent_score": 0.7136417324340127,
+        "status": "promoted",
+        "train_rows": 7,
+        "validation_rows": 6,
+        "validation_score": 0.7072557826672462
+      },
+      "kind": "adaptation",
+      "state": null,
+      "t_ms": 48986.847
+    },
+    {
+      "kind": "state",
+      "note": "生成第 9 轮候选",
+      "state": "updating",
+      "t_ms": 49004.614
+    },
+    {
+      "kind": "state",
+      "note": "下发第 9 轮候选",
+      "state": "measuring",
+      "t_ms": 49308.592
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 50673.009
+    },
+    {
+      "kind": "state",
+      "note": "适配重拟合",
+      "state": "updating",
+      "t_ms": 50673.045
+    },
+    {
+      "adaptation": {
+        "detail": "验证分数 0.7208 优于在位 0.7245",
+        "incumbent_score": 0.724471509968868,
+        "status": "promoted",
+        "train_rows": 8,
+        "validation_rows": 6,
+        "validation_score": 0.7207701742135473
+      },
+      "kind": "adaptation",
+      "state": null,
+      "t_ms": 52967.842
+    },
+    {
+      "kind": "state",
+      "note": "生成第 10 轮候选",
+      "state": "updating",
+      "t_ms": 52988.977
+    },
+    {
+      "kind": "state",
+      "note": "下发第 10 轮候选",
+      "state": "measuring",
+      "t_ms": 53471.025
+    },
+    {
+      "kind": "round",
+      "state": "measuring",
+      "t_ms": 54478.679
+    },
+    {
+      "kind": "state",
+      "note": "达到最大轮数，当前相位保持",
+      "state": "stopped",
+      "t_ms": 54478.695
+    }
+  ]
+}

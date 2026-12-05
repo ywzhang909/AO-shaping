@@ -1,0 +1,32 @@
+{
+  "schema": "direction_amplitude_abba_capture/1/device_lock/1",
+  "generated_at_utc": "2026-12-03T10:44:38.504467+00:00",
+  "wait_budget_s": 180.0,
+  "device_wait": {
+    "budget_s": 180.0,
+    "status": "stale",
+    "waited_s": 0.0,
+    "own_process_tree": false,
+    "holder_pid": null,
+    "holder_cmdline": null,
+    "detail": "SDK 报设备被占, 但设备锁是空的 (没有任何活着的持有者) —— 陈旧句柄",
+    "remedy": "给 SLM 控制器物理断电重置 (断电几秒再上电) —— 排队等不来, 陈旧句柄只能靠断电清掉"
+  },
+  "lock": {
+    "path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\ao_shaping\\device_mutex\\bench.lock",
+    "held": true,
+    "acquired_utc": "2026-12-03T10:28:48.652531+00:00",
+    "held_s": 946.842,
+    "released": true,
+    "release_error": null,
+    "released_utc": "2026-12-03T10:44:35.496137+00:00"
+  },
+  "release": {
+    "slm_released": true,
+    "residual_processes": {
+      "count": 0,
+      "processes": [],
+      "error": null
+    }
+  }
+}

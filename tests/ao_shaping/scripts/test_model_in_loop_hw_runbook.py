@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -123,12 +124,14 @@ class MockCamera:
         frame = rng.random((self.SIZE, self.SIZE))
         yy, xx = np.mgrid[0 : self.SIZE, 0 : self.SIZE]
         frame *= np.exp(-((xx - self.SIZE / 2) ** 2 + (yy - self.SIZE / 2) ** 2) / 32.0)
-        # Scaled below full scale on purpose: ``shoot`` raises on ``max >= 250`` (the
-        # Daheng saturation guard) and the runbook itself warns at 0.98*FULL_SCALE.
-        # ``rng.random()`` over a 64x64 grid peaks near 0.999, so a *255.0 scale
-        # produced frames at ~254 and tripped the guard during long sweeps. 200.0
-        # keeps every stand-in frame bright but unsaturated, which is what a
-        # healthy bench frame looks like.
+        # Scaled below full scale on purpose: ``shoot`` raises via
+        # ``common.is_saturated(frame, cam)`` (bit-depth aware) and the runbook
+        # itself warns at 0.98 * ``common.full_scale(frame, cam)``. The stand-in
+        # reports no bit depth, so both resolve to the float-frame fallback
+        # 255.0; ``rng.random()`` over a 64x64 grid peaks near 0.999, so a
+        # *255.0 scale produced frames at ~254 and tripped the guard during long
+        # sweeps. 200.0 keeps every stand-in frame bright but unsaturated, which
+        # is what a healthy bench frame looks like.
         return frame * 200.0
 
 
@@ -158,6 +161,11 @@ def _args(runbook: Any, tmp_path: Path, **over: Any) -> Any:
         stage="all", out=tmp_path, probes=3, region=32, far_field_size=256,
         collect_disc=60, target_cam_px=8.0, shape_iterations=5, slm_number=1,
         slm_wavelength=1064, cam_type="daheng", cam_id=0,
+        # The runbook requests Mono12 by default (--bit-depth 12, full scale
+        # 4095) and verifies the device read-back after open; the mock reports
+        # no bit depth, so the verification is skipped for it. This default
+        # keeps the stage tests aligned with what the CLI now requests.
+        bit_depth=12,
         # A simulated camera has no saturation ceiling, so the stage tests are
         # free to use a bench-typical exposure; ``shoot`` skips the real-hardware
         # guard for mocks. The hardware path is covered by TestExposureGuardUnits.
@@ -844,3 +852,196 @@ class TestDryRun:
         out = capsys.readouterr().out
         assert "dry-run" in out
         assert "panel placement" in out
+
+
+# ---------------------------------------------------------------------------
+# Retest preflight / plan-only (docs/dev/pupil_b_retest_checklist_20261203.md)
+# ---------------------------------------------------------------------------
+RETEST_ARGS = (
+    "--region", "256", "--far-field-size", "4096", "--collect-disc", "262",
+    "--zernike-radius", "262", "--illumination-radius-px", "262",
+    "--pupil-center", "1050,712", "--target-cam-px", "40",
+    "--shape-iterations", "150", "--weight-uniformity", "0.2",
+    "--weight-efficiency", "0.8", "--exposure-ms", "0.08", "--frames", "3",
+    "--discard", "3", "--settle-s", "0.5", "--max-wait-s", "6.0",
+)
+
+
+def _retest_args(runbook: Any, tmp_path: Path, **over: Any) -> Any:
+    """The checklist §3 run-path namespace, not the stage-test toy geometry."""
+    base = dict(
+        stage="shape", out=tmp_path, region=256, far_field_size=4096,
+        collect_disc=262, zernike_radius=262, illumination_radius_px=262.0,
+        pupil_center="1050,712", target_cam_px=40.0, shape_iterations=150,
+        weight_uniformity=0.2, weight_efficiency=0.8, exposure_ms=0.08,
+        frames=3, discard=3, settle_s=0.5, max_wait_s=6.0,
+        cooldown_s=220.0, dry_run=False,
+    )
+    base.update(over)
+    return _args(runbook, tmp_path, **base)
+
+
+def _write_retest_geometry(runbook: Any, out: Path) -> Path:
+    from ao_shaping.optimizer.wfless.model_in_loop_shaping import BenchGeometry
+
+    geo = BenchGeometry(
+        panel_disc_radius=262, region=256, beam_waist_panel_px=524.0,
+        far_field_size=4096, camera_px_per_model_px=0.9231234723925487,
+        spot_fwhm_camera_px=15.52, spot_fwhm_model_px=16.66,
+        correlation=0.954,
+    )
+    path = out / "bench_geometry.json"
+    path.write_text(runbook.geometry_to_json(geo), encoding="utf-8")
+    return path
+
+
+def _check(report: dict[str, Any], check_id: str) -> dict[str, Any]:
+    return next(check for check in report["checks"] if check["id"] == check_id)
+
+
+def _forbid_devices(monkeypatch: pytest.MonkeyPatch, module: Any) -> list[str]:
+    """Any device open/shoot marks the test failed; returns the call log."""
+    calls: list[str] = []
+
+    def boom(name: str) -> Any:
+        def fail(*_args: Any, **_kwargs: Any) -> Any:
+            calls.append(name)
+            raise AssertionError(f"device path {name} must not be reached")
+        return fail
+
+    monkeypatch.setattr(module, "Santec", boom("Santec"))
+    monkeypatch.setattr(module, "create_camera", boom("create_camera"))
+    return calls
+
+
+class TestRetestPreflight:
+    """The offline retest checks: no bench_geometry, consistency, lock, cooldown."""
+
+    def test_missing_geometry_fails_without_devices(
+        self, runbook: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls = _forbid_devices(monkeypatch, runbook)
+        exit_code = runbook.main(
+            ["--stage", "preflight", "--out", str(tmp_path), *RETEST_ARGS]
+        )
+        assert exit_code == 2, "a missing bench_geometry.json must not exit 0"
+        report = json.loads(
+            (tmp_path / "preflight_check.json").read_text(encoding="utf-8")
+        )
+        assert report["overall"] == "fail"
+        assert _check(report, "bench_geometry")["verdict"] == "FAIL"
+        assert calls == []
+
+    def test_consistent_geometry_passes(
+        self, runbook: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls = _forbid_devices(monkeypatch, runbook)
+        _write_retest_geometry(runbook, tmp_path)
+        exit_code = runbook.main(
+            ["--stage", "preflight", "--out", str(tmp_path), *RETEST_ARGS]
+        )
+        assert exit_code == 0
+        report = json.loads(
+            (tmp_path / "preflight_check.json").read_text(encoding="utf-8")
+        )
+        assert report["overall"] == "pass"
+        assert _check(report, "run_path_consistency")["verdict"] == "PASS"
+        assert _check(report, "budget_point")["verdict"] == "PASS"
+        assert calls == []
+
+    def test_mismatched_zernike_radius_fails(
+        self, runbook: Any, tmp_path: Path
+    ) -> None:
+        _write_retest_geometry(runbook, tmp_path)
+        args = _retest_args(runbook, tmp_path, zernike_radius=999)
+        report = runbook.run_preflight(args, tmp_path, strict_geometry=True)
+        check = _check(report, "run_path_consistency")
+        assert check["verdict"] == "FAIL"
+        assert "--zernike-radius 999" in check["detail"]
+        assert report["overall"] == "fail"
+
+    def test_held_lock_fails_and_stage_shape_never_opens_devices(
+        self, runbook: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _write_retest_geometry(runbook, tmp_path)
+        calls = _forbid_devices(monkeypatch, runbook)
+        # A fake holder that is a live pid (the test process): held, not stale.
+        (tmp_path / ".device.lock").write_text(
+            json.dumps({"pid": os.getpid(), "cmdline": "fake holder"}),
+            encoding="utf-8",
+        )
+        with pytest.raises(SystemExit) as excinfo:
+            runbook.stage_shape(_retest_args(runbook, tmp_path), tmp_path)
+        assert "preflight FAIL" in str(excinfo.value)
+        assert calls == [], "a held lock must abort before any device is opened"
+        report = json.loads(
+            (tmp_path / "preflight_check.json").read_text(encoding="utf-8")
+        )
+        assert _check(report, "device_cooldown")["verdict"] == "FAIL"
+
+    def test_cooldown_window(
+        self, runbook: Any, tmp_path: Path
+    ) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        args = _retest_args(runbook, tmp_path)
+        missing = runbook.run_preflight(
+            args, tmp_path, strict_geometry=False, write=False
+        )
+        assert _check(missing, "device_cooldown")["verdict"] == "PASS", (
+            "no lock/evidence file means idle"
+        )
+
+        lock_path = tmp_path / "device_lock.json"
+        fresh = datetime.now(timezone.utc) - timedelta(seconds=30)
+        lock_path.write_text(
+            json.dumps({"lock": {"held": False, "released_utc": fresh.isoformat()}}),
+            encoding="utf-8",
+        )
+        report = runbook.run_preflight(
+            args, tmp_path, strict_geometry=False, write=False
+        )
+        check = _check(report, "device_cooldown")
+        assert check["verdict"] == "FAIL"
+        assert "wait" in check["detail"]
+
+        old = datetime.now(timezone.utc) - timedelta(seconds=300)
+        lock_path.write_text(
+            json.dumps({"lock": {"held": False, "released_utc": old.isoformat()}}),
+            encoding="utf-8",
+        )
+        report = runbook.run_preflight(
+            args, tmp_path, strict_geometry=False, write=False
+        )
+        assert _check(report, "device_cooldown")["verdict"] == "PASS"
+
+    def test_bad_weights_fail(self, runbook: Any, tmp_path: Path) -> None:
+        _write_retest_geometry(runbook, tmp_path)
+        args = _retest_args(
+            runbook, tmp_path, weight_uniformity=0.5, weight_efficiency=0.6
+        )
+        report = runbook.run_preflight(args, tmp_path, strict_geometry=False)
+        assert _check(report, "weights")["verdict"] == "FAIL"
+
+    def test_plan_only_prints_command_and_occupancy_without_devices(
+        self, runbook: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        calls = _forbid_devices(monkeypatch, runbook)
+        geometry_path = _write_retest_geometry(runbook, tmp_path)
+        before = geometry_path.read_bytes()
+        exit_code = runbook.main(
+            ["--stage", "shape", "--dry-run", "--out", str(tmp_path), *RETEST_ARGS]
+        )
+        out = capsys.readouterr().out
+        assert exit_code == 0
+        assert "scripts/slm/model_in_loop_hw_runbook.py --stage shape" in out
+        assert "-X utf8" in out
+        assert "--weight-uniformity 0.2 --weight-efficiency 0.8" in out
+        assert "SLM #1" in out and "shoot" in out
+        assert "冷却" in out
+        assert "plan-only" in out
+        assert calls == [], "plan-only must never open a device"
+        assert geometry_path.read_bytes() == before, (
+            "plan-only must not overwrite the run-path bench_geometry.json"
+        )

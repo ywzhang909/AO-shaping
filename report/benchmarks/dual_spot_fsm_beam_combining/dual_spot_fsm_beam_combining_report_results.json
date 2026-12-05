@@ -1,0 +1,253 @@
+{
+  "open_loop": {
+    "steady_rms": 1.8098752672930443,
+    "settling_time": NaN,
+    "overshoot": 0.0,
+    "command_rms": 0.0,
+    "passes": false
+  },
+  "tuning": [
+    {
+      "method": "ziegler_nichols",
+      "p": 27.542940116583825,
+      "i": 350.3420460809185,
+      "d": 0.5413377859950798,
+      "k": 0.04998615886211961,
+      "tau": 0.0450989942813636,
+      "theta": 0.03930864197530865,
+      "steady_rms": 1.8437592021793312,
+      "command_rms": 79.71830265399083,
+      "passes": false
+    },
+    {
+      "method": "cohen_coon",
+      "p": 35.60465129325258,
+      "i": 485.9259653560978,
+      "d": 0.4393146914294285,
+      "k": 0.04998615886211961,
+      "tau": 0.0450989942813636,
+      "theta": 0.03930864197530865,
+      "steady_rms": 11.777113865119228,
+      "command_rms": 387.2710018190541,
+      "passes": false
+    },
+    {
+      "method": "amigo",
+      "p": 14.329710141357602,
+      "i": 308.3580474198876,
+      "d": 0.22326171660702424,
+      "k": 0.04998615886211961,
+      "tau": 0.0450989942813636,
+      "theta": 0.03930864197530865,
+      "steady_rms": 1.0111182029482177,
+      "command_rms": 47.16405373859437,
+      "passes": false
+    }
+  ],
+  "optimization": {
+    "grid": {
+      "name": "grid",
+      "p": 19.106280188476802,
+      "i": 154.1790237099438,
+      "d": 0.18605143050585354,
+      "objective": 0.6062225283301836,
+      "evals": 343,
+      "wall_s": 76.80676449998282,
+      "steady_rms": 0.936849371333722,
+      "passes": true
+    },
+    "nelder_mead": {
+      "name": "nelder_mead",
+      "p": 14.23669256798952,
+      "i": 314.856735917985,
+      "d": 0.23835811946260696,
+      "objective": 0.709002556639998,
+      "evals": 160,
+      "wall_s": 36.02580790000502,
+      "steady_rms": 0.9855793094914795,
+      "passes": true
+    }
+  },
+  "rate_scan": {
+    "pairs": [
+      {
+        "control_hz": 50.0,
+        "camera_hz": 25.0,
+        "steady_rms": 1.2449162472761899,
+        "settling_time": 1.96,
+        "overshoot": 0.8300543982181023,
+        "command_rms": 54.361318485765075,
+        "passes": false
+      },
+      {
+        "control_hz": 50.0,
+        "camera_hz": 50.0,
+        "steady_rms": 1.046547313690955,
+        "settling_time": 1.8800000000000001,
+        "overshoot": 0.9154575966314319,
+        "command_rms": 42.56483261590313,
+        "passes": false
+      },
+      {
+        "control_hz": 50.0,
+        "camera_hz": 100.0,
+        "steady_rms": 1.4632488354526025,
+        "settling_time": 1.96,
+        "overshoot": 0.7627973538142009,
+        "command_rms": 46.928380890150166,
+        "passes": false
+      },
+      {
+        "control_hz": 100.0,
+        "camera_hz": 25.0,
+        "steady_rms": 1.0763181254526188,
+        "settling_time": 1.99,
+        "overshoot": 0.46816322522735004,
+        "command_rms": 51.80398864950641,
+        "passes": false
+      },
+      {
+        "control_hz": 100.0,
+        "camera_hz": 50.0,
+        "steady_rms": 1.0390770424400613,
+        "settling_time": 1.97,
+        "overshoot": 0.9609814270429878,
+        "command_rms": 43.77843161112214,
+        "passes": false
+      },
+      {
+        "control_hz": 100.0,
+        "camera_hz": 100.0,
+        "steady_rms": 0.958074688495235,
+        "settling_time": 1.99,
+        "overshoot": 0.5252846311754903,
+        "command_rms": 39.742574277934004,
+        "passes": true
+      },
+      {
+        "control_hz": 200.0,
+        "camera_hz": 25.0,
+        "steady_rms": 1.5672676104275385,
+        "settling_time": 1.925,
+        "overshoot": 0.9445700868999038,
+        "command_rms": 54.09076612106925,
+        "passes": false
+      },
+      {
+        "control_hz": 200.0,
+        "camera_hz": 50.0,
+        "steady_rms": 0.8463930053527601,
+        "settling_time": 1.975,
+        "overshoot": 0.8553610887411499,
+        "command_rms": 45.141481114467226,
+        "passes": true
+      },
+      {
+        "control_hz": 200.0,
+        "camera_hz": 100.0,
+        "steady_rms": 1.0092979703056078,
+        "settling_time": 1.84,
+        "overshoot": 0.9635220712575018,
+        "command_rms": 53.48197807469059,
+        "passes": false
+      }
+    ],
+    "open_loop": {
+      "steady_rms": 1.291602494069625,
+      "settling_time": 1.93,
+      "overshoot": 0.8895364077705188,
+      "command_rms": 0.0,
+      "passes": false
+    },
+    "settle_by_control": {
+      "50.0": 0.0,
+      "100.0": 0.3333333333333333,
+      "200.0": 0.3333333333333333
+    }
+  },
+  "speed": {
+    "centroid_variants": {
+      "cython": {
+        "full": 6.225000834092498e-05,
+        "roi": 1.2899981811642647e-05,
+        "threshold": 0.00010300002759322524,
+        "downsample": 2.889998722821474e-05
+      },
+      "numba": {
+        "full": 5.7049968745559454e-05,
+        "roi": 9.70007386058569e-06,
+        "threshold": 0.00010009994730353355,
+        "downsample": 2.0000035874545574e-05
+      },
+      "numpy": {
+        "full": 0.00021824997384101152,
+        "roi": 5.154992686584592e-05,
+        "threshold": 0.00025969999842345715,
+        "downsample": 8.74000252224505e-05
+      }
+    },
+    "tuning_formulas": {
+      "ziegler_nichols": 0.23100344999693334,
+      "cohen_coon": 0.23267469997517765,
+      "amigo": 0.23032725002849475
+    },
+    "optimization": {
+      "grid": {
+        "best_pid": [
+          18.36196007772255,
+          175.17102304045926,
+          0.5413377859950799
+        ],
+        "objective": 0.7204505213170498,
+        "evals": 343,
+        "wall_s": 77.35925280000083
+      },
+      "nelder_mead": {
+        "best_pid": [
+          27.52230770580976,
+          350.77344076857594,
+          0.5678042331132227
+        ],
+        "objective": 0.7594814705901931,
+        "evals": 165,
+        "wall_s": 37.154130700044334
+      },
+      "base_pid": [
+        27.542940116583825,
+        350.3420460809185,
+        0.5413377859950798
+      ]
+    },
+    "turbulence_render": {
+      "turbulence_screen_s": 0.0005718499887734652,
+      "render_frame_s": 0.001036750036291778
+    }
+  },
+  "wall_s": 242.86038780002855,
+  "params": {
+    "width": 200,
+    "height": 200,
+    "spot_sigma_px": 4.0,
+    "peak_intensity": 220.0,
+    "noise_std": 2.0,
+    "cn2": 1e-13,
+    "n_grid": 64,
+    "aperture_size": 0.05,
+    "wavelength": 5.32e-07,
+    "l_max": 10.0,
+    "l_min": 0.0001,
+    "propagation_distance": 1.0,
+    "disc_fraction": 0.9,
+    "turbulence_decorrelation_s": 1.0,
+    "k_tilt_px_per_rad": 20.0,
+    "tau_fsm_s": 0.05,
+    "fsm_delay_s": 0.05,
+    "k_plant_px_per_command": -0.05,
+    "command_limit": 1000.0,
+    "control_rate_hz": 100.0,
+    "camera_rate_hz": 50.0,
+    "duration_s": 2.0,
+    "combining_tolerance_px": 1.0,
+    "seed": 42
+  }
+}

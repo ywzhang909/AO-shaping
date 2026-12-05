@@ -39,6 +39,7 @@ class _Args:
         self.frames = 2
         self.settle_s = 0.5
         self.wait_until_idle = 120.0
+        self.post_acquire_delay_s = 210.0
 
 
 # --------------------------------------------------------------------------- #

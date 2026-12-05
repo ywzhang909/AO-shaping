@@ -46,7 +46,6 @@
 | `dev/extension_guide.md` | 二次开发与扩展指南：改动分层路由 + 最小模板（何时加新设备/算法/CLI，复用哪些 canonical 入口） |
 | `dev/todo_archive.md` | 已决事项档案（每条都是"一次决策的证据"，非变更日志） |
 | `dev/unified_shaping_measurement_standard_20261201.md` | **整形测量与验收统一口径（唯一）**：复核 11-22—12-01 文本指出的 I1–I19 不一致逐条归属 + 统一标准（有效方向数 `n_eff`、交付布局 `center_padded`、counts vs counts/ms、三分母、验收三段式、归因边界）；只登记不改生产代码 |
-| `dev/amplitude_abba_onmachine_checklist_20261201.md` | **E1 同方向多幅值 ABBA 实验清单**：86 状态/430 帧采集命令、暗场与判读步骤、设备纪律四点、冻结判据表、失败处置 |
 
 ## 开发手册（call_graph_wiki）— 53 篇
 
@@ -107,6 +106,7 @@
 | `slm/align_windowed.md` | SLM+CCD 装配对准（相机 ROI 开窗自动 0级/±1级 对准） |
 | `slm/slm_patterns/shaping.md` | SLM 整形图案说明 |
 | `slm/slm_transfer_workflow.md` | 三形状（方/三角/星）物理预测模型整形统一入口 `python -m ao_shaping.tools.slm.transfer`：规划、物理迁移、GS 初始化、曝光响应、展宽校准、CCD 锚定可微优化与原始数据验收 |
+| `slm/slm_mil_transfer_methodology.md` | 无时效限制的规划/实验中/实验后方法论与三阶段报告规范（规则唯一来源，供 `slm-mil-transfer` skill 检索；历史证据仍留在 skill 的 `references/history.md`） |
 
 ## GUI 桌面端（PySide6）
 

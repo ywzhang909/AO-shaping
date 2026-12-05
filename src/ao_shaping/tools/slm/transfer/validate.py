@@ -21,7 +21,6 @@ import argparse
 import json
 import pickle
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -70,8 +69,12 @@ from ao_shaping.tools.slm.transfer.session_plan import (
 from ao_shaping.tools.slm.transfer.acceptance_state import (
     AcceptanceState, CandidateHistory, EvidenceRecord,
 )
+from ao_shaping.tools.slm.transfer.aperture_gate import (
+    CCD_DECISION_SOURCES, attach_acceptance_evidence,
+)
 from ao_shaping.tools.slm.transfer.protocol import acceptance_gate
 from ao_shaping.utils.image.target import TRANSFER_SHAPE_CHOICES
+from ao_shaping.utils.slm.round_writer import CaptureRoundWriter
 
 
 def replay_seed(directory, shape, xy, target):
@@ -83,7 +86,7 @@ def replay_seed(directory, shape, xy, target):
         return saved["model_phase"].copy()
 
 
-class _CaptureWriter:
+class _CaptureWriter(CaptureRoundWriter):
     """Serialise capture npz writes on one background thread.
 
     Why: ``np.savez_compressed`` of one capture costs 1155 ms here (46 MB of
@@ -93,28 +96,17 @@ class _CaptureWriter:
     settle therefore removes it from the critical path.
 
     One worker, so writes stay in order. Exceptions are re-raised by
-    :meth:`close` rather than lost in the thread.
+    :meth:`close` rather than lost in the thread. 实现委托共享
+    :class:`CaptureRoundWriter` (见 :mod:`ao_shaping.utils.slm.round_writer`),
+    合并了原先 ``_CaptureWriter`` 与 ``_DatasetWriter`` 两份重复实现.
     """
 
     #: Beyond this backlog the loop waits for the oldest write instead of
     #: queueing more: a slowing disk must slow the session, not grow memory.
-    _MAX_PENDING = 3
+    _MAX_PENDING = CaptureRoundWriter.DEFAULT_MAX_PENDING
 
     def __init__(self) -> None:
-        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture-writer")
-        self._pending: list = []
-
-    def submit(self, path: Path, payload: dict) -> None:
-        if len(self._pending) >= self._MAX_PENDING:
-            self._pending.pop(0).result()
-        self._pending.append(self._pool.submit(np.savez_compressed, Path(path), **payload))
-
-    def close(self) -> None:
-        """Wait for every queued write, then re-raise the first failure."""
-        self._pool.shutdown(wait=True)
-        for future in self._pending:
-            future.result()
-        self._pending.clear()
+        super().__init__(workers=1, max_pending=self._MAX_PENDING)
 
 
 def _milliseconds(**segments: float) -> dict:
@@ -151,7 +143,8 @@ def _sequential_ccd_decision(args, anchor_row, b1):
 
 #: 候选决策里标明"独立 CCD 实测"的 acceptance 标签。只有这些来源允许把候选
 #: 推进到 device_pass / accepted；model_only 只有模型损失，永远停在 model_pass。
-_CCD_DECISION_SOURCES = frozenset({"paired_abba", "sequential_ccd", "nonmonotone_ccd"})
+#: 词汇本体在 ``aperture_gate``（接线层），这里只做别名，两处不会各写一份。
+_CCD_DECISION_SOURCES = CCD_DECISION_SOURCES
 
 
 def _evidence_records(decision: dict) -> dict[str, EvidenceRecord]:
@@ -163,14 +156,10 @@ def _evidence_records(decision: dict) -> dict[str, EvidenceRecord]:
     ``independent=True``、id 非空。缺任一条、类型不符或 id 为空，都按「没有这条
     证据」处理（返回里没有该键），绝不在这里造一个 id。
 
-    已知缺口（记录而非填补）：本仓库当前的采集行
-    （``_capture_manifest_rows`` 仅 label/file/exposure_ms/metrics/epoch）、
-    ``_sequential_ccd_decision`` 与 ``preflight.accept_fixed_aperture`` 的返回
-    都不写 ``evidence`` / 采集 id，固定孔径阈值也只是
-    ``protocol.DEFAULT_FIXED_APERTURE`` 常量、并非由冻结窗口实测冻结。因此在
-    上游补上「逐次采集 id + 冻结窗口实测阈值」之前，
-    :func:`_resolve_acceptance_state` 不会给出 ACCEPTED —— 这是拒绝把没有的
-    证据说成有，不是放松门禁。
+    证据来源：``_run_validate_blocks`` 在 CCD 判据接受后调用
+    :func:`aperture_gate.attach_acceptance_evidence`，把 ``device_pass``（候选
+    采集）与 ``accepted``（单独补的一次验收采集）两条不同文件名的记录写进
+    ``decision["evidence"]``。缺任一条按「没有这条证据」处理，绝不在这里造 id。
     """
     raw = decision.get("evidence")
     if not isinstance(raw, dict):
@@ -202,7 +191,8 @@ def _fixed_aperture_verdict(decision: dict) -> dict:
     """用 protocol.acceptance_gate 对固定孔径指标做独立门禁判读。
 
     _sequential_ccd_decision 目前只比较 B1 与锚点的单一指标（cv/loss），
-    **不产出** 固定孔径读数（ee_rel / core_snr / leakage_fraction / 零级重叠）。
+    固定孔径读数（ee_rel / core_snr / leakage_fraction / 零级重叠）由
+    :func:`aperture_gate.attach_acceptance_evidence` 挂在决策上。
     缺任何一项就让 acceptance_gate 判 indeterminate，绝不臆造数值。
     """
     metrics = decision.get("aperture_metrics") or {}
@@ -692,6 +682,7 @@ def run(args, *, on_frame=None, session=None):
         bit_depth=bit_depth,
         blocks_for=blocks_for,
         camera_options=camera_options,
+        centre=centre,
         configured_daheng_exposure_limit=configured_daheng_exposure_limit,
         counts_scale=counts_scale,
         create_camera=create_camera,
@@ -951,6 +942,7 @@ def _run_validate_session(
     bit_depth: object,
     blocks_for: object,
     camera_options: object,
+    centre: object,
     configured_daheng_exposure_limit: object,
     counts_scale: object,
     create_camera: object,
@@ -1116,6 +1108,7 @@ def _run_validate_session(
                     blocks_for=blocks_for,
                     cam=cam,
                     capture=capture,
+                    centre=centre,
                     device=device,
                     explore_temperature=explore_temperature,
                     exposure=exposure,
@@ -1150,6 +1143,7 @@ def _run_validate_shapes(
     blocks_for: object,
     cam: object,
     capture: object,
+    centre: object,
     device: object,
     explore_temperature: object,
     exposure: object,
@@ -1220,6 +1214,7 @@ def _run_validate_shapes(
             best=best,
             blocks=blocks,
             capture=capture,
+            centre=centre,
             champion=champion,
             device=device,
             exposure=exposure,
@@ -1490,6 +1485,7 @@ def _run_validate_blocks(
     best: object,
     blocks: object,
     capture: object,
+    centre: object,
     champion: object,
     device: object,
     exposure: object,
@@ -1624,6 +1620,7 @@ def _run_validate_blocks(
             else:
                 decision = model_only_decision(optimizer.loss_history)
             entry = dict(shape=shape, block=block, **decision, **clock())
+        attach_acceptance_evidence(decision, entry, live_row, capture=capture, args=args, shape=shape, block=block, candidate=candidate, objective=objective, centre=centre)
         # 把候选决策映射到 AcceptanceState 阶梯。只有"独立 CCD 证据 + 固定孔径
         # 门禁判 accepted"才推进到 ACCEPTED 并更新 best；model_only 最多停在
         # MODEL_PASS，indeterminate/rejected 不更新 best。

@@ -91,6 +91,16 @@ PLAN_SCHEMA = "issue247-238-probes-plan/v1"
 SUMMARY_SCHEMA = "issue247-238-probes-summary/v1"
 RELEASED_SCHEMA = "unified-missing-data-capture-released/v1"
 
+#: 采集前的面板双读门（``scripts/slm/panel_double_read_gate_20261204.py``）。
+#: 默认**常开**：判据 = 同一次 open 会话内连续两次只读面板态都 ``ok`` 且
+#: ``addressing_fingerprint`` 逐位等于冻结基线（2026-11-28 基线）。
+#: 不提供关闭开关 —— 门是预注册判据，不是可调阈值。
+PANEL_GATE_SCRIPT = "panel_double_read_gate_20261204.py"
+PANEL_GATE_BASELINE = (
+    "c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152"
+)
+PANEL_GATE_NAME = "panel_gate.json"
+
 STAGE_ORDER: tuple[str, ...] = ("P", "X")
 STAGE_LABELS: dict[str, str] = {
     "P": "panel_routing_reprobe",
@@ -377,6 +387,42 @@ def stage_x_crosstalk(
 # --------------------------------------------------------------------------- #
 
 
+def _load_panel_gate_module() -> Any:
+    """加载面板双读门模块（按路径加载，避免 ``scripts`` 包不在 sys.path 时失效）。"""
+    spec = importlib.util.spec_from_file_location(
+        "_issue247_238_panel_gate",
+        Path(__file__).resolve().with_name(PANEL_GATE_SCRIPT),
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {PANEL_GATE_SCRIPT!r}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_panel_gate(
+    *,
+    slm_number: int,
+    wait_until_idle_s: float,
+) -> tuple[dict[str, Any], int]:
+    """跑面板双读门；返回 ``(门文档, 退出码)``。
+
+    门**常开**（无关闭开关）：同一次 open 会话内连续两次只读面板态都须
+    ``overall_status == "ok"`` 且 ``addressing_fingerprint`` 逐位等于冻结基线。
+    只读：复用 ``panel_state_dump_20261128`` 的只读原语，不写面板。
+    """
+    gate = _load_panel_gate_module()
+    document, exit_code = gate.run_gate(
+        slm_number=int(slm_number),
+        max_table=gate.FROZEN_MAX_TABLE,
+        wait_until_idle_s=float(wait_until_idle_s),
+        gap_s=gate.DEFAULT_GAP_S,
+        baseline=PANEL_GATE_BASELINE,
+    )
+    return document, int(exit_code)
+
+
 def selected_stages(args: argparse.Namespace) -> list[str]:
     raw = str(args.stages).upper()
     if raw == "ALL":
@@ -398,6 +444,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--frames", type=int, default=2)
     p.add_argument("--settle-s", type=float, default=0.5)
     p.add_argument("--wait-until-idle", type=float, default=120.0)
+    p.add_argument(
+        "--post-acquire-delay-s",
+        type=float,
+        default=210.0,
+        metavar="S",
+        help=(
+            "面板双读门 close 之后、开采集设备之前持锁空等的秒数；"
+            "门本身 open/close 一次（只读），故门→采集必须隔 ≥200 s"
+            "（SLM #1 背靠背 open/close 间隔 <200 s 会假死）"
+        ),
+    )
     p.add_argument("--stages", default="ALL")
     return p
 
@@ -447,6 +504,14 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
         "stage_order": list(STAGE_ORDER),
         "stages_selected": selected_stages(args),
         "stages": stage_specs,
+        "panel_gate": {
+            "enabled": True,
+            "script": PANEL_GATE_SCRIPT,
+            "baseline_addressing_fingerprint": PANEL_GATE_BASELINE,
+            "readouts": 2,
+            "abort_on_failure": True,
+            "post_gate_delay_s": float(args.post_acquire_delay_s),
+        },
         "exit_codes": {"ok": EXIT_OK, "error": EXIT_ERROR, "no_lock": EXIT_NO_LOCK},
     }
 
@@ -475,6 +540,62 @@ def execute(args: argparse.Namespace, plan_record: dict[str, Any]) -> int:
                          ensure_ascii=False))
         return EXIT_NO_LOCK
     _journal(journal, "device_lock", status="acquired")
+
+    # 面板双读门（常开）：在第一次开设备之前复核面板寻址态。
+    # 门自己开/关一次 SLM（只读）；门失败 ⇒ 中止采集，落 ``panel_gate.json``
+    # 并按既有 abort+release 契约释放设备锁后退出。
+    try:
+        gate_document, gate_exit = run_panel_gate(
+            slm_number=int(args.slm_number),
+            wait_until_idle_s=float(args.wait_until_idle),
+        )
+    except Exception as exc:  # pragma: no cover - 面向操作者的保护
+        gate_document = {
+            "schema": "panel-double-read-gate/1",
+            "passed": False,
+            "detail": "device unavailable",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+        gate_exit = EXIT_ERROR
+
+    write_json(out / PANEL_GATE_NAME, gate_document)
+    if gate_exit != 0:
+        print(
+            f"ABORT: 面板双读门未通过（exit={gate_exit}, "
+            f"detail={gate_document.get('detail')}）；本次不进入采集",
+            file=sys.stderr,
+        )
+        _journal(journal, "panel_gate", status="failed", exit_code=gate_exit)
+        lock_released = False
+        try:
+            lock.release()
+            lock_released = True
+        except Exception:
+            lock_released = False
+        released = {
+            "schema": RELEASED_SCHEMA,
+            "slm_closed": False,
+            "camera_closed": False,
+            "lock_released": lock_released,
+            "status": "panel_gate_failed",
+            "error": f"panel double-read gate failed: {gate_document.get('detail')}",
+            "released_at_utc": _utcnow(),
+        }
+        write_json(out / "released.json", released)
+        journal.close()
+        print(json.dumps({"overall_status": "panel_gate_failed", "out": str(out)},
+                         ensure_ascii=False))
+        return gate_exit
+    _journal(journal, "panel_gate", status="passed")
+
+    # 硬件纪律（相邻 SLM open/close 间隔 ≥200 s）：门刚 close SLM，采集设备
+    # 紧接着 open 会背靠背打到假死。持锁空等（默认 210 s），等待期间仍持有台面锁。
+    if args.post_acquire_delay_s > 0:
+        print(
+            f"持锁空等 {args.post_acquire_delay_s:.1f}s 再开采集设备"
+            "（门刚 close SLM：SLM #1 背靠背 open/close 间隔 <200 s 会假死）"
+        )
+        time.sleep(float(args.post_acquire_delay_s))
 
     summary: dict[str, Any] = {
         "schema": SUMMARY_SCHEMA,

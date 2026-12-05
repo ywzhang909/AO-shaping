@@ -25,6 +25,9 @@ _TARGET_COLOR = QColor(255, 190, 60)
 _INFO_BG = QColor(0, 0, 0, 150)
 _INFO_FG = QColor(225, 225, 235)
 
+#: 质心十字线的半臂长 (叠加层像素)
+CROSSHAIR_ARM_PX = 16.0
+
 
 def to_uint8(img: np.ndarray) -> np.ndarray:
     """把任意灰度数组安全地转成连续 uint8 视图 (供 QImage 直接引用)。"""
@@ -132,7 +135,7 @@ class VideoWidget(QWidget):
             painter.setPen(QPen(_CROSS_COLOR, 1.4))
             cx = metrics.cx * scale
             cy = metrics.cy * scale
-            arm = 16.0
+            arm = CROSSHAIR_ARM_PX
             painter.drawLine(QPointF(cx - arm, cy), QPointF(cx + arm, cy))
             painter.drawLine(QPointF(cx, cy - arm), QPointF(cx, cy + arm))
 

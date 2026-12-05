@@ -121,7 +121,7 @@ $env:PYTHONPATH = 'D:\Projects\TIFO\AO-shaping\.worktrees\mil\src'
 - 采集脚本的设备锁改进已落到 `mil` worktree 的工作区（未提交）：离线检查 `py_compile`、`ruff check` 均退出 0；`--help` 显示 `[--wait-until-idle SECONDS]`；plan-only 退出 0 且不创建 `--out` 目录、`sys.modules` 审计无驱动/锁模块泄漏；`--wait-until-idle -5` 以退出码 2 拒绝。**加锁与开设备的实际路径未经硬件执行**，本轮不把它算作已验证。
 - 当前主阻断项是 2026-11-18 扫描峰值满量程，以及需要在下一次实际会话重新做设备/曝光预检。没有新硬件授权前不执行采集。
 - 离线 `fit` 全链路已用 1107 数据集 + M3 checkpoint 以 2 次迭代试运行通过（CPU、退出码 0），热启动缺陷与 `PYTHONPATH` 要求见 §5；这部分仍是离线验证，不代表新数据可用。
-- 本计划由实际采集负责人确认时段、现场激光操作与设备状态后再转成实验中记录；执行后按 `libs/skills/slm-mil-transfer/references/reporting.md` 另写实验记录与释放状态，并附 `device_lock.json` 与 `config.json.script_sha256`。
+- 本计划由实际采集负责人确认时段、现场激光操作与设备状态后再转成实验中记录；执行后按 `docs/slm/slm_mil_transfer_methodology.md` §4 另写实验记录与释放状态（规则已从此前 skill 的 `references/reporting.md` 迁入），并附 `device_lock.json` 与 `config.json.script_sha256`。
 
 ## 7. 采集执行记录（2026-11-18 14:48–14:58 本地时间）
 

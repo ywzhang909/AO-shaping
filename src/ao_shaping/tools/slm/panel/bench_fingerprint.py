@@ -185,7 +185,7 @@ def measure_fingerprint(
     set_exposure_ms: Callable[[float], float],
     pupil_center_px: tuple[int, int],
     panel_shape: tuple[int, int] = (1200, 1920),
-    radius_px: float = 450.0,
+    radius_px: float = 262.0,
     extra_phase: np.ndarray | None = None,
     slm_number: int = 1,
     slm_wavelength: int = 1064,
@@ -409,7 +409,7 @@ def probe_session_fingerprint(
     cam_id: int = 0,
     *,
     pupil_center_px: tuple[int, int] = (960, 690),
-    radius_px: float = 450.0,
+    radius_px: float = 262.0,
     tilt_rad: float = TILT_RAD,
     exposure_ms: float | None = None,
     max_exposure_ms: float | None = None,
@@ -521,8 +521,8 @@ class FingerprintParams:
         float, option("--centre-y", help="入射中心 y 面板px (默认 690)")
     ] = 690.0
     radius_px: Annotated[
-        float, option("--radius-px", help="照明半径 面板px (默认 450)")
-    ] = 450.0
+        float, option("--radius-px", help="照明半径 面板px (默认 262)")
+    ] = 262.0
     tilt_rad: Annotated[
         float, option("--tilt-rad", help=f"已知倾斜幅度 rad (默认 {TILT_RAD})")
     ] = TILT_RAD
