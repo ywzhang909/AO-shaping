@@ -3,7 +3,7 @@
 > 状态：用户已明确「设备上线，开始采集」，本文件在**下发任何图样之前**写定，作为该窗口的
 > 唯一判据来源。窗口结束后不改本文件；与实测不符的部分在结论文档里逐条对照。
 >
-> 上游计划：`docs/dev/issue247_waveform_diagnostic_plan_20261121.md`
+> 上游计划：`docs/dev/next_experiment_plan_20261203.md` §2.1 T-A（原 #247 波形诊断计划项已并入）
 > 上游事实：`docs/dev/agent_notes_20261121.md` §5，`data/debug/hw_window_20261121b/issue247_axis/`，
 > `data/debug/hw_window_20261121/issue247_axis_b2d/`
 

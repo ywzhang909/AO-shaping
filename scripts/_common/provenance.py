@@ -4251,6 +4251,22 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
+    "report/shape_trials/pupil_b_shortloop_20261203/attribution_20261204.md": ReportProvenance(
+        script="scripts/slm/attrib_ee_mismatch_20261204.py",
+        command=(
+            ".venv\\Scripts\\python.exe -X utf8 "
+            "scripts/slm/attrib_ee_mismatch_20261204.py --reoptimize"
+        ),
+        environment="纯离线；只读 data/model_in_loop_hw 下两轮 NPY，不占 SLM / CCD / 激光",
+        note=(
+            "同相位差归因：43 vs 688 网格 px 窗口错位、平背景分母、曝光/信号级重投影、"
+            "settle 超时与冻结像差残差；含同曝光 A/B 复测方案（未执行）。"
+            "机读结果 data/debug/attrib_ee_mismatch_20261204/attribution.json。"
+            "报告内相对链接均可解析，无需加入 _PREEXISTING_BROKEN。"
+        ),
+        extra_scripts=("scripts/slm/analyze_retest_20261203.py",),
+    ),
+
     "report/shape_trials/stepC_closed_loop_acceptance_20261203.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线+硬件；13:20:59–13:21:20 UTC 上机占用 SLM #1 / CCD (daheng:0) / 激光 (1064 nm)，持锁 21.447 s，单次 open/close，未回零、未改激光状态",
@@ -4276,6 +4292,17 @@ REPORTS: dict[str, ReportProvenance] = {
             "门禁 corr 0.9384 / rel_l2 0.3283 通过，12 探针 CV 比 0.818–1.116，"
             "部署端 frozen 前向逐位复现 fitter（max|Δcorr| 4.29e-08 / max|Δrel_l2| 8.30e-08）。"
             "解除 delivery1920 门禁阻塞，不重复上机。"
+        ),
+    ),
+    "report/shape_trials/closed_loop_shaping_ab_plan_20261204/closed_loop_shaping_ab_plan_20261204.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；计划撰写（执行阶段占 SLM #1 + Daheng CCD，需逐次人工放行）",
+        extra_scripts=("scripts/slm/closed_loop_shaping_ab_selfcheck_20261204.py",),
+        note=(
+            "闭环整形效果验证 A/B 配对预注册计划（仅计划，本轮不打开设备）：以 delivery1920_lowfreq "
+            "为模型检查点，同曝光 before/shaped 配对 + holdout 目标 + 旧帧不复用；"
+            "40×40 ROI EE ≥ before 为硬门，CV 改善不单独判成功。"
+            "计划仅自检脚本退出 0 通过（门禁来源行号逐一校验）。"
         ),
     ),
     "report/shape_trials/direction_amplitude_abba_20261201/panel_dump/20261203T112002Z/summary.md": ReportProvenance(

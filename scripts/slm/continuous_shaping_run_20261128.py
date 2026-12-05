@@ -197,9 +197,29 @@ def psf_precheck(
     )
 
     params = load_frozen_parameters(checkpoint)
+    origin = (float(params.origin_xy[0]), float(params.origin_xy[1]))
+
+    # ---- 视场守卫：分析窗口中心必须在模型可表示视场内 ----
+    # 模型视场半宽约 30-40 px（+40 px 处信号衰减至 0.1，+60 px 全暗），
+    # 新窗口距 origin 119 px 时模型预测恒为背景 bias，refine_phase 全暗哨兵触发后 blocked。
+    # 保守阈值 40 px，超出则在计划阶段拒绝（不在设备上浪费）。
+    analysis_centre = (float(xy[..., 0].mean()), float(xy[..., 1].mean()))
+    dx = analysis_centre[0] - origin[0]
+    dy = analysis_centre[1] - origin[1]
+    dist = (dx**2 + dy**2) ** 0.5
+    FOV_GUARD_PX = 40.0
+    if dist > FOV_GUARD_PX:
+        return (
+            {"bias": float(params.bias_counts), "origin_xy": origin},
+            f"分析窗口 ({analysis_centre[0]:.0f}, {analysis_centre[1]:.0f}) 距模型校准原点 {origin} {dist:.1f} px，超过视场半宽 {FOV_GUARD_PX} px（模型在该窗口预测恒为背景 bias，全暗哨兵触发后 blocked）",
+        )
+
+    # 探针网格中心改为分析窗口（而非 origin），确保预检看到的与分析窗口一致
+    # 原逻辑以 origin 为中心，导致新窗口 (1226,985) 处的视场边界问题未能在 precheck 发现
     try:
-        centre = (float(params.origin_xy[0]), float(params.origin_xy[1]))
-        probe = FrozenDefocusForward(params, psf_probe_grid(centre), device=None)
+        probe = FrozenDefocusForward(
+            params, psf_probe_grid(analysis_centre), device=None
+        )
         psf = predict_psf_fwhm(probe, exposure_ms=float(exposure_ms), step_px=1.0)
         psf["probe_grid"] = "1px"
     except (AttributeError, TypeError, ValueError) as exc:
@@ -583,7 +603,25 @@ def execute(args: argparse.Namespace) -> int:
     grid_size = checkpoint_grid_size(checkpoint) or int(args.grid_size)
     specs = build_specs(args)
     validate_window(specs, args)
-    plan = build_plan(args, specs)
+
+    # 方案 A：预整形相位 → 跳过 start 路径点，直接从 final 验收
+    pre_shape_phase: np.ndarray | None = None
+    if args.pre_shape_phase:
+        pre_shape_path = resolve_path(args.pre_shape_phase)
+        if not pre_shape_path.exists():
+            logger.error("预整形相位文件不存在：{}", pre_shape_path)
+            return 2
+        pre_shape_phase = np.load(pre_shape_path)
+        logger.info(
+            "已加载预整形相位：{} shape={}", pre_shape_path, pre_shape_phase.shape
+        )
+        # 只保留 final 路径点（单点验收）
+        from ao_shaping.gui.slm.continuous_shaping import TrajectoryPlan
+
+        # 方案 A：单点验收（start=final，只验 final 矩形）
+        plan = TrajectoryPlan([specs[1], specs[1]])
+    else:
+        plan = build_plan(args, specs)
     policy = build_policy(args)
     xy = analysis_grid((float(args.centre_x), float(args.centre_y)), int(args.span))
     config = build_config(
@@ -646,13 +684,20 @@ def execute(args: argparse.Namespace) -> int:
         discard_frames=int(args.discard_frames),
     )
     sink, box = event_sink()
+    # 方案 A：预整形相位 + 载波作为起点；无预整形时退回全载波
+    if pre_shape_phase is not None:
+        start_phase = pre_shape_phase + build_carrier_phase(
+            float(args.carrier_tilt_y), grid_size
+        )
+    else:
+        start_phase = build_carrier_phase(float(args.carrier_tilt_y), grid_size)
     session = ContinuousShapingSession(
         bench,
         xy=xy,
         plan=plan,
         policy=policy,
         recorder=recorder,
-        start_phase=build_carrier_phase(float(args.carrier_tilt_y), grid_size),
+        start_phase=start_phase,
         forward=forward,
         candidate_policy="auto",
         allow_target_below_psf=bool(args.allow_target_below_psf),
@@ -757,9 +802,13 @@ def check_model(args: argparse.Namespace) -> int:
     policy = build_policy(args)
     grid_size = checkpoint_grid_size(checkpoint) or int(args.grid_size)
     xy = analysis_grid((float(args.centre_x), float(args.centre_y)), int(args.span))
+    # 方案 A 段 1（``--save-phase``）：输出的 φ_shape 要叠载波后在**新窗口**验收
+    # final 矩形，因此整形目标必须取 final（``specs[1]``）而非 start（``specs[0]``）。
+    # 两者半宽/半高不同（6/6 vs 8/5），取错会让段 2 的首帧系统性偏离验收口径。
+    shaping_spec = specs[1] if getattr(args, "save_phase", None) else specs[0]
     target = build_target(
         xy,
-        specs[0],
+        shaping_spec,
         soften_edge_px=policy.soften_edge_px,
         normalize_amplitude=policy.normalize_target_amplitude,
     )
@@ -853,8 +902,14 @@ def check_model(args: argparse.Namespace) -> int:
         "elapsed_s": round(time.monotonic() - started, 3),
         "note": "仅模型与候选生成：未导入驱动、未占用 SLM/CCD/激光",
     }
+    # 方案 A 段 1：保存预整形相位
+    if getattr(args, "save_phase", None):
+        out_path = resolve_path(args.save_phase)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(out_path, np.asarray(proposal.phase, dtype=np.float64))
+        logger.info("预整形相位已保存：{} shape={}", out_path, proposal.phase.shape)
     print(json.dumps(document, ensure_ascii=False, indent=2, default=str))
-    return 0 if document["ok"] else 1
+    return 0 if document["ok"] else 2
 
 
 class _SimBench:
@@ -1101,6 +1156,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=128,
         help="控制网格兜底；检查点可读时以检查点为准",
     )
+    model.add_argument(
+        "--pre-shape-phase",
+        type=str,
+        default=None,
+        help="预整形相位文件路径（.npy）；若提供，session 从该相位启动并叠加载波，跳过 start 路径点直接验收 final（方案 A 两段式）",
+    )
+    model.add_argument(
+        "--save-phase",
+        type=str,
+        default=None,
+        help="--check-model 时保存优化相位到 .npy（方案 A 段 1 输出）",
+    )
     device = parser.add_argument_group("设备（--execute 才生效）")
     device.add_argument("--slm-number", type=int, default=1)
     device.add_argument("--wavelength", type=int, default=1064)
@@ -1180,7 +1247,12 @@ def main(argv: list[str] | None = None) -> int:
     if not args.execute:
         specs = build_specs(args)
         validate_window(specs, args)
-        plan = build_plan(args, specs)
+        if getattr(args, "pre_shape_phase", None):
+            from ao_shaping.gui.slm.continuous_shaping import TrajectoryPlan
+
+            plan = TrajectoryPlan([specs[1], specs[1]])
+        else:
+            plan = build_plan(args, specs)
         policy = build_policy(args)
         checkpoint = resolve_path(args.checkpoint)
         grid_size = checkpoint_grid_size(checkpoint) or int(args.grid_size)
@@ -1201,6 +1273,7 @@ def main(argv: list[str] | None = None) -> int:
                 checkpoint=checkpoint,
             ),
             "waypoints": [spec.as_dict() for spec in plan.waypoints],
+            "pre_shape_phase": getattr(args, "pre_shape_phase", None),
             "session_root": str(resolve_path(args.out)),
             "psf": None,
             "psf_reject": None,

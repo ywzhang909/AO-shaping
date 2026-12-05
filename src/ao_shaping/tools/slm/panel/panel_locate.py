@@ -155,7 +155,7 @@ class PanelLocateParams:
         int,
         option(
             "--patch-radius",
-            help="随机相位圆盘半径 (面板 px, 默认 450=实测光斑半径)",
+            help="随机相位圆盘半径 (面板 px, 默认 262=实测光斑半径)",
         ),
     ] = BEAM_RADIUS_PANEL
     grid_xs: Annotated[

@@ -34,7 +34,8 @@ $probeLog = Join-Path $base 'run7_probe.log'
 $captureLog = Join-Path $base 'run7_capture.log'
 $analysisLog = Join-Path $base 'run7_analysis.log'
 $stabilityJson = Join-Path $out 'frame_stability.json'
-$darkDir = Join-Path $base 'dark_0p08ms_20261203'
+# 用户指定：直接使用已采集的 0.08 ms 暗场（mean/std npz，load_dark 可直接读 mean）。
+$darkDir = 'data/ccd_configs/ccd/FJB24112232/darks/dark-exp-0.08ms.npz'
 $session = 'e1_run7_20261203'
 $probeRoot = Join-Path $root 'data/debug/optical_path_probe/e1_run7_20261203'
 

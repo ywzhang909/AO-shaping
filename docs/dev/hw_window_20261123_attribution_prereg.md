@@ -1,7 +1,7 @@
 # 下轮实验窗口预注册：方向门 fail 归因（映射闭合 → 方向门重判）· 2026-11-23
 
 > **状态**：预注册草案，待用户批准后方可开窗；判据在采集前冻结，采后不回改。
-> **上游状态入口**：[hw_plan_consolidated_20261118.md](hw_plan_consolidated_20261118.md)（§3 决策门 G1–G4）。
+> **上游状态入口**：[next_experiment_plan_20261203.md](next_experiment_plan_20261203.md) §2.1 T-C（方向/强度双门 G1–G4）。
 > **本窗口要回答的唯一问题**：11-20 方向门 pooled 4/14 的失败，是**模型算子错**还是**几何/映射错**，
 > 以及**测量本身有没有分辨力**。不做效率标定、不做 LUT 发布、不改 #247 映射标定。
 
@@ -40,7 +40,7 @@
 
 1. **几何/映射错**：`#247` 面板↔CCD 映射至 11-23 仍未冻结（11-23 波形判别 verdict
    `patch_position_specific`；axis_gate fail：blaze 两轴夹角 0.26° vs 期望 88.544±2°；tilt_x vs tilt_y
-   仅差 0.46°–0.63°）。治理条款 `next_experiment_plan_and_capture_20261120.md` §5.3 明确：
+   仅差 0.46°–0.63°）。治理条款（原 11-20 冻结稿 §5.3，已并入 `next_experiment_plan_20261203.md` §2.1 T-A）明确：
    **映射未冻结前，方向门 fail 不能归因于模型本身**。⇒ 11-20 的 4/14 目前**不可归因**。
    - 2026-11-23 轴路由离线重判（零设备，非预注册）已把上述「x 族路由异常」的**适用范围钉窄**：
      **11-20 transfer 门控数据本身无轴异常**——12/12 ramp 标定行 ramp_x→row、ramp_y→col
@@ -323,8 +323,8 @@ S0 光路探测(G3,G4) → S1 映射闭合(G1) → [G1 不过 ⇒ 保留 S2 载�
 
 ## 9. 相关文件
 
-- 状态入口：`docs/dev/hw_plan_consolidated_20261118.md`（§2 P3/P4 行、§3 G1–G4、§4 S5/S6 暂缓、§7.4）
-- 11-20 冻结稿（归因条款）：`docs/dev/next_experiment_plan_and_capture_20261120.md` §5.3
+- 状态入口：`docs/dev/next_experiment_plan_20261203.md` §2.1 T-C / T-D（原 P3/P4 行、G1–G4、S5/S6 暂缓与 §7.4 已并入）
+- 11-20 冻结稿的归因条款：`docs/dev/next_experiment_plan_20261203.md` §2.1 T-A
 - 方向门/强度门脚本：`scripts/slm/direction_holdout_gate_20261119.py`、
   `scripts/slm/evaluate_strength_gate_20261119.py`
 - 门审计（零设备，2026-11-23）：`scripts/slm/audit_direction_gate_resolvability_20261123.py`、
@@ -335,4 +335,4 @@ S0 光路探测(G3,G4) → S1 映射闭合(G1) → [G1 不过 ⇒ 保留 S2 载�
   12/12 ramp 轴向正确、fy≡0 类为空）；报告与中间产物
   `C:/Users/zhangh/AppData/Local/Temp/opencode/issue247_axis_report_20261123.md`、
   `issue247_axis_*.{json,txt}`（结论已并入 §0.2 与本条，双链约定核对 T5–T8 进行中）
-- 原子计划：`docs/dev/hw_direction_test_plan_20261117.md`（P1–P5）
+- 原子计划（P1–P5）：`docs/dev/next_experiment_plan_20261203.md` §2.1 T-A / T-C（原 11-17 方向计划已并入）

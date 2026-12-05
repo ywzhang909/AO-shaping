@@ -2,7 +2,7 @@
 
 <!-- provenance:start -->
 > **设计源**: [`hw_window_20261123_attribution_prereg.md`](hw_window_20261123_attribution_prereg.md) §12.16（冻结口径，blob 不变）；S1e 修复后判读见 `report/shape_trials/s1e_postfix_20261126/`
-> **现行计划**: [`next_experiment_plan_20261124.md`](next_experiment_plan_20261124.md) §1 / §2.P1
+> **现行计划**: [`next_experiment_plan_20261203.md`](next_experiment_plan_20261203.md) §2.1 T-A（#247 方向/零级；原 11-24 计划有效项已并入）
 > **修复门禁**: [`test_santec_write_to_memory_contiguity.py`](../../tests/ao_shaping/drivers/slm/test_santec_write_to_memory_contiguity.py)
 > **采集脚本（本轮新增）**: [`s1f_jitter_attribution_capture_20261127.py`](../../scripts/slm/s1f_jitter_attribution_capture_20261127.py)
 > **判读脚本（本轮新增）**: [`s1f_jitter_attribution_judge_20261127.py`](../../scripts/slm/s1f_jitter_attribution_judge_20261127.py)

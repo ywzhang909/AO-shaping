@@ -200,6 +200,48 @@ def test_effective_directions_and_joint_dedup() -> None:
     np.testing.assert_array_equal(not_duplicate["retained_indices"], [0, 1])
 
 
+def test_direction_dedup_response_opposition_antiparallel() -> None:
+    """近反平行（余弦接近 -1）方向在响应空间中共线，应被去重。"""
+    # 相位系数近（距离小）且响应近反平行（余弦 -1）→ 共线冗余，去重。
+    candidates = np.array([[1.0, 0.0], [1.0, 1e-13]])
+    phase_distance = np.linalg.norm(candidates[:, None] - candidates[None, :], axis=2)
+    antiparallel = np.array([[1.0, -1.0], [-1.0, 1.0]])
+    result = direction_dedup(
+        candidates,
+        phase_distance,
+        antiparallel,
+        phase_distance_max=1e-6,
+        response_similarity_min=0.999999,
+        response_opposition_min=0.9,
+    )
+    np.testing.assert_array_equal(result["retained_indices"], [0])
+    assert result["duplicates"] == [{"candidate": 1, "retained": 0}]
+    assert result["response_opposition_min"] == 0.9
+
+    # 弱反平行（余弦 -0.5）不满足 <= -0.9，不应被去重。
+    partial = np.array([[1.0, -0.5], [-0.5, 1.0]])
+    off = direction_dedup(
+        candidates,
+        phase_distance,
+        partial,
+        phase_distance_max=1e-6,
+        response_similarity_min=0.999999,
+        response_opposition_min=0.9,
+    )
+    np.testing.assert_array_equal(off["retained_indices"], [0, 1])
+    assert off["duplicates"] == []
+
+    # 非法阈值应报错。
+    with pytest.raises(ValueError, match="invalid dedup thresholds"):
+        direction_dedup(
+            candidates,
+            phase_distance,
+            antiparallel,
+            phase_distance_max=1e-6,
+            response_similarity_min=0.999999,
+            response_opposition_min=1.5,
+        )
+
 # --------------------------------------------------------------------------- #
 # issue #260：解析 CI / 模板门 / 鲁棒帧加权 / 帧预算
 # --------------------------------------------------------------------------- #

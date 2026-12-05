@@ -270,6 +270,10 @@ def test_worker_timeout_warns_and_closes() -> None:
     worker.open_cameras(AcquisitionSettings(width=32, height=32), cameras=[fast, slow])
     assert worker.running is False
     assert warnings == [SYNC_TIMEOUT_MESSAGE]
+    # 设备 IO 互斥：close 要等正在进行的取帧结束，故等关闭真正落地。
+    deadline = time.monotonic() + 2.0
+    while (fast.opened or slow.opened) and time.monotonic() < deadline:
+        time.sleep(0.01)
     assert not fast.opened and not slow.opened
     assert worker.group >= 1
     worker.close_cameras()

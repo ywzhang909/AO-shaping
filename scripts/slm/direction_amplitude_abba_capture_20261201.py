@@ -54,8 +54,10 @@ reference_end            1       5
 * 相机/SLM 返回 ``-10002``（未找到 USB 设备）或 ``-1000`` → **立即中止、不自动
   重试**（反复 open 会继续压驱动板），按 ``docs/dev/hardware_discipline.md`` 交人工复位；
 * 排队接在别的硬件会话后面时，``--wait-until-idle`` 只保证「拿到锁再开设备」，
-  不保证两次 SLM open/close 的间隔；SLM #1 背对背间隔 <200 s 会假死，故排队场景
-  必须再加 ``--post-acquire-delay-s 210``（持锁空等）。
+  不保证两次 SLM open/close 的间隔；SLM #1 背靠背间隔 <200 s 会假死，故排队场景
+  必须再加 ``--post-acquire-delay-s 210``（持锁空等）。采集前的面板双读门本身
+  也要 open/close 一次（只读），所以该空等在**门前后各做一次**（探针→门、
+  门→采集各一个 ≥200 s 边界），总等待 ≈ 2 × 设定值。
 
 用法::
 
@@ -69,6 +71,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import importlib.util
 import json
 import math
 import os
@@ -89,7 +92,17 @@ from ao_shaping.utils.wavefront.zernike_utils import generate_zernike_phase
 
 PLAN_NAME = "probe_plan.json"
 LOCK_EVIDENCE_NAME = "device_lock.json"
+PANEL_GATE_NAME = "panel_gate.json"
 SCHEMA = "direction_amplitude_abba_capture/1"
+
+#: 采集前的面板双读门（``scripts/slm/panel_double_read_gate_20261204.py``）。
+#: 默认**常开**：判据 = 同一次 open 会话内连续两次只读面板态都 ``ok`` 且
+#: ``addressing_fingerprint`` 逐位等于冻结基线（2026-11-28 基线）。
+#: 不提供关闭开关 —— 门是预注册判据，不是可调阈值。
+PANEL_GATE_SCRIPT = "panel_double_read_gate_20261204.py"
+PANEL_GATE_BASELINE = (
+    "c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152"
+)
 
 #: ABBA 回文：块内 4 个探针紧邻交替。
 SIGN_PATTERN: tuple[int, ...] = (1, -1, -1, 1)
@@ -571,6 +584,53 @@ def _write_lock_evidence(
     )
 
 
+def _load_panel_gate_module() -> Any:
+    """加载面板双读门模块（按路径加载，避免 ``scripts`` 包不在 sys.path 时失效）。"""
+    spec = importlib.util.spec_from_file_location(
+        "_direction_abba_panel_gate",
+        Path(__file__).resolve().with_name(PANEL_GATE_SCRIPT),
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {PANEL_GATE_SCRIPT!r}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_panel_gate(
+    *,
+    slm_number: int,
+    wait_until_idle_s: float,
+) -> tuple[dict[str, Any], int]:
+    """跑面板双读门；返回 ``(门文档, 退出码)``（**不**写盘，由调用方决定落点）。
+
+    门**常开**（无关闭开关）：同一次 open 会话内连续两次只读面板态都须
+    ``overall_status == "ok"`` 且 ``addressing_fingerprint`` 逐位等于冻结基线。
+    门失败 ⇒ 采集中止（调用方负责释放设备锁并落证据）。
+
+    只读：门复用 ``panel_state_dump_20261128`` 的只读原语，不写面板。
+    """
+    gate = _load_panel_gate_module()
+    document, exit_code = gate.run_gate(
+        slm_number=int(slm_number),
+        max_table=gate.FROZEN_MAX_TABLE,
+        wait_until_idle_s=float(wait_until_idle_s),
+        gap_s=gate.DEFAULT_GAP_S,
+        baseline=PANEL_GATE_BASELINE,
+    )
+    return document, int(exit_code)
+
+
+def _write_panel_gate_evidence(out_dir: Path, document: dict[str, Any]) -> None:
+    """写 ``panel_gate.json``（与 ``device_lock.json`` 并列）。"""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / PANEL_GATE_NAME).write_text(
+        json.dumps(document, indent=2, ensure_ascii=False, default=str),
+        encoding="utf-8",
+    )
+
+
 def iterate_plan(plan: dict[str, Any], args: argparse.Namespace) -> int:
     """``--execute`` 路径：设备锁 → 排队空等 → 打补丁采集 → 释放与报告。"""
     from ao_shaping.tools.kernels.device_mutex import DeviceLock
@@ -661,10 +721,61 @@ def iterate_plan(plan: dict[str, Any], args: argparse.Namespace) -> int:
         finally:
             lock_record["released_utc"] = _utc_now()
 
+    # 硬件纪律（相邻 SLM open/close 间隔 ≥200 s）：``wait_until_idle`` 的内置
+    # 探针刚 open/close 过 SLM #1，门自己还要 open/close 一次 —— 门**前后**各
+    # 有一个「相邻 open」边界。``--post-acquire-delay-s`` 因此要在这两处各空等
+    # 一次（门后那一次见下面既有代码），否则探针→门或门→采集会背靠背开设备，
+    # 把驱动板打到假死。``--wait-until-idle 0`` 时没有探针，门前不必空等。
+    if args.wait_until_idle > 0 and args.post_acquire_delay_s > 0:
+        print(
+            f"持锁空等 {args.post_acquire_delay_s:.1f}s 再跑面板双读门"
+            "（等待探针刚 close SLM：SLM #1 背靠背 open/close <200 s 会假死）"
+        )
+        time.sleep(float(args.post_acquire_delay_s))
+
+    # 面板双读门（常开）：在采集第一次开设备之前复核面板寻址态。
+    # 门失败 ⇒ 中止采集，落 ``panel_gate.json`` 后释放设备锁退出。
+    try:
+        gate_document, gate_exit = run_panel_gate(
+            slm_number=int(args.slm_number),
+            wait_until_idle_s=float(args.wait_until_idle),
+        )
+    except Exception as exc:  # pragma: no cover - 面向操作者的保护
+        print(
+            f"ABORT: 面板双读门异常 ({type(exc).__name__}: {exc})；本次未开采集设备",
+            file=sys.stderr,
+        )
+        release_lock()
+        report_release()
+        return 2
+
+    if gate_exit != 0:
+        print(
+            f"ABORT: 面板双读门未通过（exit={gate_exit}, "
+            f"detail={gate_document.get('detail')}）；本次不进入采集",
+            file=sys.stderr,
+        )
+        _write_panel_gate_evidence(args.out, gate_document)
+        release_lock()
+        release = report_release()
+        _write_lock_evidence(
+            args.out,
+            wait_budget_s=args.wait_until_idle,
+            device_wait=device_wait,
+            lock_record=lock_record,
+            release=release,
+        )
+        (args.out / PLAN_NAME).write_text(
+            json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        return gate_exit
+
+    print("面板双读门通过（readout_1/2 指纹与冻结基线逐位一致）")
+
     if args.post_acquire_delay_s > 0:
         print(
-            f"持锁空等 {args.post_acquire_delay_s:.1f}s 再开设备"
-            "（SLM #1 背对背 open/close 间隔 <200 s 会假死）"
+            f"持锁空等 {args.post_acquire_delay_s:.1f}s 再开采集设备"
+            "（门刚 close SLM：SLM #1 背靠背 open/close 间隔 <200 s 会假死）"
         )
         time.sleep(float(args.post_acquire_delay_s))
 
@@ -727,6 +838,7 @@ def iterate_plan(plan: dict[str, Any], args: argparse.Namespace) -> int:
             lock_record=lock_record,
             release=release,
         )
+        _write_panel_gate_evidence(args.out, gate_document)
         (args.out / PLAN_NAME).write_text(
             json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"
         )
@@ -961,7 +1073,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=0.0,
         metavar="S",
-        help="拿到锁后持锁空等再开设备（排队场景给 210）",
+        help="拿到锁后持锁空等再开设备（排队场景给 210）。面板双读门常开，"
+        "该值在门前后各空等一次（探针→门、门→采集各一个 ≥200 s 边界）",
     )
     parser.add_argument("--wait-until-idle", type=float, default=120.0, metavar="S")
     parser.add_argument("--execute", action="store_true")
@@ -996,6 +1109,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     plan["design_path"] = str(args.design)
     plan["generated_at_utc"] = _utc_now()
+    plan["panel_gate"] = {
+        "enabled": True,
+        "script": PANEL_GATE_SCRIPT,
+        "baseline_addressing_fingerprint": PANEL_GATE_BASELINE,
+        "readouts": 2,
+        "abort_on_failure": True,
+    }
 
     print(
         f"directions={[str(item['name']) for item in directions]} "

@@ -656,6 +656,15 @@ def dump_panel_state(
         "thermal_health": read_thermal_health(sdk, slm_number),
         "os": dict(topology) if topology is not None else probe_display_topology(),
     }
+    return finalize_panel_state(dump)
+
+
+def finalize_panel_state(dump: dict[str, Any]) -> dict[str, Any]:
+    """给已读好的 dump 补上指纹 / 核心判据 / ``overall_status``（纯计算）。
+
+    与 :func:`dump_panel_state` 分开是为了让「同一次 open 会话内连续读两次」
+    这类用法复用同一套口径：读取与判读解耦，判读不碰设备。
+    """
     fields = fingerprint_fields(dump)
     dump["fingerprint_fields"] = fields
     dump["fingerprint"] = compute_fingerprint(fields)

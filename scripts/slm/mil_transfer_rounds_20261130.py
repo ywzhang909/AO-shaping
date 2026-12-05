@@ -556,9 +556,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--span",
         type=int,
-        default=110,
-        help="分析窗口半宽（像素，采样步长 2）：与 pilot/fit 的 span 同义",
+        default=160,
+        help="分析窗口半宽（像素，采样步长 2）：与 pilot/fit 的 span 同义；默认 160 取实测瞳区口径（R=262 → span=524）",
     )
+    # 兜底控制网格固定 384：术语表 T-85 把它钉为「历史复现用控制网格」，
+    # 与实测瞳区口径（span=524）无关；有 checkpoint 时按其 grid_size 覆盖（见 build_config）。
     parser.add_argument("--grid-size", type=int, default=384, help="无检查点时的兜底控制网格")
     parser.add_argument("--centre-x", type=float, default=None, help="分析窗口中心 x（默认取检查点 origin）")
     parser.add_argument("--centre-y", type=float, default=None, help="分析窗口中心 y（默认取检查点 origin）")

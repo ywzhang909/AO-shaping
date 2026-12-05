@@ -13,8 +13,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # 且该环境变量须在 ao_shaping 首次导入前设置。
 os.environ.setdefault("AO_SKIP_CUBLAS_PRELOAD", "1")
 
-import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -78,11 +76,7 @@ def _click(button: QPushButton) -> None:
 
 @pytest.mark.parametrize("camera_count", [1, 2])
 def test_construct_and_mode(app: QApplication, tmp_path: Path, camera_count: int) -> None:
-    window = MainWindow(
-        camera_count=camera_count,
-        simulate=True,
-        data_dir=tmp_path,
-    )
+    window = MainWindow(camera_count=camera_count, data_dir=tmp_path)
     window.show()
     _pump(app)
     assert window.windowTitle() == "双光斑快反闭环"
@@ -103,9 +97,16 @@ def test_construct_and_mode(app: QApplication, tmp_path: Path, camera_count: int
 def test_simulated_workflow(
     app: QApplication, tmp_path: Path, camera_count: int
 ) -> None:
-    """launch → open camera → dark → calibrate → run N frames → stop。"""
+    """launch → 注入模拟相机 → open camera → dark → calibrate → run N frames → stop。"""
+    from ao_shaping.tools.dual_spot_fsm.camera import SimulatedCamera
+
+    cameras = [
+        SimulatedCamera(cam_id=k, motion=(0.6, 0.4)) for k in range(camera_count)
+    ]
+    # ``simulate=True`` 只提供离线快反（假串口）；相机仍走注入的模拟实例。
     window = MainWindow(
         camera_count=camera_count,
+        cameras=cameras,
         simulate=True,
         data_dir=tmp_path,
     )
@@ -156,29 +157,34 @@ def test_simulated_workflow(
 
 
 @pytest.mark.parametrize("camera_count", [1, 2])
-def test_entry_frames_shutdown(camera_count: int, tmp_path: Path) -> None:
-    env = dict(os.environ)
-    env.update(
-        {
-            "QT_QPA_PLATFORM": "offscreen",
-            "DUAL_SPOT_FSM_SIMULATE": "1",
-            "DUAL_SPOT_FSM_CAMERAS": str(camera_count),
-            "DUAL_SPOT_FSM_DATA_DIR": str(tmp_path),
-        }
-    )
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "ao_shaping.gui.dual_spot_fsm",
-            "--frames",
-            "4",
-        ],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr[-2000:]
-    assert "自动停止" in result.stderr + result.stdout
+def test_entry_frames_shutdown(
+    app: QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    camera_count: int,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """入口默认真实后端；离线自检经测试注入 seam 提供模拟相机。"""
+    import ao_shaping.gui.dual_spot_fsm.__main__ as entry
+    from ao_shaping.tools.dual_spot_fsm.camera import SimulatedCamera
+
+    created: list[MainWindow] = []
+
+    def window_factory(*args: object, **kwargs: object) -> MainWindow:
+        kwargs.pop("simulate", None)
+        count = int(kwargs.get("camera_count", 2))
+        kwargs["cameras"] = [
+            SimulatedCamera(cam_id=k, motion=(0.6, 0.4)) for k in range(count)
+        ]
+        window = MainWindow(*args, **kwargs)  # type: ignore[arg-type]
+        created.append(window)
+        return window
+
+    monkeypatch.setattr(entry, "MainWindow", window_factory)
+    monkeypatch.setenv("DUAL_SPOT_FSM_CAMERAS", str(camera_count))
+    monkeypatch.setenv("DUAL_SPOT_FSM_DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("DUAL_SPOT_FSM_SIMULATE", raising=False)
+    result = entry.main(["--frames", "4"])
+    assert result == 0
+    assert "自动停止" in capsys.readouterr().out
+    assert created[0]._last_result >= created[0]._start_group + 4

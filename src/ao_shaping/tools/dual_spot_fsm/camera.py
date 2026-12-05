@@ -31,7 +31,7 @@ import numpy as np
 from loguru import logger
 
 from ao_shaping.drivers.ccd.base import BaseCamera, CameraError
-from ao_shaping.tools.dual_spot_fsm.types import CameraFrame
+from ao_shaping.tools.dual_spot_fsm.types import CameraFrame, Window
 
 #: rig 支持的相机数量上限（A/B 两台）。
 MAX_CAMERAS = 2
@@ -70,6 +70,16 @@ class Camera:
         self._running = False
         self._pending: deque[int] = deque()
         self._pending_lock = threading.Lock()
+        #: 保护 ``_open`` / ``_running`` / ``_epoch`` 的生命周期锁。
+        self._lifecycle_lock = threading.RLock()
+        #: 设备 IO 锁：曝光 / 开窗读写、触发取帧与 close 逐台串行化。驱动不保证
+        #: 设备句柄可并发访问（回读曝光与 close 撞车会抛 SDK 异常或崩溃）。
+        #: 加锁顺序：任何路径都**不**在持生命周期锁时等待 IO 锁（close 先释放
+        #: 生命周期锁再取 IO 锁），因此触发持 IO 锁时再取生命周期锁不会死锁。
+        self._io_lock = threading.Lock()
+        #: 生命周期代号：每次 start / stop / close 递增。触发在其快照与每台
+        #: 相机取帧之间核对它，从而在关闭竞态下安全地放弃取帧。
+        self._epoch = 0
         self._rate_lock = threading.Lock()
         self._rate_start = time.monotonic()
         self._rate_count = 0
@@ -84,6 +94,10 @@ class Camera:
             from ao_shaping.drivers.ccd.common import create_camera
 
             ids = list(cam_ids) if cam_ids is not None else list(range(camera_count))
+            if len(ids) > 1 and str(ids[0]) == str(ids[1]):
+                raise CameraError(
+                    f"A/B 相机 cam_id 重复，拒绝打开：{ids[0]!r}"
+                )
             self._cameras = [
                 create_camera(camera_type, cam_id=cam_id, **camera_kwargs)
                 for cam_id in ids
@@ -95,6 +109,11 @@ class Camera:
             raise CameraError(
                 f"Camera rig 仅支持 1~{MAX_CAMERAS} 台相机，收到 {len(self._cameras)} 台"
             )
+        #: 每台相机最近一次配置 / 设置的曝光请求（微秒），用于配对超时预算。
+        self._exposure_us: list[float] = [1000.0] * len(self._cameras)
+        #: 每台相机最近一次**设备回读**的曝光（毫秒）；``None`` 表示尚未读到或
+        #: 回读失败，此时预算回退到 :attr:`_exposure_us`（不伪装设备真值）。
+        self._device_exposure_ms: list[float | None] = [None] * len(self._cameras)
 
         self._description = self._build_description()
         logger.debug(
@@ -140,6 +159,27 @@ class Camera:
         """累计取到的帧数（每台相机每触发一次计一帧）。"""
         return self._frame_count
 
+    @property
+    def exposure_budget_s(self) -> float:
+        """本组曝光预算（秒）：各台相机**串行**取帧的曝光之和。
+
+        一次触发依次对 A、B 取帧，故总耗时按和而非最大值估算。每台优先取
+        最近一次设备回读值（:meth:`refresh_exposure`），未读到 / 回读失败时
+        回退到配置或上次设置值（:attr:`_exposure_us`），绝不把配置值伪装成
+        设备真值。自动曝光开启时配置值仍是保守下界。
+        """
+        total_ms = sum(
+            self._budget_exposure_ms(k) for k in range(len(self._cameras))
+        )
+        return total_ms / 1000.0
+
+    def _budget_exposure_ms(self, index: int) -> float:
+        """单台相机的预算曝光（毫秒）：设备回读优先，配置值兜底。"""
+        device = self._device_exposure_ms[index]
+        if device is not None:
+            return float(device)
+        return float(self._exposure_us[index]) / 1000.0
+
     def description(self) -> str:
         """rig 的描述文本（``A: ...  B: ...``）。"""
         return self._description
@@ -181,6 +221,10 @@ class Camera:
         exposure_us: float = 1000.0,
         gain: float = 1.0,
         auto_exposure: bool = False,
+        *,
+        exposure_us_b: float | None = None,
+        auto_exposure_b: bool | None = None,
+        preserve_configuration: bool = False,
     ) -> tuple[bool, str]:
         """打开并配置全部相机。
 
@@ -189,49 +233,93 @@ class Camera:
         ``offset_y`` 经 ``BaseCamera.reset_window`` 下发（ROI 中心由偏移换算）；
         ``exposure_us`` 为**微秒**（原工程单位），在 SDK 边界换成毫秒。
 
+        ``exposure_us`` / ``auto_exposure`` 作用于 A（并作为共用默认值）；
+        ``exposure_us_b`` / ``auto_exposure_b`` 只在非 ``None`` 时覆盖 B。旧调用
+        的位置参数顺序完全不变。
+
+        ``preserve_configuration=True`` 时改为**沿用相机现有曝光 / 开窗 /
+        自动曝光 / 增益**：显式调用 ``BaseCamera.open_existing_configuration()``
+        （后端未实现时它抛 :class:`CameraError`，本方法**不**退回 ``open()``
+        去重写配置，而是直接上报失败）；随后仍会归一化软件触发并开流（触发
+        模式与取流开关属于打开本身，不在「保留」范围内）。此时上述尺寸 / 曝光
+        参数只用于预算回退，不落设备。``AcquisitionWorker`` 采用该模式，旧的
+        独立 rig 测试仍走默认显式配置模式。
+
         返回:
             ``(ok, error)``；失败时已回滚（关闭已打开的相机）。
         """
         self.close()
+        exposure_us_list = [
+            float(exposure_us) if k == 0 or exposure_us_b is None else float(exposure_us_b)
+            for k in range(len(self._cameras))
+        ]
+        auto_exposure_list = [
+            bool(auto_exposure) if k == 0 or auto_exposure_b is None else bool(auto_exposure_b)
+            for k in range(len(self._cameras))
+        ]
         logger.debug(
             "打开相机 rig #{}: {} 台, ROI {}×{} @ ({}, {}), "
-            "exposure={:.3f} ms, gain={}, auto_exposure={}",
+            "exposure={} ms, gain={}, auto_exposure={}, preserve={}",
             self._index,
             len(self._cameras),
             width,
             height,
             offset_x,
             offset_y,
-            float(exposure_us) / 1000.0,
+            [value / 1000.0 for value in exposure_us_list],
             gain,
-            auto_exposure,
+            auto_exposure_list,
+            preserve_configuration,
         )
         error = ""
-        exposure_ms = float(exposure_us) / 1000.0
-        for k, camera in enumerate(self._cameras):
-            label = "A" if k == 0 else "B"
-            try:
-                camera.open()
-                # 先归一硬件触发状态: 上一次遗留的 TriggerMode=On 会让后续
-                # reset_exposure_time 的丢帧循环在无触发时永久等待 (见
-                # _disable_software_trigger 的说明)。
-                self._disable_software_trigger(camera, label)
-                self._configure_window(camera, width, height, offset_x, offset_y)
-                camera.enable_auto_exposure(bool(auto_exposure))
-                if not auto_exposure:
-                    camera.reset_exposure_time(exposure_ms)
-                    logger.debug("相机 {} 曝光下发: {} ms", label, exposure_ms)
-                if not self._apply_gain(camera, gain):
-                    logger.warning("相机 {} 增益设置失败 (gain={})", label, gain)
-                self._enable_software_trigger(camera, label)
-            except Exception as exc:
-                logger.exception("相机 {} 打开或参数配置失败", label)
-                error = f"相机 {label} 打开或参数配置失败：{exc}"
-                break
+        with self._io_lock:
+            self._device_exposure_ms = [None] * len(self._cameras)
+            for k, camera in enumerate(self._cameras):
+                label = "A" if k == 0 else "B"
+                exposure_ms = exposure_us_list[k] / 1000.0
+                auto = auto_exposure_list[k]
+                try:
+                    if preserve_configuration:
+                        # 沿用设备现有曝光 / 开窗 / 自动曝光 / 增益：必须显式调用
+                        # 后端的保留打开接口。后端未实现时由它抛 CameraError，
+                        # 这里**不**退回 ``open()`` 去重写配置——失败即上报。
+                        # 触发模式归一化与开流仍会写设备，保留打开不覆盖它们。
+                        try:
+                            camera.open_existing_configuration()
+                        except AttributeError as exc:
+                            raise CameraError(
+                                "此后端未提供 open_existing_configuration()"
+                            ) from exc
+                        self._enable_software_trigger(camera, label)
+                    else:
+                        camera.open()
+                        # 先归一硬件触发状态: 上一次遗留的 TriggerMode=On 会让
+                        # 后续 reset_exposure_time 的丢帧循环在无触发时永久等待
+                        # (见 _disable_software_trigger 的说明)。
+                        self._disable_software_trigger(camera, label)
+                        self._configure_window(camera, width, height, offset_x, offset_y)
+                        camera.enable_auto_exposure(auto)
+                        if not auto:
+                            camera.reset_exposure_time(exposure_ms)
+                            logger.debug("相机 {} 曝光下发: {} ms", label, exposure_ms)
+                        if not self._apply_gain(camera, gain):
+                            logger.warning("相机 {} 增益设置失败 (gain={})", label, gain)
+                        self._enable_software_trigger(camera, label)
+                except Exception as exc:
+                    logger.exception("相机 {} 打开或参数配置失败", label)
+                    error = (
+                        f"相机 {label} 无法保留现有配置打开：{exc}"
+                        if preserve_configuration
+                        else f"相机 {label} 打开或参数配置失败：{exc}"
+                    )
+                    break
         if error:
             self.close()
             return False, error
-        self._open = True
+        if not preserve_configuration:
+            self._exposure_us = exposure_us_list
+        with self._lifecycle_lock:
+            self._open = True
         self._reset_rate()
         logger.debug("相机 rig #{} 已打开: {}", self._index, self._description)
         return True, ""
@@ -331,11 +419,41 @@ class Camera:
         logger.debug("{} 不支持增益设置, 忽略 gain={}", type(camera).__name__, gain)
         return True
 
+    def _lifecycle_snapshot(self) -> tuple[bool, int]:
+        """原子读取 ``(是否处于可触发状态, 生命周期代号)``。"""
+        with self._lifecycle_lock:
+            return self._running, self._epoch
+
+    def _stale_since(self, epoch: int) -> bool:
+        """自 ``epoch`` 以来是否已停止 / 关闭（不记日志）。"""
+        running, current = self._lifecycle_snapshot()
+        return not running or current != epoch
+
+    def _closed_since(self, epoch: int, label: str, group: int) -> bool:
+        """自 ``epoch`` 以来是否已停止 / 关闭；是则记 warning 并返回 ``True``。"""
+        running, current = self._lifecycle_snapshot()
+        if running and current == epoch:
+            return False
+        logger.warning(
+            "相机已关闭，跳过触发 (相机={}, group={}, epoch={}→{})",
+            label,
+            group,
+            epoch,
+            current,
+        )
+        return True
+
     def start(self) -> tuple[bool, str]:
-        """进入可触发状态（不再启动采集线程，取帧发生在 ``trigger`` 内）。"""
-        if not self._open:
-            return False, "相机未打开"
-        self._running = True
+        """进入可触发状态（不再启动采集线程，取帧发生在 ``trigger`` 内）。
+
+        仍拒绝未打开的 rig；成功时递增生命周期代号，使早先快照的触发失效。
+        """
+        with self._lifecycle_lock:
+            if not self._open:
+                logger.warning("相机 rig #{} 未打开，拒绝进入可触发状态", self._index)
+                return False, "相机未打开"
+            self._running = True
+            self._epoch += 1
         self._reset_rate()
         logger.debug("相机 rig #{} 进入可触发状态", self._index)
         return True, ""
@@ -343,41 +461,61 @@ class Camera:
     def close(self) -> None:
         """关闭全部相机并清空待配对组号（幂等）。"""
         self.stop()
-        for k, camera in enumerate(self._cameras):
-            label = "A" if k == 0 else "B"
-            try:
-                # 归还设备前恢复连续取流: 硬件 TriggerMode 不会随 close() 复位,
-                # 把 On 留在设备上会楔住下一次 open() (见 _disable_software_trigger)。
-                self._disable_software_trigger(camera, label)
-                camera.close()
-                logger.debug("相机 {} 已关闭", label)
-            except Exception:  # pragma: no cover - 关闭失败只记录
-                logger.exception("关闭相机 {} 失败", label)
-        self._open = False
+        with self._lifecycle_lock:
+            self._open = False
+            self._epoch += 1
+        # 设备关闭与回读 / 触发共用 IO 锁：正在进行的取帧或曝光回读结束后才归还
+        # 设备，避免在驱动内部并发 close。持 IO 锁期间不再取生命周期锁（见
+        # _io_lock 的说明）。
+        with self._io_lock:
+            for k, camera in enumerate(self._cameras):
+                label = "A" if k == 0 else "B"
+                try:
+                    # 归还设备前恢复连续取流: 硬件 TriggerMode 不会随 close() 复位,
+                    # 把 On 留在设备上会楔住下一次 open() (见 _disable_software_trigger)。
+                    self._disable_software_trigger(camera, label)
+                    camera.close()
+                    logger.debug("相机 {} 已关闭", label)
+                except Exception:  # pragma: no cover - 关闭失败只记录
+                    logger.exception("关闭相机 {} 失败", label)
         logger.debug("相机 rig #{} 已关闭", self._index)
 
     def stop(self) -> None:
-        """停止触发（幂等）。"""
-        self._running = False
+        """停止触发（幂等）：清空待配对组号并递增生命周期代号。"""
+        with self._lifecycle_lock:
+            self._running = False
+            self._epoch += 1
         self.discard_pending()
         logger.debug("相机 rig #{} 已停止触发", self._index)
 
-    def set_exposure(self, microseconds: float) -> bool:
-        """设置全部相机曝光（**微秒**，原工程单位）；返回是否全部成功。"""
+    def set_exposure(self, microseconds: float, camera: int | None = None) -> bool:
+        """设置曝光（**微秒**，原工程单位）；``camera=None`` 应用全部。
+
+        返回是否全部成功；同时更新该相机的配置曝光（配对预算回退值），设备
+        返回生效值时也同步刷新设备回读缓存。
+        """
         if not self._open:
             return False
+        if camera is not None and not 0 <= camera < len(self._cameras):
+            return False
+        indices = range(len(self._cameras)) if camera is None else (camera,)
         exposure_ms = float(microseconds) / 1000.0
         ok = True
-        for k, camera in enumerate(self._cameras):
-            label = "A" if k == 0 else "B"
-            try:
-                camera.reset_exposure_time(exposure_ms)
-                logger.debug("相机 {} 曝光设置: {:.3f} ms", label, exposure_ms)
-            except Exception:
-                logger.exception(
-                    "相机 {} 曝光设置失败 (exposure_ms={:.3f})", label, exposure_ms
-                )
-                ok = False
+        with self._io_lock:
+            for k in indices:
+                label = "A" if k == 0 else "B"
+                try:
+                    effective = self._cameras[k].reset_exposure_time(exposure_ms)
+                    self._exposure_us[k] = float(microseconds)
+                    self._device_exposure_ms[k] = (
+                        None if effective is None else float(effective)
+                    )
+                    logger.debug("相机 {} 曝光设置: {:.3f} ms", label, exposure_ms)
+                except Exception:
+                    logger.exception(
+                        "相机 {} 曝光设置失败 (exposure_ms={:.3f})", label, exposure_ms
+                    )
+                    ok = False
         return ok
 
     def set_gain(self, gain: float, camera: int | None = None) -> bool:
@@ -388,27 +526,155 @@ class Camera:
             return False
         targets = self._cameras if camera is None else [self._cameras[camera]]
         ok = True
-        for target in targets:
-            if not self._apply_gain(target, gain):
-                ok = False
+        with self._io_lock:
+            for target in targets:
+                if not self._apply_gain(target, gain):
+                    ok = False
         return ok
 
-    def set_auto_exposure(self, enabled: bool) -> bool:
-        """启用 / 关闭全部相机的自动曝光。"""
+    def set_auto_exposure(self, enabled: bool, camera: int | None = None) -> bool:
+        """启用 / 关闭自动曝光；``camera=None`` 应用全部相机。"""
         if not self._open:
             return False
+        if camera is not None and not 0 <= camera < len(self._cameras):
+            return False
+        indices = range(len(self._cameras)) if camera is None else (camera,)
         ok = True
-        for k, camera in enumerate(self._cameras):
-            label = "A" if k == 0 else "B"
-            try:
-                if not camera.enable_auto_exposure(bool(enabled)):
+        with self._io_lock:
+            for k in indices:
+                label = "A" if k == 0 else "B"
+                try:
+                    if not self._cameras[k].enable_auto_exposure(bool(enabled)):
+                        ok = False
+                    logger.debug("相机 {} 自动曝光: enabled={}", label, bool(enabled))
+                except Exception:
+                    logger.exception(
+                        "相机 {} 自动曝光设置失败 (enabled={})", label, bool(enabled)
+                    )
                     ok = False
-                logger.debug("相机 {} 自动曝光: enabled={}", label, bool(enabled))
-            except Exception:
-                logger.exception(
-                    "相机 {} 自动曝光设置失败 (enabled={})", label, bool(enabled)
-                )
-                ok = False
+        return ok
+
+    # ---- 设备回读 -----------------------------------------------------
+    def _read_exposure_ms(self, camera: int) -> float | None:
+        """读取单台设备生效曝光（ms），失败返回 ``None``（调用方须持 IO 锁）。"""
+        try:
+            return float(self._cameras[camera].get_exposure_time_ms())
+        except Exception as exc:
+            logger.opt(exception=exc).debug(
+                "相机 {} 曝光回读失败", "A" if camera == 0 else "B"
+            )
+            return None
+
+    def get_exposure_ms(self, camera: int) -> float | None:
+        """读取第 ``camera`` 台相机的**生效**曝光（ms）；失败返回 ``None``。
+
+        只经 ``BaseCamera.get_exposure_time_ms()`` 取值，不回落到 rig 保存的
+        配置值 —— 拿陈旧配置冒充设备真值会掩盖回读失败。
+        """
+        if not 0 <= camera < len(self._cameras):
+            return None
+        with self._io_lock:
+            return self._read_exposure_ms(camera)
+
+    def get_exposure_ms_all(self) -> list[float | None]:
+        """逐台读取生效曝光（ms），顺序即 A/B；读不到的位置为 ``None``。"""
+        with self._io_lock:
+            return [self._read_exposure_ms(k) for k in range(len(self._cameras))]
+
+    def refresh_exposure(self) -> list[float | None]:
+        """回读各台设备曝光并刷新配对预算；返回逐台回读值（失败为 ``None``）。
+
+        ``AcquisitionWorker`` 在打开后与每次触发前调用。失败时**不**覆盖上一次
+        成功的设备值，也不把配置值伪装成真值：返回值该位置为 ``None``，预算
+        仍用「上次设备值 → 配置值」的保守回退。
+        """
+        values = self.get_exposure_ms_all()
+        for k, value in enumerate(values):
+            if value is not None:
+                self._device_exposure_ms[k] = float(value)
+        logger.debug("rig #{} 曝光回读: {}", self._index, values)
+        return values
+
+    def get_auto_exposure_states(self) -> list[dict | None]:
+        """逐台**只读**回读自动曝光状态；不支持 / 失败的位置为 ``None``。
+
+        打开相机后由 worker 调用，用于界面显示与「显式曝光是否跳过该台」的
+        判断；本方法不下发任何自动曝光或曝光写入。
+        """
+        with self._io_lock:
+            states: list[dict | None] = []
+            for k, camera in enumerate(self._cameras):
+                getter = getattr(camera, "get_auto_exposure_state", None)
+                if not callable(getter):
+                    states.append(None)
+                    continue
+                try:
+                    state = getter()
+                except Exception:
+                    logger.exception(
+                        "相机 {} 自动曝光状态回读失败", "A" if k == 0 else "B"
+                    )
+                    states.append(None)
+                else:
+                    states.append(dict(state) if isinstance(state, dict) else None)
+        return states
+
+    def _read_window(self, camera: int) -> Window | None:
+        """读取单台设备实际开窗；不支持 / 失败返回 ``None``（调用方须持 IO 锁）。"""
+        getter = getattr(self._cameras[camera], "get_window", None)
+        if not callable(getter):
+            return None
+        try:
+            window = getter()
+        except (CameraError, NotImplementedError) as exc:
+            logger.opt(exception=exc).debug(
+                "相机 {} 开窗回读不支持", "A" if camera == 0 else "B"
+            )
+            return None
+        except Exception:
+            logger.exception(
+                "相机 {} 开窗回读失败", "A" if camera == 0 else "B"
+            )
+            return None
+        if window is None:
+            return None
+        (width, height), (cx, cy) = window
+        return (int(width), int(height)), (int(cx), int(cy))
+
+    def get_window_all(self) -> list[Window | None]:
+        """逐台读取设备实际开窗 ``((w,h),(cx,cy))``；读不到的为 ``None``。"""
+        with self._io_lock:
+            return [self._read_window(k) for k in range(len(self._cameras))]
+
+    def set_window(self, window: Window, camera: int | None = None) -> bool:
+        """显式下发开窗 ``((w,h),(cx,cy))``；``camera=None`` 广播到全部相机。
+
+        与 :meth:`get_window_all` / ``BaseCamera.get_window`` 同形，中心为绝对
+        传感器像素。``open`` 不会自动调用本方法（打开沿用设备现有配置）；只有
+        界面上的显式操作才下发。返回是否全部成功。
+        """
+        if not self._open:
+            return False
+        if camera is not None and not 0 <= camera < len(self._cameras):
+            return False
+        (width, height), (cx, cy) = window
+        size = (int(width), int(height))
+        center = (int(cx), int(cy))
+        indices = range(len(self._cameras)) if camera is None else (camera,)
+        ok = True
+        with self._io_lock:
+            for k in indices:
+                label = "A" if k == 0 else "B"
+                try:
+                    self._cameras[k].reset_window(center, size)
+                    logger.debug("相机 {} 开窗设置: size={} center={}", label, size, center)
+                except Exception:
+                    logger.exception(
+                        "相机 {} 开窗设置失败 (size={}, center={})", label, size, center
+                    )
+                    ok = False
+        if ok:
+            self._width, self._height = size
         return ok
 
     # ---- 触发与采集 ---------------------------------------------------
@@ -427,6 +693,11 @@ class Camera:
     def trigger(self, group: int | None = None) -> tuple[bool, str]:
         """软件触发一次：每台相机各取一帧，帧经 ``on_frame`` 回调送达。
 
+        关闭或已停止时是安全的空操作：只记 warning 并返回 ``(False, ...)``，
+        不抛 :class:`CameraError`、也不打 ``logger.exception`` 堆栈。每台相机
+        取帧前后都核对生命周期代号，若期间发生 stop / close（代号变化）就放弃
+        本次触发，绝不向已关闭的相机取帧。
+
         参数:
             group: 组号；``None`` 时由 rig 单调递增分配（原工程由
                 ``AcquisitionWorker`` 递增后传入，两种用法都支持）。
@@ -434,7 +705,11 @@ class Camera:
         返回:
             ``(ok, error)``；任一台相机取帧失败即丢弃本次组号并返回错误。
         """
-        if not self._running:
+        running, epoch = self._lifecycle_snapshot()
+        if not running:
+            logger.warning(
+                "相机已关闭，跳过触发 (rig={}, group={})", self._index, group
+            )
             return False, "相机未在采集"
         with self._pending_lock:
             assigned = self._next_group() if group is None else int(group)
@@ -442,19 +717,40 @@ class Camera:
             self._pending.append(assigned)
 
         frames: list[CameraFrame] = []
-        for k, camera in enumerate(self._cameras):
-            try:
-                frames.append(self._grab(camera, assigned, k))
-            except Exception as exc:
+        # 取帧与 close / 曝光回读硬串行：close 先释放生命周期锁再等 IO 锁，因此
+        # 这里持 IO 锁时再取生命周期锁（_closed_since / _stale_since）不会死锁。
+        with self._io_lock:
+            for k, camera in enumerate(self._cameras):
                 label = "A" if k == 0 else "B"
-                logger.exception("相机 {} 软件触发失败 (group={})", label, assigned)
-                self.discard_pending()
-                message = f"相机 {label} 软件触发失败：{exc}"
-                return False, message
+                if self._closed_since(epoch, label, assigned):
+                    self.discard_pending()
+                    return False, "相机已关闭"
+                try:
+                    frames.append(self._grab(camera, assigned, k))
+                except Exception as exc:
+                    if self._closed_since(epoch, label, assigned):
+                        self.discard_pending()
+                        return False, "相机已关闭"
+                    logger.exception(
+                        "相机 {} 软件触发失败 (group={})", label, assigned
+                    )
+                    self.discard_pending()
+                    message = f"相机 {label} 软件触发失败：{exc}"
+                    return False, message
 
-        with self._pending_lock:
-            if self._pending:
-                self._pending.popleft()
+            with self._pending_lock:
+                if self._pending:
+                    self._pending.popleft()
+            if self._stale_since(epoch):
+                # 取帧期间发生了 stop / close：丢弃这组，避免旧组号帧被当成新会话
+                # 的帧投递给 on_frame（重开后组号会从头计数，可能撞号）。
+                logger.warning(
+                    "相机已关闭，丢弃本组已取帧 (group={}, epoch={})",
+                    assigned,
+                    epoch,
+                )
+                self.discard_pending()
+                return False, "相机已关闭"
         with self._rate_lock:
             self._rate_count += 1
             elapsed = time.monotonic() - self._rate_start
@@ -574,6 +870,8 @@ class SimulatedCamera(BaseCamera):
             raise CameraError(f"模拟相机尺寸必须为正 (width={width}, height={height})")
         self.cam_width = int(width)
         self.cam_height = int(height)
+        #: 当前 ROI 的绝对传感器中心 ``(cx, cy)``；构造时为全幅中心。
+        self._window_center = (self.cam_width // 2, self.cam_height // 2)
         self.spot_sigma_px = float(spot_sigma_px)
         self.peak_intensity = float(peak_intensity)
         self.noise_std = float(noise_std)
@@ -668,6 +966,15 @@ class SimulatedCamera(BaseCamera):
         self._reset_rate_state()
         logger.debug("SimulatedCamera #{} 已打开", self.cam_id)
 
+    def open_existing_configuration(self) -> None:
+        """保留现有曝光 / 开窗 / 自动曝光 / 增益打开（模拟后端显式实现）。
+
+        基类默认实现抛 :class:`CameraError`（「此后端不支持保留现有配置打开」），
+        模拟后端必须显式覆写才能用于 ``Camera.open(preserve_configuration=True)``。
+        本实现只置打开标志：不重设曝光、开窗、自动曝光或增益，重开也不复位。
+        """
+        self.open()
+
     def close(self) -> None:
         """关闭模拟相机（幂等）。"""
         self._open = False
@@ -713,6 +1020,7 @@ class SimulatedCamera(BaseCamera):
             raise CameraError(f"ROI 尺寸必须为正 (size={size})")
         self.cam_width = width
         self.cam_height = height
+        self._window_center = (cx, cy)
         self._spot = (
             min(max(self._spot[0], 0.0), float(width - 1)),
             min(max(self._spot[1], 0.0), float(height - 1)),
@@ -727,6 +1035,15 @@ class SimulatedCamera(BaseCamera):
             self._spot,
         )
         return (width, height), (cx, cy)
+
+    def get_window(self) -> tuple[tuple[int, int], tuple[int, int]]:
+        """当前 ROI ``((width, height), (center_x, center_y))``（实际值）。
+
+        与 :meth:`reset_window` 的入参同形；构造后为全幅、中心在画面中央，
+        重设后返回重设生效的值。供 ``Camera.get_window_all`` 回读，模拟相机
+        不需要为此访问任何硬件。
+        """
+        return (self.cam_width, self.cam_height), self._window_center
 
     def get_numpy_image(self, n_sample: int = 1, skip_first: bool = True) -> np.ndarray:
         """采集一帧（或多帧平均），并按 :attr:`motion` 推进光斑。

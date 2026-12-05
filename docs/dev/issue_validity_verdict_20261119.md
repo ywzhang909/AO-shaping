@@ -16,7 +16,7 @@
 | #234 | zernike_block 三档微调 + 结构化探针 + 在线回灌 | **有效、算法收益未证明** | OPEN | 实施代码在 `feat/zernike-block-transfer`（`234f0741`，未入 master）；P0 结构化设计条件数差、可辨识模率 0.0；无双门通过 checkpoint，无实测核心 CV≤0.10。 |
 | #235 | 输入相位一致性 + 零级 box centroid | **有效（部分子项已完成），原根因已否定** | OPEN | panel_gray 14 帧 mismatch 0；换实际相位方向 cosine 仍≈0 ⇒「输入相位错是根因」被否；box centroid 已落地（`fc4d3cf3`），历史双瓣定位 SD 由 argmax 0.394 px 降至 0.297–0.330 px（仅为定位稳定性，不是整形收益）；剩可信 LUT / `--pupil-center-xy` / shift_phase 写入前向。 |
 | #236 | 拟合损失重构（掩膜 CV 等） | **有效但时机未到** | OPEN | fit.py 仍是旧三项损失；唯一消融无区分度（方向中位 −0.043…+0.070）、基线复现 FAILED；实验复跑需 SLM #1（11-16 探测 −10003）。**2026-11-23 更新**：两项验收前提均未满足——强度门降级 `not_assessable`（8-bit 预言机地板中位 0.244 > δ=0.20、该批为 Mono8），方向门 pooled 4/14 **不可归因**；见 §7.3。 |
-| #238 | 逐像元 LUT + 3×3/5×5 串扰核 | **有效、收益未证明，仍不可定标** | OPEN | run4 period32/48 fold `g₂π=952.6 [948,956]` / `946.9 [945,950]`，低于回读 993；但束功率漂移 +31.53%/−13.33%、±1 极小分裂与整曲线残差仍大，bootstrap 仅计帧噪声，不足以更新 LUT；串扰仍不可判定。详见 `issue238_binary_gray_capture_plan_20261119.md` §6.5。**2026-11-23 复核**：fold 三周期 962.67 / 952.60 / 946.89 跨周期自洽 ⇒ 方法有效；11-20b 低漂移复采非正式（4 帧/灰度、无暗场）⇒ 仍不可定标、不发布新 g₂π。见 §7.3。 |
+| #238 | 逐像元 LUT + 3×3/5×5 串扰核 | **有效、收益未证明，仍不可定标** | OPEN | run4 period32/48 fold `g₂π=952.6 [948,956]` / `946.9 [945,950]`，低于回读 993；但束功率漂移 +31.53%/−13.33%、±1 极小分裂与整曲线残差仍大，bootstrap 仅计帧噪声，不足以更新 LUT；串扰仍不可判定。详见 `next_experiment_plan_20261203.md` §2.1 T-H。**2026-11-23 复核**：fold 三周期 962.67 / 952.60 / 946.89 跨周期自洽 ⇒ 方法有效；11-20b 低漂移复采非正式（4 帧/灰度、无暗场）⇒ 仍不可定标、不发布新 g₂π。见 §7.3。 |
 | #242 | transfer-desktop campaign 安全门 UI | **有效且已实现** | CLOSED | `a046dc5d` 接入 G2/G2b/G3/P4，`gates.py`/`verdict_lines.py`/`page.py` 全部在 HEAD；`test_transfer_desktop_gates_ui.py` 19 passed（offscreen，`.venv`）。文本 0.80 与后端 0.85 为措辞差，实现遵循后端单一来源 0.85。 |
 | #244 | 双屏逐 ROI 对准（10×10 ROI） | **无效（当前系统不适用）** | CLOSED | 单 SLM 2f 只有一个调制器、无第二像素网格，逐 ROI 前提不成立；全局 ramp 拟合 + 瞳面模型已覆盖真实需求。 |
 | #247 | 倾斜/离焦探测零级 + 可微前向校正 | **有效、收益未证明；映射仍未冻结** | OPEN | 硬件证实零级可分离与面板↔CCD 轴交换（+88.54°、尺度 1.086）；独立回测 r²=−0.00348（CI 含 0）、方向门 0/3；可微零级模板/统一观测校正全未实现。**2026-11-23 更新**：波形判别窗口 verdict `patch_position_specific`（`axis_gate`/`patch_gate` 未过）；轴路由离线重判把 11-20 方向门 4/14 判为**不可归因**（门控数据本身无轴异常），A 映射只对 2D/局部内容类可冻结、全幅 1D `fy≡0` 族落 CCD 列轴（根因疑在仓库外 `SLM_Disp_Data`）⇒ `slm_geometry_calib.npz` 未写、映射未冻结。详见 §7.3。 |
@@ -34,7 +34,7 @@
 
 - **历史数据已优先复查并二次重算**：B（80/24/10）、A（56/12/10）会话、Anchored M3、absolute_fidelity_12bit、单模屏/ladder、issue238 灰度与二值 run1 均已核对。**更正**：历史归档**包含** measured-vs-target 配对帧（`raw_frames` + `target` + `core` + `camera_xy`），此前「缺配对目标形状帧」的说法失实；已用生产函数离线重算，结论见 [`historical_measured_shape_metrics_reanalysis_20261119.md`](historical_measured_shape_metrics_reanalysis_20261119.md)。
 - **采集/验收脚本已备且离线验证**：`scripts/slm/validate_transfer_shapes_hardware.py`（11 mock 测试；`--plan-only` 冒烟 exit 0、只生成 plan.json、无锁）、`scripts/slm/replay_transfer_shapes_hardware.py`（16 mock 测试、强制 `--out`/`--exposures`）、`protocol.target_intensity_rmse`（8 单测）、`scripts/slm/refit_transfer_forward.py`（13 测试通过）。两外壳 `--execute` **从未在真实设备执行**。
-- **docs/dev 计划已写好**：`report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md`（§4 阈值/坐标/曝光全部待现场预注册）、`transfer_mil_hardware_plan_20261118.md` §9–§11、`docs/dev/issue238_binary_gray_capture_plan_20261119.md` §6.1、`docs/dev/next_hw_plan_transfer_candidates_issue247_20261117.md`。
+- **docs/dev 计划已写好**：`report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md`（§4 阈值/坐标/曝光全部待现场预注册）、`transfer_mil_hardware_plan_20261118.md` §9–§11、`docs/dev/next_experiment_plan_20261203.md` §2.1 T-H（原 #238 定标项）、§2.1 T-A（原 #247 几何/映射项）。
 - **三项实测门禁缺口**（§11.3，**已按本轮重算更正**）：(a) 阈值仍未预注册，历史 RMSE 有值但用 `floor=0` 不合规、不可作验收评分；(b) 带锁 replay 端到端未跑；(c) 历史配对 CCD 目标形状对比**存在**（见重算文档），但非新鲜独立采集、绝对保真度未达标。任何模型 loss/预测指标都不替代独立 CCD 证据。
 
 ## 4. 实验 blockers（仅用户可解除）
@@ -63,13 +63,13 @@
 
 ## 7. 后续离线复核补记（2026-11-19）
 
-- 上述 §4/§6 是当时的状态记录；随后 `issue238_binary_phase_20261119/run4_period_sweep` 的 period32/48 两段已经完成采集并确认 SLM、CCD 与设备锁正常释放。新证据已按离线 fit 复核，详见 `issue238_binary_gray_capture_plan_20261119.md` §6.5。fold 值低于 993 但伴随显著漂移与系统误差，故不改 LUT、不把问题判成已解决。
+- 上述 §4/§6 是当时的状态记录；随后 `issue238_binary_phase_20261119/run4_period_sweep` 的 period32/48 两段已经完成采集并确认 SLM、CCD 与设备锁正常释放。新证据已按离线 fit 复核，详见 `next_experiment_plan_20261203.md` §2.1 T-H。fold 值低于 993 但伴随显著漂移与系统误差，故不改 LUT、不把问题判成已解决。
 - 7 个 issue 的逐条状态、#235 定位收益边界以及 #234/#235/#236/#238/#247 的缺失数据与下一步门禁详见 [`open_issue_offline_followup_20261119.md`](open_issue_offline_followup_20261119.md)。本次补记只做离线复核，未新占硬件、未更新 GitHub issue 状态；有效但收益未证明者保持 OPEN，#244 已 CLOSED（无效），#242 已 CLOSED（实现完成）。
 - **本窗口 §2.3 主门实测（离线）**：`validate_pairs` 的 `square_seed → square_final` 配对在冻结 floor=`14.9375 counts` 下**未通过且方向为负**——`rel_l2` 1.1575→1.2958（Δ=−0.1383，噪声地板 0.0424）、`energy_fraction` 0.4556→0.3919（Δ=−0.0637，噪声地板 0.0146）；目标核 CV 反降（0.3271→0.1728）。均属实测退化。完整 3 对表、逐 capture、窗口级判定与 replay 边界见 [`hw_window_20261119_preregistration.md`](hw_window_20261119_preregistration.md) §6。此结论只说明端到端相对目标变差，不指向任何单一 issue 子项。
 
 ### 7.1 2026-11-20 追加：三份离线结论，判定均未变
 
-- **#238**：§6.6 联合诊断仅有第一阶段（清单核验 + 固定 ROI 描述量）已执行，`scripts/slm/issue238_run4_spatial_diagnostic_20261120.py`，产物只在 Temp。两段 960/960 帧完整、零丢帧；period 与时段/漂移共线，M0/M1 未实现，故永久报告门槛未触发。判定不变：**有效、收益未证明，仍不可定标**。见 `issue238_binary_gray_capture_plan_20261119.md` §6.7。
+- **#238**：§6.6 联合诊断仅有第一阶段（清单核验 + 固定 ROI 描述量）已执行，`scripts/slm/issue238_run4_spatial_diagnostic_20261120.py`，产物只在 Temp。两段 960/960 帧完整、零丢帧；period 与时段/漂移共线，M0/M1 未实现，故永久报告门槛未触发。判定不变：**有效、收益未证明，仍不可定标**。见 `next_experiment_plan_20261203.md` §2.1 T-H。
 - **#235**：`shift_phase` 与独立 pupil（瞳面）-center 在离线域已判**零判别力**（归档编码字节一致、前向无该自由度；反演分辨率 Δx ±20 px / Δy ±30–40 px）；物理 LUT 仅剩 `lut_checker_modulation_20261118b` 的棋盘格调制比，属间接代理且全库无消费脚本。判定不变：**OPEN**。
 - **#247**：88.544° 可复现（5 次重复 SD **0.088°**），但本质是 **180° 对称族**（全局翻号为 −91.457°），符号分支只由 convention 字符串钉住；`data/slm_geometry_calib.npz` 仍缺 panel/CCD pitch 与焦距放大率。判定不变：**OPEN**，不冻结物理映射、不写 `ramp_matrix`。
 
@@ -118,7 +118,7 @@
 
 **计划文档状态回填（本轮改的）**：
 
-- `docs/dev/efficiency_match_experiment_plan_20261121.md` 新增 §9「2026-11-23 采集后结果回填」（只记结果，§8 的采集前修订节逐字不改）。
-- `docs/dev/next_experiment_plan_issue247_mapping_validation_20261121.md` 文首加执行指针（其 15 图样设计已由 11-23 窗口执行，结论改写在其预注册 §7）。
-- `docs/dev/hw_plan_consolidated_20261118.md` §2 增补 K 加速筛选行、P3 行补 P3-1 结果。
+- 效率匹配旧计划新增 §9「2026-11-23 采集后结果回填」（只记结果，§8 的采集前修订节逐字不改）；该计划有效项已并入 `docs/dev/next_experiment_plan_20261203.md` §2.1 T-B，原文件删除。
+- issue247 映射校验旧计划文首加执行指针（其 15 图样设计已由 11-23 窗口执行，结论改写在其预注册 §7）；该计划已并入 `docs/dev/next_experiment_plan_20261203.md` §2.1 T-A。
+- 旧合并计划 §2 增补 K 加速筛选行、P3 行补 P3-1 结果；该计划已并入 `docs/dev/next_experiment_plan_20261203.md` §2.1 T-C / T-G。
 - 本文件 §1 的 #236/#238/#247 行加「2026-11-23 更新」指针。

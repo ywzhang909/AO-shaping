@@ -34,10 +34,9 @@ def resolve_level(level: str | None = None) -> str:
     candidate = str(raw).strip().upper()
     if candidate in _KNOWN_LEVELS:
         return candidate
-    print(
-        f"非法 {ENV_VAR}={raw!r}，回退 {DEFAULT_LEVEL}",
-        file=sys.stderr,
-    )
+    # 级别解析是库行为，警告走 loguru 而非裸 print（F-5 slice #2）。调用方
+    # 会在配置 sink 前先触发本告警，故不依赖任何已有 sink。
+    logger.warning("非法 {env}={raw!r}，回退 {default}", env=ENV_VAR, raw=raw, default=DEFAULT_LEVEL)
     return DEFAULT_LEVEL
 
 

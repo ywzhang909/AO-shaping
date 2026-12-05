@@ -47,7 +47,7 @@ DEFAULT_CAPTURE_DIR = (
     ROOT
     / "data/experiments/attribution_20261123/s1/s1e_same_bytes_probe_20261124/run_01"
 )
-DEFAULT_OUT_DIR = ROOT / "report/slm/attribution"
+DEFAULT_OUT_DIR = ROOT / "report/shape_trials/s1e_same_bytes_probe_20261126"
 
 #: ``principal()`` frozen semantics (core exclusion + minimum distance from 0th).
 EXCLUDE_CORE_PX = 6.0

@@ -970,9 +970,11 @@ def refine_phase(
 # --------------------------------------------------------------------------- #
 
 
-# ``load_dataset`` 只读这几个键（``fit.py:143-154``）；``frame`` /
+# ``load_dataset`` 只读这几个键（``fit.py:143-160``）；``frame`` /
 # ``exposure_probe_frames`` 等大键不参与拟合，缓存时丢掉能省三分之二内存。
-_SAMPLE_CACHE_KEYS = ("model_phase", "raw_frames", "panel_gray", "panel_phase")
+# ``window_span`` 标记样本已存分析窗口（新格式），缓存时一并留住，供
+# ``load_dataset`` 走窗口读取路径。
+_SAMPLE_CACHE_KEYS = ("model_phase", "raw_frames", "panel_gray", "panel_phase", "window_span")
 # 缓存上限：超过就整场放弃缓存、回落磁盘读取。``samples`` 必须是**全量**映射
 # （缺键会 KeyError），所以不做部分缓存/淘汰。
 _SAMPLE_CACHE_MAX_BYTES = 768 * 1024 * 1024
@@ -1175,16 +1177,23 @@ class OnlineTransferAdapter:
         # 落盘与缓存共用同一份只读副本：``phase`` 是调用方的数组，留引用会让
         # 后续原地改动污染缓存（磁盘那份是 np.savez 的拷贝，不会）。
         phase_array = np.array(phase, dtype=np.float64, copy=True)
-        raw_frames = pixels[None, ...]
+        # 只存分析窗口：``load_dataset`` 只用 reference_start 中心 + span 的
+        # (2*span+1)×(2*span+1) 窗口。全幅帧（~5MB/条）落盘+缓存在 20+ 条时
+        # 会逼近缓存上限并回落磁盘读盘，是实验 refit 慢于离线的主因。
+        window_frames, window_marker = self._crop_analysis_window(pixels)
+        save_kwargs = (
+            {"window_span": np.int64(window_marker)} if window_marker is not None else {}
+        )
         np.savez_compressed(
             self.session_dir / name,
             model_phase=phase_array,
-            raw_frames=raw_frames,
+            raw_frames=window_frames,
+            **save_kwargs,
         )
         # 载荷就在手里：留一份，后续 refit 不必重新解压这个文件。
         self._remember_sample(
             name,
-            {"model_phase": phase_array, "raw_frames": raw_frames},
+            {"model_phase": phase_array, "raw_frames": window_frames, **save_kwargs},
         )
         row = {
             "file": name,
@@ -1207,6 +1216,45 @@ class OnlineTransferAdapter:
             json.dumps(row, indent=2), encoding="utf-8"
         )
         return name
+
+    def _crop_analysis_window(self, pixels: np.ndarray) -> tuple[np.ndarray, int | None]:
+        """裁剪到 ``load_dataset`` 实际读取的分析窗口。
+
+        返回 ``(frames, window_span_marker)``：``frames`` 为 ``(1, w, w)``
+        窗口（裁剪成功）或退化全幅 ``(1, H, W)``；``window_span_marker`` 为
+        ``self.span``（裁剪成功）或 ``None``（无参考中心 / 窗口越界，退化全幅，
+        ``load_dataset`` 走原路径）。窗口中心 = ``reference_start`` 的
+        ``spot_xy``，网格 = ``analysis_grid(centre, span)``，与
+        ``transfer.fit.load_dataset`` 逐点对齐 —— 窗口模式下 ``load_dataset``
+        直接把 ``frame`` 送入 ``count_rate``，无需再按绝对 xy 裁剪。
+        """
+        reference = next(
+            (row for row in self.rows if row.get("label") == "reference_start"),
+            None,
+        )
+        if reference is None:
+            return pixels[None, ...], None
+        # 与 ``transfer.fit.spot`` 同口径：优先 ``spot_xy``，否则退回
+        # ``spot`` 质心 dict（历史 capture manifest 没有 ``spot_xy``）。
+        ref_spot = reference.get("spot_xy")
+        if ref_spot is None:
+            spot_dict = reference.get("spot")
+            if spot_dict is None:
+                return pixels[None, ...], None
+            ref_spot = [spot_dict[f"centroid_{axis}"] for axis in ("x", "y")]
+        centre_xy = (float(ref_spot[0]), float(ref_spot[1]))
+        xy = analysis_grid(centre_xy, self.span)
+        xs = xy[..., 0].astype(int)
+        ys = xy[..., 1].astype(int)
+        height, width = pixels.shape
+        if (
+            xs.min() < 0
+            or xs.max() >= width
+            or ys.min() < 0
+            or ys.max() >= height
+        ):
+            return pixels[None, ...], None
+        return pixels[ys, xs][None, ...], self.span
 
     # -- 就绪与重拟合 ------------------------------------------------------ #
 
@@ -1395,17 +1443,44 @@ class OnlineTransferAdapter:
         字段必须补齐 ``ramp_matrix`` / ``grid_size`` / ``fft_size`` /
         ``pixel_samples`` / 配准位移，否则重载会退回 ``config.json`` 上游链 ——
         那条链指向的是**原始采集**目录，闭环会话里并不存在。
+
+        ``command_panel_layout`` / ``registration_scale`` / ``phase_gain`` 同理
+        必须取自**源检查点**（``load_frozen_parameters``）而不是 ``entry``：
+        适配产物可能没有这些键，写进 ``entry`` 默认值（``control_grid`` / 1.0）
+        会让重载后的模型与原模型不一致。
         """
         import json
 
+        from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
+            load_frozen_parameters,
+        )
+
         target = self.session_dir / f"promoted_{len(self.rows):04d}"
         target.mkdir(parents=True, exist_ok=True)
-        parameters = dict(
-            **dict(entry["parameters"]),
+
+        # 源检查点不可读时（老测试的占位目录）退回 ``comps.old`` —— 它本来就是
+        # ``build_fit_model`` 从同一检查点读出的有效参数。
+        try:
+            source = load_frozen_parameters(self.checkpoint)
+        except (FileNotFoundError, KeyError, OSError):
+            source = None
+
+        def source_value(name: str, default: Any) -> Any:
+            if source is not None and hasattr(source, name):
+                return getattr(source, name)
+            return getattr(comps.old, name, default)
+
+        parameters = dict(entry["parameters"])
+        parameters.update(
             ramp_matrix=comps.matrix.tolist(),
-            grid_size=int(comps.old.grid_size),
-            fft_size=int(comps.old.fft_size),
-            pixel_samples=int(comps.old.pixel_samples),
+            # grid_size / fft_size / pixel_samples 已由 ``comps.old``（即源检查点）
+            # 提供；这里以源为准，避免 ``entry`` 的旧默认值覆盖。
+            grid_size=int(source_value("grid_size", comps.old.grid_size)),
+            fft_size=int(source_value("fft_size", comps.old.fft_size)),
+            pixel_samples=int(source_value("pixel_samples", comps.old.pixel_samples)),
+            command_panel_layout=str(source_value("command_panel_layout", "control_grid")),
+            registration_scale=float(source_value("registration_scale", 1.0)),
+            phase_gain=float(source_value("phase_gain", 1.0)),
             # registration_value 是 (dy, dx) 或 None（见 physical_forward_fit.py:223）；
             # 适配产物可能没有配准位移，写 None 与 fit.py:574 的 schema 一致。
             registration_shift_ccd_px=(
@@ -1475,9 +1550,11 @@ class Bench(Protocol):
 
     def describe(self) -> dict[str, Any]: ...
 
-    def apply_phase(self, phase: np.ndarray) -> str: ...
+    def apply_phase(
+        self, phase: np.ndarray, *, purpose: str = "candidate"
+    ) -> str: ...
 
-    def capture(self) -> CapturedFrame: ...
+    def capture(self, *, purpose: str = "candidate") -> CapturedFrame: ...
 
     def close(self) -> None: ...
 
@@ -1906,7 +1983,7 @@ class ClosedLoopRunner:
                     record.decision = "gate_fail"
                     record.note = describe_gate(record.gate)
                     consecutive_failures += 1
-                    self.bench.apply_phase(self.summary.applied_phase)
+                    self._rollback(self.summary.applied_phase)
                     self.summary.rounds.append(record)
                     self._emit(LoopEvent("round", record), state=LoopState.MEASURING)
                     if consecutive_failures >= config.max_consecutive_gate_failures:
@@ -1924,7 +2001,7 @@ class ClosedLoopRunner:
                 if applied is None or measured is None:
                     record.decision = "gate_fail"
                     record.note = "缺少可比较的实测分数"
-                    self.bench.apply_phase(self.summary.applied_phase)
+                    self._rollback(self.summary.applied_phase)
                     self.summary.rounds.append(record)
                     self._emit(LoopEvent("round", record), state=LoopState.MEASURING)
                     continue
@@ -1940,7 +2017,7 @@ class ClosedLoopRunner:
                     )
                     decision = self._await_decision(record)
                     if decision == "stop":
-                        self.bench.apply_phase(self.summary.applied_phase)
+                        self._rollback(self.summary.applied_phase)
                         return self._finish(
                             LoopState.STOPPED, "候选待确认时停止：当前相位保持"
                         )
@@ -2014,7 +2091,7 @@ class ClosedLoopRunner:
                                 f"{record.note}（样本登记失败：{exc}）".strip()
                             )
                     # 回滚 = 重新下发最后确认过的相位；候选从未成为"当前相位"。
-                    self.bench.apply_phase(self.summary.applied_phase)
+                    self._rollback(self.summary.applied_phase)
                     since_improvement += 1
                     self.summary.rounds.append(record)
                     self._emit(LoopEvent("round", record), state=LoopState.MEASURING)
@@ -2034,7 +2111,7 @@ class ClosedLoopRunner:
             # 设备没打开成功时不能下发（否则又是一条 "must be called first"）。
             try:
                 if opened and self.summary.applied_phase is not None:
-                    self.bench.apply_phase(self.summary.applied_phase)
+                    self._rollback(self.summary.applied_phase)
             except Exception:  # 收尾回滚是尽力而为
                 pass
             return self._finish(LoopState.FAULT, f"运行异常：{exc}")
@@ -2047,6 +2124,21 @@ class ClosedLoopRunner:
     # -- 内部 -------------------------------------------------------------- #
 
     _last_frame: np.ndarray
+
+    def _rollback(self, phase: np.ndarray) -> None:
+        """回滚到已确认相位：写相位 + 配帧落盘，两者均标记 ``purpose=rollback``。
+
+        每次 SLM 写入都必须有配帧（硬约束「每次写入须配 CCD 帧并落盘」）；
+        回滚也是一次真实写入，所以同样配帧，使审计能按 phase/frame 逐条 1:1
+        配对，且用 ``purpose`` 区分 candidate（待评估观测）与 rollback（恢复现场）。
+        配帧失败只告警、不抛出：回滚必须完成现场恢复，不能因确认帧失败而中断。
+        """
+        self.bench.apply_phase(phase, purpose="rollback")
+        try:
+            captured = self.bench.capture(purpose="rollback")
+            self._last_frame = np.asarray(captured.frame)
+        except Exception as exc:  # 确认帧失败不该中断回滚本身
+            self._emit(LoopEvent("log", f"回滚配帧失败：{exc}"))
 
     def _adapter_forward(self, grid: np.ndarray) -> Any | None:
         if self.adapter is None:

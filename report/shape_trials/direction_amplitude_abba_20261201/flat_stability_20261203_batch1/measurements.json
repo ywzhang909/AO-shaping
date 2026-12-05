@@ -1,0 +1,98 @@
+[
+  {
+    "index": 0,
+    "timestamp_utc": "2026-12-03T11:41:45.364202+00:00",
+    "exposure_ms_readback": 0.08,
+    "peak": 154.5,
+    "total": 1614353.5,
+    "fixed_roi_energy": 56227.5,
+    "fixed_roi_center_xy": [
+      1228,
+      1103
+    ],
+    "measured_centroid_xy": [
+      1227.922751660576,
+      1103.051493845605
+    ]
+  },
+  {
+    "index": 1,
+    "timestamp_utc": "2026-12-03T11:41:57.246691+00:00",
+    "exposure_ms_readback": 0.08,
+    "peak": 161.0,
+    "total": 1620469.5,
+    "fixed_roi_energy": 58419.5,
+    "fixed_roi_center_xy": [
+      1228,
+      1103
+    ],
+    "measured_centroid_xy": [
+      1226.9732164733052,
+      1103.4918743600406
+    ]
+  },
+  {
+    "index": 2,
+    "timestamp_utc": "2026-12-03T11:42:08.588591+00:00",
+    "exposure_ms_readback": 0.08,
+    "peak": 145.5,
+    "total": 1616322.0,
+    "fixed_roi_energy": 53280.0,
+    "fixed_roi_center_xy": [
+      1228,
+      1103
+    ],
+    "measured_centroid_xy": [
+      1227.2186208129863,
+      1103.2674410762545
+    ]
+  },
+  {
+    "index": 3,
+    "timestamp_utc": "2026-12-03T11:42:20.404963+00:00",
+    "exposure_ms_readback": 0.08,
+    "peak": 155.0,
+    "total": 1617432.0,
+    "fixed_roi_energy": 56610.0,
+    "fixed_roi_center_xy": [
+      1228,
+      1103
+    ],
+    "measured_centroid_xy": [
+      1227.2870595662905,
+      1103.1873142850434
+    ]
+  },
+  {
+    "index": 4,
+    "timestamp_utc": "2026-12-03T11:42:32.260277+00:00",
+    "exposure_ms_readback": 0.08,
+    "peak": 150.5,
+    "total": 1615086.5,
+    "fixed_roi_energy": 54697.5,
+    "fixed_roi_center_xy": [
+      1228,
+      1103
+    ],
+    "measured_centroid_xy": [
+      1227.6851279564216,
+      1102.5223359452204
+    ]
+  },
+  {
+    "index": 5,
+    "timestamp_utc": "2026-12-03T11:42:43.782999+00:00",
+    "exposure_ms_readback": 0.08,
+    "peak": 163.5,
+    "total": 1617528.0,
+    "fixed_roi_energy": 58523.5,
+    "fixed_roi_center_xy": [
+      1228,
+      1103
+    ],
+    "measured_centroid_xy": [
+      1227.234646845516,
+      1103.2564383172594
+    ]
+  }
+]

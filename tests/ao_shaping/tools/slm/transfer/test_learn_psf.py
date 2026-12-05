@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
     FrozenDefocusForward,
@@ -56,6 +57,29 @@ def test_disabled_fit_loss_sigma_follows_the_checkpoint() -> None:
         SimpleNamespace(_device=torch.device("cpu")), 2.5))
     _, entry, _ = fit_module.fit_loss(model, comps)
     assert entry["parameters"]["sigma_ccd_px"] == 2.5
+
+
+def test_fit_loss_snapshot_carries_the_physical_model_configuration() -> None:
+    """晋级导出需要这些字段；快照缺一项，重载就会退回 dataclass 默认值。"""
+    yy, xx = np.mgrid[-2:3, -2:3]
+    camera_xy = np.stack((xx + 1360, yy + 1020), axis=-1)
+    model = PhysicalForwardFit(
+        np.zeros((2, 8, 8), dtype=np.float32), np.ones((2, 5, 5), dtype=np.float32),
+        camera_xy, np.diag([10000.0, 12000.0]), 0.0, [True, False], [960.0, 600.0],
+        fft_size=32, grid_size=8, command_panel_layout="center_padded",
+        phase_gain=0.75, registration_scale=1.3,
+    )
+    comps = _comps(sigma=0.0, kernel=None)
+    _, entry, _ = fit_module.fit_loss(model, comps)
+
+    parameters = entry["parameters"]
+    assert parameters["command_panel_layout"] == "center_padded"
+    assert parameters["grid_size"] == 8
+    assert parameters["phase_gain"] == pytest.approx(0.75)
+    assert parameters["registration_scale"] == pytest.approx(1.3)
+    # 快照取模型实际配置，而不是构造默认值。
+    assert model.command_panel_layout == "center_padded"
+    assert model.size == 8
 
 
 def test_learned_psf_is_bounded_normalised_and_differentiable() -> None:

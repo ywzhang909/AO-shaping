@@ -2,7 +2,7 @@
 
 > **状态**：用户已明确选择「重新开窗补齐」，本文件在**下发任何图样之前**写定，是该窗口
 > 唯一判据来源。采集后不回改判据、不回改图样表、不按结果切换优先级标签。
-> 上游：`docs/dev/issue247_waveform_diagnostic_plan_20261121.md`；
+> 上游：`docs/dev/next_experiment_plan_20261203.md` §2.1 T-A（原 #247 波形诊断计划项已并入）；
 > 今日已完成窗口：`docs/dev/hw_window_20261123_issue247_waveform_prereg.md`（数据
 > `data/debug/hw_window_20261123_issue247_waveform_probe/`，verdict `patch_position_specific`）。
 >

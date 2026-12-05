@@ -140,6 +140,12 @@ def main() -> None:
         default=0.999999,
         help="联合去重的实测响应余弦下限（默认仅近重复）",
     )
+    parser.add_argument(
+        "--dedup-response-opposition-min",
+        type=float,
+        default=0.9,
+        help="联合去重的实测响应余弦反平行上限（余弦 <= -该值即判冗余，默认 0.9）",
+    )
     args = parser.parse_args()
 
     manifest = json.loads((args.in_dir / "manifest.json").read_text(encoding="utf-8"))
@@ -234,6 +240,7 @@ def main() -> None:
         response_similarities,
         phase_distance_max=float(args.dedup_phase_distance_max),
         response_similarity_min=float(args.dedup_response_similarity_min),
+        response_opposition_min=float(args.dedup_response_opposition_min),
         noise_stability=noise_stability,
         measured_responses=candidate_responses,
     )
@@ -323,6 +330,7 @@ def main() -> None:
             "noise_stability": dedup["noise_stability"],
             "phase_distance_max": float(args.dedup_phase_distance_max),
             "response_similarity_min": float(args.dedup_response_similarity_min),
+            "response_opposition_min": float(args.dedup_response_opposition_min),
         },
         "direction_expected_cosines": cosines,
         "target_diff_rms": float(args.target_rms),

@@ -75,8 +75,12 @@ NYQUIST_MIN_SAMPLING = 2.0
 #:   同值（那条是瞳面采样极限用的同一个 f）。
 #: * ``f_sample_m`` = 0.050 —— 采样（二次成像）透镜，台面标称值。
 #: * ``expansion`` = 4.0 / ``waist_m`` = 1.0 mm —— 扩束倍率与扩束前束腰；
-#:   ``D_SLM = 2·4·1 mm = 8 mm`` 与 ``BEAM_RADIUS_PANEL``(=450 px × 8 µm ≈ 3.6 mm
-#:   半径，即 7.2 mm 直径) 同量级，故这是**台面上真实成立**的一组值。
+#:   ``D_SLM = 2·4·1 mm = 8 mm`` 是独立的 Gaussian 名义设计值，**不**从实测口径
+#:   推导；``BEAM_RADIUS_PANEL`` 是实测**硬边**半径（262 px × 8 µm ≈ 2.10 mm 半径，
+#:   即 ≈ 4.19 mm 直径，见 ``report/shape_trials/pupil_extent_20261202/
+#:   pupil_extent_20261202.md:13-18``）。二者经验比值 ``8 mm / 2.10 mm ≈ 3.8``，
+#:   同量级，故这是**台面上真实成立**的一组值；该比值只用于自洽性检查，
+#:   不是把名义模型与实测硬边等同。
 #: * ``panel_size_m`` —— 取 ``SLM_PANEL_W``/``SLM_PANEL_H`` × ``SLM_PITCH_M``
 #:   的成品面板尺寸（15.36 × 9.6 mm），不是照明区。
 DEFAULT_SAMPLING = {

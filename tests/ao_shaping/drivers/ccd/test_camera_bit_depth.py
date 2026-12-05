@@ -115,6 +115,15 @@ class _FakeCam:
         self.HeightMax = _Feature(4, name="HeightMax")
         self.DeviceModelName = _Feature(self.model, name="DeviceModelName")
         self.SensorName = _Feature(self.model, name="SensorName")
+        # 触发态是**设备侧持久寄存器** (2026-12-04 跨进程残留实测, 见 driver.initialize):
+        # 显式建模, 让「open() 把残留的 On 复位成 Off」可离线断言, 不被 __getattr__ 桩掩盖。
+        self.TriggerSelector = _Feature(
+            constants.GxTriggerSelectorEntry.FRAME_START.value,
+            name="TriggerSelector",
+        )
+        self.TriggerMode = _Feature(
+            constants.GxTriggerModeEntry.OFF.value, name="TriggerMode"
+        )
         self.data_stream = [_Stream(self._SUCCESS, self._NEWEST, self._SINGLE)]
 
     def __getattr__(self, name: str) -> _Feature:
@@ -395,6 +404,43 @@ def test_daheng_initialize_applies_configured_bit_depth_before_stream_on(monkeyp
 
     cam.close()
     assert cam._acquisition_on is False
+
+
+def test_daheng_initialize_resets_persisted_trigger_mode_to_off(monkeypatch):
+    """open() 必须把设备侧残留的 ``TriggerMode=On`` 复位成 ``Off``。
+
+    ``TriggerMode``/``TriggerSource`` 是**设备持久寄存器**, 跨进程残留: 上一个被强杀的
+    采集进程留下 ``TriggerMode=On + TriggerSource=Software`` 后, 之后每个进程 ``open()``
+    都继承该状态, 连续拉流永不自动出帧 (软件触发需逐帧 ``TriggerSoftware``)。表现为
+    「连续模式无帧到达」超时且三流计数器全 0 —— 复流/改曝光/重开进程都救不回
+    (2026-12-04 真机实测, r01/r02/r03 全部由此失败)。故 ``initialize()`` 必须显式复位,
+    否则驱动以为在连续模式而设备在等触发, 采集必然超时失败。
+    """
+    fake = _FakeCam(pixel_format="MONO8")
+    # 模拟上一个进程残留的软件触发态
+    fake.TriggerMode.value = constants.GxTriggerModeEntry.ON.value
+    monkeypatch.setattr(daheng_driver, "gx", _fake_gx())
+    monkeypatch.setattr(DahengCamera, "load_config", lambda self: {})
+    monkeypatch.setattr(
+        type(daheng_driver.CCD_CONFIG),
+        "apply_from_config",
+        lambda self, instance, config, init_values=None: None,
+    )
+    device_manager = SimpleNamespace(
+        update_device_list=lambda: (1, [{"sn": fake.sn, "model": fake.model}]),
+        open_device_by_sn=lambda sn: fake,
+        close_device=lambda device: None,
+    )
+    cam = DahengCamera()
+    cam.device_manager = device_manager
+
+    cam.open()
+
+    assert fake.TriggerMode.value == constants.GxTriggerModeEntry.OFF.value, (
+        "open() 未复位残留的软件触发态, 连续拉流将永不出帧"
+    )
+    assert cam._trigger_enabled is False
+    cam.close()
 
 
 def test_daheng_close_clears_acquisition_state(monkeypatch):

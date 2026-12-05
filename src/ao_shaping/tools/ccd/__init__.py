@@ -11,6 +11,9 @@ Modules:
   exposure ladder judged by ``exposure_monotonicity``.
 - ``floor_probe`` — read-floor / settle-time / SNR-vs-averages characterisation;
   answers whether the noise is read-limited or drift-limited.
+- ``gige_ptp_probe`` — GigE PTP (IEEE 1588) alignment probe: whether two cameras
+  share one timestamp timebase, via index-paired ``Δt`` statistics (read-only,
+  never configures the device).
 
 Run with ``python -m ao_shaping.tools.ccd.<module>``; each takes ``--no-hw`` to
 print the acquisition plan without touching a device.

@@ -8,7 +8,7 @@
 - `abba`：每个 sweep block 前后各插 `N` 帧 `flat`(φ=0) 参考帧（`role=pre/post`、`block_index`、`ref_slot`、单调 UTC 时间戳、同 uint16+sha256）。全程单一曝光，出现第二个曝光立即中止并写 `power_reference_abort.json` 后正常释放。`summary.json` 仅在启用时增描述性 `power_reference` 段（pre/post 原始总计数、`drift_ratio_post_over_pre`、逐帧 `scale`、`descriptive_only: true`、`dark_subtracted: false`），**不在脚本内计算或声明新 g₂π**。
 - 纯函数 `interpolate_power_scale(frame_times, ref_times, ref_totals)`：`r_j = ref_total_j / mean(所有 ref_total)`，帧时刻按括号参考线性插值，返回 1.0 = 全程平均功率；区间外**常数保持**最近一侧比值。
 - `palindrome` 把周期展开为如 `32,48,64,64,48,32`（奇数长度中心周期单份），使 period 与漂移可分离；`validate()` 拒绝 <2 个不同周期的回文、`abba` 下 `--power-reference-frames < 1`；`off` 不转发两旗标，plan-only 无副作用。
-- 细节见 `issue238_binary_gray_capture_plan_20261119.md` §6.8。
+- 细节口径见 `next_experiment_plan_20261203.md` §2.1 T-H。
 
 ## #247 几何采集
 
@@ -16,7 +16,7 @@
 - 旧 `TILT_AMPLITUDE_RAD=0.5` 全跨仅 1.0 rad（≈ period 12063.7 px），远场位移比可测小约 190 倍，已判 `rejected_weak_design`。改真实棱镜斜坡 `--tilt-period-px 128.0`（短轴 1200 行为保 ≥10 条纹钳到 120 px，plan 同记 `requested_period_px`/`period_px`）。悲观几何（pitch 20 µm / focal 100 mm / CCD 3.45 µm / λ=1064 nm）位移 x 12.05 / y 12.85 CCD px，`--self-test` 门槛 ≥5 px。
 - `chiral_L` 三块 π 相位在傅里叶面不可判读，已换成单向不等阶 blaze 光斑梯（`2π/96`→+1、`2π/32`→+3，spot `[0,+1,+3]` 单侧、非镜像/非 180° 不变）以打破 180° 分支；对称光栅对保留为比例参考。
 - 仍缺物理常数：`camera_pixel_size_um`/`slm_pixel_pitch_um`/`focal_magnification`，plan `missing` 明列不猜；`--execute` 时从驱动读取 pitch/pixel size，读不到即 `null` + `missing`，不改 `data/slm_geometry_calib.npz`。
-- 细节见 `next_hw_plan_transfer_candidates_issue247_20261117.md` 任务 B「几何采集脚本」小节。
+- 细节口径见 `next_experiment_plan_20261203.md` §2.1 T-A。
 
 ## 本轮离线验证（orchestrator 复核，非仅子代理自述）
 

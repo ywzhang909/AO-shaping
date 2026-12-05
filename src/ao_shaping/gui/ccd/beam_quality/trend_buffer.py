@@ -25,6 +25,9 @@ SCALAR_KEYS: tuple[str, ...] = (
     "sat_ratio",
     "semi_major",
     "semi_minor",
+    # 一维高斯拟合 σ (px), 半径的高斯口径 (FWHM / 1-e²) 由它派生
+    "sigma_x",
+    "sigma_y",
 )
 
 CSV_HEADER: tuple[str, ...] = ("t_iso", "t_rel_s", *SCALAR_KEYS)
@@ -43,6 +46,8 @@ class TrendSample:
     sat_ratio: float
     semi_major: float
     semi_minor: float
+    sigma_x: float
+    sigma_y: float
 
     def as_dict(self) -> dict[str, float]:
         return {key: float(getattr(self, key)) for key in SCALAR_KEYS}

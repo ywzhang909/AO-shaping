@@ -8,6 +8,8 @@
 - ``UPC/DarkA.txt``、``UPC/DarkB.txt``：首行宽高，随后逐像素灰度值
 - ``UPC/Centroid.txt``：首行宽高，随后两行 A/B 标定质心
 - ``UPC/FSMPosition.txt``：快反标定位置 X、Y
+- ``UPC/centroids.json``：按相机序列号保存的质心配置（JSON 对象，
+  根节点以序列号为键，条目含 ``x`` / ``y`` / ``width`` / ``height``）
 - ``Savedata/Position_*.txt``：首行 ``group ax ay bx by dx dy valid``，
   随后逐帧追加位置行
 
@@ -17,8 +19,10 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +31,22 @@ from loguru import logger
 from ao_shaping.tools.dual_spot_fsm.types import POSITION_LIMIT, Point
 
 POSITION_HEADER = "group ax ay bx by dx dy valid\n"
+
+
+@dataclass
+class CentroidRecord:
+    """按相机序列号保存的质心记录。
+
+    Attributes:
+        centroid: 质心坐标（像素）。
+        size: 质心对应的开窗尺寸（宽、高，像素）。
+        time: 记录时刻（ISO 字符串，可为空）。仅用于会话内展示，
+            **不写入** ``centroids.json``。
+    """
+
+    centroid: tuple[float, float]
+    size: tuple[int, int]
+    time: str = ""
 
 
 def _default_base_dir() -> Path:
@@ -38,6 +58,50 @@ def _default_base_dir() -> Path:
     base = Path.cwd()
     logger.debug("数据目录回退到当前工作目录 {}", base)
     return base
+
+
+def _centroid_record_from_entry(
+    serial: str, entry: object
+) -> CentroidRecord | None:
+    """把 ``centroids.json`` 的一条条目解析成 :class:`CentroidRecord`。
+
+    字段缺失、类型不符、质心越界或非有限时返回 ``None``（调用方负责告警并
+    跳过该条目）。
+
+    Args:
+        serial: 相机序列号（仅用于日志上下文）。
+        entry: JSON 条目（期望是含 ``x``/``y``/``width``/``height`` 的对象）。
+
+    Returns:
+        解析出的记录；数据非法时为 ``None``。
+    """
+    if not isinstance(entry, dict):
+        return None
+    values: dict[str, object] = entry
+    raw_x = values.get("x")
+    raw_y = values.get("y")
+    raw_width = values.get("width")
+    raw_height = values.get("height")
+    if isinstance(raw_x, bool) or isinstance(raw_y, bool):
+        return None
+    if isinstance(raw_width, bool) or isinstance(raw_height, bool):
+        return None
+    if not isinstance(raw_x, (int, float)) or not isinstance(raw_y, (int, float)):
+        return None
+    if not isinstance(raw_width, (int, float)) or not isinstance(raw_height, (int, float)):
+        return None
+
+    x = float(raw_x)
+    y = float(raw_y)
+    width = int(raw_width)
+    height = int(raw_height)
+    if not (math.isfinite(x) and math.isfinite(y)) or width < 0 or height < 0:
+        return None
+    if x < 0 or y < 0 or (width > 0 and x >= width) or (height > 0 and y >= height):
+        return None
+    raw_time = values.get("time")
+    time_text = raw_time if isinstance(raw_time, str) else ""
+    return CentroidRecord(centroid=(x, y), size=(width, height), time=time_text)
 
 
 class Storage:
@@ -418,6 +482,93 @@ class Storage:
         except OSError:
             logger.exception("追加位置行失败 path={} group={}", path, int(group))
             return False
+
+    # ---- 按序列号的质心配置 -------------------------------------------
+    def save_centroid_config(self, records: dict[str, CentroidRecord]) -> bool:
+        """把按相机序列号索引的质心记录写入 ``UPC/centroids.json``（原子替换）。
+
+        JSON 根节点以相机序列号为键，条目为 ``{"x", "y", "width", "height"}``；
+        记录里的 ``time`` 仅用于会话内展示，**不写入**文件。非有限坐标的条目
+        会被跳过（保持文件为合法 JSON）。
+
+        Args:
+            records: 序列号 → 质心记录。
+
+        Returns:
+            写入是否成功。
+        """
+        path = self.upc_path("centroids.json")
+        tmp = path.with_name(path.name + ".tmp")
+        payload: dict[str, dict[str, float | int]] = {}
+        for serial, record in records.items():
+            x = float(record.centroid[0])
+            y = float(record.centroid[1])
+            if not (math.isfinite(x) and math.isfinite(y)):
+                logger.warning(
+                    "跳过非有限质心记录：serial={} centroid={}", serial, record.centroid
+                )
+                continue
+            payload[str(serial)] = {
+                "x": x,
+                "y": y,
+                "width": int(record.size[0]),
+                "height": int(record.size[1]),
+            }
+        logger.debug("写入质心配置 tmp={} 条目数={}", tmp, len(payload))
+        try:
+            with open(tmp, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle, ensure_ascii=False, indent=2)
+            os.replace(tmp, path)
+            logger.debug("质心配置原子替换完成 path={} 条目数={}", path, len(payload))
+            return True
+        except (OSError, TypeError, ValueError):
+            logger.exception("保存质心配置失败 path={}", path)
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError as cleanup_exc:
+                logger.opt(exception=cleanup_exc).debug("清理临时文件失败 {}", tmp)
+            return False
+
+    def load_centroid_config(self, records: dict[str, CentroidRecord]) -> bool:
+        """读取 ``UPC/centroids.json`` 并填充 ``records``。
+
+        逐条校验字段存在且类型正确（并与 C++ 一致地拒绝越界质心）；坏数据
+        跳过并告警，不向调用方（GUI）抛异常。
+
+        Args:
+            records: 待填充的字典（读取前先清空）。
+
+        Returns:
+            是否成功读取（文件缺失、无法解析或根节点不是对象时返回 ``False``）。
+        """
+        path = self.upc_path("centroids.json")
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            logger.opt(exception=exc).debug(
+                "读取质心配置失败（文件不存在或不可读，可恢复） path={}", path
+            )
+            return False
+        try:
+            document = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            logger.opt(exception=exc).warning(
+                "读取质心配置失败：JSON 解析错误 path={}", path
+            )
+            return False
+        if not isinstance(document, dict):
+            logger.warning("读取质心配置失败：根节点不是对象 path={}", path)
+            return False
+
+        records.clear()
+        for serial, entry in document.items():
+            record = _centroid_record_from_entry(serial, entry)
+            if record is None:
+                logger.warning("跳过无效的质心配置条目：serial={} 条目={}", serial, entry)
+                continue
+            records[str(serial)] = record
+        logger.debug("读取质心配置完成 path={} 条目数={}", path, len(records))
+        return True
 
 
 def program_dir() -> Path:

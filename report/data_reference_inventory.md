@@ -7,13 +7,13 @@
 > **说明**: 静态扫描 report/**/*.{md,json} 对 data/ 的引用并判定本机存在性；只代表报告引用维度，不代表运行时依赖
 <!-- provenance:end -->
 
-> 生成日期: 2026-11-29；工具: `scripts/_common/data_reference_inventory.py`。
+> 生成日期: 2026-12-03；工具: `scripts/_common/data_reference_inventory.py`。
 > 仅静态扫描 `report/**/*.{md,json}` 中的 `data/...` 字符串，存在性按本机文件系统判定；
 > 不代表运行时依赖（configs/标定文件等仍可能被主程序读取）。
 
 ## 汇总
 
-- 含 `data/` 引用的报告文件: 347 / 扫描总数见上次运行；唯一被引路径 1296 条，本机不存在 939 条。
+- 含 `data/` 引用的报告文件: 382 / 扫描总数见上次运行；唯一被引路径 1330 条，本机不存在 944 条。
 
 ## 逐报告引用明细
 
@@ -23,6 +23,8 @@
 - ✅ 存在 `data/1300-5-enriched.csv`
 - ✅ 存在 `data/calib`
 - ❌ 缺失 `data/calib.npz`
+- ❌ 缺失 `data/calib/dark/<camera_sn`
+- ✅ 存在 `data/calib/dark/FJB24112232.npz`
 - ✅ 存在 `data/calib/lut/22030108`
 - ❌ 缺失 `data/calib/lut/<SLM`
 - ✅ 存在 `data/calibration`
@@ -55,8 +57,10 @@
 - ❌ 缺失 `data/debug/calibrate_transfer_blur/shapes_20261023_1956`
 - ❌ 缺失 `data/debug/calibrate_transfer_blur/shapes_20261023_1956/frozen_parameters.json`
 - ❌ 缺失 `data/debug/capture_transfer_response/ladder_20261023_1952`
+- ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda`
 - ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda/promoted_0016`
 - ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda/promoted_0016_reg20261128/frozen_parameters.json`
+- ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda/rounds.jsonl`
 - ✅ 存在 `data/debug/closed_loop_timing_20261128_fix_validation`
 - ✅ 存在 `data/debug/closed_loop_timing_20261128_fix_validation/rounds.jsonl`
 - ✅ 存在 `data/debug/continuous_cone055_20261103.npy`
@@ -65,6 +69,7 @@
 - ✅ 存在 `data/debug/continuous_shaping_20261128/session_20261128_101201/analysis`
 - ✅ 存在 `data/debug/continuous_shaping_20261128/session_20261128_101201/analysis/lane_patch/lane_20261128.diff`
 - ❌ 缺失 `data/debug/continuous_shaping_20261128/session_20261128_101201（9`
+- ✅ 存在 `data/debug/continuous_shaping_20261128/session_20261130_010137`
 - ❌ 缺失 `data/debug/continuous_shaping_<日期`
 - ❌ 缺失 `data/debug/defocus_differentiable/20261023_101822`
 - ❌ 缺失 `data/debug/defocus_differentiable/20261023_101822/manifest_checksums.json`
@@ -107,6 +112,7 @@
 - ❌ 缺失 `data/debug/fit_transfer_multishape/history_20261023_1925`
 - ❌ 缺失 `data/debug/fit_transfer_multishape/history_20261023_1935_r2`
 - ❌ 缺失 `data/debug/focus_gate_check/<UTC戳`
+- ✅ 存在 `data/debug/forward_review_20261202/panel_preflight/20261202T050446Z`
 - ❌ 缺失 `data/debug/gs_phase_uniformity/20261015_gradient_probe_1`
 - ❌ 缺失 `data/debug/gsnet_hybrid/20261013_092934`
 - ❌ 缺失 `data/debug/gsnet_hybrid/20261013_093042`
@@ -512,6 +518,11 @@
 - ✅ 存在 `data/debug/hw_window_20261121b/issue247_axis/frames/0058_blaze2d_px192_py128_sx+1_sy-1.npy`
 - ✅ 存在 `data/debug/hw_window_20261121b/issue247_axis/frames/0059_blaze2d_px192_py128_sx+1_sy-1.npy`
 - ✅ 存在 `data/debug/hw_window_20261123_issue247_waveform_attribution`
+- ✅ 存在 `data/debug/hw_window_20261130_dir_full`
+- ✅ 存在 `data/debug/hw_window_20261130_dir_r1_flat`
+- ✅ 存在 `data/debug/hw_window_20261130_dir_r2_flat`
+- ✅ 存在 `data/debug/hw_window_20261130_panel_state_retry1/20261201T021432Z/panel_state_dump.json`
+- ✅ 存在 `data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing`
 - ❌ 缺失 `data/debug/hw_zernike_sweep_20261020b`
 - ❌ 缺失 `data/debug/hw_zernike_sweep_20261020b/best_phase_nmax4.npy`
 - ❌ 缺失 `data/debug/hw_zernike_sweep_20261021`
@@ -689,6 +700,8 @@
 - ✅ 存在 `data/debug/issue238_crosstalk_20261128/stage_x_crosstalk/raw/01_flat.npy`
 - ✅ 存在 `data/debug/issue238_crosstalk_20261128/stage_x_crosstalk/raw/01_single_pi.npy`
 - ✅ 存在 `data/debug/issue247_analysis_20261117`
+- ✅ 存在 `data/debug/issue247_panel_20261128/analysis.json`
+- ✅ 存在 `data/debug/issue247_panel_20261128/stage_p_panel_routing`
 - ✅ 存在 `data/debug/issue247_tilt_20261117`
 - ❌ 缺失 `data/debug/knife_block_20261111`
 - ✅ 存在 `data/debug/light_level_probe`
@@ -700,6 +713,11 @@
 - ❌ 缺失 `data/debug/lut_checker_20261111`
 - ❌ 缺失 `data/debug/lut_checker_20261111/order_reconstruction_v4.json`
 - ❌ 缺失 `data/debug/lut_checker_cells_20261111`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261130_square_autoexp/session`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261201_square_autoexp`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261201_square_autoexp/session`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261202_corrected_01`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261202_corrected_01/session`
 - ❌ 缺失 `data/debug/model_in_loop_auto/20261019_camera_reposition`
 - ❌ 缺失 `data/debug/model_in_loop_hw_ab/20261021_164549/baseline_a/stage.log`
 - ❌ 缺失 `data/debug/model_in_loop_hw_ab/20261021_164549/manifest.json`
@@ -828,6 +846,8 @@
 - ✅ 存在 `data/debug/optical_path_probe/20261022_084725Z`
 - ✅ 存在 `data/debug/optical_path_probe/20261022_084725Z/optical_path_probe.json`
 - ✅ 存在 `data/debug/optical_path_probe/20261028_083057Z`
+- ✅ 存在 `data/debug/optical_path_probe/e1_highexp_20261202`
+- ✅ 存在 `data/debug/optical_path_probe/e1_run2_20261202`
 - ✅ 存在 `data/debug/optical_path_probe/gs_control_1000px/20261030_031154Z`
 - ✅ 存在 `data/debug/optical_path_probe/gs_control_1000px/20261030_031154Z/optical_path_probe.json`
 - ✅ 存在 `data/debug/optical_path_probe/hmws_zernike_probe_20261124/20261124_140809Z/optical_path_probe.json`
@@ -846,6 +866,8 @@
 - ❌ 缺失 `data/debug/physical_forward_defocus/alignment_20261022_1812/focus.json`
 - ❌ 缺失 `data/debug/physical_forward_defocus/capture_after_focus_20261023_145446/seed_probe000.npy`
 - ❌ 缺失 `data/debug/physical_forward_defocus/sampling_followup_evidence_20261022.json`
+- ✅ 存在 `data/debug/pupil_size_20261202`
+- ✅ 存在 `data/debug/pupil_size_20261202/illumination_pupil_20261202_225047.json`
 - ❌ 缺失 `data/debug/registration_replay_20261103/replay_2d_registration_1103.json`
 - ✅ 存在 `data/debug/sim2f_defocus_zoom_scan_20261102.json`
 - ❌ 缺失 `data/debug/sim2f_fov`
@@ -1030,6 +1052,7 @@
 - ✅ 存在 `data/debug/slm_transfer/20261105_173655/rounds.json`
 - ✅ 存在 `data/debug/slm_transfer/20261107_135252`
 - ✅ 存在 `data/debug/slm_transfer/20261107_focus_scan/focus.json`
+- ✅ 存在 `data/debug/slm_transfer/20261117_202916/journal.json`
 - ✅ 存在 `data/debug/slm_transfer/20261118_transfer_mil_zernike_probe_v1`
 - ✅ 存在 `data/debug/slm_transfer/20261120_220546/anchored`
 - ✅ 存在 `data/debug/slm_transfer/20261124_200949`
@@ -1044,11 +1067,13 @@
 - ✅ 存在 `data/debug/slm_transfer/20261124_transfer_psf_v1/psf_evaluation.json`
 - ❌ 缺失 `data/debug/slm_transfer/<dir`
 - ❌ 缺失 `data/debug/slm_transfer/<run`
+- ❌ 缺失 `data/debug/slm_transfer/<s1e_postfix_run`
 - ✅ 存在 `data/debug/slm_transfer/ab_session_20261124/ab_replay_square_retry2`
 - ❌ 缺失 `data/debug/slm_transfer/ab_session_20261124/ab_replay_square_retry2/{summary.json`
 - ✅ 存在 `data/debug/slm_transfer/ab_session_20261124/capture`
 - ✅ 存在 `data/debug/slm_transfer/ab_session_20261124/journal.json`
 - ✅ 存在 `data/debug/slm_transfer/absolute_fidelity_12bit_fixed_20261116`
+- ✅ 存在 `data/debug/slm_transfer/airy_sameexposure_20261201`
 - ✅ 存在 `data/debug/slm_transfer/anchored_m3_20261116`
 - ✅ 存在 `data/debug/slm_transfer/anchored_m3_20261116/iterations/0_square.jsonl`
 - ✅ 存在 `data/debug/slm_transfer/anchored_m3_rs15_20261116`
@@ -1058,6 +1083,7 @@
 - ✅ 存在 `data/debug/slm_transfer/axis_mismatch_validation_20261118`
 - ✅ 存在 `data/debug/slm_transfer/axis_mismatch_validation_20261118/capture`
 - ✅ 存在 `data/debug/slm_transfer/axis_mismatch_validation_20261118/fit/frozen_parameters.json`
+- ✅ 存在 `data/debug/slm_transfer/b1_single_mode_20261130`
 - ✅ 存在 `data/debug/slm_transfer/carrier_probe_20261028/carrier_probe.json`
 - ✅ 存在 `data/debug/slm_transfer/cold_start_20261026_1004`
 - ✅ 存在 `data/debug/slm_transfer/cold_start_20261026_1004/random_no_abba/square_best.npy`
@@ -1073,6 +1099,8 @@
 - ✅ 存在 `data/debug/slm_transfer/defocus_forward_20261107_focus_r2_fit/forward_fit.json`
 - ❌ 缺失 `data/debug/slm_transfer/diffopt_dispatch_20261110/results_{head`
 - ✅ 存在 `data/debug/slm_transfer/diffopt_efficiency_20261108/results.json`
+- ✅ 存在 `data/debug/slm_transfer/direction_abba_20261201_r2`
+- ✅ 存在 `data/debug/slm_transfer/direction_abba_20261201_r2/device_lock.json`
 - ✅ 存在 `data/debug/slm_transfer/direction_variants_20261112/attribution.json`
 - ✅ 存在 `data/debug/slm_transfer/direction_variants_20261112/results.json`
 - ❌ 缺失 `data/debug/slm_transfer/direction_variants_20261112/{results`
@@ -1273,6 +1301,7 @@
 - ❌ 缺失 `data/model_in_loop_hw/calibration_records.npz`
 - ❌ 缺失 `data/model_in_loop_hw/model_vs_measured.png`
 - ❌ 缺失 `data/model_in_loop_hw/sweep_records.npz`
+- ✅ 存在 `data/model_in_loop_hw_pupil_20261202`
 - ❌ 缺失 `data/shape_trials/blackbox_path_`
 - ❌ 缺失 `data/shape_trials/blackbox_path_20261029_194837`
 - ❌ 缺失 `data/shape_trials/blackbox_path_gs_20261029_201406`
@@ -1286,12 +1315,17 @@
 - ❌ 缺失 `data/slm_corrections/wfs_probe.log;`
 - ✅ 存在 `data/slm_geometry_calib.npz`
 - ✅ 存在 `data/slm_geometry_calib_20261023.npz`
+- ✅ 存在 `data/slm_geometry_calib_20261111.npz`
 - ✅ 存在 `data/slm_models`
+- ✅ 存在 `data/slm_models/22030108/latest/frozen_parameters.json`
 - ✅ 存在 `data/slm_square/20260910_203509`
 - ✅ 存在 `data/slm_square/20260910_204311`
+- ❌ 缺失 `data/snapshots`
 - ❌ 缺失 `data/turb_matrix`
 - ❌ 缺失 `data/turb_matrix_m4b`
 - ❌ 缺失 `data/turb_matrix_m5b`
+- ❌ 缺失 `data/turb_matrix_m5b_dyn`
+- ❌ 缺失 `data/twin_snapshot_demo/run`
 - ❌ 缺失 `data/wfs_configs/wfs/M01219666.json`
 - ❌ 缺失 `data/zernike_correction/debug_<ts`
 - ❌ 缺失 `data/zernike_correction/raw_scan_`
@@ -1392,8 +1426,21 @@
 - ❌ 缺失 `data/gsnet_train/run-`
 - ❌ 缺失 `data/shape_trials/blackbox_path_`
 - ✅ 存在 `data/slm_geometry_calib.npz`
-- ❌ 缺失 `data/turb_matrix_m4b`
 - ❌ 缺失 `data/zernike_correction/raw_scan_`
+
+### report/shape_trials/airy_scale_20261201/airy_scale.json
+
+- ✅ 存在 `data/debug/slm_transfer/airy_sameexposure_20261201`
+- ✅ 存在 `data/slm_geometry_calib_20261111.npz`
+
+### report/shape_trials/airy_scale_20261201/airy_scale.md
+
+- ✅ 存在 `data/debug/slm_transfer/airy_sameexposure_20261201`
+- ✅ 存在 `data/slm_geometry_calib_20261111.npz`
+
+### report/shape_trials/airy_scale_20261201/airy_shape_20261201.md
+
+- ✅ 存在 `data/debug/slm_transfer/direction_abba_20261201_r2`
 
 ### report/shape_trials/anchored_m3_20261116/anchored_m3_20261116.md
 
@@ -1438,11 +1485,24 @@
 - ❌ 缺失 `data/shape_trials/blackbox_path_20261029_194837`
 - ❌ 缺失 `data/shape_trials/blackbox_path_gs_20261029_201406`
 
+### report/shape_trials/c0_paired_baseline_20261130/c0_paired_baseline.json
+
+- ✅ 存在 `data/debug/slm_transfer/ab_session_20261124/ab_replay_square_retry2`
+
+### report/shape_trials/c0_paired_baseline_20261130/c0_paired_baseline.md
+
+- ✅ 存在 `data/debug/slm_transfer/ab_session_20261124/ab_replay_square_retry2`
+
 ### report/shape_trials/candidate_parallelism_20261117.md
 
 - ✅ 存在 `data/debug/parallel_candidates_20261117`
 
 ### report/shape_trials/closed_loop_decision_replay_20261128/decision_replay.json
+
+- ✅ 存在 `data/debug/closed_loop_timing_20261128_fix_validation/rounds.jsonl`
+- ✅ 存在 `data/debug/slm_transfer/ab_session_20261124/capture`
+
+### report/shape_trials/closed_loop_gain_calibration_20261130/gain_calibration.json
 
 - ✅ 存在 `data/debug/closed_loop_timing_20261128_fix_validation/rounds.jsonl`
 - ✅ 存在 `data/debug/slm_transfer/ab_session_20261124/capture`
@@ -1468,8 +1528,8 @@
 - ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda/promoted_0016_reg20261128/frozen_parameters.json`
 - ✅ 存在 `data/debug/continuous_shaping_20261128/session_20261128_101201`
 - ✅ 存在 `data/debug/continuous_shaping_20261128/session_20261128_101201/analysis`
-- ✅ 存在 `data/debug/continuous_shaping_20261128/session_20261128_101201/analysis/lane_patch/lane_20261128.diff`
 - ❌ 缺失 `data/debug/continuous_shaping_20261128/session_20261128_101201（9`
+- ✅ 存在 `data/debug/continuous_shaping_20261128/session_20261130_010137`
 - ❌ 缺失 `data/debug/continuous_shaping_<日期`
 
 ### report/shape_trials/crosstalk_20261128/crosstalk.json
@@ -1519,12 +1579,49 @@
 ### report/shape_trials/defocus_differentiable_test_plan_20261023.md
 
 - ❌ 缺失 `data/debug/defocus_differentiable/20261023_101822`
-- ❌ 缺失 `data/debug/defocus_differentiable/<本地时间戳`
 
 ### report/shape_trials/diff_phase_monotonicity_replay_20261121.md
 
 - ✅ 存在 `data/debug/differentiable_opt/20261116_114424`
 - ❌ 缺失 `data/debug/differentiable_opt/phase_monotonicity_20261116.{json`
+
+### report/shape_trials/direction_abba_20261201/direction_abba_analysis_r2.json
+
+- ✅ 存在 `data/debug/slm_transfer/direction_abba_20261201_r2`
+
+### report/shape_trials/direction_abba_20261201/direction_abba_analysis_r2.md
+
+- ✅ 存在 `data/debug/slm_transfer/direction_abba_20261201_r2`
+
+### report/shape_trials/direction_abba_20261201/direction_adaptive_abba_20261201.md
+
+- ✅ 存在 `data/debug/slm_transfer/b1_single_mode_20261130`
+- ✅ 存在 `data/debug/slm_transfer/direction_abba_20261201_r2`
+- ✅ 存在 `data/debug/slm_transfer/direction_abba_20261201_r2/device_lock.json`
+
+### report/shape_trials/direction_abba_20261201/direction_design.json
+
+- ✅ 存在 `data/debug/slm_transfer/b1_single_mode_20261130`
+
+### report/shape_trials/direction_amplitude_abba_20261201/run1_dark/plan.json
+
+- ❌ 缺失 `data/calib/dark/<camera_sn`
+
+### report/shape_trials/direction_amplitude_abba_20261201/run1_dark/summary.json
+
+- ✅ 存在 `data/calib/dark/FJB24112232.npz`
+
+### report/shape_trials/direction_amplitude_abba_20261201/run2/amplitude_abba_analysis.md
+
+- ✅ 存在 `data/calib/dark/FJB24112232.npz`
+
+### report/shape_trials/direction_amplitude_abba_20261201/run3/amplitude_abba_analysis.md
+
+- ✅ 存在 `data/calib/dark/FJB24112232.npz`
+
+### report/shape_trials/direction_amplitude_abba_20261201/run4/amplitude_abba_analysis.md
+
+- ✅ 存在 `data/calib/dark/FJB24112232.npz`
 
 ### report/shape_trials/direction_diagnosis_20261112/direction_diagnosis_20261112.md
 
@@ -1543,14 +1640,24 @@
 - ❌ 缺失 `data/debug/calibrate_transfer_blur/shapes_20261023_1956`
 - ❌ 缺失 `data/debug/calibrate_transfer_blur/shapes_20261023_1956/frozen_parameters.json`
 - ❌ 缺失 `data/debug/continuous_cone_scan_20261103/scan.json`
+- ✅ 存在 `data/debug/differentiable_opt`
+- ✅ 存在 `data/debug/differentiable_opt/20261116_114424`
+- ✅ 存在 `data/debug/differentiable_opt/phys_20261116_01`
+- ✅ 存在 `data/debug/differentiable_opt/phys_20261116_02`
+- ❌ 缺失 `data/debug/direction_fresh_checkpoint_20261118、data/debug/hybrid_intensity_gate_20261118`
 - ❌ 缺失 `data/debug/fit_transfer_multishape/current_20261023_1933`
+- ✅ 存在 `data/debug/forward_review_20261202/panel_preflight/20261202T050446Z`
 - ❌ 缺失 `data/debug/gsnet_hybrid/20261013_092934`
 - ❌ 缺失 `data/debug/gsnet_hybrid/20261013_093042`
 - ❌ 缺失 `data/debug/gsnet_hybrid/20261013_100342`
 - ❌ 缺失 `data/debug/gsnet_hybrid_infer/20261013_100454_477105`
+- ✅ 存在 `data/debug/hw_window_20261130_dir_r1_flat`
+- ✅ 存在 `data/debug/hw_window_20261130_dir_r2_flat`
+- ❌ 缺失 `data/debug/knife_block_20261111`
 - ✅ 存在 `data/debug/light_level_probe`
 - ❌ 缺失 `data/debug/local_forward_cone_20261103_2242b`
 - ❌ 缺失 `data/debug/local_forward_ring_20261103_2230`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261202_corrected_01`
 - ❌ 缺失 `data/debug/model_in_loop_hw_ab/20261021_164549/baseline_a/stage.log`
 - ❌ 缺失 `data/debug/model_in_loop_hw_ab/20261021_170646/baseline_a/slm_model_in_loop/20261021_170726/panel_scan/summary.json`
 - ❌ 缺失 `data/debug/model_in_loop_hw_ab/20261021_170646/baseline_a/stage.log`
@@ -1561,10 +1668,19 @@
 - ❌ 缺失 `data/debug/model_in_loop_hw_ab/20261022_{133250`
 - ❌ 缺失 `data/debug/model_in_loop_hw_ab/<会话`
 - ✅ 存在 `data/debug/model_in_loop_hw_collect`
+- ✅ 存在 `data/debug/model_refit_20261127/anchor_normalization_audit_20261127.json`
+- ✅ 存在 `data/debug/model_refit_20261127/b_validation_20261127.json`
+- ✅ 存在 `data/debug/model_refit_20261127/fit_full_1`
+- ✅ 存在 `data/debug/model_refit_20261127/fit_full_2`
+- ✅ 存在 `data/debug/model_refit_20261127/zero_phase_recapture_1`
+- ✅ 存在 `data/debug/offline_refit_20261118_freshep`
+- ✅ 存在 `data/debug/opt_path_diag/run2_20261110_231255/summary.json`
 - ✅ 存在 `data/debug/optical_path_probe`
 - ✅ 存在 `data/debug/optical_path_probe/20261022_084725Z/optical_path_probe.json`
 - ✅ 存在 `data/debug/optical_path_probe/20261028_083057Z`
+- ✅ 存在 `data/debug/optical_path_probe/model_refit_gate_20261127/20261127_090658Z`
 - ❌ 缺失 `data/debug/physical_forward_defocus/sampling_followup_evidence_20261022.json`
+- ❌ 缺失 `data/debug/registration_replay_20261103/replay_2d_registration_1103.json`
 - ❌ 缺失 `data/debug/sim2f_fov`
 - ❌ 缺失 `data/debug/sim2f_fov_calib`
 - ❌ 缺失 `data/debug/sim2f_fov_hw_20261102`
@@ -1581,9 +1697,34 @@
 - ❌ 缺失 `data/debug/slm_model_in_loop/20261019_103208`
 - ❌ 缺失 `data/debug/slm_model_in_loop/20261019_110323`
 - ❌ 缺失 `data/debug/slm_pib_online/<ts`
+- ✅ 存在 `data/debug/slm_transfer/20261107_135252`
+- ✅ 存在 `data/debug/slm_transfer/20261107_focus_scan/focus.json`
+- ✅ 存在 `data/debug/slm_transfer/20261124_transfer_geometry_v1/evaluate_geometry.py`
+- ✅ 存在 `data/debug/slm_transfer/20261124_transfer_geometry_v1/make_geometry_figures.py`
+- ✅ 存在 `data/debug/slm_transfer/20261124_transfer_psf_v1/evaluate_psf.py`
+- ✅ 存在 `data/debug/slm_transfer/20261124_transfer_psf_v1/make_psf_figures.py`
+- ✅ 存在 `data/debug/slm_transfer/ab_session_20261124/ab_replay_square_retry2`
+- ✅ 存在 `data/debug/slm_transfer/absolute_fidelity_12bit_fixed_20261116`
+- ✅ 存在 `data/debug/slm_transfer/anchored_m3_20261116/iterations/0_square.jsonl`
+- ✅ 存在 `data/debug/slm_transfer/anchored_m3_rs15_20261116/iterations/0_square.jsonl`
+- ✅ 存在 `data/debug/slm_transfer/axis_mismatch_validation_20261118`
+- ❌ 缺失 `data/debug/slm_transfer/current_epoch_zernike_direction_20261118、输出`
+- ✅ 存在 `data/debug/slm_transfer/defocus_forward_20261107_focus_r2`
+- ❌ 缺失 `data/debug/slm_transfer/direction_variants_20261112/{results`
+- ✅ 存在 `data/debug/slm_transfer/extend_b_20261118`
+- ✅ 存在 `data/debug/slm_transfer/issue234_single_mode_screen_20261107`
+- ✅ 存在 `data/debug/slm_transfer/issue235_parity_20261107/parity_registration_scan.json`
 - ✅ 存在 `data/debug/slm_transfer/live_no_gs_cv_20261024`
 - ✅ 存在 `data/debug/slm_transfer/live_no_gs_cv_anchored_20261024`
 - ✅ 存在 `data/debug/slm_transfer/live_no_gs_cv_anchored_20261024_analysis`
+- ✅ 存在 `data/debug/slm_transfer/loss_compare_20261107_phase_sign_m1/results.json`
+- ✅ 存在 `data/debug/slm_transfer/multishape_scale_20261028`
+- ✅ 存在 `data/debug/slm_transfer/multishape_scale_20261028/s1200`
+- ✅ 存在 `data/debug/slm_transfer/pilot_multishape_20261128_4shapes`
+- ✅ 存在 `data/debug/slm_transfer/registration_eval_20261108/direction_gate.json`
+- ❌ 缺失 `data/debug/slm_transfer/registration_eval_20261108/{direction_gate.json`
+- ❌ 缺失 `data/debug/slm_transfer/speed_decouple_capture_20261120`
+- ✅ 存在 `data/debug/slm_transfer/speed_decouple_capture_20261120_INVALID_firstrun`
 - ❌ 缺失 `data/debug/slm_zernike_`
 - ❌ 缺失 `data/debug/three_shape_reproduction/offline_bootstrap_20261023`
 - ❌ 缺失 `data/debug/validate_transfer_shapes/anchored_20261023_2002/artifact_audit.json`
@@ -1592,8 +1733,10 @@
 - ❌ 缺失 `data/gs_refine_live_20261012/panel_locate_23020027_005ms`
 - ❌ 缺失 `data/gs_refine_live_20261012/replay_23020027_005ms`
 - ❌ 缺失 `data/gs_refine_live_20261012/weighted_gs_005ms`
+- ✅ 存在 `data/hmws_zernike_probe/20261126_053859Z`
 - ❌ 缺失 `data/shape_trials/blackbox_replay_20261029_212302`
 - ❌ 缺失 `data/sim_calib/freeform_transfer_hw.npz`
+- ✅ 存在 `data/slm_geometry_calib.npz`
 - ❌ 缺失 `report/data/debug/slm_disturbance_compare/20261013_165039`
 - ❌ 缺失 `report/data/debug/slm_exposure_analysis/20261013_1935/analysis_pixelwise.json`
 - ❌ 缺失 `report/data/debug/slm_model_compare/20261013_psf_trial/paired_observable_holdouts.csv`
@@ -1653,6 +1796,12 @@
 - ✅ 存在 `data/debug/slm_transfer/20261107_focus_scan/focus.json`
 - ✅ 存在 `data/debug/slm_transfer/gated_recurrent_20261107`
 - ✅ 存在 `data/debug/slm_transfer/loss_compare_20261107_phase_sign_m1`
+
+### report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md
+
+- ✅ 存在 `data/debug/forward_review_20261202/panel_preflight/20261202T050446Z`
+- ✅ 存在 `data/debug/optical_path_probe/e1_highexp_20261202`
+- ✅ 存在 `data/debug/optical_path_probe/e1_run2_20261202`
 
 ### report/shape_trials/fov_generalization/fov_generalization_20261101.md
 
@@ -2914,6 +3063,30 @@
 - ❌ 缺失 `data/debug/hw_gs_square_scans/20261023_retest_frozen`
 - ❌ 缺失 `data/debug/hw_gs_square_scans/20261023_retest_power_changed`
 
+### report/shape_trials/hw_window_20261130_direction_freeze/route/axis_route_assert.json
+
+- ✅ 存在 `data/debug/hw_window_20261130_panel_state_retry1/20261201T021432Z/panel_state_dump.json`
+- ✅ 存在 `data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing`
+- ✅ 存在 `data/debug/issue247_panel_20261128/stage_p_panel_routing`
+
+### report/shape_trials/hw_window_20261130_direction_freeze/route/axis_route_assert.md
+
+- ✅ 存在 `data/debug/hw_window_20261130_route_retry1/stage_p_panel_routing`
+- ✅ 存在 `data/debug/issue247_panel_20261128/stage_p_panel_routing`
+
+### report/shape_trials/hw_window_20261130_direction_freeze/verdict/direction_verdict.json
+
+- ✅ 存在 `data/debug/hw_window_20261130_dir_full`
+- ✅ 存在 `data/debug/hw_window_20261130_dir_r1_flat`
+- ✅ 存在 `data/debug/hw_window_20261130_dir_r2_flat`
+
+### report/shape_trials/hw_window_20261130_direction_freeze/verdict/direction_verdict.md
+
+- ✅ 存在 `data/debug/hw_window_20261130_dir_full`
+- ✅ 存在 `data/debug/hw_window_20261130_dir_r1_flat`
+- ✅ 存在 `data/debug/hw_window_20261130_dir_r2_flat`
+- ✅ 存在 `data/debug/issue247_panel_20261128/analysis.json`
+
 ### report/shape_trials/ideal_path_static_test_20261117/README.md
 
 - ✅ 存在 `data/debug/ideal_path_static_test/20261117_195803`
@@ -3049,6 +3222,31 @@
 - ✅ 存在 `data/debug/slm_transfer/registration_eval_20261108/results.json`
 - ❌ 缺失 `data/debug/slm_transfer/registration_eval_20261108/{direction_gate.json`
 - ❌ 缺失 `data/debug/slm_transfer/shape_transition_20261108_anchored_reg`
+
+### report/shape_trials/mil_transfer_loop_20261130/artifacts/fault_session_20261130.json
+
+- ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261130_square_autoexp/session`
+- ✅ 存在 `data/slm_models/22030108/latest/frozen_parameters.json`
+
+### report/shape_trials/mil_transfer_loop_20261130/artifacts/real_run_session_20261201.json
+
+- ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261201_square_autoexp/session`
+- ✅ 存在 `data/slm_models/22030108/latest/frozen_parameters.json`
+
+### report/shape_trials/mil_transfer_loop_20261130/artifacts/real_run_session_20261202_windowed.json
+
+- ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261202_corrected_01/session`
+
+### report/shape_trials/mil_transfer_loop_20261130/mil_transfer_loop_20261130.md
+
+- ✅ 存在 `data/debug`
+- ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda`
+- ✅ 存在 `data/debug/closed_loop_timing_20261128_cuda/rounds.jsonl`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261201_square_autoexp`
+- ✅ 存在 `data/debug/mil_transfer_rounds_20261202_corrected_01`
 
 ### report/shape_trials/model_direction_hw_20261117/diagnostic_analysis.json
 
@@ -3427,7 +3625,6 @@
 ### report/shape_trials/optical_path_status_20261109.md
 
 - ✅ 存在 `data/calibration/wfs_light_pupil_probe.json`
-- ✅ 存在 `data/debug/optical_path_probe/repro1200_precheck/20261109_071503Z/optical_path_probe.json`
 - ✅ 存在 `data/debug/slm_transfer/multishape_scale_20261028`
 - ✅ 存在 `data/debug/slm_transfer/repro1200_aperture_closed_20261109_1910`
 
@@ -3556,13 +3753,20 @@
 
 - ✅ 存在 `data/debug/slm_transfer/pilot_multishape_20261128_4shapes`
 
+### report/shape_trials/pupil_extent_20261202/pupil_extent_20261202.md
+
+- ✅ 存在 `data/debug/pupil_size_20261202`
+- ✅ 存在 `data/debug/pupil_size_20261202/illumination_pupil_20261202_225047.json`
+- ✅ 存在 `data/model_in_loop_hw/bench_geometry.json`
+- ✅ 存在 `data/model_in_loop_hw_pupil_20261202`
+
 ### report/shape_trials/s1e_postfix_20261126/s1e_postfix_official_20261127.json
 
 - ✅ 存在 `data/experiments/attribution_20261123/s1/s1e_same_bytes_probe_20261124/run_05_postfix`
 
-### report/shape_trials/s1e_postfix_20261126/s1e_postfix_official_20261127.md
+### report/shape_trials/s1e_postfix_20261126/s1e_postfix_official_20261127_tables.md
 
-- ✅ 存在 `data/experiments/attribution_20261123/s1/s1e_same_bytes_probe_20261124/run_05_postfix`
+- ❌ 缺失 `data/debug/slm_transfer/<s1e_postfix_run`
 
 ### report/shape_trials/s1e_postfix_20261126/s1e_postfix_offline_prep_20261126.md
 
@@ -3611,10 +3815,6 @@
 - ✅ 存在 `data/experiments/attribution_20261123/s1/s1f_jitter_attribution_20261127/run_02`
 
 ### report/shape_trials/s1f_jitter_attribution_20261127/s1f_jitter_attribution_judgment_tables.md
-
-- ✅ 存在 `data/experiments/attribution_20261123/s1/s1f_jitter_attribution_20261127/run_02`
-
-### report/shape_trials/s1f_jitter_attribution_20261127/s1f_jitter_attribution_official_20261127.md
 
 - ✅ 存在 `data/experiments/attribution_20261123/s1/s1f_jitter_attribution_20261127/run_02`
 
@@ -3686,6 +3886,33 @@
 ### report/shape_trials/sim_vs_hw/sim_vs_hw_20261023.md
 
 - ❌ 缺失 `data/debug/sim_vs_hw_20261023_v2`
+
+### report/shape_trials/single_mode_abba_20261130/abba_analysis.json
+
+- ✅ 存在 `data/debug/slm_transfer/b1_single_mode_20261130`
+
+### report/shape_trials/single_mode_abba_20261130/abba_registered_analysis.json
+
+- ✅ 存在 `data/debug/slm_transfer/b1_single_mode_20261130`
+
+### report/shape_trials/single_mode_abba_20261130/abba_sampling_design.json
+
+- ✅ 存在 `data/debug/slm_transfer/b1_single_mode_20261130`
+
+### report/shape_trials/single_mode_abba_20261130/abba_summary.json
+
+- ✅ 存在 `data/debug/slm_transfer/b1_single_mode_20261130`
+
+### report/shape_trials/single_mode_abba_20261130/single_mode_abba_20261130.md
+
+- ✅ 存在 `data/debug/slm_transfer/b1_single_mode_20261130`
+
+### report/shape_trials/single_mode_response_ratio_20261130/response_ratio.json
+
+- ✅ 存在 `data/debug/slm_transfer/defocus_forward_20261107_focus_r2_fit/forward_fit.json`
+- ✅ 存在 `data/debug/slm_transfer/issue234_amp02_screen_20261107`
+- ✅ 存在 `data/debug/slm_transfer/issue234_amp05_screen_20261107`
+- ✅ 存在 `data/debug/slm_transfer/issue234_single_mode_screen_20261107`
 
 ### report/shape_trials/slides_ppt_20261023.json
 
@@ -3812,9 +4039,19 @@
 - ✅ 存在 `data/debug/slm_transfer/20261124_transfer_psf_v1/make_psf_figures.py`
 - ✅ 存在 `data/debug/slm_transfer/20261124_transfer_psf_v1/psf_evaluation.json`
 
+### report/shape_trials/transfer_speedup_analysis_20261202/transfer_speedup_analysis_20261202.md
+
+- ✅ 存在 `data/debug/slm_transfer/20261117_202916/journal.json`
+
 ### report/shape_trials/transfer_square1200/transfer_square1200_20261027.md
 
 - ✅ 存在 `data/debug/slm_transfer/transfer_square1200_20261027_r2`
+
+### report/shape_trials/transfer_twin_snapshot_demo_20261127/report.md
+
+- ✅ 存在 `data/debug/slm_transfer`
+- ❌ 缺失 `data/snapshots`
+- ❌ 缺失 `data/twin_snapshot_demo/run`
 
 ### report/shape_trials/transfer_uncertainty/artifacts/analysis_execution_20261104.json
 
@@ -3999,10 +4236,6 @@
 
 - ✅ 存在 `data/debug`
 - ✅ 存在 `data/debug/model_in_loop_hw_collect`
-
-### report/slm/attribution/s1e_same_bytes_probe_20261126.json
-
-- ✅ 存在 `data/experiments/attribution_20261123/s1/s1e_same_bytes_probe_20261124/run_01`
 
 ### report/slm/bench/bench_calibration_20261001.md
 
@@ -4276,6 +4509,22 @@
 
 - ❌ 缺失 `data/turb_matrix_m5b`
 
+### report/turbulence_shaping/matrix_20261127_m5b_dynamic/model_in_loop_cn21e-14/report.md
+
+- ❌ 缺失 `data/turb_matrix_m5b_dyn`
+
+### report/turbulence_shaping/matrix_20261127_m5b_dynamic/model_in_loop_cn22e-12/report.md
+
+- ❌ 缺失 `data/turb_matrix_m5b_dyn`
+
+### report/turbulence_shaping/matrix_20261127_m5b_dynamic/model_in_loop_cn22e-13/report.md
+
+- ❌ 缺失 `data/turb_matrix_m5b_dyn`
+
+### report/turbulence_shaping/matrix_20261127_m5b_dynamic/report.md
+
+- ❌ 缺失 `data/turb_matrix_m5b_dyn`
+
 ## 零报告引用的 data 顶层条目（潜在可清理候选）
 
 - `.cache`
@@ -4287,7 +4536,6 @@
 - `link_to_adj.py`
 - `micro_dm_configs`
 - `runs`
-- `slm_geometry_calib_20261111.npz`
 - `zernike_calibration`
 
 > 仅“报告引用”维度；清理/移动前需 grep `src/`、`scripts/` 确认运行时依赖。

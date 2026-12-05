@@ -7,7 +7,7 @@ SLM 的入射位置与几何，都在一次实验内固定。把它们留在主�
 就是「每次都要重填一屏数字，换一条光路就直接失效」的根因 —— 尤其
 ``slm-model-in-loop`` 的 CLI 每次会话本来会自动做
 **全板随机相位盘扫描定位入射中心 → sweep 几何标定**，GUI 却绕过这条流程，
-只能让操作员手填 ``pupil_center="960,690"``、``panel_span_px=900``。
+只能让操作员手填 ``pupil_center="960,690"``、``panel_span_px=524``。
 
 本模块只管两件事：
 
@@ -742,9 +742,9 @@ def build_defocus_overlay(prefix: str = "slm1", slm=None) -> np.ndarray:
     panel_shape = (SLM_PANEL_H, SLM_PANEL_W)
     centre = bench_pupil_center(prefix)
     point = _coerce_point(centre) or (960.0, 600.0)
-    # 半径 = 照明直径/2（panel_span_px 即 2×半径）；缺省 900 px 口径 → 450 px。
+    # 半径 = 照明直径/2（panel_span_px 即 2×半径）；缺省 524 px 口径 → 262 px。
     span = float(
-        st.session_state.get(_scoped(prefix, "bench_panel_span_px"), 900.0) or 900.0
+        st.session_state.get(_scoped(prefix, "bench_panel_span_px"), 524.0) or 524.0
     )
     radius = max(1, int(round(span / 2.0)))
     wavelength = getattr(slm, "wavelength", None) if slm is not None else None
@@ -1414,7 +1414,7 @@ def build_calibration_params(prefix: str, slm_num: int) -> Any:
         freeform_holdout_count=0,
         min_holdout_correlation=w["min_holdout_correlation"],
         region=w["region"],
-        panel_span_px=float(bench_value(prefix, "panel_span_px", 900.0)),
+        panel_span_px=float(bench_value(prefix, "panel_span_px", 524.0)),
         pupil_center=bench_pupil_center(prefix),
         far_field_padding=w["far_field_padding"],
         geometry_file=geometry_file,
@@ -1742,11 +1742,11 @@ def merge_bench_values(
     values["max_exposure_ms"] = float(configured_daheng_exposure_limit())
 
     if method_key == "gs-refine":
-        span = float(bench_value(prefix, "panel_span_px", 2 * 450.0))
+        span = float(bench_value(prefix, "panel_span_px", 2 * 262.0))
         values["panel_span_px"] = span
         values["beam_radius_px"] = span / 2.0
     else:
-        values["panel_span_px"] = float(bench_value(prefix, "panel_span_px", 900.0))
+        values["panel_span_px"] = float(bench_value(prefix, "panel_span_px", 524.0))
         # 运行路径不测量：直接把侧栏已标定的 sweep 几何交出去（人工路径优先，
         # 其次本会话的探测产物）。空串 = 没有可复用的几何，validate 会拒绝运行。
         values["geometry_file"] = reusable_geometry_file(prefix)
@@ -2038,7 +2038,7 @@ def _render_slm_geometry_block(
         max_value=int(PANEL_RES[0]),
         value=widget_default(
             _scoped(prefix, "bench_panel_span_px"),
-            bounds_clamp_panel_span(prefix, 900.0),
+            bounds_clamp_panel_span(prefix, 524.0),
         ),
         step=10,
         key=_scoped(prefix, "bench_panel_span_px"),

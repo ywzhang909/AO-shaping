@@ -26,10 +26,16 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 | 变量 | 取值 | 作用 |
 |---|---|---|
-| `DUAL_SPOT_FSM_SIMULATE` | `1`（默认）/ `0` | 模拟相机 + 假串口（默认开；`0` 关闭模拟） |
 | `DUAL_SPOT_FSM_CAMERAS` | `1` / `2` | 相机台数（默认 `2`） |
+| `DUAL_SPOT_FSM_CAMERA_TYPE_A` / `DUAL_SPOT_FSM_CAMERA_TYPE_B` | `daheng` / `miicam` | A/B 独立真实后端类型（默认 `daheng`） |
+| `DUAL_SPOT_FSM_CAM_ID_A` / `DUAL_SPOT_FSM_CAM_ID_B` | 整数 | A/B 各自后端的局部设备索引（默认 `0`；同后端多台时第二台需显式设为 `1`） |
 | `DUAL_SPOT_FSM_UI` | 路径 | 覆盖 `mainwindow.ui` 路径 |
 | `DUAL_SPOT_FSM_DATA_DIR` | 路径 | 数据根目录（`UPC/`、`Savedata/`），默认当前工作目录 |
+
+界面、命令行与环境变量均不提供仿真相机 / 假串口入口；`SimulatedCamera` 与
+`MainWindow(cameras=..., simulate=True)` 仅作为测试注入 seam 保留，不是用户功能。
+打开相机默认沿用设备现有曝光与开窗，仅回读显示；只有显式修改某台相机的
+曝光或开窗设置时才对该相机下发。
 
 ### 依赖
 

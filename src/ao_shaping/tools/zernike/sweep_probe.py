@@ -408,7 +408,7 @@ class SweepProbeParams:
         str | tuple[float, float],
         option("--pupil-center", callback=parse_tuple, help="光斑中心 (面板 px x,y)"),
     ] = "960,600"
-    zernike_radius: Annotated[int, option("--zernike-radius")] = 450
+    zernike_radius: Annotated[int, option("--zernike-radius")] = 262
     sweep_tilt: Annotated[str, option("--sweep-tilt")] = "-1.0,1.0"
     sweep_defocus: Annotated[
         str, option("--sweep-defocus")

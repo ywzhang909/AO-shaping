@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
@@ -165,7 +164,8 @@ class DitheredReference:
             slm: ZernikeSLM instance
             dither_amp: Dithering amplitude in wavelength units (0.02-0.05 typical)
             n_dither: Number of dithering samples to average
-            wait_time: Wait time after loading phase (seconds)
+            wait_time: Legacy: kept for constructor compatibility; no extra wait is
+                applied any more (the SLM driver waits for the estimated pixel flip).
         """
         self.slm = slm
         self._slm = slm._slm
@@ -205,7 +205,6 @@ class DitheredReference:
             phase_rad = (base_phase + noise) % (2 * np.pi)
             phase_gray = self._slm._phase_to_gray(phase_rad)
             self._slm.display_data(phase_gray)
-            time.sleep(self.wait_time)
 
             dev_x, dev_y = wfs.get_spot_deviation(cancel_tile=False)
             s = flatten_slopes(dev_x, dev_y)

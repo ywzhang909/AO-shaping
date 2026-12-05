@@ -23,16 +23,18 @@ from loguru import logger
 
 from ao_shaping.algorithm._torch_support import require_torch
 from ao_shaping.algorithm.signal_processing.defocus_forward_core import (
+    COMMAND_PANEL_LAYOUTS,
     PANEL_PITCH_PX,
     PHASE_SIGN_SCOPES,
+    apply_command_panel_layout,
     scoped_command_phase,
     axial_plane_correction,
     camera_sample_grids,
-    center_padded_control_grid,
     defocus_phase,
     diopter_scale,
     gaussian_amplitude,
     irradiance_scale,
+    lowfreq_phase_contrast,
     panel_grid,
     registration_sample_grid,
     sample_intensity,
@@ -55,7 +57,7 @@ _RAMP_MATRIX_SIDE = 2
 #: Legal values for ``FrozenDefocusParameters.phase_sign_scope``.
 _VALID_PHASE_SIGN_SCOPES = PHASE_SIGN_SCOPES
 #: Legal values for ``FrozenDefocusParameters.command_panel_layout``.
-_VALID_COMMAND_PANEL_LAYOUTS = ("control_grid", "center_padded")
+_VALID_COMMAND_PANEL_LAYOUTS = COMMAND_PANEL_LAYOUTS
 
 
 def _torch():
@@ -146,6 +148,15 @@ class FrozenDefocusParameters:
     #: bit-for-bit; checkpoints written after the 2026-11-30 delivery-geometry
     #: finding set this to ``"center_padded"``.
     command_panel_layout: str = "control_grid"
+    #: Low-frequency command-phase contrast gain: the commanded phase gains
+    #: ``(lowfreq_gain - 1) * (lowpass_sigma(phase) - mean(...))`` before the
+    #: panel layout, i.e. a structural gain on the slow component only, leaving
+    #: high-frequency command content untouched by construction.  ``1.0`` is
+    #: the historical model, bit-for-bit; the fit is opt-in (``--learn-lowfreq``).
+    lowfreq_gain: float = 1.0
+    #: Gaussian low-pass sigma of that term, in **panel pixels** (the fitter's
+    #: control grid).  Kept at the fit's value so the frozen model reproduces it.
+    lowfreq_sigma_panel_px: float = 12.0
 
     def __post_init__(self) -> None:
         if self.phase_sign_scope not in _VALID_PHASE_SIGN_SCOPES:
@@ -161,11 +172,16 @@ class FrozenDefocusParameters:
                     f"got {self.registration_shift_ccd_px!r}"
                 )
             object.__setattr__(self, "registration_shift_ccd_px", value)
-        for name in ("phase_gain", "registration_scale"):
+        for name in ("phase_gain", "registration_scale", "lowfreq_gain"):
             value = float(getattr(self, name))
             if not np.isfinite(value) or value <= 0.0:
                 raise ValueError(f"{name} must be a finite positive value, got {value!r}")
             object.__setattr__(self, name, value)
+        sigma = float(self.lowfreq_sigma_panel_px)
+        if not np.isfinite(sigma) or sigma < 0.0:
+            raise ValueError("lowfreq_sigma_panel_px must be finite and >= 0, "
+                             f"got {self.lowfreq_sigma_panel_px!r}")
+        object.__setattr__(self, "lowfreq_sigma_panel_px", sigma)
         if self.command_panel_layout not in _VALID_COMMAND_PANEL_LAYOUTS:
             raise ValueError(f"command_panel_layout must be one of "
                              f"{_VALID_COMMAND_PANEL_LAYOUTS}, got {self.command_panel_layout!r}")
@@ -205,6 +221,8 @@ class FrozenDefocusParameters:
             phase_gain=float(parameters.get("phase_gain", 1.0)),
             registration_scale=float(parameters.get("registration_scale", 1.0)),
             command_panel_layout=str(parameters.get("command_panel_layout", "control_grid")),
+            lowfreq_gain=float(parameters.get("lowfreq_gain", 1.0)),
+            lowfreq_sigma_panel_px=float(parameters.get("lowfreq_sigma_panel_px", 12.0)),
         )
 
     @property
@@ -232,7 +250,9 @@ class FrozenDefocusParameters:
                                                 else tuple(self.registration_shift_ccd_px)),
                      phase_gain=self.phase_gain,
                      registration_scale=self.registration_scale,
-                     command_panel_layout=self.command_panel_layout)
+                     command_panel_layout=self.command_panel_layout,
+                     lowfreq_gain=self.lowfreq_gain,
+                     lowfreq_sigma_panel_px=self.lowfreq_sigma_panel_px)
 
     def effective_parameters(self):
         """Absorb input-plane offset into the identifiable intensity parameters.
@@ -331,6 +351,9 @@ class FrozenDefocusForward:
         self.registration_scale = float(params.registration_scale)
         self.phase_gain = float(params.phase_gain)
         self.command_panel_layout = str(params.command_panel_layout)
+        # Optional low-frequency command-phase contrast (default 1.0 = identity).
+        self.lowfreq_gain = float(params.lowfreq_gain)
+        self.lowfreq_sigma = float(params.lowfreq_sigma_panel_px)
         self._grid_offsets = subpixel_offsets(torch, params.pixel_samples, device=self._device)
         # Sampling grids depend only on constants (never on the phase), so they are built once here.
         xy_reg = registration_sample_grid(torch, self._xy_t, self.registration_shift,
@@ -448,10 +471,20 @@ class FrozenDefocusForward:
         # The command total is formed first; polarity is then applied by
         # ``scoped_command_phase`` (tilt-plane split for the aberration scopes).
         total = self.total_phase_grid(phase, focus_phase=focus_phase, carrier_phase=carrier_phase)
-        if self.command_panel_layout == "center_padded":
-            # The driver center-pads a sub-panel command into 1200x1920 instead of
-            # scaling it; sample what the panel really displays before propagation.
-            total = center_padded_control_grid(torch, total, int(self.params.grid_size))
+        # Low-frequency command-phase contrast (default 1.0 = identity): the same
+        # structural term the fitter applies, on the command before the panel
+        # layout.  ``total`` may be a single (h, w) phase, so the shared
+        # batched helper is called on a temporary batch dimension.
+        if self.lowfreq_gain != 1.0:
+            single = total.ndim == NDIM_SINGLE_CHANNEL
+            batched = total[None] if single else total
+            batched = lowfreq_phase_contrast(torch, batched, self.lowfreq_sigma,
+                                             self.lowfreq_gain)
+            total = batched[0] if single else batched
+        # The driver center-pads/crops a command into the 1200x1920 panel instead
+        # of scaling it; sample what the panel really displays before propagation.
+        total = apply_command_panel_layout(torch, total, self.command_panel_layout,
+                                           int(self.params.grid_size))
         if self.phase_gain != 1.0:
             # Command-only gain (not the model's own defocus/residual): the fitted
             # value says how strongly the *commanded* pattern reshapes the far field.

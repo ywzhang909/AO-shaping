@@ -1619,7 +1619,7 @@ def _render_defocus_overlay_block(slm_num: int):
         # 只读几何（半径/中心/波长），来自 bench 取值链 + 设备
         centre = bench_settings.bench_pupil_center(prefix)
         span = float(
-            st.session_state.get(f"{prefix}_bench_panel_span_px", 900.0) or 900.0
+            st.session_state.get(f"{prefix}_bench_panel_span_px", 524.0) or 524.0
         )
         radius = max(1, int(round(span / 2.0)))
         wl = getattr(slm, "wavelength", None) if connected else None

@@ -220,6 +220,13 @@ class MIICamera(BaseCamera):
         self._min_exposure_ms = MIICamera.MIN_EXPOSURE_MS
         self._max_exposure_ms = MIICamera.MAX_EXPOSURE_MS
 
+        #: 驱动缓存 ``exposure_time_ms`` 是否是**设备真值**。
+        #: 旧 ``open()`` 会下发曝光, 缓存即设备值 (True); 保留配置打开
+        #: (:meth:`open_existing_configuration`) 不写曝光, 此时缓存只是构造参数,
+        #: 置 False —— 在显式写曝光之前 ``get_exposure_time_ms`` 必须报错,
+        #: 不能把构造默认值当成设备值返回。
+        self._exposure_value_known: bool = True
+
         # 辅助对象 (在 cam 打开之后初始化)
         self._callback_session: _CallbackSession | None = None
         self._frame_puller: _FramePuller | None = None
@@ -253,6 +260,22 @@ class MIICamera(BaseCamera):
         (``ConnectionAbortedError`` 未找到设备 / ``MIICAMError`` 初始化失败)。
         """
         self.initialize()
+
+    def open_existing_configuration(self) -> None:
+        """打开相机并**沿用设备当前配置** (不写曝光 / AE / 增益 / 位深 / ROI)。
+
+        MiiCam SDK 没有可靠的曝光 getter, 驱动缓存必须是「下发给 SDK 的那个整数微秒」。
+        保留配置打开时驱动没有下发任何曝光, 因此缓存**不是**设备值: 在
+        :meth:`reset_exposure_time` / :meth:`set_exposure_ms` 显式写入之前,
+        :meth:`get_exposure_time_ms` 抛 :class:`CameraError`, 不把构造默认值当真值。
+
+        ``_preserve_device_config`` 用 ``try/finally`` 复位, 旧 ``open()`` 行为不变。
+        """
+        self._preserve_device_config = True
+        try:
+            self.open()
+        finally:
+            self._preserve_device_config = False
 
     def close(self) -> None:
         """关闭相机设备并释放资源。"""
@@ -345,6 +368,9 @@ class MIICamera(BaseCamera):
         if not self.cam:
             raise MIICAMError("Failed to open camera")
 
+        # 保留配置打开: 未写曝光 ⇒ 缓存不是设备值, 读之前必须显式设置;
+        # 旧 open() 会在 _init_exposure 下发曝光 ⇒ 缓存即设备值。
+        self._exposure_value_known = not self._preserve_device_config
         self._init_hardware()
         self._init_streaming()
         self.__update_properties()
@@ -355,6 +381,13 @@ class MIICamera(BaseCamera):
 
     def _init_hardware(self) -> None:
         """设置曝光、增益、位深、像素格式与分辨率。"""
+        if self._preserve_device_config:
+            # 保留配置打开: 只做**只读**属性回读 (见 _read_back_device_state),
+            # 曝光/增益/像素格式/binning/分辨率全部沿用设备当前配置。
+            self._read_back_device_state()
+            self._detect_raw_format()
+            self._init_serial_number()
+            return
         self._init_exposure()
         self._init_bit_depth()
         self._init_pixel_format()
@@ -362,6 +395,56 @@ class MIICamera(BaseCamera):
         self._init_resolution()
         self._detect_raw_format()
         self._init_serial_number()
+
+    def _read_back_device_state(self) -> None:
+        """保留配置打开时**只读**回读设备现状: 曝光未知标记 + 位深 + 能力上限。
+
+        曝光**不回读、不缓存设备值**: 本后端的曝光契约是「驱动下发的整数微秒」,
+        保留打开时驱动没有下发, 构造参数不是设备值 (issue #32 的缺陷形态), 因此
+        :meth:`get_exposure_time_ms` 在显式写曝光前明确报错。SDK 封装虽暴露
+        ``get_ExpoTime()``, 但本契约不依赖它 —— 见报告中的偏差说明。
+
+        位深走只读 ``get_Option(MIICAM_OPTION_BITDEPTH)``: 它是设备当前**输出模式**,
+        与 :meth:`get_auto_exposure_state` 已在用的 ``get_AutoExpoEnable()`` 同类,
+        读它不改变设备状态。回读失败**不猜**: 只支持 8-bit 的设备仍为 8, 其余留
+        ``None`` (= 未知), 绝不拿构造参数或能力上限冒充生效位深。
+        """
+        self._max_bit_depth = int(self.cam.MaxBitDepth())
+        self._exposure_value_known = False
+        logger.info(
+            "Preserve mode: device exposure not written; get_exposure_time_ms() "
+            "raises until reset_exposure_time()/set_exposure_ms() is called"
+        )
+
+        # ── 输出位深 (get_Option(BITDEPTH): 0 = 8-bit, 1 = 高位深) ──
+        try:
+            high_bit_mode = int(self.cam.get_Option(miicam.MIICAM_OPTION_BITDEPTH))
+        # policy: 同上, 只读探测失败 ⇒ 位深未知, 不按能力上限冒充生效档位
+        except Exception as exc:
+            logger.warning(
+                "Preserve mode: 无法回读输出位深模式 ({}: {}); 位深按未知处理",
+                type(exc).__name__,
+                exc,
+            )
+            high_bit_mode = None
+
+        if high_bit_mode == 0:
+            self._bit_depth = 8
+            self.bit_depth = 8
+        elif high_bit_mode == 1 and 9 <= self._max_bit_depth <= 16:
+            # 与 _init_bit_depth 的高位深分支同一口径: 生效位深取 MaxBitDepth 回读值,
+            # 同时把容器宽度 (_bit_depth, 决定 uint8/uint16 缓冲) 对齐到 >8。
+            self._bit_depth = int(self._max_bit_depth)
+            self.bit_depth = self._bit_depth
+            self._pixel_format = "MONO16"
+        else:
+            # 只支持 8-bit 的设备 ⇒ 8 是事实; 其余回读不出 ⇒ 未知 (None), 不冒充 8。
+            self.bit_depth = 8 if self._max_bit_depth <= 8 else None
+            if self.bit_depth is None:
+                logger.warning(
+                    "Preserve mode: 位深回读不可用, 按未知处理 (满量程走 dtype 兜底); "
+                    "如需确定的满量程请显式调用 set_bit_depth()"
+                )
 
     def _init_exposure(self) -> None:
         """关闭自动曝光并设置曝光时间与增益。
@@ -632,6 +715,8 @@ class MIICamera(BaseCamera):
                     time.sleep(0.3 * (attempt + 1))
                 else:
                     raise
+        # 曝光已真实下发 ⇒ 缓存重新成为设备值
+        self._exposure_value_known = True
         # 丢弃切换后的前几帧 (可能仍为旧曝光残留)
         time.sleep(0.15)
         return applied
@@ -690,6 +775,8 @@ class MIICamera(BaseCamera):
                     time.sleep(0.3 * (attempt + 1))
                 else:
                     raise
+        # 曝光已真实下发 ⇒ 缓存重新成为设备值
+        self._exposure_value_known = True
         # 丢弃切换后的前几帧 (可能仍为旧曝光残留)
         time.sleep(0.15)
         return self.exposure_time_ms
@@ -803,14 +890,64 @@ class MIICamera(BaseCamera):
     def get_exposure_time_ms(self) -> float:
         """当前生效的曝光时间 (ms) —— 与 :meth:`DahengCamera.get_exposure_time_ms` 对称。
 
-        MiiCam SDK 没有可靠回读 ``ExpoTime`` 的 API (``put_ExpoTime`` 写入后
-        只能靠帧信息 ``MIICAM_FRAMEINFO_FLAG_EXPOTIME`` 间接读, 需要额外采一帧),
-        因此以驱动侧缓存 ``exposure_time_ms`` 为权威 —— 它在
-        :meth:`reset_exposure_time` 里已经过**钳制 + 量化到整数微秒**
-        (``put_ExpoTime(int(ms*1000))``), 与设备实际使用的值一致。
-        绝不可返回未经量化的原始请求 (那会虚报一个设备并未使用的曝光)。
+        以驱动侧缓存 ``exposure_time_ms`` 为权威: 它在 :meth:`reset_exposure_time`
+        里已经过**钳制 + 量化到整数微秒** (``put_ExpoTime(int(ms*1000))``), 与设备
+        实际使用的值一致。绝不可返回未经量化的原始请求 (那会虚报一个设备并未使用的
+        曝光, issue #32)。
+
+        但缓存只有在**驱动真的下发过曝光**之后才代表设备值。经
+        :meth:`open_existing_configuration` 打开时驱动没有写曝光, 缓存只是构造参数,
+        此时抛 :class:`CameraError` 而不是把旧缓存当成设备真值; 先显式调用
+        :meth:`reset_exposure_time` / :meth:`set_exposure_ms` 后恢复可读。
         """
+        if not self._exposure_value_known:
+            raise CameraError(
+                "MIICamera 曝光真值未知: 相机以保留现有配置方式打开, 未写入曝光; "
+                "请先显式调用 reset_exposure_time() 或 set_exposure_ms()"
+            )
         return float(self.exposure_time_ms)
+
+    def _read_device_roi(self) -> tuple[int, int, int, int] | None:
+        """读设备硬件 ROI ``(xOffset, yOffset, width, height)``; 读不到返回 ``None``。
+
+        只读探测: 老封装/不支持硬件 ROI 的型号可能没有 ``get_Roi`` 或返回错误码,
+        此时返回 ``None`` 由调用方明确报能力限制 —— 绝不返回猜测的 ``(0, 0)``。
+        """
+        try:
+            x0, y0, width, height = self.cam.get_Roi()
+        # policy: 能力探测, 失败不等于「零偏移」, 必须让调用方看到「不知道」
+        except Exception as exc:
+            logger.debug("MIICamera get_Roi() 不可用: {}: {}", type(exc).__name__, exc)
+            return None
+        return int(x0), int(y0), int(width), int(height)
+
+    def get_window(self) -> tuple[tuple[int, int], tuple[int, int]]:
+        """从设备回读当前 ROI: ``((width, height), (cx, cy))``。
+
+        与 :meth:`reset_window` 的中心约定互逆: ``cx = xOffset + width // 2``。
+        四个值都来自 SDK ``get_Roi()`` 的设备回读, 因此打开相机后显示的是设备现有
+        开窗与位置, 不是驱动构造参数。
+
+        异常:
+            CameraError: 该封装/型号没有可信的 ROI 回读 (``get_Roi()`` 不可用),
+                或回读值无效 (宽/高 <= 0)。此时明确报错, 不用 ``((w, h), (w//2, h//2))``
+                冒充设备窗口 —— 那等于猜一个 (0, 0) 偏移。
+        """
+        self._ensure_open()
+        raw = self._read_device_roi()
+        if raw is None:
+            raise CameraError(
+                "MIICamera 无法回读 ROI 窗口: 该 SDK 封装/型号没有 get_Roi() "
+                "硬件 ROI 回读; 不返回猜测的 (0, 0) 中心"
+            )
+        x0, y0, width, height = raw
+        if width <= 0 or height <= 0:
+            raise CameraError(
+                "MIICamera ROI 回读值无效: get_Roi() = "
+                f"{(x0, y0, width, height)!r}; 该型号可能不支持硬件 ROI, "
+                "请用 reset_window() 显式设定窗口"
+            )
+        return ((width, height), (x0 + width // 2, y0 + height // 2))
 
     def enable_auto_exposure(self, enable: bool = True, mode: int = 1) -> bool:
         """启用或关闭自动曝光。
@@ -909,7 +1046,8 @@ class MIICamera(BaseCamera):
             size: 期望的窗口大小 (width, height)。用 (0, 0) 表示最大。
 
         返回:
-            实际设定的 ((width, height), (center_x, center_y))。
+            **设备回读**的生效 ``((width, height), (center_x, center_y))``; 回读不可用
+            (型号无硬件 ROI) 时为请求值, 并记 warning —— 调用方不要假设请求值即生效值。
         """
         self._ensure_open()
         center = tuple(int(c) for c in center)
@@ -940,9 +1078,46 @@ class MIICamera(BaseCamera):
             width, height = self.cam.get_Resolution(0)
             self.cam.put_Size(width, height)
 
+        # 窗口**位置**: 旧实现算完 offset 就丢掉了, 只下发尺寸, 于是「中心位置」
+        # 从未真正生效。SDK 的硬件 ROI 入口是 put_Roi(x, y, w, h) (offset 必须是
+        # 偶数), 这里补齐下发; 不支持硬件 ROI 的型号/封装会抛错 ⇒ 退化为只设尺寸
+        # (与旧行为一致), 不让整个开窗失败。
+        x_offset -= x_offset % 2
+        y_offset -= y_offset % 2
+        try:
+            self.cam.put_Roi(x_offset, y_offset, width, height)
+        # policy: 硬件 ROI 是可选能力 (MIICAM_FLAG_ROI_HARDWARE); 不支持时只丢位置
+        except Exception as exc:
+            logger.warning(
+                "MIICamera 无法下发 ROI 位置 ({}, {}): {}: {}; 仅设置尺寸 {}x{}",
+                x_offset,
+                y_offset,
+                type(exc).__name__,
+                exc,
+                width,
+                height,
+            )
+
         self.__update_properties()
         self.cam.StartPullModeWithCallback(None, None)
-        return (width, height), (width // 2, height // 2)
+
+        # 返回**设备回读**的生效窗口; 回读不可用时退回请求值并明确标注未校验。
+        raw = self._read_device_roi()
+        if raw is not None:
+            dev_x, dev_y, dev_w, dev_h = raw
+            if dev_w > 0 and dev_h > 0:
+                return (
+                    (dev_w, dev_h),
+                    (dev_x + dev_w // 2, dev_y + dev_h // 2),
+                )
+        logger.warning(
+            "MIICamera 无法回读 ROI 以校验窗口; 返回请求值 {}x{} @ ({}, {})",
+            width,
+            height,
+            x_offset,
+            y_offset,
+        )
+        return (width, height), (x_offset + width // 2, y_offset + height // 2)
 
     # =========================================================================
     # 图像采集

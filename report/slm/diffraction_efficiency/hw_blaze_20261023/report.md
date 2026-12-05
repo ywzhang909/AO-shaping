@@ -199,7 +199,7 @@
 **诚实限制**:
 
 1. η_shape 相对整帧能量, 非入射功率 → **不是绝对衍射效率** (未经标定, 不能称绝对效率)。
-2. 方框中心在零级位置, 含残余零级 → η_shape 不是「转移出零级的份额」; 真正的逐尺寸转移效率 η_s = (S − S0)/F0 需要 F0/S0 测量 (2026-11-23 尝试因 F0 漂移判 `undeterminable`, 见 `docs/dev/efficiency_match_experiment_plan_20261121.md`)。
+2. 方框中心在零级位置, 含残余零级 → η_shape 不是「转移出零级的份额」; 真正的逐尺寸转移效率 η_s = (S − S0)/F0 需要 F0/S0 测量 (2026-11-23 尝试因 F0 漂移判 `undeterminable`, 见 `docs/dev/next_experiment_plan_20261203.md` §2.1 T-B)。
 3. η±1 (P=32)、探针 (P=16, 0.02 ms, blaze_energy_share=19.27%)、pib 三者不同口径/条件, 不可互相代入/换算。
 
 ### 本节限制

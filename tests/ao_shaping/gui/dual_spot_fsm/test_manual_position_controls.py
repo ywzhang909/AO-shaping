@@ -72,6 +72,8 @@ def _pump(app: QApplication, seconds: float = 0.02) -> None:
 
 def _open_loop_window(app: QApplication, tmp_path: Path) -> MainWindow:
     """构造一个「快反已连接、处于开环」的主窗口（模拟串口）。"""
+    # ``simulate=True`` 是构造期的测试专用离线快反开关：不加它 ``_open_fsm_clicked``
+    # 会去打开真实串口并抛 DeviceNotFoundError。
     window = MainWindow(camera_count=2, simulate=True, data_dir=tmp_path)
     window.show()
     _pump(app)
@@ -187,7 +189,7 @@ def test_manual_inputs_disabled_when_fsm_not_connected(
     app: QApplication, tmp_path: Path
 ) -> None:
     """快反未连接：手动位置输入框禁用。"""
-    window = MainWindow(camera_count=2, simulate=True, data_dir=tmp_path)
+    window = MainWindow(camera_count=2, data_dir=tmp_path)
     window.show()
     _pump(app)
     assert not window._fsm_open

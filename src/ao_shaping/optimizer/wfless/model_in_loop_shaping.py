@@ -1381,6 +1381,10 @@ class BenchGeometry:
             region that was mapped onto the model grid.
         region: Model grid side length in pupil pixels.
         beam_waist_panel_px: Gaussian waist of the illumination in panel pixels.
+        aperture_radius_panel_px: Hard-edge illuminated aperture radius in panel
+            pixels (the pupil radius the model grid's inscribed disc covers);
+            distinct from ``beam_waist_panel_px``. ``0.0`` for geometries written
+            before this field existed.
         far_field_size: Zero-padding size the forward model needs for its far
             field to be sampled at the camera's pitch.
         camera_px_per_model_px: Far-field scale: camera pixels per model pixel.
@@ -1407,6 +1411,11 @@ class BenchGeometry:
     correlation: float
     method: str = "speckle"
     calibration_notes: str = ""
+    # Hard-edge illuminated aperture radius in panel pixels, distinct from the
+    # Gaussian waist ``beam_waist_panel_px``. This is the quantity a hardware
+    # gate should compare against the known pupil radius; ``0.0`` marks an old
+    # geometry written before the field existed.
+    aperture_radius_panel_px: float = 0.0
 
     # ------------------------------------------------------------------
     # 序列化 —— 唯一真源 (issue #152)
@@ -2055,11 +2064,14 @@ def _fov_ratio_cross_check(camera_px_per_model_px: float, focal_source: str, *, 
     # Independent cross-check, derived a completely different way: the model's
     # far-field field of view against the camera's.
     #
-    #     p_fft = lambda*f / (P_far_field * model_pitch)   [m per model px]
-    #     model FOV  = far_field_size * p_fft
-    #     camera FOV = camera_px * camera_pixel
-    #     -> camera_px_per_model_px = FOV_model / FOV_camera
+    #     p_fft = lambda*f / (P_far_field * model_pitch)   [m per far-field sample]
+    #     the model grid has one far-field sample per model px, so
+    #     camera_px_per_model_px = p_fft / camera_pixel_m
     #
+    # Dividing instead by the whole camera FOV (2592 * camera_pixel_m) gives
+    # camera px per FFT *frame*, not per model px. On this bench that extra
+    # far_field_size/2592 factor made the FOV route read 1.42 where the ramp
+    # route reads 0.92 (35% apart) even though both describe the same scale.
     # Disagreement with the ramp route beyond ~25% means one of the two is wrong,
     # and the honest response is to say so rather than pick one.
     fov_ratio = float("nan")
@@ -2070,7 +2082,7 @@ def _fov_ratio_cross_check(camera_px_per_model_px: float, focal_source: str, *, 
         # which is most of why the two routes looked 124% apart.)
         model_pitch_m = aperture_m / a
         p_fft = wavelength_m * focal_length_m / (far_field_size * model_pitch_m)
-        fov_ratio = (far_field_size * p_fft) / (2592.0 * camera_pixel_m)
+        fov_ratio = p_fft / camera_pixel_m
         if np.isfinite(fov_ratio) and fov_ratio > 0:
             rel = abs(camera_px_per_model_px / fov_ratio - 1.0)
             logger.info(
@@ -2095,9 +2107,15 @@ def _fov_ratio_cross_check(camera_px_per_model_px: float, focal_source: str, *, 
                 )
     return fov_ratio
 
-def _tilt_physical_cross_check(k_tilt: float, camera_px_per_model_px: float, *, aperture_m: float | None, camera_pixel_m: float | None, focal_length_m: float | None, wavelength_m: float) -> tuple[float, float]:
+def _tilt_physical_cross_check(k_tilt: float, camera_px_per_model_px: float, *, aperture_m: float | None, camera_pixel_m: float | None, focal_length_m: float | None, wavelength_m: float) -> tuple[float, float, float]:
     """Physical sanity band for the tilt slope against f*lambda/(pi*R*camera_pixel);
     out-of-band values are labelled untrustworthy, not hidden.
+
+    Returns:
+        ``(tilt_ratio, implied_aperture_mm, recommended_camera_px_per_model_px)``:
+        the measured-to-predicted ratio, the aperture the measurement back-solves
+        to, and a corrected focal scale when the measured ratio is outside the
+        credible band 0.4-1.6 (equal to ``camera_px_per_model_px`` when it is not).
     """
     # Physical cross-check on the Zernike tilt slope, kept as a diagnostic: the
     # ramp route is authoritative, but if a Zernike sweep is present and its slope
@@ -2124,6 +2142,14 @@ def _tilt_physical_cross_check(k_tilt: float, camera_px_per_model_px: float, *, 
             else float("nan")
         )
         if not (0.4 <= ratio <= 1.6):
+            # The measured slope disagrees with the physical prediction, so the
+            # focal scale it implies is not trustworthy. Recommend the scale the
+            # measurement *would* give at the physical prediction (k_pred instead
+            # of k_tilt) so the caller has a concrete corrected value instead of
+            # only a warning.
+            recommended = (
+                camera_px_per_model_px * (k_pred / k_tilt) if k_tilt > 0 else float("nan")
+            )
             logger.warning(
                 "tilt slope {:.3f} cam px/rad is {:.2f}x the {:.3f} predicted for a "
                 "{:.1f} mm illuminated aperture -- OUTSIDE the credible band "
@@ -2131,18 +2157,26 @@ def _tilt_physical_cross_check(k_tilt: float, camera_px_per_model_px: float, *, 
                 "model px) is NOT trustworthy. It back-solves to an effective "
                 "aperture of {:.1f} mm; the panel's short side is 9.6 mm, so a "
                 "measurement implying more than that is corrupted, not a discovery. "
-                "Re-run the tilt sweep with smaller coefficients.",
+                "Re-run the tilt sweep with smaller coefficients, or if the tilt "
+                "route must be used, substitute the physical prediction: "
+                "RECOMMENDED corrected focal scale {:.4f} cam px per model px "
+                "(= the measured scale x {:.2f}).",
                 k_tilt,
                 ratio,
                 k_pred,
                 1e3 * aperture_m,
                 camera_px_per_model_px,
                 implied_aperture_mm,
+                recommended,
+                k_pred / k_tilt if k_tilt > 0 else float("nan"),
             )
+        else:
+            recommended = camera_px_per_model_px
     else:
         tilt_ratio = float("nan")
         implied_aperture_mm = float("nan")
-    return tilt_ratio, implied_aperture_mm
+        recommended = float("nan")
+    return tilt_ratio, implied_aperture_mm, recommended
 
 def _sweep_width_groups(records: Sequence[SweepRecord]) -> tuple[dict[str, tuple[np.ndarray, np.ndarray]], dict[str, str], dict[str, list[float]]]:
     """Per-mode width series: min-point / finite-FWHM / single-lobe (hollowness) and
@@ -2353,7 +2387,12 @@ def _fit_joint_waist(groups: dict[str, tuple[np.ndarray, np.ndarray]], dropped_m
                 [
                     _spot_fwhm(
                         opt.forward_intensity(
-                            zeros, _zernike_phase(region, a, nm, float(g)), amp
+                            zeros,
+                            np.mod(
+                                _zernike_phase(region, a, nm, float(g)),
+                                2.0 * np.pi,
+                            ),
+                            amp,
                         )
                     )
                     * camera_px_per_model_px
@@ -2387,7 +2426,7 @@ def _fit_joint_waist(groups: dict[str, tuple[np.ndarray, np.ndarray]], dropped_m
             best = (joint, float(waist), per_mode)
     return best
 
-def _sweep_calibration_notes(*, k_tilt: float, slopes: dict[str, float], sources: dict[str, str], a: int, far_field_size: int, tilt_ratio: float, focal_source: str, camera_px_per_model_px: float, fov_ratio: float, modes_used: str, fit_rms: float, offsets: dict[str, float], curvature_report: dict[str, float], asymmetry: float, waist_determined: bool, dropped_modes: dict[str, str]) -> str:
+def _sweep_calibration_notes(*, k_tilt: float, slopes: dict[str, float], sources: dict[str, str], a: int, far_field_size: int, tilt_ratio: float, focal_source: str, camera_px_per_model_px: float, fov_ratio: float, modes_used: str, fit_rms: float, offsets: dict[str, float], curvature_report: dict[str, float], asymmetry: float, waist_determined: bool, dropped_modes: dict[str, str], recommended_focal_scale: float = float("nan")) -> str:
     """One-line provenance string for bench_geometry.json: both focal routes, cross-checks,
     fitted modes, offsets, curvatures, asymmetry, waist status, dropped modes.
     """
@@ -2399,6 +2438,13 @@ def _sweep_calibration_notes(*, k_tilt: float, slopes: dict[str, float], sources
         + (
             f"; physical tilt check {tilt_ratio:.2f}x predicted"
             if np.isfinite(tilt_ratio)
+            else ""
+        )
+        + (
+            f" (UNTRUSTWORTHY, recommended corrected scale {recommended_focal_scale:.4f} cam px per model px)"
+            if np.isfinite(recommended_focal_scale)
+            and np.isfinite(tilt_ratio)
+            and recommended_focal_scale != camera_px_per_model_px
             else ""
         )
         + f"; focal scale from {focal_source}"
@@ -2442,7 +2488,7 @@ def _milsg_log_modes(curvature_report, groups, offsets):
     return 
 
 
-def _milsg_build_notes(a, asymmetry, camera_px_per_model_px, curvature_report, dropped, dropped_modes, far_field_size, fit_rms, flats, focal_source, fov_ratio, groups, k_tilt, offsets, opt, region, slopes, sources, tilt_ratio, w_d, waist_determined, waist_model, zeros):
+def _milsg_build_notes(a, asymmetry, camera_px_per_model_px, curvature_report, dropped, dropped_modes, far_field_size, fit_rms, flats, focal_source, fov_ratio, groups, k_tilt, offsets, opt, region, slopes, sources, tilt_ratio, w_d, waist_determined, waist_model, zeros, recommended_focal_scale):
 # Flat-field metrics and calibration notes lifted verbatim
     flat_fwhm = float(np.median([r.fwhm_px for r in flats])) if flats else float("nan")
     if not np.isfinite(flat_fwhm):
@@ -2461,6 +2507,7 @@ def _milsg_build_notes(a, asymmetry, camera_px_per_model_px, curvature_report, d
                                     curvature_report=curvature_report,
                                     asymmetry=asymmetry,
                                     waist_determined=waist_determined,
+                                    recommended_focal_scale=recommended_focal_scale,
                                     dropped_modes=dropped_modes)
     _publish_dropped(dropped, dropped_modes)
     return flat_fwhm, flat_model_fwhm, modes_used, notes
@@ -2516,11 +2563,13 @@ def _milsg_focal_crosschecks(a, aperture_m, camera_pixel_m, far_field_size, foca
                          camera_pixel_m=camera_pixel_m, focal_length_m=focal_length_m,
                          wavelength_m=wavelength_m)
 
-    tilt_ratio, implied_aperture_mm = _tilt_physical_cross_check(
+    tilt_ratio, implied_aperture_mm, recommended_scale = _tilt_physical_cross_check(
         k_tilt, camera_px_per_model_px, aperture_m=aperture_m,
         camera_pixel_m=camera_pixel_m, focal_length_m=focal_length_m,
         wavelength_m=wavelength_m)
-    return camera_px_per_model_px, focal_source, fov_ratio, tilt_ratio
+    # The recommendation itself is logged by _tilt_physical_cross_check (its
+    # WARNING carries the corrected scale), so no separate INFO here.
+    return camera_px_per_model_px, focal_source, fov_ratio, tilt_ratio, recommended_scale
 
 
 def _milsg_validate_sweeps(dropped, records, region, semi_axis_model_px):
@@ -2634,7 +2683,7 @@ def calibrate_bench_geometry_from_sweep(
     a, flats, k_tilt, ramps, slopes, sources = _milsg_validate_sweeps(dropped, records, region, semi_axis_model_px)
 
     ramp_scale, ramp_axis = _ramp_focal_scale(ramps)
-    camera_px_per_model_px, focal_source, fov_ratio, tilt_ratio = _milsg_focal_crosschecks(a, aperture_m, camera_pixel_m, far_field_size, focal_length_m, k_tilt, model_to_panel, ramp_axis, ramp_scale, sources, wavelength_m)
+    camera_px_per_model_px, focal_source, fov_ratio, tilt_ratio, recommended_focal_scale = _milsg_focal_crosschecks(a, aperture_m, camera_pixel_m, far_field_size, focal_length_m, k_tilt, model_to_panel, ramp_axis, ramp_scale, sources, wavelength_m)
 
     groups, dropped_modes, raw_widths = _sweep_width_groups(records)
 
@@ -2705,7 +2754,7 @@ def calibrate_bench_geometry_from_sweep(
         )
 
     # --- reported spot widths ------------------------------------------------
-    flat_fwhm, flat_model_fwhm, modes_used, notes = _milsg_build_notes(a, asymmetry, camera_px_per_model_px, curvature_report, dropped, dropped_modes, far_field_size, fit_rms, flats, focal_source, fov_ratio, groups, k_tilt, offsets, opt, region, slopes, sources, tilt_ratio, w_d, waist_determined, waist_model, zeros)
+    flat_fwhm, flat_model_fwhm, modes_used, notes = _milsg_build_notes(a, asymmetry, camera_px_per_model_px, curvature_report, dropped, dropped_modes, far_field_size, fit_rms, flats, focal_source, fov_ratio, groups, k_tilt, offsets, opt, region, slopes, sources, tilt_ratio, w_d, waist_determined, waist_model, zeros, recommended_focal_scale)
     logger.info(
         "bench geometry from sweep: aperture={} panel px, w0={:.1f} panel px, "
         "{:.4f} cam px per model px, flat FWHM {:.1f} cam px, joint fit {:.1%} "
@@ -2729,6 +2778,7 @@ def calibrate_bench_geometry_from_sweep(
         panel_disc_radius=int(round(a * model_to_panel)),
         region=region,
         beam_waist_panel_px=float(waist_model * model_to_panel),
+        aperture_radius_panel_px=float(a * model_to_panel),
         far_field_size=far_field_size,
         camera_px_per_model_px=float(camera_px_per_model_px),
         spot_fwhm_camera_px=flat_fwhm,

@@ -227,7 +227,7 @@ MIL_WIDGET_DEFAULTS: dict[str, Any] = {
     "step_b_iterations": 150,
     "holdout_probe_count": 2,
     "freeform_holdout_count": 0,
-    "panel_span_px": 900.0,
+    "panel_span_px": 524.0,
     "region": 64,
     "far_field_padding": 8,
     "geometry_file": "",

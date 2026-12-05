@@ -6,14 +6,21 @@
 * device_pass + 固定孔径门禁判 accepted → ACCEPTED，允许更新 best；
 * 门禁 indeterminate → 停在 DEVICE_PASS，不更新 best；
 * CCD 判据拒绝 → REJECTED 终态，不更新 best；
-* _sequential_ccd_decision 缺固定孔径指标时，门禁判 indeterminate，不臆造数值。
+* _sequential_ccd_decision 缺固定孔径指标时，门禁判 indeterminate，不臆造数值；
+* 生产块循环（validate._run_validate_blocks）在判读前调用
+  aperture_gate.attach_acceptance_evidence，用真实全幅帧读数让 ACCEPTED 可达。
 """
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
+from ao_shaping.tools.slm.transfer import aperture_gate, validate
 from ao_shaping.tools.slm.transfer.acceptance_state import ALLOWED_TRANSITIONS, AcceptanceState
 from ao_shaping.tools.slm.transfer.validate import _resolve_acceptance_state
 
@@ -331,3 +338,196 @@ class TestBestUpdateSemantics:
         np.testing.assert_array_equal(new_best, best)  # best 不变
         assert acceptance["state"] is AcceptanceState.REJECTED
         assert _is_terminal(acceptance["state"])
+
+
+# ---------------------------------------------------------------------------
+# 生产接线：validate._run_validate_blocks 的调用点，以及 aperture_gate 的读数
+# 能否让 _resolve_acceptance_state 真正走到 ACCEPTED（纯离线，无设备）。
+# ---------------------------------------------------------------------------
+
+def _run_args(**overrides) -> SimpleNamespace:
+    """一次 validate 运行的几何参数（sensor px；方框 80..120、零级在 20,20）。"""
+    values = dict(side=40.0, core_margin=None, zero_xy=(20.0, 20.0),
+                  zero_radius=10.0, out=Path("."))
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def _synthetic_frame(*, outside_value: float = 0.0) -> np.ndarray:
+    """200×200 全幅帧：中心均匀方框 + 可选框外大面积亮区（制造泄漏）。
+
+    背景带噪，``preflight``/``protocol`` 才能从帧本身估出噪声标度；纯双电平帧
+    的 MAD=0 会让 core_snr 变成 ``None``（不可判定）。
+    """
+    rng = np.random.default_rng(7)
+    frame = rng.normal(10.0, 2.0, (200, 200)).astype(np.float32)
+    yy, xx = np.indices((200, 200))
+    box = (np.abs(xx - 100) <= 20) & (np.abs(yy - 100) <= 20)
+    frame[box] += 1000.0
+    if outside_value > 0:
+        frame[0:50, 0:50] += float(outside_value)
+    return frame
+
+
+def _decision_from(report: dict, *, evidence: dict | None = None) -> dict:
+    return {"acceptance": "sequential_ccd", "accepted": True, **report,
+            "evidence": evidence if evidence is not None else aperture_gate.evidence_pair(
+                "s0_b0_cap0000.npz", "s0_b0_cap0001.npz")}
+
+
+class TestProductionReadout:
+    def test_full_frame_readout_reaches_accepted(self):
+        """真实全幅帧 + 实测零级重叠 → 门禁 accepted → ACCEPTED（best 可更新）。"""
+        report = aperture_gate.read_fixed_aperture(
+            _synthetic_frame(), (100.0, 100.0), _run_args(), full_scale=4095.0)
+        assert report["zero_overlap_fraction"] == 0.0  # 零级在框外，实测
+
+        decision = _decision_from(report)
+        assert validate._fixed_aperture_verdict(decision)["verdict"] == "accepted"
+        resolved = _resolve_acceptance_state(decision, shape="s0", block=0)
+
+        assert resolved["state"] is AcceptanceState.ACCEPTED
+        assert resolved["accepted"] is True
+
+    def test_zero_radius_zero_is_indeterminate_not_zero_overlap(self):
+        """未配置零级剔除（--zero-radius 0）→ 重叠不可判定，停在 DEVICE_PASS。"""
+        report = aperture_gate.read_fixed_aperture(
+            _synthetic_frame(), (100.0, 100.0), _run_args(zero_radius=0.0), full_scale=4095.0)
+        assert report["zero_overlap_fraction"] is None
+
+        resolved = _resolve_acceptance_state(_decision_from(report), shape="s0", block=0)
+
+        assert resolved["state"] is AcceptanceState.DEVICE_PASS
+        assert resolved["accepted"] is False
+        assert "zero_overlap_unknown" in resolved["reasons"]
+
+    def test_zero_disk_biting_into_box_is_not_accepted(self):
+        """零级圆盘压进目标框（实测 > 5%）→ 不得判 accepted。"""
+        report = aperture_gate.read_fixed_aperture(
+            _synthetic_frame(), (100.0, 100.0), _run_args(zero_xy=(100.0, 100.0)),
+            full_scale=4095.0)
+        assert report["zero_overlap_fraction"] > 0.05
+
+        decision = _decision_from(report)
+        assert validate._fixed_aperture_verdict(decision)["verdict"] == "indeterminate"
+        assert _resolve_acceptance_state(decision, shape="s0", block=0)["accepted"] is False
+
+    def test_leaky_window_is_rejected(self):
+        """方框只占全幅能量的一小部分 → low_energy → 门禁 rejected（终态）。"""
+        report = aperture_gate.read_fixed_aperture(
+            _synthetic_frame(outside_value=2000.0), (100.0, 100.0), _run_args(),
+            full_scale=4095.0)
+        assert report["aperture_metrics"]["ee_rel"] < 0.30
+
+        decision = _decision_from(report)
+        assert validate._fixed_aperture_verdict(decision)["verdict"] == "rejected"
+        resolved = _resolve_acceptance_state(decision, shape="s0", block=0)
+
+        assert resolved["state"] is AcceptanceState.REJECTED
+        assert resolved["accepted"] is False
+
+
+class TestAttachment:
+    def _capture(self, calls):
+        def capture(label, phase, objective):
+            row = {"label": label, "file": f"capture_{10 + len(calls):04d}.npz",
+                   "full_scale": 4095.0}
+            calls.append(row)
+            return row
+        return capture
+
+    def test_accepted_decision_gets_one_extra_capture_and_two_ids(self, monkeypatch):
+        """接受后补一次单独验收采集：两条 id 不同，门禁输入同时进 decision/entry。"""
+        frame = _synthetic_frame()
+        monkeypatch.setattr(aperture_gate, "capture_frames",
+                            lambda out, name: np.stack([frame, frame]))
+        calls: list[dict] = []
+        decision = {"acceptance": "sequential_ccd", "accepted": True}
+        entry = dict(decision)
+
+        aperture_gate.attach_acceptance_evidence(
+            decision, entry, {"file": "capture_0000.npz"},
+            capture=self._capture(calls), args=_run_args(), shape="square", block=2,
+            candidate=object(), objective=object(), centre=(100.0, 100.0))
+
+        assert calls[0]["label"] == "square_2_ACCEPT"
+        assert decision["evidence"]["device_pass"]["evidence_id"] == "capture_0000.npz"
+        assert decision["evidence"]["accepted"]["evidence_id"] == calls[0]["file"]
+        assert entry["evidence"] == decision["evidence"]
+        assert entry["zero_overlap_fraction"] == 0.0
+        assert _resolve_acceptance_state(decision, shape="square", block=2)["accepted"] is True
+
+    @pytest.mark.parametrize("decision", [
+        {"acceptance": "model_only", "accepted": True},
+        {"acceptance": "sequential_ccd", "accepted": False},
+    ])
+    def test_no_extra_capture_when_not_an_accepted_ccd_decision(self, monkeypatch, decision):
+        """model_only 与 CCD 拒绝不额外花一次取图。"""
+        calls: list[dict] = []
+        aperture_gate.attach_acceptance_evidence(
+            decision, dict(decision), {"file": "capture_0000.npz"},
+            capture=self._capture(calls), args=_run_args(), shape="square", block=0,
+            candidate=object(), objective=object(), centre=(100.0, 100.0))
+
+        assert calls == []
+        assert "evidence" not in decision
+
+    def test_no_device_row_means_no_fabricated_evidence(self):
+        """没有候选采集行时不能造证据，也就不补验收采集。"""
+        calls: list[dict] = []
+        decision = {"acceptance": "sequential_ccd", "accepted": True}
+
+        aperture_gate.attach_acceptance_evidence(
+            decision, {}, None, capture=self._capture(calls), args=_run_args(),
+            shape="square", block=0, candidate=object(), objective=object(),
+            centre=(100.0, 100.0))
+
+        assert calls == []
+        assert "evidence" not in decision
+
+    def test_evidence_pair_rejects_reused_acquisition(self):
+        """同一次采集不能同时充当 device_pass 与 accepted。"""
+        with pytest.raises(ValueError, match="不能共用同一次采集"):
+            aperture_gate.evidence_pair("capture_0003.npz", "capture_0003.npz")
+
+    def test_evidence_pair_rejects_blank_id(self):
+        with pytest.raises(ValueError, match="不能为空"):
+            aperture_gate.evidence_pair("capture_0003.npz", "   ")
+
+
+class TestProductionCallSite:
+    """validate.py 的块循环必须真的调用接线函数，且在判读之前。"""
+
+    def _block_loop(self) -> ast.FunctionDef:
+        tree = ast.parse(Path(validate.__file__).read_text(encoding="utf-8"))
+        hits = [node for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and node.name == "_run_validate_blocks"]
+        assert len(hits) == 1
+        return hits[0]
+
+    def _calls(self, func: ast.FunctionDef, name: str) -> list[ast.Call]:
+        return [node for node in ast.walk(func)
+                if isinstance(node, ast.Call) and getattr(node.func, "id", None) == name]
+
+    def test_attach_runs_before_resolving_state(self):
+        func = self._block_loop()
+        attach = self._calls(func, "attach_acceptance_evidence")
+        resolve = self._calls(func, "_resolve_acceptance_state")
+
+        assert len(attach) == 1, "块循环必须调用一次接线函数"
+        assert resolve, "块循环必须判读 acceptance state"
+        assert attach[0].lineno < resolve[0].lineno
+
+    def test_attach_gets_centre_candidate_and_capture(self):
+        """接线函数拿到全幅 centre（sensor px）与候选相位，而不是窗口局部坐标。"""
+        func = self._block_loop()
+        attach = self._calls(func, "attach_acceptance_evidence")[0]
+        keywords = {keyword.arg for keyword in attach.keywords}
+
+        assert {"capture", "args", "shape", "block", "candidate", "objective",
+                "centre"} <= keywords
+        assert "centre" in {arg.arg for arg in func.args.kwonlyargs}
+
+    def test_ccd_source_vocabulary_is_single_sourced(self):
+        """validate 的 CCD 来源词汇与接线层是同一份，不会两处各写一份。"""
+        assert validate._CCD_DECISION_SOURCES is aperture_gate.CCD_DECISION_SOURCES
