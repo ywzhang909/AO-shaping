@@ -12,7 +12,7 @@
 * ``get_window() -> ((w, h), (cx, cy))`` —— 从**设备真值**回读 ROI; 后端无可信
   偏移量回读时明确抛 ``CameraError``, **不拿默认配置冒充**。
 
-全程假 SDK, 不枚举设备、不开真机、不碰 SLM/激光。
+全程假 SDK, 不枚举设备、不开实验系统、不碰 SLM/激光。
 """
 
 from __future__ import annotations

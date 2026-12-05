@@ -67,7 +67,7 @@ class CaptureRoundWriter:
                 frames = cam.capture_frames()     # 硬件窗口: CCD 探测
                 # 入队即返回, 压缩写盘交后台 worker; 与下一轮 settle 重叠
                 writer.submit(path, {"frames": frames, "phase": phase})
-        # with 退出: 硬件已释放, close 排空全部后台写并抛错 (压缩不在上机窗口)
+        # with 退出: 硬件已释放, close 排空全部后台写并抛错 (压缩不在实验窗口)
 
     典型用法 (协程并行)
     -------------------

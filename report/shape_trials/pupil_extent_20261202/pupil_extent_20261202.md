@@ -5,7 +5,7 @@
 > **数据/关联脚本**: [`scripts/slm/measure_illumination_pupil_20261202.py`](../../../scripts/slm/measure_illumination_pupil_20261202.py)
 > **数据/关联脚本**: [`src/ao_shaping/tools/slm/panel/beam_extent.py`](../../../src/ao_shaping/tools/slm/panel/beam_extent.py)
 > **运行环境**: 离线+硬件
-> **说明**: 受照光瞳边界扫描实测与边缘判据修正：SLM #1 + Daheng 实机采集于 2026-12-02 22:41–22:50（曝光 0.15 ms、steps=32、frames=7、repeats=2），报告撰写与离线复算未占用 SLM / CCD / 激光。判据由相对地板比率带改为全局最小首次出现（argmin，无阈值），同一份原始 profile 复算后 x 半径 90→270、y 93→262（面板 px），取小轴 R=262、span=524，中心 (1050, 712.5)；落盘证据的旧 verdict 作历史对照，复算结果由 --recompute 写入 derived_verdict_*.json
+> **说明**: 受照光瞳边界扫描实测与边缘判据修正：SLM #1 + Daheng 实验采集于 2026-12-02 22:41–22:50（曝光 0.15 ms、steps=32、frames=7、repeats=2），报告撰写与离线复算未占用 SLM / CCD / 激光。判据由相对地板比率带改为全局最小首次出现（argmin，无阈值），同一份原始 profile 复算后 x 半径 90→270、y 93→262（面板 px），取小轴 R=262、span=524，中心 (1050, 712.5)；落盘证据的旧 verdict 作历史对照，复算结果由 --recompute 写入 derived_verdict_*.json
 <!-- provenance:end -->
 
 ## 摘要

@@ -21,7 +21,7 @@ gxipy 2.0.2105.9261 只封装了 ``TimestampTickFrequency`` / ``TimestampLatch``
 PTP 只能由 GigE 相机各自的配置工具 (厂商 web 界面 / SDK 配置软件 / 交换机 PTP
 profile) 开启。因此本探针只负责**验证** PTP 是否已让两相机时基对齐。
 
-它验证什么 (假设备下全部可离线测, 真机只读, 不改设备配置)
+它验证什么 (假设备下全部可离线测, 实验系统只读, 不改设备配置)
 ----------------------------------------------------------
 1. 每台相机的帧时间戳特征: SDK 帧对象 ``get_timestamp()`` (设备内部时钟的整数
    tick) 与 ``TimestampTickFrequency`` (tick 频率 Hz), 换算成秒。时间戳全 0
@@ -339,7 +339,7 @@ def _take_frames_paced(
 
 
 def _real_capture_one(cam: Any) -> Callable[[], Any]:
-    """真机取一帧闭包: 经驱动 ``.cam.data_stream[0].get_image()`` 取 SDK 帧对象。
+    """实验系统取一帧闭包: 经驱动 ``.cam.data_stream[0].get_image()`` 取 SDK 帧对象。
 
     与 ``DahengCamera.__take_one_shot`` 同源 (同一 ``data_stream[0]``, 同样的
     有界等待与坏帧跳过), 但保留 SDK 帧对象不转数组, 以便读 ``get_timestamp()``。
@@ -382,7 +382,7 @@ def run_probe(
     cam_ids: Sequence[int] | None = None,
     capture_one: Callable[[Any], Any] | None = None,
 ) -> dict[str, Any]:
-    """真机/假机统一的采集主流程: 取帧 → 配对 → 统计 → 落盘。
+    """实验系统/假机统一的采集主流程: 取帧 → 配对 → 统计 → 落盘。
 
     参数:
         cam_a: A 相机 (已 ``open`` / ``open_existing_configuration``)。
@@ -391,7 +391,7 @@ def run_probe(
         period_s: 帧间隔秒 (跨对节奏)。
         out_dir: 输出目录 (自动建)。
         cam_ids: 落盘的相机 id 列表; ``None`` 时从实例 ``cam_id`` 属性取。
-        capture_one: 取一帧的可调用对象 ``(cam) -> SDK 帧对象``。``None`` 时真机
+        capture_one: 取一帧的可调用对象 ``(cam) -> SDK 帧对象``。``None`` 时实验系统
             经 :func:`_real_capture_one` 取 (需要 ``cam.cam`` / ``cam._acquisition_on``);
             离线测试传假相机实现, 不依赖任何驱动/SDK。
 

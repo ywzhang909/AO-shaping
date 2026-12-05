@@ -6,7 +6,7 @@
 > **数据/关联脚本**: [`tests/ao_shaping/drivers/ccd/daheng/test_driver_audit_fixes.py`](../../tests/ao_shaping/drivers/ccd/daheng/test_driver_audit_fixes.py)
 > **数据/关联脚本**: [`tests/ao_shaping/tools/dual_spot_fsm/test_camera_ops_hardware.py`](../../tests/ao_shaping/tools/dual_spot_fsm/test_camera_ops_hardware.py)
 > **运行环境**: 硬件；仅占用两台 Daheng MER2-507-23GM NIR 相机，未触碰 SLM、激光或 FSM 串口
-> **说明**: 承接 dual_spot_fsm_camera_ops_20261203 的 D 项（自动曝光回读不一致）与 B 项（软件触发帧楔住）。A 项修复驱动 get_auto_exposure_state() 误判根因（GxAutoEntry 无 'On' 符号，旧代码恒不匹配），改为按枚举数值映射并新增get_auto_exposure_range()；离线 49 passed + 硬件用例两轮通过，上机两相机开关与量程全部符合。B 项最小原始 SDK 复现证明症状为立即返回 INCOMPLETE 帧（非挂起），三种缓解措施全无效，窗口诊断定位相机 A 全幅大 payload 下 GigE丢帧，属设备/SDK 侧，驱动不改。探针脚本与原始日志位于 Temp\opencode\cam_ae_fix_20261204\（不入库）。
+> **说明**: 承接 dual_spot_fsm_camera_ops_20261203 的 D 项（自动曝光回读不一致）与 B 项（软件触发帧楔住）。A 项修复驱动 get_auto_exposure_state() 误判根因（GxAutoEntry 无 'On' 符号，旧代码恒不匹配），改为按枚举数值映射并新增get_auto_exposure_range()；离线 49 passed + 硬件用例两轮通过，实验两相机开关与量程全部符合。B 项最小原始 SDK 复现证明症状为立即返回 INCOMPLETE 帧（非挂起），三种缓解措施全无效，窗口诊断定位相机 A 全幅大 payload 下 GigE丢帧，属设备/SDK 侧，驱动不改。探针脚本与原始日志位于 Temp\opencode\cam_ae_fix_20261204\（不入库）。
 <!-- provenance:end -->
 
 > 对象：`src/ao_shaping/drivers/ccd/daheng/driver.py`（大恒相机驱动）；
