@@ -188,7 +188,7 @@ focal scale 的 35% 分歧已于 2026-12-03 按第 2 条修复代码（不影响
 | `data/model_in_loop_hw_pupil_20261202/bench_geometry.json` | 路线 (b) calibrate 产物（`beam_waist_panel_px=262.0`，但为 flat-top 默认回显，notes 自标 "waist NOT identifiable"）；**不得作为路线 (b) 独立确认** |
 | `data/debug/optical_path_probe/pupil_b_20261203b/optical_path_record.json` | 六步光路探测记录（`closed_normally=true`，位深 12，0.05 ms 峰值 1531 未饱和） |
 | 离线诊断（2026-12-03，只读 `sweep_records.npz`） | tilt 逐点质心在跟踪、光斑实心（证伪「质心失联」）；defocus c=±4 模型宽 187.9 vs 实测 16.4 camera px（11× 失配，指向 SLM `mod 2π` wrap 与模型 unwrapped 相位分叉）；FOV 法多除 `2592/far_field_size=0.633`（2026-12-03 已修复代码，见本表末行），补后 ramp vs FOV 差 35%→2.4% |
-| 收窄系数离线复算（2026-12-03，脚本 `scripts/slm/diag_calibrate_narrow_coeffs.py`） | `|c|≤1.0` 时真实 `calibrate_bench_geometry_from_sweep` 给出 `fit_rms=4.6%`、`waist_determined=True`、`beam_waist_panel_px=524.0`（∉[240,270]）→ rel-RMS 门控修复但范围门控仍失败，指向「高斯腰斑 vs 硬边孔径半径」语义不匹配 |
+| 收窄系数离线复算（2026-12-03，脚本 `scripts/slm/diag_calibrate_narrow_coeffs.py`） | `\|c\|≤1.0` 时真实 `calibrate_bench_geometry_from_sweep` 给出 `fit_rms=4.6%`、`waist_determined=True`、`beam_waist_panel_px=524.0`（∉[240,270]）→ rel-RMS 门控修复但范围门控仍失败，指向「高斯腰斑 vs 硬边孔径半径」语义不匹配 |
 | FOV 法修复（2026-12-03，代码 + 回归测试） | `model_in_loop_shaping.py::_fov_ratio_cross_check` 由「除 `2592*camera_pixel_m`」改为 `p_fft/camera_pixel_m`；新增 `tests/ao_shaping/optimizer/wfless/test_focal_crosscheck_fov.py`（2 项：公式与 ramp 一致性 5% 内）；真实函数复跑日志（14:40）确认 `0.9231 vs 0.9013 — 2% apart`、notes 写 `FOV cross-check 0.901 (2% apart)`，门控三要素不变；该量不进拟合，不改门控 |
 
 复算命令（不接触硬件）：
