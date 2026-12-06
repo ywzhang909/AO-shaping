@@ -1,6 +1,6 @@
 # 当日笔记（2026-12-03）
 
-> 承接 [`next_experiment_plan_20261202.md`](next_experiment_plan_20261202.md) 与 [`pupil_extent_20261202.md`](../report/shape_trials/pupil_extent_20261202/pupil_extent_20261202.md)。
+> 承接 `next_experiment_plan_20261202.md`（未入库）与 [`pupil_extent_20261202.md`](../../../report/shape_trials/pupil_extent_20261202/pupil_extent_20261202.md)。
 > 设备声明：上午工作为离线复算、判据修复、报告回填与实验脚本准备，**未占用 SLM / CCD / 激光**；13:20:59–13:21:20 UTC 执行 Step C 闭环实测，**占用 SLM #1 / CCD (`daheng:0`) / 激光（1064 nm）**，持锁 21.447 s，单次 open/close，未回零、未改激光状态（证据 `data/debug/grid1920_recalibration_20261203/session_20261203_132059/`，验收报告 `report/shape_trials/stepC_closed_loop_acceptance_20261203.md`）。下午的低频结构自由度落地与重拟合为离线，未占用设备。
 
 ## 1. 当日完成
