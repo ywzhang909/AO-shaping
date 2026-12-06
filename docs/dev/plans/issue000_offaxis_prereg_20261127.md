@@ -3,7 +3,7 @@
 <!-- provenance:start -->
 > **实验族**: `docs/dev/next_experiment_plan_20261203.md` §2.1 T-B（v1 在轴实验已并入；方形支撑载频版本仍须新预注册）
 > **基相位**: [`shaping_target_panel_20261123.npy`](../../data/debug/efficiency_match/shaping_target_panel_20261123.npy)（SHA256 `f749c394...8116f`，本轮只读）
-> **准备脚本（本轮新增）**: [`efficiency_match_offaxis_prepare_20261127.py`](../../scripts/slm/efficiency_match_offaxis_prepare_20261127.py)
+> **准备脚本（本轮新增）**: [`efficiency_match_offaxis_prepare_20261127.py`](../../../scripts/slm/efficiency_match_offaxis_prepare_20261127.py)
 > **派生相位（P=84，拒绝记录）**: [`shaping_target_offaxis_carrier_P84_20261127.npy`](../../data/debug/efficiency_match/shaping_target_offaxis_carrier_P84_20261127.npy)（SHA256 `54c87cb0...5a2e5`）
 > **机器可读预注册（P=84，拒绝记录）**: [`offaxis_20261127_prep/preregistration.json`](../../data/debug/efficiency_match/offaxis_20261127_prep/preregistration.json)
 > **派生相位（P=32，正式方案）**: [`shaping_target_offaxis_carrier_P32_20261127.npy`](../../data/debug/efficiency_match/shaping_target_offaxis_carrier_P32_20261127.npy)（SHA256 `12115316...38421`）

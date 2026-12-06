@@ -4,7 +4,7 @@
 > **生成脚本**: 人工撰写，无生成脚本
 > **数据/关联脚本**: [`report/shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md`](../../report/shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md)
 > **数据/关联脚本**: [`report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md`](../../report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md)
-> **数据/关联脚本**: [`docs/dev/agent_notes_20261119.md`](agent_notes_20261119.md)
+> **数据/关联脚本**: [`docs/dev/agent_notes_20261119.md`](../logs/device-calibration/agent_notes_20261119.md)
 > **运行环境**: 离线分析 + 一次只读设备自检（见 §6）；未开激光、未下发相位、未取数。判定结论不依赖自检数据。
 > **说明**: 汇总上下文 7 个 issue 的有效性判定、离线改进证据边界与实验前置条件。逐条判定的权威记录为对应 GitHub issue 的置顶评论；本文件是仓库内可核对的汇总。
 <!-- provenance:end -->

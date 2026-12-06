@@ -1,6 +1,6 @@
 # 下一阶段实验计划（2026-12-03）
 
-> 承接 12-02 计划（已并入本文件 §2.1）与 [`agent_notes_20261203.md`](agent_notes_20261203.md)。
+> 承接 12-02 计划（已并入本文件 §2.1）与 [`agent_notes_20261203.md`](../logs/software-infra/agent_notes_20261203.md)。
 > 本文按 `report/`、`data/` 与 git 提交汇总当天任务，同步 issue 状态，并给出下一工作块；**不构成设备启动、长时间运行、阈值修改或关闭 issue 的授权**。
 > 设备声明：撰写本文、扫描报告与 issue 全程离线，未占用 SLM / CCD / 激光。当天确有多段设备会话：Step C 闭环 13:20:59–13:21:20 UTC（SLM #1 / CCD `daheng:0` / 激光，持锁 21.447 s）、路线 (b) 短闭环 20:13:06–20:17:28 +08:00（SLM #1 + Daheng CCD）、E1 run6/run7 采集（各见 `device_lock.json`）；占用与释放以原始锁记录为准。
 

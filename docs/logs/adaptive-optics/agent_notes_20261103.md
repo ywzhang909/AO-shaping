@@ -98,7 +98,7 @@
 ## 代理执行提醒
 - 修改报告/移动文件后同步 `scripts/_common/provenance.py::REPORTS` 与 `tests/ao_shaping/scripts/test_report_provenance.py::_PREEXISTING_BROKEN`，并跑 `python scripts/sync_report_provenance.py`。
 - 代码改动保持绝对导入、`from __future__ import annotations`、类型注解与 ruff 门禁。
-- CUDA 原生库入口规则见 [docs/dev/cuda_native_libs.md](cuda_native_libs.md)；`pin_cublas()` 必须在 `import cupy`/OOPAO 之前。
+- CUDA 原生库入口规则见 [docs/dev/cuda_native_libs.md](../../dev/cuda_native_libs.md)；`pin_cublas()` 必须在 `import cupy`/OOPAO 之前。
 
 ## 代理执行提醒
 - 修改报告/移动文件后同步 `scripts/_common/provenance.py::REPORTS` 与 `tests/ao_shaping/scripts/test_report_provenance.py::_PREEXISTING_BROKEN`，并跑 `python scripts/sync_report_provenance.py`。

@@ -8,7 +8,7 @@
 - **严格区分**：radian→gray 编码标度是 **1023**（硬件满量程），与设备读数 993 不是一回事。
   决策记录见 [two_pi_grayscale_source_decision_20261119.md](two_pi_grayscale_source_decision_20261119.md)。
 - **#238 相关结论**：光学拟合简并、相位反演公式纠错（**勿用**归一化 e0n 的 cos 反演）、串扰不可判定，
-  见 [agent_notes_20261119.md](agent_notes_20261119.md) 与 [docs/slm/slm_lut.md](../slm/slm_lut.md) §10。
+  见 [agent_notes_20261119.md](../logs/device-calibration/agent_notes_20261119.md) 与 [docs/slm/slm_lut.md](../slm/slm_lut.md) §10。
 
 ## 2. 渲染层不把 CLI 校验错误当兜底
 

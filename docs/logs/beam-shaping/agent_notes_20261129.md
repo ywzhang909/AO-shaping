@@ -10,7 +10,7 @@
 `report/README.md` 索引订正、`scripts/_common/data_debug_cleanup.py` 豁免扩充。
 
 另：根 `AGENTS.md` 与 `report/AGENTS.md` 本轮压缩——汇报与写作细则外迁至
-[docs/dev/agent_rules.md](agent_rules.md) §3–§5，根文件只保留索引，本记录为当日注意事项落点。
+[docs/dev/agent_rules.md](../../dev/agent_rules.md) §3–§5，根文件只保留索引，本记录为当日注意事项落点。
 
 ## A 线：dump/ 归档与 data/ 清理（详见 dump/README.md）
 

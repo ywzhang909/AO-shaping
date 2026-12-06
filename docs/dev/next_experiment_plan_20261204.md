@@ -1,6 +1,6 @@
 # 下一阶段实验计划（2026-12-04）
 
-> 承接 [`next_experiment_plan_20261203.md`](next_experiment_plan_20261203.md)（含 2026-12-04 并入的 27 份历史计划 §2.1）与 [`agent_notes_20261204.md`](agent_notes_20261204.md)。
+> 承接 [`next_experiment_plan_20261203.md`](next_experiment_plan_20261203.md)（含 2026-12-04 并入的 27 份历史计划 §2.1）与 [`agent_notes_20261204.md`](../logs/software-infra/agent_notes_20261204.md)。
 > 本文按 `report/`、`data/` 与 git 提交汇总当天任务，同步 issue 状态，并给出下一工作块；**不构成设备启动、长时间运行、阈值修改或关闭 issue 的授权**。
 > 设备声明：本日全部为离线代码优化与回归验证，**未占用 SLM / CCD / 激光**（逐项证据见 `agent_notes_20261204.md`）。
 

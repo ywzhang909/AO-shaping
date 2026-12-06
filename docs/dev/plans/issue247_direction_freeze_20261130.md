@@ -2,7 +2,7 @@
 
 **日期**：2026-11-30
 **性质**：硬件窗口预注册。判据在采集前冻结，采集后不得按数据放松；只新增本文件与两个只读判读脚本，不改既有计算路径。
-**承接**：[next_experiment_plan_20261129.md](next_experiment_plan_20261129.md) §2 P1「#247 按窗口冻结方向」；[issue_validity_verdict_20261127.md](issue_validity_verdict_20261127.md) §7.7–§7.8；[hw_plan_consolidated_20261118.md](hw_plan_consolidated_20261118.md) §3 G1/G4；[hw_window_20261121b_issue247_prereg.md](hw_window_20261121b_issue247_prereg.md) 的冻结规则。
+**承接**：[next_experiment_plan_20261129.md](next_experiment_plan_20261129.md) §2 P1「#247 按窗口冻结方向」；[issue_validity_verdict_20261127.md](../issue_validity_verdict_20261127.md) §7.7–§7.8；[hw_plan_consolidated_20261118.md](hw_plan_consolidated_20261118.md) §3 G1/G4；[hw_window_20261121b_issue247_prereg.md](issue247_hw_window_20261121b.md) 的冻结规则。
 **设备声明**：本文件撰写与离线自检阶段未申请 `DeviceLock`，未打开 SLM #1 / 大恒 cam 0 / 激光。
 
 ---

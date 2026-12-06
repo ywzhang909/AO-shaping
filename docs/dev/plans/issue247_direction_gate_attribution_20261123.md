@@ -1,7 +1,7 @@
 # 下轮实验窗口预注册：方向门 fail 归因（映射闭合 → 方向门重判）· 2026-11-23
 
 > **状态**：预注册草案，待用户批准后方可开窗；判据在采集前冻结，采后不回改。
-> **上游状态入口**：[next_experiment_plan_20261203.md](next_experiment_plan_20261203.md) §2.1 T-C（方向/强度双门 G1–G4）。
+> **上游状态入口**：[next_experiment_plan_20261203.md](../next_experiment_plan_20261203.md) §2.1 T-C（方向/强度双门 G1–G4）。
 > **本窗口要回答的唯一问题**：11-20 方向门 pooled 4/14 的失败，是**模型算子错**还是**几何/映射错**，
 > 以及**测量本身有没有分辨力**。不做效率标定、不做 LUT 发布、不改 #247 映射标定。
 
@@ -211,7 +211,7 @@ S0 光路探测(G3,G4) → S1 映射闭合(G1) → [G1 不过 ⇒ 保留 S2 载�
 - 采集：`data/experiments/<experiment>/<window>/<segment>/`（`data/*` 已 gitignored）。
   每段独立目录 + `released.json`；窗口级 `window_plan.json`、`segments/<name>.{json,log}`、`window.json`。
 - 判读产物：`data/debug/slm_transfer/<window>/`（JSON/MD）+ 报告落 `report/shape_trials/<window>/`，
-  按 [report/AGENTS.md](../../report/AGENTS.md) 登记 provenance。
+  按 [report/AGENTS.md](../../../report/AGENTS.md) 登记 provenance。
 - 窗口信封：`scripts/experiments/_window.py::add_window_args()` 提供 `--cooldown-s`(默认 200)、
   `--wait-until-idle`(默认 600)、`--segment-timeout-s`、`--execute`，但**本预注册没有任何窗口脚本实例化它**
   （现只有 `run_transfer_window_20261119.py` / `run_issue238_period_sweep_20261119.py` 在用）⇒ 本窗口按 §7.1

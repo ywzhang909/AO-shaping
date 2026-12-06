@@ -149,4 +149,4 @@ git hash-object <path>          # 应等于 git rev-parse <snapshot>:<path>
 ---
 
 **记录**：2026-11-25 由 /reflect 从跨会话记忆收敛（事故时间跨度 11-08 → 11-19）。
-新事故请按 [agent_notes 当日记录](agent_notes_20261123.md) 约定追加，并同步更新本文件。
+新事故请按 [agent_notes 当日记录](../logs/beam-shaping/agent_notes_20261123.md) 约定追加，并同步更新本文件。

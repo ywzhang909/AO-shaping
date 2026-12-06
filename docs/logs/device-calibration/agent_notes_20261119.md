@@ -109,7 +109,7 @@
 
 ### Transfer 强度门预注册（2026-11-19；δ 已冻结）
 
-> 完整方案：[`transfer_strength_gate_preregistration_20261119.md`](transfer_strength_gate_preregistration_20261119.md)。
+> 完整方案：[`transfer_strength_gate_preregistration_20261119.md`](../../dev/plans/issue000_transfer_strength_gate_20261119.md)。
 > 用户授权自行调研并设定相对合理值后，δ 冻结为 `0.20`；依据与证据边界见方案 §6。冻结方案正文 SHA-256：`DF91919FBCE88CD5059478BCBA8C978050E4B60A0DDF88CB5AB825B38DC1F790`。
 
 - **主指标**：固定目标 ROI 与 mask 上，预测零步绝对强度图对独立实测图的未缩放 `relL2`；不允许事后拟合全局增益、重新中心化或挑选曝光。Pearson 相关仅作空间形状诊断，不替代绝对强度误差。

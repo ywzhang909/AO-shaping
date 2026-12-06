@@ -1,12 +1,12 @@
 # S1e 修复后重采预注册（post-fix round，2026-11-26）
 
 <!-- provenance:start -->
-> **设计源**: [`hw_window_20261123_attribution_prereg.md`](hw_window_20261123_attribution_prereg.md) §12.16（冻结口径，blob 不变）
-> **现行计划**: [`next_experiment_plan_20261203.md`](next_experiment_plan_20261203.md) §2.1 T-A（#247 方向/零级；原 11-24 计划有效项已并入）
-> **修复门禁测试**: [`test_santec_write_to_memory_contiguity.py`](../../tests/ao_shaping/drivers/slm/test_santec_write_to_memory_contiguity.py)
-> **修复后采集脚本**: [`s1e_same_bytes_probe_capture_postfix_20261126.py`](../../scripts/slm/s1e_same_bytes_probe_capture_postfix_20261126.py)
-> **修复后采集测试**: [`test_s1e_same_bytes_probe_capture_postfix_20261126.py`](../../tests/ao_shaping/scripts/test_s1e_same_bytes_probe_capture_postfix_20261126.py)
-> **判读脚本（冻结，复用）**: [`s1e_same_bytes_probe_judge_20261126.py`](../../scripts/slm/s1e_same_bytes_probe_judge_20261126.py)
+> **设计源**: [`hw_window_20261123_attribution_prereg.md`](issue247_direction_gate_attribution_20261123.md) §12.16（冻结口径，blob 不变）
+> **现行计划**: [`next_experiment_plan_20261203.md`](../next_experiment_plan_20261203.md) §2.1 T-A（#247 方向/零级；原 11-24 计划有效项已并入）
+> **修复门禁测试**: [`test_santec_write_to_memory_contiguity.py`](../../../tests/ao_shaping/drivers/slm/test_santec_write_to_memory_contiguity.py)
+> **修复后采集脚本**: [`s1e_same_bytes_probe_capture_postfix_20261126.py`](../../../scripts/slm/s1e_same_bytes_probe_capture_postfix_20261126.py)
+> **修复后采集测试**: [`test_s1e_same_bytes_probe_capture_postfix_20261126.py`](../../../tests/ao_shaping/scripts/test_s1e_same_bytes_probe_capture_postfix_20261126.py)
+> **判读脚本（冻结，复用）**: [`s1e_same_bytes_probe_judge_20261126.py`](../../../scripts/slm/s1e_same_bytes_probe_judge_20261126.py)
 > **运行环境**: 本文与所有改动、门禁、计划模式下机清单均为**离线**产出，本轮**未占用 SLM/CCD/激光**；实验须经用户另行授权后按 §5 清单执行。
 > **绑定 commit**: 预注册/修复/测试/脚本/本文见 `d273544754d19cccf790b398c2351369ffe3d88c`（本轮提交，短 `d2735447`）；实验后判读报告另以其自身 commit id 为准。
 <!-- provenance:end -->
