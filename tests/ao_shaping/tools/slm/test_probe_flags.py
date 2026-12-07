@@ -72,6 +72,7 @@ UPDATE = os.environ.get("AO_PROBE_HELP_UPDATE") == "1"
 #: ``tools/slm``.
 PROBE_MODULES: dict[str, str] = {
     "calibration": "ao_shaping.tools.slm.calibration",
+    "gige_ptp_probe": "ao_shaping.tools.ccd.gige_ptp_probe",
     "gray_response": "ao_shaping.tools.slm.calibration.gray_response",
     "phase_capture": "ao_shaping.tools.slm.calibration.phase_capture",
     "slm_abba_probe": "ao_shaping.tools.zernike.abba_probe",
@@ -408,7 +409,7 @@ def test_both_camera_flag_spellings_survive() -> None:
 @pytest.mark.parametrize(
     ("a", "b", "count_a", "count_b"),
     [
-        ("--output", "--out", 9, 4),          # 8 -> 9: alignment_probe (--output)
+        ("--output", "--out", 9, 5),          # 8 -> 9: alignment_probe (--output); 4 -> 5 (2026-12-07): gige_ptp_probe (--out)
         ("--slm-wavelength", "--wavelength", 17, 4),  # 16 -> 17 / 3 -> 4: bench_fingerprint / alignment_probe
     ],
 )
@@ -481,13 +482,18 @@ def test_the_flag_surface_is_the_size_we_think_it_is() -> None:
     367 -> 368 / 386 -> 387 on 2026-11-21: upstream e7d9a305 (MIL 外围移除) deleted
     ``slm/replay_disturbance.py`` and added the dynamic-shaping/decouple capture
     probes; golden regenerated with ``AO_PROBE_HELP_UPDATE=1``.
+
+    368 -> 373 / 387 -> 393 / 25 -> 26 on 2026-12-07 (CI 修复重钉, 特性
+    ``ccd/gige_ptp_probe`` 于 0941b324 合入时未同 commit 重钉): 5 declared
+    (``--out/--cam-ids/--n-frames/--period-s/--no-hw``) + click 内置 ``--help``;
+    golden 已用 ``AO_PROBE_HELP_UPDATE=1`` 重生成。
     """
     g = _golden()
     declared = sum(len(g[p]["declared"]) for p in PROBES)
     visible = sum(len(g[p]["help_flags"]) for p in PROBES)
-    assert declared == 368, f"declared flag inventory is {declared}, expected 368"
-    assert visible == 387, f"help-visible flag inventory is {visible}, expected 387"
-    assert len(PROBES) == 25
+    assert declared == 373, f"declared flag inventory is {declared}, expected 373"
+    assert visible == 393, f"help-visible flag inventory is {visible}, expected 393"
+    assert len(PROBES) == 26
 
 
 # ---------------------------------------------------------------------------

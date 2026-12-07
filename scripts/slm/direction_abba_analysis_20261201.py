@@ -62,6 +62,7 @@ crop origin ``[1164, 1040]``、窗口 128、曝光 0.066 ms 时，逐块判读�
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import re
@@ -79,6 +80,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
+from scripts._common import fmt_general
 from scripts.slm.single_mode_response_ratio_20261130 import two_term_fit
 
 from ao_shaping.utils.image.direction_metrics import (
@@ -1070,17 +1072,7 @@ def render_markdown(document: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _fmt(value: Any) -> str:
-    """数字格式化：None/NaN 显示 ``-``，浮点 4 位有效数字。"""
-    if value is None:
-        return "-"
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return str(value)
-    if not math.isfinite(number):
-        return "-"
-    return f"{number:.4g}"
+_fmt = functools.partial(fmt_general, spec=".4g", missing_none="-", missing_nonfinite="-")
 
 
 def _write_synthetic(

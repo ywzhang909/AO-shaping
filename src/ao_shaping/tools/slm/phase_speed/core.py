@@ -249,7 +249,7 @@ def combine_ratio_trace(
     """逐点 ``signal/reference``; 无效参考 (``<=0`` 或非有限) 记 ``nan``.
 
     调用方必须检查返回值里是否有 ``nan``: 出现即说明参考通道不可用 (例如环形区
-    落在饱和/空白区), 此时应回落到信号通道而非把 ``nan`` 灌进 analyze_step.
+    落在饱和/空白区), 此时应回落到信号通道而非把 ``nan`` 转移到 analyze_step.
     """
     if len(signal) != len(reference):
         raise ValueError(

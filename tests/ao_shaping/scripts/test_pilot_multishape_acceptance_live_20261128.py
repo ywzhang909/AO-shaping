@@ -105,7 +105,7 @@ def test_build_wrapper_command_forwards_extra_options(tmp_path: Path) -> None:
 
 
 def test_build_wrapper_command_defaults_to_twelve_bit(tmp_path: Path) -> None:
-    """2026-11-28 上机教训：不传 --bit-depth 时链路跑 8-bit，2.0 ms 直接饱和。"""
+    """2026-11-28 实验教训：不传 --bit-depth 时链路跑 8-bit，2.0 ms 直接饱和。"""
     cmd = live._build_wrapper_command(
         tmp_path / "frozen_parameters.json", tmp_path / "run", ["square"], []
     )

@@ -420,7 +420,7 @@ def test_daheng_initialize_resets_persisted_trigger_mode_to_off(monkeypatch):
     采集进程留下 ``TriggerMode=On + TriggerSource=Software`` 后, 之后每个进程 ``open()``
     都继承该状态, 连续拉流永不自动出帧 (软件触发需逐帧 ``TriggerSoftware``)。表现为
     「连续模式无帧到达」超时且三流计数器全 0 —— 复流/改曝光/重开进程都救不回
-    (2026-12-04 真机实测, r01/r02/r03 全部由此失败)。故 ``initialize()`` 必须显式复位,
+    (2026-12-04 实验系统实测, r01/r02/r03 全部由此失败)。故 ``initialize()`` 必须显式复位,
     否则驱动以为在连续模式而设备在等触发, 采集必然超时失败。
     """
     fake = _FakeCam(pixel_format="MONO8")

@@ -448,3 +448,21 @@ def test_zernike_applies_send_overlay_to_its_own_slm(monkeypatch):
     slm = built["slm"]
     np.testing.assert_array_equal(slm.get_phase_overlay(), defo)
     np.testing.assert_array_equal(slm.get_base_phase(), base)
+
+
+@pytest.mark.parametrize(
+    ("algorithm", "branch_kwargs"),
+    [("spgd", {}), ("ga", {"pop_size": 4})],
+)
+def test_panel_every_n_skips_panel_without_carrying_it_forward(algorithm, branch_kwargs):
+    """R-14: skipped epochs must omit ``m_*``, never copy the previous panel."""
+    recorder = _run(
+        "pib", epochs=4, algorithm=algorithm, panel_every_n=2, **branch_kwargs
+    )
+    panel_keys = {key for key in recorder.history[0] if key.startswith("m_")}
+    assert panel_keys, "the baseline row is expected to carry the m_* panel"
+    for row in recorder.history:
+        expected = panel_keys if row["_epoch"] % 2 == 0 else set()
+        assert panel_keys & set(row) == expected, (
+            f"epoch {row['_epoch']} panel presence violates cadence 2"
+        )

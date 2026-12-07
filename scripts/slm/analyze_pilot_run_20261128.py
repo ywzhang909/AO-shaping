@@ -1,14 +1,14 @@
-"""一次 pilot 运行的离线复盘：前向模型一致性 + 逐迭代时间/指标（只读）。
+"""一次 pilot 运行的离线复盘：物理预测模型一致性 + 逐迭代时间/指标（只读）。
 
 两项结论都只用运行目录里已经落盘的东西，不碰设备：
 
-1. **前向模型一致性**：把 ``capture_*.npz`` 里保存的 ``model_phase``（送进模型的 384
+1. **物理预测模型一致性**：把 ``capture_*.npz`` 里保存的 ``model_phase``（送进模型的 384
    网格相位）重新过 ``FrozenDefocusForward``，与实测帧（``raw_frames`` 按
    ``camera_xy`` 取样）逐形状比对。给出整体/去背景后的 Pearson、峰值盘内能量占比、
    峰值偏移与 FWHM —— 用来区分「模型没描述 0 级」与「相位本身不对」。
 2. **时间与迭代轨迹**：从 ``config.json`` / ``manifest.json`` / ``iterations.pkl``
    还原各阶段墙钟（seed 采集、每块迭代、final 采集）与每次迭代的耗时、模型 loss、
-   以及该步相位在当前前向模型下的 cv / ee_roi / target_pearson。
+   以及该步相位在当前物理预测模型下的 cv / ee_roi / target_pearson。
 
 产物：``--out`` 指定的 JSON（默认 ``<run>/offline_analysis.json``）+ 终端表格。
 
@@ -342,7 +342,7 @@ def stage_timeline(
 
 
 def _print_summary(result: dict[str, Any]) -> None:
-    print("\n== 前向模型 vs 实测 ==")
+    print("\n== 物理预测模型 vs 实测 ==")
     print(
         f"{'label':16s} {'pear(p/m)':>16s} {'ee(p/m)':>14s} {'cv(p/m)':>14s} {'峰值盘(m/p)':>16s}"
     )

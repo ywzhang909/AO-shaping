@@ -20,7 +20,7 @@
   ``= f·θ/p_ccd = [λ·f/(2π·p_slm·p_ccd)]·g``。记
   ``ramp_gain_px = λ·f/(p_slm·p_ccd)``（≈7556 CCD px × SLM px / 周期），则周期
   ``Λ`` 的 ±1 级相对零级位移 ``= ramp_gain_px/Λ``、两斑间距 ``= 2·ramp_gain_px/Λ``。
-  本台架该值与 ``data/slm_geometry_calib_20261111.npz`` 的 Kx 一致到 0.02%，
+  本实验系统该值与 ``data/slm_geometry_calib_20261111.npz`` 的 Kx 一致到 0.02%，
   与本次方向采集的实测 K 差 0.08%（x 轴）/ 0.24%（y 轴）—— 这是焦距自检的恒等式；
 * 反解焦距 ``f = K·p_slm·p_ccd/λ``（``K = 2π·C``，C 为 ``displacement ~ g`` 斜率）；
 * 反解等效口径 ``D = 1.0289·λ·f/(FWHM_px·p_ccd)``。
@@ -38,7 +38,7 @@
 * EE90：直接复用 ``ao_shaping.utils.image.beam_metrics.measure_spot_diameter_cam``
   的环围能量半径（90% 能量直径）。
 
-注意本台架的高斯照明**没有硬光阑**，实测斑没有真正的零点，因此 ``r0_px`` 是
+注意本实验系统的高斯照明**没有硬光阑**，实测斑没有真正的零点，因此 ``r0_px`` 是
 「由 FWHM 反推的等效量」，不是几何第一零点；这写进 ``warnings``。
 
 重心与掩膜（为什么不能直接用整窗重心）
@@ -244,7 +244,7 @@ def measure_spot_fwhm(frame: np.ndarray) -> float:
     与 :func:`measure_fwhm_profiles` 的差别有两处, 都会让同一帧给出不同的数:
 
     * 本函数先 ``despike(3) + smooth(5)``（box 5×5 模糊）再测宽; 脚本自己的剖面
-      法**不平滑**。实测 box 模糊把宽度撑大 0.8–0.95 px（本台架的斑比高斯更
+      法**不平滑**。实测 box 模糊把宽度撑大 0.8–0.95 px（本实验系统的斑比高斯更
       尖峰, 所以相对展宽比纯高斯的 +0.354 px 更大）。
     * 本函数在**单峰像素行/列**上测半高; 脚本自己的剖面法取过中心 5 行/列的
       **平均**剖面。尖峰上单行取到的局部峰更高 ⇒ 半高交点更靠外 ⇒ 更宽。
@@ -863,7 +863,7 @@ def analyse_run(
 
     ref_window = reference["_mean_bg"]
     ee90_px = float(measure_spot_diameter_cam(np.asarray(ref_window), energy=0.90))
-    warnings.append("实测斑无零点，r0 为等效量；本台架高斯照明无硬光阑")
+    warnings.append("实测斑无零点，r0 为等效量；本实验系统高斯照明无硬光阑")
     if mask_radius is None:
         warnings.append(
             "未启用圆孔掩膜（mask_factor<=0），重心用整窗；"
@@ -1105,7 +1105,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         "",
         "## 2. 斜坡反解（f = K·p_slm·p_ccd/λ）",
         "",
-        "| 轴 | C (px per rad/SLM px) | K (px/周期) | f_est (m) | 残差 RMS (px) | 理论 K | |ΔK/K| | K（整窗重心） | K（manifest spot_xy） |",
+        "| 轴 | C (px per rad/SLM px) | K (px/周期) | f_est (m) | 残差 RMS (px) | 理论 K | \\|ΔK/K\\| | K（整窗重心） | K（manifest spot_xy） |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for axis in ("x", "y"):

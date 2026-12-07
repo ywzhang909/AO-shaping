@@ -108,6 +108,7 @@ Python 之前设好；路径解析器变量与 `SLM_MODELS_DIR` 则在调用时�
 | `WFS_DEBUG` | `src/ao_shaping/drivers/wfs/thorlab_wfs.py` | `0` | 置 `1` 时在 Thorlabs WFS 读取路径上记录每帧波前的方差 / 标准差 |
 | `RMS_ZERNIKE_DEBUG` | `src/ao_shaping/optimizer/wf/rms_by_zernike.py` | `0` | 置 `1` 时打开 SLM Zernike RMS 优化器的逐轮调试输出 |
 | `RMS_ZERNIKE_WEIGHTS` | `src/ao_shaping/optimizer/wf/rms_by_zernike.py` | `(n+1)/n_max` | 逗号分隔的逐阶扰动权重; 解析失败会记 warning 并保留默认值 |
+| `DUAL_SPOT_FSM_LOG_LEVEL` | `src/ao_shaping/tools/dual_spot_fsm/sim_beam_combining.py` (`LOG_LEVEL_ENV`), `scripts/generate_dual_spot_fsm_centroid_rate_report.py` | `INFO` | 双光斑快反 FSM 自检/质心速率报告的 loguru 级别 (如 `DEBUG` 看逐帧配对) |
 | `NUMBA_CACHE_DIR` | `src/ao_shaping/__init__.py` 与 `src/ao_shaping/utils/numba_compat.py` (import 期) | 未设或非绝对路径 ⇒ `<tempdir>/ao_shaping_numba_cache` | numba JIT 缓存目录: 把 `@njit(cache=True)` 的 `.nbi`/`.nbc` 挪出 `src/`, 既守住「import 不落盘」契约也让只读挂载可用; 用户显式设**绝对路径**时不覆盖 |
 | `QT_QPA_PLATFORM` | `scripts/slm/capture_transfer_desktop_screens.py` (PySide6 import 前) | `offscreen` (setdefault) | 无显示环境 (CI / 无桌面会话) 下走离屏后端; Windows 离屏字体库为空, 需显式装字体 |
 | `AO_SKIP_CUBLAS_PRELOAD` | `src/ao_shaping/_cublas_preload.py` (`import cupy` 之前, 经 `utils/image/spots_calc.py` 与 `drivers/sim/_oopao_compat.py`) | 未设 ⇒ 照常钉住 | 置任意非空值即跳过「把 `cublas`/`cublasLt` 两个裸名钉到同一个自洽 build」的预载; 只在排查 Windows torch/CuPy CUDA 冲突或量 import 成本时用 — 后果见下方 §cuBLAS DLL 与 PATH |

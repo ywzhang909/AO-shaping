@@ -272,8 +272,8 @@ class CameraFrameSource:
             return
         if not hasattr(cam, "reset_window"):
             logger.warning(
-                "相机后端 %s 不支持 reset_window, 忽略开窗请求"
-                " (size=%s, center=%s)",
+                "相机后端 {} 不支持 reset_window, 忽略开窗请求"
+                " (size={}, center={})",
                 type(cam).__name__,
                 size,
                 center,
@@ -296,7 +296,7 @@ class CameraFrameSource:
             # 契约返回 ((w, h), (cx, cy)); 个别后端返回 None (未回读) 时保留请求值
             if result is None:
                 logger.warning(
-                    "reset_window 未返回生效值, 假定请求已生效 (size=%s, center=%s)",
+                    "reset_window 未返回生效值, 假定请求已生效 (size={}, center={})",
                     size,
                     center,
                 )

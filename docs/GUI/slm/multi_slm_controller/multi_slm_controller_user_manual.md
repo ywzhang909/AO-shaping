@@ -105,7 +105,7 @@ GUI 的预置值（preset）取自交替重放验证过的配方（[`report/shap
 
 主体 tab 条在每台已连接 SLM 的「相位控制 / 图案生成器」与「实时 CCD 画面」之后，**固定追加**一个
 「设备诊断」页（`multi_slm_controller.py:481,498` → `diagnostics_tab.render_diagnostics_tab()`）。
-它与 SLM 台数无关，只渲染一次，把两个上机前的实验测量工具收进同一页：
+它与 SLM 台数无关，只渲染一次，把两个实验前的实验测量工具收进同一页：
 
 | 区块 | 背后的命令 | 用途 |
 |---|---|---|

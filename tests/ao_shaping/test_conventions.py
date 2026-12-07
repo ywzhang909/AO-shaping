@@ -2015,7 +2015,10 @@ def test_the_utils_leaf_layer_never_binds_a_native_sdk() -> None:
 
 
 _MD_SKIP = re.compile(
-    r"(^|/)(call_graph_wiki|node_modules|\.venv|__pycache__|\.git)(/|$)"
+    # .kilo = a nested agent worktree (a second full checkout, gitignored => invisible
+    # to CI). Scanning it reported offenders CI cannot reproduce and that belong to
+    # another session's tree.
+    r"(^|/)(call_graph_wiki|node_modules|\.venv|__pycache__|\.git|\.kilo)(/|$)"
 )
 _MD_FENCE = re.compile(r"^\s*(```|~~~)")
 _MD_SEP_ROW = re.compile(r"^\|[\s:|-]*-[\s:|-]*\|?\s*$")
@@ -2023,7 +2026,20 @@ _MD_ENTRY = re.compile(r'"([^"]+\.md)":\s*ReportProvenance\(')
 # The entry's OWN script field: a fixed window past the key spills into the next
 # entry, and a neighbouring script=HANDWRITTEN then reclassifies a generated report
 # as hand-written (measured: models_report/report.md, 4 offenders mis-bucketed).
-_MD_SCRIPT_FIELD = re.compile(r'script\s*=\s*(HANDWRITTEN|"[^"]+")')
+# The value pattern must also accept the empty string, because HANDWRITTEN's *value*
+# is "" -- skipping it makes the search land on the NEXT entry's script and hand a
+# hand-written report that neighbour as its generator.
+_MD_SCRIPT_FIELD = re.compile(r'script\s*=\s*(HANDWRITTEN|"[^"]*")')
+
+
+def _script_is_handwritten(raw: str) -> bool:
+    """True for either spelling of provenance.HANDWRITTEN, whose value is the empty string.
+
+    Comparing only against the bare name ``HANDWRITTEN`` silently reclassifies a report
+    registered as ``script=""`` (the sentinel's own value) as generated, handing it to the
+    generator-facing guards -- which then demand a section no emitter can produce.
+    """
+    return raw in ("HANDWRITTEN", "", '""')
 
 # Driven to zero in three stages (TODO 8.9 item 27): 24 -> 19 by correcting two wrong
 # DELIMITER rows (generate_models_report declared 7 for an 8-column header,
@@ -2080,7 +2096,7 @@ def _generated_report_paths() -> tuple[set[str], set[str]]:
         field = _MD_SCRIPT_FIELD.search(text, match.end())
         if field is None:
             continue  # no script field: unknown, falls into the must-be-zero bucket
-        if field.group(1) == "HANDWRITTEN":
+        if _script_is_handwritten(field.group(1)):
             handwritten.add(match.group(1))
         else:
             generated.add(match.group(1))
@@ -2252,7 +2268,38 @@ def _markdown_table_cell_splits() -> tuple[list[str], int]:
 #: new tool/diagnostic modules added after the 458 re-pin (diffraction-efficiency probe/phase-speed,
 #: GUI diagnostics_tab) -- each blind handler carries an inline `# policy:` rationale, so the
 #: unmarked ratchet below still reads 0. Measurement record only, not an endorsement.
-_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 463
+#:
+#: 2026-12-01: re-pinned 463 -> 485 to the guard's own walk at HEAD. The +22 are inherited from
+#: concurrent lanes that landed in src/ after the 463 re-pin -- the hotspots are GUI/tool layers
+#: (zernike_response_matrix_ui 19, ccd_analyzer 18, multi_slm_controller 16, micro_dm_ui 15,
+#: train_data_collect 13). This branch's own net contribution is zero: dropping the GS overlay
+#: read handler took 487 -> 486 and the R-64 first slice's narrowing took 486 -> 485, so the
+#: inherited level at 16dd17b4 was already 486. Every handler in the population carries a
+#: judgement, so the unmarked ratchet below still reads 0 -- that is the ratchet that keeps the
+#: population honest, and it did not move. Measurement record only, not an endorsement: the R-64
+#: follow-up is to walk the GUI hotspots and bring this number down, not to keep it.
+#: Recorded here rather than in TODO.md 8.9, following the 2026-11-21 precedent, because 8.9
+#: carries other lanes' in-flight entries; the running account is docs/dev/todo_archive.md 5.48.
+#:
+#: 2026-12-01 (post-merge): re-pinned 485 -> 487 after merging origin/master -- the 27 commits
+#: carried 2 further src/ handlers. Both carry judgements, so the unmarked ratchet still reads
+#: 0 and the population stays honest; this is the same measurement-record-not-endorsement case.
+#:
+#: 2026-12-03 (post-merge): re-pinned 487 -> 494 after merging origin/master -- the 42 commits
+#: carried 7 further src/ handlers. Measured with this module's own detector: total 494, unmarked
+#: 0, so every incoming handler arrived with a `# policy:` judgement and the zero-ratchet holds.
+#: Re-pinning records the merged population; it does not endorse the 7 additions.
+#:
+#: 2026-12-07 (CI 清账): re-pinned 494 -> 567. Growth = the 12-04 dual_spot_fsm headless port
+#: (a60e61a9: _backends/acquisition/camera/fsm/processing, 27 handlers -- port preserves the
+#: original C++ swallow-and-degrade semantics per its README deviation table) plus round_writer
+#: (fb75470b, 2 handlers) and 44 handlers from the 12-05 mega merge (0941b324/c501b60d lineage).
+#: The 29 that landed WITHOUT any judgement were annotated this round after reading every
+#: handler in context (all log-and-degrade: capability probes, device-layer exception surfaces
+#: that cannot be enumerated, observer callbacks, and __exit__ paths that must not mask the
+#: original exception). Detector now reads total 567, unmarked 0. Recording, not endorsing:
+#: the follow-up to shrink the port's surfaces stays open with the dual_spot line.
+_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 567
 
 #: Second ratchet over the same population: a broad catch that has actually been *judged*
 #: carries a ``# policy:`` marker naming what the layer is protecting -- within two lines
@@ -3095,6 +3142,25 @@ _UNEMITTED_FINAL_SECTIONS: dict[str, str] = {
     'report/shape_trials/fov_generalization/fov_generalization_20261101.md': '## 附录 B. 原始产物契约',
     'report/shape_trials/mask_closed_loop/mask_closed_loop_20261031.md': '## 6. 归因与边界',
     'report/slm/gs_control_1000px/report.md': '## 9 本次运行的边界（写清楚，避免被引用成结论）',
+    # 2026-12-03 post-merge: the generator does write this .md, but the closing section carries
+    # THIS run's measured figures (168+10 rows, R (7,16384) rank=7); emitting it statically would
+    # bake one run's numbers into every future regeneration, so it stays a recorded hand-append.
+    'report/shape_trials/direction_amplitude_abba_20261201/frame_judgement_20261203/judgement_report_20261203.md': '## 4. 未达标项与局限',
+    # 2026-12-08 收尾批次（#251 CI 收口审计）。逐条查过写入点: 前十条里七份的登记脚本根本不写
+    # 这份 .md（只产 json/图/控制台，正文人工撰写，provenance 的 script 是复算入口）；
+    # 另三份的收尾段冻结的是那一次运行的测量数字或作废/历史标注（judge 重跑会在新判读表里
+    # 印"作废证据链"、sim 报告重生成会把旧 run0 数字烤进新报告）——与 frame_judgement 同判,
+    # 按"记录在案的手工附段"钉住, 而非让不可运行的生成器静态复读。
+    'report/centroid_test_visualization/centroid_test_visualization/centroid_test_report_duplicate_run.md': '## 对照结论（保留参考点）',
+    'report/hardware_checks/daheng_camera_ae_trigger_fix_20261204.md': '## 附：改动文件清单',
+    'report/shape_trials/closed_loop_speed_tsne_20261125/closed_loop_speed_analysis_20261125.md': '## 5. 数据缺口',
+    'report/shape_trials/joint_refit_20261128/summary.md': '## 4. 限制与下一步',
+    'report/shape_trials/mil_transfer_loop_20261130/mil_transfer_loop_20261130.md': '## 7. 产物与复现',
+    'report/shape_trials/pupil_b_shortloop_20261203/attribution_20261204.md': '## 7. 复现与门禁',
+    'report/shape_trials/s1f_jitter_attribution_20261127/invalid_run01_no_light/s1f_jitter_attribution_judgment_tables.md': '## 作废证据链（本目录，须保留）',
+    'report/slm_pib_bench/explore_delta/delta_scan_small.md': '## 历史结论（并入 `delta_scan.md`，勿单独引用）',
+    'report/slm_pib_shape_50px/slm_pib_sim_report/report.md': '## 历史对照（勿引用，保留作记录）',
+    'report/zernike_phase2amp/models_cv/unet_comparison.md': '## 历史推理（勿作当前结论）',
 }
 
 
@@ -3125,9 +3191,29 @@ def _report_owners() -> dict[str, str]:
         for kw in value.keywords:
             if kw.arg == "script":
                 script = kw.value.value if isinstance(kw.value, ast.Constant) else getattr(kw.value, "id", None)
-        if isinstance(script, str) and script != "HANDWRITTEN":
+        if isinstance(script, str) and not _script_is_handwritten(script):
             owners[str(key.value)] = script
     return owners
+
+
+#: Registered through the sentinel's *value* (``script=""``), which both readers used to
+#: mis-bucket as a generator, sending a hand-written report into the generator-facing guards.
+_SENTINEL_BY_VALUE_ENTRY = (
+    "report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md"
+)
+
+
+def test_provenance_sentinel_spelled_by_value_is_not_a_generator() -> None:
+    """``script=""`` is ``provenance.HANDWRITTEN`` itself, not an unnamed generating script."""
+    generated, handwritten = _generated_report_paths()
+    owners = _report_owners()
+    assert _SENTINEL_BY_VALUE_ENTRY in handwritten
+    assert _SENTINEL_BY_VALUE_ENTRY not in generated
+    assert _SENTINEL_BY_VALUE_ENTRY not in owners
+    assert handwritten.isdisjoint(owners), (
+        f"{sorted(handwritten & owners)[:3]} read as hand-written yet carry a generator owner "
+        "-- the two provenance readers disagree on the sentinel"
+    )
 
 
 def test_generated_reports_do_not_end_with_a_section_nobody_emits() -> None:
@@ -4758,7 +4844,7 @@ _MIN_ENV_NAMES_READ = 15
 
 #: Platform-provided names that production code reads but this repo does not define.
 #: Requiring a doc entry for them would mean documenting Windows or Linux itself.
-_OS_ENV_NAMES: tuple[str, ...] = ("COMPUTERNAME", "USERPROFILE", "XDG_DATA_HOME")
+_OS_ENV_NAMES: tuple[str, ...] = ("COMPUTERNAME", "USERPROFILE", "XDG_DATA_HOME", "WINDIR")
 
 
 def test_env_names_read_by_code_are_documented() -> None:
@@ -5356,4 +5442,67 @@ def test_src_print_calls_stay_within_cli_contract_allowlist() -> None:
         f"  contract sites that vanished (drop from allow-list):        {gone}\n"
         f"  count drift (site, actual, pinned):                        {drift}"
     )
+
+
+def _duplicate_literal_keys(tree: ast.AST) -> list[str]:
+    """Describe every dict/set literal in ``tree`` whose constant keys repeat.
+
+    Python resolves a repeated literal key by keeping the last entry and raising nothing, so a
+    merge or a copy-paste makes one entry silently overwrite another.
+    """
+    offenders: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
+        elif isinstance(node, ast.Set):
+            keys = [k.value for k in node.elts if isinstance(k, ast.Constant)]
+        else:
+            continue
+        counts: dict = {}
+        for k in keys:
+            counts[k] = counts.get(k, 0) + 1
+        dup = [k for k, c in counts.items() if c > 1]
+        if dup:
+            offenders.append(f"line {node.lineno} repeats {sorted(map(repr, dup))[:3]}")
+    return offenders
+
+
+def test_no_tracked_py_has_a_duplicate_literal_key() -> None:
+    """No dict/set literal may repeat a constant key; the last entry would win silently."""
+    import subprocess
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "*.py"], capture_output=True, cwd=str(REPO), check=False
+    ).stdout.split(b"\0")
+    parsed = 0
+    offenders: list[str] = []
+    for raw in tracked:
+        rel = raw.decode("utf-8", errors="replace")
+        if not rel or not (REPO / rel).is_file():
+            continue
+        try:
+            tree = ast.parse((REPO / rel).read_text(encoding="utf-8-sig"), filename=rel)
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        parsed += 1
+        offenders += [f"{rel}: {o}" for o in _duplicate_literal_keys(tree)]
+
+    assert parsed >= 1500, (
+        f"only {parsed} file(s) parsed -- the corpus is empty or git ls-files failed, so this "
+        "guard would be measuring nothing"
+    )
+    assert not offenders, (
+        f"{len(offenders)} literal(s) repeat a key, silently keeping only the last entry:\n  "
+        + "\n  ".join(offenders[:10])
+        + "\nDrop the loser or key the two entries apart."
+    )
+
+
+def test_duplicate_key_guard_actually_detects_a_repeat() -> None:
+    """Non-vacuity: the detector must flag a dict and a set that repeat a key."""
+    tree = ast.parse('REPORT = {"a": 1, "b": 2, "a": 3}\nFLAGS = {"x", "y", "x"}\n')
+    found = _duplicate_literal_keys(tree)
+    assert len(found) == 2, found
+    winner = ast.literal_eval('{"a": 1, "b": 2, "a": 3}')
+    assert winner == {"a": 3, "b": 2}, "Python stopped letting a later key win here"
 

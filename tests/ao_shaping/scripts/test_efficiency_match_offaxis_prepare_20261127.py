@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = (
@@ -47,7 +48,19 @@ def _load():
 
 prep = _load()
 
+# 这些用例读 11-23 冻结采集产物 (基相位 / 11-27 flat 泄漏集)，其 SHA 判据
+# 不可合成；`scripts/build/stage_test_data.sh` 刻意排除 `debug/`，CI 挂载里没有
+# 这份数据。按 docs/ci-environment-contract.md「外部数据必须条件 skip」(gxipy 先例)
+# 门控；本脚本自身的 --self-test 仍由 test_cli_self_test_in_clean_process 覆盖,
+# 但那条也需要基相位, 故一并门控。纯逻辑用例 (idempotent writers / 阈值契约) 不受影响。
+_HAS_BASE = prep.BASE_PHASE_PATH.is_file()
+needs_frozen_capture = pytest.mark.skipif(
+    not _HAS_BASE,
+    reason=f"需冻结采集基相位 {prep.BASE_PHASE_PATH} (data/debug/ 不入库、CI 不 staging)",
+)
 
+
+@needs_frozen_capture
 def test_base_domain_crosscheck_matches_frozen_geometry() -> None:
     """基相位非零域是半宽 478 的方形，圆盘外像素只诊断、不改相位。"""
     base = prep.load_base_phase()
@@ -59,6 +72,7 @@ def test_base_domain_crosscheck_matches_frozen_geometry() -> None:
     assert crosscheck["bbox_within_half_span_480"] is True
 
 
+@needs_frozen_capture
 def test_derived_phase_support_and_sha() -> None:
     """圆盘内差等于 ramp，圆盘外差为 0，派生 SHA256 与 sidecar 冻结值一致。"""
     base = prep.load_base_phase()
@@ -77,6 +91,7 @@ def test_derived_phase_support_and_sha() -> None:
     assert prep._sha256_array(base) == prep.BASE_SHA256
 
 
+@needs_frozen_capture
 def test_fft_shift_matches_geometry_within_one_px() -> None:
     """FFT 互相关量出的载频位移与 -k_mean/P 误差 <= 1 CCD px。"""
     base = prep.load_base_phase()
@@ -88,8 +103,8 @@ def test_fft_shift_matches_geometry_within_one_px() -> None:
     assert abs(measured[0]) <= 1.0
 
 
-def test_leakage_gate_contract_and_real_measurement() -> None:
-    """合成值 0.004 通过 / 0.006 拒绝；真实 flat 实测按同一门拒绝。"""
+def test_leakage_gate_contract_thresholds() -> None:
+    """合成值 0.004 通过 / 0.006 拒绝 (纯阈值契约, 不需采集数据)。"""
     prep.require_leakage_gate(0.004)
     try:
         prep.require_leakage_gate(0.006)
@@ -98,6 +113,10 @@ def test_leakage_gate_contract_and_real_measurement() -> None:
     else:
         raise AssertionError("0.006 未被泄漏门拒绝")
 
+
+@needs_frozen_capture
+def test_leakage_gate_contract_and_real_measurement() -> None:
+    """真实 flat 实测按同一门拒绝。"""
     leakage = prep.compute_flat_window_leakage()
     assert len(leakage["per_frame"]) == 6
     assert leakage["window_pixels"] == 3782
@@ -148,6 +167,7 @@ def test_idempotent_writers(tmp_path: Path) -> None:
     )
 
 
+@needs_frozen_capture
 def test_cli_self_test_in_clean_process() -> None:
     """干净子进程跑 --self-test，验证退出 0 且报告泄漏门拒绝。"""
     completed = subprocess.run(
@@ -168,6 +188,7 @@ def test_cli_self_test_in_clean_process() -> None:
     assert report["derived_sha256"] == DERIVED_SHA256
 
 
+@needs_frozen_capture
 def test_period_32_matches_formal_plan() -> None:
     """P=32 周期参数化：独立路径、公式位移、冻结 SHA 与 FFT 复核。"""
     derived_path, sidecar_path, prereg_path = prep.default_paths_for_period(
@@ -197,6 +218,7 @@ def test_period_32_matches_formal_plan() -> None:
     assert abs(measured[1] - delta_row) <= 1.0
 
 
+@needs_frozen_capture
 def test_period_32_leakage_gate_approves() -> None:
     """P=32 的预测离轴窗泄漏应低于 0.005，且三项口径一致通过。"""
     leakage = prep.compute_flat_window_leakage(period=32.0)
@@ -211,6 +233,7 @@ def test_period_32_leakage_gate_approves() -> None:
     )
 
 
+@needs_frozen_capture
 def test_prepare_period_32_writes_approved_prereg_idempotently(
     tmp_path: Path,
 ) -> None:

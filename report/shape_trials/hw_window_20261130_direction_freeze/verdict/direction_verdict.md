@@ -123,7 +123,7 @@ A = [[  +179.404,  -7470.120],   # dr per (fy, fx)
 |---|---|---|---|
 | residual_rms_px | 0.5100 | <= 1.0000 | PASS |
 | max_rel_err | 0.0100 | <= 0.0200 | PASS |
-| axis_separation_deg | 90.0780 | |delta| <= 88.544 +- 2.000 | PASS |
+| axis_separation_deg | 90.0780 | \|delta\| <= 88.544 +- 2.000 | PASS |
 | rank_guard | 0.9733 | >= 0.1000 | PASS |
 
 ### blaze2d 逐点残差

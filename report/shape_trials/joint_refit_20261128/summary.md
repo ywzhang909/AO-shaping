@@ -74,4 +74,4 @@
 1. **不能独立举证符号**：二进制 0/π 光栅 ±1 级对称，绝对符号只由 blaze2d 单斑锚定。若要独立举证，需要新的非对称相位图样；这属于另一个硬件窗口，本轮不采。
 2. **估计器未统一**：见 §2.2。若把容差收紧到 < 0.5 px，先统一 spot 提取器再重算。
 3. **会话差异**：2026-11-21b 与 2026-11-27 是不同会话；残差 RMS 0.8028 px 是两会话一致性度量，不能替代任何冻结判据。2026-11-21b 自身的 1D 光栅族与该会话 blaze2d 冲突（`rank_guard=0.0005`），故联合拟合只取其 blaze2d 族。
-4. **报告溯源**：`scripts/_common/provenance.py::REPORTS` 已登记本文件，主生成脚本为 `scripts/slm/joint_refit_20261128.py`（主生成脚本必须位于 `scripts/` 或 `tests/` 下）；溯源块与 `report/README.md` 由 `python scripts/sync_report_provenance.py` 统一生成。
+4. **报告溯源**：`scripts/_common/provenance.py::REPORTS` 已登记本文件，正文人工撰写、数字由 `scripts/slm/joint_refit_20261128.py` 复算（生成脚本一律须位于 `scripts/` 或 `tests/` 下）；溯源块与 `report/README.md` 由 `python scripts/sync_report_provenance.py` 统一生成。

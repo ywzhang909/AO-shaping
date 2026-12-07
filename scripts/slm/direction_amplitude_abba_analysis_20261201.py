@@ -90,6 +90,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
+from scripts._common import fmt_general
 from ao_shaping.utils.image.direction_metrics import (
     BETA_CI_Z_95,
     ROBUST_MAD_SCALE,
@@ -944,8 +945,8 @@ def _amp_range_reasons(
         )
     elif beta_state == "outside":
         reasons.append(
-            f"{tag}: β 95% CI [{_fmt(entry.get('beta_ci_low'), 3)}, "
-            f"{_fmt(entry.get('beta_ci_high'), 3)}] 整体在 [{low}, {high}] 外"
+            f"{tag}: β 95% CI [{_fmt_fixed(entry.get('beta_ci_low'), 3)}, "
+            f"{_fmt_fixed(entry.get('beta_ci_high'), 3)}] 整体在 [{low}, {high}] 外"
         )
     # beta_state == "inside" → β 判据通过，不写原因。
     if float(entry.get("saturated_fraction", 0.0)) > thresholds["saturated_fraction_max"]:
@@ -1617,24 +1618,24 @@ def render_markdown(document: dict[str, Any]) -> str:
         for entry in direction["amps"]:
             for block in entry.get("blocks") or [{"block": "-"}]:
                 ci_text = (
-                    f"[{_fmt(block.get('beta_ci_low'), 3)}, "
-                    f"{_fmt(block.get('beta_ci_high'), 3)}]"
+                    f"[{_fmt_fixed(block.get('beta_ci_low'), 3)}, "
+                    f"{_fmt_fixed(block.get('beta_ci_high'), 3)}]"
                 )
                 lines.append(
                     "| {amp} | {block} | {dr} | {nr} | {snr} | {cos} | {beta} |"
                     " {ci} | {state} | {tbc} | {tbr} | {sat} | {inside} |".format(
                         amp=f"{entry['amp_rad']:.3f}",
                         block=block.get("block", "-"),
-                        dr=_fmt(block.get("diff_rms")),
-                        nr=_fmt(block.get("noise_rms")),
-                        snr=_fmt(block.get("diff_snr"), 2),
-                        cos=_fmt(block.get("cosine_vs_predicted"), 3),
-                        beta=_fmt(block.get("beta"), 3),
+                        dr=_fmt_fixed(block.get("diff_rms")),
+                        nr=_fmt_fixed(block.get("noise_rms")),
+                        snr=_fmt_fixed(block.get("diff_snr"), 2),
+                        cos=_fmt_fixed(block.get("cosine_vs_predicted"), 3),
+                        beta=_fmt_fixed(block.get("beta"), 3),
                         ci=ci_text,
                         state=block.get("beta_state", "—"),
-                        tbc=_fmt(entry.get("two_block_cosine"), 3),
-                        tbr=_fmt(entry.get("two_block_rms_ratio"), 3),
-                        sat=_fmt(block.get("saturated_fraction"), 4),
+                        tbc=_fmt_fixed(entry.get("two_block_cosine"), 3),
+                        tbr=_fmt_fixed(entry.get("two_block_rms_ratio"), 3),
+                        sat=_fmt_fixed(block.get("saturated_fraction"), 4),
                         inside="否（超范围，单列）"
                         if entry["outside_verified_range"]
                         else "是",
@@ -1647,7 +1648,7 @@ def render_markdown(document: dict[str, Any]) -> str:
             for reason in direction["reasons"]:
                 lines.append(f"- 未过：{reason}")
         betas = ", ".join(
-            f"{item['amp_rad']:.3f}: {_fmt(item['beta_median'], 3)}"
+            f"{item['amp_rad']:.3f}: {_fmt_fixed(item['beta_median'], 3)}"
             for item in direction["beta_sequence"]
         )
         lines.append(f"- β 序列（仅描述，不作非线性结论）：{betas}")
@@ -1657,12 +1658,12 @@ def render_markdown(document: dict[str, Any]) -> str:
     lines.extend(["## 参考漂移", ""])
     lines.append(
         f"- drift_ok: {drift['drift_ok']}（容限 {drift['tol_px']:g} px，"
-        f"最大位移 {_fmt(drift.get('worst_shift_px'), 3)} px）"
+        f"最大位移 {_fmt_fixed(drift.get('worst_shift_px'), 3)} px）"
     )
     for entry in drift["entries"]:
         lines.append(
-            f"- {entry['label']}: shift={_fmt(entry['shift_px'], 3)} px, "
-            f"diff_rms_ratio={_fmt(entry['diff_rms_ratio'], 4)}"
+            f"- {entry['label']}: shift={_fmt_fixed(entry['shift_px'], 3)} px, "
+            f"diff_rms_ratio={_fmt_fixed(entry['diff_rms_ratio'], 4)}"
         )
     for reason in drift.get("reasons", []):
         lines.append(f"- 未过：{reason}")
@@ -1704,17 +1705,11 @@ def render_markdown(document: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _fmt(value: Any, digits: int = 2) -> str:
-    """数值格式化；``None`` / 非有限值写 ``—``。"""
-    if value is None:
-        return "—"
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return str(value)
-    if not math.isfinite(number):
-        return "—"
-    return f"{number:.{digits}f}"
+def _fmt_fixed(value: Any, digits: int = 2) -> str:
+    """数值格式化；实现委托 canonical fmt_general（``None`` / 非有限值写 ``—``）。"""
+    return fmt_general(
+        value, spec=f".{digits}f", missing_none="—", missing_nonfinite="—"
+    )
 
 
 def _synthetic_run(

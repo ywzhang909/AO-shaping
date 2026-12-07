@@ -991,7 +991,7 @@ def self_test() -> int:
     checks.append("相位：amp 与 -amp 的相位逐像素互为负")
 
     # 采集真正走的是 make_probes(plan)：这里必须真的调用一次生成器，
-    # 否则「计划里缺 zernike_coefficients」这类缺陷只会在上机时才爆。
+    # 否则「计划里缺 zernike_coefficients」这类缺陷只会在实验时才爆。
     generated = list(make_probes(plan)(grid, 0, 0))
     assert len(generated) == len(plan["items"]), (len(generated), len(plan["items"]))
     assert [row[0] for row in generated] == [

@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """train 划分采集的离线索引核对（plan-only，只读）。
 
 把 ``docs/dev/train_split_capture_checklist_20261203.md`` §5 的前几项人工检查

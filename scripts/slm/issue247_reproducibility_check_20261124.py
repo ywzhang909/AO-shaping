@@ -93,6 +93,37 @@ FLAT_BASE_IDS = frozenset({"flat_pre", "flat_mid", "flat_post"})
 EVALUABLE_BASE_IDS = tuple(
     base for base in EXPECTED_BASE_IDS if base not in FLAT_BASE_IDS
 )
+#: 预注册 §3.1 冻结的主判据范围（顺序照抄预注册，不事后挑选）。
+#: 原独立脚本 ``issue247_cross_session_check_20261124.py`` 于 ``46c70387`` 退役后，
+#: 主门 / 补审的分层应由本脚本承担；此前 ``overall_pass`` 按 20 项全量判定，
+#: 一个缺测的 p192 补审项就能否决主门，与该冻结口径不符。
+PINNED_MAIN_BASE_IDS: tuple[str, ...] = (
+    "grating_x_p128",
+    "tilt_x_plus",
+    "tilt_x_minus",
+    "patch_x_plus_p128",
+    "patch_x_minus_p128",
+    "grating_y_p128",
+    "tilt_y_plus",
+    "tilt_y_minus",
+    "patch_y_plus_p128",
+    "patch_y_minus_p128",
+    "grating_x_p192",
+    "tilt_x_plus_p192",
+    "tilt_x_minus_p192",
+    "patch_x_plus_p192",
+    "grating_y_p192",
+)
+#: 预注册 §3.1 明确排除在主判据通过数之外的 5 个 p192（11-24 因
+#: ``core_exclude_px=41.0`` 缺测）：不计入通过数，也不当作失败；只有其中出现
+#: ``not_reproduced`` 才置 ``contradiction_outside_gate``（不与主门同向升级）。
+EXCLUDED_P192_BASE_IDS: tuple[str, ...] = (
+    "patch_x_minus_p192",
+    "tilt_y_plus_p192",
+    "tilt_y_minus_p192",
+    "patch_y_plus_p192",
+    "patch_y_minus_p192",
+)
 GATE_KEYS = (
     "G1_waveform_dependency",
     "G2_single_family_anomaly",
@@ -117,6 +148,11 @@ def _analyzer() -> Any:
         if spec is None or spec.loader is None:
             raise CheckError(f"无法加载分析器 {ANALYZER_PATH}")
         module = importlib.util.module_from_spec(spec)
+        # Register before exec: CPython 3.13 dataclasses resolve string annotations
+        # through sys.modules[cls.__module__], so a spec-loaded module that is absent
+        # there dies on its first @dataclass with
+        # "'NoneType' object has no attribute '__dict__'".
+        sys.modules[spec.name] = module
         spec.loader.exec_module(module)
         _ANALYZER = module
     return _ANALYZER
@@ -1178,10 +1214,18 @@ def _repeatability(
             }
         )
 
+    pinned_status = [
+        item["status"] for item in patterns if item["base_id"] in PINNED_MAIN_BASE_IDS
+    ]
+    non_pinned = {
+        item["base_id"]: item["status"]
+        for item in patterns
+        if item["base_id"] in EXCLUDED_P192_BASE_IDS
+    }
     overall_pass = (
-        counts["reproduced"] == len(EVALUABLE_BASE_IDS)
-        and counts["not_reproduced"] == 0
-        and counts["not_assessable"] == 0
+        pinned_status.count("reproduced") == len(PINNED_MAIN_BASE_IDS)
+        and "not_reproduced" not in pinned_status
+        and "not_assessable" not in pinned_status
     )
     return {
         "threshold_deg": REPEATABILITY_MAX_DEG,
@@ -1189,6 +1233,10 @@ def _repeatability(
         "patterns": patterns,
         "counts": counts,
         "n_evaluable_patterns": len(EVALUABLE_BASE_IDS),
+        "n_pinned_patterns": len(PINNED_MAIN_BASE_IDS),
+        "pinned_reproduced": pinned_status.count("reproduced"),
+        "non_pinned_patterns": non_pinned,
+        "contradiction_outside_gate": "not_reproduced" in non_pinned.values(),
         "overall_pass": overall_pass,
     }
 
@@ -1387,7 +1435,7 @@ def check_capture(
             analysis = analyzer.analyze(capture, thresholds)
         except CheckError:
             raise
-        except Exception as exc:  # noqa: BLE001 - 统一转为可报告的拒绝
+        except Exception as exc:  # policy: 统一转为可报告的拒绝，不静默放过
             raise CheckError(f"{round_id} 分析失败：{exc}") from exc
         _require(
             analysis.get("gates", {}).get("saturation_gate", {}).get("pass")
@@ -1560,7 +1608,7 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
-def _fmt(value: Any, digits: int = 3) -> str:
+def _fmt_cell(value: Any, digits: int = 3) -> str:
     if value is None:
         return "—"
     if isinstance(value, bool):
@@ -1571,17 +1619,17 @@ def _fmt(value: Any, digits: int = 3) -> str:
 
 
 def _gate_cell(gate: dict[str, Any]) -> str:
-    status = _fmt(gate.get("pass"))
+    status = _fmt_cell(gate.get("pass"))
     details: list[str] = []
     if "measured_spread_deg" in gate:
-        details.append(f"spread={_fmt(gate.get('measured_spread_deg'), 2)}°")
+        details.append(f"spread={_fmt_cell(gate.get('measured_spread_deg'), 2)}°")
     axes = gate.get("axes")
     if isinstance(axes, dict):
         for axis in ("x", "y"):
             item = axes.get(axis) or {}
             if "measured_spread_deg" in item:
                 details.append(
-                    f"{axis}: {_fmt(item.get('measured_spread_deg'), 2)}°"
+                    f"{axis}: {_fmt_cell(item.get('measured_spread_deg'), 2)}°"
                 )
     if "anomalous_family" in gate:
         details.append(f"anomalous={gate.get('anomalous_family') or 'none'}")
@@ -1590,7 +1638,7 @@ def _gate_cell(gate: dict[str, Any]) -> str:
         for name, item in families.items():
             if isinstance(item, dict) and "measured_separation_deg" in item:
                 details.append(
-                    f"{name}: {_fmt(item.get('measured_separation_deg'), 2)}°"
+                    f"{name}: {_fmt_cell(item.get('measured_separation_deg'), 2)}°"
                 )
     if gate.get("axis_routing_failed_families"):
         details.append(
@@ -1624,6 +1672,13 @@ def render_markdown(payload: dict[str, Any]) -> str:
         f"{payload['invariants']['total_frames']} 帧）。"
     )
     lines.append(
+        f"- 主门只由预注册 §3.1 的 pinned {rep['n_pinned_patterns']} 项判定："
+        f"reproduced={rep['pinned_reproduced']}/{rep['n_pinned_patterns']}；"
+        f"5 个 p192 补审项不计通过也不计失败，其中出现 `not_reproduced` 时另记 "
+        f"`contradiction_outside_gate={rep['contradiction_outside_gate']}`"
+        f"（此时退出码仍为非 0，但不改写主门结论）。"
+    )
+    lines.append(
         f"- 方向重复性门（任意两轮轴角差 ≤ {rep['threshold_deg']}°，"
         f"只用 `axis_angle_deg`）：**{overall}**；"
         f"reproduced={counts['reproduced']}，"
@@ -1636,7 +1691,7 @@ def render_markdown(payload: dict[str, Any]) -> str:
         gate_bits.append(
             f"{round_row['round']}: "
             + ", ".join(
-                f"{key.split('_')[0]}={_fmt(gates[key].get('pass'))}"
+                f"{key.split('_')[0]}={_fmt_cell(gates[key].get('pass'))}"
                 for key in GATE_KEYS
             )
         )
@@ -1656,17 +1711,17 @@ def render_markdown(payload: dict[str, Any]) -> str:
     lines.append(f"| 每轮图样数 | {inv['patterns_per_round']} |")
     lines.append(f"| 唯一 pattern ID | {inv['unique_pattern_ids']} |")
     lines.append(f"| 实际帧数 | {inv['total_frames']} |")
-    lines.append(f"| 曝光 | {_fmt(inv['fixed_parameters']['exposure_ms'], 3)} ms |")
-    lines.append(f"| settle | {_fmt(inv['fixed_parameters']['settle_s'], 3)} s |")
+    lines.append(f"| 曝光 | {_fmt_cell(inv['fixed_parameters']['exposure_ms'], 3)} ms |")
+    lines.append(f"| settle | {_fmt_cell(inv['fixed_parameters']['settle_s'], 3)} s |")
     lines.append(
         f"| 每图样帧数 | {inv['fixed_parameters']['frames_per_pattern']} |"
     )
-    lines.append(f"| full scale | {_fmt(inv['full_scale'], 1)} |")
+    lines.append(f"| full scale | {_fmt_cell(inv['full_scale'], 1)} |")
     lines.append(
-        f"| 饱和门 | {_fmt(inv['saturation_threshold_counts'], 1)} counts |"
+        f"| 饱和门 | {_fmt_cell(inv['saturation_threshold_counts'], 1)} counts |"
     )
     lines.append(
-        f"| flat 跨轮最大漂移 | {_fmt(inv['flat_global_drift']['max_drift_px'])} px "
+        f"| flat 跨轮最大漂移 | {_fmt_cell(inv['flat_global_drift']['max_drift_px'])} px "
         f"(≤ {DRIFT_MAX_PX}) |"
     )
     lines.append(
@@ -1683,8 +1738,8 @@ def render_markdown(payload: dict[str, Any]) -> str:
         + " |"
     )
     lines.append(
-        f"| 设备释放 | status={_fmt(inv['release']['status'])}，"
-        f"closed_normally={_fmt(inv['release']['closed_normally'])} |"
+        f"| 设备释放 | status={_fmt_cell(inv['release']['status'])}，"
+        f"closed_normally={_fmt_cell(inv['release']['closed_normally'])} |"
     )
     supp = inv["supplemental_optical_record"]
     lines.append(
@@ -1713,7 +1768,7 @@ def render_markdown(payload: dict[str, Any]) -> str:
         lines.append(
             f"| {round_row['round']} | {analysis.get('verdict')} | "
             f"{', '.join(analysis.get('failed_gates') or []) or '—'} | "
-            f"{_fmt(held.get('axis_accuracy'), 3)} |"
+            f"{_fmt_cell(held.get('axis_accuracy'), 3)} |"
         )
     lines.append("")
 
@@ -1737,11 +1792,11 @@ def render_markdown(payload: dict[str, Any]) -> str:
         )
         lines.append(
             f"| {item['base_id']} | {item['family']} | "
-            f"{_fmt(angles.get('r1'))} | {_fmt(angles.get('r2'))} | "
-            f"{_fmt(angles.get('r3'))} | "
-            f"{_fmt(spreads.get('r1'), 2)} / {_fmt(spreads.get('r2'), 2)} / "
-            f"{_fmt(spreads.get('r3'), 2)} | "
-            f"{_fmt(item['round_max_diff_deg'], 2)}° | {item['status']} | "
+            f"{_fmt_cell(angles.get('r1'))} | {_fmt_cell(angles.get('r2'))} | "
+            f"{_fmt_cell(angles.get('r3'))} | "
+            f"{_fmt_cell(spreads.get('r1'), 2)} / {_fmt_cell(spreads.get('r2'), 2)} / "
+            f"{_fmt_cell(spreads.get('r3'), 2)} | "
+            f"{_fmt_cell(item['round_max_diff_deg'], 2)}° | {item['status']} | "
             f"{missing or '—'} |"
         )
     lines.append("")
@@ -1882,11 +1937,13 @@ def main(argv: list[str] | None = None) -> int:
         f"{rep['n_evaluable_patterns']}，"
         f"not_reproduced={rep['counts']['not_reproduced']}，"
         f"not_assessable={rep['counts']['not_assessable']}；"
-        f"overall={'pass' if rep['overall_pass'] else 'fail'}"
+        f"overall={'pass' if rep['overall_pass'] else 'fail'} "
+        f"pinned={rep['pinned_reproduced']}/{rep['n_pinned_patterns']} "
+        f"outside_gate_contradiction={rep['contradiction_outside_gate']}"
     )
     print(f"JSON: {json_path}")
     print(f"Markdown: {md_path}")
-    return 0 if rep["overall_pass"] else 1
+    return 0 if rep["overall_pass"] and not rep["contradiction_outside_gate"] else 1
 
 
 if __name__ == "__main__":

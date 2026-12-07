@@ -5,7 +5,7 @@
 > **数据/关联脚本**: [`src/ao_shaping/tools/slm/transfer/fit.py`](../../src/ao_shaping/tools/slm/transfer/fit.py)
 > **数据/关联脚本**: [`src/ao_shaping/algorithm/signal_processing/defocus_forward_core.py`](../../src/ao_shaping/algorithm/signal_processing/defocus_forward_core.py)
 > **运行环境**: 离线；未占用 SLM / CCD / 激光
-> **说明**: 低频结构自由度（phase' = phase + (g-1)*(lowpass12(phase)-mean)）重拟合 calib1920 的三栏验收报告：warm-start 自 delivery1920，输出 delivery1920_lowfreq，auto 选中 full；门禁 corr 0.9384 / rel_l2 0.3283 通过，12 探针 CV 比 0.818–1.116，部署端 frozen 前向逐位复现 fitter（max|Δcorr| 4.29e-08 / max|Δrel_l2| 8.30e-08）。解除 delivery1920 门禁阻塞，不重复上机。
+> **说明**: 低频结构自由度（phase' = phase + (g-1)*(lowpass12(phase)-mean)）重拟合 calib1920 的三栏验收报告：warm-start 自 delivery1920，输出 delivery1920_lowfreq，auto 选中 full；门禁 corr 0.9384 / rel_l2 0.3283 通过，12 探针 CV 比 0.818–1.116，部署端 frozen 前向逐位复现 fitter（max\|Δcorr\| 4.29e-08 / max\|Δrel_l2\| 8.30e-08）。解除 delivery1920 门禁阻塞，不重复实验。
 <!-- provenance:end -->
 
 > 设备声明：本报告全部工作为**离线**（结构自由度实现、离线重拟合、交叉核验、报告撰写），**未占用 SLM / CCD / 激光**；实验仅 Step C（13:20:59–13:21:20 UTC，见 [Step C 验收报告](stepC_closed_loop_acceptance_20261203.md)），本次重拟合不重复实验。

@@ -1652,36 +1652,7 @@ def optimize_slm_square(
     epochs = int(epochs)
     rng = np.random.default_rng(random_seed)
 
-    # Reject an out-of-vocabulary objective HERE, before any device is opened.
-    # The only other validation sits at the bottom of square_objective_score, i.e. in
-    # per-epoch scoring -- after the SLM has been driven and the camera opened and
-    # probed, so a typo reached the hardware and left the panel on whatever phase the
-    # first perturbation wrote.
-    #
-    # This is deliberately STRICTER than square_objective_score, which still tolerates the
-    # legacy aliases ``("quality", "shape", "")`` at its first branch. Nothing in ``src/``
-    # passes ``"shape"`` or ``""`` -- the CLI and every runner default to ``"quality"`` and
-    # declare the same ``SQUARE_OBJECTIVE_CHOICES`` vocabulary (imported from
-    # ``utils.image.target.objective``) that this check enforces. The alias branch is left
-    # alone because it is reachable by direct callers of the scorer; do not "reconcile" the
-    # two by widening this check.
-    _objective = str(objective).lower()
-    if _objective not in SQUARE_OBJECTIVE_CHOICES:
-        raise ValueError(
-            f"objective must be one of {SQUARE_OBJECTIVE_CHOICES}, got {objective!r}"
-        )
-
-    # The recorded score is whatever ``objective`` selected, so name the column
-    # accordingly. The default (``quality``/``shape``/``""``) keeps the historical
-    # ``quality`` column name so existing default runs stay byte-identical; a
-    # non-default objective (e.g. ``pearson``) records under its own name so a
-    # downstream analysis can tell which objective produced the trace instead of
-    # reading a Pearson score out of a column labelled ``quality``.
-    _DEFAULT_OBJECTIVE_ALIASES = ("quality", "shape", "")
-    _objective_key = str(objective).lower()
-    _score_column = (
-        "quality" if _objective_key in _DEFAULT_OBJECTIVE_ALIASES else _objective_key
-    )
+    _objective, _score_column = _sq_resolve_objective(objective)
     recorder = Recorder(mark=_score_column, mode="max")
 
     # History for convergence detection
@@ -1695,13 +1666,6 @@ def optimize_slm_square(
     # Low-order Zernike modes are smooth and cannot synthesise a square
     # far-field; freeform (the SLM's native per-pixel DOF) can, so it is the
     # default for square shaping.
-    basis = str(basis).lower().strip()
-    if basis not in ("zernike", "freeform"):
-        raise ValueError(f"Unknown basis: {basis!r} (expected 'zernike' or 'freeform')")
-    # Phase parameterisation basis: "zernike" (active-mode coefficient vector)
-    # or "freeform" (flat per-pixel phase map). Resolution lives in
-    # `_sq_resolve_basis`; the subset matters because low-order Zernike modes
-    # are smooth and cannot synthesise a square far-field.
     basis = str(basis).lower().strip()
     if basis not in ("zernike", "freeform"):
         raise ValueError(f"Unknown basis: {basis!r} (expected 'zernike' or 'freeform')")
@@ -1720,25 +1684,12 @@ def optimize_slm_square(
         dim=_dim,
     )
 
-    # --- Debug-record representation -------------------------------------
-    # `_c` / `_grad` are recorded in FULL Noll order for the Zernike basis so
-    # `ml.hwdataset.index` classifies the debug record as ZERNIKE (rule 1) --
-    # an active-mode vector of length 2 matches no accepted length (TODO H-23).
-    # The optimiser's own work-vector stays active-mode; this only remaps what is
-    # *recorded*. Freeform (`_c` = grid*grid radians) is passed through untouched.
-    if basis == "zernike":
-        _noll_modes = _zernike_indices(n_max)
-        nk = len(_noll_modes)
-        _noll_position = {mode: i for i, mode in enumerate(_noll_modes)}
-        _active_pos = [_noll_position[m] for m in _active_modes]
-
-        def _record_vec(vec: np.ndarray) -> np.ndarray:
-            return _scatter_active_to_noll(vec, _active_pos, nk, _has_rotation)
-
-    else:
-
-        def _record_vec(vec: np.ndarray) -> np.ndarray:
-            return vec
+    _record_vec = _sq_record_vec_factory(
+        basis=basis,
+        n_max=n_max,
+        active_modes=_active_modes,
+        has_rotation=_has_rotation,
+    )
 
     return _run_square_session(
         _active_modes=_active_modes,
@@ -2938,3 +2889,62 @@ def _sq_apply_update(
     if param_clip is not None:
         return np.clip(p, *param_clip)
     return np.mod(p + np.pi, 2.0 * np.pi) - np.pi
+
+
+def _sq_resolve_objective(objective):
+    """Validate the objective token and pick the recorded score-column name."""
+    # Reject an out-of-vocabulary objective HERE, before any device is opened.
+    # The only other validation sits at the bottom of square_objective_score, i.e. in
+    # per-epoch scoring -- after the SLM has been driven and the camera opened and
+    # probed, so a typo reached the hardware and left the panel on whatever phase the
+    # first perturbation wrote.
+    #
+    # This is deliberately STRICTER than square_objective_score, which still tolerates the
+    # legacy aliases ``("quality", "shape", "")`` at its first branch. Nothing in ``src/``
+    # passes ``"shape"`` or ``""`` -- the CLI and every runner default to ``"quality"`` and
+    # declare the same ``SQUARE_OBJECTIVE_CHOICES`` vocabulary (imported from
+    # ``utils.image.target.objective``) that this check enforces. The alias branch is left
+    # alone because it is reachable by direct callers of the scorer; do not "reconcile" the
+    # two by widening this check.
+    _objective = str(objective).lower()
+    if _objective not in SQUARE_OBJECTIVE_CHOICES:
+        raise ValueError(
+            f"objective must be one of {SQUARE_OBJECTIVE_CHOICES}, got {objective!r}"
+        )
+
+    # The recorded score is whatever ``objective`` selected, so name the column
+    # accordingly. The default (``quality``/``shape``/``""``) keeps the historical
+    # ``quality`` column name so existing default runs stay byte-identical; a
+    # non-default objective (e.g. ``pearson``) records under its own name so a
+    # downstream analysis can tell which objective produced the trace instead of
+    # reading a Pearson score out of a column labelled ``quality``.
+    _DEFAULT_OBJECTIVE_ALIASES = ("quality", "shape", "")
+    _objective_key = str(objective).lower()
+    _score_column = (
+        "quality" if _objective_key in _DEFAULT_OBJECTIVE_ALIASES else _objective_key
+    )
+    return _objective, _score_column
+
+
+def _sq_record_vec_factory(*, basis, n_max, active_modes, has_rotation):
+    """Build the per-basis remapper used for debug records."""
+    # --- Debug-record representation -------------------------------------
+    # `_c` / `_grad` are recorded in FULL Noll order for the Zernike basis so
+    # `ml.hwdataset.index` classifies the debug record as ZERNIKE (rule 1) --
+    # an active-mode vector of length 2 matches no accepted length (TODO H-23).
+    # The optimiser's own work-vector stays active-mode; this only remaps what is
+    # *recorded*. Freeform (`_c` = grid*grid radians) is passed through untouched.
+    if basis == "zernike":
+        _noll_modes = _zernike_indices(n_max)
+        nk = len(_noll_modes)
+        _noll_position = {mode: i for i, mode in enumerate(_noll_modes)}
+        _active_pos = [_noll_position[m] for m in active_modes]
+
+        def _record_vec(vec: np.ndarray) -> np.ndarray:
+            return _scatter_active_to_noll(vec, _active_pos, nk, has_rotation)
+
+    else:
+
+        def _record_vec(vec: np.ndarray) -> np.ndarray:
+            return vec
+    return _record_vec

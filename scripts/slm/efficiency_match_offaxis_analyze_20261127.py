@@ -51,6 +51,7 @@ import ast
 import hashlib
 import importlib.util
 import json
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -144,6 +145,30 @@ def load_frozen_analyzer() -> Any:
     return sys.modules[name]
 
 
+def _import_census_in_clean_process() -> list[str]:
+    """干净子进程里 import 本脚本, 返回其 sys.modules 全量模块名 (self-test 用)。
+
+    运行时纯度普查必须在子进程做, 不能读本进程 sys.modules: 本脚本会被
+    tests/ao_shaping/scripts/ 的 pytest 会话按路径加载托管, 宿主模块表里混着
+    其他脚本 (如 test_device_lock_callers 加载的探针) 带来的驱动, 读它会
+    把干净的 self-test 判成脏 (CI scripts 分片实测假红)。
+    """
+    repo = Path(__file__).resolve().parents[2]
+    code = (
+        "import importlib.util, json, sys\n"
+        f"sys.path[:0] = {str(repo)!r}, {str(repo / 'src')!r}, {str(repo / 'scripts')!r}\n"
+        f"spec = importlib.util.spec_from_file_location('census_target', {str(Path(__file__))!r})\n"
+        "mod = importlib.util.module_from_spec(spec)\n"
+        "sys.modules[spec.name] = mod\n"
+        "spec.loader.exec_module(mod)\n"
+        "print(json.dumps(sorted(sys.modules)))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-B", "-c", code], capture_output=True, text=True, check=True
+    )
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
 def _imported_modules(path: Path) -> list[str]:
     """静态列出脚本的 import 模块名（self-test 用）。"""
     tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -179,7 +204,7 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _fmt(value: Any, digits: int = 4) -> str:
+def _fmt_report_value(value: Any, digits: int = 4) -> str:
     """报告里的数值格式；None 写成 ``n/a``。"""
     if value is None:
         return "n/a"
@@ -1505,21 +1530,21 @@ def render_report(result: dict[str, Any]) -> str:
     lines.append("")
     lines.append(
         f"- 暗帧: source=`{result['dark'].get('source')}` "
-        f"exposure_ms={_fmt(result['dark'].get('exposure_ms'))} "
-        f"audit_ok={_fmt(result['dark']['audit']['ok'])}"
+        f"exposure_ms={_fmt_report_value(result['dark'].get('exposure_ms'))} "
+        f"audit_ok={_fmt_report_value(result['dark']['audit']['ok'])}"
     )
     lines.append(
-        f"- 相位/设备哈希: ok={_fmt(result['validation']['hashes']['ok'])} "
+        f"- 相位/设备哈希: ok={_fmt_report_value(result['validation']['hashes']['ok'])} "
         f"checked={result['validation']['hashes']['checked']}"
     )
     lines.append(
-        f"- ROI 冻结三方核对: ok={_fmt(result['validation']['roi']['ok'])} "
+        f"- ROI 冻结三方核对: ok={_fmt_report_value(result['validation']['roi']['ok'])} "
         f"mismatches={result['validation']['roi']['mismatches']}"
     )
     lines.append(
         f"- 输入只读清单: files={result['input_guard']['files']} "
         f"SHA-256=`{result['input_guard']['manifest_sha256']}` unchanged="
-        f"{_fmt(result['input_guard']['unchanged'])}"
+        f"{_fmt_report_value(result['input_guard']['unchanged'])}"
     )
     lines.append("")
     lines.append("| field | observed | prereg | historical | tolerance |")
@@ -1548,12 +1573,12 @@ def render_report(result: dict[str, Any]) -> str:
                 row["role"],
                 row["pass"],
                 row.get("center"),
-                _fmt(row.get("f0")),
-                _fmt(row.get("s0_offaxis")),
-                _fmt(row.get("s")),
-                _fmt(row.get("b_zero")),
-                _fmt(row.get("eta_s")),
-                _fmt(row.get("eta_d")),
+                _fmt_report_value(row.get("f0")),
+                _fmt_report_value(row.get("s0_offaxis")),
+                _fmt_report_value(row.get("s")),
+                _fmt_report_value(row.get("b_zero")),
+                _fmt_report_value(row.get("eta_s")),
+                _fmt_report_value(row.get("eta_d")),
             )
         )
     lines.append("")
@@ -1567,35 +1592,35 @@ def render_report(result: dict[str, Any]) -> str:
                 row["pass"],
                 row["blaze_frame"],
                 row["shaping_frame"],
-                _fmt(row["eta_d"]),
+                _fmt_report_value(row["eta_d"]),
                 row["eta_d_source"],
-                _fmt(row["eta_s"]),
-                _fmt(row["d"]),
+                _fmt_report_value(row["eta_s"]),
+                _fmt_report_value(row["d"]),
             )
         )
     lines.append("")
     lines.append("## summary")
     lines.append("")
     stats = result["stats"]
-    lines.append(f"- `mean_d` = {_fmt(stats['mean_d'])}")
+    lines.append(f"- `mean_d` = {_fmt_report_value(stats['mean_d'])}")
     lines.append(
-        f"- `ci95` = [{_fmt(stats['ci95_low'])}, {_fmt(stats['ci95_high'])}] "
+        f"- `ci95` = [{_fmt_report_value(stats['ci95_low'])}, {_fmt_report_value(stats['ci95_high'])}] "
         f"(bootstrap={result['bootstrap']['iterations']}, seed={result['bootstrap']['seed']})"
     )
     lines.append(
-        f"- `sd_eta_s` = {_fmt(stats['sd_eta_s'])} ({stats['sd_eta_s_basis']})"
+        f"- `sd_eta_s` = {_fmt_report_value(stats['sd_eta_s'])} ({stats['sd_eta_s_basis']})"
     )
     lines.append(
-        f"- `sd_eta_d` = {_fmt(stats['sd_eta_d'])} ({stats['sd_eta_d_basis']})"
+        f"- `sd_eta_d` = {_fmt_report_value(stats['sd_eta_d'])} ({stats['sd_eta_d_basis']})"
     )
     photometry = result["photometry"]
     lines.append(
-        f"- `F0` = {_fmt(photometry['f0_mean'])} (sd {_fmt(photometry['f0_sd'])})"
+        f"- `F0` = {_fmt_report_value(photometry['f0_mean'])} (sd {_fmt_report_value(photometry['f0_sd'])})"
     )
     lines.append(
-        f"- `S0_offaxis_mean` = {_fmt(photometry['s0_offaxis_mean'])} "
-        f"(sd {_fmt(photometry['s0_offaxis_sd'])}), "
-        f"s0_background_metric = {_fmt(photometry['s0_background_metric'])}"
+        f"- `S0_offaxis_mean` = {_fmt_report_value(photometry['s0_offaxis_mean'])} "
+        f"(sd {_fmt_report_value(photometry['s0_offaxis_sd'])}), "
+        f"s0_background_metric = {_fmt_report_value(photometry['s0_background_metric'])}"
     )
     lines.append(f"- `drift_rounds` = {result['drift'].get('drift_rounds')}")
     lines.append("")
@@ -1603,12 +1628,12 @@ def render_report(result: dict[str, Any]) -> str:
     lines.append("")
     zbd = result["diagnostics"]["zero_order_depletion_disk"]
     lines.append(
-        f"- `zero_order_depletion_disk`: mean = {_fmt(zbd['mean'])}；"
+        f"- `zero_order_depletion_disk`: mean = {_fmt_report_value(zbd['mean'])}；"
         f"{zbd['definition']}。{zbd['note']}"
     )
     ref = result["diagnostics"]["square_at_reference_depletion"]
     lines.append(
-        f"- `square_at_reference_depletion`: mean = {_fmt(ref['mean'])}；"
+        f"- `square_at_reference_depletion`: mean = {_fmt_report_value(ref['mean'])}；"
         f"{ref['definition']}。{ref['note']}"
     )
     lines.append("")
@@ -1617,7 +1642,7 @@ def render_report(result: dict[str, Any]) -> str:
     lines.append("| gate | triggered |")
     lines.append("|---|---|")
     for key, _reason in GATE_REASONS:
-        lines.append(f"| `{key}` | {_fmt(bool(result['gates'].get(key)))} |")
+        lines.append(f"| `{key}` | {_fmt_report_value(bool(result['gates'].get(key)))} |")
     lines.append("")
     lines.append("## 改进说明（两栏）")
     lines.append("")
@@ -2010,14 +2035,14 @@ def run_self_test() -> dict[str, Any]:
             _check(
                 "offaxis.eta_s_target",
                 _close(eta_s_mean, 0.4, 0.005),
-                f"eta_s={_fmt(eta_s_mean)}",
+                f"eta_s={_fmt_report_value(eta_s_mean)}",
             )
         )
         checks.append(
             _check(
                 "offaxis.eta_d_target",
                 _close(eta_d_mean, 0.4, 0.005),
-                f"eta_d={_fmt(eta_d_mean)}",
+                f"eta_d={_fmt_report_value(eta_d_mean)}",
             )
         )
         checks.append(
@@ -2158,7 +2183,7 @@ def run_self_test() -> dict[str, Any]:
             _check(
                 "coaxial.eta_s_negative",
                 coaxial_eta_s is not None and coaxial_eta_s < 0.0,
-                f"eta_s={_fmt(coaxial_eta_s)}",
+                f"eta_s={_fmt_report_value(coaxial_eta_s)}",
             )
         )
         checks.append(
@@ -2249,7 +2274,7 @@ def run_self_test() -> dict[str, Any]:
                 bool(sd_case["gates"]["group_sd"])
                 and sd_case["stats"]["sd_eta_s"] is not None
                 and float(sd_case["stats"]["sd_eta_s"]) > 0.03,
-                f"sd={_fmt(sd_case['stats']['sd_eta_s'])}",
+                f"sd={_fmt_report_value(sd_case['stats']['sd_eta_s'])}",
             )
         )
 
@@ -2275,7 +2300,7 @@ def run_self_test() -> dict[str, Any]:
                 "s0_background.gate",
                 bool(s0_case["gates"]["s0_background"])
                 and float(s0_case["photometry"]["s0_background_metric"]) > 0.005,
-                f"metric={_fmt(s0_case['photometry']['s0_background_metric'])}",
+                f"metric={_fmt_report_value(s0_case['photometry']['s0_background_metric'])}",
             )
         )
 
@@ -2287,9 +2312,11 @@ def run_self_test() -> dict[str, Any]:
         else:
             checks.append(_check("out_equals_dir.rejected", False))
 
-        # 10) 无设备 import：静态扫描本脚本的 import 语句 + 运行时模块表。
+        # 10) 无设备 import：静态扫描本脚本的 import 语句 + 干净子进程模块表。
+        # 运行时普查必须在子进程做: self-test 可被 pytest 会话按路径加载托管,
+        # 宿主 sys.modules 里混着其他脚本带来的驱动 (scripts 分片实测假红)。
         forbidden = ("gxipy", "santec", "daheng", "mvcameracontrol")
-        module_names = set(sys.modules)
+        module_names = set(_import_census_in_clean_process())
         checks.append(
             _check(
                 "no_device_imports",
@@ -2409,7 +2436,7 @@ def main(argv: list[str] | None = None) -> int:
     stats = result["stats"]
     print(
         f"verdict={result['verdict']} reason={result['reason']} "
-        f"mean_d={_fmt(stats['mean_d'])} ci95_high={_fmt(stats['ci95_high'])} "
+        f"mean_d={_fmt_report_value(stats['mean_d'])} ci95_high={_fmt_report_value(stats['ci95_high'])} "
         f"out={result['out_dir']}"
     )
     return 0

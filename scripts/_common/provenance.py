@@ -93,7 +93,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/tools/dual_spot_fsm/test_camera_ops_hardware.py -q"
         ),
         environment=(
-            "硬件；暗场真机检查，仅占用两台 Daheng MER2-507-23GM NIR 相机，"
+            "硬件；暗场实验系统检查，仅占用两台 Daheng MER2-507-23GM NIR 相机，"
             "未触碰 SLM、激光或 FSM 串口"
         ),
         note=(
@@ -124,7 +124,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "承接 dual_spot_fsm_camera_ops_20261203 的 D 项（自动曝光回读不一致）与 B 项"
             "（软件触发帧楔住）。A 项修复驱动 get_auto_exposure_state() 误判根因"
             "（GxAutoEntry 无 'On' 符号，旧代码恒不匹配），改为按枚举数值映射并新增"
-            "get_auto_exposure_range()；离线 49 passed + 硬件用例两轮通过，上机两相机"
+            "get_auto_exposure_range()；离线 49 passed + 硬件用例两轮通过，实验两相机"
             "开关与量程全部符合。B 项最小原始 SDK 复现证明症状为立即返回 INCOMPLETE 帧"
             "（非挂起），三种缓解措施全无效，窗口诊断定位相机 A 全幅大 payload 下 GigE"
             "丢帧，属设备/SDK 侧，驱动不改。探针脚本与原始日志位于 "
@@ -238,7 +238,7 @@ REPORTS: dict[str, ReportProvenance] = {
         environment="纯离线判读（复用 r2 采集目录；不占 SLM / CCD / 激光）",
         note=(
             "`airy` 形状注册与栅格化、衍射极限尺度公式、由斜坡与零相位参考斑反解焦距/口径，"
-            "以及该形状在本台架闭环目标函数中的可用边界。"
+            "以及该形状在本实验系统闭环目标函数中的可用边界。"
         ),
         extra_scripts=(
             "scripts/slm/airy_scale_probe_20261201.py",
@@ -354,7 +354,7 @@ REPORTS: dict[str, ReportProvenance] = {
         script=HANDWRITTEN,
         environment=(
             "离线实施与自检 + 2026-11-28 10:12 / 2026-11-30 01:01 / "
-            "2026-12-01 04:56（第三次上机）/ 2026-12-01 11:02（纯倾斜验证）"
+            "2026-12-01 04:56（第三次实验）/ 2026-12-01 11:02（纯倾斜验证）"
             "四次实验采集（SLM #1 + 大恒 cam 0，各只开一次设备，均已释放）；"
             "判读、可达性与差分探针为离线脚本，不占设备"
         ),
@@ -3895,12 +3895,12 @@ REPORTS: dict[str, ReportProvenance] = {
             "python scripts/slm/mil_transfer_report_20261130.py "
             "--artifacts report/shape_trials/mil_transfer_loop_20261130/artifacts"
         ),
-        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）；§4 实机 10 轮为真实设备运行，设备占用已在该节逐项报告",
+        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）；§4 实验 10 轮为真实设备运行，设备占用已在该节逐项报告",
         note=(
             "MIL 闭环本轮交付：模式基缓存使 refit 的 build 中位 0.935→0.245 s (3.8x)、"
             "total 2.504→1.659 s (1.51x)，loss 40 步 0.836 s 不随缓存下降；"
             "孪生 A/B 默认 0.35/0.2 得 2.740→0.902 且 9 轮全过门禁，0.6/0.35 先快后 r7-r8 low_signal；"
-            "实机 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、"
+            "实验 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、"
             "质量单调收敛（measured 2.418→2.138，-11.6%），实测质量与实测耗时已回填 §4/§5"
         ),
         extra_scripts=(
@@ -3920,6 +3920,29 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
         extra_scripts=(
             "scripts/slm/direction_amplitude_abba_capture_20261201.py",
+            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        ),
+    ),
+    "report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run6_analysis_v2.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集已落盘 + 离线判读 (replay_20261204)；不占 SLM / CCD / 激光",
+        note=(
+            "run6 同方向多幅值 ABBA v2 判读速览 (0941b324, 12-05 合入时未登记溯源, "
+            "本条 2026-12-07 CI 清账补登)；逐方向×幅值×块差分/SNR/余弦/β，"
+            "同目录 run6_analysis_v2.json 为机器可读证据。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        ),
+    ),
+    "report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run7_analysis_v2.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集已落盘 + 离线判读 (replay_20261204)；不占 SLM / CCD / 激光",
+        note=(
+            "run7 同方向多幅值 ABBA v2 判读速览 (0941b324, 12-05 合入时未登记溯源, "
+            "本条 2026-12-07 CI 清账补登)；同目录 run7_analysis_v2.json 为机器可读证据。"
+        ),
+        extra_scripts=(
             "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
         ),
     ),
@@ -4017,7 +4040,7 @@ REPORTS: dict[str, ReportProvenance] = {
         script=HANDWRITTEN,
         environment="离线（清单撰写；执行阶段占 SLM #1 + Daheng CCD）",
         note=(
-            "run6 判负后的 run7 重采上机清单：帧间稳定性质检前置、200 s 防假死空等、"
+            "run6 判负后的 run7 重采实验清单：帧间稳定性质检前置、200 s 防假死空等、"
             "无 piston 约定、0.08 ms 曝光与暗场口径、失败即停矩阵"
         ),
         extra_scripts=(
@@ -4035,21 +4058,13 @@ REPORTS: dict[str, ReportProvenance] = {
             "冻结判据（docs/dev/frame_stability_criterion_frozen_20261203.md，预登记提交 3129eeb8）"
             "对 run3/4/6/7 与 20261203 平相位批次的离线重判：σ_floor=0.0392、T_effect=3·σ_floor=0.1175，"
             "β 与方向余弦按重复数重采样的 bootstrap 95% CI，新旧门槛结论并列；"
-            "前向模型重拟合因无 train 划分且 4 方向对 7 模式欠定而阻塞（见报告 §4）；"
+            "物理预测模型重拟合因无 train 划分且 4 方向对 7 模式欠定而阻塞（见报告 §4）；"
             "md 正文围绕脚本输出的 JSON 证据撰写"
         ),
         extra_scripts=(
             "scripts/slm/direction_abba_design_20261201.py",
             "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
             "scripts/slm/abba_frame_stability_20261203.py",
-        ),
-    ),
-    "report/models_analysis/models_report/tmp_sac_run_showcase.md": ReportProvenance(
-        script="scripts/rl/generate_models_report.py",
-        command="python scripts/rl/generate_models_report.py",
-        environment="离线",
-        note=(
-            "临时调试家族 SAC 最佳 run 成果展示，对比各 run 的 Strehl 与 rollout 奖励，原始检查点与 tfevents 已随清理删除"
         ),
     ),
 
@@ -4121,23 +4136,7 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
-    "report/slm_pib_online/measure_shape_sensitivity/sensitivity.md": ReportProvenance(
-        script="scripts/slm/measure_shape_sensitivity.py",
-        command="python scripts/slm/measure_shape_sensitivity.py",
-        environment="硬件",
-        note=(
-            "整形目标函数灵敏度（噪声地板）实测，测 dJ 信噪比与最佳 dA 判定，测量内核已下沉"
-        ),
-    ),
 
-    "report/slm_pib_online_hw/shape_objective_comparison/objective_comparison.md": ReportProvenance(
-        script="scripts/slm/generate_shape_objective_comparison.py",
-        command="python scripts/slm/generate_shape_objective_comparison.py",
-        environment="离线",
-        note=(
-            "三种整形目标函数在实测 CCD 帧上的排序一致性（Spearman）离线比较"
-        ),
-    ),
 
     "report/shape_trials/pupil_extent_20261202/pupil_extent_20261202.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -4147,7 +4146,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/tools/slm/panel/beam_extent.py",
         ),
         note=(
-            "受照光瞳边界扫描实测与边缘判据修正：SLM #1 + Daheng 实机采集于 "
+            "受照光瞳边界扫描实测与边缘判据修正：SLM #1 + Daheng 实验采集于 "
             "2026-12-02 22:41–22:50（曝光 0.15 ms、steps=32、frames=7、repeats=2），"
             "报告撰写与离线复算未占用 SLM / CCD / 激光。判据由相对地板比率带改为全局最小"
             "首次出现（argmin，无阈值），同一份原始 profile 复算后 x 半径 90→270、"
@@ -4164,7 +4163,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/probe_optical_path_validity.py",
         ),
         note=(
-            "路线 (b) 事前规划：按上机清单固化 R=262 同口径的 sweep 矩阵、曝光与设备间隔预案、"
+            "路线 (b) 事前规划：按实验清单固化 R=262 同口径的 sweep 矩阵、曝光与设备间隔预案、"
             "门控与交叉核对通过线；不含实测结论。报告页面: "
             "http://127.0.0.1:3425/a/ohsgqqqdbak5342ezceux6h76m/"
         ),
@@ -4180,7 +4179,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/optimizer/wfless/model_in_loop_shaping.py",
         ),
         note=(
-            "路线 (b) 上机执行记录：probe_status=ok、55 点 Mono12/0.08 ms sweep 未饱和、"
+            "路线 (b) 实验执行记录：probe_status=ok、55 点 Mono12/0.08 ms sweep 未饱和、"
             "calibrate 退出 0 但旧门控未过；只记当场事实，诊断留实验后报告。"
             "报告页面: http://127.0.0.1:3425/a/o34p34v6lznef2su3jcmdawn5a/"
         ),
@@ -4245,8 +4244,8 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
         note=(
             "Step B 权重复测：离线 9 组扫描选 150 步 + 0.2/0.8（模型 EE +32%），"
-            "上机实机 EE 仅 +9.7% 且 ΔEE 两轮均为负，两帧 settle timeout；"
-            "如实记为模型-实机失配的负面结果。求解外移把 SLM 占用从 248s 降到 22.7s。"
+            "实验实验 EE 仅 +9.7% 且 ΔEE 两轮均为负，两帧 settle timeout；"
+            "如实记为模型-实验失配的负面结果。求解外移把 SLM 占用从 248s 降到 22.7s。"
             "报告页面: http://127.0.0.1:3425/a/gb5jejmfo7qr2wtmx4yzdubjze/"
         ),
     ),
@@ -4269,7 +4268,7 @@ REPORTS: dict[str, ReportProvenance] = {
 
     "report/shape_trials/stepC_closed_loop_acceptance_20261203.md": ReportProvenance(
         script=HANDWRITTEN,
-        environment="离线+硬件；13:20:59–13:21:20 UTC 上机占用 SLM #1 / CCD (daheng:0) / 激光 (1064 nm)，持锁 21.447 s，单次 open/close，未回零、未改激光状态",
+        environment="离线+硬件；13:20:59–13:21:20 UTC 实验占用 SLM #1 / CCD (daheng:0) / 激光 (1064 nm)，持锁 21.447 s，单次 open/close，未回零、未改激光状态",
         extra_scripts=("scripts/slm/continuous_shaping_run_20261128.py",),
         note=(
             "Step C 闭环验收三栏报告：执行协议与逐次写入-采集对应通过，"
@@ -4290,8 +4289,8 @@ REPORTS: dict[str, ReportProvenance] = {
             "低频结构自由度（phase' = phase + (g-1)*(lowpass12(phase)-mean)）重拟合 calib1920 的"
             "三栏验收报告：warm-start 自 delivery1920，输出 delivery1920_lowfreq，auto 选中 full；"
             "门禁 corr 0.9384 / rel_l2 0.3283 通过，12 探针 CV 比 0.818–1.116，"
-            "部署端 frozen 前向逐位复现 fitter（max|Δcorr| 4.29e-08 / max|Δrel_l2| 8.30e-08）。"
-            "解除 delivery1920 门禁阻塞，不重复上机。"
+            "部署端 frozen 前向逐位复现 fitter（max\\|Δcorr\\| 4.29e-08 / max\\|Δrel_l2\\| 8.30e-08）。"
+            "解除 delivery1920 门禁阻塞，不重复实验。"
         ),
     ),
     "report/shape_trials/closed_loop_shaping_ab_plan_20261204/closed_loop_shaping_ab_plan_20261204.md": ReportProvenance(

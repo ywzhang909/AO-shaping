@@ -643,6 +643,9 @@ def _verdict_text(value: Any) -> str:
 
 
 def render_markdown(report: dict) -> str:
+    # 数据值可含裸 `|`（如 `|delta| <=`），转义是 test_markdown_table_rows_never_write_more_cells_than_declared 的前提。
+    from scripts._common import escape_md_cell as cell
+
     lines: list[str] = [
         "# W1130 #247 方向判据判读（自动生成）",
         "",
@@ -821,9 +824,10 @@ def render_markdown(report: dict) -> str:
             observed_text = (
                 f"{observed:.4f}" if isinstance(observed, float) else str(observed)
             )
+            comparison_text = f"{condition['comparison']} {limit_text}"
             lines.append(
-                f"| {condition['name']} | {observed_text} | "
-                f"{condition['comparison']} {limit_text} | "
+                f"| {cell(condition['name'])} | {cell(observed_text)} | "
+                f"{cell(comparison_text)} | "
                 f"{'PASS' if condition['pass'] else 'FAIL'} |"
             )
         lines.append("")

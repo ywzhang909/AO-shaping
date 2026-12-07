@@ -1,4 +1,4 @@
-# Transfer 正向模型静态 CCD PSF 适配验证报告
+# Transfer 物理预测模型静态 CCD PSF 适配验证报告
 
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本

@@ -98,6 +98,7 @@ def test_cli_and_fit_outputs_geometry_provenance(tmp_path, monkeypatch) -> None:
         _device = SimpleNamespace(type="cpu")
         optimizer = SimpleNamespace(zero_grad=lambda: None)
         registration_value = None
+        lowfreq_sigma = 12.0  # FitParameters 默认值镜像，见 fit.py 的 model.lowfreq_sigma 读点
 
         @staticmethod
         def geometry_value():

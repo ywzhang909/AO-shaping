@@ -1,4 +1,4 @@
-# 路线 (b) 几何写入后的实机短闭环：CCD 实拍与可视化佐证（2026-12-03）
+# 路线 (b) 几何写入后的实验短闭环：CCD 实拍与可视化佐证（2026-12-03）
 
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
@@ -27,7 +27,7 @@
 | 相机 | Daheng，12 bit（满量程 4095），0.05 ms | runbook 参数 + 设备回读 |
 | 指标口径 | `square_metrics_at_zero_order` / `compute_square_metrics`，40×40 半开盒 | `src/ao_shaping/optimizer/wfless/model_in_loop_shaping.py`、`src/ao_shaping/utils/image/beam_metrics.py` |
 
-执行入口（离线自检通过后，用户确认才上机）：
+执行入口（离线自检通过后，用户确认才实验）：
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 scripts/slm/model_in_loop_hw_runbook.py --stage shape --out data/model_in_loop_hw --region 256 --far-field-size 4096 --collect-disc 262 --zernike-radius 262 --illumination-radius-px 262 --pupil-center 1050,712 --target-cam-px 40 --shape-iterations 150 --exposure-ms 0.05 --bit-depth 12 --frames 3 --discard 3 --settle-s 0.5 --stable-tol 0.02 --max-wait-s 6.0 --slm-number 1 --slm-wavelength 1064 --cam-type daheng --cam-id 0 --save-frames
@@ -100,14 +100,14 @@ r≈0–10 px 均值下降，r≈15–35 px 两者接近，说明核心能量向
 
 用 before 的中心重算 shaped（`shaped_at_before_center`）得 CV=1.0213、EE=0.00501，与自动定心的 1.0166 / 0.00503 接近，说明 1 px 中心漂移不是指标变化的主因。完整数值见 [`analysis.json`](analysis.json)。
 
-## 5. 逐项核查：算法改进在实机上带来了什么
+## 5. 逐项核查：算法改进在实验上带来了什么
 
-| 改进点 | 实机证据 | 结论 |
+| 改进点 | 实验证据 | 结论 |
 |---|---|---|
 | `aperture_radius_panel_px` 作为唯一门控 | runbook 日志 `disc=262px`；运行几何 `aperture_radius_panel_px=262.0`，与写入 GATE 一致 | 口径统一，未出现 waist/孔径混用导致的 ROI 错位 |
 | tilt 越界只推荐修正 scale、不自动改几何 | `calibration_notes` 保留 0.13x 告警与推荐 7.2531；本次 shape 仍用 ramp scale 0.9231 | 未被不可信 tilt 带偏；但推荐值尚未验证 |
 | 相位 `np.mod(phase, 2π)` 包裹 | `shaped_phase.png` 与 fig4：面板相位 −4.92…+4.61 rad，写入包裹到 0–2π | 硬件侧无超界写入 |
-| JSON 写盘/回读 round-trip | shape 阶段从 `bench_geometry.json` 直接读到 region=256 / 4096 / 262 / corr=0.954，与写入值逐项一致 | 复原能力在实机入口得到验证 |
+| JSON 写盘/回读 round-trip | shape 阶段从 `bench_geometry.json` 直接读到 region=256 / 4096 / 262 / corr=0.954，与写入值逐项一致 | 复原能力在实验入口得到验证 |
 | 离线短闭环与设备入口解耦 | 先跑 `verify_bench_geometry_shortloop_20261203.py`（`SHORTLOOP_EXIT=0`），再单条 `--stage shape` 完成，未触发 `--dry-run` 回写 | 避开了 dry-run 覆盖几何的陷阱 |
 | 能量集中度（EE） | 0.00814 → 0.00503 | **未改善**；摊平不等于成形，仍需后续闭环把能量推入目标 |
 

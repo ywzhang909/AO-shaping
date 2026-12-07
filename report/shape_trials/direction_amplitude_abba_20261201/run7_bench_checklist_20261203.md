@@ -1,4 +1,4 @@
-# E1 编码感知修正 · run7 重采上机清单（2026-12-03）
+# E1 编码感知修正 · run7 重采实验清单（2026-12-03）
 
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
@@ -7,7 +7,7 @@
 > **数据/关联脚本**: [`scripts/slm/direction_amplitude_abba_analysis_20261201.py`](../../../scripts/slm/direction_amplitude_abba_analysis_20261201.py)
 > **数据/关联脚本**: [`scripts/slm/abba_frame_stability_20261203.py`](../../../scripts/slm/abba_frame_stability_20261203.py)
 > **运行环境**: 离线（清单撰写；执行阶段占 SLM #1 + Daheng CCD）
-> **说明**: run6 判负后的 run7 重采上机清单：帧间稳定性质检前置、200 s 防假死空等、无 piston 约定、0.08 ms 曝光与暗场口径、失败即停矩阵
+> **说明**: run6 判负后的 run7 重采实验清单：帧间稳定性质检前置、200 s 防假死空等、无 piston 约定、0.08 ms 曝光与暗场口径、失败即停矩阵
 <!-- provenance:end -->
 
 > 状态：**离线备妥，等待现场执行**。本清单写作阶段未占用 SLM / CCD / 激光；所有离线分析与自检不碰设备。

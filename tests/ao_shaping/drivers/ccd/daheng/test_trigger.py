@@ -160,7 +160,7 @@ class _FakeCam:
             return self.pending.pop(0)
         if self.frames:
             return self.frames.pop(0)
-        # 假 SDK 总有帧可取 (真机取流中 get_image 会阻塞到下一帧); 不返回 None,
+        # 假 SDK 总有帧可取 (实验系统取流中 get_image 会阻塞到下一帧); 不返回 None,
         # 否则连续模式的 while True 会在这个测试里死等。
         return _FakeFrame(self._success, 20)
 

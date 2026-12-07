@@ -108,7 +108,7 @@ class GxTriggerModeEntry(Enum):
     随包 ``gxipy`` 只定义了特征 ID (``ENUM_TRIGGER_MODE``) 而没有对应的
     ``GxTriggerModeEntry``; 这里按 GenICam 常规约定登记 Off=0 / On=1, 驱动
     写入后**必须回读校验** (gxipy 的 ``EnumFeature.set`` 对不认识的值只会
-    print 噪声并保留旧值)。上机时用 ``TriggerMode.get_range()`` 核对符号表。
+    print 噪声并保留旧值)。实验时用 ``TriggerMode.get_range()`` 核对符号表。
     """
 
     OFF = 0

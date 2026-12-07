@@ -673,7 +673,7 @@ PPT 产物（`.pptx` 与 `make_pptx.js`）不纳入版本库，留档于同目�
 
 待提交后执行：
 ```bash
-python scripts/_common/sync_report_provenance.py --check
+python scripts/sync_report_provenance.py --check
 pytest tests/test_report_provenance.py -v
 ruff check .
 graphify update .

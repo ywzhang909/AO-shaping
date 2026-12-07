@@ -1939,3 +1939,243 @@ transfer 判定与 bench 指标若漂移，报告数字不可比。
 - 范围外记录：`fraunhofer.focal_intensity`（同名的不同职责 Fraunhofer
   传播原语）与 20+ 处 `1.064e-06` 波长字面量散布均为 #199 范围外存量，
   前者不进专属符号集、后者由 Step 4 孪生测试覆盖行为风险。
+
+---
+
+### 5.44 R-19 父项收口 —— R-5/R-6/R-7/R-8 实测已完成（2026-12-01，离线）
+
+- 起因：TODO §2.1 仍把这四项列为待办，但代码在合并后的 master 基底上已实现。
+  逐项核对后判定是**账本陈旧**，不是"另有一份未收口的实现"。
+- **R-5**（#42）：`utils/image/target/objective.py` 的 `ObjectiveSpec`（:452，
+  `(objective, target_shape)` 的唯一校验/提升规则）与 `ShapingObjective`（:604，
+  七族目标 + `rms_pib` 自适应权重 + in-ROI 能量护栏 + 跨目标 `m_*` 面板）。
+  护栏是 `ShapingObjective` 内的组合（`GUARDED_OBJECTIVES` +
+  `max_roi_energy_loss`，:736 起），没有独立的 `GuardedObjective` 包装类 ——
+  行为目标满足，只是类名与 issue 措辞不同。
+- **R-6**（#43，`8c512eb5`）：`BenchSession`（`slm_zernike_pib.py:466`）共享
+  两分支的 采集 → 饱和重采 → 重定位 → 评分 序列。饱和后的分支差异
+  （heuristic 先重曝光再评分；SPGD 先评分、只在 ABBA 对之后缩放动量）留在
+  调用点，由 `test_slm_zernike_pib_production_sim.py::
+  test_saturation_is_the_known_branch_asymmetry` 钉住；单元契约见
+  `test_slm_zernike_bench_session.py`（8 项）。
+- **R-7**（#44，`dee78fc7` + `ca0c7ea6`）：`_PibGeometry`（:601）+
+  `_PibGeometryInputs`（:702）+ `_prepare_geometry`（:830）+ `_run_spgd` /
+  `_run_heuristic`（:2434 / :1847）已拆开。`center` / `center_full` 是全场
+  坐标、`reference_center` 是窗口局部坐标，字段注释明确区分。
+- **R-8**（#45）：`_run_pib_session` 的 `try/finally`（:1413 / :1495）调用
+  `_apply_best_on_exit`（:1694）；清理路径捕获 `BaseException`，恢复失败时
+  强制 `set_grayscale(0)` 且自身不再抛异常。
+- 验证：容器 `ao-shaping-test:gpu` 跑 6 个模块 **122 passed / 164 s** ——
+  `test_slm_zernike_bench_session`、`test_slm_zernike_objectives_sim`、
+  `test_pib_objective_columns`、`test_pib_objective_sign`、
+  `test_slm_zernike_shaping_objective`、`test_slm_zernike_pib_production_sim`；
+  `ruff check` 对相关文件全清。
+- **残留（未改，待硬件）**：`_pib_open_session` / `_pib_record_row0` 在
+  `try` 之前；若在这个窗口抛异常，SLM 停在打开后上次显示的图案（不是随机
+  相位，但也不是本轮的 exit phase）。风险低于搜索循环内异常，现有硬件安全
+  套件未覆盖该窗口，实验时补一个场景即可。
+- issue：#42–#45 / #49 的代码目标已满足，可关闭；`gh` 因 TLS 证书问题不可用，
+  本次未操作。
+
+---
+
+### 5.45 R-14 `panel_every_n` —— 面板按轮抽样，跳过轮留空（2026-12-01，离线）
+
+- 决策（用户拍板）：跳过轮**留空**（NaN/空白），不回填上一轮 —— 回填会制造
+  不存在的平台期，离线报告会把它误读成收敛停滞。
+- 实现：
+  - `SlmZernikePibConfig.panel_every_n`（`slm_zernike_pib.py:324`）：`1`（默认）
+    每轮计算，记录列集与既有钉死契约逐字节一致；`N>1` 仅 `epoch % N == 0`
+    计算；`0` 只保留 epoch-0 基线行。只砍面板，采集/评分不动。
+  - `_log_row(...)`（`:1007`）新增同名参数，按条件调用
+    `shaping.metric_panel(img)`；跳过轮**不写入** `m_*` 键 ⇒ CSV 空白单元格
+    （`Recorder.append` 只断言 mark 键在场，允许列集不一致）。
+  - 四路产出都接入：SPGD 正常运行行（`_spgd_epoch_log_row`）、fold/peak
+    门控行（`_run_spgd_session` 两处）、heuristic 分支（`_run_heuristic`，
+    由 `_run_pib_session` 传 `config.panel_every_n`）。
+  - CLI：`--panel-every-n`。首版挂在 `RunParams`（全局参数类），
+    `test_cli_help_golden.py` 立刻抓到副作用 —— 它同时出现在
+    `main:slm-pib` 与 `main:slm-gsnet` 的 `--help` 里，把 pib 专属开关
+    广播给了无关子命令。已改挂 `SlmParamsPib.panel_every_n`
+    （`runner_common.py:1329`，与 `zernike_radius` 同族），`_build_slm_pib_config`
+    从 `slm` 透传（`slm_shaping_runner.py:347`），gsnet 的 help 恢复原样。
+    教训：**新增 pib 专属 CLI 一律放 `SlmParamsPib`，不要放 `RunParams`**。
+- 测试：`test_slm_zernike_pib_production_sim.py::
+  test_panel_every_n_skips_panel_without_carrying_it_forward`，spgd + ga 双分支，
+  `epochs=4` / `N=2`，逐行断言：偶数轮 `m_*` 键集完整、奇数轮 `m_*` 全无
+  （fold/peak 行同样受控）。回归 `test_slm_zernike_pib_production_sim` +
+  `test_pib_objective_columns` + `test_slm_pib_runner_debug` 共
+  **60 passed / 97 s**；`ruff check` 全清。
+- 残留：`save_recorder_debug_artifacts` 按 `if k in rec` 抽取，缺列不会
+  KeyError，但 debug 图对应曲线会出现缺口；报告脚本若对 `m_*` 直接
+  `mean()` 会传播 NaN —— 使用 `panel_every_n>1` 时按 `dropna()` 或逐轮比较
+  处理。基线行（epoch 0）始终带面板，可作参照。
+
+---
+
+### 5.46 R-18 GS warm start —— 经发送叠加层注入，不动 `_c` 不变式（2026-12-01，离线）
+
+- 原条目（TODO §7 R-18）写的障碍是「slm-pib 每轮由 `_c` 重建面板相位，注入
+  全面板 GS 相位会破坏该不变式」。**实测该判断已过期**：注入通道早就存在，
+  且恰好不破坏不变式。
+  - `optimize_slm_zernike_pib` 打开的 `slm_ctx`（`slm_zernike_pib.py:1796`）
+    就是搜索循环里的 `slm`（`with cam_ctx as cam, slm_ctx as slm`），
+    `apply_overlays_to_handle` 写的驱动槽对**每一次发送**生效；
+  - `PhaseOverlay.phase_rad` 是弧度层，在「弧度→灰度」**之前**相加
+    （`gui/utils/phase_overlay.py` compose；硬件 `santec/driver.py` 内
+    `create_phase_from_array`；孪生 `sim/slm_pib_sim.py` 同语义）
+    ⇒ 面板 = `zernike(_c) + gs_base`，`_c` 仍是搜索的唯一自由度。
+- 几何复用既有件，不新写数学：`utils/slm/phase_embed.embed_pupil_square`
+  （其 docstring 本就点名「the freeform DOF and the **GS phase**」）+
+  `slm_gs_refine._gs_pupil_phase`（纯 bench 模型算术，不开相机、不写面板）。
+- 决策（用户拍板）：① GS 光瞳**跟 Zernike 同孔径**（`zernike_radius`，
+  缺省回退 `ZERNIKE_APERTURE_RADIUS`）+ 面板中心 ⇒ 两层落在同一孔径；
+  ② **仅 sim 做 对比择优**（走 `BenchSession.capture`，与搜索同一套饱和/
+  重定位；输了把驱动层恢复成挂载前的离焦层，不顺手清 GUI 离焦），
+  实验系统不额外占曝光、显式开开关即视为接受；③ 光学常数**复用 gs_refine 默认**，
+  不给 pib 加光学 CLI。
+- 实现：`SlmZernikePibConfig.gs_warm_start` / `gs_iters`（默认关）；
+  `_gs_base_panel` / `_apply_gs_base` / `_set_gs_overlay` /
+  `_current_phase_overlay` 四个 helper；注入点在 `_pib_open_session` 之后、
+  分支派发之前（`recorder.gs_warm_start` 记录是否采用）。
+  CLI：`SlmParamsPib.gs_warm_start` / `gs_iters`（见 §5.45 的教训，不放
+  `RunParams`）。
+- **顺带发现的既有缺口（已修，见 §5.47）**：`slm_gs_refine._bench_probe` 用
+  `wavelength=config.slm_wavelength * 1e-9`，**没有** `_derive_focal_length`
+  那条 `or DEFAULT_WAVELENGTH_NM` 回退 ⇒ 波长为 0 时 `far_field_pixel_size=0`，
+  `bench_target_side_px` 直接 `ZeroDivisionError`；排查中还发现第二条等价路径：
+  像元尺寸解析不出（`camera_pixel_um=0`）⇒ `focal_length_m=0` ⇒ 同样零间距。
+  pib 侧显式传 `DEFAULT_WAVELENGTH_NM`，并在 `focal_length_m<=0` 时告警跳过 GS。
+- 残留（使用 `gs_warm_start` 时必须知道）：① row0 基线行仍是**挂 GS 之前**
+  的 flat 记录（诚实基线，不是漏改）；② `_init_r` / `r_bucket` 由 flat 几何
+  推得，采用 GS 后不重推；③ `m_*` 与 `_c` 的语义变成「GS 基底之上的残差」，
+  跨运行比较要带上 `recorder.gs_warm_start`；④ 实验系统首次启用需实验确认 GS
+  基底的绝对效率与 ROI 能量护栏行为。
+- 验证：`tests/ao_shaping/optimizer/wfless/test_pib_gs_warm_start.py`
+  **7 passed / 21 s**（配准与 Zernike 同孔径、GS 退化/关闭返回 None、
+  对比择优 三种情形含实验系统不采集、关时完全不进 GS 代码路径、开时 `_c` 仍移动）；
+  回归 golden + production_sim + runner_debug 共 **142 passed**；
+  `ruff check` 全清。
+- 门禁现状：`test_cli_help_golden[main:slm-turb-shaping]` 红，**与本次无关**
+  —— 漂移内容是 `16dd17b4`（2026-12-01 08:30，恢复 turb 的
+  `gs_refine/model_in_loop` 变体与 `--phase-grid`）未同步 golden，HEAD 上即红。
+
+---
+
+### 5.47 `_bench_probe` 前置校验 —— 零间距远场改为显式报错（2026-12-01，离线）
+
+- 现象：pib 首次接入 GS（§5.46）时在 `bench_target_side_px` 抛
+  `ZeroDivisionError`，栈深两帧、离病因远，无法一眼看出缺了哪个标定。
+- 病因两条，结果等价（远场像素间距 = 0）：
+  1. `_bench_probe` 直取 `config.slm_wavelength * 1e-9`，而 `0` 的语义是
+     「问设备」，答案由 `factory.sync_device_wavelength` 在 SLM 打开后补上
+     （仿真面板补 `DEFAULT_WAVELENGTH_NM`）。调用方若没走那一步（pib 用的是
+     一次性 `SlmGsRefineConfig`），波长就停在 0。
+  2. `camera_pixel_um` 解析不出（未知 `cam_type`、无厂商 SDK）⇒
+     `__post_init__` 不推焦距 ⇒ `focal_length_m=0`，同样零间距。
+- 处理：`_bench_probe` 进门各抛一条 `ValueError`，分别点名「波长未 sync」与
+  「焦距未定」。**不做静默回退**：波长是设备真值，悄悄按 1064nm 建模会把
+  「忘了 sync」伪装成一次看起来合理的错误计算；焦距同理。
+  `sync_device_wavelength` 的契约因此从文档承诺升级为运行期强制。
+- 测试：`test_slm_gs_refine.py` 三条（波长未 sync、未知后端致像元未解析、
+  两者齐备时 `far_field_pixel_size > 0`）；回归 `test_slm_gs_refine` +
+  `test_gs_refine_session_golden` + `test_gs_refine_target_shapes` +
+  `test_pib_gs_warm_start` 共 **137 passed**；`ruff` 全清。
+- 影响面：gs_refine 正常流程不变（SLM 先开、sync 先跑，sim 有孪生像元
+  2.2 µm）；只有「未 sync 就建模型」的新调用方会看到显式报错。
+
+---
+
+### 5.48 R-64 第一片 —— 未标注盲捕清零 + 实测口径重建（2026-12-01，离线）
+
+- 本片（`ee36e5b8`）做掉 §8.4 之外没人认领的 4 处**未标注**盲捕（棘轮上限是 0，
+  此前 4 处一直红）：1 处真实收窄（`continuous_shaping_bench.py:67` →
+  `(TypeError, ValueError)`，try 块里只有 `_as_temperature_list()`，它自己只显式
+  抛这两类），3 处按边界性质标注判定（厂商 SDK 状态探针、相机首帧读取、段尾曝光
+  尽力回写）。四处都是**同行尾**改动，不移动行号 ⇒ 没有连带打红行号锚点与
+  call-graph span（§8.9 反复记录过插入注释的这份连带成本）。
+- **实测口径（按 §8.13 的规矩写明工具版本，否则数字不可比）**：
+  - `ruff 0.16.0` + `--extend-select BLE001`，`src/` ⇒ **461** 条
+    （本片前为 463，减去我删掉的 1 处与收窄的 1 处）；
+  - `test_conventions.py` 的 AST 计数 ⇒ 总数 **485** / 未标注 **0**；
+  - 两个口径**不是同一个谓词**（AST 计 485、ruff 计 461），而真正当门禁的是
+    conventions 棘轮 ⇒ R-64 的进度以棘轮数为准，ruff 数只用于跨版本对照；
+  - `except Exception` 行内含 `# policy:` 判定的：**154** 处。
+- **账本需复核的两处旧数**（我只测了数、未逐条核对语义，故不在此下结论）：
+  §8.4 头写的「`BLE001` 31 条 / 514 / 518」与「`except BaseException` 现树 5 处
+  = `src/` 3 + `scripts/` 2」均已与现树不符 —— `grep -rn "except BaseException" src/`
+  命中 7 行（其中含文档字符串内的引用，需按 §8.9 第 14 项逐处再判一次）。
+- **总数上限的处置（2026-12-01 决策，已执行）**：485 高于原上限 463 的 22 处全部
+  是并发会话落进 `src/` 的存量，热点在 GUI 层（`zernike_response_matrix_ui.py` 19、
+  `ccd_analyzer.py` 18、`multi_slm_controller.py` 16、`micro_dm_ui.py` 15、
+  `train_data_collect.py` 13）。逐处判定这 22 条不是本片的活，且其中多数是「包住任意
+  回调 / 设备读」的正当宽捕获，硬收窄反而更脆（§8.4 自己的口径）。故按该守卫注释块里
+  `2026-11-21: re-pinned 458 -> 463` 的同款做法，把上限重钉到守卫自己的走查值 **485**，
+  理由记在守卫处（未标注棘轮仍是判定质量的真正闸门，它保持 0 未动）。
+  **这不是放松规则**：本分支净贡献为 0（删 GS 读取盲捕 487→486、本片收窄 486→485，
+  16dd17b4 处继承值即 486）；后续 R-64 的方向是把这 22 处走查完、把数字**降下去**。
+- 同时补记：本次为 R-14/R-18 修复的自身门禁破坏 —— 盲捕回退到基线（`c1e5ef56`，
+  不靠抬上限吸收）、5 处行号锚点重钉（`5aa6caaf`）、19 处 call-graph span 重钉
+  （`3690f709`，`repin_spans.py --check` 先证 `moved=0 unresolved=0`，写盘后核对
+  「非 span 行改动 0 条 + 两份 JSON 逐字节一致」）。
+
+---
+
+### 5.49 X-4 复核收口 —— 账本「待做」陈旧六周（2026-12-01，离线）
+
+- 触发：§6 第 3.5 批与 §7 的 X-4 行都写「待做（#74 死分叉单向移植 ~80 LOC）」，
+  但同文件 §2.1 的批注已写它于 2026-10-15 经 PR #129 合入 —— 同一份 TODO 自相矛盾。
+- 实测三条（全部可复跑）：
+  1. `src/ao_shaping/optimizer/wfless/slm_zernike_shaping.py` **不存在**；
+  2. `git log` 有 `ee96acfe refactor(wfless): X-4/#74 -- collapse slm_zernike_shaping fork
+     into slm_zernike_pib`，删除分叉的最后 44 行重导出 shim 是 `8792ced1`（#138，
+     2026-10-20，实测零生产导入方、零测试导入方）；
+  3. `grep -rn slm_zernike_shaping src/ tests/` 仅剩 4 处**文字**命中：两处调试产物目录
+     前缀（`slm_zernike_shaping_<objective>_<ts>`）、`slm_zernike_primitives.py` 的
+     「两个目标族」说明、`sim_bench_patch.py` 的历史说明 —— 无任何 `import`。
+- 处置：§6 与 §7 两处改判 ✅ 并留证据；不改代码（无事可做）。
+- **本日第三次同类**：R-5/R-6/R-7/R-8（§5.44）、R-18 的障碍判断（§5.46）、X-4（本节）。
+  三次的共同形态是「代码已收口，账本仍挂待办/待决」。⇒ 建议在认领 §6 任一项之前先跑
+  一条**存在性复核**（文件在不在、锚点提交在不在、导入方有没有），
+  成本几十秒，能避免按陈旧账本重写已经存在的实现。
+
+### 5.50 CI 红清零过程中的三处真缺陷（2026-12-03，离线）
+
+本轮把 `ci.yml` 三个硬门禁与 `test_conventions.py` 推到只剩 1 条红，过程中挖出的
+不是格式问题，而是三个会影响判定正确性的缺陷：
+
+1. **表格里的裸竖线（8 行，提交 `13e8a746`）**：`test_markdown_table_rows_never_write_more_cells_than_declared`
+   先报手写桶 5 行，修完才暴露生成报告桶 3 行；成因同一 —— 绝对值/差值记号
+   （`mean|anchor|`、`|det A|`、`max |φ|`、`|ΔK/K|`、`模型 |Δ| RMS`、`|delta| <=`）写成裸 `|`，
+   **行内代码不保护它**，于是该行比分隔行多写 2 个单元格，整块不再被解析成表格。
+   生成报告按守卫判词「改发射端而不是产物」处理：表头字面量就地转义，`|delta| <=` 这类
+   **数据值**则在渲染处过 canonical 的 `scripts._common.escape_md_cell`（幂等）。
+   未重跑生成器 —— 输入是已冻结的实验产物，重跑会改动报告里的测量数字；改法只加反斜杠，
+   并已逐条断言「产物 == 发射端输出」。
+
+2. **provenance 哨兵被读成生成器（提交 `6c28b70a`）**：`HANDWRITTEN` 的定义就是空串，
+   但守卫的读取正则值模式是 `"[^"]+"`（至少一个字符），`script=""` 匹配不上，`search`
+   便从本条 key 扫到**下一条**的 `script=`，把 `forward_model_review_20261201.md` 这条
+   人工撰写报告（note 自陈「正文人工撰写」）登记成"由邻居 `hw_window_20261130_axis_route_assert.py`
+   生成"。这正是该正则上方注释想防的 spill-over，被空值拼法重新打开；`_report_owners`
+   拿标识符名 `"HANDWRITTEN"` 比较则漏掉其值。修法：值模式放宽为 `"[^"]*"` +
+   `_script_is_handwritten` 归一两种拼法，并加差分测试钉住「人工条目绝不得带生成器」。
+   **该缺陷制造了一条假红**（把人工报告塞进"生成报告不得以无人发射段落收尾"守卫）。
+
+3. **两条登记语义错（本节提交）**：`joint_refit_20261128/summary.md` 与
+   `mil_transfer_loop_20261130.md` 登记 `script=<某脚本>`，但实测**那两个脚本都不写 .md**
+   （前者只落 `joint_refit.json`，后者不写任何 md、docstring 自陈「报告正文是 …md」）。
+   按 `ReportProvenance.script` 的 docstring（"the generating script"）与 `extra_scripts`
+   （"fed the report **without writing it**"）的定义，正确拼法是 `script=HANDWRITTEN` +
+   复算脚本移入 `extra_scripts`；`command` 依定义清空，但把原复现命令搬进 `note` 以免丢失
+   可复现性。经 `sync_report_provenance.py` 回写后影响面：两份产物溯源块各 2 行 +
+   `report/README.md` 索引 2 行，**既存数字多重集逐条比对 `only-old` 全空**（新增数字
+   只来自归因子句里的脚本名与章节号），并同步修正 `summary.md:77` 那句因重登记而失真的
+   「主生成脚本为 …」。
+- 判据留痕：`test_registry_script_paths_exist` 与 link 校验都有 `if not script: continue`，
+  `test_commands_name_the_same_script_as_the_registry` 在 `command` 为空时断言的正是
+  `not prov.script` —— 所以「清空 command」不是可选美化，而是与 `script=HANDWRITTEN` 配对的必要项。
+- 剩余 1 条红：`test_wiki_source_citations_land_on_definitions`（wiki 引用
+  `model_in_loop_runner.py:186` 非定义头，须走 `build_call_graph → finalize_graph → gen_wiki_pages`
+  重生成链）。另 `sync_report_provenance --check` 报 7 份 **UNREGISTERED** 报告
+  （他线既有债务，对应 scripts 分片 `test_report_provenance` 的 11 条既存红，非本轮引入）。

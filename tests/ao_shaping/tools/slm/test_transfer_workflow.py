@@ -1050,8 +1050,10 @@ def test_abba_on_still_lets_the_paired_decision_decide(tmp_path, monkeypatch):
     expected = paired_decision(by_label["square_0_A1"], by_label["square_0_B1"],
                                by_label["square_0_B2"], by_label["square_0_A2"])
     summary = json.loads((args.out/"summary.json").read_text())
-    # Today's entry shape: the paired numbers, and no model-only marker.
-    assert "acceptance" not in summary[0]
+    # 验收接线（0941b324）给每条 summary 盖模式戳，配对路同样带
+    # acceptance="paired_abba"；旧断言「无标记」在该 commit 后已失效。
+    # 判定仍由配对数据说了算（下面的逐字段相等即证）。
+    assert summary[0]["acceptance"] == "paired_abba"
     assert "model_loss_last" not in summary[0]
     assert summary[0]["baseline"] == expected["baseline"]
     assert summary[0]["candidate"] == expected["candidate"]

@@ -267,3 +267,32 @@ def test_t66_compound_is_registered_before_the_bare_term(tmp_path: Path) -> None
     assert again.returncode == 0, (
         f"the rewrite is not canonical (a second pass still flags it): {again.stdout}"
     )
+
+
+def test_nested_agent_worktrees_are_outside_the_gate(tmp_path: Path) -> None:
+    """A second checkout inside the tree drives neither mode of the gate.
+
+    ``.kilo/worktrees/<name>/`` is a gitignored nested agent worktree: CI clones never
+    see it, so its offenders are unreproducible there, and an ``--apply`` reaching in
+    would edit another session's working tree. A violation sitting *beside* the ignored
+    directory must still be reported -- the skip is scoped to the worktree, not to the
+    scan.
+    """
+    nested = tmp_path / ".kilo" / "worktrees" / "someone"
+    nested.mkdir(parents=True)
+    (nested / "probe.md").write_text(_VIOLATION, encoding="utf-8")
+    (nested / "probe.py").write_text(f'"""{_VIOLATION}"""\n', encoding="utf-8")
+
+    assert _run("--check", "--root", str(tmp_path)).returncode == 0, (
+        "the gate is still reading another session's nested worktree"
+    )
+
+    _run("--apply", "--root", str(tmp_path))
+    assert (nested / "probe.md").read_text(encoding="utf-8") == _VIOLATION, (
+        "--apply wrote into a nested worktree"
+    )
+
+    _seed(tmp_path, _VIOLATION)
+    assert _run("--check", "--root", str(tmp_path)).returncode == 1, (
+        "skipping the worktree also stopped seeing real files"
+    )

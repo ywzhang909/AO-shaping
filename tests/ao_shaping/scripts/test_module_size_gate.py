@@ -188,7 +188,7 @@ def test_the_gate_is_stdlib_only() -> None:
 def test_the_gate_runs_without_site_packages() -> None:
     """The same contract enforced by execution: ``-S`` hides site-packages."""
     proc = subprocess.run(
-        [sys.executable, "-S", str(_GATE), "--check"],
+        [sys.executable, "-B", "-S", str(_GATE), "--check"],
         capture_output=True,
         text=True,
         check=False,

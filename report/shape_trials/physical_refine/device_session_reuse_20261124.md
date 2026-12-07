@@ -9,7 +9,7 @@
 **日期**：2026-11-24
 **提交**：`71d274f2`（本地 master，未推送——gitub/master 落后 6 提交，对齐属独立任务）
 **关联**：`report/shape_trials/physical_refine/closed_loop_refit_abba_plan_20261124.md`（A/B–ABBA 主实验）、会话 S 耗时分析（`data/debug/slm_transfer/ab_session_20261124/journal.json`）
-**状态**：代码完成，全部离线门禁通过；设备下电，真机收益待下次上电验证
+**状态**：代码完成，全部离线门禁通过；设备下电，实验系统收益待下次上电验证
 
 ---
 
@@ -81,7 +81,7 @@
 
 **风险与未验证项**：
 
-1. Daheng 位深热切换（stream-off → 写 → stream-on）路径设备下电不可真机验证；`_switch_shared_bit_depth` 仅在同会话内跨位深段触发，若上电实测异常可先以「同位深段共用、跨位深段重开+冷却」的降级跑法（session 层面可再细分）。
+1. Daheng 位深热切换（stream-off → 写 → stream-on）路径设备下电不可实验系统验证；`_switch_shared_bit_depth` 仅在同会话内跨位深段触发，若上电实测异常可先以「同位深段共用、跨位深段重开+冷却」的降级跑法（session 层面可再细分）。
 2. 段间冷却 ≥200 s 纪律针对 SLM 背对背 open/close；单会话复用消除了段间 close/open，冷却仅需保留在会话边界与其他占用之间。
 3. A/B 主实验走 `scripts/slm/validate_transfer_shapes_hardware.py`（带锁外壳），不经 runner 此 flag，**不受本改动影响**。
 

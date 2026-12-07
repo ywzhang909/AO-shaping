@@ -950,8 +950,8 @@
    "qualname": "run",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 1406,
-   "end": 1506,
+   "lineno": 1401,
+   "end": 1501,
    "args": [
     "ctx",
     "params",
@@ -1046,8 +1046,8 @@
    "qualname": "_mode_ids",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 524,
-   "end": 540,
+   "lineno": 523,
+   "end": 539,
    "args": [
     "n_max",
     "excluded_piston",
@@ -1061,8 +1061,8 @@
    "qualname": "_print_calibration_summary",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 474,
-   "end": 509,
+   "lineno": 473,
+   "end": 508,
    "args": [
     "results",
     "output_path",
@@ -1077,7 +1077,7 @@
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
    "lineno": 318,
-   "end": 392,
+   "end": 391,
    "args": [
     "slm",
     "wfs",
@@ -1093,8 +1093,8 @@
    "qualname": "_save_init_state_hdf5",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 395,
-   "end": 430,
+   "lineno": 394,
+   "end": 429,
    "args": [
     "init_state",
     "output_path"
@@ -1107,8 +1107,8 @@
    "qualname": "calibrate_response_matrix_pushpull",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 676,
-   "end": 812,
+   "lineno": 675,
+   "end": 811,
    "args": [
     "slm",
     "wfs",
@@ -1150,8 +1150,8 @@
    "qualname": "_save_wavefront_log_hdf5",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 436,
-   "end": 468,
+   "lineno": 435,
+   "end": 467,
    "args": [
     "records",
     "output_path"
@@ -1177,8 +1177,8 @@
    "qualname": "offline_correction_test",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 929,
-   "end": 1038,
+   "lineno": 928,
+   "end": 1033,
    "args": [
     "slm",
     "wfs",
@@ -1228,8 +1228,8 @@
    "qualname": "closed_loop_run",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 1965,
-   "end": 1995,
+   "lineno": 1959,
+   "end": 1989,
    "args": [
     "ctx",
     "params"
@@ -1249,8 +1249,8 @@
    "qualname": "from_response_matrix",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 1512,
-   "end": 1582,
+   "lineno": 1507,
+   "end": 1577,
    "args": [
     "result",
     "config"
@@ -1263,8 +1263,8 @@
    "qualname": "_measure_wfs_step",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 1585,
-   "end": 1611,
+   "lineno": 1580,
+   "end": 1606,
    "args": [
     "wfs",
     "mask_indices",
@@ -1280,8 +1280,8 @@
    "qualname": "_expand_to_noll",
    "module": "ao_shaping.runners.slm.zernike_matrix_runner",
    "file": "src/ao_shaping/runners/slm/zernike_matrix_runner.py",
-   "lineno": 1614,
-   "end": 1639,
+   "lineno": 1609,
+   "end": 1634,
    "args": [
     "u",
     "n_max",
@@ -1883,8 +1883,8 @@
    "qualname": "make_actuator_debug_callback",
    "module": "ao_shaping.utils.wavefront.wfs_utils",
    "file": "src/ao_shaping/utils/wavefront/wfs_utils.py",
-   "lineno": 334,
-   "end": 378,
+   "lineno": 333,
+   "end": 377,
    "args": [
     "debug_data_dir"
    ],
@@ -2107,8 +2107,8 @@
    "qualname": "save_debug_data",
    "module": "ao_shaping.utils.wavefront.wfs_utils",
    "file": "src/ao_shaping/utils/wavefront/wfs_utils.py",
-   "lineno": 236,
-   "end": 271,
+   "lineno": 235,
+   "end": 270,
    "args": [
     "base_dir",
     "idx",
@@ -2312,8 +2312,8 @@
    "qualname": "flatten_slopes",
    "module": "ao_shaping.utils.wavefront.wfs_utils",
    "file": "src/ao_shaping/utils/wavefront/wfs_utils.py",
-   "lineno": 18,
-   "end": 28,
+   "lineno": 17,
+   "end": 27,
    "args": [
     "dev_x",
     "dev_y"
@@ -2422,8 +2422,8 @@
    "qualname": "run",
    "module": "ao_shaping.runners.slm.slm_shaping_runner",
    "file": "src/ao_shaping/runners/slm/slm_shaping_runner.py",
-   "lineno": 465,
-   "end": 474,
+   "lineno": 466,
+   "end": 475,
    "args": [
     "ctx",
     "run"
@@ -2458,8 +2458,8 @@
    "qualname": "build_gs_refine_config",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3518,
-   "end": 3597,
+   "lineno": 3548,
+   "end": 3627,
    "args": [
     "params",
     "debug"
@@ -2472,8 +2472,8 @@
    "qualname": "save_gs_refine_results",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3797,
-   "end": 3929,
+   "lineno": 3827,
+   "end": 3959,
    "args": [
     "recorder",
     "params",
@@ -2501,8 +2501,8 @@
    "qualname": "build_gs_refine_config",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3518,
-   "end": 3597,
+   "lineno": 3548,
+   "end": 3627,
    "args": [
     "params",
     "debug"
@@ -2515,8 +2515,8 @@
    "qualname": "parse_point",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3381,
-   "end": 3386,
+   "lineno": 3411,
+   "end": 3416,
    "args": [
     "raw"
    ],
@@ -2546,8 +2546,8 @@
    "qualname": "run",
    "module": "ao_shaping.runners.slm.model_in_loop_runner",
    "file": "src/ao_shaping/runners/slm/model_in_loop_runner.py",
-   "lineno": 186,
-   "end": 293,
+   "lineno": 192,
+   "end": 308,
    "args": [
     "ctx",
     "params"
@@ -2564,8 +2564,8 @@
    "qualname": "build_model_in_loop_config",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3700,
-   "end": 3794,
+   "lineno": 3730,
+   "end": 3824,
    "args": [
     "params",
     "debug"
@@ -2578,8 +2578,8 @@
    "qualname": "save_model_in_loop_results",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 4087,
-   "end": 4223,
+   "lineno": 4117,
+   "end": 4253,
    "args": [
     "result",
     "params",
@@ -2595,8 +2595,8 @@
    "qualname": "save_model_in_loop_config",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3932,
-   "end": 3950,
+   "lineno": 3962,
+   "end": 3980,
    "args": [
     "config",
     "save_dir"
@@ -2642,8 +2642,8 @@
    "qualname": "parse_point",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3381,
-   "end": 3386,
+   "lineno": 3411,
+   "end": 3416,
    "args": [
     "raw"
    ],
@@ -2758,8 +2758,8 @@
    "qualname": "save_model_in_loop_config",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3932,
-   "end": 3950,
+   "lineno": 3962,
+   "end": 3980,
    "args": [
     "config",
     "save_dir"
@@ -2772,8 +2772,8 @@
    "qualname": "_model_in_loop_json_payload",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3953,
-   "end": 3984,
+   "lineno": 3983,
+   "end": 4014,
    "args": [
     "result"
    ],
@@ -2785,8 +2785,8 @@
    "qualname": "parse_frozen_modes",
    "module": "ao_shaping.runners.runner_common",
    "file": "src/ao_shaping/runners/runner_common.py",
-   "lineno": 3373,
-   "end": 3378,
+   "lineno": 3403,
+   "end": 3408,
    "args": [
     "raw"
    ],
@@ -2798,8 +2798,8 @@
    "qualname": "run",
    "module": "ao_shaping.runners.slm.transfer_shapes_runner",
    "file": "src/ao_shaping/runners/slm/transfer_shapes_runner.py",
-   "lineno": 914,
-   "end": 999,
+   "lineno": 952,
+   "end": 1038,
    "args": [
     "out_dir",
     "shapes",
@@ -2894,8 +2894,8 @@
    "qualname": "_json",
    "module": "ao_shaping.runners.slm.transfer_shapes_runner",
    "file": "src/ao_shaping/runners/slm/transfer_shapes_runner.py",
-   "lineno": 57,
-   "end": 58,
+   "lineno": 58,
+   "end": 59,
    "args": [
     "path"
    ],
@@ -2907,8 +2907,8 @@
    "qualname": "run_stages",
    "module": "ao_shaping.runners.slm.transfer_shapes_runner",
    "file": "src/ao_shaping/runners/slm/transfer_shapes_runner.py",
-   "lineno": 685,
-   "end": 787,
+   "lineno": 707,
+   "end": 820,
    "args": [
     "out",
     "shapes",
@@ -2950,8 +2950,8 @@
    "qualname": "_rebuild_records",
    "module": "ao_shaping.runners.slm.transfer_shapes_runner",
    "file": "src/ao_shaping/runners/slm/transfer_shapes_runner.py",
-   "lineno": 631,
-   "end": 651,
+   "lineno": 653,
+   "end": 673,
    "args": [
     "out",
     "shapes"
@@ -2964,8 +2964,8 @@
    "qualname": "_seed_kind",
    "module": "ao_shaping.runners.slm.transfer_shapes_runner",
    "file": "src/ao_shaping/runners/slm/transfer_shapes_runner.py",
-   "lineno": 61,
-   "end": 77,
+   "lineno": 62,
+   "end": 78,
    "args": [
     "shape",
     "requested"
@@ -2991,8 +2991,8 @@
    "qualname": "derive_replay_exposures",
    "module": "ao_shaping.tools.slm.transfer.protocol",
    "file": "src/ao_shaping/tools/slm/transfer/protocol.py",
-   "lineno": 574,
-   "end": 620,
+   "lineno": 828,
+   "end": 874,
    "args": [
     "observations",
     "fractions"
@@ -3005,8 +3005,8 @@
    "qualname": "_validate_args",
    "module": "ao_shaping.runners.slm.transfer_shapes_runner",
    "file": "src/ao_shaping/runners/slm/transfer_shapes_runner.py",
-   "lineno": 97,
-   "end": 146,
+   "lineno": 98,
+   "end": 147,
    "args": [
     "checkpoint",
     "out",
@@ -3047,8 +3047,8 @@
    "qualname": "main",
    "module": "ao_shaping.tools.slm.panel.diagnose",
    "file": "src/ao_shaping/tools/slm/panel/diagnose.py",
-   "lineno": 314,
-   "end": 444,
+   "lineno": 312,
+   "end": 442,
    "args": [
     "params"
    ],
@@ -3064,7 +3064,7 @@
    "module": "ao_shaping.tools.slm.panel.diagnose",
    "file": "src/ao_shaping/tools/slm/panel/diagnose.py",
    "lineno": 107,
-   "end": 159,
+   "end": 158,
    "args": [
     "slm",
     "camera",
@@ -3082,8 +3082,8 @@
    "qualname": "step_modulation",
    "module": "ao_shaping.tools.slm.panel.diagnose",
    "file": "src/ao_shaping/tools/slm/panel/diagnose.py",
-   "lineno": 162,
-   "end": 205,
+   "lineno": 161,
+   "end": 204,
    "args": [
     "slm",
     "camera",
@@ -3099,8 +3099,8 @@
    "qualname": "step_linearity",
    "module": "ao_shaping.tools.slm.panel.diagnose",
    "file": "src/ao_shaping/tools/slm/panel/diagnose.py",
-   "lineno": 208,
-   "end": 246,
+   "lineno": 207,
+   "end": 244,
    "args": [
     "slm",
     "camera",
@@ -3118,7 +3118,7 @@
    "module": "ao_shaping.tools.slm.calibration.lut_runner",
    "file": "src/ao_shaping/tools/slm/calibration/lut_runner.py",
    "lineno": 585,
-   "end": 913,
+   "end": 912,
    "args": [
     "params"
    ],

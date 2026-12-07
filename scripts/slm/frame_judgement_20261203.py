@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """离线重判：冻结判据（docs/dev/frame_stability_criterion_frozen_20261203.md）。
 
 只读 npz / json，不 import 任何相机 / SLM SDK，不建设备连接。

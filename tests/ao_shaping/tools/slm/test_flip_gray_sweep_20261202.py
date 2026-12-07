@@ -576,7 +576,7 @@ def test_bit_depth_flag_flows_into_config_plan_and_summary(tmp_path: Path) -> No
     plan = sweep.build_plan([sweep.FlipPair(0, 16)], tmp_path, config, repeat=1)
     assert plan["parameters"]["bit_depth"] == 12
 
-    # 用 _error_record 验证 bit_depth 落列 (无需真机 / 假帧).
+    # 用 _error_record 验证 bit_depth 落列 (无需实验系统 / 假帧).
     err = sweep._error_record(1, sweep.FlipPair(0, 16), config, tmp_path, RuntimeError("x"))
     assert err.bit_depth == 12
     assert err.to_row()["bit_depth"] == "12"

@@ -895,6 +895,54 @@ def _cap_load_checkpoint(args, checkpoint_value, live_prediction, observer):
 
 
 
+def _cap_write_optical_probe(args, cam, ceiling, floor, flat_frame_name, lock_ms, lock_requested, slm_serial):
+    # 光路探针参照条件块自 capture 逐字平移 (#205 第 192 批)
+    # 光路复用探针的**参照条件**: 本次采集用的相机曝光区间与取图格式。
+    # 与实测零点 (拟合后写进 frozen_parameters.json 的 origin) 一起构成
+    # 「这条光路的条件」, 供下次会话的光路复用判比用。
+    from ao_shaping.tools.slm.transfer.optical_probe import (
+        read_bit_depth as _camera_bit_depth,
+        read_camera_format as _camera_format,
+    )
+
+    probe_record: dict = dict(
+        exposure_range_ms=[float(floor), float(ceiling)],
+        camera_format=_camera_format(cam),
+        bit_depth=_camera_bit_depth(cam),
+        slm_serial=slm_serial[0],
+    )
+    if lock_requested is not None or lock_ms is not None:
+        # 同曝光锁的落地证据: 请求值 + 实际锁死的曝光。没有它, 读 manifest 的
+        # 人只能看到每条探针各自的 exposure_ms, 看不出它们是被**强制**对齐的。
+        probe_record["exposure_lock"] = {
+            "requested": lock_requested,
+            "locked_ms": float(lock_ms) if lock_ms is not None else None,
+        }
+    if flat_frame_name is not None:
+        # 平场帧真的落盘了才登记文件名 (形状判比按这个键找帧)。
+        probe_record["flat_frame"] = flat_frame_name
+    (args.out / "_optical_probe.json").write_text(
+        json.dumps(probe_record, indent=2),
+        encoding="utf-8",
+    )
+
+
+def _cap_write_done_stamp(args, early_stopped, n_probes, slm_serial):
+    # 采集完成戳块自 capture 逐字平移 (#205 第 192 批)
+    (args.out / ".capture_done").write_text(
+        json.dumps(
+            dict(
+                early_stopped=early_stopped,
+                probes=n_probes,
+                slm_serial=slm_serial[0],
+                **clock(),
+            ),
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+
 def capture(args, *, on_frame=None):
     """Measure the probe plan; return ``{manifest file name: fit payload}``.
 
@@ -1215,33 +1263,9 @@ def capture(args, *, on_frame=None):
                 # 采集段结束(或异常退出)先排空后台落盘: 之后 fit 读的是内存
                 # samples, 但进程退出前所有 npz 必须写全, 落盘失败在此汇总抛出。
                 _drain_dataset_writes(writer)
-        # 光路复用探针的**参照条件**: 本次采集用的相机曝光区间与取图格式。
-        # 与实测零点 (拟合后写进 frozen_parameters.json 的 origin) 一起构成
-        # 「这条光路的条件」, 供下次会话的光路复用判比用。
-        from ao_shaping.tools.slm.transfer.optical_probe import (
-            read_bit_depth as _camera_bit_depth,
-            read_camera_format as _camera_format,
-        )
-
-        probe_record: dict = dict(
-            exposure_range_ms=[float(floor), float(ceiling)],
-            camera_format=_camera_format(cam),
-            bit_depth=_camera_bit_depth(cam),
-            slm_serial=slm_serial[0],
-        )
-        if lock_requested is not None or lock_ms is not None:
-            # 同曝光锁的落地证据: 请求值 + 实际锁死的曝光。没有它, 读 manifest 的
-            # 人只能看到每条探针各自的 exposure_ms, 看不出它们是被**强制**对齐的。
-            probe_record["exposure_lock"] = {
-                "requested": lock_requested,
-                "locked_ms": float(lock_ms) if lock_ms is not None else None,
-            }
-        if flat_frame_name is not None:
-            # 平场帧真的落盘了才登记文件名 (形状判比按这个键找帧)。
-            probe_record["flat_frame"] = flat_frame_name
-        (args.out / "_optical_probe.json").write_text(
-            json.dumps(probe_record, indent=2),
-            encoding="utf-8",
+        _cap_write_optical_probe(
+            args, cam, ceiling, floor, flat_frame_name, lock_ms, lock_requested,
+            slm_serial,
         )
         # 曝光阶梯落定 (相机还开着): 回读**生效**曝光并记住它 —— 这正是下一次同一条
         # 光路 `auto` 种子的来源。只在采集真的走完时记录: 阶梯没收住就没有可用曝光,
@@ -1265,18 +1289,7 @@ def capture(args, *, on_frame=None):
         (args.out / "config.json").write_text(
             json.dumps(config, default=str, indent=2), encoding="utf-8"
         )
-    (args.out / ".capture_done").write_text(
-        json.dumps(
-            dict(
-                early_stopped=early_stopped,
-                probes=len(manifest),
-                slm_serial=slm_serial[0],
-                **clock(),
-            ),
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
+    _cap_write_done_stamp(args, early_stopped, len(manifest), slm_serial)
     return samples
 
 

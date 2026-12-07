@@ -14,11 +14,11 @@
 适用于多形状整形（`square` / `triangle` / `circle` / `star` / `rectangle`）的
 **形状验收判读**。不适用于：
 
-- ramp 几何探针的**前向模型**相对 L2 门禁（`transfer_geometry_adaptation_prereg_20261124.md`，
+- ramp 几何探针的**物理预测模型**相对 L2 门禁（`transfer_geometry_adaptation_prereg_20261124.md`，
   `relative L2 ≤ 0.25`）
 - 静态 CCD PSF 适配（`transfer_psf_adaptation_prereg_20261124.md`）
 
-⚠ **术语冲突声明**：本仓库的 `relative L2` / `rel_l2` **已被前向模型 A/B 比较占用**
+⚠ **术语冲突声明**：本仓库的 `relative L2` / `rel_l2` **已被物理预测模型 A/B 比较占用**
 （相位配对，测量 vs 模型预测）。形状验收不使用该名字，也不得借用其 0.25 阈值；
 形状相似度一律用 `target_pearson`（无量纲，越大越像）。
 
@@ -112,7 +112,7 @@ core = binary_erosion(box, iterations=2) # 内缩 2 px，避开边缘软过渡
 
 ## 5. 当前状态
 
-**未冻结。** 现在**不能**上机实测冻结，三条理由（2026-11-28 裁定）：
+**未冻结。** 现在**不能**实验实测冻结，三条理由（2026-11-28 裁定）：
 
 1. **判据与产线实现已对齐**（v1 的 `rel_l2` 已撤回）——这一步已完成，不再阻塞。
 2. **可达性未知**：语料里没有已闭环的多形状数据，§2.1 的 no-GS 基线不能推断
@@ -120,7 +120,7 @@ core = binary_erosion(box, iterations=2) # 内缩 2 px，避开边缘软过渡
 3. **一条判据近似失效**：`target_pearson ≥ 0.85` 在未优化基线上已全部通过，
    若按现值冻结，等于给形状质量开了一个永真的门。必须先收紧或改变其角色。
 
-因此上机 pilot 要做的是**产出分布**（逐形状 `target_pearson` / `ee_roi` / `cv`
+因此实验 pilot 要做的是**产出分布**（逐形状 `target_pearson` / `ee_roi` / `cv`
 在优化后的取值区间），**不是**验证某条现成阈值。禁止事项：
 
 - 把 §2 阈值写入任何判读脚本或门禁。

@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -199,8 +200,16 @@ class TestStageAFromTransfer:
                 beam_radius_px=SIM_BEAM_RADIUS,
             )
 
-    def test_none_path_uses_the_default_phase(self):
-        # None → DEFAULT_TRANSFER_PHASE (仓库里在盘的最新终稿)。
+    def test_none_path_uses_the_default_phase(self, transfer_npy, monkeypatch):
+        # None → DEFAULT_TRANSFER_PHASE。真实「在盘最新终稿」是 data/ 产物，
+        # 不在 git 里，CI 的 testdata staging 也没有它（实测 FileNotFoundError）
+        # ⇒ 按 docs/ci-environment-contract.md 的合成回退判据，把默认值重钉到
+        # 合成 fixture，锁的仍是「None 解析到 DEFAULT 并成功加载」这条行为。
+        from scripts.slm import _transfer_phase
+
+        monkeypatch.setattr(
+            _transfer_phase, "DEFAULT_TRANSFER_PHASE", Path(transfer_npy)
+        )
         result = stage_a_from_transfer(
             transfer_phase=None,
             center_xy=(0, 0),

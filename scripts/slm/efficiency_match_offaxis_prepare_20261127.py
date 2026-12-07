@@ -4,7 +4,7 @@
 ------------------
 ``efficiency_match_capture_20261123.py`` 只能按冻结矩阵采在轴目标；要判断
 「离轴后整形效率是否仍与 blaze 匹配」，必须先把基相位搬到一个可分辨的载频
-级次上，并在上机前把相位文件、位移预测、泄漏门与采集口径一起冻结。本脚本
+级次上，并在实验前把相位文件、位移预测、泄漏门与采集口径一起冻结。本脚本
 就是这一步的离线准备端：
 
 * 读取 ``data/debug/efficiency_match/shaping_target_panel_20261123.npy``
@@ -123,7 +123,7 @@ MATCH_ABS_D = 0.05
 MATCH_CI95_HIGH = 0.08
 SATURATION_FRACTION = 0.9
 
-#: Santec SLM 系列稳定时间 ≤200 ms；上机命令统一传 ``--settle-s 0.2``。
+#: Santec SLM 系列稳定时间 ≤200 ms；实验命令统一传 ``--settle-s 0.2``。
 SETTLE_S = 0.2
 SETTLE_S_BASIS = "Santec SLM 系列稳定时间 ≤200 ms"
 
@@ -634,7 +634,7 @@ def prepare(
         "wait_until_idle_s": 1800,
     }
     # P=84 的冻结拒绝记录保持原字节（不重跑）；新周期产物显式冻结
-    # Santec SLM 稳定时间，上机命令须传 --settle-s 0.2。
+    # Santec SLM 稳定时间，实验命令须传 --settle-s 0.2。
     if period != CARRIER_PERIOD_PANEL_PX:
         capture["settle_s"] = SETTLE_S
         capture["settle_s_basis"] = SETTLE_S_BASIS

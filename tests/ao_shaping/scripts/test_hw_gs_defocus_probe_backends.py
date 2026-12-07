@@ -696,7 +696,10 @@ class TestPhaseSourceSelection:
         plan = build_plan(args, build_optics(args))
         assert plan["phase_source"] == "transfer"
         assert plan["transfer_phase"].endswith("star_best.npy")
-        assert Path(plan["transfer_phase"]).is_file()
+        # 「该默认文件在盘」是 11-24 冻结采集属性, 由
+        # tests/ao_shaping/scripts/test_transfer_phase_loader.py 的
+        # test_default_transfer_phase_is_the_latest_accepted_dense_final 按
+        # 数据门控单独钉 (CI 不 staging data/debug/, 本用例只钉路由语义)。
         assert plan["gs_phase"] is None
         assert plan["gs_phase_ignored"] is None
         # 旧键名保留, 但语义要说得清来源是 transfer 而不是 GS。

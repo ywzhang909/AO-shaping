@@ -418,11 +418,8 @@ def test_script_has_no_utf8_bom() -> None:
 
 
 def test_script_compiles_without_hardware() -> None:
+    # 原实现 subprocess `-m py_compile` 会在源文件旁写 __pycache__，CI 工作树是
+    # 只读挂载 (run_pytest_ci.sh)，必炸 Errno 30。compile() 在进程内做同一件
+    # 纯语法校验（不执行模块、不落盘），"without_hardware" 语义不变。
     path = Path(MODULE.__file__)
-    result = subprocess.run(
-        [sys.executable, "-m", "py_compile", str(path)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
+    compile(path.read_text(encoding="utf-8"), str(path), "exec")

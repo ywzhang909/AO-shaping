@@ -49,8 +49,24 @@ def _run_chain(
         on_control_sample=control.process_sample,
         on_warning=warnings.append,
     )
+    # Processor 队列按设计「最多 2 组、满则丢最旧」(README 偏差表 #9)，而容器里
+    # _hotpath_cython 缺席 → 质心走纯 Python 回退，比 SimulatedCamera 的瞬时出帧
+    # 慢几个数量级；run() 的 idle_sleep_s 只节流"无帧可取"的空转，配对一旦全速
+    # 到达就照常 ~kHz 入队，4..N 组被整队丢掉 (CI 实测 results 停在 3)。
+    # 本测试锁功能接线而非实时帧率 ⇒ 在配对回调里做显式背压: 未消化到只剩 1 组
+    # 在队就不放行下一组, 「丢组」因此恢复为真缺陷信号。
+    enqueued = 0
+
+    def _paced_pair(a, b):
+        nonlocal enqueued
+        proc.enqueue(a, a if b is None else b)
+        enqueued += 1
+        deadline = time.monotonic() + 10.0
+        while len(results) < enqueued - 1 and time.monotonic() < deadline:
+            time.sleep(0.01)
+
     worker = AcquisitionWorker(
-        on_pair_ready=lambda a, b: proc.enqueue(a, a if b is None else b),
+        on_pair_ready=_paced_pair,
         on_warning=warnings.append,
     )
 

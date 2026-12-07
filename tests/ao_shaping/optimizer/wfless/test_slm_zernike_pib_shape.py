@@ -87,6 +87,7 @@ def test_slm_pib_cli_exposes_shape_objective_options() -> None:
         "triangle",
         "star",
         "spot",
+        "airy",  # c501b60d：衍射极限艾里斑，两侧同步
     }
 
 

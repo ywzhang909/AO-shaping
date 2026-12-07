@@ -62,8 +62,8 @@ PROTECTED_RUNS: dict[str, str] = {
         "report/shape_trials/time_to_target_20261127/time_to_target_report_20261127.md 第 1 轮 lr 扫描 figure 的数据源",
     # 报告数据根豁免（2026-11-29 审计新增）：该 top 被三份 originfix 报告声明为默认输出根
     # （recapture_checklist_originfix_20261127.md、time_to_target_report_20261127.md），
-    # _offline_check/plan.json 是同一条车道上机前的离线自检计划（script=shape_transition_timing_20261106.py，
-    # out=该目录），属"先离线自检再上机"的证据；仅 1.2 KB。
+    # _offline_check/plan.json 是同一条车道实验前的离线自检计划（script=shape_transition_timing_20261106.py，
+    # out=该目录），属"先离线自检再实验"的证据；仅 1.2 KB。
     "data/debug/time_to_target_20261127_originfix/_offline_check":
         "report/shape_trials/time_to_target_20261127/*.md 声明整目录为输出根，_offline_check 为同车道离线自检计划",
     # docs 证据豁免（2026-11-29 审计补充）：本工具的引用判定只扫 ``report/**``，而

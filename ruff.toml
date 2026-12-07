@@ -117,6 +117,13 @@ ignore = [
 # ran" property. E402 only -- every other rule still sees these files.
 "report/**" = ["E402"]
 
+# Same class as report/** but living under docs/: analysis scripts frozen beside a
+# run's artifacts as same-source evidence (here the LR far-field GIF generator from
+# the energy-utilization trial). Each keeps the repo-root `sys.path.insert` bootstrap
+# that makes E402 structural, and rewriting the copy would break the "exactly what
+# ran" property. E402 only -- every other rule still sees these files.
+"docs/**/artifacts/*" = ["E402"]
+
 # scripts/ (709): repo-root bootstrap convention for `sys.path`, plus late imports
 # inside long procedural report generators.
 # __init__.py (5): lazy backend registries import after `register_*_lazy` tables.

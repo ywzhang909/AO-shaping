@@ -532,7 +532,7 @@ def test_refine_phase_rejects_a_wrong_sized_prediction() -> None:
 
 
 def test_refine_phase_follows_the_forward_device() -> None:
-    """候选优化器的输入必须落在物理模型同一设备上。
+    """候选优化器的输入必须落在物理预测模型同一设备上。
 
     模型在 cuda 而 ``init`` / ``target`` 留在 CPU 时，``_pearson`` 第一次就会抛
     "Expected all tensors to be on the same device"；2026-11-28 的 cuda 口径闭环

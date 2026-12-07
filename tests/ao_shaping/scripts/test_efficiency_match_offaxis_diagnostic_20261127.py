@@ -329,7 +329,14 @@ def test_journal_record_required_fields_and_raw_alignment(tmp_path: Path) -> Non
 
 
 def test_module_import_did_not_load_device_drivers() -> None:
-    assert _device_modules() == set()
+    # 普查必须在干净子进程: 本 pytest 会话里 test_device_lock_callers /
+    # test_diagnose_light_level (字典序在前) 已按路径加载会 import 驱动的脚本,
+    # 读宿主 sys.modules 量到的是别人家的模块, 不是本脚本的纯度 (CI 实测假红)。
+    leaked = [
+        m for m in diag._import_census_in_clean_process()
+        if m.startswith(DEVICE_MODULE_PREFIXES)
+    ]
+    assert leaked == []
 
 
 def test_source_has_no_bom_and_no_top_level_device_imports() -> None:

@@ -4,7 +4,7 @@ created: 2026-10-13
 updated: 2026-10-13
 type: command
 tags: [command]
-source: src/ao_shaping/tools/slm/panel/diagnose.py:314
+source: src/ao_shaping/tools/slm/panel/diagnose.py:310
 ---
 
 ## 一句话
@@ -13,7 +13,7 @@ SLM 面板硬件自检（逐级定位）
 
 ## 入口函数
 
-`tools.slm.panel.diagnose.main`（`src/ao_shaping/tools/slm/panel/diagnose.py:314`）
+`tools.slm.panel.diagnose.main`（`src/ao_shaping/tools/slm/panel/diagnose.py:310`）
 
 ```python
 main(params)

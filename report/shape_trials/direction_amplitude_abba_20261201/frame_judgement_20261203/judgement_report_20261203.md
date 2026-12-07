@@ -7,7 +7,7 @@
 > **数据/关联脚本**: [`scripts/slm/direction_amplitude_abba_analysis_20261201.py`](../../../../scripts/slm/direction_amplitude_abba_analysis_20261201.py)
 > **数据/关联脚本**: [`scripts/slm/abba_frame_stability_20261203.py`](../../../../scripts/slm/abba_frame_stability_20261203.py)
 > **运行环境**: 离线（只读 npz / json 重判；不占 SLM、CCD 或激光）
-> **说明**: 冻结判据（docs/dev/frame_stability_criterion_frozen_20261203.md，预登记提交 3129eeb8）对 run3/4/6/7 与 20261203 平相位批次的离线重判：σ_floor=0.0392、T_effect=3·σ_floor=0.1175，β 与方向余弦按重复数重采样的 bootstrap 95% CI，新旧门槛结论并列；前向模型重拟合因无 train 划分且 4 方向对 7 模式欠定而阻塞（见报告 §4）；md 正文围绕脚本输出的 JSON 证据撰写
+> **说明**: 冻结判据（docs/dev/frame_stability_criterion_frozen_20261203.md，预登记提交 3129eeb8）对 run3/4/6/7 与 20261203 平相位批次的离线重判：σ_floor=0.0392、T_effect=3·σ_floor=0.1175，β 与方向余弦按重复数重采样的 bootstrap 95% CI，新旧门槛结论并列；物理预测模型重拟合因无 train 划分且 4 方向对 7 模式欠定而阻塞（见报告 §4）；md 正文围绕脚本输出的 JSON 证据撰写
 <!-- provenance:end -->
 
 判据：`docs/dev/frame_stability_criterion_frozen_20261203.md`（预登记，冻结提交 `3129eeb8`）。
@@ -139,7 +139,7 @@
 ## 4. 未达标项与局限
 
 - **重拟合阻塞的补充证据（已核查）**：
-  - 前向模型并非 `frozen_parameters.json` 的物理前向，而是 `direction_abba_design_20261201.py` 构造的经验响应矩阵 `R`（7 个 Zernike 模式，取自 B-1 单模采集 `data/debug/slm_transfer/b1_single_mode_20261130`），预测差分为 `predicted_diff = coeff @ R · amp`。
+  - 物理预测模型并非 `frozen_parameters.json` 的物理预测，而是 `direction_abba_design_20261201.py` 构造的经验响应矩阵 `R`（7 个 Zernike 模式，取自 B-1 单模采集 `data/debug/slm_transfer/b1_single_mode_20261130`），预测差分为 `predicted_diff = coeff @ R · amp`。
   - B-1 采集的 `manifest.json` 为 `test` 168 行 + `calibration` 10 行，无 `train` 行。
   - ABBA 各 run 为 `test` 72 行 + `calibration` 14 行，无 `train` 行。
   - 重估 `R` 需要覆盖 7 个模式的单模探针；ABBA 设计只提供 4 个方向（E1、E2、E3、M2），对 7 个未知模式欠定，无法唯一重拟合。
@@ -147,7 +147,7 @@
   - 若以 ABBA 的 test 行训练，会污染其作为独立判读集的用途；本次未这样做。
   - 结论：在不占用设备、不使用 test 行训练的前提下，重拟合无法完成。需要：带 train 划分的 7 模单模采集（或同光路的 train 行），或明确允许的训练集定义。
 
-- **重拟合未完成（阻塞）**：ABBA 各 run 的 `manifest.json` 仅含 `test`(72) 与 `calibration`(14)，不含 `train`。`refit_transfer_forward.py` 的损失掩码仅取 `split == "train"`；若把 test 行作为训练数据，将污染后续 held-out 评估。因此未执行前向模型重拟合，也未给出重拟合前后的 β 与 cosine 改善比较。需要：带 train 划分的采集数据，或明确允许的训练数据集。
+- **重拟合未完成（阻塞）**：ABBA 各 run 的 `manifest.json` 仅含 `test`(72) 与 `calibration`(14)，不含 `train`。`refit_transfer_forward.py` 的损失掩码仅取 `split == "train"`；若把 test 行作为训练数据，将污染后续 held-out 评估。因此未执行物理预测模型重拟合，也未给出重拟合前后的 β 与 cosine 改善比较。需要：带 train 划分的采集数据，或明确允许的训练数据集。
 
 - **判据宽松化（须知悉）**：预登记的 T_effect = 3·σ_floor ≈ 0.118，远高于旧门槛 0.03。run6、run7 的块级稳定统计多数低于 0.118，因此新判据放行了大量旧判据拒绝的块。这是冻结判据的直接结果，未作调整；它意味着新判据对帧不稳定的过滤能力弱于旧门槛，应在使用前重新讨论是否预登记 k 或 σ_floor 的定义（须以新版文档 `_v2` 重新预登记，不得就地修改）。
 

@@ -30,7 +30,6 @@ run6/run7 时只接了一台，cam_id=0 就是原相机；本次 id=0 命中的�
 
 from __future__ import annotations
 
-import sys
 from typing import Any
 
 import numpy as np

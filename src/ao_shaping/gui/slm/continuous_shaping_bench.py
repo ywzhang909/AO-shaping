@@ -64,7 +64,7 @@ class SessionHardwareBench(HardwareBench):
             else:
                 try:
                     state["temperature_c"] = _as_temperature_list(temperature)
-                except Exception as exc:
+                except (TypeError, ValueError) as exc:
                     state["error"] = f"temperature read failed: {exc}"
                     logger.warning(f"SLM 温度读数不可解析：{exc}")
 
@@ -76,7 +76,7 @@ class SessionHardwareBench(HardwareBench):
             return state
         try:
             ok = bool(probe())
-        except Exception as exc:
+        except Exception as exc:  # policy: 厂商 SDK 探针抛错不可枚举，面板标 error 即可
             state["status"] = "error"
             state["error"] = str(exc) or type(exc).__name__
             return state

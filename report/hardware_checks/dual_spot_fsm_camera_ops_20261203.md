@@ -3,7 +3,7 @@
 <!-- provenance:start -->
 > **生成脚本**: [`tests/ao_shaping/tools/dual_spot_fsm/test_camera_ops_hardware.py`](../../tests/ao_shaping/tools/dual_spot_fsm/test_camera_ops_hardware.py)
 > **复现命令**: `.venv\Scripts\python.exe -m pytest --hardware --import-mode=importlib tests/ao_shaping/tools/dual_spot_fsm/test_camera_ops_hardware.py -q`
-> **运行环境**: 硬件；暗场真机检查，仅占用两台 Daheng MER2-507-23GM NIR 相机，未触碰 SLM、激光或 FSM 串口
+> **运行环境**: 硬件；暗场实验系统检查，仅占用两台 Daheng MER2-507-23GM NIR 相机，未触碰 SLM、激光或 FSM 串口
 > **说明**: 2026-12-03 至 2026-12-04 移植后 DualSpotFSM 相机层 A–G 七组硬件检查。结论来自 test_camera_ops_hardware.py 全量 7/7 通过 + 独立串行探针进程；探针脚本位于 Temp\opencode\cam_ops_20261203\（不入库）。相机 A/B 软件触发间歇楔住、自动曝光状态回读不一致、增益未实现为设备/驱动侧问题，仅记录不修复。
 <!-- provenance:end -->
 

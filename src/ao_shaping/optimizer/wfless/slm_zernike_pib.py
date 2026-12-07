@@ -101,6 +101,7 @@ from ao_shaping.utils.io.file import (
     _DATA_MODE_OBJECTIVE_KEYS,
     save_recorder_debug_artifacts,
 )
+from ao_shaping.utils.slm.phase_embed import embed_pupil_square
 from ao_shaping.utils.wavefront.pattern_helper import PatternHelper
 from ao_shaping.utils.wavefront.zernike_calc import calc_n_zernike_terms
 from ao_shaping.utils.wavefront.zernike_calc import noll_indices as _zernike_indices
@@ -320,6 +321,23 @@ class SlmZernikePibConfig:
     show: bool = False
     # --- Recording ---------------------------------------------------------------
     record_phase: bool = False
+    #: Cadence of the cross-objective ``m_*`` metric panel (R-14/#47). ``1``
+    #: (default) evaluates it on every epoch, which keeps the recorder schema
+    #: byte-identical to the pinned contract; ``N > 1`` evaluates it only when
+    #: ``epoch % N == 0`` and leaves the ``m_*`` cells blank elsewhere (an
+    #: honest gap — values are never carried forward from the previous epoch);
+    #: ``0`` disables it after the epoch-0 baseline row. The panel is the only
+    #: per-epoch cost this switch removes: capture/scoring are untouched.
+    panel_every_n: int = 1
+    # --- GS warm start (R-18/#48) -----------------------------------------------
+    #: Send a GS 逐像素相位 as the driver's radian overlay layer before the
+    #: search starts, so the panel is ``zernike(_c) + gs_base``: the ``_c``
+    #: rebuild invariant and the coefficient search stay untouched. Off by
+    #: default; the GS forward-model optics constants are the ``slm_gs_refine``
+    #: defaults, and the pupil follows this run's Zernike aperture.
+    gs_warm_start: bool = False
+    #: GS iterations for that base (read only when ``gs_warm_start``).
+    gs_iters: int = 200
     # --- Send-pipeline overlay (GUI 离焦 / 底相位 T4 叠加层) ---------------
     send_overlay: PhaseOverlay | None = field(default=None, repr=False)
     """Send-pipeline overlay (defocus + base phase) applied to the SLM this run
@@ -992,8 +1010,13 @@ def _log_row(
     recorder: Any,
     shaping: Any,
     w_loggrad: Any,
+    panel_every_n: int = 1,
 ):
     """Append one search step to the recorder (shared by both branches).
+
+    ``panel_every_n`` gates :meth:`ShapingObjective.metric_panel` exactly as
+    ``SlmZernikePibConfig.panel_every_n`` describes; skipped epochs simply do
+    not carry the ``m_*`` keys, so the CSV leaves those cells blank.
 
     ``gate`` records the SPGD evaluation verdict for offline stats:
     ``"applied"`` (gradient adopted), ``"fold"`` (brightness fold
@@ -1039,7 +1062,8 @@ def _log_row(
         row["pib_term"] = float(_terms[1])
         row["rms_term"] = float(_terms[2])
         row["ee_term"] = float(_terms[3])
-    row.update(shaping.metric_panel(img))
+    if panel_every_n == 1 or (panel_every_n > 1 and epoch % panel_every_n == 0):
+        row.update(shaping.metric_panel(img))
     recorder.append(row)
     return row
 
@@ -1277,6 +1301,129 @@ def _pib_arm_blaze(blaze_direction, blaze_period_px, cam, cam_size, camera_confi
 
 
 
+def _current_phase_overlay(slm: Any) -> np.ndarray | None:
+    """读取句柄当前的弧度叠加层（GUI 离焦），作为 GS 基底的合并基底。
+
+    两个驱动与代理的 ``get_phase_overlay`` 都只是返回内存里的数组副本，因此
+    这里**不设兜底**：读不出来就让它抛，静默按「无叠加」继续会把用户的离焦
+    悄悄丢掉。句柄没有该能力时返回 ``None``（真无叠加）。
+    """
+    getter = getattr(slm, "get_phase_overlay", None)
+    if not callable(getter):
+        return None
+    return getter()
+
+
+def _set_gs_overlay(
+    slm: Any, base_layer: np.ndarray | None, gs_panel: np.ndarray | None
+) -> None:
+    """把 GS 基底并进驱动层的弧度叠加，与已有离焦相加而不是互相覆盖。
+
+    ``gs_panel=None`` 恢复到 ``base_layer``（挂载前的离焦层），因此 对比择优
+    失败退回时不会顺手清掉 GUI 离焦。
+    """
+    if gs_panel is None:
+        merged = base_layer
+    elif base_layer is None:
+        merged = gs_panel
+    elif np.shape(base_layer) == np.shape(gs_panel):
+        merged = np.asarray(base_layer, dtype=np.float64) + gs_panel
+    else:
+        logger.warning(
+            "GS 基底与离焦层尺寸不一致 {} vs {}，仅保留 GS",
+            np.shape(base_layer),
+            gs_panel.shape,
+        )
+        merged = gs_panel
+    base_getter = getattr(slm, "get_base_phase", None)
+    base_gray = base_getter() if callable(base_getter) else None
+    apply_overlays_to_handle(slm, PhaseOverlay(merged, base_gray))
+
+
+def _gs_base_panel(
+    config: SlmZernikePibConfig, radius_px: float, target_side_cam: int
+) -> np.ndarray | None:
+    """GS 逐像素相位嵌到整面板（与 Zernike 层同孔径、同中心），或 ``None``。
+
+    复用 :func:`slm_gs_refine._gs_pupil_phase`：纯 bench 模型算术，不开相机、
+    不写面板；光学常数取 ``SlmGsRefineConfig`` 默认值。
+    """
+    if not config.gs_warm_start or target_side_cam < 3:
+        return None
+    from ao_shaping.drivers.slm.factory import DEFAULT_WAVELENGTH_NM
+    from ao_shaping.optimizer.wfless.slm_gs_refine import (
+        SlmGsRefineConfig,
+        _gs_pupil_phase,
+    )
+
+    camera = config.camera
+    gs_config = SlmGsRefineConfig(
+        beam_radius_px=float(radius_px),
+        target_side=int(target_side_cam),
+        gs_warm_start=True,
+        gs_iters=int(config.gs_iters),
+        seed=config.random_seed,
+        cam_type=str(camera.cam_type),
+        cam_id=int(camera.cam_id),
+        camera_pixel_um=float(getattr(camera, "camera_pixel_um", 0.0) or 0.0),
+        slm_wavelength=int(
+            getattr(config.slm, "slm_wavelength", 0) or DEFAULT_WAVELENGTH_NM
+        ),
+    )
+    if gs_config.focal_length_m <= 0.0:
+        logger.warning(
+            "GS warm start 跳过：像元尺寸未解析（{}），bench 模型无法建立",
+            gs_config.camera_pixel_um_source,
+        )
+        return None
+    box = _gs_pupil_phase(gs_config, float(radius_px), int(target_side_cam))
+    if box is None:
+        return None
+    return embed_pupil_square(box, SLM_RESOLUTION, float(radius_px))
+
+
+def _apply_gs_base(
+    *,
+    slm: Any,
+    session: Any,
+    shaping: Any,
+    cam_type: str,
+    objective_mode: str,
+    gs_panel: np.ndarray,
+    init_c: np.ndarray,
+    init_img: np.ndarray,
+    flat_j: float,
+    flat_ratio: float,
+) -> tuple[np.ndarray, float, float, bool]:
+    """挂上 GS 基底，返回 ``(init_img, j, ratio, admitted)``。
+
+    仿真多花一次采集做 对比择优（走 :meth:`BenchSession.capture`，与搜索同一套
+    饱和/重定位逻辑），输了就把驱动层恢复成挂载前的离焦层。实验系统不额外占曝光：
+    操作员显式打开开关即视为接受。
+    """
+    base_layer = _current_phase_overlay(slm)
+    _set_gs_overlay(slm, base_layer, gs_panel)
+    if cam_type != "sim":
+        logger.info("GS warm start: 基底已挂载（实验系统不做 对比择优）")
+        return init_img, flat_j, flat_ratio, True
+
+    _, _, gs_img = session.capture(init_c)
+    res = shaping(gs_img)
+    wins = res.j < flat_j if objective_mode == "min" else res.j > flat_j
+    if not wins:
+        _set_gs_overlay(slm, base_layer, None)
+        logger.info(
+            "GS warm start: J {:.4g} 未打赢 flat {:.4g}，退回 flat", float(res.j), flat_j
+        )
+        return init_img, flat_j, flat_ratio, False
+    logger.info(
+        "GS warm start: J {:.4g} 优于 flat {:.4g}，采用 GS 基底",
+        float(res.j),
+        flat_j,
+    )
+    return gs_img, float(res.j), float(res.ratio), True
+
+
 def _run_pib_session(
     *,
     _gradient_history: object,
@@ -1406,6 +1553,27 @@ def _run_pib_session(
 
 
         session, state = _pib_open_session(_init_c, _init_r, best_c, best_objective, blaze_choice, cam, config, delta, exposure_time_ms, last_best_epoch, n_max, pattern_helper, r_bucket, reference_center, shaping, slm, target_max_brightness, to_gray, zernike_radius)
+        recorder.gs_warm_start = False
+        if config.gs_warm_start:
+            gs_panel = _gs_base_panel(
+                config,
+                float(zernike_radius or ZERNIKE_APERTURE_RADIUS),
+                int(round(float(target_size))) if target_size else 0,
+            )
+            if gs_panel is not None:
+                init_img, j, pib_ratio, _gs_admitted = _apply_gs_base(
+                    slm=slm,
+                    session=session,
+                    shaping=shaping,
+                    cam_type=camera_config.cam_type,
+                    objective_mode=objective_mode,
+                    gs_panel=gs_panel,
+                    init_c=_init_c,
+                    init_img=init_img,
+                    flat_j=float(j),
+                    flat_ratio=float(pib_ratio),
+                )
+                recorder.gs_warm_start = bool(_gs_admitted)
         try:
             if algorithm != "spgd":
                 _rec = _run_heuristic(
@@ -1424,6 +1592,7 @@ def _run_pib_session(
                     objective=objective,
                     objective_mode=objective_mode,
                     optimizer_type=optimizer_type,
+                    panel_every_n=config.panel_every_n,
                     pop_size=pop_size,
                     random_seed=random_seed,
                     record_phase=record_phase,
@@ -1854,6 +2023,7 @@ def _run_heuristic(
     objective,
     objective_mode,
     optimizer_type,
+    panel_every_n,
     pop_size,
     random_seed,
     record_phase,
@@ -1906,6 +2076,7 @@ def _run_heuristic(
                         lr_val=0.0,
                         delta_val=float(state.delta),
                         max_brt=float(np.max(img)),
+                        panel_every_n=panel_every_n,
                         loggrad=float(last_eval.get("loggrad", 0.0)),
                         _init_r=state._init_r,
                         best_objective=state.best_objective,
@@ -2174,7 +2345,7 @@ def _spgd_record_improved(J, _fix_bucket, _gradient_history, _max_history_len, _
 
 
 
-def _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, diff, epoch, gradient, max_brightness, objective, objective_ratio, objective_val, optimizer, optimizer_type, pos_img, pos_phase, record_phase, recorder, shaping, state, w_loggrad):
+def _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, diff, epoch, gradient, max_brightness, objective, objective_ratio, objective_val, optimizer, optimizer_type, pos_img, pos_phase, record_phase, recorder, shaping, state, w_loggrad, panel_every_n=1):
 # Epoch log row construction lifted verbatim
     log = _log_row(
         epoch=epoch,
@@ -2201,6 +2372,7 @@ def _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, dif
         recorder=recorder,
         shaping=shaping,
         w_loggrad=w_loggrad,
+        panel_every_n=panel_every_n,
 )
     return log
 
@@ -2309,6 +2481,7 @@ def _run_spgd_session(
                             lr_val=optimizer.lr,
                             delta_val=state.delta,
                             max_brt=float(max(pk for _, _, pk, _ in _frame_stats)),
+                            panel_every_n=config.panel_every_n,
                                                     _init_r=state._init_r,
                             best_objective=state.best_objective,
                             cam=cam,
@@ -2369,6 +2542,7 @@ def _run_spgd_session(
                             lr_val=optimizer.lr,
                             delta_val=state.delta,
                             max_brt=_peak_observed,
+                            panel_every_n=config.panel_every_n,
                                                     _init_r=state._init_r,
                             best_objective=state.best_objective,
                             cam=cam,
@@ -2392,7 +2566,7 @@ def _run_spgd_session(
 
                     _spgd_record_improved(J, _fix_bucket, _gradient_history, _max_history_len, _pib_history, _pos_c, epoch, gradient, lr, objective_mode, objective_ratio, objective_val, optimizer, pos_center, pos_img, shaping, shrink_iter, shrink_ratio, state, update_iter)
 
-                    log = _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, diff, epoch, gradient, max_brightness, objective, objective_ratio, objective_val, optimizer, optimizer_type, pos_img, pos_phase, record_phase, recorder, shaping, state, w_loggrad)
+                    log = _spgd_epoch_log_row(J, _grad_usable, _n_noise_gated, _sign_results, cam, diff, epoch, gradient, max_brightness, objective, objective_ratio, objective_val, optimizer, optimizer_type, pos_img, pos_phase, record_phase, recorder, shaping, state, w_loggrad, config.panel_every_n)
                     if live_display is not None:
                         text = (
                             f"epoch {epoch} | {objective} {objective_val:.4f} "

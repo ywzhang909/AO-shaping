@@ -21,6 +21,17 @@ from scripts.slm._transfer_phase import (
 ROOT = Path(__file__).resolve().parents[3]
 
 
+_HAS_FROZEN_FINAL = (ROOT / DEFAULT_TRANSFER_PHASE).is_file()
+
+
+@pytest.mark.skipif(
+    not _HAS_FROZEN_FINAL,
+    reason=(
+        f"默认指向 {DEFAULT_TRANSFER_PHASE} 是 11-24 冻结采集产物: data/ 不入库, "
+        "stage_test_data.sh 又刻意排除 debug/ ⇒ CI 无此文件 "
+        "(docs/ci-environment-contract.md 外部数据条件 skip, gxipy 先例)"
+    ),
+)
 def test_default_transfer_phase_is_the_latest_accepted_dense_final() -> None:
     path = ROOT / DEFAULT_TRANSFER_PHASE
     assert path.is_file(), path
@@ -58,15 +69,19 @@ def test_loader_rejects_non_tileable_shape_and_missing_file(tmp_path: Path) -> N
         load_transfer_phase(tmp_path / "missing.npy")
 
 
-def test_loader_does_not_import_device_drivers() -> None:
+def test_loader_does_not_import_device_drivers(tmp_path: Path) -> None:
     """单独进程验证：导入/调用读入口后 ``ao_shaping.drivers.*`` 仍为空。
 
     同进程断言会被其它测试先 import 的驱动污染，所以这里起干净子进程。
+    喂合成 640x640 npy 而非默认路径 —— 默认指向未入库的冻结采集产物, CI 里
+    直接 load_transfer_phase() 会 FileNotFoundError, 量不到「驱动是否被 import」。
     """
+    synthetic = tmp_path / "synthetic.npy"
+    np.save(synthetic, np.zeros((640, 640), dtype=np.float64))
     code = (
         "import sys\n"
         "from scripts.slm._transfer_phase import load_transfer_phase\n"
-        "load_transfer_phase()\n"
+        f"load_transfer_phase({str(synthetic)!r})\n"
         "bad = [n for n in sys.modules if n.startswith('ao_shaping.drivers')]\n"
         "print(','.join(bad))\n"
     )

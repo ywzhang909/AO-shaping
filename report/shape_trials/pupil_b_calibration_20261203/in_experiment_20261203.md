@@ -1,4 +1,4 @@
-# 路线 (b) 上机执行记录（2026-12-03）
+# 路线 (b) 实验执行记录（2026-12-03）
 
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
@@ -7,7 +7,7 @@
 > **数据/关联脚本**: [`scripts/slm/make_pupil_b_calibration_figures_20261203.py`](../../../scripts/slm/make_pupil_b_calibration_figures_20261203.py)
 > **数据/关联脚本**: [`src/ao_shaping/optimizer/wfless/model_in_loop_shaping.py`](../../../src/ao_shaping/optimizer/wfless/model_in_loop_shaping.py)
 > **运行环境**: 离线+硬件
-> **说明**: 路线 (b) 上机执行记录：probe_status=ok、55 点 Mono12/0.08 ms sweep 未饱和、calibrate 退出 0 但旧门控未过；只记当场事实，诊断留实验后报告。报告页面: http://127.0.0.1:3425/a/o34p34v6lznef2su3jcmdawn5a/
+> **说明**: 路线 (b) 实验执行记录：probe_status=ok、55 点 Mono12/0.08 ms sweep 未饱和、calibrate 退出 0 但旧门控未过；只记当场事实，诊断留实验后报告。报告页面: http://127.0.0.1:3425/a/o34p34v6lznef2su3jcmdawn5a/
 <!-- provenance:end -->
 
 ## 阶段目标与待验假设
@@ -39,7 +39,7 @@
 | 步骤 | 结果 | 原始证据 |
 |---|---|---|
 | 六步光路探测 | `probe_status=ok`，正常关闭 | `pupil_b_20261203b` 光路记录 |
-| sweep | 55 点全部落盘，峰值未饱和，SLM 12:18:04 正常关闭 | [`sweep_records.npz`](../../../data/model_in_loop_hw_pupil_20261202/sweep_records.npz)、`frames/sweep/` |
+| sweep | 55 点全部落盘，峰值未饱和，SLM 12:18:04 正常关闭 | `sweep_records.npz` (`data/model_in_loop_hw_pupil_20261202/`，产物 gitignore 不可入库)、`frames/sweep/` |
 | calibrate（旧口径） | 退出码 0，门控未过，未写运行路径几何 | `calibrate_stage.log` |
 
 ## 关键判断与证据（分层）
@@ -61,4 +61,4 @@
 
 - calibrate 为何在退出码 0 下门控未过：见实验后报告的口径分离与 bug 修复。
 - tilt 斜率 1.168 cam px/rad 是否可用：见实验后报告的物理交叉核对。
-- 下一篇：离线复算与口径收敛后，再决定是否安排新的上机验证（本报告不提出设备动作）。
+- 下一篇：离线复算与口径收敛后，再决定是否安排新的实验验证（本报告不提出设备动作）。

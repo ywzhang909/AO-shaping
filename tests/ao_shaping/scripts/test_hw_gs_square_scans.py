@@ -372,11 +372,12 @@ class TestGsMapping:
 
     def test_one_gs_sample_is_a_fixed_number_of_camera_pixels(self, bench):
         """``Δx_cam = TILT_SHIFT_SCALE / pupil_side`` —— 与网格边长**无关**。"""
-        assert bench.pupil_side_px == 900
-        assert bench.camera_px_per_gs_px == pytest.approx(TILT_SHIFT_SCALE / 900.0)
+        # #213 光瞳口径 (0941b324): 受照圆盘 R=262 → span=524 (旧 450/900 作废)。
+        assert bench.pupil_side_px == 524
+        assert bench.camera_px_per_gs_px == pytest.approx(TILT_SHIFT_SCALE / 524.0)
 
     def test_side_conversion_is_linear(self, bench):
-        assert bench.side_cam_to_gs(1000.0) == pytest.approx(1000.0 / (TILT_SHIFT_SCALE / 900.0))
+        assert bench.side_cam_to_gs(1000.0) == pytest.approx(1000.0 / (TILT_SHIFT_SCALE / 524.0))
         assert bench.side_cam_to_gs(2 * 1000.0) == pytest.approx(2 * bench.side_cam_to_gs(1000.0))
 
     def test_grid_grows_with_the_span_and_is_a_power_of_two(self, bench):
@@ -395,7 +396,7 @@ class TestGsMapping:
         assert amp.shape == (128, 128)
         n = 128
         side_gs = int(round(bench.side_cam_to_gs(400.0)))
-        assert side_gs == 49  # 400 / 8.222
+        assert side_gs == 28  # 400 / (7400/524) —— #213 span=524 口径
         from ao_shaping.algorithm.signal_processing.square_shaping import (
             power_in_bucket,
             uniformity_cv,

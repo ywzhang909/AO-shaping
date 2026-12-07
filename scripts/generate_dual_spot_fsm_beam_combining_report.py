@@ -44,6 +44,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "libs"))
 sys.path.insert(0, str(ROOT))
 
+from scripts._common import fmt_signed
+
 from ao_shaping.tools.dual_spot_fsm.sim_beam_combining import (
     CombiningSimConfig,
     DualSpotCombiningSim,
@@ -106,9 +108,9 @@ class TuningRow:
     passes: bool
 
 
-def _fmt(value: float, digits: int = 4) -> str:
-    """统一数值格式（带符号，便于看方向）。"""
-    return f"{value:+.{digits}f}"
+def _fmt_signed(value: float, digits: int = 4) -> str:
+    """统一数值格式（带符号，便于看方向）；单一事实源 = scripts._common.fmt_signed。"""
+    return fmt_signed(value, spec=f"+.{digits}f")
 
 
 def _run() -> dict[str, Any]:
@@ -275,7 +277,7 @@ def _render(data: dict[str, Any]) -> str:
 
     md += "\n## 开环基线（FSM=0）\n\n"
     md += (
-        f"无控制时两路光斑的稳态真值残差 RMS = **{_fmt(data['open_loop']['steady_rms'])} px**"
+        f"无控制时两路光斑的稳态真值残差 RMS = **{_fmt_signed(data['open_loop']['steady_rms'])} px**"
         f"（判据 {COMBINING_TOLERANCE_PX:g} px），通过 = {data['open_loop']['passes']}。\n\n"
     )
 
@@ -289,9 +291,9 @@ def _render(data: dict[str, Any]) -> str:
     md += "|----------|---|---|---|---|-------|-------|---------------|----------|------|\n"
     for r in data["tuning"]:
         md += (
-            f"| {r['method']} | {_fmt(r['p'])} | {_fmt(r['i'])} | {_fmt(r['d'])} "
-            f"| {_fmt(r['k'])} | {_fmt(r['tau'])} | {_fmt(r['theta'])} "
-            f"| {_fmt(r['steady_rms'])} | {_fmt(r['command_rms'])} | {r['passes']} |\n"
+            f"| {r['method']} | {_fmt_signed(r['p'])} | {_fmt_signed(r['i'])} | {_fmt_signed(r['d'])} "
+            f"| {_fmt_signed(r['k'])} | {_fmt_signed(r['tau'])} | {_fmt_signed(r['theta'])} "
+            f"| {_fmt_signed(r['steady_rms'])} | {_fmt_signed(r['command_rms'])} | {r['passes']} |\n"
         )
     md += "\n"
 
@@ -304,9 +306,9 @@ def _render(data: dict[str, Any]) -> str:
     md += "|----------|---|---|---|--------|----------|--------------|-------------------|------|\n"
     for r in data["optimization"].values():
         md += (
-            f"| {r['name']} | {_fmt(r['p'])} | {_fmt(r['i'])} | {_fmt(r['d'])} "
-            f"| {_fmt(r['objective'])} | {r['evals']} | {r['wall_s']:.4f} "
-            f"| {_fmt(r['steady_rms'])} | {r['passes']} |\n"
+            f"| {r['name']} | {_fmt_signed(r['p'])} | {_fmt_signed(r['i'])} | {_fmt_signed(r['d'])} "
+            f"| {_fmt_signed(r['objective'])} | {r['evals']} | {r['wall_s']:.4f} "
+            f"| {_fmt_signed(r['steady_rms'])} | {r['passes']} |\n"
         )
     md += "\n"
 
@@ -320,7 +322,7 @@ def _render(data: dict[str, Any]) -> str:
     for r in data["rate_scan"]["pairs"]:
         md += (
             f"| {r['camera_hz']:g} | {r['control_hz']:g} "
-            f"| {_fmt(r['steady_rms'])} | {_fmt(r['command_rms'])} "
+            f"| {_fmt_signed(r['steady_rms'])} | {_fmt_signed(r['command_rms'])} "
             f"| {'✓' if r['passes'] else '✗'} |\n"
         )
     md += "\n"

@@ -12,7 +12,7 @@ the subset the reports actually use (headings, GFM tables, fenced code,
 nested lists, blockquotes, links, images, bold / italic / inline code, ``<br>``,
 and the ``<!-- provenance:start -->`` block the repo's reporting rules require).
 It is pure: file access and image size limits live in the caller
-(``scripts/dev/render_report_artifact.py``), which passes an ``image_resolver``.
+(``scripts/report/render_report_artifact.py``), which passes an ``image_resolver``.
 
 Usage from the CLI is in ``docs/dev/report_artifact.md``; the skills that
 prescribe reports (``slm-mil-transfer``, ``ao-optical-path-calibration``,
@@ -617,7 +617,7 @@ def render_report_html(
 {report.body_html}
 </main>
 </div>
-<footer class="report-foot">由 <code>scripts/dev/render_report_artifact.py</code> 渲染；原始证据以报告源文件与 <code>data/</code> 采集目录为准，本页面仅为其可读呈现。</footer>
+<footer class="report-foot">由 <code>scripts/report/render_report_artifact.py</code> 渲染；原始证据以报告源文件与 <code>data/</code> 采集目录为准，本页面仅为其可读呈现。</footer>
 </div>
 </body>
 </html>

@@ -67,7 +67,7 @@ CLI 入口：`python -m ao_shaping.tools.slm.calibration.diffraction_efficiency 
 
 - `measure` 前需先跑 `python -m ao_shaping.tools.slm.calibration` 生成光路标定 `.npz`。
 - `probe` 是**不需要**标定 `.npz`、也不走焦面/FWHM 门禁的轻量单点探针：给一个灰度深度，量该灰度下
-  ±1 级是否被点亮、能量占比与散斑形状，用于上机前确认 SLM 真在调制、或快速比对 `gray`/`phase` 命令轴。
+  ±1 级是否被点亮、能量占比与散斑形状，用于实验前确认 SLM 真在调制、或快速比对 `gray`/`phase` 命令轴。
   缺省按 `--period-px` 估算 ±1 级间距（本台误差可达数倍），已知实测间距时应传 `--separation-px`；
   SLM 与相机 90° 交叉时须显式给 `--lobe-axis`。产物落 `--out-dir`（默认 `data/diffraction_efficiency/probe`）。
 - `analyze` 对已保存的扫描 CSV 重新拟合（离线，不碰硬件），用于复算与门禁复核。

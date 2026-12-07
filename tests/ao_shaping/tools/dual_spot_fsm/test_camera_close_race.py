@@ -8,7 +8,7 @@
 * :meth:`Camera.close` / :meth:`Camera.stop` 之后的触发是安全空操作，
   组号与帧数都不再变化。
 
-全离线：只用 :class:`SimulatedCamera`，不访问真实硬件或 SDK。
+全离线：只用 :class:`SimulatedCamera`，不访问实验或 SDK。
 """
 
 from __future__ import annotations

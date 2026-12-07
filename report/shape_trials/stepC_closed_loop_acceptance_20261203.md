@@ -3,7 +3,7 @@
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
 > **数据/关联脚本**: [`scripts/slm/continuous_shaping_run_20261128.py`](../../scripts/slm/continuous_shaping_run_20261128.py)
-> **运行环境**: 离线+硬件；13:20:59–13:21:20 UTC 上机占用 SLM #1 / CCD (daheng:0) / 激光 (1064 nm)，持锁 21.447 s，单次 open/close，未回零、未改激光状态
+> **运行环境**: 离线+硬件；13:20:59–13:21:20 UTC 实验占用 SLM #1 / CCD (daheng:0) / 激光 (1064 nm)，持锁 21.447 s，单次 open/close，未回零、未改激光状态
 > **说明**: Step C 闭环验收三栏报告：执行协议与逐次写入-采集对应通过，模型-闭环契合度未通过（首路径点 waypoint_blocked，delivery1920 12 探针 corr 0.7665 / rel 0.6447 不达门禁）。证据 data/debug/grid1920_recalibration_20261203/session_20261203_132059/。
 <!-- provenance:end -->
 

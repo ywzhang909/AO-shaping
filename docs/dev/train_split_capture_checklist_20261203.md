@@ -1,4 +1,4 @@
-# 同光路 7 模单模 train 划分采集上机清单（2026-12-03）
+# 同光路 7 模单模 train 划分采集实验清单（2026-12-03）
 
 ## 0. 当前设备占用声明
 
@@ -9,15 +9,15 @@
 
 ## 1. 目标与离线就绪状态
 
-- 目的：为前向模型重拟合补 `split=train` 的 7 模单模数据。现有 `b1_single_mode_20261130`
-  全部是 `test` / `calibration`，不能用于训练（训练用 test 会污染留出打分）。
+- 目的：为物理预测模型重拟合补 `split=train` 的 7 模单模数据。现有 `b1_single_mode_20261130`
+  全部是 `test` / `calibration`，不能用于训练（训练用 test 会污染验证集打分）。
 - 脚本：`scripts/slm/single_mode_abba_capture_20261130.py`，已加 `--split {test,train,validation}`（默认 `test`），
   提交 `dbc22c5f`。自检通过：`.venv\Scripts\python.exe scripts\slm\single_mode_abba_capture_20261130.py --self-test`。
 - plan-only 默认参数：`modes=(5..11) amp=±0.1 rad repeats=6 frames=5`，
   `probes=168 frames=840 (+ 标定段 5 探针)`；参考历史 manifest 为 168 ABBA + 10 calibration = 178 行。
 - `--out data/debug/slm_transfer/b1_single_mode_train_20261203` 目前不存在；`bench.lock` 当前不存在（空闲）。
 
-## 2. 上机前只读核对（不要跳过第 2 项）
+## 2. 实验前只读核对（不要跳过第 2 项）
 
 ```powershell
 Set-Location "D:\Projects\TIFO\AO-shaping"
