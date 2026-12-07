@@ -43,6 +43,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "libs"))
 sys.path.insert(0, str(ROOT))
 
+from scripts._common import fmt_signed
+
 from ao_shaping.tools.dual_spot_fsm.sim_beam_combining import (
     CombiningSimConfig,
     DualSpotCombiningSim,
@@ -125,9 +127,9 @@ class ConfigResult:
     rows: list[MethodRow] = field(default_factory=list)
 
 
-def _fmt(value: float, digits: int = 4) -> str:
-    """统一数值格式（带符号，便于看方向）。"""
-    return f"{value:+.{digits}f}"
+def _fmt_signed(value: float, digits: int = 4) -> str:
+    """统一数值格式（带符号，便于看方向）；单一事实源 = scripts._common.fmt_signed。"""
+    return fmt_signed(value, spec=f"+.{digits}f")
 
 
 def _pid_to_std(p: float, i: float, d: float) -> tuple[float, float, float]:
@@ -342,8 +344,8 @@ def _render(data: dict[str, Any]) -> str:
         tau_c_str = "默认(θ)" if cfg["tau_c"] is None else f"{cfg['tau_c']:g} s"
         md.append(
             f"| {cfg['name']} | {cfg['control_rate_hz']:g} | {tau_c_str} "
-            f"| {_fmt(fit['k'])} | {_fmt(fit['tau'])} | {_fmt(fit['theta'])} "
-            f"| {_fmt(fit['residual'])} |\n"
+            f"| {_fmt_signed(fit['k'])} | {_fmt_signed(fit['tau'])} | {_fmt_signed(fit['theta'])} "
+            f"| {_fmt_signed(fit['residual'])} |\n"
         )
     md.append("\n")
 
@@ -367,10 +369,10 @@ def _render(data: dict[str, Any]) -> str:
         for row in sorted(cfg["rows"], key=lambda r: r["steady_rms"]):
             md.append(
                 f"| `{row['method']}` | {row['source']} "
-                f"| {_fmt(row['p'])} | {_fmt(row['i'])} | {_fmt(row['d'])} "
-                f"| {_fmt(row['steady_rms'])} | {_fmt(row['command_rms'])} "
-                f"| {_fmt(row['overshoot'])} | {_fmt(row['pm_deg'], 2)} "
-                f"| {_fmt(row['gm_db'], 2)} "
+                f"| {_fmt_signed(row['p'])} | {_fmt_signed(row['i'])} | {_fmt_signed(row['d'])} "
+                f"| {_fmt_signed(row['steady_rms'])} | {_fmt_signed(row['command_rms'])} "
+                f"| {_fmt_signed(row['overshoot'])} | {_fmt_signed(row['pm_deg'], 2)} "
+                f"| {_fmt_signed(row['gm_db'], 2)} "
                 f"| {'✓' if row['passes'] else '✗'} |\n"
             )
         md.append("\n")
@@ -386,7 +388,7 @@ def _render(data: dict[str, Any]) -> str:
             )
             md.append(
                 f"**阶跃辨识排序**：{step_names}。"
-                f"最优 `{best['method']}` 稳态残差 {_fmt(best['steady_rms'])} px。\n\n"
+                f"最优 `{best['method']}` 稳态残差 {_fmt_signed(best['steady_rms'])} px。\n\n"
             )
         relay_sorted = sorted(relay_rows, key=lambda r: r["steady_rms"])
         if relay_sorted:
@@ -416,7 +418,7 @@ def _render(data: dict[str, Any]) -> str:
         "| 方法 | 特点 | 适用条件 |\n|------|------|----------|\n"
         "| `ziegler_nichols_relay` | Kp=0.6Ku，快但裕度偏低 | 继电反馈可用、"
         "追求速度 |\n"
-        "| `tyreus_luyben` | |Kp| 约为 ZN 一半、Ti 更长，更保守 | 继电反馈可用、"
+        r"| `tyreus_luyben` | \|Kp\| 约为 ZN 一半、Ti 更长，更保守 | 继电反馈可用、"
         "执行器动作需更小 |\n\n"
     )
     md.append(

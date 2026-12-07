@@ -27,6 +27,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "libs"))
 sys.path.insert(0, str(ROOT))
 
+from scripts._common import fmt_signed
+
 from ao_shaping.tools.dual_spot_fsm.__main__ import (
     run_tuning,
     run_tuning_full_chain,
@@ -52,9 +54,9 @@ METHODS = ("ziegler_nichols", "cohen_coon", "amigo")
 FULL_CHAIN_METHOD = "cohen_coon"
 
 
-def _fmt(value: float, digits: int = 4) -> str:
-    """统一数值格式（带符号，便于看方向）。"""
-    return f"{value:+.{digits}f}"
+def _fmt_signed(value: float, digits: int = 4) -> str:
+    """统一数值格式（带符号，便于看方向）；单一事实源 = scripts._common.fmt_signed。"""
+    return fmt_signed(value, spec=f"+.{digits}f")
 
 
 def _run() -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
@@ -107,7 +109,7 @@ def render_markdown(
     md += "## 结论\n\n"
     md += (
         f"数字 FOPDT 阶跃响应可稳定反演过程参数：标称用例拟合 "
-        f"K={_fmt(fit['k'])}（真值 {_fmt(nominal['truth']['k'])}）、"
+        f"K={_fmt_signed(fit['k'])}（真值 {_fmt_signed(nominal['truth']['k'])}）、"
         f"τ={fit['tau']:.4f} s（真值 {nominal['truth']['tau']:.4f} s）、"
         f"θ={fit['theta']:.4f} s（真值 {nominal['truth']['theta']:.4f} s），"
         f"归一化残差 {fit['residual']:.4f}。噪声 σ=1 与 100 Hz 降采样下"
@@ -163,7 +165,7 @@ def render_markdown(
         f = item["fit"]
         t = item["truth"]
         md += (
-            f"| {item['name']} | {_fmt(t['k'])} | {_fmt(f['k'])} "
+            f"| {item['name']} | {_fmt_signed(t['k'])} | {_fmt_signed(f['k'])} "
             f"| {t['tau']:.4f} | {f['tau']:.4f} "
             f"| {t['theta']:.4f} | {f['theta']:.4f} "
             f"| {f['residual']:.4f} | {f['n_samples']} | {f['dt']:.4f} |\n"
@@ -180,8 +182,8 @@ def render_markdown(
         ti = pid["p"] / pid["i"]
         td = pid["d"] / pid["p"]
         md += (
-            f"| `{method}` | {_fmt(pid['p'])} | {ti:.4f} | {td:.4f} "
-            f"| {_fmt(pid['p'])} | {_fmt(pid['i'])} | {_fmt(pid['d'])} |\n"
+            f"| `{method}` | {_fmt_signed(pid['p'])} | {ti:.4f} | {td:.4f} "
+            f"| {_fmt_signed(pid['p'])} | {_fmt_signed(pid['i'])} | {_fmt_signed(pid['d'])} |\n"
         )
     md += "\n"
 
@@ -189,19 +191,19 @@ def render_markdown(
     md += "| 用例 | " + " | ".join(f"`{m}`" for m in METHODS) + " |\n"
     md += "|------|" + "|".join("---" for _ in METHODS) + "|\n"
     for item in cases:
-        values = " | ".join(_fmt(item["tunings"][m]["p"]) for m in METHODS)
+        values = " | ".join(_fmt_signed(item["tunings"][m]["p"]) for m in METHODS)
         md += f"| {item['name']} | {values} |\n"
     md += "\n"
 
     md += "## 继电反馈交叉验证\n\n"
     if relay:
         md += (
-            f"- 临界增益 `Ku={_fmt(float(relay['ku']))}`、极限周期 "
+            f"- 临界增益 `Ku={_fmt_signed(float(relay['ku']))}`、极限周期 "
             f"`Tu={float(relay['tu']):.4f} s`，方法 `{relay['method']}`。\n"
         )
         md += (
-            f"- 整定：`P={_fmt(float(relay['p']))}`、"
-            f"`I={_fmt(float(relay['i']))}`、`D={_fmt(float(relay['d']))}`。\n"
+            f"- 整定：`P={_fmt_signed(float(relay['p']))}`、"
+            f"`I={_fmt_signed(float(relay['i']))}`、`D={_fmt_signed(float(relay['d']))}`。\n"
         )
         md += "- 与开环法方向一致（同为负值），幅值介于 ZN 与 AMIGO 之间。\n\n"
     else:
@@ -209,8 +211,8 @@ def render_markdown(
 
     md += "## 全链路注入验证\n\n"
     md += (
-        f"- 选中公式 `{chain['method']}`：`P={_fmt(chain['p'])}`、"
-        f"`I={_fmt(chain['i'])}`、`D={_fmt(chain['d'])}`。\n"
+        f"- 选中公式 `{chain['method']}`：`P={_fmt_signed(chain['p'])}`、"
+        f"`I={_fmt_signed(chain['i'])}`、`D={_fmt_signed(chain['d'])}`。\n"
     )
     md += (
         f"- 模拟相机 + 假串口：完成 {chain['done']} 组，闭环命令 "

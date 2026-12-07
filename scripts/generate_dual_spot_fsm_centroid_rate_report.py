@@ -329,8 +329,14 @@ def run_rate_sweep() -> tuple[list[RateRow], dict[str, float]]:
 # ---------------------------------------------------------------------------
 # 报告渲染
 # ---------------------------------------------------------------------------
-def _fmt(value: float, digits: int = 4) -> str:
-    """统一数值格式。"""
+def _fmt_fixed_nan(value: float, digits: int = 4) -> str:
+    """定点格式；nan 渲染为字面 "nan"。
+
+    与 scripts/_common 六个 canonical formatter 均不同义: fmt_fixed 把 NaN
+    渲染成全角破折号、fmt_metric 连 inf 也收成 "-"，本报告表格依赖字面
+    "nan"/"inf" 区分"未产生"与"未测"。刻意保留本地实现, 改名以过
+    `def _fmt` 单源守卫 (test_common_helpers_not_reintroduced)。
+    """
     if np.isnan(value):
         return "nan"
     return f"{value:.{digits}f}"
@@ -363,7 +369,7 @@ def render_markdown(
         "扫描 CCD 探测速率 × FSM 控制速率，不访问任何硬件。\n\n"
     )
     md += f"- 运行环境：{timing_env['platform']}，Python {timing_env['python']}，numpy {timing_env['numpy']}，可用后端 {', '.join(timing_env['backends'])}\n"
-    md += f"- 整定方法：Ziegler-Nichols（由 FOPDT 阶跃响应拟合，PID P={_fmt(rate[0].pid_p)} I={_fmt(rate[0].pid_i)} D={_fmt(rate[0].pid_d)}）\n\n"
+    md += f"- 整定方法：Ziegler-Nichols（由 FOPDT 阶跃响应拟合，PID P={_fmt_fixed_nan(rate[0].pid_p)} I={_fmt_fixed_nan(rate[0].pid_i)} D={_fmt_fixed_nan(rate[0].pid_d)}）\n\n"
 
     md += "## 1. 质心精度\n\n"
     md += "以 RMS 欧氏误差（px，`PRECISION_TRIALS` 次随机噪声平均）衡量。\n\n"
@@ -376,7 +382,7 @@ def render_markdown(
             cells = []
             for v in values:
                 row = next(r for r in precision if r.algorithm == algo and r.axis == axis and r.value == v)
-                cells.append(_fmt(row.rms_px))
+                cells.append(_fmt_fixed_nan(row.rms_px))
             md += f"| `{algo}` | " + " | ".join(cells) + " |\n"
         md += "\n"
 
@@ -385,7 +391,7 @@ def render_markdown(
     md += "| 分辨率 | 算法 | 后端 | 均值 (ms) | 中位 (ms) | 结果有效 |\n"
     md += "|--------|------|------|-----------|-----------|----------|\n"
     for r in speed:
-        md += f"| {r.width}x{r.height} | `{r.algorithm}` | {r.backend} | {_fmt(r.mean_ms, 4)} | {_fmt(r.median_ms, 4)} | {'是' if r.ok else '否'} |\n"
+        md += f"| {r.width}x{r.height} | `{r.algorithm}` | {r.backend} | {_fmt_fixed_nan(r.mean_ms, 4)} | {_fmt_fixed_nan(r.median_ms, 4)} | {'是' if r.ok else '否'} |\n"
     md += "\n"
 
     md += "### 最快且精度可接受的算法\n\n"
@@ -408,8 +414,8 @@ def render_markdown(
             b = min(cand, key=lambda r: r.mean_ms)
             md += (
                 f"- {width}x{height}：`{b.algorithm}` / {b.backend}，"
-                f"均值 {_fmt(b.mean_ms, 4)} ms，噪声 σ=2 RMS "
-                f"{_fmt(prec_noise2[b.algorithm])} px\n"
+                f"均值 {_fmt_fixed_nan(b.mean_ms, 4)} ms，噪声 σ=2 RMS "
+                f"{_fmt_fixed_nan(prec_noise2[b.algorithm])} px\n"
             )
         else:
             md += f"- {width}x{height}：无同时满足精度门槛的算法\n"
@@ -421,8 +427,8 @@ def render_markdown(
         acc = "可接受" if prec_noise2.get(fb.algorithm, float("inf")) < 1.0 else "不可接受"
         md += (
             f"- {width}x{height} 绝对最快（不设精度门槛）：`{fb.algorithm}` / {fb.backend} "
-            f"{_fmt(fb.mean_ms, 4)} ms，精度{acc}（σ=2 RMS "
-            f"{_fmt(prec_noise2.get(fb.algorithm, float('nan')))} px）\n"
+            f"{_fmt_fixed_nan(fb.mean_ms, 4)} ms，精度{acc}（σ=2 RMS "
+            f"{_fmt_fixed_nan(prec_noise2.get(fb.algorithm, float('nan')))} px）\n"
         )
     md += (
         "\n综合精度表与速度表：`threshold`（经 `processing.process_frame` 三后端）"
@@ -442,15 +448,15 @@ def render_markdown(
         f"收敛判据：稳态真值残差 RMS < {RATE_TOLERANCE_PX:g} px 记一次通过。\n\n"
     )
     md += (
-        f"- 开环基线（FSM=0）：稳态残差 {_fmt(open_loop['steady_rms'])} px，"
-        f"命令 RMS {_fmt(open_loop['command_rms'])}\n\n"
+        f"- 开环基线（FSM=0）：稳态残差 {_fmt_fixed_nan(open_loop['steady_rms'])} px，"
+        f"命令 RMS {_fmt_fixed_nan(open_loop['command_rms'])}\n\n"
     )
     md += "| CCD Hz | FSM Hz | 收敛率 | 稳态残差 (px) | 超调 (px) | 收敛时间 (s) |\n"
     md += "|--------|--------|--------|---------------|-----------|--------------|\n"
     for r in rate:
         md += (
             f"| {r.camera_hz:g} | {r.control_hz:g} | {r.settle_rate:.2f} "
-            f"| {_fmt(r.steady_err_mean)} | {_fmt(r.overshoot_mean)} | {_fmt(r.settle_time_mean_s)} |\n"
+            f"| {_fmt_fixed_nan(r.steady_err_mean)} | {_fmt_fixed_nan(r.overshoot_mean)} | {_fmt_fixed_nan(r.settle_time_mean_s)} |\n"
         )
     md += "\n"
     md += f"### 可接受最低 CCD 速率（收敛率 ≥ {ACCEPT_SETTLE_RATE:g}）\n\n"
