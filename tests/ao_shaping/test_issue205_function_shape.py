@@ -250,6 +250,10 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_THORLAB_WFS, "load_dll", 391, 0, 351),
     (_ZERNIKE_DEBUG_VIEWER, "_render_main", 389, 7, 349),
     (_CAPTURE, "capture", 333, 7, 333),
+    # 第 192 批 (2026-12-08): capture 358→323, 尾块逐字外提 (optical-probe 参照
+    # 条件落盘 + 采集完成戳)。
+    (_CAPTURE, "_cap_write_optical_probe", 34, 1, 30),
+    (_CAPTURE, "_cap_write_done_stamp", 17, 0, 14),
     (_CAPTURE, "_cap_live_reader", 37, 2, 32),
     (_CAPTURE, "_cap_load_checkpoint", 27, 4, 23),
     (_CAPTURE, "_cap_spot_xy", 36, 4, 31),
@@ -463,6 +467,11 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_R50_CERAMIC_VIEWER, "render_tab_grid", 280, 6, 250),
     (_FOCUS_PROBE, "sweep_focus", 176, 5, 153),
     (_FOCUS_PROBE, "_fp_pick_best", 57, 5, 49),
+    # 第 192 批 (2026-12-08): sweep_focus 211→171 / _fp_pick_best 58→32,
+    # 固定曝光重扫、跳过说明与精扫三块逐字外提。
+    (_FOCUS_PROBE, "_fp_fine_refine", 37, 3, 33),
+    (_FOCUS_PROBE, "_fp_fixed_exposure_sweep", 44, 2, 43),
+    (_FOCUS_PROBE, "_fp_usable", 14, 1, 11),
     (_FOCUS_PROBE, "_fp_exposure_alt", 48, 5, 41),
     (_FOCUS_PROBE, "_fp_flat_gain", 9, 2, 7),
     (_FOCUS_PROBE, "_fp_blocked_verdict", 17, 3, 14),

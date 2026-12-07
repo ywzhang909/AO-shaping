@@ -631,6 +631,41 @@ def _fp_fill_coarse_grid(
 
 
 
+def _fp_fine_refine(best, best_diopter, coarse_points, diopter_range, diopters, measure, measured, notes, refine_points):
+    # 精扫块自 _fp_pick_best 逐字平移 (#205 第 192 批)
+    # A fine sweep around the winner, so "the best of 7 refined points" is
+    # really the best and not just the middle of a coarse bracket.
+    if int(refine_points) > 2 and best_diopter is not None:
+        winner_before_fine = best_diopter
+        coarse_step = float(diopter_range) / max(int(coarse_points) // 2, 1)
+        span = (
+            float(diopter_range) / 10.0
+            if diopters is not None
+            else abs(coarse_step)
+        )
+        fine = np.linspace(
+            best_diopter - span, best_diopter + span, int(refine_points)
+        )
+        for d in fine:
+            key = round(float(d), 9)
+            if key not in measured:
+                measure(float(d))
+        fine_usable = [p for p in measured.values() if p.status == "ok"]
+        if fine_usable:
+            fine_best = max(fine_usable, key=lambda p: p.peak_per_ms)
+            if fine_best.peak_per_ms > best.peak_per_ms:
+                best, best_diopter = fine_best, fine_best.diopter_m1
+        # 上面的抛物线 note 记的是**精扫之前**的赢家; 精扫把赢家换掉时它就
+        # 与返回的 best_diopter 对不上 (真实 R4: note 说 -0.500, 结果是
+        # -0.583), 这里补一条, 让 notes 永远不跟返回值矛盾 (D5 可复算)。
+        if abs(float(best_diopter) - float(winner_before_fine)) > 1e-9:
+            notes.append(
+                f"精扫后最优点改为 {best_diopter:+.3f} m⁻¹ "
+                f"(精扫 {int(refine_points)} 点内最高 peak/ms)"
+            )
+    return best, best_diopter
+
+
 def _fp_pick_best(coarse_points, diopter_range, diopters, measure, measured, notes, refine_points, usable):
 # Best-diopter selection + parabolic refine lifted verbatim
     best: FocusPoint | None = None
@@ -658,38 +693,70 @@ def _fp_pick_best(coarse_points, diopter_range, diopters, measure, measured, not
                     f"{best_diopter:+.3f} m⁻¹"
                 )
 
-        # A fine sweep around the winner, so "the best of 7 refined points" is
-        # really the best and not just the middle of a coarse bracket.
-        if int(refine_points) > 2 and best_diopter is not None:
-            winner_before_fine = best_diopter
-            coarse_step = float(diopter_range) / max(int(coarse_points) // 2, 1)
-            span = (
-                float(diopter_range) / 10.0
-                if diopters is not None
-                else abs(coarse_step)
-            )
-            fine = np.linspace(
-                best_diopter - span, best_diopter + span, int(refine_points)
-            )
-            for d in fine:
-                key = round(float(d), 9)
-                if key not in measured:
-                    measure(float(d))
-            fine_usable = [p for p in measured.values() if p.status == "ok"]
-            if fine_usable:
-                fine_best = max(fine_usable, key=lambda p: p.peak_per_ms)
-                if fine_best.peak_per_ms > best.peak_per_ms:
-                    best, best_diopter = fine_best, fine_best.diopter_m1
-            # 上面的抛物线 note 记的是**精扫之前**的赢家; 精扫把赢家换掉时它就
-            # 与返回的 best_diopter 对不上 (真实 R4: note 说 -0.500, 结果是
-            # -0.583), 这里补一条, 让 notes 永远不跟返回值矛盾 (D5 可复算)。
-            if abs(float(best_diopter) - float(winner_before_fine)) > 1e-9:
-                notes.append(
-                    f"精扫后最优点改为 {best_diopter:+.3f} m⁻¹ "
-                    f"(精扫 {int(refine_points)} 点内最高 peak/ms)"
-                )
+        best, best_diopter = _fp_fine_refine(
+            best, best_diopter, coarse_points, diopter_range, diopters,
+            measure, measured, notes, refine_points,
+        )
     return best, best_diopter
 
+
+
+def _fp_fixed_exposure_sweep(coarse_points, ceiling_ms, diopter_range, diopters, fixed_ms, fixed_ms_box, floor_ms, max_extends, measure, measured, notes):
+    # 固定曝光重扫块自 sweep_focus 逐字平移 (#205 第 192 批)
+    # 固定曝光: 一个 pass = 整张粗扫网格 + 外扩, 全部在同一个曝光下测。
+    # 有点饱和就收缩整段曝光后重扫 (最多 FIXED_EXPOSURE_RETRIES 次) ——
+    # 只重测饱和点是不够的: 换曝光就得整段重排, 否则又是跨曝光归一化。
+    for attempt in range(FIXED_EXPOSURE_RETRIES + 1):
+        # measure 闭包只认这只盒子: 收缩后的曝光必须写回去, 否则重试轮仍在旧曝光下测。
+        fixed_ms_box[0] = fixed_ms
+        measured.clear()
+        _fp_fill_coarse_grid(
+            measure,
+            measured,
+            notes,
+            coarse_points=coarse_points,
+            diopter_range=diopter_range,
+            diopters=diopters,
+            max_extends=max_extends,
+        )
+        max_fraction = max(
+            (p.peak_fraction for p in measured.values()), default=0.0
+        )
+        n_clipped = sum(p.status == "clipped" for p in measured.values())
+        if max_fraction <= ACCEPT_HIGH:
+            break
+        new_ms = min(
+            max(fixed_ms * TARGET_FRACTION / max(max_fraction, 1e-9), floor_ms),
+            ceiling_ms,
+        )
+        if new_ms >= fixed_ms:
+            notes.append(
+                f"固定曝光 {fixed_ms:g} ms 仍有过曝 ({n_clipped} 点, "
+                f"最大占满量程 {max_fraction:.2f}), 但已到曝光窗口边界, "
+                "无法再收缩, 后续结论需人工复核"
+            )
+            break
+        notes.append(
+            f"固定曝光扫描 {n_clipped} 个点饱和 (最大占满量程 "
+            f"{max_fraction:.2f}), 整段曝光 {fixed_ms:g}→{new_ms:g} ms "
+            f"后重扫 (第 {attempt + 1} 次重试)"
+        )
+        fixed_ms = new_ms
+    fixed_ms_box[0] = fixed_ms
+    return fixed_ms
+
+
+def _fp_usable(measured, notes):
+    # 跳过点说明块自 sweep_focus 逐字平移 (#205 第 192 批)
+    usable = [p for p in measured.values() if p.status == "ok"]
+    skipped = [p for p in measured.values() if p.status != "ok"]
+    if skipped:
+        notes.append(
+            f"{len(skipped)} 个点落在可用曝光带之外"
+            f"（clipped {sum(p.status == 'clipped' for p in skipped)} / "
+            f"dim {sum(p.status == 'dim' for p in skipped)}），未参与排序"
+        )
+    return usable
 
 
 def sweep_focus(
@@ -759,6 +826,9 @@ def sweep_focus(
     fixed_ms: float | None = (
         exposure_guess if exposure_mode == EXPOSURE_MODE_FIXED else None
     )
+    # 共享可变单元: 重扫块 (#205 第 192 批) 在循环里收缩曝光, measure 闭包必须
+    # 读到**当轮**的值 —— 返回后再同步对 fill_coarse_grid 逐点取帧已经太晚。
+    fixed_ms_box: list[float | None] = [fixed_ms]
 
     def measure(d: float) -> FocusPoint:
         nonlocal exposure_guess
@@ -778,9 +848,9 @@ def sweep_focus(
             panel_shape=panel_shape,
             wavelength_nm=wavelength_nm,
             pixel_um=pixel_um,
-            fixed_exposure_ms=fixed_ms,
+            fixed_exposure_ms=fixed_ms_box[0],
         )
-        if fixed_ms is None:
+        if fixed_ms_box[0] is None:
             exposure_guess = point.exposure_ms
         measured[round(float(d), 9)] = point
         return point
@@ -796,52 +866,12 @@ def sweep_focus(
             max_extends=max_extends,
         )
     else:
-        # 固定曝光: 一个 pass = 整张粗扫网格 + 外扩, 全部在同一个曝光下测。
-        # 有点饱和就收缩整段曝光后重扫 (最多 FIXED_EXPOSURE_RETRIES 次) ——
-        # 只重测饱和点是不够的: 换曝光就得整段重排, 否则又是跨曝光归一化。
-        for attempt in range(FIXED_EXPOSURE_RETRIES + 1):
-            measured.clear()
-            _fp_fill_coarse_grid(
-                measure,
-                measured,
-                notes,
-                coarse_points=coarse_points,
-                diopter_range=diopter_range,
-                diopters=diopters,
-                max_extends=max_extends,
-            )
-            max_fraction = max(
-                (p.peak_fraction for p in measured.values()), default=0.0
-            )
-            n_clipped = sum(p.status == "clipped" for p in measured.values())
-            if max_fraction <= ACCEPT_HIGH:
-                break
-            new_ms = min(
-                max(fixed_ms * TARGET_FRACTION / max(max_fraction, 1e-9), floor_ms),
-                ceiling_ms,
-            )
-            if new_ms >= fixed_ms:
-                notes.append(
-                    f"固定曝光 {fixed_ms:g} ms 仍有过曝 ({n_clipped} 点, "
-                    f"最大占满量程 {max_fraction:.2f}), 但已到曝光窗口边界, "
-                    "无法再收缩, 后续结论需人工复核"
-                )
-                break
-            notes.append(
-                f"固定曝光扫描 {n_clipped} 个点饱和 (最大占满量程 "
-                f"{max_fraction:.2f}), 整段曝光 {fixed_ms:g}→{new_ms:g} ms "
-                f"后重扫 (第 {attempt + 1} 次重试)"
-            )
-            fixed_ms = new_ms
-
-    usable = [p for p in measured.values() if p.status == "ok"]
-    skipped = [p for p in measured.values() if p.status != "ok"]
-    if skipped:
-        notes.append(
-            f"{len(skipped)} 个点落在可用曝光带之外"
-            f"（clipped {sum(p.status == 'clipped' for p in skipped)} / "
-            f"dim {sum(p.status == 'dim' for p in skipped)}），未参与排序"
+        fixed_ms = _fp_fixed_exposure_sweep(
+            coarse_points, ceiling_ms, diopter_range, diopters, fixed_ms,
+            fixed_ms_box, floor_ms, max_extends, measure, measured, notes,
         )
+
+    usable = _fp_usable(measured, notes)
 
     best, best_diopter = _fp_pick_best(coarse_points, diopter_range, diopters, measure, measured, notes, refine_points, usable)
 
