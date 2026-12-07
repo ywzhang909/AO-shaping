@@ -742,8 +742,14 @@ class SlmModelInLoopConfig:
     read from the camera model.
     """
 
-    panel_span_px: float = 900.0
+    panel_span_px: float = 524.0
     """Width in **panel** pixels of the region the model grid covers.
+
+    2026-12-03 实验系统几何对齐 (#213, 0941b324): region=256 模型网格 x 面板采样
+    2.047 -> 524 面板像素, 与 CLI 默认值 (`runner_common`) 和
+    `data/model_in_loop_hw/bench_geometry.json` 一致; 旧默认 900 作废。
+    此前 CLI(524) 与 Config(900) 不一致被 `test_pure_passthrough_defaults_match_the_config`
+    判为静默覆盖。
 
     The model grid samples the pupil at ``panel_span_px / region`` times the SLM
     pitch, not at the SLM pitch itself. Getting this wrong makes the modelled
@@ -1761,7 +1767,7 @@ class _SimBench:
     def _turbulence_on_model_grid(self) -> np.ndarray:
         """把面板尺度的干扰屏投到模型网格: 先按光瞳裁再双线性缩。
 
-        模型网格覆盖 ``panel_span_px`` (默认 900 px) 见 pupil_center 周围,
+        模型网格覆盖 ``panel_span_px`` (默认 524 px) 见 pupil_center 周围,
         干扰屏定义在整块面板 (SLM_H x SLM_W) —— 直接整屏缩到 64 会把模型
         视场外的屏也糊进光瞳, 尺度即错。
         """
