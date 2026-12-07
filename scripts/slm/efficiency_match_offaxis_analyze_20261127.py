@@ -51,6 +51,7 @@ import ast
 import hashlib
 import importlib.util
 import json
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -142,6 +143,30 @@ def load_frozen_analyzer() -> Any:
         sys.modules[name] = module
         spec.loader.exec_module(module)
     return sys.modules[name]
+
+
+def _import_census_in_clean_process() -> list[str]:
+    """干净子进程里 import 本脚本, 返回其 sys.modules 全量模块名 (self-test 用)。
+
+    运行时纯度普查必须在子进程做, 不能读本进程 sys.modules: 本脚本会被
+    tests/ao_shaping/scripts/ 的 pytest 会话按路径加载托管, 宿主模块表里混着
+    其他脚本 (如 test_device_lock_callers 加载的探针) 带来的驱动, 读它会
+    把干净的 self-test 判成脏 (CI scripts 分片实测假红)。
+    """
+    repo = Path(__file__).resolve().parents[2]
+    code = (
+        "import importlib.util, json, sys\n"
+        f"sys.path[:0] = {str(repo)!r}, {str(repo / 'src')!r}, {str(repo / 'scripts')!r}\n"
+        f"spec = importlib.util.spec_from_file_location('census_target', {str(Path(__file__))!r})\n"
+        "mod = importlib.util.module_from_spec(spec)\n"
+        "sys.modules[spec.name] = mod\n"
+        "spec.loader.exec_module(mod)\n"
+        "print(json.dumps(sorted(sys.modules)))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-B", "-c", code], capture_output=True, text=True, check=True
+    )
+    return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
 def _imported_modules(path: Path) -> list[str]:
@@ -2287,9 +2312,11 @@ def run_self_test() -> dict[str, Any]:
         else:
             checks.append(_check("out_equals_dir.rejected", False))
 
-        # 10) 无设备 import：静态扫描本脚本的 import 语句 + 运行时模块表。
+        # 10) 无设备 import：静态扫描本脚本的 import 语句 + 干净子进程模块表。
+        # 运行时普查必须在子进程做: self-test 可被 pytest 会话按路径加载托管,
+        # 宿主 sys.modules 里混着其他脚本带来的驱动 (scripts 分片实测假红)。
         forbidden = ("gxipy", "santec", "daheng", "mvcameracontrol")
-        module_names = set(sys.modules)
+        module_names = set(_import_census_in_clean_process())
         checks.append(
             _check(
                 "no_device_imports",

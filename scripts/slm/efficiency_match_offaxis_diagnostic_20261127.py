@@ -68,6 +68,7 @@ import contextlib
 import hashlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -122,6 +123,30 @@ PREREG_SHA_POINTERS: tuple[str, ...] = (
     "derived_phase.sha256",
     "derived_phase_sha256",
 )
+
+
+def _import_census_in_clean_process() -> list[str]:
+    """干净子进程里 import 本脚本, 返回其 sys.modules 全量模块名。
+
+    纯度判据必须量"本脚本 import 时带进来了什么", 不能读本进程 sys.modules:
+    本脚本会被 tests/ao_shaping/scripts/ 的 pytest 会话按路径加载托管, 宿主模块表
+    里混着别的脚本 (如 test_device_lock_callers 加载的探针脚本) 带来的驱动,
+    读它会把干净的 self-test 判成脏 (CI scripts 分片实测假红)。
+    """
+    repo = Path(__file__).resolve().parents[2]
+    code = (
+        "import importlib.util, json, sys\n"
+        f"sys.path[:0] = {str(repo)!r}, {str(repo / 'src')!r}, {str(repo / 'scripts')!r}\n"
+        f"spec = importlib.util.spec_from_file_location('census_target', {str(Path(__file__))!r})\n"
+        "mod = importlib.util.module_from_spec(spec)\n"
+        "sys.modules[spec.name] = mod\n"
+        "spec.loader.exec_module(mod)\n"
+        "print(json.dumps(sorted(sys.modules)))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-B", "-c", code], capture_output=True, text=True, check=True
+    )
+    return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
 def utc_now() -> str:
@@ -1103,14 +1128,14 @@ def run_self_test() -> int:
     assert not top_level, f"模块顶层不得 import 设备驱动: {top_level}"
     checks.append("no BOM; no top-level device imports")
 
-    # 12) 模块级不 import 设备驱动 (self-test 进程内 sys.modules 检查)
+    # 12) 模块级不 import 设备驱动 (干净子进程 import 普查, 见辅助函数注释)
     banned_prefixes = (
         "ao_shaping.drivers.ccd.common",
         "ao_shaping.drivers.slm.santec",
         "ao_shaping.tools.kernels.device_mutex",
         "gxipy",
     )
-    leaked = [m for m in sys.modules if m.startswith(banned_prefixes)]
+    leaked = [m for m in _import_census_in_clean_process() if m.startswith(banned_prefixes)]
     assert not leaked, f"self-test 不得 import 设备驱动: {leaked}"
     checks.append("no device driver imported in self-test process")
 

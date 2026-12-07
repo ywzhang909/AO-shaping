@@ -56,6 +56,11 @@ def app() -> QApplication:
     return instance
 
 
+@pytest.mark.skipif(
+    not any(Path(p).is_file() for p in theme._FONT_FILES),
+    reason="本机无候选字体文件 (Windows msyh/consola 与 Linux Noto/WQY 都不存在, "
+    "CI 容器即如此); 注册不存在的文件无从谈起, 主题已按缺字体路径告警降级",
+)
 def test_apply_theme_registers_cjk_fonts_offscreen(app: QApplication) -> None:
     """离屏字体库为空时，主题必须注册字体，保证中文不渲成方框。
 
