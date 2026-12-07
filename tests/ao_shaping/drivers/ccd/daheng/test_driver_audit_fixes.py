@@ -400,6 +400,19 @@ def _initialize_mocks(mock_gx, mock_cam, sn="TEST001"):
         constants.GxDSStreamBufferHandlingModeEntry.NEWEST_ONLY.value,
         "NewestOnly",
     )
+    # initialize 现在把持久触发寄存器复位成连续模式 (set_trigger_mode(False),
+    # 2026-12-04 跨进程残留坑, 见 drivers/ccd/AGENTS.md 已知坑)。写后经
+    # _set_enum_readback 回读校验: 裸 MagicMock 的 int() 恰好 = 1, TriggerMode=Off(0)
+    # 必然被拦 ⇒ 这两个枚举特征也得像 PixelFormat 一样钉成 gxipy 的 (代码, 名称) 形态。
+    # 触发语义本身由 test_camera_bit_depth.py::test_daheng_initialize_resets_persisted_trigger_mode_to_off 的有状态假设备锁定。
+    mock_cam.TriggerSelector.get.return_value = (
+        constants.GxTriggerSelectorEntry.FRAME_START.value,
+        "FrameStart",
+    )
+    mock_cam.TriggerMode.get.return_value = (
+        constants.GxTriggerModeEntry.OFF.value,
+        "Off",
+    )
     mock_gx.GxPixelFormatEntry.MONO8 = 0x01080001
     manager = MagicMock()
     mock_gx.DeviceManager.return_value = manager

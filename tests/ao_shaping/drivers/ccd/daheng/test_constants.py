@@ -144,6 +144,17 @@ class TestAutoExposureUsesConstants:
             constants.GxDSStreamBufferHandlingModeEntry.NEWEST_ONLY.value,
             "NewestOnly",
         )
+        # initialize 复位持久触发寄存器 set_trigger_mode(False) 后走回读校验，
+        # 两个触发枚举同样得钉成 (代码, 名称)，否则裸 MagicMock 的 int()=1
+        # 会把 TriggerMode=Off(0) 拦成 CameraError（同 PixelFormat 的理由）。
+        mock_cam.TriggerSelector.get.return_value = (
+            constants.GxTriggerSelectorEntry.FRAME_START.value,
+            "FrameStart",
+        )
+        mock_cam.TriggerMode.get.return_value = (
+            constants.GxTriggerModeEntry.OFF.value,
+            "Off",
+        )
         # 位深以 PixelFormat 回读为准 (见 ../../test_camera_bit_depth.py)，
         # 所以假设备也得回一个可解析的 (代码, 名称)，不能留裸 MagicMock。
         mock_cam.PixelFormat.get.return_value = (

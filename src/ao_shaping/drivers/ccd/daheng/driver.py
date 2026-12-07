@@ -1363,8 +1363,12 @@ class DahengCamera(BaseCamera):
             pass
         try:
             state["exposure_time_ms"] = self.get_exposure_time_ms()
-        except Exception:  # 同上: 曝光真值读不到时保留 0.0, 不抛
-            pass
+        except Exception as exc:  # policy: 可选回读降级为 0.0 快照, 不抛 (状态查询不得因单字段炸)
+            logger.debug(
+                "Daheng 曝光回读快照失败, 该字段留 0.0: {}: {}",
+                type(exc).__name__,
+                exc,
+            )
         state["auto_time_range_ms"] = self.get_auto_exposure_range()
         return state
 
