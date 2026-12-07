@@ -6530,3 +6530,11 @@ help golden/CLI 快照/形状词表镜像三处）、`71d274f2`（复用会话 �
 5. **文档补齐**：`module_inventory.md` 三行（round_writer / gated_uniformity_objective /
    mode_basis_cache）、report/README 竖线转义、10 份生成报告尾部章节回填生成脚本、
    溯源幽灵条目逐条 prune/重生成决策（见溯源簇记录）。
+
+**#205 后续两批（2026-12-08，CI 全绿推送后推进）**：第 192 批 —— `capture` 358→323 /
+`sweep_focus` 211→171 / `_fp_pick_best` 58→32，5 个 `_fp_*`/`_cap_*` helper 逐字外提
+（`fixed_ms_box` 共享可变单元保闭包收缩语义；行为网 `test_a_clipping_pass_shrinks_the_global_exposure`
+抓到首版提取破坏闭包读并修复）；第 193 批 —— `optimize_slm_square` 386→337（rescue/205-batch-101
+`8c35a50d` 设计回灌：`_sq_resolve_objective` / `_sq_record_vec_factory` 两缝 + 删除重复 basis 校验
+副本）。两批守卫行与体积基线均同 commit 重钉；193 批按 CI 口径 per-file 重跑 optimizer 全目录 +
+形状/尺寸守卫 465 项绿。
