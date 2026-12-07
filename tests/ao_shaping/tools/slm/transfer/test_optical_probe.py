@@ -520,7 +520,22 @@ def test_assess_reuse_allows_supported_cross_bit_depth_after_normalization():
     )
     assert decision.same is True
     assert "归一化后比较" in decision.criteria["camera_format"]
-    assert "满量程 255/4095" in decision.criteria["bit_depth"]
+    assert "满量程 4095/255" in decision.criteria["bit_depth"]
+
+
+def test_assess_reuse_cross_bit_depth_does_not_rescue_different_path():
+    ref = _spot()
+    # 换光路（峰心大幅漂移 + 形状拉伸），跨位深归一化不得把它救回。
+    other = _spot(centre=(260.0, 250.0), sigma=(11.4 * 1.2, 11.7 * 0.83), seed=11)
+    current = np.clip(np.rint(other * (4095.0 / 255.0)), 0, 4095).astype(np.uint16)
+    decision = probe.assess_reuse(
+        P(camera_format="MONO12", bit_depth=12),
+        P(camera_format="MONO8", bit_depth=8),
+        current_frame=current,
+        reference_frame=ref,
+    )
+    assert decision.same is False
+    assert decision.criteria["flat"].startswith("平场斑相似度")
 
 
 def test_assess_reuse_rejects_inconsistent_cross_bit_depth_metadata():

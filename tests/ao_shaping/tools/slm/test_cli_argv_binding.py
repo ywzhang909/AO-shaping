@@ -73,6 +73,7 @@ _MODULE_PATHS: dict[str, str] = {
     "bench_fingerprint": "ao_shaping.tools.slm.panel.bench_fingerprint",
     "calibration": "ao_shaping.tools.slm.calibration",
     "focus_probe": "ao_shaping.tools.slm.panel.focus_probe",
+    "gige_ptp_probe": "ao_shaping.tools.ccd.gige_ptp_probe",
     "gray_response": "ao_shaping.tools.slm.calibration.gray_response",
     "phase_capture": "ao_shaping.tools.slm.calibration.phase_capture",
     "slm_abba_probe": "ao_shaping.tools.zernike.abba_probe",
@@ -459,6 +460,18 @@ CASES: tuple[Case, ...] = (
         ),
     ),
     Case(
+        "gige_ptp_probe",
+        "main",
+        (
+            "--out", "{out}",
+            "--cam-ids", "1,2",
+            "--n-frames", "7",
+            "--period-s", "0.5",
+            "--no-hw",
+        ),
+        stop="offline",
+    ),
+    Case(
         "slm_lut_runner",
         "run",
         (
@@ -718,7 +731,7 @@ CASES: tuple[Case, ...] = (
 #: Number of ``@click.command``-decorated functions the guard must cover.
 #: 19 -> 21 on 2026-10-19: ``focus_probe`` (cc30224d) and ``bench_fingerprint``
 #: (f34b8bf4 lineage) landed upstream as click commands without a guard case.
-EXPECTED_COMMAND_COUNT = 21
+EXPECTED_COMMAND_COUNT = 22  # +1: ccd/gige_ptp_probe (0941b324, re-pin 2026-12-07)
 
 #: Construction symbols counted by test 3.
 _SANTEC_RE = re.compile(r"(?<![\w.])Santec\s*\(")
@@ -1220,7 +1233,7 @@ _PINNED_SANTEC = {
         "slm/transfer/open_loop.py": 1,
         "slm/transfer/optical_probe.py": 1,
         "slm/transfer/replay_phases.py": 1,
-        "slm/transfer/validate.py": 1,
+        "slm/transfer/validate.py": 2,
         "ccd/drift_probe.py": 1,
         "ccd/floor_probe.py": 1,
         "ccd/short_exposure_probe.py": 1,
@@ -1259,9 +1272,10 @@ _PINNED_CAMERA = {
         "slm/transfer/exposure_policy.py": 1,
         "slm/transfer/optical_probe.py": 1,
         "slm/transfer/replay_phases.py": 1,
-        "slm/transfer/validate.py": 1,
+        "slm/transfer/validate.py": 2,
         "ccd/capture_darks.py": 1,
         "ccd/drift_probe.py": 1,
+        "ccd/gige_ptp_probe.py": 2,
         "ccd/exposure_check.py": 1,
         "ccd/floor_probe.py": 1,
         "ccd/short_exposure_probe.py": 1,
@@ -1332,6 +1346,11 @@ def test_santec_and_camera_call_sites_are_stable() -> None:
     # (Santec+1) and slm/phase_speed/measure.py (Santec+1, camera+1), both real
     # device-open sites in their hardware backends. Net with the upstream
     # deletion above: pinned totals 38 Santec / 40 camera.
+    # 2026-12-07 CI 修复重钉（事后补，特性在 12-05 合入时未同 commit 重钉）：
+    # 38 -> 39 Santec 与 40 -> 43 camera。slm/transfer/validate.py 各 +1
+    # （71d274f2 --reuse-device-session 把会话提取成第二个 open 块，复用路径与
+    # 新建路径各一）；新探针 ccd/gige_ptp_probe.py +2 camera（A/B 两机各一次
+    # create_camera("daheng")，本探针不开 SLM）。
     # #251 P0-A meta-guard: drift whose files are already registered in the
     # TODO ledger degrades to xfail (yellow, re-baseline pending across the
     # merge window); unknown drift stays a hard failure. Re-baselining in the
@@ -1340,8 +1359,8 @@ def test_santec_and_camera_call_sites_are_stable() -> None:
     drift_files: set[str] = set()
     problems: list[str] = []
     for label, actual, pinned, pinned_total in (
-        ("Santec(", santec, _PINNED_SANTEC, 38),
-        ("camera-open", camera, _PINNED_CAMERA, 40),
+        ("Santec(", santec, _PINNED_SANTEC, 39),
+        ("camera-open", camera, _PINNED_CAMERA, 43),
     ):
         drift = {f for f in set(actual) | set(pinned) if actual.get(f) != pinned.get(f)}
         if sum(actual.values()) != pinned_total or actual != pinned:

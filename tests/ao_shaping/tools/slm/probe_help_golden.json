@@ -47,6 +47,26 @@
       "--verify-only"
     ]
   },
+  "gige_ptp_probe": {
+    "body_literals": 141,
+    "body_literals_sha256": "6bfbdb9bc9b50e7a",
+    "declared": [
+      "--cam-ids",
+      "--n-frames",
+      "--no-hw",
+      "--out",
+      "--period-s"
+    ],
+    "help": "Usage: python -m ao_shaping.tools.ccd.gige_ptp_probe [OPTIONS]\n\n  验证两台 GigE 相机的帧时间戳是否共用同一时基 (PTP 对齐验证)。\n\nOptions:\n  --out TEXT          输出目录 (默认 data/gige_ptp)\n  --cam-ids TEXT      相机 id 列表 (逗号分隔, 1 或 2 个; 默认 0,1)\n  --n-frames INTEGER  每机采集帧数 (默认 50)\n  --period-s FLOAT    跨对间隔秒 (默认 0.2)\n  --no-hw             不打开硬件, 只打印采集计划 (自检用)\n  --help              Show this message and exit.",
+    "help_flags": [
+      "--cam-ids",
+      "--help",
+      "--n-frames",
+      "--no-hw",
+      "--out",
+      "--period-s"
+    ]
+  },
   "gray_response": {
     "body_literals": 84,
     "body_literals_sha256": "d1ae767aba296fce",
@@ -242,8 +262,8 @@
     ]
   },
   "slm_beam_extent": {
-    "body_literals": 16,
-    "body_literals_sha256": "2f5ff502845cb226",
+    "body_literals": 31,
+    "body_literals_sha256": "5ad0ae12034dd0c1",
     "declared": [
       "--axis",
       "--cam-id",
@@ -470,8 +490,8 @@
     ]
   },
   "slm_focus_probe": {
-    "body_literals": 138,
-    "body_literals_sha256": "ad41ff313ea49e81",
+    "body_literals": 174,
+    "body_literals_sha256": "0276d04b71b654c7",
     "declared": [
       "--cam-id",
       "--cam-type",
@@ -619,7 +639,7 @@
   },
   "slm_phase_response": {
     "body_literals": 139,
-    "body_literals_sha256": "50547eb21555e865",
+    "body_literals_sha256": "53e71d11ab31f343",
     "declared": [
       "--cam-id",
       "--exposure-ms",
@@ -633,7 +653,7 @@
       "--slot-max",
       "--slot-min"
     ],
-    "help": "Usage: python -m ao_shaping.tools.slm.panel.phase_response \n           [OPTIONS]\n\n  SLM 相位→CCD 响应探针: 验证 SLM 相位调制是否真的作用于光。\n\n  使用 memory 模式 (video_mode=0); 相位写到随机内存槽 (2~125, 排除当前槽)。\n\nOptions:\n  --probe [lens|defocus]    相位用例组 (默认 lens)\n  --slm-number INTEGER      SLM 设备编号 (默认 1)\n  --slm-wavelength INTEGER  SLM 工作波长 nm (默认 1064)\n  --cam-id INTEGER          MiiCam 相机 ID (默认 0)\n  --exposure-ms FLOAT       相机曝光 ms (默认 0.02)\n  --n-sample INTEGER        每帧平均采样数 (默认 10)\n  --slot-min INTEGER        内存槽下限 (默认 2)\n  --slot-max INTEGER        内存槽上限 (默认 125)\n  --settle-s FLOAT          写相位后稳定等待 s (默认 0.4)\n  -o, --output TEXT         输出目录 (默认 docs/slm/<probe>_probe)\n  --render-only             仅从已保存结果离线重绘/判定 (不碰硬件)\n  --help                    Show this message and exit.",
+    "help": "Usage: python -m ao_shaping.tools.slm.panel.phase_response \n           [OPTIONS]\n\n  SLM 相位→CCD 响应探针: 验证 SLM 相位调制是否真的作用于光。\n\n  使用 memory 模式 (video_mode=0); 相位写到随机内存槽 (2~125, 排除当前槽)。\n\nOptions:\n  --probe [lens|defocus]    相位用例组 (默认 lens)\n  --slm-number INTEGER      SLM 设备编号 (默认 1)\n  --slm-wavelength INTEGER  SLM 工作波长 nm (默认 1064)\n  --cam-id INTEGER          MiiCam 相机 ID (默认 0)\n  --exposure-ms FLOAT       相机曝光 ms (默认 0.02)\n  --n-sample INTEGER        每帧平均采样数 (默认 10)\n  --slot-min INTEGER        内存槽下限 (默认 2)\n  --slot-max INTEGER        内存槽上限 (默认 125)\n  --settle-s FLOAT          写相位后稳定等待 s (legacy: 已忽略, 由驱动 display_data 自动等待;\n                            参数仅为 API/CLI 兼容保留)\n  -o, --output TEXT         输出目录 (默认 docs/slm/<probe>_probe)\n  --render-only             仅从已保存结果离线重绘/判定 (不碰硬件)\n  --help                    Show this message and exit.",
     "help_flags": [
       "--cam-id",
       "--exposure-ms",
@@ -812,7 +832,7 @@
       "--wfs-order",
       "--zernike-radius"
     ],
-    "help": "Usage: python -m ao_shaping.tools.wfs.wfs_reference [OPTIONS]\n\n  SLM + WFS 参考波前标定与倾斜线性度 (三步).\n\nOptions:\n  --slm-number INTEGER        [default: 1]\n  --slm-wavelength INTEGER    [default: 532]\n  --wfs-exposure-ms FLOAT     WFS 曝光 ms (必须 ≤ 7.0)  [default: 4.0]\n  --wfs-order INTEGER         [default: 10]\n  --zernike-radius FLOAT      Step3 倾斜 Zernike 半径 px (建议 ≥1.5×光束半径)  [default:\n                              600.0]\n  --tilt-amps TEXT            倾斜幅度序列 rad (Zernike (1,1) 系数)  [default:\n                              0.1,0.2,0.4,0.8,1.6,3.2]\n  --n-avg INTEGER             每点 WFS 帧平均  [default: 5]\n  --settle-extra-s FLOAT      像素翻转估算之外的冗余等待 (s)  [default: 0.1]\n  --flat-rms-threshold FLOAT  纯平波前 RMS 合格阈值 (λ)  [default: 0.05]\n  -o, --output TEXT           报告 JSON 路径\n  --help                      Show this message and exit.",
+    "help": "Usage: python -m ao_shaping.tools.wfs.wfs_reference [OPTIONS]\n\n  SLM + WFS 参考波前标定与倾斜线性度 (三步).\n\nOptions:\n  --slm-number INTEGER        [default: 1]\n  --slm-wavelength INTEGER    [default: 532]\n  --wfs-exposure-ms FLOAT     WFS 曝光 ms (必须 ≤ 7.0)  [default: 4.0]\n  --wfs-order INTEGER         [default: 10]\n  --zernike-radius FLOAT      Step3 倾斜 Zernike 半径 px (建议 ≥1.5×光束半径)  [default:\n                              600.0]\n  --tilt-amps TEXT            倾斜幅度序列 rad (Zernike (1,1) 系数)  [default:\n                              0.1,0.2,0.4,0.8,1.6,3.2]\n  --n-avg INTEGER             每点 WFS 帧平均  [default: 5]\n  --settle-extra-s FLOAT      像素翻转估算之外的冗余等待 (s)  [default: 0.0]\n  --flat-rms-threshold FLOAT  纯平波前 RMS 合格阈值 (λ)  [default: 0.05]\n  -o, --output TEXT           报告 JSON 路径\n  --help                      Show this message and exit.",
     "help_flags": [
       "--flat-rms-threshold",
       "--help",
@@ -855,7 +875,7 @@
       "--wfs-exposure-ms",
       "--wfs-order"
     ],
-    "help": "Usage: python -m ao_shaping.tools.wfs.zernike_correction [OPTIONS]\n\n  SLM Zernike 模式法波前矫正 — 三阶段流程.\n\nOptions:\n  --stage [all|auto|matrix|closed]\n                                  执行阶段  [default: all]\n  --slm-number INTEGER            [default: 1]\n  --slm-wavelength INTEGER        [default: 532]\n  --wfs-exposure-ms FLOAT         [default: 4.0]\n  --wfs-order INTEGER             [default: 10]\n  --n-max INTEGER                 SLM 模式最大阶数  [default: 4]\n  --n-avg INTEGER                 WFS 多帧平均  [default: 3]\n  --settle-extra-s FLOAT          像素翻转估算之外的冗余等待 (s)  [default: 0.1]\n  --radius-factor TEXT            扫描半径 = 光束半径 × 该列表 (默认避开 1.0×:\n                                  R≈光束半径时大振幅击穿拟合)  [default: 1.5,2.0]\n  --radii TEXT                    直接指定扫描半径 px (逗号分隔, 覆盖 --radius-factor)\n  --amps TEXT                     幅度 rad 列表 (各测 ±)  [default: 2,5,10]\n  --outlier-factor FLOAT          逐点异常剔除: 同组 |resp| 偏离中位数超过该倍数则剔除  [default:\n                                  3.0]\n  --coverage-tol INTEGER          统一半径选择: 覆盖度容差内取最小 R (实测 R=300 优于 R=400 条件数\n                                  5×)  [default: 1]\n  --radius-scan TEXT              阶段1 半径诊断扫描列表 px  [default:\n                                  120,200,300,450,600]\n  --n-iter INTEGER                闭环迭代轮数  [default: 3]\n  --gain FLOAT                    闭环增益  [default: 0.8]\n  --leak FLOAT                    闭环泄漏因子  [default: 0.0]\n  --quick                         快速模式 (单尺寸/单幅度)\n  --save-phase                    debug: 额外保存每轮实际上屏 uint16 灰度相位 (npy, 每张\n                                  ~4.6MB)\n  --export-correction / --no-export-correction\n                                  导出可复原的矫正相位 CSV (驱动 Santec.save_phase_to_csv;\n                                  文件名含 序列号/波长/shift/半径/时间 + sidecar JSON 元数据)\n                                  [default: export-correction]\n  --export-dir TEXT               矫正相位导出目录  [default: data/slm_corrections]\n  -o, --output-dir TEXT           [default: data/zernike_correction]\n  --help                          Show this message and exit.",
+    "help": "Usage: python -m ao_shaping.tools.wfs.zernike_correction [OPTIONS]\n\n  SLM Zernike 模式法波前矫正 — 三阶段流程.\n\nOptions:\n  --stage [all|auto|matrix|closed]\n                                  执行阶段  [default: all]\n  --slm-number INTEGER            [default: 1]\n  --slm-wavelength INTEGER        [default: 532]\n  --wfs-exposure-ms FLOAT         [default: 4.0]\n  --wfs-order INTEGER             [default: 10]\n  --n-max INTEGER                 SLM 模式最大阶数  [default: 4]\n  --n-avg INTEGER                 WFS 多帧平均  [default: 3]\n  --settle-extra-s FLOAT          像素翻转估算之外的冗余等待 (s)  [default: 0.0]\n  --radius-factor TEXT            扫描半径 = 光束半径 × 该列表 (默认避开 1.0×:\n                                  R≈光束半径时大振幅击穿拟合)  [default: 1.5,2.0]\n  --radii TEXT                    直接指定扫描半径 px (逗号分隔, 覆盖 --radius-factor)\n  --amps TEXT                     幅度 rad 列表 (各测 ±)  [default: 2,5,10]\n  --outlier-factor FLOAT          逐点异常剔除: 同组 |resp| 偏离中位数超过该倍数则剔除  [default:\n                                  3.0]\n  --coverage-tol INTEGER          统一半径选择: 覆盖度容差内取最小 R (实测 R=300 优于 R=400 条件数\n                                  5×)  [default: 1]\n  --radius-scan TEXT              阶段1 半径诊断扫描列表 px  [default:\n                                  120,200,300,450,600]\n  --n-iter INTEGER                闭环迭代轮数  [default: 3]\n  --gain FLOAT                    闭环增益  [default: 0.8]\n  --leak FLOAT                    闭环泄漏因子  [default: 0.0]\n  --quick                         快速模式 (单尺寸/单幅度)\n  --save-phase                    debug: 额外保存每轮实际上屏 uint16 灰度相位 (npy, 每张\n                                  ~4.6MB)\n  --export-correction / --no-export-correction\n                                  导出可复原的矫正相位 CSV (驱动 Santec.save_phase_to_csv;\n                                  文件名含 序列号/波长/shift/半径/时间 + sidecar JSON 元数据)\n                                  [default: export-correction]\n  --export-dir TEXT               矫正相位导出目录  [default: data/slm_corrections]\n  -o, --output-dir TEXT           [default: data/zernike_correction]\n  --help                          Show this message and exit.",
     "help_flags": [
       "--amps",
       "--coverage-tol",
@@ -909,7 +929,7 @@
       "--wfs-order",
       "--zernike-radius"
     ],
-    "help": "Usage: python -m ao_shaping.tools.wfs.zernike_response [OPTIONS]\n\n  SLM Zernike 模式 → WFS 读数 响应矩阵标定.\n\nOptions:\n  --slm-number INTEGER      [default: 1]\n  --slm-wavelength INTEGER  SLM 波长 nm  [default: 532]\n  --wfs-exposure-ms FLOAT   WFS 曝光 ms (必须 ≤ 7.0)  [default: 4.0]\n  --wfs-order INTEGER       WFS Zernike 拟合阶数 (有效 2..10, 10 → 66 项)  [default:\n                            10]\n  --n-max INTEGER           扫描的 SLM Zernike 最大阶数 (4 → 15 模式)  [default: 4]\n  --zernike-radius FLOAT    Zernike 归一化半径 px (实测光束半径≈200px; 建议 ≥1.5×光束半径,\n                            R≈光束半径时大振幅会击穿 WFS 拟合)  [default: 300.0]\n  --amplitude-rad FLOAT     推拉扰动幅度 rad (Zernike 系数)  [default: 5.0]\n  --n-avg INTEGER           每点 WFS 帧平均  [default: 2]\n  --n-cycles INTEGER        推拉循环次数 (估方差)  [default: 2]\n  --shift-x INTEGER         SLM shift_x (默认读设备配置)\n  --shift-y INTEGER         SLM shift_y (默认读设备配置)\n  --exclude-tip-tilt        排除 tip/tilt 模式 (DLL [2],[3])\n  --settle-extra-s FLOAT    像素翻转估算之外的冗余等待 (s)  [default: 0.1]\n  -o, --output TEXT         输出 h5 路径 (默认 data/zernike_response_matrix/)\n  --verify TEXT             离线校验已保存的 h5 (不接触硬件); 指定后忽略其他选项\n  --export-correction TEXT  离线导出驱动可消费的灰度矫正 CSV (官方软件/驱动可直接加载; 不接触硬件); 需配合\n                            --w-file\n  --w-file TEXT             WFS 波前 JSON (66 长, 单位 λ; 或含 w/w_before 键的字典); 仅用于\n                            --export-correction\n  --out-correction TEXT     矫正 CSV 输出路径 (默认: 输入 h5 同目录\n                            <stem>_correction_gray.csv)\n  --export-shift            把 config shift 烘焙进矫正 CSV (灰度编码前\n                            Santec.shift_phase; shift 默认取 h5\n                            device_config.shift_x/y)\n  --export-shift-x INTEGER  烘焙平移 shift_x (默认读 h5 device_config)\n  --export-shift-y INTEGER  烘焙平移 shift_y (默认读 h5 device_config)\n  --help                    Show this message and exit.",
+    "help": "Usage: python -m ao_shaping.tools.wfs.zernike_response [OPTIONS]\n\n  SLM Zernike 模式 → WFS 读数 响应矩阵标定.\n\nOptions:\n  --slm-number INTEGER      [default: 1]\n  --slm-wavelength INTEGER  SLM 波长 nm  [default: 532]\n  --wfs-exposure-ms FLOAT   WFS 曝光 ms (必须 ≤ 7.0)  [default: 4.0]\n  --wfs-order INTEGER       WFS Zernike 拟合阶数 (有效 2..10, 10 → 66 项)  [default:\n                            10]\n  --n-max INTEGER           扫描的 SLM Zernike 最大阶数 (4 → 15 模式)  [default: 4]\n  --zernike-radius FLOAT    Zernike 归一化半径 px (实测光束半径≈200px; 建议 ≥1.5×光束半径,\n                            R≈光束半径时大振幅会击穿 WFS 拟合)  [default: 300.0]\n  --amplitude-rad FLOAT     推拉扰动幅度 rad (Zernike 系数)  [default: 5.0]\n  --n-avg INTEGER           每点 WFS 帧平均  [default: 2]\n  --n-cycles INTEGER        推拉循环次数 (估方差)  [default: 2]\n  --shift-x INTEGER         SLM shift_x (默认读设备配置)\n  --shift-y INTEGER         SLM shift_y (默认读设备配置)\n  --exclude-tip-tilt        排除 tip/tilt 模式 (DLL [2],[3])\n  --settle-extra-s FLOAT    像素翻转估算之外的冗余等待 (s)  [default: 0.0]\n  -o, --output TEXT         输出 h5 路径 (默认 data/zernike_response_matrix/)\n  --verify TEXT             离线校验已保存的 h5 (不接触硬件); 指定后忽略其他选项\n  --export-correction TEXT  离线导出驱动可消费的灰度矫正 CSV (官方软件/驱动可直接加载; 不接触硬件); 需配合\n                            --w-file\n  --w-file TEXT             WFS 波前 JSON (66 长, 单位 λ; 或含 w/w_before 键的字典); 仅用于\n                            --export-correction\n  --out-correction TEXT     矫正 CSV 输出路径 (默认: 输入 h5 同目录\n                            <stem>_correction_gray.csv)\n  --export-shift            把 config shift 烘焙进矫正 CSV (灰度编码前\n                            Santec.shift_phase; shift 默认取 h5\n                            device_config.shift_x/y)\n  --export-shift-x INTEGER  烘焙平移 shift_x (默认读 h5 device_config)\n  --export-shift-y INTEGER  烘焙平移 shift_y (默认读 h5 device_config)\n  --help                    Show this message and exit.",
     "help_flags": [
       "--amplitude-rad",
       "--exclude-tip-tilt",
