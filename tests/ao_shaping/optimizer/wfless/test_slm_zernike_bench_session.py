@@ -12,7 +12,6 @@ here.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 
 import numpy as np
 
@@ -70,14 +69,16 @@ def _session(**overrides):
 
 
 # --------------------------------------------------------------------------
-# capture: clip -> z2p -> to_gray -> display -> sleep -> grab, in that order
+# capture: clip -> z2p -> to_gray -> display -> grab, in that order
 # --------------------------------------------------------------------------
 def test_capture_clips_coeffs_and_orders_events(monkeypatch):
     """One candidate goes through the full sequence exactly once.
 
     The coefficient clip to ±``ZERNIKE_CLIP`` must happen *before* phase
-    synthesis, and the frame must be grabbed only after the display write and
-    the response-time wait.
+    synthesis, and the frame must be grabbed only after the display write.
+    The old response-time ``time.sleep`` link is gone (b88de817 去除重复像素
+    翻转等待, settle 归 capture_settled/驱动层), so the module no longer
+    exposes ``time`` and no sleep event sits between display and grab.
     """
     events: list[str] = []
     seen_coeffs: list[np.ndarray] = []
@@ -96,16 +97,13 @@ def test_capture_clips_coeffs_and_orders_events(monkeypatch):
 
     monkeypatch.setattr(engine, "zernike_to_phase", fake_z2p)
     monkeypatch.setattr(engine, "display_rotating", fake_display)
-    monkeypatch.setattr(
-        engine, "time", SimpleNamespace(sleep=lambda seconds: events.append("sleep"))
-    )
 
     cam = _FakeCam(np.full((4, 4), 100, dtype=np.uint8), events)
     session = _session(cam=cam, to_gray=fake_to_gray, n_eval_frames=5)
 
     clipped, phase_gray, img = session.capture(np.array([6.0, -7.0, 0.5]))
 
-    assert events == ["z2p", "to_gray", "display", "sleep", "grab"]
+    assert events == ["z2p", "to_gray", "display", "grab"]
     np.testing.assert_array_equal(seen_coeffs[0], [5.0, -5.0, 0.5])
     np.testing.assert_array_equal(clipped, [5.0, -5.0, 0.5])
     assert cam.grabbed == [5]

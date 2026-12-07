@@ -535,7 +535,6 @@ def _patch_probe(
         "ao_shaping.utils.image.hardware_utils.open_camera", fake_open_camera
     )
     monkeypatch.setattr("ao_shaping.optimizer.wfless.slm_zernike_pib.Santec", ProbeSlm)
-    monkeypatch.setattr("ao_shaping.runners.slm.slm_shaping_runner.time.sleep", lambda _: None)
     monkeypatch.setattr(
         "ao_shaping.utils.image.hardware_utils.auto_find_exposure_and_center",
         fake_auto_find,

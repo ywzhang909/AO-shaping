@@ -105,6 +105,9 @@ def _fake_comps() -> SimpleNamespace:
         center=torch.tensor([960.0, 600.0]),
         log_width=torch.tensor([np.log(400.0), np.log(300.0)]),
         registration_value=0.0,
+        # fit() 读 comps.model.lowfreq_sigma 下发 lowfreq_sigma_panel_px；
+        # 真模型该值来自 FitParameters 默认 (differentiable_defocus_uniformity)。
+        lowfreq_sigma=12.0,
     )
     old = SimpleNamespace(
         grid_size=64, fft_size=256, pixel_samples=2, origin_xy=[960.0, 600.0]

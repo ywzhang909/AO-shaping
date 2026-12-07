@@ -854,7 +854,7 @@ def fake_devices(monkeypatch):
 
     monkeypatch.setattr(santec_pkg, "Santec", _slm)
     monkeypatch.setattr(ccd_common, "create_camera", _cam)
-    monkeypatch.setattr(phase_display, "time", type("T", (), {"sleep": staticmethod(lambda _: None)}))
+    # ad98cea2 已去除 phase_display 的稳定等待 (不再有模块级 time 可钉)
     monkeypatch.setattr(phase_display, "_last_slm_slot", None)
     return made
 
