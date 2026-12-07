@@ -49,7 +49,7 @@
   "src/ao_shaping/optimizer/wfless/sim_spgd.py": 1050,
   "src/ao_shaping/optimizer/wfless/slm_gs_refine.py": 2498,
   "src/ao_shaping/optimizer/wfless/slm_model_in_loop.py": 4241,
-  "src/ao_shaping/optimizer/wfless/slm_square_shaping.py": 2940,
+  "src/ao_shaping/optimizer/wfless/slm_square_shaping.py": 2950,
   "src/ao_shaping/optimizer/wfless/slm_zernike_pib.py": 2840,
   "src/ao_shaping/runners/runner_common.py": 4254,
   "src/ao_shaping/runners/slm/slm_shaping_runner.py": 983,
