@@ -305,7 +305,7 @@ class Camera:
                         if not self._apply_gain(camera, gain):
                             logger.warning("相机 {} 增益设置失败 (gain={})", label, gain)
                         self._enable_software_trigger(camera, label)
-                except Exception as exc:
+                except Exception as exc:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
                     logger.exception("相机 {} 打开或参数配置失败", label)
                     error = (
                         f"相机 {label} 无法保留现有配置打开：{exc}"
@@ -369,7 +369,7 @@ class Camera:
             camera.set_trigger_mode(True)
             camera.set_trigger_source("software")
             logger.debug("相机 {} 软件触发已启用", label)
-        except Exception as exc:
+        except Exception as exc:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
             logger.opt(exception=exc).debug(
                 "相机 {} 不支持软件触发, 退化为自由取流", label
             )
@@ -388,7 +388,7 @@ class Camera:
         try:
             camera.set_trigger_mode(False)
             logger.debug("相机 {} 软件触发已关闭, 归一到连续取流", label)
-        except Exception as exc:
+        except Exception as exc:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
             logger.opt(exception=exc).debug(
                 "相机 {} 关闭软件触发失败 (后端可能不支持)", label
             )
@@ -399,7 +399,7 @@ class Camera:
         if callable(setter):
             try:
                 applied = bool(setter(gain))
-            except Exception:
+            except Exception:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
                 logger.exception("{} 写增益失败 (gain={})", type(camera).__name__, gain)
                 return False
             logger.debug(
@@ -409,7 +409,7 @@ class Camera:
         if hasattr(camera, "gain"):
             try:
                 setattr(camera, "gain", float(gain))
-            except Exception:
+            except Exception:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
                 logger.exception(
                     "{} 写增益属性失败 (gain={})", type(camera).__name__, gain
                 )
@@ -511,7 +511,7 @@ class Camera:
                         None if effective is None else float(effective)
                     )
                     logger.debug("相机 {} 曝光设置: {:.3f} ms", label, exposure_ms)
-                except Exception:
+                except Exception:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
                     logger.exception(
                         "相机 {} 曝光设置失败 (exposure_ms={:.3f})", label, exposure_ms
                     )
@@ -547,7 +547,7 @@ class Camera:
                     if not self._cameras[k].enable_auto_exposure(bool(enabled)):
                         ok = False
                     logger.debug("相机 {} 自动曝光: enabled={}", label, bool(enabled))
-                except Exception:
+                except Exception:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
                     logger.exception(
                         "相机 {} 自动曝光设置失败 (enabled={})", label, bool(enabled)
                     )
@@ -559,7 +559,7 @@ class Camera:
         """读取单台设备生效曝光（ms），失败返回 ``None``（调用方须持 IO 锁）。"""
         try:
             return float(self._cameras[camera].get_exposure_time_ms())
-        except Exception as exc:
+        except Exception as exc:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
             logger.opt(exception=exc).debug(
                 "相机 {} 曝光回读失败", "A" if camera == 0 else "B"
             )
@@ -610,7 +610,7 @@ class Camera:
                     continue
                 try:
                     state = getter()
-                except Exception:
+                except Exception:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
                     logger.exception(
                         "相机 {} 自动曝光状态回读失败", "A" if k == 0 else "B"
                     )
@@ -631,7 +631,7 @@ class Camera:
                 "相机 {} 开窗回读不支持", "A" if camera == 0 else "B"
             )
             return None
-        except Exception:
+        except Exception:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
             logger.exception(
                 "相机 {} 开窗回读失败", "A" if camera == 0 else "B"
             )
@@ -668,7 +668,7 @@ class Camera:
                 try:
                     self._cameras[k].reset_window(center, size)
                     logger.debug("相机 {} 开窗设置: size={} center={}", label, size, center)
-                except Exception:
+                except Exception:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
                     logger.exception(
                         "相机 {} 开窗设置失败 (size={}, center={})", label, size, center
                     )
@@ -727,7 +727,7 @@ class Camera:
                     return False, "相机已关闭"
                 try:
                     frames.append(self._grab(camera, assigned, k))
-                except Exception as exc:
+                except Exception as exc:  # policy: 相机后端能力差异 (GenICam/属性写) 异常面不可枚举, 记日志并返回失败标记
                     if self._closed_since(epoch, label, assigned):
                         self.discard_pending()
                         return False, "相机已关闭"

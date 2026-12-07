@@ -195,7 +195,7 @@ class CaptureRoundWriter:
         """退出时排空; 已有原始异常时保留原异常, 否则抛出后台写失败."""
         try:
             self.close()
-        except Exception:
+        except Exception:  # policy: 已有原始异常时只记后台落盘失败不掩盖; 无原始异常则原样上抛
             if exc_type is not None:
                 # 采集/会话已异常: 后台落盘失败仅记日志, 不掩盖原始异常.
                 logger.warning("后台 npz 落盘失败 (已有原始异常, 保留原异常)", exc_info=True)
@@ -209,7 +209,7 @@ class CaptureRoundWriter:
     async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
         try:
             await self.aclose()
-        except Exception:
+        except Exception:  # policy: 已有原始异常时只记后台落盘失败不掩盖; 无原始异常则原样上抛
             if exc_type is not None:
                 logger.warning("后台 npz 落盘失败 (已有原始异常, 保留原异常)", exc_info=True)
             else:

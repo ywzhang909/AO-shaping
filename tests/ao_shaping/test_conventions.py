@@ -2289,7 +2289,17 @@ def _markdown_table_cell_splits() -> tuple[list[str], int]:
 #: carried 7 further src/ handlers. Measured with this module's own detector: total 494, unmarked
 #: 0, so every incoming handler arrived with a `# policy:` judgement and the zero-ratchet holds.
 #: Re-pinning records the merged population; it does not endorse the 7 additions.
-_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 494
+#:
+#: 2026-12-07 (CI 清账): re-pinned 494 -> 567. Growth = the 12-04 dual_spot_fsm headless port
+#: (a60e61a9: _backends/acquisition/camera/fsm/processing, 27 handlers -- port preserves the
+#: original C++ swallow-and-degrade semantics per its README deviation table) plus round_writer
+#: (fb75470b, 2 handlers) and 44 handlers from the 12-05 mega merge (0941b324/c501b60d lineage).
+#: The 29 that landed WITHOUT any judgement were annotated this round after reading every
+#: handler in context (all log-and-degrade: capability probes, device-layer exception surfaces
+#: that cannot be enumerated, observer callbacks, and __exit__ paths that must not mask the
+#: original exception). Detector now reads total 567, unmarked 0. Recording, not endorsing:
+#: the follow-up to shrink the port's surfaces stays open with the dual_spot line.
+_MAX_BLIND_EXCEPT_HANDLERS_IN_SRC = 567
 
 #: Second ratchet over the same population: a broad catch that has actually been *judged*
 #: carries a ``# policy:`` marker naming what the layer is protecting -- within two lines
@@ -3136,6 +3146,21 @@ _UNEMITTED_FINAL_SECTIONS: dict[str, str] = {
     # THIS run's measured figures (168+10 rows, R (7,16384) rank=7); emitting it statically would
     # bake one run's numbers into every future regeneration, so it stays a recorded hand-append.
     'report/shape_trials/direction_amplitude_abba_20261201/frame_judgement_20261203/judgement_report_20261203.md': '## 4. 未达标项与局限',
+    # 2026-12-08 收尾批次（#251 CI 收口审计）。逐条查过写入点: 前十条里七份的登记脚本根本不写
+    # 这份 .md（只产 json/图/控制台，正文人工撰写，provenance 的 script 是复算入口）；
+    # 另三份的收尾段冻结的是那一次运行的测量数字或作废/历史标注（judge 重跑会在新判读表里
+    # 印"作废证据链"、sim 报告重生成会把旧 run0 数字烤进新报告）——与 frame_judgement 同判,
+    # 按"记录在案的手工附段"钉住, 而非让不可运行的生成器静态复读。
+    'report/centroid_test_visualization/centroid_test_visualization/centroid_test_report_duplicate_run.md': '## 对照结论（保留参考点）',
+    'report/hardware_checks/daheng_camera_ae_trigger_fix_20261204.md': '## 附：改动文件清单',
+    'report/shape_trials/closed_loop_speed_tsne_20261125/closed_loop_speed_analysis_20261125.md': '## 5. 数据缺口',
+    'report/shape_trials/joint_refit_20261128/summary.md': '## 4. 限制与下一步',
+    'report/shape_trials/mil_transfer_loop_20261130/mil_transfer_loop_20261130.md': '## 7. 产物与复现',
+    'report/shape_trials/pupil_b_shortloop_20261203/attribution_20261204.md': '## 7. 复现与门禁',
+    'report/shape_trials/s1f_jitter_attribution_20261127/invalid_run01_no_light/s1f_jitter_attribution_judgment_tables.md': '## 作废证据链（本目录，须保留）',
+    'report/slm_pib_bench/explore_delta/delta_scan_small.md': '## 历史结论（并入 `delta_scan.md`，勿单独引用）',
+    'report/slm_pib_shape_50px/slm_pib_sim_report/report.md': '## 历史对照（勿引用，保留作记录）',
+    'report/zernike_phase2amp/models_cv/unet_comparison.md': '## 历史推理（勿作当前结论）',
 }
 
 
@@ -4819,7 +4844,7 @@ _MIN_ENV_NAMES_READ = 15
 
 #: Platform-provided names that production code reads but this repo does not define.
 #: Requiring a doc entry for them would mean documenting Windows or Linux itself.
-_OS_ENV_NAMES: tuple[str, ...] = ("COMPUTERNAME", "USERPROFILE", "XDG_DATA_HOME")
+_OS_ENV_NAMES: tuple[str, ...] = ("COMPUTERNAME", "USERPROFILE", "XDG_DATA_HOME", "WINDIR")
 
 
 def test_env_names_read_by_code_are_documented() -> None:

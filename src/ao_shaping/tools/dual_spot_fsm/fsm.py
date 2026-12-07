@@ -252,7 +252,7 @@ class Fsm:
         try:
             self._receive += self._drain()
             positions = decode_replies(self._receive)
-        except Exception as exc:
+        except Exception as exc:  # policy: 串口/解析面异常记日志后返回空/失败哨兵, 不得把异常抛进 UI 轮询
             logger.exception("receive 解析快反回包失败")
             return []
         for position in positions:
@@ -284,7 +284,7 @@ class Fsm:
                 data += sink.read(pending)
             logger.debug("_drain: from sink，追加 {} 字节，合计 {} 字节", pending, len(data))
             return bytes(data)
-        except Exception as exc:
+        except Exception as exc:  # policy: 串口/解析面异常记日志后返回空/失败哨兵, 不得把异常抛进 UI 轮询
             logger.exception("_drain 获取串口数据流失败")
             return b""
 
@@ -298,7 +298,7 @@ class Fsm:
             res = _validate(data)
             logger.debug("validate_received_data: 本地校验, 结果={}", res)
             return res
-        except Exception as exc:
+        except Exception as exc:  # policy: 串口/解析面异常记日志后返回空/失败哨兵, 不得把异常抛进 UI 轮询
             logger.exception("validate_received_data 异常")
             return False, 0
 
@@ -315,6 +315,6 @@ class Fsm:
                 logger.debug("parse_position_data: 解析失败 data={} (hex)", data.hex())
                 return False, 0.0, 0.0
             return True, _clamp_position(x), _clamp_position(y)
-        except Exception as exc:
+        except Exception as exc:  # policy: 串口/解析面异常记日志后返回空/失败哨兵, 不得把异常抛进 UI 轮询
             logger.exception("parse_position_data 异常")
             return False, 0.0, 0.0
