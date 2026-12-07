@@ -209,3 +209,18 @@ def test_invalid_workers_rejected() -> None:
         CaptureRoundWriter(workers=0)
     with pytest.raises(ValueError):
         CaptureRoundWriter(max_pending=0)
+    with pytest.raises(ValueError):
+        CaptureRoundWriter(compresslevel=10)
+
+
+def test_compresslevel_one_writes_valid_npz(tmp_path: Path) -> None:
+    """transfer 的非默认级别走手工 zip 路径, 仍须完整落盘且不留 .tmp."""
+    target = tmp_path / "sample_0000.npz"
+    payload = dict(raw_frames=np.arange(12, dtype=np.uint16).reshape(3, 4))
+    with CaptureRoundWriter(compresslevel=1) as writer:
+        writer.submit(target, payload)
+
+    assert target.exists()
+    assert not (tmp_path / "sample_0000.npz.tmp").exists()
+    with np.load(target) as saved:
+        np.testing.assert_array_equal(saved["raw_frames"], payload["raw_frames"])

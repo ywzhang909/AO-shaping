@@ -30,11 +30,8 @@ from loguru import logger
 import argparse
 import hashlib
 import json
-import os
 import pickle
-import queue
 import sys
-import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, replace
@@ -44,6 +41,8 @@ from typing import Any
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
+
+from ao_shaping.utils.slm.round_writer import CaptureRoundWriter
 
 from .light_guard import LightGuard, OpticalPathInvalid, verify_light
 from .hardware import DeviceOpenError
@@ -481,6 +480,19 @@ def _cap_frames_at_camera_exposure(cam, read, frames_n: int):
     return np.stack(frames), clocks
 
 
+def _cap_probe_frames(args, label: str) -> int:
+    """本探针应采的帧数：编排方给了逐探针预算（``args.frames_by_label``）就按
+    标签取，否则回落到统一的 ``args.frames``。
+
+    预算缺项时**不静默回落**（键缺失抛 ``KeyError``），避免"以为在按预算采、
+    实际还是统一帧数"这类无声偏差。
+    """
+    budget = getattr(args, "frames_by_label", None)
+    if budget:
+        return int(budget[label])
+    return int(args.frames)
+
+
 def _cap_settle_enabled(args) -> bool:
     """Whether the frozen settle gate runs (default on; ``--no-settle-gate`` off)."""
     return bool(getattr(args, "settle_gate", True))
@@ -722,131 +734,22 @@ def _dataset_npz_payload(
     )
 
 
-def _write_dataset_npz(
-    path: Path,
-    payload: dict[str, np.ndarray],
-    compresslevel: int = 6,
-) -> None:
-    """Write ``payload`` to ``path`` atomically (temp file, then ``os.replace``).
+class _DatasetWriter(CaptureRoundWriter):
+    """数据集 npz 的后台落盘器 (共享 :class:`CaptureRoundWriter` 的薄封装).
 
-    ``np.savez_compressed`` would append ``.npz`` to a string path, so the temp
-    name would end in ``.npz`` and a crash mid-write would leave a file that a
-    glob over ``*.npz`` reads as a complete probe. Passing an open file handle
-    skips that suffix rule: the temp file is ``<name>.tmp`` (never matched by an
-    ``*.npz`` sweep) and only a full archive is renamed onto the final path.
-
-    ``compresslevel``: 6 走 ``np.savez_compressed`` (与旧路径逐位一致); 其他值
-    走 zipfile 手工路径, 以控制 zlib 级别。级别 1 在本机 640 MB payload 上比
-    级别 6 快 4× 而文件大小仅差 2%, 80 帧采集用它把写盘瓶颈从 94 s 压到 22 s。
-    """
-    partial = path.with_name(path.name + ".tmp")
-    try:
-        # 文件句柄路径: np.savez* 不补后缀, 临时名因此不带 .npz。
-        with partial.open("wb") as stream:
-            if compresslevel == 6:
-                # allow_pickle 显式给出 (仍是默认值): ``**payload`` 的键全部是数组,
-                # 显式传参让「哪些是数组键」对读者/类型检查都无歧义。
-                np.savez_compressed(stream, allow_pickle=True, **payload)
-            else:
-                import numpy.lib.format as _fmt
-
-                import zipfile
-
-                with zipfile.ZipFile(
-                    stream, "w", zipfile.ZIP_DEFLATED,
-                    compresslevel=compresslevel, allowZip64=True,
-                ) as zf:
-                    for key, array in payload.items():
-                        with zf.open(f"{key}.npy", "w") as entry:
-                            _fmt.write_array(entry, array, allow_pickle=True)
-        os.replace(partial, path)
-    except Exception:
-        # 半成品清掉, 让「缺失 npz」成为失败唯一可见的形态; 原异常继续上抛。
-        try:
-            partial.unlink()
-        except OSError:
-            pass
-        raise
-
-
-class _DatasetWriter:
-    """Serialise dataset npz writes on one background thread.
-
-    Why: ``np.savez_compressed`` of one probe's ~60-80 MB payload costs ~5.8 s
-    here, most of a probe's in-state overhead. Once :func:`_dataset_npz_payload`
-    has built the arrays the acquisition loop no longer needs them, so the bytes
-    are handed to one worker and the loop moves on to the next probe. One worker
-    keeps writes ordered and keeps ``savez`` from writing two files at once.
-
-    The queue is bounded: a slowing disk blocks :meth:`submit` (backpressure)
-    instead of dropping a probe or growing memory without limit. Every failure
-    is logged where it happens and re-raised together by :meth:`close`, so a
-    probe whose npz never reached the disk cannot pass silently.
+    实现与背压/原子落盘/close 汇总抛错全部委托共享类; 这里只保留 transfer
+    数据集场景的两个领域参数: 单 worker 保序、最多 3 轮在途，以及 zlib 级别
+    (级别 1 在本机 640 MB payload 上比 6 快约 4× 而体积仅差 2%).
     """
 
-    #: Pending payloads allowed before :meth:`submit` waits for the oldest one.
     MAX_PENDING = 3
-    _STOP = object()
 
-    def __init__(
-        self, workers: int = 1, compresslevel: int = 6
-    ) -> None:
-        if workers < 1:
-            raise ValueError(f"workers 至少为 1, 收到 {workers}")
-        self._workers = workers
-        self._compresslevel = compresslevel
-        self._queue: queue.Queue[Any] = queue.Queue(maxsize=self.MAX_PENDING)
-        self._errors: list[tuple[Path, Exception]] = []
-        self._closed = False
-        self._threads = [
-            threading.Thread(
-                target=self._run, name=f"dataset-writer-{i}", daemon=True
-            )
-            for i in range(workers)
-        ]
-        for t in self._threads:
-            t.start()
-
-    def submit(self, path: Path, payload: dict[str, np.ndarray]) -> None:
-        """Hand one probe's npz to the worker; blocks only when the queue is full."""
-        if self._closed:
-            raise RuntimeError(f"后台落盘器已关闭, 拒绝新任务: {path}")
-        self._queue.put((path, payload))
-
-    def _run(self) -> None:
-        while True:
-            job = self._queue.get()
-            if job is self._STOP:
-                return
-            path, payload = job
-            try:
-                _write_dataset_npz(path, payload, self._compresslevel)
-            except Exception as exc:  # policy: 单探针落盘失败先记录并继续, 最终由 close() 汇总抛出
-                logger.error(f"数据集落盘失败 (该探针 npz 未完成): {path}: {exc!r}")
-                self._errors.append((path, exc))
-
-    def close(self) -> None:
-        """Wait for every queued write, then raise one error if any failed."""
-        if self._closed:
-            return
-        self._closed = True
-        logger.info(
-            f"等待后台数据集落盘完成: 队列中还有 {self._queue.qsize()} 项 ..."
+    def __init__(self, workers: int = 1, compresslevel: int = 6) -> None:
+        super().__init__(
+            workers=workers,
+            max_pending=self.MAX_PENDING,
+            compresslevel=compresslevel,
         )
-        for _ in range(self._workers):
-            self._queue.put(self._STOP)
-        for t in self._threads:
-            t.join()
-        if self._errors:
-            first_path, first_exc = self._errors[0]
-            logger.error(
-                f"后台落盘失败 {len(self._errors)} 个任务, 首个: {first_path}: {first_exc!r}"
-            )
-            raise RuntimeError(
-                f"{len(self._errors)} 个数据集 npz 落盘失败 (数据不完整), "
-                f"首个: {first_path}: {first_exc!r}"
-            ) from first_exc
-        logger.info("后台数据集落盘已全部完成")
 
 
 def _drain_dataset_writes(writer: _DatasetWriter | None) -> None:
@@ -862,7 +765,9 @@ def _drain_dataset_writes(writer: _DatasetWriter | None) -> None:
     inflight = sys.exc_info()[1]
     try:
         writer.close()
-    except RuntimeError as exc:
+    except Exception as exc:
+        # 共享类抛出首个原始写盘异常 (不再包成 RuntimeError); 采集已异常时
+        # 仍保留原异常, 避免 finally 里的写盘失败把它顶掉。
         if inflight is None:
             raise
         logger.error(f"后台落盘失败, 但采集本身已异常退出, 保留原异常: {exc!r}")
@@ -1064,6 +969,23 @@ def capture(args, *, on_frame=None):
                 slm_serial[0] = getattr(slm, "serial_number", None)
             except Exception as exc:  # policy: 序列号读不到仅跳过按序列号保存（离线/仿真面板无此属性）
                 logger.warning(f"无法读取 SLM 序列号, 跳过最新模型按序列号保存: {exc!r}")
+            # 设备物理 2π 灰度（诊断/上报用，绝不是 rad→gray 编码标度）: SLM 已打开时读一次
+            # 设备动态值。上一轮 run7 没记它，β 归因只能回落 993。这里写进 config.json +
+            # 每条 manifest 行 + 采集日志；读不到就留空，绝不阻断采集。
+            slm_2pi_record: dict[str, Any] = {}
+            try:
+                wl_nm, gray_2pi = slm.get_wavelength_info()
+                slm_2pi_record = {
+                    "slm_wavelength_nm": int(wl_nm),
+                    "slm_physical_two_pi_gray": float(gray_2pi),
+                }
+                logger.info(
+                    f"SLM 物理 2π 灰度（设备动态读值）: {float(gray_2pi):.2f} "
+                    f"@ {int(wl_nm)} nm (slm#{args.slm_number})"
+                )
+            except Exception as exc:  # policy: 物理 2π 灰度读不到仅跳过上报，不阻断采集
+                logger.warning(f"读取 SLM 物理 2π 灰度失败（跳过上报）: {exc!r}")
+            config.update(slm_2pi_record)
             slm.set_phase_overlay(None)
             try:
                 # 落盘器随采集段创建; save_dataset 关闭时不额外起线程。
@@ -1144,6 +1066,8 @@ def capture(args, *, on_frame=None):
                     getattr(args, "ramp_periods", (64, 128)),
                 ):
                     live_label[0] = f"探针 {label}"
+                    # 本探针的帧数：逐探针预算（run8）或统一 ``args.frames``。
+                    probe_frames = _cap_probe_frames(args, label)
                     # The parallel-fit worker (or an operator) may ask capture to
                     # stop early; honour it before taking the next probe.
                     if (args.out / "stop_acquisition.request").is_file():
@@ -1196,7 +1120,7 @@ def capture(args, *, on_frame=None):
                         cam.reset_exposure_time(float(lock_ms))
                         exposure = _camera_exposure_ms(cam)
                         raw, clocks = _cap_frames_at_camera_exposure(
-                            cam, read, args.frames
+                            cam, read, probe_frames
                         )
                         frame = raw.mean(0)
                         attempt = 1
@@ -1223,8 +1147,8 @@ def capture(args, *, on_frame=None):
                             )
                             exposure = _camera_exposure_ms(cam)
                             raw, clocks = _cap_frames_at_camera_exposure(
-                                cam, read, args.frames
-                            )
+                                    cam, read, probe_frames
+                                )
                             frame = raw.mean(0)
                             if setting.status == "ok" and raw.max() < near_full_scale:
                                 break
@@ -1247,6 +1171,12 @@ def capture(args, *, on_frame=None):
                     flat_frame_name, session_zero, x, y = _cap_spot_xy(args, exposure, flat_frame_name, frame, label, session_zero, slm_serial)
                     row = _cap_sample_row(attempt, clocks, exposure, exposure_clocks, flat_frame_name, label, live_prediction, path, raw, setting, split, x, y, full_scale=full_scale, layout=layout)
                     row.update(_cap_settle_row_fields(settle))
+                    # 本探针实际采了多少帧要能查：逐探针预算下每行帧数不再统一。
+                    # ``frames`` 是逐帧时钟列表（长度即帧数），这里另存一个整数字段，
+                    # 审计不必去数列表。无预算时与 ``args.frames`` 相等，也照写，
+                    # 让历史与 run8 的 manifest 行结构一致。
+                    row["frames_n"] = probe_frames
+                    row.update(slm_2pi_record)
                     if locked_now:
                         # 强制锁定的出处也写进行内: 读某一行的人不必回查 config.json
                         # 就知道这个曝光不是阶梯选出来的, 而是被钉住的。

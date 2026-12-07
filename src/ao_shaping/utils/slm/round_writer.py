@@ -102,21 +102,29 @@ class CaptureRoundWriter:
         *,
         workers: int = 1,
         max_pending: int = DEFAULT_MAX_PENDING,
+        compresslevel: int = 6,
     ) -> None:
         """初始化后台写器并启动 ``workers`` 个消费线程.
 
         Args:
             workers: 并发压缩的 worker 线程数; ``>= 1``. ``1`` 保序, ``>1`` 并行.
             max_pending: 队列容量; ``>= 1``. 满时 ``submit`` 背压阻塞.
+            compresslevel: zlib 压缩级别 (0..9). ``6`` 走 ``np.savez_compressed``
+                (逐位等价旧路径); 其他级别走手工 zip 路径, 例如 transfer 的
+                640 MB payload 用 ``1`` 比 ``6`` 快约 4× 而体积仅差 2%.
 
         Raises:
-            ValueError: ``workers`` 或 ``max_pending`` 小于 1.
+            ValueError: ``workers`` / ``max_pending`` 小于 1, 或 ``compresslevel``
+                不在 0..9.
         """
         if workers < 1:
             raise ValueError("workers 必须 >= 1")
         if max_pending < 1:
             raise ValueError("max_pending 必须 >= 1")
+        if not 0 <= compresslevel <= 9:
+            raise ValueError("compresslevel 必须在 0..9")
         self._queue: queue.Queue[Any] = queue.Queue(maxsize=max_pending)
+        self._compresslevel = compresslevel
         self._errors: list[tuple[Path, Exception]] = []
         self._closed = False
         self._workers: list[threading.Thread] = [
@@ -228,7 +236,13 @@ class CaptureRoundWriter:
                 if item is self._STOP:
                     return
                 path, payload = item
-                self._write_atomic(path, payload)
+                if self._compresslevel == 6:
+                    # 默认路径保留两参调用: 测试可用 staticmethod 替身替换它.
+                    self._write_atomic(path, payload)
+                else:
+                    self._write_atomic_with_level(
+                        path, payload, self._compresslevel
+                    )
             except Exception as exc:
                 # 逐次记录, close 时汇总抛出; 不在此抛出以免杀死 worker.
                 # 解包本身失败时 path 未定, 无法归因到具体路径, 仅记日志并继续.
@@ -242,6 +256,15 @@ class CaptureRoundWriter:
 
     @staticmethod
     def _write_atomic(path: Path, payload: dict[str, Any]) -> None:
+        """默认压缩级别 (6) 的原子写盘; 详见 :meth:`_write_atomic_with_level`."""
+        CaptureRoundWriter._write_atomic_with_level(path, payload, 6)
+
+    @staticmethod
+    def _write_atomic_with_level(
+        path: Path,
+        payload: dict[str, Any],
+        compresslevel: int,
+    ) -> None:
         """原子写盘: 先写 ``<name>.tmp``, 再 ``os.replace`` 到目标路径.
 
         ``np.savez_compressed`` 对字符串路径会补 ``.npz`` 后缀, 直接传路径会让
@@ -249,12 +272,33 @@ class CaptureRoundWriter:
         则跳过后缀规则, 临时名 ``<name>.tmp`` 永不被误读, 仅完整归档才重命名
         为目标. 写盘前自动创建父目录, 调用方无需预建.
         失败时清掉半成品, 让「缺失 npz」成为唯一可见的失败形态.
+
+        ``compresslevel == 6`` 走 ``np.savez_compressed`` (与旧路径逐位一致);
+        其他级别走手工 zip 路径以控制 zlib 级别 (transfer 的 level 1 实测快 4×).
         """
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_name(path.name + ".tmp")
         try:
             with partial.open("wb") as stream:
-                np.savez_compressed(stream, allow_pickle=True, **payload)
+                if compresslevel == 6:
+                    np.savez_compressed(stream, allow_pickle=True, **payload)
+                else:
+                    import zipfile
+
+                    import numpy.lib.format as np_format
+
+                    with zipfile.ZipFile(
+                        stream,
+                        "w",
+                        zipfile.ZIP_DEFLATED,
+                        compresslevel=compresslevel,
+                        allowZip64=True,
+                    ) as archive:
+                        for key, array in payload.items():
+                            with archive.open(f"{key}.npy", "w") as entry:
+                                np_format.write_array(
+                                    entry, array, allow_pickle=True
+                                )
             os.replace(partial, path)
         except Exception:
             try:
