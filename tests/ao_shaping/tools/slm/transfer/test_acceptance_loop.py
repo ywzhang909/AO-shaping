@@ -451,6 +451,9 @@ def _patch_session(monkeypatch, seen, **fit_kwargs):
 
 
 def _session(tmp_path, name, **over):
+    # 测试默认关闭光路复用: 保证 run_session 只走 mock 的 capture+fit 管线,
+    # 既不打开 SLM/CCD (纯离线), 也在 seen["fit"] 里如实记录拟合次数。
+    over.setdefault("reuse_latest", False)
     return TransferSession(
         tmp_path / name,
         shapes=("square",),
@@ -570,6 +573,71 @@ def test_run_session_respects_the_round_cap(tmp_path, monkeypatch):
     )
     run_session(config)
     assert len(seen["fit"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("anchored_entry", "expected_verdict", "expected_rounds"),
+    [
+        pytest.param(
+            dict(acceptance="sequential_ccd", accepted=True, acceptance_state="accepted"),
+            "indeterminate",
+            1,
+            id="accepted-ccd-but-session-inputs-missing",
+        ),
+        pytest.param(
+            dict(acceptance="sequential_ccd", accepted=False, acceptance_state="rejected"),
+            "no_success",
+            0,
+            id="rejected-is-not-resurrected",
+        ),
+        pytest.param(
+            dict(acceptance="model_only", accepted=True, acceptance_state="model_pass"),
+            "no_success",
+            0,
+            id="model-only-is-not-device-evidence",
+        ),
+    ],
+)
+def test_run_session_serializes_acceptance_evidence_into_run_success(
+    tmp_path, monkeypatch, anchored_entry, expected_verdict, expected_rounds
+):
+    """端到端 mock: 块级 acceptance_state 必须进入会话级 run_success。"""
+    from ao_shaping.tools.slm.transfer import validate
+
+    seen: dict = {}
+    _patch_session(monkeypatch, seen, correlation=0.95, relative_l2=0.10)
+
+    def fake_validate(args):
+        seen.setdefault("validate", []).append(args)
+        if getattr(args, "mode", None) != "anchored":
+            return
+        args.out.mkdir(parents=True, exist_ok=True)
+        entries = [dict(shape="square", block=0, **anchored_entry)]
+        (args.out / "summary.json").write_text(
+            json.dumps(entries), encoding="utf-8"
+        )
+
+    monkeypatch.setattr(validate, "run", fake_validate)
+    out = run_session(
+        _session(tmp_path, "run_success_e2e", acceptance_enabled=True)
+    )
+
+    record = json.loads((out / "run_success.json").read_text(encoding="utf-8"))[
+        "run_success"
+    ]
+    assert record["verdict"] == expected_verdict
+    assert record["success"] is False
+    assert record["device"]["rounds"] == expected_rounds
+    assert record["evidence"]["ccd_blocks"] == expected_rounds
+    assert record["evidence"]["blocks"] == 1
+    assert record["evidence"]["acceptance_states"] == {
+        anchored_entry["acceptance_state"]: 1
+    }
+    assert record["evidence"]["usb_error_codes_captured"] is False
+    assert set(record["gaps"]) >= {
+        "usb_error_codes_not_captured: 未记录 USB 错误码, slm_absent 无法排除",
+        "release_reopen_interval_not_measured: 转移流程未测量释放-重开间隔",
+    }
 
 
 # ---------------------------------------------------------------------------

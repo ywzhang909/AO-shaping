@@ -6,7 +6,7 @@
 * :mod:`~.frame_source`  帧源抽象 (MiiCam 回调 / 离屏仿真), 最新帧信箱背压
 * :mod:`~.trend_buffer`  趋势环形缓冲 + CSV 导出 (纯 python)
 * :mod:`~.trend_widget`  峰值趋势折线图
-* :mod:`~.video_widget`  画面 + 质心/椭圆叠加
+* :mod:`~.video_widget`  兼容转发 shim, 实现在 :mod:`ao_shaping.gui.common.video_widget`
 * :mod:`~.profile_widget` X/Y 剖面与高斯拟合
 * :mod:`~.app`           光束质量主窗口 (:class:`BeamQualityApp`)
 * :mod:`~.shell`         多页外壳 (:class:`DesktopShellApp`), 左侧导航 + 页面栈;

@@ -258,12 +258,20 @@ def build_probe_plan(
     references: int = DEFAULT_REFERENCES,
     frames: int = 5,
     seed: int = DEFAULT_SEED,
+    frames_by_label: dict[str, int] | None = None,
+    frames_budget_source: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """构造完整的固定探针计划（含打乱后的单元顺序与会话内参考）。
 
     顺序：``reference_start`` → 8 ramp → 主体 72 状态（18 单元按 ``seed`` 打乱，
     ``references`` 个 flat 参考按等距插入）→ ``reference_end``。块内 4 位顺序
     **不**打乱。
+
+    ``frames_by_label`` 为**可选**逐探针帧数预算（label → 帧数）：不传时行为与
+    历史完全一致（每个探针统一 ``frames`` 帧，计划里不出现 ``frames_by_label``）；
+    传了则给每个探针写 ``frames`` 字段，并要求**覆盖全部探针标签**（缺项直接报错，
+    不静默回落成统一帧数）。``frames_budget_source`` 是预算出处（来源文件与取值
+    口径），只进计划与 config，供审计回溯。
     """
     if blocks < 2:
         raise SystemExit("--blocks 至少为 2（两块一致性判据需要）")
@@ -335,7 +343,21 @@ def build_probe_plan(
         raise SystemExit(f"探针标签重复: {duplicates}")
 
     states = len(items)
-    return {
+
+    # 逐探针帧数预算（可选）：不传 = 历史统一 ``frames``；传了必须覆盖全部标签。
+    if frames_by_label is not None:
+        wanted = {str(item["label"]) for item in items}
+        have = {str(key) for key in frames_by_label}
+        missing = sorted(wanted - have)
+        if missing:
+            raise SystemExit(
+                f"帧数预算未覆盖这些探针标签（共 {len(missing)} 个）: {missing[:8]}"
+            )
+        for item in items:
+            item["frames"] = int(frames_by_label[str(item["label"])])
+    total_frames = sum(int(item.get("frames", frames)) for item in items)
+
+    result = {
         "schema": SCHEMA,
         "directions": [
             {
@@ -362,7 +384,8 @@ def build_probe_plan(
         "items": items,
         "counts": {
             "states": states,
-            "frames": states * int(frames),
+            # 有逐探针预算时等于各探针帧数之和，否则就是 states×frames。
+            "frames": total_frames,
             "direction_states": len(cells) * len(SIGN_PATTERN),
             "calibration_states": states - len(cells) * len(SIGN_PATTERN),
         },
@@ -378,9 +401,23 @@ def build_probe_plan(
         },
     }
 
+    # 逐探针预算只在真正给了预算时才进计划：无预算时计划里**没有**这两个键，
+    # 与 HEAD 行为逐字节一致。
+    if frames_by_label is not None:
+        result["frames_by_label"] = {
+            str(item["label"]): int(item["frames"]) for item in items
+        }
+        result["frames_budget_source"] = frames_budget_source
+    return result
+
 
 def validate_counts(plan: dict[str, Any], frames: int) -> None:
-    """打印并断言探针预算：``states`` 与 ``states × frames`` 必须等于计划长度。"""
+    """打印并断言探针预算。
+
+    无逐探针预算时：``counts.frames`` 必须等于 ``states × frames``（历史口径）。
+    有预算时：``counts.frames`` 必须等于各探针 ``frames`` 之和，``frames`` 参数
+    只作统一基线，不再参与断言。
+    """
     counts = plan["counts"]
     states = int(counts["states"])
     total_frames = int(counts["frames"])
@@ -388,11 +425,24 @@ def validate_counts(plan: dict[str, Any], frames: int) -> None:
         raise SystemExit(
             f"plan 自检 FAIL: counts.states={states} 与 items 长度 {len(plan['items'])} 不符"
         )
-    if total_frames != states * int(frames):
+    per_state = [
+        int(item["frames"]) for item in plan["items"] if "frames" in item
+    ]
+    expected = sum(per_state) if per_state else states * int(frames)
+    if total_frames != expected:
         raise SystemExit(
-            f"plan 自检 FAIL: counts.frames={total_frames} 与 states×frames 不符"
+            f"plan 自检 FAIL: counts.frames={total_frames} 与探针帧数之和 {expected} 不符"
         )
-    print(f"states={states} frames={total_frames} frames_per_state={int(frames)}")
+    if per_state:
+        print(
+            f"states={states} frames={total_frames} "
+            f"frames_per_state min={min(per_state)} max={max(per_state)} "
+            f"distinct={sorted(set(per_state))}"
+        )
+    else:
+        print(
+            f"states={states} frames={total_frames} frames_per_state={int(frames)}"
+        )
     canonical = (
         tuple(plan["amps"]) == DEFAULT_AMPS
         and len(plan["directions"]) == 3
@@ -795,18 +845,28 @@ def iterate_plan(plan: dict[str, Any], args: argparse.Namespace) -> int:
         exposure_ms=args.exposure_ms,
         exposure_lock_ms=args.exposure_lock_ms,
         # 冻结稳定门 (判据 §3.1/§3.3): 默认开, 取冻结默认值; 稳定门只增丢弃帧,
-        # 不改这边离线定好的 86×5 探针计划行数。
+        # 不改这边离线定好的 86×5 探针计划行数。``getattr`` 兜底让不携带这些
+        # 字段的 namespace (历史调用方/测试替身) 行为与原来逐字节一致; 编排脚本
+        # 可以注入, 但只允许**延长等待**, 不允许关掉或收紧判据。
         settle_gate=True,
-        settle_n_stable=capture.SETTLE_N_STABLE,
-        settle_tol=capture.SETTLE_TOL,
-        settle_max_wait_s=capture.SETTLE_MAX_WAIT_S,
-        settle_discard=capture.SETTLE_DISCARD,
+        settle_n_stable=int(getattr(args, "settle_n_stable", capture.SETTLE_N_STABLE)),
+        settle_tol=float(getattr(args, "settle_tol", capture.SETTLE_TOL)),
+        settle_max_wait_s=float(
+            getattr(args, "settle_max_wait_s", capture.SETTLE_MAX_WAIT_S)
+        ),
+        settle_discard=int(getattr(args, "settle_discard", capture.SETTLE_DISCARD)),
         save_dataset=True,
         dataset_workers=args.dataset_workers,
         dataset_compresslevel=args.dataset_compresslevel,
         device=None,
         checkpoint=None,
     )
+
+    # 逐探针帧数预算（run8 编排用）：只有 plan 真带了预算才注入，否则 namespace 里
+    # 根本没有这两个键 —— 历史调用方（无预算）的 config.json 与行为逐字节不变。
+    if plan.get("frames_by_label") is not None:
+        namespace.frames_by_label = plan["frames_by_label"]
+        namespace.frames_budget_source = plan.get("frames_budget_source")
 
     release: dict[str, Any] | None = None
     status = 0
@@ -1042,6 +1102,34 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=6,
         help="npz 压缩级别（默认 6；1 写盘快约 6×，文件仅大 0.7%%）",
+    )
+    # 稳定门可延长 (run8: run7 里 84/86 探针 settle=timeout@6.0 s)。
+    # 四个默认值都等于冻结常量, 不传这些参数时 CLI 行为与历史逐字节一致;
+    # 只允许把上限调大, 不允许关掉门或放宽判据 (关闭需 --settle-max-wait-s 之外的
+    # 显式改动, 本脚本不提供)。
+    parser.add_argument(
+        "--settle-n-stable",
+        type=int,
+        default=capture.SETTLE_N_STABLE,
+        help="稳定门: 连续一致读数帧数（默认取冻结值）",
+    )
+    parser.add_argument(
+        "--settle-tol",
+        type=float,
+        default=capture.SETTLE_TOL,
+        help="稳定门: 一致性容差（默认取冻结值）",
+    )
+    parser.add_argument(
+        "--settle-max-wait-s",
+        type=float,
+        default=capture.SETTLE_MAX_WAIT_S,
+        help="稳定门: 等待上限秒数（只建议调大，默认取冻结值）",
+    )
+    parser.add_argument(
+        "--settle-discard",
+        type=int,
+        default=capture.SETTLE_DISCARD,
+        help="稳定门: 首次探测前丢弃帧数（默认取冻结值）",
     )
     parser.add_argument("--grid", type=int, default=128, help="SLM 相位网格")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="单元打乱种子")

@@ -24,7 +24,7 @@ AO-Shaping：自适应光学（AO）系统，RL 波前校正与光束整形；�
 
 ## 当日注意事项与历史按日记录
 
-最新：[docs/dev/agent_notes_20261129.md](docs/dev/agent_notes_20261129.md)；历史按日见 `docs/dev/agent_notes_*.md`。
+最新：[docs/dev/agent_notes_20261205.md](docs/dev/agent_notes_20261205.md)；历史按日见 `docs/dev/agent_notes_*.md`。
 
 ## References
 

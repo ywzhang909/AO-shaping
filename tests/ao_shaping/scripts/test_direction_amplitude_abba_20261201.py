@@ -385,3 +385,139 @@ def test_full_scale_override_wins(tmp_path: Path) -> None:
     assert document["full_scale"] == 255.0
     assert document["full_scale_source"] == "cli"
 
+
+# --------------------------------------------------------------------------- #
+# 尺度适配（run8 半分辨率帧）：模板降采样 + 漂移单位换算
+# --------------------------------------------------------------------------- #
+
+
+def test_downsample_predicted_mean_decimate_and_identity() -> None:
+    """factor=1 原样返回；mean 为盒平均，decimate 为抽点；非法形状报错。"""
+    arr = np.arange(8 * 8, dtype=np.float64).reshape(8, 8)
+    predicted = {"E1": arr, "E2": arr * 2.0}
+
+    assert ANALYSIS.downsample_predicted(predicted, 1, "mean") is predicted
+    mean = ANALYSIS.downsample_predicted(predicted, 2, "mean")
+    decimate = ANALYSIS.downsample_predicted(predicted, 2, "decimate")
+
+    assert mean["E1"].shape == (4, 4)
+    np.testing.assert_allclose(mean["E1"], arr.reshape(4, 2, 4, 2).mean(axis=(1, 3)))
+    np.testing.assert_allclose(decimate["E1"], arr[::2, ::2])
+    np.testing.assert_allclose(mean["E2"], mean["E1"] * 2.0)
+    with pytest.raises(ANALYSIS.AnalysisError):
+        ANALYSIS.downsample_predicted({"E1": np.zeros((7, 8))}, 2, "mean")
+
+
+def test_reference_drift_converts_native_px_to_design_px() -> None:
+    """原生 0.9 px（合格）×2 = 设计 1.8 px > 1 px 门限；门限本身不放宽。"""
+    start = ANALYSIS.Probe(
+        label="reference_start",
+        file="",
+        exposure_ms=1.0,
+        mean=np.ones((4, 4)),
+        var_of_mean=np.zeros((4, 4)),
+        saturated_fraction=0.0,
+        window_sum_rate=16.0,
+        full_sum_rate=16.0,
+        centroid_xy=(2.0, 2.0),
+        n_frames=5,
+    )
+    mid = ANALYSIS.Probe(
+        label="reference_mid02",
+        file="",
+        exposure_ms=1.0,
+        mean=np.ones((4, 4)),
+        var_of_mean=np.zeros((4, 4)),
+        saturated_fraction=0.0,
+        window_sum_rate=16.0,
+        full_sum_rate=16.0,
+        centroid_xy=(2.9, 2.0),
+        n_frames=5,
+    )
+    references = {"reference_start": start, "reference_mid02": mid}
+
+    native = ANALYSIS.reference_drift(references, "reference_start", 1.0)
+    converted = ANALYSIS.reference_drift(
+        references, "reference_start", 1.0, px_scale_to_design=2.0
+    )
+
+    assert native["drift_ok"] is True
+    assert native["worst_shift_px"] == pytest.approx(0.9)
+    assert "shift_px_native" not in native["entries"][0]
+    assert converted["drift_ok"] is False
+    assert converted["worst_shift_px"] == pytest.approx(1.8)
+    assert converted["tol_px"] == 1.0
+    assert converted["entries"][0]["shift_px_native"] == pytest.approx(0.9)
+    assert converted["entries"][0]["shift_px"] == pytest.approx(1.8)
+
+
+def test_analyse_half_resolution_matches_full_resolution(tmp_path: Path) -> None:
+    """整帧 2×2 盒平均的半分辨率帧 + 降采样模板：cosine / β 与全分辨率一致。"""
+    run_full, design_full = ANALYSIS._synthetic_run(tmp_path / "full", scale=1.0)
+    full_doc = ANALYSIS.analyse(run_full, design_full)
+    full_block = full_doc["directions"][0]["amps"][0]["blocks"][0]
+
+    half_root = tmp_path / "half"
+    run_half = half_root / "run"
+    run_half.mkdir(parents=True)
+    rows = json.loads((run_full / "manifest.json").read_text(encoding="utf-8"))
+    for row in rows:
+        with np.load(run_full / row["file"]) as bundle:
+            raw = np.asarray(bundle["raw_frames"])
+        binned = raw.reshape(raw.shape[0], 12, 2, 12, 2).mean(axis=(2, 4))
+        np.savez_compressed(run_half / row["file"], raw_frames=binned)
+    (run_half / "manifest.json").write_text(json.dumps(rows), encoding="utf-8")
+
+    design_doc = json.loads(design_full.read_text(encoding="utf-8"))
+    design_doc["crop"] = 8
+    design_doc["crop_origin_xy"] = [1, 1]
+    design_half = half_root / "design.json"
+    design_half.write_text(json.dumps(design_doc), encoding="utf-8")
+    with np.load(design_full.with_suffix(".npz")) as bundle:
+        predicted = np.asarray(bundle["predicted_diff"])
+        names = np.asarray(bundle["direction_names"])
+    np.savez_compressed(
+        design_half.with_suffix(".npz"), predicted_diff=predicted, direction_names=names
+    )
+
+    half_doc = ANALYSIS.analyse(
+        run_half,
+        design_half,
+        origin_xy=(1, 1),
+        crop=8,
+        template_downsample=2,
+        downsample_mode="mean",
+    )
+    half_block = half_doc["directions"][0]["amps"][0]["blocks"][0]
+
+    assert half_doc["template_downsample"]["predicted_shape_used"] == [8, 8]
+    assert half_doc["template_downsample"]["crop_matches_template"] is True
+    assert half_block["cosine_vs_predicted"] == pytest.approx(
+        full_block["cosine_vs_predicted"], abs=2e-3
+    )
+    assert half_block["beta"] == pytest.approx(full_block["beta"], abs=2e-3)
+
+    code = ANALYSIS.main(
+        [
+            "--run",
+            str(run_half),
+            "--design",
+            str(design_half),
+            "--origin",
+            "1",
+            "1",
+            "--crop",
+            "8",
+            "--template-downsample",
+            "2",
+            "--downsample-mode",
+            "decimate",
+        ]
+    )
+    assert code == 0
+    cli_doc = json.loads((run_half / ANALYSIS.OUT_NAME).read_text(encoding="utf-8"))
+    assert cli_doc["template_downsample"]["mode"] == "decimate"
+    assert "模板降采样" in (run_half / "amplitude_abba_analysis.md").read_text(
+        encoding="utf-8"
+    )
+

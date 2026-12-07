@@ -150,6 +150,12 @@
 | `daheng/` | 4 | 大恒相机：Python 接口开发说明书、亮度调节、回调采集实战、曝光融合（exposure fusion，文献笔记） |
 | `miicam_simulation/` | 1 | `miicam_report.md` MiiCam 仿真报告 |
 
+## 快反镜（FSM）串口协议 — 1 篇
+
+| 文档 | 说明 |
+|---|---|
+| `TM/fsm_uart_protocol.md` | 快反镜控制器串口协议（RS422 / 921600 bps）：13 字节接收帧与 10 字节发送帧字段表（含补全的字节序号）、状态字节位定义、校验算法与可自测帧示例、与 `TM/serialportfsm.cpp` 参考实现的对照及量纲差异、待确认项（字节序 / 取反是否 +1 / 位数矛盾） |
+
 ## 工具（tools/）— 13 篇
 
 | 文档 | 说明 |

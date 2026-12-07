@@ -12,11 +12,17 @@
 - ``storage``     : 结果存储文件格式 (Storage)
 - ``fsm``         : SerialPortFSM 薄适配与 FakeSink (Fsm)
 - ``control``     : 增量 PID 闭环 (ControlWorker)
+- ``axis_mapping``: 每相机坐标方向映射 (AxisMapping / map_to_fsm)
 """
 
 from __future__ import annotations
 
 from ao_shaping.tools.dual_spot_fsm.acquisition import AcquisitionWorker
+from ao_shaping.tools.dual_spot_fsm.axis_mapping import (
+    IDENTITY_MAPPING,
+    AxisMapping,
+    map_to_fsm,
+)
 from ao_shaping.tools.dual_spot_fsm.camera import Camera, SimulatedCamera
 from ao_shaping.tools.dual_spot_fsm.control import ControlWorker
 from ao_shaping.tools.dual_spot_fsm.fsm import FakeSink, Fsm
@@ -34,16 +40,19 @@ from ao_shaping.tools.dual_spot_fsm.types import (
 __all__ = [
     "AcquisitionSettings",
     "AcquisitionWorker",
+    "AxisMapping",
     "Camera",
     "CameraFrame",
     "ControlSample",
     "ControlWorker",
     "FakeSink",
     "Fsm",
+    "IDENTITY_MAPPING",
     "PairResult",
     "Point",
     "Processor",
     "SimulatedCamera",
     "SpotResult",
     "Storage",
+    "map_to_fsm",
 ]

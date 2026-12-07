@@ -244,7 +244,7 @@ class Processor:
             return
         try:
             callback(message)
-        except Exception as exc:
+        except Exception as exc:  # policy: on_warning 回调为用户代码，异常类型不可枚举，记录后隔离继续
             logger.opt(exception=exc).warning("on_warning 回调异常")
 
     def _emit_result(self, result: PairResult) -> None:
@@ -252,7 +252,7 @@ class Processor:
         if callback is not None:
             try:
                 callback(result)
-            except Exception as exc:
+            except Exception as exc:  # policy: on_result 回调为用户代码，异常类型不可枚举，记录后隔离继续
                 logger.opt(exception=exc).warning("on_result 回调异常")
 
     def _emit_sample(self, sample: ControlSample) -> None:
@@ -260,7 +260,7 @@ class Processor:
         if callback is not None:
             try:
                 callback(sample)
-            except Exception as exc:
+            except Exception as exc:  # policy: on_control_sample 回调为用户代码，异常类型不可枚举，记录后隔离继续
                 logger.opt(exception=exc).warning("on_control_sample 回调异常")
 
     def _emit_dark(self, a: np.ndarray, b: np.ndarray) -> None:
@@ -268,7 +268,7 @@ class Processor:
         if callback is not None:
             try:
                 callback(a, b)
-            except Exception as exc:
+            except Exception as exc:  # policy: on_dark 回调为用户代码，异常类型不可枚举，记录后隔离继续
                 logger.opt(exception=exc).warning("on_dark 回调异常")
 
     # ---- 工作循环 -----------------------------------------------------

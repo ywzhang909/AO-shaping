@@ -59,6 +59,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from ao_shaping.drivers.ccd.base import CameraError
 from ao_shaping.drivers.ccd.daheng.discovery import enumerate_devices
 from ao_shaping.tools.dual_spot_fsm.camera import Camera
 from ao_shaping.tools.dual_spot_fsm.processing import Processor, process_frame
@@ -421,7 +422,7 @@ def test_d_roi_exposure_ae_bitdepth_gain() -> None:
     img12 = cam.get_numpy_image(1, skip_first=False)
     assert img12.dtype == np.uint16
 
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(CameraError) as exc_info:
         cam.set_bit_depth(16)
     assert "PixelFormat readback mismatch" in str(exc_info.value)
 

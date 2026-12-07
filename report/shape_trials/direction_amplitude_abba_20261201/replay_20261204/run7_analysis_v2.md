@@ -1,5 +1,13 @@
 # 同方向多幅值 ABBA 判读
 
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/direction_amplitude_abba_analysis_20261201.py`](../../../../scripts/slm/direction_amplitude_abba_analysis_20261201.py)
+> **复现命令**: `python scripts/slm/direction_amplitude_abba_analysis_20261201.py --run report/shape_trials/direction_amplitude_abba_20261201/run7 --design report/shape_trials/direction_abba_20261201/direction_design.json --origin 1164 1040 --crop 128 --out report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run7_analysis_v2.json`
+> **数据/关联脚本**: [`scripts/slm/direction_amplitude_abba_capture_20261201.py`](../../../../scripts/slm/direction_amplitude_abba_capture_20261201.py)
+> **运行环境**: 离线（回放已落盘采集，不占 SLM / CCD / 激光）
+> **说明**: run7 离线回放重判（2026-12-04 00:53 UTC）：128 crop、origin_xy=[1164, 1040]、满量程 4095；冻结判据与 #260 新口径并列，旧点估计字段不变。结论 E1/E2/E3 均 gradient_usable=false，diff_snr 1.07-2.69。原始采集设备占用见 run7/device_lock.json。
+<!-- provenance:end -->
+
 - run: `report\shape_trials\direction_amplitude_abba_20261201\run7`
 - design: `report\shape_trials\direction_abba_20261201\direction_design.json`
 - crop: 128 @ origin_xy=[1164, 1040]

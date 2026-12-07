@@ -4305,6 +4305,36 @@ REPORTS: dict[str, ReportProvenance] = {
             "计划仅自检脚本退出 0 通过（门禁来源行号逐一校验）。"
         ),
     ),
+    "report/shape_trials/run7_e1_analysis_20261207/run7_e1_analysis_20261207.md": ReportProvenance(
+        script="scripts/slm/run7_e1_sn_association_analysis_20261207.py",
+        command=(
+            "python scripts/slm/run7_e1_sn_association_analysis_20261207.py "
+            "--run data/capture/run7_e1_20261207T015906Z "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--out-dir data/analysis/run7_e1_20261207"
+        ),
+        environment="离线；未占用 SLM / CCD / 激光",
+        note=(
+            "run7_e1 的 86 个样本完成相机 SN 关联与冻结判据离线判读："
+            "E1/E2/E3 gradient_usable 全部 false，参考漂移 worst 1.07 px "
+            "（reference_mid04）超过 1.0 px 容限，E2/E3 不放行；"
+            "满量程 4095、全帧峰值 3687、饱和样本 0。"
+        ),
+    ),
+    "report/shape_trials/closed_loop_shaping_ab_20261207/closed_loop_shaping_ab_20261207.md": ReportProvenance(
+        script="scripts/slm/closed_loop_shaping_ab_run_20261207.py",
+        command=(
+            "python scripts/slm/closed_loop_shaping_ab_run_20261207.py --execute --group g1 --out-dir data/capture/closed_loop_shaping_ab_20261207_g1 "
+            "--exposure-ms 0.08 --frames 5 --frames-discard 3 --settle-s 0.5 --roi-side 40 --span 262 --half-width 20 --half-height 20 "
+            "--slm-number 1 --wavelength 1064 --cam-id 0"
+        ),
+        environment="占用 SLM #1 + Daheng CCD（唯一，169.254.220.100）；会话结束已释放，0 残留进程",
+        note=(
+            "G1 before/shaped 配对采集与冻结门禁判读，ee_40x40 硬门 shaped 0.05136 < before 0.05268（-2.52%）判定 fail，"
+            "其余硬门通过，overall_pass = false，hard_failures = ['ee_40x40']。硬门失败即停手（未采 G2/holdout/ABBA），"
+            "设备已干净释放，正式报告与 gates.json 均已落盘。"
+        ),
+    ),
     "report/shape_trials/direction_amplitude_abba_20261201/panel_dump/20261203T112002Z/summary.md": ReportProvenance(
         script="scripts/slm/panel_state_dump_20261128.py",
         command="python scripts/slm/panel_state_dump_20261128.py",
@@ -4323,6 +4353,143 @@ REPORTS: dict[str, ReportProvenance] = {
             "（饱和阈值=满量程-1，12 位深来源 _optical_probe.json）；硬件采集判读。"
         ),
     ),
+    "report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run6_analysis_v2.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run report/shape_trials/direction_amplitude_abba_20261201/run6 "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--origin 1164 1040 --crop 128 "
+            "--out report/shape_trials/direction_amplitude_abba_20261201/"
+            "replay_20261204/run6_analysis_v2.json"
+        ),
+        environment="离线（回放已落盘采集，不占 SLM / CCD / 激光）",
+        note=(
+            "run6 离线回放重判（2026-12-04 00:53 UTC）：128 crop、origin_xy=[1164, 1040]、"
+            "满量程 4095；冻结判据与 #260 新口径（β 95% CI 三态、模板门、鲁棒帧加权、帧预算）"
+            "并列，旧点估计字段不变。结论 E1/E2/E3 均 gradient_usable=false，"
+            "diff_snr 1.08-2.58。原始采集设备占用见 run6/device_lock.json。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_capture_20261201.py",
+        ),
+    ),
+    "report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run7_analysis_v2.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run report/shape_trials/direction_amplitude_abba_20261201/run7 "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--origin 1164 1040 --crop 128 "
+            "--out report/shape_trials/direction_amplitude_abba_20261201/"
+            "replay_20261204/run7_analysis_v2.json"
+        ),
+        environment="离线（回放已落盘采集，不占 SLM / CCD / 激光）",
+        note=(
+            "run7 离线回放重判（2026-12-04 00:53 UTC）：128 crop、origin_xy=[1164, 1040]、"
+            "满量程 4095；冻结判据与 #260 新口径并列，旧点估计字段不变。"
+            "结论 E1/E2/E3 均 gradient_usable=false，diff_snr 1.07-2.69。"
+            "原始采集设备占用见 run7/device_lock.json。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_capture_20261201.py",
+        ),
+    ),
+    "report/shape_trials/run8_e1e2e3_20261207/run8_e1e2e3_判读报告_bin尺度重跑.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            ".venv\\Scripts\\python.exe scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run data/capture/run8_e1e2e3_20261207T130948Z "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--origin 582 520 --crop 64 --template-downsample 2 --downsample-mode mean "
+            "--out report/shape_trials/run8_e1e2e3_20261207/binned_mean/amplitude_abba_analysis.json"
+        ),
+        environment="离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "run8 完整重采的 binning 尺度合法重跑（用户裁定方案 i）：run8 帧 972×1296 为 run7 "
+            "1944×2592 的精确 1/2，模板按整数因子 2 降采样 (4,128,128)→(4,64,64)，"
+            "窗口取冻结设计 [1164,1040]/128 的精确半幅 crop=64@[582,520]；不插值、不改判据与阈值。"
+            "结论 E1/E2/E3 仍全 gradient_usable=false，无方向由 fail 变 pass：E1 余弦恢复到 "
+            "0.917–0.968，但 0.030/0.090 rad 的 β 95% CI 整体落在 [0.75,1.25] 外、"
+            "0.060 rad 两块 diff_snr 3.94/4.81<6；E2/E3 余弦在正确尺度下仍 <0.8。"
+            "参考漂移原生 0.975 px×2=设计等效 1.9502 px>1；18 块饱和全 0。"
+        ),
+        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
+    ),
+    "report/shape_trials/run8_e1e2e3_20261207/amplitude_abba_analysis.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            ".venv\\Scripts\\python.exe scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run data/capture/run8_e1e2e3_20261207T130948Z "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--origin 582 520 --crop 64 --template-downsample 2 --downsample-mode mean "
+            "--out report/shape_trials/run8_e1e2e3_20261207/binned_mean/amplitude_abba_analysis.json"
+        ),
+        environment="离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "run8 bin-scale 正式机器可读判读（平均降采样 mean），目录根部副本与 binned_mean/ 同内容；"
+            "逐方向×幅值×块的 β/diff_snr/模板余弦/两块一致性与参考漂移。正式报告见同目录 "
+            "run8_e1e2e3_判读报告_bin尺度重跑.md。"
+        ),
+        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
+    ),
+    "report/shape_trials/run8_e1e2e3_20261207/binned_mean/amplitude_abba_analysis.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            ".venv\\Scripts\\python.exe scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run data/capture/run8_e1e2e3_20261207T130948Z "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--origin 582 520 --crop 64 --template-downsample 2 --downsample-mode mean "
+            "--out report/shape_trials/run8_e1e2e3_20261207/binned_mean/amplitude_abba_analysis.json"
+        ),
+        environment="离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note="run8 bin-scale 平均降采样（mean）正式结果，模板 (4,128,128)→(4,64,64) 盒平均。",
+        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
+    ),
+    "report/shape_trials/run8_e1e2e3_20261207/binned_decimate/amplitude_abba_analysis.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            ".venv\\Scripts\\python.exe scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run data/capture/run8_e1e2e3_20261207T130948Z "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--origin 582 520 --crop 64 --template-downsample 2 --downsample-mode decimate "
+            "--out report/shape_trials/run8_e1e2e3_20261207/binned_decimate/amplitude_abba_analysis.json"
+        ),
+        environment="离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "run8 bin-scale 抽点（decimate）敏感性对照：E1 余弦 0.902–0.977、E2 0.458–0.799、"
+            "E3 0.267–0.634，fail 集合与 mean 完全一致，结论对降采样方式不敏感。"
+        ),
+        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
+    ),
+    "report/shape_trials/run8_e1e2e3_20261207/run8_e1e2e3_判读报告.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run data/capture/run8_e1e2e3_20261207T130948Z "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--origin 550 487 --out report/shape_trials/run8_e1e2e3_20261207/amplitude_abba_analysis.json"
+        ),
+        environment="离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note=(
+            "run8 首轮尺度失配判读（crop=128@[550,487]）：半分辨率帧配全分辨率 128×128 模板，"
+            "crop=128 覆盖 2× 物理区域致余弦全线 <0.8，已判无效、不作 E2/E3 放行依据；"
+            "保留作尺度失配证据链，合法重跑见 run8_e1e2e3_判读报告_bin尺度重跑.md。"
+        ),
+        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
+    ),
+    "report/shape_trials/run8_e1e2e3_20261207/scale_mismatch_baseline/amplitude_abba_analysis.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run data/capture/run8_e1e2e3_20261207T130948Z "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--origin 550 487 --out report/shape_trials/run8_e1e2e3_20261207/scale_mismatch_baseline/amplitude_abba_analysis.json"
+        ),
+        environment="离线判读已落盘采集；不占 SLM / CCD / 激光",
+        note="run8 首轮尺度失配产物备份（crop=128@[550,487]），已判无效，仅作失配诊断留档。",
+        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
+    ),
     "report/benchmarks/phase_speed/phase_speed_npz_decoupling_20261204.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；未占用 SLM / CCD / 激光",
@@ -4340,6 +4507,26 @@ REPORTS: dict[str, ReportProvenance] = {
             "2026-12-03 SLM #1 + 大恒 CCD 相位翻转灰度差扫描 5 组配置汇总：blaze 16 px、"
             "曝光 0.05 ms、window_sum 判据；全帧 ~11 fps、ROI 200×200 ~209 fps，"
             "翻转响应全帧几十至几百 ms、稳定 4–8 s，方向不对称无系统性。"
+        ),
+    ),
+    "report/shape_trials/panel_gate_false_negative_20261204/panel_gate_false_negative_20261204.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment=(
+            "硬件；2026-12-04 仅 SLM #1（上电默认无内存槽显示 → 最小写恢复 memory 模式 "
+            "+ 两次只读验证），CCD 与激光全程未接触"
+        ),
+        extra_scripts=(
+            "scripts/slm/panel_state_dump_20261128.py",
+            "scripts/slm/restore_memory_mode_20261204.py",
+        ),
+        note=(
+            "2026-12-04 面板双读门禁（P0）两次失败（exit_code=1，failed_reads="
+            "[identity.display_info, state.displayed_memory_number]）的假阴性判定："
+            "video_mode=0（非 DVI）且未写相位时无内存槽显示，SLM_Ctrl_ReadDS 返回 1 属"
+            "无内存槽显示的正常特征；最小写切回 memory 模式后 displayed_memory_number "
+            "恢复 ok/0/3、addressing_fingerprint 逐位等于冻结基线。§7 记录用户裁决的"
+            "模式感知判据修订、自检单测与门禁重跑结果；2026-12-05 门禁重跑因设备不可见"
+            "（-10002）未进入双读，不构成判据结果。"
         ),
     ),
 

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, replace
 from loguru import logger
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
@@ -34,6 +35,10 @@ from PySide6.QtWidgets import (
 )
 
 from ao_shaping.gui.dual_spot_fsm import roi_constraints
+from ao_shaping.tools.dual_spot_fsm.axis_mapping import (
+    IDENTITY_MAPPING,
+    AxisMapping,
+)
 from ao_shaping.tools.dual_spot_fsm.loop_limits import (
     FSM_HARD_MAX,
     FSM_HARD_MIN,
@@ -46,15 +51,15 @@ from ao_shaping.tools.dual_spot_fsm.types import Window
 _CONSERVATIVE_SIZE_RANGE = (1, 10000)
 #: 无相机连接时的保守偏移范围。
 _CONSERVATIVE_OFFSET_RANGE = (0, 10000)
-#: 「每步最大增量」上界（全行程 2000，即不额外限步）。
-_MAX_STEP_LIMIT = 2000.0
-#: 「每步最大增量」下界（驱动分辨率 0.05）。
-_MIN_STEP_LIMIT = 0.05
+#: 「每步最大增量」上界（全行程 48000，即不额外限步）。
+_MAX_STEP_LIMIT = 48000.0
+#: 「每步最大增量」下界（协议分辨率 1 urad/LSB）。
+_MIN_STEP_LIMIT = 1.0
 
 
 @dataclass
 class LoopSettings:
-    """二级设置对话框收集的数值：A/B 两侧 CCD 开窗（整数像素）+ 快反软限制。
+    """二级设置对话框收集的数值：A/B 两侧 CCD 开窗（整数像素）+ 快反软限制 + 坐标方向。
 
     Attributes:
         limits: 快反软限制（每步最大增量 + X/Y 软边界）。
@@ -62,6 +67,7 @@ class LoopSettings:
         offset: A 侧开窗偏移（像素，整数）。
         roi_b: B 侧开窗宽高（像素，整数）；单相机时忽略。
         offset_b: B 侧开窗偏移（像素，整数）；单相机时忽略。
+        axis_mappings: A/B 每相机独立的坐标方向；A/B 顺序固定。
     """
 
     limits: LoopLimits = field(default_factory=LoopLimits)
@@ -69,6 +75,10 @@ class LoopSettings:
     offset: tuple[int, int] = (0, 0)
     roi_b: tuple[int, int] = (400, 400)
     offset_b: tuple[int, int] = (0, 0)
+    axis_mappings: tuple[AxisMapping, AxisMapping] = (
+        IDENTITY_MAPPING,
+        IDENTITY_MAPPING,
+    )
 
 
 @dataclass(frozen=True)
@@ -82,11 +92,12 @@ class WindowSide:
     offset: tuple[int, int]
     constraints: roi_constraints.RoiConstraintSet
     visible: bool = True
+    axis_mapping: AxisMapping = IDENTITY_MAPPING
 
 
 @dataclass
 class WindowEditor:
-    """单侧开窗编辑控件组：四个整数输入框 + 只读的设备读回标签。"""
+    """单侧开窗编辑控件组：四个整数输入框、只读读回标签与三个方向开关。"""
 
     label: str
     constraints: roi_constraints.RoiConstraintSet
@@ -95,6 +106,9 @@ class WindowEditor:
     offset_x: QSpinBox
     offset_y: QSpinBox
     readback: QLabel
+    swap_xy: QCheckBox
+    flip_x: QCheckBox
+    flip_y: QCheckBox
 
     def spins(self) -> tuple[QSpinBox, ...]:
         """该侧四个输入框（按宽/高/偏移 X/偏移 Y 顺序）。"""
@@ -107,6 +121,14 @@ class WindowEditor:
     def offset(self) -> tuple[int, int]:
         """该侧当前开窗偏移。"""
         return (int(self.offset_x.value()), int(self.offset_y.value()))
+
+    def axis_mapping(self) -> AxisMapping:
+        """该侧当前坐标方向（三个开关的组合）。"""
+        return AxisMapping(
+            swap_xy=self.swap_xy.isChecked(),
+            flip_x=self.flip_x.isChecked(),
+            flip_y=self.flip_y.isChecked(),
+        )
 
 
 def _format_window(window: Window | None) -> str:
@@ -215,7 +237,7 @@ class SettingsDialog(QDialog):
       （范围 + 步进网格，非法值原样拒绝，不截断）。
     - 快反软限制：
       :func:`ao_shaping.tools.dual_spot_fsm.loop_limits.validate_loop_limits`
-      （有限正增量、边界有序、软边界须为驱动硬范围 ±1000 的子集）。
+      （有限正增量、边界有序、软边界须为驱动硬范围 ±24000 的子集）。
     """
 
     calibrate_requested = Signal()
@@ -245,7 +267,15 @@ class SettingsDialog(QDialog):
         #: 已构建的编辑器，按侧别 ``"A"`` / ``"B"`` 索引。
         self._editors: dict[str, WindowEditor] = {}
         self._sides = (
-            WindowSide("A", "01", "", current.roi, current.offset, self._constraints),
+            WindowSide(
+                "A",
+                "01",
+                "",
+                current.roi,
+                current.offset,
+                self._constraints,
+                axis_mapping=current.axis_mappings[0],
+            ),
             WindowSide(
                 "B",
                 "02",
@@ -254,6 +284,7 @@ class SettingsDialog(QDialog):
                 current.offset_b,
                 self._constraints_b,
                 not self._single_camera,
+                axis_mapping=current.axis_mappings[1],
             ),
         )
 
@@ -417,6 +448,33 @@ class SettingsDialog(QDialog):
             )
         )
 
+        body.addWidget(_make_divider(frame))
+        axis_hint = QLabel(
+            "坐标方向（本相机独立）：交换 X/Y 只改闭环误差；翻转同时镜像画面与闭环方向。",
+            frame,
+        )
+        axis_hint.setObjectName("hintLabel")
+        axis_hint.setWordWrap(True)
+        body.addWidget(axis_hint)
+        swap_xy = QCheckBox("交换 X/Y", frame)
+        swap_xy.setObjectName(f"swapXy{side.label}")
+        swap_xy.setToolTip("闭环质心误差分量交换；界面画幅不转置")
+        swap_xy.setChecked(side.axis_mapping.swap_xy)
+        flip_x = QCheckBox("左右翻转 X", frame)
+        flip_x.setObjectName(f"flipX{side.label}")
+        flip_x.setToolTip("闭环质心 X 取反；界面画幅按开窗宽度镜像")
+        flip_x.setChecked(side.axis_mapping.flip_x)
+        flip_y = QCheckBox("上下翻转 Y", frame)
+        flip_y.setObjectName(f"flipY{side.label}")
+        flip_y.setToolTip("闭环质心 Y 取反；界面画幅按开窗高度镜像")
+        flip_y.setChecked(side.axis_mapping.flip_y)
+        axis_row = QHBoxLayout()
+        axis_row.setContentsMargins(0, 0, 0, 0)
+        axis_row.setSpacing(10)
+        for checkbox in (swap_xy, flip_x, flip_y):
+            axis_row.addWidget(checkbox)
+        body.addLayout(axis_row)
+
         self._editors[side.label] = WindowEditor(
             label=side.label,
             constraints=side.constraints,
@@ -425,12 +483,15 @@ class SettingsDialog(QDialog):
             offset_x=offset_x,
             offset_y=offset_y,
             readback=readback,
+            swap_xy=swap_xy,
+            flip_x=flip_x,
+            flip_y=flip_y,
         )
         return frame
 
     def _build_limits_card(self, parent: QWidget, index: str = "02") -> QFrame:
         """构建「快反软限制」卡片（序号随 A/B 开窗卡片的数量变化）。"""
-        frame, body = _make_card(index, "快反软限制", "±1000 · 0.05", parent)
+        frame, body = _make_card(index, "快反软限制", "±24000 · 1", parent)
 
         limits = self._current.limits
         self._max_step = self._make_number_spin(
@@ -451,7 +512,7 @@ class SettingsDialog(QDialog):
         step_label.setMinimumWidth(88)
         step_row.addWidget(step_label)
         step_row.addWidget(self._max_step)
-        step_hint = QLabel("2000 = 全行程，等价不限步", frame)
+        step_hint = QLabel("48000 = 全行程，等价不限步", frame)
         step_hint.setObjectName("inlineHint")
         step_row.addWidget(step_hint)
         step_row.addStretch(1)
@@ -463,7 +524,7 @@ class SettingsDialog(QDialog):
             FSM_HARD_MAX,
             1.0,
             limits.min_x,
-            "闭环允许到达的 X 下界（硬范围 ±1000）",
+            "闭环允许到达的 X 下界（硬范围 ±24000）",
             "minXSpin",
         )
         self._max_x = self._make_number_spin(
@@ -471,7 +532,7 @@ class SettingsDialog(QDialog):
             FSM_HARD_MAX,
             1.0,
             limits.max_x,
-            "闭环允许到达的 X 上界（硬范围 ±1000）",
+            "闭环允许到达的 X 上界（硬范围 ±24000）",
             "maxXSpin",
         )
         self._min_y = self._make_number_spin(
@@ -479,7 +540,7 @@ class SettingsDialog(QDialog):
             FSM_HARD_MAX,
             1.0,
             limits.min_y,
-            "闭环允许到达的 Y 下界（硬范围 ±1000）",
+            "闭环允许到达的 Y 下界（硬范围 ±24000）",
             "minYSpin",
         )
         self._max_y = self._make_number_spin(
@@ -487,7 +548,7 @@ class SettingsDialog(QDialog):
             FSM_HARD_MAX,
             1.0,
             limits.max_y,
-            "闭环允许到达的 Y 上界（硬范围 ±1000）",
+            "闭环允许到达的 Y 上界（硬范围 ±24000）",
             "maxYSpin",
         )
 
@@ -505,7 +566,7 @@ class SettingsDialog(QDialog):
 
         body.addWidget(
             _make_hint(
-                "边界须为硬范围 ±1000 内的子集，且下界不得大于上界；数值分辨率为 0.05。",
+                "边界须为硬范围 ±24000 内的子集，且下界不得大于上界；数值分辨率为 1 urad/LSB。",
                 frame,
             )
         )
@@ -707,6 +768,7 @@ class SettingsDialog(QDialog):
             offset=editor_a.offset(),
             roi_b=editor_b.roi(),
             offset_b=editor_b.offset(),
+            axis_mappings=(editor_a.axis_mapping(), editor_b.axis_mapping()),
         )
 
     def _active_editors(self) -> tuple[WindowEditor, ...]:
@@ -788,8 +850,20 @@ class SettingsDialog(QDialog):
         self.resize(max(320, width), max(240, height))
 
     def _content_height(self) -> int:
-        """参数区 + 底栏的实际内容高度（不含窗口装饰），供单相机收紧高度用。"""
+        """参数区 + 底栏的实际内容高度（不含窗口装饰），供单相机收紧高度用。
+
+        按对话框可用宽度计算参数区的 ``heightForWidth``：``QScrollArea`` 的
+        ``sizeHint`` 不含换行文本的真实高度，直接用会让内容被裁掉。
+        """
         layout = self.layout()
         if layout is not None:
             layout.activate()
-        return self._scroll.sizeHint().height() + self._footer.sizeHint().height()
+        footer_height = self._footer.sizeHint().height()
+        content = self._scroll.widget()
+        if content is None:
+            return self._scroll.sizeHint().height() + footer_height
+        width = 680 - self._scroll.verticalScrollBar().sizeHint().width()
+        height = content.heightForWidth(width)
+        if height < 0:
+            height = content.sizeHint().height()
+        return height + footer_height

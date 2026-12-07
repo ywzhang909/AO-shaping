@@ -10,6 +10,8 @@
 - ``UPC/FSMPosition.txt``：快反标定位置 X、Y
 - ``UPC/centroids.json``：按相机序列号保存的质心配置（JSON 对象，
   根节点以序列号为键，条目含 ``x`` / ``y`` / ``width`` / ``height``）
+- ``UPC/axis_mapping.json``：A/B 相机各自的坐标方向（``swap_xy`` /
+  ``flip_x`` / ``flip_y``）；文件缺失视为恒等映射，损坏时告警且回退恒等
 - ``Savedata/Position_*.txt``：首行 ``group ax ay bx by dx dy valid``，
   随后逐帧追加位置行
 
@@ -28,6 +30,10 @@ from pathlib import Path
 import numpy as np
 from loguru import logger
 
+from ao_shaping.tools.dual_spot_fsm.axis_mapping import (
+    IDENTITY_MAPPING,
+    AxisMapping,
+)
 from ao_shaping.tools.dual_spot_fsm.types import POSITION_LIMIT, Point
 
 POSITION_HEADER = "group ax ay bx by dx dy valid\n"
@@ -102,6 +108,33 @@ def _centroid_record_from_entry(
     raw_time = values.get("time")
     time_text = raw_time if isinstance(raw_time, str) else ""
     return CentroidRecord(centroid=(x, y), size=(width, height), time=time_text)
+
+
+def _axis_mapping_payload(mapping: AxisMapping) -> dict[str, bool]:
+    """把一份坐标方向配置转成 JSON 条目。"""
+    return {
+        "swap_xy": bool(mapping.swap_xy),
+        "flip_x": bool(mapping.flip_x),
+        "flip_y": bool(mapping.flip_y),
+    }
+
+
+def _axis_mapping_from_entry(entry: object) -> AxisMapping | None:
+    """解析单侧坐标方向条目；字段缺失按 ``False``，类型错误则拒绝。"""
+    if not isinstance(entry, dict):
+        return None
+    values: dict[str, object] = entry
+    flags: dict[str, bool] = {}
+    for key in ("swap_xy", "flip_x", "flip_y"):
+        value = values.get(key, False)
+        if not isinstance(value, bool):
+            return None
+        flags[key] = value
+    return AxisMapping(
+        swap_xy=flags["swap_xy"],
+        flip_x=flags["flip_x"],
+        flip_y=flags["flip_y"],
+    )
 
 
 class Storage:
@@ -394,7 +427,7 @@ class Storage:
             return False
 
     def load_fsm(self, path: str | Path) -> Point | None:
-        """读取快反位置；超出 ±1000 或非有限值返回 ``None``。"""
+        """读取快反位置；超出协议行程或非有限值返回 ``None``。"""
         file_path = Path(path)
         try:
             tokens = file_path.read_text(encoding="utf-8").split()
@@ -414,7 +447,7 @@ class Storage:
             logger.debug("读取快反位置失败：非有限值 path={} X={} Y={}", file_path, x, y)
             return None
         if x < -POSITION_LIMIT or x > POSITION_LIMIT or y < -POSITION_LIMIT or y > POSITION_LIMIT:
-            logger.debug("读取快反位置失败：超出 ±1000 path={} X={} Y={}", file_path, x, y)
+            logger.debug("读取快反位置失败：超出协议行程 path={} X={} Y={}", file_path, x, y)
             return None
         logger.debug("读取快反位置完成 path={} X={} Y={}", file_path, x, y)
         return x, y
@@ -569,6 +602,81 @@ class Storage:
             records[str(serial)] = record
         logger.debug("读取质心配置完成 path={} 条目数={}", path, len(records))
         return True
+
+
+    # ---- 坐标方向 -----------------------------------------------------
+    def save_axis_mappings(self, mappings: tuple[AxisMapping, AxisMapping]) -> bool:
+        """保存 A/B 每相机坐标方向到 ``UPC/axis_mapping.json``（原子替换）。
+
+        Args:
+            mappings: ``(A 侧配置, B 侧配置)``，顺序固定。
+
+        Returns:
+            写入是否成功；失败不留下半截文件。
+        """
+        path = self.upc_path("axis_mapping.json")
+        tmp = path.with_name(path.name + ".tmp")
+        a_mapping, b_mapping = mappings
+        payload = {
+            "A": _axis_mapping_payload(a_mapping),
+            "B": _axis_mapping_payload(b_mapping),
+        }
+        logger.debug("写入坐标方向配置 tmp={} payload={}", tmp, payload)
+        try:
+            with open(tmp, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle, ensure_ascii=False, indent=2)
+            os.replace(tmp, path)
+            logger.debug("坐标方向配置原子替换完成 path={}", path)
+            return True
+        except (OSError, TypeError, ValueError):
+            logger.exception("保存坐标方向配置失败 path={}", path)
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError as cleanup_exc:
+                logger.opt(exception=cleanup_exc).debug("清理临时文件失败 {}", tmp)
+            return False
+
+    def load_axis_mappings(self) -> tuple[tuple[AxisMapping, AxisMapping], bool]:
+        """读取 ``UPC/axis_mapping.json``，返回 ``((A, B), 是否有效)``。
+
+        文件缺失是可恢复状态：返回恒等映射且 ``ok=True``。文件损坏（JSON
+        非法、根节点不是对象或某一侧字段类型错误）时告警并返回恒等映射、
+        ``ok=False``；调用方须据此保持闭环停止，绝不静默沿用可疑方向。
+        """
+        path = self.upc_path("axis_mapping.json")
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            logger.opt(exception=exc).debug(
+                "坐标方向配置缺失或不可读（可恢复，按恒等处理） path={}", path
+            )
+            return (IDENTITY_MAPPING, IDENTITY_MAPPING), True
+        try:
+            document = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            logger.opt(exception=exc).warning(
+                "坐标方向配置损坏：JSON 解析错误 path={}（保持闭环停止）", path
+            )
+            return (IDENTITY_MAPPING, IDENTITY_MAPPING), False
+        if not isinstance(document, dict):
+            logger.warning(
+                "坐标方向配置损坏：根节点不是对象 path={}（保持闭环停止）", path
+            )
+            return (IDENTITY_MAPPING, IDENTITY_MAPPING), False
+
+        parsed: list[AxisMapping] = []
+        for side in ("A", "B"):
+            mapping = _axis_mapping_from_entry(document.get(side))
+            if mapping is None:
+                logger.warning(
+                    "坐标方向配置损坏：{} 侧条目非法 path={}（保持闭环停止）",
+                    side,
+                    path,
+                )
+                return (IDENTITY_MAPPING, IDENTITY_MAPPING), False
+            parsed.append(mapping)
+        logger.debug("读取坐标方向配置完成 path={} A={} B={}", path, parsed[0], parsed[1])
+        return (parsed[0], parsed[1]), True
 
 
 def program_dir() -> Path:

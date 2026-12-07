@@ -1,8 +1,7 @@
-"""快反行程限制的纯逻辑层（对齐原工程 ``looplimits.h`` / ``looplimits.cpp``）。
+"""快反行程限制的纯逻辑层（厂商协议口径，urad/LSB）。
 
-限位口径与原工程一致：驱动命令路径在 ``fsm.cpp`` 里把位置压到 ``±1000``
-（分辨率 ``0.05``）；反馈解码可达 ``±1638.35``，但命令与闭环只允许落在
-``±1000`` 之内，这就是硬范围。用户可配置的软边界必须是硬范围的子集，
+限位口径与厂商协议一致：驱动命令路径把位置压到 ``±24000`` urad
+（分辨率 ``1 urad/LSB``）；这就是硬范围。用户可配置的软边界必须是硬范围的子集，
 默认等于全行程（等价于旧行为“不额外限步”）。
 
 本模块不依赖 Qt / 串口，GUI 与 :class:`~ao_shaping.tools.dual_spot_fsm.control.ControlWorker`
@@ -20,8 +19,8 @@ from ao_shaping.tools.dual_spot_fsm.types import POSITION_LIMIT, Point
 FSM_HARD_MIN = -POSITION_LIMIT
 #: 驱动硬范围上界（``POSITION_LIMIT``）。
 FSM_HARD_MAX = POSITION_LIMIT
-#: 驱动命令最小单位（``fsm.cpp`` 用 ``int16_t(qRound(clamp(v,-1000,1000)/0.05))`` 编码）。
-FSM_HARD_RESOLUTION = 0.05
+#: 驱动命令最小单位（协议 1 urad/LSB；``qRound(clamp(v,-24000,24000)/1.0)``）。
+FSM_HARD_RESOLUTION = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +67,7 @@ def validate_loop_limits(limits: LoopLimits) -> str | None:
         or limits.min_y < FSM_HARD_MIN
         or limits.max_y > FSM_HARD_MAX
     ):
-        return "X/Y 边界超出驱动硬范围(±1000)"
+        return "X/Y 边界超出驱动硬范围(±24000)"
     return None
 
 

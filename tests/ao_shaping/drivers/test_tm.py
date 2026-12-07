@@ -17,7 +17,7 @@ pytestmark = pytest.mark.hardware
 def test_serial():
     ser = serial.Serial(timeout=0.5)
     ser.port = 'COM3'
-    ser.baudrate = 2000000
+    ser.baudrate = 921600
     ser.bytesize = serial.EIGHTBITS
     ser.parity = serial.PARITY_NONE    
     ser.stopbits = serial.STOPBITS_ONE
@@ -38,14 +38,14 @@ def test_pack_position_xy():
     """Test the pack_position_xy method"""
     # Test normal values
     result = TM._pack_position_xy(8.0, 16.0)
-    expected = bytes([0x00, 0xA0, 0x01, 0x40])  # Big-endian format
+    expected = bytes([0x00, 0x08, 0x00, 0x10])  # 1 urad/LSB: 8, 16 → 0x0008, 0x0010
     assert result == expected, f"Expected {expected.hex()}, got {result.hex()}"
-    
+
     # Test negative values
     result = TM._pack_position_xy(-8.0, -16.0)
-    # -8.0 / 0.05 = -160 = 0xFF60 in 16-bit two's complement
-    # -16.0 / 0.05 = -320 = 0xFE80 in 16-bit two's complement
-    expected = bytes([0xFF, 0x60, 0xFE, 0x80])  # Big-endian format
+    # -8.0 / 1.0 = -8 = 0xFFF8 in 16-bit two's complement
+    # -16.0 / 1.0 = -16 = 0xFFF0 in 16-bit two's complement
+    expected = bytes([0xFF, 0xF8, 0xFF, 0xF0])  # Big-endian format
     assert result == expected, f"Expected {expected.hex()}, got {result.hex()}"
     
     print("All pack_position_xy tests passed!")
@@ -55,8 +55,9 @@ def test_build_frame():
     # Test normal values
     frame = TM._build_frame(8.0, 16.0)
     expected_header = bytes([0x7E, 0xE7, 0x01])
-    expected_position = bytes([0x00, 0xA0, 0x01, 0x40])  # X=0x00A0, Y=0x0140
-    expected_zeros = bytes([0x00, 0x00, 0x00, 0x00, 0x00])
+    expected_position = bytes([0x00, 0x08, 0x00, 0x10])  # X=8, Y=16（1 urad/LSB）
+    # 字节 8~11 = 软限位半幅 24000（0x5DC0），字节 12 保留 0x00。
+    expected_zeros = bytes([0x5D, 0xC0, 0x5D, 0xC0, 0x00])
     
     assert frame[0:3] == expected_header, f"Header mismatch: expected {expected_header.hex()}, got {frame[0:3].hex()}"
     assert frame[3:7] == expected_position, f"Position data mismatch: expected {expected_position.hex()}, got {frame[3:7].hex()}"

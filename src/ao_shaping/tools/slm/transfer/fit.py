@@ -106,7 +106,8 @@ def valid(row, full_scale=None):
             and float(row["exposure_ms"]) > 0)
 
 
-def load_dataset(directory, size, span, samples=None, *, train_all=False):
+def load_dataset(directory, size, span, samples=None, *, train_all=False,
+                 return_noise=False):
     """Assemble training/validation pairs from a capture manifest.
 
     ``samples`` is an optional ``{manifest "file": payload}`` mapping — the
@@ -127,6 +128,12 @@ def load_dataset(directory, size, span, samples=None, *, train_all=False):
     mask is all-true), which is what a re-fit after a failed acceptance round
     uses to squeeze more performance from the fixed data. The two-phase guard
     is skipped in that mode, since a deliberately single-fold dataset is legal.
+
+    ``return_noise=True`` appends an eighth element: a
+    ``{manifest "file": repeat_noise | None}`` map derived **only** from repeated
+    ``raw_frames`` within the fitted window. A single-frame payload yields
+    ``None`` (noise indeterminate -> unweighted, never invented). The historical
+    seven-tuple return is unchanged when this flag is off.
     """
     rows = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     usable = [row for row in rows if valid(row)]
@@ -139,9 +146,11 @@ def load_dataset(directory, size, span, samples=None, *, train_all=False):
     xy = np.stack((xx + round(centre[0]), yy + round(centre[1])), axis=-1)
     selected = [row for row in usable if row.get("split") in {"train", "test", "validation"}]
     phases, images = [], []
+    repeat_noise = {}
     for row in selected:
         payload = samples[row["file"]] if samples is not None else np.load(directory / row["file"])
         has_window_marker = "window_span" in payload
+        row_noise = None
         try:
             model_phase = np.asarray(payload["model_phase"])
             # New captures store exactly the control grid that was displayed.
@@ -152,12 +161,25 @@ def load_dataset(directory, size, span, samples=None, *, train_all=False):
                 panel[:1200] = payload["panel_phase"]
                 gy, gx = np.mgrid[:size, :size] * (1920 / size)
                 phase = map_coordinates(panel, [gy, gx], order=1)
-            frame = np.asarray(payload["raw_frames"]).mean(0)
+            raw_frames = np.asarray(payload["raw_frames"])
+            frame = raw_frames.mean(0)
+            if return_noise:
+                # F04: noise comes only from actual repeated frames. One frame
+                # -> None (indeterminate -> unweighted), never an invented value.
+                if raw_frames.shape[0] >= 2:
+                    if has_window_marker:
+                        noise_map = raw_frames.std(0, ddof=1)
+                    else:
+                        noise_map = raw_frames[:, xy[..., 1].astype(int),
+                                               xy[..., 0].astype(int)].std(0, ddof=1)
+                    row_noise = float(np.sqrt(np.mean(noise_map ** 2)))
             # 在 ``finally`` 关闭 NpzFile 前提取标记，之后只读数组不碰载荷。
             span_marker = int(payload["window_span"]) if has_window_marker else None
         finally:
             if hasattr(payload, "close"):
                 payload.close()
+        if return_noise:
+            repeat_noise[row["file"]] = row_noise
         if has_window_marker:
             # ``raw_frames`` 在采集时已裁剪到分析窗口：``frame`` 即
             # 窗口网格，顺序与 ``xy`` 同式（``np.mgrid[-span:span+1:2]``
@@ -179,7 +201,9 @@ def load_dataset(directory, size, span, samples=None, *, train_all=False):
         train = np.ones(train.shape, dtype=bool)
     elif not train.any() or train.all():
         raise ValueError("independent training and validation phases required")
-    return selected, np.stack(phases), np.stack(images), xy, matrix, ramp_samples, train
+    result = (selected, np.stack(phases), np.stack(images), xy, matrix,
+              ramp_samples, train)
+    return result + (repeat_noise,) if return_noise else result
 
 
 def metrics(predictions, measured):
@@ -192,6 +216,147 @@ def metrics(predictions, measured):
                             cv_prediction=cv_p, cv_measured=cv_t, cv_abs_error=abs(cv_p-cv_t),
                             relative_l2=float(np.linalg.norm(p-t)/max(np.linalg.norm(t), 1e-9))))
     return results
+
+
+def _differential_label_parts(label):
+    """Return ``(base, sign)`` for a ``..._+``/``..._-`` probe label, else None."""
+    if not isinstance(label, str):
+        return None
+    base, sep, sign = label.rpartition("_")
+    if sep and base and sign in ("+", "-"):
+        return base, sign
+    return None
+
+
+def _diff_cosine_beta(predicted, measured):
+    """Centered direction cosine and least-squares beta of two difference maps."""
+    pc = np.asarray(predicted, dtype=float) - np.asarray(predicted, dtype=float).mean()
+    mc = np.asarray(measured, dtype=float) - np.asarray(measured, dtype=float).mean()
+    denom = float(np.linalg.norm(pc) * np.linalg.norm(mc))
+    if denom <= 1e-12:
+        return float("nan"), float("nan")
+    cosine = float(np.dot(pc, mc) / denom)
+    mc_sq = float(np.dot(mc, mc))
+    beta = float(np.dot(pc, mc) / mc_sq) if mc_sq > 1e-12 else float("nan")
+    return cosine, beta
+
+
+def build_differential_supervision(rows, images, noise, *, train=None, weight=0.25):
+    """Assemble matched ``+``/``-`` differential pairs for F04 supervision.
+
+    A pair is two rows whose labels share a base and end in ``_+``/``_-``.
+    Its measured differential is ``images[plus] - images[minus]``. Per-pair
+    weights come **only** from repeated frames via ``noise`` (inverse variance,
+    normalized to mean 1); a member with no repeats makes the pair unweighted.
+    When ``train`` is given, only pairs whose members are both training rows
+    contribute, so a held-out validation member can never leak into the
+    differentiable training objective.  Returns ``None`` when the dataset has no
+    complete pair, so a historical dataset keeps the fit bit-for-bit identical.
+    """
+    grouped = {}
+    for index, row in enumerate(rows):
+        parts = _differential_label_parts(row.get("label", ""))
+        if parts is None:
+            continue
+        base, sign = parts
+        grouped.setdefault(base, {})[sign] = index
+    pairs = []
+    for base, signs in grouped.items():
+        if set(signs) != {"+", "-"}:
+            continue  # an unmatched sign cannot form a differential
+        iplus, iminus = signs["+"], signs["-"]
+        if train is not None and not (train[iplus] and train[iminus]):
+            continue  # validation/test member must not leak into training
+        meas_diff = (np.asarray(images[iplus], dtype=float)
+                     - np.asarray(images[iminus], dtype=float))
+        nplus = noise.get(rows[iplus]["file"]) if noise else None
+        nminus = noise.get(rows[iminus]["file"]) if noise else None
+        if nplus is None or nminus is None:
+            pair_weight = 1.0  # no repeats -> indeterminate -> unweighted
+        else:
+            pair_noise = float(np.hypot(float(nplus), float(nminus)))
+            pair_weight = 1.0 / max(pair_noise * pair_noise, 1e-12)
+        pairs.append(dict(key=base, plus=iplus, minus=iminus,
+                          meas_diff=meas_diff, weight=pair_weight))
+    if not pairs:
+        return None
+    mean_weight = float(np.mean([pair["weight"] for pair in pairs]))
+    for pair in pairs:
+        pair["weight"] /= mean_weight
+    return dict(pairs=pairs, weight=float(weight))
+
+
+def differential_supervision_term(prediction, differential):
+    """Differentiable differential term plus per-pair usability verdicts.
+
+    The term penalizes centered direction mismatch ``1 - cos(pred_diff,
+    meas_diff)``; a reversed differential gives cos<0 and therefore a penalty
+    >1 instead of a reward. The verdict is a post-hoc accept/reject gate
+    (cosine >= 0.8 and beta in [0.75, 1.25]) so a wrong direction is never
+    reported as usable. It is *not* the loss: F04 requires supervision in the
+    differentiable objective, not another correlation metric.
+    """
+    import torch
+    pairs = differential["pairs"]
+    term = prediction.new_zeros(())
+    verdicts = []
+    for pair in pairs:
+        pd = prediction[pair["plus"]] - prediction[pair["minus"]]
+        md = torch.as_tensor(pair["meas_diff"], dtype=prediction.dtype,
+                             device=prediction.device)
+        pc, mc = pd - pd.mean(), md - md.mean()
+        cos_tensor = (pc * mc).sum() / (pc.norm() * mc.norm()).clamp_min(1e-9)
+        term = term + pair["weight"] * (1.0 - cos_tensor)
+        cosine, beta = _diff_cosine_beta(pd.detach().cpu().numpy(), pair["meas_diff"])
+        verdicts.append(dict(
+            key=pair["key"], weight=float(pair["weight"]),
+            direction_cosine=cosine, beta=beta,
+            usable=bool(np.isfinite(cosine) and cosine >= 0.8
+                        and np.isfinite(beta) and 0.75 <= beta <= 1.25),
+        ))
+    term = term / max(len(pairs), 1)
+    return differential["weight"] * term, verdicts
+
+
+def _require_physical_checkpoint(checkpoint):
+    """F02: reject a checkpoint that is not a physical forward-model checkpoint.
+
+    ``build_fit_model`` warm-starts from a *physical* checkpoint
+    (``frozen_parameters.json``, a standalone parameters JSON, or the legacy
+    ``config.json`` -> ``source`` -> ``result.json`` chain).  An empirical
+    response-matrix capture (``capture_response``/``response`` output: ``*_probe``
+    or ``*_arrays`` arrays and an empirical ``result.json``, no
+    ``frozen_parameters.json``) records a measured camera response, not a physical
+    model, and must be rejected explicitly instead of silently producing a
+    nonsense fit.  Missing or non-physical checkpoints fail closed with a clear
+    message.
+    """
+    ckpt = Path(checkpoint)
+    if ckpt.is_file():
+        if ckpt.suffix.lower() in (".h5", ".npz", ".npy"):
+            raise ValueError(
+                f"checkpoint {ckpt} is an empirical response-matrix file, not a "
+                "physical forward-model checkpoint (expected frozen_parameters.json)"
+            )
+        return ckpt
+    if not ckpt.is_dir():
+        raise FileNotFoundError(f"checkpoint does not exist: {ckpt}")
+    if (ckpt / "frozen_parameters.json").is_file():
+        return ckpt
+    # Legacy physical chain (config.json -> source -> fit -> result.json) is
+    # legal; an empirical response capture is not.  Distinguish by markers.
+    if (ckpt / "config.json").is_file():
+        empirical = sorted(set(ckpt.glob("*_probe.npz")) | set(ckpt.glob("*_arrays.npz")))
+        if empirical:
+            raise ValueError(
+                f"checkpoint {ckpt} is an empirical response-matrix capture "
+                f"(found {empirical[0].name}), not a physical forward-model checkpoint"
+            )
+        return ckpt
+    raise FileNotFoundError(
+        f"no physical checkpoint in {ckpt}: missing frozen_parameters.json "
+        "and config.json"
+    )
 
 
 @dataclass
@@ -210,6 +375,9 @@ class FitComponents:
     measured_origin: np.ndarray
     kernel: "Any"
     exposure_values: np.ndarray
+    #: F04：可选差分监督规格（``build_differential_supervision`` 的产物）。
+    #: ``None`` = 关闭，fit_loss 的损失与 entry 与历史逐位一致。
+    differential: "Any" = None
 
 
 def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full",
@@ -254,6 +422,7 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
     from .adaptation import configure_adaptation
 
     dataset = Path(dataset)
+    _require_physical_checkpoint(checkpoint)
     old = load_frozen_parameters(checkpoint).effective_parameters()
     # Model configuration (panel layout / model grid / phase gain / registration
     # scale) is checkpoint state, not fitted output.  A caller may override it, but
@@ -270,11 +439,13 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
         # Only the retrain loop deviates from the historical split, so the extra
     # keyword is passed *only* when it is set: a caller (or a test) that
     # replaces ``load_dataset`` keeps working unchanged.
-    load_kwargs: dict[str, Any] = {"samples": samples}
+    load_kwargs: dict[str, Any] = {"samples": samples, "return_noise": True}
     if train_all:
         load_kwargs["train_all"] = True
-    rows, phases, images, xy, matrix, ramp_samples, train = load_dataset(
+    rows, phases, images, xy, matrix, ramp_samples, train, repeat_noise = load_dataset(
         dataset, old.grid_size, span, **load_kwargs)
+    differential = build_differential_supervision(rows, images, repeat_noise,
+                                                  train=train)
     manifest_rows = json.loads((dataset / "manifest.json").read_text(encoding="utf-8"))
     reference_row = next(row for row in manifest_rows
                         if row["label"] == "reference_start" and valid(row))
@@ -352,7 +523,8 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
     return FitComponents(model=model, rows=rows, phases=phases, images=images, xy=xy,
                         matrix=matrix, ramp_samples=ramp_samples, train=train, frozen=frozen,
                         old=old, measured_origin=measured_origin, kernel=frozen._blaze_kernel,
-                        exposure_values=np.asarray([row["exposure_ms"] for row in rows]))
+                        exposure_values=np.asarray([row["exposure_ms"] for row in rows]),
+                        differential=differential)
 
 
 def fit_loss(model, comps, radiometry_mode="exposure", iteration=0):
@@ -391,6 +563,15 @@ def fit_loss(model, comps, radiometry_mode="exposure", iteration=0):
     pc, tc = pc - pc.mean(1, keepdim=True), tc - tc.mean(1, keepdim=True)
     correlation_loss = (1 - (pc * tc).sum(1) / (pc.norm(dim=1) * tc.norm(dim=1)).clamp_min(1e-9)).mean()
     loss = correlation_loss + .25 * relative_mse + .25 * ((cv - target_cv) / target_cv.clamp_min(.1)).square().mean()
+    # F04: differential supervision in the *differentiable* objective, not a
+    # second correlation metric. Off (no +/- pairs) -> no term, bit-identical
+    # loss and entry. Wrong directions are penalised (1 - cos > 1) and reported
+    # unusable, and weights come only from repeated frames.
+    differential_verdicts = None
+    if getattr(comps, "differential", None) is not None:
+        differential_term, differential_verdicts = differential_supervision_term(
+            prediction, comps.differential)
+        loss = loss + differential_term
     if not torch.isfinite(loss):
         raise RuntimeError("nonfinite training loss; prior snapshots retained")
     sigma_getter = getattr(model, "psf_sigma_value", None)
@@ -423,6 +604,8 @@ def fit_loss(model, comps, radiometry_mode="exposure", iteration=0):
                  effective_ramp_matrix=effective_ramp_matrix(comps.matrix, correction).tolist(),
                  **started,
                  end_monotonic_ns=__import__("time").monotonic_ns())
+    if differential_verdicts is not None:
+        entry["differential"] = differential_verdicts
     return loss, entry, predicted
 
 
@@ -507,7 +690,17 @@ def fit(args):
                             psf_sigma_max=float(getattr(args, "psf_sigma_max", 8.0)),
                             learn_lowfreq=bool(getattr(args, "learn_lowfreq", False)),
                             lowfreq_sigma_panel_px=getattr(args, "lowfreq_sigma", None),
-                            lowfreq_gain_init=getattr(args, "lowfreq_init", None))
+                            lowfreq_gain_init=getattr(args, "lowfreq_init", None),
+                            # Physical-model configuration: a caller that overrides
+                            # the checkpoint's layout/grid/phase_gain/
+                            # registration_scale must have the override reach the
+                            # model, otherwise the written checkpoint silently
+                            # carries the checkpoint's own defaults and a reload
+                            # changes the model (F02 reload-prediction parity).
+                            command_panel_layout=getattr(args, "command_panel_layout", None),
+                            grid_size=getattr(args, "grid_size", None),
+                            phase_gain=getattr(args, "phase_gain", None),
+                            registration_scale=getattr(args, "registration_scale", None))
     import torch
     args.out.mkdir(parents=True, exist_ok=False)
     provenance = dict(dataset=str(args.dataset.resolve()), checkpoint=str(args.checkpoint.resolve()),

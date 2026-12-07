@@ -14,10 +14,19 @@ from ao_shaping.drivers.device_base import DeviceNotFoundError
 from ao_shaping.utils import logger
 from loguru import logger
 
+def _qround(value: float) -> int:
+    """Qt ``qRound`` 语义：``.5`` 远离 0 取整（与 Python ``round`` 的银行家舍入不同）。"""
+    return int(value + 0.5) if value >= 0 else int(value - 0.5)
+
+
 class SerialPortFSM:
-    #: 行程限幅。对齐已验证原工程 ``DualSpotFSM/fsm.cpp`` 的
-    #: ``std::clamp(v, -1000.0, +1000.0)``（此前为 ±1510，与实验系统协议不符）。
-    MAX, MIN = 1000.0, -1000.0
+    #: 协议默认口径（厂商通讯协议）：1 urad/LSB、设定值与限位半幅 ±24000 urad
+    #: （±24 mrad）。不同型号快反镜物理行程不同，由构造参数覆盖这三个值；
+    #: 不要再用旧工程的 ±1000 与 0.05 单位换算。
+    POSITION_STEP = 1.0          #: 每个 LSB 对应的微弧度数
+    POSITION_LIMIT = 24000.0     #: 应用侧位置限幅（urad）
+    COMMAND_LIMIT = 24000        #: 下发到帧字节 8~11 的软限位半幅值（urad）
+    MAX, MIN = POSITION_LIMIT, -POSITION_LIMIT
     FRAME_LEN = 13
 
     @classmethod
@@ -25,12 +34,27 @@ class SerialPortFSM:
         """由驱动参数对象构造串口 FSM。"""
         kwargs = {
             "port": getattr(params, "port", None),
-            "baud": getattr(params, "baud", 2000000),
+            "baud": getattr(params, "baud", 921600),
+            "position_step": getattr(params, "position_step", cls.POSITION_STEP),
+            "position_limit": getattr(params, "position_limit", cls.POSITION_LIMIT),
+            "command_limit": getattr(params, "command_limit", cls.COMMAND_LIMIT),
         }
         kwargs.update(overrides)
         return cls(**kwargs)
 
-    def __init__(self, port=None, baud=2000000):
+    def __init__(
+        self,
+        port=None,
+        baud=921600,
+        *,
+        position_step: float = POSITION_STEP,
+        position_limit: float = POSITION_LIMIT,
+        command_limit: int = COMMAND_LIMIT,
+    ) -> None:
+        #: 型号相关口径：位置单位→urad 的步长、应用侧限幅、下发软限位半幅。
+        self.position_step = float(position_step)
+        self.position_limit = float(position_limit)
+        self.command_limit = int(command_limit)
         self.ser = serial.Serial(timeout=0.5)
         if port:
             self.ser.port = port
@@ -42,7 +66,7 @@ class SerialPortFSM:
         self.ser.baudrate = baud
         self.ser.bytesize = serial.EIGHTBITS
         self.ser.parity = serial.PARITY_NONE
-        self.ser.stopbits = serial.STOPBITS_TWO
+        self.ser.stopbits = serial.STOPBITS_ONE
 
         self.rx_que = queue.Queue()
         self.tx_que = queue.Queue()
@@ -77,13 +101,20 @@ class SerialPortFSM:
             logger.info(f"数据长度不足，校验失败（实际{len(data)}字节，预期≥10字节）")
             return False, 0
 
-        # 第二步：计算校验和（原逻辑：索引2~8累加后取反）
+        # 第二步：校验帧头同步字（协议要求帧头与帧校验同时正确才算有效帧）
+        if data[0] != 0x7E or data[1] != 0xE7:
+            logger.error(
+                f"帧头不匹配：0x{data[0]:02X} 0x{data[1]:02X}，预期 0x7E 0xE7"
+            )
+            return False, 0
+
+        # 第三步：计算校验和（协议：字节3~9，即索引2~8累加后按位取反取低8位）
         calculated_checksum = 0
         for i in range(2, 9):  # 索引2到8（包含）
             calculated_checksum += data[i]
         calculated_checksum = (~calculated_checksum) & 0xFF
 
-        # 第三步：比对校验和（接收的校验位在索引9）
+        # 第四步：比对校验和（接收的校验位在索引9）
         received_checksum = data[9]
         if calculated_checksum != received_checksum:
             logger.error(f"校验和不匹配：计算值0x{calculated_checksum:02X}，接收值0x{received_checksum:02X}")
@@ -107,23 +138,26 @@ class SerialPortFSM:
             logger.error(f"数据长度不足，无法解析位置信息（实际{len(data)}字节，预期≥7字节）")
             return False, 0.0, 0.0
 
-        # 解析X坐标（原逻辑：索引3=高8位，索引4=低8位，乘以0.05）
+        # 协议：索引3/4 与 5/6 为 X/Y 当前位移监控，1 urad/LSB，补码
         actual_position_x_hex = (data[3] << 8) | data[4]
-        # 将无符号整数转换为有符号整数（处理负数情况）
         if actual_position_x_hex >= 32768:  # 0x8000
-            actual_position_x_hex -= 65536  # 转换为-32768到32767的范围
-        x = float(actual_position_x_hex) * 0.05
+            actual_position_x_hex -= 65536  # 补码还原到 -32768~32767
+        x = float(actual_position_x_hex) * self.position_step
 
-        # 解析Y坐标（原逻辑：索引5=高8位，索引6=低8位，乘以0.05）
         actual_position_y_hex = (data[5] << 8) | data[6]
-        # 将无符号整数转换为有符号整数（处理负数情况）
         if actual_position_y_hex >= 32768:  # 0x8000
-            actual_position_y_hex -= 65536  # 转换为-32768到32767的范围
-        y = float(actual_position_y_hex) * 0.05
+            actual_position_y_hex -= 65536
+        y = float(actual_position_y_hex) * self.position_step
 
-        # 可选：校验坐标是否在合理范围（避免异常值）
-        if x < self.MIN or x > self.MAX or y < self.MIN or y > self.MAX:
-            logger.error(f"解析的位置数据超出范围：X={x}，Y={y}（范围{self.MIN}~{self.MAX}）")
+        # 越界检查按型号口径进行（不同型号行程不同）
+        if (
+            x < -self.position_limit or x > self.position_limit
+            or y < -self.position_limit or y > self.position_limit
+        ):
+            logger.error(
+                f"解析的位置数据超出范围：X={x}，Y={y}"
+                f"（范围±{self.position_limit}）"
+            )
             return False, x, y
 
         return True, x, y
@@ -152,14 +186,22 @@ class SerialPortFSM:
         with self._write_lock:
             self.ser.write(frame)
 
-    def send(self, x:float, y:float):
-        frame = self._build_frame(x, y)
+    def _frame_args(self) -> dict:
+        """把型号口径传给静态组帧函数（静态形式便于无串口对象单测）。"""
+        return {
+            "step": self.position_step,
+            "position_limit": self.position_limit,
+            "command_limit": self.command_limit,
+        }
+
+    def send(self, x: float, y: float):
+        frame = self._build_frame(x, y, **self._frame_args())
         self._write(frame)
         logger.info(f"发送位置命令：X={x:.3f}, Y={y:.3f}")
         return frame
 
     def send_in_queue(self, x: float, y: float):
-        frame = self._build_frame(x, y)
+        frame = self._build_frame(x, y, **self._frame_args())
         self.tx_que.put(frame)
         return frame
 
@@ -189,48 +231,55 @@ class SerialPortFSM:
                 self.running = False
                 break
             # 空闲让出 CPU: 无 sleep 时本循环 100% 占满一核 (忙转)。
-            # 1 ms 轮询对 2 Mbaud 串口命令延迟无感。
+            # 1 ms 轮询对 921600 bps 串口命令延迟无感。
             time.sleep(0.001)
 
     @staticmethod
-    def _pack_position_xy(position_x: float, position_y: float) -> bytes:
-        """
-        位置量化为 int16，行为对齐已验证原工程
-        ``(int16_t)qRound(clamp(v, -1000, +1000) / 0.05)``。
+    def _pack_position_xy(
+        position_x: float, position_y: float, step: float = POSITION_STEP
+    ) -> bytes:
+        """按协议把位置量化为补码 int16（大端，高字节在前）。
 
-        这里用 Python 内建 ``round()`` 而非手写 ``qRound``：``round`` 是 C 内建
-        单次调用，比 ``int(v + 0.5)``（除法 + 加法 + ``int`` 三次 Python 调用）更快。
-        二者仅在恰好落于半步边界（如 ``0.025``、``-0.025``）时取整方向相反——
-        「.5 远离 0」vs「银行家舍入」——编码结果至多相差 1 个计数
-        （= ``0.05`` 位置单位），对闭环的影响可忽略。
-        行程限幅 ±1000 在 :meth:`_build_frame` 内完成。
+        ``step`` 是每个 LSB 对应的微弧度数，默认 1.0 即协议的 1 urad/LSB。
+        取整用 qRound（``.5`` 远离 0），与 Python 的银行家舍入不同。
         """
-        # 量化 + 四舍五入，与 C++ 保持相同溢出行为
-        x_int = int(round(position_x / 0.05))
-        y_int = int(round(position_y / 0.05))
-        # 确保值在int16范围内 (-32768 到 32767)
+        x_int = _qround(position_x / step)
+        y_int = _qround(position_y / step)
+        # 确保值在 int16 范围内 (-32768 到 32767)
         x_int = max(-32768, min(32767, x_int))
         y_int = max(-32768, min(32767, y_int))
         buf = bytearray(4)
-        # 将 int16 转换为两个字节（大端序：高8位在前）
-        buf[0] = (x_int >> 8) & 0xFF   # X轴高8位
-        buf[1] = x_int & 0xFF          # X轴低8位
-        buf[2] = (y_int >> 8) & 0xFF   # Y轴高8位
-        buf[3] = y_int & 0xFF          # Y轴低8位
-        return buf
+        buf[0] = (x_int >> 8) & 0xFF
+        buf[1] = x_int & 0xFF
+        buf[2] = (y_int >> 8) & 0xFF
+        buf[3] = y_int & 0xFF
+        return bytes(buf)
 
     @staticmethod
-    def _build_frame(x: float, y: float):
+    def _build_frame(
+        x: float,
+        y: float,
+        *,
+        step: float = POSITION_STEP,
+        position_limit: float = POSITION_LIMIT,
+        command_limit: int = COMMAND_LIMIT,
+    ) -> bytearray:
+        """组 13 字节指令帧；字节 8~11 为 X/Y 软限位半幅，字节 12 为保留。
+
+        三个口径参数由实例构造时给定（不同型号快反镜行程不同），静态方法保留
+        协议默认值，便于无串口对象的单元测试直接调用。
+        """
         buf = bytearray(13)
         buf[0] = 0x7E
         buf[1] = 0xE7
-        buf[2] = 0x01
-        # 限幅 + 0.05 量化
-        x = max(min(x, SerialPortFSM.MAX), SerialPortFSM.MIN)
-        y = max(min(y, SerialPortFSM.MAX), SerialPortFSM.MIN)
-        # 按大端序打包位置数据，与 C++ 实现保持一致
-        buf[3:7] = SerialPortFSM._pack_position_xy(x, y)
-        checksum = (~(sum(buf[2:12])) & 0xFF)
+        buf[2] = 0x01  # 启动闭环并执行角度指令
+        x = max(min(x, position_limit), -position_limit)
+        y = max(min(y, position_limit), -position_limit)
+        buf[3:7] = SerialPortFSM._pack_position_xy(x, y, step)
+        limit = max(0, min(32767, int(command_limit)))
+        buf[7:11] = SerialPortFSM._pack_position_xy(limit, limit, step)
+        # 字节 12 保留发 0x00；校验覆盖字节 3~12（索引 2~11）
+        checksum = (~sum(buf[2:12])) & 0xFF
         buf[12] = checksum
         return buf
 

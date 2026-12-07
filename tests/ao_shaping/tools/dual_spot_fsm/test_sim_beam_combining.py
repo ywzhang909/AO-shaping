@@ -56,7 +56,7 @@ def test_configure_logging_sets_level(monkeypatch: pytest.MonkeyPatch) -> None:
 
 # ---------------------------------------------------------------- SimFsm ----
 def test_sim_fsm_quantizes_and_limits() -> None:
-    """``SimFsm`` 限幅 ±1000、按 0.05 量化、一阶滞后趋近命令。"""
+    """``SimFsm`` 限幅 ±1000、按 0.05 量化、一阶滞后趋近命令（仿真抽象单位）。"""
     fsm = SimFsm(dt=0.01, tau=0.02, command_limit=1000.0)
     assert fsm.is_open()
     for _ in range(200):

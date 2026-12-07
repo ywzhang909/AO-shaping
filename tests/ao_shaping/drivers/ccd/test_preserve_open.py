@@ -122,6 +122,13 @@ class _Stream:
 
     def __init__(self) -> None:
         self.StreamBufferHandlingMode = _Feature(0, name="OldestFirst", tuple_get=True)
+        self.StreamAnnouncedBufferCount = _Feature(0, name="AnnouncedBufferCount")
+        self.buffer_count_calls: list[int] = []
+
+    def set_acquisition_buffer_number(self, count: int) -> None:
+        self.buffer_count_calls.append(count)
+        # 真机语义: 设值在 stream_on 后反映到 StreamAnnouncedBufferCount。
+        self.StreamAnnouncedBufferCount.value = count
 
     def get_image(self, timeout=None):  # pragma: no cover - 保留配置打开不取帧
         raise AssertionError("preserve-open must not pull frames")

@@ -72,6 +72,12 @@ class DahengCamera(BaseCamera):
     #: 大恒可切换的档位 = 上面真的映射到 PixelFormat 的那些 (单一来源, 别再抄一遍)。
     supported_bit_depths: ClassVar[tuple[int, ...]] = tuple(_BIT_DEPTH_PIXEL_FORMATS)
 
+    #: 开流前预分配的 SDK 缓冲数 (2026-12-07 真机核验: 设为 4 后
+    #: StreamAnnouncedBufferCount 在 stream_on 时变成 4, 连续取流无丢帧)。
+    #: 与 StreamBufferHandlingMode=NewestOnly 配套: 缓冲太少时新帧容易覆盖未取走的帧。
+    #: SDK 手册只给出 [1, 0xffffffff] 的合法范围, 未规定 3~6; 4 帧是本项目的工程折中值。
+    STREAM_BUFFER_COUNT: ClassVar[int] = 4
+
     @classmethod
     def from_params(cls, params: Any, **overrides: Any) -> Self:
         """由驱动参数对象构造一个大恒相机。"""
@@ -332,7 +338,7 @@ class DahengCamera(BaseCamera):
 
         依次执行: 关闭旧设备 → 更新设备列表 → 打开设备 (处理 REPEAT_OPENED) →
         读曝光范围并钳制请求曝光 → 关 SDK 自动曝光 → 设增益/位深/合并/偏移/宽高 →
-        记序列号与型号 → 加载并应用配置 → 更新属性 → 设流缓冲 NewestOnly → 开流。
+        记序列号与型号 → 加载并应用配置 → 更新属性 → 设流缓冲 4 帧 + NewestOnly → 开流。
         找不到设备记错误并抛 ConnectionAbortedError。
         """
         self._require_sdk()
@@ -484,11 +490,21 @@ class DahengCamera(BaseCamera):
             self.cam.ExposureTime.set(int(self.__exposure_time_ms.ms * 1000))
 
         self.__update_properties()
-        stream_mode = self.cam.data_stream[0].StreamBufferHandlingMode
+        stream = self.cam.data_stream[0]
+        # 预分配缓冲必须在 stream_on 之前设; 设备上的 StreamAnnouncedBufferCount
+        # 要到 stream_on 才生效 (2026-12-07 真机实测: 设 4 前后均为 0, 开流后为 4)。
+        stream.set_acquisition_buffer_number(self.STREAM_BUFFER_COUNT)
+        stream_mode = stream.StreamBufferHandlingMode
         stream_mode.set(constants.GxDSStreamBufferHandlingModeEntry.NEWEST_ONLY.value)
         if stream_mode.get()[0] != constants.GxDSStreamBufferHandlingModeEntry.NEWEST_ONLY.value:
             raise RuntimeError("Daheng stream buffer mode did not switch to NewestOnly")
         self.cam.stream_on()
+        announced = stream.StreamAnnouncedBufferCount.get()
+        if isinstance(announced, int) and announced != self.STREAM_BUFFER_COUNT:
+            raise RuntimeError(
+                f"Daheng stream buffer count did not switch to {self.STREAM_BUFFER_COUNT}: "
+                f"device announced {announced}"
+            )
         self._acquisition_on = True
 
     #: 改曝光后必须消费掉的帧数 (2026-10-21 实测, 见 ``reset_exposure_time``)。
@@ -648,9 +664,12 @@ class DahengCamera(BaseCamera):
     def _set_enum_readback(self, feature: Any, name: str, value: int) -> int:
         """写枚举特征并回读校验, 返回设备生效值。
 
-        gxipy 的 ``EnumFeature.set`` 对不支持的值**不抛异常**, 只 print 噪声后
-        保留旧值 —— 与 ``IntFeature.set`` 越界的坑同源, 必须回读。
+        gxipy 的 ``EnumFeature.set`` 对不可写/不支持的值**不抛异常**, 只 print 噪声后
+        保留旧值 —— 与 ``IntFeature.set`` 越界的坑同源, 必须写前查可写性 + 写后回读。
         """
+        is_writable = getattr(feature, "is_writable", None)
+        if callable(is_writable) and not is_writable():
+            raise CameraError(f"Daheng {name} 不可写, 无法设置 {value}")
         try:
             feature.set(int(value))
         except Exception as exc:  # SDK 异常类型不稳定 (gxiapi 无统一基类)

@@ -209,29 +209,37 @@ Storage(base: str | Path | None = None)
 保留的文本格式（与原工程一致）：
 - `UPC/DarkA.txt`, `UPC/DarkB.txt`：`宽 高` + `%d` 像素值；单相机只写 `DarkA.txt`。
 - `UPC/Centroid.txt`：`宽 高` + A 行 + B 行，`%.12g`；单相机 B 行 = A 行。
-- `UPC/FSMPosition.txt`：`X Y`，超出 ±1000 拒绝。
+- `UPC/FSMPosition.txt`：`X Y`（urad），超出协议行程 ±24000 拒绝。
 - `Savedata/Position_*.txt`：表头 `group ax ay bx by dx dy valid`（`POSITION_HEADER`）。
 
 ### `fsm.py` — 快反串口协议
 
-常量：`START = b"\x7e\xe7"`, `SEND_LENGTH = 13`, `RECEIVE_LENGTH = 10`,
-`POSITION_LIMIT = 1000.0`, `POSITION_STEP = 0.05`。
+口径（厂商串口协议）：位置单位 urad，1 urad/LSB；设定与限位半幅 ±24000 urad
+（±24 mrad）。不同型号快反镜行程不同，`position_step` / `position_limit` /
+`command_limit` 均可经 `SerialPortFSM` / `Fsm` 构造参数设置（关键字参数），
+不传时用协议默认值。模块常量 `POSITION_STEP` / `COMMAND_LIMIT` 与驱动类一致。
 
-模块函数：`encode_position(value) -> int`（限幅 ±1000 后 `qRound(v / 0.05)`），
-`encode_packet(x, y) -> bytes`（13 字节发送帧），
-`decode_replies(buffer) -> list[Point]`（解析全部完整回包，原地消费）。
+常量：`START = b"\x7e\xe7"`, `SEND_LENGTH = 13`, `RECEIVE_LENGTH = 10`,
+`POSITION_STEP = 1.0`, `COMMAND_LIMIT = 24000`（`POSITION_LIMIT` 来自 `types.py`）。
+
+模块函数：`encode_position(value, *, step, position_limit) -> int`（限幅后 `qRound(v / step)`），
+`encode_packet(x, y, *, step, position_limit, command_limit) -> bytes`（13 字节发送帧，
+字节 8~11 写软限位半幅，`encode_packet` 直接委托 `SerialPortFSM._build_frame` 保证一致），
+`decode_replies(buffer, *, step, position_limit) -> list[Point]`（解析全部完整回包，原地消费）。
 
 ```python
-Fsm(transport: SerialPortFSM | None = None)
+Fsm(transport: SerialPortFSM | None = None, *, position_step=1.0,
+    position_limit=24000.0, command_limit=24000)
 ```
 
 方法：`open(port, baud) -> (bool, str)`, `close()`, `is_open() -> bool`,
 `send(x, y) -> bool`, `receive() -> list[Point]`；属性 `actual`, `has_actual`；
 回调 `on_actual_changed: Callable[[Point], None] | None`。
 
-- `send` 先在本层限幅 ±1000（`SerialPortFSM` 自身限幅 ±1510，比原工程宽），
-  再交给适配层 13 字节帧；`encode_position` 用 `qRound`（`.5` 远离 0）。
-- `FakeSink(port="FAKE", baudrate=2000000)`：实现 `is_open` / `write` / `read` /
+- `send` 不再在本层做量化，直接把 urad 位置交给 `SerialPortFSM.send`，由驱动层按
+  型号口径限幅并组帧（先前双重编码会二次量化，已修复）；`encode_position` 用
+  `qRound`（`.5` 远离 0）。
+- `FakeSink(port="FAKE", baudrate=921600)`：实现 `is_open` / `write` / `read` /
   `in_waiting` / `open` / `close` / `push_rx(data)` / `sent`，供离线测试注入
   `SerialPortFSM.ser`，**不打开真实串口**。
 
@@ -249,7 +257,7 @@ hz     = max(1, processingFps)
 first  = error - previous
 second = error - 2*previous + older
 change = P*first + I*error/hz + D*second*hz
-command += change，并限制在 ±1000
+command += change，并限制在 ±24000（协议软限位）
 ```
 
 方法：`open_port(port, baud)`, `close_port()`, `manual_send(position)`,
@@ -283,7 +291,7 @@ tune_from_relay(times, response, relay_amplitude, *, relay_sign=1.0) -> PidTunin
 | 1 | 去掉全部 Qt（`QThread` / 信号槽 / `QTimer` / 界面类）。 | 目标是无界面 headless 库；信号以普通回调属性（`on_*`）取代。 |
 | 2 | 相机层不再使用 gxipy / Qt 相机；改用 `BaseCamera`，新增 `SimulatedCamera`（完整实现 `BaseCamera` 抽象方法）。 | 对接 AO-Shaping 既有驱动；`SimulatedCamera` 使离线测试与自检无需硬件。 |
 | 3 | `Fsm` 不实现任何新串口逻辑，是 `SerialPortFSM` 的薄适配层；`FakeSink` 提供离线假串口。 | 复用既有串口适配，避免重复实现 13 B 发送 / 10 B 接收协议。 |
-| 4 | `Fsm.send` 先限幅 ±1000，再交 `SerialPortFSM`（其自身限幅 ±1510）。 | 原工程行程为 ±1000；`SerialPortFSM` 的限幅比原工程宽，故在本层收紧，保证行为一致。 |
+| 4 | `Fsm.send` 不再本层裁剪，urad 位置直交 `SerialPortFSM`；`_build_frame` 按 `position_limit`（±24000）限幅、按 `position_step`（1 urad/LSB）量化。 | 协议规定位置口径为 urad、1 urad/LSB、下发软限位半幅 24000；型号差异（行程/分辨率）经构造参数覆盖，类常量保留协议默认。 |
 | 5 | `encode_position` 用 `qRound`（`.5` 远离 0）。 | 与 `fsm.cpp` 一致；Python 内置 `round` 是银行家舍入，会引入偏差。 |
 | 6 | 支持单相机（`N=1`），原工程恒开 2 台。 | 需求允许一或两台相机；单相机时配对回调第二参数为 `None`，`Centroid.txt` B 行 = A 行，`DarkB.txt` 可选。 |
 | 7 | `ControlWorker.error_limit` 可选，默认 `None`（关闭）。 | `controlworker.cpp` 没有数值 `\|error\|` 上限，唯一门是 `m_runAllowed` / `inhibit()`；默认 `None` 保持行为不变，需要时显式启用。 |

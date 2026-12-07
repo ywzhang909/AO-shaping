@@ -24,12 +24,12 @@ from ao_shaping.tools.dual_spot_fsm.types import POSITION_LIMIT
 def test_default_limits_are_full_hard_range() -> None:
     """默认软限制等于驱动硬范围（等价于旧行为“不额外限步”）。"""
     limits = LoopLimits()
-    assert FSM_HARD_MIN == -POSITION_LIMIT == -1000.0
-    assert FSM_HARD_MAX == POSITION_LIMIT == 1000.0
-    assert FSM_HARD_RESOLUTION == 0.05
-    assert limits.max_step == FSM_HARD_MAX - FSM_HARD_MIN == 2000.0
-    assert (limits.min_x, limits.max_x) == (-1000.0, 1000.0)
-    assert (limits.min_y, limits.max_y) == (-1000.0, 1000.0)
+    assert FSM_HARD_MIN == -POSITION_LIMIT == -24000.0
+    assert FSM_HARD_MAX == POSITION_LIMIT == 24000.0
+    assert FSM_HARD_RESOLUTION == 1.0
+    assert limits.max_step == FSM_HARD_MAX - FSM_HARD_MIN == 48000.0
+    assert (limits.min_x, limits.max_x) == (-24000.0, 24000.0)
+    assert (limits.min_y, limits.max_y) == (-24000.0, 24000.0)
     assert validate_loop_limits(limits) is None
 
 
@@ -44,10 +44,10 @@ def test_default_limits_are_full_hard_range() -> None:
         (LoopLimits(max_y=float("-inf")), "X/Y 边界必须是有穷数"),
         (LoopLimits(min_x=10.0, max_x=-10.0), "X 或 Y 的下界不能大于上界"),
         (LoopLimits(min_y=5.0, max_y=-5.0), "X 或 Y 的下界不能大于上界"),
-        (LoopLimits(min_x=-1001.0), "X/Y 边界超出驱动硬范围(±1000)"),
-        (LoopLimits(max_x=1001.0), "X/Y 边界超出驱动硬范围(±1000)"),
-        (LoopLimits(min_y=-1001.0), "X/Y 边界超出驱动硬范围(±1000)"),
-        (LoopLimits(max_y=1001.0), "X/Y 边界超出驱动硬范围(±1000)"),
+        (LoopLimits(min_x=-24001.0), "X/Y 边界超出驱动硬范围(±24000)"),
+        (LoopLimits(max_x=24001.0), "X/Y 边界超出驱动硬范围(±24000)"),
+        (LoopLimits(min_y=-24001.0), "X/Y 边界超出驱动硬范围(±24000)"),
+        (LoopLimits(max_y=24001.0), "X/Y 边界超出驱动硬范围(±24000)"),
     ],
 )
 def test_validate_rejects_invalid_limits(limits: LoopLimits, message: str) -> None:
@@ -83,10 +83,17 @@ def test_step_clamped_limits_step_then_bounds() -> None:
 
 @pytest.mark.parametrize(
     "target",
-    [(1500.0, 0.0), (-1500.0, 0.0), (0.0, 2000.0), (25.0, -30.0), (1000.0, -1000.0)],
+    [
+        (1500.0, 0.0),
+        (-1500.0, 0.0),
+        (0.0, 2000.0),
+        (25.0, -30.0),
+        (1000.0, -1000.0),
+        (24000.0, -24000.0),
+    ],
 )
 def test_default_step_clamp_equals_protocol_clamp(target: tuple[float, float]) -> None:
-    """默认限制下闭环限幅与旧的 ±1000 命令限幅逐位一致（PID 语义未变）。"""
+    """默认限制下闭环限幅与 ±24000 命令限幅逐位一致（PID 语义未变）。"""
     limits = LoopLimits()
     clamped = step_clamped(target, (0.0, 0.0), limits)
     assert clamped == (_clamp(target[0]), _clamp(target[1]))

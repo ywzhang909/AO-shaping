@@ -25,22 +25,22 @@ from ao_shaping.tools.dual_spot_fsm.types import POSITION_LIMIT, ControlSample
 
 # ---- 编码 -------------------------------------------------------------
 def test_encode_position_qt_round() -> None:
-    """qRound 远离 0 取整，与 Python round 的银行家舍入不同。"""
-    assert encode_position(0.025) == 1  # 0.5 -> 1
-    assert encode_position(-0.025) == -1
+    """qRound 远离 0 取整，与 Python round 的银行家舍入不同（1 urad/LSB）。"""
+    assert encode_position(0.5) == 1  # 0.5 -> 1
+    assert encode_position(-0.5) == -1
     assert encode_position(0.0) == 0
-    assert encode_position(1.0) == 20
-    assert encode_position(-1.0) == -20
+    assert encode_position(1.0) == 1
+    assert encode_position(-1.0) == -1
 
 
 def test_encode_clamp() -> None:
-    """超出 ±1000 的位置先限幅。"""
-    assert encode_position(1500.0) == 20000
-    assert encode_position(-1500.0) == -20000
+    """超出 ±24000 urad 的位置先限幅。"""
+    assert encode_position(30000.0) == 24000
+    assert encode_position(-30000.0) == -24000
 
 
 def test_encode_packet_shape_and_checksum() -> None:
-    """发送帧固定 13 字节，校验为字节 2..11 求和取反。"""
+    """发送帧固定 13 字节，字节 8~11 为 ±24000 软限位，校验为字节 2..11 求和取反。"""
     packet = encode_packet(3.5, -2.25)
     assert len(packet) == 13
     assert packet[0] == 0x7E
@@ -48,19 +48,21 @@ def test_encode_packet_shape_and_checksum() -> None:
     assert packet[2] == 0x01
     a = _signed16(packet[3], packet[4])
     b = _signed16(packet[5], packet[6])
-    assert a == 70  # 3.5 / 0.05
-    assert b == -45  # -2.25 / 0.05
+    assert a == 4  # qRound(3.5 / 1.0)
+    assert b == -2  # qRound(-2.25 / 1.0)
+    assert _signed16(packet[7], packet[8]) == 24000
+    assert _signed16(packet[9], packet[10]) == 24000
+    assert packet[11] == 0x00
     checksum = (~sum(packet[2:12])) & 0xFF
     assert packet[12] == checksum
 
 
 def test_encode_packet_roundtrip() -> None:
     """编码后的位置量与原值（限幅 + 量化后）一致。"""
-    for x, y in [(0.0, 0.0), (12.3, -0.05), (999.9, -999.9), (-1000.0, 1000.0)]:
+    for x, y in [(0.0, 0.0), (12.3, -0.05), (999.9, -999.9), (-24000.0, 24000.0)]:
         packet = encode_packet(x, y)
-        assert _signed16(packet[3], packet[4]) * 0.05 == pytest.approx(
-            encode_position(x) * 0.05
-        )
+        assert _signed16(packet[3], packet[4]) == pytest.approx(encode_position(x))  # type: ignore[arg-type]
+        assert _signed16(packet[5], packet[6]) == pytest.approx(encode_position(y))  # type: ignore[arg-type]
 
 
 # ---- 解码 -------------------------------------------------------------
@@ -94,10 +96,10 @@ def _build_raw_reply(raw_x: int, raw_y: int) -> bytes:
 
 
 def test_decode_replies_single() -> None:
-    """单个完整回包被解析且缓冲区被消费。"""
-    data = bytearray(_build_reply(12.5, -7.5))
+    """单个完整回包被解析且缓冲区被消费（1 urad/LSB）。"""
+    data = bytearray(_build_reply(12.0, -7.0))
     positions = decode_replies(data)
-    assert positions == [(12.5, -7.5)]
+    assert positions == [(12.0, -7.0)]
     assert len(data) == 0
 
 
@@ -108,6 +110,7 @@ def test_decode_replies_multiple_and_garbage() -> None:
     )
     positions = decode_replies(data)
     assert positions == [(1.0, 2.0), (-3.0, 4.0)]
+    assert len(data) == 0  # 前导/中间垃圾与两个完整回包全部被消费
 
 
 def test_decode_invalid_checksum_skipped() -> None:
@@ -128,10 +131,10 @@ def test_decode_partial_no_consume() -> None:
 
 
 def test_decode_clamps_to_travel_limit() -> None:
-    """解码路径同样按 ±1000 限幅（原始值 1500 / -1500）。"""
+    """解码路径同样按 ±24000 限幅（原始值 30000 / -30000）。"""
     data = bytearray(_build_raw_reply(30000, -30000))
     positions = decode_replies(data)
-    assert positions == [(1000.0, -1000.0)]
+    assert positions == [(24000.0, -24000.0)]
 
 
 # ---- FakeSink / Fsm 适配 -------------------------------------------------
@@ -152,19 +155,22 @@ def test_fsm_send_frame_matches_protocol() -> None:
 
 
 def test_fsm_send_clamps_before_adapter() -> None:
-    """±1500 由适配层先限幅到 ±1000，驱动层同样是 ±1000。"""
+    """越限命令经 ``Fsm.send`` 透传到驱动组帧，由 ``_build_frame`` 限幅到 ±24000。
+
+    ``Fsm`` 本身不再裁剪（去双重编码），限幅统一发生在驱动组帧处。
+    """
     fsm, sink = _make_fsm()
-    assert fsm.send(1500.0, -1500.0)
+    assert fsm.send(25000.0, -25000.0)
     frame = sink.sent[-1]
-    assert _signed16(frame[3], frame[4]) == 20000
-    assert _signed16(frame[5], frame[6]) == -20000
+    assert _signed16(frame[3], frame[4]) == 24000
+    assert _signed16(frame[5], frame[6]) == -24000
 
 
 def test_driver_clamps_to_travel_limit() -> None:
-    """驱动 ``_build_frame`` 自身按已验证原工程的 ±1000 限幅。"""
-    frame = SerialPortFSM._build_frame(1510.0, -1510.0)
-    assert _signed16(frame[3], frame[4]) == 20000
-    assert _signed16(frame[5], frame[6]) == -20000
+    """驱动 ``_build_frame`` 自身按协议 ±24000 限幅。"""
+    frame = SerialPortFSM._build_frame(25000.0, -25000.0)
+    assert _signed16(frame[3], frame[4]) == 24000
+    assert _signed16(frame[5], frame[6]) == -24000
 
 
 def test_fsm_send_requires_open() -> None:
@@ -176,6 +182,66 @@ def test_fsm_send_requires_open() -> None:
     assert sink.sent == []
 
 
+# ---- 型号口径透传 -------------------------------------------------------
+def test_serial_port_fsm_from_params_overrides() -> None:
+    """``from_params`` 可用构造参数覆盖型号口径（不同快反镜物理行程不同）。"""
+    params = type("P", (), {"port": "FAKE"})()
+    fsm = SerialPortFSM.from_params(
+        params,
+        position_step=0.5,
+        position_limit=5000.0,
+        command_limit=4096,
+    )
+    assert fsm.position_step == 0.5
+    assert fsm.position_limit == 5000.0
+    assert fsm.command_limit == 4096
+
+
+def test_serial_port_fsm_from_params_defaults() -> None:
+    """未覆盖时保持协议默认口径（1 urad/LSB、±24000）。"""
+    params = type("P", (), {"port": "FAKE"})()
+    fsm = SerialPortFSM.from_params(params)
+    assert fsm.position_step == 1.0
+    assert fsm.position_limit == 24000.0
+    assert fsm.command_limit == 24000
+
+
+def test_fsm_model_params_passthrough() -> None:
+    """``Fsm`` 构造从 transport 读取型号口径并透传。"""
+    fsm = Fsm(
+        SerialPortFSM(port="FAKE", position_step=0.5, position_limit=5000.0, command_limit=4096)
+    )
+    assert fsm.position_step == 0.5
+    assert fsm.position_limit == 5000.0
+    assert fsm.command_limit == 4096
+
+
+def test_fsm_open_passes_model_params_to_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``Fsm.open`` 用实例口径重建 transport（不回到协议默认）。"""
+    captured: dict[str, object] = {}
+
+    class _FakeTransport:
+        def __init__(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+        def open(self) -> bool:
+            self.is_open = True
+            return True
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(fsm_module, "SerialPortFSM", _FakeTransport)
+    fsm = Fsm(position_step=2.0, position_limit=10000.0, command_limit=8192)
+    ok, err = fsm.open("FAKE", 921600)
+    assert ok, err
+    assert captured["position_step"] == 2.0
+    assert captured["position_limit"] == 10000.0
+    assert captured["command_limit"] == 8192
+    assert captured["port"] == "FAKE"
+    assert captured["baud"] == 921600
+
+
 def test_fsm_roundtrip_callback() -> None:
     """FakeSink 注入回包后 ``receive`` 解析并触发普通回调。"""
     fsm, sink = _make_fsm()
@@ -183,9 +249,10 @@ def test_fsm_roundtrip_callback() -> None:
     fsm.on_actual_changed = received.append
     sink.push_rx(_build_reply(4.5, -3.5))
     positions = fsm.receive()
-    assert positions == [(4.5, -3.5)]
-    assert received == [(4.5, -3.5)]
-    assert fsm.actual == (4.5, -3.5)
+    # encode_position 用 qRound（.5 远离 0）：4.5→5、-3.5→-4。
+    assert positions == [(5.0, -4.0)]
+    assert received == [(5.0, -4.0)]
+    assert fsm.actual == (5.0, -4.0)
     assert fsm.has_actual
 
 
@@ -203,8 +270,9 @@ def test_receive_callback_error_propagates() -> None:
     with pytest.raises(RuntimeError, match="回调故意失败"):
         fsm.receive()
     # 解析已成功（位置被记下、接收缓冲区已消费），异常确实来自回调。
-    assert calls == [(1.5, 2.5)]
-    assert fsm.actual == (1.5, 2.5)
+    # encode_position 用 qRound：1.5→2、2.5→3。
+    assert calls == [(2.0, 3.0)]
+    assert fsm.actual == (2.0, 3.0)
     assert fsm.has_actual
     assert fsm._receive == b""
 
@@ -225,10 +293,10 @@ def test_receive_parse_error_still_returns_empty(monkeypatch: pytest.MonkeyPatch
 
 
 def test_position_limit_single_source() -> None:
-    """±1000 只在 ``types.POSITION_LIMIT`` 定义一次，编码/解码/存储/命令共用。"""
+    """±24000 只在 ``types.POSITION_LIMIT`` 定义一次，编码/解码/存储/命令共用。"""
     from ao_shaping.tools.dual_spot_fsm import control, storage, types
 
-    assert POSITION_LIMIT == 1000.0
+    assert POSITION_LIMIT == 24000.0
     assert fsm_module.POSITION_LIMIT is types.POSITION_LIMIT
     assert control.POSITION_LIMIT is types.POSITION_LIMIT
     assert storage.POSITION_LIMIT is types.POSITION_LIMIT
@@ -410,12 +478,12 @@ def test_single_camera_error() -> None:
 
 
 def test_command_clamped_to_limit() -> None:
-    """累计命令被限制在 ±1000。"""
+    """累计命令被限制在协议软限位 ±24000。"""
     ctrl, fsm = _make_control(open=True)
     ctrl.manual_send((0.0, 0.0))
     ctrl.start_loop((0.0, 0.0), (0.0, 0.0), p=0.0, i=1.0, d=0.0)
-    ctrl.process_sample(_sample(1, a=(0, 0), b=(2000, 0), processing_fps=1.0))
-    assert fsm.sent[-1] == pytest.approx((1000.0, 0.0))
+    ctrl.process_sample(_sample(1, a=(0, 0), b=(30000, 0), processing_fps=1.0))
+    assert fsm.sent[-1] == pytest.approx((24000.0, 0.0))
 
 
 # ---- 误差定义单一实现（control 与 GUI 共用）----------------------------
@@ -534,10 +602,10 @@ def test_process_sample_honours_max_step() -> None:
     assert fsm.sent[-1] == pytest.approx((1.0, 0.0))
 
 
-def test_process_sample_default_limits_keep_1000_clamp() -> None:
-    """默认限制下闭环命令仍饱和在 ±1000（旧行为不变）。"""
+def test_process_sample_default_limits_keep_24000_clamp() -> None:
+    """默认限制下闭环命令饱和在协议软限位 ±24000。"""
     ctrl, fsm = _make_control(open=True)
     ctrl.manual_send((0.0, 0.0))
     ctrl.start_loop((0.0, 0.0), (0.0, 0.0), p=0.0, i=1.0, d=0.0)
     ctrl.process_sample(_sample(1, a=(0.0, 0.0), b=(1e6, -1e6), processing_fps=1.0))
-    assert fsm.sent[-1] == pytest.approx((1000.0, -1000.0))
+    assert fsm.sent[-1] == pytest.approx((24000.0, -24000.0))

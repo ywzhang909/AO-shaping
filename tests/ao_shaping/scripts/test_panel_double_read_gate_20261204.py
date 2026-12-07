@@ -286,6 +286,103 @@ def test_gate_does_not_accept_two_consistent_but_wrong_readouts() -> None:
 
 
 # --------------------------------------------------------------------------- #
+# 3.5 ReadDS 模式感知（2026-12-05 判据校正）
+# --------------------------------------------------------------------------- #
+
+
+def test_gate_passes_when_readds_ng_under_video_mode_0() -> None:
+    """``video_mode=0`` 且 ``current_grayscale`` 可读时，ReadDS 的 NG 不计核心失败。
+
+    这是 2026-12-04 失败门禁的真实形态：设备未写相位、无内存槽显示，
+    ``SLM_Ctrl_ReadDS`` 返回 1（``SLM_NG``），但身份 / 寻址 / 就绪都健康。
+    """
+    baseline = _measured_fingerprint()
+    sdk = _fake_sdk()
+    sdk.SLM_Ctrl_ReadDS = lambda slm_number, memory: 1
+
+    document, exit_code = _run(sdk=sdk, baseline=baseline)
+
+    assert exit_code == GATE.EXIT_OK
+    assert document["passed"] is True
+    r1 = document["readout_1"]
+    assert r1["overall_status"] != "ok"  # dump 层仍记 error，原始值不伪造
+    assert r1["core_ok"] is True  # 但门的核心判据通过
+    assert "state.displayed_memory_number" in r1["failed_reads"]
+    assert r1["readds_mode"] == GATE.READDS_MODE_VIDEO_MODE_0
+    assert r1["readds_semantics"] == GATE.READDS_SEM_NON_INFORMATIVE
+    assert r1["readds_tolerance_scope"] is True
+    assert r1["readds_evidence"]
+
+
+def test_gate_fails_when_readds_ng_under_dvi() -> None:
+    """``video_mode!=0``（DVI）时 ReadDS NG ⇒ 判核心失败（fail-closed）。"""
+    baseline = _measured_fingerprint()
+    sdk = _fake_sdk(video_mode=1)
+    sdk.SLM_Ctrl_ReadDS = lambda slm_number, memory: 1
+
+    document, exit_code = _run(sdk=sdk, baseline=baseline)
+
+    assert exit_code == GATE.EXIT_ERROR
+    assert document["passed"] is False
+    r1 = document["readout_1"]
+    assert r1["core_ok"] is False
+    assert r1["readds_mode"] == GATE.READDS_MODE_DVI
+    assert r1["readds_semantics"] == GATE.READDS_SEM_FATAL
+
+
+def test_gate_fails_when_readds_ng_and_video_mode_unreadable() -> None:
+    """``video_mode`` 读不到 ⇒ ReadDS NG 无法归因，判核心失败（fail-closed）。"""
+    baseline = _measured_fingerprint()
+    sdk = _fake_sdk()
+    sdk.SLM_Ctrl_ReadVI = lambda slm_number, mode: 1
+    sdk.SLM_Ctrl_ReadDS = lambda slm_number, memory: 1
+
+    document, exit_code = _run(sdk=sdk, baseline=baseline)
+
+    assert exit_code == GATE.EXIT_ERROR
+    assert document["passed"] is False
+    r1 = document["readout_1"]
+    assert r1["core_ok"] is False
+    assert r1["readds_mode"] == GATE.READDS_MODE_UNKNOWN
+    assert r1["readds_semantics"] == GATE.READDS_SEM_FATAL
+
+
+def test_gate_fails_when_readds_ng_and_grayscale_unreadable() -> None:
+    """``current_grayscale`` 读不到 ⇒ ReadDS NG 不属可容忍范围，判核心失败。"""
+    baseline = _measured_fingerprint()
+    sdk = _fake_sdk()
+    sdk.SLM_Ctrl_ReadGS = lambda slm_number, gray: 1
+    sdk.SLM_Ctrl_ReadDS = lambda slm_number, memory: 1
+
+    document, exit_code = _run(sdk=sdk, baseline=baseline)
+
+    assert exit_code == GATE.EXIT_ERROR
+    assert document["passed"] is False
+    r1 = document["readout_1"]
+    assert r1["core_ok"] is False
+    assert r1["readds_mode"] == GATE.READDS_MODE_VIDEO_MODE_0
+    assert r1["readds_semantics"] == GATE.READDS_SEM_FATAL
+
+
+def test_gate_fails_when_identity_core_missing() -> None:
+    """身份核心读不到 ⇒ 判核心失败（即使 ReadDS 容忍条件满足）。"""
+    baseline = _measured_fingerprint()
+    document, exit_code = _run(
+        baseline=baseline,
+        omit=(
+            "SLM_Ctrl_ReadPN",
+            "SLM_Ctrl_ReadVR",
+            "SLM_Ctrl_ReadPS",
+        ),
+    )
+
+    assert exit_code == GATE.EXIT_ERROR
+    assert document["passed"] is False
+    assert document["readout_1"]["core_ok"] is False
+    assert document["detail"] == GATE.DETAIL_READOUT_1_NOT_OK
+
+
+# --------------------------------------------------------------------------- #
 # 4. 设备不可用 ⇒ 退出 2
 # --------------------------------------------------------------------------- #
 

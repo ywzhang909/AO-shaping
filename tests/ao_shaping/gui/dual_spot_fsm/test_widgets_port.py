@@ -29,6 +29,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 from ao_shaping.gui.dual_spot_fsm.widgets import Curve, ImagePanel
+from ao_shaping.tools.dual_spot_fsm.axis_mapping import AxisMapping
 from ao_shaping.tools.dual_spot_fsm.types import SpotResult
 
 
@@ -131,6 +132,36 @@ def test_set_frame_updates_qimage_and_fps(app: QApplication) -> None:
     panel.set_frame(spot, QPointF(1.0, 1.0), False)
     assert panel._calibrated is False
     assert panel._fps == pytest.approx(0.0)
+
+
+def _qimage_pixel(image: QImage, x: int, y: int) -> int:
+    """读取单通道 QImage 的一个像素（按 bytesPerLine 处理行对齐）。"""
+    bits = image.constBits()
+    raw = np.frombuffer(bits, dtype=np.uint8).reshape(
+        image.height(), image.bytesPerLine()
+    )
+    return int(raw[y, x])
+
+
+def test_set_frame_mirrors_image_without_transposing(app: QApplication) -> None:
+    """翻转按 ROI 宽高镜像画幅；交换 X/Y 只作用于闭环，不镜像显示。"""
+    panel = ImagePanel()
+    frame = np.zeros((40, 50), dtype=np.uint8)
+    frame[10, 5] = 200
+    spot = _spot(valid=True, image=frame)
+
+    panel.set_frame(
+        spot,
+        QPointF(5.0, 10.0),
+        True,
+        axis_mapping=AxisMapping(flip_x=True, flip_y=True),
+    )
+    assert _qimage_pixel(panel._qimage, 44, 29) == 200
+    assert _qimage_pixel(panel._qimage, 5, 10) == 0
+
+    panel.set_frame(spot, QPointF(5.0, 10.0), True, axis_mapping=AxisMapping(swap_xy=True))
+    assert _qimage_pixel(panel._qimage, 5, 10) == 200
+    assert panel._axis_mapping == AxisMapping(swap_xy=True)
 
 
 def test_invalid_frame_readouts_never_show_zero(app: QApplication) -> None:

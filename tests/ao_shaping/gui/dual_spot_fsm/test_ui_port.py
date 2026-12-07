@@ -24,11 +24,13 @@ pytest.importorskip("PySide6.QtCore")
 
 from PySide6.QtCore import QLibraryInfo
 from PySide6.QtGui import QFont, QFontDatabase, QFontMetrics
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QCheckBox, QDialog
 
 from ao_shaping.gui.dual_spot_fsm import MainWindow, theme
 from ao_shaping.gui.dual_spot_fsm.settingsdialog import LoopSettings, SettingsDialog
+from ao_shaping.tools.dual_spot_fsm.axis_mapping import IDENTITY_MAPPING, AxisMapping
 from ao_shaping.tools.dual_spot_fsm.storage import CentroidRecord, Storage
+from ao_shaping.tools.dual_spot_fsm.types import ControlSample
 
 
 def _offscreen_plugin_available() -> bool:
@@ -296,6 +298,135 @@ def test_mainwindow_exposes_legacy_controls_as_hidden(app: QApplication, tmp_pat
             widget = getattr(window._ui, name, None)
             assert widget is not None, name
             assert not widget.isVisible(), name
+    finally:
+        window.shutdown()
+        _pump(app)
+
+
+def test_settings_dialog_exposes_per_camera_axis_direction(app: QApplication) -> None:
+    """设置对话框须为 A/B 各自提供三个方向开关并原样回填。"""
+    from ao_shaping.gui.dual_spot_fsm.roi_constraints import RoiConstraintSet
+
+    initial = (AxisMapping(swap_xy=True), AxisMapping(flip_x=True, flip_y=True))
+    dialog = SettingsDialog(
+        LoopSettings(axis_mappings=initial), RoiConstraintSet.conservative()
+    )
+    try:
+        for name, checked in (
+            ("swapXyA", True),
+            ("flipXA", False),
+            ("flipYA", False),
+            ("swapXyB", False),
+            ("flipXB", True),
+            ("flipYB", True),
+        ):
+            checkbox = dialog.findChild(QCheckBox, name)
+            assert checkbox is not None, name
+            assert checkbox.isChecked() is checked, name
+        assert dialog.values().axis_mappings == initial
+
+        dialog.findChild(QCheckBox, "flipYA").setChecked(True)
+        assert dialog.values().axis_mappings[0] == AxisMapping(
+            swap_xy=True, flip_y=True
+        )
+        assert dialog.values().axis_mappings[1] == initial[1]
+    finally:
+        dialog.close()
+
+
+def test_single_camera_hides_but_keeps_b_axis_direction(app: QApplication) -> None:
+    """单相机只显示 A 侧方向开关，B 侧配置仍随 LoopSettings 往返。"""
+    from ao_shaping.gui.dual_spot_fsm.roi_constraints import RoiConstraintSet
+
+    mappings = (AxisMapping(flip_x=True), AxisMapping(flip_y=True))
+    dialog = SettingsDialog(
+        LoopSettings(axis_mappings=mappings),
+        RoiConstraintSet.conservative(),
+        single_camera=True,
+    )
+    try:
+        assert dialog._sides[1].visible is False
+        assert dialog.findChild(QCheckBox, "flipXA").isChecked()
+        assert dialog.findChild(QCheckBox, "flipYB").isChecked()
+        assert dialog.values().axis_mappings == mappings
+    finally:
+        dialog.close()
+
+
+def test_control_sample_axis_mapping_is_per_camera(
+    app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """闭环收到的是映射后的副本；原始 sample 与界面读数不受影响。"""
+    window = MainWindow(camera_count=2, data_dir=tmp_path)
+    captured: list[ControlSample] = []
+    monkeypatch.setattr(window._control, "process_sample", captured.append)
+    try:
+        window._axis_mappings = (AxisMapping(swap_xy=True), AxisMapping(flip_x=True))
+        sample = ControlSample(
+            group=7,
+            a=(10.0, 20.0),
+            b=(30.0, 40.0),
+            valid_a=True,
+            valid_b=True,
+        )
+        window._on_control_sample(sample)
+        assert len(captured) == 1
+        assert captured[0].a == (20.0, 10.0)
+        assert captured[0].b == (-30.0, 40.0)
+        assert captured[0].valid_a and captured[0].valid_b
+        assert captured[0].group == 7
+        assert sample.a == (10.0, 20.0) and sample.b == (30.0, 40.0)
+    finally:
+        window.shutdown()
+        _pump(app)
+
+
+def test_start_loop_uses_mapped_references(
+    app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """启动闭环传入的 A/B 参考点须各自按映射变换，控制核心逻辑不动。"""
+    window = MainWindow(camera_count=2, data_dir=tmp_path)
+    calls: list[tuple[object, ...]] = []
+    monkeypatch.setattr(window._control, "start_loop", lambda *args: calls.append(args))
+    try:
+        window._acquiring = True
+        window._fsm_open = True
+        window._has_calibration = True
+        window._have_command = True
+        window._reference_a = (10.0, 20.0)
+        window._reference_b = (30.0, 40.0)
+        window._axis_mappings = (
+            AxisMapping(flip_x=True),
+            AxisMapping(swap_xy=True, flip_y=True),
+        )
+        window._start_loop_clicked()
+        assert len(calls) == 1
+        assert calls[0][0] == (-10.0, 20.0)
+        assert calls[0][1] == (-40.0, 30.0)
+    finally:
+        window.shutdown()
+        _pump(app)
+
+
+def test_corrupt_axis_mapping_config_blocks_loop_start(
+    app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """损坏配置须告警、恒等回退且保持闭环停止，不得静默换向启动。"""
+    storage = Storage(tmp_path)
+    storage.upc_path("axis_mapping.json").write_text("{bad", encoding="utf-8")
+    window = MainWindow(camera_count=2, data_dir=tmp_path)
+    calls: list[tuple[object, ...]] = []
+    monkeypatch.setattr(window._control, "start_loop", lambda *args: calls.append(args))
+    try:
+        assert window._axis_mapping_invalid
+        assert window._axis_mappings == (IDENTITY_MAPPING, IDENTITY_MAPPING)
+        window._acquiring = True
+        window._fsm_open = True
+        window._has_calibration = True
+        window._have_command = True
+        window._start_loop_clicked()
+        assert calls == []
+        assert window._closed_loop is False
     finally:
         window.shutdown()
         _pump(app)

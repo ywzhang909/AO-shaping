@@ -23,7 +23,7 @@ r"""离线测试: 大恒驱动审计修复 H1/H2/H3/M1/M2/M3 的回归锁。
 import ast
 import textwrap
 import types
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import numpy as np
 import pytest
@@ -395,11 +395,28 @@ def _initialize_mocks(mock_gx, mock_cam, sn="TEST001"):
         constants.GxPixelFormatEntry.MONO8.value,
         "Mono8",
     )
-    mock_cam.data_stream = [MagicMock()]
-    mock_cam.data_stream[0].StreamBufferHandlingMode.get.return_value = (
+    stream = MagicMock()
+    mock_cam.data_stream = [stream]
+    mock_cam.attach_mock(stream, "stream")
+    stream.StreamBufferHandlingMode.get.return_value = (
         constants.GxDSStreamBufferHandlingModeEntry.NEWEST_ONLY.value,
         "NewestOnly",
     )
+    stream.StreamAnnouncedBufferCount.get.return_value = 4
+    # initialize() 会先把设备持久触发态复位到连续模式; 假设备也要能真实回读。
+    trigger_mode = [constants.GxTriggerModeEntry.OFF.value]
+    mock_cam.TriggerSelector.get.return_value = (
+        constants.GxTriggerSelectorEntry.FRAME_START.value,
+        "FrameStart",
+    )
+    mock_cam.TriggerMode.get.side_effect = lambda: (
+        trigger_mode[0],
+        "On" if trigger_mode[0] else "Off",
+    )
+    def _set_trigger_mode(value):
+        trigger_mode[0] = value
+
+    mock_cam.TriggerMode.set.side_effect = _set_trigger_mode
     mock_gx.GxPixelFormatEntry.MONO8 = 0x01080001
     manager = MagicMock()
     mock_gx.DeviceManager.return_value = manager
@@ -970,3 +987,64 @@ class TestSdkAutoExposureDisableIsNeverSkipped:
         assert once in exposure_auto.values
         assert off not in exposure_auto.values
         assert img.max() == 20
+
+
+# ══════════════════════════════════════════════════════════════════════
+# SDK 能力核验补丁 (2026-12-07): 缓冲预分配 + 写前可写性检查
+# ══════════════════════════════════════════════════════════════════════
+
+
+class TestStreamBufferHardening:
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
+    def test_open_sets_buffer_count_before_stream_on(self, mock_gx):
+        """gxipy 有 set_acquisition_buffer_number; 必须在 stream_on 之前设。"""
+        from ao_shaping.drivers.ccd.daheng.driver import DahengCamera
+
+        mock_cam = MagicMock()
+        _initialize_mocks(mock_gx, mock_cam)
+
+        cam = DahengCamera(cam_id=0, exposure_time_ms=10.0)
+        cam.open()
+
+        expected = DahengCamera.STREAM_BUFFER_COUNT
+        assert expected in (3, 4, 5, 6)
+        mock_cam.stream.set_acquisition_buffer_number.assert_called_once_with(expected)
+        calls = mock_cam.mock_calls
+        assert calls.index(call.stream.set_acquisition_buffer_number(expected)) < calls.index(
+            call.stream_on()
+        )
+
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", create=True)
+    def test_buffer_count_readback_mismatch_releases_device(self, mock_gx):
+        """设了但设备没生效 ⇒ 失败并还句柄, 不许留半开设备。"""
+        from ao_shaping.drivers.ccd.daheng.driver import DahengCamera
+
+        mock_cam = MagicMock()
+        _initialize_mocks(mock_gx, mock_cam)
+        mock_cam.stream.StreamAnnouncedBufferCount.get.return_value = 2
+
+        cam = DahengCamera(cam_id=0, exposure_time_ms=10.0)
+        with pytest.raises(RuntimeError, match="buffer count"):
+            cam.open()
+
+        mock_cam.close_device.assert_called_once()
+        assert cam.cam is None
+        assert cam._acquisition_on is False
+
+
+class TestEnumWritabilityBeforeWrite:
+    def test_readonly_feature_rejected_without_write(self):
+        """gxipy 的 set 对只读特征只 print; 这里写前就拒绝, 不留静默成功。"""
+
+        from ao_shaping.drivers.ccd.daheng.driver import DahengCamera
+
+        class _ReadOnlyFeature:
+            def is_writable(self):
+                return False
+
+            def set(self, value):  # pragma: no cover - 不应被调用
+                raise AssertionError("read-only feature must not be written")
+
+        cam = DahengCamera()
+        with pytest.raises(CameraError, match="不可写"):
+            cam._set_enum_readback(_ReadOnlyFeature(), "TriggerMode", 1)

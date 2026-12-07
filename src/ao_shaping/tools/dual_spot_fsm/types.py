@@ -16,9 +16,11 @@ Point = tuple[float, float]
 #: 与 ``BaseCamera.get_window`` / ``Camera.set_window`` 使用同一形状。
 Window = tuple[tuple[int, int], tuple[int, int]]
 
-# 快反协议位置限幅（物理行程 ±1000，见 fsm.cpp 的 clamp(v, -1000, +1000)）：
+# 快反协议位置限幅（厂商协议：1 urad/LSB，设定与软限位半幅 ±24000 urad = ±24 mrad）：
 # 发送前编码位置、收到回包解码位置、加载标定位置、检查闭环命令都用同一口径。
-POSITION_LIMIT = 1000.0
+# 不同型号快反镜行程不同，具体步进/限值由 SerialPortFSM / Fsm 的构造参数覆盖；
+# 本常量是协议默认口径，也是控制/存储/闭环限位的单一来源。
+POSITION_LIMIT = 24000.0
 
 
 @dataclass

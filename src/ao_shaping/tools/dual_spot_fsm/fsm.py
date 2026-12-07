@@ -1,16 +1,20 @@
-"""快反串口协议与 ``Fsm`` 薄适配层（与 DualSpotFSM/fsm.cpp 完全一致）。
+"""快反串口协议与 ``Fsm`` 薄适配层（与厂商通讯协议一致，urad 口径）。
 
 发送（13 字节）::
 
-    7E E7 01 | XH XL | YH YL | 00 00 00 00 00 | 校验
+    7E E7 01 | XH XL | YH YL | XlimH XlimL YlimH YlimL | 00 | 校验
+    位置 X/Y 与软限位均为 1 urad/LSB 的 int16；字节 8~11 写软限位半幅
+    （协议默认 ±24000 urad = ±24 mrad），字节 12 保留发 0x00。
     校验 = (~(buf[2] + ... + buf[11])) & 0xFF
-    位置编码 qRound(clamp(v, -1000, +1000) / 0.05) 的 int16
 
 接收（10 字节）::
 
-    7E E7 01 | XH XL | YH YL | ... | 校验
-    校验 = (~(buf[2] + ... + buf[8])) & 0xFF
-    位置解码 int16(...) * 0.05
+    7E E7 01 | XH XL | YH YL | 00 00 | 校验
+    位置解码 int16(...) * 1 urad/LSB；校验 = (~(buf[2] + ... + buf[8])) & 0xFF
+
+不同型号快反镜物理行程不同：``position_step``（urad/LSB）、
+``position_limit``（应用侧限幅）、``command_limit``（下发软限位半幅）均可经
+``SerialPortFSM`` / ``Fsm`` 构造参数设置；模块常量只是协议默认值。
 
 本模块移植自 ``DualSpotFSM/python/src/dual_spot_fsm/fsm.py``，去掉了全部 Qt：
 ``Fsm`` 是 ``ao_shaping.drivers.tm.serial_port_fsm.SerialPortFSM`` 的薄适配层，
@@ -29,7 +33,9 @@ from ao_shaping.tools.dual_spot_fsm.types import POSITION_LIMIT, Point
 START = b"\x7e\xe7"
 SEND_LENGTH = 13
 RECEIVE_LENGTH = 10
-POSITION_STEP = 0.05
+#: 协议默认口径，与 ``SerialPortFSM`` 的类常量一致；型号差异走构造参数覆盖。
+POSITION_STEP = SerialPortFSM.POSITION_STEP   # 1.0 urad/LSB
+COMMAND_LIMIT = SerialPortFSM.COMMAND_LIMIT   # 24000 urad（下发字节 8~11 软限位半幅）
 
 
 def _qt_round(value: float) -> int:
@@ -37,33 +43,42 @@ def _qt_round(value: float) -> int:
     return int(value + 0.5) if value >= 0 else int(value - 0.5)
 
 
-def _clamp_position(value: float) -> float:
-    """限制到原工程的位置行程 ``[-1000, +1000]``。"""
-    return min(POSITION_LIMIT, max(-POSITION_LIMIT, float(value)))
+def _clamp_position(value: float, limit: float = POSITION_LIMIT) -> float:
+    """限制到给定的行程 ``[-limit, +limit]``（默认协议半幅 ±24000 urad）。"""
+    return min(limit, max(-limit, float(value)))
 
 
-def encode_position(value: float) -> int:
-    """把物理位置编码为 0.05 单位的 int16 值（先限幅，再 qRound）。"""
-    return _qt_round(_clamp_position(value) / POSITION_STEP)
+def encode_position(
+    value: float,
+    *,
+    step: float = POSITION_STEP,
+    position_limit: float = POSITION_LIMIT,
+) -> int:
+    """把物理位置（urad）编码为 int16 码值（先限幅，再 qRound）。"""
+    return _qt_round(_clamp_position(value, position_limit) / step)
 
 
-def encode_packet(x: float, y: float) -> bytes:
-    """按 fsm.cpp 的布局构造 13 字节发送帧。"""
-    a = encode_position(x)
-    b = encode_position(y)
-    packet = bytearray(SEND_LENGTH)
-    packet[0] = 0x7E
-    packet[1] = 0xE7
-    packet[2] = 0x01
-    packet[3] = (a >> 8) & 0xFF
-    packet[4] = a & 0xFF
-    packet[5] = (b >> 8) & 0xFF
-    packet[6] = b & 0xFF
-    checksum = 0
-    for i in range(2, 12):
-        checksum += packet[i]
-    packet[12] = (~checksum) & 0xFF
-    return bytes(packet)
+def encode_packet(
+    x: float,
+    y: float,
+    *,
+    step: float = POSITION_STEP,
+    position_limit: float = POSITION_LIMIT,
+    command_limit: int = COMMAND_LIMIT,
+) -> bytes:
+    """按协议构造 13 字节发送帧；字节 8~11 为 X/Y 软限位半幅。
+
+    直接委托给驱动层的静态组帧函数，保证与真实下发帧逐字节一致。
+    """
+    return bytes(
+        SerialPortFSM._build_frame(
+            x,
+            y,
+            step=step,
+            position_limit=position_limit,
+            command_limit=command_limit,
+        )
+    )
 
 
 def _signed16(high: int, low: int) -> int:
@@ -76,6 +91,8 @@ def _validate(data: bytes) -> tuple[bool, int]:
     """无串口对象时的本地校验（与 ``SerialPortFSM.validate_received_data`` 一致）。"""
     if len(data) < RECEIVE_LENGTH:
         return False, 0
+    if data[0] != 0x7E or data[1] != 0xE7:
+        return False, 0
     checksum = 0
     for i in range(2, 9):
         checksum += data[i]
@@ -83,21 +100,30 @@ def _validate(data: bytes) -> tuple[bool, int]:
     return data[9] == checksum, checksum
 
 
-def _parse(data: bytes) -> tuple[bool, float, float]:
+def _parse(
+    data: bytes,
+    *,
+    step: float = POSITION_STEP,
+) -> tuple[bool, float, float]:
     """无串口对象时的本地解码（与 ``SerialPortFSM.parse_position_data`` 一致）。"""
     if len(data) < 7:
         return False, 0.0, 0.0
     return (
         True,
-        _signed16(data[3], data[4]) * POSITION_STEP,
-        _signed16(data[5], data[6]) * POSITION_STEP,
+        _signed16(data[3], data[4]) * step,
+        _signed16(data[5], data[6]) * step,
     )
 
 
-def decode_replies(buffer: bytearray) -> list[Point]:
+def decode_replies(
+    buffer: bytearray,
+    *,
+    step: float = POSITION_STEP,
+    position_limit: float = POSITION_LIMIT,
+) -> list[Point]:
     """从缓冲区中解析所有完整回包，原地删除已消费字节。
 
-    解码位置按原工程口径限制在 ``[-1000, +1000]``；校验失败时只丢弃首字节重试。
+    解码位置按 ``position_limit`` 限幅（默认 ±24000 urad）；校验失败时只丢弃首字节重试。
     """
     positions: list[Point] = []
     while len(buffer) >= RECEIVE_LENGTH:
@@ -115,8 +141,8 @@ def decode_replies(buffer: bytearray) -> list[Point]:
         if buffer[9] != ((~checksum) & 0xFF):
             del buffer[0]
             continue
-        x = _clamp_position(_signed16(buffer[3], buffer[4]) * POSITION_STEP)
-        y = _clamp_position(_signed16(buffer[5], buffer[6]) * POSITION_STEP)
+        x = _clamp_position(_signed16(buffer[3], buffer[4]) * step, position_limit)
+        y = _clamp_position(_signed16(buffer[5], buffer[6]) * step, position_limit)
         positions.append((x, y))
         del buffer[:RECEIVE_LENGTH]
     return positions
@@ -129,7 +155,7 @@ class FakeSink:
     / ``in_waiting`` / ``open`` / ``close``），因此测试不需要任何真实串口。
     """
 
-    def __init__(self, port: str = "FAKE", baudrate: int = 2000000) -> None:
+    def __init__(self, port: str = "FAKE", baudrate: int = 921600) -> None:
         self.port = port
         self.baudrate = baudrate
         self.is_open = True
@@ -169,7 +195,23 @@ class FakeSink:
 class Fsm:
     """对应 fsm.cpp 的 ``Fsm``：``SerialPortFSM`` 的薄适配层。"""
 
-    def __init__(self, transport: SerialPortFSM | None = None) -> None:
+    def __init__(
+        self,
+        transport: SerialPortFSM | None = None,
+        *,
+        position_step: float = POSITION_STEP,
+        position_limit: float = POSITION_LIMIT,
+        command_limit: int = COMMAND_LIMIT,
+    ) -> None:
+        #: 型号口径：显式入参 > transport 自带值 > 协议默认。
+        if transport is not None:
+            position_step = getattr(transport, "position_step", position_step)
+            position_limit = getattr(transport, "position_limit", position_limit)
+            command_limit = getattr(transport, "command_limit", command_limit)
+        self.position_step = float(position_step)
+        self.position_limit = float(position_limit)
+        self.command_limit = int(command_limit)
+
         self._port = transport
         self._receive = bytearray()
         self._actual: Point = (0.0, 0.0)
@@ -189,10 +231,19 @@ class Fsm:
 
     @logger.catch(reraise=True)
     def open(self, port: str, baud: int) -> tuple[bool, str]:
-        """打开串口（8 数据位 / 无校验 / 2 停止位），返回 ``(成功, 错误信息)``。"""
+        """打开串口（8 数据位 / 无校验 / 1 停止位），返回 ``(成功, 错误信息)``。
+
+        串口口径用构造时给定的型号参数。
+        """
         self.close()
         try:
-            transport = SerialPortFSM(port=port or None, baud=int(baud))
+            transport = SerialPortFSM(
+                port=port or None,
+                baud=int(baud),
+                position_step=self.position_step,
+                position_limit=self.position_limit,
+                command_limit=self.command_limit,
+            )
             transport.open()
         except (OSError, ValueError) as exc:
             logger.exception("快反串口 {} 打开失败：{}", port, exc)
@@ -219,23 +270,21 @@ class Fsm:
         )
 
     def send(self, x: float, y: float) -> bool:
-        """限幅到 ±1000 后按 0.05 量化发送位置，返回是否成功。
+        """发送位置（urad），返回是否成功。
 
-        先在本层限幅（``SerialPortFSM`` 自身限幅到 ±1510，比原工程宽），
-        再交给适配层的 13 字节 ``_build_frame``；量化值回代成 ``int * 0.05``
-        可保证 ``_build_frame`` 内的 ``round`` 恰好命中 qRound 的结果。
+        限幅与量化完全交给驱动层 ``SerialPortFSM.send``（按型号口径 clamp 到
+        ``position_limit`` 后以 ``position_step`` 量化），本层不再预处理，
+        避免旧口径的双重编码。
         """
         if not self.is_open() or self._port is None:
             logger.debug("发送位置前串口未打开或端口对象为None")
             return False
-        x_quantized = encode_position(x) * POSITION_STEP
-        y_quantized = encode_position(y) * POSITION_STEP
         try:
-            self._port.send(x_quantized, y_quantized)
+            self._port.send(x, y)
         except (OSError, ValueError) as exc:
             logger.exception("快反位置发送失败")
             return False
-        logger.debug("发送快反位置: x={}, y={} (量化后)", x_quantized, y_quantized)
+        logger.debug("发送快反位置: x={}, y={}", x, y)
         return True
 
     def receive(self) -> list[Point]:
@@ -251,8 +300,12 @@ class Fsm:
             return []
         try:
             self._receive += self._drain()
-            positions = decode_replies(self._receive)
-        except Exception as exc:
+            positions = decode_replies(
+                self._receive,
+                step=self.position_step,
+                position_limit=self.position_limit,
+            )
+        except Exception as exc:  # policy: receive 解析快反回包失败类型不可枚举，记日志并返回空
             logger.exception("receive 解析快反回包失败")
             return []
         for position in positions:
@@ -284,7 +337,7 @@ class Fsm:
                 data += sink.read(pending)
             logger.debug("_drain: from sink，追加 {} 字节，合计 {} 字节", pending, len(data))
             return bytes(data)
-        except Exception as exc:
+        except Exception as exc:  # policy: 取串口数据流失败类型不可枚举，记日志并返回空
             logger.exception("_drain 获取串口数据流失败")
             return b""
 
@@ -298,23 +351,27 @@ class Fsm:
             res = _validate(data)
             logger.debug("validate_received_data: 本地校验, 结果={}", res)
             return res
-        except Exception as exc:
+        except Exception as exc:  # policy: 校验回包异常类型不可枚举，按失败返回
             logger.exception("validate_received_data 异常")
             return False, 0
 
     def parse_position_data(self, data: bytes) -> tuple[bool, float, float]:
-        """解析字节 3..6 的 X/Y 位置，并按 ±1000 口径限幅。"""
+        """解析回包字节 3..6 的 X/Y 位置（urad），按型号口径限幅。"""
         try:
             if self._port is not None:
                 ok, x, y = self._port.parse_position_data(data)
                 logger.debug("parse_position_data: 用 self._port 解析, ok={}, x={}, y={}", ok, x, y)
             else:
-                ok, x, y = _parse(data)
+                ok, x, y = _parse(data, step=self.position_step)
                 logger.debug("parse_position_data: 用 _parse 解析, ok={}, x={}, y={}", ok, x, y)
             if not ok:
                 logger.debug("parse_position_data: 解析失败 data={} (hex)", data.hex())
                 return False, 0.0, 0.0
-            return True, _clamp_position(x), _clamp_position(y)
-        except Exception as exc:
+            return (
+                True,
+                _clamp_position(x, self.position_limit),
+                _clamp_position(y, self.position_limit),
+            )
+        except Exception as exc:  # policy: 解析位置异常类型不可枚举，按失败返回
             logger.exception("parse_position_data 异常")
             return False, 0.0, 0.0

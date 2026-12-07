@@ -147,8 +147,10 @@ cam.auto_exposure(
 ### 保留配置打开的边界 (2026-12-04)
 
 「保留现有配置」**不等于完全只读 open**。保留打开仍会写与采集配置无关的打开动作:
-Daheng 为 `TriggerSelector=FrameStart` / `TriggerMode=Off` / `StreamBufferHandlingMode=NewestOnly` / `stream_on()`
-(触发态是设备持久寄存器, 跨进程残留, 必须复位才能出连续帧);
+Daheng 为 `TriggerSelector=FrameStart` / `TriggerMode=Off` / `set_acquisition_buffer_number(4)` /
+`StreamBufferHandlingMode=NewestOnly` / `stream_on()`
+(触发态是设备持久寄存器, 跨进程残留, 必须复位才能出连续帧; 采集缓冲必须在 `stream_on()` 前设置,
+`StreamAnnouncedBufferCount` 到开流后才反映真值);
 MIICam 为 `put_Option(MIICAM_OPTION_FLUSH, 3)`、临时句柄 Stop/Close、流 Stop / `StartPullModeWithCallback`。
 这些属于打开本身, 逐条在测试里点明, 不得宣称「完全只读」。
 
@@ -323,6 +325,7 @@ uint8/uint16 数组), 所以判据必须经**相机实例**取满量程, 不能�
   `tests/ao_shaping/drivers/ccd/daheng/test_trigger.py::TestTriggerWait`
   (`test_continuous_mode_timeout_raises_clear_error` 等)。
 - **Daheng `TriggerMode`/`TriggerSource` 是设备持久寄存器, 跨进程残留** (2026-12-04 flip_gray sweep 实测, 相机 FJB24112232): 某次采集进程走了 `set_trigger_mode(True)` + `TriggerSource=Software` 后被强杀, 没走清理路径, 之后**每个新进程 `open()` 都继承到 `TriggerMode=(1,'On')`**。软件触发模式下连续拉流必须逐帧 `TriggerSoftware` 才出帧, 于是连续模式永不出帧 —— 表现为「连续模式无帧到达」5 s 超时、`StreamDelivered/Incomplete/Lost` 三计数器全 0, 且复流/改曝光/重开进程/重开相机都救不回 (只有显式写 `TriggerMode=Off` 能恢复)。旧注释「设备重新打开后不继承上一次的触发状态」被证伪。修复: `initialize()` 的 `_configure_opened_device` 在 `stream_on` 之前调用 `set_trigger_mode(False)`, 把设备触发态与驱动标记 `_trigger_enabled=False` 对齐。离线锁定: `tests/ao_shaping/drivers/ccd/test_camera_bit_depth.py::test_daheng_initialize_resets_persisted_trigger_mode_to_off` (假设备从 `TriggerMode=On` 起步, open 后必须变 `Off`)。下次遇到「连续模式无帧、计数器全 0」先查这一条, 不要再去查位深/曝光/SDK 缓冲。
+- **Daheng 采集缓冲数必须在 `stream_on()` 前设置, 生效值要开流后回读** (2026-12-07 真机核验, 相机 FJB24112232): `DataStream.set_acquisition_buffer_number(4)` 写在 `stream_on()` 前, 写后 `StreamAnnouncedBufferCount` 仍为 0; `stream_on()` 后回读为 4。驱动因此把 `STREAM_BUFFER_COUNT=4` 作为类常量, 开流前设置、开流后校验, 不符就 `close_device()` 并报错。SDK 手册只规定 `buf_num ∈ [1, 0xffffffff]`, 不规定 3~6; 4 是本项目折中值, 与 `StreamBufferHandlingMode=NewestOnly` 配套。离线锁定: `tests/ao_shaping/drivers/ccd/daheng/test_driver_audit_fixes.py::TestStreamBufferHardening`。
 - **Daheng gxipy `IntFeature.set` 越界会「静默保留旧窗口」** (SDK gxiapi.py `IntFeature.set`/`range_check`): 请求值不在特征 `[min, max, inc]` 网格 (如 `Height.range=[2, 1138, 2]`) 时, gxipy **不抛异常**, 只 `print()` 噪声 "IntFeature.set: int_value out of bounds, ..." 然后**保留上一次的窗口** — 调用方拿到的仍是旧窗口而无从知晓 (2026-09-23 实测: 开窗设置/关闭时缓冲报错, 窗口被钳到 930×632)。修复: `DahengCamera.reset_window` 在 set 前用 `_clamp_int(value, feature.get_range())` 把宽高/偏移钳到合法网格 (warning 记录钳制), 并 readback (`Width.get()`/`Height.get()`/`OffsetX.get()`) 校验 — 若 SDK 确保留旧值则 warning + 返回实际生效窗口 `((w,h), center)`。调用方必须用返回的生效尺寸/中心, 不要拿请求值当生效值。新代码一律经 `reset_window` 返回的 readback 值; 已在 `tests/ao_shaping/drivers/ccd/daheng/test_reset_window.py` 离线锁定 (钳制/读回/全帧分支)。
 - **MiiCam 曝光修改**: 须通过 `reset_exposure_time()` (Stop→put_ExpoTime→重启拉流); 曝光 <0.1ms 信号淹没在噪声 (max≤10), 建议 ≥0.2ms; 峰值可能锁在 ~85, 质量指标优先用 mean/亮区而非 max。
 - **MiiCam 响应呈台阶状, 比例迭代存在死区** (2026-10-22 实测, 探针 `scripts/ccd/miicam_auto_exposure_probe.py`, 产物 `data/debug/miicam_auto_exposure_2026102x_*`): 当前光照下峰值/均值随曝光不是线性而是阶梯 —— 档位 (设备曝光, 均值 counts): ≤17us≈31, 18-22us≈42, 25-30us≈51, 40us≈65, 50us≈71; 峰值对应 ≈185/220/242/255/255 (40us 起饱和)。台阶边界在 17→18us (+6% 曝光 → +35% 均值)、22→25us、~35→40us。因此 `auto_exposure` 的比例迭代: ① 目标带落在台阶之间时在两个相邻档位间振荡直至 `max_iterations` (有界不收敛, 每次约 17s/20 次修改); ② 目标低于最低档位时正确地在最小曝光边界退出 (1 次修改); ③ 目标带覆盖某档位时正常收敛 (0-4 次修改)。另外该场景 0.02ms 峰值实测 200-220 (2026-10-22 晚, 半小时内漂移 ±5%), 而非早前记录的 140; 曝光 ≤11us 亦有 ~180 counts (旧记录 "<0.1ms 淹没在噪声" 是当时光照条件下的结论, 已不适用)。**帧信息 `MiicamFrameInfoV3.expotime` 在本机不回读** (flag=0x3, 无 `MIICAM_FRAMEINFO_FLAG_EXPOTIME`=0x04, 字段恒 0) —— 设备侧曝光真值只能取驱动缓存, 因此该缓存**必须是下发给 SDK 的那个整数微秒**: `MIICamera._quantize_exposure_us()` 先钳到 `[MIN, MAX_EXPOSURE_MS]` 再 `int(round(ms*1000))`, `_clamp_exposure_ms` 把量化结果 (`µs/1000`) 写回 `exposure_time_ms`, 每个 `put_ExpoTime` 调用点都走它 (请求 0.0117ms ⇒ 缓存与设备都是 12µs, 不再漂移)。用 `round` 而不是 `int` 截断: 截断对已量化值不闭合 (`int(1.001*1000) == 1000`), 回读会每读一次再掉 1µs。脏数据排查结论: 帧序号逐帧 +1、时间戳恒 12572us 推进、相邻帧平均绝对差 ~2 counts 无重复帧、交叉切换测试 (16/17/18/19us 多轮交替) 亮度确定性地跟随请求且切换后无滞后 (lag 0-3%) —— **台阶是传感器/SDK 曝光映射的真实属性, 不是读到脏数据**。

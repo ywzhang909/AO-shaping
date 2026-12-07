@@ -18,3 +18,16 @@
 1. 优化只落在 `analyzer.py` 逐帧计算路径；`frame_source.py`（背压）、`trend_buffer.py`、`profile_widget.py`（剖面降采样）等已通读，未发现无行为变化的进一步可收益点。涉及行为取舍的改动（如背景电平跨帧缓存）非本轮范围，未做。
 2. 本周有效改进（低频结构自由度、几何口径修正、E1 帧间不稳口径）已在 12-03 笔记与专项文档落盘，本日无新增实验结论。
 3. 低频重拟合的部署端一致性结论（frozen vs `result.json` 逐位一致，max|Δ|=4.3e-08/8.3e-08）保留在 12-03 笔记，不重复实验。
+
+## 3. 补记（2026-12-05 整理时核对，修正本笔记覆盖范围）
+
+本笔记写于 12-04 08:13，只覆盖当日上午工作；头部「本日工作全部为离线代码优化与回归验证，未占用 SLM / CCD / 激光」与 §2 第 2 条「本日无新增实验结论」**不适用于 12-04 全天**。当日下午另有以下事项，全天口径以 [`next_experiment_plan_20261205.md`](next_experiment_plan_20261205.md) §0 为准：
+
+| 事项 | 证据 | 性质 |
+|---|---|---|
+| run6/run7 按 #260 新口径回放 | `report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run6_analysis_v2.md`、`run7_analysis_v2.md` | 离线回放，**有实验口径结论**：两批 E1/E2/E3 均 `gradient_usable=false`，diff_snr 1.08–2.58 / 1.07–2.69 |
+| 短闭环 EE 失配同相位差归因 | `report/shape_trials/pupil_b_shortloop_20261203/attribution_20261204.md` | 离线归因，**有实验口径结论**：+32% 为 43 vs 688 网格 px 窗口口径伪影；同轮 ΔEE<0 真实 |
+| 相位翻转灰度差扫描正式报告 | `report/shape_trials/flip_gray_sweep_20261203/flip_gray_sweep_report_20261204.md` | 12-03 采集、12-04 离线汇总：`t_settle` 3.9–7.9 s ≫ `t_response` |
+| 闭环 A/B 配对效果验证计划 | `report/shape_trials/closed_loop_shaping_ab_plan_20261204/closed_loop_shaping_ab_plan_20261204.md` | 仅计划，未打开设备 |
+| DualSpotFSM 相机层检查 / 大恒 AE 修复 | `report/hardware_checks/dual_spot_fsm_camera_ops_20261203.md`、`daheng_camera_ae_trigger_fix_20261204.md` | **硬件**：仅两台 Daheng 相机，未触 SLM / 激光 / FSM 串口 |
+| run8 80 帧采集链 | `run8_chain_console.log`、`run8_probe.log` | **硬件**：09:45:09–09:45:35 打开 SLM #1 + Daheng cam 0，连续帧首帧 5 s 超时中止，无 run8 数据；日志未记录释放确认 |

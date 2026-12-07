@@ -63,10 +63,17 @@ class _Stream:
         self.StreamBufferHandlingMode = _Feature(
             buffer_handling_mode, name="NewestOnly", tuple_get=True
         )
+        self.StreamAnnouncedBufferCount = _Feature(0, name="AnnouncedBufferCount")
+        self.buffer_count_calls: list[int] = []
         self._success = success_token
         self.grabs = 0
         self.start_calls = 0
         self.stop_calls = 0
+
+    def set_acquisition_buffer_number(self, count: int) -> None:
+        self.buffer_count_calls.append(count)
+        # 真机语义: 设值在 stream_on 后反映到 StreamAnnouncedBufferCount。
+        self.StreamAnnouncedBufferCount.value = count
 
     def get_image(self, timeout: int | None = None):
         self.grabs += 1

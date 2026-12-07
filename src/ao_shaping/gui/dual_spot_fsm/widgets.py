@@ -35,6 +35,10 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QMenu, QWidget
 
+from ao_shaping.tools.dual_spot_fsm.axis_mapping import (
+    IDENTITY_MAPPING,
+    AxisMapping,
+)
 from ao_shaping.tools.dual_spot_fsm.types import SpotResult
 
 # ---- 主题调色板（源：DualSpotFSM/theme.cpp，此处为只读常量）---------------
@@ -97,6 +101,8 @@ class ImagePanel(QWidget):
         self._show_current = True
         self._show_center = True
         self._qimage: QImage | None = None
+        #: 该面板所属相机的坐标方向；默认恒等，逐位保持原始画幅。
+        self._axis_mapping: AxisMapping = IDENTITY_MAPPING
 
     # ---- 数据入口 -----------------------------------------------------
     def setFrame(
@@ -105,6 +111,7 @@ class ImagePanel(QWidget):
         calibration: QPointF,
         calibrated: bool,
         processing_fps: float = 0.0,
+        axis_mapping: AxisMapping | None = None,
     ) -> None:
         """对应 ``ImagePanel::setFrame``：存状态并重绘。
 
@@ -113,12 +120,24 @@ class ImagePanel(QWidget):
             calibration: 标定质心（图像坐标）。
             calibrated: 是否已有有效标定。
             processing_fps: 处理帧率；**不是**触发帧率（与上游 ``m_fps`` 一致）。
+            axis_mapping: 该相机的坐标方向；``None`` 表示恒等。翻转只镜像画幅，
+                不交换 X/Y，且不影响上游给出的质心数值。
         """
         self._spot = spot
         self._calibration = calibration
         self._calibrated = calibrated
         self._fps = float(processing_fps)
-        self._qimage = _to_qimage(spot.image) if spot is not None else None
+        self._axis_mapping = IDENTITY_MAPPING if axis_mapping is None else axis_mapping
+        image: np.ndarray | None = spot.image if spot is not None else None
+        if image is not None and (
+            self._axis_mapping.flip_x or self._axis_mapping.flip_y
+        ):
+            # 画幅按 ROI 宽高镜像；不转置（swap_xy 只作用于闭环控制方向）。
+            image = image[
+                ::-1 if self._axis_mapping.flip_y else slice(None),
+                ::-1 if self._axis_mapping.flip_x else slice(None),
+            ]
+        self._qimage = _to_qimage(image) if image is not None else None
         self._log_frame_state(spot)
         self.update()
 
@@ -128,9 +147,16 @@ class ImagePanel(QWidget):
         calibration: QPointF,
         calibrated: bool,
         processing_fps: float = 0.0,
+        axis_mapping: AxisMapping | None = None,
     ) -> None:
         """``setFrame`` 的 snake_case 别名（现有主窗口仍按此名调用）。"""
-        self.setFrame(spot, calibration, calibrated, processing_fps)
+        self.setFrame(
+            spot,
+            calibration,
+            calibrated,
+            processing_fps,
+            axis_mapping=axis_mapping,
+        )
 
     def _log_frame_state(self, spot: SpotResult | None) -> None:
         if spot is None:
@@ -197,12 +223,17 @@ class ImagePanel(QWidget):
         painter.drawImage(target, image)
 
         def map_point(point: tuple[float, float]) -> QPointF:
-            """图像坐标 → 控件坐标。"""
+            """图像坐标 → 控件坐标（按 ROI 宽高镜像，不转置）。"""
             if image.width() <= 0 or image.height() <= 0:
                 return QPointF(0.0, 0.0)
+            x, y = point
+            if self._axis_mapping.flip_x:
+                x = image.width() - x
+            if self._axis_mapping.flip_y:
+                y = image.height() - y
             return QPointF(
-                target.left() + point[0] * target.width() / image.width(),
-                target.top() + point[1] * target.height() / image.height(),
+                target.left() + x * target.width() / image.width(),
+                target.top() + y * target.height() / image.height(),
             )
 
         painter.setBrush(Qt.BrushStyle.NoBrush)

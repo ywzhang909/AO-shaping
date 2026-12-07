@@ -133,12 +133,12 @@ def test_full_chain_offline(cameras: int, tmp_path: Path) -> None:
     assert 0 < last.a.centroid[1] < _WIDTH
     assert last.a.centroid[0] > _WIDTH / 2.0
 
-    # 闭环命令：manual_send 1 条 + 每组至少 1 条，均在 ±1000。
+    # 闭环命令：manual_send 1 条 + 每组至少 1 条，均在协议软限位 ±24000 内。
     loop_commands = outcome["commands"][1:]
     assert len(loop_commands) >= frames
     for x, y in loop_commands:
-        assert abs(x) <= 1000.0
-        assert abs(y) <= 1000.0
+        assert abs(x) <= 24000.0
+        assert abs(y) <= 24000.0
 
     # 假串口每帧 13 字节，与命令条数一致。
     assert outcome["sent"]

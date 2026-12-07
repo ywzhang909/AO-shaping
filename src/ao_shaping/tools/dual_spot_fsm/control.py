@@ -11,7 +11,7 @@
     first  = error - previous
     second = error - 2*previous + older
     change = P*first + I*error/hz + D*second*hz
-    command += change，并按快反软行程限制（默认 ±1000）逐帧限幅
+    command += change，并按快反软行程限制（默认 ±24000 urad）逐帧限幅
 
 本模块移植自 ``DualSpotFSM/python/src/dual_spot_fsm/control.py``，去掉了全部 Qt：
 ``controlworker.cpp`` 的 ``loopStopped`` / ``commandSent`` / ``portStateChanged``

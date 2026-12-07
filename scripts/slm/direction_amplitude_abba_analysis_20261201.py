@@ -514,6 +514,38 @@ def load_design(
     return design, predicted, design_amp
 
 
+def downsample_predicted(
+    predicted: dict[str, np.ndarray], factor: int, mode: str
+) -> dict[str, np.ndarray]:
+    """把设计的 ``predicted_diff`` 按整数因子降到观测帧尺度（不插值）。
+
+    ``factor=1`` 原样返回，保证缺省 CLI 行为与冻结脚本逐字节一致。
+    ``mean`` = 2×2（或 N×N）盒平均，对应 CCD binning 的每输出像素均值口径；
+    ``decimate`` = 抽点 ``[::factor, ::factor]``，作尺度敏感性对照，物理上
+    不等于 binning（丢失 3/4 像素），只用于检验结论是否依赖降采样方式。
+    """
+    if factor == 1:
+        return predicted
+    if factor <= 1 or mode not in {"mean", "decimate"}:
+        raise AnalysisError(f"非法降采样参数 factor={factor} mode={mode!r}")
+    out: dict[str, np.ndarray] = {}
+    for name, array in predicted.items():
+        arr = np.asarray(array, dtype=np.float64)
+        # load_design 把 (4,128,128) 的栈拆成逐方向 (128,128)；三维数组也支持。
+        if arr.ndim not in (2, 3):
+            raise AnalysisError(f"predicted_diff[{name}] 维度应为 2 或 3，实得 {arr.shape}")
+        if arr.shape[-2] % factor or arr.shape[-1] % factor:
+            raise AnalysisError(
+                f"predicted_diff[{name}] 形状 {arr.shape} 不能被 factor={factor} 整除"
+            )
+        h, w = arr.shape[-2] // factor, arr.shape[-1] // factor
+        if mode == "mean":
+            out[name] = arr.reshape(*arr.shape[:-2], h, factor, w, factor).mean(axis=(-3, -1))
+        else:
+            out[name] = arr[..., ::factor, ::factor].copy()
+    return out
+
+
 def load_manifest(run_dir: Path) -> list[dict[str, Any]]:
     """读 ``manifest.json``（裸列表或 ``{"samples": [...]}`` 两种都认）。"""
     path = run_dir / "manifest.json"
@@ -1138,17 +1170,26 @@ def reference_drift(
     references: dict[str, Probe],
     start_label: str,
     tol_px: float,
+    px_scale_to_design: float = 1.0,
 ) -> dict[str, Any]:
-    """参考漂移：各参考相对 ``reference_start`` 的质心位移与差分 RMS 比。"""
+    """参考漂移：各参考相对 ``reference_start`` 的质心位移与差分 RMS 比。
+
+    ``px_scale_to_design`` 把采集帧原生像素换算到冻结设计单位的像素
+    （run8 半分辨率帧 = 2 原生 px / 1 设计 px）。门限 ``tol_px`` 始终是
+    冻结设计单位的 1 px，不随帧尺度改动；缺省 1.0 时输出逐字节不变。
+    """
     start = references.get(start_label)
     if start is None:
-        return {
+        missing = {
             "reference_start": start_label,
             "tol_px": tol_px,
             "drift_ok": False,
             "reasons": [f"缺少 {start_label}，参考漂移不可判定"],
             "entries": [],
         }
+        if px_scale_to_design != 1.0:
+            missing["px_scale_to_design"] = px_scale_to_design
+        return missing
     start_rms = float(np.sqrt(np.mean(start.mean**2)))
     entries: list[dict[str, Any]] = []
     worst_shift = 0.0
@@ -1159,12 +1200,14 @@ def reference_drift(
         probe = references[label]
         shift = None
         if start.centroid_xy is not None and probe.centroid_xy is not None:
-            shift = float(
+            shift_native = float(
                 math.hypot(
                     probe.centroid_xy[0] - start.centroid_xy[0],
                     probe.centroid_xy[1] - start.centroid_xy[1],
                 )
             )
+            # 原生 px → 冻结设计 px；门限仍以设计单位判定，不放宽也不加严。
+            shift = shift_native * px_scale_to_design
             worst_shift = max(worst_shift, shift)
         diff_rms = float(np.sqrt(np.mean((probe.mean - start.mean) ** 2)))
         ratio = diff_rms / start_rms if start_rms > 0 else None
@@ -1175,12 +1218,14 @@ def reference_drift(
             "diff_rms": diff_rms,
             "diff_rms_ratio": ratio,
         }
+        if px_scale_to_design != 1.0 and shift is not None:
+            entry["shift_px_native"] = shift_native
         entries.append(entry)
         if shift is None:
             reasons.append(f"{label}: 窗口无光，质心不可判定")
         elif shift > tol_px:
             reasons.append(f"{label}: 质心位移 {shift:.2f} px > 容限 {tol_px:.2f} px")
-    return {
+    drift_doc = {
         "reference_start": start_label,
         "reference_start_centroid_xy": start.centroid_xy,
         "tol_px": tol_px,
@@ -1189,6 +1234,14 @@ def reference_drift(
         "reasons": reasons,
         "entries": entries,
     }
+    if px_scale_to_design != 1.0:
+        drift_doc["px_scale_to_design"] = px_scale_to_design
+        drift_doc["unit_note"] = (
+            f"shift_px / worst_shift_px 已乘 {px_scale_to_design:g} "
+            "换算到冻结设计 px；entries[*].shift_px_native 为采集帧原生 px；"
+            f"tol_px={tol_px:g} 始终是冻结设计 px，未放宽"
+        )
+    return drift_doc
 
 
 def net_energy_segment(
@@ -1287,9 +1340,18 @@ def analyse(
     crop: int | None = None,
     full_scale: float | None = None,
     ref_shift_tol_px: float = 1.0,
+    template_downsample: int = 1,
+    downsample_mode: str = "mean",
 ) -> dict[str, Any]:
-    """读一个采集目录，输出逐块 / 逐档 / 逐方向判读与能量的完整文档。"""
+    """读一个采集目录，输出逐块 / 逐档 / 逐方向判读与能量的完整文档。
+
+    ``template_downsample`` 只在观测帧相对设计帧整体整数缩小时使用
+    （run8 = run7 的 1/2 尺度）；缺省 1 即为冻结脚本的逐字节行为。
+    """
     design, predicted, design_amp = load_design(design_path)
+    template_shape_design = [int(v) for v in np.asarray(next(iter(predicted.values()))).shape]
+    predicted = downsample_predicted(predicted, template_downsample, downsample_mode)
+    template_shape_used = [int(v) for v in np.asarray(next(iter(predicted.values()))).shape]
     rows = load_manifest(run_dir)
     physical_gray, physical_gray_source = resolve_slm_physical_two_pi_gray(run_dir, rows)
     encoding = build_encoding_context(design, physical_gray, physical_gray_source)
@@ -1360,7 +1422,9 @@ def analyse(
             probes=probes,
         )
 
-    drift = reference_drift(references, "reference_start", ref_shift_tol_px)
+    drift = reference_drift(
+        references, "reference_start", ref_shift_tol_px, px_scale_to_design=float(template_downsample)
+    )
     bounds_doc = design.get("amp_bounds_rad", [0.03, 0.10])
     bounds = (float(bounds_doc[0]), float(bounds_doc[1]))
 
@@ -1410,7 +1474,7 @@ def analyse(
         for amp_entry in entry["outside_range"]
     ]
 
-    return {
+    document: dict[str, Any] = {
         "schema": SCHEMA,
         "generated_at_utc": _utc_now(),
         "run": str(run_dir),
@@ -1456,6 +1520,19 @@ def analyse(
             ],
         },
     }
+    if template_downsample != 1:
+        document["template_downsample"] = {
+            "factor": template_downsample,
+            "mode": downsample_mode,
+            "predicted_shape_design": template_shape_design,
+            "predicted_shape_used": template_shape_used,
+            "crop_matches_template": template_shape_used[-2:] == [crop, crop],
+            "note": (
+                "模板按整数因子降采样到观测帧尺度（不插值），判据与门限不变；"
+                "mean 为 binning 盒平均口径，decimate 为抽点敏感性对照。"
+            ),
+        }
+    return document
 
 
 def render_markdown(document: dict[str, Any]) -> str:
@@ -1469,6 +1546,20 @@ def render_markdown(document: dict[str, Any]) -> str:
         f"- 满量程: {document['full_scale']:g}（饱和阈值 = 满量程 − 1；"
         f"来源 {document.get('full_scale_source', 'unknown')}）",
         f"- 生成时间: {document['generated_at_utc']}",
+    ]
+    if "template_downsample" in document:
+        meta = document["template_downsample"]
+        lines.extend(
+            [
+                f"- 模板降采样: factor={meta['factor']} mode={meta['mode']} "
+                f"shape {meta['predicted_shape_design']} → {meta['predicted_shape_used']}"
+                f"（crop={document['crop']}）",
+                f"- 漂移换算: ×{document['reference_drift'].get('px_scale_to_design', 1):g} "
+                "原生 px → 冻结设计 px；门限仍为冻结设计单位 1 px，未放宽",
+            ]
+        )
+    lines.extend(
+        [
         "",
         "## 冻结判据",
         "",
@@ -1513,7 +1604,8 @@ def render_markdown(document: dict[str, Any]) -> str:
         "",
         "## 逐方向",
         "",
-    ]
+        ]
+    )
     for direction in document["directions"]:
         lines.append(f"### {direction['name']}")
         lines.append("")
@@ -1811,6 +1903,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="饱和满量程；默认读 run 元数据 bit_depth（2^n−1），无元数据时 255",
     )
     parser.add_argument("--ref-shift-tol-px", type=float, default=1.0)
+    parser.add_argument(
+        "--template-downsample",
+        type=int,
+        default=1,
+        help="predicted_diff 整数降采样因子（默认 1；run8 半分辨率帧用 2）",
+    )
+    parser.add_argument(
+        "--downsample-mode",
+        choices=("mean", "decimate"),
+        default="mean",
+        help="降采样方式：mean=盒平均（binning 口径），decimate=抽点 [::N]（敏感性对照）",
+    )
     parser.add_argument("--self-test", action="store_true", help="用合成数据自检")
     return parser
 
@@ -1835,6 +1939,8 @@ def main(argv: list[str] | None = None) -> int:
             crop=args.crop,
             full_scale=None if args.full_scale is None else float(args.full_scale),
             ref_shift_tol_px=float(args.ref_shift_tol_px),
+            template_downsample=int(args.template_downsample),
+            downsample_mode=args.downsample_mode,
         )
     except AnalysisError as exc:
         logger.error(str(exc))

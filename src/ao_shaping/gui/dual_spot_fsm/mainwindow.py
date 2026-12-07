@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -62,6 +63,7 @@ from ao_shaping.gui.dual_spot_fsm import theme
 from ao_shaping.gui.dual_spot_fsm.roi_constraints import RoiConstraintSet
 from ao_shaping.gui.dual_spot_fsm.widgets import Curve, ImagePanel
 from ao_shaping.tools.dual_spot_fsm.acquisition import AcquisitionWorker
+from ao_shaping.tools.dual_spot_fsm.axis_mapping import AxisMapping, map_to_fsm
 from ao_shaping.tools.dual_spot_fsm.camera import BaseCamera, SimulatedCamera
 from ao_shaping.tools.dual_spot_fsm.control import ControlWorker
 from ao_shaping.tools.dual_spot_fsm.fsm import FakeSink, Fsm
@@ -79,6 +81,7 @@ from ao_shaping.tools.dual_spot_fsm.storage import CentroidRecord, Storage
 from ao_shaping.tools.dual_spot_fsm.types import (
     AcquisitionSettings,
     CameraFrame,
+    ControlSample,
     PairResult,
     Point,
     Window,
@@ -240,6 +243,18 @@ class MainWindow(QMainWindow):
         )
 
         self._storage = Storage(base=data_dir)
+        # 每相机坐标方向：缺失文件时恒等；损坏时保持恒等并锁住闭环启动。
+        loaded_mappings, mappings_ok = self._storage.load_axis_mappings()
+        self._axis_mappings: tuple[AxisMapping, AxisMapping] = loaded_mappings
+        self._axis_mapping_invalid = not mappings_ok
+        if not mappings_ok:
+            logger.warning("坐标方向配置损坏，已按恒等映射处理并保持闭环停止")
+            QTimer.singleShot(
+                0,
+                lambda: self.status(
+                    "坐标方向配置损坏，已保持闭环停止；请在设置中重新确认"
+                ),
+            )
         #: 开窗约束：无相机时用保守默认，打开相机后由回调替换为设备实测值。
         self._roi_constraints = RoiConstraintSet.conservative()
 
@@ -410,7 +425,8 @@ class MainWindow(QMainWindow):
             self._port.addItem("FAKE")
         for info in QSerialPortInfo.availablePorts():
             self._port.addItem(info.portName())
-        self._baud.addItem("2000000")
+        self._baud.addItem("921600")  # 协议默认波特率（首选项）
+        self._baud.addItem("2000000")  # 旧工程遗留值，仅在确认设备用此波特率时选
         self._baud.addItem("115200")
         self._open_fsm = self._ui.openFsmButton
         self._close_fsm = self._ui.closeFsmButton
@@ -1164,8 +1180,14 @@ class MainWindow(QMainWindow):
         logger.debug("后端告警 message={}", message)
         self.status(message)
 
-    def _on_control_sample(self, sample) -> None:
-        self._control.process_sample(sample)
+    def _on_control_sample(self, sample: ControlSample) -> None:
+        """把质心按 A/B 各自方向映射后送入闭环；原始 sample 不被修改。"""
+        mapped = replace(
+            sample,
+            a=map_to_fsm(sample.a, self._axis_mappings[0]),
+            b=map_to_fsm(sample.b, self._axis_mappings[1]),
+        )
+        self._control.process_sample(mapped)
 
     def _on_port_state_changed(self, opened: bool, message: str) -> None:
         logger.debug("快反端口状态切换 opened={} message={}", opened, message)
@@ -1615,6 +1637,9 @@ class MainWindow(QMainWindow):
             self._reference_a,
             self._reference_b,
         )
+        if self._axis_mapping_invalid:
+            self.status("坐标方向配置损坏，已阻止闭环启动；请在设置中重新确认")
+            return
         if not (
             self._acquiring
             and self._fsm_open
@@ -1626,8 +1651,8 @@ class MainWindow(QMainWindow):
         self.set_closed_loop_state(True)
         try:
             self._control.start_loop(
-                self._reference_a,
-                self._reference_b,
+                map_to_fsm(self._reference_a, self._axis_mappings[0]),
+                map_to_fsm(self._reference_b, self._axis_mappings[1]),
                 self._p.value(),
                 self._i.value(),
                 self._d.value(),
@@ -1686,6 +1711,7 @@ class MainWindow(QMainWindow):
                 int(self._ui.offsetXB.value()),
                 int(self._ui.offsetYB.value()),
             ),
+            axis_mappings=self._axis_mappings,
         )
         dialog = SettingsDialog(
             current,
@@ -1707,6 +1733,11 @@ class MainWindow(QMainWindow):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         result = dialog.values()
+        axis_changed = (
+            result.axis_mappings != self._axis_mappings or self._axis_mapping_invalid
+        )
+        self._axis_mappings = result.axis_mappings
+        self._axis_mapping_invalid = False
         if not self.apply_loop_limits(result.limits):
             self.status("快反限制未应用，请检查输入值")
         before = (
@@ -1739,6 +1770,11 @@ class MainWindow(QMainWindow):
             self.status("开窗参数已更新，将在打开相机时生效")
         else:
             self.status("设置已应用")
+        if axis_changed:
+            if self._storage.save_axis_mappings(self._axis_mappings):
+                self.status("坐标方向设置已保存并生效")
+            else:
+                self.status("坐标方向设置已生效，但配置文件保存失败")
 
     def _store_clicked(self) -> None:
         logger.debug("按钮动作：开始位置存储")
@@ -1981,6 +2017,7 @@ class MainWindow(QMainWindow):
                 QPointF(refs[k][0], refs[k][1]),
                 self._has_calibration,
                 result.processing_fps,
+                axis_mapping=self._axis_mappings[k],
             )
             if k == 1 and result.b.image is None:
                 # B 无帧（单相机）时清空 B 行读数，避免残留上一台相机的数值。

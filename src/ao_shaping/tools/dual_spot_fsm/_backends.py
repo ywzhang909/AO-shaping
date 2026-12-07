@@ -122,7 +122,7 @@ def _probe_numba() -> bool:
 
         _NUMBA_PROCESS = _proc
         _NUMBA_OK = bool(_avail())
-    except Exception as exc:
+    except Exception as exc:  # policy: Numba 探测失败类型不可枚举，按不可用处理
         logger.debug("Numba 后端不可用: {}", exc)
         _NUMBA_OK = False
         _NUMBA_PROCESS = None
@@ -141,7 +141,7 @@ def _probe_cython() -> bool:
 
         _CYTHON_PROCESS = _proc
         _CYTHON_OK = True
-    except Exception as exc:
+    except Exception as exc:  # policy: Cython 探测失败类型不可枚举，按不可用处理
         logger.debug("Cython 后端不可用: {}", exc)
         _CYTHON_OK = False
         _CYTHON_PROCESS = None

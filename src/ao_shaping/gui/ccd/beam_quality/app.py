@@ -87,7 +87,8 @@ from ao_shaping.gui.ccd.beam_quality.frame_source import (
 from ao_shaping.gui.ccd.beam_quality.profile_widget import ProfileWidget
 from ao_shaping.gui.ccd.beam_quality.trend_buffer import TrendBuffer
 from ao_shaping.gui.ccd.beam_quality.trend_widget import TrendWidget
-from ao_shaping.gui.ccd.beam_quality.video_widget import VideoWidget, to_uint8
+from ao_shaping.gui.common.video_processing import to_uint8
+from ao_shaping.gui.common.video_widget import VideoWidget
 from ao_shaping.gui.dual_spot_fsm.roi_constraints import (
     RoiConstraintSet,
     RoiValues,
@@ -282,7 +283,7 @@ class BeamQualityApp(QMainWindow):
         outer.addWidget(self._left_scroll, 0)
 
         splitter = QSplitter(Qt.Orientation.Vertical)
-        self._video = VideoWidget()
+        self._video = VideoWidget(show_toolbar=True)
         self._profile = ProfileWidget()
         splitter.addWidget(self._video)
         splitter.addWidget(self._profile)

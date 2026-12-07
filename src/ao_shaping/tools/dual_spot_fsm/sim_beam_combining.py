@@ -20,7 +20,7 @@
   决定（与 ``τ_c`` 无关），``α = dt/τ_c``，``α→1`` 退化为白噪声。
 - **FSM 动力学**：命令 → 实际位置为一阶滞后（时间常数 ``tau_fsm_s``）叠加
   纯传输延迟 ``fsm_delay_s``（给阶跃响应提供非零死区 θ，供 FOPDT 拟合），
-  输出限幅 ``command_limit`` 并按 0.05 单位量化（与 ``fsm.py::POSITION_STEP`` 一致）。
+  输出限幅 ``command_limit`` 并按 ``_POSITION_STEP`` 量化（仿真内部抽象单位，详见该常量注释）。
 - **合束判据**：稳态（后 50% 时长）真值残差 RMS ``< combining_tolerance_px`` 视为
   通过。误差定义 ``e = (B − refB) − (A − refA)``，与 :mod:`control` 一致。
 
@@ -58,7 +58,8 @@ from ao_shaping.tools.dual_spot_fsm.types import ControlSample, Point
 #: 日志级别环境变量名（与 ``_logging.ENV_VAR`` 一致，入口脚本使用）。
 LOG_LEVEL_ENV = "DUAL_SPOT_FSM_LOG_LEVEL"
 
-#: FSM 位置量化步长（与 fsm.py::POSITION_STEP 一致）。
+#: 仿真内部命令量化步长。仿真使用抽象控制单位（非驱动协议 urad 口径），
+#: 与 ``k_plant_px_per_command`` / ``command_limit`` 配套；单独改口径会破坏 PID 标定。
 _POSITION_STEP = 0.05
 
 
@@ -84,14 +85,14 @@ class CombiningSimConfig:
         l_max / l_min: 湍流外 / 内尺度（米）。
         propagation_distance: 薄屏传播距离（米）。
         disc_fraction: 相位屏中央圆盘直径占屏宽比例（提取倾斜的瞳面口径）。
-        k_plant_px_per_command: FSM 命令（±1000 单位）→ 焦面质心位移（px）增益
+        k_plant_px_per_command: FSM 命令（仿真抽象单位）→ 焦面质心位移（px）增益
             （默认 -0.05 → 满行程 ±50 px，落在 200 px 画面内）。
         tau_fsm_s: FSM 一阶滞后时间常数（秒；默认 50 ms，在 100 Hz 控制率下
             约 5 个控制步，保证 FOPDT 拟合可分辨）。
         fsm_delay_s: FSM 命令传输 / 执行纯延迟（秒），给 FOPDT 拟合提供
             非零 θ（默认 50 ms，在 100 Hz 控制率下约 5 个控制步）。
         combining_tolerance_px: 合束判据容差（稳态真值残差 RMS，px）。
-        command_limit: FSM 命令限幅（±）。
+        command_limit: FSM 命令限幅（±，仿真抽象单位；默认 ±1000）。
         control_rate_hz: FSM 控制回路速率（Hz）。
         camera_rate_hz: CCD 探测速率（Hz）。
         duration_s: 仿真时长（秒）。
@@ -296,7 +297,7 @@ class SimFsm:
         alpha = min(1.0, self._dt / self._tau)
         ax = self._actual[0] + alpha * (self._command[0] - self._actual[0])
         ay = self._actual[1] + alpha * (self._command[1] - self._actual[1])
-        # 按 0.05 单位量化（与 FSM 位置编码一致）。
+        # 按仿真内部步长量化（抽象控制单位）。
         self._actual = (
             round(ax / _POSITION_STEP) * _POSITION_STEP,
             round(ay / _POSITION_STEP) * _POSITION_STEP,

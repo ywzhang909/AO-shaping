@@ -261,7 +261,7 @@ class AcquisitionWorker:
                 return
             try:
                 base = self._create_typed_cameras()
-            except Exception:
+            except Exception:  # policy: 构造相机失败类型不可枚举，记录后返回
                 logger.exception("open_cameras: 构造相机失败")
                 self._warn("相机构造失败，未打开")
                 return
@@ -294,7 +294,7 @@ class AcquisitionWorker:
         if not ok:
             try:
                 rig.close()
-            except Exception as exc:
+            except Exception as exc:  # policy: 关闭相机失败（open 路径）类型不可枚举，记录后继续
                 logger.opt(exception=exc).warning(
                     "open_cameras: 关闭相机失败（open 路径）：{}", exc
                 )
@@ -307,7 +307,7 @@ class AcquisitionWorker:
         if not ok:
             try:
                 rig.close()
-            except Exception as exc:
+            except Exception as exc:  # policy: 关闭相机失败（start 路径）类型不可枚举，记录后继续
                 logger.opt(exception=exc).warning(
                     "open_cameras: 关闭相机失败（start 路径）：{}", exc
                 )
@@ -355,7 +355,7 @@ class AcquisitionWorker:
             return
         try:
             self._on_roi_constraints_ready(self._read_roi_constraints(rig))
-        except Exception:
+        except Exception:  # policy: 开窗约束回调失败类型不可枚举，记录后不影响采集
             logger.exception("开窗约束回调失败（不影响采集）")
 
     def _read_roi_constraints(self, rig: Camera) -> RoiConstraintSet:
@@ -379,7 +379,7 @@ class AcquisitionWorker:
             if callable(getter):
                 try:
                     constraints = getter()
-                except Exception:
+                except Exception:  # policy: 读取设备开窗约束失败类型不可枚举，改用保守默认
                     logger.exception("读取设备开窗约束失败，改用保守默认")
                 else:
                     if isinstance(constraints, RoiConstraintSet):

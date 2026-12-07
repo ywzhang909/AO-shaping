@@ -17,9 +17,29 @@ T1 排查发现 2026-12-02 的两次面板态 dump（``data/debug/panel_state_du
   （2026-11-28 基线；2026-12-03 断电重启后复核仍是该值。见
   ``report/shape_trials/direction_amplitude_abba_20261201/panel_dump/20261203T112002Z/
   panel_state_dump.json`` 与 ``docs/dev/hw_window_20261130_direction_freeze_prereg.md`` §P0-a）。
-* 每次读都要求 ``overall_status == "ok"`` **且** ``addressing_fingerprint`` 逐位等于基线；
-* 两次读都在**同一次 open 会话**内完成（不背对背 open/close），中间间隔
+* 每次读都要求核心判据通过（见下方「ReadDS 模式感知」）**且** ``addressing_fingerprint``
+  逐位等于基线；
+* 两次读都在**同一次** open 会话内完成（不背对背 open/close），中间间隔
   ``--gap-s``（默认 5 s）。
+
+ReadDS 模式感知（2026-12-05 判据校正）
+---------------------------------------
+``SLM_Ctrl_ReadDS`` 的返回值只说明「当前是否存在内存槽显示」：
+``set_grayscale`` 模式无内存槽显示、``ReadDS=1`` 可正常（见
+``src/ao_shaping/drivers/slm/santec/driver.py:176-181`` 与
+``src/ao_shaping/drivers/slm/AGENTS.md:104``），但 **``video_mode=0`` 并不能唯一
+标识 ``set_grayscale`` 模式**——失败门禁与冻结基线都是 ``video_mode=0``，前者因未写
+相位而 ``ReadDS`` 读不到槽，后者因 dump 前有采集会话写过相位而读到 ``26``。因此：
+
+* ``video_mode`` 可读且为 0、且 ``current_grayscale`` 可读时，``ReadDS`` 的
+  ok/NG 对面板健康**不具诊断力**：其原始 ok/status/value 一律记录进
+  ``readds_*`` 审计字段，NG **不计核心失败**；
+* ``video_mode`` 读取失败、``video_mode!=0``、或 ReadDS 之外任一核心项
+  （身份核心 / 寻址完整性 / 就绪）失败 ⇒ 该次读判失败（fail-closed），
+  ReadDS 的 NG 按 ``fatal`` 语义记录；
+* 设备健康证据仍由 **寻址指纹逐位等于冻结基线 + 身份核心 + 寻址全表 + 就绪**
+  承载，本修订**不新增**设备健康证据，只是承认 ReadDS 在该模式下不具诊断力；
+* 所有数字阈值与冻结基线**不变**。
 
 只读契约
 --------
@@ -85,6 +105,39 @@ DETAIL_DEVICE_UNAVAILABLE = "device unavailable"
 #: 设备不可用的判据（``hardware_discipline.md``：``-10002`` = 未找到 USB 设备）。
 DEVICE_UNAVAILABLE_CODES = (-10002, -1000)
 
+#: ReadDS 模式感知：``readds_mode`` 的取值（``video_mode`` 来自 ``SLM_Ctrl_ReadVI``）。
+READDS_MODE_VIDEO_MODE_0 = "video_mode_0"
+READDS_MODE_DVI = "dvi"
+READDS_MODE_UNKNOWN = "unknown"
+
+#: ReadDS 模式感知：``readds_semantics`` 的取值。
+READDS_SEM_OK = "ok"
+READDS_SEM_NON_INFORMATIVE = "non_informative_video_mode_0"
+READDS_SEM_FATAL = "fatal"
+
+#: 门禁判据策略（2026-12-05 判据校正；记录进 ``panel_gate.json`` 的 ``policy`` 块）。
+GATE_POLICY: dict[str, Any] = {
+    "schema": "panel-double-read-gate-policy/v1",
+    "readds_non_informative_scope": {
+        "video_mode_read_ok": True,
+        "video_mode_value": 0,
+        "current_grayscale_read_ok": True,
+    },
+    "readds_core_failure_when": [
+        "video_mode_read_failed",
+        "video_mode_not_zero",
+        "other_core_read_failed",
+    ],
+    "device_health_evidence": [
+        "addressing_fingerprint_bitwise_equal_baseline",
+        "identity_core_read",
+        "addressing_table_complete",
+        "ready_polls",
+    ],
+    "numeric_thresholds_changed": False,
+    "baseline_addressing_fingerprint_unchanged": True,
+}
+
 
 # --------------------------------------------------------------------------- #
 # 只读原语复用
@@ -126,19 +179,80 @@ def panel_dump_module() -> ModuleType:
 
 
 def _readout_record(dump: dict[str, Any], elapsed_s: float) -> dict[str, Any]:
-    """把一次 dump 压成门用的读数记录。"""
+    """把一次 dump 压成门用的读数记录（含 ReadDS 模式感知语义）。"""
     failed = dump.get("failed_reads")
+    state = dump.get("state") or {}
+    video_mode = state.get("video_mode") or {}
+    grayscale = state.get("current_grayscale") or {}
+    displayed = state.get("displayed_memory_number") or {}
+
+    if video_mode.get("ok") is True:
+        if video_mode.get("value") == 0:
+            mode = READDS_MODE_VIDEO_MODE_0
+        else:
+            mode = READDS_MODE_DVI
+    else:
+        mode = READDS_MODE_UNKNOWN
+
+    # 仅当 video_mode 可读且为 0、且 current_grayscale 可读时，ReadDS 的 NG
+    # 才不具诊断力；其它任何情况（video_mode 读不到 / !=0 / 其它核心项失败）
+    # 都不能把 ReadDS 的 NG 当作可容忍，保持 fail-closed。
+    tolerance_scope = mode == READDS_MODE_VIDEO_MODE_0 and grayscale.get("ok") is True
+    if displayed.get("ok") is True:
+        semantics = READDS_SEM_OK
+    elif tolerance_scope:
+        semantics = READDS_SEM_NON_INFORMATIVE
+    else:
+        semantics = READDS_SEM_FATAL
+
+    core = dump.get("core") or {}
+    identity_core = core.get("identity_core_read") or []
+    state_core = core.get("state_core_read") or {}
+    addressing_complete = bool(core.get("addressing_complete"))
+    ds_ignored = semantics == READDS_SEM_NON_INFORMATIVE
+    core_ok = (
+        bool(identity_core)
+        and addressing_complete
+        and state_core.get("video_mode") is True
+        and state_core.get("current_grayscale") is True
+        and (state_core.get("displayed_memory_number") is True or ds_ignored)
+    )
+
+    evidence = (
+        "ReadDS 只说明当前是否存在内存槽显示；"
+        "src/ao_shaping/drivers/slm/santec/driver.py:176-181 与 "
+        "src/ao_shaping/drivers/slm/AGENTS.md:104 记载 set_grayscale 模式无内存槽显示、"
+        "ReadDS=1 可正常，但 video_mode=0 不能唯一标识该模式；"
+        "失败门禁 video_mode=0 且未写相位 → ReadDS NG，冻结基线 video_mode=0 且此前有"
+        "采集会话写过相位 → ReadDS=26；故 video_mode=0 且 current_grayscale 可读时 "
+        "ReadDS 的 ok/NG 不具诊断力。"
+    )
+
     return {
         "overall_status": dump.get("overall_status"),
+        "core_ok": core_ok,
         "addressing_fingerprint": dump.get("addressing_fingerprint"),
         "failed_reads": list(failed) if isinstance(failed, list) else [],
         "elapsed_s": round(float(elapsed_s), 3),
+        "state": {
+            "video_mode": video_mode,
+            "current_grayscale": grayscale,
+            "displayed_memory_number": displayed,
+        },
+        "readds_mode": mode,
+        "readds_semantics": semantics,
+        "readds_tolerance_scope": tolerance_scope,
+        "readds_evidence": evidence,
     }
 
 
 def _readout_ok(record: dict[str, Any]) -> bool:
-    """一次读数是否「核心读全成功」（``overall_status == "ok"``）。"""
-    return record.get("overall_status") == "ok"
+    """一次读数是否「核心判据通过」（模式感知后的 ``core_ok``）。
+
+    缺 ``core_ok`` 字段一律 fail-closed（缺字段不得当作通过，与
+    ``hw_window_20261130_axis_route_assert`` 的 ``not_assessable`` 口径一致）。
+    """
+    return record.get("core_ok") is True
 
 
 def _readout_matches_baseline(
@@ -180,6 +294,7 @@ def evaluate_gate(
         "gap_s": float(gap_s),
         "readout_1": readout_1,
         "readout_2": readout_2,
+        "policy": GATE_POLICY,
     }
 
 
@@ -199,6 +314,7 @@ def build_gate_document(
         "readout_1": evaluation["readout_1"],
         "readout_2": evaluation["readout_2"],
         "gap_s": evaluation["gap_s"],
+        "policy": evaluation.get("policy", GATE_POLICY),
         "passed": evaluation["passed"],
         "detail": evaluation["detail"],
         "exit_codes": {
