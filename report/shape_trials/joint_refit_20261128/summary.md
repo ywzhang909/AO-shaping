@@ -1,13 +1,13 @@
 # §6.1 方向门 + 强度门联合重拟合（issue #234 / #236）
 
 <!-- provenance:start -->
-> **生成脚本**: 人工撰写，无生成脚本
-> **数据/关联脚本**: [`scripts/slm/joint_refit_20261128.py`](../../../scripts/slm/joint_refit_20261128.py)
+> **生成脚本**: [`scripts/slm/joint_refit_20261128.py`](../../../scripts/slm/joint_refit_20261128.py)
+> **复现命令**: `python scripts/slm/joint_refit_20261128.py`
 > **数据/关联脚本**: [`scripts/slm/capture_missing_data_unified_20261127.py`](../../../scripts/slm/capture_missing_data_unified_20261127.py)
 > **数据/关联脚本**: [`scripts/slm/capture_xy_grating_scale_20261127.py`](../../../scripts/slm/capture_xy_grating_scale_20261127.py)
 > **数据/关联脚本**: [`scripts/slm/issue247_geometry_capture_20261120.py`](../../../scripts/slm/issue247_geometry_capture_20261120.py)
 > **运行环境**: 离线（AO_CPU_THREADS=4 PYTHONPATH=src；只读冻结帧，无硬件窗口）
-> **说明**: issue #234/#236 §6.1 方向门 + 强度门联合重拟合：pitch_x 59.6577 vs C 58.834（Δ+0.8237 px PASS）、pitch_y 59.7182 vs C 59.096（Δ+0.6222 px PASS）、残差 RMS 0.8028 px；12-bit δ=0.20% FS = 8.19 counts = 8.30σ ⇒ 强度门可评估。均为测量可评估性结论，非算法收益；未改判 S1 冻结判据。正文人工撰写；数字由 scripts/slm/joint_refit_20261128.py 复算并落 joint_refit.json，复现命令 `python scripts/slm/joint_refit_20261128.py`。
+> **说明**: issue #234/#236 §6.1 方向门 + 强度门联合重拟合：pitch_x 59.6577 vs C 58.834（Δ+0.8237 px PASS）、pitch_y 59.7182 vs C 59.096（Δ+0.6222 px PASS）、残差 RMS 0.8028 px；12-bit δ=0.20% FS = 8.19 counts = 8.30σ ⇒ 强度门可评估。均为测量可评估性结论，非算法收益；未改判 S1 冻结判据。
 <!-- provenance:end -->
 
 ## 1. 裁定

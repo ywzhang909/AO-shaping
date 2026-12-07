@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -65,6 +66,18 @@ SIGNALS = re.compile(
 )
 
 
+def _tracked_report_paths() -> set[str]:
+    """`report/` 下在 git index 里的路径集合；链接只能对 index 解析。"""
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "report"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        check=False,
+    ).stdout
+    return {p for p in listing.split("\0") if p}
+
+
 def main() -> None:
     """Hash scoped sources and record exact line-numbered evidence excerpts."""
     OUT.mkdir(parents=True, exist_ok=True)
@@ -87,10 +100,17 @@ def main() -> None:
         })
     payload = {"scope": list(GROUPS), "count": len(records), "sources": records}
     (OUT / "source_inventory.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tracked = _tracked_report_paths()
     rows = ["# 整形经验报告来源清单", "", "由脚本自动生成；哈希与逐行证据见 `source_inventory.json`。", "", "| 报告 | 行数 | SHA-256 前 12 位 |", "|---|---:|---|"]
     for record in records:
         relative = Path(record["path"]).relative_to("report")
-        rows.append(f"| [{record['title'].removeprefix('# ')}](../../../{relative.as_posix()}) | {record['lines']} | `{record['sha256'][:12]}` |")
+        title = record["title"].removeprefix("# ")
+        if record["path"] in tracked:
+            source = f"[{title}](../../../{relative.as_posix()})"
+        else:
+            # gitignore 的本地产物永远进不了 index ⇒ 链接必红 (test_report_relative_links_resolve), 只能按代码渲染。
+            source = f"{title}（`{record['path']}`，gitignored 产物不可入库）"
+        rows.append(f"| {source} | {record['lines']} | `{record['sha256'][:12]}` |")
     text = insert_header("\n".join(rows) + "\n", INVENTORY_KEY)
     (OUT / "source_inventory.md").write_text(text, encoding="utf-8")
     logger.info("Inventoried {} shaping-related Markdown sources", len(records))

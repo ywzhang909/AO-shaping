@@ -1,8 +1,8 @@
 # 闭环整形流程与速度分析（2026-11-25）
 
 <!-- provenance:start -->
-> **生成脚本**: 人工撰写，无生成脚本
-> **数据/关联脚本**: [`scripts/slm/visualize_closed_loop_tsne_20261125.py`](../../../scripts/slm/visualize_closed_loop_tsne_20261125.py)
+> **生成脚本**: [`scripts/slm/visualize_closed_loop_tsne_20261125.py`](../../../scripts/slm/visualize_closed_loop_tsne_20261125.py)
+> **复现命令**: `python scripts/slm/visualize_closed_loop_tsne_20261125.py`
 > **运行环境**: 离线
 > **说明**: 闭环整形流程与速度分析，分阶段耗时拆解及 t-SNE 轨迹图，基于实测会话 journal 离线复算
 <!-- provenance:end -->

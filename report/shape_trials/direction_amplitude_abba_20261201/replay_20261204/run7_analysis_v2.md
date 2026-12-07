@@ -1,5 +1,12 @@
 # 同方向多幅值 ABBA 判读
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/direction_amplitude_abba_analysis_20261201.py`](../../../../scripts/slm/direction_amplitude_abba_analysis_20261201.py)
+> **运行环境**: 硬件采集已落盘 + 离线判读 (replay_20261204)；不占 SLM / CCD / 激光
+> **说明**: run7 同方向多幅值 ABBA v2 判读速览 (0941b324, 12-05 合入时未登记溯源, 本条 2026-12-07 CI 清账补登)；同目录 run7_analysis_v2.json 为机器可读证据。
+<!-- provenance:end -->
+
 - run: `report\shape_trials\direction_amplitude_abba_20261201\run7`
 - design: `report\shape_trials\direction_abba_20261201\direction_design.json`
 - crop: 128 @ origin_xy=[1164, 1040]

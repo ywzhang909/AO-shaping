@@ -39,7 +39,7 @@
 | 步骤 | 结果 | 原始证据 |
 |---|---|---|
 | 六步光路探测 | `probe_status=ok`，正常关闭 | `pupil_b_20261203b` 光路记录 |
-| sweep | 55 点全部落盘，峰值未饱和，SLM 12:18:04 正常关闭 | [`sweep_records.npz`](../../../data/model_in_loop_hw_pupil_20261202/sweep_records.npz)、`frames/sweep/` |
+| sweep | 55 点全部落盘，峰值未饱和，SLM 12:18:04 正常关闭 | `sweep_records.npz` (`data/model_in_loop_hw_pupil_20261202/`，产物 gitignore 不可入库)、`frames/sweep/` |
 | calibrate（旧口径） | 退出码 0，门控未过，未写运行路径几何 | `calibrate_stage.log` |
 
 ## 关键判断与证据（分层）

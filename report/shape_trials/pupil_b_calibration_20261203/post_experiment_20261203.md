@@ -19,7 +19,7 @@
 
 | 项 | 值 | 来源标记 |
 |---|---|---|
-| 唯一输入 | [`sweep_records.npz`](../../../data/model_in_loop_hw_pupil_20261202/sweep_records.npz)（55 点） | 本次实验原始产物，只读 |
+| 唯一输入 | `sweep_records.npz` (`data/model_in_loop_hw_pupil_20261202/`，产物 gitignore 不可入库)（55 点） | 本次实验原始产物，只读 |
 | 窄系数复算 | `CMAX=1.0`，55 点 → 35 点（flat 1、ramp 10、tilt 16、defocus 2、coma 2+2、spherical 2） | 本次离线 |
 | 运行方式 | `python scripts/slm/diag_calibrate_narrow_coeffs.py 1.0` | 本次离线；PowerShell 退出码 1 来自 stderr 重定向告警，Python 结论已完整输出 |
 | 几何写入 | 仅复算输出；运行路径 `bench_geometry.json` 仍为旧默认回显，不作为确认 | 本次核实 |

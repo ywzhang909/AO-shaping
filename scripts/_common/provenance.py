@@ -3923,6 +3923,29 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
         ),
     ),
+    "report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run6_analysis_v2.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集已落盘 + 离线判读 (replay_20261204)；不占 SLM / CCD / 激光",
+        note=(
+            "run6 同方向多幅值 ABBA v2 判读速览 (0941b324, 12-05 合入时未登记溯源, "
+            "本条 2026-12-07 CI 清账补登)；逐方向×幅值×块差分/SNR/余弦/β，"
+            "同目录 run6_analysis_v2.json 为机器可读证据。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        ),
+    ),
+    "report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run7_analysis_v2.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集已落盘 + 离线判读 (replay_20261204)；不占 SLM / CCD / 激光",
+        note=(
+            "run7 同方向多幅值 ABBA v2 判读速览 (0941b324, 12-05 合入时未登记溯源, "
+            "本条 2026-12-07 CI 清账补登)；同目录 run7_analysis_v2.json 为机器可读证据。"
+        ),
+        extra_scripts=(
+            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        ),
+    ),
     "report/shape_trials/direction_amplitude_abba_20261201/run1/amplitude_abba_analysis.md": ReportProvenance(
         script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
         command=(
@@ -4044,14 +4067,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/abba_frame_stability_20261203.py",
         ),
     ),
-    "report/models_analysis/models_report/tmp_sac_run_showcase.md": ReportProvenance(
-        script="scripts/rl/generate_models_report.py",
-        command="python scripts/rl/generate_models_report.py",
-        environment="离线",
-        note=(
-            "临时调试家族 SAC 最佳 run 成果展示，对比各 run 的 Strehl 与 rollout 奖励，原始检查点与 tfevents 已随清理删除"
-        ),
-    ),
 
     "report/shape_trials/closed_loop_speed_tsne_20261125/closed_loop_speed_analysis_20261125.md": ReportProvenance(
         script="scripts/slm/visualize_closed_loop_tsne_20261125.py",
@@ -4121,23 +4136,7 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
-    "report/slm_pib_online/measure_shape_sensitivity/sensitivity.md": ReportProvenance(
-        script="scripts/slm/measure_shape_sensitivity.py",
-        command="python scripts/slm/measure_shape_sensitivity.py",
-        environment="硬件",
-        note=(
-            "整形目标函数灵敏度（噪声地板）实测，测 dJ 信噪比与最佳 dA 判定，测量内核已下沉"
-        ),
-    ),
 
-    "report/slm_pib_online_hw/shape_objective_comparison/objective_comparison.md": ReportProvenance(
-        script="scripts/slm/generate_shape_objective_comparison.py",
-        command="python scripts/slm/generate_shape_objective_comparison.py",
-        environment="离线",
-        note=(
-            "三种整形目标函数在实测 CCD 帧上的排序一致性（Spearman）离线比较"
-        ),
-    ),
 
     "report/shape_trials/pupil_extent_20261202/pupil_extent_20261202.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -4290,7 +4289,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "低频结构自由度（phase' = phase + (g-1)*(lowpass12(phase)-mean)）重拟合 calib1920 的"
             "三栏验收报告：warm-start 自 delivery1920，输出 delivery1920_lowfreq，auto 选中 full；"
             "门禁 corr 0.9384 / rel_l2 0.3283 通过，12 探针 CV 比 0.818–1.116，"
-            "部署端 frozen 前向逐位复现 fitter（max|Δcorr| 4.29e-08 / max|Δrel_l2| 8.30e-08）。"
+            "部署端 frozen 前向逐位复现 fitter（max\\|Δcorr\\| 4.29e-08 / max\\|Δrel_l2\\| 8.30e-08）。"
             "解除 delivery1920 门禁阻塞，不重复实验。"
         ),
     ),
