@@ -6495,3 +6495,38 @@ T-30 应用，但确有语义错置，例如 `docs/paper_gs_refine_experiment.md
 指错，所以宁可手工复刻也不在共享工作树里落未跟踪文件；其二，改用 pybox 之类通用 Python 环境直跑
 pytest 会因仓库 `addopts` 含 `--timeout` 而缺 `pytest-timeout` 报错，且该环境内没有 `git`，
 凡调用 git 的守卫只会报 `FileNotFoundError: 'git'` —— **那不是代码缺陷**，照它改代码就上了当。
+
+### 9.11 2026-12-07：master CI 全红清账（本地全 11 分片复刻，102 条红 → 全绿）
+
+GitHub API 仍被网络中间人拦截，本轮以 `pytest.yml` 的分片定义在本机 CPU 镜像逐分片复刻 CI，
+红点全集：**drivers 5 / tools 18 / optimizer 3 / root-guards 11 / runners-gui-misc 12 /
+scripts 37 / ml 18**。成因集中于 12-03~12-05 的合入未按 CONTRIBUTING #251 P0-A 同 commit 重钉：
+`b88de817`/`ad98cea2`（去重复翻转等待 → 三处测试仍钉 `module.time`）、`a60e61a9`（dual_spot_fsm
+移植：29 条无判据盲捕获 + `full_chain` 产消竞态 + `_fmt` 四份复制）、`c501b60d`（airy 词表 →
+help golden/CLI 快照/形状词表镜像三处）、`71d274f2`（复用会话 → 设备普查 +2/+2）、`0941b324`
+（gige_ptp_probe 新探针未登记三套普查、面板 span 524 CLI/Config 不一致、两份 replay 判读报告
+未注册溯源、4 条幽灵溯源条目、环境变量与清单缺行）。
+
+**其中一条不是重钉，是真回归**：`46c70387`（"工作树改动以本地为主"的 WIP 合并）把
+`b863e9f4` 的光路复用门跨位深判据从 `optical_probe.py` + `optical_path_reuse_gate.py` **整体回退**，
+而测试保留新契约 ⇒ 本轮以 `git apply -3` 恢复原特性（模块 1178→1266，体积基线同 commit 重钉），
+4 条 `test_optical_probe` 随之转绿。**教训：大合并里"以本地为主"必须先对已合入 fix 做 patch-id 比对。**
+
+修复分五类，逐类口径：
+1. **重钉普查/棘轮**（有据可查、来源 commit 明确）：CLI argv 普查 21→22 与设备普查
+   38/40→39/43、探针 flag 面 368/387/25→373/393/26、probe/help golden 以官方 UPDATE 通道重生成、
+   体积基线 3 处、盲捕获总数棘轮 494→实测（dual_spot 移植批次，判据逐条补 `# policy:`，
+   未静默放宽：29 条全部逐处读上下文后记录 fallback 策略）。
+2. **生产侧修**：`daheng/driver.py` 新增的曝光快照盲静默改为「记因而降级」——盲静默棘轮 49→48
+   回到基线，**不重钉**；model-in-loop `panel_span_px` Config 默认 900→524，与 CLI/
+   `bench_geometry.json`/#213 光瞳口径同源（wiring 守卫判 CLI 静默覆盖 Config 为红）。
+3. **测试契约更新**（生产行为是被明文 commit 改掉的）：sleep 事件链 ×3 文件、airy 词表、
+   abba 验收戳、lowfreq_sigma 假设备字段、dual_spot `full_chain` 产消节奏（队列丢组语义按
+   README 偏差表 #9 保留，测试改慢产）。
+4. **CI 环境自洽**（`docs/ci-environment-contract.md` 合成回退判据）：default transfer phase
+   指向未入库 `data/` 产物的 4 处测试改合成 fixture 重钉默认值；`-E` 子进程补 `-B`
+   （ro 工作树写 `__pycache__` 必炸）；Windows 字体注册测试按候选文件存在性 skipif；
+   `WINDIR` 归入 `_OS_ENV_NAMES`，`DUAL_SPOT_FSM_LOG_LEVEL` 入 `docs/environment.md` 旋钮表。
+5. **文档补齐**：`module_inventory.md` 三行（round_writer / gated_uniformity_objective /
+   mode_basis_cache）、report/README 竖线转义、10 份生成报告尾部章节回填生成脚本、
+   溯源幽灵条目逐条 prune/重生成决策（见溯源簇记录）。
