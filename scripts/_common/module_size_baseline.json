@@ -25,7 +25,7 @@
   "src/ao_shaping/gui/r50/ceramic_viewer.py": 890,
   "src/ao_shaping/gui/r50/r50_tabs.py": 1034,
   "src/ao_shaping/gui/slm/bench_settings.py": 2384,
-  "src/ao_shaping/gui/slm/closed_loop_shaping.py": 2254,
+  "src/ao_shaping/gui/slm/closed_loop_shaping.py": 2272,
   "src/ao_shaping/gui/slm/closed_loop_shaping_page.py": 1161,
   "src/ao_shaping/gui/slm/continuous_shaping.py": 2043,
   "src/ao_shaping/gui/slm/continuous_shaping_page.py": 1913,

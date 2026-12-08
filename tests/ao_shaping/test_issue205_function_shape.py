@@ -143,6 +143,7 @@ _FLOOR_PROBE = "src/ao_shaping/tools/ccd/floor_probe.py"
 _GS_REFINE = "src/ao_shaping/optimizer/wfless/slm_gs_refine.py"
 _RMS_DM = "src/ao_shaping/optimizer/wf/rms.py"
 _CLOSED_LOOP = "src/ao_shaping/optimizer/wf/closed_loop.py"
+_CLOSED_LOOP_SHAPING = "src/ao_shaping/gui/slm/closed_loop_shaping.py"
 _ABBA_PROBE = "src/ao_shaping/tools/zernike/abba_probe.py"
 _CAPRESP = "src/ao_shaping/tools/slm/transfer/capture_response.py"
 _OBJ = "src/ao_shaping/utils/image/target/objective.py"
@@ -603,6 +604,14 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_WAVEFRONT_CORRECTION, "_default_calc", 155, 1, 134),
     (_WAVEFRONT_CORRECTION, "_wc_fit_correction_map", 66, 1, 57),
     (_WAVEFRONT_CORRECTION, "_wc_detect_outliers", 58, 1, 50),
+    # 第 194 批 (2026-12-08): ClosedLoopRunner.run 348→258, 曝光读取/自动曝光
+    # 预检/起点基线逐字外提; 接受与被拒两路样本登记除 label 前缀外逐字相同,
+    # 合并为 _cl_register_sample。
+    (_CLOSED_LOOP_SHAPING, "run", 258, 5, 258),
+    (_CLOSED_LOOP_SHAPING, "_cl_apply_bench_exposure", 10, 2, 10),
+    (_CLOSED_LOOP_SHAPING, "_cl_auto_expose", 31, 1, 31),
+    (_CLOSED_LOOP_SHAPING, "_cl_seed_baseline", 30, 1, 30),
+    (_CLOSED_LOOP_SHAPING, "_cl_register_sample", 32, 1, 32),
     ]
 
 _TABLE_BUILD_ERROR = ""

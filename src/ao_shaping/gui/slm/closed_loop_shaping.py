@@ -1794,74 +1794,16 @@ class ClosedLoopRunner:
             opened = True
             info = self.bench.describe()
             self._emit(LoopEvent("bench", info))
-            actual = getattr(self.bench, "exposure_ms", None)
-            if actual is not None:
-                try:
-                    value = float(actual)
-                except (TypeError, ValueError):
-                    value = float("nan")
-                if np.isfinite(value) and value > 0:
-                    self._exposure_ms = value
+            self._cl_apply_bench_exposure()
 
             if config.auto_expose:
-                setter = getattr(self.bench, "set_exposure", None)
-                if setter is None:
-                    return self._finish(
-                        LoopState.FAULT,
-                        "配置要求自动曝光，但 Bench 未实现 set_exposure",
-                    )
-                self._set_state(LoopState.PREFLIGHT, "自动曝光")
-                probe = auto_expose(
-                    self.bench,
-                    applied_phase,
-                    policy=AutoExposurePolicy(
-                        target_peak_fraction=float(config.auto_expose_target_fraction),
-                        saturating_fraction=float(
-                            config.thresholds.saturation_fraction
-                        ),
-                        min_peak_fraction=float(config.thresholds.min_peak_fraction),
-                        min_peak_counts=float(config.thresholds.min_peak_counts),
-                        max_steps=int(config.auto_expose_max_steps),
-                        band=float(config.auto_expose_band),
-                    ),
-                )
-                self._exposure_probe = probe
-                self._emit(LoopEvent("exposure", probe.as_dict()))
-                if not probe.ok:
-                    return self._finish(
-                        LoopState.FAULT,
-                        f"自动曝光未取得可用工作点：{probe.reason}",
-                    )
-                self._exposure_ms = float(probe.exposure_ms)
-                info = dict(info)
-                info["exposure_ms"] = self._exposure_ms
-                info["auto_expose"] = probe.as_dict()
-                self._emit(LoopEvent("bench", info))
+                fault, info = self._cl_auto_expose(applied_phase, info)
+                if fault is not None:
+                    return self._finish(LoopState.FAULT, fault)
 
-            baseline = self._measure(applied_phase, "r00", 0, None)
-            if not baseline.gate.ok:
-                baseline.decision = "baseline_fail"
-                baseline.note = describe_gate(baseline.gate)
-                self._emit(LoopEvent("round", baseline))
-                return self._finish(
-                    LoopState.FAULT,
-                    f"起点相位未取得有效帧，未开始闭环：{describe_gate(baseline.gate)}",
-                )
-            previous_centroid = baseline.gate.centroid_xy
-            baseline.decision = "baseline"
-            self.summary.applied_phase = applied_phase
-            self.summary.best_phase = applied_phase
-            self.summary.applied_score = baseline.measured_score
-            self.summary.best_score = baseline.measured_score
-            baseline_frame = np.array(self._last_frame, dtype=np.float64, copy=True)
-            if np.all(np.asarray(config.start_phase, dtype=np.float64) == 0.0):
-                # 只有全零起点才是「平相位同场基准」；其它起点不得冒充 F0。
-                self.summary.flat_frame = np.array(baseline_frame, copy=True)
-                self.summary.flat_frame_id = baseline.frame_id
-            self.summary.best_frame = np.array(baseline_frame, copy=True)
-            self.summary.best_frame_id = baseline.frame_id
-            self.summary.rounds.append(baseline)
-            self._emit(LoopEvent("round", baseline), state=LoopState.MEASURING)
+            fault, previous_centroid = self._cl_seed_baseline(applied_phase)
+            if fault is not None:
+                return self._finish(LoopState.FAULT, fault)
 
             consecutive_failures = 0
             since_improvement = 0
@@ -2046,50 +1988,18 @@ class ClosedLoopRunner:
                         )
                         self.summary.best_frame_id = record.frame_id
                     since_improvement = 0
-                    if config.adapt and self.adapter is not None:
+                    if config.adapt:
                         # 验证族按**事先声明的规则**划分（每 N 个被接受的轮次留一
                         # 轮），不能事后按结果挑：用训练过的轮次做验证会系统性高估
                         # 适配效果。
-                        holdout = (
-                            config.validation_every > 0
-                            and index % int(config.validation_every) == 0
-                        )
-                        try:
-                            self.adapter.add_round(
-                                phase=proposal.phase,
-                                frame=self._last_frame,
-                                exposure_ms=record.exposure_ms,
-                                spot_xy=record.gate.centroid_xy or (0.0, 0.0),
-                                label=f"round_{index:02d}",
-                                split="validation" if holdout else "train",
-                                full_scale=record.gate.full_scale,
-                            )
-                        except Exception as exc:  # 落盘失败不该毁掉闭环
-                            record.note = (
-                                f"{record.note}（样本登记失败：{exc}）".strip()
-                            )
+                        self._cl_register_sample(record, proposal.phase, index)
                 else:
-                    if config.register_rejected_samples and self.adapter is not None:
+                    if config.register_rejected_samples:
                         # 门禁已通过：被拒的是"没比当前相位更好"，不是"没有可用观测"。
                         # 候选相位与这一帧严格对应，登记后下发仍回滚到已确认相位。
-                        holdout = (
-                            config.validation_every > 0
-                            and index % int(config.validation_every) == 0
+                        self._cl_register_sample(
+                            record, proposal.phase, index, rejected=True
                         )
-                        try:
-                            self.adapter.add_round(
-                                phase=proposal.phase,
-                                frame=self._last_frame,
-                                exposure_ms=record.exposure_ms,
-                                spot_xy=record.gate.centroid_xy or (0.0, 0.0),
-                                label=f"rejected_round_{index:02d}",
-                                split="validation" if holdout else "train",
-                                full_scale=record.gate.full_scale,
-                            )
-                        except Exception as exc:  # 落盘失败不该毁掉闭环
-                            record.note = (
-                                f"{record.note}（样本登记失败：{exc}）".strip()
-                            )
                     # 回滚 = 重新下发最后确认过的相位；候选从未成为"当前相位"。
                     self._rollback(self.summary.applied_phase)
                     since_improvement += 1
@@ -2124,6 +2034,114 @@ class ClosedLoopRunner:
     # -- 内部 -------------------------------------------------------------- #
 
     _last_frame: np.ndarray
+
+    def _cl_apply_bench_exposure(self) -> None:
+        """读取 Bench 实际曝光（有限正值才覆盖），作为自动曝光缺省值。"""
+        actual = getattr(self.bench, "exposure_ms", None)
+        if actual is not None:
+            try:
+                value = float(actual)
+            except (TypeError, ValueError):
+                value = float("nan")
+            if np.isfinite(value) and value > 0:
+                self._exposure_ms = value
+
+    def _cl_auto_expose(
+        self, applied_phase: np.ndarray, info: dict[str, Any]
+    ) -> tuple[str | None, dict[str, Any]]:
+        """预检自动曝光；返回 ``(故障原因 | None, 更新后的 bench 描述)``。"""
+        config = self.config
+        setter = getattr(self.bench, "set_exposure", None)
+        if setter is None:
+            return "配置要求自动曝光，但 Bench 未实现 set_exposure", info
+        self._set_state(LoopState.PREFLIGHT, "自动曝光")
+        probe = auto_expose(
+            self.bench,
+            applied_phase,
+            policy=AutoExposurePolicy(
+                target_peak_fraction=float(config.auto_expose_target_fraction),
+                saturating_fraction=float(config.thresholds.saturation_fraction),
+                min_peak_fraction=float(config.thresholds.min_peak_fraction),
+                min_peak_counts=float(config.thresholds.min_peak_counts),
+                max_steps=int(config.auto_expose_max_steps),
+                band=float(config.auto_expose_band),
+            ),
+        )
+        self._exposure_probe = probe
+        self._emit(LoopEvent("exposure", probe.as_dict()))
+        if not probe.ok:
+            return f"自动曝光未取得可用工作点：{probe.reason}", info
+        self._exposure_ms = float(probe.exposure_ms)
+        info = dict(info)
+        info["exposure_ms"] = self._exposure_ms
+        info["auto_expose"] = probe.as_dict()
+        self._emit(LoopEvent("bench", info))
+        return None, info
+
+    def _cl_seed_baseline(
+        self, applied_phase: np.ndarray
+    ) -> tuple[str | None, tuple[float, float] | None]:
+        """测起点相位并初始化摘要；返回 ``(故障原因 | None, 基线质心)``。"""
+        config = self.config
+        baseline = self._measure(applied_phase, "r00", 0, None)
+        if not baseline.gate.ok:
+            baseline.decision = "baseline_fail"
+            baseline.note = describe_gate(baseline.gate)
+            self._emit(LoopEvent("round", baseline))
+            return (
+                f"起点相位未取得有效帧，未开始闭环：{describe_gate(baseline.gate)}",
+                None,
+            )
+        previous_centroid = baseline.gate.centroid_xy
+        baseline.decision = "baseline"
+        self.summary.applied_phase = applied_phase
+        self.summary.best_phase = applied_phase
+        self.summary.applied_score = baseline.measured_score
+        self.summary.best_score = baseline.measured_score
+        baseline_frame = np.array(self._last_frame, dtype=np.float64, copy=True)
+        if np.all(np.asarray(config.start_phase, dtype=np.float64) == 0.0):
+            # 只有全零起点才是「平相位同场基准」；其它起点不得冒充 F0。
+            self.summary.flat_frame = np.array(baseline_frame, copy=True)
+            self.summary.flat_frame_id = baseline.frame_id
+        self.summary.best_frame = np.array(baseline_frame, copy=True)
+        self.summary.best_frame_id = baseline.frame_id
+        self.summary.rounds.append(baseline)
+        self._emit(LoopEvent("round", baseline), state=LoopState.MEASURING)
+        return None, previous_centroid
+
+    def _cl_register_sample(
+        self,
+        record: RoundRecord,
+        phase: np.ndarray,
+        index: int,
+        *,
+        rejected: bool = False,
+    ) -> None:
+        """登记一轮样本；接受与被拒两路除 label 前缀外口径完全一致。
+
+        验证族按事先声明的每 N 轮留出；落盘失败只记入 ``record.note``，
+        不该毁掉闭环。
+        """
+        if self.adapter is None:
+            return
+        config = self.config
+        holdout = (
+            config.validation_every > 0 and index % int(config.validation_every) == 0
+        )
+        label = f"{'rejected_round' if rejected else 'round'}_{index:02d}"
+        try:
+            self.adapter.add_round(
+                phase=phase,
+                frame=self._last_frame,
+                exposure_ms=record.exposure_ms,
+                spot_xy=record.gate.centroid_xy or (0.0, 0.0),
+                label=label,
+                split="validation" if holdout else "train",
+                full_scale=record.gate.full_scale,
+            )
+        except Exception as exc:  # 落盘失败不该毁掉闭环
+            record.note = f"{record.note}（样本登记失败：{exc}）".strip()
+
 
     def _rollback(self, phase: np.ndarray) -> None:
         """回滚到已确认相位：写相位 + 配帧落盘，两者均标记 ``purpose=rollback``。
