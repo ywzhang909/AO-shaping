@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from ao_shaping.algorithm.signal_processing.multishape_objective import (
@@ -137,6 +138,34 @@ def test_describe_never_raises_on_bad_input():
     ) == (None, None)
 
 
+def _best_frame():
+    yy, xx = np.mgrid[:121, :121]
+    return (1000 * np.exp(-((xx - 60) ** 2 + (yy - 60) ** 2) / 200) + 10).astype(np.float32)
+
+
+def _write_best_reference(latest):
+    from ao_shaping.tools.slm.transfer import optical_probe as probe_mod
+
+    frame = _best_frame()
+    probe_mod.save_best_phase_frame(
+        latest, phase_grid=np.zeros((8, 8), np.float32), frame=frame, prediction=frame,
+    )
+
+
+def _measure_with_best(**kwargs):
+    from ao_shaping.tools.slm.transfer import optical_probe as probe_mod
+
+    frame = _best_frame()
+    probe_mod.save_best_phase_frame(
+        kwargs["save_frame_dir"], phase_grid=np.zeros((8, 8), np.float32),
+        frame=frame, prediction=frame,
+    )
+    return probe_mod.OpticalProbe(
+        zero_xy=(10.0, 20.0), exposure_range_ms=(0.02, 25.0),
+        camera_format="MONO8", bit_depth=8, slm_serial="SLM-A",
+    )
+
+
 def test_reuse_skips_when_latest_grid_cannot_reach(tmp_path, monkeypatch):
     """光路一致但 latest 网格太窄 → 跳过复用（不抛），说明处能看到原因。"""
     import json
@@ -157,17 +186,12 @@ def test_reuse_skips_when_latest_grid_cannot_reach(tmp_path, monkeypatch):
         }),
         encoding="utf-8",
     )
+    _write_best_reference(latest)
     config = TransferSession(
         tmp_path / "run", reuse_latest=True, side=1800.0, shapes=("triangle",),
     )
     config.out.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(
-        probe_mod, "measure_probe",
-        lambda **kwargs: probe_mod.OpticalProbe(
-            zero_xy=(10.0, 20.0), exposure_range_ms=(0.02, 25.0),
-            camera_format="MONO8", bit_depth=8, slm_serial="SLM-A",
-        ),
-    )
+    monkeypatch.setattr(probe_mod, "measure_probe", _measure_with_best)
     assert workflow_mod._attempt_optical_reuse(config, config.out) is None
     record = json.loads((config.out / "optical_probe.json").read_text(encoding="utf-8"))
     assert record["skipped"] is True
@@ -195,17 +219,12 @@ def test_reuse_still_applies_when_latest_grid_reaches(tmp_path, monkeypatch):
         }),
         encoding="utf-8",
     )
+    _write_best_reference(latest)
     config = TransferSession(
         tmp_path / "run", reuse_latest=True, side=1800.0, shapes=("triangle",),
     )
     config.out.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(
-        probe_mod, "measure_probe",
-        lambda **kwargs: probe_mod.OpticalProbe(
-            zero_xy=(10.0, 20.0), exposure_range_ms=(0.02, 25.0),
-            camera_format="MONO8", bit_depth=8, slm_serial="SLM-A",
-        ),
-    )
+    monkeypatch.setattr(probe_mod, "measure_probe", _measure_with_best)
     assert workflow_mod._attempt_optical_reuse(config, config.out) is not None
 
 
@@ -235,17 +254,12 @@ def test_reuse_plan_zero_is_current_measured_not_frozen_origin(tmp_path, monkeyp
         }),
         encoding="utf-8",
     )
+    _write_best_reference(latest)
     config = TransferSession(
         tmp_path / "run", reuse_latest=True, side=1800.0, shapes=("triangle",),
     )
     config.out.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(
-        probe_mod, "measure_probe",
-        lambda **kwargs: probe_mod.OpticalProbe(
-            zero_xy=(10.0, 20.0), exposure_range_ms=(0.02, 25.0),
-            camera_format="MONO8", bit_depth=8, slm_serial="SLM-A",
-        ),
-    )
+    monkeypatch.setattr(probe_mod, "measure_probe", _measure_with_best)
     plan = workflow_mod._attempt_optical_reuse(config, config.out)
     assert plan is not None
     assert plan.zero_xy == [10.0, 20.0]  # 本次实测, 不是旧 origin [12.0, 18.0]

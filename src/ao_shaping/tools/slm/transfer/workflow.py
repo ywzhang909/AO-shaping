@@ -587,6 +587,8 @@ class _ReusePlan:
     reference: object
     #: 人类可读的判决文案。
     verdict: str
+    #: 最优相位画面退化时带给正常采集的控制网格; 未退化可复用时为 None。
+    best_phase_grid: object = None
 
 
 def _write_optical_probe_skip(
@@ -635,7 +637,8 @@ def _attempt_optical_reuse(config: TransferSession, out: Path, *, device=None, o
         on_stage: 阶段观察者 (被通知 ``optical_probe`` 的 running/complete/failed)。
 
     Returns:
-        :class:`_ReusePlan`, 或 None (不能复用)。
+        :class:`_ReusePlan`, 或 None (不能复用)。最优相位退化时也返回计划,
+        但其 ``best_phase_grid`` 非空, 调用方据此改走采集并把该相位并入训练集。
     """
     from . import optical_probe
     from .latest_model import models_root
@@ -644,10 +647,14 @@ def _attempt_optical_reuse(config: TransferSession, out: Path, *, device=None, o
     _notify(on_stage, "optical_probe", "running")
     try:
         # 探针自己开相机 + SLM (一次), 并在打开后读序列号 (与 capture.py 同口径)。
+        # 传 latest 根目录: 同一次占用内顺带下发 latest 记住的上一次最优相位取一帧,
+        # 免得为最优相位判比再开一次 SLM。
         current = optical_probe.measure_probe(
             camera=config.camera,
             cam_id=config.cam_id,
             slm_number=config.slm_number,
+            save_frame_dir=out,
+            best_phase_from_latest_root=models_root(),
         )
     except Exception as exc:  # 探针失败不是会话失败
         logger.warning("光路复用: 探针失败, 走正常全流程: {!r}", exc)
@@ -678,20 +685,64 @@ def _attempt_optical_reuse(config: TransferSession, out: Path, *, device=None, o
         _notify(on_stage, "optical_probe", "complete")
         return None
     reference = optical_probe.probe_from_latest(latest)
-    same = optical_probe.same_path(current, reference)
-    verdict = optical_probe.format_probe_verdict(
-        same, current=current, reference=reference
+    # 参照目录常引用 fit/ 下的旧会话帧; 会话目录清理后文件已不在时退回 latest 自带副本。
+    reference_frame = optical_probe.load_flat_frame(reference.flat_frame)
+    if reference_frame is None and reference.flat_frame:
+        reference_frame = optical_probe.load_flat_frame(
+            latest / Path(reference.flat_frame).name
+        )
+    current_frame = optical_probe.load_flat_frame(current.flat_frame)
+    best = (
+        optical_probe.load_best_phase_frame(latest)
+        if (latest / optical_probe.BEST_PHASE_FILE).is_file()
+        else None
     )
+    best_grid = None if best is None else best.get("phase_grid")
+    decision = optical_probe.assess_reuse(
+        current, reference, current_frame=current_frame, reference_frame=reference_frame,
+    )
+    same = decision.same
+    verdict = optical_probe.format_probe_verdict(
+        same, current=current, reference=reference, flat=decision.flat,
+    )
+    best_comparison = None
+    best_same = None
+    if same:
+        # 平场未变还不够: 上一次最优相位必须在同一次设备占用里实测,
+        # 并与 latest 保存的同相位预测图判比。缺参照/实测时失败关闭。
+        current_best = (
+            optical_probe.load_best_phase_frame(out)
+            if (out / optical_probe.BEST_PHASE_FILE).is_file()
+            else None
+        )
+        if current_best is not None and best is not None:
+            best_comparison = optical_probe.assess_best_phase(
+                current_best.get("frame"), best.get("prediction"),
+            )
+            best_grid = current_best.get("phase_grid")
+        best_same = optical_probe.best_phase_ok(best_comparison)
+        if best_comparison is not None:
+            verdict += (
+                f"; 最优相位相似度 {best_comparison.similarity:.3f}, "
+                f"漂移 {best_comparison.drift_px[0]:+.1f}/"
+                f"{best_comparison.drift_px[1]:+.1f} px"
+            )
+        if not best_same:
+            verdict += "; 最优相位画面已退化或缺少判比参照, 走正常全流程"
+            same = False
     logger.info(verdict)
     (out / "optical_probe.json").write_text(
         json.dumps(
             dict(
                 serial=str(serial),
                 latest=str(latest),
-                same_path=bool(same),
                 current=current.to_dict(),
                 reference=None if reference is None else reference.to_dict(),
                 verdict=verdict,
+                best_phase_same=best_same,
+                best_phase=None if best_comparison is None else best_comparison.to_dict(),
+                **decision.to_dict(),
+                same_path=bool(same),
             ),
             default=str,
             indent=2,
@@ -700,6 +751,15 @@ def _attempt_optical_reuse(config: TransferSession, out: Path, *, device=None, o
     )
     _notify(on_stage, "optical_probe", "complete")
     if not same:
+        if best_same is False and best_grid is not None:
+            return _ReusePlan(
+                checkpoint=latest / "frozen_parameters.json",
+                zero_xy=[float(current.zero_xy[0]), float(current.zero_xy[1])],
+                current=current,
+                reference=reference,
+                verdict=verdict,
+                best_phase_grid=best_grid,
+            )
         return None
     # 复用: 零点取**本次实测** (current.zero_xy), 不再用 latest 里的旧 origin ——
     # 旧零点与本场可差到 DEFAULT_MAX_ZERO_DRIFT_PX (40 px, same_path 的最大不一致
@@ -853,6 +913,7 @@ def _run_reused_session(
     options = dict(
         checkpoint=checkpoint,
         zero_xy=zero,
+        best_phase_sidecar_dir=checkpoint.parent,
         period=config.period,
         side=config.side,
         window_span=config.window_span,
@@ -897,6 +958,12 @@ def _run_reused_session(
             )
         ),
     )
+    # 复用路径也更新最优相位侧车, 让下一次判比使用本会话的实测与预测。
+    from .latest_model import save_latest_model
+    from .optical_probe import BEST_PHASE_FILE
+
+    if (checkpoint.parent / BEST_PHASE_FILE).is_file():
+        save_latest_model(checkpoint.parent, reuse.current.slm_serial)
 
     def audit():
         result = audit_run(anchored_out)
@@ -918,7 +985,9 @@ def _run_reused_session(
     return out
 
 
-def _acquire_session_dataset(config, *, out, device, stage, on_frame, offline):
+def _acquire_session_dataset(
+    config, *, out, device, stage, on_frame, offline, best_phase_grid=None
+):
     """Capture a fresh dataset, or pre-check the path of a recorded one.
 
     Verbatim from the prologue of ``run_session``: with no recorded dataset the
@@ -953,6 +1022,7 @@ def _acquire_session_dataset(config, *, out, device, stage, on_frame, offline):
                     save_dataset=config.save_dataset,
                     checkpoint=config.checkpoint,
                     device=device,
+                    best_phase_grid=best_phase_grid,
                 ),
                 on_frame=on_frame,
             ),
@@ -1319,6 +1389,7 @@ def _run_session_rounds(accepted, checkpoint, config, dataset, device, fit, max_
         options = dict(
             checkpoint=checkpoint,
             zero_xy=zero,
+            best_phase_sidecar_dir=fit_out,
             period=config.period,
             side=config.side,
             window_span=config.window_span,
@@ -1444,6 +1515,11 @@ def _run_session_rounds(accepted, checkpoint, config, dataset, device, fit, max_
                     )
                 ),
             )
+            # 最优相位侧车在锚定块结束才产生; 再同步一次 latest 供下次复用判比。
+            from .optical_probe import BEST_PHASE_FILE
+
+            if (fit_out / BEST_PHASE_FILE).is_file():
+                save_latest_model(checkpoint.parent, serial_from_capture(out))
 
             def audit(anchored_out=anchored_out, suffix=suffix):
                 result = audit_run(anchored_out)
@@ -1656,9 +1732,10 @@ def run_session(
     # frame) to compare the *current* optical path against the saved latest
     # model. Unchanged -> the capture and the fit are skipped and the session
     # jumps straight to the CCD-anchored blocks with the reused checkpoint.
+    reuse = None
     if config.reuse_latest and config.dataset is None and not offline:
         reuse = _attempt_optical_reuse(config, out, device=device, on_stage=on_stage)
-        if reuse is not None:
+        if reuse is not None and reuse.best_phase_grid is None:
             return _run_reused_session(
                 config,
                 out,
@@ -1682,7 +1759,13 @@ def run_session(
             _write_optical_probe_skip(out, optical_probe.REUSE_SKIP_OFFLINE)
 
     dataset, samples = _acquire_session_dataset(
-        config, out=out, device=device, stage=stage, on_frame=on_frame, offline=offline
+        config,
+        out=out,
+        device=device,
+        stage=stage,
+        on_frame=on_frame,
+        offline=offline,
+        best_phase_grid=None if reuse is None else reuse.best_phase_grid,
     )
     checkpoint = (
         config.checkpoint.resolve()

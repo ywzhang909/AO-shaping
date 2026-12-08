@@ -1135,6 +1135,26 @@ def _run_validate_session(
                     session.bit_depth = bit_depth
 
 
+def _save_best_phase_sidecar(*, args, best, final, exposure, forward, torch) -> bool:
+    """保存本次最终相位的实测帧与模型预测, 供下一次 latest 复用判比。"""
+    sidecar_dir = getattr(args, "best_phase_sidecar_dir", None)
+    if sidecar_dir is None:
+        return False
+    from .optical_probe import save_best_phase_frame
+
+    with torch.no_grad():
+        prediction = forward.predict(best)[0].detach().cpu().numpy()
+    save_best_phase_frame(
+        sidecar_dir,
+        phase_grid=best,
+        frame=capture_frames(args.out, final["file"]).mean(0),
+        prediction=prediction,
+        exposure_ms=exposure,
+        zero_xy=getattr(args, "zero_xy", None),
+    )
+    return True
+
+
 def _run_validate_shapes(
     *,
     DifferentiableUniformityOptimizer: object,
@@ -1246,6 +1266,12 @@ def _run_validate_shapes(
             time.sleep(.3)
             capture(f"{shape}_seed_replay", seed_phase, objective)
         final = capture(f"{shape}_final", best, objective)
+        # latest 复用判比需要「同一最优相位」的预测图与新会话实测图。这里把本会话
+        # 最终相位的两者一并写进 fit 目录, 由 workflow 随 frozen_parameters 放进 latest。
+        _save_best_phase_sidecar(
+            args=args, best=best, final=final, exposure=exposure,
+            forward=forward, torch=torch,
+        )
         np.save(args.out/f"{shape}_best.npy", best)
         last_best = best
         print(f"{shape}: seed CV={seed_record['metrics']['cv']:.4f} final CV={final['metrics']['cv']:.4f}", flush=True)

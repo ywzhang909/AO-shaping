@@ -26,6 +26,11 @@ OPTICAL_PROBE_STAGE = "optical_probe"
 # ---------------------------------------------------------------------------
 
 
+def _best_frame():
+    yy, xx = np.mgrid[:121, :121]
+    return (1000 * np.exp(-((xx - 60) ** 2 + (yy - 60) ** 2) / 200) + 10).astype(np.float32)
+
+
 def _write_latest(latest_dir: Path, *, origin=(32.0, 48.0), sidecar=None):
     """写一个含 frozen_parameters.json (带 origin) + 可选探针侧车的 latest 目录。
 
@@ -40,6 +45,11 @@ def _write_latest(latest_dir: Path, *, origin=(32.0, 48.0), sidecar=None):
         (latest_dir / probe.FLAT_FROZEN_SIDECAR).write_text(
             json.dumps(sidecar), encoding="utf-8"
         )
+    frame = _best_frame()
+    probe.save_best_phase_frame(
+        latest_dir, phase_grid=np.zeros((8, 8), np.float32),
+        frame=frame, prediction=frame,
+    )
     return latest_dir
 
 
@@ -733,3 +743,29 @@ def test_zero_drift_verdict_boundaries_are_exclusive():
 def test_zero_drift_verdict_without_reference_never_alarms():
     assert probe.zero_drift_verdict((500.0, 500.0), None)[0] == "ok"
     assert probe.zero_drift_verdict((500.0, 500.0), "not-a-pair")[0] == "ok"
+
+
+def test_best_phase_sidecar_round_trip(tmp_path):
+    phase = np.arange(64, dtype=np.float32).reshape(8, 8)
+    frame = _best_frame()
+    prediction = frame * 0.5
+    probe.save_best_phase_frame(
+        tmp_path, phase_grid=phase, frame=frame, prediction=prediction,
+        exposure_ms=0.05, zero_xy=(10.0, 20.0),
+    )
+    loaded = probe.load_best_phase_frame(tmp_path)
+    assert loaded is not None
+    assert np.array_equal(loaded["phase_grid"], phase)
+    assert np.array_equal(loaded["frame"], frame)
+    assert np.array_equal(loaded["prediction"], prediction)
+    assert loaded["exposure_ms"] == pytest.approx(0.05)
+    assert loaded["zero_xy"] == pytest.approx((10.0, 20.0))
+
+
+def test_best_phase_gate_uses_ncc_shape_and_drift():
+    reference = _spot()
+    same = probe.assess_best_phase(reference, reference)
+    assert probe.best_phase_ok(same) is True
+    stretched = probe.assess_best_phase(_spot(sigma=(11.4 * 1.4, 11.7 * 1.4)), reference)
+    assert probe.best_phase_ok(stretched) is False
+    assert probe.best_phase_ok(None) is False

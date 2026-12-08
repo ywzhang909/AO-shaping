@@ -40,6 +40,17 @@ FLAT_FROZEN_SIDECAR = "_optical_probe.json"
 #: 同目录: 采集段写进采集目录, 拟合段复制进 ``latest``; 探针在当前会话目录写
 #: 自己那一帧。缺它就是「没有形状证据」, 退到 ``DEFAULT_TOL_ZERO_PX`` 的零点判比。
 FLAT_FRAME_FILE = "_optical_probe_flat.npz"
+#: 上一次最优相位及其对应画面的侧车文件名 (随 ``latest`` 一起保存)。
+#:
+#: 与平场帧不同, 它记录的是「闭环跑出的最优整形相位」本身以及该相位下 CCD
+#: 实测的那一帧, 外加模型对同一相位的预测。光路复用探针在平场判比通过后,
+#: 再下发这一发相位取一帧, 与这里存的预测图/实测帧做形状判比: 一致 -> 同一条
+#: 光路, 直接复用; 退化 -> 这次实测帧作为额外样本并入本次采集数据集。
+#:
+#: 键: ``phase_grid`` (控制网格相位, (n,n) float32)、``frame`` (该相位下 CCD
+#: 实测帧, 2D float32; 没有时为全 NaN)、``prediction`` (模型同相位预测, 2D
+#: float32; 没有时为全 NaN)、``exposure_ms``、``zero_xy``。
+BEST_PHASE_FILE = "_optical_probe_best.npz"
 #: 形状比对的方形窗半宽 (px)。实测平场斑 FWHM 约 22 px; 65x65 窗里噪声占比
 #: 太高 (同一条光路只剩 0.81 相似度), 129x129 窗把斑连同第一圈衍射环框住。
 DEFAULT_FLAT_HALF_WINDOW = 64
@@ -49,6 +60,14 @@ DEFAULT_FLAT_HALF_WINDOW = 64
 #: 同一条光路的重复取帧 0.94-0.99 (含 16 px 的零点漂移), 换了光路 (2026-11-02 的
 #: 相机 ROI + 斑点形状) 只有 0.70-0.83。0.90 落在两簇中间。
 DEFAULT_MIN_FLAT_SIMILARITY = 0.90
+#: 最优相位判比的形状相似度下限 (CCD 实测 vs 模型同相位预测)。预测图与实测帧的
+#: 绝对标度不同, 但 NCC 对此不敏感; 预测本身带模型误差, 故比平场帧 (0.90) 略放宽,
+#: 仍能分开「同一发相位、同一条光路」(预测准) 与「光路变了」(预测跑偏)。
+#: 0.85 **暂定**, 待真机标定。
+DEFAULT_MIN_BEST_SIMILARITY = 0.85
+#: 最优相位判比的零点漂移硬上限 (px)。与平场同量级, 整条光轴平移几十像素算同一条
+#: 光路, 但这里的参照是预测图 (其零点由模型决定), 取下限保守一些。40 **暂定**。
+DEFAULT_MAX_BEST_DRIFT_PX = 40.0
 #: 零点漂移的**硬上限** (px)。形状判据已经把纯平移对心掉, 但 latest 模型里
 #: ``origin``/``amplitude_center``/``amplitude_width`` 都是按旧零点写下的相机像元量;
 #: 平移超过这个量级就不再是「同一条光路」的复用, 宁可重采。40 px 约当平场斑
@@ -122,6 +141,9 @@ class OpticalProbe:
     #: 这一帧平场的文件名 (:data:`FLAT_FRAME_FILE`), 与该探针记录同目录;
     #: 没有落盘的平场帧时为 None (于是形状判比不可用)。
     flat_frame: str | None = None
+    #: 上一次最优相位下发后的实测帧文件名 (:data:`BEST_PHASE_FILE`), 与该探针
+    #: 记录同目录; 没有下发最优相位 / 没落盘时为 None (于是最优相位判比不可用)。
+    best_phase_frame: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -724,12 +746,98 @@ def load_flat_frame(
         return None
 
 
+def save_best_phase_frame(
+    directory: Path | str,
+    phase_grid: Any,
+    *,
+    frame: Any = None,
+    prediction: Any = None,
+    exposure_ms: float | None = None,
+    zero_xy: tuple[float, float] | None = None,
+) -> str | None:
+    """把上一次最优相位及其对应画面存成 :data:`BEST_PHASE_FILE` (压缩)。
+
+    写不下只记一条 warning 并返回 None —— 少一份最优相位证据不让会话失败
+    (下次复用自动退回只比平场帧)。
+
+    Args:
+        directory: 写到哪个目录 (采集目录 / 会话 ``fit`` 输出目录)。
+        phase_grid: 控制网格相位 (本会话跑出的最优整形相位)。
+        frame: 该相位下 CCD 实测帧 (2D); 没有就传 None。
+        prediction: 模型对同一相位的预测 (2D); 没有就传 None。
+        exposure_ms: 该帧的曝光 (ms), 可缺。
+        zero_xy: 该帧的零点 ``(x, y)``, 可缺。
+
+    Returns:
+        写下的文件名 (:data:`BEST_PHASE_FILE`), 失败为 None。
+    """
+    target = Path(directory) / BEST_PHASE_FILE
+    payload: dict[str, Any] = {
+        "phase_grid": np.asarray(phase_grid, dtype=np.float32),
+        "frame": (
+            np.asarray(frame, dtype=np.float32)
+            if frame is not None
+            else np.full((1, 1), np.nan, dtype=np.float32)
+        ),
+        "prediction": (
+            np.asarray(prediction, dtype=np.float32)
+            if prediction is not None
+            else np.full((1, 1), np.nan, dtype=np.float32)
+        ),
+        "exposure_ms": np.asarray(
+            np.nan if exposure_ms is None else float(exposure_ms), dtype=np.float64
+        ),
+        "zero_xy": np.asarray(
+            zero_xy if zero_xy is not None else (np.nan, np.nan), dtype=np.float64
+        ),
+    }
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(target, **payload)
+    except (OSError, ValueError) as exc:
+        logger.warning(f"最优相位侧车写不下 ({target}): {exc!r}")
+        return None
+    return BEST_PHASE_FILE
+
+
+def load_best_phase_frame(directory: Path | str) -> dict[str, Any] | None:
+    """读回 :func:`save_best_phase_frame` 写下的最优相位侧车。
+
+    与 :func:`load_flat_frame` 不同, 这里要求整个侧车都在 (缺任何一键都当没有):
+    最优相位判比需要相位本身 + 参照, 半份记录会让「下发相位」与「比对参照」来自
+    两个不同的时点, 比没有更危险。
+
+    Args:
+        directory: 该侧车所在目录 (``latest`` 或会话 ``fit`` 输出目录)。
+
+    Returns:
+        ``{"phase_grid", "frame", "prediction", "exposure_ms", "zero_xy"}``;
+        文件缺失或解不开返回 None (**不抛**)。``frame``/``prediction`` 若在存盘时
+        就缺, 读出来是 NaN 占位 (调用方据 ``np.isnan`` 判断「没有该参照」)。
+    """
+    path = Path(directory) / BEST_PHASE_FILE
+    try:
+        with np.load(path, allow_pickle=False) as payload:
+            return {
+                "phase_grid": np.asarray(payload["phase_grid"], dtype=np.float32),
+                "frame": np.asarray(payload["frame"], dtype=np.float64),
+                "prediction": np.asarray(payload["prediction"], dtype=np.float64),
+                "exposure_ms": float(payload["exposure_ms"]),
+                "zero_xy": tuple(float(v) for v in payload["zero_xy"]),
+            }
+    except (OSError, KeyError, ValueError) as exc:
+        logger.warning(f"最优相位侧车读不出 ({path}): {exc!r}")
+        return None
+
+
 def measure_probe(
     *,
     camera: str = "daheng",
     cam_id: int = 0,
     slm_number: int = 1,
     save_frame_dir: Path | str | None = None,
+    best_phase_grid: Any = None,
+    best_phase_from_latest_root: Path | str | None = None,
 ) -> OpticalProbe:
     """打开相机 + SLM, 取一帧平场, 量一次光路探针。
 
@@ -740,6 +848,14 @@ def measure_probe(
         save_frame_dir: 给出时把这一帧平场写成
             :data:`FLAT_FRAME_FILE` 存进该目录 (形状判比要用它), 并把文件名记进
             ``flat_frame``。写不下只是少一条判据, 不影响探针本身。
+        best_phase_grid: 给出时, 在**同一次设备占用内**再下发这一发相位 (通常取自
+            ``latest`` 记录的上一次最优整形相位) 并取一帧, 存成
+            :data:`BEST_PHASE_FILE` 记进 ``best_phase_frame``。与平场帧共用一次
+            SLM 开关 —— 不为多发一发相位再开一次设备。
+        best_phase_from_latest_root: 给出时 (通常是 ``models_root()``), 打开设备
+            读到 SLM 序列号后, 自动从 ``<root>/<serial>/latest`` 读上一次最优相位
+            (``BEST_PHASE_FILE`` 的 ``phase_grid``), 相当于自动填 ``best_phase_grid``。
+            于是复用探针只开一次 SLM, 就能同时取平场帧与最优相位帧。
 
     Returns:
         :class:`OpticalProbe`。
@@ -771,6 +887,17 @@ def measure_probe(
                 slm_serial = getattr(slm, "serial_number", None)
             except Exception as exc:  # pragma: no cover - 设备属性读取失败
                 logger.warning(f"光路探针: 无法读取 SLM 序列号: {exc!r}")
+            # 从 latest 自动取上一次最优相位 (同一次设备占用内), 免得为多发一发
+            # 相位再开一次 SLM。读不到就退回 None, 只采平场帧 (判比退到平场口径)。
+            resolved_best_grid = best_phase_grid
+            if resolved_best_grid is None and best_phase_from_latest_root is not None:
+                if slm_serial:
+                    latest_dir = (
+                        Path(best_phase_from_latest_root) / str(slm_serial) / "latest"
+                    )
+                    stored_best = load_best_phase_frame(latest_dir)
+                    if stored_best is not None:
+                        resolved_best_grid = stored_best["phase_grid"]
             slm.set_phase_overlay(None)
             slm.display_data(slm.create_phase_from_array(np.zeros((1200, 1920))))
             floor, ceiling = get_camera_exposure_range(cam_handle)
@@ -783,6 +910,24 @@ def measure_probe(
             exposure_range = (floor, ceiling)
             camera_format = read_camera_format(cam_handle)
             bit_depth = read_bit_depth(cam_handle)
+            # 上一次最优相位: 在同一次设备占用内再发一发并取帧 (不额外开关 SLM)。
+            # 面板布局与采集段同一转换 (to_panel), 否则 384 控制网格会按错误
+            # 尺度铺到面板上。取帧后立刻复位平场, 与采集段 finally 一致。
+            best_frame: np.ndarray | None = None
+            if resolved_best_grid is not None:
+                from .capture import to_panel
+
+                try:
+                    slm.display_data(
+                        slm.create_phase_from_array(
+                            to_panel(np.asarray(resolved_best_grid, dtype=np.float64))
+                        )
+                    )
+                    raw_best = cam_handle.get_numpy_image(n_sample=1, skip_first=False)
+                    best_frame = np.asarray(raw_best, dtype=np.float64)
+                except Exception as exc:  # pragma: no cover - 下发/取帧失败不毁探针
+                    logger.warning(f"光路探针: 最优相位取帧失败: {exc!r}")
+                    best_frame = None
             # 复位平场, 与采集段 finally 一致
             slm.display_data(slm.create_phase_from_array(np.zeros((1200, 1920))))
     probe = OpticalProbe(
@@ -800,6 +945,18 @@ def measure_probe(
                 spot_xy=zero,
                 exposure_ms=0.02,
                 slm_serial=None if slm_serial is None else str(slm_serial),
+            )
+        ),
+        best_phase_frame=(
+            None
+            if save_frame_dir is None
+            or best_frame is None
+            or resolved_best_grid is None
+            else save_best_phase_frame(
+                save_frame_dir,
+                resolved_best_grid,
+                frame=best_frame,
+                exposure_ms=0.02,
             )
         ),
     )
@@ -1136,6 +1293,73 @@ def same_path(
         min_similarity=min_similarity,
         max_zero_drift_px=max_zero_drift_px,
     ).same
+
+
+def assess_best_phase(
+    current_best_frame: Any,
+    reference_prediction: Any,
+    *,
+    min_similarity: float = DEFAULT_MIN_BEST_SIMILARITY,
+    max_zero_drift_px: float = DEFAULT_MAX_BEST_DRIFT_PX,
+) -> FlatComparison | None:
+    """纯函数判比: 最优相位下这一帧 CCD 实测 vs 模型对同一相位的预测。
+
+    为什么与**预测**比而不是与旧实测帧比
+    --------------------------------------
+    ``latest`` 里没有存过「上一次最优相位的 CCD 实测帧」(best 相位只在会话的
+    ``anchored/`` 目录留下一份 ``<shape>_best.npy`` + 曝光读帧, 随模型迁到 latest
+    并不保存这个画面); 但每个 ``iteration_*.npz`` 都存着模型对**采到的每一条相位**
+    的 ``prediction``。于是「这一次把上一次的最优相位重新打到面板上取到的画面」与
+    「模型预测同一相位的画面」做形状判比, 一致说明模型在这条光路、这一发相位上仍然
+    预测得准 —— 光路没变, 直接复用; 不一致说明这条光路已经不再符合旧模型 —— 这
+    张实测帧就是新光路下的真实样本, 并入本次采集数据集, 让重拟合看见它。
+
+    判据与 :func:`compare_flat_frames` 同口径 (亚像素对心后 NCC + 二阶矩), 只是
+    参照换成模型预测。预测图不是光强标定, NCC 对整体标度不敏感, 恰好合适。
+
+    Args:
+        current_best_frame: 本次最优相位下 CCD 实测帧 (2D)。
+        reference_prediction: 模型对同一相位的预测图 (2D); 与实测同网格尺寸。
+        min_similarity: 形状相似度下限。
+        max_zero_drift_px: 零点漂移硬上限 (px)。
+
+    Returns:
+        :class:`FlatComparison`; 任一帧缺失/退化 (含 NaN 占位) 返回 None
+        (调用方据此按「不可判」处理, 既不判复用也不据此并样本)。
+    """
+    if current_best_frame is None or reference_prediction is None:
+        return None
+    current = np.asarray(current_best_frame, dtype=np.float64)
+    reference = np.asarray(reference_prediction, dtype=np.float64)
+    # 存盘缺该参照时是 NaN 占位 (1x1 或全 NaN): 当不可判, 绝不把 NaN 读成通过。
+    if current.size <= 1 or reference.size <= 1:
+        return None
+    if not np.isfinite(current).any() or not np.isfinite(reference).any():
+        return None
+    try:
+        comparison = compare_flat_frames(current, reference)
+    except ValueError as exc:
+        logger.warning(f"最优相位判比失败 (帧不合): {exc!r}")
+        return None
+    return comparison
+
+
+def best_phase_ok(
+    comparison: FlatComparison | None,
+    *,
+    min_similarity: float = DEFAULT_MIN_BEST_SIMILARITY,
+    max_zero_drift_px: float = DEFAULT_MAX_BEST_DRIFT_PX,
+) -> bool:
+    """:func:`assess_best_phase` 的布尔结论 (``None`` → False, 失败关闭)。"""
+    if comparison is None:
+        return False
+    if comparison.similarity < min_similarity:
+        return False
+    if max(abs(comparison.drift_px[0]), abs(comparison.drift_px[1])) > max_zero_drift_px:
+        return False
+    # NCC 对整体缩放/旋转过于宽容; 与平场判比共用同一份二阶矩门禁。
+    moment_ok, _ = _shape_gate_text(comparison)
+    return moment_ok
 
 
 def zero_drift_verdict(

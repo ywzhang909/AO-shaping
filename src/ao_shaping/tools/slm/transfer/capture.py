@@ -381,7 +381,7 @@ class _LivePrediction:
         return self.forward.predict(model_phase)[0].detach().cpu().numpy()
 
 
-def probes(size: int, count: int, seed: int, periods=(64, 128)):
+def probes(size: int, count: int, seed: int, periods=(64, 128), best_phase_grid=None):
     from ao_shaping.tools.slm.transfer.probes import probe_grid
 
     zero = np.zeros((size, size), np.float32)
@@ -403,6 +403,11 @@ def probes(size: int, count: int, seed: int, periods=(64, 128)):
             "validation" if index % 6 >= 3 else "train",
             grid,
         )
+    # 上一次最优相位作为一条额外探针并入数据集: 只在光路已变 (探针判比不过) 时
+    # 由 workflow 传入。它是新光路下这条「曾最优的相位」的真实画面, 归 train 让
+    # 重拟合看见。放在 reference_end 之前, 让结尾零点退路仍在最后 (settle 语义一致)。
+    if best_phase_grid is not None:
+        yield "probe_best_phase", "train", np.asarray(best_phase_grid, dtype=np.float32)
     yield "reference_end", "calibration", zero
 
 
@@ -485,11 +490,16 @@ def _cap_probe_frames(args, label: str) -> int:
     标签取，否则回落到统一的 ``args.frames``。
 
     预算缺项时**不静默回落**（键缺失抛 ``KeyError``），避免"以为在按预算采、
-    实际还是统一帧数"这类无声偏差。
+    实际还是统一帧数"这类无声偏差。例外: 由 workflow 在复用退化时临时追加的
+    ``probe_best_phase`` 不在编排预算里 (它是运行期才决定的), 对它回落到统一
+    ``args.frames`` —— 否则 KeyError 会把整次采集打断。
     """
     budget = getattr(args, "frames_by_label", None)
     if budget:
-        return int(budget[label])
+        if label in budget:
+            return int(budget[label])
+        if label == "probe_best_phase":
+            return int(args.frames)
     return int(args.frames)
 
 
@@ -1112,6 +1122,7 @@ def capture(args, *, on_frame=None):
                     args.count,
                     args.seed,
                     getattr(args, "ramp_periods", (64, 128)),
+                    getattr(args, "best_phase_grid", None),
                 ):
                     live_label[0] = f"探针 {label}"
                     # 本探针的帧数：逐探针预算（run8）或统一 ``args.frames``。

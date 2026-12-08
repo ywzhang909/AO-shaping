@@ -1473,14 +1473,91 @@ def test_optical_reuse_same_path_returns_plan(tmp_path, monkeypatch):
         }),
         encoding="utf-8",
     )
+    yy, xx = np.mgrid[:121, :121]
+    best_frame = (1000 * np.exp(-((xx - 60) ** 2 + (yy - 60) ** 2) / 200) + 10).astype(np.float32)
+    probe_mod.save_best_phase_frame(
+        latest, phase_grid=np.zeros((8, 8), np.float32),
+        frame=best_frame, prediction=best_frame,
+    )
+
+    def measure(**kwargs):
+        probe_mod.save_best_phase_frame(
+            kwargs["save_frame_dir"], phase_grid=np.zeros((8, 8), np.float32),
+            frame=best_frame, prediction=best_frame,
+        )
+        return _probe(serial="SLM-A")
+
     config = TransferSession(tmp_path / "run", reuse_latest=True)
     config.out.mkdir(parents=True, exist_ok=True)  # run_session 里 out 已建好
-    monkeypatch.setattr(probe_mod, "measure_probe", lambda **kwargs: _probe(serial="SLM-A"))
+    monkeypatch.setattr(probe_mod, "measure_probe", measure)
 
     plan = workflow_mod._attempt_optical_reuse(config, config.out)
     assert plan is not None
     data = json.loads((config.out / "optical_probe.json").read_text(encoding="utf-8"))
     assert data["same_path"] is True
+
+
+def test_optical_reuse_best_phase_degradation_returns_training_grid(tmp_path, monkeypatch):
+    from ao_shaping.tools.slm.transfer import optical_probe as probe_mod
+    from ao_shaping.tools.slm.transfer import workflow as workflow_mod
+
+    monkeypatch.setenv("SLM_MODELS_DIR", str(tmp_path / "models"))
+    latest = tmp_path / "models" / "SLM-A" / "latest"
+    latest.mkdir(parents=True)
+    (latest / "frozen_parameters.json").write_text(
+        json.dumps({"origin": [10.0, 20.0]}), encoding="utf-8"
+    )
+    (latest / probe_mod.FLAT_FROZEN_SIDECAR).write_text(json.dumps({
+        "exposure_range_ms": [0.02, 25.0], "camera_format": "MONO8",
+        "bit_depth": 8, "slm_serial": "SLM-A",
+    }), encoding="utf-8")
+    yy, xx = np.mgrid[:121, :121]
+    reference = (1000 * np.exp(-((xx - 60) ** 2 + (yy - 60) ** 2) / 200) + 10).astype(np.float32)
+    grid = np.full((8, 8), 0.25, np.float32)
+    probe_mod.save_best_phase_frame(
+        latest, phase_grid=grid, frame=reference, prediction=reference,
+    )
+
+    def measure(**kwargs):
+        # 退化实测帧: 比较失败必须关闭复用, 但 best 网格要交给新数据集。
+        probe_mod.save_best_phase_frame(
+            kwargs["save_frame_dir"], phase_grid=grid,
+            frame=np.zeros_like(reference), prediction=np.zeros_like(reference),
+        )
+        return _probe(serial="SLM-A")
+
+    config = TransferSession(tmp_path / "run", reuse_latest=True)
+    config.out.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(probe_mod, "measure_probe", measure)
+    plan = workflow_mod._attempt_optical_reuse(config, config.out)
+    assert plan is not None
+    assert np.array_equal(plan.best_phase_grid, grid)
+    record = json.loads((config.out / "optical_probe.json").read_text(encoding="utf-8"))
+    assert record["same_path"] is False
+    assert record["best_phase_same"] is False
+
+
+def test_acquire_session_dataset_forwards_degraded_best_grid(tmp_path, monkeypatch):
+    from ao_shaping.tools.slm.transfer import capture
+    from ao_shaping.tools.slm.transfer import workflow as workflow_mod
+
+    config = TransferSession(tmp_path / "run")
+    config.out.mkdir(parents=True)
+    grid = np.full((8, 8), 0.25, np.float32)
+    seen = {}
+
+    def fake_capture(args, on_frame=None):
+        seen["best_phase_grid"] = args.best_phase_grid
+        args.out.mkdir()
+        (args.out / "manifest.json").write_text("[]", encoding="utf-8")
+        return []
+
+    monkeypatch.setattr(capture, "capture", fake_capture)
+    workflow_mod._acquire_session_dataset(
+        config, out=config.out, device="cpu", stage=lambda name, fn: fn(),
+        on_frame=None, offline=False, best_phase_grid=grid,
+    )
+    assert np.array_equal(seen["best_phase_grid"], grid)
 
 
 def test_run_session_writes_reuse_skip_when_disabled(tmp_path, monkeypatch):
