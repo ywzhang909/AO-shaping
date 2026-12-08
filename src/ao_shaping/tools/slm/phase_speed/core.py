@@ -219,11 +219,17 @@ def dual_far_field_metric(
     reference_inner_px: int = 0,
     reference_outer_px: int = 0,
     subtract_background: bool = True,
+    reference_subtract_background: bool | None = None,
 ) -> tuple[float, float]:
     """同时返回 ``(信号窗口和, 参考环形区均值)``.
 
     信号分量复用 :func:`far_field_metric` 的 ``window_sum`` 分支, 保证与旧口径
     逐像素一致; 参考分量见 :func:`reference_energy`.
+
+    ``reference_subtract_background=None`` (默认) 时参考分量沿用
+    ``subtract_background``; 显式传 ``False`` 时参考取环形区原始灰度均值.
+    12-bit 相机在近背景环上, 逐帧中位数的 1 计数漂移就能让扣背景后的参考翻负
+    (2026-12-08 r04: A 态 +0.88, B 态 -0.08), 比值随即失效.
     """
     signal = far_field_metric(
         frame,
@@ -238,7 +244,11 @@ def dual_far_field_metric(
         window_radius=window_radius,
         reference_inner_px=reference_inner_px,
         reference_outer_px=reference_outer_px,
-        subtract_background=subtract_background,
+        subtract_background=(
+            subtract_background
+            if reference_subtract_background is None
+            else reference_subtract_background
+        ),
     )
     return signal, reference
 

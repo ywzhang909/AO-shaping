@@ -235,6 +235,32 @@ def test_confirmed_run_renders_measured_rounds_and_closes_devices(
         app.processEvents()
 
 
+def test_reference_ring_configuration_is_checked_before_devices(app, monkeypatch) -> None:
+    """只填一个半径时页面先拦住：不弹线程、不占设备、日志留原因。"""
+    bench = _Bench()
+    page = _make_page(
+        bench_factory=lambda: bench,
+        forward_factory=lambda xy: _Forward(xy.shape[:2]),
+    )
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda *args, **kwargs: warnings.append(str(args[1]) if len(args) > 1 else ""),
+    )
+    try:
+        page._reference_inner_px.setValue(8)
+        page._reference_outer_px.setValue(0)
+        page.on_start()
+        assert page._thread is None
+        assert bench.opened == 0
+        assert warnings
+        assert "未占用设备" in page._log.toPlainText()
+    finally:
+        page.close()
+        app.processEvents()
+
+
 # ---------------------------------------------------------------------------
 # transfer 在线适配的接线（路径校验 / 默认关闭 / 真实 adapter）
 # ---------------------------------------------------------------------------

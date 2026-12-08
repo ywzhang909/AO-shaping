@@ -36,11 +36,17 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from ao_shaping.gui.slm.closed_loop_warm_start import (
+    WarmStart,
+    WarmStartVerdict,
+    judge_warm_start,
+)
 from ao_shaping.gui.slm.exposure_preflight import (
     AutoExposurePolicy,
     ExposureProbe,
     auto_expose,
 )
+from ao_shaping.tools.slm.phase_speed.core import reference_energy
 
 __all__ = [
     "AdaptationPolicy",
@@ -68,6 +74,7 @@ __all__ = [
     "measured_frame_bias",
     "promotion_decision",
     "refine_phase",
+    "reference_ring_mean",
     "sample_on_grid",
     "score_from_metrics",
     "shaping_efficiency_report",
@@ -111,6 +118,7 @@ class GateThresholds:
 
     saturation_fraction: float = 250.0 / 255.0
     min_peak_fraction: float = 0.02
+    #: 峰值下限；配置了参考环时按「峰值 - 参考环均值」判，见 :func:`check_frame`。
     min_peak_counts: float = 32.0
     max_centroid_jump_px: float = 40.0
     exposure_tolerance_ms: float = 0.5
@@ -127,6 +135,8 @@ class FrameGate:
     saturation_pixels: int
     centroid_xy: tuple[float, float] | None
     exposure_ms: float
+    #: 本帧环形参考区的原始灰度均值（每像素本底）；未配置参考环时为 None。
+    reference_mean: float | None = None
 
     def describe(self) -> str:
         return describe_gate(self)
@@ -147,17 +157,45 @@ def describe_gate(gate: FrameGate) -> str:
     )
 
 
+#: 门禁质心的背景抽样步进: 暗偏置是常值, 4 像素步进的中值足够 (全幅 median 在
+#: 1.26 MP 帧上约 40 ms, 门禁每轮都跑)。
+CENTROID_BACKGROUND_STRIDE = 4
+#: 门禁质心的权重阈值, 相对 (峰值 - 背景) 的比例; 0.5 = 半高 (与包围椭圆同口径)。
+CENTROID_LEVEL_RATIO = 0.5
+
+
 def _centroid(frame: np.ndarray) -> tuple[float, float] | None:
-    """强度加权质心，仅用作门禁的跳变判据，不作为分析用质心。
+    """扣背景、按半高加权的质心，仅用作门禁的跳变判据，不作为分析用质心。
 
     分析侧的质心是 SSoT（``utils.image.centroid``），这里刻意不重写那套窗口
     语义：门禁只需要一个稳定、廉价、可复现的"光斑大致还在原处"判据。
+
+    为什么扣背景并取半高：高动态相机的帧带常值暗偏置。2026-12-08 run8 复采的
+    12-bit 原生帧中值 14/4095、峰值 2182，全幅直接加权得到的是**取景框中心**
+    (647.19, 486.00)，真实光斑在 (615.1, 551.79)；光斑高于偏置的总量只占全帧
+    能量的 4.4%，因此真实 1 px 平移在全幅质心上只读出 0.014 px（y 向 0.005 px），
+    ``max_centroid_jump_px`` 实际被稀释约 73 倍。扣掉背景并把权重限制在半高以上
+    后，同一组帧上 1 px 平移读出 0.990 px（y 向 0.488 px），质心落在光斑上。
     """
-    total = float(frame.sum())
-    if not np.isfinite(total) or total <= 0:
+    arr = np.asarray(frame, dtype=np.float64)
+    if arr.size == 0:
         return None
-    ys, xs = np.indices(frame.shape, dtype=np.float64)
-    return float((frame * xs).sum() / total), float((frame * ys).sum() / total)
+    background = float(
+        np.median(arr[::CENTROID_BACKGROUND_STRIDE, ::CENTROID_BACKGROUND_STRIDE])
+    )
+    peak = float(arr.max())
+    level = background + CENTROID_LEVEL_RATIO * (peak - background)
+    weight = arr - level
+    np.maximum(weight, 0.0, out=weight)
+    total = float(weight.sum())
+    if not np.isfinite(total) or total <= 0.0:
+        return None
+    col_sums = weight.sum(axis=0, dtype=np.float64)
+    row_sums = weight.sum(axis=1, dtype=np.float64)
+    return (
+        float(np.dot(col_sums, np.arange(col_sums.size)) / total),
+        float(np.dot(row_sums, np.arange(row_sums.size)) / total),
+    )
 
 
 def check_frame(
@@ -168,11 +206,15 @@ def check_frame(
     expected_exposure_ms: float | None = None,
     previous_centroid: tuple[float, float] | None = None,
     thresholds: GateThresholds = GateThresholds(),
+    reference_mean: float | None = None,
 ) -> FrameGate:
     """判定单帧能否成为本轮的有效测量。
 
     任何一条不满足即为未通过；调用方不得把未通过的帧用于指标比较、模型适配或
     候选生成，只能记录并重测。
+
+    ``reference_mean`` 给出时（环形参考区的原始灰度均值），``low_signal`` 按
+    **峰值减去该本底**判：本底高的帧不能靠一个恒定的背景把峰值抬过下限。
     """
     data = np.asarray(frame)
     reasons: list[str] = []
@@ -204,7 +246,11 @@ def check_frame(
         floor = max(
             thresholds.min_peak_counts, thresholds.min_peak_fraction * float(full_scale)
         )
-        if peak < floor:
+        signal_peak = peak
+        if reference_mean is not None and np.isfinite(reference_mean):
+            # 参考环就是每像素本底；用它把「背景抬高的峰值」还原成真实信号峰值。
+            signal_peak = peak - float(reference_mean)
+        if signal_peak < floor:
             reasons.append("low_signal")
         centroid = _centroid(data.astype(np.float64, copy=False))
         if previous_centroid is not None and centroid is not None:
@@ -225,6 +271,11 @@ def check_frame(
         saturation_pixels=saturated,
         centroid_xy=centroid,
         exposure_ms=exposure,
+        reference_mean=(
+            float(reference_mean)
+            if reference_mean is not None and np.isfinite(reference_mean)
+            else None
+        ),
     )
 
 
@@ -417,13 +468,68 @@ def compare_to_target(
     return entry
 
 
-def window_fraction(frame: np.ndarray, xy: np.ndarray) -> float | None:
+def _validate_reference_ring(inner_px: int, outer_px: int) -> None:
+    """校验参考环配置：两个半径要么都不启用，要么构成一个真环。"""
+    inner = int(inner_px)
+    outer = int(outer_px)
+    if (inner > 0) != (outer > 0):
+        raise ValueError("reference_inner_px 与 reference_outer_px 必须同时启用")
+    if inner > 0 and outer <= inner:
+        raise ValueError(
+            f"reference_outer_px must be > reference_inner_px, got {outer} / {inner}"
+        )
+
+
+def reference_ring_mean(
+    frame: np.ndarray,
+    *,
+    inner_px: int,
+    outer_px: int,
+    window_radius_px: int = 16,
+) -> float | None:
+    """环形参考区的**原始灰度均值**（每像素本底），与 ``phase_speed`` 同口径。
+
+    环中心取全帧 argmax（0 级方向），环本身排掉半径 ``window_radius_px`` 的
+    信号方窗；口径完全交给 :func:`ao_shaping.tools.slm.phase_speed.core.
+    reference_energy`（``subtract_background=False``），与双通道探针逐位一致：
+    **不扣逐帧中位数**。12-bit 近背景环扣掉中位数会只剩 1 计数残差、A/B 间
+    翻负（2026-12-08 r04 实测 ``ratio_trace`` 翻负）。
+
+    未启用参考环或环为空时返回 ``None``，调用方按"没有参考通道"处理。
+    """
+    if int(inner_px) <= 0 or int(outer_px) <= 0:
+        return None
+    try:
+        return float(
+            reference_energy(
+                frame,
+                window_radius=int(window_radius_px),
+                reference_inner_px=int(inner_px),
+                reference_outer_px=int(outer_px),
+                subtract_background=False,
+            )
+        )
+    except ValueError:
+        return None
+
+
+def window_fraction(
+    frame: np.ndarray, xy: np.ndarray, *, background_per_pixel: float = 0.0
+) -> float | None:
     """目标窗口内的能量占全帧的比例（诊断量，不参与接受判据）。
 
     形状分数会奖励"窗口内很像、窗口外漏光"；把窗口内占比单独报出来，操作员
-    才看得见"为了形状牺牲了多少光"。全帧总能量非正时返回 ``None``。
+    才看得见"为了形状牺牲了多少光"。
+
+    ``background_per_pixel`` 用环形参考区的原始灰度均值给出每像素本底：先把它
+    从整帧扣除再算占比。不扣会让高本底帧的"窗口占比"被背景稀释；扣掉之后
+    窗口外漏光才是真的漏光。留 0 时与旧行为逐位一致。
+
+    全帧（扣本底后）总能量非正时返回 ``None``。
     """
     data = np.asarray(frame, dtype=np.float64)
+    if background_per_pixel:
+        data = data - float(background_per_pixel)
     total = float(data.sum())
     if not np.isfinite(total) or total <= 0:
         return None
@@ -458,6 +564,8 @@ def zero_order_removal_measurement(
     dark: np.ndarray,
     center_xy: tuple[float, float],
     radius_px: float,
+    flat_reference: float | None = None,
+    shaped_reference: float | None = None,
 ) -> dict[str, float]:
     """同场两帧、同一零级圆窗的「搬走 0 级能量占比」``R/F0``。
 
@@ -468,6 +576,12 @@ def zero_order_removal_measurement(
 
     这不是 ``window_fraction``（目标窗口 / CCD 全帧），也不是 ``R/M0``：
     分母必须是**同场平相位零级圆窗**积分。
+
+    两帧不在同一时刻采集，光源与曝光漂移会直接冒充「搬走的能量」。给出
+    ``flat_reference`` / ``shaped_reference``（两帧各自环形参考区的原始灰度
+    均值）时，先把整形帧的 0 级能量按 ``平场环 / 整形环`` 折算到平场帧的光照
+    水平再相减，并把折算系数写进结果的 ``reference_ratio``；两者缺一或非正
+    时 ``reference_ratio = 1.0``，结果与旧口径逐位一致。
     """
     flat = np.asarray(flat_frame, dtype=np.float64)
     shaped = np.asarray(shaped_frame, dtype=np.float64)
@@ -501,6 +615,19 @@ def zero_order_removal_measurement(
     mask = (xs - cx) ** 2 + (ys - cy) ** 2 <= radius * radius
     flat_zero_energy = float(np.clip(flat - dark_value, 0.0, None)[mask].sum())
     shaped_zero_energy = float(np.clip(shaped - dark_value, 0.0, None)[mask].sum())
+    # 参考环的两个原始灰度均值都在时，把整形帧的 0 级能量折算到平场帧的
+    # 光照水平再相减：两帧不是同一时刻采的，光源/曝光漂移会直接冒充"搬走能量"。
+    reference_ratio = 1.0
+    if (
+        flat_reference is not None
+        and shaped_reference is not None
+        and np.isfinite(flat_reference)
+        and np.isfinite(shaped_reference)
+        and float(flat_reference) > 0
+        and float(shaped_reference) > 0
+    ):
+        reference_ratio = float(flat_reference) / float(shaped_reference)
+        shaped_zero_energy *= reference_ratio
     if not np.isfinite(flat_zero_energy) or flat_zero_energy <= 0:
         raise ValueError(
             f"平相位 0 级圆窗能量必须为正有限数，得到 {flat_zero_energy!r}"
@@ -511,6 +638,7 @@ def zero_order_removal_measurement(
         "shaped_zero_energy": shaped_zero_energy,
         "removed_zero_energy": removed,
         "removed_over_flat_zero": removed / flat_zero_energy,
+        "reference_ratio": reference_ratio,
         "center_x": cx,
         "center_y": cy,
         "radius_px": radius,
@@ -658,6 +786,8 @@ def shaping_efficiency_report(
                 dark=zero_order_dark,
                 center_xy=zero_order_center_xy,
                 radius_px=float(zero_order_radius_px),
+                flat_reference=summary.flat_reference_mean,
+                shaped_reference=summary.best_reference_mean,
             )
         except ValueError as exc:
             zero_order_removal_error = f"计算搬走 0 级能量占比失败：{exc}"
@@ -1573,6 +1703,8 @@ class RoundRecord:
     predicted_score: float | None = None
     phase_step_rms: float | None = None
     window_fraction: float | None = None
+    #: 本轮环形参考区的原始灰度均值（``None`` = 未启用参考环或该帧未通过门禁）。
+    reference_mean: float | None = None
     decision: str | None = None  # baseline | accept | reject | auto | gate_fail
     adaptation: str | None = None
     note: str = ""
@@ -1604,6 +1736,12 @@ class LoopSummary:
     #: 当前最优轮实测帧及其帧号；基准轮即最优时与 ``flat_frame`` 指向不同副本。
     best_frame: np.ndarray | None = field(default=None, repr=False)
     best_frame_id: int | None = None
+    #: 平场基准帧 / 最优轮帧各自的环形参考区原始灰度均值。两值都有效时，
+    #: 完成态把整形帧的 0 级能量折算到平场帧的光照水平再相减。
+    flat_reference_mean: float | None = None
+    best_reference_mean: float | None = None
+    #: 热启动判比结论（一行中文）；没有配置热启动时为空。
+    warm_start_detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -1654,10 +1792,30 @@ class ClosedLoopConfig:
     #: ``rejected_candidate_hashes`` 同生命周期、同样跨路径点共享。
     rejected_candidate_phases: dict[str, np.ndarray] = field(default_factory=dict)
     thresholds: GateThresholds = GateThresholds()
+    #: 热启动起点（上一次最优相位 + 判比参照）。给出时，``start_phase`` 会被当作
+    #: 复用候选：先按该相位取一帧，与参照判"光路是否还是上次那条"，通过则直接以
+    #: 它为起点，不通过则回落到零相位重新取基准帧。见
+    #: :mod:`ao_shaping.gui.slm.closed_loop_warm_start`。
+    warm_start: WarmStart | None = None
+    #: 参考环（能量类指标的第二通道）内半径，像素；0 = 不启用。
+    #: 启用后门禁 ``low_signal`` 按「峰值 − 环均值」判，``window_fraction`` 与
+    #: 「搬走 0 级能量占比」按环均值扣本底/折算光照，口径与
+    #: :mod:`ao_shaping.tools.slm.phase_speed` 的 ``reference_mode="annulus"``
+    #: 一致（**原始灰度均值，不扣逐帧中位数**）。
+    reference_inner_px: int = 0
+    #: 参考环外半径，像素。
+    reference_outer_px: int = 0
+    #: 参考环相对 0 级中心的内缩半径，像素（环从该半径之外开始）。
+    reference_window_radius_px: int = 16
 
     def __post_init__(self) -> None:
         if self.candidate_policy not in {"confirm", "auto"}:
             raise ValueError("candidate_policy must be 'confirm' or 'auto'")
+        if int(self.reference_window_radius_px) < 1:
+            raise ValueError("reference_window_radius_px must be >= 1")
+        _validate_reference_ring(
+            self.reference_inner_px, self.reference_outer_px
+        )
         if self.max_rounds < 1:
             raise ValueError("max_rounds must be >= 1")
         xy = np.asarray(self.xy)
@@ -1670,6 +1828,16 @@ class ClosedLoopConfig:
         # 相位在 **SLM 控制网格**上，与目标/相机网格尺度不同，不能要求同形。
         if phase.ndim != 2:
             raise ValueError("start_phase must be a 2-D control-grid phase")
+        if self.warm_start is not None:
+            warm_phase = np.asarray(self.warm_start.phase)
+            if warm_phase.shape != phase.shape:
+                raise ValueError(
+                    "warm_start.phase must match start_phase on the control grid, "
+                    f"got {warm_phase.shape} vs {phase.shape}"
+                )
+            # 有热启动就用侧车相位覆盖调用方传来的零相位：调用方即使忘了同步，
+            # 也绝不会"带着 warm_start 配置去探测全零起点"。
+            object.__setattr__(self, "start_phase", np.array(warm_phase, copy=True))
         if self.exposure_ms is not None:
             if not np.isfinite(self.exposure_ms) or self.exposure_ms <= 0:
                 raise ValueError("exposure_ms must be finite and positive")
@@ -1767,6 +1935,36 @@ class ClosedLoopRunner:
         if self._on_event is not None:
             self._on_event(event)
 
+    def _run_auto_exposure(self, phase: np.ndarray) -> str | None:
+        """在给定相位下重定曝光工作点；返回失败原因（成功为 None）。
+
+        热启动回落零相位后必须再调一次：曝光是在复用相位下定下的，零相位把光
+        全部压回 0 级，峰值可能翻几倍。只改曝光、不改相位，判据与门禁同口径。
+        """
+        config = self.config
+        setter = getattr(self.bench, "set_exposure", None)
+        if setter is None:
+            return "配置要求自动曝光，但 Bench 未实现 set_exposure"
+        self._set_state(LoopState.PREFLIGHT, "自动曝光")
+        probe = auto_expose(
+            self.bench,
+            phase,
+            policy=AutoExposurePolicy(
+                target_peak_fraction=float(config.auto_expose_target_fraction),
+                saturating_fraction=float(config.thresholds.saturation_fraction),
+                min_peak_fraction=float(config.thresholds.min_peak_fraction),
+                min_peak_counts=float(config.thresholds.min_peak_counts),
+                max_steps=int(config.auto_expose_max_steps),
+                band=float(config.auto_expose_band),
+            ),
+        )
+        self._exposure_probe = probe
+        self._emit(LoopEvent("exposure", probe.as_dict()))
+        if not probe.ok:
+            return f"自动曝光未取得可用工作点：{probe.reason}"
+        self._exposure_ms = float(probe.exposure_ms)
+        return None
+
     def _set_state(self, state: LoopState, note: str = "") -> None:
         self._emit(LoopEvent("state", note), state=state)
 
@@ -1804,41 +2002,49 @@ class ClosedLoopRunner:
                     self._exposure_ms = value
 
             if config.auto_expose:
-                setter = getattr(self.bench, "set_exposure", None)
-                if setter is None:
-                    return self._finish(
-                        LoopState.FAULT,
-                        "配置要求自动曝光，但 Bench 未实现 set_exposure",
-                    )
-                self._set_state(LoopState.PREFLIGHT, "自动曝光")
-                probe = auto_expose(
-                    self.bench,
-                    applied_phase,
-                    policy=AutoExposurePolicy(
-                        target_peak_fraction=float(config.auto_expose_target_fraction),
-                        saturating_fraction=float(
-                            config.thresholds.saturation_fraction
-                        ),
-                        min_peak_fraction=float(config.thresholds.min_peak_fraction),
-                        min_peak_counts=float(config.thresholds.min_peak_counts),
-                        max_steps=int(config.auto_expose_max_steps),
-                        band=float(config.auto_expose_band),
-                    ),
-                )
-                self._exposure_probe = probe
-                self._emit(LoopEvent("exposure", probe.as_dict()))
-                if not probe.ok:
-                    return self._finish(
-                        LoopState.FAULT,
-                        f"自动曝光未取得可用工作点：{probe.reason}",
-                    )
-                self._exposure_ms = float(probe.exposure_ms)
+                failure = self._run_auto_exposure(applied_phase)
+                if failure is not None:
+                    return self._finish(LoopState.FAULT, failure)
                 info = dict(info)
                 info["exposure_ms"] = self._exposure_ms
-                info["auto_expose"] = probe.as_dict()
+                if self._exposure_probe is not None:
+                    info["auto_expose"] = self._exposure_probe.as_dict()
                 self._emit(LoopEvent("bench", info))
 
-            baseline = self._measure(applied_phase, "r00", 0, None)
+            warm_start = config.warm_start
+            warm_note = ""
+            baseline: RoundRecord
+            if warm_start is None:
+                baseline = self._measure(applied_phase, "r00", 0, None)
+            else:
+                # 复用候选只取一帧: 这一帧既是"光路是否还是上次那条"的证据, 也是
+                # 判比成立时的基准帧 —— 判比因此不需要额外的设备占用。
+                probe_round = self._measure(applied_phase, "r00", 0, None)
+                if probe_round.gate.ok:
+                    verdict = judge_warm_start(self._last_frame, warm_start)
+                else:
+                    verdict = WarmStartVerdict(
+                        False,
+                        f"复用起点未通过门禁：{describe_gate(probe_round.gate)}",
+                    )
+                payload = dict(verdict.as_dict())
+                payload["frame_id"] = probe_round.frame_id
+                payload["gate"] = describe_gate(probe_round.gate)
+                self._emit(LoopEvent("warm_start", payload))
+                if verdict.ok:
+                    baseline = probe_round
+                    warm_note = verdict.reason
+                else:
+                    self._emit(LoopEvent("log", f"热启动回落零相位：{verdict.reason}"))
+                    applied_phase = np.zeros_like(applied_phase)
+                    if config.auto_expose:
+                        # 曝光是在整形相位下定下的; 零相位把全部能量压回 0 级,
+                        # 沿用旧曝光很可能饱和, 必须在回落起点重定工作点。
+                        failure = self._run_auto_exposure(applied_phase)
+                        if failure is not None:
+                            return self._finish(LoopState.FAULT, failure)
+                    baseline = self._measure(applied_phase, "r00", 0, None)
+                    warm_note = f"回落零相位：{verdict.reason}"
             if not baseline.gate.ok:
                 baseline.decision = "baseline_fail"
                 baseline.note = describe_gate(baseline.gate)
@@ -1849,17 +2055,22 @@ class ClosedLoopRunner:
                 )
             previous_centroid = baseline.gate.centroid_xy
             baseline.decision = "baseline"
+            baseline.note = warm_note
+            self.summary.warm_start_detail = warm_note
             self.summary.applied_phase = applied_phase
             self.summary.best_phase = applied_phase
             self.summary.applied_score = baseline.measured_score
             self.summary.best_score = baseline.measured_score
             baseline_frame = np.array(self._last_frame, dtype=np.float64, copy=True)
-            if np.all(np.asarray(config.start_phase, dtype=np.float64) == 0.0):
-                # 只有全零起点才是「平相位同场基准」；其它起点不得冒充 F0。
+            if np.all(applied_phase == 0.0):
+                # 只有**实际下发**的全零相位才是「平相位同场基准」；热启动成立时
+                # 用的是复用相位，退化回落后的零相位则确实取得了一次平场基准。
                 self.summary.flat_frame = np.array(baseline_frame, copy=True)
                 self.summary.flat_frame_id = baseline.frame_id
+                self.summary.flat_reference_mean = baseline.reference_mean
             self.summary.best_frame = np.array(baseline_frame, copy=True)
             self.summary.best_frame_id = baseline.frame_id
+            self.summary.best_reference_mean = baseline.reference_mean
             self.summary.rounds.append(baseline)
             self._emit(LoopEvent("round", baseline), state=LoopState.MEASURING)
 
@@ -2045,6 +2256,7 @@ class ClosedLoopRunner:
                             self._last_frame, dtype=np.float64, copy=True
                         )
                         self.summary.best_frame_id = record.frame_id
+                        self.summary.best_reference_mean = record.reference_mean
                     since_improvement = 0
                     if config.adapt and self.adapter is not None:
                         # 验证族按**事先声明的规则**划分（每 N 个被接受的轮次留一
@@ -2160,6 +2372,12 @@ class ClosedLoopRunner:
         self.bench.apply_phase(phase)
         captured = self.bench.capture()
         self._last_frame = captured.frame
+        reference_mean = reference_ring_mean(
+            captured.frame,
+            inner_px=self.config.reference_inner_px,
+            outer_px=self.config.reference_outer_px,
+            window_radius_px=self.config.reference_window_radius_px,
+        )
         gate = check_frame(
             captured.frame,
             full_scale=captured.full_scale,
@@ -2169,6 +2387,7 @@ class ClosedLoopRunner:
             ),
             thresholds=self.config.thresholds,
             previous_centroid=previous_centroid,
+            reference_mean=reference_mean,
         )
         record = RoundRecord(
             round_index=int(round_index),
@@ -2176,6 +2395,7 @@ class ClosedLoopRunner:
             frame_id=captured.frame_id,
             exposure_ms=captured.exposure_ms,
             gate=gate,
+            reference_mean=gate.reference_mean,
         )
         if self._on_frame is not None:
             self._on_frame(captured, record)
@@ -2183,7 +2403,13 @@ class ClosedLoopRunner:
             return record
         try:
             measured = sample_on_grid(captured.frame, self.config.xy)
-            fraction = window_fraction(captured.frame, self.config.xy)
+            fraction = window_fraction(
+                captured.frame,
+                self.config.xy,
+                background_per_pixel=gate.reference_mean
+                if gate.reference_mean is not None
+                else 0.0,
+            )
         except ValueError as exc:
             record.gate = FrameGate(
                 ok=False,
@@ -2193,6 +2419,7 @@ class ClosedLoopRunner:
                 saturation_pixels=gate.saturation_pixels,
                 centroid_xy=gate.centroid_xy,
                 exposure_ms=gate.exposure_ms,
+                reference_mean=gate.reference_mean,
             )
             record.note = str(exc)
             return record
@@ -2213,6 +2440,7 @@ class ClosedLoopRunner:
                 saturation_pixels=gate.saturation_pixels,
                 centroid_xy=gate.centroid_xy,
                 exposure_ms=gate.exposure_ms,
+                reference_mean=gate.reference_mean,
             )
             record.note = str(exc)
             return record

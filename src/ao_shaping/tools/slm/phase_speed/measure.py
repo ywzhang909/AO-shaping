@@ -140,6 +140,7 @@ def build_plan_payload(
     (line0/2/3) 依赖外部硬件沿, 本工具只等待有界取帧, 不主动发软件触发。
     """
     source = getattr(config, "camera_trigger", None)
+    reference_mode = str(getattr(config, "reference_mode", "none") or "none")
     return {
         "instrument": "SLM phase-change speed (SLM+CCD combined response)",
         "status": status,
@@ -164,6 +165,9 @@ def build_plan_payload(
             "reference_mode": str(getattr(config, "reference_mode", "none") or "none"),
             "reference_inner_px": int(getattr(config, "reference_inner_px", 0)),
             "reference_outer_px": int(getattr(config, "reference_outer_px", 0)),
+            "reference_background": (
+                "raw_annulus_mean" if reference_mode == "annulus" else "none"
+            ),
             "tag": str(getattr(config, "tag", "phase_speed") or "phase_speed"),
         },
         "trigger": {
@@ -181,6 +185,8 @@ def build_plan_payload(
             "外部触发源 (line0/line2/line3) 由外部硬件沿驱动, 工具不主动发 software "
             "trigger, 只依靠驱动的有界等待取帧 (trigger_frame_timeout_s).",
             "触发相关开关默认全关; 原始帧仅 save_frames=True 时保存.",
+            "annulus 参考取环形区原始灰度均值 (不扣逐帧中位数): 12-bit 近背景环"
+            "在 A/B 态之间 1 计数的中位数漂移会让扣背景后的参考翻负, 使比值失效.",
         ],
     }
 
@@ -575,6 +581,7 @@ def _run_session(
                 window_radius=config.window_radius,
                 reference_inner_px=int(getattr(config, "reference_inner_px", 0)),
                 reference_outer_px=int(getattr(config, "reference_outer_px", 0)),
+                reference_subtract_background=False,
             )
             baseline_dual_signals.append(dual_signal)
             baseline_references.append(dual_reference)
@@ -630,6 +637,7 @@ def _run_session(
                 window_radius=config.window_radius,
                 reference_inner_px=int(getattr(config, "reference_inner_px", 0)),
                 reference_outer_px=int(getattr(config, "reference_outer_px", 0)),
+                reference_subtract_background=False,
             )
             step_dual_signals.append(dual_signal)
             step_references.append(dual_reference)
@@ -689,6 +697,10 @@ def _run_session(
         slope_stable_windows=max(1, int(config.slope_stable_windows)),
         slope_threshold_frac=float(config.slope_threshold_frac),
     )
+    if reference_mode == "annulus":
+        result.notes.append(
+            "annulus 参考为环形区原始灰度均值 (不扣逐帧中位数), 保留乘性共模闪烁."
+        )
     if result_note_fallback:
         result.notes.append(result_note_fallback)
 

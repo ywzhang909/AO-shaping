@@ -635,10 +635,10 @@ def test_run_speed_measurement_reference_mode_analyzes_ratio(tmp_path: Path) -> 
 def test_run_speed_measurement_reference_mode_falls_back_when_reference_zero(
     tmp_path: Path,
 ) -> None:
-    """环形区净亮度恒为 0 ⇒ 比值全 nan ⇒ 回落信号通道并记 note."""
+    """环形区原始灰度恒为 0 ⇒ 比值全 nan ⇒ 回落信号通道并记 note."""
     frames: list[np.ndarray] = []
     for i in range(3 + 8):
-        frame = np.full((12, 16), 6.0)
+        frame = np.zeros((12, 16), dtype=np.float64)
         frame[5, 9] = 2.0 if i < 3 else 102.0
         frames.append(frame)
     outcome = _run_with_fakes(
@@ -654,6 +654,42 @@ def test_run_speed_measurement_reference_mode_falls_back_when_reference_zero(
     assert outcome.payload["ratio_trace"] is None
     assert outcome.payload["reference_trace"] is not None
     assert any("回落信号通道" in note for note in outcome.payload["notes"])
+
+
+def test_raw_reference_survives_per_frame_median_shift() -> None:
+    """B 态中位数高 1 计数: 扣中位数的参考翻负, 原始环均值仍可判比."""
+    yy, xx = np.indices((41, 41))
+    ring = ((yy - 20) ** 2 + (xx - 20) ** 2) >= 10**2
+    ring &= ((yy - 20) ** 2 + (xx - 20) ** 2) <= 14**2
+    frame_a = np.full((41, 41), 14.0)
+    frame_a[19:22, 19:22] = 100.0
+    frame_a[ring] = 16.0
+    frame_b = np.full((41, 41), 15.0)
+    frame_b[19:22, 19:22] = 50.0
+    frame_b[ring] = 15.0
+    kwargs = dict(
+        zero_center=(20, 20),
+        window_radius=2,
+        reference_inner_px=10,
+        reference_outer_px=14,
+    )
+    sig_a, ref_a = dual_far_field_metric(frame_a, **kwargs)
+    sig_b, ref_b = dual_far_field_metric(frame_b, **kwargs)
+
+    # 旧口径: 扣逐帧中位数 (14/15) 后 B 态参考为 0 ⇒ 比值含 nan.
+    old_ratio = combine_ratio_trace([sig_a, sig_b], [ref_a - 14.0, ref_b - 15.0])
+    assert not all(np.isfinite(v) for v in old_ratio)
+
+    # 新口径: 原始环均值保持正值, 且保留 0 级阶跃.
+    new_ratio = combine_ratio_trace(
+        [sig_a, sig_b],
+        [
+            dual_far_field_metric(frame_a, reference_subtract_background=False, **kwargs)[1],
+            dual_far_field_metric(frame_b, reference_subtract_background=False, **kwargs)[1],
+        ],
+    )
+    assert all(np.isfinite(v) for v in new_ratio)
+    assert new_ratio[1] / new_ratio[0] < 0.7
 
 
 def test_first_dwell_index_allows_single_outlier() -> None:

@@ -20,6 +20,14 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from ao_shaping.gui.slm import closed_loop_shaping as _cl_module
+from ao_shaping.gui.slm.closed_loop_warm_start import (
+    WarmStart,
+    WarmStartVerdict,
+    judge_warm_start,
+    load_warm_start,
+    resample_phase_grid,
+)
 from ao_shaping.gui.slm.closed_loop_shaping import (
     AdaptationPolicy,
     CapturedFrame,
@@ -41,11 +49,13 @@ from ao_shaping.gui.slm.closed_loop_shaping import (
     measured_frame_bias,
     promotion_decision,
     refine_phase,
+    reference_ring_mean,
     sample_on_grid,
     score_from_metrics,
     target_field,
     window_contrast_diagnosis,
     window_fraction,
+    zero_order_removal_measurement,
 )
 
 # --------------------------------------------------------------------------- #
@@ -1381,3 +1391,229 @@ def test_adapter_rejects_bad_round_arguments(tmp_path: Path) -> None:
             label="x",
             split="test",
         )
+
+
+# --------------------------------------------------------------------------- #
+# 热启动：上一次最优相位复用 + 当场判比
+# --------------------------------------------------------------------------- #
+
+
+def _gaussian_frame(n: int = 160, shift: float = 0.0) -> np.ndarray:
+    yy, xx = np.mgrid[0:n, 0:n]
+    cx = n / 2.0 + shift
+    cy = n / 2.0
+    return 100.0 * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * 12.0**2)) + 2.0
+
+
+def test_resample_phase_grid_wraps_the_seam() -> None:
+    phase = np.linspace(0.0, 2 * np.pi, 16, endpoint=False).reshape(4, 4)
+    small = resample_phase_grid(phase, 4)
+    np.testing.assert_allclose(small, phase, atol=1e-6)
+    big = resample_phase_grid(phase, 8)
+    assert big.shape == (8, 8)
+    assert np.isfinite(big).all()
+    assert ((big >= 0) & (big < 2 * np.pi)).all()
+
+
+def test_load_warm_start_fails_closed_without_sidecar(tmp_path: Path) -> None:
+    loaded = load_warm_start(tmp_path, grid_size=8)
+    assert not loaded.ok
+    assert "没有最优相位侧车" in loaded.reason
+
+
+def test_load_warm_start_resamples_phase_and_reads_reference(tmp_path: Path) -> None:
+    from ao_shaping.tools.slm.transfer import optical_probe
+
+    phase = np.linspace(0.0, 2 * np.pi, 64, endpoint=False).reshape(8, 8)
+    reference = _gaussian_frame()
+    assert optical_probe.save_best_phase_frame(
+        tmp_path,
+        phase_grid=phase,
+        prediction=reference,
+        exposure_ms=0.05,
+        zero_xy=(80.0, 80.0),
+    )
+    loaded = load_warm_start(tmp_path, grid_size=16)
+    assert loaded.ok, loaded.reason
+    warm = loaded.warm_start
+    assert warm is not None
+    assert warm.phase.shape == (16, 16)
+    assert warm.reference_prediction is not None
+    assert warm.reference_prediction.shape == reference.shape
+    assert warm.exposure_ms == 0.05
+    assert warm.zero_xy == (80.0, 80.0)
+
+
+def test_judge_warm_start_accepts_same_shape_and_rejects_broadening(tmp_path: Path) -> None:
+    from ao_shaping.tools.slm.transfer import optical_probe
+
+    reference = _gaussian_frame()
+    assert optical_probe.save_best_phase_frame(
+        tmp_path, phase_grid=np.zeros((8, 8)), prediction=reference
+    )
+    loaded = load_warm_start(tmp_path, grid_size=8)
+    assert loaded.ok
+    warm = loaded.warm_start
+    assert warm is not None
+    ok = judge_warm_start(_gaussian_frame(shift=3.0), warm)
+    assert ok.ok, ok.reason
+    assert ok.reference_kind == "prediction"
+    assert ok.similarity is not None and ok.similarity > 0.85
+    # 形状明显变宽（离焦代理）不得判成同一条光路。
+    yy, xx = np.mgrid[0:160, 0:160]
+    broad = 100.0 * np.exp(
+        -((xx - 80.0) ** 2 + (yy - 80.0) ** 2) / (2 * 30.0**2)
+    ) + 2.0
+    bad = judge_warm_start(broad, warm)
+    assert not bad.ok
+
+
+def test_runner_reuses_warm_phase_when_verdict_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    warm = WarmStart(phase=np.full((8, 8), 1.2), reference_prediction=_gaussian_frame())
+    monkeypatch.setattr(
+        _cl_module,
+        "judge_warm_start",
+        lambda frame, ws: WarmStartVerdict(True, "复用起点成立"),
+    )
+    bench = _Bench(lambda n: _embed(_good()))
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(max_rounds=1, warm_start=warm),
+        forward=_SquareForward(_target()),
+    )
+    summary = runner.run()
+    assert summary.state is LoopState.STOPPED
+    assert summary.warm_start_detail == "复用起点成立"
+    assert bench.applied[0] is not None
+    np.testing.assert_allclose(bench.applied[0], warm.phase)
+    assert summary.flat_frame is None  # 复用相位不是 F0，不得冒充平场基准
+
+
+def test_runner_falls_back_to_zero_phase_and_records_flat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    warm = WarmStart(phase=np.full((8, 8), 1.2), reference_prediction=_gaussian_frame())
+    events: list[LoopEvent] = []
+    monkeypatch.setattr(
+        _cl_module,
+        "judge_warm_start",
+        lambda frame, ws: WarmStartVerdict(False, "光路已变"),
+    )
+    bench = _Bench(lambda n: _embed(_good()))
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(max_rounds=1, warm_start=warm),
+        forward=_SquareForward(_target()),
+        on_event=events.append,
+    )
+    summary = runner.run()
+    assert summary.state is LoopState.STOPPED
+    assert "光路已变" in summary.warm_start_detail
+    assert len(bench.applied) >= 2
+    np.testing.assert_allclose(bench.applied[0], warm.phase)
+    np.testing.assert_allclose(bench.applied[1], np.zeros((8, 8)))
+    assert summary.flat_frame is not None  # 回落后的零相位确实取得平场基准
+    assert any(event.kind == "warm_start" for event in events)
+
+
+# --------------------------------------------------------------------------- #
+# 参考环（能量类指标的第二通道）
+# --------------------------------------------------------------------------- #
+
+
+def _ring_frame(centre: tuple[float, float] = _CENTRE, peak: float = 60.0) -> np.ndarray:
+    """以窗口中心为 0 级的高斯帧：窗口内有信号，环区内有确定的灰度。"""
+    height = width = _SENSOR
+    ys, xs = np.mgrid[0:height, 0:width]
+    return peak * np.exp(
+        -(((xs - centre[0]) ** 2 + (ys - centre[1]) ** 2) / (2 * 3.0**2))
+    )
+
+
+def test_reference_ring_config_requires_a_real_ring() -> None:
+    with pytest.raises(ValueError, match="同时启用"):
+        _config(reference_inner_px=8)
+    with pytest.raises(ValueError, match="outer_px must be >"):
+        _config(reference_inner_px=12, reference_outer_px=12)
+
+
+def test_gate_low_signal_uses_the_reference_ring_background() -> None:
+    """环均值是每像素本底：本底抬高的峰值不能冒充 32 计数下限。"""
+    frame = _embed(_good())
+    plain = check_frame(frame, full_scale=255.0, exposure_ms=1.0)
+    assert plain.ok
+    lifted = check_frame(frame, full_scale=255.0, exposure_ms=1.0, reference_mean=40.0)
+    assert not lifted.ok
+    assert "low_signal" in lifted.reasons
+    assert lifted.reference_mean == pytest.approx(40.0)
+
+
+def test_reference_ring_mean_is_the_raw_annulus_mean() -> None:
+    assert reference_ring_mean(_ring_frame(), inner_px=0, outer_px=40) is None
+    with_background = _ring_frame() + 7.0
+    value = reference_ring_mean(
+        with_background, inner_px=6, outer_px=20, window_radius_px=2
+    )
+    assert value is not None
+    # 环区离峰足够远（6..20 px，峰宽 3 px），均值就应当被本底主导。
+    assert value == pytest.approx(7.0, abs=1.0)
+
+
+def test_window_fraction_subtracts_the_reference_background() -> None:
+    frame = np.zeros((_SENSOR, _SENSOR), dtype=np.float64)
+    frame[8:13, 8:13] = 60.0  # 窗口内信号
+    frame[:, 16:18] = 10.0  # 窗口外漏光
+    naive = window_fraction(frame + 5.0, _xy())
+    corrected = window_fraction(frame + 5.0, _xy(), background_per_pixel=5.0)
+    assert corrected == pytest.approx(window_fraction(frame, _xy()), rel=1e-12)
+    # 不扣本底时背景摊薄了窗口占比（窗口面积 ≪ 整帧面积）。
+    assert corrected > naive
+
+
+def test_zero_order_removal_folds_illumination_via_the_reference_ring() -> None:
+    flat = np.full((9, 9), 100.0)
+    shaped = np.full((9, 9), 80.0)
+    unscaled = zero_order_removal_measurement(
+        flat, shaped, dark=0.0, center_xy=(4.0, 4.0), radius_px=3.0
+    )
+    assert unscaled["removed_over_flat_zero"] == pytest.approx(0.2)
+    assert unscaled["reference_ratio"] == pytest.approx(1.0)
+    # 参考环 12 → 24：整形帧整体亮 2 倍，折算回平场光照后 0 级并未变小。
+    scaled = zero_order_removal_measurement(
+        flat,
+        shaped,
+        dark=0.0,
+        center_xy=(4.0, 4.0),
+        radius_px=3.0,
+        flat_reference=12.0,
+        shaped_reference=24.0,
+    )
+    assert scaled["reference_ratio"] == pytest.approx(0.5)
+    assert scaled["removed_over_flat_zero"] == pytest.approx(0.6)
+
+
+def test_runner_carries_the_reference_ring_through_gate_and_summary() -> None:
+    bench = _Bench(lambda n: _embed(_good()))
+    runner = ClosedLoopRunner(
+        bench,
+        config=_config(
+            max_rounds=1,
+            reference_inner_px=6,
+            reference_outer_px=20,
+            reference_window_radius_px=2,
+        ),
+        forward=_SquareForward(_target()),
+    )
+    summary = runner.run()
+    baseline = summary.rounds[0]
+    assert baseline.reference_mean is not None
+    assert baseline.gate.reference_mean == baseline.reference_mean
+    assert summary.flat_reference_mean == pytest.approx(
+        reference_ring_mean(
+            summary.flat_frame,
+            inner_px=6,
+            outer_px=20,
+            window_radius_px=2,
+        )
+    )
+    assert summary.best_reference_mean is not None

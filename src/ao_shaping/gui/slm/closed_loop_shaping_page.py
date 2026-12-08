@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ao_shaping.gui.slm.closed_loop_warm_start import load_warm_start
 from ao_shaping.gui.slm.closed_loop_shaping import (
     AdaptationPolicy,
     ClosedLoopConfig,
@@ -215,9 +216,9 @@ class ClosedLoopShapingPage(QWidget):
 
         root.addWidget(self._build_efficiency_result())
 
-        self._table = QTableWidget(0, 7)
+        self._table = QTableWidget(0, 8)
         self._table.setHorizontalHeaderLabels(
-            ["轮次", "门禁", "实测分数", "预测分数", "步长RMS", "窗口占比", "决定"]
+            ["轮次", "门禁", "实测分数", "预测分数", "步长RMS", "窗口占比", "决定", "参考环均值"]
         )
         self._table.setObjectName("closedLoopRounds")
         self._table.horizontalHeader().setStretchLastSection(True)
@@ -281,6 +282,38 @@ class ClosedLoopShapingPage(QWidget):
         self._exposure_ms.setRange(0.1, 1000.0)
         self._exposure_ms.setValue(20.0)
         form.addRow("曝光（ms）", self._exposure_ms)
+
+        # 环形参考区（能量类指标的第二通道）：内半径 0 = 不启用，所有能量类
+        # 指标退化为旧口径；启用后门禁 low_signal 按「峰值 − 环均值」判。
+        self._reference_inner_px = QSpinBox()
+        self._reference_inner_px.setObjectName("closedLoopReferenceInnerPx")
+        self._reference_inner_px.setRange(0, 4096)
+        self._reference_inner_px.setValue(0)
+        self._reference_inner_px.setToolTip(
+            "0 级窗口外的环形参考区内半径（像素）；0 = 不启用参考环"
+        )
+        self._reference_outer_px = QSpinBox()
+        self._reference_outer_px.setObjectName("closedLoopReferenceOuterPx")
+        self._reference_outer_px.setRange(0, 8192)
+        self._reference_outer_px.setValue(0)
+        self._reference_outer_px.setToolTip("环形参考区外半径（像素）；0 = 不启用参考环")
+        reference_ring_row = QHBoxLayout()
+        reference_ring_row.addWidget(self._reference_inner_px)
+        reference_ring_row.addWidget(self._reference_outer_px)
+        form.addRow("参考环半径（内/外 px）", reference_ring_row)
+
+        self._warm_start_edit = QLineEdit()
+        self._warm_start_edit.setObjectName("closedLoopWarmStart")
+        self._warm_start_edit.setPlaceholderText(
+            "可选：上一次最优相位侧车目录（含 _optical_probe_best.npz，留空则零相位起步）"
+        )
+        self._warm_start_button = QPushButton("浏览…")
+        self._warm_start_button.setObjectName("closedLoopWarmStartBrowse")
+        self._warm_start_button.clicked.connect(self.on_browse_warm_start)
+        warm_row = QHBoxLayout()
+        warm_row.addWidget(self._warm_start_edit, 1)
+        warm_row.addWidget(self._warm_start_button)
+        form.addRow("热启动相位目录", warm_row)
 
         self._efficiency_ref_edit = QLineEdit()
         self._efficiency_ref_edit.setObjectName("closedLoopEfficiencyRef")
@@ -693,6 +726,12 @@ class ClosedLoopShapingPage(QWidget):
         if chosen:
             self._source_dataset_edit.setText(chosen)
 
+    def on_browse_warm_start(self) -> None:
+        start = self._warm_start_edit.text().strip() or str(Path.home())
+        chosen = QFileDialog.getExistingDirectory(self, "选择最优相位侧车目录", start)
+        if chosen:
+            self._warm_start_edit.setText(chosen)
+
     def on_browse_efficiency_reference(self) -> None:
         start = self._efficiency_ref_edit.text().strip() or str(Path.home())
         chosen, _ = QFileDialog.getOpenFileName(
@@ -729,15 +768,45 @@ class ClosedLoopShapingPage(QWidget):
             half_width=self._half_width.value(),
             half_height=self._half_height.value(),
         )
-        start_phase = np.zeros((self._grid_size.value(), self._grid_size.value()))
+        grid_size = self._grid_size.value()
+        ring_inner = self._reference_inner_px.value()
+        ring_outer = self._reference_outer_px.value()
+        if (ring_inner > 0) != (ring_outer > 0) or (
+            ring_inner > 0 and ring_outer <= ring_inner
+        ):
+            # 与 ClosedLoopConfig 同一条契约，在占用设备之前先拦住。
+            problem = (
+                "参考环半径须成对填写，且外半径大于内半径；"
+                "两者都填 0 表示不启用参考通道。"
+            )
+            self._append_log(f"参考环配置未通过校验，未占用设备：{problem}")
+            QMessageBox.warning(self, "参考环配置未通过校验", problem)
+            return
+        start_phase = np.zeros((grid_size, grid_size))
+        warm = None
+        warm_dir = self._warm_start_edit.text().strip()
+        if warm_dir:
+            loaded = load_warm_start(warm_dir, grid_size=grid_size)
+            if loaded.ok:
+                warm = loaded.warm_start
+                start_phase = np.array(warm.phase, copy=True)
+                self._append_log(
+                    f"热启动相位：{loaded.reason}；{warm.as_dict()}"
+                )
+            else:
+                # 侧车不可用不阻止开环：按零相位起步，并把原因留在日志里。
+                self._append_log(f"热启动未启用：{loaded.reason}")
         config = ClosedLoopConfig(
             xy=xy,
             target=target,
             start_phase=start_phase,
+            warm_start=warm,
             max_rounds=self._rounds.value(),
             candidate_policy="auto" if self._auto_accept.isChecked() else "confirm",
             adapt=self._adapt.isChecked(),
             exposure_ms=self._exposure_ms.value(),
+            reference_inner_px=ring_inner,
+            reference_outer_px=ring_outer,
         )
 
         # 适配配置在**占用设备之前**校验：缺检查点/会话目录/标定数据集时
@@ -853,6 +922,10 @@ class ClosedLoopShapingPage(QWidget):
             self._append_log(
                 f"transfer 适配：{event.payload.status} — {event.payload.detail}"
             )
+        elif event.kind == "warm_start":
+            self._append_log(f"热启动判比：{event.payload}")
+        elif event.kind == "log":
+            self._append_log(str(event.payload))
         elif event.kind == "state":
             self._append_log(str(event.payload))
 
@@ -868,6 +941,9 @@ class ClosedLoopShapingPage(QWidget):
             f"{record.phase_step_rms:.4f}" if record.phase_step_rms is not None else "—",
             f"{record.window_fraction:.4f}" if record.window_fraction is not None else "—",
             _DECISION_TEXT.get(record.decision, str(record.decision)),
+            f"{record.reference_mean:.2f}"
+            if record.reference_mean is not None
+            else "—",
         ]
         for col, value in enumerate(values):
             item = QTableWidgetItem(value)
@@ -990,6 +1066,10 @@ class ClosedLoopShapingPage(QWidget):
         shaped_text = "—" if shaped_zero is None else f"{float(shaped_zero):.6g}"
         removed_text = "—" if removed_zero is None else f"{float(removed_zero):.6g}"
         radius_text = "—" if radius_px is None else f"{float(radius_px):.1f}px"
+        reference_ratio = removal.get("reference_ratio")
+        ratio_text = (
+            "—" if reference_ratio is None else f"{float(reference_ratio):.4f}"
+        )
         if center_x is None or center_y is None:
             center_text = "—"
         else:
@@ -997,6 +1077,7 @@ class ClosedLoopShapingPage(QWidget):
         return (
             f"F0={flat_text}，G0={shaped_text}，R={removed_text}"
             "（F0−G0，零级圆窗能量计数），"
+            f"参考环折算={ratio_text}，"
             f"零级圆窗半径={radius_text}，圆窗中心={center_text}"
         )
 
@@ -1131,6 +1212,8 @@ class ClosedLoopShapingPage(QWidget):
             self._adapt, self._checkpoint_edit, self._checkpoint_button,
             self._session_dir_edit, self._session_dir_button,
             self._source_dataset_edit, self._source_dataset_button,
+            self._warm_start_edit, self._warm_start_button,
+            self._reference_inner_px, self._reference_outer_px,
             self._efficiency_ref_edit, self._efficiency_ref_button,
             self._zero_order_dark_edit, self._zero_order_dark_button,
             self._zero_order_radius,
