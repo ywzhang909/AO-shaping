@@ -22,6 +22,8 @@ import pytest
 
 from ao_shaping.gui.slm import closed_loop_shaping as _cl_module
 from ao_shaping.gui.slm.closed_loop_warm_start import (
+    DEFAULT_MAX_DRIFT_PX,
+    DEFAULT_MIN_SIMILARITY,
     WarmStart,
     WarmStartVerdict,
     judge_warm_start,
@@ -1444,8 +1446,13 @@ def test_load_warm_start_resamples_phase_and_reads_reference(tmp_path: Path) -> 
     assert warm.zero_xy == (80.0, 80.0)
 
 
-def test_judge_warm_start_accepts_same_shape_and_rejects_broadening(tmp_path: Path) -> None:
+def test_judge_warm_start_uses_calibrated_ncc_floor_and_drift(tmp_path: Path) -> None:
     from ao_shaping.tools.slm.transfer import optical_probe
+
+    # 两处阈值必须同一口径（2026-12-08 真机标定值）。
+    assert DEFAULT_MIN_SIMILARITY == optical_probe.DEFAULT_MIN_BEST_SIMILARITY
+    assert DEFAULT_MAX_DRIFT_PX == optical_probe.DEFAULT_MAX_BEST_DRIFT_PX
+    assert (DEFAULT_MIN_SIMILARITY, DEFAULT_MAX_DRIFT_PX) == (0.70, 12.0)
 
     reference = _gaussian_frame()
     assert optical_probe.save_best_phase_frame(
@@ -1459,13 +1466,19 @@ def test_judge_warm_start_accepts_same_shape_and_rejects_broadening(tmp_path: Pa
     assert ok.ok, ok.reason
     assert ok.reference_kind == "prediction"
     assert ok.similarity is not None and ok.similarity > 0.85
-    # 形状明显变宽（离焦代理）不得判成同一条光路。
+
+    # 预测参照不验二阶矩：斑宽变大不再否决（旧门会把真机正样本全部判死）。
     yy, xx = np.mgrid[0:160, 0:160]
     broad = 100.0 * np.exp(
         -((xx - 80.0) ** 2 + (yy - 80.0) ** 2) / (2 * 30.0**2)
     ) + 2.0
-    bad = judge_warm_start(broad, warm)
-    assert not bad.ok
+    assert judge_warm_start(broad, warm).ok
+
+    # 真正否决的是 12 px 以上的整体错位与 NCC 太低（无光帧）。
+    far = judge_warm_start(_gaussian_frame(shift=16.0), warm)
+    assert not far.ok
+    blank = judge_warm_start(np.zeros((160, 160)), warm)
+    assert not blank.ok
 
 
 def test_runner_reuses_warm_phase_when_verdict_ok(monkeypatch: pytest.MonkeyPatch) -> None:

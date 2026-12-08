@@ -60,14 +60,22 @@ DEFAULT_FLAT_HALF_WINDOW = 64
 #: 同一条光路的重复取帧 0.94-0.99 (含 16 px 的零点漂移), 换了光路 (2026-11-02 的
 #: 相机 ROI + 斑点形状) 只有 0.70-0.83。0.90 落在两簇中间。
 DEFAULT_MIN_FLAT_SIMILARITY = 0.90
-#: 最优相位判比的形状相似度下限 (CCD 实测 vs 模型同相位预测)。预测图与实测帧的
-#: 绝对标度不同, 但 NCC 对此不敏感; 预测本身带模型误差, 故比平场帧 (0.90) 略放宽,
-#: 仍能分开「同一发相位、同一条光路」(预测准) 与「光路变了」(预测跑偏)。
-#: 0.85 **暂定**, 待真机标定。
-DEFAULT_MIN_BEST_SIMILARITY = 0.85
-#: 最优相位判比的零点漂移硬上限 (px)。与平场同量级, 整条光轴平移几十像素算同一条
-#: 光路, 但这里的参照是预测图 (其零点由模型决定), 取下限保守一些。40 **暂定**。
-DEFAULT_MAX_BEST_DRIFT_PX = 40.0
+#: 最优相位判比的形状相似度下限 (CCD 实测 vs 模型同相位预测)。
+#:
+#: 2026-12-08 真机 24 帧标定 (``data/debug/slm_transfer/
+#: 20261208_210217_best_phase_similarity_calib_pos/calib.json``, schema
+#: ``best-phase-similarity-calib/v2-corrected``): 同相位实测 vs 预测 NCC
+#: 0.746-0.943 (中位 0.833); 错相位负样本 0.698-0.927 (中位 0.872, **反而更高**),
+#: 因为本批 24 条相位本身近乎等价、实测远场都是同一个弥散圆斑 —— NCC 只量
+#: "像不像一个光斑", 不量"是不是这一发相位"。所以 NCC 在这里**只做粗筛**:
+#: 0.70 略低于正样本下限 0.746, 挡住无光/错图; 整帧平移 40 px 时 NCC 降到
+#: 0.61, 同样被挡住。相位是否仍成立交给下面的零点漂移判据。
+DEFAULT_MIN_BEST_SIMILARITY = 0.70
+#: 最优相位判比的零点漂移硬上限 (px)。同批正样本漂移 0.5-5.1 px;
+#: 同一帧平移 16 px 时测得漂移 12.45 px。取 12 px 给正样本 ~2.3 倍余量,
+#: 又挡得住十几个像素以上的整体错位。与 NCC 分工: NCC 只挡"完全不像",
+#: 漂移才是这一判据真正有区分力的那一维。
+DEFAULT_MAX_BEST_DRIFT_PX = 12.0
 #: 零点漂移的**硬上限** (px)。形状判据已经把纯平移对心掉, 但 latest 模型里
 #: ``origin``/``amplitude_center``/``amplitude_width`` 都是按旧零点写下的相机像元量;
 #: 平移超过这个量级就不再是「同一条光路」的复用, 宁可重采。40 px 约当平场斑
@@ -1314,8 +1322,13 @@ def assess_best_phase(
     预测得准 —— 光路没变, 直接复用; 不一致说明这条光路已经不再符合旧模型 —— 这
     张实测帧就是新光路下的真实样本, 并入本次采集数据集, 让重拟合看见它。
 
-    判据与 :func:`compare_flat_frames` 同口径 (亚像素对心后 NCC + 二阶矩), 只是
-    参照换成模型预测。预测图不是光强标定, NCC 对整体标度不敏感, 恰好合适。
+    2026-12-08 真机标定后判据收紧为「NCC 低门槛 + 零点漂移硬上限」:
+    NCC 只挡完全不像的帧, 正样本 0.746-0.943、40 px 平移降到 0.61;
+    真正区分力在零点漂移 (正样本 0.5-5.1 px, 16 px 平移已到 12.45 px)。
+    二阶矩形状门**不再**参与本判比: 同一标定里正样本 size_ratio 0.42-1.91,
+    只有 2/24 落在 [1/1.12, 1.12], 旧门会把正样本全部判死。需要二阶矩门的
+    场合是「参照也是实测帧」, 那里用 :func:`compare_flat_frames` +
+    :func:`best_phase_ok(..., use_shape_gate=True)`。
 
     Args:
         current_best_frame: 本次最优相位下 CCD 实测帧 (2D)。
@@ -1349,15 +1362,24 @@ def best_phase_ok(
     *,
     min_similarity: float = DEFAULT_MIN_BEST_SIMILARITY,
     max_zero_drift_px: float = DEFAULT_MAX_BEST_DRIFT_PX,
+    use_shape_gate: bool = False,
 ) -> bool:
-    """:func:`assess_best_phase` 的布尔结论 (``None`` → False, 失败关闭)。"""
+    """:func:`assess_best_phase` 的布尔结论 (``None`` → False, 失败关闭)。
+
+    默认只判 NCC 下限 + 零点漂移上限, 不套二阶矩。参照是**模型预测**时预测与
+    实测的斑宽本就不同 (2026-12-08 标定 size_ratio 0.42-1.91), 二阶矩门会
+    把全部正样本判死。 ``use_shape_gate=True`` 只在参照本身也是实测帧时打开,
+    那时二阶矩与平场判比同口径、确实有区分力。
+    """
     if comparison is None:
         return False
     if comparison.similarity < min_similarity:
         return False
     if max(abs(comparison.drift_px[0]), abs(comparison.drift_px[1])) > max_zero_drift_px:
         return False
-    # NCC 对整体缩放/旋转过于宽容; 与平场判比共用同一份二阶矩门禁。
+    if not use_shape_gate:
+        return True
+    # NCC 对整体缩放/旋转过于宽容; 实测帧↔实测帧时共用平场的二阶矩门禁。
     moment_ok, _ = _shape_gate_text(comparison)
     return moment_ok
 

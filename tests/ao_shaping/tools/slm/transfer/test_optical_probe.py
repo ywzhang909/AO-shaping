@@ -762,10 +762,26 @@ def test_best_phase_sidecar_round_trip(tmp_path):
     assert loaded["zero_xy"] == pytest.approx((10.0, 20.0))
 
 
-def test_best_phase_gate_uses_ncc_shape_and_drift():
+def test_best_phase_gate_uses_ncc_floor_and_drift():
     reference = _spot()
     same = probe.assess_best_phase(reference, reference)
     assert probe.best_phase_ok(same) is True
-    stretched = probe.assess_best_phase(_spot(sigma=(11.4 * 1.4, 11.7 * 1.4)), reference)
-    assert probe.best_phase_ok(stretched) is False
+    # 2026-12-08 标定后 NCC 只是粗筛：无光帧 NCC=0，被挡住。
+    blank = probe.assess_best_phase(np.zeros_like(reference), reference)
+    assert probe.best_phase_ok(blank) is False
+    # 真正有区分力的是漂移：16 px 平移超过 12 px 上限。
+    shifted_near = probe.assess_best_phase(np.roll(reference, 10, axis=1), reference)
+    assert probe.best_phase_ok(shifted_near) is True
+    shifted_far = probe.assess_best_phase(np.roll(reference, 16, axis=1), reference)
+    assert probe.best_phase_ok(shifted_far) is False
     assert probe.best_phase_ok(None) is False
+
+
+def test_best_phase_gate_skips_moment_for_prediction_reference():
+    """预测参照的斑宽不可信；二阶矩门只在实测帧参照时启用。"""
+    reference = _spot()
+    stretched = probe.assess_best_phase(
+        _spot(sigma=(11.4 * 1.4, 11.7 * 1.4)), reference
+    )
+    assert probe.best_phase_ok(stretched) is True
+    assert probe.best_phase_ok(stretched, use_shape_gate=True) is False

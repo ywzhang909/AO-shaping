@@ -14,9 +14,12 @@
 * :func:`judge_warm_start` —— 用闭环自己的第一帧判"这条光路还是不是上次那条"。
 
 判据与 transfer 的复用判比**同一条**（:func:`~ao_shaping.tools.slm.transfer.
-optical_probe.assess_best_phase`：亚像素对心后的 NCC + 二阶矩 + 零点漂移硬上限），
-只是参照物换成了侧车里存的模型预测图/上一次实测帧。为什么不新写一套：光路复用
-的判据已经在真机上线（2026-12-08），再造一条阈值口径只会让两处结论互相打架。
+optical_probe.assess_best_phase` + :func:`~ao_shaping.tools.slm.transfer.
+optical_probe.best_phase_ok`：NCC 低门槛 + 零点漂移硬上限；参照也是实测帧时
+额外启用二阶矩门），只是参照物换成了侧车里存的模型预测图/上一次实测帧。
+为什么不新写一套：光路复用的判据已经在真机上线（2026-12-08），再造一条
+阈值口径只会让两处结论互相打架。阈值为 2026-12-08 真机 24 帧标定值
+（正样本 NCC 0.746-0.943 / 漂移 0.5-5.1 px），不再用早期的 0.85/40 px。
 
 失败关闭（fail-closed）
 =======================
@@ -40,8 +43,10 @@ BEST_PHASE_FILE = "_optical_probe_best.npz"
 
 #: 与 :mod:`ao_shaping.tools.slm.transfer.optical_probe` 保持同一默认阈值：
 #: 两处判据必须同一口径，否则"transfer 说没变、闭环说变了"。
-DEFAULT_MIN_SIMILARITY = 0.85
-DEFAULT_MAX_DRIFT_PX = 40.0
+#: 2026-12-08 真机标定：正样本 NCC 0.746-0.943（取 0.70 做粗筛），
+#: 漂移 0.5-5.1 px（取 12 px，16 px 整体平移已到 12.45 px）。
+DEFAULT_MIN_SIMILARITY = 0.70
+DEFAULT_MAX_DRIFT_PX = 12.0
 
 
 @dataclass(frozen=True)
@@ -241,8 +246,9 @@ def judge_warm_start(
     """用闭环自己的第一帧判"上次的最优相位在这条光路上还成立吗"。
 
     参照优先级：模型预测图（同相位、同网格）优先，其次上一次实测帧。判据走
-    :func:`~ao_shaping.tools.slm.transfer.optical_probe.assess_best_phase`，
-    与 transfer 复用判比同一套（NCC + 二阶矩 + 漂移上限）。
+    :func:`~ao_shaping.tools.slm.transfer.optical_probe.assess_best_phase` +
+    :func:`~ao_shaping.tools.slm.transfer.optical_probe.best_phase_ok`，
+    与 transfer 复用判比同一套（NCC 低门槛 + 漂移上限；实测帧参照再加二阶矩门）。
 
     Args:
         frame: 本次在复用相位下取到的 CCD 帧。
@@ -287,10 +293,13 @@ def judge_warm_start(
         if comparison is None:
             failures.append(f"{kind} 参照退化（不可判）")
             continue
+        # 参照为模型预测时不确定斑宽（2026-12-08 标定正样本 size_ratio 0.42-1.91），
+        # 二阶矩门会把正样本全部判死；参照为上一次实测帧时才启用形状门。
         ok = optical_probe.best_phase_ok(
             comparison,
             min_similarity=warm_start.min_similarity,
             max_zero_drift_px=warm_start.max_drift_px,
+            use_shape_gate=(kind != "prediction"),
         )
         reason = (
             f"相似度 {comparison.similarity:.3f}"
@@ -298,6 +307,8 @@ def judge_warm_start(
             f"漂移 {comparison.drift_px[0]:+.1f}/{comparison.drift_px[1]:+.1f} px"
             f"（上限 {warm_start.max_drift_px:.1f}）"
         )
+        if kind != "prediction":
+            reason += "；实测帧参照另验二阶矩形状门"
         if rescaled:
             reason += f"；参照尺寸 {reference.shape} 与本次帧 {current.shape} 不同，已重采样"
         if not ok:
