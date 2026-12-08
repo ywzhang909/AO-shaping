@@ -643,6 +643,7 @@ square / triangle / circle / star × seed / final，曝光 0.2 ms。脚本只读
 | 权威实测（各向异性） | {psf['authoritative']['fwhm_ccd_px'][0]:.1f} × {psf['authoritative']['fwhm_ccd_px'][1]:.1f} CCD px = {psf['authoritative']['fwhm_um'][0]:.1f} × {psf['authoritative']['fwhm_um'][1]:.1f} μm | 平场全帧实测，CCD 像元 2.2 μm；本轮从 pilot 窗口复算为 {psf['current_flat']['fwhm_ccd_xy'][0]:.2f} × {psf['current_flat']['fwhm_ccd_xy'][1]:.2f} CCD px | **唯一权威口径**，用于 PSF 残差与几何可达性 |
 | sweep 各向同性 | {psf['sweep_isotropic']['fwhm_camera_px']:.2f} camera px / {psf['sweep_isotropic']['fwhm_model_px']:.2f} model px | `bench_geometry.json`，尺度 0.9231 camera px per model px | 标量交叉核验，不替代各向异性 x/y |
 | 单位换算 | 1 窗口样本 = {WINDOW_STEP_CAM_PX:.0f} CCD px = {WINDOW_STEP_CAM_PX * CCD_PIXEL_UM:.1f} μm | pilot `window_step=2` | 避免把窗口样本误写成相机像素 |
+| 本轮 gated 残差 sigma | x {psf['residual_status']['gated_sigma_window_samples'][0]:.3f} / y {psf['residual_status']['gated_sigma_window_samples'][1]:.3f} 窗口样本 | 由门控平场 FWHM 与权威值之差反推，σ≥0 截断 | **y 分量为退化解**，见下段说明 |
 
 权威平场 FWHM 的几何均值是 {fmt(psf['authoritative']['geometric_mean_ccd_px'])} CCD px；sweep 的
 {psf['sweep_isotropic']['fwhm_camera_px']:.2f} camera px 介于 x/y 两轴之间，且
@@ -652,6 +653,16 @@ square / triangle / circle / star × seed / final，曝光 0.2 ms。脚本只读
 二者不矛盾：前者保留像散/采样导致的 x-y 不等宽，后者是 sweep 拟合出的等效各向同性宽度。
 本报告全程使用第一行的 x/y 权威值；任何把 16.66 model px 直接当成窗口样本、或把窗口样本直接当成
 camera px 的比较都作废。
+
+需要明确标注一处退化解：`gated_normalized` 使用的 PSF 残差是 **x 方向受约束、y 方向退化**的解，
+`gated_psf_sigma_samples` 的 y=0 不是拟合结果，而是非负下界截断——门控平场在 y 的 FWHM 约为
+{psf['residual_status']['gated_flat_fwhm_ccd_xy'][1]:.2f} CCD px，比权威
+{psf['residual_status']['authoritative_fwhm_ccd_px'][1]:.1f} CCD px 更宽，残差层只允许加模糊，
+因此 y 方向没有可用自由度。这意味着该 gated 口径的 **y 方向 PSF 未被有效约束**，不能读成一次
+各向异性 PSF 标定；**PSF 权威值仍待台架实测**回填。x 方向 sigma 为
+{psf['residual_status']['gated_sigma_window_samples'][0]:.3f} 窗口样本，是"把门控平场从
+{psf['residual_status']['gated_flat_fwhm_ccd_xy'][0]:.2f} CCD px 略压向权威 16.0 CCD px"的等效量，
+同样只应作为观测链近似。
 
 ## 结果
 
@@ -705,9 +716,15 @@ EE_ROI {fmt(old['median_model_ee_roi'])} / 实测 {fmt(old['median_measured_ee_r
 
 门控后平场 FWHM 残差 sigma 为 {np.asarray(pipe['gated_psf_sigma_samples']).round(3).tolist()}，
 全局平移为 {pipe['registration_shift_samples']} 窗口样本，平场增益为 {fmt(pipe['gated_flat_gain'])}。
-这里 PSF 残差只在 x 方向显著，y 方向门控平场已不窄于权威实测，不能再靠模糊“修好”。
+其中 y 分量为 0 是**退化解**：门控平场 y FWHM 为
+{psf['residual_status']['gated_flat_fwhm_ccd_xy'][1]:.2f} CCD px，已宽于权威
+{psf['residual_status']['authoritative_fwhm_ccd_px'][1]:.1f} CCD px，非负残差被截断到下限，
+因此该口径的 y 方向 PSF 未被有效约束，PSF 权威值仍待台架实测（详见「PSF 口径对账」与
+「局限与未确认量」）。
 
 ![平场径向剖面](figures/fig1_flat_radial_profile.png)
+
+图 1：pilot 平场径向剖面与权威 FWHM 对照；横轴为窗口样本单位，1 样本 = {WINDOW_STEP_CAM_PX:.0f} CCD px。
 
 ### 零级残留与光强账
 
@@ -720,6 +737,11 @@ star 的门控 DC 功率占比约 0.42–0.43，square / triangle / circle 只�
 算进远场（门控面积仅占控制网格 {100 * geom['gate_area_fraction']:.1f}%），不能把未调制的 0 级搬走。
 
 ![八组指标对比](figures/fig2_metrics_comparison.png)
+
+图 2：8 组 pilot 的五列指标对照。几何可达性按同量纲给出：以 CCD px 计
+{reach['side_to_psf_ratio_ccd_px']['long_axis']:.2f} / {reach['side_to_psf_ratio_ccd_px']['short_axis']:.2f}，
+以 μm 计 {reach['side_to_psf_ratio_um']['long_axis']:.2f} /
+{reach['side_to_psf_ratio_um']['short_axis']:.2f}，即为「2–3 个 PSF 分辨元」的来源；不改变该判定。
 
 ### PSF 物理上限
 
@@ -757,14 +779,40 @@ CV 中位数 {fmt(summary['gated_normalized']['median_measured_cv'])} 远高于�
 {fmt(summary['legacy_raw_normalized']['median_measured_ee_roi'])}。因此该指标不能再单独作为
 「模型不匹配」的证据；真正站得住的偏差是 CV、峰值比、总强度比与 28 对排序一致性。
 
+### 局限与未确认量
+
+- **gated PSF 的 y 方向未被有效约束**：`gated_psf_sigma_samples` 的 y 分量为 0，属非负截断的
+  退化解（门控平场 y FWHM 为 {psf['residual_status']['gated_flat_fwhm_ccd_xy'][1]:.2f} CCD px，
+  已宽于权威 {psf['residual_status']['authoritative_fwhm_ccd_px'][1]:.1f} CCD px），
+  不能当作一次各向异性 PSF 标定；**PSF 权威值仍待台架实测**。
+- 光瞳半径/中心沿用 2026-12-02 扫描与 `bench_geometry.json`，本轮未在机上复测；
+  可调范围为 {geom['pupil_radius_range_panel_px'][0]:.0f}–{geom['pupil_radius_range_panel_px'][1]:.0f} px。
+- pilot 实现的窗口/目标尺度按相机像素解释，与任务书物理口径相差 2.2×（目标边长）/ 4.4×（观察窗）。
+- 8 组采集的 `target` 排序低于随机，说明前向仍缺结构性项，不是参数微调能解决。
+- 本报告全程离线，**机上前向标定未完成**；未占用 SLM / CCD / 激光。
+
 ## (b) 多形状多相位采集可行性判定
 
-任务书给定的物理口径是 220 μm 窗口、80 μm 边长，换算为 100 / 36 CCD px（2.2 μm/px）。
-实测 PSF 为 35.2 × 28.6 μm（16 × 13 CCD px）：目标边长约为 PSF 长轴的 2.3 倍、短轴的 2.8 倍；
+任务书给定的物理口径是 220 μm 窗口、80 μm 边长，换算为 100 / 36.36 CCD px（2.2 μm/px）。
+实测 PSF 为 35.2 × 28.6 μm（16 × 13 CCD px）。按同一量纲比较：
+以 CCD px 计 {reach['side_to_psf_ratio_ccd_px']['long_axis']:.2f} /
+{reach['side_to_psf_ratio_ccd_px']['short_axis']:.2f}；
+以 μm 计 {reach['side_to_psf_ratio_um']['long_axis']:.2f} /
+{reach['side_to_psf_ratio_um']['short_axis']:.2f}。
+两个单位系统给出同一组 {reach['side_to_psf_ratio_um']['long_axis']:.2f}–{reach['side_to_psf_ratio_um']['short_axis']:.2f}，
+即目标边长约为 PSF 长轴的 2.3 倍、短轴的 2.8 倍；
+旧字段把 80 μm 直接除以 16 px / 13 px 得到 5.0 / 6.15 属量纲混用，已作废。
 CCD Nyquist 周期 4.4 μm，目标跨约 18 个 CCD 像元（pilot 采样步长 2 px 时约 9 个窗口样本）。
 按几何关系，**80 μm 形状可形成但只有 2–3 个 PSF 分辨元，属于下限边缘可达，不是高保真整形窗口**。
-需要说明实现口径差异：pilot 的 `window_span=220` / `side=80` 在代码里按相机像素解释
-（半窗 220 px、目标边 80 px，即全窗 440 px、目标 176 μm），比任务书的 80 μm 大约 2.2 倍；
+需要说明实现口径差异：pilot 的 `window_span=220` / `side=80` 在代码里按相机像素解释，
+即半窗 220 px、全窗 {reach['pilot_full_window_ccd_px']:.0f} px
+（{reach['pilot_full_window_ccd_px'] * CCD_PIXEL_UM:.0f} μm），目标边长
+{reach['pilot_side_px']:.0f} px = {reach['pilot_side_um']:.0f} μm；相对任务书，目标边长是
+{reach['pilot_side_to_task_side_ratio']:.1f} 倍、观察窗是
+{reach['pilot_window_to_task_window_ratio']:.1f} 倍。这个差异会直接影响 (b) 的参数填写：
+若沿用现有代码参数，必须按相机像素换算后再填（220 μm 窗口 → 50 px 半窗，80 μm 边长 →
+36.4 px）；本轮建议**沿用宽窗采集、再按任务口径裁剪评估 ROI**——零级残留落在目标窗之外，
+宽窗能同时记录 0 级与目标区，裁剪后 EE_ROI 才与任务书同口径。
 无论按哪个口径，结论同为“低阶形状可达、精细边缘不可达”。
 
 判定：**当前不建议直接启动 (b) 的完整多形状多相位采集**。前置条件是先做一次机上标定：
@@ -927,6 +975,20 @@ def main() -> None:
                                               * geometry["camera_px_per_model_px"]),
                 "basis": "bench_geometry.json sweep fit; scalar isotropic cross-check only",
             },
+            "residual_status": {
+                "legacy_sigma_window_samples": [float(value) for value in legacy_sigma],
+                "gated_sigma_window_samples": [float(value) for value in gated_sigma],
+                "gated_flat_fwhm_ccd_xy": [
+                    float(value * WINDOW_STEP_CAM_PX) for value in gated_fwhm_samples],
+                "authoritative_fwhm_ccd_px": list(AUTHORITATIVE_FWHM_CAM_PX),
+                "y_axis": (
+                    "degenerate: the gated flat y FWHM is "
+                    f"{float(gated_fwhm_samples[1] * WINDOW_STEP_CAM_PX):.2f} CCD px, wider than the "
+                    "authoritative 13.0 CCD px, so the non-negative residual is clipped at sigma=0; "
+                    "the gated convention's y PSF is not identifiable"
+                ),
+                "caveat": "该 gated 口径的 y 方向 PSF 未被有效约束；PSF 权威值仍待台架实测",
+            },
             "explanation": (
                 "Authoritative 16x13 CCD px preserves measured x-y anisotropy; sweep 15.52 camera px "
                 "and 16.66 model px are isotropic scalar fits, not interchangeable with window samples. "
@@ -966,17 +1028,40 @@ def main() -> None:
             "task_side_ccd_px": 36.36,
             "ccd_pixel_um": CCD_PIXEL_UM,
             "psf_fwhm_ccd_px": list(AUTHORITATIVE_FWHM_CAM_PX),
-            "side_to_psf_long_axis": 80.0 / AUTHORITATIVE_FWHM_CAM_PX[0],
-            "side_to_psf_short_axis": 80.0 / AUTHORITATIVE_FWHM_CAM_PX[1],
+            "side_to_psf_ratio_ccd_px": {
+                "long_axis": 36.36 / float(AUTHORITATIVE_FWHM_CAM_PX[0]),
+                "short_axis": 36.36 / float(AUTHORITATIVE_FWHM_CAM_PX[1]),
+                "basis": "target side 36.36 CCD px / PSF FWHM 16 x 13 CCD px",
+            },
+            "side_to_psf_ratio_um": {
+                "long_axis": 80.0 / (float(AUTHORITATIVE_FWHM_CAM_PX[0]) * CCD_PIXEL_UM),
+                "short_axis": 80.0 / (float(AUTHORITATIVE_FWHM_CAM_PX[1]) * CCD_PIXEL_UM),
+                "basis": "target side 80 um / PSF FWHM 35.2 x 28.6 um",
+            },
             "pilot_window_span_px_half": float(config["window_span"]),
+            "pilot_full_window_ccd_px": 2.0 * float(config["window_span"]),
             "pilot_side_px": float(config["side"]),
             "pilot_side_um": float(config["side"]) * CCD_PIXEL_UM,
+            "pilot_side_to_task_side_ratio": (float(config["side"]) * CCD_PIXEL_UM) / 80.0,
+            "pilot_window_to_task_window_ratio": (
+                2.0 * float(config["window_span"]) * CCD_PIXEL_UM / 220.0),
+            "pilot_interpretation": (
+                "pilot code interprets window_span / side in camera px: full window 440 CCD px "
+                "(968 um) and target side 176 um, i.e. 4.4x the task's 220 um window and 2.2x "
+                "the task's 80 um side"
+            ),
             "verdict": "geometrically reachable at 2-3 PSF resolution elements; marginal fidelity",
         },
         "limitations": [
             "No new on-bench pupil/PSF measurement this session; mark 机上前向标定未完成.",
             "Only 8 captures with target masks; no trainable (frame, target) -> phase pairs.",
             "Target-pair ordering remains at chance level; forward is not a final acceptance surface.",
+            "Gated PSF residual is degenerate in y: sigma_y=0 is clipped at the non-negative bound "
+            "because the gated flat y FWHM is 14.85 CCD px, wider than the authoritative 13.0 CCD px; "
+            "the gated convention's y PSF is not effectively constrained and the authoritative PSF "
+            "still awaits a bench measurement.",
+            "pilot code interprets window_span=220 / side=80 as camera px: full window 440 CCD px "
+            "and target side 176 um, i.e. 4.4x / 2.2x the task's 220 um / 80 um.",
         ],
     }
     (OUT_DIR / "evidence.json").write_text(
