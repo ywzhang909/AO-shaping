@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import click
 import numpy as np
@@ -580,6 +580,159 @@ def _run_gray_scan(params, *, slm, camera, scan: _GrayScan, ref_center, test_cen
             )
     return eta, p_ref_arr, p_test_arr, ref_center, test_center
 
+def _lr_open_camera(params: LutRunnerParams) -> tuple[Any, float]:
+    """打开远场相机并按位深估计饱和满量程。"""
+    logger.info(
+        "Opening {} camera (id={}, exposure={:.3f} ms)...",
+        params.camera_type,
+        params.cam_id,
+        params.exposure_ms,
+    )
+    if params.camera_type == "daheng":
+        camera = open_camera("daheng", params.cam_id, params.exposure_ms)
+    else:
+        camera = open_camera("miicam", params.cam_id, params.exposure_ms)
+
+    # Estimate full-well based on bit depth (for saturation detection)
+    cam_bit_depth = getattr(camera, "bit_depth", None) or getattr(camera, "_bit_depth", 8)
+    full_well = float((1 << cam_bit_depth) - 1)
+    logger.info("Camera: {} bit, full_well={:.0f}", cam_bit_depth, full_well)
+    return camera, full_well
+
+
+def _lr_calibration_frame(
+    slm: Santec,
+    camera: Any,
+    params: LutRunnerParams,
+    gray_for_2pi: float,
+    half_h: int,
+    slm_width: int,
+    run_dir: Path,
+    full_well: float,
+    final_exposure_ms: float,
+) -> tuple[Any, Any, float]:
+    """双半屏满深闪耀定标帧 → 光斑中心与稳定后的曝光。"""
+    # Reference half: full-depth blaze at gray_for_2pi
+    ref_calib = depth_pattern(params.period_ref, gray_for_2pi, half_h, slm_width)
+    # Test half: also full-depth blaze for calibration
+    test_calib = depth_pattern(params.period_test, gray_for_2pi, half_h, slm_width)
+    calib_pattern = stack_halves(ref_calib, test_calib, axis=0)
+
+    slm.display_data(calib_pattern)
+
+    calib_frame = np.asarray(
+        camera.get_numpy_image(n_sample=params.n_frames, skip_first=True),
+        dtype=np.float64,
+    )
+    logger.info(
+        "Calibration frame captured: shape={}, max={}",
+        calib_frame.shape,
+        calib_frame.max(),
+    )
+
+    spots = _locate_spots(
+        calib_frame, params.period_ref, params.period_test, params.spot_window
+    )
+    ref_center = spots["ref"]
+    test_center = spots["test"]
+
+    # Joint exposure settle BEFORE the scan — exposure must stay constant
+    # across every gray point so invert_depth_scan's model holds.
+    final_exposure_ms = _joint_exposure_settle(
+        [(ref_center, params.spot_window), (test_center, params.spot_window)],
+        full_well,
+        camera,
+        final_exposure_ms,
+        params.bright_floor,
+        params.saturation_stop,
+    )
+
+    logger.info(
+        "Spot centers — ref: {}, test: {}",
+        ref_center,
+        test_center,
+    )
+
+    # Save calibration frame
+    np.save(run_dir / "calibration_frame.npy", calib_frame)
+    return ref_center, test_center, final_exposure_ms
+
+
+def _lr_save_plot(
+    run_dir: Path,
+    params: LutRunnerParams,
+    g_values: np.ndarray,
+    eta: np.ndarray,
+    phi: np.ndarray,
+    t_grid: np.ndarray,
+    inverse_gray: np.ndarray,
+    gray_for_2pi: float,
+) -> None:
+    """η / φ / 逆 LUT 三联图落盘 PNG（matplotlib 延迟导入）。"""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+
+    # (a) eta vs g
+    axes[0].plot(g_values, eta, "o-", markersize=3)
+    axes[0].set_xlabel("Gray value")
+    axes[0].set_ylabel("η (+1 efficiency ratio)")
+    axes[0].set_title(f"Diffraction efficiency ({params.method})")
+    axes[0].grid(True, alpha=0.3)
+
+    # (b) recovered phi vs g
+    axes[1].plot(g_values, phi, "s-", markersize=3)
+    axes[1].set_xlabel("Gray value")
+    axes[1].set_ylabel("Phase (rad)")
+    axes[1].set_title("Recovered phase vs gray")
+    axes[1].grid(True, alpha=0.3)
+
+    # (c) inverse LUT: phase → gray
+    axes[2].plot(t_grid, inverse_gray, "D-", markersize=2)
+    axes[2].set_xlabel("Phase (rad)")
+    axes[2].set_ylabel("Gray value")
+    axes[2].set_title("Inverse LUT (phase → gray)")
+    axes[2].grid(True, alpha=0.3)
+
+    fig.suptitle(
+        f"SLM LUT Calibration — method={params.method}, λ={params.slm_wavelength}nm, "
+        f"2π gray={gray_for_2pi}",
+        fontsize=12,
+    )
+    fig.tight_layout()
+    plot_path = run_dir / "lut_calibration.png"
+    fig.savefig(plot_path, dpi=150, bbox_inches="tight")
+    logger.info("Calibration plot saved: {}", plot_path)
+    if params.display:
+        plt.show()
+    plt.close(fig)
+
+
+def _lr_lut_meta(
+    params: LutRunnerParams,
+    ref_center: Any,
+    test_center: Any,
+    gray_for_2pi: float,
+    final_exposure_ms: float,
+) -> dict:
+    """LUT 产物溯源元数据（save_lut 与 records.pkl 共用同一份）。"""
+    spot_centers = {"ref": list(ref_center), "test": list(test_center)}
+    return {
+        "method": params.method,
+        "period_ref": params.period_ref,
+        "period_test": params.period_test,
+        "gray_step": params.gray_step,
+        "gray_for_2pi": gray_for_2pi,
+        "slm_wavelength": params.slm_wavelength,
+        "spot_centers": spot_centers,
+        "exposure_final_ms": final_exposure_ms,
+        "timestamp": datetime.now().isoformat(),
+    }
+
+
 @click.command()
 @with_params(LutRunnerParams, kw_name="params")
 def run(params: LutRunnerParams) -> None:
@@ -643,79 +796,19 @@ def run(params: LutRunnerParams) -> None:
         # ═══════════════════════════════════════════════════════════════════
         # 2. Open camera
         # ═══════════════════════════════════════════════════════════════════
-        logger.info(
-            "Opening {} camera (id={}, exposure={:.3f} ms)...",
-            params.camera_type,
-            params.cam_id,
-            params.exposure_ms,
-        )
-        if params.camera_type == "daheng":
-            camera = open_camera("daheng", params.cam_id, params.exposure_ms)
-        else:
-            camera = open_camera("miicam", params.cam_id, params.exposure_ms)
-        final_exposure_ms = params.exposure_ms
-
-        # Estimate full-well based on bit depth (for saturation detection)
-        cam_bit_depth = getattr(camera, "bit_depth", None) or getattr(camera, "_bit_depth", 8)
-        full_well = float((1 << cam_bit_depth) - 1)
-        logger.info("Camera: {} bit, full_well={:.0f}", cam_bit_depth, full_well)
+        camera, full_well = _lr_open_camera(params)
 
         # ═══════════════════════════════════════════════════════════════════
         # 3. Locate spots from CALIBRATION frame
         # ═══════════════════════════════════════════════════════════════════
         logger.info("Building calibration frame (full-depth blaze on both halves)...")
-
         # Half-screen patterns: ref on top, test on bottom.  Each half is
         # slm_height//2 rows so stack_halves produces the FULL panel height.
         half_h = slm_height // 2
-
-        # Reference half: full-depth blaze at gray_for_2pi
-        ref_calib = depth_pattern(
-            params.period_ref, gray_for_2pi, half_h, slm_width
+        ref_center, test_center, final_exposure_ms = _lr_calibration_frame(
+            slm, camera, params, gray_for_2pi, half_h, slm_width, run_dir,
+            full_well, final_exposure_ms,
         )
-        # Test half: also full-depth blaze for calibration
-        test_calib = depth_pattern(
-            params.period_test, gray_for_2pi, half_h, slm_width
-        )
-        calib_pattern = stack_halves(ref_calib, test_calib, axis=0)
-
-        slm.display_data(calib_pattern)
-
-        calib_frame = np.asarray(
-            camera.get_numpy_image(n_sample=params.n_frames, skip_first=True),
-            dtype=np.float64,
-        )
-        logger.info(
-            "Calibration frame captured: shape={}, max={}",
-            calib_frame.shape,
-            calib_frame.max(),
-        )
-
-        spots = _locate_spots(
-            calib_frame, params.period_ref, params.period_test, params.spot_window
-        )
-        ref_center = spots["ref"]
-        test_center = spots["test"]
-
-        # Joint exposure settle BEFORE the scan — exposure must stay constant
-        # across every gray point so invert_depth_scan's model holds.
-        final_exposure_ms = _joint_exposure_settle(
-            [(ref_center, params.spot_window), (test_center, params.spot_window)],
-            full_well,
-            camera,
-            final_exposure_ms,
-            params.bright_floor,
-            params.saturation_stop,
-        )
-
-        logger.info(
-            "Spot centers — ref: {}, test: {}",
-            ref_center,
-            test_center,
-        )
-
-        # Save calibration frame
-        np.save(run_dir / "calibration_frame.npy", calib_frame)
 
         # ═══════════════════════════════════════════════════════════════════
         # 4. Build scan gray values
@@ -776,11 +869,6 @@ def run(params: LutRunnerParams) -> None:
         # ═══════════════════════════════════════════════════════════════════
         # 6. Inversion + artifacts
         # ═══════════════════════════════════════════════════════════════════
-        import matplotlib
-
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-
         if params.method == "depth":
             phi = invert_depth_scan(eta)
         else:
@@ -790,58 +878,14 @@ def run(params: LutRunnerParams) -> None:
         t_grid, inverse_gray = build_inverse_lut(phi, g_values, n=1024)
 
         # ── Save plots ──
-        fig, axes = plt.subplots(1, 3, figsize=(18, 5))
-
-        # (a) eta vs g
-        axes[0].plot(g_values, eta, "o-", markersize=3)
-        axes[0].set_xlabel("Gray value")
-        axes[0].set_ylabel("η (+1 efficiency ratio)")
-        axes[0].set_title(f"Diffraction efficiency ({params.method})")
-        axes[0].grid(True, alpha=0.3)
-
-        # (b) recovered phi vs g
-        axes[1].plot(g_values, phi, "s-", markersize=3)
-        axes[1].set_xlabel("Gray value")
-        axes[1].set_ylabel("Phase (rad)")
-        axes[1].set_title("Recovered phase vs gray")
-        axes[1].grid(True, alpha=0.3)
-
-        # (c) inverse LUT: phase → gray
-        axes[2].plot(t_grid, inverse_gray, "D-", markersize=2)
-        axes[2].set_xlabel("Phase (rad)")
-        axes[2].set_ylabel("Gray value")
-        axes[2].set_title("Inverse LUT (phase → gray)")
-        axes[2].grid(True, alpha=0.3)
-
-        fig.suptitle(
-            f"SLM LUT Calibration — method={params.method}, λ={params.slm_wavelength}nm, "
-            f"2π gray={gray_for_2pi}",
-            fontsize=12,
+        _lr_save_plot(
+            run_dir, params, g_values, eta, phi, t_grid, inverse_gray, gray_for_2pi
         )
-        fig.tight_layout()
-        plot_path = run_dir / "lut_calibration.png"
-        fig.savefig(plot_path, dpi=150, bbox_inches="tight")
-        logger.info("Calibration plot saved: {}", plot_path)
-        if params.display:
-            plt.show()
-        plt.close(fig)
 
         # ── Save LUT artifacts via slm_lut.save_lut ──
-        spot_centers = {
-            "ref": list(ref_center),
-            "test": list(test_center),
-        }
-        meta = {
-            "method": params.method,
-            "period_ref": params.period_ref,
-            "period_test": params.period_test,
-            "gray_step": params.gray_step,
-            "gray_for_2pi": gray_for_2pi,
-            "slm_wavelength": params.slm_wavelength,
-            "spot_centers": spot_centers,
-            "exposure_final_ms": final_exposure_ms,
-            "timestamp": datetime.now().isoformat(),
-        }
+        meta = _lr_lut_meta(
+            params, ref_center, test_center, gray_for_2pi, final_exposure_ms
+        )
 
         lut_dir = run_dir / "lut"
         save_lut(lut_dir, g_values, phi, inverse_gray, meta=meta)

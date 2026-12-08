@@ -494,7 +494,7 @@ class DahengCamera(BaseCamera):
         self.__update_properties()
         stream = self.cam.data_stream[0]
         # 预分配缓冲必须在 stream_on 之前设; 设备上的 StreamAnnouncedBufferCount
-        # 要到 stream_on 才生效 (2026-12-07 真机实测: 设 4 前后均为 0, 开流后为 4)。
+        # 要到 stream_on 才生效 (2026-12-07 实验系统实测: 设 4 前后均为 0, 开流后为 4)。
         stream.set_acquisition_buffer_number(self.STREAM_BUFFER_COUNT)
         stream_mode = stream.StreamBufferHandlingMode
         stream_mode.set(constants.GxDSStreamBufferHandlingModeEntry.NEWEST_ONLY.value)

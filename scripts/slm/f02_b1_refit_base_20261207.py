@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F02 B-1 物理前向真实重拟合的准备与留档入口（离线，不碰设备）。
+"""F02 B-1 物理预测真实重拟合的准备与留档入口（离线，不碰设备）。
 
 背景
 ----
@@ -245,7 +245,7 @@ def write_artefacts(out: Path, args: argparse.Namespace, derived_info: dict[str,
     metrics = provenance["metrics"]
     gates = provenance["gates"]
     results = {
-        "status": "真实 B-1 物理前向重拟合完成",
+        "status": "真实 B-1 物理预测重拟合完成",
         "generated": utc_now(),
         "command": "python scripts/slm/f02_b1_refit_base_20261207.py "
                    + ("--dry-run " if args.dry_run else "") + f"--iterations {args.iterations}",
@@ -284,7 +284,7 @@ def write_artefacts(out: Path, args: argparse.Namespace, derived_info: dict[str,
     base_val = metrics["base"]["validation"]
     refit_val = metrics["refit"]["validation"]
     lines = [
-        "# F02 B-1 128 网格物理前向重拟合（2026-12-07）",
+        "# F02 B-1 128 网格物理预测重拟合（2026-12-07）",
         "",
         "## 结论",
         "",

@@ -143,6 +143,7 @@ _FLOOR_PROBE = "src/ao_shaping/tools/ccd/floor_probe.py"
 _GS_REFINE = "src/ao_shaping/optimizer/wfless/slm_gs_refine.py"
 _RMS_DM = "src/ao_shaping/optimizer/wf/rms.py"
 _CLOSED_LOOP = "src/ao_shaping/optimizer/wf/closed_loop.py"
+_CLOSED_LOOP_SHAPING = "src/ao_shaping/gui/slm/closed_loop_shaping.py"
 _ABBA_PROBE = "src/ao_shaping/tools/zernike/abba_probe.py"
 _CAPRESP = "src/ao_shaping/tools/slm/transfer/capture_response.py"
 _OBJ = "src/ao_shaping/utils/image/target/objective.py"
@@ -247,7 +248,20 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_TRAIN_AMP, "_build_model_setup", 50, 1, 32),
     (_TRAIN_AMP, "_build_loss_mask", 40, 1, 25),
     (_TRAIN_AMP, "_finalize", 70, 1, 50),
-    (_THORLAB_WFS, "load_dll", 391, 0, 351),
+    # 第 196 批 (2026-12-08): load_dll 351→19, 按段注释逐字外提 10 个 _bind_*。
+    # 先建特征化网 test_thorlab_load_dll_bindings (fake CDLL 录全 64 绑定面 +
+    # SHA-256 金表), 拆分前后同一金表通过; ceiling 391→实测, 债务同步缩小。
+    (_THORLAB_WFS, "load_dll", 19, 0, 19),
+    (_THORLAB_WFS, "_bind_instrument_functions", 22, 0, 22),
+    (_THORLAB_WFS, "_bind_camera_config_functions", 19, 0, 19),
+    (_THORLAB_WFS, "_bind_exposure_gain_functions", 34, 0, 34),
+    (_THORLAB_WFS, "_bind_trigger_mla_functions", 46, 0, 46),
+    (_THORLAB_WFS, "_bind_pupil_reference_functions", 23, 0, 23),
+    (_THORLAB_WFS, "_bind_image_functions", 46, 0, 46),
+    (_THORLAB_WFS, "_bind_line_spot_functions", 46, 0, 46),
+    (_THORLAB_WFS, "_bind_spot_measurement_functions", 44, 0, 44),
+    (_THORLAB_WFS, "_bind_utility_functions", 45, 0, 45),
+    (_THORLAB_WFS, "_bind_calibration_functions", 25, 0, 25),
     (_ZERNIKE_DEBUG_VIEWER, "_render_main", 389, 7, 349),
     (_CAPTURE, "capture", 333, 7, 333),
     # 第 192 批 (2026-12-08): capture 358→323, 尾块逐字外提 (optical-probe 参照
@@ -303,7 +317,13 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_WF, "_round_geometry_preflight", 60, 1, 42),
     (_WF, "_offline_synthesize", 130, 3, 108),
     (_WF, "_round_calibration_stages", 70, 1, 52),
-    (_LUT, "run", 380, 3, 329),
+    # 第 197 批 (2026-12-08): run 328→219, 相机开启/基线定位/绘图/meta 四段
+    # 逐字外提为 _lr_*; 纯逻辑两枚补离线网 test_slm_lut_artifacts。
+    (_LUT, "run", 219, 3, 219),
+    (_LUT, "_lr_open_camera", 18, 1, 18),
+    (_LUT, "_lr_calibration_frame", 56, 0, 56),
+    (_LUT, "_lr_save_plot", 51, 1, 51),
+    (_LUT, "_lr_lut_meta", 20, 0, 20),
     (_LUT, "_run_gray_scan", 115, 2, 91),
     (_IO, "render_recorder_gif", 160, 4, 113),
     (_IO, "_gif_frames", 200, 5, 149),
@@ -603,6 +623,17 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_WAVEFRONT_CORRECTION, "_default_calc", 155, 1, 134),
     (_WAVEFRONT_CORRECTION, "_wc_fit_correction_map", 66, 1, 57),
     (_WAVEFRONT_CORRECTION, "_wc_detect_outliers", 58, 1, 50),
+    # 第 194 批 (2026-12-08): ClosedLoopRunner.run 348→258, 曝光读取/自动曝光
+    # 预检/起点基线逐字外提; 接受与被拒两路样本登记除 label 前缀外逐字相同,
+    # 合并为 _cl_register_sample。
+    (_CLOSED_LOOP_SHAPING, "run", 258, 5, 258),
+    (_CLOSED_LOOP_SHAPING, "_cl_apply_bench_exposure", 10, 2, 10),
+    (_CLOSED_LOOP_SHAPING, "_cl_auto_expose", 31, 1, 31),
+    (_CLOSED_LOOP_SHAPING, "_cl_seed_baseline", 30, 1, 30),
+    (_CLOSED_LOOP_SHAPING, "_cl_register_sample", 32, 1, 32),
+    # 第 195 批 (2026-12-08): CaptureRoundWriter 迁移把 capture 长回 348 (>333),
+    # 新增的 2π 灰度读取块逐字外提为 _cap_read_slm_2pi_gray, 回到 333=ceiling。
+    (_CAPTURE, "_cap_read_slm_2pi_gray", 20, 1, 20),
     ]
 
 _TABLE_BUILD_ERROR = ""

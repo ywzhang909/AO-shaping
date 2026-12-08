@@ -91,7 +91,7 @@ $env:PYTHONPATH=''; .\.venv\Scripts\python.exe -m pytest tests/ao_shaping/tools/
 $env:PYTHONPATH=''; .\.venv\Scripts\python.exe -m pytest tests/ao_shaping/tools/slm/transfer/test_acceptance_state.py tests/ao_shaping/tools/slm/transfer/test_acceptance_gate_wiring.py tests/ao_shaping/tools/slm/transfer/test_acceptance_loop.py tests/ao_shaping/tools/slm/transfer/test_run_success_session.py tests/ao_shaping/utils/io/test_run_success.py tests/ao_shaping/tools/slm/transfer/test_protocol.py tests/ao_shaping/tools/slm/transfer/test_zero_overlap.py tests/ao_shaping/tools/slm/transfer/test_learn_psf.py tests/ao_shaping/utils/image/test_direction_metrics.py tests/ao_shaping/tools/slm/test_transfer_direction.py tests/ao_shaping/scripts/test_direction_amplitude_abba_20261201.py tests/ao_shaping/algorithm/test_local_residual_models.py -q -p no:cacheprovider
 ```
 
-退出码 `0`，`232 passed, 2 warnings`（warning 为 `test_learn_psf.py::test_fit_loss_snapshot_carries_the_physical_model_configuration` 中既有的 numpy 除零 RuntimeWarning，不是失败）。首次尝试曾误写不存在的 `test_preflight_zero_overlap.py`，pytest 以退出码 `4` 报 `file or directory not found`；已从命令中剔除并重跑通过。
+退出码 `0`，`232 passed, 2 warnings`（warning 为 `test_learn_psf.py::test_fit_loss_snapshot_carries_the_physical_model_configuration` 中既有的 numpy 除零 RuntimeWarning，不是失败）。首次尝试曾误写不存在的 `test_preflight_zero_overlap.py`，pytest 以退出码 `4` 报 `file or directory not found`；已从命令中剔除并重在线实现过。
 
 ### 4.4 静态检查与知识图谱
 
@@ -126,4 +126,4 @@ $env:PYTHONPATH=''; .\.venv\Scripts\python.exe -m pytest tests/ao_shaping/script
 - 本轮所有判决来自离线 mock 与既有离线产物；**不构成设备通过、可搬光收益或阈值晋级证据**。
 - `run_success.json` 在 USB 错误码未采集时必然带 `gaps` 且判 `indeterminate`/`no_success`；真实设备运行需补：SLM 打开失败错误码采集、释放-重开间隔实测、独立 CCD 证据落盘后再复核 `run_success` 三段门。
 - F02 的 checkpoint 重载预测回归依赖 `fit.py` 车道合并；F04 的差分监督同样属该车道；F05 的静态/学习 PSF 同预算复比、F06/F07 的方向冗余与 ABBA 判据晋级均需 E2/E3 实测数据；F08 的三种残差族目前只有合成数据证据。以上均保持“未验证”，不因本轮离线测试通过而升级。
-- 光路复用快路径在真实运行中会打开设备；本轮测试已显式关闭它，后续任何上机验证须按 `docs/dev/hardware_discipline.md` 与 `libs/skills/ao-optical-path-calibration/SKILL.md` 执行六步探测并记录光路状态。
+- 光路复用快路径在真实运行中会打开设备；本轮测试已显式关闭它，后续任何实验验证须按 `docs/dev/hardware_discipline.md` 与 `libs/skills/ao-optical-path-calibration/SKILL.md` 执行六步探测并记录光路状态。

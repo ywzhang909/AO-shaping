@@ -187,14 +187,15 @@ def test_fsm_roundtrip(storage):
 
 def test_fsm_out_of_range(storage):
     path = storage.upc_path("FSMPosition.txt")
-    path.write_text("1001.0 0.0\n", encoding="utf-8")
+    path.write_text(f"{POSITION_LIMIT + 0.5} 0.0\n", encoding="utf-8")
     assert storage.load_fsm(path) is None
-    path.write_text("-1000.5 0.0\n", encoding="utf-8")
+    path.write_text(f"{-POSITION_LIMIT - 0.5} 0.0\n", encoding="utf-8")
     assert storage.load_fsm(path) is None
     path.write_text("1e999 0.0\n", encoding="utf-8")
     assert storage.load_fsm(path) is None
-    path.write_text("1000.0 -1000.0\n", encoding="utf-8")
-    assert storage.load_fsm(path) == (1000.0, -1000.0)
+    inside = POSITION_LIMIT - 1.0
+    path.write_text(f"{inside} {-inside}\n", encoding="utf-8")
+    assert storage.load_fsm(path) == (inside, -inside)
 
 
 def test_fsm_range_boundary_follows_position_limit(storage):

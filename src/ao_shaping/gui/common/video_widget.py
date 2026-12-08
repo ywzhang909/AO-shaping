@@ -65,7 +65,7 @@ _ROI_COLOR = QColor(255, 120, 80)
 _INFO_BG = QColor(0, 0, 0, 150)
 _INFO_FG = QColor(225, 225, 235)
 
-#: 质心十字线的半臂长 (叠加层像素)
+#: 质心十字线的半变体长 (叠加层像素)
 CROSSHAIR_ARM_PX = 16.0
 
 #: 均衡模式 (对外 API 的合法取值)

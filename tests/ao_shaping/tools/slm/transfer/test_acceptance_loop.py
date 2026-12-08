@@ -119,7 +119,7 @@ def test_build_fit_model_forwards_train_all_only_when_set(tmp_path, monkeypatch)
     class _Reached(Exception):
         """测试到这里就停: 只验证接线, 不跑真正的拟合。"""
 
-    def fake_load(directory, size, span, samples=None):
+    def fake_load(directory, size, span, samples=None, *, return_noise=False):
         seen["kwargs"] = dict(samples=samples)
         raise _Reached
 
@@ -130,7 +130,8 @@ def test_build_fit_model_forwards_train_all_only_when_set(tmp_path, monkeypatch)
 
     seen.clear()
 
-    def fake_load_all(directory, size, span, samples=None, *, train_all=False):
+    def fake_load_all(directory, size, span, samples=None, *, train_all=False,
+                      return_noise=False):
         seen["kwargs"] = dict(samples=samples, train_all=train_all)
         raise _Reached
 

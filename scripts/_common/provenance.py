@@ -3923,29 +3923,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
         ),
     ),
-    "report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run6_analysis_v2.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="硬件采集已落盘 + 离线判读 (replay_20261204)；不占 SLM / CCD / 激光",
-        note=(
-            "run6 同方向多幅值 ABBA v2 判读速览 (0941b324, 12-05 合入时未登记溯源, "
-            "本条 2026-12-07 CI 清账补登)；逐方向×幅值×块差分/SNR/余弦/β，"
-            "同目录 run6_analysis_v2.json 为机器可读证据。"
-        ),
-        extra_scripts=(
-            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
-        ),
-    ),
-    "report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run7_analysis_v2.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="硬件采集已落盘 + 离线判读 (replay_20261204)；不占 SLM / CCD / 激光",
-        note=(
-            "run7 同方向多幅值 ABBA v2 判读速览 (0941b324, 12-05 合入时未登记溯源, "
-            "本条 2026-12-07 CI 清账补登)；同目录 run7_analysis_v2.json 为机器可读证据。"
-        ),
-        extra_scripts=(
-            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
-        ),
-    ),
     "report/shape_trials/direction_amplitude_abba_20261201/run1/amplitude_abba_analysis.md": ReportProvenance(
         script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
         command=(

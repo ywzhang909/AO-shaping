@@ -503,6 +503,28 @@ def _cap_probe_frames(args, label: str) -> int:
     return int(args.frames)
 
 
+def _cap_read_slm_2pi_gray(slm: Any, slm_number: int) -> dict[str, Any]:
+    """读 SLM 物理 2π 灰度（诊断/上报用，绝不是 rad→gray 编码标度）: 设备动态值。
+
+    上一轮 run7 没记它，β 归因只能回落 993。这里写进 config.json +
+    每条 manifest 行 + 采集日志；读不到就留空，绝不阻断采集。
+    """
+    slm_2pi_record: dict[str, Any] = {}
+    try:
+        wl_nm, gray_2pi = slm.get_wavelength_info()
+        slm_2pi_record = {
+            "slm_wavelength_nm": int(wl_nm),
+            "slm_physical_two_pi_gray": float(gray_2pi),
+        }
+        logger.info(
+            f"SLM 物理 2π 灰度（设备动态读值）: {float(gray_2pi):.2f} "
+            f"@ {int(wl_nm)} nm (slm#{slm_number})"
+        )
+    except Exception as exc:  # policy: 物理 2π 灰度读不到仅跳过上报，不阻断采集
+        logger.warning(f"读取 SLM 物理 2π 灰度失败（跳过上报）: {exc!r}")
+    return slm_2pi_record
+
+
 def _cap_settle_enabled(args) -> bool:
     """Whether the frozen settle gate runs (default on; ``--no-settle-gate`` off)."""
     return bool(getattr(args, "settle_gate", True))
@@ -1027,22 +1049,7 @@ def capture(args, *, on_frame=None):
                 slm_serial[0] = getattr(slm, "serial_number", None)
             except Exception as exc:  # policy: 序列号读不到仅跳过按序列号保存（离线/仿真面板无此属性）
                 logger.warning(f"无法读取 SLM 序列号, 跳过最新模型按序列号保存: {exc!r}")
-            # 设备物理 2π 灰度（诊断/上报用，绝不是 rad→gray 编码标度）: SLM 已打开时读一次
-            # 设备动态值。上一轮 run7 没记它，β 归因只能回落 993。这里写进 config.json +
-            # 每条 manifest 行 + 采集日志；读不到就留空，绝不阻断采集。
-            slm_2pi_record: dict[str, Any] = {}
-            try:
-                wl_nm, gray_2pi = slm.get_wavelength_info()
-                slm_2pi_record = {
-                    "slm_wavelength_nm": int(wl_nm),
-                    "slm_physical_two_pi_gray": float(gray_2pi),
-                }
-                logger.info(
-                    f"SLM 物理 2π 灰度（设备动态读值）: {float(gray_2pi):.2f} "
-                    f"@ {int(wl_nm)} nm (slm#{args.slm_number})"
-                )
-            except Exception as exc:  # policy: 物理 2π 灰度读不到仅跳过上报，不阻断采集
-                logger.warning(f"读取 SLM 物理 2π 灰度失败（跳过上报）: {exc!r}")
+            slm_2pi_record = _cap_read_slm_2pi_gray(slm, int(args.slm_number))
             config.update(slm_2pi_record)
             slm.set_phase_overlay(None)
             try:

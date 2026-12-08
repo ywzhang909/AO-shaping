@@ -6538,3 +6538,85 @@ help golden/CLI 快照/形状词表镜像三处）、`71d274f2`（复用会话 �
 `8c35a50d` 设计回灌：`_sq_resolve_objective` / `_sq_record_vec_factory` 两缝 + 删除重复 basis 校验
 副本）。两批守卫行与体积基线均同 commit 重钉；193 批按 CI 口径 per-file 重跑 optimizer 全目录 +
 形状/尺寸守卫 465 项绿。
+
+**#205 第 194 批（2026-12-08）**：`gui/slm/closed_loop_shaping.py::ClosedLoopRunner.run`
+348→258（首注：此前未钉）。曝光读取 / 自动曝光预检 / 起点基线三段逐字外提为
+`_cl_apply_bench_exposure` / `_cl_auto_expose` / `_cl_seed_baseline`（故障原因以
+`(str | None, …)` 返回、`_finish` 语义留在 `run`）；接受与被拒两路样本登记除 label
+前缀外逐字相同，合并为 `_cl_register_sample(rejected=…)`。守卫 5 行与体积基线
+（2254→2272）同 commit 钉住；行为网 gui/slm 全目录 + conventions + acceptance_state +
+mil_transfer_rounds + collect_closed_loop_timing + beam_quality_shell 共 1350 通过。
+
+**#205 第 195 批 + 外部迁移收口（2026-12-08）**：外部 `87d46ed9`（CaptureRoundWriter
+迁移）与 `f532c028`（local-wins 合并）把 master 重新弄红三处——① `capture` 长回
+348（>ceiling 333）：新增 2π 灰度读取块逐字外提 `_cap_read_slm_2pi_gray`，回 333；
+② `build_fit_model` 恒传 `return_noise` 但 monkeypatch 老签名 `fake_load` 未同步：
+测试两枚 fake 补 `return_noise` 形参（train_all 钉法不变），fit.py 失实契约注释改写；
+③ 体积基线 6 条按实测重钉（fit 966 / settingsdialog 869 新越线入册待拆，
+mainwindow 2092 / daheng 1449 / app 1078 / sim_beam_combining 1067 增长重钉）。
+验证：guards + gate + transfer 689 + closed_loop 网全绿。fit/settingsdialog 列入
+#205 后续批目标。
+
+**#205 第 196 批 + 外部测试红收口（2026-12-08）**：`_thorlab_wfs.load_dll` 351→19
+（nest 0 纯绑定表）——**先建特征化网** `test_thorlab_load_dll_bindings`（fake CDLL
+录全 64 个 restype/argtypes，规范化 = 模块标识别名/POINTER 递归/`__name__`，
+SHA-256 金表；repr 方案因 numpy/ctypes 类 repr 跨环境漂移被容器实证否决），
+再按段注释逐字外提 10 个 `_bind_*`，拆分前后同一金表通过。另修 `87d2f119`
+自带的自相矛盾测试 `test_tm_from_params`（`from_params` 显式传全部默认值 vs
+断言原始 kwargs 相等；改为构造前捕获签名默认值、两侧合并后比较）。守卫
+load_dll 行 391→19 重钉 + 10 helper 行；容器 drivers 全套件 + 守卫 + 尺寸门禁
+1926 通过。
+
+**#205 第 197 批（2026-12-08）**：`lut_runner.run` 328→219——相机开启 / 基线定位+
+曝光稳定 / 三联图 / 溯源 meta 四段逐字外提为 `_lr_open_camera` /
+`_lr_calibration_frame` / `_lr_save_plot` / `_lr_lut_meta`。两处教训入册：
+① **装饰器锚点陷阱**——helper 插在 `def run` 前会把 `@click.command`/`@with_params`
+隔到首个 helper 头上（`test_cli_argv_binding` 抓到：`run is not a Command` 且 click
+清单发现 `_lr_open_camera`），已把装饰器归位 `run`；② `probe_flags` 的
+`body_literals` 金表按 AST 遍历序钉全模块函数体字面量，逐字拆分合法位移顺序 +
+4 枚 helper docstring（115→119, sha d2b2c3a60096ba7c），按既有纪律重钉。
+纯逻辑两枚（绘图/meta）补离线网 `test_slm_lut_artifacts`（png 非空落盘 + meta
+溯源钉）。顺带修 `87d2f119` 遗留的同族 fake 漂移：`test_transfer_workflow`
+`fake_load` 补 `return_noise` 形参。守卫 run 行 380→219 重钉 + 4 helper 行、
+`lut_runner.py` 体积基线 928→972；容器 tools/slm 全目录 + 守卫 + 尺寸门禁
+2327 通过。
+
+**CI 全分片回归 ①（2026-12-08，迭代 4）**：合并 HEAD 上重跑 scripts 分片抓到外部
+合并漂移两处——① `term_unify --check` 红 13 文件 57 行（术语表左列口语词统一为
+规范词，含第 194 批 helper docstring 1 行；逐字引用违规原词会再触门禁，见教训㊿），`--apply` 在干净树执行后回灌；② `report/README.md`
+溯源索引 stale，`sync_report_provenance.py` 重生成。车道脏文件全程未触碰（补丁只含
+已跟踪文件，ci-master 干净树生成后主树 `git apply`）。教训入册：本地 sweep 必须按
+`pytest.yml` 分片边界跑——`gui` 与 `tools` 分属不同 pytest 进程，单进程合跑会误报
+`test_transfer_progress.py` 基名冲突（CI 实际不炸）。
+
+**CI 全分片回归 ②（2026-12-08，迭代 5）**：Sweep D 的 7 红全部收口——
+① `provenance.py` 删 run6/run7 v2 死条目（66d630ee 补登的 HANDWRITTEN 两条被后
+登记详情版静默覆盖，dict 语义不变；同修 duplicate-key 与 sentinel 两枚红）；
+② `_UNEMITTED_FINAL_SECTIONS` 按先例基线 3 条外部报告尾节（生成器 grep 0 发射）；
+③ `repin_spans.py` 重钉 call_graph 双 JSON（`lut_runner.run` 585→738，补第 197 批
+「重钉与特性同 commit」欠账）+ `slm-lut.md` 两处字面引用推导到定义头；
+④ `test_video_processing.py::test_equalize_clahe` fixture 修正——外部 cae4554f
+自带测试的前提矛盾：全窄直方图上全局均衡必然拉满 255，永远不可能弱于 CLAHE；
+改为「tile 行阶梯撑宽全局 + tile 内 16 灰阶窄斜坡」，断言语义不动。
+教训：oxpy 沙箱无 git，duplicate-key/sentinel 两测试本机跑是假红，容器才是仲裁；
+超时的 `gen_wiki_pages.py` 半途写过 5 个无关 wiki 页，已回滚不入 commit。
+验证：容器 conventions+span_drift+gui 全目录 1628 通过 0 失败（Sweep E）。
+
+**CI 全分片回归 ③（2026-12-08，迭代 6）**：tools 全目录在 `ab8ee66f` 上抓到最后一枚
+外部红——`test_fsm_out_of_range` 用旧字面 ±1001 测越界，而 `87d2f119` 已把
+`types.POSITION_LIMIT` 改为 24000.0（与串口 FSM 统一）；同文件兄弟测试已确立
+「边界取自 `POSITION_LIMIT`」口径，按其重写越界/内值两向 + 保留独有的非有限值
+拒绝职责。容器 dual_spot_fsm 298 绿、ml per-file 0 失败、tools 其余全绿。
+至此六域分片（runners+optimizer / scripts / tools / drivers / root-guards+gui / ml）
+在最终 HEAD 全部复跑收口。
+
+**#205 第 198 批开单简报（待执行，登记于 2026-12-08）**：下一目标按序为——
+① `render_annotated_figure`（`tools/slm/calibration/diffraction_efficiency/movable_light_figures.py`，
+323 行 / nest 3，未钉守卫）：纯绘图函数、可离线钉，**先补特征化网再拆**（同 196/197
+纪律；参考既有 `artifacts.py` 离线测试口径）；② `phase_speed/measure.py::_run_session`
+（314 行）：采集编排，离线覆盖情况先查 `tests/ao_shaping/tools/slm/phase_speed/`；
+③ `fit.py`(966) / `settingsdialog.py`(869) 模块级拆分（体积基线 195 批已入册）。
+执行提醒（本会话踩坑实录）：锚定 `def` 插 helper 前必看上方装饰器组（197 批
+`@click.command` 错位教训）；拆分与 call-graph `repin_spans.py` 重钉、wiki 引用
+推导必须同 commit（196/197 批欠账教训）；守卫行/尾节基线变更写理由注释；
+台账引用禁用词只描述不逐字引用（教训㊿）。

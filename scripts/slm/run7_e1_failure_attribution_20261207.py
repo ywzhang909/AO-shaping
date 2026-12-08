@@ -1563,7 +1563,7 @@ def _write_summary(path: Path, out: dict[str, Any]) -> None:
     lines.append("- 逐块加权：按 noise_rms 对两块做逆方差加权，缓解单块低 SNR 拖垮两块一致性")
     lines.append("- 参考漂移不确定度收紧：增加参考帧数，把位移 SNR 提到 >3 以区分真实漂移与噪声")
     lines.append("- 显示链路验证：存储层（model_phase + panel_phase 1200×1920）符号/方向/幅值已与设计逐位一致；"
-                 "设备端实际渲染（SLM 驱动写面板）无法离线核验，需上机确认")
+                 "设备端实际渲染（SLM 驱动写面板）无法离线核验，需实验确认")
     lines.append("")
     lines.append("**需新采集**：")
     for item in verdict["needing_new_capture"]:
