@@ -4155,6 +4155,44 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
+    "report/shape_trials/target_phase_readiness_20261208/target_phase_readiness_20261208.md": ReportProvenance(
+        script="scripts/slm/audit_target_phase_readiness_20261208.py",
+        command=".venv\\Scripts\\python.exe scripts/slm/audit_target_phase_readiness_20261208.py",
+        environment="离线",
+        extra_scripts=(
+            "scripts/slm/analyze_pilot_run_20261128.py",
+            "src/ao_shaping/algorithm/signal_processing/differentiable_defocus_uniformity.py",
+            "src/ao_shaping/algorithm/signal_processing/multishape_objective.py",
+            "src/ao_shaping/tools/slm/transfer/capture.py",
+        ),
+        note=(
+            "目标→相位离线建模的可验性审计：数据可用性、冻结前向保真度（8 组 pilot 实测对比）、"
+            "相位路径核验与物理上限（实测 PSF 与目标掩膜理想卷积）。审计脚本只读"
+            "data/debug/slm_transfer/pilot_multishape_20261128_4shapes，未修改原始数据；"
+            "全程离线，未占用 SLM / CCD / 激光。"
+        ),
+    ),
+
+    "report/shape_trials/target_phase_model_20261208/target_phase_model_20261208.md": ReportProvenance(
+        script="scripts/ml/train_target_phase_model_20261208.py",
+        command=".venv\\Scripts\\python.exe scripts/ml/train_target_phase_model_20261208.py --out data/debug/target_phase_model_dl_20261208",
+        environment="离线",
+        extra_scripts=(
+            "scripts/ml/fig_target_phase_model_20261208.py",
+            "src/ml/gsnet/dataset.py",
+            "src/ml/gsnet/model.py",
+            "src/ml/gsnet/train.py",
+            "src/ml/gsnet/evaluate.py",
+        ),
+        note=(
+            "目标→相位深度学习模型的离线训练与形状族泛化审计：以合成 GS 相位为监督，"
+            "按目标形状族（训练 square/circle/gaussian/ring，留出 cross/checker）划分，"
+            "量化相位空间精度与未见形状泛化差距。证据见 data/debug/target_phase_model_dl_20261208/evidence.json。"
+            "因数据不足、代理前向结构性失真、物理上限与模型无载波/光瞳门控，当前不可上机验证，"
+            "标记「机上验证未完成」；解锁先决条件见报告「解锁机上验证的先决条件」一节。全程离线，未占用 SLM / CCD / 激光。"
+        ),
+    ),
+
     "report/shape_trials/pupil_b_calibration_20261203/planning_20261203.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线",
