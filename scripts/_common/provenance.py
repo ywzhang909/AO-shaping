@@ -4581,6 +4581,30 @@ REPORTS: dict[str, ReportProvenance] = {
             "无机上性能提升声明。"
         ),
     ),
+    "report/shape_trials/bench_forward_calib_20261208/bench_forward_calib_20261208.md": ReportProvenance(
+        script="scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py",
+        command=(
+            ".venv\\Scripts\\python.exe scripts/slm/bench_forward_calib_benchcalib_20261208.py "
+            "capture --out data/debug/bench_forward_calib_20261208/replay → ... analyze → "
+            "... verify → .venv\\Scripts\\python.exe "
+            "scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py"
+        ),
+        environment=(
+            "离线+硬件：六步预检、光瞳扫描与 13 条件台架重放占用 SLM #1 与 "
+            "Daheng NIR 相机（SN 见报告），已干净释放；指标对照与制图离线完成"
+        ),
+        note=(
+            "冻结前向的台架标定：权威 PSF 为本批实测 16×14 CCD px（35.2×30.8 μm），"
+            "220 μm 窗口与 83.6 μm 冻结目标裁剪几何可达；门控使 CV/峰值比明显拉近"
+            "但零级中心占比方向相反（模型 0.791 vs 实测 0.322），同相位探针无法被"
+            "模型区分；今日光瞳重扫未复现 R=262，仅由 12-02 复算支撑。结论为 (b) "
+            "多形状多相位采集暂缓。证据见 data/debug/bench_forward_calib_20261208/。"
+            "无机上性能提升声明；未新增第二套 FFT。"
+        ),
+        extra_scripts=(
+            "scripts/slm/bench_forward_calib_benchcalib_20261208.py",
+        ),
+    ),
 
 }
 

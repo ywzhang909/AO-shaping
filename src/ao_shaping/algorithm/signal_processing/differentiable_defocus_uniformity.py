@@ -307,7 +307,8 @@ class FrozenDefocusForward:
     """
 
     def __init__(self, params: FrozenDefocusParameters, camera_xy: npt.NDArray[np.floating],
-                 *, device: str | None = None) -> None:
+                 *, device: str | None = None,
+                 pupil_gate: Any = None) -> None:
         torch = _torch()
         xy = np.asarray(camera_xy, dtype=np.float64)
         if xy.ndim != 3 or xy.shape[-1] != 2:
@@ -318,6 +319,11 @@ class FrozenDefocusForward:
             params.defocus_diopter, params.slm_axial_offset_m)
         self.exposure_ms = None
         self.camera_xy = xy
+        #: Optional :class:`~ao_shaping.utils.wavefront.pupil_gate.PupilGate`: when
+        #: set, the commanded phase is re-rasterised from panel px onto this grid
+        #: and zeroed outside the illuminated disc -- a layer *on top of* the
+        #: frozen forward, never a second propagation.
+        self.pupil_gate = pupil_gate
         self._device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         size = int(params.grid_size)
         self.pitch = PANEL_PITCH_PX / size
@@ -485,12 +491,20 @@ class FrozenDefocusForward:
         # of scaling it; sample what the panel really displays before propagation.
         total = apply_command_panel_layout(torch, total, self.command_panel_layout,
                                            int(self.params.grid_size))
+        if total.ndim == NDIM_SINGLE_CHANNEL:
+            total = total[None]
+        if self.pupil_gate is not None:
+            # Command -> illuminated pupil.  The bench lights a hard-edged disc of
+            # radius ~262 panel px inside a 1920x1200 panel, so a command attached
+            # to anything outside that disc reshapes no light.  The gate drops that
+            # part of the command on the model's own control grid; nothing here is
+            # re-propagated, and the gate is a layer on top of the frozen forward.
+            total = self.pupil_gate.total_phase_grid(torch, total, self.panel_x, self.panel_y,
+                                                     int(self.params.grid_size))
         if self.phase_gain != 1.0:
             # Command-only gain (not the model's own defocus/residual): the fitted
             # value says how strongly the *commanded* pattern reshapes the far field.
             total = total * self.phase_gain
-        if total.ndim == NDIM_SINGLE_CHANNEL:
-            total = total[None]
         if self.phase_sign < 0:
             total = scoped_command_phase(
                 total, self.panel_x, self.panel_y, phase_sign=self.phase_sign,
