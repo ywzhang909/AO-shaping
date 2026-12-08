@@ -6601,3 +6601,11 @@ load_dll 行 391→19 重钉 + 10 helper 行；容器 drivers 全套件 + 守卫
 教训：oxpy 沙箱无 git，duplicate-key/sentinel 两测试本机跑是假红，容器才是仲裁；
 超时的 `gen_wiki_pages.py` 半途写过 5 个无关 wiki 页，已回滚不入 commit。
 验证：容器 conventions+span_drift+gui 全目录 1628 通过 0 失败（Sweep E）。
+
+**CI 全分片回归 ③（2026-12-08，迭代 6）**：tools 全目录在 `ab8ee66f` 上抓到最后一枚
+外部红——`test_fsm_out_of_range` 用旧字面 ±1001 测越界，而 `87d2f119` 已把
+`types.POSITION_LIMIT` 改为 24000.0（与串口 FSM 统一）；同文件兄弟测试已确立
+「边界取自 `POSITION_LIMIT`」口径，按其重写越界/内值两向 + 保留独有的非有限值
+拒绝职责。容器 dual_spot_fsm 298 绿、ml per-file 0 失败、tools 其余全绿。
+至此六域分片（runners+optimizer / scripts / tools / drivers / root-guards+gui / ml）
+在最终 HEAD 全部复跑收口。
