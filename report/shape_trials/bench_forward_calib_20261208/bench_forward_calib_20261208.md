@@ -229,6 +229,9 @@ EE 0.723→0.764、CV 0.688→0.769，模型两列 0.704→0.796，方向一致�
 | 历史 pilot 全窗 | 968 μm | 440 | 27.5× / 31.4× |
 
 目标最短边仍为 PSF FWHM 的 2.38 倍，按「≥2× PSF 可整形」判据**几何可达**。
+
+![几何可达性：220 μm 任务窗口 / 80 μm 目标 vs 本批实测 PSF](figures/fig2_psf_geometry.png)
+
 零级残留方面，门控使 pilot 锚的模型 Z12 中位数（10 行）从 0.703 升到 0.791。
 能与门控比较方向的实测证据只有同相位探针：pilot 锚 0.324→0.351、task ROI 锚
 0.724→0.796，均上升，**方向一致**；8 组相位的实测 Z12 是每帧单值（中位 0.297），
@@ -297,8 +300,12 @@ EE/峰值等其它量也无法在同一条口径下同时对齐；模型台基�
 
 ```bash
 $env:AO_SKIP_CUBLAS_PRELOAD='1'
-.venv\Scripts\python.exe -m pytest --import-mode=importlib -q tests/ao_shaping/utils/wavefront/test_pupil_gate.py tests/ao_shaping/algorithm/signal_processing/test_differentiable_defocus_uniformity.py tests/ao_shaping/algorithm/signal_processing/test_defocus_forward_core.py tests/ao_shaping/algorithm/signal_processing/test_defocus_forward_registration.py
+.venv\Scripts\python.exe -m pytest --import-mode=importlib -q tests/ao_shaping/utils/wavefront/test_pupil_gate.py tests/ao_shaping/algorithm/test_differentiable_defocus_uniformity.py tests/ao_shaping/algorithm/test_defocus_forward_core.py tests/ao_shaping/algorithm/signal_processing/test_defocus_forward_registration.py
 ```
+
+本次实测结果：`36 passed, 13 skipped in 7.68s`，退出码 0；13 个 skipped 全部是
+`test_differentiable_defocus_uniformity.py` 中需要本机已拟合 checkpoint 的用例（打印
+`need the fitted checkpoint on this machine`），不是失败。
 
 证据文件：[verify.json](../../../data/debug/bench_forward_calib_20261208/verify.json)、
 [analysis.json](../../../data/debug/bench_forward_calib_20261208/analysis.json)、
