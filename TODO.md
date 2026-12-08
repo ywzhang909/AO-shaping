@@ -6538,3 +6538,11 @@ help golden/CLI 快照/形状词表镜像三处）、`71d274f2`（复用会话 �
 `8c35a50d` 设计回灌：`_sq_resolve_objective` / `_sq_record_vec_factory` 两缝 + 删除重复 basis 校验
 副本）。两批守卫行与体积基线均同 commit 重钉；193 批按 CI 口径 per-file 重跑 optimizer 全目录 +
 形状/尺寸守卫 465 项绿。
+
+**#205 第 194 批（2026-12-08）**：`gui/slm/closed_loop_shaping.py::ClosedLoopRunner.run`
+348→258（首注：此前未钉）。曝光读取 / 自动曝光预检 / 起点基线三段逐字外提为
+`_cl_apply_bench_exposure` / `_cl_auto_expose` / `_cl_seed_baseline`（故障原因以
+`(str | None, …)` 返回、`_finish` 语义留在 `run`）；接受与被拒两路样本登记除 label
+前缀外逐字相同，合并为 `_cl_register_sample(rejected=…)`。守卫 5 行与体积基线
+（2254→2272）同 commit 钉住；行为网 gui/slm 全目录 + conventions + acceptance_state +
+mil_transfer_rounds + collect_closed_loop_timing + beam_quality_shell 共 1350 通过。
