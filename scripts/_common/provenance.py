@@ -4607,6 +4607,23 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
+    "report/shape_trials/amplitude_gate_recalib_20261208/amplitude_gate_recalib_20261208.md": ReportProvenance(
+        script="scripts/slm/amplitude_gate_recalib_20261208.py",
+        command=".venv\\Scripts\\python.exe scripts/slm/amplitude_gate_recalib_20261208.py",
+        environment="纯离线判读已落盘的 8 组 pilot 采集与冻结检查点；不占 SLM / CCD / 激光",
+        note=(
+            "给 FrozenDefocusForward 补可选的幅度门控层（同一硬边圆盘截断高斯幅度，"
+            "默认 None 逐位等价旧行为、仍只一次 FFT），在 8 组 pilot 上做 legacy_raw / "
+            "legacy_normalized / phase_gate_only / amplitude_gate_only / "
+            "phase_and_amplitude_gate 五口径与 R∈240/250/262/270 px 敏感性。"
+            "结论否定假设：中心 r≤12 占比 0.537→0.556 未下移、台基占比 0.899→0.943 "
+            "反升，EE/CV 未被破坏但 Pearson 与排序未改善；相位+幅度与幅度单独逐位相同。"
+            "R=262 仅为未复核候选几何。证据见 "
+            "data/debug/amplitude_gate_recalib_20261208/evidence.json。"
+            "离线物理模型验证，无机上性能提升声明。"
+        ),
+    ),
+
 }
 
 

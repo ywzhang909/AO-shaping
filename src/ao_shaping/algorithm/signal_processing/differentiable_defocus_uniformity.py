@@ -308,7 +308,7 @@ class FrozenDefocusForward:
 
     def __init__(self, params: FrozenDefocusParameters, camera_xy: npt.NDArray[np.floating],
                  *, device: str | None = None,
-                 pupil_gate: Any = None) -> None:
+                 pupil_gate: Any = None, amplitude_gate: Any = None) -> None:
         torch = _torch()
         xy = np.asarray(camera_xy, dtype=np.float64)
         if xy.ndim != 3 or xy.shape[-1] != 2:
@@ -324,6 +324,12 @@ class FrozenDefocusForward:
         #: and zeroed outside the illuminated disc -- a layer *on top of* the
         #: frozen forward, never a second propagation.
         self.pupil_gate = pupil_gate
+        #: Optional :class:`~ao_shaping.utils.wavefront.pupil_gate.PupilGate`: the
+        #: same hard-edged disc applied to the *illumination amplitude* (Gaussian
+        #: first, then truncated), so light the bench never puts outside the pupil
+        #: cannot survive as zero-order pedestal in the window.  ``None`` is the
+        #: historical full-panel Gaussian, bit-for-bit.
+        self.amplitude_gate = amplitude_gate
         self._device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         size = int(params.grid_size)
         self.pitch = PANEL_PITCH_PX / size
@@ -332,6 +338,9 @@ class FrozenDefocusForward:
         width = torch.tensor(params.amplitude_width_xy, dtype=torch.float32, device=self._device)
         self.amplitude = gaussian_amplitude(torch, self.panel_x, self.panel_y, center, width,
                                             self.panel_mask)
+        self._amplitude_gate_mask = (
+            amplitude_gate.grid_mask(self.panel_x, self.panel_y).to(self.amplitude.dtype)
+            if amplitude_gate is not None else None)
         self.z4 = self._mode_basis(4)
         self.phase_sign = float(params.phase_sign)
         if self.phase_sign not in (1., -1.):
@@ -522,6 +531,12 @@ class FrozenDefocusForward:
         amplitude = self.amplitude[None]
         if self._amp_residual is not None:
             amplitude = amplitude * torch.exp(self._amp_residual[None])
+        if self._amplitude_gate_mask is not None:
+            # Illumination truncation: the Gaussian above, then the measured
+            # hard-edged pupil disc (same centre and radius as ``pupil_gate``).
+            # Light outside that disc is never launched, so it cannot show up as
+            # zero-order pedestal in the window; no second FFT is introduced.
+            amplitude = amplitude * self._amplitude_gate_mask[None]
         phase_for_field = phase_all
         field = amplitude * torch.exp(1j * phase_for_field)
         intensity = focal_intensity(field, p.fft_size)
