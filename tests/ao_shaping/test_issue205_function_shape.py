@@ -248,7 +248,20 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_TRAIN_AMP, "_build_model_setup", 50, 1, 32),
     (_TRAIN_AMP, "_build_loss_mask", 40, 1, 25),
     (_TRAIN_AMP, "_finalize", 70, 1, 50),
-    (_THORLAB_WFS, "load_dll", 391, 0, 351),
+    # 第 196 批 (2026-12-08): load_dll 351→19, 按段注释逐字外提 10 个 _bind_*。
+    # 先建特征化网 test_thorlab_load_dll_bindings (fake CDLL 录全 64 绑定面 +
+    # SHA-256 金表), 拆分前后同一金表通过; ceiling 391→实测, 债务同步缩小。
+    (_THORLAB_WFS, "load_dll", 19, 0, 19),
+    (_THORLAB_WFS, "_bind_instrument_functions", 22, 0, 22),
+    (_THORLAB_WFS, "_bind_camera_config_functions", 19, 0, 19),
+    (_THORLAB_WFS, "_bind_exposure_gain_functions", 34, 0, 34),
+    (_THORLAB_WFS, "_bind_trigger_mla_functions", 46, 0, 46),
+    (_THORLAB_WFS, "_bind_pupil_reference_functions", 23, 0, 23),
+    (_THORLAB_WFS, "_bind_image_functions", 46, 0, 46),
+    (_THORLAB_WFS, "_bind_line_spot_functions", 46, 0, 46),
+    (_THORLAB_WFS, "_bind_spot_measurement_functions", 44, 0, 44),
+    (_THORLAB_WFS, "_bind_utility_functions", 45, 0, 45),
+    (_THORLAB_WFS, "_bind_calibration_functions", 25, 0, 25),
     (_ZERNIKE_DEBUG_VIEWER, "_render_main", 389, 7, 349),
     (_CAPTURE, "capture", 333, 7, 333),
     # 第 192 批 (2026-12-08): capture 358→323, 尾块逐字外提 (optical-probe 参照

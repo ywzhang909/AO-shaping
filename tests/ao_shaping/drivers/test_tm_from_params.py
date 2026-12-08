@@ -34,11 +34,13 @@ def _assert_factory_matches(
     expected: dict[str, Any],
     **overrides: Any,
 ) -> None:
+    defaults = _constructor_defaults()
     calls = _capture_constructor(monkeypatch)
     expected_instance = SerialPortFSM(**expected)
     actual_instance = SerialPortFSM.from_params(params, **overrides)
 
-    assert calls == [expected, expected]
+    expected_full = {**defaults, **expected}
+    assert [{**defaults, **c} for c in calls] == [expected_full, expected_full]
     assert type(actual_instance) is SerialPortFSM
     assert type(expected_instance) is SerialPortFSM
 

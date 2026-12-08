@@ -67,14 +67,10 @@ def VI_NULL():
 class WfsError(Exception):
     pass
 
-def load_dll():
-    dll = cdll.LoadLibrary(r"C:\Program Files\IVI Foundation\VISA\Win64\Bin\WFS_64.dll")
-    dll.WFS_init.restype = ViStatus
-    dll.WFS_init.argtypes = [ViRsrc, ViBoolean, ViBoolean, POINTER(ViSession)]
 
-    dll.WFS_close.restype = ViStatus
-    dll.WFS_close.argtypes = [ViSession]
 
+def _bind_instrument_functions(dll: ctypes.CDLL) -> None:
+    """仪器信息 / 列表查询绑定。"""
     # 配置类函数
     dll.WFS_GetInstrumentInfo.restype = ViStatus
     dll.WFS_GetInstrumentInfo.argtypes = [
@@ -96,6 +92,9 @@ def load_dll():
         ViRsrc,
     ]
 
+
+def _bind_camera_config_functions(dll: ctypes.CDLL) -> None:
+    """相机配置与高速模式绑定。"""
     dll.WFS_ConfigureCam.restype = ViStatus
     dll.WFS_ConfigureCam.argtypes = [
         ViSession,
@@ -114,6 +113,9 @@ def load_dll():
     dll.WFS_CheckHighspeedCentroids.restype = ViStatus
     dll.WFS_CheckHighspeedCentroids.argtypes = [ViSession]
 
+
+def _bind_exposure_gain_functions(dll: ctypes.CDLL) -> None:
+    """曝光 / 增益 / 黑电平绑定。"""
     dll.WFS_GetExposureTimeRange.restype = ViStatus
     dll.WFS_GetExposureTimeRange.argtypes = [
         ViSession,
@@ -147,6 +149,9 @@ def load_dll():
     dll.WFS_GetBlackLevelOffset.restype = ViStatus
     dll.WFS_GetBlackLevelOffset.argtypes = [ViSession, POINTER(ViInt32)]
 
+
+def _bind_trigger_mla_functions(dll: ctypes.CDLL) -> None:
+    """触发与 MLA 配置绑定。"""
     dll.WFS_SetTriggerMode.restype = ViStatus
     dll.WFS_SetTriggerMode.argtypes = [ViSession, ViInt32]
 
@@ -194,6 +199,9 @@ def load_dll():
 
     # WFS_SetAoi 与 WFS_SetAoi 均无文档, 因此未绑定
 
+
+def _bind_pupil_reference_functions(dll: ctypes.CDLL) -> None:
+    """光瞳 / 参考平面与动作状态绑定。"""
     dll.WFS_SetPupil.restype = ViStatus
     dll.WFS_SetPupil.argtypes = [ViSession, ViReal64, ViReal64, ViReal64, ViReal64]
 
@@ -216,6 +224,9 @@ def load_dll():
     dll.WFS_GetStatus.restype = ViStatus
     dll.WFS_GetStatus.argtypes = [ViSession, POINTER(ViInt32)]
 
+
+def _bind_image_functions(dll: ctypes.CDLL) -> None:
+    """图像采集与统计绑定。"""
     # 数据类函数
     dll.WFS_TakeSpotfieldImage.restype = ViStatus
     dll.WFS_TakeSpotfieldImage.argtypes = [ViSession]
@@ -261,6 +272,9 @@ def load_dll():
         POINTER(ViReal64),
     ]
 
+
+def _bind_line_spot_functions(dll: ctypes.CDLL) -> None:
+    """线视图与光斑质心 / 直径 / 强度绑定。"""
     dll.WFS_GetLine.restype = ViStatus
     dll.WFS_GetLine.argtypes = [ViSession, ViInt32, c_float]  # float[]
 
@@ -306,6 +320,9 @@ def load_dll():
         c_float,
     ]  # float[]
 
+
+def _bind_spot_measurement_functions(dll: ctypes.CDLL) -> None:
+    """光斑偏差与波前计算绑定。"""
     dll.WFS_GetSpotDeviations.restype = ViStatus
     dll.WFS_GetSpotDeviations.argtypes = [ViSession, ArrFloat, ArrFloat]  # float[]
 
@@ -349,6 +366,9 @@ def load_dll():
         POINTER(ViReal64),
     ]
 
+
+def _bind_utility_functions(dll: ctypes.CDLL) -> None:
+    """VISA 工具 (自测 / 错误 / 尺度) 绑定。"""
     # 工具类函数
     dll.WFS_self_test.restype = ViStatus
     dll.WFS_self_test.argtypes = [ViSession, ViInt16, c_char_p]  # ViChar[]
@@ -393,6 +413,9 @@ def load_dll():
     dll.WFS_Flip2DArray.restype = ViStatus
     dll.WFS_Flip2DArray.argtypes = [ViSession, ViReal32, ViReal32]  # ViReal32
 
+
+def _bind_calibration_functions(dll: ctypes.CDLL) -> None:
+    """用户参考标定绑定。"""
     # 标定类函数
     dll.WFS_SetSpotsToUserReference.restype = ViStatus
     dll.WFS_SetSpotsToUserReference.argtypes = [ViSession]
@@ -417,6 +440,24 @@ def load_dll():
     dll.WFS_DoSphericalRef.restype = ViStatus
     dll.WFS_DoSphericalRef.argtypes = [ViSession]
 
+def load_dll():
+    dll = cdll.LoadLibrary(r"C:\Program Files\IVI Foundation\VISA\Win64\Bin\WFS_64.dll")
+    dll.WFS_init.restype = ViStatus
+    dll.WFS_init.argtypes = [ViRsrc, ViBoolean, ViBoolean, POINTER(ViSession)]
+
+    dll.WFS_close.restype = ViStatus
+    dll.WFS_close.argtypes = [ViSession]
+
+    _bind_instrument_functions(dll)
+    _bind_camera_config_functions(dll)
+    _bind_exposure_gain_functions(dll)
+    _bind_trigger_mla_functions(dll)
+    _bind_pupil_reference_functions(dll)
+    _bind_image_functions(dll)
+    _bind_line_spot_functions(dll)
+    _bind_spot_measurement_functions(dll)
+    _bind_utility_functions(dll)
+    _bind_calibration_functions(dll)
     return dll
 
 def np2c(x):

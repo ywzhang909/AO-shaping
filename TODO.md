@@ -6556,3 +6556,13 @@ mil_transfer_rounds + collect_closed_loop_timing + beam_quality_shell 共 1350 �
 mainwindow 2092 / daheng 1449 / app 1078 / sim_beam_combining 1067 增长重钉）。
 验证：guards + gate + transfer 689 + closed_loop 网全绿。fit/settingsdialog 列入
 #205 后续批目标。
+
+**#205 第 196 批 + 外部测试红收口（2026-12-08）**：`_thorlab_wfs.load_dll` 351→19
+（nest 0 纯绑定表）——**先建特征化网** `test_thorlab_load_dll_bindings`（fake CDLL
+录全 64 个 restype/argtypes，规范化 = 模块标识别名/POINTER 递归/`__name__`，
+SHA-256 金表；repr 方案因 numpy/ctypes 类 repr 跨环境漂移被容器实证否决），
+再按段注释逐字外提 10 个 `_bind_*`，拆分前后同一金表通过。另修 `87d2f119`
+自带的自相矛盾测试 `test_tm_from_params`（`from_params` 显式传全部默认值 vs
+断言原始 kwargs 相等；改为构造前捕获签名默认值、两侧合并后比较）。守卫
+load_dll 行 391→19 重钉 + 10 helper 行；容器 drivers 全套件 + 守卫 + 尺寸门禁
+1926 通过。
