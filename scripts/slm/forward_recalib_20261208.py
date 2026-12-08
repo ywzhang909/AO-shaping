@@ -748,6 +748,10 @@ def write_report(path: Path, evidence: dict[str, Any]) -> None:
     variant_header = " | ".join(f"`{key}`" for key in variant_keys)
     gate_section = (
         "### 本轮判据核对\n\n"
+        "**本节阈值为本报告引入的诊断性粗读门槛，未在 "
+        "`docs/slm/slm_mil_transfer_methodology.md` 或 "
+        "`src/ao_shaping/tools/slm/transfer/acceptance_state.py` 中登记；"
+        "若要替换机上验收口径，须先经项目登记与评审。**\n\n"
         "下表把上表的中位数直接对照本轮自设的粗读门槛。门槛不是任务书验收线，只用来把"
         "「代理已经接近」与「仍缺一项结构性偏差」分开；判据与阈值写死在脚本的 "
         "`ACCEPTANCE_THRESHOLDS`，逐列结果如下：\n\n"
@@ -1032,8 +1036,10 @@ CV 中位数 {fmt(summary['gated_normalized']['median_measured_cv'])} 远高于�
   退化解（门控平场 y FWHM 为 {psf['residual_status']['gated_flat_fwhm_ccd_xy'][1]:.2f} CCD px，
   已宽于权威 {psf['residual_status']['authoritative_fwhm_ccd_px'][1]:.1f} CCD px），
   不能当作一次各向异性 PSF 标定；**PSF 权威值仍待台架实测**。
-- 光瞳半径/中心沿用 2026-12-02 扫描与 `bench_geometry.json`，本轮未在机上复测；
-  可调范围为 {geom['pupil_radius_range_panel_px'][0]:.0f}–{geom['pupil_radius_range_panel_px'][1]:.0f} px。
+- 光瞳半径/中心沿用 2026-12-02 扫描与 `bench_geometry.json`，本轮未在机上复测；同日两次扫描均未
+  找到受照光瞳边缘（profile 仅在约 ±5% 内波动、`radius_source=scan_fall_width`、0.15 ms 那张峰值
+  饱和），因此 R=262 px 目前只有既有标定这一个来源，本次没有独立复核。可调范围为
+  {geom['pupil_radius_range_panel_px'][0]:.0f}–{geom['pupil_radius_range_panel_px'][1]:.0f} px。
 - pilot 实现的窗口/目标尺度按相机像素解释，与任务书物理口径相差 2.2×（目标边长）/ 4.4×（观察窗）。
 - 8 组采集的 `target` 排序低于随机，说明前向仍缺结构性项，不是参数微调能解决。
 - 本报告全程离线，**机上前向标定未完成**；未占用 SLM / CCD / 激光。
@@ -1313,6 +1319,10 @@ def main() -> None:
         },
         "limitations": [
             "No new on-bench pupil/PSF measurement this session; mark 机上前向标定未完成.",
+            "The same-day pupil scans found no illuminated-pupil edge (profile only varies "
+            "within about +-5%, radius_source=scan_fall_width, the 0.15 ms frame saturates), "
+            "so R=262 panel px still has only the existing 2026-12-02 calibration as its "
+            "source; this round did not independently re-verify it.",
             "Only 8 captures with target masks; no trainable (frame, target) -> phase pairs.",
             "Target-pair ordering remains at chance level; forward is not a final acceptance surface.",
             "Gated PSF residual is degenerate in y: sigma_y=0 is clipped at the non-negative bound "
