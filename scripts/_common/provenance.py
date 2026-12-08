@@ -4529,6 +4529,21 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
+    "report/shape_trials/forward_recalib_20261208/forward_recalib_20261208.md": ReportProvenance(
+        script="scripts/slm/forward_recalib_20261208.py",
+        command=".venv\\Scripts\\python.exe scripts/slm/forward_recalib_20261208.py",
+        environment="纯离线判读已落盘的 8 组 pilot 采集与既有标定；不占 SLM / CCD / 激光",
+        note=(
+            "冻结前向的光瞳门控与 PSF 口径重标定：硬边门控（R=262 px @ (1050,712.5)）+ "
+            "单一全局曝光/背景/增益 + 各向异性 PSF 残差，在 8 组 pilot 上对照 legacy_raw / "
+            "legacy_normalized / gated_normalized 三口径。结论为门控显著拉近 CV 与峰值比但"
+            "整窗 Pearson 与排序一致性未达验收线，不单独支撑 target→phase 上机验收，"
+            "(b) 多形状多相位采集暂缓。证据见 "
+            "data/debug/forward_recalib_20261208/evidence.json。离线物理模型验证，"
+            "无机上性能提升声明。"
+        ),
+    ),
+
 }
 
 
