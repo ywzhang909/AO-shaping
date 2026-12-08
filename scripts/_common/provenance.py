@@ -4660,6 +4660,29 @@ FIGURE_ONLY_DIRS: dict[str, ReportProvenance] = {
         note="湍流对比图 + SPGD Zernike 调参 json",
         extra_scripts=("scripts/dm/tune_sim_spgd_zernike.py",),
     ),
+    "report/shape_trials/target_phase_bench_synthesis_20261209/target_phase_bench_synthesis_20261209.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="纯离线判读（未开 SLM / CCD / 激光，不占 bench.lock）；只读已落盘 JSON 证据与既有报告数值",
+        note=(
+            "目标→相位离线模型与台架标定的综合判读报告：合并离线模型训练与形状族泛化审计、"
+            "冻结前向代理的四口径重标定、光瞳二义复核与幅度门控假设证伪三条实验线。"
+            "离线模型在训练族相位精度良好（MAE 0.283 rad、余弦 0.919），但留出族相位泛化"
+            "显著退化（MAE 0.893 rad、余弦 0.522）而远场 EE_ROI 仍高（0.915），说明学到的是"
+            "训练族的远场能量集中模式而非可迁移相位映射。门控重标定后 |ΔEE| 0.037、|ΔCV| 0.044 "
+            "已拉近，但整窗 Pearson 0.550 与排序一致性 8/28 仍未达验收线。幅度门控在全部候选"
+            "半径上被证伪（中心占比未降、台基反升、相位+幅度与幅度单独逐位相同）。"
+            "光瞳半径存在约 2.9 倍口径二义（历史 ratio-band 90 px vs 当前 argmin 262–270 px），"
+            "12-08 重扫未复现，判为未解决。SLM #1 预检 -10002 物理不可达，机上对比尚未取得。"
+            "给出最小 44 帧采集方案、SLM 恢复后最小光瞳扫描与真实监督对重训的触发条件，"
+            "以及三条硬门槛。附汇总图脚本仅从已落盘 JSON 数值作图，无第二套 FFT。"
+            "证据见 data/debug/target_phase_model_dl_20261208/、forward_recalib_20261208/、"
+            "amplitude_gate_recalib_20261208/、bench_forward_calib_20261208/。"
+            "无机上性能提升声明。"
+        ),
+        extra_scripts=(
+            "scripts/ml/fig_target_phase_bench_synthesis_20261209.py",
+        ),
+    ),
 }
 
 
