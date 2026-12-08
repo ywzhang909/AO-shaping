@@ -317,7 +317,13 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_WF, "_round_geometry_preflight", 60, 1, 42),
     (_WF, "_offline_synthesize", 130, 3, 108),
     (_WF, "_round_calibration_stages", 70, 1, 52),
-    (_LUT, "run", 380, 3, 329),
+    # 第 197 批 (2026-12-08): run 328→219, 相机开启/基线定位/绘图/meta 四段
+    # 逐字外提为 _lr_*; 纯逻辑两枚补离线网 test_slm_lut_artifacts。
+    (_LUT, "run", 219, 3, 219),
+    (_LUT, "_lr_open_camera", 18, 1, 18),
+    (_LUT, "_lr_calibration_frame", 56, 0, 56),
+    (_LUT, "_lr_save_plot", 51, 1, 51),
+    (_LUT, "_lr_lut_meta", 20, 0, 20),
     (_LUT, "_run_gray_scan", 115, 2, 91),
     (_IO, "render_recorder_gif", 160, 4, 113),
     (_IO, "_gif_frames", 200, 5, 149),

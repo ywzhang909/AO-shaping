@@ -6566,3 +6566,17 @@ SHA-256 金表；repr 方案因 numpy/ctypes 类 repr 跨环境漂移被容器�
 断言原始 kwargs 相等；改为构造前捕获签名默认值、两侧合并后比较）。守卫
 load_dll 行 391→19 重钉 + 10 helper 行；容器 drivers 全套件 + 守卫 + 尺寸门禁
 1926 通过。
+
+**#205 第 197 批（2026-12-08）**：`lut_runner.run` 328→219——相机开启 / 基线定位+
+曝光稳定 / 三联图 / 溯源 meta 四段逐字外提为 `_lr_open_camera` /
+`_lr_calibration_frame` / `_lr_save_plot` / `_lr_lut_meta`。两处教训入册：
+① **装饰器锚点陷阱**——helper 插在 `def run` 前会把 `@click.command`/`@with_params`
+隔到首个 helper 头上（`test_cli_argv_binding` 抓到：`run is not a Command` 且 click
+清单发现 `_lr_open_camera`），已把装饰器归位 `run`；② `probe_flags` 的
+`body_literals` 金表按 AST 遍历序钉全模块函数体字面量，逐字拆分合法位移顺序 +
+4 枚 helper docstring（115→119, sha d2b2c3a60096ba7c），按既有纪律重钉。
+纯逻辑两枚（绘图/meta）补离线网 `test_slm_lut_artifacts`（png 非空落盘 + meta
+溯源钉）。顺带修 `87d2f119` 遗留的同族 fake 漂移：`test_transfer_workflow`
+`fake_load` 补 `return_noise` 形参。守卫 run 行 380→219 重钉 + 4 helper 行、
+`lut_runner.py` 体积基线 928→972；容器 tools/slm 全目录 + 守卫 + 尺寸门禁
+2327 通过。

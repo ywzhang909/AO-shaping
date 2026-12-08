@@ -528,8 +528,8 @@
     ]
   },
   "slm_lut_runner": {
-    "body_literals": 115,
-    "body_literals_sha256": "f62832bd76a01919",
+    "body_literals": 119,
+    "body_literals_sha256": "d2b2c3a60096ba7c",
     "declared": [
       "--bright-floor",
       "--cam-id",

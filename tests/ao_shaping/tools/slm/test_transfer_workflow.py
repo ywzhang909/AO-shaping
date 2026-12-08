@@ -631,7 +631,7 @@ def test_build_fit_model_threads_the_in_memory_samples_through(tmp_path, monkeyp
     class _Reached(Exception):
         """Stops the test right after the wiring under test."""
 
-    def fake_load(directory, size, span, samples=None):
+    def fake_load(directory, size, span, samples=None, *, return_noise=False):
         captured["samples"] = samples
         raise _Reached
 
