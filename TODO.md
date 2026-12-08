@@ -6609,3 +6609,14 @@ load_dll 行 391→19 重钉 + 10 helper 行；容器 drivers 全套件 + 守卫
 拒绝职责。容器 dual_spot_fsm 298 绿、ml per-file 0 失败、tools 其余全绿。
 至此六域分片（runners+optimizer / scripts / tools / drivers / root-guards+gui / ml）
 在最终 HEAD 全部复跑收口。
+
+**#205 第 198 批开单简报（待执行，登记于 2026-12-08）**：下一目标按序为——
+① `render_annotated_figure`（`tools/slm/calibration/diffraction_efficiency/movable_light_figures.py`，
+323 行 / nest 3，未钉守卫）：纯绘图函数、可离线钉，**先补特征化网再拆**（同 196/197
+纪律；参考既有 `artifacts.py` 离线测试口径）；② `phase_speed/measure.py::_run_session`
+（314 行）：采集编排，离线覆盖情况先查 `tests/ao_shaping/tools/slm/phase_speed/`；
+③ `fit.py`(966) / `settingsdialog.py`(869) 模块级拆分（体积基线 195 批已入册）。
+执行提醒（本会话踩坑实录）：锚定 `def` 插 helper 前必看上方装饰器组（197 批
+`@click.command` 错位教训）；拆分与 call-graph `repin_spans.py` 重钉、wiki 引用
+推导必须同 commit（196/197 批欠账教训）；守卫行/尾节基线变更写理由注释；
+台账引用禁用词只描述不逐字引用（教训㊿）。
