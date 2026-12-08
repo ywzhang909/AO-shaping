@@ -402,7 +402,11 @@ def _initialize_mocks(mock_gx, mock_cam, sn="TEST001"):
         constants.GxDSStreamBufferHandlingModeEntry.NEWEST_ONLY.value,
         "NewestOnly",
     )
-    stream.StreamAnnouncedBufferCount.get.return_value = 4
+    # 假设备的声明缓冲数跟随驱动常量, 保证「开流前设 N、开流后回读 N」的
+    # 正常路径在任何 N 下都成立 (闭环口径下 N=1)。
+    from ao_shaping.drivers.ccd.daheng.driver import DahengCamera as _DahengCamera
+
+    stream.StreamAnnouncedBufferCount.get.return_value = _DahengCamera.STREAM_BUFFER_COUNT
     # initialize() 会先把设备持久触发态复位到连续模式; 假设备也要能真实回读。
     trigger_mode = [constants.GxTriggerModeEntry.OFF.value]
     mock_cam.TriggerSelector.get.return_value = (
@@ -887,6 +891,25 @@ class TestDrainDecisionUsesTheDeviceReadback:
         assert cam.get_numpy_image(n_sample=1).max() == 2
 
     @patch("ao_shaping.drivers.ccd.daheng.driver.gx", _fake_gx())
+    def test_skip_first_false_after_reset_returns_new_exposure(self):
+        """reset_exposure_time 已排空旧帧后, get_numpy_image(skip_first=False)
+        取到的首帧必须是新曝光画面 (2026-12-08 自动曝光效率优化)。
+
+        reset_exposure_time 消费 EXPOSURE_CHANGE_DISCARD_FRAMES(=3) 帧已保证
+        「改曝光后下一帧即新曝光」为驱动层不变量, 阶段 2 循环内再传 skip_first=True
+        会多丢 1 帧新曝光画面, 纯属浪费。此测试锁定 skip_first=False 的安全性。
+        """
+        fake = _FakeCam("fake-frame-success", exposure_ms=20.0, stale_frames=2)
+        cam = _make_cam(fake, exposure_ms=20.0)
+
+        assert cam.reset_exposure_time(2.0) == pytest.approx(2.0)
+        assert fake.grabs == cam.EXPOSURE_CHANGE_DISCARD_FRAMES
+
+        # skip_first=False: 不丢帧, 直接取首帧 → 必须是新曝光 (max=2)
+        frame = cam.get_numpy_image(n_sample=1, skip_first=False)
+        assert frame.max() == 2
+
+    @patch("ao_shaping.drivers.ccd.daheng.driver.gx", _fake_gx())
     def test_sub_microsecond_jitter_is_not_a_change(self):
         """阈值 0.5 µs = 设备整数 µs 网格的一半; 亚 µs 抖动不该触发 3 帧的代价。"""
         fake = _FakeCam("fake-frame-success", exposure_ms=20.0, stale_frames=2)
@@ -1007,7 +1030,9 @@ class TestStreamBufferHardening:
         cam.open()
 
         expected = DahengCamera.STREAM_BUFFER_COUNT
-        assert expected in (3, 4, 5, 6)
+        # 本项目 CCD 多用于闭环, 取最新帧优先: NewestOnly 下 2 帧是真机实测
+        # 可取帧的最小缓冲数 (1 帧时 get_image 永远返回 None)。
+        assert expected == 2
         mock_cam.stream.set_acquisition_buffer_number.assert_called_once_with(expected)
         calls = mock_cam.mock_calls
         assert calls.index(call.stream.set_acquisition_buffer_number(expected)) < calls.index(
@@ -1021,7 +1046,8 @@ class TestStreamBufferHardening:
 
         mock_cam = MagicMock()
         _initialize_mocks(mock_gx, mock_cam)
-        mock_cam.stream.StreamAnnouncedBufferCount.get.return_value = 2
+        # 模拟设备回读与请求值不符: 驱动常量是 2, 设备却声明 3。
+        mock_cam.stream.StreamAnnouncedBufferCount.get.return_value = 3
 
         cam = DahengCamera(cam_id=0, exposure_time_ms=10.0)
         with pytest.raises(RuntimeError, match="buffer count"):

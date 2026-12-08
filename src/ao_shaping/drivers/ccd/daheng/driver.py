@@ -72,11 +72,13 @@ class DahengCamera(BaseCamera):
     #: 大恒可切换的档位 = 上面真的映射到 PixelFormat 的那些 (单一来源, 别再抄一遍)。
     supported_bit_depths: ClassVar[tuple[int, ...]] = tuple(_BIT_DEPTH_PIXEL_FORMATS)
 
-    #: 开流前预分配的 SDK 缓冲数 (2026-12-07 真机核验: 设为 4 后
-    #: StreamAnnouncedBufferCount 在 stream_on 时变成 4, 连续取流无丢帧)。
-    #: 与 StreamBufferHandlingMode=NewestOnly 配套: 缓冲太少时新帧容易覆盖未取走的帧。
-    #: SDK 手册只给出 [1, 0xffffffff] 的合法范围, 未规定 3~6; 4 帧是本项目的工程折中值。
-    STREAM_BUFFER_COUNT: ClassVar[int] = 4
+    #: 开流前预分配的 SDK 缓冲数 (2026-12-08 真机矩阵实测: NewestOnly 下
+    #: 1 帧时帧虽完成 (StreamDeliveredFrameCount 递增) 但 get_image 永远返回 None,
+    #: 2 帧为该模式下可取帧的最小值)。本项目 CCD 多用于闭环, 取最新帧优先:
+    #: StreamBufferHandlingMode=NewestOnly 缓冲队列满时丢弃最旧帧、只保留最新帧,
+    #: 缓冲数 2 使队列最多滞留一帧, get_image() 拿到的是最新可用帧而非滞留旧帧。
+    #: SDK 手册只给出 [1, 0xffffffff] 的合法范围, 未规定 3~6; 2 帧是闭环取最新帧的口径。
+    STREAM_BUFFER_COUNT: ClassVar[int] = 2
 
     @classmethod
     def from_params(cls, params: Any, **overrides: Any) -> Self:
@@ -1080,6 +1082,9 @@ class DahengCamera(BaseCamera):
 
         # ── 阶段 2: 比例迭代修正 ──
         twice_ok = False
+        # 循环前的首次取帧仍需 skip_first=True: 阶段 1 刚从 SDK 自动曝光切到手动,
+        # 流水线里可能还有 SDK 自动模式下的过渡帧, reset_exposure_time 尚未被调用,
+        # 无法靠它兜底。
         img = self.get_numpy_image(n_sample, skip_first=True)
 
         for i in range(max(1, int(max_iterations))):
@@ -1125,7 +1130,10 @@ class DahengCamera(BaseCamera):
                     )
                     break
 
-            img = self.get_numpy_image(n_sample, skip_first=True)
+            # reset_exposure_time 已消费 EXPOSURE_CHANGE_DISCARD_FRAMES(=3) 帧,
+            # 「改曝光后下一帧即新曝光」已是驱动层不变量, skip_first 再丢 1 帧
+            # 纯属重复浪费 (2026-12-08 优化: 每轮迭代省 1 帧)。
+            img = self.get_numpy_image(n_sample, skip_first=False)
 
         logger.info(
             "Auto exposure finished: exp={:.3f}ms, max={:.1f}",

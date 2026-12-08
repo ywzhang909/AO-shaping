@@ -91,6 +91,13 @@ cam.auto_exposure(
 - `BaseCamera.auto_exposure` 是**后端无关的通用比例环** (ffmpeg / image_folder / sim 直接继承), 收敛判据、边界退出、日志与两个硬件后端逐条对齐。
   🔴 它**绝不**调用 `common.auto_exposure` —— 后者的职责是"有原生实现就委托给后端", 反向调用即无限递归。
 - `DahengCamera.auto_exposure` 额外有 `use_sdk_auto` / `sdk_settle_frames` (先走 SDK `ExposureAuto="Once"` 快路径, 再比例迭代)。
+  - 🔴 **阶段 2 循环内 `skip_first=False`** (2026-12-08 效率优化): `reset_exposure_time` 已消费
+    `EXPOSURE_CHANGE_DISCARD_FRAMES`(=3) 帧, 保证「改曝光后下一帧即新曝光」为驱动层不变量,
+    循环内 `get_numpy_image` 再传 `skip_first=True` 会多丢 1 帧新曝光画面, 纯属浪费。
+    每轮迭代省 1 帧 (典型收敛 3~5 轮省 3~5 帧)。循环前的首次取帧仍用 `skip_first=True`:
+    阶段 1 刚从 SDK 自动曝光切到手动, `reset_exposure_time` 尚未调用, 需靠 `skip_first`
+    兜底 SDK 自动模式下的过渡帧。离线锁定:
+    `test_driver_audit_fixes.py::TestDrainDecisionUsesTheDeviceReadback::test_skip_first_false_after_reset_returns_new_exposure`。
 - `MIICamera.auto_exposure` 无 SDK 快路径, 只做比例迭代 (单步放大上限 3×); 每次改曝光走 `reset_exposure_time` (Stop→put_ExpoTime→重启拉流), 较慢; 峰值可能锁在 ~85, 高目标 (如 220) 常不可达 → 以边界曝光退出。
 - **到边界必须"取到生效值"再比较** (`set_exposure_ms` 的返回值), 不能拿"请求值"比: 后端会把请求钳到设备量程, 用请求值判断会出现「请求=min 但设备停在 >min」的永不退出。
 - 历史函数 `autoset_exposure_time_ms` **已移除**, 所有调用点改用 `auto_exposure`。
@@ -147,10 +154,11 @@ cam.auto_exposure(
 ### 保留配置打开的边界 (2026-12-04)
 
 「保留现有配置」**不等于完全只读 open**。保留打开仍会写与采集配置无关的打开动作:
-Daheng 为 `TriggerSelector=FrameStart` / `TriggerMode=Off` / `set_acquisition_buffer_number(4)` /
+Daheng 为 `TriggerSelector=FrameStart` / `TriggerMode=Off` / `set_acquisition_buffer_number(2)` /
 `StreamBufferHandlingMode=NewestOnly` / `stream_on()`
 (触发态是设备持久寄存器, 跨进程残留, 必须复位才能出连续帧; 采集缓冲必须在 `stream_on()` 前设置,
-`StreamAnnouncedBufferCount` 到开流后才反映真值);
+`StreamAnnouncedBufferCount` 到开流后才反映真值; 本项目 CCD 多用于闭环, 2 帧 + `NewestOnly`
+是真机实测可取帧的最小配置, 队列满时只保留最新帧, `get_image()` 拿到的是最新帧而非滞留旧帧);
 MIICam 为 `put_Option(MIICAM_OPTION_FLUSH, 3)`、临时句柄 Stop/Close、流 Stop / `StartPullModeWithCallback`。
 这些属于打开本身, 逐条在测试里点明, 不得宣称「完全只读」。
 
@@ -325,7 +333,7 @@ uint8/uint16 数组), 所以判据必须经**相机实例**取满量程, 不能�
   `tests/ao_shaping/drivers/ccd/daheng/test_trigger.py::TestTriggerWait`
   (`test_continuous_mode_timeout_raises_clear_error` 等)。
 - **Daheng `TriggerMode`/`TriggerSource` 是设备持久寄存器, 跨进程残留** (2026-12-04 flip_gray sweep 实测, 相机 FJB24112232): 某次采集进程走了 `set_trigger_mode(True)` + `TriggerSource=Software` 后被强杀, 没走清理路径, 之后**每个新进程 `open()` 都继承到 `TriggerMode=(1,'On')`**。软件触发模式下连续拉流必须逐帧 `TriggerSoftware` 才出帧, 于是连续模式永不出帧 —— 表现为「连续模式无帧到达」5 s 超时、`StreamDelivered/Incomplete/Lost` 三计数器全 0, 且复流/改曝光/重开进程/重开相机都救不回 (只有显式写 `TriggerMode=Off` 能恢复)。旧注释「设备重新打开后不继承上一次的触发状态」被证伪。修复: `initialize()` 的 `_configure_opened_device` 在 `stream_on` 之前调用 `set_trigger_mode(False)`, 把设备触发态与驱动标记 `_trigger_enabled=False` 对齐。离线锁定: `tests/ao_shaping/drivers/ccd/test_camera_bit_depth.py::test_daheng_initialize_resets_persisted_trigger_mode_to_off` (假设备从 `TriggerMode=On` 起步, open 后必须变 `Off`)。下次遇到「连续模式无帧、计数器全 0」先查这一条, 不要再去查位深/曝光/SDK 缓冲。
-- **Daheng 采集缓冲数必须在 `stream_on()` 前设置, 生效值要开流后回读** (2026-12-07 真机核验, 相机 FJB24112232): `DataStream.set_acquisition_buffer_number(4)` 写在 `stream_on()` 前, 写后 `StreamAnnouncedBufferCount` 仍为 0; `stream_on()` 后回读为 4。驱动因此把 `STREAM_BUFFER_COUNT=4` 作为类常量, 开流前设置、开流后校验, 不符就 `close_device()` 并报错。SDK 手册只规定 `buf_num ∈ [1, 0xffffffff]`, 不规定 3~6; 4 是本项目折中值, 与 `StreamBufferHandlingMode=NewestOnly` 配套。离线锁定: `tests/ao_shaping/drivers/ccd/daheng/test_driver_audit_fixes.py::TestStreamBufferHardening`。
+- **Daheng 采集缓冲数必须在 `stream_on()` 前设置, 生效值要开流后回读; 闭环取最新帧用 2 帧 + NewestOnly** (2026-12-07 真机核验, 2026-12-08 闭环口径与矩阵实测, 相机 FJB24112232): `DataStream.set_acquisition_buffer_number(2)` 写在 `stream_on()` 前, 写后 `StreamAnnouncedBufferCount` 仍为 0; `stream_on()` 后回读为 2。驱动因此把 `STREAM_BUFFER_COUNT=2` 作为类常量, 开流前设置、开流后校验, 不符就 `close_device()` 并报错。SDK 手册只规定 `buf_num ∈ [1, 0xffffffff]`, 不规定 3~6。**真机矩阵 (2026-12-08, 缓冲数 × StreamBufferHandlingMode 各组合连续 3 次 get_image):** 1 帧 + NewestOnly **不可用** —— 帧照常完成 (`StreamDeliveredFrameCount` 递增) 但 `get_image()` 永远返回 None (3/3 超时), 是该模式可取帧的最小值陷阱; 1 帧 + OldestFirst、2/3/4 帧各组合均可用。本项目 CCD 多用于闭环、取最新帧优先: NewestOnly 在缓冲队列满时丢弃最旧帧只保留最新帧, 2 帧为该模式下真机实测可取帧的最小值, 队列最多滞留一帧, `get_image()` 拿到的是最新可用帧。离线锁定: `tests/ao_shaping/drivers/ccd/daheng/test_driver_audit_fixes.py::TestStreamBufferHardening`。
 - **Daheng gxipy `IntFeature.set` 越界会「静默保留旧窗口」** (SDK gxiapi.py `IntFeature.set`/`range_check`): 请求值不在特征 `[min, max, inc]` 网格 (如 `Height.range=[2, 1138, 2]`) 时, gxipy **不抛异常**, 只 `print()` 噪声 "IntFeature.set: int_value out of bounds, ..." 然后**保留上一次的窗口** — 调用方拿到的仍是旧窗口而无从知晓 (2026-09-23 实测: 开窗设置/关闭时缓冲报错, 窗口被钳到 930×632)。修复: `DahengCamera.reset_window` 在 set 前用 `_clamp_int(value, feature.get_range())` 把宽高/偏移钳到合法网格 (warning 记录钳制), 并 readback (`Width.get()`/`Height.get()`/`OffsetX.get()`) 校验 — 若 SDK 确保留旧值则 warning + 返回实际生效窗口 `((w,h), center)`。调用方必须用返回的生效尺寸/中心, 不要拿请求值当生效值。新代码一律经 `reset_window` 返回的 readback 值; 已在 `tests/ao_shaping/drivers/ccd/daheng/test_reset_window.py` 离线锁定 (钳制/读回/全帧分支)。
 - **MiiCam 曝光修改**: 须通过 `reset_exposure_time()` (Stop→put_ExpoTime→重启拉流); 曝光 <0.1ms 信号淹没在噪声 (max≤10), 建议 ≥0.2ms; 峰值可能锁在 ~85, 质量指标优先用 mean/亮区而非 max。
 - **MiiCam 响应呈台阶状, 比例迭代存在死区** (2026-10-22 实测, 探针 `scripts/ccd/miicam_auto_exposure_probe.py`, 产物 `data/debug/miicam_auto_exposure_2026102x_*`): 当前光照下峰值/均值随曝光不是线性而是阶梯 —— 档位 (设备曝光, 均值 counts): ≤17us≈31, 18-22us≈42, 25-30us≈51, 40us≈65, 50us≈71; 峰值对应 ≈185/220/242/255/255 (40us 起饱和)。台阶边界在 17→18us (+6% 曝光 → +35% 均值)、22→25us、~35→40us。因此 `auto_exposure` 的比例迭代: ① 目标带落在台阶之间时在两个相邻档位间振荡直至 `max_iterations` (有界不收敛, 每次约 17s/20 次修改); ② 目标低于最低档位时正确地在最小曝光边界退出 (1 次修改); ③ 目标带覆盖某档位时正常收敛 (0-4 次修改)。另外该场景 0.02ms 峰值实测 200-220 (2026-10-22 晚, 半小时内漂移 ±5%), 而非早前记录的 140; 曝光 ≤11us 亦有 ~180 counts (旧记录 "<0.1ms 淹没在噪声" 是当时光照条件下的结论, 已不适用)。**帧信息 `MiicamFrameInfoV3.expotime` 在本机不回读** (flag=0x3, 无 `MIICAM_FRAMEINFO_FLAG_EXPOTIME`=0x04, 字段恒 0) —— 设备侧曝光真值只能取驱动缓存, 因此该缓存**必须是下发给 SDK 的那个整数微秒**: `MIICamera._quantize_exposure_us()` 先钳到 `[MIN, MAX_EXPOSURE_MS]` 再 `int(round(ms*1000))`, `_clamp_exposure_ms` 把量化结果 (`µs/1000`) 写回 `exposure_time_ms`, 每个 `put_ExpoTime` 调用点都走它 (请求 0.0117ms ⇒ 缓存与设备都是 12µs, 不再漂移)。用 `round` 而不是 `int` 截断: 截断对已量化值不闭合 (`int(1.001*1000) == 1000`), 回读会每读一次再掉 1µs。脏数据排查结论: 帧序号逐帧 +1、时间戳恒 12572us 推进、相邻帧平均绝对差 ~2 counts 无重复帧、交叉切换测试 (16/17/18/19us 多轮交替) 亮度确定性地跟随请求且切换后无滞后 (lag 0-3%) —— **台阶是传感器/SDK 曝光映射的真实属性, 不是读到脏数据**。
@@ -335,7 +343,7 @@ uint8/uint16 数组), 所以判据必须经**相机实例**取满量程, 不能�
 - **Daheng 改曝光后, 前 1~2 帧仍是上一档曝光的画面** (2026-10-21 实测, 相机 FJB24112232): 大恒 SDK 在**取流进行中**直接写 GenICam `ExposureTime`, **改动之前**就已经开始积分的帧仍留在 SDK 流水线里, 于是改完曝光后紧接着取到的帧还是旧曝光的画面。实测阶梯 (每次改动后连抓 4 个原始帧, mean/max): `2 -> 20 ms` 的前两帧是 0.343/5、0.320/5 (仍是 2 ms), 第三帧才出现 20 ms 的 0.559/42; `20 -> 2 ms` 的前两帧是 0.596/43、0.596/41 (仍是 20 ms); `1 -> 50`、`10 -> 100 ms` 滞后 1 帧; `100 -> 10 ms` 那次没滞后 ⇒ **间歇发生, 不能靠「发现不一致再补救」, 必须无条件消费**。
   - **实测危害**: 2026-10-20 录下的测光阶梯 (`data/debug/light_level_probe/20261020_092550`) 就这样把 5 ms 档的峰值记成了 2 ms 档的值 (17 == 17), 而相邻两帧之差大到 ≈ 峰值本身 (50 ms 档 delta=156 vs max=158) —— 那一档的读数是旧曝光的画面。**任何「改曝光后立刻测量」的路径都会读到错档**: `common.resolve_exposure_ms` 的曝光二分 (用旧曝光的峰值判断新曝光 → 收敛到错误曝光)、`common.auto_exposure` 比例环、`diagnose_light_level.py` 阶梯扫描。
   - **修复**: `DahengCamera.reset_exposure_time` 在曝光**真的改变**后消费掉 `EXPOSURE_CHANGE_DISCARD_FRAMES`(=3) 帧 (留 1 帧余量; 实测滞后上限 2 帧), 使「改曝光后的第一帧就是新曝光」成为驱动层不变量; 曝光没变则不消费 (避免白花 3 帧采集时间)。代价是 3 帧的采集时间 (曝光 100 ms 时约 300 ms)。离线锁定于 `tests/ao_shaping/drivers/ccd/daheng/test_reset_exposure_time.py` (假相机模拟 SDK 排队: 改曝光时旧帧留在队列里)。
-  - **注意**: `get_numpy_image` 的 `skip_first=True` 只丢 1 帧, **不足以**覆盖本坑; 且 MiiCam 走 Stop→设置→重启拉流, 天然没有这个问题 —— 两者不可混为一谈。
+  - **注意**: `get_numpy_image` 的 `skip_first=True` 只丢 1 帧, **不足以**覆盖本坑; 且 MiiCam 走 Stop→设置→重启拉流, 天然没有这个问题 —— 两者不可混为一谈。**2026-12-08 优化**: `auto_exposure` 阶段 2 循环内改用 `skip_first=False` (与 `reset_exposure_time` 的 3 帧排空不重复, 每轮迭代省 1 帧); 循环前首次取帧仍保留 `skip_first=True`。离线锁定: `tests/ao_shaping/drivers/ccd/daheng/test_driver_audit_fixes.py::TestDrainDecisionUsesTheDeviceReadback::test_skip_first_false_after_reset_returns_new_exposure`。
   - **复核 (2026-10-22)**: 因上述错档, 2026-10-20 的三份阶梯记录 (`data/debug/light_level_probe/20261020_092526` / `20261020_092550` / `20261020_093523`) **整份作废**, 只保留作危害实例; 引用了它们的**定量**结论必须重验。修复后用 `diagnose_light_level.py` 重录 (相机 FJB24112232, 2026-10-22 09:02, `data/debug/light_level_probe/20261022_090226`): 0.05 ms→2 counts (读出噪声底)、0.2→5、1→24、2→45、5→109、10→213、20→255 (饱和) —— **逐档严格线性, 无错档台阶** ⇒ 本台实验系统当前可用曝光窗口 **1–10 ms**, 20 ms 起饱和; 阶梯不再需要为「错档」留冗余档位。
   - **另一个独立陷阱 (同源不同因)**: 曝光上限估计 (倍增阶梯 + 线性外推) 会被**噪声底**毒化 —— 阶梯最低档画面无光、峰值只有读出噪声 (2 counts), 而估计器原先只跳过「零峰」帧, 于是噪声帧进入外推: `0.02 ms × 0.9 / (2/255) = 2.295 ms`, × headroom 0.9 = **2.0655 ms** (比真值低约 30 倍), 随后的安全检查因此拒掉合法曝光。已修为「峰值须显著高于该帧自身噪声底」(稳健量 1.4826·MAD, k=4; 见 `utils/image/exposure_control.py`); 真机复核: 2.0655 ms → **75.5 ms**。**两个坑会同时出现**: 陈旧帧让读数错档, 噪声底让上限被压低 —— 修一个不够。
 
