@@ -6580,3 +6580,11 @@ load_dll 行 391→19 重钉 + 10 helper 行；容器 drivers 全套件 + 守卫
 `fake_load` 补 `return_noise` 形参。守卫 run 行 380→219 重钉 + 4 helper 行、
 `lut_runner.py` 体积基线 928→972；容器 tools/slm 全目录 + 守卫 + 尺寸门禁
 2327 通过。
+
+**CI 全分片回归 ①（2026-12-08，迭代 4）**：合并 HEAD 上重跑 scripts 分片抓到外部
+合并漂移两处——① `term_unify --check` 红 13 文件 57 行（「真机」→「实验系统」等，
+含第 194 批 helper docstring 1 行），`--apply` 在干净树执行后回灌；② `report/README.md`
+溯源索引 stale，`sync_report_provenance.py` 重生成。车道脏文件全程未触碰（补丁只含
+已跟踪文件，ci-master 干净树生成后主树 `git apply`）。教训入册：本地 sweep 必须按
+`pytest.yml` 分片边界跑——`gui` 与 `tools` 分属不同 pytest 进程，单进程合跑会误报
+`test_transfer_progress.py` 基名冲突（CI 实际不炸）。

@@ -2119,7 +2119,7 @@ class ClosedLoopRunner:
     ) -> None:
         """登记一轮样本；接受与被拒两路除 label 前缀外口径完全一致。
 
-        验证族按事先声明的每 N 轮留出；落盘失败只记入 ``record.note``，
+        验证族按事先声明的每 N 轮验证集；落盘失败只记入 ``record.note``，
         不该毁掉闭环。
         """
         if self.adapter is None:

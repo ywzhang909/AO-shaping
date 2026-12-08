@@ -13,9 +13,9 @@
 | 1 | **run8 E1/E2/E3 方向幅值 ABBA 最小复采判读**（首轮 + 重跑） | `report/shape_trials/run8_e1e2e3_20261207/run8_e1e2e3_判读报告.md`（首轮判无效）、`run8_e1e2e3_判读报告_bin尺度重跑.md`（合法重跑）、同目录 `binned_decimate/` 第三判读 | 首轮因整帧尺度为 run7 的 1/2、模板与窗口按全分辨率套用而**判无效**，仅作尺度失配证据链；binning 合法重跑后 **E1/E2/E3 三方向仍全部 `gradient_usable=false`，无任何方向由 fail 变 pass** | 判据与阈值全程未改；失败由「噪声不足」转为「模板失配 + 残余漂移」 |
 | 2 | **闭环整形效果验证 A/B 配对 G1** | `report/shape_trials/closed_loop_shaping_ab_20261207/closed_loop_shaping_ab_20261207.md`、`gates.json` | **冻结硬门 `ee_40x40` 失败**（shaped 0.05136 < before 0.05268，−2.52%）；其余硬门通过；`overall_pass=false`，按冻结纪律停手，未采 G2/holdout/ABBA | 设备已干净释放；不重定阈值、不放宽门禁；CV 改善仅作报告 |
 | 3 | **run7_e1 相机 SN 关联** | `report/shape_trials/run7_e1_analysis_20261207/run7_e1_analysis_20261207.md` | 86/86 样本归属当前挂载相机 `jweic65zr`；全帧峰值 3687（< 4094），饱和样本 0，数据质量无异常 | 纯离线；与 #259 线共用同批数据 |
-| 4 | **F02/F04 前向模型拟合车道** | `docs/dev/f02_f04_fit_lane_20261207.md`；`src/ao_shaping/tools/slm/transfer/fit.py`；新增聚焦测试 | F02 checkpoint 重载配置透传 + 失败闭合 + 逐位一致回归；F04 中心化方向余弦可微惩罚进 `fit_loss`（噪声权重只来自重复帧） | 纯离线契约测试，**未声明设备通过**；历史行为逐位不变 |
+| 4 | **F02/F04 物理预测模型拟合车道** | `docs/dev/f02_f04_fit_lane_20261207.md`；`src/ao_shaping/tools/slm/transfer/fit.py`；新增聚焦测试 | F02 checkpoint 重载配置透传 + 失败闭合 + 逐位一致回归；F04 中心化方向余弦可微惩罚进 `fit_loss`（噪声权重只来自重复帧） | 纯离线契约测试，**未声明设备通过**；历史行为逐位不变 |
 | 5 | **迁移/验收运行管线接线审计** | `docs/dev/transfer_acceptance_wiring_audit_20261207.md`；`tests/ao_shaping/tools/slm/transfer/test_acceptance_loop.py` | F01–F10 所需生产调用链均已存在，无「声明但不可达」缺口；修复会话级测试隔离缺陷（`reuse_latest` 误走光路复用快路径）+ 补 3 个端到端 mock 用例 | 纯离线；USB 错误码捕获与释放-重开间隔仍属硬件接入事项，缺项时判决保持 `indeterminate` |
-| 6 | **B-1 128 网格物理前向重拟合** | `data/debug/slm_transfer/b1_single_mode_train_20261203/derived/refit_forward_20261207/summary.md` | validation 相关度 **0.8410 → 0.9652**，相对 L2 **0.5133 → 0.2509**；`train_only_fit / calibration_excluded / split_counts_match / refit_beats_base_on_score_split` 门禁全过 | 派生清单自原始 B-1 派生（补 `full_scale=4095`、划 7 条验证集行），原始字节未改写；硬链接 178 个 npz |
+| 6 | **B-1 128 网格物理预测重拟合** | `data/debug/slm_transfer/b1_single_mode_train_20261203/derived/refit_forward_20261207/summary.md` | validation 相关度 **0.8410 → 0.9652**，相对 L2 **0.5133 → 0.2509**；`train_only_fit / calibration_excluded / split_counts_match / refit_beats_base_on_score_split` 门禁全过 | 派生清单自原始 B-1 派生（补 `full_scale=4095`、划 7 条验证集行），原始字节未改写；硬链接 178 个 npz |
 | 7 | **CaptureRoundWriter 迁移收尾** | commit `87d46ed9`（12-07 23:40，`Complete CaptureRoundWriter migration for transfer dataset writer`） | 迁移落地 | 属 #5 审计线的运行侧收尾 |
 
 ### 0.2 当日硬件占用（仅以下两项，均已干净释放）
@@ -38,11 +38,11 @@
 | Issue | 标题 | 当日更新要点 | 处置 |
 |---|---|---|---|
 | #221 | 任意形状远场整形：现状判断与下一步优化计划 | run8 三方向仍全 `gradient_usable=false`；G1 `ee_40x40` 硬门失败（−2.52%）。目标仍未达成 | 评论更新，继续开放 |
-| #259 | 前向模型幅值响应饱和诊断 | E1 余弦恢复后 β 仍失效、E2/E3 模板失配仍在，幅值饱和体制持续成立 | 评论更新，继续开放 |
+| #259 | 物理预测模型幅值响应饱和诊断 | E1 余弦恢复后 β 仍失效、E2/E3 模板失配仍在，幅值饱和体制持续成立 | 评论更新，继续开放 |
 | #260 | 估计器升级：β 置信区间 + 模板一致性门控 | 判读已按区间口径执行，但 0.030/0.090 rad 的 β 95% CI 整体越界；模板门已启用，鲁棒帧加权未做 | 评论更新，继续开放 |
-| #36 | ABBA 漂移对消判据 | 参考漂移原生 1.112 px / 设计等效 1.9502 px，超 1 px 容限，判据实机未过 | 评论更新，继续开放 |
-| #146 | ROI 能量 guard 未实机标定 | G1 给出 40×40 ROI 能量占比第一组实机配对证据（−2.52%），能量门实机行为待归因 | 评论更新，继续开放 |
-| #156 | 闭环整形增益归因诊断 | G1 失败提供第一组实机配对证据，七因子归因需求已实证 | 评论更新，继续开放 |
+| #36 | ABBA 漂移对消判据 | 参考漂移原生 1.112 px / 设计等效 1.9502 px，超 1 px 容限，判据实验未过 | 评论更新，继续开放 |
+| #146 | ROI 能量 guard 未实验标定 | G1 给出 40×40 ROI 能量占比第一组实验配对证据（−2.52%），能量门实验行为待归因 | 评论更新，继续开放 |
+| #156 | 闭环整形增益归因诊断 | G1 失败提供第一组实验配对证据，七因子归因需求已实证 | 评论更新，继续开放 |
 | #234 | 物理预测模型迁移实施 | F02/F04 验收接线、F01–F10 接线审计、B-1 重拟合完成；§4 物理实验 A/B/C 待执行 | 评论更新，继续开放 |
 | #236 | 拟合损失重构 | F04 差分监督部分落地（中心化方向余弦惩罚），掩膜 CV/高频/log/异方差与消融未做 | 评论更新，继续开放 |
 
@@ -57,14 +57,14 @@
 
 ### 2.2 闭环 A/B 增益归因（G1 失败后的第一优先级分析）
 
-- 落实 #156 的七因子分解：在 G1 配对数据（`data/capture/closed_loop_shaping_ab_20261207_g1`）上做零成本 DFT 高阶分量诊断，归因 shaped 臂 40×40 ROI 能量占比低于 before 臂（−2.52%）的来源：LUT/串扰标定残差、幅值响应饱和、0 级光斑污染或背景项。
+- 落实 #156 的七因子分解：在 G1 配对数据（`data/capture/closed_loop_shaping_ab_20261207_g1`）上做零成本 DFT 高阶分量诊断，归因 shaped 变体 40×40 ROI 能量占比低于 before 变体（−2.52%）的来源：LUT/串扰标定残差、幅值响应饱和、0 级光斑污染或背景项。
 - 归因结果决定下一步是重标定、换检查点（B-1 重拟合已过门，可作为候选）、还是修正门口径；**不重定 `ee_40x40` 阈值**。
 - G2 / holdout / ABBA 会话按预注册计划在归因完成、门禁修订（如有）后再执行，不得跳过。
 
-### 2.3 前向模型物理实验（#234 §4，需设备窗口）
+### 2.3 物理预测模型物理实验（#234 §4，需设备窗口）
 
 - 实验 A（结构化探针辨识门）：R=1 压缩档 176 帧单模 ±Zernike 探针 + 8 帧 ABBA 平场，同帧预算随机对照，离线复算条件数/逐模 peak/leakage/交叉响应矩阵与 `identifiability_gate`。
-- 实验 B/C：`zernike_block` 档 vs `full` 档对照、模型切换门实机轨迹。
+- 实验 B/C：`zernike_block` 档 vs `full` 档对照、模型切换门实验轨迹。
 - 前置：光路六步预检 `optical_path_record.json` 通过；判据继承 #229 harness 口径。
 
 ### 2.4 离线收尾（不占设备）

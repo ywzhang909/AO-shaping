@@ -72,7 +72,7 @@ class DahengCamera(BaseCamera):
     #: 大恒可切换的档位 = 上面真的映射到 PixelFormat 的那些 (单一来源, 别再抄一遍)。
     supported_bit_depths: ClassVar[tuple[int, ...]] = tuple(_BIT_DEPTH_PIXEL_FORMATS)
 
-    #: 开流前预分配的 SDK 缓冲数 (2026-12-07 真机核验: 设为 4 后
+    #: 开流前预分配的 SDK 缓冲数 (2026-12-07 实验系统核验: 设为 4 后
     #: StreamAnnouncedBufferCount 在 stream_on 时变成 4, 连续取流无丢帧)。
     #: 与 StreamBufferHandlingMode=NewestOnly 配套: 缓冲太少时新帧容易覆盖未取走的帧。
     #: SDK 手册只给出 [1, 0xffffffff] 的合法范围, 未规定 3~6; 4 帧是本项目的工程折中值。
@@ -492,7 +492,7 @@ class DahengCamera(BaseCamera):
         self.__update_properties()
         stream = self.cam.data_stream[0]
         # 预分配缓冲必须在 stream_on 之前设; 设备上的 StreamAnnouncedBufferCount
-        # 要到 stream_on 才生效 (2026-12-07 真机实测: 设 4 前后均为 0, 开流后为 4)。
+        # 要到 stream_on 才生效 (2026-12-07 实验系统实测: 设 4 前后均为 0, 开流后为 4)。
         stream.set_acquisition_buffer_number(self.STREAM_BUFFER_COUNT)
         stream_mode = stream.StreamBufferHandlingMode
         stream_mode.set(constants.GxDSStreamBufferHandlingModeEntry.NEWEST_ONLY.value)

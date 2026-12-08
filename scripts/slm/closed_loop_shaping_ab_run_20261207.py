@@ -6,11 +6,11 @@
 预注册计划 ``report/shape_trials/closed_loop_shaping_ab_plan_20261204/
 closed_loop_shaping_ab_plan_20261204.md`` §4 的 Step 1–4 需要一个**单一、可复现、
 带设备锁与完整落盘证据**的入口：同一设备会话内先采平相位 ``before``，再以
-``delivery1920_lowfreq`` 检查点驱动输出 ``shaped``，两臂**同曝光、同暗场基、同
+``delivery1920_lowfreq`` 检查点驱动输出 ``shaped``，两个变体**同曝光、同暗场基、同
 ROI、同参考帧**，然后离线判读 §3 冻结的门禁。既有的两个脚本各覆盖一半：
 
 * ``continuous_shaping_run_20261128.py`` 有检查点驱动的闭环相位与设备会话，但没有
-  「同曝光平相位 before 臂」的配对采集；
+  「同曝光平相位 before 变体」的配对采集；
 * ``model_in_loop_hw_runbook.py --stage shape`` 有 before/after 采集，但相位来自
   在设备上标定的 ``bench_geometry.json``，不是本次指定的检查点。
 
@@ -24,7 +24,7 @@ ROI、同参考帧**，然后离线判读 §3 冻结的门禁。既有的两个�
 * ``--self-check``：**离线自检**。用合成帧跑完整指标与门禁计算，断言口径与
   来源行号一致；同样不导入驱动、不占用设备。
 * ``--execute``：真实采集。先做**序列号预校验**（大恒 SDK 唯一枚举 + 按 SN 打开），
-  再拿 ``DeviceLock``，同一设备会话内完成 before / shaped 两臂采集，结束写
+  再拿 ``DeviceLock``，同一设备会话内完成 before / shaped 两个变体采集，结束写
   ``session.json`` / ``gates.json`` / ``release.json`` 并确认零残留 SLM 进程。
 
 门禁纪律
@@ -339,11 +339,11 @@ def compute_pair_metrics(
     pred_shaped: np.ndarray | None,
     roi_centre_xy: tuple[float, float] | None = None,
 ) -> dict[str, Any]:
-    """两臂配对指标：EE / CV / 饱和 / 漂移 / 起伏 / 能量可分辨 / B-gate 补充项。
+    """两个变体配对指标：EE / CV / 饱和 / 漂移 / 起伏 / 能量可分辨 / B-gate 补充项。
 
     ``before_frames`` 与 ``shaped_frames`` 都是 ``(N, H, W)``。ROI 中心取自
-    **before 臂**（或显式给定），两臂共用同一个 40×40 盒 —— 这是计划 §2.1 的
-    「同 ROI」要求，不做逐臂重定位。
+    **before 变体**（或显式给定），两个变体共用同一个 40×40 盒 —— 这是计划 §2.1 的
+    「同 ROI」要求，不做逐变体重定位。
     """
     from ao_shaping.utils.image.beam_metrics import (
         compute_square_metrics,
@@ -357,7 +357,7 @@ def compute_pair_metrics(
 
     frame_shape = before.shape[1:]
     if before.shape[1:] != shaped.shape[1:]:
-        raise ValueError(f"两臂帧尺寸不一致：{before.shape} vs {shaped.shape}")
+        raise ValueError(f"两个变体帧尺寸不一致：{before.shape} vs {shaped.shape}")
 
     centre_before = tuple(float(v) for v in zero_order_center(before.mean(axis=0)))
     centre_shaped = tuple(float(v) for v in zero_order_center(shaped.mean(axis=0)))
@@ -376,7 +376,7 @@ def compute_pair_metrics(
     metrics_shaped = compute_square_metrics(mean_shaped, side, (x0 + 0.5, y0 + 0.5))
 
     # 饱和像素数：达到相机满量程的像素逐个统计（不是「该帧是否饱和」的布尔），
-    # 这样报告能写清 before 臂与 shaped 臂各自污染了多少像素。
+    # 这样报告能写清 before 变体与 shaped 变体各自污染了多少像素。
     ceiling = float(full_scale)
     saturated_before = int(np.count_nonzero(before >= ceiling))
     saturated_shaped = int(np.count_nonzero(shaped >= ceiling))
@@ -625,7 +625,7 @@ def _residual_slm_processes(module_name: str = "SLMFunc.dll") -> dict[str, Any]:
 # 真实配对采集
 # --------------------------------------------------------------------------- #
 def run_pair_capture(args: argparse.Namespace, out_dir: Path) -> int:
-    """同一设备会话内完成 before（平相位）与 shaped（闭环相位）两臂采集。"""
+    """同一设备会话内完成 before（平相位）与 shaped（闭环相位）两个变体采集。"""
     from ao_shaping.gui.slm.closed_loop_bench import HardwareBench
     from ao_shaping.tools.kernels.device_mutex import DeviceLock
 
@@ -677,20 +677,20 @@ def run_pair_capture(args: argparse.Namespace, out_dir: Path) -> int:
                 "曝光回读 %s ms 与请求 %s ms 不一致", exposure_read, args.exposure_ms
             )
 
-        # ---- 臂 A：平相位 before ----
+        # ---- 变体 A：平相位 before ----
         zeros = np.zeros((grid_size, grid_size), dtype=np.float64)
         slot_before = bench.apply_phase(zeros)
         for _ in range(int(args.frames)):
             before_caps.append(bench.capture())
         logger.info(
-            "臂 A 平相位采集完成：%d 帧，slot=%s，曝光 %s ms",
+            "变体 A 平相位采集完成：%d 帧，slot=%s，曝光 %s ms",
             len(before_caps), slot_before, exposure_read,
         )
 
-        # 两臂之间给光路留出稳定时间（关→开静置下限）
+        # 两个变体之间给光路验证集稳定时间（关→开静置下限）
         time.sleep(max(0.0, PROBE_WAIT_S))
 
-        # ---- 臂 B：闭环整形相位 ----
+        # ---- 变体 B：闭环整形相位 ----
         centre = window_centre_xy(model)
         shaped_meta = build_shaped_phase(
             Path(args.checkpoint),
@@ -708,7 +708,7 @@ def run_pair_capture(args: argparse.Namespace, out_dir: Path) -> int:
         for _ in range(int(args.frames)):
             shaped_caps.append(bench.capture())
         logger.info(
-            "臂 B 整形相位采集完成：%d 帧，slot=%s", len(shaped_caps), slot_shaped,
+            "变体 B 整形相位采集完成：%d 帧，slot=%s", len(shaped_caps), slot_shaped,
         )
 
         bench.close()
@@ -913,8 +913,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--half-width", type=float, default=20.0, help="目标矩形半宽（相机像素）")
     parser.add_argument("--half-height", type=float, default=20.0, help="目标矩形半高")
     parser.add_argument("--roi-side", type=int, default=40, help="EE 掩膜边长（计划：40）")
-    parser.add_argument("--exposure-ms", type=float, default=0.08, help="两臂共用曝光（计划 §5 示例）")
-    parser.add_argument("--frames", type=int, default=5, help="每臂采集帧数")
+    parser.add_argument("--exposure-ms", type=float, default=0.08, help="两个变体共用曝光（计划 §5 示例）")
+    parser.add_argument("--frames", type=int, default=5, help="每个变体采集帧数")
     parser.add_argument("--frames-discard", type=int, default=3, help="每帧前丢弃的过渡帧")
     parser.add_argument("--settle-s", type=float, default=0.5, help="相位下发后的稳定等待")
     parser.add_argument("--slm-number", type=int, default=1, help="SLM 编号")

@@ -72,7 +72,7 @@ class _Stream:
 
     def set_acquisition_buffer_number(self, count: int) -> None:
         self.buffer_count_calls.append(count)
-        # 真机语义: 设值在 stream_on 后反映到 StreamAnnouncedBufferCount。
+        # 实验系统语义: 设值在 stream_on 后反映到 StreamAnnouncedBufferCount。
         self.StreamAnnouncedBufferCount.value = count
 
     def get_image(self, timeout: int | None = None):
