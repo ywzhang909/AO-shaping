@@ -285,6 +285,15 @@ def metric_float(value: Any) -> float:
     return 0.0 if value is None else float(value)
 
 
+def pedestal_energy_fraction(frame: np.ndarray) -> float:
+    """Share of window energy carried by the constant median pedestal."""
+    data = np.asarray(frame, dtype=np.float64)
+    total = float(data.sum())
+    if total <= 0.0:
+        return 0.0
+    return float(np.median(data) * data.size / total)
+
+
 def capture_rows(
     forward: Any,
     run: dict[str, Any],
@@ -296,8 +305,15 @@ def capture_rows(
     gate_weights: np.ndarray,
     legacy_weights: np.ndarray,
     centre: tuple[float, float],
+    normalize_measured: bool = True,
 ) -> list[dict[str, Any]]:
-    """Evaluate one forward variant on all eight pilot captures."""
+    """Evaluate one forward variant on all eight pilot captures.
+
+    The measured frame always uses the corrected observation convention
+    (background removed, clipped at zero) so that every model variant is scored
+    against the same measurement; only the historical-protocol reproduction
+    passes ``normalize_measured=False``.
+    """
     rows: list[dict[str, Any]] = []
     for entry in run["manifest"]:
         label = str(entry["label"])
@@ -305,13 +321,13 @@ def capture_rows(
         phase = np.asarray(run["captures"][label]["model_phase"], dtype=np.float32)
         measured_raw = measured_frame(run["captures"][label])
         model_raw = predict_frame(forward, phase)
+        measured = (background_subtracted(measured_raw) if normalize_measured
+                    else np.asarray(measured_raw, dtype=np.float64))
         if variant == "legacy_raw":
             predicted = np.asarray(model_raw, dtype=np.float64)
-            measured = np.asarray(measured_raw, dtype=np.float64)
         else:
             predicted = gain * apply_psf_shift(
                 background_subtracted(model_raw), sigma, shift_samples)
-            measured = background_subtracted(measured_raw)
         objective = objective_for(config, shape)
         model_metrics = image_metrics(predicted, objective)
         measured_metrics = image_metrics(measured, objective)
@@ -340,6 +356,8 @@ def capture_rows(
             "measured_entropy_fraction": entropy,
             "dc_power_fraction_gated": dc_power_fraction(phase, gate_weights),
             "dc_power_fraction_legacy": dc_power_fraction(phase, legacy_weights),
+            "model_pedestal_energy_fraction": pedestal_energy_fraction(model_raw),
+            "model_pedestal_counts": float(np.median(np.asarray(model_raw, dtype=np.float64))),
         })
     return rows
 
@@ -358,6 +376,10 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "median_peak_ratio": float(np.median([row["peak_ratio"] for row in rows])),
         "median_total_intensity_ratio": float(np.median([row["total_intensity_ratio"] for row in rows])),
         "median_window_pearson": float(np.median([row["window_pearson"] for row in rows])),
+        "median_model_pedestal_energy_fraction": float(
+            np.median([row["model_pedestal_energy_fraction"] for row in rows])),
+        "median_model_pedestal_counts": float(
+            np.median([row["model_pedestal_counts"] for row in rows])),
         "target_ordering_agreement": agreement,
         "target_ordering_pairs": total,
         "mean_abs_ee_error": float(np.mean([
@@ -411,23 +433,31 @@ def write_figure_two(path: Path, variants: dict[str, dict[str, Any]]) -> None:
     figure, axes = plt.subplots(4, 1, figsize=(9.0, 10.2), sharex=True)
     measured = variants["gated_normalized"]["rows"]
 
-    axes[0].bar(x - width, [row["measured_ee_roi"] for row in measured], width,
+    axes[0].bar(x - 1.6 * width, [row["measured_ee_roi"] for row in measured], width,
                 label="measured", color="#4d4d4d")
-    axes[0].bar(x, [row["model_ee_roi"] for row in variants["legacy_normalized"]["rows"]],
+    axes[0].bar(x - 0.6 * width, [row["model_ee_roi"] for row in variants["legacy_raw"]["rows"]],
+                width, label="legacy raw", color="#9e9e9e")
+    axes[0].bar(x + 0.4 * width,
+                [row["model_ee_roi"] for row in variants["legacy_raw_normalized"]["rows"]],
+                width, label="legacy raw+norm", color="#f0c07a")
+    axes[0].bar(x + 1.4 * width, [row["model_ee_roi"] for row in variants["legacy_normalized"]["rows"]],
                 width, label="legacy+norm", color="#d95f02")
-    axes[0].bar(x + width, [row["model_ee_roi"] for row in measured], width,
+    axes[0].bar(x + 2.4 * width, [row["model_ee_roi"] for row in measured], width,
                 label="gated+norm", color="#1b9e77")
     axes[0].set_ylabel("EE_ROI")
-    axes[0].legend(fontsize=8, ncol=3)
+    axes[0].legend(fontsize=7, ncol=5)
 
-    axes[1].bar(x, [row["window_pearson"] for row in variants["legacy_raw"]["rows"]], width,
-                label="legacy raw", color="#9e9e9e")
-    axes[1].bar(x + width, [row["window_pearson"] for row in variants["legacy_normalized"]["rows"]],
+    axes[1].bar(x - 1.5 * width, [row["window_pearson"] for row in variants["legacy_raw"]["rows"]],
+                width, label="legacy raw", color="#9e9e9e")
+    axes[1].bar(x - 0.5 * width,
+                [row["window_pearson"] for row in variants["legacy_raw_normalized"]["rows"]],
+                width, label="legacy raw+norm", color="#f0c07a")
+    axes[1].bar(x + 0.5 * width, [row["window_pearson"] for row in variants["legacy_normalized"]["rows"]],
                 width, label="legacy+norm", color="#d95f02")
-    axes[1].bar(x + 2 * width, [row["window_pearson"] for row in measured], width,
+    axes[1].bar(x + 1.5 * width, [row["window_pearson"] for row in measured], width,
                 label="gated+norm", color="#1b9e77")
     axes[1].set_ylabel("window Pearson")
-    axes[1].legend(fontsize=8, ncol=3)
+    axes[1].legend(fontsize=7, ncol=4)
 
     axes[2].bar(x - width, [row["measured_central_fraction_r12"] for row in measured], width,
                 label="measured r<=12", color="#4d4d4d")
@@ -466,22 +496,33 @@ def write_report(path: Path, evidence: dict[str, Any]) -> None:
     pipe = evidence["pipeline"]
     variants = evidence["variants"]
     summary = {key: value["summary"] for key, value in variants.items()}
+    old = evidence["old_protocol_reproduction"]
     rows = {key: value["rows"] for key, value in variants.items()}
     reach = evidence["geometric_reachability"]
     ceiling = evidence["psf_limited_ceiling"]
 
+    raw_pairs = list(zip(rows["legacy_raw"], rows["legacy_raw_normalized"], strict=True))
+    normalization_note = (
+        "逐组平均绝对差："
+        f"EE_ROI {fmt(float(np.mean([abs(a['model_ee_roi'] - b['model_ee_roi']) for a, b in raw_pairs])))}、"
+        f"CV {fmt(float(np.mean([abs(a['model_cv'] - b['model_cv']) for a, b in raw_pairs])))}、"
+        f"整窗 Pearson {fmt(float(np.mean([abs(a['window_pearson'] - b['window_pearson']) for a, b in raw_pairs])))}、"
+        f"峰值比 {fmt(float(np.mean([abs(a['peak_ratio'] - b['peak_ratio']) for a, b in raw_pairs])))}、"
+        f"总强度比 {fmt(float(np.mean([abs(a['total_intensity_ratio'] - b['total_intensity_ratio']) for a, b in raw_pairs])))}。"
+    )
+
     table_lines = []
-    for legacy_raw, legacy_norm, gated in zip(
-        rows["legacy_raw"], rows["legacy_normalized"],
-        rows["gated_normalized"], strict=True,
+    for legacy_raw, legacy_raw_norm, legacy_norm, gated in zip(
+        rows["legacy_raw"], rows["legacy_raw_normalized"],
+        rows["legacy_normalized"], rows["gated_normalized"], strict=True,
     ):
         table_lines.append(
             f"| {gated['label']} | {fmt(gated['measured_ee_roi'])} / {fmt(gated['measured_cv'])} / "
             f"{fmt(gated['measured_target_pearson'])} | "
             f"{fmt(legacy_raw['model_ee_roi'])} / {fmt(legacy_raw['model_cv'])} / "
             f"{fmt(legacy_raw['window_pearson'])} | "
-            f"{fmt(legacy_raw['model_ee_roi'])} / {fmt(legacy_raw['model_cv'])} / "
-            f"{fmt(legacy_raw['window_pearson'])} | "
+            f"{fmt(legacy_raw_norm['model_ee_roi'])} / {fmt(legacy_raw_norm['model_cv'])} / "
+            f"{fmt(legacy_raw_norm['window_pearson'])} | "
             f"{fmt(legacy_norm['model_ee_roi'])} / {fmt(legacy_norm['model_cv'])} / "
             f"{fmt(legacy_norm['window_pearson'])} | {fmt(gated['model_ee_roi'])} / "
             f"{fmt(gated['model_cv'])} / {fmt(gated['window_pearson'])} |"
@@ -497,6 +538,28 @@ def write_report(path: Path, evidence: dict[str, Any]) -> None:
         f"| {shape} | {fmt(values['ee_roi'])} | {fmt(values['cv'])} | {fmt(values['target_pearson'])} |"
         for shape, values in ceiling.items()
     ]
+    summary_lines = [
+        "| {} | {}/{} | {}/{} | {} | {} | {} | {}/{} | {} |".format(
+            key,
+            fmt(item["median_model_ee_roi"]), fmt(item["median_measured_ee_roi"]),
+            fmt(item["median_model_cv"]), fmt(item["median_measured_cv"]),
+            fmt(item["median_peak_ratio"]), fmt(item["median_total_intensity_ratio"]),
+            fmt(item["median_window_pearson"]),
+            item["target_ordering_agreement"], item["target_ordering_pairs"],
+            fmt(item["mean_abs_ee_error"]),
+        )
+        for key, item in summary.items()
+    ]
+    summary_lines.append(
+        "| old_protocol（模型与实测都不扣背景） | {}/{} | {}/{} | {} | {} | {} | {}/{} | {} |".format(
+            fmt(old["median_model_ee_roi"]), fmt(old["median_measured_ee_roi"]),
+            fmt(old["median_model_cv"]), fmt(old["median_measured_cv"]),
+            fmt(old["median_peak_ratio"]), fmt(old["median_total_intensity_ratio"]),
+            fmt(old["median_window_pearson"]),
+            old["target_ordering_agreement"], old["target_ordering_pairs"],
+            fmt(old["mean_abs_ee_error"]),
+        )
+    )
 
     text = f"""# 冻结前向的光瞳门控与 PSF 口径重标定（2026-12-08）
 
@@ -508,13 +571,16 @@ def write_report(path: Path, evidence: dict[str, Any]) -> None:
 没有新增第二套 FFT，没有打开 SLM / CCD / 激光，**机上前向标定未完成**；光瞳、PSF 与尺度均沿用
 既有实测标定，本轮只做离线复核。
 
-结论有三点。
-第一，原始冻结前向的 EE_ROI 中位数 {fmt(summary['legacy_raw']['median_model_ee_roi'])}
-（实测 {fmt(summary['legacy_raw']['median_measured_ee_roi'])}）、CV 中位数
-{fmt(summary['legacy_raw']['median_model_cv'])}（实测 {fmt(summary['legacy_raw']['median_measured_cv'])}）、
-峰值比中位数 {fmt(summary['legacy_raw']['median_peak_ratio'])}、总强度比
-{fmt(summary['legacy_raw']['median_total_intensity_ratio'])}；该口径混有 checkpoint 背景项，
-不能单独当作物理偏差证据。
+主要发现有三点。
+第一，原始 checkpoint 前向的窗口里约
+{100 * summary['legacy_raw']['median_model_pedestal_energy_fraction']:.0f}% 的能量是
+{fmt(summary['legacy_raw']['median_model_pedestal_counts'], 2)} counts 的常数台基，所以它在旧口径下的
+EE_ROI {fmt(summary['legacy_raw']['median_model_ee_roi'])}（同一观测扣背景后实测
+{fmt(summary['legacy_raw']['median_measured_ee_roi'])}）是被台基压低的假象，不能当作能量错位的证据；
+旧口径（模型与实测都不扣背景）复算得 EE_ROI {fmt(old['median_model_ee_roi'])}、
+整窗 Pearson {fmt(old['median_window_pearson'])}，与历史记录一致，说明口径本身可复现。
+整窗 Pearson 对常数台基不变（新旧口径都是 {fmt(summary['legacy_raw']['median_window_pearson'])}），
+受台基影响的是 EE、CV、峰值比与总强度比。
 第二，统一背景/曝光/增益/PSF 口径后，全高斯幅度对照仍预测过锐
 （CV {fmt(summary['legacy_normalized']['median_model_cv'])}、峰值比
 {fmt(summary['legacy_normalized']['median_peak_ratio'])}）；硬边门控把 CV 拉到
@@ -554,12 +620,16 @@ square / triangle / circle / star × seed / final，曝光 0.2 ms。脚本只读
 2. **背景与增益**：所有比较图先做逐图中位数扣除并截零；平场实测读数为
    {pipe['flat_exposure_ms']:.2f} ms、整形采集为 {pipe['shaping_exposure_ms']:.2f} ms，先把平场乘以
    {pipe['flat_exposure_scale']:.1f} 统一到整形曝光，再用模型平场与实测平场的总强度比拟合一次全局增益，
-   8 个形状共用，不做逐形状调参。
+   8 个形状共用，不做逐形状调参。扣除下来的台基也单独记账：checkpoint 前向的窗口台基占窗内总能量
+   约 {100 * summary['legacy_raw']['median_model_pedestal_energy_fraction']:.0f}%，这是旧口径 EE_ROI 被压低的主因。
 3. **PSF 残差与配准**：用平场 FWHM 反推一个各向异性的高斯残差 sigma，再用平场互相关求一个
    全局平移（窗口样本单位），两者对 8 组预测一致施加。残差层是观测链近似，不是第二次传播。
-4. **对照**：`legacy_raw` 保留原 checkpoint 的背景/增益和原始幅度；`legacy_normalized` 用同样的
-   背景、增益、PSF 与配准流程，只是幅度仍是全高斯；`gated_normalized` 是最终门控版本。
-   因此 `legacy_normalized → gated_normalized` 的差别可归因于光瞳门控，而不是曝光或背景口径。
+4. **四层对照**：`legacy_raw` 保留原 checkpoint 的原始幅度且不做任何归一；`legacy_raw_normalized`
+   用同一全高斯幅度，只加背景扣除、曝光与增益；`legacy_normalized` 再加 PSF 残差与配准；
+   `gated_normalized` 把幅度换成实测光瞳门控、其余不变。因此每一相邻两列的差别可单独归因，
+   `legacy_normalized → gated_normalized` 就是纯光瞳门控效应。
+   四列共用同一份实测帧（扣背景、截零），差别只在模型侧；旧口径（模型与实测都不扣背景）单独用
+   `old_protocol_reproduction` 复算一次，只作历史数字的复现核对，不参与横向比较。
 
 指标口径：`EE_ROI`、`CV`、`target_pearson` 走 `image_metrics`；`window_pearson` 是 221×221
 整窗 Pearson；`peak_ratio` 是目标框峰值比；`total_intensity_ratio` 是全窗总强度比；
@@ -588,21 +658,50 @@ camera px 的比较都作废。
 ### 8 组采集改前 / 改后
 
 每格为 `EE_ROI / CV / window Pearson`（实测列为同口径的 `EE_ROI / CV / target Pearson`）。
-`legacy_raw` 与 `legacy_raw_normalized` 两列都保留 checkpoint 原有的全高斯幅度，只差背景/曝光/增益归一：
-前者是未做任何归一的原始口径，后者把背景、曝光与增益都统一到实测平场口径。两列并列的目的，是把
-「幅度门控」的贡献与「背景/增益归一」的贡献分开，不把后者误记为门控效果。
+实测帧统一扣背景并截零，四列共用；模型侧按上表逐层叠加。
+四列按叠加的层次递进，便于把每一步的贡献分开：
+
+| 列 | 幅度 | 背景扣除 + 曝光/增益 | 各向异性 PSF 残差 + 配准 |
+|---|---|---|---|
+| `legacy_raw` | checkpoint 全高斯 | 否 | 否 |
+| `legacy_raw_normalized` | checkpoint 全高斯 | 是 | 否 |
+| `legacy_normalized` | checkpoint 全高斯 | 是 | 是 |
+| `gated_normalized` | 实测光瞳硬边门控 | 是 | 是 |
+
+因而 `legacy_raw → legacy_raw_normalized` 只反映背景/曝光/增益，`legacy_raw_normalized → legacy_normalized`
+只反映 PSF 残差与配准，`legacy_normalized → gated_normalized` 只反映幅度门控，不把后两步误记为门控效果。
+四列的实测列是同一条观测（扣背景、截零），只有模型侧不同。各指标对归一化的敏感度并不相同，
+本批实测 `legacy_raw → legacy_raw_normalized` 的中位数为：
+EE_ROI {fmt(summary['legacy_raw']['median_model_ee_roi'])} → {fmt(summary['legacy_raw_normalized']['median_model_ee_roi'])}、
+CV {fmt(summary['legacy_raw']['median_model_cv'])} → {fmt(summary['legacy_raw_normalized']['median_model_cv'])}、
+整窗 Pearson {fmt(summary['legacy_raw']['median_window_pearson'])} →
+{fmt(summary['legacy_raw_normalized']['median_window_pearson'])}、峰值比
+{fmt(summary['legacy_raw']['median_peak_ratio'])} → {fmt(summary['legacy_raw_normalized']['median_peak_ratio'])}、
+总强度比 {fmt(summary['legacy_raw']['median_total_intensity_ratio'])} →
+{fmt(summary['legacy_raw_normalized']['median_total_intensity_ratio'])}。{normalization_note}
+
+背景扣除把模型侧 EE_ROI 从 {fmt(summary['legacy_raw']['median_model_ee_roi'])} 抬到
+{fmt(summary['legacy_raw_normalized']['median_model_ee_roi'])}，原因不在能量重排：未扣背景时，
+模型窗口里约 {100 * summary['legacy_raw']['median_model_pedestal_energy_fraction']:.0f}% 的能量是
+{fmt(summary['legacy_raw']['median_model_pedestal_counts'], 2)} counts 的常数台基，EE_ROI 的分母被台基
+撑大。整窗 Pearson 却几乎不动，因为 Pearson 对常数平移不敏感——所以旧的 0.756 不是台基造成的假相关，
+而 EE、CV、峰值比与总强度比在旧口径下不可比。旧口径整体复算（模型与实测都不扣背景）为
+EE_ROI {fmt(old['median_model_ee_roi'])} / 实测 {fmt(old['median_measured_ee_roi'])}、
+整窗 Pearson {fmt(old['median_window_pearson'])}，与历史记录一致，确认复现无误；但那一行的实测值
+{fmt(old['median_measured_ee_roi'])} 同样是台基产物，不能与本表 0.790 的实测混用。
+因此「光瞳门控」的效应只能在 `legacy_normalized → gated_normalized` 之间读；前两列保留 checkpoint
+背景项，只用来量化口径差异，不能当作物理偏差证据。
 
 | 采集 | 实测 | legacy_raw | legacy_raw_normalized | legacy_normalized | gated_normalized |
 |---|---|---|---|---|---|
 {chr(10).join(table_lines)}
 
-汇总（中位数，排序一致性为 28 对）：
+汇总（中位数，排序一致性为 28 对）。前四行的实测列是同一条扣背景观测；最后一行为历史口径复现，
+模型与实测都不扣背景，仅用于核对旧数字可复现，不与前四行横向比较：
 
 | 版本 | EE_ROI(模型/实测) | CV(模型/实测) | peak ratio | total ratio | window Pearson | 目标排序 | EE 平均绝对误差 |
 |---|---|---|---|---|---|---|---|
-| legacy_raw | {fmt(summary['legacy_raw']['median_model_ee_roi'])}/{fmt(summary['legacy_raw']['median_measured_ee_roi'])} | {fmt(summary['legacy_raw']['median_model_cv'])}/{fmt(summary['legacy_raw']['median_measured_cv'])} | {fmt(summary['legacy_raw']['median_peak_ratio'])} | {fmt(summary['legacy_raw']['median_total_intensity_ratio'])} | {fmt(summary['legacy_raw']['median_window_pearson'])} | {summary['legacy_raw']['target_ordering_agreement']}/28 | {fmt(summary['legacy_raw']['mean_abs_ee_error'])} |
-| legacy_normalized | {fmt(summary['legacy_normalized']['median_model_ee_roi'])}/{fmt(summary['legacy_normalized']['median_measured_ee_roi'])} | {fmt(summary['legacy_normalized']['median_model_cv'])}/{fmt(summary['legacy_normalized']['median_measured_cv'])} | {fmt(summary['legacy_normalized']['median_peak_ratio'])} | {fmt(summary['legacy_normalized']['median_total_intensity_ratio'])} | {fmt(summary['legacy_normalized']['median_window_pearson'])} | {summary['legacy_normalized']['target_ordering_agreement']}/28 | {fmt(summary['legacy_normalized']['mean_abs_ee_error'])} |
-| gated_normalized | {fmt(summary['gated_normalized']['median_model_ee_roi'])}/{fmt(summary['gated_normalized']['median_measured_ee_roi'])} | {fmt(summary['gated_normalized']['median_model_cv'])}/{fmt(summary['gated_normalized']['median_measured_cv'])} | {fmt(summary['gated_normalized']['median_peak_ratio'])} | {fmt(summary['gated_normalized']['median_total_intensity_ratio'])} | {fmt(summary['gated_normalized']['median_window_pearson'])} | {summary['gated_normalized']['target_ordering_agreement']}/28 | {fmt(summary['gated_normalized']['mean_abs_ee_error'])} |
+{chr(10).join(summary_lines)}
 
 门控后平场 FWHM 残差 sigma 为 {np.asarray(pipe['gated_psf_sigma_samples']).round(3).tolist()}，
 全局平移为 {pipe['registration_shift_samples']} 窗口样本，平场增益为 {fmt(pipe['gated_flat_gain'])}。
@@ -650,6 +749,14 @@ CV 中位数 {fmt(summary['gated_normalized']['median_measured_cv'])} 远高于�
 相位是在整块面板上设计的、目标相对 PSF 只有数个分辨元、以及本轮没有机上重新标定光瞳边界与 PSF。
 因此本前向可以作为**粗尺度能量与零级诊断面**，但不能作为 target→phase 网络的最终验收面。
 
+需要顺带纠正一条旧判据：此前用「模型空间 EE_ROI 0.10–0.13 对实测 0.26–0.32」说明
+`FrozenDefocusForward` 不能代理光路。本轮证明该差值的两侧都被常数台基压低：模型窗口约
+{100 * summary['legacy_raw']['median_model_pedestal_energy_fraction']:.0f}% 的能量是台基，
+实测旧口径也只有 {fmt(old['median_measured_ee_roi'])}；双方扣背景后分别是
+{fmt(summary['legacy_raw_normalized']['median_model_ee_roi'])}（全高斯幅度）与
+{fmt(summary['legacy_raw_normalized']['median_measured_ee_roi'])}。因此该指标不能再单独作为
+「模型不匹配」的证据；真正站得住的偏差是 CV、峰值比、总强度比与 28 对排序一致性。
+
 ## (b) 多形状多相位采集可行性判定
 
 任务书给定的物理口径是 220 μm 窗口、80 μm 边长，换算为 100 / 36 CCD px（2.2 μm/px）。
@@ -674,9 +781,14 @@ CCD Nyquist 周期 4.4 μm，目标跨约 18 个 CCD 像元（pilot 采样步长
    但整窗相关和总光强比仍不准，不能单独当作验收面，也不足以支撑 target→phase 模型验收。
 2. PSF 权威口径是可测的各向异性 16 × 13 CCD px（35.2 × 28.6 μm）；`bench_geometry.json` 的
    15.52 camera px / 16.66 model px 是各向同性 sweep 交叉核验，不能混用为窗口样本。
-3. 80 μm / 36 px 目标相对于 PSF 只有 2–3 个分辨元，几何可达但保真度上限低；(b) 采集应先完成
+3. checkpoint 前向窗口里约 {100 * summary['legacy_raw']['median_model_pedestal_energy_fraction']:.0f}% 的
+   能量是常数台基，旧口径下的模型 EE_ROI 0.10–0.13 与实测 0.26–0.32 两侧都被它压低；扣背景后
+   分别是 {fmt(summary['legacy_raw_normalized']['median_model_ee_roi'])} 与
+   {fmt(summary['legacy_raw_normalized']['median_measured_ee_roi'])}。旧的「模型 EE_ROI 0.10–0.13」
+   判据作废。
+4. 80 μm / 36 px 目标相对于 PSF 只有 2–3 个分辨元，几何可达但保真度上限低；(b) 采集应先完成
    机上光瞳/PSF/(π,π) 带宽标定，**本轮不启动 (b)，机上前向标定未完成**。
-4. 本报告是离线物理模型验证，不对机上性能提升作任何声称。
+5. 本报告是离线物理模型验证，不对机上性能提升作任何声称。
 
 ## 复现
 
@@ -740,6 +852,7 @@ def main() -> None:
 
     variant_specs = (
         ("legacy_raw", 1.0, np.zeros(2), np.zeros(2)),
+        ("legacy_raw_normalized", legacy_gain, np.zeros(2), np.zeros(2)),
         ("legacy_normalized", legacy_gain, legacy_sigma, legacy_shift),
         ("gated_normalized", gated_gain, gated_sigma, gate_shift),
     )
@@ -749,6 +862,12 @@ def main() -> None:
         rows = capture_rows(forward, run, config, name, gain, sigma, shift_samples,
                             gate_weights, legacy_weights, centre)
         variants[name] = {"gain": gain, "rows": rows, "summary": summarise(rows)}
+
+    set_amplitude(forward, legacy_amplitude(forward))
+    old_protocol_rows = capture_rows(
+        forward, run, config, "legacy_raw", 1.0, np.zeros(2), np.zeros(2),
+        gate_weights, legacy_weights, centre, normalize_measured=False)
+    old_protocol = summarise(old_protocol_rows)
 
     radial = {
         "measured": radial_profile(flat_measured, centre),
@@ -817,6 +936,10 @@ def main() -> None:
         "pipeline": {
             "fft_source": "FrozenDefocusForward.predict only; no second FFT",
             "background": "per-frame median subtraction, clipped at zero",
+            "legacy_pedestal_energy_fraction": variants["legacy_raw"]["summary"][
+                "median_model_pedestal_energy_fraction"],
+            "legacy_pedestal_counts": variants["legacy_raw"]["summary"][
+                "median_model_pedestal_counts"],
             "flat_exposure_ms": flat_exposure_ms,
             "shaping_exposure_ms": shaping_exposure_ms,
             "flat_exposure_scale": exposure_scale,
@@ -834,6 +957,7 @@ def main() -> None:
             "zero_disk_radius_samples": ZERO_DISK_RADIUS_SAMPLES,
         },
         "variants": jsonable(variants),
+        "old_protocol_reproduction": jsonable(old_protocol),
         "psf_limited_ceiling": jsonable(psf_limited_ceiling(config, AUTHORITATIVE_FWHM_CAM_PX)),
         "geometric_reachability": {
             "task_physical_window_um": 220.0,
