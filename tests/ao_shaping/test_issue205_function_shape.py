@@ -612,6 +612,9 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_CLOSED_LOOP_SHAPING, "_cl_auto_expose", 31, 1, 31),
     (_CLOSED_LOOP_SHAPING, "_cl_seed_baseline", 30, 1, 30),
     (_CLOSED_LOOP_SHAPING, "_cl_register_sample", 32, 1, 32),
+    # 第 195 批 (2026-12-08): CaptureRoundWriter 迁移把 capture 长回 348 (>333),
+    # 新增的 2π 灰度读取块逐字外提为 _cap_read_slm_2pi_gray, 回到 333=ceiling。
+    (_CAPTURE, "_cap_read_slm_2pi_gray", 20, 1, 20),
     ]
 
 _TABLE_BUILD_ERROR = ""

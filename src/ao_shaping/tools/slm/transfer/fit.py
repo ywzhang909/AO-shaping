@@ -436,9 +436,10 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
     reg_scale = float(old.registration_scale if registration_scale is None
                       else registration_scale)
     device = resolve_device(device)
-        # Only the retrain loop deviates from the historical split, so the extra
-    # keyword is passed *only* when it is set: a caller (or a test) that
-    # replaces ``load_dataset`` keeps working unchanged.
+    # Only the retrain loop deviates from the historical split, so ``train_all``
+    # is passed *only* when it is set; ``return_noise`` is now always requested
+    # (differential supervision needs the per-repeat noise), so replacement
+    # ``load_dataset`` callables must accept it.
     load_kwargs: dict[str, Any] = {"samples": samples, "return_noise": True}
     if train_all:
         load_kwargs["train_all"] = True

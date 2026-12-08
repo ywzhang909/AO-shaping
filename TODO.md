@@ -6546,3 +6546,13 @@ help golden/CLI 快照/形状词表镜像三处）、`71d274f2`（复用会话 �
 前缀外逐字相同，合并为 `_cl_register_sample(rejected=…)`。守卫 5 行与体积基线
 （2254→2272）同 commit 钉住；行为网 gui/slm 全目录 + conventions + acceptance_state +
 mil_transfer_rounds + collect_closed_loop_timing + beam_quality_shell 共 1350 通过。
+
+**#205 第 195 批 + 外部迁移收口（2026-12-08）**：外部 `87d46ed9`（CaptureRoundWriter
+迁移）与 `f532c028`（local-wins 合并）把 master 重新弄红三处——① `capture` 长回
+348（>ceiling 333）：新增 2π 灰度读取块逐字外提 `_cap_read_slm_2pi_gray`，回 333；
+② `build_fit_model` 恒传 `return_noise` 但 monkeypatch 老签名 `fake_load` 未同步：
+测试两枚 fake 补 `return_noise` 形参（train_all 钉法不变），fit.py 失实契约注释改写；
+③ 体积基线 6 条按实测重钉（fit 966 / settingsdialog 869 新越线入册待拆，
+mainwindow 2092 / daheng 1449 / app 1078 / sim_beam_combining 1067 增长重钉）。
+验证：guards + gate + transfer 689 + closed_loop 网全绿。fit/settingsdialog 列入
+#205 后续批目标。
