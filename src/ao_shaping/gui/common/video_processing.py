@@ -151,16 +151,27 @@ def _as_gray_uint8(img: np.ndarray) -> np.ndarray:
 
 
 def _clip_histogram(hist: np.ndarray, limit: float) -> np.ndarray:
-    """按 clip_limit 裁剪直方图并把超出部分均匀摊回各 bin。"""
+    """按 clip_limit 裁剪直方图并把超出部分均匀摊回被裁剪的 bin。
+
+    只向超过上限的 bin 摊回, 避免向空 bin 摊入幻象计数而压缩实际数据
+    范围 (否则稀疏直方图的 tile 会被稀释成接近恒等映射, 局部对比度
+    拉不开)。
+    """
     limit = max(float(limit), 1.0)
-    excess = int(np.maximum(hist - limit, 0.0).sum())
     clipped = np.minimum(hist, limit).astype(np.float64)
-    if excess:
-        share, remainder = divmod(excess, _HIST_BINS)
-        if share:
-            clipped += float(share)
-        if remainder:
-            clipped[:remainder] += 1.0
+    clipped_mask = hist > limit
+    if not np.any(clipped_mask):
+        return clipped
+    excess = int(np.sum(hist[clipped_mask] - limit))
+    if excess <= 0:
+        return clipped
+    n_clipped = int(clipped_mask.sum())
+    share, remainder = divmod(excess, n_clipped)
+    if share:
+        clipped[clipped_mask] += float(share)
+    if remainder:
+        order = np.flatnonzero(clipped_mask)
+        clipped[order[:remainder]] += 1.0
     return clipped
 
 

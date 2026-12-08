@@ -128,13 +128,17 @@ def test_equalize_global_keeps_constant_image() -> None:
 
 
 def _narrow_tiles(size: int = 128, tiles: int = 8) -> np.ndarray:
-    """每 tile 内部都是同一段 100..115 的横向窄斜坡。
+    """左右两段亮度不同的窄斜坡：每 tile 极差 15，但整图跨 100..115 与 200..215。
 
-    每个 16x16 邻域只看得到 16 个相邻灰阶，属典型的「局部窄动态范围」。
+    每 16x16 邻域只看得到窄动态范围；全局直方图均衡因整图跨度大，会把每段
+    压到较窄子范围；CLAHE 则能在每段内部显著拉开。
     """
     yy, xx = np.mgrid[0:size, 0:size]
     del yy
-    return np.ascontiguousarray((100 + xx % (size // tiles)).astype(np.uint8))
+    half = size // 2
+    ramp = (xx % (size // tiles)).astype(np.uint8)
+    img = np.where(xx < half, 100 + ramp, 200 + ramp)
+    return np.ascontiguousarray(img.astype(np.uint8))
 
 
 def test_equalize_clahe_shape_dtype_and_determinism() -> None:
@@ -150,11 +154,11 @@ def test_equalize_clahe_shape_dtype_and_determinism() -> None:
 
 
 def test_equalize_clahe_stretches_narrow_local_range() -> None:
-    """局部窄动态范围必须被显著拉开，全局则几乎没有变化。
+    """局部窄动态范围必须被显著拉开，全局均衡因整图跨度大而压得较窄。
 
-    输入每个 16x16 邻域的极差是 15；真正的 tile-LUT CLAHE 会把同一邻域拉到
-    30 左右及以上，全局直方图均衡在整幅图 100..115 上只会得到接近常量的输出。
-    阈值取「相对输入至少 +50%」，为裁剪/摊回细节留足余量。
+    输入每段 16x16 邻域极差是 15；CLAHE 会把该段拉到接近满量程，全局
+    直方图均衡因整图跨 100..215 只把该段压到约 120 级。阈值取「相对输入
+    至少 +50%」，为裁剪/摊回细节留足余量。
     """
     img = _narrow_tiles()
     window = (slice(32, 48), slice(0, 16))  # 落在某个 tile 内部

@@ -21,7 +21,15 @@
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import (
+    QEvent,
+    QObject,
+    QPointF,
+    QRectF,
+    QSignalBlocker,
+    QSize,
+    Qt,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -176,11 +184,13 @@ class VideoWidget(QWidget):
     def set_side_by_side(self, enabled: bool) -> None:
         """开/关并排语义 (右侧 pane 用于处理后帧或第二帧)。"""
         self._side_by_side = bool(enabled)
+        self._sync_toolbar()
         self._render()
 
     def set_grayscale(self, enabled: bool) -> None:
         """显示前是否做 Rec.601 灰度转换 (对已为 2D 的帧无可见变化)。"""
         self._grayscale = bool(enabled)
+        self._sync_toolbar()
         self._render()
 
     def set_equalize(self, mode: str) -> None:
@@ -189,6 +199,7 @@ class VideoWidget(QWidget):
         if key not in EQUALIZE_MODES:
             raise ValueError(f"未知均衡模式 {mode!r}, 可选 {EQUALIZE_MODES}")
         self._equalize_mode = key
+        self._sync_toolbar()
         self._render()
 
     def reset_zoom(self) -> None:
@@ -256,6 +267,31 @@ class VideoWidget(QWidget):
         return super().eventFilter(obj, event)
 
     # ------------------------------------------------------------- 工具栏
+    def _sync_toolbar(self) -> None:
+        """把程序化 setter 的结果回写工具栏 (阻断信号, 避免递归触发 setter)。
+
+        工具栏是可选件 (``show_toolbar=False`` 时不存在), 故按属性存在与否处理。
+        """
+        grayscale_check = getattr(self, "_grayscale_check", None)
+        if (
+            grayscale_check is not None
+            and grayscale_check.isChecked() != self._grayscale
+        ):
+            with QSignalBlocker(grayscale_check):
+                grayscale_check.setChecked(self._grayscale)
+
+        side_check = getattr(self, "_side_by_side_check", None)
+        if side_check is not None and side_check.isChecked() != self._side_by_side:
+            with QSignalBlocker(side_check):
+                side_check.setChecked(self._side_by_side)
+
+        equalize_combo = getattr(self, "_equalize_combo", None)
+        if equalize_combo is not None:
+            index = EQUALIZE_MODES.index(self._equalize_mode)
+            if equalize_combo.currentIndex() != index:
+                with QSignalBlocker(equalize_combo):
+                    equalize_combo.setCurrentIndex(index)
+
     def _build_toolbar(self) -> QHBoxLayout:
         """构造可选工具栏, 控件直连对应 setter。"""
         bar = QHBoxLayout()

@@ -323,3 +323,30 @@ def test_toolbar_controls_present_when_requested(app: QApplication) -> None:
         assert len(buttons) >= 1  # 复位按钮
     finally:
         widget.close()
+
+
+def test_programmatic_setters_sync_toolbar(app: QApplication) -> None:
+    """程序化 setter 改变显示后, 工具栏不能停在旧状态。"""
+    widget = VideoWidget(show_toolbar=True)
+    try:
+        boxes = {c.text(): c for c in widget.findChildren(QCheckBox)}
+        gray, side = boxes["灰度"], boxes["并排"]
+        combo = widget.findChildren(QComboBox)[0]
+
+        widget.set_grayscale(True)
+        widget.set_side_by_side(True)
+        widget.set_equalize("clahe")
+        app.processEvents()
+        assert gray.isChecked()
+        assert side.isChecked()
+        assert combo.currentText() == "CLAHE"
+
+        widget.set_grayscale(False)
+        widget.set_side_by_side(False)
+        widget.set_equalize("none")
+        app.processEvents()
+        assert not gray.isChecked()
+        assert not side.isChecked()
+        assert combo.currentText() == "不处理"
+    finally:
+        widget.close()
