@@ -1,0 +1,115 @@
+{
+  "schema": "panel-state-dump/v1",
+  "generated_at_utc": "20261208T165621Z",
+  "slm_number": 1,
+  "max_table": 128,
+  "display_number_requested": null,
+  "fingerprint": null,
+  "addressing_fingerprint": null,
+  "overall_status": "open_failed",
+  "error": "SLM_Ctrl_Open status=-10002",
+  "plan": {
+    "schema": "panel-state-dump-plan/v1",
+    "mode": "execute",
+    "hardware_contacted": false,
+    "slm_number": 1,
+    "out_root": "data\\debug\\bench_forward_calib_20261208\\slm_precheck_20261209",
+    "max_table": 128,
+    "display_number": null,
+    "wait_until_idle_s": 60.0,
+    "read_groups": {
+      "identity": [
+        "display_info",
+        "product_name",
+        "version",
+        "product_serial_drive",
+        "product_serial_option",
+        "lcos_serial_drive",
+        "lcos_serial_option",
+        "serial_drive_option",
+        "serial_drive",
+        "serial_option"
+      ],
+      "state": [
+        "video_mode",
+        "current_grayscale",
+        "displayed_memory_number",
+        "wavelength_info"
+      ],
+      "addressing": [
+        "table_range",
+        "memory_write_frames",
+        "table_order",
+        "table_memory_map"
+      ],
+      "trigger": [
+        "trigger_in",
+        "trigger_mode"
+      ],
+      "thermal_health": [
+        "temperature",
+        "temperature_drive",
+        "temperature_option",
+        "error_drive_option",
+        "error_drive",
+        "error_option"
+      ],
+      "os": [
+        "probe_display_topology"
+      ]
+    },
+    "addressing_tables": [
+      1,
+      128
+    ],
+    "device_sequence": [
+      "SLM_Ctrl_Open",
+      "SLM_Ctrl_ReadSU（轮询到 SLM_OK；SLM_BS=2 表示忙）",
+      "全部 SLM_Ctrl_Read* / SLM_Disp_Info2 读取",
+      "SLM_Ctrl_Close"
+    ],
+    "read_only_guard": {
+      "allowed_prefixes": [
+        "SLM_Ctrl_Read",
+        "SLM_Disp_Info"
+      ],
+      "lifecycle_allowed": [
+        "SLM_Ctrl_Open",
+        "SLM_Ctrl_Close"
+      ],
+      "write_symbols_allowed": []
+    },
+    "exit_codes": {
+      "ok": 0,
+      "error": 1,
+      "no_lock": 2,
+      "busy_timeout": 3
+    },
+    "artifacts": [
+      "panel_state_dump.json",
+      "summary.md"
+    ]
+  },
+  "identity": {},
+  "state": {},
+  "addressing": {},
+  "trigger": {},
+  "thermal_health": {},
+  "os": {},
+  "stage_a_view": {},
+  "failed_reads": [],
+  "release": {
+    "bench_lock": "released",
+    "read_only": true,
+    "slm_open_status": -10002,
+    "slm_close_status": null,
+    "slm_released": false,
+    "residual_processes": {
+      "count": 0,
+      "processes": [],
+      "error": null,
+      "module": "SLMFunc.dll"
+    },
+    "elapsed_s": 1.352
+  }
+}

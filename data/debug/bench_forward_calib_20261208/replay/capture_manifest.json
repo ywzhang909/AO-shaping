@@ -1,0 +1,335 @@
+{
+  "schema": "bench-forward-calib-capture/v1",
+  "created_utc": "2026-12-08T12:12:39.006090+00:00",
+  "pilot_dir": "data\\debug\\slm_transfer\\pilot_multishape_20261128_4shapes",
+  "pilot_config_sha256": "7681c0130267d5b20dfba48bdc163e9b10425b9d7fedd26ac37e5da6d11300a5",
+  "frames_per_condition": 1,
+  "settle_s": 0.3,
+  "pupil_centre_panel_px": [
+    1050.0,
+    712.5
+  ],
+  "pupil_radius_panel_px": 262.0,
+  "conditions": [
+    {
+      "label": "flat",
+      "file": "flat_0.05ms.npy",
+      "sha256": "f5b859b793032e97e410750c394e400285ae90263db21e455b2c544e9190b7a7",
+      "exposure_ms": 0.05,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:48.313587+00:00",
+          "monotonic_ns": 126731318726900,
+          "end_monotonic_ns": 126731319970200
+        }
+      ]
+    },
+    {
+      "label": "flat",
+      "file": "flat_0.2ms.npy",
+      "sha256": "a7611b8e3ab3f225932e3618f5e60fc0b5f7f807fa7792873f66615279ad8f9c",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:48.972599+00:00",
+          "monotonic_ns": 126731977737400,
+          "end_monotonic_ns": 126731978878000
+        }
+      ]
+    },
+    {
+      "label": "dark",
+      "file": "dark_0.2ms.npy",
+      "sha256": "947e88e2e12307f82eb3498ce8cfb074ee1daf324f6430b7372e819bee49f67f",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:49.297063+00:00",
+          "monotonic_ns": 126732302220600,
+          "end_monotonic_ns": 126732303429500
+        }
+      ]
+    },
+    {
+      "label": "phase_square_seed",
+      "file": "phase_square_seed_0.2ms.npy",
+      "sha256": "56ce5f4702491b071bb47c61d921670e67f6bf509d4840274547b6b49a3d7c61",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:50.079168+00:00",
+          "monotonic_ns": 126733084303300,
+          "end_monotonic_ns": 126733085892300
+        }
+      ],
+      "source": "capture_0000.npz",
+      "source_sha256": "f08490b853eb2929ee473020aa1f7b0c490730ab578e7ce002765ad38f07cddb"
+    },
+    {
+      "label": "phase_square_final",
+      "file": "phase_square_final_0.2ms.npy",
+      "sha256": "758fcb9a8c9812d730855cee43292189521d98881f20d63838e7ad7d40908533",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:50.869222+00:00",
+          "monotonic_ns": 126733874357400,
+          "end_monotonic_ns": 126733875866400
+        }
+      ],
+      "source": "capture_0001.npz",
+      "source_sha256": "d2cd085f0a85d957d565dcc7dfea956569cabe9381f231080a691e7bba372d3c"
+    },
+    {
+      "label": "phase_triangle_seed",
+      "file": "phase_triangle_seed_0.2ms.npy",
+      "sha256": "18e8805db7e6d2d178197b38d078260e452e6da66cc6d2c3d77cf7f23f267c8d",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:51.657173+00:00",
+          "monotonic_ns": 126734662308100,
+          "end_monotonic_ns": 126734663696900
+        }
+      ],
+      "source": "capture_0002.npz",
+      "source_sha256": "788a4119d1fce59950cb3a2f89bad84e5b64ee182fbbdb361b2d4ac20e280c88"
+    },
+    {
+      "label": "phase_triangle_final",
+      "file": "phase_triangle_final_0.2ms.npy",
+      "sha256": "eb8f4373f6c95c2fd15a7ebce0256fc8114724113da86c33b6cc5409896c2316",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:52.447196+00:00",
+          "monotonic_ns": 126735452341700,
+          "end_monotonic_ns": 126735455094500
+        }
+      ],
+      "source": "capture_0003.npz",
+      "source_sha256": "f00ac8f5253a78509be45e55d24cbbe89aead2297ff62d2bab3f8fd2dff2027d"
+    },
+    {
+      "label": "phase_circle_seed",
+      "file": "phase_circle_seed_0.2ms.npy",
+      "sha256": "8e5b54ff9f2181e8888d0077ce23341858f9150c774281f98975fd83b71424ad",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:53.240255+00:00",
+          "monotonic_ns": 126736245389500,
+          "end_monotonic_ns": 126736247025000
+        }
+      ],
+      "source": "capture_0004.npz",
+      "source_sha256": "9364a9cc3f8f2d8a240b2dad1ea0395411c663411dd8ee1a1991d6e252d980eb"
+    },
+    {
+      "label": "phase_circle_final",
+      "file": "phase_circle_final_0.2ms.npy",
+      "sha256": "dff4bca435a05d1ea4a3fc8d802dfb4b604cf0a6a07467be1f408520ce6431d5",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:54.038999+00:00",
+          "monotonic_ns": 126737044144900,
+          "end_monotonic_ns": 126737046753500
+        }
+      ],
+      "source": "capture_0005.npz",
+      "source_sha256": "496de53972e3105f34b5bc33ce5b8a854c279cb792f68cc9a0d1ddfc259e3bba"
+    },
+    {
+      "label": "phase_star_seed",
+      "file": "phase_star_seed_0.2ms.npy",
+      "sha256": "9d8ec99d1f1343305a51a4364a361f124223a1c58548c6d85fd5d54950d67cef",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:54.835756+00:00",
+          "monotonic_ns": 126737840896400,
+          "end_monotonic_ns": 126737843336700
+        }
+      ],
+      "source": "capture_0006.npz",
+      "source_sha256": "ad38613b64b08ebb26a4d6ba55566bf0f62c3c169afa9e766bfbff6d830dc7cd"
+    },
+    {
+      "label": "phase_star_final",
+      "file": "phase_star_final_0.2ms.npy",
+      "sha256": "d2883140997ca18a75477f397f1fa39631a7798c780b64bba8e3354fcba0c93c",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:55.632137+00:00",
+          "monotonic_ns": 126738637271400,
+          "end_monotonic_ns": 126738638430600
+        }
+      ],
+      "source": "capture_0007.npz",
+      "source_sha256": "6de7d441071edd99404f453fc144421f2df4812967401b3182b5589bed0cea6a"
+    },
+    {
+      "label": "probe_ungated",
+      "file": "probe_ungated_0.2ms.npy",
+      "sha256": "19bb9cb6b500579e9e914ff4b57198e4a1f94abdf0be3b778922c606dc9f0e82",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:56.354502+00:00",
+          "monotonic_ns": 126739359627700,
+          "end_monotonic_ns": 126739360865600
+        }
+      ],
+      "source": "capture_0007.npz",
+      "source_sha256": "6de7d441071edd99404f453fc144421f2df4812967401b3182b5589bed0cea6a"
+    },
+    {
+      "label": "probe_pupil_gated",
+      "file": "probe_pupil_gated_0.2ms.npy",
+      "sha256": "e11f6a0146ad879bd0b50540f3b8bb29c5e53827fc35f7afadd810bb4bd99821",
+      "exposure_ms": 0.2,
+      "shape": [
+        1,
+        972,
+        1296
+      ],
+      "stamps": [
+        {
+          "timestamp_utc": "2026-12-08T12:12:57.132486+00:00",
+          "monotonic_ns": 126740137609900,
+          "end_monotonic_ns": 126740138827100
+        }
+      ],
+      "source": "capture_0007.npz",
+      "source_sha256": "6de7d441071edd99404f453fc144421f2df4812967401b3182b5589bed0cea6a"
+    }
+  ],
+  "task_roi_geometry": {
+    "ccd_pixel_um": 2.2,
+    "ccd_per_camera_px": 2.0,
+    "camera_pixel_um": 4.4,
+    "task_window": {
+      "full_um": 220.0,
+      "full_ccd_px": 100,
+      "half_ccd_px": 50.0,
+      "half_camera_px": 25.0,
+      "camera_samples_in_crop": 51,
+      "note": "100 CCD px is exact; the crop spans 100 CCD px edge to edge and holds 51 camera samples (25 per side, endpoint inclusive)."
+    },
+    "task_target": {
+      "full_um": 80.0,
+      "full_ccd_px": 36.36363636363636,
+      "half_ccd_px_exact": 18.18181818181818,
+      "frozen_half_ccd_px": 19,
+      "crop_samples_per_side": 39,
+      "physical_span_ccd_px": 38.0,
+      "physical_span_um": 83.60000000000001,
+      "excess_over_target_um": 3.6000000000000085,
+      "note": "36.36 CCD px is not integral; frozen half-span 19 CCD px gives an 83.6 um crop that contains the 80 um target (+4.5%)."
+    },
+    "pilot_historical_window": {
+      "window_span_config_px": 220.0,
+      "meaning": "half-span in CCD px",
+      "grid_samples_per_side": 221,
+      "grid_samples_note": "2*220+1 = 221, endpoint inclusive (+1, not 441)",
+      "full_window_ccd_px": 440.0,
+      "full_window_um": 968.0000000000001,
+      "task_window_ratio": 4.4
+    },
+    "pilot_historical_core": {
+      "core_samples_per_side": 37,
+      "core_span_ccd_px": 72.0,
+      "core_span_um": 158.4,
+      "ratio_to_task_target": 1.98,
+      "config_side_px": 80.0,
+      "config_side_um": 176.0,
+      "note": "config side=80 px would be 176 um if read as a pitch span; the materialised core mask measured on every capture_*.npz is 37x37 samples spanning 72 CCD px = 158.4 um.  Both are ~2x the task target edge; the measured value is the one used."
+    }
+  },
+  "camera_exposure_range_ms": [
+    0.02,
+    1000.0
+  ],
+  "devices": {
+    "slm": {
+      "driveboard_id": "22030108",
+      "serial_source": "driveboard",
+      "identity_id": "22030108",
+      "optionboard_id": "23020027",
+      "product_serial": "240236000005",
+      "lcos_serial": "KB1881T050",
+      "display_name": "LCOS-SLM-001",
+      "version": "DLL:0250,Drive:0322,Option:0321,FPGA:0110"
+    },
+    "camera_model": "Daheng NIR",
+    "cam_id": 0,
+    "bit_depth": 12
+  },
+  "occupancy": {
+    "acquired_utc": "2026-12-08T12:12:45.688210+00:00",
+    "released_utc": "2026-12-08T12:12:58.026473+00:00",
+    "released_cleanly": true
+  }
+}

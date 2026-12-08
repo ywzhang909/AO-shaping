@@ -1,0 +1,138 @@
+{
+  "script": "scripts/slm/build_raw_manifest_benchcalib_20261208.py",
+  "lane": "bench_forward_calib_20261208",
+  "note": "raw data NOT tracked in git (kept ignored by .gitignore data/*); this manifest records path + sha256 so a clone can verify the raw data it references is unchanged. Not recomputable from the clone.",
+  "raw_files": [
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/defocus_flat_repeat.npz",
+      "bytes": 953886,
+      "sha256": "A57CEF363158674351B380D1C1AFC3989EC55DEEFF70923069E503BDEFC4396D"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/defocus_m1rad.npz",
+      "bytes": 956976,
+      "sha256": "5401A1FF3780AF746FCD0858275C05AE00DB2C5C471D065C21206EB76508C0CA"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/defocus_p0.5rad.npz",
+      "bytes": 954938,
+      "sha256": "2A20C0FD7D93B9A73CA557E9A1B6263AE01B8F545B27AB8940F0398E4CFB3CD9"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/defocus_p0rad.npz",
+      "bytes": 954215,
+      "sha256": "732A302B77E1AD881D9D73118DE3370CDA5E32229FD4D81F27757348353AC9F9"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/defocus_p1rad.npz",
+      "bytes": 958031,
+      "sha256": "4114D282F3AD485D58B4C231A12DEC92D0A43583F2B4B3AEC610BAE1918DE617"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/exposure_0.05ms.npz",
+      "bytes": 955697,
+      "sha256": "049ECEDCD24658549CA3EB117E3C34A1C4F449FDA1236F01BFCD8F71681F1874"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/exposure_0.2ms.npz",
+      "bytes": 998184,
+      "sha256": "D12E54992F6E210BB0BE92DC01620C8D5C886D36BED24533095E71654A80BCED"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/exposure_10ms.npz",
+      "bytes": 1450596,
+      "sha256": "6F1E6D4F085079A614160CF84C91C55D0D634E9AD5DE57248340615658EC30F2"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/exposure_1ms.npz",
+      "bytes": 1081818,
+      "sha256": "3034D46FBA2EC1718472ACF0A152DDE60A3C16FE1A06C0F8DAF4767EEAE8FDF4"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/exposure_2ms.npz",
+      "bytes": 1149685,
+      "sha256": "7BBBBEA11962BBF766273A5509C1D2EEB5F0198799411BE7A25AF714D56B4CFD"
+    },
+    {
+      "path": "optical_preflight/bench_forward_calib/20261208_110729Z/exposure_5ms.npz",
+      "bytes": 1294779,
+      "sha256": "B9F41C8FEA864DCB70C0442220473D543624A464EED5F91E0F1F0FF0BF9CBF28"
+    },
+    {
+      "path": "pupil/illumination_pupil_benchcalib_20261208.json/illumination_pupil_20261208_191904.json",
+      "bytes": 4185,
+      "sha256": "BE7159962DE676ABF2BD09E00BCB01306B3F739AD6BC5C5E0608F2099679C037"
+    },
+    {
+      "path": "pupil/illumination_pupil_benchcalib_20261208_005ms.json/illumination_pupil_20261208_193341.json",
+      "bytes": 6942,
+      "sha256": "0D2BF8DDE3BE10FBDCE7122D0DBC19A992C1ED035D0D54595390CC62F67EF986"
+    },
+    {
+      "path": "replay/dark_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "947E88E2E12307F82EB3498CE8CFB074EE1DAF324F6430B7372E819BEE49F67F"
+    },
+    {
+      "path": "replay/flat_0.05ms.npy",
+      "bytes": 2519552,
+      "sha256": "F5B859B793032E97E410750C394E400285AE90263DB21E455B2C544E9190B7A7"
+    },
+    {
+      "path": "replay/flat_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "A7611B8E3AB3F225932E3618F5E60FC0B5F7F807FA7792873F66615279AD8F9C"
+    },
+    {
+      "path": "replay/phase_circle_final_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "DFF4BCA435A05D1EA4A3FC8D802DFB4B604CF0A6A07467BE1F408520CE6431D5"
+    },
+    {
+      "path": "replay/phase_circle_seed_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "8E5B54FF9F2181E8888D0077CE23341858F9150C774281F98975FD83B71424AD"
+    },
+    {
+      "path": "replay/phase_square_final_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "758FCB9A8C9812D730855CEE43292189521D98881F20D63838E7AD7D40908533"
+    },
+    {
+      "path": "replay/phase_square_seed_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "56CE5F4702491B071BB47C61D921670E67F6BF509D4840274547B6B49A3D7C61"
+    },
+    {
+      "path": "replay/phase_star_final_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "D2883140997CA18A75477F397F1FA39631A7798C780B64BBA8E3354FCBA0C93C"
+    },
+    {
+      "path": "replay/phase_star_seed_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "9D8EC99D1F1343305A51A4364A361F124223A1C58548C6D85FD5D54950D67CEF"
+    },
+    {
+      "path": "replay/phase_triangle_final_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "EB8F4373F6C95C2FD15A7EBCE0256FC8114724113DA86C33B6CC5409896C2316"
+    },
+    {
+      "path": "replay/phase_triangle_seed_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "18E8805DB7E6D2D178197B38D078260E452E6DA66CC6D2C3D77CF7F23F267C8D"
+    },
+    {
+      "path": "replay/probe_pupil_gated_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "E11F6A0146AD879BD0B50540F3B8BB29C5E53827FC35F7AFADD810BB4BD99821"
+    },
+    {
+      "path": "replay/probe_ungated_0.2ms.npy",
+      "bytes": 2519552,
+      "sha256": "19BB9CB6B500579E9E914FF4B57198E4A1F94ABDF0BE3B778922C606DC9F0E82"
+    }
+  ],
+  "count": 26
+}

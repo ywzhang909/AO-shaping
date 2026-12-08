@@ -1,0 +1,69 @@
+{
+  "schema": "ao-optical-path-record/v1",
+  "run_id": "20261208_110729_bench_forward_calib",
+  "date": "2026-12-08",
+  "operator_note": "",
+  "devices": {
+    "slm": {
+      "model": "Santec SLM-200",
+      "drive_board_id": "22030108",
+      "option_board_id": "23020027",
+      "slm_number": 1,
+      "wavelength_nm": 1064,
+      "two_pi_grayscale": 993,
+      "panel_res": [
+        1920,
+        1200
+      ],
+      "readsu_status_at_open": 0,
+      "open_mode": "memory",
+      "power_cycled_this_session": false
+    },
+    "camera": {
+      "model": "MER2-507-23GM NIR",
+      "serial": "FJB24112232",
+      "bit_depth": 12,
+      "full_scale": 4095.0,
+      "exposure_range_ms": [
+        0.02,
+        1000.0
+      ],
+      "exposure_used_ms": 0.05,
+      "gain": null,
+      "averaging_frames": null,
+      "discard_frames_after_exposure_change": null,
+      "pixel_size_um": 2.2
+    },
+    "wfs": "not used",
+    "dm": "not used"
+  },
+  "optical_path": {
+    "config_id": "bench_forward_calib",
+    "aperture": null,
+    "fresnel_compensation_m_inv": null,
+    "geometry_calib_file": "data\\slm_geometry_calib.npz",
+    "geometry_calib_mtime": "2026-11-17T05:45:42+00:00",
+    "probe_status": "ok",
+    "probe_report": "data\\debug\\bench_forward_calib_20261208\\optical_preflight\\bench_forward_calib\\20261208_110729Z\\optical_path_probe.json"
+  },
+  "exposure_check": {
+    "peak_counts_at_used_exposure": 2246.833333333333,
+    "saturation_threshold_counts": 3890.25,
+    "saturated": false,
+    "settle_timeout": null
+  },
+  "occupancy": {
+    "acquired_at": "2026-12-08T11:07:29+00:00",
+    "released_at": "2026-12-08T11:07:51+00:00",
+    "closed_normally": true
+  },
+  "git_commit": "8425744b",
+  "missing": {
+    "optical_path.aperture": "探针不读光阑状态 (aperture 需现场填写)",
+    "optical_path.fresnel_compensation_m_inv": "探针不做 Fresnel 补偿标定 (compensation 由焦面标定给出)",
+    "devices.camera.gain": "调用方未提供该字段",
+    "devices.camera.averaging_frames": "探针不做帧平均: 每档取 N 帧峰值最大值 (N = --frames / --defocus-frames)",
+    "devices.camera.discard_frames_after_exposure_change": "探针改曝光后不丢帧 (曝光阶梯的第一帧即新曝光)",
+    "exposure_check.settle_timeout": "探针用固定 settle 等待, 不检测 settle 超时"
+  }
+}

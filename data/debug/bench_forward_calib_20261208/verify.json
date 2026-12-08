@@ -1,0 +1,1957 @@
+{
+  "schema": "bench-forward-calib-verify/v1",
+  "created_utc": "2026-12-08T14:19:44.215807+00:00",
+  "capture_manifest_sha256": "127097c80b4482e9eba133e37356b3585e746674cbb916fcf0910f3695915d22",
+  "config_sha256": "7681c0130267d5b20dfba48bdc163e9b10425b9d7fedd26ac37e5da6d11300a5",
+  "task_roi_geometry": {
+    "ccd_pixel_um": 2.2,
+    "ccd_per_camera_px": 2.0,
+    "camera_pixel_um": 4.4,
+    "task_window": {
+      "full_um": 220.0,
+      "full_ccd_px": 100,
+      "half_ccd_px": 50.0,
+      "half_camera_px": 25.0,
+      "camera_samples_in_crop": 51,
+      "note": "100 CCD px is exact; the crop spans 100 CCD px edge to edge and holds 51 camera samples (25 per side, endpoint inclusive)."
+    },
+    "task_target": {
+      "full_um": 80.0,
+      "full_ccd_px": 36.36363636363636,
+      "half_ccd_px_exact": 18.18181818181818,
+      "frozen_half_ccd_px": 19,
+      "sampling_step_ccd_px": 2.0,
+      "camera_samples_in_crop": 20,
+      "crop_step_ccd_px": 2.0,
+      "physical_span_ccd_px": 38.0,
+      "physical_span_um": 83.60000000000001,
+      "excess_over_target_um": 3.6000000000000085,
+      "note": "36.36 CCD px is not integral; frozen half-span 19 CCD px gives an 83.6 um crop that contains the 80 um target (+4.5%).  At the camera-native 2 CCD px step the crop holds 20 samples (38 CCD px / 19 steps); a 39-sample crop would need a 1 CCD px step, which the binned 1296x972 camera frame cannot resolve."
+    },
+    "pilot_historical_window": {
+      "window_span_config_px": 220.0,
+      "meaning": "half-span in CCD px",
+      "grid_samples_per_side": 221,
+      "grid_samples_note": "2*220+1 = 221, endpoint inclusive (+1, not 441)",
+      "full_window_ccd_px": 440.0,
+      "full_window_um": 968.0000000000001,
+      "task_window_ratio": 4.4
+    },
+    "pilot_historical_core": {
+      "core_samples_per_side": 37,
+      "core_span_ccd_px": 72.0,
+      "core_span_um": 158.4,
+      "ratio_to_task_target": 1.98,
+      "config_side_px": 80.0,
+      "config_side_um": 176.0,
+      "note": "config side=80 px would be 176 um if read as a pitch span; the materialised core mask measured on every capture_*.npz is 37x37 samples spanning 72 CCD px = 158.4 um.  Both are ~2x the task target edge; the measured value is the one used."
+    }
+  },
+  "anchors": {
+    "pilot_zero_xy_ccd_px": [
+      1227.67,
+      1103.73
+    ],
+    "replay_flat_peak_ccd_px": [
+      1229.0,
+      1107.0
+    ],
+    "pilot_grid_samples": [
+      221,
+      221
+    ],
+    "replay_grid_samples": [
+      221,
+      221
+    ],
+    "task_grid_samples": [
+      51,
+      51
+    ]
+  },
+  "conditions": [],
+  "anchored": {
+    "pilot_20261128_peak": {
+      "pipelines": {
+        "ungated": {
+          "flat_gain": 4.357461874747706,
+          "exposure_scale": 4.0,
+          "gain": 17.429847498990824,
+          "residual_psf_sigma_samples": [
+            2.5790202611865203,
+            2.3641407668680365
+          ],
+          "measured_flat_fwhm_samples": [
+            8.0,
+            7.0
+          ],
+          "convention": "median-subtracted and floor-clipped; flat-sum gain times 0.2/0.05 exposure scale; one residual Gaussian PSF, no extra registration shift (anchor already aligns the frames)"
+        },
+        "gated": {
+          "flat_gain": 4.357461874747706,
+          "exposure_scale": 4.0,
+          "gain": 17.429847498990824,
+          "residual_psf_sigma_samples": [
+            2.5790202611865203,
+            2.3641407668680365
+          ],
+          "measured_flat_fwhm_samples": [
+            8.0,
+            7.0
+          ],
+          "convention": "median-subtracted and floor-clipped; flat-sum gain times 0.2/0.05 exposure scale; one residual Gaussian PSF, no extra registration shift (anchor already aligns the frames)"
+        }
+      },
+      "rows": [
+        {
+          "label": "phase_square_seed",
+          "shape": "square",
+          "source": "capture_0000.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.02274809971675109,
+            "gated_disc_weights": 0.0164900297702598
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.26305745082908605,
+            "ungated": 0.27573677916465794,
+            "gated": 0.579134506182137
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.9165897339457558,
+              "predicted": 0.8863281540030667
+            },
+            "core_cv": {
+              "measured": 1.5356124844702383,
+              "predicted": 0.14856139154379552
+            },
+            "target_peak_counts": {
+              "measured": 3513.0,
+              "predicted": 556.8781901462505
+            },
+            "peak_ratio": 0.15851926847317122,
+            "total_intensity_ratio": 1.3575303907009584,
+            "window_pearson": 0.5837568953096305,
+            "target_pearson": {
+              "measured": 0.5044857650611414,
+              "predicted": 0.9597465233878443
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.899408745663074,
+            "gated": 0.9001087435281677
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.9165897339457558,
+              "predicted": 0.8965366252926096
+            },
+            "core_cv": {
+              "measured": 1.5356124844702383,
+              "predicted": 1.4325900490793868
+            },
+            "target_peak_counts": {
+              "measured": 3513.0,
+              "predicted": 4353.105487768802
+            },
+            "peak_ratio": 1.2391418980269862,
+            "total_intensity_ratio": 1.3480620717036953,
+            "window_pearson": 0.8571747327301087,
+            "target_pearson": {
+              "measured": 0.5044857650611414,
+              "predicted": 0.5359965221800183
+            }
+          }
+        },
+        {
+          "label": "phase_square_final",
+          "shape": "square",
+          "source": "capture_0001.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.025950489512438592,
+            "gated_disc_weights": 0.013981212376326473
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.26266056054908254,
+            "ungated": 0.2725001639545681,
+            "gated": 0.5827522276312938
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.9111533946760574,
+              "predicted": 0.8764764208237336
+            },
+            "core_cv": {
+              "measured": 1.5445917205819233,
+              "predicted": 0.12266272199489744
+            },
+            "target_peak_counts": {
+              "measured": 3574.0,
+              "predicted": 483.028722278463
+            },
+            "peak_ratio": 0.13515073370969866,
+            "total_intensity_ratio": 1.3432753384927025,
+            "window_pearson": 0.5600524889840719,
+            "target_pearson": {
+              "measured": 0.5020211231733426,
+              "predicted": 0.9611191896432477
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.9001246658214518,
+            "gated": 0.9003748311458898
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.9111533946760574,
+              "predicted": 0.8944793404991409
+            },
+            "core_cv": {
+              "measured": 1.5445917205819233,
+              "predicted": 1.445836074818701
+            },
+            "target_peak_counts": {
+              "measured": 3574.0,
+              "predicted": 4385.679656415248
+            },
+            "peak_ratio": 1.2271067869096945,
+            "total_intensity_ratio": 1.340627546501143,
+            "window_pearson": 0.8570725542908122,
+            "target_pearson": {
+              "measured": 0.5020211231733426,
+              "predicted": 0.531037053186659
+            }
+          }
+        },
+        {
+          "label": "phase_triangle_seed",
+          "shape": "triangle",
+          "source": "capture_0002.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.14035767112308506,
+            "gated_disc_weights": 0.089390381371257
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.3476694322163466,
+            "ungated": 0.7193307061273734,
+            "gated": 0.8124399052696945
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.8003834481698906,
+              "predicted": 0.821512529945048
+            },
+            "core_cv": {
+              "measured": 0.7101217042084613,
+              "predicted": 0.18683408114025737
+            },
+            "target_peak_counts": {
+              "measured": 3712.0,
+              "predicted": 1860.692504897362
+            },
+            "peak_ratio": 0.5012641446382979,
+            "total_intensity_ratio": 1.2667771042993057,
+            "window_pearson": 0.8152046942041673,
+            "target_pearson": {
+              "measured": 0.7387100319581972,
+              "predicted": 0.9255760752166525
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8979160221388265,
+            "gated": 0.8993962737772394
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.8003834481698906,
+              "predicted": 0.8482785642036123
+            },
+            "core_cv": {
+              "measured": 0.7101217042084613,
+              "predicted": 0.7504828223688861
+            },
+            "target_peak_counts": {
+              "measured": 3712.0,
+              "predicted": 4612.283262739553
+            },
+            "peak_ratio": 1.2425332065569916,
+            "total_intensity_ratio": 1.2495640860146817,
+            "window_pearson": 0.7569369129385265,
+            "target_pearson": {
+              "measured": 0.7387100319581972,
+              "predicted": 0.7254844622700107
+            }
+          }
+        },
+        {
+          "label": "phase_triangle_final",
+          "shape": "triangle",
+          "source": "capture_0003.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.15713989146408272,
+            "gated_disc_weights": 0.11488957230513898
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.3483893630408517,
+            "ungated": 0.7195996363045037,
+            "gated": 0.8102389454104969
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.8006968199447544,
+              "predicted": 0.8113261851788461
+            },
+            "core_cv": {
+              "measured": 0.7173156531350543,
+              "predicted": 0.16597107644142098
+            },
+            "target_peak_counts": {
+              "measured": 3646.0,
+              "predicted": 1684.52615613845
+            },
+            "peak_ratio": 0.46202033903961875,
+            "total_intensity_ratio": 1.2755225649916204,
+            "window_pearson": 0.8463357042842203,
+            "target_pearson": {
+              "measured": 0.7343510521147748,
+              "predicted": 0.927681428386371
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.898049520989803,
+            "gated": 0.8996467566073252
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.8006968199447544,
+              "predicted": 0.8442482632047318
+            },
+            "core_cv": {
+              "measured": 0.7173156531350543,
+              "predicted": 0.7621648475270588
+            },
+            "target_peak_counts": {
+              "measured": 3646.0,
+              "predicted": 4681.042866316094
+            },
+            "peak_ratio": 1.2838844943269594,
+            "total_intensity_ratio": 1.2566269815671929,
+            "window_pearson": 0.7494319901473663,
+            "target_pearson": {
+              "measured": 0.7343510521147748,
+              "predicted": 0.720420034226101
+            }
+          }
+        },
+        {
+          "label": "phase_circle_seed",
+          "shape": "circle",
+          "source": "capture_0004.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.047596566387033246,
+            "gated_disc_weights": 0.09428878158284824
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.2740455838689882,
+            "ungated": 0.377144311392895,
+            "gated": 0.574950183892176
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.86604472766152,
+              "predicted": 0.8794947799052675
+            },
+            "core_cv": {
+              "measured": 1.2025433098349008,
+              "predicted": 0.16954003613633833
+            },
+            "target_peak_counts": {
+              "measured": 3317.0,
+              "predicted": 803.363948654061
+            },
+            "peak_ratio": 0.24219594472537262,
+            "total_intensity_ratio": 1.2788316777099082,
+            "window_pearson": 0.7018031974642062,
+            "target_pearson": {
+              "measured": 0.5967076130197332,
+              "predicted": 0.956539947674247
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8988450410962587,
+            "gated": 0.9011593115967094
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.86604472766152,
+              "predicted": 0.854496229665951
+            },
+            "core_cv": {
+              "measured": 1.2025433098349008,
+              "predicted": 0.9640496501804243
+            },
+            "target_peak_counts": {
+              "measured": 3317.0,
+              "predicted": 2662.2952541446816
+            },
+            "peak_ratio": 0.8026214212073204,
+            "total_intensity_ratio": 1.2503611038455817,
+            "window_pearson": 0.8686144551451509,
+            "target_pearson": {
+              "measured": 0.5967076130197332,
+              "predicted": 0.6832047760304033
+            }
+          }
+        },
+        {
+          "label": "phase_circle_final",
+          "shape": "circle",
+          "source": "capture_0005.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.03975087311070717,
+            "gated_disc_weights": 0.0738170631371902
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.2747835812962475,
+            "ungated": 0.3561771503497235,
+            "gated": 0.5688426857621877
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.86753809884651,
+              "predicted": 0.8689757233873415
+            },
+            "core_cv": {
+              "measured": 1.182801244277948,
+              "predicted": 0.131868265028593
+            },
+            "target_peak_counts": {
+              "measured": 3309.0,
+              "predicted": 665.6470888390478
+            },
+            "peak_ratio": 0.20116261373195762,
+            "total_intensity_ratio": 1.2553305492837037,
+            "window_pearson": 0.6612695012262778,
+            "target_pearson": {
+              "measured": 0.6025583712815429,
+              "predicted": 0.9612292861585734
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8992721639519358,
+            "gated": 0.9012803387299488
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.86753809884651,
+              "predicted": 0.8563970847862098
+            },
+            "core_cv": {
+              "measured": 1.182801244277948,
+              "predicted": 0.9481772715563358
+            },
+            "target_peak_counts": {
+              "measured": 3309.0,
+              "predicted": 2668.4695763899226
+            },
+            "peak_ratio": 0.8064277958265104,
+            "total_intensity_ratio": 1.2307735652609588,
+            "window_pearson": 0.8718726647419611,
+            "target_pearson": {
+              "measured": 0.6025583712815429,
+              "predicted": 0.6890195132843618
+            }
+          }
+        },
+        {
+          "label": "phase_star_seed",
+          "shape": "star",
+          "source": "capture_0006.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.07151296031733878,
+            "gated_disc_weights": 0.4238086816024825
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.32374489648339766,
+            "ungated": 0.7023482512112725,
+            "gated": 0.7857829557387692
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.7246853015764101,
+              "predicted": 0.7535741112581431
+            },
+            "core_cv": {
+              "measured": 0.6760046933105318,
+              "predicted": 0.20851208979140173
+            },
+            "target_peak_counts": {
+              "measured": 3499.0,
+              "predicted": 1856.2263530547464
+            },
+            "peak_ratio": 0.5305019585752347,
+            "total_intensity_ratio": 1.277793145805876,
+            "window_pearson": 0.8370634455315468,
+            "target_pearson": {
+              "measured": 0.7168271128296686,
+              "predicted": 0.8960226792554202
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8983391292654083,
+            "gated": 0.8993402782853056
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.7246853015764101,
+              "predicted": 0.7822499853152086
+            },
+            "core_cv": {
+              "measured": 0.6760046933105318,
+              "predicted": 0.8171766723116466
+            },
+            "target_peak_counts": {
+              "measured": 3499.0,
+              "predicted": 5777.194955088537
+            },
+            "peak_ratio": 1.6510988725603137,
+            "total_intensity_ratio": 1.265401918533459,
+            "window_pearson": 0.8727120743243885,
+            "target_pearson": {
+              "measured": 0.7168271128296686,
+              "predicted": 0.6683320485962081
+            }
+          }
+        },
+        {
+          "label": "phase_star_final",
+          "shape": "star",
+          "source": "capture_0007.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.08152335309754903,
+            "gated_disc_weights": 0.4292476062002791
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.31951456235295944,
+            "ungated": 0.7046238567364271,
+            "gated": 0.796154859025783
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.7171822630558857,
+              "predicted": 0.7515285729820228
+            },
+            "core_cv": {
+              "measured": 0.685127924134135,
+              "predicted": 0.18574022415652278
+            },
+            "target_peak_counts": {
+              "measured": 3479.0,
+              "predicted": 1734.3780903037468
+            },
+            "peak_ratio": 0.49852776381251707,
+            "total_intensity_ratio": 1.2867430501533352,
+            "window_pearson": 0.849785849219486,
+            "target_pearson": {
+              "measured": 0.7118320100215664,
+              "predicted": 0.896995195242805
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8985545124089994,
+            "gated": 0.8995409528487751
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.7171822630558857,
+              "predicted": 0.7896330469205414
+            },
+            "core_cv": {
+              "measured": 0.685127924134135,
+              "predicted": 0.8087056235343248
+            },
+            "target_peak_counts": {
+              "measured": 3479.0,
+              "predicted": 5789.061726824309
+            },
+            "peak_ratio": 1.6640016461121898,
+            "total_intensity_ratio": 1.2744815325563854,
+            "window_pearson": 0.8709992947705864,
+            "target_pearson": {
+              "measured": 0.7118320100215664,
+              "predicted": 0.667752557067574
+            }
+          }
+        },
+        {
+          "label": "probe_ungated",
+          "shape": "star",
+          "source": "capture_0007.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.08152335309754903,
+            "gated_disc_weights": 0.4292476062002791
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.32447558811484734,
+            "ungated": 0.7046238567364271,
+            "gated": 0.796154859025783
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.7225522521319151,
+              "predicted": 0.7515285729820228
+            },
+            "core_cv": {
+              "measured": 0.6878446335371865,
+              "predicted": 0.18574022415652278
+            },
+            "target_peak_counts": {
+              "measured": 3652.0,
+              "predicted": 1734.3780903037468
+            },
+            "peak_ratio": 0.4749118538619241,
+            "total_intensity_ratio": 1.2671808794598278,
+            "window_pearson": 0.8490410358620586,
+            "target_pearson": {
+              "measured": 0.7106817176365251,
+              "predicted": 0.896995195242805
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8985545124089994,
+            "gated": 0.8995409528487751
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.7225522521319151,
+              "predicted": 0.7896330469205414
+            },
+            "core_cv": {
+              "measured": 0.6878446335371865,
+              "predicted": 0.8087056235343248
+            },
+            "target_peak_counts": {
+              "measured": 3652.0,
+              "predicted": 5789.061726824309
+            },
+            "peak_ratio": 1.5851757192837648,
+            "total_intensity_ratio": 1.25510577196252,
+            "window_pearson": 0.8732194963941092,
+            "target_pearson": {
+              "measured": 0.7106817176365251,
+              "predicted": 0.667752557067574
+            }
+          }
+        },
+        {
+          "label": "probe_pupil_gated",
+          "shape": "star",
+          "source": "capture_0007.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.08152335309754903,
+            "gated_disc_weights": 0.4292476062002791
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.3508070543387932,
+            "ungated": 0.7046238567364271,
+            "gated": 0.796154859025783
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.7643762723837483,
+              "predicted": 0.7515285729820228
+            },
+            "core_cv": {
+              "measured": 0.7694744578531223,
+              "predicted": 0.18574022415652278
+            },
+            "target_peak_counts": {
+              "measured": 3871.0,
+              "predicted": 1734.3780903037468
+            },
+            "peak_ratio": 0.44804393962897104,
+            "total_intensity_ratio": 1.2796882548406352,
+            "window_pearson": 0.8134209055245738,
+            "target_pearson": {
+              "measured": 0.6706671157861923,
+              "predicted": 0.896995195242805
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8985545124089994,
+            "gated": 0.8995409528487751
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.7643762723837483,
+              "predicted": 0.7896330469205414
+            },
+            "core_cv": {
+              "measured": 0.7694744578531223,
+              "predicted": 0.8087056235343248
+            },
+            "target_peak_counts": {
+              "measured": 3871.0,
+              "predicted": 5789.061726824309
+            },
+            "peak_ratio": 1.4954951503033604,
+            "total_intensity_ratio": 1.2674939631726376,
+            "window_pearson": 0.8952838733468659,
+            "target_pearson": {
+              "measured": 0.6706671157861923,
+              "predicted": 0.667752557067574
+            }
+          }
+        }
+      ],
+      "summary": {
+        "ungated": {
+          "median_ee_roi_predicted": 0.8164193575619471,
+          "median_core_cv_predicted": 0.17764013014643054,
+          "median_peak_ratio": 0.45503213933429487,
+          "median_total_intensity_ratio": 1.2783124117578921,
+          "median_window_pearson": 0.8143127998643706,
+          "median_zero_order_fraction_r12": 0.7034860539738499,
+          "median_model_pedestal_energy_fraction": 0.8985545124089994
+        },
+        "gated": {
+          "median_ee_roi_predicted": 0.846263413704172,
+          "median_core_cv_predicted": 0.8129411479229858,
+          "median_peak_ratio": 1.2632088504419756,
+          "median_total_intensity_ratio": 1.261014450050326,
+          "median_window_pearson": 0.8698068749578687,
+          "median_zero_order_fraction_r12": 0.7909689073822761,
+          "median_model_pedestal_energy_fraction": 0.8995938547280502
+        },
+        "measured": {
+          "median_ee_roi": 0.8005401340573225,
+          "median_core_cv": 0.7433950554940882,
+          "median_zero_order_fraction_r12": 0.3216297294181786
+        }
+      },
+      "dc_power_fraction_median": {
+        "legacy_intensity_weights": 0.07651815670744391,
+        "gated_disc_weights": 0.10458917694399361
+      }
+    },
+    "replay_flat_005ms_peak": {
+      "pipelines": {
+        "ungated": {
+          "flat_gain": 4.358187783434264,
+          "exposure_scale": 4.0,
+          "gain": 17.432751133737057,
+          "residual_psf_sigma_samples": [
+            2.5986276552046785,
+            2.9294109948903566
+          ],
+          "measured_flat_fwhm_samples": [
+            8.0,
+            8.0
+          ],
+          "convention": "median-subtracted and floor-clipped; flat-sum gain times 0.2/0.05 exposure scale; one residual Gaussian PSF, no extra registration shift (anchor already aligns the frames)"
+        },
+        "gated": {
+          "flat_gain": 4.358187783434264,
+          "exposure_scale": 4.0,
+          "gain": 17.432751133737057,
+          "residual_psf_sigma_samples": [
+            2.5986276552046785,
+            2.9294109948903566
+          ],
+          "measured_flat_fwhm_samples": [
+            8.0,
+            8.0
+          ],
+          "convention": "median-subtracted and floor-clipped; flat-sum gain times 0.2/0.05 exposure scale; one residual Gaussian PSF, no extra registration shift (anchor already aligns the frames)"
+        }
+      },
+      "rows": [
+        {
+          "label": "phase_square_seed",
+          "shape": "square",
+          "source": "capture_0000.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.02274809971675109,
+            "gated_disc_weights": 0.0164900297702598
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.2627986695203765,
+            "ungated": 0.2759763048449188,
+            "gated": 0.5754499207388447
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.8800788954635108,
+              "predicted": 0.8669798026642007
+            },
+            "core_cv": {
+              "measured": 1.5332131839202499,
+              "predicted": 0.1724101915176008
+            },
+            "target_peak_counts": {
+              "measured": 3479.0,
+              "predicted": 545.8950526456609
+            },
+            "peak_ratio": 0.15691148394528914,
+            "total_intensity_ratio": 1.299258764970463,
+            "window_pearson": 0.5849410274402994,
+            "target_pearson": {
+              "measured": 0.5050165897872148,
+              "predicted": 0.9465895618169945
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8993848717698781,
+            "gated": 0.9000428966562378
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.8800788954635108,
+              "predicted": 0.8878047316543564
+            },
+            "core_cv": {
+              "measured": 1.5332131839202499,
+              "predicted": 1.3538681666014352
+            },
+            "target_peak_counts": {
+              "measured": 3479.0,
+              "predicted": 3799.674824372235
+            },
+            "peak_ratio": 1.0921744249417173,
+            "total_intensity_ratio": 1.2909191730683487,
+            "window_pearson": 0.8456843951211847,
+            "target_pearson": {
+              "measured": 0.5050165897872148,
+              "predicted": 0.5544682547620572
+            }
+          }
+        },
+        {
+          "label": "phase_square_final",
+          "shape": "square",
+          "source": "capture_0001.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.025950489512438592,
+            "gated_disc_weights": 0.013981212376326473
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.2626511496504457,
+            "ungated": 0.2724673374778165,
+            "gated": 0.5789971480529104
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.9114664867466957,
+              "predicted": 0.859059289051399
+            },
+            "core_cv": {
+              "measured": 1.545858726587763,
+              "predicted": 0.15343929086211164
+            },
+            "target_peak_counts": {
+              "measured": 3449.0,
+              "predicted": 476.65521001206844
+            },
+            "peak_ratio": 0.13820098869587372,
+            "total_intensity_ratio": 1.344766707730307,
+            "window_pearson": 0.5611126852846053,
+            "target_pearson": {
+              "measured": 0.5014438686330941,
+              "predicted": 0.9494430078345981
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.9000988986690476,
+            "gated": 0.9003182534840448
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.9114664867466957,
+              "predicted": 0.8875745783044519
+            },
+            "core_cv": {
+              "measured": 1.545858726587763,
+              "predicted": 1.3615552718509485
+            },
+            "target_peak_counts": {
+              "measured": 3449.0,
+              "predicted": 3830.530698714491
+            },
+            "peak_ratio": 1.1106206722860223,
+            "total_intensity_ratio": 1.3428193650129006,
+            "window_pearson": 0.8467033489712947,
+            "target_pearson": {
+              "measured": 0.5014438686330941,
+              "predicted": 0.5511681925993609
+            }
+          }
+        },
+        {
+          "label": "phase_triangle_seed",
+          "shape": "triangle",
+          "source": "capture_0002.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.14035767112308506,
+            "gated_disc_weights": 0.089390381371257
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.34630901478915577,
+            "ungated": 0.7028584162892723,
+            "gated": 0.800400169290609
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.8064753097190717,
+              "predicted": 0.7917192526940374
+            },
+            "core_cv": {
+              "measured": 0.6907145816674768,
+              "predicted": 0.18316013532517647
+            },
+            "target_peak_counts": {
+              "measured": 3705.0,
+              "predicted": 1768.9904833787505
+            },
+            "peak_ratio": 0.47746031940047245,
+            "total_intensity_ratio": 1.2664407936085273,
+            "window_pearson": 0.8168889557275523,
+            "target_pearson": {
+              "measured": 0.7438729472304705,
+              "predicted": 0.9127804521638719
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.897891116453894,
+            "gated": 0.8993295916335191
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.8064753097190717,
+              "predicted": 0.8235932458543418
+            },
+            "core_cv": {
+              "measured": 0.6907145816674768,
+              "predicted": 0.7533495945771898
+            },
+            "target_peak_counts": {
+              "measured": 3705.0,
+              "predicted": 4165.89970861238
+            },
+            "peak_ratio": 1.124399381541803,
+            "total_intensity_ratio": 1.2497743661815623,
+            "window_pearson": 0.7695258416686461,
+            "target_pearson": {
+              "measured": 0.7438729472304705,
+              "predicted": 0.7268580592461421
+            }
+          }
+        },
+        {
+          "label": "phase_triangle_final",
+          "shape": "triangle",
+          "source": "capture_0003.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.15713989146408272,
+            "gated_disc_weights": 0.11488957230513898
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.3467428394966417,
+            "ungated": 0.7059116339160896,
+            "gated": 0.7987890719377159
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.805049159999859,
+              "predicted": 0.7794154373234942
+            },
+            "core_cv": {
+              "measured": 0.6995298377344881,
+              "predicted": 0.19082705935695832
+            },
+            "target_peak_counts": {
+              "measured": 3590.0,
+              "predicted": 1659.6588705258052
+            },
+            "peak_ratio": 0.46230052103782876,
+            "total_intensity_ratio": 1.2766002672372592,
+            "window_pearson": 0.8434165788317681,
+            "target_pearson": {
+              "measured": 0.7378403926245138,
+              "predicted": 0.9095782219911082
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8980299376270557,
+            "gated": 0.8995804452008019
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.805049159999859,
+              "predicted": 0.8194384373796993
+            },
+            "core_cv": {
+              "measured": 0.6995298377344881,
+              "predicted": 0.7659403617837843
+            },
+            "target_peak_counts": {
+              "measured": 3590.0,
+              "predicted": 4221.293506479559
+            },
+            "peak_ratio": 1.175847773392635,
+            "total_intensity_ratio": 1.2582879956771889,
+            "window_pearson": 0.7621292639188549,
+            "target_pearson": {
+              "measured": 0.7378403926245138,
+              "predicted": 0.7223647978048129
+            }
+          }
+        },
+        {
+          "label": "phase_circle_seed",
+          "shape": "circle",
+          "source": "capture_0004.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.047596566387033246,
+            "gated_disc_weights": 0.09428878158284824
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.27202433306856266,
+            "ungated": 0.37618088477452805,
+            "gated": 0.574031465982066
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.8658802177858439,
+              "predicted": 0.858510718964029
+            },
+            "core_cv": {
+              "measured": 1.2097792426326304,
+              "predicted": 0.2007233976590737
+            },
+            "target_peak_counts": {
+              "measured": 3317.0,
+              "predicted": 776.2551508033367
+            },
+            "peak_ratio": 0.2340232592111356,
+            "total_intensity_ratio": 1.2790209656738247,
+            "window_pearson": 0.6993706202428869,
+            "target_pearson": {
+              "measured": 0.5949595821456303,
+              "predicted": 0.9417534260018804
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8988457232661343,
+            "gated": 0.9010914378209591
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.8658802177858439,
+              "predicted": 0.8342586387089371
+            },
+            "core_cv": {
+              "measured": 1.2097792426326304,
+              "predicted": 0.9649402482242166
+            },
+            "target_peak_counts": {
+              "measured": 3317.0,
+              "predicted": 2500.533317498616
+            },
+            "peak_ratio": 0.7538538792579487,
+            "total_intensity_ratio": 1.251545353348254,
+            "window_pearson": 0.865311924667021,
+            "target_pearson": {
+              "measured": 0.5949595821456303,
+              "predicted": 0.6803877890879575
+            }
+          }
+        },
+        {
+          "label": "phase_circle_final",
+          "shape": "circle",
+          "source": "capture_0005.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.03975087311070717,
+            "gated_disc_weights": 0.0738170631371902
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.27243522877301296,
+            "ungated": 0.3559662408043641,
+            "gated": 0.5682784802358449
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.8672565130822514,
+              "predicted": 0.8485769800893598
+            },
+            "core_cv": {
+              "measured": 1.1834698962335173,
+              "predicted": 0.16844915017065062
+            },
+            "target_peak_counts": {
+              "measured": 3247.0,
+              "predicted": 654.6097838382253
+            },
+            "peak_ratio": 0.20160449148082085,
+            "total_intensity_ratio": 1.2541755476709537,
+            "window_pearson": 0.6639439241201811,
+            "target_pearson": {
+              "measured": 0.602223412024213,
+              "predicted": 0.9472047304129081
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8992855987744932,
+            "gated": 0.9012060366501037
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.8672565130822514,
+              "predicted": 0.8366428320991827
+            },
+            "core_cv": {
+              "measured": 1.1834698962335173,
+              "predicted": 0.9491360493557469
+            },
+            "target_peak_counts": {
+              "measured": 3247.0,
+              "predicted": 2488.610116536362
+            },
+            "peak_ratio": 0.7664336669345125,
+            "total_intensity_ratio": 1.2306791505995882,
+            "window_pearson": 0.868063785805713,
+            "target_pearson": {
+              "measured": 0.602223412024213,
+              "predicted": 0.6861834327238284
+            }
+          }
+        },
+        {
+          "label": "phase_star_seed",
+          "shape": "star",
+          "source": "capture_0006.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.07151296031733878,
+            "gated_disc_weights": 0.4238086816024825
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.3197437944420272,
+            "ungated": 0.6916987072214292,
+            "gated": 0.7833624200363773
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.7412174968851365,
+              "predicted": 0.7076420843454008
+            },
+            "core_cv": {
+              "measured": 0.6583027292156403,
+              "predicted": 0.25709004820513387
+            },
+            "target_peak_counts": {
+              "measured": 3425.0,
+              "predicted": 1815.7664009675236
+            },
+            "peak_ratio": 0.5301507740051163,
+            "total_intensity_ratio": 1.2754036425200397,
+            "window_pearson": 0.8341376393150938,
+            "target_pearson": {
+              "measured": 0.7328166713335813,
+              "predicted": 0.8593491416322999
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8983308359384317,
+            "gated": 0.8992735800098294
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.7412174968851365,
+              "predicted": 0.7514045266344554
+            },
+            "core_cv": {
+              "measured": 0.6583027292156403,
+              "predicted": 0.8098717759767858
+            },
+            "target_peak_counts": {
+              "measured": 3425.0,
+              "predicted": 4996.573661854852
+            },
+            "peak_ratio": 1.4588536238992267,
+            "total_intensity_ratio": 1.263791583410627,
+            "window_pearson": 0.8703705041171464,
+            "target_pearson": {
+              "measured": 0.7328166713335813,
+              "predicted": 0.6760198745305992
+            }
+          }
+        },
+        {
+          "label": "phase_star_final",
+          "shape": "star",
+          "source": "capture_0007.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.08152335309754903,
+            "gated_disc_weights": 0.4292476062002791
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.314749809867008,
+            "ungated": 0.6935564623002969,
+            "gated": 0.7927858415709875
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.7347063004545723,
+              "predicted": 0.7070946716138683
+            },
+            "core_cv": {
+              "measured": 0.6620647964772626,
+              "predicted": 0.2462919421938447
+            },
+            "target_peak_counts": {
+              "measured": 3397.0,
+              "predicted": 1705.698099696799
+            },
+            "peak_ratio": 0.5021189578147774,
+            "total_intensity_ratio": 1.2907892709644337,
+            "window_pearson": 0.8471652916543728,
+            "target_pearson": {
+              "measured": 0.728088170779797,
+              "predicted": 0.8612954412875367
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8985677910720714,
+            "gated": 0.8994735318798913
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.7347063004545723,
+              "predicted": 0.7605614892987972
+            },
+            "core_cv": {
+              "measured": 0.6620647964772626,
+              "predicted": 0.8004858261812576
+            },
+            "target_peak_counts": {
+              "measured": 3397.0,
+              "predicted": 5008.211966042597
+            },
+            "peak_ratio": 1.4743043762268464,
+            "total_intensity_ratio": 1.2795330446634303,
+            "window_pearson": 0.867999953553304,
+            "target_pearson": {
+              "measured": 0.728088170779797,
+              "predicted": 0.6771883319342407
+            }
+          }
+        },
+        {
+          "label": "probe_ungated",
+          "shape": "star",
+          "source": "capture_0007.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.08152335309754903,
+            "gated_disc_weights": 0.4292476062002791
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.31992989198492355,
+            "ungated": 0.6935564623002969,
+            "gated": 0.7927858415709875
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.7393473535112831,
+              "predicted": 0.7070946716138683
+            },
+            "core_cv": {
+              "measured": 0.6650245117731101,
+              "predicted": 0.2462919421938447
+            },
+            "target_peak_counts": {
+              "measured": 3501.0,
+              "predicted": 1705.698099696799
+            },
+            "peak_ratio": 0.48720311330956845,
+            "total_intensity_ratio": 1.2669940178395633,
+            "window_pearson": 0.8463990074522825,
+            "target_pearson": {
+              "measured": 0.7266717991012056,
+              "predicted": 0.8612954412875367
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8985677910720714,
+            "gated": 0.8994735318798913
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.7393473535112831,
+              "predicted": 0.7605614892987972
+            },
+            "core_cv": {
+              "measured": 0.6650245117731101,
+              "predicted": 0.8004858261812576
+            },
+            "target_peak_counts": {
+              "measured": 3501.0,
+              "predicted": 5008.211966042597
+            },
+            "peak_ratio": 1.430508987729962,
+            "total_intensity_ratio": 1.2559452961716462,
+            "window_pearson": 0.8692150467987653,
+            "target_pearson": {
+              "measured": 0.7266717991012056,
+              "predicted": 0.6771883319342407
+            }
+          }
+        },
+        {
+          "label": "probe_pupil_gated",
+          "shape": "star",
+          "source": "capture_0007.npz",
+          "dc_power_fraction": {
+            "legacy_intensity_weights": 0.08152335309754903,
+            "gated_disc_weights": 0.4292476062002791
+          },
+          "zero_order_fraction_r12": {
+            "measured": 0.3493346865569884,
+            "ungated": 0.6935564623002969,
+            "gated": 0.7927858415709875
+          },
+          "ungated": {
+            "ee_roi": {
+              "measured": 0.7710055830207978,
+              "predicted": 0.7070946716138683
+            },
+            "core_cv": {
+              "measured": 0.7605446030158912,
+              "predicted": 0.2462919421938447
+            },
+            "target_peak_counts": {
+              "measured": 3856.0,
+              "predicted": 1705.698099696799
+            },
+            "peak_ratio": 0.4423490922450205,
+            "total_intensity_ratio": 1.2802706183397468,
+            "window_pearson": 0.8150815975944228,
+            "target_pearson": {
+              "measured": 0.6751338489699527,
+              "predicted": 0.8612954412875367
+            }
+          },
+          "model_pedestal_energy_fraction": {
+            "ungated": 0.8985677910720714,
+            "gated": 0.8994735318798913
+          },
+          "gated": {
+            "ee_roi": {
+              "measured": 0.7710055830207978,
+              "predicted": 0.7605614892987972
+            },
+            "core_cv": {
+              "measured": 0.7605446030158912,
+              "predicted": 0.8004858261812576
+            },
+            "target_peak_counts": {
+              "measured": 3856.0,
+              "predicted": 5008.211966042597
+            },
+            "peak_ratio": 1.2988101571687232,
+            "total_intensity_ratio": 1.2691061191215354,
+            "window_pearson": 0.8871828255009236,
+            "target_pearson": {
+              "measured": 0.6751338489699527,
+              "predicted": 0.6771883319342407
+            }
+          }
+        }
+      ],
+      "summary": {
+        "ungated": {
+          "median_ee_roi_predicted": 0.7855673450087658,
+          "median_core_cv_predicted": 0.195775228508016,
+          "median_peak_ratio": 0.4523248066414246,
+          "median_total_intensity_ratio": 1.2778106164555418,
+          "median_window_pearson": 0.8159852766609875,
+          "median_zero_order_fraction_r12": 0.6926275847608631,
+          "median_model_pedestal_energy_fraction": 0.8985677910720714
+        },
+        "gated": {
+          "median_ee_roi_predicted": 0.8215158416170205,
+          "median_core_cv_predicted": 0.8051788010790217,
+          "median_peak_ratio": 1.150123577467219,
+          "median_total_intensity_ratio": 1.2610397895439078,
+          "median_window_pearson": 0.8666559391101625,
+          "median_zero_order_fraction_r12": 0.7880741308036825,
+          "median_model_pedestal_energy_fraction": 0.8995269885403466
+        },
+        "measured": {
+          "median_ee_roi": 0.8057622348594653,
+          "median_core_cv": 0.7300372203751897,
+          "median_zero_order_fraction_r12": 0.3172468021545176
+        }
+      },
+      "dc_power_fraction_median": {
+        "legacy_intensity_weights": 0.07651815670744391,
+        "gated_disc_weights": 0.10458917694399361
+      }
+    }
+  },
+  "exposure_policy": {
+    "flat_ms": 0.05,
+    "shaping_ms": 0.2,
+    "flat_02ms_saturated": true,
+    "flat_02ms_unusable_for_normalisation": true,
+    "normalisation": "0.05 ms flat x4 equivalent; gain fitted on the 0.05 ms flat, applied to 0.2 ms shaping frames"
+  },
+  "task_roi": {
+    "grid_samples": [
+      51,
+      51
+    ],
+    "pipelines": {
+      "ungated": {
+        "flat_gain": 4.052480790131263,
+        "exposure_scale": 4.0,
+        "gain": 16.20992316052505,
+        "residual_psf_sigma_samples": [
+          2.5986281779745193,
+          2.9294113134562436
+        ],
+        "measured_flat_fwhm_samples": [
+          8.0,
+          8.0
+        ],
+        "convention": "median-subtracted and floor-clipped; flat-sum gain times 0.2/0.05 exposure scale; one residual Gaussian PSF, no extra registration shift (anchor already aligns the frames)"
+      },
+      "gated": {
+        "flat_gain": 4.052480790131263,
+        "exposure_scale": 4.0,
+        "gain": 16.20992316052505,
+        "residual_psf_sigma_samples": [
+          2.5986281779745193,
+          2.9294113134562436
+        ],
+        "measured_flat_fwhm_samples": [
+          8.0,
+          8.0
+        ],
+        "convention": "median-subtracted and floor-clipped; flat-sum gain times 0.2/0.05 exposure scale; one residual Gaussian PSF, no extra registration shift (anchor already aligns the frames)"
+      }
+    },
+    "note": "100 CCD px task window, 2 CCD px step; target is the 80 um pilot shape on a 38 CCD px frozen half-span.  Same gain/PSF convention as the anchored sections, fitted on the 51x51 flat.",
+    "rows": [
+      {
+        "label": "phase_square_seed",
+        "shape": "square",
+        "zero_order_fraction_r12": {
+          "measured": 0.614813201614881,
+          "ungated": 0.3329408743219778,
+          "gated": 0.7139955476346506
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.9986058490485717,
+            "predicted": 0.9964509509386306
+          },
+          "core_cv": {
+            "measured": 1.9137584974338262,
+            "predicted": 0.7703372244209259
+          },
+          "target_peak_counts": {
+            "measured": 3408.0,
+            "predicted": 159.17523807277195
+          },
+          "peak_ratio": 0.046706349199757025,
+          "total_intensity_ratio": 0.19507253457328885,
+          "window_pearson": 0.5643919089027224,
+          "target_pearson": {
+            "measured": 0.2672660220840244,
+            "predicted": 0.531938417852702
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.9986058490485717,
+            "predicted": 0.9929194163364526
+          },
+          "core_cv": {
+            "measured": 1.9137584974338262,
+            "predicted": 1.8559732911042353
+          },
+          "target_peak_counts": {
+            "measured": 3408.0,
+            "predicted": 3403.996177916667
+          },
+          "peak_ratio": 0.9988251695764868,
+          "total_intensity_ratio": 1.0867737623301168,
+          "window_pearson": 0.8065056302632052,
+          "target_pearson": {
+            "measured": 0.2672660220840244,
+            "predicted": 0.2725723071849633
+          }
+        }
+      },
+      {
+        "label": "phase_square_final",
+        "shape": "square",
+        "zero_order_fraction_r12": {
+          "measured": 0.6183513545791113,
+          "ungated": 0.32499842941421375,
+          "gated": 0.7172371569596981
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.9987472965159854,
+            "predicted": 0.9997850191622333
+          },
+          "core_cv": {
+            "measured": 1.9282660800987625,
+            "predicted": 0.541309507261221
+          },
+          "target_peak_counts": {
+            "measured": 3378.0,
+            "predicted": 80.92951839160895
+          },
+          "peak_ratio": 0.023957820719836872,
+          "total_intensity_ratio": 0.13753276493130817,
+          "window_pearson": 0.4274578433837766,
+          "target_pearson": {
+            "measured": 0.2649164754475866,
+            "predicted": 0.6239138512948608
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.9987472965159854,
+            "predicted": 0.9955599618106854
+          },
+          "core_cv": {
+            "measured": 1.9282660800987625,
+            "predicted": 1.8384865712397038
+          },
+          "target_peak_counts": {
+            "measured": 3378.0,
+            "predicted": 3439.5671842558627
+          },
+          "peak_ratio": 1.0182259278436538,
+          "total_intensity_ratio": 1.1069587368295788,
+          "window_pearson": 0.8083275446089613,
+          "target_pearson": {
+            "measured": 0.2649164754475866,
+            "predicted": 0.27531725492699594
+          }
+        }
+      },
+      {
+        "label": "phase_triangle_seed",
+        "shape": "triangle",
+        "zero_order_fraction_r12": {
+          "measured": 0.7694600448197644,
+          "ungated": 0.7102555605305697,
+          "gated": 0.8340468688595098
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.8884864486275498,
+            "predicted": 0.8092866141479027
+          },
+          "core_cv": {
+            "measured": 0.7029178781050208,
+            "predicted": 0.1849016539519579
+          },
+          "target_peak_counts": {
+            "measured": 3684.0,
+            "predicted": 1633.0427658713072
+          },
+          "peak_ratio": 0.4432797952962289,
+          "total_intensity_ratio": 1.284485335406628,
+          "window_pearson": 0.7800005102934394,
+          "target_pearson": {
+            "measured": 0.6926741625998966,
+            "predicted": 0.8923764157080097
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.8884864486275498,
+            "predicted": 0.8681081494888119
+          },
+          "core_cv": {
+            "measured": 0.7029178781050208,
+            "predicted": 0.7643328483114791
+          },
+          "target_peak_counts": {
+            "measured": 3684.0,
+            "predicted": 3853.6638154994953
+          },
+          "peak_ratio": 1.0460542387349336,
+          "total_intensity_ratio": 1.2204126543161606,
+          "window_pearson": 0.7290943772868784,
+          "target_pearson": {
+            "measured": 0.6926741625998966,
+            "predicted": 0.6735475683662691
+          }
+        }
+      },
+      {
+        "label": "phase_triangle_final",
+        "shape": "triangle",
+        "zero_order_fraction_r12": {
+          "measured": 0.7763963988881359,
+          "ungated": 0.7241324167968328,
+          "gated": 0.839350165877511
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.8961635953971192,
+            "predicted": 0.8163454047934569
+          },
+          "core_cv": {
+            "measured": 0.7131624929940144,
+            "predicted": 0.1943860479035703
+          },
+          "target_peak_counts": {
+            "measured": 3567.0,
+            "predicted": 1519.9978300615041
+          },
+          "peak_ratio": 0.42612779087790975,
+          "total_intensity_ratio": 1.2658470512229167,
+          "window_pearson": 0.8151273049842649,
+          "target_pearson": {
+            "measured": 0.6859908857489944,
+            "predicted": 0.8884617416948518
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.8961635953971192,
+            "predicted": 0.8704816844056845
+          },
+          "core_cv": {
+            "measured": 0.7131624929940144,
+            "predicted": 0.7783330167425062
+          },
+          "target_peak_counts": {
+            "measured": 3567.0,
+            "predicted": 3903.1429952347594
+          },
+          "peak_ratio": 1.0942368924123238,
+          "total_intensity_ratio": 1.2324940553651231,
+          "window_pearson": 0.7209182904929631,
+          "target_pearson": {
+            "measured": 0.6859908857489944,
+            "predicted": 0.6682929630777704
+          }
+        }
+      },
+      {
+        "label": "phase_circle_seed",
+        "shape": "circle",
+        "zero_order_fraction_r12": {
+          "measured": 0.6265743477702095,
+          "ungated": 0.4123645011473821,
+          "gated": 0.6831246690813698
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.9916308317203635,
+            "predicted": 0.9827029678598175
+          },
+          "core_cv": {
+            "measured": 1.3845860555045455,
+            "predicted": 0.3423351338790938
+          },
+          "target_peak_counts": {
+            "measured": 3260.0,
+            "predicted": 497.5884378320645
+          },
+          "peak_ratio": 0.15263449013253513,
+          "total_intensity_ratio": 0.7354811559043857,
+          "window_pearson": 0.6574363932185192,
+          "target_pearson": {
+            "measured": 0.4183932759853768,
+            "predicted": 0.8180453964731945
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.9916308317203635,
+            "predicted": 0.9615113457454593
+          },
+          "core_cv": {
+            "measured": 1.3845860555045455,
+            "predicted": 1.2231014179783215
+          },
+          "target_peak_counts": {
+            "measured": 3260.0,
+            "predicted": 2209.195024278821
+          },
+          "peak_ratio": 0.6776671853616015,
+          "total_intensity_ratio": 1.0255834479808437,
+          "window_pearson": 0.8293713538772315,
+          "target_pearson": {
+            "measured": 0.4183932759853768,
+            "predicted": 0.4558658814786757
+          }
+        }
+      },
+      {
+        "label": "phase_circle_final",
+        "shape": "circle",
+        "zero_order_fraction_r12": {
+          "measured": 0.6249273785831716,
+          "ungated": 0.3918512666014763,
+          "gated": 0.6707269786107705
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.9932168991269789,
+            "predicted": 0.983216990099417
+          },
+          "core_cv": {
+            "measured": 1.3577955703354958,
+            "predicted": 0.2677852663372476
+          },
+          "target_peak_counts": {
+            "measured": 3188.0,
+            "predicted": 409.661744694313
+          },
+          "peak_ratio": 0.12850117462180458,
+          "total_intensity_ratio": 0.7718326402201405,
+          "window_pearson": 0.5557801990101598,
+          "target_pearson": {
+            "measured": 0.4245562037469402,
+            "predicted": 0.8476101016199796
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.9932168991269789,
+            "predicted": 0.9640495779128755
+          },
+          "core_cv": {
+            "measured": 1.3577955703354958,
+            "predicted": 1.1971937919543865
+          },
+          "target_peak_counts": {
+            "measured": 3188.0,
+            "predicted": 2199.5329655492324
+          },
+          "peak_ratio": 0.6899413317281156,
+          "total_intensity_ratio": 1.0154825249906303,
+          "window_pearson": 0.8331931720374283,
+          "target_pearson": {
+            "measured": 0.4245562037469402,
+            "predicted": 0.4641156973431744
+          }
+        }
+      },
+      {
+        "label": "phase_star_seed",
+        "shape": "star",
+        "zero_order_fraction_r12": {
+          "measured": 0.7224041025211229,
+          "ungated": 0.7214847224902633,
+          "gated": 0.8386421022799232
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.8463254834450369,
+            "predicted": 0.7548877352248619
+          },
+          "core_cv": {
+            "measured": 0.6748804301137115,
+            "predicted": 0.2628451795399532
+          },
+          "target_peak_counts": {
+            "measured": 3395.0,
+            "predicted": 1661.9133889384373
+          },
+          "peak_ratio": 0.48951793488613765,
+          "total_intensity_ratio": 1.2802017223031212,
+          "window_pearson": 0.7960728162376233,
+          "target_pearson": {
+            "measured": 0.6745271577444991,
+            "predicted": 0.8245648017757653
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.8463254834450369,
+            "predicted": 0.8190384143782198
+          },
+          "core_cv": {
+            "measured": 0.6748804301137115,
+            "predicted": 0.828303140035135
+          },
+          "target_peak_counts": {
+            "measured": 3395.0,
+            "predicted": 4613.415601988311
+          },
+          "peak_ratio": 1.358885302500239,
+          "total_intensity_ratio": 1.2357790760938723,
+          "window_pearson": 0.8460049647163349,
+          "target_pearson": {
+            "measured": 0.6745271577444991,
+            "predicted": 0.6113487720414479
+          }
+        }
+      },
+      {
+        "label": "phase_star_final",
+        "shape": "star",
+        "zero_order_fraction_r12": {
+          "measured": 0.7201765077444552,
+          "ungated": 0.7364424664009072,
+          "gated": 0.8535871578945513
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.846137243672482,
+            "predicted": 0.7666677203481781
+          },
+          "core_cv": {
+            "measured": 0.6784431066838066,
+            "predicted": 0.25229926119642443
+          },
+          "target_peak_counts": {
+            "measured": 3368.0,
+            "predicted": 1556.0681954424942
+          },
+          "peak_ratio": 0.46201549745917286,
+          "total_intensity_ratio": 1.2808062106245335,
+          "window_pearson": 0.8137648693726823,
+          "target_pearson": {
+            "measured": 0.6694482631555753,
+            "predicted": 0.8270633391388841
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.846137243672482,
+            "predicted": 0.8347236140335375
+          },
+          "core_cv": {
+            "measured": 0.6784431066838066,
+            "predicted": 0.8188016211200523
+          },
+          "target_peak_counts": {
+            "measured": 3368.0,
+            "predicted": 4623.503651454329
+          },
+          "peak_ratio": 1.3727742433059171,
+          "total_intensity_ratio": 1.2524623684485363,
+          "window_pearson": 0.8438636314029745,
+          "target_pearson": {
+            "measured": 0.6694482631555753,
+            "predicted": 0.6140958772656757
+          }
+        }
+      },
+      {
+        "label": "probe_ungated",
+        "shape": "star",
+        "zero_order_fraction_r12": {
+          "measured": 0.7242052825235465,
+          "ungated": 0.7364424664009072,
+          "gated": 0.8535871578945513
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.8470716513501343,
+            "predicted": 0.7666677203481781
+          },
+          "core_cv": {
+            "measured": 0.6810378670649934,
+            "predicted": 0.25229926119642443
+          },
+          "target_peak_counts": {
+            "measured": 3472.0,
+            "predicted": 1556.0681954424942
+          },
+          "peak_ratio": 0.448176323572147,
+          "total_intensity_ratio": 1.2495641691108088,
+          "window_pearson": 0.8133894320913001,
+          "target_pearson": {
+            "measured": 0.6681589401081006,
+            "predicted": 0.8270633391388841
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.8470716513501343,
+            "predicted": 0.8347236140335375
+          },
+          "core_cv": {
+            "measured": 0.6810378670649934,
+            "predicted": 0.8188016211200523
+          },
+          "target_peak_counts": {
+            "measured": 3472.0,
+            "predicted": 4623.503651454329
+          },
+          "peak_ratio": 1.3316542774926063,
+          "total_intensity_ratio": 1.2219117035744436,
+          "window_pearson": 0.8453814381377555,
+          "target_pearson": {
+            "measured": 0.6681589401081006,
+            "predicted": 0.6140958772656757
+          }
+        }
+      },
+      {
+        "label": "probe_pupil_gated",
+        "shape": "star",
+        "zero_order_fraction_r12": {
+          "measured": 0.7958774823624518,
+          "ungated": 0.7364424664009072,
+          "gated": 0.8535871578945513
+        },
+        "ungated": {
+          "ee_roi": {
+            "measured": 0.8753052129754378,
+            "predicted": 0.7666677203481781
+          },
+          "core_cv": {
+            "measured": 0.7745186863287815,
+            "predicted": 0.25229926119642443
+          },
+          "target_peak_counts": {
+            "measured": 3832.0,
+            "predicted": 1556.0681954424942
+          },
+          "peak_ratio": 0.4060720760549307,
+          "total_intensity_ratio": 1.2423276009928783,
+          "window_pearson": 0.7880949938194259,
+          "target_pearson": {
+            "measured": 0.6172358569556826,
+            "predicted": 0.8270633391388841
+          }
+        },
+        "gated": {
+          "ee_roi": {
+            "measured": 0.8753052129754378,
+            "predicted": 0.8347236140335375
+          },
+          "core_cv": {
+            "measured": 0.7745186863287815,
+            "predicted": 0.8188016211200523
+          },
+          "target_peak_counts": {
+            "measured": 3832.0,
+            "predicted": 4623.503651454329
+          },
+          "peak_ratio": 1.206551057268875,
+          "total_intensity_ratio": 1.2148352784531107,
+          "window_pearson": 0.8693314321250883,
+          "target_pearson": {
+            "measured": 0.6172358569556826,
+            "predicted": 0.6140958772656757
+          }
+        }
+      }
+    ]
+  }
+}

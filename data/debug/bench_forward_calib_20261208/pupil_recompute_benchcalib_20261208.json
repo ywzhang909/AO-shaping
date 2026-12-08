@@ -1,0 +1,263 @@
+{
+  "script": "scripts/slm/pupil_recompute_benchcalib_20261208.py",
+  "created_utc_note": "local run; created timestamp taken from each scan",
+  "rules": {
+    "argmin_rule": "beam_extent.decide_profile: global argmin = far edge; 3% onset = near edge; radius=(edge-onset)/2, centre-free",
+    "ratio_band_rule": "legacy: floor=min(profile_rel); edge=first pos where rel < floor*1.10; radius=(edge-onset)/2"
+  },
+  "coordinate_convention": "panel px, origin at panel top-left",
+  "radius_convention": "centre-free (edge-onset)/2; take min over x,y",
+  "scans": [
+    {
+      "tag": "12-02_0.15ms",
+      "created": "2026-12-02T22:50:47",
+      "exposure_ms": 0.15,
+      "steps": 32,
+      "core_radius_px": 40.0,
+      "axes": {
+        "x": {
+          "axis": "x",
+          "stored_radius_px": 90,
+          "stored_fall_lo_px": 780,
+          "stored_fall_hi_px": 960,
+          "stored_floor_rel": 0.7301441677212156,
+          "flat_centroid_px": [
+            1227.4937334913095,
+            1102.8600215224408
+          ],
+          "flat_peak": 255.0,
+          "argmin_rule": {
+            "rule": "decide_profile_argmin",
+            "floor_rel": 0.7301441677212156,
+            "flat_ref": 1.0373899747704596,
+            "onset_px": 780,
+            "edge_px": 1320,
+            "fall_width_px": 540,
+            "radius_px": 270.0,
+            "effective_dynamic_range": 0.307245807049244
+          },
+          "ratio_band_rule": {
+            "rule": "ratio_band",
+            "floor_rel": 0.7301441677212156,
+            "flat_ref": 1.0373899747704596,
+            "onset_px": 780,
+            "edge_px": 960,
+            "fall_width_px": 180,
+            "radius_px": 90.0,
+            "effective_dynamic_range": 0.307245807049244
+          }
+        },
+        "y": {
+          "axis": "y",
+          "stored_radius_px": 93,
+          "stored_fall_lo_px": 450,
+          "stored_fall_hi_px": 637,
+          "stored_floor_rel": 0.7341776620657234,
+          "flat_centroid_px": [
+            1227.5956331107363,
+            1102.9194993287667
+          ],
+          "flat_peak": 255.0,
+          "argmin_rule": {
+            "rule": "decide_profile_argmin",
+            "floor_rel": 0.7341776620657234,
+            "flat_ref": 1.0518856990151095,
+            "onset_px": 450,
+            "edge_px": 975,
+            "fall_width_px": 525,
+            "radius_px": 262.5,
+            "effective_dynamic_range": 0.3177080369493861
+          },
+          "ratio_band_rule": {
+            "rule": "ratio_band",
+            "floor_rel": 0.7341776620657234,
+            "flat_ref": 1.0518856990151095,
+            "onset_px": 450,
+            "edge_px": 637,
+            "fall_width_px": 187,
+            "radius_px": 93.5,
+            "effective_dynamic_range": 0.3177080369493861
+          }
+        }
+      },
+      "argmin_rule_min_radius_px": 262.5,
+      "ratio_band_rule_min_radius_px": 90.0,
+      "stored_verdict_radius_px": 90.0,
+      "stored_verdict_radius_source": "scan_fall_width",
+      "stored_verdict_radius_uncertainty_px": 60.0,
+      "stored_verdict_centre_px": [
+        870.0,
+        543.75
+      ]
+    },
+    {
+      "tag": "12-08_0.15ms",
+      "created": "2026-12-08T19:19:04",
+      "exposure_ms": 0.15,
+      "steps": 32,
+      "core_radius_px": 40.0,
+      "axes": {
+        "x": {
+          "axis": "x",
+          "stored_radius_px": 0,
+          "stored_fall_lo_px": 720,
+          "stored_fall_hi_px": 720,
+          "stored_floor_rel": 0.9531314233855169,
+          "flat_centroid_px": [
+            613.8934644992503,
+            552.945628046753
+          ],
+          "flat_peak": 255.0,
+          "argmin_rule": {
+            "rule": "decide_profile_argmin",
+            "floor_rel": 0.9531314233855169,
+            "flat_ref": 1.051914100913916,
+            "effective_dynamic_range": 0.09878267752839898,
+            "onset_px": 720,
+            "edge_px": 720,
+            "fall_width_px": 0,
+            "radius_px": null,
+            "note": "onset >= edge (radius=0.0 <= 0): profile has no clear flat-top-then-fall structure; rule inapplicable"
+          },
+          "ratio_band_rule": {
+            "rule": "ratio_band",
+            "floor_rel": 0.9531314233855169,
+            "flat_ref": 1.051914100913916,
+            "effective_dynamic_range": 0.09878267752839898,
+            "onset_px": 720,
+            "edge_px": 60,
+            "fall_width_px": -660,
+            "radius_px": null,
+            "note": "band edge 60 <= onset 720 (radius=-330.0 <= 0): ratio band fires before the 3% onset; rule inapplicable"
+          }
+        },
+        "y": {
+          "axis": "y",
+          "stored_radius_px": 112,
+          "stored_fall_lo_px": 375,
+          "stored_fall_hi_px": 600,
+          "stored_floor_rel": 0.9438352282502402,
+          "flat_centroid_px": [
+            614.0364390506755,
+            552.625312826282
+          ],
+          "flat_peak": 255.0,
+          "argmin_rule": {
+            "rule": "decide_profile_argmin",
+            "floor_rel": 0.9438352282502402,
+            "flat_ref": 1.0388438913048894,
+            "onset_px": 375,
+            "edge_px": 600,
+            "fall_width_px": 225,
+            "radius_px": 112.5,
+            "effective_dynamic_range": 0.09500866305464917
+          },
+          "ratio_band_rule": {
+            "rule": "ratio_band",
+            "floor_rel": 0.9438352282502402,
+            "flat_ref": 1.0388438913048894,
+            "effective_dynamic_range": 0.09500866305464917,
+            "onset_px": 375,
+            "edge_px": 37,
+            "fall_width_px": -338,
+            "radius_px": null,
+            "note": "band edge 37 <= onset 375 (radius=-169.0 <= 0): ratio band fires before the 3% onset; rule inapplicable"
+          }
+        }
+      },
+      "argmin_rule_min_radius_px": 112.5,
+      "ratio_band_rule_min_radius_px": null,
+      "stored_verdict_radius_px": 0.0,
+      "stored_verdict_radius_source": "scan_fall_width",
+      "stored_verdict_radius_uncertainty_px": 60.0,
+      "stored_verdict_centre_px": [
+        720.0,
+        487.5
+      ]
+    },
+    {
+      "tag": "12-08_0.05ms",
+      "created": "2026-12-08T19:33:41",
+      "exposure_ms": 0.05,
+      "steps": 64,
+      "core_radius_px": 40.0,
+      "axes": {
+        "x": {
+          "axis": "x",
+          "stored_radius_px": 90,
+          "stored_fall_lo_px": 750,
+          "stored_fall_hi_px": 930,
+          "stored_floor_rel": 0.9429769264610194,
+          "flat_centroid_px": [
+            614.5094829712826,
+            552.1372745345582
+          ],
+          "flat_peak": 136.0,
+          "argmin_rule": {
+            "rule": "decide_profile_argmin",
+            "floor_rel": 0.9429769264610194,
+            "flat_ref": 1.00317536035196,
+            "onset_px": 750,
+            "edge_px": 930,
+            "fall_width_px": 180,
+            "radius_px": 90.0,
+            "effective_dynamic_range": 0.060198433890940595
+          },
+          "ratio_band_rule": {
+            "rule": "ratio_band",
+            "floor_rel": 0.9429769264610194,
+            "flat_ref": 1.00317536035196,
+            "effective_dynamic_range": 0.060198433890940595,
+            "onset_px": 750,
+            "edge_px": null,
+            "fall_width_px": null,
+            "radius_px": null,
+            "note": "band threshold floor*1.10=1.0373 >= flat_ref=1.0032; entire profile in band; rule inapplicable"
+          }
+        },
+        "y": {
+          "axis": "y",
+          "stored_radius_px": 131,
+          "stored_fall_lo_px": 412,
+          "stored_fall_hi_px": 675,
+          "stored_floor_rel": 0.9184444577058379,
+          "flat_centroid_px": [
+            614.3028099772304,
+            552.3476764645001
+          ],
+          "flat_peak": 151.0,
+          "argmin_rule": {
+            "rule": "decide_profile_argmin",
+            "floor_rel": 0.9184444577058379,
+            "flat_ref": 1.006420829206176,
+            "onset_px": 412,
+            "edge_px": 675,
+            "fall_width_px": 263,
+            "radius_px": 131.5,
+            "effective_dynamic_range": 0.0879763715003381
+          },
+          "ratio_band_rule": {
+            "rule": "ratio_band",
+            "floor_rel": 0.9184444577058379,
+            "flat_ref": 1.006420829206176,
+            "effective_dynamic_range": 0.0879763715003381,
+            "onset_px": 412,
+            "edge_px": null,
+            "fall_width_px": null,
+            "radius_px": null,
+            "note": "band threshold floor*1.10=1.0103 >= flat_ref=1.0064; entire profile in band; rule inapplicable"
+          }
+        }
+      },
+      "argmin_rule_min_radius_px": 90.0,
+      "ratio_band_rule_min_radius_px": null,
+      "stored_verdict_radius_px": 90.0,
+      "stored_verdict_radius_source": "scan_fall_width",
+      "stored_verdict_radius_uncertainty_px": 30.0,
+      "stored_verdict_centre_px": [
+        840.0,
+        543.5
+      ]
+    }
+  ]
+}

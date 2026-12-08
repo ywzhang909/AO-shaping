@@ -2,10 +2,12 @@
 
 <!-- provenance:start -->
 > **生成脚本**: [`scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py`](../../../scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py)
-> **复现命令**: `.venv\Scripts\python.exe scripts/slm/bench_forward_calib_benchcalib_20261208.py capture --out data/debug/bench_forward_calib_20261208/replay → ... analyze → ... verify → .venv\Scripts\python.exe scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py`
+> **复现命令**: `.venv\Scripts\python.exe scripts/slm/bench_forward_calib_benchcalib_20261208.py capture --out data/debug/bench_forward_calib_20261208/replay → ... analyze → ... verify → .venv\Scripts\python.exe scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py → .venv\Scripts\python.exe scripts/slm/pupil_recompute_benchcalib_20261208.py → .venv\Scripts\python.exe scripts/slm/build_raw_manifest_benchcalib_20261208.py`
 > **数据/关联脚本**: [`scripts/slm/bench_forward_calib_benchcalib_20261208.py`](../../../scripts/slm/bench_forward_calib_benchcalib_20261208.py)
-> **运行环境**: 离线+硬件：六步预检、光瞳扫描与 13 条件台架重放占用 SLM #1 与 Daheng NIR 相机（SN 见报告），已干净释放；指标对照与制图离线完成
-> **说明**: 冻结前向的台架标定：权威 PSF 为本批实测 16×14 CCD px（35.2×30.8 μm），220 μm 窗口与 83.6 μm 冻结目标裁剪几何可达；门控使 CV/峰值比明显拉近，同相位探针能感知门控方向（Z12/CV 均升）但步进幅度高估 1.6–6.1 倍、零级绝对水平在 pilot 锚约 2.2–2.5 倍，不能定量复现；今日光瞳重扫未复现 R=262，仅由 12-02 复算支撑。结论为 (b) 多形状多相位采集暂缓。证据见 data/debug/bench_forward_calib_20261208/。无机上性能提升声明；未新增第二套 FFT。
+> **数据/关联脚本**: [`scripts/slm/pupil_recompute_benchcalib_20261208.py`](../../../scripts/slm/pupil_recompute_benchcalib_20261208.py)
+> **数据/关联脚本**: [`scripts/slm/build_raw_manifest_benchcalib_20261208.py`](../../../scripts/slm/build_raw_manifest_benchcalib_20261208.py)
+> **运行环境**: 离线+硬件：六步预检、光瞳扫描与 13 条件台架重放占用 SLM #1 与 Daheng NIR 相机（SN 见报告），已干净释放；指标对照与制图离线完成。2026-12-09 现场最小光瞳扫描复核尝试：SLM #1 SLM_Ctrl_Open 返回 -10002（USB 物理不可达，Windows 侧 PnP/串口/USB 枚举全空），只读探针，未开相机与激光，按纪律停手、未重试 open；bench.lock 已释放，无残留进程
+> **说明**: 冻结前向的台架标定：权威 PSF 为本批实测 16×14 CCD px（35.2×30.8 μm），220 μm 窗口与 83.6 μm 冻结目标裁剪几何可达；门控使 CV/峰值比明显拉近，同相位探针能感知门控方向（Z12/CV 均升）但步进幅度高估 1.6–6.1 倍、零级绝对水平在 pilot 锚约 2.2–2.5 倍，不能定量复现。本轮统一复算澄清：12-02 落盘半径 90 为历史 ratio-band 规则，262 为当前 decide_profile（全局argmin）规则，同剖面差约 2.9 倍、口径不同不可混用；12-08 两扫 floor_rel 0.918–0.953、无清晰落差，两规则多处不可用（标 None）。现场最小复核因 SLM #1 -10002 物理不可达未获新帧，262 仍仅由 12-02 argmin 复算支撑，判为待复测候选几何。结论为 (b) 多形状多相位采集方案冻结为待执行（待光瞳复核）。证据见 data/debug/bench_forward_calib_20261208/（小 JSON 白名单入库，原始 npy/npz 仅 sha256 清单追溯）。无机上性能提升声明；未新增第二套 FFT。
 <!-- provenance:end -->
 
 ## 摘要
@@ -34,12 +36,15 @@ CV 0.252→0.819、+0.567）。所以代理**能感知门控方向**（Z12 与 C
 也仍有 0.041–0.058 的偏离，**不能定量复现**这次门控引起的实测变化。这个代理只可作
 方向性诊断，不能当上机流形验收判据。
 
-受照光瞳的独立重测**未复现** R=262 px：今日 0.15 ms 与 0.05 ms 两条半平面扫描
-归一化下沉仅到 0.918–0.953（12-02 为 0.730/0.734），`decide_profile` 给出 x/y =
-0/112 与 90/131 px。平场质心乘二后与 12-02 一致（(1229,1106) 对 (1227.5,1102.9)），
-所以不能判定光路漂移，只能判定该扫描今日失去落差深度：262 目前仍仅由 12-02 的
-原始剖面复算支撑（x270/y262，取小者），今日数据既不确认也不否证。
-因此报告不宣称光瞳门控已标定完成，只把它记为**待复测的候选几何**。
+受照光瞳本轮做了统一复算（两套判边规则并排）并尝试现场复核。复算澄清：12-02 落盘
+半径 90 的来源是历史 ratio-band 规则，报告引用的 262 来自当前 `decide_profile`（全局
+argmin）规则，同剖面下 262 与 90 差约 2.9 倍、口径不同不可混用；今日 0.15/0.05 ms
+两条扫描 `floor_rel` 仅 0.918–0.953（12-02 为 0.730/0.734），无清晰平台后下落结构，
+两规则多处不可用（标 None，不伪造 0）。平场质心乘二后与 12-02 一致
+（(1229,1106) 对 (1227.5,1102.9)），光路未漂移。现场最小复核已尝试，但 SLM #1
+`SLM_Ctrl_Open` 返回 `-10002`（USB 物理不可达，Windows 侧枚举全空），按纪律停手、
+未获新光瞳帧。因此 262 仍仅由 12-02 argmin 复算支撑，判为**待复测的候选几何**，
+不宣称已标定。(b) 采集方案已冻结为待执行，触发条件为光瞳复核通过。
 
 设备占用：六步预检 `2026-12-08T11:07:29Z–11:07:51Z`、13 条件重放
 `2026-12-08T12:12:45Z–12:12:58Z`，两次均记录 `closed_normally/released_cleanly=true`；
@@ -129,17 +134,36 @@ FWHM：该离线 y 残差 σ 被非负下界截断为 0，y 方向未受有效�
 
 ### 2. 受照光瞳重测
 
-| 扫描 | 步长 / 帧 / repeats | floor_rel (x / y) | `decide_profile` 半径 x / y (px) | 平场质心 ×2 (CCD px) |
-|---|---|---|---|---|
-| 2026-12-02 22:50:47（262 来源） | 32 / 7 / 2 | 0.730 / 0.734 | 270 / 262 → 取 262 | (1227.49, 1102.86) / (1227.60, 1102.92) |
-| 2026-12-08 19:19:04（0.15 ms） | 32 / 7 / 2 | 0.953 / 0.944 | 0 / 112 | ≈(1228, 1106) |
-| 2026-12-08 19:33:41（0.05 ms） | 64 / 7 / 2 | 0.943 / 0.918 | 90 / 131 | ≈(1229, 1104) |
+统一复算（`scripts/slm/pupil_recompute_benchcalib_20261208.py`，同一坐标/半径定义，
+两套判边规则并排），结果落 `pupil_recompute_benchcalib_20261208.json`。三份落盘扫描
+的**原始剖面**用相同 `positions_px`（面板像素）、相同 `radius=(远边−近边)/2` 复算：
 
-今日两次扫描的平场质心 ×2 与 12-02 在 1–3 CCD px 内一致，光束位置未移动；
-`core_fraction_flat` 从 0.0785/0.0929 变为 0.8086/0.7708（0.15 ms）与
-0.8767/0.815（0.05 ms），原因是 12-02 用 40 CCD px 核半径、今日脚本用
-40 camera px = 80 CCD px，并非光束变化。落差塌陷使今日半径不可信，
-但不足以否证 262。门控几何仍按 12-02 复算值保留，并明确标注「待复测」。
+| 扫描 | 步长 / 帧 / repeats | floor_rel (x / y) | 当前规则 `decide_profile`(argmin) x / y | 历史规则 ratio-band(×1.10) x / y | 落盘 `verdict.radius_px`(源) | 平场质心 ×2 (CCD px) |
+|---|---|---|---|---|---|---|
+| 2026-12-02 22:50:47 | 32 / 7 / 2 | 0.730 / 0.734 | **270 / 262.5 → 取 262.5** | 90 / 93.5 → 取 90 | 90（`scan_fall_width`） | (1227.49, 1102.86) |
+| 2026-12-08 19:19:04（0.15 ms） | 32 / 7 / 2 | 0.953 / 0.944 | 112.5（x 无清晰落差→不可用） | 不可用 | 0（`scan_fall_width`） | ≈(1228, 1106) |
+| 2026-12-08 19:33:41（0.05 ms） | 64 / 7 / 2 | 0.943 / 0.918 | 90 / —（y 无清晰落差） | 不可用 | 90（`scan_fall_width`） | ≈(1229, 1104) |
+
+**关键澄清（本轮新增证据）**：12-02 落盘 `verdict.radius_px=90` 的 `radius_source`
+写的是 `scan_fall_width`，即**历史 ratio-band 规则**（首次跌破 `floor×1.10` 为远边，
+onset 780，半宽 90），**不是**报告此前引用的 262。262 来自**当前** `decide_profile`
+（全局 argmin 定位远边 1320、3% onset 近边 780，半宽 270/262.5），两条规则对同一份
+剖面相差约 2.9 倍。二者都不是错数，但**口径不同、不可混用**：262 只在「深落差
+（floor≈0.73）剖面 + 全局 argmin」下成立，本报告引用的 262 即此口径。
+
+今日两次扫描的 `floor_rel` 仅 0.918–0.953（12-02 为 0.730/0.734），剖面没有清晰的
+平台后下落结构：`decide_profile` 的 onset 落在全局最低点附近（x：onset=720=argmin），
+ratio-band 阈值 `floor×1.10` 高于平顶响应、整条剖面落入 band。两条规则在今日剖面
+多处**不可用**，脚本不伪造 0 或负半径，只标 `radius_px=None` 并注明「规则不适用」、
+记录有效动态范围。今日扫描平场质心 ×2 与 12-02 在 1–3 CCD px 内一致，光束位置
+未移动；`core_fraction_flat` 从 0.0785/0.0929 变为今日 0.81–0.88，原因是 12-02 用
+40 CCD px 核半径、今日脚本用 40 camera px = 80 CCD px，并非光束变化。
+
+因此 262 目前**仅由 12-02 原始剖面在 argmin 规则下复算支撑**；今日数据既不确认也不
+否证，且今日扫描失去落差深度、规则多处不可用。门控几何仍按 12-02 argmin 复算值
+（262）保留为**待复测的候选几何**，不宣称已标定。本轮尝试现场最小光瞳扫描复核，
+但 SLM #1 `SLM_Ctrl_Open` 返回 `-10002`（USB 设备未找到），Windows 侧 PnP/串口/USB
+枚举全部为空，判为物理层不可达，按纪律停手、未重试 open，待人工复位（见结果 §8）。
 
 ![受照光瞳剖面对照](figures/fig3_pupil_profiles.png)
 
@@ -257,6 +281,28 @@ task ROI 锚（51×51）为 **26/28**；未门控分别为 7/28 与 24/28。定�
 （`legacy_raw` / `amplitude_gate_only`）的值，不是相位门控值；兄弟会话
 `phase_gate_only` 的 21/28 与本报告 24/28 的差异来自窗口与归一化口径，不是门控实现。
 
+<!-- edit:s8-result -->
+### 8. 现场最小光瞳扫描复核尝试（2026-12-09，未获帧）
+
+按「先离线复算、再最小现场复核」的顺序，§2 离线复算完成后即尝试现场复核，但设备
+不可达，本小节记录该事实，不伪造任何实测帧：
+
+- 只读设备探针：`scripts/slm/panel_state_dump_20261128.py --execute --slm-number 1
+  --wait-until-idle 60`，`bench_lock=acquired`，随即 `SLM_Ctrl_Open(1) -> -10002`
+  （USB 设备未找到），`overall_status=open_failed`，`slm_released=False`，
+  `residual_processes=0`，`全程只读=True`。产物
+  `data/debug/bench_forward_calib_20261208/slm_precheck_20261209/20261208T165621Z/`
+  （`panel_state_dump.json` + `summary.md`）。
+- Windows 侧枚举判定物理层：`Get-PnpDevice`（Santec/SLM/FTDI/USB Serial）、
+  `Win32_SerialPort`、USB 类过滤三者**全部为空**，即物理层（电源/线缆/USB 口/
+  控制器），非锁冲突、非软件。
+- 纪律动作：按 `docs/dev/hardware_discipline.md` 对 `-10002` 的规定**停手、不重试
+  open()**（反复 open 只会继续压驱动板）；`bench.lock` 已正常释放（`released`），
+  无残留进程；未开相机、未开激光。等人工复位（断电重上电 → 换 USB 口 → 枚举 →
+  先跑只读 `panel_state_dump` 核对 `addressing_fingerprint` 不变）后再做最小扫描。
+- 结论：**本批未获得任何新光瞳帧**，§2 的 262 仍只有 12-02 复算支撑；现场复核
+  已尝试但因 SLM #1 物理不可达而顺延，不属于「未执行」，属「尝试后受阻于硬件」。
+
 ## 台架标定结论与 (b) 采集判定
 
 1. **尺度可行性：通过。** 220 μm 窗口 100 CCD px、80 μm 目标 38 CCD px 冻结裁剪，
@@ -292,12 +338,89 @@ task ROI 锚（51×51）为 **26/28**；未门控分别为 7/28 与 24/28。定�
 - 光瞳扫描脚本 `--out` 被当目录，产物多一层同名目录；`.brnh` 文件内容为 JSON，
   读取时统一用 `utf-8-sig` 解码。
 
+<!-- edit:b-plan -->
+## (b) 多形状多相位监督采集方案（冻结待执行）
+
+本方案在光瞳确认前冻结为**待执行**；触发条件为光瞳几何经最小复核确认。当前 SLM #1
+物理不可达、无法复核，故本方案只冻结、不启动。
+
+### 目标物理尺度
+- 采集窗口：220 μm（100 CCD px，`task_window`）；目标冻结裁剪：83.6 μm（38 CCD px，
+  目标 80 μm +4.5%）。二者对本批权威 PSF 16×14 CCD px（35.2×30.8 μm）分别为
+  6.25/7.14× 与 2.38/2.71×，几何可达（结果 §7）。
+- 光瞳门控几何：待复核；若复核为 262 则按 262 写掩膜，若复核给出别的稳定值则按新值，
+  **不以 262 为命中目标**。门控只丢面板外**命令**，受照圆盘写入幅度须另行处理。
+
+### 形状族与未见形状留出
+- 训练形状：圆、方、三角、星（4 类）× 多相位种子（每类 K_seed 个 seed 相位）。
+- 未见形状留出：另设 1 类**不在训练集**的形状（例如环形/十字），仅用于测试泛化，
+  采集时与训练形状同批但打不同 split 标记，不参与任何调参、选模型或阈值。
+
+### 最小帧预算（初值，光瞳确认后微调）
+- 每形状每 seed：seed 帧 1 + final 帧 1（同曝光）。4 形状 ×K_seed=4 ×2 = 32 帧。
+- 未见形状：1 类 ×4 seed ×2 = 8 帧。
+- 同曝光 transfer 对照：平场 1 帧 + 暗场 1 帧（与整形同曝光），用于归一化分母。
+- 漂移参考：首末各 1 帧 `probe_ungated`（同相位），用于判定光路漂移是否跨过一帧。
+- 合计约 32 + 8 + 2 + 2 = **44 帧/轮**（不含可选的重复轮）。
+
+### 同曝光对照与漂移参考
+- 归一化分母：采集**同曝光**平场（不是 0.05 ms 平场外推到 0.2 ms），从源头消除
+  曝光比（本报告 §4 的 0.31 是历史口径，不作通用常数）。
+- 漂移：首末 `probe_ungated` 的质心与窗口 Pearson 差跨一帧；超过 1 CCD px 或
+  Pearson 降 0.02 即判该轮漂移超限，作废重采，不混合轮次。
+
+### 冻结的 EE / CV / 零级分母
+- EE_ROI、CV、零级 Z12 三者分母一律用**同轮同曝光**平场总强度；窗口与 ROI 沿用
+  `verify.json` 的 `task_roi_geometry`（220 μm=100 CCD px 与 83.6 μm=38 CCD px），
+  采集前冻结、采集后不得改。
+- 零级绝对水平：本报告已证按面板只门控命令不能解释零级（pilot 锚 2.2–2.5 倍、
+  task ROI 1.02–1.07 倍）；(b) 采集须同时记录**受照圆盘写入幅度**后的零级，才能
+  把零级作为可定量验收量。若只门控命令，零级仍只作方向诊断。
+
+### 失败停止条件
+1. 光瞳复核若两轮半径差 > 1 个扫描步长、或 floor 落差 < 5%，判光瞳不可确认，停。
+2. 漂移参考超限（>1 CCD px 或 Pearson 降 >0.02）连续两轮，停，报硬件。
+3. 同轮平场饱和像素 >0 或角落偏置漂移 >2 counts，停，重定曝光。
+4. SLM #1 再次 `-10002` / `ReadSU=-1000` 假死，立即停手、报告、等人工复位。
+5. 未见形状测试 EE/CV 排序与训练形状出现系统性反转，判采集或几何有误，停，先查
+   光瞳与零级，不调阈值。
+
 ## 结论
 
 本轮完成了六步光路预检、权威 PSF/曝光口径实测、13 条件台架重放与门控前后指标对照。
 结论为：任务尺度几何可达；光瞳门控在 CV/峰值上显著拉近、在探针上方向可感知但幅度高估，
-零级绝对水平仍不可解释；光瞳半径 262 今日未能复现；(b) 采集暂缓。所有数值与判读均落盘于
+零级绝对水平仍不可解释；光瞳半径 262 今日未能复现，并已定位为「12-02 深落差 + argmin 规则」专有、今日扫描落差不足致规则不可用；现场最小复核已尝试但因 SLM #1 `SLM_Ctrl_Open -> -10002`（USB 物理不可达）而顺延；(b) 采集方案已冻结为待执行（待光瞳复核）。<!-- edit:concl -->所有数值与判读均落盘于
 `data/debug/bench_forward_calib_20261208/`，报告只作呈现层。
+
+<!-- edit:wl-section -->
+## 白名单与证据入库
+
+原始数据（`.npy`/`.npz` 与 pupil 原始扫描剖面）**不入库**，保持被 `.gitignore`
+`data/*` 忽略，通过 `raw_manifest_benchcalib_20261208.json` 记录路径 + sha256 供克隆
+追溯。小体积 JSON 证据按**精确到文件**的白名单以 `git add -f` 显式入库（不批量解除
+`data/` 忽略，不改 `.gitignore`，长规则：`data/` 下默认忽略，除非显式 `git add -f`）。
+
+可从克隆复算的指标（白名单 JSON 内已含原始数值或可由已有脚本重算）：
+
+| 白名单文件 | 可复算指标 | 溯源脚本 |
+|---|---|---|
+| `verify.json` / `verify_cpu.json` / `verify_gappy.json` | 逐帧 target_pearson、EE/CV/峰值、task ROI、pilot 锚 | `bench_forward_calib_benchcalib_20261208.py verify` |
+| `analysis.json` / `pilot_analysis.json` | PSF FWHM、曝光、归一化 | 同上 `analyze` / `analyze_pilot` |
+| `ordering_agreement.json` | 24/28、26/28 排序一致 | `bench_forward_calib_target_ordering_benchcalib_20261208.py` |
+| `pupil_recompute_benchcalib_20261208.json` | 光瞳两规则半径、动态范围 | `pupil_recompute_benchcalib_20261208.py`（**需原始 pupil 剖面，见下**） |
+| `replay/capture_manifest.json` | 13 条件、占用时段、task_roi_geometry | `capture` |
+| `optical_preflight/.../optical_path_record.json` | 设备/占用/曝光记录 | `probe_optical_path_validity.py` |
+| `optical_preflight/.../optical_path_probe.json` | 设备 SN、device_info 单源 | 同上 |
+| `slm_precheck_20261209/.../panel_state_dump.json` | SLM #1 `-10002` 阻塞证据 | `panel_state_dump_20261128.py` |
+
+只能追溯、不能从克隆重算的指标：
+
+- 光瞳复算的**半径**需要原始 pupil 剖面（`.brnh`/`.json`，不入库）；克隆仅有
+  `pupil_recompute_benchcalib_20261208.json` 里的复算结果，无法重跑两规则除非另取原始剖面。
+- 所有 `.npy`/`.npz` 帧的逐像素内容、PSF 原始图像、13 条件原始帧：克隆只能读
+  `raw_manifest_benchcalib_20261208.json` 的 sha256 追溯一致性，不能重算像素级指标。
+- 原始数据 sha256 清单见 `raw_manifest_benchcalib_20261208.json`（26 个文件：13 npy +
+  11 npz + 2 pupil 原始剖面）。
 
 ## 复现
 
@@ -308,6 +431,8 @@ task ROI 锚（51×51）为 **26/28**；未门控分别为 7/28 与 24/28。定�
 .venv\Scripts\python.exe scripts/slm/bench_forward_calib_benchcalib_20261208.py verify
 .venv\Scripts\python.exe scripts/slm/bench_forward_calib_target_ordering_benchcalib_20261208.py
 .venv\Scripts\python.exe scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py
+.venv\Scripts\python.exe scripts/slm/pupil_recompute_benchcalib_20261208.py
+.venv\Scripts\python.exe scripts/slm/build_raw_manifest_benchcalib_20261208.py
 .venv\Scripts\python.exe scripts/sync_report_provenance.py --check
 ```
 

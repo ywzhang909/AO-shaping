@@ -1,0 +1,54 @@
+{
+  "schema": "bench-forward-calib-analysis/v1",
+  "created_utc": "2026-12-08T13:23:05.091908+00:00",
+  "capture_manifest_sha256": "127097c80b4482e9eba133e37356b3585e746674cbb916fcf0910f3695915d22",
+  "camera_frame_shape": [
+    972,
+    1296
+  ],
+  "ccd_per_camera_px": 2.0,
+  "flat_full_frame": {
+    "input_unit": "camera_px",
+    "input_xy": [
+      8.0,
+      7.0
+    ],
+    "ccd_px_xy": [
+      16.0,
+      14.0
+    ],
+    "ccd_um_xy": [
+      35.2,
+      30.800000000000004
+    ],
+    "camera_px_iso": 14.966629547095765,
+    "model_px_iso": 16.21303107839442
+  },
+  "pilot_window_flat": {
+    "input_unit": "window_sample",
+    "input_xy": [
+      8.0,
+      7.0
+    ],
+    "ccd_px_xy": [
+      16.0,
+      14.0
+    ],
+    "ccd_um_xy": [
+      35.2,
+      30.800000000000004
+    ],
+    "camera_px_iso": 14.966629547095765,
+    "model_px_iso": 16.21303107839442
+  },
+  "exposure": {
+    "flat_ms": 0.05,
+    "shaping_ms": 0.2,
+    "flat_scale_to_shaping": 4.0,
+    "flat_total_counts": 865297.0,
+    "flat_total_counts_at_shaping": 3461188.0,
+    "corner_bias_proxy_counts": 14.0,
+    "dark_02ms_unusable": true
+  },
+  "authoritative_source": "本次平场全帧实测；与 spot_fwhm_camera_px=15.52 (sweep 各向同性) 及既有 16x13 CCD px 各向异性口径对账"
+}

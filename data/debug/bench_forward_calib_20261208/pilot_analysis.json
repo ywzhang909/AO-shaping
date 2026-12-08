@@ -1,0 +1,86 @@
+{
+  "schema": "bench-forward-calib-pilot-analysis/v1",
+  "created_utc": "2026-12-08T11:29:35.327110+00:00",
+  "pilot_dir": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\slm_transfer\\pilot_multishape_20261128_4shapes",
+  "pilot_config_sha256": "7681c0130267d5b20dfba48bdc163e9b10425b9d7fedd26ac37e5da6d11300a5",
+  "flat": {
+    "file_count": 6,
+    "exposure_ms": 0.05,
+    "bias_proxy_counts": 15.0,
+    "full_frame_fwhm": {
+      "input_unit": "ccd_px",
+      "input_xy": [
+        15.0,
+        14.0
+      ],
+      "ccd_px_xy": [
+        15.0,
+        14.0
+      ],
+      "ccd_um_xy": [
+        33.0,
+        30.800000000000004
+      ],
+      "camera_px_iso": 14.491376746189438,
+      "model_px_iso": 15.698199839541216
+    },
+    "window_grid_fwhm": {
+      "input_unit": "window_sample",
+      "input_xy": [
+        7.0,
+        7.0
+      ],
+      "ccd_px_xy": [
+        14.0,
+        14.0
+      ],
+      "ccd_um_xy": [
+        30.800000000000004,
+        30.800000000000004
+      ],
+      "camera_px_iso": 14.0,
+      "model_px_iso": 15.165901874117491
+    }
+  },
+  "shaping": {
+    "file_count": 9,
+    "exposure_ms": 0.2,
+    "bias_proxy_counts": 15.0
+  },
+  "preflight_flat": {
+    "file": "data\\debug\\bench_forward_calib_20261208\\optical_preflight\\bench_forward_calib\\20261208_110729Z\\exposure_0.05ms.npz",
+    "shape": [
+      972,
+      1296
+    ],
+    "bias_proxy_counts": 14.0,
+    "full_frame_fwhm": {
+      "input_unit": "camera_px",
+      "input_xy": [
+        8.0,
+        7.0
+      ],
+      "ccd_px_xy": [
+        16.0,
+        14.0
+      ],
+      "ccd_um_xy": [
+        35.2,
+        30.800000000000004
+      ],
+      "camera_px_iso": 14.966629547095765,
+      "model_px_iso": 16.21303107839442
+    }
+  },
+  "exposure_normalization": {
+    "flat_ms": 0.05,
+    "shaping_ms": 0.2,
+    "flat_scale_to_shaping": 4.0,
+    "flat_total_counts": 2446490.5,
+    "flat_total_counts_at_shaping": 9785962.0,
+    "shaping_total_counts": 3775822.8888888895,
+    "shaping_over_flat_at_same_exposure": 0.38584074707104826,
+    "method": "corner-median background proxy per condition, clip at zero; sum over full 2592x1944 CCD frame"
+  },
+  "fwhm_rule": "peak row/column contiguous run above half maximum"
+}

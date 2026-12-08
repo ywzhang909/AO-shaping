@@ -4587,26 +4587,36 @@ REPORTS: dict[str, ReportProvenance] = {
             ".venv\\Scripts\\python.exe scripts/slm/bench_forward_calib_benchcalib_20261208.py "
             "capture --out data/debug/bench_forward_calib_20261208/replay → ... analyze → "
             "... verify → .venv\\Scripts\\python.exe "
-            "scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py"
+            "scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py → "
+            ".venv\\Scripts\\python.exe scripts/slm/pupil_recompute_benchcalib_20261208.py → "
+            ".venv\\Scripts\\python.exe scripts/slm/build_raw_manifest_benchcalib_20261208.py"
         ),
         environment=(
             "离线+硬件：六步预检、光瞳扫描与 13 条件台架重放占用 SLM #1 与 "
-            "Daheng NIR 相机（SN 见报告），已干净释放；指标对照与制图离线完成"
+            "Daheng NIR 相机（SN 见报告），已干净释放；指标对照与制图离线完成。"
+            "2026-12-09 现场最小光瞳扫描复核尝试：SLM #1 SLM_Ctrl_Open 返回 -10002"
+            "（USB 物理不可达，Windows 侧 PnP/串口/USB 枚举全空），只读探针，未开相机"
+            "与激光，按纪律停手、未重试 open；bench.lock 已释放，无残留进程"
         ),
         note=(
             "冻结前向的台架标定：权威 PSF 为本批实测 16×14 CCD px（35.2×30.8 μm），"
             "220 μm 窗口与 83.6 μm 冻结目标裁剪几何可达；门控使 CV/峰值比明显拉近，"
             "同相位探针能感知门控方向（Z12/CV 均升）但步进幅度高估 1.6–6.1 倍、"
-            "零级绝对水平在 pilot 锚约 2.2–2.5 倍，不能定量复现；今日光瞳重扫未复现 "
-            "R=262，仅由 12-02 复算支撑。结论为 (b) "
-            "多形状多相位采集暂缓。证据见 data/debug/bench_forward_calib_20261208/。"
-            "无机上性能提升声明；未新增第二套 FFT。"
+            "零级绝对水平在 pilot 锚约 2.2–2.5 倍，不能定量复现。本轮统一复算澄清："
+            "12-02 落盘半径 90 为历史 ratio-band 规则，262 为当前 decide_profile（全局"
+            "argmin）规则，同剖面差约 2.9 倍、口径不同不可混用；12-08 两扫 floor_rel "
+            "0.918–0.953、无清晰落差，两规则多处不可用（标 None）。现场最小复核因 SLM #1"
+            " -10002 物理不可达未获新帧，262 仍仅由 12-02 argmin 复算支撑，判为待复测"
+            "候选几何。结论为 (b) 多形状多相位采集方案冻结为待执行（待光瞳复核）。"
+            "证据见 data/debug/bench_forward_calib_20261208/（小 JSON 白名单入库，"
+            "原始 npy/npz 仅 sha256 清单追溯）。无机上性能提升声明；未新增第二套 FFT。"
         ),
         extra_scripts=(
             "scripts/slm/bench_forward_calib_benchcalib_20261208.py",
+            "scripts/slm/pupil_recompute_benchcalib_20261208.py",
+            "scripts/slm/build_raw_manifest_benchcalib_20261208.py",
         ),
     ),
-
     "report/shape_trials/amplitude_gate_recalib_20261208/amplitude_gate_recalib_20261208.md": ReportProvenance(
         script="scripts/slm/amplitude_gate_recalib_20261208.py",
         command=".venv\\Scripts\\python.exe scripts/slm/amplitude_gate_recalib_20261208.py",
