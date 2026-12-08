@@ -3161,6 +3161,12 @@ _UNEMITTED_FINAL_SECTIONS: dict[str, str] = {
     'report/slm_pib_bench/explore_delta/delta_scan_small.md': '## 历史结论（并入 `delta_scan.md`，勿单独引用）',
     'report/slm_pib_shape_50px/slm_pib_sim_report/report.md': '## 历史对照（勿引用，保留作记录）',
     'report/zernike_phase2amp/models_cv/unet_comparison.md': '## 历史推理（勿作当前结论）',
+    # 2026-12-08 迭代 5（全分片回归 Sweep D）。逐条核对登记生成器: 三份的 script 均不
+    # 发射该尾节标题 (grep 0 命中), 尾节是当轮人工判读/产物清单, 静态写入会烤进未来
+    # 每次再生成 —— 与 frame_judgement 先例同类, 登记为人工追加段。
+    'report/shape_trials/closed_loop_shaping_ab_20261207/closed_loop_shaping_ab_20261207.md': '## 6. 证据清单',
+    'report/shape_trials/run7_e1_analysis_20261207/run7_e1_analysis_20261207.md': '## 7. 口径与局限',
+    'report/shape_trials/run8_e1e2e3_20261207/run8_e1e2e3_判读报告_bin尺度重跑.md': '## 10. 产物与工作树状态',
 }
 
 

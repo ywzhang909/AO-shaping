@@ -128,13 +128,15 @@ def test_equalize_global_keeps_constant_image() -> None:
 
 
 def _narrow_tiles(size: int = 128, tiles: int = 8) -> np.ndarray:
-    """每 tile 内部都是同一段 100..115 的横向窄斜坡。
+    """tile 行阶梯提供全局宽直方图; 每个 16x16 tile 内部只留 16 灰阶横向窄斜坡。
 
-    每个 16x16 邻域只看得到 16 个相邻灰阶，属典型的「局部窄动态范围」。
+    全局均衡把宽直方图摊满 0..255 后, 这一段在 CDF 上只分到一小条; 局部
+    均衡只看得到这 16 个相邻灰阶, 必须把它拉开 —— 这才是 CLAHE 的存在理由。
     """
     yy, xx = np.mgrid[0:size, 0:size]
-    del yy
-    return np.ascontiguousarray((100 + xx % (size // tiles)).astype(np.uint8))
+    return np.ascontiguousarray(
+        ((yy // (size // tiles)) * 32 + xx % (size // tiles)).astype(np.uint8)
+    )
 
 
 def test_equalize_clahe_shape_dtype_and_determinism() -> None:
@@ -152,8 +154,9 @@ def test_equalize_clahe_shape_dtype_and_determinism() -> None:
 def test_equalize_clahe_stretches_narrow_local_range() -> None:
     """局部窄动态范围必须被显著拉开，全局则几乎没有变化。
 
-    输入每个 16x16 邻域的极差是 15；真正的 tile-LUT CLAHE 会把同一邻域拉到
-    30 左右及以上，全局直方图均衡在整幅图 100..115 上只会得到接近常量的输出。
+    整幅直方图由 tile 行阶梯撑宽 (0..239)；每个 16x16 邻域的极差仍是 15。
+    真正的 tile-LUT CLAHE 会把同一邻域拉到 30 左右及以上，全局直方图均衡
+    只能在宽阔的 CDF 上给这一窗口分出很小一段。
     阈值取「相对输入至少 +50%」，为裁剪/摊回细节留足余量。
     """
     img = _narrow_tiles()

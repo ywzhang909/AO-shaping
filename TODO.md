@@ -6588,3 +6588,16 @@ load_dll 行 391→19 重钉 + 10 helper 行；容器 drivers 全套件 + 守卫
 已跟踪文件，ci-master 干净树生成后主树 `git apply`）。教训入册：本地 sweep 必须按
 `pytest.yml` 分片边界跑——`gui` 与 `tools` 分属不同 pytest 进程，单进程合跑会误报
 `test_transfer_progress.py` 基名冲突（CI 实际不炸）。
+
+**CI 全分片回归 ②（2026-12-08，迭代 5）**：Sweep D 的 7 红全部收口——
+① `provenance.py` 删 run6/run7 v2 死条目（66d630ee 补登的 HANDWRITTEN 两条被后
+登记详情版静默覆盖，dict 语义不变；同修 duplicate-key 与 sentinel 两枚红）；
+② `_UNEMITTED_FINAL_SECTIONS` 按先例基线 3 条外部报告尾节（生成器 grep 0 发射）；
+③ `repin_spans.py` 重钉 call_graph 双 JSON（`lut_runner.run` 585→738，补第 197 批
+「重钉与特性同 commit」欠账）+ `slm-lut.md` 两处字面引用推导到定义头；
+④ `test_video_processing.py::test_equalize_clahe` fixture 修正——外部 cae4554f
+自带测试的前提矛盾：全窄直方图上全局均衡必然拉满 255，永远不可能弱于 CLAHE；
+改为「tile 行阶梯撑宽全局 + tile 内 16 灰阶窄斜坡」，断言语义不动。
+教训：oxpy 沙箱无 git，duplicate-key/sentinel 两测试本机跑是假红，容器才是仲裁；
+超时的 `gen_wiki_pages.py` 半途写过 5 个无关 wiki 页，已回滚不入 commit。
+验证：容器 conventions+span_drift+gui 全目录 1628 通过 0 失败（Sweep E）。
