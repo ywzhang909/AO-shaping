@@ -247,6 +247,16 @@ EE/峰值等其它量也无法在同一条口径下同时对齐；模型台基�
 这是模型局限，不是门控实现错误：门控单测 5 项通过，覆盖掩膜面积、
 内外行为、活塞 wrap、`total_phase_grid` 恒等乘掩膜、`pupil_residual` 可逆性。
 
+目标排序一致性复算：把 8 组相位的模型/实测 `target_pearson` 按 28 个无序组合两两
+比较（任一侧差值 < 1e-12 的对跳过），相位门控在 wide pilot 锚（221×221）为 **24/28**、
+task ROI 锚（51×51）为 **26/28**；未门控分别为 7/28 与 24/28。定义与实现同
+`scripts/slm/forward_recalib_20261208.py::pair_agreement`；用同一规则复算兄弟会话的
+五个变体得到 9/6/21/9/9，与其 `evidence.json` 全部一致，说明口径相同。复算脚本
+`scripts/slm/bench_forward_calib_target_ordering_benchcalib_20261208.py`，结果落
+`data/debug/bench_forward_calib_20261208/ordering_agreement.json`。`9/28` 是幅度门控
+（`legacy_raw` / `amplitude_gate_only`）的值，不是相位门控值；兄弟会话
+`phase_gate_only` 的 21/28 与本报告 24/28 的差异来自窗口与归一化口径，不是门控实现。
+
 ## 台架标定结论与 (b) 采集判定
 
 1. **尺度可行性：通过。** 220 μm 窗口 100 CCD px、80 μm 目标 38 CCD px 冻结裁剪，
@@ -258,8 +268,12 @@ EE/峰值等其它量也无法在同一条口径下同时对齐；模型台基�
 3. **光瞳门控标定：未完成。** 今日两次重扫未复现 R=262（落差 0.918–0.953），
    质心一致说明光路未漂移，但半径判定对阈值敏感。262 仍只由 12-02 复算支撑。
    建议后续提高曝光或改 core 半径复测，确认受照圆盘后再固定门控几何。
-4. **(b) 多形状多相位采集：暂缓。** 在光瞳门控未确认、零级残留无法定量解释、
-   目标排序一致性仍为 9/28（不高于随机）之前，新增监督对无法保证标签可信。
+4. **(b) 多形状多相位采集：暂缓。** 判据只剩三项可复算但尚未对齐的量：光瞳门控
+   几何未确认、零级绝对水平无法定量解释（pilot 锚 2.2–2.5 倍、task ROI 1.02–1.07 倍，
+   随锚而变）、门控步进幅度高估 1.6–6.1 倍（代理不能作能量验收判据）。
+   目标排序一致性经复算为 wide 锚 24/28、task ROI 锚 26/28（相位门控），高于随机，
+   **不再是暂缓理由**；`9/28` 是幅度门控（`legacy_raw`/`amplitude_gate_only`）的值，
+   不是相位门控值，判读时不引用它。
    优先补齐的事：光瞳重扫确认、把受照圆盘写入幅度（而非只门控命令）、
    以同一探针集建立可判别的零级指标；完成这三项后再评估 (b) 的帧预算。
 
@@ -292,6 +306,7 @@ EE/峰值等其它量也无法在同一条口径下同时对齐；模型台基�
 .venv\Scripts\python.exe scripts/slm/bench_forward_calib_benchcalib_20261208.py analyze
 .venv\Scripts\python.exe scripts/slm/bench_forward_calib_benchcalib_20261208.py analyze_pilot
 .venv\Scripts\python.exe scripts/slm/bench_forward_calib_benchcalib_20261208.py verify
+.venv\Scripts\python.exe scripts/slm/bench_forward_calib_target_ordering_benchcalib_20261208.py
 .venv\Scripts\python.exe scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py
 .venv\Scripts\python.exe scripts/sync_report_provenance.py --check
 ```
