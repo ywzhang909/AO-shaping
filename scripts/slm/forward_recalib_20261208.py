@@ -54,6 +54,18 @@ PUPIL_RADIUS_PANEL_PX = 262.0
 PUPIL_RADIUS_RANGE_PANEL_PX = (240.0, 270.0)
 ZERO_DISK_RADIUS_SAMPLES = 12.0
 SHIFT_SEARCH_SAMPLES = np.arange(-3.0, 3.01, 0.5)
+BENCH_OUT_DIR = ROOT / "data/debug/bench_forward_calib_20261208"
+# Coarse reading gate for this offline round.  These are this run's own
+# thresholds, not task-book acceptance lines: they separate "the proxy is
+# already close" from "a structural term is still missing".
+ACCEPTANCE_THRESHOLDS: dict[str, Any] = {
+    "mean_abs_ee_error_max": 0.05,
+    "cv_abs_diff_max": 0.15,
+    "peak_ratio_range": (0.70, 1.40),
+    "total_intensity_ratio_range": (0.85, 1.15),
+    "window_pearson_min": 0.75,
+    "target_ordering_min": 21,
+}
 
 
 def sha256(path: Path) -> str:
@@ -489,6 +501,144 @@ def fmt(value: float, digits: int = 3) -> str:
     return f"{value:.{digits}f}"
 
 
+def acceptance_gate(item: dict[str, Any], pairs: int) -> dict[str, Any]:
+    """Score one summary row against this round's coarse reading gate."""
+    ee_error = float(item["mean_abs_ee_error"])
+    cv_diff = float(abs(item["median_model_cv"] - item["median_measured_cv"]))
+    peak = float(item["median_peak_ratio"])
+    total = float(item["median_total_intensity_ratio"])
+    pearson = float(item["median_window_pearson"])
+    ordering = int(item["target_ordering_agreement"])
+    peak_lo, peak_hi = ACCEPTANCE_THRESHOLDS["peak_ratio_range"]
+    total_lo, total_hi = ACCEPTANCE_THRESHOLDS["total_intensity_ratio_range"]
+    ee_max = float(ACCEPTANCE_THRESHOLDS["mean_abs_ee_error_max"])
+    cv_max = float(ACCEPTANCE_THRESHOLDS["cv_abs_diff_max"])
+    pearson_min = float(ACCEPTANCE_THRESHOLDS["window_pearson_min"])
+    ordering_min = int(ACCEPTANCE_THRESHOLDS["target_ordering_min"])
+    criteria = [
+        {"id": "ee", "label": "EE_ROI 平均绝对误差", "value": ee_error,
+         "unit": "", "requirement": f"≤ {ee_max:.2f}", "passed": bool(ee_error <= ee_max)},
+        {"id": "cv", "label": "CV 平均绝对差", "value": cv_diff,
+         "unit": "", "requirement": f"≤ {cv_max:.2f}", "passed": bool(cv_diff <= cv_max)},
+        {"id": "peak", "label": "峰值比", "value": peak,
+         "unit": "", "requirement": f"∈ [{peak_lo:.2f}, {peak_hi:.2f}]",
+         "passed": bool(peak_lo <= peak <= peak_hi)},
+        {"id": "total", "label": "总强度比", "value": total,
+         "unit": "", "requirement": f"∈ [{total_lo:.2f}, {total_hi:.2f}]",
+         "passed": bool(total_lo <= total <= total_hi)},
+        {"id": "pearson", "label": "整窗 Pearson", "value": pearson,
+         "unit": "", "requirement": f"≥ {pearson_min:.2f}", "passed": bool(pearson >= pearson_min)},
+        {"id": "ordering", "label": "目标排序对", "value": float(ordering),
+         "unit": f"/{pairs}", "requirement": f"≥ {ordering_min}/{pairs}",
+         "passed": bool(ordering >= ordering_min)},
+    ]
+    passed = sum(1 for criterion in criteria if criterion["passed"])
+    return {
+        "criteria": criteria,
+        "passed": passed,
+        "total": len(criteria),
+        "verdict": "pass" if passed == len(criteria) else "fail",
+        "thresholds": jsonable(ACCEPTANCE_THRESHOLDS),
+    }
+
+
+def bench_crosscheck() -> dict[str, Any]:
+    """Read the same-day on-bench aggregation of another lane, read-only.
+
+    The bench lane replays the archived pilot phases on the real SLM and
+    aggregates its own flat-field and illumination-pupil probes.  This
+    function only snapshots those numbers plus their SHA-256, so the report
+    can cite them without pretending they were produced here.
+    """
+    result: dict[str, Any] = {
+        "available": False,
+        "source_dir": BENCH_OUT_DIR.relative_to(ROOT).as_posix(),
+        "note": "另一车道同日在机上采集的聚合结果；本脚本只读引用并记录快照哈希，不参与本报告的图与表计算",
+        "psf_measurements": [],
+        "pupil_scans": [],
+        "errors": [],
+    }
+    analysis_path = BENCH_OUT_DIR / "pilot_analysis.json"
+    if not analysis_path.is_file():
+        result["errors"].append("pilot_analysis.json missing")
+        return result
+    try:
+        data = json.loads(analysis_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        result["errors"].append(f"pilot_analysis.json unreadable: {error}")
+        return result
+
+    flat = data.get("flat", {})
+    preflight = data.get("preflight_flat", {})
+    normalization = data.get("exposure_normalization", {})
+    measurements = [
+        ("本报告采用的口径（2026-12-02 平场）", list(AUTHORITATIVE_FWHM_CAM_PX),
+         "anisotropic baseline used here"),
+        ("同日分析：pilot 平场全帧", flat.get("full_frame_fwhm", {}).get("ccd_px_xy"),
+         "full frame, peak-run FWHM rule"),
+        ("同日分析：pilot 平场窗口网格", flat.get("window_grid_fwhm", {}).get("ccd_px_xy"),
+         "window grid, 2 CCD px per window sample"),
+        ("同日分析：preflight 平场全帧", preflight.get("full_frame_fwhm", {}).get("ccd_px_xy"),
+         "full frame, peak-run FWHM rule"),
+    ]
+    for label, values, rule in measurements:
+        if not values or len(values) != 2:
+            continue
+        ccd_px = [float(values[0]), float(values[1])]
+        result["psf_measurements"].append({
+            "label": label,
+            "fwhm_ccd_px": ccd_px,
+            "fwhm_um": [value * CCD_PIXEL_UM for value in ccd_px],
+            "rule": rule,
+        })
+    if result["psf_measurements"]:
+        xs = [entry["fwhm_ccd_px"][0] for entry in result["psf_measurements"]]
+        ys = [entry["fwhm_ccd_px"][1] for entry in result["psf_measurements"]]
+        result["psf_band_ccd_px"] = {"x": [min(xs), max(xs)], "y": [min(ys), max(ys)]}
+
+    result["pilot_analysis"] = {
+        "path": analysis_path.relative_to(ROOT).as_posix(),
+        "sha256": sha256(analysis_path),
+        "created_utc": data.get("created_utc"),
+        "flat_bias_proxy_counts": flat.get("bias_proxy_counts"),
+        "exposure_normalization": {
+            "flat_ms": normalization.get("flat_ms"),
+            "shaping_ms": normalization.get("shaping_ms"),
+            "flat_scale_to_shaping": normalization.get("flat_scale_to_shaping"),
+            "shaping_over_flat_at_same_exposure": normalization.get(
+                "shaping_over_flat_at_same_exposure"),
+            "method": normalization.get("method"),
+        },
+    }
+
+    pupil_dir = BENCH_OUT_DIR / "pupil"
+    pupils = sorted(pupil_dir.rglob("*")) if pupil_dir.is_dir() else []
+    for path in pupils:
+        if not path.is_file() or path.suffix.lower() not in {".json", ".brnh"}:
+            continue
+        try:
+            scan = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            result["errors"].append(f"{path.name} unreadable: {error}")
+            continue
+        verdict = scan.get("verdict", {})
+        axes = scan.get("axes", {})
+        result["pupil_scans"].append({
+            "path": path.relative_to(ROOT).as_posix(),
+            "sha256": sha256(path),
+            "exposure_ms": scan.get("exposure_ms"),
+            "radius_px": verdict.get("radius_px"),
+            "radius_uncertainty_px": verdict.get("radius_uncertainty_px"),
+            "centre_panel_px": verdict.get("scan_centre_panel_px"),
+            "axis_radius_px_xy": [axes.get("x", {}).get("radius_px"),
+                                  axes.get("y", {}).get("radius_px")],
+            "floor_rel_xy": [axes.get("x", {}).get("floor_rel"),
+                             axes.get("y", {}).get("floor_rel")],
+        })
+    result["available"] = True
+    return result
+
+
 def write_report(path: Path, evidence: dict[str, Any]) -> None:
     """Render the formal Chinese report from the same evidence used for gates."""
     psf = evidence["psf_conventions"]
@@ -500,6 +650,40 @@ def write_report(path: Path, evidence: dict[str, Any]) -> None:
     rows = {key: value["rows"] for key, value in variants.items()}
     reach = evidence["geometric_reachability"]
     ceiling = evidence["psf_limited_ceiling"]
+    verdict = evidence["verdict_check"]
+    bench = evidence["bench_crosscheck"]
+
+    variant_keys = list(variants)
+    gate_separator = "|---" * (2 + len(variant_keys)) + "|"
+    gate_lines = []
+    for index, criterion in enumerate(verdict["variants"][variant_keys[0]]["criteria"]):
+        cells = []
+        for key in variant_keys:
+            item = verdict["variants"][key]["criteria"][index]
+            if criterion["id"] == "ordering":
+                shown = f"{int(item['value'])}{item['unit']}"
+            else:
+                shown = fmt(item["value"])
+            cells.append(f"{shown} {'✓' if item['passed'] else '✗'}")
+        gate_lines.append(
+            f"| {criterion['label']} | {criterion['requirement']} | " + " | ".join(cells) + " |")
+    gate_summary = "；".join(
+        f"`{key}` {verdict['variants'][key]['passed']}/{verdict['variants'][key]['total']}"
+        for key in variant_keys)
+
+    bench_psf_lines = []
+    for entry in bench.get("psf_measurements", []):
+        bench_psf_lines.append(
+            f"| {entry['label']} | {entry['fwhm_ccd_px'][0]:.1f} × {entry['fwhm_ccd_px'][1]:.1f} | "
+            f"{entry['fwhm_um'][0]:.1f} × {entry['fwhm_um'][1]:.1f} | {entry['rule']} |")
+    bench_pupil_lines = []
+    for scan in bench.get("pupil_scans", []):
+        radii = scan.get("axis_radius_px_xy") or [None, None]
+        bench_pupil_lines.append(
+            f"| `{Path(scan['path']).name}` | {scan.get('exposure_ms')} | "
+            f"{scan.get('radius_px')} ± {scan.get('radius_uncertainty_px')} | "
+            f"{radii[0]} / {radii[1]} | {scan.get('centre_panel_px')} |")
+    bench_normalization = bench.get("pilot_analysis", {}).get("exposure_normalization", {})
 
     raw_pairs = list(zip(rows["legacy_raw"], rows["legacy_raw_normalized"], strict=True))
     normalization_note = (
@@ -560,6 +744,68 @@ def write_report(path: Path, evidence: dict[str, Any]) -> None:
             fmt(old["mean_abs_ee_error"]),
         )
     )
+
+    variant_header = " | ".join(f"`{key}`" for key in variant_keys)
+    gate_section = (
+        "### 本轮判据核对\n\n"
+        "下表把上表的中位数直接对照本轮自设的粗读门槛。门槛不是任务书验收线，只用来把"
+        "「代理已经接近」与「仍缺一项结构性偏差」分开；判据与阈值写死在脚本的 "
+        "`ACCEPTANCE_THRESHOLDS`，逐列结果如下：\n\n"
+        f"| 判据 | 门槛 | {variant_header} |\n"
+        f"{gate_separator}\n"
+        + "\n".join(gate_lines) + "\n\n"
+        f"通过计数：{gate_summary}。`gated_normalized` 在 EE_ROI、CV、峰值比三项达标；"
+        "总强度比、整窗 Pearson 与 28 对排序仍未达标。因此本轮判定是「结构性项未补齐」，"
+        "不是「口径已经校准」。\n"
+    )
+
+    band = bench.get("psf_band_ccd_px") or {}
+    if bench.get("available") and bench.get("psf_measurements"):
+        band_x = band.get("x", [None, None])
+        band_y = band.get("y", [None, None])
+        ratio = bench_normalization.get("shaping_over_flat_at_same_exposure")
+        scale = pipe.get("flat_exposure_scale")
+        ratio_text = f"{ratio:.3f}" if isinstance(ratio, (int, float)) else "未提供"
+        if isinstance(ratio, (int, float)):
+            normalization_crosscheck = (
+                f"曝光归一跨查：同日分析在同一曝光下给出 shaping/flat 总计数比 {ratio_text}"
+                "（全帧 2592×1944），即整形只搬出平场光量的约 "
+                f"{100 * ratio:.0f}%。这与本报告由平场/整形曝光换算得到的平场缩放 "
+                f"{fmt(scale) if isinstance(scale, (int, float)) else '未提供'} 不是同一量"
+                "（一个是同曝光通量比，一个是曝光时长换算），不能相互抵消；但它是一条独立旁证："
+                "同批曝光与总光量记录可信，本报告残余的总强度比偏差来自前向模型的能量分配，"
+                "而不是曝光记录错误。\n\n"
+            )
+        else:
+            normalization_crosscheck = "曝光归一跨查：同日分析未给出同曝光通量比。\n\n"
+        bench_section = (
+            "## 同日机上旁证（另一车道，只读快照）\n\n"
+            "本报告的计算与图表全部来自本车道的离线脚本。下列数据是同一天另一车道在机上采集"
+            "并聚合的结果，本脚本只读引用其 JSON 并记录 SHA-256，**不参与本报告的表与图**，"
+            "也不改变「机上前向标定未完成」的结论。\n\n"
+            "PSF 跨测量带（同一台 CCD，2.2 μm/px）：\n\n"
+            "| 来源 | FWHM (CCD px) | FWHM (μm) | 规则 |\n"
+            "|---|---|---|---|\n"
+            + "\n".join(bench_psf_lines) + "\n\n"
+            f"本报告采用的 16 × 13 CCD px 落入这条带的 x {band_x[0]:.1f}–{band_x[1]:.1f}、"
+            f"y {band_y[0]:.1f}–{band_y[1]:.1f} CCD px 范围：同日多次平场都不给出比 13 px "
+            "更窄的 y 宽度，所以「y 方向 PSF 未被有效约束」是测量层面的限制，"
+            "不是本脚本残差层的单独产物；y 方向只能当作不确定带。\n\n"
+            f"{normalization_crosscheck}"
+            "光照光瞳扫描（尝试用扫描法重定 R，但未找到边缘）：\n\n"
+            "| 文件 | 曝光 ms | 半径 px | 轴半径 x/y px | 中心 |\n"
+            "|---|---|---|---|---|\n"
+            + "\n".join(bench_pupil_lines) + "\n\n"
+            "这些扫描的 profile 只在约 ±5% 内波动，`radius_source=scan_fall_width`，给不出可靠半径"
+            "（0.15 ms 那张还出现峰值饱和），**不能取代 2026-12-02 扫描得到的 R=262 px**；"
+            "光瞳边界仍是本轮未在机上复测的量。\n"
+        )
+    else:
+        bench_section = (
+            "## 同日机上旁证\n\n"
+            "同日另一车道的机上聚合结果不可读或缺失，本轮不引用；"
+            "「机上前向标定未完成」的结论不受影响。\n"
+        )
 
     text = f"""# 冻结前向的光瞳门控与 PSF 口径重标定（2026-12-08）
 
@@ -779,6 +1025,7 @@ CV 中位数 {fmt(summary['gated_normalized']['median_measured_cv'])} 远高于�
 {fmt(summary['legacy_raw_normalized']['median_measured_ee_roi'])}。因此该指标不能再单独作为
 「模型不匹配」的证据；真正站得住的偏差是 CV、峰值比、总强度比与 28 对排序一致性。
 
+{gate_section}
 ### 局限与未确认量
 
 - **gated PSF 的 y 方向未被有效约束**：`gated_psf_sigma_samples` 的 y 分量为 0，属非负截断的
@@ -791,6 +1038,7 @@ CV 中位数 {fmt(summary['gated_normalized']['median_measured_cv'])} 远高于�
 - 8 组采集的 `target` 排序低于随机，说明前向仍缺结构性项，不是参数微调能解决。
 - 本报告全程离线，**机上前向标定未完成**；未占用 SLM / CCD / 激光。
 
+{bench_section}
 ## (b) 多形状多相位采集可行性判定
 
 任务书给定的物理口径是 220 μm 窗口、80 μm 边长，换算为 100 / 36.36 CCD px（2.2 μm/px）。
@@ -827,6 +1075,8 @@ CCD Nyquist 周期 4.4 μm，目标跨约 18 个 CCD 像元（pilot 采样步长
 
 1. 光瞳门控 + 同口径 PSF/增益是必要的重标定层：它把 CV 与峰值比显著拉近实测、EE_ROI 误差略降，
    但整窗相关和总光强比仍不准，不能单独当作验收面，也不足以支撑 target→phase 模型验收。
+   本轮 6 项粗读门槛里 `gated_normalized` 只过 3 项（EE_ROI 误差、CV、峰值比），总强度比、
+   整窗 Pearson 与 28 对排序未达标。
 2. PSF 权威口径是可测的各向异性 16 × 13 CCD px（35.2 × 28.6 μm）；`bench_geometry.json` 的
    15.52 camera px / 16.66 model px 是各向同性 sweep 交叉核验，不能混用为窗口样本。
 3. checkpoint 前向窗口里约 {100 * summary['legacy_raw']['median_model_pedestal_energy_fraction']:.0f}% 的
@@ -925,6 +1175,7 @@ def main() -> None:
     write_figure_one(FIG_DIR / "fig1_flat_radial_profile.png", radial, centre,
                      AUTHORITATIVE_FWHM_CAM_PX)
     write_figure_two(FIG_DIR / "fig2_metrics_comparison.png", variants)
+    bench_evidence = bench_crosscheck()
 
     target_fwhm_window = np.asarray(AUTHORITATIVE_FWHM_CAM_PX) / WINDOW_STEP_CAM_PX
     evidence: dict[str, Any] = {
@@ -1021,6 +1272,14 @@ def main() -> None:
         "variants": jsonable(variants),
         "old_protocol_reproduction": jsonable(old_protocol),
         "psf_limited_ceiling": jsonable(psf_limited_ceiling(config, AUTHORITATIVE_FWHM_CAM_PX)),
+        "verdict_check": {
+            "thresholds": jsonable(ACCEPTANCE_THRESHOLDS),
+            "variants": {
+                key: acceptance_gate(value["summary"], int(value["summary"]["target_ordering_pairs"]))
+                for key, value in variants.items()
+            },
+        },
+        "bench_crosscheck": bench_evidence,
         "geometric_reachability": {
             "task_physical_window_um": 220.0,
             "task_physical_side_um": 80.0,
