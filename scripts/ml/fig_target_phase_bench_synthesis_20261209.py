@@ -81,31 +81,41 @@ def fig_model_metrics(evidence: dict) -> None:
 
 
 def fig_four_conventions(fwd: dict, amp: dict) -> None:
-    """四口径（legacy_raw / legacy_normalized / gated_normalized / 幅度门控）EE 与 CV 对比。"""
-    names = ["legacy_raw", "legacy_normalized", "gated_normalized", "amplitude_gate_only"]
+    """口径对照：legacy 两档 + 幅度门控两档 + 相位门控一档。"""
+    keys = [
+        ("legacy_raw", fwd),
+        ("legacy_normalized", fwd),
+        ("gated_normalized", fwd),
+        ("amplitude_gate_only", amp),
+        ("phase_gate_only", amp),
+    ]
+    labels = [
+        "legacy_raw\n(未归一)",
+        "legacy_normalized\n(归一+扣背景)",
+        "gated_normalized\n(幅度门控·整块替换)",
+        "amplitude_gate_only\n(幅度门控·乘掩膜)",
+        "phase_gate_only\n(相位门控)",
+    ]
     ee_vals = []
     cv_vals = []
-    for name in names:
-        if name == "amplitude_gate_only":
-            src = amp["variants"]["amplitude_gate_only"]["summary"]
-        else:
-            src = fwd["variants"][name]["summary"]
+    for name, src_doc in keys:
+        src = src_doc["variants"][name]["summary"]
         ee_vals.append(src["median_model_ee_roi"])
         cv_vals.append(src["median_model_cv"])
-    x = np.arange(len(names))
+    x = np.arange(len(keys))
     w = 0.35
-    fig, ax = plt.subplots(figsize=(6.5, 3.2))
+    fig, ax = plt.subplots(figsize=(7.5, 3.4))
     ax.bar(x - w / 2, ee_vals, w, label="模型 EE_ROI", color="#5CB85C")
     ax.bar(x + w / 2, cv_vals, w, label="模型核心区 CV", color="#D9534F")
     measured_ee = fwd["variants"]["legacy_raw"]["summary"]["median_measured_ee_roi"]
     measured_cv = fwd["variants"]["legacy_raw"]["summary"]["median_measured_cv"]
     ax.axhline(measured_ee, color="#5CB85C", linestyle="--", linewidth=1, alpha=0.5, label=f"实测 EE {measured_ee:.2f}")
     ax.axhline(measured_cv, color="#D9534F", linestyle="--", linewidth=1, alpha=0.5, label=f"实测 CV {measured_cv:.2f}")
-    ax.set_xticks(x, names, fontsize=7, rotation=15)
+    ax.set_xticks(x, labels, fontsize=6.5)
     ax.set_ylabel("指标值")
     ax.set_ylim(0, 1.1)
     ax.legend(fontsize=7, frameon=False, loc="upper left")
-    ax.set_title("四口径代理指标对照（模型 vs 实测，pilot 锚宽窗口径）", fontsize=10)
+    ax.set_title("代理指标口径对照（模型 vs 实测；同一 221×221 样本窗，各自归一化）", fontsize=10)
     fig.text(0.01, 0.01, "数据来源: data/debug/forward_recalib_20261208/evidence.json + amplitude_gate_recalib_20261208/evidence.json", fontsize=6, color="gray")
     fig.tight_layout(rect=[0, 0.04, 1, 1])
     fig.savefig(FIG_DIR / "fig2_four_conventions.png")
@@ -235,7 +245,7 @@ def fig_synthesis_summary(evidence: dict, fwd: dict, amp: dict, verify: dict) ->
 
     # (b) Proxy fidelity: model vs measured EE/CV across conventions
     ax = axes[0, 1]
-    convs = ["legacy_raw", "legacy_norm", "gated_norm"]
+    convs = ["legacy_raw\n(未归一)", "legacy_normalized\n(归一+扣背景)", "gated_normalized\n(幅度门控)"]
     ee_m = [fwd["variants"][c]["summary"]["median_model_ee_roi"] for c in ["legacy_raw", "legacy_normalized", "gated_normalized"]]
     cv_m = [fwd["variants"][c]["summary"]["median_model_cv"] for c in ["legacy_raw", "legacy_normalized", "gated_normalized"]]
     ee_mm = [fwd["variants"][c]["summary"]["median_measured_ee_roi"] for c in ["legacy_raw", "legacy_normalized", "gated_normalized"]]
@@ -247,12 +257,12 @@ def fig_synthesis_summary(evidence: dict, fwd: dict, amp: dict, verify: dict) ->
     ax.bar(x + 0.18, cv_mm, 0.35, alpha=0.4, label="实测 CV", color="#D9534F")
     ax.set_xticks(x, convs, fontsize=7)
     ax.set_ylim(0, 1.1)
-    ax.set_title("(b) 代理前向保真度（pilot 锚）", fontsize=8)
+    ax.set_title("(b) 代理前向保真度（pilot 锚，幅度门控口径）", fontsize=8)
     ax.legend(fontsize=6, frameon=False, loc="upper left")
 
     # (c) Gate ordering agreement
     ax = axes[1, 0]
-    variants = ["wide_ungated", "wide_gated", "roi_ungated", "roi_gated"]
+    variants = ["宽窗\n未门控", "宽窗\n相位门控", "任务ROI\n未门控", "任务ROI\n相位门控"]
     agrees = [7, 24, 24, 26]
     pairs = [28, 28, 28, 28]
     x = np.arange(len(variants))
@@ -269,7 +279,7 @@ def fig_synthesis_summary(evidence: dict, fwd: dict, amp: dict, verify: dict) ->
 
     # (d) Amplitude gate falsification
     ax = axes[1, 1]
-    variants_amp = ["legacy_raw", "phase_gate", "amp_gate"]
+    variants_amp = ["legacy_normalized\n(无门控)", "相位门控", "幅度门控"]
     center_frac = [0.537, 0.691, 0.556]
     pedestal = [0.899, 0.899, 0.943]
     x = np.arange(len(variants_amp))
