@@ -179,47 +179,47 @@ REPLAY_EXIT=0
 
 ## 8. 2026-12-09：源码灾难恢复与最终全量验证
 
-共享 master 工作树被并发车道清理，两个新目录（从未被 git 跟踪）丢失。
-从 OpenCode 快照对象库（~/.local/share/opencode/snapshot/4eae17f1ccf112a7e36a5f9d733d3aec5aca7a37/618c47f2bf509c6a281ac27ad89f84a9ce26b5d0/，loose objects，mtime 08:32:1x 为最终版）按 blob 内容逐文件写回，随后用 git cat-file + 自算 blob sha1 逐文件比对，21 个文件全部 MATCH（源码 7、测试与证据 14）。
+共享 `master` 工作树被并发车道清理，两个新目录（从未被 git 跟踪）丢失。
+从 OpenCode 快照对象库（`~/.local/share/opencode/snapshot/4eae17f1ccf112a7e36a5f9d733d3aec5aca7a37/618c47f2bf509c6a281ac27ad89f84a9ce26b5d0/`，loose objects，mtime 08:32:1x 为最终版）按 blob 内容逐文件写回，随后用 `git cat-file` + 自算 blob sha1 逐文件比对，21 个文件全部 `MATCH`（源码 7、测试与证据 14）。
 
-恢复根 conftest 的 cuBLAS 预载跳过修复（14 行，os.environ.setdefault("AO_SKIP_CUBLAS_PRELOAD", "1")，位于 conftest.py:41 之后）。该修复此前被并发 merge 回退；作用是让整个仓库 pytest 会话（含子进程）不再 pin cublasLt64_13/cublas64_13，从而消除本机 Windows fatal exception: code 0xc0000139。代价：pin_cublas() 在本会话内整体 no-op；	est_cublas_preload.py 由 autouse monkeypatch.delenv 逐测试覆盖决策逻辑，不受影响。置空该变量即恢复 pin。
+恢复根 `conftest.py` 的 cuBLAS 预载跳过修复（14 行，`os.environ.setdefault("AO_SKIP_CUBLAS_PRELOAD", "1")`，位于 `conftest.py:41` 之后）。该修复此前被并发 merge 回退；作用是让整个仓库 pytest 会话（含子进程）不再 pin `cublasLt64_13`/`cublas64_13`，从而消除本机 `Windows fatal exception: code 0xc0000139`。代价：`pin_cublas()` 在本会话内整体 no-op；`test_cublas_preload.py` 由 autouse `monkeypatch.delenv` 逐测试覆盖决策逻辑，不受影响。置空该变量即恢复 pin。
 
-最终验证命令与输出：
+最终验证命令与输出（不加 `--confcutdir`，直接加载仓库根 `conftest.py`）：
 
-`powershell
-1='1'
+```powershell
+$env:AO_ALLOW_HOST_PYTEST='1'
 .\.venv\Scripts\python.exe -m pytest tests\ao_shaping\gui\mosquito_tracker -q --import-mode=importlib
-`
+```
 
-`	ext
+```text
 ........................................................................ [ 88%]
 .........                                                                [100%]
 [ao-watch] peak OS threads = 135, now = 109, AO_CPU_THREADS = 16, AO_VRAM_LIMIT_MB = 4096
 81 passed in 15.89s
 PYTEST_EXIT=0
-`
+```
 
-不加 --confcutdir 直接跑（即加载仓库根 conftest.py）已不再崩溃，因此 §1 中「本机必需 --confcutdir」的历史说明仅适用于 cuBLAS 修复被回退的时期，现在默认命令即可。
+无 `Windows fatal exception: code 0xc0000139`。§1 中「本机必需 `--confcutdir`」的历史说明仅适用于 cuBLAS 修复被回退的时期，现在默认命令即可。
 
-`powershell
-.\.venv\Scripts\ruff.exe check src/ao_shaping/gui/mosquito_tracker tests/ao_shaping/gui/mosquito_tracker
-`
+```powershell
+.\.venv\Scripts\ruff.exe check src\ao_shaping\gui\mosquito_tracker tests\ao_shaping\gui\mosquito_tracker
+```
 
-`	ext
+```text
 All checks passed!
 RUFF_EXIT=0
-`
+```
 
-受 conftest 改动影响的两个既有套件复跑（确认未被 skip）：
+受 `conftest.py` 改动影响的两个既有套件复跑（确认未被 skip）：
 
-`powershell
-1='1'
+```powershell
+$env:AO_ALLOW_HOST_PYTEST='1'
 .\.venv\Scripts\python.exe -m pytest tests\ao_shaping\test_cublas_preload.py tests\ao_shaping\utils\test_spots_calc.py -q --import-mode=importlib
-`
+```
 
-`	ext
+```text
 76 passed in 2.76s
 SPOT_EXIT=0
-`
+```
 
-	ests/ao_shaping/gui/mosquito_tracker/final_pytest_20261209.log 已更新为上述 81 passed（此前为 62 passed）。本节恢复未触碰其他车道的未提交改动，未执行任何提交。
+`tests\ao_shaping\gui\mosquito_tracker\final_pytest_20261209.log` 已更新为上述 81 passed（此前为 62 passed）。本节恢复未触碰其他车道的未提交改动，未执行任何提交。
