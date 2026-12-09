@@ -297,7 +297,7 @@ square_seed 组（窗内口径，`image_metrics`）：
 
 > **阈值性质（定稿）**：本轮 6 项（0.5/1.5）无生效登记；仓库存在 0.70/0.30 的 pilot 预注册与 readiness 草案，两者均未冻结为本项目验收口径，且都不是本轮判据。**本轮 6 项阈值未登记于 `src/ao_shaping/tools/slm/transfer/acceptance_state.py`**（该文件不含数值阈值）。
 >
-> **阈值来源行号**：常量定义 `scripts/slm/target_phase_bench_capture_20261209.py:65-66`；判定处同文件 `:637-638`；写进 JSON `thresholds` 块 `:656-657`（写入，非定义）；报告回显 md:282；0.70/0.30 来源列全 `scripts/slm/pilot_multishape_acceptance_probe_20261128.py:42`（:280/:379 自称未冻结）、`scripts/slm/pilot_multishape_acceptance_live_20261128.py:57`（:291/:322 同）、`scripts/slm/audit_target_phase_readiness_20261208.py:220` 的 `acceptance_draft`、`docs/dev/transfer_multishape_acceptance_prereg_20261128.md:36`。
+> **阈值来源行号**：常量定义 `scripts/slm/target_phase_bench_capture_20261209.py:65-66`；判定处同文件 `:637-638`；写进 JSON `thresholds` 块 `:656-657`（写入，非定义）；报告回显 md:314；0.70/0.30 来源列全 `scripts/slm/pilot_multishape_acceptance_probe_20261128.py:42`（:280/:379 自称未冻结）、`scripts/slm/pilot_multishape_acceptance_live_20261128.py:57`（:291/:322 同）、`scripts/slm/audit_target_phase_readiness_20261208.py:220` 的 `acceptance_draft`、`docs/dev/transfer_multishape_acceptance_prereg_20261128.md:36`。
 
 **实际击发**：第 20 帧 `square_seed_zero`（`role=zero`，计划 A 第 1 帧），同时击发条件 1 与 2：
 
@@ -432,21 +432,25 @@ S1b 车道在同台设备上独立实测，三条结论直接排除了"面板未
 - **CV 判据在扣减后仍 >1.5，但只在 0 相位对照帧成立**（zero CV 2.388 > 1.5；已整形帧 self 1.362、other 1.360 < 1.5）。**成形仍未达标**（扣零级 Pearson self 0.752、other 0.760，<0.8；0 相位帧 Pearson 0.228）。
 - **整体 run 仍为 non-evidence**，对比未取得；**本轮未用扣零级/峰值度量**是"未分辨"的主因（面板本身已排除缺陷，见 §15.1）。
 
+> **口径交叉引用（防误读）**：扣台基/扣零级只改变分母中的台基份额、不增减总能量，故 EE 必然上升；上升量只说明台基污染程度，不构成成形改善的证据。
+
 ### 15.3 两口径并列表（诊断，不构成翻案）
 
 每个量一行，**冻结判据（未扣减）判定保持 X**；**扣减口径诊断值 Y，不构成翻案**（Y 仅作诊断，不改写判定、不重判为"已达标/准证据"）。
 
-| 量 | 冻结判据（未扣减） | 扣台基 | 扣台基+扣零级 | 判定 |
+本节三档口径名词统一为：**冻结口径（未扣减，窗内分母）**、**扣台基**、**扣零级**；三档各自独立，不作「扣台基+扣零级」合称。注意冻结口径的 EE 分母是 `_group_metrics` 的**窗内能量**（非 §8 冻结的全帧分母），三档 EE 不得混称或跨档比较。
+
+| 量 | 冻结口径（未扣减，窗内分母） | 扣台基 | 扣零级 | 判定 |
 |---|---|---|---|---|
-| `EE_ROI`（zero，触发帧） | 0.3113 | 0.8258 | 0.178 | 冻结 <0.5 保持击发；扣减后 >0.5（台基）/ <0.5（扣零级），诊断口径不统一，**不构成翻案** |
-| `EE_ROI`（self） | 0.2962 | 0.7560 | 0.654 | 同上，诊断口径不统一 |
-| `EE_ROI`（other） | 0.2880 | 0.7469 | 0.639 | 同上，诊断口径不统一 |
-| `核心 CV`（zero） | 2.244 | 2.388 | 3.059 | 冻结 >1.5 保持击发；扣减后仍 >1.5，**真失败侧**（仅 0 相位帧成立） |
-| `核心 CV`（self） | 1.274 | 1.362 | 0.737 | 冻结 <1.5 未击发；扣减后仍 <1.5，**真达标侧** |
-| `核心 CV`（other） | 1.268 | 1.360 | 0.707 | 冻结 <1.5 未击发；扣减后仍 <1.5，**真达标侧** |
-| 目标 `Pearson`（self） | 0.551 | — | 0.752 | 冻结 0.551<0.8 未达标；扣零级 0.752 仍 <0.8，**未达标** |
-| 目标 `Pearson`（other） | 0.552 | — | 0.760 | 冻结 0.552<0.8 未达标；扣零级 0.760 仍 <0.8，**未达标** |
-| 目标 `Pearson`（zero） | 0.344 | — | 0.228 | 冻结 0.344<0.8 未达标；扣零级 0.228 更差，**未达标** |
+| `EE_ROI`（zero，触发帧） | 0.3113 | 0.8258 | 0.178 | 冻结口径 0.3113 <0.5，保持击发（触发帧）；扣台基 0.8258 >0.5 **不触发**；扣零级 0.178 <0.5（0 相位对照帧扣零级后退化的残余），其硬停由 Pearson 0.228 标示，**不构成翻案** |
+| `EE_ROI`（self） | 0.2962 | 0.7560 | 0.654 | 冻结口径 0.2962 <0.5；扣台基 0.7560 >0.5 **不触发**；扣零级 0.654 **>0.5 亦不触发** |
+| `EE_ROI`（other） | 0.2880 | 0.7469 | 0.639 | 冻结口径 0.2880 <0.5；扣台基 0.7469 >0.5 **不触发**；扣零级 0.639 **>0.5 亦不触发** |
+| `核心 CV`（zero） | 2.244 | 2.388 | 3.059 | 冻结口径 2.244 >1.5 保持击发；扣台基 2.388、扣零级 3.059 仍 >1.5，**真失败侧**（仅 0 相位对照帧成立） |
+| `核心 CV`（self） | 1.274 | 1.362 | 0.737 | 冻结口径 1.274 <1.5 未击发；扣台基 1.362、扣零级 0.737 均 <1.5，**真达标侧** |
+| `核心 CV`（other） | 1.268 | 1.360 | 0.707 | 冻结口径 1.268 <1.5 未击发；扣台基 1.360、扣零级 0.707 均 <1.5，**真达标侧** |
+| 目标 `Pearson`（self） | 0.551 | — | 0.752 | 冻结口径 0.551、扣零级 0.752 均 <0.8；**真正未达标的项之一**（Pearson self 0.752，仍低于 0.8） |
+| 目标 `Pearson`（other） | 0.552 | — | 0.760 | 冻结口径 0.552、扣零级 0.760 均 <0.8；**真正未达标的项之一**（Pearson other 0.760，仍低于 0.8） |
+| 目标 `Pearson`（zero） | 0.344 | — | 0.228 | 冻结口径 0.344、扣零级 0.228 均 <0.8（0 相位对照帧扣零级后退化，**未达标**） |
 | `β` | — | — | — | **无数据**（脚本与 `multishape_objective.py` 检索均无该量） |
 | `cosine` | — | — | — | **无数据**（同） |
 | `diff_snr` | — | — | — | **无数据**（同） |
@@ -455,5 +459,5 @@ S1b 车道在同台设备上独立实测，三条结论直接排除了"面板未
 
 ### 15.4 阈值性质与引用（定稿）
 
-- 本轮 6 项（0.5/1.5）无生效登记；仓库存在 0.70/0.30 的 pilot 预注册与 readiness 草案，两者均未冻结为本项目验收口径，且都不是本轮判据。**禁止"全库无阈值"表述**。
-- 引用行号（定稿）：常量定义 `scripts/slm/target_phase_bench_capture_20261209.py:65-66`；判定处同文件 `:637-638`；写进 JSON `thresholds` 块 `:656-657`（写入，非定义）；报告回显 md:282；0.70/0.30 来源列全 `scripts/slm/pilot_multishape_acceptance_probe_20261128.py:42`（:280/:379 自称未冻结）、`scripts/slm/pilot_multishape_acceptance_live_20261128.py:57`（:291/:322 同）、`scripts/slm/audit_target_phase_readiness_20261208.py:220` 的 `acceptance_draft`、`docs/dev/transfer_multishape_acceptance_prereg_20261128.md:36`；`src/ao_shaping/tools/slm/transfer/acceptance_state.py` 不含数值阈值。
+- 本轮 6 项（0.5/1.5）无生效登记，定义在 `scripts/slm/target_phase_bench_capture_20261209.py:65-66`（判定 `:637-638`、JSON thresholds 块 `:656-657`），回显于本报告 md:314；仓库存在 0.70/0.30 的 pilot 预注册与 readiness 草案，两者均未冻结为本项目验收口径，且都不是本轮判据。**禁止"全库无阈值"表述**。
+- 引用行号（定稿）：常量定义 `scripts/slm/target_phase_bench_capture_20261209.py:65-66`；判定处同文件 `:637-638`；写进 JSON `thresholds` 块 `:656-657`（写入，非定义）；报告回显 md:314；0.70/0.30 来源列全 `scripts/slm/pilot_multishape_acceptance_probe_20261128.py:42`（:280/:379 自称未冻结）、`scripts/slm/pilot_multishape_acceptance_live_20261128.py:57`（:291/:322 同）、`scripts/slm/audit_target_phase_readiness_20261208.py:220` 的 `acceptance_draft`、`docs/dev/transfer_multishape_acceptance_prereg_20261128.md:36`；`src/ao_shaping/tools/slm/transfer/acceptance_state.py` 不含数值阈值。
