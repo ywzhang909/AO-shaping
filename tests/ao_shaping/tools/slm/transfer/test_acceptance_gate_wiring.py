@@ -531,3 +531,147 @@ class TestProductionCallSite:
     def test_ccd_source_vocabulary_is_single_sourced(self):
         """validate 的 CCD 来源词汇与接线层是同一份，不会两处各写一份。"""
         assert validate._CCD_DECISION_SOURCES is aperture_gate.CCD_DECISION_SOURCES
+
+
+# ---------------------------------------------------------------------------
+# 门禁组合函数的接线：生产读数必须经 preflight.accept_fixed_aperture 一次产出，
+# 并且要能把「阈值是冻结常量、读数才是实测」这件事记进 summary entry。
+# ---------------------------------------------------------------------------
+
+def _preflight_sentinel_report(calls: list[dict]):
+    """替换 preflight.accept_fixed_aperture 的桩：记录入参，回一组通过值。"""
+    def stub(frame, aperture, overlap, *, noise=None):
+        calls.append({"noise": noise, "overlap": overlap, "shape": np.shape(frame)})
+        return {
+            "verdict": "accepted", "available": True, "reasons": [], "checks": [],
+            "summary": "sentinel verdict",
+            "metrics": {"cv": 0.1, "ee_rel": 0.8, "core_snr": 12.0,
+                        "leakage_fraction": 0.2, "negative_energy": False},
+            "zero_overlap_fraction": None if overlap is None else overlap.fraction(),
+        }
+    return stub
+
+
+class TestPreflightCompositionWiring:
+    def test_read_fixed_aperture_routes_through_preflight_composition(self, monkeypatch):
+        """read_fixed_aperture 的读数与判读出自同一次 preflight 调用。"""
+        calls: list[dict] = []
+        monkeypatch.setattr(aperture_gate, "accept_fixed_aperture",
+                            _preflight_sentinel_report(calls))
+
+        report = aperture_gate.read_fixed_aperture(
+            _synthetic_frame(), (100.0, 100.0), _run_args(),
+            full_scale=4095.0, noise=2.5)
+
+        assert len(calls) == 1  # 只读一遍，不再自己调 aperture_metrics
+        assert calls[0]["noise"] == 2.5
+        assert calls[0]["overlap"] is not None and calls[0]["overlap"].fraction() == 0.0
+        assert report["aperture_metrics"]["core_snr"] == 12.0  # 读数来自 preflight
+        assert report["zero_overlap_fraction"] == 0.0
+        assert report["aperture_verdict"]["summary"] == "sentinel verdict"
+        assert report["aperture_threshold_source"] == aperture_gate.THRESHOLD_SOURCE_FROZEN_DEFAULT
+        assert report["aperture_noise_source"] == "repeat_frames"
+
+    def test_attach_passes_repeat_frame_noise_and_records_its_source(self, monkeypatch):
+        """验收采集的噪声标度取重复帧实测，而不是单帧稳健估计。"""
+        frame = _synthetic_frame()
+        rng = np.random.default_rng(11)
+        stack = np.stack([frame, frame + rng.normal(0.0, 1.5, frame.shape).astype(np.float32)])
+        monkeypatch.setattr(aperture_gate, "capture_frames", lambda out, name: stack)
+        calls: list[dict] = []
+        monkeypatch.setattr(aperture_gate, "accept_fixed_aperture",
+                            _preflight_sentinel_report(calls))
+        decision = {"acceptance": "sequential_ccd", "accepted": True}
+        entry = dict(decision)
+
+        aperture_gate.attach_acceptance_evidence(
+            decision, entry, {"file": "s0_b0_B.npz"},
+            capture=lambda label, phase, objective: {"file": "s0_b0_ACCEPT.npz",
+                                                     "full_scale": 4095.0},
+            args=_run_args(), shape="square", block=0,
+            candidate=object(), objective=object(), centre=(100.0, 100.0))
+
+        assert calls[0]["noise"] == pytest.approx(aperture_gate.repeat_noise_scale(stack))
+        assert calls[0]["noise"] > 0.0
+        assert entry["aperture_noise_source"] == "repeat_frames"
+        assert entry["aperture_threshold_source"] == "frozen_default"
+
+    def test_single_frame_capture_uses_single_frame_noise(self, monkeypatch):
+        """只有一帧时无重复性可测：噪声来源标注为单帧稳健估计，读数不中断。"""
+        frame = _synthetic_frame()
+        monkeypatch.setattr(aperture_gate, "capture_frames", lambda out, name: frame[None])
+        decision = {"acceptance": "sequential_ccd", "accepted": True}
+        entry = dict(decision)
+
+        aperture_gate.attach_acceptance_evidence(
+            decision, entry, {"file": "s0_b0_B.npz"},
+            capture=lambda label, phase, objective: {"file": "s0_b0_ACCEPT.npz"},
+            args=_run_args(), shape="square", block=0,
+            candidate=object(), objective=object(), centre=(100.0, 100.0))
+
+        assert entry["aperture_noise_source"] == "single_frame_robust"
+        assert validate._fixed_aperture_verdict(decision)["verdict"] == "accepted"
+
+    def test_repeat_noise_scale_needs_a_spread(self):
+        rng = np.random.default_rng(3)
+        stack = rng.normal(50.0, 3.0, (5, 8, 9))
+        assert aperture_gate.repeat_noise_scale(stack) == pytest.approx(3.0, rel=0.25)
+        assert aperture_gate.repeat_noise_scale(stack[:1]) is None  # 单帧无从谈重复性
+        assert aperture_gate.repeat_noise_scale(np.zeros((3, 4, 4))) is None  # 零噪声不可用
+
+
+class TestProductionDefaultsAndEvidenceGaps:
+    def test_unmeasured_zero_position_blocks_accepted(self, monkeypatch):
+        """默认参数（zero_radius=0 / 零级未测）下 ACCEPTED 不可达，按未测判定。"""
+        frame = _synthetic_frame()
+        monkeypatch.setattr(aperture_gate, "capture_frames",
+                            lambda out, name: np.stack([frame, frame + 1.0]))
+        decision = {"acceptance": "sequential_ccd", "accepted": True}
+        entry = dict(decision)
+
+        aperture_gate.attach_acceptance_evidence(
+            decision, entry, {"file": "s0_b0_B.npz"},
+            capture=lambda label, phase, objective: {"file": "s0_b0_ACCEPT.npz"},
+            args=_run_args(zero_xy=None, zero_radius=0.0), shape="square", block=0,
+            candidate=object(), objective=object(), centre=(100.0, 100.0))
+        resolved = _resolve_acceptance_state(decision, shape="square", block=0)
+
+        assert decision["zero_overlap_fraction"] is None  # 未测 ≠ 0
+        assert resolved["verdict"] == "indeterminate"
+        assert "zero_overlap_unknown" in resolved["reasons"]
+        assert resolved["state"] is AcceptanceState.DEVICE_PASS
+        assert resolved["accepted"] is False
+
+    def test_missing_acceptance_acquisition_stays_device_pass(self):
+        """门禁读数合格但只有 device_pass 一条证据：停在 DEVICE_PASS。"""
+        report = aperture_gate.read_fixed_aperture(
+            _synthetic_frame(), (100.0, 100.0), _run_args(), full_scale=4095.0)
+        decision = _decision_from(report, evidence={
+            "device_pass": {"evidence_id": "s0_b0_B.npz", "kind": "ccd", "independent": True},
+        })
+        assert validate._fixed_aperture_verdict(decision)["verdict"] == "accepted"
+
+        resolved = _resolve_acceptance_state(decision, shape="square", block=0)
+
+        assert "no_acceptance_evidence_record" in resolved["reasons"]
+        assert resolved["state"] is AcceptanceState.DEVICE_PASS
+        assert resolved["accepted"] is False
+
+    def test_archived_verdict_disagreeing_with_recompute_is_indeterminate(self):
+        """归档判读与复算不一致（归档被改写/阈值不同）→ 不可判定，不放行。"""
+        report = aperture_gate.read_fixed_aperture(
+            _synthetic_frame(), (100.0, 100.0), _run_args(), full_scale=4095.0)
+        decision = _decision_from(report)
+        gate = validate._fixed_aperture_verdict(decision)
+        assert gate["verdict"] == "accepted"
+        assert "aperture_verdict_mismatch" not in gate["reasons"]
+
+        report["aperture_verdict"]["verdict"] = "rejected"
+        gate = validate._fixed_aperture_verdict(decision)
+        resolved = _resolve_acceptance_state(decision, shape="square", block=0)
+
+        assert gate["verdict"] == "indeterminate"
+        assert "aperture_verdict_mismatch" in gate["reasons"]
+        assert resolved["state"] is AcceptanceState.DEVICE_PASS
+        assert resolved["accepted"] is False
+

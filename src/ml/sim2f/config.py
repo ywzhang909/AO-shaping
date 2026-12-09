@@ -302,7 +302,12 @@ class Sim2fConfig:
             phase map the U-Net emits.  Even and ``>= 64``.
         region_span_px: SLM panel pixels covered by ``grid``.  ``grid`` and this
             together set the *effective* pupil pitch; 128 / 900 at the reference
-            geometry.
+            geometry.  ``900`` is the **simulated twin's constructed** span
+            (``PUPIL_RADIUS_PX = 450`` -> ``2 * 450``), not the hardware
+            illuminated extent measured 2026-12-02 (R=262, span=524; see
+            ``data/model_in_loop_hw/bench_geometry.json``).  Do not "align" this
+            to 524: it defines the simulated bench, and changing it re-fits the
+            twin and breaks ``tests/ao_shaping/ml/sim2f/test_twin_parity.py``.
         panel_pixel_um: Physical SLM panel pixel pitch, um (8 um LCOS class).
         pupil_fill: Support diameter of the Zernike basis / U-Net mask, as a
             fraction of ``grid``.  A **modelling** disc, not an aperture: the

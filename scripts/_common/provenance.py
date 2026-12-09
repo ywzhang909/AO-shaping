@@ -4310,6 +4310,22 @@ REPORTS: dict[str, ReportProvenance] = {
         extra_scripts=("scripts/slm/analyze_retest_20261203.py",),
     ),
 
+    "report/shape_trials/pupil_b_shortloop_20261203/ee_mismatch_attribution_20261209.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="纯离线；只读 `data/model_in_loop_hw/` 两轮 NPY 与既有 `analysis.json`，不占 SLM / CCD / 激光；复算命令见 §7",
+        note=(
+            "收敛 `retest_20261203.md` 记录的失配。核心：+32% 与 +9.7% 是两层不同口径；"
+            "同 40 相机 px 窗上模型预测 shaped/before=1.13、实拍 0.600；+9.7% 由曝光信号级完全解释；"
+            "settle 超时 4/4 而非 2/4；并更正 `attribution_20261204.md` 的窗口换算"
+            "（43 网格 px＝39.7 相机 px，不是 2.48 px）。本报告不改采集/优化逻辑，不放宽 settle 判据，"
+            "硬门仍为 40×40 相机 px ROI EE。机读结果 data/debug/attrib_ee_mismatch_20261204/attribution.json。"
+        ),
+        extra_scripts=(
+            "scripts/slm/attrib_ee_mismatch_20261204.py",
+            "scripts/slm/analyze_retest_20261203.py",
+        ),
+    ),
+
     "report/shape_trials/stepC_closed_loop_acceptance_20261203.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线+硬件；13:20:59–13:21:20 UTC 实验占用 SLM #1 / CCD (daheng:0) / 激光 (1064 nm)，持锁 21.447 s，单次 open/close，未回零、未改激光状态",

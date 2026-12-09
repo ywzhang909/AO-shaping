@@ -101,7 +101,7 @@ Step B 是纯计算 (可微物理预测模型过 FFT)，硬件上不可微的只
 | `--frozen-modes` | 冻结的 1-based Noll 序号 | 1,2,3 |
 | `--region` / `--far-field-padding` | 物理预测模型瞳面网格 / 远场补零倍数 | 64 / 8 |
 | `--pupil-oversampling` | 瞳面双线性过采样 (Step A/B 子像素插值, 放大瞳面后按匹配远场采样再裁回 `--region`, 视场不变只提采样率) | 1 (可选 1/2/4) |
-| `--panel-span-px` / `--pupil-center` | 探针覆盖面板宽度 / 光斑面板坐标 | 900 / (960,600) |
+| `--panel-span-px` / `--pupil-center` | 探针覆盖面板宽度 / 光斑面板坐标 | 524 / (960,600)（本台实测 span=524、中心 `(1050,712.5)`，中心必须实测） |
 | `--camera-pixel-um` / `--slm-pixel-um` / `--focal-length-m` | 光路模型测量锚点 | 0.0 / 8.0 / 0.0（`--camera-pixel-um 0` = 由相机型号配置解析，正数为显式覆盖） |
 | `--target-side` | 目标方形边长 (相机像素) | 60 |
 | `--w-efficiency` / `--w-uniformity` | 质量分权重。**w-efficiency 必须非零** | 0.6 / 0.4 |
@@ -151,7 +151,7 @@ python src/ao_shaping/main.py slm-model-in-loop --cam-type sim -r 2
 python src/ao_shaping/main.py slm-model-in-loop \
     --cam-type daheng --cam-id 0 --exposure-time-ms auto \
     --max-exposure-ms 0 --slm-number 1 --slm-wavelength 1064 \
-    --panel-span-px 900 --camera-pixel-um 2.2 \
+    --panel-span-px 524 --camera-pixel-um 2.2 \
     --region 64 --far-field-padding 3 \
     --geometry-file data/debug/slm_model_in_loop/20261013_105911/bench_geometry.json \
     --holdout-probe-count 4 --step-b-iterations 800 -r 1
@@ -173,6 +173,30 @@ python src/ao_shaping/main.py slm-model-in-loop \
 (padding 8) 得 `1.048`，与解析估计 `1.028` 相差约 2%)。`region` 不一致仍会被拒绝：
 瞳面网格本身不同，任何换算都修不好。**因此 §9 里 `--far-field-padding 3` 不再是必须项**，
 用默认 8 也可以。
+
+### 9.2 tilt 交叉核对与 ramp 权威：`7.2531` 与 `0.9231` 的关系
+
+`bench_geometry.json` 的 `camera_px_per_model_px` **只取 ramp sweep** 的拟合值
+`0.9231`（`S=7739` camera px per 1/period，axis y）。Zernike tilt 扫描只做物理合理性
+交叉核对，不进入拟合：
+
+- 实测 tilt 斜率 `1.168` cam px/rad 是第一性原理预测 `9.181` cam px/rad 的 **0.13×**，
+  落在可信带 `0.4–1.6` 之外 ⇒ **判为损坏**（反推有效孔径 16.5 mm，大于面板短边
+  9.6 mm，故不是「光束巨大」）。
+- 损坏时 `calibration_notes` 给出的 `RECOMMENDED corrected focal scale 7.2531` 是
+  「若必须走 tilt 路线」的换算值，**不是测量结果**：
+  `7.2531 ≈ 0.9231 × 7.86`，其中 `7.86 ≈ k_pred/k_tilt = 9.181/1.168`。
+- 因此 `7.2531` 与 `0.9231` 不是两个互相竞争的标定值：**`0.9231` 是权威拟合值，
+  `7.2531` 只是 tilt 路线损坏后按同一 ramp 尺度反推的建议值**。任何下游读取
+  `camera_px_per_model_px` 的地方只应看到 `0.9231`。
+- FOV 比值 `0.9013` 与 `0.9231` 差 2.4%，归因于旧 `_fov_ratio_cross_check` 误用整帧
+  分母（2026-12-03 已修，回归测试 `tests/ao_shaping/optimizer/wfless/test_focal_crosscheck_fov.py`）；
+  该值只进 `calibration_notes`，不影响拟合与门控。
+
+出处：`report/shape_trials/pupil_b_calibration_20261203/post_experiment_20261203.md`
+§2（:45–:49）；`docs/dev/pupil_b_rerun_checklist_20261203.md` §5.1（:64–:71）；代码
+`src/ao_shaping/optimizer/wfless/model_in_loop_shaping.py::_tilt_physical_cross_check`
+（:2110–:2179）。
 
 ## 10. 异常时的独立表征探针
 

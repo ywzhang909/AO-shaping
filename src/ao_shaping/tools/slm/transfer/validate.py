@@ -190,15 +190,32 @@ def _evidence_records(decision: dict) -> dict[str, EvidenceRecord]:
 def _fixed_aperture_verdict(decision: dict) -> dict:
     """用 protocol.acceptance_gate 对固定孔径指标做独立门禁判读。
 
-    _sequential_ccd_decision 目前只比较 B1 与锚点的单一指标（cv/loss），
-    固定孔径读数（ee_rel / core_snr / leakage_fraction / 零级重叠）由
-    :func:`aperture_gate.attach_acceptance_evidence` 挂在决策上。
-    缺任何一项就让 acceptance_gate 判 indeterminate，绝不臆造数值。
+    读数不是 ``_sequential_ccd_decision`` 产出的（它只比较 B1 与锚点的单一指标
+    cv/loss）：ee_rel / core_snr / leakage_fraction 来自验收采集的全幅帧，零级
+    重叠来自 ``--zero-xy`` + ``--zero-radius`` 的解析几何，全部由
+    :func:`aperture_gate.attach_acceptance_evidence` 经
+    :func:`preflight.accept_fixed_aperture` 在采集当时写入。缺任何一项就让
+    acceptance_gate 判 indeterminate，绝不臆造数值——包括「零级半径默认 0、
+    零级位置未测」这种运行默认态：此时零级重叠是 ``None``，门禁按未测处理而不是
+    0 重叠，所以默认参数下 ACCEPTED 不可达，必须先做光路探针拿到 ``--zero-xy``。
+
+    这里始终用归档读数**复算**，使离线审计与运行当时共享同一份判据。采集当时若
+    同时记了 ``aperture_verdict``，两者不一致说明归档被改写或阈值不是同一份，按
+    indeterminate 处理（reasons 里写 ``aperture_verdict_mismatch``），不按更宽的
+    一侧放行。
     """
     metrics = decision.get("aperture_metrics") or {}
     thresholds = decision.get("fixed_aperture")
     zero_overlap = decision.get("zero_overlap_fraction")
-    return acceptance_gate(metrics, thresholds, zero_overlap)
+    gate = acceptance_gate(metrics, thresholds, zero_overlap)
+    archived = decision.get("aperture_verdict")
+    archived_verdict = archived.get("verdict") if isinstance(archived, dict) else None
+    if isinstance(archived_verdict, str) and archived_verdict != gate["verdict"]:
+        return {**gate, "verdict": "indeterminate",
+                "reasons": [*gate["reasons"], "aperture_verdict_mismatch"],
+                "summary": (f"归档门禁判读 {archived_verdict} 与复算 {gate['verdict']} "
+                            f"不一致，按不可判定处理；{gate['summary']}")}
+    return gate
 
 
 def _resolve_acceptance_state(decision: dict, *, shape: str, block: int) -> dict:

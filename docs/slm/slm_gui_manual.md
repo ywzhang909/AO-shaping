@@ -659,14 +659,19 @@ flowchart LR
 格子布局、光路快照与结果表也都是同一份。
 
 1. **GS+SPGD 闭环整形（已验证配方）**：GS 开环预矫正（对比择优，仅当实测优于平场才采用）
-   + 无感知 SPGD 细化。GUI 默认值取自交替重放验证过的配方
-   （[`report/shape_trials/gs_refine/gs_refine_live_20261012.md`](../../report/shape_trials/gs_refine/gs_refine_live_20261012.md)）：
+   + 无感知 SPGD 细化。GUI 形状配方取自交替重放验证过的配方
+   （[`report/shape_trials/gs_refine/gs_refine_live_20261012.md`](../../report/shape_trials/gs_refine/gs_refine_live_20261012.md)）；
+   该配方是在 `900` 面板px（= 2×`beam_radius_px=450`，2026-09 测量）下验证的：
    曝光 `0.05 ms`（大恒曝光上限按会话：`AO_DAHENG_MAX_EXPOSURE_MS`，0 = 画面探测）、
-   模型覆盖 `900` 面板px（= 2×`beam_radius_px=450`）、`target_side=100`、`cam_size=250`、`gs_iters=12`、
+   `target_side=100`、`cam_size=250`、`gs_iters=12`、
    `far_field_padding=3`、`phase_grid=12`、`epochs=12`、`seed=0`、`confirm_best` 开、
    `gs_method=plain`。验证结果：**flat 0.527 → plain GS 0.775 → SPGD best 0.780**
-   （两次一致的交替重放）。⚠️ `cam_type` / `pupil_center` / `camera_pixel_um` 已不在主区，
-   改由侧栏「CCD参数设置」提供（见 §8.1）。
+   （两次一致的交替重放，均为 900/450 口径）。⚠️ **几何口径已分叉**：2026-12-02 实测
+   受照光瞳 R=262（span=524）后，GUI 的 `panel_span_px` 默认已改为 `524`；而
+   `beam_radius_px` 仍沿用 GS 模块内置的 `450`（`slm_gs_refine._DEFAULT_BEAM_RADIUS_PX`，
+   2026-09 测量）。两者尚未统一，上述 0.527→0.775→0.780 未在 524/262 口径下复验；
+   统一前不要把 524/262 与 900/450 的结论混用。⚠️ `cam_type` / `pupil_center` /
+   `camera_pixel_um` 已不在主区，改由侧栏「CCD参数设置」提供（见 §8.1）。
 
 2. **物理预测模型闭环整形（前沿）**：每轮用强随机探针重拟合物理预测模型的 Zernike 像差
    （Step A），再冻结该像差合成目标方斑相位（Step B），带 trust region 与逐轮验收。

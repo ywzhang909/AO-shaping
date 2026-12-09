@@ -615,11 +615,18 @@ def accept_fixed_aperture(
         noise: 可选的重复帧噪声标度，传入 ``aperture_metrics``。
 
     Returns:
-        :func:`protocol.acceptance_gate` 的返回值。
+        :func:`protocol.acceptance_gate` 的返回值，另带 ``metrics``（判读所依据
+        的 :func:`protocol.aperture_metrics` 读数）与 ``zero_overlap_fraction``
+        （实际喂给门禁的零级重叠比例，未测为 ``None``）。读数与判读一起返回是
+        给生产调用方（``aperture_gate.read_fixed_aperture``）用的：它要把读数
+        冻进 summary entry 供离线复算，自己再调一次 ``aperture_metrics`` 会在
+        全幅帧上重复构建掩膜与腐蚀，还会给「判读用的读数」和「归档的读数」留下
+        不一致的机会。
     """
     metrics = aperture_metrics(frame, aperture, noise=noise)
     fraction = None if zero_overlap is None else zero_overlap.fraction()
-    return acceptance_gate(metrics, aperture, fraction)
+    verdict = acceptance_gate(metrics, aperture, fraction)
+    return {**verdict, "metrics": metrics, "zero_overlap_fraction": fraction}
 
 
 def _positive_length(value: float, name: str) -> float:
