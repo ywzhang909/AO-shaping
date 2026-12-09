@@ -385,7 +385,7 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
                    train_all=False, learn_geometry=False, learn_psf=False,
                    psf_sigma_init=None, psf_sigma_max=8.0,
                    command_panel_layout=None, grid_size=None, phase_gain=None,
-                   registration_scale=None,
+                   registration_scale=None, phase_sign=None, phase_sign_scope=None,
                    learn_lowfreq=False, lowfreq_sigma_panel_px=None,
                    lowfreq_gain_init=None):
     """Assemble a physical-forward fit model from a recorded dataset.
@@ -435,6 +435,12 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
     gain = float(old.phase_gain if phase_gain is None else phase_gain)
     reg_scale = float(old.registration_scale if registration_scale is None
                       else registration_scale)
+    # Command-phase polarity (issue #235): a propagation convention, not a fitted
+    # output.  The checkpoint's own value is the default so a refit reproduces the
+    # frozen model; a caller may override it to test the negated hypothesis.
+    sign = float(old.phase_sign if phase_sign is None else phase_sign)
+    sign_scope = str(old.phase_sign_scope if phase_sign_scope is None
+                     else phase_sign_scope)
     device = resolve_device(device)
     # Only the retrain loop deviates from the historical split, so ``train_all``
     # is passed *only* when it is set; ``return_noise`` is now always requested
@@ -494,6 +500,7 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
                               registration_shift_ccd_px=old.registration_shift_ccd_px,
                               registration_scale=reg_scale, phase_gain=gain,
                               grid_size=model_grid, command_panel_layout=layout,
+                              phase_sign=sign, phase_sign_scope=sign_scope,
                               learn_geometry=bool(learn_geometry),
                               learn_psf=bool(learn_psf),
                               initial_psf_sigma_ccd_px=initial_psf_sigma,
@@ -701,7 +708,9 @@ def fit(args):
                             command_panel_layout=getattr(args, "command_panel_layout", None),
                             grid_size=getattr(args, "grid_size", None),
                             phase_gain=getattr(args, "phase_gain", None),
-                            registration_scale=getattr(args, "registration_scale", None))
+                            registration_scale=getattr(args, "registration_scale", None),
+                            phase_sign=getattr(args, "phase_sign", None),
+                            phase_sign_scope=getattr(args, "phase_sign_scope", None))
     import torch
     args.out.mkdir(parents=True, exist_ok=False)
     provenance = dict(dataset=str(args.dataset.resolve()), checkpoint=str(args.checkpoint.resolve()),
@@ -846,6 +855,11 @@ def fit(args):
         fft_size=comps.old.fft_size,
         pixel_samples=comps.old.pixel_samples,
         registration_shift_ccd_px=comps.model.registration_value,
+        # Command-phase polarity is checkpoint state (issue #235), not fitted
+        # output: record the convention the model was built with so a reloaded
+        # ``FrozenDefocusForward`` reproduces it.
+        phase_sign=comps.model.phase_sign,
+        phase_sign_scope=comps.model.phase_sign_scope,
     )
     (args.out / "frozen_parameters.json").write_text(
         json.dumps(checkpoint_params, indent=2), encoding="utf-8")

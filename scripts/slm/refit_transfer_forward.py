@@ -230,7 +230,11 @@ def build_components(dataset: Path, checkpoint: Path, args: argparse.Namespace, 
     return fitmod.build_fit_model(
         dataset, checkpoint, span=args.span, device=args.device,
         adaptation="full" if args.adaptation == "auto" else args.adaptation,
-        amplitude_center_lr=args.amplitude_center_lr, radiometry=args.radiometry)
+        amplitude_center_lr=args.amplitude_center_lr, radiometry=args.radiometry,
+        command_panel_layout=args.command_panel_layout, grid_size=args.grid_size,
+        phase_gain=args.phase_gain, registration_scale=args.registration_scale,
+        phase_sign=args.phase_sign, phase_sign_scope=args.phase_sign_scope,
+        learn_psf=args.learn_psf, psf_sigma_init=args.psf_sigma_init)
 
 
 def optical_prediction(comps: Any) -> Any:
@@ -302,6 +306,14 @@ def run_fit(args: argparse.Namespace, fitmod: Any) -> None:
         radiometry=args.radiometry,
         record_responses=False,
         device=args.device,
+        command_panel_layout=args.command_panel_layout,
+        grid_size=args.grid_size,
+        phase_gain=args.phase_gain,
+        registration_scale=args.registration_scale,
+        phase_sign=args.phase_sign,
+        phase_sign_scope=args.phase_sign_scope,
+        learn_psf=args.learn_psf,
+        psf_sigma_init=args.psf_sigma_init,
     )
     fitmod.fit(namespace)
 
@@ -465,6 +477,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--amplitude-center-lr", type=float, default=None,
                         help="override the illumination position learning rate")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    # Physical-model configuration overrides (Phase B correction candidates).
+    # Each defaults to None so the checkpoint's own value is used and a refit
+    # reproduces the frozen model bit-for-bit; a caller may opt in per candidate.
+    parser.add_argument("--command-panel-layout", default=None,
+                        choices=("control_grid", "center_padded"),
+                        help="override the checkpoint's panel layout")
+    parser.add_argument("--grid-size", type=int, default=None,
+                        help="override the checkpoint's control-grid size")
+    parser.add_argument("--phase-gain", type=float, default=None,
+                        help="override the checkpoint's command phase gain")
+    parser.add_argument("--registration-scale", type=float, default=None,
+                        help="override the checkpoint's registration scale")
+    parser.add_argument("--phase-sign", type=float, default=None, choices=(1.0, -1.0),
+                        help="override the checkpoint's command phase polarity (+1/-1)")
+    parser.add_argument("--phase-sign-scope", default=None,
+                        choices=("command", "aberration", "aberration_focus",
+                                 "aberration_carrier"),
+                        help="override the checkpoint's phase-sign scope")
+    parser.add_argument("--learn-psf", action="store_true",
+                        help="fit the static CCD PSF sigma (opt-in, default off)")
+    parser.add_argument("--psf-sigma-init", type=float, default=None,
+                        help="initial CCD PSF sigma in pixels for --learn-psf")
     parser.add_argument("--expect-splits", default=None,
                         help="optional NAME=COUNT list, e.g. train=80,test=24,calibration=10")
     parser.add_argument("--score-splits", default="test",
