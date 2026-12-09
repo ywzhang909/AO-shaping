@@ -41,7 +41,7 @@
 | [PIB 优化器功能报告（完整增强版）](../../../pib_optimizer_functional_report.md) | 208 | `8ca957406fb7` |
 | [艾里斑尺度标定与自动探测（理想衍射极限光斑）](../../../shape_trials/airy_scale_20261201/airy_scale.md) | 115 | `afc947652ba1` |
 | [理想衍射极限光斑（Airy）：形状入库、尺度换算与实验系统自动标定（2026-12-01）](../../../shape_trials/airy_scale_20261201/airy_shape_20261201.md) | 151 | `de457b0ae62a` |
-| [M3 锚定闭环验收：方向门禁通过但实测核心 CV 未达 ≤0.10（anchored_m3 20261116）](../../../shape_trials/anchored_m3_20261116/anchored_m3_20261116.md) | 118 | `06d772090c50` |
+| [M3 锚定闭环验收：方向门禁通过但实测核心 CV 未达 ≤0.10（anchored_m3 20261116）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 118 | `06d772090c50` |
 | [光阑关闭状态 side=1200 整形复现与可微优化效率（2026-11-09）](../../../shape_trials/aperture_closed_20261109/aperture_closed_shaping_20261109.md) | 202 | `fc27d0616958` |
 | [SLM 轴向移动的模型代价与再辨识（仿真，2026-10-29）](../../../shape_trials/axial_move_sim/axial_move_sim_20261029.md) | 233 | `44ed6e7a5584` |
 | [SLM 偏离前焦面的物理预测模型校正（2026-10-26）](../../../shape_trials/axial_plane/axial_plane_20261026.md) | 95 | `7d99cfc17127` |
@@ -54,11 +54,11 @@
 | [可微整形默认 8 候选并行：改动、验证与代价 2026-11-17](../../../shape_trials/candidate_parallelism_20261117.md) | 116 | `328aca8a0fc9` |
 | [模型-实测增益兑现率标定（A3）与实测兑现率门禁重放（A2/A5）](../../../shape_trials/closed_loop_gain_calibration_20261130/gain_calibration.md) | 47 | `a209d61ae088` |
 | [闭环整形流程与速度分析（2026-11-25）](../../../shape_trials/closed_loop_speed_tsne_20261125/closed_loop_speed_analysis_20261125.md) | 115 | `4094727402e0` |
-| [无历史权重与无 GS 的冷启动整形实验（2026-10-26）](../../../shape_trials/cold_start/cold_start_20261026.md) | 228 | `37156ebd4d02` |
-| [冷启动物理预测模型 CV 误差的曝光偏置诊断（2026-10-26）](../../../shape_trials/cold_start/cv_diagnosis_20261026.md) | 87 | `1a83f8027d98` |
+| [无历史权重与无 GS 的冷启动整形实验（2026-10-26）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 228 | `37156ebd4d02` |
+| [冷启动物理预测模型 CV 误差的曝光偏置诊断（2026-10-26）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 87 | `1a83f8027d98` |
 | [持续整形（矩形过渡）功能实施报告](../../../shape_trials/continuous_shaping_20261128/continuous_shaping_report_20261128.md) | 837 | `7475060c6b96` |
 | [issue #238 串扰核探针：理想前向离线对照（2026-11-28）](../../../shape_trials/crosstalk_20261128/summary.md) | 67 | `fcf319d75b1a` |
-| [同曝光暗场采集与归档记录（2026-11-19）](../../../shape_trials/dark_frame_record_20261119.md) | 99 | `61aa0c7ac812` |
+| [同曝光暗场采集与归档记录（2026-11-19）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 99 | `61aa0c7ac812` |
 | [`--debug-weights` 实验系统验证报告（2026-11-21）](../../../shape_trials/debug_weights_real_verification_20261121.md) | 242 | `13a9cc1ac656` |
 | [离焦光路下的可微整形（2026-10-23）](../../../shape_trials/defocus_differentiable/defocus_differentiable_20261023.md) | 150 | `79524d5bf52b` |
 | [光路变化后的重标定（2026-10-23，第二轮）](../../../shape_trials/defocus_differentiable/defocus_differentiable_20261023_r2.md) | 106 | `204e91f0e5aa` |
@@ -68,7 +68,7 @@
 | [可微优化逐轮 SLM 相位回放与逐像素单调性诊断](../../../shape_trials/diff_phase_monotonicity_replay_20261121.md) | 133 | `8a435b38150a` |
 | [方向自适应 ABBA 离线判读（自动生成）](../../../shape_trials/direction_abba_20261201/direction_abba_analysis_r2.md) | 57 | `45cb9a102b3b` |
 | [方向自适应 ABBA 智能采样复核（2026-12-01）](../../../shape_trials/direction_abba_20261201/direction_adaptive_abba_20261201.md) | 164 | `441747207778` |
-| [同方向多幅值 ABBA 判读报告（2026-12-01）](../../../shape_trials/direction_amplitude_abba_20261201/direction_amplitude_abba_20261201.md) | 192 | `4256449649d6` |
+| [同方向多幅值 ABBA 判读报告（2026-12-01）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 192 | `4256449649d6` |
 | [同方向多幅值 ABBA 判读](../../../shape_trials/direction_amplitude_abba_20261201/run1/amplitude_abba_analysis.md) | 167 | `426201783c6e` |
 | [同方向多幅值 ABBA 判读](../../../shape_trials/direction_amplitude_abba_20261201/run2/amplitude_abba_analysis.md) | 158 | `4dfc166a7aa5` |
 | [同方向多幅值 ABBA 判读](../../../shape_trials/direction_amplitude_abba_20261201/run3/amplitude_abba_analysis.md) | 136 | `b70d8b40b15d` |
@@ -78,14 +78,14 @@
 | [效率匹配两份旧结果的统一窗口口径复算](../../../shape_trials/efficiency_match_overlap_recompute_20261130/window_table.md) | 69 | `6f2a51c922c8` |
 | [形状目标整形实验总结报告（2026-10-09 ~ 2026-10-19）](../../../shape_trials/experiment_summary_20261016.md) | 439 | `bd9cb07285fb` |
 | [跨系列联合分析与下一步实验计划（2026-10-22）](../../../shape_trials/experiment_summary_20261022.md) | 338 | `88b51e98f2b4` |
-| [形状整形周度总结报告（2026-11-02 ~ 2026-11-08）](../../../shape_trials/experiment_summary_20261108.md) | 342 | `3b0212f5830a` |
+| [形状整形周度总结报告（2026-11-02 ~ 2026-11-08）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 342 | `3b0212f5830a` |
 | [光路变化后如何最快适配：少参数在线微调 (2026-10-13)](../../../shape_trials/fast_recal_adapter/fast_recal_adapter.md) | 322 | `b35b6f32877d` |
-| [物理预测模型极性核查与单模屏方向门禁（20261107）](../../../shape_trials/forward_model_polarity/forward_model_polarity_20261107.md) | 147 | `332c04886657` |
+| [物理预测模型极性核查与单模屏方向门禁（20261107）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 147 | `332c04886657` |
 | [E2/E3 设备实验预注册清单与执行步骤（2026-12-02）](../../../shape_trials/forward_model_review_20261201/artifacts/e2_e3_device_prereg_20261202.md) | 76 | `dbbb3ca16bcb` |
 | [F08 局部残差模型离线比较（2026-12-02）](../../../shape_trials/forward_model_review_20261201/artifacts/e3_model_compare_offline_20261202.md) | 21 | `14fbcea981a1` |
-| [物理预测模型十日复盘：拟合不足、修复清单与神经网络验证计划](../../../shape_trials/forward_model_review_20261201/forward_model_review_20261201.md) | 308 | `f9dd443aaec8` |
-| [超视场开环预测、D 最优主动探测与物理约束残差拟合（仿真，2026-11-01）](../../../shape_trials/fov_generalization/fov_generalization_20261101.md) | 451 | `8c27f53147cf` |
-| [新 checkpoint 方向门与混合参数离线判读（2026-11-18）](../../../shape_trials/fresh_checkpoint_direction_gate_20261118/fresh_checkpoint_direction_gate_20261118.md) | 100 | `7cf936431c54` |
+| [物理预测模型十日复盘：拟合不足、修复清单与神经网络验证计划](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 308 | `f9dd443aaec8` |
+| [超视场开环预测、D 最优主动探测与物理约束残差拟合（仿真，2026-11-01）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 451 | `8c27f53147cf` |
+| [新 checkpoint 方向门与混合参数离线判读（2026-11-18）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 100 | `7cf936431c54` |
 | [G3 `cv_phase` / `cv_intensity` 插值对比审计（2026-11-28）](../../../shape_trials/g3_interpolation_20261128/summary.md) | 51 | `ccc4f1cdaf55` |
 | [门控循环残差头对比：gated / attention vs memoryless（#239 groundwork）](../../../shape_trials/gated_recurrent_20261107/gated_recurrent_20261107.md) | 122 | `bfa276438033` |
 | [CCD 焦后离焦下的 GS 匀化仿真（2026-10-19）](../../../shape_trials/gs_defocus_sim/gs_defocus_sim_20261019.md) | 455 | `cc83e89df4a9` |
@@ -120,12 +120,12 @@
 | [Issue #247：波形族归因窗口 v2 实测报告（2026-11-23 / 采集于 2026-11-24）](../../../shape_trials/issue247_waveform_attribution_20261123/issue247_waveform_attribution_20261123.md) | 160 | `c57344a1b89f` |
 | [Issue #247：tilt / 离焦下零级与目标级的分离实测（2026-11-17）](../../../shape_trials/issue247_zero_order_20261117/issue247_zero_order_20261117.md) | 100 | `b498b8dad2b6` |
 | [§6.1 方向门 + 强度门联合重拟合（issue #234 / #236）](../../../shape_trials/joint_refit_20261128/summary.md) | 77 | `2b61489e61a6` |
-| [三日报告诊断与局部物理预测模型可微整形（2026-11-03）](../../../shape_trials/local_forward/local_forward_20261103.md) | 87 | `e445aa54310e` |
+| [三日报告诊断与局部物理预测模型可微整形（2026-11-03）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 87 | `e445aa54310e` |
 | [离线损失函数比较（20261107，[issue #236](https://github.com/ywzhang909/AO-shaping/issues/236)）：方向中位 + 核心61 Pearson](../../../shape_trials/loss_compare_20261107/loss_compare_20261107.md) | 85 | `06bf11593b06` |
 | [catA / catB / C06 倍率与归一化对齐审计（2026-11-28）](../../../shape_trials/magnification_alignment_20261128/summary.md) | 53 | `8b705f777dcf` |
 | [任意形状掩模闭环整形: 标定孪生离线验证 (2026-10-31)](../../../shape_trials/mask_closed_loop/mask_closed_loop_20261031.md) | 194 | `42dddf9b1f2e` |
-| [measured_forward_refine_20261107 规划报告](../../../shape_trials/measured_forward_refine_20261107/measured_forward_refine_20261107.md) | 230 | `25f5bf1c0eb4` |
-| [MIL transfer 模型在环闭环 2026-11-30：曝光前处理、refit 加速与实验 10 轮验收](../../../shape_trials/mil_transfer_loop_20261130/mil_transfer_loop_20261130.md) | 356 | `cda63f9d4bbd` |
+| [measured_forward_refine_20261107 规划报告](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 230 | `25f5bf1c0eb4` |
+| [MIL transfer 模型在环闭环 2026-11-30：曝光前处理、refit 加速与实验 10 轮验收](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 356 | `cda63f9d4bbd` |
 | [冻结模型方向实测诊断（2026-11-17，14 帧）](../../../shape_trials/model_direction_hw_20261117/model_direction_hw_20261117.md) | 139 | `1d5f4c4461ea` |
 | [model-in-loop 实验系统 A/B campaign 报告 (20261021)](../../../shape_trials/model_in_loop/model_in_loop_hw_ab_20261021.md) | 310 | `574208abd5c7` |
 | [物理预测模型闭环整形实验记录（2026-10-13）](../../../shape_trials/model_in_loop/model_in_loop_live_20261013.md) | 765 | `7523a946d819` |
@@ -167,20 +167,20 @@
 | [光路状态日志 — 2026-11-10 下线前诊断](../../../shape_trials/optical_path_status_20261110.md) | 134 | `341dd9f77722` |
 | [phase_sign 作用域实验（issue #235）— 离线结果](../../../shape_trials/phase_scope_20261107/phase_scope_20261107.md) | 51 | `ccbc40ee009b` |
 | [相机主动离焦条件下的物理预测模型调优与可微整形实验方案](../../../shape_trials/physical_forward_defocus_plan_20261022.md) | 204 | `d2dbff177bab` |
-| [无 GS 起点的物理预测模型与可微整形方案（2026-10-27）](../../../shape_trials/physical_forward_no_gs_plan_20261027.md) | 317 | `57535a0d176c` |
+| [无 GS 起点的物理预测模型与可微整形方案（2026-10-27）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 317 | `57535a0d176c` |
 | [闭环 refit A/B–ABBA 主实验计划（默认 vs refit）](../../../shape_trials/physical_refine/closed_loop_refit_abba_plan_20261124.md) | 54 | `ae4f0d0313f9` |
 | [采集脚本单会话复用（方案 A）实施报告](../../../shape_trials/physical_refine/device_session_reuse_20261124.md) | 110 | `c7608c4cd938` |
 | [Transfer fit 运行对照（offline）](../../../shape_trials/physical_refine/fit_compare_m3_20261118.md) | 166 | `b9b15199d499` |
 | [Transfer fit 运行对照（offline）](../../../shape_trials/physical_refine/fit_compare_m3_z11_vs_z21_20261118.md) | 208 | `5ac7ec801238` |
 | [Transfer fit 运行对照（offline）](../../../shape_trials/physical_refine/fit_compare_m3_z21_20261118.md) | 167 | `128f25b88be5` |
-| [物理预测模型迁移实施报告：三档 zernike_block 微调、结构化探针与在线回灌（2026-11-07）](../../../shape_trials/physical_refine/forward_model_transfer_20261107.md) | 266 | `531ab23f314a` |
-| [物理预测模型结构·微调·光路探测·可微优化技术报告（含 issue #229 迁移学习整合方案）](../../../shape_trials/physical_refine/forward_model_transfer_plan_20261104.md) | 549 | `9b8019fefd1d` |
+| [物理预测模型迁移实施报告：三档 zernike_block 微调、结构化探针与在线回灌（2026-11-07）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 266 | `531ab23f314a` |
+| [物理预测模型结构·微调·光路探测·可微优化技术报告（含 issue #229 迁移学习整合方案）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 549 | `9b8019fefd1d` |
 | [物理会话闭环相位微调与相差拟合：规划（2026-11-02）](../../../shape_trials/physical_refine/physical_refine_plan_20261102.md) | 89 | `0ebf2e22aaa1` |
-| [测量传递层、对齐评分与有界零级：离线结果和下一次实验准备（2026-11-02）](../../../shape_trials/physical_refine/physical_refine_results_20261102.md) | 249 | `b5991c7dd138` |
+| [测量传递层、对齐评分与有界零级：离线结果和下一次实验准备（2026-11-02）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 249 | `b5991c7dd138` |
 | [测量传递层、对齐评分与有界零级：离线结果 2026-11-03](../../../shape_trials/physical_refine/physical_refine_results_20261103.md) | 126 | `69ff9127b709` |
 | [下一轮目标形状 CCD 验收准备（离线计划，2026-11-18）](../../../shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md) | 144 | `f7fa235e6a7b` |
-| [Transfer 初始化 + MIL 式参数更新：实验采集准备（2026-11-18）](../../../shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md) | 425 | `70c4a413907b` |
-| [pilot 多形状 run 图文复盘（4 形状 × 2 块 × 5 步，2026-11-28）](../../../shape_trials/pilot_multishape_20261128/pilot_multishape_20261128.md) | 268 | `24f1f43cabc6` |
+| [Transfer 初始化 + MIL 式参数更新：实验采集准备（2026-11-18）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 425 | `70c4a413907b` |
+| [pilot 多形状 run 图文复盘（4 形状 × 2 块 × 5 步，2026-11-28）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 268 | `24f1f43cabc6` |
 | [受照光瞳实测与边缘判据修正（2026-12-02）](../../../shape_trials/pupil_extent_20261202/pupil_extent_20261202.md) | 162 | `d40de0f9da0f` |
 | [形状目标试验（2026-10-09）](../../../shape_trials/README.md) | 296 | `c88bcdfd7a2a` |
 | [§12.11.5 S1 判据②–⑥ 离线判读（2026-11-27）](../../../shape_trials/s1_offline_judge_20261127/judgment.md) | 68 | `5eb79a54a1bc` |
@@ -220,13 +220,13 @@
 | [闭环整形到目标时间实测报告（2026-11-27）](../../../shape_trials/time_to_target_20261127/time_to_target_report_20261127.md) | 413 | `bcbde28c5bab` |
 | [Transfer 优化器 K 候选并行：离线 GPU 微基准与实验口径（2026-11-17）](../../../shape_trials/transfer_candidates_timing_20261117/transfer_candidates_timing_20261117.md) | 90 | `3bd357322144` |
 | Transfer 效率提升与闭环数据复用并行优化实验计划（2026-11-21）（2026-12-04 仓库清理时删除，保留条目与哈希以便追溯） | 211 | `fb6137159ba3` |
-| [Transfer 物理预测模型几何残差适配验证报告](../../../shape_trials/transfer_geometry_adaptation_20261124.md) | 197 | `6d9516e6877a` |
+| [Transfer 物理预测模型几何残差适配验证报告](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 197 | `6d9516e6877a` |
 | [transfer 模型在线训练参数变化可视化（2026-11-21）](../../../shape_trials/transfer_online_params/transfer_online_params_20261121.md) | 43 | `dd8d7286f351` |
-| [Transfer 物理预测模型静态 CCD PSF 适配验证报告](../../../shape_trials/transfer_psf_adaptation_20261124.md) | 151 | `557c8b32e803` |
+| [Transfer 物理预测模型静态 CCD PSF 适配验证报告](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 151 | `557c8b32e803` |
 | [Transfer shaping 算法计算流程与加速点分析（2026-12-02）](../../../shape_trials/transfer_speedup_analysis_20261202/transfer_speedup_analysis_20261202.md) | 130 | `6febbdc4d677` |
 | [1200 像元方形：迁移学习适配预训练物理预测模型（手动干扰后，2026-10-27）](../../../shape_trials/transfer_square1200/transfer_square1200_20261027.md) | 175 | `93305579cc94` |
 | [传输模型三层防泄漏快照与四分支预训练 —— 数字孪生首验 (#254 T3/T4)](../../../shape_trials/transfer_twin_snapshot_demo_20261127/report.md) | 30 | `0a189e5f2fda` |
-| [slm-transfer-shapes 不确定性选样与少样本迁移实验（2026-11-04）](../../../shape_trials/transfer_uncertainty/transfer_uncertainty_20261104.md) | 139 | `dac90d9ea469` |
+| [slm-transfer-shapes 不确定性选样与少样本迁移实验（2026-11-04）](../../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) | 139 | `dac90d9ea469` |
 | [三角形与五角星：1.5 倍窗口 shaping 与平面相位起始对比（2026-10-27）](../../../shape_trials/tri_plane_20261027/tri_plane_20261027.md) | 80 | `494af3fa79e6` |
 | [探测相位与 CCD 画面解析 Zernike 相差：2f 光路仿真验证报告](../../../shape_trials/zernike_probe_sim/zernike_probe_sim_20261105.md) | 190 | `2462e1f3aaf4` |
 | [2f 实验系统孪生-硬件对齐结论 (Gate 0 归因汇总)](../../../sim2f_bench/alignment_20261027/report.md) | 143 | `66e7e531181a` |

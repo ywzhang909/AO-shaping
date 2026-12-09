@@ -15,7 +15,7 @@
 
 验证闭环（模型驱动）整形相对**同曝光 before 基线**是否带来可归因的实验整形效果，以
 `delivery1920_lowfreq` 为模型检查点（证据目录 `data/debug/grid1920_recalibration_20261203/delivery1920_lowfreq/`，
-门禁通过记录 `report/shape_trials/lowfreq_structure_refit_20261203.md`，`corr 0.9384 ≥ 0.90`、`rel_l2 0.3283 ≤ 0.50`）。
+门禁通过记录 `report/shape_trials/forward_model_synthesis_20261209/forward_model_synthesis_20261209.md`，`corr 0.9384 ≥ 0.90`、`rel_l2 0.3283 ≤ 0.50`）。
 
 本计划是**预注册**：执行前冻结，执行中不回改判据与阈值。本轮不执行、不打开设备。
 
@@ -51,14 +51,14 @@
 |---|---|---|
 | 40×40 ROI EE | shaped ≥ before（同一配对、同 ROI） | `docs/dev/next_experiment_plan_20261203.md:67`（硬门） |
 | CV 改善 | 不作成功判据（仅报告） | `docs/dev/next_experiment_plan_20261203.md:67` |
-| B-gate 差分 cosine | ≥ 0.8 | `docs/dev/unified_shaping_measurement_standard_20261201.md:162,169-170` |
+| B-gate 差分 cosine | ≥ 0.8 | `docs/dev/_archive/forward_model_judgement_docs/unified_shaping_measurement_standard_20261201.md:162,169-170` |
 | B-gate β | ∈ [0.75, 1.25] | 同上 `:162,170` |
 | B-gate diff_snr | ≥ 6 | 同上 `:162,169` |
 | 两块一致性 | two_block_cosine ≥ 0.8、two_block_rms_ratio ∈ [0.7, 1.4] | 同上 `:170` |
 | 无饱和 | 饱和像素 = 0 | 同上 `:163`（C 项）；`transfer_multishape_acceptance_prereg_20261128.md:38` |
 | 参考漂移 | ≤ 1 px | `run7_bench_checklist_20261203.md:39` |
 | 帧间峰值起伏 | ≤ 0.03 | `run7_bench_checklist_20261203.md:41` |
-| 能量项可分辨 | 相对强度变化 ≥ 2×10⁻³（门） | `unified_shaping_measurement_standard_20261201.md:183` |
+| 能量项可分辨 | 相对强度变化 ≥ 2×10⁻³（门） | `docs/dev/_archive/forward_model_judgement_docs/unified_shaping_measurement_standard_20261201.md:183` |
 
 **能量项（C）未通过时 A/B 的改善不得写成效率提升**（`unified...md:166`）。
 **B 未通过的方向不得用于大步梯度更新**（`unified...md:165`）。

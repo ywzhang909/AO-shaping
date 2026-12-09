@@ -5,7 +5,7 @@
 > **复现命令**: `python scripts/slm/direction_amplitude_abba_analysis_20261201.py --run report/shape_trials/direction_amplitude_abba_20261201/run1 --dark report/shape_trials/direction_amplitude_abba_20261201/run1_dark --design report/shape_trials/direction_abba_20261201/direction_design.json --out-json report/shape_trials/direction_amplitude_abba_20261201/run1/amplitude_abba_analysis.json --out-md report/shape_trials/direction_amplitude_abba_20261201/run1/amplitude_abba_analysis.md`
 > **数据/关联脚本**: [`scripts/slm/direction_amplitude_abba_capture_20261201.py`](../../../../scripts/slm/direction_amplitude_abba_capture_20261201.py)
 > **运行环境**: 纯离线判读已落盘采集；不占 SLM / CCD / 激光
-> **说明**: E1 同方向多幅值 ABBA 判读速览：逐方向 × 幅值 × 块的差分/SNR/余弦/β、两块一致性、参考漂移。正式判读报告见同目录 direction_amplitude_abba_20261201.md。
+> **说明**: E1 同方向多幅值 ABBA 判读速览：逐方向 × 幅值 × 块的差分/SNR/余弦/β、两块一致性、参考漂移。正式判读报告见 `forward_model_synthesis_20261209.md`（原同目录 `direction_amplitude_abba_20261201.md`，已并入，可经 git 历史追溯）。
 <!-- provenance:end -->
 
 - run: `report\shape_trials\direction_amplitude_abba_20261201\run1`

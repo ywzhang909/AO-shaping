@@ -86,6 +86,11 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/forward_model_synthesis_20261209/forward_model_synthesis_20261209.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线（只读合并 report/shape_trials/ 下与正向预测模型相关的历史报告；未占用 SLM/CCD/激光，未采集、未回放设备）",
+        note="综合合并报告：由 37 份已物理删除的历史报告合并产出（人工综合撰写，无单一生成脚本）；原文件可经 git 历史追溯。",
+    ),
     "report/hardware_checks/dual_spot_fsm_camera_ops_20261203.md": ReportProvenance(
         script="tests/ao_shaping/tools/dual_spot_fsm/test_camera_ops_hardware.py",
         command=(
@@ -130,15 +135,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "丢帧，属设备/SDK 侧，驱动不改。探针脚本与原始日志位于 "
             "Temp\\opencode\\cam_ae_fix_20261204\\（不入库）。"
         ),
-    ),
-    "report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md": ReportProvenance(
-        script="",
-        environment="离线证据复核；不占用 SLM、CCD 或激光",
-        note=(
-            "2026-11-22 至 2026-12-01 物理预测模型复盘、修复清单与未执行实验计划。"
-            "正文人工撰写；附属脚本复算方向谱、绘图并记录来源 SHA256。"
-        ),
-        extra_scripts=("scripts/slm/forward_model_review_20261201.py",),
     ),
     "report/shape_trials/forward_model_review_20261201/artifacts/e3_model_compare_offline_20261202.md": ReportProvenance(
         script="scripts/slm/e3_model_compare_offline_20261202.py",
@@ -303,31 +299,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/single_mode_abba_sampling_design_20261130.py",
         ),
     ),
-    "report/shape_trials/pilot_multishape_20261128/pilot_multishape_20261128.md": ReportProvenance(
-        script="scripts/slm/make_pilot_multishape_figures_20261128.py",
-        command=(
-            "python scripts/slm/make_pilot_multishape_figures_20261128.py "
-            "--run data/debug/slm_transfer/pilot_multishape_20261128_4shapes "
-            "--out report/shape_trials/pilot_multishape_20261128/figures"
-        ),
-        environment=(
-            "实测（SLM #1 + Daheng MER2-507-23GM NIR 12-bit，2026-11-28T10:19Z，"
-            "曝光固定 0.2 ms，零饱和）；复盘与配图离线只读 run 目录，不占用设备"
-        ),
-        note=(
-            "pilot 多形状 run 图文复盘（4 形状 × 2 块 × 5 步）：8 条接受记录全为"
-            " model_only、四形状 cv_gain 全负（−0.19%/−3.12%/−1.80%/−3.60%）⇒"
-            "模型侧指标不能当验收判据，参考线（pearson≥0.85/ee_roi≥0.70/cv≤0.30）"
-            "继续保持草案、不冻结；离线可微优化 --accept-every 1 自平面相位 46–99 步"
-            "追平闭环参照 cv（4/4）。未改算法、权重与 cap。"
-        ),
-        extra_scripts=(
-            "scripts/slm/analyze_pilot_run_20261128.py",
-            "scripts/slm/pilot_multishape_acceptance_live_20261128.py",
-            "scripts/slm/offline_diffopt_from_plane_20261128.py",
-            "scripts/slm/make_pilot_multishape_gifs_20261128.py",
-        ),
-    ),
     "report/shape_trials/joint_refit_20261128/summary.md": ReportProvenance(
         script="scripts/slm/joint_refit_20261128.py",
         command="python scripts/slm/joint_refit_20261128.py",
@@ -474,43 +445,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "run_01 无光数据的假判读表格，仅作作废证据；§9 光强门禁生效后该会话会被拒判。"
         ),
     ),
-    "report/shape_trials/transfer_geometry_adaptation_20261124.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="硬件采集 + 离线 CPU 拟合/评估（拟合与评估阶段不打开 SLM、CCD 或激光控制器）",
-        note=(
-            "数值由冻结评估脚本计算，图由同一评估 JSON 直接绘制。"
-            "评估脚本 `data/debug/slm_transfer/20261124_transfer_geometry_v1/"
-            "evaluate_geometry.py`，SHA256 "
-            "`2cd9696b4bfd36360cca36d608042454a9185ee480dd7c2bcdf0bff7c0468d95`；"
-            "绘图脚本 `data/debug/slm_transfer/20261124_transfer_geometry_v1/"
-            "make_geometry_figures.py`；"
-            "复现命令 `python data/debug/slm_transfer/20261124_transfer_geometry_v1/"
-            "evaluate_geometry.py`。"
-            "预注册 `docs/dev/transfer_geometry_adaptation_prereg_20261124.md`。"
-            "本轮检验小幅全局 2×2 几何残差是否改善 transfer 正向预测；validation 与"
-            "独立 192 px held-out 两道门均未全部通过，故**不支持启用几何适配，"
-            "保留默认关闭**。人工撰写。"
-        ),
-    ),
-    "report/shape_trials/transfer_psf_adaptation_20261124.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线 CPU 拟合与评估（拟合与评估阶段不打开 SLM、CCD 或激光控制器，数据由先前会话采集）",
-        note=(
-            "数值由冻结评估脚本计算，图由同一评估 JSON 直接绘制。"
-            "评估脚本 `data/debug/slm_transfer/20261124_transfer_psf_v1/"
-            "evaluate_psf.py`，SHA256 "
-            "`828bf746757daad246ecaa8333d29e429e04bfa0e708a4b09908aff35f892a79`；"
-            "绘图脚本 `data/debug/slm_transfer/20261124_transfer_psf_v1/"
-            "make_psf_figures.py`，SHA256 "
-            "`90d29c7d07d68d4c716a4112ef08649f1afad639870110ce8ad82eb6c6113a41`；"
-            "复现命令 `python data/debug/slm_transfer/20261124_transfer_psf_v1/"
-            "evaluate_psf.py`；训练命令见 §7。"
-            "预注册 `docs/dev/transfer_psf_adaptation_prereg_20261124.md`。"
-            "本轮只检验单一共享、静态、各向同性、有界 CCD 高斯 PSF；原 capture "
-            "validation 门与独立 192 px capture 主门均通过，**支持将静态 PSF 适配作为"
-            "显式 opt-in**；默认 `learn_psf=False` 保持不变。人工撰写。"
-        ),
-    ),
     "report/shape_trials/multishape1200/wall_clock_budget_20261111.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线",
@@ -550,18 +484,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "figures/ 与 artifacts/mismatch_forensics_20261107.json 同为本脚本产物。"
         ),
         extra_scripts=("scripts/slm/shape_transition_timing_20261106.py",),
-    ),
-    "report/shape_trials/forward_model_polarity/forward_model_polarity_20261107.md": ReportProvenance(
-        script="scripts/slm/generate_forward_model_polarity_report_20261107.py",
-        command="python scripts/slm/generate_forward_model_polarity_report_20261107.py",
-        environment="离线渲染（实验系统数据 2026-11-07：Santec #1 1064 nm + Daheng CCD）",
-        note=(
-            "物理预测模型极性核查与单模屏方向门禁：输入为 20261107_focus_scan/focus.json、"
-            "defocus_forward_20261107_focus_r2(_fit)、issue234_*_screen_20261107 三组 ladder、"
-            "issue235_parity_20261107/parity_registration_scan.json、"
-            "loss_compare_20261107_phase_sign_m1/（#236 主变体 −1）与 gated_recurrent_20261107/（#239）"
-            "的存档产物；figures/ 五张 PNG 为本脚本产物。报告本体不占用设备。"
-        ),
     ),
     "report/shape_trials/loss_compare_20261107/loss_compare_20261107.md": ReportProvenance(
         script="scripts/slm/generate_loss_compare_report_20261107.py",
@@ -608,20 +530,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/direction_attribution_20261112.py",
         ),
     ),
-    "report/shape_trials/anchored_m3_20261116/anchored_m3_20261116.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线+硬件（Santec SLM-200 #1 + Daheng MER2-507-23GM，2026-11-16 实验运行后离线整理；报告本体不占用设备）",
-        note=(
-            "M3（离焦+照明包络，grid 128 / FFT 512 / phase_sign −1.0）锚定闭环两次实验验收："
-            "零相位起步实测核心 CV 6.08、随机起步 RMS1.5 实测核心 CV 5.01，均未达 ≤0.10；"
-            "model_cv 与 measured_cv_window 同掩膜同网格分叉 ~7.5×，排除掩膜坐标错配与起步盆地，"
-            "指向 FrozenDefocusForward 绝对强度表征误差（方向 cosine ≥0.50 是必要条件非充分条件）。"
-            "输入为 shape_transition_timing_20261106.py --execute 产物"
-            "（data/debug/slm_transfer/anchored_m3_20261116 / anchored_m3_rs15_20261116）与"
-            " M3 frozen_parameters.json、20261112 方向诊断、20261107 锚定闭环报告。人工撰写。"
-        ),
-        extra_scripts=("scripts/slm/shape_transition_timing_20261106.py",),
-    ),
     "report/shape_trials/model_direction_hw_20261117/model_direction_hw_20261117.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线+硬件（Santec SLM-200 #1 + Daheng MER2-507-23GM，2026-11-17 实验采集；报告本体不占用设备）",
@@ -640,25 +548,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/issue235_knife_baseline_fit_20261117.py",
             "scripts/slm/issue235_beam_centre_differential_20261117.py",
             "scripts/slm/issue235_panel_gray_inversion_20261117.py",
-        ),
-    ),
-    "report/shape_trials/fresh_checkpoint_direction_gate_20261118/fresh_checkpoint_direction_gate_20261118.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线（仅回放归档帧与 checkpoint；未占用 SLM/CCD/激光）",
-        note=(
-            "比较 11/18 fit 在 epoch-matched 11/17 square1000 方向帧上的方向门，"
-            "并对 11/07 单模屏进行跨 epoch hybrid 诊断及 11/18 强度窗口零步回放；"
-            "fresh checkpoint 两个 amp 均 0/3 达到 0.50，hybrid 未通过既有每档 10/14 标准，"
-            "held-out relative L2 0.735。结论：不存在已证明通过方向与绝对强度双门的 checkpoint，"
-            "不进入硬件闭环验收。输入/输出位于 data/debug/direction_fresh_checkpoint_20261118、"
-            "data/debug/hybrid_intensity_gate_20261118 与 data/debug/slm_transfer/axis_mismatch_validation_20261118。"
-            "人工撰写。"
-        ),
-        extra_scripts=(
-            "scripts/slm/direction_fresh_checkpoint_20261118.py",
-            "scripts/slm/direction_fresh_checkpoint_zernike_20261118.py",
-            "scripts/slm/build_direction_hybrid_checkpoints_20261118.py",
-            "src/ao_shaping/tools/slm/transfer/fit.py",
         ),
     ),
     "report/shape_trials/offline_refit_20261118_freshep/offline_refit_20261118_freshep.md": ReportProvenance(
@@ -778,15 +667,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/absolute_fidelity_probe_20261116.py",
         ),
     ),
-    "report/shape_trials/measured_forward_refine_20261107/measured_forward_refine_20261107.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线规划文档与离线探针结果（issue #237；未占用设备）",
-        note=(
-            "实测正向精化规划 + 离线探针：2D 配准精化、实测 PSF 标定、增益场、CCD 响应 LUT、"
-            "杂散光与复振幅；含数据清单、逐项探针计划与验收口径（引 issue 原文）及 §7 离线结果"
-            "（配准支持、PSF 不稳健、增益场不支持但退化、LUT 数据不足）。人工撰写。"
-        ),
-    ),
     "report/shape_trials/shared_lut_crosstalk_20261107/shared_lut_crosstalk_20261107.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线规划文档（issue #238，全部子项未开始实现）",
@@ -807,23 +687,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "figures/ 三张 PNG 由 scripts/slm/star_farfield_analysis_20261107.py "
             "渲染（输入 data/debug/slm_transfer/20261107_135252 存档）。报告本体不占用设备。"
         ),
-    ),
-    "report/shape_trials/physical_refine/forward_model_transfer_plan_20261104.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线规划文档；其 P1 已于 2026-11-05 实验执行（probe_optical_path_validity）",
-        note="物理预测模型迁移实验计划（P0–P6 阶段、探针族、zernike_block 档与在线回灌门）；人工撰写。",
-    ),
-    "report/shape_trials/physical_refine/forward_model_transfer_20261107.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线 CPU（FrozenDefocusForward 2f 数字孪生，注入 7 模 Zernike 残差）；未占用 SLM/CCD/激光硬件",
-        note=(
-            "issue #229 步骤 3/4/5 工程实施（worktree feat/zernike-block-transfer，主分支代码未动）：结构化单模 "
-            "±Zernike 探针 + zernike_block 第三档（梯度掩码+0.5 rad 块 L2）+ 块间在线回灌（ModelSwitchGate）；"
-            "20 条新测试 + 328 回归全过、ruff 全净；P0 离线孪生实验：结构化设计 Gram 条件数 1.0 vs 随机 4.05，"
-            "远场基逐模 peak/leakage 0.69~0.88 低于 2.0 地板、交叉响应矩阵条件数 17425（与 #229 硬件空结果同因："
-            "探针设计不改变光学可辨识性上限，价值在逐模可归因测量）；物理设备实验方案见 §6。人工撰写。"
-        ),
-        extra_scripts=(),
     ),
     "report/shape_trials/hw_depth_matched/hw_depth_matched_20261105.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -886,20 +749,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/utils/wavefront/pattern_helper.py",
         ),
     ),
-    "report/shape_trials/transfer_uncertainty/transfer_uncertainty_20261104.md": ReportProvenance(
-        "scripts/slm/transfer_uncertainty_experiment.py",
-        command=(
-            "python scripts/slm/transfer_uncertainty_experiment.py "
-            "--root data/debug/transfer_uncertainty_20261104 "
-            "--render-only"
-        ),
-        environment="硬件：1064 nm Santec SLM + Daheng CCD；拟合使用 CUDA",
-        note=(
-            "先使用生产 capture --grid 128 --count 24 --frames 3 --seed 110421 "
-            "--save-dataset 采集 capture/，再以 --execute 完成选样采集；"
-            "离线渲染用 --render-only，不触碰设备。"
-        ),
-    ),
     "report/shape_trials/experience_review/shaping_experience_20261103.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线整理 + 11-04 实测收尾（169 份整形相关报告清单、11-03 已归档实验 / 仿真结论；11-04 在 Santec #1 + Daheng 实测补一轮短验证与一轮完整可微优化）",
@@ -914,13 +763,6 @@ REPORTS: dict[str, ReportProvenance] = {
         command="python scripts/ml/shaping_experience_inventory.py",
         environment="离线只读扫描 report/ 下整形相关 Markdown；无设备",
         note="169 份报告的标题、行数、SHA-256 与逐行证据摘录；正文主报告为人工撰写。",
-    ),
-    "report/shape_trials/local_forward/local_forward_20261103.md": ReportProvenance(
-        script="scripts/ml/sim2f_local_forward_report.py",
-        command="python scripts/ml/sim2f_local_forward_report.py",
-        environment="离线+硬件（Santec #1 1064 nm；Daheng CCD；2026-11-03 原生帧）",
-        note="局部图像响应预测模型自动微分整形；三轮更新与五组独立 ABBA 复测，含失败起点对照。",
-        extra_scripts=("scripts/ml/sim2f_local_forward_experiment.py",),
     ),
     "report/slm/gs_control_1000px/report.md": ReportProvenance(
         script="scripts/slm/generate_gs_control_report.py",
@@ -955,30 +797,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ml/sim2f/calibrate.py",
         ),
     ),
-    "report/shape_trials/fov_generalization/fov_generalization_20261101.md": ReportProvenance(
-        script="scripts/ml/sim2f_fov_extrapolation.py",
-        command=(
-            "python scripts/ml/sim2f_fov_extrapolation.py"
-            " --out report/shape_trials/fov_generalization"
-        ),
-        environment="离线（带像差与粗糙度的仿真器件 + 冻结标称模型；器件与模型不是同一对象）",
-        note=(
-            "小视场相机下的超视场开环预测、D 最优主动探测、物理约束残差拟合三路仿真："
-            "窗内拟合 + 独立确认相位验收门，未确认一律回退零像差；"
-            "逐 trial 明细与主动探测/物理残差原始产物在 artifacts/。"
-        ),
-        extra_scripts=(
-            "scripts/ml/sim2f_probe_active.py",
-            "scripts/ml/sim2f_pinn_extrapolation.py",
-            "scripts/ml/sim2f_fov_hw.py",
-            "scripts/ml/sim2f_fov_hw_session.py",
-            "src/ml/sim2f/full_frame.py",
-            "src/ml/sim2f/window.py",
-            "src/ml/sim2f/extrapolate.py",
-            "src/ml/sim2f/probe_active.py",
-            "src/ml/sim2f/pinn.py",
-        ),
-    ),
     "report/shape_trials/physical_refine/physical_refine_plan_20261102.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="规划（无新实测结论；历史数值来自 2026-11-01 标定/生产会话）",
@@ -991,26 +809,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/ml/sim2f_fov_hw_session.py",
             "scripts/ml/sim2f_fov_hw_refine.py",
             "src/ml/sim2f/calibrate.py",
-        ),
-    ),
-    "report/shape_trials/physical_refine/physical_refine_results_20261102.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线分析（历史物理会话 + 生产会话对齐评分 + 约束残差拟合 + 几何初值孪生干跑；设备下线，无新增 CCD 采集）",
-        note=(
-            "顺序测量层/相干零级标定的验证集对照、生产会话探测器无关对齐评分与几何支持域、"
-            "标定迁移与有界离焦/缩放扫描、约束残差拟合、历史会话驱动的任意形状代理闭环、"
-            "几何初值孪生干跑与下一次实验步骤；全幅与逐目标分数只作模型诊断，孪生闭环和干跑只作流程证据，"
-            "不作为物理整形成功或 CCD 验收证据。"
-        ),
-        extra_scripts=(
-            "scripts/ml/sim2f_fov_hw_session.py",
-            "scripts/ml/sim2f_fov_hw_refine.py",
-            "scripts/ml/sim2f_physical_residual.py",
-            "src/ml/sim2f/calibrate.py",
-            "src/ml/sim2f/measurement.py",
-            "src/ml/sim2f/optics.py",
-            "src/ml/sim2f/pinn.py",
-            "scripts/ml/sim2f_fov_hw_figures.py",
         ),
     ),
     "report/shape_trials/shaping_issues_review/shaping_issues_review_20261103.md": ReportProvenance(
@@ -1042,25 +840,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/ml/sim2f_fov_hw_figures.py",
             "scripts/ml/sim2f_fov_zero_order_diag.py",
             "scripts/ml/sim2f_fov_zero_order_figure.py",
-        ),
-    ),
-    "report/shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment=(
-            "离线算法验证与规划（2026-11-18/19）；本轮结果未占用设备，"
-            "目标形状仍未通过独立 CCD 验收。"
-        ),
-        note=(
-            "记录 SAFARI 借鉴、Poisson 可辩护性、复场与乘性增益候选，以及 B session per-session Gaussian refit；"
-            "B-test 24 行仅作冻结后评分，calibration 10 行排除。Gaussian refit 的 held-out 预测显著改善，"
-            "但不等于 transfer-shaping 实测提升；未因此修改 optimizer 更新规则。"
-            "配套 JSON 保留 mil 原始脚本绝对路径与 SHA256；迁入的诊断脚本按 master 现有 API 适配，"
-            "不声称与历史生成脚本字节一致。"
-        ),
-        extra_scripts=(
-            "scripts/slm/diagnose_complex_illumination_b.py",
-            "scripts/slm/diagnose_transfer_poisson_weighting.py",
-            "scripts/slm/evaluate_multiplicative_gain_b.py",
         ),
     ),
     "report/shape_trials/physical_refine/fit_compare_m3_20261118.md": ReportProvenance(
@@ -1370,31 +1149,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/tools/slm/transfer/replay_phases.py",
             "src/ao_shaping/tools/slm/transfer/capture.py",
             "src/ao_shaping/tools/slm/transfer/fit.py",
-        ),
-    ),
-    "report/shape_trials/cold_start/cv_diagnosis_20261026.md": ReportProvenance(
-        script="scripts/slm/analyze_cold_start_cv.py",
-        command="python scripts/slm/analyze_cold_start_cv.py",
-        environment="离线（已存档的 Santec #1 与 Daheng 同相位、同曝光数据）",
-        note="训练相位拟合曝光偏置，验证整体窗口与目标核心 CV，并检查传播采样收敛。",
-        extra_scripts=(
-            "src/ao_shaping/tools/slm/transfer/radiometry.py",
-            "src/ao_shaping/tools/slm/transfer/fit.py",
-            "src/ao_shaping/algorithm/signal_processing/differentiable_defocus_uniformity.py",
-        ),
-    ),
-    "report/shape_trials/cold_start/cold_start_20261026.md": ReportProvenance(
-        script="scripts/slm/generate_cold_start_report.py",
-        command="python scripts/slm/generate_cold_start_report.py",
-        environment="离线（重算 Santec #1 与 Daheng 当前光路实验数据）",
-        note="无历史权重、平面或随机整形初相位，物理预测模型从零拟合与 CCD 配对验收。",
-        extra_scripts=(
-            "src/ao_shaping/tools/slm/transfer/capture.py",
-            "src/ao_shaping/tools/slm/transfer/bootstrap.py",
-            "src/ao_shaping/tools/slm/transfer/fit.py",
-            "src/ao_shaping/tools/slm/transfer/validate.py",
-            "src/ao_shaping/tools/slm/transfer/cold_start.py",
-            "src/ao_shaping/tools/slm/transfer/progress.py",
         ),
     ),
     "report/shape_trials/sim_pretrain_transfer/sim_pretrain_transfer_20261024.md": ReportProvenance(
@@ -1725,16 +1479,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "说明, 不伪造数字; --execute 后重写为实测对比。主判据 spearman_signal。"
         ),
         extra_scripts=("scripts/slm/_hw_fidelity_ladder_sections.py",),
-    ),
-    "report/shape_trials/dark_frame_record_20261119.md": ReportProvenance(
-        script=HANDWRITTEN,
-        command="",
-        environment="硬件窗口记录（仅开相机，激光关闭；非脚本产物）",
-        note=(
-            "同曝光暗场采集与归档的手写记录（MER2-507-23GM, 12-bit, 8 档曝光×16 帧, "
-            "归档至 data/ccd_configs/）；暗场采集能力见 ao_shaping.tools.ccd.capture_darks，"
-            "但本记录的数据来自当次窗口操作，无单一复现命令。"
-        ),
     ),
     "report/shape_trials/target_phase_matrix_20261120.md": ReportProvenance(
         script="scripts/slm/target_phase_matrix_20261120.py",
@@ -2605,16 +2349,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/runners/slm/transfer_shapes_runner.py",
         ),
     ),
-    "report/shape_trials/physical_forward_no_gs_plan_20261027.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线（历史报告分析与下一轮实验规划；未连接设备）",
-        note="无 GS 相位起点：分层指标、物理参数与局部响应校正、CCD 验收及缓漂实验设计；不新增实验测量结论。",
-        extra_scripts=(
-            "src/ao_shaping/utils/image/physical_model_metrics.py",
-            "src/ao_shaping/tools/slm/transfer/fit.py",
-            "src/ao_shaping/tools/slm/transfer/validate.py",
-        ),
-    ),
     "report/shape_trials/physical_forward_defocus_plan_20261022.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线",
@@ -2687,15 +2421,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "光阑关闭后光路(零级未压制 E0/E1≈1.2, 曝光窗 0.05-0.2ms, 几何未变)重做 "
             "side=1200 square/triangle/star 整形: 全新标定 campaign 复现 + 共同重放成功(0.05/0.2ms) "
             "+ 可微优化 GPU/学习率效率拆解; 含与 10-28 基线同口径对比(跨曝光不作直接对等)"
-        ),
-    ),
-    "report/shape_trials/experiment_summary_20261108.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线+硬件",
-        note=(
-            "2026-11-02 ~ 2026-11-08 形状整形全部报告的汇总: 重点转向动态整形; "
-            "不含任何新测量, 全部数字来自已有报告与保存的实验产物离线复算; "
-            "含当前现状与最优路线、逐报告指标与任务项, 供脱离硬件复现"
         ),
     ),
     "report/shape_trials/gs_refine_fwdmodel/gs_refine_fwdmodel_calibration.md": ReportProvenance(
@@ -3918,40 +3643,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "（忽略漂移）/ 48 帧（含本窗漂移）；禁止自动 accept。"
         ),
     ),
-    "report/shape_trials/mil_transfer_loop_20261130/mil_transfer_loop_20261130.md": ReportProvenance(
-        script="scripts/slm/mil_transfer_report_20261130.py",
-        command=(
-            "python scripts/slm/mil_transfer_report_20261130.py "
-            "--artifacts report/shape_trials/mil_transfer_loop_20261130/artifacts"
-        ),
-        environment="离线（只读 artifacts 内的 rounds.jsonl 与 refit 计时 JSON；孪生与 refit 计时均不占用 SLM / CCD / 激光）；§4 实验 10 轮为真实设备运行，设备占用已在该节逐项报告",
-        note=(
-            "MIL 闭环本轮交付：模式基缓存使 refit 的 build 中位 0.935→0.245 s (3.8x)、"
-            "total 2.504→1.659 s (1.51x)，loss 40 步 0.836 s 不随缓存下降；"
-            "孪生 A/B 默认 0.35/0.2 得 2.740→0.902 且 9 轮全过门禁，0.6/0.35 先快后 r7-r8 low_signal；"
-            "实验 10 轮（2026-12-01）成功跑满，曝光 0.144 ms、峰值无饱和、10 轮门禁全过、"
-            "质量单调收敛（measured 2.418→2.138，-11.6%），实测质量与实测耗时已回填 §4/§5"
-        ),
-        extra_scripts=(
-            "scripts/slm/mil_transfer_twin_bench_20261130.py",
-            "scripts/slm/mil_transfer_refit_timing_20261130.py",
-            "scripts/slm/mil_transfer_rounds_20261130.py",
-        ),
-    ),
-    "report/shape_trials/direction_amplitude_abba_20261201/direction_amplitude_abba_20261201.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="硬件采集 + 离线判读；报告阶段不占设备",
-        note=(
-            "E1 同方向多幅值 ABBA（3 方向 × 3 幅值 0.030/0.060/0.090 rad × 2 块 × "
-            "(+ - - +)）：冻结判据下三方向均 gradient_usable=false；核心信号为 β 随幅值"
-            "单调下降、实测 diff_rms 不随幅值增长（亚线性压缩），以及参考帧质心漂移 "
-            "1.07–1.30 px 超容限。"
-        ),
-        extra_scripts=(
-            "scripts/slm/direction_amplitude_abba_capture_20261201.py",
-            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
-        ),
-    ),
     "report/shape_trials/direction_amplitude_abba_20261201/run1/amplitude_abba_analysis.md": ReportProvenance(
         script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
         command=(
@@ -3967,8 +3658,9 @@ REPORTS: dict[str, ReportProvenance] = {
         environment="纯离线判读已落盘采集；不占 SLM / CCD / 激光",
         note=(
             "E1 同方向多幅值 ABBA 判读速览：逐方向 × 幅值 × 块的差分/SNR/余弦/β、"
-            "两块一致性、参考漂移。正式判读报告见同目录 "
-            "direction_amplitude_abba_20261201.md。"
+            "两块一致性、参考漂移。正式判读报告见 "
+            "`forward_model_synthesis_20261209.md`（原同目录 "
+            "`direction_amplitude_abba_20261201.md`，已并入，可经 git 历史追溯）。"
         ),
         extra_scripts=(
             "scripts/slm/direction_amplitude_abba_capture_20261201.py",
@@ -4161,43 +3853,7 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
-    "report/shape_trials/target_phase_readiness_20261208/target_phase_readiness_20261208.md": ReportProvenance(
-        script="scripts/slm/audit_target_phase_readiness_20261208.py",
-        command=".venv\\Scripts\\python.exe scripts/slm/audit_target_phase_readiness_20261208.py",
-        environment="离线",
-        extra_scripts=(
-            "scripts/slm/analyze_pilot_run_20261128.py",
-            "src/ao_shaping/algorithm/signal_processing/differentiable_defocus_uniformity.py",
-            "src/ao_shaping/algorithm/signal_processing/multishape_objective.py",
-            "src/ao_shaping/tools/slm/transfer/capture.py",
-        ),
-        note=(
-            "目标→相位离线建模的可验性审计：数据可用性、冻结前向保真度（8 组 pilot 实测对比）、"
-            "相位路径核验与物理上限（实测 PSF 与目标掩膜理想卷积）。审计脚本只读"
-            "data/debug/slm_transfer/pilot_multishape_20261128_4shapes，未修改原始数据；"
-            "全程离线，未占用 SLM / CCD / 激光。"
-        ),
-    ),
 
-    "report/shape_trials/target_phase_model_20261208/target_phase_model_20261208.md": ReportProvenance(
-        script="scripts/ml/train_target_phase_model_20261208.py",
-        command=".venv\\Scripts\\python.exe scripts/ml/train_target_phase_model_20261208.py --out data/debug/target_phase_model_dl_20261208",
-        environment="离线",
-        extra_scripts=(
-            "scripts/ml/fig_target_phase_model_20261208.py",
-            "src/ml/gsnet/dataset.py",
-            "src/ml/gsnet/model.py",
-            "src/ml/gsnet/train.py",
-            "src/ml/gsnet/evaluate.py",
-        ),
-        note=(
-            "目标→相位深度学习模型的离线训练与形状族泛化审计：以合成 GS 相位为监督，"
-            "按目标形状族（训练 square/circle/gaussian/ring，留出 cross/checker）划分，"
-            "量化相位空间精度与未见形状泛化差距。证据见 data/debug/target_phase_model_dl_20261208/evidence.json。"
-            "因数据不足、代理前向结构性失真、物理上限与模型无载波/光瞳门控，当前不可上机验证，"
-            "标记「机上验证未完成」；解锁先决条件见报告「解锁机上验证的先决条件」一节。全程离线，未占用 SLM / CCD / 激光。"
-        ),
-    ),
 
     "report/shape_trials/pupil_b_calibration_20261203/planning_20261203.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -4338,21 +3994,6 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
     ),
 
-    "report/shape_trials/lowfreq_structure_refit_20261203.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线；未占用 SLM / CCD / 激光",
-        extra_scripts=(
-            "src/ao_shaping/tools/slm/transfer/fit.py",
-            "src/ao_shaping/algorithm/signal_processing/defocus_forward_core.py",
-        ),
-        note=(
-            "低频结构自由度（phase' = phase + (g-1)*(lowpass12(phase)-mean)）重拟合 calib1920 的"
-            "三栏验收报告：warm-start 自 delivery1920，输出 delivery1920_lowfreq，auto 选中 full；"
-            "门禁 corr 0.9384 / rel_l2 0.3283 通过，12 探针 CV 比 0.818–1.116，"
-            "部署端 frozen 前向逐位复现 fitter（max\\|Δcorr\\| 4.29e-08 / max\\|Δrel_l2\\| 8.30e-08）。"
-            "解除 delivery1920 门禁阻塞，不重复实验。"
-        ),
-    ),
     "report/shape_trials/closed_loop_shaping_ab_plan_20261204/closed_loop_shaping_ab_plan_20261204.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；计划撰写（执行阶段占 SLM #1 + Daheng CCD，需逐次人工放行）",
@@ -4364,57 +4005,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "计划仅自检脚本退出 0 通过（门禁来源行号逐一校验）。"
         ),
     ),
-    "report/shape_trials/run7_e1_analysis_20261207/run7_e1_analysis_20261207.md": ReportProvenance(
-        script="scripts/slm/run7_e1_sn_association_analysis_20261207.py",
-        command=(
-            "python scripts/slm/run7_e1_sn_association_analysis_20261207.py "
-            "--run data/capture/run7_e1_20261207T015906Z "
-            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
-            "--out-dir data/analysis/run7_e1_20261207"
-        ),
-        environment="离线；未占用 SLM / CCD / 激光",
-        note=(
-            "run7_e1 的 86 个样本完成相机 SN 关联与冻结判据离线判读："
-            "E1/E2/E3 gradient_usable 全部 false，参考漂移 worst 1.07 px "
-            "（reference_mid04）超过 1.0 px 容限，E2/E3 不放行；"
-            "满量程 4095、全帧峰值 3687、饱和样本 0。"
-        ),
-    ),
-    "report/shape_trials/run8_e1e2e3_deviceverify_20261208/run8_e1e2e3_deviceverify_判读报告.md": ReportProvenance(
-        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
-        command=(
-            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
-            "--run data/capture/run8_e1e2e3_deviceverify_r3_20261208 "
-            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
-            "--origin 582 520 --crop 64 --template-downsample 2 --downsample-mode mean"
-        ),
-        environment=(
-            "离线+硬件；判读离线渲染，数字来自 2026-12-08 现场复采：SLM #1 + Daheng "
-            "MER2-507-23GM NIR，采毕干净释放（slm_released=true、0 残留进程）"
-        ),
-        note=(
-            "run8 E1/E2/E3 方向幅值 ABBA 最小复采（86 状态/1096 帧）的冻结判据判读："
-            "E1/E2/E3 gradient_usable 全部 false，无方向由 fail 变 pass；"
-            "E1 低幅值形状一致（余弦 0.83–0.91）但 β 2.1–2.6 超上界、0.09 处模板失配；"
-            "E2 余弦 0.62–0.74、E3 余弦 0.07–0.26 普遍 <0.8；参考漂移 0.579 设计 px 首次通过、饱和全程 0。"
-            "报告页面: http://127.0.0.1:3425/a/r6aqnk7usnshksrxcnjwqdu6xu/"
-        ),
-        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
-    ),
-    "report/shape_trials/closed_loop_shaping_ab_20261207/closed_loop_shaping_ab_20261207.md": ReportProvenance(
-        script="scripts/slm/closed_loop_shaping_ab_run_20261207.py",
-        command=(
-            "python scripts/slm/closed_loop_shaping_ab_run_20261207.py --execute --group g1 --out-dir data/capture/closed_loop_shaping_ab_20261207_g1 "
-            "--exposure-ms 0.08 --frames 5 --frames-discard 3 --settle-s 0.5 --roi-side 40 --span 262 --half-width 20 --half-height 20 "
-            "--slm-number 1 --wavelength 1064 --cam-id 0"
-        ),
-        environment="占用 SLM #1 + Daheng CCD（唯一，169.254.220.100）；会话结束已释放，0 残留进程",
-        note=(
-            "G1 before/shaped 配对采集与冻结门禁判读，ee_40x40 硬门 shaped 0.05136 < before 0.05268（-2.52%）判定 fail，"
-            "其余硬门通过，overall_pass = false，hard_failures = ['ee_40x40']。硬门失败即停手（未采 G2/holdout/ABBA），"
-            "设备已干净释放，正式报告与 gates.json 均已落盘。"
-        ),
-    ),
     "report/shape_trials/closed_loop_gain_attribution_20261208/summary.md": ReportProvenance(
         script="scripts/slm/closed_loop_gain_attribution_20261208.py",
         command="python scripts/slm/closed_loop_gain_attribution_20261208.py",
@@ -4422,27 +4012,6 @@ REPORTS: dict[str, ReportProvenance] = {
         note=(
             "G1 配对数据七因子增益归因与零成本 DFT 高阶分量分析：phase RMS=0.188、ROI 能量 -4.7%、质心漂移 1px、"
             "ee_delta=-0.0081 导致 ee_40x40 硬门失败；高频泄漏无显著恶化。验证 py_compile exit 0、ruff exit 0。"
-        ),
-    ),
-    "report/shape_trials/nuisance_recapture_20261208/c2_vs_run8_diff_attribution.md": ReportProvenance(
-        script="scripts/slm/nuisance_c2_vs_run8_attribution_20261208.py",
-        command=(
-            "python scripts/slm/nuisance_c2_vs_run8_attribution_20261208.py"
-        ),
-        extra_scripts=(
-            "scripts/slm/nuisance_c2_vs_run8_paired_20261208.py",
-            "scripts/slm/nuisance_c1_stable_adjudication_20261208.py",
-            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
-        ),
-        environment="离线，不占 SLM / CCD / 激光；数据源 C2 采集、run8 采集与 C1 平坦参考",
-        note=(
-            "C2 vs run8 同口径（64@[582,520]、模板降采样 2×/mean）离线差异归因。C2 冻结门禁判负保持："
-            "漂移 0.3483 设计 px、饱和 0、两块一致、diff_snr 7.3-23.5 通过，三方向 cosine 全部 FAIL"
-            "（E1 .815/.793/.758、E2 .667/.692/.679、E3 .116/.060/.267），E1/E2/E3 gradient_usable=false，"
-            "C3/C4 未启动。可排除相位编码（86/86 一致）、尺度、曝光处理路径；背景仅在 ABBA 代数条件下部分抵消，"
-            "真实非零/时间变化背景未排除；观测到能量分布/峰值变化但光路变化原因未定。"
-            "验证 COMPILE_EXIT=0、RUFF_EXIT=0、ATTR_EXIT=0。"
-            "报告页面: http://127.0.0.1:3425/a/neaov33a5uea76jjab4dxwp5ye/"
         ),
     ),
     "report/shape_trials/daheng_first_frame_timeout_20261208T1117Z/"
@@ -4463,29 +4032,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "SLM settle 门等待（77 settled/9 timeout、max_wait_s=15.0），与相机无关。"
             "附 P0–P7 上机只读探针规格（本轮未执行）。"
             "报告页面: http://127.0.0.1:3425/a/kda46wayjljm7dtrnvq2xrdmj4/"
-        ),
-    ),
-    "report/shape_trials/closed_loop_algorithm_offline_20261208T113203Z/"
-    "closed_loop_algorithm_offline_20261208.md": ReportProvenance(
-        script="scripts/slm/closed_loop_algorithm_offline_evidence_20261208.py",
-        command=(
-            "python scripts/slm/closed_loop_algorithm_offline_evidence_20261208.py --out "
-            "report/shape_trials/closed_loop_algorithm_offline_20261208T113203Z/evidence.json"
-        ),
-        environment="离线，不占 SLM / CCD / 激光；只读既有采集帧（run8 r3、G1）",
-        note=(
-            "闭环整形算法 12 项离线建议逐条裁定（采纳 2、部分采纳 2、拒绝 4、缓行 4），"
-            "只落地 3 项有设备证据的测量口径修正：F2 饱和占比改在 binning 前原生帧统计"
-            "（2x2 均值把单饱和像素稀释到阈值 25%，旧口径 sat_ratio=0.0 漏报，新口径 1/256）；"
-            "F3 自动曝光目标由 MONO8 换算到生效满量程（MONO12 下原只推到 200/4095=4.9%，"
-            "修正后目标 raw counts 3211.76）；F4 门禁质心扣中值背景 + 半高加权（12-bit 帧中值 "
-            "14/4095 使旧质心落到取景框中心、真实 1 px 平移只读出 0.0136 px，稀释约 73 倍，"
-            "修正后 0.99 px）。F1（binning 触发条件）前提不成立已完整撤回。"
-            "冻结门禁阈值未动；E1/E2/E3 与 G1 的漂移由 ABBA 脚本自算质心，历史判定不受影响。"
-            "F4 源码已被另一车道提交 9072659e 一并带入 HEAD（提交信息未提及），对应测试仍未跟踪。"
-            "证据脚本初版位于被 .gitignore 的 scripts/dev/，已由 lead 移到 scripts/slm/，"
-            "移动后重跑 evidence.json 逐字段一致。"
-            "报告页面: http://127.0.0.1:3425/a/4bvucbd6g2joaqcydivlev46yy/"
         ),
     ),
     "report/shape_trials/daheng_probe_p0p4_20261208/"
@@ -4578,27 +4124,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/direction_amplitude_abba_capture_20261201.py",
         ),
     ),
-    "report/shape_trials/run8_e1e2e3_20261207/run8_e1e2e3_判读报告_bin尺度重跑.md": ReportProvenance(
-        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
-        command=(
-            ".venv\\Scripts\\python.exe scripts/slm/direction_amplitude_abba_analysis_20261201.py "
-            "--run data/capture/run8_e1e2e3_20261207T130948Z "
-            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
-            "--origin 582 520 --crop 64 --template-downsample 2 --downsample-mode mean "
-            "--out report/shape_trials/run8_e1e2e3_20261207/binned_mean/amplitude_abba_analysis.json"
-        ),
-        environment="离线判读已落盘采集；不占 SLM / CCD / 激光",
-        note=(
-            "run8 完整重采的 binning 尺度合法重跑（用户裁定方案 i）：run8 帧 972×1296 为 run7 "
-            "1944×2592 的精确 1/2，模板按整数因子 2 降采样 (4,128,128)→(4,64,64)，"
-            "窗口取冻结设计 [1164,1040]/128 的精确半幅 crop=64@[582,520]；不插值、不改判据与阈值。"
-            "结论 E1/E2/E3 仍全 gradient_usable=false，无方向由 fail 变 pass：E1 余弦恢复到 "
-            "0.917–0.968，但 0.030/0.090 rad 的 β 95% CI 整体落在 [0.75,1.25] 外、"
-            "0.060 rad 两块 diff_snr 3.94/4.81<6；E2/E3 余弦在正确尺度下仍 <0.8。"
-            "参考漂移原生 0.975 px×2=设计等效 1.9502 px>1；18 块饱和全 0。"
-        ),
-        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
-    ),
     "report/shape_trials/run8_e1e2e3_20261207/amplitude_abba_analysis.md": ReportProvenance(
         script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
         command=(
@@ -4642,22 +4167,6 @@ REPORTS: dict[str, ReportProvenance] = {
         note=(
             "run8 bin-scale 抽点（decimate）敏感性对照：E1 余弦 0.902–0.977、E2 0.458–0.799、"
             "E3 0.267–0.634，fail 集合与 mean 完全一致，结论对降采样方式不敏感。"
-        ),
-        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
-    ),
-    "report/shape_trials/run8_e1e2e3_20261207/run8_e1e2e3_判读报告.md": ReportProvenance(
-        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
-        command=(
-            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
-            "--run data/capture/run8_e1e2e3_20261207T130948Z "
-            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
-            "--origin 550 487 --out report/shape_trials/run8_e1e2e3_20261207/amplitude_abba_analysis.json"
-        ),
-        environment="离线判读已落盘采集；不占 SLM / CCD / 激光",
-        note=(
-            "run8 首轮尺度失配判读（crop=128@[550,487]）：半分辨率帧配全分辨率 128×128 模板，"
-            "crop=128 覆盖 2× 物理区域致余弦全线 <0.8，已判无效、不作 E2/E3 放行依据；"
-            "保留作尺度失配证据链，合法重跑见 run8_e1e2e3_判读报告_bin尺度重跑.md。"
         ),
         extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
     ),
@@ -4712,56 +4221,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "（-10002）未进入双读，不构成判据结果。"
         ),
     ),
-    "report/shape_trials/forward_recalib_20261208/forward_recalib_20261208.md": ReportProvenance(
-        script="scripts/slm/forward_recalib_20261208.py",
-        command=".venv\\Scripts\\python.exe scripts/slm/forward_recalib_20261208.py",
-        environment="纯离线判读已落盘的 8 组 pilot 采集与既有标定；不占 SLM / CCD / 激光",
-        note=(
-            "冻结前向的光瞳门控与 PSF 口径重标定：硬边门控（R=262 px @ (1050,712.5)）+ "
-            "单一全局曝光/背景/增益 + 各向异性 PSF 残差，在 8 组 pilot 上对照 legacy_raw / "
-            "legacy_normalized / gated_normalized 三口径。结论为门控显著拉近 CV 与峰值比但"
-            "整窗 Pearson 与排序一致性未达验收线，不单独支撑 target→phase 上机验收，"
-            "(b) 多形状多相位采集暂缓。证据见 "
-            "data/debug/forward_recalib_20261208/evidence.json。离线物理模型验证，"
-            "无机上性能提升声明。"
-        ),
-    ),
-    "report/shape_trials/bench_forward_calib_20261208/bench_forward_calib_20261208.md": ReportProvenance(
-        script="scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py",
-        command=(
-            ".venv\\Scripts\\python.exe scripts/slm/bench_forward_calib_benchcalib_20261208.py "
-            "capture --out data/debug/bench_forward_calib_20261208/replay → ... analyze → "
-            "... verify → .venv\\Scripts\\python.exe "
-            "scripts/slm/bench_forward_calib_figures_benchcalib_20261208.py → "
-            ".venv\\Scripts\\python.exe scripts/slm/pupil_recompute_benchcalib_20261208.py → "
-            ".venv\\Scripts\\python.exe scripts/slm/build_raw_manifest_benchcalib_20261208.py"
-        ),
-        environment=(
-            "离线+硬件：六步预检、光瞳扫描与 13 条件台架重放占用 SLM #1 与 "
-            "Daheng NIR 相机（SN 见报告），已干净释放；指标对照与制图离线完成。"
-            "2026-12-09 现场最小光瞳扫描复核尝试：SLM #1 SLM_Ctrl_Open 返回 -10002"
-            "（USB 物理不可达，Windows 侧 PnP/串口/USB 枚举全空），只读探针，未开相机"
-            "与激光，按纪律停手、未重试 open；bench.lock 已释放，无残留进程"
-        ),
-        note=(
-            "冻结前向的台架标定：权威 PSF 为本批实测 16×14 CCD px（35.2×30.8 μm），"
-            "220 μm 窗口与 83.6 μm 冻结目标裁剪几何可达；门控使 CV/峰值比明显拉近，"
-            "同相位探针能感知门控方向（Z12/CV 均升）但步进幅度高估 1.6–6.1 倍、"
-            "零级绝对水平在 pilot 锚约 2.2–2.5 倍，不能定量复现。本轮统一复算澄清："
-            "12-02 落盘半径 90 为历史 ratio-band 规则，262 为当前 decide_profile（全局"
-            "argmin）规则，同剖面差约 2.9 倍、口径不同不可混用；12-08 两扫 floor_rel "
-            "0.918–0.953、无清晰落差，两规则多处不可用（标 None）。现场最小复核因 SLM #1"
-            " -10002 物理不可达未获新帧，262 仍仅由 12-02 argmin 复算支撑，判为待复测"
-            "候选几何。结论为 (b) 多形状多相位采集方案冻结为待执行（待光瞳复核）。"
-            "证据见 data/debug/bench_forward_calib_20261208/（小 JSON 白名单入库，"
-            "原始 npy/npz 仅 sha256 清单追溯）。无机上性能提升声明；未新增第二套 FFT。"
-        ),
-        extra_scripts=(
-            "scripts/slm/bench_forward_calib_benchcalib_20261208.py",
-            "scripts/slm/pupil_recompute_benchcalib_20261208.py",
-            "scripts/slm/build_raw_manifest_benchcalib_20261208.py",
-        ),
-    ),
     "report/shape_trials/daheng_trigger_causality_20261208/daheng_trigger_causality_20261208.md": ReportProvenance(
         script="scripts/slm/daheng_trigger_causality_20261208.py",
         command=(
@@ -4788,22 +4247,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "H3 的「1 缓冲 + NewestOnly」仍未覆盖。证据见 "
             "data/debug/daheng_trigger_causality_20261208T143229Z/。"
             "报告页面：http://127.0.0.1:3425/a/4nhneiqv7fr3tkkvdrun2m5ene/"
-        ),
-    ),
-    "report/shape_trials/amplitude_gate_recalib_20261208/amplitude_gate_recalib_20261208.md": ReportProvenance(
-        script="scripts/slm/amplitude_gate_recalib_20261208.py",
-        command=".venv\\Scripts\\python.exe scripts/slm/amplitude_gate_recalib_20261208.py",
-        environment="纯离线判读已落盘的 8 组 pilot 采集与冻结检查点；不占 SLM / CCD / 激光",
-        note=(
-            "给 FrozenDefocusForward 补可选的幅度门控层（同一硬边圆盘截断高斯幅度，"
-            "默认 None 逐位等价旧行为、仍只一次 FFT），在 8 组 pilot 上做 legacy_raw / "
-            "legacy_normalized / phase_gate_only / amplitude_gate_only / "
-            "phase_and_amplitude_gate 五口径与 R∈240/250/262/270 px 敏感性。"
-            "结论否定假设：中心 r≤12 占比 0.537→0.556 未下移、台基占比 0.899→0.943 "
-            "反升，EE/CV 未被破坏但 Pearson 与排序未改善；相位+幅度与幅度单独逐位相同。"
-            "R=262 仅为未复核候选几何。证据见 "
-            "data/debug/amplitude_gate_recalib_20261208/evidence.json。"
-            "离线物理模型验证，无机上性能提升声明。"
         ),
     ),
     "report/shape_trials/best_phase_reuse_threshold_20261208/best_phase_reuse_threshold_20261208.md": ReportProvenance(
@@ -4865,57 +4308,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/panel_double_read_gate_20261204.py",
             "scripts/slm/measure_illumination_pupil_20261202.py",
             "scripts/slm/closed_loop_shaping_ab_run_20261207.py",
-        ),
-    ),
-    "report/shape_trials/target_phase_bench_synthesis_20261209/target_phase_bench_synthesis_20261209.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="纯离线判读（未开 SLM / CCD / 激光，不占 bench.lock）；只读已落盘 JSON 证据与既有报告数值",
-        note=(
-            "目标→相位离线模型与台架标定的综合判读报告：合并离线模型训练与形状族泛化审计、"
-            "冻结前向代理的口径重标定、光瞳二义复核与幅度门控假设证伪三条实验线。"
-            "离线模型在训练族相位精度良好（MAE 0.283 rad、余弦 0.919），但留出族相位泛化"
-            "显著退化（MAE 0.893 rad、余弦 0.522）而远场 EE_ROI 仍高（0.915），说明学到的是"
-            "训练族的远场能量集中模式而非可迁移相位映射。门控口径分列：主重标定的 gated_normalized "
-            "实为幅度门控（逐帧平均 |ΔEE| 0.0368、|ΔCV| 0.3635，CV 项不通过，整窗 Pearson 0.550、排序 8/28 亦未达线）；"
-            "相位门控 phase_gate_only 的整窗 Pearson 0.926、排序 21/28、EE 0.852 对 0.790、"
-            "CV 0.882 对 0.865（逐帧平均 |ΔCV| 0.1417 通过），相对分布类指标可用，未达标的是峰值比 1.683、总强度比 1.447 与逐帧平均 |ΔEE| 0.0686。"
-            "所用 6 条阈值为离线诊断性门槛，未在方法论文档与 acceptance_state 登记，不是项目机上验收口径。"
-            "幅度门控在全部候选半径上被证伪（中心占比未降、台基反升、相位+幅度与幅度单独逐位相同）。"
-            "门控步进幅度高估 1.6/2.4/6.1 倍（Z12/EE/CV）是同一相位探针的台架实测偏差，"
-            "与幅度门控证伪互不相干，二者均指向代理不能作能量验收判据。"
-            "光瞳半径存在约 2.9 倍口径二义（历史 ratio-band 90 px vs 当前 argmin 262–270 px），"
-            "12-08 重扫未复现，判为未解决。SLM #1 预检 `SLM_Ctrl_Open` 返回 -10002（控制器打开失败），"
-            "机上对比尚未取得。"
-            "给出最小 44 帧采集方案、SLM 恢复后最小光瞳扫描与真实监督对重训的触发条件，"
-            "以及三条硬门槛。附汇总图脚本仅从已落盘 JSON 数值作图，无第二套 FFT。"
-            "证据见 data/debug/target_phase_model_dl_20261208/、forward_recalib_20261208/、"
-            "amplitude_gate_recalib_20261208/、bench_forward_calib_20261208/。"
-            "无机上性能提升声明。"
-        ),
-        extra_scripts=(
-            "scripts/ml/fig_target_phase_bench_synthesis_20261209.py",
-            "scripts/slm/target_phase_bench_generate_20261209.py",
-            "scripts/slm/target_phase_bench_capture_20261209.py",
-        ),
-    ),
-    "report/shape_trials/target_phase_bench_capture_20261209/target_phase_bench_capture_20261209.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线+硬件",
-        note=(
-            "目标形状命令相位台架采集与离线复核：run_20261209T032833Z 第 20 帧触发硬停判 non-evidence，"
-            "命令相位确实到达远场（逐像素帧差 max|Δ| 1770）但度量未分辨目标形状（非『面板没偏转』，跨车道 S1b 已排除面板缺陷）；"
-            "§15 补 B 复算（台基/零级两口径诊断）与阈值性质勘误；并修复驱动 binning 持久寄存器 bug（非 preserve 打开显式复位 binning=1）。"
-        ),
-        extra_scripts=(
-            "scripts/slm/target_phase_bench_capture_20261209.py",
-            "scripts/slm/target_phase_bench_offline_20261209.py",
-            "scripts/slm/target_phase_bench_probe_width_recompute_20261209.py",
-            "scripts/slm/target_phase_bench_diagnose_20261209.py",
-            "scripts/slm/target_phase_bench_angular_20261209.py",
-            "scripts/slm/target_phase_bench_hardstop_rootcause_20261209.py",
-            "scripts/slm/target_phase_bench_generate_20261209.py",
-            "src/ao_shaping/drivers/ccd/daheng/driver.py",
-            "tests/ao_shaping/drivers/ccd/test_preserve_open.py",
         ),
     ),
 

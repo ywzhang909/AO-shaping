@@ -6,20 +6,20 @@
 > **说明**: 方斑整形实验对比试验索引；各次试验的目录与结论由此汇总
 <!-- provenance:end -->
 
-**先读 2026-11-08 的[本周总结报告（2026-11-02 ~ 2026-11-08）](experiment_summary_20261108.md)**：第一节给出当前现状与最优路线；本周重点转向**动态整形**——瓶颈在 FrozenDefocusForward 表征误差（模型核心 CV 0.099 vs 实测 0.529），anchored 闭环当前不可用；最优路线为先修物理预测模型 → 过单模屏方向门禁（≥0.50）→ 再上随机起步 + cap≥0.3 的动态闭环。
+**先读 2026-11-08 的[本周总结报告（2026-11-02 ~ 2026-11-08）](forward_model_synthesis_20261209/forward_model_synthesis_20261209.md)**：第一节给出当前现状与最优路线；本周重点转向**动态整形**——瓶颈在 FrozenDefocusForward 表征误差（模型核心 CV 0.099 vs 实测 0.529），anchored 闭环当前不可用；最优路线为先修物理预测模型 → 过单模屏方向门禁（≥0.50）→ 再上随机起步 + cap≥0.3 的动态闭环。
 
 **先读 2026-11-03 的[整形经验报告](experience_review/shaping_experience_20261103.md)**：按证据等级列出有效方法及其成立条件、反复出现的问题和就绪门禁；本次收尾不再操作设备。
 来源清单见 [169 份报告索引](experience_review/artifacts/source_inventory.md)。
 
 2026-11-03 三日报告根因复核、连续环形起点与实测局部响应预测模型可微优化见
-[独立复测实验结果](local_forward/local_forward_20261103.md)：三轮更新和最终五组 ABBA 均通过，
+[独立复测实验结果](forward_model_synthesis_20261209/forward_model_synthesis_20261209.md)：三轮更新和最终五组 ABBA 均通过，
 目标内能量由约 52.6% 提高到 60.0%；保留历史起点负结果，圆环仍不均匀，不外推任意形状能力。
 
 2026-11-02 测量传递层与有界相干零级的顺序标定、生产会话离线分析及下一次实验准备见
-[离线结果](physical_refine/physical_refine_results_20261102.md)：验证集 NCC/L1 小幅改善；名义孪生干跑 2/2 轮接受且实测与预测一致，但设备下线，未执行物理 `sequential_ccd`，不作整形成功结论。
+[离线结果](forward_model_synthesis_20261209/forward_model_synthesis_20261209.md)：验证集 NCC/L1 小幅改善；名义孪生干跑 2/2 轮接受且实测与预测一致，但设备下线，未执行物理 `sequential_ccd`，不作整形成功结论。
 
 2026-11-01 小视场相机下的超视场开环预测、D 最优主动探测与物理约束残差拟合（纯仿真）见
-[视场泛化仿真](fov_generalization/fov_generalization_20261101.md)：
+[视场泛化仿真](forward_model_synthesis_20261209/forward_model_synthesis_20261209.md)：
 64×64 窗口（6.25% 覆盖）辨识像差后把窗外误差压到标称模型的 1/2–1/5，96×96 窗口拟合分支符号翻转、验收门全部回退；
 主动选模在同预算下反而差 17–42% 且重复选已测模式；窗内残差拟合把 held_out 窗外误差压到 1/13.6，但本报告的 support 项权重 1.0 时损害泛化。
 
@@ -47,7 +47,7 @@ S1 标称几何只作灵敏度上界，S2 取当日现场读数，两档几何�
 物理预测误差、同曝光可微更新、低光计数偏置、非线性位置及下一轮多形状/多尺寸响应区间。
 
 2026-10-27 基于历史证据的设计阶段见
-[无 GS 起点的物理预测模型与可微整形方案](physical_forward_no_gs_plan_20261027.md)：
+[无 GS 起点的物理预测模型与可微整形方案](forward_model_synthesis_20261209/forward_model_synthesis_20261209.md)：
 明确模型来源与初相位来源，优先校正目标核心和局部响应方向，设计同曝光 CCD 验收与缓漂适配；规划阶段不包含后续实验数值。
 
 2026-10-28 多形状 × 三尺度同载波闭环整形（Session A，1200 原生 CCD 像元）见
@@ -70,7 +70,7 @@ S1 标称几何只作灵敏度上界，S2 取当日现场读数，两档几何�
 [仿真预训练与无 GS 迁移复现](sim_pretrain_transfer/sim_pretrain_transfer_20261024.md)。
 
 2026-10-26 无历史权重的物理预测模型从零拟合与 CCD 配对验收见
-[冷启动（从零拟合）](cold_start/cold_start_20261026.md)（与 [CV 诊断](cold_start/cv_diagnosis_20261026.md) 配套）。
+[冷启动（从零拟合）](forward_model_synthesis_20261209/forward_model_synthesis_20261209.md)（与 [CV 诊断](forward_model_synthesis_20261209/forward_model_synthesis_20261209.md) 配套）。
 
 2026-10-26 SLM 偏离前焦面的 ABCD 校正、当前光路双曝光采集及距离可辨识性检查见
 [SLM 轴向平面校正](axial_plane/axial_plane_20261026.md)。
@@ -82,7 +82,7 @@ S1 标称几何只作灵敏度上界，S2 取当日现场读数，两档几何�
 [大方形物理预测模型可微匀化实验](square1200/square1200_20261026.md)。
 
 2026-10-26 冷启动模型的 CV 误差诊断见
-[曝光偏置、目标核心泛化与采样收敛检查](cold_start/cv_diagnosis_20261026.md)。
+[曝光偏置、目标核心泛化与采样收敛检查](forward_model_synthesis_20261209/forward_model_synthesis_20261209.md)。
 曝光偏置修正改善整体窗口预测，但最终整形核心预测仍有偏差，尚不能据此认定物理匀化效果提高。
 
 2026-10-27 的从零训练物理预测模型 + 正方形/三角形/五角星/圆形同尺寸整形见
@@ -119,7 +119,7 @@ S1 标称几何只作灵敏度上界，S2 取当日现场读数，两档几何�
 | 2026-10-27 | [三角形与五角星 1.5 倍窗口 shaping + 平面相位起始对比](tri_plane_20261027/tri_plane_20261027.md)                                       | 平面起始 3/4 块接受、CV 0.6632→0.5967，优于 GS 起始                                                                                                                                                                           |
 | 2026-10-27 | [迁移学习 + model-in-loop 双优化流程实验方案](dual_optimization/experiment_plan_20261027.md)                                           | G0 前置门禁、逐轮交替判决口径；不含新测量                                                                                                                                                                                      |
 | 2026-10-24 | [仿真预训练与无 GS 迁移复现](sim_pretrain_transfer/sim_pretrain_transfer_20261024.md)                                                  | 仿真预训练分组 CV 与无 GS 逐位复现                                                                                                                                                                                             |
-| 2026-10-26 | [冷启动（从零拟合）](cold_start/cold_start_20261026.md)                                                                                | 无历史权重的物理预测模型从零拟合与 CCD 配对验收                                                                                                                                                                                |
+| 2026-10-26 | [冷启动（从零拟合）](forward_model_synthesis_20261209/forward_model_synthesis_20261209.md)                                                                                | 无历史权重的物理预测模型从零拟合与 CCD 配对验收                                                                                                                                                                                |
 | 2026-10-23 | [正方形、长方形、三角形：探测与物理预测模型闭环复现](multishape_capability/physical_multishape_reproduction_20261023.md)               | 从零初始化与已有模型迁移的完整命令、模型结构、参数柱状图、逐块 CCD 演变、配对验收及 FAQ                                                                                                                                        |
 | 2026-10-23 | [GS 方形光斑三段扫描：边长 / Zernike 阶数 / 闪耀光栅](hw_gs_square_scans/hw_gs_square_scans_20261023.md)                               | 纯 GS（无 SPGD）三段扫描 + 功率变化后的原子化复测；PIB 与 CV 互相抵消决定 score 峰、低阶 Zernike 只解释 3.25% 相位方差、`predicted_shift_px` 方向可用但标度与 1/P 形状不可用；两处基线「异常」经复测判定为整帧全黑的失败采集 |
 | 2026-10-23 | [离焦光路下的可微整形测试方案](defocus_differentiable_test_plan_20261023.md)                                                           | 对照可微实验负结果；GS 初值、固定 ROI CV、梯度方向配对探测与短块 CCD 验收；仅制定方案                                                                                                                                          |

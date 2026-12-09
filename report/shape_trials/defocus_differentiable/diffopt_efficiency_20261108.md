@@ -220,7 +220,7 @@ final CV 与墙钟，不引用 schedule 的 reach。
 
 - 提高 lr / 调大 cap / 粗→细调度能**加快模型侧收敛与筛选吞吐**（§3/§5/§6），
 - 但**不会**让硬件侧第 2 块后继续跟随——那需要方向/幅度传递改进（#235/#237 方向门禁
-  与注册方向，见 `measured_forward_refine_20261107.md` §7.7），超出本报告。
+  与注册方向，见 `forward_model_synthesis_20261209.md`（原 `measured_forward_refine_20261107.md` §7.7，已并入，可经 git 历史追溯），超出本报告。
 
 ## 9. 结论与处置
 
