@@ -1,0 +1,39 @@
+{
+  "phase_rms": 0.18802203173978324,
+  "phase_p99_abs": 0.3434783524274826,
+  "before_total": 61236.2,
+  "shaped_total": 58369.0,
+  "energy_delta_frac": -0.04682197784970323,
+  "roi_centre_shift": [
+    1.0,
+    0.0
+  ],
+  "roi_centre_shift_norm": 1.0,
+  "ee_before": 0.21161992416250522,
+  "ee_shaped": 0.20350528533982082,
+  "ee_delta": -0.0081146388226844,
+  "cv_before": 2.403006917284108,
+  "cv_shaped": 2.2553780281473816,
+  "fluctuation_before": {
+    "peak_std_over_mean": 0.009194925818339418,
+    "sum_std_over_mean": 0.0016318720730791499
+  },
+  "fluctuation_shaped": {
+    "peak_std_over_mean": 0.00847457627118644,
+    "sum_std_over_mean": 0.009359962901882563
+  },
+  "aspect_ratio_before": 1.0,
+  "aspect_ratio_shaped": 1.0,
+  "flatness_before": 0.05711741889985896,
+  "flatness_shaped": 0.06291525423728815,
+  "sat_before": 0,
+  "sat_shaped": 0,
+  "dft_before": {
+    "low_freq_ratio": 0.6165388994798651,
+    "high_freq_ratio": 0.3834611005201348
+  },
+  "dft_shaped": {
+    "low_freq_ratio": 0.6463081484034858,
+    "high_freq_ratio": 0.3536918515965143
+  }
+}

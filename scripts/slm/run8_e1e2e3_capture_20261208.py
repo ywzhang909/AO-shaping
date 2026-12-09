@@ -88,7 +88,37 @@ def _load_frozen_module() -> Any:
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
+    _patch_frozen_probes_compat(module)
     return module
+
+
+def _patch_frozen_probes_compat(module: Any) -> None:
+    """进程内兼容垫片：吸收 ``capture.probes`` 新增的第 5 个位置参数。
+
+    背景（2026-12-08）：transfer 车道给 ``capture.capture()`` 的探针循环加了
+    第 5 个位置参数 ``best_phase_grid``（仅其 workflow 注入，run8/ABBA 恒为
+    None），而冻结脚本 ``make_probes`` 返回的替换工厂（``patch.object(capture,
+    "probes", ...)``）只收 4 个位置参数 → ``TypeError``。这里把冻结工厂包一层
+    并丢弃第 5 参：run8 的探针序列、帧数与 settle 语义不变。capture.py 调用点
+    改为条件传参后本垫片整体删除。
+    """
+    original_make_probes = module.make_probes
+
+    def compat_make_probes(plan: dict[str, Any]) -> Any:
+        factory = original_make_probes(plan)
+
+        def compat_probes(
+            size: int,
+            count: int,
+            seed: int,
+            periods: tuple[int, ...] = (64, 128),
+            *_best_phase_grid_ignored: Any,
+        ) -> Any:
+            return factory(size, count, seed, periods)
+
+        return compat_probes
+
+    module.make_probes = compat_make_probes
 
 
 FROZEN = _load_frozen_module()
