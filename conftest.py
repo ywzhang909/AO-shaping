@@ -41,6 +41,20 @@ import os
 import threading
 import time
 
+# Windows + pytest: this hook imports torch (thread caps) and CuPy (VRAM cap) at
+# configure time, so torch's CUDA DLLs are already resident when a test module
+# later imports ``ao_shaping.utils.image.spots_calc``. ``pin_cublas()`` there then
+# loads the toolkit's cublasLt64_13/cublas64_13 pair by full path on top of those,
+# which this bench's CUDA 13.2 toolkit rejects with STATUS_ENTRYPOINT_NOT_FOUND
+# (0xc0000139). The load is guarded and swallowed, but pytest's faulthandler still
+# prints a full "Windows fatal exception", which reads as a crash over an otherwise
+# green run. Skipping the pin here is what the repo's GUI tests already do
+# (e.g. tests/ao_shaping/gui/dual_spot_fsm/test_ui_port.py); it changes no test
+# because conftest has already loaded a self-consistent torch/CuPy stack, and
+# ``pin_cublas()`` no-ops without torch anyway. Set it empty to opt back in;
+# test_cublas_preload.py clears it per test.
+os.environ.setdefault("AO_SKIP_CUBLAS_PRELOAD", "1")
+
 DEFAULT_CPU_THREADS = 16
 DEFAULT_VRAM_LIMIT_MB = 4096
 
