@@ -5,7 +5,8 @@
 * **自动曝光**: 取一帧的 ``最大值 / 中位数 / 平均值`` 之一作为反馈量, 与目标灰度
   比较后按倍率调整曝光时间 —— 在曝光时间是"亮度线性旋钮"的前提下, 目标/当前 就是
   一步到位的倍率, 因此单次最多动 ``MAX_STEP_RATIO`` 倍防止过冲; 进入
-  ``±TOLERANCE`` 容差带即停手, 避免在目标附近来回抖。
+  ``±TOLERANCE`` 容差带即停手, 避免在目标附近来回抖。目标灰度以 MONO8 量纲录入,
+  由 :func:`target_counts` 换算到当前帧的生效满量程后再比较。
 * **多帧平均**: 保留最近 1~10 帧做累积平均 (``FrameAverage``), 降噪后再交给
   特征计算; 1 帧时原样透传, 不做任何拷贝。
 
@@ -31,6 +32,10 @@ AUTO_STATISTIC_KEYS: tuple[str, ...] = tuple(key for _label, key in AUTO_STATIST
 #: 每种统计量的默认目标灰度 (MONO8 的 0-255 量纲)
 DEFAULT_TARGETS: dict[str, float] = {"max": 200.0, "median": 128.0, "mean": 100.0}
 
+#: 目标灰度的输入量纲 (MONO8)。生效满量程更高的相机 (MONO12 = 4095) 必须换算,
+#: 否则闭环只能把画面推到 200/4095 = 4.9% 的相对亮度。
+MONO8_FULL_SCALE = 255.0
+
 #: 目标 ±3% 视为收敛
 TOLERANCE = 0.03
 #: 单次调整最多 4 倍 (曝光时间是线性旋钮, 但相机响应与饱和区并非线性)
@@ -55,6 +60,22 @@ def frame_statistic(img: np.ndarray, kind: str = "max") -> float:
     if key == "mean":
         return float(arr.mean())
     raise ValueError(f"未知的统计量: {kind!r}")
+
+
+def target_counts(target_mono8: float, full_scale: float) -> float:
+    """把 MONO8 量纲的目标灰度换算成当前帧生效满量程下的 raw counts。
+
+    ``frame_statistic`` 返回的是原始像素值 (MONO12 帧可到 4095), 而界面上的目标
+    灰度按历史约定以 MONO8 的 0-255 录入。不换算的话, 12-bit 相机上的闭环只能
+    把画面推到 ``200/4095 = 4.9%`` 的相对亮度 (2026-12-08 run8 复采实测: 同一台
+    相机在 0.043-0.084 ms 下的峰值 2236/4095 ≈ 55%, 暗偏置中值 14)。
+    """
+    values = (float(target_mono8), float(full_scale))
+    if not all(np.isfinite(v) for v in values):
+        raise ValueError("target_mono8 与 full_scale 必须是有限值")
+    if full_scale <= 0.0:
+        raise ValueError("full_scale 必须是有限正值")
+    return values[0] * values[1] / MONO8_FULL_SCALE
 
 
 def is_converged(current: float, target: float, tolerance: float = TOLERANCE) -> bool:

@@ -77,6 +77,7 @@ from ao_shaping.gui.ccd.beam_quality.exposure_control import (
     frame_statistic,
     is_converged,
     next_exposure,
+    target_counts,
 )
 from ao_shaping.gui.ccd.beam_quality.frame_source import (
     FALLBACK_EXPOSURE_RANGE_MS,
@@ -136,7 +137,7 @@ CENTER_SPREAD_TOOLTIP = (
 #: tests/ao_shaping/gui/ccd/test_beam_quality.py 中对应断言)。
 SCOPE_HINT_TEXT = (
     "分析口径: 半高阈值包围椭圆 (二阶矩); >1080p 先 2x2 binning\n"
-    "饱和占比按帧的生效满量程统计 (MONO12 为 4095; 帧未带位深注记时回退 dtype)\n"
+    "饱和占比按帧的生效满量程统计 (在合并前的原生帧上统计; MONO12 为 4095; 帧未带位深注记时回退 dtype)\n"
     "物理预测与任意形状整形: 迁移学习闭环整形页"
 )
 
@@ -445,7 +446,9 @@ class BeamQualityApp(QMainWindow):
         self._auto_target_spin.setDecimals(1)
         self._auto_target_spin.setSingleStep(5.0)
         self._auto_target_spin.setValue(DEFAULT_TARGETS[AUTO_STATISTIC_KEYS[0]])
-        self._auto_target_spin.setToolTip("自动曝光闭环的目标值 (8-bit 灰度 0-255)")
+        self._auto_target_spin.setToolTip(
+            "自动曝光闭环的目标值 (MONO8 灰度 0-255); 按当前帧生效满量程自动换算"
+        )
         target_form.addRow("目标灰度", self._auto_target_spin)
         exposure_layout.addLayout(target_form)
         layout.addWidget(exposure_box)
@@ -861,7 +864,16 @@ class BeamQualityApp(QMainWindow):
         # policy: 统计量算不出来 (空帧/换分辨率) 不该停掉闭环定时器, 等下一帧即可
         except (TypeError, ValueError):
             return
-        target = float(self._auto_target_spin.value())
+        # 目标灰度按 MONO8 (0-255) 录入, 必须换算到当前帧的生效满量程: 直接拿
+        # 200 去比 MONO12 的 raw counts 会把画面拉到 4.9% 相对亮度。
+        frame_full_scale = full_scale(
+            frame, getattr(source, "_cam", None)
+        )
+        try:
+            target = target_counts(float(self._auto_target_spin.value()), frame_full_scale)
+        # policy: 满量程读不出来时本周期不动相机, 等下一帧
+        except ValueError:
+            return
         wanted = next_exposure(
             stat,
             target,
@@ -869,7 +881,7 @@ class BeamQualityApp(QMainWindow):
             min_ms=self._exposure_spin.minimum(),
             max_ms=self._exposure_spin.maximum(),
         )
-        what = f"{label}={stat:.1f} (目标 {target:.0f})"
+        what = f"{label}={stat:.1f} (目标 {target:.0f}/{frame_full_scale:.0f})"
         if wanted is None:
             state = "已收敛" if is_converged(stat, target) else "已到曝光极限"
             self._auto_hint = f"自动曝光{state}: {what}"
@@ -964,6 +976,9 @@ class BeamQualityApp(QMainWindow):
                 arr,
                 center_method=self._center_method,
                 full_scale=effective_full_scale,
+                # 饱和必须在合并前的原生帧上统计, 否则 4 像素均值会把单个饱和
+                # 像素稀释到阈值以下 (「饱和 0 px」假通过)。
+                saturation_img=np.asarray(img),
             )
             return metrics.rescaled(scale) if scale != 1.0 else metrics
         # policy: 分析异常不该杀掉 30 Hz 定时器; 记录并让界面继续显示上一帧的结果

@@ -1,0 +1,63 @@
+{
+  "F1_g1_binning_trigger": {
+    "frame_shape": [
+      972,
+      1296
+    ],
+    "pixels": 1259712,
+    "edge_rule_would_bin": false,
+    "premise_holds": false,
+    "note": "972x1296 两个方向都未超过 1080/1920，旧边长规则本来就不 binning"
+  },
+  "F2_native_saturation": {
+    "native_saturated_pixels": 1,
+    "binned_max": 1023.75,
+    "sat_ratio_from_binned": 0.0,
+    "sat_ratio_with_native_frame": 0.00390625
+  },
+  "F3_mono8_target_conversion": {
+    "target_mono8": 200.0,
+    "mono8_frame_target_counts": 200.0,
+    "mono12_frame_target_counts": 3211.764705882353,
+    "mono12_target_fraction": 0.7843137254901962,
+    "uncorrected_fraction": 0.04884004884004884
+  },
+  "F4_gate_centroid_background": {
+    "run8_pedestal_median": 14.0,
+    "run8_peak": 2182.0,
+    "run8_beam_mass_fraction_above_pedestal": 0.04388226666024325,
+    "old_centroid_base": [
+      647.194673734159,
+      485.9999380832228
+    ],
+    "new_centroid_base": [
+      615.1313077334148,
+      551.7865485914955
+    ],
+    "old_response_to_1px_shift": [
+      0.013590315378110063,
+      0.005323914308235089
+    ],
+    "new_response_to_1px_shift": [
+      0.9899659282689299,
+      0.48783570450279967
+    ],
+    "dilution_factor_x": 0.01372806375455194,
+    "new_centroid_jitter_std": [
+      0.12695989805220587,
+      0.5188874704298688
+    ],
+    "g1_zero_pedestal_old": [
+      631.6329052502183,
+      504.599860899945
+    ],
+    "g1_zero_pedestal_new": [
+      614.3093667546174,
+      552.2862796833773
+    ],
+    "g1_delta": [
+      -17.32353849560093,
+      47.686418783432316
+    ]
+  }
+}

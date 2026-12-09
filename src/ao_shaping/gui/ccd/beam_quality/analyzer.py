@@ -5,7 +5,8 @@
 
 分析项:
 
-* 亮度统计: 峰值、均值、标准差、传感器饱和像素占比 (达到生效满量程);
+* 亮度统计: 峰值、均值、标准差、传感器饱和像素占比 (达到生效满量程;
+  在**原生分辨率**帧上统计, 不因分析前 2x2 binning 而漏报);
 * 质心: 扣除中值背景后的一阶矩 (过中心剖面的默认中心口径取椭圆拟合中心,
   见 :data:`CENTER_METHODS`);
 * 包围椭圆: 以 ``背景 + 0.5 * (峰值 - 背景)`` 二值化, 取最大连通域,
@@ -382,6 +383,10 @@ def bin_2x2(img: np.ndarray) -> np.ndarray:
 
     用于大靶面相机 (>1080p) 在 UI 线程里做实时分析前的降采样: 2688x1520
     降到 1344x760, 计算量降为 1/4, 坐标需由 ``FrameMetrics.rescaled(2.0)`` 还原。
+
+    注意: 均值合并会稀释饱和像素 —— 一个真实饱和的像素与 3 个背景像素合并后
+    不再达到阈值。饱和占比必须在**合并前**的原生帧上统计, 见
+    :func:`analyze_frame` 的 ``saturation_img``。
     """
     arr = _as_2d(img)
     h, w = arr.shape
@@ -451,6 +456,7 @@ def analyze_frame(
     profile_band: int = 1,
     center_method: str = DEFAULT_CENTER_METHOD,
     full_scale: float | None = None,
+    saturation_img: np.ndarray | None = None,
 ) -> FrameMetrics:
     """分析一帧灰度图, 返回 :class:`FrameMetrics`.
 
@@ -465,6 +471,10 @@ def analyze_frame(
         center_method: 中心计算方法键 (见 :data:`CENTER_METHODS`);
             决定过中心剖面与十字准线所用的 ``(cx, cy)``。
         full_scale: 生效满量程; ``None`` 使用兼容阈值 255.0, 否则必须为有限正值。
+        saturation_img: 统计饱和占比所用的**原生分辨率**帧。分析前若已做
+            :func:`bin_2x2`, 必须把合并前的帧传进来: 4 像素均值会把单个饱和
+            像素稀释到阈值以下, 让「饱和 0 px」的门禁假通过。``None`` 表示
+            ``img`` 本身就是原生帧 (默认, 保持旧行为)。
     """
     _validate_center_method(center_method)
     if full_scale is None:
@@ -479,6 +489,7 @@ def analyze_frame(
             raise ValueError("full_scale 必须是有限正值")
 
     arr = _as_2d(img)
+    sat_arr = arr if saturation_img is None else _as_2d(saturation_img)
     height, width = (int(arr.shape[0]), int(arr.shape[1]))
 
     # 峰值与 argmax 一次遍历同时得到 (argmax 索引处的值即最大值, 位等)。
@@ -487,10 +498,13 @@ def analyze_frame(
     mean_value = float(arr.mean()) if arr.size else 0.0
     std_value = float(arr.std()) if arr.size else 0.0
     # 峰值 < 阈值 ⇒ 整帧必无饱和像素, 短路跳过整帧布尔比较 (与显式统计位等)。
+    # 饱和在原生帧上统计 (``sat_arr``): bin_2x2 的均值合并会把单个饱和像素稀释到
+    # 阈值以下, 用合并后的帧统计会漏报。
+    sat_peak = float(sat_arr.max()) if sat_arr.size else 0.0
     sat_ratio = (
         0.0
-        if not arr.size or peak < sat_threshold
-        else float(np.count_nonzero(arr >= sat_threshold) / arr.size)
+        if not sat_arr.size or sat_peak < sat_threshold
+        else float(np.count_nonzero(sat_arr >= sat_threshold) / sat_arr.size)
     )
 
     bg = _background_estimate(arr) if background is None else float(background)

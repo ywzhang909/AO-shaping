@@ -1319,3 +1319,80 @@ def test_gaussian_jac_matches_finite_difference() -> None:
         minus[index] -= eps
         numeric = (gaussian_1d(x, *plus) - gaussian_1d(x, *minus)) / (2.0 * eps)
         assert analytic[:, index] == pytest.approx(numeric, abs=1e-4, rel=1e-4)
+
+
+# --------------------------------------------------------------------------- #
+# 闭环测量口径离线修正: binning 触发、原生帧饱和、曝光目标量纲
+# --------------------------------------------------------------------------- #
+
+
+def test_saturation_is_counted_on_native_frame_before_binning() -> None:
+    """2x2 均值会把单个饱和像素稀释到阈值以下，必须在原生帧统计。"""
+    native = np.zeros((16, 16), dtype=np.uint16)
+    native[3, 5] = 4095
+    native[8:12, 8:12] = 300  # 一个非饱和的亮斑，保证分析有信号
+    binned = bin_2x2(native)
+
+    assert float(binned.max()) < 4095.0  # 合并后确实看不到饱和了
+    assert analyze_frame(binned, full_scale=4095.0).sat_ratio == 0.0
+    got = analyze_frame(binned, full_scale=4095.0, saturation_img=native)
+    assert got.sat_ratio == pytest.approx(1.0 / 256.0)
+
+
+def test_target_counts_converts_mono8_to_sensor_full_scale() -> None:
+    """MONO8 目标 200 在 12-bit 帧上应是 3211.8 counts，而不是 200。"""
+    from ao_shaping.gui.ccd.beam_quality.exposure_control import target_counts
+
+    assert target_counts(200.0, 255.0) == pytest.approx(200.0)
+    assert target_counts(200.0, 4095.0) == pytest.approx(200.0 * 4095.0 / 255.0)
+    with pytest.raises(ValueError, match="full_scale"):
+        target_counts(200.0, 0.0)
+
+
+def test_app_analyze_keeps_native_saturation_when_binning(qt_app) -> None:
+    """界面分析链路: binning 后饱和占比仍来自合并前的原生帧。"""
+    from types import SimpleNamespace
+
+    from ao_shaping.gui.ccd.beam_quality.app import BeamQualityApp
+
+    window = BeamQualityApp()
+    camera = SimpleNamespace(effective_full_scale=lambda _img: 4095.0)
+    window._source = SimpleNamespace(_cam=camera)  # type: ignore[assignment]
+
+    native = np.zeros((1100, 2000), dtype=np.uint16)
+    native[500, 700] = 4095  # 单个饱和像素，2x2 均值后只剩 1023.75
+    native[400:420, 900:920] = 500
+    metrics = window._analyze(native)
+    assert metrics is not None
+    assert metrics.pixel_scale == pytest.approx(2.0)
+    assert metrics.sat_ratio == pytest.approx(1.0 / (1100 * 2000))
+
+    window._source = None
+    window.close()
+
+
+def test_auto_exposure_tick_converts_mono8_target_for_mono12_frame(qt_app) -> None:
+    """12-bit 帧: 目标 200(8-bit) 应换算成 3211.8 counts，曝光随之增大。"""
+    from types import SimpleNamespace
+
+    from ao_shaping.gui.ccd.beam_quality.app import BeamQualityApp
+
+    window = BeamQualityApp()
+    source = _FakeExposureSource(exposure_ms=20.0)
+    source._cam = SimpleNamespace(effective_full_scale=lambda _img: 4095.0)
+    window._source = source  # type: ignore[assignment]
+    window._auto_check.setChecked(True)
+    window._auto_timer.stop()
+    window._auto_stat_combo.setCurrentIndex(0)  # 最大值
+    window._auto_target_spin.setValue(200.0)
+    window._last_frame = np.full((8, 8), 1000, dtype=np.uint16)
+    window._last_frame_ts = time.monotonic()
+
+    window._on_auto_exposure_tick()
+    assert _pump_until(qt_app, lambda: not window._busy), "曝光作业应完成"
+    expected = 20.0 * (200.0 * 4095.0 / 255.0) / 1000.0
+    assert source.requests == pytest.approx([expected], abs=1e-3)
+    assert "3212/4095" in window._auto_hint
+
+    window._source = None
+    window.close()
