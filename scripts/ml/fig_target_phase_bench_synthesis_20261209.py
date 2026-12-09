@@ -257,7 +257,7 @@ def fig_synthesis_summary(evidence: dict, fwd: dict, amp: dict, verify: dict) ->
     ax.bar(x + 0.18, cv_mm, 0.35, alpha=0.4, label="实测 CV", color="#D9534F")
     ax.set_xticks(x, convs, fontsize=7)
     ax.set_ylim(0, 1.1)
-    ax.set_title("(b) 代理前向保真度（pilot 锚，幅度门控口径）", fontsize=8)
+    ax.set_title("(b) 代理前向保真度（pilot 锚，幅度门控口径；柱为中位数，判据表用逐帧平均绝对差）", fontsize=7)
     ax.legend(fontsize=6, frameon=False, loc="upper left")
 
     # (c) Gate ordering agreement
@@ -271,7 +271,7 @@ def fig_synthesis_summary(evidence: dict, fwd: dict, amp: dict, verify: dict) ->
         ax.bar(x[i], agrees[i], 0.5, color=color)
         ax.text(x[i], agrees[i] + 0.5, f"{agrees[i]}/{pairs[i]}", ha="center", fontsize=7)
     ax.axhline(21, color="gray", linestyle="--", linewidth=0.8)
-    ax.text(3.4, 21.5, "验收线 21/28", fontsize=6, color="gray")
+    ax.text(3.4, 21.5, "诊断门槛 21/28", fontsize=6, color="gray")
     ax.set_xticks(x, variants, fontsize=6.5, rotation=15)
     ax.set_ylim(0, 32)
     ax.set_ylabel("一致对数")
