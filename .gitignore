@@ -49,6 +49,9 @@ logs*
 logs/**/*.png
 logs/*.txt
 scripts/logs*
+# docs/logs = tracked process chronicles (reorg 2026-12-06); root logs/ stays ignored
+!docs/logs/
+!docs/logs/**
 src/ao_shaping.egg-info*
 .trae*
 .coverage
