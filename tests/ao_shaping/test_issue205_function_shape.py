@@ -78,6 +78,7 @@ _TRAIN_AMP = "src/ml/zernike/train_amp.py"
 _TRAIN_COEFF = "src/ml/zernike/train_coeff.py"
 _WF = "src/ao_shaping/tools/slm/transfer/workflow.py"
 _LUT = "src/ao_shaping/tools/slm/calibration/lut_runner.py"
+_MLF = "src/ao_shaping/tools/slm/calibration/diffraction_efficiency/movable_light_figures.py"
 _IO = "src/ao_shaping/utils/io/file.py"
 _DM = "src/ao_shaping/tools/kernels/device_mutex.py"
 _PAT = "src/ao_shaping/utils/image/target/patterns.py"
@@ -325,6 +326,19 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_LUT, "_lr_save_plot", 51, 1, 51),
     (_LUT, "_lr_lut_meta", 20, 0, 20),
     (_LUT, "_run_gray_scan", 115, 2, 91),
+    # 第 198 批① (2026-12-09): render_annotated_figure 323→148, 裁切窗/三面板/
+    # 汇总表/色标/图注逐字外提为 _draw_*/_crop_bounds (特征化网
+    # test_movable_light_figures.py 金表逐字节不变)。
+    (_MLF, "render_annotated_figure", 148, 1, 148),
+    (_MLF, "_crop_bounds", 42, 0, 42),
+    (_MLF, "_draw_zero", 13, 0, 13),
+    (_MLF, "_draw_target", 13, 0, 13),
+    (_MLF, "_draw_flat_panel", 11, 0, 11),
+    (_MLF, "_draw_shaping_panel", 30, 0, 30),
+    (_MLF, "_draw_blaze_panel", 52, 0, 52),
+    (_MLF, "_draw_quantity_table", 71, 3, 71),
+    (_MLF, "_draw_colorbar", 7, 0, 7),
+    (_MLF, "_draw_captions", 60, 0, 60),
     (_IO, "render_recorder_gif", 160, 4, 113),
     (_IO, "_gif_frames", 200, 5, 149),
     (_IO, "_render_gif_top_panels", 100, 6, 72),

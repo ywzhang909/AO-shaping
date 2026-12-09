@@ -6620,3 +6620,24 @@ load_dll 行 391→19 重钉 + 10 helper 行；容器 drivers 全套件 + 守卫
 `@click.command` 错位教训）；拆分与 call-graph `repin_spans.py` 重钉、wiki 引用
 推导必须同 commit（196/197 批欠账教训）；守卫行/尾节基线变更写理由注释；
 台账引用禁用词只描述不逐字引用（教训㊿）。
+
+**CI 全分片回归 ④（2026-12-09，迭代 7）**：`519624af` 上按 `pytest.yml` 分片边界
+全量复跑（11 分片，容器同构）——10 片绿；仅 `runners-gui-misc` **用例全绿
+（2327 passed）但进程退出码 139**：pytest 失败计数抓不到这类红，上一轮按"0 failed"
+口径收口因此漏网。二分定位到 `gui/ccd/test_beam_quality.py` 三枚 `test_trend_widget_*`
+（逐测试单进程复验：每枚单独退出即崩）——`close()` 只隐藏不销毁，顶层
+`TrendWidget` 的 QChart 树要等解释器退出才由 GC 析构，顺序错乱触发
+"shared QObject was deleted directly" + 堆损坏。修复为测试侧生命周期卫生：
+`close()` 后显式 `deleteLater()` + 泵事件（4 处），src 行为不变。容器复核最终
+提交内容：文件 42 绿 exit=0、`gui` 全目录 1548 绿 exit=0、完整分片 2327 绿 exit=0。
+
+**#205 第 198 批①（2026-12-09）**：`render_annotated_figure` 323→148。纯渲染函数
+**先补特征化网** `test_movable_light_figures.py`：合成采集走真 `analyze_movable_light`
+出报告，拦 `plt.close` 把渲染 figure 归一化成 artist 树（标题/标签文字与分数位/圆·矩
+窗口几何/extent·cmap·PowerNorm/汇总表逐格/色标/三行图注）钉成内嵌金表；重定基线走
+`AO_MLFIG_GOLDEN_UPDATE` opt-in 通道（沿用仓内惯例）；验牙：变异一处线宽金表当场红。
+拆分逐字外提 9 个 `_draw_*`/`_crop_bounds` helper（两枚 closure 上提为带参函数；
+一处 blaze 面板漏传参在自查抓到，未流入容器轮）。守卫 `test_issue205_function_shape.py`
+登记 10 行 + `_MLF` 常量同 commit（上限=实测，197 批先例）；本模块在 call-graph 双
+JSON/wiki/probe_flags 均零引用（逐处 grep 核实，无重钉义务）。容器复核（CI 分片边界）：
+金表 8 绿、root-guards 661 绿、tools 2374 绿，两片 exit=0。

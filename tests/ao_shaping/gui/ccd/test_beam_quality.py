@@ -324,6 +324,11 @@ def test_trend_widget_view_content_switching(qt_app) -> None:
     assert not widget._radius_view.isVisible()
     assert not widget._radius_method_combo.isEnabled(), "不看半径时口径下拉禁用"
     widget.close()
+    # close() 只隐藏不销毁；不显式 deleteLater 时顶层 TrendWidget 的
+    # QChart/QChartView 树要等解释器退出才由 GC 析构，顺序错乱即触发
+    # "shared QObject was deleted directly" + 堆损坏（分片 exit=139，
+    # 2026-12-09 CI sweep 实测：用例全绿但进程崩溃退出）。
+    widget.deleteLater()
     qt_app.processEvents()
 
 
@@ -361,6 +366,7 @@ def test_trend_widget_four_radius_methods(qt_app) -> None:
         fn = next(f for k, _l, f in RADIUS_METHODS if k == key)
         assert fn(base) == pytest.approx(expected), f"口径 {key} 公式不符"
     widget.close()
+    widget.deleteLater()
     qt_app.processEvents()
 
 
@@ -381,6 +387,7 @@ def test_trend_widget_radius_skips_nan_points(qt_app) -> None:
     assert _radius_points(widget._radius_series) == []
     assert widget._radius_axis_y.min() == pytest.approx(0.0)
     widget.close()
+    widget.deleteLater()
     qt_app.processEvents()
 
     # 只有椭圆、无高斯: 椭圆口径有点, 高斯口径该点被跳过
@@ -398,6 +405,7 @@ def test_trend_widget_radius_skips_nan_points(qt_app) -> None:
     ellipse_widget.refresh()
     assert _radius_points(ellipse_widget._radius_series) == []
     ellipse_widget.close()
+    ellipse_widget.deleteLater()
     qt_app.processEvents()
 
 

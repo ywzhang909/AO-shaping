@@ -16,6 +16,7 @@
 - **共享工作树并行会话 git 规程**：见 [docs/dev/shared_worktree_git_playbook.md](docs/dev/shared_worktree_git_playbook.md)（暂存/回滚前必读）。
 - **实验报告发布为页面**：见 [docs/dev/report_artifact.md](docs/dev/report_artifact.md)（`scripts/report/render_report_artifact.py` 渲染 → `publish_artifact`；页面是呈现层，证据仍以报告与 `data/` 为准）。
 - 细则与决策记录（SLM 物理 2π 灰度、渲染层降级等）：见 [docs/dev/agent_rules.md](docs/dev/agent_rules.md) §1–§2。
+- **文档体系分域**：数据采集计划放 [docs/dev/plans/](docs/dev/plans/README.md)（**每份必绑一个 GitHub issue 说明采集目的**）；过程流水账放 [docs/logs/](docs/logs/INDEX.md)（按 adaptive-optics / beam-shaping / device-calibration / software-infra 分域，纳入 git）；实验结论唯一事实源仍是 [report/](report/)；可反复照做的成功/失败经验沉淀为 [libs/skills/](libs/skills/)。重组总方案见 [docs/dev/reorg_plan_20261206.md](docs/dev/reorg_plan_20261206.md)（搬迁待批准）。
 
 ## Project Overview
 

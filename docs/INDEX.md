@@ -34,6 +34,17 @@
 | `scripts_functional_classification.md` | `scripts/` 功能二级分类与复用分析报告（2026-10-26）：在设备域一级分类上补 11 类功能二级分类，识别跨脚本重复功能与可复用函数，给出契约测试驱动、可逆的重构方案（未改动代码）；全量映射见 `scripts_functional_map.json` |
 | `scripts_issue_body.md` | `[分析] scripts/ 功能分类报告` 的**可直接粘贴 issue 正文**（`2e8977f7`）：摘要 + 11 类二级分类表 + 重复功能清单，供在 GitHub 立项时直接粘贴 |
 
+## 文档体系重组（2026-12-06 脚手架，待批准执行搬迁）
+
+| 文档 | 说明 |
+|---|---|
+| `dev/reorg_plan_20261206.md` | **重组总方案**：docs/dev / report / docs/logs / libs/skills 端到态、逐文件去向、provenance/CI 重写运行手册、运行时耦合红线、分阶段执行（**只描述，不含已执行的 git mv**） |
+| `dev/plans/README.md` | 数据采集计划目录规约：每份必绑 GitHub issue |
+| `dev/plans/issue_manifest.json` | 计划→issue 单一映射源；凭据恢复后由 `scripts/docs/create_plan_issues.sh` 建号回填 |
+| `logs/INDEX.md` | 过程流水账总入口（按领域 adaptive-optics / beam-shaping / device-calibration / software-infra），纳入版本跟踪 |
+| `beam_shaping/unified_measurement_standard.md` | 整形测量统一口径（论文级骨架，源自 dev/unified_shaping_measurement_standard_20261201.md） |
+| `beam_shaping/frame_stability_criterion.md` | 帧稳定性冻结判据（论文级骨架） |
+
 ## CLI / 用户
 
 | 文档 | 说明 |
