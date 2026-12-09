@@ -1,0 +1,118 @@
+{
+  "probe": "daheng_probe_p0p4_20261208",
+  "generated_at": "2026-12-08T13:44:00Z",
+  "event": {
+    "datetime_local": "2026-12-04 09:45:29.782 -> 09:45:35.064",
+    "tz": "+08:00",
+    "symptom": "连续模式等一帧 5 s 超时（CONTINUOUS_FRAME_TIMEOUT_S=5.0）"
+  },
+  "scope": "冻结规格 §5 P0-P4，只读（P5/P6 不在范围）",
+  "script": "scripts/slm/daheng_probe_p0p4_20261208.py",
+  "evidence_dir": "data/debug/daheng_probe_20261208T134354Z",
+  "frozen_spec_modified_elsewhere": true,
+  "frozen_spec_modification_note": "冻结报告 daheng_first_frame_timeout_20261208T1117Z.md 于 2026-12-08 21:33:54 被共享工作树中另一车道更新（含更完整 P0-P7 执行记录）；本车道未触碰该文件，也未并入其结果。",
+  "steps": {
+    "P0": {
+      "status": "ok",
+      "repo_root_bench_lock_exists": false,
+      "device_lock_path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\ao_shaping\\device_mutex\\bench.lock",
+      "lock_acquired": true,
+      "camera_opened_control_readonly": true,
+      "camera_sn_sha256_prefix8": "915a2a0e",
+      "camera_ip": "169.254.32.101",
+      "other_python_processes": [
+        {"pid": 79288, "cmdline": "qmlls.py"},
+        {"pid": 85724, "cmdline": "qmlls.py"},
+        {"pid": 80784, "cmdline": "probe launch shell (self)"}
+      ]
+    },
+    "P1": {
+      "status": "ok",
+      "device_num": 2,
+      "expected": {"915a2a0e": "169.254.32.101", "d52cbca7": "169.254.220.100"},
+      "cameras": [
+        {"model_name": "MER2-507-23GM NIR", "sn_sha256_prefix8": "915a2a0e", "ip": "169.254.32.101", "nic": "Realtek USB GbE Family Controller #2"},
+        {"model_name": "MER2-507-23GM NIR", "sn_sha256_prefix8": "d52cbca7", "ip": "169.254.220.100", "nic": "Realtek PCIe GbE Family Controller"}
+      ]
+    },
+    "P2": {
+      "status": "ok",
+      "snapshot": {
+        "TriggerMode": {"value": 0, "label": "Off"},
+        "TriggerSource": {"value": 0, "label": "Software"},
+        "TriggerSelector": {"value": 1, "label": "FrameStart"},
+        "TriggerActivation": {"value": 1, "label": "RisingEdge"},
+        "StreamAnnouncedBufferCount": 0,
+        "StreamBufferHandlingMode": {"value": 1, "label": "OldestFirst"},
+        "Width": 2592, "Height": 1944, "OffsetX": 0, "OffsetY": 0,
+        "Binning": "1x1",
+        "PayloadSize": 5038848,
+        "PixelFormat": {"value": 17301505, "label": "Mono8"},
+        "ExposureTime": 20.0, "ExposureAuto": {"value": 0, "label": "Off"},
+        "AcquisitionFrameRate": 23.3,
+        "WidthMax": 2592, "HeightMax": 1944
+      },
+      "clue_note": "P2 未见 H2/H3 现场线索：TriggerMode 非 On；announced=0（停流）/OldestFirst 不构成 H3。"
+    },
+    "P3": {
+      "status": "ok",
+      "probe_seconds": 5.0,
+      "delta": {
+        "StreamDeliveredFrameCount": 106,
+        "StreamIncompleteFrameCount": 0,
+        "StreamLostFrameCount": 0,
+        "StreamDeliveredPacketCount": 366095,
+        "StreamAnnouncedBufferCount": 10
+      },
+      "frames_total": 107,
+      "success_frames": 106,
+      "incomplete_frames": 0,
+      "timeout_frames": 1,
+      "exception_frames": 0,
+      "frame_size": "2592x1944 image_size=5038848",
+      "frame_id_range": "1..106 sequential",
+      "frame_interval_ms": 46.8,
+      "verdict": "流正常且取到 SUCCESS 帧 106 帧 ⇒ 现场正常，12-04 事件未复现（记快照，不据此否定 12-04）"
+    },
+    "P4": {
+      "status": "completed_cross_lane_p0p7",
+      "status_text": "本车道只读 P4 触发冻结停止条件（当前 ROI 2592x1944 与 1296x972 / 320x240 均不一致，两支都需写 Width/Height），本车道未写任何寄存器；事件窗口取帧已由跨车道 P0–P7 探针的 P3/P4 配置通道完成（该通道写 Width/Height + buffer_number=2 + StreamBufferHandlingMode=NewestOnly + TriggerMode=0 做因果对照），见报告 §8。",
+      "current_roi": "2592x1944@(0,0)",
+      "full_frame": {"width": 1296, "height": 972, "payload_size": 1259712, "roi_matches": false},
+      "small_frame": {"width": 320, "height": 240, "payload_size": 76800, "roi_matches": false},
+      "limbs_executed_by_this_lane": [],
+      "cross_lane_p3p4": {
+        "script": "scripts/ccd/daheng_first_frame_timeout_probe_20261208.py",
+        "evidence": "data/debug/daheng_first_frame_timeout_probe_20261208/probe.json",
+        "config_writes": "Width/Height + buffer_number_set=2 + StreamBufferHandlingMode=3(NewestOnly) + TriggerMode=0",
+        "limbs": [
+          {"camera": "A", "requested": "1296x972", "readback": "1296x972", "payload_size": 1259712, "success": 20, "attempts": 20, "delta_delivered": 20, "delta_incomplete": 0, "delta_packets": 17260},
+          {"camera": "A", "requested": "320x240", "readback": "320x240", "payload_size": 76800, "success": 20, "attempts": 20, "delta_delivered": 20, "delta_incomplete": 0, "delta_packets": 1100},
+          {"camera": "B", "requested": "1296x972", "readback": "1296x972", "payload_size": 1259712, "success": 20, "attempts": 20, "delta_delivered": 21, "delta_incomplete": 0, "delta_packets": 18123},
+          {"camera": "B", "requested": "320x240", "readback": "320x240", "payload_size": 76800, "success": 20, "attempts": 20, "delta_delivered": 0, "delta_incomplete": 0, "delta_packets": 0}
+        ],
+        "note": "B 小窗会话增量读 0 为 ~1 s 批量刷新读点假象（该 limb 仍 20/20 SUCCESS、shape (240,320)）；跨车道探针另有 daheng_stream_counter_refresh_probe_20261208.py 复核。"
+      }
+    }
+  },
+  "hypotheses": {
+    "H1": {"status": "现场未证实（事件窗口由跨车道配置通道测，12-04 仍无法判别）", "note": "A 以 2592x1944（payload 5,038,848 B，大于 1296x972 的 1,259,712 B）取到 106/106 SUCCESS、0 INCOMPLETE；本车道未在事件窗口 1296x972 取帧（需写寄存器），但跨车道 P0–P7 探针配置通道在 A 1296x972 与 320x240 上各取 20/20 SUCCESS、incomplete 0（见 P4.cross_lane_p3p4 与报告 §8）。两支一致：12-04 09:45 现场仍无法判别。"},
+    "H2": {"status": "现场未证实", "note": "本现场 TriggerMode=Off、P3 取到 106 帧；09:45 无触发寄存器回读，历史事件未证实亦未排除。"},
+    "H3": {"status": "现场未证实", "note": "本现场 OldestFirst、开流 announced=10、逐帧 106 SUCCESS；09:45 无缓冲数/处理模式回读，历史事件无法判别。"}
+  },
+  "release": {
+    "at": "2026-12-08T13:44:00Z",
+    "device_closed": true,
+    "close_error": null,
+    "lock_released": true,
+    "device_lock_path_exists": false,
+    "repo_root_bench_lock_exists": false,
+    "residual_python_processes": [
+      {"pid": 79288, "cmdline": "qmlls.py"},
+      {"pid": 80784, "cmdline": "probe launch shell (self)"},
+      {"pid": 85724, "cmdline": "qmlls.py"}
+    ],
+    "residual_verified": "pid 80784/87336 复查均 NoSuchProcess；两个 bench.lock 均不存在"
+  },
+  "conclusion_12_04": "本次 12-08 当前状态快照不能解释也不能否定 12-04 事件；09:45 现场缺逐帧 get_status、触发/缓冲/窗口寄存器回读、网卡计数器与采集前身份校验记录。取到 SUCCESS 帧不得据此否定 12-04 事件（冻结报告约束）。"
+}

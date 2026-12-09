@@ -26,6 +26,7 @@ from ao_shaping.drivers.ccd.ffmpeg import (
     FFmpegCameraError,
     ImageFolderCamera,
 )
+from ao_shaping.drivers.ccd.uvc import UvcCamera, UvcCameraError
 
 # 公开属性名 -> (要导入的模块, 该模块内的属性)。
 _LAZY_BACKENDS: dict[str, tuple[str, str]] = {
@@ -58,6 +59,8 @@ __all__ = [
     "FFmpegCamera",
     "FFmpegCameraError",
     "ImageFolderCamera",
+    "UvcCamera",
+    "UvcCameraError",
 ]
 
 

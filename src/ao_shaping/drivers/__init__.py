@@ -58,6 +58,8 @@ _LAZY_BACKENDS: dict[str, tuple[str, str]] = {
     "DahengCamera": ("ao_shaping.drivers.ccd.daheng", "DahengCamera"),
     "FFmpegCamera": ("ao_shaping.drivers.ccd.ffmpeg", "FFmpegCamera"),
     "FFmpegCameraError": ("ao_shaping.drivers.ccd.ffmpeg", "FFmpegCameraError"),
+    "UvcCamera": ("ao_shaping.drivers.ccd.uvc", "UvcCamera"),
+    "UvcCameraError": ("ao_shaping.drivers.ccd.uvc", "UvcCameraError"),
     "Santec": ("ao_shaping.drivers.slm.santec", "Santec"),
     "SantecError": ("ao_shaping.drivers.slm.santec", "SantecError"),
     "NidaqADC": ("ao_shaping.drivers.adc", "NidaqADC"),
@@ -79,6 +81,8 @@ __all__ += [
     "DahengCamera",
     "FFmpegCamera",
     "FFmpegCameraError",
+    "UvcCamera",
+    "UvcCameraError",
     "Santec",
     "SantecError",
     "NidaqADC",
@@ -101,6 +105,7 @@ if TYPE_CHECKING:
     from ao_shaping.drivers.adc import NidaqADC, NidaqADCError, NidaqADCNotFoundError
     from ao_shaping.drivers.ccd.daheng import DahengCamera
     from ao_shaping.drivers.ccd.ffmpeg import FFmpegCamera, FFmpegCameraError
+    from ao_shaping.drivers.ccd.uvc import UvcCamera, UvcCameraError
     from ao_shaping.drivers.ccd.miicam import MIICamera
     from ao_shaping.drivers.dm.micro import AsyncMicroDM
     from ao_shaping.drivers.dm.hadamard_dm import HadamardDM

@@ -21,6 +21,9 @@ ccd/
 │   ├── driver.py
 │   ├── _sdk_setup.py
 │   └── __init__.py
+├── uvc/                 # 通用 USB 摄像头 (OpenCV DirectShow, 无厂商 SDK)
+│   ├── driver.py
+│   └── __init__.py
 ├── dark_frames.py       # 按序列号分目录的暗帧配置库 (manifest 唯一索引, 曝光取设备回读真值)
 ├── pixel_size.py        # 像元尺寸按型号解析 (零导入叶子, 型号配置 → 已知型号表 → 报错)
 └── __init__.py          # 包入口 (MIICamera, DahengCamera, FFmpegCamera 等)
@@ -37,6 +40,8 @@ ccd/
 | `DahengCamera` | `daheng/driver.py` | 大恒相机管理器 |
 | `FFmpegCamera` | `ffmpeg/driver.py` | FFmpeg 相机 |
 | `ImageFolderCamera` | `ffmpeg/driver.py` | 图片文件夹相机 |
+| `UvcCamera` | `uvc/driver.py` | 通用 USB 摄像头 (OpenCV DirectShow; 仅索引寻址) |
+| `UvcCameraError` | `uvc/driver.py` | UVC 后端异常 |
 
 ### 暗帧配置库 (`dark_frames.py` + `BaseCamera` 入口)
 
@@ -68,7 +73,7 @@ manifest (`ao_shaping.ccd.dark_frames/v1`) 是**唯一索引**(不 glob 阵列),
 | `create_camera(camera_type, cam_id=0, exposure_time_ms=20.0, **kwargs)` | 构造但**不 open** 的相机实例; 未知类型 `ValueError`, 后端 SDK 缺失 `ImportError` |
 | `list_camera_types()` | 已注册类型名排序列表 |
 
-已注册: `daheng` / `miicam` / `ffmpeg` / `image_folder`。惰性解析保证某个后端 SDK 缺失时仅在该类型被请求时失败, 也避免与从本模块导入 `ExposureTime` 的后端发生循环导入。
+已注册: `daheng` / `miicam` / `ffmpeg` / `image_folder` / `uvc`。`uvc` 的 OpenCV 是**可选运行时依赖** (惰性导入, 缺失时抛带安装提示的 `ImportError`, 不改 `pyproject.toml`)。惰性解析保证某个后端 SDK 缺失时仅在该类型被请求时失败, 也避免与从本模块导入 `ExposureTime` 的后端发生循环导入。
 
 > Daheng 后端在模块导入时吞掉 SDK `ImportError` (留下未定义的 `gx`), 因此 `create_camera("daheng")` 会把构造期的 `NameError` 归一化为 `ImportError`。
 
@@ -117,7 +122,8 @@ cam.auto_exposure(
 > 后端实现该契约的单一入口是 `get_exposure_time_ms()`:
 > `DahengCamera` 读 GenICam `ExposureTime` 特征 (设备真值);
 > `MIICamera` 返回驱动侧**已钳制 + 已量化到整数微秒**的缓存 (SDK 无可靠 `ExpoTime` getter,
-> 帧信息里的 `expotime` 也不回读), 量化规则见 `MIICamera._quantize_exposure_us()`。
+> 帧信息里的 `expotime` 也不回读), 量化规则见 `MIICamera._quantize_exposure_us()`;
+> `UvcCamera` 读 `CAP_PROP_EXPOSURE` (log2 秒 → ms), 并把设备**截断到整数档**后的值写回缓存。
 > 基类 `BaseCamera.get_exposure_time_ms()` 只能读 `exposure_time_ms` / `exposure_time` 缓存 ——
 > **有设备回读能力的后端必须覆写它**, 否则会静默退回缓存, 那正是 issue #32 的缺陷形态。
 
@@ -195,6 +201,7 @@ MIICam 为 `put_Option(MIICAM_OPTION_FLUSH, 3)`、临时句柄 Stop/Close、流 
 | `SimPibCCD` (`--cam-type sim`) | 孪生口径 | `pixel_size_um = CCD_PIXEL_UM` (与 `SimPibSystem` 的远场标度同源) |
 | `SimulatedCCD` | 构造参数 | `SimulatedCCD(pixel_size_um=...)`, 默认 `0` (通用仿真相机没有固定物理口径) |
 | `FFmpegCamera` / `ImageFolderCamera` | — | 沿用基类 `0` (视频/图集回放没有可靠的物理标度) |
+| `UvcCamera` | — | 沿用基类 `0` (设备未文档化像元尺寸, 不猜数) |
 
 **大恒为什么按型号而不是按序列号**: 像元尺寸是**型号属性**, 同一型号的多台相机共用同一个值;
 按序列号存 (`CCDParams`) 会让每接一台新相机都要重新登记同一个数。配置文件
@@ -301,6 +308,7 @@ supported_bit_depths = tuple(_BIT_DEPTH_PIXEL_FORMATS)
 | `MIICamera` | `_init_bit_depth()` 按 `cam.MaxBitDepth()` **回读**写入契约属性 `bit_depth` (高位深模式 = 传感器真值, 8-bit 与所有回落分支 = 8) | 同上 |
 | `FFmpegCamera` | 恒 `None` (回放源无位深真值) | 多帧平均显式标注 `full_scale=self._full_scale(dtype)`, 值等于 dtype 兜底 —— 让「按 dtype」成为被声明的选择而非隐式默认 |
 | `ImageFolderCamera` | 恒 `None` | 多帧平均返回**裸 uint8 数组** (非 `AveragedFrame`), 无显式标注, 走 dtype 兜底 (uint8 → 255) |
+| `UvcCamera` | 恒 `8` (DirectShow 交付 YUY2/8 bit, 无可切档位) | 多帧平均显式标注 `full_scale=self._full_scale(first.dtype)` = 255; 单帧保持 `uint8` |
 | `SimulatedCCD` / `SimPibCCD` | 不声明 → `None` | 走基类兜底 |
 
 ⚠️ **单帧路径没有 `AveragedFrame` 标注** (`get_numpy_image(n_sample=1)` 直接返回后端的裸
@@ -346,6 +354,11 @@ uint8/uint16 数组), 所以判据必须经**相机实例**取满量程, 不能�
   - **注意**: `get_numpy_image` 的 `skip_first=True` 只丢 1 帧, **不足以**覆盖本坑; 且 MiiCam 走 Stop→设置→重启拉流, 天然没有这个问题 —— 两者不可混为一谈。**2026-12-08 优化**: `auto_exposure` 阶段 2 循环内改用 `skip_first=False` (与 `reset_exposure_time` 的 3 帧排空不重复, 每轮迭代省 1 帧); 循环前首次取帧仍保留 `skip_first=True`。离线锁定: `tests/ao_shaping/drivers/ccd/daheng/test_driver_audit_fixes.py::TestDrainDecisionUsesTheDeviceReadback::test_skip_first_false_after_reset_returns_new_exposure`。
   - **复核 (2026-10-22)**: 因上述错档, 2026-10-20 的三份阶梯记录 (`data/debug/light_level_probe/20261020_092526` / `20261020_092550` / `20261020_093523`) **整份作废**, 只保留作危害实例; 引用了它们的**定量**结论必须重验。修复后用 `diagnose_light_level.py` 重录 (相机 FJB24112232, 2026-10-22 09:02, `data/debug/light_level_probe/20261022_090226`): 0.05 ms→2 counts (读出噪声底)、0.2→5、1→24、2→45、5→109、10→213、20→255 (饱和) —— **逐档严格线性, 无错档台阶** ⇒ 本台实验系统当前可用曝光窗口 **1–10 ms**, 20 ms 起饱和; 阶梯不再需要为「错档」留冗余档位。
   - **另一个独立陷阱 (同源不同因)**: 曝光上限估计 (倍增阶梯 + 线性外推) 会被**噪声底**毒化 —— 阶梯最低档画面无光、峰值只有读出噪声 (2 counts), 而估计器原先只跳过「零峰」帧, 于是噪声帧进入外推: `0.02 ms × 0.9 / (2/255) = 2.295 ms`, × headroom 0.9 = **2.0655 ms** (比真值低约 30 倍), 随后的安全检查因此拒掉合法曝光。已修为「峰值须显著高于该帧自身噪声底」(稳健量 1.4826·MAD, k=4; 见 `utils/image/exposure_control.py`); 真机复核: 2.0655 ms → **75.5 ms**。**两个坑会同时出现**: 陈旧帧让读数错档, 噪声底让上限被压低 —— 修一个不够。
+
+- **通用 UVC 摄像头 (OpenCV DirectShow) 的三条硬约束** (2026-12-08 实测, 设备 `USB2.0 PC CAMERA` / VID_1908&PID_2310):
+  ① **曝光是 log2(秒) 且设备截断到整数档**, 请求 20 ms (log2≈-5.64) 实际回读 -5 ⇒ 31.25 ms; 越界钳到 `[-8, 0]` (3.906–1000 ms)。必须回读 `CAP_PROP_EXPOSURE` 当生效真值, 不能拿请求值, 否则重演 issue #32。写入后还有 1~2 帧旧曝光画面, `UvcCamera.reset_exposure_time` 因此消费 `EXPOSURE_CHANGE_DISCARD_FRAMES`(=3) 帧。
+  ② **开窗不可信**: 请求 352×288/320×240 等尺寸被静默改成 640×360, 只有全帧 640×480 可靠。驱动因此只接受全帧开窗, 其余抛 `CameraError`, 不返回「看起来生效」的假窗口。
+  ③ **自动曝光无法回读**: `CAP_PROP_AUTO_EXPOSURE` 写 `1.0` 确实改变亮度 (~100 vs ~7), 但回读恒 `-1.0`, 无法确认档位; 驱动明确报错, 不返回编造的状态。按设备名/moniker 打不开相机, 只能用索引 (`get_cam_list()` 逐索引试探); 8 bit 位深是 DirectShow 交付事实。离线锁定: `tests/ao_shaping/drivers/ccd/test_uvc_camera.py` (假 cv2, 不接硬件)。
 
 ## 包入口
 

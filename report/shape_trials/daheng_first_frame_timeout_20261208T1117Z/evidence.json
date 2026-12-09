@@ -1,0 +1,491 @@
+{
+  "schema": "daheng_first_frame_timeout/evidence/1",
+  "generated_at_utc": "2026-12-08T11:57:58.128035+00:00",
+  "probe_log": {
+    "path": "report\\shape_trials\\direction_amplitude_abba_20261201\\run8_probe.log",
+    "log_start_ts": "09:45:09.259",
+    "anchors": {
+      "open_cam": {
+        "present": true,
+        "ts": "09:45:28.569",
+        "snippet": "9:45:28.569 | INFO     | ao_shaping.drivers.ccd.daheng.driver:__update_prope rties:1058 - Open cam FJB24112219 success. width=1296, height=972 2026-12-04 09:45:28.602 | INFO     | __main__:_verify_camera_bit_depth:1973 - 相机位深: 12 bit (设备回读 = 请求值, 满量程 4095) 2026-12-04 09:45:28.709 | DEBUG    | ao_sha"
+      },
+      "bit_depth": {
+        "present": true,
+        "ts": "09:45:28.602",
+        "snippet": " height=972 2026-12-04 09:45:28.602 | INFO     | __main__:_verify_camera_bit_depth:1973 - 相机位深: 12 bit (设备回读 = 请求值, 满量程 4095) 2026-12-04 09:45:28.709 | DEBUG    | ao_shaping.drivers.slm.santec.driver:_read_ide ntity:1046 - SLM #1 driveboardID: 22030108 2026-12-04 09:45:28.712 | INFO     | __main__:r"
+      },
+      "stage1": {
+        "present": true,
+        "ts": "09:45:29.782",
+        "snippet": "1 自动等待 200.0ms (按最大灰度变化估算) 2026-12-04 09:45:29.782 | INFO     | __main__:run_probe:1692 - [阶段一] 曝光阶梯 (平场): 2026-12-04 09:45:34.856 | INFO     | ao_shaping.utils.io.file:load_config:1789\u001b [0m - 已加载slm设备(22030108)配置文件 2026-12-04 09:45:34.858 | INFO     | ao_shaping.utils.io.file:save_config:1814\u001b [0m "
+      },
+      "trigger_timeout": {
+        "present": true,
+        "ts": "09:45:35.064",
+        "snippet": "shot raise CameraError( ...<4 lines>... ) ao_shaping.drivers.ccd.base.CameraError: Daheng 连续模式下等待一帧超时 (5 s): 连续模式无帧到达, 请确认取流已开启 (stream_on)、相机在线、网线连接正常 (长曝光需在实例上 调大 continuous_frame_timeout_s) "
+      },
+      "exposure_range": {
+        "present": true,
+        "ts": "09:45:28.550",
+        "snippet": ":28.550 | INFO     | ao_shaping.drivers.ccd.daheng.driver:_configure_ope ned_device:376 - Exposure time range: 20.0~1000000.0 µs (0.020~1000.000 ms) 2026-12-04 09:45:28.566 | INFO     | ao_shaping.utils.io.file:load_config:1781\u001b [0m - 未找到ccd设备(FJB24112219)配置文件，使用默认参数 2026-12-04 09:45:28.569 | INFO  "
+      },
+      "no_config": {
+        "present": true,
+        "ts": "09:45:28.566",
+        "snippet": "ms) 2026-12-04 09:45:28.566 | INFO     | ao_shaping.utils.io.file:load_config:1781\u001b [0m - 未找到ccd设备(FJB24112219)配置文件，使用默认参数 2026-12-04 09:45:28.569 | INFO     | ao_shaping.drivers.ccd.daheng.driver:__update_prope rties:1058 - Open cam FJB24112219 success. width=1296, height=972 2026-12-04 09:45:28.60"
+      },
+      "devices_ready": {
+        "present": true,
+        "ts": "09:45:28.712",
+        "snippet": " #1 driveboardID: 22030108 2026-12-04 09:45:28.712 | INFO     | __main__:run_probe:1621 - 设备就绪: SL M #1 (序列号 22030108), 相机 daheng #0 (序列号 FJB24112219) 2026-12-04 09:45:28.713 | INFO     | __main__:run_probe:1628 - 相机曝光范围: 0.02-1000 ms 2026-12-04 09:45:29.247 | INFO     | __main__:run_probe:1656 - 光通"
+      },
+      "slm_write": {
+        "present": true,
+        "ts": "09:45:29.528",
+        "snippet": " (错误码: 1, 操作失败) 2026-12-04 09:45:29.528 | DEBUG    | ao_shaping.drivers.slm.santec.driver:_write_to _memory:2699 - 相位数据已写入SLM #1 内存#45 2026-12-04 09:45:29.581 | DEBUG    | ao_shaping.drivers.slm.santec.driver:display_d ata:1643 - SLM #1 自动等待 200.0ms (按最大灰度变化估算) 2026-12-04 09:45:29.782 | INFO     | _"
+      }
+    },
+    "trigger_string_hits": {
+      "TriggerMode": 0,
+      "Trigger": 0,
+      "set_trigger_mode": 0
+    },
+    "trigger_string_hits_caveat": "缺少 TriggerMode 日志不能证明设备侧 TriggerMode=Off：事件当刻的 initialize() 完全不写该特征。",
+    "traceback_frames": [
+      {
+        "file": "probe_optical_path_validity.py",
+        "line": 2023,
+        "func": "<module>"
+      },
+      {
+        "file": "probe_optical_path_validity.py",
+        "line": 1310,
+        "func": "main"
+      },
+      {
+        "file": "probe_optical_path_validity.py",
+        "line": 1693,
+        "func": "run_probe"
+      },
+      {
+        "file": "probe_optical_path_validity.py",
+        "line": 403,
+        "func": "measure_exposure_ladder"
+      },
+      {
+        "file": "probe_optical_path_validity.py",
+        "line": 346,
+        "func": "capture_frames"
+      },
+      {
+        "file": "driver.py",
+        "line": 900,
+        "func": "get_numpy_image"
+      },
+      {
+        "file": "driver.py",
+        "line": 881,
+        "func": "__take_one_shot"
+      }
+    ],
+    "camera_opened": {
+      "sn_sha256_8": "915a2a0e",
+      "width": 1296,
+      "height": 972
+    },
+    "exception_text": "Daheng 连续模式下等待一帧超时 (5 s): 连续模式无帧到达, 请确认取流已开启 (stream_on)、相机在线、网线连接正常 (长曝光需在实例上 调大 continuous_frame_timeout_s)"
+  },
+  "chain_console": {
+    "path": "report\\shape_trials\\direction_amplitude_abba_20261201\\run8_chain_console.log",
+    "n_lines": 110,
+    "started_at": "2026-12-04T09:45:06+08:00",
+    "camera_creation": [
+      "\u001b[32m2026-12-04 09:45:27.356\u001b[0m | \u001b[34m\u001b[1mDEBUG   \u001b[0m | \u001b[36mao_shaping.drivers.ccd.common\u001b[0m:\u001b[36mcreate_camera\u001b[0",
+      "m:\u001b[36m272\u001b[0m - \u001b[34m\u001b[1mCreating camera type=daheng cam_id=0\u001b[0m"
+    ],
+    "dark_frame_precondition": [
+      "[2026-12-04T09:45:06+08:00]   4. 同曝光暗场已就位: data/ccd_configs/ccd/FJB24112232/darks/dark-exp-0.08ms.npz"
+    ],
+    "cam_id_zero_hits": [
+      "m:\u001b[36m272\u001b[0m - \u001b[34m\u001b[1mCreating camera type=daheng cam_id=0\u001b[0m"
+    ]
+  },
+  "capture_manifest": {
+    "path": "data\\capture\\run8_e1e2e3_20261207T130948Z\\manifest.json",
+    "n_samples": 86,
+    "n_frames": 1096,
+    "frames_per_sample_hist": {
+      "3": 4,
+      "5": 12,
+      "6": 4,
+      "7": 4,
+      "8": 4,
+      "9": 4,
+      "10": 8,
+      "11": 4,
+      "12": 4,
+      "13": 12,
+      "14": 4,
+      "20": 14,
+      "23": 4,
+      "37": 4
+    },
+    "intra_frame_gap_s": {
+      "min": 0.0033769,
+      "median": 0.040202749999999995,
+      "p99": 0.0420778,
+      "max": 0.0428695,
+      "n": 1010
+    },
+    "cross_sample_gap_s": {
+      "min": 1.5047324,
+      "median": 4.8262335,
+      "max": 17.3089801
+    },
+    "cross_sample_gap_top5": [
+      {
+        "i": 1,
+        "label": "ramp_x_64_-1",
+        "gap_s": 17.3089801
+      },
+      {
+        "i": 79,
+        "label": "aE1_amp0.030_b01_p2_-",
+        "gap_s": 16.9298626
+      },
+      {
+        "i": 85,
+        "label": "reference_end",
+        "gap_s": 16.2407378
+      },
+      {
+        "i": 20,
+        "label": "aE2_amp0.060_b01_p3_+",
+        "gap_s": 16.2096736
+      },
+      {
+        "i": 78,
+        "label": "aE1_amp0.030_b01_p1_-",
+        "gap_s": 16.1620137
+      }
+    ],
+    "any_gap_in_5s_band": [
+      {
+        "i": 26,
+        "label": "aE3_amp0.060_b01_p0_+",
+        "gap_s": 5.9009326
+      },
+      {
+        "i": 9,
+        "label": "aE2_amp0.090_b02_p0_+",
+        "gap_s": 5.709308
+      },
+      {
+        "i": 32,
+        "label": "aE3_amp0.030_b01_p2_-",
+        "gap_s": 5.658808
+      },
+      {
+        "i": 12,
+        "label": "aE2_amp0.090_b02_p3_+",
+        "gap_s": 5.6574361
+      },
+      {
+        "i": 66,
+        "label": "aE1_amp0.090_b02_p2_-",
+        "gap_s": 5.6402263
+      },
+      {
+        "i": 8,
+        "label": "ramp_y_128_1",
+        "gap_s": 5.628378
+      },
+      {
+        "i": 29,
+        "label": "aE3_amp0.060_b01_p3_+",
+        "gap_s": 5.5354843
+      },
+      {
+        "i": 83,
+        "label": "aE3_amp0.060_b02_p2_-",
+        "gap_s": 4.9187328
+      },
+      {
+        "i": 31,
+        "label": "aE3_amp0.030_b01_p1_-",
+        "gap_s": 4.8927035
+      },
+      {
+        "i": 52,
+        "label": "aE3_amp0.090_b02_p1_-",
+        "gap_s": 4.8262335
+      },
+      {
+        "i": 25,
+        "label": "reference_mid01",
+        "gap_s": 4.731036
+      },
+      {
+        "i": 27,
+        "label": "aE3_amp0.060_b01_p1_-",
+        "gap_s": 4.7304699
+      },
+      {
+        "i": 7,
+        "label": "ramp_y_128_-1",
+        "gap_s": 4.6936511
+      },
+      {
+        "i": 14,
+        "label": "aE1_amp0.060_b01_p1_-",
+        "gap_s": 4.6506938
+      },
+      {
+        "i": 61,
+        "label": "aE2_amp0.060_b02_p1_-",
+        "gap_s": 4.5807787
+      }
+    ],
+    "intra_gap_over_1s": []
+  },
+  "capture_stats": {
+    "path": "data\\capture\\run8_e1e2e3_20261207T130948Z\\run8_capture_stats.json",
+    "generated_at_utc": "2026-12-07T13:33:13.797679+00:00",
+    "n_probes": 86,
+    "n_references": 6,
+    "frames_per_probe": 20,
+    "frames_actual": {
+      "total": 1096,
+      "min": 3,
+      "max": 37,
+      "distribution_frames_to_probes": {
+        "10": 8,
+        "11": 4,
+        "12": 4,
+        "13": 12,
+        "14": 4,
+        "20": 14,
+        "23": 4,
+        "3": 4,
+        "37": 4,
+        "5": 12,
+        "6": 4,
+        "7": 4,
+        "8": 4,
+        "9": 4
+      },
+      "references_min": 20,
+      "references_max": 20
+    },
+    "settle_summary": {
+      "n_rows": 86,
+      "n_settled": 77,
+      "n_timeout": 9,
+      "waited_s_settled_max": 15.563614200000302,
+      "waited_s_settled_median": 4.24591959999816,
+      "timeout_waited_s_max": 16.462968299994827,
+      "timeout_reasons": [
+        "timeout"
+      ]
+    },
+    "note": "settle 超时是 SLM 面板稳定门等待（timeout_reasons=['timeout']），与相机取帧的 5 s 超时无关。"
+  },
+  "identity_preverify": {
+    "path": "data\\capture\\run8_e1e2e3_20261207T130948Z\\camera_serial_preverify.json",
+    "generated_at_utc": "2026-12-07T13:10:23.428250+00:00",
+    "checked_at_utc": "2026-12-07T13:10:23.428263+00:00",
+    "device_count": 1,
+    "requested_sn": "FJB24112232",
+    "sn_match": true,
+    "sn_hits": 1,
+    "forbidden_ip": "169.254.32.101",
+    "forbidden_ip_present": false,
+    "ok": true,
+    "device": {
+      "sn_sha256_8": "d52cbca7",
+      "ip": "169.254.220.100",
+      "nic_mac": "74-D4-DD-C2-85-54",
+      "nic_description": "Realtek PCIe GbE Family Controller",
+      "model_name": "MER2-507-23GM NIR"
+    }
+  },
+  "sn_identity": {
+    "log_sn_sha256_8": "915a2a0e",
+    "target_sn_sha256_8": "d52cbca7",
+    "same_camera": false,
+    "sources": [
+      {
+        "path": "report\\hardware_checks\\dual_spot_fsm_camera_ops_20261203.md",
+        "sn_hash_values": [
+          "915a2a0e",
+          "d52cbca7"
+        ],
+        "ips": [
+          "169.254.220.100",
+          "169.254.32.101"
+        ],
+        "log_sn_matches_sn_hash": true
+      }
+    ]
+  },
+  "prior_state_20261204": {
+    "temp_dir": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\cam_ae_fix_20261204",
+    "available": true,
+    "in_repo_quotes": {
+      "path": "report\\hardware_checks\\daheng_camera_ae_trigger_fix_20261204.md",
+      "table_rows": [
+        "| 连续（全幅） | 1296×972 | 1,259,712 B | **10/10 INCOMPLETE**（max 0.199 s） |",
+        "| 触发（全幅） | 1296×972 | 1,259,712 B | **10/10 INCOMPLETE**（max 0.288 s） |",
+        "| 连续（小窗） | 320×240 | 76,800 B | **10/10 SUCCESS**（max 0.0105 s） |"
+      ],
+      "has_100pct_incomplete_fullframe": true,
+      "camera_b_all_success": true
+    },
+    "diag_cam0": {
+      "path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\cam_ae_fix_20261204\\diag_cam0.stdout.txt",
+      "mtime_utc": "2026-12-03T19:14:33.944340+00:00",
+      "runs": [
+        {
+          "tag": "cont_full",
+          "cam_id": 0,
+          "trigger": false,
+          "width": 1296,
+          "height": 972,
+          "payload": 1259712,
+          "statuses": {
+            "-1": 10
+          },
+          "n": 10,
+          "max_dt_s": 0.1991,
+          "avg_dt_s": 0.0557
+        },
+        {
+          "tag": "trig_full",
+          "cam_id": 0,
+          "trigger": true,
+          "width": 1296,
+          "height": 972,
+          "payload": 1259712,
+          "statuses": {
+            "-1": 10
+          },
+          "n": 10,
+          "max_dt_s": 0.2883,
+          "avg_dt_s": 0.2574
+        },
+        {
+          "tag": "trig_320x240",
+          "cam_id": 0,
+          "trigger": true,
+          "width": 320,
+          "height": 240,
+          "payload": 76800,
+          "statuses": {
+            "0": 7,
+            "None": 2,
+            "-1": 1
+          },
+          "n": 10,
+          "max_dt_s": 1.001,
+          "avg_dt_s": 0.2327
+        },
+        {
+          "tag": "cont_320x240",
+          "cam_id": 0,
+          "trigger": false,
+          "width": 320,
+          "height": 240,
+          "payload": 76800,
+          "statuses": {
+            "0": 10
+          },
+          "n": 10,
+          "max_dt_s": 0.0105,
+          "avg_dt_s": 0.0103
+        }
+      ]
+    },
+    "release_confirm": {
+      "path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\cam_ae_fix_20261204\\release_confirm.stdout.txt",
+      "mtime_utc": "2026-12-03T19:16:00.513164+00:00",
+      "enum_count": 2,
+      "devices": [
+        {
+          "index": 1,
+          "sn_sha256_8": "915a2a0e",
+          "ip": "169.254.32.101",
+          "nic_description": "Realtek USB GbE Family Controller #2",
+          "nic_ip": "169.254.32.234"
+        },
+        {
+          "index": 2,
+          "sn_sha256_8": "d52cbca7",
+          "ip": "169.254.220.100",
+          "nic_description": "Realtek PCIe GbE Family Controller",
+          "nic_ip": "169.254.220.164"
+        }
+      ],
+      "checks": [
+        {
+          "cam_id": 0,
+          "sn_sha256_8": "915a2a0e",
+          "trigger_mode": [
+            0,
+            "Off"
+          ],
+          "trigger_source": [
+            0,
+            "Software"
+          ],
+          "closed": true
+        },
+        {
+          "cam_id": 1,
+          "sn_sha256_8": "d52cbca7",
+          "trigger_mode": [
+            0,
+            "Off"
+          ],
+          "trigger_source": [
+            0,
+            "Software"
+          ],
+          "closed": true
+        }
+      ],
+      "all_trigger_off": true
+    }
+  },
+  "git_provenance": {
+    "head": "9072659e 2026-12-08T19:50:59+08:00 feat(slm): 闭环热启动复用最优相位并接入参考环能量口径",
+    "event_time_local": "2026-12-04T09:45:35+08:00",
+    "event_commit": "a60e61a9 2026-12-04T09:41:47+08:00 feat(dual_spot_fsm): 双光斑快反 FSM 闭环移植（核心库 / 界面 / 自动整定 / 仿真验证）",
+    "commits": {
+      "e164b032": "e164b032 2026-12-03T19:31:12+08:00 feat(ccd): 增加大恒相机触发接口与有界等待",
+      "2a7cbf79": "2a7cbf79 2026-12-03T23:18:54+08:00 daheng ccd: 连续模式取帧加有界超时, 消除无帧静默死循环",
+      "f532c028": "f532c028 2026-12-08T04:10:12+08:00 ﻿Merge local worktree changes before GitHub merge (local-wins)"
+    },
+    "set_acquisition_buffer_number_commits": [
+      "f532c028 2026-12-08T04:10:12+08:00 ﻿Merge local worktree changes before GitHub merge (local-wins)"
+    ],
+    "set_buffer_present_at_event": false,
+    "event_version_resets_trigger": false,
+    "driver_now": {
+      "stream_buffer_count": 2,
+      "docstring_says_buffer": 4,
+      "docstring_line": 343,
+      "doc_matches_constant": false
+    }
+  },
+  "step0_docstring_claim": {
+    "path": "report\\shape_trials\\direction_amplitude_abba_20261201\\_run8_step0_camera_prep.py",
+    "claims_trigger_on": true,
+    "quoted_lines": [
+      "cam_id=0  sn=FJB24112219  169.254.32.101   ← 另一车道新接的相机",
+      "cam_id=1  sn=FJB24112232  169.254.220.100  ← 原相机 FJB24112232（run6/run7 用）",
+      "run6/run7 时只接了一台，cam_id=0 就是原相机；本次 id=0 命中的是另一台，",
+      "其 ``TriggerMode=On``（软触发）、窗口 1296x972 —— 连续采集路径从不发触发，"
+    ]
+  }
+}

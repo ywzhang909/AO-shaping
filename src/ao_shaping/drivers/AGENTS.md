@@ -28,7 +28,7 @@ drivers/
 
 | 子包 | 文档 | 主要内容 |
 |------|------|----------|
-| `ccd/` | [ccd/AGENTS.md](ccd/AGENTS.md) | 相机驱动 (BaseCamera, Daheng, MiiCam, FFmpeg) |
+| `ccd/` | [ccd/AGENTS.md](ccd/AGENTS.md) | 相机驱动 (BaseCamera, Daheng, MiiCam, FFmpeg, UVC) |
 | `dm/` | [dm/AGENTS.md](dm/AGENTS.md) | 变形镜驱动 (NLight, Micro-DM, Hadamard) |
 | `slm/` | [slm/AGENTS.md](slm/AGENTS.md) | SLM 驱动 (Santec SLM-200), 标定, 波前校正 |
 | `wfs/` | [wfs/AGENTS.md](wfs/AGENTS.md) | 波前传感器 (Thorlab WFS) |
@@ -161,6 +161,7 @@ class MyDriver(Device):
 | Santec SLM200 SLM#2 (532nm) | 序列号 23020026 (2026-09-16 起权威); 1920×1200; @532nm 2π 灰度典型读数 998 (`Santec.get_wavelength_info()[1]` 设备动态查询); 与 SLM#1 为**两台独立设备** (见下方 #58 收口结论) |
 | Daheng MER2-507-23GM NIR CCD | 序列号 FJB24112232; 2592×1944; uint8; 像元 **2.2 µm** (用户 2026-09-21 权威确认, 现登记在型号级配置 `data/ccd_configs/ccd/models.json` 的 `MER2-507-23GM` 下, 驱动经 `cam.pixel_size_um` 暴露); 地址 **169.254.220.100** (2026-11-16 由官方 SDK `update_device_list()` 子网枚举所得, 链接本地直连网卡; 在线检查一律走 SDK 枚举, **不依赖固定 IP、不 ping**) —— 全部 SLM-PIB 硬件数据都依赖此相机, 2026-10-01 补录 |
 | MiiCam 相机 | 序列号 TP2408221418059418FD83E3A448D82; 2688×1520; MONO8; 像元 **2.9 µm** (该后端只支持一款相机, `MIICamera.pixel_size_um` 写死); `reset_exposure_time()` 修改曝光必须 Stop→设置→重启拉流 |
+| 通用 USB 摄像头 (UVC) | `USB2.0 PC CAMERA` (VID_1908&PID_2310): OpenCV DirectShow 仅索引寻址; 全帧 640×480 / 8 bit; 曝光是 log2(秒) 且截断到整数档 (3.906–1000 ms); 自动曝光回读恒 -1.0, 开窗静默改写 —— 详见 [ccd/AGENTS.md](ccd/AGENTS.md) |
 | 2f Fourier 光路 | SLM 前焦面 125mm → f=125mm 透镜 → CCD 后焦面; CCD 坐标=空间频率; 0 级=帧全局最大 (argmax), 非相机几何中心 |
 
 > ✅ **SLM 序列号三路冲突已收口 (2026-10-25, #58 已关闭)**：仓库中三个

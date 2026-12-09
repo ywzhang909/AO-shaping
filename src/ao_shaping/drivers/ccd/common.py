@@ -158,6 +158,11 @@ CAMERA_TYPES: dict[str, CameraSpec] = {
         "ao_shaping.drivers.ccd.ffmpeg:ImageFolderCamera",
         frozenset({"cam_id", "exposure_time_ms", "skip_sampling"}),
     ),
+    "uvc": CameraSpec(
+        "uvc",
+        "ao_shaping.drivers.ccd.uvc:UvcCamera",
+        frozenset({"cam_id", "exposure_time_ms", "skip_sampling"}),
+    ),
 }
 
 
@@ -165,7 +170,7 @@ CAMERA_TYPES: dict[str, CameraSpec] = {
 #: what a camera type *is*. An explicit literal, NOT list_camera_types(): the
 #: registry is populated during import and click.Choice needs a static tuple then,
 #: so deriving would tie the CLI surface to import side effects.
-CAMERA_TYPE_CHOICES: tuple[str, ...] = ("miicam", "daheng", "sim")
+CAMERA_TYPE_CHOICES: tuple[str, ...] = ("miicam", "daheng", "sim", "uvc")
 
 
 def register_camera(
