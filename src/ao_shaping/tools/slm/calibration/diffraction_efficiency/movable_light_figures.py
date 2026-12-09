@@ -32,6 +32,7 @@ from ao_shaping.tools.slm.calibration.diffraction_efficiency.capture import (
     read_capture,
 )
 from ao_shaping.tools.slm.calibration.diffraction_efficiency.movable_light import (
+    FrameFlux,
     MovableLightReport,
 )
 
@@ -98,58 +99,46 @@ def _frame_image(frame: CaptureFrame, dark: np.ndarray) -> np.ndarray:
     return np.clip(load_image(frame.path) - dark, 0.0, None)
 
 
-def render_annotated_figure(
-    report: MovableLightReport,
-    out_png: Path,
-    capture: Capture | None = None,
-    report_json_name: str = "movable_light.json",
-) -> Path:
-    """渲染图 3 并写出 PNG，返回实际写出的路径。
+def _draw_zero(ax: Any, center: tuple[float, float], r0_px: float) -> None:
+    """画零级窗圆（cyan 虚线）。"""
+    ax.add_patch(
+        Circle(
+            (center[1], center[0]),
+            r0_px,
+            fill=False,
+            ec=CYAN,
+            lw=1.6,
+            ls="--",
+            zorder=6,
+        )
+    )
 
-    ``capture`` 为 ``None`` 时按 ``report.capture_dir`` 自行读取；``report_json_name``
-    只用于底部图注里「窗口交叠量化写入同目录 …」的文件名。
-    """
-    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
-    plt.rcParams["axes.unicode_minus"] = False
 
-    if capture is None:
-        capture = read_capture(report.capture_dir)
-    if capture.dark is None:
-        raise ValueError("缺暗帧：标注图只对同一曝光暗库的正式采集成立")
+def _draw_target(ax: Any, target: tuple[float, float], side_px: float) -> None:
+    """画目标框（lime 方块）。"""
+    ax.add_patch(
+        Rectangle(
+            (target[1] - side_px / 2, target[0] - side_px / 2),
+            side_px,
+            side_px,
+            fill=False,
+            ec=LIME,
+            lw=1.6,
+            zorder=6,
+        )
+    )
 
-    pairs = list(zip(_window_frames(capture), report.frames, strict=True))
-    images = {id(flux): _frame_image(frame, capture.dark) for frame, flux in pairs}
 
-    flats = [(frame, flux) for frame, flux in pairs if frame.role.startswith("flat")]
-    shapes = [(frame, flux) for frame, flux in pairs if frame.role == "shaping"]
-    blazes = [(frame, flux) for frame, flux in pairs if frame.role == "blaze"]
-    if not flats or not shapes or not blazes:
-        raise ValueError("报告缺少 flat / shaping / blaze 帧，无法出图")
-    rf_frame, rf = flats[0]
-    _rs_frame, rs = shapes[0]
-    _rb_frame, rb = blazes[0]
-    if rb.plus1_rc is None:
-        raise ValueError("闪耀帧没有 +1 级峰位置，无法出图")
-
-    r0_px = report.r0_px
-    r1_px = report.r1_px
-    side_px = report.side_px
-    f0 = report.f0
-    g0 = report.g0
-    s0 = report.s0
-    s_value = report.s
-    moved = report.moved
-    delta_s = report.delta_s
-    m0 = report.m0
-    overlap = report.overlap
-    sep_min = overlap.sep_px_min
-    sep_max = overlap.sep_px_max
-    g1_in_mean = overlap.g1_inside_zero_disk_mean
-    g1_in_frac_mean = overlap.g1_inside_zero_disk_frac_mean
-    m0_clean = overlap.m0_clean_upper_bound
-    gz_frac_mean = overlap.blaze_zero_disk_over_f0_mean
-
-    # ---------- 统一裁切窗 ----------
+def _crop_bounds(
+    flats: list[tuple[CaptureFrame, FrameFlux]],
+    shapes: list[tuple[CaptureFrame, FrameFlux]],
+    rf: FrameFlux,
+    rs: FrameFlux,
+    rb: FrameFlux,
+    images: dict[int, np.ndarray],
+    r1_px: float,
+) -> tuple[int, int, int, int]:
+    """统一裁切窗：返回 ``(r0_crop, c0_crop, r1_crop, c1_crop)`` 整数界。"""
     anchors = [
         rf.center_rc,
         rf.target_rc,
@@ -181,78 +170,39 @@ def render_annotated_figure(
         int(side),
         int(side),
     )
+    return r0_crop, c0_crop, r1_crop, c1_crop
 
-    panels = [
-        images[id(rf)][r0_crop:r1_crop, c0_crop:c1_crop],
-        images[id(rs)][r0_crop:r1_crop, c0_crop:c1_crop],
-        images[id(rb)][r0_crop:r1_crop, c0_crop:c1_crop],
-    ]
-    vmax = max(image.max() for image in panels)
-    norm = PowerNorm(0.35, vmin=0, vmax=vmax)
 
-    fig = plt.figure(figsize=(9.8, 10.2))
-    gs = fig.add_gridspec(2, 2, hspace=0.26, wspace=0.18)
-    axes = [fig.add_subplot(gs[i // 2, i % 2]) for i in range(3)]
-    ax_table = fig.add_subplot(gs[1, 1])
-
-    ims = []
-    for ax, image in zip(axes, panels, strict=True):
-        ims.append(
-            ax.imshow(
-                image,
-                cmap="inferno",
-                norm=norm,
-                extent=(c0_crop, c1_crop, r1_crop, r0_crop),
-                interpolation="nearest",
-            )
-        )
-        ax.set_xlabel("col px", fontsize=8.5)
-        ax.set_ylabel("row px", fontsize=8.5)
-        ax.tick_params(labelsize=7.5)
-
-    def draw_zero(ax: Any, center: tuple[float, float]) -> None:
-        ax.add_patch(
-            Circle(
-                (center[1], center[0]),
-                r0_px,
-                fill=False,
-                ec=CYAN,
-                lw=1.6,
-                ls="--",
-                zorder=6,
-            )
-        )
-
-    def draw_target(ax: Any, target: tuple[float, float]) -> None:
-        ax.add_patch(
-            Rectangle(
-                (target[1] - side_px / 2, target[0] - side_px / 2),
-                side_px,
-                side_px,
-                fill=False,
-                ec=LIME,
-                lw=1.6,
-                zorder=6,
-            )
-        )
-
-    # ---------- (a) 平相位：F0 与 S0 的窗 ----------
-    ax = axes[0]
+def _draw_flat_panel(
+    ax: Any, rf: FrameFlux, r0_px: float, side_px: float, f0: float, s0: float
+) -> None:
+    """(a) 平相位：F0 与 S0 的窗。"""
     ax.set_title("(a) 平相位实拍帧：零级窗给出 F0", fontsize=10.5, color=NAVY, pad=6)
-    draw_zero(ax, rf.center_rc)
-    draw_target(ax, rf.target_rc)
+    _draw_zero(ax, rf.center_rc, r0_px)
+    _draw_target(ax, rf.target_rc, side_px)
     _tag(ax, f"零级窗 r0={r0_px:.0f} px\nF0 = {f0:,.2f}", (0.02, 0.98), CYAN)
     _tag(ax, f"目标框 side={side_px:.1f} px\nS0 = {s0:,.2f}", (0.02, 0.34), LIME)
     _arrow_to(ax, (rf.center_rc[0] - r0_px + 4, rf.center_rc[1]), (0.28, 0.90), CYAN)
     _arrow_to(ax, rf.target_rc, (0.30, 0.30), LIME)
 
-    # ---------- (b) 整形：同一零级窗给出 G0，R = F0 − G0 ----------
-    ax = axes[1]
+
+def _draw_shaping_panel(
+    ax: Any,
+    rs: FrameFlux,
+    r0_px: float,
+    side_px: float,
+    f0: float,
+    g0: float,
+    s_value: float,
+    moved: float,
+    delta_s: float,
+) -> None:
+    """(b) 整形：同一零级窗给出 G0，R = F0 − G0。"""
     ax.set_title(
         "(b) 整形实拍帧（P=32）：搬出量 R = F0 − G0", fontsize=10.5, color=NAVY, pad=6
     )
-    draw_zero(ax, rs.center_rc)
-    draw_target(ax, rs.target_rc)
+    _draw_zero(ax, rs.center_rc, r0_px)
+    _draw_target(ax, rs.target_rc, side_px)
     _tag(ax, f"同一零级窗 r0={r0_px:.0f} px\nG0 = {g0:,.2f}", (0.02, 0.98), CYAN)
     _tag(
         ax, f"R 搬出零级 = {moved:,.2f}\n= {moved / f0:.2%} × F0", (0.02, 0.34), ORANGE
@@ -267,13 +217,27 @@ def render_annotated_figure(
     _arrow_to(ax, (rs.center_rc[0] - r0_px + 4, rs.center_rc[1]), (0.26, 0.90), CYAN)
     _arrow_to(ax, rs.target_rc, (0.30, 0.30), LIME)
 
-    # ---------- (c) 闪耀：+1 级窗给出 M0 ----------
-    ax = axes[2]
+
+def _draw_blaze_panel(
+    ax: Any,
+    rb: FrameFlux,
+    r0_px: float,
+    r1_px: float,
+    side_px: float,
+    f0: float,
+    m0: float,
+    moved: float,
+    sep_min: float,
+    sep_max: float,
+    g1_in_frac_mean: float,
+    m0_clean: float,
+) -> None:
+    """(c) 闪耀：+1 级窗给出 M0（含两窗相交的读图警示标签）。"""
     ax.set_title(
         "(c) 闪耀光栅实拍帧：+1 级窗给出可搬光 M0", fontsize=10.5, color=NAVY, pad=6
     )
-    draw_zero(ax, rb.center_rc)
-    draw_target(ax, rb.target_rc)
+    _draw_zero(ax, rb.center_rc, r0_px)
+    _draw_target(ax, rb.target_rc, side_px)
     ax.add_patch(
         Circle(
             (rb.plus1_rc[1], rb.plus1_rc[0]),
@@ -307,7 +271,21 @@ def render_annotated_figure(
     )
     _arrow_to(ax, (rb.plus1_rc[0] - r1_px + 4, rb.plus1_rc[1]), (0.34, 0.60), ORANGE)
 
-    # ---------- (d) 数量汇总表 ----------
+
+def _draw_quantity_table(
+    ax_table: Any,
+    r0_px: float,
+    r1_px: float,
+    side_px: float,
+    f0: float,
+    g0: float,
+    s0: float,
+    s_value: float,
+    moved: float,
+    delta_s: float,
+    m0: float,
+) -> None:
+    """(d) 数量汇总表 + 表下「R/M0 不是能量守恒式」提示。"""
     ax_table.axis("off")
     ax_table.set_title(
         "(d) 六块窗的数量（6 帧平相位 / 4 帧整形、闪耀 均值）",
@@ -366,13 +344,35 @@ def render_annotated_figure(
         linespacing=1.4,
     )
 
-    # ---------- 全图色标与图注 ----------
+
+def _draw_colorbar(fig: Any, axes: list[Any], ims: list[Any]) -> None:
+    """全图共用色标（挂在 (c) 图内下方）。"""
     cax = axes[2].inset_axes([0.34, 0.035, 0.42, 0.030])
     cbar = fig.colorbar(ims[2], cax=cax, orientation="horizontal")
     cbar.ax.tick_params(labelsize=6.5, pad=1.5)
     cbar.outline.set_linewidth(0.6)
     cax.set_title("counts（三张同标度，γ=0.35）", fontsize=6.6, color=GRAY, pad=2)
 
+
+def _draw_captions(
+    fig: Any,
+    report: MovableLightReport,
+    report_json_name: str,
+    rs: FrameFlux,
+    r0_px: float,
+    r1_px: float,
+    side_px: float,
+    f0: float,
+    moved: float,
+    m0: float,
+    sep_min: float,
+    sep_max: float,
+    g1_in_mean: float,
+    g1_in_frac_mean: float,
+    m0_clean: float,
+    gz_frac_mean: float,
+) -> None:
+    """总标题 + 底部三行图注（窗口口径 / 8 项对账 / 交叠读图注意）。"""
     fig.suptitle(
         "图 3  实拍帧上的搬出光计算位置与数量（离轴 P=32，0.04 ms，2026-11-28 06:59–07:00 UTC）",
         fontsize=12,
@@ -413,6 +413,149 @@ def render_annotated_figure(
         fontsize=8.0,
         color=GRAY,
         va="top",
+    )
+
+
+def render_annotated_figure(
+    report: MovableLightReport,
+    out_png: Path,
+    capture: Capture | None = None,
+    report_json_name: str = "movable_light.json",
+) -> Path:
+    """渲染图 3 并写出 PNG，返回实际写出的路径。
+
+    ``capture`` 为 ``None`` 时按 ``report.capture_dir`` 自行读取；``report_json_name``
+    只用于底部图注里「窗口交叠量化写入同目录 …」的文件名。
+    """
+    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
+    plt.rcParams["axes.unicode_minus"] = False
+
+    if capture is None:
+        capture = read_capture(report.capture_dir)
+    if capture.dark is None:
+        raise ValueError("缺暗帧：标注图只对同一曝光暗库的正式采集成立")
+
+    pairs = list(zip(_window_frames(capture), report.frames, strict=True))
+    images = {id(flux): _frame_image(frame, capture.dark) for frame, flux in pairs}
+
+    flats = [(frame, flux) for frame, flux in pairs if frame.role.startswith("flat")]
+    shapes = [(frame, flux) for frame, flux in pairs if frame.role == "shaping"]
+    blazes = [(frame, flux) for frame, flux in pairs if frame.role == "blaze"]
+    if not flats or not shapes or not blazes:
+        raise ValueError("报告缺少 flat / shaping / blaze 帧，无法出图")
+    rf_frame, rf = flats[0]
+    _rs_frame, rs = shapes[0]
+    _rb_frame, rb = blazes[0]
+    if rb.plus1_rc is None:
+        raise ValueError("闪耀帧没有 +1 级峰位置，无法出图")
+
+    r0_px = report.r0_px
+    r1_px = report.r1_px
+    side_px = report.side_px
+    f0 = report.f0
+    g0 = report.g0
+    s0 = report.s0
+    s_value = report.s
+    moved = report.moved
+    delta_s = report.delta_s
+    m0 = report.m0
+    overlap = report.overlap
+    sep_min = overlap.sep_px_min
+    sep_max = overlap.sep_px_max
+    g1_in_mean = overlap.g1_inside_zero_disk_mean
+    g1_in_frac_mean = overlap.g1_inside_zero_disk_frac_mean
+    m0_clean = overlap.m0_clean_upper_bound
+    gz_frac_mean = overlap.blaze_zero_disk_over_f0_mean
+
+    # ---------- 统一裁切窗 ----------
+    r0_crop, c0_crop, r1_crop, c1_crop = _crop_bounds(
+        flats, shapes, rf, rs, rb, images, r1_px
+    )
+
+    panels = [
+        images[id(rf)][r0_crop:r1_crop, c0_crop:c1_crop],
+        images[id(rs)][r0_crop:r1_crop, c0_crop:c1_crop],
+        images[id(rb)][r0_crop:r1_crop, c0_crop:c1_crop],
+    ]
+    vmax = max(image.max() for image in panels)
+    norm = PowerNorm(0.35, vmin=0, vmax=vmax)
+
+    fig = plt.figure(figsize=(9.8, 10.2))
+    gs = fig.add_gridspec(2, 2, hspace=0.26, wspace=0.18)
+    axes = [fig.add_subplot(gs[i // 2, i % 2]) for i in range(3)]
+    ax_table = fig.add_subplot(gs[1, 1])
+
+    ims = []
+    for ax, image in zip(axes, panels, strict=True):
+        ims.append(
+            ax.imshow(
+                image,
+                cmap="inferno",
+                norm=norm,
+                extent=(c0_crop, c1_crop, r1_crop, r0_crop),
+                interpolation="nearest",
+            )
+        )
+        ax.set_xlabel("col px", fontsize=8.5)
+        ax.set_ylabel("row px", fontsize=8.5)
+        ax.tick_params(labelsize=7.5)
+
+    # ---------- (a) 平相位：F0 与 S0 的窗 ----------
+    _draw_flat_panel(axes[0], rf, r0_px, side_px, f0, s0)
+
+    # ---------- (b) 整形：同一零级窗给出 G0，R = F0 − G0 ----------
+    _draw_shaping_panel(axes[1], rs, r0_px, side_px, f0, g0, s_value, moved, delta_s)
+
+    # ---------- (c) 闪耀：+1 级窗给出 M0 ----------
+    _draw_blaze_panel(
+        axes[2],
+        rb,
+        r0_px,
+        r1_px,
+        side_px,
+        f0,
+        m0,
+        moved,
+        sep_min,
+        sep_max,
+        g1_in_frac_mean,
+        m0_clean,
+    )
+
+    # ---------- (d) 数量汇总表 ----------
+    _draw_quantity_table(
+        ax_table,
+        r0_px,
+        r1_px,
+        side_px,
+        f0,
+        g0,
+        s0,
+        s_value,
+        moved,
+        delta_s,
+        m0,
+    )
+
+    # ---------- 全图色标与图注 ----------
+    _draw_colorbar(fig, axes, ims)
+    _draw_captions(
+        fig,
+        report,
+        report_json_name,
+        rs,
+        r0_px,
+        r1_px,
+        side_px,
+        f0,
+        moved,
+        m0,
+        sep_min,
+        sep_max,
+        g1_in_mean,
+        g1_in_frac_mean,
+        m0_clean,
+        gz_frac_mean,
     )
 
     out_png = Path(out_png)
