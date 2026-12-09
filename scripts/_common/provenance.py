@@ -4824,6 +4824,33 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/algorithm/signal_processing/test_phase_b_compatibility.py",
         ),
     ),
+    "report/shape_trials/hwverify_20261209/hwverify_20261209.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment=(
+            "硬件；2026-12-09 现场独占窗口（SLM #1 + Daheng NIR MER2-507-23GM），"
+            "采毕干净释放（slm_released=true、残留采集进程 0、bench.lock 已移除；激光仍由用户控制）"
+        ),
+        note=(
+            "2026-12-09 设备上线分阶段实机核验：阶段0 面板双读 passed=true（寻址指纹逐位等于基线、"
+            "video_mode=0 时 ReadDS 的 ok/NG 记 raw status 而不判核心失败）、相机唯一枚举且 SN 回读匹配、"
+            "0.05 ms 冒烟饱和 0、光路探针 verdict.state=ok；阶段1 双轴 32 步/7 帧/2 重复扫描无下降边界，"
+            "算法输出 radius=0 px 不能作物理光瞳半径，90 vs 262 px 二义未裁定、极性未采（insufficient）；"
+            "阶段2 F05/F06/F08/F09/F10 全部 insufficient；阶段3 固定 G1 同曝光 0.05 ms、40×40 ROI，"
+            "EE 0.0367987→0.0378833（相对 +2.9474%）单项通过、参考漂移 0.0 px、饱和 0，"
+            "但帧间峰值起伏 before 6.17% / shaped 13.76% 双双超 0.03 硬门（hard_failures="
+            "frame_fluctuation_before/shaped/frame_fluctuation），overall_pass=false。"
+            "限制：G1 帧 full_scale=255（8-bit 路径，12-bit 未确认）；既有驱动关闭时写回 data/slm_configs/，"
+            "故不声称历史 data/ 完全只读；无 ±ABBA，β/cosine/diff_snr 未测。"
+            "报告页面: http://127.0.0.1:3425/a/gw4mnk5ksmjgzqcyrfovi46pxe/"
+        ),
+        extra_scripts=(
+            "scripts/slm/hwverify_device_smoke_20261209.py",
+            "scripts/slm/probe_optical_path_validity.py",
+            "scripts/slm/panel_double_read_gate_20261204.py",
+            "scripts/slm/measure_illumination_pupil_20261202.py",
+            "scripts/slm/closed_loop_shaping_ab_run_20261207.py",
+        ),
+    ),
     "report/shape_trials/target_phase_bench_synthesis_20261209/target_phase_bench_synthesis_20261209.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="纯离线判读（未开 SLM / CCD / 激光，不占 bench.lock）；只读已落盘 JSON 证据与既有报告数值",
@@ -4851,6 +4878,8 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
         extra_scripts=(
             "scripts/ml/fig_target_phase_bench_synthesis_20261209.py",
+            "scripts/slm/target_phase_bench_generate_20261209.py",
+            "scripts/slm/target_phase_bench_capture_20261209.py",
         ),
     ),
 
