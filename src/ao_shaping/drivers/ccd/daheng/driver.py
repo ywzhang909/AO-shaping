@@ -464,6 +464,13 @@ class DahengCamera(BaseCamera):
                 # 设置相机的合并因子为2
                 self.cam.BinningHorizontal.set(2)
                 self.cam.BinningVertical.set(2)
+            else:
+                # 显式复位合并因子为1 (2026-12-09 实测): binning 也是设备持久寄存器,
+                # 上次进程若以 skip_sampling=True 打开会残留 2, 使 WidthMax 读到
+                # 1296/972, 本进程 skip_sampling=False 又不复位 → 全帧请求被静默
+                # 缩半, 冻结的 camera_xy (pilot 全帧坐标) 越界崩溃 (capture 20261209)。
+                self.cam.BinningHorizontal.set(1)
+                self.cam.BinningVertical.set(1)
 
             # 设置相机的水平偏移量为0
             self.cam.OffsetX.set(0)

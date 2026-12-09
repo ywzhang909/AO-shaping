@@ -257,6 +257,31 @@ def test_daheng_open_still_writes_config_for_compatibility(monkeypatch):
     assert fake.stream_on_calls == 1
 
 
+def test_daheng_non_preserve_open_resets_persisted_binning_to_one(monkeypatch):
+    """回归 (2026-12-09 真机): binning 是设备持久寄存器, 非 preserve open 必须复位为 1。
+
+    某次以 ``skip_sampling=True`` 打开的进程把 BinningHorizontal/Vertical 留成 2,
+    下一次 ``skip_sampling=False`` 的 open 若不复位, ``WidthMax`` 会读到 1296/972,
+    全帧请求被静默缩半 (冻结的 pilot 全帧坐标随之越界崩溃, capture_20261209 实测)。
+    因此非 preserve 打开必须把 binning 显式写回 1; preserve 打开不得改动
+    (见 ``test_daheng_preserve_open_does_not_write_acquisition_config``)。
+    """
+    fake = _FakeAhCam()  # 出厂即 binning=2, 模拟上一次 skip_sampling=True 的残留
+    assert fake.BinningHorizontal.get() == 2
+    assert fake.BinningVertical.get() == 2
+    cam = _install_fake_daheng(monkeypatch, fake)
+
+    cam.open()
+
+    assert fake.BinningHorizontal.set_calls == [1]
+    assert fake.BinningVertical.set_calls == [1]
+    assert fake.BinningHorizontal.get() == 1
+    assert fake.BinningVertical.get() == 1
+    # 复位 binning 后仍按全帧设置宽高 (证明顺序: 先 binning 再 WidthMax 回读)
+    assert fake.Width.set_calls == [2592]
+    assert fake.Height.set_calls == [1944]
+
+
 def test_daheng_get_window_requires_open_device(monkeypatch):
     fake = _FakeAhCam()
     cam = _install_fake_daheng(monkeypatch, fake)

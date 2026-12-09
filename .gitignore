@@ -32,6 +32,14 @@ dump/*
 !dump/README.md
 ckpts*
 !data/data_analysis.py
+# 2026-12-09 target_phase_bench_capture: 采集 .npy 显式授权入库白名单。
+# 仅放行 data/debug/target_phase_bench_capture_20261209/，其余 data/debug 保持忽略。
+!data/debug/
+data/debug/*
+!data/debug/target_phase_bench_capture_20261209/
+# 全局 *.npz 忽略在此目录内显式放行（相位命令 .npz 属本任务产物）。
+!data/debug/target_phase_bench_capture_20261209/**/*.npz
+!data/debug/target_phase_bench_capture_20261209/**/*.npy
 .marscode*
 .kilocode*
 uv.lock

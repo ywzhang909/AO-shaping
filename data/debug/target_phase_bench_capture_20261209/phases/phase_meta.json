@@ -1,0 +1,232 @@
+{
+  "circle_final": {
+    "shape": "circle",
+    "variant": "final",
+    "source": "capture_0005.npz",
+    "panel_phase_sha256": "3ee88b91c17967964db08a010f619282f0b48b99105e7d912cdc473f9e379ab1",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  },
+  "circle_seed": {
+    "shape": "circle",
+    "variant": "seed",
+    "source": "capture_0004.npz",
+    "panel_phase_sha256": "ba8c1073945354b444b00e86800f25389d1126060d75eaa727e1a226a62737b2",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  },
+  "cross_final": {
+    "shape": "cross",
+    "variant": "final",
+    "source": "generated:grid=384,steps=60",
+    "panel_phase_sha256": "b2fa33e42236230242a4ce0381595000463007098b414217024f8a2149c845a0",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  },
+  "cross_seed": {
+    "shape": "cross",
+    "variant": "seed",
+    "source": "generated:grid=384,steps=60",
+    "panel_phase_sha256": "88ae138c94d9f1373de96230e65f7b6a4dcba4e510984a00b097fd4d8fdf8c3b",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  },
+  "square_final": {
+    "shape": "square",
+    "variant": "final",
+    "source": "capture_0001.npz",
+    "panel_phase_sha256": "72f911d732dd5a2fcb5f63bd0c06fba42a479e3e678e14afd18a44a239c5cc5d",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  },
+  "square_seed": {
+    "shape": "square",
+    "variant": "seed",
+    "source": "capture_0000.npz",
+    "panel_phase_sha256": "12b7b38213d8a12e5da2b840eed862716bb1bfb6af2839c2a30199ca8dd4da91",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  },
+  "star_final": {
+    "shape": "star",
+    "variant": "final",
+    "source": "capture_0007.npz",
+    "panel_phase_sha256": "1ce7be434faca1b257f3137912ad54af4c647c4d58791ecc6e8838219c8f0ff8",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  },
+  "star_seed": {
+    "shape": "star",
+    "variant": "seed",
+    "source": "capture_0006.npz",
+    "panel_phase_sha256": "09c8dd6d61c739b7da39eacb7dee11aeed9adc7c37cbebf8dff273a404368ab3",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  },
+  "triangle_final": {
+    "shape": "triangle",
+    "variant": "final",
+    "source": "capture_0003.npz",
+    "panel_phase_sha256": "2d737265cd5d8d469febd56913fcc565d95b481e7aa6e4b733cd349555639439",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  },
+  "triangle_seed": {
+    "shape": "triangle",
+    "variant": "seed",
+    "source": "capture_0002.npz",
+    "panel_phase_sha256": "c384269fdf6d3f8f046ad0cd3ffe2324544d6d0f3502408c0fdda561d7348577",
+    "model_phase_shape": [
+      384,
+      384
+    ],
+    "panel_phase_shape": [
+      1200,
+      1920
+    ],
+    "target_shape": [
+      221,
+      221
+    ],
+    "side": 80.0,
+    "centre_xy": [
+      1227.67,
+      1103.73
+    ]
+  }
+}

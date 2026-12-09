@@ -1,0 +1,114 @@
+{
+  "generated_at_utc": "2026-12-09T03:28:33Z",
+  "gate_items": "见 slm_precheck/20261209T011406Z（本轮只读预检全过）",
+  "info_items": {
+    "identity.display_info": "见 slm_precheck（display number not resolved）",
+    "state.displayed_memory_number": "见 slm_precheck（status=1，值 null）",
+    "note": "信息项不阻断，但不得当作预检通过；仅记录"
+  },
+  "probe": {
+    "exposure_ms": 0.05,
+    "peak": 2211.0,
+    "full_scale": 4095.0,
+    "beam_blocked": false,
+    "probe_phase": {
+      "family": "zernike",
+      "noll": [
+        2,
+        0
+      ],
+      "amplitude_rad": 1.0,
+      "radius_px": 240
+    },
+    "frames": [
+      "probe/01_flat.npy",
+      "probe/02_zero_a.npy",
+      "probe/03_z4_defocus.npy",
+      "probe/04_zero_b.npy"
+    ],
+    "flat_centroid_xy": [
+      1229.3770351918772,
+      1106.267103116697
+    ],
+    "centroid_delta_px": 0.5204862947426129,
+    "peak_ratio": 0.7972846441947565,
+    "second_moment_width_ratio": 1.0001596564924808,
+    "return_to_baseline_px": 0.21064007804605,
+    "metric": {
+      "centroid_delta_px": 0.5204862947426129,
+      "peak_ratio": 0.7972846441947565,
+      "width_ratio": 1.0001596564924808,
+      "width_recompute": {
+        "definition": {
+          "background_counts": 15.0,
+          "background_source": "probe/00_dark_pedestal.npy 中值 (最短曝光暗帧)",
+          "centroid": "measure_spot(windowed_centroid box=40), 各帧自身光斑质心",
+          "second_moment": "sqrt(sum(I*(r-r_c)^2)/sum(I)), r^2 加权, 扣台基后 clip>=0",
+          "full_frame": "1944x2592 全帧",
+          "core_roi": "以该帧光斑质心为中心的方形 ROI, 每帧独立取自身质心"
+        },
+        "raw_full_frame_ratio": 1.0001453426546167,
+        "raw_full_frame_w0_px": 941.777928818543,
+        "raw_full_frame_wz_px": 941.9148093227769,
+        "bg_sub_full_frame_ratio": 1.0028495101153698,
+        "bg_sub_full_frame_w0_px": 778.8857010594694,
+        "bg_sub_full_frame_wz_px": 781.1051437433553,
+        "core_roi": {
+          "half_px": 110,
+          "pixels": 48841,
+          "w0_px": 22.648863624705765,
+          "wz_px": 27.331412502820456,
+          "ratio": 1.20674542245055
+        },
+        "core_roi_by_half": {
+          "30": {
+            "half_px": 30,
+            "pixels": 3721,
+            "w0_px": 12.562323512885845,
+            "wz_px": 14.346230871644371,
+            "ratio": 1.1420045708048099
+          },
+          "60": {
+            "half_px": 60,
+            "pixels": 14641,
+            "w0_px": 15.706021770602877,
+            "wz_px": 19.150545850195613,
+            "ratio": 1.219312320452776
+          },
+          "80": {
+            "half_px": 80,
+            "pixels": 25921,
+            "w0_px": 17.73623191220555,
+            "wz_px": 21.927642976661005,
+            "ratio": 1.2363191395558517
+          },
+          "110": {
+            "half_px": 110,
+            "pixels": 48841,
+            "w0_px": 22.648863624705765,
+            "wz_px": 27.331412502820456,
+            "ratio": 1.20674542245055
+          },
+          "150": {
+            "half_px": 150,
+            "pixels": 90601,
+            "w0_px": 32.08917650626281,
+            "wz_px": 36.9209405084046,
+            "ratio": 1.1505730133398338
+          },
+          "200": {
+            "half_px": 200,
+            "pixels": 160801,
+            "w0_px": 50.582564662440184,
+            "wz_px": 54.76541348448524,
+            "ratio": 1.082693490335238
+          }
+        },
+        "note": "全帧原始比 ~1.0002 由 ~15 counts 均匀台基主导, 不敏感, 不作为 无变化证据; 扣台基核心 ROI (±110 px, 48841 px) 宽度比 1.2067, 即 Z4 A=1.0 rad 使二阶矩宽度增大 ~21% — 调制确凿。"
+      }
+    },
+    "pass": true,
+    "note": "无软件快门/激光控制，暗场为最短曝光下限帧（beam_blocked=false）",
+    "second_moment_width_ratio_full_frame_raw": 1.0001453426546167
+  }
+}

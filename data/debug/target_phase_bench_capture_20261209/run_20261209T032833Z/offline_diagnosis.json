@@ -1,0 +1,94 @@
+{
+  "note": "non-evidence hard-stop run; analysis only",
+  "frames": {
+    "flat_pre": {
+      "cv_r262": 10.074904431496547,
+      "ee_r80": 0.007016557819023831,
+      "ee_r120": 0.08033071766209392,
+      "ee_r262": 0.16428854818932806,
+      "second_moment_px": 858.47087246389,
+      "max_peak": 3678.0,
+      "base": 13.0,
+      "file": "flat_pre",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sharp_centre": [
+        1274.432924850969,
+        997.9616980159966
+      ],
+      "sharp_threshold": 16.0,
+      "sharp_npx": 1637180
+    },
+    "square_seed_0_zero": {
+      "cv_r262": 10.56205724074,
+      "ee_r80": 0.006757153764269216,
+      "ee_r120": 0.08816848241031981,
+      "ee_r262": 0.16861624596345515,
+      "second_moment_px": 856.0878369618906,
+      "max_peak": 3932.0,
+      "base": 13.0,
+      "file": "square_seed_0_zero",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sharp_centre": [
+        1273.6807396644974,
+        998.6564550040168
+      ],
+      "sharp_threshold": 16.0,
+      "sharp_npx": 1634075
+    },
+    "square_seed_1_self": {
+      "cv_r262": 5.98862169369348,
+      "ee_r80": 0.013559409576860916,
+      "ee_r120": 0.09085100170139314,
+      "ee_r262": 0.17795650086109482,
+      "second_moment_px": 852.6230656880481,
+      "max_peak": 2219.0,
+      "base": 13.0,
+      "file": "square_seed_1_self",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sharp_centre": [
+        1273.292627778702,
+        1000.5036019096847
+      ],
+      "sharp_threshold": 16.0,
+      "sharp_npx": 1634862
+    },
+    "square_seed_2_other": {
+      "cv_r262": 5.925310193809999,
+      "ee_r80": 0.01284859536840191,
+      "ee_r120": 0.08513650463893185,
+      "ee_r262": 0.1737818113042147,
+      "second_moment_px": 854.9778975923115,
+      "max_peak": 2118.0,
+      "base": 13.0,
+      "file": "square_seed_2_other",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sharp_centre": [
+        1274.350307383832,
+        999.5814459803033
+      ],
+      "sharp_threshold": 16.0,
+      "sharp_npx": 1625935
+    }
+  },
+  "sharp_centre_mean": [
+    1273.774558275677,
+    999.5805009646683
+  ],
+  "pairs": {
+    "square_seed_0_zero_vs_square_seed_1_self": 0.940014311258661,
+    "square_seed_0_zero_vs_square_seed_2_other": 0.9408892338253235,
+    "square_seed_1_self_vs_square_seed_2_other": 0.9916895418831372
+  }
+}

@@ -4882,6 +4882,25 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/target_phase_bench_capture_20261209.py",
         ),
     ),
+    "report/shape_trials/target_phase_bench_capture_20261209/target_phase_bench_capture_20261209.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线+硬件",
+        note=(
+            "目标形状命令相位台架采集与离线复核：run_20261209T032833Z 第 20 帧触发硬停判 non-evidence，"
+            "命令相位确实到达远场（逐像素帧差 max|Δ| 1770）但只造成零级光通量下降、未结构化成形为目标形状；"
+            "并修复驱动 binning 持久寄存器 bug（非 preserve 打开显式复位 binning=1）。"
+        ),
+        extra_scripts=(
+            "scripts/slm/target_phase_bench_capture_20261209.py",
+            "scripts/slm/target_phase_bench_offline_20261209.py",
+            "scripts/slm/target_phase_bench_probe_width_recompute_20261209.py",
+            "scripts/slm/target_phase_bench_diagnose_20261209.py",
+            "scripts/slm/target_phase_bench_angular_20261209.py",
+            "scripts/slm/target_phase_bench_generate_20261209.py",
+            "src/ao_shaping/drivers/ccd/daheng/driver.py",
+            "tests/ao_shaping/drivers/ccd/test_preserve_open.py",
+        ),
+    ),
 
 }
 

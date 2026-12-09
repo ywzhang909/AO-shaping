@@ -1,0 +1,232 @@
+{
+  "raw_files": [
+    {
+      "path": "probe/00_dark_pedestal.npy",
+      "bytes": 10077824,
+      "sha256": "010337e51eb72ac1f790752dce925c53f59c2cbdd34975ed1076616c01945ce0",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "probe_dark",
+      "role": "dark"
+    },
+    {
+      "path": "phases/probe/00_dark_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "probe_dark",
+      "role": "phase_command"
+    },
+    {
+      "path": "probe/01_flat.npy",
+      "bytes": 10077824,
+      "sha256": "3008193ab3081cbe1f57fdd725a428c8ce5d76c49e2ce05d6db8af64f567c826",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "probe_flat",
+      "role": "flat"
+    },
+    {
+      "path": "phases/probe/01_flat_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "probe_flat",
+      "role": "phase_command"
+    },
+    {
+      "path": "probe/02_zero_a.npy",
+      "bytes": 10077824,
+      "sha256": "482986187d40d7b06fa4f0ece39f1d822e7e5fd47846d816fbe082f8c94c4982",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "probe_zero_a",
+      "role": "zero"
+    },
+    {
+      "path": "phases/probe/02_zero_a_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "probe_zero_a",
+      "role": "phase_command"
+    },
+    {
+      "path": "probe/03_z4_defocus.npy",
+      "bytes": 10077824,
+      "sha256": "1cfd006dab703d6755664b9af5f9fcb61b9e644f2cbb095f71daa8a116544baa",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "probe_z4",
+      "role": "probe"
+    },
+    {
+      "path": "phases/probe/03_z4_gray.npy",
+      "bytes": 4608128,
+      "sha256": "625bb0b93fd410e99cb3e148895f7e365332234688b4b86f88e2eafbb0d749ac",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "probe_z4",
+      "role": "phase_command"
+    },
+    {
+      "path": "probe/04_zero_b.npy",
+      "bytes": 10077824,
+      "sha256": "8eb45bb7e5b0a56a4a1ff4beab2856fec5b41d20933e381c2c0fd893028a94e0",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "probe_zero_b",
+      "role": "zero"
+    },
+    {
+      "path": "phases/probe/04_zero_b_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "probe_zero_b",
+      "role": "phase_command"
+    },
+    {
+      "path": "flat_pre.npy",
+      "bytes": 10077824,
+      "sha256": "fb49b3a00ffb1326b48ebde8bf9a911b449f513a50d168fe44d372ea5d4d679c",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "flat_pre",
+      "role": "flat"
+    },
+    {
+      "path": "phases/flat_pre_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "flat_pre",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_seed_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "355ed87bd8d53658a8a0935934b73c379b2a65a29737c5cc7a3fe75cd2ece64e",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_seed_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_seed_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_seed_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_seed_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "b775d53af07673bfcbd72b467024478fa04aceec33343048f096b6eb88089a4f",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_seed_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_seed_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "3d1895ef70c6d5d3182cb10ff148cace39d026b209fc19667b0c607fe32c3fa9",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_seed_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_seed_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "b34c94aca84c4a2449bc2d5649d4ff696a5b5fb795d3dec5282c027d6434d935",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_seed_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_seed_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "66c4c691988157d33bada3099b3eb9efdbb612a6b4b9ab3451c632d5ee60f173",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_seed_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_seed_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "3c6fe62a6eb75eb803520b50ab2baafe11b85afd4d2c34c9a95df43eda848dc0",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_seed_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_seed_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_seed_transfer",
+      "role": "phase_command"
+    }
+  ]
+}

@@ -599,17 +599,31 @@ def _freeze_denominators(flat_frame, camera_xy, spot, args) -> dict[str, Any]:
     cx, cy = float(spot.centroid_x), float(spot.centroid_y)
     zero = _energy_in_disc(flat_frame, cx, cy, float(args.zero_order_radius))
     sampled = _sample_window(flat_frame, camera_xy)
+    # 按各形状 objective.core 口径计算平场核心区均值（与 image_metrics 的 CV 分母一致）
+    from ao_shaping.algorithm.signal_processing.multishape_objective import ShapeObjective
+
+    flat_core_mean_by_shape: dict[str, float] = {}
+    for shape in ALL_SHAPES:
+        npz = args.phases_dir / f"{shape}_seed.npz"
+        if npz.exists():
+            z = np.load(npz, allow_pickle=True)
+            target = np.asarray(z["target"], dtype=np.float32)
+            obj = ShapeObjective(target)
+            core_vals = sampled[obj.core]
+            if core_vals.size > 0:
+                flat_core_mean_by_shape[shape] = float(core_vals.mean())
     return {
         "total_energy": total,
         "ee_roi_denominator": total,
-        "core_cv_denominator": "core_mean",
+        "core_cv_denominator": "core_mean_per_shape",
         "zero_order_energy": zero,
         "zero_order_radius_px": float(args.zero_order_radius),
         "zero_order_fraction": (zero / total) if total > 0 else 0.0,
         "flat_centroid_xy": [cx, cy],
         "flat_core_mean": float(sampled.mean()),
+        "flat_core_mean_by_shape": flat_core_mean_by_shape,
         "frozen_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "note": "EE_ROI 分母=全帧总能量；零级光占比分子=以平场质心为心、半径 zero_order_radius 的盘内能量；核心 CV 分母=核心区均值",
+        "note": "EE_ROI 分母=全帧总能量；零级光占比分子=以平场质心为心、半径 zero_order_radius 的盘内能量；核心 CV 分母=各形状 objective.core 掩膜内平场均值（flat_core_mean_by_shape）；flat_core_mean 保留全窗均值仅作参考",
     }
 
 
@@ -959,6 +973,7 @@ def main(argv: list[str] | None = None) -> int:
 
         # 阶段 3：冻结分母（用 计划 A 曝光的平场）
         concurrency.check("freeze")
+        _set_exposure(cam, float(args.exposure_a))
         zeros_flat, _ = _display_and_grab(cam, slm, np.zeros((args.panel_h, args.panel_w)), args.settle_s)
         spot_flat = _measure_spot(zeros_flat)
         frozen = _freeze_denominators(zeros_flat, camera_xy, spot_flat, args)
