@@ -186,6 +186,35 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
         extra_scripts=("scripts/slm/issue247_geometry_capture_20261120.py",),
     ),
+    "report/shape_trials/ab_236_maskcv_20261209/ab_236_maskcv_20261209.md": ReportProvenance(
+        script="scripts/slm/ab_236_maskcv_20261209/ab_run.py",
+        command=(
+            ".venv\\Scripts\\python.exe "
+            "scripts/slm/ab_236_maskcv_20261209/ab_run.py "
+            "--fit-module fit_variant_mask.py --out runs/B15_1 "
+            "--iterations 100 --mask-samples 15"
+        ),
+        environment="离线（只读已冻结的派生数据集与 checkpoint；未开 SLM / CCD / 激光，不占 bench.lock）",
+        note=(
+            "判定 lane-236-maskcv（工作树 wt-236，b8943d69，基 ce70e317）把拟合损失 CV 项限制到掩膜核心框的改动："
+            "预登记规则下重拟合路径 B15（±15 采样）corr 0.9652→0.9254、relative_l2 0.2509→0.3613、"
+            "cv_abs_error 0.0896→0.1299，B76 与 B4 同向更差，部署前向路径同向劣化；重复运行噪声地板为 0"
+            "（CPU 重拟合逐位可复现）。根因：核心框 CV 中位 1.765 与判据所用全帧 CV 中位 2.919 不是同一个量。"
+            "结论：无正向改进，不合并。#262 Sobel 开关默认 0.0 逐位对等，打开后损失失真且三项变差，亦不支持。"
+            "复现顺序：先跑 make_variant.py 生成 fit_variant_mask.py、make_ablation.py 生成 fit_ablation.py；"
+            "ab_run.py 引用的 refit_head.py 是当时 master HEAD 的 scripts/slm/refit_transfer_forward.py "
+            "（blob f942c75d，与 HEAD 逐位一致，运行时位于 %TEMP%\\opencode\\ab236），重建命令："
+            "git show HEAD:scripts/slm/refit_transfer_forward.py > %TEMP%\\opencode\\ab236\\refit_head.py。"
+            "注意工作树中该文件含 Phase B 新增开关（blob cb931ca6），与本次 A/B 所用版本不同，不可混用。"
+        ),
+        extra_scripts=(
+            "scripts/slm/ab_236_maskcv_20261209/make_variant.py",
+            "scripts/slm/ab_236_maskcv_20261209/make_ablation.py",
+            "scripts/slm/ab_236_maskcv_20261209/deployed_eval.py",
+            "scripts/slm/ab_236_maskcv_20261209/abl_deployed.py",
+            "scripts/slm/ab_236_maskcv_20261209/check_rootcause.py",
+        ),
+    ),
     "report/shape_trials/airy_scale_20261201/airy_scale.md": ReportProvenance(
         script="scripts/slm/airy_scale_probe_20261201.py",
         command=(
@@ -4335,6 +4364,27 @@ REPORTS: dict[str, ReportProvenance] = {
             "满量程 4095、全帧峰值 3687、饱和样本 0。"
         ),
     ),
+    "report/shape_trials/run8_e1e2e3_deviceverify_20261208/run8_e1e2e3_deviceverify_判读报告.md": ReportProvenance(
+        script="scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        command=(
+            "python scripts/slm/direction_amplitude_abba_analysis_20261201.py "
+            "--run data/capture/run8_e1e2e3_deviceverify_r3_20261208 "
+            "--design report/shape_trials/direction_abba_20261201/direction_design.json "
+            "--origin 582 520 --crop 64 --template-downsample 2 --downsample-mode mean"
+        ),
+        environment=(
+            "离线+硬件；判读离线渲染，数字来自 2026-12-08 现场复采：SLM #1 + Daheng "
+            "MER2-507-23GM NIR，采毕干净释放（slm_released=true、0 残留进程）"
+        ),
+        note=(
+            "run8 E1/E2/E3 方向幅值 ABBA 最小复采（86 状态/1096 帧）的冻结判据判读："
+            "E1/E2/E3 gradient_usable 全部 false，无方向由 fail 变 pass；"
+            "E1 低幅值形状一致（余弦 0.83–0.91）但 β 2.1–2.6 超上界、0.09 处模板失配；"
+            "E2 余弦 0.62–0.74、E3 余弦 0.07–0.26 普遍 <0.8；参考漂移 0.579 设计 px 首次通过、饱和全程 0。"
+            "报告页面: http://127.0.0.1:3425/a/r6aqnk7usnshksrxcnjwqdu6xu/"
+        ),
+        extra_scripts=("scripts/slm/run8_e1e2e3_capture_20261208.py",),
+    ),
     "report/shape_trials/closed_loop_shaping_ab_20261207/closed_loop_shaping_ab_20261207.md": ReportProvenance(
         script="scripts/slm/closed_loop_shaping_ab_run_20261207.py",
         command=(
@@ -4347,6 +4397,109 @@ REPORTS: dict[str, ReportProvenance] = {
             "G1 before/shaped 配对采集与冻结门禁判读，ee_40x40 硬门 shaped 0.05136 < before 0.05268（-2.52%）判定 fail，"
             "其余硬门通过，overall_pass = false，hard_failures = ['ee_40x40']。硬门失败即停手（未采 G2/holdout/ABBA），"
             "设备已干净释放，正式报告与 gates.json 均已落盘。"
+        ),
+    ),
+    "report/shape_trials/closed_loop_gain_attribution_20261208/summary.md": ReportProvenance(
+        script="scripts/slm/closed_loop_gain_attribution_20261208.py",
+        command="python scripts/slm/closed_loop_gain_attribution_20261208.py",
+        environment="离线分析，不占设备；数据源 data/capture/closed_loop_shaping_ab_20261207_g1",
+        note=(
+            "G1 配对数据七因子增益归因与零成本 DFT 高阶分量分析：phase RMS=0.188、ROI 能量 -4.7%、质心漂移 1px、"
+            "ee_delta=-0.0081 导致 ee_40x40 硬门失败；高频泄漏无显著恶化。验证 py_compile exit 0、ruff exit 0。"
+        ),
+    ),
+    "report/shape_trials/nuisance_recapture_20261208/c2_vs_run8_diff_attribution.md": ReportProvenance(
+        script="scripts/slm/nuisance_c2_vs_run8_attribution_20261208.py",
+        command=(
+            "python scripts/slm/nuisance_c2_vs_run8_attribution_20261208.py"
+        ),
+        extra_scripts=(
+            "scripts/slm/nuisance_c2_vs_run8_paired_20261208.py",
+            "scripts/slm/nuisance_c1_stable_adjudication_20261208.py",
+            "scripts/slm/direction_amplitude_abba_analysis_20261201.py",
+        ),
+        environment="离线，不占 SLM / CCD / 激光；数据源 C2 采集、run8 采集与 C1 平坦参考",
+        note=(
+            "C2 vs run8 同口径（64@[582,520]、模板降采样 2×/mean）离线差异归因。C2 冻结门禁判负保持："
+            "漂移 0.3483 设计 px、饱和 0、两块一致、diff_snr 7.3-23.5 通过，三方向 cosine 全部 FAIL"
+            "（E1 .815/.793/.758、E2 .667/.692/.679、E3 .116/.060/.267），E1/E2/E3 gradient_usable=false，"
+            "C3/C4 未启动。可排除相位编码（86/86 一致）、尺度、曝光处理路径；背景仅在 ABBA 代数条件下部分抵消，"
+            "真实非零/时间变化背景未排除；观测到能量分布/峰值变化但光路变化原因未定。"
+            "验证 COMPILE_EXIT=0、RUFF_EXIT=0、ATTR_EXIT=0。"
+            "报告页面: http://127.0.0.1:3425/a/neaov33a5uea76jjab4dxwp5ye/"
+        ),
+    ),
+    "report/shape_trials/daheng_first_frame_timeout_20261208T1117Z/"
+    "daheng_first_frame_timeout_20261208T1117Z.md": ReportProvenance(
+        script="scripts/slm/daheng_first_frame_timeout_evidence_20261208.py",
+        command=(
+            "python scripts/slm/daheng_first_frame_timeout_evidence_20261208.py"
+        ),
+        environment="离线，不占 SLM / CCD / 激光；只读既有日志与 data/ 下采集记录",
+        note=(
+            "大恒相机连续模式首帧 5 s 超时离线取证与根因候选。事件时刻 2026-12-04 "
+            "09:45:29.782 → 09:45:35.064 (+08:00)，证据为 run8_probe.log 里全仓库唯一"
+            "一份完整 traceback（driver.py:881 连续模式分支、CONTINUOUS_FRAME_TIMEOUT_S=5.0）。"
+            "结论：离线证据不足以唯一定位根因；H1 最强未证实（日志中打开的相机 SN 哈希 915a2a0e"
+            " 与 12-07 目标 d52cbca7 不同，1296×972 全幅 payload 下 10/10 INCOMPLETE），"
+            "H2 强候选（设备 TriggerMode 持久 On 时连续模式零帧到达，事件版本驱动无触发复位）。"
+            "明确拒绝把「软件触发 INCOMPLETE 丢帧」当既成结论；12-07 批次的 9 个 timeout 是 "
+            "SLM settle 门等待（77 settled/9 timeout、max_wait_s=15.0），与相机无关。"
+            "附 P0–P7 上机只读探针规格（本轮未执行）。"
+            "报告页面: http://127.0.0.1:3425/a/kda46wayjljm7dtrnvq2xrdmj4/"
+        ),
+    ),
+    "report/shape_trials/closed_loop_algorithm_offline_20261208T113203Z/"
+    "closed_loop_algorithm_offline_20261208.md": ReportProvenance(
+        script="scripts/slm/closed_loop_algorithm_offline_evidence_20261208.py",
+        command=(
+            "python scripts/slm/closed_loop_algorithm_offline_evidence_20261208.py --out "
+            "report/shape_trials/closed_loop_algorithm_offline_20261208T113203Z/evidence.json"
+        ),
+        environment="离线，不占 SLM / CCD / 激光；只读既有采集帧（run8 r3、G1）",
+        note=(
+            "闭环整形算法 12 项离线建议逐条裁定（采纳 2、部分采纳 2、拒绝 4、缓行 4），"
+            "只落地 3 项有设备证据的测量口径修正：F2 饱和占比改在 binning 前原生帧统计"
+            "（2x2 均值把单饱和像素稀释到阈值 25%，旧口径 sat_ratio=0.0 漏报，新口径 1/256）；"
+            "F3 自动曝光目标由 MONO8 换算到生效满量程（MONO12 下原只推到 200/4095=4.9%，"
+            "修正后目标 raw counts 3211.76）；F4 门禁质心扣中值背景 + 半高加权（12-bit 帧中值 "
+            "14/4095 使旧质心落到取景框中心、真实 1 px 平移只读出 0.0136 px，稀释约 73 倍，"
+            "修正后 0.99 px）。F1（binning 触发条件）前提不成立已完整撤回。"
+            "冻结门禁阈值未动；E1/E2/E3 与 G1 的漂移由 ABBA 脚本自算质心，历史判定不受影响。"
+            "F4 源码已被另一车道提交 9072659e 一并带入 HEAD（提交信息未提及），对应测试仍未跟踪。"
+            "证据脚本初版位于被 .gitignore 的 scripts/dev/，已由 lead 移到 scripts/slm/，"
+            "移动后重跑 evidence.json 逐字段一致。"
+            "报告页面: http://127.0.0.1:3425/a/4bvucbd6g2joaqcydivlev46yy/"
+        ),
+    ),
+    "report/shape_trials/daheng_probe_p0p4_20261208/"
+    "daheng_probe_p0p4_20261208.md": ReportProvenance(
+        script="scripts/slm/daheng_probe_p0p4_20261208.py",
+        command="python scripts/slm/daheng_probe_p0p4_20261208.py",
+        environment=(
+            "硬件：占用 CCD 相机 A（SN 哈希 915a2a0e）只读 CONTROL 通道；"
+            "不开 SLM、不开激光、不写任何 GenICam 特征"
+        ),
+        note=(
+            "大恒首帧 5 s 超时事件的 P0–P4 只读上机探针（冻结规格见 "
+            "report/shape_trials/daheng_first_frame_timeout_20261208T1117Z/ §5）。"
+            "P0 通过（bench.lock 不存在、按 SN 唯一取得设备锁）；P1 两台相机在线且身份与期望一致"
+            "（A 915a2a0e / B d52cbca7），无第三台；P2 只读快照 TriggerMode=0(Off)、"
+            "TriggerSource=Software、StreamBufferHandlingMode=OldestFirst、ROI 2592×1944、"
+            "payload 5,038,848 B；P3 5 s 会话级计数器口径 delivered Δ106 / incomplete Δ0 / lost Δ0，"
+            "逐帧 107 次取帧得 SUCCESS 106、INCOMPLETE 0、TIMEOUT 1（末次 5 s 截止边界）；"
+            "P4 触发冻结停止条件——当前 ROI 与 1296×972 / 320×240 均不一致，两支都需写 Width/Height，"
+            "按规格停手，未写任何 CCD 寄存器。"
+            "同段另有一支 P0–P7 探针（scripts/ccd/daheng_first_frame_timeout_probe_20261208.py）"
+            "跑完了事件窗口，但其 P3/P4 走的是写通道（写 Width/Height、buffer_number=2、"
+            "NewestOnly、TriggerMode=0），不是只读对照，不能算作只读阻塞已被绕过；"
+            "该通道 buffer=2 也使 H3（buffer=1）未被覆盖。本报告独立价值是 A 在 2592×1944 全幅"
+            "（payload 大于 B）且未写任何特征时取到 106/106 SUCCESS。结论：H2/H3 的只读现场前提"
+            "不成立，H1 在 A 全幅下亦不成立；事件窗口 1296×972 的写入验证属随后按授权单独执行的"
+            "触发态因果实验，不在本报告范围。09:45 现场缺逐帧 status、触发寄存器与缓冲数回读，"
+            "12-04 事件仍「无法判别」，不得据当前健康反推历史。"
+            "报告页面：http://127.0.0.1:3425/a/hsanb6blqb566am7viy6ee6b5y/（页面随报告更新）"
+            "设备干净释放：device_closed、lock_released、两处 bench.lock 均不存在。"
         ),
     ),
     "report/shape_trials/direction_amplitude_abba_20261201/panel_dump/20261203T112002Z/summary.md": ReportProvenance(
@@ -4543,7 +4696,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "（-10002）未进入双读，不构成判据结果。"
         ),
     ),
-
     "report/shape_trials/forward_recalib_20261208/forward_recalib_20261208.md": ReportProvenance(
         script="scripts/slm/forward_recalib_20261208.py",
         command=".venv\\Scripts\\python.exe scripts/slm/forward_recalib_20261208.py",
@@ -4594,6 +4746,34 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/build_raw_manifest_benchcalib_20261208.py",
         ),
     ),
+    "report/shape_trials/daheng_trigger_causality_20261208/daheng_trigger_causality_20261208.md": ReportProvenance(
+        script="scripts/slm/daheng_trigger_causality_20261208.py",
+        command=(
+            "$env:PYTHONPATH=\"src;libs;libs/OOPAO;$PWD\"; "
+            ".venv\\Scripts\\python.exe -X utf8 scripts/slm/daheng_trigger_causality_20261208.py"
+        ),
+        environment=(
+            "硬件：仅相机 A（SN sha256 前缀 915a2a0e，169.254.32.101）写 "
+            "TriggerSelector/TriggerMode/TriggerSource 与窗口 Width/Height，"
+            "先 S0 快照、结束按快照逐字段写回并核对；相机 B 只枚举未打开；"
+            "未开 SLM / 激光"
+        ),
+        note=(
+            "主动制造零帧现场判定机制：当前固件/驱动/链路、窗口 1296×972 下，"
+            "A 基线（Off）delivered=243、SUCCESS=243；B（On + Software，5 s 不发触发）"
+            "delivered=incomplete=packet=0、5/5 TIMEOUT、窗口 5.002 s；"
+            "C（切回 Off）delivered=243 立即恢复；D（On 下 1 次 TriggerSoftware）"
+            "恰好 1 帧，故零帧是「触发未发生」而非开流失败/丢包。"
+            "restore_verify all_equal=True、write_failures=[]，设备关闭、bench 锁释放。"
+            "测量口径：每阶段 stream_on 会把 SDK 流计数器归零，跨阶段差分不可用作"
+            "本阶段到达数，判定一律用 counters_after_stream_off 绝对值"
+            "（第一次运行 T141800Z 用旧口径判「无法结论」，已废弃）。"
+            "不能证明 12-04 09:45 事件由此机制造成（现场无触发/缓冲数回读），"
+            "H3 的「1 缓冲 + NewestOnly」仍未覆盖。证据见 "
+            "data/debug/daheng_trigger_causality_20261208T143229Z/。"
+            "报告页面：http://127.0.0.1:3425/a/4nhneiqv7fr3tkkvdrun2m5ene/"
+        ),
+    ),
     "report/shape_trials/amplitude_gate_recalib_20261208/amplitude_gate_recalib_20261208.md": ReportProvenance(
         script="scripts/slm/amplitude_gate_recalib_20261208.py",
         command=".venv\\Scripts\\python.exe scripts/slm/amplitude_gate_recalib_20261208.py",
@@ -4610,32 +4790,39 @@ REPORTS: dict[str, ReportProvenance] = {
             "离线物理模型验证，无机上性能提升声明。"
         ),
     ),
-
-}
-
-
-#: Report directories that hold generated figures with no markdown of their own.
-#: Kept separate from :data:`REPORTS` because there is no file to attach a header
-#: to; the index lists them so the directory is still traceable to its script.
-FIGURE_ONLY_DIRS: dict[str, ReportProvenance] = {
-    "report/iterative_zernike_shaping": ReportProvenance(
-        script="scripts/slm/generate_iterative_zernike_shaping_report.py",
-        command="python scripts/slm/generate_iterative_zernike_shaping_report.py",
-        environment="离线",
-        note="GS 预整形 + 全频随机相位细化对比 (data.json + *.npy + png)",
+    "report/shape_trials/best_phase_reuse_threshold_20261208/best_phase_reuse_threshold_20261208.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线+硬件（2026-12-08 21:01–21:02 标定帧采集 SLM #1 + CCD #0；判读为离线重算）",
+        note=(
+            "最优相位热启动复用判据的真机标定：旧判据（NCC≥0.85 + 漂移≤40 px + 二阶矩门）在 24 帧正样本 0/24 通过、功能等于未生效；错相位负样本 NCC 中位 0.872 反高于正样本 0.833，证 NCC 在本批相位上无相位区分力。已改为 NCC 低门槛 0.70（粗筛）+ 零点漂移硬上限 12 px（承担区分力），预测参照不再验二阶矩、实测帧参照仍验；新判据正样本 24/24 通过、40 px 整帧平移被挡。局限：SHAPE_NEG 23/24 通过只证明 NCC 不能当相位判据；侧车 _optical_probe_best.npz 全库 0 个，热启动的实测帧参照路径尚未在机上跑过。证据 data/debug/slm_transfer/20261208_210217_best_phase_similarity_calib_pos/。报告页面：待发布"
+        ),
+        extra_scripts=(
+            "scripts/slm/best_phase_similarity_calib_20261208.py",
+        ),
     ),
-    "report/pearson_gifs": ReportProvenance(
-        script="scripts/slm/generate_pearson_pkl_gif.py",
-        command="python scripts/slm/generate_pearson_pkl_gif.py",
-        environment="离线",
-        note="逐 epoch 的 CCD/相位同步 GIF",
-    ),
-    "report/simulation": ReportProvenance(
-        script="scripts/rl/simulate_atmospheric_comparison.py",
-        command="python scripts/rl/simulate_atmospheric_comparison.py",
-        environment="离线",
-        note="湍流对比图 + SPGD Zernike 调参 json",
-        extra_scripts=("scripts/dm/tune_sim_spgd_zernike.py",),
+    "report/shape_trials/transfer_phase_b_candidates_20261209/transfer_phase_b_candidates_20261209.md": ReportProvenance(
+        script="scripts/slm/phase_b_adjudicate_20261209.py",
+        command=(
+            ".venv\\Scripts\\python.exe scripts/slm/phase_b_adjudicate_20261209.py "
+            "--root data\\debug\\slm_transfer\\b1_single_mode_train_20261203\\derived\\phase_b_candidates_20261209 "
+            "--out data\\debug\\slm_transfer\\b1_single_mode_train_20261203\\derived\\phase_b_candidates_20261209\\phase_b_decisions.json"
+        ),
+        environment="离线（未开 SLM / CCD / 激光，不占 bench.lock；只读已落盘的 refit 检查点与数据集）",
+        note=(
+            "验证 FrozenDefocusForward 的物理约定候选修正（phase_sign／center_padded／phase_gain／registration_scale／sigma_ccd_px／硬边光瞳门控 R）。"
+            "8 个候选 refit 逐项裁定：C1 phase_sign=-1 方向 42/42 翻正但中位 0.4697<0.50 单模门禁、"
+            "部署前向 l2/cv 变差→拒绝默认保留候选；C2/C3/gain/reg 弱支持不翻转；C4 sigma=3.624 退化拒绝；"
+            "C5 光瞳门控在 128 网格中心小命令下与 C3 逐位恒等（max|diff|=0），R=262 未复现亦未证伪、离线不可裁定。"
+            "全部新增字段缺省关闭，缺省行为逐位不变。未 commit、未开设备。"
+            "报告页面：http://127.0.0.1:3425/a/cvfiixfx763qwica5ogzbs2prq/"
+        ),
+        extra_scripts=(
+            "scripts/slm/phase_b_run_candidates_20261209.py",
+            "scripts/slm/phase_b_run_remaining_20261209.py",
+            "scripts/slm/phase_b_correction_eval_20261209.py",
+            "scripts/slm/phase_b_candidates_figure_20261209.py",
+            "tests/ao_shaping/algorithm/signal_processing/test_phase_b_compatibility.py",
+        ),
     ),
     "report/shape_trials/target_phase_bench_synthesis_20261209/target_phase_bench_synthesis_20261209.md": ReportProvenance(
         script=HANDWRITTEN,
@@ -4664,6 +4851,33 @@ FIGURE_ONLY_DIRS: dict[str, ReportProvenance] = {
         extra_scripts=(
             "scripts/ml/fig_target_phase_bench_synthesis_20261209.py",
         ),
+    ),
+
+}
+
+
+#: Report directories that hold generated figures with no markdown of their own.
+#: Kept separate from :data:`REPORTS` because there is no file to attach a header
+#: to; the index lists them so the directory is still traceable to its script.
+FIGURE_ONLY_DIRS: dict[str, ReportProvenance] = {
+    "report/iterative_zernike_shaping": ReportProvenance(
+        script="scripts/slm/generate_iterative_zernike_shaping_report.py",
+        command="python scripts/slm/generate_iterative_zernike_shaping_report.py",
+        environment="离线",
+        note="GS 预整形 + 全频随机相位细化对比 (data.json + *.npy + png)",
+    ),
+    "report/pearson_gifs": ReportProvenance(
+        script="scripts/slm/generate_pearson_pkl_gif.py",
+        command="python scripts/slm/generate_pearson_pkl_gif.py",
+        environment="离线",
+        note="逐 epoch 的 CCD/相位同步 GIF",
+    ),
+    "report/simulation": ReportProvenance(
+        script="scripts/rl/simulate_atmospheric_comparison.py",
+        command="python scripts/rl/simulate_atmospheric_comparison.py",
+        environment="离线",
+        note="湍流对比图 + SPGD Zernike 调参 json",
+        extra_scripts=("scripts/dm/tune_sim_spgd_zernike.py",),
     ),
 }
 
