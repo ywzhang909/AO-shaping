@@ -1,0 +1,768 @@
+{
+  "kind": "ab_adjudication_issue_236_mask_cv",
+  "date": "2026-12-09",
+  "device_usage": {
+    "SLM": false,
+    "CCD": false,
+    "laser": false,
+    "bench_lock": false,
+    "offline_only": true
+  },
+  "question": "wt-236 lane-236-maskcv (masked core-frame CV in the transfer fit loss): real positive improvement over master?",
+  "pre_declared_rule": {
+    "refit_path": "relative_l2 and cv_abs_error must improve beyond the repeat-run noise floor; correlation may not drop beyond it",
+    "deployed_path": "no metric may degrade beyond the noise floor",
+    "direction_check": "must not regress",
+    "verdict": "all must pass; any failure = no positive improvement, no merge"
+  },
+  "code_under_test": {
+    "master_head": "e6d51d32847c253245be2d4f79e7ac6f28cd6b00",
+    "master_head_subject": "report(shape_trials): 登记 target_phase_bench_synthesis_20261209 溯源条目",
+    "lane_head": "b8943d697937f1bcf6ab7195f3cb468e68c078bc",
+    "lane_head_subject": "#236 掩膜 CV: 拟合损失 CV 项收敛到核心框 + 设备互斥进 transfer CLI",
+    "lane_base": "ce70e317",
+    "caveat": "The lane is based on ce70e317, 554 insertions behind master's fit.py. Its own fit.py would confound the mask effect with the missing F04 / Phase B work, so variant B is master HEAD + only the lane's masked-CV hunks, re-applied additively.",
+    "variant_A": {
+      "file": "fit_head.py (master HEAD fit.py blob, verbatim)",
+      "sha256": "c59e3705ab0624df1b7bdbb1e79d91df1fc415b61bfd3b05fce6890dc44e5c9a"
+    },
+    "variant_B": {
+      "file": "fit_variant_mask.py (A + lane masked-CV hunks)",
+      "sha256": "4176b77634c17d2cdbacfddc7e47dd6cd72d7d45dd94ce8886d41446efaf85c2"
+    },
+    "lane_fit_py_sha256": "db8d3a0d58df6825ac574d623f0ad6729304b526",
+    "master_fit_py_committed_sha256": "6799bcf65c5a4ebe7370e64e954373e3ea0c3997",
+    "master_fit_py_worktree_sha256": "44c8131806d1af856fcc180eda4a15773bf1c5df04dd079b9c83d1652c44e6c6",
+    "phase_b_uncommitted": {
+      "fit_py_stat": "16\t2\tsrc/ao_shaping/tools/slm/transfer/fit.py",
+      "refit_stat": "35\t1\tscripts/slm/refit_transfer_forward.py",
+      "preserved": "untouched; not staged, not committed"
+    }
+  },
+  "method": {
+    "dataset": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\slm_transfer\\b1_single_mode_train_20261203\\derived\\refit_forward_20261207\\dataset",
+    "dataset_note": "frozen derived dataset; base checkpoint 927ac13f (transfer geometry v1)",
+    "config": {
+      "iterations": 100,
+      "patience": 8,
+      "min_delta": 0.0001,
+      "span": 160,
+      "adaptation": "full",
+      "radiometry": "exposure",
+      "device": "cpu",
+      "seed": "none (no RNG in the fit loop; fixed warm start)"
+    },
+    "preprocessing": "unchanged for both variants (same load_dataset call)",
+    "paths": {
+      "refit_path": "refit's own scoring (model object + exposure radiometry), the historical 2026-12-07 convention",
+      "deployed_path": "load_frozen_parameters -> FrozenDefocusForward.predict, median of per-row correlation / relative_l2 / cv_abs_error over 7 validation rows (phase_b_correction_eval_20261209.py row_metrics + summary)"
+    },
+    "mask_geometry": {
+      "grid": 161,
+      "ccd_px_per_sample": 2.0,
+      "lane_default": "+/-15 samples = 30 CCD px half-width = 60x60 px box (3.7% of frame)"
+    }
+  },
+  "results": {
+    "noise_floor": {
+      "A1_vs_A2": {
+        "correlation": 0.0,
+        "relative_l2": 0.0,
+        "cv_abs_error": 0.0
+      },
+      "A1_vs_A0_variant_default_path": {
+        "correlation": 0.0,
+        "relative_l2": 0.0,
+        "cv_abs_error": 0.0
+      },
+      "B15_1_vs_B15_2": {
+        "correlation": 0.0,
+        "relative_l2": 0.0,
+        "cv_abs_error": 0.0
+      },
+      "note": "A1/A2 are the same code and config; A0 is the masked variant with mask=None (its default path). A floor of 0 means CPU refit is bit-reproducible, so any non-zero delta is a code difference, not run noise."
+    },
+    "refit_path_absolute": {
+      "A1": {
+        "correlation": 0.9652415566559421,
+        "relative_l2": 0.2509106597111906,
+        "cv_abs_error": 0.08956898437938207,
+        "mask": null
+      },
+      "A2": {
+        "correlation": 0.9652415566559421,
+        "relative_l2": 0.2509106597111906,
+        "cv_abs_error": 0.08956898437938207,
+        "mask": null
+      },
+      "A0": {
+        "correlation": 0.9652415566559421,
+        "relative_l2": 0.2509106597111906,
+        "cv_abs_error": 0.08956898437938207,
+        "mask": null
+      },
+      "B15_1": {
+        "correlation": 0.9253559782816279,
+        "relative_l2": 0.3613421079383574,
+        "cv_abs_error": 0.1298692058088726,
+        "mask": {
+          "grid": 161,
+          "half_samples": 15,
+          "half_ccd_px": 30.0,
+          "area_fraction": 0.037074186952663866
+        }
+      },
+      "B15_2": {
+        "correlation": 0.9253559782816279,
+        "relative_l2": 0.3613421079383574,
+        "cv_abs_error": 0.1298692058088726,
+        "mask": {
+          "grid": 161,
+          "half_samples": 15,
+          "half_ccd_px": 30.0,
+          "area_fraction": 0.037074186952663866
+        }
+      },
+      "B4": {
+        "correlation": 0.8186285833857206,
+        "relative_l2": 0.5446736231956149,
+        "cv_abs_error": 0.42154871949521905,
+        "mask": {
+          "grid": 161,
+          "half_samples": 4,
+          "half_ccd_px": 8.0,
+          "area_fraction": 0.0031248794413795762
+        }
+      },
+      "B76": {
+        "correlation": 0.9640990741418817,
+        "relative_l2": 0.25489193277734695,
+        "cv_abs_error": 0.09023792716167842,
+        "mask": {
+          "grid": 161,
+          "half_samples": 76,
+          "half_ccd_px": 152.0,
+          "area_fraction": 0.9030901585586976
+        }
+      },
+      "historic_20261207": {
+        "correlation": 0.9652415566559421,
+        "relative_l2": 0.25091065971119053,
+        "cv_abs_error": 0.08956898437938207,
+        "mask": null
+      }
+    },
+    "refit_path_deltas": {
+      "B15_vs_A": {
+        "correlation": {
+          "delta": -0.03988557837431428,
+          "better": false,
+          "above_floor": true
+        },
+        "relative_l2": {
+          "delta": 0.11043144822716683,
+          "better": false,
+          "above_floor": true
+        },
+        "cv_abs_error": {
+          "delta": 0.040300221429490524,
+          "better": false,
+          "above_floor": true
+        }
+      },
+      "B76_vs_A": {
+        "correlation": {
+          "delta": -0.001142482514060461,
+          "better": false,
+          "above_floor": true
+        },
+        "relative_l2": {
+          "delta": 0.0039812730661563656,
+          "better": false,
+          "above_floor": true
+        },
+        "cv_abs_error": {
+          "delta": 0.0006689427822963445,
+          "better": false,
+          "above_floor": true
+        }
+      },
+      "B4_vs_A": {
+        "correlation": {
+          "delta": -0.1466129732702215,
+          "better": false,
+          "above_floor": true
+        },
+        "relative_l2": {
+          "delta": 0.29376296348442427,
+          "better": false,
+          "above_floor": true
+        },
+        "cv_abs_error": {
+          "delta": 0.331979735115837,
+          "better": false,
+          "above_floor": true
+        }
+      }
+    },
+    "historic_reproduction": {
+      "correlation": 0.0,
+      "relative_l2": 5.551115123125783e-17,
+      "cv_abs_error": 0.0
+    },
+    "deployed_path": {
+      "A1": {
+        "correlation": {
+          "median": 0.9875548651717253,
+          "min": 0.9792186317743206,
+          "max": 0.990269025323673,
+          "n": 7
+        },
+        "relative_l2": {
+          "median": 0.15478930644628874,
+          "min": 0.1323804723214977,
+          "max": 0.21856314408163124,
+          "n": 7
+        },
+        "cv_abs_error": {
+          "median": 0.033673615195491724,
+          "min": 0.0066318546940711265,
+          "max": 0.17931172008724117,
+          "n": 7
+        },
+        "positive_rows": 7,
+        "n_rows": 7,
+        "row_correlation": [
+          0.9878185570950143,
+          0.9800510644684608,
+          0.9889288857178828,
+          0.9875548651717253,
+          0.9867154236510621,
+          0.990269025323673,
+          0.9792186317743206
+        ],
+        "row_labels": [
+          "p06_Z5_+0.10",
+          "p06_Z6_+0.10",
+          "p06_Z7_+0.10",
+          "p06_Z8_+0.10",
+          "p06_Z9_+0.10",
+          "p06_Z10_+0.10",
+          "p06_Z11_+0.10"
+        ],
+        "forward_phase_sign": 1.0
+      },
+      "A2": {
+        "correlation": {
+          "median": 0.9875548651717253,
+          "min": 0.9792186317743206,
+          "max": 0.990269025323673,
+          "n": 7
+        },
+        "relative_l2": {
+          "median": 0.15478930644628874,
+          "min": 0.1323804723214977,
+          "max": 0.21856314408163124,
+          "n": 7
+        },
+        "cv_abs_error": {
+          "median": 0.033673615195491724,
+          "min": 0.0066318546940711265,
+          "max": 0.17931172008724117,
+          "n": 7
+        },
+        "positive_rows": 7,
+        "n_rows": 7,
+        "row_correlation": [
+          0.9878185570950143,
+          0.9800510644684608,
+          0.9889288857178828,
+          0.9875548651717253,
+          0.9867154236510621,
+          0.990269025323673,
+          0.9792186317743206
+        ],
+        "row_labels": [
+          "p06_Z5_+0.10",
+          "p06_Z6_+0.10",
+          "p06_Z7_+0.10",
+          "p06_Z8_+0.10",
+          "p06_Z9_+0.10",
+          "p06_Z10_+0.10",
+          "p06_Z11_+0.10"
+        ],
+        "forward_phase_sign": 1.0
+      },
+      "A0": {
+        "correlation": {
+          "median": 0.9875548651717253,
+          "min": 0.9792186317743206,
+          "max": 0.990269025323673,
+          "n": 7
+        },
+        "relative_l2": {
+          "median": 0.15478930644628874,
+          "min": 0.1323804723214977,
+          "max": 0.21856314408163124,
+          "n": 7
+        },
+        "cv_abs_error": {
+          "median": 0.033673615195491724,
+          "min": 0.0066318546940711265,
+          "max": 0.17931172008724117,
+          "n": 7
+        },
+        "positive_rows": 7,
+        "n_rows": 7,
+        "row_correlation": [
+          0.9878185570950143,
+          0.9800510644684608,
+          0.9889288857178828,
+          0.9875548651717253,
+          0.9867154236510621,
+          0.990269025323673,
+          0.9792186317743206
+        ],
+        "row_labels": [
+          "p06_Z5_+0.10",
+          "p06_Z6_+0.10",
+          "p06_Z7_+0.10",
+          "p06_Z8_+0.10",
+          "p06_Z9_+0.10",
+          "p06_Z10_+0.10",
+          "p06_Z11_+0.10"
+        ],
+        "forward_phase_sign": 1.0
+      },
+      "B15_1": {
+        "correlation": {
+          "median": 0.9841459114507246,
+          "min": 0.9758829807625683,
+          "max": 0.9871544157872825,
+          "n": 7
+        },
+        "relative_l2": {
+          "median": 0.17679794365427157,
+          "min": 0.15187603439230468,
+          "max": 0.23297204480029043,
+          "n": 7
+        },
+        "cv_abs_error": {
+          "median": 0.0438244981893634,
+          "min": 0.005299414861845264,
+          "max": 0.16792304796488633,
+          "n": 7
+        },
+        "positive_rows": 7,
+        "n_rows": 7,
+        "row_correlation": [
+          0.9841459114507246,
+          0.9762473059489214,
+          0.9844790737224889,
+          0.9846008793497896,
+          0.9826679149725295,
+          0.9871544157872825,
+          0.9758829807625683
+        ],
+        "row_labels": [
+          "p06_Z5_+0.10",
+          "p06_Z6_+0.10",
+          "p06_Z7_+0.10",
+          "p06_Z8_+0.10",
+          "p06_Z9_+0.10",
+          "p06_Z10_+0.10",
+          "p06_Z11_+0.10"
+        ],
+        "forward_phase_sign": 1.0
+      },
+      "B15_2": {
+        "correlation": {
+          "median": 0.9841459114507246,
+          "min": 0.9758829807625683,
+          "max": 0.9871544157872825,
+          "n": 7
+        },
+        "relative_l2": {
+          "median": 0.17679794365427157,
+          "min": 0.15187603439230468,
+          "max": 0.23297204480029043,
+          "n": 7
+        },
+        "cv_abs_error": {
+          "median": 0.0438244981893634,
+          "min": 0.005299414861845264,
+          "max": 0.16792304796488633,
+          "n": 7
+        },
+        "positive_rows": 7,
+        "n_rows": 7,
+        "row_correlation": [
+          0.9841459114507246,
+          0.9762473059489214,
+          0.9844790737224889,
+          0.9846008793497896,
+          0.9826679149725295,
+          0.9871544157872825,
+          0.9758829807625683
+        ],
+        "row_labels": [
+          "p06_Z5_+0.10",
+          "p06_Z6_+0.10",
+          "p06_Z7_+0.10",
+          "p06_Z8_+0.10",
+          "p06_Z9_+0.10",
+          "p06_Z10_+0.10",
+          "p06_Z11_+0.10"
+        ],
+        "forward_phase_sign": 1.0
+      },
+      "B4": {
+        "correlation": {
+          "median": 0.930895186689898,
+          "min": 0.9003568356942713,
+          "max": 0.9414584398257734,
+          "n": 7
+        },
+        "relative_l2": {
+          "median": 0.34875407022743565,
+          "min": 0.32732892153567783,
+          "max": 0.41369039279643843,
+          "n": 7
+        },
+        "cv_abs_error": {
+          "median": 0.22216432890825777,
+          "min": 0.019633857057477222,
+          "max": 0.2581802076055668,
+          "n": 7
+        },
+        "positive_rows": 7,
+        "n_rows": 7,
+        "row_correlation": [
+          0.9326349562325611,
+          0.9414584398257734,
+          0.9289277033358213,
+          0.9376625900830861,
+          0.9152912870632588,
+          0.930895186689898,
+          0.9003568356942713
+        ],
+        "row_labels": [
+          "p06_Z5_+0.10",
+          "p06_Z6_+0.10",
+          "p06_Z7_+0.10",
+          "p06_Z8_+0.10",
+          "p06_Z9_+0.10",
+          "p06_Z10_+0.10",
+          "p06_Z11_+0.10"
+        ],
+        "forward_phase_sign": 1.0
+      },
+      "B76": {
+        "correlation": {
+          "median": 0.9873207052556882,
+          "min": 0.9788534226197935,
+          "max": 0.9899923671744798,
+          "n": 7
+        },
+        "relative_l2": {
+          "median": 0.15682247624061,
+          "min": 0.13422592812252762,
+          "max": 0.22043472005239734,
+          "n": 7
+        },
+        "cv_abs_error": {
+          "median": 0.03499620769463041,
+          "min": 0.006880674259872599,
+          "max": 0.17766069137553897,
+          "n": 7
+        },
+        "positive_rows": 7,
+        "n_rows": 7,
+        "row_correlation": [
+          0.987429274760618,
+          0.9795629053495187,
+          0.988482695071642,
+          0.9873207052556882,
+          0.9863702089407226,
+          0.9899923671744798,
+          0.9788534226197935
+        ],
+        "row_labels": [
+          "p06_Z5_+0.10",
+          "p06_Z6_+0.10",
+          "p06_Z7_+0.10",
+          "p06_Z8_+0.10",
+          "p06_Z9_+0.10",
+          "p06_Z10_+0.10",
+          "p06_Z11_+0.10"
+        ],
+        "forward_phase_sign": 1.0
+      }
+    },
+    "own_relative_path": {
+      "A1": {
+        "n_rows": 168,
+        "mean": {
+          "correlation": 0.9681199844548496,
+          "relative_l2": 0.2512850082005941,
+          "cv_abs_error": 0.2106512433933582
+        },
+        "median": {
+          "correlation": 0.9707092824011765,
+          "relative_l2": 0.24989942553323333,
+          "cv_abs_error": 0.20487456878721466
+        },
+        "positive_rows": 168
+      },
+      "A2": {
+        "n_rows": 168,
+        "mean": {
+          "correlation": 0.9681199844548496,
+          "relative_l2": 0.2512850082005941,
+          "cv_abs_error": 0.2106512433933582
+        },
+        "median": {
+          "correlation": 0.9707092824011765,
+          "relative_l2": 0.24989942553323333,
+          "cv_abs_error": 0.20487456878721466
+        },
+        "positive_rows": 168
+      },
+      "A0": {
+        "n_rows": 168,
+        "mean": {
+          "correlation": 0.9681199844548496,
+          "relative_l2": 0.2512850082005941,
+          "cv_abs_error": 0.2106512433933582
+        },
+        "median": {
+          "correlation": 0.9707092824011765,
+          "relative_l2": 0.24989942553323333,
+          "cv_abs_error": 0.20487456878721466
+        },
+        "positive_rows": 168
+      },
+      "B15_1": {
+        "n_rows": 168,
+        "mean": {
+          "correlation": 0.9342191375778697,
+          "relative_l2": 0.3463040289947569,
+          "cv_abs_error": 0.24724230633924735
+        },
+        "median": {
+          "correlation": 0.9352475084127108,
+          "relative_l2": 0.3485774477827671,
+          "cv_abs_error": 0.21871242518482537
+        },
+        "positive_rows": 168
+      },
+      "B15_2": {
+        "n_rows": 168,
+        "mean": {
+          "correlation": 0.9342191375778697,
+          "relative_l2": 0.3463040289947569,
+          "cv_abs_error": 0.24724230633924735
+        },
+        "median": {
+          "correlation": 0.9352475084127108,
+          "relative_l2": 0.3485774477827671,
+          "cv_abs_error": 0.21871242518482537
+        },
+        "positive_rows": 168
+      },
+      "B4": {
+        "n_rows": 168,
+        "mean": {
+          "correlation": 0.8316743117941803,
+          "relative_l2": 0.5309739169452818,
+          "cv_abs_error": 0.4915766365018159
+        },
+        "median": {
+          "correlation": 0.8343277647111056,
+          "relative_l2": 0.5304662122912789,
+          "cv_abs_error": 0.5029130698442035
+        },
+        "positive_rows": 168
+      },
+      "B76": {
+        "n_rows": 168,
+        "mean": {
+          "correlation": 0.9671564988658732,
+          "relative_l2": 0.25445391622121966,
+          "cv_abs_error": 0.2113165792250239
+        },
+        "median": {
+          "correlation": 0.9696596545837246,
+          "relative_l2": 0.25359530736585245,
+          "cv_abs_error": 0.20449038570066835
+        },
+        "positive_rows": 168
+      }
+    },
+    "energy_geometry": {
+      "grid": 161,
+      "sample_step_ccd_px": 2.0,
+      "grid_half_span_ccd_px": 160,
+      "energy_fraction_in_centred_box": {
+        "+/-4s (8 ccd px)": 0.138982,
+        "+/-15s (30 ccd px)": 0.28257,
+        "+/-30s (60 ccd px)": 0.375149,
+        "+/-40s (80 ccd px)": 0.456581,
+        "+/-76s (152 ccd px)": 0.930266
+      },
+      "area_fraction_of_box": {
+        "+/-4s": 0.003125,
+        "+/-15s": 0.037074,
+        "+/-76s": 0.90309
+      },
+      "energy_fraction_in_centred_disc": {
+        "r=8s (16 ccd px)": 0.206783,
+        "r=30s (60 ccd px)": 0.348793,
+        "r=80s (160 ccd px)": 0.837743,
+        "r=112s (224 ccd px)": 0.999671
+      },
+      "inside_over_outside_mean_intensity": {
+        "median": 7.698634171845701,
+        "min": 7.3122253366544365,
+        "max": 7.807835652432934
+      },
+      "peak_radius_samples": {
+        "median": 1.0,
+        "min": 0.0,
+        "max": 1.4142135623730951
+      }
+    },
+    "cv_definition_gap": {
+      "full_frame_cv_median": 2.9193,
+      "lane_core_half15_cv_median": 1.7651,
+      "lane_core_half15_abs_diff_median": 1.1618,
+      "half4_cv_median": 0.4228,
+      "half30_cv_median": 2.8534,
+      "half76_cv_median": 2.9798,
+      "note": "the acceptance CV is a full-frame number; narrowing the read-out box changes what is optimised, so a smaller box is not a smaller error but a different quantity (half=30 is only 0.069 away and still loses)"
+    },
+    "ablation_262": {
+      "switches": {
+        "F04 differential supervision": "already in master HEAD; None on this dataset (no +/- pairs) -> inert, guard at fit_loss",
+        "Sobel HF gradient term": "master lacks it; weight pre-registered 0.0, guard 'if gradient_weight != 0.0' skips it"
+      },
+      "default_off_parity": {
+        "loss_head": 0.2554358243942261,
+        "loss_ablation_default": 0.2554358243942261,
+        "abs_dloss": 0.0,
+        "max_abs_dpred": 0.0,
+        "entry_fields": "bit-identical except wall-clock ns and timestamp"
+      },
+      "switch_on_measurements": {
+        "S_off": {
+          "final_loss": 0.02628985419869423,
+          "deployed": {
+            "correlation": {
+              "median": 0.9875548651717253,
+              "min": 0.9792186317743206,
+              "max": 0.990269025323673,
+              "n": 7
+            },
+            "relative_l2": {
+              "median": 0.15478930644628874,
+              "min": 0.1323804723214977,
+              "max": 0.21856314408163124,
+              "n": 7
+            },
+            "cv_abs_error": {
+              "median": 0.033673615195491724,
+              "min": 0.0066318546940711265,
+              "max": 0.17931172008724117,
+              "n": 7
+            },
+            "positive_rows": 7
+          }
+        },
+        "S_on_p001": {
+          "final_loss": 5076.7568359375,
+          "deployed": {
+            "correlation": {
+              "median": 0.9841885024370941,
+              "min": 0.9730560716650712,
+              "max": 0.9871340634649592,
+              "n": 7
+            },
+            "relative_l2": {
+              "median": 0.17277152427500814,
+              "min": 0.15181987372324662,
+              "max": 0.2449889449119574,
+              "n": 7
+            },
+            "cv_abs_error": {
+              "median": 0.05289683247102328,
+              "min": 1.8852655886636427e-05,
+              "max": 0.1622355359519334,
+              "n": 7
+            },
+            "positive_rows": 7
+          }
+        },
+        "S_on_p01": {
+          "final_loss": 50767.73046875,
+          "deployed": {
+            "correlation": {
+              "median": 0.9841893509907098,
+              "min": 0.9730594012582484,
+              "max": 0.9871351854227701,
+              "n": 7
+            },
+            "relative_l2": {
+              "median": 0.17275708244652188,
+              "min": 0.15181331887886954,
+              "max": 0.24497622815668232,
+              "n": 7
+            },
+            "cv_abs_error": {
+              "median": 0.052892731278105565,
+              "min": 1.4363664412098132e-05,
+              "max": 0.1622384319139103,
+              "n": 7
+            },
+            "positive_rows": 7
+          }
+        },
+        "S_on_p001_delta_vs_off": {
+          "correlation": {
+            "delta": -0.003366362734631201,
+            "better": false
+          },
+          "relative_l2": {
+            "delta": 0.017982217828719393,
+            "better": false
+          },
+          "cv_abs_error": {
+            "delta": 0.019223217275531557,
+            "better": false
+          }
+        },
+        "S_on_p01_delta_vs_off": {
+          "correlation": {
+            "delta": -0.0033655141810154943,
+            "better": false
+          },
+          "relative_l2": {
+            "delta": 0.017967776000233138,
+            "better": false
+          },
+          "cv_abs_error": {
+            "delta": 0.01921911608261384,
+            "better": false
+          }
+        }
+      },
+      "verdict": "no support: non-zero weight is uncalibrated (loss 0.0263 -> 5076.8) and degrades every deployed metric; defaults are off, so no improvement"
+    }
+  },
+  "verdict": {
+    "decision": "no positive improvement — do not merge",
+    "refit_path": "FAIL: B15 (lane default) worse on all three metrics beyond a 0 floor; B76 (90% of frame) also worse; B4 much worse",
+    "deployed_path": "FAIL: same direction, smaller magnitude, all beyond 0 floor",
+    "direction_check": "PASS/non-discriminating: screen ladder is checkpoint-independent, and positive-row fraction is 7/7 for every variant",
+    "root_cause": "the lane's mask is the fit's sampling window, but every validation frame's energy is a ~30 px disc at the grid centre (peak radius 0-1.4 samples; 28% of energy in +/-15 samples). A +/-15-sample (60x60 px) core CV reads the disc's interior only: its median CV is 1.765 against the full frame's 2.919 (|diff| 1.16), so the term the fit optimises is not the number the full-frame judgement uses and pulls the model away from the measured frame."
+  }
+}

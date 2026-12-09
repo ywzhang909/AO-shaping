@@ -1,0 +1,85 @@
+{
+  "kind": "transfer_forward_refit",
+  "generated": "2026-12-08T23:28:41+00:00",
+  "script": "D:\\Projects\\TIFO\\AO-shaping\\scripts\\slm\\refit_transfer_forward.py",
+  "script_sha256": "e805c63fd25e89610ed16d903314834b7bc39a13f1714c55ca4e4a5f39b19b4c",
+  "dataset": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\slm_transfer\\b1_single_mode_train_20261203\\derived\\refit_forward_20261207\\dataset",
+  "manifest_sha256": "112858c1077c622d9a8c5d782376cfd1141929101e7f62a52805fb0d555cef07",
+  "base_checkpoint": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\slm_transfer\\20261124_transfer_geometry_v1\\fit_baseline\\frozen_parameters.json",
+  "base_checkpoint_sha256": "927ac13fa74c3f761b650a77057c22c1ec59c72e8da51bd504f91456bb8f8b00",
+  "refit_checkpoint": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\ab236\\runs\\A0\\frozen_parameters.json",
+  "refit_checkpoint_sha256": "7ddac3627a7e744f6aaaa5a0d29cee7281eafb56d4ded4a40619e9294bc6c920",
+  "span": 160,
+  "adaptation": "full",
+  "radiometry": "exposure",
+  "iterations": 100,
+  "patience": 8,
+  "min_delta": 0.0001,
+  "device": "cpu",
+  "score_splits": [
+    "validation"
+  ],
+  "split_counts": {
+    "calibration": 10,
+    "train": 161,
+    "validation": 7
+  },
+  "expect_splits": {
+    "train": 161,
+    "validation": 7,
+    "calibration": 10
+  },
+  "train_rows": 161,
+  "fit_rows": 168,
+  "calibration_excluded": true,
+  "test_scored_once": true,
+  "forward_api": {
+    "fitter": "ao_shaping.algorithm.signal_processing.physical_forward_fit.PhysicalForwardFit",
+    "prediction": "PhysicalForwardFit.prediction() then conv2d(kernel, padding=12)",
+    "sources": [
+      {
+        "module": "ao_shaping.algorithm.signal_processing.physical_forward_fit",
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\src\\ao_shaping\\algorithm\\signal_processing\\physical_forward_fit.py",
+        "sha256": "6c9cf21133970c59caa8fcead37f539b0edbf814337d621dacdea82c20406f6b"
+      },
+      {
+        "module": "ao_shaping.tools.slm.transfer.fit",
+        "path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\ab236\\fit_variant_mask.py",
+        "sha256": "4176b77634c17d2cdbacfddc7e47dd6cd72d7d45dd94ce8886d41446efaf85c2"
+      }
+    ]
+  },
+  "metrics": {
+    "base": {
+      "validation": {
+        "correlation": 0.8410249490814552,
+        "relative_l2": 0.5133207875956909,
+        "cv_abs_error": 0.4493629534703967,
+        "radiometry_fit": {
+          "gain": 3248.0397316665017,
+          "background": 275.7448689076136,
+          "bias_counts": 0.0
+        }
+      }
+    },
+    "refit": {
+      "validation": {
+        "correlation": 0.9652415566559421,
+        "relative_l2": 0.2509106597111906,
+        "cv_abs_error": 0.08956898437938207,
+        "radiometry_fit": {
+          "gain": 13222.033971635743,
+          "background": 235.51076236402577,
+          "bias_counts": 0.0
+        }
+      }
+    }
+  },
+  "gates": {
+    "train_only_fit": true,
+    "calibration_excluded": true,
+    "split_counts_match": true,
+    "refit_beats_base_on_score_split": true,
+    "scored_split": "validation"
+  }
+}
