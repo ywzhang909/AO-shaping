@@ -333,7 +333,8 @@ class FrozenDefocusForward:
 
     def __init__(self, params: FrozenDefocusParameters, camera_xy: npt.NDArray[np.floating],
                  *, device: str | None = None,
-                 pupil_gate: Any = None, amplitude_gate: Any = None) -> None:
+                 pupil_gate: Any = None, amplitude_gate: Any = None,
+                 reference_frame: npt.NDArray[np.floating] | None = None) -> None:
         torch = _torch()
         xy = np.asarray(camera_xy, dtype=np.float64)
         if xy.ndim != 3 or xy.shape[-1] != 2:
@@ -408,6 +409,37 @@ class FrozenDefocusForward:
         self._slm_phase = self._build_slm_phase_model(params)
         self._amp_residual = self._build_amplitude_residual(params)
         self._monotonic_ccd = self._build_monotonic_ccd_model(params)
+        self.align_reference_frame(reference_frame)
+
+    def align_reference_frame(
+        self, frame: npt.NDArray[np.floating] | None
+    ) -> tuple[float, float] | None:
+        """以本会话全幅平场峰位更新相机原点及采样网格。
+
+        峰位与平场报告口径一致，不让弥散背景移动质心；输入必须使用
+        相机全幅坐标。没有参考帧或没有可定位的信号时保持检查点原点。
+        只在已通过帧门禁的零相位参考上调用，不使用整形帧追踪原点。
+        """
+        if frame is None:
+            return None
+        values = np.asarray(frame, dtype=np.float64)
+        if values.ndim != 2 or values.size == 0:
+            raise ValueError("reference_frame must be a nonempty full camera frame")
+        if not np.all(np.isfinite(values)) or np.ptp(values) <= 0:
+            return None
+        row, col = np.unravel_index(np.argmax(values), values.shape)
+        origin_xy = (float(col), float(row))
+        torch = _torch()
+        self.params = replace(self.params, origin_xy=origin_xy)
+        self.origin = torch.tensor(origin_xy, dtype=torch.float32, device=self._device)
+        xy_reg = registration_sample_grid(
+            torch, self._xy_t, self.registration_shift, scale=self.registration_scale
+        )
+        self._sample_grids = camera_sample_grids(
+            torch, xy_reg, self.origin, self.inverse / self.axial_scale,
+            self._grid_offsets, fft_size=self.params.fft_size, pitch=self.pitch,
+        )
+        return origin_xy
 
     def _mode_basis(self, noll: int):
         """单个 Noll 模式在该控制网格上的基（物理中心 952.5 面板像元）。

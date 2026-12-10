@@ -960,15 +960,38 @@ def test_runner_faults_when_the_baseline_frame_fails_the_gate() -> None:
     saturated = _embed(_good())
     saturated[0, 0] = 255.0
     bench = _Bench(lambda n: saturated)
-    runner = ClosedLoopRunner(
-        bench, config=_config(), forward=_SquareForward(_target())
-    )
+    references = []
+    forward = _SquareForward(_target())
+    forward.align_reference_frame = lambda frame: references.append(frame)
+    runner = ClosedLoopRunner(bench, config=_config(), forward=forward)
     summary = runner.run()
 
     assert summary.state is LoopState.FAULT
     assert "起点相位" in summary.reason
     assert summary.applied_phase is None
     assert bench.closed
+    assert not references
+
+
+@pytest.mark.parametrize("flat_start", [True, False])
+def test_runner_only_aligns_origin_from_zero_phase_reference(flat_start: bool) -> None:
+    references = []
+    forward = _SquareForward(_target())
+    forward.align_reference_frame = lambda frame: references.append(np.array(frame))
+    frame = _embed(_blob())
+    runner = ClosedLoopRunner(
+        _Bench(lambda n: frame),
+        config=_config(
+            start_phase=np.zeros((8, 8)) if flat_start else np.ones((8, 8)),
+            max_rounds=1,
+        ),
+        forward=forward,
+    )
+    summary = runner.run()
+    assert summary.state is not LoopState.FAULT
+    assert len(references) == int(flat_start)
+    if flat_start:
+        np.testing.assert_array_equal(references[0], summary.flat_frame)
 
 
 def test_runner_waits_for_operator_confirmation() -> None:

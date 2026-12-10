@@ -649,7 +649,10 @@ def _default_session_factory(job: Mapping[str, Any]) -> _OpenedSession:
         )
     # 冻结物理预测只在 worker 线程里构造（会拉起 torch），页面与离屏测试不受影响。
     params = load_frozen_parameters(checkpoint)
-    forward = FrozenDefocusForward(params, np.asarray(job["xy"]), device=None)
+    forward = FrozenDefocusForward(
+        params, np.asarray(job["xy"]), device=None,
+        reference_frame=job.get("reference_frame"),
+    )
 
     policy = AcceptancePolicy(**dict(job["policy"]))
     recorder = SessionRecorder(Path(job["session_dir"]), config=dict(job["config"]))

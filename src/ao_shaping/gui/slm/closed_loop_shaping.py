@@ -1216,6 +1216,7 @@ class OnlineTransferAdapter:
         self._sample_cache_disabled = False
         self._active_forward: Any | None = None
         self._active_xy: np.ndarray | None = None
+        self._reference_frame: np.ndarray | None = None
         if source_dataset is not None:
             try:
                 self.seed_from_source(source_dataset)
@@ -1626,6 +1627,12 @@ class OnlineTransferAdapter:
 
     # -- 供候选生成用的物理预测模型 -------------------------------------------- #
 
+    def set_reference_frame(self, frame: np.ndarray) -> None:
+        """保存当前会话平场；检查点晋级或网格变化后仍使用同一相机锚点。"""
+        self._reference_frame = np.array(frame, copy=True)
+        if self._active_forward is not None:
+            self._active_forward.align_reference_frame(self._reference_frame)
+
     def forward(self, xy: np.ndarray) -> Any:
         """返回当前在位检查点对应的 ``FrozenDefocusForward``（惰性、按网格缓存）。
 
@@ -1644,7 +1651,8 @@ class OnlineTransferAdapter:
         ):
             params = load_frozen_parameters(self.checkpoint)
             self._active_forward = FrozenDefocusForward(
-                params, np.asarray(xy), device=self.device
+                params, np.asarray(xy), device=self.device,
+                reference_frame=self._reference_frame,
             )
             self._active_xy = np.asarray(xy)
         return self._active_forward
@@ -2061,6 +2069,7 @@ class ClosedLoopRunner:
                 self.summary.flat_frame = np.array(baseline_frame, copy=True)
                 self.summary.flat_frame_id = baseline.frame_id
                 self.summary.flat_reference_mean = baseline.reference_mean
+                self._align_reference_origin(baseline_frame)
             self.summary.best_frame = np.array(baseline_frame, copy=True)
             self.summary.best_frame_id = baseline.frame_id
             self.summary.best_reference_mean = baseline.reference_mean
@@ -2366,6 +2375,7 @@ class ClosedLoopRunner:
             # 只有全零起点才是「平相位同场基准」；其它起点不得冒充 F0。
             self.summary.flat_frame = np.array(baseline_frame, copy=True)
             self.summary.flat_frame_id = baseline.frame_id
+            self._align_reference_origin(baseline_frame)
         self.summary.best_frame = np.array(baseline_frame, copy=True)
         self.summary.best_frame_id = baseline.frame_id
         self.summary.rounds.append(baseline)
@@ -2420,6 +2430,15 @@ class ClosedLoopRunner:
             self._last_frame = np.asarray(captured.frame)
         except Exception as exc:  # 确认帧失败不该中断回滚本身
             self._emit(LoopEvent("log", f"回滚配帧失败：{exc}"))
+
+    def _align_reference_origin(self, frame: np.ndarray) -> None:
+        """仅把已确认平场送入物理模型和适配器，不改变采集门禁。"""
+        align = getattr(self.forward, "align_reference_frame", None)
+        if callable(align):
+            align(frame)
+        set_reference = getattr(self.adapter, "set_reference_frame", None)
+        if callable(set_reference):
+            set_reference(frame)
 
     def _adapter_forward(self, grid: np.ndarray) -> Any | None:
         if self.adapter is None:
