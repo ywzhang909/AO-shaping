@@ -7,12 +7,15 @@ Outputs two figures into ``report/shape_trials/target_phase_bench_capture_202612
 
 1. ``fig1_relative_judgment.png``
    Ruling-C relative metrics: EE_ROI and core-CV delta of the shaped frame vs
-   the same-exposure transfer baseline, per shape (seed/final).  Positive
-   everywhere (incl. the unseen ``cross``) is the completion evidence.
+   the *blaze geometric control* (``_3_transfer``, NOT the transfer-shaping
+   algorithm baseline), per shape (seed/final).  Positive everywhere (incl. the
+   unseen ``cross``) is a constructive result (blaze pushes the beam out of the
+   target box), not a completion claim.
 2. ``fig2_metric_landscape.png``
    Absolute frozen-denominator EE_ROI and core CV by role (zero/self/other/
-   transfer) per shape, showing that absolute EE_ROI ~1e-3 is structural
-   (target box is a tiny subset of the full frame), not a quality signal.
+   transfer=blaze control) per shape, showing that absolute EE_ROI ~1e-3 is
+   structural (target box is a tiny subset of the full frame), not a quality
+   signal.
 """
 from __future__ import annotations
 
@@ -70,8 +73,8 @@ def _plot_fig1(rows: list[dict], out: Path) -> None:
     x = np.arange(len(SHAPES))
     width = 0.35
     for ax, key, ylabel, title in (
-        (axes[0], "self_ee_vs_transfer", r"$\Delta$ EE$_{ROI}$ (self − transfer)", "EE_ROI 相对 transfer 基线"),
-        (axes[1], "self_cv_vs_transfer", r"$\Delta$ 核心 CV (self − transfer)", "核心 CV 相对 transfer 基线"),
+        (axes[0], "self_ee_vs_transfer", r"$\Delta$ EE$_{ROI}$ (self − blaze)", "EE_ROI 相对 blaze 几何对照"),
+        (axes[1], "self_cv_vs_transfer", r"$\Delta$ 核心 CV (self − blaze)", "核心 CV 相对 blaze 几何对照"),
     ):
         seed_vals: list[float] = []
         final_vals: list[float] = []
@@ -110,7 +113,7 @@ def _plot_fig2(rows: list[dict], out: Path) -> None:
                 gs = [r for r in rows if r["shape"] == s]
                 sel = [r["role_metrics"][role][metric] for r in gs if role in r["role_metrics"]]
                 vals.append(float(np.mean(sel)) if sel else np.nan)
-            ax.bar(x + off, vals, width, label=role, color=col)
+            ax.bar(x + off, vals, width, label=("transfer(blaze)" if role == "transfer" else role), color=col)
         ax.set_xticks(x)
         ax.set_xticklabels(SHAPES)
         ax.set_ylabel(ylabel)
