@@ -213,13 +213,15 @@ def _pearson(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def fit_nuisance(phys_cache: dict[str, np.ndarray], measured: dict[str, np.ndarray],
-                 zero_xy: tuple[float, float], device: str, steps: int = 0) -> tuple[Nuisance, dict[str, Any]]:
+                 zero_xy: tuple[float, float], device: str, steps: int = 0,
+                 psf_sigma_grid: tuple[float, ...] | None = None) -> tuple[Nuisance, dict[str, Any]]:
     """few-shot 拟合强度侧 nuisance；只吃 (相位→物理强度, 实测远场) 锚点。
 
     ``exposure_gain`` / ``pedestal`` / ``zero_level`` 对强度是线性的，直接解一个
     联合最小二乘（比 Adam 从 gain=1 爬到 ~1e3 稳定且可复现）；``psf_sigma`` 非
     线性，在固定小网格上扫描，取未扣减 Pearson 最大者。``steps`` 保留仅为兼容
-    旧命令行，不参与计算。
+    旧命令行，不参与计算。``psf_sigma_grid`` 可显式覆盖扫描网格：PSF-aware 变体
+    在冻结前向已含实测低通后传 ``(0.0,)``，避免强度侧二次模糊。
     """
     keys = sorted(set(phys_cache) & set(measured))
     if not keys:
@@ -229,8 +231,11 @@ def fit_nuisance(phys_cache: dict[str, np.ndarray], measured: dict[str, np.ndarr
     ys = [np.asarray(measured[k], dtype=np.float64).reshape(-1) for k in keys]
     y_all = np.concatenate(ys)
 
+    grid = PSF_SIGMA_GRID if psf_sigma_grid is None else tuple(float(v) for v in psf_sigma_grid)
+    if not grid:
+        raise ValueError("psf_sigma_grid 不能为空")
     best: tuple[float, Nuisance] | None = None
-    for sig in PSF_SIGMA_GRID:
+    for sig in grid:
         k = _gaussian_kernel2d(sig, "cpu", torch.float64)
         cols = []
         for key in keys:
@@ -265,6 +270,7 @@ def fit_nuisance(phys_cache: dict[str, np.ndarray], measured: dict[str, np.ndarr
     return theta, dict(keys=list(keys), quality=qual,
                        params=dict(exposure_gain=theta.exposure_gain, pedestal=theta.pedestal,
                                    zero_level=theta.zero_level, psf_sigma=theta.psf_sigma),
+                       psf_sigma_grid=list(grid),
                        method="联合线性最小二乘(gain/pedestal/zero) + PSF 网格扫描 Pearson")
 
 

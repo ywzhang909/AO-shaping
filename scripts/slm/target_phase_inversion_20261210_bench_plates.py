@@ -24,6 +24,7 @@ import hashlib
 import json
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,11 @@ from ao_shaping.algorithm.signal_processing.multishape_objective import (  # noq
     ShapeObjective,
     gs_seed,
     target_at,
+)
+from ao_shaping.algorithm.signal_processing.psf_kernel import (  # noqa: E402
+    DEPLOY_BLAZE_KERNEL_HALF_WIDTH_PX,
+    blaze_kernel_xy,
+    kernel_sigma_ccd_px,
 )
 from ao_shaping.tools.slm.transfer.capture import to_panel  # noqa: E402
 
@@ -81,6 +87,59 @@ def _run_transfer(forward: FrozenDefocusForward, target: np.ndarray,
     return np.asarray(opt.current_phase, dtype=np.float64)
 
 
+def _psf_aware_params(params: Any, xy: np.ndarray,
+                      sigma_ccd_px: tuple[float, float]) -> tuple[Any, dict[str, Any]]:
+    """把实测 PSF 的物理 CCD 口径换算为 conv2d 采样网格口径。
+
+    ``camera_xy`` 是 2× 抽稀网格，FrozenDefocusForward 的 blaze 卷积直接作用
+    在该网格上，1 tap = 2.0 真实 CCD px。因此传入参数必须是 ``sigma_ccd_px /
+    sample_step_ccd``；否则会把实测 6.79/5.94 CCD px 误做成 13.6/11.9 CCD px。
+    """
+    probe = FrozenDefocusForward(params, xy)
+    step_x, step_y = probe.sample_step_ccd()
+    sigma_taps = (float(sigma_ccd_px[0]) / step_x, float(sigma_ccd_px[1]) / step_y)
+    kernel = blaze_kernel_xy(sigma_taps,
+                             half_width=DEPLOY_BLAZE_KERNEL_HALF_WIDTH_PX)
+    measured_taps = kernel_sigma_ccd_px(kernel)
+    physical_taps = (measured_taps[0] * step_x, measured_taps[1] * step_y)
+    tolerance = 0.05
+    if max(abs(physical_taps[0] - sigma_ccd_px[0]),
+           abs(physical_taps[1] - sigma_ccd_px[1])) > tolerance:
+        raise ValueError(
+            f"PSF sigma 换算自检失败: 目标 CCD px={sigma_ccd_px}, "
+            f"kernel 实测 CCD px={physical_taps}, taps={measured_taps}")
+    psf_params = replace(params, blaze_sigma_actual_ccd_px=sigma_taps)
+    info = dict(
+        source="measured_flat_field_fwhm_16x14_ccd_px",
+        sigma_ccd_px=list(sigma_ccd_px),
+        sample_step_ccd_px=[step_x, step_y],
+        sigma_taps=list(sigma_taps),
+        kernel_measured_sigma_taps=list(measured_taps),
+        kernel_measured_sigma_ccd_px=list(physical_taps),
+        kernel_half_width_taps=int((kernel.shape[0] - 1) // 2),
+        nuisance_psf_sigma_grid=[0.0],
+        note="调用处显式做 sigma/step 换算；物理 PSF 已在冻结前向内，强度侧不再二次模糊。",
+    )
+    return psf_params, info
+
+
+def _fit_psf_aware_nuisance(fwd: FrozenDefocusForward, params: Any, xy: np.ndarray,
+                            frames: list[dict[str, Any]], zero_xy: tuple[float, float],
+                            device: str) -> tuple[Any, dict[str, Any]]:
+    """PSF-aware 变体必须用同一 few-shot 锚点重拟合，且 psf_sigma 固定为 0。"""
+    gain0, bg0 = float(params.gain), float(params.background)
+    phys_cache: dict[str, np.ndarray] = {}
+    measured: dict[str, np.ndarray] = {}
+    for shape in FIT_SHAPES:
+        mp, _ = tpi.phase_grid(shape, "seed")
+        phys_cache[shape] = tpi.physical_intensity(fwd, mp, gain0, bg0)
+        measured[shape] = np.asarray(
+            tpi.sample_window(tpi.frame_for_label(frames, f"{shape}_seed_self"), xy),
+            dtype=np.float64)
+    return tpi.fit_nuisance(phys_cache, measured, zero_xy, device,
+                            psf_sigma_grid=(0.0,))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--device", default="cuda")
@@ -90,10 +149,21 @@ def main(argv: list[str] | None = None) -> int:
                     help="固定光瞳门控半径列表（面板 px）；多个半径时各写入 out_root/R<r> 子目录")
     ap.add_argument("--out-root", type=Path, default=BENCH_DIR,
                     help="相位盘输出根目录；默认沿用历史 phases_bench")
+    ap.add_argument("--psf-sigma-ccd-px", type=float, nargs=2, default=None,
+                    metavar=("SIGMA_X", "SIGMA_Y"),
+                    help="实测物理 PSF sigma (x,y)，单位 CCD px；提供时启用 PSF-aware 反演并自动做 sigma/step 换算")
     args = ap.parse_args(argv)
 
     device = args.device if torch.cuda.is_available() or args.device == "cpu" else "cpu"
-    params, xy = tpi.load_checkpoint(device)
+    base_params, xy = tpi.load_checkpoint(device)
+    params = base_params
+    psf_info: dict[str, Any] | None = None
+    if args.psf_sigma_ccd_px is not None:
+        sigma_ccd_px = (float(args.psf_sigma_ccd_px[0]), float(args.psf_sigma_ccd_px[1]))
+        params, psf_info = _psf_aware_params(base_params, xy, sigma_ccd_px)
+        print(f"[psf] sigma_ccd_px={sigma_ccd_px} step={psf_info['sample_step_ccd_px']} "
+              f"sigma_taps={psf_info['sigma_taps']} "
+              f"measured_ccd_px={psf_info['kernel_measured_sigma_ccd_px']}")
     # 半径扫描结论提供每个 R 对应的 few-shot nuisance；R 只用于反演侧冻结前向门控。
     radius_scan = json.loads((tpi.OUT_DIR / "radius_scan.json").read_text(encoding="utf-8"))
 
@@ -104,10 +174,6 @@ def main(argv: list[str] | None = None) -> int:
         row = next(r for r in radius_scan["scan"] if float(r["radius_panel_px"]) == sel_R)
         fit_keys = list(row["nuisance"]["keys"])
         assert set(fit_keys) == set(FIT_SHAPES), f"few-shot 拟合集异常: {fit_keys}"
-        theta = tpi.Nuisance(**row["nuisance"]["params"])
-        fwd = tpi.build_forward(params, xy, sel_R, device)
-        print(f"[setup] tag={tag} device={device} selected_R={sel_R:.1f} "
-              f"fit_shapes={FIT_SHAPES} nuisance={theta.__dict__}")
 
         # 零级位置：平场质心（实测），窗口坐标由 camera_xy 反推（与主脚本一致）。
         frames = tpi.load_manifest()
@@ -116,14 +182,27 @@ def main(argv: list[str] | None = None) -> int:
         d = (xy[..., 0] - fx) ** 2 + (xy[..., 1] - fy) ** 2
         zi, zj = np.unravel_index(int(np.argmin(d)), d.shape)
         zero_xy = (float(zj), float(zi))
-        print(f"[setup] tag={tag} zero_xy(win)={zero_xy}")
+
+        fwd = tpi.build_forward(params, xy, sel_R, device)
+        if psf_info is None:
+            theta = tpi.Nuisance(**row["nuisance"]["params"])
+            nuisance_info = row["nuisance"]
+            nuisance_source = "radius_scan_legacy_no_psf"
+        else:
+            theta, nuisance_info = _fit_psf_aware_nuisance(
+                fwd, params, xy, frames, zero_xy, device)
+            nuisance_source = "psf_aware_refit_psf_sigma_zero"
+        print(f"[setup] tag={tag} device={device} selected_R={sel_R:.1f} "
+              f"fit_shapes={FIT_SHAPES} nuisance_source={nuisance_source} "
+              f"nuisance={theta.__dict__} zero_xy(win)={zero_xy}")
 
         phase_meta = json.loads((tpi.PHASES_DIR / "phase_meta.json").read_text(encoding="utf-8"))
     
         manifest: dict[str, Any] = {}
         diagnostics: dict[str, Any] = dict(
             fewshot_shapes=list(FIT_SHAPES), unseen=list(UNSEEN), selected_radius=sel_R,
-            fit_keys=fit_keys, nuisance=theta.__dict__, zero_xy=zero_xy,
+            fit_keys=fit_keys, nuisance=theta.__dict__, nuisance_info=nuisance_info,
+            nuisance_source=nuisance_source, psf=psf_info, zero_xy=zero_xy,
             spec=dict(panel_shape=[tpi.SLM_PANEL_H, tpi.SLM_PANEL_W], rad_dtype="float64",
                       gray_dtype="uint16", two_pi_gray_1064=tpi.TWO_PI_GRAY_1064,
                       driver_gray_scale=tpi.DRIVER_GRAY_SCALE,
@@ -141,7 +220,8 @@ def main(argv: list[str] | None = None) -> int:
             mp, target = tpi.phase_grid(shape, "seed")
     
             # ---- 侧 1：真正 transfer shaping 算法相位盘（迁移优化器 final）。
-            fwd_gen = FrozenDefocusForward(params, xy)
+            # transfer 基线保持历史迁移优化器口径（不含 PSF-aware 改写）。
+            fwd_gen = FrozenDefocusForward(base_params, xy)
             fwd_gen.exposure_ms = 0.2  # 与生成脚本口径一致
             transfer_model = _run_transfer(fwd_gen, target, centre, side, shape, args.transfer_steps)
             transfer_panel = np.asarray(to_panel(transfer_model), dtype=np.float64)
