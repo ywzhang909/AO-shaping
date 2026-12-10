@@ -136,7 +136,8 @@ def run(
             frame = np.load(capture_dir / fr["frame_path"]).astype(np.float64)
             exposure = float(fr.get("exposure_ms", 0.1))
             pred = fwd.predict(
-                torch.as_tensor(_control_grid(phase, 128)[None]), exposure_ms=max(exposure, 1e-6)
+                torch.as_tensor(_control_grid(phase, int(params.grid_size))[None]),
+                exposure_ms=max(exposure, 1e-6),
             )[0].cpu().numpy()
             meas_s = frame[grid["rows"], grid["cols"]]
             inner = grid["inner"]

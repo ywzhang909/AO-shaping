@@ -201,7 +201,8 @@ def load_phase(path: Path, *, grid_size: int) -> np.ndarray:
 # --------------------------------------------------------------------------- #
 # 物理前向（公开接口，只调用不修改）
 # --------------------------------------------------------------------------- #
-def build_forward(checkpoint: Path, gate_radius: float, device: str) -> tuple[Any, Any, np.ndarray]:
+def build_forward(checkpoint: Path, gate_radius: float, device: str,
+                  gate_source: str = "panel") -> tuple[Any, Any, np.ndarray]:
     from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
         FrozenDefocusForward,
         FrozenDefocusParameters,
@@ -214,7 +215,11 @@ def build_forward(checkpoint: Path, gate_radius: float, device: str) -> tuple[An
         fft_size=raw["fft_size"], pixel_samples=raw["pixel_samples"],
     ).effective_parameters()
     xy = np.load(PHASES_DIR / "camera_xy.npy")
-    gate = PupilGate(centre_xy_px=PUPIL_CENTRE, radius_px=float(gate_radius))
+    if gate_source == "panel":
+        # panel 模式：光瞳半径未裁定，暂不裁切，不施加光瞳门控（历史全幅高斯口径）。
+        gate = None
+    else:
+        gate = PupilGate(centre_xy_px=PUPIL_CENTRE, radius_px=float(gate_radius))
     fwd = FrozenDefocusForward(params, xy, device=device,
                                pupil_gate=gate, amplitude_gate=gate)
     return fwd, params, xy
@@ -369,7 +374,8 @@ def command_optimize(args: argparse.Namespace) -> int:
     device = ("cuda" if args.device == "auto" and __import__("torch").cuda.is_available()
               else ("cpu" if args.device == "auto" else args.device))
     target = load_target(Path(args.target))
-    fwd, params, xy = build_forward(Path(args.checkpoint), args.gate_radius, device)
+    fwd, params, xy = build_forward(Path(args.checkpoint), args.gate_radius, device,
+                                    gate_source=args.gate_source)
     grid = int(params.grid_size)
     if tuple(xy.shape[:2]) != tuple(target.shape):
         raise ValueError(f"目标窗 {target.shape} 与相机采样网格 {xy.shape[:2]} 不一致")
@@ -402,7 +408,9 @@ def command_optimize(args: argparse.Namespace) -> int:
         "generated_at_utc": utc(), "target_file": str(args.target),
         "target_sha256": sha256_file(Path(args.target)),
         "init": args.init, "transfer_file": str(args.transfer) if args.transfer else None,
-        "checkpoint": str(args.checkpoint), "gate_radius_px": float(args.gate_radius),
+        "checkpoint": str(args.checkpoint),
+        "gate_source": args.gate_source,
+        "gate_radius_px": (None if args.gate_source == "panel" else float(args.gate_radius)),
         "device": device, "exposure_ms": args.exposure_ms, "bias": float(bias),
         "grid_size": grid, "window": list(target.shape),
         "model_phase_sha256": sha256_array(model_phase),
@@ -439,7 +447,8 @@ def command_optimize(args: argparse.Namespace) -> int:
     write_json(out_dir / "offline_analysis.json", {
         "generated_at_utc": utc(), "frozen_e0": e0,
         "frozen_denominator_note": "离线 E(0)=模拟 0 相位采样窗总能量；与机上全帧 E(0) 不作为同一分母",
-        "window": list(target.shape), "gate_radius_px": float(args.gate_radius),
+        "window": list(target.shape), "gate_source": args.gate_source,
+        "gate_radius_px": (None if args.gate_source == "panel" else float(args.gate_radius)),
         **table,
     })
     print(json.dumps({
@@ -756,6 +765,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     o.add_argument("--transfer", help="迁移整形相位 npz(model_phase|panel_phase)/npy")
     o.add_argument("--checkpoint", type=Path, default=CHECKPOINT)
     o.add_argument("--gate-radius", type=float, default=PHYSICAL_RADIUS)
+    o.add_argument("--gate-source", choices=("panel", "radius"), default="panel",
+                   help="panel=光瞳半径未裁定，暂不裁切（默认）；radius=施加 --gate-radius 硬边门控")
     o.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     o.add_argument("--steps", type=int, default=240)
     o.add_argument("--chunk", type=int, default=60)
