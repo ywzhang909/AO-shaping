@@ -4,8 +4,9 @@
 > **生成脚本**: [`scripts/slm/target_phase_inversion_20261210.py`](../../../scripts/slm/target_phase_inversion_20261210.py)
 > **复现命令**: `python scripts/slm/target_phase_inversion_20261210.py --holdout cross --device cuda --fit-steps 0 --invert-steps 220`
 > **数据/关联脚本**: [`scripts/slm/target_phase_inversion_20261210_figures.py`](../../../scripts/slm/target_phase_inversion_20261210_figures.py)
+> **数据/关联脚本**: [`scripts/slm/target_phase_inversion_20261210_bench_plates.py`](../../../scripts/slm/target_phase_inversion_20261210_bench_plates.py)
 > **运行环境**: 离线（纯 numpy/torch 读采集产物，不占用 SLM/CCD/激光）
-> **说明**: 目标远场 → SLM 相位的离线反演闭环（三层：冻结前向 + few-shot 在线适配 + 可微反演）。全部指标为**离线模型结论**、未扣减冻结判据，**非机上结论**。few-shot 用方/三角/圆 seed 帧拟合强度侧 nuisance（exposure_gain/pedestal/zero_level 联合线性最小二乘 + psf_sigma 小网格 Pearson 扫描），留出未见形状 cross 检验。有效光瞳半径按 few-shot 远场 Pearson 选定 R=487（物理口径 R=262）；R=420–487 平台内不敏感，降到物理半径 262 时明显退化。反演相对种子相位与迁移 shaping 算法同前向预测均三项冻结指标同向改善（EE_ROI 0.284/CV 0.089/Pearson 0.886）。采集批次 *_transfer 帧实为 32 周期 blaze 几何对照，**不是** transfer shaping 输出，仅作几何对照；真正 transfer shaping 基线改为迁移优化器 final 相位经同一适配前向预测。交付 1200×1920 float64 弧度相位盘与物理 2π=993 灰度侧车（与驱动编码标度 1023 区分）。
+> **说明**: 目标远场 → SLM 相位的离线反演闭环（三层：冻结前向 + few-shot 在线适配 + 可微反演）。全部指标为**离线模型结论**、未扣减冻结判据，**非机上结论**。few-shot 用方/三角/圆 seed 帧拟合强度侧 nuisance（exposure_gain/pedestal/zero_level 联合线性最小二乘 + psf_sigma 小网格 Pearson 扫描），留出未见形状 cross 检验。有效光瞳半径按 few-shot 远场 Pearson 选定 R=487（物理口径 R=262）；R=420–487 平台内不敏感，降到物理半径 262 时明显退化。反演相对种子相位与迁移 shaping 算法同前向预测均三项冻结指标同向改善（EE_ROI 0.284/CV 0.089/Pearson 0.886）。采集批次 *_transfer 帧实为 32 周期 blaze 几何对照，**不是** transfer shaping 输出，仅作几何对照；真正 transfer shaping 基线改为迁移优化器 final 相位经同一适配前向预测。交付 1200×1920 float64 弧度相位盘与物理 2π=993 灰度侧车（与驱动编码标度 1023 区分）。机上对照盘（§7）另交付两侧同规格相位盘：真正 transfer shaping 为迁移优化器 60 模型步输出，反演侧沿用冻结前向 + few-shot 适配 + 可微反演，形状为 cross 与 star（均严格未参与拟合）；全部为离线模型结论。
 <!-- provenance:end -->
 
 > 生成日期：2026-12-10。本报告只做离线建模与验证，不占用物理设备，不修改采集或建模代码。
@@ -166,7 +167,64 @@ pedestal 与实测中值（约 15 counts）一致；总量比约 0.98。
 
 4. **相对基线口径**：本报告用「迁移 shaping 算法同前向预测」作真正 transfer shaping 基线，并把采集批次的 blaze 帧降级为几何对照。若读者此前看到「相对 transfer 基线成立」的说法，其基线是 blaze 几何对照（构造性结果），不是 transfer shaping 算法基线；两者口径不同，本报告以算法基线为准。
 
-## 7. 任务项与后续
+## 7. 机上对照盘：真正 transfer shaping 算法相位盘与反演相位盘
+
+**目的**：公平机上验证需要两侧的相位盘。第 4.4 节给的「迁移 shaping 算法同前向预测」是**模型空间指标**，不是可直接加载到 SLM 的相位盘。本节把两侧都补齐：针对同一未见目标，一侧为迁移优化器真正输出的 transfer shaping 相位盘，另一侧为反演流程输出的反演相位盘，两者同规格、可上机对照。
+
+### 7.1 形状选择与留出确认
+
+- 参与 few-shot 拟合（强度侧 nuisance 适配）的形状：**方形、三角形、圆形**的 seed 帧。
+- 机上对照盘的目标形状：**十字形（cross）与星形（star）**，两者均**未参与**拟合，属严格留出。适配参数（门控半径与曝光增益 / 台基 / 零级 / PSF 尺度）沿用第 4.1 节按 few-shot 远场 Pearson 选定的半径 R=487 及其拟合强度侧参数，对这两个形状**不作任何再拟合**。
+
+### 7.2 两侧相位盘的生成与来源
+
+| 侧 | 生成方式 | 初始化 / 目标 |
+|---|---|---|
+| transfer shaping | 迁移优化器（可微离焦均匀化目标函数 + 光栅型初始化），60 个模型步；输出模型网格相位后按既有面板映射转为 1200×1920 | 目标形状掩膜由冻结目标场重建，中心与边长沿用既有生成口径 |
+| 反演 | 冻结前向（选定门控半径 R=487）+ 已拟合强度侧层 + 形状目标函数梯度反演，220 步 | 该形状的 seed 相位为初始化；目标同上 |
+
+**复现性交叉校验**：迁移优化器对十字形的重跑结果与既有相位盘逐点最大偏差 5.5e-6 rad，说明本侧实现可复现，**并非**采集批次里的 32 周期 blaze 几何对照冒充 transfer。
+
+### 7.3 规格（每帧独立、原始 dtype）
+
+| 相位盘 | 目标形状 | 来源 | 形状 | dtype | SHA256 |
+|---|---|---|---|---|---|
+| 弧度盘（transfer shaping） | cross | 迁移优化器 final | 1200×1920 | float64 | `9a155bca…` |
+| 灰度侧车（transfer shaping） | cross | 迁移优化器 final | 1200×1920 | uint16 | `7ebadab0…` |
+| 弧度盘（反演） | cross | 反演流程 | 1200×1920 | float64 | `8721b586…` |
+| 灰度侧车（反演） | cross | 反演流程 | 1200×1920 | uint16 | `cebcd0c8…` |
+| 弧度盘（transfer shaping） | star | 迁移优化器 final | 1200×1920 | float64 | `382f2a48…` |
+| 灰度侧车（transfer shaping） | star | 迁移优化器 final | 1200×1920 | uint16 | `e1c7f739…` |
+| 弧度盘（反演） | star | 反演流程 | 1200×1920 | float64 | `834439f1…` |
+| 灰度侧车（反演） | star | 反演流程 | 1200×1920 | uint16 | `a42dd67d…` |
+
+- 弧度盘保留原始弧度值（可负、含环绕）；灰度侧车按**物理 2π=993**（@1064 nm 设备读数口径）编码，**驱动编码标度 1023 属另一层级**，两者严格区分，侧车不作驱动直发标度。全部灰度侧车实测取值范围 0…993（未越界）。
+- 来源标注（反演 vs 迁移优化器 final）与目标形状逐帧记录在 `data/debug/target_phase_inversion_20261210/phases_bench/` 的 manifest 中；原始数据不动。
+
+### 7.4 模型空间诊断（同一适配前向，冻结未扣减判据）
+
+| 侧 | 目标形状 | EE_ROI | 核心 CV | 目标 Pearson |
+|---|---|---|---|---|
+| transfer shaping | cross | 0.2497 | 0.1186 | 0.8499 |
+| 反演 | cross | 0.2839 | 0.0892 | 0.8859 |
+| transfer shaping | star | 0.1703 | 0.2170 | 0.8204 |
+| 反演 | star | 0.2419 | 0.4020 | 0.8038 |
+
+同一形状 seed 相位的前向保真度（留出帧从未参与拟合，用于确认模型对该形状的残差水平）：
+
+| 目标形状 | 未适配 Pearson / 总量比 | 适配后 Pearson / 总量比 |
+|---|---|---|
+| cross | 0.3227 / 0.411 | 0.3813 / 0.979 |
+| star | 0.6217 / 0.405 | 0.7413 / 1.006 |
+
+**关键读法**：十字形上反演三项冻结指标同向优于 transfer shaping（与第 4.4 节一致）；星形上反演的 EE_ROI 高于 transfer shaping，但核心 CV（0.402 对 0.217）与目标 Pearson（0.804 对 0.820）**劣于** transfer shaping。该形状未适配前向对实测帧 Pearson 已达 0.622（高于十字形的 0.323），模型对其残差本就较小、反演余量有限。因此**机上对照必须以三项指标联合判读，且不得假定反演在全部形状上占优**；星形是预期反演不占优的形状，其相位盘仍交付以便公平对比。
+
+### 7.5 口径与限制
+
+- 本节全部指标为**离线模型结论**（冻结未扣减判据），非机上结论；机上验证需另占硬件，并须按第 4.5 节口径联合判读。
+- 采集批次 `*_transfer` 帧为 32 周期 blaze 几何对照，**不得**充当 transfer shaping 基线；本节的 transfer 侧为迁移优化器真正输出。
+
+## 8. 任务项与后续
 
 - [x] 冻结前向 + 强度侧层 + few-shot 适配 + 可微反演三层闭环（离线）。
 - [x] 未见形状留出检验（前向保真度 + 反演指标）。
@@ -175,7 +233,7 @@ pedestal 与实测中值（约 15 counts）一致；总量比约 0.98。
 - [ ] 机上验证：把反演相位盘加载到 SLM，采集远场帧，按冻结判据（EE_ROI / 核心 CV / 目标 Pearson）与迁移 shaping 基线对比（需硬件，另行安排）。
 - [ ] 模型—光路残差压缩（光瞳幅度、零级/台基、像素串扰建模）以提升留出保真度。
 
-## 8. 结论
+## 9. 结论
 
 在冻结前向模型空间内，few-shot 在线适配 + 目标→相位可微反演在未见形状上相对种子相位与迁移 shaping 算法基线均给出三项冻结指标同向改善（EE_ROI 0.284、核心 CV 0.089、目标 Pearson 0.886），且交付了满足规格的 1200×1920 float64 弧度相位盘与 993 灰度侧车。所有指标为**离线模型结论**；能否平移到机上，以模型—光路残差压缩为先决条件，需另行机上验证。
 
@@ -188,7 +246,10 @@ python scripts/slm/target_phase_inversion_20261210.py --holdout cross --device c
 # 2) 报告图（写入 report/.../figures/）
 python scripts/slm/target_phase_inversion_20261210_figures.py
 
-# 3) 产物形状/dtype 自检
+# 3) 机上对照盘（真正 transfer shaping 相位盘 + 反演相位盘，cross/star；写入 phases_bench/）
+python scripts/slm/target_phase_inversion_20261210_bench_plates.py --device cuda
+
+# 4) 产物形状/dtype 自检（含 phases_bench/ 八帧）
 python - <<'PY'
 import json, pathlib, hashlib, numpy as np
 out = pathlib.Path('data/debug/target_phase_inversion_20261210')
@@ -199,5 +260,13 @@ for name, meta in man['phases'].items():
     assert a.dtype == (np.float64 if 'rad' in name else np.uint16), (name, a.dtype)
     assert hashlib.sha256((out/'phases'/name).read_bytes()).hexdigest() == meta['sha256']
 print('ok: 2 个相位盘 1200x1920, dtype 与 sha256 与 manifest 一致')
+bm = json.loads((out/'phases_bench'/'manifest.json').read_text('utf-8'))
+for name, meta in bm['files'].items():
+    p = out/'phases_bench'/name
+    a = np.load(p)
+    assert tuple(a.shape) == tuple(meta['shape']), (name, a.shape)
+    assert str(a.dtype) == meta['dtype'], (name, a.dtype)
+    assert hashlib.sha256(p.read_bytes()).hexdigest() == meta['sha256'], name
+print('ok: 8 帧机上对照盘 shape/dtype/sha256 与 manifest 一致')
 PY
 ```

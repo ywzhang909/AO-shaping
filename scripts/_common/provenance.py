@@ -1523,8 +1523,14 @@ REPORTS: dict[str, ReportProvenance] = {
             "采集批次 *_transfer 帧实为 32 周期 blaze 几何对照，**不是** transfer shaping 输出，"
             "仅作几何对照；真正 transfer shaping 基线改为迁移优化器 final 相位经同一适配前向预测。"
             "交付 1200×1920 float64 弧度相位盘与物理 2π=993 灰度侧车（与驱动编码标度 1023 区分）。"
+            "机上对照盘（§7）另交付两侧同规格相位盘：真正 transfer shaping 为迁移优化器 60 模型步输出，"
+            "反演侧沿用冻结前向 + few-shot 适配 + 可微反演，形状为 cross 与 star（均严格未参与拟合）；"
+            "全部为离线模型结论。"
         ),
-        extra_scripts=("scripts/slm/target_phase_inversion_20261210_figures.py",),
+        extra_scripts=(
+            "scripts/slm/target_phase_inversion_20261210_figures.py",
+            "scripts/slm/target_phase_inversion_20261210_bench_plates.py",
+        ),
     ),
     "report/shape_trials/target_phase_matrix_20261120.md": ReportProvenance(
         script="scripts/slm/target_phase_matrix_20261120.py",
