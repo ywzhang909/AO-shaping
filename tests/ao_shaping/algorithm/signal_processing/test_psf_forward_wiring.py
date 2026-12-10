@@ -73,8 +73,11 @@ def test_forward_builds_configured_actual_sigma_kernel() -> None:
     kernel = forward._blaze_kernel[0, 0].cpu().numpy()
     assert kernel.shape == (2 * DEPLOY_BLAZE_KERNEL_HALF_WIDTH_PX + 1,) * 2
     sx, sy = kernel_sigma_ccd_px(kernel)
-    assert sx == pytest.approx(DEPLOY_BLAZE_SIGMA_ACTUAL_CCD_PX[0], rel=3e-3)
-    assert sy == pytest.approx(DEPLOY_BLAZE_SIGMA_ACTUAL_CCD_PX[1], rel=3e-3)
+    # The kernel sigma is in taps; the configured value is in CCD px, so
+    # multiply by the camera-grid pitch (sample_step_ccd) to compare.
+    step_x, step_y = forward.sample_step_ccd()
+    assert sx * step_x == pytest.approx(DEPLOY_BLAZE_SIGMA_ACTUAL_CCD_PX[0], rel=3e-3)
+    assert sy * step_y == pytest.approx(DEPLOY_BLAZE_SIGMA_ACTUAL_CCD_PX[1], rel=3e-3)
 
 
 def test_legacy_path_unchanged_when_actual_sigma_absent() -> None:

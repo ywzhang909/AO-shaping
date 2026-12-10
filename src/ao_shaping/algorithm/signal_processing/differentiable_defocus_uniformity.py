@@ -457,17 +457,23 @@ class FrozenDefocusForward:
         """Build the camera-grid PSF low-pass kernel on this model's device.
 
         ``sigma_actual_xy`` is an opt-in ``(x, y)`` pair in **actual** Gaussian
-        sigma (CCD px), used directly.  When it is absent the historical
-        ``sigma_ccd_px`` path (whose actual sigma is ``sigma_ccd_px / 2``) is
-        kept bit-for-bit, including float32 torch arithmetic.
+        sigma (CCD px).  It is converted to kernel taps by dividing by
+        ``sample_step_ccd()`` (the camera-grid pitch in CCD px), so the
+        configured value is the physical PSF width, not the tap width.  When
+        the pair is absent the historical ``sigma_ccd_px`` path (whose actual
+        sigma is ``sigma_ccd_px / 2``) is kept bit-for-bit, including float32
+        torch arithmetic.
         """
         torch = _torch()
         if sigma_actual_xy is not None:
+            step_x, step_y = self.sample_step_ccd()
+            sigma_taps = (float(sigma_actual_xy[0]) / step_x,
+                          float(sigma_actual_xy[1]) / step_y)
             # The deploy sigma (≈6.8 px) is ~1.8x the historical 12-tap truncation
             # half-width, so the actual-sigma path uses a wider kernel to keep the
             # measured sigma within ~0.3% of the configured value.
             kernel_np = blaze_kernel_xy(
-                sigma_actual_xy, half_width=DEPLOY_BLAZE_KERNEL_HALF_WIDTH_PX)
+                sigma_taps, half_width=DEPLOY_BLAZE_KERNEL_HALF_WIDTH_PX)
             return torch.as_tensor(kernel_np[None, None], dtype=torch.float32,
                                    device=self._device)
         if sigma_px <= 0:
