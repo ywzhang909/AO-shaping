@@ -1,0 +1,1713 @@
+{
+  "schema": "panel-state-dump/v1",
+  "generated_at_utc": "20261210T015426Z",
+  "slm_number": 1,
+  "max_table": 128,
+  "display_number_requested": null,
+  "fingerprint": "717865f75de7e07f98b66629fc24b78d593505867f2d6ecaed913940cc19f031",
+  "addressing_fingerprint": "c1a9af4154973dea5b9d30bb7fea25b8d8e52344818e40bdf29ee0a644117152",
+  "overall_status": "error",
+  "error": null,
+  "plan": {
+    "schema": "panel-state-dump-plan/v1",
+    "mode": "execute",
+    "hardware_contacted": false,
+    "slm_number": 1,
+    "out_root": "data\\debug\\target_phase_bench_capture_20261209\\slm_precheck",
+    "max_table": 128,
+    "display_number": null,
+    "wait_until_idle_s": 10.0,
+    "read_groups": {
+      "identity": [
+        "display_info",
+        "product_name",
+        "version",
+        "product_serial_drive",
+        "product_serial_option",
+        "lcos_serial_drive",
+        "lcos_serial_option",
+        "serial_drive_option",
+        "serial_drive",
+        "serial_option"
+      ],
+      "state": [
+        "video_mode",
+        "current_grayscale",
+        "displayed_memory_number",
+        "wavelength_info"
+      ],
+      "addressing": [
+        "table_range",
+        "memory_write_frames",
+        "table_order",
+        "table_memory_map"
+      ],
+      "trigger": [
+        "trigger_in",
+        "trigger_mode"
+      ],
+      "thermal_health": [
+        "temperature",
+        "temperature_drive",
+        "temperature_option",
+        "error_drive_option",
+        "error_drive",
+        "error_option"
+      ],
+      "os": [
+        "probe_display_topology"
+      ]
+    },
+    "addressing_tables": [
+      1,
+      128
+    ],
+    "device_sequence": [
+      "SLM_Ctrl_Open",
+      "SLM_Ctrl_ReadSU（轮询到 SLM_OK；SLM_BS=2 表示忙）",
+      "全部 SLM_Ctrl_Read* / SLM_Disp_Info2 读取",
+      "SLM_Ctrl_Close"
+    ],
+    "read_only_guard": {
+      "allowed_prefixes": [
+        "SLM_Ctrl_Read",
+        "SLM_Disp_Info"
+      ],
+      "lifecycle_allowed": [
+        "SLM_Ctrl_Open",
+        "SLM_Ctrl_Close"
+      ],
+      "write_symbols_allowed": []
+    },
+    "exit_codes": {
+      "ok": 0,
+      "error": 1,
+      "no_lock": 2,
+      "busy_timeout": 3
+    },
+    "artifacts": [
+      "panel_state_dump.json",
+      "summary.md"
+    ]
+  },
+  "identity": {
+    "display_info": {
+      "ok": false,
+      "status": null,
+      "value": null,
+      "error": "display_info: ValueError: display number not resolved"
+    },
+    "product_name": {
+      "ok": true,
+      "status": 0,
+      "value": "LCOS-SLM-001",
+      "error": null
+    },
+    "version": {
+      "ok": true,
+      "status": 0,
+      "value": "DLL:0250,Drive:0322,Option:0321,FPGA:0110",
+      "error": null
+    },
+    "product_serial_drive": {
+      "ok": true,
+      "status": 0,
+      "value": "240236000005",
+      "error": null
+    },
+    "product_serial_option": {
+      "ok": true,
+      "status": 0,
+      "value": "240236000005",
+      "error": null
+    },
+    "lcos_serial_drive": {
+      "ok": true,
+      "status": 0,
+      "value": "KB1881T050",
+      "error": null
+    },
+    "lcos_serial_option": {
+      "ok": true,
+      "status": 0,
+      "value": "KB1881T050",
+      "error": null
+    },
+    "serial_drive_option": {
+      "ok": true,
+      "status": 0,
+      "value": [
+        "22030108",
+        "23020027"
+      ],
+      "error": null
+    },
+    "serial_drive": {
+      "ok": true,
+      "status": 0,
+      "value": "22030108",
+      "error": null
+    },
+    "serial_option": {
+      "ok": true,
+      "status": 0,
+      "value": "23020027",
+      "error": null
+    }
+  },
+  "state": {
+    "video_mode": {
+      "ok": true,
+      "status": 0,
+      "value": 0,
+      "error": null
+    },
+    "current_grayscale": {
+      "ok": true,
+      "status": 0,
+      "value": 0,
+      "error": null
+    },
+    "displayed_memory_number": {
+      "ok": false,
+      "status": 1,
+      "value": null,
+      "error": "displayed_memory_number: SLM_STATUS=1"
+    },
+    "wavelength_info": {
+      "ok": true,
+      "status": 0,
+      "value": {
+        "wavelength_nm": 1064,
+        "phase_x100": 206,
+        "phase_deg": 2.06
+      },
+      "error": null
+    }
+  },
+  "addressing": {
+    "table_range": {
+      "ok": true,
+      "status": 0,
+      "value": {
+        "start": 1,
+        "stop": 128
+      },
+      "error": null
+    },
+    "memory_write_frames": {
+      "ok": true,
+      "status": 0,
+      "value": 0,
+      "error": null
+    },
+    "table_order": {
+      "ok": true,
+      "status": 0,
+      "value": 0,
+      "error": null
+    },
+    "table_memory_map": {
+      "ok": true,
+      "status": 0,
+      "value": {
+        "1": 1,
+        "2": 2,
+        "3": 3,
+        "4": 4,
+        "5": 5,
+        "6": 6,
+        "7": 7,
+        "8": 8,
+        "9": 9,
+        "10": 10,
+        "11": 11,
+        "12": 12,
+        "13": 13,
+        "14": 14,
+        "15": 15,
+        "16": 16,
+        "17": 17,
+        "18": 18,
+        "19": 19,
+        "20": 20,
+        "21": 21,
+        "22": 22,
+        "23": 23,
+        "24": 24,
+        "25": 25,
+        "26": 26,
+        "27": 27,
+        "28": 28,
+        "29": 29,
+        "30": 30,
+        "31": 31,
+        "32": 32,
+        "33": 33,
+        "34": 34,
+        "35": 35,
+        "36": 36,
+        "37": 37,
+        "38": 38,
+        "39": 39,
+        "40": 40,
+        "41": 41,
+        "42": 42,
+        "43": 43,
+        "44": 44,
+        "45": 45,
+        "46": 46,
+        "47": 47,
+        "48": 48,
+        "49": 49,
+        "50": 50,
+        "51": 51,
+        "52": 52,
+        "53": 53,
+        "54": 54,
+        "55": 55,
+        "56": 56,
+        "57": 57,
+        "58": 58,
+        "59": 59,
+        "60": 60,
+        "61": 61,
+        "62": 62,
+        "63": 63,
+        "64": 64,
+        "65": 65,
+        "66": 66,
+        "67": 67,
+        "68": 68,
+        "69": 69,
+        "70": 70,
+        "71": 71,
+        "72": 72,
+        "73": 73,
+        "74": 74,
+        "75": 75,
+        "76": 76,
+        "77": 77,
+        "78": 78,
+        "79": 79,
+        "80": 80,
+        "81": 81,
+        "82": 82,
+        "83": 83,
+        "84": 84,
+        "85": 85,
+        "86": 86,
+        "87": 87,
+        "88": 88,
+        "89": 89,
+        "90": 90,
+        "91": 91,
+        "92": 92,
+        "93": 93,
+        "94": 94,
+        "95": 95,
+        "96": 96,
+        "97": 97,
+        "98": 98,
+        "99": 99,
+        "100": 100,
+        "101": 101,
+        "102": 102,
+        "103": 103,
+        "104": 104,
+        "105": 105,
+        "106": 106,
+        "107": 107,
+        "108": 108,
+        "109": 109,
+        "110": 110,
+        "111": 111,
+        "112": 112,
+        "113": 113,
+        "114": 114,
+        "115": 115,
+        "116": 116,
+        "117": 117,
+        "118": 118,
+        "119": 119,
+        "120": 120,
+        "121": 121,
+        "122": 122,
+        "123": 123,
+        "124": 124,
+        "125": 125,
+        "126": 126,
+        "127": 127,
+        "128": 128
+      },
+      "tables": [
+        {
+          "table": 1,
+          "ok": true,
+          "status": 0,
+          "value": 1,
+          "error": null
+        },
+        {
+          "table": 2,
+          "ok": true,
+          "status": 0,
+          "value": 2,
+          "error": null
+        },
+        {
+          "table": 3,
+          "ok": true,
+          "status": 0,
+          "value": 3,
+          "error": null
+        },
+        {
+          "table": 4,
+          "ok": true,
+          "status": 0,
+          "value": 4,
+          "error": null
+        },
+        {
+          "table": 5,
+          "ok": true,
+          "status": 0,
+          "value": 5,
+          "error": null
+        },
+        {
+          "table": 6,
+          "ok": true,
+          "status": 0,
+          "value": 6,
+          "error": null
+        },
+        {
+          "table": 7,
+          "ok": true,
+          "status": 0,
+          "value": 7,
+          "error": null
+        },
+        {
+          "table": 8,
+          "ok": true,
+          "status": 0,
+          "value": 8,
+          "error": null
+        },
+        {
+          "table": 9,
+          "ok": true,
+          "status": 0,
+          "value": 9,
+          "error": null
+        },
+        {
+          "table": 10,
+          "ok": true,
+          "status": 0,
+          "value": 10,
+          "error": null
+        },
+        {
+          "table": 11,
+          "ok": true,
+          "status": 0,
+          "value": 11,
+          "error": null
+        },
+        {
+          "table": 12,
+          "ok": true,
+          "status": 0,
+          "value": 12,
+          "error": null
+        },
+        {
+          "table": 13,
+          "ok": true,
+          "status": 0,
+          "value": 13,
+          "error": null
+        },
+        {
+          "table": 14,
+          "ok": true,
+          "status": 0,
+          "value": 14,
+          "error": null
+        },
+        {
+          "table": 15,
+          "ok": true,
+          "status": 0,
+          "value": 15,
+          "error": null
+        },
+        {
+          "table": 16,
+          "ok": true,
+          "status": 0,
+          "value": 16,
+          "error": null
+        },
+        {
+          "table": 17,
+          "ok": true,
+          "status": 0,
+          "value": 17,
+          "error": null
+        },
+        {
+          "table": 18,
+          "ok": true,
+          "status": 0,
+          "value": 18,
+          "error": null
+        },
+        {
+          "table": 19,
+          "ok": true,
+          "status": 0,
+          "value": 19,
+          "error": null
+        },
+        {
+          "table": 20,
+          "ok": true,
+          "status": 0,
+          "value": 20,
+          "error": null
+        },
+        {
+          "table": 21,
+          "ok": true,
+          "status": 0,
+          "value": 21,
+          "error": null
+        },
+        {
+          "table": 22,
+          "ok": true,
+          "status": 0,
+          "value": 22,
+          "error": null
+        },
+        {
+          "table": 23,
+          "ok": true,
+          "status": 0,
+          "value": 23,
+          "error": null
+        },
+        {
+          "table": 24,
+          "ok": true,
+          "status": 0,
+          "value": 24,
+          "error": null
+        },
+        {
+          "table": 25,
+          "ok": true,
+          "status": 0,
+          "value": 25,
+          "error": null
+        },
+        {
+          "table": 26,
+          "ok": true,
+          "status": 0,
+          "value": 26,
+          "error": null
+        },
+        {
+          "table": 27,
+          "ok": true,
+          "status": 0,
+          "value": 27,
+          "error": null
+        },
+        {
+          "table": 28,
+          "ok": true,
+          "status": 0,
+          "value": 28,
+          "error": null
+        },
+        {
+          "table": 29,
+          "ok": true,
+          "status": 0,
+          "value": 29,
+          "error": null
+        },
+        {
+          "table": 30,
+          "ok": true,
+          "status": 0,
+          "value": 30,
+          "error": null
+        },
+        {
+          "table": 31,
+          "ok": true,
+          "status": 0,
+          "value": 31,
+          "error": null
+        },
+        {
+          "table": 32,
+          "ok": true,
+          "status": 0,
+          "value": 32,
+          "error": null
+        },
+        {
+          "table": 33,
+          "ok": true,
+          "status": 0,
+          "value": 33,
+          "error": null
+        },
+        {
+          "table": 34,
+          "ok": true,
+          "status": 0,
+          "value": 34,
+          "error": null
+        },
+        {
+          "table": 35,
+          "ok": true,
+          "status": 0,
+          "value": 35,
+          "error": null
+        },
+        {
+          "table": 36,
+          "ok": true,
+          "status": 0,
+          "value": 36,
+          "error": null
+        },
+        {
+          "table": 37,
+          "ok": true,
+          "status": 0,
+          "value": 37,
+          "error": null
+        },
+        {
+          "table": 38,
+          "ok": true,
+          "status": 0,
+          "value": 38,
+          "error": null
+        },
+        {
+          "table": 39,
+          "ok": true,
+          "status": 0,
+          "value": 39,
+          "error": null
+        },
+        {
+          "table": 40,
+          "ok": true,
+          "status": 0,
+          "value": 40,
+          "error": null
+        },
+        {
+          "table": 41,
+          "ok": true,
+          "status": 0,
+          "value": 41,
+          "error": null
+        },
+        {
+          "table": 42,
+          "ok": true,
+          "status": 0,
+          "value": 42,
+          "error": null
+        },
+        {
+          "table": 43,
+          "ok": true,
+          "status": 0,
+          "value": 43,
+          "error": null
+        },
+        {
+          "table": 44,
+          "ok": true,
+          "status": 0,
+          "value": 44,
+          "error": null
+        },
+        {
+          "table": 45,
+          "ok": true,
+          "status": 0,
+          "value": 45,
+          "error": null
+        },
+        {
+          "table": 46,
+          "ok": true,
+          "status": 0,
+          "value": 46,
+          "error": null
+        },
+        {
+          "table": 47,
+          "ok": true,
+          "status": 0,
+          "value": 47,
+          "error": null
+        },
+        {
+          "table": 48,
+          "ok": true,
+          "status": 0,
+          "value": 48,
+          "error": null
+        },
+        {
+          "table": 49,
+          "ok": true,
+          "status": 0,
+          "value": 49,
+          "error": null
+        },
+        {
+          "table": 50,
+          "ok": true,
+          "status": 0,
+          "value": 50,
+          "error": null
+        },
+        {
+          "table": 51,
+          "ok": true,
+          "status": 0,
+          "value": 51,
+          "error": null
+        },
+        {
+          "table": 52,
+          "ok": true,
+          "status": 0,
+          "value": 52,
+          "error": null
+        },
+        {
+          "table": 53,
+          "ok": true,
+          "status": 0,
+          "value": 53,
+          "error": null
+        },
+        {
+          "table": 54,
+          "ok": true,
+          "status": 0,
+          "value": 54,
+          "error": null
+        },
+        {
+          "table": 55,
+          "ok": true,
+          "status": 0,
+          "value": 55,
+          "error": null
+        },
+        {
+          "table": 56,
+          "ok": true,
+          "status": 0,
+          "value": 56,
+          "error": null
+        },
+        {
+          "table": 57,
+          "ok": true,
+          "status": 0,
+          "value": 57,
+          "error": null
+        },
+        {
+          "table": 58,
+          "ok": true,
+          "status": 0,
+          "value": 58,
+          "error": null
+        },
+        {
+          "table": 59,
+          "ok": true,
+          "status": 0,
+          "value": 59,
+          "error": null
+        },
+        {
+          "table": 60,
+          "ok": true,
+          "status": 0,
+          "value": 60,
+          "error": null
+        },
+        {
+          "table": 61,
+          "ok": true,
+          "status": 0,
+          "value": 61,
+          "error": null
+        },
+        {
+          "table": 62,
+          "ok": true,
+          "status": 0,
+          "value": 62,
+          "error": null
+        },
+        {
+          "table": 63,
+          "ok": true,
+          "status": 0,
+          "value": 63,
+          "error": null
+        },
+        {
+          "table": 64,
+          "ok": true,
+          "status": 0,
+          "value": 64,
+          "error": null
+        },
+        {
+          "table": 65,
+          "ok": true,
+          "status": 0,
+          "value": 65,
+          "error": null
+        },
+        {
+          "table": 66,
+          "ok": true,
+          "status": 0,
+          "value": 66,
+          "error": null
+        },
+        {
+          "table": 67,
+          "ok": true,
+          "status": 0,
+          "value": 67,
+          "error": null
+        },
+        {
+          "table": 68,
+          "ok": true,
+          "status": 0,
+          "value": 68,
+          "error": null
+        },
+        {
+          "table": 69,
+          "ok": true,
+          "status": 0,
+          "value": 69,
+          "error": null
+        },
+        {
+          "table": 70,
+          "ok": true,
+          "status": 0,
+          "value": 70,
+          "error": null
+        },
+        {
+          "table": 71,
+          "ok": true,
+          "status": 0,
+          "value": 71,
+          "error": null
+        },
+        {
+          "table": 72,
+          "ok": true,
+          "status": 0,
+          "value": 72,
+          "error": null
+        },
+        {
+          "table": 73,
+          "ok": true,
+          "status": 0,
+          "value": 73,
+          "error": null
+        },
+        {
+          "table": 74,
+          "ok": true,
+          "status": 0,
+          "value": 74,
+          "error": null
+        },
+        {
+          "table": 75,
+          "ok": true,
+          "status": 0,
+          "value": 75,
+          "error": null
+        },
+        {
+          "table": 76,
+          "ok": true,
+          "status": 0,
+          "value": 76,
+          "error": null
+        },
+        {
+          "table": 77,
+          "ok": true,
+          "status": 0,
+          "value": 77,
+          "error": null
+        },
+        {
+          "table": 78,
+          "ok": true,
+          "status": 0,
+          "value": 78,
+          "error": null
+        },
+        {
+          "table": 79,
+          "ok": true,
+          "status": 0,
+          "value": 79,
+          "error": null
+        },
+        {
+          "table": 80,
+          "ok": true,
+          "status": 0,
+          "value": 80,
+          "error": null
+        },
+        {
+          "table": 81,
+          "ok": true,
+          "status": 0,
+          "value": 81,
+          "error": null
+        },
+        {
+          "table": 82,
+          "ok": true,
+          "status": 0,
+          "value": 82,
+          "error": null
+        },
+        {
+          "table": 83,
+          "ok": true,
+          "status": 0,
+          "value": 83,
+          "error": null
+        },
+        {
+          "table": 84,
+          "ok": true,
+          "status": 0,
+          "value": 84,
+          "error": null
+        },
+        {
+          "table": 85,
+          "ok": true,
+          "status": 0,
+          "value": 85,
+          "error": null
+        },
+        {
+          "table": 86,
+          "ok": true,
+          "status": 0,
+          "value": 86,
+          "error": null
+        },
+        {
+          "table": 87,
+          "ok": true,
+          "status": 0,
+          "value": 87,
+          "error": null
+        },
+        {
+          "table": 88,
+          "ok": true,
+          "status": 0,
+          "value": 88,
+          "error": null
+        },
+        {
+          "table": 89,
+          "ok": true,
+          "status": 0,
+          "value": 89,
+          "error": null
+        },
+        {
+          "table": 90,
+          "ok": true,
+          "status": 0,
+          "value": 90,
+          "error": null
+        },
+        {
+          "table": 91,
+          "ok": true,
+          "status": 0,
+          "value": 91,
+          "error": null
+        },
+        {
+          "table": 92,
+          "ok": true,
+          "status": 0,
+          "value": 92,
+          "error": null
+        },
+        {
+          "table": 93,
+          "ok": true,
+          "status": 0,
+          "value": 93,
+          "error": null
+        },
+        {
+          "table": 94,
+          "ok": true,
+          "status": 0,
+          "value": 94,
+          "error": null
+        },
+        {
+          "table": 95,
+          "ok": true,
+          "status": 0,
+          "value": 95,
+          "error": null
+        },
+        {
+          "table": 96,
+          "ok": true,
+          "status": 0,
+          "value": 96,
+          "error": null
+        },
+        {
+          "table": 97,
+          "ok": true,
+          "status": 0,
+          "value": 97,
+          "error": null
+        },
+        {
+          "table": 98,
+          "ok": true,
+          "status": 0,
+          "value": 98,
+          "error": null
+        },
+        {
+          "table": 99,
+          "ok": true,
+          "status": 0,
+          "value": 99,
+          "error": null
+        },
+        {
+          "table": 100,
+          "ok": true,
+          "status": 0,
+          "value": 100,
+          "error": null
+        },
+        {
+          "table": 101,
+          "ok": true,
+          "status": 0,
+          "value": 101,
+          "error": null
+        },
+        {
+          "table": 102,
+          "ok": true,
+          "status": 0,
+          "value": 102,
+          "error": null
+        },
+        {
+          "table": 103,
+          "ok": true,
+          "status": 0,
+          "value": 103,
+          "error": null
+        },
+        {
+          "table": 104,
+          "ok": true,
+          "status": 0,
+          "value": 104,
+          "error": null
+        },
+        {
+          "table": 105,
+          "ok": true,
+          "status": 0,
+          "value": 105,
+          "error": null
+        },
+        {
+          "table": 106,
+          "ok": true,
+          "status": 0,
+          "value": 106,
+          "error": null
+        },
+        {
+          "table": 107,
+          "ok": true,
+          "status": 0,
+          "value": 107,
+          "error": null
+        },
+        {
+          "table": 108,
+          "ok": true,
+          "status": 0,
+          "value": 108,
+          "error": null
+        },
+        {
+          "table": 109,
+          "ok": true,
+          "status": 0,
+          "value": 109,
+          "error": null
+        },
+        {
+          "table": 110,
+          "ok": true,
+          "status": 0,
+          "value": 110,
+          "error": null
+        },
+        {
+          "table": 111,
+          "ok": true,
+          "status": 0,
+          "value": 111,
+          "error": null
+        },
+        {
+          "table": 112,
+          "ok": true,
+          "status": 0,
+          "value": 112,
+          "error": null
+        },
+        {
+          "table": 113,
+          "ok": true,
+          "status": 0,
+          "value": 113,
+          "error": null
+        },
+        {
+          "table": 114,
+          "ok": true,
+          "status": 0,
+          "value": 114,
+          "error": null
+        },
+        {
+          "table": 115,
+          "ok": true,
+          "status": 0,
+          "value": 115,
+          "error": null
+        },
+        {
+          "table": 116,
+          "ok": true,
+          "status": 0,
+          "value": 116,
+          "error": null
+        },
+        {
+          "table": 117,
+          "ok": true,
+          "status": 0,
+          "value": 117,
+          "error": null
+        },
+        {
+          "table": 118,
+          "ok": true,
+          "status": 0,
+          "value": 118,
+          "error": null
+        },
+        {
+          "table": 119,
+          "ok": true,
+          "status": 0,
+          "value": 119,
+          "error": null
+        },
+        {
+          "table": 120,
+          "ok": true,
+          "status": 0,
+          "value": 120,
+          "error": null
+        },
+        {
+          "table": 121,
+          "ok": true,
+          "status": 0,
+          "value": 121,
+          "error": null
+        },
+        {
+          "table": 122,
+          "ok": true,
+          "status": 0,
+          "value": 122,
+          "error": null
+        },
+        {
+          "table": 123,
+          "ok": true,
+          "status": 0,
+          "value": 123,
+          "error": null
+        },
+        {
+          "table": 124,
+          "ok": true,
+          "status": 0,
+          "value": 124,
+          "error": null
+        },
+        {
+          "table": 125,
+          "ok": true,
+          "status": 0,
+          "value": 125,
+          "error": null
+        },
+        {
+          "table": 126,
+          "ok": true,
+          "status": 0,
+          "value": 126,
+          "error": null
+        },
+        {
+          "table": 127,
+          "ok": true,
+          "status": 0,
+          "value": 127,
+          "error": null
+        },
+        {
+          "table": 128,
+          "ok": true,
+          "status": 0,
+          "value": 128,
+          "error": null
+        }
+      ],
+      "failures": [],
+      "range": [
+        1,
+        128
+      ],
+      "error": null
+    }
+  },
+  "trigger": {
+    "trigger_in": {
+      "ok": true,
+      "status": 0,
+      "value": 0,
+      "error": null
+    },
+    "trigger_mode": {
+      "ok": true,
+      "status": 0,
+      "value": 0,
+      "error": null
+    }
+  },
+  "thermal_health": {
+    "temperature": {
+      "ok": true,
+      "status": 0,
+      "value": {
+        "drive": {
+          "raw_x10": 460,
+          "celsius": 46.0
+        },
+        "option": {
+          "raw_x10": 559,
+          "celsius": 55.9
+        }
+      },
+      "error": null
+    },
+    "temperature_drive": {
+      "ok": true,
+      "status": 0,
+      "value": {
+        "raw_x10": 461,
+        "celsius": 46.1
+      },
+      "error": null
+    },
+    "temperature_option": {
+      "ok": true,
+      "status": 0,
+      "value": {
+        "raw_x10": 559,
+        "celsius": 55.9
+      },
+      "error": null
+    },
+    "error_drive_option": {
+      "ok": true,
+      "status": 0,
+      "value": {
+        "drive_error": 0,
+        "drive_error_hex": "0x0",
+        "drive_flags": [],
+        "option_error": 0,
+        "option_error_hex": "0x0",
+        "option_flags": []
+      },
+      "error": null
+    },
+    "error_drive": {
+      "ok": true,
+      "status": 0,
+      "value": 0,
+      "error": null
+    },
+    "error_option": {
+      "ok": true,
+      "status": 0,
+      "value": 0,
+      "error": null
+    }
+  },
+  "os": {
+    "status": "ok",
+    "displays": [
+      {
+        "device_name": "\\\\.\\DISPLAY1",
+        "device_string": "Intel(R) UHD Graphics",
+        "width_px": 2560,
+        "height_px": 1600,
+        "orientation_code": 0,
+        "log_pixels": 144
+      }
+    ]
+  },
+  "stage_a_view": {
+    "wavelength_info": {
+      "wavelength_nm": 1064,
+      "phase_x100": 206,
+      "phase_deg": 2.06
+    },
+    "displayed_memory_number": null,
+    "current_grayscale": 0,
+    "serial_number": "22030108",
+    "serial_number_source": "drive",
+    "display_name": null,
+    "version": "DLL:0250,Drive:0322,Option:0321,FPGA:0110",
+    "temperature": {
+      "drive_celsius": 46.0,
+      "option_celsius": 55.9
+    },
+    "video_mode": 0
+  },
+  "failed_reads": [
+    "identity.display_info",
+    "state.displayed_memory_number"
+  ],
+  "release": {
+    "bench_lock": "released",
+    "read_only": true,
+    "slm_open_status": 0,
+    "ready_polls": 1,
+    "slm_close_status": 0,
+    "slm_released": true,
+    "residual_processes": {
+      "count": 0,
+      "processes": [],
+      "error": null,
+      "module": "SLMFunc.dll"
+    },
+    "elapsed_s": 13.236
+  },
+  "display_resolution": {
+    "requested": null,
+    "resolved": null,
+    "candidates": [
+      {
+        "display_number": 0,
+        "ok": false,
+        "display_name": null
+      },
+      {
+        "display_number": 1,
+        "ok": true,
+        "display_name": "MNG007DA6-4,CSW,1668,0"
+      },
+      {
+        "display_number": 2,
+        "ok": false,
+        "display_name": null
+      },
+      {
+        "display_number": 3,
+        "ok": false,
+        "display_name": null
+      }
+    ]
+  },
+  "fingerprint_fields": {
+    "video_mode": 0,
+    "grayscale": 0,
+    "displayed_memory": null,
+    "table_range": {
+      "start": 1,
+      "stop": 128
+    },
+    "frame_interval": 0,
+    "order": 0,
+    "tables": {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+      "6": 6,
+      "7": 7,
+      "8": 8,
+      "9": 9,
+      "10": 10,
+      "11": 11,
+      "12": 12,
+      "13": 13,
+      "14": 14,
+      "15": 15,
+      "16": 16,
+      "17": 17,
+      "18": 18,
+      "19": 19,
+      "20": 20,
+      "21": 21,
+      "22": 22,
+      "23": 23,
+      "24": 24,
+      "25": 25,
+      "26": 26,
+      "27": 27,
+      "28": 28,
+      "29": 29,
+      "30": 30,
+      "31": 31,
+      "32": 32,
+      "33": 33,
+      "34": 34,
+      "35": 35,
+      "36": 36,
+      "37": 37,
+      "38": 38,
+      "39": 39,
+      "40": 40,
+      "41": 41,
+      "42": 42,
+      "43": 43,
+      "44": 44,
+      "45": 45,
+      "46": 46,
+      "47": 47,
+      "48": 48,
+      "49": 49,
+      "50": 50,
+      "51": 51,
+      "52": 52,
+      "53": 53,
+      "54": 54,
+      "55": 55,
+      "56": 56,
+      "57": 57,
+      "58": 58,
+      "59": 59,
+      "60": 60,
+      "61": 61,
+      "62": 62,
+      "63": 63,
+      "64": 64,
+      "65": 65,
+      "66": 66,
+      "67": 67,
+      "68": 68,
+      "69": 69,
+      "70": 70,
+      "71": 71,
+      "72": 72,
+      "73": 73,
+      "74": 74,
+      "75": 75,
+      "76": 76,
+      "77": 77,
+      "78": 78,
+      "79": 79,
+      "80": 80,
+      "81": 81,
+      "82": 82,
+      "83": 83,
+      "84": 84,
+      "85": 85,
+      "86": 86,
+      "87": 87,
+      "88": 88,
+      "89": 89,
+      "90": 90,
+      "91": 91,
+      "92": 92,
+      "93": 93,
+      "94": 94,
+      "95": 95,
+      "96": 96,
+      "97": 97,
+      "98": 98,
+      "99": 99,
+      "100": 100,
+      "101": 101,
+      "102": 102,
+      "103": 103,
+      "104": 104,
+      "105": 105,
+      "106": 106,
+      "107": 107,
+      "108": 108,
+      "109": 109,
+      "110": 110,
+      "111": 111,
+      "112": 112,
+      "113": 113,
+      "114": 114,
+      "115": 115,
+      "116": 116,
+      "117": 117,
+      "118": 118,
+      "119": 119,
+      "120": 120,
+      "121": 121,
+      "122": 122,
+      "123": 123,
+      "124": 124,
+      "125": 125,
+      "126": 126,
+      "127": 127,
+      "128": 128
+    },
+    "os_orientation": {
+      "status": "ok",
+      "codes": [
+        0
+      ]
+    },
+    "version": "DLL:0250,Drive:0322,Option:0321,FPGA:0110",
+    "product_serial_drive": "240236000005",
+    "product_serial_option": "240236000005"
+  },
+  "addressing_fingerprint_fields": {
+    "video_mode": 0,
+    "grayscale": 0,
+    "table_range": {
+      "start": 1,
+      "stop": 128
+    },
+    "frame_interval": 0,
+    "order": 0,
+    "tables": {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+      "6": 6,
+      "7": 7,
+      "8": 8,
+      "9": 9,
+      "10": 10,
+      "11": 11,
+      "12": 12,
+      "13": 13,
+      "14": 14,
+      "15": 15,
+      "16": 16,
+      "17": 17,
+      "18": 18,
+      "19": 19,
+      "20": 20,
+      "21": 21,
+      "22": 22,
+      "23": 23,
+      "24": 24,
+      "25": 25,
+      "26": 26,
+      "27": 27,
+      "28": 28,
+      "29": 29,
+      "30": 30,
+      "31": 31,
+      "32": 32,
+      "33": 33,
+      "34": 34,
+      "35": 35,
+      "36": 36,
+      "37": 37,
+      "38": 38,
+      "39": 39,
+      "40": 40,
+      "41": 41,
+      "42": 42,
+      "43": 43,
+      "44": 44,
+      "45": 45,
+      "46": 46,
+      "47": 47,
+      "48": 48,
+      "49": 49,
+      "50": 50,
+      "51": 51,
+      "52": 52,
+      "53": 53,
+      "54": 54,
+      "55": 55,
+      "56": 56,
+      "57": 57,
+      "58": 58,
+      "59": 59,
+      "60": 60,
+      "61": 61,
+      "62": 62,
+      "63": 63,
+      "64": 64,
+      "65": 65,
+      "66": 66,
+      "67": 67,
+      "68": 68,
+      "69": 69,
+      "70": 70,
+      "71": 71,
+      "72": 72,
+      "73": 73,
+      "74": 74,
+      "75": 75,
+      "76": 76,
+      "77": 77,
+      "78": 78,
+      "79": 79,
+      "80": 80,
+      "81": 81,
+      "82": 82,
+      "83": 83,
+      "84": 84,
+      "85": 85,
+      "86": 86,
+      "87": 87,
+      "88": 88,
+      "89": 89,
+      "90": 90,
+      "91": 91,
+      "92": 92,
+      "93": 93,
+      "94": 94,
+      "95": 95,
+      "96": 96,
+      "97": 97,
+      "98": 98,
+      "99": 99,
+      "100": 100,
+      "101": 101,
+      "102": 102,
+      "103": 103,
+      "104": 104,
+      "105": 105,
+      "106": 106,
+      "107": 107,
+      "108": 108,
+      "109": 109,
+      "110": 110,
+      "111": 111,
+      "112": 112,
+      "113": 113,
+      "114": 114,
+      "115": 115,
+      "116": 116,
+      "117": 117,
+      "118": 118,
+      "119": 119,
+      "120": 120,
+      "121": 121,
+      "122": 122,
+      "123": 123,
+      "124": 124,
+      "125": 125,
+      "126": 126,
+      "127": 127,
+      "128": 128
+    },
+    "os_orientation": {
+      "status": "ok",
+      "codes": [
+        0
+      ]
+    },
+    "version": "DLL:0250,Drive:0322,Option:0321,FPGA:0110",
+    "product_serial_drive": "240236000005",
+    "product_serial_option": "240236000005"
+  },
+  "core": {
+    "ok": false,
+    "identity_core_read": [
+      "product_name",
+      "version",
+      "product_serial_drive",
+      "product_serial_option"
+    ],
+    "state_core_read": {
+      "video_mode": true,
+      "current_grayscale": true,
+      "displayed_memory_number": false
+    },
+    "addressing_complete": true
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "generated_at_utc": "2026-12-10T02:01:43Z",
+  "gate_items": "见 slm_precheck/20261209T011406Z（本轮只读预检全过）",
+  "info_items": {
+    "identity.display_info": "见 slm_precheck（display number not resolved）",
+    "state.displayed_memory_number": "见 slm_precheck（status=1，值 null）",
+    "note": "信息项不阻断，但不得当作预检通过；仅记录"
+  },
+  "probe": {
+    "exposure_ms": 0.05,
+    "peak": 1587.0,
+    "full_scale": 4095.0,
+    "beam_blocked": false,
+    "probe_phase": {
+      "family": "zernike",
+      "noll": [
+        2,
+        0
+      ],
+      "amplitude_rad": 1.0,
+      "radius_px": 240
+    },
+    "frames": [
+      "probe/00_dark_pedestal.npy",
+      "probe/01_flat.npy",
+      "probe/02_z4_defocus.npy"
+    ],
+    "flat_centroid_xy": [
+      1234.127986252875,
+      1106.7155566378387
+    ],
+    "centroid_delta_px": 0.7167822168789613,
+    "peak_ratio": 0.7870195337114052,
+    "second_moment_width_ratio": 1.0003039035656558,
+    "metric": {
+      "centroid_delta_px": 0.7167822168789613,
+      "peak_ratio": 0.7870195337114052,
+      "width_ratio": 1.0003039035656558
+    },
+    "pass": true,
+    "note": "44 帧方案：探针 dark/flat/Z4 三帧；回位基线由 plan_a 各 _0_zero 覆盖。无软件快门/激光控制，暗场为最短曝光下限帧（beam_blocked=false）"
+  }
+}

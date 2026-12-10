@@ -4,7 +4,7 @@
 > **kind**: data-collection
 > **采集目的**：判定「5 族目标形状（square / triangle / circle / star / **未见 cross**）的命令相位」是否在实测远场产生**可分辨、且高于 transfer 基线**的形状能量分布——即 target→phase 命令相位是否被面板真正执行并在 CCD 上成形（判 X 是否成立，不是「跑一下」）。
 > **门禁**：判据在采集前冻结；**不因报告落地或时间流逝而关闭 issue**。
-> **设备声明**：将占用 SLM #1（Santec SLM-200，10-bit，2π=993 @1064 nm）/ CCD（Daheng MER2-507，sn FJB24112232，@192.168.0.11）/ 激光（1064 nm）；按 `docs/dev/hardware_discipline.md` 前后报告占用与释放。单次 open，fail-fast（背靠背 open/close <200 s 会触发假死 ReadSU=-1000，只能人工重启）。
+> **设备声明**：将占用 SLM #1（Santec SLM-200，10-bit，2π=993 @1064 nm）/ CCD（Daheng MER2-507，sn FJB24112232，@169.254.220.100；192.168.0.11 实测不可达（2026-11-16 起地址改为 169.254.220.100，链接本地直连网口））/ 激光（1064 nm）；按 `docs/dev/hardware_discipline.md` 前后报告占用与释放。单次 open，fail-fast（背靠背 open/close <200 s 会触发假死 ReadSU=-1000，只能人工重启）。
 
 ## 0. 前置条件（解锁本采集的硬门）
 - [x] 上一轮 hard_stop 根因已定位（并进一步定位到判据本身）：`_group_metrics` 的 `ee_roi` 用**窗内能量**分母，而冻结分母应为**采集开始时全帧总能量 E(0)**。台基（暗帧中值 15 counts）占 221×221 采样窗能量 65.5%，令 `square_seed_0_zero` 同触 `ee_roi_lt_0.5`（0.3113）与 `core_cv_gt_1.5`（2.244）。**2026-12-09 离线复核进一步证实：未扣台基的原始全帧分母本身不可满足**——`run_20261209T032833Z/offline_hardstop_rootcause.json` 的 `checks` 显示 `frozen_ee_trip=true`、`frozen_cv_trip=true`（原始全帧 EE≈0.00428–0.0045、core_cv≈2.18–2.24），扣台基后 `pedestal_ee_trip=false`、`pedestal_cv_trip=true`。判据已锁定为全帧 E(0) 分母，不因离线证据触发而再次修订；离线复核证实该冻结判据在首个 plan-A 帧即触发（停点 3），记录触发阈值与帧，不切换诊断口径。（诊断脚本 `target_phase_bench_hardstop_rootcause_20261209.py` 已证实。）
@@ -70,11 +70,16 @@
 
 ## 3. 命令（可照做）
 ```bash
-# 离线自检（不碰硬件；用上一轮落盘帧验证修复后不再伪触发）
-.\.venv\Scripts\python.exe scripts\slm\target_phase_bench_selfcheck_20261209.py
+# 离线自检（不碰硬件；--dry-run stub 证明：不再伪触发、相对指标可算、transfer 帧互异、
+#   漂移门与曝光窗口/饱和门可收敛）：
+.\.venv\Scripts\python.exe scripts\slm\target_phase_bench_capture_20261209.py --dry-run \
+  --skip-plan-b --phases-dir data\debug\target_phase_bench_capture_20261209\phases \
+  --out-dir data\debug\target_phase_bench_capture_20261209\dryrun_check_<UTC>
 
-# 上机采集（单次 open，fail-fast；先取权威锁→预检→定曝光→测 R→44 帧）
-.\.venv\Scripts\python.exe scripts\slm\target_phase_bench_capture_20261209.py --exposure-a <定值>
+# 上机采集（单次 open，fail-fast；--exposure-a 为起点，脚本收敛到 2000–3600/饱和 0 的证据曝光；
+#   先取权威锁→预检→定曝光→冻结→44 帧；plan_b 为诊断 sweep，证据采集跳过）：
+.\.venv\Scripts\python.exe scripts\slm\target_phase_bench_capture_20261209.py \
+  --skip-plan-b --exposure-a <起点值，如 0.2>
 
 # 离线分析 + 判定（冻结口径权威）
 .\.venv\Scripts\python.exe scripts\slm\target_phase_bench_offline_20261209.py --run data/debug/target_phase_bench_capture_20261209/run_<UTC>

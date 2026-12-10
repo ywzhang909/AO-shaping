@@ -75,6 +75,12 @@ PHYSICAL_EE_CAP = {"square": 0.694, "triangle": 0.482, "circle": 0.665, "star": 
 #: 上一轮实测最大质心偏移 1.93 px（offline_hardstop_rootcause.json checks），
 #: 15 px 为充裕余量；属操作性数据质量门，非冻结验收判据。
 DRIFT_MAX_PX = 15.0
+#: 证据曝光数据质量门（用户裁定 C：停止条件只保留数据质量门）：冻结分母/成形帧所用
+#: 曝光下，全帧峰值须落在 [2000, 3600] counts 且饱和像素数 = 0。本线自有全帧窗口口径，
+#: 取代旧满量程梯（不引用他车道 0.05 ms ~900）。采集前由脚本从 --exposure-a 起点收敛。
+EXPOSURE_PEAK_MIN = 2000.0
+EXPOSURE_PEAK_MAX = 3600.0
+EXPOSURE_MAX_ATTEMPTS = 8
 
 
 # --------------------------------------------------------------------------- #
@@ -415,6 +421,51 @@ def _display_and_grab(cam: Any, slm: Any, phase_rad: np.ndarray,
     time.sleep(float(settle_s))
     frame = _read_frame(cam)
     return frame, np.asarray(gray)
+
+
+def _saturation_count(frame: np.ndarray, full_scale: float) -> int:
+    """饱和像素数（达到/超过满量程）。"""
+    return int((np.asarray(frame) >= full_scale).sum())
+
+
+def _determine_exposure_window(cam: Any, slm: Any, args: Any, settle_s: float
+                               ) -> tuple[float, np.ndarray, dict[str, Any]]:
+    """确定证据曝光：令 0 相位平场全帧峰值落入 [2000, 3600] 且饱和=0。
+
+    用户裁定 C 的数据质量门之一。从 ``args.exposure_a`` 起点按峰值反馈升降曝光，
+    满足窗口即返回该帧用于冻结分母；``EXPOSURE_MAX_ATTEMPTS`` 次仍不满足 →
+    ``CaptureHardStop``（数据质量门，非形状度量判据）。返回 (exposure_ms, flat, diag)。
+    """
+    full_scale = float(2 ** int(args.bit_depth) - 1)
+    panel = np.zeros((int(args.panel_h), int(args.panel_w)), dtype=np.float64)
+    exposure = float(args.exposure_a)
+    diag: dict[str, Any] = {"target_peak": [EXPOSURE_PEAK_MIN, EXPOSURE_PEAK_MAX],
+                            "full_scale": full_scale, "attempts": []}
+    last: tuple[float, np.ndarray, float, int] | None = None
+    for attempt in range(EXPOSURE_MAX_ATTEMPTS):
+        exposure = _set_exposure(cam, exposure)
+        flat, _ = _display_and_grab(cam, slm, panel, settle_s)
+        peak = float(flat.max())
+        sat = _saturation_count(flat, full_scale)
+        diag["attempts"].append({"attempt": attempt, "exposure_ms": exposure,
+                                 "peak": peak, "saturation_px": sat})
+        last = (exposure, flat, peak, sat)
+        if sat == 0 and EXPOSURE_PEAK_MIN <= peak <= EXPOSURE_PEAK_MAX:
+            diag.update({"exposure_ms": exposure, "peak": peak, "saturation_px": sat,
+                         "converged": True})
+            logger.info("证据曝光收敛: exposure=%.4fms peak=%.0f sat=0（窗口 %.0f–%.0f）",
+                        exposure, peak, EXPOSURE_PEAK_MIN, EXPOSURE_PEAK_MAX)
+            return exposure, flat, diag
+        if sat > 0 or peak > EXPOSURE_PEAK_MAX:
+            exposure *= 0.6
+        elif peak < EXPOSURE_PEAK_MIN:
+            exposure *= 1.5
+    diag["converged"] = False
+    assert last is not None
+    raise CaptureHardStop(
+        f"曝光窗口/饱和门未收敛: 最后 exposure={last[0]:.4f}ms peak={last[2]:.0f} "
+        f"saturation_px={last[3]}，目标峰值 [{EXPOSURE_PEAK_MIN:.0f}, {EXPOSURE_PEAK_MAX:.0f}] 且饱和=0"
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -926,6 +977,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--zero-order-radius", type=float, default=40.0)
     p.add_argument("--seed", type=int, default=2024)
     p.add_argument("--lock-timeout", type=float, default=600.0)
+    p.add_argument("--skip-plan-b", action="store_true",
+                   help="跳过计划B敏感度 sweep（非 44 帧证据内容，仅诊断；证据采集默认跳过以缩短 SLM 操作时长）")
     p.add_argument("--dry-run", action="store_true", help="stub 设备，无硬件无锁")
     return p.parse_args(argv)
 
@@ -1018,16 +1071,23 @@ def main(argv: list[str] | None = None) -> int:
         if not probe["pass"]:
             raise RuntimeError("探针两帧远场无可测差异 → 停手")
 
-        # 阶段 2：计划 B
-        concurrency.check("plan_b")
-        plan_b = _stage_plan_b(cam, slm, rec, args, camera_xy)
-        manifest["plan_b"] = plan_b
-        rec.flush()
+        # 阶段 2：计划 B（敏感度 sweep，非 44 帧证据内容；--skip-plan-b 时跳过）
+        if args.skip_plan_b:
+            logger.info("跳过计划B敏感度 sweep（--skip-plan-b）：非证据内容，仅诊断")
+            manifest["plan_b"] = {"skipped": True, "reason": "--skip-plan-b"}
+            rec.flush()
+        else:
+            concurrency.check("plan_b")
+            plan_b = _stage_plan_b(cam, slm, rec, args, camera_xy)
+            manifest["plan_b"] = plan_b
+            rec.flush()
 
-        # 阶段 3：冻结分母（用 计划 A 曝光的平场）
+        # 阶段 3：定曝光 + 冻结分母（数据质量门：全帧峰值 2000–3600，饱和=0）
         concurrency.check("freeze")
-        _set_exposure(cam, float(args.exposure_a))
-        zeros_flat, _ = _display_and_grab(cam, slm, np.zeros((args.panel_h, args.panel_w)), args.settle_s)
+        exposure_a, zeros_flat, exp_diag = _determine_exposure_window(
+            cam, slm, args, float(args.settle_s))
+        args.exposure_a = exposure_a  # 计划A沿用收敛后的证据曝光
+        manifest["exposure_window"] = exp_diag
         spot_flat = _measure_spot(zeros_flat)
         frozen = _freeze_denominators(zeros_flat, camera_xy, spot_flat, args)
         manifest["frozen_denominators"] = frozen

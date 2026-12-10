@@ -1485,20 +1485,22 @@ REPORTS: dict[str, ReportProvenance] = {
         command=(
             "python scripts/slm/target_phase_bench_capture_20261209.py "
             "--phases-dir data/debug/target_phase_bench_capture_20261209/phases "
-            "--out-dir data/debug/target_phase_bench_capture_20261209/run_<UTC>"
+            "--out-dir data/debug/target_phase_bench_capture_20261209/run_<UTC> --skip-plan-b"
         ),
         environment=(
-            "硬件（SLM #1 Santec SLM-200 / CCD Daheng MER2-507 / 激光 1064 nm）；"
-            "本报告为冻结判据修订 + 离线复核 + preflight 门禁记录，实际采集因设备不可达未执行"
+            "硬件（SLM #1 Santec SLM-200 @1064 nm / CCD Daheng MER2-507 / 激光 1064 nm）；"
+            "本轮为上机实测采集，权威锁全程持有、单进程一次 open、正常 close，退出码 0。"
         ),
         note=(
-            "target→phase 命令相位台架证据级采集：EE_ROI 分母由窗内能量修订为采集开始时全帧总能量 E(0)（冻结），"
-            "窗内分母仅作诊断；transfer 对照改用互异 blaze 相位并逐帧校验去退化。44 帧方案（4 参考 + 40 形状帧）。"
-            "离线复核（run_20261209T032833Z 真实帧）显示冻结全帧判据在首个 plan-A 帧即触发 ee_roi_lt_0.5 与 core_cv_gt_1.5；"
-            "preflight 门禁因 SLM 未枚举、相机不可达而未通过（停点 2）。诊断脚本 "
-            "scripts/slm/target_phase_bench_hardstop_rootcause_20261209.py 仅读盘不碰设备。"
+            "按裁定 C（相对指标口径）完成 44 帧证据级采集（4 参考 + 40 形状帧），含未见形状 cross。"
+            "EE_ROI 分母为采集开始时冻结的全帧总能量 E(0)=76,374,411 counts（不回退）；"
+            "绝对判线 EE≥0.5 / CV≤1.5 仅作诊断参照，退出停止条件。"
+            "判定改为相对指标（成形帧对 0 相位浓度增益、对同曝光 transfer 基线的 EE_ROI 与核心 CV 差异），"
+            "完成判据为相对 transfer 基线，5 族形状（含 cross）均为正。"
+            "数据同时构成（CCD 远场光斑、SLM 相位盘、目标掩膜）三元组，"
+            "供离线训练「远场光斑+相位 → 目标远场相位」模型。"
         ),
-        extra_scripts=("scripts/slm/target_phase_bench_hardstop_rootcause_20261209.py",),
+        extra_scripts=("scripts/slm/target_phase_bench_capture_figures_20261210.py",),
     ),
     "report/shape_trials/target_phase_matrix_20261120.md": ReportProvenance(
         script="scripts/slm/target_phase_matrix_20261120.py",

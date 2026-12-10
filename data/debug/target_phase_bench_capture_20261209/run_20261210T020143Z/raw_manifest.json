@@ -1,0 +1,940 @@
+{
+  "raw_files": [
+    {
+      "path": "probe/00_dark_pedestal.npy",
+      "bytes": 10077824,
+      "sha256": "564de9828eeab546a51fe69627b8ae3c7eef22ea364210ef5c4d77c3b9693b72",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "probe_dark",
+      "role": "dark"
+    },
+    {
+      "path": "phases/probe/00_dark_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "probe_dark",
+      "role": "phase_command"
+    },
+    {
+      "path": "probe/01_flat.npy",
+      "bytes": 10077824,
+      "sha256": "9f0862289630f32315bf4b0ead1d3a23012b5297b2e98a8a3e53baa65fcffac3",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "probe_flat",
+      "role": "flat"
+    },
+    {
+      "path": "phases/probe/01_flat_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "probe_flat",
+      "role": "phase_command"
+    },
+    {
+      "path": "probe/02_z4_defocus.npy",
+      "bytes": 10077824,
+      "sha256": "f53ce61d1527b9be52d340e1c2c55f76a146effa6d1af831032001df72437e14",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "probe_z4",
+      "role": "probe"
+    },
+    {
+      "path": "phases/probe/02_z4_gray.npy",
+      "bytes": 4608128,
+      "sha256": "625bb0b93fd410e99cb3e148895f7e365332234688b4b86f88e2eafbb0d749ac",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "probe_z4",
+      "role": "phase_command"
+    },
+    {
+      "path": "flat_pre.npy",
+      "bytes": 10077824,
+      "sha256": "40f3e6aa3af629c873776a61097cdfcc33e956067a2c2882f6745104f753e7f4",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "flat_pre",
+      "role": "flat"
+    },
+    {
+      "path": "phases/flat_pre_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "flat_pre",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_seed_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "6d378c67db8ecb6c069a1d1335e96d0eb1451a76cc86c1cc8fa59357742638ae",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_seed_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_seed_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_seed_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_seed_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "3954faabce9d935b632258681284f5210fea737528cdcc4a17f61434f531f7d1",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_seed_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_seed_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "3d1895ef70c6d5d3182cb10ff148cace39d026b209fc19667b0c607fe32c3fa9",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_seed_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_seed_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "f470206c32e5666f06563ce255193b303a1ae83b6d8902fe03c90e3f75f6a3f9",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_seed_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_seed_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "66c4c691988157d33bada3099b3eb9efdbb612a6b4b9ab3451c632d5ee60f173",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_seed_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_seed_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "a74623c39110ed03b04d7e9071c5023b46dc138dc93d91b54a21d9f38f27a573",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_seed_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_seed_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_seed_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_final_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "9bc2462b6abaa075e5596560ec580252e97f7324aca17c6daefdc5e7c71162c7",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_final_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_final_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_final_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_final_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "691c7c6b163bc4e74b38c0c2b7325c0b3b23a0296b126b6c87f31eb5778dc58d",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_final_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_final_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "66c4c691988157d33bada3099b3eb9efdbb612a6b4b9ab3451c632d5ee60f173",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_final_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_final_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "f196187447aaca0ebf173e4405edbf62927f287caab150fa468e9ea15b40fd72",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_final_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_final_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "3d1895ef70c6d5d3182cb10ff148cace39d026b209fc19667b0c607fe32c3fa9",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_final_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/square_final_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "50004a5b997141c08239a1cd38eea709bca0a9a383f675d45750124e639f86e3",
+      "dtype": "uint16",
+      "shape": "square",
+      "label": "square_final_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_square_final_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "square_final_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/triangle_seed_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "410825431c461e326c160ae86569b0cc3a516c9de9350402feec1667d64c44f2",
+      "dtype": "uint16",
+      "shape": "triangle",
+      "label": "triangle_seed_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_triangle_seed_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "triangle_seed_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/triangle_seed_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "5726ca94fb637e02be4e89935c64f1251281ba27922fe6cdfc345bef4f0ff310",
+      "dtype": "uint16",
+      "shape": "triangle",
+      "label": "triangle_seed_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_triangle_seed_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "14896320133d5bdc0656d406eed300df7981b0dda28f80fa34aab2cd8e643f9c",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "triangle_seed_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/triangle_seed_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "6e0356b3e41ff36845f863c92cb9aafa400540ef2176a24c6ee93bb2900c85bf",
+      "dtype": "uint16",
+      "shape": "triangle",
+      "label": "triangle_seed_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_triangle_seed_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "7335b2a6bc7e1baab241f0333831f6b003ff639a73898ae4078417d94afaba40",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "triangle_seed_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/triangle_seed_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "f6ea164f257dd5c526cb82f180639acfb8e9c688a657edf1f6b7b8f5737aaec6",
+      "dtype": "uint16",
+      "shape": "triangle",
+      "label": "triangle_seed_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_triangle_seed_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "triangle_seed_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/triangle_final_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "d70fff1ef6f6ea6caf865a051af56af2b97abe5430d879df0068fecfce10724e",
+      "dtype": "uint16",
+      "shape": "triangle",
+      "label": "triangle_final_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_triangle_final_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "triangle_final_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/triangle_final_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "1d890fac42f52f6e452997a6e1083a2fe6c58c263776a86d1bc199be4d864718",
+      "dtype": "uint16",
+      "shape": "triangle",
+      "label": "triangle_final_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_triangle_final_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "7335b2a6bc7e1baab241f0333831f6b003ff639a73898ae4078417d94afaba40",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "triangle_final_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/triangle_final_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "7e4e9fae57a6d5da360e082800d7b9b75575cf405e6cc3cbb72ff7b4e5c81fae",
+      "dtype": "uint16",
+      "shape": "triangle",
+      "label": "triangle_final_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_triangle_final_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "14896320133d5bdc0656d406eed300df7981b0dda28f80fa34aab2cd8e643f9c",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "triangle_final_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/triangle_final_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "86e7b44dd2d61ee055e67bf0a7e1106d7066133a8b19c8f96d03f061a48d5bd6",
+      "dtype": "uint16",
+      "shape": "triangle",
+      "label": "triangle_final_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_triangle_final_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "triangle_final_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/circle_seed_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "0269d600203969e3c2fb77d3b8bc28ee0cc5c0d3dcc9a016070373dad8db2046",
+      "dtype": "uint16",
+      "shape": "circle",
+      "label": "circle_seed_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_circle_seed_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "circle_seed_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/circle_seed_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "da2eac3377ecce526d7ea9c4876261e9757c49f470b51a04cef1b5e70c371493",
+      "dtype": "uint16",
+      "shape": "circle",
+      "label": "circle_seed_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_circle_seed_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "5a485aac5e45b5db6e22ff15854c835537f4b4bd07f77c0f92f4b671f40203b6",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "circle_seed_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/circle_seed_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "32cf5c9db249be4717c7c4b941d988fc3552fb8d2c77dc0d8fbcadabc943e251",
+      "dtype": "uint16",
+      "shape": "circle",
+      "label": "circle_seed_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_circle_seed_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "fc6a12d55d5d29869e6b5b4f7efb44c854cd64cb30123b281041c2ae1c083e2f",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "circle_seed_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/circle_seed_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "bbf3e45d2efad554659e668a2ecf779e2245b2ab1bb9a01d8c4126d03db4881f",
+      "dtype": "uint16",
+      "shape": "circle",
+      "label": "circle_seed_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_circle_seed_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "circle_seed_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/circle_final_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "a5b93561704b9454ca67fdd2efe68d971932309c78f3e6dd0795493d9c99599b",
+      "dtype": "uint16",
+      "shape": "circle",
+      "label": "circle_final_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_circle_final_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "circle_final_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/circle_final_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "0be41fe607a871ca30093fabe6c2be07c88997e5a3aad293f88ab938f5a16dcc",
+      "dtype": "uint16",
+      "shape": "circle",
+      "label": "circle_final_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_circle_final_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "fc6a12d55d5d29869e6b5b4f7efb44c854cd64cb30123b281041c2ae1c083e2f",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "circle_final_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/circle_final_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "5b0cd07cfa101e04fe3245c353bbef5a079f295f3006d19c687d34d12bb5c87b",
+      "dtype": "uint16",
+      "shape": "circle",
+      "label": "circle_final_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_circle_final_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "5a485aac5e45b5db6e22ff15854c835537f4b4bd07f77c0f92f4b671f40203b6",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "circle_final_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/circle_final_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "d93b7be74471764afbc508b5755329abefd886e910c3784b17a87c98873a416f",
+      "dtype": "uint16",
+      "shape": "circle",
+      "label": "circle_final_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_circle_final_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "circle_final_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/star_seed_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "5a3d07be9ef1cd341bd1c75419e84562eb1176f142bee0c6806d464d5871bb9c",
+      "dtype": "uint16",
+      "shape": "star",
+      "label": "star_seed_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_star_seed_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_seed_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/star_seed_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "f84c347d6b0c9be731a279e0d4da07ad0dbef7d6fcb0a49d1d1d010aa353b751",
+      "dtype": "uint16",
+      "shape": "star",
+      "label": "star_seed_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_star_seed_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "cfdbfd61773d2627cf84b849870f26598218f8866888a455de28b54088a3339d",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_seed_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/star_seed_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "8b612bed977b72314eca8b2d4a4a9237f41f5c6b76081508482ab5500d1ddd32",
+      "dtype": "uint16",
+      "shape": "star",
+      "label": "star_seed_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_star_seed_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "8094cd6c9e682e4cec3d12b8e3129fc034f1ca1719be92614dc0a2c3cc2d7ac4",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_seed_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/star_seed_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "30ff06d8b4b812a6a244198853a8d37f5da7e09558cf544313dbb86766ae03f5",
+      "dtype": "uint16",
+      "shape": "star",
+      "label": "star_seed_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_star_seed_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_seed_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/star_final_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "f1f82e73652f8a5e111380995288fffce34ac6fb094964dea58c5d11db75f485",
+      "dtype": "uint16",
+      "shape": "star",
+      "label": "star_final_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_star_final_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_final_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/star_final_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "6bf9d19faa805facd2f1a10739fd3bff6e27abba597a4e190810a8f16d39c0f5",
+      "dtype": "uint16",
+      "shape": "star",
+      "label": "star_final_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_star_final_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "8094cd6c9e682e4cec3d12b8e3129fc034f1ca1719be92614dc0a2c3cc2d7ac4",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_final_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/star_final_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "b52a8025c7506336338941b28d754bd1364525805bd75bb0c391cb6844f16819",
+      "dtype": "uint16",
+      "shape": "star",
+      "label": "star_final_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_star_final_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "cfdbfd61773d2627cf84b849870f26598218f8866888a455de28b54088a3339d",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_final_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/star_final_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "db952db4ccb285dd06391f718e5efdc9729fc27a5691fa71188258f034990ffc",
+      "dtype": "uint16",
+      "shape": "star",
+      "label": "star_final_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_star_final_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_final_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/cross_seed_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "cf4c7274332e7784e6c41ea0d00bac5ed3373ec22b21f42a4ce2637648581fa3",
+      "dtype": "uint16",
+      "shape": "cross",
+      "label": "cross_seed_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_cross_seed_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_seed_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/cross_seed_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "0a7fe6589ca94fda7bd7a31d39dc13b03b5e4f733d06a6534eac64b15b162973",
+      "dtype": "uint16",
+      "shape": "cross",
+      "label": "cross_seed_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_cross_seed_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "afe10a30ba56163de180a236fa037e338f6d2ed600ee6f8c62080d18704f413b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_seed_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/cross_seed_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "b6bcc596f81ae401e094a9d384a5aae050698a283952908ca8cb4681dee4e6e4",
+      "dtype": "uint16",
+      "shape": "cross",
+      "label": "cross_seed_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_cross_seed_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "2e38fa067e544a959bf46c61b834dea7bb22c5d052ef8d2ae8ea6ea2752470b9",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_seed_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/cross_seed_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "40c05ba66244495255aaa233b33e413bff220813d63561376f5c11b69e7fd6e5",
+      "dtype": "uint16",
+      "shape": "cross",
+      "label": "cross_seed_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_cross_seed_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_seed_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/cross_final_0_zero.npy",
+      "bytes": 10077824,
+      "sha256": "a5b4cda9977677c4ee1c374ac95736e9c0e711ae849d8883fd76bf38ea73b8c9",
+      "dtype": "uint16",
+      "shape": "cross",
+      "label": "cross_final_zero",
+      "role": "zero"
+    },
+    {
+      "path": "phases/plan_a/plan_a_cross_final_0_zero_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_final_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/cross_final_1_self.npy",
+      "bytes": 10077824,
+      "sha256": "55b9c550c229c1bb93836c726900809a69c21581185a4d48c13012020c06c8ba",
+      "dtype": "uint16",
+      "shape": "cross",
+      "label": "cross_final_self",
+      "role": "self"
+    },
+    {
+      "path": "phases/plan_a/plan_a_cross_final_1_self_gray.npy",
+      "bytes": 4608128,
+      "sha256": "2e38fa067e544a959bf46c61b834dea7bb22c5d052ef8d2ae8ea6ea2752470b9",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_final_self",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/cross_final_2_other.npy",
+      "bytes": 10077824,
+      "sha256": "2ca24d743b07a4e9d88ac57bdf1a1773a7bae55c8ebcb62fdf8464bff88a8a70",
+      "dtype": "uint16",
+      "shape": "cross",
+      "label": "cross_final_other",
+      "role": "other"
+    },
+    {
+      "path": "phases/plan_a/plan_a_cross_final_2_other_gray.npy",
+      "bytes": 4608128,
+      "sha256": "afe10a30ba56163de180a236fa037e338f6d2ed600ee6f8c62080d18704f413b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_final_other",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan_a/cross_final_3_transfer.npy",
+      "bytes": 10077824,
+      "sha256": "05877fa05f0d7f881a4cf59870847216dcae8898f00d8bd4b59edf263aafa1df",
+      "dtype": "uint16",
+      "shape": "cross",
+      "label": "cross_final_transfer",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/plan_a/plan_a_cross_final_3_transfer_gray.npy",
+      "bytes": 4608128,
+      "sha256": "958b8302be47fd5685ed30d0ffdff9ee77fd667178f90b0a6ac4714fd243759b",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_final_transfer",
+      "role": "phase_command"
+    }
+  ]
+}
