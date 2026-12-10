@@ -186,5 +186,5 @@ SLM 未枚举且串口为空，符合硬件设备纪律中「设备不可达（-
 ### 7.6 提交范围
 
 ```
-git show --name-only <commit>
+git show --name-only bd0c32f4
 ```
