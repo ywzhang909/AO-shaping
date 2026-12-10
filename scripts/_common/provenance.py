@@ -4445,6 +4445,29 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/closed_loop_shaping_ab_run_20261207.py",
         ),
     ),
+    "report/shape_trials/offline_sota_bench_20261210/README.md": ReportProvenance(
+        script="scripts/slm/offline_sota_bench_20261210.py",
+        command=(
+            ".venv\\Scripts\\python.exe scripts/slm/offline_sota_bench_20261210.py "
+            "--device cuda --tv-sweep"
+        ),
+        environment="离线（未开 SLM / CCD / 激光；只用冻结前向与已落盘的 bench 产物）",
+        note=(
+            "反演层离线 SOTA 对比基准（模型空间）：同一 FrozenDefocusForward + 复用 "
+            "phases_bench_psf/R*/manifest.json 的 few-shot nuisance，比较既有 Adam 反演、"
+            "TV 展开反演（Chambolle 近端步，同 FFT 预算）与 Tikhonov/TV 先验权重扫描，"
+            "对 cross/star（未参与拟合）× R135/262/487 报告 EE_ROI、核心 CV、目标 Pearson "
+            "及相对 transfer 相位盘的 Δ。transfer 盘在同一前向下的三指标与 manifest 逐位"
+            "一致（6/6 格，最大绝对差 0.00e+00）。结论：相对 transfer 有 5/6 格三指标联合胜"
+            "（R262/star 的 EE 低 0.0043 不判胜）；相对既有反演无任何一格三指标同时超越，"
+            "TV/Tikhonov 先验无可测收益。模型空间离线推断，不构成硬件证明。"
+        ),
+        extra_scripts=(
+            "scripts/slm/target_phase_inversion_20261210.py",
+            "scripts/slm/target_phase_inversion_20261210_bench_plates.py",
+            "tests/ao_shaping/scripts/test_offline_sota_bench_20261210.py",
+        ),
+    ),
 
 }
 
