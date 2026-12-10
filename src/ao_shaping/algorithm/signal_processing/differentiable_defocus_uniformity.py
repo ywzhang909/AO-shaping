@@ -46,6 +46,10 @@ from ao_shaping.algorithm.signal_processing.differentiable_candidates import (
 )
 from ao_shaping.algorithm.signal_processing.iterative_base import IterativeOptimizer
 from ao_shaping.algorithm.signal_processing.mode_basis_cache import sampled_mode_basis
+from ao_shaping.algorithm.signal_processing.psf_kernel import (
+    DEPLOY_BLAZE_KERNEL_HALF_WIDTH_PX,
+    blaze_kernel_xy,
+)
 from ao_shaping.utils.image.ranks import NDIM_SINGLE_CHANNEL
 
 #: Side length of the panel-ramp matrix: it maps ``(x, y)`` panel slopes to ``(dx, dy)``
@@ -85,6 +89,13 @@ class FrozenDefocusParameters:
     background: float
     sigma_ccd_px: float
     ramp_matrix: tuple[tuple[float, float], tuple[float, float]]
+    #: Optional PSF kernel width in **actual** Gaussian sigma, ``(x, y)`` CCD px.
+    #: Unlike ``sigma_ccd_px`` (whose kernel sigma is half the stored value) this
+    #: pair is used directly as the Gaussian denominator, so a measured flat-field
+    #: FWHM can be configured without a hidden /2.  ``None`` keeps the historical
+    #: isotropic kernel bit-for-bit.  See
+    #: :mod:`ao_shaping.algorithm.signal_processing.psf_kernel`.
+    blaze_sigma_actual_ccd_px: tuple[float, float] | None = None
     fft_size: int = 1024
     pixel_samples: int = 3
     grid_size: int = 128
@@ -186,6 +197,16 @@ class FrozenDefocusParameters:
             raise ValueError(f"command_panel_layout must be one of "
                              f"{_VALID_COMMAND_PANEL_LAYOUTS}, got {self.command_panel_layout!r}")
 
+    @staticmethod
+    def _optional_blaze_sigma(value: Any) -> tuple[float, float] | None:
+        """Parse an optional ``(sigma_x, sigma_y)`` PSF config from JSON."""
+        if value is None:
+            return None
+        pair = tuple(float(v) for v in value)  # type: ignore[union-attr]
+        if len(pair) != 2 or min(pair) <= 0 or not all(np.isfinite(v) for v in pair):
+            raise ValueError(f"blaze_sigma_actual_ccd_px must be a positive finite (x, y) pair, got {value!r}")
+        return (pair[0], pair[1])
+
     @classmethod
     def from_dicts(cls, parameters: Mapping[str, Any], ramp_matrix: Sequence[Sequence[float]], *,
                    fft_size: int = 1024, pixel_samples: int = 3, grid_size: int = 128) -> "FrozenDefocusParameters":
@@ -203,6 +224,8 @@ class FrozenDefocusParameters:
             background=float(parameters["background"]),
             sigma_ccd_px=float(parameters["sigma_ccd_px"]),
             ramp_matrix=matrix,
+            blaze_sigma_actual_ccd_px=cls._optional_blaze_sigma(
+                parameters.get("blaze_sigma_actual_ccd_px")),
             fft_size=int(fft_size), pixel_samples=int(pixel_samples), grid_size=int(grid_size),
             bias_counts=float(parameters.get("bias_counts", 0.)),
             slm_axial_offset_m=float(parameters.get("slm_axial_offset_m", 0.)),
@@ -236,6 +259,8 @@ class FrozenDefocusParameters:
                     amplitude_width=list(self.amplitude_width_xy),
                     residual_noll_radians={str(k): v for k, v in self.residual_noll_radians.items()},
                     gain=self.gain, background=self.background, sigma_ccd_px=self.sigma_ccd_px,
+                    blaze_sigma_actual_ccd_px=(None if self.blaze_sigma_actual_ccd_px is None
+                                               else list(self.blaze_sigma_actual_ccd_px)),
                     ramp_matrix=[list(r) for r in self.ramp_matrix], fft_size=self.fft_size,
                     pixel_samples=self.pixel_samples, grid_size=self.grid_size, bias_counts=self.bias_counts,
                     slm_axial_offset_m=self.slm_axial_offset_m,
@@ -375,7 +400,8 @@ class FrozenDefocusForward:
                                           scale=self.registration_scale)
         self._sample_grids = camera_sample_grids(torch, xy_reg, self.origin, self.inverse / self.axial_scale,
                                                  self._grid_offsets, fft_size=params.fft_size, pitch=self.pitch)
-        self._blaze_kernel = self._build_blaze_kernel(params.sigma_ccd_px)
+        self._blaze_kernel = self._build_blaze_kernel(
+            params.sigma_ccd_px, params.blaze_sigma_actual_ccd_px)
         # --- optional, default-off physical-model extensions (report 20261027 §4) ---
         # Built only when the checkpoint actually carries non-identity coefficients,
         # so the historical linear baseline stays bit-for-bit identical.
@@ -394,8 +420,24 @@ class FrozenDefocusForward:
         sampled = sampled_mode_basis(int(noll), int(self.params.grid_size))
         return torch.tensor(sampled, dtype=torch.float32, device=self._device)
 
-    def _build_blaze_kernel(self, sigma_px: float):
+    def _build_blaze_kernel(self, sigma_px: float,
+                            sigma_actual_xy: tuple[float, float] | None = None):
+        """Build the camera-grid PSF low-pass kernel on this model's device.
+
+        ``sigma_actual_xy`` is an opt-in ``(x, y)`` pair in **actual** Gaussian
+        sigma (CCD px), used directly.  When it is absent the historical
+        ``sigma_ccd_px`` path (whose actual sigma is ``sigma_ccd_px / 2``) is
+        kept bit-for-bit, including float32 torch arithmetic.
+        """
         torch = _torch()
+        if sigma_actual_xy is not None:
+            # The deploy sigma (≈6.8 px) is ~1.8x the historical 12-tap truncation
+            # half-width, so the actual-sigma path uses a wider kernel to keep the
+            # measured sigma within ~0.3% of the configured value.
+            kernel_np = blaze_kernel_xy(
+                sigma_actual_xy, half_width=DEPLOY_BLAZE_KERNEL_HALF_WIDTH_PX)
+            return torch.as_tensor(kernel_np[None, None], dtype=torch.float32,
+                                   device=self._device)
         if sigma_px <= 0:
             return None
         grid = torch.arange(-12, 13, dtype=torch.float32, device=self._device)
@@ -544,7 +586,8 @@ class FrozenDefocusForward:
         # Camera sampling grid was built once in __init__ (registration included).
         sampled = sample_intensity(torch, intensity, self._sample_grids)
         if self._blaze_kernel is not None:
-            sampled = torch.nn.functional.conv2d(sampled[:, None], self._blaze_kernel, padding=12)[:, 0]
+            pad = (self._blaze_kernel.shape[-1] - 1) // 2
+            sampled = torch.nn.functional.conv2d(sampled[:, None], self._blaze_kernel, padding=pad)[:, 0]
         result = sampled * float(p.gain) + float(p.background)
         if p.bias_counts != 0:
             exposure = exposure_ms if exposure_ms is not None else self.exposure_ms

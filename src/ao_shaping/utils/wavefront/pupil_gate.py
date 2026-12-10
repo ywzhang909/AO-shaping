@@ -1,4 +1,4 @@
-﻿"""Pupil gate: stop commanding phase outside the *illuminated* pupil.
+"""Pupil gate: stop commanding phase outside the *illuminated* pupil.
 
 Why
 ---
@@ -132,13 +132,22 @@ class PupilGate:
 
 @dataclass(frozen=True)
 class PupilResidual:
-    """How much of a command the gate discards, and where."""
+    """How much of a command the gate discards, and where.
+
+    ``phase_energy_inside_rad2`` / ``phase_energy_outside_rad2`` are the
+    summed-squared wrapped phase over the two regions (the flux-weighted energy
+    ledger for the record: pupil fraction ``inside / (inside + outside)``
+    <=> 1 - ``discarded_fraction`` when the sum is nonzero).  The RMS fields
+    normalize by pixel count and remain the primary fit criterion.
+    """
 
     phase_rms_inside_rad: float
     phase_rms_outside_rad: float
     wrapped_inside_rad: npt.NDArray[np.float64]
     wrapped_outside_rad: npt.NDArray[np.float64]
     discarded_fraction: float
+    phase_energy_inside_rad2: float = 0.0
+    phase_energy_outside_rad2: float = 0.0
 
 
 def pupil_residual(
@@ -165,4 +174,6 @@ def pupil_residual(
         wrapped_inside_rad=inside,
         wrapped_outside_rad=outside,
         discarded_fraction=0.0 if total <= 0 else energy_out / total,
+        phase_energy_inside_rad2=energy_in,
+        phase_energy_outside_rad2=energy_out,
     )
