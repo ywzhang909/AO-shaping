@@ -1,0 +1,140 @@
+{
+  "generated_at_utc": "2026-12-10T22:51:49Z",
+  "git_head": "8f2d8e9ef77e99615425b0b8343d5e34df5907ec",
+  "mode": "offline_predicted_figures",
+  "psf_aware": true,
+  "psf_info": {
+    "source": "measured_flat_field_fwhm_16x14_ccd_px",
+    "sigma_ccd_px": [
+      6.79,
+      5.94
+    ],
+    "sample_step_ccd_px": [
+      2.0,
+      2.0
+    ],
+    "sigma_taps": [
+      3.395,
+      2.97
+    ],
+    "kernel_measured_sigma_ccd_px": [
+      6.639081635213324,
+      5.895826192587318
+    ]
+  },
+  "nuisance": {
+    "keys": [
+      "circle",
+      "square",
+      "triangle"
+    ],
+    "quality": {
+      "circle": {
+        "pearson": 0.7006520721409769,
+        "total_ratio": 1.0014225697677956
+      },
+      "square": {
+        "pearson": 0.6039614906498901,
+        "total_ratio": 0.9986714971528275
+      },
+      "triangle": {
+        "pearson": 0.8447745480913589,
+        "total_ratio": 0.9999094083279082
+      }
+    },
+    "params": {
+      "exposure_gain": 1092.645976487169,
+      "pedestal": 14.687160335215871,
+      "zero_level": 39.7827358302537,
+      "psf_sigma": 0.0
+    },
+    "psf_sigma_grid": [
+      0.0
+    ],
+    "method": "联合线性最小二乘(gain/pedestal/zero) + PSF 网格扫描 Pearson"
+  },
+  "radius_panel_px": 487.0,
+  "plates_dir": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_inversion_20261210\\phases_bench_psf\\R487",
+  "frozen_criteria": {
+    "ee_roi": "↑ 为好（ROI 内能量占比）",
+    "cv": "↓ 为好（核心区变异系数）",
+    "target_pearson": "↑ 为好（与目标形状的 Pearson 相关）",
+    "note": "三指标联合同向才算赢，单指标不可拆分声明"
+  },
+  "cross_transfer_pred": {
+    "path": "cross_transfer_pred.npy",
+    "sha256": "3a594b510d86a4fa0d422059592d513c6624d2887bc5301bb3b6fc8c053219fd",
+    "shape": [
+      221,
+      221
+    ],
+    "dtype": "float64",
+    "metrics": {
+      "cv": 0.29414168571151084,
+      "mean": 48.64864368055959,
+      "ee_roi": 0.26172003617375933,
+      "target_peak": 89.31814575195312,
+      "target_pearson": 0.8051073241592479
+    }
+  },
+  "cross_inversion_pred": {
+    "path": "cross_inversion_pred.npy",
+    "sha256": "a9b3ec11ef14cd91322f0b7d9338e6efaec6a9e1d5ff06b5d9c1820d88e67d11",
+    "shape": [
+      221,
+      221
+    ],
+    "dtype": "float64",
+    "metrics": {
+      "cv": 0.1294452122731773,
+      "mean": 58.715788493530496,
+      "ee_roi": 0.2942581142717626,
+      "target_peak": 76.59068298339844,
+      "target_pearson": 0.8926459358584341
+    }
+  },
+  "cross_delta": {
+    "d_ee_roi": 0.0325380780980033,
+    "d_cv": 0.16469647343833355,
+    "d_target_pearson": 0.0875386116991862
+  },
+  "cross_figure": "fig_cross_transfer_vs_inversion.png",
+  "star_transfer_pred": {
+    "path": "star_transfer_pred.npy",
+    "sha256": "75e608a11f946cc47cdabb2b798e7a0a85c0e3c412d031a478127b32f3b74784",
+    "shape": [
+      221,
+      221
+    ],
+    "dtype": "float64",
+    "metrics": {
+      "cv": 0.23736473211925654,
+      "mean": 410.97786296243635,
+      "ee_roi": 0.16512504359538543,
+      "target_peak": 550.38037109375,
+      "target_pearson": 0.8573064336541945
+    }
+  },
+  "star_inversion_pred": {
+    "path": "star_inversion_pred.npy",
+    "sha256": "4872ecd1a9eb5f6f1a8a0d0491ff6cb076f1aa62b2c59257f48d52dca5f29090",
+    "shape": [
+      221,
+      221
+    ],
+    "dtype": "float64",
+    "metrics": {
+      "cv": 0.1851797035054688,
+      "mean": 453.2013741517678,
+      "ee_roi": 0.17761208276526688,
+      "target_peak": 568.1438598632812,
+      "target_pearson": 0.8617868437191933
+    }
+  },
+  "star_delta": {
+    "d_ee_roi": 0.012487039169881448,
+    "d_cv": 0.05218502861378774,
+    "d_target_pearson": 0.004480410064998885
+  },
+  "star_figure": "fig_star_transfer_vs_inversion.png"
+}

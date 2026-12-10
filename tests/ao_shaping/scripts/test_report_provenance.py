@@ -43,7 +43,7 @@ def test_index_resolves_reports_from_repository_root(monkeypatch):
     """Rendering outside the checkout must keep existing report links."""
     monkeypatch.chdir(REPORT_DIR)
     index = render_index()
-    report = "shape_trials/transfer_uncertainty/transfer_uncertainty_20261104.md"
+    report = "shape_trials/forward_model_synthesis_20261209/forward_model_synthesis_20261209.md"
     assert f"]({report})" in index
     assert f"- `{report}`" not in index
 

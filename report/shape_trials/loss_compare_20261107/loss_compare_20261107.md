@@ -38,7 +38,7 @@
 
 ## 3. +1 历史对照（sign_mode=current，legacy，仅对照口径）
 
-该极性已被 #235 硬件证据推翻（见[forward_model_polarity_20261107.md](../forward_model_polarity/forward_model_polarity_20261107.md)），下表数字不构成推荐依据；其高方向中位正是在被推翻的极性下取得的。
+该极性已被 #235 硬件证据推翻（见[forward_model_polarity_20261107.md](../forward_model_synthesis_20261209/forward_model_synthesis_20261209.md)），下表数字不构成推荐依据；其高方向中位正是在被推翻的极性下取得的。
 
 | rank | loss | sign_mode | 方向中位（符号 Pearson） | 核心61 Pearson | FWHM 误差（px） |
 |---|---|---|---|---|---|

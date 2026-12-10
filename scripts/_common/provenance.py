@@ -86,6 +86,51 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/forward_recalib_apply_20261210/forward_recalib_apply_20261210.md": ReportProvenance(
+        script='scripts/slm/validate_forward_recalib_20261210.py',
+        command='.venv\\Scripts\\python.exe scripts/slm/validate_forward_recalib_20261210.py --device cpu',
+        environment='离线；仅读 2026-11-28 采集与 2026-12-09 平场，未占用 SLM/CCD/激光',
+        note='冻结前向三项修正（PSF 低通、光瞳门控、跨曝光归一化）的离线实施与验证。',
+    ),
+    "report/shape_trials/forward_model_gap_rootcause_20261210/forward_model_gap_rootcause_20261210.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment='离线；仅读 multishape_20261210 stage3 采集与冻结检查点，未占用 SLM/CCD/激光',
+        note='人工综合撰写的根因分析，数据来自多份离线诊断脚本（见 extra_scripts），无单一渲染脚本。',
+        extra_scripts=('scripts/slm/offline_annulus_registration_20261210.py', 'scripts/slm/offline_background_probe_20261210.py', 'scripts/slm/offline_bg_sub_corr_20261210.py', 'scripts/slm/offline_cross_shape_angular_20261210.py', 'scripts/slm/offline_gate_psf_matrix_20261210.py', 'scripts/slm/offline_pred_vs_deviation_20261210.py', 'scripts/slm/offline_radial_angular_decomp_20261210.py', 'scripts/slm/offline_radial_profile_20261210.py', 'scripts/slm/offline_radial_scale_20261210.py', 'scripts/slm/offline_rotation_search_20261210.py',),
+    ),
+    "report/shape_trials/s1b_20261209/s1b_report_20261209.md": ReportProvenance(
+        script='scripts/slm/hwverify_s1b_discriminators_20261209.py',
+        command='.venv\\Scripts\\python.exe scripts/slm/hwverify_s1b_discriminators_20261209.py --execute',
+        environment='硬件；SLM #1 + Daheng NIR 相机，2026-12-09 单次独占窗口',
+        note='阶段一b 平场光瞳响应三层判别（显示/写入传输/弛豫）。',
+    ),
+    "report/shape_trials/target_phase_literature_20261210/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment='离线；文献与开源代码调研，不占用设备',
+        note='目标远场到 SLM 相位的 SOTA 文献与开源算法调研简报（人工撰写）。',
+    ),
+    "report/shape_trials/target_phase_origin_inversion_20261211/README.md": ReportProvenance(
+        script='scripts/slm/target_phase_inversion_origin_20261211.py',
+        command='.venv/Scripts/python.exe scripts/slm/target_phase_inversion_origin_20261211.py --radii 180 220 262 --shapes star cross',
+        environment='离线；模型空间评估，未占用 SLM/CCD/激光',
+        note='checkpoint 原点 vs flat_peak 原点下留出形状（star、cross）反演对比。',
+    ),
+    "report/shape_trials/target_phase_robustness_scan_20261211/README.md": ReportProvenance(
+        script='scripts/slm/target_phase_inversion_20261210_bench_plates.py',
+        command='.venv\\Scripts\\python.exe scripts/slm/target_phase_inversion_20261210_bench_plates.py --device cuda --psf-sigma-ccd-px 6.79 5.94 --radii 90 180 220 300 360 420 460 --out-root data/debug/target_phase_inversion_20261210/phases_bench_psf',
+        environment='离线；模型空间评估，未占用 SLM/CCD/激光',
+        note='半径扫描命令；步数扫描另以 --radii 487 --invert-steps 120/400 及对应 --out-root 运行（见报告）。简报所称 target_phase_robustness_scan_20261211.py 不存在。',
+    ),
+    "report/shape_trials/target_phase_sota_20261210/SOTA_MODELS.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment='离线；增量文献调研与集成设计，无新增硬件实验、训练或离线测量',
+        note='人工撰写的反演层方法选型；未由 benchmark 脚本生成（target_phase_sota_bench_20261210.py 不存在）。',
+    ),
+    "report/shape_trials/beam_quality_optimization_plans_20261211/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线（方案设计文档，未占用 SLM/CCD/激光，未采集、未运行硬件）",
+        note="人工撰写的改代码前优化方案；非实验结果报告，未由脚本生成。",
+    ),
     "report/shape_trials/forward_model_synthesis_20261209/forward_model_synthesis_20261209.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线（只读合并 report/shape_trials/ 下与正向预测模型相关的历史报告；未占用 SLM/CCD/激光，未采集、未回放设备）",
@@ -135,6 +180,30 @@ REPORTS: dict[str, ReportProvenance] = {
             "丢帧，属设备/SDK 侧，驱动不改。探针脚本与原始日志位于 "
             "Temp\\opencode\\cam_ae_fix_20261204\\（不入库）。"
         ),
+    ),
+    "report/shape_trials/forward_baseline_20261210/forward_baseline_20261210.md": ReportProvenance(
+        script="scripts/slm/eval_forward_prediction_baseline_20261210.py",
+        command=(
+            "python scripts/slm/eval_forward_prediction_baseline_20261210.py "
+            "--capture-dir data/capture/multishape_20261210 "
+            "--out-dir data/debug/forward_baseline_20261210/stage3"
+        ),
+        environment="离线；仅读现有采集与冻结检查点，未占用 SLM/CCD/激光",
+        note=(
+            "前向预测精度离线基线：冻结检查点对实际写入面板的相位做前向预测，"
+            "与实测帧按同一采样窗分层比较。含 Stage-3 纯掩膜采集评估与根因诊断，"
+            "结论限于离线预测精度，不构成机上可行性声明。"
+        ),
+    ),
+    "report/shape_trials/forward_baseline_20261210/pupil_gate_capture_prereg_20261211.md": ReportProvenance(
+        script="",
+        environment="离线准备的设备实验方案；编写时不占用 SLM、CCD 或激光",
+        note=(
+            "光瞳门控整形数据采集前预注册清单：前置门禁、半径与增益口径、"
+            "冻结划分、判据与中止规则。判据于 2026-12-11 冻结，阈值只读，"
+            "不因离线或旧批数据回改。"
+        ),
+        extra_scripts=("scripts/slm/eval_forward_prediction_baseline_20261210.py",),
     ),
     "report/shape_trials/forward_model_review_20261201/artifacts/e3_model_compare_offline_20261202.md": ReportProvenance(
         script="scripts/slm/e3_model_compare_offline_20261202.py",

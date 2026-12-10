@@ -25,7 +25,7 @@
 
 第四，历史口径勘误：早期「约 90% 窗口能量 / 7.50 counts 常数台基」不可复现，**实测台基占比为 65.5%**（221×221=48841 px 采样窗、暗场中值 15 counts）；以此为分母差异导致的 EE/CV 判负是**口径伪触发**，不是成形失败的唯一原因。
 
-当前最优路线：先把正向模型的相位在实测受照光瞳（R=262 @ (1050,712.5) 为待复核候选几何）内做门控、叠加实测 PSF 低通与曝光归一化完成**前向重标定**；再做**多形状多相位采集**（≥6 形状 × 每形状 ≥8 相位，其中 2–3 形状完全留出）；只有这两步完成，才允许在台架上判定 target→phase 模型是否优于 transfer 基线。在此之前，transfer 基线仍是唯一台架验证过的路线。
+当前最优路线（2026-12-11 修订）：**前向重标定三项修正（PSF σ 分离、光瞳门控几何、曝光归一化）与模型侧三项修正（β 超响应、E2/E3 方向编码、模板失配）均已落地并有单测钉住**；差距根因定位为光瞳门控缺失（相位作用于整块面板而实测仅在受照光瞳内调制）。**原点对齐已验证**：以全幅平场峰位对齐前向后，star 在 R180/R220/R262 的反演联合判定由全 False 转为全 True。**机上公平对照为证伪性结果**——留出形状上无联合胜者（十字反演联合胜、星形混合），不得把离线增益写成机上整体提升。设备恢复后顺序：S2a 遮挡扫描裁定受照光瞳半径 → 门控采集（预注册：留出形状外围 Pearson 中位 ≥0.15 且较无门控基线提升 ≥0.5，≥80 帧）→ 闭环可微优化三路对照 → 同日 E1/E2/E3 复验（冻结判据不退）。在此之前，transfer 基线仍是唯一台架验证过的路线。
 
 ---
 
@@ -63,20 +63,36 @@
 3. **光路可辨识性上限不因探针设计而改变**：结构化 ±Zernike 探针把设计 Gram 条件数压到 1.0（随机对照 4.05），但远场 2f 交叉耦合使逐模 peak/leakage 落在 0.69–0.88（低于 2.0 辨识地板），交叉响应矩阵条件数 17425 —— 探针设计的价值在「逐模可归因的 Jacobian 测量」，不在原始恢复精度（`report/shape_trials/physical_refine/forward_model_transfer_20261107.md`）。
 4. **方向门禁已冻结、且从未被回改**：六项阈值在 `direction_amplitude_abba_20261201`（2026-12-01）预注册冻结，逐字复现于 run1–run8，无一轮改阈值（详见第 5.1 节）。
 5. **台基口径已勘误**：实测为 65.5%，旧的「89.9% / 7.50 counts」不可复现（详见第 5.4 节）。
+6. **前向重标定三项修正已落地并有单测钉住**（2026-12-10）：PSF 存储口径与实际 σ 分离（存储 σ 4.33 px → 实际 σ 2.17 px，修正目标 σ≈12–14 CCD px）、光瞳门控几何加载、曝光归一化。落地后模型 EE_ROI 由 0.100–0.126 修正至 0.041–0.073，实测 0.260–0.320；跨曝光归一化比 0.8007 判 warn（约 20% 系统偏差，首要影响 diff_snr）（`report/shape_trials/forward_recalib_apply_20261210/`）。
+7. **差距根因定位为光瞳门控缺失**（2026-12-10）：检查点相位作用于整块 1920×1200 面板，而实测受照光瞳仅占 R=262 内（约 9.36% 面板面积），光瞳外约 42% 面积的光不被调制、留在 0 级，是模型-实测绝对偏差（CV 一个数量级、EE_ROI 低估）的主导物理原因（`report/shape_trials/forward_model_gap_rootcause_20261210/`）。
+8. **原点对齐修复 star 反演失败**（2026-12-11）：检查点原点 (1224.57, 1102.68) 与本会话全幅平场峰位 (1234, 1107) 相差约 (9.4, 4.3) CCD px。以 flat_peak 峰位对齐前向后，star 在 R180/R220/R262 三个半径的反演联合判定由 checkpoint 原点的全 False 转为全 True；cross 在两种原点下均胜（`report/shape_trials/target_phase_origin_inversion_20261211/`）。
+9. **机上公平对照为证伪性结果**（2026-12-10）：同批采集的留出形状上，反演对 transfer 无联合胜者——十字反演三项联合胜，星形仅 EE 升高、CV 与 Pearson 均劣，判混合；多半径机上交错重复的联合裁定序列为 `transfer_wins_joint, mixed, mixed, inverted_wins_joint, inverted_wins_joint, mixed`（`report/shape_trials/target_phase_bench_verify_20261210/`；`.../target_phase_direction_v2_20261210/`）。
+10. **离线 SOTA 基准**（2026-12-10）：相对 transfer 基线，5/6 格联合胜（R262/star EE 低 0.0043 不判胜）；相对既有反演无任何一格三指标同时超越（`report/shape_trials/offline_sota_bench_20261210/`）。
+11. **离线稳健性扫描**（2026-12-11）：cross 半径扫描 10/10 全胜；star 7/10 胜（R180/R220/R262 处 EE 下降），R487 薄边际不跨半径稳健（`report/shape_trials/target_phase_robustness_scan_20261211/`）。
 
 ### 1.3 当前阻塞与失败定位
 
-- **方向门禁从未放行**：run1 至 run8 每一轮 `gradient_usable=false` / `gradient_usable_directions=[]`；最近一轮（run8 现场 r3）唯一通过的是 E1 低幅方向的部分指标，E2/E3 仍因 cosine <0.8 判负（`.../run8_e1e2e3_deviceverify_20261208/run8_e1e2e3_deviceverify_判读报告.md` §3–§4）。
-- **判负由模型响应偏差主导**：β 越界（run8 E1 β 2.09–2.64，约为设计预测的 2.1–2.6 倍）与 E2/E3 cosine 不足，属模型对幅值与方向的响应偏差，非曝光或观测（详见第 3 节）。
-- **重标定前置未完成**：受照光瞳半径存在约 2.9 倍口径二义（历史 ratio-band 90 px vs 当前 argmin 262–270 px），12-08 两扫未复现出清晰下降结构、现场 SLM `SLM_Ctrl_Open` 返回 −10002 未取新帧 ⇒ R=262 仅为待复核候选几何（`.../bench_forward_calib_20261208/` §光瞳重算）。
-- **训练数据不足以训 target→phase**：唯一带目标掩膜的真实数据只有 8 组 pilot 采集；run8 的 86 样本只有相位+窗口帧、无目标（`.../target_phase_readiness_20261208/`）。
+- **方向门禁从未放行**：run1 至 run8 每一轮 `gradient_usable=false` / `gradient_usable_directions=[]`；最近一轮（run8 现场 r3）唯一通过的是 E1 低幅方向的部分指标，E2/E3 仍因 cosine <0.8 判负（`.../run8_e1e2e3_deviceverify_20261208/run8_e1e2e3_deviceverify_判读报告.md` §3–§4）。同日 E1/E2/E3 复验（约 38.8 min、264 探针）待设备恢复后执行。
+- **判负由模型响应偏差主导**：β 越界（run8 E1 β 2.09–2.64，约为设计预测的 2.1–2.6 倍）与 E2/E3 cosine 不足，属模型对幅值与方向的响应偏差，非曝光或观测（详见第 3 节）。模型侧三项修正（β 超响应、E2/E3 方向编码、模板失配）已在车道 B 落地（commit 269d3d2d，分支 `lane-forward-recalib-20261210`），待机上复验确认。
+- **光瞳半径仍未裁定**：s2b3 遮挡扫描下降沿未收敛（`FALLING_EDGE_UNCONVERGED`，R99 中位 166 px、分歧 921 px），s2b2 已停止；历史 R=262 @ (1050,712.5) 被推翻为受照边界，仅作离焦拟合参数。决策文件 `mode: panel`、`radius_status: unresolved`，即暂不裁切、不施加光瞳门控（`data/debug/pupil_geometry/20261211/pupil_geometry_decision.json`）。
+- **上机采集物理阻塞**：SLM #1 `SLM_Ctrl_Open` 返回 −10002（USB 设备未找到），全量 PNP 枚举仅 7 个 USB 设备、零 Santec/SLM/FTDI，串口枚举为空，属物理层故障，须操作员复位（断电重上电→换 USB 口→等枚举→只读面板状态验证指纹），代理不得自行重试 open（硬件纪律）。
+- **训练数据不足以训 target→phase**：唯一带目标掩膜的真实数据只有 8 组 pilot 采集；run8 的 86 样本只有相位+窗口帧、无目标（`.../target_phase_readiness_20261208/`）。Stage3 多形状采集（48 帧，6 形状 × 8 幅值，留出 star/cross/annular）已完成，为闭环可微优化提供新数据（`data/capture/multishape_20261210/`）。
+- **前向原点改动待提交**：原点对齐改动（`FrozenDefocusForward` 支持 `reference_frame`/`align_reference_frame`）离线验证通过（py_compile exit 0、173 passed、pilot n=6 Pearson −0.0249→0.4813），尚未提交。
 
 ### 1.4 最优路线
 
-1. **前向重标定先行**：在实测受照光瞳 R（候选 262 @ (1050,712.5)）内做相位门控，避免光瞳外（约 42% 面积）的光不被调制、留在 0 级；叠加实测 PSF 低通与曝光归一化。理由是 PILOT 与台架对比已显示：同批平场 0.05 ms vs 整形 0.2 ms 曝光归一化后，整形总通量仅为平场的 0.38–0.40，0 级搬移 +0.45…+0.57（`.../target_phase_readiness_20261208/`；`.../target_phase_bench_capture_20261209/`）。
-2. **问题根因在模型响应，不在曝光或观测**：不通过「升曝光」或「改测量层」来「修好」β 与 E2/E3——SNR 与漂移已满足，再升曝光无边际收益（第 5.3 节）。应针对 β 超响应与方向编码/模板失配做模型侧修正。
-3. **光瞳门控标定完成后**再做多形状多相位采集（≥6 形状 × 每形状 ≥8 相位 ≈ ≥48 组，其中 2–3 形状完全留出）。触发条件：光瞳复核通过。
-4. **在 transfer 基线与 target→phase 之间保持纪律**：transfer 基线仍是唯一台架验证过的路线；target→phase 模型在（a）前向重标定 +（b）多形状采集两步完成前，不得宣称上机性能提升（`.../target_phase_bench_synthesis_20261209/` 摘要有「无机上性能提升声明」）。
+路线在 2026-12-10/12-11 证据基础上修订为**前向重标定已落地 → 模型侧修正已落地 → 原点对齐已验证 → 机上门控采集与闭环优化待设备恢复**：
+
+1. **前向重标定三项修正已落地**（2026-12-10）：PSF σ 存储/实际分离、光瞳门控几何加载、曝光归一化已进入代码路径并有单测钉住。效果：模型 EE_ROI 由 0.100–0.126 修正至 0.041–0.073（实测 0.260–0.320），跨曝光比 0.8007 判 warn（约 20% 系统偏差，首要影响 diff_snr）。差距根因确认为光瞳门控缺失——检查点相位作用于整块面板而实测仅在受照光瞳内调制（`.../forward_recalib_apply_20261210/`；`.../forward_model_gap_rootcause_20261210/`）。
+2. **模型侧修正已落地**（2026-12-10，车道 B）：β 超响应根因、E2/E3 方向编码/模板失配修正，commit 269d3d2d（分支 `lane-forward-recalib-20261210`），lead 独立复跑定向测试 173 passed。
+3. **原点对齐已验证**（2026-12-11）：`FrozenDefocusForward` 支持 `reference_frame`/`align_reference_frame`；以全幅平场峰位对齐后，star 在 R180/R220/R262 的反演联合判定由全 False 转为全 True，pilot n=6 Pearson −0.0249→0.4813。原点对齐应作为部署前向默认设定（`.../target_phase_origin_inversion_20261211/`；`data/debug/forward_origin_20261211/verification.json`）。
+4. **机上证据为证伪性，无联合胜者**（2026-12-10）：同批留出形状上，十字反演联合胜、星形混合；多半径交错重复裁定序列 `transfer_wins_joint, mixed, mixed, inverted_wins_joint, inverted_wins_joint, mixed`。离线 SOTA 基准相对 transfer 5/6 格联合胜、相对既有反演无任何一格三指标同时超越。**不得把单项目或离线增益写成机上整体提升**（`.../target_phase_bench_verify_20261210/`；`.../target_phase_direction_v2_20261210/`；`.../offline_sota_bench_20261210/`）。
+5. **光瞳门控采集预注册**（2026-12-11）：主判据为留出形状外围 Pearson 中位 ≥0.15 且较无门控基线提升 ≥0.5；≥80 帧，采集阶段不加相位门控、写全口径相位，门控是离线分析选项（`.../forward_baseline_20261210/pupil_gate_capture_prereg_20261211.md`）。
+6. **设备恢复后顺序**（硬件逐次人工放行）：
+   - S2a 遮挡扫描裁定受照光瞳半径 R（`scripts/slm/hwverify_s2a_pupil_knee_20261209.py`），resolved 后同窗口接 Stage3 多形状多相位采集（≥6 形状 × 每形状 ≥8 相位 ≈ ≥48 组）。
+   - 闭环可微优化三路对照（transfer / checkpoint / 原点对齐反演，用留出形状 star/cross/annular）。
+   - 同日 E1/E2/E3 判据复验（约 38.8 min、264 探针），冻结判据不退（β∈[0.75,1.25]、cosine≥0.8、diff_snr≥6、参考漂移≤1 px、饱和=0）。
+7. **在 transfer 基线与 target→phase 之间保持纪律**：transfer 基线仍是唯一台架验证过的路线；target→phase 模型在（a）前向重标定 +（b）光瞳门控采集两步完成前，不得宣称上机性能提升（`.../target_phase_bench_synthesis_20261209/` 摘要有「无机上性能提升声明」）。
 
 ---
 
@@ -304,6 +320,15 @@
 | 2026-12-08 | 幅度门控证伪 | 模型台基能量占比 0.899→0.943；整窗 Pearson 0.652<legacy 0.783；排序 9/28<相位门控 21/28 | `amplitude_gate_recalib_20261208.md` |
 | 2026-12-08 | target_phase 深度模型 | 训练族 MAE 0.2835/cosine 0.9185/EE 0.9344；留出族 MAE 0.8932/cosine 0.5224/EE 0.9154 | `target_phase_model_20261208.md` |
 | 2026-12-09 | 台架采集 | 窗内 EE 0.3113、CV 2.244；扣台基 EE→0.8258；非 evidence | `target_phase_bench_capture_20261209.md` |
+| 2026-12-10 | 前向重标定落地 | 模型 EE_ROI 0.100–0.126→0.041–0.073（实测 0.260–0.320）；跨曝光比 0.8007（warn）；定向测试 173 passed | `forward_recalib_apply_20261210/` |
+| 2026-12-10 | 差距根因 | 光瞳门控缺失：相位作用整块面板，受照光瞳仅占 9.36% 面积，光瞳外 42% 留在 0 级 | `forward_model_gap_rootcause_20261210/` |
+| 2026-12-10 | 机上公平对照 | 十字反演联合胜、星形混合（EE 升但 CV/Pearson 劣）；判定 mixed_no_joint_winner | `target_phase_bench_verify_20261210/` |
+| 2026-12-10 | 多半径交错重复 | 联合裁定 `transfer_wins_joint, mixed, mixed, inverted_wins_joint, inverted_wins_joint, mixed` | `target_phase_direction_v2_20261210/` |
+| 2026-12-10 | 离线 SOTA 基准 | 相对 transfer 5/6 格联合胜（R262/star EE 低 0.0043 不判胜）；相对既有反演无一格三指标同超 | `offline_sota_bench_20261210/` |
+| 2026-12-11 | 原点对齐反演 | star R180/R220/R262 checkpoint 原点全 False→flat_peak 原点全 True；pilot Pearson −0.0249→0.4813 | `target_phase_origin_inversion_20261211/` |
+| 2026-12-11 | 离线稳健性扫描 | cross 10/10 全胜；star 7/10 胜（R180/R220/R262 EE 降），R487 薄边际 | `target_phase_robustness_scan_20261211/` |
+| 2026-12-11 | 光瞳门控采集预注册 | 留出形状外围 Pearson 中位 ≥0.15 且较无门控基线提升 ≥0.5；≥80 帧 | `forward_baseline_20261210/pupil_gate_capture_prereg_20261211.md` |
+| 2026-12-11 | 光瞳半径裁定 | s2b3 `FALLING_EDGE_UNCONVERGED`，R99 中位 166 px、分歧 921 px；决策 `mode: panel`、`radius_status: unresolved` | `data/debug/pupil_geometry/20261211/` |
 
 ---
 
@@ -349,6 +374,18 @@
 - `report/shape_trials/target_phase_readiness_20261208/target_phase_readiness_20261208.md`（已并入本报告，原文件已物理删除，可经 git 历史追溯）
 - `report/shape_trials/target_phase_bench_capture_20261209/target_phase_bench_capture_20261209.md`（已并入本报告，原文件已物理删除，可经 git 历史追溯）
 - `report/shape_trials/target_phase_bench_synthesis_20261209/target_phase_bench_synthesis_20261209.md`（已并入本报告，原文件已物理删除，可经 git 历史追溯）
+
+**2026-12-10/12-11 补充报告（独立存在，未并入本报告，仅在本报告 §1.2/§1.3/§1.4/§6.3 引用）**
+- `report/shape_trials/forward_recalib_apply_20261210/`（前向重标定三项修正落地与单测）
+- `report/shape_trials/forward_model_gap_rootcause_20261210/`（光瞳门控缺失根因定位）
+- `report/shape_trials/target_phase_bench_verify_20261210/`（机上公平对照，证伪性结果）
+- `report/shape_trials/target_phase_direction_v2_20261210/`（多半径机上交错重复）
+- `report/shape_trials/offline_sota_bench_20261210/`（离线 SOTA 基准）
+- `report/shape_trials/target_phase_origin_inversion_20261211/`（原点对齐反演对比）
+- `report/shape_trials/target_phase_robustness_scan_20261211/`（离线稳健性扫描）
+- `report/shape_trials/forward_baseline_20261210/pupil_gate_capture_prereg_20261211.md`（光瞳门控采集预注册）
+- `data/debug/pupil_geometry/20261211/pupil_geometry_decision.json`（光瞳几何决策：panel 模式、未裁定）
+- `data/debug/forward_origin_20261211/verification.json`（前向原点对齐离线验证）
 
 **判据/口径引用文档（`docs/dev/`）**
 - `docs/dev/_archive/forward_model_judgement_docs/unified_shaping_measurement_standard_20261201.md`（三段式 A/B/C 与噪声分辨门）

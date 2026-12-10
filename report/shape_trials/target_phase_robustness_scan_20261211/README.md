@@ -1,5 +1,12 @@
 # 目标反演 vs 迁移整形：稳健性扫描结论
 
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/target_phase_inversion_20261210_bench_plates.py`](../../../scripts/slm/target_phase_inversion_20261210_bench_plates.py)
+> **复现命令**: `.venv\Scripts\python.exe scripts/slm/target_phase_inversion_20261210_bench_plates.py --device cuda --psf-sigma-ccd-px 6.79 5.94 --radii 90 180 220 300 360 420 460 --out-root data/debug/target_phase_inversion_20261210/phases_bench_psf`
+> **运行环境**: 离线；模型空间评估，未占用 SLM/CCD/激光
+> **说明**: 半径扫描命令；步数扫描另以 --radii 487 --invert-steps 120/400 及对应 --out-root 运行（见报告）。简报所称 target_phase_robustness_scan_20261211.py 不存在。
+<!-- provenance:end -->
+
 **日期**：2026-12-11
 **性质**：离线模型空间评估（无 SLM/CCD/激光上机）
 **判定口径**：冻结判据——EE_ROI 上升、核心 CV 下降、目标 Pearson 上升，三项同时成立才算反演联合胜出。
