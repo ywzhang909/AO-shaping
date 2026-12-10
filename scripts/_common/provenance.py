@@ -1531,6 +1531,58 @@ REPORTS: dict[str, ReportProvenance] = {
             "全部指标为机上实测，离线模型结论仅在讨论中不混入实测陈述。"
         ),
     ),
+    "report/shape_trials/target_phase_direction_20261210/target_phase_direction_20261210.md": ReportProvenance(
+        script="scripts/slm/target_phase_direction_20261210.py",
+        command=(
+            ".\\.venv\\Scripts\\python.exe scripts/slm/target_phase_direction_20261210.py"
+        ),
+        environment=(
+            "纯离线：只读 2026-12-10 机上对照的 4 帧 uint16 原始帧与 manifest，"
+            "不打开 SLM/CCD/激光，不改动 data/。"
+        ),
+        note=(
+            "目标远场→相位方向的独立版本化证据页（第 1 版）。"
+            "更正硬件可用性判据：FTDI FT601 USB3 桥不能以 FriendlyName/串口枚举判物理层，"
+            "正确判据是一次 SDK open/close；主会话今日 09:55:49–09:56:20 已有成功开关 SLM #1 日志。"
+            "从 4 帧原始帧独立重算冻结三指标，与历史 analysis.json 逐位一致，"
+            "重演历史结论：十字形反演三项联合胜、星形混合无联合胜者，跨形状优势未成立。"
+            "PSF 低通/固定光瞳门控/跨曝光归一化只是 CITL 校准起点，模型 EE 与实测差距反而扩大，"
+            "不宣称模型更准或目标达成。列出机上门禁：同目标/同曝光/同窗口/冻结 E0、"
+            "cross 与 star 未见形状、交错重复报波动、三指标联合裁定、诊断项不翻案。"
+        ),
+    ),
+    "report/shape_trials/target_phase_direction_v2_20261210/target_phase_direction_v2_20261210.md": ReportProvenance(
+        script="scripts/slm/target_phase_direction_v2_20261210.py",
+        command=(
+            ".\\.venv\\Scripts\\python.exe scripts/slm/target_phase_inversion_20261210_bench_plates.py "
+            "--device cuda --radii 262 135 487 "
+            "--out-root data/debug/target_phase_inversion_20261210/phases_bench_multi ; "
+            ".\\.venv\\Scripts\\python.exe scripts/slm/target_phase_bench_verify_20261210.py "
+            "capture --repeats 5 --plates-dir "
+            "data/debug/target_phase_inversion_20261210/phases_bench_multi/R262 "
+            "data/debug/target_phase_inversion_20261210/phases_bench_multi/R135 "
+            "data/debug/target_phase_inversion_20261210/phases_bench_multi/R487 "
+            "--out-dir data/debug/target_phase_bench_capture_20261210/multi_20261210 ; "
+            ".\\.venv\\Scripts\\python.exe scripts/slm/target_phase_bench_verify_20261210.py "
+            "analyse --run-dir data/debug/target_phase_bench_capture_20261210/multi_20261210 ; "
+            ".\\.venv\\Scripts\\python.exe scripts/slm/target_phase_direction_v2_20261210.py"
+        ),
+        environment=(
+            "硬件：SLM #1 @1064nm / Daheng CCD，权威台架锁全程持有；"
+            "2026-12-10 20:59:38–21:00:46 本地一次 open/close，日志明确成功关闭 SLM #1，"
+            "退出码 0、无 -10002；脚本未控制激光。报告生成阶段纯离线。"
+        ),
+        note=(
+            "独立证据页第 2 版：用户裁定多半径各出盘（262/135/487 面板 px）与 5 帧/侧交错重复，"
+            "未指定 MDE 与预算，只报实测差值与波动、不判显著。"
+            "60 帧机上实测的重复均值裁定：三种半径均未让反演相位在两个未见形状上同时取得 "
+            "EE_ROI↑、核心 CV↓、目标 Pearson↑ 的联合优势，跨形状一致性不成立，结论为证伪性。"
+            "半径只进入反演侧冻结前向门控；transfer 侧为真正迁移优化器 final 相位盘，三轮相同。"
+            "冻结 E(0)=76,686,202 counts（本会话口径），曝光 0.152ms，窗 221×221；"
+            "分半径/形状/侧的均值、标准差、逐帧裁定计数与哈希见 artifacts/summary.json。"
+            "物理 PSF 低通修正未进入本轮反演盘生成路径，不宣称其已上机验证。"
+        ),
+    ),
     "report/shape_trials/target_phase_inversion_20261210/target_phase_inversion_20261210.md": ReportProvenance(
         script="scripts/slm/target_phase_inversion_20261210.py",
         command=(

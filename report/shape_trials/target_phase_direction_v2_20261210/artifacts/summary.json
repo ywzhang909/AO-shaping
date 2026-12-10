@@ -1,0 +1,346 @@
+{
+  "analysis_sha256": "eda8ea0344ac1e66120b73bb0637c67ecde55b2a0605dbcd473e54c777408a3a",
+  "capture_manifest_sha256": "784779b3fe37cf458e81254e953d531b8dd182cc2afdd3497346f2f0b375d712",
+  "frozen_e0": 76686202.0,
+  "exposure_ms": 0.152,
+  "analysis_mode": "multi_radius_interleaved_repeats",
+  "device": {
+    "slm_sn": "22030108",
+    "cam_sn": "FJB24112232",
+    "close_log": "m848\u001b[0m - \u001b[1m成功关闭SLM #1\u001b[0m",
+    "capture_complete": true
+  },
+  "timeline": {
+    "lock_acquired": "2026-12-10T12:59:36Z",
+    "devices_opened_once": "2026-12-10T12:59:38Z",
+    "denominators_frozen": "2026-12-10T12:59:48Z",
+    "lock_released": "2026-12-10T13:00:46Z"
+  },
+  "drift": {
+    "centroid_delta_px": 0.42916045721873336,
+    "limit_px": 15.0,
+    "pass": true
+  },
+  "distinctness": {
+    "R262/cross": {
+      "phase_sha256_distinct": true,
+      "frame_mean_abs_diff": 1.106604128562719,
+      "pass": true
+    },
+    "R262/star": {
+      "phase_sha256_distinct": true,
+      "frame_mean_abs_diff": 1.099285789132754,
+      "pass": true
+    },
+    "R135/cross": {
+      "phase_sha256_distinct": true,
+      "frame_mean_abs_diff": 1.1137585416349134,
+      "pass": true
+    },
+    "R135/star": {
+      "phase_sha256_distinct": true,
+      "frame_mean_abs_diff": 1.0667223936899863,
+      "pass": true
+    },
+    "R487/cross": {
+      "phase_sha256_distinct": true,
+      "frame_mean_abs_diff": 1.1190327630442514,
+      "pass": true
+    },
+    "R487/star": {
+      "phase_sha256_distinct": true,
+      "frame_mean_abs_diff": 1.148685572575319,
+      "pass": true
+    }
+  },
+  "plates": {
+    "R262": {
+      "directory": "data\\debug\\target_phase_inversion_20261210\\phases_bench_multi\\R262",
+      "manifest_sha256": "5a40e99f54af090b0d4bf2248b4dde27b272719c2e3b8575f2b4937c5addfcea",
+      "selected_radius": 262.0
+    },
+    "R135": {
+      "directory": "data\\debug\\target_phase_inversion_20261210\\phases_bench_multi\\R135",
+      "manifest_sha256": "274a060d4cd808d5da75e4c39d7398adf34edd3301e8044824a2b5764f3722e9",
+      "selected_radius": 135.0
+    },
+    "R487": {
+      "directory": "data\\debug\\target_phase_inversion_20261210\\phases_bench_multi\\R487",
+      "manifest_sha256": "fc18e6f5e39e7f6b6d1c5d1369f07dc6294dffca088bb7922d90874f7e6ae44a",
+      "selected_radius": 487.0
+    }
+  },
+  "radii": {
+    "R262": {
+      "selected_radius": 262.0,
+      "consistent": false,
+      "shapes": {
+        "cross": {
+          "means": {
+            "transfer": {
+              "ee_roi_frozen_e0": 0.0036309243741136123,
+              "core_cv": 1.9882409287776581,
+              "target_pearson": 0.30323684924315597
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 0.0036178868266288633,
+              "core_cv": 2.0119637665686523,
+              "target_pearson": 0.30002595172641555
+            }
+          },
+          "sd": {
+            "transfer": {
+              "ee_roi_frozen_e0": 5.929320240602472e-05,
+              "core_cv": 0.03451606679725989,
+              "target_pearson": 0.003603012979791217
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 5.5407616950610316e-05,
+              "core_cv": 0.0357609422686102,
+              "target_pearson": 0.003035584161616313
+            }
+          },
+          "delta": {
+            "ee_roi_frozen_e0": -1.3037547484748974e-05,
+            "core_cv": 0.023722837790994156,
+            "target_pearson": -0.0032108975167404186
+          },
+          "verdict": "transfer_wins_joint",
+          "verdict_counts": {
+            "inverted_wins_joint": 0,
+            "transfer_wins_joint": 2,
+            "mixed_no_joint_winner": 3,
+            "metric_infeasible": 0
+          },
+          "repeat_count": {
+            "transfer": 5,
+            "inverted": 5
+          }
+        },
+        "star": {
+          "means": {
+            "transfer": {
+              "ee_roi_frozen_e0": 0.00213635563800643,
+              "core_cv": 0.7161367500388911,
+              "target_pearson": 0.6690721706640084
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 0.002178592701722273,
+              "core_cv": 0.7715591575561869,
+              "target_pearson": 0.6706093150913773
+            }
+          },
+          "sd": {
+            "transfer": {
+              "ee_roi_frozen_e0": 0.00014239899111907555,
+              "core_cv": 0.009899126559379327,
+              "target_pearson": 0.004164547513339
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 6.089898034466103e-05,
+              "core_cv": 0.009813287428112757,
+              "target_pearson": 0.004096474360679452
+            }
+          },
+          "delta": {
+            "ee_roi_frozen_e0": 4.223706371584302e-05,
+            "core_cv": 0.05542240751729577,
+            "target_pearson": 0.0015371444273689638
+          },
+          "verdict": "mixed_no_joint_winner",
+          "verdict_counts": {
+            "inverted_wins_joint": 0,
+            "transfer_wins_joint": 1,
+            "mixed_no_joint_winner": 4,
+            "metric_infeasible": 0
+          },
+          "repeat_count": {
+            "transfer": 5,
+            "inverted": 5
+          }
+        }
+      }
+    },
+    "R135": {
+      "selected_radius": 135.0,
+      "consistent": false,
+      "shapes": {
+        "cross": {
+          "means": {
+            "transfer": {
+              "ee_roi_frozen_e0": 0.00359308966689992,
+              "core_cv": 1.9836961949419725,
+              "target_pearson": 0.3026330400966414
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 0.0036594692745378103,
+              "core_cv": 2.015830907082371,
+              "target_pearson": 0.29508945418822796
+            }
+          },
+          "sd": {
+            "transfer": {
+              "ee_roi_frozen_e0": 0.00012430071612780317,
+              "core_cv": 0.07496568640249061,
+              "target_pearson": 0.006722014188147416
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 8.89433000807601e-05,
+              "core_cv": 0.055817566455878306,
+              "target_pearson": 0.005239096367061793
+            }
+          },
+          "delta": {
+            "ee_roi_frozen_e0": 6.637960763789018e-05,
+            "core_cv": 0.032134712140398314,
+            "target_pearson": -0.007543585908413419
+          },
+          "verdict": "mixed_no_joint_winner",
+          "verdict_counts": {
+            "inverted_wins_joint": 0,
+            "transfer_wins_joint": 0,
+            "mixed_no_joint_winner": 5,
+            "metric_infeasible": 0
+          },
+          "repeat_count": {
+            "transfer": 5,
+            "inverted": 5
+          }
+        },
+        "star": {
+          "means": {
+            "transfer": {
+              "ee_roi_frozen_e0": 0.002096280632075116,
+              "core_cv": 0.7109786023339522,
+              "target_pearson": 0.6702842020436577
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 0.0022301091401031965,
+              "core_cv": 0.7056997309787573,
+              "target_pearson": 0.6792870833212958
+            }
+          },
+          "sd": {
+            "transfer": {
+              "ee_roi_frozen_e0": 5.483688472745787e-05,
+              "core_cv": 0.012204730436976459,
+              "target_pearson": 0.005109130767705471
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 0.0001331006806972091,
+              "core_cv": 0.00995329876148346,
+              "target_pearson": 0.005603781019639032
+            }
+          },
+          "delta": {
+            "ee_roi_frozen_e0": 0.00013382850802808044,
+            "core_cv": -0.005278871355194892,
+            "target_pearson": 0.009002881277638153
+          },
+          "verdict": "inverted_wins_joint",
+          "verdict_counts": {
+            "inverted_wins_joint": 2,
+            "transfer_wins_joint": 0,
+            "mixed_no_joint_winner": 3,
+            "metric_infeasible": 0
+          },
+          "repeat_count": {
+            "transfer": 5,
+            "inverted": 5
+          }
+        }
+      }
+    },
+    "R487": {
+      "selected_radius": 487.0,
+      "consistent": false,
+      "shapes": {
+        "cross": {
+          "means": {
+            "transfer": {
+              "ee_roi_frozen_e0": 0.003621504165768961,
+              "core_cv": 1.9951536873007314,
+              "target_pearson": 0.30168814572312697
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 0.003877409393674236,
+              "core_cv": 1.9248593913740915,
+              "target_pearson": 0.32455358235702836
+            }
+          },
+          "sd": {
+            "transfer": {
+              "ee_roi_frozen_e0": 6.416443642840447e-05,
+              "core_cv": 0.04990390028006439,
+              "target_pearson": 0.004777590270730892
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 8.16229440707993e-05,
+              "core_cv": 0.033931716642486495,
+              "target_pearson": 0.0025586862048337143
+            }
+          },
+          "delta": {
+            "ee_roi_frozen_e0": 0.00025590522790527523,
+            "core_cv": -0.07029429592663994,
+            "target_pearson": 0.022865436633901393
+          },
+          "verdict": "inverted_wins_joint",
+          "verdict_counts": {
+            "inverted_wins_joint": 5,
+            "transfer_wins_joint": 0,
+            "mixed_no_joint_winner": 0,
+            "metric_infeasible": 0
+          },
+          "repeat_count": {
+            "transfer": 5,
+            "inverted": 5
+          }
+        },
+        "star": {
+          "means": {
+            "transfer": {
+              "ee_roi_frozen_e0": 0.002124256981718823,
+              "core_cv": 0.7327366786511833,
+              "target_pearson": 0.6633977273078886
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 0.0025856672364606087,
+              "core_cv": 1.027613206368377,
+              "target_pearson": 0.5648587786078818
+            }
+          },
+          "sd": {
+            "transfer": {
+              "ee_roi_frozen_e0": 6.560512633780032e-05,
+              "core_cv": 0.029243641399730246,
+              "target_pearson": 0.010968113563273487
+            },
+            "inverted": {
+              "ee_roi_frozen_e0": 9.966486315466302e-05,
+              "core_cv": 0.005748565483436114,
+              "target_pearson": 0.001436682229394741
+            }
+          },
+          "delta": {
+            "ee_roi_frozen_e0": 0.0004614102547417856,
+            "core_cv": 0.29487652771719364,
+            "target_pearson": -0.09853894870000679
+          },
+          "verdict": "mixed_no_joint_winner",
+          "verdict_counts": {
+            "inverted_wins_joint": 0,
+            "transfer_wins_joint": 0,
+            "mixed_no_joint_winner": 5,
+            "metric_infeasible": 0
+          },
+          "repeat_count": {
+            "transfer": 5,
+            "inverted": 5
+          }
+        }
+      }
+    }
+  },
+  "verdict_summary": "重复均值联合裁定: transfer_wins_joint, mixed_no_joint_winner, mixed_no_joint_winner, inverted_wins_joint, inverted_wins_joint, mixed_no_joint_winner"
+}

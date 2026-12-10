@@ -152,8 +152,8 @@ def _sentinel_changed(base: dict[str, Any], path: Path) -> bool:
 # --------------------------------------------------------------------------- #
 # 输入冻结校验
 # --------------------------------------------------------------------------- #
-def _validate_inputs(args: argparse.Namespace) -> dict[str, Any]:
-    manifest_path = args.plates_dir / "manifest.json"
+def _validate_one_dir(plates_dir: Path, args: argparse.Namespace) -> dict[str, Any]:
+    manifest_path = plates_dir / "manifest.json"
     if not manifest_path.exists():
         raise VerifyStop(f"缺少相位盘 manifest: {manifest_path}")
     plate_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -163,7 +163,7 @@ def _validate_inputs(args: argparse.Namespace) -> dict[str, Any]:
     for shape in SHAPES:
         for side in SIDES:
             name = f"{shape}_{side}_gray993.npy"
-            p = args.plates_dir / name
+            p = plates_dir / name
             if not p.exists():
                 raise VerifyStop(f"缺少相位盘: {p}")
             arr = np.load(p, allow_pickle=False)
@@ -207,6 +207,31 @@ def _validate_inputs(args: argparse.Namespace) -> dict[str, Any]:
                       "shape": list(camera_xy.shape)},
         "plate_manifest": str(manifest_path),
     }
+
+
+def _validate_inputs(args: argparse.Namespace) -> dict[str, Any]:
+    """多半径：每个相位盘目录一个 tag；共享目标掩膜与采样网格，只校验一次。"""
+    out: dict[str, Any] = {"radii": {}}
+    seen: set[str] = set()
+    shared: dict[str, Any] | None = None
+    for plates_dir in args.plates_dirs:
+        tag = plates_dir.name
+        if tag in seen:
+            raise VerifyStop(f"相位盘目录 tag 重复: {tag}")
+        seen.add(tag)
+        one = _validate_one_dir(plates_dir, args)
+        if shared is None:
+            shared = {k: v for k, v in one.items() if k != "plates"}
+        out["radii"][tag] = {
+            "plates": one["plates"], "plate_manifest": one["plate_manifest"],
+            "selected_radius": json.loads(
+                (plates_dir / "manifest.json").read_text(encoding="utf-8"))
+            .get("meta", {}).get("selected_radius"),
+            "directory": str(plates_dir),
+        }
+    assert shared is not None
+    out.update(shared)
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -463,41 +488,48 @@ def _capture(args: argparse.Namespace) -> None:
         _atomic_json(out_dir / "capture_manifest.json", manifest)
         manifest["timeline"].append({"utc": _utc(), "event": "denominators_frozen"})
 
-        # 阶段 3：四帧公平对照。每形状同一目标掩膜、同一曝光。
-        for shape in SHAPES:
-            for side in SIDES:
-                if manifest["device"].get("bench_lock_sentinel") and _sentinel_changed(
-                        manifest["device"]["bench_lock_sentinel"], REPO_BENCH_LOCK):
-                    raise VerifyStop("并发哨兵 bench.lock 在采集期间变化 → 停手")
-                info = inputs["plates"][f"{shape}/{side}"]
-                gray = np.load(info["path"], allow_pickle=False)
-                slm.display_data(np.ascontiguousarray(gray))
-                time.sleep(float(args.settle_s))
-                frame = _read_frame(cam)
-                rel = f"{shape}_{side}.npy"
-                _save_frame(frame, out_dir, rel, {
-                    "role": side, "shape": shape, "exposure_ms": exposure,
-                    "peak": float(frame.max()),
-                    "saturated": _saturation_count(frame, full_scale),
-                    "written_phase_sha256": info["sha256"],
-                    "written_phase_file": info["file"],
-                    "written_phase_source": info["source"],
-                    "peak_xy": list(_peak_xy(frame)),
-                }, manifest)
-                manifest["timeline"].append({"utc": _utc(), "event": "frame", "file": rel})
-            # 逐帧相位互异校验：两块盘的 sha256 必须不同，采到的帧也必须可分辨。
-            fa = np.asarray(np.load(out_dir / f"{shape}_transfer.npy"), dtype=np.float64)
-            fb = np.asarray(np.load(out_dir / f"{shape}_inverted.npy"), dtype=np.float64)
-            mad = float(np.abs(fa - fb).mean())
-            manifest.setdefault("distinctness", {})[shape] = {
-                "phase_sha256_distinct": (
-                    inputs["plates"][f"{shape}/transfer"]["sha256"] !=
-                    inputs["plates"][f"{shape}/inverted"]["sha256"]),
-                "frame_mean_abs_diff": mad,
-                "pass": bool(mad > 1.0),
-            }
-            if not manifest["distinctness"][shape]["pass"]:
-                raise VerifyStop(f"{shape} 两侧相位/帧互异校验失败 mad={mad}")
+        # 阶段 3：多半径 × 形状 × 两侧交错重复。每形状同一目标掩膜、同一曝光。
+        radius_tags = list(inputs["radii"])
+        for rep in range(int(args.repeats)):
+            for tag in radius_tags:
+                plates = inputs["radii"][tag]["plates"]
+                for shape in SHAPES:
+                    for side in SIDES:
+                        if manifest["device"].get("bench_lock_sentinel") and _sentinel_changed(
+                                manifest["device"]["bench_lock_sentinel"], REPO_BENCH_LOCK):
+                            raise VerifyStop("并发哨兵 bench.lock 在采帧期间变化 → 停手")
+                        info = plates[f"{shape}/{side}"]
+                        gray = np.load(info["path"], allow_pickle=False)
+                        slm.display_data(np.ascontiguousarray(gray))
+                        time.sleep(float(args.settle_s))
+                        frame = _read_frame(cam)
+                        rel = f"{tag}_{shape}_{side}_r{rep:02d}.npy"
+                        _save_frame(frame, out_dir, rel, {
+                            "role": side, "shape": shape, "exposure_ms": exposure,
+                            "radius_tag": tag, "repeat_index": rep,
+                            "peak": float(frame.max()),
+                            "saturated": _saturation_count(frame, full_scale),
+                            "written_phase_sha256": info["sha256"],
+                            "written_phase_file": info["file"],
+                            "written_phase_source": info["source"],
+                            "peak_xy": list(_peak_xy(frame)),
+                        }, manifest)
+                        manifest["timeline"].append({"utc": _utc(), "event": "frame",
+                                                     "file": rel, "radius_tag": tag,
+                                                     "repeat": rep, "shape": shape, "side": side})
+                    if rep == 0:
+                        fa = np.asarray(np.load(out_dir / f"{tag}_{shape}_transfer_r00.npy"), dtype=np.float64)
+                        fb = np.asarray(np.load(out_dir / f"{tag}_{shape}_inverted_r00.npy"), dtype=np.float64)
+                        mad = float(np.abs(fa - fb).mean())
+                        distinct = bool(plates[f"{shape}/transfer"]["sha256"] !=
+                                        plates[f"{shape}/inverted"]["sha256"])
+                        ok = bool(distinct and mad > 1.0)
+                        manifest.setdefault("distinctness", {})[f"{tag}/{shape}"] = {
+                            "phase_sha256_distinct": distinct,
+                            "frame_mean_abs_diff": mad, "pass": ok,
+                        }
+                        if not ok:
+                            raise VerifyStop(f"{tag}/{shape} 两侧相位/帧互异校验失败 mad={mad}")
             _atomic_json(out_dir / "capture_manifest.json", manifest)
 
         # 阶段 4：回位平场漂移复核（>15px 停手）。
@@ -624,6 +656,8 @@ def _analyse(args: argparse.Namespace) -> None:
     if not mp.exists():
         raise VerifyStop(f"缺少采集 manifest: {mp}")
     manifest = json.loads(mp.read_text(encoding="utf-8"))
+    if "radii" in manifest.get("inputs", {}):
+        return _analyse_multi(args, manifest)
     if not manifest.get("capture_complete"):
         raise VerifyStop("采集未完成（capture_complete=false），拒绝分析")
     frozen = manifest.get("frozen_denominators")
@@ -681,6 +715,147 @@ def _analyse(args: argparse.Namespace) -> None:
                       "verdict_summary": out["verdict_summary"]}, ensure_ascii=False))
 
 
+METRIC_KEYS = ("ee_roi_frozen_e0", "core_cv", "target_pearson")
+
+
+def _row_stats(rows: list[dict[str, Any]]) -> dict[str, dict[str, float | None]]:
+    """逐重复统计：只报实测均值 / 波动 / SEM，不编造 MDE 或显著性。"""
+    out: dict[str, dict[str, float | None]] = {}
+    for key in METRIC_KEYS:
+        vals = [r["verdict"].get(key) for r in rows]
+        a = np.asarray([v for v in vals if isinstance(v, (int, float))
+                        and np.isfinite(float(v))], dtype=float)
+        if a.size == 0:
+            out[key] = {"mean": None, "sd": None, "sem": None,
+                        "min": None, "max": None, "n": 0}
+        else:
+            sd = float(a.std(ddof=1)) if a.size > 1 else None
+            out[key] = {
+                "mean": float(a.mean()), "sd": sd,
+                "sem": (sd / math.sqrt(a.size)) if sd is not None else None,
+                "min": float(a.min()), "max": float(a.max()), "n": int(a.size),
+            }
+    return out
+
+
+def _analyse_multi(args: argparse.Namespace, manifest: dict[str, Any]) -> None:
+    """多半径 × 交错重复分析：裁定只用重复均值；逐帧差值与波动全部留档。"""
+    run_dir: Path = args.run_dir
+    if not manifest.get("capture_complete"):
+        raise VerifyStop("采集未完成（capture_complete=false），拒绝分析")
+    frozen = manifest.get("frozen_denominators")
+    e0_raw = frozen.get("ee_roi_denominator") if frozen else None
+    if not (isinstance(e0_raw, (int, float)) and math.isfinite(float(e0_raw))
+            and float(e0_raw) > 0):
+        raise VerifyStop("冻结分母缺失或非法，禁止回退到窗内/逐帧分母")
+    camera_xy = np.load(args.targets_dir / "camera_xy.npy", allow_pickle=False)
+    dark = None
+    if "probe/00_dark_pedestal.npy" in manifest["frames"]:
+        dark = np.load(run_dir / "probe/00_dark_pedestal.npy", allow_pickle=False)
+    reference = {s: _metric_row(np.load(run_dir / "flat_e0.npy", allow_pickle=False),
+                                camera_xy, args.targets_dir, s, frozen, dark)
+                 for s in SHAPES}
+    out: dict[str, Any] = {
+        "run_dir": str(run_dir), "analysed_at_utc": _utc(),
+        "analysis_mode": "multi_radius_interleaved_repeats",
+        "frozen_e0": frozen["ee_roi_denominator"], "frozen_denominators": frozen,
+        "exposure_ms": manifest["exposure"].get("chosen_ms"),
+        "radii": {}, "reference": reference,
+    }
+    all_labels: list[str] = []
+    for tag, meta in manifest["inputs"]["radii"].items():
+        radius: dict[str, Any] = {
+            "selected_radius": meta.get("selected_radius"),
+            "directory": meta.get("directory"),
+            "plate_manifest": meta.get("plate_manifest"), "shapes": {},
+        }
+        labels: list[str] = []
+        for shape in SHAPES:
+            rows: dict[str, list[dict[str, Any]]] = {}
+            frames: dict[str, list[str]] = {}
+            for side in SIDES:
+                keys = sorted(k for k in manifest["frames"]
+                              if k.startswith(f"{tag}_{shape}_{side}_r"))
+                if not keys:
+                    raise VerifyStop(f"缺少重复帧: {tag}/{shape}/{side}")
+                frames[side] = keys
+                rows[side] = [_metric_row(np.load(run_dir / k, allow_pickle=False),
+                                          camera_xy, args.targets_dir, shape, frozen, dark)
+                              for k in keys]
+            stats = {side: _row_stats(rows[side]) for side in SIDES}
+            means = {side: {"verdict": {k: stats[side][k]["mean"] for k in METRIC_KEYS}}
+                     for side in SIDES}
+            joint = _shape_verdict(means["transfer"], means["inverted"])
+            per_repeat = [_shape_verdict(rows["transfer"][i], rows["inverted"][i])["verdict"]
+                          for i in range(min(len(rows["transfer"]), len(rows["inverted"])))]
+            radius["shapes"][shape] = {
+                "frame_keys": frames, "repeat_count": {s: len(rows[s]) for s in SIDES},
+                "transfer": rows["transfer"][0], "inverted": rows["inverted"][0],
+                "transfer_stats": stats["transfer"], "inverted_stats": stats["inverted"],
+                "joint": joint, "per_repeat_verdicts": per_repeat,
+                "verdict_counts": {
+                    label: sum(1 for v in per_repeat if v == label)
+                    for label in ("inverted_wins_joint", "transfer_wins_joint",
+                                  "mixed_no_joint_winner", "metric_infeasible")
+                },
+            }
+            labels.append(joint["verdict"])
+        consistent = (len(set(labels)) == 1 and
+                      labels[0] in ("inverted_wins_joint", "transfer_wins_joint"))
+        radius["cross_shape_generalization"] = {
+            "per_shape": labels, "consistent": bool(consistent),
+            "note": "一致 = 两个未见形状在重复均值上给出同一联合裁定；mixed / infeasible 不算",
+        }
+        out["radii"][tag] = radius
+        all_labels.extend(labels)
+    out["verdict_summary"] = (
+        "重复均值联合裁定: " + ", ".join(all_labels) if all_labels else "无裁定")
+    _atomic_json(run_dir / "analysis.json", out)
+    _figures_multi(out, run_dir)
+    print(json.dumps({"analysis": str(run_dir / "analysis.json"),
+                      "verdict_summary": out["verdict_summary"]}, ensure_ascii=False))
+
+
+def _figures_multi(out: dict[str, Any], run_dir: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from scripts._common.plot_style import setup_cjk_font
+
+    setup_cjk_font()
+    import matplotlib.pyplot as plt
+
+    fig_dir = run_dir / "figures"
+    fig_dir.mkdir(parents=True, exist_ok=True)
+    keys = (("ee_roi_frozen_e0", "EE_ROI（冻结 E(0)）"),
+            ("core_cv", "核心 CV（越小越均匀）"),
+            ("target_pearson", "目标 Pearson（越大越像）"))
+    labels = [f"{tag}/{s}" for tag in out["radii"] for s in SHAPES]
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4))
+    for ax, (key, title) in zip(axes, keys):
+        vals = [out["radii"][tag]["shapes"][s]["joint"]["delta_inverted_minus_transfer"][key]
+                for tag in out["radii"] for s in SHAPES]
+        ax.bar(labels, [v if v is not None else 0 for v in vals])
+        ax.axhline(0, color="gray", lw=0.8)
+        ax.set_title(title)
+        ax.tick_params(axis="x", rotation=45, labelsize=8)
+    fig.tight_layout()
+    fig.savefig(fig_dir / "fig1_metrics_delta_by_radius.png", dpi=150)
+    plt.close(fig)
+
+    fig, ax = plt.subplots(figsize=(8, 4))
+    for shape in SHAPES:
+        vals = [out["radii"][tag]["shapes"][shape]["joint"]["delta_inverted_minus_transfer"]["target_pearson"]
+                for tag in out["radii"]]
+        ax.plot(list(out["radii"]), vals, marker="o", label=f"{shape}: ΔPearson")
+    ax.axhline(0, color="gray", lw=0.8)
+    ax.set_title("重复均值：inverted − transfer（逐半径）")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(fig_dir / "fig2_joint_by_radius.png", dpi=150)
+    plt.close(fig)
+
+
 def _figures(out: dict[str, Any], run_dir: Path) -> None:
     import matplotlib
 
@@ -734,7 +909,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
     c = sub.add_parser("capture", help="机采四帧公平对照")
-    c.add_argument("--plates-dir", type=Path, default=DEFAULT_PLATES)
+    c.add_argument("--plates-dir", type=Path, nargs="+", dest="plates_dirs",
+                  default=[DEFAULT_PLATES],
+                  help="一个或多个相位盘目录（多半径）；目录名作为 manifest tag")
+    c.add_argument("--repeats", type=int, default=1,
+                  help="每形状每侧重复帧数；采样按 repeat → radius → shape → side 交错")
     c.add_argument("--targets-dir", type=Path, default=DEFAULT_TARGETS)
     c.add_argument("--out-dir", type=Path, default=None)
     c.add_argument("--cam-type", default="daheng")

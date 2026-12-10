@@ -1,0 +1,76 @@
+{
+  "source_run_dir": "data\\debug\\target_phase_bench_capture_20261209\\verify_20261210T055351ZZ",
+  "frozen_total_energy_counts": 76259109.0,
+  "exposure_ms": 0.12,
+  "saturation_count": 0,
+  "target_window_px": [
+    221,
+    221
+  ],
+  "recomputed_verdict": {
+    "cross": {
+      "transfer": {
+        "ee_roi_frozen_e0": 0.0031863603336881366,
+        "ee_roi_frame_own": 0.2569316530863858,
+        "core_cv": 1.9840917257946933,
+        "core_mean": 50.48266875162888,
+        "target_pearson": 0.29027140675512714
+      },
+      "inverted": {
+        "ee_roi_frozen_e0": 0.003279581984101073,
+        "ee_roi_frame_own": 0.2638106117902452,
+        "core_cv": 1.886658323834127,
+        "core_mean": 51.354182955433934,
+        "target_pearson": 0.31161577582377226
+      }
+    },
+    "star": {
+      "transfer": {
+        "ee_roi_frozen_e0": 0.001811731107427442,
+        "ee_roi_frame_own": 0.1437410266547369,
+        "core_cv": 0.7560629977386881,
+        "core_mean": 381.010989010989,
+        "target_pearson": 0.6654971670066238
+      },
+      "inverted": {
+        "ee_roi_frozen_e0": 0.002068749583738252,
+        "ee_roi_frame_own": 0.16664747669474742,
+        "core_cv": 1.0333061842943694,
+        "core_mean": 471.75091575091574,
+        "target_pearson": 0.5682979045864814
+      }
+    }
+  },
+  "saved_joint_verdict": {
+    "cross": {
+      "delta_inverted_minus_transfer": {
+        "ee_roi_frozen_e0": 9.322165041293629e-05,
+        "core_cv": -0.09743340196056627,
+        "target_pearson": 0.02134436906864512
+      },
+      "verdict": "inverted_wins_joint",
+      "rule": "EE_ROI↑ 且 核心CV↓ 且 目标Pearson↑ 才判 inverted 胜；三指标联合，绝不单看 EE_ROI"
+    },
+    "star": {
+      "delta_inverted_minus_transfer": {
+        "ee_roi_frozen_e0": 0.00025701847631081015,
+        "core_cv": 0.27724318655568125,
+        "target_pearson": -0.09719926242014232
+      },
+      "verdict": "mixed_no_joint_winner",
+      "rule": "EE_ROI↑ 且 核心CV↓ 且 目标Pearson↑ 才判 inverted 胜；三指标联合，绝不单看 EE_ROI"
+    }
+  },
+  "max_abs_diff_vs_saved": {
+    "ee_roi_frozen_e0": 0.0,
+    "core_cv": 0.0,
+    "target_pearson": 0.0
+  },
+  "recompute_pass": true,
+  "source_sha256": {
+    "cross_transfer": "d4c0743cd84b005a7cf28e0b9c6cea6c64fb4f5beed49a5053f141692b043d36",
+    "cross_inverted": "97fd3b0244042c8cbbf02e623bcf8c2c4a7777e26e28b4c31ce78dd8ea4873ad",
+    "star_transfer": "9c4b92fa7abf4a7d7beef68f086eff143c046a598ad9f5b9b970f55b2e796aa4",
+    "star_inverted": "8ef73109f2ecfdd0a443b28c1e699654cf29af04b38e4fd3340c72fa4222df11"
+  }
+}
