@@ -127,6 +127,25 @@ PSF-aware，步数=220。
 
 > 在 PSF-aware 离线前向模型下，反演在 cross 形状上跨全部 10 个半径和 3 个步数稳健联合胜出（EE↑、CV↓、Pearson↑）；在 star 形状上仅在 R487 处三项联合胜出（薄边际，dP=+0.0045），该胜出在步数扫描下稳定，但不跨全部半径稳健（R180/R220/R262 处 EE 下降，联合胜出不成立）。此为离线模型空间结论，未经上机验证。
 
+## 后续工作
+
+### 预测远场图（2026-12-11）
+
+离线模型空间的反演 vs transfer 对比已生成预测远场图，供上机实测后直接目视比对：
+
+- 产物目录：`report/shape_trials/target_phase_predicted_figures_20261211/`
+- 复现脚本：`scripts/slm/target_phase_predicted_figures_20261211.py`
+- 内容：cross / star 两形状的 transfer vs inversion 预测远场（npy + PNG 对比图 + manifest）
+
+### 上机采集脚本（2026-12-11）
+
+上机测试的采集脚本已编写并通过 dry-run 验证（EXIT=0，22 个产物文件，19 条 manifest 条目）：
+
+- 脚本：`scripts/slm/target_phase_inversion_bench_capture_20261211.py`
+- dry-run 产物：`data/debug/target_phase_inversion_bench_capture_20261211_dryrun/`
+- 相位板来源：`scripts/slm/target_phase_inversion_20261210_bench_plates.py`
+- 冻结判据：EE_ROI↑、core CV↓、target Pearson↑ 三项同时成立，反演才算胜出
+
 ## 限制
 
 - 全部指标为离线模型空间计算，未在 SLM/CCD/激光上机验证。

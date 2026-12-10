@@ -89,11 +89,11 @@ def _run_transfer(forward: FrozenDefocusForward, target: np.ndarray,
 
 def _psf_aware_params(params: Any, xy: np.ndarray,
                       sigma_ccd_px: tuple[float, float]) -> tuple[Any, dict[str, Any]]:
-    """把实测 PSF 的物理 CCD 口径换算为 conv2d 采样网格口径。
+    """把实测 PSF 的物理 CCD 口径写入前向模型。
 
-    ``camera_xy`` 是 2× 抽稀网格，FrozenDefocusForward 的 blaze 卷积直接作用
-    在该网格上，1 tap = 2.0 真实 CCD px。因此传入参数必须是 ``sigma_ccd_px /
-    sample_step_ccd``；否则会把实测 6.79/5.94 CCD px 误做成 13.6/11.9 CCD px。
+    ``blaze_sigma_actual_ccd_px`` 的语义是 CCD px，``FrozenDefocusForward._build_blaze_kernel``
+    内部按 ``sample_step_ccd`` 换算为卷积 taps。此处仅做自检：验证换算后的内核
+    实测 CCD px 与目标一致。
     """
     probe = FrozenDefocusForward(params, xy)
     step_x, step_y = probe.sample_step_ccd()
@@ -108,7 +108,7 @@ def _psf_aware_params(params: Any, xy: np.ndarray,
         raise ValueError(
             f"PSF sigma 换算自检失败: 目标 CCD px={sigma_ccd_px}, "
             f"kernel 实测 CCD px={physical_taps}, taps={measured_taps}")
-    psf_params = replace(params, blaze_sigma_actual_ccd_px=sigma_taps)
+    psf_params = replace(params, blaze_sigma_actual_ccd_px=sigma_ccd_px)
     info = dict(
         source="measured_flat_field_fwhm_16x14_ccd_px",
         sigma_ccd_px=list(sigma_ccd_px),
@@ -118,7 +118,7 @@ def _psf_aware_params(params: Any, xy: np.ndarray,
         kernel_measured_sigma_ccd_px=list(physical_taps),
         kernel_half_width_taps=int((kernel.shape[0] - 1) // 2),
         nuisance_psf_sigma_grid=[0.0],
-        note="调用处显式做 sigma/step 换算；物理 PSF 已在冻结前向内，强度侧不再二次模糊。",
+        note="blaze_sigma_actual_ccd_px 语义为 CCD px，FrozenDefocusForward._build_blaze_kernel 内部按 sample_step_ccd 换算为 taps。", PSF 已在冻结前向内，强度侧不再二次模糊。",
     )
     return psf_params, info
 

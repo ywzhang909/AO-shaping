@@ -93,7 +93,7 @@ def _psf_aware_params(base_params: Any, xy: np.ndarray,
         raise ValueError(
             f"PSF sigma 换算自检失败: 目标 CCD px={sigma_ccd_px}, "
             f"kernel 实测 CCD px={physical_taps}")
-    psf_params = replace(base_params, blaze_sigma_actual_ccd_px=sigma_taps)
+    psf_params = replace(base_params, blaze_sigma_actual_ccd_px=sigma_ccd_px)
     return psf_params, dict(
         source="measured_flat_field_fwhm_16x14_ccd_px",
         sigma_ccd_px=list(sigma_ccd_px),
