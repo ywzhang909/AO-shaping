@@ -1504,6 +1504,28 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
         extra_scripts=("scripts/slm/target_phase_bench_capture_figures_20261210.py",),
     ),
+    "report/shape_trials/target_phase_inversion_20261210/target_phase_inversion_20261210.md": ReportProvenance(
+        script="scripts/slm/target_phase_inversion_20261210.py",
+        command=(
+            "python scripts/slm/target_phase_inversion_20261210.py "
+            "--holdout cross --device cuda --fit-steps 0 --invert-steps 220"
+        ),
+        environment="离线（纯 numpy/torch 读采集产物，不占用 SLM/CCD/激光）",
+        note=(
+            "目标远场 → SLM 相位的离线反演闭环（三层：冻结前向 + few-shot 在线适配 + 可微反演）。"
+            "全部指标为**离线模型结论**、未扣减冻结判据，**非机上结论**。"
+            "few-shot 用方/三角/圆 seed 帧拟合强度侧 nuisance（exposure_gain/pedestal/zero_level "
+            "联合线性最小二乘 + psf_sigma 小网格 Pearson 扫描），留出未见形状 cross 检验。"
+            "有效光瞳半径按 few-shot 远场 Pearson 选定 R=487（物理口径 R=262）；"
+            "R=420–487 平台内不敏感，降到物理半径 262 时明显退化。"
+            "反演相对种子相位与迁移 shaping 算法同前向预测均三项冻结指标同向改善"
+            "（EE_ROI 0.284/CV 0.089/Pearson 0.886）。"
+            "采集批次 *_transfer 帧实为 32 周期 blaze 几何对照，**不是** transfer shaping 输出，"
+            "仅作几何对照；真正 transfer shaping 基线改为迁移优化器 final 相位经同一适配前向预测。"
+            "交付 1200×1920 float64 弧度相位盘与物理 2π=993 灰度侧车（与驱动编码标度 1023 区分）。"
+        ),
+        extra_scripts=("scripts/slm/target_phase_inversion_20261210_figures.py",),
+    ),
     "report/shape_trials/target_phase_matrix_20261120.md": ReportProvenance(
         script="scripts/slm/target_phase_matrix_20261120.py",
         command=(
