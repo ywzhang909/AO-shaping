@@ -13,10 +13,11 @@
   见下方说明）；``target``/``core`` 复用 pilot 冻结网格；派生指标进小 JSON。
 * **冻结分母**：EE_ROI 与核心区 CV 的分母在采集**前**写入
   ``capture_manifest.json`` 的 ``frozen_denominators``，采集过程不改。
-* **停止条件**：5 条阈值逐帧逐字评估并记录；仅设备异常与并发哨兵越界触发硬停手。
-  ``triangle``/``star`` 的 EE_ROI 物理上限（target-box 分母 0.482/0.451）低于 0.5，
-  属**预先标注的口径冲突**而非设备故障——该情形记录为 ``metric_infeasible``，
-  不当作设备停止（依据 ``docs/dev/agent_notes_20261208.md`` §4）。
+* **停止条件**：仅数据质量门——门控预检失败、台架忙/设备错误、饱和=0 与曝光
+  窗口、逐帧相位互异校验失败、漂移参考超出范围。EE_ROI≥0.5 / 核心 CV≤1.5 等
+  绝对判线已按用户裁定 C（相对指标口径）从停止条件移除，仅作诊断参照；判定
+  改为相对指标（成形帧 vs 0 相位 / vs 同曝光 blaze transfer 基线）。度量不可行
+  逐帧标注 ``metric_infeasible``，保留数据，不硬停整轮。
 
 相位灰度 dtype 说明：Santec SLM-200 为 10-bit（0–1023），
 ``create_phase_from_array`` 输出 uint16。冻结计划里的「uint8 面板灰度」会丢掉
@@ -31,6 +32,7 @@ import argparse
 import hashlib
 import json
 import logging
+import math
 import subprocess
 import sys
 import time
@@ -61,13 +63,18 @@ RATIO_BAND = 1.10
 #: 3% onset 阈值（与 beam_extent 一致）。
 ONSET_DROP = 0.03
 
-#: 停止条件阈值（冻结）。
+#: 诊断参照阈值（**非停止条件**）。用户裁定 C（相对指标口径）：EE≥0.5 / CV≤1.5
+#: 等绝对判线已从停止条件移除，仅作诊断表参照值记录，不得作硬停依据。
 EE_ROI_MIN = 0.5
 CORE_CV_MAX = 1.5
 ZERO_ORDER_MAX = 0.8
 PEARSON_MIN = 0.5
-#: target-box 分母下的物理 EE_ROI 上限（agent_notes_20261208 §4）。
+#: target-box 分母下的物理 EE_ROI 上限（agent_notes_20261208 §4，诊断参照）。
 PHYSICAL_EE_CAP = {"square": 0.694, "triangle": 0.482, "circle": 0.665, "star": 0.451}
+#: 漂移参考数据质量门：零相位帧质心相对 flat_pre 基线的最大允许偏移（CCD px）。
+#: 上一轮实测最大质心偏移 1.93 px（offline_hardstop_rootcause.json checks），
+#: 15 px 为充裕余量；属操作性数据质量门，非冻结验收判据。
+DRIFT_MAX_PX = 15.0
 
 
 # --------------------------------------------------------------------------- #
@@ -455,15 +462,11 @@ def _stage_probe(cam, slm, rec: Recorder, args) -> dict[str, Any]:
     flat, flat_gray = _display_and_grab(cam, slm, zeros, settle)
     peak = float(flat.max())
     rec.save_frame(flat, rel_path="probe/01_flat.npy", label="probe_flat", role="flat",
-                   extra={"exposure_ms": exposure, "peak": peak, "full_scale": full_scale})
+                   extra={"exposure_ms": exposure, "peak": peak, "full_scale": full_scale,
+                          "written_phase_sha256": _sha256_array(zeros)})
     rec.save_phase(flat_gray, "phases/probe/01_flat_zero_gray.npy", "probe_flat", zeros)
 
     spot_flat = _measure_spot(flat)
-    # 0 相位基线 A。
-    zero_a, za_gray = _display_and_grab(cam, slm, zeros, settle)
-    rec.save_frame(zero_a, rel_path="probe/02_zero_a.npy", label="probe_zero_a", role="zero",
-                   extra={"exposure_ms": exposure})
-    rec.save_phase(za_gray, "phases/probe/02_zero_a_gray.npy", "probe_zero_a", zeros)
 
     # 已知探针相位：Z4 离焦 A=1.0 rad（Noll (2,0)）。
     from ao_shaping.tools.kernels.bench_kernels import zernike_panel
@@ -473,27 +476,20 @@ def _stage_probe(cam, slm, rec: Recorder, args) -> dict[str, Any]:
         (int(args.probe_center[0]), int(args.probe_center[1])), panel_shape,
     )
     z4, z4_gray = _display_and_grab(cam, slm, probe_phase, settle)
-    rec.save_frame(z4, rel_path="probe/03_z4_defocus.npy", label="probe_z4", role="probe",
+    rec.save_frame(z4, rel_path="probe/02_z4_defocus.npy", label="probe_z4", role="probe",
                    extra={"exposure_ms": exposure, "probe_rad": float(args.probe_amplitude),
-                          "probe_radius_px": int(args.probe_radius)})
-    rec.save_phase(z4_gray, "phases/probe/03_z4_gray.npy", "probe_z4", probe_phase)
+                          "probe_radius_px": int(args.probe_radius),
+                          "written_phase_sha256": _sha256_array(np.asarray(probe_phase, dtype=np.float64))})
+    rec.save_phase(z4_gray, "phases/probe/02_z4_gray.npy", "probe_z4", probe_phase)
 
-    # 回基线 B。
-    zero_b, zb_gray = _display_and_grab(cam, slm, zeros, settle)
-    rec.save_frame(zero_b, rel_path="probe/04_zero_b.npy", label="probe_zero_b", role="zero",
-                   extra={"exposure_ms": exposure})
-    rec.save_phase(zb_gray, "phases/probe/04_zero_b_gray.npy", "probe_zero_b", zeros)
-
-    s_za, s_zb, s_z4 = _measure_spot(zero_a), _measure_spot(zero_b), _measure_spot(z4)
-    base_cx = 0.5 * (s_za.centroid_x + s_zb.centroid_x)
-    base_cy = 0.5 * (s_za.centroid_y + s_zb.centroid_y)
-    centroid_delta = float(np.hypot(s_z4.centroid_x - base_cx, s_z4.centroid_y - base_cy))
-    peak_ratio = float(z4.max() / max(float(zero_b.max()), 1.0))
-    w0 = _second_moment_radius(zero_b, base_cx, base_cy)
+    # 44 帧方案：探针只取 dark/flat/Z4 三帧；回位基线由 plan_a 各 _0_zero 覆盖。
+    s_flat, s_z4 = _measure_spot(flat), _measure_spot(z4)
+    centroid_delta = float(np.hypot(s_z4.centroid_x - s_flat.centroid_x,
+                                    s_z4.centroid_y - s_flat.centroid_y))
+    peak_ratio = float(z4.max() / max(float(flat.max()), 1.0))
+    w0 = _second_moment_radius(flat, s_flat.centroid_x, s_flat.centroid_y)
     wz = _second_moment_radius(z4, s_z4.centroid_x, s_z4.centroid_y)
     width_ratio = float(wz / w0) if w0 and np.isfinite(w0) and w0 > 0 else float("nan")
-    return_delta = float(np.hypot(s_zb.centroid_x - s_za.centroid_x,
-                                  s_zb.centroid_y - s_za.centroid_y))
     measurable = bool(
         centroid_delta > 1.0 or peak_ratio < 0.97 or
         (np.isfinite(width_ratio) and abs(width_ratio - 1.0) > 0.05)
@@ -506,19 +502,15 @@ def _stage_probe(cam, slm, rec: Recorder, args) -> dict[str, Any]:
         "probe_phase": {"family": "zernike", "noll": [2, 0],
                         "amplitude_rad": float(args.probe_amplitude),
                         "radius_px": int(args.probe_radius)},
-        "frames": [
-            "probe/01_flat.npy", "probe/02_zero_a.npy",
-            "probe/03_z4_defocus.npy", "probe/04_zero_b.npy",
-        ],
+        "frames": ["probe/00_dark_pedestal.npy", "probe/01_flat.npy", "probe/02_z4_defocus.npy"],
         "flat_centroid_xy": [float(spot_flat.centroid_x), float(spot_flat.centroid_y)],
         "centroid_delta_px": centroid_delta,
         "peak_ratio": peak_ratio,
         "second_moment_width_ratio": width_ratio,
-        "return_to_baseline_px": return_delta,
         "metric": {"centroid_delta_px": centroid_delta, "peak_ratio": peak_ratio,
                    "width_ratio": width_ratio},
         "pass": measurable,
-        "note": "无软件快门/激光控制，暗场为最短曝光下限帧（beam_blocked=false）",
+        "note": "44 帧方案：探针 dark/flat/Z4 三帧；回位基线由 plan_a 各 _0_zero 覆盖。无软件快门/激光控制，暗场为最短曝光下限帧（beam_blocked=false）",
     }
 
 
@@ -629,28 +621,34 @@ def _freeze_denominators(flat_frame, camera_xy, spot, args) -> dict[str, Any]:
 
 def _evaluate_stop(shape: str, metrics: dict[str, Any], pearson_two_phase: float | None,
                    frozen: dict[str, Any]) -> dict[str, Any]:
+    """逐帧评估：诊断字面量 + 度量可行性标注（**非停止条件**）。
+
+    用户裁定 C（相对指标口径）：EE_ROI≥0.5 / 核心 CV≤1.5 等绝对判线已从停止
+    条件移除，本函数只记录诊断字面量与度量可行性，不触发硬停。真正的停止条件
+    为数据质量门（预检/设备/饱和曝光/相位互异/漂移），在各自阶段处理。
+    """
     ee = metrics.get("ee_roi")
     cv = metrics.get("cv")
     zof = metrics.get("zero_order_fraction")
     literal: dict[str, bool] = {}
     notes: list[str] = []
+    # 诊断字面量（仅记录，不作停止依据）。
     literal["ee_roi_lt_0.5"] = bool(ee is not None and ee < EE_ROI_MIN)
     literal["core_cv_gt_1.5"] = bool(cv is not None and cv > CORE_CV_MAX)
     literal["zero_order_gt_0.8"] = bool(zof is not None and zof > ZERO_ORDER_MAX)
     literal["pearson_lt_0.5"] = bool(pearson_two_phase is not None and pearson_two_phase < PEARSON_MIN)
-    cap = PHYSICAL_EE_CAP.get(shape)
-    infeasible = bool(
-        literal["ee_roi_lt_0.5"] and cap is not None and cap < EE_ROI_MIN
-        and ee is not None and ee >= cap - 0.10
-    )
+    # 度量可行性：冻结全帧分母下指标不可算（None/NaN）→ 逐帧标注 metric_infeasible，
+    # 保留数据，不静默丢弃、不硬停整轮。
+    def _bad(x: Any) -> bool:
+        return x is None or (isinstance(x, float) and math.isnan(x))
+    infeasible = bool(_bad(ee) or _bad(cv))
     if infeasible:
         notes.append(
-            f"{shape} 的 target-box EE_ROI 物理上限 {cap:.3f} < 阈值 0.5，"
-            f"实测 {ee:.3f} 落在上限附近；判为口径冲突(metric_infeasible)，非设备故障"
+            f"{shape} 在冻结全帧 E(0) 分母下 EE_ROI/CV 不可算（ee={ee}, cv={cv}）；"
+            f"判为度量不可行(metric_infeasible)，保留数据，非设备故障"
         )
     return {
-        "literal": literal,
-        "any_literal_trip": any(literal.values()),
+        "diagnostic_literal": literal,
         "metric_infeasible": infeasible,
         "notes": notes,
         "thresholds": {"ee_roi_min": EE_ROI_MIN, "core_cv_max": CORE_CV_MAX,
@@ -658,19 +656,35 @@ def _evaluate_stop(shape: str, metrics: dict[str, Any], pearson_two_phase: float
     }
 
 
-def _raise_if_hard_stop(row: dict[str, Any]) -> None:
-    """任一「非口径冲突」停止条件触发 → 立即抛 CaptureHardStop。
+def _compute_relative(r0: dict[str, Any], r1: dict[str, Any],
+                      r2: dict[str, Any], r3: dict[str, Any]) -> dict[str, Any]:
+    """相对指标（用户裁定 C）：成形帧 vs 0 相位 / vs 同曝光 blaze transfer。
 
-    ``metric_infeasible``（triangle/star 的 target-box EE_ROI 物理上限 < 0.5）
-    是预先标注的口径冲突，只记录不硬停。
+    零相位(r0)与 transfer(r3) 帧仅作参考基线，不参与浓度增益判定；成形帧
+    (self=r1, other=r2) 的相对指标：
+      - ``{key}_ee_vs_zero``：EE_ROI 相对 0 相位的增益（正=更集中）
+      - ``{key}_cv_vs_zero``：核心 CV 相对 0 相位的改善（正=更均匀）
+      - ``{key}_ee_vs_transfer``：EE_ROI 相对 blaze transfer 基线的差（正=优于基线）
+      - ``{key}_cv_vs_transfer``：核心 CV 相对 blaze transfer 基线的差（正=优于基线）
+    指标不可算时返回 None（配合 ``metric_infeasible`` 标注，不静默丢弃）。
     """
-    st = row.get("stop") or {}
-    if st.get("any_literal_trip") and not st.get("metric_infeasible"):
-        tripped = [k for k, v in (st.get("literal") or {}).items() if v]
-        raise CaptureHardStop(
-            f"停止条件触发: {row.get('label')} role={row.get('role')} "
-            f"tripped={tripped} 阈值={st.get('thresholds')}"
-        )
+    def _ee(r: dict[str, Any]) -> float | None:
+        v = r["metrics"].get("ee_roi")
+        return float(v) if isinstance(v, (int, float)) and not math.isnan(v) else None
+
+    def _cv(r: dict[str, Any]) -> float | None:
+        v = r["metrics"].get("cv")
+        return float(v) if isinstance(v, (int, float)) and not math.isnan(v) else None
+
+    out: dict[str, Any] = {}
+    for key, sr in (("self", r1), ("other", r2)):
+        ee_s, ee_z, ee_t = _ee(sr), _ee(r0), _ee(r3)
+        cv_s, cv_z, cv_t = _cv(sr), _cv(r0), _cv(r3)
+        out[f"{key}_ee_vs_zero"] = (ee_s - ee_z) if (ee_s is not None and ee_z is not None) else None
+        out[f"{key}_cv_vs_zero"] = (cv_z - cv_s) if (cv_s is not None and cv_z is not None) else None
+        out[f"{key}_ee_vs_transfer"] = (ee_s - ee_t) if (ee_s is not None and ee_t is not None) else None
+        out[f"{key}_cv_vs_transfer"] = (cv_t - cv_s) if (cv_s is not None and cv_t is not None) else None
+    return out
 
 
 def _group_metrics(frame, camera_xy, objective, frozen, shape: str) -> dict[str, Any]:
@@ -679,10 +693,16 @@ def _group_metrics(frame, camera_xy, objective, frozen, shape: str) -> dict[str,
     sampled = _sample_window(frame, camera_xy)
     m = image_metrics(sampled, objective)
     total = float(np.asarray(frame, dtype=np.float64).sum())
+    frozen_e0 = float(frozen["total_energy"])
+    box_energy = float(np.asarray(sampled, dtype=np.float64)[objective.box].sum())
     cx, cy = frozen["flat_centroid_xy"]
     zero = _energy_in_disc(frame, cx, cy, float(frozen["zero_order_radius_px"]))
     return {
-        "cv": m["cv"], "mean": m["mean"], "ee_roi": m["ee_roi"],
+        "cv": m["cv"], "mean": m["mean"],
+        # 冻结口径：EE_ROI 分母 = 采集开始时全帧总能量 E(0)，不是窗内能量。
+        "ee_roi": (box_energy / frozen_e0) if frozen_e0 > 0 else 0.0,
+        # 诊断值（旧窗内分母口径），仅入诊断表，不参与判定。
+        "ee_roi_window_denom": m["ee_roi"],
         "target_peak": m["target_peak"], "target_pearson": m["target_pearson"],
         "zero_order_fraction": (zero / total) if total > 0 else 0.0,
     }
@@ -691,8 +711,8 @@ def _group_metrics(frame, camera_xy, objective, frozen, shape: str) -> dict[str,
 def _frame_correlation(a: np.ndarray, b: np.ndarray) -> float | None:
     """两帧（同窗口网格）的 Pearson 相关；任一退化则返回 None。
 
-    停止条件 4「同形状两相位 Pearson<0.5」需要的是**两帧之间**的相关，不是
-    帧对目标掩膜的相关（后者由 ``image_metrics`` 的 ``target_pearson`` 给出）。
+    用户裁定 C：同形状两相位 Pearson 已从停止条件降为诊断参照（非硬停依据），
+    记录于 manifest 供审查，但**不是**浓度增益判定的一部分。
     """
     fa = np.asarray(a, dtype=np.float64).ravel()
     fb = np.asarray(b, dtype=np.float64).ravel()
@@ -701,19 +721,34 @@ def _frame_correlation(a: np.ndarray, b: np.ndarray) -> float | None:
     return float(np.corrcoef(fa, fb)[0, 1])
 
 
+def _blaze_phase(panel_shape: tuple[int, int], period: int = 32) -> np.ndarray:
+    """全屏水平 blaze 相位（周期 ``period`` 像素），作互异 transfer 几何对照。
+
+    与 0 相位**互异**（非退化重复）：``2π·((x mod P)/P)`` 锯齿，理论一阶位移
+    ≈ 231 px（period 32，见报告 §10.1）；只作 transfer 基线，不作形状判据。
+    """
+    h, w = int(panel_shape[0]), int(panel_shape[1])
+    period = int(period)
+    xx = np.arange(w, dtype=np.float64)[None, :].repeat(h, axis=0)
+    return (2.0 * np.pi * ((xx % period) / period)).astype(np.float64)
+
+
 def _stage_plan_a(cam, slm, rec: Recorder, args, camera_xy, frozen) -> dict[str, Any]:
     from ao_shaping.algorithm.signal_processing.multishape_objective import ShapeObjective
 
     panel = (int(args.panel_h), int(args.panel_w))
     zeros = np.zeros(panel, dtype=np.float64)
+    blaze = _blaze_phase(panel, 32)  # 互异 transfer 几何对照（非 0 相位）
     settle = float(args.settle_s)
     _set_exposure(cam, float(args.exposure_a))
 
     def capture(phase_rad, rel, label, role, shape, variant, phase_index, objective):
+        phase_sha = _sha256_array(np.asarray(phase_rad, dtype=np.float64))
         frame, gray = _display_and_grab(cam, slm, phase_rad, settle)
         rec.save_frame(frame, rel_path=rel, label=label, role=role,
                        extra={"shape": shape, "variant": variant,
                               "phase_index": phase_index,
+                              "written_phase_sha256": phase_sha,
                               "exposure_ms": float(cam.get_exposure_time_ms()),
                               "peak": int(frame.max())})
         phase_rel = rel.replace(".npy", "").replace("/", "_")
@@ -727,6 +762,7 @@ def _stage_plan_a(cam, slm, rec: Recorder, args, camera_xy, frozen) -> dict[str,
             "shape": shape,
             "variant": variant,
             "phase_index": phase_index,
+            "written_phase_sha256": phase_sha,
             "centroid_xy": [float(spot.centroid_x), float(spot.centroid_y)],
             "peak": int(frame.max()),
             "metrics": m,
@@ -736,6 +772,9 @@ def _stage_plan_a(cam, slm, rec: Recorder, args, camera_xy, frozen) -> dict[str,
     rec.save_frame(pre_flat, rel_path="flat_pre.npy", label="flat_pre", role="flat",
                    extra={"exposure_ms": float(cam.get_exposure_time_ms())})
     rec.save_phase(pre_gray, "phases/flat_pre_gray.npy", "flat_pre", zeros)
+    flat_pre_spot = _measure_spot(pre_flat)
+    flat_pre_cx = float(flat_pre_spot.centroid_x)
+    flat_pre_cy = float(flat_pre_spot.centroid_y)
 
     groups: list[dict[str, Any]] = []
     recorded: list[dict[str, Any]] = []
@@ -763,46 +802,60 @@ def _stage_plan_a(cam, slm, rec: Recorder, args, camera_xy, frozen) -> dict[str,
                              f"{shape}_{variant}_self", "self", shape, variant, 1, objective)
             f2, r2 = capture(phases[other], f"plan_a/{shape}_{variant}_2_other.npy",
                              f"{shape}_{variant}_other", "other", shape, variant, 2, objective)
-            # 组后 0 相位（transfer 几何基线 / 回基线检查）
-            f3, r3 = capture(zeros, f"plan_a/{shape}_{variant}_3_transfer.npy",
+            # 组后：同曝光**互异 blaze** 相位（transfer 几何基线；非 0 相位）
+            f3, r3 = capture(blaze, f"plan_a/{shape}_{variant}_3_transfer.npy",
                              f"{shape}_{variant}_transfer", "transfer", shape, variant, 3, objective)
+
+            # 逐帧校验：transfer(blaze) 与同组 zero(全 0) 相位必须互异（防退化重复）
+            if r0["written_phase_sha256"] == r3["written_phase_sha256"]:
+                raise CaptureHardStop(
+                    f"transfer 帧相位与 zero 帧相同（退化）：{shape}_{variant} "
+                    f"sha={r3['written_phase_sha256'][:12]}")
+
+            # 漂移参考（数据质量门）：零相位帧质心相对 flat_pre 基线的偏移
+            drift_px = float(np.hypot(r0["centroid_xy"][0] - flat_pre_cx,
+                                      r0["centroid_xy"][1] - flat_pre_cy))
+            if drift_px > DRIFT_MAX_PX:
+                raise CaptureHardStop(
+                    f"漂移参考超出范围: {shape}_{variant}_zero 质心偏移 {drift_px:.2f}px "
+                    f"> {DRIFT_MAX_PX:.1f}px（相对 flat_pre 基线）")
 
             pear = _frame_correlation(
                 _sample_window(f1, camera_xy), _sample_window(f2, camera_xy)
             )
             for r in (r0, r1, r2, r3):
                 r["stop"] = _evaluate_stop(shape, r["metrics"], None, frozen)
-            # 停止条件 4：同形状两相位 Pearson，挂在本变体(self)与另一变体(other)帧上
+            # 同形状两相位 Pearson，挂在本变体(self)与另一变体(other)帧上
             r1["two_phase_pearson"] = pear
             r2["two_phase_pearson"] = pear
             r1["stop"] = _evaluate_stop(shape, r1["metrics"], pear, frozen)
             r2["stop"] = _evaluate_stop(shape, r2["metrics"], pear, frozen)
-            for r in (r0, r1, r2, r3):
-                _raise_if_hard_stop(r)
+            # 相对指标（用户裁定 C）：成形帧 vs 0 相位 / vs 同曝光 blaze transfer
+            grp["relative"] = _compute_relative(r0, r1, r2, r3)
             grp["two_phase_pearson"] = pear
             grp["drift_pre_to_transfer_px"] = float(
                 np.hypot(r3["centroid_xy"][0] - r0["centroid_xy"][0],
                          r3["centroid_xy"][1] - r0["centroid_xy"][1])
             )
+            grp["drift_zero_to_flatpre_px"] = drift_px
             grp["frames"] = [r0["rel_path"], r1["rel_path"], r2["rel_path"], r3["rel_path"]]
             grp["metric_rows"] = [r0, r1, r2, r3]
             groups.append(grp)
             recorded.extend([r0, r1, r2, r3])
             rec.flush()
 
-    post_flat, post_gray = _display_and_grab(cam, slm, zeros, settle)
-    rec.save_frame(post_flat, rel_path="flat_post.npy", label="flat_post", role="flat",
-                   extra={"exposure_ms": float(cam.get_exposure_time_ms())})
-    rec.save_phase(post_gray, "phases/flat_post_gray.npy", "flat_post", zeros)
-
-    trips = [
+    infeasible_rows = [
         {"shape": r["shape"], "variant": r["variant"], "role": r["role"],
-         "literal": r["stop"]["literal"], "metric_infeasible": r["stop"]["metric_infeasible"],
+         "diagnostic_literal": r["stop"]["diagnostic_literal"],
+         "metric_infeasible": r["stop"]["metric_infeasible"],
          "notes": r["stop"]["notes"]}
-        for r in recorded if r["stop"]["any_literal_trip"]
+        for r in recorded if r["stop"]["metric_infeasible"]
     ]
-    return {"groups": groups, "frame_count": len(recorded), "stop_trips": trips,
-            "flat_pre": "flat_pre.npy", "flat_post": "flat_post.npy"}
+    # 44 帧方案：4 参考帧（probe dark/flat/z4 + flat_pre）+ 40 形状帧。
+    # 无 flat_post；drift 参考由各组 _0_zero 承担（见计划 §1 帧序列）。
+    return {"groups": groups, "frame_count": len(recorded),
+            "metric_infeasible_rows": infeasible_rows,
+            "flat_pre": "flat_pre.npy"}
 
 
 # --------------------------------------------------------------------------- #

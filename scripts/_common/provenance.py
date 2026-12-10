@@ -1480,6 +1480,26 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
         extra_scripts=("scripts/slm/_hw_fidelity_ladder_sections.py",),
     ),
+    "report/shape_trials/target_phase_bench_capture_20261209/target_phase_bench_capture_20261209.md": ReportProvenance(
+        script="scripts/slm/target_phase_bench_capture_20261209.py",
+        command=(
+            "python scripts/slm/target_phase_bench_capture_20261209.py "
+            "--phases-dir data/debug/target_phase_bench_capture_20261209/phases "
+            "--out-dir data/debug/target_phase_bench_capture_20261209/run_<UTC>"
+        ),
+        environment=(
+            "硬件（SLM #1 Santec SLM-200 / CCD Daheng MER2-507 / 激光 1064 nm）；"
+            "本报告为冻结判据修订 + 离线复核 + preflight 门禁记录，实际采集因设备不可达未执行"
+        ),
+        note=(
+            "target→phase 命令相位台架证据级采集：EE_ROI 分母由窗内能量修订为采集开始时全帧总能量 E(0)（冻结），"
+            "窗内分母仅作诊断；transfer 对照改用互异 blaze 相位并逐帧校验去退化。44 帧方案（4 参考 + 40 形状帧）。"
+            "离线复核（run_20261209T032833Z 真实帧）显示冻结全帧判据在首个 plan-A 帧即触发 ee_roi_lt_0.5 与 core_cv_gt_1.5；"
+            "preflight 门禁因 SLM 未枚举、相机不可达而未通过（停点 2）。诊断脚本 "
+            "scripts/slm/target_phase_bench_hardstop_rootcause_20261209.py 仅读盘不碰设备。"
+        ),
+        extra_scripts=("scripts/slm/target_phase_bench_hardstop_rootcause_20261209.py",),
+    ),
     "report/shape_trials/target_phase_matrix_20261120.md": ReportProvenance(
         script="scripts/slm/target_phase_matrix_20261120.py",
         command=(
