@@ -1,0 +1,35 @@
+{
+  "generated_at_utc": "2026-12-10T05:53:51Z",
+  "device": {
+    "bench_lock_sentinel": {
+      "exists": false
+    },
+    "sn": {
+      "slm": "22030108",
+      "cam": "FJB24112232"
+    }
+  },
+  "probe": {
+    "centroid_delta_px": 0.39656910587436917,
+    "peak_ratio": 0.7194533762057878,
+    "pass": true,
+    "note": "已知离焦相位两帧可分辨即视为面板调制；beam_blocked=false"
+  },
+  "exposure": {
+    "peak_target": [
+      2000.0,
+      3600.0
+    ],
+    "full_scale": 4095.0,
+    "attempts": [
+      {
+        "exposure_ms": 0.12,
+        "peak": 2488.0,
+        "saturated": 0
+      }
+    ],
+    "chosen_ms": 0.12,
+    "peak": 2488.0,
+    "saturated": 0
+  }
+}

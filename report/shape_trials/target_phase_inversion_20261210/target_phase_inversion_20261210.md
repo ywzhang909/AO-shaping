@@ -6,7 +6,7 @@
 > **数据/关联脚本**: [`scripts/slm/target_phase_inversion_20261210_figures.py`](../../../scripts/slm/target_phase_inversion_20261210_figures.py)
 > **数据/关联脚本**: [`scripts/slm/target_phase_inversion_20261210_bench_plates.py`](../../../scripts/slm/target_phase_inversion_20261210_bench_plates.py)
 > **运行环境**: 离线（纯 numpy/torch 读采集产物，不占用 SLM/CCD/激光）
-> **说明**: 目标远场 → SLM 相位的离线反演闭环（三层：冻结前向 + few-shot 在线适配 + 可微反演）。全部指标为**离线模型结论**、未扣减冻结判据，**非机上结论**。few-shot 用方/三角/圆 seed 帧拟合强度侧 nuisance（exposure_gain/pedestal/zero_level 联合线性最小二乘 + psf_sigma 小网格 Pearson 扫描），留出未见形状 cross 检验。有效光瞳半径按 few-shot 远场 Pearson 选定 R=487（物理口径 R=262）；R=420–487 平台内不敏感，降到物理半径 262 时明显退化。反演相对种子相位与迁移 shaping 算法同前向预测均三项冻结指标同向改善（EE_ROI 0.284/CV 0.089/Pearson 0.886）。采集批次 *_transfer 帧实为 32 周期 blaze 几何对照，**不是** transfer shaping 输出，仅作几何对照；真正 transfer shaping 基线改为迁移优化器 final 相位经同一适配前向预测。交付 1200×1920 float64 弧度相位盘与物理 2π=993 灰度侧车（与驱动编码标度 1023 区分）。机上对照盘（§7）另交付两侧同规格相位盘：真正 transfer shaping 为迁移优化器 60 模型步输出，反演侧沿用冻结前向 + few-shot 适配 + 可微反演，形状为 cross 与 star（均严格未参与拟合）；全部为离线模型结论。
+> **说明**: 目标远场 → SLM 相位的离线反演闭环（三层：冻结前向 + few-shot 在线适配 + 可微反演）。全部指标为**离线模型结论**、未扣减冻结判据，**非机上结论**。few-shot 用方/三角/圆 seed 帧拟合强度侧 nuisance（exposure_gain/pedestal/zero_level 联合线性最小二乘 + psf_sigma 小网格 Pearson 扫描），留出未见形状 cross 检验。有效光瞳半径按 few-shot 远场 Pearson 选定 R=487（物理口径 R=262）；R=420–487 平台内不敏感，降到物理半径 262 时明显退化。反演相对种子相位与迁移 shaping 算法同前向预测均三项冻结指标同向改善（EE_ROI 0.284/CV 0.089/Pearson 0.886）。采集批次 *_transfer 帧实为 32 周期 blaze 几何对照，**不是** transfer shaping 输出，仅作几何对照；真正 transfer shaping 基线改为迁移优化器 final 相位经同一适配前向预测。交付 1200×1920 float64 弧度相位盘与物理 2π=993 灰度侧车（与驱动编码标度 1023 区分）。机上对照盘（§7）另交付两侧同规格相位盘：真正 transfer shaping 为迁移优化器 60 模型步输出，反演侧沿用冻结前向 + few-shot 适配 + 可微反演，形状为 cross 与 star（均严格未参与拟合）；本节全部为离线模型结论。机上公平对照已完成并给出证伪性结果：十字形反演三项联合胜、星形混合无联合胜者，两者裁定不一致、跨形状泛化未成立；实测裁定见 report/shape_trials/target_phase_bench_verify_20261210/target_phase_bench_verify_20261210.md，离线数值不混入实测陈述。
 <!-- provenance:end -->
 
 > 生成日期：2026-12-10。本报告只做离线建模与验证，不占用物理设备，不修改采集或建模代码。
@@ -221,7 +221,7 @@ pedestal 与实测中值（约 15 counts）一致；总量比约 0.98。
 
 ### 7.5 口径与限制
 
-- 本节全部指标为**离线模型结论**（冻结未扣减判据），非机上结论；机上验证需另占硬件，并须按第 4.5 节口径联合判读。
+- 本节全部指标为**离线模型结论**（冻结未扣减判据），非机上结论；机上对照已完成，实测裁定按 [机上公平对照报告](../target_phase_bench_verify_20261210/target_phase_bench_verify_20261210.md) 的冻结口径联合判读，离线数值不混入实测陈述。
 - 采集批次 `*_transfer` 帧为 32 周期 blaze 几何对照，**不得**充当 transfer shaping 基线；本节的 transfer 侧为迁移优化器真正输出。
 
 ## 8. 任务项与后续
@@ -230,12 +230,12 @@ pedestal 与实测中值（约 15 counts）一致；总量比约 0.98。
 - [x] 未见形状留出检验（前向保真度 + 反演指标）。
 - [x] 真正 transfer shaping 算法基线（同前向预测）替代 blaze 几何对照。
 - [x] 半径口径统一（few-shot Pearson 选定，不用降 50% 半径）。
-- [ ] 机上验证：把反演相位盘加载到 SLM，采集远场帧，按冻结判据（EE_ROI / 核心 CV / 目标 Pearson）与迁移 shaping 基线对比（需硬件，另行安排）。
+- [x] 机上验证：把反演相位盘加载到 SLM，采集远场帧，按冻结判据（EE_ROI / 核心 CV / 目标 Pearson）与迁移 shaping 基线对比——已完成，见 [机上公平对照报告](../target_phase_bench_verify_20261210/target_phase_bench_verify_20261210.md)；实测结论为证伪性结果，十字形反演三项联合胜、星形混合无联合胜者，跨形状泛化未成立。
 - [ ] 模型—光路残差压缩（光瞳幅度、零级/台基、像素串扰建模）以提升留出保真度。
 
 ## 9. 结论
 
-在冻结前向模型空间内，few-shot 在线适配 + 目标→相位可微反演在未见形状上相对种子相位与迁移 shaping 算法基线均给出三项冻结指标同向改善（EE_ROI 0.284、核心 CV 0.089、目标 Pearson 0.886），且交付了满足规格的 1200×1920 float64 弧度相位盘与 993 灰度侧车。所有指标为**离线模型结论**；能否平移到机上，以模型—光路残差压缩为先决条件，需另行机上验证。
+在冻结前向模型空间内，few-shot 在线适配 + 目标→相位可微反演在未见形状上相对种子相位与迁移 shaping 算法基线均给出三项冻结指标同向改善（EE_ROI 0.284、核心 CV 0.089、目标 Pearson 0.886），且交付了满足规格的 1200×1920 float64 弧度相位盘与 993 灰度侧车。所有指标为**离线模型结论**。机上公平对照已完成（见 [报告](../target_phase_bench_verify_20261210/target_phase_bench_verify_20261210.md)）：十字形反演三项同向占优，星形反演仅窗内能量占比升高、核心变异系数与目标相关系数劣于迁移整形，两者裁定不一致，反演优势跨形状稳定复现未获机上支持；这是证伪性结果，不改写为全胜。
 
 ## 复现与自检
 

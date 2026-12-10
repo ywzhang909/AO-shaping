@@ -1,0 +1,185 @@
+{
+  "run_dir": "data\\debug\\target_phase_bench_capture_20261209\\verify_20261210T055351ZZ",
+  "analysed_at_utc": "2026-12-10T05:54:36Z",
+  "frozen_e0": 76259109.0,
+  "frozen_denominators": {
+    "total_energy": 76259109.0,
+    "ee_roi_denominator": 76259109.0,
+    "core_cv_denominator": "core_mean_per_shape",
+    "flat_core_mean_by_shape": {
+      "cross": 59.43393275996873,
+      "star": 526.7179487179487
+    },
+    "zero_order_energy": 817183.0,
+    "zero_order_radius_px": 40.0,
+    "zero_order_fraction": 0.010715873955464127,
+    "flat_centroid_xy": [
+      1232.1128629450168,
+      1105.8184987623974
+    ],
+    "flat_peak_xy": [
+      1233.0,
+      1105.0
+    ],
+    "frozen_at_utc": "2026-12-10T05:54:00Z",
+    "note": "EE_ROI 分母=采集开始时冻结的全帧总能量 E(0)，不回退；核心 CV 分母=各形状 objective.core 掩膜内平场均值；零级盘以冻结平场质心为心、半径 40 px。"
+  },
+  "exposure_ms": 0.12,
+  "shapes": {
+    "cross": {
+      "transfer": {
+        "verdict": {
+          "ee_roi_frozen_e0": 0.0031863603336881366,
+          "ee_roi_frame_own": 0.2569316530863858,
+          "core_cv": 1.9840917257946933,
+          "core_mean": 50.48266875162888,
+          "target_pearson": 0.29027140675512714
+        },
+        "diagnosis": {
+          "pedestal_counts": 15.0,
+          "zero_order_radius_px": 40.0,
+          "ee_roi_frozen_e0": 0.0008173449810435104,
+          "core_cv": 0.8106591027384911,
+          "target_pearson": 0.6297315743713128
+        },
+        "displacement": {
+          "peak_xy": [
+            1233.0,
+            1105.0
+          ],
+          "centroid_xy_zero_order_subtracted": [
+            1218.6961370861768,
+            1109.7872082573863
+          ],
+          "note": "位移只用峰值位置或扣零级质心，不用原始质心"
+        },
+        "metric_infeasible": []
+      },
+      "inverted": {
+        "verdict": {
+          "ee_roi_frozen_e0": 0.003279581984101073,
+          "ee_roi_frame_own": 0.2638106117902452,
+          "core_cv": 1.886658323834127,
+          "core_mean": 51.354182955433934,
+          "target_pearson": 0.31161577582377226
+        },
+        "diagnosis": {
+          "pedestal_counts": 15.0,
+          "zero_order_radius_px": 40.0,
+          "ee_roi_frozen_e0": 0.0009262762301615666,
+          "core_cv": 0.960888888002474,
+          "target_pearson": 0.6078226643133857
+        },
+        "displacement": {
+          "peak_xy": [
+            1232.0,
+            1106.0
+          ],
+          "centroid_xy_zero_order_subtracted": [
+            1220.1525168494943,
+            1115.4797963247943
+          ],
+          "note": "位移只用峰值位置或扣零级质心，不用原始质心"
+        },
+        "metric_infeasible": []
+      },
+      "joint": {
+        "delta_inverted_minus_transfer": {
+          "ee_roi_frozen_e0": 9.322165041293629e-05,
+          "core_cv": -0.09743340196056627,
+          "target_pearson": 0.02134436906864512
+        },
+        "verdict": "inverted_wins_joint",
+        "rule": "EE_ROI↑ 且 核心CV↓ 且 目标Pearson↑ 才判 inverted 胜；三指标联合，绝不单看 EE_ROI"
+      },
+      "settlement": "冻结判定保持 inverted_wins_joint；扣减诊断 EE 0.000926 vs 0.000817，不构成翻案"
+    },
+    "star": {
+      "transfer": {
+        "verdict": {
+          "ee_roi_frozen_e0": 0.001811731107427442,
+          "ee_roi_frame_own": 0.1437410266547369,
+          "core_cv": 0.7560629977386881,
+          "core_mean": 381.010989010989,
+          "target_pearson": 0.6654971670066238
+        },
+        "diagnosis": {
+          "pedestal_counts": 15.0,
+          "zero_order_radius_px": 40.0,
+          "ee_roi_frozen_e0": 9.048099421145872e-07,
+          "core_cv": null,
+          "target_pearson": -0.04649397662330363
+        },
+        "displacement": {
+          "peak_xy": [
+            1231.0,
+            1106.0
+          ],
+          "centroid_xy_zero_order_subtracted": [
+            1221.6679424253193,
+            1106.4812392211145
+          ],
+          "note": "位移只用峰值位置或扣零级质心，不用原始质心"
+        },
+        "metric_infeasible": []
+      },
+      "inverted": {
+        "verdict": {
+          "ee_roi_frozen_e0": 0.002068749583738252,
+          "ee_roi_frame_own": 0.16664747669474742,
+          "core_cv": 1.0333061842943694,
+          "core_mean": 471.75091575091574,
+          "target_pearson": 0.5682979045864814
+        },
+        "diagnosis": {
+          "pedestal_counts": 15.0,
+          "zero_order_radius_px": 40.0,
+          "ee_roi_frozen_e0": 4.1962200214009846e-07,
+          "core_cv": null,
+          "target_pearson": -0.061028678188307
+        },
+        "displacement": {
+          "peak_xy": [
+            1233.0,
+            1106.0
+          ],
+          "centroid_xy_zero_order_subtracted": [
+            1222.7312745098038,
+            1108.3740422322776
+          ],
+          "note": "位移只用峰值位置或扣零级质心，不用原始质心"
+        },
+        "metric_infeasible": []
+      },
+      "joint": {
+        "delta_inverted_minus_transfer": {
+          "ee_roi_frozen_e0": 0.00025701847631081015,
+          "core_cv": 0.27724318655568125,
+          "target_pearson": -0.09719926242014232
+        },
+        "verdict": "mixed_no_joint_winner",
+        "rule": "EE_ROI↑ 且 核心CV↓ 且 目标Pearson↑ 才判 inverted 胜；三指标联合，绝不单看 EE_ROI"
+      },
+      "settlement": "冻结判定保持 mixed_no_joint_winner；扣减诊断 EE 0.000000 vs 0.000001，不构成翻案"
+    }
+  },
+  "reference": {
+    "cross": {
+      "zero_phase_ee_roi_frozen_e0": 0.0035147801163005984,
+      "note": "0 相位帧可作为最高 EE_ROI 的反例，故 EE_ROI 绝不单独判定"
+    },
+    "star": {
+      "zero_phase_ee_roi_frozen_e0": 0.002216784358180739,
+      "note": "0 相位帧可作为最高 EE_ROI 的反例，故 EE_ROI 绝不单独判定"
+    }
+  },
+  "cross_shape_generalization": {
+    "per_shape": [
+      "inverted_wins_joint",
+      "mixed_no_joint_winner"
+    ],
+    "consistent": false,
+    "note": "一致 = 两个未见形状给出同一联合裁定；mixed / infeasible 均不算一致"
+  },
+  "verdict_summary": "两种未见形状未给出一致的联合裁定: inverted_wins_joint, mixed_no_joint_winner"
+}

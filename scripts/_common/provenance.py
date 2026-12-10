@@ -1504,6 +1504,33 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
         extra_scripts=("scripts/slm/target_phase_bench_capture_figures_20261210.py",),
     ),
+    "report/shape_trials/target_phase_bench_verify_20261210/target_phase_bench_verify_20261210.md": ReportProvenance(
+        script="scripts/slm/target_phase_bench_verify_20261210.py",
+        command=(
+            ".\\.venv\\Scripts\\python.exe scripts/slm/target_phase_bench_verify_20261210.py "
+            "capture --dry-run ; "
+            ".\\.venv\\Scripts\\python.exe scripts/slm/target_phase_bench_verify_20261210.py "
+            "capture ; "
+            ".\\.venv\\Scripts\\python.exe scripts/slm/target_phase_bench_verify_20261210.py "
+            "analyse --run-dir "
+            "data/debug/target_phase_bench_capture_20261209/verify_20261210T055351ZZ"
+        ),
+        environment=(
+            "硬件（SLM 22030108 @1064 nm / CCD FJB24112232 "
+            "@169.254.220.100 / 激光 1064 nm）；单次开启、权威锁全程持有、正常释放，退出码 0。"
+        ),
+        note=(
+            "机上公平对照：对两个未见形状（十字形、星形）各加载真实迁移整形相位盘与反演相位盘，"
+            "在同一冻结掩膜与同一曝光下各采一帧，共四帧形状帧。"
+            "窗内能量占比分母为采集开始时冻结的全帧 E(0)=76,259,109 counts（不回退）；"
+            "核心变异系数按各形状冻结核心掩膜平场均值归一；目标相关系数在 221×221 冻结采样窗上计算。"
+            "三指标联合裁定，绝不单看窗内能量占比（0 相位平场帧该值反而最高）。"
+            "实测结论为证伪性结果：十字形反演三项联合胜，星形反演仅窗内能量占比升高、"
+            "核心变异系数与目标相关系数均劣于迁移整形，判混合、无联合胜者；"
+            "两种未见形状裁定不一致，跨形状泛化未成立。扣台基与零级诊断不构成翻案。"
+            "全部指标为机上实测，离线模型结论仅在讨论中不混入实测陈述。"
+        ),
+    ),
     "report/shape_trials/target_phase_inversion_20261210/target_phase_inversion_20261210.md": ReportProvenance(
         script="scripts/slm/target_phase_inversion_20261210.py",
         command=(
@@ -1525,7 +1552,11 @@ REPORTS: dict[str, ReportProvenance] = {
             "交付 1200×1920 float64 弧度相位盘与物理 2π=993 灰度侧车（与驱动编码标度 1023 区分）。"
             "机上对照盘（§7）另交付两侧同规格相位盘：真正 transfer shaping 为迁移优化器 60 模型步输出，"
             "反演侧沿用冻结前向 + few-shot 适配 + 可微反演，形状为 cross 与 star（均严格未参与拟合）；"
-            "全部为离线模型结论。"
+            "本节全部为离线模型结论。"
+            "机上公平对照已完成并给出证伪性结果：十字形反演三项联合胜、星形混合无联合胜者，"
+            "两者裁定不一致、跨形状泛化未成立；实测裁定见 "
+            "report/shape_trials/target_phase_bench_verify_20261210/"
+            "target_phase_bench_verify_20261210.md，离线数值不混入实测陈述。"
         ),
         extra_scripts=(
             "scripts/slm/target_phase_inversion_20261210_figures.py",

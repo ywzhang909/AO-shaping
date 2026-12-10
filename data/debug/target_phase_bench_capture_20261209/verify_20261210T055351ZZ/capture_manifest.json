@@ -1,0 +1,375 @@
+{
+  "task": "target_phase_bench_verify_20261210",
+  "generated_at_utc": "2026-12-10T05:53:51Z",
+  "dry_run": false,
+  "inputs": {
+    "plates": {
+      "cross/transfer": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_inversion_20261210\\phases_bench\\cross_transfer_gray993.npy",
+        "file": "cross_transfer_gray993.npy",
+        "sha256": "7ebadab0b1e4b49eaa5def7511136c2f58e3b0010ec5508e07be31cacb61b429",
+        "source": "transfer_optimizer_final",
+        "target_shape": "cross",
+        "dtype": "uint16",
+        "shape": [
+          1200,
+          1920
+        ],
+        "gray_min": 0,
+        "gray_max": 993
+      },
+      "cross/inverted": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_inversion_20261210\\phases_bench\\cross_inverted_gray993.npy",
+        "file": "cross_inverted_gray993.npy",
+        "sha256": "1cebcd0c82b0d04ede8b781e8282224f0fcf2188475090e1d24949adb5f8aa27",
+        "source": "inversion",
+        "target_shape": "cross",
+        "dtype": "uint16",
+        "shape": [
+          1200,
+          1920
+        ],
+        "gray_min": 0,
+        "gray_max": 993
+      },
+      "star/transfer": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_inversion_20261210\\phases_bench\\star_transfer_gray993.npy",
+        "file": "star_transfer_gray993.npy",
+        "sha256": "e1c7f739907d665b873607455ce918f1948d1478c49b3dc467980ab904f23656",
+        "source": "transfer_optimizer_final",
+        "target_shape": "star",
+        "dtype": "uint16",
+        "shape": [
+          1200,
+          1920
+        ],
+        "gray_min": 0,
+        "gray_max": 993
+      },
+      "star/inverted": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_inversion_20261210\\phases_bench\\star_inverted_gray993.npy",
+        "file": "star_inverted_gray993.npy",
+        "sha256": "a42dd67d2cf59a2be53016513930911d94773c2238f68207ce26eb19bed7a2e3",
+        "source": "inversion",
+        "target_shape": "star",
+        "dtype": "uint16",
+        "shape": [
+          1200,
+          1920
+        ],
+        "gray_min": 0,
+        "gray_max": 993
+      }
+    },
+    "targets": {
+      "cross": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_bench_capture_20261209\\phases\\cross_seed.npz",
+        "sha256": "5f858273e75cc673ffd108c281aca8924f8102e4c4b574ec6943992bfcdf4538",
+        "target_shape": [
+          221,
+          221
+        ]
+      },
+      "star": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_bench_capture_20261209\\phases\\star_seed.npz",
+        "sha256": "3cf5bfd7deecee260cb461b84aeee02f81614e28e95ec06bab4ff514fe4549ed",
+        "target_shape": [
+          221,
+          221
+        ]
+      }
+    },
+    "camera_xy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_bench_capture_20261209\\phases\\camera_xy.npy",
+      "sha256": "82579761624718d913213908da4e4cfb5ad26fae91cbe7f1043049d789cace49",
+      "shape": [
+        221,
+        221,
+        2
+      ]
+    },
+    "plate_manifest": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_inversion_20261210\\phases_bench\\manifest.json"
+  },
+  "exposure": {
+    "peak_target": [
+      2000.0,
+      3600.0
+    ],
+    "full_scale": 4095.0,
+    "attempts": [
+      {
+        "exposure_ms": 0.12,
+        "peak": 2488.0,
+        "saturated": 0
+      }
+    ],
+    "chosen_ms": 0.12,
+    "peak": 2488.0,
+    "saturated": 0
+  },
+  "frozen_denominators": {
+    "total_energy": 76259109.0,
+    "ee_roi_denominator": 76259109.0,
+    "core_cv_denominator": "core_mean_per_shape",
+    "flat_core_mean_by_shape": {
+      "cross": 59.43393275996873,
+      "star": 526.7179487179487
+    },
+    "zero_order_energy": 817183.0,
+    "zero_order_radius_px": 40.0,
+    "zero_order_fraction": 0.010715873955464127,
+    "flat_centroid_xy": [
+      1232.1128629450168,
+      1105.8184987623974
+    ],
+    "flat_peak_xy": [
+      1233.0,
+      1105.0
+    ],
+    "frozen_at_utc": "2026-12-10T05:54:00Z",
+    "note": "EE_ROI 分母=采集开始时冻结的全帧总能量 E(0)，不回退；核心 CV 分母=各形状 objective.core 掩膜内平场均值；零级盘以冻结平场质心为心、半径 40 px。"
+  },
+  "frames": {
+    "probe/00_dark_pedestal.npy": {
+      "sha256": "b371172a5c80d90a97d8f02ab1df50169d62eefff6f450e8788ef32d04e2b5d6",
+      "bytes": 10077824,
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "min": 4,
+      "max": 554,
+      "full_frame_sum": 75442774.0,
+      "role": "dark",
+      "exposure_ms": 0.02,
+      "beam_blocked": false,
+      "note": "无软件快门/激光控制；最短曝光下限帧，非验证暗场"
+    },
+    "probe/01_flat.npy": {
+      "sha256": "8a792806f93409e8177167076f70b55bfaf886c5b72582246f7cf6af45b8d0e1",
+      "bytes": 10077824,
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "min": 7,
+      "max": 2488,
+      "full_frame_sum": 76324146.0,
+      "role": "flat",
+      "exposure_ms": 0.12,
+      "peak": 2488.0,
+      "saturated": 0
+    },
+    "probe/02_z4_defocus.npy": {
+      "sha256": "935c327bbf15c9265bb94455adac09dabf32099dd398ae5cb3221ee837ac134b",
+      "bytes": 10077824,
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "min": 5,
+      "max": 1790,
+      "full_frame_sum": 76295476.0,
+      "role": "probe",
+      "exposure_ms": 0.12,
+      "written_phase_sha256": "f28dad7e894e1ebeec263282d9d659f8fdb7548150898a657abbc2b958edfeaa",
+      "probe_amplitude_rad": 1.0,
+      "probe_radius_px": 240
+    },
+    "flat_e0.npy": {
+      "sha256": "1566cd9bea9b86ec8b4e5bdf508f3a8f9f0bbcd3b6bed9090327ad948dad1990",
+      "bytes": 10077824,
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "min": 5,
+      "max": 2333,
+      "full_frame_sum": 76259109.0,
+      "role": "frozen_e0",
+      "exposure_ms": 0.12,
+      "peak": 2333.0,
+      "saturated": 0
+    },
+    "cross_transfer.npy": {
+      "sha256": "d4c0743cd84b005a7cf28e0b9c6cea6c64fb4f5beed49a5053f141692b043d36",
+      "bytes": 10077824,
+      "shape": "cross",
+      "dtype": "uint16",
+      "min": 1,
+      "max": 1216,
+      "full_frame_sum": 76268917.0,
+      "role": "transfer",
+      "exposure_ms": 0.12,
+      "peak": 1216.0,
+      "saturated": 0,
+      "written_phase_sha256": "7ebadab0b1e4b49eaa5def7511136c2f58e3b0010ec5508e07be31cacb61b429",
+      "written_phase_file": "cross_transfer_gray993.npy",
+      "written_phase_source": "transfer_optimizer_final",
+      "peak_xy": [
+        1233.0,
+        1105.0
+      ]
+    },
+    "cross_inverted.npy": {
+      "sha256": "97fd3b0244042c8cbbf02e623bcf8c2c4a7777e26e28b4c31ce78dd8ea4873ad",
+      "bytes": 10077824,
+      "shape": "cross",
+      "dtype": "uint16",
+      "min": 6,
+      "max": 1187,
+      "full_frame_sum": 76252660.0,
+      "role": "inverted",
+      "exposure_ms": 0.12,
+      "peak": 1187.0,
+      "saturated": 0,
+      "written_phase_sha256": "1cebcd0c82b0d04ede8b781e8282224f0fcf2188475090e1d24949adb5f8aa27",
+      "written_phase_file": "cross_inverted_gray993.npy",
+      "written_phase_source": "inversion",
+      "peak_xy": [
+        1232.0,
+        1106.0
+      ]
+    },
+    "star_transfer.npy": {
+      "sha256": "9c4b92fa7abf4a7d7beef68f086eff143c046a598ad9f5b9b970f55b2e796aa4",
+      "bytes": 10077824,
+      "shape": "star",
+      "dtype": "uint16",
+      "min": 3,
+      "max": 1279,
+      "full_frame_sum": 76270534.0,
+      "role": "transfer",
+      "exposure_ms": 0.12,
+      "peak": 1279.0,
+      "saturated": 0,
+      "written_phase_sha256": "e1c7f739907d665b873607455ce918f1948d1478c49b3dc467980ab904f23656",
+      "written_phase_file": "star_transfer_gray993.npy",
+      "written_phase_source": "transfer_optimizer_final",
+      "peak_xy": [
+        1231.0,
+        1106.0
+      ]
+    },
+    "star_inverted.npy": {
+      "sha256": "8ef73109f2ecfdd0a443b28c1e699654cf29af04b38e4fd3340c72fa4222df11",
+      "bytes": 10077824,
+      "shape": "star",
+      "dtype": "uint16",
+      "min": 4,
+      "max": 1934,
+      "full_frame_sum": 76224881.0,
+      "role": "inverted",
+      "exposure_ms": 0.12,
+      "peak": 1934.0,
+      "saturated": 0,
+      "written_phase_sha256": "a42dd67d2cf59a2be53016513930911d94773c2238f68207ce26eb19bed7a2e3",
+      "written_phase_file": "star_inverted_gray993.npy",
+      "written_phase_source": "inversion",
+      "peak_xy": [
+        1233.0,
+        1106.0
+      ]
+    },
+    "flat_post.npy": {
+      "sha256": "5fc6fc081d558d019054c40fc28900092c654a8d98da4563c7df7332f2cc9b61",
+      "bytes": 10077824,
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "min": 2,
+      "max": 2345,
+      "full_frame_sum": 76245769.0,
+      "role": "drift_post",
+      "exposure_ms": 0.12,
+      "peak": 2345.0,
+      "saturated": 0
+    }
+  },
+  "probe": {
+    "centroid_delta_px": 0.39656910587436917,
+    "peak_ratio": 0.7194533762057878,
+    "pass": true,
+    "note": "已知离焦相位两帧可分辨即视为面板调制；beam_blocked=false"
+  },
+  "drift": {
+    "centroid_delta_px": 0.06748672790380408,
+    "limit_px": 15.0,
+    "pass": true
+  },
+  "device": {
+    "bench_lock_sentinel": {
+      "exists": false
+    },
+    "sn": {
+      "slm": "22030108",
+      "cam": "FJB24112232"
+    }
+  },
+  "timeline": [
+    {
+      "utc": "2026-12-10T05:53:53Z",
+      "event": "lock_acquired",
+      "path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\ao_shaping\\device_mutex\\bench.lock"
+    },
+    {
+      "utc": "2026-12-10T05:53:55Z",
+      "event": "devices_opened_once"
+    },
+    {
+      "utc": "2026-12-10T05:53:58Z",
+      "event": "probe_pass"
+    },
+    {
+      "utc": "2026-12-10T05:54:00Z",
+      "event": "denominators_frozen"
+    },
+    {
+      "utc": "2026-12-10T05:54:01Z",
+      "event": "frame",
+      "file": "cross_transfer.npy"
+    },
+    {
+      "utc": "2026-12-10T05:54:02Z",
+      "event": "frame",
+      "file": "cross_inverted.npy"
+    },
+    {
+      "utc": "2026-12-10T05:54:03Z",
+      "event": "frame",
+      "file": "star_transfer.npy"
+    },
+    {
+      "utc": "2026-12-10T05:54:03Z",
+      "event": "frame",
+      "file": "star_inverted.npy"
+    },
+    {
+      "utc": "2026-12-10T05:54:05Z",
+      "event": "capture_complete"
+    },
+    {
+      "utc": "2026-12-10T05:54:05Z",
+      "event": "lock_released"
+    }
+  ],
+  "capture_complete": true,
+  "distinctness": {
+    "cross": {
+      "phase_sha256_distinct": true,
+      "frame_mean_abs_diff": 1.0959820578036885,
+      "pass": true
+    },
+    "star": {
+      "phase_sha256_distinct": true,
+      "frame_mean_abs_diff": 1.1129117210918051,
+      "pass": true
+    }
+  }
+}
