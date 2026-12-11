@@ -141,3 +141,20 @@ uv run python scripts/slm/target_phase_tool_capture_20261211.py --plates-dir dat
 只读核验第二次任务清单及释放记录，退出码 0：`identity.pass=true`、`capture_complete=false`、`plan_results=null`、`frozen_denominators=null`；11 张完整 CCD 帧与 11 张实际下发灰度盘共 22 项 SHA256，`22 passed, 0 failed`。未进入新盘对照，无实测收益判决。
 
 释放记录 `released_at_utc=2026-12-11T09:20:42Z`：`shutdown.slm_flat_gray0.ok=true`；`devices.slm.closed=true`；`devices.camera.closed=true`；`lock_released=true`；`close_errors=[]`。顺序为灰0 → SLM close → camera close → 自有锁释放，根 `bench.lock` 不存在。曝光门禁停止后没有再开设备。
+
+## 曝光响应的只读分支核验
+
+```powershell
+uv run python data/debug/target_phase_tool_20261211/exposure_review/review_exposure.py
+```
+
+退出码 0，8 张原始帧全部读取成功，0 项读取失败。逐档 max/mean 已在正文表格记录；关键输出：
+
+```text
+attempt_08_flat.npy exp=2.093 max=44.000 mean=15.192 min=5.000
+peak fit: slope=0.7205/unit intercept=39.885 R2=0.0159
+peak max/min=1.278 | exposure max/min=10.465
+mean fit: slope=0.1499/unit intercept=14.890 R2=0.9360
+```
+
+输出 JSON 和 PNG 均位于 `data/debug/target_phase_tool_20261211/exposure_review/`；PNG 已检查可读并复制到报告的 `figures/peak_vs_exposure_20261211.png`。峰值近常量，不支持按 44/2.093 斜率穿过原点外推。按用户分支停止，未打开设备、未进行 100–300 ms 重试；EE_ROI / 核心 CV / Pearson 均无新增实测值。`raw_manifest.json` 没有 mean 字段，第 8 张原始数组均值为 15.192395960346492，未复现转述的 0.313。
