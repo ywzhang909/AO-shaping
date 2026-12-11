@@ -90,3 +90,54 @@ graphify update .
 ## 环境边界
 
 只读临时核验首次使用 context-mode 的默认 Python，退出码 1：系统 Python 3.15 与系统 NumPy 的 cp314 扩展不兼容。本项目的 `uv run` 环境正常，未修改系统依赖。随后以本项目 `uv run` 运行正式核验成功。
+
+## 最终图谱与离线提交
+
+```powershell
+graphify update .
+```
+
+收口代码再次更新退出码 0，关键输出 `Rebuilt: 82084 nodes, 194834 edges, 2162 communities`、`Code graph updated`。
+
+离线里程碑提交为 `5b01b7f4`，`git show --stat --oneline HEAD` 确认 12 个本车道路径，`git diff --cached --name-only` 为空。提交时使用 `git commit -F C:/Users/zhangh/AppData/Local/Temp/opencode/target_phase_tool_commit.txt --only --`，后接本车道 12 个明确路径；未提交他人文件，未 push。
+
+## 硬件停止与释放证据
+
+```powershell
+uv run python scripts/slm/target_phase_tool_capture_20261211.py --plates-dir data/debug/target_phase_tool_20261211/phases --out-dir data/debug/target_phase_tool_20261211/capture --wait-until-idle 900 --post-acquire-delay-s 210
+```
+
+后台执行工具报告退出码 1。2026-12-11 17:13:03 +08:00 关键输出：
+
+```text
+[device] SLM -10002/未找到USB设备，只判一次不重试: SantecError: 无法打开SLM #1 (错误码: -10002, 未找到USB设备，请检查设备电源和连接)
+```
+
+只读核验 `data/debug/target_phase_tool_20261211/capture/device_release.json`：
+
+```text
+released_at_utc=2026-12-11T09:13:03Z
+devices.slm.opened=false
+devices.camera.opened=true
+devices.camera.closed=true
+closed_normally=true
+close_errors=[]
+lock_released=true
+capture_complete=false
+```
+
+相机正常关闭，自有锁正常释放；SLM 未成功打开，未显示相位。`capture_manifest.json` 的 `frames=[]`、`frozen_denominators=null`。仓库根 `bench.lock` 不存在。此次设备打开失败后未再探针、未再重试，0 张新实测帧，未生成任何虚构机上指标。
+
+## 用户确认设备上电后的独立采集
+
+首次停止后，用户确认 SLM、激光已上线并明确授权重新采集；保留首次失败目录，新任务另存以下目录：
+
+```powershell
+uv run python scripts/slm/target_phase_tool_capture_20261211.py --plates-dir data/debug/target_phase_tool_20261211/phases --out-dir data/debug/target_phase_tool_20261211/capture_retry --wait-until-idle 900 --post-acquire-delay-s 210
+```
+
+退出码 1。2026-12-11 17:20:42 +08:00 关键输出：`[gate] 曝光窗口未收敛（8 次尝试）: 最后 peak=44 sat=0`。曝光读回依次为 0.2、0.279、0.39、0.545、0.763、1.068、1.495、2.093 ms；峰值依次为 36、40、44、46、37、40、37、44；饱和像素均为 0。
+
+只读核验第二次任务清单及释放记录，退出码 0：`identity.pass=true`、`capture_complete=false`、`plan_results=null`、`frozen_denominators=null`；11 张完整 CCD 帧与 11 张实际下发灰度盘共 22 项 SHA256，`22 passed, 0 failed`。未进入新盘对照，无实测收益判决。
+
+释放记录 `released_at_utc=2026-12-11T09:20:42Z`：`shutdown.slm_flat_gray0.ok=true`；`devices.slm.closed=true`；`devices.camera.closed=true`；`lock_released=true`；`close_errors=[]`。顺序为灰0 → SLM close → camera close → 自有锁释放，根 `bench.lock` 不存在。曝光门禁停止后没有再开设备。
