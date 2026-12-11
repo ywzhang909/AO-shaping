@@ -4240,8 +4240,11 @@ REPORTS: dict[str, ReportProvenance] = {
             "H2 强候选（设备 TriggerMode 持久 On 时连续模式零帧到达，事件版本驱动无触发复位）。"
             "明确拒绝把「软件触发 INCOMPLETE 丢帧」当既成结论；12-07 批次的 9 个 timeout 是 "
             "SLM settle 门等待（77 settled/9 timeout、max_wait_s=15.0），与相机无关。"
-            "附 P0–P7 上机只读探针规格（本轮未执行）。"
-            "报告页面: http://127.0.0.1:3425/a/kda46wayjljm7dtrnvq2xrdmj4/"
+            "附 P0–P7 上机只读探针规格，2026-12-08 已在两机均在线条件下执行完成（详见 §5 执行结果）；"
+            "对 12-04 事件现场（相机 A）H1–H5 均判『仍无法判别』，当前在线相机实测观察均『排除』，"
+            "判读受「取到 SUCCESS 帧不得否定 12-04 事件」约束。"
+            "报告开头新增 §0 阅读指引（目的→背景→问题→思路→结论），双作用域判读表权威位置为 §4.1。"
+            "报告页面: http://127.0.0.1:3425/a/kjihbnu2vo6oc6lw2g42t3gymi/"
         ),
     ),
     "report/shape_trials/daheng_probe_p0p4_20261208/"

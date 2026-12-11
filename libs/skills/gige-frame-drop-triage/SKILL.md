@@ -42,5 +42,23 @@ python -m ao_shaping.tools.ccd.exposure_check            # 先确认曝光/漂�
 - 改 ROI：`reset_window` 在**停流态**配置窗口，改完消费 `EXPOSURE_CHANGE_DISCARD_FRAMES=3` 帧避开流水线残留。
 - L0 验收：该 ROI 连采 N 帧，`INCOMPLETE==0` 且 `SUCCESS==N`，并记录该 ROI 实测稳定帧率 ≥ 闭环所需。
 
-## 4. 何时不要用
+## 4. 首帧超时 / 零帧事件：先判别再下结论
+来源：`report/shape_trials/daheng_first_frame_timeout_20261208T1117Z/`（探针 `scripts/ccd/daheng_first_frame_timeout_probe_20261208.py`）。
+连续模式首帧超时（`CONTINUOUS_FRAME_TIMEOUT_S=5.0`）**不等于** INCOMPLETE；先区分「零帧到达」与「帧到达但坏」。
+- **只读优先**：用原始 gxipy，按 SN（sha256 前缀）选设备，禁用 IP / `cam_id`；**不调驱动 `initialize()`**（会写 `TriggerMode=False` 与缓冲数，抹掉现场）。
+- **写前快照**：`TriggerMode`/`TriggerSource`/`StreamAnnouncedBufferCount`/`StreamBufferHandlingMode`/窗口/`payload_size` 先落盘，再做任何配置写。
+- **无写通道计数器**：只 `stream_on` + 5 s 取帧 + `stream_off`，前后读 `StreamDelivered/Incomplete/Lost FrameCount`、`StreamDeliveredPacketCount`；逐帧打印 `get_status()`。
+
+| 观察 | 判定 |
+|---|---|
+| delivered=0、incomplete=0、packet=0 | 零帧到达（触发态 / 链路未开流）；禁止写「INCOMPLETE 丢帧」 |
+| delivered>0、incomplete>0 | 帧到达但坏 → 回 §0–§2 带宽阶梯 |
+| packet>0、delivered=0 | 包到未组帧：payload / 链路不匹配 |
+| 取到 SUCCESS | 现场是瞬态；**不得据此否定历史事件** |
+
+- **双作用域判读（硬性）**：每个猜想分两列写 `证实 / 排除 / 仍无法判别`——「历史事件现场」与「当前在线相机」。当前健康只能「排除」当前列；历史列缺逐帧 status / 寄存器回读时写「仍无法判别」。
+- **计数器读点假象**：小窗下计数器增量可能为 0（约 1 s 批量刷新），以 `before_stream_on → after_stream_off` 会话级口径为准。
+- **对照机**：另一台相机成功不证明目标相机历史状态（哈希不同）；触发态写 Off 只在快照读到 On 且获授权后做，且不得反推「当时必为 On」。
+
+## 5. 何时不要用
 USB3/CoaXPress 相机；连续采集非软件触发；payload 本就在带宽预算内（先回 §0 判据确认是真丢帧）。
