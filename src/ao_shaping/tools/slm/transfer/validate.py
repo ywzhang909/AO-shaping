@@ -585,7 +585,17 @@ def run(args, *, on_frame=None, session=None):
     # on the zero order and the boundary check below is skipped (no target_xy given).
     tilt = bool(getattr(args, "tilt", False))
     aspect_ratio = float(getattr(args, "aspect_ratio", 2.0))
-    shift = np.asarray(params.ramp_matrix)[:, 0]/args.period if tilt else np.zeros(2)
+    from ao_shaping.tools.slm.transfer.carrier import carrier_shift_vec
+
+    shift = (
+        carrier_shift_vec(
+            params.ramp_matrix,
+            args.period,
+            angle_deg=getattr(args, "tilt_angle", None),
+        )
+        if tilt
+        else np.zeros(2)
+    )
     centre = np.asarray(args.zero_xy)+shift
     if getattr(args, "target_xy", None) is not None:
         centre = np.asarray(args.target_xy, dtype=float)

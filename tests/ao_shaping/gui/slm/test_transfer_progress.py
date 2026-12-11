@@ -218,6 +218,53 @@ class TestStageList:
         assert stage["ended"] == "2026-10-26T10:00:12.000000+00:00"
         assert _metric(stage, "duration")["text"] == "12.0 s"
 
+    def test_runner_journal_without_end_pairs_running_and_complete(self, tmp_path):
+        """runner 的 ``_Journal`` 每阶段两条且不带 ``end``：段耗时=两条单调时钟之差。
+
+        这条正是「采集阶段耗时显示缺失」的根因 —— 之前 ``_duration`` 只认带
+        ``end`` 字典的记录，runner 格式的 ``complete`` 条全部读不出耗时。
+        """
+        running = {"stage": "capture", "status": "running",
+                   "timestamp_utc": "2026-12-11T12:59:29.000000+00:00",
+                   "monotonic_ns": 100_000_000_000}
+        complete = {"stage": "capture", "status": "complete",
+                    "timestamp_utc": "2026-12-11T13:06:07.000000+00:00",
+                    "monotonic_ns": 200_000_000_000}
+        out = _session(tmp_path, stages=STAGES, journal=[running, complete])
+
+        stage = _stage(tp.collect_progress(out), "capture")
+
+        assert stage["duration_s"] == pytest.approx(100.0)
+        assert stage["started"] == "2026-12-11T12:59:29.000000+00:00"
+        assert stage["ended"] == "2026-12-11T13:06:07.000000+00:00"
+        assert _metric(stage, "duration")["text"] == "100.0 s"
+
+    def test_duration_falls_back_to_timestamp_utc_when_monotonic_missing(self, tmp_path):
+        """两条记录都没有 ``monotonic_ns`` 时，用 ISO ``timestamp_utc`` 兜底。"""
+        running = {"stage": "capture", "status": "running",
+                   "timestamp_utc": "2026-12-11T12:59:29.000000+00:00"}
+        complete = {"stage": "capture", "status": "complete",
+                    "timestamp_utc": "2026-12-11T13:06:07.000000+00:00"}
+        out = _session(tmp_path, stages=STAGES, journal=[running, complete])
+
+        stage = _stage(tp.collect_progress(out), "capture")
+
+        assert stage["duration_s"] == pytest.approx(398.0)
+        assert _metric(stage, "duration")["text"] == "398.0 s"
+
+    def test_a_still_running_single_record_has_no_duration(self, tmp_path):
+        """工作流单条记录仍在 ``running``（没有 ``end``、也没有配对的 complete）时
+        不显示耗时，而不是填一个 0.0 的假数。"""
+        running = {"stage": "capture", "status": "running",
+                   "timestamp_utc": "2026-12-11T12:59:29.000000+00:00",
+                   "monotonic_ns": 100_000_000_000}
+        out = _session(tmp_path, stages=STAGES, journal=[running])
+
+        stage = _stage(tp.collect_progress(out), "capture")
+
+        assert stage["duration_s"] is None
+        assert "duration" not in _keys(stage)
+
     def test_the_last_planned_stage_completing_finishes_the_run(self, tmp_path):
         out = _session(
             tmp_path, stages=STAGES,

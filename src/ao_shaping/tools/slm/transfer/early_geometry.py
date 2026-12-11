@@ -119,6 +119,7 @@ def check_early_geometry(
     half_span_px: float,
     step_px: float = 2.0,
     tilt: bool = True,
+    tilt_angle: float | None = None,
     ramp_periods: Sequence[float] = (64, 128),
 ) -> EarlyGeometryResult:
     """用采集阶段的行提前判「倾斜 + 边长」是否越界。
@@ -135,6 +136,8 @@ def check_early_geometry(
         half_span_px: 采样窗半跨 (px)。
         step_px: 采样窗步长 (px)。
         tilt: 是否启用倾斜相位。关闭时没有载波位移, 越界判据失去对象, 直接通过。
+        tilt_angle: 载波方向角 (CCD 像素坐标系, 自 ``+x`` 逆时针, 度)。
+            ``None`` = 自动: 抵消 SLM↔CCD 旋转差距, 位移严格平行 CCD 长边。
         ramp_periods: 采集时实际采过的倾斜相位周期。用于判断用户周期离标定档有多远
             —— 离得远时结论是**外推**来的, 额外给一条 warning。
 
@@ -160,6 +163,7 @@ def check_early_geometry(
 
     # 与 fit.geometry 同一实现 —— 同一批行 ⇒ 同一个矩阵 ⇒ 与拟合后判结论一致。
     from . import fit
+    from .carrier import carrier_shift_vec
 
     try:
         matrix, _spread = fit.geometry(usable)
@@ -168,7 +172,7 @@ def check_early_geometry(
         return EarlyGeometryResult(problems=(), ramp_matrix=None,
                                    displacement_px=None, zero_xy=zero_xy, checked=False)
 
-    offset_vec = np.asarray(matrix, dtype=float)[:, 0] / float(period)
+    offset_vec = carrier_shift_vec(matrix, period, angle_deg=tilt_angle)
     displacement = float(np.hypot(offset_vec[0], offset_vec[1]))
 
     problems = list(
@@ -181,6 +185,7 @@ def check_early_geometry(
             half_span_px=float(half_span_px),
             step_px=float(step_px),
             tilt=True,
+            tilt_angle=tilt_angle,
         )
     )
 

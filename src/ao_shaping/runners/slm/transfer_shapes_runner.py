@@ -108,6 +108,7 @@ def _validate_args(*, checkpoint: Path, out: Path, zero_xy, shapes, recipe: Stag
                    spectral_weight: float = 0.0, spectral_cutoff: float | None = None,
                    objective: str = "cv", weight_schedule: str = "constant",
                     tilt: bool = False, aspect_ratio: float = 2.0,
+                    tilt_angle: float | None = None,
                     hdr: bool = False,
                     hdr_exposures_ms: tuple[float, ...] | None = None) -> SimpleNamespace:
     """Build the argument namespace ``validate.run`` expects."""
@@ -140,7 +141,7 @@ def _validate_args(*, checkpoint: Path, out: Path, zero_xy, shapes, recipe: Stag
         accept_rel_tol=accept_rel_tol, accept_abs_tol=accept_abs_tol,
         spectral_weight=spectral_weight, spectral_cutoff=spectral_cutoff,
         weight_schedule=weight_schedule,
-        tilt=tilt, aspect_ratio=aspect_ratio,
+        tilt=tilt, aspect_ratio=aspect_ratio, tilt_angle=tilt_angle,
         hdr=bool(hdr),
         hdr_exposures_ms=tuple(hdr_exposures_ms) if hdr_exposures_ms is not None
         else DEFAULT_HDR_EXPOSURES_MS,
@@ -174,6 +175,7 @@ def _plan_dict(*, out: Path, execute: bool, **params: Any) -> dict[str, Any]:
                 spectral_cutoff=params["spectral_cutoff"],
                 objective=params["objective"], weight_schedule=params["weight_schedule"],
                 tilt=params.get("tilt", False), aspect_ratio=params.get("aspect_ratio", 2.0),
+                tilt_angle=params.get("tilt_angle"),
                 auto_reuse=params.get("auto_reuse", True),
                 stages=[dict(name=recipe.name, blocks=recipe.blocks, updates=recipe.updates,
                              bit_depth=recipe.bit_depth, ccd_check=recipe.ccd_check,
@@ -288,7 +290,7 @@ def _campaign_model_dirs(model_dir, out, camera, cam_id, slm_number, capture_gri
 
 
 
-def _campaign_seed_choice(seed_bakeoff, values, shapes, out, journal, model_640, zero_xy, device, camera, cam_id, slm_number, frames, side, period, window_span, window_step, zero_radius, resume, tilt, aspect_ratio, gs_seed, initial_phase, chosen):
+def _campaign_seed_choice(seed_bakeoff, values, shapes, out, journal, model_640, zero_xy, device, camera, cam_id, slm_number, frames, side, period, window_span, window_step, zero_radius, resume, tilt, aspect_ratio, tilt_angle, gs_seed, initial_phase, chosen):
     """Seed kind choice: measured bake-off or declared kinds (verbatim)."""
     if seed_bakeoff:
         for shape in shapes:
@@ -318,7 +320,7 @@ def _campaign_seed_choice(seed_bakeoff, values, shapes, out, journal, model_640,
                     cam_id=cam_id, slm_number=slm_number, frames=frames, side=side,
                     period=period, window_span=window_span, zero_radius=zero_radius,
                     window_step=window_step, blocks=0, updates=0, adaptive_exposure=False,
-                    tilt=tilt, aspect_ratio=aspect_ratio,
+                    tilt=tilt, aspect_ratio=aspect_ratio, tilt_angle=tilt_angle,
                     hdr=values.get("hdr", False),
                     hdr_exposures_ms=values.get("hdr_exposures_ms", DEFAULT_HDR_EXPOSURES_MS))
                 validate_stage.run(args)
@@ -543,6 +545,7 @@ def execute_campaign(*, out: Path, should_stop: Callable[[], bool] | None = None
     weight_schedule = values["weight_schedule"]
     tilt = bool(values["tilt"])
     aspect_ratio = float(values["aspect_ratio"])
+    tilt_angle = values.get("tilt_angle")
     auto_reuse = bool(values.get("auto_reuse", True))
     records_only = bool(values.get("records_only", False))
 
@@ -569,7 +572,7 @@ def execute_campaign(*, out: Path, should_stop: Callable[[], bool] | None = None
                                  camera, cam_id, slm_number, frames, side,
                                  period, window_span, window_step,
                                  zero_radius, resume, tilt, aspect_ratio,
-                                 gs_seed, initial_phase, chosen)
+                                 tilt_angle, gs_seed, initial_phase, chosen)
 
     # ------------------------------------------------------------- shaping
     recorder = _ts_make_recorder()
@@ -609,7 +612,7 @@ def execute_campaign(*, out: Path, should_stop: Callable[[], bool] | None = None
             accept_rel_tol=accept_rel_tol, accept_abs_tol=accept_abs_tol,
             spectral_weight=spectral_weight, spectral_cutoff=spectral_cutoff,
             objective=objective, weight_schedule=weight_schedule,
-            tilt=tilt, aspect_ratio=aspect_ratio,
+            tilt=tilt, aspect_ratio=aspect_ratio, tilt_angle=tilt_angle,
             hdr=values.get("hdr", False),
             hdr_exposures_ms=values.get("hdr_exposures_ms", DEFAULT_HDR_EXPOSURES_MS),
             should_stop=should_stop, session=session)
@@ -718,6 +721,7 @@ def run_stages(*, out: Path, shapes: list[str], order: str, resume: bool, journa
                spectral_cutoff: float | None = None,
                objective: str = "cv", weight_schedule: str = "constant",
                tilt: bool = False, aspect_ratio: float = 2.0,
+               tilt_angle: float | None = None,
                should_stop: Callable[[], bool] | None = None,
                session: object = None,
                hdr: bool = False,
@@ -793,7 +797,7 @@ def run_stages(*, out: Path, shapes: list[str], order: str, resume: bool, journa
             accept_rel_tol=accept_rel_tol, accept_abs_tol=accept_abs_tol,
             spectral_weight=spectral_weight, spectral_cutoff=spectral_cutoff,
             objective=objective, weight_schedule=weight_schedule,
-            tilt=tilt, aspect_ratio=aspect_ratio,
+            tilt=tilt, aspect_ratio=aspect_ratio, tilt_angle=tilt_angle,
             hdr=hdr, hdr_exposures_ms=hdr_exposures_ms)
         # validate.run only reads this optional flag; absent it keeps the
         # historical "new directory or fail" contract.
@@ -835,6 +839,9 @@ def run_stages(*, out: Path, shapes: list[str], order: str, resume: bool, journa
                    "由 --period 驱动的位移只在此开关打开时才生效。")
 @click.option("--aspect-ratio", type=float, default=2.0, show_default=True,
               help="矩形目标的长 : 短边比 (只对 --shapes rectangle 生效)")
+@click.option("--tilt-angle", type=float, default=None, show_default=True,
+              help="倾斜相位方向角 (度, CCD 像素坐标系自 +x 逆时针); 默认自动 = "
+                   "抵消 CCD↔SLM 旋转差距, 偏移沿 CCD 长边完全平行移动")
 @click.option("--window-span", type=float, default=820.0, show_default=True,
               help="相机窗口半宽 (CCD 原生像元)")
 @click.option("--window-step", type=float, default=4.0, show_default=True,
@@ -965,6 +972,7 @@ def run(out_dir: Path, shapes: tuple[str, ...], side: float, period: float, wind
         spectral_cutoff: float | None, objective: str,
         weight_schedule: str, auto_reuse: bool = True,
          tilt: bool = False, aspect_ratio: float = 2.0,
+         tilt_angle: float | None = None,
          hdr: bool = False,
          reuse_device_session: bool = False,
          hdr_exposures_ms: tuple[float, ...] | None = None) -> None:
@@ -1005,7 +1013,7 @@ def run(out_dir: Path, shapes: tuple[str, ...], side: float, period: float, wind
         spectral_weight=spectral_weight,
         spectral_cutoff=spectral_cutoff, objective=objective,
         weight_schedule=weight_schedule, tilt=tilt, aspect_ratio=aspect_ratio,
-        hdr=hdr, reuse_device_session=reuse_device_session,
+        tilt_angle=tilt_angle, hdr=hdr, reuse_device_session=reuse_device_session,
         hdr_exposures_ms=hdr_exposures_ms if hdr_exposures_ms is not None
         else DEFAULT_HDR_EXPOSURES_MS)
     plan = _plan_dict(out=out, execute=execute, **params)

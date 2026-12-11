@@ -50,6 +50,7 @@ __all__ = [
     "SHAPE_CHOICES",
     "SHAPE_LABELS",
     "STAGE_LABELS",
+    "TILT_ANGLE_SESSION_FIELD",
     "TILT_SESSION_FIELD",
     "TransferFormValues",
     "build_session",
@@ -70,6 +71,12 @@ TILT_SESSION_FIELD = "tilt"
 #: ``aspect_ratio`` 是**长/短比**（长边 = 短边 × 长/短比）。非矩形形状固定 ``1.0``。
 #: 与 ``TILT_SESSION_FIELD`` 一样以运行时属性挂在 :func:`build_session` 的返回值上。
 ASPECT_RATIO_SESSION_FIELD = "aspect_ratio"
+
+#: 物理 lane 消费倾斜相位**方向角**要找的会话字段名。语义：``None`` = 自动（由
+#: ``ramp_matrix`` 抵消 SLM↔CCD 旋转差距，位移严格平行 CCD 长边）；``float`` =
+#: 显式方向角（CCD 像素坐标系，自 ``+x`` 逆时针，度）。与 ``TILT_SESSION_FIELD``
+#: 一样以运行时属性挂在 :func:`build_session` 的返回值上。
+TILT_ANGLE_SESSION_FIELD = "tilt_angle"
 
 #: 未启用倾斜相位（tilt=False）时倾斜相位周期 / 位移不适用，需要屏蔽掉的 preflight 结论码。
 #: 没有倾斜相位把目标推出零级，这些判据（周期可表示性、位移是否溢出采样窗）就无从谈起。
@@ -199,6 +206,9 @@ class TransferFormValues:
             倾斜相位周期 / 位移不适用；``True`` 时用倾斜相位把目标推离零级。
         aspect_ratio: 矩形**长/短比**（仅 ``shapes`` 含 ``rectangle`` 时有意义，
             见 :data:`_RECT_ASPECT_MAX`）；非矩形形状固定 ``1.0``。
+        tilt_angle: 倾斜相位方向角（CCD 像素坐标系，自 ``+x`` 逆时针，度）。
+            ``None`` = 自动：由 ``ramp_matrix`` 抵消 SLM↔CCD 旋转差距，位移严格
+            平行 CCD 长边；仅 ``tilt=True`` 时有意义。
         period: 倾斜相位周期 (panel px)。
         count: 分组随机探针数（必须是 6 的倍数）。
         iterations: 模型参数拟合迭代数（最大预算；早停可提前终止）。
@@ -246,6 +256,9 @@ class TransferFormValues:
     tilt: bool = False
     aspect_ratio: float = 2.0
     period: float = 64.0
+    #: 倾斜相位方向角（CCD 像素坐标系，自 ``+x`` 逆时针，度）。``None`` = 自动：
+    #: 由 ``ramp_matrix`` 抵消 SLM↔CCD 旋转差距，位移严格平行 CCD 长边。
+    tilt_angle: float | None = None
     count: int = 24
     iterations: int = 200
     patience: int = 8
@@ -719,13 +732,17 @@ def build_session(
         # 桌面不暴露网格控件：采集网格由目标尺寸自动定（只升不降，见 decide_capture_grid）。
         auto_capture_grid=True,
     )
-    # ``TransferSession`` 没有 tilt / aspect_ratio 字段（workflow.py 不在写域），
-    # 物理 lane（``validate.run``）按 :data:`TILT_SESSION_FIELD` /
-    # :data:`ASPECT_RATIO_SESSION_FIELD` 这对契约字段名从会话上读，于是这里把
-    # 它们以运行时属性挂上去；``frozen`` 会话直接赋值会抛，故走 object.__setattr__。
+    # ``TransferSession`` 没有 tilt / aspect_ratio / tilt_angle 字段（workflow.py
+    # 不在写域），物理 lane（``validate.run``）按 :data:`TILT_SESSION_FIELD` /
+    # :data:`ASPECT_RATIO_SESSION_FIELD` / :data:`TILT_ANGLE_SESSION_FIELD` 这对
+    # 契约字段名从会话上读，于是这里把它们以运行时属性挂上去；``frozen`` 会话
+    # 直接赋值会抛，故走 object.__setattr__。
     object.__setattr__(session, TILT_SESSION_FIELD, bool(values.tilt))
     aspect_hook = 1.0
     if "rectangle" in (values.shapes or ()):
         aspect_hook = float(values.aspect_ratio)
     object.__setattr__(session, ASPECT_RATIO_SESSION_FIELD, aspect_hook)
+    object.__setattr__(
+        session, TILT_ANGLE_SESSION_FIELD, values.tilt_angle
+    )
     return session

@@ -244,3 +244,7 @@ tmp/*
 graphify*
 data*
 .scratch*
+docs/slm-200/_2026-12-11_19_32_20_887.avi
+docs/slm-200/性能测试-1.md
+err.txt
+**/out.json

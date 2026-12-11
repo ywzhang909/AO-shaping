@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 import re
 import sys
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 
 import pytest
@@ -37,7 +37,7 @@ def _values(**overrides: object) -> TransferFormValues:
 # --- 常量与默认值 -----------------------------------------------------------
 
 
-def test_the_public_contract_is_the_documented_twelve_names() -> None:
+def test_the_public_contract_is_the_documented_fifteen_names() -> None:
     assert set(params.__all__) == {
         "ACCEPTANCE_LOWER_DEFAULT",
         "ACCEPTANCE_UPPER_DEFAULT",
@@ -46,6 +46,7 @@ def test_the_public_contract_is_the_documented_twelve_names() -> None:
         "SHAPE_CHOICES",
         "SHAPE_LABELS",
         "STAGE_LABELS",
+        "TILT_ANGLE_SESSION_FIELD",
         "TILT_SESSION_FIELD",
         "TransferFormValues",
         "build_session",
@@ -342,6 +343,31 @@ def test_rectangle_session_mounts_its_aspect_ratio(tmp_path) -> None:
     )
     assert getattr(session, "tilt", None) is True
     assert getattr(session, "aspect_ratio", None) == 3.5
+
+
+def test_session_mounts_tilt_angle_auto_and_explicit(tmp_path) -> None:
+    """倾斜方向: 表单默认 ``None`` (= 自动, 沿 CCD 长边), 显式角度原样挂载。
+
+    物理 lane (``validate.run`` / ``workflow._offline_synthesize``) 靠这个运行时
+    属性决定载波方向，挂载值与表单口径必须一致。
+    """
+    auto = build_session(
+        TransferFormValues(shapes=("square",), tilt=True), out=tmp_path / "s_auto"
+    )
+    assert getattr(auto, "tilt", None) is True
+    assert getattr(auto, "tilt_angle", ...) is None
+
+    explicit = build_session(
+        TransferFormValues(shapes=("square",), tilt=True, tilt_angle=42.5),
+        out=tmp_path / "s_explicit",
+    )
+    assert getattr(explicit, "tilt_angle", ...) == 42.5
+
+
+def test_tilt_angle_field_name_matches_the_session_contract() -> None:
+    """字段名与物理 lane 读取的属性同名（改一边必须同时改另一边）。"""
+    assert params.TILT_ANGLE_SESSION_FIELD == "tilt_angle"
+    assert "tilt_angle" in {f.name for f in fields(TransferFormValues)}
 
 
 # --- 会话目录 ---------------------------------------------------------------

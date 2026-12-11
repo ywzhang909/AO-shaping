@@ -351,6 +351,7 @@ dataclass→click 参数绑定机制 (`Annotated[T, option(...)]` + `with_params
 | `slm/transfer/` | `device.py` | Which compute device the torch stages use (fit, synthesis, validation) |
 | `slm/transfer/` | `device_probe.py` | 设备自检 / 0级探测 / 自动 CCD 类型选择 (2026-11-08 新增, 跟进 `6b2bd260`): 探测层, 给定已打开的相机 (与可选 SLM) 做三件事, 全部 best-effort (`detect_ccd_type` 等) |
 | `slm/transfer/` | `early_geometry.py` | 采集阶段的几何预检 (免设备, 纯函数): 用新鲜采集的实测零位 + `fit.geometry(rows)` 现拟合的 ramp_matrix, 提前判目标在采样窗内的落点是否越界, 早于跑完采集+拟合把越界组合拦下来 (`EarlyGeometryResult`/`check_early_geometry`/`format_early_geometry`, `tilt=False` 直接通过); 接入点在 `workflow.py` 采集 stage 之后 |
+| `slm/transfer/` | `carrier.py` | 载波位移方向的单一实现 (2026-12-11 新增): `carrier_shift_vec(ramp_matrix, period, *, angle_deg=None, long_edge="x")` 把 SLM 载波频率向量换算成 CCD 位移向量 —— 幅度恒为 `|ramp_matrix[:,0]|/period`, 方向由 `angle_deg` 决定 (None=自动, 沿 CCD 长边; 显式为 CCD 像素坐标系自 `+x` 逆时针度), 取代 `preflight`/`early_geometry`/`validate`/`workflow` 四处硬编码的 x 轴位移; `auto_tilt_angle_deg` 给出抵消 CCD↔SLM 旋转差距的角度 (纯 numpy, 免设备/无 torch) |
 | `slm/transfer/` | `cold_start.py` | 无训练整形种子 (无相位恢复、无历史检查点) |
 | `slm/transfer/` | `exploration.py` | 已记录的非单调 CCD 探索 (champion 单独保留) |
 | `slm/transfer/` | `geometric_seed.py` | 可分离辐照传输 + 拟合光学给出的非 GS 方形种子 |

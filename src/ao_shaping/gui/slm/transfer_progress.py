@@ -45,6 +45,7 @@ import math
 import pickle
 import re
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -161,7 +162,8 @@ def collect_progress(
         if status == "pending" and first_started is not None and position - 1 < first_started:
             # 计划顺序即执行顺序：排在已开始阶段之前却仍待运行的，只可能是被跳过。
             status = "skipped"
-        stages.append(_stage_view(out, name, position, status, entry))
+        stages.append(_stage_view(out, name, position, status, entry,
+                                  _running_entry(entries, name)))
 
     current = _current_stage(stages, entries)
     counts = {key: 0 for key in STATUS_LABELS}
@@ -278,17 +280,66 @@ def _stamp(entry: Mapping[str, Any] | None, key: str) -> str | None:
     return str(value) if value else None
 
 
-def _duration(entry: Mapping[str, Any] | None) -> float | None:
+def _running_entry(
+    entries: Sequence[Mapping[str, Any]], name: str
+) -> Mapping[str, Any] | None:
+    """该段最近一条 ``running`` 记录（``journal.json`` 里段耗时从这里起算）。
+
+    ``workflow.stage()`` 把同一条记录从 ``running`` 改写成 ``complete``，所以工作流
+    journal 里没有独立的 ``running`` 条 —— 此时返回 ``None``，由 :func:`_duration`
+    用整条记录的起点时间戳兜底。runner 的 ``_Journal`` 反而每阶段写两条（running /
+    complete 各一），需要这条来给「缺 ``end``」的段补上起点。
+    """
+    for entry in reversed(entries):
+        if entry.get("stage") == name and entry.get("status") == "running":
+            return entry
+    return None
+
+
+def _duration(
+    entry: Mapping[str, Any] | None, started: Mapping[str, Any] | None = None
+) -> float | None:
+    """一段的墙钟秒数：``end`` 的单调时钟优先，``timestamp_utc`` 兜底。
+
+    工作流 journal 的记录自带 ``end``（``clock()`` 字典），起点是整条记录自己的
+    ``monotonic_ns``。runner 的 ``_Journal`` 每阶段写两条、且**不带** ``end`` ——
+    段尾就是 ``complete`` 条自己的时间戳，起点是 :func:`_running_entry` 找到的那条
+    ``running`` 记录。两者都读不到（仍 in-progress 的单条记录）时宁可不显示耗时，
+    也不填一个假数。
+    """
     if entry is None:
         return None
+    # 工作流仍在 running 的单条记录：``_running_entry`` 找到的就是这条本身，起点与
+    # 段尾重合，不能当「已有结束点」处理 —— 否则会显示 0.0 的假耗时。
+    if started is entry:
+        started = None
     end = entry.get("end")
-    if not isinstance(end, Mapping):
-        return None
+    end_ns = end.get("monotonic_ns") if isinstance(end, Mapping) else None
+    start_ns = started.get("monotonic_ns") if started is not None else entry.get("monotonic_ns")
+    if end_ns is None:
+        # 缺 ``end``：只有 runner ``_Journal``（每阶段 running/complete 两条）能补出
+        # 段尾 —— 用 ``complete`` 条自己的单调时钟；单条仍在 running 的段没有结束点。
+        if started is None:
+            return None
+        end_ns = entry.get("monotonic_ns")
+    if isinstance(start_ns, (int, float)) and isinstance(end_ns, (int, float)) \
+            and end_ns >= start_ns:
+        return (end_ns - start_ns) / 1e9
+    # ISO 时间戳兜底：``end`` 字典取自己的 ``timestamp_utc``；缺 ``end`` 时取整条记录。
     try:
-        seconds = (float(end["monotonic_ns"]) - float(entry["monotonic_ns"])) / 1e9
-    except (KeyError, TypeError, ValueError):
+        start_text = (started.get("timestamp_utc") if started is not None
+                      else entry.get("timestamp_utc"))
+        if isinstance(end, Mapping):
+            end_text = end.get("timestamp_utc")
+        elif started is not None:
+            end_text = entry.get("timestamp_utc")
+        else:
+            return None
+        start = datetime.fromisoformat(str(start_text))
+        finish = datetime.fromisoformat(str(end_text))
+    except (TypeError, ValueError):
         return None
-    return seconds if seconds >= 0 else None
+    return max(0.0, (finish - start).total_seconds())
 
 
 def _stage_view(
@@ -297,21 +348,25 @@ def _stage_view(
     position: int,
     status: str,
     entry: Mapping[str, Any] | None,
+    started: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     metrics, details = _stage_metrics(out, name)
     error = entry.get("error") if entry is not None else None
     if error:
         details.insert(0, f"错误：{error}")
-    duration = _duration(entry)
+    duration = _duration(entry, started)
     if duration is not None:
         metrics.append(_num("duration", "耗时", duration, digits=1, suffix=" s"))
+    started_view = started if started is not entry else None
     return {
         "name": name,
         "label": STAGE_LABELS.get(name, name),
         "status": status,
         "index": position,
-        "started": _stamp(entry, "timestamp_utc"),
-        "ended": _stamp(entry, "end"),
+        "started": _stamp(started_view, "timestamp_utc") if started_view is not None
+                    else _stamp(entry, "timestamp_utc"),
+        "ended": _stamp(entry, "end") or (_stamp(entry, "timestamp_utc")
+                                          if started_view is not None else None),
         "duration_s": duration,
         "error": str(error) if error else None,
         "metrics": metrics,

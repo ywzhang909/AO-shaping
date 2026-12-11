@@ -41,6 +41,7 @@ from typing import Sequence
 
 import numpy as np
 
+from ao_shaping.tools.slm.transfer.carrier import carrier_shift_vec
 from ao_shaping.tools.slm.transfer.protocol import (
     FixedAperture,
     acceptance_gate,
@@ -329,6 +330,7 @@ def check_geometry(
     half_span_px: float = HALF_SPAN_PX,
     step_px: float = STEP_PX,
     tilt: bool = True,
+    tilt_angle: float | None = None,
 ) -> list[Problem]:
     """用**实测**零点与拟合倾斜相位复算目标几何（采集/拟合之后、CCD 分块之前）。
 
@@ -345,6 +347,9 @@ def check_geometry(
         step_px: 采样窗步长（px）。
         tilt: 是否启用倾斜相位（把目标推离零级）。关闭时没有载波位移，
             本预检的「位移越界/目标出窗」判据失去对象，直接返回通过。
+        tilt_angle: 载波方向角（CCD 像素坐标系，自 ``+x`` 逆时针，度）。
+            ``None`` = 自动：抵消 SLM↔CCD 旋转差距，位移严格平行 CCD 长边
+            （见 :func:`carrier.carrier_shift_vec`）。
 
     Returns:
         检查结论列表（空列表 = 通过）。
@@ -369,7 +374,11 @@ def check_geometry(
             )
         ]
 
-    offset_vec = matrix[:, 0] / float(period)
+    offset_vec = carrier_shift_vec(
+        matrix,
+        period,
+        angle_deg=tilt_angle,
+    )
     offset = float(np.hypot(offset_vec[0], offset_vec[1]))
     centre = np.asarray(zero_xy, dtype=float) + offset_vec
     xy = recentre_window(tuple(float(v) for v in zero_xy), half_span_px=half_span_px, step_px=step_px)

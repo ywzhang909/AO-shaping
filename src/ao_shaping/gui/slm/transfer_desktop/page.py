@@ -73,6 +73,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QFrame,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -127,6 +128,11 @@ _POLL_MS = 1000
 
 #: 左侧表单列宽度 (px)。够放下「标签 + 控件」, 又不至于把右侧阶段表挤没。
 _FORM_WIDTH = 560
+
+#: 目标边长输入框的最大宽度 (px)。QFormLayout 的字段列宽由「最宽的字段行」决定
+#: (目标形状一排 6 个单选钮曾把整列撑到 ~480px), 结果把「读取零级」按钮挤出可视
+#: 区并出现横向滚动条。这里把边长框钳到紧凑宽度, 让「读取零级」紧跟在框后。
+_SIDE_SPIN_MAX_W = 106
 
 #: 关窗时等在飞会话落地的上限 (s)。会话没有取消接口, 无限等会把宿主窗口冻住。
 _CLOSE_GRACE_S = 5.0
@@ -1051,19 +1057,21 @@ class TransferPage(QWidget):
         self._shape_group = QButtonGroup(self)
         self._shape_group.setExclusive(True)
         shape_host = QWidget()
-        shape_row = QHBoxLayout(shape_host)
+        # 6 个形状单选钮排成 2 列 × 3 行: 一行排 6 个会把表单字段列撑到 ~480px,
+        # 挤掉「读取零级」按钮并触发横向滚动条 (见 _SIDE_SPIN_MAX_W 注释)。
+        shape_row = QGridLayout(shape_host)
         shape_row.setContentsMargins(0, 0, 0, 0)
-        shape_row.setSpacing(12)
-        for name in params.SHAPE_CHOICES:
+        shape_row.setHorizontalSpacing(12)
+        shape_row.setVerticalSpacing(4)
+        for i, name in enumerate(params.SHAPE_CHOICES):
             radio = self._radio(
                 params.SHAPE_LABELS.get(name, name), name in _DEFAULTS.shapes
             )
             self._shape_group.addButton(radio)
             self._shapes[name] = radio
-            shape_row.addWidget(radio)
+            shape_row.addWidget(radio, i // 2, i % 2)
             # 勾选 rectangle 时显示「长边」框、把「边长」当短边; 其余形状隐藏长边框。
             radio.toggled.connect(self._sync_shape_widgets)
-        shape_row.addStretch(1)
 
         self._side = self._dspin(
             _DEFAULTS.side, 8.0, _SIDE_MAX_CONSERVATIVE_PX, step=5.0
@@ -1081,6 +1089,10 @@ class TransferPage(QWidget):
         side_qh.setSpacing(8)
         side_qh.addWidget(self._side, 1)
         side_qh.addWidget(self._side_long, 1)
+        # 钳住宽度: 否则边长框被表单字段列撑到 ~390px 长, 把「读取零级」顶出可视区。
+        for spin in (self._side, self._side_long):
+            spin.setMaximumWidth(_SIDE_SPIN_MAX_W)
+        self._side_host.setMaximumWidth(2 * _SIDE_SPIN_MAX_W + 8)
         self._period = self._dspin(_DEFAULTS.period, 4.0, 1024.0, step=1.0)
 
         # 倾斜相位开关: 默认关。关了之后目标留在 0 级 (zero order)、周期不适用,
@@ -1091,6 +1103,22 @@ class TransferPage(QWidget):
             "关（默认）= 目标留在 0 级, 倾斜相位周期无意义"
         )
         self._tilt.toggled.connect(self._sync_tilt)
+
+        # 倾斜方向: 自动（默认）= 抵消 SLM↔CCD 旋转差距, 位移严格沿 CCD 长边
+        # （载波频率方向由 ramp_matrix 反解, 而非硬编码 x 轴标定斜坡）;
+        # 取消勾选 = 用下方方向角显式指定 (CCD 像素坐标系, 自 +x 逆时针, 度)。
+        self._tilt_auto = self._check("倾斜方向：自动（沿 CCD 长边）", True)
+        self._tilt_auto.setToolTip(
+            "开（默认）= 自动标定抵消 CCD 与 SLM 的旋转差距, 让偏移在 CCD 上沿"
+            "长边方向完全平行移动; 关 = 用下方「倾斜方向角」显式指定偏移方向"
+        )
+        self._tilt_auto.toggled.connect(self._sync_tilt)
+        self._tilt_angle = self._dspin(0.0, -360.0, 360.0, step=1.0)
+        self._tilt_angle.setSuffix(" °")
+        self._tilt_angle.setToolTip(
+            "倾斜相位（载波）把目标推离 0 级的偏移方向, CCD 像素坐标系, 自 +x 轴"
+            "逆时针为正。仅「倾斜方向：自动」取消勾选时生效"
+        )
 
         # ABBA 交错测量 配对验收: 默认关 (只按模型损失接受, 跳过 CCD 实测配对与方向核对)。
         self._abba = self._check("ABBA 交错测量 配对验收（CCD 实测）", _DEFAULTS.abba)
@@ -1217,6 +1245,8 @@ class TransferPage(QWidget):
         form.addRow("目标短边 / 边长（CCD px）", side_row)
         form.addRow("倾斜相位周期（面板 px）", self._period)
         form.addRow(self._tilt)
+        form.addRow(self._tilt_auto)
+        form.addRow("倾斜方向角（°，自 CCD +x 逆时针）", self._tilt_angle)
         form.addRow("配对验收", self._abba)
         layout.addLayout(form)
 
@@ -1489,6 +1519,10 @@ class TransferPage(QWidget):
             tilt=bool(self._tilt.isChecked()),
             aspect_ratio=aspect_ratio,
             period=float(self._period.value()),
+            tilt_angle=(
+                None if bool(self._tilt_auto.isChecked())
+                else float(self._tilt_angle.value())
+            ),
             camera=str(self._camera.currentData()),
             cam_id=int(self._cam_id.value()),
             slm_number=int(self._slm_number.value()),
@@ -1655,11 +1689,25 @@ class TransferPage(QWidget):
             self._side.setToolTip("目标边长（CCD px）")
 
     def _sync_tilt(self) -> None:
-        """倾斜相位关（默认）时目标留在 0 级, 周期框禁用置灰; 开时恢复。"""
+        """倾斜相位关（默认）时目标留在 0 级, 周期/方向框禁用置灰; 开时恢复。"""
         enabled = bool(self._tilt.isChecked())
         self._period.setEnabled(enabled)
         self._period.setToolTip(
             None if enabled else "倾斜相位关闭：目标留在 0 级，周期无意义"
+        )
+        # 方向角框只在「倾斜开 + 关自动」时可点; 自动时禁用并置灰。
+        angle_enabled = enabled and not bool(self._tilt_auto.isChecked())
+        self._tilt_angle.setEnabled(angle_enabled)
+        self._tilt_angle.setToolTip(
+            None
+            if angle_enabled
+            else "自动方向：由标定抵消 CCD↔SLM 旋转差距，偏移沿 CCD 长边"
+        )
+        self._tilt_auto.setEnabled(enabled)
+        self._tilt_auto.setToolTip(
+            None
+            if enabled
+            else "倾斜相位关闭：目标留在 0 级，方向无意义"
         )
 
     def _sync_acceptance(self) -> None:
@@ -1817,6 +1865,8 @@ class TransferPage(QWidget):
             self._side,
             self._side_long,
             self._tilt,
+            self._tilt_auto,
+            self._tilt_angle,
             self._accept,
             self._reuse_latest,
             self._phase_lr,
@@ -1830,6 +1880,11 @@ class TransferPage(QWidget):
             widget.setEnabled(enabled)
         # 倾斜相位周期只在开启时才能点; 运行中一律锁。
         self._period.setEnabled(enabled and self._tilt.isChecked())
+        # 倾斜方向: 自动框只在开启倾斜时能点; 方向角还需「关自动」才可点。
+        self._tilt_auto.setEnabled(enabled and self._tilt.isChecked())
+        self._tilt_angle.setEnabled(
+            enabled and self._tilt.isChecked() and not self._tilt_auto.isChecked()
+        )
         # 验收阈值上下界只在循环开启时才能点; 运行中一律锁。
         self._accept_lower.setEnabled(enabled and self._accept.isChecked())
         self._accept_upper.setEnabled(enabled and self._accept.isChecked())

@@ -1043,6 +1043,7 @@ def _acquire_session_dataset(
                 half_span_px=config.window_span,
                 step_px=config.window_step,
                 tilt=getattr(config, "tilt", False),
+                tilt_angle=getattr(config, "tilt_angle", None),
             )
             if early.ok:
                 text = format_early_geometry(early)
@@ -1104,6 +1105,7 @@ def _round_geometry_preflight(config, *, dataset, checkpoint):
         half_span_px=float(config.window_span),
         step_px=float(config.window_step),
         tilt=getattr(config, "tilt", False),
+        tilt_angle=getattr(config, "tilt_angle", None),
     )
     geometry_errors = [
         problem for problem in geometry_problems if problem.severity == "error"
@@ -1123,6 +1125,7 @@ def _offline_synthesize(config, *, checkpoint, zero, reference, out, device):
     and the run is stamped with the device that actually produced it.
     """
     from . import validate
+    from .carrier import carrier_shift_vec
 
     from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
         FrozenDefocusForward,
@@ -1140,7 +1143,11 @@ def _offline_synthesize(config, *, checkpoint, zero, reference, out, device):
     forward.exposure_ms = float(reference["exposure_ms"])
     tilt = bool(getattr(config, "tilt", False))
     shift = (
-        np.asarray(params.ramp_matrix)[:, 0] / config.period
+        carrier_shift_vec(
+            params.ramp_matrix,
+            config.period,
+            angle_deg=getattr(config, "tilt_angle", None),
+        )
         if tilt
         else np.zeros(2, dtype=float)
     )
