@@ -86,6 +86,17 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/target_phase_tool_20261211/commands.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；本方向完整执行命令与退出码记录",
+        note="仅记录实际执行证据；硬件占用与释放另见主报告。",
+    ),
+    "report/shape_trials/target_phase_tool_20261211/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；现场观测适配、分批次冻结口径复算和灰度盘往返核验",
+        note="分母严格取对应实测批次；模型预测不能替代实测收益。硬件验证状态以报告正文为准。",
+        extra_scripts=("scripts/slm/target_phase_predict_20261211.py", "scripts/slm/target_phase_metric_adapter_20261211.py", "scripts/slm/target_phase_tool_capture_20261211.py", "scripts/slm/target_phase_tool_audit_20261211.py"),
+    ),
     "report/shape_trials/target_phase_offzero_20261211/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线+硬件；SLM #1 / Daheng 全幅 Mono12 同会话对照，设备已正常释放",
