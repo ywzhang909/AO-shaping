@@ -7,6 +7,14 @@
 > **验证脚本**：`scripts/slm/pupil_boundary_signal_validate_20261211.py`（只读分析，不写盘）
 > **页面**：http://127.0.0.1:3425/a/n3fn2eirhmkyd2blhvel7fmhaa/
 
+> **状态更新（2026-12-12）**：本文档 §0 结论 #4「受照光瞳边界在现有采集口径下仍不可定位」与 §7「提高探针光量是前提」，已被
+> [`pupil_plus1_boundary_offline_20261211.md`](../../report/shape_trials/forward_baseline_20261210/pupil_plus1_boundary_offline_20261211.md)
+> 部分替代：`data/capture/pupil_gate_20261211/occlude_scan_knee_r2/` 批次**含满 2π 32 级 ramp blaze**（此前「无 blaze」结论作废），
+> 逐帧显式隔离 +1 级瓣后裁定 **DEFINABLE**——E1 饱和膝 **r\*=480 px**（r∈[600,800] 平台相对波动 0.34%）、r50/r1pct 于 r≈360 px 与 0 级同宽；
+> 观测量冻结为「E1 饱和膝 r\* + r50 宽度收敛」，预注册的 r99 匹配门在该信号上不成立、**不用 r99**。
+> 因此机上光瞳边界定位的前提（可测一级特征）在该 blaze 批次上已满足，`r\*` 取代 §7 的「探针光量递推」作为下一步边界采集的冻结观测量；
+> RELPROF / ZOD / 物理锚定门限在无 blaze 批次仍按本文档判据使用。
+
 ## 0. 摘要
 
 S2b3 的扇区收敛采集中，一级窗能量信号给出 `r99` 中位数 166.16 px、跨信号极差 920.90 px，最终裁定 `FALLING_EDGE_UNCONVERGED`，即该信号无法定位受照光瞳边界。本文档不复用该信号，而是重新定义一个**自定位、差分基线、以探针自身一级衍射特征为测量对象**的径向信号（RELPROF）与一个独立的**零级亏空**守恒信号（ZOD），并把「是否有可测特征」作为先决判据（检测门限）而非由能量累加强行给出一个边界。
