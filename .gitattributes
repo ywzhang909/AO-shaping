@@ -1,0 +1,5 @@
+# Windows 批处理必须用 CRLF: cmd.exe 解析 LF-only 的 .bat/.cmd 时会在
+# 512 字节块边界丢字符, 表现为 "'em' 不是内部或外部命令" 一类乱码并直接
+# 启动失败 (2026-12-11 start_beam_quality.bat 实测)。这里锁定签出为 CRLF。
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
