@@ -8,6 +8,10 @@ sat 0），确认光确实到达相机。本入口只做第 2 步上机采集，
 
 流程（全部判据/分母显式，无跨曝光混用）
 --------------------------------------
+0. **开相机前防撞（只读）**：取锁前、以及持锁空等后开相机前，各做一次
+   ``data/debug`` 两次快照扫描（间隔 2–3 s，排除本次 out-dir）；仅以「两快照间
+   持续写入/新文件/活锁写入」判阻塞，静态旧成功目录不算。命中即退出 3（未 open），
+   不自动等待抢机。-8/-1005/-10002 视为物理层停点，只判一次不重试。
 1. **逐盘曝光门禁**：对 flat(gray0)、cross 反演、cross 迁移 final、
    star 反演、star 迁移 final 五个盘，各自从 ``--exposure-start``（默认 0.05 ms）
    起跑标准门禁（峰值 2000–3600、饱和 0、最多 8 次的比例受限搜索），
@@ -39,7 +43,7 @@ sat 0），确认光确实到达相机。本入口只做第 2 步上机采集，
 
     .\\.venv\\Scripts\\python.exe scripts/slm/target_phase_pair_capture_20261211.py ^
         --plates-dir data/debug/target_phase_tool_20261211/phases ^
-        --out-dir data/debug/target_phase_tool_20261211/pair_capture_live ^
+        --out-dir data/debug/target_phase_tool_20261211/pair_capture_retry ^
         --wait-until-idle 900 --post-acquire-delay-s 210
 """
 from __future__ import annotations
@@ -48,6 +52,7 @@ import argparse
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -67,7 +72,7 @@ from scripts.slm import target_phase_tool_capture_20261211 as tool
 
 SELF_PATH = Path(__file__).resolve()
 DEFAULT_PLATES = REPO_ROOT / "data/debug/target_phase_tool_20261211/phases"
-DEFAULT_OUT = REPO_ROOT / "data/debug/target_phase_tool_20261211/pair_capture_live"
+DEFAULT_OUT = REPO_ROOT / "data/debug/target_phase_tool_20261211/pair_capture_retry"
 
 #: 曝光门禁参数（与旧采集器冻结口径一致）。
 PEAK_MIN = float(legacy.EXPOSURE_PEAK_MIN)      # 2000
@@ -90,6 +95,16 @@ GATE_PLATES: tuple[tuple[str, str | None, str | None], ...] = (
 PAIR_SIDES = (("inversion", "inversion"), ("transfer_final", "transfer"))
 
 JOINT_CRITERION = "EE_ROI↑ AND core CV↓ AND target Pearson↑（反演 vs 迁移 final，同曝光；仅未扣减）"
+
+#: 开相机前「防撞」只读扫描（见 ``_scan_debug_activity``）。
+DEBUG_ACTIVITY_ROOT = REPO_ROOT / "data/debug"
+ACTIVITY_WINDOW_S = 2.5      # 两次快照间隔（秒）
+ACTIVITY_RECENT_S = 600.0    # 只看最近 10 min 有过写(mtime)的候选，控制扫描量
+ACTIVITY_SUFFIXES = (".npy", ".npz", ".json", ".jsonl", ".log", ".csv", ".txt")
+ACTIVITY_NAMES = ("run_success", "manifest.json", "capture_manifest.json")
+
+#: 设备物理层错误：-10002 未找到USB设备 / -8 AccessException / -1005；均只判一次不重试。
+_PHYSICAL_STOP_RE = re.compile(r"(?<!\d)-8(?!\d)|(?<!\d)-1005(?!\d)|AccessException")
 
 
 # --------------------------------------------------------------------------- #
@@ -143,6 +158,127 @@ def _delta_and_verdict(inv: dict[str, Any], tr: dict[str, Any]) -> dict[str, Any
             "target_pearson": "raw frame/original target (un-subtracted)",
         },
     }
+
+
+# --------------------------------------------------------------------------- #
+# 开相机前防撞：data/debug 只读活动扫描（不抢机）
+# --------------------------------------------------------------------------- #
+def _is_activity_artifact(name: str) -> bool:
+    """采集产物/锁/完成标记才计入候选，避免把无关小文件当活动。"""
+    low = name.lower()
+    if low.endswith(".lock") or low == "lock":
+        return True
+    if low in ACTIVITY_NAMES:
+        return True
+    return low.endswith(ACTIVITY_SUFFIXES)
+
+
+def _is_under(path: Path, roots: tuple[Path, ...]) -> bool:
+    try:
+        p = path.resolve()
+    except OSError:
+        return False
+    return any(p == r or r in p.parents for r in roots)
+
+
+def _snapshot_activity(root: Path, excluded: tuple[Path, ...],
+                       cutoff_s: float) -> dict[str, tuple[int, int]]:
+    """只读遍历 ``root``，返回候选文件 -> (size, mtime_ns)。
+
+    仅收 mtime >= cutoff 的候选以控制扫描量；新出现的文件必然是新 mtime，
+    因此不影响「两快照间新建」的判定。
+    """
+    snap: dict[str, tuple[int, int]] = {}
+    for dirpath, dirnames, filenames in os.walk(root, onerror=lambda exc: None):
+        d = Path(dirpath)
+        if _is_under(d, excluded):
+            dirnames[:] = []
+            continue
+        dirnames[:] = [n for n in dirnames if not _is_under(d / n, excluded)]
+        for fn in filenames:
+            if not _is_activity_artifact(fn):
+                continue
+            fp = d / fn
+            try:
+                st = fp.stat()
+            except OSError:
+                continue
+            if st.st_mtime < cutoff_s:
+                continue
+            rel = str(fp.relative_to(root)).replace("\\", "/")
+            snap[rel] = (int(st.st_size), int(st.st_mtime_ns))
+    return snap
+
+
+def _scan_debug_activity(root: Path, *, exclude: list[Path],
+                         window_s: float = ACTIVITY_WINDOW_S,
+                         recent_s: float = ACTIVITY_RECENT_S,
+                         sleep: Any = time.sleep) -> dict[str, Any]:
+    """两次只读快照，判定 data/debug 是否有别的采集正在写。
+
+    **阻塞证据**只取「两快照间：(a) 文件 size/mtime 变化、(b) 新文件出现、
+    (c) 活锁/run_success 被写入」。静态的旧成功目录（run_success/manifest 均未
+    变化）不计入阻塞，避免把刚收尾的静态结果误判成正在采集。
+
+    局限（如实标注）：共享文件系统上这一判定是**时间窗内**的尽力而为，无法
+    原子区分「持有但不写」的锁；但对进行中的采集（持续写 npy/journal）有效。
+    """
+    root = Path(root)
+    excl = tuple(Path(p).resolve() for p in exclude)
+    cutoff1 = time.time() - float(recent_s)
+    first = _snapshot_activity(root, excl, cutoff1)
+    first_utc = tool._utc_now()
+    sleep(float(window_s))
+    cutoff2 = time.time() - float(recent_s)
+    second = _snapshot_activity(root, excl, cutoff2)
+    second_utc = tool._utc_now()
+
+    active: dict[str, set[str]] = {}
+
+    def _mark(rel: str, reason: str) -> None:
+        active.setdefault(rel, set()).add(reason)
+
+    for rel, sig2 in second.items():
+        if rel in first:
+            if first[rel] != sig2:
+                _mark(rel, "两快照间 size/mtime 变化（持续写入）")
+        else:
+            _mark(rel, "两快照间新出现（正在写入/新建）")
+        low = rel.rsplit("/", 1)[-1].lower()
+        is_lock = low.endswith(".lock") or low == "lock"
+        is_done = low == "run_success"
+        if (is_lock or is_done) and (rel not in first or first[rel] != sig2):
+            _mark(rel, "活锁/完成标记在两快照间写入")
+
+    active_list = [
+        {"path": rel,
+         "dir": str((root / rel).parent.relative_to(root)).replace("\\", "/") or ".",
+         "reasons": sorted(rs)}
+        for rel, rs in sorted(active.items())
+    ]
+    dirs = sorted({a["dir"] for a in active_list})
+    blocking = bool(active_list)
+    return {
+        "root": str(root.resolve()),
+        "excluded": [str(e) for e in excl],
+        "window_s": float(window_s),
+        "recent_window_s": float(recent_s),
+        "snapshot_first_utc": first_utc,
+        "snapshot_second_utc": second_utc,
+        "candidate_files": len(second),
+        "active": active_list,
+        "active_dirs": dirs,
+        "blocking": blocking,
+        "reason": (("data/debug 检测到其它采集正在写: " + ", ".join(dirs))
+                   if blocking else None),
+        "note": ("只读时间窗快照：共享 fs 无法原子判定『持有但不写』的锁，"
+                 "仅以两快照间持续写入/新文件/活锁写入为阻塞证据"),
+    }
+
+
+def _looks_physical_stop(text: str) -> bool:
+    """设备物理层错误：-10002 / -8 AccessException / -1005，均只判一次不重试。"""
+    return tool._looks_absent(text) or bool(_PHYSICAL_STOP_RE.search(text))
 
 
 # --------------------------------------------------------------------------- #
@@ -330,6 +466,9 @@ def _dry_run(plate_set: tool.PlateSet, ns: argparse.Namespace) -> int:
                 "无共同曝光则 matched=False 并停后续")
     logger.info("[drift] <= {} px（既有冻结方式：measure_spot 质心欧氏距离，"
                 "参照第 1 阶段 flat）", DRIFT_MAX_PX)
+    logger.info("[guard] 取锁前与开相机前各一次 data/debug 只读两次快照扫描"
+                "（间隔 {}s，排除 out-dir）；仅持续写入/新文件/活锁写入判阻塞，"
+                "命中退出 3 不抢机", ACTIVITY_WINDOW_S)
     logger.info("[criteria] {}", JOINT_CRITERION)
     logger.info("[identity] 期望 cam_type={} cam_id={} ip={} bit_depth={} "
                 "full_shape_wh={} | slm #{} wavelength={}nm drive_board={}",
@@ -338,7 +477,7 @@ def _dry_run(plate_set: tool.PlateSet, ns: argparse.Namespace) -> int:
                 tool.EXPECTED_SLM_NUMBER, tool.EXPECTED_SLM_WAVELENGTH_NM,
                 tool.EXPECTED_SLM_DRIVE_BOARD)
     logger.info("[out] {}", Path(ns.out_dir).resolve())
-    logger.info("[note] 第 1 步三档探针已通过，本入口不重做三档探针，也不进入目标对照")
+    logger.info("[note] 不重做三档探针；通过逐盘门禁后进入同曝光目标对照")
     logger.info("[command] {}", _live_command(ns))
     return 0
 
@@ -352,6 +491,22 @@ def _run_live(plate_set: tool.PlateSet, ns: argparse.Namespace) -> int:
         logger.error("[out] {} 非空，拒绝覆盖已有采集", out_dir)
         return 3
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    # 🔴 取锁前防撞：data/debug 只读活动扫描（排除本次 out-dir），不抢机。
+    activity_before_lock = _scan_debug_activity(
+        DEBUG_ACTIVITY_ROOT, exclude=[out_dir])
+    if activity_before_lock["blocking"]:
+        logger.error("[guard] 取锁前 data/debug 有其它采集在写 {}；不抢机，退出 3",
+                     activity_before_lock["active_dirs"])
+        try:
+            (out_dir / "activity_preflight.json").write_text(
+                json.dumps({"stage": "before_lock", **activity_before_lock},
+                           ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            logger.exception("[guard] 写 activity_preflight 失败")
+        return 3
+    logger.info("[guard] 取锁前 data/debug 无持续写入（候选 {} 个）",
+                activity_before_lock["candidate_files"])
 
     deadline = time.monotonic() + max(0.0, float(ns.wait_until_idle))
     hits = tool._wait_for_camera_idle(deadline)
@@ -418,6 +573,7 @@ def _run_live(plate_set: tool.PlateSet, ns: argparse.Namespace) -> int:
                 "encoding": plate_set.manifest["gray_encoding"],
                 "path": "display_data(gray993) direct; no 1023 radian re-encoding"},
             "geometry_preflight": plate_set.geometry,
+            "activity_checks": {"before_lock": activity_before_lock},
             "criteria": {"joint": JOINT_CRITERION,
                          "metric_scope": "un-subtracted only"},
             "exposure_gate": {},
@@ -427,6 +583,19 @@ def _run_live(plate_set: tool.PlateSet, ns: argparse.Namespace) -> int:
         }
         rec = legacy.Recorder(out_dir, manifest)
         tool._preload_gray_lookup(plate_set)
+
+        # 🔴 持锁且空等后、开相机前二次防撞：只读扫描；发现持续写入即停（未 open）。
+        activity_before_camera = _scan_debug_activity(
+            DEBUG_ACTIVITY_ROOT, exclude=[out_dir])
+        manifest["activity_checks"]["before_camera_open"] = activity_before_camera
+        rec.flush()
+        if activity_before_camera["blocking"]:
+            raise tool.CameraBusyStop(
+                "持锁后 data/debug 检测到其它采集在写 "
+                + ", ".join(activity_before_camera["active_dirs"])
+                + "；不抢机，未 open 相机")
+        logger.info("[guard] 开相机前 data/debug 无持续写入（候选 {} 个）",
+                    activity_before_camera["candidate_files"])
 
         cam = _create_camera(ns, float(ns.exposure_start))
         tool._open_once(cam, "相机")
@@ -474,7 +643,7 @@ def _run_live(plate_set: tool.PlateSet, ns: argparse.Namespace) -> int:
             gate_results[label] = gate_res
             manifest["exposure_gate"][label] = {k: v for k, v in gate_res.items()
                                                 if k != "frame"}
-            logger.info("[gate/%s] converged=%s exposure=%.6f peak=%s sat=%s",
+            logger.info("[gate/{}] converged={} exposure={} peak={} sat={}",
                         label, gate_res["converged"], gate_res["exposure_ms"],
                         gate_res["peak"], gate_res["saturated_px"])
             if label == "flat_gray0":
@@ -572,8 +741,8 @@ def _run_live(plate_set: tool.PlateSet, ns: argparse.Namespace) -> int:
                 "criteria": JOINT_CRITERION}
             manifest["shapes"][shape] = shape_result
             rec.flush()
-            logger.info("[shape/%s] E_common=%.6f ee_roi(inv/tr)=%.4f/%.4f "
-                        "cv=%s/%s pearson=%.4f/%.4f wins=%s", shape, E_s,
+            logger.info("[shape/{}] E_common={} ee_roi(inv/tr)={}/{} "
+                        "cv={}/{} pearson={}/{} wins={}", shape, E_s,
                         m_inv["ee_roi"], m_tr["ee_roi"],
                         f"{m_inv['cv']:.4f}" if m_inv["cv"] is not None else "None",
                         f"{m_tr['cv']:.4f}" if m_tr["cv"] is not None else "None",
@@ -610,8 +779,10 @@ def _run_live(plate_set: tool.PlateSet, ns: argparse.Namespace) -> int:
         return 2
     except Exception as exc:
         manifest["stop_reason"] = repr(exc)
-        if tool._looks_absent(f"{type(exc).__name__}: {exc}"):
-            logger.error("[device] -10002/未找到USB设备，只判一次不重试: {!r}", exc)
+        text = f"{type(exc).__name__}: {exc}"
+        if _looks_physical_stop(text):
+            logger.error("[device] 物理层停点(-10002/-8/-1005)，只判一次不重试: {!r}",
+                         exc)
             if rec is not None:
                 rec.flush()
             return 4

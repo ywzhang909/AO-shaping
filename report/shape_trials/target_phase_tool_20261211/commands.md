@@ -173,6 +173,31 @@ uv run python scripts/slm/target_phase_exposure_probe_20261211.py --out-dir data
 
 ## 第 2 步逐盘与共同曝光采集
 
+### 防撞修正后重试
+
+```powershell
+uv run python scripts/slm/target_phase_pair_capture_20261211.py --plates-dir data/debug/target_phase_tool_20261211/phases --out-dir data/debug/target_phase_tool_20261211/pair_capture_retry --exposure-start 0.05 --exposure-limit-ms 300 --wait-until-idle 900 --post-acquire-delay-s 210
+```
+
+退出码 1：`逐盘门禁失败 cross_inversion: 8 次未收敛 (last peak=1068 sat=0)`。两次防撞检查均 `candidate_files=0 blocking=false active_dirs=[]`，设备身份检查通过。flat 请求 0.05 ms → 读回 0.05 ms，峰值 3684；调低请求约 0.035 ms → 读回 0.034 ms，峰值 2556；均无饱和。cross 反演盘各次设备读回曝光 / peak / saturated_px：
+
+```text
+0.050 / 153 / 0
+0.069 / 190 / 0
+0.097 / 239 / 0
+0.137 / 334 / 0
+0.192 / 418 / 0
+0.268 / 557 / 0
+0.376 / 830 / 0
+0.527 / 1068 / 0
+```
+
+后续三盘未采集，无共同曝光、分母及新三指标。只读重载核验退出 0：10 张全帧形状均 (1944,2592)、dtype uint16；20 项文件 SHA256 通过、0 失败。释放记录 `2026-12-11T14:06:13Z`：灰0、SLM close、camera close、lock release 均成功，错误列表为空，根锁不存在。
+
+防撞小修定向验证：`.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_target_phase_pair_capture_20261211.py -q` 退出 0，`24 passed in 12.76s`；pair / step1 / tool 相关三文件验证退出 0，`44 passed`；ruff 退出 0，`All checks passed!`。主会话上述重试命令加 `--dry-run` 退出 0。
+
+### 首次第 2 步任务（机时冲突）
+
 ```powershell
 uv run python scripts/slm/target_phase_pair_capture_20261211.py --plates-dir data/debug/target_phase_tool_20261211/phases --out-dir data/debug/target_phase_tool_20261211/pair_capture_live --exposure-start 0.05 --exposure-limit-ms 300 --wait-until-idle 900 --post-acquire-delay-s 210
 ```

@@ -330,6 +330,33 @@ def _fake_plate_set() -> SimpleNamespace:
         manifest_sha256="fakesha", geometry=geometry)
 
 
+def _ok_activity(root, *, exclude, **_kwargs) -> dict:
+    """默认：无其它采集在写（避免 _run_live 真实遍历 data/debug 或真实 sleep）。"""
+    return {
+        "root": str(root), "excluded": [str(e) for e in exclude],
+        "window_s": probe.ACTIVITY_WINDOW_S,
+        "recent_window_s": probe.ACTIVITY_RECENT_S,
+        "snapshot_first_utc": "t0", "snapshot_second_utc": "t1",
+        "candidate_files": 0, "active": [], "active_dirs": [],
+        "blocking": False, "reason": None, "note": "test",
+    }
+
+
+def _blocking_activity(root, *, exclude, **_kwargs) -> dict:
+    return {
+        "root": str(root), "excluded": [str(e) for e in exclude],
+        "window_s": probe.ACTIVITY_WINDOW_S,
+        "recent_window_s": probe.ACTIVITY_RECENT_S,
+        "snapshot_first_utc": "t0", "snapshot_second_utc": "t1",
+        "candidate_files": 3,
+        "active": [{"path": "target_phase_other/run/frames/a.npy",
+                    "dir": "target_phase_other/run", "reasons": ["持续写入"]}],
+        "active_dirs": ["target_phase_other/run"],
+        "blocking": True, "reason": "data/debug 检测到其它采集正在写: target_phase_other/run",
+        "note": "test",
+    }
+
+
 _GATE_EXP = {"flat_gray0": 0.05, "cross_inversion": 0.06,
              "cross_transfer_final": 0.07, "star_inversion": 0.08,
              "star_transfer_final": 0.09}
@@ -414,6 +441,7 @@ def _setup_run_live(monkeypatch, out: Path, *, force_drift=False,
 
     monkeypatch.setattr(probe, "_create_camera", make_cam)
     monkeypatch.setattr(probe, "_create_slm", lambda ns: slm)
+    monkeypatch.setattr(probe, "_scan_debug_activity", _ok_activity)
     monkeypatch.setattr(probe, "_gate_plate", _fake_gate_plate)
     monkeypatch.setattr(probe, "_gate_pair", _fake_gate_pair)
     monkeypatch.setattr(probe, "_capture_flat_at", _fake_capture_flat_at)
@@ -446,6 +474,8 @@ def test_run_live_happy_path_env_order_per_shape_frozen(tmp_path, monkeypatch) -
 
     manifest = json.loads((out / "capture_manifest.json").read_text(encoding="utf-8"))
     assert manifest["capture_complete"] is True
+    assert manifest["activity_checks"]["before_lock"]["blocking"] is False
+    assert manifest["activity_checks"]["before_camera_open"]["blocking"] is False
     assert set(manifest["exposure_gate"]) == set(_GATE_EXP)
     for shape in ("cross", "star"):
         sr = manifest["shapes"][shape]
@@ -522,3 +552,159 @@ def test_run_live_drift_exceeds_threshold_stops(tmp_path, monkeypatch) -> None:
     manifest = json.loads((out / "capture_manifest.json").read_text(encoding="utf-8"))
     assert manifest["capture_complete"] is False
     assert "漂移" in manifest["stop_reason"]
+
+
+# --------------------------------------------------------------------------- #
+# 开相机前防撞：物理层停点判定
+# --------------------------------------------------------------------------- #
+def test_looks_physical_stop_tokens() -> None:
+    assert probe._looks_physical_stop("DahengError: [-8] AccessException") is True
+    assert probe._looks_physical_stop("status_code=-1005 device offline") is True
+    assert probe._looks_physical_stop("RuntimeError: -10002 未找到USB设备") is True
+    # 不误伤：小数/无符号数字/日期/被数字夹住的 -8。
+    assert probe._looks_physical_stop("exposure 0.8 ms") is False
+    assert probe._looks_physical_stop("range 12-8 ok") is False
+    assert probe._looks_physical_stop("2026-12-11 capture ok") is False
+    assert probe._looks_physical_stop("code -10050 only") is False
+
+
+# --------------------------------------------------------------------------- #
+# _scan_debug_activity：只以持续写入/新文件/活锁写入判阻塞
+# --------------------------------------------------------------------------- #
+def _write_npy(path, size: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x00" * size)
+
+
+def test_scan_activity_sustained_write_blocks(tmp_path) -> None:
+    root = tmp_path / "data/debug"
+    target = root / "other_lane/run/frames/a.npy"
+    _write_npy(target, 16)
+
+    def writer(_window):
+        _write_npy(target, 4096)  # 两快照间继续增长
+
+    rec = probe._scan_debug_activity(root, exclude=[], window_s=0.0,
+                                     recent_s=1800.0, sleep=writer)
+    assert rec["blocking"] is True
+    assert "other_lane/run/frames" in rec["active_dirs"]
+    assert any("持续写入" in r for a in rec["active"] for r in a["reasons"])
+
+
+def test_scan_activity_static_success_dir_allows(tmp_path) -> None:
+    root = tmp_path / "data/debug"
+    run = root / "finished_lane/run"
+    run.mkdir(parents=True)
+    (run / "run_success").write_text("ok", encoding="utf-8")
+    (run / "capture_manifest.json").write_text('{"done": true}', encoding="utf-8")
+    (run / "frame_000.npy").write_bytes(b"\x00" * 32)
+
+    def noop(_window):
+        return None
+
+    rec = probe._scan_debug_activity(root, exclude=[], window_s=0.0,
+                                     recent_s=1800.0, sleep=noop)
+    # 静态成功目录（未在两快照间变化）不算活动。
+    assert rec["blocking"] is False
+    assert rec["active_dirs"] == []
+
+
+def test_scan_activity_excludes_own_out_dir(tmp_path) -> None:
+    root = tmp_path / "data/debug"
+    mine = root / "pair_capture_retry"
+    target = mine / "gate/attempt_00_frame.npy"
+    _write_npy(target, 16)
+
+    def writer(_window):
+        _write_npy(target, 4096)  # 自己在写 -- 必须被排除
+
+    rec = probe._scan_debug_activity(root, exclude=[mine], window_s=0.0,
+                                     recent_s=1800.0, sleep=writer)
+    assert rec["blocking"] is False
+    assert rec["active_dirs"] == []
+
+
+def test_scan_activity_new_file_between_snapshots_blocks(tmp_path) -> None:
+    root = tmp_path / "data/debug"
+    new_file = root / "other_lane/run/journal.jsonl"
+    root.mkdir(parents=True)
+
+    def creator(_window):
+        new_file.parent.mkdir(parents=True, exist_ok=True)
+        new_file.write_text("{}\n", encoding="utf-8")
+
+    rec = probe._scan_debug_activity(root, exclude=[], window_s=0.0,
+                                     recent_s=1800.0, sleep=creator)
+    assert rec["blocking"] is True
+    assert any("新出现" in r for a in rec["active"] for r in a["reasons"])
+
+
+# --------------------------------------------------------------------------- #
+# _run_live：防撞门未 open 即停（退出 3），物理层错退出 4
+# --------------------------------------------------------------------------- #
+def test_run_live_pre_lock_activity_blocks_exit3(tmp_path, monkeypatch) -> None:
+    out = tmp_path / "pair_out"
+    plate_set, ns = _setup_run_live(monkeypatch, out)
+    monkeypatch.setattr(probe, "_scan_debug_activity", _blocking_activity)
+
+    code = probe._run_live(plate_set, ns)
+
+    assert code == 3
+    names = [e[0] for e in _EVENTS]
+    assert "lock.acquire" not in names      # 取锁前即停
+    assert "cam.open" not in names          # 未 open
+    assert "env_at_construct" not in _SEEN  # 未构造相机
+    pre = json.loads((out / "activity_preflight.json").read_text(encoding="utf-8"))
+    assert pre["stage"] == "before_lock"
+    assert pre["blocking"] is True
+    assert "target_phase_other/run" in pre["active_dirs"]
+
+
+def test_run_live_before_camera_activity_blocks_exit3_no_open(
+        tmp_path, monkeypatch) -> None:
+    out = tmp_path / "pair_out"
+    plate_set, ns = _setup_run_live(monkeypatch, out)
+    calls = {"n": 0}
+
+    def seq(root, *, exclude, **_kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return _ok_activity(root, exclude=exclude)
+        return _blocking_activity(root, exclude=exclude)
+
+    monkeypatch.setattr(probe, "_scan_debug_activity", seq)
+
+    code = probe._run_live(plate_set, ns)
+
+    assert code == 3
+    assert calls["n"] == 2                  # 取锁前 + 开相机前各一次
+    assert "env_at_construct" not in _SEEN  # 未构造相机
+    assert "cam.open" not in [e[0] for e in _EVENTS]
+    assert "lock.release" in [e[0] for e in _EVENTS]
+
+    manifest = json.loads((out / "capture_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["activity_checks"]["before_lock"]["blocking"] is False
+    assert manifest["activity_checks"]["before_camera_open"]["blocking"] is True
+    assert manifest["capture_complete"] is False
+    release = json.loads((out / "device_release.json").read_text(encoding="utf-8"))
+    assert release["lock_released"] is True
+    assert release["capture_complete"] is False
+
+
+def test_run_live_physical_layer_stop_exit4(tmp_path, monkeypatch) -> None:
+    out = tmp_path / "pair_out"
+    plate_set, ns = _setup_run_live(monkeypatch, out)
+
+    def boom(_ns, _exposure_ms):
+        raise RuntimeError("GxIAPI: [-1005] device offline")
+
+    monkeypatch.setattr(probe, "_create_camera", boom)
+
+    code = probe._run_live(plate_set, ns)
+
+    assert code == 4  # 物理层停点，不重试
+    manifest = json.loads((out / "capture_manifest.json").read_text(encoding="utf-8"))
+    assert "1005" in str(manifest.get("stop_reason"))
+    release = json.loads((out / "device_release.json").read_text(encoding="utf-8"))
+    assert release["lock_released"] is True
+    assert release["capture_complete"] is False
