@@ -93,9 +93,9 @@ REPORTS: dict[str, ReportProvenance] = {
     ),
     "report/shape_trials/target_phase_tool_20261211/README.md": ReportProvenance(
         script=HANDWRITTEN,
-        environment="离线；现场观测适配、分批次冻结口径复算和灰度盘往返核验",
+        environment="离线+硬件；现场观测适配、冻结口径复算、曝光探测与逐盘同曝光对照；状态见正文",
         note="分母严格取对应实测批次；模型预测不能替代实测收益。硬件验证状态以报告正文为准。",
-        extra_scripts=("scripts/slm/target_phase_predict_20261211.py", "scripts/slm/target_phase_metric_adapter_20261211.py", "scripts/slm/target_phase_tool_capture_20261211.py", "scripts/slm/target_phase_tool_audit_20261211.py"),
+        extra_scripts=("scripts/slm/target_phase_predict_20261211.py", "scripts/slm/target_phase_metric_adapter_20261211.py", "scripts/slm/target_phase_tool_capture_20261211.py", "scripts/slm/target_phase_tool_audit_20261211.py", "scripts/slm/target_phase_exposure_probe_20261211.py", "scripts/slm/target_phase_pair_capture_20261211.py"),
     ),
     "report/shape_trials/target_phase_offzero_20261211/README.md": ReportProvenance(
         script=HANDWRITTEN,

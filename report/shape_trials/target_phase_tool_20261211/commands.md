@@ -158,3 +158,47 @@ mean fit: slope=0.1499/unit intercept=14.890 R2=0.9360
 ```
 
 输出 JSON 和 PNG 均位于 `data/debug/target_phase_tool_20261211/exposure_review/`；PNG 已检查可读并复制到报告的 `figures/peak_vs_exposure_20261211.png`。峰值近常量，不支持按 44/2.093 斜率穿过原点外推。按用户分支停止，未打开设备、未进行 100–300 ms 重试；EE_ROI / 核心 CV / Pearson 均无新增实测值。`raw_manifest.json` 没有 mean 字段，第 8 张原始数组均值为 15.192395960346492，未复现转述的 0.313。
+
+## 确认出光后的第 1 步现场探测
+
+```powershell
+uv run python scripts/slm/target_phase_exposure_probe_20261211.py --out-dir data/debug/target_phase_tool_20261211/exposure_probe_live --exposures 0.2 2 20 --strong-low-ms 0.05 --wait-until-idle 900 --post-acquire-delay-s 210
+```
+
+退出码 0，`strong_saturated pass=True`。构造相机前显式 `AO_DAHENG_MAX_EXPOSURE_MS=300`，结束恢复；设备读回量程 0.02–1000 ms，身份全部匹配。首档 0.2 ms 峰值 4095、均值 15.605678321711629、饱和 100；改采 0.05 ms 峰值 2951、均值 15.110117431603413、饱和 0；两次曝光读回均等于请求，按预定分支不采 2 / 20 ms。
+
+原始两帧重新加载核验 max / mean / saturated_px 与清单一致，2 项 SHA256 通过、0 项失败。`released_at_utc=2026-12-11T12:30:12Z`；灰0复位、SLM close、camera close、锁释放全部成功，`close_errors=[]`，根锁不存在。本任务仅做第 1 步，没有目标对照。
+
+离线实现证据（均退出 0）：`ruff check scripts/slm/target_phase_exposure_probe_20261211.py tests/ao_shaping/scripts/test_target_phase_exposure_probe_20261211.py` 输出 `All checks passed!`；`.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_target_phase_exposure_probe_20261211.py -q` 输出 `8 passed in 3.09s`。主会话同正式命令加 `--dry-run` 退出 0，明确不取锁、不打开设备。
+
+## 第 2 步逐盘与共同曝光采集
+
+```powershell
+uv run python scripts/slm/target_phase_pair_capture_20261211.py --plates-dir data/debug/target_phase_tool_20261211/phases --out-dir data/debug/target_phase_tool_20261211/pair_capture_live --exposure-start 0.05 --exposure-limit-ms 300 --wait-until-idle 900 --post-acquire-delay-s 210
+```
+
+退出码 1，2026-12-11 21:04:52 +08:00 在相机首次打开阶段停止。关键异常：
+
+```text
+InvalidAccess: DeviceManager.open_device_by_sn:{-8}
+Access denied:{-1005}
+When write CCP register,the requested device is denied.
+```
+
+此前同命令加 `--dry-run` 退出 0，完成真实盘清单、哈希及几何加载，未开设备。真实任务记录 `exposure_gate={}`、`shapes={}`、`frames=[]`、`capture_complete=false`；0 张新帧，未执行五盘曝光门禁，无共同曝光与三指标结果。没有用先前前置探测的 0.05 ms 冒充本次逐盘合规曝光。
+
+只读核验 `pair_capture_live/device_release.json` 退出 0：`released_at_utc=2026-12-11T13:04:52Z`，相机 `opened=false`、SLM `constructed=false`；灰0、SLM close、camera close 均按未打开状态跳过；`lock_released=true`、`close_errors=[]`，根 `bench.lock` 不存在。异常后未重试打开。
+
+定向实现验证：`.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_target_phase_pair_capture_20261211.py -q` 退出 0，`16 passed in 13.02s`；相关 pair / step1 / tool 三测试文件联合运行退出 0，`36 passed`；`ruff check scripts/slm/target_phase_pair_capture_20261211.py tests/ao_shaping/scripts/test_target_phase_pair_capture_20261211.py` 退出 0，`All checks passed!`。新入口联合判定为反演 EE↑、CV↓、Pearson↑；旧实现疑似反向 CV 符号保持原样，不据旧符号宣称胜出。
+
+主会话收口复核：
+
+```powershell
+uv run pytest tests/ao_shaping/scripts/test_target_phase_pair_capture_20261211.py tests/ao_shaping/scripts/test_target_phase_exposure_probe_20261211.py tests/ao_shaping/scripts/test_target_phase_tool_capture_20261211.py -q
+uv run ruff check scripts/slm/target_phase_exposure_probe_20261211.py scripts/slm/target_phase_pair_capture_20261211.py tests/ao_shaping/scripts/test_target_phase_exposure_probe_20261211.py tests/ao_shaping/scripts/test_target_phase_pair_capture_20261211.py
+uv run python scripts/sync_report_provenance.py --check
+```
+
+退出码均为 0：`36 passed in 14.11s`、0 failed；`Ruff: No issues found`；`headers updated: 0`、`check: clean`。另有其他车道 4 份未注册报告提示，未修改这些报告，也不据此声称全库 provenance 测试通过。
+
+`graphify update .` 退出 0，`Rebuilt: 82326 nodes, 195354 edges, 2043 communities`；`Code graph updated`。未执行需要 LLM 的社区命名刷新。
