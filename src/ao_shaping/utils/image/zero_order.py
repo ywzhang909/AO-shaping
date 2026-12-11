@@ -7,6 +7,9 @@
 
 from __future__ import annotations
 
+import logging
+from typing import Any
+
 import numpy as np
 
 from ao_shaping.utils.image.beam_metrics import (
@@ -21,6 +24,8 @@ __all__ = [
     "ZERO_ORDER_METHODS",
     "zero_order_center_by_method",
 ]
+
+_LOG = logging.getLogger(__name__)
 
 
 #: 零级中心算法: (键, 界面显示名)。默认椭圆中心 (半高连通域的二阶矩中心)。
@@ -42,19 +47,65 @@ def _corner_background(img: np.ndarray) -> float:
     return float(max(float(patch.max()) for patch in corners))
 
 
-def _largest_half_max_component(img: np.ndarray, level: float) -> np.ndarray | None:
-    """半高阈值掩码的 4 连通最大连通域; 无前景返回 ``None``。"""
+def _select_half_max_component(
+    clean: np.ndarray,
+    level: float,
+    *,
+    expected_xy: tuple[float, float] | None = None,
+) -> tuple[np.ndarray | None, dict[str, Any]]:
+    """半高阈值掩码的 4 连通域中选出**目标阶所在**连通域。
+
+    闪耀光栅把能量分成 0 级与 ±1 级等多个峰, 全画幅最大连通域常落在 0 级
+    (它不随相位移动), 直接取它会把目标阶的位移测成 0。``expected_xy`` 给定
+    目标阶的期望位置时, 取连通域质心**最近**的那一个; 未给定时回退为最大
+    连通域, 并在 ``info["selected_by"]`` 标注 ``"largest"`` (调用方据此判断
+    是否为兜底选择, 而不是真的锁定了目标阶)。
+
+    Returns:
+        ``(component_mask, info)``; 无前景返回 ``(None, info)``。``info`` 记录
+        连通域总数、选中标签、选中尺寸、选中质心、选择依据与到期望位置的距离。
+    """
     from scipy.ndimage import label
 
-    labeled, num = label(img >= level)
+    labeled, num = label(clean >= level)
+    info: dict[str, Any] = {
+        "num_components": int(num),
+        "selected_by": "largest",
+        "selected_label": None,
+        "selected_size": 0,
+        "selected_centroid_xy": None,
+        "expected_xy": list(expected_xy) if expected_xy is not None else None,
+        "min_centroid_distance_px": None,
+    }
     if num == 0:
-        return None
+        return None, info
+
     counts = np.bincount(labeled.ravel())
     counts[0] = 0  # 0 号是背景
-    idx = int(np.argmax(counts))
-    if idx == 0 or counts[idx] == 0:
-        return None
-    return labeled == idx
+    candidates: list[tuple[int, float, float, int]] = []
+    for idx in range(1, num + 1):
+        if counts[idx] == 0:
+            continue
+        comp = labeled == idx
+        ys, xs = np.nonzero(comp)
+        candidates.append((int(idx), float(xs.mean()), float(ys.mean()), int(counts[idx])))
+    if not candidates:
+        return None, info
+
+    if expected_xy is not None:
+        ex, ey = float(expected_xy[0]), float(expected_xy[1])
+        best = min(candidates, key=lambda c: (c[1] - ex) ** 2 + (c[2] - ey) ** 2)
+        info["selected_by"] = "nearest_to_expected"
+        info["min_centroid_distance_px"] = float(
+            ((best[1] - ex) ** 2 + (best[2] - ey) ** 2) ** 0.5
+        )
+    else:
+        best = max(candidates, key=lambda c: c[3])
+
+    info["selected_label"] = best[0]
+    info["selected_size"] = best[3]
+    info["selected_centroid_xy"] = [best[1], best[2]]
+    return (labeled == best[0]), info
 
 
 def _intensity_centroid(weights: np.ndarray) -> tuple[float, float] | None:
@@ -84,6 +135,8 @@ def zero_order_center_by_method(
     *,
     threshold_fraction: float = 0.5,
     despike_k: int = 1,
+    expected_xy: tuple[float, float] | None = None,
+    target_order: int | None = None,
 ) -> tuple[int, int]:
     """按 ``method`` 取 0 级光斑中心, 默认椭圆中心。
 
@@ -94,7 +147,12 @@ def zero_order_center_by_method(
     * ``argmax`` — 全局峰值像素, 等价 ``zero_order_center(frame, refine=False)``;
     * ``centroid`` — 扣角点背景后全画幅一阶矩;
     * ``box_centroid`` — 半高最大连通域外接框内的强度加权质心;
-    * ``ellipse`` — 半高最大连通域的二阶矩中心 (默认)。
+    * ``ellipse`` — 半高连通域的二阶矩中心 (默认)。
+
+    多阶帧 (如闪耀光栅的 0/±1 级) 下, 半高阈值掩码会分成多个连通域, 其中
+    **0 级不随相位移动**。要测目标阶 (如 +1 级) 的位移, 必须传 ``expected_xy``
+    (目标阶的期望位置), 让椭圆口径锁定**含目标阶的连通域**, 而不是默认取
+    全画幅最大连通域 (很可能就是 0 级)。选择结果记入日志, 供判读确认。
 
     Args:
         frame: 二维强度帧。
@@ -102,6 +160,9 @@ def zero_order_center_by_method(
         threshold_fraction: 半高阈值 ``背景 + f * (峰值 - 背景)`` 的比例。
         despike_k: ``k >= 3`` 时先做 ``k x k`` 中值去热点, 同
             :func:`~ao_shaping.utils.image.beam_metrics.zero_order_center`。
+        expected_xy: 目标阶的期望位置 ``(x, y)``; 给定时椭圆/框内质心口径
+            选择质心离它最近的半高连通域 (目标阶), 否则回退为最大连通域。
+        target_order: 目标阶次 (仅用于日志, 如 ``1`` 表示 +1 级)。
 
     Returns:
         ``(x, y)`` 整数像素坐标 (项目约定); 全暗帧返回帧中心。
@@ -134,14 +195,31 @@ def zero_order_center_by_method(
         return _round_center(plain, argmax_center)
 
     level = background + float(threshold_fraction) * (float(clean.max()) - background)
-    component = _largest_half_max_component(clean, level)
+    component, comp_info = _select_half_max_component(
+        clean, level, expected_xy=expected_xy
+    )
+    _LOG.info(
+        "半高连通域选择: 候选 %d 个, 选中 label=%s size=%d centroid=%s "
+        "依据=%s target_order=%s expected_xy=%s",
+        comp_info["num_components"],
+        comp_info["selected_label"],
+        comp_info["selected_size"],
+        comp_info["selected_centroid_xy"],
+        comp_info["selected_by"],
+        target_order,
+        expected_xy,
+    )
     if component is None:
         return _round_center(plain, argmax_center)
     ys, xs = np.nonzero(component)
     if method == "ellipse":
         if xs.size < 9:
             return _round_center(plain, argmax_center)
-        return (int(round(float(xs.mean()))), int(round(float(ys.mean()))))
+        # 二阶矩中心: 目标阶连通域内的强度加权质心 (即该连通的椭圆中心)。
+        ell = _intensity_centroid(weights * component)
+        if ell is None:
+            return _round_center(plain, argmax_center)
+        return (int(round(ell[0])), int(round(ell[1])))
 
     # box_centroid: 外接框内的强度加权质心 (行/列切片即外接框)
     y0, y1 = int(ys.min()), int(ys.max()) + 1

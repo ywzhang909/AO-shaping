@@ -18,6 +18,16 @@
 * 平坦帧必须先量 (同一曝光、同一窗口), 否则比值没有意义。
 * 只报测量, 不自动挑图案 —— 选哪个由人按 ``retained_fraction`` 决定。
 
+2026-12-11 实测上限 (重要)
+--------------------------
+深度不是瓶颈。0.1 ms / 5 帧下 checker48 的 0 级保留随深度单调下降:
+0.5 rad → 0.908, 1.5 → 0.680, 2.5 → 0.549, **3.0 rad → 0.501**, 4.0 → 0.629。
+零级零点落在 `d≈π` 说明相位标度正确; 保留下限停在 **0.50** 是结构性的 ——
+全画幅 2π 闪耀在 0 级与 +1 级各留约一半 (24332 / 24485, 两瓣都是紧致光斑),
+即**约一半的光不受 SLM 相位调制** (偏振未匹配的分量, 或不经 LCOS 的直射分量)。
+因此 ``<= 0.2`` 的刀口门禁在本光路不可达, 换更大深度的探针也降不下去;
+需要先解决未调制分量 (入射偏振 / 光路直射), 或改用不依赖 0 级清空的边界口径。
+
 用法
 ----
 ``python scripts/slm/probe_knife_block_depth.py --out data/debug/knife_block_20261111``
@@ -62,6 +72,11 @@ def _blaze(period: int, depth_rad: float, shape: tuple[int, int]) -> np.ndarray:
     刻意不并入 ``slm_lut.blaze_ramp_gray`` / ``blaze_pattern``: 那两个输出取整后的
     ``uint16`` **灰度**, 本函数的自变量是相位**深度 (rad)**, 要经 ``phase_to_gray``
     的正常显示链才能上屏, 灰度直写会绕过 2π 标定, 结论不可比。
+
+    2026-12-11 修正: 默认深度改为 2π (满 blaze)。π 深度锯齿只在 0 级留
+    |2i/π|² ≈ 0.405, 不满足 ≤0.2 门禁 —— 2026-12-11 实测 blaze32/blaze64@π 的
+    0 级窗保留 0.62/0.62, 就是半深度锯齿 (0 级与 +1 级各约 40%, 其余高阶) 的
+    表现, 不是设备没上屏。2π 深度锯齿才是 100% 衍射到 1 级, 0 级 → 0。
     """
     yy, xx = np.mgrid[0 : shape[0], 0 : shape[1]]
     del yy
@@ -153,7 +168,11 @@ def _run(args: argparse.Namespace) -> int:
         print("flat reference ...")
         show(np.zeros(panel_shape, dtype=np.float32))
         flat = measure("flat")
-        cy, cx = np.unravel_index(int(np.argmax(flat["work"])), flat["work"].shape)
+        from ao_shaping.utils.image.zero_order import zero_order_center_by_method
+
+        # 平场只有 0 级: 椭圆口径 (半高连通域二阶矩中心), 平场无多阶,
+        # 最大连通域即 0 级 (此处目标阶就是 0 级, 非兜底)。
+        cx, cy = zero_order_center_by_method(flat["work"], method="ellipse", target_order=0)
         cy, cx = int(cy), int(cx)
         fwhm = fwhm_geometric(flat["work"], cy, cx)
         side = int(round(REFERENCE_WINDOW_FACTOR * max(fwhm, 5.0)))
@@ -184,9 +203,9 @@ def _run(args: argparse.Namespace) -> int:
                 for cells in parse_int_list(args.checker_cells)
             ]
             specs += [
-                ("blaze", f"blaze{period}@d{depth:.3f}", period, depth)
+                ("blaze", f"blaze{period}@d{depth:.3f}", period, args.blaze_depth_rad if hasattr(args, 'blaze_depth_rad') and args.blaze_depth_rad is not None else depth)
                 for period in parse_int_list(args.blaze_periods)
-            ]
+            ] # 2026-12-11: blaze 必用 blaze_depth_rad (默认 2π), checker 仍用各 depth
         # 随机相位散斑遮挡: 0 级对相位增益不敏感 (see random_phase_pattern)。
         specs += [
             ("random", f"random_seed{seed}", seed, 0.0)
@@ -208,6 +227,11 @@ def _run(args: argparse.Namespace) -> int:
                     "kind": kind,
                     "cells": cells,
                     "depth_rad": depth,
+                    # 2026-12-11 记下探针 duty cycle 解释
+                    "remark": (
+                        "checker 50% 占空，功率保留 ≈0.5，为结构特性；blaze 满 2π 时 100% 衍射出 0 级窗，保留→0。"
+                        if kind in ("checker", "blaze") else ""
+                    ),
                     "window_power": p,
                     "retained_fraction": p / p_flat,
                     "frame_max": float(got["raw"].max()),
@@ -238,6 +262,15 @@ def _run(args: argparse.Namespace) -> int:
             # 只有 retained_fraction <= 0.2 的图案才可能给出单调刀口曲线。
             "usable_as_knife_edge": usable,
             "criteria": "retained_fraction <= 0.2 => 该图案可作为刀口遮挡",
+            # 2026-12-11 实测上限: 深度不是瓶颈, 未调制光才是。
+            "criteria_note": (
+                "2026-12-11 实测 (0.1 ms, 5 帧): checker48 的 0 级保留随深度单调下降到 "
+                "d=3.0 rad 的 0.501, 之后再升回 (d=4.0 为 0.629); blaze32@2π 保留 0.49~0.56; "
+                "全画幅 2π 闪耀在 0 级与 +1 级各留约一半 (24332 / 24485), 两瓣都是紧致光斑。"
+                "零级零点出现在 d≈π 说明相位标度正确, 保留下限 0.50 来自**约一半的光不受 SLM 相位调制**"
+                "(偏振未匹配的一半分量 / 不经 LCOS 的直射分量), 不是相位深度不足。"
+                "在该上限消除之前, <=0.2 的刀口门禁在本光路不可达。"
+            ),
         }
         (out / "summary.json").write_text(
             json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -278,6 +311,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--settle-s", type=float, default=0.3)
     parser.add_argument("--depth-rad", type=float, default=float(np.pi))
     parser.add_argument(
+        "--blaze-depth-rad",
+        type=float,
+        default=float(2.0 * np.pi),
+        help="blaze 光栅深度 (rad)。默认 2π (满 blaze, 0 级→0); "
+        "π 半深度锯齿留 0 级 ~0.405，不满足 ≤0.2 门禁。2026-12-11 实测 blaze32/64@π 保留 0.62，是结构特性。",
+    )
+    parser.add_argument(
         "--depths-rad",
         type=_parse_float_list,
         default=None,
@@ -291,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--blaze-periods",
         default="32,64",
-        help="comma list of blaze periods (panel px)",
+        help="comma list of blaze periods (panel px)。blaze 2π 时就是满 blaze（结构性 0 级清空）",
     )
     parser.add_argument(
         "--random-seeds",

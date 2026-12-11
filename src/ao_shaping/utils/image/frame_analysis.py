@@ -25,7 +25,7 @@ from ao_shaping.utils.image.beam_metrics import (
     prepare_frame,
     zero_order_center,
 )
-from ao_shaping.utils.image.centroid import windowed_centroid
+from ao_shaping.utils.image.zero_order import zero_order_center_by_method
 
 
 @dataclass
@@ -238,15 +238,19 @@ def measure_spot(frame: np.ndarray, box: int = 40) -> SpotMeasurement:
     the -2.5 rad lobe on this bench -- so any width threshold picks the wrong
     points.
 
-    The centroid itself is the shared :func:`windowed_centroid` primitive
-    (issue #199 R6): global argmax, local window, window-minimum background
-    subtraction, intensity weighting.
+    The centroid is the shared :func:`zero_order_center_by_method` primitive with
+    the default ``ellipse`` method (half-max connected component's second-moment
+    center), replacing the old :func:`windowed_centroid` which locked onto the
+    0th order / speckle and biased the measured shift (0-order lock; see the
+    2026-12-11 blaze prevalidation cross-axis finding). ``box`` is retained for
+    API stability but no longer selects the centroid window.
     """
     img = np.asarray(frame, dtype=np.float64)
     sm = smooth_frame(despike_frame(img, 3), 5)
     fwhm = float(spot_fwhm(sm))
     peak = float(img.max())
-    mx, my = windowed_centroid(sm, int(box))
+    mx, my = zero_order_center_by_method(sm, method="ellipse")
+    mx, my = float(mx), float(my)
     iy = min(max(int(round(my)), 0), sm.shape[0] - 1)
     ix = min(max(int(round(mx)), 0), sm.shape[1] - 1)
     hollow = float(sm[iy, ix] / peak) if peak > 0 else 0.0

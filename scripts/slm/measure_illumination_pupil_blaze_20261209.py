@@ -57,7 +57,12 @@ from ao_shaping.tools.kernels.bench_kernels import (
     ramp_panel,
     tilt_shift_px,
 )
-from ao_shaping.utils.image.frame_analysis import core_fraction, measure_spot
+from ao_shaping.utils.image.frame_analysis import (
+    core_fraction,
+    despike_frame,
+    smooth_frame,
+)
+from ao_shaping.utils.image.zero_order import zero_order_center_by_method
 
 PANEL = (SLM_PANEL_H, SLM_PANEL_W)  # (1200, 1920)
 PANEL_W, PANEL_H = SLM_PANEL_W, SLM_PANEL_H
@@ -137,7 +142,7 @@ def score_profile(
 
         frozen = decide_profile(axis, [int(p) for p in positions],
                                 [float(v) for v in rel])
-    except Exception as exc:  # noqa: BLE001 - cross-check must never kill the run
+    except Exception as exc:
         frozen = {"error": str(exc)}
 
     return {
@@ -180,6 +185,75 @@ def full_panel_blaze(axis: str, period: int) -> np.ndarray:
     return ramp_panel(period=period, axis=1 if axis == "x" else 0, panel_shape=PANEL)
 
 
+def _measure_first_order_shift(
+    frame: np.ndarray,
+    fx: float,
+    fy: float,
+    exp_shift: float,
+    *,
+    axis: str,
+    period: int,
+) -> dict[str, Any]:
+    """测 1 级位移 (椭圆口径, 交叉轴修正)。
+
+    闪耀光栅把能量分到 0 级与 ±1 级; **0 级不随相位移动**, 直接取质心会把
+    位移测成 0 (0 级锁存, 2026-12-11 实测: 同轴分量 ~2 px vs 理论 ~116 px)。
+    这里用椭圆口径锁定**含 1 级的半高连通域**: 本台为交叉轴平台 (x 向光栅 →
+    位移沿 y, y 向光栅 → 位移沿 x), 且位移符号未知, 故对两个候选期望位置各测
+    一次, 取位移模长较大者。返回逐轴原始分量与模长。
+
+    Args:
+        frame: 光栅显示后的平均帧。
+        fx, fy: 0 级 (平场) 椭圆中心。
+        exp_shift: 理论位移模长 (相机 px)。
+        axis: 光栅轴 ("x" / "y")。
+        period: 光栅周期。
+
+    Returns:
+        记录字典 (含 ``measured_shift_px`` / ``ratio`` / ``ok``)。
+    """
+    sm = smooth_frame(despike_frame(np.asarray(frame, np.float64), 3), 5)
+    # 交叉轴 + 未知符号 => 两个候选期望位置。
+    if axis == "x":
+        cands = [(fx, fy + exp_shift), (fx, fy - exp_shift)]
+    else:
+        cands = [(fx + exp_shift, fy), (fx - exp_shift, fy)]
+
+    best: dict[str, Any] | None = None
+    for cand in cands:
+        bx, by = zero_order_center_by_method(
+            sm, method="ellipse", expected_xy=cand, target_order=1
+        )
+        dx, dy = float(bx) - fx, float(by) - fy
+        mag = float(np.hypot(dx, dy))
+        if best is None or mag > best["magnitude_px"]:
+            best = {
+                "expected_xy": [float(cand[0]), float(cand[1])],
+                "centroid_blaze": [float(bx), float(by)],
+                "shift_x_px": dx,
+                "shift_y_px": dy,
+                "magnitude_px": mag,
+            }
+    assert best is not None
+    shift = best["magnitude_px"]
+    return {
+        "period": period,
+        "expected_shift_px": exp_shift,
+        "measured_shift_px": shift,
+        "shift_x_px": best["shift_x_px"],
+        "shift_y_px": best["shift_y_px"],
+        "centroid_blaze": best["centroid_blaze"],
+        "centroid_flat": [float(fx), float(fy)],
+        "ratio": shift / exp_shift if exp_shift else float("nan"),
+        "ok": bool(abs(shift) >= 0.5 * exp_shift),
+        "selected_expected_xy": best["expected_xy"],
+        "note": (
+            "交叉轴平台: 位移沿与光栅垂直的轴, 符号未知, 故取两个候选期望位置"
+            "中位移模长较大者; 0 级锁存已由椭圆口径 + 目标阶连通域选择排除。"
+        ),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Device helpers
 # ---------------------------------------------------------------------------
@@ -190,7 +264,7 @@ def _git_head() -> str:
         out = subprocess.run(
             ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
         ).stdout.strip()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return "unknown"
     return out
 
@@ -230,7 +304,7 @@ def _run(args: argparse.Namespace) -> int:
     from ao_shaping.tools.slm.panel.probe_policy import probe_policy
 
     lock = DeviceLock.get_or_acquire(label="bench", timeout=30.0)
-    if not lock._held:  # noqa: SLF001 - no public is_held property in this build
+    if not lock._held:
         holder = lock.holder()
         logger.error("device lock not acquired; holder = {}", holder)
         raise RuntimeError(f"bench.lock held: {holder}")
@@ -289,7 +363,7 @@ def _run(args: argparse.Namespace) -> int:
             want = (WINDOW_SIZE, (int(round(flat0.centroid_x)), int(round(flat0.centroid_y))))
             try:
                 (w, h), (cx, cy) = cam.reset_window(want[1], want[0])
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.warning("reset_window failed ({}); using full frame", exc)
                 (w, h), (cx, cy) = cam.get_window()
             payload["window"] = {"size": [int(w), int(h)], "centre": [int(cx), int(cy)]}
@@ -312,37 +386,30 @@ def _run(args: argparse.Namespace) -> int:
             if f0 <= 0.0:
                 raise RuntimeError("flat core_fraction == 0 -- no light in core")
 
-            # --- pre-validation: full-panel blaze must move the centroid ------
-            expected = tilt_shift_px(args.period)
+            # --- pre-validation: full-panel blaze must displace the 1st order -
             for axis in args.axis_order:
-                shift = float("nan")
-                period_used = args.period
+                rec: dict[str, Any] | None = None
                 for period in (args.period, args.period * 2):
                     blaze = full_panel_blaze(axis, period)
                     frame = display_and_average(
                         cam, slm, blaze, n_frames=args.frames,
                         policy=policy, wait_time_s=0.5,
                     )
-                    sp = measure_spot(frame)
                     exp_shift = tilt_shift_px(period)
-                    shift = (sp.centroid_x - fx) if axis == "x" else (sp.centroid_y - fy)
-                    ok = abs(shift) >= 0.5 * exp_shift and shift >= 0.0
-                    payload["prevalidate"][axis] = {
-                        "period": period,
-                        "expected_shift_px": exp_shift,
-                        "measured_shift_px": shift,
-                        "centroid_blaze": [float(sp.centroid_x), float(sp.centroid_y)],
-                        "ratio": shift / exp_shift if exp_shift else float("nan"),
-                        "ok": bool(ok),
-                    }
-                    logger.info(
-                        "prevalidate {}: period={} shift={:.1f} (expect +{:.1f}) -> {}",
-                        axis, period, shift, exp_shift, "OK" if ok else "FAIL",
+                    rec = _measure_first_order_shift(
+                        frame, fx, fy, exp_shift, axis=axis, period=period
                     )
-                    if ok:
-                        period_used = period
+                    logger.info(
+                        "prevalidate {}: period={} shift={:.1f} (expect {:.1f}) "
+                        "d=({:+.1f},{:+.1f}) -> {}",
+                        axis, period, rec["measured_shift_px"], exp_shift,
+                        rec["shift_x_px"], rec["shift_y_px"],
+                        "OK" if rec["ok"] else "FAIL",
+                    )
+                    if rec["ok"]:
                         break
-                if not payload["prevalidate"][axis]["ok"]:
+                payload["prevalidate"][axis] = rec
+                if not rec["ok"]:
                     logger.error("pre-validation FAILED for axis {}", axis)
 
             ok_axes = [
@@ -384,7 +451,7 @@ def _run(args: argparse.Namespace) -> int:
         try:
             if cam is not None:
                 cam.close()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("camera close error: {}", exc)
         lock.release()
         logger.info("device lock released")

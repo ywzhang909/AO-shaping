@@ -7,7 +7,8 @@
 ------------------------------
 - 主变体增益固定 1.0（强度归一化，不引入可学习增益）
 - 光瞳半径敏感性扫描点 240 / 262 / 270 px（仅采集后离线重算用，不参与采集参数选择）
-- 相位口径：``phase_rad = A_rad * shape_mask``（0/1 硬边掩膜 × 幅度）
+- 相位口径：``phase_rad = A_rad * shape_mask + tilt + defocus``（0/1 硬边掩膜 × 幅度，
+  再加冻结的倾斜与离焦把能量搬出零级，见 prereg §2）
 - 冻结划分：加载 ``data/capture/multishape_20261210/split.json``
 
 门禁（预注册 §1，原文引用）
@@ -84,6 +85,21 @@ SHAPE_SIZE_PX: int = 400
 
 #: 默认形状中心（受照光瞳候选）
 SHAPE_CENTER_PANEL: tuple[float, float] = (1050.0, 712.5)
+
+# --- prereg §2 冻结的倾斜/离焦（采集前冻结并写入 manifest）------------------
+# Stage-3 纯掩膜相位（无倾斜/离焦）的 48 帧能量全部落在零级光斑，实测结构与
+# 模型不匹配（forward_baseline_20261210.md §6.3）。prereg §2 据此把相位口径改为
+# ``phase_rad = A_rad * shape_mask + tilt + defocus``，用倾斜 + 离焦把能量搬出
+# 零级。两个量在此冻结，采集后不得回改。
+#: 倾斜光栅周期（面板 px）。位移模长 = TILT_SHIFT_SCALE / period = 7400/64 = 115.6 相机 px，
+#: 远大于平场零级 FWHM（~16×13 px，2026-12-08 实测），足以把整形结构搬离零级光斑。
+TILT_PERIOD_PX: int = 64
+
+#: 离焦幅度（rad，Noll 4 阶单位 RMS 归一），在受照光瞳圆盘上叠加。
+DEFOCUS_RAD: float = 1.5
+
+#: 离焦所覆盖的受照光瞳半径（面板 px，prereg §2 主口径冻结值）。
+DEFOCUS_RADIUS_PX: int = 262
 
 #: annular 内径比（与 stage3 采集同口径）
 ANNULAR_INNER_RATIO: float = 0.6
@@ -329,7 +345,13 @@ def _build_manifest(
         "argv": sys.argv[1:],
         "mode": "dry-run" if dry_run else "live",
         "frozen_params": {
-            "phase_encoding": "phase_rad = A_rad * shape_mask (0/1 hard-edge mask, max 2.0 rad < 2π)",
+            "phase_encoding": (
+                "phase_rad = A_rad * shape_mask + tilt + defocus "
+                "(0/1 hard-edge mask; tilt = full-panel ramp period "
+                f"{TILT_PERIOD_PX} px, shift {7400.0 / TILT_PERIOD_PX:.1f} cam px; "
+                f"defocus = Noll-4 {DEFOCUS_RAD} rad over r={DEFOCUS_RADIUS_PX} px disc; "
+                "frozen before capture, moved energy out of the zero order)"
+            ),
             "phase_unit": "rad",
             "phase_dtype": "float64",
             "panel_wh": [PANEL_W, PANEL_H],
@@ -340,6 +362,14 @@ def _build_manifest(
             "shape_size_px": SHAPE_SIZE_PX,
             "shape_center_panel": list(SHAPE_CENTER_PANEL),
             "amplitudes_rad": [float(a) for a in AMPLITUDES_RAD],
+            "tilt_defocus": {
+                "tilt_period_px": TILT_PERIOD_PX,
+                "tilt_shift_cam_px": 7400.0 / TILT_PERIOD_PX,
+                "defocus_rad": DEFOCUS_RAD,
+                "defocus_radius_px": DEFOCUS_RADIUS_PX,
+                "defocus_center_panel": list(SHAPE_CENTER_PANEL),
+                "note": "prereg §2 冻结，采集前冻结写入 manifest，采集后不得回改；把能量搬出零级",
+            },
             "shapes": list(SHAPES),
             "frozen_split_path": str(FROZEN_SPLIT_PATH),
             "frozen_split_schema": split.get("schema", ""),
@@ -447,7 +477,7 @@ def _dry_run(args: argparse.Namespace) -> int:
 
     # 5) 打印计划动作
     actions = [
-        f"[dry-run] 不打开 SLM/CCD/激光；仅校验参数与门禁",
+        "[dry-run] 不打开 SLM/CCD/激光；仅校验参数与门禁",
         f"[dry-run] 冻结划分: {FROZEN_SPLIT_PATH} (schema={split['schema']})",
         f"[dry-run] 主变体增益固定 {MAIN_VARIANT_GAIN}（不引入可学习增益）",
         f"[dry-run] 半径敏感性扫描点 {RADIUS_SCAN_POINTS_PX}（仅采集后离线重算用）",
@@ -678,10 +708,13 @@ def _run(args: argparse.Namespace) -> int:
             shape_frames.append(flat_before_meta)
 
             # 形状帧（8 幅度）
+            off_axis = _build_off_axis_phase()
             for amp_idx, amp in enumerate(AMPLITUDES_RAD):
                 mask = _build_shape_mask(shape)
-                phase = amp * mask
-                gray = (phase / (2.0 * np.pi)) * enc_scale
+                phase = amp * mask + off_axis
+                # 倾斜/离焦可使相位为负或超 2π，先 mod 2π 再按 2π=enc_scale 编码，
+                # 不能 clip —— clip 会把负相位削成平顶，在瞳面造出平顶衍射边。
+                gray = (np.mod(phase, 2.0 * np.pi) / (2.0 * np.pi)) * enc_scale
                 slm.display(np.clip(gray, 0, enc_scale).astype(np.uint16))
                 _time.sleep(0.3)
                 frame = cam.grab()
@@ -802,6 +835,27 @@ def _build_shape_mask(shape: str) -> np.ndarray:
     if not mask.any():
         raise ValueError(f"{shape} 掩膜为空（centre={SHAPE_CENTER_PANEL}, size={SHAPE_SIZE_PX}）")
     return mask
+
+
+def _build_off_axis_phase() -> np.ndarray:
+    """构造冻结的倾斜 + 离焦相位（prereg §2 的 ``tilt + defocus`` 项）。
+
+    返回全面板相位: 倾斜为全面板线性光栅 (``ramp_panel``, 周期
+    ``TILT_PERIOD_PX``), 离焦为受照光瞳圆盘上的 Noll-4 Zernike (幅度
+    ``DEFOCUS_RAD``, 半径 ``DEFOCUS_RADIUS_PX``, 中心 ``SHAPE_CENTER_PANEL``)。
+    两者在采集前冻结 (常量), 用于把整形结构能量搬出零级光斑 (Stage-3 纯掩膜
+    相位把 48 帧全部留在零级, 见 forward_baseline_20261210.md §6.3)。
+    """
+    from ao_shaping.tools.kernels.bench_kernels import ramp_panel, zernike_panel
+
+    tilt = ramp_panel(TILT_PERIOD_PX, axis=1, panel_shape=(PANEL_H, PANEL_W))
+    defocus = zernike_panel(
+        {(2, 0): float(DEFOCUS_RAD)},
+        int(DEFOCUS_RADIUS_PX),
+        (int(SHAPE_CENTER_PANEL[0]), int(SHAPE_CENTER_PANEL[1])),
+        (PANEL_H, PANEL_W),
+    )
+    return tilt + defocus
 
 
 # --------------------------------------------------------------------------- #

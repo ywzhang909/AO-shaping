@@ -46,7 +46,7 @@ _spec = importlib.util.spec_from_file_location(
 S1B = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(S1B)
 
-from ao_shaping.tools.kernels.bench_kernels import ramp_panel, tilt_shift_px  # noqa: E402
+from ao_shaping.tools.kernels.bench_kernels import ramp_panel, tilt_shift_px
 
 # --------------------------------------------------------------------------- #
 # 配置
@@ -55,11 +55,14 @@ from ao_shaping.tools.kernels.bench_kernels import ramp_panel, tilt_shift_px  # 
 PANEL = (1200, 1920)
 
 #: 候选受照光瞳中心（面板 xy，面板坐标：列 x、行 y）
-#: 2026-12-10 改为 4×3 粗网格 + 2026-12-02 实测点，用于在宽光束下做中心映射
-CANDIDATE_CENTERS_XY = [
-    (1050.0, 712.0),   # 2026-12-02 实测 (1050, 712.5)
-    *[(float(x), float(y)) for x in (840, 960, 1080, 1200) for y in (560, 680, 800)],
-]
+#: 2026-12-11 修正：候选中心强制为预注册冻结中心 (1050, 712.5)，不再用 4×3
+#: 网格上的 0 级下降量选中心。原因：宽光束下 0 级下降量被 `VAL_DISK_RADIUS=80`
+#: (vs 受照光瞳 R≈262 px) 封顶在 ~9%，且 13 个候选的下降量都在 1.2–6.0% 的近
+#: 平坦带里 (系统性的左下梯度，非中心峰) —— 2026-12-10 用 "0 级下降最多者"
+#: 选出的 (840, 560) 只是该梯度的极小值，并非真实受照光瞳中心；且 first_order
+#: 诊断对全部候选给出 fo_xy=[460,1] (y=1 帧边缘，+1 级偏出画面)，位移方向不可
+#: 信。故本步骤只记录冻结中心的下降量作为确认，不再参与选心。
+CANDIDATE_CENTERS_XY = [(1050.0, 712.5)]
 
 #: 中心校验用闪耀圆盘半径（面板 px）—— 由 40 提到 80 以在宽光束下取得足够中心对比
 VAL_DISK_RADIUS = 80.0
@@ -557,7 +560,11 @@ def _run(args: argparse.Namespace) -> int:
             "best_zero_order_drop": float(val_best_drop),
             "flat_center_window_E": float(flat_ce["E_center"]),
             "flat_peak_xy_cam": [float(flat_peak_xy[0]), float(flat_peak_xy[1])],
-            "note": "中心校验：0 级下降最多者视为最接近受照光瞳中心；位移方向由一级光斑给出（x/y 约定）。",
+            "note": (
+                "中心强制为预注册冻结中心 (1050, 712.5)，不参与选心；0 级下降仅作确认记录。"
+                "2026-12-10 的 (840,560) 是 13 候选下降量 (1.2–6.0%) 近平坦带中左下梯度的"
+                "极值，受 VAL_DISK_RADIUS=80 vs R≈262 封顶 ~9%，处于噪声底，非真实中心。"
+            ),
         }
         _write_json(out_root / "val" / "val_summary.json", val_out)
         logger.info("中心校验完成，最佳中心 = ({:.0f},{:.0f})",
