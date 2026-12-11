@@ -87,6 +87,64 @@ class _UnitSLM:
         pass
 
 
+class _SublinearCam:
+    """次线性响应：第 8 次(0.527ms)峰~1034，第 11 次(~1.446ms)峰~2698。
+
+    模拟实测外推（0.527ms→~1068、~1.45ms→~2800），用于验证 8 次不够、16 次够。
+    """
+
+    def __init__(self, scale: float = 1900.0, alpha: float = 0.95,
+                 full_scale: int = 4095) -> None:
+        self.scale = float(scale)
+        self.alpha = float(alpha)
+        self.full_scale = int(full_scale)
+        self._exp = 0.05
+
+    def reset_exposure_time(self, ms: float) -> float:
+        self._exp = float(ms)
+        return float(ms)
+
+    def get_exposure_time_ms(self) -> float:
+        return float(self._exp)
+
+    def effective_full_scale(self, img: np.ndarray) -> float:
+        return float(self.full_scale)
+
+    def get_numpy_image(self, n_sample: int = 1, skip_first: bool = False) -> np.ndarray:
+        peak = int(min(self.full_scale,
+                       round(self.scale * self._exp ** self.alpha)))
+        frame = np.full(SHAPE, 5, dtype=np.uint16)
+        frame[100:110, 100:110] = peak
+        return frame
+
+
+class _ScriptCam:
+    """按尝试顺序返回预设峰值，用于验证「提高曝光后饱和必须下调」。"""
+
+    def __init__(self, peaks: list[int], full_scale: int = 4095) -> None:
+        self._peaks = [int(p) for p in peaks]
+        self._i = 0
+        self.full_scale = int(full_scale)
+        self._exp = 0.05
+
+    def reset_exposure_time(self, ms: float) -> float:
+        self._exp = float(ms)
+        return float(ms)
+
+    def get_exposure_time_ms(self) -> float:
+        return float(self._exp)
+
+    def effective_full_scale(self, img: np.ndarray) -> float:
+        return float(self.full_scale)
+
+    def get_numpy_image(self, n_sample: int = 1, skip_first: bool = False) -> np.ndarray:
+        peak = self._peaks[min(self._i, len(self._peaks) - 1)]
+        self._i += 1
+        frame = np.full(SHAPE, 5, dtype=np.uint16)
+        frame[100:110, 100:110] = peak
+        return frame
+
+
 def _run_gate(tmp_path, cam: _UnitCam, *, start: float = 0.05,
               exp_range=(0.02, 1000.0), limit_ms: float = 300.0):
     rec = legacy.Recorder(tmp_path, {})
@@ -139,6 +197,75 @@ def test_gate_plate_fails_after_max_attempts(tmp_path) -> None:
     assert len(result["attempts"]) == probe.MAX_ATTEMPTS
 
 
+def test_gate_plate_8_attempts_insufficient(tmp_path, monkeypatch) -> None:
+    # 8 次只到 ~0.527ms / peak~1034（<2000），必须判未收敛。
+    monkeypatch.setattr(probe, "MAX_ATTEMPTS", 8)
+    cam = _SublinearCam()
+    result, _frame, _fs = _run_gate(tmp_path, cam)
+
+    assert result["converged"] is False
+    assert len(result["attempts"]) == 8
+    assert result["peak"] < probe.PEAK_MIN
+    assert result["peak"] == pytest.approx(1034, abs=8)
+
+
+def test_gate_plate_16_attempts_converges_around_1p4ms(tmp_path) -> None:
+    # 16 次预算：第 11 次 ~1.446ms / peak~2698 入窗（~1.4ms/~2800 外推）。
+    assert probe.MAX_ATTEMPTS >= 16
+    cam = _SublinearCam()
+    result, _frame, _fs = _run_gate(tmp_path, cam)
+
+    assert result["converged"] is True
+    assert 8 < len(result["attempts"]) <= probe.MAX_ATTEMPTS
+    assert result["exposure_ms"] == pytest.approx(0.05 * 1.4 ** 10, rel=1e-9)
+    assert result["exposure_ms"] == pytest.approx(1.446, abs=0.02)
+    assert result["peak"] == pytest.approx(2698, abs=8)
+    assert probe.PEAK_MIN <= result["peak"] <= probe.PEAK_MAX
+    assert result["saturated_px"] == 0
+    assert result["peak_trend"]["monotonic_ok"] is True
+
+
+def test_gate_plate_saturation_after_increase_reduces_and_not_accepted(
+        tmp_path) -> None:
+    # 0.05(1900 欠) -> 0.07(4200 饱和) -> 0.049(1950 欠) -> 0.0686(3000 入窗)
+    cam = _ScriptCam(peaks=[1900, 4200, 1950, 3000])
+    result, _frame, _fs = _run_gate(tmp_path, cam)
+
+    assert result["converged"] is True
+    assert len(result["attempts"]) == 4
+    # 提高曝光后饱和：必须下调，且饱和帧不得被接受。
+    assert result["attempts"][1]["saturated_px"] > 0
+    assert result["attempts"][1]["exposure_ms"] == pytest.approx(0.07)
+    assert result["attempts"][2]["exposure_ms"] < result["attempts"][1]["exposure_ms"]
+    assert result["saturated_px"] == 0
+    assert result["peak"] == 3000
+    assert result["exposure_ms"] == pytest.approx(result["attempts"][-1]["exposure_ms"])
+    assert result["peak_trend"]["monotonic_ok"] is True
+
+
+def test_peak_trend_allows_small_noise_but_flags_gross_violation() -> None:
+    ok = probe._peak_trend_ok([
+        {"attempt": 0, "exposure_ms": 0.05, "peak": 2000},
+        {"attempt": 1, "exposure_ms": 0.07, "peak": 1900},   # 5% 抖动，容差内
+        {"attempt": 2, "exposure_ms": 0.098, "peak": 2500},
+    ])
+    assert ok["monotonic_ok"] is True
+
+    up_bad = probe._peak_trend_ok([
+        {"attempt": 0, "exposure_ms": 0.05, "peak": 2000},
+        {"attempt": 1, "exposure_ms": 0.07, "peak": 1000},   # 曝光升、峰腰斩
+    ])
+    assert up_bad["monotonic_ok"] is False
+    assert "曝光升高" in up_bad["violations"][0]["reason"]
+
+    down_bad = probe._peak_trend_ok([
+        {"attempt": 0, "exposure_ms": 0.07, "peak": 2000},
+        {"attempt": 1, "exposure_ms": 0.05, "peak": 3000},   # 曝光降、峰反升
+    ])
+    assert down_bad["monotonic_ok"] is False
+    assert "曝光降低" in down_bad["violations"][0]["reason"]
+
+
 # --------------------------------------------------------------------------- #
 # _gate_pair：同曝光两侧同时合规 / 不可行 / 不收敛
 # --------------------------------------------------------------------------- #
@@ -188,6 +315,8 @@ def test_gate_pair_matched_at_common_exposure(tmp_path) -> None:
 
     assert result["matched"] is True
     assert result["exposure_ms"] == pytest.approx(0.05)
+    assert result["peak_trend"]["inversion"]["monotonic_ok"] is True
+    assert result["peak_trend"]["transfer"]["monotonic_ok"] is True
     assert f_inv is not None and f_tr is not None
     assert full_scale == pytest.approx(4095.0)
     assert (tmp_path / "shapes/cross/pair_attempt_00_inversion.npy").is_file()

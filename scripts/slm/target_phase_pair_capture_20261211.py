@@ -14,10 +14,10 @@ sat 0），确认光确实到达相机。本入口只做第 2 步上机采集，
    不自动等待抢机。-8/-1005/-10002 视为物理层停点，只判一次不重试。
 1. **逐盘曝光门禁**：对 flat(gray0)、cross 反演、cross 迁移 final、
    star 反演、star 迁移 final 五个盘，各自从 ``--exposure-start``（默认 0.05 ms）
-   起跑标准门禁（峰值 2000–3600、饱和 0、最多 8 次的比例受限搜索），
-   **每次尝试都保存原生 uint16 整帧**与下发灰度；记录每盘收敛曝光/窗峰/饱和。
+   起跑标准门禁（峰值 2000–3600、饱和 0、最多 16 次的比例受限搜索，含峰信号
+   单调性检查），**每次尝试都保存原生 uint16 整帧**与下发灰度；记录每盘收敛曝光/窗峰/饱和。
 2. **每形状共同曝光**：复用 step1 的相机创建/曝光读回；以两侧个体合规曝光的
-   线性可行区间中点作种子，做 ≤8 次比例受限搜索，要求**同一曝光**下两侧同时
+   线性可行区间中点作种子，做 ≤16 次比例受限搜索，要求**同一曝光**下两侧同时
    满足 2000–3600 且饱和 0。找不到共同曝光 → ``matched=False``，保存两侧真实个体
    曝光并**停止后续**，绝不拿不同曝光冒充同曝光对照。
 3. **同曝光重采 + 逐形状冻结分母**：在共同曝光下重新采集该形状的 flat(gray0)，
@@ -43,7 +43,7 @@ sat 0），确认光确实到达相机。本入口只做第 2 步上机采集，
 
     .\\.venv\\Scripts\\python.exe scripts/slm/target_phase_pair_capture_20261211.py ^
         --plates-dir data/debug/target_phase_tool_20261211/phases ^
-        --out-dir data/debug/target_phase_tool_20261211/pair_capture_retry ^
+        --out-dir data/debug/target_phase_tool_20261211/pair_capture_converged_retry ^
         --wait-until-idle 900 --post-acquire-delay-s 210
 """
 from __future__ import annotations
@@ -72,15 +72,16 @@ from scripts.slm import target_phase_tool_capture_20261211 as tool
 
 SELF_PATH = Path(__file__).resolve()
 DEFAULT_PLATES = REPO_ROOT / "data/debug/target_phase_tool_20261211/phases"
-DEFAULT_OUT = REPO_ROOT / "data/debug/target_phase_tool_20261211/pair_capture_retry"
+DEFAULT_OUT = REPO_ROOT / "data/debug/target_phase_tool_20261211/pair_capture_converged_retry"
 
 #: 曝光门禁参数（与旧采集器冻结口径一致）。
 PEAK_MIN = float(legacy.EXPOSURE_PEAK_MIN)      # 2000
 PEAK_MAX = float(legacy.EXPOSURE_PEAK_MAX)      # 3600
-MAX_ATTEMPTS = int(legacy.EXPOSURE_MAX_ATTEMPTS)  # 8
+MAX_ATTEMPTS = max(16, int(legacy.EXPOSURE_MAX_ATTEMPTS))  # 16（≥16；保留 ×1.4/×0.7）
 DRIFT_MAX_PX = float(legacy.DRIFT_MAX_PX)       # 15
 RATIO_DOWN = 0.7
 RATIO_UP = 1.4
+PEAK_TREND_TOL = 0.10   # 峰信号单调性检查的相对噪声容差（不放宽 2000–3600/饱和=0）
 
 #: 逐盘门禁顺序：label -> (shape, variant)。flat 用 gray0 全零相位。
 GATE_PLATES: tuple[tuple[str, str | None, str | None], ...] = (
@@ -281,6 +282,40 @@ def _looks_physical_stop(text: str) -> bool:
     return tool._looks_absent(text) or bool(_PHYSICAL_STOP_RE.search(text))
 
 
+def _peak_trend_ok(attempts: list[dict[str, Any]],
+                   *, tol: float = PEAK_TREND_TOL) -> dict[str, Any]:
+    """同一盘不同曝光的峰信号应随曝光同向变化（带噪声容差）。
+
+    以**实际读回曝光**与峰值为准；允许 ``tol``（相对峰值）的抖动，避免对正常
+    少量噪声苛刻。仅作一致性记录/告警，**不放宽**最终 2000–3600 / 饱和=0 硬门禁。
+    """
+    violations: list[dict[str, Any]] = []
+    for prev, cur in zip(attempts, attempts[1:]):
+        de = float(cur["exposure_ms"]) - float(prev["exposure_ms"])
+        if abs(de) <= 1e-12:
+            continue
+        p0, p1 = float(prev["peak"]), float(cur["peak"])
+        slack = float(tol) * max(1.0, abs(p0), abs(p1))
+        if de > 0 and p1 < p0 - slack:
+            violations.append({
+                "from_attempt": prev["attempt"], "to_attempt": cur["attempt"],
+                "de_exposure_ms": de, "d_peak": p1 - p0,
+                "reason": "曝光升高但峰值显著下降"})
+        elif de < 0 and p1 > p0 + slack:
+            violations.append({
+                "from_attempt": prev["attempt"], "to_attempt": cur["attempt"],
+                "de_exposure_ms": de, "d_peak": p1 - p0,
+                "reason": "曝光降低但峰值显著升高"})
+    return {"monotonic_ok": not violations, "tolerance": float(tol),
+            "violations": violations}
+
+
+def _log_peak_trend(trend: dict[str, Any], label: str) -> None:
+    if not trend.get("monotonic_ok", True):
+        logger.warning("[gate/{}] 峰信号单调性异常（容差 {}）: {}",
+                       label, trend.get("tolerance"), trend.get("violations", [])[:2])
+
+
 # --------------------------------------------------------------------------- #
 # 逐盘曝光门禁
 # --------------------------------------------------------------------------- #
@@ -319,11 +354,15 @@ def _gate_plate(cam: Any, slm: Any, rec: legacy.Recorder, phase_rad: np.ndarray,
         result.update(exposure_ms=exposure, peak=peak, saturated_px=sat)
         if PEAK_MIN <= peak <= PEAK_MAX and sat == 0:
             result["converged"] = True
+            result["peak_trend"] = _peak_trend_ok(attempts)
+            _log_peak_trend(result["peak_trend"], label)
             return result, frame, full_scale
         if sat > 0 or peak > PEAK_MAX:
             candidate = _clamp_exposure(candidate * RATIO_DOWN, exp_range, limit_ms)
         elif peak < PEAK_MIN:
             candidate = _clamp_exposure(candidate * RATIO_UP, exp_range, limit_ms)
+    result["peak_trend"] = _peak_trend_ok(attempts)
+    _log_peak_trend(result["peak_trend"], label)
     return result, frame, full_scale
 
 
@@ -343,6 +382,19 @@ def _gate_pair(cam: Any, slm: Any, rec: legacy.Recorder,
         "shape": shape, "matched": False, "reason": None, "exposure_ms": None,
         "target_peak": [PEAK_MIN, PEAK_MAX], "attempts": attempts,
     }
+
+    def _finalize() -> None:
+        result["peak_trend"] = {
+            "inversion": _peak_trend_ok([
+                {"attempt": a["attempt"], "exposure_ms": a["exposure_ms"],
+                 "peak": a["inversion"]["peak"]} for a in attempts]),
+            "transfer": _peak_trend_ok([
+                {"attempt": a["attempt"], "exposure_ms": a["exposure_ms"],
+                 "peak": a["transfer"]["peak"]} for a in attempts]),
+        }
+        _log_peak_trend(result["peak_trend"]["inversion"], f"{shape}/inversion")
+        _log_peak_trend(result["peak_trend"]["transfer"], f"{shape}/transfer")
+
     fi = ft = None
     for attempt in range(MAX_ATTEMPTS):
         exposure = legacy._set_exposure(cam, candidate)
@@ -379,6 +431,7 @@ def _gate_pair(cam: Any, slm: Any, rec: legacy.Recorder,
             "transfer": {"peak": pt, "saturated_px": st, "in_window": tr_ok}})
         if inv_ok and tr_ok:
             result.update(matched=True, reason="ok", exposure_ms=exposure)
+            _finalize()
             return result, fi, ft, full_scale
         inv_over = si > 0 or pi > PEAK_MAX
         tr_over = st > 0 or pt > PEAK_MAX
@@ -387,12 +440,14 @@ def _gate_pair(cam: Any, slm: Any, rec: legacy.Recorder,
         if (inv_over and tr_under) or (tr_over and inv_under):
             result["reason"] = ("一侧过曝另一侧欠曝：单一共同曝光不可行，"
                                 "拒绝用不同曝光冒充同曝光对照")
+            _finalize()
             return result, fi, ft, full_scale
         if inv_over or tr_over:
             candidate = _clamp_exposure(candidate * RATIO_DOWN, exp_range, limit_ms)
         elif inv_under or tr_under:
             candidate = _clamp_exposure(candidate * RATIO_UP, exp_range, limit_ms)
     result["reason"] = f"共同曝光未在 {MAX_ATTEMPTS} 次比例搜索内收敛"
+    _finalize()
     return result, fi, ft, full_scale
 
 

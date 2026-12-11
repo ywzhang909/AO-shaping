@@ -173,6 +173,25 @@ uv run python scripts/slm/target_phase_exposure_probe_20261211.py --out-dir data
 
 ## 第 2 步逐盘与共同曝光采集
 
+### 扩展为 16 次搜索后的重采
+
+```powershell
+uv run python scripts/slm/target_phase_pair_capture_20261211.py --plates-dir data/debug/target_phase_tool_20261211/phases --out-dir data/debug/target_phase_tool_20261211/pair_capture_converged_retry --exposure-start 0.05 --exposure-limit-ms 300 --wait-until-idle 900 --post-acquire-delay-s 210
+```
+
+退出码 1，关键输出：`SLM -10002/未找到USB设备，只判一次不重试`。两次防撞检查均 `candidate_files=0 blocking=false`；相机成功打开，SLM 未打开，0 帧，五盘曝光/共同曝光/分母/三指标均未执行。只读清单核验退出 0：`released_at_utc=2026-12-11T14:46:55Z`，相机 `closed=true`，锁释放成功，根锁不存在，`close_errors=[]`；灰0及 SLM close 因未打开跳过。异常后未重试。
+
+修复验证（退出码均 0）：
+
+```powershell
+.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_target_phase_pair_capture_20261211.py -q
+.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_target_phase_pair_capture_20261211.py tests/ao_shaping/scripts/test_target_phase_exposure_probe_20261211.py tests/ao_shaping/scripts/test_target_phase_tool_capture_20261211.py -q
+ruff check scripts/slm/target_phase_pair_capture_20261211.py tests/ao_shaping/scripts/test_target_phase_pair_capture_20261211.py
+.venv\Scripts\python.exe scripts/sync_report_provenance.py --check
+```
+
+关键输出分别为 `28 passed in 13.63s`、`48 passed in 12.57s`（0 failed）、`All checks passed!`、`check: clean`。同正式采集命令加 `--dry-run`，主会话执行退出 0，显示最多 16 次、2000–3600、饱和 0、不打开设备。
+
 ### 防撞修正后重试
 
 ```powershell
