@@ -57,11 +57,21 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.slm.target_phase_offzero_geometry_20261211 import (
+    CCD_SHAPE,
+    TARGET_CENTRE_XY,
+    TARGET_SIDE_PX,
+    ZERO_ORDER_RADIUS_PX,
+    ZERO_ORDER_REFERENCE_XY,
+    camera_window,
+    geometry_report,
+)
+
 logger = logging.getLogger("target_phase_inversion_bench_capture")
 
 # 离线相位盘目录（bench_plates 产物）
-PLATES_DIR = REPO_ROOT / "data/debug/target_phase_inversion_20261210/phases_bench_psf/R487"
-DEFAULT_OUT = REPO_ROOT / "data/debug/target_phase_inversion_bench_capture_20261211"
+PLATES_DIR = REPO_ROOT / "data/debug/target_phase_offzero_20261211/phases"
+DEFAULT_OUT = REPO_ROOT / "data/debug/target_phase_offzero_capture_20261211"
 REPO_BENCH_LOCK = REPO_ROOT / "bench.lock"
 
 # 留出目标形状（未参与 few-shot 拟合）
@@ -136,7 +146,10 @@ def _set_exposure(cam: Any, ms: float) -> float:
 
 
 def _read_frame(cam: Any) -> np.ndarray:
-    return np.asarray(cam.get_numpy_image(n_sample=1, skip_first=False)).copy()
+    frame = np.asarray(cam.get_numpy_image(n_sample=1, skip_first=False)).copy()
+    if frame.shape != CCD_SHAPE or frame.dtype != np.dtype("uint16"):
+        raise CaptureHardStop(f"要求原生全幅 uint16，实际 {frame.shape} {frame.dtype}")
+    return frame
 
 
 def _display_and_grab(cam: Any, slm: Any, phase_rad: np.ndarray,
@@ -154,8 +167,11 @@ def _saturation_count(frame: np.ndarray, full_scale: float) -> int:
 
 
 def _sample_window(frame: np.ndarray, camera_xy: np.ndarray) -> np.ndarray:
-    return np.asarray(frame, dtype=np.float64)[
-        camera_xy[..., 1].astype(int), camera_xy[..., 0].astype(int)]
+    """按 CCD 浮点坐标双线性采样；不得把 CCD xy 当 SLM xy 或直接截断取整。"""
+    from scipy.ndimage import map_coordinates
+    return map_coordinates(np.asarray(frame, dtype=np.float64),
+                           [camera_xy[..., 1], camera_xy[..., 0]],
+                           order=1, mode="nearest")
 
 
 def _energy_in_disc(frame: np.ndarray, cx: float, cy: float, radius: float) -> float:
@@ -163,6 +179,21 @@ def _energy_in_disc(frame: np.ndarray, cx: float, cy: float, radius: float) -> f
     yy, xx = np.mgrid[0:h, 0:w]
     mask = (xx - cx) ** 2 + (yy - cy) ** 2 <= radius ** 2
     return float(np.asarray(frame, dtype=np.float64)[mask].sum())
+
+
+DARK_CORNER_PX = 128
+
+
+def _corner_dark_level(frame: np.ndarray) -> float:
+    """同曝光帧的四角中位数暗电平估计；不是独立暗库，仅供补充诊断。"""
+    n = min(DARK_CORNER_PX, frame.shape[0] // 2, frame.shape[1] // 2)
+    corners = np.concatenate([
+        np.asarray(frame[:n, :n], dtype=np.float64).ravel(),
+        np.asarray(frame[:n, -n:], dtype=np.float64).ravel(),
+        np.asarray(frame[-n:, :n], dtype=np.float64).ravel(),
+        np.asarray(frame[-n:, -n:], dtype=np.float64).ravel(),
+    ])
+    return float(np.median(corners))
 
 
 def _measure_spot(frame: np.ndarray):
@@ -326,6 +357,7 @@ def _determine_exposure_window(cam: Any, slm: Any, args: Any, settle_s: float
         sat = _saturation_count(flat, full_scale)
         diag["attempts"].append({"attempt": attempt, "exposure_ms": exposure,
                                  "peak": peak, "saturation_px": sat})
+        logger.info("exposure attempt=%d exposure_ms=%.6f peak=%.0f saturation=%d", attempt, exposure, peak, sat)
         if EXPOSURE_PEAK_MIN <= peak <= EXPOSURE_PEAK_MAX and sat == 0:
             diag["converged_attempt"] = attempt
             return exposure, flat, diag
@@ -349,56 +381,73 @@ def _freeze_denominators(flat_frame: np.ndarray, camera_xy: np.ndarray,
     from ao_shaping.algorithm.signal_processing.multishape_objective import ShapeObjective
     flat_core_mean_by_shape: dict[str, float] = {}
     for shape in TARGET_SHAPES:
-        npz = (REPO_ROOT / "data/debug/target_phase_bench_capture_20261209/phases"
-               / f"{shape}_seed.npz")
-        if npz.exists():
-            z = np.load(npz, allow_pickle=True)
-            target = np.asarray(z["target"], dtype=np.float32)
-            obj = ShapeObjective(target)
-            core_vals = sampled[obj.core]
-            if core_vals.size > 0:
-                flat_core_mean_by_shape[shape] = float(core_vals.mean())
+        target = np.asarray(np.load(Path(args.plates_dir) / f"target_{shape}.npy"),
+                            dtype=np.float32)
+        obj = ShapeObjective(target)
+        core_vals = sampled[obj.core]
+        if core_vals.size == 0:
+            raise CaptureHardStop(f"{shape}: 冻结核心掩膜为空")
+        value = float(core_vals.mean())
+        if not np.isfinite(value) or value <= 0:
+            raise CaptureHardStop(f"{shape}: 平场核心均值非法: {value}")
+        flat_core_mean_by_shape[shape] = value
+    geometry = geometry_report(
+        camera_xy, centre_xy=tuple(args.target_centre), side_px=float(args.target_side),
+        zero_xy=(cx, cy), zero_radius_px=float(args.zero_order_radius),
+        ccd_shape=flat_frame.shape)
     return {
         "total_energy": total,
         "ee_roi_denominator": total,
-        "core_cv_denominator": "core_mean_per_shape",
+        "core_cv_denominator": "flat_core_mean_per_shape",
         "zero_order_energy": zero,
         "zero_order_radius_px": float(args.zero_order_radius),
         "zero_order_fraction": (zero / total) if total > 0 else 0.0,
         "flat_centroid_xy": [cx, cy],
         "flat_core_mean": float(sampled.mean()),
         "flat_core_mean_by_shape": flat_core_mean_by_shape,
+        "dark_level_estimated": _corner_dark_level(flat_frame),
+        "dark_estimator": f"same_frame_four_corner_median_{DARK_CORNER_PX}px",
+        "geometry": geometry,
         "frozen_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "note": "EE_ROI 分母=全帧总能量；核心 CV 分母=各形状 objective.core 掩膜内平场均值",
+        "note": "EE_ROI 分母=全帧总能量；核心 CV 分母=各形状平场核心掩膜均值；扣暗 EE 仅用同帧四角中位数估计作补充诊断",
     }
 
 
 # --------------------------------------------------------------------------- #
 # 目标形状与指标
 # --------------------------------------------------------------------------- #
-def _load_target_objective(shape: str):
-    """从 pilot phases 目录加载目标形状掩膜，构建 ShapeObjective。"""
+def _load_target_objective(shape: str, plates_dir: Path = PLATES_DIR):
+    """从本批相位盘目录加载冻结目标，构建 ShapeObjective。"""
     from ao_shaping.algorithm.signal_processing.multishape_objective import ShapeObjective
-    phases_dir = REPO_ROOT / "data/debug/target_phase_bench_capture_20261209/phases"
-    z = np.load(phases_dir / f"{shape}_seed.npz")
-    target = np.asarray(z["target"], dtype=np.float32)
+    target = np.asarray(np.load(plates_dir / f"target_{shape}.npy"), dtype=np.float32)
     return ShapeObjective(target)
 
 
 def _group_metrics(frame: np.ndarray, camera_xy: np.ndarray, objective,
-                   frozen: dict[str, Any]) -> dict[str, Any]:
+                   frozen: dict[str, Any], shape: str) -> dict[str, Any]:
+    """共用冻结指标实现；CV 分母固定为该形状的平场核心均值。"""
     from ao_shaping.algorithm.signal_processing.multishape_objective import image_metrics
     sampled = _sample_window(frame, camera_xy)
     m = image_metrics(sampled, objective)
     total = float(np.asarray(frame, dtype=np.float64).sum())
     frozen_e0 = float(frozen["total_energy"])
     box_energy = float(np.asarray(sampled, dtype=np.float64)[objective.box].sum())
+    core_std = float(np.asarray(sampled, dtype=np.float64)[objective.core].std())
+    flat_core_mean = float(frozen["flat_core_mean_by_shape"][shape])
+    frozen_cv = core_std / flat_core_mean if flat_core_mean > 0 else None
     cx, cy = frozen["flat_centroid_xy"]
     zero = _energy_in_disc(frame, cx, cy, float(frozen["zero_order_radius_px"]))
+    dark = _corner_dark_level(frame)
+    dark_sampled = np.clip(np.asarray(sampled, dtype=np.float64) - dark, 0.0, None)
+    dark_e0 = max(frozen_e0 - float(frozen["dark_level_estimated"]) * frame.size, 1.0)
+    dark_box_energy = float(dark_sampled[objective.box].sum())
     return {
-        "cv": m["cv"], "mean": m["mean"],
+        "cv": frozen_cv, "mean": m["mean"], "legacy_per_frame_cv": m["cv"],
+        "flat_core_mean_denominator": flat_core_mean,
         "ee_roi": (box_energy / frozen_e0) if frozen_e0 > 0 else 0.0,
         "ee_roi_window_denom": m["ee_roi"],
+        "ee_roi_dark_estimated": dark_box_energy / dark_e0,
+        "dark_level_estimated": dark,
         "target_peak": m["target_peak"],
         "target_pearson": m["target_pearson"],
         "zero_order_fraction": (zero / total) if total > 0 else 0.0,
@@ -410,20 +459,26 @@ def _group_metrics(frame: np.ndarray, camera_xy: np.ndarray, objective,
 # --------------------------------------------------------------------------- #
 def _capture_plan(cam: Any, slm: Any, rec: Recorder, args: Any,
                   camera_xy: np.ndarray, frozen: dict[str, Any],
-                  plates: dict[str, dict[str, np.ndarray]]) -> dict[str, Any]:
-    """采集每形状 3 帧：0 相位 → transfer → inversion。"""
+                  plates: dict[str, dict[str, np.ndarray]],
+                   exposure_ms: float) -> dict[str, Any]:
+    """采集每形状 3 帧：0 相位 → transfer → inversion。
+
+    exposure_ms 必须是 _determine_exposure_window 收敛后的曝光，
+    与冻结分母（flat 帧）保持同一曝光，不得回退到初始 exposure_a。
+    """
     from ao_shaping.algorithm.signal_processing.multishape_objective import image_metrics
 
     panel = (int(args.panel_h), int(args.panel_w))
     zeros = np.zeros(panel, dtype=np.float64)
     settle = float(args.settle_s)
-    _set_exposure(cam, float(args.exposure_a))
+    _set_exposure(cam, exposure_ms)
 
     results: dict[str, Any] = {}
     for shape in TARGET_SHAPES:
-        objective = _load_target_objective(shape)
+        objective = _load_target_objective(shape, Path(args.plates_dir))
         shape_results: dict[str, Any] = {}
         for variant in PLATE_VARIANTS:
+            Concurrency(None, rec.manifest["concurrency"]["repo_root_bench_lock_baseline"]).check(f"{shape}/{variant}")
             if variant == "zero":
                 phase_rad = zeros
                 phase_label = f"{shape}_zero"
@@ -438,13 +493,22 @@ def _capture_plan(cam: Any, slm: Any, rec: Recorder, args: Any,
             frame, gray = _display_and_grab(cam, slm, phase_rad, settle)
             rel = f"plan/{phase_label}_frame.npy"
             rec.save_frame(frame, rel_path=rel, label=phase_label, role=variant,
-                           extra={"shape": shape, "exposure_ms": float(cam.get_exposure_time_ms()),
+                           extra={"target_shape": shape, "exposure_ms": float(cam.get_exposure_time_ms()),
                                   "peak": int(frame.max()),
                                   "written_phase_sha256": phase_sha})
             phase_rel = rel.replace(".npy", "").replace("/", "_")
             rec.save_phase(gray, f"phases/plan/{phase_rel}_gray.npy", phase_label, phase_rad)
+            rec.flush()
+            if _saturation_count(frame, float(2 ** args.bit_depth - 1)):
+                raise CaptureHardStop(f"{phase_label}: 全幅饱和像素非零")
+            if variant == "zero":
+                reference = _measure_spot(frame)
+                drift = float(np.hypot(reference.centroid_x - frozen["flat_centroid_xy"][0],
+                                       reference.centroid_y - frozen["flat_centroid_xy"][1]))
+                if drift > DRIFT_MAX_PX:
+                    raise CaptureHardStop(f"{phase_label}: 漂移 {drift:.3f} > {DRIFT_MAX_PX}")
             spot = _measure_spot(frame)
-            m = _group_metrics(frame, camera_xy, objective, frozen)
+            m = _group_metrics(frame, camera_xy, objective, frozen, shape)
             shape_results[variant] = {
                 "label": phase_label, "role": variant,
                 "rel_path": rel, "centroid_xy": [float(spot.centroid_x), float(spot.centroid_y)],
@@ -537,6 +601,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--exposure-a", type=float, default=0.2)
     p.add_argument("--core-radius", type=float, default=120.0)
     p.add_argument("--zero-order-radius", type=float, default=40.0)
+    p.add_argument("--target-centre", type=float, nargs=2, default=list(TARGET_CENTRE_XY))
+    p.add_argument("--target-side", type=float, default=TARGET_SIDE_PX)
+    p.add_argument("--post-acquire-delay-s", type=float, default=210.0)
     p.add_argument("--lock-timeout", type=float, default=600.0)
     p.add_argument("--dry-run", action="store_true", help="stub 设备，无硬件无锁")
     args = p.parse_args(argv)
@@ -559,8 +626,11 @@ def main(argv: list[str] | None = None) -> int:
               f"inversion {plates[shape]['inversion'].shape}")
 
     # camera_xy（与 20261209 同口径）
-    camera_xy_path = REPO_ROOT / "data/debug/target_phase_bench_capture_20261209/phases/camera_xy.npy"
+    camera_xy_path = args.plates_dir / "camera_xy.npy"
     camera_xy = np.load(camera_xy_path)
+    geometry = geometry_report(camera_xy, centre_xy=tuple(args.target_centre),
+                               side_px=args.target_side,
+                               zero_xy=ZERO_ORDER_REFERENCE_XY)
 
     manifest: dict[str, Any] = {
         "generated_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -571,6 +641,7 @@ def main(argv: list[str] | None = None) -> int:
                    "cam_id": args.cam_id, "bit_depth": args.bit_depth,
                    "panel_shape": [args.panel_h, args.panel_w]},
         "plates_dir": str(args.plates_dir),
+        "geometry_preflight": geometry,
         "plates_sha256": {
             f"{shape}_{variant}": _sha256_file(path)
             for shape in TARGET_SHAPES
@@ -606,6 +677,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise RuntimeError(f"权威锁获取失败: {lock.holder()}")
             logger.info("已取得权威锁 %s", lock.path)
             stack = ExitStack()
+            logger.info("持锁等待 %.1fs，避免 SLM 两次开关间隔 <200s", args.post_acquire_delay_s)
+            time.sleep(args.post_acquire_delay_s)
         concurrency = Concurrency(None, baseline_lock)
 
         if args.dry_run:
@@ -618,10 +691,12 @@ def main(argv: list[str] | None = None) -> int:
 
             cam = stack.enter_context(opened_device(create_camera(
                 args.cam_type, args.cam_id, exposure_time_ms=args.exposure_probe,
-                bit_depth=args.bit_depth), attempts=3, delay_seconds=1.0))
+                bit_depth=args.bit_depth), attempts=1, delay_seconds=1.0))
             slm = stack.enter_context(opened_device(Santec(
                 slm_number=args.slm_number, wavelength=args.slm_wavelength, video_mode=0),
-                attempts=1))
+                 attempts=1))
+            slm.require_drive_board()
+            manifest["device"]["wavelength_info"] = list(slm.get_wavelength_info())
             logger.info("相机与 SLM 已打开（单进程一次 open）")
 
         # 阶段 1：探针调制验证
@@ -657,7 +732,8 @@ def main(argv: list[str] | None = None) -> int:
 
         # 阶段 3：采集计划（每形状 3 帧）
         concurrency.check("plan")
-        plan_results = _capture_plan(cam, slm, rec, args, camera_xy, frozen, plates)
+        plan_results = _capture_plan(cam, slm, rec, args, camera_xy, frozen, plates,
+                                     exposure_ms=exposure)
         manifest["plan_results"] = plan_results
         rec.flush()
 
@@ -686,28 +762,35 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     except (SentinelError, CaptureHardStop) as exc:
+        manifest["stop_reason"] = str(exc)
         logger.error("数据质量门触发: %s", exc)
         rec.flush()
         return 2
-    except Exception:
+    except Exception as exc:
+        manifest["stop_reason"] = repr(exc)
         logger.exception("采集异常")
         rec.flush()
         return 1
     finally:
+        close_errors = []
         if stack is not None:
             try:
                 stack.close()
-            except Exception:
+            except Exception as exc:
+                close_errors.append(repr(exc))
                 logger.exception("关闭设备上下文失败")
         if lock is not None:
             try:
                 lock.release()
-            except Exception:
+            except Exception as exc:
+                close_errors.append(repr(exc))
                 logger.exception("释放权威锁失败")
         if not args.dry_run:
             try:
                 _atomic_json(args.out_dir / "device_release.json",
-                             {"released_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+                              {"released_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                               "closed_normally": not close_errors, "close_errors": close_errors,
+                               "lock_released": lock is not None and not close_errors})
             except Exception:
                 pass
 

@@ -33,24 +33,24 @@ import torch
 
 # 使本车道主模块可按名导入（复用其数据加载 / 前向 / 适配 / 反演实现）。
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import target_phase_inversion_20261210 as tpi  # noqa: E402
+import target_phase_inversion_20261210 as tpi
 
-from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (  # noqa: E402
+from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
     DifferentiableUniformityOptimizer,
     FrozenDefocusForward,
     UniformityObjective,
 )
-from ao_shaping.algorithm.signal_processing.multishape_objective import (  # noqa: E402
+from ao_shaping.algorithm.signal_processing.multishape_objective import (
     ShapeObjective,
     gs_seed,
     target_at,
 )
-from ao_shaping.algorithm.signal_processing.psf_kernel import (  # noqa: E402
+from ao_shaping.algorithm.signal_processing.psf_kernel import (
     DEPLOY_BLAZE_KERNEL_HALF_WIDTH_PX,
     blaze_kernel_xy,
     kernel_sigma_ccd_px,
 )
-from ao_shaping.tools.slm.transfer.capture import to_panel  # noqa: E402
+from ao_shaping.tools.slm.transfer.capture import to_panel
 
 BENCH_DIR = tpi.OUT_DIR / "phases_bench"
 # 未参与 few-shot 拟合的形状（严格留出）：cross 与 star。
@@ -118,7 +118,7 @@ def _psf_aware_params(params: Any, xy: np.ndarray,
         kernel_measured_sigma_ccd_px=list(physical_taps),
         kernel_half_width_taps=int((kernel.shape[0] - 1) // 2),
         nuisance_psf_sigma_grid=[0.0],
-        note="blaze_sigma_actual_ccd_px 语义为 CCD px，FrozenDefocusForward._build_blaze_kernel 内部按 sample_step_ccd 换算为 taps。", PSF 已在冻结前向内，强度侧不再二次模糊。",
+        note="blaze_sigma_actual_ccd_px 语义为 CCD px，FrozenDefocusForward._build_blaze_kernel 内部按 sample_step_ccd 换算为 taps。PSF 已在冻结前向内，强度侧不再二次模糊。",
     )
     return psf_params, info
 

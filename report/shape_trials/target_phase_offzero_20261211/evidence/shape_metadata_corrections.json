@@ -1,0 +1,110 @@
+[
+  {
+    "manifest": "capture_manifest.json",
+    "path": "plan/cross_zero_frame.npy",
+    "before": "cross",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "capture_manifest.json",
+    "path": "plan/cross_transfer_frame.npy",
+    "before": "cross",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "capture_manifest.json",
+    "path": "plan/cross_inversion_frame.npy",
+    "before": "cross",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "capture_manifest.json",
+    "path": "plan/star_zero_frame.npy",
+    "before": "star",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "capture_manifest.json",
+    "path": "plan/star_transfer_frame.npy",
+    "before": "star",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "capture_manifest.json",
+    "path": "plan/star_inversion_frame.npy",
+    "before": "star",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "raw_manifest.json",
+    "path": "plan/cross_zero_frame.npy",
+    "before": "cross",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "raw_manifest.json",
+    "path": "plan/cross_transfer_frame.npy",
+    "before": "cross",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "raw_manifest.json",
+    "path": "plan/cross_inversion_frame.npy",
+    "before": "cross",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "raw_manifest.json",
+    "path": "plan/star_zero_frame.npy",
+    "before": "star",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "raw_manifest.json",
+    "path": "plan/star_transfer_frame.npy",
+    "before": "star",
+    "after": [
+      1944,
+      2592
+    ]
+  },
+  {
+    "manifest": "raw_manifest.json",
+    "path": "plan/star_inversion_frame.npy",
+    "before": "star",
+    "after": [
+      1944,
+      2592
+    ]
+  }
+]

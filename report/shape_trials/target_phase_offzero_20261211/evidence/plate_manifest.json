@@ -1,0 +1,207 @@
+{
+  "geometry": {
+    "coordinate_system": "CCD_xy_not_SLM_xy",
+    "ccd_shape_hw": [
+      1944,
+      2592
+    ],
+    "target_centre_xy": [
+      1654.8,
+      1107.1
+    ],
+    "target_side_px": 600.0,
+    "target_bounds": {
+      "x_min": 1354.8,
+      "x_max": 1954.8,
+      "y_min": 807.0999999999999,
+      "y_max": 1407.1
+    },
+    "software_window_shape_hw": [
+      401,
+      401
+    ],
+    "software_window_bounds": {
+      "x_min": 1254.8,
+      "x_max": 2054.8,
+      "y_min": 707.0999999999999,
+      "y_max": 1507.1
+    },
+    "zero_order_centre_xy": [
+      1234.12,
+      1106.51
+    ],
+    "zero_order_radius_px": 40.0,
+    "zero_centre_to_target_box_distance_px": 120.68000000000006,
+    "target_box_to_zero_disc_clearance_px": 80.68000000000006,
+    "zero_disc_target_box_overlap": false,
+    "target_inside_full_ccd": true,
+    "software_window_inside_full_ccd": true,
+    "software_window_covers_target": true
+  },
+  "ramp_matrix": [
+    [
+      174.70507351392735,
+      7595.463812323462
+    ],
+    [
+      -7526.244757575532,
+      159.24705053668367
+    ]
+  ],
+  "origin": [
+    1224.56591796875,
+    1102.684814453125
+  ],
+  "target_frequency_panel_cycles_per_pixel": [
+    0.0006115790454370191,
+    0.05662948921845773
+  ],
+  "ccd_delta_from_model_origin": [
+    430.23408203124995,
+    4.415185546874909
+  ],
+  "nuisance": {
+    "exposure_gain": 1093.032817039857,
+    "pedestal": 14.687685097426026,
+    "zero_level": 39.73264701191416,
+    "psf_sigma": 0.0
+  },
+  "nuisance_fit": {
+    "keys": [
+      "circle",
+      "square",
+      "triangle"
+    ],
+    "quality": {
+      "circle": {
+        "pearson": 0.7006647044325225,
+        "total_ratio": 1.0014225432842998
+      },
+      "square": {
+        "pearson": 0.6039681709654979,
+        "total_ratio": 0.9986713584623155
+      },
+      "triangle": {
+        "pearson": 0.8447988665050664,
+        "total_ratio": 0.9999095735128323
+      }
+    },
+    "params": {
+      "exposure_gain": 1093.032817039857,
+      "pedestal": 14.687685097426026,
+      "zero_level": 39.73264701191416,
+      "psf_sigma": 0.0
+    },
+    "psf_sigma_grid": [
+      0.0
+    ],
+    "method": "联合线性最小二乘(gain/pedestal/zero) + PSF 网格扫描 Pearson"
+  },
+  "psf": {
+    "source": "measured_flat_field_fwhm_16x14_ccd_px",
+    "sigma_ccd_px": [
+      6.794574532236009,
+      5.945252715706508
+    ],
+    "sample_step_ccd_px": [
+      2.0,
+      2.0
+    ],
+    "sigma_taps": [
+      3.3972872661180045,
+      2.972626357853254
+    ],
+    "kernel_measured_sigma_taps": [
+      3.3972873449576024,
+      2.972626476305614
+    ],
+    "kernel_measured_sigma_ccd_px": [
+      6.794574689915205,
+      5.945252952611228
+    ],
+    "kernel_half_width_taps": 24,
+    "nuisance_psf_sigma_grid": [
+      0.0
+    ],
+    "note": "blaze_sigma_actual_ccd_px 语义为 CCD px，FrozenDefocusForward._build_blaze_kernel 内部按 sample_step_ccd 换算为 taps。PSF 已在冻结前向内，强度侧不再二次模糊。"
+  },
+  "fit_shapes": [
+    "square",
+    "triangle",
+    "circle"
+  ],
+  "holdout_shapes": [
+    "cross",
+    "star"
+  ],
+  "checkpoint_sha256": "4aae1dc8d3b854261171dde4796ec62828dcbaab7a0247b9f2d10ae16784fab2",
+  "files": {
+    "cross_seed_phase_rad.npy": {
+      "sha256": "0b0ee7f3802dc8ada096773cf822f5bdc5ed81fcb4a912503b2bf441ed5a2203",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "cross_final_phase_rad.npy": {
+      "sha256": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "cross_transfer_phase_rad.npy": {
+      "sha256": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "cross_inverted_phase_rad.npy": {
+      "sha256": "fae5dc2e79472ea1178c3b6f7b29dc4b5e3151d8b096d1d3805f681fbbda8c9b",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "star_seed_phase_rad.npy": {
+      "sha256": "1e1d17e7a91352895175bf1c2fe474e652a40f932d9e8044ece52a3e00892abc",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "star_final_phase_rad.npy": {
+      "sha256": "9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "star_transfer_phase_rad.npy": {
+      "sha256": "9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "star_inverted_phase_rad.npy": {
+      "sha256": "04ff4dfceaf2a8f5b71e8e4ee9dd16279ba64cf9343d1f4b04a2fa79e272acb9",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    }
+  },
+  "transfer_steps": 60,
+  "invert_steps": 220,
+  "note": "仅离线模型相位生成，未证明硬件收益"
+}

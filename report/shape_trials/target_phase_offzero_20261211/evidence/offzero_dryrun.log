@@ -1,0 +1,26 @@
+2026-12-11 12:57:25,684 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=1755 centroid=[1227.002849002849, 1102.9811965811966] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:26,458 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=5453 centroid=[1227.0104529616724, 1103.0104529616724] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:26,496 INFO 探针调制验证: pass=True centroid_delta=0.00px peak_ratio=0.643
+2026-12-11 12:57:28,182 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=1753 centroid=[1226.9811751283514, 1102.99714774672] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:28,439 INFO 冻结分母: total_energy=11341166 centroid=1227.0,1103.0
+2026-12-11 12:57:30,168 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=1753 centroid=[1226.9811751283514, 1102.99714774672] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:31,016 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=1753 centroid=[1226.9811751283514, 1102.99714774672] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:31,197 INFO [cross/zero] peak=2598 ee_roi=0.0008 cv=1.2493 pearson=-0.0112
+2026-12-11 12:57:32,863 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=61922 centroid=[1227.0711863311908, 1103.0110138561415] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:33,044 INFO [cross/transfer] peak=568 ee_roi=0.0175 cv=60.1357 pearson=-0.0297
+2026-12-11 12:57:34,777 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=61666 centroid=[1227.0128758148737, 1102.9542211267149] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:34,969 INFO [cross/inversion] peak=572 ee_roi=0.0175 cv=60.0042 pearson=-0.0297
+2026-12-11 12:57:34,969 INFO [cross] Δ(inv-tr): dEE=-0.0000 dCV=+0.1315 dP=+0.0000
+2026-12-11 12:57:36,688 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=1753 centroid=[1226.9811751283514, 1102.99714774672] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:37,472 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=1753 centroid=[1226.9811751283514, 1102.99714774672] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:37,647 INFO [star/zero] peak=2598 ee_roi=0.0023 cv=1.2481 pearson=-0.0212
+2026-12-11 12:57:39,247 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=62039 centroid=[1226.9842679604765, 1103.005641612534] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:39,427 INFO [star/transfer] peak=569 ee_roi=0.0222 cv=21.7250 pearson=-0.1275
+2026-12-11 12:57:41,015 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=62041 centroid=[1227.0078012926936, 1102.985848068213] 依据=largest target_order=None expected_xy=None
+2026-12-11 12:57:41,183 INFO [star/inversion] peak=568 ee_roi=0.0222 cv=21.7333 pearson=-0.1275
+2026-12-11 12:57:41,183 INFO [star] Δ(inv-tr): dEE=+0.0001 dCV=-0.0082 dP=+0.0000
+2026-12-11 12:57:41,186 INFO [verdict] cross: inversion_wins=False (dEE=-0.0000 dCV=+0.1315 dP=+0.0000)
+2026-12-11 12:57:41,187 INFO [verdict] star: inversion_wins=False (dEE=+0.0001 dCV=-0.0082 dP=+0.0000)
+2026-12-11 12:57:41,188 INFO 采集完成，输出目录: data\debug\target_phase_offzero_20261211\dry_run
+[plates] cross: transfer (1200, 1920) inversion (1200, 1920)
+[plates] star: transfer (1200, 1920) inversion (1200, 1920)

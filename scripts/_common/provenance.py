@@ -86,6 +86,12 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/target_phase_offzero_20261211/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线+硬件；SLM #1 / Daheng 全幅 Mono12 同会话对照，设备已正常释放",
+        note="600 CCD px 十字与星形离轴目标实测：反演均未三指标联合胜出；原始清单及冻结指标已复核。",
+        extra_scripts=("scripts/slm/target_phase_offzero_plates_20261211.py", "scripts/slm/target_phase_inversion_bench_capture_20261211.py", "scripts/slm/target_phase_offzero_audit_20261211.py"),
+    ),
     "report/shape_trials/forward_recalib_apply_20261210/forward_recalib_apply_20261210.md": ReportProvenance(
         script='scripts/slm/validate_forward_recalib_20261210.py',
         command='.venv\\Scripts\\python.exe scripts/slm/validate_forward_recalib_20261210.py --device cpu',

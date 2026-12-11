@@ -1,0 +1,359 @@
+{
+  "mode": "live",
+  "raw_ok": 19,
+  "raw_bad": 0,
+  "checks": [
+    {
+      "path": "probe/00_dark_pedestal.npy",
+      "ok": true
+    },
+    {
+      "path": "phases/probe/00_dark_gray.npy",
+      "ok": true
+    },
+    {
+      "path": "probe/01_flat.npy",
+      "ok": true
+    },
+    {
+      "path": "phases/probe/01_flat_gray.npy",
+      "ok": true
+    },
+    {
+      "path": "probe/02_z4_defocus.npy",
+      "ok": true
+    },
+    {
+      "path": "phases/probe/02_z4_gray.npy",
+      "ok": true
+    },
+    {
+      "path": "flat/exposure_flat.npy",
+      "ok": true
+    },
+    {
+      "path": "plan/cross_zero_frame.npy",
+      "ok": true
+    },
+    {
+      "path": "phases/plan/plan_cross_zero_frame_gray.npy",
+      "ok": true
+    },
+    {
+      "path": "plan/cross_transfer_frame.npy",
+      "ok": true
+    },
+    {
+      "path": "phases/plan/plan_cross_transfer_frame_gray.npy",
+      "ok": true
+    },
+    {
+      "path": "plan/cross_inversion_frame.npy",
+      "ok": true
+    },
+    {
+      "path": "phases/plan/plan_cross_inversion_frame_gray.npy",
+      "ok": true
+    },
+    {
+      "path": "plan/star_zero_frame.npy",
+      "ok": true
+    },
+    {
+      "path": "phases/plan/plan_star_zero_frame_gray.npy",
+      "ok": true
+    },
+    {
+      "path": "plan/star_transfer_frame.npy",
+      "ok": true
+    },
+    {
+      "path": "phases/plan/plan_star_transfer_frame_gray.npy",
+      "ok": true
+    },
+    {
+      "path": "plan/star_inversion_frame.npy",
+      "ok": true
+    },
+    {
+      "path": "phases/plan/plan_star_inversion_frame_gray.npy",
+      "ok": true
+    },
+    {
+      "path": "cross/zero/ee_roi",
+      "ok": true
+    },
+    {
+      "path": "cross/zero/cv",
+      "ok": true
+    },
+    {
+      "path": "cross/zero/target_pearson",
+      "ok": true
+    },
+    {
+      "path": "cross/transfer/ee_roi",
+      "ok": true
+    },
+    {
+      "path": "cross/transfer/cv",
+      "ok": true
+    },
+    {
+      "path": "cross/transfer/target_pearson",
+      "ok": true
+    },
+    {
+      "path": "cross/inversion/ee_roi",
+      "ok": true
+    },
+    {
+      "path": "cross/inversion/cv",
+      "ok": true
+    },
+    {
+      "path": "cross/inversion/target_pearson",
+      "ok": true
+    },
+    {
+      "path": "star/zero/ee_roi",
+      "ok": true
+    },
+    {
+      "path": "star/zero/cv",
+      "ok": true
+    },
+    {
+      "path": "star/zero/target_pearson",
+      "ok": true
+    },
+    {
+      "path": "star/transfer/ee_roi",
+      "ok": true
+    },
+    {
+      "path": "star/transfer/cv",
+      "ok": true
+    },
+    {
+      "path": "star/transfer/target_pearson",
+      "ok": true
+    },
+    {
+      "path": "star/inversion/ee_roi",
+      "ok": true
+    },
+    {
+      "path": "star/inversion/cv",
+      "ok": true
+    },
+    {
+      "path": "star/inversion/target_pearson",
+      "ok": true
+    }
+  ],
+  "sensor_frames": [
+    {
+      "label": "dark",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 707,
+      "saturation_px": 0
+    },
+    {
+      "label": "flat_pre",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 4078,
+      "saturation_px": 0
+    },
+    {
+      "label": "z4_defocus",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 3123,
+      "saturation_px": 0
+    },
+    {
+      "label": "flat_exposure",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 3001,
+      "saturation_px": 0
+    },
+    {
+      "label": "cross_zero",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 2769,
+      "saturation_px": 0
+    },
+    {
+      "label": "cross_transfer",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 1155,
+      "saturation_px": 0
+    },
+    {
+      "label": "cross_inversion",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 1157,
+      "saturation_px": 0
+    },
+    {
+      "label": "star_zero",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 2559,
+      "saturation_px": 0
+    },
+    {
+      "label": "star_transfer",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 1226,
+      "saturation_px": 0
+    },
+    {
+      "label": "star_inversion",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 1183,
+      "saturation_px": 0
+    }
+  ],
+  "recomputed": {
+    "cross": {
+      "zero": {
+        "cv": 0.04961404541749122,
+        "mean": 15.109132645201058,
+        "legacy_per_frame_cv": 0.04957937192430769,
+        "flat_core_mean_denominator": 15.098573409336012,
+        "ee_roi": 0.0017553525655164145,
+        "ee_roi_window_denom": 0.05513952255646135,
+        "ee_roi_dark_estimated": 0.003310213658651846,
+        "dark_level_estimated": 15.0,
+        "target_peak": 17.82000000000019,
+        "target_pearson": -0.00981038972199239,
+        "zero_order_fraction": 0.013257997093916582
+      },
+      "transfer": {
+        "cv": 0.26873464264829744,
+        "mean": 21.212971807117533,
+        "legacy_per_frame_cv": 0.19127493151598843,
+        "flat_core_mean_denominator": 15.098573409336012,
+        "ee_roi": 0.0024209021260991693,
+        "ee_roi_window_denom": 0.07383314826542695,
+        "ee_roi_dark_estimated": 0.05463140512578557,
+        "dark_level_estimated": 15.0,
+        "target_peak": 46.46000000000028,
+        "target_pearson": 0.6320822497179838,
+        "zero_order_fraction": 0.006068548435751206
+      },
+      "inversion": {
+        "cv": 0.32134967328859504,
+        "mean": 21.722585117855488,
+        "legacy_per_frame_cv": 0.22335838970776192,
+        "flat_core_mean_denominator": 15.098573409336012,
+        "ee_roi": 0.0024754357220702922,
+        "ee_roi_window_denom": 0.07542097583408051,
+        "ee_roi_dark_estimated": 0.05907516386674981,
+        "dark_level_estimated": 15.0,
+        "target_peak": 44.759999999999984,
+        "target_pearson": 0.6459390020129427,
+        "zero_order_fraction": 0.006069078114228703
+      }
+    },
+    "star": {
+      "zero": {
+        "cv": 0.05094248596113003,
+        "mean": 15.120125125511708,
+        "legacy_per_frame_cv": 0.0508898676684217,
+        "flat_core_mean_denominator": 15.104507607940072,
+        "ee_roi": 0.005485710394172019,
+        "ee_roi_window_denom": 0.17236595069570565,
+        "ee_roi_dark_estimated": 0.010792099853405096,
+        "dark_level_estimated": 15.0,
+        "target_peak": 19.320000000000192,
+        "target_pearson": -0.010802462331544482,
+        "zero_order_fraction": 0.012514008135050134
+      },
+      "transfer": {
+        "cv": 0.1297665191398642,
+        "mean": 17.939707268093006,
+        "legacy_per_frame_cv": 0.10925815824710135,
+        "flat_core_mean_denominator": 15.104507607940072,
+        "ee_roi": 0.006473675053054745,
+        "ee_roi_window_denom": 0.1966471011467436,
+        "ee_roi_dark_estimated": 0.08339709673614536,
+        "dark_level_estimated": 15.0,
+        "target_peak": 27.79999999999973,
+        "target_pearson": 0.6362266336903577,
+        "zero_order_fraction": 0.00632534730744345
+      },
+      "inversion": {
+        "cv": 0.13540551382164306,
+        "mean": 17.976352823047815,
+        "legacy_per_frame_cv": 0.11377355761808425,
+        "flat_core_mean_denominator": 15.104507607940072,
+        "ee_roi": 0.006479165808640833,
+        "ee_roi_window_denom": 0.1969170096448754,
+        "ee_roi_dark_estimated": 0.08398389977589459,
+        "dark_level_estimated": 15.0,
+        "target_peak": 29.260000000000232,
+        "target_pearson": 0.6333618924529012,
+        "zero_order_fraction": 0.006204093631519728
+      }
+    }
+  },
+  "verdicts": {
+    "cross": {
+      "inversion_wins": false,
+      "d_ee_roi": 5.4533595971122985e-05,
+      "d_cv": -0.0526150306402976,
+      "d_target_pearson": 0.013856752294958974,
+      "criteria": "EE_ROI↑ AND core CV↓ AND target Pearson↑（三指标联合同向）"
+    },
+    "star": {
+      "inversion_wins": false,
+      "d_ee_roi": 5.490755586087977e-06,
+      "d_cv": -0.005638994681778864,
+      "d_target_pearson": -0.002864741237456503,
+      "criteria": "EE_ROI↑ AND core CV↓ AND target Pearson↑（三指标联合同向）"
+    }
+  },
+  "stop_reason": null,
+  "complete": true
+}

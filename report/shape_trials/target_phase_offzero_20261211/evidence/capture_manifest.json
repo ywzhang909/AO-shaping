@@ -1,0 +1,671 @@
+{
+  "generated_at_utc": "2026-12-11T05:04:37Z",
+  "git_head": "3e5c3cd9dd9a27379af8a462e878b60aa39ad824",
+  "mode": "live",
+  "args": {
+    "plates_dir": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_offzero_20261211\\phases",
+    "out_dir": "data\\debug\\target_phase_offzero_20261211\\live",
+    "cam_type": "daheng",
+    "cam_id": 0,
+    "bit_depth": 12,
+    "slm_number": 1,
+    "slm_wavelength": 1064,
+    "panel_h": 1200,
+    "panel_w": 1920,
+    "settle_s": 0.5,
+    "exposure_dark": 0.02,
+    "exposure_probe": 0.15,
+    "probe_amplitude": 1.0,
+    "probe_radius": 240,
+    "probe_center": [
+      960.0,
+      600.0
+    ],
+    "exposure_a": 0.2,
+    "core_radius": 120.0,
+    "zero_order_radius": 40.0,
+    "target_centre": [
+      1654.8,
+      1107.1
+    ],
+    "target_side": 600.0,
+    "post_acquire_delay_s": 210.0,
+    "lock_timeout": 600.0,
+    "dry_run": false
+  },
+  "device": {
+    "slm_number": 1,
+    "cam_type": "daheng",
+    "cam_id": 0,
+    "bit_depth": 12,
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "wavelength_info": [
+      1064,
+      993
+    ]
+  },
+  "plates_dir": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_offzero_20261211\\phases",
+  "geometry_preflight": {
+    "coordinate_system": "CCD_xy_not_SLM_xy",
+    "ccd_shape_hw": [
+      1944,
+      2592
+    ],
+    "target_centre_xy": [
+      1654.8,
+      1107.1
+    ],
+    "target_side_px": 600.0,
+    "target_bounds": {
+      "x_min": 1354.8,
+      "x_max": 1954.8,
+      "y_min": 807.0999999999999,
+      "y_max": 1407.1
+    },
+    "software_window_shape_hw": [
+      401,
+      401
+    ],
+    "software_window_bounds": {
+      "x_min": 1254.8,
+      "x_max": 2054.8,
+      "y_min": 707.0999999999999,
+      "y_max": 1507.1
+    },
+    "zero_order_centre_xy": [
+      1234.12,
+      1106.51
+    ],
+    "zero_order_radius_px": 40.0,
+    "zero_centre_to_target_box_distance_px": 120.68000000000006,
+    "target_box_to_zero_disc_clearance_px": 80.68000000000006,
+    "zero_disc_target_box_overlap": false,
+    "target_inside_full_ccd": true,
+    "software_window_inside_full_ccd": true,
+    "software_window_covers_target": true
+  },
+  "plates_sha256": {
+    "cross_transfer": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
+    "cross_inversion": "fae5dc2e79472ea1178c3b6f7b29dc4b5e3151d8b096d1d3805f681fbbda8c9b",
+    "star_transfer": "9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c",
+    "star_inversion": "04ff4dfceaf2a8f5b71e8e4ee9dd16279ba64cf9343d1f4b04a2fa79e272acb9"
+  },
+  "frozen_criteria": {
+    "ee_roi": "↑ 为好（ROI 内能量占比，分母为采集前冻结的全帧总能量）",
+    "cv": "↓ 为好（核心区变异系数）",
+    "target_pearson": "↑ 为好（与目标形状的 Pearson 相关）",
+    "note": "三指标联合同向才算赢；单指标不可拆分声明"
+  },
+  "concurrency": {
+    "repo_root_bench_lock_baseline": null,
+    "note": "仓库根 bench.lock 属他车道文件，不删不抢，仅作并发哨兵基线"
+  },
+  "probe": {
+    "exposure_ms": 0.15,
+    "peak": 4078,
+    "full_scale": 4095.0,
+    "frames": [
+      "probe/00_dark_pedestal.npy",
+      "probe/01_flat.npy",
+      "probe/02_z4_defocus.npy"
+    ],
+    "flat_centroid_xy": [
+      1234.0,
+      1107.0
+    ],
+    "centroid_delta_px": 1.0,
+    "peak_ratio": 0.7658165767533105,
+    "pass": true,
+    "note": "探针调制验证：dark/flat/Z4 三帧；确认光路可调，不通过即停手"
+  },
+  "frames": [
+    {
+      "path": "probe/00_dark_pedestal.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "8aba654e480c9faf9bb3c19ea051dd6c87cf672cad7e1699ff14802bf20fb250",
+      "label": "dark",
+      "role": "zero",
+      "exposure_ms": 0.02
+    },
+    {
+      "path": "phases/probe/00_dark_gray.npy",
+      "bytes": 4608128,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "label": "dark",
+      "role": "phase_command",
+      "phase_rad_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "gray_min": 0,
+      "gray_max": 0
+    },
+    {
+      "path": "probe/01_flat.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "f5bf807363af2e64268f13bacec1c49f4a6be0a5bddd2b43b5261fc31347c008",
+      "label": "flat_pre",
+      "role": "zero",
+      "exposure_ms": 0.15,
+      "peak": 4078
+    },
+    {
+      "path": "phases/probe/01_flat_gray.npy",
+      "bytes": 4608128,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "label": "flat_pre",
+      "role": "phase_command",
+      "phase_rad_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "gray_min": 0,
+      "gray_max": 0
+    },
+    {
+      "path": "probe/02_z4_defocus.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "f4cdda6c37460e1b45b2bbc9222087eec3cc3dcd0af44b24ff57b2a8fd4a0ef3",
+      "label": "z4_defocus",
+      "role": "transfer",
+      "exposure_ms": 0.15,
+      "peak": 3123
+    },
+    {
+      "path": "phases/probe/02_z4_gray.npy",
+      "bytes": 4608128,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "sha256": "625bb0b93fd410e99cb3e148895f7e365332234688b4b86f88e2eafbb0d749ac",
+      "label": "z4_defocus",
+      "role": "phase_command",
+      "phase_rad_sha256": "4e4012fd11dbc36f475d08684542d7dc038678ef6064572ee8cdb2d2f2fa86e2",
+      "gray_min": 0,
+      "gray_max": 1022
+    },
+    {
+      "path": "flat/exposure_flat.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "eb463db7415600827748a47c8b4ffe0fa0735b253a94f9da8d8edceda24a03ea",
+      "label": "flat_exposure",
+      "role": "zero",
+      "exposure_ms": 0.097,
+      "peak": 3001
+    },
+    {
+      "path": "plan/cross_zero_frame.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "cda6c7927f1f7d8a6046c52198ed6d45519d0e41808625e755302c1ca531962d",
+      "label": "cross_zero",
+      "role": "zero",
+      "exposure_ms": 0.097,
+      "peak": 2769,
+      "written_phase_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "target_shape": "cross"
+    },
+    {
+      "path": "phases/plan/plan_cross_zero_frame_gray.npy",
+      "bytes": 4608128,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "label": "cross_zero",
+      "role": "phase_command",
+      "phase_rad_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "gray_min": 0,
+      "gray_max": 0
+    },
+    {
+      "path": "plan/cross_transfer_frame.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "b631fdf790539f1628ea7dd716bff8f0475882fc5fe2d9baf5be16e056ad9a6a",
+      "label": "cross_transfer",
+      "role": "transfer",
+      "exposure_ms": 0.097,
+      "peak": 1155,
+      "written_phase_sha256": "a71b61b44e40e1b464a570e9ba122f64c3e166fdd45750c792b46c34c2266d25",
+      "target_shape": "cross"
+    },
+    {
+      "path": "phases/plan/plan_cross_transfer_frame_gray.npy",
+      "bytes": 4608128,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "sha256": "522631cb9c102bf1696e7c34282e522020332205f7eaafece8d60fcb4d6ecdd7",
+      "label": "cross_transfer",
+      "role": "phase_command",
+      "phase_rad_sha256": "a71b61b44e40e1b464a570e9ba122f64c3e166fdd45750c792b46c34c2266d25",
+      "gray_min": 0,
+      "gray_max": 1022
+    },
+    {
+      "path": "plan/cross_inversion_frame.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "19b6332aef172e4e8bce684010061c962b5c3286cd83e83ce9bccbc4f2fe7012",
+      "label": "cross_inversion",
+      "role": "inversion",
+      "exposure_ms": 0.097,
+      "peak": 1157,
+      "written_phase_sha256": "5ccabaff4f8d649b8bb0e78f377c6c26512214e6e18d8f3a0246187d20ad928b",
+      "target_shape": "cross"
+    },
+    {
+      "path": "phases/plan/plan_cross_inversion_frame_gray.npy",
+      "bytes": 4608128,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "sha256": "2dff1fb56ab4178de3391e9b4d2c67b82b12815473123f6b1a1fc145fed95901",
+      "label": "cross_inversion",
+      "role": "phase_command",
+      "phase_rad_sha256": "5ccabaff4f8d649b8bb0e78f377c6c26512214e6e18d8f3a0246187d20ad928b",
+      "gray_min": 0,
+      "gray_max": 1022
+    },
+    {
+      "path": "plan/star_zero_frame.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "155e6c4a2ff7c2a637a0c74cfe841a6ae08fdfbfae96dded750f71123379cb33",
+      "label": "star_zero",
+      "role": "zero",
+      "exposure_ms": 0.097,
+      "peak": 2559,
+      "written_phase_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "target_shape": "star"
+    },
+    {
+      "path": "phases/plan/plan_star_zero_frame_gray.npy",
+      "bytes": 4608128,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "label": "star_zero",
+      "role": "phase_command",
+      "phase_rad_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "gray_min": 0,
+      "gray_max": 0
+    },
+    {
+      "path": "plan/star_transfer_frame.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "7b0b60008c8a3d3483d837ed208019a201d56bda7b937d76181b356725119655",
+      "label": "star_transfer",
+      "role": "transfer",
+      "exposure_ms": 0.097,
+      "peak": 1226,
+      "written_phase_sha256": "61730efc42d1d84ef508aca9d9eb3ec4c1813eefe3e1b5c967afdd102e9b2f6b",
+      "target_shape": "star"
+    },
+    {
+      "path": "phases/plan/plan_star_transfer_frame_gray.npy",
+      "bytes": 4608128,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "sha256": "490aa5e1ca42c1fffe8e11d6cd29cc12d8b2724a3a571c60945cda85b2b31522",
+      "label": "star_transfer",
+      "role": "phase_command",
+      "phase_rad_sha256": "61730efc42d1d84ef508aca9d9eb3ec4c1813eefe3e1b5c967afdd102e9b2f6b",
+      "gray_min": 0,
+      "gray_max": 1022
+    },
+    {
+      "path": "plan/star_inversion_frame.npy",
+      "bytes": 10077824,
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "sha256": "c1313c2e4263e3924c5cbd839f814fc99355cad0ee256648a569bc584df8a070",
+      "label": "star_inversion",
+      "role": "inversion",
+      "exposure_ms": 0.097,
+      "peak": 1183,
+      "written_phase_sha256": "998e58481eb0a0643b8187f36d88ac0ffb5dfbdf159e4cddeda75eac9db7fb94",
+      "target_shape": "star"
+    },
+    {
+      "path": "phases/plan/plan_star_inversion_frame_gray.npy",
+      "bytes": 4608128,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "sha256": "89700133b6ce36b73e94e55b6b73f8c94a75a9485124d89a0c7dce2016e9b526",
+      "label": "star_inversion",
+      "role": "phase_command",
+      "phase_rad_sha256": "998e58481eb0a0643b8187f36d88ac0ffb5dfbdf159e4cddeda75eac9db7fb94",
+      "gray_min": 0,
+      "gray_max": 1022
+    }
+  ],
+  "exposure_window": {
+    "target_peak": [
+      2000.0,
+      3600.0
+    ],
+    "full_scale": 4095.0,
+    "attempts": [
+      {
+        "attempt": 0,
+        "exposure_ms": 0.2,
+        "peak": 4095.0,
+        "saturation_px": 46
+      },
+      {
+        "attempt": 1,
+        "exposure_ms": 0.139,
+        "peak": 3958.0,
+        "saturation_px": 0
+      },
+      {
+        "attempt": 2,
+        "exposure_ms": 0.097,
+        "peak": 3001.0,
+        "saturation_px": 0
+      }
+    ],
+    "converged_attempt": 2
+  },
+  "exposure_ms": 0.097,
+  "frozen_denominators": {
+    "total_energy": 76532272.0,
+    "ee_roi_denominator": 76532272.0,
+    "core_cv_denominator": "flat_core_mean_per_shape",
+    "zero_order_energy": 1084130.0,
+    "zero_order_radius_px": 40.0,
+    "zero_order_fraction": 0.01416565811609513,
+    "flat_centroid_xy": [
+      1234.0,
+      1106.0
+    ],
+    "flat_core_mean": 15.15201771133265,
+    "flat_core_mean_by_shape": {
+      "cross": 15.098573409336012,
+      "star": 15.104507607940072
+    },
+    "dark_level_estimated": 15.0,
+    "dark_estimator": "same_frame_four_corner_median_128px",
+    "geometry": {
+      "coordinate_system": "CCD_xy_not_SLM_xy",
+      "ccd_shape_hw": [
+        1944,
+        2592
+      ],
+      "target_centre_xy": [
+        1654.8,
+        1107.1
+      ],
+      "target_side_px": 600.0,
+      "target_bounds": {
+        "x_min": 1354.8,
+        "x_max": 1954.8,
+        "y_min": 807.0999999999999,
+        "y_max": 1407.1
+      },
+      "software_window_shape_hw": [
+        401,
+        401
+      ],
+      "software_window_bounds": {
+        "x_min": 1254.8,
+        "x_max": 2054.8,
+        "y_min": 707.0999999999999,
+        "y_max": 1507.1
+      },
+      "zero_order_centre_xy": [
+        1234.0,
+        1106.0
+      ],
+      "zero_order_radius_px": 40.0,
+      "zero_centre_to_target_box_distance_px": 120.79999999999995,
+      "target_box_to_zero_disc_clearance_px": 80.79999999999995,
+      "zero_disc_target_box_overlap": false,
+      "target_inside_full_ccd": true,
+      "software_window_inside_full_ccd": true,
+      "software_window_covers_target": true
+    },
+    "frozen_at_utc": "2026-12-11T05:08:26Z",
+    "note": "EE_ROI 分母=全帧总能量；核心 CV 分母=各形状平场核心掩膜均值；扣暗 EE 仅用同帧四角中位数估计作补充诊断"
+  },
+  "plan_results": {
+    "cross": {
+      "zero": {
+        "label": "cross_zero",
+        "role": "zero",
+        "rel_path": "plan/cross_zero_frame.npy",
+        "centroid_xy": [
+          1234.0,
+          1106.0
+        ],
+        "peak": 2769,
+        "metrics": {
+          "cv": 0.04961404541749122,
+          "mean": 15.109132645201058,
+          "legacy_per_frame_cv": 0.04957937192430769,
+          "flat_core_mean_denominator": 15.098573409336012,
+          "ee_roi": 0.0017553525655164145,
+          "ee_roi_window_denom": 0.05513952255646135,
+          "ee_roi_dark_estimated": 0.003310213658651846,
+          "dark_level_estimated": 15.0,
+          "target_peak": 17.82000000000019,
+          "target_pearson": -0.00981038972199239,
+          "zero_order_fraction": 0.013257997093916582
+        }
+      },
+      "transfer": {
+        "label": "cross_transfer",
+        "role": "transfer",
+        "rel_path": "plan/cross_transfer_frame.npy",
+        "centroid_xy": [
+          1234.0,
+          1107.0
+        ],
+        "peak": 1155,
+        "metrics": {
+          "cv": 0.26873464264829744,
+          "mean": 21.212971807117533,
+          "legacy_per_frame_cv": 0.19127493151598843,
+          "flat_core_mean_denominator": 15.098573409336012,
+          "ee_roi": 0.0024209021260991693,
+          "ee_roi_window_denom": 0.07383314826542695,
+          "ee_roi_dark_estimated": 0.05463140512578557,
+          "dark_level_estimated": 15.0,
+          "target_peak": 46.46000000000028,
+          "target_pearson": 0.6320822497179838,
+          "zero_order_fraction": 0.006068548435751206
+        }
+      },
+      "inversion": {
+        "label": "cross_inversion",
+        "role": "inversion",
+        "rel_path": "plan/cross_inversion_frame.npy",
+        "centroid_xy": [
+          1234.0,
+          1107.0
+        ],
+        "peak": 1157,
+        "metrics": {
+          "cv": 0.32134967328859504,
+          "mean": 21.722585117855488,
+          "legacy_per_frame_cv": 0.22335838970776192,
+          "flat_core_mean_denominator": 15.098573409336012,
+          "ee_roi": 0.0024754357220702922,
+          "ee_roi_window_denom": 0.07542097583408051,
+          "ee_roi_dark_estimated": 0.05907516386674981,
+          "dark_level_estimated": 15.0,
+          "target_peak": 44.759999999999984,
+          "target_pearson": 0.6459390020129427,
+          "zero_order_fraction": 0.006069078114228703
+        }
+      },
+      "delta_inversion_vs_transfer": {
+        "d_ee_roi": 5.4533595971122985e-05,
+        "d_cv": -0.0526150306402976,
+        "d_target_pearson": 0.013856752294958974
+      }
+    },
+    "star": {
+      "zero": {
+        "label": "star_zero",
+        "role": "zero",
+        "rel_path": "plan/star_zero_frame.npy",
+        "centroid_xy": [
+          1234.0,
+          1107.0
+        ],
+        "peak": 2559,
+        "metrics": {
+          "cv": 0.05094248596113003,
+          "mean": 15.120125125511708,
+          "legacy_per_frame_cv": 0.0508898676684217,
+          "flat_core_mean_denominator": 15.104507607940072,
+          "ee_roi": 0.005485710394172019,
+          "ee_roi_window_denom": 0.17236595069570565,
+          "ee_roi_dark_estimated": 0.010792099853405096,
+          "dark_level_estimated": 15.0,
+          "target_peak": 19.320000000000192,
+          "target_pearson": -0.010802462331544482,
+          "zero_order_fraction": 0.012514008135050134
+        }
+      },
+      "transfer": {
+        "label": "star_transfer",
+        "role": "transfer",
+        "rel_path": "plan/star_transfer_frame.npy",
+        "centroid_xy": [
+          1234.0,
+          1107.0
+        ],
+        "peak": 1226,
+        "metrics": {
+          "cv": 0.1297665191398642,
+          "mean": 17.939707268093006,
+          "legacy_per_frame_cv": 0.10925815824710135,
+          "flat_core_mean_denominator": 15.104507607940072,
+          "ee_roi": 0.006473675053054745,
+          "ee_roi_window_denom": 0.1966471011467436,
+          "ee_roi_dark_estimated": 0.08339709673614536,
+          "dark_level_estimated": 15.0,
+          "target_peak": 27.79999999999973,
+          "target_pearson": 0.6362266336903577,
+          "zero_order_fraction": 0.00632534730744345
+        }
+      },
+      "inversion": {
+        "label": "star_inversion",
+        "role": "inversion",
+        "rel_path": "plan/star_inversion_frame.npy",
+        "centroid_xy": [
+          1234.0,
+          1108.0
+        ],
+        "peak": 1183,
+        "metrics": {
+          "cv": 0.13540551382164306,
+          "mean": 17.976352823047815,
+          "legacy_per_frame_cv": 0.11377355761808425,
+          "flat_core_mean_denominator": 15.104507607940072,
+          "ee_roi": 0.006479165808640833,
+          "ee_roi_window_denom": 0.1969170096448754,
+          "ee_roi_dark_estimated": 0.08398389977589459,
+          "dark_level_estimated": 15.0,
+          "target_peak": 29.260000000000232,
+          "target_pearson": 0.6333618924529012,
+          "zero_order_fraction": 0.006204093631519728
+        }
+      },
+      "delta_inversion_vs_transfer": {
+        "d_ee_roi": 5.490755586087977e-06,
+        "d_cv": -0.005638994681778864,
+        "d_target_pearson": -0.002864741237456503
+      }
+    }
+  },
+  "verdicts": {
+    "cross": {
+      "inversion_wins": false,
+      "d_ee_roi": 5.4533595971122985e-05,
+      "d_cv": -0.0526150306402976,
+      "d_target_pearson": 0.013856752294958974,
+      "criteria": "EE_ROI↑ AND core CV↓ AND target Pearson↑（三指标联合同向）"
+    },
+    "star": {
+      "inversion_wins": false,
+      "d_ee_roi": 5.490755586087977e-06,
+      "d_cv": -0.005638994681778864,
+      "d_target_pearson": -0.002864741237456503,
+      "criteria": "EE_ROI↑ AND core CV↓ AND target Pearson↑（三指标联合同向）"
+    }
+  }
+}

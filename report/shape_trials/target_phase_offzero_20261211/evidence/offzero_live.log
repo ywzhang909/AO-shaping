@@ -1,0 +1,82 @@
+2026-12-11 13:04:38,115 INFO 已取得权威锁 C:\Users\zhangh\AppData\Local\Temp\ao_shaping\device_mutex\bench.lock
+2026-12-11 13:04:38,115 INFO 持锁等待 210.0s，避免 SLM 两次开关间隔 <200s
+2026-12-11 13:08:12,816 INFO Note: NumExpr detected 32 cores but "NUMEXPR_MAX_THREADS" not set, so enforcing safe limit of 16.
+2026-12-11 13:08:12,816 INFO NumExpr defaulting to 16 threads.
+[32m2026-12-11 13:08:13.704[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.ccd.common[0m:[36mregister_camera[0m:[36m207[0m - [34m[1mRegistered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD[0m
+[32m2026-12-11 13:08:13.704[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.ccd.common[0m:[36mregister_camera[0m:[36m207[0m - [34m[1mRegistered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD[0m
+[32m2026-12-11 13:08:13.706[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.ccd.common[0m:[36mcreate_camera[0m:[36m277[0m - [34m[1mCreating camera type=daheng cam_id=0[0m
+[32m2026-12-11 13:08:14.525[0m | [1mINFO    [0m | [36mao_shaping.drivers.ccd.daheng.driver[0m:[36m_configure_opened_device[0m:[36m406[0m - [1mExposure time range: 20.0~1000000.0 µs (0.020~1000.000 ms)[0m
+[32m2026-12-11 13:08:14.534[0m | [1mINFO    [0m | [36mao_shaping.drivers.ccd.daheng.driver[0m:[36mset_trigger_mode[0m:[36m719[0m - [1mDaheng TriggerMode set to Off, selector=FrameStart[0m
+[32m2026-12-11 13:08:14.565[0m | [1mINFO    [0m | [36mao_shaping.utils.io.file[0m:[36mload_config[0m:[36m1781[0m - [1m未找到ccd设备(FJB24112232)配置文件，使用默认参数[0m
+[32m2026-12-11 13:08:14.570[0m | [1mINFO    [0m | [36mao_shaping.drivers.ccd.daheng.driver[0m:[36m__update_properties[0m:[36m1161[0m - [1mOpen cam FJB24112232 success. width=2592, height=1944[0m
+[32m2026-12-11 13:08:15.628[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mopen[0m:[36m759[0m - [1m成功打开SLM #1[0m
+[32m2026-12-11 13:08:15.734[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_check_status[0m:[36m2338[0m - [34m[1mSLM #1 状态正常[0m
+[32m2026-12-11 13:08:15.843[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_read_identity[0m:[36m1046[0m - [34m[1mSLM #1 driveboardID: 22030108[0m
+[32m2026-12-11 13:08:15.843[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mopen[0m:[36m767[0m - [1mSLM #1 标识: 22030108[0m
+[32m2026-12-11 13:08:15.948[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_read_identity[0m:[36m1046[0m - [34m[1mSLM #1 driveboardID: 22030108[0m
+[32m2026-12-11 13:08:15.958[0m | [1mINFO    [0m | [36mao_shaping.utils.io.file[0m:[36mload_config[0m:[36m1789[0m - [1m已加载slm设备(22030108)配置文件[0m
+[32m2026-12-11 13:08:15.958[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_apply_config_params[0m:[36m2318[0m - [1mSLM #1 参数: wavelength=1064, shift_x=0, shift_y=0, use_120hz=False[0m
+[32m2026-12-11 13:08:15.958[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_load_correction[0m:[36m2418[0m - [1mSLM #1 矫正已禁用（配置文件记录）[0m
+[32m2026-12-11 13:08:16.012[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mget_wavelength_info[0m:[36m1334[0m - [34m[1m当前波长: 1064nm, 2π对应灰度值: 993[0m
+[32m2026-12-11 13:08:16.012[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_setup_wavelength[0m:[36m2597[0m - [1mSLM #1 波长与设备当前值相同，跳过设置 (wavelength=1064)[0m
+[32m2026-12-11 13:08:16.118[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_set_memory_mode[0m:[36m2584[0m - [1mSLM #1 已设置为内部内存模式[0m
+[32m2026-12-11 13:08:16.226[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_read_identity[0m:[36m1046[0m - [34m[1mSLM #1 driveboardID: 22030108[0m
+[32m2026-12-11 13:08:16.279[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mget_wavelength_info[0m:[36m1334[0m - [34m[1m当前波长: 1064nm, 2π对应灰度值: 993[0m
+2026-12-11 13:08:16,279 INFO 相机与 SLM 已打开（单进程一次 open）
+[32m2026-12-11 13:08:16.647[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#3[0m
+[32m2026-12-11 13:08:16.700[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 200.0ms (按最大灰度变化估算)[0m
+[32m2026-12-11 13:08:17.875[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#4[0m
+[32m2026-12-11 13:08:17.939[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 0.0ms (按最大灰度变化估算)[0m
+[32m2026-12-11 13:08:18.816[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#5[0m
+[32m2026-12-11 13:08:18.883[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 200.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:20,810 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=199 centroid=[1234.0, 1107.4723618090452] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:21,951 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=201 centroid=[1233.5373134328358, 1107.6467661691543] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:22,010 INFO 探针调制验证: pass=True centroid_delta=1.00px peak_ratio=0.766
+[32m2026-12-11 13:08:22.389[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#6[0m
+[32m2026-12-11 13:08:22.453[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 200.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:23,168 INFO exposure attempt=0 exposure_ms=0.200000 peak=4095 saturation=46
+[32m2026-12-11 13:08:23.616[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#7[0m
+[32m2026-12-11 13:08:23.680[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 0.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:24,197 INFO exposure attempt=1 exposure_ms=0.139000 peak=3958 saturation=0
+[32m2026-12-11 13:08:24.644[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#8[0m
+[32m2026-12-11 13:08:24.708[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 0.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:25,221 INFO exposure attempt=2 exposure_ms=0.097000 peak=3001 saturation=0
+2026-12-11 13:08:26,413 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=192 centroid=[1234.046875, 1105.9791666666667] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:26,728 INFO 冻结分母: total_energy=76532272 centroid=1234.0,1106.0
+[32m2026-12-11 13:08:27.007[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#9[0m
+[32m2026-12-11 13:08:27.071[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 0.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:28,550 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=200 centroid=[1234.245, 1106.425] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:29,608 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=200 centroid=[1234.245, 1106.425] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:29,804 INFO [cross/zero] peak=2769 ee_roi=0.0018 cv=0.0496 pearson=-0.0098
+[32m2026-12-11 13:08:30.078[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#10[0m
+[32m2026-12-11 13:08:30.143[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 200.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:31,969 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=179 centroid=[1234.1117318435754, 1107.3966480446927] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:32,189 INFO [cross/transfer] peak=1155 ee_roi=0.0024 cv=0.2687 pearson=0.6321
+[32m2026-12-11 13:08:32.464[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#11[0m
+[32m2026-12-11 13:08:32.528[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 200.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:34,502 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=175 centroid=[1234.297142857143, 1107.297142857143] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:34,787 INFO [cross/inversion] peak=1157 ee_roi=0.0025 cv=0.3213 pearson=0.6459
+2026-12-11 13:08:34,787 INFO [cross] Δ(inv-tr): dEE=+0.0001 dCV=-0.0526 dP=+0.0139
+[32m2026-12-11 13:08:35.077[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#12[0m
+[32m2026-12-11 13:08:35.144[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 200.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:36,643 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=204 centroid=[1234.0196078431372, 1107.2107843137255] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:37,419 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=204 centroid=[1234.0196078431372, 1107.2107843137255] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:37,582 INFO [star/zero] peak=2559 ee_roi=0.0055 cv=0.0509 pearson=-0.0108
+[32m2026-12-11 13:08:37.833[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#13[0m
+[32m2026-12-11 13:08:37.894[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 200.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:39,526 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=190 centroid=[1234.1315789473683, 1107.1263157894737] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:39,705 INFO [star/transfer] peak=1226 ee_roi=0.0065 cv=0.1298 pearson=0.6362
+[32m2026-12-11 13:08:39.966[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_write_to_memory[0m:[36m2699[0m - [34m[1m相位数据已写入SLM #1 内存#14[0m
+[32m2026-12-11 13:08:40.029[0m | [34m[1mDEBUG   [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mdisplay_data[0m:[36m1643[0m - [34m[1mSLM #1 自动等待 200.0ms (按最大灰度变化估算)[0m
+2026-12-11 13:08:42,008 INFO 半高连通域选择: 候选 1 个, 选中 label=1 size=179 centroid=[1234.0055865921788, 1108.3743016759777] 依据=largest target_order=None expected_xy=None
+2026-12-11 13:08:42,287 INFO [star/inversion] peak=1183 ee_roi=0.0065 cv=0.1354 pearson=0.6334
+2026-12-11 13:08:42,287 INFO [star] Δ(inv-tr): dEE=+0.0000 dCV=-0.0056 dP=-0.0029
+2026-12-11 13:08:42,291 INFO [verdict] cross: inversion_wins=False (dEE=+0.0001 dCV=-0.0526 dP=+0.0139)
+2026-12-11 13:08:42,291 INFO [verdict] star: inversion_wins=False (dEE=+0.0000 dCV=-0.0056 dP=-0.0029)
+2026-12-11 13:08:42,293 INFO 采集完成，输出目录: data\debug\target_phase_offzero_20261211\live
+[32m2026-12-11 13:08:42.295[0m | [1mINFO    [0m | [36mao_shaping.utils.io.file[0m:[36mload_config[0m:[36m1789[0m - [1m已加载slm设备(22030108)配置文件[0m
+[32m2026-12-11 13:08:42.297[0m | [1mINFO    [0m | [36mao_shaping.utils.io.file[0m:[36msave_config[0m:[36m1814[0m - [1m配置已保存: D:\Projects\TIFO\AO-shaping\data\slm_configs\slm\22030108.json[0m
+[32m2026-12-11 13:08:42.298[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36msave_config[0m:[36m2038[0m - [1mSLM配置已保存: D:\Projects\TIFO\AO-shaping\data\slm_configs\slm\22030108.json[0m
+[32m2026-12-11 13:08:42.505[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mclose[0m:[36m848[0m - [1m成功关闭SLM #1[0m
+[plates] cross: transfer (1200, 1920) inversion (1200, 1920)
+[plates] star: transfer (1200, 1920) inversion (1200, 1920)

@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-11T05:04:37Z",
+  "probe": {
+    "exposure_ms": 0.15,
+    "peak": 4078,
+    "full_scale": 4095.0,
+    "frames": [
+      "probe/00_dark_pedestal.npy",
+      "probe/01_flat.npy",
+      "probe/02_z4_defocus.npy"
+    ],
+    "flat_centroid_xy": [
+      1234.0,
+      1107.0
+    ],
+    "centroid_delta_px": 1.0,
+    "peak_ratio": 0.7658165767533105,
+    "pass": true,
+    "note": "探针调制验证：dark/flat/Z4 三帧；确认光路可调，不通过即停手"
+  }
+}

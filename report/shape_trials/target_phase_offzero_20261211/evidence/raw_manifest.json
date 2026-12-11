@@ -1,0 +1,238 @@
+{
+  "raw_files": [
+    {
+      "path": "probe/00_dark_pedestal.npy",
+      "bytes": 10077824,
+      "sha256": "8aba654e480c9faf9bb3c19ea051dd6c87cf672cad7e1699ff14802bf20fb250",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "dark",
+      "role": "zero"
+    },
+    {
+      "path": "phases/probe/00_dark_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "dark",
+      "role": "phase_command"
+    },
+    {
+      "path": "probe/01_flat.npy",
+      "bytes": 10077824,
+      "sha256": "f5bf807363af2e64268f13bacec1c49f4a6be0a5bddd2b43b5261fc31347c008",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "flat_pre",
+      "role": "zero"
+    },
+    {
+      "path": "phases/probe/01_flat_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "flat_pre",
+      "role": "phase_command"
+    },
+    {
+      "path": "probe/02_z4_defocus.npy",
+      "bytes": 10077824,
+      "sha256": "f4cdda6c37460e1b45b2bbc9222087eec3cc3dcd0af44b24ff57b2a8fd4a0ef3",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "z4_defocus",
+      "role": "transfer"
+    },
+    {
+      "path": "phases/probe/02_z4_gray.npy",
+      "bytes": 4608128,
+      "sha256": "625bb0b93fd410e99cb3e148895f7e365332234688b4b86f88e2eafbb0d749ac",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "z4_defocus",
+      "role": "phase_command"
+    },
+    {
+      "path": "flat/exposure_flat.npy",
+      "bytes": 10077824,
+      "sha256": "eb463db7415600827748a47c8b4ffe0fa0735b253a94f9da8d8edceda24a03ea",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "flat_exposure",
+      "role": "zero"
+    },
+    {
+      "path": "plan/cross_zero_frame.npy",
+      "bytes": 10077824,
+      "sha256": "cda6c7927f1f7d8a6046c52198ed6d45519d0e41808625e755302c1ca531962d",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "cross_zero",
+      "role": "zero",
+      "target_shape": "cross"
+    },
+    {
+      "path": "phases/plan/plan_cross_zero_frame_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan/cross_transfer_frame.npy",
+      "bytes": 10077824,
+      "sha256": "b631fdf790539f1628ea7dd716bff8f0475882fc5fe2d9baf5be16e056ad9a6a",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "cross_transfer",
+      "role": "transfer",
+      "target_shape": "cross"
+    },
+    {
+      "path": "phases/plan/plan_cross_transfer_frame_gray.npy",
+      "bytes": 4608128,
+      "sha256": "522631cb9c102bf1696e7c34282e522020332205f7eaafece8d60fcb4d6ecdd7",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan/cross_inversion_frame.npy",
+      "bytes": 10077824,
+      "sha256": "19b6332aef172e4e8bce684010061c962b5c3286cd83e83ce9bccbc4f2fe7012",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "cross_inversion",
+      "role": "inversion",
+      "target_shape": "cross"
+    },
+    {
+      "path": "phases/plan/plan_cross_inversion_frame_gray.npy",
+      "bytes": 4608128,
+      "sha256": "2dff1fb56ab4178de3391e9b4d2c67b82b12815473123f6b1a1fc145fed95901",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "cross_inversion",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan/star_zero_frame.npy",
+      "bytes": 10077824,
+      "sha256": "155e6c4a2ff7c2a637a0c74cfe841a6ae08fdfbfae96dded750f71123379cb33",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "star_zero",
+      "role": "zero",
+      "target_shape": "star"
+    },
+    {
+      "path": "phases/plan/plan_star_zero_frame_gray.npy",
+      "bytes": 4608128,
+      "sha256": "d2f9189b5814595cf56cc4d5c2d6e7f609984a7027ac466f5c33560acbede538",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_zero",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan/star_transfer_frame.npy",
+      "bytes": 10077824,
+      "sha256": "7b0b60008c8a3d3483d837ed208019a201d56bda7b937d76181b356725119655",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "star_transfer",
+      "role": "transfer",
+      "target_shape": "star"
+    },
+    {
+      "path": "phases/plan/plan_star_transfer_frame_gray.npy",
+      "bytes": 4608128,
+      "sha256": "490aa5e1ca42c1fffe8e11d6cd29cc12d8b2724a3a571c60945cda85b2b31522",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_transfer",
+      "role": "phase_command"
+    },
+    {
+      "path": "plan/star_inversion_frame.npy",
+      "bytes": 10077824,
+      "sha256": "c1313c2e4263e3924c5cbd839f814fc99355cad0ee256648a569bc584df8a070",
+      "dtype": "uint16",
+      "shape": [
+        1944,
+        2592
+      ],
+      "label": "star_inversion",
+      "role": "inversion",
+      "target_shape": "star"
+    },
+    {
+      "path": "phases/plan/plan_star_inversion_frame_gray.npy",
+      "bytes": 4608128,
+      "sha256": "89700133b6ce36b73e94e55b6b73f8c94a75a9485124d89a0c7dce2016e9b526",
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "label": "star_inversion",
+      "role": "phase_command"
+    }
+  ]
+}
