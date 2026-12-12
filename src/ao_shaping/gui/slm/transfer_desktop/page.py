@@ -2293,11 +2293,18 @@ class TransferPage(QWidget):
         # (位移 ∝ 1/period), 并回填输入栏; 只回填、不自动重跑 (操作员确认几何
         # 后再手动启动)。只有打开倾斜相位时位移才存在, 关着时不触发。
         if self._tilt.isChecked() and self._auto_bump_period(message):
-            self._set_run_state(
-                "failed",
-                "目标触碰相机窗口边界：已自动增大倾斜相位周期并回填输入栏，"
-                "请确认几何（或点「读取零级」核准边长）后再手动运行。",
-            )
+            # 回填后必须让操作员**看到并确认**新周期。以前只写一行状态文字, 操作员
+            # 反映「提示重新确认却没有确认框」, 所以这里补一个参数确认框:
+            # 确认重跑 → 直接用新周期再来一轮; 选「先自己核对参数」→ 保留回填
+            # 值、停在失败态, 由操作员核准几何后再手动启动。
+            if self._confirm_boundary_rerun():
+                self._start_run()
+            else:
+                self._set_run_state(
+                    "failed",
+                    "目标触碰相机窗口边界：已自动增大倾斜相位周期并回填输入栏，"
+                    "请确认几何（或点「读取零级」核准边长）后再手动运行。",
+                )
 
     def _auto_bump_period(self, message: str) -> bool:
         """识别 ``target intersects camera window boundary`` 失败并回填更大的周期。
@@ -2315,6 +2322,28 @@ class TransferPage(QWidget):
         new_period = min(period * 1.5, float(self._period.maximum()))
         self.set_period(new_period)
         return True
+
+    def _confirm_boundary_rerun(self) -> bool:
+        """边界回填后弹参数确认框：用新周期重跑，还是先自己核对参数。
+
+        返回 ``True`` 表示操作员点了「用新周期重跑」；``False`` 表示先自己核对,
+        此时保留回填值、停在失败态。纯 UI 交互、不跑硬件, 供自动化直接改写。
+        """
+        period = self._period.value()
+        box = QMessageBox(self)
+        box.setWindowTitle("目标触碰相机窗口边界")
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setText(f"已自动增大倾斜相位周期至 {period:g}。")
+        box.setInformativeText(
+            "用新周期重新运行，还是先自己核对参数？\n"
+            "选「先自己核对参数」会保留回填值并停在失败态，"
+            "由你确认几何（或点「读取零级」核准边长）后再手动启动。"
+        )
+        rerun = box.addButton("用新周期重跑", QMessageBox.ButtonRole.AcceptRole)
+        review = box.addButton("先自己核对参数", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(review)
+        box.exec()
+        return box.clickedButton() is rerun
 
     def _settle(self, kind: str, message: str) -> None:
         """运行结束后的共同收尾 (完成 / 失败 / 停止都走这里复位)。"""

@@ -164,8 +164,9 @@ def test_failing_report_says_so_and_edits_only_mark_it_stale(
 
 
 # ------------------------------------------------------- boundary 自动增大周期回填
-def test_boundary_failure_auto_bumps_period_and_backfills(page, app) -> None:
-    """boundary 失败后自动**增大**倾斜相位周期并回填输入栏 (只回填, 不自动重跑)。"""
+def test_boundary_failure_auto_bumps_period_and_backfills(page, app, monkeypatch) -> None:
+    """boundary 失败后自动**增大**周期并回填; 选「先自己核对」则只回填、不重跑。"""
+    monkeypatch.setattr(page, "_confirm_boundary_rerun", lambda: False)
     page._tilt.setChecked(True)
     page.set_period(64.0)
     before = page._period.value()
@@ -173,6 +174,19 @@ def test_boundary_failure_auto_bumps_period_and_backfills(page, app) -> None:
     assert page._period.value() > before
     assert page._task is None  # 会话已收尾
     assert "已自动增大倾斜相位周期" in page._status_message
+
+
+def test_boundary_failure_confirm_rerun_starts_new_run(page, app, monkeypatch) -> None:
+    """回填后弹确认框, 操作员点「用新周期重跑」→ 用回填后的周期再起一轮。"""
+    monkeypatch.setattr(page, "_confirm_boundary_rerun", lambda: True)
+    started: list[float] = []
+    monkeypatch.setattr(page, "_start_run", lambda: started.append(page._period.value()))
+    page._tilt.setChecked(True)
+    page.set_period(64.0)
+    before = page._period.value()
+    page._on_failed("ValueError: target intersects camera window boundary; adjust period/side")
+    assert started == [page._period.value()]
+    assert page._period.value() > before
 
 
 def test_boundary_failure_at_period_cap_does_not_change(page, app) -> None:
