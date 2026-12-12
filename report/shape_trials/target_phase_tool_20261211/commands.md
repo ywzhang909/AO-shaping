@@ -173,6 +173,35 @@ uv run python scripts/slm/target_phase_exposure_probe_20261211.py --out-dir data
 
 ## 第 2 步逐盘与共同曝光采集
 
+### 冻结401²与外推平场分母的最终离线裁定
+
+```powershell
+uv run python scripts/slm/target_phase_extrapolated_verdict_20261212.py --run-dir data/debug/target_phase_tool_20261211/pair_capture_converged_retry_20261212 --plates-dir data/debug/target_phase_tool_20261211/phases --out-dir data/debug/target_phase_tool_20261211/extrapolated_verdict_20261212
+```
+
+主会话执行退出码0，关键输出为`cross k=42.5294 反演未胜（负结果）`与`star k=42.5294 反演未胜（负结果）`，正式结果标签为`frozen_401_primary_authorized`。本命令仅访问已存输入和派生输出，不开设备、不取锁。两侧成形帧均为1.446ms实测；平场实测0.034ms，以42.52941176470588倍外推完整未扣减数组。E0从76524003外推为3254520833.4705877，明确是推断分母而非实测同曝光。
+
+主值为冻结401×401双线性裸box求和，未构造221²替代网格。cross反演/迁移的EE分别4.547753342914268e-5/4.558199734791793e-5、CV分别0.003610714795701085/0.0030029500908000245、Pearson分别-0.021819860625001877/-0.02586870595413935；star对应EE为0.00014754524078063166/0.00014555908664896282、CV为0.0039037953917099694/0.0036380169494982036、Pearson为-0.05282415705203582/-0.05960311977663209。严格联合判定两形状均反演未胜。CV诊断均通过，其余两项未达诊断参照，不作硬停条件。
+
+已执行的定向验证：
+
+```powershell
+.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_target_phase_extrapolated_verdict_20261212.py -q -p no:faulthandler
+.venv\Scripts\python.exe -m ruff check scripts/slm/target_phase_extrapolated_verdict_20261212.py tests/ao_shaping/scripts/test_target_phase_extrapolated_verdict_20261212.py
+```
+
+退出码均0，关键输出`11 passed`、`All checks passed!`，0失败。五张源帧双清单SHA、网格与目标登记SHA、npz目标一致性均通过。主会话独立检查结果文件中的EE/CV公式与严格三条件联合判定共10项，退出0、失败0，确认四侧CV诊断均通过、两个联合结果均为false。结果JSON存于`data/debug/target_phase_tool_20261211/extrapolated_verdict_20261212/extrapolated_verdict.json`。
+
+正式标签更新后再次执行同一11项测试，由任务队列先准入再运行，退出0、11通过/0失败；仅元数据变化，真实复算数值与此前逐位一致。队列命令如下：
+
+```powershell
+$env:ELECTRON_RUN_AS_NODE='1'
+& 'C:\Users\zhangh\AppData\Local\Programs\@openchamberelectron\OpenChamber Server.exe' 'C:\Users\zhangh\AppData\Local\Programs\@openchamberelectron\resources\app.asar.unpacked\node_modules\@openchamber\web\build\bin\heavy.cjs' wait 'offline verdict focused tests'
+& 'C:\Users\zhangh\AppData\Local\Programs\@openchamberelectron\OpenChamber Server.exe' 'C:\Users\zhangh\AppData\Local\Programs\@openchamberelectron\resources\app.asar.unpacked\node_modules\@openchamber\web\build\bin\heavy.cjs' claim b32d539d-d39c-466a-96f9-8452d92136ce -- .venv/Scripts/python.exe -m pytest tests/ao_shaping/scripts/test_target_phase_extrapolated_verdict_20261212.py -q -p no:faulthandler
+```
+
+最终收口命令`uv run python scripts/sync_report_provenance.py --check`退出0，`headers updated: 0`、`check: clean`；另4份其他车道未注册报告提示保持原样。`uv run ruff check scripts/slm/target_phase_extrapolated_verdict_20261212.py tests/ao_shaping/scripts/test_target_phase_extrapolated_verdict_20261212.py`退出0，`Ruff: No issues found`。本车道路径`git diff --check`退出0，无输出。
+
 ### 2026-12-12 USB 恢复后真实重采
 
 ```powershell
