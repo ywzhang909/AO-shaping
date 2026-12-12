@@ -173,6 +173,29 @@ uv run python scripts/slm/target_phase_exposure_probe_20261211.py --out-dir data
 
 ## 第 2 步逐盘与共同曝光采集
 
+### 2026-12-12 USB 恢复后真实重采
+
+```powershell
+uv run python scripts/slm/target_phase_pair_capture_20261211.py --plates-dir data/debug/target_phase_tool_20261211/phases --out-dir data/debug/target_phase_tool_20261211/pair_capture_converged_retry_20261212 --exposure-start 0.05 --exposure-limit-ms 300 --wait-until-idle 900 --post-acquire-delay-s 210
+```
+
+退出码 1，关键输出：`cross: 同曝光 1.061000 ms 的 flat 不合规 (peak=4095 sat=751)，门禁停`。同命令加 `--dry-run` 退出 0。两次写入防撞检查均无活动，设备身份匹配。逐盘实际曝光 / peak / saturated_px：
+
+```text
+flat_gray0           0.034 / 3126 / 0
+cross_inversion      1.446 / 2685 / 0
+cross_transfer_final 1.446 / 2641 / 0
+star_inversion       1.446 / 2766 / 0
+star_transfer_final  1.446 / 2562 / 0
+cross pair inversion 1.061 / 3506 / 0
+cross pair transfer  1.061 / 3122 / 0
+cross common flat   1.061 / 4095 / 751
+```
+
+cross 两侧共同曝光通过，平场未通过；无有效冻结分母，未生成合规三指标/联合判定；star 共同曝光阶段未执行。四套整形盘首两档的单调性异常告警已保留于 manifest，未隐去或用于放宽门禁。
+
+只读核验退出 0：102 项 SHA256 全通过、0 失败；51 CCD 帧均为 uint16、(1944,2592)，峰值/饱和数重载一致，51 路径及51帧哈希各自唯一。释放记录 `released_at_utc=2026-12-12T07:35:31Z`，灰0、SLM close、camera close、lock release 均成功，`close_errors=[]`，根锁不存在。
+
 ### 扩展为 16 次搜索后的重采
 
 ```powershell
