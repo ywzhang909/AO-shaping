@@ -105,8 +105,18 @@ class _CaptureWriter(CaptureRoundWriter):
     #: queueing more: a slowing disk must slow the session, not grow memory.
     _MAX_PENDING = CaptureRoundWriter.DEFAULT_MAX_PENDING
 
+    #: zlib level 1: 实测 capture 1.67 s -> 0.33 s, exposure 8.09 s -> 1.21 s,
+    #: 体积仅增约 30%; 数组内容逐位不变 (无损压缩).
+    COMPRESSLEVEL = 1
+
     def __init__(self) -> None:
-        super().__init__(workers=1, max_pending=self._MAX_PENDING)
+        super().__init__(workers=1, max_pending=self._MAX_PENDING,
+                         compresslevel=self.COMPRESSLEVEL)
+
+
+def _save_npz(path, payload: dict) -> None:
+    """同步写 npz (level 1, 原子落盘); 与后台写器同一格式."""
+    CaptureRoundWriter._write_atomic_with_level(Path(path), payload, _CaptureWriter.COMPRESSLEVEL)
 
 
 def _milliseconds(**segments: float) -> dict:
@@ -928,7 +938,7 @@ def _session_capture(_probe_results, args, bit_depth, cam, counts_scale, forward
                    model_phase=phase, panel_phase=panel, camera_xy=xy,
                    target=objective.target, core=objective.core)
     if writer is None:
-        np.savez_compressed(args.out/row["file"], **payload)
+        _save_npz(args.out/row["file"], payload)
     else:
         writer.submit(args.out/row["file"], payload)
     if getattr(args, "profile_timing", False):
@@ -1117,7 +1127,12 @@ def _run_validate_session(
                         setting = adapt_exposure(cam.reset_exposure_time, read_exposure, start_ms=start_ms,
                                                  floor_ms=floor, ceiling_ms=ceiling, full_scale=full_scale,
                                                  max_steps=ladder_steps, on_step=guard.observe)
-                    np.savez_compressed(args.out/f"{label}_exposure.npz", raw_frames=np.stack(exposure_reads), model_phase=phase)
+                    exposure_payload = dict(raw_frames=np.stack(exposure_reads), model_phase=np.array(phase, copy=True))
+                    if writer is None:
+                        _save_npz(args.out/f"{label}_exposure.npz", exposure_payload)
+                    else:
+                        # 曝光阶梯的 npz 只是证据, 后续流程不读它: 交后台写, 移出关键路径.
+                        writer.submit(args.out/f"{label}_exposure.npz", exposure_payload)
                     (args.out/f"{label}_exposure.json").write_text(json.dumps(dict(frames=exposure_stamps, status=setting.status), indent=2), encoding="utf-8")
                     if setting.status != "ok":
                         # 走到这里说明**有光** (守卫见过高于噪声底的峰值), 只是

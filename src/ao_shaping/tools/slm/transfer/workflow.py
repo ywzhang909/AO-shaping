@@ -1423,6 +1423,8 @@ def _run_session_rounds(accepted, checkpoint, config, dataset, device, fit, max_
             slm_number=config.slm_number,
             tilt=getattr(config, "tilt", False),
             aspect_ratio=getattr(config, "aspect_ratio", 2.0),
+            # 后台落盘: npz 内容不变, 只把写盘从采集关键路径移走.
+            async_capture_write=getattr(config, "async_capture_write", True),
         )
         if offline:
 
