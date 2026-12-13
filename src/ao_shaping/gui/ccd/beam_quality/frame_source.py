@@ -62,6 +62,25 @@ class FrameSource(Protocol):
         """设备真实量程 ``(min_ms, max_ms)``; 仿真源用宽量程。"""
         ...
 
+    @property
+    def serial(self) -> str | None:
+        """相机序列号 (驱动回读); 无序列号源返回 ``None``。"""
+        ...
+
+    @property
+    def readback_exposure_ms(self) -> float | None:
+        """设备回读的生效曝光 (ms); 不可回读返回 ``None``。"""
+        ...
+
+    def dark_subtractor(
+        self,
+        exposure_ms: float,
+        *,
+        allow_nearest: bool = False,
+    ) -> object | None:
+        """按曝光取暗场扣减器; 无可用暗帧返回 ``None``。"""
+        ...
+
     def start(self, on_frame: FrameCallback | None = None) -> None:
         """开始产帧。"""
         ...
@@ -427,6 +446,59 @@ class CameraFrameSource:
             logger.info("相机曝光已设为 {:.3f}ms", applied)
             return applied
 
+    # ---------------------------------------------------------------- 暗场
+    @property
+    def serial(self) -> str | None:
+        """相机序列号 (驱动回读真值); 无序列号源 (仿真/未打开) 返回 ``None``。
+
+        暗场匹配以本属性为键, 与 :attr:`BaseCamera.serial_number` 同源。
+        """
+        cam = self._cam
+        if cam is None:
+            return None
+        return getattr(cam, "serial_number", None)
+
+    @property
+    def readback_exposure_ms(self) -> float | None:
+        """设备回读的有效曝光 (ms); 后端无回读能力 / 回读失败时返回 ``None``。
+
+        暗场必须按**生效曝光**匹配 (见 issue #32 的「曝光回读 ≠ 缓存值」), 因此
+        这里优先走 ``get_exposure_time_ms()``, 不回退请求值。
+        """
+        cam = self._cam
+        if cam is None:
+            return None
+        getter = getattr(cam, "get_exposure_time_ms", None)
+        if getter is None:
+            return None
+        try:
+            value = float(getter())
+        except Exception:
+            logger.warning("回读相机曝光失败, 暗场匹配退回缓存曝光", exc_info=True)
+            return None
+        if not (np.isfinite(value) and value > 0):
+            return None
+        return value
+
+    def dark_subtractor(
+        self,
+        exposure_ms: float,
+        *,
+        allow_nearest: bool = False,
+    ) -> object | None:
+        """按曝光取本帧源的暗场扣减器; 无相机 / 无可用暗帧返回 ``None``。
+
+        仅对真实相机源有意义; 委托给驱动层的
+        :meth:`BaseCamera.dark_subtractor` (见 :mod:`ao_shaping.tools.ccd.dark_subtract`)。
+        """
+        cam = self._cam
+        if cam is None:
+            return None
+        method = getattr(cam, "dark_subtractor", None)
+        if method is None:
+            return None
+        return method(float(exposure_ms), allow_nearest=allow_nearest)
+
     # ---------------------------------------------------------------- 内部
     def _create_camera(self) -> object:
         """惰性构造后端相机 (SDK 只在此刻加载)。"""
@@ -534,6 +606,25 @@ class SimBeamSource:
     @property
     def exposure_ms(self) -> float:
         return self._exposure_ms
+
+    @property
+    def serial(self) -> str | None:
+        """仿真源没有序列号, 暗场匹配一律不可用。"""
+        return None
+
+    @property
+    def readback_exposure_ms(self) -> float | None:
+        """仿真源没有设备回读, 暗场匹配一律不可用。"""
+        return None
+
+    def dark_subtractor(
+        self,
+        exposure_ms: float,
+        *,
+        allow_nearest: bool = False,
+    ) -> object | None:
+        """仿真源无暗场, 恒返回 ``None``。"""
+        return None
 
     @property
     def exposure_range_ms(self) -> ExposureRange:

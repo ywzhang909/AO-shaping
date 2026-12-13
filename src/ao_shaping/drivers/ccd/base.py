@@ -563,6 +563,25 @@ class BaseCamera(ABC):
             allow_nearest=allow_nearest,
         )
 
+    def dark_subtractor(
+        self,
+        exposure_ms: float,
+        *,
+        allow_nearest: bool = False,
+    ):
+        """取本相机当前曝光档的暗场扣减器 (见 :mod:`ao_shaping.tools.ccd.dark_subtract`)。
+
+        无可用暗帧 (无序列号 / 无同曝光档 / 未允许外推) 返回 ``None``, 调用方应回退中值背景。
+        函数体内惰性导入 tools 层, 避免 drivers <-> tools 循环导入。
+        """
+        from ao_shaping.tools.ccd.dark_subtract import DarkFieldSubtractor
+
+        return DarkFieldSubtractor.from_camera(
+            self,
+            exposure_ms,
+            allow_nearest=allow_nearest,
+        )
+
     def set_bit_depth(self, bits: int) -> int:
         """切换输出位深 (bit), 返回**设备生效**的位深。
 

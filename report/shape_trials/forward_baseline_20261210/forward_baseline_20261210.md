@@ -1,5 +1,12 @@
 # 前向预测精度离线基线（2026-12-10）
 
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/eval_forward_prediction_baseline_20261210.py`](../../../scripts/slm/eval_forward_prediction_baseline_20261210.py)
+> **复现命令**: `python scripts/slm/eval_forward_prediction_baseline_20261210.py --capture-dir data/capture/multishape_20261210 --out-dir data/debug/forward_baseline_20261210/stage3`
+> **运行环境**: 离线；仅读现有采集与冻结检查点，未占用 SLM/CCD/激光
+> **说明**: 前向预测精度离线基线：冻结检查点对实际写入面板的相位做前向预测，与实测帧按同一采样窗分层比较。含 Stage-3 纯掩膜采集评估与根因诊断，结论限于离线预测精度，不构成机上可行性声明。
+<!-- provenance:end -->
+
 ## 1. 用途与边界
 
 给 `data/capture/multishape_20261210/` 落盘即跑的离线评价骨架：同一个冻结检查点

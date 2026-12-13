@@ -1,5 +1,8 @@
 # 硬件采集与分析脚本入口清单（transfer/MIL 判定总账 §8 配套）
 
+> **状态注（2026-12-13）**：本文为 2026-11-24 当日快照。其中 `scripts/slm/analyze_content_axis_2x2_20261124.py`、`scripts/slm/analyze_dark_frame_exposures_20261124.py`、`scripts/slm/issue247_cross_session_check_20261124.py` 已在 46c70387 中删除；本文仍被 `scripts/slm/replay_closed_loop_abba_20261124.py` 与 report 引用作 CLI 契约，故保留不归档。
+
+
 **日期**：2026-11-24
 **目的**：`transfer_mil_issue_validity_verdicts_20261124.md` §8 十行"缺数据采集与分析计划"此前只写冻结口径、没有可执行入口。本文把仓库中实际存在的硬件采集 / 回放 / 离线评估脚本逐一挂到 §8 各行，并记录 CLI 契约要点与安全语义。
 **来源**：只读盘点（子代理核验 `--help` 与源码）+ 落笔前主会话逐文件存在性复核。未连接任何设备，未运行任何带 `--execute` 的命令。

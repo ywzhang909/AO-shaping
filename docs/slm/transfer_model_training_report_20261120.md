@@ -49,7 +49,7 @@ flowchart LR
 
 ### 1.3 torchsummary 风格结构表
 
-> 说明：`PhysicalForwardFit`（`physical_forward_fit.py:27`）现已转为 `torch.nn.Module`，可用 `named_parameters()` / `state_dict()` / `.to(device)` 等标准工具；前向算子（`gaussian_amplitude`、`defocus_phase`、`propagate`、`sample_intensity`）仍是函数式调用，没有注册为 `nn.Module` 子模块。`FrozenDefocusForward`（`differentiable_defocus_uniformity.py:240`）自身不持有可训练参数，唯一叶子是传入的相位。下表按真实 `nn.Parameter` 属性与前向张量形状整理成 torchsummary 等价格式；它是**源码派生的等价表示**，不是一次真实运行转储（各前向算子非子模块，直接跑 `torchsummary.summary()` 仍不会列出它们）。
+> 说明：`PhysicalForwardFit`（`physical_forward_fit.py:31`）现已转为 `torch.nn.Module`，可用 `named_parameters()` / `state_dict()` / `.to(device)` 等标准工具；前向算子（`gaussian_amplitude`、`defocus_phase`、`propagate`、`sample_intensity`）仍是函数式调用，没有注册为 `nn.Module` 子模块。`FrozenDefocusForward`（`differentiable_defocus_uniformity.py:240`）自身不持有可训练参数，唯一叶子是传入的相位。下表按真实 `nn.Parameter` 属性与前向张量形状整理成 torchsummary 等价格式；它是**源码派生的等价表示**，不是一次真实运行转储（各前向算子非子模块，直接跑 `torchsummary.summary()` 仍不会列出它们）。
 
 **拟合器 `PhysicalForwardFit`（nn.Module）**
 

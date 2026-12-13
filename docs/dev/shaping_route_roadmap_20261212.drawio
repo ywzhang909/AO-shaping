@@ -1,0 +1,43 @@
+<mxfile host="embed.diagrams.net" agent="drawio-skill-cli">
+  <diagram name="Page-1" id="route20261212">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="8" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="760" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="整形当前最优路线（2026-12-12）" style="text;html=1;fontSize=20;fontStyle=1;fontFamily=Microsoft YaHei;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="24" width="900" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="s1" value="① 离线修口径&lt;br&gt;低频结构重拟合：corr 0.9384，rel_l2 0.3283&lt;br&gt;静态 PSF opt-in：28.59% / 21.30%" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fillColor=#EEF4FF;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=10;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="110" width="290" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="s2" value="② 设备窗口只采集&lt;br&gt;求解外移，npz 落盘解耦，窗口化落盘&lt;br&gt;SLM 占用约 248 s → 22.7 s（待 A/B 验证）" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fillColor=#EEF4FF;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=10;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="340" y="110" width="290" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="s3" value="③ 方向与闭环矩阵&lt;br&gt;SVD 去相关方向 + 少探针&lt;br&gt;实测有效秩约 2，去相关未达设计" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fillColor=#FFF7ED;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=10;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="640" y="110" width="290" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="s4" value="④ 同曝光 A/B 配对验收&lt;br&gt;计划已冻结，未执行&lt;br&gt;需用户逐次放行后上机" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fillColor=#F1F5F9;strokeColor=#94A3B8;strokeWidth=1.5;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=10;spacingTop=8;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="940" y="110" width="290" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="" style="endArrow=classic;html=1;strokeColor=#64748B;strokeWidth=1.5;" edge="1" parent="1" source="s1" target="s2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="" style="endArrow=classic;html=1;strokeColor=#64748B;strokeWidth=1.5;" edge="1" parent="1" source="s2" target="s3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="" style="endArrow=classic;html=1;strokeColor=#94A3B8;strokeWidth=1.5;dashed=1;" edge="1" parent="1" source="s3" target="s4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="open" value="未决待办&lt;br&gt;· y 锚帧映射 +37 px 偏差未修&lt;br&gt;· time-to-target 缺替代判据&lt;br&gt;· flip_gray settle 判据与 ROI 关系未确认&lt;br&gt;· ab_session 块数（11/19/27/11）与 STAGE_RECIPES（4/8/12/4）差异来源未定位&lt;br&gt;· 闭环矩阵降维方式未定" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FEF2F2;strokeColor=#DC2626;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=12;spacingTop=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="300" width="640" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="ban" value="不得引用（已作废或不作加速证据）&lt;br&gt;· time-to-target 的 1.8796 / 0.529 / 0.10&lt;br&gt;· r04–r08 的 1430–1741 ms 与「稳态 1620 ms / 37.7×」&lt;br&gt;· 跨日 ms 直接比较（只比步数 / 轮数 / 帧数）" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FEF2F2;strokeColor=#DC2626;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=12;spacingTop=10;" vertex="1" parent="1">
+          <mxGeometry x="680" y="300" width="550" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="ev" value="已确认的同口径证据&lt;br&gt;· refit：CUDA 7.44 s vs CPU 58.50 s（同设备同脚本）&lt;br&gt;· 窗口化 refit 1.68 s vs 全幅 3.27 s（唯一同口径对比）&lt;br&gt;· 闭环改善率 RMS 降幅 42.1%（C2，当前最佳）&lt;br&gt;· 短闭环：CV 1.1787→1.0166，EE 0.00814→0.00503（混合结果）" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#ECFDF5;strokeColor=#059669;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=12;spacingTop=10;" vertex="1" parent="1">
+          <mxGeometry x="40" y="540" width="1190" height="140" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

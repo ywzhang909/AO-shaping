@@ -1,0 +1,149 @@
+{
+  "task": "weekly_shaping_figures_20261211",
+  "hardware": "none (offline, reads existing captures only)",
+  "stage3_dir": "data\\capture\\multishape_20261210",
+  "stage3_flat_start_sha256": "3aaef49fd1af8c56d37b4a53bb7b47aa479a5809a54de3e5136ff2e697e5c120",
+  "verify_dir": "data\\debug\\target_phase_bench_capture_20261209\\verify_20261210T055351ZZ",
+  "verify_analysis_sha256": "7942f8a8dc1fbcfad6fdfc322f4e43852fae4e0f7ef42d2bda629f9a62ebb799",
+  "flat_peak_xy": [
+    1233,
+    1108
+  ],
+  "window_half_px": 100,
+  "figures": [
+    {
+      "figure": "report\\shape_trials\\weekly_shaping_20261211\\figures\\fig1_stage3_shapes.png",
+      "panels": {
+        "square": {
+          "peak_counts": 1588.0,
+          "energy_frac_within_r100": 0.5883398129360455,
+          "peak_offset_px": 4.123105625617661
+        },
+        "triangle": {
+          "peak_counts": 1756.0,
+          "energy_frac_within_r100": 0.5849559933294229,
+          "peak_offset_px": 2.0
+        },
+        "circle": {
+          "peak_counts": 1481.0,
+          "energy_frac_within_r100": 0.5694978281205139,
+          "peak_offset_px": 3.1622776601683795
+        },
+        "star": {
+          "peak_counts": 1720.0,
+          "energy_frac_within_r100": 0.5650474647341461,
+          "peak_offset_px": 2.23606797749979
+        },
+        "cross": {
+          "peak_counts": 1654.0,
+          "energy_frac_within_r100": 0.5684706554333857,
+          "peak_offset_px": 3.1622776601683795
+        },
+        "annular": {
+          "peak_counts": 1531.0,
+          "energy_frac_within_r100": 0.558826486404762,
+          "peak_offset_px": 3.1622776601683795
+        }
+      }
+    },
+    {
+      "figure": "report\\shape_trials\\weekly_shaping_20261211\\figures\\fig2_amplitude_series.png",
+      "panels": {
+        "A01": {
+          "peak_counts": 2024.0,
+          "energy_frac_within_r100": 0.5851068877882423,
+          "peak_offset_px": 2.0
+        },
+        "A02": {
+          "peak_counts": 1957.0,
+          "energy_frac_within_r100": 0.5802290353144849,
+          "peak_offset_px": 2.8284271247461903
+        },
+        "A03": {
+          "peak_counts": 1947.0,
+          "energy_frac_within_r100": 0.5821085525177865,
+          "peak_offset_px": 1.0
+        },
+        "A04": {
+          "peak_counts": 1898.0,
+          "energy_frac_within_r100": 0.5735623460757007,
+          "peak_offset_px": 1.0
+        },
+        "A05": {
+          "peak_counts": 1809.0,
+          "energy_frac_within_r100": 0.5681467945860629,
+          "peak_offset_px": 2.23606797749979
+        },
+        "A06": {
+          "peak_counts": 1754.0,
+          "energy_frac_within_r100": 0.5657368603399325,
+          "peak_offset_px": 3.1622776601683795
+        },
+        "A07": {
+          "peak_counts": 1701.0,
+          "energy_frac_within_r100": 0.5696494151892434,
+          "peak_offset_px": 2.0
+        },
+        "A08": {
+          "peak_counts": 1654.0,
+          "energy_frac_within_r100": 0.5684706554333857,
+          "peak_offset_px": 3.1622776601683795
+        }
+      }
+    },
+    {
+      "figure": "report\\shape_trials\\weekly_shaping_20261211\\figures\\fig3_fair_comparison.png",
+      "frozen_e0": 76259109.0,
+      "exposure_ms": 0.12,
+      "verdicts": {
+        "cross": {
+          "transfer": {
+            "ee_roi_frozen_e0": 0.0031863603336881366,
+            "ee_roi_frame_own": 0.2569316530863858,
+            "core_cv": 1.9840917257946933,
+            "core_mean": 50.48266875162888,
+            "target_pearson": 0.29027140675512714
+          },
+          "inverted": {
+            "ee_roi_frozen_e0": 0.003279581984101073,
+            "ee_roi_frame_own": 0.2638106117902452,
+            "core_cv": 1.886658323834127,
+            "core_mean": 51.354182955433934,
+            "target_pearson": 0.31161577582377226
+          }
+        },
+        "star": {
+          "transfer": {
+            "ee_roi_frozen_e0": 0.001811731107427442,
+            "ee_roi_frame_own": 0.1437410266547369,
+            "core_cv": 0.7560629977386881,
+            "core_mean": 381.010989010989,
+            "target_pearson": 0.6654971670066238
+          },
+          "inverted": {
+            "ee_roi_frozen_e0": 0.002068749583738252,
+            "ee_roi_frame_own": 0.16664747669474742,
+            "core_cv": 1.0333061842943694,
+            "core_mean": 471.75091575091574,
+            "target_pearson": 0.5682979045864814
+          }
+        }
+      }
+    },
+    {
+      "figure": "report\\shape_trials\\weekly_shaping_20261211\\figures\\fig4_metric_deltas.png",
+      "deltas": {
+        "cross": {
+          "ee": 9.322165041293629e-05,
+          "cv": -0.09743340196056627,
+          "pearson": 0.02134436906864512
+        },
+        "star": {
+          "ee": 0.00025701847631081015,
+          "cv": 0.27724318655568125,
+          "pearson": -0.09719926242014232
+        }
+      }
+    }
+  ]
+}

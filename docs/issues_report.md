@@ -24,9 +24,9 @@
 
 | 文件 | 违规导入 | 修复方案 |
 |------|----------|----------|
-| `src/ao_shaping/utils/wfs_utils.py:13` | `from ao_shaping.drivers.wfs.ThorlabWFS import WFSManager` | 已使用 `TYPE_CHECKING` 保护（运行时无实际导入）。⚠️ 2026-10-01：该文件现已迁至 `utils/wavefront/wfs_utils.py`，行号已漂移 |
+| `src/ao_shaping/utils/wavefront/wfs_utils.py:13` | `from ao_shaping.drivers.wfs.ThorlabWFS import WFSManager` | 已使用 `TYPE_CHECKING` 保护（运行时无实际导入）。⚠️ 2026-10-01：该文件现已迁至 `utils/wavefront/wfs_utils.py`，行号已漂移 |
 | `src/ao_shaping/display/gs_visualization.py:296` | `from ao_shaping.algorithm.gerchberg_saxton import ...` | ✅ 已使用 deferred local import（函数内 `import`）。⚠️ 2026-10-01：文件先迁至 `utils/image/`，`algorithm.gerchberg_saxton` 迁至 `algorithm.signal_processing.gerchberg_saxton`；**2026-10-03 再迁至 `display/gs_visualization.py`**（渲染代码不进 utils 叶子层，TODO R-21）|
-| `src/ao_shaping/utils/pattern_helper.py:8` | `from ao_shaping.algorithm.phase_wrap import PhaseWrapOptimizer` | ✅ 已修复: 改为 `TYPE_CHECKING` + 9 处函数的 lazy import。⚠️ 2026-10-01：文件现存于 `utils/wavefront/pattern_helper.py` |
+| `src/ao_shaping/utils/wavefront/pattern_helper.py:8` | `from ao_shaping.algorithm.phase_wrap import PhaseWrapOptimizer` | ✅ 已修复: 改为 `TYPE_CHECKING` + 9 处函数的 lazy import。⚠️ 2026-10-01：文件现存于 `utils/wavefront/pattern_helper.py` |
 
 > ⚠️ **2026-10-01：`utils/` 叶子化并未真正完成**，只是这 3 个具体违规被修掉了。
 > 现存阻断项：`utils/wavefront/pattern_helper.py:20` 的**裸 `import aotools`（无 try/except）**，
@@ -98,7 +98,7 @@ cls = registry.get_class(reachable[0])
 |------|----------|
 | `src/ao_shaping/drivers/__init__.py` | `import logging` → `from loguru import logger` |
 | `src/ao_shaping/drivers/ccd/__init__.py` | `import logging` → `from loguru import logger` |
-| `src/ao_shaping/drivers/ccd/miicam_driver.py` | 移除 `import logging` + `logging.getLogger()`，改用 `loguru` |
+| `src/ao_shaping/drivers/ccd/miicam_driver.py`（已于 9e35ac93 移除，驱动迁至 `ccd/miicam` 包） | 移除 `import logging` + `logging.getLogger()`，改用 `loguru` |
 | `src/ao_shaping/drivers/slm/__init__.py` | `import logging` → `from loguru import logger` |
 
 验证: `grep "import logging" src/ao_shaping/drivers/` 返回空。
@@ -236,7 +236,7 @@ cls = registry.get_class(reachable[0])
 
 | 文件 | 数量 | 风险 |
 |------|------|------|
-| `drivers/ccd/miicam_driver.py` | 13 | SDK 调用中宽泛捕获可能掩盖真实错误 |
+| `drivers/ccd/miicam_driver.py`（已移除，见 9e35ac93） | 13 | SDK 调用中宽泛捕获可能掩盖真实错误 |
 | `drivers/ccd/ffmpeg.py` | 2 | FFmpeg 子进程调用 |
 | `drivers/wfs/ThorlabWFS.py` | 1 | WFS SDK 调用 |
 | `drivers/dm/MicroDM.py` | 1 | 网络连接 |

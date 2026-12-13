@@ -1,0 +1,40 @@
+<mxfile host="embed.diagrams.net" agent="drawio-skill-cli">
+  <diagram name="Page-1" id="model20261212">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="8" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="1000" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="整形模型结构（2026-12-12）" style="text;html=1;fontSize=20;fontStyle=1;fontFamily=Microsoft YaHei;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="24" width="900" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="L1" value="① 接口层：invert_phase（同签名）&lt;br&gt;返回 phase_model / image / metrics / loss_trace / seconds&lt;br&gt;phase_model 为完整模型网格弧度相位，不是网络权重或灰度" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#EEF4FF;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="90" width="1160" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="L2" value="② 迁移流程：四阶段 CCD 锚定整形（阶段间严格串行）&lt;br&gt;transport_cv → mono12_cv → mono12_continue → mono12_dense&lt;br&gt;每阶段以上一阶段接受的相位为起点；默认异步落盘，并行拟合 worker 可提前停采" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#EEF4FF;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="230" width="1160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="L3" value="③ 门禁与可选项&lt;br&gt;低频结构重拟合：门禁，通过后才进入设备窗口流程（corr 0.9384，rel_l2 0.3283）&lt;br&gt;静态 PSF：仅 opt-in，不默认开启（28.59% / 21.30%）&lt;br&gt;几何适配：已证伪（改善 0.62%）" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#FFF7ED;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="370" width="1160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="L4" value="④ 设备闭环：窗口采集（SLM 与 CCD 独占，求解外移）→ 并行拟合（独立进程，不碰设备）&lt;br&gt;→ 闭环 refit：窗口化 1.68 s，全幅 3.27 s（同口径）&lt;br&gt;方向：SVD 去相关 + 少探针闭环矩阵（实测有效秩约 2）" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#F0FDF4;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="510" width="1160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="L5" value="⑤ 判据与口径&lt;br&gt;三指标：EE / CV / Pearson（零级屏蔽，40×40 半开盒）&lt;br&gt;闭环改善率按 C2 口径（RMS 降幅）：42.1% 为当前最佳，取代 19.7% 与 10.2%&lt;br&gt;同曝光 A/B 配对验收：计划已冻结，未执行&lt;br&gt;离轴大目标硬件对照为负结果：联合胜出条件未满足" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;fillColor=#FEF2F2;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;fontSize=13;fontFamily=Microsoft YaHei;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="650" width="1160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="" style="endArrow=classic;html=1;strokeColor=#64748B;strokeWidth=1.5;" edge="1" parent="1" source="L1" target="L2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="" style="endArrow=classic;html=1;strokeColor=#64748B;strokeWidth=1.5;" edge="1" parent="1" source="L2" target="L3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="" style="endArrow=classic;html=1;strokeColor=#64748B;strokeWidth=1.5;" edge="1" parent="1" source="L3" target="L4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="" style="endArrow=classic;html=1;strokeColor=#64748B;strokeWidth=1.5;" edge="1" parent="1" source="L4" target="L5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

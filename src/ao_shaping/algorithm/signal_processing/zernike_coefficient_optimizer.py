@@ -72,6 +72,9 @@ from ao_shaping.utils.wavefront.calibration_terms import (
     apply_travel_scale,
 )
 from ao_shaping.utils.wavefront.model_error_terms import ModelErrorTerms
+from ao_shaping.utils.wavefront.zero_order_calibration import (
+    ZeroOrderCalibration,
+)
 from ao_shaping.utils.wavefront.zernike_calc import (
     ZernikeGenerator,
     calc_n_zernike_terms,
@@ -342,6 +345,31 @@ def apply_model_error_terms(field: torch.Tensor, terms: ModelErrorTerms) -> torc
     )
 
 
+def apply_zero_order_field_overlay(
+    field: torch.Tensor,
+    calibration: ZeroOrderCalibration | None,
+) -> torch.Tensor:
+    """把标定的未调制 0 级复场**相干叠加**到调制场远场复场上。
+
+    Args:
+        field: 调制场焦面复场 (``fftshift`` 口径, 光学轴在中心)。
+        calibration: 0 级标定。``None`` 或恒等 (无 0 级 / 被拒绝) 时
+            **原样返回** (逐位不变)。
+
+    Returns:
+        叠加 0 级后的焦面复场 (与 ``field`` 同形同 dtype)。
+    """
+    if calibration is None or calibration.is_identity:
+        return field
+    torch = _torch()
+    dtype = field.real.dtype
+    template = (
+        torch.as_tensor(calibration.template_real, dtype=dtype)
+        + 1j * torch.as_tensor(calibration.template_imag, dtype=dtype)
+    ).to(field.device)
+    return field + float(calibration.absolute_amplitude) * template
+
+
 def _to_tensor(
     x: npt.NDArray[np.floating],
     device: torch.device,
@@ -447,7 +475,7 @@ def _zco_init_coeffs(frozen_modes, initial_coefficients, n_orders, seed, self):
 
 
 
-def _zco_init_validate(affine_lr, dtype, error_terms, far_field_size, fourier_weight, loss_kind, lr, n_orders, pupil_oversampling, radius, region, seed, self, travel_lr):
+def _zco_init_validate(affine_lr, dtype, error_terms, far_field_size, fourier_weight, loss_kind, lr, n_orders, pupil_oversampling, radius, region, seed, self, travel_lr, zero_order_calibration):
 # Init argument validation chain lifted verbatim
     if not isinstance(n_orders, int) or isinstance(n_orders, bool) or n_orders < 1:
         raise ValueError(f"n_orders must be an integer >= 1, got {n_orders!r}")
@@ -492,6 +520,30 @@ def _zco_init_validate(affine_lr, dtype, error_terms, far_field_size, fourier_we
         # evaluated would otherwise surface as a NaN far field deep inside
         # the fit, long after the hardware minutes were spent.
         self._error_terms.validate_focal_geometry()
+
+    if zero_order_calibration is not None and not isinstance(
+        zero_order_calibration, ZeroOrderCalibration
+    ):
+        raise ValueError(
+            "zero_order_calibration must be None or a ZeroOrderCalibration, got "
+            f"{type(zero_order_calibration).__name__}"
+        )
+    if zero_order_calibration is not None:
+        if zero_order_calibration.is_identity:
+            # An identity calibration is kept as-is; the overlay is a no-op.
+            pass
+        elif zero_order_calibration.template_real.shape != (
+            self._far_field_size,
+            self._far_field_size,
+        ):
+            # The overlay adds the template straight onto the far-field grid;
+            # a mismatched grid would broadcast silently or fail late.
+            raise ValueError(
+                "zero_order_calibration template must match the far-field grid "
+                f"({self._far_field_size}, {self._far_field_size}), got "
+                f"{zero_order_calibration.template_real.shape}"
+            )
+    self._zero_order_calibration = zero_order_calibration
 
     if not np.isfinite(fourier_weight) or fourier_weight < 0.0:
         raise ValueError(
@@ -584,6 +636,7 @@ class ZernikeCoefficientOptimizer(IterativeOptimizer):
         affine_lr: float = DEFAULT_CALIBRATION_LR,
         travel_gammas: tuple[float, ...] | None = None,
         travel_lr: float | None = None,
+        zero_order_calibration: ZeroOrderCalibration | None = None,
     ) -> None:
         """初始化优化器并校验所有输入。
 
@@ -643,6 +696,13 @@ FAMILY_NAMES`)。``None`` (默认) = 关闭, 此时物理预测模型的输出�
             travel_lr: γ 的 Adam 学习率。``None`` (默认) = 与
                 :attr:`affine_lr` 相同 (论文就是这么设的: 行程 γ 用 θ 的
                 学习率)。
+            zero_order_calibration: 可选的未调制 0 级复场标定
+                (:class:`~ao_shaping.utils.wavefront.zero_order_calibration.\
+ZeroOrderCalibration`)。``None`` (默认) 或恒等标定 = 关闭, 此时物理预测模型的
+                输出与引入本参数之前**逐位相同**。叠加发生在
+                ``interpolated_pupil_field`` 之后、:func:`apply_model_error_terms`
+                之前, 所以相机离焦与光路倾斜会**作用于 0 级**, 且 0 级与调制场在
+                复场层**相干叠加** (不在强度图上相减)。
 
         Raises:
             ValueError: 任一参数越界, 或任一数组形状不对时。
@@ -650,7 +710,7 @@ FAMILY_NAMES`)。``None`` (默认) = 关闭, 此时物理预测模型的输出�
         torch = _torch()
         super().__init__(max_iterations=max_iterations)
 
-        radius = _zco_init_validate(affine_lr, dtype, error_terms, far_field_size, fourier_weight, loss_kind, lr, n_orders, pupil_oversampling, radius, region, seed, self, travel_lr)
+        radius = _zco_init_validate(affine_lr, dtype, error_terms, far_field_size, fourier_weight, loss_kind, lr, n_orders, pupil_oversampling, radius, region, seed, self, travel_lr, zero_order_calibration)
         # 自标定参数是**优化器状态**, 不是构造参数: 它们的初值由
         # ``affine_params`` / ``travel_gammas`` 给出, 之后由拟合自己推动。
         self._affine_seed: PupilAffine | None = (
@@ -839,6 +899,11 @@ FAMILY_NAMES`)。``None`` (默认) = 关闭, 此时物理预测模型的输出�
         """物理预测模型使用的误差项 (理想系统时为全零的默认容器)。"""
         return self._error_terms
 
+    @property
+    def zero_order_calibration(self) -> ZeroOrderCalibration | None:
+        """未调制 0 级复场标定 (``None`` = 关闭, 逐位不变)。"""
+        return self._zero_order_calibration
+
     # ------------------------------------------------------------------
     # 自标定量 (傅里叶域损失 / 瞳面仿射 τ_θ / 行程缩放 γ)
     # ------------------------------------------------------------------
@@ -945,6 +1010,41 @@ FAMILY_NAMES`)。``None`` (默认) = 关闭, 此时物理预测模型的输出�
         if terms.needs_focal_geometry:
             terms.validate_focal_geometry()
         self._error_terms = terms
+
+    def set_zero_order_calibration(
+        self, calibration: ZeroOrderCalibration | None
+    ) -> None:
+        """换掉/清除物理预测模型使用的未调制 0 级标定。
+
+        给「扫描一个标定参数」的用法用: 标定容器是 frozen 的, 所以换掉它必须
+        走这个入口, 而不是就地改字段。
+
+        Args:
+            calibration: 新标定; ``None`` = 关闭 (此时物理预测模型逐位不变)。
+
+        Raises:
+            ValueError: 传入的不是 :class:`ZeroOrderCalibration` / ``None``,
+                或模板形状与远场网格不符时。
+        """
+        if calibration is not None and not isinstance(
+            calibration, ZeroOrderCalibration
+        ):
+            raise ValueError(
+                "set_zero_order_calibration needs None or a ZeroOrderCalibration, "
+                f"got {type(calibration).__name__}"
+            )
+        if (
+            calibration is not None
+            and not calibration.is_identity
+            and calibration.template_real.shape
+            != (self._far_field_size, self._far_field_size)
+        ):
+            raise ValueError(
+                "zero_order_calibration template must match the far-field grid "
+                f"({self._far_field_size}, {self._far_field_size}), got "
+                f"{calibration.template_real.shape}"
+            )
+        self._zero_order_calibration = calibration
 
     @property
     def iterations(self) -> int:
@@ -1351,6 +1451,7 @@ apply_pupil_affine` 里施加)。τ_θ 的边界是本仓库加的: 6 个分量�
         field = interpolated_pupil_field(
             patch, amplitude, self._far_field_size, self._pupil_oversampling
         )
+        field = apply_zero_order_field_overlay(field, self._zero_order_calibration)
         field = apply_model_error_terms(field, self._error_terms)
         return field.real.pow(2) + field.imag.pow(2)
 
@@ -1416,6 +1517,7 @@ apply_pupil_affine` 里施加)。τ_θ 的边界是本仓库加的: 6 个分量�
         field = interpolated_pupil_field(
             patch, amplitude, self._far_field_size, self._pupil_oversampling
         )
+        field = apply_zero_order_field_overlay(field, self._zero_order_calibration)
         field = apply_model_error_terms(field, self._error_terms)
         return field.real.pow(2) + field.imag.pow(2)
 

@@ -454,8 +454,72 @@ def save_dark_capture(
     return entry
 
 
+def list_dark_serials(*, root: str | Path | None = None) -> list[str]:
+    """列出归档里有暗帧清单的所有序列号 (按 manifest 内的真实 serial, 非目录名)。
+
+    目录或清单缺失/schema 不符的条目直接跳过, 不影响其它序列号。
+    """
+    base = Path(root) if root is not None else ccd_config_dir()
+    if not base.is_dir():
+        return []
+    serials: list[str] = []
+    for manifest in sorted(base.glob(f"*/{DARK_DIR_NAME}/{MANIFEST_NAME}")):
+        try:
+            raw = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(raw, dict) or raw.get("schema") != SCHEMA:
+            continue
+        serial = raw.get("serial")
+        if serial:
+            serials.append(str(serial))
+    return serials
+
+
+def delete_dark_capture(
+    serial: str,
+    exposure_ms: float,
+    *,
+    root: str | Path | None = None,
+) -> bool:
+    """删除某序列号某曝光档的暗帧 (先原子改写 manifest, 再删阵列文件)。
+
+    返回 ``True`` 表示确有该条目被删除; 不存在时返回 ``False``, 不报错。
+    """
+    directory = dark_frames_dir(serial, root=root)
+    manifest = directory / MANIFEST_NAME
+    if not manifest.is_file():
+        return False
+    raw = json.loads(manifest.read_text(encoding="utf-8"))
+    if raw.get("schema") != SCHEMA:
+        raise ValueError(
+            f"暗帧 manifest schema 不符 ({raw.get('schema')!r} != {SCHEMA!r}): {manifest}"
+        )
+    entries = [DarkFrameEntry.from_dict(item) for item in raw.get("entries", [])]
+    target = float(exposure_ms)
+    doomed = [e for e in entries if _same_exposure(e.exposure_ms, target)]
+    if not doomed:
+        return False
+    kept = [e for e in entries if not _same_exposure(e.exposure_ms, target)]
+    raw["entries"] = [e.to_dict() for e in kept]
+    raw["updated_at"] = _utc_now()
+    tmp_manifest = manifest.with_name(manifest.name + ".tmp")
+    tmp_manifest.write_text(
+        json.dumps(raw, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    os.replace(tmp_manifest, manifest)
+    for e in doomed:
+        stale = directory / e.file
+        if stale.is_file():
+            stale.unlink()
+    return True
+
+
 __all__ = [
     "SCHEMA",
+    "list_dark_serials",
+    "delete_dark_capture",
     "DARK_DIR_NAME",
     "DarkFrame",
     "DarkFrameEntry",
