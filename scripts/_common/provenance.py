@@ -86,6 +86,16 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/physical_fidelity_audit_20261214/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=r".venv\Scripts\python.exe scripts/slm/physical_fidelity_20261214/audit.py",
+        environment="离线；只读已有数据，未打开或占用SLM/CCD/激光",
+        note="物理保真审计；历史差距采信既有核实结论，新增实验仅验证采样面积与CV分母；冻结模型保持不变。",
+        extra_scripts=(
+            "scripts/slm/physical_fidelity_20261214/audit.py",
+            "tests/ao_shaping/scripts/test_physical_fidelity_audit_20261214.py",
+        ),
+    ),
     "report/shape_trials/window3_clip_review_20261214/window3_clip_review_20261214.md": ReportProvenance(
         script="scripts/offline/window3_clip_review_20261214.py",
         command=r".venv\Scripts\python.exe scripts/offline/window3_clip_review_20261214.py",
