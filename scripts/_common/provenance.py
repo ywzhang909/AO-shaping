@@ -4595,6 +4595,17 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/scripts/test_offline_sota_bench_20261210.py",
         ),
     ),
+    "report/shape_trials/dual_weight_loop_offline_20261214/dual_weight_loop_offline_20261214.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=r".venv\Scripts\python.exe scripts/slm/dual_weight_loop_20261214.py --mode offline",
+        environment="离线；未打开或占用 SLM/CCD/激光；回放帧取自 data/debug/slm_transfer/20261026_094555/capture 的 validation 分割存储帧",
+        note="双权重闭环 S0→S4 离线回灌；数据流与门禁达成，但 §4.2 判据阈值未冻结（存档缺相对 L1），故未给出 verdict。",
+        extra_scripts=(
+            "scripts/slm/dual_weight_loop_20261214.py",
+            "tests/ao_shaping/scripts/test_dual_weight_loop_20261214.py",
+            "tests/ao_shaping/algorithm/signal_processing/test_dual_weight_offline_sim.py",
+        ),
+    ),
 
 }
 
