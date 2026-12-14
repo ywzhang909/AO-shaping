@@ -119,6 +119,12 @@ REPORTS: dict[str, ReportProvenance] = {
         note="本批401²冻结网格；最终离线裁定以0.034ms实测平场按曝光比外推分母，非实测同曝光。模型预测不能替代实测收益。",
         extra_scripts=("scripts/slm/target_phase_predict_20261211.py", "scripts/slm/target_phase_metric_adapter_20261211.py", "scripts/slm/target_phase_tool_capture_20261211.py", "scripts/slm/target_phase_tool_audit_20261211.py", "scripts/slm/target_phase_exposure_probe_20261211.py", "scripts/slm/target_phase_pair_capture_20261211.py", "scripts/slm/target_phase_extrapolated_verdict_20261212.py"),
     ),
+    "report/shape_trials/target_phase_net_20261214/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；未开 SLM/CCD/激光；只用冻结前向、已落盘 bench 产物与既有相位盘",
+        note="相位生成网络（零样本＋单样本迁移）对载波 Adam 反演层的模型空间对比。留出集组中位数口径三指标联合胜（对 Adam-150 与 Adam-450），单例口径 4/12 与 1/12；EE_ROI 在成形帧间不具区分度（4位小数级噪声）。网络价值为强初始与约3倍步数收敛加速，对等预算未超越 Adam。模型空间，不构成硬件证明；机器对照待授权上机。",
+        extra_scripts=("scripts/slm/target_phase_net_20261214/train.py", "scripts/slm/target_phase_net_20261214/evaluate.py", "scripts/slm/target_phase_net_20261214/core.py", "scripts/slm/target_phase_net_20261214/model.py", "scripts/slm/target_phase_net_20261214/calibrate.py", "scripts/slm/target_phase_net_20261214/data.py"),
+    ),
     "report/shape_trials/target_phase_offzero_20261211/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线+硬件；SLM #1 / Daheng 全幅 Mono12 同会话对照，设备已正常释放",

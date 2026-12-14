@@ -243,6 +243,7 @@ node_modules/
 tmp/*
 graphify*
 data*
+!scripts/slm/target_phase_net_20261214/data.py
 .scratch*
 docs/slm-200/_2026-12-11_19_32_20_887.avi
 docs/slm-200/性能测试-1.md
