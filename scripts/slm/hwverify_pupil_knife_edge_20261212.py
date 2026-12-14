@@ -121,13 +121,16 @@ SIGNAL_MIN_SNR = 20.0  # C3：E_max / 噪声底
 MONO_MAX_REVERSAL = 0.10  # C4：非单调反转上限（占信号范围的比值）
 FIT_MAX_RESID = 0.05  # C5：拟合残差 RMS <= 5% 信号范围
 R_MIN, R_MAX = 50.0, 700.0  # C5：半径合理域
+FIT_STABILITY_R_TOL = 0.10  # C5b：|R_quad - R_lin| / max(R) <= 10%
+FIT_STABILITY_CX_TOL = 40.0  # C5b：|cx_quad - cx_lin| <= 40 px
 CROSS_AXIS_R_TOL = 0.10  # C6：两轴半径相对差 <= 10%
 CENTRE_PRIOR = (1050.0, 712.5)  # 2026-12-02 先验中心（面板 px）
 CENTRE_PRIOR_TOL = 80.0  # C6：先验中心容差
 
-# 扫掠默认（由 2026-12-02 先验 cx=1050, cy=712.5, R=262 加余量）
-SWEEP_X = (500.0, 1600.0, 15.0)
-SWEEP_Y = (300.0, 1150.0, 15.0)
+# 扫掠默认（由 2026-12-02 先验 cx=1050, cy=712.5, R=262 加余量；
+# 2026-12-14 按用户决定向两端各扩约 150 px，让曲线两头都有平台段）
+SWEEP_X = (350.0, 1750.0, 15.0)
+SWEEP_Y = (150.0, 1150.0, 15.0)
 
 
 def _iso() -> str:
@@ -196,11 +199,15 @@ def _crossings(
     return out[0], out[1]
 
 
-def fit_pupil_profile(xs: np.ndarray, E: np.ndarray) -> dict[str, Any]:
-    """Fit E(x0) = A*f((x0-cx)/R) + c0 + c1*(x-xbar) + c2*(x-xbar)^2.
+def fit_pupil_profile(
+    xs: np.ndarray, E: np.ndarray, *, use_quad: bool = True
+) -> dict[str, Any]:
+    """Fit E(x0) = A*f((x0-cx)/R) + c0 + c1*(x-xbar) [+ c2*(x-xbar)^2].
 
     Coarse grid over (cx, R) with the linear part solved in closed form, then
-    scipy least_squares refinement.  Returns the fit result dict or a dict with
+    scipy least_squares refinement.  ``use_quad`` toggles the quadratic
+    background term (used by C5b to test fit robustness against the choice of
+    background model).  Returns the fit result dict or a dict with
     ``converged=False`` when the profile is degenerate.
     """
     from scipy.optimize import least_squares
@@ -223,9 +230,10 @@ def fit_pupil_profile(xs: np.ndarray, E: np.ndarray) -> dict[str, Any]:
 
     def design(cx: float, R: float) -> np.ndarray:
         t = (xs - cx) / R
-        return np.column_stack(
-            [seg_fraction(t), np.ones_like(xs), xs - xbar, (xs - xbar) ** 2]
-        )
+        cols: list[np.ndarray] = [seg_fraction(t), np.ones_like(xs), xs - xbar]
+        if use_quad:
+            cols.append((xs - xbar) ** 2)
+        return np.column_stack(cols)
 
     def solve_linear(cx: float, R: float) -> tuple[np.ndarray, float]:
         D = design(cx, R)
@@ -245,15 +253,25 @@ def fit_pupil_profile(xs: np.ndarray, E: np.ndarray) -> dict[str, Any]:
         return {"converged": False, "reason": "empty_grid"}
 
     def resid(p: np.ndarray) -> np.ndarray:
-        A, cx, R, c0, c1, c2 = p
+        A, cx, R, c0, c1, *rest = p
         t = (xs - cx) / R
-        return A * seg_fraction(t) + c0 + c1 * (xs - xbar) + c2 * (xs - xbar) ** 2 - E
+        out = A * seg_fraction(t) + c0 + c1 * (xs - xbar)
+        if rest:
+            out = out + rest[0] * (xs - xbar) ** 2
+        return out - E
 
-    p0 = np.array([best[2][0], best[0], best[1], best[2][1], best[2][2], best[2][3]])
-    lb = [0.2 * rng, lo + 5.0, R_MIN, e_lo - 1.0 * rng, -5.0 * rng, -5.0 * rng]
-    ub = [2.0 * rng, hi - 5.0, R_MAX, e_hi + 1.0 * rng, 5.0 * rng, 5.0 * rng]
+    # 闭式初值与界（背景项列数随 use_quad 增减）
+    p0 = np.array([best[2][0], best[0], best[1], *best[2][1:]])
+    lb = [0.2 * rng, lo + 5.0, R_MIN, e_lo - 1.0 * rng, -5.0 * rng]
+    ub = [2.0 * rng, hi - 5.0, R_MAX, e_hi + 1.0 * rng, 5.0 * rng]
+    if use_quad:
+        lb.append(-5.0 * rng)
+        ub.append(5.0 * rng)
+    # 闭式初值可能与预登记界冲突（软边下 A 偏大）；夹进界内再精修，不改预登记模型
+    p0 = np.clip(p0, lb, ub)
     sol = least_squares(resid, p0, bounds=(lb, ub), xtol=1e-10, ftol=1e-10, gtol=1e-10)
-    A, cx, R, c0, c1, c2 = sol.x
+    A, cx, R, c0, c1, *rest = sol.x
+    c2 = float(rest[0]) if rest else 0.0
     rms = float(np.sqrt(np.mean(resid(sol.x) ** 2)))
     return {
         "converged": bool(sol.success),
@@ -320,6 +338,16 @@ def evaluate_criteria(
         and fit.get("rms_frac", 1.0) <= FIT_MAX_RESID
         and in_range
     )
+    # C5b：拟合稳健性 —— 结果须对背景模型选择（二次项有/无）不敏感。
+    # 2026-12-14 run2 发现 y 轴 R/cx 随拟合方式大幅变化，C5 残差却通过，
+    # 故加此判据显式判定几何参数是否被数据定住。
+    lin = fit_pupil_profile(xs, E, use_quad=False)
+    if fit.get("converged", False) and lin.get("converged", False):
+        R_ok = abs(fit["R"] - lin["R"]) / max(fit["R"], lin["R"]) <= FIT_STABILITY_R_TOL
+        cx_ok = abs(fit["cx"] - lin["cx"]) <= FIT_STABILITY_CX_TOL
+    else:
+        R_ok = cx_ok = False
+    passes["C5b_fit_stability"] = bool(R_ok and cx_ok)
     return {
         "axis": axis,
         "passes": passes,
@@ -334,39 +362,60 @@ def evaluate_criteria(
             "max_reversal_frac": max_reversal,
         },
         "fit": fit,
+        "fit_linear": lin,
     }
 
 
 def _criteria_summary(ax_results: dict[str, Any]) -> dict[str, Any]:
-    """C6 cross-axis + overall verdict."""
-    x = ax_results["x"]
-    y = ax_results["y"]
+    """C6 cross-axis + overall verdict; supports a single-axis supplementary sweep."""
     fails: list[str] = []
-    for ax in ("x", "y"):
-        for cid in x["passes"]:
-            if not x["passes"][cid]:
+    for ax in ax_results:
+        for cid in ax_results[ax]["passes"]:
+            if not ax_results[ax]["passes"][cid]:
                 fails.append(f"{ax}.{cid}")
     R_agree = True
     centre_agree = True
     Rx = Ry = None
-    if x["fit"].get("converged") and y["fit"].get("converged"):
-        Rx, Ry = x["fit"]["R"], y["fit"]["R"]
-        R_agree = abs(Rx - Ry) / max(Rx, Ry) <= CROSS_AXIS_R_TOL
-        cx = x["fit"]["cx"]
-        ccy = y["fit"]["cx"]
-        centre_agree = (
-            abs(cx - CENTRE_PRIOR[0]) <= CENTRE_PRIOR_TOL
-            and abs(ccy - CENTRE_PRIOR[1]) <= CENTRE_PRIOR_TOL
+    single = len(ax_results) < 2
+    if single:
+        # 单轴补充扫掠：另一轴不重复采集，C6 跨轴比值需与既有轴拟合离线合并，
+        # 本轴上先按预登记中心先验做中心一致性判定；跨轴 R 判据记为待合并。
+        ax = next(iter(ax_results))
+        centre_agree = bool(
+            ax_results[ax]["fit"].get("converged")
+            and abs(ax_results[ax]["fit"]["cx"] - CENTRE_PRIOR[0 if ax == "x" else 1])
+            <= CENTRE_PRIOR_TOL
         )
-    if not R_agree:
-        fails.append("C6_R_cross_axis")
-    if not centre_agree:
-        fails.append("C6_centre_prior")
+        if not centre_agree:
+            fails.append("C6_centre_prior")
+    else:
+        x = ax_results["x"]
+        y = ax_results["y"]
+        if x["fit"].get("converged") and y["fit"].get("converged"):
+            Rx, Ry = x["fit"]["R"], y["fit"]["R"]
+            R_agree = abs(Rx - Ry) / max(Rx, Ry) <= CROSS_AXIS_R_TOL
+            cx = x["fit"]["cx"]
+            ccy = y["fit"]["cx"]
+            centre_agree = (
+                abs(cx - CENTRE_PRIOR[0]) <= CENTRE_PRIOR_TOL
+                and abs(ccy - CENTRE_PRIOR[1]) <= CENTRE_PRIOR_TOL
+            )
+        if not R_agree:
+            fails.append("C6_R_cross_axis")
+        if not centre_agree:
+            fails.append("C6_centre_prior")
     converged = len(fails) == 0
+    verdict = "PUPIL_EDGE_CONVERGED" if converged else "PUPIL_EDGE_UNCONVERGED"
+    if single:
+        verdict = (
+            "PUPIL_EDGE_SUPPLEMENTARY"
+            if converged
+            else "PUPIL_EDGE_SUPPLEMENTARY_UNCONVERGED"
+        )
     return {
-        "verdict": "PUPIL_EDGE_CONVERGED" if converged else "PUPIL_EDGE_UNCONVERGED",
+        "verdict": verdict,
         "failing": fails,
-        "C6_R_cross_axis": bool(R_agree),
+        "C6_R_cross_axis": bool(R_agree) if not single else None,
         "C6_centre_prior": bool(centre_agree),
         "Rx_px": Rx,
         "Ry_px": Ry,
@@ -466,6 +515,7 @@ def run_simulate(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- #
 def run_device(args: argparse.Namespace) -> int:
     from ao_shaping.drivers.ccd.common import create_camera
+    from ao_shaping.drivers.slm.factory import require_drive_board_entry
     from ao_shaping.drivers.slm.santec import Santec
     from ao_shaping.tools.kernels.device_mutex import DeviceLock, wait_until_idle
 
@@ -534,6 +584,8 @@ def run_device(args: argparse.Namespace) -> int:
             video_mode=0,
         )
         slm.open()
+        # 采集前确保驱动板已就绪（duck-typed，仿真为 no-op）
+        require_drive_board_entry(slm)
         enc_scale = 993
         payload["devices"] = {
             "camera": {"serial_number": str(cam.serial_number)},
@@ -633,13 +685,15 @@ def run_device(args: argparse.Namespace) -> int:
         fo_y_pos = tuple(float(v) for v in fo_y["peak_cam"])
         ref_info = {"zero_peak_counts": float(zero_peak[2])}
 
-        # 两轴落边扫描
+        # 两轴落边扫描（--axis 可单独跑某轴，用于 y 轴补充扫掠，C1–C6 口径不变）
         results: dict[str, Any] = {}
+        single_axis = args.axis != "both"
+        axes = ("x", "y") if not single_axis else (args.axis,)
         axes_cfg = {
             "x": (SWEEP_X, 1, fo_x_pos, fo_x),
             "y": (SWEEP_Y, 0, fo_y_pos, fo_y),
         }
-        for axis in ("x", "y"):
+        for axis in axes:
             (lo, hi, step), ramp_axis, fo_pos, fo_axis = axes_cfg[axis]
             edges = np.arange(lo, hi + 1e-9, step)
             Es: list[float] = []
@@ -753,18 +807,47 @@ def run_device(args: argparse.Namespace) -> int:
             pass
         return 3
     finally:
+        slm_closed = False
+        cam_closed = False
         if slm is not None:
             try:
                 slm.close()
-            except Exception:
-                logger.warning("SLM close 异常")
+                slm_closed = True
+            except Exception as exc:
+                logger.error("SLM 关闭失败: {}", exc)
+            rel = getattr(slm, "release", None)
+            if callable(rel):
+                try:
+                    rel()
+                except Exception as exc:
+                    logger.warning("SLM release 失败: {}", exc)
         if cam is not None:
             try:
                 cam.close()
-            except Exception:
-                logger.warning("CCD close 异常")
+                cam_closed = True
+            except Exception as exc:
+                logger.error("CCD 关闭失败: {}", exc)
+        payload["cleanup"] = {
+            "slm_closed": slm_closed,
+            "camera_closed": cam_closed,
+            "lock_released": False,
+        }
+        try:
+            S1B._write_json(out_root / "pupil_knife_manifest.json", payload)
+        except Exception:
+            pass
         if lock is not None:
-            S1B._release_lock(lock, {"out": str(out_root)})
+            try:
+                lock.release()
+                locked = lock.is_locked
+                locked = locked() if callable(locked) else locked
+                payload["cleanup"]["lock_released"] = not bool(locked)
+            except Exception as exc:
+                logger.error("锁释放失败: {}", exc)
+            try:
+                S1B._write_json(out_root / "pupil_knife_manifest.json", payload)
+            except Exception:
+                pass
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -780,6 +863,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--cam-id", type=str, default="0")
     p.add_argument("--exposure-ms", type=float, default=0.1)
     p.add_argument("--wait-timeout-s", type=float, default=600.0)
+    p.add_argument(
+        "--axis",
+        choices=("both", "x", "y"),
+        default="both",
+        help="both=两轴落边（预登记默认）；x/y=单轴补充扫掠（C6 跨轴判据需离线合并）",
+    )
     return p
 
 
