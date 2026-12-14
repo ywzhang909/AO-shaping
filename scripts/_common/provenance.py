@@ -86,6 +86,20 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/pupil_knife_r1_diagnosis_20261215/README.md": ReportProvenance(
+        script="scripts/slm/knife_r1_diagnose_20261215.py",
+        command=r".venv\Scripts\python.exe scripts/slm/knife_r1_diagnose_20261215.py --out-dir data/capture/pupil_geom_rotation_20261214/knife_r1_diagnosis_20261215",
+        environment="离线；只读 r1 原始帧与重判 JSON，未占用 SLM/CCD/激光",
+        note=(
+            "r1 两轴宽度差（V8）与 R–s 简并（V5）的离线成因诊断：平台电平估计量为主因，固定窗弦面积为次因；"
+            "不重判、不放宽 V1–V8、不采纳任何半径。"
+        ),
+        extra_scripts=(
+            "tests/ao_shaping/scripts/slm/test_knife_r1_diagnose_20261215.py",
+            "scripts/slm/hwverify_pupil_knife_v2_20261214.py",
+            "scripts/slm/hwverify_pupil_knife_edge_20261212.py",
+        ),
+    ),
     "report/shape_trials/physical_fidelity_audit_20261214/README.md": ReportProvenance(
         script=HANDWRITTEN,
         command=r".venv\Scripts\python.exe scripts/slm/physical_fidelity_20261214/audit.py",
