@@ -657,7 +657,68 @@ def run_c_offline(out_root: Path) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 # 主流程（--live）
 # --------------------------------------------------------------------------- #
-def run_live(out_root: Path, start: str = "a", from_dir: Path = REUSE_DIR) -> int:
+def _run_c_lane(out_root: Path, from_dir: Path,
+                center: tuple[float, float]) -> int:
+    """C 步续跑（start="c"）：复用 A 证据，用显式光束中心跑盘径扫描。
+
+    2026-12-14 B 门禁硬失败（两轴半径互差 48.1% > 10%）后用户裁定：B 记为
+    insufficient（椭圆足迹超门禁，判据不放宽），改用 B 半径步光斑中心
+    ``center`` 单独续跑 C（+1 瓣 E1 饱和盘径 r*）。父进程仅持锁编排，不加载
+    设备驱动（D0/C 子进程隔离，规避 12-12 原生崩溃）。
+    """
+    a = _reuse_a(from_dir)
+    a_ok, a_reasons = a["gate_ok"], a["gate_reasons"]
+    logger.info("A 证据复用自 {}：{}", from_dir, "通过" if a_ok else "未通过")
+    manifest: dict[str, Any] = {
+        "schema": "geom-rotation-live/1",
+        "started": _iso(),
+        "git_head": _git_head(),
+        "argv": sys.argv[1:],
+        "steps": {
+            "a_reused_from": str(from_dir),
+            "a_reused": a,
+            "b": {"skipped": True, "gate_ok": False,
+                  "reasons": ["B 门禁硬失败（两轴半径互差 48.1%>10%），"
+                              "用户裁定 C 续跑"]},
+        },
+    }
+    # 保留 D0/A/B 证据清单，不被 C 车道清单覆盖
+    prior = out_root / "manifest.json"
+    if prior.exists():
+        archived = out_root / "manifest_live_d0ab.json"
+        prior.replace(archived)
+        manifest["prior_manifest"] = str(archived)
+    time.sleep(SLM_OPEN_CLOSE_GAP_S)
+    script = str(Path(__file__).resolve())
+    cmd = [sys.executable, script, "--step", "c",
+           "--out", str(out_root),
+           "--center-x", str(center[0]),
+           "--center-y", str(center[1])]
+    code, text = _run_probe(out_root / "c_probe.log", cmd)
+    c_path = out_root / "c_payload.json"
+    c_payload = (json.loads(c_path.read_text(encoding="utf-8"))
+                 if c_path.exists() else
+                 {"error": "c_payload.json 缺失", "exit_code": code})
+    c_payload["exit_code"] = code
+    manifest["steps"]["c"] = c_payload
+    if c_payload.get("saturated_any"):
+        manifest["steps"]["c_warning"] = "C 组存在饱和帧"
+        logger.warning("C 组存在饱和帧，报告将标注")
+    c_off = run_c_offline(out_root)
+    manifest["steps"]["c_offline"] = c_off
+    c_ok = c_off["gate_ok"]
+    manifest["steps"]["c_gate"] = {"ok": c_ok,
+                                   "rstar_diff_px": c_off["rstar_diff_px"]}
+    manifest["verdict"] = "PASS" if (a_ok and c_ok) else (
+        "C_FAILED" if not c_ok else "PARTIAL")
+    _write_json(out_root / "manifest.json", manifest)
+    logger.info("verdict={}  rstar={} diff={:.1f}", manifest["verdict"],
+                c_off.get("rstar"), c_off.get("rstar_diff_px"))
+    return 0 if c_ok else 1
+
+
+def run_live(out_root: Path, start: str = "a", from_dir: Path = REUSE_DIR,
+             center: tuple[float, float] | None = None) -> int:
     from ao_shaping.tools.kernels.device_mutex import DeviceLock
 
     out_root.mkdir(parents=True, exist_ok=True)
@@ -685,6 +746,12 @@ def run_live(out_root: Path, start: str = "a", from_dir: Path = REUSE_DIR) -> in
     logger.info("bench.lock 已取得")
 
     try:
+        if start == "c":
+            # C 步续跑：复用 A 证据 + 显式光束中心，跳过 D0/B（见 _run_c_lane）
+            if center is None:
+                logger.error("start=c 缺中心，需 --center-x/--center-y")
+                return 3
+            return _run_c_lane(out_root, from_dir, center)
         if start == "b":
             # A 证据复用：窗口③ 12-12 复跑 A 已通过，不重测、不覆盖历史
             a = _reuse_a(from_dir)
@@ -694,11 +761,19 @@ def run_live(out_root: Path, start: str = "a", from_dir: Path = REUSE_DIR) -> in
             logger.info("A 证据复用自 {}：{}", from_dir,
                         "通过" if a_ok else "未通过")
         else:
-            # D0
-            d0 = _d0_dump(out_root)
+            # D0 —— 子进程，父进程不加载相机驱动
+            script = str(Path(__file__).resolve())
+            cmd = [sys.executable, script, "--step", "d0", "--out", str(out_root)]
+            code, text = _run_probe(out_root / "d0_probe.log", cmd)
+            d0_path = out_root / "d0_devices.json"
+            if d0_path.exists():
+                d0 = json.loads(d0_path.read_text(encoding="utf-8"))
+            else:
+                d0 = {"error": "d0_devices.json 缺失", "exit_code": code}
+            d0["exit_code"] = code
             manifest["steps"]["d0"] = d0
-            _write_json(out_root / "d0_devices.json", d0)
-            logger.info("D0: bit_depth={} window={} exp_range={}",
+            logger.info("D0 子进程 exit={} bit_depth={} window={} exp_range={}",
+                        code,
                         d0.get("cam", {}).get("bit_depth"),
                         d0.get("cam", {}).get("window_after_reset"),
                         d0.get("cam", {}).get("exposure_range"))
@@ -773,7 +848,19 @@ def run_live(out_root: Path, start: str = "a", from_dir: Path = REUSE_DIR) -> in
         # C —— 盘径扫描（自采）
         time.sleep(SLM_OPEN_CLOSE_GAP_S)
         panel_center = (b_center["center_x"], b_center["center_y"])
-        c_payload = run_c(out_root, panel_center)
+        # C —— 子进程，父进程不加载 SLM/相机驱动
+        script = str(Path(__file__).resolve())
+        cmd = [sys.executable, script, "--step", "c",
+               "--out", str(out_root),
+               "--center-x", str(panel_center[0]),
+               "--center-y", str(panel_center[1])]
+        code, text = _run_probe(out_root / "c_probe.log", cmd)
+        c_path = out_root / "c_payload.json"
+        if c_path.exists():
+            c_payload = json.loads(c_path.read_text(encoding="utf-8"))
+        else:
+            c_payload = {"error": "c_payload.json 缺失", "exit_code": code}
+        c_payload["exit_code"] = code
         manifest["steps"]["c"] = c_payload
         if c_payload.get("saturated_any"):
             manifest["steps"]["c_warning"] = "C 组存在饱和帧"
@@ -814,13 +901,39 @@ def main() -> int:
     ap.add_argument("--live", action="store_true", help="实采 A→B→C")
     ap.add_argument("--from-b", action="store_true",
                     help="跳过 D0/A，从 B 续采（A 证据复用 --from-dir 日志）")
+    ap.add_argument("--from-c", action="store_true",
+                    help="跳过 D0/A/B，用 --center-x/--center-y 显式光束中心续跑 C")
     ap.add_argument("--from-dir", default=str(REUSE_DIR),
                     help="A 证据复用目录（默认 data/capture/pupil_geom_rotation_20261211）")
     ap.add_argument("--out", default=str(OUT_ROOT), help="数据根目录")
+    ap.add_argument("--step", choices=["d0", "c"],
+                    help="只运行单个步骤（子进程模式，父进程不加载设备驱动）")
+    ap.add_argument("--center-x", type=float, default=0.0,
+                    help="C 步面板中心 X（--step c / --from-c 用）")
+    ap.add_argument("--center-y", type=float, default=0.0,
+                    help="C 步面板中心 Y（--step c / --from-c 用）")
     args = ap.parse_args()
+
+    if args.step == "d0":
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        d0 = _d0_dump(out)
+        _write_json(out / "d0_devices.json", d0)
+        return 0 if "error" not in d0 else 1
+
+    if args.step == "c":
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        c_payload = run_c(out, (args.center_x, args.center_y))
+        _write_json(out / "c_payload.json", c_payload)
+        return 0
 
     if args.plan:
         return run_plan()
+    if args.from_c:
+        return run_live(Path(args.out), start="c",
+                        from_dir=Path(args.from_dir),
+                        center=(args.center_x, args.center_y))
     start = "b" if args.from_b else "a"
     if args.live:
         return run_live(Path(args.out), start=start,

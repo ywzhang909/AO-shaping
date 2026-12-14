@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from ao_shaping.gui.mosquito_tracker.detector import (
+    BackgroundAccumulator,
     Detection,
     DetectionConfig,
     DetectorPipeline,
@@ -13,6 +14,7 @@ from ao_shaping.gui.mosquito_tracker.detector import (
     Tracker,
     build_background,
     detect,
+    median_uint8,
     select_nearest,
     with_bg_frames,
 )
@@ -251,3 +253,31 @@ def test_confirmation_counts_seed_but_render_filter_excludes_it() -> None:
     # 右侧 target 也只取本帧确认。
     assert confirm_frame.target is not None
     assert confirm_frame.target.frame_index == 101
+
+
+def test_median_uint8_matches_numpy_pixel_for_pixel() -> None:
+    """奇偶 N、行带不整除的分块中值必须与 np.median(...).astype(np.uint8) 逐像素一致。"""
+    rng = np.random.default_rng(20261214)
+    for n in (1, 2, 3, 4, 7, 8, 20, 21):
+        for shape in ((5, 7), (96, 120)):
+            stack = rng.integers(0, 256, size=(n, *shape), dtype=np.uint8)
+            expected = np.median(stack, axis=0).astype(np.uint8)
+            for band in (1, 3, 64):
+                got = median_uint8(stack, row_band=band)
+                assert got.dtype == np.uint8
+                assert np.array_equal(got, expected), (n, shape, band)
+
+
+def test_accumulator_build_matches_numpy_median_pixel_for_pixel() -> None:
+    """预分配累加器的冻结背景与旧 np.median 口径逐像素一致（奇偶 N 各一次）。"""
+    rng = np.random.default_rng(7)
+    cfg = with_bg_frames(DetectionConfig(), 21)
+    for n in (20, 21):
+        frames = [rng.integers(0, 256, size=(37, 53), dtype=np.uint8) for _ in range(n)]
+        acc = BackgroundAccumulator((37, 53), n)
+        for frame in frames:
+            acc.add(frame)
+        background = acc.build(cfg, row_band=5)
+        expected = np.median(np.stack(frames), axis=0).astype(np.uint8)
+        assert background.n_frames == n
+        assert np.array_equal(background.image, expected), n

@@ -1,0 +1,45 @@
+{
+  "files": {
+    "model_phase.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\network_plates_v2\\probe_plate\\model_phase.npy",
+      "sha256": "33e7e95657045f8020f96accb759cf3795cdd8e2f9cc28d7ccb56cb00f0ebbf3",
+      "shape": [
+        240,
+        240
+      ],
+      "dtype": "float64"
+    },
+    "phase_rad.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\network_plates_v2\\probe_plate\\phase_rad.npy",
+      "sha256": "e5b07f4c8ac40989212595504c8024c90ecbc58873a0fc470da762ffe01d7499",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "gray993.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\network_plates_v2\\probe_plate\\gray993.npy",
+      "sha256": "2538cd89055cb82ba92c7cffa63879c4d610611e8f8d04fd182b0e1db8b933d3",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "uint16"
+    }
+  },
+  "meta": {
+    "kind": "probe_plate",
+    "grid": 240,
+    "panel_shape": [
+      1200,
+      1920
+    ],
+    "probe_source": "core.probe_phase(grid)",
+    "gray_for_2pi": 993.0,
+    "wrap": "mod 2*pi",
+    "created_at_utc": "2026-12-14T13:11:13.788028+00:00",
+    "note": "deterministic probe; no checkpoint/device used"
+  },
+  "per_shape": {}
+}

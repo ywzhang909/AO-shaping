@@ -89,6 +89,7 @@ def median_of(rows: list[dict[str, Any]], key: str) -> float:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--capture-dir", type=Path, required=True)
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
     capture = args.capture_dir.resolve()
     config_path = capture / "frozen_config.json"
@@ -96,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
     factor = float(cfg["flat_extrapolation_factor"])
     exposure = float(cfg["exposure_ms"])
     flat_exp = float(cfg["flat_exposure_ms"])
+    if abs(factor - exposure / flat_exp) > 1e-9 * max(1.0, factor):
+        raise ValueError(f"冻结系数 {factor} 与 E_new/E_flat_new={exposure / flat_exp} 不一致")
     frozen, provenance = load_frozen(capture, factor)
 
     rows = json.loads((capture / "capture_manifest.json").read_text(encoding="utf-8"))
@@ -110,12 +113,12 @@ def main(argv: list[str] | None = None) -> int:
     sha_count = sha_bad = 0
     for row in rows["frames"]:
         label = row["label"]
-        if label.startswith("flat_") or "_" not in label:
-            continue
         path = Path(row["path"])
         actual = sha256(path)
         sha_count += 1
         sha_bad += int(actual != row["sha256"])
+        if label.startswith(("flat_", "flatlin_")) or "_" not in label:
+            continue
         frame = np.load(path, allow_pickle=False)
         shape = "cross" if label.startswith("cross_") else "star"
         method = label.rsplit("_", 1)[0].split("_", 1)[1]
@@ -133,6 +136,16 @@ def main(argv: list[str] | None = None) -> int:
     medians = {method: {k: median_of(grouped[method], k) for k in CORE_METRICS} for method in METHODS}
     diagnostics = {
         method: float(np.median([r["metrics"]["ee_roi_dark_estimated"] for r in grouped[method]]))
+        for method in METHODS
+    }
+    # 诊断（不参与判定）：冻结 cv = 核心std / 外推平场核心均值，未按本帧信号归一，
+    # 暗而平的帧会得低 cv；同时给出自归一 cv 与核心均值以便解读。
+    cv_diag = {
+        method: {
+            "legacy_per_frame_cv_median": float(np.median(
+                [r["metrics"]["legacy_per_frame_cv"] for r in grouped[method]])),
+            "core_mean_median": float(np.median([r["metrics"]["mean"] for r in grouped[method]])),
+        }
         for method in METHODS
     }
     pair_index = {(r["shape"], r["repeat"]): r for r in grouped["transfer"]}
@@ -181,9 +194,11 @@ def main(argv: list[str] | None = None) -> int:
         },
         "instance_joint_wins": instance_wins,
         "diagnostic_only_background_subtracted_ee_roi": diagnostics,
+        "diagnostic_only_cv_semantics": cv_diag,
+        "flat_linearity": rows.get("flat_linearity", "not measured (pre-linearity capture)"),
         "records": records,
     }
-    out_json = capture / "analysis_v4.json"
+    out_json = args.out or capture / "analysis_v4.json"
     out_json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     logger.info("分析写入 {}：SHA={}/{} 坏={}，组胜={}", out_json, sha_count, sha_count,
                 sha_bad, result["group_joint_win"])

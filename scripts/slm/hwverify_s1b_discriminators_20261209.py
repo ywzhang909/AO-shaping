@@ -416,6 +416,7 @@ def _tune_exposure(
 def _run(args: argparse.Namespace) -> int:
     from ao_shaping.drivers.ccd.common import create_camera
     from ao_shaping.drivers.slm.santec import Santec
+    from ao_shaping.drivers.slm.factory import require_drive_board_entry
     from ao_shaping.tools.kernels.bench_kernels import ramp_panel, tilt_shift_px
     from ao_shaping.tools.kernels.device_mutex import DeviceLock
     from ao_shaping.utils.slm.bench_constants import (
@@ -469,6 +470,7 @@ def _run(args: argparse.Namespace) -> int:
             video_mode=0,
         )
         slm.open()
+        require_drive_board_entry(slm)
 
         # ---------------- D0 设备与口径 ---------------------------------- #
         try:

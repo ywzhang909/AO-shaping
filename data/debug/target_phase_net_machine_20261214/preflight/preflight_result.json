@@ -1,0 +1,63 @@
+{
+  "acquired_at": "2026-12-14T12:29:09Z",
+  "status": "ok",
+  "frames": 0,
+  "wavelength_info": [
+    1064,
+    993
+  ],
+  "release": {
+    "sequence": [
+      "slm_flat_gray0",
+      "slm_close",
+      "camera_close",
+      "lock_release"
+    ],
+    "slm_flat_gray0": {
+      "attempted": true,
+      "ok": true,
+      "value": 0,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "started_at_utc": "2026-12-14T12:34:22Z",
+      "finished_at_utc": "2026-12-14T12:34:22Z",
+      "error": null,
+      "skipped_reason": null
+    },
+    "devices": {
+      "slm": {
+        "label": "SLM",
+        "constructed": true,
+        "opened": true,
+        "attempted": true,
+        "closed": true,
+        "at_utc": "2026-12-14T12:34:23Z",
+        "error": null,
+        "skipped_reason": null
+      },
+      "camera": {
+        "label": "相机",
+        "constructed": true,
+        "opened": true,
+        "attempted": true,
+        "closed": true,
+        "at_utc": "2026-12-14T12:34:23Z",
+        "error": null,
+        "skipped_reason": null
+      }
+    },
+    "lock_release": {
+      "attempted": true,
+      "released": false,
+      "at_utc": null,
+      "error": null
+    },
+    "closed_normally": true,
+    "close_errors": []
+  },
+  "released_at": "2026-12-14T12:34:23Z",
+  "exit_code": 0
+}

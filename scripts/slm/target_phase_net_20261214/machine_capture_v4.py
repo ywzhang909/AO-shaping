@@ -97,6 +97,37 @@ def compare(cam: Any, slm: Any, args: argparse.Namespace, result: dict[str, Any]
     if drift > 0.10:
         raise legacy.CaptureHardStop("平场三帧峰值漂移超过10%：光路不稳定，停止")
 
+    # 平场线性检查：外推系数 E_new/E_flat_new 的前提。用扣暗全帧总能量（非峰值），
+    # 过原点拟合，记录最大相对残差；超限 => needs-decision，不冻结、不放宽门禁。
+    lin_rows = []
+    for lin_exp in args.linearity_exposures_ms:
+        eff = base.display(cam, slm, np.zeros((1200, 1920), dtype=np.uint16), float(lin_exp))
+        frame, record = base.capture_frame(cam, args.out, f"flatlin_{lin_exp:g}", eff, None)
+        result["frames"].append(record)
+        dark = float(legacy._corner_dark_level(frame))
+        net = float(np.asarray(frame, dtype=np.float64).sum()) - dark * frame.size
+        lin_rows.append({"exposure_ms": eff, "dark_level": dark, "net_total": net,
+                         "saturated_px": record["saturated_px"],
+                         "window_peak": record["window_peak"]})
+        base.write_json(args.out / "capture_manifest.json", result)
+        if record["saturated_px"]:
+            raise legacy.CaptureHardStop(f"线性检查帧饱和：{lin_exp} ms")
+    x = np.asarray([r["exposure_ms"] for r in lin_rows])
+    y = np.asarray([r["net_total"] for r in lin_rows])
+    slope = float((x * y).sum() / (x * x).sum())
+    resid = (y - slope * x) / (slope * x)
+    max_resid = float(np.max(np.abs(resid)))
+    result["flat_linearity"] = {
+        "rows": lin_rows, "slope_per_ms": slope,
+        "relative_residuals": resid.tolist(), "max_abs_relative_residual": max_resid,
+        "gate": f"through-origin fit of dark-subtracted total, max|resid| <= {args.linearity_gate}",
+        "pass": bool(max_resid <= args.linearity_gate),
+    }
+    base.write_json(args.out / "capture_manifest.json", result)
+    if max_resid > args.linearity_gate:
+        raise legacy.CaptureHardStop(
+            f"needs-decision: 平场线性残差 {max_resid:.3f} 超限，外推分母不成立")
+
     rows = []
     for exposure in config["candidate_exposures_ms"]:
         for label, gray in plates.items():
@@ -105,6 +136,11 @@ def compare(cam: Any, slm: Any, args: argparse.Namespace, result: dict[str, Any]
                 cam, args.out, f"ladder_{exposure:g}_{label}", effective, bounds
             )
             record["label"] = label
+            record["gate_reason"] = (
+                "ok" if record["pass"] else
+                "saturated" if record["saturated_px"] else
+                "peak<2000" if record["window_peak"] < 2000 else "peak>3600"
+            )
             rows.append(record)
             result["ladder"] = rows
             base.write_json(args.out / "capture_manifest.json", result)
@@ -119,6 +155,7 @@ def compare(cam: Any, slm: Any, args: argparse.Namespace, result: dict[str, Any]
         "geometry_note": GEOMETRY_NOTE,
         "metric_source": METRIC_SOURCE,
         "flat_gate": result["flat_gate"],
+        "flat_linearity": result["flat_linearity"],
         "selection": "六盘实测共同通过，选择距2000/3600最近边界余量最大的候选档",
         "denominator": (
             "full-frame flat at E_flat_new * (E_new / E_flat_new); "
@@ -153,6 +190,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--plan", type=Path)
     parser.add_argument("--flat-exposure-ms", type=float, default=DEFAULT_FLAT_EXPOSURE_MS)
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--linearity-exposures-ms", type=float, nargs="+",
+                        default=[0.020, 0.022, 0.024, 0.026])
+    parser.add_argument("--linearity-gate", type=float, default=0.05)
     parser.add_argument("--wait-until-idle", type=float, default=900)
     parser.add_argument("--post-acquire-delay-s", type=float, default=210)
     args = parser.parse_args(argv)

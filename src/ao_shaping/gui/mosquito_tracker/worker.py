@@ -25,6 +25,7 @@ from loguru import logger
 
 from ao_shaping.gui.mosquito_tracker.detector import (
     DEFAULT_CONFIG,
+    BackgroundAccumulator,
     DetectionConfig,
     DetectorPipeline,
     FrameAnalysis,
@@ -251,7 +252,8 @@ class TrackerWorker:
         source: FrameSource | None = None
         pipeline = DetectorPipeline(self._config)
         bg_target = self._config.bg_frames
-        bg_frames: list[np.ndarray] = []
+        # 预分配 (N,H,W) uint8 栈，逐帧直接写入；不再保留 frame.copy() 列表 + 二次堆叠。
+        bg_acc: BackgroundAccumulator | None = None
         frame_index = 0
         source_frame_index = self._frame_index_offset
         sequence = 0
@@ -273,7 +275,7 @@ class TrackerWorker:
                         self._clear_latest()
                         pipeline = DetectorPipeline(self._config)
                         bg_target = self._config.bg_frames
-                        bg_frames = []
+                        bg_acc = None
                         frame_index = 0
                         source_frame_index = self._frame_index_offset
                         read_times = []
@@ -333,7 +335,7 @@ class TrackerWorker:
                         bg_target = int(payload) if payload is not None else bg_target
                         self._config = with_bg_frames(self._config, bg_target)
                         pipeline = DetectorPipeline(self._config)
-                        bg_frames = []
+                        bg_acc = None
                         frame_index = 0
                         if source is not None:
                             background_exposure = source.exposure_ms()
@@ -399,7 +401,7 @@ class TrackerWorker:
                     # 曝光变化自动重建：清屏并递增 generation，旧目标/旧 Δ 不再显示。
                     self._clear_latest()
                     pipeline = DetectorPipeline(self._config)
-                    bg_frames = []
+                    bg_acc = None
                     frame_index = 0
                     background_exposure = exposure_now
                     background_shape = None
@@ -417,7 +419,7 @@ class TrackerWorker:
                     # 尺寸变化自动重建：清屏并递增 generation，旧目标/旧 Δ 不再显示。
                     self._clear_latest()
                     pipeline = DetectorPipeline(self._config)
-                    bg_frames = []
+                    bg_acc = None
                     frame_index = 0
                     background_exposure = exposure_now
                     background_shape = None
@@ -428,10 +430,12 @@ class TrackerWorker:
                     )
 
                 if pipeline.background is None:
-                    bg_frames.append(frame.copy())
+                    if bg_acc is None or bg_acc.shape != frame.shape:
+                        bg_acc = BackgroundAccumulator(frame.shape, bg_target)
+                    bg_acc.add(frame)  # 拷入预分配栈，source 帧缓冲可被复用
                     self._set_status(
                         state="background",
-                        background_frames=len(bg_frames),
+                        background_frames=bg_acc.count,
                         background_target=bg_target,
                         exposure_ms=exposure_now,
                     )
@@ -449,21 +453,24 @@ class TrackerWorker:
                         exposure_ms=exposure_now, generation=self.generation(),
                         sequence=sequence,
                     ))
-                    if len(bg_frames) < bg_target:
+                    if bg_acc.count < bg_target:
                         continue
+                    n_built = bg_acc.count
                     try:
-                        pipeline.set_background(bg_frames)
+                        pipeline.adopt_background(bg_acc.build(self._config))
                     except Exception as exc:  # 宽捕获：背景失败必须显式上报
                         logger.exception("冻结背景生成失败")
                         self._set_status(state="error", message=f"冻结背景失败: {exc}")
+                        bg_acc = None  # 重新采集，避免满栈反复失败
                         continue
+                    bg_acc = None  # 释放 N×H×W 栈；背景只保留派生图
                     background_shape = frame.shape
                     background_exposure = exposure_now
                     frame_index = 0
                     self._set_status(
                         state="running",
                         message="运行中",
-                        background_frames=len(bg_frames),
+                        background_frames=n_built,
                         exposure_ms=exposure_now,
                     )
                     continue

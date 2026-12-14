@@ -15,8 +15,12 @@
 
 ## 最新
 
-> 迁自 `docs/dev/agent_notes_*.md`（阶段 1，待执行）。迁移前每日记录仍在
-> [`../dev/`](../dev/) 下，文件名 `agent_notes_<YYYYMMDD>.md`。
+> 迁自 `docs/dev/agent_notes_*.md`（阶段 1，2026-12-14 已执行，21 份按领域归档）。
+
+- 最新：[software-infra/20261213.md](software-infra/20261213.md)
+- 设备标定：[device-calibration/20261119.md](device-calibration/20261119.md)
+- 整形主线最新：[beam-shaping/20261208.md](beam-shaping/20261208.md)
+- 闭环最新：[adaptive-optics/20261108.md](adaptive-optics/20261108.md)
 
 ## 约定
 - 一个领域一天一份：`<domain>/YYYYMMDD.md`；跨域的日子归主线域，正文互链其它域。

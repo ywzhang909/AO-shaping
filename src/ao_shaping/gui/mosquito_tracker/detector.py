@@ -123,7 +123,7 @@ def build_background(
     frames: Sequence[np.ndarray],
     cfg: DetectionConfig = DEFAULT_CONFIG,
     *,
-    row_band: int = 64,
+    row_band: int = 16,
 ) -> Background:
     """由预卷帧的逐像素中值生成冻结背景。
 
@@ -141,21 +141,104 @@ def build_background(
     if any(frame.shape != shape for frame in frames):
         raise ValueError("背景帧尺寸不一致，无法求逐像素中值")
 
-    stack = np.empty((len(frames),) + shape, dtype=np.uint8)
-    for index, frame in enumerate(frames):
-        stack[index] = frame
+    acc = BackgroundAccumulator(shape, len(frames))
+    for frame in frames:
+        acc.add(frame)
+    return acc.build(cfg, row_band=row_band)
 
-    image = np.empty(shape, dtype=np.uint8)
-    for y0 in range(0, shape[0], row_band):
-        y1 = min(shape[0], y0 + row_band)
-        band = np.median(stack[:, y0:y1, :], axis=0)
-        image[y0:y1] = band.astype(np.uint8)
 
-    background = _make_background(image, cfg, n_frames=len(frames))
-    logger.debug(
-        "冻结背景就绪: n={} {} p50={}", len(frames), shape, background.stats_p1_p50_p99[1]
-    )
-    return background
+def _median_contiguous(hwn: np.ndarray, *, row_band: int = 16) -> np.ndarray:
+    """``(H, W, N)`` C 连续 uint8 栈的逐像素中值，与 ``np.median(...).astype(np.uint8)`` 逐像素一致。
+
+    分区沿**连续末轴**推进，内存访问局部性最优（``np.partition`` 的整行
+    拷贝与选择都落在连续缓冲上）。偶数 N 时取 ``(lo + hi) // 2``，与
+    ``np.median`` 的 float64 均值截断在整数上等价。``row_band`` 按行分块，
+    把分区工作区限制在约 ``2 * row_band * W * N`` 字节。
+    """
+    height, width, n = hwn.shape
+    hi_k = n // 2
+    lo_k = hi_k if n % 2 else hi_k - 1
+    kth = [hi_k] if lo_k == hi_k else [lo_k, hi_k]
+    image = np.empty((height, width), dtype=np.uint8)
+    for y0 in range(0, height, row_band):
+        y1 = min(height, y0 + row_band)
+        part = np.partition(hwn[y0:y1], kth, axis=-1)
+        if lo_k == hi_k:
+            image[y0:y1] = part[..., hi_k]
+        else:
+            total = part[..., lo_k].astype(np.uint16)
+            total += part[..., hi_k]
+            total >>= 1
+            image[y0:y1] = total
+    return image
+
+
+def median_uint8(stack: np.ndarray, *, row_band: int = 16) -> np.ndarray:
+    """``(N, H, W)`` uint8 栈的逐像素中值，与 ``np.median(...).astype(np.uint8)`` 逐像素一致。
+
+    偶数 N 时 ``np.median`` 取两中间值的 float64 均值再截断，等价于整数
+    ``(lo + hi) // 2``；这里用 uint8 ``np.partition`` + uint16 求和，不产生 float64 栈。
+    ``transpose`` 为零拷贝视图；后续按 ``row_band`` 行分块在末轴上分区。
+    预卷热路径请直接用连续 ``(H, W, N)`` 布局（``BackgroundAccumulator``）。
+    """
+    n, height, width = stack.shape
+    if n < 1:
+        raise ValueError("栈为空，无法求中值")
+    return _median_contiguous(stack.transpose(1, 2, 0), row_band=row_band)
+
+
+class BackgroundAccumulator:
+    """预分配 ``(H, W, N)`` C 连续 uint8 栈，逐帧写入；避免“帧列表 + 栈拷贝”双份缓冲。
+
+    帧平面按 ``stack[..., i]`` 写入（沿末轴 strided，单帧 2 MiB 拷贝），中值
+    构建沿同一末轴分区，所需工作区约为 ``row_band`` 行，把构建峰值压到约
+    ``2 * row_band * W * N`` 字节。默认 ``row_band=16`` 在 1920×1080×360 口径下
+    构建峰值约 23 MiB。
+    """
+
+    def __init__(self, shape: tuple[int, int], capacity: int) -> None:
+        if capacity <= 0:
+            raise ValueError("capacity 必须 > 0")
+        self._shape = (int(shape[0]), int(shape[1]))
+        self._stack = np.empty(self._shape + (int(capacity),), dtype=np.uint8)
+        self._count = 0
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        return self._shape
+
+    @property
+    def count(self) -> int:
+        return self._count
+
+    @property
+    def capacity(self) -> int:
+        return int(self._stack.shape[-1])
+
+    def add(self, frame: np.ndarray) -> None:
+        if frame.ndim != 2 or frame.dtype != np.uint8:
+            raise ValueError(f"背景帧必须是 uint8 灰度，收到 {frame.dtype} {frame.shape}")
+        if frame.shape != self._shape:
+            raise ValueError("背景帧尺寸不一致，无法求逐像素中值")
+        if self._count >= self.capacity:
+            raise ValueError("背景帧已满")
+        self._stack[..., self._count] = frame
+        self._count += 1
+
+    def build(self, cfg: DetectionConfig = DEFAULT_CONFIG, *, row_band: int = 16) -> Background:
+        if self._count < cfg.bg_min_frames:
+            raise ValueError(
+                f"预卷帧不足：需要 >= {cfg.bg_min_frames} 帧，实际 {self._count} 帧"
+            )
+        image = _median_contiguous(self._stack[..., : self._count], row_band=row_band)
+        background = _make_background(image, cfg, n_frames=self._count)
+        logger.debug(
+            "冻结背景就绪: n={} {} p50={}",
+            self._count,
+            self._shape,
+            background.stats_p1_p50_p99[1],
+        )
+        return background
 
 
 def _make_background(image: np.ndarray, cfg: DetectionConfig, *, n_frames: int) -> Background:
@@ -538,7 +621,11 @@ class DetectorPipeline:
 
     def set_background(self, frames: Sequence[np.ndarray]) -> Background:
         """生成并冻结背景；同时清空跟踪状态（几何/曝光变化后必须重建）。"""
-        self._background = build_background(frames, self._cfg)
+        return self.adopt_background(build_background(frames, self._cfg))
+
+    def adopt_background(self, background: Background) -> Background:
+        """冻结已建好的背景（如 :class:`BackgroundAccumulator` 产物），并清空跟踪状态。"""
+        self._background = background
         self._tracker.reset()
         return self._background
 
@@ -624,6 +711,7 @@ __all__ = [
     "Detection",
     "DetectionConfig",
     "Background",
+    "BackgroundAccumulator",
     "DetectorPipeline",
     "FrameAnalysis",
     "Observation",
@@ -631,6 +719,7 @@ __all__ = [
     "build_background",
     "detect",
     "exposure_mean_abs",
+    "median_uint8",
     "residual_maps",
     "select_nearest",
     "with_bg_frames",

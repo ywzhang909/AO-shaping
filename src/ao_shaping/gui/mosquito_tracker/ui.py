@@ -21,7 +21,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import numpy as np
 from loguru import logger
@@ -39,18 +38,14 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
-    QComboBox,
-    QFileDialog,
     QDoubleSpinBox,
     QFrame,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QMainWindow,
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -72,18 +67,12 @@ from ao_shaping.gui.dual_spot_fsm.theme import (
     set_button_variant,
 )
 from ao_shaping.gui.mosquito_tracker.detector import FrameAnalysis, Observation
-from ao_shaping.gui.mosquito_tracker.sources import (
-    CAMERA_KIND_LABELS,
-    CameraSourceSpec,
-    SIM_BASE_EXPOSURE_MS,
-    SIM_GAIN_MAX,
-    SIM_GAIN_MIN,
-)
 from ao_shaping.gui.mosquito_tracker.worker import (
     MonitorFrame,
     MonitorStatus,
     TrackerWorker,
 )
+from ao_shaping.gui.mosquito_tracker.ui_cameras import CameraControlsMixin
 
 #: 界面刷新周期（约 30 fps 的只读拉取，不参与采集节拍）。
 _REFRESH_INTERVAL_MS = 33
@@ -609,7 +598,7 @@ class MosquitoImagePanel(QWidget):
             )
 
 
-class MosquitoMonitorWindow(QMainWindow):
+class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
     """蚊虫识别监视线程的界面壳：拉取状态、驱动按钮、渲染最新帧。"""
 
     def __init__(
@@ -814,95 +803,6 @@ class MosquitoMonitorWindow(QMainWindow):
         row.addWidget(value)
         body.addLayout(row)
 
-    def _build_source_card(self, parent: QWidget) -> QFrame:
-        """卡片 1：相机来源、连接 / 重建背景与预卷帧数。"""
-        frame, body = self._make_card(parent, "01", "相机来源")
-
-        body.addWidget(make_field_label("相机类型", frame))
-        self.source_combo = QComboBox(frame)
-        self.source_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToContents
-        )
-        for kind, label in CAMERA_KIND_LABELS.items():
-            self.source_combo.addItem(label, kind)
-        self.source_combo.currentIndexChanged.connect(self._on_source_changed)
-        body.addWidget(self.source_combo)
-
-        self.target_caption = make_field_label("设备索引 / RTSP 地址", frame)
-        body.addWidget(self.target_caption)
-        target_row = QHBoxLayout()
-        target_row.setSpacing(8)
-        self.target_edit = QLineEdit(frame)
-        self.target_edit.setPlaceholderText("0 或 rtsp://…")
-        self.target_edit.setText("0")
-        target_row.addWidget(self.target_edit, 1)
-        self.browse_button = QPushButton("浏览…", frame)
-        self.browse_button.setMinimumHeight(30)
-        self.browse_button.setToolTip("选择本地视频文件（.avi / .mp4 / …）")
-        set_button_variant(self.browse_button, "secondary")
-        self.browse_button.clicked.connect(self._browse_sim_video)
-        target_row.addWidget(self.browse_button)
-        body.addLayout(target_row)
-
-        self.sim_gain_row = QHBoxLayout()
-        self.sim_gain_row.setSpacing(8)
-        self.sim_gain_caption = make_field_label("仿真亮度增益", frame)
-        self.sim_gain_spin = QDoubleSpinBox(frame)
-        self.sim_gain_spin.setRange(SIM_GAIN_MIN, SIM_GAIN_MAX)
-        self.sim_gain_spin.setSingleStep(0.1)
-        self.sim_gain_spin.setDecimals(2)
-        self.sim_gain_spin.setValue(1.0)
-        self.sim_gain_spin.setSuffix(" ×")
-        self.sim_gain_spin.setToolTip(
-            f"仿真 CCD 的整幅亮度倍率（1.0 = 视频原样，"
-            f"约 {SIM_BASE_EXPOSURE_MS:.0f} ms 等效曝光）；"
-            ">1 变亮并可过曝，<1 变暗"
-        )
-        self.sim_gain_spin.valueChanged.connect(self._on_sim_gain_changed)
-        self.sim_gain_row.addWidget(self.sim_gain_caption)
-        self.sim_gain_row.addWidget(self.sim_gain_spin, 1)
-        body.addLayout(self.sim_gain_row)
-        self._set_sim_widgets_visible(False)
-
-
-        buttons = QHBoxLayout()
-        buttons.setSpacing(8)
-        self.connect_button = QPushButton("连接", frame)
-        self.connect_button.setMinimumHeight(30)
-        set_button_variant(self.connect_button, "primary")
-        self.connect_button.clicked.connect(self.request_connect)
-        self.rebuild_button = QPushButton("重建背景", frame)
-        self.rebuild_button.setMinimumHeight(30)
-        self.rebuild_button.setEnabled(False)
-        self.rebuild_button.setToolTip("仅在运行中或正在建立背景时可用")
-        set_button_variant(self.rebuild_button, "secondary")
-        self.rebuild_button.clicked.connect(self.request_rebuild_background)
-        buttons.addWidget(self.connect_button, 1)
-        buttons.addWidget(self.rebuild_button, 1)
-        body.addLayout(buttons)
-
-        frames_row = QHBoxLayout()
-        frames_row.setSpacing(8)
-        frames_row.addWidget(make_field_label("预卷帧数", frame))
-        self.bg_frames_spin = QSpinBox(frame)
-        self.bg_frames_spin.setRange(20, 1000)
-        self.bg_frames_spin.setSingleStep(20)
-        self.bg_frames_spin.setSuffix(" 帧")
-        self.bg_frames_spin.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        )
-        self.bg_frames_spin.setValue(self._initial_bg_frames())
-        frames_row.addWidget(self.bg_frames_spin, 1)
-        body.addLayout(frames_row)
-
-        self.hint_label = QLabel(
-            "大恒 / USB 用设备索引；RTSP 用流地址。连接后自动建立冻结背景。",
-            frame,
-        )
-        self.hint_label.setObjectName("hintLabel")
-        self.hint_label.setWordWrap(True)
-        body.addWidget(self.hint_label)
-        return frame
 
     def _build_status_card(self, parent: QWidget) -> QFrame:
         """卡片 2：来源、运行状态、帧率 / 帧序、背景进度与曝光。"""
@@ -1129,127 +1029,34 @@ class MosquitoMonitorWindow(QMainWindow):
         layout.addWidget(right)
         return footer
 
-    def _initial_bg_frames(self) -> int:
-        """预卷帧数初值：能读到工作线程配置就照抄，否则用 360。"""
-        config = getattr(self.worker, "config", None)
-        value = getattr(config, "bg_frames", 360)
-        try:
-            return int(max(20, min(1000, int(value))))
-        except (TypeError, ValueError):
-            return 360
 
     # ------------------------------------------------------------------ 交互
-    def _current_kind(self) -> str:
-        """来源下拉里的用户数据（``daheng`` / ``usb`` / ``rtsp`` / ``miicam``）。"""
-        kind = self.source_combo.currentData()
-        return str(kind) if kind else "daheng"
 
-    def _on_source_changed(self) -> None:
-        """切换来源时只调整输入提示与仿真控件，不覆盖用户已填的设备索引。"""
-        is_sim = self._current_kind() == "sim"
-        self._set_sim_widgets_visible(is_sim)
-        if is_sim:
-            self.target_caption.setText("仿真视频路径")
-            self.target_edit.setPlaceholderText("D:/videos/scene.avi")
-        elif self._current_kind() == "rtsp":
-            self.target_caption.setText("设备索引 / RTSP 地址")
-            self.target_edit.setPlaceholderText("rtsp://192.168.0.10/live")
-        else:
-            self.target_caption.setText("设备索引 / RTSP 地址")
-            self.target_edit.setPlaceholderText("0")
 
-    def _set_sim_widgets_visible(self, visible: bool) -> None:
-        """仿真来源专属控件（浏览按钮 / 增益滑条）只在选 sim 时出现。"""
-        self.browse_button.setVisible(visible)
-        self.sim_gain_caption.setVisible(visible)
-        self.sim_gain_spin.setVisible(visible)
 
-    def _browse_sim_video(self) -> None:
-        """用文件对话框选一个本地视频，填进目标输入框。"""
-        start = self.target_edit.text().strip() or str(Path.home())
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            "选择仿真 CCD 视频",
-            start,
-            "视频文件 (*.avi *.mp4 *.mkv *.mov *.m4v *.flv *.wmv *.mpg *.mpeg *.ts *.matroska *.webm);;所有文件 (*.*)",
-        )
-        if path:
-            self.target_edit.setText(path)
-            self._show_hint(f"已选择视频：{path}")
 
-    def _sim_exposure_ms(self) -> float:
-        """界面增益对应的等效曝光（ms）。"""
-        return self.sim_gain_spin.value() * SIM_BASE_EXPOSURE_MS
 
-    def _on_sim_gain_changed(self, value: float) -> None:
-        """运行中改增益：投递给采集线程，下一帧生效并触发一次背景重建。"""
-        try:
-            self.worker.set_exposure_ms(self._sim_exposure_ms())
-        except Exception as exc:  # 宽捕获：界面不因下发失败闪退
-            logger.opt(exception=exc).warning("下发仿真亮度增益失败: {}", exc)
 
-    def set_sim_gain(self, gain: float) -> None:
-        """外部（命令行 / 环境变量）设置仿真亮度增益。"""
-        self.sim_gain_spin.blockSignals(True)
-        self.sim_gain_spin.setValue(float(gain))
-        self.sim_gain_spin.blockSignals(False)
 
     def _show_hint(self, text: str, *, error: bool = False) -> None:
         """底部提示；错误用危险色，正常回落主题的弱化文字。"""
         self.hint_label.setText(text)
         self.hint_label.setStyleSheet(f"color: {DANGER};" if error else "")
 
-    def request_connect(self) -> None:
-        """按表单构造 ``CameraSourceSpec`` 并请求连接（不打开任何设备）。"""
-        kind = self._current_kind()
-        raw = self.target_edit.text().strip()
-        if kind == "sim":
-            if not raw:
-                self._show_hint("仿真 CCD 需要填写视频文件路径（可用「浏览…」选择）", error=True)
-                return
-            if not Path(raw).is_file():
-                self._show_hint(f"视频文件不存在：{raw}", error=True)
-                return
-            target = raw
-            self.worker.set_exposure_ms(self._sim_exposure_ms())
-        elif kind == "rtsp":
-            if not raw:
-                self._show_hint("RTSP 来源需要填写流地址，例如 rtsp://…", error=True)
-                return
-            target = raw
-        else:
-            if not raw:
-                raw = "0"
-            try:
-                index = int(raw)
-            except ValueError:
-                self._show_hint("设备索引必须是非负整数，例如 0。", error=True)
-                return
-            if index < 0:
-                self._show_hint("设备索引必须是非负整数，例如 0。", error=True)
-                return
-            target = raw
 
-        spec = CameraSourceSpec(kind=kind, target=target)
-        try:
-            self.worker.connect(spec)
-        except Exception as exc:
-            logger.opt(exception=exc).warning("请求连接失败: {}", spec.describe())
-            self._show_hint(f"连接请求失败：{exc}", error=True)
-            return
-        logger.info("界面请求连接: {}", spec.describe())
-        self._show_hint(f"已请求连接：{spec.describe()}")
 
-    def request_disconnect(self) -> None:
-        """请求断开；画面由工作线程的 generation 变化负责清空。"""
-        try:
-            self.worker.disconnect()
-        except Exception as exc:
-            logger.opt(exception=exc).warning("请求断开失败")
-            self._show_hint(f"断开请求失败：{exc}", error=True)
-            return
-        logger.info("界面请求断开")
-        self._show_hint("已请求断开。")
+    # ------------------------------------------------------------ 相机列表
+
+
+
+
+
+
+
+
+
+
+
 
     def request_rebuild_background(self) -> None:
         """以当前预卷帧数请求重建冻结背景；保持场景静止由用户负责。"""
@@ -1294,6 +1101,8 @@ class MosquitoMonitorWindow(QMainWindow):
     # ------------------------------------------------------------------ 刷新
     def refresh_from_worker(self) -> None:
         """QTimer 槽：各读一次状态与最新帧，更新读数与观察井（可在测试中直接调用）。"""
+        self._collect_scan_result()
+        self._collect_mode_result()
         status = self.worker.status()
         frame = self.worker.latest()
 
@@ -1478,25 +1287,6 @@ class MosquitoMonitorWindow(QMainWindow):
         self.delta_x_value.setText(_format_float(delta[0]))
         self.delta_y_value.setText(_format_float(delta[1]))
 
-    def _apply_controls(self, status: MonitorStatus) -> None:
-        """连接按钮的双态、来源表单的可编辑性与重建按钮的可用性。"""
-        connected = status.state in {"connecting", "background", "running"}
-        mode = "disconnect" if connected else "connect"
-        if mode != self._connect_mode:
-            self._connect_mode = mode
-            if connected:
-                self.connect_button.setText("断开")
-                set_button_variant(self.connect_button, "danger")
-            else:
-                self.connect_button.setText("连接")
-                set_button_variant(self.connect_button, "primary")
-
-        self.source_combo.setEnabled(not connected)
-        self.target_edit.setEnabled(not connected)
-
-        can_rebuild = bool(status.running or status.state == "background")
-        self.rebuild_button.setEnabled(can_rebuild)
-        self.bg_frames_spin.setEnabled(can_rebuild)
 
     def _placeholder_for(self, status: MonitorStatus) -> tuple[str, str]:
         """无画面时的占位文案，跟随连接状态。"""

@@ -235,6 +235,50 @@ def test_connect_form_validates_before_issuing_request(
     assert fake_worker.connect_calls[-1] == CameraSourceSpec(kind="usb", target="2")
 
 
+def test_disconnect_click_does_not_reconnect(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """回归：已连接（按钮显示「断开」）时点击只断开，不发起连接。"""
+    window.refresh_from_worker()
+    assert window.connect_button.text() == "断开"
+    before = list(fake_worker.connect_calls)
+    window.connect_button.click()
+    assert fake_worker.connect_calls == before
+
+
+def test_camera_list_selection_fills_form(window: MosquitoMonitorWindow) -> None:
+    from ao_shaping.gui.mosquito_tracker.sources import CameraEntry
+
+    window.set_camera_entries(
+        [CameraEntry("DirectShow #0", "usb", "0"), CameraEntry("DirectShow #1", "usb", "1")]
+    )
+    assert window.camera_table.rowCount() == 2
+    assert window.camera_table.item(1, 0).text() == "DirectShow #1"
+    window.camera_table.selectRow(1)
+    assert window.source_combo.currentData() == "usb"
+    assert window.target_edit.text() == "1"
+
+
+def test_resolution_modes_default_to_highest_and_flow_into_spec(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """档位下拉首项为「最高（自动）」，选中档位随连接请求下发。"""
+    assert CameraSourceSpec("usb", "0").resolution is None
+    window.set_resolution_modes([(1920, 1080), (1280, 720), (640, 480)])
+    assert window.resolution_combo.itemText(0) == "最高（自动）"
+    assert window._current_resolution() is None
+
+    index = window.source_combo.findData("usb")
+    window.source_combo.setCurrentIndex(index)
+    window.target_edit.setText("1")
+    window.request_connect()
+    assert fake_worker.connect_calls[-1].resolution is None
+
+    window.resolution_combo.setCurrentIndex(2)  # 1280×720
+    window.request_connect()
+    assert fake_worker.connect_calls[-1].resolution == (1280, 720)
+
+
 def test_rebuild_and_close_delegate_to_worker(
     window: MosquitoMonitorWindow, fake_worker: FakeWorker
 ) -> None:

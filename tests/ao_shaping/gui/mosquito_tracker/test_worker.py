@@ -8,7 +8,12 @@ import time
 import numpy as np
 import pytest
 
-from ao_shaping.gui.mosquito_tracker.detector import DEFAULT_CONFIG, with_bg_frames
+from ao_shaping.gui.mosquito_tracker.detector import (
+    DEFAULT_CONFIG,
+    DetectorPipeline,
+    with_bg_frames,
+)
+from ao_shaping.gui.mosquito_tracker.recorder import RecorderConfig
 from ao_shaping.gui.mosquito_tracker.sources import CameraSourceSpec
 from ao_shaping.gui.mosquito_tracker.worker import TrackerWorker
 
@@ -82,6 +87,57 @@ def _connected(source: FakeSource) -> TrackerWorker:
         what="首次连接后进入运行状态",
     )
     return worker
+
+
+def test_13fps_timing_two_frame_confirm_velocity_tracking_preroll_and_exposure_guard() -> None:
+    """13 fps 时序口径（纯检测/跟踪，无线程，确定性）。
+
+    - 双帧确认：种子帧无观测，紧邻下一帧确认；
+    - 速度预测关联：6 px/帧 的快速目标全程保持同一 track_id；
+    - 1.5 s 预卷在 13 fps 下折算为 20 帧；
+    - 曝光突变保护：整幅亮度跳变帧无效、无目标、不产生观测；随后的正常帧续上同一轨迹。
+    """
+    fps = 13.0
+    assert RecorderConfig(pre_roll_s=1.5, fps=fps).pre_roll_frames() == 20
+
+    shape = (96, 120)
+    pipeline = DetectorPipeline(with_bg_frames(DEFAULT_CONFIG, 5))
+    pipeline.set_background([np.zeros(shape, np.uint8) for _ in range(5)])
+
+    def blob(x: int) -> np.ndarray:
+        image = np.zeros(shape, np.uint8)
+        image[40:43, x : x + 3] = 40
+        return image
+
+    seed = pipeline.analyze(blob(10), 1000)
+    assert seed.valid and seed.target is None and seed.confirmed == ()
+
+    confirm = pipeline.analyze(blob(16), 1001)
+    assert confirm.target is not None
+    assert confirm.target.frame_index == 1001
+    track_id = confirm.target.track_id
+
+    frame_index = 1001
+    last_x = 16
+    for _ in range(10):
+        frame_index += 1
+        last_x += 6
+        analysis = pipeline.analyze(blob(last_x), frame_index)
+        assert analysis.target is not None
+        assert analysis.target.track_id == track_id
+        assert analysis.target.frame_index == frame_index
+
+    frame_index += 1
+    guard = pipeline.analyze(np.full(shape, 60, np.uint8), frame_index)
+    assert not guard.valid
+    assert guard.target is None
+    assert guard.confirmed == ()
+
+    frame_index += 1
+    last_x += 6
+    resumed = pipeline.analyze(blob(last_x), frame_index)
+    assert resumed.target is not None
+    assert resumed.target.track_id == track_id
 
 
 def test_connect_builds_background_then_disconnect_releases_and_bumps_generation() -> None:
