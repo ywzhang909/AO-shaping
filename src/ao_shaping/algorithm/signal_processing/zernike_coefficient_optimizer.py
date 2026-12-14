@@ -370,6 +370,43 @@ def apply_zero_order_field_overlay(
     return field + float(calibration.absolute_amplitude) * template
 
 
+def shift_phase_torch(
+    phase: torch.Tensor,
+    shift_x: int,
+    shift_y: int,
+) -> torch.Tensor:
+    """对相位图施加 X/Y 平移（torch 可微版本，空白填 0）。
+
+    与 :meth:`ao_shaping.drivers.slm.santec.Santec.shift_phase`（scipy
+    ``ndimage.shift`` order=0, mode="constant", cval=0）**逐位一致**：
+    shift>0 向右/下移动，vacated 区域填 0。平移参数为常数（非学习量），
+    切片赋值对 ``phase`` 的梯度正确传播，前向保持可微。
+
+    Args:
+        phase: 二维相位张量，形状 ``(H, W)``。
+        shift_x: X 方向平移像素数（正=右，负=左）。
+        shift_y: Y 方向平移像素数（正=下，负=上）。
+
+    Returns:
+        平移后的相位张量（与 ``phase`` 同形同 dtype/device）。
+    """
+    if shift_x == 0 and shift_y == 0:
+        return phase
+    height, width = phase.shape[-2], phase.shape[-1]
+    out = phase.new_zeros(phase.shape)
+    src_y0 = max(0, -shift_y)
+    src_y1 = min(height, height - shift_y)
+    src_x0 = max(0, -shift_x)
+    src_x1 = min(width, width - shift_x)
+    if src_y0 < src_y1 and src_x0 < src_x1:
+        dst_y0 = src_y0 + shift_y
+        dst_y1 = src_y1 + shift_y
+        dst_x0 = src_x0 + shift_x
+        dst_x1 = src_x1 + shift_x
+        out[dst_y0:dst_y1, dst_x0:dst_x1] = phase[src_y0:src_y1, src_x0:src_x1]
+    return out
+
+
 def _to_tensor(
     x: npt.NDArray[np.floating],
     device: torch.device,
@@ -637,6 +674,7 @@ class ZernikeCoefficientOptimizer(IterativeOptimizer):
         travel_gammas: tuple[float, ...] | None = None,
         travel_lr: float | None = None,
         zero_order_calibration: ZeroOrderCalibration | None = None,
+        slm_shift: tuple[int, int] | None = None,
     ) -> None:
         """初始化优化器并校验所有输入。
 
@@ -711,6 +749,27 @@ ZeroOrderCalibration`)。``None`` (默认) 或恒等标定 = 关闭, 此时物�
         super().__init__(max_iterations=max_iterations)
 
         radius = _zco_init_validate(affine_lr, dtype, error_terms, far_field_size, fourier_weight, loss_kind, lr, n_orders, pupil_oversampling, radius, region, seed, self, travel_lr, zero_order_calibration)
+        # SLM 面板平移 (issue #247): None = 关闭, 前向逐位不变。
+        if slm_shift is None:
+            self._shift_xy: tuple[int, int] | None = None
+        else:
+            if (
+                not isinstance(slm_shift, (tuple, list))
+                or len(slm_shift) != 2
+                or any(
+                    not isinstance(v, (int, np.integer)) or isinstance(v, bool)
+                    for v in slm_shift
+                )
+            ):
+                raise ValueError(
+                    f"slm_shift must be None or a (shift_x, shift_y) int pair, got {slm_shift!r}"
+                )
+            sx, sy = int(slm_shift[0]), int(slm_shift[1])
+            if abs(sx) >= region or abs(sy) >= region:
+                raise ValueError(
+                    f"slm_shift {slm_shift!r} must be smaller than region ({region})"
+                )
+            self._shift_xy = None if (sx == 0 and sy == 0) else (sx, sy)
         # 自标定参数是**优化器状态**, 不是构造参数: 它们的初值由
         # ``affine_params`` / ``travel_gammas`` 给出, 之后由拟合自己推动。
         self._affine_seed: PupilAffine | None = (
@@ -898,6 +957,17 @@ ZeroOrderCalibration`)。``None`` (默认) 或恒等标定 = 关闭, 此时物�
     def error_terms(self) -> ModelErrorTerms:
         """物理预测模型使用的误差项 (理想系统时为全零的默认容器)。"""
         return self._error_terms
+
+    @property
+    def slm_shift(self) -> tuple[int, int] | None:
+        """SLM 面板平移 ``(shift_x, shift_y)`` (``None`` = 关闭, 逐位不变)。"""
+        return self._shift_xy
+
+    def _apply_slm_shift(self, phase_slm: torch.Tensor) -> torch.Tensor:
+        """在 LUT 非线性之前把面板平移施加到命令相位 (关闭时原样返回)。"""
+        if self._shift_xy is None:
+            return phase_slm
+        return shift_phase_torch(phase_slm, self._shift_xy[0], self._shift_xy[1])
 
     @property
     def zero_order_calibration(self) -> ZeroOrderCalibration | None:
@@ -1426,6 +1496,7 @@ apply_pupil_affine` 里施加)。τ_θ 的边界是本仓库加的: 6 个分量�
         basis = self._basis_t.to(device=device, dtype=dtype)
         aperture = self._aperture_t.to(device=device, dtype=dtype)
         aberration = torch.einsum("j,jhw->hw", coefficients, basis)
+        phase_slm = self._apply_slm_shift(phase_slm)
         command = apply_lut_nonlinearity(
             phase_slm,
             float(self._error_terms.lut_gamma),
@@ -1494,6 +1565,7 @@ apply_pupil_affine` 里施加)。τ_θ 的边界是本仓库加的: 6 个分量�
         from ao_shaping.utils.wavefront.fraunhofer import interpolated_pupil_field
 
         aberration = torch.einsum("j,jhw->hw", coefficients, self._basis_t)
+        phase_slm = self._apply_slm_shift(phase_slm)
         command = apply_lut_nonlinearity(
             phase_slm,
             float(self._error_terms.lut_gamma),

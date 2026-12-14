@@ -32,6 +32,31 @@ def spot(row):
     return np.array([row["spot"][f"centroid_{axis}"] for axis in ("x", "y")])
 
 
+def load_flat_frame_file(path) -> np.ndarray:
+    """严格读入显式指定的平场参照帧 (``.npz`` 取 ``frame`` 键, ``.npy`` 取数组)。
+
+    ``fit`` 的正常探测路径对侧车缺键是宽容的 (退回零点判比), 但 ``--flat-frame``
+    是操作者的明确决定: 文件缺失或读不出必须报错, 不能悄悄沿用检查点原点。
+    """
+    target = Path(path)
+    if not target.is_file():
+        raise FileNotFoundError(f"flat reference frame not found: {target}")
+    try:
+        if target.suffix == ".npz":
+            with np.load(target, allow_pickle=False) as payload:
+                frame = payload["frame"]
+        else:
+            frame = np.load(target, allow_pickle=False)
+    except (OSError, KeyError, ValueError) as exc:
+        raise ValueError(f"unreadable flat reference frame {target}: {exc!r}") from exc
+    values = np.asarray(frame, dtype=np.float64)
+    if values.ndim != 2 or values.size == 0:
+        raise ValueError(
+            f"flat reference frame {target} must be a nonempty 2D camera frame, "
+            f"got shape {values.shape}")
+    return values
+
+
 def geometry(rows):
     """Fit full 2D ramp displacement; preserve sign and both CCD axes.
 
@@ -378,6 +403,8 @@ class FitComponents:
     #: F04：可选差分监督规格（``build_differential_supervision`` 的产物）。
     #: ``None`` = 关闭，fit_loss 的损失与 entry 与历史逐位一致。
     differential: "Any" = None
+    #: ``measured_origin`` 的来源：``"reference_row"``（历史口径）或 ``"flat_peak"``。
+    origin_source: str = "reference_row"
 
 
 def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full",
@@ -387,7 +414,7 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
                    command_panel_layout=None, grid_size=None, phase_gain=None,
                    registration_scale=None, phase_sign=None, phase_sign_scope=None,
                    learn_lowfreq=False, lowfreq_sigma_panel_px=None,
-                   lowfreq_gain_init=None):
+                   lowfreq_gain_init=None, flat_frame=None):
     """Assemble a physical-forward fit model from a recorded dataset.
 
     Shared by :func:`fit` (offline) and the headless parallel worker. The model is
@@ -408,6 +435,12 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
     ``None`` defaults mean "take it from the checkpoint"; passing a value overrides
     the checkpoint for this fit only.
 
+    ``flat_frame`` (issue #247 camera-origin alignment) is a full camera frame
+    whose peak becomes the model/camera origin and therefore re-anchors the
+    sampling grid.  ``None`` keeps the historical reference-row spot origin
+    bit-for-bit, so an existing refit reproduces itself; a frame that cannot be
+    located raises instead of silently mixing two origins.
+
     ``learn_lowfreq`` opts into the low-frequency command-phase contrast DOF
     (``lowfreq_gain``, plus ``lowfreq_sigma_panel_px``).  Off by default, so the
     historical model is unchanged.  ``None`` init warm-starts from the
@@ -415,7 +448,7 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
     """
     import torch
     from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
-        FrozenDefocusForward, load_frozen_parameters,
+        FrozenDefocusForward, flat_peak_origin, load_frozen_parameters,
     )
     from ao_shaping.algorithm.signal_processing.physical_forward_fit import PhysicalForwardFit
     from ao_shaping.utils.wavefront.zernike_utils import generate_zernike_phase
@@ -457,6 +490,17 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
     reference_row = next(row for row in manifest_rows
                         if row["label"] == "reference_start" and valid(row))
     measured_origin = spot(reference_row)
+    origin_source = "reference_row"
+    if flat_frame is not None:
+        # issue #247: the flat frame is this session's optical origin; the
+        # reference-row spot (a shaped/corrected frame) biases the centroid.
+        detected = flat_peak_origin(np.asarray(flat_frame, dtype=np.float64))
+        if detected is None:
+            raise ValueError(
+                "flat_frame has no locatable peak (constant or non-finite frame); "
+                "pass flat_frame=None to keep the reference-row origin")
+        measured_origin = np.asarray(detected, dtype=float)
+        origin_source = "flat_peak"
     initial = replace(old, ramp_matrix=tuple(tuple(x) for x in matrix))
     frozen = FrozenDefocusForward(initial, xy, device=device)
     basis = {4: frozen.z4.detach().cpu().numpy()}
@@ -532,7 +576,7 @@ def build_fit_model(dataset, checkpoint, *, span, device=None, adaptation="full"
                         matrix=matrix, ramp_samples=ramp_samples, train=train, frozen=frozen,
                         old=old, measured_origin=measured_origin, kernel=frozen._blaze_kernel,
                         exposure_values=np.asarray([row["exposure_ms"] for row in rows]),
-                        differential=differential)
+                        differential=differential, origin_source=origin_source)
 
 
 def fit_loss(model, comps, radiometry_mode="exposure", iteration=0):
@@ -685,6 +729,16 @@ def fit(args):
         return fit_adaptive(args)
     if adaptation not in {"full", "alignment"}:
         raise ValueError("unknown adaptation mode")
+    flat_arg = getattr(args, "flat_frame", None)
+    if isinstance(flat_arg, np.ndarray):
+        flat_frame, flat_frame_source = flat_arg, "in-memory"
+    elif flat_arg is None:
+        flat_frame, flat_frame_source = None, None
+    else:
+        # Fail before creating ``out``: an unreadable explicit reference must not
+        # leave a half-made run directory that looks like a completed fit.
+        flat_frame = load_flat_frame_file(flat_arg)
+        flat_frame_source = str(Path(flat_arg).resolve())
     comps = build_fit_model(args.dataset, args.checkpoint, span=args.span,
                             device=getattr(args, "device", None),
                             adaptation=adaptation,
@@ -710,7 +764,10 @@ def fit(args):
                             phase_gain=getattr(args, "phase_gain", None),
                             registration_scale=getattr(args, "registration_scale", None),
                             phase_sign=getattr(args, "phase_sign", None),
-                            phase_sign_scope=getattr(args, "phase_sign_scope", None))
+                            phase_sign_scope=getattr(args, "phase_sign_scope", None),
+                            # issue #247: explicit flat reference re-anchors the
+                            # camera origin / sampling grid; None = historical.
+                            flat_frame=flat_frame)
     import torch
     args.out.mkdir(parents=True, exist_ok=False)
     provenance = dict(dataset=str(args.dataset.resolve()), checkpoint=str(args.checkpoint.resolve()),
@@ -735,7 +792,11 @@ def fit(args):
                       radiometry=getattr(args, "radiometry", "exposure"),
                       exposure_assumption="counts/exposure_ms; linearity and illuminated offset not independently calibrated",
                       train_all=bool(getattr(args, "train_all", False)),
-                      window_step_px=2, window_span_px=args.span, rows=comps.rows, **clock())
+                      window_step_px=2, window_span_px=args.span, rows=comps.rows,
+                      origin_source=comps.origin_source,
+                      measured_origin=np.asarray(comps.measured_origin, dtype=float).tolist(),
+                      flat_frame=flat_frame_source,
+                      **clock())
     (args.out / "provenance.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
     np.savez_compressed(args.out / "inputs.npz", phases=comps.phases, measured=comps.images,
                         camera_xy=comps.xy, train=comps.train)
@@ -968,6 +1029,11 @@ def main():
                         help="Debug mode: save every trainable parameter per iteration to "
                              "<out>/debug_weights (weights_history.jsonl + weights_trajectory.npz "
                              "+ weights_summary.json). Off by default; purely additive.")
+    parser.add_argument("--flat-frame", type=Path, default=None,
+                        help="Full camera frame (.npz with a 'frame' key, or .npy) whose peak "
+                             "becomes the model/camera origin and re-anchors the sampling grid "
+                             "(issue #247 camera-origin alignment). Default: keep the "
+                             "reference-row spot origin.")
     parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
                         help="auto = CUDA when available else CPU; cpu pins the historical numbers")
     args = parser.parse_args()

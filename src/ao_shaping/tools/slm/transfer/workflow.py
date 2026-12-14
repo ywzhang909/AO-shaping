@@ -518,6 +518,18 @@ def acceptance_verdict(session_dir):
     )
 
 
+def _fit_flat_frame(dataset: Path) -> Path | None:
+    """采集落盘的平场参照帧路径 (issue #247 相机原点对齐); 没有就 ``None``。
+
+    拟合段把它交给 :func:`fit.fit`, 平场峰位成为本次模型的相机原点并重锚采样
+    网格; 采集没落盘时返回 ``None``, 拟合仍按参照行质心取原点 (历史口径)。
+    """
+    from ao_shaping.tools.slm.transfer.optical_probe import FLAT_FRAME_FILE
+
+    candidate = Path(dataset) / FLAT_FRAME_FILE
+    return candidate if candidate.is_file() else None
+
+
 def _write_reference_probe(fit_out: Path, dataset: Path, checkpoint: Path) -> None:
     """把本次会话的光路条件写成参照侧车, 随模型存进 ``latest``。
 
@@ -1367,6 +1379,7 @@ def _run_session_rounds(accepted, checkpoint, config, dataset, device, fit, max_
                     adaptation=config.adaptation if config.checkpoint else "full",
                     train_all=train_all,
                     debug_weights=config.debug_weights,
+                    flat_frame=_fit_flat_frame(dataset),
                 )
             ),
         )

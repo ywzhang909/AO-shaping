@@ -295,6 +295,24 @@ class FrozenDefocusParameters:
                        slm_axial_offset_m=0., axial_reference_curvature_diopter=d)
 
 
+def flat_peak_origin(frame: npt.NDArray[np.floating] | None) -> tuple[float, float] | None:
+    """全幅平场帧的峰位 ``(x, y)`` (相机像元坐标), 定不了位返回 ``None``。
+
+    与平场报告同一口径: 取 argmax, 不让弥散背景移动质心。``None`` / 非 2D /
+    含非有限值 / 没有对比度的帧都返回 ``None``, 由调用方决定是保留检查点原点
+    还是报错; 本函数只做定位, 不改任何模型状态。
+    """
+    if frame is None:
+        return None
+    values = np.asarray(frame, dtype=np.float64)
+    if values.ndim != 2 or values.size == 0:
+        raise ValueError("reference frame must be a nonempty 2D camera frame")
+    if not np.all(np.isfinite(values)) or np.ptp(values) <= 0:
+        return None
+    row, col = np.unravel_index(np.argmax(values), values.shape)
+    return float(col), float(row)
+
+
 def load_frozen_parameters(checkpoint_dir: str | Path, *, fft_size: int = 1024,
                            pixel_samples: int = 3) -> FrozenDefocusParameters:
     """从 refit 检查点目录读出冻结参数（沿 ``config.json`` 取上游 ``ramp_matrix``）。
@@ -420,15 +438,12 @@ class FrozenDefocusForward:
         相机全幅坐标。没有参考帧或没有可定位的信号时保持检查点原点。
         只在已通过帧门禁的零相位参考上调用，不使用整形帧追踪原点。
         """
-        if frame is None:
-            return None
-        values = np.asarray(frame, dtype=np.float64)
-        if values.ndim != 2 or values.size == 0:
+        frame_values = None if frame is None else np.asarray(frame, dtype=np.float64)
+        if frame_values is not None and (frame_values.ndim != 2 or frame_values.size == 0):
             raise ValueError("reference_frame must be a nonempty full camera frame")
-        if not np.all(np.isfinite(values)) or np.ptp(values) <= 0:
+        origin_xy = flat_peak_origin(frame_values)
+        if origin_xy is None:
             return None
-        row, col = np.unravel_index(np.argmax(values), values.shape)
-        origin_xy = (float(col), float(row))
         torch = _torch()
         self.params = replace(self.params, origin_xy=origin_xy)
         self.origin = torch.tensor(origin_xy, dtype=torch.float32, device=self._device)
