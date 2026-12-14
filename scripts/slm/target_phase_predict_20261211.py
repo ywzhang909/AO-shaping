@@ -109,6 +109,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--side", type=float, default=600.0)
     parser.add_argument("--gate-radius", type=float, default=487.0)
     parser.add_argument("--psf-sigma", nargs=2, type=float, default=[16 / 2.35482, 14 / 2.35482])
+    parser.add_argument("--observation-exposure-ms", type=float, required=True,
+                        help="观测帧曝光；新版冻结参数含 bias_counts 项，前向必须带曝光")
+    parser.add_argument("--capture-exposure-ms", type=float, default=None,
+                        help="上板采集估计曝光；缺省与观测同曝光（仅影响模型空间预测，不改盘）")
+    parser.add_argument("--grid-size", type=int, default=None,
+                        help="覆盖检查点控制网格；600 px 目标需 >=384（默认沿用检查点）")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--invert-steps", type=int, default=220)
     parser.add_argument("--transfer-steps", type=int, default=60)
@@ -134,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         if array.shape != CCD_SHAPE or array.dtype != np.uint16:
             raise ValueError("CCD 输入须为原生 uint16 1944×2592 全帧")
     raw = json.loads(args.checkpoint.read_text(encoding="utf-8"))
-    base = FrozenDefocusParameters.from_dicts(raw, raw["ramp_matrix"], grid_size=raw["grid_size"],
+    base = FrozenDefocusParameters.from_dicts(raw, raw["ramp_matrix"], grid_size=args.grid_size or raw["grid_size"],
                                             fft_size=raw["fft_size"], pixel_samples=raw["pixel_samples"]).effective_parameters()
     xy = camera_window(tuple(args.centre), span_px=args.side + 200)
     fy, fx = np.unravel_index(int(np.argmax(flat)), flat.shape)
@@ -142,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
                                zero_xy=(float(fx), float(fy)))
     params, psf = _psf_aware_params(base, xy, tuple(args.psf_sigma))
     forward = inversion.build_forward(params, xy, args.gate_radius, args.device)
+    forward.exposure_ms = float(args.observation_exposure_ms)
     observed_grid = panel_grid(np.asarray(phase, dtype=np.float64), int(params.grid_size))
     physical = inversion.physical_intensity(forward, observed_grid, float(params.gain), float(params.background))
     zero_xy = ((float(fx) - xy[0, 0, 0]) / 2, (float(fy) - xy[0, 0, 1]) / 2)
@@ -174,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("自定义目标超出声明的 CCD 软件窗，禁止静默裁切")
             target = sampled(full_target, xy).astype(np.float32)
         transfer_forward = FrozenDefocusForward(base, xy, device=args.device)
-        transfer_forward.exposure_ms = 0.2
+        transfer_forward.exposure_ms = float(args.capture_exposure_ms or args.observation_exposure_ms)
         seed = np.asarray(gs_seed(transfer_forward, tuple(args.centre), args.side, shape), dtype=np.float64)
         transfer = _run_transfer(transfer_forward, target, tuple(args.centre), args.side, shape, args.transfer_steps)
         result = inversion.invert_phase(forward, params, target, seed, nuisance, zero_xy,
