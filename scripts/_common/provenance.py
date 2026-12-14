@@ -122,7 +122,7 @@ REPORTS: dict[str, ReportProvenance] = {
     "report/shape_trials/target_phase_net_20261214/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；未开 SLM/CCD/激光；只用冻结前向、已落盘 bench 产物与既有相位盘",
-        note="相位生成网络（零样本＋单样本迁移）对载波 Adam 反演层的模型空间对比。留出集组中位数口径三指标联合胜（对 Adam-150 与 Adam-450），单例口径 4/12 与 1/12；EE_ROI 在成形帧间不具区分度（4位小数级噪声）。网络价值为强初始与约3倍步数收敛加速，对等预算未超越 Adam。模型空间，不构成硬件证明；机器对照待授权上机。",
+        note="相位生成网络对载波Adam反演层的模型空间对比。留出集组中位数口径为CV＋Pearson两指标胜、EE_ROI微幅劣（−0.0003／−0.0004），严格三指标联合胜不成立；单例胜数为4/12与1/12。三种已优化方法的留出集同例EE跨度为0.000038699～0.001044600，中位数0.000481394。网络价值为强初始与部分形状约3倍步数收敛加速，对等预算未超越Adam。模型空间，不构成硬件证明；机器对照待授权上机。",
         extra_scripts=("scripts/slm/target_phase_net_20261214/train.py", "scripts/slm/target_phase_net_20261214/evaluate.py", "scripts/slm/target_phase_net_20261214/core.py", "scripts/slm/target_phase_net_20261214/model.py", "scripts/slm/target_phase_net_20261214/calibrate.py", "scripts/slm/target_phase_net_20261214/data.py"),
     ),
     "report/shape_trials/target_phase_offzero_20261211/README.md": ReportProvenance(
