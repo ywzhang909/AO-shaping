@@ -1,0 +1,1290 @@
+{
+  "command": [
+    "D:\\Projects\\TIFO\\AO-shaping\\scripts\\slm\\target_phase_net_20261214\\machine_capture_v4.py",
+    "compare",
+    "--out",
+    "data/debug/target_phase_net_machine_20261214/comparison_v4/formal_capture",
+    "--plan",
+    "data/debug/target_phase_net_machine_20261214/comparison_v4/comparison_plan_v4.json",
+    "--flat-exposure-ms",
+    "0.022",
+    "--repeats",
+    "5",
+    "--wait-until-idle",
+    "900",
+    "--post-acquire-delay-s",
+    "210"
+  ],
+  "acquired_at": "2026-12-14T14:19:36Z",
+  "status": "ok",
+  "frames": [
+    {
+      "label": "flat_000",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\flat_000.npy",
+      "sha256": "d3548b636d98c3ee60c0ee8d87b79628ec10d33333e7b7eb47fb0ac7c81e72a8",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 0.022,
+      "window_peak": 3058,
+      "full_frame_peak": 3058,
+      "full_frame_peak_xy": [
+        1274,
+        1162
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:13Z"
+    },
+    {
+      "label": "flat_001",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\flat_001.npy",
+      "sha256": "df65ce2c563400e275619c977afb0955f93a7d0ab1e9593b9891356f96210de3",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 0.022,
+      "window_peak": 3090,
+      "full_frame_peak": 3090,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:13Z"
+    },
+    {
+      "label": "flat_002",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\flat_002.npy",
+      "sha256": "32c6ce2bc9c960ef58b7343cf5c537e994eda7421c4ccb5edca2b4eeb8f881fd",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 0.022,
+      "window_peak": 2915,
+      "full_frame_peak": 2915,
+      "full_frame_peak_xy": [
+        1274,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:13Z"
+    },
+    {
+      "label": "cross_net_000",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_000.npy",
+      "sha256": "7abba7ba292181531fc6e244b0a354ff8c986825641e887023dbdb56e78062e3",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2464,
+      "full_frame_peak": 2464,
+      "full_frame_peak_xy": [
+        1273,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:45Z"
+    },
+    {
+      "label": "cross_net_tto_000",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_tto_000.npy",
+      "sha256": "7082d657621145e4b7fb9449fec4d19d44b53489516323b3cb4cded2b1d92a1b",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2202,
+      "full_frame_peak": 2202,
+      "full_frame_peak_xy": [
+        1272,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:47Z"
+    },
+    {
+      "label": "star_net_000",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_000.npy",
+      "sha256": "77ff44f1a289a03d34ae6cb45404c93ad3861c2670493a900af0f4416028a3cd",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2394,
+      "full_frame_peak": 2394,
+      "full_frame_peak_xy": [
+        1274,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:48Z"
+    },
+    {
+      "label": "star_net_tto_000",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_tto_000.npy",
+      "sha256": "411dd8f066c7db5de5a7c2c62c482ec0eec2633a6e31bc7bec2828b0e88d2662",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2362,
+      "full_frame_peak": 2362,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:49Z"
+    },
+    {
+      "label": "cross_transfer_000",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_transfer_000.npy",
+      "sha256": "ab22ac81d0b9e70d9439424bb1f410406aac71849540315a413dbeb15f9ebed7",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2851,
+      "full_frame_peak": 2851,
+      "full_frame_peak_xy": [
+        1273,
+        1165
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:51Z"
+    },
+    {
+      "label": "star_transfer_000",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_transfer_000.npy",
+      "sha256": "c5c07660179a6c924e87afd762a7347ecc2dd0e3084c12f59be1d86fa1686794",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2848,
+      "full_frame_peak": 2848,
+      "full_frame_peak_xy": [
+        1273,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:52Z"
+    },
+    {
+      "label": "cross_net_001",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_001.npy",
+      "sha256": "63e9946952812a7d49ea33a2a5b8ef338acb2efd6e5a70cb7dbfb7a3b39ef9e4",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2454,
+      "full_frame_peak": 2454,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:53Z"
+    },
+    {
+      "label": "cross_net_tto_001",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_tto_001.npy",
+      "sha256": "65d3f007a355e10fdf8272bb0d10e9de553cd6fb254982d405546068819ebd68",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2381,
+      "full_frame_peak": 2381,
+      "full_frame_peak_xy": [
+        1271,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:54Z"
+    },
+    {
+      "label": "star_net_001",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_001.npy",
+      "sha256": "ee5a2f4b017069b0956eb68d05faef743aab21ed54e3e3477abec19f098a8804",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2425,
+      "full_frame_peak": 2425,
+      "full_frame_peak_xy": [
+        1273,
+        1162
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:56Z"
+    },
+    {
+      "label": "star_net_tto_001",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_tto_001.npy",
+      "sha256": "e2f04b0f6ec52b18b361443e69471717e869f8606e4040b76438647caf1770f5",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2263,
+      "full_frame_peak": 2263,
+      "full_frame_peak_xy": [
+        1272,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:57Z"
+    },
+    {
+      "label": "cross_transfer_001",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_transfer_001.npy",
+      "sha256": "c0515211e3f18d2b3b03fc3a161b934740fe7006975b02acffd00a3d40af1cad",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2555,
+      "full_frame_peak": 2555,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:58Z"
+    },
+    {
+      "label": "star_transfer_001",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_transfer_001.npy",
+      "sha256": "234463034651938a372f1dfdb5b503c90e8c01773313b742e91aaa88386cb2d4",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2649,
+      "full_frame_peak": 2649,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:59Z"
+    },
+    {
+      "label": "cross_net_002",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_002.npy",
+      "sha256": "1200cceac05a18e76a90a19d1f6cea82e1a08bf5954d11775592f98fd1584f3f",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2391,
+      "full_frame_peak": 2391,
+      "full_frame_peak_xy": [
+        1274,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:01Z"
+    },
+    {
+      "label": "cross_net_tto_002",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_tto_002.npy",
+      "sha256": "4052dfbf344577a103166102c5956a74f21801ca57c2c2fb7358a11fea7b2bf3",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2167,
+      "full_frame_peak": 2167,
+      "full_frame_peak_xy": [
+        1272,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:02Z"
+    },
+    {
+      "label": "star_net_002",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_002.npy",
+      "sha256": "edb062f27cc1d34f4e30db3251841c274f9af72ce2110807b54943282740d5c3",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2375,
+      "full_frame_peak": 2375,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:03Z"
+    },
+    {
+      "label": "star_net_tto_002",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_tto_002.npy",
+      "sha256": "78cb3679bb507d465daa378b4c80b06289a85e1629b3bb12fdbc77a988a870da",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2392,
+      "full_frame_peak": 2392,
+      "full_frame_peak_xy": [
+        1273,
+        1162
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:04Z"
+    },
+    {
+      "label": "cross_transfer_002",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_transfer_002.npy",
+      "sha256": "5edb465fa22efdff9d035e90f50a1786ded7bbfc3fa571fce36c4225e6f2b7fa",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2883,
+      "full_frame_peak": 2883,
+      "full_frame_peak_xy": [
+        1274,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:06Z"
+    },
+    {
+      "label": "star_transfer_002",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_transfer_002.npy",
+      "sha256": "1179ca4cbbe84fc8f878be9f856348a28620fadefd3919e081195472c2406b57",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2676,
+      "full_frame_peak": 2676,
+      "full_frame_peak_xy": [
+        1273,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:07Z"
+    },
+    {
+      "label": "cross_net_003",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_003.npy",
+      "sha256": "fae7f903b00551d42948fee48d1ef0ddc112ebbe0981e5ed084fc3b9d80285fe",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2387,
+      "full_frame_peak": 2387,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:08Z"
+    },
+    {
+      "label": "cross_net_tto_003",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_tto_003.npy",
+      "sha256": "1d73ca62d181d57234d53ff497898dcc5b2b3b4fd7403bf3336fe0f0af2ccdac",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2253,
+      "full_frame_peak": 2253,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:09Z"
+    },
+    {
+      "label": "star_net_003",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_003.npy",
+      "sha256": "58524d5646819e1149cc9259dcf44806f17e3764d83dd042f47783e08f89b3f6",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2367,
+      "full_frame_peak": 2367,
+      "full_frame_peak_xy": [
+        1274,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:11Z"
+    },
+    {
+      "label": "star_net_tto_003",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_tto_003.npy",
+      "sha256": "11392a3eb0013cb9df1669934d69b35f0eb187c813300e66dcf9b8dab4213900",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2307,
+      "full_frame_peak": 2307,
+      "full_frame_peak_xy": [
+        1272,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:12Z"
+    },
+    {
+      "label": "cross_transfer_003",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_transfer_003.npy",
+      "sha256": "5367c98c039f2e1ba360586e001898cc57315529f23b5d4912d2fd62830b891a",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2874,
+      "full_frame_peak": 2874,
+      "full_frame_peak_xy": [
+        1274,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:13Z"
+    },
+    {
+      "label": "star_transfer_003",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_transfer_003.npy",
+      "sha256": "af6232da22d7138f58ebe27ea97c2165dea1486d928f6fcc77a03be93e9053a7",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2805,
+      "full_frame_peak": 2805,
+      "full_frame_peak_xy": [
+        1273,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:15Z"
+    },
+    {
+      "label": "cross_net_004",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_004.npy",
+      "sha256": "9a2818af0948a71e8f6cb3f4e973f2f776c434e72b237d72e218effcd442e6a6",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2371,
+      "full_frame_peak": 2371,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:16Z"
+    },
+    {
+      "label": "cross_net_tto_004",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_net_tto_004.npy",
+      "sha256": "660a6c517f9068bb90879bb62cdf5af78de3e4072ff91bf55a913302d14db578",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2236,
+      "full_frame_peak": 2236,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:17Z"
+    },
+    {
+      "label": "star_net_004",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_004.npy",
+      "sha256": "51813662d464ac6829b729b30bf2309cf254e8439264f3ca7634fb5cf1f2fc42",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2353,
+      "full_frame_peak": 2353,
+      "full_frame_peak_xy": [
+        1272,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:18Z"
+    },
+    {
+      "label": "star_net_tto_004",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_net_tto_004.npy",
+      "sha256": "da20c12e73731a411fd9bdf34df711e730d67997ed9cb5b708fc5d69ca86201d",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2285,
+      "full_frame_peak": 2285,
+      "full_frame_peak_xy": [
+        1271,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:20Z"
+    },
+    {
+      "label": "cross_transfer_004",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\cross_transfer_004.npy",
+      "sha256": "d2eeb5a74372a604c8e7f844cb527ca9ca89295388a405347748aa8fac5f3a92",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2759,
+      "full_frame_peak": 2759,
+      "full_frame_peak_xy": [
+        1274,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:21Z"
+    },
+    {
+      "label": "star_transfer_004",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\star_transfer_004.npy",
+      "sha256": "a3faac366547d2fe687a929a181921a2286bafbc0007824f9b42c7fedf433e2c",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2576,
+      "full_frame_peak": 2576,
+      "full_frame_peak_xy": [
+        1273,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:24:22Z"
+    }
+  ],
+  "mode": "compare",
+  "flat_exposure_ms_requested": 0.022,
+  "plan_sha256": "98d54f61e2aa0bec89718b2cc0eeaca52048ec267f7b30de4abe2ee14bbe5231",
+  "flat_gate": {
+    "exposure_ms": 0.022,
+    "window_peaks": [
+      3058.0,
+      3090.0,
+      2915.0
+    ],
+    "median_peak": 3058.0,
+    "peak_drift_fraction": 0.05722694571615435,
+    "gate": "peak in [2000,3600], sat=0, three-frame drift <= 10%",
+    "target_band": "2050-3450",
+    "pass": true
+  },
+  "ladder": [
+    {
+      "label": "cross_net",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.1_cross_net.npy",
+      "sha256": "77dfabcfaf6b547b036dd71580b682dcc78944b044b7dbf3c0479ba34bde102a",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.1,
+      "window_peak": 2265,
+      "full_frame_peak": 2265,
+      "full_frame_peak_xy": [
+        1272,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:14Z"
+    },
+    {
+      "label": "cross_net_tto",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.1_cross_net_tto.npy",
+      "sha256": "4920f0f3e1247dd41ff74e530dc54d02b87b810103368f239f24f6d13f0b6641",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.1,
+      "window_peak": 2099,
+      "full_frame_peak": 2099,
+      "full_frame_peak_xy": [
+        1272,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:16Z"
+    },
+    {
+      "label": "star_net",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.1_star_net.npy",
+      "sha256": "4872161c3856a83274fe9c4cbd42150f1882484f5fa190a85ac91e08dd97ae54",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.1,
+      "window_peak": 2267,
+      "full_frame_peak": 2267,
+      "full_frame_peak_xy": [
+        1272,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:17Z"
+    },
+    {
+      "label": "star_net_tto",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.1_star_net_tto.npy",
+      "sha256": "52f611adfff4fd8c97e3a3637c35c559e137699cf094baf9f2a40e3af482eb13",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.1,
+      "window_peak": 2213,
+      "full_frame_peak": 2213,
+      "full_frame_peak_xy": [
+        1272,
+        1165
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:18Z"
+    },
+    {
+      "label": "cross_transfer",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.1_cross_transfer.npy",
+      "sha256": "a1b8b746abb139aa0e28824060725d6efdee4581dcc39647560b4f559296e6aa",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.1,
+      "window_peak": 2457,
+      "full_frame_peak": 2457,
+      "full_frame_peak_xy": [
+        1272,
+        1165
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:19Z"
+    },
+    {
+      "label": "star_transfer",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.1_star_transfer.npy",
+      "sha256": "9d0561d5d3b37fde989daacae7c5e8922781788c5d208d4b8d417ee7c4da2403",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.1,
+      "window_peak": 2537,
+      "full_frame_peak": 2537,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:21Z"
+    },
+    {
+      "label": "cross_net",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.2_cross_net.npy",
+      "sha256": "340c849f8b172e01bcf004538153cabcf3a106aa36effb33505e1d0cf41dc78f",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2492,
+      "full_frame_peak": 2492,
+      "full_frame_peak_xy": [
+        1271,
+        1162
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:22Z"
+    },
+    {
+      "label": "cross_net_tto",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.2_cross_net_tto.npy",
+      "sha256": "0baddf60e302626e1f89fe44a71c772bf0ccc6d219496f88f30552ff6a55eeec",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2355,
+      "full_frame_peak": 2355,
+      "full_frame_peak_xy": [
+        1272,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:23Z"
+    },
+    {
+      "label": "star_net",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.2_star_net.npy",
+      "sha256": "0085f6b1d13aeb482139c4de460fef725e7b8e001f11a87e40fa2b58a0a81e8a",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2468,
+      "full_frame_peak": 2468,
+      "full_frame_peak_xy": [
+        1273,
+        1162
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:25Z"
+    },
+    {
+      "label": "star_net_tto",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.2_star_net_tto.npy",
+      "sha256": "48b64328c2a42aabeba3fabb5899ed3f7c907e89f96f96e453258d97c56bd8c1",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2392,
+      "full_frame_peak": 2392,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:26Z"
+    },
+    {
+      "label": "cross_transfer",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.2_cross_transfer.npy",
+      "sha256": "7bb47c2fc827e13f655bff05078d683f5e400e69b8771cea819fd09063b3ab65",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2951,
+      "full_frame_peak": 2951,
+      "full_frame_peak_xy": [
+        1274,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:27Z"
+    },
+    {
+      "label": "star_transfer",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.2_star_transfer.npy",
+      "sha256": "b7f9825a92addfb79e00acff2d6ec8a76784251212275ef672d08848ff92435a",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.2,
+      "window_peak": 2705,
+      "full_frame_peak": 2705,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:28Z"
+    },
+    {
+      "label": "cross_net",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.3_cross_net.npy",
+      "sha256": "f963c3c76c624000b33a2b537e3a519d37297131dce2f69873ed8b2d81b08ca8",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.3,
+      "window_peak": 2698,
+      "full_frame_peak": 2698,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:30Z"
+    },
+    {
+      "label": "cross_net_tto",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.3_cross_net_tto.npy",
+      "sha256": "46eec0be0724df2334cf886084edf5fbbbd1630d69657a71ad555bd503f760ec",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.3,
+      "window_peak": 2632,
+      "full_frame_peak": 2632,
+      "full_frame_peak_xy": [
+        1272,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:31Z"
+    },
+    {
+      "label": "star_net",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.3_star_net.npy",
+      "sha256": "cb5bcdc23439a7ecc219b26a9fca091f10efeb26ba376a18bf2ced94b8a817ed",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.3,
+      "window_peak": 2630,
+      "full_frame_peak": 2630,
+      "full_frame_peak_xy": [
+        1271,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:32Z"
+    },
+    {
+      "label": "star_net_tto",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.3_star_net_tto.npy",
+      "sha256": "f786be5312c39460540d85f9156d3fd0b61072097c9e2c00cd31677b2906b9b0",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.3,
+      "window_peak": 2315,
+      "full_frame_peak": 2315,
+      "full_frame_peak_xy": [
+        1272,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:34Z"
+    },
+    {
+      "label": "cross_transfer",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.3_cross_transfer.npy",
+      "sha256": "626f3959352e2b1fa49e5615d02e2ccf72afa57aac0f50ce9502195d80908c3b",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.3,
+      "window_peak": 2816,
+      "full_frame_peak": 2816,
+      "full_frame_peak_xy": [
+        1274,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:35Z"
+    },
+    {
+      "label": "star_transfer",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.3_star_transfer.npy",
+      "sha256": "c59a3bcc2e0cb529e646cdc0ec28219e56f6add484aa057e944d17b7044657ab",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.3,
+      "window_peak": 2886,
+      "full_frame_peak": 2886,
+      "full_frame_peak_xy": [
+        1273,
+        1164
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:36Z"
+    },
+    {
+      "label": "cross_net",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.4_cross_net.npy",
+      "sha256": "85bc7046d3d40bf01320b4dfe7c38bad9101a69e2f8ee7dd7d7e366ed6a48670",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.4,
+      "window_peak": 2801,
+      "full_frame_peak": 2801,
+      "full_frame_peak_xy": [
+        1272,
+        1162
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:38Z"
+    },
+    {
+      "label": "cross_net_tto",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.4_cross_net_tto.npy",
+      "sha256": "583c803792da7c3e19f8ba0ea90207fd1e48ef985eb20b5405c113cb3f0a13f2",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.4,
+      "window_peak": 2604,
+      "full_frame_peak": 2604,
+      "full_frame_peak_xy": [
+        1271,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:39Z"
+    },
+    {
+      "label": "star_net",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.4_star_net.npy",
+      "sha256": "1a6e8edd70bdade6ba2bd5f51f362faf89330ce2947fe1701c9f4ef78552de81",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.4,
+      "window_peak": 2853,
+      "full_frame_peak": 2853,
+      "full_frame_peak_xy": [
+        1272,
+        1165
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:40Z"
+    },
+    {
+      "label": "star_net_tto",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.4_star_net_tto.npy",
+      "sha256": "33cb081d7859877b9ea18cce87310748f3734524c2fcbea9c8b0969df7b24912",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.4,
+      "window_peak": 2545,
+      "full_frame_peak": 2545,
+      "full_frame_peak_xy": [
+        1272,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:41Z"
+    },
+    {
+      "label": "cross_transfer",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.4_cross_transfer.npy",
+      "sha256": "0381621b6a3dcbc2c5bfb4ea33e501eba2fe2ed4bb5c65b4efb61c773cf0c274",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.4,
+      "window_peak": 3414,
+      "full_frame_peak": 3414,
+      "full_frame_peak_xy": [
+        1273,
+        1163
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:43Z"
+    },
+    {
+      "label": "star_transfer",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\ladder_1.4_star_transfer.npy",
+      "sha256": "fdb996be9739d378fe283c259457c981dce9d9817d7ba2741ea8b8d26c425e0f",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 1.4,
+      "window_peak": 3414,
+      "full_frame_peak": 3414,
+      "full_frame_peak_xy": [
+        1273,
+        1165
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:23:44Z"
+    }
+  ],
+  "frozen_config_sha256": "199af199027bd7fa0081d7e2e919f59085b5dabe1cc4c70e2dd94b00b4ee35fc",
+  "release": {
+    "sequence": [
+      "slm_flat_gray0",
+      "slm_close",
+      "camera_close",
+      "lock_release"
+    ],
+    "slm_flat_gray0": {
+      "attempted": true,
+      "ok": true,
+      "value": 0,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "started_at_utc": "2026-12-14T14:24:22Z",
+      "finished_at_utc": "2026-12-14T14:24:23Z",
+      "error": null,
+      "skipped_reason": null
+    },
+    "devices": {
+      "slm": {
+        "label": "SLM",
+        "constructed": true,
+        "opened": true,
+        "attempted": true,
+        "closed": true,
+        "at_utc": "2026-12-14T14:24:23Z",
+        "error": null,
+        "skipped_reason": null
+      },
+      "camera": {
+        "label": "相机",
+        "constructed": true,
+        "opened": true,
+        "attempted": true,
+        "closed": true,
+        "at_utc": "2026-12-14T14:24:23Z",
+        "error": null,
+        "skipped_reason": null
+      }
+    },
+    "lock_release": {
+      "released": true,
+      "at_utc": "2026-12-14T14:24:23Z"
+    },
+    "closed_normally": true,
+    "close_errors": []
+  },
+  "released_at": "2026-12-14T14:24:23Z",
+  "exit_code": 0
+}

@@ -1,0 +1,43 @@
+{
+  "nuisance": {
+    "exposure_ms": 0.022,
+    "relative_gain": 3.868115186691284,
+    "pedestal": 3.4739062786102295,
+    "zero_amp": 1200.652099609375,
+    "zero_xy_offset": [
+      0.2865220904350281,
+      1.5278152227401733
+    ],
+    "zero_sigma_samples": 1.0,
+    "psf_sigma_samples": 0.3999999761581421,
+    "defocus_rad": 0.67344731092453
+  },
+  "exposure_ms": 0.022,
+  "source": {
+    "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\observation_v4\\observation_pair.npz",
+    "sha256": "a5834bf4eea714f671f62140c97b7e87dd427b8fbfe093aebb7621a89766c8f9",
+    "frame_shape": [
+      1944,
+      2592
+    ],
+    "sampling": "full_ccd_sampled",
+    "exposure_ms": 0.022
+  },
+  "fit": {
+    "loss_start": 0.015697816386818886,
+    "loss_end": 0.0006373666692525148,
+    "history": [
+      0.015697816386818886,
+      0.015697816386818886,
+      0.0008524253498762846,
+      0.0006638921331614256,
+      0.0006418004631996155,
+      0.0006396399112418294,
+      0.0006387781468220055,
+      0.0006381387356668711,
+      0.0006376489182002842,
+      0.0006373666692525148
+    ],
+    "steps": 400
+  }
+}

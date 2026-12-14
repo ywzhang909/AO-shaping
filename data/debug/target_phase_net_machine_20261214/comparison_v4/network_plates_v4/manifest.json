@@ -1,0 +1,345 @@
+{
+  "files": {
+    "probe_plate/model_phase.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\probe_plate\\model_phase.npy",
+      "sha256": "33e7e95657045f8020f96accb759cf3795cdd8e2f9cc28d7ccb56cb00f0ebbf3",
+      "shape": [
+        240,
+        240
+      ],
+      "dtype": "float64"
+    },
+    "probe_plate/phase_rad.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\probe_plate\\phase_rad.npy",
+      "sha256": "e5b07f4c8ac40989212595504c8024c90ecbc58873a0fc470da762ffe01d7499",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "probe_plate/gray993.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\probe_plate\\gray993.npy",
+      "sha256": "2538cd89055cb82ba92c7cffa63879c4d610611e8f8d04fd182b0e1db8b933d3",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "uint16"
+    },
+    "cross/net_model_phase.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_model_phase.npy",
+      "sha256": "6eab5bc293412613e609355b42e1e7315f9f141dcfe54fc201526d78a2061233",
+      "shape": [
+        240,
+        240
+      ],
+      "dtype": "float64"
+    },
+    "cross/net_phase_rad.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_phase_rad.npy",
+      "sha256": "504f7070d182ad2aa314a2dc1efa98b2cec897fdeadefc8fb6215fc78bc3b7e7",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "cross/net_gray993.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_gray993.npy",
+      "sha256": "b3134feea6aa9570de75ac81b6f0bf1b352b71091895c97d2f59d194831b4e02",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "uint16"
+    },
+    "cross/net_tto_model_phase.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_tto_model_phase.npy",
+      "sha256": "ee69f1b29df6edef34cb5f9dc00f9e592d1945aa9cbc766c4924d6199bc21a06",
+      "shape": [
+        240,
+        240
+      ],
+      "dtype": "float64"
+    },
+    "cross/net_tto_phase_rad.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_tto_phase_rad.npy",
+      "sha256": "79239983c855d7cfde89eda4921f3fa312520360e80ebd117836c6aa1b9dfc65",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "cross/net_tto_gray993.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_tto_gray993.npy",
+      "sha256": "80de947485d7357c39c0a2de933ed08a199e711a67862cb6a50fab4b25c8b799",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "uint16"
+    },
+    "star/net_model_phase.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_model_phase.npy",
+      "sha256": "f6ddd1a9bd26c3e9b531c3024fdc6aea7c4924ce749e69799ca1b6db0acd26b8",
+      "shape": [
+        240,
+        240
+      ],
+      "dtype": "float64"
+    },
+    "star/net_phase_rad.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_phase_rad.npy",
+      "sha256": "65ef7fb7232a3ae0730a0298d3da13936b15ba22b40aa741c3832157157640d5",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "star/net_gray993.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_gray993.npy",
+      "sha256": "1de57c70d36791dd2c6bc6ce9602efc669fb2472af5dfea9f1b67e9a31cade89",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "uint16"
+    },
+    "star/net_tto_model_phase.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_tto_model_phase.npy",
+      "sha256": "6df656d7961f0d21ee4fbfc605583e154214a332f81307527f21d8ef44e469c4",
+      "shape": [
+        240,
+        240
+      ],
+      "dtype": "float64"
+    },
+    "star/net_tto_phase_rad.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_tto_phase_rad.npy",
+      "sha256": "af4ef3afb34b2ef5eed598c038690b2ab0e78045c762b069734a3168b449a818",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "float64"
+    },
+    "star/net_tto_gray993.npy": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_tto_gray993.npy",
+      "sha256": "5d05f17af00f064e74a2f9b62891168e8f03805bcf9db2b0466645757076b2bb",
+      "shape": [
+        1200,
+        1920
+      ],
+      "dtype": "uint16"
+    },
+    "nuisance_fit.json": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\nuisance_fit.json",
+      "sha256": "3a3c5c45faf5811b04d27e0550259ba2ed0ab7debc63f17446cd365d21b37321"
+    }
+  },
+  "meta": {
+    "kind": "net_plates",
+    "checkpoint": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_20261214\\r3\\generator.pt",
+      "sha256": "cf0425e9dada44091804f7c84964f347a6d81f457cd4710ceec2306e94207e3a",
+      "grid": 240,
+      "camera_grid": 192,
+      "features": [
+        32,
+        64,
+        128
+      ],
+      "trained_exposure_ms": 0.1,
+      "saved_step": 8000
+    },
+    "geometry": {
+      "coordinate_system": "CCD_xy_not_SLM_xy",
+      "target_centre_xy": [
+        1654.8,
+        1107.1
+      ],
+      "target_side_px": 600.0,
+      "window_span_px": 800.0,
+      "camera_grid": 192,
+      "control_grid": 240,
+      "panel_shape": [
+        1200,
+        1920
+      ],
+      "ccd_shape_hw": [
+        1944,
+        2592
+      ]
+    },
+    "observation": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\observation_v4\\observation_pair.npz",
+      "sha256": "a5834bf4eea714f671f62140c97b7e87dd427b8fbfe093aebb7621a89766c8f9",
+      "frame_shape": [
+        1944,
+        2592
+      ],
+      "sampling": "full_ccd_sampled",
+      "exposure_ms": 0.022
+    },
+    "nuisance": {
+      "exposure_ms": 0.022,
+      "relative_gain": 3.868115186691284,
+      "pedestal": 3.4739062786102295,
+      "zero_amp": 1200.652099609375,
+      "zero_xy_offset": [
+        0.2865220904350281,
+        1.5278152227401733
+      ],
+      "zero_sigma_samples": 1.0,
+      "psf_sigma_samples": 0.3999999761581421,
+      "defocus_rad": 0.67344731092453
+    },
+    "target_overrides": {
+      "cross": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\target_cross.npy",
+        "sha256": "f0a1840f357e0fb66d7c26847175d10c13814f940b291aa2901a3d64e0b2cf76"
+      },
+      "star": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\target_star.npy",
+        "sha256": "cec8d439f181f40e5a8cef7f5d59c396fbd8ed5f6199f31bd653361c4b5767c1"
+      }
+    },
+    "steps": {
+      "calib": 400,
+      "tto": 450,
+      "tto_lr": 0.08
+    },
+    "encoding": {
+      "gray_for_2pi": 993.0,
+      "wrap": "mod 2*pi",
+      "panel_expand": "ao_shaping.tools.slm.transfer.capture.to_panel"
+    },
+    "mode": "machine",
+    "created_at_utc": "2026-12-14T14:18:14.173068+00:00"
+  },
+  "per_shape": {
+    "cross": {
+      "net": {
+        "model_phase": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_model_phase.npy",
+          "sha256": "6eab5bc293412613e609355b42e1e7315f9f141dcfe54fc201526d78a2061233",
+          "shape": [
+            240,
+            240
+          ],
+          "dtype": "float64"
+        },
+        "phase_rad": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_phase_rad.npy",
+          "sha256": "504f7070d182ad2aa314a2dc1efa98b2cec897fdeadefc8fb6215fc78bc3b7e7",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64"
+        },
+        "gray993": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_gray993.npy",
+          "sha256": "b3134feea6aa9570de75ac81b6f0bf1b352b71091895c97d2f59d194831b4e02",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16"
+        }
+      },
+      "net_tto": {
+        "model_phase": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_tto_model_phase.npy",
+          "sha256": "ee69f1b29df6edef34cb5f9dc00f9e592d1945aa9cbc766c4924d6199bc21a06",
+          "shape": [
+            240,
+            240
+          ],
+          "dtype": "float64"
+        },
+        "phase_rad": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_tto_phase_rad.npy",
+          "sha256": "79239983c855d7cfde89eda4921f3fa312520360e80ebd117836c6aa1b9dfc65",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64"
+        },
+        "gray993": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_tto_gray993.npy",
+          "sha256": "80de947485d7357c39c0a2de933ed08a199e711a67862cb6a50fab4b25c8b799",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16"
+        }
+      }
+    },
+    "star": {
+      "net": {
+        "model_phase": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_model_phase.npy",
+          "sha256": "f6ddd1a9bd26c3e9b531c3024fdc6aea7c4924ce749e69799ca1b6db0acd26b8",
+          "shape": [
+            240,
+            240
+          ],
+          "dtype": "float64"
+        },
+        "phase_rad": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_phase_rad.npy",
+          "sha256": "65ef7fb7232a3ae0730a0298d3da13936b15ba22b40aa741c3832157157640d5",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64"
+        },
+        "gray993": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_gray993.npy",
+          "sha256": "1de57c70d36791dd2c6bc6ce9602efc669fb2472af5dfea9f1b67e9a31cade89",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16"
+        }
+      },
+      "net_tto": {
+        "model_phase": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_tto_model_phase.npy",
+          "sha256": "6df656d7961f0d21ee4fbfc605583e154214a332f81307527f21d8ef44e469c4",
+          "shape": [
+            240,
+            240
+          ],
+          "dtype": "float64"
+        },
+        "phase_rad": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_tto_phase_rad.npy",
+          "sha256": "af4ef3afb34b2ef5eed598c038690b2ab0e78045c762b069734a3168b449a818",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64"
+        },
+        "gray993": {
+          "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_tto_gray993.npy",
+          "sha256": "5d05f17af00f064e74a2f9b62891168e8f03805bcf9db2b0466645757076b2bb",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16"
+        }
+      }
+    }
+  }
+}

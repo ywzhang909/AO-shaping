@@ -1,0 +1,105 @@
+{
+  "geometry": {
+    "coordinate_system": "CCD_xy_not_SLM_xy",
+    "ccd_shape_hw": [
+      1944,
+      2592
+    ],
+    "target_centre_xy": [
+      1654.8,
+      1107.1
+    ],
+    "target_side_px": 600.0,
+    "target_bounds": {
+      "x_min": 1354.8,
+      "x_max": 1954.8,
+      "y_min": 807.0999999999999,
+      "y_max": 1407.1
+    },
+    "software_window_shape_hw": [
+      401,
+      401
+    ],
+    "software_window_bounds": {
+      "x_min": 1254.8,
+      "x_max": 2054.8,
+      "y_min": 707.0999999999999,
+      "y_max": 1507.1
+    },
+    "zero_order_centre_xy": [
+      1234.0,
+      1106.0
+    ],
+    "zero_order_radius_px": 40.0,
+    "zero_centre_to_target_box_distance_px": 120.79999999999995,
+    "target_box_to_zero_disc_clearance_px": 80.79999999999995,
+    "zero_disc_target_box_overlap": false,
+    "target_inside_full_ccd": true,
+    "software_window_inside_full_ccd": true,
+    "software_window_covers_target": true
+  },
+  "candidate_exposures_ms": [
+    1.1,
+    1.2,
+    1.3,
+    1.4
+  ],
+  "plates": {
+    "cross_net": {
+      "gray_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_gray993.npy",
+      "gray_sha256": "b3134feea6aa9570de75ac81b6f0bf1b352b71091895c97d2f59d194831b4e02",
+      "phase_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_phase_rad.npy",
+      "phase_sha256": "504f7070d182ad2aa314a2dc1efa98b2cec897fdeadefc8fb6215fc78bc3b7e7"
+    },
+    "cross_net_tto": {
+      "gray_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_tto_gray993.npy",
+      "gray_sha256": "80de947485d7357c39c0a2de933ed08a199e711a67862cb6a50fab4b25c8b799",
+      "phase_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_tto_phase_rad.npy",
+      "phase_sha256": "79239983c855d7cfde89eda4921f3fa312520360e80ebd117836c6aa1b9dfc65"
+    },
+    "star_net": {
+      "gray_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_gray993.npy",
+      "gray_sha256": "1de57c70d36791dd2c6bc6ce9602efc669fb2472af5dfea9f1b67e9a31cade89",
+      "phase_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_phase_rad.npy",
+      "phase_sha256": "65ef7fb7232a3ae0730a0298d3da13936b15ba22b40aa741c3832157157640d5"
+    },
+    "star_net_tto": {
+      "gray_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_tto_gray993.npy",
+      "gray_sha256": "5d05f17af00f064e74a2f9b62891168e8f03805bcf9db2b0466645757076b2bb",
+      "phase_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_tto_phase_rad.npy",
+      "phase_sha256": "af4ef3afb34b2ef5eed598c038690b2ab0e78045c762b069734a3168b449a818"
+    },
+    "cross_transfer": {
+      "gray_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\cross_transfer_gray993.npy",
+      "gray_sha256": "25ffe48b63e42a33f2c457458c3d55a64f3a11398da5a3131a878e4addc63526",
+      "phase_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\cross_transfer_phase_rad.npy",
+      "phase_sha256": "14937fe61ac2e4797baaa259f6acefcf0723fd4a2a68a9610b346bc3a8d8c5ff",
+      "final_identical_bytes": true,
+      "optimizer_source": "target_phase_predict_20261211._run_transfer;60steps"
+    },
+    "star_transfer": {
+      "gray_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\star_transfer_gray993.npy",
+      "gray_sha256": "2e31e7ac53a317ab4d1c187657b97be984cdab1fdc4c920750e1fe42201eb085",
+      "phase_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\star_transfer_phase_rad.npy",
+      "phase_sha256": "6c9d2be677a0d995e355bc5f0d07abdb9230306a40c916779880d1a1bf95856c",
+      "final_identical_bytes": true,
+      "optimizer_source": "target_phase_predict_20261211._run_transfer;60steps"
+    }
+  },
+  "source_sha256": {
+    "generator": "cf0425e9dada44091804f7c84964f347a6d81f457cd4710ceec2306e94207e3a",
+    "observation_pair": "a5834bf4eea714f671f62140c97b7e87dd427b8fbfe093aebb7621a89766c8f9",
+    "network_plates_manifest": "5f95b79d08efc5f3f2dbe636dc4a659013a56e020a32b8ed7f25859936b5fa6d",
+    "target_cross": "f0a1840f357e0fb66d7c26847175d10c13814f940b291aa2901a3d64e0b2cf76",
+    "target_star": "cec8d439f181f40e5a8cef7f5d59c396fbd8ed5f6199f31bd653361c4b5767c1",
+    "v3_plan": "b183121d7832f35787378a5dda23696f475b058fd9ef80f9e232c880d71116b9"
+  },
+  "nuisance_fit": {
+    "steps": 400,
+    "exposure_ms": 0.022,
+    "fields": 8
+  },
+  "flat_exposure_ms": 0.022,
+  "metric_source": "scripts/slm/target_phase_inversion_bench_capture_20261211.py::_freeze_denominators/_group_metrics",
+  "geometry_note": "CCD 坐标：目标边长 600 CCD px，中心 (1654.8, 1107.1)，相对零级中心 (1234, 1106) 离轴约 421 px；不是“600 px 离轴”。"
+}

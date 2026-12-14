@@ -1,0 +1,101 @@
+{
+  "command": [
+    "D:\\Projects\\TIFO\\AO-shaping\\scripts\\slm\\target_phase_net_20261214\\machine_capture_v4.py",
+    "observe",
+    "--out",
+    "data/debug/target_phase_net_machine_20261214/comparison_v4/observation_v4",
+    "--probe-gray",
+    "data/debug/target_phase_net_machine_20261214/probe_plate/gray993.npy",
+    "--probe-grid",
+    "data/debug/target_phase_net_machine_20261214/probe_plate/model_phase.npy",
+    "--flat-exposure-ms",
+    "0.022",
+    "--wait-until-idle",
+    "900",
+    "--post-acquire-delay-s",
+    "210"
+  ],
+  "acquired_at": "2026-12-14T14:12:24Z",
+  "status": "ok",
+  "frames": [
+    {
+      "label": "observation",
+      "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\observation_v4\\observation.npy",
+      "sha256": "7d1448c67955ac0912a7e58ddbc10d1350f141ad18dc771eedeb8cfd1011f242",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "file_bytes": 10077824,
+      "exposure_ms": 0.022,
+      "window_peak": 3143,
+      "full_frame_peak": 3143,
+      "full_frame_peak_xy": [
+        1273,
+        1161
+      ],
+      "saturated_px": 0,
+      "pass": true,
+      "captured_at_utc": "2026-12-14T14:16:00Z"
+    }
+  ],
+  "mode": "observe",
+  "flat_exposure_ms_requested": 0.022,
+  "observation_pair": {
+    "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\observation_v4\\observation_pair.npz",
+    "sha256": "a5834bf4eea714f671f62140c97b7e87dd427b8fbfe093aebb7621a89766c8f9"
+  },
+  "release": {
+    "sequence": [
+      "slm_flat_gray0",
+      "slm_close",
+      "camera_close",
+      "lock_release"
+    ],
+    "slm_flat_gray0": {
+      "attempted": true,
+      "ok": true,
+      "value": 0,
+      "dtype": "uint16",
+      "shape": [
+        1200,
+        1920
+      ],
+      "started_at_utc": "2026-12-14T14:16:00Z",
+      "finished_at_utc": "2026-12-14T14:16:01Z",
+      "error": null,
+      "skipped_reason": null
+    },
+    "devices": {
+      "slm": {
+        "label": "SLM",
+        "constructed": true,
+        "opened": true,
+        "attempted": true,
+        "closed": true,
+        "at_utc": "2026-12-14T14:16:01Z",
+        "error": null,
+        "skipped_reason": null
+      },
+      "camera": {
+        "label": "相机",
+        "constructed": true,
+        "opened": true,
+        "attempted": true,
+        "closed": true,
+        "at_utc": "2026-12-14T14:16:01Z",
+        "error": null,
+        "skipped_reason": null
+      }
+    },
+    "lock_release": {
+      "released": true,
+      "at_utc": "2026-12-14T14:16:01Z"
+    },
+    "closed_normally": true,
+    "close_errors": []
+  },
+  "released_at": "2026-12-14T14:16:01Z",
+  "exit_code": 0
+}
