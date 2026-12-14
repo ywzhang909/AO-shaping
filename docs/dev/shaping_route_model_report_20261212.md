@@ -110,6 +110,14 @@
 
 **图 3-7**　实测光斑对比：三形状 × 三档（no command / GS seed / model final），221×221 窗口，1st 百分位基线。相对零帧，GS 与 model final 的 target Pearson 均提升（方形 0.343→0.535，星形 0.544→0.635，三角形 0.570→0.728），CV 同步下降（更平），但 EE(ROI) 略降（峰被整形展宽、能量外扩）——与该批次「短闭环 CV 更平但 EE 下降」的既有结论一致。GS 与 model final 两档数值接近（final 由 GS seed 派生，非独立解）。指标见 `shaping_bench_vs_gs_20261214.json`。
 
+**（3）实测远场的零级遮除与统一色标对照（批次 `20261211_205924`，方形）**：取同批次 `anchored/` 下 `capture_0000.npz`（GS seed）与 `capture_0013.npz`（final）各三帧均值，曝光 1.652 ms，`window_span=408`、`window_step=2` 得 409×409 采样网格。三面板统一口径：零级圆盘半径 16 px（中心 (1266.0, 1158.0)，取自同批次 `summary/results.json`）、统一色标 vmax=14.0 counts、gamma 0.4；实测两档与模型预测同时遮除零级，故颜色可直接比较亮度。本节与图 3-7 不是同一批次、同一窗口，两处数值不可互相引用。
+
+![实测远场零级遮除与统一色标对照](shaping_bench_zero_removed_20261214.png)
+
+**图 3-8**　批次 `20261211_205924` 方形实测远场（上排，统一色标，青色圈为零级遮除边界）与径向、水平剖面（下排）。零级峰值 117.3 counts 对零级外峰值 14.0 counts，比值 8.4:1；CCD 零级外均值 2.25±1.05 counts（SNR 约 2，接近噪声底）；模型预测全窗 4.96–7.20 counts，峰值仅为实测峰值的 51%，背景电平却高于实测（约 6 对 2.25 counts）；seed 与 final 的径向剖面在噪声内重合，r≥16 起由 7.9 counts 衰减到 r≈55 的 2.6 counts 后基本平坦。
+
+该图给出的是**负面证据**：零级外没有可辨识的方形整形图案，统一色标下可见的只有散斑噪声，模型预测在窗口内近乎均匀（max/median 仅 1.19）。该批次的零级搬光比也不可用于定量——`zero_order_removal` 因归一化总光通量比 9.62（允许 0.6–1.6）被判 `available: false`；`run_success.json` 判定 `no_success`（`rounds_recorded=0`、`no_independent_ccd_block`，无任何块到达 ACCEPTED，块接受仅依据模型 loss）。因此图 3-8 不用于支持「GS/模型优于基线」，只用于记录「零级主导、零级外无可见整形」这一事实。
+
 ## 4. 速度与效果口径表
 
 | 项 | 数值 | 口径 / 来源 | 备注 |
