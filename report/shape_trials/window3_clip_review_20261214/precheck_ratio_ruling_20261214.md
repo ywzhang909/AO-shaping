@@ -1,5 +1,13 @@
 # 调制预检门限裁定：S1b 0.808 记为旋转前基准、已失效（2026-12-14）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/hwverify_halfplane_20261214.py`](../../../scripts/slm/hwverify_halfplane_20261214.py)
+> **数据/关联脚本**: [`scripts/slm/hwverify_s1b_discriminators_20261209.py`](../../../scripts/slm/hwverify_s1b_discriminators_20261209.py)
+> **运行环境**: 离线；人工撰写裁定，只读 data/capture/hwverify_s1b_20261209T043438Z、halfplane_boundary_20261214、hwverify_s1b_rerun_20261214，未占用 SLM/CCD/激光
+> **说明**: S1b 0.808 记为旋转前基准、已失效；预检结论需决策，C 步重扫继续阻塞。重跑 hwverify_s1b_rerun_20261214 由另一条线发起。
+<!-- provenance:end -->
+
 ## 1. 裁定
 
 - `MOD_RATIO_S1B = 0.80832`（来源 `data/capture/hwverify_s1b_20261209T043438Z/s1b_run.json`，字段 `center_intensity_ratio_f2_over_f0`）记为**旋转前基准、已失效**，不再作为预检门限使用。

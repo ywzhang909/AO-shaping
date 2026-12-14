@@ -99,6 +99,15 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/hwverify_halfplane_20261214.py",
         ),
     ),
+    "report/shape_trials/window3_clip_review_20261214/precheck_ratio_ruling_20261214.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；人工撰写裁定，只读 data/capture/hwverify_s1b_20261209T043438Z、halfplane_boundary_20261214、hwverify_s1b_rerun_20261214，未占用 SLM/CCD/激光",
+        note="S1b 0.808 记为旋转前基准、已失效；预检结论需决策，C 步重扫继续阻塞。重跑 hwverify_s1b_rerun_20261214 由另一条线发起。",
+        extra_scripts=(
+            "scripts/slm/hwverify_halfplane_20261214.py",
+            "scripts/slm/hwverify_s1b_discriminators_20261209.py",
+        ),
+    ),
     "report/shape_trials/target_phase_tool_20261211/commands.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；本方向完整执行命令与退出码记录",
