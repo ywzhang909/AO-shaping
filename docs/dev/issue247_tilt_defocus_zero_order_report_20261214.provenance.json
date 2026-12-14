@@ -1,0 +1,19 @@
+{
+  "issue": 247,
+  "report": "docs/dev/issue247_tilt_defocus_zero_order_report_20261214.md",
+  "capture_date": "2026-12-12",
+  "frames": 13,
+  "repeats_per_frame": 5,
+  "offline_dir": "data/debug/issue247_zero_order_calib_20261212",
+  "artifacts": [
+    {"script": "gauss2d_fit_20261212b_v2.py", "result": "gauss2d_fit_20261212b_v2.json", "role": "零级与瓣的二维高斯拟合（主口径）"},
+    {"script": "lobe_direction_20261212b.py", "result": "lobe_direction_20261212b.json", "role": "瓣方向"},
+    {"script": "correction_residual_20261212b.py", "result": "correction_residual_20261212b.json", "role": "零级叠加校正残差"},
+    {"script": "zero_order_stability_20261212b.py", "result": "zero_order_stability_20261212b.json", "role": "零级稳定性"},
+    {"script": "replay_zero_order_20261212b.py", "result": "replay_zero_order_20261212b.json", "role": "窗口回放"},
+    {"script": "zero_order_identity_20261212b.py", "result": "zero_order_identity_20261212b.json", "role": "口径一致性"}
+  ],
+  "code_commit": "ac269190",
+  "device_used_for_report": false,
+  "thresholds_changed": false
+}
