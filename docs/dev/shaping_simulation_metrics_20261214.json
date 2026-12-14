@@ -1,0 +1,76 @@
+{
+  "model": "FrozenDefocusForward.predict",
+  "kind": "simulation (model self-consistency), not a bench measurement",
+  "checkpoint": "data/debug/slm_transfer/20261211_205924/fit/frozen_parameters.json",
+  "reference_frame": "data/debug/target_phase_bench_capture_20261209/run_20261210T020143Z/flat_pre.npy",
+  "pupil_gate": {
+    "centre_px": [
+      1050.0,
+      712.5
+    ],
+    "radius_px": 262.0,
+    "disc_nodes": 3363
+  },
+  "window_px": 221,
+  "grid_size": 240,
+  "target": "target array stored in data/debug/target_phase_bench_capture_20261209/phases/{shape}_seed.npz",
+  "optimiser": {
+    "kind": "Adam on the normalised target distribution",
+    "steps": 600,
+    "lr": 0.08,
+    "loss": "sum((p - t)^2) * 1e4"
+  },
+  "exposure_ms": 1.0,
+  "zero_order": {
+    "centroid_xy": [
+      114.21,
+      116.76
+    ],
+    "fwhm_x": 9.0,
+    "fwhm_y": 8.0
+  },
+  "results": {
+    "square": {
+      "pearson": 0.9350991236531544,
+      "cv_in_mask": 0.32828348115202605,
+      "ee_roi": 0.8067802597900249,
+      "iou_halfmax": 0.6668649613325401,
+      "mask_pixels": 1681,
+      "pred_pixels": 1121,
+      "phase": {
+        "std": 1.366966660345649,
+        "min": -5.023985385894775,
+        "max": 6.0528645515441895,
+        "disc_nodes": 3363
+      }
+    },
+    "star": {
+      "pearson": 0.898494802093397,
+      "cv_in_mask": 0.3589316247773251,
+      "ee_roi": 0.7220848840150154,
+      "iou_halfmax": 0.702,
+      "mask_pixels": 497,
+      "pred_pixels": 354,
+      "phase": {
+        "std": 1.4236145060726335,
+        "min": -7.171212196350098,
+        "max": 5.584836483001709,
+        "disc_nodes": 3363
+      }
+    },
+    "triangle": {
+      "pearson": 0.9292506204207024,
+      "cv_in_mask": 0.3225021811667306,
+      "ee_roi": 0.7977720110090125,
+      "iou_halfmax": 0.7559523809523809,
+      "mask_pixels": 504,
+      "pred_pixels": 381,
+      "phase": {
+        "std": 1.4411176829464087,
+        "min": -6.965567111968994,
+        "max": 5.051405906677246,
+        "disc_nodes": 3363
+      }
+    }
+  }
+}

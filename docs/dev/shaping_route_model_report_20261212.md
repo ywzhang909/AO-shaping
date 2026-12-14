@@ -1,11 +1,15 @@
 # 整形当前最优路线与模型结构（2026-12-12）
 
+![整形光束整形示意](shaping_report_cover_20261214.png)
+
+**封面**　SLM 光束整形示意：入射激光经面板整形、聚焦为远场光斑（生成式示意图，示意性质）。
+
 > 范围：2026-11-20 至 2026-12-04 整形速度探索。依据：`agent_notes_20261129.md` 起的日记录、`unified_shaping_measurement_standard_20261201.md` §8（归档于 `docs/dev/_archive/forward_model_judgement_docs/`）、`sota_integration_method_20261210.md`，以及 `report/shape_trials/` 下的分析报告。本报告为离线汇总，未占用 SLM / CCD / 激光，未做设备实验。
 
 <!-- provenance:start -->
 > **生成方式**: 人工撰写（离线汇总，未做设备实验）
 > **运行环境**: 离线；无新增硬件实验、训练或离线测量
-> **说明**: 路线与模型结构综述，附文献方法对比与高功率/矢量调控研究路线
+> **说明**: 路线与模型结构综述（含前向预测模型结构总览与三泳道分图、同模型同目标仿真验证、实测光斑与 GS/模型对照），附文献方法对比与高功率/矢量调控研究路线；全部为对既有捕获/冻结检查点的离线分析，未做新设备实验
 > **页面**: http://127.0.0.1:3425/a/7ybpeecyq473vy2g42ulpgq2si/
 <!-- provenance:end -->
 
@@ -38,6 +42,64 @@
 ![整形模型结构](shaping_model_structure_20261212.png)
 
 **图 2**　整形模型结构：物理前向、误差参数、反演层与验收指标的装配关系。源文件 `shaping_model_structure_20261212.drawio`。
+
+### 3.1 前向预测模型结构
+
+前向预测模型是反演层求解「相位 → 远场」映射的固定物理底座，记为 `FrozenDefocusForward`。它不持有可训练参数，唯一对输入相位可微的叶子即传入相位本身；模型结构分**命令侧、传播侧、相机侧**三段，核心约束是「一次 FFT 为唯一光传播」。
+
+**（1）命令侧（相位预处理，不上传播）**
+
+输入相位为 SLM 控制网格（240×240）上的弧度相位，并允许外置叠加 `focus_phase`（离焦）与 `carrier_phase`（载波）两项。`total_phase_grid` 先合成命令总相位；随后应用低频对比度项 `lowfreq_gain`（默认 1.0 即恒等，仅在需要压低命令相位低频对比时启用），作用在面板布局前的命令上。再经面板布局填充、裁剪到 1200×1920 实际显示区域（按面板真实显示采样，不做缩放）。最后施加**光瞳门控**：照明盘内保留原相位，盘外置为 piston（常数相位），门控为前向之上的后处理层，不增加任何 FFT。该门控针对实测受照光瞳与模型假定高斯振幅不一致的问题（实测受照光瞳为半径约 262 px 的硬边盘，而模型默认高斯振幅覆盖整块面板，盘外命令相位不附着光、只能把零级搬走，是 20261128 pilot 上模型预测与实测偏离的主因之一）。
+
+**（2）传播侧（一次 FFT 为唯一光传播）**
+
+面板命令相位先经 SLM 非线性展开（`φ_eff = φ + a·sinφ + b·sin2φ`，系数由拟合冻结），叠加菲涅尔离焦焦度与残余 Noll 像差项。随后以高斯振幅（中心、宽度由参数给定）乘以相位项构造入射复场 `field = A·exp(i·φ)`，可叠加幅度门控截断。复场进入唯一一次 FFT（`focal_intensity`，Fraunhofer 传播，FFT 尺寸 1024×1024），输出频域辐照度，再经 `irradiance_scale / axial_scale²` 标度（轴向偏移与参考曲率修正）。反传有伴随计算，预算单独计，不混入「一次前向」口径。
+
+**（3）相机侧（采样与后处理）**
+
+频域辐照度经 `sample_intensity` 重采样到相机像素网格（含面板→相机线性映射 `ramp_matrix` 的逆映射，映射在模型构造时一次性建立）。随后施加 Blaze 低通核（可分离 25×25 高斯卷积，σ 存参为实际 σ 的一半，属历史约定；现提供按实测平场 FWHM 配置的 actual-sigma 接口，两条路径不混用）。最后做增益与背景线性后处理 `result = sampled·gain + background`，可选 bias_counts 与曝光归一。输出为相机采样网格上的预测强度，对输入相位可微。
+
+**冻结参数（`FrozenDefocusParameters`）** 分为四类：几何/传播（`defocus_diopter`、`origin_xy`、`axial_reference_curvature_diopter`、`grid_size=240`、`fft_size=1024`、`pixel_samples=3`、`ramp_matrix`）；振幅/相位（`amplitude_center_xy`、`amplitude_width_xy`、`slm_axial_offset_m`、`residual_noll_radians`、`slm_phase_a/b`、`lowfreq_gain/sigma`、`phase_sign`）；相机（`sigma_ccd_px`、`blaze_sigma_actual_ccd_px`、`gain`、`background`、`bias_counts`）；门控（`pupil_gate`、`amplitude_gate`，幅度门控默认关）。
+
+**结构边界**：类自身不持有可训练参数；一次 FFT 是唯一光传播，反传有伴随计算、预算单独计；光瞳门控、幅度门控、低频对比度均为前向之上的后处理层，不增加传播面；前向与光瞳冻结后，反演层（Adam / 圆周平滑近端梯度 / 网络）在其外围适配，不修改传播物理、不用目标测试帧调支撑。
+
+![前向预测模型结构（总览）](shaping_forward_model_structure_20261214_overview.png)
+
+**图 3**　前向预测模型三段结构总览（FrozenDefocusForward）：命令侧（相位预处理与光瞳门控）、传播侧（SLM 展开、离焦、高斯振幅入射、唯一一次 FFT 1024×1024）、相机侧（采样、Blaze 低通、增益背景与输出）。三条泳道分图见图 3-1～图 3-3，源文件 `shaping_forward_model_structure_20261214.drawio`（4 页：总览、命令侧、传播侧、相机侧）。
+
+![命令侧](shaping_forward_model_structure_20261214_lane_command.png)
+
+**图 3-1**　命令侧：合成命令总相位 → 低频对比度（默认恒等）→ 面板布局填充裁剪至 1200×1920 显示区（不缩放）→ 光瞳门控（照明盘内保留、盘外置 piston，后处理层不加 FFT）。输入为 SLM 控制网格 240×240 弧度相位。
+
+![传播侧](shaping_forward_model_structure_20261214_lane_propagation.png)
+
+**图 3-2**　传播侧：SLM 非线性展开 → 叠加离焦与残余 Noll 像差 → 高斯振幅入射复场 → 唯一一次 FFT 1024×1024（Fraunhofer 传播）→ 辐照度标度。
+
+![相机侧](shaping_forward_model_structure_20261214_lane_camera.png)
+
+**图 3-3**　相机侧：重采样到相机像素网格（ramp_matrix 逆映射）→ Blaze 低通核（可分离 25×25 高斯）→ 增益与背景线性后处理 → 输出相机采样网格上的预测强度。
+
+### 3.2 前向模型仿真验证与实测对照
+
+**（1）同模型同目标仿真（模型自洽，非实测）**：用 `FrozenDefocusForward.predict` 对 `data/debug/target_phase_bench_capture_20261209/phases/{shape}_seed.npz` 存储的目标做 Adam 反演（600 步，lr 0.08，loss=Σ(p−t)²×1e4），再以冻结 checkpoint 前向预测该目标对应的命令相位。仿真口径与基准一致：`grid_size=240`、光瞳门控 R=262 px @ (1050, 712.5)、窗口 221 px、曝光 1.0 ms。三项冻结指标（Pearson / CV / EE(ROI) / IoU 半峰）见各图注与 `shaping_simulation_metrics_20261214.json`。**边界声明**：此为单一仿真前向模型的自身一致性检查，**不是本台 bench 的代理**；结论仅用于同模型内相对排序，不用于推断上机性能（详见 §5.2 边界声明）。
+
+![方形仿真](shaping_simulation_square_20261214.png)
+
+**图 3-4**　方形目标的前向模型仿真：左=目标（seed.npz 存储，bbox 41 px），中=命令相位（包裹到 (−π, π]，仅调制盘内，240×240 控制网格的 73×73 调制盘），右=FrozenDefocusForward.predict 预测强度。Pearson 0.935，CV 0.328，EE(ROI) 0.807，IoU(半峰) 0.667。
+
+![星形仿真](shaping_simulation_star_20261214.png)
+
+**图 3-5**　星形目标的前向模型仿真（同口径）。Pearson 0.898，CV 0.359，EE(ROI) 0.722，IoU(半峰) 0.702。
+
+![三角形仿真](shaping_simulation_triangle_20261214.png)
+
+**图 3-6**　三角形目标的前向模型仿真（同口径）。Pearson 0.929，CV 0.323，EE(ROI) 0.798，IoU(半峰) 0.756。
+
+**（2）实测光斑与 GS/模型对比（真实 bench 测量）**：`run_20261210T020143Z` 的 plan_a 帧（`camera_xy.npy` 采样网格，221×221 窗口），每形状取 no command（零帧）/ GS seed / model final 三档，基线为同形状零帧的第 1 百分位。
+
+![实测与 GS/模型对比](shaping_bench_vs_gs_20261214.png)
+
+**图 3-7**　实测光斑对比：三形状 × 三档（no command / GS seed / model final），221×221 窗口，1st 百分位基线。相对零帧，GS 与 model final 的 target Pearson 均提升（方形 0.343→0.535，星形 0.544→0.635，三角形 0.570→0.728），CV 同步下降（更平），但 EE(ROI) 略降（峰被整形展宽、能量外扩）——与该批次「短闭环 CV 更平但 EE 下降」的既有结论一致。GS 与 model final 两档数值接近（final 由 GS seed 派生，非独立解）。指标见 `shaping_bench_vs_gs_20261214.json`。
 
 ## 4. 速度与效果口径表
 

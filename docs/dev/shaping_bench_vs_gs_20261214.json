@@ -1,0 +1,117 @@
+{
+  "kind": "bench measurement (plan_a frames, run_20261210T020143Z)",
+  "window": "221x221, camera_xy.npy sampling grid",
+  "baseline": "1st percentile of the same-shape zero frame",
+  "roles": {
+    "zero": {
+      "suffix": "_0_zero",
+      "label": "no command"
+    },
+    "gs": {
+      "suffix": "_1_self",
+      "label": "GS seed phase"
+    },
+    "final": {
+      "suffix": "_1_self",
+      "label": "model final phase"
+    }
+  },
+  "results": {
+    "square": {
+      "target_mask_px": 1681,
+      "roles": {
+        "zero": {
+          "label": "no command",
+          "source": "plan_a/square_seed_0_zero.npy",
+          "target_pearson": 0.34264141270252263,
+          "cv": 2.375981773784351,
+          "ee_roi": 0.6377406918320876,
+          "window_total": 376363.0,
+          "peak": 2923.0
+        },
+        "gs": {
+          "label": "GS seed phase",
+          "source": "plan_a/square_seed_1_self.npy",
+          "target_pearson": 0.535453441802515,
+          "cv": 1.4258743067911626,
+          "ee_roi": 0.571658740328885,
+          "window_total": 373018.0,
+          "peak": 1558.0
+        },
+        "final": {
+          "label": "model final phase",
+          "source": "plan_a/square_final_1_self.npy",
+          "target_pearson": 0.5348835626383008,
+          "cv": 1.4290566871934103,
+          "ee_roi": 0.5608973845422548,
+          "window_total": 374466.0,
+          "peak": 1514.0
+        }
+      }
+    },
+    "star": {
+      "target_mask_px": 497,
+      "roles": {
+        "zero": {
+          "label": "no command",
+          "source": "plan_a/star_seed_0_zero.npy",
+          "target_pearson": 0.5441548910503389,
+          "cv": 1.1494901865180538,
+          "ee_roi": 0.5856697628379766,
+          "window_total": 326317.0,
+          "peak": 2714.0
+        },
+        "gs": {
+          "label": "GS seed phase",
+          "source": "plan_a/star_seed_1_self.npy",
+          "target_pearson": 0.6348542376757553,
+          "cv": 0.8294766159390993,
+          "ee_roi": 0.4414388027858537,
+          "window_total": 324353.0,
+          "peak": 1357.0
+        },
+        "final": {
+          "label": "model final phase",
+          "source": "plan_a/star_final_1_self.npy",
+          "target_pearson": 0.6310378505676985,
+          "cv": 0.8351358613163083,
+          "ee_roi": 0.4384180292761583,
+          "window_total": 317528.0,
+          "peak": 1345.0
+        }
+      }
+    },
+    "triangle": {
+      "target_mask_px": 504,
+      "roles": {
+        "zero": {
+          "label": "no command",
+          "source": "plan_a/triangle_seed_0_zero.npy",
+          "target_pearson": 0.5704247343484703,
+          "cv": 1.1647345746477675,
+          "ee_roi": 0.5552827796639306,
+          "window_total": 372304.0,
+          "peak": 2790.0
+        },
+        "gs": {
+          "label": "GS seed phase",
+          "source": "plan_a/triangle_seed_1_self.npy",
+          "target_pearson": 0.7282590947023208,
+          "cv": 0.7529591794115572,
+          "ee_roi": 0.4626459843728611,
+          "window_total": 372557.0,
+          "peak": 1467.0
+        },
+        "final": {
+          "label": "model final phase",
+          "source": "plan_a/triangle_final_1_self.npy",
+          "target_pearson": 0.727019444721984,
+          "cv": 0.7606195148777769,
+          "ee_roi": 0.46868748588658793,
+          "window_total": 376415.0,
+          "peak": 1505.0
+        }
+      }
+    }
+  }
+}
