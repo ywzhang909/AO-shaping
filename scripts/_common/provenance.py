@@ -86,6 +86,19 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/window3_clip_review_20261214/window3_clip_review_20261214.md": ReportProvenance(
+        script="scripts/offline/window3_clip_review_20261214.py",
+        command=r".venv\Scripts\python.exe scripts/offline/window3_clip_review_20261214.py",
+        environment="离线；只读 data/capture/pupil_geom_rotation_20261214/knee，未占用 SLM/CCD/激光（输入数据为 2026-12-14 硬件窗口③实测）",
+        note=(
+            "复核窗口③ C 步盘径扫描 r*=700 px 为面板边缘裁切伪影（裁切起点 375.5 px）；正文与 analysis.json 人工撰写/脚本生成。"
+            "同窗口硬件证据：data/capture/pupil_geom_rotation_20261214/ 与 data/capture/pupil_geom_rotation_20261214_c/（C 步载荷、设备释放记录）。"
+        ),
+        extra_scripts=(
+            "scripts/slm/hwverify_geom_rotation_20261211.py",
+            "scripts/slm/hwverify_halfplane_20261214.py",
+        ),
+    ),
     "report/shape_trials/target_phase_tool_20261211/commands.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；本方向完整执行命令与退出码记录",
