@@ -46,17 +46,43 @@
 | **#266** `[闭环双权重设计]` | 评论，**保持开放** | 12-13 设计文档落盘（266 行，未提交）：两权重分工 / 交替节奏 / 最小闭环 / 实验系统硬约束冻结，`issue_manifest.json` 登记，T-106/T-107 术语登记；G1 SLM `-10002` 已解除（见 #264），但实验系统采集未放行、A/B 离线单测与回灌闭环模拟未做；12-14 离线已完成：A 权重与回灌数据流（`test_dual_weight_offline_sim.py` 5 项，S2 合成数据）与 B 权重实拟合覆盖（`test_fit_flat_origin.py` 未 mock 拟合器 + `test_fit_f02_f04.py` 差分监督项），提交 `ac269190`；实验系统部分待 #254/#247 放行 | [#266 评论](https://github.com/ywzhang909/AO-shaping/issues/266#issuecomment-7677607427) |
 | #263 / #260 / #234 / #238 | 本轮无动作 | 本轮报告未推进或修正这些 issue 的判据（#260 的 β CI / 模板门已在 12-07 覆盖；#263 nuisance 已在 12-11 原点对齐覆盖；#234/#238 灰度一致性离线部分 12-14 已由测试固定，见上表第 4 行） | — |
 
+## 12-14 / 12-15 任务执行情况（当日报告与证据）
+
+| # | 工作项 | 证据 | 裁定 | 状态边界 |
+|---|---|---|---|---|
+| 1 | **旋转后刀口复测 r1 实测（设备窗口 12-14 20:50–20:53）** | `data/capture/pupil_geom_rotation_20261214/knife_recheck_r1/PUPIL_KNIFE_VERDICT.md`、`pupil_knife_manifest.json`（提交 6d648071） | `PUPIL_EDGE_UNCONVERGED`（x/y C4_monotone_fall、C5b_fit_stability、C6_centre_prior 未过）；冻结 v2 重判 V5 / V8 未过 | 判据 V1–V8 未放宽；r1 的 R/s/W 数值全部未采纳；设备收尾 slm_closed/camera_closed/lock_released=true，22:06 事后核查台架空闲 |
+| 2 | **r1 未收敛的离线成因诊断（12-15 01:09，只读 r1 帧）** | `report/shape_trials/pupil_knife_r1_diagnosis_20261215/README.md`、`scripts/slm/knife_r1_diagnose_20261215.py`（单测 40 passed） | V8 主因为平台电平估计量（W 沿 X 130.0–196.0、Y 228.7–380.5 px，Y 敏感度约 X 的 2.3 倍），次因为固定方窗测弦面积；V5 属信息量问题（corr(R,s)=−0.99998、se(R)=11912 px）；两轴共享 R 椭圆检验 Δχ²=0.729 不显著 → 测量设计与估计口径问题，不是光路故障；**r1 仍判失败** | 只改测量设计、不改判据；下一版预注册见第 3 行 |
+| 3 | **刀口复测 v1/v2 预注册 + 两份勘误（离线）** | `pupil_centre_knife_recheck_prereg_v2_20261214.md` + `_addendum`、v1 + `_addendum`（提交 1cda3ebd） | H1（中心约 (987–1007, 660–720)）来源已冻结；r2 测量设计要求按诊断 §6.1 冻结 | 4 份计划补登记 `issue_manifest.json`（绑定 #267）；判据未放宽 |
+| 4 | **window3 盘径扫描复核 + 调制比裁定（离线）** | `report/shape_trials/window3_clip_review_20261214/precheck_ratio_ruling_20261214.md`；新几何调制预检 `modulation_precheck_postrotation_prereg_20261214.md`（未实测） | S1b 0.808 记为**旋转前基准、已失效**（同中心重跑 0.31931、新中心 halfplane 0.95922，差异来自几何）；C 步 r\*=700 px 处盘 20.8% 越出面板，膝值不作受照光瞳半径 | `MOD_RATIO_GATE_HI=0.95` 未改动；C 步盘径扫描重新冻结待新预注册 + 实测 |
+| 5 | **#221 目标相位网络机上对比 v4（设备窗口）** | `report/shape_trials/target_phase_net_20261214/README.md`、`data/debug/target_phase_net_machine_20261214/comparison_v4/REPORT_v4.md`（提交 841ea654） | net 与 net_tto 三指标联胜 **0/10**（cross、star 各 0/5），组级联胜 false；EE 与 Pearson 网络占优，`CV↓` 因迁移盘 core_cv≈0.00277 结构性不可达 | E_flat_new=0.022 ms、E_new=1.2 ms；分母线性外推 54.5455，三方法共用；判据未放宽 |
+| 6 | **前向模型物理保真审计（离线）** | `report/shape_trials/physical_fidelity_audit_20261214/README.md`（提交 21765dd5，定向 6 passed） | 相位门控获实测支持、幅度门控有反证而当前前向同时启用两种门控（优先级 1 → 同相位门控消融）；软件窗无权求和与原生全帧能量面积单位缺口；CV 分母须逐版本核对 | 不改冻结实现、不重裁机上候选；修复后数值另列版本，不反向覆盖既有判据 |
+| 7 | **#266 双权重闭环 S0–S4 离线编排（离线）** | `report/shape_trials/dual_weight_loop_offline_20261214/`（提交 a6b59f20、6e00912d） | 判定**证据不足、不能上机**（两项判据均未机械达标）；S2 为合成/存量数据只验证数据流 | 编排 12 passed、闭环仿真 5 passed、B 权 52 passed；A 权基准 1 failed：`test_minimal_bench_runs_end_to_end` → `ValueError: 面板→网格往返不严格相等（最大偏差 7.55715）`（`offline_sota_bench_20261210.py:135`） |
+| 8 | **整形路线报告更新（离线）** | `docs/dev/shaping_route_model_report_20261212.md` §2.1（2026-12-14 补充）、§8.1 | 网络价值 = 强初始 + 部分形状约 3 倍步数加速（离线留出集 12 例：CV＋Pearson 两指标胜、EE 微幅劣，三指标联胜不成立）；下一重点为物理保真（标定、光瞳门控、实测 PSF 尺度） | 全部为模型空间结论，不构成机器性能证明 |
+
+## 12-14 / 12-15 issue 状态同步
+
+| Issue | 动作 | 理由摘要 | 评论链接 |
+|---|---|---|---|
+| **#221** | 评论，**保持开放** | v4 机上对比三指标联胜 0/10（负结果）；失败在 `CV↓` 结构性不可达（迁移盘 core_cv≈0.00277），非网络无结构；EE/Pearson 网络占优；路线收敛到物理保真优先 | [#221 评论](https://github.com/ywzhang909/AO-shaping/issues/221#issuecomment-7709202947) |
+| **#266** | 评论，**保持开放** | S0–S4 编排完成但判定「证据不足、不能上机」；A 权基准 1 failed（面板→网格往返最大偏差 7.55715），须先修往返口径再重跑 | [#266 评论](https://github.com/ywzhang909/AO-shaping/issues/266#issuecomment-7709133710) |
+| **#259** | 评论，**保持开放** | 物理保真审计：相位门控获实测支持、幅度门控有反证；优先级 1 = 同相位门控消融（同留出帧门控对照）；未改冻结实现、未重裁机上候选 | [#259 评论](https://github.com/ywzhang909/AO-shaping/issues/259#issuecomment-7709204125) |
+| **#267** | 评论，**保持开放** | r1 判 `PUPIL_EDGE_UNCONVERGED`；成因已离线诊断（估计量主因 + 固定窗弦面积次因；V5 R–s 简并）；v2 预注册与脚本就绪；window3 S1b 0.808 判失效、r\*=700 px 面板越界 20.8% 裁定 | [#267 评论](https://github.com/ywzhang909/AO-shaping/issues/267#issuecomment-7709128449) |
+| **#258** | 本轮无动作 | 掩膜等式测试仍未写（`box/core == target>0.5 + binary_erosion(..., iterations=2)` 的多形状逐位一致断言缺失），验收未满足 | — |
+| **#265 / #263 / #260 / #234 / #238 / #235 / #264 / #254 / #247** | 本轮无动作 | 本轮证据未推进或修正这些 issue 的判据（#265 已于 12-10 关闭；#263/#260 已由 12-11 原点对齐与 12-07 β CI 覆盖；#234/#238 灰度一致性离线部分 12-14 已由测试固定） | — |
 ## 当前下一工作块（按依赖排序）
 
-1. **共同曝光方案重定与平场饱和诊断（设备，最高优先）**：1.061 ms 下平场已饱和（4095 / 751 px）、整形盘合规，差异原因需先诊断（整形盘能量集中度 / 分布差异）；诊断完成前跨形状比较沿用各自合规曝光 + 外推平场分母口径，并在报告标注「估算比值，非实测同曝光」。
-2. **光瞳门控整形采集（设备）**：预注册已冻结、+1 边界观测量已定界（E1 饱和膝 r\*=480 px，r99 不用）；门禁（同口径重测偏差 >2 px 则重测重算、同曝光暗场 ≥20 帧、参考质心漂移 ≤1.0 px、G1 六步标定记录）；采集前不建 `bench.lock`、`--dry-run`/`--live` 分离、不因离线或旧批数据回改阈值。
-3. **L2 模板失配调查（设备，专门无并发窗口）**：SLM 面板 / 驱动板相位保持 5 帧 + 驱动板 ID 告警 + 漂移重采；不与其它车道共享窗口（相机独占冲突先查并发写入活动再开相机）。
-4. **#247 接入可微前向（离线代码侧）** — 12-14 已完成：`slm_shift` 入前向（ac269190）、盒内质心 / 二维拟合 / 零级复场叠加均已落地，报告与溯源见 `docs/dev/issue247_tilt_defocus_zero_order_report_20261214.md`；剩余：约 2.1° 旋转写入几何、离焦不对称归因（设备）。原文：`shift_phase` 写入前向、零级 argmax→box centroid 替换；补 y 方向瓣探测（或二维拟合）；本轮 tilt/defocus 数据补报告并做溯源登记。
-5. **相机原点对齐落地（离线代码侧）** — 12-14 已完成（ac269190：冻结前向 `flat_peak_origin` + fit/workflow 平场原点，`test_fit_flat_origin.py`）。原文：flat_peak 原点写入冻结前向参数 / 相机原点 / 采样网格（已证修复 star R180/R220/R262 联合判定 False→True）；checkpoint 原点仅历史对比保留。
-6. **共同曝光配对验收（#254 P0 三层分组）**：待双门与 #247 放行后执行，2×2 交错物理配对比较。
-7. **光束质量 P4/P5**：待设备窗口，按 `beam_quality_optimization_plans_20261211.md` §5 顺序执行，冻结判据不退。
-8. **灰度编码一致性（#235/#238，离线）** — 12-14 离线部分已完成：唯一入口为 `phase_after_slm_encoding(1023, 993)`，993 灰度对应 1.0302φ + 0.1898 的差异已由测试固定；实测比较中显式保留该差异，待设备。原文：`shift_phase` 写前向、零级 argmax→box centroid；新盘 993 灰度回放与旧弧度编码差异在实测比较中显式保留。
-9. **#266 双权重闭环离线验证（离线，不占设备）** — 12-14 A 权重与回灌数据流离线测试已完成（`test_dual_weight_offline_sim.py`，S2 为合成数据，只验证数据流）；B 权重（`fit.fit` → `build_fit_model` → `PhysicalForwardFit` 实拟合）由 `test_fit_flat_origin.py::test_fit_records_flat_peak_origin_in_provenance_and_checkpoint` 在合成数据集上实跑（未 mock 拟合器）、`test_transfer_adaptation.py` 实调 `fit_adaptive`（其内层 `fit` 被替换）、`test_fit_f02_f04.py` 覆盖差分监督项；`test_refit_transfer_forward.py` 只把拟合器 mock 掉验 CLI 与溯源门禁，不构成 B 权重拟合覆盖；实验系统部分待放行。原文：设计口径已冻结，先做 A/B 离线单测与存量数据回灌闭环模拟（设计文档 §7 命令，执行前先对照脚本 argparse 核实参数）；实验系统采集待 #254/#247 放行与窗口批准。
+1. **旋转后光瞳边缘几何闭环（#267，设备窗口，最高优先）**：r1 已判未收敛且 r1 的 R/s/W 数值全部未采纳；重采 r2 按诊断 §6.1 的测量设计修正（扫描起点落在真实平台且平台段各 ≥3W、每 W 采样 ≥25 点、32/64/96 三个一级窗半宽联合拟合、零级单独记账、两轴同窗同曝光），**判据 V1–V8 不改**；半平面遮挡×blaze 采集（两轴×两遍，同通道 d\* 差 ≤4 px）与 r2 的先后由窗口计划决定；前置：新几何调制预检未实测，须在采集前完成。
+2. **共同曝光方案重定与平场饱和诊断（设备，最高优先）**：1.061 ms 下平场已饱和（4095 / 751 px）、整形盘合规，差异原因需先诊断（整形盘能量集中度 / 分布差异）；诊断完成前跨形状比较沿用各自合规曝光 + 外推平场分母口径，并在报告标注「估算比值，非实测同曝光」。
+3. **光瞳门控整形采集（设备）**：预注册已冻结、+1 边界观测量已定界（E1 饱和膝 r\*=480 px，r99 不用）；门禁（同口径重测偏差 >2 px 则重测重算、同曝光暗场 ≥20 帧、参考质心漂移 ≤1.0 px、G1 六步标定记录）；采集前不建 `bench.lock`、`--dry-run`/`--live` 分离、不因离线或旧批数据回改阈值。
+4. **L2 模板失配调查（设备，专门无并发窗口）**：SLM 面板 / 驱动板相位保持 5 帧 + 驱动板 ID 告警 + 漂移重采；不与其它车道共享窗口（相机独占冲突先查并发写入活动再开相机）。
+5. **双权重闭环往返口径修复（离线，#266）**：先修「面板→网格往返不严格相等（最大偏差 7.55715）」——按 `docs/dev/coding_conventions.md` 改为带明确容差的断言并在文档记录理由，或修正往返实现——再重跑 S0–S4；两项判据未机械达标前不申请上机窗口。
+6. **物理保真优先级 1：同相位门控消融（离线优先）**：同留出帧上对比相位门控 / 幅度门控 / 双门控的峰值、总能量、EE、CV、Pearson 与两两排序；配合采样面积缺口（新增原生像素 EE 列）与 CV 分母双口径输出（见 #259 评论）。离线对照通过后再谈冻结前向修改与机上候选。
+7. **#247 接入可微前向（离线代码侧）** — 12-14 已完成：`slm_shift` 入前向（ac269190）、盒内质心 / 二维拟合 / 零级复场叠加均已落地，报告与溯源见 `docs/dev/issue247_tilt_defocus_zero_order_report_20261214.md`；剩余：约 2.1° 旋转写入几何、离焦不对称归因（设备）。原文：`shift_phase` 写入前向、零级 argmax→box centroid 替换；补 y 方向瓣探测（或二维拟合）；本轮 tilt/defocus 数据补报告并做溯源登记。
+8. **相机原点对齐落地（离线代码侧）** — 12-14 已完成（ac269190：冻结前向 `flat_peak_origin` + fit/workflow 平场原点，`test_fit_flat_origin.py`）。原文：flat_peak 原点写入冻结前向参数 / 相机原点 / 采样网格（已证修复 star R180/R220/R262 联合判定 False→True）；checkpoint 原点仅历史对比保留。
+9. **共同曝光配对验收（#254 P0 三层分组）**：待双门与 #247 放行后执行，2×2 交错物理配对比较。
+10. **光束质量 P4/P5**：待设备窗口，按 `beam_quality_optimization_plans_20261211.md` §5 顺序执行，冻结判据不退。
+11. **灰度编码一致性（#235/#238，离线）** — 12-14 离线部分已完成：唯一入口为 `phase_after_slm_encoding(1023, 993)`，993 灰度对应 1.0302φ + 0.1898 的差异已由测试固定；实测比较中显式保留该差异，待设备。原文：`shift_phase` 写前向、零级 argmax→box centroid；新盘 993 灰度回放与旧弧度编码差异在实测比较中显式保留。
+12. **#266 双权重闭环离线验证（离线，不占设备）** — 12-14 S0–S4 编排已完成、判定证据不足不能上机（见上表第 7 行）；B 权重拟合覆盖：`test_fit_flat_origin.py::test_fit_records_flat_peak_origin_in_provenance_and_checkpoint` 在合成数据集上实跑（未 mock 拟合器）、`test_transfer_adaptation.py` 实调 `fit_adaptive`、`test_fit_f02_f04.py` 覆盖差分监督项；`test_refit_transfer_forward.py` 只 mock 拟合器验 CLI 与溯源门禁。原文：设计口径已冻结，先做 A/B 离线单测与存量数据回灌闭环模拟；实验系统采集待 #254/#247 放行与窗口批准。
 
 ## 单次采集计划入口
 
