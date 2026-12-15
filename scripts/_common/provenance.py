@@ -86,6 +86,23 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/target_phase_existing_analysis_20261215/README.md": ReportProvenance(
+        script="scripts/slm/target_phase_existing_analysis_20261215.py",
+        command=r".venv\Scripts\python.exe scripts/slm/target_phase_existing_analysis_20261215.py",
+        environment="离线；只读两次新采集与既有裁决的原始帧、清单与相位盘，未占用SLM/CCD/激光",
+        note=(
+            "既有采集证据离线核验与复算：逐帧哈希、帧数、饱和、曝光与指标最大数值差均为0；"
+            "调制预检通过、半平面两遍半径差4.467237186219052像素超4.0像素保持硬失败、"
+            "第四版三指标联合判据保持负；诊断指出第一遍曲线拟合半径相对差11.33%越10%门限，"
+            "零级能量占比0.70%至0.85%且不落入目标框，抑制可行性须下次上机实测。"
+        ),
+        extra_scripts=(
+            "tests/ao_shaping/slm/test_target_phase_existing_analysis_20261215.py",
+            "scripts/slm/hwverify_halfplane_20261214.py",
+            "scripts/slm/modulation_precheck_postrotation_20261214.py",
+            "scripts/slm/target_phase_net_20261214/analyze_machine_v4.py",
+        ),
+    ),
     "report/shape_trials/pupil_knife_r1_diagnosis_20261215/README.md": ReportProvenance(
         script="scripts/slm/knife_r1_diagnose_20261215.py",
         command=r".venv\Scripts\python.exe scripts/slm/knife_r1_diagnose_20261215.py --out-dir data/capture/pupil_geom_rotation_20261214/knife_r1_diagnosis_20261215",
