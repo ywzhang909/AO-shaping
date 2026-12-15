@@ -75,6 +75,7 @@ Device discipline (docs/dev/hardware_discipline.md):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import sys
@@ -147,6 +148,10 @@ MOD_RATIO_GATE_LO = 0.05       # <= 此值 => 测量退化（不应出现）
 
 # 两遍 r* 一致性（固定，不放松）
 TWO_PASS_R_TOL = 4.0
+# 两遍 d* 位移门（#267 冻结 §2.2：|d*1 - d*2| <= 4.0 px）
+TWO_PASS_DSTAR_TOL = 4.0
+# d* 定义（§1.3）：E 从信号范围顶落到 5%（95% 下降）处的边界位置
+DSTAR_LEVEL_FRAC = 0.05
 
 MAX_EXPOSURE_MS = 5.0
 EXPOSURE_CAP_MS = 0.1          # 本轮硬上限（任务要求 <= 0.1 ms）
@@ -241,6 +246,44 @@ def _crossings(
                 )
             )
     return out[0], out[1]
+
+
+def d_star_position(xs: np.ndarray, E: np.ndarray, frac: float = DSTAR_LEVEL_FRAC) -> float:
+    """#267 §1.3: boundary position where E falls 95% of its range (5% remaining)."""
+    xs = np.asarray(xs, dtype=np.float64)
+    E = np.asarray(E, dtype=np.float64)
+    e_lo, e_hi = float(E.min()), float(E.max())
+    rng = e_hi - e_lo
+    if rng <= 1e-9:
+        return float("nan")
+    level = e_lo + float(frac) * rng
+    d_star, _ = _crossings(xs, E, level, level)
+    return float(d_star)
+
+
+def _assert_edges_in_panel(axis: str, edges: np.ndarray) -> None:
+    """#267 §1.2: boundary line stays inside the panel with sampling margin."""
+    dim = PANEL_W if axis == "x" else PANEL_H
+    e_min, e_max = float(edges.min()), float(edges.max())
+    if edges.size == 0 or e_min < 10.0 or dim - e_max < 10.0:
+        raise ValueError(
+            f"axis={axis} sweep [{e_min}, {e_max}] violates panel {dim} margin (>=10 px)"
+        )
+
+
+def _jsonable(value: Any) -> Any:
+    """Convert numpy containers/scalars for analysis.json."""
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, float) and not np.isfinite(value):
+        return None
+    return value
 
 
 def fit_pupil_profile(
@@ -409,6 +452,7 @@ def evaluate_criteria(
             "end_level_frac": end_level,
             "max_reversal_frac": max_reversal,
         },
+        "d_star_px": d_star_position(xs, E),
         "fit": fit,
         "fit_linear": lin,
     }
@@ -432,7 +476,8 @@ def _criteria_summary(ax_results: dict[str, Any]) -> dict[str, Any]:
     # 中心先验一致性（面板_locate 锚点）
     centre_agree = True
     centre_dev: dict[str, float] = {}
-    for ax, prior in (("x", PUPIL_CENTRE_PANEL[0]), ("y", PUPIL_CENTRE_PANEL[1])):
+    for ax in sorted(ax_results):
+        prior = PUPIL_CENTRE_PANEL[1 if ax == "y" else 0]
         fit = ax_results[ax]["fit"]
         if fit.get("converged"):
             centre_dev[ax] = abs(fit["cx"] - prior)
@@ -446,7 +491,7 @@ def _criteria_summary(ax_results: dict[str, Any]) -> dict[str, Any]:
     # 跨轴 R 一致性（信息性）
     R_agree = True
     cross_dev: float | None = None
-    if len(ax_results) >= 2:
+    if all(k in ax_results for k in ("x", "y")):
         fx = ax_results["x"]["fit"]
         fy = ax_results["y"]["fit"]
         if fx.get("converged") and fy.get("converged"):
@@ -602,12 +647,119 @@ def run_device(args: argparse.Namespace) -> int:
             "first_order_window_half_cam": FIRST_ORDER_HALF,
             "sweep_x": list(SWEEP_X),
             "sweep_y": list(SWEEP_Y),
+            "executed_axes": list(("x", "y") if args.axis == "both" else (args.axis,)),
             "dwell_s": DWELL_S,
             "pupil_centre_panel": list(PUPIL_CENTRE_PANEL),
             "precheck_radius": PRECHECK_RADIUS,
             "two_pass_r_tol": TWO_PASS_R_TOL,
+            "two_pass_dstar_tol": TWO_PASS_DSTAR_TOL,
+            "dstar_level_frac": DSTAR_LEVEL_FRAC,
         },
     }
+
+    # 前置门：新几何调制预检（裁定 C：不沿用旧 S1b 门；须为新预注册 PASS 记录）
+    precheck_path = Path(args.precheck_manifest)
+    precheck_doc = json.loads(precheck_path.read_text(encoding="utf-8"))
+    pre_checks = dict((precheck_doc.get("judge") or {}).get("checks") or {})
+    pre_exposure = float((precheck_doc.get("exposure") or {}).get("final_ms", float("nan")))
+    pre_rpost = float(precheck_doc.get("R_post", float("nan")))
+    pre_ok = bool(
+        precheck_doc.get("verdict") == "PASS"
+        and all(pre_checks.get(k) is True for k in ("P1", "P2", "P3", "P4", "P5", "R0_pair"))
+        and MOD_RATIO_GATE_LO < pre_rpost < MOD_RATIO_GATE_HI
+        and pre_exposure <= EXPOSURE_CAP_MS
+    )
+    precheck_ref = {
+        "prereg": "docs/dev/plans/modulation_precheck_postrotation_prereg_20261214.md",
+        "manifest": str(precheck_path).replace("\\", "/"),
+        "manifest_sha256": hashlib.sha256(precheck_path.read_bytes()).hexdigest(),
+        "verdict": precheck_doc.get("verdict"),
+        "R_post": pre_rpost,
+        "exposure_final_ms": pre_exposure,
+        "checks": pre_checks,
+        "gate_center": [MOD_RATIO_GATE_LO, MOD_RATIO_GATE_HI],
+        "accepted": pre_ok,
+    }
+    payload["precheck"] = precheck_ref
+    if not pre_ok:
+        payload["hard_fail"] = {"kind": "modulation_precheck_not_pass", "detail": precheck_ref}
+        payload["error"] = "new-geometry modulation precheck is not PASS; stop before y scan"
+        S1B._write_json(out_root / "halfplane_manifest.json", payload)
+        logger.error("新几何调制预检未 PASS，按纪律停手（不启扫描）")
+        return 2
+
+    # 采前冻结 config.json（#267 §0/§1：全部冻结项、扫描网格、判据；此后不改）
+    axes_planned = ("x", "y") if args.axis == "both" else (args.axis,)
+    grid_defs = {"x": SWEEP_X, "y": SWEEP_Y}
+    sweep_grids = {
+        ax: {
+            "lo": float(grid_defs[ax][0]),
+            "hi": float(grid_defs[ax][1]),
+            "step": float(grid_defs[ax][2]),
+            "n_points": int(
+                np.arange(grid_defs[ax][0], grid_defs[ax][1] + 1e-9, grid_defs[ax][2]).size
+            ),
+            "executed": ax in axes_planned,
+        }
+        for ax in ("x", "y")
+    }
+    enc_scale_planned = int(args.enc_scale) if args.enc_scale else ENCODING_SCALE
+    config_doc: dict[str, Any] = {
+        "schema": "issue267-halfplane-config/1",
+        "frozen_at_utc": _iso_full(),
+        "plan": "docs/dev/plans/issue267_halfplane_pupil_edge_20261214.md",
+        "issue": 267,
+        "git_head": payload["git_head"],
+        "panel_hw": [PANEL_H, PANEL_W],
+        "full_scale": FULL_SCALE,
+        "sat_level": SAT_LEVEL,
+        "period_px": PERIOD,
+        "encoding_scale": enc_scale_planned,
+        "first_order_half_cam_px": FIRST_ORDER_HALF,
+        "pupil_centre_prior_panel": list(PUPIL_CENTRE_PANEL),
+        "centre_prior_tol_px": CENTRE_PRIOR_TOL,
+        "sweep_grids_px": sweep_grids,
+        "executed_axes": list(axes_planned),
+        "passes_per_axis": 2,
+        "two_pass_r_tol_px": TWO_PASS_R_TOL,
+        "two_pass_dstar_tol_px": TWO_PASS_DSTAR_TOL,
+        "dstar_level_frac": DSTAR_LEVEL_FRAC,
+        "exposure_cap_ms": EXPOSURE_CAP_MS,
+        "initial_exposure_ms": float(args.exposure_ms),
+        "reference_frame": "full-panel tilt phase, no occlusion; independent per pass",
+        "noise_tail_points": NOISE_TAIL,
+        "dwell_s": DWELL_S,
+        "boundary_definition": {
+            "y": "phi(x,y)=0 for y<y0; 2*pi*((y-y0) mod PERIOD)/PERIOD for y>=y0",
+            "x": "phi(x,y)=0 for x<x0; 2*pi*((x-x0) mod PERIOD)/PERIOD for x>=x0",
+        },
+        "criteria": {
+            "C1_saturation_max_px": 0,
+            "C2_min_shift_cam_px": MIN_SHIFT_CAM,
+            "C3_signal_min_range_counts": SIGNAL_MIN_RANGE,
+            "C3_signal_min_snr": SIGNAL_MIN_SNR,
+            "C4_mono_max_reversal_frac": MONO_MAX_REVERSAL,
+            "C5_fit_max_resid_frac": FIT_MAX_RESID,
+            "C5_r_range_px": [R_MIN, R_MAX],
+            "C5b_r_rel_tol": FIT_STABILITY_R_TOL,
+            "C5b_cx_tol_px": FIT_STABILITY_CX_TOL,
+            "C6_centre_prior_tol_px": CENTRE_PRIOR_TOL,
+        },
+        "devices_planned": {
+            "slm_number": int(args.slm_number),
+            "slm_wavelength_nm": int(args.slm_wavelength),
+            "cam_type": str(args.cam_type),
+            "cam_id": int(args.cam_id),
+            "laser_nm": 1064,
+        },
+        "precheck": precheck_ref,
+        "argv": sys.argv[1:],
+    }
+    S1B._write_json(out_root / "config.json", config_doc)
+    payload["config"] = "config.json"
+    payload["config_sha256"] = hashlib.sha256(
+        (out_root / "config.json").read_bytes()
+    ).hexdigest()
 
     lock: Any = None
     cam: Any = None
@@ -796,10 +948,13 @@ def run_device(args: argparse.Namespace) -> int:
         energy_ok = abs(total_ratio - ENERGY_RATIO_S1B) <= MOD_RATIO_TOL
         precheck["energy_near_s1b"] = bool(energy_ok)
         precheck["exposure_ms"] = float(exp_ms)
+        # #267 §0: 与 S1b 参考 0.808 的偏离只记录、不单独停止；硬门是
+        # 中心强度比必须 <0.95（且 >0.05 退化界）与曝光 <= 上限。
+        precheck["near_s1b_recorded_only"] = True
+        precheck["gate_center_hi"] = MOD_RATIO_GATE_HI
+        precheck["gate_exposure_ms"] = EXPOSURE_CAP_MS
         if (
-            not precheck["near_s1b"]
-            or not energy_ok
-            or not (MOD_RATIO_GATE_LO < center_ratio < MOD_RATIO_GATE_HI)
+            not (MOD_RATIO_GATE_LO < center_ratio < MOD_RATIO_GATE_HI)
             or exp_ms > EXPOSURE_CAP_MS
         ):
             hard_fail = {
@@ -895,10 +1050,26 @@ def run_device(args: argparse.Namespace) -> int:
             f2fit = pass_results[2]["fit"]
             r1 = f1fit.get("R") if f1fit.get("converged") else None
             r2 = f2fit.get("R") if f2fit.get("converged") else None
-            two_pass_ok = (
+            r_ok = (
                 r1 is not None and r2 is not None and abs(r1 - r2) <= TWO_PASS_R_TOL
             )
             two_pass_diff = abs(r1 - r2) if (r1 is not None and r2 is not None) else None
+            # #267 §2.2 两遍位移门：|d*1 - d*2| <= 4.0 px（95% 下降位移膝）
+            d1_star = pass_results[1].get("d_star_px")
+            d2_star = pass_results[2].get("d_star_px")
+            dstar_values_valid = (
+                d1_star is not None
+                and d2_star is not None
+                and bool(np.isfinite(d1_star))
+                and bool(np.isfinite(d2_star))
+            )
+            dstar_ok = bool(
+                dstar_values_valid and abs(float(d1_star) - float(d2_star)) <= TWO_PASS_DSTAR_TOL
+            )
+            dstar_diff = (
+                abs(float(d1_star) - float(d2_star)) if dstar_values_valid else None
+            )
+            two_pass_ok = bool(r_ok and dstar_ok)
 
             # 逐方向判定：硬失败 / 不足 / 通过
             axis_status: dict[str, Any] = {
@@ -912,9 +1083,18 @@ def run_device(args: argparse.Namespace) -> int:
                 },
                 "R_pass1": r1,
                 "R_pass2": r2,
+                "two_pass_r_ok": r_ok,
                 "two_pass_diff_px": two_pass_diff,
+                "d_star_pass1_px": float(d1_star) if dstar_values_valid else None,
+                "d_star_pass2_px": float(d2_star) if dstar_values_valid else None,
+                "two_pass_dstar_ok": dstar_ok,
+                "two_pass_dstar_diff_px": dstar_diff,
+                "two_pass_dstar_tol_px": TWO_PASS_DSTAR_TOL,
                 "two_pass_ok": two_pass_ok,
                 "r_star_px": 0.5 * (r1 + r2) if two_pass_ok else None,
+                "d_star_px": (
+                    0.5 * (float(d1_star) + float(d2_star)) if two_pass_ok else None
+                ),
                 "cx_pass1": f1fit.get("cx"),
                 "cx_pass2": f2fit.get("cx"),
             }
@@ -923,9 +1103,14 @@ def run_device(args: argparse.Namespace) -> int:
             ]:
                 axis_status["status"] = "hard_fail"
                 axis_status["reason"] = "saturation>0"
-            elif not two_pass_ok:
+            elif not r_ok:
                 axis_status["status"] = "hard_fail"
-                axis_status["reason"] = f"two_pass_diff={two_pass_diff:.2f}px > 4px"
+                axis_status["reason"] = f"two_pass_diff={two_pass_diff}px > {TWO_PASS_R_TOL}px"
+            elif not dstar_ok:
+                axis_status["status"] = "hard_fail"
+                axis_status["reason"] = (
+                    f"two_pass_dstar_diff={dstar_diff}px > {TWO_PASS_DSTAR_TOL}px"
+                )
             elif not (
                 pass_results[1]["all_pass"] and pass_results[2]["all_pass"]
             ):
@@ -951,8 +1136,17 @@ def run_device(args: argparse.Namespace) -> int:
                 for ax in results
                 if results[ax]["status"]["status"] == "ok"
             },
+            "d_star_px": {
+                ax: results[ax]["status"]["d_star_px"]
+                for ax in results
+                if results[ax]["status"]["status"] == "ok"
+            },
             "two_pass": {
                 ax: results[ax]["status"]["two_pass_diff_px"]
+                for ax in results
+            },
+            "two_pass_dstar": {
+                ax: results[ax]["status"]["two_pass_dstar_diff_px"]
                 for ax in results
             },
             "centre_prior_agree": cross["centre_prior_agree"],
@@ -1146,6 +1340,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--axis", type=str, choices=["both", "x", "y"], default="both")
     p.add_argument("--wait-until-idle", type=float, default=0.0, help="等设备空闲秒数")
     p.add_argument("--post-acquire-delay-s", type=float, default=0.0)
+    p.add_argument(
+        "--precheck-manifest",
+        type=str,
+        default=str(
+            Path(__file__).resolve().parents[2]
+            / "data/capture/modulation_precheck_postrotation_20261215/manifest.json"
+        ),
+        help="#267 §0 前置门：新几何调制预检 PASS manifest",
+    )
     return p
 
 
