@@ -107,5 +107,16 @@
 
 ## 7 交付边界
 
-- 本次只新增本 README；未改 `report/README.md`、未改 provenance.py、未运行 `sync_report_provenance.py`（按任务要求等 lead 决定）。
-- 未运行任何 `--device` 命令，未调用任何 SDK 写函数，未开相机/激光。
+- 本报告为离线排查记录；lead 已补入溯源登记、同步 `report/README.md` 索引，并以 `65bc6c5` 提交。
+- 排查阶段未运行任何 `--device` 命令、未调用 SDK 写函数、未开相机/激光；§8 的只读门禁复检同样无写调用。
+
+## 8 lead 后续只读门禁复检（2026-12-15）
+
+- 在确认模式感知门禁脚本 `scripts/slm/panel_double_read_gate_20261204.py` 仅含 `Open`/`Read*`/`Close`（源码中无任何 `Write*` 调用）、且冻结寻址指纹与 2026-12-15 两次 dump 逐位一致后，执行只读复检：
+
+```powershell
+.venv\Scripts\python.exe scripts/slm/panel_double_read_gate_20261204.py --out data/capture/panel_gate_readonly_recheck_20261215 --execute
+```
+
+- 结果：`GATE_EXIT=2`，`panel_gate.json` 记 `passed=false`、`detail=device unavailable`、`slm_open_status=-10002`、`slm_released=false`、`bench_lock.released=true`。无读取项产生，`ReadDS` 本次未被执行；台面锁已释放，`bench.lock` 不存在。
+- 与早先只读 dump 的 `SLM_Ctrl_Open(1)->0` 对比：两次检查经同一 `panel_state_dump_20261128.py::load_sdk` 加载同一绑定，故差异不是 SDK 路径造成的；当前结论为**设备不可达**，需检查 SLM #1 控制器电源/USB 后再做只读状态检查。未重试、未写 SDK、未占用相机/激光。
