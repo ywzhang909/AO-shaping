@@ -146,6 +146,18 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/panel_state_dump_20261128.py",
         ),
     ),
+    "report/shape_trials/dual_weight_offline_20261215/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；未打开或占用SLM/CCD/激光；回放帧取自data/debug/slm_transfer/20261026_094555/capture的validation分割存储帧",
+        note=(
+            "双权重交替闭环离线批量回灌；数据流完整，相位优化权重判据通过，"
+            "留出集不劣化判据在第二轮失败；设计阈值未冻结项标为未定；不构成真实闭环采纳证据。"
+        ),
+        extra_scripts=(
+            "scripts/slm/dual_weight_offline_20261215.py",
+            "tests/ao_shaping/scripts/test_dual_weight_offline_20261215.py",
+        ),
+    ),
     "report/shape_trials/physical_fidelity_audit_20261214/README.md": ReportProvenance(
         script=HANDWRITTEN,
         command=r".venv\Scripts\python.exe scripts/slm/physical_fidelity_20261214/audit.py",
