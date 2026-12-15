@@ -100,6 +100,21 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/hwverify_pupil_knife_edge_20261212.py",
         ),
     ),
+    "report/shape_trials/pupil_knife_v3_design_20261215/README.md": ReportProvenance(
+        script="scripts/slm/hwverify_pupil_knife_v3_20261215.py",
+        command=r".venv\Scripts\python.exe scripts/slm/hwverify_pupil_knife_v3_20261215.py simulate --s-values 10 30 60 100 --out data/analysis/pupil_knife_v3_sim --noise 20",
+        environment="离线；仅仿真与单元测试，未占用SLM/CCD/激光",
+        note=(
+            "旋转后光瞳中心刀口复测v3测量设计报告：依据r1诊断§6.1提出五项测量设计修订，"
+            "采用多窗半宽联合拟合与G1–G6设计门（CORR_GATE=0.95），先判门再判冻结V1–V8；"
+            "仿真复现s=100时|corr|=0.9637不可分离，不放宽阈值；未占用设备。"
+        ),
+        extra_scripts=(
+            "tests/ao_shaping/scripts/slm/test_hwverify_pupil_knife_v3_20261215.py",
+            "scripts/slm/hwverify_pupil_knife_v2_20261214.py",
+            "scripts/slm/hwverify_pupil_knife_edge_20261212.py",
+        ),
+    ),
     "report/shape_trials/physical_fidelity_audit_20261214/README.md": ReportProvenance(
         script=HANDWRITTEN,
         command=r".venv\Scripts\python.exe scripts/slm/physical_fidelity_20261214/audit.py",
