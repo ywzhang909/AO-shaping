@@ -115,6 +115,20 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/hwverify_pupil_knife_edge_20261212.py",
         ),
     ),
+    "report/shape_trials/readds_investigation_20261215/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command="离线只读排查；未运行设备命令",
+        environment="离线；只读SDK文档、源码与历史dump，未占用SLM/CCD/激光",
+        note=(
+            "SLM_Ctrl_ReadDS返回SLM_NG=1的离线排查：在video_mode=0且无内存槽显示时，"
+            "ReadDS=1不具面板健康诊断力；2026-12-14槽20为跨进程残留且open前执行过WriteVI；"
+            "若门禁坚持ReadDS成功则需一次写操作并显示已知槽，须用户人工放行。"
+        ),
+        extra_scripts=(
+            "scripts/slm/panel_double_read_gate_20261204.py",
+            "scripts/slm/panel_state_dump_20261128.py",
+        ),
+    ),
     "report/shape_trials/physical_fidelity_audit_20261214/README.md": ReportProvenance(
         script=HANDWRITTEN,
         command=r".venv\Scripts\python.exe scripts/slm/physical_fidelity_20261214/audit.py",
