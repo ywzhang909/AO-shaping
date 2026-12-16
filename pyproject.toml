@@ -257,6 +257,8 @@ torch-cu132 = [
 ]
 
 [tool.uv]
+# Worktrees share packages through symlinks into the uv cache.
+link-mode = "symlink"
 # Without this, several extras are satisfiable at once and uv would try to
 # resolve torch from more than one index. Exactly one torch extra may be active.
 conflicts = [

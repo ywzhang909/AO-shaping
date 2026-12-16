@@ -1,3 +1,6 @@
 {
-  "experimental": { "todo": true }
+  "experimental": { "todo": true },
+  "worktree": {
+    "directory": ".worktrees"
+  }
 }

@@ -249,9 +249,4 @@ docs/slm-200/_2026-12-11_19_32_20_887.avi
 docs/slm-200/性能测试-1.md
 err.txt
 **/out.json
-
-# 本次网络相位机上对照：原始帧、相位、冻结配置与校验清单显式登记。
-!/data/
-!/data/debug/
-!/data/debug/target_phase_net_machine_20261214/
-!/data/debug/target_phase_net_machine_20261214/**
+tests/ao_shaping/gui/mosquito_tracker*
