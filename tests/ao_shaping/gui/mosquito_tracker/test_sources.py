@@ -5,18 +5,25 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import cv2
 import numpy as np
 import pytest
 
+from ao_shaping.gui.mosquito_tracker.channels import ChannelWeightConfig
 from ao_shaping.gui.mosquito_tracker.sources import (
     CAMERA_KIND_LABELS,
     CameraSourceSpec,
+    MIICAM_DEFAULT_EXPOSURE_MS,
     RealCameraSource,
     SIM_BASE_EXPOSURE_MS,
     SimVideoSource,
+    _daheng_uid,
+    _miicam_uid,
+    enumerate_cameras,
+    normalize_daheng_target,
     open_source,
 )
 
@@ -40,6 +47,61 @@ def test_open_prefers_existing_configuration() -> None:
 
     with patch("ao_shaping.drivers.ccd.common.create_camera", return_value=Cam()):
         source = RealCameraSource(CameraSourceSpec("daheng", "0"))
+        source.open()
+    assert calls == ["existing"]
+
+
+@pytest.mark.parametrize(
+    ("requested", "expected"),
+    [
+        (None, MIICAM_DEFAULT_EXPOSURE_MS),
+        (30.0, 30.0),  # 旧默认值仍可显式指定
+    ],
+)
+def test_miicam_exposure_default_and_explicit_30ms_readback(
+    requested: float | None, expected: float
+) -> None:
+    calls: list[object] = []
+
+    class Cam:
+        def open_existing_configuration(self) -> None:
+            calls.append(("existing", None))
+
+        def open(self) -> None:
+            calls.append(("open", None))
+
+        def set_exposure_ms(self, value: float) -> float:
+            calls.append(("set_exposure", value))
+            return value
+
+        def get_exposure_time_ms(self) -> float:
+            return expected
+
+    with patch("ao_shaping.drivers.ccd.common.create_camera", return_value=Cam()):
+        source = RealCameraSource(
+            CameraSourceSpec("miicam", "0"), exposure_time_ms=requested
+        )
+        assert source._exposure_time_ms == expected
+        source.open()
+        exposure = source.exposure_ms()
+    assert calls == [("existing", None), ("set_exposure", expected)]
+    assert exposure == expected
+
+
+def test_daheng_keeps_existing_exposure_request_without_setter() -> None:
+    calls: list[str] = []
+
+    class Cam:
+        def open_existing_configuration(self) -> None:
+            calls.append("existing")
+
+        def set_exposure_ms(self, value: float) -> float:
+            calls.append(f"set_exposure:{value}")
+            return value
+
+    with patch("ao_shaping.drivers.ccd.common.create_camera", return_value=Cam()):
+        source = RealCameraSource(CameraSourceSpec("daheng", "0"))
+        assert source._exposure_time_ms == 20.0
         source.open()
     assert calls == ["existing"]
 
@@ -340,3 +402,206 @@ def test_open_source_dispatches_sim(tmp_path) -> None:
     _write_distinct_video(video, frames=1)
     source = open_source(CameraSourceSpec("sim", str(video)))
     assert isinstance(source, SimVideoSource)
+
+
+# ------------------------------------------------------------- 大恒索引口径
+def test_daheng_uid_uses_zero_based_list_index_for_target() -> None:
+    """SDK 的 ``index`` 是 1 基展示号，驱动 ``cam_id`` 必须是 0 基列表位次。"""
+    info = {"index": 1, "sn": "SN001", "ip": "169.254.1.1"}
+    uid, target = _daheng_uid(info, 0)
+    assert uid == "SN001"
+    assert target == "0"
+    # 无 SN/IP 时 uid 才用 SDK 展示号，但 target 仍为 0 基。
+    assert _daheng_uid({"index": 7}, 6)[1] == "6"
+
+
+def test_enumerate_daheng_targets_start_at_zero() -> None:
+    """单台大恒相机枚举出的 target 必须为 ``daheng:0``，不是 ``daheng:1``。"""
+    with (
+        patch(
+            "ao_shaping.drivers.ccd.uvc.driver.UvcCamera.get_cam_list",
+            return_value=[],
+        ),
+        patch(
+            "ao_shaping.drivers.ccd.daheng.driver.DahengCamera.get_cam_list",
+            return_value=[{"index": 1, "sn": "SN001"}],
+        ),
+    ):
+        entries = enumerate_cameras()
+    daheng = [entry for entry in entries if entry.kind == "daheng"]
+    assert len(daheng) == 1
+    assert daheng[0].uid == "SN001"
+    assert daheng[0].target == "0"
+
+
+def test_miicam_uid_uses_display_name_and_short_pnp_id() -> None:
+    info = SimpleNamespace(
+        id=r"\\?\usb#vid_0547&pid_13f6#5&10359e47&0&20",
+        displayname="IUA4100KPA",
+    )
+    assert _miicam_uid(info, 0) == "IUA4100KPA · VID_0547&PID_13F6 #5&10359e47&0&20"
+    assert _miicam_uid({"displayname": ""}, 2) == "MiiCam · #3"
+
+
+def test_enumerate_miicam_targets_start_at_zero() -> None:
+    """MiiCam 的 target 必须是 0 基列表位次，SDK PnP 路径只进展示 uid。"""
+    info = SimpleNamespace(
+        id=r"\\?\usb#vid_0547&pid_13f6#5&10359e47&0&20",
+        displayname="IUA4100KPA",
+    )
+    with (
+        patch(
+            "ao_shaping.drivers.ccd.uvc.driver.UvcCamera.get_cam_list",
+            return_value=[],
+        ),
+        patch(
+            "ao_shaping.drivers.ccd.daheng.driver.DahengCamera.get_cam_list",
+            return_value=[],
+        ),
+        patch(
+            "ao_shaping.drivers.ccd.miicam.driver.MIICamera.get_cam_list",
+            return_value=[info],
+        ),
+    ):
+        entries = enumerate_cameras()
+    miicam = [entry for entry in entries if entry.kind == "miicam"]
+    assert len(miicam) == 1
+    assert "IUA4100KPA" in miicam[0].uid
+    assert "VID_0547&PID_13F6" in miicam[0].uid
+    assert miicam[0].target == "0"
+    assert miicam[0].spec().kind == "miicam"
+
+
+def test_enumerate_cameras_survives_miicam_sdk_failure() -> None:
+    """MiiCam SDK 缺失 / 枚举失败不能拖掉其它来源。"""
+    with (
+        patch(
+            "ao_shaping.drivers.ccd.uvc.driver.UvcCamera.get_cam_list",
+            return_value=[],
+        ),
+        patch(
+            "ao_shaping.drivers.ccd.daheng.driver.DahengCamera.get_cam_list",
+            return_value=[{"index": 1, "sn": "SN001"}],
+        ),
+        patch(
+            "ao_shaping.drivers.ccd.miicam.driver.MIICamera.get_cam_list",
+            side_effect=RuntimeError("SDK missing"),
+        ),
+    ):
+        entries = enumerate_cameras()
+    assert [entry.kind for entry in entries] == ["daheng"]
+
+
+def test_normalize_daheng_target_valid_and_legacy() -> None:
+    assert normalize_daheng_target("0", [0]) == "0"
+    assert normalize_daheng_target("1", [0, 1]) == "1"
+    # 历史 SDK 1 基编号：单相机保存的 daheng:1 归一化为 0。
+    assert normalize_daheng_target("1", [0]) == "0"
+    # 无法校验（SDK 不可用 / 枚举为空）时原样返回，交给驱动报错。
+    assert normalize_daheng_target("3", []) == "3"
+
+
+def test_normalize_daheng_target_rejects_invalid_with_available_list() -> None:
+    with pytest.raises(ValueError, match=r"可用索引：\[0, 1\]"):
+        normalize_daheng_target("5", [0, 1])
+    with pytest.raises(ValueError, match="整数"):
+        normalize_daheng_target("abc", [0])
+
+
+# ------------------------------------------------------------------ 通道加权
+def _bgr_frame() -> np.ndarray:
+    """3 通道 BGR 帧：B=20、G=100、R=200，便于核对逐通道合成。"""
+    bgr = np.zeros((4, 5, 3), dtype=np.uint8)
+    bgr[..., 0] = 20
+    bgr[..., 1] = 100
+    bgr[..., 2] = 200
+    return bgr
+
+
+class _ColorCam:
+    def __init__(self, frame: np.ndarray) -> None:
+        self._frame = frame
+
+    def open(self) -> None: ...
+
+    def close(self) -> None: ...
+
+    def get_exposure_time_ms(self) -> float:
+        return 10.0
+
+    def get_numpy_image(self, count: int, skip_first: bool = False) -> np.ndarray:
+        return self._frame
+
+
+def test_real_camera_gray_mode_matches_bgr2gray_byte_for_byte() -> None:
+    bgr = _bgr_frame()
+    expected = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    with patch(
+        "ao_shaping.drivers.ccd.common.create_camera", return_value=_ColorCam(bgr)
+    ):
+        source = RealCameraSource(CameraSourceSpec("usb", "0"))
+        source.open()
+        assert np.array_equal(source.read(), expected)
+        assert source.channel_status()["label"] == "原始灰度"
+        source.close()
+
+
+def test_real_camera_manual_weights_compose_bgr() -> None:
+    bgr = _bgr_frame()
+    config = ChannelWeightConfig(mode="manual", weights=(0.0, 0.0, 1.0))
+    with patch(
+        "ao_shaping.drivers.ccd.common.create_camera", return_value=_ColorCam(bgr)
+    ):
+        source = RealCameraSource(
+            CameraSourceSpec("usb", "0"), channel_config=config
+        )
+        source.open()
+        assert np.array_equal(source.read(), bgr[..., 2])
+        assert "R1.00" in source.channel_status()["label"]
+        source.close()
+
+
+def test_real_camera_invalid_weights_fall_back_to_gray() -> None:
+    bgr = _bgr_frame()
+    expected = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    config = ChannelWeightConfig(mode="manual", weights=(0.0, 0.0, 0.0))
+    with patch(
+        "ao_shaping.drivers.ccd.common.create_camera", return_value=_ColorCam(bgr)
+    ):
+        source = RealCameraSource(
+            CameraSourceSpec("usb", "0"), channel_config=config
+        )
+        source.open()
+        assert np.array_equal(source.read(), expected)
+        assert source.channel_status()["fallback_reason"] == "invalid_weights"
+        source.close()
+
+
+def test_real_camera_auto_mode_resolves_once_then_stops_sampling() -> None:
+    bgr = _bgr_frame()
+    with patch(
+        "ao_shaping.drivers.ccd.common.create_camera", return_value=_ColorCam(bgr)
+    ):
+        source = RealCameraSource(CameraSourceSpec("usb", "0"))
+        source.open()
+        source.set_channel_config(ChannelWeightConfig(mode="auto"))
+        assert source.channel_revision == 1
+        for _ in range(4):
+            source.read()
+        status = source.channel_status()
+        # 纯色帧无运动目标：自动选择保留原灰度，采样停止且不再累积。
+        assert status["auto_pending"] is False
+        assert status["weights_bgr"] is None
+        assert source.channel_revision == 2
+        before = len(source._channels._auto_samples)
+        source.read()
+        assert len(source._channels._auto_samples) == before
+        source.close()
+
+
+def test_to_gray_uint8_two_channel_frame_still_raises() -> None:
+    """3D 两通道帧原本就报错，加权不得改变该行为（回退口径不变）。"""
+    from ao_shaping.gui.mosquito_tracker.sources import _to_gray_uint8
+
+    with pytest.raises(ValueError, match="无法转为灰度"):
+        _to_gray_uint8(np.full((3, 3, 2), 100, dtype=np.uint8), None)

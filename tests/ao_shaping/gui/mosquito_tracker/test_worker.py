@@ -8,6 +8,7 @@ import time
 import numpy as np
 import pytest
 
+from ao_shaping.gui.mosquito_tracker.channels import ChannelWeightConfig
 from ao_shaping.gui.mosquito_tracker.detector import (
     DEFAULT_CONFIG,
     DetectorPipeline,
@@ -15,7 +16,7 @@ from ao_shaping.gui.mosquito_tracker.detector import (
 )
 from ao_shaping.gui.mosquito_tracker.recorder import RecorderConfig
 from ao_shaping.gui.mosquito_tracker.sources import CameraSourceSpec
-from ao_shaping.gui.mosquito_tracker.worker import TrackerWorker
+from ao_shaping.gui.mosquito_tracker.worker import TrackerWorker, fps_from_read_times
 
 _BG_FRAMES = 3
 _TIMEOUT_S = 6.0
@@ -63,6 +64,44 @@ class FakeSource:
         return self._exposure_ms
 
 
+class _MovingBlobSource(FakeSource):
+    """背景若干帧后出现匀速小亮斑，供帧级计数断言使用。"""
+
+    def __init__(self, bg_frames: int = 6) -> None:
+        super().__init__()
+        self._bg_frames = bg_frames
+
+    def read(self) -> np.ndarray:
+        self.read_count += 1
+        time.sleep(0.02)
+        image = np.zeros((96, 120), np.uint8)
+        index = self.read_count - 1
+        if index >= self._bg_frames:
+            x = 10 + 3 * (index - self._bg_frames)
+            image[40:43, x : x + 3] = 40
+        return image
+
+
+class _BrightnessJumpSource(FakeSource):
+    """建立背景后整幅亮度阶跃并保持稳定，用于验证自动重建冻结背景。
+
+    阶跃由测试显式触发，避免采集线程提速后在测试记录初始 ``generation`` 前
+    就已完成重建，造成对 ``generation`` 递增的竞争。
+    """
+
+    def __init__(self, bg_frames: int = 3) -> None:
+        super().__init__()
+        self._bg_frames = bg_frames
+        self.jump = threading.Event()
+
+    def read(self) -> np.ndarray:
+        self.read_count += 1
+        time.sleep(0.002)
+        jumped = self.jump.is_set() and self.read_count > self._bg_frames
+        value = 170 if jumped else 100
+        return np.full((16, 24), value, np.uint8)
+
+
 def _wait(predicate, *, what: str, timeout: float = _TIMEOUT_S) -> None:
     deadline = time.perf_counter() + timeout
     while time.perf_counter() < deadline:
@@ -89,6 +128,65 @@ def _connected(source: FakeSource) -> TrackerWorker:
     return worker
 
 
+def test_frame_level_counters_count_frames_with_candidates_and_confirmations() -> None:
+    """detected_frames/confirmed_frames 按帧累计，和观测行数/轨迹数不是同一口径。"""
+    source = _MovingBlobSource()
+    worker = _worker(source)
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(
+            lambda: worker.status().confirmed_frames >= 2,
+            what="至少两帧出现确认目标",
+        )
+        status = worker.status()
+        assert status.detected_frames >= status.confirmed_frames >= 2
+        assert status.detected_frames <= status.frames_processed
+        assert status.observations >= status.confirmed_frames
+        assert status.confirmed_targets >= 1
+
+        worker.rebuild_background(3)
+        _wait(
+            lambda: worker.status().state == "background",
+            what="重建背景期间等待",
+        )
+        reset = worker.status()
+        assert reset.detected_frames == 0 and reset.confirmed_frames == 0
+        assert reset.observations == 0 and reset.confirmed_targets == 0
+    finally:
+        worker.shutdown()
+
+
+def test_brightness_jump_after_stabilizing_rebuilds_background_and_resumes() -> None:
+    """设备曝光读数不变、画面亮度阶跃稳定后，worker 自动重建背景继续识别。"""
+    source = _BrightnessJumpSource(bg_frames=_BG_FRAMES)
+    cfg = with_bg_frames(DEFAULT_CONFIG, _BG_FRAMES)
+    cfg = type(cfg)(**{**cfg.__dict__, "exposure_stable_seconds": 0.001})
+    worker = TrackerWorker(cfg, source_factory=lambda _spec: source)
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(
+            lambda: worker.status().state == "running" and worker.latest() is not None,
+            what="首次建背景后进入运行",
+        )
+        initial_generation = worker.latest().generation
+        source.jump.set()
+        _wait(
+            lambda: (
+                worker.latest() is not None
+                and worker.latest().analysis.valid
+                and float(worker.latest().frame.mean()) > 150.0
+                and worker.latest().generation > initial_generation
+                and worker.status().state == "running"
+                and worker.status().background_frames == _BG_FRAMES
+            ),
+            what="亮度阶跃稳定后自动重建背景并恢复有效帧",
+        )
+        assert source.open_count == 1
+        assert source.close_count == 0
+    finally:
+        worker.shutdown()
+
+
 def test_13fps_timing_two_frame_confirm_velocity_tracking_preroll_and_exposure_guard() -> None:
     """13 fps 时序口径（纯检测/跟踪，无线程，确定性）。
 
@@ -109,10 +207,10 @@ def test_13fps_timing_two_frame_confirm_velocity_tracking_preroll_and_exposure_g
         image[40:43, x : x + 3] = 40
         return image
 
-    seed = pipeline.analyze(blob(10), 1000)
+    seed = pipeline.analyze(blob(10), 1000, fps=fps)
     assert seed.valid and seed.target is None and seed.confirmed == ()
 
-    confirm = pipeline.analyze(blob(16), 1001)
+    confirm = pipeline.analyze(blob(16), 1001, fps=fps)
     assert confirm.target is not None
     assert confirm.target.frame_index == 1001
     track_id = confirm.target.track_id
@@ -122,20 +220,20 @@ def test_13fps_timing_two_frame_confirm_velocity_tracking_preroll_and_exposure_g
     for _ in range(10):
         frame_index += 1
         last_x += 6
-        analysis = pipeline.analyze(blob(last_x), frame_index)
+        analysis = pipeline.analyze(blob(last_x), frame_index, fps=fps)
         assert analysis.target is not None
         assert analysis.target.track_id == track_id
         assert analysis.target.frame_index == frame_index
 
     frame_index += 1
-    guard = pipeline.analyze(np.full(shape, 60, np.uint8), frame_index)
+    guard = pipeline.analyze(np.full(shape, 60, np.uint8), frame_index, fps=fps)
     assert not guard.valid
     assert guard.target is None
     assert guard.confirmed == ()
 
     frame_index += 1
     last_x += 6
-    resumed = pipeline.analyze(blob(last_x), frame_index)
+    resumed = pipeline.analyze(blob(last_x), frame_index, fps=fps)
     assert resumed.target is not None
     assert resumed.target.track_id == track_id
 
@@ -450,5 +548,213 @@ def test_set_exposure_ms_rejects_non_positive() -> None:
             worker.set_exposure_ms(0.0)
         with pytest.raises(ValueError, match="正数"):
             worker.set_exposure_ms(float("nan"))
+    finally:
+        worker.shutdown()
+
+
+def test_fps_from_read_times_uses_real_intervals() -> None:
+    assert fps_from_read_times([]) == 0.0
+    assert fps_from_read_times([1.0]) == 0.0
+    assert fps_from_read_times([0.0, 0.5, 1.0]) == pytest.approx(2.0)
+    assert fps_from_read_times([1.0, 1.0]) == 0.0  # 时间为零不产生假 fps
+
+
+def test_configure_detection_applies_gate_and_static_params_without_reopening_source() -> None:
+    """界面改门控/静止参数后由工作线程重建流水线，不重开相机句柄。"""
+    source = FakeSource()
+    worker = _connected(source)
+    try:
+        generation = worker.generation()
+        opens = source.open_count
+        worker.configure_detection(
+            min_displacement_px=1.0,
+            max_speed_px_s=120.0,
+            static_enabled=False,
+            static_frames=4,
+        )
+        _wait(
+            lambda: (
+                worker.status().state == "running"
+                and worker.status().background_frames == _BG_FRAMES
+                and worker.generation() > generation
+            ),
+            what="检测参数生效后重建背景并恢复运行",
+        )
+        assert worker.config.min_displacement_px == 1.0
+        assert worker.config.max_speed_px_s == 120.0
+        assert worker.config.static_enabled is False
+        assert worker.config.static_frames == 4
+        assert source.open_count == opens
+        assert worker.status().static_rejections == 0
+        assert worker.status().static_track_ends == 0
+
+        # 非法参数当场拒绝，且不污染已生效配置。
+        with pytest.raises(ValueError, match="static_frames"):
+            worker.configure_detection(static_frames=1)
+        assert worker.config.static_frames == 4
+    finally:
+        worker.shutdown()
+
+
+def test_configure_detection_while_disconnected_reports_need_reconnect() -> None:
+    worker = _connected(FakeSource())
+    try:
+        worker.disconnect()
+        _wait(lambda: worker.status().state == "disconnected", what="断开完成")
+        worker.configure_detection(static_seconds=0.5)
+        _wait(
+            lambda: worker.status().message == "检测参数已更新，请重新连接",
+            what="断开状态改参数提示重新连接",
+        )
+        assert worker.config.static_seconds == 0.5
+    finally:
+        worker.shutdown()
+
+
+def test_published_fps_is_throttled_and_zero_clears_immediately() -> None:
+    worker = _worker(FakeSource())
+    assert worker._publish_fps(0.0) == 0.0
+    assert worker._publish_fps(20.0) == 20.0
+    # 0.5 s 内的新测量不刷新界面读数，避免每帧跳动。
+    assert worker._publish_fps(500.0) == 20.0
+    assert worker._publish_fps(float("nan")) == 0.0
+    assert worker._publish_fps(-1.0) == 0.0
+
+
+def test_worker_publishes_measured_fps_and_clears_on_disconnect() -> None:
+    source = FakeSource()
+    worker = _connected(source)
+    try:
+        _wait(lambda: worker.status().fps > 0.0, what="真实帧间隔驱动的 fps 读数")
+        assert worker.status().fps == pytest.approx(worker._published_fps)
+        assert worker.latest() is not None
+        assert worker.latest().fps > 0.0  # 回放源未指定 fps 时用实测值
+
+        worker.disconnect()
+        _wait(
+            lambda: worker.status().state == "disconnected"
+            and worker.status().fps == 0.0,
+            what="断开后 fps 清零",
+        )
+    finally:
+        worker.shutdown()
+
+
+def test_capture_loop_polls_commands_non_blocking_while_connected() -> None:
+    """已连接时命令轮询不得按帧阻塞 50 ms（会把快抖动采样压到 ~20 fps）。
+
+    用假来源 + 记录 ``queue.get`` 超时来锁定口径：连接态必须 0（非阻塞），
+    未连接态才用 0.2 s 阻塞等 connect/shutdown，避免空转。
+    """
+    seen: list[float] = []
+    source = FakeSource()
+    worker = _worker(source)
+    original = worker._next_command
+
+    def recording(timeout: float) -> tuple[str, object] | None:
+        seen.append(timeout)
+        return original(timeout)
+
+    worker._next_command = recording  # type: ignore[method-assign]
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(lambda: worker.status().state == "running", what="连接进入运行态")
+        # 连接前是未连接态（0.2 s 阻塞等 connect），进入运行态后清零，只看连接态口径。
+        seen.clear()
+        # 运行态至少转够几帧，确保循环用连接态超时轮询过。
+        _wait(lambda: len(seen) >= 3, what="运行态完成多次命令轮询")
+        assert set(seen) == {0.0}
+
+        worker.disconnect()
+        # 断开后循环回到未连接态，出现 0.2 s 阻塞轮询（等 connect/shutdown）。
+        _wait(
+            lambda: 0.2 in seen,
+            what="未连接态用 0.2 s 阻塞轮询",
+        )
+    finally:
+        worker.shutdown()
+
+
+# ------------------------------------------------------------------ 通道加权
+def test_configure_channel_weights_pushes_config_and_rebuilds_background() -> None:
+    """下发通道配置 → 来源收到 set_channel_config → 重建冻结背景并回显标签。"""
+    received: list[ChannelWeightConfig] = []
+
+    class _ChannelFake(FakeSource):
+        def read(self) -> np.ndarray | None:
+            # 放慢帧率，让「重建背景」窗口足够宽，10 ms 轮询可稳定观测到。
+            self.read_count += 1
+            time.sleep(0.05)
+            return _FRAME.copy()
+
+        def set_channel_config(self, config: ChannelWeightConfig) -> None:
+            received.append(config)
+
+        @property
+        def channel_revision(self) -> int:
+            return len(received)
+
+        def channel_status(self) -> dict[str, object]:
+            return {"label": "B0.00/G0.00/R1.00"}
+
+    source = _ChannelFake()
+    worker = _worker(source)
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(
+            lambda: worker.status().state == "running" and worker.latest() is not None,
+            what="首次连接后进入运行状态",
+        )
+        config = ChannelWeightConfig(mode="manual", weights=(0.0, 0.0, 1.0))
+        worker.configure_channel_weights(config)
+        _wait(
+            lambda: len(received) >= 1 and received[-1] == config,
+            what="来源收到通道配置（最后一次为刚下发的 manual）",
+        )
+        assert received[-1] == config
+        # 配置变更触发重建（状态回到 background 再回 running）。
+        _wait(
+            lambda: worker.status().state == "background",
+            what="通道配置变更后重建背景",
+        )
+        _wait(
+            lambda: worker.status().state == "running" and worker.latest() is not None,
+            what="重建完成后回到运行态",
+        )
+        assert worker.status().channel_label == "B0.00/G0.00/R1.00"
+    finally:
+        worker.shutdown()
+
+
+def test_configure_channel_weights_rejects_invalid_manual_weights() -> None:
+    """全零或负数权重当场抛错，不进入命令队列。"""
+    source = FakeSource()
+    worker = _worker(source)
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(lambda: worker.status().state == "running", what="连接进入运行态")
+        with pytest.raises(ValueError, match="非法通道权重"):
+            worker.configure_channel_weights(
+                ChannelWeightConfig(mode="manual", weights=(0.0, 0.0, 0.0))
+            )
+        with pytest.raises(ValueError, match="非法通道权重"):
+            worker.configure_channel_weights(
+                ChannelWeightConfig(mode="manual", weights=(-1.0, 0.5, 0.5))
+            )
+    finally:
+        worker.shutdown()
+
+
+def test_channel_label_falls_back_to_gray_without_source_api() -> None:
+    """来源不支持通道接口时，状态回显按请求配置推断（默认原灰度）。"""
+    source = FakeSource()
+    worker = _worker(source)
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(
+            lambda: worker.status().state == "running" and worker.latest() is not None,
+            what="首次连接后进入运行状态",
+        )
+        assert worker.status().channel_label == "原始灰度"
     finally:
         worker.shutdown()

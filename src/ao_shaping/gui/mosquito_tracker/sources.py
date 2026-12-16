@@ -14,11 +14,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, Sequence
 
 import cv2
 import numpy as np
 from loguru import logger
+
+from ao_shaping.gui.mosquito_tracker.channels import (
+    DEFAULT_CHANNEL_CONFIG,
+    ChannelAutoSelection,
+    ChannelWeightConfig,
+    apply_channel_weights_uint8,
+    effective_source_weights,
+    select_auto_channel_weights,
+    weight_config_label,
+)
 
 
 #: 界面展示名 → 驱动注册表类型名。仿真来源不进驱动注册表，值仅作占位。
@@ -86,9 +96,27 @@ class FrameSource(Protocol):
     def describe(self) -> str: ...
 
 
-def _to_gray_uint8(frame: np.ndarray, camera: object | None) -> np.ndarray:
-    """任意位深/通道帧 → ``uint8`` 灰度，按相机**生效满量程**线性折算。"""
+def _to_gray_uint8(
+    frame: np.ndarray,
+    camera: object | None,
+    *,
+    weights: tuple[float, float, float] | None = None,
+) -> np.ndarray:
+    """任意位深/通道帧 → ``uint8`` 灰度，按相机**生效满量程**线性折算。
+
+    ``weights`` 非空时先按 BGR 权重在原始彩色帧上线性合成灰度，再走同一条
+    满量程折算路径；权重非法或帧非 3/4 通道时逐字节回退本函数原有逻辑，
+    保证原灰度路径逐字节一致。
+    """
     image = np.asarray(frame)
+    if weights is not None:
+        full_scale = _effective_full_scale(frame, camera)
+        composed = apply_channel_weights_uint8(
+            image, weights, full_scale=full_scale
+        )
+        # 可加权时才替换（不得改变原灰度回退语义）；composed 已是 uint8 合成。
+        if composed is not None:
+            return composed
     if image.ndim == 3:
         if image.shape[2] == 4:
             image = cv2.cvtColor(image, cv2.COLOR_BGRA2GRAY)
@@ -98,6 +126,13 @@ def _to_gray_uint8(frame: np.ndarray, camera: object | None) -> np.ndarray:
             raise ValueError(f"无法转为灰度的通道数: {image.shape}")
     if image.dtype == np.uint8:
         return np.ascontiguousarray(image)
+    full_scale = _effective_full_scale(frame, camera)
+    scaled = np.clip(image.astype(np.float32) * (255.0 / full_scale), 0.0, 255.0)
+    return np.ascontiguousarray(scaled.astype(np.uint8))
+
+
+def _effective_full_scale(frame: np.ndarray, camera: object | None) -> float:
+    """相机生效满量程；不可用回退 dtype 上限。"""
     full_scale = 255.0
     if camera is not None:
         try:
@@ -105,19 +140,139 @@ def _to_gray_uint8(frame: np.ndarray, camera: object | None) -> np.ndarray:
         except Exception:  # 宽捕获：回退到 dtype 上限即可
             logger.debug("effective_full_scale 不可用，按 dtype 上限折算")
     if full_scale <= 0:
-        full_scale = float(np.iinfo(image.dtype).max)
-    scaled = np.clip(image.astype(np.float32) * (255.0 / full_scale), 0.0, 255.0)
-    return np.ascontiguousarray(scaled.astype(np.uint8))
+        full_scale = float(np.iinfo(np.asarray(frame).dtype).max)
+    return full_scale
+
+
+class _ChannelRuntime:
+    """来源内通道加权运行时：配置解析、auto 采样与一次选择。
+
+    - ``gray``：逐字节原灰度回退（``weights=None``）。
+    - ``manual``：显式 BGR 权重；非法权重回退原灰度并记录原因。
+    - ``auto``：先按原灰度出帧并采样原始彩色帧，采样足量后一次性选择
+      （目标/背景 CNR 最大），把结果固定下来；不足或无增益一律回到原灰度。
+    """
+
+    AUTO_MIN_SAMPLES = 3
+
+    def __init__(
+        self, config: ChannelWeightConfig = DEFAULT_CHANNEL_CONFIG
+    ) -> None:
+        self._config = config
+        self._weights: tuple[float, float, float] | None = None
+        self._fallback_reason: str | None = None
+        self._auto_pending = False
+        self._auto_samples: list[np.ndarray] = []
+        self._selection: ChannelAutoSelection | None = None
+        self._revision = 0
+        self._apply()
+
+    # ------------------------------------------------------------ 只读接口
+    @property
+    def config(self) -> ChannelWeightConfig:
+        return self._config
+
+    @property
+    def weights(self) -> tuple[float, float, float] | None:
+        return self._weights
+
+    @property
+    def fallback_reason(self) -> str | None:
+        return self._fallback_reason
+
+    @property
+    def auto_pending(self) -> bool:
+        return self._auto_pending
+
+    @property
+    def selection(self) -> ChannelAutoSelection | None:
+        return self._selection
+
+    @property
+    def revision(self) -> int:
+        """配置/选择版本号：``set_config`` 与 ``resolve_auto`` 后递增。"""
+        return self._revision
+
+    def to_label(self) -> str:
+        """界面/状态回显：实际生效的权重或回退原因。"""
+        if self._weights is not None:
+            return weight_config_label(self._weights)
+        if self._fallback_reason is not None:
+            return f"原始灰度({self._fallback_reason})"
+        return "原始灰度"
+
+    # ------------------------------------------------------------ 变更接口
+    def set_config(self, config: ChannelWeightConfig) -> None:
+        """替换配置并复位采样/选择；切换模式或权重都从这里走。"""
+        config.normalized_mode()  # 非法模式当场抛错，不让坏配置进取帧链路
+        self._config = config
+        self._auto_samples = []
+        self._selection = None
+        self._revision += 1
+        self._apply()
+
+    def _apply(self) -> None:
+        weights, reason, pending = effective_source_weights(self._config)
+        self._auto_pending = bool(pending)
+        if pending:
+            self._weights = None
+            self._fallback_reason = None
+            return
+        self._weights = weights
+        self._fallback_reason = reason
+
+    def offer_auto_sample(self, raw: np.ndarray) -> None:
+        """auto 模式下收下原始彩色帧做候选采样（非彩色不采样）。"""
+        if not self._auto_pending:
+            return
+        arr = np.asarray(raw)
+        if arr.ndim == 3 and arr.shape[2] in (3, 4):
+            self._auto_samples.append(arr)
+
+    def auto_ready(self) -> bool:
+        return self._auto_pending and len(self._auto_samples) >= self.AUTO_MIN_SAMPLES
+
+    def resolve_auto(self) -> ChannelAutoSelection | None:
+        """采样足量时一次性选择权重并固定；无自动任务返回 ``None``。"""
+        if not self._auto_pending:
+            return None
+        selection = select_auto_channel_weights(self._auto_samples)
+        self._selection = selection
+        self._auto_pending = False
+        self._weights = selection.weights_bgr
+        self._fallback_reason = (
+            None if selection.weights_bgr is not None else selection.reason
+        )
+        self._revision += 1
+        return selection
+
+
+#: MiiCam 默认曝光（ms）：2026-12-15 短采与覆盖整段循环的长采均以 5 ms 的
+#: 真实目标检出/确认帧最多，且帧率最高；30 ms 等其它值仍可显式传入。
+MIICAM_DEFAULT_EXPOSURE_MS = 5.0
 
 
 class RealCameraSource:
     """真实相机包装：open/read/close 与曝光回读。"""
 
-    def __init__(self, spec: CameraSourceSpec, *, exposure_time_ms: float = 20.0) -> None:
+    def __init__(
+        self,
+        spec: CameraSourceSpec,
+        *,
+        exposure_time_ms: float | None = None,
+        channel_config: ChannelWeightConfig = DEFAULT_CHANNEL_CONFIG,
+    ) -> None:
         self._spec = spec
+        if exposure_time_ms is None:
+            exposure_time_ms = (
+                MIICAM_DEFAULT_EXPOSURE_MS
+                if spec.kind.strip().lower() == "miicam"
+                else 20.0
+            )
         self._exposure_time_ms = exposure_time_ms
         self._camera: object | None = None
         self._opened = False
+        self._channels = _ChannelRuntime(channel_config)
 
     def _camera_type(self) -> str:
         return CAMERA_KIND_TO_BACKEND[self._spec.normalized_kind()]
@@ -159,6 +314,20 @@ class RealCameraSource:
                 logger.debug("open_existing_configuration 不可用，回退 open(): {}", exc)
         if not opened_readonly:
             camera.open()
+        if self._spec.normalized_kind() == "miicam":
+            # 保留配置打开时 MiiCam 曝光真值未知；显式下发默认曝光，
+            # 才能获得可回读的生效曝光（daheng / usb 不在此列，保持原行为）。
+            setter = getattr(camera, "set_exposure_ms", None)
+            if callable(setter):
+                try:
+                    applied = setter(self._exposure_time_ms)
+                    logger.info(
+                        "MiiCam 曝光设置请求={} ms 生效={} ms",
+                        self._exposure_time_ms,
+                        applied,
+                    )
+                except Exception as exc:  # 宽捕获：曝光下发失败保留原配置并让回读给出 None
+                    logger.warning("MiiCam 曝光设置失败: {}", exc)
         if self._spec.normalized_kind() in {"usb", "uvc"}:
             try:
                 apply_resolution(camera, int(self._cam_id()), self._spec.resolution)
@@ -189,7 +358,39 @@ class RealCameraSource:
         frame = camera.get_numpy_image(1, skip_first=False)
         if frame is None:
             return None
-        return _to_gray_uint8(np.asarray(frame), camera)
+        raw = np.asarray(frame)
+        # auto 模式采样原始彩色帧；采样足量后一次性选择并固定权重。
+        if self._channels.auto_pending:
+            self._channels.offer_auto_sample(raw)
+            if self._channels.auto_ready():
+                self._channels.resolve_auto()
+        return _to_gray_uint8(
+            raw,
+            camera,
+            weights=self._channels.weights,
+        )
+
+    def set_channel_config(self, config: ChannelWeightConfig) -> None:
+        """运行中替换通道配置；切换模式/权重由 worker 触发背景重建。"""
+        self._channels.set_config(config)
+
+    @property
+    def channel_revision(self) -> int:
+        """通道配置版本号：每次 set/auto 解析后递增，供 worker 判定重建。"""
+        return self._channels.revision
+
+    def channel_status(self) -> dict[str, object]:
+        """通道运行状态回显：生效权重 / 回退原因 / 自动采样进度与选择。"""
+        selection = self._channels.selection
+        return {
+            "label": self._channels.to_label(),
+            "weights_bgr": self._channels.weights,
+            "fallback_reason": self._channels.fallback_reason,
+            "auto_pending": self._channels.auto_pending,
+            "auto_samples": len(self._channels._auto_samples),
+            "auto_selection": None if selection is None else selection.as_dict(),
+            "revision": self._channels.revision,
+        }
 
     def exposure_ms(self) -> float | None:
         camera = self._camera
@@ -229,7 +430,11 @@ class SimVideoSource:
     """
 
     def __init__(
-        self, spec: CameraSourceSpec, *, base_exposure_ms: float = SIM_BASE_EXPOSURE_MS
+        self,
+        spec: CameraSourceSpec,
+        *,
+        base_exposure_ms: float = SIM_BASE_EXPOSURE_MS,
+        channel_config: ChannelWeightConfig = DEFAULT_CHANNEL_CONFIG,
     ) -> None:
         self._spec = spec
         self._base_exposure_ms = float(base_exposure_ms)
@@ -238,6 +443,7 @@ class SimVideoSource:
         self._opened = False
         # 上一次解出的灰度帧：单帧视频的 seek 回绕失效时作为兜底，保证仍能循环。
         self._last_gray: np.ndarray | None = None
+        self._channels = _ChannelRuntime(channel_config)
 
     @property
     def video_path(self) -> str:
@@ -293,13 +499,20 @@ class SimVideoSource:
         退回上一帧以保证循环可继续。从未解出过帧才返回 ``None``。"""
         raw = capture.read()
         if raw[0]:
-            self._last_gray = _to_gray_uint8(raw[1], None)
+            self._last_gray = self._to_gray(raw[1])
             return self._last_gray
         capture.set(cv2.CAP_PROP_POS_FRAMES, 0)
         raw = capture.read()
         if raw[0]:
-            self._last_gray = _to_gray_uint8(raw[1], None)
+            self._last_gray = self._to_gray(raw[1])
         return self._last_gray
+
+    def _to_gray(self, raw: np.ndarray) -> np.ndarray:
+        """原始视频帧 → uint8 灰度；auto 模式顺便采样彩色帧。"""
+        image = np.asarray(raw)
+        if self._channels.auto_pending and not self._channels.auto_ready():
+            self._channels.offer_auto_sample(image)
+        return _to_gray_uint8(image, None, weights=self._channels.weights)
 
     def exposure_ms(self) -> float | None:
         """当前曝光读数（ms）：未打开返回 ``None``，打开后为基准 × 增益。"""
@@ -339,6 +552,28 @@ class SimVideoSource:
             return self._spec.describe()
         return f"{self._spec.describe()} 曝光={exposure:.4g} ms"
 
+    def set_channel_config(self, config: ChannelWeightConfig) -> None:
+        """运行中替换通道配置；切换模式/权重由 worker 触发背景重建。"""
+        self._channels.set_config(config)
+
+    @property
+    def channel_revision(self) -> int:
+        """通道配置版本号：每次 set/auto 解析后递增，供 worker 判定重建。"""
+        return self._channels.revision
+
+    def channel_status(self) -> dict[str, object]:
+        """通道运行状态回显：生效权重 / 回退原因 / 自动采样进度与选择。"""
+        selection = self._channels.selection
+        return {
+            "label": self._channels.to_label(),
+            "weights_bgr": self._channels.weights,
+            "fallback_reason": self._channels.fallback_reason,
+            "auto_pending": self._channels.auto_pending,
+            "auto_samples": len(self._channels._auto_samples),
+            "auto_selection": None if selection is None else selection.as_dict(),
+            "revision": self._channels.revision,
+        }
+
 
 @dataclass(frozen=True)
 class CameraEntry:
@@ -356,14 +591,67 @@ class CameraEntry:
         return CameraSourceSpec(kind=self.kind, target=self.target)
 
 
-def _daheng_uid(info: object, fallback: int) -> tuple[str, str]:
-    """大恒设备信息 → (唯一标识, 打开用索引)。SDK 索引从 1 开始。"""
+def _daheng_uid(info: object, list_index: int) -> tuple[str, str]:
+    """大恒设备信息 → (唯一标识, 打开用索引)。
+
+    打开用索引是 ``DahengCamera.get_cam_list()`` 里的 **0 基列表位次**，驱动
+    据此取 ``dev_info_list[cam_id]``。SDK 自带的 ``index`` 字段从 1 开始，
+    不是驱动的 ``cam_id``：误用它会在只接一台相机时生成 ``daheng:1``，
+    打开即报 ``Camera ID 1 not found. Available cameras: ['0']``。
+    展示用 uid 仍可用 SDK index（或 SN/IP）以对齐设备面板编号。
+    """
     get = info.get if isinstance(info, dict) else (lambda k, d=None: getattr(info, k, d))
-    index = get("index", fallback)
+    sdk_index = get("index", list_index + 1)
     sn = get("sn", None) or get("serial_number", None)
     ip = get("ip", None)
-    uid = str(sn or ip or f"daheng#{index}")
-    return uid, str(index)
+    uid = str(sn or ip or f"daheng#{sdk_index}")
+    return uid, str(list_index)
+
+
+def normalize_daheng_target(text: str, available_ids: Sequence[int]) -> str:
+    """把界面 / 保存配置的 ``daheng:<id>`` 归一化到驱动认可的 0 基索引。
+
+    - ``available_ids`` 是 :func:`_daheng_available_ids` 或枚举结果给出的合法
+      ``cam_id`` 集合；为空时无法校验，原样返回交由驱动报错。
+    - 直接命中合法索引 → 原样返回。
+    - 历史保存的 SDK 1 基编号（如单相机时的 ``daheng:1``）若 ``id-1`` 合法且
+      ``id`` 本身非法，则自动减 1 并记日志，避免旧配置打开即失败。
+    - 两者都不合法 → 抛出带可用索引清单的 ValueError，在连接前给出明确提示。
+    """
+    try:
+        cam_id = int(str(text).strip())
+    except ValueError as exc:
+        raise ValueError(f"大恒相机索引必须是整数: {text!r}") from exc
+    ids = {int(i) for i in available_ids}
+    if not ids or cam_id in ids:
+        return str(cam_id)
+    legacy = cam_id - 1
+    if legacy in ids:
+        logger.info(
+            "大恒索引 {} 不在可用列表 {}，按历史 SDK 1 基编号归一化为 {}",
+            cam_id,
+            sorted(ids),
+            legacy,
+        )
+        return str(legacy)
+    raise ValueError(
+        f"大恒相机索引 {cam_id} 不存在；可用索引：{sorted(ids)}（从 0 开始）"
+    )
+
+
+def _daheng_available_ids() -> list[int]:
+    """当前大恒设备可用的 ``cam_id`` 列表（0 基连续索引），SDK 不可用时为空。
+
+    用于校验手工输入 / 保存配置里的 ``daheng:<id>``：拿到的 id 必须落在这个
+    列表里，否则在打开前就给出明确错误，而不是等驱动抛 "Camera ID N not found"。
+    """
+    try:
+        from ao_shaping.drivers.ccd.daheng.driver import DahengCamera
+
+        return list(range(len(DahengCamera.get_cam_list() or [])))
+    except Exception as exc:  # 宽捕获：未装 SDK 时无法校验，交由驱动报错
+        logger.debug("大恒可用索引查询失败: {}", exc)
+        return []
 
 
 def dshow_video_devices() -> list[tuple[str, str]]:
@@ -512,10 +800,24 @@ def _pnp_short_id(path: str) -> str:
     return path
 
 
-def enumerate_cameras() -> list[CameraEntry]:
-    """枚举本机可用相机（UVC 逐索引试开再释放；大恒走 SDK 枚举）。
+def _miicam_uid(info: object, list_index: int) -> str:
+    """MiiCam SDK 设备信息 → 界面唯一标识。
 
-    会短暂占用 UVC 设备，**不得在已连接相机时调用**。任一后端失败只记日志。
+    打开仍用 ``list_index``（0 基列表位次，与驱动 ``cam_id`` 一致）；SDK 的
+    ``id`` 是 PnP 路径，只用于展示，不能当目标传给 :meth:`RealCameraSource._cam_id`。
+    """
+    get = info.get if isinstance(info, dict) else (lambda k, d=None: getattr(info, k, d))
+    name = str(get("displayname", None) or get("model", None) or "MiiCam").strip()
+    pnp = str(get("id", None) or "")
+    suffix = _pnp_short_id(pnp) if pnp else f"#{list_index + 1}"
+    return f"{name} · {suffix}"
+
+
+def enumerate_cameras() -> list[CameraEntry]:
+    """枚举本机可用相机（UVC 逐索引试开再释放；大恒 / MiiCam 走 SDK 枚举）。
+
+    MiiCam 的 ``EnumV2()`` 只读列举，不打开设备。UVC 会短暂占用设备，
+    **不得在已连接相机时调用**。任一后端失败只记日志。
     """
     entries: list[CameraEntry] = []
     try:
@@ -534,26 +836,38 @@ def enumerate_cameras() -> list[CameraEntry]:
     try:
         from ao_shaping.drivers.ccd.daheng.driver import DahengCamera
 
-        for i, info in enumerate(DahengCamera.get_cam_list() or [], start=1):
+        for i, info in enumerate(DahengCamera.get_cam_list() or []):
             uid, target = _daheng_uid(info, i)
             entries.append(CameraEntry(uid, "daheng", target))
     except Exception as exc:  # 宽捕获：未装 SDK 时跳过
         logger.warning("大恒枚举失败: {}", exc)
+    try:
+        from ao_shaping.drivers.ccd.miicam.driver import MIICamera
+
+        for i, info in enumerate(MIICamera.get_cam_list() or []):
+            entries.append(CameraEntry(_miicam_uid(info, i), "miicam", str(i)))
+    except Exception as exc:  # 宽捕获：未装 SDK 时跳过
+        logger.warning("MiiCam 枚举失败: {}", exc)
     return entries
 
 
-def open_source(spec: CameraSourceSpec) -> FrameSource:
+def open_source(
+    spec: CameraSourceSpec,
+    *,
+    channel_config: ChannelWeightConfig = DEFAULT_CHANNEL_CONFIG,
+) -> FrameSource:
     """按来源类型构造（未打开）的来源。"""
     spec.normalized_kind()
     if spec.normalized_kind() == "sim":
-        return SimVideoSource(spec)
-    return RealCameraSource(spec)
+        return SimVideoSource(spec, channel_config=channel_config)
+    return RealCameraSource(spec, channel_config=channel_config)
 
 
 __all__ = [
     "CAMERA_KIND_LABELS",
     "CameraEntry",
     "enumerate_cameras",
+    "normalize_daheng_target",
     "dshow_video_modes",
     "apply_resolution",
     "CAMERA_KIND_TO_BACKEND",
