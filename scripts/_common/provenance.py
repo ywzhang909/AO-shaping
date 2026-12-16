@@ -175,6 +175,23 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/hwverify_pupil_knife_v3_20261215.py",
         ),
     ),
+    "report/shape_trials/pupil_knife_v3_capture_20261216_retry/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=r".venv\Scripts\python.exe scripts\slm\hwverify_pupil_knife_v3_device_ready_20261215.py --device --pre-tune-exposure --out data/capture/pupil_knife_v3_20261216_retry --exposure-ms 0.1 --wait-until-idle 900 --post-acquire-delay-s 210",
+        environment="硬件；2026-12-16用户人工放行唯一一次冻结重采，占用SLM #1、Daheng CCD与激光，采集后已释放；报告本体与独立复算离线完成",
+        note=(
+            "旋转后光瞳中心刀口复测v3冻结重采记录：按唯一冻结命令采集一次，退出码1、" \
+            "判定DESIGN_GATE_FAILED_V3，G1与G6失败、V5失败，passed=false且criteria_judged=false；" \
+            "独立复算74项数值与G/V布尔值、剖面数组、零级泄漏差值均为0；" \
+            "曝光预调至0.031ms并锁定，设备与锁已释放，不重采、不降曝光、不补采。"
+        ),
+        extra_scripts=(
+            "scripts/slm/hwverify_pupil_knife_v3_device_ready_20261215.py",
+            "scripts/slm/hwverify_pupil_knife_v3_20261215.py",
+            "scripts/slm/hwverify_pupil_knife_v2_20261214.py",
+            "scripts/slm/hwverify_pupil_knife_edge_20261212.py",
+        ),
+    ),
     "report/shape_trials/pupil_knife_v3_exposure_lock_revision_20261216/README.md": ReportProvenance(
         script="scripts/slm/hwverify_pupil_knife_v3_device_ready_20261215.py",
         command=(
