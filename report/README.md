@@ -386,3 +386,4 @@
 ## 尚未生成产物的报告
 
 下列报告已在 `REPORTS` 登记但产物尚未提交（需要硬件，或尚未跑过），因此没有可点击的文件；生成脚本与复现命令见上表同条目：
+| [`shape_trials/halfplane_y_dense_offline_diagnosis_20261216/README.md`](shape_trials/halfplane_y_dense_offline_diagnosis_20261216/README.md) | `scripts/slm/diagnose_halfplane_y_dense_fit_20261216.py (+verify_halfplane_dense_raw_20261216.py, test_verify_halfplane_dense_raw_20261216.py, test_diagnose_halfplane_y_dense_fit_20261216.py)` | 离线；只读12月16日加密重跑与12月15日原采样原始帧、清单与释放记录，未占用SLM/CCD/激光 | 纵轴半平面边界加密重跑离线诊断：保持两批硬失败，加密后两遍半径差55.218901px超4px、第二遍曲线拟合稳定性20.362895%超10%；5种十五像素起点降采样显示半径估计对起点敏感，仅作诊断不翻案；两组后续实验不依赖失败半径，按裁定未启动。 |

@@ -86,6 +86,20 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/halfplane_y_dense_offline_diagnosis_20261216/README.md": ReportProvenance(
+        script="scripts/slm/diagnose_halfplane_y_dense_fit_20261216.py",
+        command=r".venv\Scripts\python.exe scripts/slm/diagnose_halfplane_y_dense_fit_20261216.py",
+        environment="离线；只读12月16日加密重跑与12月15日原采样原始帧、清单与释放记录，未占用SLM/CCD/激光",
+        note=(
+            "纵轴半平面边界加密重跑离线诊断：保持两批硬失败，加密后两遍半径差55.218901px超4px、第二遍曲线拟合稳定性20.362895%超10%；"
+            "5种十五像素起点降采样显示半径估计对起点敏感，仅作诊断不翻案；两组后续实验不依赖失败半径，按裁定未启动。"
+        ),
+        extra_scripts=(
+            "scripts/slm/verify_halfplane_dense_raw_20261216.py",
+            "tests/ao_shaping/slm/test_verify_halfplane_dense_raw_20261216.py",
+            "tests/ao_shaping/slm/test_diagnose_halfplane_y_dense_fit_20261216.py",
+        ),
+    ),
     "report/shape_trials/target_phase_existing_analysis_20261215/README.md": ReportProvenance(
         script="scripts/slm/target_phase_existing_analysis_20261215.py",
         command=r".venv\Scripts\python.exe scripts/slm/target_phase_existing_analysis_20261215.py",
