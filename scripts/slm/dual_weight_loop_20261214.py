@@ -444,6 +444,7 @@ def stage_3_b_refit(
     span: int,
     serial: str | None,
     publish_latest: bool,
+    b_learn_lowfreq: bool = False,
 ) -> dict[str, Any]:
     """进程内驱动 ``fit.main()`` 跑物理重拟合, 再按需 ``save_latest_model``。
 
@@ -472,6 +473,8 @@ def stage_3_b_refit(
         "--adaptation", "full",
         "--radiometry", "exposure",
     ]
+    if b_learn_lowfreq:
+        sys.argv.append("--learn-lowfreq")
     try:
         _fit.main()
     finally:

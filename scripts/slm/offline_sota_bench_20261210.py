@@ -113,6 +113,47 @@ def _objective(target: np.ndarray) -> ShapeObjective:
     return ShapeObjective(np.asarray(target, dtype=np.float32))
 
 
+def resolve_checkpoint_for_manifest(
+    manifest: dict[str, Any], manifest_path: Path
+) -> Path:
+    """定位生成该 manifest 的冻结前向 checkpoint（按 ``checkpoint_sha256``）。
+
+    ``phases_bench_psf/R*/`` 的 transfer 相位盘由 2026-12-10 的生成脚本以
+    ``data/debug/slm_transfer/20261124_200949/fit``（grid_size=384，pitch=5 平铺）
+    生成；此后 ``data/slm_models/22030108/latest`` 被更新为
+    grid_size=240 的 checkpoint。若沿用默认 ``latest``，面板→网格还原会因
+    口径失配（384 网格 vs 240 网格）而失败（往返偏差 7.55715 rad）。因此按
+    manifest 固化的 ``checkpoint_sha256`` 定位实际生成时所用的参数文件；找不到
+    时给出明确错误，而不是静默用错 checkpoint。
+    """
+    target = manifest.get("checkpoint_sha256")
+    if not target:
+        # 每个半径目录的 manifest 不含 checkpoint_sha256；该值固化在本轮生成
+        # 的顶层 manifest（OUT_DIR/manifest.json）里，全部半径共用同一 checkpoint。
+        parent = tpi.OUT_DIR / "manifest.json"
+        if parent.exists():
+            target = json.loads(parent.read_text(encoding="utf-8")).get("checkpoint_sha256")
+    if not target:
+        raise ValueError(
+            f"{manifest_path} 与 {tpi.OUT_DIR / 'manifest.json'} 均缺少 "
+            f"checkpoint_sha256，无法确定 transfer 盘的前向口径"
+        )
+    default = tpi.CHECKPOINT
+    if default.exists() and tpi._sha256(default) == target:
+        return default
+    for p in (ROOT / "data").rglob("frozen_parameters.json"):
+        try:
+            if tpi._sha256(p) == target:
+                return p
+        except OSError:
+            continue
+    raise ValueError(
+        f"未找到 checkpoint_sha256={target} 对应的 frozen_parameters.json"
+        f"（已扫 {ROOT / 'data'} 与默认 {default}）；"
+        f"请确认该 manifest 对应的前向参数仍在仓库 data/ 内"
+    )
+
+
 def panel_to_grid(panel: np.ndarray, grid_size: int = 384) -> np.ndarray:
     """把 1200×1920 面板相位还原成 ``grid_size²`` 控制网格（``to_panel`` 的逆）。
 
@@ -221,7 +262,16 @@ class Case:
             raise ValueError(f"{self.tag} manifest 缺少 PSF 口径，无法复现前向")
         self.manifest = manifest
         self.meta = meta
-        base_params, self.xy = tpi.load_checkpoint(device)
+        # 面板→网格往返口径：transfer 相位盘按 manifest 固化 checkpoint
+        # （grid_size=384，pitch=5）生成，必须用同一 checkpoint 重建前向，
+        # 否则 240 网格与 384 平铺失配，往返校验失败（偏差 7.55715 rad）。
+        self.checkpoint = resolve_checkpoint_for_manifest(manifest, self.dir / "manifest.json")
+        raw = json.loads(self.checkpoint.read_text(encoding="utf-8"))
+        base_params = tpi.FrozenDefocusParameters.from_dicts(
+            raw, raw["ramp_matrix"], grid_size=raw["grid_size"],
+            fft_size=raw["fft_size"], pixel_samples=raw["pixel_samples"],
+        ).effective_parameters()
+        self.xy = np.load(tpi.PHASES_DIR / "camera_xy.npy")
         self.params, self.psf_info = bench_plates._psf_aware_params(
             base_params, self.xy, tuple(float(v) for v in meta["psf"]["sigma_ccd_px"])
         )
@@ -235,6 +285,9 @@ class Case:
             tag=self.tag,
             radius_panel_px=self.radius,
             manifest=str(self.dir / "manifest.json"),
+            checkpoint=str(self.checkpoint),
+            checkpoint_sha256=self.manifest.get("checkpoint_sha256"),
+            grid_size=self.grid_size,
             nuisance=dict(self.theta.__dict__),
             nuisance_source=self.meta.get("nuisance_source"),
             psf=self.psf_info,

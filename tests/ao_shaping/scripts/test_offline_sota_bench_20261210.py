@@ -1,10 +1,12 @@
 """``scripts/slm/offline_sota_bench_20261210.py`` 的离线冒烟测试（不碰硬件）。
 
-覆盖四件事：
+覆盖五件事：
 1. ``METHODS`` 注册表的内容与统一签名（前 8 个参数必须与 ``invert_phase`` 一致）；
 2. 面板相位盘 → 384² 控制网格的还原是 ``to_panel`` 的严格逆（transfer 盘评测口径）；
 3. TV 近端算子真的在做 TV 去噪（目标函数下降、TV 下降、均值保持）；
-4. 一个最小形状（极少步数、单半径）端到端跑通并落盘。
+4. ``Case`` 按 manifest 固化的 ``checkpoint_sha256`` 定位生成时 checkpoint，
+   使面板→网格往返在 384 网格口径下严格成立（回归：偏差 7.55715 rad）；
+5. 一个最小形状（极少步数、单半径）端到端跑通并落盘。
 
 第 4 项依赖 ``data/`` 下的冻结参数与 bench 产物，这些目录被 ``.gitignore``
 排除，干净克隆里不存在 —— 因此缺数据时**跳过**而不是失败；前三项不依赖数据。
@@ -156,3 +158,31 @@ def test_minimal_bench_runs_end_to_end(tmp_path: Path) -> None:
     saved = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
     assert saved["meta"]["metric_keys"] == list(osb.METRIC_KEYS)
     assert "不构成硬件证明" in saved["meta"]["note"]
+
+
+@pytest.mark.skipif(not HAS_DATA, reason="bench data not present (data/ is gitignored)")
+def test_case_resolves_manifest_checkpoint_and_roundtrips() -> None:
+    """回归：面板→网格往返按 manifest 固化口径（384 网格 / pitch=5）。
+
+    曾因 ``data/slm_models/22030108/latest`` 更新为 grid_size=240
+    而 ``Case.grid_size=240``，与 transfer 盘的 384 平铺失配，导致往返校验抛
+    「面板→网格往返不严格相等（最大偏差 7.55715）」。修复后 ``Case`` 按
+    manifest 固化的 ``checkpoint_sha256`` 定位生成时所用的 checkpoint
+    （grid_size=384），往返严格成立，且还原指标复现 manifest 记录值。
+    """
+    case = osb.Case(262.0, "cpu")
+    assert case.grid_size == 384, case.grid_size
+    assert case.checkpoint.is_file()
+    # 严格往返还原：384² 控制网格，面板形状 1200×1920。
+    grid, info = osb.load_transfer_grid(case, "cross")
+    assert grid.shape == (384, 384)
+    assert info["panel_shape"] == [1200, 1920]
+    # 还原后的 transfer 指标须复现 manifest 记录（同一前向 + 同一 nuisance）。
+    _, target = osb.tpi.phase_grid("cross", "seed")
+    obj = osb._objective(target)
+    metrics, _ = osb.metrics_for_grid(
+        case.fwd, case.params, grid, obj, case.theta, case.zero_xy, "cpu"
+    )
+    recorded = case.manifest["per_shape"]["cross"]["transfer_shaping"]["metrics"]
+    for key in osb.METRIC_KEYS:
+        assert abs(float(metrics[key]) - float(recorded[key])) < 1e-4, key

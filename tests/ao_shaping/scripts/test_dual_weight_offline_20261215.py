@@ -135,3 +135,65 @@ def test_live_mode_is_refused_without_device_access(tmp_path: Path) -> None:
     report = json.loads((tmp_path / "refused" / "report.json").read_text(encoding="utf-8"))
     assert report["status"] == "refused-live-gate"
     assert report["device_touched"] is False
+
+
+@pytest.mark.skipif(not _HAS_DATA, reason="需要存量 capture 与物理 checkpoint")
+def test_holdout_fidelity_split_sets_are_disjoint(tmp_path: Path) -> None:
+    """回放源(train)与评估留出(validation)按 split 行号互斥，不再是 `~train` 补集。"""
+    replay = tmp_path / "replay_capture"
+    base.stage_2_replay_capture(
+        dataset=loop.DEFAULT_DATASET, checkpoint=loop.DEFAULT_CHECKPOINT,
+        replay_dir=replay, a_phase=np.zeros((128, 128), dtype=np.float64),
+        a_meta={"camera_xy": np.zeros((8, 8, 2)),
+                "seed_phase": np.zeros((128, 128)),
+                "mask_box": np.ones((8, 8), dtype=bool),
+                "mask_core": np.ones((8, 8), dtype=bool),
+                "exposure_ms": 0.2, "a_lr": 0.02, "a_cap": 0.1},
+        serial=None, split="train", a_backfill_steps=0)
+    tr = loop.holdout_fidelity(
+        checkpoint=loop.DEFAULT_CHECKPOINT, replay_capture=replay, span=160,
+        holdout_split="train")
+    va = loop.holdout_fidelity(
+        checkpoint=loop.DEFAULT_CHECKPOINT, replay_capture=replay, span=160,
+        holdout_split="validation")
+    tr_files = {r["file"] for r in tr["rows"]}
+    va_files = {r["file"] for r in va["rows"]}
+    assert tr["n_held_out"] == 12
+    assert va["n_held_out"] == 12
+    assert tr_files.isdisjoint(va_files)
+
+
+def test_run_batch_refuses_nondisjoint_splits(tmp_path: Path) -> None:
+    """回放源与评估留出同为 validation 时必须拒绝，防止自评估/数据泄漏。"""
+    result = loop.run_batch(loop.BatchOptions(
+        dataset=loop.DEFAULT_DATASET, checkpoint=loop.DEFAULT_CHECKPOINT,
+        out=tmp_path / "nondisjoint", mode="offline",
+        replay_source_split="validation", eval_holdout_split="validation"))
+    assert result["status"] == "refused-nondisjoint-split"
+    assert result["device_touched"] is False
+
+
+def test_judge_criteria_reports_disjoint_gate_and_adoption() -> None:
+    """judge_criteria 应反映互斥门禁与 B 重拟合采纳/拒绝（不劣化守卫）。"""
+    phase = {"cv_monotonic": True, "cv_initial": 0.30, "cv_final": 0.25}
+    r = {
+        "per_phase": [phase.copy()], "cv_final_mean": 0.25,
+        "replay_source_split": "train", "eval_holdout_split": "validation",
+        "replay_holdout_disjoint": True, "b_refit_adopted": True,
+    }
+    ok = loop.judge_criteria(
+        rounds=[r],
+        holdout_before={"relative_l1_median": 0.60},
+        holdout_after={"relative_l1_median": 0.55})
+    assert ok["replay_data_validity"]["replay_holdout_disjoint"] is True
+    assert ok["replay_data_validity"]["status"] == "pass"
+    # B 采纳为真：round 上 b_refit_adopted 反映「留出 L1 不劣化」守卫
+    assert ok["replay_data_validity"]["not_worse"] is True
+
+    r_deg = dict(r, b_refit_adopted=False)
+    deg = loop.judge_criteria(
+        rounds=[r_deg],
+        holdout_before={"relative_l1_median": 0.55},
+        holdout_after={"relative_l1_median": 0.70})
+    assert deg["replay_data_validity"]["status"] == "fail"
+    assert deg["replay_data_validity"]["not_worse"] is False

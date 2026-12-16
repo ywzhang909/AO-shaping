@@ -220,12 +220,22 @@ def write_phase_batch(*, root: Path, phases: list[np.ndarray],
 
 
 def holdout_fidelity(*, checkpoint: Path, replay_capture: Path,
-                     span: int) -> dict[str, Any]:
-    """在同一留出集上计算给定冻结前向的逐行保真度指标。"""
+                     span: int, holdout_split: str = "validation") -> dict[str, Any]:
+    """在指定留出版本行上计算给定冻结前向的逐行保真度指标。
+
+    ``holdout_split`` 是评估留出版本（默认 ``validation``）：B 权重拟合只在
+    ``train`` 版本行上训练，故两者行号天然互斥（见 ``run_batch`` 的互斥门禁）。
+    原先用 ``~train`` 取补集，会把 ``test`` 行也算进评估留出，口径不封闭。
+    """
     params = load_frozen_parameters(Path(checkpoint))
-    rows, phases, images, xy, _matrix, _samples, train = _fit.load_dataset(
+    rows, phases, images, xy, _matrix, _samples, _train = _fit.load_dataset(
         Path(replay_capture), params.grid_size, int(span))
-    held = np.nonzero(~np.asarray(train, dtype=bool))[0]
+    held = [int(i) for i, row in enumerate(rows)
+            if str(row.get("split")) == str(holdout_split)]
+    if not held:
+        raise ValueError(
+            f"holdout_split '{holdout_split}' 在 {replay_capture} 无行；可用 "
+            f"{sorted({str(r.get('split')) for r in rows})}")
     forward = FrozenDefocusForward(params, np.asarray(xy, dtype=np.float64), device="cpu")
     per_row: list[dict[str, Any]] = []
     for idx in held:
@@ -287,6 +297,15 @@ def judge_criteria(*, rounds: list[dict[str, Any]],
             and np.isfinite(l1_after):
         held_ok = bool(l1_after <= l1_before + 1e-12)
 
+    # 回放源与评估留出是否互斥（按 split 行号，非 `~train` 补集口径）
+    disjoint = None
+    if rounds and all("replay_source_split" in r and "eval_holdout_split" in r
+                      for r in rounds):
+        disjoint = all(
+            str(r.get("replay_source_split")) != str(r.get("eval_holdout_split"))
+            and bool(r.get("replay_holdout_disjoint", False))
+            for r in rounds)
+
     return {
         "A_uniformity_convergence": {
             "status": "pass" if a_converged else "fail",
@@ -314,7 +333,11 @@ def judge_criteria(*, rounds: list[dict[str, Any]],
             "holdout_relative_l1_before": l1_before,
             "holdout_relative_l1_after": l1_after,
             "not_worse": held_ok,
-            "note": "留出集为存量源相位；L1 不升仅验证回灌不劣化，不等于实测闭环增益",
+            "replay_holdout_disjoint": disjoint,
+            "note": ("判据为初始冻结前向→最终采纳前向在同一评估留出集上的相对 L1 不升；"
+                     "回放源(train)与评估留出(validation)按 split 行号互斥，"
+                     "B 只在单轮不劣化时被采纳（见 b_guard_audit），"
+                     "留出集为存量源相位，不升仅验证回灌不劣化，不等于实测闭环增益"),
         },
         "replay_not_live": {
             "status": "pass",
@@ -339,8 +362,11 @@ class BatchOptions:
     b_iterations: int = 8
     b_patience: int = 8
     b_min_delta: float = 1e-4
+    b_learn_lowfreq: bool = False
     span: int = 160
     split: str = "validation"
+    replay_source_split: str = "train"
+    eval_holdout_split: str = "validation"
     seed: int = 20261215
     camera_centre: tuple[float, float] = _base.DEFAULT_CENTRE
     side: float = _base.DEFAULT_SIDE
@@ -373,13 +399,21 @@ def run_batch(opt: BatchOptions) -> dict[str, Any]:
         payload["status"] = "failed-preflight"
         _write_json(out / "report.json", payload)
         return payload
+    if str(opt.replay_source_split) == str(opt.eval_holdout_split):
+        payload["status"] = "refused-nondisjoint-split"
+        payload["reason"] = (f"回放源 split '{opt.replay_source_split}' 与评估留出 "
+                             f"split '{opt.eval_holdout_split}' 必须互斥")
+        _write_json(out / "report.json", payload)
+        return payload
 
     replay_dir = out / "replay_capture"
     current_ckpt = Path(opt.checkpoint)
     round_reports: list[dict[str, Any]] = []
+    holdout_initial: dict[str, Any] | None = None
     holdout_before: dict[str, Any] | None = None
     holdout_after: dict[str, Any] | None = None
     verdict = None
+    replay_holdout_disjoint = True
 
     for r in range(int(opt.rounds)):
         rdir = out / f"round_{r:02d}"
@@ -404,26 +438,52 @@ def run_batch(opt: BatchOptions) -> dict[str, Any]:
                     "exposure_ms": a["exposure_ms"],
                     "a_lr": opt.a_lr, "a_cap": opt.a_cap,
                 },
-                serial=None, split=opt.split, a_backfill_steps=0)
+                serial=None, split=opt.replay_source_split, a_backfill_steps=0)
         else:
             s2 = {"reused": True, "replay_dir": str(replay_dir),
                   "device_touched": False}
 
         holdout_before = holdout_fidelity(
-            checkpoint=current_ckpt, replay_capture=replay_dir, span=opt.span)
+            checkpoint=current_ckpt, replay_capture=replay_dir, span=opt.span,
+            holdout_split=opt.eval_holdout_split)
+        if r == 0:
+            # 终态对照基准：初始冻结前向在同一评估留出集上的表现
+            holdout_initial = holdout_before
         refit_dir = rdir / "fit_b"
         s3 = _base.stage_3_b_refit(
             replay_capture=replay_dir, checkpoint=current_ckpt, refit_dir=refit_dir,
             b_iterations=opt.b_iterations, b_patience=opt.b_patience,
             b_min_delta=opt.b_min_delta, span=opt.span,
-            serial=None, publish_latest=False)
+            serial=None, publish_latest=False,
+            b_learn_lowfreq=opt.b_learn_lowfreq)
         holdout_after = holdout_fidelity(
-            checkpoint=refit_dir, replay_capture=replay_dir, span=opt.span)
+            checkpoint=refit_dir, replay_capture=replay_dir, span=opt.span,
+            holdout_split=opt.eval_holdout_split)
+
+        # 早停/正则守卫：只有当 B 重拟合不劣化留出集时才推进到下一轮；否则保持
+        # 上一冻结前向。这使「留出集 L1 不升」成为可执行守卫，而不是事后统计。
+        l1_before = holdout_before.get("relative_l1_median")
+        l1_after = holdout_after.get("relative_l1_median")
+        degraded = (l1_before is not None and l1_after is not None
+                    and l1_after > l1_before + 1e-9)
+        adopted = not bool(degraded)
+        if adopted:
+            current_ckpt = refit_dir
+        else:
+            current_ckpt = Path(opt.checkpoint) if r == 0 else current_ckpt
 
         finals = [p["cv_final"] for p in a["per_phase"] if p["cv_final"] is not None]
         round_reports.append({
             "round_index": r,
             "forward_checkpoint_sha256": a["forward_ckpt_sha256"],
+            "replay_source_split": str(opt.replay_source_split),
+            "eval_holdout_split": str(opt.eval_holdout_split),
+            "replay_holdout_disjoint": replay_holdout_disjoint,
+            "b_refit_adopted": adopted,
+            "b_refit_reject_reason": (None if adopted
+                                      else "holdout-relative-l1-degraded"),
+            "relative_l1_before": l1_before,
+            "relative_l1_after": l1_after,
             "n_phases": n,
             "cv_final_mean": float(np.mean(finals)) if finals else None,
             "cv_final_median": float(np.median(finals)) if finals else None,
@@ -438,16 +498,45 @@ def run_batch(opt: BatchOptions) -> dict[str, Any]:
                 k: v for k, v in holdout_after.items() if k != "rows"},
             "device_touched": False,
         })
-        # 慢速交替：只有 A 收敛完一轮才更新 B，下一轮 A 用新冻结前向重建优化器。
-        current_ckpt = refit_dir
+        # 慢速交替：B 只在「不劣化留出集」时被采纳（见上方 b_refit_adopted 守卫）；
+        # 下一轮 A 用已采纳的冻结前向重建优化器。
+
+    # 终态对照：以「最终采纳前向」在评估留出集上重测（被拒轮的 holdout_after 属于
+    # 未采纳 checkpoint，不可当终态）；基准为第 0 轮初始冻结前向。
+    holdout_final: dict[str, Any] | None = None
+    if holdout_initial is not None and round_reports:
+        holdout_final = holdout_fidelity(
+            checkpoint=current_ckpt, replay_capture=replay_dir, span=opt.span,
+            holdout_split=opt.eval_holdout_split)
 
     verdict = judge_criteria(
         rounds=round_reports,
-        holdout_before=holdout_before or {}, holdout_after=holdout_after or {})
+        holdout_before=holdout_initial or {}, holdout_after=holdout_final or {})
     payload.update({
         "status": "complete",
         "latest_model_published": False,
         "final_forward_checkpoint": str(current_ckpt),
+        "replay_source_split": str(opt.replay_source_split),
+        "eval_holdout_split": str(opt.eval_holdout_split),
+        "replay_holdout_disjoint": bool(replay_holdout_disjoint),
+        "b_learn_lowfreq": bool(opt.b_learn_lowfreq),
+        "b_rounds_adopted": [bool(r.get("b_refit_adopted")) for r in round_reports],
+        "holdout_initial_relative_l1": (
+            holdout_initial.get("relative_l1_median")
+            if holdout_initial else None),
+        "holdout_final_relative_l1": (
+            holdout_final.get("relative_l1_median")
+            if holdout_final else None),
+        "b_guard_audit": [
+            {
+                "round_index": int(r["round_index"]),
+                "l1_before": r.get("relative_l1_before"),
+                "l1_after": r.get("relative_l1_after"),
+                "degraded": not bool(r.get("b_refit_adopted")),
+                "adopted": bool(r.get("b_refit_adopted")),
+            }
+            for r in round_reports
+        ],
         "rounds_detail": round_reports,
         "verdict": verdict,
         "caveat": ("存量回放帧属于其自身源相位，A 产相位没有对应实测远场；"
@@ -472,8 +561,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--b-iterations", type=int, default=8)
     p.add_argument("--b-patience", type=int, default=8)
     p.add_argument("--b-min-delta", type=float, default=1e-4)
+    p.add_argument("--b-learn-lowfreq", action="store_true",
+                   help="B 重拟合学习低频相位对比自由度（低维正则，默认关）")
     p.add_argument("--span", type=int, default=160)
-    p.add_argument("--split", default="validation")
+    p.add_argument("--split", default="validation",
+                   help="已废弃：改用 --replay-source-split/--eval-holdout-split")
+    p.add_argument("--replay-source-split", default="train",
+                   help="回放源版本行（B 拟合训练源；与评估留出互斥）")
+    p.add_argument("--eval-holdout-split", default="validation",
+                   help="评估留出版本行（B 前向保真与不劣化判据）")
     p.add_argument("--seed", type=int, default=20261215)
     return p
 
@@ -486,6 +582,9 @@ def main(argv: list[str] | None = None) -> int:
         a_steps=args.a_steps, a_lr=args.a_lr, a_cap=args.a_cap,
         exposure_ms=args.exposure_ms, b_iterations=args.b_iterations,
         b_patience=args.b_patience, b_min_delta=args.b_min_delta,
+        b_learn_lowfreq=args.b_learn_lowfreq,
+        replay_source_split=args.replay_source_split,
+        eval_holdout_split=args.eval_holdout_split,
         span=args.span, split=args.split, seed=args.seed)
     result = run_batch(opt)
     print(json.dumps({

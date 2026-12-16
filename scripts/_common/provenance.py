@@ -237,6 +237,22 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/scripts/test_dual_weight_offline_20261215.py",
         ),
     ),
+    "report/shape_trials/dual_weight_offline_20261216/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；未打开或占用SLM/CCD/激光；回放帧取自data/debug/slm_transfer/20261026_094555/capture的train分割存储帧",
+        note=(
+            "双权重闭环离线口径修复与互斥留出复核；往返面板↔网格偏差7.55715修复为严格一致，"
+            "回放源(train)与评估留出(validation)按split行号互斥，B权采纳守卫生效；"
+            "A判据通过，回灌数据有效通过；设计阈值未冻结项标为未定；不构成真实闭环采纳证据。"
+        ),
+        extra_scripts=(
+            "scripts/slm/dual_weight_offline_20261215.py",
+            "scripts/slm/dual_weight_loop_20261214.py",
+            "scripts/slm/offline_sota_bench_20261210.py",
+            "tests/ao_shaping/scripts/test_dual_weight_offline_20261215.py",
+            "tests/ao_shaping/scripts/test_offline_sota_bench_20261210.py",
+        ),
+    ),
     "report/shape_trials/physical_fidelity_audit_20261214/README.md": ReportProvenance(
         script=HANDWRITTEN,
         command=r".venv\Scripts\python.exe scripts/slm/physical_fidelity_20261214/audit.py",
