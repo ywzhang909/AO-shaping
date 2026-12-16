@@ -83,6 +83,7 @@
 | 6 | **双权重闭环离线批量回灌（离线）** | `report/shape_trials/dual_weight_offline_20261215/README.md`、`scripts/slm/dual_weight_offline_20261215.py`（8 项单测，提交 `85a1cf28`） | 2 轮 × 8 相位：CV 逐步单调 8/8 通过、A 权判据通过；B 权留出集相对 L1 第 0 轮 `0.6000→0.5495`、第 1 轮 `0.5495→0.5869`，第二轮不劣化失败 | `device_touched=false`；不构成真实闭环采纳证据；阈值未冻结、回放源与评估留出未互斥 |
 | 7 | **SLM `ReadDS` 返回 `SLM_NG=1` 离线排查（离线）** | `report/shape_trials/readds_investigation_20261215/README.md`（提交 `65bc6c5e`/`0ab3821e`） | SDK 证据与两次 dump：无显示内存槽时 `ReadDS=1` 属正常，非设备故障；历史 `displayed_memory_number=20` 为先前写相位残留；只读门禁复检 `GATE_EXIT=2`（`-10002` 设备不可达） | 全程无 SDK 写调用、未占设备；验证非 NG 需一次写操作，须用户人工放行 |
 | 8 | **单样本/少样本 target→相位适配（离线）** | `data/debug/target_phase_single_sample_20261215/model_space_metrics.json`（提交 `55cd7182`，5 项单测） | cross/star 适配各对另一族 + triangle 测试、60 步微调；冻结三指标联合规则下 `positive=false`，`finetune_only_joint_win` / `adaptation_joint_win` / `vs_transfer_joint_win` 均未成立 | 纯模型空间结果，v4 机上裁决不变；`summary.md` 中文占位符已损坏为 `?`，数值以 JSON 为准 |
+| 9 | **#269 PINN-shaper 上游复现与四方法预注册（离线）** | `scripts/slm/pinn_upstream_repro_20261216.py`、`scripts/slm/verify_pinn_upstream_repro_20261216.py`、`tests/ao_shaping/slm/test_pinn_upstream_repro_20261216.py`；报告 `report/shape_trials/pinn_upstream_repro_20261216/README.md`；计划 `docs/dev/plans/issue269_pinn_shaper_four_method_device_comparison_20261216.md` | DT 作者权重与 GS 按 notebook 打印精度一致；DT/星形独立训练远场 Pearson `0.9995462`/`0.999072`；本地发布 artifact 版本 2 | 全程离线、未占设备；v3 光瞳冻结门失败，设备未放行，不能宣告 Goal 完成 |
 
 ## 12-15 / 12-16 issue 状态同步
 
@@ -91,17 +92,44 @@
 | **#267** | 评论，**保持开放** | 新几何调制预检 `PASS`；半平面 y 轴两遍 `PUPIL_RADIUS_HARD_FAIL`（4.467237186219052 px 越 4.0 px、C5b 不稳），门限未放宽、未重采；刀口 v3 在 `s=100` 越包络判 `DESIGN_GATE_FAILED_V3` 且预注册已冻结，r2 device-ready 就绪但未采；110 帧复算不翻案 | [#267 评论](https://github.com/ywzhang909/AO-shaping/issues/267#issuecomment-7744998530) |
 | **#266** | 评论，**保持开放** | 2 轮 × 8 相位离线回灌：A 权判据通过、CV 单调 8/8；B 权留出相对 L1 第二轮 `0.5495→0.5869` 不劣化失败；回放非实测、阈值未冻结、往返偏差 7.55715 未修 | [#266 评论](https://github.com/ywzhang909/AO-shaping/issues/266#issuecomment-7744999066) |
 | **#268** | 评论，**保持开放** | 同曝光配对计划与门限冻结、`DESIGN_CHECK_PASS`、dry-run 就绪；未执行 `--device`，待用户明确放行 | [#268 评论](https://github.com/ywzhang909/AO-shaping/issues/268#issuecomment-7744999836) |
+| **#269** | 新登记，**保持开放** | 固定上游 `fc033986` 的 DT/星形离线复现已完成（作者权重数值逐位一致、独立训练远场 Pearson ≥0.999）；四目标四方法设备对照已预注册，但光瞳冻结门失败、设备未放行，当前不启动采集 | [#269](https://github.com/ywzhang909/AO-shaping/issues/269) |
 | **#259** | 评论，**保持开放** | 110 + 33 帧复算最大差 0，半平面硬失败与 v4 联胜 0/10 不翻案；零级占比 0.70%–0.85% 且不与目标框重叠，抑制须下次同曝光实测 | [#259 评论](https://github.com/ywzhang909/AO-shaping/issues/259#issuecomment-7745000400) |
 | **#221** | 评论，**保持开放** | v4 冻结三指标判据不放宽、联胜 0/10；单样本/少样本适配模型空间负结果（`positive=false`）；下一重点仍是物理保真与同曝光配对验收 | [#221 评论](https://github.com/ywzhang909/AO-shaping/issues/221#issuecomment-7745000960) |
 | #264 / #254 / #247 / #235 等其他开放议题 | 本轮无动作 | 12-15 报告未改变这些 issue 的判据或给出新的实测证据；#268 新计划单独登记，不批量评论 | — |
 
+## 12-16 / 12-17 任务执行情况（当日报告与证据）
+
+> 设备声明：2026-12-16 共三次设备窗口——刀口 v3 首次采集尝试（SLM #1 + Daheng CCD，G5 中止后释放）、刀口 v3 唯一一次冻结重采（SLM #1 + Daheng CCD + 1064 nm 激光，采集后释放）、几何旋转窗口③ B 步重跑（SLM #1 + Daheng CCD + 1064 nm 激光，verdict=PASS 后释放）；三份 `device_release.json` 均显示 slm/cam/laser 已释放。零级抑制配对采集（SLM #1 + Daheng CCD，20 帧）亦已释放。其余条目（曝光策略修订、半平面加密重跑离线诊断、#269 上游复现、#266 离线修复）全程离线、未占设备。本节不授权设备启动。
+
+| # | 工作项 | 证据 | 裁定 | 状态边界 |
+|---|---|---|---|---|
+| 1 | **#268 零级抑制同曝光配对采集（设备窗口，单次放行）** | `report/shape_trials/zero_order_pair_capture_20261216/README.md`（提交 `9b64ceea`） | 1.2 ms 同曝光 star/cross × net_tto/transfer 各 5 帧：R = `0.78025436116834 < 0.90` 零级抑制门通过；`core_cv` 非劣门失败（net_tto `0.1421751597081289` > transfer `0.002647001432099231`），判定 `ZERO_ORDER_SUPPRESSION_NOT_SUPPORTED`；饱和 0、独立复算差 0 | 设备窗口（SLM #1 + Daheng CCD，20 帧后已释放）；未放宽门限、未以诊断翻案；不因本报告落地关闭 #268 |
+| 2 | **刀口复测 v3 首次上机采集（中止，无扫描帧）** | `report/shape_trials/pupil_knife_v3_capture_20261216/README.md`（提交 `9b64ceea`） | 只读门禁通过后按冻结 wrapper 采集，平场调曝光至 0.068 ms（峰值 3585、饱和 0）后首帧 retake 改为 0.032 ms，wrapper 按 G5 判据中止、退出 2；未产生扫描帧、未进入 G1–G6/V1–V8 判定 | 设备窗口（SLM #1 + Daheng CCD，中止后已释放）；按 v3 冻结不重跑 |
+| 3 | **刀口复测 v3 冻结重采（唯一一次，负结果）** | `report/shape_trials/pupil_knife_v3_capture_20261216_retry/README.md`（提交 `4e0f62be`） | 退出码 1、判定 `DESIGN_GATE_FAILED_V3`：G1 失败（Y 轴 `start_is_plateau=false`、`lead_hi=0`、`E[0]/span=0.8715<0.9`）、G6 失败（`|corr_Rs|=0.982997092307062`、`s=132.2497997861805` 越 (5,70)、`se_R=18.55`）、V5 发散，`passed=false` 且 `criteria_judged=false`；G2/G3/G4/G5 通过；独立复算 74 项数值与 G/V 布尔、剖面数组、零级泄漏差值均为 0 | 设备窗口（SLM #1 + Daheng CCD + 1064 nm 激光，采集后已释放）；曝光预调至 0.031 ms 并锁定，**不重采、不降曝光、不补采** |
+| 4 | **刀口复测 v3 曝光策略修订与重新冻结（离线）** | `report/shape_trials/pupil_knife_v3_exposure_lock_revision_20261216/README.md`（提交 `9b64ceea`） | 新增 2026-12-16 附文件：扫描前以平场 + X/Y 首点参考帧预调共同不饱和曝光，扫描期锁曝光且禁止 retake，首帧饱和即硬停；G5 窗口/曝光/帧数不放宽，G1–G6 与 V1–V8 不变；离线 dry-run/verify、pytest、py_compile、ruff 已通过 | 纯离线，未占用 SLM/CCD/激光；仍需用户再次人工放行设备，不构成启动授权 |
+| 5 | **半平面 y 轴加密重跑离线诊断（离线）** | `report/shape_trials/halfplane_y_dense_offline_diagnosis_20261216/README.md`（提交 `00b65ed8`） | 514 扫描帧；两遍半径 230.931757 / 175.712856 px，差 `55.218901 px > 4.0 px`，维持 `PUPIL_RADIUS_HARD_FAIL`；第二遍 C5b `20.362895% > 10%`；5 种 15 px 起点降采样显示半径估计对起点敏感，仅诊断、不翻案 | 纯离线，未占用 SLM/CCD/激光；未放宽门限、未重新冻结 |
+| 6 | **旋转后光瞳几何闭环 B/C 复测（设备窗口，PASS）** | `report/shape_trials/pupil_geom_rotation_20261216/README.md`（提交 `d467c70d`） | B 两轴 r50 = 240 / 225 px 互差 15 px（相对大轴 6.25% ≤ 10%）、C 两遍 r* = 540 / 540 px 互差 0 px ≤ 4 px；A 轴映射复用 12-11（比例 7509.0 / 7526.0、交叉分量 1.4% / 4.1%）；verdict=PASS；A→B→C 链路收口 | 设备窗口（SLM #1 + Daheng CCD + 1064 nm 激光，B 步重跑，采集后已释放）；几何线收口，后续设备动作须另行批准 |
+| 7 | **#266 双权重闭环离线口径修复与互斥留出复核（离线）** | `report/shape_trials/dual_weight_offline_20261216/README.md`（提交 `4eb3f45c`） | 往返面板↔网格偏差 7.55715 修为 0（按 manifest `checkpoint_sha256` 定位 `grid_size=384` checkpoint）；回放源（train 12 行）与评估留出（validation 12 行）互斥、`holdout_fidelity` 按显式 `split` 取行；B 权采纳守卫（单轮不劣化才采纳）、终态判据改初始→最终采纳前向相对 L1 不升；A 判据通过、回灌数据有效通过 | 纯离线，未占用 SLM/CCD/激光；设计阈值未冻结项标为未定，不构成真实闭环采纳证据；判据未达标前不申请上机 |
+
+> 第 8 项：#269 PINN-shaper 上游复现与四方法预注册已由 12-15/12-16 节第 9 行登记（全程离线、未占设备；DT/星形独立训练远场 Pearson `0.9995462`/`0.999072`，四方法预注册已冻结；v3 光瞳冻结门失败，设备未放行）。
+
+## 12-16 / 12-17 issue 状态同步
+
+| Issue | 动作 | 理由摘要 | 评论链接 |
+|---|---|---|---|
+| **#267** | 评论，**保持开放** | 刀口 v3 冻结重采 `DESIGN_GATE_FAILED_V3`（G1/G6 失败、V5 发散、`s=132.2498` 越包络、曝光 0.031 ms 锁定、不重采）；半平面 y 轴加密重跑仍 `PUPIL_RADIUS_HARD_FAIL`（514 帧，两遍 R 差 55.218901 px、第二遍 C5b 20.362895%>10%）；几何旋转 B/C 复测 PASS 收口；v3 门失败离线诊断确认 G1 平台非平坦、G6 半宽杠杆淹没在噪声下、R/s 不可分 | [#267 评论](https://github.com/ywzhang909/AO-shaping/issues/267#issuecomment-7781101641) |
+| **#266** | 评论，**保持开放** | 往返偏差 7.55715 修为 0、回放源与评估留出互斥、B 权采纳守卫生效；设计阈值仍未冻结、非真实闭环证据，不申请上机 | [#266 评论](https://github.com/ywzhang909/AO-shaping/issues/266#issuecomment-7781102702) |
+| **#268** | 评论，**保持开放** | 同曝光配对采集完成：R = 0.78025436116834 < 0.90 零级抑制门过，但 `core_cv` 非劣门失败（net_tto 0.1421751597081289 > transfer 0.002647001432099231），判定 `ZERO_ORDER_SUPPRESSION_NOT_SUPPORTED`；未放宽门限、未以诊断翻案，不因本报告关闭 issue | [#268 评论](https://github.com/ywzhang909/AO-shaping/issues/268#issuecomment-7781103574) |
+| **#269** | 评论，**保持开放** | 上游复现完成（DT 作者权重逐位一致、独立训练远场 Pearson ≥0.999）、四方法预注册已冻结；v3 光瞳冻结门失败、设备未放行，不启动采集 | [#269 评论](https://github.com/ywzhang909/AO-shaping/issues/269#issuecomment-7781104433) |
+| #264 / #254 / #247 / #235 / #259 / #221 等其他开放议题 | 本轮无动作 | 12-16 报告未改变这些 issue 的判据或给出新的实测证据；#267/#266/#268/#269 单列评论，不批量评论 | — |
+
 ## 当前下一工作块（按依赖排序）
 
-1. **旋转后光瞳边缘几何闭环（#267，设备窗口，最高优先）**：12-15 新几何调制预检已 `PASS`（`R_post=0.8861358661`）；半平面 y 轴两遍仍 `PUPIL_RADIUS_HARD_FAIL`（两遍 R 差 `4.467237186219052 px > 4.0 px`，第一遍 `C5b` 不稳），不重采、不改门限。刀口复测 r1 仍不采纳，r2 按 v3 冻结预注册（诊断 §6.1 五项改动、V1–V8 不变）重采；v3 仿真在 `s=100` 越设计包络判 `DESIGN_GATE_FAILED_V3`，设备复采须先确认真实 `s` 在包络内。r2 device-ready 包装与 dry-run 已就绪，**待用户明确放行**；issue 本体两轴×两遍采集仍未完成。12-16 几何旋转窗口③ B/C 复测通过（两轴 r50 240/225 px 互差 15 px ≤10%、两遍 r* 540/540 px 互差 0 px ≤4 px，verdict=PASS，设备与锁已释放）；A→B→C 几何链路收口，后续设备动作（半平面、刀口复测、门控整形等）须各自新批准。
+1. **旋转后光瞳边缘几何闭环（#267，设备窗口，最高优先）**：12-15 新几何调制预检已 `PASS`（`R_post=0.8861358661`）；半平面 y 轴两遍仍 `PUPIL_RADIUS_HARD_FAIL`（两遍 R 差 `4.467237186219052 px > 4.0 px`，第一遍 `C5b` 不稳），不重采、不改门限。刀口复测 r1 仍不采纳，r2 按 v3 冻结预注册（诊断 §6.1 五项改动、V1–V8 不变）重采；v3 仿真在 `s=100` 越设计包络判 `DESIGN_GATE_FAILED_V3`，设备复采须先确认真实 `s` 在包络内。r2 device-ready 包装与 dry-run 已就绪，**待用户明确放行**；issue 本体两轴×两遍采集仍未完成。12-16 几何旋转窗口③ B/C 复测通过（两轴 r50 240/225 px 互差 15 px ≤10%、两遍 r* 540/540 px 互差 0 px ≤4 px，verdict=PASS，设备与锁已释放）；A→B→C 几何链路收口，后续设备动作（半平面、刀口复测、门控整形等）须各自新批准。12-16 刀口 v3 冻结重采判 `DESIGN_GATE_FAILED_V3`（G1/G6 失败、V5 发散、`s=132.2498` 越包络、曝光 0.031 ms 锁定、不重采）；半平面 y 轴加密重跑仍 `PUPIL_RADIUS_HARD_FAIL`（514 帧，两遍 R 差 55.218901 px、第二遍 C5b 20.362895%>10%）。v3 门失败离线诊断确认 G6 拟合模型不含半宽 h 且半宽杠杆淹没在噪声下、R/s 不可分，v4 需先做 B1 判定实验再预注册；门通过前不推进 #269 四方法设备对照。
 2. **共同曝光方案重定与平场饱和诊断（设备，最高优先）**：1.061 ms 下平场已饱和（4095 / 751 px）、整形盘合规，差异原因需先诊断（整形盘能量集中度 / 分布差异）；诊断完成前跨形状比较沿用各自合规曝光 + 外推平场分母口径，并在报告标注「估算比值，非实测同曝光」。
 3. **光瞳门控整形采集（设备）**：预注册已冻结、+1 边界观测量已定界（E1 饱和膝 r\*=480 px，r99 不用）；门禁（同口径重测偏差 >2 px 则重测重算、同曝光暗场 ≥20 帧、参考质心漂移 ≤1.0 px、G1 六步标定记录）；采集前不建 `bench.lock`、`--dry-run`/`--live` 分离、不因离线或旧批数据回改阈值。
 4. **L2 模板失配调查（设备，专门无并发窗口）**：SLM 面板 / 驱动板相位保持 5 帧 + 驱动板 ID 告警 + 漂移重采；不与其它车道共享窗口（相机独占冲突先查并发写入活动再开相机）。
-5. **双权重闭环往返口径修复与离线判据补齐（离线，#266）**：先修「面板→网格往返不严格相等（最大偏差 7.55715）」，再冻结 A 目标 CV / B 相对 L1 阈值；12-15 两轮 × 8 相位回灌中第二轮留出 L1 由 0.5495 升至 0.5869（不劣化失败），须把回放源与评估留出拆互斥并加入早停/正则，再重跑 S0–S4；判据未达标前不申请上机。
+5. **双权重闭环离线口径修复与判据补齐（离线，#266）**：12-16 已修「面板→网格往返偏差（7.55715→0，按 manifest `checkpoint_sha256` 定位 `grid_size=384`）」、回放源（train 12 行）与评估留出（validation 12 行）拆互斥、B 权采纳守卫（单轮不劣化才采纳）并重跑 S0–S4（A 判据通过、回灌数据有效通过）；**剩余：冻结 A 目标 CV / B 相对 L1 阈值（当前标为未定）**；设计阈值未冻结前不构成真实闭环采纳证据，不申请上机。
 6. **物理保真优先级 1：同相位门控消融（离线优先）**：同留出帧上对比相位门控 / 幅度门控 / 双门控的峰值、总能量、EE、CV、Pearson 与两两排序；配合采样面积缺口（新增原生像素 EE 列）与 CV 分母双口径输出（见 #259 评论）。离线对照通过后再谈冻结前向修改与机上候选。
 7. **#247 接入可微前向（离线代码侧）** — 12-14 已完成：`slm_shift` 入前向（ac269190）、盒内质心 / 二维拟合 / 零级复场叠加均已落地，报告与溯源见 `docs/dev/issue247_tilt_defocus_zero_order_report_20261214.md`；剩余：约 2.1° 旋转写入几何、离焦不对称归因（设备）。原文：`shift_phase` 写入前向、零级 argmax→box centroid 替换；补 y 方向瓣探测（或二维拟合）；本轮 tilt/defocus 数据补报告并做溯源登记。
 8. **相机原点对齐落地（离线代码侧）** — 12-14 已完成（ac269190：冻结前向 `flat_peak_origin` + fit/workflow 平场原点，`test_fit_flat_origin.py`）。原文：flat_peak 原点写入冻结前向参数 / 相机原点 / 采样网格（已证修复 star R180/R220/R262 联合判定 False→True）；checkpoint 原点仅历史对比保留。
