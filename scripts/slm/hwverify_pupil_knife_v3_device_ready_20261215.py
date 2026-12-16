@@ -15,8 +15,9 @@
     ``--post-acquire-delay-s``（默认 210 s）后才开设备；
   * ``require_drive_board_entry``，且全程只有一次 ``Santec.open``
     （wavelength=1064），不在板卡入口前额外探针打开；
-  * 曝光真传给 ``create_camera``；复用的 ``_tune_exposure`` 后再由
-    ``_grab_with_retake`` 收帧，饱和像素必须为 0，retake 若改变曝光则中止；
+  * 曝光真传给 ``create_camera``；默认保留原平场调曝光与
+    ``_grab_with_retake`` 收帧路径；显式 ``--pre-tune-exposure`` 时，先在平场及
+    X/Y 首点参考相位上调到共同不饱和曝光，随后扫描软件锁定曝光、禁止 retake；
   * 本次采集内用同曝光平场帧实测零级泄漏，按半宽/轴归一化后显式扣除，
     绝不沿用 r1 常量；
   * 输出目录必须为新目录/空目录，非空（含 r1）拒绝，防止覆盖；
@@ -55,6 +56,13 @@ V3_SCRIPT_REL = Path("scripts") / "slm" / "hwverify_pupil_knife_v3_20261215.py"
 V3_SCRIPT = REPO_ROOT / V3_SCRIPT_REL
 PREREG_REL = Path("docs") / "dev" / "plans" / "pupil_centre_knife_recheck_prereg_v3_20261215.md"
 PREREG_PATH = REPO_ROOT / PREREG_REL
+EXPOSURE_ADDENDUM_REL = (
+    Path("docs")
+    / "dev"
+    / "plans"
+    / "pupil_centre_knife_recheck_exposure_lock_addendum_v3_20261216.md"
+)
+EXPOSURE_ADDENDUM_PATH = REPO_ROOT / EXPOSURE_ADDENDUM_REL
 R1_DIR = REPO_ROOT / "data" / "capture" / "pupil_geom_rotation_20261214" / "knife_recheck_r1"
 DEBUG_DIR = REPO_ROOT / "data" / "debug" / "target_phase_next_capture_20261215"
 DRYRUN_JSON = DEBUG_DIR / "knife_v3_device_ready_dryrun.json"
@@ -220,6 +228,15 @@ def source_metadata() -> dict[str, Any]:
             else str(WRAPPER_PATH),
             "sha256": _sha256_file(WRAPPER_PATH),
         },
+        "exposure_addendum": {
+            "path": EXPOSURE_ADDENDUM_REL.as_posix(),
+            "sha256": (
+                _sha256_file(EXPOSURE_ADDENDUM_PATH)
+                if EXPOSURE_ADDENDUM_PATH.is_file()
+                else None
+            ),
+            "exists": EXPOSURE_ADDENDUM_PATH.is_file(),
+        },
         "git_head": git_head,
     }
 
@@ -288,7 +305,20 @@ def build_frozen_config(
         "sweep": sweep,
         "exposure": {
             "requested_ms": float(args.exposure_ms),
-            "mode": "two_axes_same_exposure_tuned_on_flat_phase",
+            "mode": (
+                "two_axes_same_exposure_pre_tuned_on_reference_frames_then_locked"
+                if getattr(args, "pre_tune_exposure", False)
+                else "two_axes_same_exposure_tuned_on_flat_phase"
+            ),
+            "pre_tune_reference_frames": bool(
+                getattr(args, "pre_tune_exposure", False)
+            ),
+            "scan_exposure_locked": bool(getattr(args, "pre_tune_exposure", False)),
+            "scan_retake_policy": (
+                "forbidden_single_read_hard_stop_on_saturation"
+                if getattr(args, "pre_tune_exposure", False)
+                else "legacy_retake_reject_on_exposure_change"
+            ),
             "target_peak": float(KV3.S2B1.FLAT_TARGET_PEAK),
             "ok_range": [float(KV3.S2B1.FLAT_OK_LO), float(KV3.S2B1.FLAT_OK_HI)],
             "max_exposure_ms": float(KV3.S2B1.MAX_EXPOSURE_MS),
@@ -328,7 +358,12 @@ def build_frozen_config(
             "slm_wavelength_nm": int(SLM_WAVELENGTH_NM),
             "require_drive_board_entry": True,
             "saturation_px_required": 0,
-            "retake_helper": "S2B1._grab_with_retake",
+            "retake_helper": (
+                None
+                if getattr(args, "pre_tune_exposure", False)
+                else "S2B1._grab_with_retake"
+            ),
+            "scan_exposure_locked": bool(getattr(args, "pre_tune_exposure", False)),
             "device_release_json_required": True,
         },
         "requested_cli": {
@@ -338,6 +373,7 @@ def build_frozen_config(
             "cam_type": str(args.cam_type),
             "cam_id": int(args.cam_id),
             "exposure_ms": float(args.exposure_ms),
+            "pre_tune_exposure": bool(getattr(args, "pre_tune_exposure", False)),
             "wait_until_idle": float(args.wait_until_idle),
             "post_acquire_delay_s": float(args.post_acquire_delay_s),
         },
@@ -462,6 +498,110 @@ def tune_flat_exposure(
     return float(exp_ms), np.asarray(flat_frame), tune, st
 
 
+def pre_tune_reference_phases() -> list[tuple[str, np.ndarray]]:
+    """返回扫描前的平场与 X/Y 首点参考相位，不接触设备。"""
+    flat = np.zeros((KV3.PANEL_H, KV3.PANEL_W), dtype=np.float64)
+    xs_x = KV3.sweep_edges(float(KV3.CENTRE_PRIOR[0]))
+    xs_y = KV3.sweep_edges(float(KV3.CENTRE_PRIOR[1]))
+    return [
+        ("flat", flat),
+        (
+            "x_first",
+            KV3.KE.build_halfplane_ramp(
+                edge=float(xs_x[0]),
+                axis=1,
+                period=KV3.PERIOD,
+                panel_shape=(KV3.PANEL_H, KV3.PANEL_W),
+            ),
+        ),
+        (
+            "y_first",
+            KV3.KE.build_halfplane_ramp(
+                edge=float(xs_y[0]),
+                axis=0,
+                period=KV3.PERIOD,
+                panel_shape=(KV3.PANEL_H, KV3.PANEL_W),
+            ),
+        ),
+    ]
+
+
+def tune_reference_exposure(
+    cam: Any,
+    slm: Any,
+    references: list[tuple[str, np.ndarray]],
+    initial_ms: float,
+) -> tuple[float, dict[str, np.ndarray], dict[str, Any]]:
+    """用同一轮参考帧选择共同不饱和曝光；仅本阶段允许调整曝光。"""
+    if not references:
+        raise ValueError("至少需要一个曝光预调参考相位")
+    exp_ms = float(initial_ms)
+    rounds: list[dict[str, Any]] = []
+    for _ in range(12):
+        exp_ms = float(cam.reset_exposure_time(exp_ms))
+        frames: dict[str, np.ndarray] = {}
+        stats_by_name: dict[str, dict[str, Any]] = {}
+        for name, phase in references:
+            KV3.S2B1._display(slm, phase, ENC_SCALE)
+            time.sleep(KV3.DWELL_S)
+            frame = np.asarray(cam.get_numpy_image(n_sample=1, skip_first=False))
+            frames[name] = frame
+            stats_by_name[name] = KV3.S1B._frame_stats(frame, KV3.FULL_SCALE)
+        rounds.append({"exposure_ms": exp_ms, "references": stats_by_name})
+        saturated = {
+            name: int(st["saturated_px"])
+            for name, st in stats_by_name.items()
+            if int(st["saturated_px"]) != 0
+        }
+        if not saturated:
+            return exp_ms, frames, {
+                "rounds": rounds,
+                "final_exposure_ms": exp_ms,
+                "reference_names": [name for name, _ in references],
+                "saturated_px_final": {
+                    name: int(st["saturated_px"])
+                    for name, st in stats_by_name.items()
+                },
+            }
+        peak = max(float(st["peak"]) for st in stats_by_name.values())
+        next_exp = (
+            float(
+                np.clip(
+                    exp_ms * float(KV3.S2B1.FLAT_TARGET_PEAK) / peak,
+                    0.02,
+                    float(KV3.S2B1.MAX_EXPOSURE_MS),
+                )
+            )
+            if peak > 0.0
+            else exp_ms * 0.7
+        )
+        if next_exp >= exp_ms:
+            next_exp = max(0.02, exp_ms * 0.7)
+        exp_ms = next_exp
+    raise RuntimeError("参考帧预调曝光12轮后仍有饱和像素，禁止进入扫描")
+
+
+def grab_locked_exposure_frame(
+    cam: Any,
+    slm: Any,
+    phase: np.ndarray,
+    enc_scale: int,
+    exp_ms: float,
+) -> np.ndarray:
+    """锁曝光扫描只读一帧；饱和立即硬停，不调用曝光设置或 retake。"""
+    del exp_ms  # 曝光值仅用于审计；扫描路径不得重新设置曝光。
+    KV3.S2B1._display(slm, phase, int(enc_scale))
+    time.sleep(KV3.DWELL_S)
+    frame = np.asarray(cam.get_numpy_image(n_sample=1, skip_first=False))
+    st = KV3.S1B._frame_stats(frame, KV3.FULL_SCALE)
+    if int(st["saturated_px"]) != 0:
+        raise RuntimeError(
+            "锁曝光扫描帧饱和："
+            f"saturated_px={st['saturated_px']} > 0，禁止 retake/降曝光续采"
+        )
+    return frame
+
+
 def _tilt_reference_phase(axis_i: int) -> np.ndarray:
     """全板倾斜参考相位（仅用于定位 +1 级窗口，与 v2/edge 一致；非 disk blaze）。"""
     n = KV3.PANEL_W if axis_i == 1 else KV3.PANEL_H
@@ -571,6 +711,7 @@ def _capture_axis_sweep(
     exp_ms: float,
     fo_pos: tuple[float, float],
     frames_dir: Path,
+    lock_exposure: bool = False,
 ) -> dict[str, Any]:
     """沿一轴逐点采集半平面刀口帧；每点只采一帧，三半宽共用同一帧分析。"""
     halves = tuple(int(h) for h in KV3.HALVES)
@@ -586,7 +727,11 @@ def _capture_axis_sweep(
             axis=int(axis_i),
             panel_shape=(int(KV3.PANEL_H), int(KV3.PANEL_W)),
         )
-        frame, retakes = grab_sat_zero_frame(cam, slm, phase, ENC_SCALE, exp_ms)
+        if lock_exposure:
+            frame = grab_locked_exposure_frame(cam, slm, phase, ENC_SCALE, exp_ms)
+            retakes: list[dict[str, Any]] = []
+        else:
+            frame, retakes = grab_sat_zero_frame(cam, slm, phase, ENC_SCALE, exp_ms)
         st = KV3.S1B._frame_stats(frame, KV3.FULL_SCALE)
         if int(st["saturated_px"]) != 0:  # 双重门：辅助函数后仍必须为 0
             raise RuntimeError("饱和帧不得写入采集目录")
@@ -633,6 +778,12 @@ def run_device(args: argparse.Namespace) -> int:
     if int(args.slm_wavelength) != SLM_WAVELENGTH_NM:
         print(
             f"拒绝采集：冻结配置只允许 wavelength={SLM_WAVELENGTH_NM} nm",
+            file=sys.stderr,
+        )
+        return 2
+    if getattr(args, "pre_tune_exposure", False) and not EXPOSURE_ADDENDUM_PATH.is_file():
+        print(
+            f"拒绝采集：曝光锁定附文件不存在：{EXPOSURE_ADDENDUM_REL.as_posix()}",
             file=sys.stderr,
         )
         return 2
@@ -753,10 +904,21 @@ def run_device(args: argparse.Namespace) -> int:
         }
         write_manifest(out_root, payload)
 
-        # 平场调曝光（曝光真传给相机；平场帧饱和必须为 0）
-        exp_ms, flat_frame, tune, flat_stats = tune_flat_exposure(
-            cam, slm, float(args.exposure_ms)
-        )
+        # 默认保留原平场调曝光；附文件路径先以三类参考帧预调，再锁曝光。
+        reference_frames: dict[str, np.ndarray] = {}
+        if getattr(args, "pre_tune_exposure", False):
+            exp_ms, reference_frames, tune = tune_reference_exposure(
+                cam,
+                slm,
+                pre_tune_reference_phases(),
+                float(args.exposure_ms),
+            )
+            flat_frame = reference_frames["flat"]
+            flat_stats = KV3.S1B._frame_stats(flat_frame, KV3.FULL_SCALE)
+        else:
+            exp_ms, flat_frame, tune, flat_stats = tune_flat_exposure(
+                cam, slm, float(args.exposure_ms)
+            )
         try:
             cam.reset_exposure_time(float(exp_ms))
         except Exception:
@@ -770,6 +932,12 @@ def run_device(args: argparse.Namespace) -> int:
             out_root / "references" / "flat_zero.npy",
             out_root / "references" / "flat_start.npy",
         )
+        for name in ("x_first", "y_first"):
+            if name in reference_frames:
+                KV3.S1B._save_npy(
+                    out_root / "references" / f"pretune_{name}.npy",
+                    reference_frames[name].astype(np.uint16),
+                )
         flat_info = {
             "frame": "references/flat_zero.npy",
             "peak_xy_cam": [float(zero_peak[0]), float(zero_peak[1])],
@@ -781,9 +949,27 @@ def run_device(args: argparse.Namespace) -> int:
             "final_ms": float(exp_ms),
             "final_us": exposure_us,
             "tune": tune,
+            "pre_tune_reference_frames": bool(
+                getattr(args, "pre_tune_exposure", False)
+            ),
+            "scan_exposure_locked": bool(
+                getattr(args, "pre_tune_exposure", False)
+            ),
+            "scan_retake_policy": (
+                "forbidden_single_read_hard_stop_on_saturation"
+                if getattr(args, "pre_tune_exposure", False)
+                else "legacy_retake_reject_on_exposure_change"
+            ),
             "saturated_px_final": int(flat_stats["saturated_px"]),
         }
         payload["references"] = {"flat_start": flat_info}
+        for name in ("x_first", "y_first"):
+            if name in reference_frames:
+                stats = KV3.S1B._frame_stats(reference_frames[name], KV3.FULL_SCALE)
+                payload["references"][f"pretune_{name}"] = {
+                    "frame": f"references/pretune_{name}.npy",
+                    **stats,
+                }
         write_manifest(out_root, payload)
         logger.info(
             "平场调曝光：requested={:.3f}ms final={:.3f}ms peak={:.0f} sat={}",
@@ -796,9 +982,15 @@ def run_device(args: argparse.Namespace) -> int:
         # 全板倾斜参考帧（x、y）定位一级峰
         fo_positions: dict[str, tuple[float, float]] = {}
         for axis_i, ax, refkey in ((1, "x", "tilt_reference_x"), (0, "y", "tilt_reference_y")):
-            ref_frame, _ref_retakes = grab_sat_zero_frame(
-                cam, slm, _tilt_reference_phase(axis_i), ENC_SCALE, exp_ms
-            )
+            if getattr(args, "pre_tune_exposure", False):
+                ref_frame = grab_locked_exposure_frame(
+                    cam, slm, _tilt_reference_phase(axis_i), ENC_SCALE, exp_ms
+                )
+                _ref_retakes: list[dict[str, Any]] = []
+            else:
+                ref_frame, _ref_retakes = grab_sat_zero_frame(
+                    cam, slm, _tilt_reference_phase(axis_i), ENC_SCALE, exp_ms
+                )
             KV3.S1B._save_npy(
                 out_root / "references" / f"{refkey}.npy",
                 ref_frame.astype(np.uint16),
@@ -841,6 +1033,7 @@ def run_device(args: argparse.Namespace) -> int:
             exp_ms=exp_ms,
             fo_pos=fo_positions["x"],
             frames_dir=frames_dir,
+            lock_exposure=bool(getattr(args, "pre_tune_exposure", False)),
         )
         prof_y = _capture_axis_sweep(
             axis="y",
@@ -851,6 +1044,7 @@ def run_device(args: argparse.Namespace) -> int:
             exp_ms=exp_ms,
             fo_pos=fo_positions["y"],
             frames_dir=frames_dir,
+            lock_exposure=bool(getattr(args, "pre_tune_exposure", False)),
         )
 
         mean_tot = {
@@ -1047,15 +1241,21 @@ def build_next_device_command(args: argparse.Namespace) -> str:
         py,
         str(WRAPPER_PATH),
         "--device",
-        "--out",
-        str(args.out),
-        "--exposure-ms",
-        f"{float(args.exposure_ms):g}",
-        "--wait-until-idle",
-        f"{float(args.wait_until_idle):g}",
-        "--post-acquire-delay-s",
-        f"{float(args.post_acquire_delay_s):g}",
     ]
+    if getattr(args, "pre_tune_exposure", False):
+        cmd.append("--pre-tune-exposure")
+    cmd.extend(
+        [
+            "--out",
+            str(args.out),
+            "--exposure-ms",
+            f"{float(args.exposure_ms):g}",
+            "--wait-until-idle",
+            f"{float(args.wait_until_idle):g}",
+            "--post-acquire-delay-s",
+            f"{float(args.post_acquire_delay_s):g}",
+        ]
+    )
     return " ".join(cmd)
 
 
@@ -1063,12 +1263,18 @@ def build_precondition_checklist(args: argparse.Namespace) -> list[str]:
     return [
         "用户已明确手动释放激光/SLM/CCD 并允许本次设备采集；本函数本身不触碰设备。",
         "光路：光束 → SLM 面板 → 2f 透镜 → CCD 全通、无遮挡，激光已在位并处于用户确认状态。",
-        "SLM 控制器只读状态检查已通过（SLM_Ctrl_ReadDS 非 SLM_NG=1）；若仍为 SLM_NG 先解释修复，禁止采集。",
+        "SLM 控制器模式感知只读门禁通过；video_mode=0 时 ReadDS=1 不具诊断力，不单独判失败。",
         "Windows 侧枚举确认 SLM/USB 在线（Get-PnpDevice 可见 Santec/SLM/FTDI；无 -10002 物理层故障）。",
         "无其他硬件车道占用：bench.lock 空闲或 --wait-until-idle 900 能等到空闲；排队时保持 --post-acquire-delay-s 210 持锁空等。",
         f"输出目录 {args.out} 为新目录或空目录，且不在 r1 目录 {R1_DIR.as_posix()} 内（脚本采前再次校验并拒绝非空目录）。",
-        f"相机 {args.cam_type}#{args.cam_id} 可用，12-bit 无 binning 问题；曝光将在平场相位自动调至峰值 "
-        f"[{float(KV3.S2B1.FLAT_OK_LO):.0f}, {float(KV3.S2B1.FLAT_OK_HI):.0f}] 且饱和像素=0。",
+        (
+            f"相机 {args.cam_type}#{args.cam_id} 可用，12-bit 无 binning 问题；"
+            + (
+                "扫描前以平场及 X/Y 首点参考相位调到共同不饱和曝光，随后锁曝光，扫描帧饱和即硬停且禁止 retake。"
+                if getattr(args, "pre_tune_exposure", False)
+                else f"曝光将在平场相位自动调至峰值 [{float(KV3.S2B1.FLAT_OK_LO):.0f}, {float(KV3.S2B1.FLAT_OK_HI):.0f}] 且饱和像素=0。"
+            )
+        ),
         "采前 config.json 冻结 HALVES/扫描/曝光/几何/零级测量方案/判据版本与来源 SHA；采集后核对 manifest 与 device_release.json 三项 true。",
         "采集后先看 G1–G6 设计门再判 V1–V8；任一未过不得标通过，退出码非 0。",
     ]
@@ -1312,6 +1518,10 @@ def run_verify(args: argparse.Namespace) -> int:
         f"| 冻结预注册 | `{meta['prereg']['path']}` | `{meta['prereg']['sha256']}` |",
         f"| 既有 v3 脚本 | `{meta['v3_script']['path']}` | `{meta['v3_script']['sha256']}` |",
         f"| 包装脚本 | `{meta['wrapper']['path']}` | `{meta['wrapper']['sha256']}` |",
+        (
+            f"| 曝光/重取冻结附文件 | `{meta['exposure_addendum']['path']}` | "
+            f"`{meta['exposure_addendum']['sha256']}`（exists={meta['exposure_addendum']['exists']}） |"
+        ),
         f"| git HEAD | - | `{meta['git_head']}` |",
         "",
         "## 2. 冻结常量核对（包装脚本只读 v3 常数，不覆盖）",
@@ -1412,12 +1622,25 @@ def build_parser() -> argparse.ArgumentParser:
         "--verify", action="store_true", help="离线核对既有 v3 脚本与冻结计划"
     )
     p.add_argument(
+        "--pre-tune-exposure",
+        action="store_true",
+        help=(
+            "扫描前以平场及X/Y首点参考相位预调共同不饱和曝光，随后锁曝光；"
+            "扫描禁止retake，饱和即硬停（须配合2026-12-16附文件）"
+        ),
+    )
+    p.add_argument(
         "--out",
         default=DEFAULT_DEVICE_OUT,
         help="--device 采集目录（必须为新目录/空目录；非空或 r1 拒绝）",
     )
     p.add_argument("--dry-run-out", default=str(DRYRUN_JSON), help="dry-run JSON 输出路径")
     p.add_argument("--verify-out", default=str(VERIFY_MD), help="verify Markdown 输出路径")
+    p.add_argument(
+        "--verify-no-cli",
+        action="store_true",
+        help="verify 时跳过 v3 CLI 子进程探针（仍为纯离线静态核对）",
+    )
     p.add_argument("--slm-number", type=int, default=1)
     p.add_argument("--slm-wavelength", type=int, default=SLM_WAVELENGTH_NM)
     p.add_argument("--cam-type", default="daheng")

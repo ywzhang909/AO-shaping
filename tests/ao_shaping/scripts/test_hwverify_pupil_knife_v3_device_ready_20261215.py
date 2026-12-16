@@ -22,6 +22,7 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -30,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.slm import hwverify_pupil_knife_v3_device_ready_20261215 as mod  # noqa: E402
+from scripts.slm import hwverify_pupil_knife_v3_device_ready_20261215 as mod
 
 
 # --------------------------------------------------------------------------- #
@@ -303,6 +304,7 @@ class _FakeCamera:
         ref_x: np.ndarray,
         ref_y: np.ndarray,
         sweep: np.ndarray,
+        pre_tune: bool = False,
     ) -> None:
         self.events = events
         self.serial_number = "FAKE-CAM-SERIAL"
@@ -310,7 +312,10 @@ class _FakeCamera:
         self.closed = False
         self.exposure_ms = None
         self.reset_calls: list[float] = []
-        self._queue = [flat, ref_x, ref_y]
+        # 附文件预调先读平场/X首点/Y首点三类参考帧，再读两帧倾斜定位参考。
+        self._queue = (
+            [flat, flat, flat, ref_x, ref_y] if pre_tune else [flat, ref_x, ref_y]
+        )
         self._sweep = sweep
 
     def open(self) -> None:
@@ -353,9 +358,14 @@ def _run_fake_device(
     *,
     gate_fail: bool = False,
     exposure_ms: float = 0.25,
+    pre_tune: bool = False,
 ):
     out = tmp_path / "capture_ok"
     frames = _fake_frames()
+    if pre_tune:
+        addendum = tmp_path / "addendum.md"
+        addendum.write_text("fake frozen addendum", encoding="utf-8")
+        monkeypatch.setattr(mod, "EXPOSURE_ADDENDUM_PATH", addendum)
     events: list[str] = []
     sleeps: list[float] = []
     captured: dict[str, object] = {}
@@ -401,6 +411,7 @@ def _run_fake_device(
             ref_x=frames["ref_x"],
             ref_y=frames["ref_y"],
             sweep=frames["sweep"],
+            pre_tune=pre_tune,
         )
         captured["cam"] = cam
         return cam
@@ -454,19 +465,20 @@ def _run_fake_device(
             "require_drive_board_entry": fake_require_drive_board_entry,
         },
     )
-    args = mod.build_parser().parse_args(
-        [
-            "--device",
-            "--out",
-            str(out),
-            "--exposure-ms",
-            str(exposure_ms),
-            "--wait-until-idle",
-            "900",
-            "--post-acquire-delay-s",
-            "210",
-        ]
-    )
+    argv = [
+        "--device",
+        "--out",
+        str(out),
+        "--exposure-ms",
+        str(exposure_ms),
+        "--wait-until-idle",
+        "900",
+        "--post-acquire-delay-s",
+        "210",
+    ]
+    if pre_tune:
+        argv.append("--pre-tune-exposure")
+    args = mod.build_parser().parse_args(argv)
     rc = mod.run_device(args)
     return rc, out, events, sleeps, captured, fake_lock, frames
 
@@ -660,6 +672,141 @@ def test_grab_sat_zero_rejects_saturated_or_exposure_changed() -> None:
             cam, Slam(), np.zeros((20, 20)), mod.ENC_SCALE, 0.25
         )
     assert cam.exposure_ms < 0.25  # retake 降了曝光 -> 被拒绝（G5 曝光一致）
+
+
+# --------------------------------------------------------------------------- #
+# 6b) 2026-12-16 曝光预调 + 扫描锁曝光附文件
+# --------------------------------------------------------------------------- #
+class _ExposureCam:
+    def __init__(self, responses: list[list[np.ndarray]]) -> None:
+        self._responses = responses
+        self._phase_count = len(responses[0])
+        self.reset_calls: list[float] = []
+        self.get_calls = 0
+
+    def reset_exposure_time(self, ms: float) -> float:
+        self.reset_calls.append(float(ms))
+        return float(ms)
+
+    def get_numpy_image(self, n_sample: int = 1, skip_first: bool = False) -> np.ndarray:
+        frame = self._responses[self.get_calls // self._phase_count][
+            self.get_calls % self._phase_count
+        ]
+        self.get_calls += 1
+        return frame.copy()
+
+
+def _flat_exposure_frame(peak: float) -> np.ndarray:
+    frame = np.zeros((20, 20), dtype=np.float64)
+    frame[5, 5] = peak
+    return frame
+
+
+class _DisplaySLM:
+    def create_phase_from_array(self, phase, max_grayscale=None):
+        return phase
+
+    def display_data(self, gray, wait_time_s=0.0, memory_number=None):
+        return None
+
+
+def test_tune_reference_exposure_selects_common_unsaturated_value() -> None:
+    unsat = _flat_exposure_frame(2800.0)
+    saturated = _flat_exposure_frame(4095.0)
+    cam = _ExposureCam([[unsat, saturated, unsat], [unsat, unsat, unsat]])
+    refs = [
+        ("flat", np.zeros((3, 3))),
+        ("x_first", np.zeros((3, 3))),
+        ("y_first", np.zeros((3, 3))),
+    ]
+    exp_ms, frames, info = mod.tune_reference_exposure(cam, _DisplaySLM(), refs, 0.1)
+    assert exp_ms == pytest.approx(0.1 * 2800.0 / 4095.0)
+    assert cam.reset_calls == [0.1, pytest.approx(exp_ms)]
+    assert cam.get_calls == 6
+    assert len(frames) == 3
+    assert all(v == 0 for v in info["saturated_px_final"].values())
+    assert len(info["rounds"]) == 2
+    assert info["reference_names"] == ["flat", "x_first", "y_first"]
+
+
+def test_locked_scan_saturated_first_frame_hard_stops_without_retake() -> None:
+    saturated = _flat_exposure_frame(4095.0)
+    cam = _ExposureCam([[saturated], [saturated]])
+    with pytest.raises(RuntimeError, match="禁止 retake/降曝光续采"):
+        mod.grab_locked_exposure_frame(
+            cam, _DisplaySLM(), np.zeros((3, 3)), mod.ENC_SCALE, 0.068
+        )
+    assert cam.get_calls == 1
+    assert cam.reset_calls == []
+
+
+def test_locked_scan_uses_single_read_and_does_not_set_exposure() -> None:
+    cam = _ExposureCam([[_flat_exposure_frame(2800.0)], [_flat_exposure_frame(2800.0)]])
+    frame = mod.grab_locked_exposure_frame(
+        cam, _DisplaySLM(), np.zeros((3, 3)), mod.ENC_SCALE, 0.068
+    )
+    assert float(frame.max()) == 2800.0
+    assert cam.get_calls == 1
+    assert cam.reset_calls == []
+
+
+def test_pre_tune_flag_is_offline_dry_runnable_and_documented(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _forbidden_deps() -> dict:
+        raise AssertionError("显式附文件 dry-run 也不得调用设备依赖")
+
+    monkeypatch.setattr(mod, "_device_deps", _forbidden_deps)
+    args = mod.build_parser().parse_args(
+        [
+            "--dry-run",
+            "--pre-tune-exposure",
+            "--out",
+            "data/capture/pupil_knife_v3_20261216_retry",
+        ]
+    )
+    config = mod.build_frozen_config(args, preview=True)
+    assert config["exposure"]["pre_tune_reference_frames"] is True
+    assert config["exposure"]["scan_exposure_locked"] is True
+    assert config["exposure"]["scan_retake_policy"] == (
+        "forbidden_single_read_hard_stop_on_saturation"
+    )
+    assert "--pre-tune-exposure" in mod.build_next_device_command(args)
+    assert config["criteria_order"] == {
+        "first": mod.G1_TO_G6,
+        "then": mod.V1_TO_V8,
+        "gate_failed_verdict": mod.KV3.VERDICT_GATE_FAILED,
+        "consistent_verdict": mod.KV3.VERDICT_CONSISTENT,
+        "unconverged_verdict": mod.KV3.VERDICT_UNCONVERGED,
+    }
+
+
+def test_device_path_with_pre_tune_never_calls_retake_helper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _forbidden_retake(*args, **kwargs):
+        raise AssertionError("附文件路径不得调用 _grab_with_retake/retake 收帧")
+
+    monkeypatch.setattr(mod, "grab_sat_zero_frame", _forbidden_retake)
+    rc, out, _events, _sleeps, captured, _lock, _frames = _run_fake_device(
+        tmp_path, monkeypatch, pre_tune=True
+    )
+    assert rc == 0
+    config = json.loads((out / "config.json").read_text(encoding="utf-8"))
+    assert config["exposure"]["mode"] == (
+        "two_axes_same_exposure_pre_tuned_on_reference_frames_then_locked"
+    )
+    assert config["device_discipline"]["retake_helper"] is None
+    assert config["device_discipline"]["scan_exposure_locked"] is True
+    assert (out / "references" / "pretune_x_first.npy").is_file()
+    assert (out / "references" / "pretune_y_first.npy").is_file()
+    cam = captured["cam"]
+    assert cam.reset_calls == [0.25, 0.25]  # 预调起点与锁定值；扫描期零次
+    manifest = json.loads((out / "pupil_knife_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["exposure"]["scan_exposure_locked"] is True
+    for axis in ("x", "y"):
+        assert manifest["method"]["frame_count_" + axis] == 3
+        assert manifest["method"]["retakes"][axis] == []
 
 
 def test_no_new_fft_and_no_disk_blaze_call() -> None:

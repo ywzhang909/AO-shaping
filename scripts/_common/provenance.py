@@ -100,6 +100,21 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/slm/test_diagnose_halfplane_y_dense_fit_20261216.py",
         ),
     ),
+    "report/shape_trials/zero_order_pair_capture_20261216/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=r".venv\Scripts\python.exe scripts/slm/zero_order_suppression_pair_20261215.py --device --out-dir data/debug/target_phase_next_capture_20261215/zero_order_pair_device --wait-until-idle 900 --post-acquire-delay-s 210",
+        environment="硬件；2026-12-16用户单次放行，占用SLM #1与Daheng CCD按冻结配置采20帧（已释放）；报告本体与独立复算离线完成",
+        note=(
+            "零级抑制同曝光配对对照采集记录（issue #268）：按冻结计划以1.2ms同曝光采star/cross×net_tto/transfer各5帧；"
+            "独立从原始帧复算组中位数与R与gate_verdict.json数值差为0，R=0.78025436116834<0.90通过零级抑制门，"
+            "但core_cv非劣门失败（net_tto 0.1421751597081289>transfer 0.002647001432099231），"
+            "判定ZERO_ORDER_SUPPRESSION_NOT_SUPPORTED；未放宽门限、未以诊断翻案，设备与锁已释放。"
+        ),
+        extra_scripts=(
+            "scripts/slm/zero_order_suppression_pair_20261215.py",
+            "docs/dev/plans/zero_order_suppression_same_exposure_pair_20261215.md",
+        ),
+    ),
     "report/shape_trials/target_phase_existing_analysis_20261215/README.md": ReportProvenance(
         script="scripts/slm/target_phase_existing_analysis_20261215.py",
         command=r".venv\Scripts\python.exe scripts/slm/target_phase_existing_analysis_20261215.py",
@@ -144,6 +159,39 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/scripts/slm/test_hwverify_pupil_knife_v3_20261215.py",
             "scripts/slm/hwverify_pupil_knife_v2_20261214.py",
             "scripts/slm/hwverify_pupil_knife_edge_20261212.py",
+        ),
+    ),
+    "report/shape_trials/pupil_knife_v3_capture_20261216/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=r".venv\Scripts\python.exe scripts/slm/hwverify_pupil_knife_v3_device_ready_20261215.py --device --out data/capture/pupil_knife_v3_20261216 --exposure-ms 0.1 --wait-until-idle 900 --post-acquire-delay-s 210",
+        environment="硬件；2026-12-16用户人工放行一次，占用SLM #1与Daheng CCD采集（失败中止，已释放）；报告本体离线撰写",
+        note=(
+            "旋转后光瞳中心刀口复测v3首次上机采集记录：只读模式感知门禁通过后按冻结wrapper采集，"
+            "平场调曝光至0.068ms（峰值3585，饱和0）后首帧retake将曝光改为0.032ms，wrapper按G5判据中止并退出2；"
+            "未产生扫描帧、未进入G1–G6/V1–V8判定；设备与锁已释放，不重跑。"
+        ),
+        extra_scripts=(
+            "scripts/slm/panel_double_read_gate_20261204.py",
+            "scripts/slm/hwverify_pupil_knife_v3_20261215.py",
+        ),
+    ),
+    "report/shape_trials/pupil_knife_v3_exposure_lock_revision_20261216/README.md": ReportProvenance(
+        script="scripts/slm/hwverify_pupil_knife_v3_device_ready_20261215.py",
+        command=(
+            r".venv\Scripts\python.exe scripts/slm/hwverify_pupil_knife_v3_device_ready_20261215.py "
+            r"--dry-run --pre-tune-exposure --out data/capture/pupil_knife_v3_20261216_retry"
+        ),
+        environment="离线；仅运行包装脚本的dry-run/verify、pytest、py_compile与ruff，未占用SLM/CCD/激光",
+        note=(
+            "旋转后光瞳中心刀口复测v3曝光策略修订与重新冻结准备：新增2026-12-16附文件，"
+            "扫描前以平场与X/Y首点参考帧预调共同不饱和曝光，扫描期锁曝光且禁止retake，"
+            "首帧饱和即硬停；G5窗口/曝光/帧数不放宽，G1–G6与V1–V8不变；"
+            "离线验证通过后仍需用户再次人工放行设备。"
+        ),
+        extra_scripts=(
+            "scripts/slm/hwverify_pupil_knife_v3_20261215.py",
+            "tests/ao_shaping/scripts/test_hwverify_pupil_knife_v3_device_ready_20261215.py",
+            "scripts/sync_report_provenance.py",
         ),
     ),
     "report/shape_trials/readds_investigation_20261215/README.md": ReportProvenance(
