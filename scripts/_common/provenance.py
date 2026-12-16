@@ -4262,6 +4262,19 @@ REPORTS: dict[str, ReportProvenance] = {
             "落盘证据的旧 verdict 作历史对照，复算结果由 --recompute 写入 derived_verdict_*.json"
         ),
     ),
+    "report/shape_trials/pupil_geom_rotation_20261216/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件；2026-12-16用户人工放行B步重跑，占用SLM #1、Daheng CCD与1064 nm激光，采集后已释放；报告撰写与离线C口径复算未占用设备",
+        note=(
+            "几何旋转窗口③ B/C 复测通过：两轴 r50 240/225 px 互差 15 px（相对大轴 6.25% ≤10%），"
+            "两遍 r* = 540/540 px 差 0 px ≤4 px；A 轴映射复用 12-11（比例 7509.0 / 7526.0，交叉分量 1.4% / 4.1%）；"
+            "verdict=PASS，设备与锁已释放；几何线收口，未授权后续设备动作。"
+        ),
+        extra_scripts=(
+            "scripts/slm/hwverify_geom_rotation_20261211.py",
+            "scripts/slm/measure_illumination_pupil_20261202.py",
+        ),
+    ),
 
 
 
