@@ -270,6 +270,24 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/scripts/test_offline_sota_bench_20261210.py",
         ),
     ),
+    "report/shape_trials/phase_gate_ablation_20261217/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=r".venv\Scripts\python.exe scripts/slm/phase_gate_ablation_20261217.py",
+        environment=(
+            "离线；未打开或占用SLM/CCD/激光；只读已有样机采集、平场参考帧与冻结检查点，"
+            "计算显式指定CPU"
+        ),
+        note=(
+            "同相位门控消融离线物理保真审计；在冻结前向模型上对相位门控与幅度门控做四配置消融"
+            "（无门控/仅相位/仅幅度/双门控），逐帧与汇总输出新旧EE、原生像素EE、CV双分母、"
+            "目标Pearson及两两排序一致性与胜负计数；复现历史基线并精确核对既有证据档案；"
+            "不改冻结判据、不重裁机上候选，仅作为诊断字段与提案。"
+        ),
+        extra_scripts=(
+            "scripts/slm/phase_gate_ablation_20261217.py",
+            "tests/ao_shaping/scripts/test_phase_gate_ablation_20261217.py",
+        ),
+    ),
     "report/shape_trials/physical_fidelity_audit_20261214/README.md": ReportProvenance(
         script=HANDWRITTEN,
         command=r".venv\Scripts\python.exe scripts/slm/physical_fidelity_20261214/audit.py",
