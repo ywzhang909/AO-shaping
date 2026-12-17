@@ -366,6 +366,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 "held_out": record["held_out"],
                 "pred": metrics(pred_np, shape_masks[record["shape"]], core),
                 "pearson": pearson(pred_np, record["frame"][crop, crop]),
+                "pearson_target": pearson(pred_np, shape_masks[record["shape"]].astype(np.float64)),
             })
         elapsed = time.perf_counter() - t0
         print(f"[{sampling.label}] {elapsed:.1f}s", flush=True)
@@ -465,6 +466,12 @@ def _g2_absolute_diagnostics(results: Mapping[str, Any]) -> dict[str, Any]:
     both = sorted(set(low) & set(high))
     absolute = [abs(low[i]["pearson"] - high[i]["pearson"]) for i in both]
     predicted = [abs(low[i]["pred"]["ee_box"] - high[i]["pred"]["ee_box"]) for i in both]
+    target = [abs(low[i]["pearson_target"] - high[i]["pearson_target"]) for i in both]
+    # square / circle 在目标窗内模板覆盖率 1.0，相关系数求值对象退化为常数，恒为 0，
+    # 这 16 帧不构成收敛证据，故单列一个有判别力的子集。
+    informative = [i for i in both if low[i]["shape"] not in ("square", "circle")]
+    target_ok = [abs(low[i]["pearson_target"] - high[i]["pearson_target"]) for i in informative]
+    target_ok_values = [low[i]["pearson_target"] for i in informative]
     return {
         "available": True,
         "grid_pair": [lo, hi],
@@ -472,8 +479,22 @@ def _g2_absolute_diagnostics(results: Mapping[str, Any]) -> dict[str, Any]:
         "pearson_abs_diff_median": float(np.median(absolute)),
         "pearson_abs_value_median": float(np.median([abs(low[i]["pearson"]) for i in both])),
         "predicted_ee_box_abs_diff_max": float(max(predicted)),
+        "pearson_target_abs_diff_max": float(max(target)),
+        "pearson_target_abs_diff_median": float(np.median(target)),
+        "pearson_target_value_median": float(np.median([low[i]["pearson_target"] for i in both])),
+        "pearson_target_degenerate_shapes": ["square", "circle"],
+        "pearson_target_informative_frames": len(informative),
+        "pearson_target_informative_abs_diff_max": float(max(target_ok)) if target_ok else None,
+        "pearson_target_informative_abs_diff_median": (float(np.median(target_ok))
+                                                       if target_ok else None),
+        "pearson_target_informative_value_min": (float(min(target_ok_values))
+                                                 if target_ok_values else None),
+        "pearson_target_informative_value_max": (float(max(target_ok_values))
+                                                 if target_ok_values else None),
+        "pearson_target_informative_value_median": (float(np.median(target_ok_values))
+                                                    if target_ok_values else None),
         "note": ("相对变化分母为近零 Pearson；判据仍按字面相对变化判定，"
-                 "本段只作并列观察"),
+                 "pearson_target 段为 G2 的补充证据，只作并列观察，不作判定"),
     }
 
 

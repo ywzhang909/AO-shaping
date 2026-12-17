@@ -479,7 +479,9 @@ REPORTS: dict[str, ReportProvenance] = {
             "R1 采样收敛审计：冻结检查点只覆写 fft_size / grid_size / pixel_samples，"
             "ramp_matrix 与 origin 不改、不重拟合。G1 通过、G2 按字面判据不通过"
             "（16/48 帧，根因为近零 Pearson 作分母的相对变化退化，绝对差峰值 1.84e-4），"
-            "零填区不进入目标窗。报告不改判据，两口径并列，R1 未双通过故不申请上机。"
+            "零填区不进入目标窗。用户裁定取记录性结论：维持不通过，判据退化登记于 §3.1"
+            "且原始形态不复用；§3.2 的 target Pearson 仅作诊断补充、不作判定。"
+            "R1 未双通过，故不申请上机，后续引用须带限制条件。"
         ),
     ),
     "report/shape_trials/forward_baseline_20261210/pupil_gate_capture_prereg_20261211.md": ReportProvenance(

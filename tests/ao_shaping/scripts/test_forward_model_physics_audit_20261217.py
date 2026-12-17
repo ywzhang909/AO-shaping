@@ -223,3 +223,39 @@ def test_r1_report_records_g2_as_failed_without_reopening_it() -> None:
     # R1 未双通过，不得出现上机放行或预注册落成的表述。
     assert "未打开" in text
 
+
+def test_r1_report_registers_the_g2_criterion_degeneracy() -> None:
+    """用户 2026-12-18 裁定 A：登记退化、声明原始形态不复用。"""
+    text = _r1_text()
+    assert "判据退化登记" in text
+    assert "G2 的原始形态不可复用于后续结论" in text
+    assert "1.84e-4" in text and "3.2e-5" in text
+    assert "0.999968" in text and "3.5e-6" in text
+
+
+def test_r1_report_target_pearson_is_diagnostic_only() -> None:
+    text = _r1_text()
+    assert "诊断补充，不作判定" in text
+    # 补充读数不得被写成 G2 通过或是新判据。
+    assert "6.72e-4" in text
+    assert "square" in text and "circle" in text
+
+
+def test_r1_report_carries_the_unconverged_limitation() -> None:
+    text = _r1_text()
+    assert "限制条件" in text
+    assert "R1 未同时通过 G1 与 G2" in text
+
+
+def test_r1_report_records_the_regex_incident() -> None:
+    text = _r1_text()
+    assert "过程记录" in text
+    assert "快照库" in text
+
+
+def test_r1_script_emits_target_pearson() -> None:
+    text = R1_SCRIPT.read_text(encoding="utf-8")
+    assert "pearson_target" in text
+    assert "pearson_target_abs_diff_median" in text
+
+
