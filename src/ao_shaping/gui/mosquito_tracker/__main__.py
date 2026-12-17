@@ -24,6 +24,8 @@ from ao_shaping.gui.mosquito_tracker.detector import DetectionConfig, with_bg_fr
 from ao_shaping.gui.mosquito_tracker.sources import (
     CameraSourceSpec,
     SIM_BASE_EXPOSURE_MS,
+    _daheng_available_ids,
+    normalize_daheng_target,
 )
 from ao_shaping.gui.mosquito_tracker.ui import MosquitoMonitorWindow
 from ao_shaping.gui.mosquito_tracker.worker import TrackerWorker
@@ -68,6 +70,13 @@ def main(argv: list[str] | None = None) -> int:
         worker.set_exposure_ms(gain * SIM_BASE_EXPOSURE_MS)
 
     if kind:
+        if kind == "daheng":
+            # 环境变量 / 保存配置里的 daheng:<id> 必须对齐驱动 0 基索引；
+            # 旧的 SDK 1 基编号（单相机时的 daheng:1）在此归一化，避免打开即失败。
+            try:
+                target = normalize_daheng_target(target, _daheng_available_ids())
+            except ValueError as exc:
+                logger.warning("大恒目标索引无效，按原值交给驱动报错: {}", exc)
         worker.connect(CameraSourceSpec(kind=kind, target=target))
 
     frames = _parse_frames(args)

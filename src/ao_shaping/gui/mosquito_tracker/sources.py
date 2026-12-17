@@ -508,10 +508,12 @@ class SimVideoSource:
         return self._last_gray
 
     def _to_gray(self, raw: np.ndarray) -> np.ndarray:
-        """原始视频帧 → uint8 灰度；auto 模式顺便采样彩色帧。"""
+        """原始视频帧 → uint8 灰度；auto 模式顺便采样彩色帧，足量即锁定权重。"""
         image = np.asarray(raw)
-        if self._channels.auto_pending and not self._channels.auto_ready():
+        if self._channels.auto_pending:
             self._channels.offer_auto_sample(image)
+            if self._channels.auto_ready():
+                self._channels.resolve_auto()
         return _to_gray_uint8(image, None, weights=self._channels.weights)
 
     def exposure_ms(self) -> float | None:

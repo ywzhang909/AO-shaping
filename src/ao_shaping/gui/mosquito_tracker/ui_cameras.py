@@ -5,7 +5,7 @@
 - 本模块只负责相机来源表单、连接 / 断开分派、相机枚举与分辨率档位查询。
 - 本模块**不直接打开设备**：连接与断开都经 ``self.worker`` 下发，占用与释放由采集线程负责。
 - 通过 :class:`CameraControlsMixin` 混入 ``MosquitoMonitorWindow``；方法名与控件属性
-  （``source_combo``、``target_edit``、``resolution_combo``、``camera_table`` 等）保持不变。
+  （``target_edit``、``resolution_combo``、``camera_table`` 等）保持不变。
 """
 
 from __future__ import annotations
@@ -45,15 +45,16 @@ from ao_shaping.gui.dual_spot_fsm.theme import (
 )
 from ao_shaping.gui.mosquito_tracker.worker import MonitorStatus
 from ao_shaping.gui.mosquito_tracker.sources import (
-    CAMERA_KIND_LABELS,
     SIM_BASE_EXPOSURE_MS,
     SIM_GAIN_MAX,
     SIM_GAIN_MIN,
     CameraEntry,
     CameraSourceSpec,
+    _daheng_available_ids,
     dshow_video_devices,
     dshow_video_modes,
     enumerate_cameras,
+    normalize_daheng_target,
 )
 
 #: 相机列表的浅色表样式。主题 QSS 不覆盖 QTableView，系统深色调色板会把列表
@@ -98,6 +99,55 @@ QTableCornerButton::section {
 }
 
 
+#: 本地视频后缀：命中即按仿真 CCD（本地视频）处理，无需相机类型下拉。
+_VIDEO_SUFFIXES = {
+    ".avi", ".mp4", ".mkv", ".mov", ".m4v", ".flv", ".wmv",
+    ".mpg", ".mpeg", ".ts", ".matroska", ".webm",
+}
+#: 流地址前缀：统一归到 rtsp（驱动注册表里的 ffmpeg 后端）。
+_URL_PREFIXES = ("rtsp://", "http://", "https://", "rtmp://", "rtsp/", "ffmpeg:")
+#: 可用整数索引的来源类型；其余类型（rtsp/sim）由前缀或文件路径判定。
+_INDEX_KINDS = frozenset({"daheng", "usb", "uvc", "miicam"})
+_KIND_PREFIXES = tuple(
+    (f"{kind}:", kind)
+    for kind in ("daheng", "usb", "uvc", "rtsp", "ffmpeg", "miicam", "sim")
+)
+
+
+def infer_source_target(
+    raw: str,
+    *,
+    selected: CameraEntry | None = None,
+) -> tuple[str, str]:
+    """从输入框文本 / 表格选中项推断 ``(kind, target)``，不再依赖类型下拉。
+
+    判定优先级：流地址 → 显式 ``kind:target`` → 本地视频路径 → 表格选中项 →
+    裸整数（沿用选中项类型，否则默认大恒）。这样浏览本地视频时即使表格仍选中
+    相机，也不会误把文件路径当成 daheng 索引。
+    """
+    text = raw.strip()
+    lowered = text.lower()
+    # 流地址优先于 kind: 前缀，避免 rtsp://... 被切成 kind=rtsp + target=//...。
+    if lowered.startswith(_URL_PREFIXES):
+        return "rtsp", text
+    for prefix, kind in _KIND_PREFIXES:
+        if lowered.startswith(prefix):
+            return kind, text[len(prefix):].strip()
+    if text and (
+        Path(text).is_file() or Path(text).suffix.lower() in _VIDEO_SUFFIXES
+    ):
+        return "sim", text
+    if selected is not None:
+        if not text or text == selected.target:
+            return selected.kind, selected.target
+        if text.lstrip("-").isdigit() and selected.kind in _INDEX_KINDS:
+            return selected.kind, text
+    if text.lstrip("-").isdigit():
+        return "daheng", text
+    # 未识别文本按大恒索引交给下游报错（错误信息包含 "整数" 提示）。
+    return "daheng", text
+
+
 class CameraControlsMixin:
     """相机来源卡片与相机交互；依赖宿主窗口提供 ``worker``、``_make_card``、``_show_hint``。"""
 
@@ -110,7 +160,9 @@ class CameraControlsMixin:
         list_row.setSpacing(8)
         list_row.addWidget(make_field_label("可用相机（选中填入，双击打开）", frame), 1)
         self.refresh_cameras_button = QPushButton("刷新", frame)
-        self.refresh_cameras_button.setToolTip("枚举本机相机（会短暂试开 UVC 设备，仅未连接时可用）")
+        self.refresh_cameras_button.setToolTip(
+            "枚举本机相机（大恒 / MiiCam 走 SDK 只读枚举；UVC 会短暂试开，仅未连接时可用）"
+        )
         set_button_variant(self.refresh_cameras_button, "secondary")
         self.refresh_cameras_button.clicked.connect(self.request_scan_cameras)
         list_row.addWidget(self.refresh_cameras_button)
@@ -156,22 +208,19 @@ class CameraControlsMixin:
         self._scan_result: list[CameraEntry] | None = None
         self._scan_thread: threading.Thread | None = None
 
-        body.addWidget(make_field_label("相机类型", frame))
-        self.source_combo = QComboBox(frame)
-        self.source_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToContents
-        )
-        for kind, label in CAMERA_KIND_LABELS.items():
-            self.source_combo.addItem(label, kind)
-        self.source_combo.currentIndexChanged.connect(self._on_source_changed)
-        body.addWidget(self.source_combo)
-
-        self.target_caption = make_field_label("设备索引 / RTSP 地址", frame)
+        # 保留为统一手工入口：相机列表只枚举本机已发现设备，RTSP/URL、本地视频、
+        # 显式 kind:target、未枚举索引与需按大恒 SDK 口径归一化的索引都要在这里填。
+        self.target_caption = make_field_label("来源索引 / 地址 / 视频路径", frame)
         body.addWidget(self.target_caption)
         target_row = QHBoxLayout()
         target_row.setSpacing(8)
         self.target_edit = QLineEdit(frame)
         self.target_edit.setPlaceholderText("0 或 rtsp://…")
+        self.target_edit.setToolTip(
+            "可填：裸索引（0；选中相机行时沿用该类型）、显式前缀（usb:1 / miicam:0 / "
+            "daheng:0）、RTSP/流地址，或本地视频路径（.avi/.mp4 等）。"
+            "相机列表仅列出本机已发现设备，其余入口统一从本框输入。"
+        )
         self.target_edit.setText("0")
         target_row.addWidget(self.target_edit, 1)
         self.browse_button = QPushButton("浏览…", frame)
@@ -201,6 +250,7 @@ class CameraControlsMixin:
         self.sim_gain_row.addWidget(self.sim_gain_spin, 1)
         body.addLayout(self.sim_gain_row)
         self._set_sim_widgets_visible(False)
+        self.target_edit.textChanged.connect(self._on_target_text_changed)
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
@@ -234,7 +284,7 @@ class CameraControlsMixin:
         body.addLayout(frames_row)
 
         self.hint_label = QLabel(
-            "大恒 / USB 用设备索引；RTSP 用流地址。连接后自动建立冻结背景。",
+            "大恒 / MiiCam / USB 用设备索引；RTSP 用流地址。连接后自动建立冻结背景。",
             frame,
         )
         self.hint_label.setObjectName("hintLabel")
@@ -252,26 +302,28 @@ class CameraControlsMixin:
             return 360
 
     # ------------------------------------------------------------------ 交互
-    def _current_kind(self) -> str:
-        """来源下拉里的用户数据（``daheng`` / ``usb`` / ``rtsp`` / ``miicam`` / ``sim``）。"""
-        kind = self.source_combo.currentData()
-        return str(kind) if kind else "daheng"
+    def _infer_source(self) -> tuple[str, str]:
+        """按当前输入框文本 + 表格选中项推断来源；选中项不存在时默认大恒。"""
+        return infer_source_target(
+            self.target_edit.text(), selected=self._selected_entry()
+        )
 
-    def _on_source_changed(self) -> None:
-        """切换来源时只调整输入提示与仿真控件，不覆盖用户已填的设备索引。"""
-        is_sim = self._current_kind() == "sim"
+    def _on_target_text_changed(self) -> None:
+        """手动改目标文本时同步仿真 / 分辨率控件（本地视频要露出增益滑条）。"""
+        self._sync_source_controls()
+
+    def _sync_source_controls(self) -> None:
+        """可见控件随来源推断结果变化；目标输入框文案始终保持不变。"""
+        kind, _ = self._infer_source()
+        is_sim = kind == "sim"
         self._set_sim_widgets_visible(is_sim)
-        if not is_sim:
-            self._set_resolution_visible(self._current_kind() == "usb")
+        self._set_resolution_visible(kind in {"usb", "uvc"})
         if is_sim:
-            self.target_caption.setText("仿真视频路径")
             self.target_edit.setPlaceholderText("D:/videos/scene.avi")
-        elif self._current_kind() == "rtsp":
-            self.target_caption.setText("设备索引 / RTSP 地址")
+        elif kind in {"rtsp", "ffmpeg"}:
             self.target_edit.setPlaceholderText("rtsp://192.168.0.10/live")
         else:
-            self.target_caption.setText("设备索引 / RTSP 地址")
-            self.target_edit.setPlaceholderText("0")
+            self.target_edit.setPlaceholderText("0 或 daheng:0 / miicam:0 / usb:1")
 
     def _set_sim_widgets_visible(self, visible: bool) -> None:
         """仿真来源专属控件（浏览按钮 / 增益滑条）只在选 sim 时出现。"""
@@ -307,9 +359,6 @@ class CameraControlsMixin:
         )
         if not path:
             return
-        index = self.source_combo.findData("sim")
-        if index >= 0:
-            self.source_combo.setCurrentIndex(index)
         self.target_edit.setText(path)
         self._show_hint(f"正在播放视频：{path}")
         self.request_connect()
@@ -334,34 +383,44 @@ class CameraControlsMixin:
     # ------------------------------------------------------------ 连接 / 断开
     def request_connect(self) -> None:
         """按表单构造 ``CameraSourceSpec`` 并请求连接（不打开任何设备）。"""
-        kind = self._current_kind()
-        raw = self.target_edit.text().strip()
+        kind, target = self._infer_source()
         if kind == "sim":
-            if not raw:
+            if not target:
                 self._show_hint("仿真 CCD 需要填写视频文件路径（可用「浏览…」选择）", error=True)
                 return
-            if not Path(raw).is_file():
-                self._show_hint(f"视频文件不存在：{raw}", error=True)
+            if not Path(target).is_file():
+                self._show_hint(f"视频文件不存在：{target}", error=True)
                 return
-            target = raw
             self.worker.set_exposure_ms(self._sim_exposure_ms())
-        elif kind == "rtsp":
-            if not raw:
+        elif kind in {"rtsp", "ffmpeg"}:
+            if not target:
                 self._show_hint("RTSP 来源需要填写流地址，例如 rtsp://…", error=True)
                 return
-            target = raw
         else:
-            if not raw:
-                raw = "0"
+            if not target:
+                target = "0"
             try:
-                index = int(raw)
+                index = int(target)
             except ValueError:
                 self._show_hint("设备索引必须是非负整数，例如 0。", error=True)
                 return
             if index < 0:
                 self._show_hint("设备索引必须是非负整数，例如 0。", error=True)
                 return
-            target = raw
+            if kind == "daheng":
+                # 0 基列表位次才是驱动 cam_id；兼容历史 SDK 1 基保存配置。
+                ids = [
+                    int(entry.target)
+                    for entry in self._camera_entries
+                    if entry.kind == "daheng" and str(entry.target).lstrip("-").isdigit()
+                ]
+                if not ids:
+                    ids = _daheng_available_ids()
+                try:
+                    target = normalize_daheng_target(target, ids)
+                except ValueError as exc:
+                    self._show_hint(str(exc), error=True)
+                    return
 
         spec = CameraSourceSpec(
             kind=kind,
@@ -451,12 +510,12 @@ class CameraControlsMixin:
         entry = self._selected_entry()
         if entry is None:
             return
-        self._set_resolution_visible(entry.kind == "usb")
-        index = self.source_combo.findData(entry.kind)
-        if index >= 0:
-            self.source_combo.setCurrentIndex(index)
+        self._set_resolution_visible(entry.kind in {"usb", "uvc"})
+        # 选中表格行直接把该条目的 target 填入输入框；后续文本编辑会按该条目
+        # 的 kind 推断，除非用户显式写 kind: 前缀或填了流地址 / 视频路径。
         self.target_edit.setText(entry.target)
-        if entry.kind == "usb":
+        self._sync_source_controls()
+        if entry.kind in {"usb", "uvc"}:
             self._request_resolution_modes(entry)
 
     # ------------------------------------------------------------ 分辨率档位
@@ -532,7 +591,6 @@ class CameraControlsMixin:
                 self.connect_button.setText("连接")
                 set_button_variant(self.connect_button, "primary")
 
-        self.source_combo.setEnabled(not connected)
         self.target_edit.setEnabled(not connected)
         self.camera_table.setEnabled(not connected)
         scanning = self._scan_thread is not None and self._scan_thread.is_alive()

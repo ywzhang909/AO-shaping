@@ -758,3 +758,145 @@ def test_channel_label_falls_back_to_gray_without_source_api() -> None:
         assert worker.status().channel_label == "原始灰度"
     finally:
         worker.shutdown()
+
+
+def test_configure_detection_continuity_preset_rebuilds_and_applies() -> None:
+    """检测参数（核心重定位/最小面积/最大丢跟）经 worker 下发后重建并生效。"""
+    source = FakeSource()
+    worker = _worker(source)
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(
+            lambda: worker.status().state == "running" and worker.latest() is not None,
+            what="首次连接后进入运行状态",
+        )
+        worker.configure_detection(core_frac=0.5, min_area=8, max_misses=24)
+        # 配置同步落库，重建（背景态→运行态）在后台线程内完成。
+        assert worker.config.core_frac == pytest.approx(0.5)
+        assert worker.config.min_area == 8
+        assert worker.config.max_misses == 24
+        _wait(
+            lambda: worker.status().state == "running" and worker.latest() is not None,
+            what="检测参数变更并重建后回到运行态",
+        )
+        with pytest.raises(ValueError, match="core_frac"):
+            worker.configure_detection(core_frac=2.0)
+    finally:
+        worker.shutdown()
+
+
+def test_auto_channel_weights_participate_lock_and_rebuild() -> None:
+    """auto 模式端到端：连接即下发 → 来源采样足量后一次性锁定 → worker 重建
+    冻结背景并回显锁定标签；锁定后不再二次解析，曝光读数保留。"""
+    AUTO_SAMPLES = 3
+    received: list[ChannelWeightConfig] = []
+    resolved = {"n": 0}
+
+    class _AutoFake(FakeSource):
+        def __init__(self) -> None:
+            super().__init__(exposure_ms=25.0)
+            self._pending = False
+            self._samples = 0
+            self._weights: tuple[float, float, float] | None = None
+
+        def set_channel_config(self, config: ChannelWeightConfig) -> None:
+            received.append(config)
+            self._pending = config.normalized_mode() == "auto"
+            self._samples = 0
+            if self._pending:
+                self._weights = None
+
+        @property
+        def channel_revision(self) -> int:
+            return resolved["n"]
+
+        def channel_status(self) -> dict[str, object]:
+            label = "B0.00/G0.00/R1.00" if self._weights is not None else "原始灰度"
+            return {"label": label}
+
+        def read(self) -> np.ndarray | None:
+            self.read_count += 1
+            time.sleep(0.03)
+            if self._pending and self._samples < AUTO_SAMPLES:
+                self._samples += 1
+                if self._samples >= AUTO_SAMPLES:
+                    self._weights = (0.0, 0.0, 1.0)
+                    resolved["n"] += 1
+            return _FRAME.copy()
+
+    source = _AutoFake()
+    worker = TrackerWorker(
+        with_bg_frames(DEFAULT_CONFIG, _BG_FRAMES),
+        source_factory=lambda _spec: source,
+        channel_config=ChannelWeightConfig(mode="auto"),
+    )
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        # 连接即下发 auto 配置到来源（自动采样启动）。
+        _wait(
+            lambda: bool(received) and received[-1].mode == "auto",
+            what="连接后 auto 配置下发到来源",
+        )
+        # 采样足量 → 来源锁定权重并递增版本 → worker 重建背景并回显锁定标签。
+        _wait(
+            lambda: resolved["n"] == 1
+            and worker.status().channel_label == "B0.00/G0.00/R1.00"
+            and worker.status().state == "running"
+            and worker.latest() is not None,
+            what="auto 锁定后重建背景并回显锁定标签",
+        )
+        # 锁定后不再二次解析：继续多读若干帧，解析次数保持 1。
+        _wait(lambda: source.read_count >= 60, what="继续读取若干帧")
+        assert resolved["n"] == 1, "auto 权重应只在采样足量后一次性锁定"
+        # 曝光读数保留（重建背景后 exposure_ms 仍为来源当前值）。
+        assert worker.status().exposure_ms == 25.0
+    finally:
+        worker.shutdown()
+
+
+def test_channel_switch_rebuild_restores_exposure_readout() -> None:
+    """运行中切换通道权重 → 重建背景后曝光读数恢复为来源当前值（不丢读）。"""
+    class _ExposureFake(FakeSource):
+        def __init__(self) -> None:
+            super().__init__(exposure_ms=37.5)
+            self._pending = False
+            self._weights: tuple[float, float, float] | None = None
+
+        def read(self) -> np.ndarray | None:
+            self.read_count += 1
+            time.sleep(0.03)
+            return _FRAME.copy()
+
+        def set_channel_config(self, config: ChannelWeightConfig) -> None:
+            self._pending = config.normalized_mode() == "auto"
+            self._weights = None if self._pending else (0.0, 0.0, 1.0)
+
+        @property
+        def channel_revision(self) -> int:
+            return 0
+
+        def channel_status(self) -> dict[str, object]:
+            return {"label": "原始灰度"}
+
+    source = _ExposureFake()
+    worker = _worker(source)
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(
+            lambda: worker.status().state == "running" and worker.latest() is not None,
+            what="首次连接后进入运行状态",
+        )
+        worker.configure_channel_weights(
+            ChannelWeightConfig(mode="manual", weights=(0.0, 0.0, 1.0))
+        )
+        _wait(
+            lambda: worker.status().state == "background",
+            what="通道配置变更后重建背景",
+        )
+        _wait(
+            lambda: worker.status().state == "running" and worker.latest() is not None,
+            what="重建完成后回到运行态",
+        )
+        assert worker.status().exposure_ms == 37.5
+    finally:
+        worker.shutdown()
