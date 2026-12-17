@@ -12,6 +12,10 @@
 G2 上按设计预期检出，记录为诊断，不表示门定义不可达。
 
 ``--device``：显式设备采集（须预注册经人工批准并手动放行设备后执行）。纪律：
+  * 采前门禁（任一不满足即退出码 2，不导入设备依赖）：预注册标题/状态行须已标
+    「已冻结 / 用户批准」；§8 的原始单帧留存行不得仍为「未决定」；须给出
+    ``--optical-path-record`` 且其 ``optical_path.probe_status == "ok"``；
+  * 一级峰位移须 ``≥ 150 cam px``（两侧），低于冻结下限即中止（§3.1 第 2 条）；
   * 采前写 ``config.json`` 冻结 v4 全部常数、扫描、半宽、每点帧数 K=64、
     继承自 v3 的曝光 ``0.031 ms``、几何、门限与来源 SHA；
   * ``DeviceLock`` + ``wait_until_idle`` + 持锁空等；唯一一次 ``Santec.open``；
@@ -72,6 +76,8 @@ G6_X50 = 5.0
 G6_X50_HALVES: tuple[int, ...] = (96, 160)
 G6_W_REL = 0.05
 SAMPLES_PER_W_MIN = 25.0
+# §3.1 第 2 条：一级峰位移冻结下限，取 v3 同口径值（显示包装脚本不另行放宽）。
+MIN_SHIFT_CAM = 150.0
 VERDICT_GATE_FAILED = "DESIGN_GATE_FAILED_V4"
 G1_TO_G6 = [
     "G1_modelized_plateau",
@@ -121,6 +127,49 @@ def _sha256_file(path: Path) -> str:
 def _write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+FROZEN_MARKERS: tuple[str, ...] = ("已冻结", "用户批准")
+RETENTION_UNDECIDED_MARKER = "原始单帧是否逐帧留存"
+DEVICE_RELEASE_MARKER = "设备放行"
+
+
+def check_prereg_frozen() -> dict[str, Any]:
+    """冻结前置检查：预注册标题/状态行必须已标冻结，且留存决策不得处于未决定态。
+
+    任一不满足即返回 ``ok=False``；设备模式据此硬中止，不进入设备依赖导入。
+    """
+    out: dict[str, Any] = {
+        "path": PREREG_REL.as_posix(),
+        "exists": PREREG_PATH.is_file(),
+        "sha256": None,
+        "frozen_annotated": False,
+        "retention_undecided": False,
+        "device_release_line": None,
+        "ok": False,
+        "reason": None,
+    }
+    if not out["exists"]:
+        out["reason"] = "预注册文件不存在"
+        return out
+    text = PREREG_PATH.read_text(encoding="utf-8")
+    out["sha256"] = _sha256_file(PREREG_PATH)
+    lines = text.splitlines()
+    head = "\n".join(lines[:6])
+    out["frozen_annotated"] = any(m in head for m in FROZEN_MARKERS)
+    for line in lines:
+        if line.startswith("|") and RETENTION_UNDECIDED_MARKER in line:
+            out["retention_undecided"] = "未决定" in line
+        if line.startswith("|") and DEVICE_RELEASE_MARKER in line:
+            out["device_release_line"] = line.strip()
+    if not out["frozen_annotated"]:
+        out["reason"] = "预注册标题/状态行未标注已冻结与用户批准"
+        return out
+    if out["retention_undecided"]:
+        out["reason"] = "原始单帧留存决策仍为「未决定」，不得启动设备模式"
+        return out
+    out["ok"] = True
+    return out
 
 
 def sweep_coords(axis: str) -> np.ndarray:
@@ -725,6 +774,72 @@ def _validate_out_root(out_root: Path) -> None:
             raise ValueError(f"v4 输出目录不得位于既有采集目录内：{resolved}")
 
 
+def check_optical_path_gate(record_paths: list[Path]) -> dict[str, Any]:
+    """§3.1 第 2 条：光路六步探测必须在本次会话内重做并通过。
+
+    只接受 ``ao-optical-path-record/v1`` 且 ``optical_path.probe_status == "ok"``
+    的记录；文件存在但 status 为空或非 ``ok`` 一律判失败（不拿旧记录顶替）。
+    """
+    out: dict[str, Any] = {"required": [], "passed": [], "failed": [], "ok": False}
+    for path in record_paths:
+        p = Path(path)
+        item: dict[str, Any] = {"path": str(p), "exists": p.is_file()}
+        if item["exists"]:
+            try:
+                rec = json.loads(p.read_text(encoding="utf-8"))
+            except Exception as exc:
+                item["status"] = None
+                item["error"] = f"{type(exc).__name__}: {exc}"
+            else:
+                item["schema"] = rec.get("schema")
+                item["status"] = (rec.get("optical_path") or {}).get("probe_status")
+                item["run_id"] = rec.get("run_id")
+        else:
+            item["status"] = None
+        item["ok"] = bool(item["exists"] and item.get("status") == "ok")
+        (out["passed"] if item["ok"] else out["failed"]).append(item)
+        out["required"].append(str(p))
+    out["ok"] = bool(out["required"]) and not out["failed"]
+    return out
+
+
+PREFLIGHT_CHECKLIST: tuple[tuple[str, str], ...] = (
+    ("P1", "预注册已冻结、§8 全行已批准（脚本 check_prereg_frozen 通过）"),
+    ("P2", "原始单帧留存决策已由用户给出（P1 行不再是「未决定」）"),
+    ("P3", "用户书面放行设备，且本轮以 --device-released 执行"),
+    ("P4", "光路六步探测当场重做并通过：optical_path_record.json 的 probe_status=ok"),
+    ("P5", "设备锁空闲：--wait-until-idle 通过，无其他进程占用 SLM/CCD"),
+    ("P6", "平场与两轴首点参考相位在 0.031 ms 下饱和像素为 0、峰值落在 [2050,3450]"),
+    ("P7", "一级峰位移 ≥ 150 cam px（两侧都满足）"),
+    ("P8", "输出目录为 data/debug/ 下的新空目录，不覆盖 v3/r1"),
+    ("P9", "采集期间光路与光源不被他人改动；结束写 device_release.json"),
+)
+
+
+def print_preflight_checklist(states: dict[str, bool] | None = None) -> None:
+    """打印采前检查清单；``states`` 给出已判定项的结果，其余标「待上机时确认」。"""
+    states = states or {}
+    print("v4 采前检查清单（--device 全部满足才可开始；任一不满足即中止，不补采）")
+    for key, text in PREFLIGHT_CHECKLIST:
+        mark = states.get(key)
+        tag = "OK" if mark is True else ("FAIL" if mark is False else "待确认")
+        print(f"  [{tag:^4}] {key} {text}")
+
+
+def device_commands(cam_type: str, cam_id: int, slm_number: int) -> list[str]:
+    """给出本轮设备命令序列（只打印，不执行）。"""
+    common = (
+        f"--cam-type {cam_type} --cam-id {cam_id} --slm-number {slm_number} "
+        f"--wait-until-idle 60 --optical-path-record <本次 optical_path_record.json>"
+    )
+    return [
+        f"python scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py --dry-run {common}",
+        f"python scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py --design-check {common}",
+        f"python scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py --device "
+        f"--device-released --out data/debug/pupil_knife_v4_20261217/device_<UTC时间戳> {common}",
+    ]
+
+
 def run_device(args: argparse.Namespace) -> int:
     """--device：须预注册人工批准与用户手动释放设备后执行。"""
     if not getattr(args, "device_released", False):
@@ -742,12 +857,28 @@ def run_device(args: argparse.Namespace) -> int:
     if not PREREG_PATH.is_file():
         print(f"拒绝采集：预注册不存在：{PREREG_REL.as_posix()}", file=sys.stderr)
         return 2
+    frozen = check_prereg_frozen()
+    if not frozen["ok"]:
+        print(f"拒绝采集：{frozen['reason']}", file=sys.stderr)
+        return 2
     if abs(float(args.exposure_ms) - EXPOSURE_MS) > 1e-9:
         print(
             f"拒绝采集：v4 冻结曝光为 {EXPOSURE_MS} ms，不得改为 {args.exposure_ms} ms",
             file=sys.stderr,
         )
         return 2
+    record_paths = [Path(p) for p in getattr(args, "optical_path_record", []) or []]
+    if not record_paths:
+        print(
+            "拒绝采集：缺少 --optical-path-record（§3.1 第 2 条要求本次会话重做光路六步探测）",
+            file=sys.stderr,
+        )
+        return 2
+    optical_gate = check_optical_path_gate(record_paths)
+    if not optical_gate["ok"]:
+        print(f"拒绝采集：光路六步探测未通过：{optical_gate['failed']}", file=sys.stderr)
+        return 2
+    print_preflight_checklist({"P1": True, "P2": True, "P3": True, "P4": True})
 
     out_root.mkdir(parents=True, exist_ok=True)
     logger.remove()
@@ -766,6 +897,8 @@ def run_device(args: argparse.Namespace) -> int:
         "started": _iso(),
         "argv": sys.argv[1:],
         "config": {"file": "config.json", "sha256": config_sha},
+        "prereg": frozen,
+        "optical_path_gate": optical_gate,
         "devices": {"single_santec_open": False},
         "method": {
             "pattern": "half_plane_tilt_kink_v4",
@@ -875,6 +1008,7 @@ def run_device(args: argparse.Namespace) -> int:
 
         zero_peak = KV3.S2B1._center_peak(flat_frame)
         fo_positions: dict[str, tuple[float, float]] = {}
+        fo_shifts: dict[str, float] = {}
         for axis_i, ax, refkey in ((1, "x", "tilt_reference_x"), (0, "y", "tilt_reference_y")):
             ref_frame = V3W.grab_locked_exposure_frame(
                 cam, slm, V3W._tilt_reference_phase(axis_i), V3W.ENC_SCALE, EXPOSURE_MS
@@ -886,11 +1020,30 @@ def run_device(args: argparse.Namespace) -> int:
                 ref_frame, (float(zero_peak[0]), float(zero_peak[1]))
             )
             fo_positions[ax] = (float(fo["peak_cam"][0]), float(fo["peak_cam"][1]))
+            # 一级峰位移：只在半个周期内搜索，故取最短环绕距离；冻结下限取 v3 同口径 150 px。
+            wrap = 0.5 * float(V3W.EXPECTED_SHIFT_CAM * V3W.PERIOD)
+            raw_shift = float(
+                np.hypot(
+                    fo_positions[ax][0] - float(zero_peak[0]),
+                    fo_positions[ax][1] - float(zero_peak[1]),
+                )
+            )
+            shift = abs(((raw_shift + wrap * 0.5) % wrap) - wrap * 0.5)
+            fo_shifts[ax] = shift
             payload["references"][refkey] = {
                 "frame": f"references/{refkey}.npy",
                 "first_order_peak_cam": [float(fo["peak_cam"][0]), float(fo["peak_cam"][1])],
+                "shift_from_zero_cam_raw": raw_shift,
+                "shift_from_zero_cam_wrapped": shift,
+                "min_shift_cam": MIN_SHIFT_CAM,
+                "shift_ok": bool(shift >= MIN_SHIFT_CAM),
             }
             write_manifest()
+        if not all(v >= MIN_SHIFT_CAM for v in fo_shifts.values()):
+            raise RuntimeError(
+                "一级峰位移不足冻结下限（§3.1 第 2 条）："
+                f"{dict(fo_shifts)} min_shift_cam={MIN_SHIFT_CAM}；SLM 可能未在调制或光路改变"
+            )
         raw_leak = V3W.raw_zero_leak(flat_frame, fo_positions, V4_HALVES)
 
         xs_x = sweep_coords("x")
@@ -1004,7 +1157,6 @@ def run_device(args: argparse.Namespace) -> int:
             },
         )
 
-
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
@@ -1027,6 +1179,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--cam-id", type=int, default=0)
     p.add_argument("--wait-until-idle", type=float, default=900.0)
     p.add_argument("--post-acquire-delay-s", type=float, default=210.0)
+    p.add_argument(
+        "--optical-path-record",
+        action="append",
+        default=[],
+        help="本次会话的 optical_path_record.json 路径（--device 必需，须 probe_status=ok）",
+    )
     return p
 
 
@@ -1034,6 +1192,14 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.device:
         return run_device(args)
+    print_preflight_checklist()
+    for cmd in device_commands(str(args.cam_type), int(args.cam_id), int(args.slm_number)):
+        print(f"  $ {cmd}")
+    frozen = check_prereg_frozen()
+    print(
+        f"冻结前置检查：ok={frozen['ok']} retention_undecided={frozen['retention_undecided']} "
+        f"reason={frozen['reason']}"
+    )
     if args.design_check:
         return run_design_check(args)
     return run_dry_run(args)
