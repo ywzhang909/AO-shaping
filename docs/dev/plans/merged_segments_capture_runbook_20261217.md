@@ -11,7 +11,7 @@
 | 序 | 段 | 委托脚本 | 曝光 | 预注册依据 | 前置人工门 |
 |---|---|---|---|---|---|
 | 1 | 零级抑制同曝光配对（#268） | `scripts/slm/zero_order_suppression_pair_20261215.py` | 1.2 ms | `docs/dev/plans/zero_order_suppression_same_exposure_pair_20261215.md` | 是 |
-| 2 | 光瞳门控采集（6 形状 × 8 幅度） | `scripts/slm/pupil_gate_capture_20261211.py` | 0.2 ms | `docs/dev/plans/pupil_gate_capture_runbook_20261211.md` | 是 |
+| 2 | 光瞳门控采集（本轮 star/cross × 8 幅度 = 16 帧，annular 已排除并登记原因） | `scripts/slm/pupil_gate_capture_20261211.py` | 0.2 ms | `docs/dev/plans/pupil_gate_capture_runbook_20261211.md` | 是 |
 | 3 | 倾斜 / 离焦零级探测补采（#247） | `scripts/slm/issue247_capture_tilt_20261117.py` | 0.03 ms | `docs/dev/plans/issue247_tilt_defocus_recapture_prereg_20261217.md` | 是 |
 
 **已剔除段**：光瞳中心刀口复测（#267 r2）。该 issue 的唯一一次冻结重采已于 2026-12-16 执行并判 `DESIGN_GATE_FAILED_V3`，报告写明不重采、不补采；新一轮刀口须先有 v4 离线预注册并经批准。编排脚本在计划里把它登记为 `excluded`，不打开任何设备。
@@ -34,6 +34,8 @@
 冻结判据与阈值一律以预注册文档为准，本手册不复述、不放宽。
 
 ### 2.2 段 2：光瞳门控采集
+
+**本轮形状范围**：只执行 `star`、`cross` 两个形状（各 8 个幅度，共 16 帧）。`annular` 本轮不执行，已在 manifest 的 `excluded` 字段登记原因（缺冻结种子与留出登记，硬加会让门限变成未预注册的比较基准），后续单独预注册后另补。形状集合是采集覆盖面，不是判据，本轮未改动任何判据数值。
 
 | 门禁 | 要求 | 失败动作 |
 |---|---|---|

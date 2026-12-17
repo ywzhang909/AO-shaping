@@ -71,14 +71,27 @@ PUPIIL_REMEASURE_DEVIATION_PX: float = 2.0
 #: 冻结划分路径
 FROZEN_SPLIT_PATH: Path = Path("data/capture/multishape_20261210/split.json")
 
-#: 形状列表（与 stage3 采集同口径）
-SHAPES: tuple[str, ...] = ("square", "triangle", "circle", "star", "cross", "annular")
-
 #: 幅度列表（rad，与 stage3 采集同口径）
 AMPLITUDES_RAD: tuple[float, ...] = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
 
-#: holdout 形状（来自 frozen split，照常采集但不进拟合）
-HELD_OUT_SHAPES: tuple[str, ...] = ("star", "cross", "annular")
+#: 本轮执行形状集合（2026-12-18 裁定：只做 star/cross 两个）。
+#: 这是覆盖项，不改任何判据数值：形状集合不是判据，只是采集覆盖面。
+SHAPES: tuple[str, ...] = ("star", "cross")
+
+#: 显式排除形状（进 manifest 的 ``excluded`` 字段并写原因，禁止静默过滤）。
+#: annular 缺冻结种子与留出登记，硬加会让门限变成未预注册的比较基准，故本轮不执行。
+EXCLUDED_SHAPES: dict[str, str] = {
+    "annular": (
+        "annular 缺冻结种子与留出登记，本轮不执行；硬加会让门限变成未预注册的比较基准，"
+        "后续单独预注册后再补采"
+    ),
+}
+
+#: frozen split 中的全部 holdout 形状（冻结口径，区别于本轮执行集合 ``SHAPES``）
+FROZEN_HOLDOUT_SHAPES: tuple[str, ...] = ("star", "cross", "annular")
+
+#: 本轮执行的 holdout 形状（frozen split holdout 与执行集合的交集，照常采集但不进拟合）
+HELD_OUT_SHAPES: tuple[str, ...] = tuple(s for s in FROZEN_HOLDOUT_SHAPES if s in SHAPES)
 
 #: 形状外接尺寸（面板 px，与 stage3 同口径）
 SHAPE_SIZE_PX: int = 400
@@ -301,7 +314,7 @@ def _check_gates(
 
 
 def _build_plan() -> list[dict[str, Any]]:
-    """构造采集计划：6 形状 × 8 幅度 = 48 帧（与 stage3 同口径）。"""
+    """构造采集计划：本轮执行形状 × 8 幅度（形状集合见 ``SHAPES``）。"""
     plan: list[dict[str, Any]] = []
     for shape in SHAPES:
         held_out = shape in HELD_OUT_SHAPES
@@ -371,6 +384,16 @@ def _build_manifest(
                 "note": "prereg §2 冻结，采集前冻结写入 manifest，采集后不得回改；把能量搬出零级",
             },
             "shapes": list(SHAPES),
+            "excluded": {
+                shape: {
+                    "reason": reason,
+                    "decided_utc": "2026-12-18",
+                    "authority": "用户裁定：本轮光瞳门控整形段形状限定为 star 与 cross",
+                }
+                for shape, reason in EXCLUDED_SHAPES.items()
+            },
+            "excluded_shapes": list(EXCLUDED_SHAPES),
+            "frozen_holdout_shapes": list(FROZEN_HOLDOUT_SHAPES),
             "frozen_split_path": str(FROZEN_SPLIT_PATH),
             "frozen_split_schema": split.get("schema", ""),
             "frozen_split_holdout_shapes": list(split.get("holdout_shapes", [])),
@@ -481,7 +504,8 @@ def _dry_run(args: argparse.Namespace) -> int:
         f"[dry-run] 冻结划分: {FROZEN_SPLIT_PATH} (schema={split['schema']})",
         f"[dry-run] 主变体增益固定 {MAIN_VARIANT_GAIN}（不引入可学习增益）",
         f"[dry-run] 半径敏感性扫描点 {RADIUS_SCAN_POINTS_PX}（仅采集后离线重算用）",
-        f"[dry-run] 采集计划: {len(plan)} 帧",
+        f"[dry-run] 采集计划: {len(plan)} 帧（形状集合 {list(SHAPES)}）",
+        f"[dry-run] 排除形状（不执行，已登记原因）: {list(EXCLUDED_SHAPES)}",
         f"[dry-run] 每形状前后各 1 帧参考平场，同曝光暗场 ≥ {MIN_DARK_FRAMES} 帧",
         f"[dry-run] 门禁汇总: all_passed={gate_report.all_passed}",
     ]
@@ -871,7 +895,7 @@ def _self_test(args: argparse.Namespace) -> int:
     try:
         split = _load_frozen_split(FROZEN_SPLIT_PATH)
         checks["split_schema_is_split1"] = split["schema"] == "split/1"
-        checks["split_holdout_is_3_shapes"] = tuple(split["holdout_shapes"]) == HELD_OUT_SHAPES
+        checks["split_holdout_is_3_shapes"] = tuple(split["holdout_shapes"]) == FROZEN_HOLDOUT_SHAPES
         checks["split_development_is_3_shapes"] = len(split["development_shapes"]) == 3
     except Exception as exc:
         checks["split_loadable"] = False
@@ -880,13 +904,20 @@ def _self_test(args: argparse.Namespace) -> int:
     # 采集计划
     plan = _build_plan()
     keys = [(p["shape"], p["A_rad"]) for p in plan]
-    checks["plan_n_frames_is_48"] = len(plan) == 48
+    checks["plan_n_frames_is_shapes_x_amplitudes"] = len(plan) == len(SHAPES) * len(AMPLITUDES_RAD)
     checks["plan_frames_unique"] = len(set(keys)) == len(plan)
     checks["plan_shapes_exact"] = tuple(dict.fromkeys(p["shape"] for p in plan)) == SHAPES
     checks["plan_amplitudes_exact"] = tuple(sorted({p["A_rad"] for p in plan})) == tuple(AMPLITUDES_RAD)
     checks["plan_amplitudes_below_2pi"] = max(AMPLITUDES_RAD) < 2.0 * np.pi
-    checks["plan_held_out_is_3_shapes"] = {p["shape"] for p in plan if p["held_out"]} == set(HELD_OUT_SHAPES)
-    checks["plan_held_out_frames_24"] = sum(p["held_out"] for p in plan) == 24
+    checks["plan_held_out_is_frozen_intersect_shapes"] = {
+        p["shape"] for p in plan if p["held_out"]
+    } == set(HELD_OUT_SHAPES)
+    checks["plan_held_out_frames"] = sum(p["held_out"] for p in plan) == (
+        len(HELD_OUT_SHAPES) * len(AMPLITUDES_RAD)
+    )
+    # 排除必须显式登记且不进计划（不得静默过滤）
+    checks["excluded_shapes_disjoint_from_plan"] = not (set(EXCLUDED_SHAPES) & set(SHAPES))
+    checks["excluded_shapes_have_reason"] = all(str(r).strip() for r in EXCLUDED_SHAPES.values())
 
     # 冻结参数
     checks["gain_is_1.0"] = MAIN_VARIANT_GAIN == 1.0

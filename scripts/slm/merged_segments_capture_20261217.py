@@ -227,7 +227,7 @@ SEGMENTS: tuple[Segment, ...] = (
     ),
     Segment(
         key="s3_pupil_gate_capture",
-        title="光瞳门控采集（6 形状 × 8 幅度 = 48 组）",
+        title="光瞳门控采集（star/cross × 8 幅度 = 16 组；annular 已排除并登记原因）",
         script=SCRIPT_PUPIL_GATE,
         exposure_ms=0.2,
         prereg="docs/dev/plans/pupil_gate_capture_runbook_20261211.md",
@@ -237,6 +237,7 @@ SEGMENTS: tuple[Segment, ...] = (
             "G3 同曝光暗场 ≥ 20 帧",
             "G4 参考质心漂移 ≤ 1.0 px",
             "G5 每形状前后各 1 帧参考平场",
+            "形状集合固定为 star/cross，annular 在 manifest 中登记为 excluded",
         ),
         manual_gate_before=True,
     ),
