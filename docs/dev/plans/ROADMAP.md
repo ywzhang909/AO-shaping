@@ -148,4 +148,6 @@
 14. **SLM `ReadDS` 判读口径（离线结论，待用户决策）**：`SLM_NG=1` 在无显示内存槽时属正常，非设备故障；只读门禁复检 `-10002` 设备不可达。若需验证非 NG，须用户人工放行一次写操作；否则改门禁判据而非为门禁上机写相位。
 15. **单样本/少样本 target→相位负结果归档（离线）**：`model_space_metrics.json` 中 `positive=false`、三指标联合胜利均未成立；`summary.md` 中文占位符已损坏为 `?`，后续引用数值以 JSON 为准；不启动上机轮次。
 
+16. **#270 Yan 等（2026）六种相位恢复算法复现与迁移协议冻结（离线，未占设备）**：计划 `issue270_yan2026_phase_retrieval_protocol_20261217.md` 冻结 PhaseGAN 缩减协议（训练 240/测试 100）、种子、评价定义、容差与停止规则；RAF-CDI 与处理后的 InShaPe 数据公开归档不可达，实机未放行未启动。
+
 17. **#267 光瞳中心刀口复测 v4 预注册草案与 B2 平台模型（离线；待人工批准冻结、未占设备）**：`docs/dev/plans/pupil_knife_v4_b2_plateau_model_note_20261217.md`（gain2 最小平台模型、G1′/G6′ 重组、B3 扫描起点内移）；`docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md`（近侧外留 500 px、三半宽 {32,96,160}、K=64、曝光继承 v3 冻结 0.031 ms）；`scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py` 就绪：`--design-check` 名义 `R262_s40_dome` 全门通过（`R234_s60_dome` 仅 G2 失败，为采样密度不足的正确检出），`--dry-run` 重放 v3 冻结剖面如实 `DESIGN_GATE_FAILED_V4`（G1′ Y 轴平台 ptp 0.134–0.136 > 0.10、G3 无 h160、G6′ Y 轴 W_rel −7.92%/−9.75% 超 5%；X 轴 G1′/G6′ 通过）。§8 其余行待人工批准冻结；批准且设备放行前不得执行 `--device`。

@@ -86,6 +86,21 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/yan2026_phase_retrieval_20261217/README.md": ReportProvenance(
+        script="scripts/phase_retrieval/build_report.py",
+        command=r".venv\Scripts\python.exe scripts\phase_retrieval\build_report.py",
+        environment="离线；只读取data/debug/yan2026_phase_retrieval/下已保存产物与上游只读存档，未占用SLM/CCD/激光",
+        note=(
+            "Yan等（2026）六种相位恢复/设计算法复现与SLM迁移报告；证据索引与运行登记由build_evidence_index.py生成，"
+            "PhaseGAN缩减协议为训练240/测试100；RAF-CDI与InShaPe数据不可获得、未实机验证，均如实标注未完成。"
+        ),
+        extra_scripts=(
+            "scripts/phase_retrieval/build_evidence_index.py",
+            "scripts/phase_retrieval/train_phasegan.py",
+            "scripts/phase_retrieval/evaluate_phasegan.py",
+            "scripts/phase_retrieval/run_migration_check.py",
+        ),
+    ),
     "report/shape_trials/halfplane_y_dense_offline_diagnosis_20261216/README.md": ReportProvenance(
         script="scripts/slm/diagnose_halfplane_y_dense_fit_20261216.py",
         command=r".venv\Scripts\python.exe scripts/slm/diagnose_halfplane_y_dense_fit_20261216.py",
@@ -4326,7 +4341,6 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/measure_illumination_pupil_20261202.py",
         ),
     ),
-
 
 
     "report/shape_trials/pupil_b_calibration_20261203/planning_20261203.md": ReportProvenance(
