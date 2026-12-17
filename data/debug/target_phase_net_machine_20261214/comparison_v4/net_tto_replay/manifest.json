@@ -1,0 +1,368 @@
+{
+  "kind": "net_tto_replay_v4",
+  "created_at_utc": "2026-12-17T01:36:11.310826+00:00",
+  "note": "offline model prediction only; no hardware was accessed",
+  "inputs": {
+    "checkpoint": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_20261214\\r3\\generator.pt",
+      "sha256": "cf0425e9dada44091804f7c84964f347a6d81f457cd4710ceec2306e94207e3a"
+    },
+    "nuisance": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\nuisance_fit.json",
+      "sha256": "3a3c5c45faf5811b04d27e0550259ba2ed0ab7debc63f17446cd365d21b37321"
+    },
+    "observation": {
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\observation_v4\\observation_pair.npz",
+      "sha256": "a5834bf4eea714f671f62140c97b7e87dd427b8fbfe093aebb7621a89766c8f9",
+      "source": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\observation_v4\\observation_pair.npz",
+        "sha256": "a5834bf4eea714f671f62140c97b7e87dd427b8fbfe093aebb7621a89766c8f9",
+        "frame_shape": [
+          1944,
+          2592
+        ],
+        "sampling": "full_ccd_sampled",
+        "exposure_ms": 0.022
+      }
+    },
+    "targets": {
+      "cross": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\target_cross.npy",
+        "sha256": "f0a1840f357e0fb66d7c26847175d10c13814f940b291aa2901a3d64e0b2cf76"
+      },
+      "star": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\target_star.npy",
+        "sha256": "cec8d439f181f40e5a8cef7f5d59c396fbd8ed5f6199f31bd653361c4b5767c1"
+      }
+    }
+  },
+  "config": {
+    "steps": 450,
+    "lr": 0.08,
+    "record_every": 5,
+    "device": "cuda",
+    "exposure_ms": 0.022,
+    "geometry": {
+      "target_centre_xy": [
+        1654.8,
+        1107.1
+      ],
+      "target_side_px": 600.0,
+      "window_span_px": 800.0,
+      "camera_grid": 192,
+      "control_grid": 240
+    },
+    "display": {
+      "background_floor_counts": 35.05415470703168,
+      "dark_subtract_counts": 0.0,
+      "stretch": "per-frame 99.5 percentile sqrt after background floor subtract",
+      "gif_duration_ms": 100
+    }
+  },
+  "per_shape": {
+    "cross": {
+      "frames_saved": 91,
+      "frame_index_saved": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        45,
+        50,
+        55,
+        60,
+        65,
+        70,
+        75,
+        80,
+        85,
+        90,
+        95,
+        100,
+        105,
+        110,
+        115,
+        120,
+        125,
+        130,
+        135,
+        140,
+        145,
+        150,
+        155,
+        160,
+        165,
+        170,
+        175,
+        180,
+        185,
+        190,
+        195,
+        200,
+        205,
+        210,
+        215,
+        220,
+        225,
+        230,
+        235,
+        240,
+        245,
+        250,
+        255,
+        260,
+        265,
+        270,
+        275,
+        280,
+        285,
+        290,
+        295,
+        300,
+        305,
+        310,
+        315,
+        320,
+        325,
+        330,
+        335,
+        340,
+        345,
+        350,
+        355,
+        360,
+        365,
+        370,
+        375,
+        380,
+        385,
+        390,
+        395,
+        400,
+        405,
+        410,
+        415,
+        420,
+        425,
+        430,
+        435,
+        440,
+        445,
+        450
+      ],
+      "steps": 450,
+      "lr": 0.08,
+      "record_every": 5,
+      "final_phase": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\net_tto_replay\\final_phase_cross.npy",
+        "sha256": "0a32370601f3a5844dd5ebb1d979a3a033303f2f25b65aedb4f0f78deee335a0",
+        "shape": [
+          240,
+          240
+        ],
+        "dtype": "float64"
+      },
+      "phase_frames": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\net_tto_replay\\phase_frames_cross.npz",
+        "sha256": "645be81b4a4d4c80373e1ae5ba49024b5842457b1630adcdef4c5c71d355ccb5",
+        "arrays": {
+          "phase": {
+            "shape": [
+              91,
+              240,
+              240
+            ],
+            "dtype": "float32"
+          },
+          "frame_index": {
+            "shape": [
+              91
+            ],
+            "dtype": "int64"
+          }
+        }
+      },
+      "reproduce_vs_v4": {
+        "reference": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\cross\\net_tto_model_phase.npy",
+        "sha256": "ee69f1b29df6edef34cb5f9dc00f9e592d1945aa9cbc766c4924d6199bc21a06",
+        "max_abs_diff_rad": 0.060394287109375,
+        "rms_diff_rad": 0.00044223245825305175,
+        "exact_equal": false,
+        "tolerance": {
+          "max_abs_diff_rad": 0.5,
+          "rms_diff_rad": 0.01
+        },
+        "within_tolerance": true
+      },
+      "gif": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\net_tto_replay\\gifs\\net_tto_cross_iterations.gif",
+        "sha256": "889c76181ae14a45ce8a7250abf944bc5547bcd4b421e27e4b10f2d75546ee50",
+        "frames": 91,
+        "size_bytes": 14182637,
+        "size_px": [
+          755,
+          570
+        ],
+        "duration_ms": 100,
+        "label": "offline model-predicted (not measured)"
+      }
+    },
+    "star": {
+      "frames_saved": 91,
+      "frame_index_saved": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        45,
+        50,
+        55,
+        60,
+        65,
+        70,
+        75,
+        80,
+        85,
+        90,
+        95,
+        100,
+        105,
+        110,
+        115,
+        120,
+        125,
+        130,
+        135,
+        140,
+        145,
+        150,
+        155,
+        160,
+        165,
+        170,
+        175,
+        180,
+        185,
+        190,
+        195,
+        200,
+        205,
+        210,
+        215,
+        220,
+        225,
+        230,
+        235,
+        240,
+        245,
+        250,
+        255,
+        260,
+        265,
+        270,
+        275,
+        280,
+        285,
+        290,
+        295,
+        300,
+        305,
+        310,
+        315,
+        320,
+        325,
+        330,
+        335,
+        340,
+        345,
+        350,
+        355,
+        360,
+        365,
+        370,
+        375,
+        380,
+        385,
+        390,
+        395,
+        400,
+        405,
+        410,
+        415,
+        420,
+        425,
+        430,
+        435,
+        440,
+        445,
+        450
+      ],
+      "steps": 450,
+      "lr": 0.08,
+      "record_every": 5,
+      "final_phase": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\net_tto_replay\\final_phase_star.npy",
+        "sha256": "728028e9a83feb4b9f4c122a6d23fc8b584d1bb82879067134cb1536ab1f0f36",
+        "shape": [
+          240,
+          240
+        ],
+        "dtype": "float64"
+      },
+      "phase_frames": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\net_tto_replay\\phase_frames_star.npz",
+        "sha256": "bc6914b26fd3711b800f6032e534b5042143da3f73e1f9dddf79d5c3c4568ed8",
+        "arrays": {
+          "phase": {
+            "shape": [
+              91,
+              240,
+              240
+            ],
+            "dtype": "float32"
+          },
+          "frame_index": {
+            "shape": [
+              91
+            ],
+            "dtype": "int64"
+          }
+        }
+      },
+      "reproduce_vs_v4": {
+        "reference": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\network_plates_v4\\star\\net_tto_model_phase.npy",
+        "sha256": "6df656d7961f0d21ee4fbfc605583e154214a332f81307527f21d8ef44e469c4",
+        "max_abs_diff_rad": 0.028106689453125,
+        "rms_diff_rad": 0.0002586935215479675,
+        "exact_equal": false,
+        "tolerance": {
+          "max_abs_diff_rad": 0.5,
+          "rms_diff_rad": 0.01
+        },
+        "within_tolerance": true
+      },
+      "gif": {
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\net_tto_replay\\gifs\\net_tto_star_iterations.gif",
+        "sha256": "9d1f08963fe4a5d844c485ff62a670470f5ee08747d422dece30e2692e7b0d98",
+        "frames": 91,
+        "size_bytes": 13668608,
+        "size_px": [
+          755,
+          570
+        ],
+        "duration_ms": 100,
+        "label": "offline model-predicted (not measured)"
+      }
+    }
+  }
+}
