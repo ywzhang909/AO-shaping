@@ -122,7 +122,63 @@ def test_tilt_shift_constant_still_documents_the_measured_scale() -> None:
 
 @pytest.mark.parametrize(
     "section",
-    ("## 1. 假设清单", "## 2. 差距归因", "## 3. 候选修正路线与优先级", "## 4. 必须上机才能闭合的清单", "## 7. 请用户裁定的事项"),
+    (
+        "## 1. 假设清单",
+        "## 2. 差距归因",
+        "## 3. 修正路线与状态",
+        "## 4. 本轮落成的设计",
+        "### 4.1 R1 采样收敛实验包",
+        "### 4.2 R2 观测方程与曝光归一：预注册",
+        "### 4.4 R4 零级相干性：替换后的采纳门槛",
+        "### 4.5 R5 像差与场依赖 PSF：判据设计",
+        "## 5. 与用户裁定的一致性核对",
+        "## 6. 请用户裁定的后续事项",
+    ),
 )
 def test_audit_keeps_its_required_sections(section: str) -> None:
     assert section in _audit_text(), f"audit lost section {section!r}"
+
+
+# --- the five user rulings of 2026-12-18 must stay landed -------------------
+
+RULINGS = (
+    # (1) order + dependency ban
+    "R6 的实测层 D4 必须在 R1、R3 收口",
+    "R2 之前的模型参数不得用于任何后续报告的主结论",
+    # (2a) fixed denominator, per-level reporting
+    "以实测值为分母",
+    "0.2 ms 档为参照档",
+    # (2b) 10 % is not identifiability; fitting voids the prereg
+    "「把偏差缩进 10% 以内」不等于「dark / bias / gain 可辨识」",
+    "若用自由参数把偏差压低",
+    # (2c) systematic monotonic drift fails even under 10 %
+    "仍判为**未通过**",
+    # (3) one preregistration per device action
+    "一项一个预注册",
+    # (4) three-part R4 gate + pause rule
+    "至少 5 / 6 留出帧同向",
+    "逐帧配对差值中位数落在 ±0.01 内",
+    # (5) R5 design only, and the [0.8, 1.25] band is prior not measurement
+    "R5 本轮只交判据设计，不做 Zernike 残差分解",
+    "是先验区间，不是实测依据",
+)
+
+
+@pytest.mark.parametrize("phrase", RULINGS)
+def test_user_ruling_stays_landed(phrase: str) -> None:
+    assert phrase in _audit_text(), f"ruling text lost: {phrase!r}"
+
+
+def test_r1_psf_gate_is_deferred_not_silently_passed() -> None:
+    text = _audit_text()
+    # The flat-field FWHM leg is diagnosis only until R2; a report that calls
+    # R1 "passed on PSF" would be claiming a gate this lane does not run.
+    assert "G3 未参与本轮判定" in text
+    assert "G3 平场 PSF" in text
+
+
+def test_r1_fft_sizes_and_grid_sizes_are_the_recorded_ones() -> None:
+    text = _audit_text()
+    assert "1024 / 1536 / 2048" in text
+    assert "240 / 384 / 512" in text
+
