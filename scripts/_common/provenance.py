@@ -4821,6 +4821,20 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/algorithm/signal_processing/test_dual_weight_offline_sim.py",
         ),
     ),
+    "report/shape_trials/pinn_upstream_repro_20261216/README.md": ReportProvenance(
+        script="scripts/slm/pinn_upstream_repro_20261216.py",
+        command="python scripts/slm/pinn_upstream_repro_20261216.py --target both --stage all",
+        environment="上游复现阶段离线；追加章节引用既有2f光路对比数据与离线回放，本阶段未占用SLM/CCD/激光",
+        note=(
+            "固定上游fc0339866bbe3dac3ad537e3c2ead5230476296f，复算DT/星形作者权重远场、移植GS对照并独立重训；"
+            "DT的RMS/效率与notebook保存输出按打印精度一致。追加2f光路三方法机上负结果、模型在环改进与光瞳门控离线计划；"
+            "冻结判据未放宽，四方法对照与设备放行仍未执行，不宣告Goal完成。"
+        ),
+        extra_scripts=(
+            "scripts/slm/verify_pinn_upstream_repro_20261216.py",
+            "tests/ao_shaping/slm/test_pinn_upstream_repro_20261216.py",
+        ),
+    ),
 
 }
 
