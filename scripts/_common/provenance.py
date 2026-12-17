@@ -253,6 +253,23 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/scripts/test_offline_sota_bench_20261210.py",
         ),
     ),
+    "report/shape_trials/dual_weight_frozen_verify_20261217/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；未打开或占用SLM/CCD/激光；回放帧取自data/debug/slm_transfer/20261026_094555/capture的train分割存储帧",
+        note=(
+            "双权重闭环判据阈值冻结与离线复核；A目标CV与B相对L1仅由干净基线存档派生取中位数、"
+            "不加余量，冻结A=0.23089722740005592、B=0.6000237917599613；复核A如实fail"
+            "（4/8相位高于中位数目标）、B pass，回灌数据有效，闭环单调性仍标未定；"
+            "不构成真实闭环采纳证据或设备启动授权。"
+        ),
+        extra_scripts=(
+            "scripts/slm/dual_weight_offline_20261215.py",
+            "scripts/slm/dual_weight_loop_20261214.py",
+            "scripts/slm/offline_sota_bench_20261210.py",
+            "tests/ao_shaping/scripts/test_dual_weight_offline_20261215.py",
+            "tests/ao_shaping/scripts/test_offline_sota_bench_20261210.py",
+        ),
+    ),
     "report/shape_trials/physical_fidelity_audit_20261214/README.md": ReportProvenance(
         script=HANDWRITTEN,
         command=r".venv\Scripts\python.exe scripts/slm/physical_fidelity_20261214/audit.py",

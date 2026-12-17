@@ -56,6 +56,27 @@ DEFAULT_DATASET = _base.DEFAULT_DATASET
 DEFAULT_CHECKPOINT = _base.DEFAULT_CHECKPOINT
 DEFAULT_OUT = REPO_ROOT / "data/debug/dual_weight_offline_20261215"
 
+# §4.2 判据阈值冻结（2026-12-17）：仅由干净基线存档派生，不加人为余量、取中位数。
+# 推导与分布见 docs/dev/plans/issue266_dual_weight_threshold_freeze_20261217.md。
+FROZEN_THRESHOLD_SOURCE = (
+    "data/debug/dual_weight_clean_baseline_20261217/20261217T012318Z/report.json")
+FROZEN_A_CV_TARGET = 0.23089722740005592
+FROZEN_B_RELATIVE_L1_TARGET = 0.6000237917599613
+FROZEN_THRESHOLD_TOL = 1e-9
+FROZEN_THRESHOLDS: dict[str, Any] = {
+    "source_baseline_archive": FROZEN_THRESHOLD_SOURCE,
+    "frozen_date": "2026-12-17",
+    "margin": 0.0,
+    "derived_from": {
+        "A_target_cv": "median(baseline round_00 per_phase cv_final, n=8)",
+        "B_forward_relative_l1": (
+            "baseline holdout_fidelity(validation, n=12).relative_l1_median"),
+    },
+    "A_target_cv": FROZEN_A_CV_TARGET,
+    "B_forward_relative_l1": FROZEN_B_RELATIVE_L1_TARGET,
+    "tolerance": FROZEN_THRESHOLD_TOL,
+}
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -275,20 +296,30 @@ def holdout_fidelity(*, checkpoint: Path, replay_capture: Path,
 
 def judge_criteria(*, rounds: list[dict[str, Any]],
                    holdout_before: dict[str, Any],
-                   holdout_after: dict[str, Any]) -> dict[str, Any]:
-    """按设计 §4.2 逐项给出可执行判据；未冻结阈值明确标 ``undetermined``。"""
+                   holdout_after: dict[str, Any],
+                   a_cv_target: float = FROZEN_A_CV_TARGET,
+                   b_relative_l1_target: float = FROZEN_B_RELATIVE_L1_TARGET,
+                   tol: float = FROZEN_THRESHOLD_TOL) -> dict[str, Any]:
+    """按设计 §4.2 逐项给出可执行判据；两项阈值取自 2026-12-17 冻结值。"""
     a_flags = [p["cv_monotonic"] for r in rounds for p in r["per_phase"]]
     a_finals = [p["cv_final"] for r in rounds for p in r["per_phase"]
                 if p["cv_final"] is not None]
     a_initials = [p["cv_initial"] for r in rounds for p in r["per_phase"]
                   if p["cv_initial"] is not None]
-    a_converged = bool(a_flags) and all(a_flags) and bool(a_finals) and all(
-        f <= i + 1e-9 for f, i in zip(a_finals, a_initials))
+    a_stepwise = bool(a_flags) and all(a_flags)
+    a_not_above_initial = bool(a_finals) and all(
+        f <= i + float(tol) for f, i in zip(a_finals, a_initials))
+    a_within_target = bool(a_finals) and all(
+        f <= float(a_cv_target) + float(tol) for f in a_finals)
+    a_converged = a_stepwise and a_not_above_initial and a_within_target
+    a_above_target = [float(f) for f in a_finals
+                      if f > float(a_cv_target) + float(tol)]
 
     cv_round_means = [r["cv_final_mean"] for r in rounds
                       if r.get("cv_final_mean") is not None]
     rebound = (len(cv_round_means) >= 2
-               and any(b > a + 1e-9 for a, b in zip(cv_round_means, cv_round_means[1:])))
+               and any(b > a + 1e-9 for a, b in zip(cv_round_means,
+                                                     cv_round_means[1:])))
 
     l1_before = holdout_before.get("relative_l1_median")
     l1_after = holdout_after.get("relative_l1_median")
@@ -296,6 +327,15 @@ def judge_criteria(*, rounds: list[dict[str, Any]],
     if l1_before is not None and l1_after is not None and np.isfinite(l1_before) \
             and np.isfinite(l1_after):
         held_ok = bool(l1_after <= l1_before + 1e-12)
+
+    b_after_ok = None
+    b_before_ok = None
+    if l1_after is not None and np.isfinite(l1_after) \
+            and b_relative_l1_target is not None:
+        b_after_ok = bool(l1_after <= float(b_relative_l1_target) + float(tol))
+    if l1_before is not None and np.isfinite(l1_before) \
+            and b_relative_l1_target is not None:
+        b_before_ok = bool(l1_before <= float(b_relative_l1_target) + float(tol))
 
     # 回放源与评估留出是否互斥（按 split 行号，非 `~train` 补集口径）
     disjoint = None
@@ -307,13 +347,26 @@ def judge_criteria(*, rounds: list[dict[str, Any]],
             for r in rounds)
 
     return {
+        "frozen_thresholds": {
+            "source_baseline_archive": FROZEN_THRESHOLD_SOURCE,
+            "A_target_cv": float(a_cv_target),
+            "B_forward_relative_l1": float(b_relative_l1_target),
+            "tolerance": float(tol),
+            "margin": 0.0,
+        },
         "A_uniformity_convergence": {
             "status": "pass" if a_converged else "fail",
             "n_phases": int(len(a_flags)),
-            "all_stepwise_nonincreasing": bool(a_flags) and all(a_flags),
-            "all_final_not_above_initial": bool(a_finals) and all(
-                f <= i + 1e-9 for f, i in zip(a_finals, a_initials)),
-            "note": "判据为 CV 单调下降且不超过起点；设计中的目标 CV 阈值未冻结",
+            "all_stepwise_nonincreasing": a_stepwise,
+            "all_final_not_above_initial": a_not_above_initial,
+            "frozen_target_cv": float(a_cv_target),
+            "all_final_at_or_below_target": a_within_target,
+            "n_phases_above_target": int(len(a_above_target)),
+            "cv_final_median": float(np.median(a_finals)) if a_finals else None,
+            "cv_final_max": float(np.max(a_finals)) if a_finals else None,
+            "tolerance": float(tol),
+            "note": ("判据为逐步 CV 非增、终值不高于初始且每相位 cv_final ≤ 冻结"
+                     "目标 CV；目标=干净基线 8 相位 cv_final 中位数（不加余量）"),
         },
         "closed_loop_monotonicity": {
             "status": "undetermined",
@@ -322,10 +375,17 @@ def judge_criteria(*, rounds: list[dict[str, Any]],
             "note": "设计 §6 的反弹阈值未冻结；只报告是否出现反弹，不作通过结论",
         },
         "B_forward_fidelity": {
-            "status": "undetermined",
+            "status": ("undetermined" if b_after_ok is None else
+                       ("pass" if b_after_ok else "fail")),
+            "frozen_relative_l1_target": float(b_relative_l1_target),
             "relative_l1_before": l1_before,
             "relative_l1_after": l1_after,
-            "note": "forward_baseline_20261210 存档无相对 L1，§4.2 目标阈值无法冻结",
+            "after_at_or_below_target": b_after_ok,
+            "before_at_or_below_target": b_before_ok,
+            "tolerance": float(tol),
+            "note": ("判据为最终采纳冻结前向在评估留出集(validation)的 "
+                     "relative_l1_median ≤ 冻结目标；目标=干净基线 "
+                     "holdout_fidelity 相对 L1 中位数（不加余量）"),
         },
         "replay_data_validity": {
             "status": "undetermined" if held_ok is None else
@@ -521,6 +581,7 @@ def run_batch(opt: BatchOptions) -> dict[str, Any]:
         "replay_holdout_disjoint": bool(replay_holdout_disjoint),
         "b_learn_lowfreq": bool(opt.b_learn_lowfreq),
         "b_rounds_adopted": [bool(r.get("b_refit_adopted")) for r in round_reports],
+        "frozen_thresholds": dict(FROZEN_THRESHOLDS),
         "holdout_initial_relative_l1": (
             holdout_initial.get("relative_l1_median")
             if holdout_initial else None),

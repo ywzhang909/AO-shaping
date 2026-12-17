@@ -2,7 +2,7 @@
 """#266 双权重闭环离线批量回灌的定向单测（纯 CPU，不占设备）。
 
 覆盖 A 权批量相位与 CV 判据、Recorder 回灌格式、B 权留出保真度与
-``judge_criteria`` 的通过/失败/阈值未冻结三态，以及 live 模式拒绝。
+``judge_criteria`` 的通过/失败/阈值冻结复核三态，以及 live 模式拒绝。
 """
 
 from __future__ import annotations
@@ -46,10 +46,10 @@ def test_cv_monotonic_flags_rebound() -> None:
 
 
 def test_judge_criteria_three_states() -> None:
-    phase = {"cv_monotonic": True, "cv_initial": 0.30, "cv_final": 0.25}
+    phase_ok = {"cv_monotonic": True, "cv_initial": 0.30, "cv_final": 0.22}
     rounds = [
-        {"per_phase": [phase.copy(), phase.copy()], "cv_final_mean": 0.25},
-        {"per_phase": [phase.copy(), phase.copy()], "cv_final_mean": 0.26},
+        {"per_phase": [phase_ok.copy(), phase_ok.copy()], "cv_final_mean": 0.22},
+        {"per_phase": [phase_ok.copy(), phase_ok.copy()], "cv_final_mean": 0.23},
     ]
     verdict = loop.judge_criteria(
         rounds=rounds,
@@ -57,21 +57,74 @@ def test_judge_criteria_three_states() -> None:
         holdout_after={"relative_l1_median": 0.55})
     assert verdict["A_uniformity_convergence"]["status"] == "pass"
     assert verdict["A_uniformity_convergence"]["n_phases"] == 4
+    assert verdict["A_uniformity_convergence"]["all_final_at_or_below_target"] is True
+    assert (verdict["A_uniformity_convergence"]["frozen_target_cv"]
+            == loop.FROZEN_A_CV_TARGET)
     assert verdict["closed_loop_monotonicity"]["status"] == "undetermined"
     assert verdict["closed_loop_monotonicity"]["rebound_detected"] is True
-    assert verdict["B_forward_fidelity"]["status"] == "undetermined"
+    assert verdict["B_forward_fidelity"]["status"] == "pass"
+    assert (verdict["B_forward_fidelity"]["frozen_relative_l1_target"]
+            == loop.FROZEN_B_RELATIVE_L1_TARGET)
     assert verdict["replay_data_validity"]["status"] == "pass"
     assert verdict["replay_not_live"]["device_touched"] is False
+    assert verdict["frozen_thresholds"]["A_target_cv"] == loop.FROZEN_A_CV_TARGET
+    assert (verdict["frozen_thresholds"]["B_forward_relative_l1"]
+            == loop.FROZEN_B_RELATIVE_L1_TARGET)
+
+    # 冻结目标为干净基线中位数（无余量）：高于目标的相位如实判 fail
+    above = {"cv_monotonic": True, "cv_initial": 0.30, "cv_final": 0.25}
+    over = loop.judge_criteria(
+        rounds=[{"per_phase": [phase_ok.copy(), above.copy()],
+                 "cv_final_mean": 0.235}],
+        holdout_before={"relative_l1_median": 0.60},
+        holdout_after={"relative_l1_median": 0.55})
+    assert over["A_uniformity_convergence"]["status"] == "fail"
+    assert over["A_uniformity_convergence"]["n_phases_above_target"] == 1
+    assert over["A_uniformity_convergence"]["all_final_at_or_below_target"] is False
+
+    # 显式覆盖目标阈值（仅测试判据分支；生产阈值已冻结，不提供 CLI 覆盖）
+    override = loop.judge_criteria(
+        rounds=[{"per_phase": [above.copy()], "cv_final_mean": 0.25}],
+        holdout_before={"relative_l1_median": 0.60},
+        holdout_after={"relative_l1_median": 0.55},
+        a_cv_target=0.26)
+    assert override["A_uniformity_convergence"]["status"] == "pass"
 
     degraded = loop.judge_criteria(
-        rounds=[rounds[0]],
+        rounds=[{"per_phase": [phase_ok.copy()], "cv_final_mean": 0.22}],
         holdout_before={"relative_l1_median": 0.55},
         holdout_after={"relative_l1_median": 0.70})
     assert degraded["replay_data_validity"]["status"] == "fail"
+    assert degraded["B_forward_fidelity"]["status"] == "fail"
 
     no_thresholds = loop.judge_criteria(
-        rounds=[rounds[0]], holdout_before={}, holdout_after={})
+        rounds=rounds, holdout_before={}, holdout_after={})
     assert no_thresholds["replay_data_validity"]["status"] == "undetermined"
+    assert no_thresholds["B_forward_fidelity"]["status"] == "undetermined"
+
+
+def test_frozen_thresholds_match_clean_baseline_archive() -> None:
+    assert loop.FROZEN_A_CV_TARGET == 0.23089722740005592
+    assert loop.FROZEN_B_RELATIVE_L1_TARGET == 0.6000237917599613
+    archive = loop.REPO_ROOT / loop.FROZEN_THRESHOLD_SOURCE
+    if not archive.is_file():
+        pytest.skip("干净基线存档不存在（data/debug 未保留）")
+    payload = json.loads(archive.read_text(encoding="utf-8"))
+    cv = [p["cv_final"] for p in payload["rounds_detail"][0]["per_phase"]]
+    assert float(np.median(cv)) == loop.FROZEN_A_CV_TARGET
+    assert (float(payload["holdout_initial_relative_l1"])
+            == loop.FROZEN_B_RELATIVE_L1_TARGET)
+
+    # 冻结阈值原样应用于干净基线自身：A 4/8 相位高于中位数目标如实 fail，B pass
+    verdict = loop.judge_criteria(
+        rounds=payload["rounds_detail"],
+        holdout_before={"relative_l1_median":
+                        payload["holdout_initial_relative_l1"]},
+        holdout_after={"relative_l1_median":
+                       payload["holdout_final_relative_l1"]})
+    assert verdict["A_uniformity_convergence"]["status"] == "fail"
+    assert verdict["A_uniformity_convergence"]["n_phases_above_target"] == 4
+    assert verdict["B_forward_fidelity"]["status"] == "pass"
 
 
 @pytest.mark.skipif(not _HAS_DATA, reason="需要存量 capture 与物理 checkpoint")
