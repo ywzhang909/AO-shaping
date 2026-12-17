@@ -134,8 +134,8 @@
 
 | 锚点 | 值 |
 |---|---|
-| 冻结提交 | 见 `git log --diff-filter=M -- docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md`（本文件标题/状态行改为已冻结的那次提交） |
-| 冻结 blob SHA256 | 该提交中本文件的 blob 哈希（`git rev-parse <commit>:docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md`） |
-| 设备脚本 | `scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py` |
+| 冻结提交 | `5655d4c8`（标题/状态行改为已冻结、§8 逐行记录批准的那次提交） |
+| 冻结 blob SHA256 | `09170ee8`（`git rev-parse 5655d4c8:docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md` 完整值：`09170ee840eef7dba8538a3d97b117541da3a333`；本表写入是随后的文档提交，判据、常数、扫描未变） |
+| 设备脚本 | `scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py`（冻结提交内 blob `dbf1dcbf`） |
 | 冻结判定 | `criteria_judged` 只在 G1′–G6′ 全过后才判 V1–V8；任一设计门失败即 `DESIGN_GATE_FAILED_V4` |
 
