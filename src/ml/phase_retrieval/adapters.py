@@ -174,6 +174,9 @@ class FourierGSNetAdapter(_BaseAdapter):
         arr = self._prepare(intensity)
         grid = arr.shape[0]
         model = self._build(grid, None, known_source=False)
+        # ``FFT_layer`` stacks ``source_phase`` (1, H, W) with the measurement
+        # (H, W) along dim 1, so the upstream model takes a 2-D intensity map,
+        # exactly as the reproduction scripts call it.
         tensor = torch.as_tensor(arr, dtype=torch.float32, device=self.device)
         phase = model(tensor)
         return self._result(

@@ -70,6 +70,34 @@
 - 失败与负结果原样记录，不事后修改判据、不筛选有利样本、不以扣台基/零级诊断改写冻结结论。
 - 本轮每轮修改前后登记（未完成项、当前证据、待检验假设、改动、对照、停止条件）与结果（版本、命令、退出码、指标、证据路径、下一步）写入计划/报告。
 
+### 1.8 「仿真有效」冻结门限与迁移范围（2026-12-18 冻结，用户确认口径）
+
+- 判定对象：PhaseGAN 缩减协议 100 份封存测试集上的**相位恢复诊断**指标（MAE、SSIM、FRCM 的逐样本均值）；只用于筛选“仿真有效的算法”，不是整形质量，也不得与设计态/实机结果混报。
+- **冻结门限**（采集前定，事后不放宽）：
+
+  | 指标 | 门限 | 依据 |
+  |---|---|---|
+  | MAE（弧度） | 均值 ≤ 0.050 | 约为 [-π, π] 全幅的 1.6%，要求整体相位量级误差足够小 |
+  | SSIM | 均值 ≥ 0.900 | 强结构包裹相位下 0.9 表示主要结构与条纹对比度可恢复 |
+  | FRCM | 均值 ≤ 0.200 | 分环 FRC 归一化误差，0.2 表示各频环均未整体失配 |
+
+  三项须**同时**满足；任一不满足即判“仿真无效”，不因排名靠前或论文原始结论而例外。门限值在运行 PhaseGAN 缩减协议**之前**按任务要求“采集前冻结判据”的原则确定，不按本轮实测后视调整；本轮实测只用于执行判定，未改动门限。
+
+- 冻结判定依据（`data/debug/yan2026_phase_retrieval/repro/phasegan/<algo>/metrics_summary.json`，测试集 100 份全量）：
+
+  | 算法 | MAE | SSIM | FRCM | 判定 |
+  |---|---|---|---|---|
+  | FourierGSNet | 0.024557 | 0.9692 | 0.132284 | 仿真有效（入选） |
+  | GS direct unrolling | 0.027098 | 0.9652 | 0.310220 | 仿真无效（FRCM 超门限） |
+  | deep-CDI（PyTorch 移植） | 0.040061 | 0.8789 | 0.183728 | 仿真无效（SSIM 低于门限） |
+  | 梯度下降拟合（30 Adam） | 0.078049 | 0.8693 | 0.222099 | 仿真无效（三项均不达标） |
+  | Newton–Raphson 拟合（20 次） | 0.076309 | 0.8695 | 0.095792 | 仿真无效（MAE 与 SSIM 不达标，仅 FRCM 达标） |
+  | SiSPRNet | 0.121235 | 0.6845 | 0.864429 | 仿真无效（三项均不达标） |
+
+- **迁移范围**：仅 FourierGSNet 进入 `ml` 包的“有效算法”注册（`ml.phase_retrieval.effective_algorithms()`），其余五者保留统一接口与离线证据但标注 `sim_verdict=invalid`，不得在上机闭环中作为候选或宣称有效。
+- **上机闭环候选**：FourierGSNet。其 `design_phase` 为对目标强度走恢复网络代理（`meta.surrogate_design=True`），上机闭环只检验“该代理相位经冻结几何编码上屏后远场是否出现结构”，**不构成整形质量结论**；如需真实拟合设计态对照，须另行冻结扩展协议（本轮不开放）。
+- 该门限为诊断筛选门限，不改变 §1.4 指标定义，也不改变 §2 的复现/迁移/实机判据。
+
 ## 2. 判据与门禁（采集前定，事后不放宽）
 
 - 离线复现通过：至少一种算法在缩减协议下完成 30 epoch 训练、测试集 100 全量评估并产出权重/日志/指标数组；与作者 `evaluation.txt` 排名/速度趋势的对照有量化偏差说明；未取得数据或未实现的算法明确列阻塞与已试路径。
@@ -144,3 +172,11 @@
   - 迁移校验：六算法 `status=ok`、`deterministic=true`、`det_diff=0`；四个神经网络 `weights_loaded=true`；deep-CDI 在 `DeepCDIAdapter._forward()` 加 cuDNN 确定性上下文后旧 `det_diff=9.0146e-4` 降为 0（`base.set_deterministic()` 同步 `cudnn.deterministic=True, benchmark=False`）。
 - 证据路径：`data/debug/yan2026_phase_retrieval/runs_log.json`、`evidence_index.json`、`run_registry.json`、`repro/phasegan/<算法>/`、`repro/migration/migration_overview.json`、`pytest_final.log`；报告 `report/shape_trials/yan2026_phase_retrieval_20261217/README.md`。
 - 下一步：RAF-CDI 与 InShaPe 数据仍需外部获取（向作者索取 / 站点访问放开）；物理设备实测须待 §0 硬门与人工放行后另立轮次。本轮结论不前移为实机整形质量。
+
+### 6.3 判据执行记录（2026-12-18，离线）
+
+- 用户确认口径：按 §1.8 冻结客观门限筛选，仅把入选算法迁入 `ml` 包并作为上机闭环候选。
+- 判定结果：入选 FourierGSNet（MAE 0.024557 / SSIM 0.969208 / FRCM 0.132284，三项全过）；GS direct unrolling 因 FRCM 0.310220 > 0.200 落选；deep-CDI 因 SSIM 0.878864 < 0.900 落选；梯度下降、Newton–Raphson、SiSPRNet 均不达标。
+- 判定实现：`ml.phase_retrieval.effective_algorithms()` 从已保存的 `metrics_summary.json` 重新计算判定，门限为模块常量 `EFFECTIVE_MAE_MAX / EFFECTIVE_SSIM_MIN / EFFECTIVE_FRCM_MAX`，不硬编码结果。
+- 边界：该判定不构成整形质量结论；入选算法的 `design_phase` 对神经法仍为恢复网络代理（`meta.surrogate_design=True`），上机闭环只检验代理相位经冻结几何上屏后的远场结构。
+

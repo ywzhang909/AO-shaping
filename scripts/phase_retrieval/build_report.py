@@ -27,10 +27,10 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 # CJK-capable font for the Simplified-Chinese figure labels; fall back to the
 # default only if none of the usual Windows/Linux CJK fonts exist.
@@ -42,9 +42,9 @@ plt.rcParams["font.sans-serif"] = [
     "DejaVu Sans",
 ]
 plt.rcParams["axes.unicode_minus"] = False
-import numpy as np  # noqa: E402
+import numpy as np
 
-from phasegan_data import DATA_ROOT, OUT_ROOT, UPSTREAM_ROOT, load_split, manifest_files  # noqa: E402
+from phasegan_data import DATA_ROOT, OUT_ROOT, UPSTREAM_ROOT, load_split, manifest_files
 
 REPORT_KEY = "report/shape_trials/yan2026_phase_retrieval_20261217/README.md"
 REPORT_DIR = ROOT / "report" / "shape_trials" / "yan2026_phase_retrieval_20261217"
@@ -151,6 +151,28 @@ def _load_results() -> dict:
             "weights_exists": (d / "weights.pth").exists(),
         }
     return res
+
+
+def _load_verdicts(results: dict) -> dict:
+    """Re-apply the frozen protocol gate to the saved summaries.
+
+    The gate lives in ``ml.phase_retrieval.registry`` so the report, the tests
+    and any caller share one implementation; a gate that cannot be evaluated
+    (evidence absent, registry import failure) yields no verdict rather than a
+    silent pass.
+    """
+    try:
+        from ml.phase_retrieval.registry import sim_verdict
+    except Exception as exc:  # pragma: no cover - registry is in-repo
+        print(f"[report] sim_verdict unavailable: {exc}")
+        return {}
+    verdicts = {}
+    for alg in ORDER:
+        try:
+            verdicts[alg] = sim_verdict(alg)
+        except (KeyError, ValueError, OSError):
+            continue
+    return verdicts
 
 
 def _fmt(v: float | None, nd: int = 4) -> str:
@@ -262,7 +284,7 @@ def _make_figures(results: dict) -> list[str]:
         for r, alg in enumerate(ORDER):
             err = np.abs(preds[alg] - truth)
             axes[r, 0].imshow(truth, cmap="twilight", vmin=-np.pi, vmax=np.pi)
-            axes[r, 0].set_title(f"真值相位（sample 0）", fontsize=8)
+            axes[r, 0].set_title("真值相位（sample 0）", fontsize=8)
             axes[r, 1].imshow(preds[alg], cmap="twilight", vmin=-np.pi, vmax=np.pi)
             axes[r, 1].set_title(f"{NAMES[alg]} 预测", fontsize=8)
             im = axes[r, 2].imshow(err, cmap="inferno", vmin=0, vmax=np.pi)
@@ -501,6 +523,37 @@ def main() -> int:
     for alg in ORDER:
         lines.extend(_algorithm_section(alg, results))
 
+    lines.append("### 2.3a 「仿真有效」冻结门限判定")
+    lines.append("")
+    lines.append(
+        "按协议§1.8，判定口径在缩减运行前冻结：MAE均值≤0.050、SSIM均值≥0.900、FRCM均值≤0.200，"
+        "三项同时满足才算「仿真有效」。门限不因本轮实测结果调整。判定由`ml.phase_retrieval.registry.sim_verdict`"
+        "直接读取各算法`metrics_summary.json`重算，结果不由脚本硬编码。"
+        "MAE/SSIM/FRCM是相位恢复诊断指标，达标只说明恢复相位与封存测试相位一致，**不等于整形质量**。"
+    )
+    lines.append("")
+    lines.append("| 算法 | MAE均值 | SSIM均值 | FRCM均值 | 判定 | 未达标项 |")
+    lines.append("|---|---|---|---|---|---|")
+    verdicts = _load_verdicts(results)
+    for alg in ORDER:
+        v = verdicts.get(alg)
+        if v is None:
+            lines.append(f"| {NAMES[alg]} | — | — | — | 无可判定证据 | 缺失metrics_summary.json |")
+            continue
+        lines.append(
+            f"| {NAMES[alg]} | {v.mae:.6f} | {v.ssim:.6f} | {v.frcm:.6f} | "
+            f"{'仿真有效' if v.passed else '未通过'} | "
+            f"{'—' if v.passed else '；'.join(v.reasons)} |"
+        )
+    lines.append("")
+    effective = [NAMES[a] for a in ORDER if (v := verdicts.get(a)) is not None and v.passed]
+    lines.append(
+        "结论：入选「仿真有效」的算法为" + ("、".join(effective) if effective else "无") + "。"
+        "其余算法保留完整接口、实现与离线证据，但在`ml`包中标注为未通过冻结门限，"
+        "不进入上机闭环候选，也不得在任何结论中表述为有效方法。"
+    )
+    lines.append("")
+
     lines.append("### 2.4 与论文/上游偏差的量化与原因")
     lines.append("")
     lines.append("| 偏差来源 | 说明 |")
@@ -573,7 +626,25 @@ def main() -> int:
         "| Newton–Raphson拟合 | 上游无PhaseGAN实现（仅InShaPe） | 逐样本方向牛顿更新（离线扩展20次迭代），按前向残差更新相位；输出编码面板 | 观测/目标强度、源强度、前向参数 | 同上（标注为扩展） |"
     )
     lines.append("")
-    lines.append("### 3.1 离线迁移格式校验")
+    lines.append("### 3.1 有效算法注册与上机候选范围")
+    lines.append("")
+    reg_verdicts = _load_verdicts(results)
+    reg_effective = [NAMES[a] for a in ORDER if a in reg_verdicts and reg_verdicts[a].passed]
+    lines.append(
+        "`ml.phase_retrieval.registry`提供`sim_verdict`、`all_verdicts`、`effective_algorithms`、"
+        "`load_trained_weights`与`build_effective_adapter`：门限为模块常量，判定从已保存证据重算；"
+        "`build_effective_adapter`对未通过门限的算法直接抛`AlgorithmUnavailableError`，"
+        "避免把无效方法当作已验证接口静默调用。"
+        + (
+            "本轮实际注册的有效算法为" + "、".join(reg_effective) + "。"
+            if reg_effective
+            else "本轮证据缺失，未注册任何有效算法。"
+        )
+        + "上机闭环候选仅限此范围；其余算法只能作为离线对照复现，报告与脚本均标注其未通过冻结门限。"
+    )
+    lines.append("")
+
+    lines.append("### 3.2 离线迁移格式校验")
     lines.append("")
     if mig is not None:
         lines.append(
@@ -610,11 +681,32 @@ def main() -> int:
     lines.append("## 4. 物理设备实测（未完成，阻塞）")
     lines.append("")
     lines.append(
+        "上机闭环采集脚本已就绪：`scripts/phase_retrieval/bench_closed_loop_20261218.py`。"
+        "默认`--dry-run`只输出冻结计划与下一次上机命令，不导入设备驱动、不取设备锁、不触碰任何设备；"
+        "真实采集必须同时给出`--device`与`--device-released`（后者是操作者对台架放行的明确声明，没有可误当同意的默认值），"
+        "再依次走`DeviceLock.default('bench')`取锁、`wait_until_idle`等待空闲、持锁`--post-acquire-delay-s 210`冷却，"
+        "然后单次打开SLM（1064nm）与相机，采集参考面板与设计相位帧，"
+        "`finally`中按SLM灰度0 → SLM关闭 → 相机关闭 → 设备锁释放的顺序收尾并写`device_release.json`"
+        "（`slm_closed`/`camera_closed`/`lock_released`三项）。原始帧一律以`.npy`落到`data/debug/yan2026_phase_retrieval/bench/`，"
+        "被拒收的饱和帧不落盘也不替换，实测帧均带SHA-256。"
+        "采集前把冻结几何、曝光、面板与相位哈希写入`config.json`，采集过程不改。"
+    )
+    lines.append("")
+    lines.append(
+        "该脚本只回答一个问题：通过冻结门限的恢复网络给出的设计相位，按冻结几何上屏后，远场是否仍保留预期结构。"
+        "它**不**回答整形质量：`FourierGSNet.design_phase`是对目标强度的恢复网络代理，不是数值拟合出来的设计相位，"
+        "因此该闭环只检验代理相位经冻结几何上屏后的远场结构，报告中的`design_is_surrogate`为硬性标注。"
+        "与真实拟合设计态对照需要另行冻结扩展协议，本轮不开放。"
+    )
+    lines.append("")
+    lines.append(
         "本轮设备侧未放行，未占用SLM、CCD或激光，因此没有产生任何物理实测帧与实机指标。"
         "按任务要求，不能把离线复现、接口检查或仿真结果当作实机成功，也禁止以仿真、零级几何对照或非真实基线替代物理对照。"
         "实机验证所需的后续条件：设备侧冻结核准的文件、设备释放确认与设备锁空闲；随后按预先登记的目标（如适用形状目标）、"
         "入射条件、几何映射、曝光、评价区域、重复次数与停止条件采集完整原始CCD帧、加载相位、配置和标定记录，"
         "并逐目标报告未扣减EE_ROI、逐帧核心区CV与目标Pearson；扣台基、扣零级、β、cosine、diff_snr仅作并排诊断，不翻案。"
+        "上机后，目标窗口按冻结方形目标在实测帧上的占宽换算，并把目标Pearson、窗口能量占比与核心区CV一并落盘；"
+        "窗口指标与`ShapeObjective`的冻结口径不互换，报告并列标注，不做任何像素级标定。"
     )
     lines.append("")
     err_alg = [a for a in ORDER if a not in completed]

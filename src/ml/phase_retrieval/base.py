@@ -152,40 +152,59 @@ def phase_to_slm_grayscale(
         return np.clip(gray, 0.0, float(max_grayscale)).astype(np.uint16)
 
 
+def pupil_mask(config: SLMPanelConfig | None = None) -> np.ndarray:
+    """Boolean ``(height, width)`` mask of the frozen circular pupil.
+
+    The boundary follows the frozen inequality
+    ``(yy - cy)**2 + (xx - cx)**2 <= radius**2`` on integer pixel indices, so
+    the mask is identical to the one used by the migration pupil statistics.
+    """
+    cfg = config or SLMPanelConfig()
+    yy, xx = np.mgrid[0 : cfg.height, 0 : cfg.width]
+    return (yy - cfg.pupil_center_y) ** 2 + (xx - cfg.pupil_center_x) ** 2 <= cfg.pupil_radius**2
+
+
 def phase_to_slm_panel(
     phase: np.ndarray,
     config: SLMPanelConfig | None = None,
 ) -> np.ndarray:
     """Embed a square phase map into the project SLM panel (radians, raw).
 
-    The phase is resized to the pupil bounding square (diameter ``2*radius``)
-    and placed at the frozen pupil centre; pixels outside the circular pupil
-    are set to 0. Panels that already match the requested shape are returned
-    unchanged (masking is the caller's responsibility in that case).
+    The phase is resized to the pupil bounding square (side ``2*radius``) and
+    placed so that the square's geometric centre lands on the frozen pupil
+    centre; every pixel outside the circular pupil is forced to exactly 0.
+    A panel-sized input is accepted too and gets the same pupil mask applied,
+    so ``abs(panel[~pupil_mask]).max() == 0`` always holds.
+
+    Pixel placement: the pupil square has side ``d = round(2*radius)`` and its
+    index ``k`` falls on the panel coordinate ``y0 + k``, where
+    ``y0 = ceil(cy - (d - 1)/2)`` keeps the square centre at ``cy`` for any
+    parity of ``d`` (no banker's-rounding half-pixel drift).
 
     Args:
-        phase: 2-D phase map in radians.
+        phase: 2-D phase map in radians (source grid, pupil square, or panel).
         config: SLM panel / pupil geometry; defaults to :class:`SLMPanelConfig`.
 
     Returns:
-        ``float32`` panel array of shape ``(height, width)`` in radians.
+        ``float32`` panel array of shape ``(height, width)`` in radians, zero
+        outside the frozen pupil.
     """
     cfg = config or SLMPanelConfig()
     arr = validate_phase(phase)
     if arr.shape == (cfg.height, cfg.width):
-        return arr.copy()
+        return np.where(pupil_mask(cfg), arr, 0.0).astype(np.float32)
 
-    diameter = int(round(2.0 * cfg.pupil_radius))
-    if diameter <= 0:
+    if cfg.pupil_radius <= 0:
         raise ValueError("pupil_radius must be positive")
+    y0, x0, box_h, box_w = _pupil_box(cfg)
 
-    if arr.shape != (diameter, diameter):
+    if arr.shape != (box_h, box_w):
         try:
             from skimage.transform import resize  # noqa: PLC0415
 
             resized = resize(
                 arr.astype(np.float64),
-                (diameter, diameter),
+                (box_h, box_w),
                 order=1,
                 mode="constant",
                 cval=0.0,
@@ -193,28 +212,35 @@ def phase_to_slm_panel(
                 preserve_range=True,
             )
             arr = resized.astype(np.float32)
-        except ImportError:  # pragma: no cover
-            arr = np.kron(
-                arr,
-                np.ones((1, 1), dtype=np.float32),
+        except ImportError:  # pragma: no cover - skimage always installed in repo
+            logger.warning("scikit-image unavailable; using nearest-neighbour resize")
+            idx_y = np.minimum(
+                (np.arange(box_h) * arr.shape[0]) // max(box_h, 1), arr.shape[0] - 1
             )
+            idx_x = np.minimum(
+                (np.arange(box_w) * arr.shape[1]) // max(box_w, 1), arr.shape[1] - 1
+            )
+            arr = arr[np.ix_(idx_y, idx_x)].astype(np.float32)
 
     panel = np.zeros((cfg.height, cfg.width), dtype=np.float32)
-    cy, cx = cfg.pupil_center_y, cfg.pupil_center_x
-    y0 = int(round(cy - diameter / 2.0))
-    x0 = int(round(cx - diameter / 2.0))
-    # Guard against rounding placing part of the box outside the panel.
-    if y0 < 0 or x0 < 0 or y0 + diameter > cfg.height or x0 + diameter > cfg.width:
-        raise ValueError(
-            f"pupil box diameter={diameter} at centre ({cy}, {cx}) exceeds panel"
-        )
-    yy, xx = np.mgrid[0:diameter, 0:diameter]
-    mask = (yy - (diameter - 1) / 2.0) ** 2 + (xx - (diameter - 1) / 2.0) ** 2 <= (
-        cfg.pupil_radius
-    ) ** 2
-    patch = np.where(mask, arr, 0.0).astype(np.float32)
-    panel[y0 : y0 + diameter, x0 : x0 + diameter] = patch
-    return panel
+    panel[y0 : y0 + box_h, x0 : x0 + box_w] = arr
+    return np.where(pupil_mask(cfg), panel, 0.0).astype(np.float32)
+
+
+def _pupil_box(config: SLMPanelConfig) -> tuple[int, int, int, int]:
+    """Bounding box ``(y0, x0, rows, cols)`` of the pixels inside the mask.
+
+    The box comes from the frozen mask itself rather than from
+    ``ceil(centre - radius)``: for the frozen centre ``(1050.0, 712.5)`` and
+    radius ``262.0`` the disk is 523 columns wide but 524 rows tall, because
+    ``712.5`` is a half-integer. Deriving the size from the mask keeps every
+    pupil pixel inside the box regardless of centre parity, and
+    ``rows/cols`` differing by one is expected, not a bug.
+    """
+    mask = pupil_mask(config)
+    rows = np.nonzero(mask.any(axis=1))[0]
+    cols = np.nonzero(mask.any(axis=0))[0]
+    return int(rows[0]), int(cols[0]), int(rows.size), int(cols.size)
 
 
 def read_phasegan_h5(path: str) -> tuple[np.ndarray, np.ndarray]:
