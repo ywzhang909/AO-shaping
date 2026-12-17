@@ -13,6 +13,7 @@
 
 > 本报告由`scripts/phase_retrieval/build_report.py`从已保存产物自动生成；数值与哈希以`data/debug/yan2026_phase_retrieval/`为准。
 > 计划与协议：`docs/dev/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md`；证据索引：`data/debug/yan2026_phase_retrieval/evidence_index.json`。
+> **页面**: <http://127.0.0.1:3425/a/ih5qmj7hgind5fslohiubezsju/>
 
 ## 摘要
 
