@@ -4343,6 +4343,7 @@ REPORTS: dict[str, ReportProvenance] = {
     ),
 
 
+
     "report/shape_trials/pupil_b_calibration_20261203/planning_20261203.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线",
