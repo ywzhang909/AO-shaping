@@ -182,3 +182,44 @@ def test_r1_fft_sizes_and_grid_sizes_are_the_recorded_ones() -> None:
     assert "1024 / 1536 / 2048" in text
     assert "240 / 384 / 512" in text
 
+
+# --------------------------------------------------------------------------
+# R1 扫描脚本与报告（2026-12-18）的守卫
+# --------------------------------------------------------------------------
+
+R1_SCRIPT = REPO_ROOT / "scripts" / "slm" / "sampling_convergence_audit_20261218.py"
+R1_REPORT = (REPO_ROOT / "report" / "shape_trials" / "r1_sampling_convergence_20261218"
+             / "r1_sampling_convergence_20261218.md")
+
+
+def _r1_text() -> str:
+    return R1_REPORT.read_text(encoding="utf-8")
+
+
+def test_r1_script_keeps_the_frozen_gate_values() -> None:
+    text = R1_SCRIPT.read_text(encoding="utf-8")
+    assert "G1_FFT_REL_TOL = 0.02" in text
+    assert "G2_GRID_REL_TOL = 0.01" in text
+    assert "G2_GRID_PAIR = (384, 512)" in text
+    assert "TARGET_HALF_SPAN_CCD_PX = 135.0" in text
+    assert "CORE_HALF_SPAN_CCD_PX = 72.0" in text
+    assert "WINDOW_CENTRE_CCD_PX = (1233.0, 1108.0)" in text
+
+
+def test_r1_script_overrides_only_sampling_fields() -> None:
+    """R1 只覆写三个采样字段；ramp_matrix 与 origin 必须逐字来自检查点。"""
+    text = R1_SCRIPT.read_text(encoding="utf-8")
+    assert "ramp_matrix" in text and "raw[\"origin\"]" in text
+    assert "fit(" not in text and "least_squares" not in text
+
+
+def test_r1_report_records_g2_as_failed_without_reopening_it() -> None:
+    text = _r1_text()
+    assert "按字面判据**不通过**" in text
+    # 报告必须明确「不翻案」，且把零填区与 G3 的处置写实。
+    assert "不用于翻案" in text
+    assert "未参与判定" in text
+    assert "window_inside_fraction" in text
+    # R1 未双通过，不得出现上机放行或预注册落成的表述。
+    assert "未打开" in text
+

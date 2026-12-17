@@ -467,6 +467,21 @@ REPORTS: dict[str, ReportProvenance] = {
             "结论限于离线预测精度，不构成机上可行性声明。"
         ),
     ),
+    "report/shape_trials/r1_sampling_convergence_20261218/r1_sampling_convergence_20261218.md": ReportProvenance(
+        script="scripts/slm/sampling_convergence_audit_20261218.py",
+        command=(
+            "$env:AO_SKIP_CUBLAS_PRELOAD='1'; .venv\\Scripts\\python.exe "
+            "scripts/slm/sampling_convergence_audit_20261218.py "
+            "--out data/debug/r1_sampling_convergence/20261218"
+        ),
+        environment="离线；仅读现有采集与冻结检查点，未占用 SLM/CCD/激光",
+        note=(
+            "R1 采样收敛审计：冻结检查点只覆写 fft_size / grid_size / pixel_samples，"
+            "ramp_matrix 与 origin 不改、不重拟合。G1 通过、G2 按字面判据不通过"
+            "（16/48 帧，根因为近零 Pearson 作分母的相对变化退化，绝对差峰值 1.84e-4），"
+            "零填区不进入目标窗。报告不改判据，两口径并列，R1 未双通过故不申请上机。"
+        ),
+    ),
     "report/shape_trials/forward_baseline_20261210/pupil_gate_capture_prereg_20261211.md": ReportProvenance(
         script="",
         environment="离线准备的设备实验方案；编写时不占用 SLM、CCD 或激光",
