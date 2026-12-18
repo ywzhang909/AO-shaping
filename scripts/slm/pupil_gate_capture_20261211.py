@@ -36,7 +36,9 @@ import argparse
 import hashlib
 import json
 import sys
+import tempfile
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -288,6 +290,47 @@ def _load_frozen_split(path: Path) -> dict[str, Any]:
     return raw
 
 
+def _record_date(record: dict[str, Any]) -> date | None:
+    """取 ``optical_path_record.json`` 的 ``date``（``YYYY-MM-DD``）为日期。"""
+    raw = record.get("date")
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        return date.fromisoformat(raw.strip()[:10])
+    except ValueError:
+        return None
+
+
+def _check_g1_record_date(
+    optical_path_record: Path | None, today: date
+) -> tuple[bool, str]:
+    """G1：光路记录必须存在，且 ``date`` 等于采集当日。
+
+    只加载 JSON 读 ``date`` 字段，不做任何门限放宽；缺失、坏 JSON、
+    无 ``date`` 字段或日期不等于当日一律判 FAIL。
+    """
+    if optical_path_record is None:
+        return False, "文件缺失"
+    if not optical_path_record.exists():
+        return False, f"文件缺失: {optical_path_record}"
+    try:
+        record = json.loads(optical_path_record.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return False, f"无法读取光路记录 {optical_path_record}: {exc}"
+    if not isinstance(record, dict):
+        return False, f"光路记录不是 JSON 对象: {optical_path_record}"
+    recorded = _record_date(record)
+    if recorded is None:
+        return False, f"光路记录缺少可解析的 date 字段: {optical_path_record}"
+    if recorded != today:
+        return (
+            False,
+            f"光路记录日期 {recorded.isoformat()} 不是采集当日 {today.isoformat()}: "
+            f"{optical_path_record}",
+        )
+    return True, f"{optical_path_record}（date={recorded.isoformat()}）"
+
+
 def _check_gates(
     *,
     optical_path_record: Path | None,
@@ -295,19 +338,21 @@ def _check_gates(
     dark_frame_count: int,
     reference_drift_px: float | None,
     has_per_shape_flats: bool,
+    today: date | None = None,
 ) -> GateReport:
     """按预注册 §1 原文逐条校验门禁 G1–G5。"""
     report = GateReport()
+    today = date.today() if today is None else today
 
-    # G1 光路标定六步与 optical_path_record.json
-    g1_pass = optical_path_record is not None and optical_path_record.exists()
+    # G1 光路标定六步与 optical_path_record.json（必须为采集当日）
+    g1_pass, g1_detail = _check_g1_record_date(optical_path_record, today)
     report.add(
         GateResult(
             name="G1",
             passed=g1_pass,
             requirement="每次实验会话必须重做并记录版本",
             action_if_fail="缺失则暂停依赖净能量的判读",
-            detail=f"optical_path_record.json: {optical_path_record}" if g1_pass else "文件缺失",
+            detail=g1_detail,
         )
     )
 
@@ -1120,19 +1165,24 @@ def _self_test(args: argparse.Namespace) -> int:
     checks["dark_frames_min_is_20"] = MIN_DARK_FRAMES == 20
     checks["drift_tol_is_1.0"] = MAX_REFERENCE_DRIFT_PX == 1.0
 
-    # 门禁逻辑
-    gr_pass = _check_gates(
-        optical_path_record=FROZEN_SPLIT_PATH,  # 存在即可
-        pupil_remeasure={
-            "center_x": PUPIL_GEOMETRY["centre_panel_px"][0],
-            "center_y": PUPIL_GEOMETRY["centre_panel_px"][1],
-            "radius_x_px": PUPIL_RADIUS_X_PX,
-            "radius_y_px": PUPIL_RADIUS_Y_PX,
-        },
-        dark_frame_count=20,
-        reference_drift_px=0.5,
-        has_per_shape_flats=True,
-    )
+    # 门禁逻辑（G1 需当日记录：这里造一份当日的伪光路记录作为证据，
+    # 冻结 split.json 不是光路记录，不能拿来冒充当日证据）
+    with tempfile.TemporaryDirectory() as _gs:
+        _g1_rec = Path(_gs) / "optical_path_record.json"
+        _g1_rec.write_text(json.dumps({"date": date(2026, 12, 18).isoformat()}), encoding="utf-8")
+        gr_pass = _check_gates(
+            optical_path_record=_g1_rec,
+            pupil_remeasure={
+                "center_x": PUPIL_GEOMETRY["centre_panel_px"][0],
+                "center_y": PUPIL_GEOMETRY["centre_panel_px"][1],
+                "radius_x_px": PUPIL_RADIUS_X_PX,
+                "radius_y_px": PUPIL_RADIUS_Y_PX,
+            },
+            dark_frame_count=20,
+            reference_drift_px=0.5,
+            has_per_shape_flats=True,
+            today=date(2026, 12, 18),
+        )
     checks["gates_all_pass_when_evidence_ok"] = gr_pass.all_passed
 
     # 光瞳几何必须来自窗口③ 权威文件，且两轴半径分开保存
@@ -1161,6 +1211,37 @@ def _self_test(args: argparse.Namespace) -> int:
     checks["g2_rejects_single_radius"] = not next(
         g.passed for g in gr_single_r.gates if g.name == "G2"
     )
+
+    # G1 当日日期校验：当日 PASS，过期/缺 date FAIL（不得放宽为“存在即过”）
+    _today = _record_date(json.loads(FROZEN_SPLIT_PATH.read_text(encoding="utf-8")))
+    _today = _today if _today is not None else date(2026, 12, 18)
+    _stale_day = date.fromordinal(_today.toordinal() - 1)
+    with tempfile.TemporaryDirectory() as _tmp:
+        _today_rec = Path(_tmp) / "today.json"
+        _stale_rec = Path(_tmp) / "stale.json"
+        _nodate_rec = Path(_tmp) / "nodate.json"
+        _today_rec.write_text(
+            json.dumps({"date": _today.isoformat()}), encoding="utf-8"
+        )
+        _stale_rec.write_text(
+            json.dumps({"date": _stale_day.isoformat()}), encoding="utf-8"
+        )
+        _nodate_rec.write_text(json.dumps({"run_id": "x"}), encoding="utf-8")
+        checks["g1_accepts_same_day_record"] = _check_g1_record_date(_today_rec, _today)[0]
+        checks["g1_rejects_stale_record"] = not _check_g1_record_date(_stale_rec, _today)[0]
+        checks["g1_rejects_record_without_date"] = not _check_g1_record_date(
+            _nodate_rec, _today
+        )[0]
+        checks["g1_rejects_missing_record"] = not _check_g1_record_date(
+            Path(_tmp) / "absent.json", _today
+        )[0]
+    # 模板（占位符日期）通过 G1 时必须失败：直接用带占位符的记录再验一次
+    with tempfile.TemporaryDirectory() as _tmp2:
+        _tpl = Path(_tmp2) / "tmpl.json"
+        _tpl.write_text(json.dumps({"date": "__FILL_ME__"}), encoding="utf-8")
+        checks["g1_rejects_placeholder_date_value"] = not _check_g1_record_date(
+            _tpl, _today
+        )[0]
 
     # 曝光定档：饱和=0 硬约束，取目标窗口内最低档；无可用档标 UTILITY_FALLBACK
     sel = select_exposure_from_flats(
