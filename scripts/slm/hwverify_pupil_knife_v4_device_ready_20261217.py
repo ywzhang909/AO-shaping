@@ -1006,7 +1006,8 @@ def run_device(args: argparse.Namespace) -> int:
         write_manifest()
         logger.info("平场检查通过：exposure={}ms peak={:.0f} sat=0", EXPOSURE_MS, peak)
 
-        zero_peak = KV3.S2B1._center_peak(flat_frame)
+        # v3 的 s2b1 模块未提供 _center_peak；零级核心位置用其 _peak_xy（全局最大像素）。
+        zero_peak = KV3.S2B1._peak_xy(flat_frame)[:2]
         fo_positions: dict[str, tuple[float, float]] = {}
         fo_shifts: dict[str, float] = {}
         for axis_i, ax, refkey in ((1, "x", "tilt_reference_x"), (0, "y", "tilt_reference_y")):
@@ -1021,7 +1022,7 @@ def run_device(args: argparse.Namespace) -> int:
             )
             fo_positions[ax] = (float(fo["peak_cam"][0]), float(fo["peak_cam"][1]))
             # 一级峰位移：只在半个周期内搜索，故取最短环绕距离；冻结下限取 v3 同口径 150 px。
-            wrap = 0.5 * float(V3W.EXPECTED_SHIFT_CAM * V3W.PERIOD)
+            wrap = 0.5 * float(KV3.EXPECTED_SHIFT_CAM * KV3.PERIOD)
             raw_shift = float(
                 np.hypot(
                     fo_positions[ax][0] - float(zero_peak[0]),
