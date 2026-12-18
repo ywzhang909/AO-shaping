@@ -325,6 +325,218 @@ def observability_verdict(items: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+# --------------------------------------------------------------------------- R2 候选
+
+
+def _panel_phase_to_control_grid(panel_phase: np.ndarray, grid_size: int) -> np.ndarray:
+    """面板命令 → 控制网格：1920×1920 铺满、双线性采样（与
+    ``eval_forward_prediction_baseline_20261210._control_grid`` 同一约定）。
+    面板为 (1200, 1920)，按模型约定放在 1920×1920 左上角（行 0–1199）。
+    """
+    from scipy.ndimage import map_coordinates
+
+    panel = np.asarray(panel_phase, dtype=np.float32)
+    padded = np.zeros((1920, 1920), dtype=np.float32)
+    h, w = panel.shape
+    padded[: min(h, 1920), : min(w, 1920)] = panel[: min(h, 1920), : min(w, 1920)]
+    coords_y, coords_x = np.mgrid[:grid_size, :grid_size] * (1920.0 / grid_size)
+    return map_coordinates(padded, [coords_y, coords_x], order=1).astype(np.float32)
+
+
+def _window_metrics(window_array: np.ndarray) -> dict[str, float | int]:
+    """目标窗内的四项统计：均值、峰、p99、饱和像素数（输入已是窗内数组）。"""
+    return {
+        "mean": float(window_array.mean()),
+        "peak": float(window_array.max()),
+        "p99": float(np.percentile(window_array, 99)),
+        "saturated_px": int((window_array >= CAMERA_FULL_SCALE_COUNTS).sum()),
+    }
+
+
+def _agg_residual(residual: np.ndarray) -> dict[str, float]:
+    return {
+        "n": int(residual.size),
+        "rms": float(np.sqrt(np.mean(residual ** 2))),
+        "bias": float(residual.mean()),
+        "maxabs": float(np.abs(residual).max()),
+    }
+
+
+def candidate_observation_equation(forward: Any, dark_mean: np.ndarray,
+                                   checkpoint: Mapping[str, Any],
+                                   *, grid_size: int, exposure_ms: float) -> dict[str, Any]:
+    """候选观测方程 ``raw = exposure_ms * (sampled * gain_c) + c0`` 的离线读数。
+
+    候选只替换**计数域方程**：``c0 = dark + bias`` 为与曝光无关的单一常数
+    （来源固定为挡光帧，注明不可分），``gain_c`` 在既有冻结批次的非阶梯样本上
+    重标；``sampled`` 仍取冻结光路（冻结 ``predict()`` 的输出链），即光路
+    物理不改、只改计数域。冻结基线 ``sampled*gain + background + bias/exposure``
+    在全部读数上并列，不修改冻结实现、检查点与默认路径。
+
+    ``dark_mean`` 是挡光帧的逐像素均值（float64, 全帧），``exposure_ms`` 是本批
+    采集的曝光（0.1 ms）。非阶梯样本 = ``flat_start`` 参考帧（零相位）+ 48 帧
+    整形帧（全部 0.1 ms 单曝光，仓库内无曝光阶梯数据）。
+    """
+    gain = float(checkpoint["gain"])
+    background = float(checkpoint["background"])
+    bias = float(checkpoint["bias_counts"])
+
+    def recover_sampled(panel_phase: np.ndarray) -> np.ndarray:
+        control = _panel_phase_to_control_grid(panel_phase, grid_size)
+        raw = forward.predict(np.ascontiguousarray(control, dtype=np.float32)[None],
+                              exposure_ms=exposure_ms)
+        if raw.ndim == 3:
+            raw = raw[0]
+        raw = raw.detach().numpy().astype(np.float64)
+        return (raw - background - bias / exposure_ms) / gain
+
+    c0 = float(dark_mean[window_slice(dark_mean.shape)].mean())
+
+    # 零相位参考：面板命令全零，实测帧为 flat_start（参考帧是图像，不是相位）。
+    flat_phase = np.zeros((PANEL_H_PX, PANEL_W_PX), dtype=np.float32)
+    flat_meas = np.load(CAPTURE_DIR / "references/flat_start.npy").astype(np.float64)
+    # 冻结前向输出已是窗内网格（271×271），无需再按全幅 window_slice 切。
+    flat_sampled = recover_sampled(flat_phase)
+    fm = _window_metrics(flat_meas[window_slice(flat_meas.shape)])
+    fs = _window_metrics(flat_sampled)
+
+    def pred(gain_c: float, sampled_win: np.ndarray, exposure: float) -> np.ndarray:
+        return exposure * gain_c * sampled_win + c0
+
+    # 参考帧（零相位）上的窗口均值增益：定标量，按构造使窗口均值精确匹配。
+    gain_c_flat = (fm["mean"] - c0) / (exposure_ms * fs["mean"])
+    # 48 帧整形帧上的最小二乘增益（非阶梯样本，窗口均值）。
+    rows = []
+    for frame in json.loads((CAPTURE_DIR / "stage3_manifest.json")
+                            .read_text(encoding="utf-8"))["frames"]:
+        if not frame.get("saved"):
+            continue
+        phase = np.load(CAPTURE_DIR / frame["phase_path"])
+        image = np.load(CAPTURE_DIR / frame["frame_path"]).astype(np.float64)
+        sampled = recover_sampled(phase)
+        sw = sampled
+        iw = image[window_slice(image.shape)]
+        rows.append({
+            "shape": frame["shape"], "A_rad": frame["A_rad"], "index": frame["index"],
+            "sw_mean": float(sw.mean()), "sw_peak": float(sw.max()),
+            "sw_p99": float(np.percentile(sw, 99)),
+            "meas_mean": float(iw.mean()), "meas_peak": float(iw.max()),
+            "meas_p99": float(np.percentile(iw, 99)),
+        })
+    num = sum((r["meas_mean"] - c0) * r["sw_mean"] for r in rows)
+    den = exposure_ms * sum(r["sw_mean"] ** 2 for r in rows)
+    gain_c_batch = num / den
+
+    # 每帧隐含增益（窗口均值口径）的离散度：诊断单一全局增益是否足以承载全部帧。
+    implied = [((r["meas_mean"] - c0) / (exposure_ms * r["sw_mean"])) for r in rows]
+    implied = sorted(implied)
+
+    def pool(rows_: list[dict[str, Any]], gain_c: float, key: str) -> dict[str, Any]:
+        cand = np.asarray([exposure_ms * gain_c * r[f"sw_{key}"] + c0 - r[f"meas_{key}"]
+                           for r in rows_])
+        frozen = np.asarray([(gain * r[f"sw_{key}"] + background + bias / exposure_ms)
+                             - r[f"meas_{key}"] for r in rows_])
+        rel = [(exposure_ms * gain_c * r[f"sw_{key}"] + c0 - r[f"meas_{key}"])
+               / r[f"meas_{key}"] for r in rows_]
+        return {
+            "candidate": _agg_residual(cand),
+            "frozen": _agg_residual(frozen),
+            "relative_error_candidate_counts_denominator_measured": {
+                "min": float(min(rel)), "max": float(max(rel)),
+            },
+        }
+
+    # 曝光阶梯（冻结规范三档）在参考帧上的候选/冻结并列：只证明「候选恢复曝光
+    # 比例性、冻结没有」；判据 10% 需要实测 0.2 ms 帧，离线无此数据。
+    ladder = {}
+    ref_cand_mean = exposure_ms * gain_c_flat * fs["mean"] + c0
+    for e in (0.05, 0.2, 0.5):
+        cand_e = e * gain_c_flat * fs["mean"] + c0
+        frozen_e = gain * fs["mean"] + background + bias / e
+        ladder[str(e)] = {
+            "candidate_window_mean": float(cand_e),
+            "frozen_window_mean": float(frozen_e),
+            "candidate_signal_term_scaling_vs_reference": float(e / exposure_ms),
+            "candidate_window_mean_over_reference": float(cand_e / ref_cand_mean),
+            "frozen_window_mean_over_reference": float(frozen_e / ref_cand_mean),
+        }
+
+    flat_cand = pred(gain_c_flat, np.asarray([fs["mean"], fs["peak"], fs["p99"]],
+                                             dtype=np.float64), exposure_ms)
+    flat_frozen = (gain * np.asarray([fs["mean"], fs["peak"], fs["p99"]]) + background
+                   + bias / exposure_ms)
+
+    return {
+        "schema": "r2_candidate_observation_equation_v1",
+        "equation": "raw_counts = exposure_ms * (sampled * gain_c) + c0",
+        "scope": ("候选实现：只替换计数域方程；sampled 仍取冻结光路；"
+                  "冻结 predict()、检查点与默认路径未改"),
+        "c0": {
+            "value_counts": c0,
+            "source": str(DARK_CACHE.relative_to(REPO)),
+            "composition": "c0 = dark + bias（现有挡光帧只能给出无光总量，不可分）",
+            "note": "单一常数，与曝光无关",
+        },
+        "gain_c": {
+            "from_flat_reference_counts_per_unit_per_ms": gain_c_flat,
+            "from_48_frame_least_squares_counts_per_unit_per_ms": gain_c_batch,
+            "implied_gain_min_median_max_counts_per_unit_per_ms": [
+                implied[0], implied[len(implied) // 2], implied[-1]],
+            "data_source": ("既有冻结批次非阶梯样本：flat_start 零相位参考帧 + "
+                            "48 帧整形帧（全部 0.1 ms 单曝光；仓库内无曝光阶梯数据）"),
+            "calibration_metric": "窗口均值（能量口径）",
+        },
+        "reference_frame": {
+            "measured": fm,
+            "frozen_sampled": fs,
+            "measured_peak_to_mean": float(fm["peak"] / fm["mean"]),
+            "frozen_sampled_peak_to_mean": float(fs["peak"] / fs["mean"]),
+            "frozen_sampled_peak_location_window_idx": [
+                int(x) for x in np.unravel_index(np.argmax(flat_sampled),
+                                                 flat_sampled.shape)],
+        },
+        "reference_frame_prediction": {
+            "candidate": {
+                "window_mean": float(flat_cand[0]), "peak": float(flat_cand[1]),
+                "p99": float(flat_cand[2]),
+                "relative_error_vs_measured": {
+                    "mean": float((flat_cand[0] - fm["mean"]) / fm["mean"]),
+                    "peak": float((flat_cand[1] - fm["peak"]) / fm["peak"]),
+                    "p99": float((flat_cand[2] - fm["p99"]) / fm["p99"]),
+                },
+                "saturated_px": int(((exposure_ms * gain_c_flat * flat_sampled + c0)
+                                    >= CAMERA_FULL_SCALE_COUNTS).sum()),
+            },
+            "frozen": {
+                "window_mean": float(flat_frozen[0]), "peak": float(flat_frozen[1]),
+                "p99": float(flat_frozen[2]),
+                "relative_error_vs_measured": {
+                    "mean": float((flat_frozen[0] - fm["mean"]) / fm["mean"]),
+                    "peak": float((flat_frozen[1] - fm["peak"]) / fm["peak"]),
+                    "p99": float((flat_frozen[2] - fm["p99"]) / fm["p99"]),
+                },
+            },
+        },
+        "pooled_48_frame_residual": {
+            "gain_c_used": gain_c_batch,
+            "window_mean": pool(rows, gain_c_batch, "mean"),
+            "peak": pool(rows, gain_c_batch, "peak"),
+            "p99": pool(rows, gain_c_batch, "p99"),
+            "frames_predicted_peak_over_full_scale": int(sum(
+                (exposure_ms * gain_c_batch * r["sw_peak"] + c0) > CAMERA_FULL_SCALE_COUNTS
+                for r in rows)),
+        },
+        "exposure_ladder_reference_frame": ladder,
+        "limitation": "R1 未同时通过 G1 与 G2；候选与冻结读数均受此限制",
+        "note": (
+            "候选的窗口均值按构造在定标曝光上精确匹配（定标量），因此 10% 判据的"
+            "实质检验点是峰/p99（PSF 形状）与曝光阶梯（离线无实测 0.2 ms 帧）。"
+            "候选保留冻结光路，峰/p99 失配继承自 R1/R3 未收口的形状问题。"
+        ),
+    }
+
+
+
 # --------------------------------------------------------------------------- R3
 
 
@@ -739,6 +951,31 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         json.dumps(checks, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"[R6] gradient checks written, {time.perf_counter() - t1:.1f}s", flush=True)
 
+    # R2 候选观测方程：只替换计数域方程，sampled 仍取冻结光路。不改默认路径。
+    t2 = time.perf_counter()
+    candidate = candidate_observation_equation(
+        forward, dark["mean_frame"], raw,
+        grid_size=args.grid_size, exposure_ms=args.exposure_ms)
+    candidate["created_utc"] = observability["created_utc"]
+    candidate["data_source"] = {
+        "capture_dir": str(CAPTURE_DIR.relative_to(REPO)),
+        "capture_manifest_sha256": _sha256(CAPTURE_DIR / "stage3_manifest.json"),
+        "checkpoint": str(CHECKPOINT.relative_to(REPO)),
+        "checkpoint_sha256": _sha256(CHECKPOINT),
+        "dark_cache": str(DARK_CACHE.relative_to(REPO)),
+        "dark_cache_sha256": _sha256(DARK_CACHE),
+        "flat_reference": str((CAPTURE_DIR / "references/flat_start.npy")
+                              .relative_to(REPO)),
+        "flat_reference_sha256": _array_sha256(
+            np.load(CAPTURE_DIR / "references/flat_start.npy")),
+        "n_frames_48": int(sum(1 for f in capture["frames"] if f.get("saved"))),
+    }
+    candidate["device_used"] = "none (offline read-only)"
+    (out / "candidate_observation_equation.json").write_text(
+        json.dumps(candidate, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"[R2-CANDIDATE] candidate equation written, "
+          f"{time.perf_counter() - t2:.1f}s", flush=True)
+
     summary = {
         "schema": "r2_r3_r6_summary_v1",
         "created_utc": observability["created_utc"],
@@ -778,6 +1015,28 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "grid_size": checks["grid_size"],
             "eps_grid_rad": checks["eps_grid_rad"],
         },
+        "r2_candidate": {
+            "equation": candidate["equation"],
+            "c0_counts": candidate["c0"]["value_counts"],
+            "c0_source": candidate["c0"]["source"],
+            "gain_c_from_flat_reference": candidate["gain_c"][
+                "from_flat_reference_counts_per_unit_per_ms"],
+            "gain_c_from_48_frame_lsq": candidate["gain_c"][
+                "from_48_frame_least_squares_counts_per_unit_per_ms"],
+            "implied_gain_min_median_max": candidate["gain_c"][
+                "implied_gain_min_median_max_counts_per_unit_per_ms"],
+            "reference_measured_peak_to_mean": candidate["reference_frame"][
+                "measured_peak_to_mean"],
+            "reference_frozen_sampled_peak_to_mean": candidate["reference_frame"][
+                "frozen_sampled_peak_to_mean"],
+            "candidate_reference_prediction": candidate[
+                "reference_frame_prediction"]["candidate"],
+            "frozen_reference_prediction": candidate[
+                "reference_frame_prediction"]["frozen"],
+            "pooled_48_frame_residual": candidate["pooled_48_frame_residual"],
+            "exposure_ladder_reference_frame": candidate[
+                "exposure_ladder_reference_frame"],
+        },
         "total_seconds": time.perf_counter() - t0,
     }
     (out / "summary.json").write_text(
@@ -805,6 +1064,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     summary = run(args)
     print(json.dumps({k: summary[k] for k in ("r2", "r3", "r6")}, ensure_ascii=False))
+    print(json.dumps({"r2_candidate": summary["r2_candidate"]}, ensure_ascii=False))
     return 0
 
 

@@ -475,7 +475,38 @@ REPORTS: dict[str, ReportProvenance] = {
             "A4 ramp 与 blaze2d 疑似轴交换判不通过，只登记不改冻结 ramp_matrix。"
             "R6 方向导数 2.32e-5、逐像素 2.69e-3、非零梯度占比 0.625，判通过；"
             "单像素差分须扫 eps，float32 谷底在 1e-2 至 1e-1 rad。"
+            "候选观测方程（非默认实现）raw = exposure_ms*(sampled*gain_c)+c0，c0=0.3159 counts "
+            "取自 0.1 ms 挡光帧且 dark+bias 不可分按单一常数处理；gain_c 参考帧 35848.31、"
+            "48 帧最小二乘 36592.34、逐帧隐含 35350/36531/38568 counts/单位/ms；48 帧窗口均值"
+            "残差 rms 0.575 vs 冻结 5.373（bias -5.357），峰 rms 5660 vs 冻结 1001，"
+            "p99 rms 262.5 vs 冻结 72.9；候选三档曝光严格 0.5/2.0/5.0 倍而冻结 1.03/0.67/0.60 倍；"
+            "候选峰/p99失配根因是R1/R3形状未收口，10%判据仍须R2上机实测。"
+            "轴交换离线追查：三份历史会话与 blaze2d 同轴，冻结矩阵为唯一离群者，"
+            "生成链缺失证据，not_unique 保留两假设不改冻结矩阵。"
             "R1 未双通过的限制条件贯穿全部读数。"
+        ),
+    ),
+    "report/shape_trials/r5_psf_criteria_design_20261218/r5_psf_criteria_design_20261218.md": ReportProvenance(
+        script="scripts/slm/r5_psf_criteria_design_20261218.py",
+        command=(
+            "$env:AO_SKIP_CUBLAS_PRELOAD='1'; $env:PYTHONPATH='src'; "
+            ".venv\\Scripts\\python.exe "
+            "scripts/slm/r5_psf_criteria_design_20261218.py "
+            "--out data/debug/r5_psf_design_20261218"
+        ),
+        environment=(
+            "离线；只读 stage-3 参考帧与 manifest，未打开也未占用 SLM/CCD/激光"
+        ),
+        note=(
+            "R5 像差与场依赖 PSF 判据设计草案（只做判据设计，不做 Zernike 残差分解）。"
+            "D2 采集需求：光瞳中心 (1050.0,712.5 面板像元) + 沿 ±x/±y 距中心 200 面板像元 + "
+            "四象限距中心 200 面板像元共九点，每点 3 帧共 27 帧，同一曝光且先测暗场。"
+            "度量口径：二阶矩 FWHM=2.3548·σ（与 12-08 的 16x13 px 同口径），"
+            "峰值×半高距离作诊断对照。验收区间 [0.8,1.25] 是先验不是实测依据，D2 后以每点 3 帧"
+            "重复性重算为准并并列先验值。stage-3 两帧平场（同 0.1 ms、零相位）二阶矩 FWHM "
+            "35.61x38.55 与 37.37x41.58 px，帧间比 1.0494/1.0787，仅量级参照。"
+            "残差规模：Noll 4-11 逐阶 0→0.5 rad 扫方向余弦与 diff_snr 跌破门限的临界幅度，"
+            "本轮 executed=false（R1 收口前禁止分解）。R1 未双通过的限制条件贯穿全部读数。"
         ),
     ),
     "report/shape_trials/forward_baseline_20261210/forward_baseline_20261210.md": ReportProvenance(
