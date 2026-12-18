@@ -92,7 +92,11 @@ CANDIDATE_ALGORITHM = "fourier_gsnet"
 
 #: Defaults mirroring the reference bench captures; both must be overridden by
 #: the operator with values frozen in the capture config, never guessed here.
-DEFAULT_EXPOSURE_MS = 0.2
+#: 2026-12-18 bench probe: at 0.05 ms the raw frame peaks at 3740/4095 with 0
+#: saturated pixels and 0.06 ms still holds; 0.08 ms saturates the zero order.
+#: A raw frame above 0.2 ms is fully clipped, so the design capture uses the one
+#: exposure that is verified non-saturating on this bench.
+DEFAULT_EXPOSURE_MS = 0.05
 DEFAULT_FLAT_EXPOSURE_MS = 0.05
 DEFAULT_POST_ACQUIRE_DELAY_S = 210.0
 DEFAULT_WAIT_UNTIL_IDLE_S = 900.0
@@ -652,13 +656,13 @@ def run_device(args: argparse.Namespace, out_dir: Path) -> int:
                     raise CaptureHardStop(
                         f"{label}#{repeat}: 饱和像素 {stats['saturated_px']}，拒收该帧"
                     )
-                path = out_dir / f"{label}_{repeat:03d}.npy"
+                path = (out_dir / f"{label}_{repeat:03d}.npy").resolve()
                 np.save(path, frame, allow_pickle=False)
                 record = {
                     "label": label,
                     "kind": item["kind"],
                     "repeat": repeat,
-                    "path": str(path.relative_to(ROOT)).replace("\\", "/"),
+                    "path": path.relative_to(ROOT).as_posix(),
                     "file_sha256": sha256_file(path),
                     "exposure_ms": exposure,
                     **stats,
