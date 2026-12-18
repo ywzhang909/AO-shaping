@@ -8,21 +8,33 @@
 2. **归一化残差**：``D = max(I - B, 0)``（float32，无 uint8 回绕），
    ``headroom = 255 - B``，``R = clip(D / (headroom + 1e-6), 0, 1)``
    （仅 ``headroom > headroom_min=8`` 的像素参与），``G = R ** gamma``（0.55）。
-3. **双门限**：``mask = (G >= thr=0.30) & (D >= raw_floor_eff)``，8 连通域，
-   ``raw_floor_eff = max(raw_floor=4, noise_floor_k=6 × 背景时间σ)``；时间σ由预卷
+3. **双门限**：``mask = (G >= thr=0.32) & (D >= raw_floor_eff)``，8 连通域，
+   ``raw_floor_eff = max(raw_floor=8, noise_floor_k=8 × 背景时间σ)``；时间σ由预卷
    背景栈逐像素 ``mean|frame - median|`` 的空间中位估计（高斯换算），权威 AVI
-   背景σ≈0 时自动退化为原门限，MiiCam 30ms 实测σ≈3 时等效门限≈18，抑制噪声误检。
-   ``thr=0.30`` 依据 2026-12-15 MiiCam 正例 + USB 静态空场负例联合实测：USB 5 分钟
+   背景σ≈0 时自动退化为原门限，MiiCam 30ms 实测σ≈3 时等效门限≈24，抑制噪声误检。
+   ``thr=0.32`` 依据 2026-12-15 MiiCam 正例 + USB 静态空场负例联合实测：USB 5 分钟
    128 个误检框 score 上限 0.2744；MiiCam 短采确认命中 score 下限 0.327、长采
-   下限 0.521。0.30 落在两者之间，保留全部已确认命中并压掉静态误检。
-   ``area >= max(min_area=1, ceil(noise_area_k=6 × σ²))``、``bbox_w/h <= max_dim=64``，
+   下限 0.521。取 0.32 落在两者之间并离噪声上限留出余量（0.30 余量仅 0.026）。
+   ``raw_floor=8`` 与 ``noise_floor_k=8`` 依据 2026-12-18 USB 静态空场复测：背景灰度
+   约 3（headroom≈252）时 thr=0.30 等效差 D≈28 已足够，但低于 raw_floor 的
+   1–64 px 细碎噪声仍需门限兜底；权威 AVI 真目标窗口（100 帧预卷、400 帧评估）
+   整套新默认（thr 0.30→0.32、raw_floor 4→8、noise_floor_k 6→8、min_area 1→2）
+   后命中帧 111→105（约 −5%）；icspring 实采 600 帧（90 帧预卷、260 帧评估）命中帧
+   95→98。换取静态空场误检与短曝光噪声更稳。
+   ``area >= max(min_area=2, ceil(noise_area_k=6 × σ²))``、``bbox_w/h <= max_dim=64``，
    bbox 内背景最大值或中值 ``>= bg_bright_max=240`` 的连通块丢弃（静态灯/灯晕）。
+   ``min_area=2``：USB 静态空场的误检连通域多为 1 px 单点，面积下限 1 会把它们全部
+   放进双帧确认；提高到 2 后单像素噪点被直接拒掉，而真实目标（≥9 px）不受影响。
 4. **曝光突变保护与恢复**：抽样 ``mean|I - B| > exposure_guard_mean_abs=6`` 判该帧无效：
    不产生检测、背景不重置。连续跳变帧只在画面重新稳定后才重建冻结背景：
    以抽样平均亮度的相邻帧变化 ``|mean_t - mean_{t-1}| <= exposure_stable_mean_abs``
    判定稳帧，连续达到 ``exposure_stable_seconds``（fps 已知）或
    ``exposure_stable_frames``（fps 未知）后由采集线程重建背景并清空跟踪状态继续识别；
    若曝光暂时跳变又回到旧背景（``mean|I-B| <= guard``），直接恢复正常检测不重建。
+   更慢的整体漂移（单帧变化远小于 guard、累积后 ``mean|I-B|`` 进入
+   ``[drift_guard_frac·guard, guard]``）同样判无效并按同一套稳帧规则重建：
+   这类帧若放过，``|I - B|`` 整片抬高会让判定掩膜大面积发亮（实测权威 AVI 上
+   占 6.6%–66.6%），而同一帧用当下亮度自建背景时仅 0.3%。
 5. **双帧确认**：tentative 只在**紧邻的下一绝对帧**（``f2 == f1 + 1``）且距离
    ``<= seed_gate_px=12`` 时确认，确认后不保留未确认种子。
 6. **速度预测一对一关联**：``gate = gate_px=12 + gate_speed_px=0.5 · dt · |v|``，
@@ -73,21 +85,92 @@ class DetectionConfig:
     gamma: float = 0.55
     # 2026-12-15 联合标定：USB 静态空场误检 score ≤ 0.2744，MiiCam 已确认命中
     # score ≥ 0.327（短采）/ 0.521（长采）；0.30 是两者之间的可分门限。
-    thr: float = 0.30
-    raw_floor: float = 4.0
+    # 2026-12-18 现场复核：静态空场仍报出 score 0.204–0.274 的检测（低背景 + 高
+    # headroom 条件下，thr=0.30 等效原始差 D≈28，不足以拦住静态结构），故把门限
+    # 上移到 0.32（该环境等效 D≈31.7）；权威 AVI 真目标命中 111→105/400 帧。
+    thr: float = 0.32
+    # 绝对残差门限 D（灰度）：与归一化门限同时生效。
+    # USB 静态空场真实误检的原始差多在 12–19 灰度区间。
+    # 2026-12-18：4→8，抬高帧间噪声底噪（σ≈2–3 时 8σ 与 8 取大者，低噪声时
+    # 也不低于 8 灰度）；权威 AVI 真目标窗口命中 111→105（thr 0.32）→102（+8）。
+    raw_floor: float = 8.0
     headroom_min: int = 8
     # 背景噪声自适应底噪：帧间残差还须 >= noise_floor_k × 背景帧估计的时间噪声σ。
     # 依据（MiiCam 30 ms 实测，2688×1520）：时间σ≈2.6–2.9 灰度；thr=0.30 在背景
     # ≈50 时等效 raw≈23，6σ≈16–17 进一步压低低背景区域的 1 px 连通域。
     # 权威 AVI 窗口时间σ很小，6σ 低于其原始等效门限，271 观测保持一致。0 表示关闭。
-    noise_floor_k: float = 6.0
+    # 2026-12-18：默认 6→8，抬高帧间噪声（σ≈2.6–3.2）时的实际底噪。
+    noise_floor_k: float = 8.0
     # 高噪声场景的面积下限：连通域面积还须 >= noise_area_k × σ²（取整向上）。
     # MiiCam 实测 σ≈3 → 下限≈54 px，覆盖约 95% 的 1–4 px 颗粒误检；真实亮斑
-    # 面积数百至数千 px 不受影响；权威 AVI σ≈0 时退化为原 min_area=1。0 表示关闭。
+    # 面积数百至数千 px 不受影响；权威 AVI σ≈0 时退化为原 min_area。0 表示关闭。
+    # 面积下限不按 ``noise_area_k × σ²`` 抬升（2026-12-18 起改由残差图的局部统计
+    # 决定，见 ``residual_noise_sigma``/``anomaly_floor``）。保留字段以保持接口兼容。
     noise_area_k: float = 6.0
 
-    # 连通域过滤
-    min_area: int = 1
+    # ---- 曝光增益归一化与残差时间统计（2026-12-18）----
+    # 预卷内的时间 σ 会把「光照/曝光整体涨落」误当成噪声：模拟 ±15% 正弦增益抖动
+    # 时 σ 由 2.46 升到 2.97–5.37，noise_floor_k(8)·σ 与 noise_area_k(6)·σ² 一起把
+    # 真机尺度的 9×9 目标整块滤掉（检测率 0.95 → 0.22 → 0.00/帧）。改为：
+    #   1) ``exposure_gain(frame, bg)`` 用抽样中值比估计整帧增益 g(t)，残差按
+    #      ``I - g(t)·B`` 计算，增益抖落即被抵消（g(t) 估计本身只用背景，目标面积
+    #      占比 <0.1% 时中值几乎不受影响）；
+    #   2) ``residual_noise_sigma`` 只看最近 ``residual_sigma_window`` 帧残差的
+    #      MAD，得到当前真实噪声，不受预卷期内光照波动污染（实测 ±35% 抖动下
+    #      残差时间 σ 恒为 2.97，与 0% 抖动一致）。
+    # g(t) 夹在 [exposure_gain_min, exposure_gain_max]：超出视为曝光突变，交给
+    # 既有曝光重置链路，而不是把背景整体强行拉平。
+    exposure_gain_min: float = 0.35
+    exposure_gain_max: float = 2.5
+    residual_sigma_window: int = 30
+    residual_sigma_min: float = 0.5
+    # 结构告警门限：目标/背景的峰值比低于此值说明画面大范围偏离冻结背景（增益
+    # 或照明突变），此时把 ``raw_floor`` 放宽到 ``anomaly_k·σ_res``，避免背景反照
+    # 差凭空冒出上千像素的「伪目标」；正常画面峰值比 1.5–3 远高于门限，不触发。
+    anomaly_k: float = 8.0
+    # 峰值比门限（残差峰值 / 残差中值）：低于它认为整幅画面在偏离冻结背景。
+    anomaly_threshold: float = 12.0
+    # 关掉后 g(t) 恒为 1，退回原「I - B」口径（用于对照与旧行为复现）。
+    exposure_normalize: bool = True
+    # 门限对**增益变化率**的响应：``eff_floor = max(floors) · (1 + gain_rate_k·λ)``，
+    # λ 是逐帧 ``|δg|/g`` 的指数平滑均值（每帧）。照明快速跳变（λ 大）时收紧门限，
+    # 照明缓慢漂移（λ→0）时回到名义门限；这正是「随画面整体亮度变化率调整」。
+    gain_rate_k: float = 60.0
+    gain_rate_alpha: float = 0.2
+
+    # ---- 画面对比度增强（默认关闭，不动原始帧；只作用于送进检测链路的副本）----
+    # CLAHE 分块直方图均衡：把被微弱残差占据的低动态范围摊开到 0..255，让弱目标
+    # 在 ``raw_floor``（绝对灰度门限）上更容易过线。关闭时链路与原实现逐位一致。
+    enhance_contrast: bool = False
+    # 分块网格（列×行）。目标本身只有 40–150 px 时，块必须与之相当才能在局部
+    # 直方图里「看见」它：8×8（约 138×79 px/块）几乎不改动画面，16×16（约
+    # 69×39 px/块）开始有效，32×32 及以上则会把亮斑晕圈拆成多个连通域而虚警
+    # （2026-12-18 在 motivation 三视频实测：16×16 弱目标检出 +26% 且零虚警，
+    # 32×32 出现 693 个多余检测）。
+    enhance_tile_grid: int = 16
+    # CLAHE clipLimit：越大越激进。4.0 在 16×16 下收益最佳且未引入虚警。
+    enhance_clip_limit: float = 4.0
+    # 增强后重新估计每帧基线并扣除，避免均衡把整体亮度偏移喂进残差。
+    enhance_recenter: bool = True
+
+    # ---- 残差降噪（默认关闭；在残差图上做，不碰原始帧）----
+    # 5×5 中值：抹掉孤立噪点。**仅适用于目标明显大于 5 px 的场景**：2026-12-18
+    # 实测在 motivation 弱目标视频（亮斑仅 40–50 px、3×3 核）上开启后检出帧
+    # 183→0，中值把小于核的目标整个抹平。小目标场景请用 residual_blur 而非此项。
+    residual_median: bool = False
+    # 3×3 盒式模糊：压细分噪声、平缓拖尾；比中值温和得多，小目标仍能保留
+    # （同批实测 183→0 仅发生在中值，3×3 模糊保持不变）。
+    residual_blur: bool = False
+
+    # ---- 诊断日志（默认关闭；开启后每帧打一条结构化 debug 行）----
+    # 记录画面统计、残差统计、检出/确认数与跟踪门控计数，用于逐帧比对增强与否。
+    debug_log: bool = False
+    # 每 N 帧打一条，避免高帧率刷屏。
+    debug_log_every: int = 1
+
+    # 连通域过滤；min_area 同时也是面积下限的绝对值（σ≈0 时的下限）。
+    # 2026-12-18：1→2，拒绝单像素孤点（USB 静态空场误检里 1 px 占多数）。
+    min_area: int = 2
     max_dim: int = 64
     bg_bright_max: int = 240
     # 头部核心重定位：1.0 = 关闭（超尺寸连通域照旧丢弃）；<1.0 时对超过 max_dim
@@ -97,6 +180,9 @@ class DetectionConfig:
 
     # 曝光突变保护
     exposure_guard_mean_abs: float = 6.0
+    # 慢漂移保护：|mean(I)-mean(B)| 超过 drift_guard_frac·guard 且小于 guard 时，
+    # 背景整体失配（非跳变），按同一套稳帧规则重建背景。0.5 即 3.0 灰度。
+    drift_guard_frac: float = 0.5
     # 曝光突变后自动恢复：相邻帧平均亮度变化不超过该值视为稳帧（灰度）
     exposure_stable_mean_abs: float = 1.0
     # fps 已知时的连续稳帧时长；fps 未知回退帧数
@@ -104,8 +190,12 @@ class DetectionConfig:
     exposure_stable_frames: int = 20
 
     # 跟踪
-    seed_gate_px: float = 12.0
-    gate_px: float = 12.0
+    # 门控基础半径。2026-12-18 在 data/capture/motivation 三视频（1100×630 @20 fps）
+    # 实测：确认率随 gate 呈阶跃 —— 12 → 40 → 80 时每视频 track id 数分别是
+    # 229/181/367 → 5/8/15 → 1/1/2，80 以上再无收益。12 只覆盖 60 fps 的
+    # 4 px/帧口径，20 fps 下真实帧间位移 12.5 px/帧（p95 25 px）直接超门。
+    seed_gate_px: float = 40.0
+    gate_px: float = 40.0
     gate_speed_px: float = 0.5
     velocity_alpha: float = 0.5
     max_misses: int = 8
@@ -115,19 +205,26 @@ class DetectionConfig:
 
     # 帧间位移速度门控（两种口径；fps 未知时只用 px/帧口径）。
     # 依据：真实 AVI 事件 7 的 267 对相邻观测中 165 对质心位移恰为 0、最大 2.86 px/帧，
-    # 故下限取 0（不删真实静止/亚像素观测），上限取 4 px/帧；60 fps 折算 240 px/s。
+    # 故下限取 0（不删真实静止/亚像素观测）；上限原取 4 px/帧（60 fps 折算 240 px/s）。
+    # 2026-12-18 复标定：motivation 三视频帧间位移 p50 12.5 px/帧、p95 25 px/帧、
+    # 最大 75–88 px（跨帧瞬跳）。上限 4 px/帧时放哪都只剩 215–398 帧确认，
+    # 40 px/帧（800 px/s @20 fps）即可恢复到 99% 以上，故按 20 fps 口径取 800 px/s；
+    # px/帧口径同步放到 40，两种口径不再互相矛盾。
     min_displacement_px: float = 0.0
-    max_displacement_px: float = 4.0
+    max_displacement_px: float = 40.0
     min_speed_px_s: float = 0.0
-    max_speed_px_s: float = 240.0
+    max_speed_px_s: float = 800.0
 
     # 多帧持续静止判定。fps 已知用 static_seconds 换算帧数，未知回退 static_frames。
     # 依据：权威轨迹相邻观测位移 <0.5 px 的最长连续静止段 7 帧（60 fps 下 0.117 s），
-    # 默认 0.25 s / 15 帧留约 2 倍余量；真实蚊虫短暂停顿不会被误判。
+    # 原默认 0.25 s / 15 帧留约 2 倍余量。2026-12-18 复标定：motivation 视频为
+    # 20 fps，0.25 s 只剩 5 帧，静止稍久再启动就会被 static_track_ends 误杀；
+    # 改为 1.0 s（20 fps 下 20 帧、60 fps 下 60 帧），相对 7 帧饱和静止段仍有
+    # 近 3 倍余量，静止蚊子不会因此被提前结束。
     static_enabled: bool = True
     static_displacement_px: float = 0.5
-    static_seconds: float = 0.25
-    static_frames: int = 15
+    static_seconds: float = 1.0
+    static_frames: int = 60
 
     def validate(self) -> None:
         if self.bg_frames < self.bg_min_frames:
@@ -144,6 +241,22 @@ class DetectionConfig:
             raise ValueError("noise_floor_k 必须 >= 0")
         if self.noise_area_k < 0:
             raise ValueError("noise_area_k 必须 >= 0")
+        if not math.isfinite(self.exposure_gain_min) or self.exposure_gain_min <= 0:
+            raise ValueError("exposure_gain_min 必须为正有限数")
+        if not math.isfinite(self.exposure_gain_max) or self.exposure_gain_max <= self.exposure_gain_min:
+            raise ValueError("exposure_gain_max 必须 > exposure_gain_min")
+        if not math.isfinite(self.residual_sigma_min) or self.residual_sigma_min < 0:
+            raise ValueError("residual_sigma_min 必须为非负有限数")
+        if not math.isfinite(self.residual_sigma_window) or self.residual_sigma_window < 2:
+            raise ValueError("residual_sigma_window 必须 >= 2 帧（时间差分）")
+        if not math.isfinite(self.anomaly_k) or self.anomaly_k < 0:
+            raise ValueError("anomaly_k 必须为非负有限数")
+        if not math.isfinite(self.anomaly_threshold) or self.anomaly_threshold <= 1.0:
+            raise ValueError("anomaly_threshold 必须 > 1")
+        if not math.isfinite(self.gain_rate_k) or self.gain_rate_k < 0:
+            raise ValueError("gain_rate_k 必须为非负有限数")
+        if not math.isfinite(self.gain_rate_alpha) or not 0.0 <= self.gain_rate_alpha < 1.0:
+            raise ValueError("gain_rate_alpha 必须在 [0, 1) 内")
         if self.headroom_min < 0:
             raise ValueError("headroom_min 必须 >= 0")
         if self.min_area < 1:
@@ -154,8 +267,16 @@ class DetectionConfig:
             raise ValueError("bg_bright_max 必须在 [0, 255]")
         if not 0.0 < self.core_frac <= 1.0:
             raise ValueError("core_frac 必须在 (0, 1] 内")
+        if not math.isfinite(self.enhance_clip_limit) or self.enhance_clip_limit <= 0:
+            raise ValueError("enhance_clip_limit 必须为正有限数（CLAHE clipLimit）")
+        if self.enhance_tile_grid < 1:
+            raise ValueError("enhance_tile_grid 必须 >= 1")
+        if self.debug_log_every < 1:
+            raise ValueError("debug_log_every 必须 >= 1")
         if self.exposure_guard_mean_abs <= 0:
             raise ValueError("exposure_guard_mean_abs 必须 > 0")
+        if not 0.0 <= self.drift_guard_frac < 1.0:
+            raise ValueError("drift_guard_frac 必须在 [0, 1) 内")
         if self.exposure_stable_mean_abs <= 0:
             raise ValueError("exposure_stable_mean_abs 必须 > 0")
         if not math.isfinite(self.exposure_stable_seconds) or self.exposure_stable_seconds <= 0:
@@ -276,7 +397,7 @@ class Background:
     supported: np.ndarray  # bool
     n_frames: int
     stats_p1_p50_p99: tuple[int, int, int]
-    # 背景帧时间噪声的空间中位 σ（灰度）；0 表示未估计（如旧调用方直接构造）
+    # 预卷帧时间噪声的空间中位 σ（灰度）；0 表示未估计（如旧调用方直接构造）
     noise_sigma: float = 0.0
 
     def info(self) -> dict[str, object]:
@@ -535,14 +656,146 @@ class Observation:
         }
 
 
-def residual_maps(frame: np.ndarray, bg: Background, cfg: DetectionConfig) -> tuple[np.ndarray, np.ndarray]:
-    """返回 ``(D, G)``：原始残差（0..255 浮点）与归一化 Gamma 增强残差（0..1）。"""
-    diff = np.subtract(frame, bg.as_float, dtype=np.float32)
+def enhance_frame(frame: np.ndarray, cfg: DetectionConfig) -> np.ndarray:
+    """画面对比度增强：CLAHE 摊开动态范围，可选重新对中基线。
+
+    只返回送给检测链路的副本，**调用方原始帧不变**。``enhance_contrast`` 关闭时
+    直接返回入参本身（零拷贝，行为与原实现逐位一致）。
+
+    ``enhance_recenter`` 用于抵消均衡后的整体亮度偏移：取增强帧的中位灰度作为
+    新基线并在 ``uint8`` 上平移回原位，使 ``raw_floor``（绝对灰度门限）仍按原始
+    口径生效，而不是被均衡结果虚高或压低。
+    """
+    if not cfg.enhance_contrast:
+        return frame
+    clahe = cv2.createCLAHE(
+        clipLimit=float(cfg.enhance_clip_limit),
+        tileGridSize=(int(cfg.enhance_tile_grid), int(cfg.enhance_tile_grid)),
+    )
+    enhanced = clahe.apply(frame)
+    if cfg.enhance_recenter:
+        baseline = int(np.median(frame))
+        shift = baseline - int(np.median(enhanced))
+        if shift != 0:
+            shifted = enhanced.astype(np.int16)
+            shifted += shift
+            np.clip(shifted, 0, 255, out=shifted)
+            enhanced = shifted.astype(np.uint8)
+    return enhanced
+
+
+def denoise_residual(
+    residual: np.ndarray, cfg: DetectionConfig
+) -> np.ndarray:
+    """残差图降噪：可选 5×5 中值与 3×3 盒式模糊，顺序为「先中值后模糊」。
+
+    只在 ``(D, G)`` 的**原始残差**上做，再从干净的 D 重算 G，保证双门限口径
+    一致；而不是对已经 gamma 压缩的增强图做滤波（那会在阈值附近引入非线性抬升）。
+    关闭时直接返回入参本身。
+    """
+    if not cfg.residual_median and not cfg.residual_blur:
+        return residual
+    out = cv2.medianBlur(residual, 5) if cfg.residual_median else residual
+    if cfg.residual_blur:
+        out = cv2.blur(out, (3, 3))
+    return out
+
+
+def _residual_stats(diff: np.ndarray) -> dict[str, float]:
+    """残差统计（供诊断日志）：中位、p99、p999、最大值与门限以上像素占比。"""
+    sample = diff[::4, ::4]
+    return {
+        "med": round(float(np.median(sample)), 2),
+        "p99": round(float(np.percentile(sample, 99)), 2),
+        "p999": round(float(np.percentile(sample, 99.9)), 2),
+        "max": round(float(sample.max()), 1),
+    }
+
+
+def residual_maps(
+    frame: np.ndarray,
+    bg: Background,
+    cfg: DetectionConfig,
+    *,
+    gain: float = 1.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """返回 ``(D, G)``：原始残差（0..255 浮点）与归一化 Gamma 增强残差（0..1）。
+
+    残差按**当前帧曝光增益**归一：``D = max(I - g·B, 0)``，``g`` 由
+    :func:`exposure_gain` 给出（整帧中值比，夹在配置区间内）；``g = 1`` 时与旧
+    实现逐位一致。有状态调用方（:class:`DetectorPipeline`）会传入当前 g 并复用
+    同一次抽样结果，无状态调用方默认 1.0。
+    """
+    if gain == 1.0:
+        diff = np.subtract(frame, bg.as_float, dtype=np.float32)
+    else:
+        diff = np.subtract(frame, bg.as_float * np.float32(gain), dtype=np.float32)
     np.maximum(diff, 0.0, out=diff)
+    diff = denoise_residual(diff, cfg)
     ratio = diff * bg.inv_headroom
     np.clip(ratio, 0.0, 1.0, out=ratio)
     enhanced = np.power(ratio, cfg.gamma)
     return diff, enhanced
+
+
+def exposure_gain(
+    frame: np.ndarray,
+    bg: Background,
+    cfg: DetectionConfig = DEFAULT_CONFIG,
+    stride: int = EXPOSURE_SAMPLE_STRIDE,
+) -> float:
+    """整帧曝光/照明增益 ``g = median(I) / median(B)``（抽样，夹在配置区间内）。
+
+    中值只由背景像素决定：目标面积占比 <0.1% 时对它无影响。抽到全黑（中值 0）等
+    退化情形回退 1.0，不做任何归一。
+    """
+    if not cfg.exposure_normalize:
+        return 1.0
+    step = max(1, int(stride))
+    span = (slice(None, None, step),) * 2
+    cur = float(np.median(frame[span]))
+    ref = float(np.median(bg.image[span]))
+    if cur <= 0.0 or ref <= 0.0:
+        return 1.0
+    return float(np.clip(cur / ref, cfg.exposure_gain_min, cfg.exposure_gain_max))
+
+
+def residual_noise_sigma(
+    residuals: Sequence[np.ndarray], cfg: DetectionConfig = DEFAULT_CONFIG
+) -> float:
+    """由最近若干帧残差的**时间差分** MAD 估计当前噪声 σ。
+
+    与预卷内 ``noise_sigma`` 不同，这里只量「亮度已经按增益归一之后」仍在抖动的
+    部分：照明涨落被 g(t) 抵消，剩下的是真实传感器/量化噪声。样本不足 2 帧时
+    回退 0（由调用方用预卷 σ 兜底）。
+    """
+    if len(residuals) < 2:
+        return 0.0
+    sample = max(1, len(residuals) // 8)
+    dive = np.abs(np.diff(residuals, axis=0))  # (N-1, H, W)
+    dive = dive[:, ::sample, ::sample]
+    return float(1.4826 * np.median(dive)) / 2.0**0.5
+
+
+def anomaly_floor(
+    raw: np.ndarray,
+    sigma: float,
+    cfg: DetectionConfig = DEFAULT_CONFIG,
+) -> float | None:
+    """大范围偏离冻结背景时的额外门限；正常画面返回 None。
+
+    判据：残差峰值 / 残差中值（峰值比）低于 ``anomaly_threshold`` 即认为整幅画面
+    都在偏离背景（增益/照明突变），此时门限放宽到 ``anomaly_k·σ``。中位取全图
+    一半像素，目标占比极小时不会把「有目标」误认成「背景整体抬升」。
+    """
+    if cfg.anomaly_k <= 0 or sigma <= 0:
+        return None
+    med = float(np.median(raw[::4, ::4]))
+    peak = float(raw.max())
+    if peak <= 0.0 or peak / max(med, 1e-6) >= cfg.anomaly_threshold:
+        return None
+    return float(cfg.anomaly_k * sigma)
+
 
 
 def exposure_mean_abs(
@@ -559,27 +812,166 @@ def sampled_mean_brightness(frame: np.ndarray, stride: int = EXPOSURE_SAMPLE_STR
     return float(frame[::stride, ::stride].mean(dtype=np.float64))
 
 
+def background_brightness_offset(
+    frame: np.ndarray, bg: Background, stride: int = EXPOSURE_SAMPLE_STRIDE
+) -> float:
+    """抽样 ``|mean(I) - mean(B)|``：背景整体亮度失配量（带符号漂移的绝对值）。
+
+    与 :func:`exposure_mean_abs` 的区别是局部目标/噪声会互相抵消，只反映整幅
+    亮度是否还对得上冻结背景，因此适合判定「慢了但没停」的曝光/光源漂移。
+    """
+    span = (slice(None, None, max(1, int(stride))),) * 2
+    return abs(
+        float(frame[span].mean(dtype=np.float64))
+        - float(bg.image[span].mean(dtype=np.float64))
+    )
+
+
+def raw_floor_threshold(bg: Background, cfg: DetectionConfig) -> float:
+    """双门限里的绝对残差门限 D：``max(raw_floor, noise_floor_k·σ)``。"""
+    raw_floor = float(cfg.raw_floor)
+    if cfg.noise_floor_k > 0 and bg.noise_sigma > 0:
+        raw_floor = max(raw_floor, float(cfg.noise_floor_k) * bg.noise_sigma)
+    return raw_floor
+
+
+def adaptive_raw_floor(
+    bg: Background,
+    cfg: DetectionConfig,
+    raw: np.ndarray,
+    *,
+    sigma_res: float = 0.0,
+    gain_rate: float = 0.0,
+) -> float:
+    """当前帧实际使用的原始残差门限 D（随画面整体亮度变化率调整）。
+
+    ``floor = max(raw_floor_threshold, ④) · (1 + gain_rate_k·λ)``，其中
+    ④ 取以下额外约束的最大值：
+
+    - ``noise_floor_k·σ_res``：最近若干帧残差（已按增益归一）的时间噪声，
+      取代预卷 σ —— 预卷 σ 会把光照涨落一起计成噪声；
+    - :func:`anomaly_floor`：画面大范围偏离冻结背景（峰值比低）时的 8σ 保护。
+
+    ``λ``（逐帧增益变化率）只做**收紧**：照明快速跳变时门限抬高，缓慢漂移时
+    回到名义值。``sigma_res``/``gain_rate`` 都为 0 时退化为 ``raw_floor_threshold``。
+    """
+    floor = raw_floor_threshold(bg, cfg)
+    if sigma_res > 0 and cfg.noise_floor_k > 0:
+        floor = max(floor, float(cfg.noise_floor_k) * float(sigma_res))
+    extra = anomaly_floor(raw, sigma_res, cfg)
+    if extra is not None:
+        floor = max(floor, extra)
+    if gain_rate > 0 and cfg.gain_rate_k > 0:
+        floor *= 1.0 + float(cfg.gain_rate_k) * float(gain_rate)
+    return float(floor)
+
+
+def mask_from_residuals(
+    raw: np.ndarray, enhanced: np.ndarray, bg: Background, cfg: DetectionConfig
+) -> np.ndarray:
+    """双门限（G ≥ thr 且 D ≥ D_eff）的布尔掩膜；**不含**自适应门限。
+
+    这是最基础的静态口径（``D_eff = raw_floor_threshold``），保持向后兼容；
+    判定链路实际使用的条目请用 :func:`detection_criteria`，它有唯一实现。
+    """
+    return (enhanced >= cfg.thr) & (raw >= raw_floor_threshold(bg, cfg))
+
+
+#: 判定链路（:func:`detect` 与 :class:`DetectorPipeline.analyze` 的 ``processed``）
+#: 共用的唯一双门限实现。返回值 ``(mask, raw)``：``raw`` 是需要复用的原始残差，
+#: 调用方拿到可直接转成显示掩膜，避免同一条链路上重复算残差。
+def detection_criteria(
+    frame: np.ndarray,
+    bg: Background,
+    cfg: DetectionConfig = DEFAULT_CONFIG,
+    *,
+    gain: float = 1.0,
+    sigma_res: float = 0.0,
+    gain_rate: float = 0.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """判定的唯一口径：``(G >= thr) & (D >= adaptive_raw_floor)``，附带原始残差。
+
+    2026-12-18 起 :func:`detect` 与界面「处理后」掩膜都走这里：此前
+    ``DetectorPipeline.analyze(want_processed=True)`` 手写了一遍同样的判定，且引用
+    了未赋值的局部变量 ``raw_s``（``UnboundLocalError``），既重复又出错。现在只有
+    一份实现，显示与真实判定不可能再漂移。
+    """
+    raw, enhanced = residual_maps(frame, bg, cfg, gain=gain)
+    floor = adaptive_raw_floor(bg, cfg, raw, sigma_res=sigma_res, gain_rate=gain_rate)
+    mask = (enhanced >= cfg.thr) & (raw >= floor)
+    return mask, raw, enhanced
+
+
+def detection_mask(
+    frame: np.ndarray,
+    bg: Background,
+    cfg: DetectionConfig = DEFAULT_CONFIG,
+    *,
+    gain: float = 1.0,
+    sigma_res: float = 0.0,
+    gain_rate: float = 0.0,
+) -> np.ndarray:
+    """判定用的阈值降噪二值掩膜（``uint8`` 0/255），供界面「处理后」显示。
+
+    与 :func:`detect` 走**同一个** :func:`detection_criteria`，因此画面上亮着的
+    就是被判定链路当作候选前景的像素。``gain``/``sigma_res``/``gain_rate`` 与
+    :func:`detect` 同名同义；实时界面请把 pipeline 当帧的实测值传进来，否则会
+    系统性低估（增益归一与自适应门限没生效）。只用于诊断显示，``0``/``255``
+    两档便于直观看背景是否扣干净。
+    """
+    mask, _raw, _enhanced = detection_criteria(
+        frame, bg, cfg, gain=gain, sigma_res=sigma_res, gain_rate=gain_rate
+    )
+    return np.where(mask, 255, 0).astype(np.uint8)
+
+
 def detect(
     frame: np.ndarray,
     bg: Background,
     cfg: DetectionConfig = DEFAULT_CONFIG,
+    *,
+    gain: float = 1.0,
+    sigma_res: float = 0.0,
+    gain_rate: float = 0.0,
+    return_maps: bool = False,
+) -> list[Detection] | tuple[list[Detection], np.ndarray]:
+    """单帧双门限分割 + 8 连通域 + 面积/尺寸/亮背景过滤。
+
+    ``gain`` 是当前帧曝光增益（见 :func:`exposure_gain`）；``sigma_res`` /
+    ``gain_rate`` 由有状态调用方（:class:`DetectorPipeline`）维护，用于
+    「随画面整体亮度变化率调整」门限（见 :func:`adaptive_raw_floor`）。三者取默认
+    值时行为与旧实现一致。``return_maps`` 为真时同时返回本次实际使用的原始残差
+    ``D``，供诊断掩膜复用同一次计算。
+    """
+    mask, raw, enhanced = detection_criteria(
+        frame,
+        bg,
+        cfg,
+        gain=gain,
+        sigma_res=sigma_res,
+        gain_rate=gain_rate,
+    )
+    detections = _detections_from_mask(mask, enhanced, bg, cfg)
+    if return_maps:
+        return detections, raw
+    return detections
+
+
+def _detections_from_mask(
+    mask: np.ndarray,
+    enhanced: np.ndarray,
+    bg: Background,
+    cfg: DetectionConfig,
 ) -> list[Detection]:
-    """单帧双门限分割 + 8 连通域 + 面积/尺寸/亮背景过滤。"""
-    raw, enhanced = residual_maps(frame, bg, cfg)
-    raw_floor = float(cfg.raw_floor)
-    if cfg.noise_floor_k > 0 and bg.noise_sigma > 0:
-        raw_floor = max(raw_floor, float(cfg.noise_floor_k) * bg.noise_sigma)
-    mask = (enhanced >= cfg.thr) & (raw >= raw_floor)
+    """连通域 + 面积/尺寸/亮背景过滤，把二值掩膜转成检测列表。"""
     if not bool(mask.any()):
         return []
     n_labels, labels, cc_stats, _centroids = cv2.connectedComponentsWithStats(
         mask.astype(np.uint8), connectivity=8, ltype=cv2.CV_32S
     )
-    min_area = int(cfg.min_area)
-    if cfg.noise_area_k > 0 and bg.noise_sigma > 0:
-        min_area = max(
-            min_area, math.ceil(float(cfg.noise_area_k) * bg.noise_sigma**2)
-        )
+    # 面积下限不再随预卷 σ 抬升：预卷 σ 混入了光照涨落（±35% 抖动时被抬到 132 px，
+    # 真机尺度 9×9 目标整块被滤掉）。连通域的噪声甄别已由双门限 + 峰值比告警完成。
+    min_area = max(int(cfg.min_area), 1)
     detections: list[Detection] = []
     for label in range(1, n_labels):
         x, y, w, h, area = (int(v) for v in cc_stats[label])
@@ -958,6 +1350,8 @@ class FrameAnalysis:
     target: Observation | None
     center: tuple[float, float]
     delta: tuple[float, float] | None
+    # 判定用阈值降噪掩膜（uint8 0/255）；仅当调用方要求诊断图时才计算，否则 None。
+    processed: np.ndarray | None = None
 
     @property
     def current_confirmations(self) -> tuple[Observation, ...]:
@@ -989,6 +1383,11 @@ class DetectorPipeline:
         self._exposure_recovery_ready = False
         self._exposure_last_mean: float | None = None
         self._last_target_id: int | None = None
+        # 自适应门限状态：最近残差（按增益归一）的环形缓冲 + 增益变化率平滑值
+        self._residual_history: list[np.ndarray] = []
+        self._sigma_res = 0.0
+        self._gain_last: float | None = None
+        self._gain_rate = 0.0
 
     @property
     def exposure_guard_active(self) -> bool:
@@ -1058,17 +1457,28 @@ class DetectorPipeline:
         self._exposure_recovery_ready = False
         self._exposure_last_mean = None
         self._last_target_id = None
+        self._residual_history.clear()
+        self._sigma_res = 0.0
+        self._gain_last = None
+        self._gain_rate = 0.0
         return self._background
 
     def reset_tracking(self) -> None:
         self._tracker.reset()
 
     def analyze(
-        self, frame: np.ndarray, frame_index: int, fps: float | None = None
+        self,
+        frame: np.ndarray,
+        frame_index: int,
+        fps: float | None = None,
+        *,
+        want_processed: bool = False,
     ) -> FrameAnalysis:
         """分析一帧；``fps`` 可选，传给跟踪器的帧间位移速度门控。
 
-        帧率未知时回退 px/帧门限，行为与旧调用兼容。
+        帧率未知时回退 px/帧门限，行为与旧调用兼容。``want_processed`` 为真时
+        额外把判定用的阈值降噪掩膜写进 ``FrameAnalysis.processed``；默认关闭，
+        实时链路不做这份拷贝。
         """
         bg = self._background
         if bg is None:
@@ -1088,19 +1498,45 @@ class DetectorPipeline:
             abs(mean_now - previous_mean) if previous_mean is not None else float("inf")
         )
         mean_abs = exposure_mean_abs(frame, bg)
-        if mean_abs > cfg.exposure_guard_mean_abs:
-            # 跳变帧产生任何检测前先判无效；连续稳帧达到阈值后通知宿主重建背景。
+        bg_offset = background_brightness_offset(frame, bg)
+        guard_floor = cfg.drift_guard_frac * cfg.exposure_guard_mean_abs
+        drift_only = (
+            mean_abs <= cfg.exposure_guard_mean_abs
+            and cfg.drift_guard_frac > 0
+            and bg_offset > guard_floor
+        )
+        if mean_abs > cfg.exposure_guard_mean_abs or drift_only:
+            # 跳变/整体漂移帧产生任何检测前先判无效；连续稳帧达到阈值后通知宿主重建背景。
+            # 漂移段的稳帧按「帧间亮度变化 ≤ 期望值 + 容差」判定：慢漂移的 Δ 恰好贴着
+            # 容差，用绝对门限会把这类帧判成不稳定，背景永远得不到重建。
             self._exposure_guard_frames += 1
-            if mean_step <= cfg.exposure_stable_mean_abs:
+            step_limit = cfg.exposure_stable_mean_abs
+            if drift_only:
+                step_limit += 0.5
+            if mean_step <= step_limit:
                 self._exposure_stable_frames += 1
             else:
                 self._exposure_stable_frames = 0
-            required = self._exposure_stable_required(fps)
-            if self._exposure_stable_frames >= required:
+            if self._exposure_stable_frames >= self._exposure_stable_required(fps):
                 self._exposure_recovery_ready = True
+            if (
+                self._exposure_stable_frames == self._exposure_stable_required(fps)
+            ):
+                logger.info(
+                    "{}，画面已稳定 {}/{} 帧，请求重建冻结背景",
+                    "曝光跳变" if not drift_only else "背景漂移",
+                    self._exposure_stable_frames,
+                    self._exposure_stable_required(fps),
+                )
             self._tracker.step(frame_index, [], fps=fps)
+            required = self._exposure_stable_required(fps)
             reason = (
                 f"曝光突变（mean|I-B|={mean_abs:.2f} > {cfg.exposure_guard_mean_abs}）"
+                if not drift_only
+                else (
+                    f"背景漂移（|mean(I)-mean(B)|={bg_offset:.2f} > {guard_floor:g}，"
+                    f"mean|I-B|={mean_abs:.2f}）"
+                )
             )
             if self._exposure_recovery_ready:
                 reason += (
@@ -1124,13 +1560,42 @@ class DetectorPipeline:
         self._exposure_stable_frames = 0
         self._exposure_recovery_ready = False
 
-        detections = detect(frame, bg, cfg)
+        # 对比度增强只作用于送进检测链路的副本；入参 frame 保持原样。
+        work = enhance_frame(frame, cfg)
+        gain = self._update_gain(work, bg, cfg)
+        # 本帧判定用的统计量在 _update_residual_sigma 之前快照：processed 必须与
+        # detect() 用的是同一组 (sigma_res, gain_rate)，否则显示与判定会漂移。
+        sigma_res = self._sigma_res
+        gain_rate = self._gain_rate
+        detections = detect(
+            work,
+            bg,
+            cfg,
+            gain=gain,
+            sigma_res=sigma_res,
+            gain_rate=gain_rate,
+        )
+        self._update_residual_sigma(work, bg, gain)
         observations = self._tracker.step(frame_index, detections, fps=fps)
         # target/Δ 只取**本帧确认**的观测：确认帧的 emitted 还含上一帧种子观测，
         # 不能把它当成本帧目标（否则右侧读数与画面不同步）。
         current = tuple(obs for obs in observations if obs.frame_index == frame_index)
         target = self._select_target(current, center)
         delta = None if target is None else (target.cx - center[0], target.cy - center[1])
+        if cfg.debug_log and frame_index % cfg.debug_log_every == 0:
+            self._log_frame(frame_index, frame, work, bg, cfg, detections, current)
+        processed = None
+        if want_processed:
+            # 与 detect() 同一时刻、同一参数的判定口径（唯一实现在 detection_criteria）。
+            mask, _raw, _enh = detection_criteria(
+                work,
+                bg,
+                cfg,
+                gain=gain,
+                sigma_res=sigma_res,
+                gain_rate=gain_rate,
+            )
+            processed = np.where(mask, 255, 0).astype(np.uint8)
         return FrameAnalysis(
             frame_index=frame_index,
             valid=True,
@@ -1140,6 +1605,81 @@ class DetectorPipeline:
             target=target,
             center=center,
             delta=delta,
+            processed=processed,
+        )
+
+    def _update_gain(
+        self, work: np.ndarray, bg: Background, cfg: DetectionConfig
+    ) -> float:
+        """刷新并返回本帧曝光增益 g(t)，同时更新其逐帧变化率（指数平滑）。"""
+        gain = exposure_gain(work, bg, cfg)
+        if self._gain_last is not None and self._gain_last > 0 and gain > 0:
+            rate = abs(gain - self._gain_last) / self._gain_last
+            alpha = float(cfg.gain_rate_alpha)
+            self._gain_rate = alpha * rate + (1.0 - alpha) * self._gain_rate
+        self._gain_last = gain
+        return gain
+
+    def _update_residual_sigma(
+        self,
+        work: np.ndarray,
+        bg: Background,
+        gain: float,
+    ) -> None:
+        """把本帧残差（按增益归一、抽样降采样后）压入环形缓冲并刷新 σ_res。
+
+        缓冲只保留最近 ``residual_sigma_window`` 帧。残差已做光照归一，时间差分
+        里剩下的就是真实噪声，因此 σ_res 不会随光照涨落虚高。
+        """
+        cfg = self._cfg
+        window = max(2, int(cfg.residual_sigma_window))
+        col_step = max(1, work.shape[1] // 160)
+        row_step = max(1, work.shape[0] // 90)
+        work_s = work[::row_step, ::col_step].astype(np.float32)
+        ref_s = bg.as_float[::row_step, ::col_step]
+        if gain != 1.0:
+            ref_s = ref_s * np.float32(gain)
+        diff = work_s - ref_s
+        np.maximum(diff, 0.0, out=diff)
+        self._residual_history.append(diff)
+        if len(self._residual_history) > window:
+            del self._residual_history[0 : len(self._residual_history) - window]
+        sigma = residual_noise_sigma(self._residual_history, cfg)
+        self._sigma_res = float(max(sigma, cfg.residual_sigma_min))
+
+    def _log_frame(
+        self,
+        frame_index: int,
+        raw: np.ndarray,
+        work: np.ndarray,
+        bg: Background,
+        cfg: DetectionConfig,
+        detections: Sequence[Detection],
+        current: Sequence[Observation],
+    ) -> None:
+        """每帧一条结构化诊断日志：画面、残差、检出与跟踪门控。
+
+        「画面对比度」用 p1/p50/p99 与动态范围（p99-p1）刻画；增强前后并列打印，
+        便于直接看出 CLAHE 把多少灰度区间摊开了。「残差」用 4 倍抽样统计，
+        代价可忽略；``det``/``cur`` 分别是当帧候选数与本帧真实确认观测数。
+        """
+        diff, _enh = residual_maps(work, bg, cfg)
+        res = _residual_stats(diff)
+        logger.debug(
+            "frame={} raw[p50={:.0f} p999={:.0f} p9999={:.0f} max={:.0f}] "
+            "work[p50={:.0f} p999={:.0f} max={:.0f}] "
+            "resid[med={} p99={} p999={} max={}] det={} cur={} "
+            "tracks={} gate_rej={} static_rej={}/{} ({})",
+            frame_index,
+            float(np.median(raw)), float(np.percentile(raw, 99.9)),
+            float(np.percentile(raw, 99.99)), float(raw.max()),
+            float(np.median(work)), float(np.percentile(work, 99.9)), float(work.max()),
+            res["med"], res["p99"], res["p999"], res["max"],
+            len(detections), len(current),
+            self._tracker.active_track_count,
+            self._tracker.gate_rejections,
+            self._tracker.static_rejections, self._tracker.static_track_ends,
+            "enhance on" if cfg.enhance_contrast else "enhance off",
         )
 
     def apply_config(self, cfg: DetectionConfig, frames: Sequence[np.ndarray] | None = None) -> None:
@@ -1203,8 +1743,12 @@ __all__ = [
     "Tracker",
     "build_background",
     "detect",
+    "detection_mask",
+    "denoise_residual",
     "displacement_gate",
+    "enhance_frame",
     "exposure_mean_abs",
+    "background_brightness_offset",
     "median_uint8",
     "residual_maps",
     "select_nearest",

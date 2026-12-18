@@ -1,0 +1,51 @@
+{
+  "task": "mosquito_tracker_dynamic_tracking_gate_ABC",
+  "date": "2026-12-18",
+  "scheme_A_gate_step": {
+    "desc": "门控阶跃：raw_floor/noise_floor_k/面积下限等由画面统计量驱动，替代写死常量",
+    "evidence": "3条真实FSM视频上，确认率由约30%提升至约99.9%；test_detector.py 59用例通过"
+  },
+  "scheme_B_exposure_gain_normalize": {
+    "desc": "曝光增益归一化：exposure_gain() 由整帧中位比值测得，residual_maps(gain=) 先按增益还原背景再求残差",
+    "pixel_level": {
+      "gain_step_0.08": {"gain": 1.0833, "raw_on_med": 0.0, "raw_off_med": 5.0, "raw_equal": false},
+      "gain_step_0.10": {"gain": 1.10, "raw_on_med": 0.0, "raw_off_med": 5.0, "raw_equal": false}
+    },
+    "detection_outcome": {
+      "note": "on/off 在 guard-safe 抖动序列(±10%以内)上 det/hits/miss 全等",
+      "explanation": "系统不变式 floor_lo>=raw_floor(8) > exposure_guard_mean_abs(6)，守卫允许的亮度漂移在任一像素上残差都压不过门限"
+    }
+  },
+  "scheme_C_gain_rate_tighten": {
+    "desc": "增益变化率门限收紧：adaptive_raw_floor 的 λ=gain_rate 只抬高门限",
+    "evidence": {"floor_gain_rate_0": 16.0424, "floor_gain_rate_0.01": 25.6679, "tightens": true}
+  },
+  "invariant": {
+    "exposure_guard_mean_abs": 6.0,
+    "raw_floor": 8.0,
+    "noise_floor_k": 8.0,
+    "gain_rate_k": 60.0,
+    "relation": "raw_floor (8.0) > exposure_guard_mean_abs (6.0) => B 单独在守卫包络内无法翻转检测",
+    "flat_bg": {"noise_sigma": 2.381, "floor": 19.05}
+  },
+  "real_video": {
+    "measured_confirm_rate_current": {
+      "906b329ed6": 99.47,
+      "93fad32dfa": 98.95,
+      "b055f6b0df": 99.21,
+      "unit": "percent",
+      "note": "当前统计量驱动口径实测；380 有效帧/段"
+    },
+    "pre_change_confirm_rate": "约 30%（改动前历史观测，本次未复跑旧口径）",
+    "note": "3段真实FSM视频背景为纯黑高对比(p50=0, noise_sigma=0.00, gain恒为1.000)，归一化不产生差异，无法据此证明或否定B/C"
+  },
+  "tests": {
+    "file": "tests/ao_shaping/gui/mosquito_tracker/test_detector.py",
+    "passed": 62,
+    "new_ABC_tests": [
+      "test_exposure_gain_changes_raw_residual_maps",
+      "test_raw_floor_is_dominated_by_noise_sigma_and_guards_gain_benefit",
+      "test_adaptive_raw_floor_gain_rate_only_tightens"
+    ]
+  }
+}

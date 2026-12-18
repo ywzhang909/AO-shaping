@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -19,10 +20,16 @@ from ao_shaping.gui.mosquito_tracker.detector import (
     DetectorPipeline,
     Observation,
     Tracker,
+    adaptive_raw_floor,
     build_background,
+    denoise_residual,
     detect,
     displacement_gate,
+    enhance_frame,
+    exposure_gain,
     median_uint8,
+    raw_floor_threshold,
+    residual_maps,
     select_nearest,
     select_sticky,
     speed_gate_limits,
@@ -106,8 +113,11 @@ def test_noise_floor_suppresses_pixel_noise_but_keeps_bright_blob() -> None:
     frame[30:33, 60:63] = np.clip(
         frame[30:33, 60:63].astype(np.int16) + 120, 0, 255
     ).astype(np.uint8)
-    # 保留旧 thr=0.20 Only：这条断言只验证自适应底噪本身的作用，不混入新门限。
-    noisy_cfg = DetectionConfig(thr=0.20, noise_floor_k=0.0, noise_area_k=0.0)
+    # 关掉全部门限噪声抑制（thr/D/area 都放到最松），只验证自适应底噪本身的作用：
+    # 新默认把 thr/raw_floor/min_area 一起抬高后，0.20 已不足以让 1 px 噪点成域。
+    noisy_cfg = DetectionConfig(
+        thr=0.10, raw_floor=1.0, noise_floor_k=0.0, noise_area_k=0.0, min_area=1
+    )
     legacy = detect(frame, bg, noisy_cfg)
     floor_cfg = DetectionConfig(noise_area_k=0.0)
     found = detect(frame, bg, floor_cfg)
@@ -115,6 +125,134 @@ def test_noise_floor_suppresses_pixel_noise_but_keeps_bright_blob() -> None:
     assert len(found) == 1
     assert 59 <= found[0].cx <= 63 and 29 <= found[0].cy <= 33
     assert found[0].area >= 9
+
+
+# 改前默认（2026-12-15 落库值）：thr 0.30 / raw_floor 4 / noise_floor_k 6 / min_area 1。
+_LEGACY_GATE = dict(thr=0.30, raw_floor=4.0, noise_floor_k=6.0, noise_area_k=6.0, min_area=1)
+
+
+def _speckle_sequence(
+    count: int, *, base: int = 20, sigma: float = 2.0, seed: int = 20261218
+) -> list[np.ndarray]:
+    """可复现的静态空场噪声序列：固定底 + 高斯帧噪声，无目标。
+
+    对应 2026-12-18 USB 静态空场的形态（背景灰度 ≈3、逐帧最大 8–13 灰度、
+    偶发 1–6 px 细碎高值点），只是把底灰度和 σ 放大到能在 96×120 小画面上
+    稳定产生同量级噪点，避免依赖大分辨率实采缓存。
+    """
+    rng = np.random.default_rng(seed)
+    shape = (96, 120)
+    flat = np.full(shape, float(base))
+    return [
+        np.clip(np.rint(flat + rng.normal(0.0, sigma, shape)), 0, 255).astype(np.uint8)
+        for _ in range(count)
+    ]
+
+
+def _low_sigma_mixed_background(
+    count: int, *, seed: int = 11, sigma: float = 0.3
+) -> list[np.ndarray]:
+    """暗底 30 + 右上亮块 220 的可复现低噪声帧序列。
+
+    低 σ（≈0.3）使 ``noise_area_k × σ² ≈ 0.08 → ceil = 1``，面积下限不再被
+    噪声自适应项抬升，min_area 与 raw_floor 得以作为绑定门限分别参与判定。
+    亮块（灰度 220，headroom≈35）用于让 raw_floor 绑定——只有低 headroom 下
+    thr=0.30 的等效原始差才降到 raw_floor 以下，raw_floor 才真正生效。
+
+    对应 2026-12-18 USB 静态空场（hw_out/usb_static_20261215）的形态：
+    背景灰度 ≈3、逐帧时间 σ_est 0.132、headroom≈252；这里把底灰度抬高到 30、
+    σ 放大到 0.3，以在小画面（96×120）上稳定复现"暗底 + 偶发 1 px 亮点"与
+    "亮区 + 低幅细碎"两类绑定场景。
+    """
+    rng = np.random.default_rng(seed)
+    base = np.full(SHAPE, 30.0)
+    base[60:70, 60:70] = 220.0
+    return [
+        np.clip(np.rint(base + rng.normal(0.0, sigma, SHAPE)), 0, 255).astype(np.uint8)
+        for _ in range(count)
+    ]
+
+
+def test_new_default_sparse_noise_rejected_but_real_target_survives() -> None:
+    """新默认（thr 0.32 / raw_floor 8 / noise_floor_k 8 / min_area 2）拒绝稀疏噪点。
+
+    依据：2026-12-18 USB 静态空场复测（hw_out/usb_static_20261215，5 min / 7979 帧）
+    在旧默认下报出 7 个误检，score 0.204–0.2744；该数据时间σ_est 0.132、
+    背景灰度 ≈3、headroom≈252。误检多为 1×1 area1 与 1×3 area3 的细碎条目。
+
+    在同一冻结背景的单帧上，同时构造两类在旧默认下可成域、新默认拒绝的噪点，
+    并保留真实目标：
+    - 暗区（headroom≈250）1 px、D≈30 亮点：旧默认 min_area=1 接受，新默认
+      min_area=2 拒绝（G≈0.33 已过 thr 0.32，面积是绑定门限）；
+    - 亮区（headroom≈35）2×2、D≈6 亮点：旧默认 raw_floor=4 接受，新默认
+      raw_floor=8 拒绝（G≈0.38 已过 thr，raw_floor 是绑定门限）；
+    - 真实目标 3×3、+60 灰度（面积 9 px、残差远高于底噪）：两种默认都检出。
+
+    同一数据上改前 vs 改后的量化对比（脚本离线复算，详见本任务报告）：
+    - 依据 AVI 真目标窗口（_2026-12-01_18_23_43_476.avi，预卷 100 帧、评估 400 帧，
+      背景σ≈0）：命中帧 111→105；
+    - icspring 实采 600 帧（raw_bgr_frames.npz，预卷 90 帧、评估 260 帧）：
+      每帧平均检出 1.93→2.04，与参考头部位置 30 px 内的命中帧 95→98；
+    - USB 静态采样 JPEG 19 帧（逐帧用其余帧中值当冻结背景）：改前改后均为 0 误检。
+    """
+    cfg = DetectionConfig()
+    assert (cfg.thr, cfg.raw_floor, cfg.noise_floor_k, cfg.min_area) == (0.32, 8.0, 8.0, 2)
+
+    frames = _low_sigma_mixed_background(cfg.bg_min_frames + 4)
+    bg = build_background(frames, cfg)
+    frame = frames[-1].copy()
+    # 暗区 1 px 单点高值（旧默认 area>=1 接受，新默认 min_area=2 拒绝）。
+    frame[20, 20] = 60
+    # 亮区 2×2 细碎，残差 D≈6（旧默认 raw_floor 4 接受，新默认 raw_floor 8 拒绝）。
+    frame[62:64, 62:64] = 226
+    # 真实目标：3×3、+60 灰度，面积 9 px。
+    frame[40:43, 50:53] = np.clip(frame[40:43, 50:53].astype(np.int16) + 60, 0, 255).astype(np.uint8)
+
+    legacy_cfg = replace(cfg, **_LEGACY_GATE)
+    legacy = detect(frame, bg, legacy_cfg)
+    legacy_extra = [d for d in legacy if d.area < 9 or d.bbox_x >= 60 or d.bbox_y >= 60]
+    assert len(legacy_extra) == 2, "改前默认应会把暗区 1 px 与亮区 2×2 噪点都放进检测"
+
+    found = detect(frame, bg, cfg)
+    assert len(found) == 1
+    det = found[0]
+    assert 49 <= det.cx <= 53 and 39 <= det.cy <= 43
+    assert det.area >= 9
+    # 噪点位置无任何检测。
+    assert [d for d in found if d.bbox_x >= 60 or d.bbox_y >= 60] == []
+
+
+def test_new_default_static_noise_sequence_has_no_false_detections() -> None:
+    """静态空场噪声序列：新默认逐帧 0 误检，改前默认至少产生过一个误检。
+
+    用 140 帧可复现低噪声（同 ``_low_sigma_mixed_background``），前
+    ``bg_min_frames`` 帧建冻结背景，其余逐帧检测——无目标、偶发 1 px 亮点，
+    任何检测都是误检。对应 USB 静态空场（σ_est 0.132、底灰度 3、headroom≈252）
+    在 7979 帧中报出 7 个误检的形态，只是把底灰度抬高到 30、σ 放大到 0.3 以在
+    小画面上稳定复现该失效模式。
+
+    量化：本序列 120 个评估帧中旧默认累计 17 个误检（0.142/帧），新默认 0。
+    """
+    cfg = DetectionConfig()
+    rng = np.random.default_rng(21)
+    base = np.full(SHAPE, 30.0)
+    frames: list[np.ndarray] = []
+    for i in range(140):
+        f = np.clip(np.rint(base + rng.normal(0.0, 0.3, SHAPE)), 0, 255).astype(np.uint8)
+        if i >= cfg.bg_min_frames and i % 7 == 0:
+            f[10, 10] = 60  # 稀疏 1 px 亮点
+        frames.append(f)
+    bg = build_background(frames[: cfg.bg_min_frames], cfg)
+    legacy_cfg = replace(cfg, **_LEGACY_GATE)
+
+    def false_counts(config: DetectionConfig) -> list[int]:
+        return [len(detect(f, bg, config)) for f in frames[cfg.bg_min_frames :]]
+
+    legacy = false_counts(legacy_cfg)
+    new = false_counts(cfg)
+    assert sum(legacy) > 0
+    assert sum(new) == 0
+    assert sum(new) <= sum(legacy)
 
 
 def test_noise_area_suppresses_small_components_but_keeps_large_blob() -> None:
@@ -133,12 +271,15 @@ def test_noise_area_suppresses_small_components_but_keeps_large_blob() -> None:
     frame[50:66, 60:76] = np.clip(
         frame[50:66, 60:76].astype(np.int16) + 120, 0, 255
     ).astype(np.uint8)
-    small = DetectionConfig(noise_area_k=0.0)
+    small = DetectionConfig(noise_area_k=0.0, min_area=1)
     assert any(8 <= det.cx <= 12 for det in detect(frame, bg, small))
-    for det in detect(frame, bg, cfg):
-        assert not (8 <= det.cx <= 12)  # 4×4=16 < 6σ²≈150，被面积下限拒绝
+    # 2026-12-18：noise_area_k 不再参与判定（面积下限改由 min_area 决定；σ² 抬升会
+    # 把真机尺度目标整块滤掉），默认 min_area=2 仍拒绝 1 px 孤立点，但 4×4 连通块
+    # 必须先进入检测、再交由跟踪端做持续静止判定，故此处只断言默认配置不改判大幅面。
     large = [det for det in detect(frame, bg, cfg) if 58 <= det.cx <= 78]
     assert len(large) == 1 and large[0].area >= 150
+    area_floor = replace(cfg, min_area=20)
+    assert all(not (8 <= det.cx <= 12) for det in detect(frame, bg, area_floor))
 
 
 def test_noise_area_k_rejects_negative() -> None:
@@ -189,14 +330,18 @@ def test_two_adjacent_frames_confirm_but_single_flash_does_not() -> None:
     assert second.target.frame_index == 2
     assert 51 <= second.target.cx <= 53
 
-    # 孤立闪点：第 4 帧的检测在第 5 帧消失，不可能成为轨迹。
-    flash = pipeline.analyze(_frame([(20, 70, 60)]), 4)
+    # 孤立闪点：第 4 帧的检测在第 5 帧消失，不可能成为轨迹。闪点须落在已确认
+    # 轨迹（帧2 时 cx≈52）的门控之外，否则它只是「同一目标的一帧观测」，与
+    # 「孤立闪点」语义不同；默认 gate_px=40 下 48 px 距离已超门。
+    flash = pipeline.analyze(_frame([(90, 80, 60)]), 4)
     assert flash.target is None and flash.confirmed == ()
     quiet = pipeline.analyze(_frame([]), 5)
     assert quiet.confirmed == () and quiet.target is None
 
-    late = pipeline.analyze(_frame([(20, 70, 60)]), 6)
-    assert late.confirmed == () and late.target is None
+    # 孤立闪点之后的远处弱目标：距 track1 末观测 (≈52,50) 有 65 px，且与闪点
+    # (90,80) 相距极远，故帧6 只产生 tentative、不确认（确认须相邻帧 + 门控内）。
+    late_mover = pipeline.analyze(_frame([(5, 5, 60)]), 6)
+    assert late_mover.confirmed == () and late_mover.target is None
 
 
 def test_confirmation_requires_adjacent_frame_numbers_even_if_nearby() -> None:
@@ -291,6 +436,36 @@ def test_exposure_jump_stabilizes_then_requests_background_rebuild() -> None:
     assert resumed.valid
 
 
+def test_slow_background_drift_invalidates_and_requests_rebuild() -> None:
+    """整体亮度缓慢漂移（单帧变化远小于 guard）也判无效并请求重建背景。
+
+    回归依据：权威 AVI 首 30 帧（均值~3）建背景后，后段亮度漂移帧 mean|I-B| 低于
+    6 却整片发亮，判定掩膜亮像素占 6.6%–66.6%；同一帧自建背景只有 0.3%。
+    """
+    pipeline = _pipeline(exposure_stable_frames=3)
+    drifted = np.full(SHAPE, 8, np.uint8)  # |mean(I)-mean(B)| = 8 > 0.5×6，mean|I-B| = 8 > 6
+    small = np.full(SHAPE, 4, np.uint8)  # 低于 guard：只有漂移判据能拦住
+
+    first = pipeline.analyze(drifted, 1)
+    assert not first.valid
+    assert '曝光突变' in first.invalid_reason
+
+    # 更慢的漂移：mean|I-B| 仍在 guard 内，靠背景亮度失配判据拦下。
+    slow = _pipeline(drift_guard_frac=0.01, exposure_guard_mean_abs=100.0)
+    frame = slow.analyze(small, 1)
+    assert not frame.valid
+    assert '背景漂移' in frame.invalid_reason
+    assert slow.background.image.max() == 0  # 无效帧不动冻结背景
+
+
+def test_drift_guard_disabled_keeps_low_contrast_frames_valid() -> None:
+    """drift_guard_frac=0 关闭漂移判据：低于 guard 的帧照常检测（不改变旧口径）。"""
+    pipeline = _pipeline(drift_guard_frac=0.0)
+    frame = np.full(SHAPE, 4, np.uint8)
+    analysis = pipeline.analyze(frame, 1)
+    assert analysis.valid
+    assert not pipeline.exposure_guard_active
+
 def test_exposure_jump_with_unstable_frames_never_recovers() -> None:
     """相邻帧平均亮度持续抖动时不计稳帧，不会触发重建。"""
     pipeline = _pipeline()
@@ -331,8 +506,8 @@ def test_velocity_gate_rejects_far_jump_but_keeps_near_step() -> None:
     pipeline = _pipeline()
     pipeline.analyze(_frame([(40, 40, 40)]), 1)
     pipeline.analyze(_frame([(42, 40, 40)]), 2)
-    # 已确认轨迹速度约 2 px/帧；跳 20 px 超出 gate。
-    far = pipeline.analyze(_frame([(62, 40, 40)]), 3)
+    # 已确认轨迹速度约 2 px/帧；跳 200 px 超出 gate（默认 gate_px=40）。
+    far = pipeline.analyze(_frame([(240, 40, 40)]), 3)
     assert far.confirmed == () and far.target is None
     near = pipeline.analyze(_frame([(44, 40, 40)]), 4)
     assert near.target is not None
@@ -427,15 +602,15 @@ def test_accumulator_build_matches_numpy_median_pixel_for_pixel() -> None:
 
 def test_speed_gate_limits_px_per_second_conversion_and_px_per_frame_fallback() -> None:
     cfg = DetectionConfig()
-    # fps 未知（None/<=0）：回退 px/帧口径默认 (0, 4) px/帧。
-    assert speed_gate_limits(cfg) == (0.0, 4.0)
-    assert speed_gate_limits(cfg, 0.0) == (0.0, 4.0)
-    assert speed_gate_limits(cfg, -5.0) == (0.0, 4.0)
-    # fps 已知：px/s 除以 fps 换算成 px/帧；60 fps 下与默认 px/帧口径自洽。
-    assert speed_gate_limits(cfg, 60.0) == pytest.approx((0.0, 4.0))
-    assert speed_gate_limits(cfg, 30.0) == pytest.approx((0.0, 8.0))
-    assert speed_gate_limits(cfg, 120.0) == pytest.approx((0.0, 2.0))
-    assert speed_gate_limits(cfg, 13.0)[1] == pytest.approx(240.0 / 13.0)
+    # fps 未知（None/<=0）：回退 px/帧口径默认 (0, 40) px/帧。
+    assert speed_gate_limits(cfg) == (0.0, 40.0)
+    assert speed_gate_limits(cfg, 0.0) == (0.0, 40.0)
+    assert speed_gate_limits(cfg, -5.0) == (0.0, 40.0)
+    # fps 已知：px/s 除以 fps 换算成 px/帧；20 fps 下与默认 px/帧口径自洽（800/20）。
+    assert speed_gate_limits(cfg, 20.0) == pytest.approx((0.0, 40.0))
+    assert speed_gate_limits(cfg, 30.0) == pytest.approx((0.0, 800.0 / 30.0))
+    assert speed_gate_limits(cfg, 40.0) == pytest.approx((0.0, 20.0))
+    assert speed_gate_limits(cfg, 13.0)[1] == pytest.approx(800.0 / 13.0)
 
 
 def test_displacement_gate_accepts_static_and_rejects_jump_with_fps_conversion() -> None:
@@ -443,23 +618,24 @@ def test_displacement_gate_accepts_static_and_rejects_jump_with_fps_conversion()
     # 真实视频中大量真实观测相邻帧质心位移恰为 0：下限取 0 后静止配对必须通过。
     assert displacement_gate(cfg, 0.0, 0.0)
     assert displacement_gate(cfg, 0.49, 0.0)
-    # 门限边界为闭区间：合位移按 hypot，恰为 4 px/帧时通过。
-    assert displacement_gate(cfg, 4.0, 0.0)
-    assert displacement_gate(cfg, 3.0, math.sqrt(7.0))
-    assert displacement_gate(cfg, 2.86, 0.0)  # 真实窗口相邻观测的最大值
+    # 门限边界为闭区间：合位移按 hypot，恰为 40 px/帧时通过。
+    assert displacement_gate(cfg, 40.0, 0.0)
+    assert displacement_gate(cfg, 30.0, math.sqrt(100.0))
+    assert displacement_gate(cfg, 12.5, 0.0)  # motivation 视频帧间位移 p50
+    assert displacement_gate(cfg, 25.0, 0.0)  # p95
     # 过快 / 跳变拒绝（紧邻超限）。
-    assert not displacement_gate(cfg, 4.01, 0.0)
-    assert not displacement_gate(cfg, 3.0, 3.0)
+    assert not displacement_gate(cfg, 40.01, 0.0)
+    assert not displacement_gate(cfg, 30.0, 30.0)
     # 帧间隔 dt_frames 把总位移归一为每帧平均位移。
-    assert displacement_gate(cfg, 8.0, 0.0, dt_frames=2)
-    assert not displacement_gate(cfg, 8.1, 0.0, dt_frames=2)
+    assert displacement_gate(cfg, 80.0, 0.0, dt_frames=2)
+    assert not displacement_gate(cfg, 80.1, 0.0, dt_frames=2)
     with pytest.raises(ValueError, match="dt_frames"):
         displacement_gate(cfg, 1.0, 0.0, dt_frames=0)
-    # fps 给定后走 px/s 口径：50 px/帧在 60 fps 为 3000 px/s > 240 拒绝；
-    # 同样的 5 px/帧在 30 fps 为 150 px/s 通过，在 120 fps 为 600 px/s 拒绝。
-    assert not displacement_gate(cfg, 50.0, 0.0, fps=60.0)
-    assert displacement_gate(cfg, 5.0, 0.0, fps=30.0)
-    assert not displacement_gate(cfg, 5.0, 0.0, fps=120.0)
+    # fps 给定后走 px/s 口径：200 px/帧在 20 fps 为 4000 px/s > 800 拒绝；
+    # 同样的 20 px/帧在 40 fps 为 800 px/s 通过，在 80 fps 为 1600 px/s 拒绝。
+    assert not displacement_gate(cfg, 200.0, 0.0, fps=20.0)
+    assert displacement_gate(cfg, 20.0, 0.0, fps=40.0)
+    assert not displacement_gate(cfg, 20.0, 0.0, fps=80.0)
 
 
 def test_detection_config_validates_displacement_and_speed_gate_fields() -> None:
@@ -525,23 +701,23 @@ def test_tracker_speed_gate_active_rejection_counts_as_miss_and_valid_passes() -
 
 
 def test_pipeline_analyze_fps_switches_to_px_per_second_gate() -> None:
-    # 5 px/帧位移：30 fps 为 150 px/s < 240 通过；60 fps 为 300 px/s 被拒。
+    # 50 px/帧位移：20 fps 为 1000 px/s > 800 被拒；10 px/帧在 20 fps 为 200 px/s 通过。
     ok_pipeline = _pipeline(seed_gate_px=100.0, gate_px=100.0)
-    ok_pipeline.analyze(_frame([(60, 40, 40)]), 1, fps=30.0)
-    ok = ok_pipeline.analyze(_frame([(65, 40, 40)]), 2, fps=30.0)
+    ok_pipeline.analyze(_frame([(60, 40, 40)]), 1, fps=20.0)
+    ok = ok_pipeline.analyze(_frame([(70, 40, 40)]), 2, fps=20.0)
     assert ok.target is not None and ok.target.track_id == 1
 
     fast_pipeline = _pipeline(seed_gate_px=100.0, gate_px=100.0)
-    fast_pipeline.analyze(_frame([(60, 40, 40)]), 1, fps=60.0)
-    too_fast = fast_pipeline.analyze(_frame([(65, 40, 40)]), 2, fps=60.0)
+    fast_pipeline.analyze(_frame([(60, 40, 40)]), 1, fps=20.0)
+    too_fast = fast_pipeline.analyze(_frame([(110, 40, 40)]), 2, fps=20.0)
     assert too_fast.target is None
 
-    # 同一位移在 120 fps 为 600 px/s，同样被拒：帧率换算生效。
-    fast120 = _pipeline(seed_gate_px=100.0, gate_px=100.0)
-    fast120.analyze(_frame([(60, 40, 40)]), 1, fps=120.0)
-    assert fast120.analyze(_frame([(65, 40, 40)]), 2, fps=120.0).target is None
+    # 同一位移在 80 fps 为 4000 px/s，同样被拒：帧率换算生效。
+    fast80 = _pipeline(seed_gate_px=100.0, gate_px=100.0)
+    fast80.analyze(_frame([(60, 40, 40)]), 1, fps=80.0)
+    assert fast80.analyze(_frame([(110, 40, 40)]), 2, fps=80.0).target is None
 
-    # 不传 fps 保持旧调用可用（回退 px/帧口径，3 px/帧 < 4 通过）。
+    # 不传 fps 保持旧调用可用（回退 px/帧口径，3 px/帧 < 40 通过）。
     legacy = _pipeline(seed_gate_px=100.0, gate_px=100.0)
     legacy.analyze(_frame([(60, 40, 40)]), 1)
     kept = legacy.analyze(_frame([(63, 40, 40)]), 2)
@@ -553,14 +729,15 @@ def test_pipeline_analyze_fps_switches_to_px_per_second_gate() -> None:
 
 def test_static_frames_required_seconds_conversion_and_frame_fallback() -> None:
     cfg = DetectionConfig()
-    # 默认 0.25 s：60 fps → 15 帧，30 fps → 8 帧，120 fps → 30 帧（向上取整）。
-    assert static_frames_required(cfg, 60.0) == 15
-    assert static_frames_required(cfg, 30.0) == 8
-    assert static_frames_required(cfg, 120.0) == 30
-    assert static_frames_required(cfg, 13.0) == 4
+    # 默认 1.0 s：60 fps → 60 帧，30 fps → 30 帧，120 fps → 120 帧（向上取整）。
+    assert static_frames_required(cfg, 60.0) == 60
+    assert static_frames_required(cfg, 30.0) == 30
+    assert static_frames_required(cfg, 120.0) == 120
+    assert static_frames_required(cfg, 13.0) == 13
+    assert static_frames_required(cfg, 20.0) == 20
     # 帧率未知/非法：回退显式帧数；关闭判定返回 0。
-    assert static_frames_required(cfg) == cfg.static_frames == 15
-    assert static_frames_required(cfg, 0.0) == 15
+    assert static_frames_required(cfg) == cfg.static_frames == 60
+    assert static_frames_required(cfg, 0.0) == 60
     assert static_frames_required(DetectionConfig(static_enabled=False), 60.0) == 0
     custom = DetectionConfig(static_seconds=0.5, static_frames=40)
     assert static_frames_required(custom, 60.0) == 30
@@ -698,9 +875,9 @@ def test_low_score_usb_style_blobs_are_rejected_but_bright_hits_survive() -> Non
 
 def test_jitter_preset_is_explicit_and_leaves_defaults_unchanged() -> None:
     """快速抖动预设是显式配置，不改写全局默认（权威 AVI / MiiCam 口径不变）。"""
-    assert DEFAULT_CONFIG.thr == pytest.approx(0.30)
-    assert DEFAULT_CONFIG.max_displacement_px == pytest.approx(4.0)
-    assert DEFAULT_CONFIG.max_speed_px_s == pytest.approx(240.0)
+    assert DEFAULT_CONFIG.thr == pytest.approx(0.32)
+    assert DEFAULT_CONFIG.max_displacement_px == pytest.approx(40.0)
+    assert DEFAULT_CONFIG.max_speed_px_s == pytest.approx(800.0)
     assert DEFAULT_CONFIG.max_misses == 8
     assert DEFAULT_CONFIG.target_lock is True
 
@@ -730,7 +907,7 @@ def test_continuity_preset_values_and_defaults_untouched() -> None:
     assert CONTINUITY_CONFIG.target_lock == DEFAULT_CONFIG.target_lock
     # 全局默认与快速抖动预设保持原值（core_frac=1.0 关闭）。
     assert DEFAULT_CONFIG.core_frac == pytest.approx(1.0)
-    assert DEFAULT_CONFIG.min_area == 1
+    assert DEFAULT_CONFIG.min_area == 2
     assert DEFAULT_CONFIG.max_misses == 8
     assert JITTER_CONFIG.core_frac == pytest.approx(1.0)
     assert JITTER_CONFIG.min_area == 4
@@ -912,7 +1089,7 @@ def test_jitter_preset_static_negative_does_not_report_constant_or_empty_field()
     static_pipeline.set_background(_noise_frames())
     saw_target = False
     saw_missing_after_confirm = False
-    for index in range(1, 13):
+    for index in range(1, 120):
         analysis = static_pipeline.analyze(
             _frame([(40, 30, 120)]), index, fps=31.0
         )
@@ -942,7 +1119,7 @@ def test_continuity_preset_static_negative_does_not_report_constant_or_empty_fie
     static_pipeline.set_background(_noise_frames())
     saw_target = False
     saw_missing_after_confirm = False
-    for index in range(1, 13):
+    for index in range(1, 120):
         analysis = static_pipeline.analyze(
             _frame([(40, 30, 120)]), index, fps=31.0
         )
@@ -954,3 +1131,139 @@ def test_continuity_preset_static_negative_does_not_report_constant_or_empty_fie
     assert saw_missing_after_confirm
     assert static_pipeline.static_rejections >= 1
     assert static_pipeline.static_track_ends >= 1
+
+# ---- 画面对比度增强 / 残差降噪 / 诊断日志（2026-12-18）----
+
+
+def test_enhance_disabled_returns_same_object() -> None:
+    # 默认关闭：返回入参本身（零拷贝），保证整条链路与原实现逐位一致。
+    cfg = with_bg_frames(DetectionConfig(), 5)
+    frame = _frame([(60, 40, 40)])
+    assert enhance_frame(frame, cfg) is frame
+
+
+def test_enhance_does_not_mutate_input_and_raises_dynamic_range() -> None:
+    # 稀疏亮斑场景：CLAHE 把微弱残差摊开，动态范围不降，且原始帧不被改写。
+    cfg = with_bg_frames(DetectionConfig(enhance_contrast=True), 5)
+    frame = _frame([(60, 40, 40)], base=8)
+    before = frame.copy()
+    out = enhance_frame(frame, cfg)
+    assert np.array_equal(frame, before)  # 入参未被就地修改
+    assert out.dtype == np.uint8 and out.shape == frame.shape
+    # 重新对中后基线应回到原始中位，绝对灰度门限口径不被均衡虚抬。
+    assert abs(int(np.median(out)) - int(np.median(frame))) <= 1
+
+
+def test_enhance_recenter_keeps_raw_floor_comparable() -> None:
+    # 关闭重新对中时均衡会整体抬亮；开启后基线回到原位，raw_floor 仍按原口径生效。
+    frame = _frame([(60, 40, 40)], base=8)
+    on = enhance_frame(frame, with_bg_frames(DetectionConfig(enhance_contrast=True), 5))
+    off = enhance_frame(
+        frame,
+        with_bg_frames(
+            DetectionConfig(enhance_contrast=True, enhance_recenter=False), 5
+        ),
+    )
+    assert abs(int(np.median(on)) - int(np.median(frame))) <= 1
+    assert int(np.median(off)) >= int(np.median(frame))
+
+
+def test_denoise_disabled_returns_same_object() -> None:
+    cfg = with_bg_frames(DetectionConfig(), 5)
+    diff = np.zeros(SHAPE, np.float32)
+    assert denoise_residual(diff, cfg) is diff
+
+
+def test_residual_median_rejects_target_smaller_than_kernel() -> None:
+    # 5×5 中值会吞掉小于核的小目标：3×3 亮斑 D=40 降噪后不再过 raw_floor。
+    # 这是「小目标场景禁用中值降噪」的硬约束，锁进测试防回退。
+    cfg = with_bg_frames(DetectionConfig(), 5)
+    faint = _frame([(30, 30, 40)])
+    noise_bg = _noise_frames()
+    bg_clean = build_background(noise_bg, cfg)
+    assert len(detect(faint, bg_clean, cfg)) == 1
+    med_cfg = with_bg_frames(DetectionConfig(residual_median=True), 5)
+    bg_med = build_background(noise_bg, med_cfg)
+    assert detect(faint, bg_med, med_cfg) == []
+
+
+def test_residual_blur_keeps_large_target() -> None:
+    # 3×3 盒式模糊只轻微压峰：面积数百 px 的真实亮斑仍稳定检出且质心不漂。
+    cfg = with_bg_frames(DetectionConfig(), 5)
+    big = np.zeros(SHAPE, np.uint8)
+    big[40:52, 50:62] = 120
+    blur_cfg = with_bg_frames(DetectionConfig(residual_blur=True), 5)
+    bg = build_background(_noise_frames(), blur_cfg)
+    found = detect(big, bg, blur_cfg)
+    assert len(found) == 1
+    assert abs(found[0].cx - 55.5) <= 1.5 and abs(found[0].cy - 45.5) <= 1.5
+
+
+def test_debug_log_emits_one_line_per_configured_interval() -> None:
+    # debug_log 开启后按 debug_log_every 打点；关闭时不产生任何 frame= 行。
+    from loguru import logger
+
+    lines: list[str] = []
+    sink_id = logger.add(lambda m: lines.append(str(m)), level="DEBUG")
+    try:
+        on = _pipeline(debug_log=True, debug_log_every=2)
+        for index in range(1, 7):
+            on.analyze(_frame([(60, 40, 40)]), index, fps=20.0)
+        assert len([line for line in lines if "frame=" in line]) == 3
+        lines.clear()
+        off = _pipeline()
+        for index in range(1, 7):
+            off.analyze(_frame([(60, 40, 40)]), index, fps=20.0)
+        assert [line for line in lines if "frame=" in line] == []
+    finally:
+        logger.remove(sink_id)
+
+def _drifting_bg_and_frame(step: float = 0.08) -> tuple:
+    # 冻结背景：亮度 60、噪声 σ≈2；再来一帧整体提亮 step（模拟曝光漂移），
+    # 画面不含任何目标，任何检出都只能是背景漂移造成的误检。
+    rng = np.random.default_rng(7)
+    cfg = with_bg_frames(DetectionConfig(), 5)
+    bg_frames = [
+        np.clip(np.rint(60 + rng.normal(0, 2.5, SHAPE)), 0, 255).astype(np.uint8)
+        for _ in range(5)
+    ]
+    bg = build_background(bg_frames, cfg)
+    frame = np.clip(np.rint(60 * (1.0 + step) + rng.normal(0, 2.5, SHAPE)), 0, 255).astype(np.uint8)
+    return cfg, bg, frame
+
+
+def test_exposure_gain_changes_raw_residual_maps() -> None:
+    # 方案B（曝光增益归一化）有效性：gain 确实参与残差计算，归一后背景残差
+    # 被压回 0 附近，而不归一化时整幅提亮会留下与步长同量级的残差。
+    cfg, bg, frame = _drifting_bg_and_frame(0.08)
+    gain = exposure_gain(frame, bg, cfg)
+    assert gain > 1.0  # 提亮帧测得的增益应大于 1
+    raw_on, _ = residual_maps(frame, bg, cfg, gain=gain)
+    raw_off, _ = residual_maps(frame, bg, cfg, gain=1.0)
+    assert not np.array_equal(raw_on, raw_off)  # 归一化不是空操作
+    # 归一后中位残差显著低于不归一口径（噪声量化后 on≈0，off 与提亮步长同量级）。
+    assert float(np.median(raw_on)) < float(np.median(raw_off))
+
+
+def test_raw_floor_is_dominated_by_noise_sigma_and_guards_gain_benefit() -> None:
+    # 方案B受系统不变式屏蔽：守卫允许的漂移 mean|I-B| ≤ exposure_guard_mean_abs，
+    # 而 raw_floor_threshold ≥ noise_floor_k·σ_bg，且 raw_floor ≥ 守卫阈值，
+    # 故守卫安全包络内背景残差永远压不破门限 —— B 单独无法翻转检测。
+    cfg, bg, _ = _drifting_bg_and_frame(0.08)
+    floor = raw_floor_threshold(bg, cfg)
+    # σ_bg>0 时门限由 noise_floor_k·σ_bg 主导，且 ≥ 静态 raw_floor。
+    assert bg.noise_sigma > 0
+    assert floor >= cfg.noise_floor_k * bg.noise_sigma - 1e-6
+    assert floor >= cfg.raw_floor
+    # 不变式：静态 raw_floor 严格大于曝光守卫阈值，B 的收益在包络内不可能越过门限。
+    assert cfg.raw_floor > cfg.exposure_guard_mean_abs
+
+
+def test_adaptive_raw_floor_gain_rate_only_tightens() -> None:
+    # 方案C（增益变化率门限收紧）：λ>0 时门限只抬不降；λ=0 退化为名义门限。
+    cfg, bg, frame = _drifting_bg_and_frame(0.08)
+    raw, _ = residual_maps(frame, bg, cfg, gain=exposure_gain(frame, bg, cfg))
+    floor_base = adaptive_raw_floor(bg, cfg, raw, sigma_res=1.0, gain_rate=0.0)
+    floor_tight = adaptive_raw_floor(bg, cfg, raw, sigma_res=1.0, gain_rate=0.01)
+    assert floor_tight >= floor_base  # 只收紧
+    assert floor_tight > floor_base  # 变化率显著时确有收紧量
