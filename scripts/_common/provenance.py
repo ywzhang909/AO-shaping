@@ -86,6 +86,21 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/pupil_knife_v4_replan_abort_20261218/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=r".venv\Scripts\python.exe scripts\slm\pupil_knife_v4_replan_device_20261218.py --device --out data/debug/pupil_knife_v4_replan_20261218/device_20261218T190000Z --wait-until-idle 900 --post-acquire-delay-s 210",
+        environment="硬件；2026-12-18 v4 低曝光重做（新实验，0.025ms）单批次采集中止，占用 SLM #1 与 Daheng CCD 与激光，finally 干净释放；记录与复核离线完成",
+        note=(
+            "v4 光瞳中心刀口复测低曝光重做中止记录：唯一改动为曝光 0.031→0.025ms，W/半宽/步长/点数/K/平场峰值带/G1′-G6′与V1-V8原文不变；"
+            "平场峰值2996在[2050,3450]内、饱和0、两轴倾斜参考位移239.221/235.784px均≥150px；"
+            "X轴192/243、Y轴0/243时因SLM内存写入USB错误(-10032)中止，manifest.finished=null；"
+            "0.025ms全程无饱和（192均值帧无一像素≥4095，总能量末首比0.9978）；无任何门控可判，不重跑、不降阈值、未删帧。"
+        ),
+        extra_scripts=(
+            "scripts/slm/pupil_knife_v4_probe_exposure_replan_20261218.py",
+            "scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py",
+        ),
+    ),
     "report/shape_trials/yan2026_phase_retrieval_20261217/README.md": ReportProvenance(
         script="scripts/phase_retrieval/build_report.py",
         command=r".venv\Scripts\python.exe scripts\phase_retrieval\build_report.py",
