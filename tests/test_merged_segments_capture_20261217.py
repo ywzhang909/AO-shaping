@@ -234,6 +234,58 @@ def test_preflight_guards_reject_bad_evidence(monkeypatch, tmp_path, key, field,
     assert release["lock_released"] is lock_acquired
 
 
+def test_preflight_template_is_rejected_by_live(monkeypatch, tmp_path):
+    """模板（template=true）不得当自检证据用：--live 必须拒绝，且不取锁、不跑段。"""
+    harness = _Harness(monkeypatch, tmp_path)
+    template = merged.build_preflight_template()
+    assert template["template"] is True
+    harness.preflight_path.write_text(json.dumps(template, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(merged, "manual_gate", harness.gate_recorder())
+    plan = _plan(harness)
+    plan["slm_open_spacing_min_s"] = 0.0
+    rc = merged.run_live(plan, _args(preflight_json=harness.preflight_path))
+    assert rc == 1
+    assert harness.calls == []
+    assert all(lock.acquired == 0 for lock in _FakeLock.instances)
+    release = json.loads((harness.out_root / "device_release.json").read_text(encoding="utf-8"))
+    assert "模板" in release["aborted"]
+    assert release["lock_released"] is False
+
+
+def test_preflight_template_rejection_is_raised_by_loader(tmp_path):
+    template = merged.build_preflight_template()
+    path = tmp_path / "template.json"
+    path.write_text(json.dumps(template, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(merged.SegmentError) as exc:
+        merged.load_preflight(path)
+    assert "template=true" in str(exc.value)
+
+
+def test_preflight_template_places_geometry_and_placeholders():
+    """几何按窗口③ 预填并带来源与哈希；实测字段一律占位。"""
+    template = merged.build_preflight_template()
+    gate = template["segments"][merged.PUPIL_GATE_SEGMENT_KEY]
+    assert gate["center_x"] == merged.PUPIL_SCAN_CENTRE_PANEL[0]
+    assert gate["center_y"] == merged.PUPIL_SCAN_CENTRE_PANEL[1]
+    assert gate["radius_x_px"] == merged.PUPIL_RADIUS_X_PX
+    assert gate["radius_y_px"] == merged.PUPIL_RADIUS_Y_PX
+    assert gate["pupil_geometry_sha256"] == merged.PUPIL_GEOMETRY["sha256"]
+    assert Path(gate["pupil_geometry_source"]).resolve() == merged.GEOMETRY_JSON.resolve()
+    for key, entry in template["segments"].items():
+        for field in merged.TEMPLATE_MEASURED_FIELDS:
+            assert entry[field] == merged.TEMPLATE_PLACEHOLDER, f"{key}.{field} 未留占位"
+    assert "未经验证不得直接用于 --live" in template["notice"]
+
+
+def test_emit_preflight_template_cli_writes_file(tmp_path):
+    out = tmp_path / "preflight_template.json"
+    rc = merged.main(["--emit-preflight-template", str(out)])
+    assert rc == 0
+    doc = json.loads(out.read_text(encoding="utf-8"))
+    assert doc["template"] is True
+    assert merged.PUPIL_GATE_SEGMENT_KEY in doc["segments"]
+
+
 def test_missing_preflight_aborts(monkeypatch, tmp_path):
     harness = _Harness(monkeypatch, tmp_path)
     monkeypatch.setattr(merged, "manual_gate", harness.gate_recorder())

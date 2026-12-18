@@ -56,6 +56,8 @@ PANEL_SHAPE: tuple[int, int] = (1920, 1200)
 TWO_PI_GRAY: int = 993
 #: 饱和阈值（counts，≥ 即计饱和）
 SATURATION_THRESHOLD: int = 4095
+#: 光瞳门控段键（多处复用，避免重复字面量）。
+PUPIL_GATE_SEGMENT_KEY: str = "s3_pupil_gate_capture"
 
 #: 受照光瞳几何的权威来源（2026-12-16 窗口③ 两轴扫描实测）。
 #: 中心与两轴半径**只从这里读**，不得在本脚本里另写一份数字。
@@ -283,7 +285,7 @@ SEGMENTS: tuple[Segment, ...] = (
         ),
     ),
     Segment(
-        key="s3_pupil_gate_capture",
+        key=PUPIL_GATE_SEGMENT_KEY,
         title="光瞳门控采集（star/cross × 8 幅度 = 16 组；annular 已排除并登记原因）",
         script=SCRIPT_PUPIL_GATE,
         exposure_ms=float("nan"),  # 本段曝光由本段平场阶梯定档，不写死
@@ -351,7 +353,7 @@ def build_plan(
             argv = _zero_order_argv(seg_dir)
         elif seg.key == "s5_tilt_defocus_recapture":
             argv = _tilt_argv(seg_dir)
-        elif seg.key == "s3_pupil_gate_capture":
+        elif seg.key == PUPIL_GATE_SEGMENT_KEY:
             flats = exposure_flats_json or (out_root / "exposure_flats_q6.json")
             argv = _pupil_gate_argv(seg_dir, flats, float(exposure_fallback_ms))
         else:  # pragma: no cover - 防御，正常不会到这里
@@ -448,7 +450,7 @@ EXPOSURE_LIMITS_MS: dict[str, float] = {
 #: 暗场帧数下限；门控段按 G3 冻结为 20，其余段至少 1 帧同曝光暗场。
 DARK_FRAME_MIN: dict[str, int] = {
     "s2_zero_order_pair": 1,
-    "s3_pupil_gate_capture": 20,
+    PUPIL_GATE_SEGMENT_KEY: 20,
     "s5_tilt_defocus_recapture": 1,
 }
 
@@ -469,7 +471,12 @@ def load_preflight(path: Path | None) -> dict[str, Any]:
         raise SegmentError(f"自检证据无法解析：{path}：{exc}") from exc
     if not isinstance(doc, dict) or not isinstance(doc.get("segments"), dict):
         raise SegmentError("自检证据缺少 segments 对象")
-    entry = doc["segments"].get("s3_pupil_gate_capture")
+    if doc.get(TEMPLATE_FLAG_KEY) is True:
+        raise SegmentError(
+            "自检证据仍是模板（template=true）：模板里的实测字段是占位符，未经验证不得用于 --live。"
+            "请由脚本把现场实测读数写入并清掉 template 标记后再执行。"
+        )
+    entry = doc["segments"].get(PUPIL_GATE_SEGMENT_KEY)
     if isinstance(entry, dict):
         declared = str(entry.get("pupil_geometry_source", "")).strip()
         if declared:
@@ -529,7 +536,7 @@ def check_segment_guards(
             raise SegmentError(f"[{key}] 曝光 {exposure} ms 与冻结值/上限不一致")
     if entry.get("panel_gate_ok") is not True:
         raise SegmentError(f"[{key}] 光瞳中心与面板门禁未通过")
-    if key == "s3_pupil_gate_capture":
+    if key == PUPIL_GATE_SEGMENT_KEY:
         centre_x = entry.get("center_x")
         centre_y = entry.get("center_y")
         radius_x = entry.get("radius_x_px")
@@ -709,6 +716,74 @@ def run_live(plan: dict[str, Any], args: argparse.Namespace) -> int:
     return 1 if aborted else 0
 
 
+def build_preflight_template() -> dict[str, Any]:
+    """生成自检证据模板：几何按窗口③ 权威文件预填，实测字段一律占位。
+
+    模板不是可用证据。现场只许用脚本把实测读数写进去（生成方式由脚本完成，
+    不允许手改数值），写完后由脚本清掉 ``template`` 标记，``--live`` 才接受。
+    """
+    geometry_block = {
+        "center_x": PUPIL_SCAN_CENTRE_PANEL[0],
+        "center_y": PUPIL_SCAN_CENTRE_PANEL[1],
+        "radius_x_px": PUPIL_RADIUS_X_PX,
+        "radius_y_px": PUPIL_RADIUS_Y_PX,
+        "pupil_geometry_source": _repo_display(GEOMETRY_JSON),
+        "pupil_geometry_sha256": PUPIL_GEOMETRY["sha256"],
+    }
+    segments: dict[str, Any] = {}
+    for key in list(EXPOSURE_LIMITS_MS) + [PUPIL_GATE_SEGMENT_KEY]:
+        segments[key] = {
+            "camera_sn": CAMERA_SN,
+            "camera_ip": CAMERA_IP,
+            "slm_open_ok": TEMPLATE_PLACEHOLDER,
+            "slm_open_readback": TEMPLATE_PLACEHOLDER,
+            "saturation_pixels": TEMPLATE_PLACEHOLDER,
+            "dark_frame_count": TEMPLATE_PLACEHOLDER,
+            "exposure_ms": TEMPLATE_PLACEHOLDER,
+            "exposure_ms_readback": TEMPLATE_PLACEHOLDER,
+            "panel_gate_ok": TEMPLATE_PLACEHOLDER,
+            "reference_centroid_drift_px": TEMPLATE_PLACEHOLDER,
+            "dark_frame_count_min": DARK_FRAME_MIN[key],
+        }
+        if key == PUPIL_GATE_SEGMENT_KEY:
+            segments[key].update(geometry_block)
+            segments[key].update(
+                {
+                    "exposure_from_flats": {
+                        "verdict": TEMPLATE_PLACEHOLDER,
+                        "selected_ms": TEMPLATE_PLACEHOLDER,
+                    },
+                    "exposure_flats_json": "<本段平场阶梯读数文件，写入时由脚本填入>",
+                }
+            )
+    return {
+        TEMPLATE_FLAG_KEY: True,
+        "notice": (
+            "这是自检证据模板，不是可用证据：所有现场实测字段仍是占位符，"
+            "未经验证不得直接用于 --live。现场由脚本把实测读数写入后清掉 template 标记，"
+            "人工不得手改数值。"
+        ),
+        "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "geometry_authority": {
+            "path": _repo_display(GEOMETRY_JSON),
+            "sha256": PUPIL_GEOMETRY["sha256"],
+            "radius_source": PUPIL_GEOMETRY["radius_source"],
+        },
+        "devices": {
+            "camera_sn": CAMERA_SN,
+            "camera_ip": CAMERA_IP,
+            "camera_type": CAMERA_TYPE,
+            "camera_id": CAMERA_ID,
+            "slm_number": SLM_NUMBER,
+            "wavelength_nm": WAVELENGTH_NM,
+            "panel_shape": list(PANEL_SHAPE),
+            "saturation_threshold": SATURATION_THRESHOLD,
+        },
+        "template_measured_fields": list(TEMPLATE_MEASURED_FIELDS),
+        "segments": segments,
+    }
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--live", action="store_true", help="打开设备执行采集（默认只预演）")
@@ -730,11 +805,41 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         default="0.2",
         help="门控段无平场读数时的回退曝光（ms）；真实采集必须给读数，回退值会记 UNRESOLVED",
     )
+    p.add_argument(
+        "--emit-preflight-template",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="只写自检证据模板（几何按窗口③ 预填、实测字段占位、template=true），不预演也不打开设备",
+    )
     return p.parse_args(argv)
+
+
+#: 模板文件里现场实测字段的占位值；出现该值即说明仍是模板。
+TEMPLATE_PLACEHOLDER: str = "__FILL_ME__"
+#: 模板文件必须带的标记键；``--live`` 见到 ``true`` 直接拒绝。
+TEMPLATE_FLAG_KEY: str = "template"
+#: 模板里每段「必须现场实测后填写」的字段（几何与设备锚点不在此列）。
+TEMPLATE_MEASURED_FIELDS: tuple[str, ...] = (
+    "dark_frame_count",
+    "saturation_pixels",
+    "slm_open_readback",
+    "panel_gate_ok",
+    "reference_centroid_drift_px",
+    "exposure_ms_readback",
+)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv if argv is not None else sys.argv[1:])
+    if args.emit_preflight_template is not None:
+        template = build_preflight_template()
+        out = args.emit_preflight_template
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(template, ensure_ascii=False, indent=2), encoding="utf-8")
+        LOG.warning("已写自检证据模板：{}（template=true，完成实测后由脚本写入并经校验才可用于 --live）", out)
+        print(json.dumps({"template_path": str(out), "template": True}, ensure_ascii=False))
+        return 0
     if args.dry_run:
         args.live = False
     if args.out_root is None:

@@ -126,6 +126,59 @@
 - **几何来源**：`pupil_geometry_source` 必须指向窗口③ 证据文件（脚本按解析后的绝对路径比对），`pupil_geometry_sha256` 必须与该文件当前哈希一致；两者不一致即停，防止手抄数值或改动后未重标。
 - **曝光定档**：`exposure_ms` 必须等于本段平场阶梯定出的 `exposure_from_flats.selected_ms`，且 `verdict` 为 `TARGET_WINDOW` 或 `UTILITY_FALLBACK`。门控段不冻结曝光值，硬约束只有饱和 = 0 与阶梯规则本身。
 
+### 3.0.1 自检证据模板（先落模板，后写实测）
+
+自检证据不手写。模板由脚本生成，几何与设备锚点按权威值预填，现场实测字段一律留占位符 `__FILL_ME__`：
+
+```bash
+.\.venv\Scripts\python.exe scripts\slm\merged_segments_capture_20261217.py --emit-preflight-template data\debug\merged_segments_capture\preflight_template.json
+```
+
+模板顶部带 `"template": true` 与一句「未经验证不得直接用于 `--live`」的说明。规则：
+
+- **几何可以预填**：`center_x`/`center_y`/`radius_x_px`/`radius_y_px`、`pupil_geometry_source`、`pupil_geometry_sha256` 来自窗口③ 权威文件，是已有权威值，不是临场产生。
+- **实测字段必须现场产生**：`slm_open_ok`/`slm_open_readback`、`saturation_pixels`、`dark_frame_count`、`exposure_ms`/`exposure_ms_readback`、`panel_gate_ok`、`reference_centroid_drift_px`，以及门控段的 `exposure_from_flats`（`verdict`、`selected_ms` 与平场读数文件名）。
+- **只许脚本写入**：现场用脚本把实测读数写进这份文件并清掉 `template` 标记，人工不得编辑数值，避免手抄。
+- **`--live` 拒绝模板**：自检证据的 `template` 仍为 `true` 时，编排脚本直接中止并报「自检证据仍是模板」，不取锁、不跑任何一段。
+
+### 3.0.2 G2 证据格式：最小合法示例与反例
+
+最小合法示例（门控段自检条目，只列 G2 相关键；其余自检字段照模板填）：
+
+```json
+{
+  "segments": {
+    "s3_pupil_gate_capture": {
+      "center_x": 1200.0,
+      "center_y": 825.0,
+      "radius_x_px": 240.0,
+      "radius_y_px": 225.0,
+      "pupil_geometry_source": "data/capture/pupil_geom_rotation_20261216/pupil_size/illumination_pupil_20261216_204120.json",
+      "pupil_geometry_sha256": "96f1997817cb50753c90ba18d98c53cdf7af23b88d7d5eefb009b4f64b27941b"
+    }
+  }
+}
+```
+
+反例（被拒）：把窗口③ 证据文件的 `verdict` 子对象原样搬来做顶层结构，四键不在顶层。
+
+```json
+{
+  "segments": {
+    "s3_pupil_gate_capture": {
+      "verdict": {
+        "scan_centre_panel_px": [1200.0, 825.0],
+        "radius_px": 225.0
+      }
+    }
+  }
+}
+```
+
+上述反例会被判「缺少当日光瞳两轴证据：需要顶层 center_x/center_y/radius_x_px/radius_y_px」，本段不执行。同理，只给单一 `radius_px` 也不再接受：两轴必须分开给。
+
+**编排层不预设曝光值**：合并编排的 `plan.json` 里门控段是 `"exposure_ms": null` 配 `"exposure_rule": "from_segment_flats"`，表示曝光在段内由本段平场读数决定。段脚本单独预演时打印的 `0.1 ms` 只是它拿不到平场读数据时使用的回退值，用来演示定档路径，不是预注册值、也不是现场将用的值。现场实际曝光以平场阶梯定档写进 manifest 的 `exposure.selection` 为准。
+
 ### 3.1 第一段人工门（零级抑制同曝光配对）
 
 1. 按该段预注册把四块冻结相位盘准备到位，核对 SHA-256 与预注册一致。
