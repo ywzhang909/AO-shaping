@@ -26,8 +26,10 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import hashlib
+import importlib.util
 import json
 import math
+import os
 import subprocess
 import sys
 import threading
@@ -784,6 +786,370 @@ def build_preflight_template() -> dict[str, Any]:
     }
 
 
+# --------------------------------------------------------------------------- #
+# 离线自检：段 2 曝光定档预演 + 现场一键自检（都不打开设备、不取锁）
+# --------------------------------------------------------------------------- #
+
+#: 窗口③ 权威几何文件的记录哈希。
+#: 出处：``report/shape_trials/pupil_geom_rotation_20261216/README.md`` 产物表。
+EXPECTED_GEOMETRY_SHA256: str = "96f1997817cb50753c90ba18d98c53cdf7af23b88d7d5eefb009b4f64b27941b"
+
+#: 合成阶梯输入必须带的标记键；真实读数文件没有这个键，故不能被当成模拟输入误用。
+SIM_INPUT_FLAG: str = "sim"
+
+#: 合成阶梯场景（全部标注 ``sim=true``）：数值人为构造，不是现场读数，不得喂给 ``--live``。
+SIM_EXPOSURE_SCENARIOS: dict[str, dict[str, Any]] = {
+    "all_saturated": {
+        "description": "阶梯每一档都饱和：没有可用档，只能回退并标 UTILITY_FALLBACK，须重排阶梯",
+        "flat_peaks": {0.05: 4095, 0.1: 4095, 0.2: 4095, 0.5: 4095, 1.0: 4095},
+        "flat_saturation_pixels": {0.05: 1900, 0.1: 2600, 0.2: 3400, 0.5: 3900, 1.0: 4200},
+        "expect_verdict": "UTILITY_FALLBACK",
+        "expect_selected_ms": 0.05,
+        "expect_usable_steps": 0,
+    },
+    "no_saturation": {
+        "description": "阶梯没有任何一档饱和：判定必须拒绝定档，要求先把阶梯抬到出现饱和",
+        "flat_peaks": {0.05: 400, 0.1: 600, 0.2: 800, 0.5: 900, 1.0: 950},
+        "flat_saturation_pixels": {0.05: 0, 0.1: 0, 0.2: 0, 0.5: 0, 1.0: 0},
+        "expect_error": "无任何非零饱和",
+    },
+    "single_step_boundary": {
+        "description": "只有最后一档饱和：选中目标窗口内的最低未饱和档，饱和=0 硬约束被强制",
+        "flat_peaks": {0.05: 600, 0.1: 900, 0.2: 1300, 0.5: 2600, 1.0: 4095},
+        "flat_saturation_pixels": {0.05: 0, 0.1: 0, 0.2: 0, 0.5: 0, 1.0: 1200},
+        "expect_verdict": "TARGET_WINDOW",
+        "expect_selected_ms": 0.2,
+        "expect_usable_steps": 2,
+        "expect_selected_saturation": 0,
+    },
+    "missing_flats": {
+        "description": "阶梯读数缺档：必须报缺档，不得猜一个曝光值顶替",
+        "flat_peaks": {0.05: 600, 0.1: 900},
+        "flat_saturation_pixels": {0.05: 0, 0.1: 0},
+        "expect_error": "缺少阶梯档位读数",
+    },
+}
+
+#: 现场专属项：离线自检不覆盖，必须人到台架产生（列出来是为了让操作员知道缺口在哪）。
+ONSITE_ONLY_ITEMS: tuple[tuple[str, str], ...] = (
+    ("g1_record_date", "optical_path_record.json 的 date 必须等于采集当日（离线只能核对模板）"),
+    ("g2_pupil_remeasure", "当日光瞳中心与两轴半径重测，偏差 ≤ 2 px"),
+    ("g3_dark_frames", "同曝光暗场 ≥ 20 帧"),
+    ("g4_reference_drift", "参考质心漂移 ≤ 1.0 px"),
+    ("g5_per_shape_flats", "每形状采集前后各 1 帧参考平场"),
+    ("exposure_ladder_readings", "段 2 平场阶梯真实读数（饱和=0 硬约束）"),
+    ("device_readback", "相机序列号/地址与 SLM 打开读回"),
+    ("saturation_pixels", "各段饱和像素 = 0"),
+)
+
+
+def _load_pupil_gate_module() -> Any:
+    """离线加载段 2 脚本，复用其冻结定档实现（只调用，不复制判定逻辑）。
+
+    段脚本的几何路径是仓库相对路径，故加载期间临时切到仓库根；加载完成后立刻切回。
+    本函数不打开任何设备。
+    """
+    module_name = "pupil_gate_capture_20261211_offline"
+    if module_name in sys.modules:
+        return sys.modules[module_name]
+    previous = Path.cwd()
+    os.chdir(REPO_ROOT)
+    try:
+        spec = importlib.util.spec_from_file_location(module_name, SCRIPT_PUPIL_GATE)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"无法加载段 2 脚本：{SCRIPT_PUPIL_GATE}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+    finally:
+        os.chdir(previous)
+    return module
+
+
+def _scenario_check(label: str, expected: Any, actual: Any) -> dict[str, Any]:
+    return {"check": label, "expected": expected, "actual": actual, "ok": expected == actual}
+
+
+def _sim_scenario_row(module: Any, name: str, spec: dict[str, Any]) -> dict[str, Any]:
+    """跑一个合成场景，逐条断言冻结定档实现的行为。"""
+    peaks = {float(k): int(v) for k, v in spec["flat_peaks"].items()}
+    sats = {float(k): int(v) for k, v in spec["flat_saturation_pixels"].items()}
+    unsaturated = [e for e in peaks if sats.get(e, 0) == 0]
+    checks: list[dict[str, Any]] = []
+    selection: dict[str, Any] | None = None
+    error = ""
+    try:
+        selection = module.select_exposure_from_flats(peaks, sats)
+    except ValueError as exc:  # 冻结实现用 ValueError 报「不可定档」
+        error = str(exc)
+    if "expect_error" in spec:
+        checks.append(_scenario_check("raises_expected_error", True, bool(error)))
+        checks.append(_scenario_check("error_mentions", True, spec["expect_error"] in error))
+    else:
+        checks.append(_scenario_check("selection_returned", True, selection is not None))
+        if selection is not None:
+            readings = selection["flat_readings"]
+            usable = [r for r in readings if r["usable"]]
+            checks.append(_scenario_check("verdict", spec["expect_verdict"], selection["verdict"]))
+            checks.append(
+                _scenario_check("selected_ms", spec["expect_selected_ms"], selection["selected_ms"])
+            )
+            checks.append(
+                _scenario_check("usable_steps", spec["expect_usable_steps"], len(usable))
+            )
+            if "expect_selected_saturation" in spec:
+                chosen = next(
+                    r for r in readings if r["exposure_ms"] == selection["selected_ms"]
+                )
+                checks.append(
+                    _scenario_check(
+                        "selected_saturation_pixels",
+                        spec["expect_selected_saturation"],
+                        chosen["saturation_pixels"],
+                    )
+                )
+                checks.append(
+                    _scenario_check(
+                        "saturation_zero_enforced", True, chosen["saturation_pixels"] == 0
+                    )
+                )
+    return {
+        "scenario": name,
+        "sim": True,
+        "description": spec["description"],
+        "ladder_input": [
+            {"exposure_ms": e, "flat_peak": peaks[e], "saturation_pixels": sats[e]}
+            for e in sorted(peaks)
+        ],
+        "highest_unsaturated_ms": max(unsaturated) if unsaturated else None,
+        "selected_ms": selection["selected_ms"] if selection else None,
+        "verdict": selection["verdict"] if selection else None,
+        "error": error,
+        "checks": checks,
+        "ok": all(c["ok"] for c in checks),
+    }
+
+
+def _sim_row_from_file(path: Path) -> dict[str, Any]:
+    """读一份显式标注 ``sim=true`` 的合成阶梯文件，只回显定档结果，不做期望断言。"""
+    if not path.exists():
+        raise FileNotFoundError(f"合成阶梯输入不存在：{path}")
+    payload = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(payload, dict) or payload.get(SIM_INPUT_FLAG) is not True:
+        raise ValueError(
+            f"合成阶梯输入必须自带 \"{SIM_INPUT_FLAG}\": true 标记，避免把现场读数误当模拟输入：{path}"
+        )
+    module = _load_pupil_gate_module()
+    peaks = {float(e): int(p) for e, p in payload["flat_peaks"].items()}
+    sats = {float(e): int(s) for e, s in payload["flat_saturation_pixels"].items()}
+    unsaturated = [e for e in peaks if sats.get(e, 0) == 0]
+    selection: dict[str, Any] | None = None
+    error = ""
+    try:
+        selection = module.select_exposure_from_flats(peaks, sats)
+    except ValueError as exc:
+        error = str(exc)
+    return {
+        "scenario": f"provided:{path.name}",
+        "sim": True,
+        "description": "调用方提供的合成阶梯（无期望值，只回显冻结实现的定档结果）",
+        "ladder_input": [
+            {"exposure_ms": e, "flat_peak": peaks[e], "saturation_pixels": sats[e]}
+            for e in sorted(peaks)
+        ],
+        "highest_unsaturated_ms": max(unsaturated) if unsaturated else None,
+        "selected_ms": selection["selected_ms"] if selection else None,
+        "verdict": selection["verdict"] if selection else None,
+        "error": error,
+        "checks": [],
+        "ok": selection is not None or bool(error),
+    }
+
+
+def simulate_exposure_ladder(
+    scenarios: list[str] | None = None, sim_input: Path | None = None
+) -> dict[str, Any]:
+    """无相机条件下把段 2 曝光定档判定跑一遍（合成输入，``sim=true``）。
+
+    只调用段 2 脚本的冻结实现 ``select_exposure_from_flats``，不改动、不复制判定逻辑；
+    产物带 ``sim=true`` / ``live_input=false``，且拒绝写成 ``--live`` 读取的默认文件名。
+    """
+    module = _load_pupil_gate_module()
+    names = scenarios or list(SIM_EXPOSURE_SCENARIOS)
+    unknown = [n for n in names if n not in SIM_EXPOSURE_SCENARIOS]
+    if unknown:
+        raise ValueError(
+            f"未知合成场景 {unknown}；可用场景：{list(SIM_EXPOSURE_SCENARIOS)}"
+        )
+    rows = [_sim_scenario_row(module, name, SIM_EXPOSURE_SCENARIOS[name]) for name in names]
+    if sim_input is not None:
+        rows.append(_sim_row_from_file(sim_input))
+    return {
+        "sim": True,
+        "live_input": False,
+        "notice": (
+            "合成输入自检：不是现场读数，不得作为 --live 的 exposure_flats_json，"
+            "也不得写进任何会被 --live 读取的路径。"
+        ),
+        "rule_source": (
+            "scripts/slm/pupil_gate_capture_20261211.py:select_exposure_from_flats（冻结实现，"
+            "本自检只调用不复制）"
+        ),
+        "ladder_ms": [float(e) for e in module.EXPOSURE_LADDER_MS],
+        "target_window_counts": [
+            int(module.EXPOSURE_TARGET_MIN_COUNTS),
+            int(module.EXPOSURE_TARGET_MAX_COUNTS),
+        ],
+        "selection_rule_note": (
+            "冻结规则是「饱和=0 且在目标窗口内的最低档」，不是「第一个饱和之前的最后一档」；"
+            "单峰单调阶梯上两者不同（前者更低、更远离饱和边界），本自检按冻结规则断言，"
+            "highest_unsaturated_ms 只作对照。"
+        ),
+        "scenarios": rows,
+        "ok": all(row["ok"] for row in rows),
+    }
+
+
+def write_offline_artifact(path: Path, payload: dict[str, Any]) -> None:
+    """写离线自检产物；拒绝写成 ``--live`` 读取的默认平场文件名。"""
+    if path.name == "exposure_flats_q6.json":
+        raise ValueError(
+            "离线自检产物不得写成 --live 读取的默认文件名 exposure_flats_q6.json"
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _placeholder_paths(node: Any, prefix: str = "") -> list[str]:
+    """递归找出仍是模板占位符的字段路径。"""
+    hits: list[str] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            hits.extend(_placeholder_paths(value, f"{prefix}.{key}" if prefix else str(key)))
+    elif isinstance(node, list):
+        for idx, value in enumerate(node):
+            hits.extend(_placeholder_paths(value, f"{prefix}[{idx}]"))
+    elif node == TEMPLATE_PLACEHOLDER:
+        hits.append(prefix or "<root>")
+    return hits
+
+
+def run_onsite_check(preflight_json: Path | None = None) -> dict[str, Any]:
+    """现场一键自检（离线部分）：只读文件、不打开设备、不取锁。
+
+    覆盖四块盘 SHA、几何来源文件哈希、自检证据是否仍是模板、excluded 清单、段间间隔设置；
+    相机读回、暗场、漂移、平场读数等现场专属项单独列出，不在离线自检范围内。
+    """
+    items: list[dict[str, Any]] = []
+
+    def add(name: str, ok: bool | None, detail: str, requirement: str) -> None:
+        items.append(
+            {"item": name, "scope": "offline", "ok": ok, "detail": detail, "requirement": requirement}
+        )
+
+    plate_rows = verify_zero_order_plates()
+    add(
+        "zero_order_plates",
+        all(r["ok"] for r in plate_rows),
+        "；".join(
+            f"{r['plate']}={(r['actual_sha256'][:12] or 'MISSING')}" for r in plate_rows
+        ),
+        "四块冻结相位盘存在且 SHA-256 与预注册 §1.3 一致",
+    )
+
+    geometry_exists = GEOMETRY_JSON.exists()
+    geometry_sha = _file_sha256(GEOMETRY_JSON) if geometry_exists else ""
+    add(
+        "geometry_source_sha256",
+        geometry_exists and geometry_sha == EXPECTED_GEOMETRY_SHA256,
+        f"实际={(geometry_sha[:12] or 'MISSING')} 期望={EXPECTED_GEOMETRY_SHA256[:12]}",
+        "窗口③ 权威几何文件哈希与记录一致",
+    )
+    geometry_ok = True
+    geometry_detail = ""
+    try:
+        geometry = load_pupil_geometry()
+        geometry_detail = (
+            f"centre=({geometry['centre_panel_px'][0]}, {geometry['centre_panel_px'][1]}) "
+            f"Rx={geometry['radius_x_px']} Ry={geometry['radius_y_px']}"
+        )
+        geometry_ok = (
+            float(geometry["radius_x_px"]) > 0
+            and float(geometry["radius_y_px"]) > 0
+            and len(geometry["centre_panel_px"]) == 2
+        )
+    except PupilGeometryError as exc:
+        geometry_ok = False
+        geometry_detail = str(exc)
+    add("geometry_structure", geometry_ok, geometry_detail, "中心与两轴半径四键齐全且为正")
+
+    if preflight_json is None:
+        add(
+            "preflight_evidence",
+            None,
+            "未给 --preflight-json：现场生成后重跑本检查",
+            "自检证据不得仍是模板、不得残留占位符",
+        )
+    else:
+        try:
+            doc = json.loads(preflight_json.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            add("preflight_evidence", False, f"无法读取：{exc}", "自检证据可解析")
+        else:
+            is_template = doc.get(TEMPLATE_FLAG_KEY) is True if isinstance(doc, dict) else False
+            placeholders = _placeholder_paths(doc)
+            add(
+                "preflight_evidence",
+                isinstance(doc, dict) and not is_template and not placeholders,
+                f"template={is_template} 占位符字段={len(placeholders)}"
+                + (f" 例：{placeholders[:3]}" if placeholders else ""),
+                "自检证据不得仍是模板、不得残留占位符",
+            )
+
+    module = _load_pupil_gate_module()
+    shapes = tuple(module.SHAPES)
+    excluded_shapes = dict(module.EXCLUDED_SHAPES)
+    excluded_ok = (
+        EXCLUDED_SEGMENT_RECORD["state"] == "excluded"
+        and set(shapes) == {"star", "cross"}
+        and "annular" in excluded_shapes
+        and bool(str(excluded_shapes["annular"]).strip())
+    )
+    add(
+        "excluded_list",
+        excluded_ok,
+        f"本轮剔除={EXCLUDED_SEGMENT_RECORD['segment']}；执行形状={list(shapes)}；"
+        f"登记排除={sorted(excluded_shapes)}",
+        "段 1 登记 excluded 且带原因；annular 登记排除且带原因；执行形状为 star/cross",
+    )
+
+    defaults = parse_args([])
+    spacing_ok = (
+        SLM_OPEN_SPACING_MIN_S >= 200.0
+        and float(defaults.wait_until_idle) >= 60.0
+        and float(defaults.post_acquire_delay_s) >= 0.0
+        and float(defaults.segment_timeout_s) > 0.0
+    )
+    add(
+        "segment_spacing",
+        spacing_ok,
+        f"SLM 打开间隔下限={SLM_OPEN_SPACING_MIN_S}s；等待上限={defaults.wait_until_idle}s；"
+        f"段后延迟={defaults.post_acquire_delay_s}s；段超时={defaults.segment_timeout_s}s",
+        "SLM 打开间隔下限 ≥ 200 s，等待上限 ≥ 60 s，段后延迟 ≥ 0，段超时 > 0",
+    )
+
+    offline_failed = [i["item"] for i in items if i["ok"] is False]
+    return {
+        "scope": "offline",
+        "devices_opened": False,
+        "bench_lock_taken": False,
+        "items": items,
+        "onsite_only": [{"item": k, "requirement": v} for k, v in ONSITE_ONLY_ITEMS],
+        "failed": offline_failed,
+        "ok": not offline_failed,
+    }
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--live", action="store_true", help="打开设备执行采集（默认只预演）")
@@ -811,6 +1177,44 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         default=None,
         metavar="PATH",
         help="只写自检证据模板（几何按窗口③ 预填、实测字段占位、template=true），不预演也不打开设备",
+    )
+    p.add_argument(
+        "--onsite-check",
+        action="store_true",
+        help="现场一键自检（离线部分）：四块盘 SHA、几何来源哈希、模板是否被误填、excluded 清单、段间间隔",
+    )
+    p.add_argument(
+        "--onsite-check-out",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="把 --onsite-check 结果写成 JSON（不写则只打印）",
+    )
+    p.add_argument(
+        "--simulate-exposure-ladder",
+        action="store_true",
+        help="离线跑段 2 曝光定档判定（合成阶梯，sim=true；不打开设备）",
+    )
+    p.add_argument(
+        "--sim-scenario",
+        action="append",
+        default=None,
+        choices=sorted(SIM_EXPOSURE_SCENARIOS),
+        help="只跑指定合成场景（可重复；默认四个场景全跑）",
+    )
+    p.add_argument(
+        "--sim-exposure-flats",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="显式合成阶梯文件（必须自带 \"sim\": true），只回显定档结果",
+    )
+    p.add_argument(
+        "--sim-out",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="把合成自检结果写成 JSON（拒绝写成 exposure_flats_q6.json）",
     )
     return p.parse_args(argv)
 
@@ -840,6 +1244,21 @@ def main(argv: list[str] | None = None) -> int:
         LOG.warning("已写自检证据模板：{}（template=true，完成实测后由脚本写入并经校验才可用于 --live）", out)
         print(json.dumps({"template_path": str(out), "template": True}, ensure_ascii=False))
         return 0
+    if args.onsite_check or args.simulate_exposure_ladder:
+        # 两个离线自检模式都不打开设备、不取锁；与 --live 同时给出即拒绝。
+        if args.live:
+            raise SystemExit("--onsite-check / --simulate-exposure-ladder 是离线自检，不得与 --live 同时给出")
+        if args.onsite_check:
+            report = run_onsite_check(args.preflight_json)
+            if args.onsite_check_out is not None:
+                write_offline_artifact(args.onsite_check_out, report)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0 if report["ok"] else 1
+        sim = simulate_exposure_ladder(args.sim_scenario, args.sim_exposure_flats)
+        if args.sim_out is not None:
+            write_offline_artifact(args.sim_out, sim)
+        print(json.dumps(sim, ensure_ascii=False, indent=2))
+        return 0 if sim["ok"] else 1
     if args.dry_run:
         args.live = False
     if args.out_root is None:
