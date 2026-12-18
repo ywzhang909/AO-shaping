@@ -24,6 +24,8 @@
 
 **待定项：无。** 四盘身份均可确认，没有需要单独挂起的盘。
 
+**「路径修正而非内容变更」的反证**：登记的源相位盘 `{star,cross}_transfer_phase_rad.npy` 与同目录 `{star,cross}_final_phase_rad.npy` 是**逐字节相同的文件**——`star` 两份同为 `9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c`，`cross` 两份同为 `f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0`（均 18 432 128 B）。也就是说，`phases/` 下的 `transfer` 与 `final` 两个名字指向同一份相位，这批产物从未被重新计算或改写；本次修正只把登记从已消失的 `target_phase_tool_20261211/phases/*_gray993.npy` 指回其生成输入，内容层面零变更。
+
 补充：`net_tto` 两盘的源相位盘存在于提交 `841ea654` 的 git 对象库（`net_tto_phase_rad.npy`，`af4ef3afb34b2ef5…` / `79239983c855d7cf…`），把冻结量化作用其上同样逐位得到冻结灰度码；这两块不是必须重建的盘，记录在此只作旁证。
 
 ## 3. 可复现核对（照抄即可跑）
