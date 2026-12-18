@@ -468,6 +468,80 @@ class TestMeasureBox:
 # ---------------------------------------------------------------------------
 # 计划 (dry-run)
 # ---------------------------------------------------------------------------
+class TestBeamCenterOverride:
+    """``--beam-center`` 覆盖冻结照明中心 (v4 刀口实测值临时几何用)。
+
+    语义: 空串 = 冻结 ``BEAM_CENTER_PANEL``; ``'x,y'`` = 面板 px 整数覆盖;
+    格式错误必须报错而不是静默回退 —— 中心猜错会让整份 GS 计划一致地偏,
+    且没有任何一处报错。
+    """
+
+    def test_default_is_frozen_constant(self):
+        from ao_shaping.utils.slm.bench_constants import BEAM_CENTER_PANEL
+
+        args = build_parser().parse_args(["--dry-run", *_DRY_PITCH])
+        assert build_bench(args).beam_center_panel == (
+            int(BEAM_CENTER_PANEL[0]),
+            int(BEAM_CENTER_PANEL[1]),
+        )
+
+    def test_override_is_used(self):
+        args = build_parser().parse_args(
+            ["--dry-run", *_DRY_PITCH, "--beam-center", "1016,718"]
+        )
+        assert build_bench(args).beam_center_panel == (1016, 718)
+
+    def test_whitespace_is_tolerated(self):
+        args = build_parser().parse_args(
+            ["--dry-run", *_DRY_PITCH, "--beam-center", " 1016 , 718 "]
+        )
+        assert build_bench(args).beam_center_panel == (1016, 718)
+
+    @pytest.mark.parametrize("bad", ["1016", "1016;718", "a,718", "0,718", "1016,-3"])
+    def test_bad_format_fails_loudly(self, bad):
+        args = build_parser().parse_args(["--dry-run", *_DRY_PITCH, "--beam-center", bad])
+        with pytest.raises(SystemExit):
+            build_bench(args)
+
+
+class TestBeamFootprintOffset:
+    """``--beam-footprint-offset``: 只记录「真光相对圆盘偏了多少」, 不改相位放置。
+
+    存在理由: 2026-12-16/17 刀口证据与冻结几何冲突。它必须可以被如实记进产物,
+    又绝不能偷偷挪动相位 —— 两者混在一个开关里会让「盘放这儿、光其实在别处」
+    变成「参数看着对、结论其实不成立」。
+    """
+
+    def test_default_is_none(self):
+        args = build_parser().parse_args(["--dry-run", *_DRY_PITCH])
+        assert build_bench(args).beam_footprint_offset_px is None
+
+    def test_offset_is_recorded(self):
+        args = build_parser().parse_args(
+            ["--dry-run", *_DRY_PITCH, "--beam-footprint-offset=-42,18"]
+        )
+        assert build_bench(args).beam_footprint_offset_px == (-42, 18)
+
+    def test_offset_does_not_move_the_phase(self):
+        base = build_bench(build_parser().parse_args(["--dry-run", *_DRY_PITCH]))
+        shifted = build_bench(
+            build_parser().parse_args(
+                ["--dry-run", *_DRY_PITCH, "--beam-footprint-offset=-42,18"]
+            )
+        )
+        assert shifted.beam_center_panel == base.beam_center_panel
+        assert shifted.pupil_side_px == base.pupil_side_px
+
+    @pytest.mark.parametrize("bad", ["-42", "-42;18", "a,18"])
+    def test_bad_format_fails_loudly(self, bad):
+        # 负偏移首字符是 '-'，必须用 ``--opt=value`` 形式，否则会被当成选项名。
+        args = build_parser().parse_args(
+            ["--dry-run", *_DRY_PITCH, f"--beam-footprint-offset={bad}"]
+        )
+        with pytest.raises(SystemExit):
+            build_bench(args)
+
+
 class TestPlan:
     def test_plan_carries_everything_the_dry_run_must_show(self):
         args = build_parser().parse_args(["--dry-run", *_DRY_PITCH])

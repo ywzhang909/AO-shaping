@@ -488,6 +488,9 @@ class Bench:
     beam_center_panel: tuple[int, int]
     beam_radius_px: float
     camera_pixel_um: float
+    #: 诊断几何: 真实照明足迹相对 ``beam_center_panel`` 的偏移 (面板 px);
+    #: ``None`` = 照明足迹按 ``beam_center_panel`` 处理 (冻结几何的默认)。
+    beam_footprint_offset_px: tuple[int, int] | None = None
 
     @property
     def pupil_side_px(self) -> int:
@@ -517,6 +520,43 @@ class Bench:
         while n < need:
             n *= 2
         return int(n)
+
+
+def parse_footprint_offset(raw: str) -> tuple[int, int] | None:
+    """诊断几何: 真实照明足迹相对 ``--beam-center`` 的面板 px 偏移。
+
+    只做解析, 不碰设备、不参与相位计算。空串表示「照明足迹按 ``--beam-center``
+    处理」; 给了 ``'dx,dy'`` 就把这个偏移原样记进 ``run_config.json``, 让后续
+    分析知道「圆盘放这里, 但真光其实偏了这么多」—— 不静默当成零偏移。
+    """
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    try:
+        xs, ys = text.split(",")
+        dx, dy = int(xs.strip()), int(ys.strip())
+    except ValueError as exc:
+        raise SystemExit(f"--beam-footprint-offset 应为 'dx,dy' 整数, 收到: {text!r}") from exc
+    return (dx, dy)
+
+
+def _resolve_beam_center(args: argparse.Namespace) -> tuple[int, int]:
+    """照明中心: ``--beam-center 'x,y'`` 覆盖冻结常量; 空串 = 冻结值。
+
+    只做解析, 不碰设备。格式错误立即报错而不是静默回退到冻结值 ——
+    几何中心一旦猜错, 整份 GS 计划都会偏, 而没有任何一处报错。
+    """
+    raw = str(getattr(args, "beam_center", "") or "").strip()
+    if not raw:
+        return (int(BEAM_CENTER_PANEL[0]), int(BEAM_CENTER_PANEL[1]))
+    try:
+        xs, ys = raw.split(",")
+        cx, cy = int(xs.strip()), int(ys.strip())
+    except ValueError as exc:
+        raise SystemExit(f"--beam-center 应为 'x,y' 整数, 收到: {raw!r}") from exc
+    if cx <= 0 or cy <= 0:
+        raise SystemExit(f"--beam-center 坐标应为正, 收到: {raw!r}")
+    return (cx, cy)
 
 
 def build_bench(args: argparse.Namespace) -> Bench:
@@ -573,7 +613,10 @@ def build_bench(args: argparse.Namespace) -> Bench:
         wavelength_nm=wavelength_nm,
         focal_m=float(focal),
         panel_shape=(SLM_PANEL_H, SLM_PANEL_W),
-        beam_center_panel=(int(BEAM_CENTER_PANEL[0]), int(BEAM_CENTER_PANEL[1])),
+        beam_center_panel=_resolve_beam_center(args),
+        beam_footprint_offset_px=parse_footprint_offset(
+            getattr(args, "beam_footprint_offset", "")
+        ),
         beam_radius_px=float(args.beam_radius_px),
         camera_pixel_um=camera_pixel_um,
     )
@@ -1957,6 +2000,10 @@ def build_plan(args: argparse.Namespace, bench: Bench) -> dict[str, Any]:
             "panel_shape": list(bench.panel_shape),
             "panel_pitch_um": SLM_PITCH_M * 1e6,
             "beam_center_panel": list(bench.beam_center_panel),
+            "beam_footprint_offset_px": (
+                None if bench.beam_footprint_offset_px is None
+                else list(bench.beam_footprint_offset_px)
+            ),
             "beam_radius_px": bench.beam_radius_px,
             "pupil_side_px": bench.pupil_side_px,
             "camera_pixel_um": bench.camera_pixel_um,
@@ -4144,6 +4191,14 @@ def build_parser() -> argparse.ArgumentParser:
                         "inf = 显式平场")
     p.add_argument("--beam-radius-px", type=float, default=float(BEAM_RADIUS_PANEL),
                    help=f"照明半径 (面板 px, 默认 {BEAM_RADIUS_PANEL})")
+    p.add_argument("--beam-center", type=str, default="",
+                   help="照明中心 (面板 px, 'x,y'); 默认 = 冻结 BEAM_CENTER_PANEL。"
+                        "⚠️ 改这里只挪照明圆盘的放置位置 (phase 嵌在圆盘内), "
+                        "真实的照明足迹偏移另由 --beam-footprint-offset 表达")
+    p.add_argument("--beam-footprint-offset", type=str, default="",
+                   help="真实照明足迹相对 --beam-center 的面板 px 偏移 \'dx,dy\'"
+                        " (诊断几何用; 只记录进产物, 不改变相位放置)。负值须写成 "
+                        "--beam-footprint-offset=-42,18 (首字符 '-' 会被当成选项名)")
     p.add_argument("--wavelength-nm", type=float, default=0.0,
                    help="波长 (nm); 0 = 读驱动包里的 DEFAULT_WAVELENGTH_NM (不 import)")
     p.add_argument("--camera-pixel-um", type=float, default=0.0,
