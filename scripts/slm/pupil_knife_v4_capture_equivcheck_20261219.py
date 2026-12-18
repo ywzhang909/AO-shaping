@@ -194,7 +194,7 @@ def run(out_root: Path) -> int:
                 try:
                     dev.close()
                     release[name] = True
-                except Exception:  # noqa: BLE001
+                except Exception:
                     release[name] = False
         manifest["device_release"] = release
 
