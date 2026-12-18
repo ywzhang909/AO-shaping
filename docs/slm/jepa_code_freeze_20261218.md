@@ -21,6 +21,24 @@
 - 冻结之后除了新建本说明文件与指纹文件，`src/ml/jepa/`、`scripts/ml/jepa/`、
   `tests/ao_shaping/ml/jepa/` 没有任何改动。
 
+### 指纹清单的三处更正
+
+指纹清单初版有 3 行哈希是写入时的笔误，对应的对象在仓库中不存在：
+
+| 文件 | 初版（笔误） | 更正后 |
+| --- | --- | --- |
+| `scripts/ml/jepa/compare_arms.py` | `cc4cb2d2d6e7…` | `836823e56f6e…` |
+| `src/ml/jepa/bench/baselines_b.py` | `8e456068fddd…` | `e937cbac94af…` |
+| `src/ml/jepa/bench/task_b.py` | `3fad82808d43…` | `32173e886a22…` |
+
+三处更正的对象内容与工作树及 HEAD 一致（更正后逐行以 `git hash-object <path>`
+与 `git rev-parse HEAD:<path>` 复核，27 行全部对上），**不涉及任何代码改动，
+不触发重跑**。
+
+核对方式：这三处是人工逐行比对发现的，不是由某个校验工具判定通过——仓库内
+没有把指纹清单纳入自动校验的脚本或测试，上面「27 行全部对上」是本次手工
+执行 `git hash-object` / `git rev-parse` 临时脚本逐行核对的结果。
+
 ## 冻结后已重跑的范围
 
 | 改动 | 影响 | 处置 |
@@ -32,8 +50,9 @@
   口径是“越接近 0 越好”，而该量恒不为正（参照是理想二值目标掩膜），
   所以“更接近 0”等价于“更大”；原 `"lower"` 让单侧检验的方向反了。此改动
   只影响统计方向，不影响任何指标的数值、场景划分、臂的实现与训练，故只需
-  重跑 `compare_arms.py`，学习臂与基线产物一律不动。依据见
-  `docs/slm/jepa_task_a_metric_reference_20261218.md`。
+  重跑 `compare_arms.py`，学习臂与基线产物一律不动。推导见
+  `docs/slm/jepa_task_a_metric_reference_20261218.md`，指标定义与冻结口径见
+  `docs/slm/jepa_offline_protocol_20261217.md` §3.3。
 
 ## 不在此列
 
