@@ -453,6 +453,31 @@ REPORTS: dict[str, ReportProvenance] = {
             "Temp\\opencode\\cam_ae_fix_20261204\\（不入库）。"
         ),
     ),
+    "report/shape_trials/r2_r3_contract_20261218/r2_r3_contract_20261218.md": ReportProvenance(
+        script="scripts/slm/forward_obs_eq_coordinate_contract_20261218.py",
+        command=(
+            "$env:AO_SKIP_CUBLAS_PRELOAD='1'; $env:PYTHONPATH='src'; "
+            ".venv\\Scripts\\python.exe "
+            "scripts/slm/forward_obs_eq_coordinate_contract_20261218.py "
+            "--out data/debug/r2_r3_r6_offline/20261218"
+        ),
+        environment=(
+            "离线；只读冻结检查点与现有采集，未打开也未占用 SLM/CCD/激光"
+        ),
+        note=(
+            "R2 观测方程预注册与 R3 坐标域契约草案，附 R6 自动微分一致性。"
+            "预注册方程四项只有 dark 有独立读数（0.10 ms 挡光 20 帧，窗内 0.3159 counts、"
+            "中位 0.0）；冻结 predict() 实现为 sampled*gain + background + bias_counts/exposure，"
+            "曝光不进光信号项，与预注册方程分母口径互不相容，在拟合用的 0.0966/0.239 ms 上"
+            "给出 10.74/7.08 counts 加性偏移，对应实测无光 0.30 counts。"
+            "冻结前向在 0.05 至 0.80 ms 上信号项恒定、均值单调下降 43.2%。"
+            "R3 落成三域定义与四断言：A1 90.077 度、A2 0.0423 面板像元、A3 7.1e-15 CCD px 通过，"
+            "A4 ramp 与 blaze2d 疑似轴交换判不通过，只登记不改冻结 ramp_matrix。"
+            "R6 方向导数 2.32e-5、逐像素 2.69e-3、非零梯度占比 0.625，判通过；"
+            "单像素差分须扫 eps，float32 谷底在 1e-2 至 1e-1 rad。"
+            "R1 未双通过的限制条件贯穿全部读数。"
+        ),
+    ),
     "report/shape_trials/forward_baseline_20261210/forward_baseline_20261210.md": ReportProvenance(
         script="scripts/slm/eval_forward_prediction_baseline_20261210.py",
         command=(
