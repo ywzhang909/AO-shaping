@@ -466,6 +466,39 @@ REPORTS: dict[str, ReportProvenance] = {
             "扣台基/扣零级的诊断口径一律与冻结判据并列，不构成翻案。"
         ),
     ),
+    "report/shape_trials/jepa_offline_task_a_slm_shaping_20261218.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；纯仿真，未占用SLM/CCD/激光/DM",
+        note=(
+            "任务A（2f SLM 远场整形）JEPA 系列对照报告：36 个测试场景 × 5 种子，"
+            "主判据 shape_sum_delta。监督 U-Net 相对平场中位改善 +0.1123（31/36，p=8.7e-06，dz=1.14），"
+            "JEPA 表征探针相对平场无差别（p=0.50），潜世界模型的增益在去掉动作分支后原样保留、"
+            "仅在去掉物理先验时消失（p=0.73），按协议记为 H0 负结果。"
+            "配对检验在场景层面进行（先跨种子取均值）；各臂 config.json 的 split_sha256 随 seed 字段变化，"
+            "但 5 个种子的 36 个测试场景描述符逐项相同，划分未漂移。"
+        ),
+        extra_scripts=(
+            "scripts/ml/jepa/baseline_task_a.py",
+            "scripts/ml/jepa/run_task_a.py",
+        ),
+    ),
+    "report/shape_trials/jepa_offline_task_b_dm_wfless_20261218.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；纯仿真，未占用SLM/CCD/激光/DM",
+        note=(
+            "任务B（DM 无波前校正）JEPA 系列对照报告：20 个测试场景 × 5 种子，主指标 Strehl。"
+            "B1 按协议 §4.2 原文修正为成对扰动 SPGD（原实现误为单坐标下降，属实现缺陷），"
+            "修正后中位 ΔStrehl +0.0191（93/100，p=9.2e-17），显著优于随机搜索与 JEPA 臂，"
+            "JEPA 系列按协议记为 H0 负结果。环境可解性由 oracle_check.json 与 solvable_subset.json 实测确认。"
+            "24 次预算可达 oracle 增益中位 12.6%，为诊断口径、不参与冻结判据判定。"
+            "运行必须以 --splits 显式指定冻结划分文件，否则 split_sha256 漂移。"
+        ),
+        extra_scripts=(
+            "scripts/ml/jepa/run_task_b.py",
+            "scripts/ml/jepa/sign_probe_b.py",
+            "scripts/ml/jepa/solvable_subset_b.py",
+        ),
+    ),
     "report/shape_trials/r2_r3_contract_20261218/r2_r3_contract_20261218.md": ReportProvenance(
         script="scripts/slm/forward_obs_eq_coordinate_contract_20261218.py",
         command=(
