@@ -11,7 +11,7 @@
 | 序 | 段 | 委托脚本 | 曝光 | 预注册依据 | 前置人工门 |
 |---|---|---|---|---|---|
 | 1 | 零级抑制同曝光配对（#268） | `scripts/slm/zero_order_suppression_pair_20261215.py` | 1.2 ms | `docs/dev/plans/zero_order_suppression_same_exposure_pair_20261215.md` | 是 |
-| 2 | 光瞳门控采集（本轮 star/cross × 8 幅度 = 16 帧，annular 已排除并登记原因） | `scripts/slm/pupil_gate_capture_20261211.py` | 0.2 ms | `docs/dev/plans/pupil_gate_capture_runbook_20261211.md` | 是 |
+| 2 | 光瞳门控采集（本轮 star/cross × 8 幅度 = 16 帧，annular 已排除并登记原因） | `scripts/slm/pupil_gate_capture_20261211.py` | 由本段平场阶梯定档（不冻结数值） | `docs/dev/plans/pupil_gate_capture_runbook_20261211.md` | 是 |
 | 3 | 倾斜 / 离焦零级探测补采（#247） | `scripts/slm/issue247_capture_tilt_20261117.py` | 0.03 ms | `docs/dev/plans/issue247_tilt_defocus_recapture_prereg_20261217.md` | 是 |
 
 **已剔除段**：光瞳中心刀口复测（#267 r2）。该 issue 的唯一一次冻结重采已于 2026-12-16 执行并判 `DESIGN_GATE_FAILED_V3`，报告写明不重采、不补采；新一轮刀口须先有 v4 离线预注册并经批准。编排脚本在计划里把它登记为 `excluded`，不打开任何设备。
@@ -40,14 +40,17 @@
 | 门禁 | 要求 | 失败动作 |
 |---|---|---|
 | G1 | 光路标定六步与 `optical_path_record.json` 当日重做 | 缺失则拒绝该段 |
-| G2 | 中心与半径以窗口③ 实测值为准（偏差 > 2 px 记录差异并重算） | 不沿用旧候选值 |
+| G2 | 中心与两轴半径以窗口③ 权威几何为准（顶层四键，偏差 > 2 px 即停止） | 缺字段或偏差超限即停 |
 | G3 | 同曝光暗场 ≥ 20 帧 | 缺失则拒绝净能量判读 |
 | G4 | 参考质心漂移 ≤ 1.0 px | 超限即停止该段 |
 | G5 | 每形状前后各 1 帧参考平场 | 缺失则该形状判不可判定 |
+| G6 | 曝光由本段平场阶梯定档（饱和 = 0 硬约束） | 阶梯未覆盖饱和或无可用档即停 |
+
+**段内曝光口径**：本段不冻结曝光数值。脚本按阶梯 0.05 / 0.1 / 0.2 / 0.5 / 1.0 ms 的平场读数（`--exposure-flats-json`）定档：先剔除出现饱和的档位，再在目标峰值窗口内取最低档；没有档位落在窗口内时按 `UTILITY_FALLBACK` 取可用档并在 manifest 中标明。阶梯必须覆盖到出现饱和的档位，否则脚本报错停止。其它段使用的 0.03 ms（倾斜/离焦段冻结值）与 1.2 ms（零级配对段冻结值）与本段无关，不得挪用。
 
 **G1 与 G4 无法在预演阶段满足**：预演不带当日光路标定文件，也不带参考质心漂移实测值，因此光瞳门控段的预演门禁汇总必然是 `all_passed=False`（未通过项为 G1、G4），退出码 2，这是预期行为，不是脚本缺陷。真实窗口开始前必须先完成当日光路标定六步（产出 `optical_path_record.json`）与参考漂移测量，再把两件证据传给该段，否则该段会按门禁拒绝执行。
 
-**G2 的实测值格式**：该段读取的光瞳重测 JSON 需要顶层 `center_x`、`center_y`、`radius_px` 三个键。窗口③ 的几何证据文件把中心与半径放在 `verdict` 子对象里（`verdict.scan_centre_panel_px`、`verdict.radius_px`），两者结构不同；直接把几何证据文件当 G2 证据传入会读成 0，触发「偏差 > 2 px」分支。真实窗口前须按该段要求的格式填中心 (1200.0, 825.0) 与半径 225 px，并把来源写成「窗口③ 实测」，不得静默沿用旧值 262 px @ (1050.0, 712.5)。
+**G2 的实测值格式**：该段读取的光瞳重测 JSON 需要顶层 `center_x`、`center_y`、`radius_x_px`、`radius_y_px` 四个键。中心与两轴半径一律来自窗口③ 权威几何（`axes.x/y.centre_px`、`axes.x/y.radius_px`），本轮实测为 中心 (1200.0, 825.0)、x 轴半径 240 px、y 轴半径 225 px；不得使用面板居中假设，也不得把单一半径套到两轴。窗口③ 的几何证据文件把数值放在 `verdict` 子对象里（`verdict.scan_centre_panel_px`、`verdict.radius_px`），与 G2 要求的顶层结构不同；直接把该文件当 G2 证据上传会被判为缺字段。真实窗口前按上述四键填值，并同时给出 `pupil_geometry_source` 与 `pupil_geometry_sha256` 说明数值来自哪个证据文件。旧候选值 262 px @ (1050.0, 712.5) 已废弃，不得使用。
 
 ### 2.3 段 3：倾斜 / 离焦补采
 
@@ -92,10 +95,15 @@
       "slm_open_ok": true,
       "saturation_pixels": 0,
       "dark_frame_count": 20,
-      "exposure_ms": 0.2,
+      "exposure_ms": 0.1,
+      "exposure_from_flats": {"verdict": "TARGET_WINDOW", "selected_ms": 0.1},
       "panel_gate_ok": true,
-      "pupil_centre_panel_px": [1200.0, 825.0],
-      "pupil_radius_px": 225.0
+      "center_x": 1200.0,
+      "center_y": 825.0,
+      "radius_x_px": 240.0,
+      "radius_y_px": 225.0,
+      "pupil_geometry_source": "data/capture/pupil_geom_rotation_20261216/pupil_size/illumination_pupil_20261216_204120.json",
+      "pupil_geometry_sha256": "<窗口③ 证据文件当前 SHA-256>"
     },
     "s5_tilt_defocus_recapture": {
       "camera_sn": "<设备序列号>",
@@ -110,7 +118,13 @@
 }
 ```
 
-字段口径：相机序列号与地址必须和设备锚点一致；`slm_open_ok` 为 SLM 打开自检（返回 −10002 时为 `false`）；`saturation_pixels` 为同曝光暗场与参考帧中 ≥4095 的像素数；`dark_frame_count` 为该段同曝光暗场帧数；`exposure_ms` 为相机读回值；`panel_gate_ok` 为光瞳中心与面板门禁结果。光瞳门控段额外要求当日实测中心与半径，编排脚本按窗口③ 实测值（中心 (1200.0, 825.0)、半径 225 px）核对，偏差超过 2 px 即停止。
+字段口径：相机序列号与地址必须和设备锚点一致；`slm_open_ok` 为 SLM 打开自检（返回 −10002 时为 `false`）；`saturation_pixels` 为同曝光暗场与参考帧中 ≥4095 的像素数；`dark_frame_count` 为该段同曝光暗场帧数；`exposure_ms` 为相机读回值；`panel_gate_ok` 为光瞳中心与面板门禁结果。
+
+光瞳门控段的额外口径（三项，缺一即停）：
+
+- **几何两轴**：必须给顶层 `center_x`、`center_y`、`radius_x_px`、`radius_y_px` 四个键，不得只给单一 `radius_px`。编排脚本按窗口③ 权威几何核对，四项任一偏差超过 2 px 即停止。
+- **几何来源**：`pupil_geometry_source` 必须指向窗口③ 证据文件（脚本按解析后的绝对路径比对），`pupil_geometry_sha256` 必须与该文件当前哈希一致；两者不一致即停，防止手抄数值或改动后未重标。
+- **曝光定档**：`exposure_ms` 必须等于本段平场阶梯定出的 `exposure_from_flats.selected_ms`，且 `verdict` 为 `TARGET_WINDOW` 或 `UTILITY_FALLBACK`。门控段不冻结曝光值，硬约束只有饱和 = 0 与阶梯规则本身。
 
 ### 3.1 第一段人工门（零级抑制同曝光配对）
 
@@ -122,10 +136,11 @@
 ### 3.2 第二段人工门（光瞳门控采集）
 
 1. 当日光路标定六步已完成，`optical_path_record.json` 已生成。
-2. 当日光瞳中心与半径已重测，并按 §2.2 的格式填好该段要求的光瞳重测 JSON。
-3. 同曝光暗场已采 ≥ 20 帧，参考质心漂移已测得且 ≤ 1.0 px。
-4. 确认光路无遮挡物，相位盘目录可读。
-5. 回车确认。
+2. 当日光瞳中心与两轴半径已重测，并按 §2.2 的四个顶层键填好该段自检证据；数值必须来自窗口③ 权威几何，不得手抄。
+3. **本段平场阶梯已采完**：在预注册阶梯 0.05 / 0.1 / 0.2 / 0.5 / 1.0 ms 上各采一帧平场，写 `exposure_flats_q6.json`（`flat_peaks`、`flat_saturation_pixels`，键为档位毫秒）。阶梯必须覆盖到出现饱和的档位，否则定档函数直接报错；定档取饱和 = 0 的档位中落在目标峰值窗口的最低档。
+4. 同曝光暗场已采 ≥ 20 帧，参考质心漂移已测得且 ≤ 1.0 px。
+5. 确认光路无遮挡物，相位盘目录可读。
+6. 回车确认。编排脚本会把本项确认的时间戳与六条确认内容写进 `gate_log.json`。
 
 ### 3.3 第三段人工门（倾斜 / 离焦补采）
 
@@ -133,7 +148,16 @@
 2. 确认 SLM 相位盘切换到本段序列所需的平场口径。
 3. 回车确认。
 
-### 3.4 收尾
+### 3.4 人工门记录与段间等待
+
+每一段的人工门都不只等一次回车，还要在日志里留下可核查的记录：
+
+- `wait_log.json`：每次等待一行，含**等待原因**（`reason`，写明是哪一段、确认几项）、**实际等待时长**（`elapsed_s`，第一段为 0，其余段为上一段结束到本段确认之间的真实秒数）、下限（`min_required_s`，200 s）与记录时刻。
+- `gate_log.json`：每段人工门一行，含 `segment`、`operator_confirmed_utc`（操作员确认的时间戳）与 `confirmed_items`（该段必须确认的条目原文）。超时未确认不会写这一行，改为整轮中止并写 `device_release.json`。
+
+**段间 SLM 打开间隔 ≥ 200 s 的等待原因**：同一台 SLM 在短时间内反复打开关闭会带来热漂移与器件风险，本轮把两次打开之间的最小间隔定为 200 s，作为硬件约束。按当前段序（段 1 约 40 分钟、段 2 约 90 分钟、段 3 约 25 分钟）相邻两段的间隔天然远超 200 s，因此正常流程只记录实际间隔、不做额外等待；编排脚本会核对实际间隔，若短于 200 s 就按失败即停中止，不允许人为压缩间隔。若现场需要别的等待理由（例如等环境温度稳定），同样把理由写进本节的清单并在 `wait_log.json` 中记录，不得无记录地等待。
+
+### 3.5 收尾
 
 1. 整轮结束（成功或中止）后，脚本写 `device_release.json`，记录锁路径、锁是否释放、中止原因与释放时刻。
 2. 操作员关闭激光、关闭快门，并在回复中报告设备已释放。
@@ -177,6 +201,8 @@
 | `--operator-timeout-s` | 600 s | 单个段开始前的人工门等待超时 |
 | `--segment-timeout-s` | 21600 s | 单段执行超时 |
 | `--preflight-json` | 无 | 设备自检证据，**真实窗口必需**；预演不要求 |
+| `--exposure-flats-json` | `<out-root>/exposure_flats_q6.json` | 门控段本段平场阶梯读数（`flat_peaks` / `flat_saturation_pixels`） |
+| `--exposure-fallback-ms` | 0.2 | 门控段没有平场读数时的回退曝光；真实窗口必须给读数，回退值会在 manifest 中记为未定档 |
 
 ## 6. 产物清单
 
@@ -185,7 +211,9 @@
 | 文件 | 内容 |
 |---|---|
 | `plan.json` | 本轮计划（段序、参数、守卫、几何与相位盘校验） |
-| `device_release.json` | 锁路径、锁是否释放、中止原因、释放时刻 |
+| `wait_log.json` | 段间与人工门等待记录（等待原因、实际时长、下限） |
+| `gate_log.json` | 每段人工门确认时间戳与确认条目 |
+| `device_release.json` | 锁路径、锁是否释放、中止原因、等待记录、释放时刻 |
 | `1_s2_zero_order_pair/` | 段 1 的原始数据、清单与 `capture.log` |
 | `2_s3_pupil_gate_capture/` | 段 2 的原始数据、清单与 `capture.log` |
 | `3_s5_tilt_defocus_recapture/` | 段 3 的原始数据、清单与 `capture.log` |

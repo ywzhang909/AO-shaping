@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -48,31 +49,41 @@ class _FakeLock:
 class _Harness:
     """把编排脚本的外部副作用全部替换成可观测的假件。"""
 
+    #: 测试用的门控段定档曝光（ms）；真实值由本段平场读数决定，脚本里不写死
+    PUPIL_EXPOSURE: float = 0.1
+
     def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         self.tmp = tmp_path
         self.out_root = tmp_path / "run"
         self.preflight_path = tmp_path / "preflight.json"
+        segments: dict[str, Any] = {}
+        for key in list(merged.EXPOSURE_LIMITS_MS) + ["s3_pupil_gate_capture"]:
+            segments[key] = {
+                "camera_sn": merged.CAMERA_SN,
+                "camera_ip": merged.CAMERA_IP,
+                "slm_open_ok": True,
+                "saturation_pixels": 0,
+                "dark_frame_count": merged.DARK_FRAME_MIN[key],
+                "exposure_ms": (
+                    self.PUPIL_EXPOSURE
+                    if key == "s3_pupil_gate_capture"
+                    else merged.EXPOSURE_LIMITS_MS[key]
+                ),
+                "panel_gate_ok": True,
+            }
+        gate = segments["s3_pupil_gate_capture"]
+        gate["center_x"] = merged.PUPIL_SCAN_CENTRE_PANEL[0]
+        gate["center_y"] = merged.PUPIL_SCAN_CENTRE_PANEL[1]
+        gate["radius_x_px"] = merged.PUPIL_RADIUS_X_PX
+        gate["radius_y_px"] = merged.PUPIL_RADIUS_Y_PX
+        gate["exposure_from_flats"] = {
+            "verdict": "TARGET_WINDOW",
+            "selected_ms": self.PUPIL_EXPOSURE,
+        }
+        gate["pupil_geometry_source"] = str(merged.GEOMETRY_JSON)
+        gate["pupil_geometry_sha256"] = merged.PUPIL_GEOMETRY["sha256"]
         self.preflight_path.write_text(
-            json.dumps(
-                {
-                    "segments": {
-                        key: {
-                            "camera_sn": merged.CAMERA_SN,
-                            "camera_ip": merged.CAMERA_IP,
-                            "slm_open_ok": True,
-                            "saturation_pixels": 0,
-                            "dark_frame_count": 20,
-                            "exposure_ms": exposure,
-                            "panel_gate_ok": True,
-                            "pupil_centre_panel_px": [1200.0, 825.0],
-                            "pupil_radius_px": 225.0,
-                        }
-                        for key, exposure in merged.EXPOSURE_LIMITS_MS.items()
-                    }
-                },
-                ensure_ascii=False,
-            ),
-            encoding="utf-8",
+            json.dumps({"segments": segments}, ensure_ascii=False), encoding="utf-8"
         )
         self.calls: list[tuple[str, list[str]]] = []
         self.gate_prompts: list[str] = []
@@ -124,13 +135,24 @@ def test_plan_segment_order_and_excluded(monkeypatch, tmp_path):
         "s3_pupil_gate_capture",
         "s5_tilt_defocus_recapture",
     ]
-    assert [s["exposure_ms"] for s in plan["segments"]] == [1.2, 0.2, 0.03]
+    assert [s["exposure_ms"] for s in plan["segments"]] == [1.2, None, 0.03]
+    assert [s["exposure_rule"] for s in plan["segments"]] == [
+        "frozen",
+        "from_segment_flats",
+        "frozen",
+    ]
     assert all(s["manual_gate_before"] for s in plan["segments"])
     assert plan["mode"] == "dry-run"
     assert plan["excluded"][0]["segment"] == "s1_pupil_knife_recheck"
     assert plan["excluded"][0]["state"] == "excluded"
     assert plan["geometry"]["exists"] is True
-    assert plan["geometry"]["radius_px"] == 225.0
+    # 中心与两轴半径来自窗口③ 权威文件，且两轴分开保存
+    assert plan["geometry"]["centre_panel_px"] == list(merged.PUPIL_SCAN_CENTRE_PANEL)
+    assert plan["geometry"]["radius_x_px"] == merged.PUPIL_RADIUS_X_PX
+    assert plan["geometry"]["radius_y_px"] == merged.PUPIL_RADIUS_Y_PX
+    assert "axes.x/y" in plan["geometry"]["radius_source"]
+    assert "radius_px" not in plan["geometry"]
+    assert plan["slm_open_spacing_min_s"] >= 200.0
 
 
 def test_plan_guard_argv_uses_frozen_exposure(monkeypatch, tmp_path):
@@ -148,6 +170,7 @@ def test_live_runs_all_segments_in_order_with_gates(monkeypatch, tmp_path):
     harness = _Harness(monkeypatch, tmp_path)
     monkeypatch.setattr(merged, "manual_gate", harness.gate_recorder())
     plan = _plan(harness)
+    plan["slm_open_spacing_min_s"] = 0.0  # 测试无真实等待，仅走通流程
     rc = merged.run_live(plan, _args(preflight_json=harness.preflight_path))
     assert rc == 0
     assert [Path(c[0]).as_posix() for c in harness.calls] == [
@@ -182,28 +205,33 @@ def test_guard_failure_stops_remaining_segments(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("key", "field", "bad_value", "expected_calls"),
+    ("key", "field", "bad_value", "expected_calls", "lock_acquired"),
     [
-        ("s2_zero_order_pair", "camera_sn", "UNEXPECTED_SN", 0),
-        ("s3_pupil_gate_capture", "saturation_pixels", 1, 1),
-        ("s5_tilt_defocus_recapture", "exposure_ms", 0.1, 2),
-        ("s3_pupil_gate_capture", "pupil_centre_panel_px", [1100.0, 800.0], 1),
-        ("s2_zero_order_pair", "dark_frame_count", 0, 0),
+        ("s2_zero_order_pair", "camera_sn", "UNEXPECTED_SN", 0, True),
+        ("s3_pupil_gate_capture", "saturation_pixels", 1, 1, True),
+        ("s5_tilt_defocus_recapture", "exposure_ms", 0.1, 2, True),
+        ("s3_pupil_gate_capture", "center_x", 1100.0, 1, True),
+        ("s3_pupil_gate_capture", "radius_x_px", 250.0, 1, True),
+        ("s3_pupil_gate_capture", "radius_y_px", 250.0, 1, True),
+        ("s3_pupil_gate_capture", "pupil_geometry_sha256", "0" * 64, 0, False),
+        ("s3_pupil_gate_capture", "exposure_from_flats", None, 1, True),
+        ("s5_tilt_defocus_recapture", "dark_frame_count", 0, 2, True),
     ],
 )
-def test_preflight_guards_reject_bad_evidence(monkeypatch, tmp_path, key, field, bad_value, expected_calls):
+def test_preflight_guards_reject_bad_evidence(monkeypatch, tmp_path, key, field, bad_value, expected_calls, lock_acquired):
     harness = _Harness(monkeypatch, tmp_path)
     doc = json.loads(harness.preflight_path.read_text(encoding="utf-8"))
     doc["segments"][key][field] = bad_value
     harness.preflight_path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     monkeypatch.setattr(merged, "manual_gate", harness.gate_recorder())
     plan = _plan(harness)
+    plan["slm_open_spacing_min_s"] = 0.0  # 测试无真实等待，仅走通流程
     rc = merged.run_live(plan, _args(preflight_json=harness.preflight_path))
     assert rc == 1
     assert len(harness.calls) == expected_calls
     release = json.loads((harness.out_root / "device_release.json").read_text(encoding="utf-8"))
     assert release["aborted"]
-    assert release["lock_released"] is True
+    assert release["lock_released"] is lock_acquired
 
 
 def test_missing_preflight_aborts(monkeypatch, tmp_path):
@@ -237,6 +265,42 @@ def test_nonzero_segment_exit_stops_remaining(monkeypatch, tmp_path):
     release = json.loads((harness.out_root / "device_release.json").read_text(encoding="utf-8"))
     assert "退出码 2" in release["aborted"]
     assert release["lock_released"] is True
+
+
+def test_wait_interval_shorter_than_minimum_aborts(monkeypatch, tmp_path):
+    """段间 SLM 打开间隔低于下限必须按失败即停，不得压缩。"""
+    harness = _Harness(monkeypatch, tmp_path)
+    plan = _plan(harness)
+    plan["slm_open_spacing_min_s"] = 200.0
+    with pytest.raises(merged.SegmentError):
+        merged.record_wait([], plan, harness.out_root, 1000.0, 1100.0, "段间等待")
+    # 下限满足时只记录不抛错
+    rows: list[dict] = []
+    merged.record_wait(rows, plan, harness.out_root, 1000.0, 1250.0, "段间等待")
+    assert rows[0]["elapsed_s"] == 250.0
+
+
+def test_record_wait_without_previous_segment_is_only_logged(tmp_path):
+    rows: list[dict] = []
+    merged.record_wait(rows, {"slm_open_spacing_min_s": 200.0}, tmp_path, None, 5000.0, "首段")
+    assert rows[0]["elapsed_s"] == 0.0
+    assert (tmp_path / "wait_log.json").exists()
+
+
+def test_wait_rows_recorded_with_reason_and_elapsed(monkeypatch, tmp_path):
+    harness = _Harness(monkeypatch, tmp_path)
+    monkeypatch.setattr(merged, "manual_gate", harness.gate_recorder())
+    plan = _plan(harness)
+    plan["slm_open_spacing_min_s"] = 0.0
+    rc = merged.run_live(plan, _args(preflight_json=harness.preflight_path))
+    assert rc == 0
+    rows = json.loads((harness.out_root / "wait_log.json").read_text(encoding="utf-8"))
+    assert len(rows) == 3
+    assert all(r["reason"].startswith("人工门") for r in rows)
+    assert all("elapsed_s" in r and r["min_required_s"] == 0.0 for r in rows)
+    gates = json.loads((harness.out_root / "gate_log.json").read_text(encoding="utf-8"))
+    assert [g["segment"] for g in gates] == [s["key"] for s in plan["segments"]]
+    assert all(g["confirmed_items"] and g["operator_confirmed_utc"] for g in gates)
 
 
 def test_manual_gate_timeout_aborts_and_releases(monkeypatch, tmp_path):
@@ -309,6 +373,7 @@ def test_release_failure_still_writes_device_release(monkeypatch, tmp_path):
 
     monkeypatch.setattr(merged.DeviceLock, "default", staticmethod(_no_lock))
     plan = _plan(harness)
+    plan["slm_open_spacing_min_s"] = 0.0  # 测试无真实等待，仅走通流程
     rc = merged.run_live(plan, _args(preflight_json=harness.preflight_path))
     assert rc == 0
     release = json.loads((harness.out_root / "device_release.json").read_text(encoding="utf-8"))

@@ -27,6 +27,7 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import math
 import subprocess
 import sys
 import threading
@@ -56,13 +57,72 @@ TWO_PI_GRAY: int = 993
 #: 饱和阈值（counts，≥ 即计饱和）
 SATURATION_THRESHOLD: int = 4095
 
-#: 段 3 / 段 4 的受照光瞳几何（2026-12-16 窗口③，权威来源）
+#: 受照光瞳几何的权威来源（2026-12-16 窗口③ 两轴扫描实测）。
+#: 中心与两轴半径**只从这里读**，不得在本脚本里另写一份数字。
 GEOMETRY_JSON: Path = REPO_ROOT / "data/capture/pupil_geom_rotation_20261216/pupil_size/illumination_pupil_20261216_204120.json"
-PUPIIL_SCAN_CENTRE_PANEL: tuple[float, float] = (1200.0, 825.0)
-PUPIIL_RADIUS_PX: float = 225.0
-PUPIIL_RADIUS_X_PX: float = 240.0
-PUPIIL_RADIUS_Y_PX: float = 225.0
-PUPIIL_R_STAR_PX: float = 540.0
+#: 段 3 半径敏感性扫描点（预注册冻结，仅采集后离线重算用；不是光瞳几何）
+RADIUS_SCAN_POINTS_PX: tuple[float, ...] = (240.0, 262.0, 270.0)
+#: 段间 SLM 打开间隔下限（s）：同一 SLM 在短窗口内重复 open 的热/器件风险约束。
+#: 已知相邻两段边界都 ≥ 该值，故正常流程只记录实际间隔；短于该值即中止。
+SLM_OPEN_SPACING_MIN_S: float = 200.0
+
+
+def _file_sha256(path: Path) -> str:
+    """计算文件 SHA-256（分块读，避免大文件一次性载入）。"""
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class PupilGeometryError(RuntimeError):
+    """窗口③ 几何证据缺失或结构不符（缺字段即报缺，不补数）。"""
+
+
+def load_pupil_geometry() -> dict[str, Any]:
+    """从窗口③ 权威文件读取中心与两轴半径；缺任何一项都抛错。"""
+    if not GEOMETRY_JSON.exists():
+        raise PupilGeometryError(f"窗口③ 几何证据不存在：{GEOMETRY_JSON}")
+    try:
+        doc = json.loads(GEOMETRY_JSON.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise PupilGeometryError(f"窗口③ 几何证据无法解析：{GEOMETRY_JSON}：{exc}") from exc
+    axes = doc.get("axes")
+    if not isinstance(axes, dict) or not isinstance(axes.get("x"), dict) or not isinstance(
+        axes.get("y"), dict
+    ):
+        raise PupilGeometryError("窗口③ 几何证据缺少 axes.x / axes.y 两轴段落")
+    try:
+        ax, ay = axes["x"], axes["y"]
+        centre_x = float(ax["centre_px"])
+        centre_y = float(ay["centre_px"])
+        radius_x = float(ax["radius_px"])
+        radius_y = float(ay["radius_px"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise PupilGeometryError(
+            f"窗口③ 几何证据缺少可直接读取的 centre_px/radius_px 字段：{exc}"
+        ) from exc
+    if not (math.isfinite(centre_x) and math.isfinite(centre_y)):
+        raise PupilGeometryError("窗口③ 几何证据中心含 NaN/Inf")
+    if not (math.isfinite(radius_x) and math.isfinite(radius_y)):
+        raise PupilGeometryError("窗口③ 几何证据半径含 NaN/Inf")
+    if not (radius_x > 0 and radius_y > 0):
+        raise PupilGeometryError(f"窗口③ 几何证据半径非正：Rx={radius_x} Ry={radius_y}")
+    return {
+        "path": str(GEOMETRY_JSON),
+        "sha256": _file_sha256(GEOMETRY_JSON),
+        "centre_panel_px": (centre_x, centre_y),
+        "radius_x_px": radius_x,
+        "radius_y_px": radius_y,
+        "radius_source": "axes.x/y.centre_px + axes.x/y.radius_px（2026-12-16 两轴扫描实测）",
+    }
+
+
+PUPIL_GEOMETRY: dict[str, Any] = load_pupil_geometry()
+PUPIL_SCAN_CENTRE_PANEL: tuple[float, float] = PUPIL_GEOMETRY["centre_panel_px"]
+PUPIL_RADIUS_X_PX: float = PUPIL_GEOMETRY["radius_x_px"]
+PUPIL_RADIUS_Y_PX: float = PUPIL_GEOMETRY["radius_y_px"]
 
 #: 段 2 冻结相位盘与 SHA-256（取自 ``zero_order_suppression_same_exposure_pair_20261215.md`` §1.3）
 ZERO_ORDER_PLATES: dict[str, dict[str, str]] = {
@@ -110,14 +170,6 @@ class ManualGateTimeout(RuntimeError):
 # --------------------------------------------------------------------------- #
 
 
-def _file_sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def verify_zero_order_plates() -> list[dict[str, Any]]:
     """校验段 2 四块冻结相位盘存在且 SHA-256 与预注册一致。"""
     rows: list[dict[str, Any]] = []
@@ -137,22 +189,16 @@ def verify_zero_order_plates() -> list[dict[str, Any]]:
 
 
 def geometry_record() -> dict[str, Any]:
-    """读取窗口③ 几何证据并记录其哈希。"""
-    if not GEOMETRY_JSON.exists():
-        return {"path": str(GEOMETRY_JSON.relative_to(REPO_ROOT)), "exists": False, "sha256": ""}
-    doc = json.loads(GEOMETRY_JSON.read_text(encoding="utf-8"))
-    verdict = doc.get("verdict", {})
+    """把窗口③ 已读取的几何与证据哈希记进计划（数值来自几何证据，不另写）。"""
     return {
-        "path": str(GEOMETRY_JSON.relative_to(REPO_ROOT)),
-        "exists": True,
-        "sha256": _file_sha256(GEOMETRY_JSON),
-        "centre_panel_px": list(PUPIIL_SCAN_CENTRE_PANEL),
-        "radius_x_px": PUPIIL_RADIUS_X_PX,
-        "radius_y_px": PUPIIL_RADIUS_Y_PX,
-        "radius_px": PUPIIL_RADIUS_PX,
-        "r_star_px": PUPIIL_R_STAR_PX,
-        "radius_source": verdict.get("radius_source", ""),
-        "axes_x": verdict.get("radius_px", ""),
+        "path": _repo_display(GEOMETRY_JSON),
+        "exists": GEOMETRY_JSON.exists(),
+        "sha256": PUPIL_GEOMETRY["sha256"],
+        "centre_panel_px": list(PUPIL_SCAN_CENTRE_PANEL),
+        "radius_x_px": PUPIL_RADIUS_X_PX,
+        "radius_y_px": PUPIL_RADIUS_Y_PX,
+        "radius_source": PUPIL_GEOMETRY["radius_source"],
+        "radius_scan_points_px": list(RADIUS_SCAN_POINTS_PX),
     }
 
 
@@ -182,7 +228,8 @@ def _tilt_argv(out_dir: Path) -> list[str]:
     ]
 
 
-def _pupil_gate_argv(out_dir: Path) -> list[str]:
+def _pupil_gate_argv(out_dir: Path, exposure_flats_json: Path, exposure_fallback_ms: float) -> list[str]:
+    """段 3 用本段平场阶梯定档曝光；``--exposure-ms`` 只是无读数时的回退值。"""
     return [
         "--out", str(out_dir),
         "--live",
@@ -190,7 +237,8 @@ def _pupil_gate_argv(out_dir: Path) -> list[str]:
         "--slm-wavelength", str(WAVELENGTH_NM),
         "--cam-id", str(CAMERA_ID),
         "--cam-type", CAMERA_TYPE,
-        "--exposure-ms", "0.2",
+        "--exposure-ms", f"{exposure_fallback_ms}",
+        "--exposure-flats-json", str(exposure_flats_json),
         "--wait-until-idle", "900",
         "--pupil-remeasure-json", str(GEOMETRY_JSON),
         "--dark-frame-count", "20",
@@ -208,6 +256,10 @@ class Segment:
     prereg: str
     guards: tuple[str, ...]
     manual_gate_before: bool
+    #: ``frozen`` = 预注册冻结曝光；``from_segment_flats`` = 由本段平场阶梯定档
+    exposure_rule: str = "frozen"
+    #: 操作员在此段之前必须确认的内容（写入日志，带时间戳）
+    gate_checklist: tuple[str, ...] = ()
 
 
 SEGMENTS: tuple[Segment, ...] = (
@@ -224,22 +276,35 @@ SEGMENTS: tuple[Segment, ...] = (
             "饱和像素 = 0",
         ),
         manual_gate_before=True,
+        gate_checklist=(
+            "刀片/遮挡已就位且与本段零级抑制口径一致",
+            "激光功率与上一轮同档，CCD 无外界杂光",
+            "输出目录为空，可以被本段独占写入",
+        ),
     ),
     Segment(
         key="s3_pupil_gate_capture",
         title="光瞳门控采集（star/cross × 8 幅度 = 16 组；annular 已排除并登记原因）",
         script=SCRIPT_PUPIL_GATE,
-        exposure_ms=0.2,
+        exposure_ms=float("nan"),  # 本段曝光由本段平场阶梯定档，不写死
+        exposure_rule="from_segment_flats",
         prereg="docs/dev/plans/pupil_gate_capture_runbook_20261211.md",
         guards=(
             "G1 光路标定六步与 optical_path_record.json 当日重做",
-            "G2 光瞳中心与半径以窗口③ 实测值为准（偏差 > 2 px 记录差异并重算）",
+            "G2 光瞳中心与两轴半径以窗口③ 实测值为准（顶层 center_x/center_y/radius_x_px/radius_y_px，偏差 > 2 px 即失败）",
             "G3 同曝光暗场 ≥ 20 帧",
             "G4 参考质心漂移 ≤ 1.0 px",
             "G5 每形状前后各 1 帧参考平场",
             "形状集合固定为 star/cross，annular 在 manifest 中登记为 excluded",
+            "曝光由本段平场阶梯定档（饱和=0 硬约束），不用其它段的冻结曝光",
         ),
         manual_gate_before=True,
+        gate_checklist=(
+            "当日光路标定六步已完成，optical_path_record.json 已产出",
+            "光瞳 G2 证据按顶层 center_x/center_y/radius_x_px/radius_y_px 生成，数值与窗口③ 实测一致",
+            "本段平场阶梯读数已采集并写成 exposure flats JSON（含饱和档）",
+            "G4 参考质心漂移已量得且 ≤ 1.0 px",
+        ),
     ),
     Segment(
         key="s5_tilt_defocus_recapture",
@@ -253,6 +318,10 @@ SEGMENTS: tuple[Segment, ...] = (
             "序列与 2026-12-12 同口径（13 帧 + 5 重复）",
         ),
         manual_gate_before=True,
+        gate_checklist=(
+            "0.03 ms 曝光档为本段预注册冻结值，确认相机读回一致",
+            "倾斜/离焦序列与 2026-12-12 同口径，输出目录为空",
+        ),
     ),
 )
 
@@ -265,7 +334,12 @@ def _repo_display(path: Path) -> str:
         return str(path)
 
 
-def build_plan(live: bool, out_root: Path) -> dict[str, Any]:
+def build_plan(
+    live: bool,
+    out_root: Path,
+    exposure_flats_json: Path | None = None,
+    exposure_fallback_ms: str = "0.2",
+) -> dict[str, Any]:
     """构造本轮采集计划（dry-run 与 live 共用同一份结构）。"""
     plate_rows = verify_zero_order_plates()
     plate_ok = all(r["ok"] for r in plate_rows)
@@ -278,7 +352,8 @@ def build_plan(live: bool, out_root: Path) -> dict[str, Any]:
         elif seg.key == "s5_tilt_defocus_recapture":
             argv = _tilt_argv(seg_dir)
         elif seg.key == "s3_pupil_gate_capture":
-            argv = _pupil_gate_argv(seg_dir)
+            flats = exposure_flats_json or (out_root / "exposure_flats_q6.json")
+            argv = _pupil_gate_argv(seg_dir, flats, float(exposure_fallback_ms))
         else:  # pragma: no cover - 防御，正常不会到这里
             argv = []
         segments.append(
@@ -288,10 +363,15 @@ def build_plan(live: bool, out_root: Path) -> dict[str, Any]:
                 "title": seg.title,
                 "script": str(seg.script.relative_to(REPO_ROOT)),
                 "argv": argv,
-                "exposure_ms": seg.exposure_ms,
+                "exposure_ms": seg.exposure_ms if seg.exposure_rule == "frozen" else None,
+                "exposure_rule": seg.exposure_rule,
+                "exposure_flats_json": (
+                    _repo_display(flats) if seg.exposure_rule == "from_segment_flats" else ""
+                ),
                 "prereg": seg.prereg,
                 "guards": list(seg.guards),
                 "manual_gate_before": seg.manual_gate_before,
+                "gate_checklist": list(seg.gate_checklist),
                 "out_dir": _repo_display(seg_dir),
             }
         )
@@ -301,6 +381,7 @@ def build_plan(live: bool, out_root: Path) -> dict[str, Any]:
         "segments": segments,
         "excluded": [EXCLUDED_SEGMENT_RECORD],
         "geometry": geometry_record(),
+        "slm_open_spacing_min_s": SLM_OPEN_SPACING_MIN_S,
         "zero_order_plates": plate_rows,
         "zero_order_plates_ok": plate_ok,
         "devices": {
@@ -358,10 +439,10 @@ def run_subprocess(script: Path, argv: list[str], log_path: Path, timeout_s: flo
 # 前置守卫（设备指纹 / 暗场 / 饱和 / 曝光 / 光瞳与面板门禁）
 # --------------------------------------------------------------------------- #
 
-#: 每段曝光上限（ms）；同时与计划里的冻结曝光逐字核对。
+#: 每段曝光上限（ms），仅对**预注册冻结曝光**的段生效；门控段的曝光由本段平场定档，
+#: 不设写死的上限（硬约束是饱和=0 与定档规则本身）。
 EXPOSURE_LIMITS_MS: dict[str, float] = {
     "s2_zero_order_pair": 1.2,
-    "s3_pupil_gate_capture": 0.2,
     "s5_tilt_defocus_recapture": 0.03,
 }
 #: 暗场帧数下限；门控段按 G3 冻结为 20，其余段至少 1 帧同曝光暗场。
@@ -373,7 +454,11 @@ DARK_FRAME_MIN: dict[str, int] = {
 
 
 def load_preflight(path: Path | None) -> dict[str, Any]:
-    """读取自检证据；缺文件、坏 JSON、结构不对都 fail-closed。"""
+    """读取自检证据；缺文件、坏 JSON、结构不对都 fail-closed。
+
+    门控段的 G2 两轴证据若不来自窗口③ 权威文件，或数值与权威值不符，这里就拒绝——
+    不得把几何证据文件里的 ``verdict.*`` 结构手抄成顶层字段。
+    """
     if path is None:
         raise SegmentError("缺少 --preflight-json：真实采集必须先完成设备自检并写自检证据")
     if not path.exists():
@@ -384,6 +469,26 @@ def load_preflight(path: Path | None) -> dict[str, Any]:
         raise SegmentError(f"自检证据无法解析：{path}：{exc}") from exc
     if not isinstance(doc, dict) or not isinstance(doc.get("segments"), dict):
         raise SegmentError("自检证据缺少 segments 对象")
+    entry = doc["segments"].get("s3_pupil_gate_capture")
+    if isinstance(entry, dict):
+        declared = str(entry.get("pupil_geometry_source", "")).strip()
+        if declared:
+            try:
+                declared_path = Path(declared)
+                if not declared_path.is_absolute():
+                    declared_path = REPO_ROOT / declared
+                resolved = declared_path.resolve()
+            except OSError as exc:
+                raise SegmentError(f"preflight 光瞳几何来源路径非法：{declared}：{exc}") from exc
+            if resolved != GEOMETRY_JSON.resolve():
+                raise SegmentError(
+                    f"preflight 光瞳几何来源不是窗口③ 权威文件：{resolved} != {GEOMETRY_JSON.resolve()}"
+                )
+            if str(entry.get("pupil_geometry_sha256", "")).strip() != str(PUPIL_GEOMETRY["sha256"]):
+                raise SegmentError("preflight 光瞳几何证据哈希与窗口③ 权威文件当前哈希不一致")
+        for k in ("center_x", "center_y", "radius_x_px", "radius_y_px"):
+            if k not in entry:
+                raise SegmentError(f"preflight 门控段缺少两轴光瞳字段 {k}（不得只给单一 radius_px）")
     return doc
 
 
@@ -408,26 +513,91 @@ def check_segment_guards(
     if dark < dark_min:
         raise SegmentError(f"[{key}] 同曝光暗场 {dark} 帧 < {dark_min} 帧")
     exposure = float(entry.get("exposure_ms", -1))
-    if exposure != float(seg_doc["exposure_ms"]) or exposure > EXPOSURE_LIMITS_MS[key]:
-        raise SegmentError(f"[{key}] 曝光 {exposure} ms 与冻结值/上限不一致")
+    if seg_doc.get("exposure_rule", "frozen") == "from_segment_flats":
+        # 门控段：曝光由本段平场阶梯定档，只要求正数且本段自报的定档证据存在
+        withheld = entry.get("exposure_from_flats")
+        if exposure <= 0 or not isinstance(withheld, dict):
+            raise SegmentError(
+                f"[{key}] 缺少本段平场定档证据（exposure_from_flats）或曝光值非法：{exposure}"
+            )
+        if withheld.get("verdict") not in ("TARGET_WINDOW", "UTILITY_FALLBACK"):
+            raise SegmentError(f"[{key}] 平场定档 verdict 不可用：{withheld.get('verdict')}")
+        if float(withheld.get("selected_ms", -1)) != exposure:
+            raise SegmentError(f"[{key}] 曝光 {exposure} ms 与平场定档选定值不一致")
+    else:
+        if exposure != float(seg_doc["exposure_ms"]) or exposure > EXPOSURE_LIMITS_MS[key]:
+            raise SegmentError(f"[{key}] 曝光 {exposure} ms 与冻结值/上限不一致")
     if entry.get("panel_gate_ok") is not True:
         raise SegmentError(f"[{key}] 光瞳中心与面板门禁未通过")
     if key == "s3_pupil_gate_capture":
-        centre = entry.get("pupil_centre_panel_px")
-        radius = entry.get("pupil_radius_px")
-        if not isinstance(centre, list) or len(centre) != 2 or radius is None:
-            raise SegmentError("[{key}] 缺少当日光瞳中心/半径证据")
-        dx = abs(float(centre[0]) - PUPIIL_SCAN_CENTRE_PANEL[0])
-        dy = abs(float(centre[1]) - PUPIIL_SCAN_CENTRE_PANEL[1])
-        dr = abs(float(radius) - PUPIIL_RADIUS_PX)
-        if max(dx, dy, dr) > 2.0:
-            raise SegmentError(f"[{key}] 当日光瞳中心/半径与窗口③ 实测偏差 > 2 px")
+        centre_x = entry.get("center_x")
+        centre_y = entry.get("center_y")
+        radius_x = entry.get("radius_x_px")
+        radius_y = entry.get("radius_y_px")
+        if any(v is None for v in (centre_x, centre_y, radius_x, radius_y)):
+            raise SegmentError(
+                f"[{key}] 缺少当日光瞳两轴证据：需要顶层 center_x/center_y/radius_x_px/radius_y_px"
+            )
+        d_cx = abs(float(centre_x) - PUPIL_SCAN_CENTRE_PANEL[0])
+        d_cy = abs(float(centre_y) - PUPIL_SCAN_CENTRE_PANEL[1])
+        d_rx = abs(float(radius_x) - PUPIL_RADIUS_X_PX)
+        d_ry = abs(float(radius_y) - PUPIL_RADIUS_Y_PX)
+        worst = max(d_cx, d_cy, d_rx, d_ry)
+        if worst > 2.0:
+            raise SegmentError(
+                f"[{key}] 当日光瞳中心/两轴半径与窗口③ 实测偏差 > 2 px"
+                f"（中心 Δ=({d_cx:.2f},{d_cy:.2f}) px，Rx Δ={d_rx:.2f}，Ry Δ={d_ry:.2f}）"
+            )
+        return {
+            "segment": key,
+            "guards_passed": True,
+            "dark_frame_count": dark,
+            "exposure_ms": exposure,
+            "pupil_geometry_check": {
+                "source": "window3_authority",
+                "expect_centre_panel_px": list(PUPIL_SCAN_CENTRE_PANEL),
+                "expect_radius_x_px": PUPIL_RADIUS_X_PX,
+                "expect_radius_y_px": PUPIL_RADIUS_Y_PX,
+                "observed_centre_panel_px": [float(centre_x), float(centre_y)],
+                "observed_radius_x_px": float(radius_x),
+                "observed_radius_y_px": float(radius_y),
+                "max_abs_delta_px": round(worst, 3),
+            },
+        }
     return {"segment": key, "guards_passed": True, "dark_frame_count": dark}
 
 
 # --------------------------------------------------------------------------- #
 # 编排
 # --------------------------------------------------------------------------- #
+
+
+def record_wait(
+    log_rows: list[dict[str, Any]],
+    plan: dict[str, Any],
+    out_root: Path,
+    prev_end: float | None,
+    next_start: float,
+    reason: str,
+) -> None:
+    """记录段间等待：原因 + 实际时长；短于 SLM 打开间隔下限即中止。"""
+    waited = next_start - prev_end if prev_end is not None else 0.0
+    row = {
+        "reason": reason,
+        "recorded_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(next_start)),
+        "elapsed_s": round(max(0.0, waited), 3),
+        "min_required_s": float(plan.get("slm_open_spacing_min_s", SLM_OPEN_SPACING_MIN_S)),
+    }
+    log_rows.append(row)
+    LOG.info("段间等待：{}（实际 {:.1f} s，下限 {:.1f} s）", reason, row["elapsed_s"], row["min_required_s"])
+    out_root.mkdir(parents=True, exist_ok=True)
+    (out_root / "wait_log.json").write_text(
+        json.dumps(log_rows, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    if prev_end is not None and waited < row["min_required_s"]:
+        raise SegmentError(
+            f"段间 SLM 打开间隔 {waited:.1f} s < {row['min_required_s']:.1f} s：不允许压缩，按失败即停"
+        )
 
 
 def run_live(plan: dict[str, Any], args: argparse.Namespace) -> int:
@@ -440,6 +610,8 @@ def run_live(plan: dict[str, Any], args: argparse.Namespace) -> int:
     lock = None
     lock_acquired = False
     aborted = ""
+    wait_rows: list[dict[str, Any]] = []
+    prev_seg_end: float | None = None
     try:
         preflight = load_preflight(getattr(args, "preflight_json", None))
         (out_root / "preflight_pass.json").write_text(
@@ -458,7 +630,7 @@ def run_live(plan: dict[str, Any], args: argparse.Namespace) -> int:
         if args.post_acquire_delay_s > 0:
             LOG.info("持锁空等 {:.0f} s", args.post_acquire_delay_s)
             time.sleep(args.post_acquire_delay_s)
-        for seg_doc in plan["segments"]:
+        for seg_idx, seg_doc in enumerate(plan["segments"]):
             seg_dir = REPO_ROOT / seg_doc["out_dir"]
             guard_result = check_segment_guards(seg_doc, preflight)
             seg_dir.mkdir(parents=True, exist_ok=True)
@@ -466,9 +638,41 @@ def run_live(plan: dict[str, Any], args: argparse.Namespace) -> int:
                 json.dumps(guard_result, ensure_ascii=False, indent=2), encoding="utf-8"
             )
             if seg_doc["manual_gate_before"]:
-                manual_gate(
-                    f"[{seg_doc['key']}] 光路已就位、相位盘将下发到 SLM？确认后回车（超时即中止并释放设备）: ",
-                    args.operator_timeout_s,
+                checklist = seg_doc.get("gate_checklist") or []
+                prompt = (
+                    f"[{seg_doc['key']}] 操作员确认以下各项，确认后回车"
+                    f"（超时即中止并释放设备）：\n  - "
+                    + "\n  - ".join(checklist)
+                    + "\n"
+                )
+                record_wait(
+                    wait_rows,
+                    plan,
+                    out_root,
+                    prev_seg_end,
+                    time.time(),
+                    f"人工门：段 {seg_idx + 1} {seg_doc['key']} 操作员确认（清单 {len(checklist)} 项）",
+                )
+                manual_gate(prompt, args.operator_timeout_s)
+                gate_row = {
+                    "segment": seg_doc["key"],
+                    "operator_confirmed_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "confirmed_items": list(checklist),
+                }
+                wait_rows[-1]["manual_gate"] = gate_row
+                LOG.info(
+                    "人工门已确认：{} @ {}（{} 项）",
+                    gate_row["segment"],
+                    gate_row["operator_confirmed_utc"],
+                    len(checklist),
+                )
+                (out_root / "gate_log.json").write_text(
+                    json.dumps(
+                        [r["manual_gate"] for r in wait_rows if "manual_gate" in r],
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    encoding="utf-8",
                 )
             run_subprocess(
                 REPO_ROOT / seg_doc["script"],
@@ -476,6 +680,7 @@ def run_live(plan: dict[str, Any], args: argparse.Namespace) -> int:
                 seg_dir / "capture.log",
                 timeout_s=args.segment_timeout_s,
             )
+            prev_seg_end = time.time()
     except (SegmentError, ManualGateTimeout, TimeoutError, subprocess.TimeoutExpired) as exc:
         aborted = str(exc)
         LOG.error("本轮中止：{}", exc)
@@ -493,6 +698,7 @@ def run_live(plan: dict[str, Any], args: argparse.Namespace) -> int:
                     "lock_path": str(lock.path) if lock is not None else "",
                     "lock_released": released,
                     "aborted": aborted,
+                    "wait_rows": wait_rows,
                     "released_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 },
                 ensure_ascii=False,
@@ -513,6 +719,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--operator-timeout-s", type=float, default=600.0, help="人工门等待超时")
     p.add_argument("--segment-timeout-s", type=float, default=6 * 3600.0)
     p.add_argument("--preflight-json", type=Path, default=None, help="设备自检证据（--live 必需）")
+    p.add_argument(
+        "--exposure-flats-json",
+        type=Path,
+        default=None,
+        help="光瞳门控段本段平场阶梯读数 JSON（默认 <out-root>/exposure_flats_q6.json）",
+    )
+    p.add_argument(
+        "--exposure-fallback-ms",
+        default="0.2",
+        help="门控段无平场读数时的回退曝光（ms）；真实采集必须给读数，回退值会记 UNRESOLVED",
+    )
     return p.parse_args(argv)
 
 
@@ -523,7 +740,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.out_root is None:
         stamp = time.strftime("%Y%m%d_%H%M%S")
         args.out_root = REPO_ROOT / "data/debug/merged_segments_capture" / stamp
-    plan = build_plan(live=args.live, out_root=args.out_root)
+    plan = build_plan(
+        live=args.live,
+        out_root=args.out_root,
+        exposure_flats_json=args.exposure_flats_json,
+        exposure_fallback_ms=str(args.exposure_fallback_ms),
+    )
     (args.out_root).mkdir(parents=True, exist_ok=True)
     (args.out_root / "plan.json").write_text(
         json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8"

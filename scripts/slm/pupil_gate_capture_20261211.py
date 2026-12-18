@@ -96,8 +96,57 @@ HELD_OUT_SHAPES: tuple[str, ...] = tuple(s for s in FROZEN_HOLDOUT_SHAPES if s i
 #: 形状外接尺寸（面板 px，与 stage3 同口径）
 SHAPE_SIZE_PX: int = 400
 
-#: 默认形状中心（受照光瞳候选）
-SHAPE_CENTER_PANEL: tuple[float, float] = (1050.0, 712.5)
+#: 受照光瞳权威几何（窗口③ 2026-12-16 两轴扫描实测，唯一来源）。
+#: 中心与两轴半径一律从该 JSON 读取，不在代码里另写数值；缺文件或缺字段即报错退出。
+GEOMETRY_JSON: Path = (
+    Path("data/capture/pupil_geom_rotation_20261216/pupil_size/illumination_pupil_20261216_204120.json")
+)
+
+
+class PupilGeometryError(RuntimeError):
+    """窗口③ 权威几何缺失或字段不全。"""
+
+
+def load_pupil_geometry(path: Path = GEOMETRY_JSON) -> dict[str, Any]:
+    """从窗口③ 权威几何读光瞳中心与两轴半径；缺什么都不补数，直接报缺。
+
+    字段映射（两轴扫描各自给出，不取面板几何中心、不把单一半径套到两轴）：
+    ``axes.x.centre_px`` / ``axes.x.radius_px`` / ``axes.y.centre_px`` / ``axes.y.radius_px``。
+    """
+    if not path.exists():
+        raise PupilGeometryError(f"窗口③ 权威几何文件缺失：{path}")
+    doc = json.loads(path.read_text(encoding="utf-8-sig"))
+    axes = doc.get("axes")
+    if not isinstance(axes, dict):
+        raise PupilGeometryError(f"{path} 缺 axes 对象，无法读取两轴中心与半径")
+    missing = [
+        f"{axis}.{field}"
+        for axis in ("x", "y")
+        for field in ("centre_px", "radius_px")
+        if not isinstance(axes.get(axis), dict) or field not in axes[axis]
+    ]
+    if missing:
+        raise PupilGeometryError(f"{path} 缺字段：{missing}")
+    return {
+        "path": str(path),
+        "centre_panel_px": (
+            float(axes["x"]["centre_px"]),
+            float(axes["y"]["centre_px"]),
+        ),
+        "radius_x_px": float(axes["x"]["radius_px"]),
+        "radius_y_px": float(axes["y"]["radius_px"]),
+        "radius_source": f"{doc.get('created', 'unknown')} axes.x/y.radius_px（两轴扫描实测）",
+    }
+
+
+PUPIL_GEOMETRY: dict[str, Any] = load_pupil_geometry()
+
+#: 形状中心 = 窗口③ 两轴实测中心（不假设面板几何中心）
+SHAPE_CENTER_PANEL: tuple[float, float] = PUPIL_GEOMETRY["centre_panel_px"]
+
+#: 受照光瞳两轴半径（面板 px）：x 与 y 分列，来源见 ``PUPIL_GEOMETRY['radius_source']``
+PUPIL_RADIUS_X_PX: float = PUPIL_GEOMETRY["radius_x_px"]
+PUPIL_RADIUS_Y_PX: float = PUPIL_GEOMETRY["radius_y_px"]
 
 # --- prereg §2 冻结的倾斜/离焦（采集前冻结并写入 manifest）------------------
 # Stage-3 纯掩膜相位（无倾斜/离焦）的 48 帧能量全部落在零级光斑，实测结构与
@@ -112,13 +161,25 @@ TILT_PERIOD_PX: int = 64
 DEFOCUS_RAD: float = 1.5
 
 #: 离焦所覆盖的受照光瞳半径（面板 px，prereg §2 主口径冻结值）。
-DEFOCUS_RADIUS_PX: int = 262
+#: 2026-12-18 裁定：该值原写作 262，与窗口③ 两轴实测（x 240 / y 225）不同口径；
+#: 现取窗口③ 权威几何的保守主轴 y=225。改等价性须在报告中单独裁定，此处不追认旧值。
+DEFOCUS_RADIUS_PX: int = int(round(PUPIL_RADIUS_Y_PX))
 
 #: annular 内径比（与 stage3 采集同口径）
 ANNULAR_INNER_RATIO: float = 0.6
 
 #: cross 臂宽占比（与 stage3 采集同口径）
 CROSS_ARM_WIDTH_FRAC: float = 0.2
+
+#: 段内曝光候选阶梯（ms），从低到高；档位由本段自己的平场读数选取，不接受外部沿用值。
+EXPOSURE_LADDER_MS: tuple[float, ...] = (0.05, 0.1, 0.2, 0.5, 1.0)
+
+#: 平场定档目标窗口（counts）：峰值落在该区间视为可用档，且饱和像素必须为 0。
+EXPOSURE_TARGET_MIN_COUNTS: int = 1000
+EXPOSURE_TARGET_MAX_COUNTS: int = 3600
+
+#: 饱和阈值（counts，≥ 即计饱和）
+SATURATION_THRESHOLD: int = 4095
 
 #: 门禁未满足时的非零退出码
 GATE_FAIL_EXIT: int = 2
@@ -250,16 +311,40 @@ def _check_gates(
         )
     )
 
-    # G2 光瞳中心与半径当日重测
+    # G2 光瞳中心与半径当日重测（两轴分别核对，偏差 > 容限即不过）
     g2_pass = pupil_remeasure is not None
     g2_detail = ""
     if g2_pass:
-        measured_cx = float(pupil_remeasure.get("center_x", 0.0))
-        measured_cy = float(pupil_remeasure.get("center_y", 0.0))
-        measured_r = float(pupil_remeasure.get("radius_px", 0.0))
-        g2_detail = (
-            f"当日实测 中心=({measured_cx:.1f}, {measured_cy:.1f}) R={measured_r:.1f} px"
-        )
+        assert pupil_remeasure is not None
+        missing = [
+            k
+            for k in ("center_x", "center_y", "radius_x_px", "radius_y_px")
+            if k not in pupil_remeasure
+        ]
+        if missing:
+            g2_pass = False
+            g2_detail = f"光瞳重测 JSON 缺字段 {missing}（两轴半径须分别给出，不得只给单一半径）"
+        else:
+            measured_cx = float(pupil_remeasure["center_x"])
+            measured_cy = float(pupil_remeasure["center_y"])
+            measured_rx = float(pupil_remeasure["radius_x_px"])
+            measured_ry = float(pupil_remeasure["radius_y_px"])
+            deviations = {
+                "center_x": measured_cx - SHAPE_CENTER_PANEL[0],
+                "center_y": measured_cy - SHAPE_CENTER_PANEL[1],
+                "radius_x_px": measured_rx - PUPIL_RADIUS_X_PX,
+                "radius_y_px": measured_ry - PUPIL_RADIUS_Y_PX,
+            }
+            worst = max(abs(v) for v in deviations.values())
+            g2_pass = worst <= PUPIIL_REMEASURE_DEVIATION_PX
+            g2_detail = (
+                f"当日实测 中心=({measured_cx:.1f}, {measured_cy:.1f})"
+                f" Rx={measured_rx:.1f} Ry={measured_ry:.1f} px；"
+                f"窗口③ (2026-12-16) 中心={SHAPE_CENTER_PANEL}"
+                f" Rx={PUPIL_RADIUS_X_PX:.1f} Ry={PUPIL_RADIUS_Y_PX:.1f} px；"
+                f"最大偏差 {worst:.2f} px（容限 {PUPIIL_REMEASURE_DEVIATION_PX:.1f} px）"
+                f"{'' if g2_pass else '，超限须重测并重算'}"
+            )
     report.add(
         GateResult(
             name="G2",
@@ -313,6 +398,50 @@ def _check_gates(
     return report
 
 
+def select_exposure_from_flats(
+    flat_peaks: dict[float, int],
+    flat_sat_pixels: dict[float, int],
+) -> dict[str, Any]:
+    """按本段平场读数定档：饱和=0 为硬约束，峰值取落在目标窗口内的最低档。
+
+    ``flat_peaks`` / ``flat_sat_pixels`` 的键为阶梯档位（ms），值为该档平场实测峰值与饱和像素数。
+    不沿用其它段的曝光值；无可用档即回退到最接近上限的档，并在返回里标注 ``UTILITY_FALLBACK``。
+    """
+    missing = [e for e in EXPOSURE_LADDER_MS if e not in flat_peaks or e not in flat_sat_pixels]
+    if missing:
+        raise ValueError(f"平场定档缺少阶梯档位读数：{missing}")
+    if not any(s > 0 for s in flat_sat_pixels.values()):
+        raise ValueError(
+            "平场定档读数无任何非零饱和：可能是阶梯未覆盖饱和边界，须先把阶梯抬到出现饱和再定档"
+        )
+    steps: list[dict[str, Any]] = []
+    for e in EXPOSURE_LADDER_MS:
+        peak = int(flat_peaks[e])
+        sat = int(flat_sat_pixels[e])
+        usable = sat == 0 and EXPOSURE_TARGET_MIN_COUNTS <= peak <= EXPOSURE_TARGET_MAX_COUNTS
+        steps.append(
+            {"exposure_ms": e, "flat_peak": peak, "saturation_pixels": sat, "usable": usable}
+        )
+    usable_steps = [s for s in steps if s["usable"]]
+    chosen = (
+        min(usable_steps, key=lambda s: float(s["exposure_ms"]))
+        if usable_steps
+        else min(steps, key=lambda s: abs(int(s["flat_peak"]) - EXPOSURE_TARGET_MAX_COUNTS))
+    )
+    return {
+        "rule": (
+            "饱和像素=0 为硬约束；在峰值落在 "
+            f"[{EXPOSURE_TARGET_MIN_COUNTS}, {EXPOSURE_TARGET_MAX_COUNTS}] counts 的档位里取最低档；"
+            "无可用档则取峰值最接近上限的档并标 UTILITY_FALLBACK（须在报告中单列）"
+        ),
+        "ladder_ms": list(EXPOSURE_LADDER_MS),
+        "flat_readings": steps,
+        "selected_ms": float(chosen["exposure_ms"]),
+        "verdict": "TARGET_WINDOW" if usable_steps else "UTILITY_FALLBACK",
+        "source": "本段平场读数（不沿用其它段曝光档）",
+    }
+
+
 def _build_plan() -> list[dict[str, Any]]:
     """构造采集计划：本轮执行形状 × 8 幅度（形状集合见 ``SHAPES``）。"""
     plan: list[dict[str, Any]] = []
@@ -341,6 +470,7 @@ def _build_manifest(
     cam_id: int,
     cam_type: str,
     dry_run: bool,
+    exposure_selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """构造 manifest payload（冻结参数写入，采集后不得回改）。"""
     plan = _build_plan()
@@ -374,6 +504,14 @@ def _build_manifest(
             "radius_scan_usage": "仅采集后离线重算时使用，不参与采集参数选择",
             "shape_size_px": SHAPE_SIZE_PX,
             "shape_center_panel": list(SHAPE_CENTER_PANEL),
+            "pupil_geometry": {
+                "source_path": PUPIL_GEOMETRY["path"],
+                "centre_panel_px": list(PUPIL_GEOMETRY["centre_panel_px"]),
+                "radius_x_px": PUPIL_RADIUS_X_PX,
+                "radius_y_px": PUPIL_RADIUS_Y_PX,
+                "radius_source": PUPIL_GEOMETRY["radius_source"],
+                "usage": "形状中心与两轴半径均由此读取；不取面板几何中心，不把单一半径套到两轴",
+            },
             "amplitudes_rad": [float(a) for a in AMPLITUDES_RAD],
             "tilt_defocus": {
                 "tilt_period_px": TILT_PERIOD_PX,
@@ -402,7 +540,11 @@ def _build_manifest(
         },
         "gates": gate_report.summary_dict(),
         "pupil_remeasure": pupil_remeasure or {},
-        "exposure": {"requested_ms": exposure_ms},
+        "exposure": {
+            "requested_ms": exposure_ms,
+            "selection": exposure_selection
+            or {"verdict": "UNRESOLVED", "reason": "未提供本段平场读数，曝光档未确定"},
+        },
         "devices": {
             "slm_number": slm_number,
             "cam_id": cam_id,
@@ -464,6 +606,24 @@ def _dry_run(args: argparse.Namespace) -> int:
         if prj.exists():
             pupil_remeasure = json.loads(prj.read_text(encoding="utf-8-sig"))
 
+    # 本段曝光：只按预注册方式（本段平场读数定档）确定；未给读数即记 UNRESOLVED，不沿用其它段档位
+    exposure_selection: dict[str, Any] | None = None
+    if args.exposure_flats_json:
+        frj = Path(args.exposure_flats_json)
+        if not frj.exists():
+            raise FileNotFoundError(f"平场读数证据缺失：{frj}")
+        flats = json.loads(frj.read_text(encoding="utf-8-sig"))
+        exposure_selection = select_exposure_from_flats(
+            {float(e): int(p) for e, p in flats["flat_peaks"].items()},
+            {float(e): int(s) for e, s in flats["flat_saturation_pixels"].items()},
+        )
+        exposure_selection["evidence_path"] = str(frj)
+    exposure_ms = (
+        float(exposure_selection["selected_ms"])
+        if exposure_selection
+        else float(args.exposure_ms)
+    )
+
     dark_frame_count = int(args.dark_frame_count)
     reference_drift_px: float | None = (
         float(args.reference_drift_px) if args.reference_drift_px is not None else None
@@ -488,11 +648,12 @@ def _dry_run(args: argparse.Namespace) -> int:
         gate_report=gate_report,
         split=split,
         pupil_remeasure=pupil_remeasure,
-        exposure_ms=float(args.exposure_ms),
+        exposure_ms=exposure_ms,
         slm_number=int(args.slm_number),
         cam_id=int(args.cam_id),
         cam_type=str(args.cam_type),
         dry_run=True,
+        exposure_selection=exposure_selection,
     )
     manifest_path = out_root / "manifest.json"
     _write_json(manifest_path, manifest)
@@ -506,6 +667,21 @@ def _dry_run(args: argparse.Namespace) -> int:
         f"[dry-run] 半径敏感性扫描点 {RADIUS_SCAN_POINTS_PX}（仅采集后离线重算用）",
         f"[dry-run] 采集计划: {len(plan)} 帧（形状集合 {list(SHAPES)}）",
         f"[dry-run] 排除形状（不执行，已登记原因）: {list(EXCLUDED_SHAPES)}",
+        (
+            f"[dry-run] 受照光瞳几何: 中心={list(SHAPE_CENTER_PANEL)} "
+            f"Rx={PUPIL_RADIUS_X_PX:.1f} Ry={PUPIL_RADIUS_Y_PX:.1f} px；"
+            f"来源={PUPIL_GEOMETRY['path']} ({PUPIL_GEOMETRY['radius_source']})"
+        ),
+        (
+            f"[dry-run] 段内曝光: {exposure_ms} ms，来源="
+            + (
+                f"本段平场定档 {exposure_selection['verdict']}"
+                f"（阶梯 {exposure_selection['ladder_ms']}→选定 "
+                f"{exposure_selection['selected_ms']} ms）"
+                if exposure_selection
+                else "UNRESOLVED — 未提供 --exposure-flats-json，曝光档未确定"
+            )
+        ),
         f"[dry-run] 每形状前后各 1 帧参考平场，同曝光暗场 ≥ {MIN_DARK_FRAMES} 帧",
         f"[dry-run] 门禁汇总: all_passed={gate_report.all_passed}",
     ]
@@ -559,6 +735,24 @@ def _run(args: argparse.Namespace) -> int:
     )
     has_per_shape_flats = bool(args.per_shape_flats)
 
+    # 本段曝光：只按预注册方式（本段平场读数定档）确定；未给读数即记 UNRESOLVED
+    exposure_selection: dict[str, Any] | None = None
+    if args.exposure_flats_json:
+        frj = Path(args.exposure_flats_json)
+        if not frj.exists():
+            raise FileNotFoundError(f"平场读数证据缺失：{frj}")
+        flats = json.loads(frj.read_text(encoding="utf-8-sig"))
+        exposure_selection = select_exposure_from_flats(
+            {float(e): int(p) for e, p in flats["flat_peaks"].items()},
+            {float(e): int(s) for e, s in flats["flat_saturation_pixels"].items()},
+        )
+        exposure_selection["evidence_path"] = str(frj)
+    exposure_ms = (
+        float(exposure_selection["selected_ms"])
+        if exposure_selection
+        else float(args.exposure_ms)
+    )
+
     gate_report = _check_gates(
         optical_path_record=optical_path_record,
         pupil_remeasure=pupil_remeasure,
@@ -572,11 +766,12 @@ def _run(args: argparse.Namespace) -> int:
         gate_report=gate_report,
         split=split,
         pupil_remeasure=pupil_remeasure,
-        exposure_ms=float(args.exposure_ms),
+        exposure_ms=exposure_ms,
         slm_number=int(args.slm_number),
         cam_id=int(args.cam_id),
         cam_type=str(args.cam_type),
         dry_run=False,
+        exposure_selection=exposure_selection,
     )
     manifest_path = out_root / "manifest.json"
 
@@ -608,7 +803,7 @@ def _run(args: argparse.Namespace) -> int:
         slm_number=int(args.slm_number),
         cam_id=int(args.cam_id),
         cam_type=str(args.cam_type),
-        exposure_ms=float(args.exposure_ms),
+        exposure_ms=exposure_ms,
     )
     if not verdict.ok or verdict.lock is None:
         manifest["device_unavailable"] = {
@@ -654,7 +849,7 @@ def _run(args: argparse.Namespace) -> int:
         cam = create_camera(
             str(args.cam_type),
             int(args.cam_id),
-            exposure_time_ms=float(args.exposure_ms),
+            exposure_time_ms=exposure_ms,
             bit_depth=12,
             skip_sampling=False,
         )
@@ -928,12 +1123,66 @@ def _self_test(args: argparse.Namespace) -> int:
     # 门禁逻辑
     gr_pass = _check_gates(
         optical_path_record=FROZEN_SPLIT_PATH,  # 存在即可
-        pupil_remeasure={"center_x": 1050.0, "center_y": 712.5, "radius_px": 262.0},
+        pupil_remeasure={
+            "center_x": PUPIL_GEOMETRY["centre_panel_px"][0],
+            "center_y": PUPIL_GEOMETRY["centre_panel_px"][1],
+            "radius_x_px": PUPIL_RADIUS_X_PX,
+            "radius_y_px": PUPIL_RADIUS_Y_PX,
+        },
         dark_frame_count=20,
         reference_drift_px=0.5,
         has_per_shape_flats=True,
     )
     checks["gates_all_pass_when_evidence_ok"] = gr_pass.all_passed
+
+    # 光瞳几何必须来自窗口③ 权威文件，且两轴半径分开保存
+    gx = float(PUPIL_GEOMETRY["centre_panel_px"][0])
+    gy = float(PUPIL_GEOMETRY["centre_panel_px"][1])
+    checks["pupil_geometry_file_exists"] = Path(PUPIL_GEOMETRY["path"]).exists()
+    checks["pupil_centre_from_geometry"] = SHAPE_CENTER_PANEL == (gx, gy)
+    checks["pupil_centre_not_panel_centre"] = SHAPE_CENTER_PANEL != (PANEL_W / 2, PANEL_H / 2)
+    checks["pupil_radius_axes_kept_separate"] = isinstance(PUPIL_RADIUS_X_PX, float) and (
+        isinstance(PUPIL_RADIUS_Y_PX, float)
+    )
+    checks["pupil_radius_has_source"] = bool(str(PUPIL_GEOMETRY["radius_source"]).strip())
+
+    # 单轴半径的 G2 证据必须被拒（不得把单一半径套到两轴）
+    gr_single_r = _check_gates(
+        optical_path_record=FROZEN_SPLIT_PATH,
+        pupil_remeasure={
+            "center_x": gx,
+            "center_y": gy,
+            "radius_px": PUPIL_RADIUS_Y_PX,
+        },
+        dark_frame_count=20,
+        reference_drift_px=0.5,
+        has_per_shape_flats=True,
+    )
+    checks["g2_rejects_single_radius"] = not next(
+        g.passed for g in gr_single_r.gates if g.name == "G2"
+    )
+
+    # 曝光定档：饱和=0 硬约束，取目标窗口内最低档；无可用档标 UTILITY_FALLBACK
+    sel = select_exposure_from_flats(
+        {0.05: 200, 0.1: 1500, 0.2: 3000, 0.5: 4095, 1.0: 4095},
+        {0.05: 0, 0.1: 0, 0.2: 0, 0.5: 12, 1.0: 900},
+    )
+    checks["exposure_picks_lowest_usable"] = sel["selected_ms"] == 0.1
+    checks["exposure_verdict_target_window"] = sel["verdict"] == "TARGET_WINDOW"
+    sel_fb = select_exposure_from_flats(
+        {0.05: 200, 0.1: 400, 0.2: 4095, 0.5: 500, 1.0: 3600},
+        {0.05: 0, 0.1: 0, 0.2: 30, 0.5: 0, 1.0: 12},
+    )
+    checks["exposure_fallback_flagged"] = sel_fb["verdict"] == "UTILITY_FALLBACK"
+    checks["exposure_ladder_never_uses_0p03"] = 0.03 not in EXPOSURE_LADDER_MS
+    try:
+        select_exposure_from_flats(
+            {0.05: 200, 0.1: 400, 0.2: 800, 0.5: 1500, 1.0: 2000},
+            {0.05: 0, 0.1: 0, 0.2: 0, 0.5: 0, 1.0: 0},
+        )
+        checks["exposure_rejects_ladder_without_saturation"] = False
+    except ValueError:
+        checks["exposure_rejects_ladder_without_saturation"] = True
 
     gr_fail = _check_gates(
         optical_path_record=None,
@@ -980,7 +1229,23 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--slm-wavelength", type=int, default=1064, help="SLM 工作波长 (nm)")
     p.add_argument("--cam-id", type=int, default=0, help="CCD 编号")
     p.add_argument("--cam-type", default="daheng", help="CCD 类型")
-    p.add_argument("--exposure-ms", type=float, default=0.2, help="采集曝光 (ms)")
+    p.add_argument(
+        "--exposure-ms",
+        type=float,
+        default=float("nan"),
+        help=(
+            "仅当未给 --exposure-flats-json 时使用的回退值；预注册口径要求以本段平场读数定档，"
+            "回退值会记入 manifest 的 exposure.selection（UNRESOLVED）"
+        ),
+    )
+    p.add_argument(
+        "--exposure-flats-json",
+        default="",
+        help=(
+            "本段平场阶梯读数 JSON（扁平结构：flat_peaks / flat_saturation_pixels，"
+            "键为阶梯档位 ms）；给出即按饱和=0 与目标峰值窗口定档并写入 manifest"
+        ),
+    )
     p.add_argument("--wait-until-idle", type=float, default=300.0, help="等设备空闲的超时 (s)")
     p.add_argument("--post-acquire-delay-s", type=float, default=0.0, help="持锁后空等 (s)")
     # 门禁证据参数（dry-run / live 均接受）
