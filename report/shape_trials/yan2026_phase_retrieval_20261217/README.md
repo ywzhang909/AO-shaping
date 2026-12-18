@@ -187,7 +187,7 @@
 
 上一轮多面板会话采集被拒收：同一进程内先后写入多个面板，参考帧的峰位在会话中漂移 ±69–76 列，超过 60 px 的稳定性限，无法证明会话内几何未变。因此采集改为 **一面板一进程**：每次运行只开一次 SLM、只写一个面板、固定曝光采集若干帧后立即释放，几何稳定性改为**跨会话**比较——同一面板（SHA-256 相同）在不同会话重采，峰位必须落在同一处。面板→相机光瞳映射尚未实测，记录里因此不出现“光瞳内/外亮像素”这类分拆，只记录面板自身的越界计数与帧自身的量。
 
-采集记录目录：`data/debug/yan2026_phase_retrieval/panel_atomic`；汇总：`data/debug/yan2026_phase_retrieval/panel_atomic/summary_20261218.json`。设备：SLM #1（Santec，1064 nm，2π→1022 灰度，内部存储模式）与大恒 MER-2 全幅 2592×1944、12 bit 相机；每次采集均经设备锁、`wait_until_idle` 与冷却，`finally` 写`device_release.json`（`slm_zeroed`/`slm_closed`/`camera_closed`/`lock_released`）。
+采集记录目录：`data/debug/yan2026_phase_retrieval/panel_atomic`；汇总：`data/debug/yan2026_phase_retrieval/panel_atomic/summary_20261218.json`。本节结论、后续背景扣除诊断与诊断几何对照的完整证据说明见 `docs/dev/plans/issue270_bench_evidence_note_20261218.md`。设备：SLM #1（Santec，1064 nm，2π→1022 灰度，内部存储模式）与大恒 MER-2 全幅 2592×1944、12 bit 相机；每次采集均经设备锁、`wait_until_idle` 与冷却，`finally` 写`device_release.json`（`slm_zeroed`/`slm_closed`/`camera_closed`/`lock_released`）。
 
 ### 4.1 采集记录
 
