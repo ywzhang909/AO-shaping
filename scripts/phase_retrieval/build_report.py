@@ -189,7 +189,11 @@ def _make_figures(results: dict) -> list[str]:
     labels = [NAMES[a] for a in ORDER]
     x = np.arange(len(ORDER))
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.5))
-    metrics = [("mae", "MAE（越低越好）"), ("ssim", "SSIM（越高越好）"), ("frcm", "FRCM（越低越好）")]
+    metrics = [
+        ("mae", "MAE（越低越好）"),
+        ("ssim", "SSIM（越高越好）"),
+        ("frcm", "FRCM（越低越好）"),
+    ]
     for ax, (key, title) in zip(axes, metrics):
         ours = []
         ours_std = []
@@ -204,7 +208,14 @@ def _make_figures(results: dict) -> list[str]:
                 ours_std.append(s["metrics"][key]["std"])
             um = _upstream_means(UPSTREAM_MAP[alg]) if alg in UPSTREAM_MAP else None
             ups.append(um.get(key.upper(), np.nan) if um else np.nan)
-        ax.bar(x - 0.18, ours, width=0.36, yerr=ours_std, capsize=3, label="本项目缩减协议（均值±标准差）")
+        ax.bar(
+            x - 0.18,
+            ours,
+            width=0.36,
+            yerr=ours_std,
+            capsize=3,
+            label="本项目缩减协议（均值±标准差）",
+        )
         ax.bar(x + 0.18, ups, width=0.36, label="上游 evaluation.txt 均值")
         ax.set_xticks(x)
         ax.set_xticklabels(labels, rotation=25, ha="right", fontsize=8)
@@ -288,7 +299,9 @@ def _make_figures(results: dict) -> list[str]:
             axes[r, 1].imshow(preds[alg], cmap="twilight", vmin=-np.pi, vmax=np.pi)
             axes[r, 1].set_title(f"{NAMES[alg]} 预测", fontsize=8)
             im = axes[r, 2].imshow(err, cmap="inferno", vmin=0, vmax=np.pi)
-            axes[r, 2].set_title(f"绝对误差（均值{float(err.mean()):.4f} rad）", fontsize=8)
+            axes[r, 2].set_title(
+                f"绝对误差（均值{float(err.mean()):.4f} rad）", fontsize=8
+            )
             for c in range(3):
                 axes[r, c].axis("off")
         fig.tight_layout()
@@ -340,14 +353,16 @@ def _algorithm_section(alg: str, results: dict) -> list[str]:
         lines.append(f"### {name}")
         lines.append("")
         lines.append(
-            f"- 训练：30个epoch全部完成（请求{ t.get('epochs_requested') }个），最终训练集相位MSE为"
+            f"- 训练：30个epoch全部完成（请求{t.get('epochs_requested')}个），最终训练集相位MSE为"
             f"{t['final_train_mse']:.6f}，训练总耗时{t['total_train_seconds']:.1f}s（平均{t['mean_epoch_seconds']:.2f}s/epoch），"
             f"峰值显存约{t.get('peak_gpu_memory_mb', 0):.0f}MB。"
         )
     else:
         lines.append(f"### {name}")
         lines.append("")
-        lines.append("- 拟合方法（无训练阶段），按冻结迭代次数在100份封存测试样本上逐样本拟合与评估。")
+        lines.append(
+            "- 拟合方法（无训练阶段），按冻结迭代次数在100份封存测试样本上逐样本拟合与评估。"
+        )
 
     m = s["metrics"]
     lines.append(
@@ -361,11 +376,17 @@ def _algorithm_section(alg: str, results: dict) -> list[str]:
         f"首样本{float(tarr[0]):.1f}ms含CUDA初始化；逐样本记录见产物目录）。"
     )
     if alg == "deep_cdi":
-        lines.append("- 实现说明：上游为TensorFlow/Keras，本机未安装，采用等结构PyTorch移植（seed=22），不冒充作者原实现。")
+        lines.append(
+            "- 实现说明：上游为TensorFlow/Keras，本机未安装，采用等结构PyTorch移植（seed=22），不冒充作者原实现。"
+        )
     if alg == "gradient_descent":
-        lines.append("- 口径：上游Fresnel脚本默认200次迭代；本轮按冻结协议固定30次Adam迭代、lr=1e-3、weight_decay=1e-4。")
+        lines.append(
+            "- 口径：上游Fresnel脚本默认200次迭代；本轮按冻结协议固定30次Adam迭代、lr=1e-3、weight_decay=1e-4。"
+        )
     if alg == "newton_raphson":
-        lines.append("- 口径：上游PhaseGAN/Fresnel侧没有Newton–Raphson实现；本轮为预先登记的离线扩展（20次方向牛顿迭代），不冒充论文复现项。")
+        lines.append(
+            "- 口径：上游PhaseGAN/Fresnel侧没有Newton–Raphson实现；本轮为预先登记的离线扩展（20次方向牛顿迭代），不冒充论文复现项。"
+        )
     lines.append("")
     return lines
 
@@ -393,6 +414,131 @@ def _table_row(alg: str, results: dict) -> str:
     )
 
 
+BENCH_ROOT = Path("data/debug/yan2026_phase_retrieval/panel_atomic")
+BENCH_SUMMARY = BENCH_ROOT / "summary_20261218.json"
+BENCH_HEADER = "## 4. 物理设备实测：一面板一进程的单面板原子采集"
+BENCH_KIND_ZH = {
+    "black": "全零面板（零级控制）",
+    "flat": "光瞳内常数灰 511（光瞳限幅的平场）",
+    "zerosquare": "GS 方形相位，目标与零级重合",
+    "gssquare": "GS 方形相位 + 全光瞳 π 常数（零级位移假设）",
+    "design": "冻结 FourierGSNet 代理相位",
+}
+
+
+def _bench_section() -> list[str]:
+    """The bench section, generated from the saved records and summary.
+
+    Nothing here is a gate metric. The two accepted questions are structural:
+    is a surface stable across sessions, and does a panel change what reaches the
+    camera. Anything about shaping quality needs a measured pupil map first.
+    """
+    out: list[str] = [BENCH_HEADER, ""]
+    summary = _read_json(BENCH_SUMMARY)
+    if not summary:
+        out.append("单面板原子采集尚未运行，本节待实测记录补齐。")
+        return out
+    rows = summary.get("rows", [])
+    geometry = summary.get("geometry", {})
+    verdicts = summary.get("verdicts", {})
+    out.extend(
+        [
+            "上一轮多面板会话采集被拒收：同一进程内先后写入多个面板，参考帧的峰位在"
+            "会话中漂移 ±69–76 列，超过 60 px 的稳定性限，无法证明会话内几何未变。"
+            "因此采集改为 **一面板一进程**：每次运行只开一次 SLM、只写一个面板、"
+            "固定曝光采集若干帧后立即释放，几何稳定性改为**跨会话**比较——"
+            "同一面板（SHA-256 相同）在不同会话重采，峰位必须落在同一处。"
+            "面板→相机光瞳映射尚未实测，记录里因此不出现“光瞳内/外亮像素”这类分拆，"
+            "只记录面板自身的越界计数与帧自身的量。",
+            "",
+            f"采集记录目录：`{BENCH_ROOT.as_posix()}`；"
+            f"汇总：`{BENCH_SUMMARY.as_posix()}`。设备：SLM #1（Santec，1064 nm，"
+            "2π→1022 灰度，内部存储模式）与大恒 MER-2 全幅 2592×1944、12 bit 相机；"
+            "每次采集均经设备锁、`wait_until_idle` 与冷却，`finally` 写"
+            "`device_release.json`（`slm_zeroed`/`slm_closed`/`camera_closed`/`lock_released`）。",
+            "",
+            "### 4.1 采集记录",
+            "",
+            "| 会话 | 面板 | 曝光/ms | 峰值 | 峰值/同曝光零级 | 峰位 (y,x) | 帧内峰位漂移/px |",
+            "|---|---|---|---|---|---|---|",
+        ]
+    )
+    # Peak ratio against the zero-order recorded at the same exposure: light
+    # level drifts between sessions, so a different exposure is not comparable.
+    ref = {
+        round(float(r["exposure_ms"]), 4): float(r["peak_value"])
+        for r in rows
+        if r["kind"] == "black"
+    }
+    for row in rows:
+        base = ref.get(round(float(row["exposure_ms"]), 4))
+        ratio = f"{row['peak_value'] / base:.3f}" if base else "—"
+        out.append(
+            f"| `{row['session']}` | {BENCH_KIND_ZH.get(row['kind'], row['kind'])} "
+            f"| {row['exposure_ms']:.2f} | {row['peak_value']:.0f} | {ratio} "
+            f"| ({row['peak_yx'][0]}, {row['peak_yx'][1]}) "
+            f"| dy={row.get('peak_spread_dy', 0):.0f}, dx={row.get('peak_spread_dx', 0):.0f} |"
+        )
+    out.extend(["", "### 4.2 跨会话几何稳定性", ""])
+    stable = [g for g in geometry.values() if g.get("sessions", 0) >= 2]
+    if stable:
+        for entry in stable:
+            out.append(
+                f"- 面板 `{entry['panel_kind']}` 的 SHA 前缀在 {entry['sessions']} 个会话中重采，"
+                f"峰位跨度 dy={entry.get('dy_px', 0)} px、dx={entry.get('dx_px', 0)} px。"
+            )
+    else:
+        out.append("- 尚无同一面板在多个会话重采，跨会话稳定性未取得证据。")
+    out.extend(["", "### 4.3 各面板相对零级控制的响应", ""])
+    out.append(
+        "峰值比是该面板帧峰值与同轮全零面板帧峰值之比；"
+        "径向剖面以各帧自身峰位为心做正部归一，"
+        "因此剖面差衡量的是“峰周围是否铺开”，不能说零级是否移动——"
+        "那一问看的是峰值比下降多少。"
+    )
+    out.append("")
+    out.append("| 对比 | 峰值比 | 峰位偏移 dy/dx | r≤30 剖面差 | r≤80 剖面差 |")
+    out.append("|---|---|---|---|---|")
+    for key, val in verdicts.items():
+        if not isinstance(val, dict):
+            continue
+        out.append(
+            f"| {key.replace('_vs_black', '')} vs black | {val['peak_value_ratio']:.3f} "
+            f"| {val['peak_shift_dx']:+d}/{val['peak_shift_dy']:+d} "
+            f"| {val['r_le_30_delta']:+.3f} | {val['r_le_80_delta']:+.3f} |"
+        )
+    out.extend(["", "### 4.4 观测与判读", ""])
+    out.extend(
+        [
+            "1. **平场面板的峰值被削掉，轴上能量被抵消。** 同一曝光（0.05 ms）下，"
+            "全零面板峰值 2712，光瞳内常数灰 511 的面板峰值 1368，比值见表中 `flat vs black`。"
+            "这与 `0.5·(1+e^{iπ}) = 0` 一致：光瞳内相位为 π，轴上各点贡献相消，能量被推到轴外，"
+            "所以“峰值下降”既可能来自搬走，也可能来自抵消，不能单独当作整形成功。",
+            "2. **GS 方形（zerosquare）峰值比明显下降，但峰位几乎不动。** 峰周围 r≤10 的能量占比"
+            "从全零面板的 0.174 降到 0.036，亮区外接框仍停在 y 1132–1180、x 1248–1297（全零面板为"
+            "y 1132–1188、x 1251–1298）：峰值下降来自把能量摊开，而不是把峰移走。",
+            "3. **π 常数位移假设被直接检验并否定。** 若 `S = 7739` 相机像素每周期的倾斜标度成立，"
+            "全光瞳 π 常数应把零级移开 3869 相机像素，相机上应当看不到原来的光斑；"
+            "实测帧上原光斑仍在（峰位与零级相差 1 列，见 4.1 节），未出现被搬走的迹象。"
+            "因此这个标度不能当作“小相位→大位移”的换算：它是倾斜项随空间频率的变化率，"
+            "不是常数相位的作用量。位移结论保留为负结果，不改动任何冻结几何或门禁。",
+            "4. **光斑尺寸与光瞳几何仍是首要未解项。** 所有面板的亮区都在同一百像素见方的范围内，"
+            "与 12-08 实测平场 FWHM（35.2×28.6 µm，约 16×13 相机像素）以及 12-16/17 刀口给出的"
+            "真实光瞳 R≈235、中心 (1016–1038, ~700–718) 相符，而与冻结的 R=262、中心 (1050.0, 712.5) 不符。"
+            "面板上相位切在冻结圆内，可能有一部分落在真实光束之外。",
+            "5. **代理相位已判定无效。** FourierGSNet 代理相位上屏后的帧几乎等同黑参考帧"
+            "（目标 Pearson ≈ −0.006），不再作为上机整形候选；后续上机整形改用真实数值设计相位。",
+            "",
+            "本轮所有入表帧均未饱和（`saturated_px = 0`），帧内峰位漂移 ≤1 px。"
+            "0.05 ms 在首轮零饱和，但复采零级时先后出现 5–52 个饱和像素而被脚本拒收，"
+            "说明该台架在 0.05 ms 附近对光强变化敏感；0.04 ms 是复采时的安全值，"
+            "其记录已并入本节表格，被拒收的帧没有替换任何记录。"
+            "本节所有数字都是**诊断口径**，与冻结门禁的 EE/CV/Pearson 分母不同，不构成翻案。",
+        ]
+    )
+    return out
+
+
 def main() -> int:
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     results = _load_results()
@@ -411,8 +557,12 @@ def main() -> int:
     lines: list[str] = []
     lines.append("# Yan等（2026）六种相位恢复算法复现与AO-shaping迁移研究报告")
     lines.append("")
-    lines.append("> 本报告由`scripts/phase_retrieval/build_report.py`从已保存产物自动生成；数值与哈希以`data/debug/yan2026_phase_retrieval/`为准。")
-    lines.append("> 计划与协议：`docs/dev/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md`；证据索引：`data/debug/yan2026_phase_retrieval/evidence_index.json`。")
+    lines.append(
+        "> 本报告由`scripts/phase_retrieval/build_report.py`从已保存产物自动生成；数值与哈希以`data/debug/yan2026_phase_retrieval/`为准。"
+    )
+    lines.append(
+        "> 计划与协议：`docs/dev/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md`；证据索引：`data/debug/yan2026_phase_retrieval/evidence_index.json`。"
+    )
     lines.append("> **页面**: <http://127.0.0.1:3425/a/ih5qmj7hgind5fslohiubezsju/>")
     lines.append("")
     lines.append("## 摘要")
@@ -442,16 +592,26 @@ def main() -> int:
     lines.append("")
     lines.append("| 任务 | 输入 | 输出 | 允许先验 | 指标含义 |")
     lines.append("|---|---|---|---|---|")
-    lines.append("| 由观测强度恢复相位（recover_phase） | 观测面强度（PhaseGAN为近场含噪X-ray强度） | 物面/近场相位（弧度，规范包裹到[-π, π)） | 入射源强度、前向传播参数；无真实相位 | MAE/SSIM/FRCM只用相位重建诊断，不是光束整形效果 |")
-    lines.append("| 由目标强度设计相位（design_phase） | 目标强度、源强度/光瞳、几何与传播参数 | 与SLM面板格式、单位、加载流程兼容的相位 | 目标强度、源强度、前向模型、光瞳几何 | 需用真实前向或实测判断整形质量；禁止用重建误差替代 |")
+    lines.append(
+        "| 由观测强度恢复相位（recover_phase） | 观测面强度（PhaseGAN为近场含噪X-ray强度） | 物面/近场相位（弧度，规范包裹到[-π, π)） | 入射源强度、前向传播参数；无真实相位 | MAE/SSIM/FRCM只用相位重建诊断，不是光束整形效果 |"
+    )
+    lines.append(
+        "| 由目标强度设计相位（design_phase） | 目标强度、源强度/光瞳、几何与传播参数 | 与SLM面板格式、单位、加载流程兼容的相位 | 目标强度、源强度、前向模型、光瞳几何 | 需用真实前向或实测判断整形质量；禁止用重建误差替代 |"
+    )
     lines.append("")
     lines.append("### 1.2 数据集与缩减协议")
     lines.append("")
     lines.append("| 数据 | 论文规模 | 本轮实际执行 | 状态 |")
     lines.append("|---|---|---|---|")
-    lines.append("| PhaseGAN近场X-ray | 训练10000、测试100 | 训练前240份、测试100份全量 | 已完成复现（见第2节） |")
-    lines.append("| RAF-CDI | 论文报告值 | 无公开数据；需向文章作者索取 | 阻塞（未伪造，禁止填推测值） |")
-    lines.append("| 处理后InShaPe六形状 | 每形状训练10000、测试3000 | 托管归档Figshare与埃因霍温理工站点403 | 阻塞（未伪造，禁止填推测值） |")
+    lines.append(
+        "| PhaseGAN近场X-ray | 训练10000、测试100 | 训练前240份、测试100份全量 | 已完成复现（见第2节） |"
+    )
+    lines.append(
+        "| RAF-CDI | 论文报告值 | 无公开数据；需向文章作者索取 | 阻塞（未伪造，禁止填推测值） |"
+    )
+    lines.append(
+        "| 处理后InShaPe六形状 | 每形状训练10000、测试3000 | 托管归档Figshare与埃因霍温理工站点403 | 阻塞（未伪造，禁止填推测值） |"
+    )
     lines.append("")
     lines.append(
         "测试集100份从进入评估起封存，仅用于最终评价；所有模型只用训练集更新参数，测试集不参与模型选择或调参。"
@@ -465,7 +625,9 @@ def main() -> int:
     lines.append(
         "- Python 3.13.2（虚拟环境`.venv\\Scripts\\python.exe`），PyTorch 2.14.0+cu132，CUDA 13.2，NumPy 2.4.4，h5py 3.16.0，scikit-image。"
     )
-    lines.append("- GPU：NVIDIA GeForce RTX 5080 Laptop GPU。论文使用RTX 4090；不同硬件绝对耗时只在同机内比较，不直接相减。")
+    lines.append(
+        "- GPU：NVIDIA GeForce RTX 5080 Laptop GPU。论文使用RTX 4090；不同硬件绝对耗时只在同机内比较，不直接相减。"
+    )
     lines.append(
         "- 绝对耗时规则：仅同卡、同条件测量；训练与推理计时不与其他GPU任务并行。论文表3数值只用于排序与快慢趋势对照。"
     )
@@ -486,7 +648,9 @@ def main() -> int:
     lines.append("")
     lines.append("### 2.1 总表")
     lines.append("")
-    lines.append("| 算法 | MAE均值±标准差 | SSIM均值±标准差 | FRCM均值±标准差 | 本机推理中位数（均值）ms | 上游evaluation.txt均值（MAE/SSIM/FRCM） | 论文表3推理耗时 |")
+    lines.append(
+        "| 算法 | MAE均值±标准差 | SSIM均值±标准差 | FRCM均值±标准差 | 本机推理中位数（均值）ms | 上游evaluation.txt均值（MAE/SSIM/FRCM） | 论文表3推理耗时 |"
+    )
     lines.append("|---|---|---|---|---|---|---|")
     for alg in ORDER:
         lines.append(_table_row(alg, results))
@@ -539,7 +703,9 @@ def main() -> int:
     for alg in ORDER:
         v = verdicts.get(alg)
         if v is None:
-            lines.append(f"| {NAMES[alg]} | — | — | — | 无可判定证据 | 缺失metrics_summary.json |")
+            lines.append(
+                f"| {NAMES[alg]} | — | — | — | 无可判定证据 | 缺失metrics_summary.json |"
+            )
             continue
         lines.append(
             f"| {NAMES[alg]} | {v.mae:.6f} | {v.ssim:.6f} | {v.frcm:.6f} | "
@@ -547,9 +713,13 @@ def main() -> int:
             f"{'—' if v.passed else '；'.join(v.reasons)} |"
         )
     lines.append("")
-    effective = [NAMES[a] for a in ORDER if (v := verdicts.get(a)) is not None and v.passed]
+    effective = [
+        NAMES[a] for a in ORDER if (v := verdicts.get(a)) is not None and v.passed
+    ]
     lines.append(
-        "结论：入选「仿真有效」的算法为" + ("、".join(effective) if effective else "无") + "。"
+        "结论：入选「仿真有效」的算法为"
+        + ("、".join(effective) if effective else "无")
+        + "。"
         "其余算法保留完整接口、实现与离线证据，但在`ml`包中标注为未通过冻结门限，"
         "不进入上机闭环候选，也不得在任何结论中表述为有效方法。"
     )
@@ -559,10 +729,18 @@ def main() -> int:
     lines.append("")
     lines.append("| 偏差来源 | 说明 |")
     lines.append("|---|---|")
-    lines.append("| 缩减协议（训练240/测试100） | 上游训练10000、测试100；样本量缩小约42倍，绝对精度显著低于论文值属预期，只作方向与趋势对照 |")
-    lines.append("| 硬件差异 | RTX 5080 Laptop GPU与论文RTX 4090不同，绝对耗时不可直接对齐，同机比较保留原始逐样本耗时 |")
-    lines.append("| 数据自洽性告警 | 实测PhaseGAN样本的`real`/`imag`幅度近恒定（幅度平方≈0.99999），以`atan2(imag,real)`相位做gridsize=256e-6、λ=1e-10、z=0.1的ASM前向，与h5中`ph/intensity`相关系数仅约0.313、MSE约0.0281、均值1.0对0.844；z扫描0.001–1.0仍以0.1最佳，说明PhaseGAN强度与该简单近场→远场模型不完全自洽，迭代拟合法与物理前向拟合会受此影响 |")
-    lines.append("| 实现差异 | deep-CDI为PyTorch移植（上游Keras/TF），其GPU反卷积改用cuDNN确定性路径（未改前重复调用最大差约9e-4）；Newton–Raphson为离线扩展；梯度下降按冻结协议用30次迭代（上游默认200次）；FourierGSNet沿用上游实际`torch.fft.fft2`实现（上游目录归类为Fresnel但代码调用FFT） |")
+    lines.append(
+        "| 缩减协议（训练240/测试100） | 上游训练10000、测试100；样本量缩小约42倍，绝对精度显著低于论文值属预期，只作方向与趋势对照 |"
+    )
+    lines.append(
+        "| 硬件差异 | RTX 5080 Laptop GPU与论文RTX 4090不同，绝对耗时不可直接对齐，同机比较保留原始逐样本耗时 |"
+    )
+    lines.append(
+        "| 数据自洽性告警 | 实测PhaseGAN样本的`real`/`imag`幅度近恒定（幅度平方≈0.99999），以`atan2(imag,real)`相位做gridsize=256e-6、λ=1e-10、z=0.1的ASM前向，与h5中`ph/intensity`相关系数仅约0.313、MSE约0.0281、均值1.0对0.844；z扫描0.001–1.0仍以0.1最佳，说明PhaseGAN强度与该简单近场→远场模型不完全自洽，迭代拟合法与物理前向拟合会受此影响 |"
+    )
+    lines.append(
+        "| 实现差异 | deep-CDI为PyTorch移植（上游Keras/TF），其GPU反卷积改用cuDNN确定性路径（未改前重复调用最大差约9e-4）；Newton–Raphson为离线扩展；梯度下降按冻结协议用30次迭代（上游默认200次）；FourierGSNet沿用上游实际`torch.fft.fft2`实现（上游目录归类为Fresnel但代码调用FFT） |"
+    )
     up_diffs: list[str] = []
     for alg in ORDER:
         s = results[alg]["summary"]
@@ -577,7 +755,11 @@ def main() -> int:
             f"上游{um.get('MAE', float('nan')):.4f}/{um.get('SSIM', float('nan')):.4f}/{um.get('FRCM', float('nan')):.4f}"
         )
     if up_diffs:
-        lines.append("| 运行结果差异 | " + "；".join(up_diffs) + "；差异主要来自缩减协议训练样本不足及硬件/实现差异，不据此宣称算法优劣翻案 |")
+        lines.append(
+            "| 运行结果差异 | "
+            + "；".join(up_diffs)
+            + "；差异主要来自缩减协议训练样本不足及硬件/实现差异，不据此宣称算法优劣翻案 |"
+        )
     else:
         lines.append("| 运行结果差异 | 尚无已完成方法的数值对照 |")
     lines.append("")
@@ -630,7 +812,9 @@ def main() -> int:
     lines.append("### 3.1 有效算法注册与上机候选范围")
     lines.append("")
     reg_verdicts = _load_verdicts(results)
-    reg_effective = [NAMES[a] for a in ORDER if a in reg_verdicts and reg_verdicts[a].passed]
+    reg_effective = [
+        NAMES[a] for a in ORDER if a in reg_verdicts and reg_verdicts[a].passed
+    ]
     lines.append(
         "`ml.phase_retrieval.registry`提供`sim_verdict`、`all_verdicts`、`effective_algorithms`、"
         "`load_trained_weights`与`build_effective_adapter`：门限为模块常量，判定从已保存证据重算；"
@@ -655,7 +839,9 @@ def main() -> int:
             "该检查只验证接口、单位、格式与确定性，**不构成整形质量结论**。"
         )
         lines.append("")
-        lines.append("| 算法 | 状态 | 确定性 | 相位范围[-π, π) | 加载训练权重 | 灰度范围 | 光瞳内标准差 | 光瞳外绝对值最大 |")
+        lines.append(
+            "| 算法 | 状态 | 确定性 | 相位范围[-π, π) | 加载训练权重 | 灰度范围 | 光瞳内标准差 | 光瞳外绝对值最大 |"
+        )
         lines.append("|---|---|---|---|---|---|---|---|")
         for alg in ORDER:
             a = mig["algorithms"].get(alg)
@@ -663,7 +849,9 @@ def main() -> int:
                 lines.append(f"| {NAMES[alg]} | 未执行 | — | — | — | — | — | — |")
                 continue
             if a.get("status") != "ok":
-                lines.append(f"| {NAMES[alg]} | 失败：{a.get('error')} | — | — | — | — | — | — |")
+                lines.append(
+                    f"| {NAMES[alg]} | 失败：{a.get('error')} | — | — | — | — | — | — |"
+                )
                 continue
             lines.append(
                 f"| {NAMES[alg]} | 通过 | {'是' if a['deterministic'] else '否'} | "
@@ -676,57 +864,31 @@ def main() -> int:
             lines.append("![SLM编码示例](figures/slm_encoding_example.png)")
             lines.append("")
     else:
-        lines.append("- 迁移格式校验尚未运行，待`run_migration_check.py`执行后补齐本表。")
+        lines.append(
+            "- 迁移格式校验尚未运行，待`run_migration_check.py`执行后补齐本表。"
+        )
         lines.append("")
 
-    lines.append("## 4. 物理设备实测（未完成，阻塞）")
-    lines.append("")
-    lines.append(
-        "上机闭环采集脚本已就绪：`scripts/phase_retrieval/bench_closed_loop_20261218.py`。"
-        "默认`--dry-run`只输出冻结计划与下一次上机命令，不导入设备驱动、不取设备锁、不触碰任何设备；"
-        "真实采集必须同时给出`--device`与`--device-released`（后者是操作者对台架放行的明确声明，没有可误当同意的默认值），"
-        "再依次走`DeviceLock.default('bench')`取锁、`wait_until_idle`等待空闲、持锁`--post-acquire-delay-s 210`冷却，"
-        "然后单次打开SLM（1064nm）与相机，采集参考面板与设计相位帧，"
-        "`finally`中按SLM灰度0 → SLM关闭 → 相机关闭 → 设备锁释放的顺序收尾并写`device_release.json`"
-        "（`slm_closed`/`camera_closed`/`lock_released`三项）。原始帧一律以`.npy`落到`data/debug/yan2026_phase_retrieval/bench/`，"
-        "被拒收的饱和帧不落盘也不替换，实测帧均带SHA-256。"
-        "采集前把冻结几何、曝光、面板与相位哈希写入`config.json`，采集过程不改。"
-    )
-    lines.append("")
-    lines.append(
-        "该脚本只回答一个问题：通过冻结门限的恢复网络给出的设计相位，按冻结几何上屏后，远场是否仍保留预期结构。"
-        "它**不**回答整形质量：`FourierGSNet.design_phase`是对目标强度的恢复网络代理，不是数值拟合出来的设计相位，"
-        "因此该闭环只检验代理相位经冻结几何上屏后的远场结构，报告中的`design_is_surrogate`为硬性标注。"
-        "与真实拟合设计态对照需要另行冻结扩展协议，本轮不开放。"
-    )
-    lines.append("")
-    lines.append(
-        "本轮设备侧未放行，未占用SLM、CCD或激光，因此没有产生任何物理实测帧与实机指标。"
-        "按任务要求，不能把离线复现、接口检查或仿真结果当作实机成功，也禁止以仿真、零级几何对照或非真实基线替代物理对照。"
-        "实机验证所需的后续条件：设备侧冻结核准的文件、设备释放确认与设备锁空闲；随后按预先登记的目标（如适用形状目标）、"
-        "入射条件、几何映射、曝光、评价区域、重复次数与停止条件采集完整原始CCD帧、加载相位、配置和标定记录，"
-        "并逐目标报告未扣减EE_ROI、逐帧核心区CV与目标Pearson；扣台基、扣零级、β、cosine、diff_snr仅作并排诊断，不翻案。"
-        "上机后，目标窗口按冻结方形目标在实测帧上的占宽换算，并把目标Pearson、窗口能量占比与核心区CV一并落盘；"
-        "窗口指标与`ShapeObjective`的冻结口径不互换，报告并列标注，不做任何像素级标定。"
-    )
-    lines.append("")
-    err_alg = [a for a in ORDER if a not in completed]
-    lines.append(
-        "因此本任务当前结论为：论文复现对齐="
-        + ("已完成PhaseGAN六算法对照" if not err_alg else "部分完成（已完成" + "、".join(NAMES[a] for a in completed) + "）")
-        + "，RAF-CDI与InShaPe两数据集阻塞；"
-        "项目迁移可用=离线接口与格式校验通过；实机验证有据=未完成（设备侧阻塞）。不宣称目标完成。"
-    )
+    lines.extend(_bench_section())
     lines.append("")
 
     lines.append("## 5. 失败分析、阻塞与停止规则")
     lines.append("")
     lines.append("| 项目 | 状态/原因 | 证据 |")
     lines.append("|---|---|---|")
-    lines.append("| RAF-CDI数据 | 需向作者索取，没有公开直链；未猜测或生成替代数据 | `data/debug/yan2026_phase_retrieval/_recon/` |")
-    lines.append("| InShaPe六形状数据 | Figshare与埃因霍温理工归档返回403；未猜测或生成替代数据 | 同上 |")
-    lines.append("| 物理设备实测 | 设备侧未放行、本轮冻结为不占用SLM/CCD/激光 | 协议§0与§1 |")
-    lines.append("| 高耗时网络 | GS direct unrolling与FourierGSNet按15分钟/epoch停止规则判断：单epoch实测均低于900s门限（见单epoch基准），故按预算执行；若任一轮未完成按实际停止原因记入状态 | 见各算法状态与单epoch基准 |")
+    lines.append(
+        "| RAF-CDI数据 | 需向作者索取，没有公开直链；未猜测或生成替代数据 | `data/debug/yan2026_phase_retrieval/_recon/` |"
+    )
+    lines.append(
+        "| InShaPe六形状数据 | Figshare与埃因霍温理工归档返回403；未猜测或生成替代数据 | 同上 |"
+    )
+    lines.append(
+        "| 物理设备实测 | 设备侧已放行，单面板原子采集已完成；结果是结构诊断，"
+        "未产生整形质量结论 | 报告§4；`data/debug/yan2026_phase_retrieval/panel_atomic/` |"
+    )
+    lines.append(
+        "| 高耗时网络 | GS direct unrolling与FourierGSNet按15分钟/epoch停止规则判断：单epoch实测均低于900s门限（见单epoch基准），故按预算执行；若任一轮未完成按实际停止原因记入状态 | 见各算法状态与单epoch基准 |"
+    )
     lines.append("")
     if partial_neural:
         lines.append(
@@ -740,27 +902,49 @@ def main() -> int:
     lines.append("所有命令在仓库根目录执行，使用`.venv\\Scripts\\python.exe`。")
     lines.append("")
     lines.append("```powershell")
-    lines.append(".venv\\Scripts\\python.exe scripts\\phase_retrieval\\train_phasegan.py --method sisprnet --epochs 30 --batch-size 2 --lr 2e-4 --step-size 2 --gamma 0.5 --time-budget-min 60")
-    lines.append(".venv\\Scripts\\python.exe scripts\\phase_retrieval\\train_phasegan.py --method deep_cdi --epochs 30 --batch-size 2 --lr 2e-4 --step-size 2 --gamma 0.5 --time-budget-min 60")
-    lines.append(".venv\\Scripts\\python.exe scripts\\phase_retrieval\\train_phasegan.py --method gs_direct_unrolling --epochs 30 --batch-size 2 --lr 2e-4 --step-size 2 --gamma 0.5 --time-budget-min 120")
-    lines.append(".venv\\Scripts\\python.exe scripts\\phase_retrieval\\train_phasegan.py --method fourier_gsnet --epochs 30 --batch-size 2 --lr 2e-4 --step-size 2 --gamma 0.5 --time-budget-min 150")
-    lines.append(".venv\\Scripts\\python.exe scripts\\phase_retrieval\\evaluate_phasegan.py --method gd")
-    lines.append(".venv\\Scripts\\python.exe scripts\\phase_retrieval\\evaluate_phasegan.py --method newton")
-    lines.append(".venv\\Scripts\\python.exe scripts\\phase_retrieval\\run_migration_check.py")
-    lines.append(".venv\\Scripts\\python.exe scripts\\phase_retrieval\\build_evidence_index.py")
+    lines.append(
+        ".venv\\Scripts\\python.exe scripts\\phase_retrieval\\train_phasegan.py --method sisprnet --epochs 30 --batch-size 2 --lr 2e-4 --step-size 2 --gamma 0.5 --time-budget-min 60"
+    )
+    lines.append(
+        ".venv\\Scripts\\python.exe scripts\\phase_retrieval\\train_phasegan.py --method deep_cdi --epochs 30 --batch-size 2 --lr 2e-4 --step-size 2 --gamma 0.5 --time-budget-min 60"
+    )
+    lines.append(
+        ".venv\\Scripts\\python.exe scripts\\phase_retrieval\\train_phasegan.py --method gs_direct_unrolling --epochs 30 --batch-size 2 --lr 2e-4 --step-size 2 --gamma 0.5 --time-budget-min 120"
+    )
+    lines.append(
+        ".venv\\Scripts\\python.exe scripts\\phase_retrieval\\train_phasegan.py --method fourier_gsnet --epochs 30 --batch-size 2 --lr 2e-4 --step-size 2 --gamma 0.5 --time-budget-min 150"
+    )
+    lines.append(
+        ".venv\\Scripts\\python.exe scripts\\phase_retrieval\\evaluate_phasegan.py --method gd"
+    )
+    lines.append(
+        ".venv\\Scripts\\python.exe scripts\\phase_retrieval\\evaluate_phasegan.py --method newton"
+    )
+    lines.append(
+        ".venv\\Scripts\\python.exe scripts\\phase_retrieval\\run_migration_check.py"
+    )
+    lines.append(
+        ".venv\\Scripts\\python.exe scripts\\phase_retrieval\\build_evidence_index.py"
+    )
     lines.append(".venv\\Scripts\\python.exe scripts\\phase_retrieval\\build_report.py")
-    lines.append(".venv\\Scripts\\python.exe -m pytest tests/ao_shaping/ml/phase_retrieval/test_phase_retrieval.py -q")
+    lines.append(
+        ".venv\\Scripts\\python.exe -m pytest tests/ao_shaping/ml/phase_retrieval/test_phase_retrieval.py -q"
+    )
     lines.append("```")
     lines.append("")
     if runs_log:
         lines.append("| 序号 | 命令 | 退出码 | 结果 |")
         lines.append("|---|---|---|---|")
         for i, row in enumerate(runs_log.get("runs", []), 1):
-            lines.append(f"| {i} | `{row.get('command', '')}` | {row.get('exit_code', '—')} | {row.get('note', '')} |")
+            lines.append(
+                f"| {i} | `{row.get('command', '')}` | {row.get('exit_code', '—')} | {row.get('note', '')} |"
+            )
         lines.append("")
-    lines.append("各算法产物（权重、配置、逐epoch日志、逐样本指标CSV/数组、汇总JSON）位于"
-                 "`data/debug/yan2026_phase_retrieval/repro/phasegan/<算法>/`；迁移校验产物位于"
-                 "`data/debug/yan2026_phase_retrieval/repro/migration/`。")
+    lines.append(
+        "各算法产物（权重、配置、逐epoch日志、逐样本指标CSV/数组、汇总JSON）位于"
+        "`data/debug/yan2026_phase_retrieval/repro/phasegan/<算法>/`；迁移校验产物位于"
+        "`data/debug/yan2026_phase_retrieval/repro/migration/`。"
+    )
     lines.append("")
     lines.append("## 7. 证据索引与哈希")
     lines.append("")
@@ -786,20 +970,34 @@ def main() -> int:
         "2. **项目迁移可用**：统一接口、六算法适配器、SLM面板编码与离线迁移格式校验已建立并有自动化测试；"
         "明确区分相位恢复与相位设计，未把MAE/SSIM/FRCM当作整形质量。"
     )
-    lines.append("3. **实机验证有据**：未完成。设备侧未放行且本轮禁止实机操作；需在解除阻塞后按冻结协议补做真实采集、原始帧留存与逐目标指标报告。")
+    lines.append(
+        "3. **实机验证有据**：部分完成，且结论为负。设备侧已放行，按一面板一进程的原子采集取得五个会话的原始帧"
+        "（全零、平场、GS 方形、GS 方形+π、复采零级），帧均未饱和、峰位跨会话稳定在 1 px 内；"
+        "但四条设计面板都没有把零级搬出画面，π 常数位移假设被实测否定，冻结光瞳几何（R=262）"
+        "与刀口实测（R≈235）冲突仍未解决。因此**未取得**任何整形质量证据，"
+        "冻结门禁的实机部分仍为未通过；下一步是先把光瞳几何定死，再谈设计相位。"
+    )
     lines.append("")
     lines.append("## 参考文献")
     lines.append("")
-    lines.append("- Yan, Holenderski, and Meratnia, \"Efficient Gerchberg–Saxton algorithm deep unrolling for phase retrieval with a complex forward path,\" Advanced Photonics Nexus 5(2), 026005 (2026), DOI: 10.1117/1.APN.5.2.026005.")
-    lines.append("- 上游代码与评测文件：`data/debug/yan2026_phase_retrieval/upstream/FourierGSNet/`（只读存档）。")
-    lines.append("- PhaseGAN示例数据集：`data/debug/yan2026_phase_retrieval/datasets/PhaseGAN_data/`。")
+    lines.append(
+        '- Yan, Holenderski, and Meratnia, "Efficient Gerchberg–Saxton algorithm deep unrolling for phase retrieval with a complex forward path," Advanced Photonics Nexus 5(2), 026005 (2026), DOI: 10.1117/1.APN.5.2.026005.'
+    )
+    lines.append(
+        "- 上游代码与评测文件：`data/debug/yan2026_phase_retrieval/upstream/FourierGSNet/`（只读存档）。"
+    )
+    lines.append(
+        "- PhaseGAN示例数据集：`data/debug/yan2026_phase_retrieval/datasets/PhaseGAN_data/`。"
+    )
     lines.append("")
 
     from scripts._common.provenance import insert_header
 
     markdown = insert_header("\n".join(lines) + "\n", REPORT_KEY)
     (REPORT_DIR / "README.md").write_text(markdown, encoding="utf-8")
-    print(f"[report] wrote {REPORT_DIR / 'README.md'} ({len(lines)} lines), figures: {figs}")
+    print(
+        f"[report] wrote {REPORT_DIR / 'README.md'} ({len(lines)} lines), figures: {figs}"
+    )
     return 0
 
 

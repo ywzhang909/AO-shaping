@@ -28,11 +28,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import numpy as np  # noqa: E402
+import numpy as np
 
-from phasegan_data import DATA_ROOT, OUT_ROOT, UPSTREAM_ROOT, sha256_file  # noqa: E402
+from phasegan_data import DATA_ROOT, OUT_ROOT, UPSTREAM_ROOT, sha256_file
 
-PLAN_FILE = ROOT / "docs/dev/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md"
+PLAN_FILE = (
+    ROOT / "docs/dev/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md"
+)
 OPENCHAMBER_PLAN = Path(
     r"C:\Users\zhangh\.config\openchamber\projects\git_467dd025a304341aa5cee130c131e798"
     r"\plans\1797509127681-yan-2026-ao-shaping.md"
@@ -139,8 +141,12 @@ def main() -> int:
             ),
         },
         "datasets": {
-            "train_manifest": _file_entry(DATA_ROOT / "datasets" / "phasegan_manifest_train.json"),
-            "test_manifest": _file_entry(DATA_ROOT / "datasets" / "phasegan_manifest_test.json"),
+            "train_manifest": _file_entry(
+                DATA_ROOT / "datasets" / "phasegan_manifest_train.json"
+            ),
+            "test_manifest": _file_entry(
+                DATA_ROOT / "datasets" / "phasegan_manifest_test.json"
+            ),
         },
         "upstream_evaluations": _upstream_eval_index(),
         "single_epoch_benchmarks": {},
