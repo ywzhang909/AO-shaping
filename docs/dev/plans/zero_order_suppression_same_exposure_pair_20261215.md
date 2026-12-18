@@ -14,7 +14,7 @@
 
 - [ ] **设备放行**：用户明确批准本轮采集；SLM #1驱动板入口可用（`require_drive_board_entry`成功；抛`SLMDriveBoardError`为真实故障并停止）；Daheng CCD与1064 nm激光空闲；无其他台架占用进程；`bench.lock`可取。
 - [ ] **设计核验通过**：`--design-check`只读核验v4既有几何/曝光/相位盘SHA/analysis记录全部通过，且确认无blaze基线。
-- [ ] **相位盘只校验不生成**：`star_net_tto`、`cross_net_tto`、`star_transfer`、`cross_transfer`四个gray993盘的SHA取自v4既有文件，脚本只做SHA校验、不生成新盘。
+- [ ] **相位盘只校验不生成**：`star_net_tto`、`cross_net_tto`、`star_transfer`、`cross_transfer` 四个灰度码盘的 SHA-256 取自 v4 既有文件，脚本只做 SHA 校验；`transfer` 两盘按冻结量化从登记的源相位盘重建字节后比对，不生成新盘到 `data/` 以外、不改冻结值。
 - [ ] **输出目录为空**：目标输出目录不存在或为空；非空目录一律拒绝覆盖。
 - [ ] **采前冻结落盘**：`config.json`在获取设备锁与打开设备之前写入，事后补写无效。
 - [ ] **平场分母已冻结**：沿用v4的0.022 ms平场线性外推分母（×1.2/0.022=54.5455），两法使用同一分母。
@@ -57,14 +57,20 @@
 | 零级盘半径 | 40 px |
 | 避让关系 | 零级盘与目标框不重叠；目标与软件窗均在CCD内且软件窗覆盖目标 |
 
-### 1.3 冻结相位盘与SHA-256（gray993，取自v4既有文件）
+### 1.3 冻结相位盘与 SHA-256（灰度码字节，冻结值不变）
 
-| 盘键 | gray993路径 | SHA-256 |
-|---|---|---|
-| `star_net_tto` | `data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/star/net_tto_gray993.npy` | `5d05f17af00f064e74a2f9b62891168e8f03805bcf9db2b0466645757076b2bb` |
-| `cross_net_tto` | `data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/cross/net_tto_gray993.npy` | `80de947485d7357c39c0a2de933ed08a199e711a67862cb6a50fab4b25c8b799` |
-| `star_transfer` | `data/debug/target_phase_tool_20261211/phases/star_transfer_gray993.npy` | `2e31e7ac53a317ab4d1c187657b97be984cdab1fdc4c920750e1fe42201eb085` |
-| `cross_transfer` | `data/debug/target_phase_tool_20261211/phases/cross_transfer_gray993.npy` | `25ffe48b63e42a33f2c457458c3d55a64f3a11398da5a3131a878e4addc63526` |
+| 盘键 | 登记方式 | 登记路径 | SHA-256（灰度码字节） |
+|---|---|---|---|
+| `star_net_tto` | 产物 | `data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/star/net_tto_gray993.npy` | `5d05f17af00f064e74a2f9b62891168e8f03805bcf9db2b0466645757076b2bb` |
+| `cross_net_tto` | 产物 | `data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/cross/net_tto_gray993.npy` | `80de947485d7357c39c0a2de933ed08a199e711a67862cb6a50fab4b25c8b799` |
+| `star_transfer` | 重建 | `data/debug/target_phase_offzero_20261211/phases/star_transfer_phase_rad.npy` | `2e31e7ac53a317ab4d1c187657b97be984cdab1fdc4c920750e1fe42201eb085` |
+| `cross_transfer` | 重建 | `data/debug/target_phase_offzero_20261211/phases/cross_transfer_phase_rad.npy` | `25ffe48b63e42a33f2c457458c3d55a64f3a11398da5a3131a878e4addc63526` |
+
+登记口径（2026-12-18 排查后修正，冻结 SHA-256 一字未改）：
+
+- **产物**：灰度码盘本身在 `data/` 下保留（本地产物，不入库），直接按 SHA-256 比对。
+- **重建**：`target_phase_tool_20261211/phases` 下的灰度码盘与会话恢复前的源相位盘均已不在磁盘上；`target_phase_offzero_20261211/phases` 下的迁移源相位盘（`star/cross_final_phase_rad.npy` 为同字节副本）存在，按冻结 `gray993` 量化（先包裹到 `[0, 2π)` 再四舍五入到 0..993）重建，得到的字节与表中冻结 SHA-256 逐位一致。校验方见 [merged_segments_capture_plate_registration_correction_20261218.md](merged_segments_capture_plate_registration_correction_20261218.md)。
+- 不得改用其它批次的同名灰度码盘顶替（适配批与早期反演批的同名文件内容不同）。
 
 ### 1.4 v4参考记录（仅作门限设计参考，不参与新采集判定）
 

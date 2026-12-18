@@ -20,7 +20,7 @@
 
 | 路线 | star / cross 盘路径 | 归属依据 |
 |---|---|---|
-| transfer 基线 | `data/debug/target_phase_tool_20261211/phases/{star,cross}_transfer_gray993.npy` | 该目录清单记录 `gate_radius_panel_px = 487.0`、`transfer_steps = 60` |
+| transfer 基线 | `data/debug/target_phase_offzero_20261211/phases/{star,cross}_transfer_phase_rad.npy`（灰度码按冻结量化重建） | `target_phase_tool_20261211/phases` 下的灰度码盘已不在磁盘上；登记的源相位盘与 `{star,cross}_final_phase_rad.npy` 字节相同，重建灰度码逐位等于冻结值，见 [merged_segments_capture_plate_registration_correction_20261218.md](merged_segments_capture_plate_registration_correction_20261218.md) |
 | 检查点反演 | `data/debug/target_phase_tool_20261211/phases/{star,cross}_inverted_gray993.npy`；`data/debug/target_phase_inversion_origin_20261211/R{180,220,262}/{star,cross}_inv_checkpoint_rad.npy` | 该目录清单的 `origin` 为检查点原点 `[1224.5659, 1102.6848]`，`invert_steps = 220` |
 | 原点对齐反演 | `data/debug/target_phase_inversion_origin_20261211/R{180,220,262}/{star,cross}_inv_flatpeak_rad.npy` | 文件名与生成脚本的 `flat_peak` 分支一一对应 |
 

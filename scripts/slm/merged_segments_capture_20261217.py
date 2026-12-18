@@ -27,6 +27,7 @@ import argparse
 import dataclasses
 import hashlib
 import importlib.util
+import io
 import json
 import math
 import os
@@ -38,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 import loguru
+import numpy as np
 
 from ao_shaping.tools.kernels.device_mutex import DeviceLock
 
@@ -78,6 +80,16 @@ def _file_sha256(path: Path) -> str:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _array_sha256(array: np.ndarray) -> str:
+    """按 ``np.save(allow_pickle=False)`` 的字节口径计算数组 SHA-256。
+
+    冻结相位盘都是这样写出的；用同一口径重算才能与磁盘文件哈希逐位比对。
+    """
+    buffer = io.BytesIO()
+    np.save(buffer, array, allow_pickle=False)
+    return hashlib.sha256(buffer.getvalue()).hexdigest()
 
 
 class PupilGeometryError(RuntimeError):
@@ -128,24 +140,48 @@ PUPIL_SCAN_CENTRE_PANEL: tuple[float, float] = PUPIL_GEOMETRY["centre_panel_px"]
 PUPIL_RADIUS_X_PX: float = PUPIL_GEOMETRY["radius_x_px"]
 PUPIL_RADIUS_Y_PX: float = PUPIL_GEOMETRY["radius_y_px"]
 
-#: 段 2 冻结相位盘与 SHA-256（取自 ``zero_order_suppression_same_exposure_pair_20261215.md`` §1.3）
+#: 段 2 冻结相位盘的 SHA-256 与灰度码路径（冻结值取自
+#: ``zero_order_suppression_same_exposure_pair_20261215.md`` §1.3，**不得改动**）
 ZERO_ORDER_PLATES: dict[str, dict[str, str]] = {
     "star_net_tto": {
-        "path": "data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/star/net_tto_gray993.npy",
+        "gray993_path": "data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/star/net_tto_gray993.npy",
         "sha256": "5d05f17af00f064e74a2f9b62891168e8f03805bcf9db2b0466645757076b2bb",
+        "source_path": "data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/star/net_tto_phase_rad.npy",
+        "source_sha256": "af4ef3afb34b2ef5eed598c038690b2ab0e78045c762b069734a3168b449a818",
     },
     "cross_net_tto": {
-        "path": "data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/cross/net_tto_gray993.npy",
+        "gray993_path": "data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/cross/net_tto_gray993.npy",
         "sha256": "80de947485d7357c39c0a2de933ed08a199e711a67862cb6a50fab4b25c8b799",
+        "source_path": "data/debug/target_phase_net_machine_20261214/comparison_v4/network_plates_v4/cross/net_tto_phase_rad.npy",
+        "source_sha256": "79239983c855d7cfde89eda4921f3fa312520360e80ebd117836c6aa1b9dfc65",
     },
     "star_transfer": {
-        "path": "data/debug/target_phase_tool_20261211/phases/star_transfer_gray993.npy",
+        "gray993_path": "data/debug/target_phase_tool_20261211/phases/star_transfer_gray993.npy",
         "sha256": "2e31e7ac53a317ab4d1c187657b97be984cdab1fdc4c920750e1fe42201eb085",
+        "source_path": "data/debug/target_phase_offzero_20261211/phases/star_transfer_phase_rad.npy",
+        "source_sha256": None,
     },
     "cross_transfer": {
-        "path": "data/debug/target_phase_tool_20261211/phases/cross_transfer_gray993.npy",
+        "gray993_path": "data/debug/target_phase_tool_20261211/phases/cross_transfer_gray993.npy",
         "sha256": "25ffe48b63e42a33f2c457458c3d55a64f3a11398da5a3131a878e4addc63526",
+        "source_path": "data/debug/target_phase_offzero_20261211/phases/cross_transfer_phase_rad.npy",
+        "source_sha256": None,
     },
+}
+
+#: 冻结解码标度（993 / 2π），与 ``target_phase_predict_20261211.gray993`` 同一公式
+GRAY993_QUANTIZATION: float = 993.0
+
+#: 自检里核对方式的显示名：磁盘灰度码盘 / 从源相位盘按冻结量化重算
+PLATE_VERIFICATION_LABELS: dict[str, str] = {"gray993": "disk", "derived": "from_source"}
+
+#: 冻结相位盘登记方式：``product`` 登记只读产物路径（灰度码盘 + 源相位盘）；
+#: ``derive`` 登记按冻结 ``gray993`` 量化重建（灰度码盘早已不在 data/ 下，重建字节等于冻结值）
+PLATE_REGISTRATION_MODES: dict[str, str] = {
+    "star_net_tto": "product",
+    "cross_net_tto": "product",
+    "star_transfer": "derive",
+    "cross_transfer": "derive",
 }
 
 SCRIPT_ZERO_ORDER: Path = REPO_ROOT / "scripts/slm/zero_order_suppression_pair_20261215.py"
@@ -174,21 +210,60 @@ class ManualGateTimeout(RuntimeError):
 # --------------------------------------------------------------------------- #
 
 
+def gray993(phase: np.ndarray) -> np.ndarray:
+    """冻结量化：先包裹到 ``[0, 2π)`` 再四舍五入到 0..993 灰度（与生成脚本同式）。"""
+    wrapped = np.remainder(np.asarray(phase, dtype=np.float64), 2 * np.pi)
+    return np.rint(wrapped * (GRAY993_QUANTIZATION / (2 * np.pi))).astype(np.uint16)
+
+
 def verify_zero_order_plates() -> list[dict[str, Any]]:
-    """校验段 2 四块冻结相位盘存在且 SHA-256 与预注册一致。"""
+    """校验段 2 四块冻结相位盘：灰度码盘按 SHA-256 直比，缺失时按冻结量化从源盘校验。
+
+    登记路径是只读产物路径，不移动、不另存副本。灰度码盘在 ``data/`` 下属本地产物（不入库），
+    会话恢复后可能只留下源相位盘；因此每条登记都分两级核对：
+
+    - ``gray993``：灰度码盘存在且 SHA-256 等于冻结值（首选，``ok = True`` 时直接用）；
+    - ``derived``：灰度码盘不存在时，对源相位盘执行冻结 ``gray993`` 量化，并要求得到字节
+      与冻结 SHA-256 一致；``derived_sha256`` 与 ``frozen_sha256`` 不同即 ``ok = False``。
+    """
     rows: list[dict[str, Any]] = []
     for key, spec in ZERO_ORDER_PLATES.items():
-        path = REPO_ROOT / spec["path"]
-        rows.append(
-            {
-                "plate": key,
-                "path": spec["path"],
-                "expected_sha256": spec["sha256"],
-                "actual_sha256": _file_sha256(path) if path.exists() else "",
-                "exists": path.exists(),
-                "ok": path.exists() and _file_sha256(path) == spec["sha256"],
-            }
+        gray_path = REPO_ROOT / spec["gray993_path"]
+        frozen_sha = str(spec["sha256"])
+        gray_exists = gray_path.exists()
+        gray_sha = _file_sha256(gray_path) if gray_exists else ""
+        row: dict[str, Any] = {
+            "plate": key,
+            "gray993_path": spec["gray993_path"],
+            "path": spec["gray993_path"],
+            "source_path": spec.get("source_path"),
+            "frozen_sha256": frozen_sha,
+            "gray993_exists": gray_exists,
+            "gray993_sha256": gray_sha,
+            "expected_sha256": frozen_sha,
+            "verification": "gray993",
+            "derived_sha256": "",
+            "exists": gray_exists,
+            "ok": gray_exists and gray_sha == frozen_sha,
+        }
+        if not row["ok"] and row["source_path"]:
+            source = REPO_ROOT / row["source_path"]
+            if source.exists():
+                row["verification"] = "derived"
+                row["exists"] = True
+                try:
+                    row["derived_sha256"] = _array_sha256(
+                        gray993(np.load(source, allow_pickle=False))
+                    )
+                except (OSError, ValueError) as exc:
+                    row["verification"] = "derived_error"
+                    row["derived_error"] = str(exc)
+                else:
+                    row["ok"] = row["derived_sha256"] == frozen_sha
+        row["actual_sha256"] = row["gray993_sha256"] if row["ok"] and gray_exists else (
+            row["derived_sha256"] if row["verification"] == "derived" else ""
         )
+        rows.append(row)
     return rows
 
 
@@ -1052,9 +1127,11 @@ def run_onsite_check(preflight_json: Path | None = None) -> dict[str, Any]:
         "zero_order_plates",
         all(r["ok"] for r in plate_rows),
         "；".join(
-            f"{r['plate']}={(r['actual_sha256'][:12] or 'MISSING')}" for r in plate_rows
+            f"{r['plate']}={PLATE_VERIFICATION_LABELS.get(r['verification'], r['verification'])}"
+            f"({r['actual_sha256'][:12] or 'MISSING'})"
+            for r in plate_rows
         ),
-        "四块冻结相位盘存在且 SHA-256 与预注册 §1.3 一致",
+        "四块冻结相位盘的灰度码字节与冻结 SHA-256 一致（缺失时按冻结量化从源盘重算比对）",
     )
 
     geometry_exists = GEOMETRY_JSON.exists()

@@ -5,6 +5,8 @@
 
 ## A. 段 2 四块冻结相位盘不存在
 
+> **后续（2026-12-18，同日）**：本节的「期望路径」只反映登记当时写下的路径，其中 `transfer` 两盘登记的关键路径有误；按经验证存在的路径修正登记、并逐盘按 SHA-256 确认身份的结论见 [merged_segments_capture_plate_registration_correction_20261218.md](merged_segments_capture_plate_registration_correction_20261218.md)。本节以下内容保持原样，不改写。
+
 **现象**：`merged_segments_capture_20261217.py --dry-run` 的 `zero_order_plates_ok=False`，四块全部 `exists: false`：
 
 | 盘 | 期望路径 |

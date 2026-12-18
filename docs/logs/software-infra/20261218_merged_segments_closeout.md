@@ -43,3 +43,11 @@
 ## 5. 状态
 
 待命：等用户给台架时间窗。收口后不派生新的离线工作、不接 GUI、不另补门控段定档模拟。
+
+## 6. 段 2 四块冻结相位盘登记路径修正（2026-12-18 追加）
+
+- 修正记录：[merged_segments_capture_plate_registration_correction_20261218.md](../../dev/plans/merged_segments_capture_plate_registration_correction_20261218.md)。
+- 只改登记（登记指向哪条路径、按什么方式核对），冻结 SHA-256 与任何 `.npy` 内容未动，未重算、未重跑生成脚本。
+- 四盘身份：`star_net_tto` / `cross_net_tto` 磁盘灰度码盘直比一致；`star_transfer` / `cross_transfer` 的灰度码盘已不在磁盘，按冻结量化作用在 `target_phase_offzero_20261211/phases/{star,cross}_transfer_phase_rad.npy`（该批次生成命令的输入盘）上重建，字节与冻结值逐位一致。待定项：无。
+- 校验：`py_compile` 退出码 0；`ruff check` 退出码 0；定向 pytest `53 passed in 4.91s`，退出码 0；`--onsite-check` 退出码 0，`zero_order_plates` 显示 `disk` / `from_source`。
+- 设备：未打开 SLM/CCD/激光，未取 `bench.lock`，未 `--live`，未写 `data/`。

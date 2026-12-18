@@ -6,6 +6,8 @@
 
 ## A. 四块冻结相位盘：全部不存在，且不能以路径搬迁解释
 
+> **后续（2026-12-18，同日）**：`transfer` 两盘的「登记路径已不在磁盘」成立，但登记的关键路径只在 `target_phase_tool_20261211/phases` 下找，未核对生成该批次的输入目录；按经验证存在的源相位盘修正登记后，四个冻结 SHA-256 全部可在本地逐位核对通过，结论见 [merged_segments_capture_plate_registration_correction_20261218.md](merged_segments_capture_plate_registration_correction_20261218.md)。本节以下内容保持原样，不改写。
+
 ### A-1 事实
 
 | 盘 | 期望路径 | 是否存在 | 期望 SHA-256 |
