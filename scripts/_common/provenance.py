@@ -453,6 +453,19 @@ REPORTS: dict[str, ReportProvenance] = {
             "Temp\\opencode\\cam_ae_fix_20261204\\（不入库）。"
         ),
     ),
+    "report/shape_trials/weekly_shaping_summary_20261214_20261218.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；本周实机部分只做转录与交叉引用，数值以各子报告与其 data/ 原始帧为准",
+        note=(
+            "整形与实机测试周报（2026-12-14 至 2026-12-18）：汇总本周 19 份报告与当日运行记录。"
+            "实机放行六次（12-16 三次：光瞳几何 B/C 复测通过、刀口第三次重采判不通过、"
+            "零级抑制同曝光配对判不成立；12-18 三次：单面板原子采集否证 π 常数位移假设、"
+            "刀口第四次低曝光复测的设备轮一平场越界硬停、设备轮二 SLM 驱动板不应答硬停），"
+            "第四次复测无扫描数据。离线线另含双权重闭环复核、采样收敛与观测方程、"
+            "坐标契约与点扩散函数判据草案、方孔单点诊断几何、自监督表征仿真首轮、相位恢复迁移。"
+            "扣台基/扣零级的诊断口径一律与冻结判据并列，不构成翻案。"
+        ),
+    ),
     "report/shape_trials/r2_r3_contract_20261218/r2_r3_contract_20261218.md": ReportProvenance(
         script="scripts/slm/forward_obs_eq_coordinate_contract_20261218.py",
         command=(
