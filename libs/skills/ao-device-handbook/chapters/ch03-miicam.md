@@ -17,6 +17,10 @@ MiiCam 是一个"C 句柄 + HRESULT + 回调线程"的高速相机 SDK：成功�
 - **SNAP 静止图**
   - When to use: 高分辨率静止图（非视频流）。
   - How: `Miicam_Snap(h, index)`（`0xFFFFFFFF`=当前分辨率）→ 完成后 `MIICAM_EVENT_STILLIMAGE` → `PullStillImage`；连拍用 `SnapN(h, index, n)`。
+- **硬件开窗（ROI）：入口只有 `put_Roi`，且不加速帧率（2026-12-18 实测，IUA4100KPA）**
+  - When to use: 只想拍光斑附近的局部区域（省传输/省内存），**不要**指望它提采集率。
+  - How: `Stop → put_Roi(x, y, w, h) → Start`（offset 与宽高须偶数）。`Miicam_put_Size(w,h)` **只接受设备枚举的分辨率档**，任意尺寸返回 `参数错误`——它不是开窗入口。开窗生效后出帧尺寸看 `get_FinalSize()`；`get_Size()` 返还的是分辨率档，ROI 之后仍报全帧尺寸。
+  - 实测加速比例 **1.00×**：曝光 0.05–10 ms 下，全帧 2688×1520 与 1344×760 / 672×380 / 160×120 / 64×64 的帧间隔恒为 12572 us（79.542 fps）；2×2 binning 同样 1.00×。只有曝光 ≥ 约 13 ms 时周期被曝光钳住（20 ms → 49.90 fps），与 ROI 无关。提采集率只能降曝光。
 
 ## Key Concepts
 - **HMiicam**: 相机句柄，`Miicam_Open` 返回，`Close` 后失效。

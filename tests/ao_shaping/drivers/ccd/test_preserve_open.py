@@ -345,6 +345,13 @@ class _FakeMiiCam:
     def get_Size(self):
         return self._size
 
+    def get_FinalSize(self):
+        # ROI + rotate + binning 之后的出帧尺寸; 本假相机只体现 ROI
+        if self._roi is None:
+            return self._size
+        _, _, width, height = self._roi
+        return (width, height)
+
     def get_Resolution(self, index: int):
         return (2688, 1520)
 

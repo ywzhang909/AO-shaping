@@ -84,6 +84,20 @@ class _FramePuller:
         buffer = (ctypes.c_char * bufsize)()
         frame_info = miicam.MiicamFrameInfoV3()
 
+        # 回调流正在运行时 **不能** 再 StartPullModeWithCallback(None, None):
+        # 那会用「无回调」覆盖当前拉流, 把正在送帧的 SDK 回调静默断掉
+        # (read_latest 从此永远陈旧)。回调模式下直接读最新槽位, 语义同样是
+        # 「取一帧」, 且不排队。
+        if getattr(self._owner, "_callback_mode_active", False):
+            latest = self._owner.read_latest()
+            if latest is not None:
+                img, _sequence = latest
+                return np.array(img, copy=True)
+            raise MIICAMError(
+                "回调模式已激活但尚无帧可读: 请确认 start_stream()/"
+                "start_callback_mode() 已启动且相机出帧"
+            )
+
         max_retries = 2
         for attempt in range(max_retries):
             try:
@@ -215,6 +229,20 @@ class MIICamera(BaseCamera):
         self._callback_error_count: int = 0
         #: start_stream 期间持有 SDK 回调闭包的引用 (防止被 GC)
         self._stream_frame_callback: Callable | None = None
+
+        #: 最近一帧 (只保留最新): SDK 回调线程每来一帧就覆盖, 供实时链路
+        #: :meth:`read_latest` 取用。与 ``_callback_buffer`` (等待新帧的信箱)
+        #: 不同, 这里无条件覆盖, 因此消费慢时丢的是**旧帧**而不是积压。
+        self._latest_lock = threading.Lock()
+        self._latest_frame: np.ndarray | None = None
+        self._latest_sequence: int = 0
+        self._latest_frame_time: float = 0.0
+        self._latest_delivered_sequence: int = 0
+        #: 实时链路累计取帧次数与真正拿到新帧的次数 (差 = 丢掉的旧帧数)。
+        self._latest_fetch_count: int = 0
+        self._latest_stale_count: int = 0
+        #: 多帧平均路径已消费到的 sequence, 保证每次取到的是新帧。
+        self._averaged_sequence: int = 0
 
         # 曝光上下限 (ms) —— SDK 的硬件约束
         self._min_exposure_ms = MIICamera.MIN_EXPOSURE_MS
@@ -622,6 +650,51 @@ class MIICamera(BaseCamera):
                 else:
                     raise
 
+        self._log_stream_deque_state()
+
+    #: 与积压有关的 SDK 选项: (选项名, 驱动侧说明)。``FRAME_DEQUE_LENGTH`` 与
+    #: ``FRONTEND_DEQUE_LENGTH`` 在 SDK 头文件里同值 (49), 此处按值去重只报一次。
+    _DEQUE_OPTIONS: tuple[tuple[str, str], ...] = (
+        ("MIICAM_OPTION_FRAME_DEQUE_LENGTH", "SDK 取帧队列深度"),
+        ("MIICAM_OPTION_BACKEND_DEQUE_LENGTH", "后端队列深度"),
+        ("MIICAM_OPTION_BACKEND_DEQUE_CURRENT", "后端队列当前占用"),
+        ("MIICAM_OPTION_FRONTEND_DEQUE_CURRENT", "前端队列当前占用"),
+        ("MIICAM_OPTION_NUMBER_DROP_FRAME", "SDK 已丢帧计数"),
+    )
+
+    def _log_stream_deque_state(self) -> dict[str, int]:
+        """回读并记录 SDK 队列深度相关选项的**生效值**。
+
+        这些选项决定 SDK 在消费端跟不上时能积压多少帧 —— 正是实时画面
+        越拖越远的物理位置。驱动不对它们做写入 (默认值由设备决定, 本项目
+        未实测调整收益), 但把生效值记进日志, 使「积压」有据可查;
+        读不到的选项跳过, 不猜一个数冒充设备值。返回成功读到的键值。
+        """
+        state: dict[str, int] = {}
+        seen_values: dict[int, str] = {}
+        for name, role in self._DEQUE_OPTIONS:
+            option = getattr(miicam, name, None)
+            if option is None:
+                continue
+            if option in seen_values:
+                logger.debug(
+                    "SDK 队列选项 {} 与 {} 同值 ({})，跳过重复回读",
+                    name,
+                    seen_values[option],
+                    option,
+                )
+                continue
+            seen_values[option] = name
+            try:
+                value = int(self.cam.get_Option(option))
+            # policy: 个别型号不实现某些选项; 回读失败即视为未知, 不记猜测值
+            except Exception as exc:  # 宽捕获: 选项跨 SDK 版本/型号差异
+                logger.debug("SDK 队列选项 {} 回读失败: {}", name, exc)
+                continue
+            state[name] = value
+            logger.info("SDK 队列选项 {} ({}): {}", name, role, value)
+        return state
+
     # =========================================================================
     # 曝光控制
     # =========================================================================
@@ -684,6 +757,12 @@ class MIICamera(BaseCamera):
 
         self._ensure_open()
         applied = self._clamp_exposure_ms(time_ms)
+
+        # 改曝光 = 重启拉流: 重启前到达的帧出的是旧曝光画面, 全部作废。
+        # 不清空的话, read_latest 会把停机瞬间的旧帧当作「最新」继续显示。
+        with self._latest_lock:
+            self._latest_frame = None
+            self._latest_frame_time = 0.0
 
         try:
             self.cam.Stop()
@@ -1072,11 +1151,21 @@ class MIICamera(BaseCamera):
                 f"Window center position: {center} must be within image, window size: {size}"
             )
 
+        # 🔴 ``Miicam_put_Size`` **只接受设备枚举的分辨率档**, 任意尺寸一律
+        # ``HRESULTException: 参数错误`` (IUA4100KPA 只认 2688×1520, 2026-12-18 实测:
+        # 1344×760 / 672×380 均被拒)。旧实现拿它当"任意开窗尺寸"入口, 于是每次开窗
+        # 都会落进 except 分支被静默拉回全帧 —— 2026-12-18 复测: 请求 128×128 时
+        # ``get_window()`` 回读仍是 2688×1520, 即历史 SLM 脚本的 ROI 开窗从未生效。
+        # 真正的硬件开窗入口是 ``put_Roi``, 尺寸在下面与位置一起下发。
         try:
             self.cam.put_Size(width, height)
+        # policy: put_Size 只认档位, 拒绝任意尺寸是常态而非错误 —— 开窗交给 put_Roi
         except miicam.HRESULTException:
-            width, height = self.cam.get_Resolution(0)
-            self.cam.put_Size(width, height)
+            logger.debug(
+                "MIICamera put_Size({}, {}) 不是设备分辨率档, 改由 put_Roi 开窗",
+                width,
+                height,
+            )
 
         # 窗口**位置**: 旧实现算完 offset 就丢掉了, 只下发尺寸, 于是「中心位置」
         # 从未真正生效。SDK 的硬件 ROI 入口是 put_Roi(x, y, w, h) (offset 必须是
@@ -1143,6 +1232,26 @@ class MIICamera(BaseCamera):
             img, _ = result
             return img
 
+    def __take_newest(self, timeout: float = 5.0) -> np.ndarray:
+        """等一帧**比上次交付更新**的帧 (回调流路径), 返回独立副本。
+
+        只用 ``read_latest`` 会在同一帧上重复取 (间隔小于帧周期时), 多帧平均
+        与 ``skip_first`` 都会失去语义; 这里按 sequence 严格递增, 帧率再高也
+        不会拿到重复帧。超过 ``timeout`` 仍无新帧则报错, 与拉流路径超时同口径。
+        """
+        deadline = time.perf_counter() + timeout
+        while True:
+            latest = self.read_latest()
+            if latest is not None and latest[1] > self._averaged_sequence:
+                img, sequence = latest
+                self._averaged_sequence = sequence
+                return np.array(img, copy=True)
+            if time.perf_counter() >= deadline:
+                raise MIICAMError(
+                    f"回调流 {timeout}s 内没有新帧: 相机可能已停流或掉线"
+                )
+            time.sleep(0.001)
+
     def get_numpy_image(
         self,
         n_sample: int = 1,
@@ -1160,14 +1269,22 @@ class MIICamera(BaseCamera):
         if n_sample <= 0:
             raise ValueError("Sample count must be > 0")
 
-        first_img = self.__take_one_shot()
+        # 回调流在跑时, 每次取帧必须是**新**的一帧: 直接重复取最新槽位会拿到
+        # 同一帧, 平均失去意义。skip_first 的语义 (丢掉第一张) 与拉流路径一致。
+        if getattr(self, "_callback_mode_active", False):
+            take = self.__take_newest
+        else:
+            take = self.__take_one_shot
+        first_img = take()
+        if skip_first and getattr(self, "_callback_mode_active", False):
+            first_img = take()
 
         if n_sample == 1:
             return first_img
 
         total = np.zeros(first_img.shape, dtype=np.float64) if skip_first else first_img.astype(np.float64)
         for _ in range(n_sample if skip_first else n_sample - 1):
-            total += self.__take_one_shot()
+            total += take()
         #: 满量程按**生效位深**标注, 不按 dtype: MONO12/14 帧装进 uint16 容器时,
         #: 按 dtype 会得到 65535, 而真实满量程是 4095/16383 (issue #246)。
         return AveragedFrame(total / n_sample, first_img.dtype, full_scale=self._full_scale(first_img.dtype))
@@ -1223,6 +1340,59 @@ class MIICamera(BaseCamera):
         self._callback_session.stop()
         logger.info("Callback mode stopped")
 
+    # ===================================
+    # 最新帧路径 (实时显示用)
+    # ===================================
+
+    def read_latest(self) -> tuple[np.ndarray, int] | None:
+        """取**当前最新**一帧, 从不排队; 相机未出过帧时返回 ``None``。
+
+        与 :meth:`get_numpy_image` 的区别: 后者走 ``WaitImageV3`` / 回调信箱,
+        SDK 侧按到达顺序交付, 消费速度跟不上采集速度时**积压**的旧帧会逐帧
+        送达, 实时画面因此落后越来越多。本方法只读回调线程写入的最新槽位,
+        消费慢时丢掉的是中间旧帧, 画面始终跟到采集前沿。
+
+        返回 ``(image, sequence)``: ``sequence`` 每次新帧 +1, 调用方可据此
+        统计「这一帧是不是新的」。**图像为只读视图**, 与回调线程共享同一
+        缓冲; 需要改写或用完继续持有 (如送记录器) 时调用方必须 ``copy()``。
+
+        只有回调模式 (:meth:`start_callback_mode`) 下才持续更新; 未开回调
+        模式时返回 ``None``, 调用方应回退 :meth:`get_numpy_image`。
+        """
+        with self._latest_lock:
+            self._latest_fetch_count += 1
+            frame = self._latest_frame
+            sequence = self._latest_sequence
+        if frame is None:
+            return None
+        if sequence == self._latest_delivered_sequence:
+            # 没有新帧: 返回的是上一帧, 如实记一次「陈旧」, 不伪装成新帧。
+            self._latest_stale_count += 1
+        else:
+            self._latest_delivered_sequence = sequence
+        return frame, sequence
+
+    def latest_frame_age(self) -> float | None:
+        """最近一帧从解码完成到现在的时长 (秒); 从未出帧返回 ``None``。
+
+        它衡量的是「调用方拿到一帧时, 这帧在槽位里已经等了多久」—— 即实时
+        链路追上采集前沿之前残留的等待量, 是积压型延迟的直接读数。
+        """
+        with self._latest_lock:
+            stamp = self._latest_frame_time
+        if stamp <= 0.0:
+            return None
+        return time.perf_counter() - stamp
+
+    def latest_frame_stats(self) -> dict[str, int]:
+        """最新帧路径的计数: 取帧次数 / 陈旧次数 / 回调累计出新帧数。"""
+        with self._latest_lock:
+            return {
+                "fetches": self._latest_fetch_count,
+                "stale": self._latest_stale_count,
+                "frames": self._latest_sequence,
+            }
+
     def _note_frame_loss(self, n_event: int, exc: BaseException) -> None:
         """记录一次 SDK 回调取帧失败 (计数 + 限流日志), 不向外抛。
 
@@ -1261,6 +1431,13 @@ class MIICamera(BaseCamera):
                 self._frame_puller.pull_image_v4(buffer, bits, frame_info)
                 img_data = np.frombuffer(buffer, dtype=dtype)
                 img = self._decode_image(img_data)
+
+                # 最新一帧槽位: 无条件覆盖 —— 消费端慢时丢旧帧, 不积压。
+                # 时间戳在解码后立刻取, 使队列等待时长可测 (见 latest_frame_age)。
+                with self._latest_lock:
+                    self._latest_frame = img
+                    self._latest_sequence += 1
+                    self._latest_frame_time = time.perf_counter()
 
                 # SDK 仅传两个位置参数, 用户回调来自会话层 ``self._callback_user``;
                 # 显式传入 (测试/直接调用) 优先。
@@ -1491,7 +1668,12 @@ class MIICamera(BaseCamera):
 
     def __update_properties(self):
         self._ensure_open()
-        self.cam_width, self.cam_height = self.cam.get_Size()
+        # 出帧尺寸以 ``get_FinalSize`` 为准 (ROI + rotate + binning 之后的**实际**尺寸);
+        # ``get_Size`` 返还的是设备分辨率档, put_Roi 开窗后它不变 (2026-12-18 实测:
+        # 672×380 的 ROI 下 get_Size 仍报 2688×1520), 用它 reshape 会直接崩。
+        self.cam_width, self.cam_height = self.cam.get_FinalSize()
+        if self.cam_width <= 0 or self.cam_height <= 0:
+            self.cam_width, self.cam_height = self.cam.get_Size()
         logger.info(
             f"Open cam {self._sn} success. width={self.cam_width}, height={self.cam_height}"
         )
