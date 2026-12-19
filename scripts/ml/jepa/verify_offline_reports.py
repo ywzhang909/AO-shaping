@@ -188,7 +188,7 @@ def task_a_summary_figure(metrics: dict[str, Any], figures: Path) -> None:
     axes[0].bar(range(len(order)), values, color="#4c78a8")
     axes[0].set_xticks(range(len(order)), [a.replace("A", "A") for a in order], rotation=45, ha="right")
     axes[0].axhline(0, color="black", lw=0.8)
-    axes[0].set_ylabel("median shape_sum_delta (lower is better)")
+    axes[0].set_ylabel("median shape_sum_delta (higher is better; 0 = target)")
     axes[0].set_title("Task A: arm medians on 36 frozen scenarios")
     axes[0].grid(axis="y", alpha=0.3)
 
@@ -204,7 +204,7 @@ def task_a_summary_figure(metrics: dict[str, Any], figures: Path) -> None:
     axes[1].bar(range(len(pairs)), diffs, color="#e45756")
     axes[1].set_xticks(range(len(pairs)), [p.replace(" vs ", "\nvs ") for p in pairs], rotation=20, ha="right")
     axes[1].axhline(0, color="black", lw=0.8)
-    axes[1].set_ylabel("paired median difference (lower is better)")
+    axes[1].set_ylabel("paired median difference (higher is better)")
     axes[1].set_title("Task A: learning arms vs flat / teacher")
     axes[1].grid(axis="y", alpha=0.3)
     fig.tight_layout()

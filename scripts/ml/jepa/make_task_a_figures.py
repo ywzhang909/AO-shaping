@@ -232,7 +232,7 @@ def figure_headline(arms: dict[str, list[dict]], arms_cfg: dict, out_dir: Path) 
         )
     ax.set_xticks(range(len(names)))
     ax.set_xticklabels([_arm_label(n) for n in names], rotation=20, ha="right")
-    ax.set_ylabel(f"{PRIMARY} (lower is closer to target)")
+    ax.set_ylabel(f"{PRIMARY} (higher is better; 0 = target)")
     ax.set_title("Task A: per-scenario shape_sum_delta by arm (dots = scenarios, bar = median)")
     path = out_dir / "headline_arms.png"
     fig.tight_layout()

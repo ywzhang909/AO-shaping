@@ -1,0 +1,74 @@
+{
+  "device": "cuda",
+  "purpose": "frozen-weight export and reload verification",
+  "seed": 0,
+  "verifications": {
+    "A4_supervised_unet": {
+      "max_frame_delta": 0.0,
+      "max_phase_delta": 0.0,
+      "n": 2
+    },
+    "A5_jepa_probe": {
+      "max_frame_delta": 0.0,
+      "max_phase_delta": 0.0,
+      "n": 2
+    },
+    "A6_jepa_world_model": {
+      "max_frame_delta": 0.0,
+      "max_phase_delta": 0.0,
+      "n": 2
+    },
+    "B3_acjepa": {
+      "max_objective_delta": 0.0,
+      "max_volts_delta": 0.0,
+      "n": 2
+    },
+    "B4_ablation_no_action": {
+      "max_objective_delta": 0.0,
+      "max_volts_delta": 0.0,
+      "n": 2
+    }
+  },
+  "weights": [
+    {
+      "arm": "A4_supervised_unet",
+      "bytes": 126248463,
+      "path": "report\\shape_trials\\jepa_offline_supplement_20261219\\weights\\A4_supervised_unet_seed0.bin",
+      "seed": 0,
+      "sha256": "539041cbd7183b17be9a4d15e667bbc4a788730bf5b7fa58b244b31febdf9ed9",
+      "split_sha256": "f38ea50b6bbb94e85665de83ba542f2b9980135410255dc5da195b1279c7d6bd"
+    },
+    {
+      "arm": "A5_jepa_probe",
+      "bytes": 14897225,
+      "path": "report\\shape_trials\\jepa_offline_supplement_20261219\\weights\\A5_jepa_probe_seed0.bin",
+      "seed": 0,
+      "sha256": "ebb6f7f8853ad1ee2d67ded3939b6f76cde8e09f4e5610546cfcb8d9c43442e6",
+      "split_sha256": "f38ea50b6bbb94e85665de83ba542f2b9980135410255dc5da195b1279c7d6bd"
+    },
+    {
+      "arm": "A6_jepa_world_model",
+      "bytes": 14524827,
+      "path": "report\\shape_trials\\jepa_offline_supplement_20261219\\weights\\A6_jepa_world_model_seed0.bin",
+      "seed": 0,
+      "sha256": "e8e19438ec52b289068ae7bc08d591145e56a909d084d7cb870fd8e338e76df8",
+      "split_sha256": "f38ea50b6bbb94e85665de83ba542f2b9980135410255dc5da195b1279c7d6bd"
+    },
+    {
+      "arm": "B3_acjepa",
+      "bytes": 12735945,
+      "path": "report\\shape_trials\\jepa_offline_supplement_20261219\\weights\\B3_acjepa_seed0.bin",
+      "seed": 0,
+      "sha256": "0f038fa0286fd44be26eb8f2cba1d3f5fc06d0eddd3a5bcac1506fb817685ec9",
+      "split_sha256": "4d50b9253cc6192b9f849b4c9f5d9a0fb9b5cb344c5d70cc08e6c004ecc50022"
+    },
+    {
+      "arm": "B4_ablation_no_action",
+      "bytes": 12737797,
+      "path": "report\\shape_trials\\jepa_offline_supplement_20261219\\weights\\B4_ablation_no_action_seed0.bin",
+      "seed": 0,
+      "sha256": "6c5cca8807d4ec12de8a9e9135d03e3f8fe67b84c42c2a1c6f44bd9f37cb5c50",
+      "split_sha256": "4d50b9253cc6192b9f849b4c9f5d9a0fb9b5cb344c5d70cc08e6c004ecc50022"
+    }
+  ]
+}

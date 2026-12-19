@@ -550,6 +550,25 @@ REPORTS: dict[str, ReportProvenance] = {
             "不支持在 24 次黑箱预算下作为控制器。"
         ),
     ),
+    "report/shape_trials/jepa_offline_supplement_20261219/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；纯仿真，未占用SLM/CCD/激光/DM",
+        note=(
+            "两份JEPA离线主报告之外的补充实验：六个扰动条件下重放冻结臂"
+            "（任务A 6条件×3臂×36场景=648行、任务B 6条件×5臂×20场景=600行），"
+            "给出配对统计、未见分布泛化、闭环收敛轨迹、训练与推理开销与可复用权重；"
+            "划分哈希与权重哈希与冻结产物比对一致。结论维持 H0 负结果："
+            "曝光噪声使任务A所有臂主判据显著恶化，任务B动态换屏使所有臂增益塌缩"
+            "（预算—带宽结构性限制），JEPA 增益不来自动作条件。"
+            "不修改冻结源码、划分、判据或既有产物。"
+        ),
+        extra_scripts=(
+            "scripts/ml/jepa/supplement_task_a_disturbances.py",
+            "scripts/ml/jepa/supplement_task_b_disturbances.py",
+            "scripts/ml/jepa/analyze_supplement_disturbances.py",
+            "scripts/ml/jepa/export_jepa_weights.py",
+        ),
+    ),
     "report/shape_trials/r2_r3_contract_20261218/r2_r3_contract_20261218.md": ReportProvenance(
         script="scripts/slm/forward_obs_eq_coordinate_contract_20261218.py",
         command=(
