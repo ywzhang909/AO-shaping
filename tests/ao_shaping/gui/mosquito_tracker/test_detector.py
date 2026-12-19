@@ -128,7 +128,11 @@ def test_noise_floor_suppresses_pixel_noise_but_keeps_bright_blob() -> None:
 
 
 # 改前默认（2026-12-15 落库值）：thr 0.30 / raw_floor 4 / noise_floor_k 6 / min_area 1。
-_LEGACY_GATE = dict(thr=0.30, raw_floor=4.0, noise_floor_k=6.0, noise_area_k=6.0, min_area=1)
+_LEGACY_GATE = dict(
+    thr=0.30, raw_floor=4.0, noise_floor_k=6.0, noise_area_k=6.0, min_area=1,
+    # 也要关掉 2026-12-19 的帧亮度门控，才等价于「亮区门控之前」的行为。
+    frame_bright_max=255, frame_saturated_frac=1.01,
+)
 
 
 def _speckle_sequence(
@@ -386,7 +390,8 @@ def test_no_detection_clears_target_and_never_emits_prediction() -> None:
 
 
 def test_exposure_jump_invalidates_frame_without_resetting_background() -> None:
-    pipeline = _pipeline()
+    """相邻帧平均亮度跳变判该帧无效，不重置背景；稳帧达标才请求重建。"""
+    pipeline = _pipeline(exposure_stable_frames=2)
     bg_before = pipeline.background.image.copy()
     normal = pipeline.analyze(_frame([(40, 40, 40)]), 1)
     assert normal.valid
@@ -395,33 +400,41 @@ def test_exposure_jump_invalidates_frame_without_resetting_background() -> None:
     assert "曝光突变" in jumped.invalid_reason
     assert jumped.detections == () and jumped.target is None
     assert np.array_equal(pipeline.background.image, bg_before)
-    # 曝光恢复后依然可以检测；无效帧本身不产生确认。
-    recovered = pipeline.analyze(_frame([(40, 40, 40)]), 3)
-    assert recovered.valid
-    assert recovered.target is None  # 第 2 帧无效，第 3 帧只能作为 tentative 种子
+    assert pipeline.exposure_guard_active
+    # 恢复期内的稳帧仍不产生检测，直到连续稳帧达到阈值。
+    stable1 = pipeline.analyze(_frame([], base=50), 3)
+    assert not stable1.valid
+    assert pipeline.exposure_stable_frames == 1
+    assert not pipeline.exposure_recovery_ready
+    stable2 = pipeline.analyze(_frame([], base=50), 4)
+    assert not stable2.valid
+    assert pipeline.exposure_recovery_ready
+    assert "已稳定" in stable2.invalid_reason
 
 
 def test_exposure_jump_stabilizes_then_requests_background_rebuild() -> None:
     """曝光突变后连续稳帧达到阈值置恢复标志；重建背景后状态复位并恢复检测。"""
     pipeline = _pipeline(exposure_stable_frames=3)
     jump = np.full(SHAPE, 80, np.uint8)
+    prime = pipeline.analyze(np.zeros(SHAPE, np.uint8), 1)  # 首帧无上一帧不触发
+    assert prime.valid
 
-    first = pipeline.analyze(jump, 1)
+    first = pipeline.analyze(jump, 2)
     assert not first.valid
     assert pipeline.exposure_guard_active
     assert pipeline.exposure_stable_frames == 0
     assert not pipeline.exposure_recovery_ready
 
-    second = pipeline.analyze(jump, 2)
+    second = pipeline.analyze(jump, 3)
     assert not second.valid
     assert pipeline.exposure_stable_frames == 1
     assert not pipeline.exposure_recovery_ready
 
-    third = pipeline.analyze(jump, 3)
+    third = pipeline.analyze(jump, 4)
     assert pipeline.exposure_stable_frames == 2
     assert not pipeline.exposure_recovery_ready
 
-    fourth = pipeline.analyze(jump, 4)
+    fourth = pipeline.analyze(jump, 5)
     assert pipeline.exposure_recovery_ready
     assert pipeline.exposure_stable_frames == 3
     assert "已稳定" in fourth.invalid_reason
@@ -432,54 +445,115 @@ def test_exposure_jump_stabilizes_then_requests_background_rebuild() -> None:
     assert not pipeline.exposure_recovery_ready
     blob = jump.copy()
     blob[40:43, 20:23] = 200
-    resumed = pipeline.analyze(blob, 5)
+    resumed = pipeline.analyze(blob, 6)
     assert resumed.valid
 
 
-def test_slow_background_drift_invalidates_and_requests_rebuild() -> None:
-    """整体亮度缓慢漂移（单帧变化远小于 guard）也判无效并请求重建背景。
+def test_slow_brightness_drift_does_not_invalidate_or_rebuild() -> None:
+    """相邻帧平均亮度变化不超跳变门限的缓慢漂移不判无效、不重建背景。
 
-    回归依据：权威 AVI 首 30 帧（均值~3）建背景后，后段亮度漂移帧 mean|I-B| 低于
-    6 却整片发亮，判定掩膜亮像素占 6.6%–66.6%；同一帧自建背景只有 0.3%。
+    即使相对背景累计偏移远大于旧诊断门限 exposure_guard_mean_abs，
+    旧残差统计只作诊断，不触发无效/重建（用户澄清后的新判据）。
     """
     pipeline = _pipeline(exposure_stable_frames=3)
-    drifted = np.full(SHAPE, 8, np.uint8)  # |mean(I)-mean(B)| = 8 > 0.5×6，mean|I-B| = 8 > 6
-    small = np.full(SHAPE, 4, np.uint8)  # 低于 guard：只有漂移判据能拦住
+    bg_before = pipeline.background.image.copy()
+    # 每帧 +4 灰度（< exposure_jump_mean_abs=5），累计到 48（远大于诊断门限 6）。
+    for index, value in enumerate(range(0, 52, 4), start=1):
+        analysis = pipeline.analyze(np.full(SHAPE, value, np.uint8), index)
+        assert analysis.valid, analysis.invalid_reason
+        assert not pipeline.exposure_guard_active
+        assert not pipeline.exposure_recovery_ready
+    assert np.array_equal(pipeline.background.image, bg_before)
+    assert pipeline.exposure_stable_frames == 0
 
-    first = pipeline.analyze(drifted, 1)
-    assert not first.valid
-    assert '曝光突变' in first.invalid_reason
-
-    # 更慢的漂移：mean|I-B| 仍在 guard 内，靠背景亮度失配判据拦下。
-    slow = _pipeline(drift_guard_frac=0.01, exposure_guard_mean_abs=100.0)
-    frame = slow.analyze(small, 1)
-    assert not frame.valid
-    assert '背景漂移' in frame.invalid_reason
-    assert slow.background.image.max() == 0  # 无效帧不动冻结背景
-
-
-def test_drift_guard_disabled_keeps_low_contrast_frames_valid() -> None:
-    """drift_guard_frac=0 关闭漂移判据：低于 guard 的帧照常检测（不改变旧口径）。"""
-    pipeline = _pipeline(drift_guard_frac=0.0)
-    frame = np.full(SHAPE, 4, np.uint8)
-    analysis = pipeline.analyze(frame, 1)
-    assert analysis.valid
-    assert not pipeline.exposure_guard_active
 
 def test_exposure_jump_with_unstable_frames_never_recovers() -> None:
     """相邻帧平均亮度持续抖动时不计稳帧，不会触发重建。"""
     pipeline = _pipeline()
+    first = pipeline.analyze(np.zeros(SHAPE, np.uint8), 1)  # 首帧不触发
+    assert first.valid
     for index in range(12):
         value = 80 if index % 2 == 0 else 100
-        analysis = pipeline.analyze(np.full(SHAPE, value, np.uint8), index + 1)
+        analysis = pipeline.analyze(
+            np.full(SHAPE, value, np.uint8), index + 2
+        )
         assert not analysis.valid
         assert not pipeline.exposure_recovery_ready
         assert pipeline.exposure_stable_frames == 0
 
 
+def test_single_frame_brightness_spike_does_not_request_rebuild() -> None:
+    """静止画面上的单帧毛刺/黑帧：跳变后亮度立即回到基线，不请求重建。
+
+    修复前：任何一次相邻帧跳变进入恢复期后，只要连续稳帧达标就请求重建，
+    即使画面已回到跳变前基线（单帧黑帧/毛刺）——UVC 静态画面因此被周期性
+    误触发背景重建。修复后：恢复期内亮度回落到基线以内立即撤销恢复期。
+    """
+    pipeline = _pipeline(exposure_stable_frames=3)
+    bg_before = pipeline.background.image.copy()
+    prime = pipeline.analyze(np.full(SHAPE, 100, np.uint8), 1)
+    assert prime.valid
+
+    # 单帧黑帧（跳变 -100）。
+    black = pipeline.analyze(np.zeros(SHAPE, np.uint8), 2)
+    assert not black.valid
+    assert pipeline.exposure_guard_active
+    assert not pipeline.exposure_recovery_ready
+
+    # 下一帧亮度回到基线：撤销恢复期，不再请求重建。
+    back = pipeline.analyze(np.full(SHAPE, 100, np.uint8), 3)
+    assert not pipeline.exposure_recovery_ready
+    assert not pipeline.exposure_guard_active
+
+    # 回基线的后续帧恢复有效检测，背景保持不变，始终 0 次重建请求。
+    for index in range(4, 40):
+        analysis = pipeline.analyze(np.full(SHAPE, 100, np.uint8), index)
+        assert analysis.valid, analysis.invalid_reason
+        assert not pipeline.exposure_recovery_ready
+        assert not pipeline.exposure_guard_active
+    assert np.array_equal(pipeline.background.image, bg_before)
+
+
+def test_sustained_exposure_step_requests_single_rebuild_but_return_is_transient() -> None:
+    """真实、持续的电平迁移仍请求重建一次；回到原基线属于瞬时扰动，不重建。
+
+    - 基线 100 → 150 并稳定：恢复期达标后请求重建一次（真实曝光/照明阶跃）。
+    - 之后单帧回落到基线再回升：亮度只在基线附近瞬时扰动，不重复请求重建。
+    """
+    pipeline = _pipeline(exposure_stable_frames=3)
+    pipeline.analyze(np.full(SHAPE, 100, np.uint8), 1)
+
+    for index in range(2, 5):
+        analysis = pipeline.analyze(np.full(SHAPE, 150, np.uint8), index)
+        assert not analysis.valid
+        assert not pipeline.exposure_recovery_ready
+    ready = pipeline.analyze(np.full(SHAPE, 150, np.uint8), 5)
+    assert pipeline.exposure_recovery_ready
+    assert "已稳定" in ready.invalid_reason
+
+    # 模拟宿主重建背景（新流水线），新电平成为新基线。
+    pipeline = _pipeline(exposure_stable_frames=3)
+    pipeline.set_background([np.full(SHAPE, 150, np.uint8) for _ in range(5)])
+    pipeline.analyze(np.full(SHAPE, 150, np.uint8), 6)
+
+    # 单帧回落到原基线 100（跳变 -50），再回到 150：撤销，不重复请求重建。
+    down = pipeline.analyze(np.full(SHAPE, 100, np.uint8), 7)
+    assert not down.valid
+    assert not pipeline.exposure_recovery_ready
+    up = pipeline.analyze(np.full(SHAPE, 150, np.uint8), 8)
+    assert not pipeline.exposure_recovery_ready
+    assert not pipeline.exposure_guard_active
+    for index in range(9, 30):
+        analysis = pipeline.analyze(np.full(SHAPE, 150, np.uint8), index)
+        assert analysis.valid, analysis.invalid_reason
+        assert not pipeline.exposure_recovery_ready
+
+
 def test_exposure_stability_config_validation() -> None:
     base = with_bg_frames(DetectionConfig(), 5)
     for kwargs in (
+        {"exposure_jump_mean_abs": 0.0},
+        {"exposure_jump_mean_abs": float("nan")},
         {"exposure_stable_mean_abs": 0.0},
         {"exposure_stable_seconds": 0.0},
         {"exposure_stable_seconds": float("inf")},
@@ -929,8 +1003,8 @@ def test_core_relocation_reshapes_oversized_component() -> None:
     cfg = with_bg_frames(DetectionConfig(core_frac=0.5), 5)
     bg = build_background(_noise_frames(), cfg)
     frame = np.zeros(SHAPE, np.uint8)
-    frame[50, 10:90] = 40  # 细长拖尾（宽 80 > max_dim）
-    frame[49:52, 44:47] = 220  # 亮核 3×3
+    frame[50, 10:90] = 30  # 细长拖尾（宽 80 > max_dim）
+    frame[49:52, 44:47] = 160  # 亮核 3×3（明显高于拖尾、又低于 frame_bright_max=200）
     found = detect(frame, bg, cfg)
     assert len(found) == 1
     det = found[0]
@@ -1267,3 +1341,219 @@ def test_adaptive_raw_floor_gain_rate_only_tightens() -> None:
     floor_tight = adaptive_raw_floor(bg, cfg, raw, sigma_res=1.0, gain_rate=0.01)
     assert floor_tight >= floor_base  # 只收紧
     assert floor_tight > floor_base  # 变化率显著时确有收紧量
+
+
+# --------------------------------------------------------------------------- #
+# 亮区/过曝区帧亮度门控（2026-12-19）
+# 背景是暗底（拍背景时亮区不在场），帧里注入 ≤64 px 的亮/饱和小块——正是
+# ``bg_bright_max`` 只看背景时漏掉、会被报成目标的真实故障形态。
+# --------------------------------------------------------------------------- #
+_BRIGHT_SHAPE = (96, 120)
+
+
+def _dark_bg_cfg() -> tuple:
+    cfg = with_bg_frames(DetectionConfig(), 5)
+    bg = build_background(_noise_frames(shape=_BRIGHT_SHAPE, value=3), cfg)
+    return cfg, bg
+
+
+def _bright_frame(value: int, half: int, soft: int = 0) -> np.ndarray:
+    """暗底 + 以 (48,60) 为中心的一块亮方块（边长 2·half+1，可带 soft 软边）。"""
+    img = np.full(_BRIGHT_SHAPE, 3, np.uint8)
+    cx, cy = 60, 48
+    rr = half + soft
+    ys, xs = np.mgrid[cy - rr : cy + rr + 1, cx - rr : cx + rr + 1]
+    d = np.maximum(np.abs(xs - cx), np.abs(ys - cy))
+    block = np.full_like(d, value, dtype=np.int16)
+    if soft > 0:
+        base = img[cy - rr : cy + rr + 1, cx - rr : cx + rr + 1].astype(np.int16)
+        frac = np.clip((rr - d) / (soft + 1.0), 0.0, 1.0)
+        block = np.where(d <= half, value, np.round(base + frac * (value - base)))
+        block = np.clip(block, 0, 255).astype(np.uint8)
+    else:
+        block = np.where(d <= half, value, img[cy - rr : cy + rr + 1, cx - rr : cx + rr + 1]).astype(np.uint8)
+    img[cy - rr : cy + rr + 1, cx - rr : cx + rr + 1] = block
+    return img
+
+
+def _dark_bg_with_mosquito(peak: int = 60) -> np.ndarray:
+    """暗底 + 9×9 高斯亮点（真目标，帧峰值约 60，非饱和）。"""
+    img = np.full(_BRIGHT_SHAPE, 3, np.uint8)
+    cx, cy, r, sig = 60, 48, 4, 1.8
+    for yy in range(cy - r, cy + r + 1):
+        for xx in range(cx - r, cx + r + 1):
+            v = int(round(math.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2)) / (2 * sig * sig)) * peak))
+            img[yy, xx] = max(int(img[yy, xx]), v)
+    return img
+
+
+@pytest.mark.parametrize("value", [200, 230, 245, 255])
+def test_bright_block_not_in_background_is_rejected(value: int) -> None:
+    # 亮块不在背景里：bg 处暗 → headroom≈252 使残差很大；改前会被报成目标。
+    cfg, bg = _dark_bg_cfg()
+    frame = _bright_frame(value, half=4)
+    assert detect(frame, bg, cfg) == [], f"帧 {value} 的亮块不应检出"
+
+
+@pytest.mark.parametrize("half,soft", [(2, 0), (4, 0), (6, 4), (10, 0)])
+def test_bright_block_various_sizes_rejected(half: int, soft: int) -> None:
+    # 5–25 px 各样尺寸/软硬边：全部拒掉。
+    cfg, bg = _dark_bg_cfg()
+    frame = _bright_frame(255, half=half, soft=soft)
+    assert detect(frame, bg, cfg) == []
+
+
+def test_ablation_disabling_frame_bright_max_restores_false_positive() -> None:
+    # 关掉帧亮度门控（frame_bright_max=255 且不触发饱和占比）后，同一块 200 亮块
+    # 又会被报成目标——证明这条门控是它被判掉的原因，而不是别的偶然因素。
+    cfg, bg = _dark_bg_cfg()
+    off = replace(cfg, frame_bright_max=255, frame_saturated_frac=1.01)
+    frame = _bright_frame(200, half=4)
+    assert detect(frame, bg, off) != []  # 门控关掉 → 误检复现
+    assert detect(frame, bg, cfg) == []  # 门控在 → 0 误检
+
+
+def test_real_mosquito_on_dark_background_still_detected() -> None:
+    # 真目标（暗底散射亮点，峰值~60，远低于 frame_bright_max=200）不得被误伤。
+    cfg, bg = _dark_bg_cfg()
+    found = detect(_dark_bg_with_mosquito(), bg, cfg)
+    assert len(found) == 1
+    det = found[0]
+    assert 55 <= det.cx <= 65 and 43 <= det.cy <= 53
+
+
+def test_mosquito_next_to_saturated_block_still_detected() -> None:
+    # 饱和块紧邻蚊虫：块本身被拒，蚊虫照常检出（两者不连通、各自成域）。
+    cfg, bg = _dark_bg_cfg()
+    frame = _bright_frame(255, half=4)  # 块中心 (60,48)
+    # 蚊虫放在块右外侧、独立成域（相隔 ≥3 px 空隙）
+    cx, cy, r, sig = 78, 48, 4, 1.8
+    for yy in range(cy - r, cy + r + 1):
+        for xx in range(cx - r, cx + r + 1):
+            v = int(round(math.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2)) / (2 * sig * sig)) * 60))
+            frame[yy, xx] = max(int(frame[yy, xx]), v)
+    found = detect(frame, bg, cfg)
+    assert len(found) == 1, f"应只剩蚊虫一个检测，实际 {[(d.cx, d.cy) for d in found]}"
+    assert 73 <= found[0].cx <= 83
+
+
+def test_frame_is_bright_helper() -> None:
+    from ao_shaping.gui.mosquito_tracker.detector import _frame_is_bright
+
+    cfg = DetectionConfig()
+    comp = np.ones((5, 5), dtype=bool)
+    dark = np.full((5, 5), 40, np.uint8)
+    assert not _frame_is_bright(dark, comp, cfg)
+    bright = np.full((5, 5), 200, np.uint8)
+    assert _frame_is_bright(bright, comp, cfg)  # 达到 frame_bright_max
+    # 只验证饱和占比判据：把 frame_bright_max 放到 255，单靠饱和占比分辨。
+    cfg_sat = DetectionConfig(frame_bright_max=255, saturated_gray=250, frame_saturated_frac=0.25)
+    partial = np.full((5, 5), 100, np.uint8)
+    partial[0, 0] = 255  # 1/25=4% 饱和 < 25%
+    assert not _frame_is_bright(partial, comp, cfg_sat)
+    mostly = np.full((5, 5), 255, np.uint8)
+    mostly[0, 0] = 100  # 96% 饱和 >= 25%
+    assert _frame_is_bright(mostly, comp, cfg_sat)
+
+
+def test_default_switches_keep_legacy_floor_behaviour() -> None:
+    """默认开关全开时与改动前逐位一致；显式关闭后跳过对应计算。"""
+    from ao_shaping.gui.mosquito_tracker.detector import anomaly_floor
+
+    cfg = with_bg_frames(DEFAULT_CONFIG, 5)
+    assert all(
+        getattr(cfg, name)
+        for name in (
+            "noise_floor_enabled",
+            "residual_sigma_enabled",
+            "gain_rate_enabled",
+            "anomaly_floor_enabled",
+            "bg_bright_enabled",
+            "frame_bright_enabled",
+            "frame_saturated_enabled",
+            "core_relocate_enabled",
+            "exposure_jump_recovery_enabled",
+        )
+    )
+    bg = replace(build_background(_noise_frames(value=10), cfg), noise_sigma=3.0)
+    raw = np.full(SHAPE, 20.0, dtype=np.float32)
+    assert raw_floor_threshold(bg, cfg) == pytest.approx(8.0 * 3.0)
+    default_floor = adaptive_raw_floor(bg, cfg, raw, sigma_res=2.0, gain_rate=0.1)
+    assert default_floor == pytest.approx(8.0 * 3.0 * (1.0 + 60.0 * 0.1))
+    legacy = replace(
+        cfg,
+        noise_floor_enabled=False,
+        gain_rate_enabled=False,
+        anomaly_floor_enabled=False,
+    )
+    assert raw_floor_threshold(bg, legacy) == 8.0
+    assert adaptive_raw_floor(
+        bg, legacy, raw, sigma_res=2.0, gain_rate=0.1
+    ) == 8.0
+    assert anomaly_floor(raw, 2.0, cfg) is not None
+    assert anomaly_floor(raw, 2.0, replace(cfg, anomaly_floor_enabled=False)) is None
+
+
+def test_switch_off_skips_core_relocation_and_frame_gate() -> None:
+    from ao_shaping.gui.mosquito_tracker.detector import _frame_is_bright
+
+    cfg = with_bg_frames(
+        DetectionConfig(core_frac=0.5, core_relocate_enabled=False), 5
+    )
+    bg = build_background(_noise_frames(), cfg)
+    frame = np.zeros(SHAPE, np.uint8)
+    frame[50, 10:90] = 40
+    frame[49:52, 44:47] = 160
+    assert detect(frame, bg, cfg) == []
+    # 同一帧在核心重定位开启时仍能取回亮核（确认该帧确实走核心分支）。
+    assert detect(frame, bg, replace(cfg, core_relocate_enabled=True))
+    # 帧门控关闭后亮区/饱和占比都不再拒绝连通域。
+    gate_cfg = replace(cfg, frame_bright_enabled=False, frame_saturated_enabled=False)
+    bright = np.full((5, 5), 255, np.uint8)
+    assert _frame_is_bright(bright, np.ones((5, 5), bool), cfg)
+    assert not _frame_is_bright(bright, np.ones((5, 5), bool), gate_cfg)
+    bg_cfg = replace(cfg, bg_bright_enabled=False)
+    assert bg_cfg.bg_bright_max == cfg.bg_bright_max
+
+
+def test_exposure_jump_recovery_switch_off_never_enters_recovery() -> None:
+    """关闭恢复开关后亮度跳变不判无效、不累计稳帧、不请求重建。"""
+    pipeline = _pipeline(
+        exposure_stable_frames=2, exposure_jump_recovery_enabled=False
+    )
+    assert pipeline.analyze(np.zeros(SHAPE, np.uint8), 1).valid
+    jumped = pipeline.analyze(np.full(SHAPE, 80, np.uint8), 2)
+    assert jumped.valid
+    assert not pipeline.exposure_guard_active
+    assert pipeline.exposure_stable_frames == 0
+    assert not pipeline.exposure_recovery_ready
+    # 同一跳变在开关打开时仍按原语义判无效。
+    enabled = _pipeline(exposure_stable_frames=2)
+    enabled.analyze(np.zeros(SHAPE, np.uint8), 1)
+    assert not enabled.analyze(np.full(SHAPE, 80, np.uint8), 2).valid
+    assert enabled.exposure_guard_active
+
+
+def test_residual_sigma_switch_off_keeps_sigma_zero() -> None:
+    """关闭残差时间噪声统计后 σ_res 恒为 0，不受残差历史影响。"""
+    pipeline = _pipeline(residual_sigma_enabled=False)
+    frame = _frame([(40, 40, 40)])
+    pipeline.analyze(frame, 1)
+    pipeline.analyze(frame, 2)
+    assert pipeline._sigma_res == 0.0
+    enabled = _pipeline()
+    enabled.analyze(frame, 1)
+    enabled.analyze(frame, 2)
+    assert enabled._sigma_res >= DEFAULT_CONFIG.residual_sigma_min
+
+
+def test_bright_scene_gate_validation_bounds() -> None:
+    with pytest.raises(ValueError, match="frame_bright_max"):
+        DetectionConfig(frame_bright_max=300).validate()
+    with pytest.raises(ValueError, match="saturated_gray"):
+        DetectionConfig(saturated_gray=-1).validate()
+    with pytest.raises(ValueError, match="frame_saturated_frac"):
+        DetectionConfig(frame_saturated_frac=1.5).validate()
+    # 合法边界不抛。
+    DetectionConfig(frame_bright_max=200, saturated_gray=250, frame_saturated_frac=0.25).validate()
+

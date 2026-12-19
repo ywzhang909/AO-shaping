@@ -2,18 +2,20 @@
 
 界面只通过两类对象消费结果：
 
-- :meth:`TrackerWorker.latest`：**单槽**最新帧结果，新帧覆盖旧帧，界面永远只处理最新一帧；
+- :meth:`TrackerWorker.latest`：**单槽**最新识别结果，新帧覆盖旧帧；
+- :meth:`TrackerWorker.take_preview`：**单槽**最新画面（识别与画面解耦，画面不等识别）；
   从而保证「有界的新鲜帧」，不会因为界面刷新慢而堆积无界队列。
 - :meth:`TrackerWorker.status`：状态快照（连接中 / 建背景 / 运行 / 错误 / 已断开）。
 
 线程职责：打开相机 → 采集预卷帧并冻结中值背景 → 逐帧检测与跟踪。断开、出错、关闭时
 释放相机句柄、清空最新结果并递增 ``generation``，界面据 ``generation`` 丢弃过期数据。
-来源、分辨率或曝光发生变化时自动重建冻结背景（旧背景不跨来源/几何/曝光复用）。
+来源、分辨率或通道权重发生变化时自动重建冻结背景（旧背景不跨来源/几何/通道复用）；
+画面平均亮度突变后由检测流水线进入恢复期，稳定后通知重建冻结背景。
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import math
 import queue
 import threading
@@ -29,23 +31,36 @@ from ao_shaping.gui.mosquito_tracker.channels import (
     load_channel_config,
     weight_config_label,
 )
+from ao_shaping.gui.mosquito_tracker.darkframe import (
+    DARK_DEFAULT_FRAMES,
+    DEFAULT_DARK_EXPOSURES_MS,
+)
 from ao_shaping.gui.mosquito_tracker.detector import (
     DEFAULT_CONFIG,
+    Background,
     BackgroundAccumulator,
     DetectionConfig,
     DetectorPipeline,
+    DynamicBackgroundWindow,
     FrameAnalysis,
+    build_mode_background,
     with_bg_frames,
 )
+from ao_shaping.gui.mosquito_tracker.preroll_calibration import (
+    CALIBRATION_STEP_DARK,
+    CALIBRATION_STEP_PREROLL,
+    CalibrationProgress,
+    CalibrationResult,
+    PrerollCalibration,
+    PrerollRequest,
+)
+from ao_shaping.gui.mosquito_tracker.preview_channel import PreviewSlot, shrink
 from ao_shaping.gui.mosquito_tracker.recorder import RecorderStatus, SceneRecorder
 from ao_shaping.gui.mosquito_tracker.sources import (
     CameraSourceSpec,
     FrameSource,
     open_source,
 )
-
-#: 曝光相对变化超过该比例即判定「曝光变了」，需要重建冻结背景。
-EXPOSURE_CHANGE_REL_TOL = 0.05
 
 #: 状态里的 fps 读数最多每 0.5 s 更新一次；帧本身仍逐帧处理。
 FPS_STATUS_INTERVAL_S = 0.5
@@ -54,6 +69,11 @@ FPS_STATUS_INTERVAL_S = 0.5
 #: 每帧再阻塞等命令会把吞吐压到 1/timeout（50 ms → 20 fps），直接损害快速抖动
 #: 小目标的采样密度。未连接时用 0.2 s 阻塞等 connect/shutdown，避免空转。
 COMMAND_POLL_DISCONNECTED_S = 0.2
+
+#: 送给界面的原生帧最多保留的像素宽度；超过则等比降采样后再发布。
+#: 预览只为看清画面，检测与录像仍用原生帧（录像不受影响）。
+PREVIEW_MAX_WIDTH = 1280
+
 
 
 def fps_from_read_times(read_times: Sequence[float]) -> float:
@@ -67,17 +87,35 @@ def fps_from_read_times(read_times: Sequence[float]) -> float:
     return (len(read_times) - 1) / span if span > 0 else 0.0
 
 
-def _set_source_exposure(source: FrameSource, exposure_ms: float) -> bool:
-    """若来源支持运行时改曝光则下发（仿真来源用；真实相机没有此契约）。"""
+def _set_source_exposure(source: FrameSource, exposure_ms: float) -> float | None:
+    """把曝光下发给来源，返回来源报告的**生效值**；来源不支持时返回 ``None``。
+
+    真实相机来源带 ``set_exposure_ms``（委托到驱动 ``set_exposure_ms``，MiiCam 走
+    Stop→put_ExpoTime→重启拉流的快速通道），返回值是设备侧钳制 / 量化后的真值；
+    仿真来源把它当亮度增益（其 ``set_exposure_ms`` 无返回值 ⇒ 回读其 ``exposure_ms()``）。
+    """
     setter = getattr(source, "set_exposure_ms", None)
     if not callable(setter):
-        return False
+        return None
     try:
-        setter(exposure_ms)
+        applied = setter(exposure_ms)
     except Exception as exc:  # 宽捕获：下发失败不该中断采集线程
         logger.warning("下发曝光失败: {}", exc)
-        return False
-    return True
+        return None
+    value: float | None
+    if applied is None:
+        reader = getattr(source, "exposure_ms", None)
+        value = None
+        if callable(reader):
+            try:
+                readback = reader()
+                value = None if readback is None else float(readback)
+            except Exception as exc:  # 宽捕获：回读失败按「不知生效值」
+                logger.debug("曝光下发后回读失败: {}", exc)
+    else:
+        value = float(applied)
+    logger.info("曝光下发：请求 {} ms → 生效 {} ms", exposure_ms, value)
+    return value
 
 
 @dataclass(frozen=True)
@@ -120,6 +158,14 @@ class MonitorStatus:
     static_track_ends: int = 0
     # 通道加权回显：实际生效权重标签（原始灰度/百分比权重/回退原因）。
     channel_label: str = "原始灰度"
+    # 动态背景观测：当前窗口已填充的确认干净帧数、窗口容量（0=关闭）、
+    # 已采纳的动态众数背景更新次数。重建/改参数/关闭动态背景后归零。
+    dynamic_bg_frames: int = 0
+    dynamic_bg_target: int = 0
+    dynamic_bg_updates: int = 0
+    # 预卷标定进度快照（idle 表示未在标定；界面直接读 step/step_index/step_count/
+    # frame_index/frame_total 渲染「第几步、第 i/total 帧」）。
+    calibration: CalibrationProgress = field(default_factory=CalibrationProgress)
 
     @property
     def running(self) -> bool:
@@ -130,6 +176,67 @@ class MonitorStatus:
         if self.background_target <= 0:
             return 1.0
         return min(1.0, self.background_frames / float(self.background_target))
+
+
+class _BackgroundBuildJob:
+    """后台构建背景（静态预卷与动态众数共用）：构建耗时移出采集线程。
+
+    采集线程把构建函数（:class:`BackgroundAccumulator` 构建或动态窗口快照的
+    众数构建）交给本任务后继续取帧并投递预览；每轮轮询 ``done``，完成后由
+    采集线程取回 :attr:`background` 并 ``adopt``。构建异常原样保存在
+    :attr:`error`，由采集线程走既有「冻结背景失败」上报。
+    """
+
+    def __init__(
+        self,
+        build: Callable[[], Background],
+        *,
+        shape: tuple[int, int],
+        frames_used: int,
+        accumulator: BackgroundAccumulator | None = None,
+        window: DynamicBackgroundWindow | None = None,
+        generation: int = 0,
+    ) -> None:
+        self._build = build
+        self.acc = accumulator
+        self.window = window
+        self.generation = int(generation)
+        self.shape = shape
+        self.frames_used = frames_used
+        self.background: Background | None = None
+        self.error: BaseException | None = None
+        self.done = threading.Event()
+        self._thread = threading.Thread(
+            target=self._run, name="mosquito-bg-build", daemon=True
+        )
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def _run(self) -> None:
+        try:
+            self.background = self._build()
+        except BaseException as exc:  # 交给采集线程显式上报，不在后台线程吞掉
+            self.error = exc
+        finally:
+            self.done.set()
+
+
+def _dynamic_build_is_current(
+    pipeline: DetectorPipeline, job: _BackgroundBuildJob
+) -> bool:
+    """动态背景后台构建结果是否仍属于当前窗口。
+
+    窗口清空（重建/改参数/关闭动态背景）会递增 generation 或替换实例；
+    任一不同即判定过期，调用方丢弃结果而不替换背景。
+    """
+    window_now = pipeline.dynamic_window
+    return (
+        pipeline.config.dynamic_background
+        and window_now is not None
+        and window_now is job.window
+        and window_now.generation == job.generation
+    )
 
 
 class TrackerWorker:
@@ -160,18 +267,37 @@ class TrackerWorker:
         self._latest: MonitorFrame | None = None
         self._status = MonitorStatus(background_target=config.bg_frames)
         self._generation = 0
+        # 是否随帧附带「处理后」判定掩膜（界面显示模式非「原始」时打开）。
+        # 只控制诊断图的算与不算，不影响判定链路。
+        self._diagnostic_processed = False
         self._commands: queue.Queue[tuple[str, object]] = queue.Queue(maxsize=8)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._source: FrameSource | None = None
         # 运行中改曝光的待生效值：(请求值, 是否已生效)。只在采集线程下发到来源，
-        # 下一帧即按新曝光读数判定「是否重建背景」。
+        # 下一帧即按新曝光读数生效。
         self._pending_exposure: tuple[float, bool] | None = None
+        #: 最近一次改曝光的结果：``(请求值, 生效值, 错误信息)``，供界面回显「请求 vs 真值」。
+        #: 生效值为 ``None`` 表示来源不支持或下发失败（错误信息非空时说明原因）。
+        self._exposure_result: tuple[float, float | None, str | None] | None = None
+        # 预卷标定状态机（只在采集线程推进；界面线程只投递 PrerollRequest 命令）。
+        # 进度快照写进 MonitorStatus.calibration；收尾结果供界面异步读取。
+        self._preroll: PrerollCalibration | None = None
+        self._preroll_progress = CalibrationProgress()
+        self._preroll_result: CalibrationResult | None = None
         # 通道加权配置：显式注入优先，否则装载持久化的手动/自动配置。
         # 连接后由采集线程下发到来源。
         self._channel_config: ChannelWeightConfig = (
             channel_config if channel_config is not None else load_channel_config()
         )
+        # 预览/识别解耦（覆盖式投递）：
+        # - ``_preview_slot`` 是界面每次刷新取走的最新画面（取走即清空），积压上限 1，
+        #   画面在取帧后立即投递，不等识别；
+        # - ``_publish_lock`` 串行化「发布识别结果」与「把识别结果挂到最新画面上」。
+        self._preview_slot = PreviewSlot()
+        self._publish_lock = threading.Lock()
+        #: 预览帧最多保留的像素宽度；``None`` 表示不降采样。
+        self.preview_max_width: int | None = PREVIEW_MAX_WIDTH
 
     # ------------------------------------------------------------------ API
     @property
@@ -202,6 +328,11 @@ class TrackerWorker:
         self._config = cfg
         self._put(("configure_detection", cfg))
 
+    def set_diagnostic_processed(self, enabled: bool) -> None:
+        """打开/关闭随帧附带的「处理后」判定掩膜（界面显示模式切换时调用）。"""
+        self._diagnostic_processed = bool(enabled)
+        self._put(("diagnostic_processed", bool(enabled)))
+
     def set_exposure_ms(self, exposure_ms: float) -> None:
         """运行时设置曝光（ms）。
 
@@ -212,6 +343,69 @@ class TrackerWorker:
         if not math.isfinite(value) or value <= 0:
             raise ValueError(f"曝光必须是正数: {exposure_ms!r}")
         self._pending_exposure = (value, False)
+
+    def last_exposure_result(self) -> tuple[float, float | None, str | None] | None:
+        """最近一次改曝光的结果 ``(请求值, 生效值, 错误信息)``。
+
+        生效值来自设备回读（真实相机）或来源回读（仿真），**不是**请求值；
+        ``None`` 表示来源不支持运行时改曝光或下发抛错，错误信息给出原因。
+        界面据此回显「请求 = 设备真值」，不静默截断。
+        """
+        with self._lock:
+            return self._exposure_result
+
+    def request_preroll_calibration(
+        self,
+        *,
+        bg_frames: int | None = None,
+        do_dark: bool = False,
+        dark_exposures_ms: Sequence[float] = DEFAULT_DARK_EXPOSURES_MS,
+        dark_frames_per_level: int = DARK_DEFAULT_FRAMES,
+        dark_chunk_frames: int = 2,
+    ) -> None:
+        """请求一次预卷标定（界面只投递请求，由采集线程逐帧推进状态机）。
+
+        默认在当前工作曝光下「预卷冻结背景」；``do_dark=True`` 时镜头盖住后
+        再接「多曝光暗场 → 恢复工作曝光」。采集线程每一步都不阻塞预览投递：
+        预卷每帧攒一帧背景、暗场按 ``dark_chunk_frames`` 短步读取。
+        参数非法当场抛 ``ValueError``；相机未连接时抛 ``RuntimeError``。
+        """
+        request = PrerollRequest(
+            bg_frames=None if bg_frames is None else int(bg_frames),
+            do_dark=bool(do_dark),
+            dark_exposures_ms=tuple(float(x) for x in dark_exposures_ms),
+            dark_frames_per_level=int(dark_frames_per_level),
+            dark_chunk_frames=int(dark_chunk_frames),
+        )
+        request.validate()
+        if self._source is None and self._thread is None:
+            raise RuntimeError("相机未连接，无法预卷标定")
+        self._put(("preroll", request), drop_if_full=True)
+
+    def preroll_progress(self) -> CalibrationProgress:
+        """当前预卷标定进度快照（不可变，线程安全读取；空闲时为 idle）。"""
+        with self._lock:
+            return self._preroll_progress
+
+    def last_preroll_result(self) -> CalibrationResult | None:
+        """最近一次**已完成**预卷标定的结果；进行中或从未完成时返回 ``None``。"""
+        with self._lock:
+            return self._preroll_result
+
+    def _record_exposure_result(
+        self, source: FrameSource, requested: float, applied: float | None
+    ) -> None:
+        """记录一次曝光下发结果（采集线程内调用，界面异步读）。"""
+        error: str | None = None
+        if applied is None:
+            setter = getattr(source, "set_exposure_ms", None)
+            error = (
+                f"{type(source).__name__} 不支持运行时改曝光"
+                if not callable(setter)
+                else "曝光下发失败（详见日志）"
+            )
+        with self._lock:
+            self._exposure_result = (float(requested), applied, error)
 
     def configure_channel_weights(
         self,
@@ -251,6 +445,10 @@ class TrackerWorker:
         return self._recorder.status()
 
     def latest(self) -> MonitorFrame | None:
+        """最近一次发布的识别结果（单槽覆盖；保留给录像/统计与测试读取）。
+
+        界面显示请用 :meth:`take_preview`：它取走即清空，不会累积投递积压。
+        """
         with self._lock:
             return self._latest
 
@@ -297,11 +495,16 @@ class TrackerWorker:
         )
         self._thread.start()
 
-    def _put(self, command: tuple[str, object], *, drop_if_full: bool = False) -> None:
+    def _put(
+        self, command: tuple[str, object], *, drop_if_full: bool = False
+    ) -> None:
         try:
             self._commands.put_nowait(command)
         except queue.Full:
             if self._stop.is_set():
+                return
+            if command[0] == "diagnostic_processed":
+                # 状态位已由发送方直接写入，丢掉的旧命令不会让链路停在错误状态。
                 return
             try:
                 self._commands.get_nowait()
@@ -326,15 +529,66 @@ class TrackerWorker:
             self._fps_publish_time = now
         return self._published_fps
 
+    def _on_preroll_progress(self, progress: CalibrationProgress) -> None:
+        """状态机进度回调（采集线程内同步调用）：写进度快照与收尾结果。"""
+        result = self._preroll.result() if self._preroll is not None else None
+        with self._lock:
+            self._preroll_progress = progress
+            if result is not None:
+                self._preroll_result = result
+            self._status = replace(
+                self._status,
+                generation=self._generation,
+                calibration=progress,
+            )
+
+    def _abort_preroll(self, message: str) -> None:
+        """中止进行中的预卷标定（断开 / 换源 / 读帧失败 / 关闭）。"""
+        preroll = self._preroll
+        if preroll is not None and preroll.active:
+            preroll.abort(message)
+
+    def _clear_preroll_state(self) -> None:
+        """清空预卷标定进度与结果（连接 / 断开时调用，避免旧结果串台）。"""
+        with self._lock:
+            self._preroll = None
+            self._preroll_progress = CalibrationProgress()
+            self._preroll_result = None
+            self._status = replace(
+                self._status,
+                generation=self._generation,
+                calibration=self._preroll_progress,
+            )
+
     def _set_status(self, **changes: object) -> MonitorStatus:
         with self._lock:
             self._status = replace(self._status, generation=self._generation, **changes)
             return self._status
 
+    @staticmethod
+    def _dynamic_status(pipeline: DetectorPipeline) -> dict[str, int]:
+        """从流水线取动态背景观测字段（关闭时容量/帧数/更新数均为 0）。"""
+        cfg = pipeline.config
+        if not cfg.dynamic_background:
+            return {
+                "dynamic_bg_frames": 0,
+                "dynamic_bg_target": 0,
+                "dynamic_bg_updates": 0,
+            }
+        window = pipeline.dynamic_window
+        return {
+            "dynamic_bg_frames": 0 if window is None else window.count,
+            "dynamic_bg_target": cfg.dynamic_bg_frames,
+            "dynamic_bg_updates": pipeline.dynamic_bg_updates,
+        }
+
     def _publish(self, item: MonitorFrame) -> None:
-        with self._lock:
+        # 识别结果只进录像/统计；画面通道由 ``_publish_preview`` 独立投递，
+        # 这里不再覆盖它（否则识别慢于采集时画面会被拉回旧帧）。
+        with self._publish_lock:
             self._latest = item
-        self._record_frame(item)
+            self._record_frame(item)
+
 
     def _record_frame(self, item: MonitorFrame) -> None:
         if self._recording_enabled:
@@ -343,19 +597,115 @@ class TrackerWorker:
             self._recorder.feed(item)
 
     def _clear_latest(self) -> None:
-        # 来源/曝光/背景改变均结束旧录像会话，避免重用 track_id 抑制新触发。
+        # 来源/背景/尺寸变化均结束旧录像会话，避免重用 track_id 抑制新触发。
         self._recorder.close()
         with self._lock:
             self._latest = None
             self._generation += 1
-            self._status = replace(self._status, generation=self._generation)
+            self._status = replace(
+                self._status,
+                generation=self._generation,
+                dynamic_bg_frames=0,
+                dynamic_bg_target=0,
+                dynamic_bg_updates=0,
+            )
+        self._reset_channels()
+
+    def _reset_channels(self) -> None:
+        """清空两条投递通道：旧 generation 的预览帧与待识别帧都不再有效。"""
+        self._preview_slot.clear()
+
+    # -------------------------------------------------------------- 预览通道
+    def _publish_preview(
+        self,
+        frame: np.ndarray,
+        *,
+        exposure_ms: float | None,
+        fps: float,
+        sequence: int,
+    ) -> None:
+        """把一帧「只用于显示」的画面写入预览槽位（覆盖旧值，不排队）。
+
+        采集线程取到帧后**立即**调用，不等识别；帧按 ``preview_max_width`` 等比
+        缩小（只影响显示，不改变识别口径）。此处的 ``sequence`` 与识别结果登记
+        的帧序号同一个空间，界面据此把画面与同一帧的框配对。
+        """
+        shown = shrink(frame, self.preview_max_width)
+        item = MonitorFrame(
+            frame=shown,
+            analysis=FrameAnalysis(
+                frame_index=sequence,
+                valid=False,
+                invalid_reason="仅预览，未做识别",
+                detections=(),
+                confirmed=(),
+                target=None,
+                center=((shown.shape[1] - 1) / 2, (shown.shape[0] - 1) / 2),
+                delta=None,
+                processed=None,
+            ),
+            fps=fps,
+            exposure_ms=exposure_ms,
+            generation=self.generation(),
+            sequence=sequence,
+        )
+        self._preview_slot.put(item, sequence)
+
+    def _publish_analysis(self, sequence: int, analysis: FrameAnalysis) -> None:
+        """登记某帧的识别结果，供界面把同一帧的画面配上框。"""
+        self._preview_slot.put_analysis(sequence, analysis)
+        self._attach_analysis(sequence, analysis)
+
+    def _attach_analysis(self, sequence: int, analysis: FrameAnalysis) -> None:
+        """把识别结果挂到最新投递帧上（仅当它正是这一帧）。"""
+        with self._publish_lock:
+            latest = self._latest
+            if latest is not None and latest.sequence == sequence:
+                self._latest = replace(latest, analysis=analysis)
+
+    def take_preview(self) -> MonitorFrame | None:
+        """取走「当前最新画面」并清空槽位（界面定时器每拍调用一次）。
+
+        取走即清空意味着投递积压上限恒为 1 帧：界面慢只会少画几帧，不会让画面
+        落后采集前沿。返回 ``None`` 表示自上次取走以来没有新帧（界面保持上一幅）。
+        画面若有对应的识别结果，会一并带上（同一帧的框，不会新旧错配）。
+        """
+        payload, analysis = self._preview_slot.take()
+        if payload is None:
+            return None
+        if analysis is not None:
+            return replace(payload, analysis=analysis)
+        return payload
+
+    def refresh_from_acquisition(self) -> tuple[MonitorStatus, MonitorFrame | None]:
+        """界面每拍调用：一次拿到状态与「当前最新画面」，并清空预览槽位。"""
+        return brief_status(self.status()), self.take_preview()
+
+    def preview_pending(self) -> int:
+        """预览槽位是否有待取走的帧（0/1），供积压归零的证据读。"""
+        return self._preview_slot.pending()
+
+    def backlog_stats(self) -> dict[str, int]:
+        """积压读数：预览槽位占用、画面被覆盖次数、识别结果持有情况。
+
+        预览槽位只有一格，``preview_pending`` 恒为 0/1；``preview_overwritten``
+        是界面未及时取走而被新帧覆盖的帧数（少画几帧，不是延迟）。
+        """
+        return {
+            "preview_pending": self.preview_pending(),
+            "preview_overwritten": self._preview_slot.overwrites,
+            "latest_held": 0 if self.latest() is None else 1,
+        }
 
     def _run(self) -> None:
         source: FrameSource | None = None
         pipeline = DetectorPipeline(self._config)
+        dyn_build = None
         bg_target = self._config.bg_frames
         # 预分配 (N,H,W) uint8 栈，逐帧直接写入；不再保留 frame.copy() 列表 + 二次堆叠。
         bg_acc: BackgroundAccumulator | None = None
+        # 预卷标定专用：冻结背景在后台线程构建期间保持预览流畅。
+        bg_build: _BackgroundBuildJob | None = None
         frame_index = 0
         obs_total = 0
         seen_track_ids: set[int] = set()
@@ -378,11 +728,14 @@ class TrackerWorker:
                 if command is not None:
                     name, payload = command
                     if name == "connect":
+                        self._abort_preroll("相机重新连接，预卷标定中止")
+                        self._clear_preroll_state()
                         if source is not None:
                             self._close_source(source)
                             source = None
                         self._clear_latest()
                         pipeline = DetectorPipeline(self._config)
+                        dyn_build = None
                         bg_target = self._config.bg_frames
                         bg_acc = None
                         frame_index = 0
@@ -430,12 +783,14 @@ class TrackerWorker:
                             self._push_channel_config(source)
                             channel_rev = self._source_channel_revision(source)
                         background_exposure = source.exposure_ms()
-                        # 连接前设置的曝光在此生效（仿真来源的亮度增益）；来源不支持
-                        # 运行时改曝光（真实相机）则丢弃，不在每帧重试。
+                        # 连接前设置的曝光在此生效（仿真亮度增益 / 真实相机驱动下发）；
+                        # 来源没有该契约就记一次失败原因，不在每帧重试。
                         pending = self._pending_exposure
                         if pending is not None:
-                            if _set_source_exposure(source, pending[0]):
-                                background_exposure = source.exposure_ms()
+                            applied = _set_source_exposure(source, pending[0])
+                            self._record_exposure_result(source, pending[0], applied)
+                            if applied is not None:
+                                background_exposure = applied
                             self._pending_exposure = None
                         background_shape = None
                         self._set_status(
@@ -447,10 +802,13 @@ class TrackerWorker:
                             channel_label=self._channel_label(source),
                         )
                     elif name == "disconnect":
+                        self._abort_preroll("相机已断开，预卷标定中止")
+                        self._clear_preroll_state()
                         if source is not None:
                             self._close_source(source)
                             source = None
                         self._clear_latest()
+                        dyn_build = None
                         self._publish_fps(0.0)
                         self._set_status(
                             state="disconnected",
@@ -460,10 +818,13 @@ class TrackerWorker:
                         )
                     elif name == "rebuild":
                         # 手动重建：立即清屏并递增 generation，避免重建期间 UI 显示旧目标。
+                        if self._preroll is not None and self._preroll.active:
+                            self._abort_preroll("手动重建背景，预卷标定中止")
                         self._clear_latest()
                         bg_target = int(payload) if payload is not None else bg_target
                         self._config = with_bg_frames(self._config, bg_target)
                         pipeline = DetectorPipeline(self._config)
+                        dyn_build = None
                         bg_acc = None
                         frame_index = 0
                         obs_total = 0
@@ -484,12 +845,67 @@ class TrackerWorker:
                                 confirmed_frames=0,
                             )
                         continue
+                    elif name == "preroll":
+                        assert isinstance(payload, PrerollRequest)
+                        request = payload
+                        if source is None:
+                            self._set_status(message="预卷标定需要已连接相机")
+                            continue
+                        if self._preroll is not None and self._preroll.active:
+                            self._set_status(message="预卷标定已在进行中")
+                            continue
+                        if request.bg_frames is not None:
+                            bg_target = int(request.bg_frames)
+                            self._config = with_bg_frames(self._config, bg_target)
+                        calibration = PrerollCalibration(
+                            bg_frames=bg_target,
+                            do_dark=request.do_dark,
+                            dark_exposures_ms=request.dark_exposures_ms,
+                            dark_frames_per_level=request.dark_frames_per_level,
+                            dark_chunk_frames=request.dark_chunk_frames,
+                            on_progress=self._on_preroll_progress,
+                        )
+                        with self._lock:
+                            self._preroll = calibration
+                            self._preroll_result = None
+                        self._clear_latest()
+                        pipeline = DetectorPipeline(self._config)
+                        dyn_build = None
+                        bg_acc = None
+                        frame_index = 0
+                        obs_total = 0
+                        seen_track_ids = set()
+                        detected_total = 0
+                        confirmed_total = 0
+                        background_shape = None
+                        background_exposure = source.exposure_ms()
+                        calibration.start(exposure_ms=background_exposure)
+                        self._set_status(
+                            state="background",
+                            message="预卷标定：预卷背景建立中",
+                            background_frames=0,
+                            background_target=bg_target,
+                            exposure_ms=background_exposure,
+                            observations=0,
+                            confirmed_targets=0,
+                            detected_frames=0,
+                            confirmed_frames=0,
+                            gate_rejections=0,
+                            static_rejections=0,
+                            static_track_ends=0,
+                        )
+                        continue
+                    elif name == "diagnostic_processed":
+                        # 只切换诊断图的算与不算：不重建背景、不重置跟踪。
+                        self._diagnostic_processed = bool(payload)
+                        continue
                     elif name == "configure_detection":
                         # 参数改动：整条流水线换掉，重置跟踪并重建背景；来源不必重开。
                         assert isinstance(payload, DetectionConfig)
                         self._clear_latest()
                         self._config = payload
                         pipeline = DetectorPipeline(payload)
+                        dyn_build = None
                         bg_target = payload.bg_frames
                         bg_acc = None
                         frame_index = 0
@@ -536,6 +952,7 @@ class TrackerWorker:
                             channel_rev = self._source_channel_revision(source)
                             self._clear_latest()
                             pipeline = DetectorPipeline(self._config)
+                            dyn_build = None
                             bg_acc = None
                             frame_index = 0
                             obs_total = 0
@@ -573,10 +990,15 @@ class TrackerWorker:
                 # 运行中改曝光：下一帧即生效；置位保证同一次请求只下发一次。
                 pending = self._pending_exposure
                 if pending is not None:
-                    value, applied = pending
-                    if not applied:
-                        _set_source_exposure(source, value)
-                        self._pending_exposure = (value, True)
+                    value, applied_flag = pending
+                    if not applied_flag:
+                        applied = _set_source_exposure(source, value)
+                        self._record_exposure_result(source, value, applied)
+                        # 只有在来源真的收到请求时才置「已生效」；被拒则保留待发状态，
+                        # 以便来源重连（断开再连）后同一请求仍能落地，而不是静默丢弃。
+                        self._pending_exposure = (
+                            (value, True) if applied is not None else (value, False)
+                        )
                     else:
                         self._pending_exposure = None
 
@@ -584,13 +1006,14 @@ class TrackerWorker:
                     frame = source.read()
                 except Exception as exc:  # 宽捕获：采集中断即视为连接失败
                     logger.exception("相机取帧失败")
+                    self._abort_preroll(f"相机取帧失败，预卷标定中止: {exc}")
                     self._close_source(source)
                     source = None
                     self._clear_latest()
                     self._set_status(state="error", message=f"相机取帧失败: {exc}")
                     continue
                 if frame is None:
-                    time.sleep(0.005)
+                    time.sleep(0.002)
                     continue
                 source_frame_index += 1
                 frame = np.ascontiguousarray(frame)
@@ -607,26 +1030,21 @@ class TrackerWorker:
                 fps = fps_from_read_times(read_times)
                 status_fps = self._publish_fps(fps)
                 exposure_now = source.exposure_ms()
-                if pipeline.background is not None and _exposure_changed(
-                    background_exposure, exposure_now
+                if (
+                    self._preroll is not None
+                    and self._preroll.step == CALIBRATION_STEP_DARK
                 ):
-                    logger.info(
-                        "曝光变化 {} -> {} ms，重建冻结背景",
-                        background_exposure,
-                        exposure_now,
+                    # 多曝光暗场：每帧推进一个短步（最多读 chunk 帧），跳过
+                    # 曝光变化/尺寸/通道重建与识别；预览照常投递。
+                    self._preroll.advance_dark(source)
+                    exposure_now = source.exposure_ms()
+                    self._publish_preview(
+                        frame,
+                        exposure_ms=exposure_now,
+                        fps=self._source_fps if self._source_fps is not None else fps,
+                        sequence=source_frame_index,
                     )
-                    # 曝光变化自动重建：清屏并递增 generation，旧目标/旧 Δ 不再显示。
-                    self._clear_latest()
-                    pipeline = DetectorPipeline(self._config)
-                    bg_acc = None
-                    frame_index = 0
-                    background_exposure = exposure_now
-                    background_shape = None
-                    self._set_status(
-                        state="background",
-                        message=f"曝光变化至 {exposure_now} ms，重建冻结背景",
-                        background_frames=0,
-                    )
+                    continue
                 if (
                     pipeline.background is not None
                     and background_shape is not None
@@ -636,6 +1054,7 @@ class TrackerWorker:
                     # 尺寸变化自动重建：清屏并递增 generation，旧目标/旧 Δ 不再显示。
                     self._clear_latest()
                     pipeline = DetectorPipeline(self._config)
+                    dyn_build = None
                     bg_acc = None
                     frame_index = 0
                     background_exposure = exposure_now
@@ -655,6 +1074,7 @@ class TrackerWorker:
                     logger.info("通道权重已更新，重建冻结背景")
                     self._clear_latest()
                     pipeline = DetectorPipeline(self._config)
+                    dyn_build = None
                     bg_acc = None
                     frame_index = 0
                     background_exposure = exposure_now
@@ -665,10 +1085,84 @@ class TrackerWorker:
                         background_frames=0,
                     )
 
+                # 画面直通：本帧先写进预览槽（覆盖旧值），识别再慢也不拖累显示。
+                shown = frame
+                self._publish_preview(
+                    shown,
+                    exposure_ms=exposure_now,
+                    fps=self._source_fps if self._source_fps is not None else fps,
+                    sequence=source_frame_index,
+                )
+
                 if pipeline.background is None:
+                    if bg_build is not None and bg_build.acc is not bg_acc:
+                        bg_build = None  # 累积器已因重建/尺寸或通道变化作废，丢弃旧任务
+                    if bg_build is not None:
+                        if not bg_build.done.is_set():
+                            # 预卷冻结背景在后台构建：本帧只推预览（上方已发布）。
+                            self._set_status(
+                                state="background",
+                                message="预卷背景生成中",
+                                background_frames=bg_build.frames_used,
+                                background_target=bg_target,
+                                exposure_ms=exposure_now,
+                            )
+                            # 节拍让出：避免在没有检测/建背景负载时空转取陈旧帧，
+                            # 既保持预览连续，也把 GIL 留给后台构建线程。
+                            time.sleep(0.05)
+                            continue
+                        background = bg_build.background
+                        error = bg_build.error
+                        built_shape = bg_build.shape
+                        n_built = bg_build.frames_used
+                        bg_build = None
+                        bg_acc = None  # 释放 N×H×W 栈；背景只保留派生图
+                        if error is not None:
+                            logger.error("冻结背景生成失败: {!r}", error)
+                            self._publish_fps(0.0)
+                            self._set_status(
+                                state="error",
+                                message=f"冻结背景失败: {error}",
+                                fps=0.0,
+                            )
+                            continue
+                        try:
+                            assert background is not None
+                            pipeline.adopt_background(background)
+                        except Exception as exc:  # 宽捕获：背景失败必须显式上报
+                            logger.exception("冻结背景生成失败")
+                            self._publish_fps(0.0)
+                            self._set_status(
+                                state="error",
+                                message=f"冻结背景失败: {exc}",
+                                fps=0.0,
+                            )
+                            continue
+                        background_shape = built_shape
+                        background_exposure = exposure_now
+                        frame_index = 0
+                        if (
+                            self._preroll is not None
+                            and self._preroll.step == CALIBRATION_STEP_PREROLL
+                        ):
+                            self._preroll.notify_preroll_done(
+                                n_built, exposure_ms=exposure_now
+                            )
+                        self._set_status(
+                            state="running",
+                            message="运行中",
+                            background_frames=n_built,
+                            exposure_ms=exposure_now,
+                        )
+                        continue
                     if bg_acc is None or bg_acc.shape != frame.shape:
                         bg_acc = BackgroundAccumulator(frame.shape, bg_target)
                     bg_acc.add(frame)  # 拷入预分配栈，source 帧缓冲可被复用
+                    if (
+                        self._preroll is not None
+                        and self._preroll.step == CALIBRATION_STEP_PREROLL
+                    ):
+                        self._preroll.report_preroll_progress(bg_acc.count)
                     self._set_status(
                         state="background",
                         background_frames=bg_acc.count,
@@ -692,6 +1186,26 @@ class TrackerWorker:
                     if bg_acc.count < bg_target:
                         continue
                     n_built = bg_acc.count
+                    if (
+                        self._preroll is not None
+                        and self._preroll.step == CALIBRATION_STEP_PREROLL
+                    ):
+                        # 预卷标定：冻结背景构建移到后台线程，采集线程继续推预览。
+                        bg_build = _BackgroundBuildJob(
+                            lambda acc=bg_acc, cfg=self._config: acc.build(cfg),
+                            shape=bg_acc.shape,
+                            frames_used=bg_acc.count,
+                            accumulator=bg_acc,
+                        )
+                        bg_build.start()
+                        self._set_status(
+                            state="background",
+                            message="预卷背景生成中",
+                            background_frames=n_built,
+                            background_target=bg_target,
+                            exposure_ms=exposure_now,
+                        )
+                        continue
                     try:
                         pipeline.adopt_background(bg_acc.build(self._config))
                     except Exception as exc:  # 宽捕获：背景失败必须显式上报
@@ -708,6 +1222,11 @@ class TrackerWorker:
                     background_shape = frame.shape
                     background_exposure = exposure_now
                     frame_index = 0
+                    if (
+                        self._preroll is not None
+                        and self._preroll.step == CALIBRATION_STEP_PREROLL
+                    ):
+                        self._preroll.notify_preroll_done(n_built, exposure_ms=exposure_now)
                     self._set_status(
                         state="running",
                         message="运行中",
@@ -716,9 +1235,16 @@ class TrackerWorker:
                     )
                     continue
 
+                # 识别：每取到一帧就识别这一帧（与改动前逐帧一致）。识别慢只会
+                # 拖慢取帧节拍，画面已在上一步投递，不受影响。
                 frame_index += 1
                 try:
-                    analysis = pipeline.analyze(frame, source_frame_index, fps=fps)
+                    analysis = pipeline.analyze(
+                        shown,
+                        source_frame_index,
+                        fps=fps,
+                        want_processed=self._diagnostic_processed,
+                    )
                 except Exception as exc:  # 宽捕获：单帧错误不应杀掉线程
                     logger.exception("单帧推理失败（帧 {}）", frame_index)
                     self._publish_fps(0.0)
@@ -733,6 +1259,7 @@ class TrackerWorker:
                     logger.info("曝光突变后画面已稳定，自动重建冻结背景")
                     self._clear_latest()
                     pipeline = DetectorPipeline(self._config)
+                    dyn_build = None
                     bg_acc = None
                     frame_index = 0
                     obs_total = 0
@@ -756,6 +1283,61 @@ class TrackerWorker:
                         static_track_ends=0,
                     )
                     continue
+                # 动态背景：确认干净帧入窗由 pipeline.analyze 内部完成；此处
+                # 轮询后台众数构建、丢弃过期结果，并在窗口再次周转满 N 帧时
+                # 启动下一次后台构建（采集线程只拷贝快照，不做排序）。
+                if dyn_build is not None:
+                    if not _dynamic_build_is_current(pipeline, dyn_build):
+                        dyn_build = None  # 窗口已清空/重建/关闭，丢弃在途结果
+                    elif dyn_build.done.is_set():
+                        background = dyn_build.background
+                        error = dyn_build.error
+                        n_built = dyn_build.frames_used
+                        dyn_build = None
+                        if error is not None:
+                            logger.error("动态背景生成失败: {!r}", error)
+                            self._publish_fps(0.0)
+                            self._set_status(
+                                state="error",
+                                message=f"动态背景生成失败: {error}",
+                                fps=0.0,
+                            )
+                            continue
+                        try:
+                            assert background is not None
+                            pipeline.adopt_dynamic_background(background)
+                        except Exception as exc:
+                            logger.exception("动态背景生成失败")
+                            self._publish_fps(0.0)
+                            self._set_status(
+                                state="error",
+                                message=f"动态背景生成失败: {exc}",
+                                fps=0.0,
+                            )
+                            continue
+                        logger.info(
+                            "动态众数背景生效: n={} {}，累计更新 {} 次",
+                            n_built,
+                            background.image.shape,
+                            pipeline.dynamic_bg_updates,
+                        )
+                if dyn_build is None and self._config.dynamic_background:
+                    window_now = pipeline.dynamic_window
+                    if window_now is not None:
+                        request = window_now.begin_build()
+                        if request is not None:
+                            snapshot, window_generation = request
+                            cfg_for_dynamic = self._config
+                            dyn_build = _BackgroundBuildJob(
+                                lambda snap=snapshot, cfg=cfg_for_dynamic: (
+                                    build_mode_background(snap, cfg)
+                                ),
+                                shape=window_now.shape,
+                                frames_used=int(snapshot.shape[-1]),
+                                window=window_now,
+                                generation=window_generation,
+                            )
+                            dyn_build.start()
                 with self._lock:
                     generation = self._generation
                 # 本帧真实发生的观测（与 sidecar obs 行同口径）。
@@ -767,9 +1349,10 @@ class TrackerWorker:
                     confirmed_total += 1
                 for obs in current_obs:
                     seen_track_ids.add(int(obs.track_id))
+                self._publish_analysis(source_frame_index, analysis)
                 self._publish(
                     MonitorFrame(
-                        frame=frame,
+                        frame=shown,
                         analysis=analysis,
                         fps=self._source_fps if self._source_fps is not None else fps,
                         exposure_ms=exposure_now,
@@ -792,8 +1375,10 @@ class TrackerWorker:
                     static_rejections=pipeline.static_rejections,
                     static_track_ends=pipeline.static_track_ends,
                     channel_label=self._channel_label(source),
+                    **self._dynamic_status(pipeline),
                 )
         finally:
+            self._abort_preroll("采集线程停止，预卷标定中止")
             self._publish_fps(0.0)
             if source is not None:
                 self._close_source(source)
@@ -861,11 +1446,20 @@ class TrackerWorker:
         return "原始灰度"
 
 
-def _exposure_changed(before: float | None, now: float | None) -> bool:
-    if before is None or now is None:
-        return False
-    scale = max(abs(before), abs(now), 1e-6)
-    return abs(now - before) / scale > EXPOSURE_CHANGE_REL_TOL
+def brief_status(status: MonitorStatus) -> MonitorStatus:
+    """预览共用状态：只保留几项文本读数，避免每次刷新都为整份计数写一遍界面。
+
+    界面每 33 ms 读一次这个对象做字符串渲染；把它压到「变了才要重画」的字段，
+    换来的只是绘制调用变少，不影响任何统计口径（完整状态仍由 ``status()`` 提供）。
+    """
+    return MonitorStatus(
+        state=status.state,
+        message=status.message,
+        source=status.source,
+        fps=status.fps,
+        exposure_ms=status.exposure_ms,
+        generation=status.generation,
+    )
 
 
 __all__ = [

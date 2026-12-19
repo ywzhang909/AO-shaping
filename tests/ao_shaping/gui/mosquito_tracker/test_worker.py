@@ -11,7 +11,9 @@ import pytest
 from ao_shaping.gui.mosquito_tracker.channels import ChannelWeightConfig
 from ao_shaping.gui.mosquito_tracker.detector import (
     DEFAULT_CONFIG,
+    DetectionConfig,
     DetectorPipeline,
+    build_mode_background,
     with_bg_frames,
 )
 from ao_shaping.gui.mosquito_tracker.recorder import RecorderConfig
@@ -183,6 +185,13 @@ def test_brightness_jump_after_stabilizing_rebuilds_background_and_resumes() -> 
         )
         assert source.open_count == 1
         assert source.close_count == 0
+        # 跳变恢复后只重建一次：继续跑数十帧 generation 不再变化、仍在运行。
+        settled_generation = worker.generation()
+        reads = source.read_count
+        time.sleep(0.4)
+        assert source.read_count > reads
+        assert worker.generation() == settled_generation
+        assert worker.status().state == "running"
     finally:
         worker.shutdown()
 
@@ -193,7 +202,8 @@ def test_13fps_timing_two_frame_confirm_velocity_tracking_preroll_and_exposure_g
     - 双帧确认：种子帧无观测，紧邻下一帧确认；
     - 速度预测关联：6 px/帧 的快速目标全程保持同一 track_id；
     - 1.5 s 预卷在 13 fps 下折算为 20 帧；
-    - 曝光突变保护：整幅亮度跳变帧无效、无目标、不产生观测；随后的正常帧续上同一轨迹。
+    - 曝光突变保护：整幅亮度跳变帧及恢复期帧无效、无目标、不产生观测；
+      稳帧达标后由宿主重建背景，重建后目标重新有效。
     """
     fps = 13.0
     assert RecorderConfig(pre_roll_s=1.5, fps=fps).pre_roll_frames() == 20
@@ -231,11 +241,31 @@ def test_13fps_timing_two_frame_confirm_velocity_tracking_preroll_and_exposure_g
     assert guard.target is None
     assert guard.confirmed == ()
 
+    # 恢复期：冲高到新电平 60 并保持稳定（真实、持续的电平迁移），
+    # 恢复期帧无效，连续稳帧达标后宿主重建背景。回到原基线（单帧毛刺）
+    # 会触发撤销、不请求重建，由 test_detector 的单帧毛刺用例单独锁定。
+    stable_required = pipeline.config.exposure_stable_frames
+    for _ in range(stable_required):
+        frame_index += 1
+        recovering = pipeline.analyze(np.full(shape, 60, np.uint8), frame_index, fps=fps)
+        assert not recovering.valid
+        assert recovering.target is None
+        assert recovering.confirmed == ()
+    assert pipeline.exposure_recovery_ready
+
+    pipeline.set_background([np.zeros(shape, np.uint8) for _ in range(5)])
+    # 重建背景后跟踪状态已清空：新目标需两帧重新确认。
+    frame_index += 1
+    last_x += 6
+    reseed = pipeline.analyze(blob(last_x), frame_index, fps=fps)
+    assert reseed.valid and reseed.target is None and reseed.confirmed == ()
+
     frame_index += 1
     last_x += 6
     resumed = pipeline.analyze(blob(last_x), frame_index, fps=fps)
+    assert resumed.valid
     assert resumed.target is not None
-    assert resumed.target.track_id == track_id
+    assert resumed.target.frame_index == frame_index
 
 
 def test_connect_builds_background_then_disconnect_releases_and_bumps_generation() -> None:
@@ -293,20 +323,31 @@ def test_read_failure_closes_source_and_clears_latest() -> None:
         worker.shutdown()
 
 
-def test_exposure_jump_rebuilds_frozen_background() -> None:
+def test_exposure_readback_change_without_brightness_jump_does_not_rebuild() -> None:
+    """名义曝光读数变化但画面亮度不跳变：不重建背景，只更新状态显示。"""
     source = FakeSource()
     worker = _connected(source)
     try:
         assert worker.latest().exposure_ms == 10.0
+        _wait(
+            lambda: worker.status().state == "running"
+            and worker.status().background_frames == _BG_FRAMES,
+            what="首次建背景后进入运行",
+        )
+        generation = worker.generation()
         source._exposure_ms = 20.0
         _wait(
             lambda: worker.latest() is not None
             and worker.latest().exposure_ms == 20.0
-            and worker.status().background_frames == _BG_FRAMES,
-            what="曝光变化后以新曝光重建背景并恢复运行",
+            and worker.status().exposure_ms == 20.0,
+            what="状态显示新曝光读数",
         )
+        reads = source.read_count
+        time.sleep(0.2)
+        assert source.read_count > reads
+        assert worker.generation() == generation
         assert worker.status().state == "running"
-        assert worker.status().exposure_ms == 20.0
+        assert worker.status().background_frames == _BG_FRAMES
     finally:
         worker.shutdown()
 
@@ -387,28 +428,38 @@ def test_manual_rebuild_clears_latest_and_bumps_generation() -> None:
         worker.shutdown()
 
 
-def test_exposure_change_rebuild_clears_latest() -> None:
-    """曝光突变自动重建：入口清空最新帧并递增 generation（旧 Δ 不再显示）。"""
+def test_exposure_readback_change_keeps_generation_and_latest() -> None:
+    """曝光读数变化但无亮度跳变：不重建、不递增 generation。"""
     source = FakeSource()
     worker = _connected(source)
     try:
+        before_rebuild = worker.generation()
         worker.rebuild_background(60)
         _wait(
-            lambda: worker.latest() is not None and worker.status().state == "running",
+            lambda: worker.generation() > before_rebuild
+            and worker.latest() is None,
+            what="手动重建入口清空最新帧",
+        )
+        _wait(
+            lambda: worker.latest() is not None
+            and worker.status().state == "running"
+            and worker.status().background_frames == 60,
             what="大预卷完成恢复运行",
         )
         gen = worker.generation()
         source._exposure_ms = 25.0
         _wait(
-            lambda: worker.latest() is None and worker.generation() > gen,
-            what="曝光变化重建清空最新帧并递增 generation",
-        )
-        _wait(
             lambda: worker.latest() is not None
-            and worker.status().state == "running"
-            and worker.latest().exposure_ms == 25.0,
-            what="曝光变化重建完成恢复运行",
+            and worker.latest().exposure_ms == 25.0
+            and worker.status().exposure_ms == 25.0,
+            what="曝光显示刷新到新读数",
         )
+        reads = source.read_count
+        time.sleep(0.2)
+        assert source.read_count > reads
+        assert worker.generation() == gen
+        assert worker.status().state == "running"
+        assert worker.latest() is not None
     finally:
         worker.shutdown()
 
@@ -515,28 +566,28 @@ def test_set_exposure_ms_before_connect_applies_at_open() -> None:
         worker.shutdown()
 
 
-def test_runtime_exposure_change_rebuilds_background_once() -> None:
-    """运行中改曝光：一次下发、一次重建背景，之后不每帧重建。"""
+def test_runtime_exposure_change_without_brightness_jump_does_not_rebuild() -> None:
+    """运行中改曝光：只下发一次、更新曝光显示，不因名义曝光变化重建背景。"""
     source = _ExposureSource()
     worker = _connected(source)
     try:
         assert worker.latest().exposure_ms == 10.0
+        generation = worker.generation()
         worker.set_exposure_ms(20.0)
         _wait(
             lambda: worker.latest() is not None
             and worker.latest().exposure_ms == 20.0
-            and worker.status().background_frames == _BG_FRAMES,
-            what="运行时改曝光后以新曝光重建背景并恢复运行",
+            and worker.status().exposure_ms == 20.0,
+            what="运行时改曝光生效并刷新显示",
         )
         assert source.set_count == 1
         assert worker.status().state == "running"
-        assert worker.status().exposure_ms == 20.0
-        generation = worker.generation()
         reads = source.read_count
-        time.sleep(0.4)  # 让采集循环跑数十帧，验证不会每帧重建
+        time.sleep(0.4)  # 让采集循环跑数十帧，验证不会重建也不会重复下发
         assert source.read_count > reads
         assert worker.generation() == generation
-        assert worker.latest().exposure_ms == 20.0
+        assert worker.status().background_frames == _BG_FRAMES
+        assert source.set_count == 1
     finally:
         worker.shutdown()
 
@@ -899,4 +950,100 @@ def test_channel_switch_rebuild_restores_exposure_readout() -> None:
         )
         assert worker.status().exposure_ms == 37.5
     finally:
+        worker.shutdown()
+
+
+def _dynamic_worker(source: FakeSource, dynamic_frames: int = 5) -> TrackerWorker:
+    cfg = with_bg_frames(DEFAULT_CONFIG, _BG_FRAMES)
+    cfg = type(cfg)(
+        **{
+            **cfg.__dict__,
+            "dynamic_background": True,
+            "dynamic_bg_frames": dynamic_frames,
+        }
+    )
+    return TrackerWorker(cfg, source_factory=lambda _spec: source)
+
+
+def test_dynamic_background_activates_after_clean_window_and_switches_off() -> None:
+    """干净帧窗口满后动态众数背景生效；关闭开关后立即退出动态模式并归零。"""
+    source = FakeSource()
+    worker = _dynamic_worker(source, dynamic_frames=5)
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(
+            lambda: worker.status().state == "running"
+            and worker.status().dynamic_bg_updates >= 1,
+            what="窗口满后动态背景生效",
+        )
+        status = worker.status()
+        assert status.dynamic_bg_target == 5
+        assert status.dynamic_bg_frames == 5
+        assert status.dynamic_bg_updates >= 1
+
+        worker.configure_detection(dynamic_background=False)
+        _wait(
+            lambda: worker.status().state == "running"
+            and worker.latest() is not None
+            and worker.status().dynamic_bg_target == 0
+            and worker.status().dynamic_bg_frames == 0
+            and worker.status().dynamic_bg_updates == 0,
+            what="关闭动态背景后退出动态模式并继续运行",
+        )
+        # 关闭后继续处理若干帧，动态计数保持 0（旧窗口不再入窗/重建）。
+        _wait(lambda: source.read_count >= 80, what="关闭后继续读取")
+        status = worker.status()
+        assert status.dynamic_bg_frames == 0
+        assert status.dynamic_bg_updates == 0
+    finally:
+        worker.shutdown()
+
+
+def test_dynamic_background_build_runs_off_thread_and_keeps_capture(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """众数构建阻塞在后台线程时，采集循环继续取帧、推预览并保持 running。"""
+    source = FakeSource()
+    gate = threading.Event()
+    calls: list[int] = []
+
+    def slow(snapshot: np.ndarray, config: DetectionConfig) -> object:
+        calls.append(int(snapshot.shape[-1]))
+        gate.wait(timeout=5.0)
+        return build_mode_background(snapshot, config)
+
+    monkeypatch.setattr(
+        "ao_shaping.gui.mosquito_tracker.worker.build_mode_background", slow
+    )
+    worker = _dynamic_worker(source, dynamic_frames=5)
+    try:
+        worker.connect(CameraSourceSpec("usb", "0"))
+        _wait(
+            lambda: worker.status().state == "running" and worker.latest() is not None,
+            what="建立静态背景后运行",
+        )
+        _wait(lambda: len(calls) == 1, what="窗口满后启动后台动态背景构建")
+        assert calls == [5]
+        status_before = worker.status()
+        assert status_before.dynamic_bg_frames == 5
+        assert status_before.dynamic_bg_updates == 0
+        assert status_before.state == "running"
+        sequence_before = worker.latest().sequence
+        frames_before = status_before.frames_processed
+        # 后台构建仍阻塞：采集继续推进，预览与识别结果都在更新。
+        _wait(
+            lambda: worker.latest() is not None
+            and worker.latest().sequence > sequence_before
+            and worker.status().frames_processed > frames_before,
+            what="后台构建期间采集与预览继续推进",
+        )
+        assert worker.status().state == "running"
+        assert worker.status().dynamic_bg_updates == 0
+        gate.set()
+        _wait(
+            lambda: worker.status().dynamic_bg_updates >= 1,
+            what="后台构建完成后动态背景生效",
+        )
+    finally:
+        gate.set()
         worker.shutdown()

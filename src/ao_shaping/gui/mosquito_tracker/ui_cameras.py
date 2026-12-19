@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from loguru import logger
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
@@ -29,12 +31,14 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
+    QVBoxLayout,
     QWidget,
 )
 
 from ao_shaping.gui.dual_spot_fsm.theme import (
     ACCENT_SOFT,
     BORDER,
+    DANGER,
     INK,
     SURFACE,
     SURFACE_ALT,
@@ -42,6 +46,10 @@ from ao_shaping.gui.dual_spot_fsm.theme import (
     TEXT_MUTED,
     make_field_label,
     set_button_variant,
+)
+from ao_shaping.gui.mosquito_tracker.preroll_calibration import (
+    CalibrationProgress,
+    CalibrationResult,
 )
 from ao_shaping.gui.mosquito_tracker.worker import MonitorStatus
 from ao_shaping.gui.mosquito_tracker.sources import (
@@ -108,6 +116,11 @@ _VIDEO_SUFFIXES = {
 _URL_PREFIXES = ("rtsp://", "http://", "https://", "rtmp://", "rtsp/", "ffmpeg:")
 #: 可用整数索引的来源类型；其余类型（rtsp/sim）由前缀或文件路径判定。
 _INDEX_KINDS = frozenset({"daheng", "usb", "uvc", "miicam"})
+
+#: 预卷帧数滑块的目标上限与常规下限（真实工作线程目标的合法区间）。
+_BG_FRAMES_MAX = 1000
+_BG_FRAMES_MIN = 20
+
 _KIND_PREFIXES = tuple(
     (f"{kind}:", kind)
     for kind in ("daheng", "usb", "uvc", "rtsp", "ffmpeg", "miicam", "sim")
@@ -224,6 +237,7 @@ class CameraControlsMixin:
         self.target_edit.setText("0")
         target_row.addWidget(self.target_edit, 1)
         self.browse_button = QPushButton("浏览…", frame)
+        self.browse_button.setMinimumWidth(64)
         self.browse_button.setMinimumHeight(30)
         self.browse_button.setToolTip("选择本地视频文件（.avi / .mp4 / …）")
         set_button_variant(self.browse_button, "secondary")
@@ -250,6 +264,7 @@ class CameraControlsMixin:
         self.sim_gain_row.addWidget(self.sim_gain_spin, 1)
         body.addLayout(self.sim_gain_row)
         self._set_sim_widgets_visible(False)
+        self._build_exposure_section(frame, body)
         self.target_edit.textChanged.connect(self._on_target_text_changed)
 
         buttons = QHBoxLayout()
@@ -267,19 +282,30 @@ class CameraControlsMixin:
         self.rebuild_button.clicked.connect(self.request_rebuild_background)
         buttons.addWidget(self.connect_button, 1)
         buttons.addWidget(self.rebuild_button, 1)
+        self.galvo_button = QPushButton("振镜调试", frame)
+        self.galvo_button.setToolTip(
+            "手动设置振镜电压/角度、保存X/Y软限位并在限位内扫描；不控制激光"
+        )
+        set_button_variant(self.galvo_button, "secondary")
+        self.galvo_button.clicked.connect(self.request_galvo_debug)
+        # 与连接/重建同行：单独占一行会把卡片最小宽度顶到 388 px，
+        # 侧栏在最窄允许窗口（1040x660）下溢出。
+        buttons.addWidget(self.galvo_button, 1)
         body.addLayout(buttons)
+
 
         frames_row = QHBoxLayout()
         frames_row.setSpacing(8)
         frames_row.addWidget(make_field_label("预卷帧数", frame))
         self.bg_frames_spin = QSpinBox(frame)
-        self.bg_frames_spin.setRange(20, 1000)
+        initial_frames, initial_min = self._initial_bg_frames()
+        self.bg_frames_spin.setRange(initial_min, _BG_FRAMES_MAX)
         self.bg_frames_spin.setSingleStep(20)
         self.bg_frames_spin.setSuffix(" 帧")
         self.bg_frames_spin.setAlignment(
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         )
-        self.bg_frames_spin.setValue(self._initial_bg_frames())
+        self.bg_frames_spin.setValue(initial_frames)
         frames_row.addWidget(self.bg_frames_spin, 1)
         body.addLayout(frames_row)
 
@@ -292,14 +318,24 @@ class CameraControlsMixin:
         body.addWidget(self.hint_label)
         return frame
 
-    def _initial_bg_frames(self) -> int:
-        """预卷帧数初值：能读到工作线程配置就照抄，否则用 360。"""
-        config = getattr(self.worker, "config", None)
-        value = getattr(config, "bg_frames", 360)
+    def _initial_bg_frames(self) -> tuple[int, int]:
+        """预卷帧数初值：``(目标值, 控件下限)``，取工作线程当前目标，读不到就用 360。
+
+        目标值必须与连接前比较用的 ``status().background_target`` 同口径（而不是
+        ``DetectionConfig.bg_frames`` 的未裁剪值），否则未改动的界面值也要在连接前
+        触发一次下发。真实工作线程的目标不会低于 20；只有测试替身这类极小数目标才
+        需要把控件下限一并下调，否则 QSpinBox 会静默夹到 20、界面值与目标永久失配。
+        """
         try:
-            return int(max(20, min(1000, int(value))))
+            target = int(self.worker.status().background_target)
+        except Exception:
+            config = getattr(self.worker, "config", None)
+            target = getattr(config, "bg_frames", _BG_FRAMES_MAX)
+        try:
+            target = int(min(_BG_FRAMES_MAX, target))
         except (TypeError, ValueError):
-            return 360
+            target = _BG_FRAMES_MAX
+        return target, min(_BG_FRAMES_MIN, target)
 
     # ------------------------------------------------------------------ 交互
     def _infer_source(self) -> tuple[str, str]:
@@ -330,6 +366,239 @@ class CameraControlsMixin:
         self.browse_button.setVisible(visible)
         self.sim_gain_caption.setVisible(visible)
         self.sim_gain_spin.setVisible(visible)
+
+    # ------------------------------------------------------------ 曝光控制
+    def _build_exposure_section(self, frame: QFrame, body: QVBoxLayout) -> None:
+        """手动曝光输入 + 设备量程回显。
+
+        手动值不经 ``QDoubleSpinBox`` 静默钳制：越界值原样保留在输入框里并给出红色
+        提示 + 建议区间（按设备能力夹取后的值），由用户确认后按下发按钮 —— 不静默
+        截断，也不让「看起来生效」的假值混进设备。
+        """
+        self.exposure_row = QHBoxLayout()
+        self.exposure_row.setSpacing(8)
+        self.exposure_caption = make_field_label("曝光时间 (ms)", frame)
+        self.exposure_edit = QLineEdit(frame)
+        self.exposure_edit.setPlaceholderText("例如 5 或 0.301")
+        self.exposure_edit.setToolTip(
+            "相机工作曝光（毫秒）。下发后显示设备回读的生效值：设备会钳到量程"
+            "并量化到整数微秒，回显值与输入值不同就说明设备只接受那个值"
+        )
+        self.exposure_edit.returnPressed.connect(self._apply_exposure_from_edit)
+        self.exposure_apply_button = QPushButton("下发", frame)
+        self.exposure_apply_button.setToolTip("把输入框里的曝光下发到相机（回车亦可）")
+        set_button_variant(self.exposure_apply_button, "secondary")
+        self.exposure_apply_button.clicked.connect(self._apply_exposure_from_edit)
+        self.exposure_row.addWidget(self.exposure_caption, 1)
+        self.exposure_row.addWidget(self.exposure_edit, 1)
+        self.exposure_row.addWidget(self.exposure_apply_button)
+        body.addLayout(self.exposure_row)
+
+        self.exposure_range_label = QLabel("设备量程：连接后读取", frame)
+        self.exposure_range_label.setStyleSheet(f"color: {TEXT_MUTED};")
+        self.exposure_range_label.setWordWrap(True)
+        body.addWidget(self.exposure_range_label)
+
+        self.exposure_feedback_label = QLabel("", frame)
+        self.exposure_feedback_label.setWordWrap(True)
+        self.exposure_feedback_label.setVisible(False)
+        body.addWidget(self.exposure_feedback_label)
+
+        # 预卷标定：一个动作跑「预卷背景（可选多曝光暗场）」，从当前工作曝光直接开始，
+        # 由采集线程状态机逐帧推进（不阻塞预览），界面只读进度快照。
+        preroll_row = QHBoxLayout()
+        preroll_row.setSpacing(8)
+        self.preroll_calibration_button = QPushButton("预卷标定", frame)
+        self.preroll_calibration_button.setToolTip(
+            "一键执行：在当前工作曝光上冻结背景预卷；"
+            "勾选「含多曝光暗场」则镜头盖住后继续采多档暗场并恢复工作曝光。"
+            "全程在采集线程逐帧推进，不阻塞预览。"
+        )
+        set_button_variant(self.preroll_calibration_button, "secondary")
+        self.preroll_calibration_button.clicked.connect(self._run_preroll_calibration)
+        self.preroll_include_dark_check = QCheckBox("含多曝光暗场", frame)
+        self.preroll_include_dark_check.setChecked(False)
+        self.preroll_include_dark_check.setToolTip(
+            "勾选前请用遮光盖盖住镜头：暗场会依次采多档曝光取中值，结束后恢复工作曝光"
+        )
+        preroll_row.addWidget(self.preroll_calibration_button)
+        preroll_row.addWidget(self.preroll_include_dark_check)
+        preroll_row.addStretch(1)
+        body.addLayout(preroll_row)
+
+        self.preroll_progress_label = QLabel("", frame)
+        self.preroll_progress_label.setWordWrap(True)
+        self.preroll_progress_label.setStyleSheet(f"color: {TEXT_MUTED};")
+        self.preroll_progress_label.setVisible(False)
+        body.addWidget(self.preroll_progress_label)
+        #: 最近一次从界面下发的曝光（用于判断「界面改过、设备还没跟上」）。
+        self._exposure_request: float | None = None
+        self._exposure_range: tuple[float, float] = (0.0, 0.0)
+
+    def _exposure_range_text(self) -> str:
+        low, high = self._exposure_range
+        if low <= 0 and high <= 0:
+            return "设备量程：连接后读取"
+        return f"设备量程：{low:g} – {high:g} ms"
+
+    def set_exposure_range(self, low: float, high: float) -> None:
+        """外部（连接后）写入设备量程，供输入校验提示。"""
+        self._exposure_range = (float(low), float(high))
+        self.exposure_range_label.setText(self._exposure_range_text())
+
+    def _validate_exposure_input(self, text: str) -> tuple[float | None, str | None]:
+        """解析输入框曝光：合法返回 ``(值, None)``，非法返回 ``(None, 提示)``。
+
+        越界**不做截断**，而是给出错误说明与被设备接受的建议值（设备能力夹取后的
+        值恰好落在输入框里，用户一眼能看到实际能用的值）。
+        """
+        raw = text.strip()
+        if not raw:
+            return None, "请输入曝光时间（ms）。"
+        try:
+            value = float(raw)
+        except ValueError:
+            return None, f"曝光必须是数字：{raw!r}"
+        if not math.isfinite(value) or value <= 0:
+            return None, f"曝光必须是正的有限数：{value!r}"
+        low, high = self._exposure_range
+        if high > 0 and (value < low or value > high):
+            clamped = min(max(value, low), high)
+            return (
+                None,
+                f"超出设备量程 [{low:g}, {high:g}] ms：输入 {value:g} ms，"
+                f"设备可接受 {clamped:g} ms 附近。请改成量程内的值再下发。",
+            )
+        return value, None
+
+    def _set_exposure_feedback(self, message: str, *, error: bool) -> None:
+        self.exposure_feedback_label.setText(message)
+        self.exposure_feedback_label.setStyleSheet(
+            f"color: {DANGER};" if error else f"color: {TEXT_MUTED};"
+        )
+        self.exposure_feedback_label.setVisible(bool(message))
+
+    def _apply_exposure_from_edit(self) -> None:
+        """把输入框曝光下发到相机并回显设备真值（A 的界面入口）。"""
+        value, problem = self._validate_exposure_input(self.exposure_edit.text())
+        if problem is not None:
+            self._set_exposure_feedback(problem, error=True)
+            logger.warning("曝光输入被拒: {}", problem)
+            return
+        assert value is not None
+        try:
+            self.worker.set_exposure_ms(value)
+        except Exception as exc:  # 宽捕获：界面不因下发失败闪退
+            logger.opt(exception=exc).warning("下发曝光失败: {}", exc)
+            self._set_exposure_feedback(f"下发失败：{exc}", error=True)
+            return
+        self._exposure_request = value
+        self._set_exposure_feedback(f"已请求 {value:g} ms，等待设备回读…", error=False)
+
+    def apply_exposure_result(
+        self, result: tuple[float, float | None, str | None] | None
+    ) -> None:
+        """界面刷新时回显「请求值 / 设备生效值」（由定时器调用，线程安全读快照）。"""
+        if result is None:
+            return
+        requested, applied, error = result
+        if self._exposure_request is None or not math.isclose(
+            requested, self._exposure_request, rel_tol=1e-9
+        ):
+            # 不是本界面发的请求（外部调用），仍然如实显示。
+            self._exposure_request = requested
+        if applied is None:
+            self._set_exposure_feedback(
+                f"请求 {requested:g} ms 未生效：{error or '来源不支持'}",
+                error=True,
+            )
+            return
+        text = f"请求 {requested:g} ms → 设备生效 {applied:g} ms"
+        if not math.isclose(requested, applied, rel_tol=1e-6):
+            text += "（设备按量程/量化取整）"
+        self._set_exposure_feedback(text, error=False)
+        if self.exposure_edit.text().strip():
+            self.exposure_edit.setText(f"{applied:g}")
+
+    def _run_preroll_calibration(self) -> None:
+        """预卷标定：请求采集线程跑「预卷背景（可选暗场）」。
+
+        设备句柄只由采集线程持有，界面线程只投递请求；进度与结果由刷新定时器
+        通过 :meth:`apply_preroll_calibration` 渲染。预卷从当前工作曝光直接开始；
+        勾选「含多曝光暗场」时需先盖住镜头，暗场结束后自动恢复工作曝光。
+        """
+        status = self.worker.status()
+        if status.state == "disconnected" or status.source in ("", "--", None):
+            self._set_exposure_feedback("相机未连接，无法预卷标定。", error=True)
+            return
+        if getattr(self, "_preroll_calibration_pending", False):
+            self._set_exposure_feedback("预卷标定正在进行中…", error=False)
+            return
+        do_dark = bool(self.preroll_include_dark_check.isChecked())
+        self._preroll_calibration_pending = True
+        self.preroll_calibration_button.setEnabled(False)
+        self.preroll_progress_label.setVisible(True)
+        self.preroll_progress_label.setStyleSheet(f"color: {TEXT_MUTED};")
+        self.preroll_progress_label.setText("预卷标定进行中…")
+        try:
+            self.worker.request_preroll_calibration(do_dark=do_dark)
+        except Exception as exc:  # 宽捕获：界面不因请求失败闪退
+            self._preroll_calibration_pending = False
+            self.preroll_calibration_button.setEnabled(True)
+            logger.opt(exception=exc).warning("请求预卷标定失败: {}", exc)
+            self._set_exposure_feedback(f"请求预卷标定失败：{exc}", error=True)
+            return
+
+    def apply_preroll_calibration(
+        self,
+        progress: CalibrationProgress,
+        result: CalibrationResult | None = None,
+    ) -> None:
+        """界面刷新时渲染预卷标定进度与收尾结果（只读快照，线程安全）。
+
+        ``ui.py`` 在 ``refresh_from_worker`` 里按
+        ``self.apply_preroll_calibration(self.worker.preroll_progress(),
+        self.worker.last_preroll_result())`` 调用；进度快照带「第几步 / 共几步」
+        与「第 i / total 帧」，完成后同一份结果只落一次。
+        """
+        if progress.running:
+            self._preroll_calibration_pending = True
+            self.preroll_calibration_button.setEnabled(False)
+            self.preroll_progress_label.setVisible(True)
+            step_text = (
+                f"第 {progress.step_index}/{progress.step_count} 步"
+                if progress.step_count > 0
+                else ""
+            )
+            frame_text = (
+                f"（{progress.frame_index}/{progress.frame_total} 帧）"
+                if progress.frame_total > 0
+                else ""
+            )
+            message = (progress.message or "预卷标定进行中").strip()
+            head = f"{step_text}：{message}" if step_text else message
+            self.preroll_progress_label.setStyleSheet(f"color: {TEXT_MUTED};")
+            self.preroll_progress_label.setText(f"预卷标定 {head}{frame_text}")
+            return
+        if result is None:
+            return
+        # 同一份收尾结果只渲染一次，避免定时器每拍重设输入框。
+        if result is getattr(self, "_preroll_result_applied", None):
+            return
+        self._preroll_result_applied = result
+        self._preroll_calibration_pending = False
+        self.preroll_calibration_button.setEnabled(True)
+        self.preroll_progress_label.setVisible(True)
+        self.preroll_progress_label.setStyleSheet(
+            f"color: {TEXT_MUTED};" if result.ok else f"color: {DANGER};"
+        )
+        self.preroll_progress_label.setText(result.message or "预卷标定结束")
+        if result.exposure_ms is not None:
+            self.exposure_edit.setText(f"{result.exposure_ms:g}")
+        self._set_exposure_feedback(
+            result.message or ("预卷标定完成。" if result.ok else "预卷标定失败。"),
+            error=not result.ok,
+        )
 
     def _browse_sim_video(self) -> None:
         """用文件对话框选一个本地视频，填进目标输入框。"""
@@ -428,6 +697,11 @@ class CameraControlsMixin:
             resolution=self._current_resolution() if kind in {"usb", "uvc"} else None,
         )
         try:
+            # 预卷帧数是界面输入：先按界面值下发配置，工作线程随后按新值建背景，
+            # 否则「连接前改的帧数」会被工作线程的旧配置覆盖（连接后再重建一次很浪费）。
+            target_frames = int(self.bg_frames_spin.value())
+            if target_frames != int(self.worker.status().background_target):
+                self.worker.configure_detection(bg_frames=target_frames)
             self.worker.connect(spec)
         except Exception as exc:
             logger.opt(exception=exc).warning("请求连接失败: {}", spec.describe())
@@ -598,4 +872,6 @@ class CameraControlsMixin:
 
         can_rebuild = bool(status.running or status.state == "background")
         self.rebuild_button.setEnabled(can_rebuild)
-        self.bg_frames_spin.setEnabled(can_rebuild)
+        # 预卷帧数在连接前即可编辑：连接时按界面值建立冻结背景；连接中改值
+        # 由「重建背景」按新值生效。
+        self.bg_frames_spin.setEnabled(True)

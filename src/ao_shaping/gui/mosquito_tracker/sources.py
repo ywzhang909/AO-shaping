@@ -95,6 +95,10 @@ class FrameSource(Protocol):
 
     def describe(self) -> str: ...
 
+    #: 可选：运行时改曝光，返回**设备回读的生效值**（ms）。真实相机来源实现它；
+    #: 仿真来源用同名方法改亮度增益。没有该方法的来源不接受改曝光请求。
+    def set_exposure_ms(self, exposure_ms: float) -> float | None: ...
+
 
 def _to_gray_uint8(
     frame: np.ndarray,
@@ -272,6 +276,12 @@ class RealCameraSource:
         self._exposure_time_ms = exposure_time_ms
         self._camera: object | None = None
         self._opened = False
+        #: 采集线程处理不过来时置位：``read`` 直接返回 ``None``，整条链路
+        #: （驱动→PIL/数组转换→通道加权）都不再为积压中的旧帧付出代价。
+        #: 相机回调仍在驱动侧覆盖最新槽位，因此放开后立刻拿到当前前沿帧。
+        self._acquire_paused = False
+        #: 最近一帧在驱动最新帧槽位里的等待时长（秒）；无该读数时为 ``None``。
+        self._last_lag_s: float | None = None
         self._channels = _ChannelRuntime(channel_config)
 
     def _camera_type(self) -> str:
@@ -334,11 +344,37 @@ class RealCameraSource:
             except Exception as exc:  # 宽捕获：切模式失败保留默认分辨率继续
                 logger.warning("切换分辨率失败，沿用默认: {}", exc)
         self._opened = True
+        self._start_latest_stream(camera)
         logger.info(
             "相机已打开: {} 曝光回读={} ms",
             self._spec.describe(),
             self.exposure_ms(),
         )
+
+    @staticmethod
+    def _start_latest_stream(camera: object) -> None:
+        """后端有空闲的最新帧路径时启动其推流, 让实时链路不经过 SDK 队列。
+
+        MiiCam 的 ``read_latest`` 依赖 SDK 回调持续送达帧, 而旧的实时链路
+        从未启动回调流 (只靠 ``WaitImageV3`` 拉流), 槽位永远为空。这里显式
+        ``start_stream()`` —— begin streaming 只在 ``open()`` 做, 因此同一
+        相机被外部改曝光 (改曝光会重启拉流但不改回调模式) 时不会被重复启动。
+
+        启动失败不致命: 不抛给调用方, ``read`` 会回退到 ``get_numpy_image``。
+        """
+        if not callable(getattr(camera, "read_latest", None)):
+            return
+        # 只对 SDK 内部推帧的后端启流: 其余后端的 start_stream 会起一个轮询
+        # 取帧线程, 与 read() 争抢同一个相机句柄, 反而制造延迟。
+        if not getattr(camera, "supports_callback_stream", False):
+            return
+        starter = getattr(camera, "start_stream", None)
+        if not callable(starter):
+            return
+        try:
+            starter()
+        except Exception as exc:  # 宽捕获: 推流不可用时回退拉流, 采集仍可用
+            logger.warning("启动最新帧推流失败，回退拉流取帧: {}", exc)
 
     def close(self) -> None:
         camera = self._camera
@@ -352,13 +388,15 @@ class RealCameraSource:
             logger.warning("相机关闭失败: {}", exc)
 
     def read(self) -> np.ndarray | None:
+        self._last_lag_s = None
+        if self._acquire_paused:
+            return None
         camera = self._camera
         if camera is None or not self._opened:
             return None
-        frame = camera.get_numpy_image(1, skip_first=False)
-        if frame is None:
+        raw = self._read_raw(camera)
+        if raw is None:
             return None
-        raw = np.asarray(frame)
         # auto 模式采样原始彩色帧；采样足量后一次性选择并固定权重。
         if self._channels.auto_pending:
             self._channels.offer_auto_sample(raw)
@@ -369,6 +407,47 @@ class RealCameraSource:
             camera,
             weights=self._channels.weights,
         )
+
+    def _read_raw(self, camera: object) -> np.ndarray | None:
+        """实时链路取一帧**不积压**的原始帧。
+
+        优先走后端的最新帧路径 (``read_latest``): 驱动侧回调覆盖单一槽位,
+        消费慢时丢掉的是中间旧帧, 画面始终跟到采集前沿。后端没有该路径
+        (或还没出过帧) 时回退 ``get_numpy_image`` —— 那种后端没有可排空的
+        积压队列, 行为与改动前逐字节一致。
+        """
+        read_latest = getattr(camera, "read_latest", None)
+        if callable(read_latest):
+            latest = read_latest()
+            if latest is not None:
+                frame, _sequence = latest
+                # 驱动侧记录的「解码完成 → 现在」时长即这一帧在槽位里等了多久，
+                # 是端到端延迟中「取帧之前」那一段的直接读数；拿不到就留 None。
+                age = getattr(camera, "latest_frame_age", None)
+                if callable(age):
+                    try:
+                        self._last_lag_s = age()
+                    except Exception:  # 宽捕获：诊断读数失败不影响取帧
+                        self._last_lag_s = None
+                return frame
+        return camera.get_numpy_image(1, skip_first=False)
+
+    @property
+    def last_frame_lag_s(self) -> float | None:
+        """最近一次 ``read`` 拿到的帧在驱动槽位里等待的时长（秒）。"""
+        return self._last_lag_s
+
+    def set_acquire_paused(self, paused: bool) -> None:
+        """暂停/恢复取帧（由采集线程按自身进度调用，非线程安全，勿跨线程用）。
+
+        暂停期间 ``read`` 返回 ``None``，但相机与驱动推流保持不变：驱动的最新帧
+        槽位继续被覆盖，恢复后第一帧就是当前前沿，不需要先排空积压。
+        """
+        self._acquire_paused = bool(paused)
+
+    @property
+    def acquire_paused(self) -> bool:
+        return self._acquire_paused
 
     def set_channel_config(self, config: ChannelWeightConfig) -> None:
         """运行中替换通道配置；切换模式/权重由 worker 触发背景重建。"""
@@ -415,6 +494,47 @@ class RealCameraSource:
                 except (TypeError, ValueError):
                     continue
         return None
+
+    def set_exposure_ms(self, exposure_ms: float) -> float | None:
+        """运行中改曝光：下发到驱动并返回**设备回读的生效值**（ms）。
+
+        这是 A（「曝光时间没法调整」）的根因所在 —— 本类此前没有该方法，采集线程
+        的 :func:`worker._set_source_exposure` 只能 ``getattr`` 到 ``None``，于是真实
+        相机的改曝光请求被静默丢弃，界面改了值设备却不变。
+
+        走驱动 :meth:`BaseCamera.set_exposure_ms`（MiiCam 为其回调模式单次
+        Stop→put_ExpoTime→Start 快速通道；无该入口的后端如实报错，不假装成功）。
+        设备会把请求钳到量程并量化到整数微秒，因此**返回值不是请求值**：界面必须回显
+        它，才能让「请求 0.3 ms / 设备 0.301 ms」这类差异可见，而不是静默截断。
+        下发前先缓存请求值，使 ``exposure_ms()`` 在驱动回读不可用时仍有最近真值。
+        """
+        value = float(exposure_ms)
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"曝光必须是正数: {exposure_ms!r}")
+        camera = self._camera
+        if camera is None:
+            raise RuntimeError("相机未打开，无法设置曝光")
+        setter = getattr(camera, "set_exposure_ms", None)
+        if not callable(setter):
+            setter = getattr(camera, "reset_exposure_time", None)
+        if not callable(setter):
+            raise RuntimeError(
+                f"{type(camera).__name__} 不支持运行时改曝光"
+            )
+        self._exposure_time_ms = value
+        applied = setter(value)
+        if applied is None:
+            return self.exposure_ms()
+        applied_value = float(applied)
+        # 驱动量化后的真值回写缓存：保留配置打开后再回读也拿到设备真值。
+        self._exposure_time_ms = applied_value
+        logger.info(
+            "{} 曝光下发：请求 {} ms → 设备生效 {} ms",
+            type(camera).__name__,
+            value,
+            applied_value,
+        )
+        return applied_value
 
     def describe(self) -> str:
         return self._spec.describe()
@@ -522,9 +642,10 @@ class SimVideoSource:
             return None
         return self._base_exposure_ms * self._gain
 
-    def set_exposure_ms(self, value: float) -> None:
+    def set_exposure_ms(self, value: float) -> float:
         """按曝光（ms）设置亮度增益；增益 ≤1 变暗，>1 变亮，超过满量程自然过曝。"""
         self._set_gain_from_exposure(float(value))
+        return self._base_exposure_ms * self._gain
 
     def set_gain(self, gain: float) -> None:
         """直接设置亮度增益倍率（1.0 = 视频原样亮度）。"""

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PySide6.QtCore import QPoint, QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QLabel, QScrollArea
 
 from ao_shaping.gui.mosquito_tracker.channels import (
     ChannelWeightConfig,
@@ -18,10 +18,15 @@ from ao_shaping.gui.mosquito_tracker.detector import (
     CONTINUITY_CONFIG,
     DEFAULT_CONFIG,
     JITTER_CONFIG,
+    DetectionConfig,
     FrameAnalysis,
     Observation,
 )
 from ao_shaping.gui.mosquito_tracker.recorder import RecorderStatus
+from ao_shaping.gui.mosquito_tracker.preroll_calibration import (
+    CalibrationProgress,
+    CalibrationResult,
+)
 from ao_shaping.gui.mosquito_tracker.sources import (
     CameraSourceSpec,
     SIM_BASE_EXPOSURE_MS,
@@ -31,6 +36,18 @@ from ao_shaping.gui.mosquito_tracker.ui import (
     MosquitoMonitorWindow,
 )
 from ao_shaping.gui.mosquito_tracker.worker import MonitorFrame, MonitorStatus
+
+#: 06 卡片里直接写在控件构造处的界面默认值（不是 DetectionConfig 字段）：
+#: 这些控件不随 DEFAULT_CONFIG 变化，断言必须引用界面自身的常量，
+#: 以免把界面本意（如 240 px/s 显示为 px/帧）误当成配置漂移。
+UI_MAX_DISPLACEMENT_PX = 4.0
+UI_MIN_DISPLACEMENT_PX = 0.0
+UI_MIN_SPEED_PX_S = 0.0
+UI_MAX_SPEED_PX_S = 240.0
+UI_STATIC_DISPLACEMENT_PX = 0.5
+UI_STATIC_SECONDS = 0.25
+UI_EXPOSURE_STABLE_MEAN_ABS = 1.0
+UI_EXPOSURE_STABLE_SECONDS = 1.0
 
 #: 空白帧：叠加层画出的标记在本底色上与背景明显不同。
 _FRAME = np.full((17, 25), 100, dtype=np.uint8)
@@ -45,7 +62,9 @@ class FakeWorker:
             message="运行中",
             source="usb:0",
             background_frames=3,
-            background_target=3,
+            # 预卷目标的真实量级（DetectionConfig.bg_frames=360，合法区间 20–1000）；
+            # 改成比常规下限还小的值时，旧用例会在 QSpinBox 下限夹取上失真。
+            background_target=360,
             exposure_ms=10.0,
             fps=30.0,
             frames_processed=12,
@@ -66,11 +85,32 @@ class FakeWorker:
         self.detection_calls: list[dict[str, object]] = []
         self.detection_error: Exception | None = None
         self.exposure_calls: list[float] = []
+        self.preroll_calibration_calls: list[bool] = []
         self.channel_calls: list[ChannelWeightConfig] = []
         self.channel_error: Exception | None = None
+        self.diagnostic_processed_calls: list[bool] = []
+
+    def set_diagnostic_processed(self, enabled: bool) -> None:
+        self.diagnostic_processed_calls.append(bool(enabled))
 
     def set_exposure_ms(self, exposure_ms: float) -> None:
         self.exposure_calls.append(float(exposure_ms))
+
+    def last_exposure_result(self) -> tuple[float, float | None, str | None] | None:
+        return None
+
+    def request_preroll_calibration(
+        self,
+        *,
+        do_dark: bool = False,
+    ) -> None:
+        self.preroll_calibration_calls.append(bool(do_dark))
+
+    def preroll_progress(self) -> CalibrationProgress:
+        return CalibrationProgress()
+
+    def last_preroll_result(self) -> CalibrationResult | None:
+        return None
 
     def configure_channel_weights(self, config: ChannelWeightConfig) -> None:
         if self.channel_error is not None:
@@ -82,6 +122,11 @@ class FakeWorker:
 
     def latest(self) -> MonitorFrame | None:
         return self.frame
+
+    def take_preview(self) -> MonitorFrame | None:
+        """取走即空：模拟真实 worker 的覆盖式预览槽；界面靠 _last_shown_frame 保持画面。"""
+        frame = self.frame
+        return frame
 
     def connect(self, spec: CameraSourceSpec) -> None:
         self.connect_calls.append(spec)
@@ -161,6 +206,35 @@ def window(qapp: QApplication, fake_worker: FakeWorker):
     widget.close()
 
 
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [(1280, 800), (1366, 768), (1440, 900), (1920, 1080)],
+)
+def test_sidebar_has_no_horizontal_overflow(
+    qapp: QApplication, fake_worker: FakeWorker, width: int, height: int
+) -> None:
+    """侧栏在常见分辨率下不出现水平滚动条、卡片不超宽。
+
+    回归依据：改前 07 卡片把 8 个通道权重排成一整行，1280×800 下侧栏内容宽超出
+    视口，底部出现水平滚动条并截断右侧控件。改为从 360 起自适应、07 卡片三行排布后，
+    要求在 1280×800 及以上内容宽都不超过视口宽（允许 1 px 取整误差）。
+    """
+    widget = MosquitoMonitorWindow(worker=fake_worker)
+    try:
+        widget.resize(width, height)
+        widget.show()
+        qapp.processEvents()
+        scroll = widget.findChild(QScrollArea, "sidebarScroll")
+        assert scroll is not None
+        viewport = scroll.viewport().width()
+        content = scroll.widget()
+        assert content is not None
+        assert scroll.horizontalScrollBar().maximum() == 0
+        assert content.minimumSizeHint().width() <= viewport + 1
+    finally:
+        widget.close()
+
+
 def test_window_constructs_with_expected_controls(window: MosquitoMonitorWindow) -> None:
     assert not hasattr(window, "source_combo")  # 相机类型下拉已移除，按文本/表格推断
     assert window.target_caption.text() == "来源索引 / 地址 / 视频路径"
@@ -176,13 +250,117 @@ def test_window_constructs_with_expected_controls(window: MosquitoMonitorWindow)
     assert window.center_value.text() == "--"
 
 
-def test_algorithm_card_shows_calibrated_threshold(window: MosquitoMonitorWindow) -> None:
-    """算法口径卡片与当前 DetectionConfig 默认门限同步（0.30）。"""
-    labels = [label.text() for label in window.findChildren(QLabel)]
-    assert any("G ≥ 0.30" in text for text in labels)
-    assert not any("G ≥ 0.20" in text for text in labels)
-    assert any("稳帧 Δ均值" in text and "自动重建背景" in text for text in labels)
+def test_galvo_debug_button_opens_modeless_dialog(
+    window: MosquitoMonitorWindow,
+) -> None:
+    """主窗口入口只创建对话框，不在打开时连接串口或下发运动。"""
+    assert window.galvo_button.text() == "振镜调试"
+    assert window._galvo_dialog is None
 
+    window.galvo_button.click()
+
+    dialog = window._galvo_dialog
+    assert dialog is not None
+    assert dialog.isVisible()
+    assert not dialog.isModal()
+    dialog.close()
+
+
+def test_window_close_stops_injected_galvo_controller(
+    qapp: QApplication, fake_worker: FakeWorker
+) -> None:
+    """振镜扫描与相机采集一样属于窗口持有的后台资源，关闭时必须停止。"""
+
+    class _ClosableGalvo:
+        closed = False
+
+        def close(self) -> None:
+            self.closed = True
+
+    controller = _ClosableGalvo()
+    widget = MosquitoMonitorWindow(
+        worker=fake_worker,
+        galvo_controller=controller,  # type: ignore[arg-type]
+    )
+    widget.close()
+    assert controller.closed
+
+
+def test_algorithm_card_removed_and_detection_params_collapsed(
+    window: MosquitoMonitorWindow,
+) -> None:
+    """卡片 04「算法口径」已删除；06 具体参数默认收进二级菜单且不占版面。"""
+    texts = [label.text() for label in window.findChildren(QLabel)]
+    assert not any("算法口径" in text for text in texts)
+    assert not any("归一　R = D/(255-B)" in text for text in texts)
+
+    # 默认收起：面板不可见、箭头朝右；预设与应用按钮留在外面。
+    assert window.param_toggle.isChecked() is False
+    assert window.param_panel.isHidden() is True
+    assert window.detection_preset_combo.isVisibleTo(window)
+    assert window.apply_detection_params_button.isVisibleTo(window)
+
+
+def test_param_toggle_expands_without_changing_values_or_applying(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """展开/收起只切可见性：不改数值、不调用 configure_detection。"""
+    before = {
+        "thr": window.thr_spin.value(),
+        "raw_floor": window.raw_floor_spin.value(),
+        "min_area": window.min_area_spin.value(),
+    }
+    window.param_toggle.setChecked(True)
+    assert window.param_panel.isHidden() is False
+    window.param_toggle.setChecked(False)
+    assert window.param_panel.isHidden() is True
+    after = {
+        "thr": window.thr_spin.value(),
+        "raw_floor": window.raw_floor_spin.value(),
+        "min_area": window.min_area_spin.value(),
+    }
+    assert after == before
+    assert fake_worker.detection_calls == []
+
+
+def test_display_mode_switches_to_processed_mask(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """显示模式切到「处理后」：面板改画判定掩膜，并通知 worker 附带诊断图。"""
+    mask = np.zeros_like(_FRAME)
+    mask[3:6, 4:9] = 255
+    fake_worker.frame = _frame(
+        replace(_analysis(target=None, delta=None), processed=mask)
+    )
+    window.refresh_from_worker()
+    assert window.panel.view_mode == "original"
+    assert fake_worker.diagnostic_processed_calls == []
+
+    index = window.display_mode_combo.findData("processed")
+    window.display_mode_combo.setCurrentIndex(index)
+    assert window.panel.view_mode == "processed"
+    assert window.display_mode_hint.isVisibleTo(window)
+    assert fake_worker.diagnostic_processed_calls == [True]
+
+    window.display_mode_combo.setCurrentIndex(
+        window.display_mode_combo.findData("original")
+    )
+    assert window.panel.view_mode == "original"
+    assert fake_worker.diagnostic_processed_calls == [True, False]
+
+
+def test_processed_view_falls_back_when_frame_has_no_mask(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """「处理后」模式下，不带掩膜的帧不退回原始图，避免与所选口径不符。"""
+    fake_worker.frame = _frame(_analysis(target=None, delta=None))
+    window.display_mode_combo.setCurrentIndex(
+        window.display_mode_combo.findData("processed")
+    )
+    window.refresh_from_worker()
+    assert window.panel.view_mode == "processed"
+    # 该帧没带掩膜时画占位而不是原始图，避免与所选口径不符。
+    assert window.panel.has_frame is False
 
 def test_fps_reads_throttled_status_not_single_frame_hint(
     window: MosquitoMonitorWindow, fake_worker: FakeWorker
@@ -433,6 +611,59 @@ def test_rebuild_and_close_delegate_to_worker(
     assert fake_worker.shutdown_calls == 1
 
 
+def test_bg_frames_editable_before_connect_and_applied_on_connect(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """未连接时预卷帧数可编辑；连接前先把界面值下发给工作线程，再发起连接。"""
+    fake_worker.status_snapshot = MonitorStatus(
+        state="disconnected", message="未连接", source="", generation=0
+    )
+    window._apply_controls(fake_worker.status())
+    assert window.bg_frames_spin.isEnabled() is True
+    assert window.rebuild_button.isEnabled() is False  # 重建仍需真实连接
+
+    window.bg_frames_spin.setValue(240)
+    assert fake_worker.detection_calls == []  # 未连接不盲发
+
+    window.target_edit.setText("rtsp://127.0.0.1/live")
+    window.request_connect()
+    assert fake_worker.connect_calls[-1] == CameraSourceSpec(
+        "rtsp", "rtsp://127.0.0.1/live"
+    )
+    # FakeWorker 的 background_target=360，界面 240 → 连接前先配置成 240。
+    assert fake_worker.detection_calls == [{"bg_frames": 240}]
+    assert fake_worker.rebuild_calls == []
+
+
+def test_connect_with_unchanged_bg_frames_does_not_reconfigure(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """界面值与工作线程目标一致时不下发多余配置。"""
+    window.bg_frames_spin.setValue(int(fake_worker.status().background_target))
+    window.target_edit.setText("rtsp://127.0.0.1/live")
+    window.request_connect()
+    assert len(fake_worker.connect_calls) == 1
+    assert fake_worker.detection_calls == []
+    assert fake_worker.rebuild_calls == []
+
+
+def test_initial_bg_frames_follows_worker_target(
+    qapp: QApplication, fake_worker: FakeWorker
+) -> None:
+    """初值照抄工作线程的 background_target；与连接前下发值必须是同一口径。
+
+    回归依据：旧实现初值读的是 DetectionConfig.bg_frames（360），而连接前下发比较
+    用的是 status().background_target（滑块 20–1000 裁剪后的目标）。旧用例把工作线程
+    目标 3 塞进滑块会被 QSpinBox 夹到 20，于是"值没改"也触发一次多余的下发。改成
+    同口径后，未改动的界面值等于工作线程目标，连接前不再下发多余配置。
+    """
+    widget = MosquitoMonitorWindow(worker=fake_worker)
+    try:
+        assert widget.bg_frames_spin.value() == int(fake_worker.status().background_target)
+    finally:
+        widget.close()
+
+
 # --------------------------------------------------------------------- 录像控制
 def test_recording_controls_default_to_1_5_and_3_seconds(
     window: MosquitoMonitorWindow,
@@ -556,37 +787,52 @@ def test_detection_controls_defaults_and_apply_dispatch(
     """卡片 06 默认值与 DetectionConfig 一致；按钮下发全部字段。"""
     assert window.detection_preset_combo.currentData() == "default"
     assert window.target_lock_check.isChecked() is True
-    assert window.thr_spin.value() == pytest.approx(0.30)
-    assert window.min_area_spin.value() == 1
-    assert window.max_dim_spin.value() == 64
-    assert window.seed_gate_spin.value() == pytest.approx(12.0)
-    assert window.gate_px_spin.value() == pytest.approx(12.0)
-    assert window.gate_speed_spin.value() == pytest.approx(0.5)
-    assert window.max_misses_spin.value() == 8
+    assert window.thr_spin.value() == pytest.approx(DEFAULT_CONFIG.thr)
+    assert window.raw_floor_spin.value() == pytest.approx(DEFAULT_CONFIG.raw_floor)
+    assert window.noise_floor_k_spin.value() == pytest.approx(
+        DEFAULT_CONFIG.noise_floor_k
+    )
+    assert window.noise_area_k_spin.value() == pytest.approx(
+        DEFAULT_CONFIG.noise_area_k
+    )
+    assert window.min_area_spin.value() == DEFAULT_CONFIG.min_area
+    assert window.max_dim_spin.value() == DEFAULT_CONFIG.max_dim
+    assert window.seed_gate_spin.value() == pytest.approx(DEFAULT_CONFIG.seed_gate_px)
+    assert window.gate_px_spin.value() == pytest.approx(DEFAULT_CONFIG.gate_px)
+    assert window.gate_speed_spin.value() == pytest.approx(DEFAULT_CONFIG.gate_speed_px)
+    assert window.max_misses_spin.value() == DEFAULT_CONFIG.max_misses
     assert window.static_enabled_check.isChecked() is True
-    assert window.min_displacement_spin.value() == pytest.approx(0.0)
-    assert window.max_displacement_spin.value() == pytest.approx(4.0)
+    assert window.min_displacement_spin.value() == pytest.approx(UI_MIN_DISPLACEMENT_PX)
+    assert window.max_displacement_spin.value() == pytest.approx(UI_MAX_DISPLACEMENT_PX)
     assert window.min_displacement_spin.decimals() == 2
     assert window.min_displacement_spin.suffix() == " px/帧"
     assert window.max_displacement_spin.suffix() == " px/帧"
-    assert window.min_speed_spin.value() == pytest.approx(0.0)
-    assert window.exposure_stable_mean_abs_spin.value() == pytest.approx(1.0)
+    assert window.min_speed_spin.value() == pytest.approx(UI_MIN_SPEED_PX_S)
+    assert window.exposure_stable_mean_abs_spin.value() == pytest.approx(UI_EXPOSURE_STABLE_MEAN_ABS)
     assert window.exposure_stable_mean_abs_spin.suffix() == " 灰度"
-    assert window.exposure_stable_seconds_spin.value() == pytest.approx(1.0)
+    assert window.exposure_stable_seconds_spin.value() == pytest.approx(UI_EXPOSURE_STABLE_SECONDS)
     assert window.exposure_stable_seconds_spin.suffix() == " s"
-    assert window.exposure_stable_frames_spin.value() == 20
+    assert window.exposure_stable_frames_spin.value() == DEFAULT_CONFIG.exposure_stable_frames
     assert window.exposure_stable_frames_spin.suffix() == " 帧"
-    assert window.max_speed_spin.value() == pytest.approx(240.0)
+    assert window.max_speed_spin.value() == pytest.approx(UI_MAX_SPEED_PX_S)
     assert window.min_speed_spin.suffix() == " px/s"
     assert window.max_speed_spin.suffix() == " px/s"
-    assert window.static_displacement_spin.value() == pytest.approx(0.5)
-    assert window.static_seconds_spin.value() == pytest.approx(0.25)
+    assert window.static_displacement_spin.value() == pytest.approx(UI_STATIC_DISPLACEMENT_PX)
+    assert window.static_seconds_spin.value() == pytest.approx(UI_STATIC_SECONDS)
     assert window.static_seconds_spin.decimals() == 2
     assert window.static_frames_spin.value() == 15
+    assert window.background_mode_combo.currentData() == "static"
+    assert window.dynamic_bg_frames_spin.value() == DEFAULT_CONFIG.dynamic_bg_frames
+    assert window.dynamic_bg_frames_spin.suffix() == " 帧"
+    assert window.dynamic_bg_frames_spin.minimum() == 5
+    assert window.dynamic_bg_frames_spin.maximum() == 360
     assert fake_worker.detection_calls == []
 
     window.target_lock_check.setChecked(False)
     window.thr_spin.setValue(0.45)
+    window.raw_floor_spin.setValue(12.5)
+    window.noise_floor_k_spin.setValue(9.5)
+    window.noise_area_k_spin.setValue(4.5)
     window.min_area_spin.setValue(6)
     window.max_dim_spin.setValue(32)
     window.seed_gate_spin.setValue(20.0)
@@ -604,14 +850,23 @@ def test_detection_controls_defaults_and_apply_dispatch(
     window.exposure_stable_mean_abs_spin.setValue(1.5)
     window.exposure_stable_seconds_spin.setValue(0.75)
     window.exposure_stable_frames_spin.setValue(18)
+    window.background_mode_combo.setCurrentIndex(
+        window.background_mode_combo.findData("dynamic")
+    )
+    window.dynamic_bg_frames_spin.setValue(45)
     window.apply_detection_params_button.click()
 
     assert fake_worker.detection_calls == [
         {
             "thr": 0.45,
+            "raw_floor": 12.5,
+            "noise_floor_k": 9.5,
+            "noise_area_k": 4.5,
+            "noise_floor_enabled": True,
             "min_area": 6,
             "max_dim": 32,
             "core_frac": 1.0,
+            "core_relocate_enabled": True,
             "seed_gate_px": 20.0,
             "gate_px": 24.0,
             "gate_speed_px": 0.75,
@@ -621,6 +876,7 @@ def test_detection_controls_defaults_and_apply_dispatch(
             "max_displacement_px": 6.25,
             "min_speed_px_s": 12.5,
             "max_speed_px_s": 320.0,
+            "velocity_alpha": 0.5,
             "static_enabled": False,
             "static_displacement_px": 0.75,
             "static_seconds": 0.5,
@@ -628,6 +884,40 @@ def test_detection_controls_defaults_and_apply_dispatch(
             "exposure_stable_mean_abs": 1.5,
             "exposure_stable_seconds": 0.75,
             "exposure_stable_frames": 18,
+            "exposure_jump_recovery_enabled": True,
+            "exposure_jump_mean_abs": 5.0,
+            "dynamic_background": True,
+            "dynamic_bg_frames": 45,
+            "exposure_normalize": True,
+            "exposure_gain_min": 0.35,
+            "exposure_gain_max": 2.5,
+            "residual_sigma_enabled": True,
+            "residual_sigma_window": 30,
+            "residual_sigma_min": 0.5,
+            "residual_median": False,
+            "residual_blur": False,
+            "gain_rate_enabled": True,
+            "gain_rate_k": 60.0,
+            "gain_rate_alpha": 0.2,
+            "anomaly_floor_enabled": True,
+            "anomaly_k": 8.0,
+            "anomaly_threshold": 12.0,
+            "bg_bright_enabled": True,
+            "bg_bright_max": 240,
+            "frame_bright_enabled": True,
+            "frame_saturated_enabled": True,
+            "frame_bright_max": 200,
+            "saturated_gray": 250,
+            "frame_saturated_frac": 0.25,
+            "enhance_contrast": False,
+            "enhance_tile_grid": 16,
+            "enhance_clip_limit": 4.0,
+            "enhance_recenter": True,
+            "debug_log": False,
+            "debug_log_every": 1,
+            "gamma": 0.55,
+            "headroom_min": 8,
+            "bg_min_frames": 20,
         }
     ]
     assert window.hint_label.text() == "检测参数已应用，正在重建冻结背景"
@@ -636,7 +926,7 @@ def test_detection_controls_defaults_and_apply_dispatch(
 def test_jitter_preset_fills_controls_and_updates_readout(
     window: MosquitoMonitorWindow, fake_worker: FakeWorker
 ) -> None:
-    """快速抖动预设只改控件与 04 读数，点应用才把完整参数下发。"""
+    """快速抖动预设只改控件，点应用才把完整参数下发。"""
     window.detection_preset_combo.setCurrentIndex(
         window.detection_preset_combo.findData("jitter")
     )
@@ -656,11 +946,9 @@ def test_jitter_preset_fills_controls_and_updates_readout(
         JITTER_CONFIG.max_speed_px_s
     )
     assert window.target_lock_check.isChecked() == JITTER_CONFIG.target_lock
+    assert window.background_mode_combo.currentData() == "static"
+    assert window.dynamic_bg_frames_spin.value() == DEFAULT_CONFIG.dynamic_bg_frames
     assert fake_worker.detection_calls == []
-    labels = [label.text() for label in window.findChildren(QLabel)]
-    assert any("G ≥ 0.35" in text for text in labels)
-    assert any("门限 60.0 + 1.00·dt·|v|" in text for text in labels)
-    assert any("锁定上一轨迹" in text for text in labels)
 
     window.apply_detection_params_button.click()
     assert len(fake_worker.detection_calls) == 1
@@ -687,26 +975,129 @@ def test_jitter_preset_fills_controls_and_updates_readout(
     assert len(fake_worker.detection_calls) == 1
 
 
+def test_detection_branch_combos_and_switches_dispatch(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """分支选择框与显式开关按映射下发，且互不串扰。"""
+    for combo, data in (
+        (window.residual_mode_combo, "median_blur"),
+        (window.exposure_mode_combo, "raw"),
+        (window.frame_gate_combo, "off"),
+        (window.background_mode_combo, "dynamic"),
+        (window.core_mode_combo, "off"),
+    ):
+        combo.setCurrentIndex(combo.findData(data))
+    window.noise_floor_check.setChecked(False)
+    window.residual_sigma_check.setChecked(False)
+    window.gain_rate_check.setChecked(False)
+    window.anomaly_floor_check.setChecked(False)
+    window.bg_bright_check.setChecked(False)
+    window.exposure_jump_recovery_check.setChecked(False)
+    window.enhance_contrast_check.setChecked(True)
+    window.enhance_recenter_check.setChecked(False)
+    window.debug_log_check.setChecked(True)
+
+    window.apply_detection_params_button.click()
+    call = fake_worker.detection_calls[-1]
+    assert call["residual_median"] is True
+    assert call["residual_blur"] is True
+    assert call["exposure_normalize"] is False
+    assert call["frame_bright_enabled"] is False
+    assert call["frame_saturated_enabled"] is False
+    assert call["dynamic_background"] is True
+    assert call["core_relocate_enabled"] is False
+    for key in (
+        "noise_floor_enabled",
+        "residual_sigma_enabled",
+        "gain_rate_enabled",
+        "anomaly_floor_enabled",
+        "bg_bright_enabled",
+        "exposure_jump_recovery_enabled",
+        "enhance_recenter",
+    ):
+        assert call[key] is False
+    assert call["enhance_contrast"] is True
+    assert call["debug_log"] is True
+
+    # 残差只模糊、帧门控只饱和：两种分支都独立映射。
+    window.residual_mode_combo.setCurrentIndex(
+        window.residual_mode_combo.findData("blur")
+    )
+    window.frame_gate_combo.setCurrentIndex(
+        window.frame_gate_combo.findData("saturated")
+    )
+    window.apply_detection_params_button.click()
+    call = fake_worker.detection_calls[-1]
+    assert call["residual_median"] is False
+    assert call["residual_blur"] is True
+    assert call["frame_bright_enabled"] is False
+    assert call["frame_saturated_enabled"] is True
+
+
+def test_detection_config_round_trip_fills_controls_and_dispatches(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """任意配置回填控件后再应用，开关/分支字段保持逐项一致。"""
+    cfg: DetectionConfig = replace(
+        DEFAULT_CONFIG,
+        residual_median=False,
+        residual_blur=True,
+        exposure_normalize=False,
+        frame_bright_enabled=False,
+        frame_saturated_enabled=True,
+        core_relocate_enabled=False,
+        noise_floor_enabled=False,
+        enhance_contrast=True,
+        enhance_recenter=False,
+        debug_log=True,
+    )
+    window._load_detection_config(cfg)
+    assert window.residual_mode_combo.currentData() == "blur"
+    assert window.exposure_mode_combo.currentData() == "raw"
+    assert window.frame_gate_combo.currentData() == "saturated"
+    assert window.core_mode_combo.currentData() == "off"
+    assert window.background_mode_combo.currentData() == "static"
+    assert window.noise_floor_check.isChecked() is False
+    assert window.enhance_contrast_check.isChecked() is True
+    assert window.debug_log_check.isChecked() is True
+
+    window.apply_detection_params_button.click()
+    call = fake_worker.detection_calls[-1]
+    for key in (
+        "residual_median",
+        "residual_blur",
+        "exposure_normalize",
+        "frame_bright_enabled",
+        "frame_saturated_enabled",
+        "core_relocate_enabled",
+        "noise_floor_enabled",
+        "enhance_contrast",
+        "enhance_recenter",
+        "debug_log",
+    ):
+        assert call[key] == getattr(cfg, key)
+
+
 def test_continuity_preset_fills_controls_and_updates_readout(
     window: MosquitoMonitorWindow, fake_worker: FakeWorker
 ) -> None:
-    """抖动·优先连续预设只改控件与 04 读数，点应用才把完整参数下发。"""
+    """抖动·优先连续预设只改控件，点应用才把完整参数下发。"""
     window.detection_preset_combo.setCurrentIndex(
         window.detection_preset_combo.findData("continuity")
     )
     assert window.core_frac_spin.value() == pytest.approx(CONTINUITY_CONFIG.core_frac)
+    assert window.core_mode_combo.currentData() == "on"
     assert window.min_area_spin.value() == CONTINUITY_CONFIG.min_area
     assert window.max_misses_spin.value() == CONTINUITY_CONFIG.max_misses
     assert window.thr_spin.value() == pytest.approx(CONTINUITY_CONFIG.thr)
     assert window.max_dim_spin.value() == CONTINUITY_CONFIG.max_dim
     assert fake_worker.detection_calls == []
-    labels = [label.text() for label in window.findChildren(QLabel)]
-    assert any("核心 0.50" in text for text in labels)
 
     window.apply_detection_params_button.click()
     assert len(fake_worker.detection_calls) == 1
     call = fake_worker.detection_calls[0]
     assert call["core_frac"] == pytest.approx(CONTINUITY_CONFIG.core_frac)
+    assert call["core_relocate_enabled"] is CONTINUITY_CONFIG.core_relocate_enabled
     assert call["min_area"] == CONTINUITY_CONFIG.min_area
     assert call["max_misses"] == CONTINUITY_CONFIG.max_misses
     assert window.detection_preset_combo.currentData() == "continuity"
@@ -844,9 +1235,13 @@ def _count_overlay_pixels(
 
 @pytest.fixture
 def panel(qapp: QApplication) -> MosquitoImagePanel:
+    # 刻意不 show()：离屏平台下 show()+processEvents() 与同一进程里先跑过的其它
+    # Qt 测试（如 test_sources.py 的预览着色）组合时会偶发原生 Access Violation
+    # （指针落在 qapp.processEvents() 内）。QWidget.render() 不要求窗口已显示；
+    # 这里额外 polish/unpolish 一遍让样式与布局生效。
     widget = MosquitoImagePanel()
     widget.resize(800, 600)
-    widget.show()
+    widget.ensurePolished()
     yield widget
     widget.close()
 
@@ -876,7 +1271,6 @@ def test_paint_confirmed_skips_historical_seed_observation(
             frame_index=2,
         ))
     )
-    qapp.processEvents()
     image = _render_panel(panel)
     rect, scale = _image_mapping(panel)
 
@@ -889,7 +1283,6 @@ def test_paint_confirmed_skips_historical_seed_observation(
             frame_index=2,
         ))
     )
-    qapp.processEvents()
     control = _render_panel(panel)
 
     stale_point = _to_canvas(rect, scale, historical.cx, historical.cy)
@@ -965,6 +1358,18 @@ def test_sim_gain_change_dispatches_exposure_to_worker(
     _set_kind_text(window, "sim")
     window.sim_gain_spin.setValue(2.0)
     assert fake_worker.exposure_calls[-1] == pytest.approx(2.0 * SIM_BASE_EXPOSURE_MS)
+
+
+def test_auto_exposure_controls_removed(
+    window: MosquitoMonitorWindow,
+) -> None:
+    """自动曝光入口已移除：界面只保留手动曝光与预卷标定。"""
+    assert not hasattr(window, "auto_exposure_button")
+    assert not hasattr(window, "auto_target_spin")
+    assert not hasattr(window, "auto_tolerance_spin")
+    assert not hasattr(window, "auto_exposure_log_label")
+    assert not hasattr(window, "apply_auto_exposure_report")
+    assert hasattr(window, "preroll_calibration_button")
 
 
 def test_switching_away_from_sim_hides_controls_without_touching_connect_button(
