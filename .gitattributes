@@ -3,3 +3,4 @@
 # 启动失败 (2026-12-11 start_beam_quality.bat 实测)。这里锁定签出为 CRLF。
 *.bat  text eol=crlf
 *.cmd  text eol=crlf
+report/shape_trials/jepa_offline_supplement_20261219/weights/A4_supervised_unet_seed0.bin filter=lfs diff=lfs merge=lfs -text
