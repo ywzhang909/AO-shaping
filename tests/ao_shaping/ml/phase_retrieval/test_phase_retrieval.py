@@ -37,8 +37,13 @@ from ml.phase_retrieval import (
 )
 from ml.phase_retrieval import registry as ml_registry
 from ml.phase_retrieval.metrics import (
+    DIAGNOSTIC_NOTE,
+    PHASE_METRIC_PREFIX,
+    evaluate_phase_diagnostics,
     evaluate_phase_pair,
+    evaluate_shaping_diagnostics,
     frcm_phase,
+    intensity_similarity,
     mae_phase,
     ssim_phase,
     summarize_metrics,
@@ -594,3 +599,72 @@ def test_bench_script_window_metrics_are_self_consistent() -> None:
     assert gone["ee_roi"] is None and gone["window_energy_share"] is None, (
         "an empty frame has no share"
     )
+
+
+class TestShapingDiagnosticsUnion:
+    """The intensity family and the phase family coexist without being confused."""
+
+    @staticmethod
+    def _pair(rng, n: int = 32):
+        intensity = rng.random((n, n))
+        phase = rng.uniform(-np.pi, np.pi, (n, n))
+        return intensity, phase
+
+    def test_intensity_family_keys_and_identity(self):
+        rng = np.random.default_rng(7)
+        img, _ = self._pair(rng)
+        out = intensity_similarity(img, img)
+        assert set(out) == {"mae", "ssim", "frcm"}
+        assert out["mae"] == pytest.approx(0.0)
+        assert out["ssim"] == pytest.approx(1.0)
+        assert out["frcm"] == pytest.approx(0.0)
+
+    def test_phase_family_is_prefixed_and_noted(self):
+        rng = np.random.default_rng(8)
+        _, phase = self._pair(rng)
+        out = evaluate_phase_diagnostics(phase, phase)
+        assert set(out) == {
+            f"{PHASE_METRIC_PREFIX}mae",
+            f"{PHASE_METRIC_PREFIX}ssim",
+            f"{PHASE_METRIC_PREFIX}frcm",
+            "note",
+        }
+        assert out["note"] == DIAGNOSTIC_NOTE
+
+    def test_phase_family_matches_phase_pair(self):
+        rng = np.random.default_rng(9)
+        _, phase = self._pair(rng)
+        ref = evaluate_phase_pair(phase, phase)
+        out = evaluate_phase_diagnostics(phase, phase)
+        for key, value in ref.items():
+            assert out[f"{PHASE_METRIC_PREFIX}{key}"] == pytest.approx(value)
+
+    def test_union_without_phase_has_only_intensity(self):
+        rng = np.random.default_rng(10)
+        img, _ = self._pair(rng)
+        out = evaluate_shaping_diagnostics(img, img)
+        assert set(out) == {"intensity"}
+        assert set(out["intensity"]) == {"mae", "ssim", "frcm"}
+
+    def test_union_with_phase_has_both_groups(self):
+        rng = np.random.default_rng(11)
+        img, phase = self._pair(rng)
+        out = evaluate_shaping_diagnostics(
+            img, img, phase_pred=phase, phase_target=phase
+        )
+        assert set(out) == {"intensity", "diagnostics"}
+        assert out["diagnostics"]["note"] == DIAGNOSTIC_NOTE
+        assert "phase_mae" in out["diagnostics"]
+        assert "mae" in out["intensity"], "intensity keys stay unprefixed"
+
+    def test_half_phase_pair_raises(self):
+        rng = np.random.default_rng(12)
+        img, phase = self._pair(rng)
+        with pytest.raises(ValueError, match="together"):
+            evaluate_shaping_diagnostics(img, img, phase_pred=phase)
+
+    def test_union_rejects_non_square_intensity(self):
+        rng = np.random.default_rng(13)
+        img = rng.random((8, 16))
+        with pytest.raises(ValueError, match="square"):
+            evaluate_shaping_diagnostics(img, img)

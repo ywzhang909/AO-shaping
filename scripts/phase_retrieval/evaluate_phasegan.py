@@ -26,14 +26,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import numpy as np  # noqa: E402
+import numpy as np
 
-from eval_lib import metrics_for_batch  # noqa: E402
-from ml.phase_retrieval.adapters import (  # noqa: E402
+from eval_lib import metrics_for_batch
+from ml.phase_retrieval.adapters import (
     GradientDescentAdapter,
     NewtonRaphsonAdapter,
 )
-from phasegan_data import OUT_ROOT, dataset_hashes, load_split, manifest_files  # noqa: E402
+from phasegan_data import OUT_ROOT, dataset_hashes, load_split, manifest_files
 
 METHODS = {"gd": "gradient_descent", "newton": "newton_raphson"}
 
@@ -64,9 +64,13 @@ def main() -> int:
     truth = test.phase.numpy().astype(np.float32)
 
     if algorithm == "gradient_descent":
-        adapter = GradientDescentAdapter(seed=22, iterations=iterations, lr=1e-3, device=args.device)
+        adapter = GradientDescentAdapter(
+            seed=22, iterations=iterations, lr=1e-3, device=args.device
+        )
     else:
-        adapter = NewtonRaphsonAdapter(seed=22, iterations=iterations, device=args.device)
+        adapter = NewtonRaphsonAdapter(
+            seed=22, iterations=iterations, device=args.device
+        )
 
     print(f"[eval] method={args.method} iterations={iterations} n={n}", flush=True)
 
@@ -92,13 +96,24 @@ def main() -> int:
 
     csv_path = out_dir / "metrics_per_sample.csv"
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["file", "mae", "ssim", "frcm", "inference_ms"])
+        writer = csv.DictWriter(
+            handle, fieldnames=["file", "mae", "ssim", "frcm", "inference_ms"]
+        )
         writer.writeheader()
         writer.writerows(metric_rows)
 
-    np.save(out_dir / "metrics_mae.npy", np.asarray([r["mae"] for r in metric_rows], dtype=np.float64))
-    np.save(out_dir / "metrics_ssim.npy", np.asarray([r["ssim"] for r in metric_rows], dtype=np.float64))
-    np.save(out_dir / "metrics_frcm.npy", np.asarray([r["frcm"] for r in metric_rows], dtype=np.float64))
+    np.save(
+        out_dir / "metrics_mae.npy",
+        np.asarray([r["mae"] for r in metric_rows], dtype=np.float64),
+    )
+    np.save(
+        out_dir / "metrics_ssim.npy",
+        np.asarray([r["ssim"] for r in metric_rows], dtype=np.float64),
+    )
+    np.save(
+        out_dir / "metrics_frcm.npy",
+        np.asarray([r["frcm"] for r in metric_rows], dtype=np.float64),
+    )
     np.save(out_dir / "inference_ms.npy", np.asarray(times_ms, dtype=np.float64))
     np.save(out_dir / "phase_pred.npy", preds)
 

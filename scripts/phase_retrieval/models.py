@@ -74,18 +74,24 @@ def build_trainable_model(
 
         phase_init = torch.zeros(1, 256, 256, device=dev)
         intensity_init = torch.rand(1, 256, 256, device=dev) * 2.0
-        return GSNet_Fresnel(phase_init, intensity_init, FRESNEL_ARGS, num_layers=num_layers).to(dev)
+        return GSNet_Fresnel(
+            phase_init, intensity_init, FRESNEL_ARGS, num_layers=num_layers
+        ).to(dev)
     if algorithm == "fourier_gsnet":
         from ml.phase_retrieval.ports.gsnet_upstream import GSNet_Fourier
 
         gen_phase = (torch.rand(1, 256, 256, device=dev) * 2.0 - 1.0) * torch.pi
         gs_phase = (torch.rand(1, 256, 256, device=dev) * 2.0 - 1.0) * torch.pi
         gs_intensity = torch.rand(1, 256, 256, device=dev) * 2.0
-        return GSNet_Fourier(gen_phase, gs_phase, gs_intensity, FRESNEL_ARGS, num_layers=num_layers).to(dev)
+        return GSNet_Fourier(
+            gen_phase, gs_phase, gs_intensity, FRESNEL_ARGS, num_layers=num_layers
+        ).to(dev)
     raise ValueError(f"no trainable model factory for {algorithm}")
 
 
-def forward_phase(model: nn.Module, algorithm: str, intensity: torch.Tensor) -> torch.Tensor:
+def forward_phase(
+    model: nn.Module, algorithm: str, intensity: torch.Tensor
+) -> torch.Tensor:
     """Run a model on an intensity batch and return phase shaped (B, H, W).
 
     ``intensity`` is (B, H, W). SiSPRNet expects (B, 1, H, W); the unrolling

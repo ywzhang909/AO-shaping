@@ -77,13 +77,24 @@ def evaluate_neural_model(
 
     csv_path = out_dir / "metrics_per_sample.csv"
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["file", "mae", "ssim", "frcm", "inference_ms"])
+        writer = csv.DictWriter(
+            handle, fieldnames=["file", "mae", "ssim", "frcm", "inference_ms"]
+        )
         writer.writeheader()
         writer.writerows(metric_rows)
 
-    np.save(out_dir / "metrics_mae.npy", np.asarray([r["mae"] for r in metric_rows], dtype=np.float64))
-    np.save(out_dir / "metrics_ssim.npy", np.asarray([r["ssim"] for r in metric_rows], dtype=np.float64))
-    np.save(out_dir / "metrics_frcm.npy", np.asarray([r["frcm"] for r in metric_rows], dtype=np.float64))
+    np.save(
+        out_dir / "metrics_mae.npy",
+        np.asarray([r["mae"] for r in metric_rows], dtype=np.float64),
+    )
+    np.save(
+        out_dir / "metrics_ssim.npy",
+        np.asarray([r["ssim"] for r in metric_rows], dtype=np.float64),
+    )
+    np.save(
+        out_dir / "metrics_frcm.npy",
+        np.asarray([r["frcm"] for r in metric_rows], dtype=np.float64),
+    )
     np.save(out_dir / "inference_ms.npy", np.asarray(times_ms, dtype=np.float64))
     np.save(out_dir / "phase_pred.npy", pred_arr)
 

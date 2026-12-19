@@ -42,7 +42,11 @@ def manifest_files(split: str, *, use_all_readable: bool = True) -> list[Path]:
     recorded in the evaluation output metadata instead of silently dropping
     three of the 100 frozen test samples.
     """
-    manifest = json.loads((DATA_ROOT / "datasets" / f"phasegan_manifest_{split}.json").read_text(encoding="utf-8"))
+    manifest = json.loads(
+        (DATA_ROOT / "datasets" / f"phasegan_manifest_{split}.json").read_text(
+            encoding="utf-8"
+        )
+    )
     base = PHASEGAN_ROOT / "test" if split == "test" else PHASEGAN_ROOT
     paths: list[Path] = []
     for name in manifest:
@@ -66,7 +70,9 @@ class PhaseGanArrays:
         return torch.atan2(self.imag, self.real)
 
 
-def load_split(split: str, *, limit: int | None = None, device: str | torch.device = "cpu") -> PhaseGanArrays:
+def load_split(
+    split: str, *, limit: int | None = None, device: str | torch.device = "cpu"
+) -> PhaseGanArrays:
     paths = manifest_files(split)
     if limit is not None:
         paths = paths[: int(limit)]
@@ -88,7 +94,11 @@ def load_split(split: str, *, limit: int | None = None, device: str | torch.devi
 
 
 def dataset_hashes(split: str) -> dict[str, dict[str, str | int]]:
-    manifest = json.loads((DATA_ROOT / "datasets" / f"phasegan_manifest_{split}.json").read_text(encoding="utf-8"))
+    manifest = json.loads(
+        (DATA_ROOT / "datasets" / f"phasegan_manifest_{split}.json").read_text(
+            encoding="utf-8"
+        )
+    )
     base = PHASEGAN_ROOT / "test" if split == "test" else PHASEGAN_ROOT
     out: dict[str, dict[str, str | int]] = {}
     for name, meta in manifest.items():

@@ -23,13 +23,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
-import torch.nn as nn  # noqa: E402
+import numpy as np
+import torch
+import torch.nn as nn
 
-from eval_lib import evaluate_neural_model, test_names  # noqa: E402
-from models import DEFAULT_SEEDS, build_trainable_model, forward_phase  # noqa: E402
-from phasegan_data import OUT_ROOT, dataset_hashes, load_split  # noqa: E402
+from eval_lib import evaluate_neural_model, test_names
+from models import DEFAULT_SEEDS, build_trainable_model, forward_phase
+from phasegan_data import OUT_ROOT, dataset_hashes, load_split
 
 
 def set_seed(seed: int) -> None:
@@ -69,7 +69,9 @@ def main() -> int:
     parser.add_argument("--base-channels", type=int, default=16)
     parser.add_argument("--limit-train", type=int, default=None)
     parser.add_argument("--limit-test", type=int, default=None)
-    parser.add_argument("--device", default="cuda:0" if torch.cuda.is_available() else "cpu")
+    parser.add_argument(
+        "--device", default="cuda:0" if torch.cuda.is_available() else "cpu"
+    )
     parser.add_argument("--out-dir", default=None)
     parser.add_argument("--skip-eval", action="store_true")
     parser.add_argument("--time-budget-min", type=float, default=15.0)
@@ -82,7 +84,9 @@ def main() -> int:
     }.get(args.algorithm, args.algorithm)
     seed = int(args.seed if args.seed is not None else DEFAULT_SEEDS[algorithm])
     device = torch.device(args.device)
-    out_dir = (Path(args.out_dir) if args.out_dir else OUT_ROOT / "phasegan" / algorithm).resolve()
+    out_dir = (
+        Path(args.out_dir) if args.out_dir else OUT_ROOT / "phasegan" / algorithm
+    ).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     set_seed(seed)
@@ -114,7 +118,9 @@ def main() -> int:
 
     criterion = nn.MSELoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
-    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=args.step_size, gamma=args.gamma)
+    scheduler = torch.optim.lr_scheduler.StepLR(
+        optimizer, step_size=args.step_size, gamma=args.gamma
+    )
 
     config = {
         "algorithm": algorithm,
@@ -129,7 +135,9 @@ def main() -> int:
             "scheduler": f"StepLR(step_size={args.step_size}, gamma={args.gamma})",
             "loss": "MSE on wrapped phase atan2(imag, real)",
             "seed": seed,
-            "num_layers": args.num_layers if algorithm in ("fourier_gsnet", "gs_direct_unrolling") else None,
+            "num_layers": args.num_layers
+            if algorithm in ("fourier_gsnet", "gs_direct_unrolling")
+            else None,
             "base_channels": args.base_channels if algorithm == "deep_cdi" else None,
             "test_selection": "sealed; final epoch only, no test-based checkpoint selection",
         },
@@ -137,7 +145,9 @@ def main() -> int:
             "python": sys.version.split()[0],
             "torch": torch.__version__,
             "cuda": torch.version.cuda,
-            "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
+            "gpu": torch.cuda.get_device_name(0)
+            if torch.cuda.is_available()
+            else "cpu",
             "numpy": np.__version__,
         },
         "n_params": int(n_params),
@@ -147,7 +157,9 @@ def main() -> int:
         },
         "load_seconds": load_seconds,
     }
-    (out_dir / "config.json").write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "config.json").write_text(
+        json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
     train_times: list[float] = []
     epoch_losses: list[float] = []
@@ -220,9 +232,12 @@ def main() -> int:
         "mean_epoch_seconds": float(np.mean(train_times)) if train_times else None,
         "weights_path": str(weight_path.relative_to(ROOT)),
         "peak_gpu_memory_mb": (
-            float(torch.cuda.max_memory_allocated() / (1024**2)) if torch.cuda.is_available() else 0.0
+            float(torch.cuda.max_memory_allocated() / (1024**2))
+            if torch.cuda.is_available()
+            else 0.0
         ),
-        "all_epochs_completed": stopped_reason == "completed" and len(epoch_losses) == args.epochs,
+        "all_epochs_completed": stopped_reason == "completed"
+        and len(epoch_losses) == args.epochs,
     }
 
     if not args.skip_eval:

@@ -33,13 +33,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+import numpy as np
+import torch
 
-from ml.gsnet.dataset import make_source_intensity, make_target  # noqa: E402
-from ml.phase_retrieval import ALGORITHM_ORDER, SLMPanelConfig, build_adapter  # noqa: E402
-from ml.phase_retrieval.migration import slm_encode_result  # noqa: E402
-from phasegan_data import OUT_ROOT  # noqa: E402
+from ml.gsnet.dataset import make_source_intensity, make_target
+from ml.phase_retrieval import ALGORITHM_ORDER, SLMPanelConfig, build_adapter
+from ml.phase_retrieval.migration import slm_encode_result
+from phasegan_data import OUT_ROOT
 
 GRID = 256
 PANEL = SLMPanelConfig()
@@ -72,7 +72,9 @@ def _adapter_kwargs(algorithm: str) -> tuple[dict, dict]:
 
 def _pupil_stats(panel: np.ndarray) -> dict:
     yy, xx = np.mgrid[0 : PANEL.height, 0 : PANEL.width]
-    mask = (yy - PANEL.pupil_center_y) ** 2 + (xx - PANEL.pupil_center_x) ** 2 <= PANEL.pupil_radius**2
+    mask = (yy - PANEL.pupil_center_y) ** 2 + (
+        xx - PANEL.pupil_center_x
+    ) ** 2 <= PANEL.pupil_radius**2
     inside = panel[mask]
     outside = panel[~mask]
     return {
@@ -100,8 +102,15 @@ def main() -> int:
         "issue": 270,
         "task": "offline migration / SLM format contract check (no physical measurement)",
         "grid": GRID,
-        "target": {"shape": "square", "size": 80, "generator": "ml.gsnet.dataset.make_target"},
-        "source": {"type": "gaussian", "generator": "ml.gsnet.dataset.make_source_intensity"},
+        "target": {
+            "shape": "square",
+            "size": 80,
+            "generator": "ml.gsnet.dataset.make_target",
+        },
+        "source": {
+            "type": "gaussian",
+            "generator": "ml.gsnet.dataset.make_source_intensity",
+        },
         "slm_panel": {
             "height": PANEL.height,
             "width": PANEL.width,
@@ -124,7 +133,13 @@ def main() -> int:
             adapter = build_adapter(algorithm, **kwargs)
             first = adapter.design_phase(target, source)
             second = adapter.design_phase(target, source)
-            diff = float(np.max(np.abs(first.phase.astype(np.float32) - second.phase.astype(np.float32))))
+            diff = float(
+                np.max(
+                    np.abs(
+                        first.phase.astype(np.float32) - second.phase.astype(np.float32)
+                    )
+                )
+            )
             mig = slm_encode_result(first, PANEL)
             out_dir = out_root / algorithm
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -165,7 +180,10 @@ def main() -> int:
                 "deterministic": summary["deterministic"],
                 "wrapped_in_range": summary["wrapped_in_range"],
                 "weights_loaded": info["weights_loaded"],
-                "slm_grayscale_range": [summary["grayscale_min"], summary["grayscale_max"]],
+                "slm_grayscale_range": [
+                    summary["grayscale_min"],
+                    summary["grayscale_max"],
+                ],
                 "pupil_inside_std": summary["pupil_stats"]["inside_std"],
                 "pupil_outside_abs_max": summary["pupil_stats"]["outside_abs_max"],
             }
@@ -174,14 +192,17 @@ def main() -> int:
                 f"gray=[{summary['grayscale_min']},{summary['grayscale_max']}]",
                 flush=True,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             rc = 1
             report["algorithms"][algorithm] = {
                 "status": "error",
                 "error": f"{type(exc).__name__}: {exc}",
                 **info,
             }
-            print(f"[migration] {algorithm}: FAILED {type(exc).__name__}: {exc}", flush=True)
+            print(
+                f"[migration] {algorithm}: FAILED {type(exc).__name__}: {exc}",
+                flush=True,
+            )
 
     out_root.mkdir(parents=True, exist_ok=True)
     (out_root / "migration_overview.json").write_text(
