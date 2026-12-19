@@ -110,7 +110,8 @@ REPORTS: dict[str, ReportProvenance] = {
             "设备 16:36:08 干净释放，采集前六步光路探测 probe_status=ok；收尾 TypeError 为后处理字典取值缺陷（已修复并离线从保存帧重建 profiles，manifest.finished=null，帧完整无删）；"
             "旧段 X 0..191 与新段按各自会话参考帧/一级峰位/零级泄漏/归一尺度合并（不跨会话混用、不跨会话重采窗口、V1 保守组合）；"
             "完整 243+243 序列冻结判定 G1′=False、G2–G5=True、G6′=False，design_pass=False、criteria_judged=False、verdict=DESIGN_GATE_FAILED_V4、V1–V8 未判；"
-            "冻结门控/阈值与 200 s 硬下限未改，诊断复算失败结论稳健。"
+            "冻结门控/阈值与 200 s 硬下限未改，诊断复算失败结论稳健；"
+            "manifest.experiment.p1_probe 记录 P1_probe_v7 路径（12-18 通过），采集前紧邻实际预检为 P1_probe_v8（12-19 15:44–15:48 通过），两者均以 0.025 ms 通过、曝光决策一致，原始 manifest 未改写。"
         ),
         extra_scripts=(
             "scripts/slm/pupil_knife_v4_resume_gap_20261219.py",
