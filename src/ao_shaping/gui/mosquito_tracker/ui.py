@@ -21,13 +21,17 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 from loguru import logger
-from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, QSizeF, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QColor,
     QCloseEvent,
+    QDesktopServices,
     QFont,
     QFontMetrics,
     QImage,
@@ -39,6 +43,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QDoubleSpinBox,
     QFrame,
     QHBoxLayout,
@@ -48,7 +53,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
-    QToolButton,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -93,7 +98,10 @@ from ao_shaping.gui.mosquito_tracker.worker import (
     MonitorStatus,
     TrackerWorker,
 )
-from ao_shaping.gui.mosquito_tracker.ui_cameras import CameraControlsMixin
+from ao_shaping.gui.mosquito_tracker.ui_cameras import (
+    CameraControlsMixin,
+    infer_source_target,
+)
 
 #: 界面刷新周期（约 30 fps 的只读拉取，不参与采集节拍）。
 _REFRESH_INTERVAL_MS = 33
@@ -679,6 +687,361 @@ class MosquitoImagePanel(QWidget):
             )
 
 
+#: 界面自建控件的默认值（不是 DetectionConfig 字段），与既有界面口径一致。
+UI_MIN_DISPLACEMENT_PX = 0.0
+UI_MAX_DISPLACEMENT_PX = 4.0
+UI_MIN_SPEED_PX_S = 0.0
+UI_MAX_SPEED_PX_S = 240.0
+UI_STATIC_DISPLACEMENT_PX = 0.5
+UI_STATIC_SECONDS = 0.25
+UI_EXPOSURE_STABLE_MEAN_ABS = 1.0
+UI_EXPOSURE_STABLE_SECONDS = 1.0
+
+#: 灵敏度档位 → 既有阈值字段的具体取值。
+#: 只写这几个字段，用户手动改过的其它字段一律不动；
+#: 下发仍统一走 apply_detection_params（侧栏「应用检测参数」或对话框「确定」）。
+SENSITIVITY_PRESETS: tuple[tuple[str, str, dict[str, float]], ...] = (
+    (
+        "low",
+        "低（少误报）",
+        {"thr": 0.45, "raw_floor": 20.0, "noise_floor_k": 4.0, "noise_area_k": 3.0},
+    ),
+    (
+        "standard",
+        "标准",
+        {
+            "thr": float(DEFAULT_CONFIG.thr),
+            "raw_floor": float(DEFAULT_CONFIG.raw_floor),
+            "noise_floor_k": float(DEFAULT_CONFIG.noise_floor_k),
+            "noise_area_k": float(DEFAULT_CONFIG.noise_area_k),
+        },
+    ),
+    (
+        "high",
+        "高（多检弱目标）",
+        {"thr": 0.22, "raw_floor": 4.0, "noise_floor_k": 1.5, "noise_area_k": 0.8},
+    ),
+)
+
+#: 高级参数对话框的分页声明：每页一组 ``(控件属性名, 行标题)``。
+#: 行标题为 ``None`` 表示该控件是复选框，独占一行。
+#:
+#: 扩展点：新增一个高级参数只需两步 ——
+#: 1. 在 :meth:`MosquitoMonitorWindow._create_advanced_controls` 里构造控件，
+#:    属性名沿用 ``<字段>_spin / _check / _combo`` 约定；
+#: 2. 在下表对应页追加一行条目，行布局、快照、恢复默认自动覆盖新控件。
+_ADVANCED_PAGES: tuple[tuple[str, tuple[tuple[str, str | None], ...]], ...] = (
+    (
+        "检测阈值",
+        (
+            ("compute_backend_combo", "计算后端"),
+            ("thresholds_check", None),
+            ("thr_spin", "检测阈值"),
+            ("exposure_gain_limits_check", None),
+            ("raw_floor_spin", "残差绝对门限 D"),
+            ("noise_floor_check", None),
+            ("noise_floor_k_spin", "噪声倍率 k"),
+            ("noise_area_k_spin", "噪声面积倍率"),
+            ("size_constraints_check", None),
+            ("min_area_spin", "最小面积"),
+            ("max_dim_spin", "最大尺寸"),
+            ("core_mode_combo", "核心重定位"),
+            ("core_frac_spin", "核心重定位系数"),
+            ("spot_detector_check", None),
+            ("scene_analysis_check", None),
+            ("gamma_spin", "残差 Gamma"),
+            ("headroom_min_spin", "动态范围下限"),
+            ("residual_sigma_check", None),
+            ("residual_sigma_window_spin", "残差噪声窗口"),
+            ("residual_sigma_min_spin", "残差噪声下限"),
+            ("residual_mode_combo", "残差预处理"),
+            ("gain_rate_check", None),
+            ("gain_rate_k_spin", "增益变化率系数"),
+            ("gain_rate_alpha_spin", "增益变化率平滑"),
+            ("anomaly_floor_check", None),
+            ("anomaly_k_spin", "异常抬升倍率"),
+            ("anomaly_threshold_spin", "异常抬升门限"),
+        ),
+    ),
+    (
+        "门控与稳帧",
+        (
+            ("association_gates_check", None),
+            ("seed_gate_spin", "确认距离"),
+            ("gate_px_spin", "关联门限"),
+            ("gate_speed_spin", "速度增益"),
+            ("max_misses_spin", "最大漏检"),
+            ("target_lock_check", None),
+            ("static_enabled_check", None),
+            ("motion_limits_check", None),
+            ("min_displacement_spin", "最小位移"),
+            ("max_displacement_spin", "最大位移"),
+            ("min_speed_spin", "最低速度"),
+            ("max_speed_spin", "最高速度"),
+            ("static_displacement_spin", "静止位移"),
+            ("static_seconds_spin", "静止时长"),
+            ("static_frames_spin", "静止帧数"),
+            ("velocity_alpha_spin", "速度平滑系数"),
+            ("association_combo", "关联方式"),
+            ("foreign_tracker_check", None),
+        ),
+    ),
+    (
+        "曝光与背景",
+        (
+            ("exposure_mode_combo", "曝光差值"),
+            ("exposure_gain_min_spin", "曝光增益下限"),
+            ("exposure_gain_max_spin", "曝光增益上限"),
+            ("exposure_guard_limits_check", None),
+            ("exposure_guard_mean_abs_spin", "曝光诊断均值"),
+            ("exposure_stable_mean_abs_spin", "曝光稳帧Δ均值"),
+            ("exposure_stable_seconds_spin", "曝光稳帧时长"),
+            ("exposure_stable_frames_spin", "曝光稳帧帧数"),
+            ("exposure_jump_recovery_check", None),
+            ("exposure_jump_mean_abs_spin", "曝光跳变门限"),
+            ("dynamic_bg_frames_spin", "动态背景帧数"),
+            ("bg_min_frames_spin", "最少预卷帧数"),
+            ("bg_bright_check", None),
+            ("bg_bright_max_spin", "背景亮度上限"),
+            ("texture_gate_check", None),
+            ("texture_min_ratio_spin", "纹理残差倍数"),
+            ("texture_pad_spin", "纹理背景边距"),
+            ("frame_gate_combo", "整帧异常门控"),
+            ("frame_bright_max_spin", "过亮帧均值上限"),
+            ("saturated_gray_spin", "饱和灰度阈值"),
+            ("frame_saturated_frac_spin", "饱和像素占比上限"),
+            ("scene_background_combo", "背景模型分支"),
+        ),
+    ),
+    (
+        "增强与显示",
+        (
+            ("enhance_tile_grid_spin", "增强分块网格"),
+            ("enhance_clip_limit_spin", "增强裁剪限幅"),
+            ("enhance_recenter_check", None),
+            ("debug_log_check", None),
+            ("debug_log_every_check", None),
+            ("debug_log_every_spin", "诊断日志间隔"),
+        ),
+    ),
+)
+
+
+def _read_control(widget: QWidget) -> object:
+    """读取控件当前值，供对话框快照与恢复默认使用。"""
+    if isinstance(widget, QCheckBox):
+        return bool(widget.isChecked())
+    if isinstance(widget, QSpinBox | QDoubleSpinBox):
+        return widget.value()
+    if isinstance(widget, QComboBox):
+        return widget.currentData()
+    raise TypeError(f"不支持的控件类型: {type(widget)!r}")
+
+
+def _write_control(widget: QWidget, value: object) -> None:
+    """把快照里的值写回控件；只写界面值，不触发任何下发。"""
+    if isinstance(widget, QCheckBox):
+        widget.setChecked(bool(value))
+        return
+    if isinstance(widget, QSpinBox | QDoubleSpinBox):
+        widget.setValue(value)  # type: ignore[arg-type]
+        return
+    if isinstance(widget, QComboBox):
+        index = widget.findData(value)
+        if index >= 0:
+            widget.setCurrentIndex(index)
+        return
+    raise TypeError(f"不支持的控件类型: {type(widget)!r}")
+
+
+#: 来源类型代号 → 界面可读名称（仅用于连接按钮旁的裸索引预览）。
+_SOURCE_KIND_LABELS = {
+    "daheng": "大恒相机",
+    "usb": "USB 相机",
+    "uvc": "UVC 相机",
+    "miicam": "MiiCam 相机",
+    "rtsp": "网络流",
+    "ffmpeg": "网络流",
+    "sim": "仿真视频",
+}
+
+
+class PresetChangeDialog(QDialog):
+    """整组预设的非阻塞变更告知：列出将改变的项目，并提供撤销入口。
+
+    预设切换本身保持即时生效（既有交互与自动化测试依赖该语义），因此本对话框
+    用 :meth:`QDialog.open` 非阻塞展示，不拦截主窗口；列出「将改变」的项目是
+    切换前后的对比快照，用户点「撤销更改」可把控件恢复到切换前的值。这样既不会
+    静默覆盖手动调整，也不会让预设选择变成模态阻塞。
+    """
+
+    def __init__(
+        self,
+        title: str,
+        changes: list[tuple[str, str, str]],
+        undo_callback: Callable[[], None] | None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("presetChangeDialog")
+        self.setWindowTitle(f"预设变更 · {title}")
+        self.setMinimumSize(420, 260)
+        self.resize(480, 340)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
+
+        intro = QLabel(
+            f"已应用预设「{title}」，以下 {len(changes)} 个项目被改变：", self
+        )
+        intro.setObjectName("presetChangeIntro")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        detail = QLabel(self)
+        detail.setObjectName("presetChangeDetail")
+        detail.setWordWrap(True)
+        detail.setText(
+            "\n".join(
+                f"· {name}：{old} → {new}" for name, old, new in changes
+            )
+            or "· 无变化"
+        )
+        layout.addWidget(detail, 1)
+
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        self.undo_button = QPushButton("撤销更改", self)
+        self.undo_button.setObjectName("presetUndoButton")
+        set_button_variant(self.undo_button, "secondary")
+        self.keep_button = QPushButton("保留更改", self)
+        self.keep_button.setObjectName("presetKeepButton")
+        set_button_variant(self.keep_button, "primary")
+        actions.addWidget(self.undo_button)
+        actions.addWidget(self.keep_button)
+        layout.addLayout(actions)
+
+        self._undo_callback = undo_callback
+        self.undo_button.clicked.connect(self._undo)
+        self.keep_button.clicked.connect(self.accept)
+
+    def _undo(self) -> None:
+        if callable(self._undo_callback):
+            self._undo_callback()
+        self.accept()
+
+
+class DetectionAdvancedDialog(QDialog):
+    """卡片 06 的弹出式二级菜单：检测阈值 / 门控与稳帧 / 曝光与背景 / 增强与显示。
+
+    对话框直接承载主窗口的控件对象（属性名、对象名不变），因此打开即同值：
+    - 「取消」按打开时的快照恢复，等价于不改任何值；
+    - 「恢复默认」只写当前页，且不下发；
+    - 「确定」才调用主窗口 :meth:`MosquitoMonitorWindow.apply_detection_params`。
+    """
+
+    def __init__(self, window: MosquitoMonitorWindow) -> None:
+        super().__init__(window)
+        self._window = window
+        self.setObjectName("advancedDialog")
+        self.setWindowTitle("高级检测参数")
+        self.setModal(True)
+        self.setMinimumSize(560, 440)
+        self.resize(660, 600)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(12, 12, 12, 12)
+        outer.setSpacing(10)
+
+        self.tabs = QTabWidget(self)
+        self.tabs.setObjectName("advancedTabs")
+        outer.addWidget(self.tabs, 1)
+
+        window._create_advanced_controls(self)
+
+        self._page_attrs: list[tuple[str, ...]] = []
+        for title, rows in _ADVANCED_PAGES:
+            self.tabs.addTab(self._build_page(rows), title)
+            self._page_attrs.append(tuple(attr for attr, _ in rows))
+        self._attrs: tuple[str, ...] = tuple(
+            attr for page in self._page_attrs for attr in page
+        )
+        # 控件构造值即默认值（DetectionConfig 默认值或界面既有常量）。
+        self._defaults = {attr: self._value(attr) for attr in self._attrs}
+        self._opened: dict[str, object] = {}
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        self.reset_button = QPushButton("恢复默认", self)
+        self.reset_button.setObjectName("advancedReset")
+        self.reset_button.setToolTip("只恢复当前这一页，确定后才生效")
+        set_button_variant(self.reset_button, "secondary")
+        self.reset_button.clicked.connect(self.reset_current_page)
+        buttons.addWidget(self.reset_button)
+        buttons.addStretch(1)
+
+        self.cancel_button = QPushButton("取消", self)
+        self.cancel_button.setObjectName("advancedCancel")
+        set_button_variant(self.cancel_button, "secondary")
+        self.cancel_button.clicked.connect(self.reject)
+        buttons.addWidget(self.cancel_button)
+
+        self.ok_button = QPushButton("确定", self)
+        self.ok_button.setObjectName("advancedOk")
+        self.ok_button.setToolTip("把修改后的参数应用到检测")
+        self.ok_button.clicked.connect(self.accept)
+        buttons.addWidget(self.ok_button)
+        outer.addLayout(buttons)
+
+    # -------------------------------------------------------------- 构建
+    def _build_page(self, rows: tuple[tuple[str, str | None], ...]) -> QScrollArea:
+        """按声明表铺一页：行内垂直滚动，永不出现水平滚动条。"""
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+        page = QWidget()
+        body = QVBoxLayout(page)
+        body.setContentsMargins(10, 10, 10, 10)
+        body.setSpacing(8)
+        for attr, caption in rows:
+            widget = getattr(self._window, attr)
+            if caption is None:
+                body.addWidget(widget)
+            else:
+                self._window._add_input_row(body, caption, widget, page)
+        body.addStretch(1)
+        scroll.setWidget(page)
+        return scroll
+
+    # -------------------------------------------------------------- 数值
+    def _value(self, attr: str) -> object:
+        return _read_control(getattr(self._window, attr))
+
+    def open(self) -> None:
+        """打开前记录当前值快照；「取消」据此恢复。"""
+        self._opened = {attr: self._value(attr) for attr in self._attrs}
+        super().open()
+
+    def reset_current_page(self) -> None:
+        """只把当前页控件恢复为默认值，不写其它页、不下发。"""
+        for attr in self._page_attrs[self.tabs.currentIndex()]:
+            _write_control(getattr(self._window, attr), self._defaults[attr])
+
+    def accept(self) -> None:
+        """确定：走既有下发路径，把整份参数交给工作线程。"""
+        self._window.apply_detection_params()
+        super().accept()
+
+    def reject(self) -> None:
+        """取消：恢复打开时的值，主窗口显示与内部状态保持不变。"""
+        for attr, value in self._opened.items():
+            _write_control(getattr(self._window, attr), value)
+        super().reject()
+
+
 class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
     """蚊虫识别监视线程的界面壳：拉取状态、驱动按钮、渲染最新帧。"""
 
@@ -704,11 +1067,23 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         self._connect_mode: str | None = None
         self._severity: str | None = None
         self._last_clip_path = ""
+        # 待生效标记：控件当前值与「最近一次下发成功时」的快照对比得出。
+        self._detection_applied_signature: tuple | None = None
+        self._channel_applied_signature: tuple | None = None
+        self._recording_applied_signature: tuple | None = None
+        self._last_status: MonitorStatus | None = None
+        # 打开的预设变更告知对话框（非阻塞，保留引用避免被回收）。
+        self._preset_change_dialogs: list[PresetChangeDialog] = []
 
         self.setWindowTitle("蚊虫识别监视")
         self.setMinimumSize(1040, 660)
         self.resize(1280, 880)
         self._build_ui()
+        self._decorate_source_card()
+        self._sync_applied_signatures()
+        self.target_edit.textChanged.connect(self._update_source_preview)
+        self.camera_table.itemSelectionChanged.connect(self._update_source_preview)
+        self._update_source_preview()
 
         self._timer = QTimer(self)
         self._timer.setInterval(_REFRESH_INTERVAL_MS)
@@ -716,6 +1091,13 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         self._timer.start()
 
         self.refresh_from_worker()
+
+    def resizeEvent(self, event: object) -> None:
+        """窗口缩放后让背景预卷提示始终铺满观察井。"""
+        super().resizeEvent(event)  # type: ignore[arg-type]
+        overlay = getattr(self, "_background_overlay", None)
+        if overlay is not None:
+            overlay.setGeometry(self.panel.rect())
 
     # ------------------------------------------------------------------ 构建
     def _build_ui(self) -> None:
@@ -740,6 +1122,18 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         body_layout.setSpacing(12)
 
         self.panel = MosquitoImagePanel(body)
+        # 背景预卷期间的就地提示：贴在观察井上，完成后随状态刷新隐藏。
+        self._background_overlay = QLabel(self.panel)
+        self._background_overlay.setObjectName("backgroundOverlay")
+        self._background_overlay.setAlignment(
+            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
+        )
+        self._background_overlay.setWordWrap(True)
+        self._background_overlay.setStyleSheet(
+            "color: #F5FAFF; background: rgba(16, 30, 42, 190);"
+            "font-size: 15px; font-weight: 600; border-radius: 10px;"
+        )
+        self._background_overlay.setVisible(False)
         image_column = QWidget(body)
         image_layout = QVBoxLayout(image_column)
         image_layout.setContentsMargins(0, 0, 0, 0)
@@ -862,7 +1256,15 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         stack.setContentsMargins(0, 0, 2, 0)
         stack.setSpacing(10)
 
-        stack.addWidget(self._build_source_card(content))
+        source_card = self._build_source_card(content)
+        # 真实中文字体下，这行长标签会把侧栏撑出水平滚动条；短文案放界面，
+        # 操作说明移到提示里（卡片 01 的构造在 ui_cameras，不在此文件）。
+        for label in source_card.findChildren(QLabel):
+            if label.text() == "可用相机（选中填入，双击打开）":
+                label.setText("可用相机")
+                label.setToolTip("选中填入，双击打开")
+                break
+        stack.addWidget(source_card)
         stack.addWidget(self._build_status_card(content))
         stack.addWidget(self._build_target_card(content))
         stack.addWidget(self._build_recording_card(content))
@@ -900,6 +1302,14 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             head.addWidget(tag_label)
         body.addLayout(head)
         return frame, body
+
+    def _make_pending_label(self, parent: QWidget) -> QLabel:
+        """「未应用」标记：默认隐藏，下发成功后清除。"""
+        label = QLabel("未应用", parent)
+        label.setObjectName("pendingLabel")
+        label.setStyleSheet(f"color: {DANGER}; font-weight: 600;")
+        label.setVisible(False)
+        return label
 
     def _value_label(
         self,
@@ -1099,6 +1509,12 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         self.target_state.setWordWrap(True)
         body.addWidget(self.target_state)
 
+        # 读数旁的原因与下一步：无目标 / 曝光突变 / 处理失败时给出可操作建议。
+        self.target_advice = QLabel("", frame)
+        self.target_advice.setObjectName("targetAdvice")
+        self.target_advice.setWordWrap(True)
+        body.addWidget(self.target_advice)
+
         body.addWidget(make_hairline(frame))
 
         deltas = QHBoxLayout()
@@ -1214,7 +1630,20 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         set_button_variant(self.copy_clip_button, "secondary")
         self.copy_clip_button.clicked.connect(self.request_copy_clip_path)
         clip_row.addWidget(self.copy_clip_button)
+
+        # 路径在侧栏单行省略时，除复制外还能直接打开所在文件夹。
+        self.open_clip_folder_button = QPushButton("打开所在文件夹", frame)
+        self.open_clip_folder_button.setObjectName("openClipFolderButton")
+        self.open_clip_folder_button.setMinimumHeight(26)
+        self.open_clip_folder_button.setEnabled(False)
+        self.open_clip_folder_button.setToolTip("打开最近片段所在的文件夹")
+        set_button_variant(self.open_clip_folder_button, "secondary")
+        self.open_clip_folder_button.clicked.connect(self.request_open_clip_folder)
+        clip_row.addWidget(self.open_clip_folder_button)
         body.addLayout(clip_row)
+
+        self.recording_pending_label = self._make_pending_label(frame)
+        body.addWidget(self.recording_pending_label)
 
         self.record_hint = QLabel(
             "片段与 CSV 同行落盘；关闭录像不会停止采集与识别。", frame
@@ -1230,249 +1659,304 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         return frame
 
     def _build_detection_card(self, parent: QWidget) -> QFrame:
-        """卡片 6：运行时检测与静止拒绝参数；点「应用」才下发并重建冻结背景。"""
-        frame, body = self._make_card(parent, "06", "检测参数", tag="门控 / 阈值 / 静止")
+        """卡片 6：只留普通用户常用项；细参数收进「高级参数…」对话框。"""
+        frame, body = self._make_card(parent, "06", "检测", tag="常用设置")
 
-        preset_row = QHBoxLayout()
-        preset_row.setSpacing(8)
-        preset_row.addWidget(make_field_label("参数预设", frame))
-        self.detection_preset_combo = QComboBox(frame)
-        self.detection_preset_combo.addItem("权威默认（蚊虫）", "default")
-        self.detection_preset_combo.addItem("快速抖动小目标（螺丝钉）", "jitter")
-        self.detection_preset_combo.addItem("抖动·优先连续", "continuity")
-        self.detection_preset_combo.setToolTip(
-            "载入预设到下方控件；需点「应用检测参数」才下发并重建冻结背景。"
-            "快速抖动预设面向持续可见、周期性快速位移的小目标；"
-            "抖动·优先连续预设以头部核心重定位加长丢跟容忍，均不改写全局默认"
+        sensitivity_items = tuple(
+            (label, key) for key, label, _ in SENSITIVITY_PRESETS
+        ) + (("自定义", "custom"),)
+        self.sensitivity_combo = self._make_detection_combo(
+            frame, sensitivity_items, "standard"
         )
-        self.detection_preset_combo.currentIndexChanged.connect(
-            self._on_detection_preset_changed
-        )
-        preset_row.addWidget(self.detection_preset_combo, 1)
-        body.addLayout(preset_row)
-
-        self.target_lock_check = QCheckBox(
-            "目标锁定上一轨迹（该轨迹缺席才回退最近中心）", frame
-        )
-        self.target_lock_check.setChecked(DEFAULT_CONFIG.target_lock)
-        self.target_lock_check.setToolTip(
-            "开启后界面目标持续取上一帧同一轨迹的观测，避免多目标时框在亮核/细线间跳动；"
-            "只改变目标选择口径，不改变检测、确认与轨迹生命周期"
-        )
-        body.addWidget(self.target_lock_check)
-
-        # 具体参数收进默认收起的二级菜单：「参数预设」与「应用检测参数」留在外面。
-        # 展开/收起只切可见性，不动数值、不触发下发。
-        self.param_toggle = QToolButton(frame)
-        self.param_toggle.setObjectName("paramToggle")
-        self.param_toggle.setText("具体参数")
-        self.param_toggle.setCheckable(True)
-        self.param_toggle.setChecked(False)
-        self.param_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.param_toggle.setArrowType(Qt.ArrowType.RightArrow)
-        self.param_toggle.setAutoRaise(True)
-        self.param_toggle.setToolTip("展开/收起阈值、门控与稳帧等具体参数")
-        self.param_toggle.toggled.connect(self._on_param_toggle)
-        body.addWidget(self.param_toggle, 0, Qt.AlignmentFlag.AlignLeft)
-
-        self.param_panel = QWidget(frame)
-        self.param_panel.setObjectName("paramPanel")
-        param_body = QVBoxLayout(self.param_panel)
-        param_body.setContentsMargins(0, 0, 0, 0)
-        param_body.setSpacing(8)
-        body.addWidget(self.param_panel)
-        self.param_panel.setVisible(False)
-
-        self.thr_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.thr,
-            minimum=0.01,
-            maximum=1.0,
-            step=0.01,
-            suffix="",
-        )
-        self.thr_spin.setToolTip(
-            "归一化残差分数门限 G；默认 0.32，快速抖动小目标预设 0.35。"
-            "低背景（headroom 大）时该门限等效原始差约 30 灰度"
-        )
-        self._add_input_row(param_body, "检测阈值", self.thr_spin, frame)
-
-        self.raw_floor_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.raw_floor,
-            minimum=0.0,
-            maximum=255.0,
-            step=1.0,
-            suffix="",
-        )
-        self.raw_floor_spin.setToolTip(
-            "残差绝对门限 D（灰度）：原始帧与背景之差须 ≥ 该值，与检测阈值同时生效。"
-            "调大压制噪声/静态结构误检，调小恢复弱目标；0 表示不设绝对门限"
-        )
-        self._add_input_row(param_body, "残差绝对门限 D", self.raw_floor_spin, frame)
-
-        self.noise_floor_k_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.noise_floor_k,
-            minimum=0.0,
-            maximum=50.0,
-            step=0.5,
-            suffix=" σ",
-        )
-        self.noise_floor_k_spin.setToolTip(
-            "按背景噪声自适应抬高绝对门限：D ≥ k×σ（σ 由冻结背景帧的帧间抖动估计）。"
-            "画面越吵就该越大；0 表示关闭"
-        )
-        self._add_input_row(param_body, "噪声倍率 k", self.noise_floor_k_spin, frame)
-
-        self.noise_area_k_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.noise_area_k,
-            minimum=0.0,
-            maximum=100.0,
-            step=0.5,
-            suffix="",
-        )
-        self.noise_area_k_spin.setToolTip(
-            "按背景噪声抬高最小面积：area ≥ k×σ²。高噪声场景拦住 1–4 px 颗粒；"
-            "0 表示只按「最小面积」判断"
-        )
-        self._add_input_row(param_body, "噪声面积系数", self.noise_area_k_spin, frame)
+        self.sensitivity_combo.setObjectName("sensitivityCombo")
+        self.sensitivity_combo.setToolTip("越高越容易检出弱目标")
+        self._add_input_row(body, "检测灵敏度", self.sensitivity_combo, frame)
 
         self.min_area_spin = self._make_int_spin(
             frame, DEFAULT_CONFIG.min_area, minimum=1, maximum=100000, suffix=" px"
         )
-        self.min_area_spin.setToolTip(
-            "连通域最小面积（σ≈0 时的下限）；默认 2 px，快速抖动小目标预设 4 px"
+        self.min_area_spin.setToolTip("小于该面积的亮点忽略")
+        self._add_input_row(body, "最小目标面积", self.min_area_spin, frame)
+
+        # 后端目前固定双帧确认，没有对应配置字段；这里只展示当前口径，不提供假开关。
+        self.confirm_frames_value = QLabel("连续 2 帧", frame)
+        self.confirm_frames_value.setToolTip("当前为连续两帧确认")
+        self._add_input_row(body, "确认帧数", self.confirm_frames_value, frame)
+
+        self.dynamic_background_check = QCheckBox("动态建立背景", frame)
+        self.dynamic_background_check.setChecked(
+            bool(DEFAULT_CONFIG.dynamic_background)
         )
-        self._add_input_row(param_body, "最小面积", self.min_area_spin, frame)
+        self.dynamic_background_check.setToolTip("画面亮度变化时自动重建背景")
+        body.addWidget(self.dynamic_background_check)
+
+        self.dynamic_background_hint = QLabel("关闭后仅在打开相机时建立背景。", frame)
+        self.dynamic_background_hint.setObjectName("hintLabel")
+        self.dynamic_background_hint.setWordWrap(True)
+        body.addWidget(self.dynamic_background_hint)
+
+        self.enhance_contrast_check = QCheckBox("增强画面对比度", frame)
+        self.enhance_contrast_check.setChecked(DEFAULT_CONFIG.enhance_contrast)
+        self.enhance_contrast_check.setToolTip("让暗处目标更容易被检出")
+        body.addWidget(self.enhance_contrast_check)
+
+        self.advanced_params_button = QPushButton("高级参数…", frame)
+        self.advanced_params_button.setObjectName("advancedParamsButton")
+        self.advanced_params_button.setMinimumHeight(26)
+        self.advanced_params_button.setToolTip("阈值、门控、曝光等细分设置")
+        set_button_variant(self.advanced_params_button, "secondary")
+        self.advanced_params_button.clicked.connect(self.request_advanced_params)
+        body.addWidget(self.advanced_params_button)
+
+        # 对话框承载全部高级控件；侧栏只保留入口，属性名与旧版完全一致。
+        self.advanced_dialog = DetectionAdvancedDialog(self)
+
+        self.detection_preset_combo = self._make_detection_combo(
+            frame,
+            (
+                ("默认参数", "default"),
+                ("快速抖动小目标", "jitter"),
+                ("连续优先", "continuity"),
+            ),
+            "default",
+        )
+        self.detection_preset_combo.setToolTip("载入一组常用参数")
+        self._add_input_row(body, "参数预设", self.detection_preset_combo, frame)
+        self.detection_preset_combo.currentIndexChanged.connect(
+            self._on_detection_preset_changed
+        )
+
+        self.apply_detection_params_button = QPushButton("应用检测参数", frame)
+        self.apply_detection_params_button.setMinimumHeight(26)
+        self.apply_detection_params_button.setToolTip("让修改后的参数生效")
+        set_button_variant(self.apply_detection_params_button, "secondary")
+        self.apply_detection_params_button.clicked.connect(
+            self.apply_detection_params
+        )
+        body.addWidget(self.apply_detection_params_button)
+
+        self.detection_pending_label = self._make_pending_label(frame)
+        body.addWidget(self.detection_pending_label)
+
+        hint = QLabel("修改后点「应用检测参数」生效，细项在高级参数里。", frame)
+        hint.setObjectName("hintLabel")
+        hint.setWordWrap(True)
+        body.addWidget(hint)
+
+        self.dynamic_background_check.toggled.connect(
+            self._sync_dynamic_controls
+        )
+        self.sensitivity_combo.currentIndexChanged.connect(
+            self._on_sensitivity_changed
+        )
+        self._sync_dynamic_controls()
+        return frame
+
+    # ---------------------------------------------------------- 高级控件
+    def _create_advanced_controls(self, host: QWidget) -> None:
+        """构造全部高级控件，控件对象由 :class:`DetectionAdvancedDialog` 承载。
+
+        这里只管构造与一句短引导；布局、快照、恢复默认都由分页声明表驱动。
+        """
+        # 检测阈值
+        self.compute_backend_combo = self._make_detection_combo(
+            host,
+            (
+                ("CPU（默认，逐帧等价）", "cpu"),
+                ("GPU（CUDA）", "gpu"),
+                ("自动（CUDA 可用则 GPU）", "auto"),
+            ),
+            str(DEFAULT_CONFIG.compute_backend),
+        )
+        self.compute_backend_combo.setToolTip("算子执行后端；默认 CPU 保证与历史结果一致")
+
+        self.thresholds_check = QCheckBox("启用主阈值组", host)
+        self.thresholds_check.setChecked(True)
+        self.exposure_gain_limits_check = QCheckBox("启用曝光增益范围", host)
+        self.exposure_gain_limits_check.setChecked(True)
+        self.size_constraints_check = QCheckBox("启用面积与尺寸约束", host)
+        self.size_constraints_check.setChecked(True)
+        self.association_gates_check = QCheckBox("启用关联门限组", host)
+        self.association_gates_check.setChecked(True)
+        self.motion_limits_check = QCheckBox("启用位移与速度门限", host)
+        self.motion_limits_check.setChecked(True)
+        self.exposure_guard_limits_check = QCheckBox("启用曝光守卫门限", host)
+        self.exposure_guard_limits_check.setChecked(True)
+        self.debug_log_every_check = QCheckBox("启用调试输出周期", host)
+        self.debug_log_every_check.setChecked(True)
+
+        self.thr_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.thr, minimum=0.01, maximum=1.0, step=0.01, suffix=""
+        )
+        self.thr_spin.setToolTip("检测阈值，越小越灵敏")
+
+        self.raw_floor_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.raw_floor, minimum=0.0, maximum=255.0, step=1.0, suffix=""
+        )
+        self.raw_floor_spin.setToolTip("最低灰度差，0 不限制")
+
+        self.noise_floor_check = QCheckBox("启用噪声自适应门限", host)
+        self.noise_floor_check.setChecked(DEFAULT_CONFIG.noise_floor_enabled)
+        self.noise_floor_check.setToolTip("按画面噪声自动抬高门限")
+
+        self.noise_floor_k_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.noise_floor_k, minimum=0.0, maximum=50.0, step=0.5, suffix=" σ"
+        )
+        self.noise_floor_k_spin.setToolTip("噪声门限倍率，0 关闭")
+
+        self.noise_area_k_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.noise_area_k, minimum=0.0, maximum=100.0, step=0.5, suffix=""
+        )
+        self.noise_area_k_spin.setToolTip("按噪声抬高最小面积，0 关闭")
 
         self.max_dim_spin = self._make_int_spin(
-            frame, DEFAULT_CONFIG.max_dim, minimum=1, maximum=100000, suffix=" px"
+            host, DEFAULT_CONFIG.max_dim, minimum=1, maximum=100000, suffix=" px"
         )
-        self.max_dim_spin.setToolTip("连通域最大边长；快速抖动小目标预设 20 px")
-        self._add_input_row(param_body, "最大尺寸", self.max_dim_spin, frame)
+        self.max_dim_spin.setToolTip("超过该尺寸按大目标处理")
+
+        self.core_mode_combo = self._make_detection_combo(
+            host, (("关闭", "off"), ("开启", "on")),
+            "on" if DEFAULT_CONFIG.core_relocate_enabled else "off",
+        )
+        self.core_mode_combo.setToolTip("大目标重新定位亮核")
 
         self.core_frac_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.core_frac,
-            minimum=0.1,
-            maximum=1.0,
-            step=0.05,
-            suffix="",
+            host, DEFAULT_CONFIG.core_frac, minimum=0.1, maximum=1.0, step=0.05, suffix=""
         )
-        self.core_frac_spin.setToolTip(
-            "超尺寸连通域的头部核心重定位门限系数；1.00 关闭，"
-            "抖动·优先连续预设 0.50"
-        )
-        self._add_input_row(param_body, "核心重定位系数", self.core_frac_spin, frame)
+        self.core_frac_spin.setToolTip("亮核定位强度，1 关闭")
 
-        self.seed_gate_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.seed_gate_px,
-            minimum=0.1,
-            maximum=10000.0,
-            step=0.5,
-            suffix=" px",
+        self.spot_detector_check = QCheckBox("光斑形状复核（默认关闭）", host)
+        self.spot_detector_check.setChecked(DEFAULT_CONFIG.spot_detector_enabled)
+        self.spot_detector_check.setToolTip("按光斑形状过滤误检")
+
+        self.scene_analysis_check = QCheckBox("场景补检与异物分流（默认关闭）", host)
+        self.scene_analysis_check.setChecked(DEFAULT_CONFIG.scene_analysis_enabled)
+        self.scene_analysis_check.setToolTip("复杂背景下补充检测")
+
+        self.gamma_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.gamma, minimum=0.01, maximum=1.0, step=0.01, suffix=""
         )
-        self.seed_gate_spin.setToolTip("相邻两帧确认的最大距离；快速抖动小目标预设 70 px")
-        self._add_input_row(param_body, "确认距离", self.seed_gate_spin, frame)
+        self.gamma_spin.setToolTip("弱目标增益，越小越灵敏")
+
+        self.headroom_min_spin = self._make_int_spin(
+            host, DEFAULT_CONFIG.headroom_min, minimum=0, maximum=255, suffix=""
+        )
+        self.headroom_min_spin.setToolTip("忽略接近饱和的像素")
+
+        self.residual_sigma_check = QCheckBox("启用残差时间噪声统计（默认开启）", host)
+        self.residual_sigma_check.setChecked(DEFAULT_CONFIG.residual_sigma_enabled)
+        self.residual_sigma_check.setToolTip("估计残差噪声，稳定门限")
+
+        self.residual_sigma_window_spin = self._make_int_spin(
+            host, DEFAULT_CONFIG.residual_sigma_window, minimum=2, maximum=1000, suffix=" 帧"
+        )
+        self.residual_sigma_window_spin.setToolTip("噪声统计窗口帧数")
+
+        self.residual_sigma_min_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.residual_sigma_min, minimum=0.0, maximum=100.0, step=0.1, suffix=""
+        )
+        self.residual_sigma_min_spin.setToolTip("噪声估计的下限")
+
+        self.residual_mode_combo = self._make_detection_combo(
+            host,
+            (
+                ("不平滑", "none"),
+                ("中值滤波", "median"),
+                ("均值滤波", "blur"),
+                ("中值 + 均值", "median_blur"),
+            ),
+            "none",
+        )
+        self.residual_mode_combo.setToolTip("残差平滑方式")
+
+        self.gain_rate_check = QCheckBox("启用增益变化率收紧门限（默认开启）", host)
+        self.gain_rate_check.setChecked(DEFAULT_CONFIG.gain_rate_enabled)
+        self.gain_rate_check.setToolTip("亮度突变时收紧门限")
+
+        self.gain_rate_k_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.gain_rate_k, minimum=0.0, maximum=1000.0, step=1.0, suffix=""
+        )
+        self.gain_rate_k_spin.setToolTip("收紧强度，0 不收紧")
+
+        self.gain_rate_alpha_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.gain_rate_alpha, minimum=0.0, maximum=0.99, step=0.05, suffix=""
+        )
+        self.gain_rate_alpha_spin.setToolTip("变化率平滑程度")
+
+        self.anomaly_floor_check = QCheckBox("启用异常亮斑抬门限（默认开启）", host)
+        self.anomaly_floor_check.setChecked(DEFAULT_CONFIG.anomaly_floor_enabled)
+        self.anomaly_floor_check.setToolTip("异常亮斑时抬高门限")
+
+        self.anomaly_k_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.anomaly_k, minimum=0.0, maximum=1000.0, step=0.5, suffix=""
+        )
+        self.anomaly_k_spin.setToolTip("异常亮斑抬高倍率")
+
+        self.anomaly_threshold_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.anomaly_threshold, minimum=0.0, maximum=255.0, step=0.5, suffix=""
+        )
+        self.anomaly_threshold_spin.setToolTip("判定异常的灰度阈值")
+
+        # 门控与稳帧
+        self.seed_gate_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.seed_gate_px, minimum=0.1, maximum=10000.0, step=0.5, suffix=" px"
+        )
+        self.seed_gate_spin.setToolTip("相邻帧确认的最大距离")
 
         self.gate_px_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.gate_px,
-            minimum=0.1,
-            maximum=10000.0,
-            step=0.5,
-            suffix=" px",
+            host, DEFAULT_CONFIG.gate_px, minimum=0.1, maximum=10000.0, step=0.5, suffix=" px"
         )
-        self.gate_px_spin.setToolTip("轨迹关联基础门限；快速抖动小目标预设 60 px")
-        self._add_input_row(param_body, "关联门限", self.gate_px_spin, frame)
+        self.gate_px_spin.setToolTip("同一轨迹允许的距离")
 
         self.gate_speed_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.gate_speed_px,
-            minimum=0.0,
-            maximum=100.0,
-            step=0.05,
-            suffix="",
+            host, DEFAULT_CONFIG.gate_speed_px, minimum=0.0, maximum=100.0, step=0.05, suffix=""
         )
-        self.gate_speed_spin.setToolTip(
-            "关联门限随速度放大的系数（门限 + 系数·dt·|v|）；快速抖动预设 1.0"
-        )
-        self._add_input_row(param_body, "速度增益", self.gate_speed_spin, frame)
+        self.gate_speed_spin.setToolTip("速度越快门限越宽")
 
         self.max_misses_spin = self._make_int_spin(
-            frame, DEFAULT_CONFIG.max_misses, minimum=0, maximum=100000, suffix=" 帧"
+            host, DEFAULT_CONFIG.max_misses, minimum=0, maximum=100000, suffix=" 帧"
         )
-        self.max_misses_spin.setToolTip("连续漏检超过该帧数终止轨迹；快速抖动预设 16 帧")
-        self._add_input_row(param_body, "最大漏检", self.max_misses_spin, frame)
+        self.max_misses_spin.setToolTip("连续漏检这么多帧结束轨迹")
 
-        self.static_enabled_check = QCheckBox(
-            "启用静止拒绝（多帧近乎不动视为假目标）", frame
-        )
+        self.target_lock_check = QCheckBox("锁定同一目标", host)
+        self.target_lock_check.setChecked(DEFAULT_CONFIG.target_lock)
+        self.target_lock_check.setToolTip("锁定同一目标，避免跳动")
+
+        self.static_enabled_check = QCheckBox("启用静止拒绝（过滤不动的假目标）", host)
         self.static_enabled_check.setChecked(True)
-        self.static_enabled_check.setToolTip(
-            "已确认轨迹连续多帧位移低于静止位移阈值、且达到时长/帧数阈值后，"
-            "拒绝当前帧观测并终止该轨迹"
-        )
-        body.addWidget(self.static_enabled_check)
+        self.static_enabled_check.setToolTip("过滤长期不动的假目标")
 
         self.min_displacement_spin = self._make_float_spin(
-            frame, 0.0, minimum=0.0, maximum=1000.0, step=0.1, suffix=" px/帧"
+            host, UI_MIN_DISPLACEMENT_PX, minimum=0.0, maximum=1000.0, step=0.1, suffix=" px/帧"
         )
-        self.min_displacement_spin.setToolTip(
-            "fps 未知时的最小位移门限；fps 已知改用最低速度与 fps 换算"
-        )
-        self._add_input_row(
-            param_body, "最小位移", self.min_displacement_spin, frame
-        )
+        self.min_displacement_spin.setToolTip("每帧最小位移")
 
         self.max_displacement_spin = self._make_float_spin(
-            frame, 4.0, minimum=0.0, maximum=1000.0, step=0.1, suffix=" px/帧"
+            host, UI_MAX_DISPLACEMENT_PX, minimum=0.0, maximum=1000.0, step=0.1, suffix=" px/帧"
         )
-        self.max_displacement_spin.setToolTip(
-            "fps 未知时的最大位移门限；fps 已知改用最高速度与 fps 换算"
-        )
-        self._add_input_row(
-            param_body, "最大位移", self.max_displacement_spin, frame
-        )
+        self.max_displacement_spin.setToolTip("每帧最大位移")
 
         self.min_speed_spin = self._make_float_spin(
-            frame, 0.0, minimum=0.0, maximum=60000.0, step=1.0, suffix=" px/s"
+            host, UI_MIN_SPEED_PX_S, minimum=0.0, maximum=60000.0, step=1.0, suffix=" px/s"
         )
-        self.min_speed_spin.setToolTip(
-            "fps 已知时的最低速度门限，按 fps 换算为 px/帧；未知回退位移门限"
-        )
-        self._add_input_row(param_body, "最低速度", self.min_speed_spin, frame)
+        self.min_speed_spin.setToolTip("目标最低速度")
 
         self.max_speed_spin = self._make_float_spin(
-            frame, 240.0, minimum=0.0, maximum=60000.0, step=1.0, suffix=" px/s"
+            host, UI_MAX_SPEED_PX_S, minimum=0.0, maximum=60000.0, step=1.0, suffix=" px/s"
         )
-        self.max_speed_spin.setToolTip(
-            "fps 已知时的最高速度门限，按 fps 换算为 px/帧；未知回退位移门限"
-        )
-        self._add_input_row(param_body, "最高速度", self.max_speed_spin, frame)
+        self.max_speed_spin.setToolTip("目标最高速度")
 
         self.static_displacement_spin = self._make_float_spin(
-            frame, 0.5, minimum=0.0, maximum=1000.0, step=0.05, suffix=" px"
+            host, UI_STATIC_DISPLACEMENT_PX, minimum=0.0, maximum=1000.0, step=0.05, suffix=" px"
         )
-        self.static_displacement_spin.setToolTip("相邻帧间位移不超过此值即累计为静止")
-        self._add_input_row(
-            param_body, "静止位移", self.static_displacement_spin, frame
-        )
+        self.static_displacement_spin.setToolTip("小于该位移视为静止")
 
         self.static_seconds_spin = self._make_float_spin(
-            frame, 0.25, minimum=0.02, maximum=60.0, step=0.05, suffix=" s"
+            host, UI_STATIC_SECONDS, minimum=0.02, maximum=60.0, step=0.05, suffix=" s"
         )
-        self.static_seconds_spin.setToolTip(
-            "fps 已知时的持续静止时长阈值，按 fps 换算帧数；未知回退静态帧数"
-        )
-        self._add_input_row(
-            param_body, "静止时长", self.static_seconds_spin, frame
-        )
+        self.static_seconds_spin.setToolTip("持续静止该时长即剔除")
 
-        self.static_frames_spin = QSpinBox(frame)
+        self.static_frames_spin = QSpinBox(host)
         self.static_frames_spin.setRange(2, 3600)
         self.static_frames_spin.setValue(15)
         self.static_frames_spin.setSuffix(" 帧")
@@ -1480,549 +1964,215 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         self.static_frames_spin.setAlignment(
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         )
-        self.static_frames_spin.setToolTip(
-            "fps 未知时的持续静止帧数回退；默认阈值来自真实视频静止段最长 7 帧"
+        self.static_frames_spin.setToolTip("静止判定的回退帧数")
+
+        self.velocity_alpha_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.velocity_alpha, minimum=0.0, maximum=1.0, step=0.05, suffix=""
         )
-        self._add_input_row(
-            param_body, "静止帧数", self.static_frames_spin, frame
+        self.velocity_alpha_spin.setToolTip("速度平滑程度")
+
+        self.association_combo = self._make_detection_combo(
+            host,
+            (("全局关联", "greedy"), ("抖动补偿", "shake")),
+            str(DEFAULT_CONFIG.association_mode),
         )
+        self.association_combo.setToolTip("目标关联方式")
+
+        self.foreign_tracker_check = QCheckBox("异物轨迹确认（默认关闭）", host)
+        self.foreign_tracker_check.setChecked(DEFAULT_CONFIG.foreign_tracker_enabled)
+        self.foreign_tracker_check.setToolTip("大面积异物单独告警")
+
+        # 曝光与背景
+        self.exposure_mode_combo = self._make_detection_combo(
+            host,
+            (("原始差值（I-B）", "raw"), ("增益归一化（默认）", "gain")),
+            "gain" if DEFAULT_CONFIG.exposure_normalize else "raw",
+        )
+        self.exposure_mode_combo.setToolTip("曝光变化的补偿方式")
+
+        self.exposure_gain_min_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.exposure_gain_min, minimum=0.01, maximum=10.0, step=0.05, suffix=""
+        )
+        self.exposure_gain_min_spin.setToolTip("增益补偿下限")
+
+        self.exposure_gain_max_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.exposure_gain_max, minimum=0.01, maximum=10.0, step=0.05, suffix=""
+        )
+        self.exposure_gain_max_spin.setToolTip("增益补偿上限")
+
+        self.exposure_guard_mean_abs_spin = self._make_float_spin(
+            host,
+            DEFAULT_CONFIG.exposure_guard_mean_abs,
+            minimum=0.0,
+            maximum=255.0,
+            step=0.5,
+            suffix=" 灰度",
+        )
+        self.exposure_guard_mean_abs_spin.setToolTip("曝光诊断均值，仅统计不参与判定")
 
         self.exposure_stable_mean_abs_spin = self._make_float_spin(
-            frame, 1.0, minimum=0.1, maximum=50.0, step=0.1, suffix=" 灰度"
+            host, UI_EXPOSURE_STABLE_MEAN_ABS, minimum=0.1, maximum=100.0, step=0.5, suffix=" 灰度"
         )
-        self.exposure_stable_mean_abs_spin.setToolTip(
-            "曝光突变后，相邻帧平均亮度变化不超过该值视为稳帧"
-        )
-        self._add_input_row(
-            param_body, "曝光稳帧Δ均值",
-            self.exposure_stable_mean_abs_spin, frame,
-        )
+        self.exposure_stable_mean_abs_spin.setToolTip("画面稳定判定的亮度差")
 
         self.exposure_stable_seconds_spin = self._make_float_spin(
-            frame, 1.0, minimum=0.05, maximum=60.0, step=0.05, suffix=" s"
+            host, UI_EXPOSURE_STABLE_SECONDS, minimum=0.05, maximum=60.0, step=0.05, suffix=" s"
         )
-        self.exposure_stable_seconds_spin.setToolTip(
-            "fps 已知时连续稳帧达到该时长后自动重建背景；fps 未知回退稳帧帧数"
-        )
-        self._add_input_row(
-            param_body, "曝光稳帧时长",
-            self.exposure_stable_seconds_spin, frame,
-        )
+        self.exposure_stable_seconds_spin.setToolTip("稳定该时长后重建背景")
 
-        self.exposure_stable_frames_spin = QSpinBox(frame)
+        self.exposure_stable_frames_spin = QSpinBox(host)
         self.exposure_stable_frames_spin.setRange(1, 3600)
         self.exposure_stable_frames_spin.setValue(DEFAULT_CONFIG.exposure_stable_frames)
         self.exposure_stable_frames_spin.setSuffix(" 帧")
-        self.exposure_stable_frames_spin.setToolTip(
-            "fps 未知时连续稳帧达到该帧数后自动重建背景"
-        )
-        self._add_input_row(
-            param_body, "曝光稳帧帧数", self.exposure_stable_frames_spin, frame
-        )
+        self.exposure_stable_frames_spin.setToolTip("稳定判定的回退帧数")
 
-        self.background_mode_combo = self._make_detection_combo(
-            frame,
-            (
-                ("静态中值背景（默认）", "static"),
-                ("动态众数背景", "dynamic"),
-            ),
-            "dynamic" if DEFAULT_CONFIG.dynamic_background else "static",
+        self.exposure_jump_recovery_check = QCheckBox("启用曝光跳变恢复（默认开启）", host)
+        self.exposure_jump_recovery_check.setChecked(
+            DEFAULT_CONFIG.exposure_jump_recovery_enabled
         )
-        self.background_mode_combo.setToolTip(
-            "静态中值背景：预卷帧逐像素中值并冻结（默认）。"
-            "动态众数背景：维护最近 dynamic_bg_frames 个已确认无目标干净帧的环形窗口，"
-            "窗口周转满后后台重建逐像素众数背景"
+        self.exposure_jump_recovery_check.setToolTip("亮度跳变时暂停检测")
+
+        self.exposure_jump_mean_abs_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.exposure_jump_mean_abs, minimum=0.1, maximum=100.0, step=0.5, suffix=" 灰度"
         )
-        self._add_input_row(
-            param_body, "背景模式", self.background_mode_combo, frame
-        )
+        self.exposure_jump_mean_abs_spin.setToolTip("判定跳变的亮度差")
 
         self.dynamic_bg_frames_spin = self._make_int_spin(
-            frame,
+            host,
             DEFAULT_CONFIG.dynamic_bg_frames,
             minimum=DYNAMIC_BG_MIN_FRAMES,
             maximum=DYNAMIC_BG_MAX_FRAMES,
             suffix=" 帧",
         )
-        self.dynamic_bg_frames_spin.setToolTip(
-            "动态背景窗口容量（5–360 帧）；每再积累同样帧数的干净帧后后台重建一次"
-        )
-        self._add_input_row(
-            param_body, "动态背景帧数", self.dynamic_bg_frames_spin, frame
-        )
+        self.dynamic_bg_frames_spin.setToolTip("用于更新背景的干净帧数")
 
-        optional_hint = QLabel(
-            "可选计算与分支：关闭即跳过对应计算，参数仍保留以便随时恢复。", frame
+        self.bg_min_frames_spin = self._make_int_spin(
+            host, DEFAULT_CONFIG.bg_min_frames, minimum=1, maximum=100000, suffix=" 帧"
         )
-        optional_hint.setObjectName("hintLabel")
-        optional_hint.setWordWrap(True)
-        param_body.addWidget(optional_hint)
+        self.bg_min_frames_spin.setToolTip("建立背景所需的最少帧数")
 
-        self.exposure_mode_combo = self._make_detection_combo(
-            frame,
-            (
-                ("原始差值（I-B）", "raw"),
-                ("增益归一化（默认）", "gain"),
-            ),
-            "gain" if DEFAULT_CONFIG.exposure_normalize else "raw",
-        )
-        self.exposure_mode_combo.setToolTip(
-            "原始差值：D=I-B，不估计整帧增益；增益归一化（默认）："
-            "D=I-g·B，g 为抽样中值比，夹在增益上下限内"
-        )
-        self._add_input_row(param_body, "曝光差值", self.exposure_mode_combo, frame)
-
-        self.exposure_gain_min_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.exposure_gain_min,
-            minimum=0.01,
-            maximum=10.0,
-            step=0.05,
-            suffix="",
-        )
-        self.exposure_gain_min_spin.setToolTip(
-            "增益归一化下 g 的下限，默认 0.35；低于此值视为曝光突变交给恢复链路"
-        )
-        self._add_input_row(
-            param_body, "曝光增益下限", self.exposure_gain_min_spin, frame
-        )
-
-        self.exposure_gain_max_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.exposure_gain_max,
-            minimum=0.02,
-            maximum=100.0,
-            step=0.1,
-            suffix="",
-        )
-        self.exposure_gain_max_spin.setToolTip(
-            "增益归一化下 g 的上限，默认 2.5；高于此值视为曝光突变交给恢复链路"
-        )
-        self._add_input_row(
-            param_body, "曝光增益上限", self.exposure_gain_max_spin, frame
-        )
-
-        self.residual_sigma_check = QCheckBox(
-            "启用残差时间噪声统计（默认开启）", frame
-        )
-        self.residual_sigma_check.setChecked(DEFAULT_CONFIG.residual_sigma_enabled)
-        self.residual_sigma_check.setToolTip(
-            "按最近残差的时间差分 MAD 估计当前噪声 σ_res；关闭后 σ_res 固定为 0，"
-            "自适应门限只保留预卷 σ 口径"
-        )
-        param_body.addWidget(self.residual_sigma_check)
-
-        self.residual_sigma_window_spin = self._make_int_spin(
-            frame,
-            DEFAULT_CONFIG.residual_sigma_window,
-            minimum=2,
-            maximum=1000,
-            suffix=" 帧",
-        )
-        self.residual_sigma_window_spin.setToolTip(
-            "残差时间噪声统计窗口，默认 30 帧；越短越跟手，越短越易受偶发跳变影响"
-        )
-        self._add_input_row(
-            param_body, "残差噪声窗口", self.residual_sigma_window_spin, frame
-        )
-
-        self.residual_sigma_min_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.residual_sigma_min,
-            minimum=0.0,
-            maximum=100.0,
-            step=0.1,
-            suffix="",
-        )
-        self.residual_sigma_min_spin.setToolTip(
-            "残差时间噪声 σ 的下限，默认 0.5；避免静止画面把 σ 估成 0"
-        )
-        self._add_input_row(
-            param_body, "残差噪声下限", self.residual_sigma_min_spin, frame
-        )
-
-        self.residual_mode_combo = self._make_detection_combo(
-            frame,
-            (
-                ("不处理（默认）", "none"),
-                ("中值滤波", "median"),
-                ("模糊", "blur"),
-                ("中值+模糊", "median_blur"),
-            ),
-            "none",
-        )
-        self.residual_mode_combo.setToolTip(
-            "残差降噪分支：不处理（默认）；中值 5×5 抹孤立噪点但会抹掉小目标；"
-            "模糊 3×3 更温和；中值+模糊为先中值后模糊。关闭时不拷贝残差图"
-        )
-        self._add_input_row(param_body, "残差处理", self.residual_mode_combo, frame)
-
-        self.noise_floor_check = QCheckBox("启用噪声自适应底噪（默认开启）", frame)
-        self.noise_floor_check.setChecked(DEFAULT_CONFIG.noise_floor_enabled)
-        self.noise_floor_check.setToolTip(
-            "门限同时受 k×预卷 σ 与 k×残差 σ_res 约束；关闭后只保留「残差绝对门限 D」"
-            "与「检测阈值」两道门限，噪声倍率 k 保留不变"
-        )
-        param_body.addWidget(self.noise_floor_check)
-
-        self.gain_rate_check = QCheckBox(
-            "启用增益变化率收紧门限（默认开启）", frame
-        )
-        self.gain_rate_check.setChecked(DEFAULT_CONFIG.gain_rate_enabled)
-        self.gain_rate_check.setToolTip(
-            "照明快速跳变时按逐帧 |δg|/g 的平滑值抬高门限，缓慢漂移时回到名义门限；"
-            "关闭后不再累计变化率、门限不随亮度变化率收紧"
-        )
-        param_body.addWidget(self.gain_rate_check)
-
-        self.gain_rate_k_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.gain_rate_k,
-            minimum=0.0,
-            maximum=1000.0,
-            step=1.0,
-            suffix="",
-        )
-        self.gain_rate_k_spin.setToolTip(
-            "增益变化率收紧系数，默认 60；0 也表示不收紧，但推荐用上方开关关闭"
-        )
-        self._add_input_row(
-            param_body, "增益变化率系数", self.gain_rate_k_spin, frame
-        )
-
-        self.gain_rate_alpha_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.gain_rate_alpha,
-            minimum=0.0,
-            maximum=0.99,
-            step=0.05,
-            suffix="",
-        )
-        self.gain_rate_alpha_spin.setToolTip(
-            "变化率指数平滑系数，默认 0.2；越大越看重最近一帧的亮度变化"
-        )
-        self._add_input_row(
-            param_body, "增益变化率平滑", self.gain_rate_alpha_spin, frame
-        )
-
-        self.anomaly_floor_check = QCheckBox(
-            "启用结构化异常底噪（默认开启）", frame
-        )
-        self.anomaly_floor_check.setChecked(DEFAULT_CONFIG.anomaly_floor_enabled)
-        self.anomaly_floor_check.setToolTip(
-            "画面整体偏离冻结背景（峰值比低于门限）时把绝对门限抬到 k×σ_res；"
-            "关闭后不做峰值比判定，也不加这道保护"
-        )
-        param_body.addWidget(self.anomaly_floor_check)
-
-        self.anomaly_k_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.anomaly_k,
-            minimum=0.0,
-            maximum=1000.0,
-            step=0.5,
-            suffix=" σ",
-        )
-        self.anomaly_k_spin.setToolTip(
-            "结构化异常时的残差门限倍率，默认 8；0 为旧式关闭口径"
-        )
-        self._add_input_row(param_body, "异常底噪倍率", self.anomaly_k_spin, frame)
-
-        self.anomaly_threshold_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.anomaly_threshold,
-            minimum=1.01,
-            maximum=100.0,
-            step=0.5,
-            suffix="",
-        )
-        self.anomaly_threshold_spin.setToolTip(
-            "残差峰值 / 残差中值的异常判定门限，默认 12；低于它才算画面整体偏离背景"
-        )
-        self._add_input_row(
-            param_body, "异常峰值比门限", self.anomaly_threshold_spin, frame
-        )
-
-        self.bg_bright_check = QCheckBox("启用亮背景过滤（默认开启）", frame)
+        self.bg_bright_check = QCheckBox("启用过亮背景保护（默认开启）", host)
         self.bg_bright_check.setChecked(DEFAULT_CONFIG.bg_bright_enabled)
-        self.bg_bright_check.setToolTip(
-            "丢弃背景块最大值或中值达到「背景亮度上限」的连通域；"
-            "关闭后不再读取背景亮度上限"
-        )
-        param_body.addWidget(self.bg_bright_check)
+        self.bg_bright_check.setToolTip("背景过亮时不建立背景")
 
         self.bg_bright_max_spin = self._make_int_spin(
-            frame,
-            DEFAULT_CONFIG.bg_bright_max,
-            minimum=0,
-            maximum=255,
+            host, DEFAULT_CONFIG.bg_bright_max, minimum=0, maximum=255, suffix=""
+        )
+        self.bg_bright_max_spin.setToolTip("背景允许的最大亮度")
+
+        self.texture_gate_check = QCheckBox("启用纹理相对残差门控（默认开启）", host)
+        self.texture_gate_check.setChecked(DEFAULT_CONFIG.texture_gate_enabled)
+        self.texture_gate_check.setToolTip("背景纹理过强时要求目标残差更高")
+
+        self.texture_min_ratio_spin = self._make_float_spin(
+            host,
+            DEFAULT_CONFIG.texture_min_ratio,
+            minimum=0.0,
+            maximum=100.0,
+            step=0.5,
             suffix="",
         )
-        self.bg_bright_max_spin.setToolTip(
-            "背景亮度上限，默认 240；只作用于亮背景过滤开关开启时"
+        self.texture_min_ratio_spin.setToolTip("目标残差须超过背景纹理的倍数")
+
+        self.texture_pad_spin = self._make_int_spin(
+            host, DEFAULT_CONFIG.texture_pad, minimum=0, maximum=64, suffix=" px"
         )
-        self._add_input_row(
-            param_body, "背景亮度上限", self.bg_bright_max_spin, frame
-        )
+        self.texture_pad_spin.setToolTip("纹理统计的外扩边距")
 
         self.frame_gate_combo = self._make_detection_combo(
-            frame,
+            host,
             (
                 ("关闭", "off"),
-                ("仅帧亮度", "bright"),
-                ("仅饱和占比", "saturated"),
-                ("帧亮度+饱和占比（默认）", "both"),
+                ("过亮帧", "bright"),
+                ("饱和帧", "saturated"),
+                ("帧亮度 + 饱和占比（默认）", "both"),
             ),
             "both",
         )
-        self.frame_gate_combo.setToolTip(
-            "帧自身门控分支：关闭两项都不算；帧亮度按「帧亮度上限」拒亮斑；"
-            "饱和占比按「饱和灰度 / 饱和占比」拒过曝平顶；默认两项同时生效"
-        )
-        self._add_input_row(param_body, "帧门控", self.frame_gate_combo, frame)
+        self.frame_gate_combo.setToolTip("异常画面门控方式")
 
         self.frame_bright_max_spin = self._make_int_spin(
-            frame,
-            DEFAULT_CONFIG.frame_bright_max,
-            minimum=0,
-            maximum=255,
-            suffix="",
+            host, DEFAULT_CONFIG.frame_bright_max, minimum=0, maximum=255, suffix=""
         )
-        self.frame_bright_max_spin.setToolTip(
-            "连通域内帧灰度最大值门限，默认 200；达到即判亮区伪影"
-        )
-        self._add_input_row(
-            param_body, "帧亮度上限", self.frame_bright_max_spin, frame
-        )
+        self.frame_bright_max_spin.setToolTip("画面允许的最大亮度")
 
         self.saturated_gray_spin = self._make_int_spin(
-            frame,
-            DEFAULT_CONFIG.saturated_gray,
-            minimum=0,
-            maximum=255,
-            suffix="",
+            host, DEFAULT_CONFIG.saturated_gray, minimum=0, maximum=255, suffix=""
         )
-        self.saturated_gray_spin.setToolTip(
-            "饱和像素灰度门限，默认 250；与饱和占比一起判过曝块"
-        )
-        self._add_input_row(
-            param_body, "饱和灰度", self.saturated_gray_spin, frame
-        )
+        self.saturated_gray_spin.setToolTip("视为饱和的灰度")
 
         self.frame_saturated_frac_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.frame_saturated_frac,
-            minimum=0.0,
-            maximum=1.0,
-            step=0.05,
-            suffix="",
+            host, DEFAULT_CONFIG.frame_saturated_frac, minimum=0.0, maximum=1.0, step=0.01, suffix=""
         )
-        self.frame_saturated_frac_spin.setToolTip(
-            "连通域内饱和像素占比门限，默认 0.25；达到即判过曝伪影"
-        )
-        self._add_input_row(
-            param_body, "饱和占比", self.frame_saturated_frac_spin, frame
-        )
+        self.frame_saturated_frac_spin.setToolTip("饱和像素占比上限")
 
-        self.core_mode_combo = self._make_detection_combo(
-            frame,
+        self.scene_background_combo = self._make_detection_combo(
+            host,
             (
-                ("关闭（超尺寸直接丢弃）", "off"),
-                ("启用（按核心比例重取亮核，默认）", "on"),
+                ("原背景路径（默认）", "legacy"),
+                ("选择性均值背景", "mean"),
+                ("MOG2 自适应背景", "mog2"),
             ),
-            "on" if DEFAULT_CONFIG.core_relocate_enabled else "off",
+            DEFAULT_CONFIG.scene_background_mode,
         )
-        self.core_mode_combo.setToolTip(
-            "核心重定位分支：关闭后超尺寸连通域直接丢弃；启用后按「核心比例」"
-            "在域内重取亮核；默认核心比例 1.0 仍等价于丢弃，需调小才真正启用"
-        )
-        self._add_input_row(param_body, "核心重定位", self.core_mode_combo, frame)
+        self.scene_background_combo.setToolTip("背景模型选择")
 
-        self.exposure_jump_recovery_check = QCheckBox(
-            "启用曝光跳变恢复（默认开启）", frame
-        )
-        self.exposure_jump_recovery_check.setChecked(
-            DEFAULT_CONFIG.exposure_jump_recovery_enabled
-        )
-        self.exposure_jump_recovery_check.setToolTip(
-            "相邻帧平均亮度跳变时判该帧无效，稳定后重建背景；关闭后不进入恢复期、"
-            "不因亮度跳变重建背景（单帧毛刺回弹撤销逻辑随之跳过）"
-        )
-        param_body.addWidget(self.exposure_jump_recovery_check)
-
-        self.exposure_jump_mean_abs_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.exposure_jump_mean_abs,
-            minimum=0.1,
-            maximum=100.0,
-            step=0.5,
-            suffix=" 灰度",
-        )
-        self.exposure_jump_mean_abs_spin.setToolTip(
-            "相邻帧平均亮度跳变门限，默认 5.0；超过即进入恢复期"
-        )
-        self._add_input_row(
-            param_body, "曝光跳变门限", self.exposure_jump_mean_abs_spin, frame
-        )
-
-        self.enhance_contrast_check = QCheckBox(
-            "启用画面对比度增强 CLAHE（默认关闭）", frame
-        )
-        self.enhance_contrast_check.setChecked(DEFAULT_CONFIG.enhance_contrast)
-        self.enhance_contrast_check.setToolTip(
-            "只作用于送进检测链路的副本：分块直方图均衡摊开低动态范围；"
-            "关闭时检测链路与原实现逐位一致"
-        )
-        param_body.addWidget(self.enhance_contrast_check)
-
+        # 增强与显示
         self.enhance_tile_grid_spin = self._make_int_spin(
-            frame,
-            DEFAULT_CONFIG.enhance_tile_grid,
-            minimum=1,
-            maximum=128,
-            suffix="",
+            host, DEFAULT_CONFIG.enhance_tile_grid, minimum=1, maximum=128, suffix=""
         )
-        self.enhance_tile_grid_spin.setToolTip(
-            "CLAHE 分块网格（列×行的每边格数），默认 16；块太大几乎无效，"
-            "太小会把亮斑拆成多个连通域"
-        )
-        self._add_input_row(
-            param_body, "增强分块网格", self.enhance_tile_grid_spin, frame
-        )
+        self.enhance_tile_grid_spin.setToolTip("增强分块数量")
 
         self.enhance_clip_limit_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.enhance_clip_limit,
-            minimum=0.1,
-            maximum=100.0,
-            step=0.5,
-            suffix="",
+            host, DEFAULT_CONFIG.enhance_clip_limit, minimum=0.1, maximum=100.0, step=0.5, suffix=""
         )
-        self.enhance_clip_limit_spin.setToolTip(
-            "CLAHE clipLimit，默认 4.0；越大越激进，过大容易引入虚警"
-        )
-        self._add_input_row(
-            param_body, "增强裁剪限幅", self.enhance_clip_limit_spin, frame
-        )
+        self.enhance_clip_limit_spin.setToolTip("增强强度")
 
-        self.enhance_recenter_check = QCheckBox(
-            "增强后重新对中基线（默认开启）", frame
-        )
+        self.enhance_recenter_check = QCheckBox("增强后保持灰度基线（默认开启）", host)
         self.enhance_recenter_check.setChecked(DEFAULT_CONFIG.enhance_recenter)
-        self.enhance_recenter_check.setToolTip(
-            "对比度增强后按中位灰度平移回原基线，使绝对灰度门限仍按原口径生效；"
-            "只在对比度增强开启时起作用"
-        )
-        param_body.addWidget(self.enhance_recenter_check)
+        self.enhance_recenter_check.setToolTip("增强后保持灰度基线")
 
-        self.debug_log_check = QCheckBox("启用逐帧诊断日志（默认关闭）", frame)
+        self.debug_log_check = QCheckBox("启用逐帧诊断日志（默认关闭）", host)
         self.debug_log_check.setChecked(DEFAULT_CONFIG.debug_log)
-        self.debug_log_check.setToolTip(
-            "每帧打一条含画面统计、残差统计、检出与门控计数的结构化日志；"
-            "默认关闭以免高帧率刷屏"
-        )
-        param_body.addWidget(self.debug_log_check)
+        self.debug_log_check.setToolTip("输出逐帧诊断日志")
 
         self.debug_log_every_spin = self._make_int_spin(
-            frame,
-            DEFAULT_CONFIG.debug_log_every,
-            minimum=1,
-            maximum=10000,
-            suffix=" 帧",
+            host, DEFAULT_CONFIG.debug_log_every, minimum=1, maximum=10000, suffix=" 帧"
         )
-        self.debug_log_every_spin.setToolTip(
-            "诊断日志打印间隔，默认 1 帧；只在诊断日志开启时起作用"
-        )
-        self._add_input_row(
-            param_body, "诊断日志间隔", self.debug_log_every_spin, frame
-        )
+        self.debug_log_every_spin.setToolTip("诊断日志间隔")
 
-        self.gamma_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.gamma,
-            minimum=0.01,
-            maximum=1.0,
-            step=0.01,
-            suffix="",
-        )
-        self.gamma_spin.setToolTip(
-            "归一化残差 G=R^gamma 的指数，默认 0.55；小于 1 放大弱残差"
-        )
-        self._add_input_row(param_body, "残差 Gamma", self.gamma_spin, frame)
+    # ---------------------------------------------------------- 用户操作
+    def request_advanced_params(self) -> DetectionAdvancedDialog:
+        """打开模态高级参数对话框（非阻塞打开，便于离屏测试）。"""
+        self.advanced_dialog.open()
+        self.advanced_dialog.raise_()
+        self.advanced_dialog.activateWindow()
+        return self.advanced_dialog
 
-        self.headroom_min_spin = self._make_int_spin(
-            frame,
-            DEFAULT_CONFIG.headroom_min,
-            minimum=0,
-            maximum=255,
-            suffix="",
-        )
-        self.headroom_min_spin.setToolTip(
-            "只有背景 headroom 大于该值的像素参与判定，默认 8；"
-            "0 表示不排除任何像素"
-        )
-        self._add_input_row(
-            param_body, "动态范围下限", self.headroom_min_spin, frame
-        )
+    def _on_sensitivity_changed(self) -> None:
+        """选档只写映射字段，其它手动改过的字段保持不变；下发仍由应用/确定完成。"""
+        self.apply_sensitivity_preset(str(self.sensitivity_combo.currentData()))
 
-        self.velocity_alpha_spin = self._make_float_spin(
-            frame,
-            DEFAULT_CONFIG.velocity_alpha,
-            minimum=0.0,
-            maximum=1.0,
-            step=0.05,
-            suffix="",
-        )
-        self.velocity_alpha_spin.setToolTip(
-            "跟踪速度平滑系数，默认 0.5；越大越依赖最近一帧观测"
-        )
-        self._add_input_row(
-            param_body, "速度平滑系数", self.velocity_alpha_spin, frame
-        )
+    def apply_sensitivity_preset(self, key: str) -> None:
+        """把档位对应的阈值字段写入既有的数值控件，不做下发。"""
+        preset = next((item for item in SENSITIVITY_PRESETS if item[0] == key), None)
+        if preset is None:
+            return
+        before = self._detection_signature()
+        _, label, values = preset
+        for field, value in values.items():
+            getattr(self, f"{field}_spin").setValue(float(value))
+        with QSignalBlocker(self.sensitivity_combo):
+            index = self.sensitivity_combo.findData(key)
+            if index >= 0:
+                self.sensitivity_combo.setCurrentIndex(index)
+        self._show_hint(f"已选{label}，点「应用检测参数」生效。")
+        self._notice_preset_change(f"灵敏度 {label}", before)
 
-        self.bg_min_frames_spin = self._make_int_spin(
-            frame,
-            DEFAULT_CONFIG.bg_min_frames,
-            minimum=1,
-            maximum=100000,
-            suffix=" 帧",
-        )
-        self.bg_min_frames_spin.setToolTip(
-            "允许建立冻结背景的最少预卷帧数，默认 20；不足时不建背景"
-        )
-        self._add_input_row(
-            param_body, "最少预卷帧数", self.bg_min_frames_spin, frame
-        )
-
-        self.apply_detection_params_button = QPushButton("应用检测参数", frame)
-        self.apply_detection_params_button.setMinimumHeight(26)
-        self.apply_detection_params_button.setToolTip(
-            "校验后下发参数，工作线程将重建流水线与冻结背景"
-        )
-        set_button_variant(self.apply_detection_params_button, "secondary")
-        self.apply_detection_params_button.clicked.connect(
-            self.apply_detection_params
-        )
-        body.addWidget(self.apply_detection_params_button)
-
-        hint = QLabel(
-            "fps 已知用 px/s 与静止秒数换算；fps 未知回退 px/帧与静止帧数。"
-            "默认阈值来自真实视频静止段最长 7 帧。"
-            "快速抖动预设面向持续可见、周期性快速位移的小目标；"
-            "载入后需点应用才下发生效。",
-            frame,
-        )
-        hint.setObjectName("hintLabel")
-        hint.setWordWrap(True)
-        body.addWidget(hint)
-
-        return frame
-
-    def _on_param_toggle(self, checked: bool) -> None:
-        """展开/收起具体参数二级菜单：只切可见性与箭头，不动数值、不下发。"""
-        self.param_panel.setVisible(bool(checked))
-        self.param_toggle.setArrowType(
-            Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow
+    def _sync_dynamic_controls(self) -> None:
+        """动态背景帧数只在「动态建立背景」开启时可编辑。"""
+        self.dynamic_bg_frames_spin.setEnabled(
+            bool(self.dynamic_background_check.isChecked())
         )
 
     def _load_detection_config(self, cfg: DetectionConfig) -> None:
@@ -2030,7 +2180,8 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         controls: tuple[QWidget, ...] = (
             self.target_lock_check,
             self.static_enabled_check,
-            self.background_mode_combo,
+            self.dynamic_background_check,
+            self.compute_backend_combo,
             self.thr_spin,
             self.raw_floor_spin,
             self.noise_floor_k_spin,
@@ -2060,6 +2211,7 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.exposure_mode_combo,
             self.exposure_gain_min_spin,
             self.exposure_gain_max_spin,
+            self.exposure_guard_mean_abs_spin,
             self.residual_sigma_check,
             self.residual_sigma_window_spin,
             self.residual_sigma_min_spin,
@@ -2072,6 +2224,9 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.anomaly_threshold_spin,
             self.bg_bright_check,
             self.bg_bright_max_spin,
+            self.texture_gate_check,
+            self.texture_min_ratio_spin,
+            self.texture_pad_spin,
             self.frame_gate_combo,
             self.frame_bright_max_spin,
             self.saturated_gray_spin,
@@ -2083,6 +2238,11 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.enhance_recenter_check,
             self.debug_log_check,
             self.debug_log_every_spin,
+            self.spot_detector_check,
+            self.scene_background_combo,
+            self.scene_analysis_check,
+            self.association_combo,
+            self.foreign_tracker_check,
             self.gamma_spin,
             self.headroom_min_spin,
             self.bg_min_frames_spin,
@@ -2098,9 +2258,13 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         try:
             self.target_lock_check.setChecked(bool(cfg.target_lock))
             self.static_enabled_check.setChecked(bool(cfg.static_enabled))
+            self.dynamic_background_check.setChecked(bool(cfg.dynamic_background))
+            for name in ("thresholds", "size_constraints", "exposure_gain_limits", "association_gates", "motion_limits", "exposure_guard_limits"):
+                getattr(self, name + "_check").setChecked(bool(getattr(cfg, name + "_enabled", True)))
+            self.debug_log_every_check.setChecked(bool(getattr(cfg, "debug_log_every_enabled", True)))
             set_combo(
-                self.background_mode_combo,
-                "dynamic" if cfg.dynamic_background else "static",
+                self.compute_backend_combo,
+                str(getattr(cfg, "compute_backend", DEFAULT_CONFIG.compute_backend)),
             )
             self.thr_spin.setValue(float(cfg.thr))
             self.raw_floor_spin.setValue(float(cfg.raw_floor))
@@ -2146,6 +2310,15 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             )
             self.exposure_gain_min_spin.setValue(float(cfg.exposure_gain_min))
             self.exposure_gain_max_spin.setValue(float(cfg.exposure_gain_max))
+            self.exposure_guard_mean_abs_spin.setValue(
+                float(
+                    getattr(
+                        cfg,
+                        "exposure_guard_mean_abs",
+                        DEFAULT_CONFIG.exposure_guard_mean_abs,
+                    )
+                )
+            )
             self.residual_sigma_check.setChecked(
                 bool(cfg.residual_sigma_enabled)
             )
@@ -2170,6 +2343,15 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.anomaly_threshold_spin.setValue(float(cfg.anomaly_threshold))
             self.bg_bright_check.setChecked(bool(cfg.bg_bright_enabled))
             self.bg_bright_max_spin.setValue(int(cfg.bg_bright_max))
+            self.texture_gate_check.setChecked(
+                bool(getattr(cfg, "texture_gate_enabled", DEFAULT_CONFIG.texture_gate_enabled))
+            )
+            self.texture_min_ratio_spin.setValue(
+                float(getattr(cfg, "texture_min_ratio", DEFAULT_CONFIG.texture_min_ratio))
+            )
+            self.texture_pad_spin.setValue(
+                int(getattr(cfg, "texture_pad", DEFAULT_CONFIG.texture_pad))
+            )
             if cfg.frame_bright_enabled and cfg.frame_saturated_enabled:
                 frame_gate = "both"
             elif cfg.frame_bright_enabled:
@@ -2194,15 +2376,47 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.enhance_recenter_check.setChecked(bool(cfg.enhance_recenter))
             self.debug_log_check.setChecked(bool(cfg.debug_log))
             self.debug_log_every_spin.setValue(int(cfg.debug_log_every))
+            self.spot_detector_check.setChecked(
+                bool(getattr(cfg, "spot_detector_enabled", DEFAULT_CONFIG.spot_detector_enabled))
+            )
+            set_combo(
+                self.scene_background_combo,
+                str(getattr(cfg, "scene_background_mode", DEFAULT_CONFIG.scene_background_mode)),
+            )
+            self.scene_analysis_check.setChecked(
+                bool(getattr(cfg, "scene_analysis_enabled", DEFAULT_CONFIG.scene_analysis_enabled))
+            )
+            set_combo(
+                self.association_combo,
+                str(getattr(cfg, "association_mode", DEFAULT_CONFIG.association_mode)),
+            )
+            self.foreign_tracker_check.setChecked(
+                bool(getattr(cfg, "foreign_tracker_enabled", DEFAULT_CONFIG.foreign_tracker_enabled))
+            )
             self.gamma_spin.setValue(float(cfg.gamma))
             self.headroom_min_spin.setValue(int(cfg.headroom_min))
             self.bg_min_frames_spin.setValue(int(cfg.bg_min_frames))
+            matched = next(
+                (
+                    key
+                    for key, _, values in SENSITIVITY_PRESETS
+                    if all(
+                        abs(getattr(self, f"{field}_spin").value() - value) < 1e-9
+                        for field, value in values.items()
+                    )
+                ),
+                "custom",
+            )
+            with QSignalBlocker(self.sensitivity_combo):
+                set_combo(self.sensitivity_combo, matched)
         finally:
             for control in controls:
                 control.blockSignals(False)
+            self._sync_dynamic_controls()
 
     def _on_detection_preset_changed(self, _index: int) -> None:
-        """预设切换只改控件，不直接下发；由「应用检测参数」统一重建背景。"""
+        """预设切换只改控件，不直接下发；由「应用检测参数」统一生效。"""
+        before = self._detection_signature()
         preset = self.detection_preset_combo.currentData()
         if preset == "jitter":
             cfg = JITTER_CONFIG
@@ -2211,10 +2425,8 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         else:
             cfg = DEFAULT_CONFIG
         self._load_detection_config(cfg)
-        self._show_hint(
-            f"已载入预设「{self.detection_preset_combo.currentText()}」，"
-            "点击「应用检测参数」后生效并重建背景。"
-        )
+        self._show_hint("已载入预设，点「应用检测参数」生效。")
+        self._notice_preset_change("检测参数预设", before)
 
     def _build_channel_card(self, parent: QWidget) -> QFrame:
         """卡片 07：彩色通道加权（原始灰度 / 等权 / 单通道 / 暖红 / 冷蓝 / 自动）。"""
@@ -2275,6 +2487,9 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         set_button_variant(self.apply_channel_weights_button, "secondary")
         self.apply_channel_weights_button.clicked.connect(self.apply_channel_weights)
         body.addWidget(self.apply_channel_weights_button)
+
+        self.channel_pending_label = self._make_pending_label(frame)
+        body.addWidget(self.channel_pending_label)
 
         # 启动时从持久化配置同步控件（不触发下发）。
         self._sync_channel_controls(load_channel_config())
@@ -2370,6 +2585,8 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             f"通道权重已应用（{weight_config_label(config.normalized_weights())}），"
             "正在重建冻结背景"
         )
+        self._channel_applied_signature = self._channel_signature()
+        self._update_pending_markers()
 
     def _build_footer(self, parent: QWidget) -> QFrame:
         """底部说明条：判定口径与单位，不参与交互。"""
@@ -2409,6 +2626,148 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
 
 
 
+    # ------------------------------------------------------- 待生效 / 来源预览
+    def _detection_control_names(self) -> list[str]:
+        names = [name for _title, rows in _ADVANCED_PAGES for name, _label in rows]
+        names.extend(
+            ("sensitivity_combo", "detection_preset_combo", "enhance_contrast_check")
+        )
+        return names
+
+    def _detection_signature(self) -> tuple:
+        return tuple(
+            (name, _read_control(getattr(self, name)))
+            for name in self._detection_control_names()
+            if hasattr(self, name)
+        )
+
+    def _channel_signature(self) -> tuple:
+        return (
+            self.channel_mode_combo.currentData(),
+            round(float(self.channel_w_b_spin.value()), 4),
+            round(float(self.channel_w_g_spin.value()), 4),
+            round(float(self.channel_w_r_spin.value()), 4),
+        )
+
+    def _recording_signature(self) -> tuple:
+        return (
+            bool(self.record_enabled_check.isChecked()),
+            round(float(self.pre_roll_spin.value()), 3),
+            round(float(self.post_roll_spin.value()), 3),
+        )
+
+    def _sync_applied_signatures(self) -> None:
+        """把当前控件值登记为「已下发」基线；启动时调用，避免误报未应用。"""
+        self._detection_applied_signature = self._detection_signature()
+        self._channel_applied_signature = self._channel_signature()
+        self._recording_applied_signature = self._recording_signature()
+        self._update_pending_markers()
+
+    def _update_pending_markers(self) -> None:
+        pairs = (
+            (
+                self.detection_pending_label,
+                self._detection_signature(),
+                self._detection_applied_signature,
+            ),
+            (
+                self.channel_pending_label,
+                self._channel_signature(),
+                self._channel_applied_signature,
+            ),
+            (
+                self.recording_pending_label,
+                self._recording_signature(),
+                self._recording_applied_signature,
+            ),
+        )
+        for label, current, applied in pairs:
+            label.setVisible(current != applied)
+
+    def _decorate_source_card(self) -> None:
+        """在「连接」按钮行上方插入裸索引设备预览标签（不改 ui_cameras）。"""
+        parent = self.connect_button.parentWidget()
+        body = parent.layout() if parent is not None else None
+        if not isinstance(body, QVBoxLayout):
+            return
+        buttons_index: int | None = None
+        for index in range(body.count()):
+            item = body.itemAt(index)
+            if (
+                item.layout() is not None
+                and item.layout().indexOf(self.connect_button) >= 0
+            ):
+                buttons_index = index
+                break
+        label = QLabel("", parent)
+        label.setObjectName("sourcePreviewLabel")
+        label.setWordWrap(True)
+        if buttons_index is None:
+            body.addWidget(label)
+        else:
+            body.insertWidget(buttons_index, label)
+        self.source_preview_label = label
+
+    def _update_source_preview(self) -> None:
+        """裸索引输入时预览「设备类型 · 标识」，非裸索引隐藏。"""
+        label = getattr(self, "source_preview_label", None)
+        if label is None:
+            return
+        raw = self.target_edit.text().strip()
+        if not re.fullmatch(r"[+-]?\d+", raw):
+            label.setText("")
+            label.setVisible(False)
+            return
+        kind, target = infer_source_target(raw, selected=self._selected_entry())
+        name = _SOURCE_KIND_LABELS.get(kind, kind)
+        label.setText(f"连接目标：{name} · 索引 {target}")
+        label.setToolTip(f"将按类型 {kind} 连接目标 {target}；可输入 kind:target 显式指定")
+        label.setVisible(True)
+
+    def _detection_changes(
+        self, before: tuple, after: tuple
+    ) -> list[tuple[str, str, str]]:
+        old = dict(before)
+        new = dict(after)
+        labels = {
+            name: label for _title, rows in _ADVANCED_PAGES for name, label in rows
+        }
+        labels.update(
+            {
+                "sensitivity_combo": "灵敏度档位",
+                "detection_preset_combo": "参数预设",
+                "enhance_contrast_check": "增强画面对比度",
+            }
+        )
+        return [
+            (labels.get(name, name), str(old[name]), str(new.get(name)))
+            for name in old
+            if old[name] != new.get(name)
+        ]
+
+    def _restore_detection(self, signature: tuple) -> None:
+        """把检测控件恢复到指定快照（只写界面，不触发下发）。"""
+        for name, value in signature:
+            widget = getattr(self, name, None)
+            if widget is not None:
+                with QSignalBlocker(widget):
+                    _write_control(widget, value)
+        self._update_pending_markers()
+
+    def _notice_preset_change(self, title: str, before: tuple) -> None:
+        """非阻塞告知整组预设改变了哪些项目，并提供撤销入口。"""
+        after = self._detection_signature()
+        if before == after:
+            return
+        dialog = PresetChangeDialog(
+            title,
+            self._detection_changes(before, after),
+            lambda: self._restore_detection(before),
+            self,
+        )
+        self._preset_change_dialogs.append(dialog)
+        dialog.open()
+
     # ------------------------------------------------------------ 相机列表
 
 
@@ -2422,10 +2781,59 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
 
 
 
+    def _decorate_galvo_dialog(self, dialog: GalvoDebugDialog) -> None:
+        """在扫描按钮旁常显限位、停止不回中与激光安全提示。"""
+        if getattr(dialog, "_safety_label", None) is not None:
+            return
+        card = dialog.start_button.parentWidget()
+        layout = card.layout() if card is not None else None
+        if layout is None:
+            return
+        row_index: int | None = None
+        for index in range(layout.count()):
+            item = layout.itemAt(index)
+            if (
+                item.layout() is not None
+                and item.layout().indexOf(dialog.start_button) >= 0
+            ):
+                row_index = index
+                break
+        label = QLabel("", card)
+        label.setObjectName("galvoSafetyLabel")
+        label.setWordWrap(True)
+        label.setStyleSheet(f"color: {DANGER};")
+
+        def _refresh_limits(*_args: object) -> None:
+            x_lo = dialog.x_min_spin.value()
+            x_hi = dialog.x_max_spin.value()
+            y_lo = dialog.y_min_spin.value()
+            y_hi = dialog.y_max_spin.value()
+            label.setText(
+                f"当前限位 X[{x_lo:.3f}, {x_hi:.3f}] / "
+                f"Y[{y_lo:.3f}, {y_hi:.3f}] · "
+                "停止扫描后不会自动回中 · 操作前请先关闭激光。"
+            )
+
+        _refresh_limits()
+        for spin in (
+            dialog.x_min_spin,
+            dialog.x_max_spin,
+            dialog.y_min_spin,
+            dialog.y_max_spin,
+        ):
+            spin.valueChanged.connect(_refresh_limits)
+        if row_index is None:
+            layout.addWidget(label)
+        else:
+            layout.insertWidget(row_index + 1, label)
+        dialog._safety_label = label  # type: ignore[attr-defined]
+        dialog._refresh_galvo_limits = _refresh_limits  # type: ignore[attr-defined]
+
     def request_galvo_debug(self) -> None:
         """打开非模态振镜调试对话框；打开本身不连接串口或发送运动命令。"""
         if self._galvo_dialog is None:
             self._galvo_dialog = GalvoDebugDialog(self.galvo_controller, self)
+            self._decorate_galvo_dialog(self._galvo_dialog)
         self._galvo_dialog.show()
         self._galvo_dialog.raise_()
         self._galvo_dialog.activateWindow()
@@ -2448,6 +2856,14 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         frame_gate = str(self.frame_gate_combo.currentData())
         try:
             self.worker.configure_detection(
+                compute_backend=str(self.compute_backend_combo.currentData()),
+                thresholds_enabled=bool(self.thresholds_check.isChecked()),
+                size_constraints_enabled=bool(self.size_constraints_check.isChecked()),
+                exposure_gain_limits_enabled=bool(self.exposure_gain_limits_check.isChecked()),
+                association_gates_enabled=bool(self.association_gates_check.isChecked()),
+                motion_limits_enabled=bool(self.motion_limits_check.isChecked()),
+                exposure_guard_limits_enabled=bool(self.exposure_guard_limits_check.isChecked()),
+                debug_log_every_enabled=bool(self.debug_log_every_check.isChecked()),
                 thr=float(self.thr_spin.value()),
                 raw_floor=float(self.raw_floor_spin.value()),
                 noise_floor_k=float(self.noise_floor_k_spin.value()),
@@ -2490,10 +2906,19 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
                 exposure_jump_mean_abs=float(
                     self.exposure_jump_mean_abs_spin.value()
                 ),
-                dynamic_background=(
-                    self.background_mode_combo.currentData() == "dynamic"
+                exposure_guard_mean_abs=float(
+                    self.exposure_guard_mean_abs_spin.value()
                 ),
+                texture_gate_enabled=bool(self.texture_gate_check.isChecked()),
+                texture_min_ratio=float(self.texture_min_ratio_spin.value()),
+                texture_pad=int(self.texture_pad_spin.value()),
+                dynamic_background=bool(self.dynamic_background_check.isChecked()),
                 dynamic_bg_frames=int(self.dynamic_bg_frames_spin.value()),
+                spot_detector_enabled=bool(self.spot_detector_check.isChecked()),
+                scene_background_mode=str(self.scene_background_combo.currentData()),
+                scene_analysis_enabled=bool(self.scene_analysis_check.isChecked()),
+                association_mode=str(self.association_combo.currentData()),
+                foreign_tracker_enabled=bool(self.foreign_tracker_check.isChecked()),
                 exposure_normalize=(
                     self.exposure_mode_combo.currentData() == "gain"
                 ),
@@ -2559,7 +2984,9 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.static_seconds_spin.value(),
             self.static_frames_spin.value(),
         )
-        self._show_hint("检测参数已应用，正在重建冻结背景")
+        self._show_hint("检测参数已应用，背景已保留")
+        self._detection_applied_signature = self._detection_signature()
+        self._update_pending_markers()
 
     def request_configure_recording(self, *_args: object) -> None:
         """开关或秒数变化时，把完整录像配置下发给工作线程并回读状态。"""
@@ -2579,6 +3006,8 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.pre_roll_spin.value(),
             self.post_roll_spin.value(),
         )
+        self._recording_applied_signature = self._recording_signature()
+        self._update_pending_markers()
         self._refresh_recording()
 
     def request_copy_clip_path(self) -> None:
@@ -2588,6 +3017,20 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             return
         QApplication.clipboard().setText(path)
         self._show_hint("已复制最近片段路径。")
+
+    def request_open_clip_folder(self) -> None:
+        """打开最近片段所在文件夹（路径在侧栏省略时的直达入口）。"""
+        path = getattr(self, "_last_clip_path", "")
+        if not path:
+            return
+        folder = Path(path).parent
+        if not folder.exists():
+            self._show_hint(f"所在文件夹不存在：{folder}", error=True)
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
+            self._show_hint(f"无法打开文件夹：{folder}", error=True)
+            return
+        self._show_hint(f"已打开文件夹：{folder}")
 
     # ------------------------------------------------------------------ 刷新
     def refresh_from_worker(self) -> None:
@@ -2620,6 +3063,7 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         self._apply_status(status, usable)
         self._apply_frame(usable, status)
         self._apply_controls(status)
+        self._update_pending_markers()
         self._refresh_recording()
         # 曝光回显：手动改曝光结果（读工作线程快照，线程安全）。
         self.apply_exposure_result(self.worker.last_exposure_result())
@@ -2672,6 +3116,8 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         self.clip_path_value.setText(_short_path(path) if path else "--")
         self.clip_path_value.setToolTip(path)
         self.copy_clip_button.setEnabled(bool(path))
+        self.open_clip_folder_button.setEnabled(bool(path))
+        self.open_clip_folder_button.setVisible(bool(path))
 
         self.pre_roll_spin.setReadOnly(recording)
         self.post_roll_spin.setReadOnly(recording)
@@ -2687,6 +3133,17 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         """状态卡片与顶部胶囊。"""
         state_text = _state_text(status.state)
         severity = _state_severity(status.state)
+        self._last_status = status
+
+        # 建立冻结背景期间在观察井上就地显示预卷进度与静止提示，完成后隐藏。
+        building = status.state == "background"
+        self._background_overlay.setVisible(building)
+        if building:
+            frames = int(status.background_frames)
+            target = int(status.background_target)
+            self._background_overlay.setText(
+                f"正在建立冻结背景\n预卷 {frames}/{target}\n请保持画面稳定，勿移动相机或目标"
+            )
 
         self.top_status.setText(f"{_STATE_DOT} {state_text}")
         self.status_value.setText(state_text)
@@ -2711,6 +3168,10 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         self.exposure_value.setText(_format_exposure(exposure))
 
         self.bg_value.setText(self._background_text(status))
+        self.bg_value.setToolTip(
+            f"背景已建立 {int(status.background_builds)} 次"
+            f"（界面代号 generation={int(status.generation)}）"
+        )
 
         self.channel_value.setText(status.channel_label or "原始灰度")
         self.channel_value.setToolTip(status.channel_label or "")
@@ -2748,6 +3209,8 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         """
         message = (status.message or "").strip()
         base = message or "--"
+        if status.background_rebuild_suggested:
+            base = f"{base} · 曝光已稳定，可手动重建背景"
         if status.state == "running":
             return (
                 f"{base} · detF={status.detected_frames} · confF={status.confirmed_frames}"
@@ -2773,7 +3236,27 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.panel.set_frame(frame)
 
     def _apply_target(self, frame: MonitorFrame | None) -> None:
-        """最近目标 / 中心 / Δ；无效帧与无目标都不显示任何预测。"""
+        """最近目标 / 中心 / Δ；无目标、曝光突变、处理失败时给出原因与下一步。"""
+        status = getattr(self, "_last_status", None)
+        failed = status is not None and status.state == "error"
+        failure_text = (
+            f"处理失败：{status.message or '未知错误'} · "
+            "下一步：检查相机来源与光路后重新连接。"
+            if failed
+            else ""
+        )
+
+        def _advice(text: str, *, danger: bool = False) -> None:
+            # 处理失败优先于本帧原因：即使沿用上一帧画面，也不掩盖失败状态。
+            if failed:
+                self.target_advice.setText(failure_text)
+                self.target_advice.setStyleSheet(f"color: {DANGER};")
+            else:
+                self.target_advice.setText(text)
+                self.target_advice.setStyleSheet(
+                    f"color: {DANGER};" if danger else ""
+                )
+
         if frame is None:
             self.center_value.setText("--")
             self.target_value.setText("--")
@@ -2781,17 +3264,22 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.target_state.setStyleSheet("")
             self.delta_x_value.setText("--")
             self.delta_y_value.setText("--")
+            _advice("等待画面：请确认相机已连接并开始采集。")
             return
 
         analysis = frame.analysis
         self.center_value.setText(_format_pair(analysis.center))
 
         if not analysis.valid:
+            reason = analysis.invalid_reason or "本帧无效（曝光突变）"
             self.target_value.setText("--")
-            self.target_state.setText(
-                analysis.invalid_reason or "本帧无效（曝光突变）"
-            )
+            self.target_state.setText(reason)
             self.target_state.setStyleSheet(f"color: {DANGER};")
+            _advice(
+                f"原因：{reason} · 下一步：等待曝光稳定后自动恢复；"
+                "持续跳变可重建背景。",
+                danger=True,
+            )
             self.delta_x_value.setText("--")
             self.delta_y_value.setText("--")
             return
@@ -2801,10 +3289,14 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.target_value.setText("--")
             self.target_state.setText("未检出")
             self.target_state.setStyleSheet("")
+            _advice(
+                "未发现目标：可检查光路与阈值，或降低灵敏度档位后点「应用检测参数」。"
+            )
             self.delta_x_value.setText("--")
             self.delta_y_value.setText("--")
             return
 
+        _advice("")
         self.target_value.setText(
             f"#{target.track_id} · ({target.cx:.1f}, {target.cy:.1f})"
         )

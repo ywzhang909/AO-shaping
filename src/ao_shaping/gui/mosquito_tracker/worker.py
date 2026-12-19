@@ -163,6 +163,11 @@ class MonitorStatus:
     dynamic_bg_frames: int = 0
     dynamic_bg_target: int = 0
     dynamic_bg_updates: int = 0
+    # 实际建立/采纳背景的次数（初始预卷、手动重建、尺寸/通道变化重建、
+    # 曝光稳定自动重建与动态更新均计入），区别于界面显示代次 generation。
+    background_builds: int = 0
+    # 曝光跳变稳定后因动态建立背景关闭而未自动重建：提示可手动重建。
+    background_rebuild_suggested: bool = False
     # 预卷标定进度快照（idle 表示未在标定；界面直接读 step/step_index/step_count/
     # frame_index/frame_total 渲染「第几步、第 i/total 帧」）。
     calibration: CalibrationProgress = field(default_factory=CalibrationProgress)
@@ -706,6 +711,7 @@ class TrackerWorker:
         bg_acc: BackgroundAccumulator | None = None
         # 预卷标定专用：冻结背景在后台线程构建期间保持预览流畅。
         bg_build: _BackgroundBuildJob | None = None
+        background_builds = 0
         frame_index = 0
         obs_total = 0
         seen_track_ids: set[int] = set()
@@ -736,6 +742,7 @@ class TrackerWorker:
                         self._clear_latest()
                         pipeline = DetectorPipeline(self._config)
                         dyn_build = None
+                        bg_build = None
                         bg_target = self._config.bg_frames
                         bg_acc = None
                         frame_index = 0
@@ -764,6 +771,8 @@ class TrackerWorker:
                             gate_rejections=0,
                             static_rejections=0,
                             static_track_ends=0,
+                            background_builds=background_builds,
+                            background_rebuild_suggested=False,
                         )
                         try:
                             source = self._source_factory(spec)
@@ -809,12 +818,15 @@ class TrackerWorker:
                             source = None
                         self._clear_latest()
                         dyn_build = None
+                        bg_build = None
                         self._publish_fps(0.0)
                         self._set_status(
                             state="disconnected",
                             message="已断开",
                             background_frames=0,
                             fps=0.0,
+                            background_builds=background_builds,
+                            background_rebuild_suggested=False,
                         )
                     elif name == "rebuild":
                         # 手动重建：立即清屏并递增 generation，避免重建期间 UI 显示旧目标。
@@ -825,6 +837,7 @@ class TrackerWorker:
                         self._config = with_bg_frames(self._config, bg_target)
                         pipeline = DetectorPipeline(self._config)
                         dyn_build = None
+                        bg_build = None
                         bg_acc = None
                         frame_index = 0
                         obs_total = 0
@@ -843,6 +856,8 @@ class TrackerWorker:
                                 confirmed_targets=0,
                                 detected_frames=0,
                                 confirmed_frames=0,
+                                background_builds=background_builds,
+                                background_rebuild_suggested=False,
                             )
                         continue
                     elif name == "preroll":
@@ -871,6 +886,7 @@ class TrackerWorker:
                         self._clear_latest()
                         pipeline = DetectorPipeline(self._config)
                         dyn_build = None
+                        bg_build = None
                         bg_acc = None
                         frame_index = 0
                         obs_total = 0
@@ -893,6 +909,8 @@ class TrackerWorker:
                             gate_rejections=0,
                             static_rejections=0,
                             static_track_ends=0,
+                            background_builds=background_builds,
+                            background_rebuild_suggested=False,
                         )
                         continue
                     elif name == "diagnostic_processed":
@@ -900,25 +918,66 @@ class TrackerWorker:
                         self._diagnostic_processed = bool(payload)
                         continue
                     elif name == "configure_detection":
-                        # 参数改动：整条流水线换掉，重置跟踪并重建背景；来源不必重开。
+                        # 参数改动：保留兼容背景并重算派生量，重置跟踪/恢复状态；
+                        # 只有背景尚未建立时才清空预卷重新建立一次。来源不必重开。
                         assert isinstance(payload, DetectionConfig)
                         self._clear_latest()
                         self._config = payload
-                        pipeline = DetectorPipeline(payload)
-                        dyn_build = None
                         bg_target = payload.bg_frames
-                        bg_acc = None
+                        dyn_build = None
+                        bg_build = None
                         frame_index = 0
                         obs_total = 0
                         seen_track_ids = set()
                         detected_total = 0
                         confirmed_total = 0
+                        read_times = []
+                        self._publish_fps(0.0)
+                        pipeline.apply_config(payload)
+                        if pipeline.background is not None:
+                            background_shape = pipeline.background.image.shape
+                            background_exposure = (
+                                source.exposure_ms() if source is not None else None
+                            )
+                            if source is not None:
+                                self._set_status(
+                                    state="running",
+                                    message="检测参数已应用，背景已保留",
+                                    background_frames=bg_target,
+                                    background_target=bg_target,
+                                    exposure_ms=background_exposure,
+                                    observations=0,
+                                    confirmed_targets=0,
+                                    detected_frames=0,
+                                    confirmed_frames=0,
+                                    gate_rejections=0,
+                                    static_rejections=0,
+                                    static_track_ends=0,
+                                    background_builds=background_builds,
+                                    background_rebuild_suggested=(
+                                        pipeline.exposure_rebuild_suggested
+                                    ),
+                                    **self._dynamic_status(pipeline),
+                                )
+                            else:
+                                self._set_status(
+                                    state="disconnected",
+                                    message="检测参数已更新，请重新连接",
+                                    background_target=bg_target,
+                                    gate_rejections=0,
+                                    static_rejections=0,
+                                    static_track_ends=0,
+                                    background_builds=background_builds,
+                                    background_rebuild_suggested=False,
+                                    **self._dynamic_status(pipeline),
+                                )
+                            continue
+                        bg_build = None
+                        bg_acc = None
                         background_shape = None
                         background_exposure = (
                             source.exposure_ms() if source is not None else None
                         )
-                        read_times = []
-                        self._publish_fps(0.0)
                         if source is not None:
                             self._set_status(
                                 state="background",
@@ -933,6 +992,9 @@ class TrackerWorker:
                                 gate_rejections=0,
                                 static_rejections=0,
                                 static_track_ends=0,
+                                background_builds=background_builds,
+                                background_rebuild_suggested=False,
+                                **self._dynamic_status(pipeline),
                             )
                         else:
                             self._set_status(
@@ -942,6 +1004,9 @@ class TrackerWorker:
                                 gate_rejections=0,
                                 static_rejections=0,
                                 static_track_ends=0,
+                                background_builds=background_builds,
+                                background_rebuild_suggested=False,
+                                **self._dynamic_status(pipeline),
                             )
                         continue
                     elif name == "channel_config":
@@ -953,6 +1018,7 @@ class TrackerWorker:
                             self._clear_latest()
                             pipeline = DetectorPipeline(self._config)
                             dyn_build = None
+                            bg_build = None
                             bg_acc = None
                             frame_index = 0
                             obs_total = 0
@@ -976,6 +1042,8 @@ class TrackerWorker:
                                 gate_rejections=0,
                                 static_rejections=0,
                                 static_track_ends=0,
+                                background_builds=background_builds,
+                                background_rebuild_suggested=False,
                             )
                         else:
                             self._set_status(
@@ -1055,6 +1123,7 @@ class TrackerWorker:
                     self._clear_latest()
                     pipeline = DetectorPipeline(self._config)
                     dyn_build = None
+                    bg_build = None
                     bg_acc = None
                     frame_index = 0
                     background_exposure = exposure_now
@@ -1063,6 +1132,8 @@ class TrackerWorker:
                         state="background",
                         message="画面尺寸变化，重建冻结背景",
                         background_frames=0,
+                        background_builds=background_builds,
+                        background_rebuild_suggested=False,
                     )
 
                 # 通道权重自动解析完成（来源内部 revision 递增）：背景用旧权重建成，
@@ -1075,6 +1146,7 @@ class TrackerWorker:
                     self._clear_latest()
                     pipeline = DetectorPipeline(self._config)
                     dyn_build = None
+                    bg_build = None
                     bg_acc = None
                     frame_index = 0
                     background_exposure = exposure_now
@@ -1083,6 +1155,8 @@ class TrackerWorker:
                         state="background",
                         message="通道权重已更新，重建冻结背景",
                         background_frames=0,
+                        background_builds=background_builds,
+                        background_rebuild_suggested=False,
                     )
 
                 # 画面直通：本帧先写进预览槽（覆盖旧值），识别再慢也不拖累显示。
@@ -1138,6 +1212,7 @@ class TrackerWorker:
                                 fps=0.0,
                             )
                             continue
+                        background_builds += 1
                         background_shape = built_shape
                         background_exposure = exposure_now
                         frame_index = 0
@@ -1153,6 +1228,8 @@ class TrackerWorker:
                             message="运行中",
                             background_frames=n_built,
                             exposure_ms=exposure_now,
+                            background_builds=background_builds,
+                            background_rebuild_suggested=False,
                         )
                         continue
                     if bg_acc is None or bg_acc.shape != frame.shape:
@@ -1168,6 +1245,8 @@ class TrackerWorker:
                         background_frames=bg_acc.count,
                         background_target=bg_target,
                         exposure_ms=exposure_now,
+                        background_builds=background_builds,
+                        background_rebuild_suggested=False,
                     )
                     # 建背景期间保留录像预卷；没有确认观测，绝不会触发。
                     self._record_frame(MonitorFrame(
@@ -1204,6 +1283,8 @@ class TrackerWorker:
                             background_frames=n_built,
                             background_target=bg_target,
                             exposure_ms=exposure_now,
+                            background_builds=background_builds,
+                            background_rebuild_suggested=False,
                         )
                         continue
                     try:
@@ -1218,6 +1299,7 @@ class TrackerWorker:
                         )
                         bg_acc = None  # 重新采集，避免满栈反复失败
                         continue
+                    background_builds += 1
                     bg_acc = None  # 释放 N×H×W 栈；背景只保留派生图
                     background_shape = frame.shape
                     background_exposure = exposure_now
@@ -1232,6 +1314,8 @@ class TrackerWorker:
                         message="运行中",
                         background_frames=n_built,
                         exposure_ms=exposure_now,
+                        background_builds=background_builds,
+                        background_rebuild_suggested=False,
                     )
                     continue
 
@@ -1253,13 +1337,16 @@ class TrackerWorker:
                     )
                     continue
                 sequence += 1
-                if pipeline.exposure_recovery_ready:
+                if pipeline.exposure_recovery_ready and self._config.dynamic_background:
                     # 画面曝光跳变后已连续稳定到阈值：丢弃旧背景与跟踪状态，
                     # 用当前稳定画面重建冻结背景，然后继续识别。
+                    # 动态建立背景关闭时 pipeline 不会置位该标志，此处再按当前
+                    # 配置拦截一次，避免切换开关的竞态把冻结背景换掉。
                     logger.info("曝光突变后画面已稳定，自动重建冻结背景")
                     self._clear_latest()
                     pipeline = DetectorPipeline(self._config)
                     dyn_build = None
+                    bg_build = None
                     bg_acc = None
                     frame_index = 0
                     obs_total = 0
@@ -1281,6 +1368,8 @@ class TrackerWorker:
                         gate_rejections=0,
                         static_rejections=0,
                         static_track_ends=0,
+                        background_builds=background_builds,
+                        background_rebuild_suggested=False,
                     )
                     continue
                 # 动态背景：确认干净帧入窗由 pipeline.analyze 内部完成；此处
@@ -1315,6 +1404,7 @@ class TrackerWorker:
                                 fps=0.0,
                             )
                             continue
+                        background_builds += 1
                         logger.info(
                             "动态众数背景生效: n={} {}，累计更新 {} 次",
                             n_built,
@@ -1375,6 +1465,8 @@ class TrackerWorker:
                     static_rejections=pipeline.static_rejections,
                     static_track_ends=pipeline.static_track_ends,
                     channel_label=self._channel_label(source),
+                    background_builds=background_builds,
+                    background_rebuild_suggested=pipeline.exposure_rebuild_suggested,
                     **self._dynamic_status(pipeline),
                 )
         finally:
@@ -1383,7 +1475,13 @@ class TrackerWorker:
             if source is not None:
                 self._close_source(source)
             self._clear_latest()
-            self._set_status(state="disconnected", message="采集线程已停止", fps=0.0)
+            self._set_status(
+                state="disconnected",
+                message="采集线程已停止",
+                fps=0.0,
+                background_builds=background_builds,
+                background_rebuild_suggested=False,
+            )
             logger.info("采集线程退出")
 
     def _next_command(self, timeout: float) -> tuple[str, object] | None:
@@ -1459,6 +1557,11 @@ def brief_status(status: MonitorStatus) -> MonitorStatus:
         fps=status.fps,
         exposure_ms=status.exposure_ms,
         generation=status.generation,
+        background_builds=status.background_builds,
+        background_rebuild_suggested=status.background_rebuild_suggested,
+        dynamic_bg_frames=status.dynamic_bg_frames,
+        dynamic_bg_target=status.dynamic_bg_target,
+        dynamic_bg_updates=status.dynamic_bg_updates,
     )
 
 

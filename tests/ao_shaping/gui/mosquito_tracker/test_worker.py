@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import threading
 import time
 
@@ -162,7 +163,13 @@ def test_brightness_jump_after_stabilizing_rebuilds_background_and_resumes() -> 
     """设备曝光读数不变、画面亮度阶跃稳定后，worker 自动重建背景继续识别。"""
     source = _BrightnessJumpSource(bg_frames=_BG_FRAMES)
     cfg = with_bg_frames(DEFAULT_CONFIG, _BG_FRAMES)
-    cfg = type(cfg)(**{**cfg.__dict__, "exposure_stable_seconds": 0.001})
+    cfg = type(cfg)(
+        **{
+            **cfg.__dict__,
+            "exposure_stable_seconds": 0.001,
+            "dynamic_background": True,
+        }
+    )
     worker = TrackerWorker(cfg, source_factory=lambda _spec: source)
     try:
         worker.connect(CameraSourceSpec("usb", "0"))
@@ -209,7 +216,9 @@ def test_13fps_timing_two_frame_confirm_velocity_tracking_preroll_and_exposure_g
     assert RecorderConfig(pre_roll_s=1.5, fps=fps).pre_roll_frames() == 20
 
     shape = (96, 120)
-    pipeline = DetectorPipeline(with_bg_frames(DEFAULT_CONFIG, 5))
+    pipeline = DetectorPipeline(
+        with_bg_frames(replace(DEFAULT_CONFIG, dynamic_background=True), 5)
+    )
     pipeline.set_background([np.zeros(shape, np.uint8) for _ in range(5)])
 
     def blob(x: int) -> np.ndarray:

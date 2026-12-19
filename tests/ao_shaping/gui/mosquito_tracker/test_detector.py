@@ -27,6 +27,7 @@ from ao_shaping.gui.mosquito_tracker.detector import (
     displacement_gate,
     enhance_frame,
     exposure_gain,
+    mask_from_residuals,
     median_uint8,
     raw_floor_threshold,
     residual_maps,
@@ -58,6 +59,140 @@ def _pipeline(bg: list[np.ndarray] | None = None, **kwargs: object) -> DetectorP
     pipeline = DetectorPipeline(cfg)
     pipeline.set_background(bg if bg is not None else _noise_frames())
     return pipeline
+
+
+def test_numeric_constraint_switches_default_on_and_validate_bool_types() -> None:
+    cfg = DetectionConfig()
+    for name in (
+        "thresholds_enabled",
+        "size_constraints_enabled",
+        "exposure_gain_limits_enabled",
+        "association_gates_enabled",
+        "motion_limits_enabled",
+        "exposure_guard_limits_enabled",
+        "debug_log_every_enabled",
+    ):
+        assert getattr(cfg, name) is True
+    cfg.validate()
+    for name in (
+        "thresholds_enabled",
+        "size_constraints_enabled",
+        "exposure_gain_limits_enabled",
+        "association_gates_enabled",
+        "motion_limits_enabled",
+        "exposure_guard_limits_enabled",
+        "debug_log_every_enabled",
+    ):
+        with pytest.raises(ValueError, match=name):
+            replace(cfg, **{name: 1}).validate()
+
+
+def test_numeric_constraint_switches_disable_their_constraints() -> None:
+    cfg = DetectionConfig(
+        association_gates_enabled=False,
+        motion_limits_enabled=False,
+        exposure_gain_limits_enabled=False,
+    )
+    assert speed_gate_limits(cfg, fps=60) == (0.0, float("inf"))
+    assert displacement_gate(cfg, 1e6, 0.0, fps=60) is True
+    # 关闭 exposure_gain_limits 后，增益不再被夹到 [0.35, 2.5]；255/1 的原始比值
+    # 应远大于 2.5。exposure_gain 需要 Background 对象，用 build_background 构造。
+    one_frames = [np.full((4, 4), 1, np.uint8) for _ in range(5)]
+    bg = build_background(one_frames, with_bg_frames(cfg, 5))
+    assert exposure_gain(np.full((4, 4), 255, np.uint8), bg, cfg) > 100
+
+
+def test_numeric_switches_thresholds_off_skips_headroom_floor_and_mask() -> None:
+    """thresholds_enabled=False：headroom/raw_floor/thr 三组门限均不参与判定。"""
+    cfg = with_bg_frames(DEFAULT_CONFIG, 5)
+    off = replace(cfg, thresholds_enabled=False)
+    # 亮背景（headroom=5 < headroom_min=8）：默认不被支持，关闭后全部支持。
+    bright_bg = build_background([np.full(SHAPE, 250, np.uint8) for _ in range(5)], cfg)
+    assert not bright_bg.supported.any()
+    bright_off = build_background([np.full(SHAPE, 250, np.uint8) for _ in range(5)], off)
+    assert bright_off.supported.all()
+    # 噪声 σ=0 时 raw_floor 默认=8，关闭后=0。
+    bg = build_background(_noise_frames(), cfg)
+    assert raw_floor_threshold(bg, cfg) == pytest.approx(8.0)
+    assert raw_floor_threshold(bg, off) == 0.0
+    # 全零残差 + 全零增强：默认掩膜全 False，关闭后全 True。
+    zeros = np.zeros(SHAPE, dtype=np.float32)
+    assert not mask_from_residuals(zeros, zeros, bg, cfg).any()
+    assert mask_from_residuals(zeros, zeros, bg, off).all()
+
+
+def test_numeric_switches_size_constraints_off_accepts_oversized_component() -> None:
+    """size_constraints_enabled=False：面积/尺寸约束不参与判定，超宽分量被保留。"""
+    cfg = with_bg_frames(DEFAULT_CONFIG, 5)
+    bg = build_background(_noise_frames(), cfg)
+    wide = np.zeros(SHAPE, dtype=np.uint8)
+    wide[50, 10:90] = 60  # 宽 80 > max_dim=64
+    assert detect(wide, bg, cfg) == []  # 开启：被尺寸约束拒绝
+    off = replace(cfg, size_constraints_enabled=False)
+    found = detect(wide, bg, off)
+    assert len(found) >= 1
+
+
+def test_numeric_switches_association_gates_off_skips_distance_and_misses() -> None:
+    """association_gates_enabled=False：关联门限与 max_misses 均不参与判定。"""
+    base = DetectionConfig(
+        seed_gate_px=1.0,
+        gate_px=1.0,
+        max_misses=0,
+        motion_limits_enabled=False,  # 隔离位移门控，只观察关联门限
+    )
+    cfg_on = with_bg_frames(base, 5)
+    cfg_off = replace(cfg_on, association_gates_enabled=False)
+    on = Tracker(cfg_on)
+    off = Tracker(cfg_off)
+    # 帧1种子在 x=10；帧2检测跳到 x=60（远超门限 1 px）。
+    for tracker in (on, off):
+        assert tracker.step(1, [_det(10.0)]) == []
+    assert on.step(2, [_det(60.0)]) == []  # 开启：超门限不确认
+    confirmed = off.step(2, [_det(60.0)])  # 关闭：门限跳过 → 确认并续轨
+    assert len(confirmed) == 2
+
+
+def test_numeric_switches_exposure_guard_off_accepts_jump_and_zero_stable() -> None:
+    """exposure_guard_limits_enabled=False：曝光跳变/稳帧门限不参与判定。"""
+    cfg_on = with_bg_frames(DEFAULT_CONFIG, 5)
+    cfg_off = replace(cfg_on, exposure_guard_limits_enabled=False)
+    pipeline_on = _pipeline()
+    pipeline_off = _pipeline(exposure_guard_limits_enabled=False)
+    assert pipeline_on._exposure_stable_required(None) > 0
+    assert pipeline_off._exposure_stable_required(None) == 0
+    normal_on = pipeline_on.analyze(_frame([], base=0), 1)
+    normal_off = pipeline_off.analyze(_frame([], base=0), 1)
+    assert normal_on.valid and normal_off.valid
+    jumped_on = pipeline_on.analyze(_frame([], base=50), 2)
+    jumped_off = pipeline_off.analyze(_frame([], base=50), 2)
+    assert not jumped_on.valid and "曝光突变" in jumped_on.invalid_reason
+    assert jumped_off.valid  # 关闭后跳变不再判无效
+
+
+def test_numeric_switches_debug_log_every_off_logs_all_frames() -> None:
+    """debug_log_every_enabled=False：调试输出周期不参与判定，逐帧都打点。"""
+    from loguru import logger
+
+    lines: list[str] = []
+
+    def collect(message: object) -> None:
+        lines.append(str(message))
+
+    sink = logger.add(collect, level="DEBUG")
+    try:
+        # 周期=100、帧号 1–3：开启时不打点，关闭时逐帧打点。
+        on = _pipeline(debug_log=True, debug_log_every=100)
+        for index in range(1, 4):
+            on.analyze(_frame([(60, 40, 40)]), index, fps=20.0)
+        assert [line for line in lines if "frame=" in line] == []
+        lines.clear()
+        off = _pipeline(debug_log=True, debug_log_every=100, debug_log_every_enabled=False)
+        for index in range(1, 4):
+            off.analyze(_frame([(60, 40, 40)]), index, fps=20.0)
+        assert len([line for line in lines if "frame=" in line]) == 3
+    finally:
+        logger.remove(sink)
 
 
 def _det(cx: float, cy: float = 10.0) -> Detection:
@@ -116,10 +251,11 @@ def test_noise_floor_suppresses_pixel_noise_but_keeps_bright_blob() -> None:
     # 关掉全部门限噪声抑制（thr/D/area 都放到最松），只验证自适应底噪本身的作用：
     # 新默认把 thr/raw_floor/min_area 一起抬高后，0.20 已不足以让 1 px 噪点成域。
     noisy_cfg = DetectionConfig(
-        thr=0.10, raw_floor=1.0, noise_floor_k=0.0, noise_area_k=0.0, min_area=1
+        thr=0.10, raw_floor=1.0, noise_floor_k=0.0, noise_area_k=0.0, min_area=1,
+        texture_gate_enabled=False,
     )
     legacy = detect(frame, bg, noisy_cfg)
-    floor_cfg = DetectionConfig(noise_area_k=0.0)
+    floor_cfg = DetectionConfig(noise_area_k=0.0, texture_gate_enabled=False)
     found = detect(frame, bg, floor_cfg)
     assert len(legacy) > 10  # 无自适应底噪时 1 px 噪声大量误检
     assert len(found) == 1
@@ -130,8 +266,8 @@ def test_noise_floor_suppresses_pixel_noise_but_keeps_bright_blob() -> None:
 # 改前默认（2026-12-15 落库值）：thr 0.30 / raw_floor 4 / noise_floor_k 6 / min_area 1。
 _LEGACY_GATE = dict(
     thr=0.30, raw_floor=4.0, noise_floor_k=6.0, noise_area_k=6.0, min_area=1,
-    # 也要关掉 2026-12-19 的帧亮度门控，才等价于「亮区门控之前」的行为。
-    frame_bright_max=255, frame_saturated_frac=1.01,
+    # 也要关掉 2026-12-19 的帧亮度门控与局部纹理门控，才等价于「新门控之前」的行为。
+    frame_bright_max=255, frame_saturated_frac=1.01, texture_gate_enabled=False,
 )
 
 
@@ -391,7 +527,7 @@ def test_no_detection_clears_target_and_never_emits_prediction() -> None:
 
 def test_exposure_jump_invalidates_frame_without_resetting_background() -> None:
     """相邻帧平均亮度跳变判该帧无效，不重置背景；稳帧达标才请求重建。"""
-    pipeline = _pipeline(exposure_stable_frames=2)
+    pipeline = _pipeline(exposure_stable_frames=2, dynamic_background=True)
     bg_before = pipeline.background.image.copy()
     normal = pipeline.analyze(_frame([(40, 40, 40)]), 1)
     assert normal.valid
@@ -414,7 +550,7 @@ def test_exposure_jump_invalidates_frame_without_resetting_background() -> None:
 
 def test_exposure_jump_stabilizes_then_requests_background_rebuild() -> None:
     """曝光突变后连续稳帧达到阈值置恢复标志；重建背景后状态复位并恢复检测。"""
-    pipeline = _pipeline(exposure_stable_frames=3)
+    pipeline = _pipeline(exposure_stable_frames=3, dynamic_background=True)
     jump = np.full(SHAPE, 80, np.uint8)
     prime = pipeline.analyze(np.zeros(SHAPE, np.uint8), 1)  # 首帧无上一帧不触发
     assert prime.valid
@@ -520,7 +656,7 @@ def test_sustained_exposure_step_requests_single_rebuild_but_return_is_transient
     - 基线 100 → 150 并稳定：恢复期达标后请求重建一次（真实曝光/照明阶跃）。
     - 之后单帧回落到基线再回升：亮度只在基线附近瞬时扰动，不重复请求重建。
     """
-    pipeline = _pipeline(exposure_stable_frames=3)
+    pipeline = _pipeline(exposure_stable_frames=3, dynamic_background=True)
     pipeline.analyze(np.full(SHAPE, 100, np.uint8), 1)
 
     for index in range(2, 5):
@@ -532,7 +668,7 @@ def test_sustained_exposure_step_requests_single_rebuild_but_return_is_transient
     assert "已稳定" in ready.invalid_reason
 
     # 模拟宿主重建背景（新流水线），新电平成为新基线。
-    pipeline = _pipeline(exposure_stable_frames=3)
+    pipeline = _pipeline(exposure_stable_frames=3, dynamic_background=True)
     pipeline.set_background([np.full(SHAPE, 150, np.uint8) for _ in range(5)])
     pipeline.analyze(np.full(SHAPE, 150, np.uint8), 6)
 
@@ -1471,6 +1607,7 @@ def test_default_switches_keep_legacy_floor_behaviour() -> None:
             "bg_bright_enabled",
             "frame_bright_enabled",
             "frame_saturated_enabled",
+            "texture_gate_enabled",
             "core_relocate_enabled",
             "exposure_jump_recovery_enabled",
         )
@@ -1556,4 +1693,260 @@ def test_bright_scene_gate_validation_bounds() -> None:
         DetectionConfig(frame_saturated_frac=1.5).validate()
     # 合法边界不抛。
     DetectionConfig(frame_bright_max=200, saturated_gray=250, frame_saturated_frac=0.25).validate()
+
+
+# --------------------------------------------------------------------------- #
+# 静态反光/纹理背景门控 + 暗场曝光增益估计（2026-12-19）
+# UVC 静态实验室画面：冻结背景上的金属导轨/标签高纹理结构在相邻帧间只抖动
+# 1–2 灰度，旧门限仍报出上千个连通域；同时暗场中位灰度只有 6/7/8 三个量化值，
+# 中值比会把增益估成 0.857/1.143/1.333，反而放大这些静态结构。
+# --------------------------------------------------------------------------- #
+def _texture_gate_cfg() -> DetectionConfig:
+    return with_bg_frames(DetectionConfig(), 5)
+
+
+def test_static_high_gradient_reflection_rejected_by_texture_gate() -> None:
+    """低 std 高梯度的细亮线反光：旧门限放行，纹理门控拒掉。"""
+    cfg = _texture_gate_cfg()
+    bg_img = np.full(SHAPE, 40, np.uint8)
+    bg_img[48:50, 40:80] = 120  # 细亮线：局部 std 低、Sobel 梯度高
+    bg = build_background([bg_img] * 5, cfg)
+    frame = bg_img.copy()
+    frame[48:50, 40:80] = 150  # 反光 +30：bg_max=120<240、frame_max=150<200
+    legacy = detect(frame, bg, replace(cfg, texture_gate_enabled=False))
+    assert len(legacy) == 1, f"旧口径应报出该反光，实际 {legacy}"
+    assert detect(frame, bg, cfg) == []
+
+
+def test_real_target_on_textured_background_survives_texture_gate() -> None:
+    """纹理背景上 3×3 真目标（峰值 +90）必须仍能检出。"""
+    cfg = _texture_gate_cfg()
+    yy, xx = np.mgrid[0 : SHAPE[0], 0 : SHAPE[1]]
+    tex = 40 + 8 * np.sin(xx / 12.0) + 5.6 * np.sin(yy / 15.6)
+    bg_img = np.clip(np.rint(tex), 0, 255).astype(np.uint8)
+    bg = build_background([bg_img] * 5, cfg)
+    frame = bg_img.copy()
+    frame[47:50, 58:61] = np.clip(frame[47:50, 58:61].astype(np.int16) + 90, 0, 255).astype(np.uint8)
+    found = detect(frame, bg, cfg)
+    assert len(found) == 1, f"真目标被纹理门控误杀：{found}"
+    assert 57 <= found[0].cx <= 61 and 46 <= found[0].cy <= 50
+
+
+def test_detect_from_criteria_applies_texture_gate() -> None:
+    """热路径 detect_from_criteria 与 detect 判定一致；未传 raw 时补算峰值也一致。"""
+    from ao_shaping.gui.mosquito_tracker.detector import (
+        detect_from_criteria,
+        detection_criteria,
+    )
+
+    cfg = _texture_gate_cfg()
+    bg_img = np.full(SHAPE, 40, np.uint8)
+    bg_img[48:50, 40:80] = 120
+    bg = build_background([bg_img] * 5, cfg)
+    frame = bg_img.copy()
+    frame[48:50, 40:80] = 150
+    gain = exposure_gain(frame, bg, cfg)
+    mask, raw, enhanced = detection_criteria(frame, bg, cfg, gain=gain)
+    assert detect_from_criteria(mask, frame, enhanced, bg, cfg, raw=raw, gain=gain) == []
+    assert detect_from_criteria(mask, frame, enhanced, bg, cfg, gain=gain) == []
+    legacy = replace(cfg, texture_gate_enabled=False)
+    assert len(detect_from_criteria(mask, frame, enhanced, bg, legacy, raw=raw, gain=gain)) == 1
+
+
+def test_exposure_gain_ignores_dark_quantization_jitter() -> None:
+    """暗场中位灰度在 6/7/8 间跳动时增益稳定在 1，亮区变化仍能驱动增益。"""
+    cfg = _texture_gate_cfg()
+    bg_img = np.full(SHAPE, 6, np.uint8)
+    bg_img[30:66, 30:90] = 200
+    bg = build_background([bg_img] * 5, cfg)
+    for dark in (6, 7, 8):
+        frame = bg_img.copy()
+        frame[bg_img == 6] = dark
+        assert exposure_gain(frame, bg, cfg) == pytest.approx(1.0, abs=0.01)
+    # 旧中值比在同一数据上会从 1.0 跳到 7/6=1.167。
+    assert 7 / 6 > 1.1
+    brighter = bg_img.copy()
+    brighter[30:66, 30:90] = 220
+    assert exposure_gain(brighter, bg, cfg) > 1.05
+
+
+def test_texture_gate_config_defaults_and_validation() -> None:
+    cfg = DetectionConfig()
+    assert cfg.texture_gate_enabled
+    assert cfg.texture_min_ratio == 3.0
+    assert cfg.texture_pad == 7
+    with pytest.raises(ValueError, match="texture_min_ratio"):
+        DetectionConfig(texture_min_ratio=-1.0).validate()
+    with pytest.raises(ValueError, match="texture_pad"):
+        DetectionConfig(texture_pad=-1).validate()
+
+
+# ------------------------------------------------------- 可选算子分支接入
+def test_optional_branch_defaults_and_validation() -> None:
+    """五个新分支默认关闭/选原路径，非法布尔与模式取值都必须被拒绝。"""
+    cfg = DetectionConfig()
+    assert cfg.spot_detector_enabled is False
+    assert cfg.scene_background_mode == "legacy"
+    assert cfg.scene_analysis_enabled is False
+    assert cfg.association_mode == "greedy"
+    assert cfg.foreign_tracker_enabled is False
+    for name in (
+        "spot_detector_enabled",
+        "scene_analysis_enabled",
+        "foreign_tracker_enabled",
+    ):
+        with pytest.raises(ValueError, match="必须是布尔值"):
+            replace(cfg, **{name: "yes"}).validate()
+    with pytest.raises(ValueError, match="scene_background_mode"):
+        replace(cfg, scene_background_mode="bogus").validate()
+    with pytest.raises(ValueError, match="association_mode"):
+        replace(cfg, association_mode="bogus").validate()
+
+
+def test_optional_branches_off_are_framewise_equivalent() -> None:
+    """显式关闭全部新分支时，逐帧检测/确认/目标与默认路径完全一致。"""
+    frames = [_frame([(48 + i, 50, 40)]) for i in range(4)]
+    baseline = _pipeline()
+    explicit = _pipeline(
+        spot_detector_enabled=False,
+        scene_background_mode="legacy",
+        scene_analysis_enabled=False,
+        association_mode="greedy",
+        foreign_tracker_enabled=False,
+    )
+    for index, frame in enumerate(frames, 1):
+        old = baseline.analyze(frame, index)
+        new = explicit.analyze(frame, index)
+        assert new.detections == old.detections
+        assert new.confirmed == old.confirmed
+        assert new.target_as_dict() == old.target_as_dict()
+        assert new.scene_spot_count == old.scene_spot_count == 0
+        assert new.local_added == old.local_added == 0
+        assert new.foreign_alerts == old.foreign_alerts == ()
+        assert baseline.last_association_shift == (0.0, 0.0)
+        assert explicit.last_association_shift == (0.0, 0.0)
+
+
+def test_spot_detector_branch_filters_existing_detections(monkeypatch) -> None:
+    """光斑复核开启后只过滤既有候选；关闭时原列表逐对象不变。"""
+    from ao_shaping.gui.mosquito_tracker import detector as detector_module
+
+    monkeypatch.setattr(
+        detector_module.SpotDetector,
+        "detect",
+        lambda self, frame, foreground_mask=None: [],
+    )
+    cfg = with_bg_frames(DetectionConfig(), 5)
+    detections = [_det(50.0, 50.0)]
+    mask = np.zeros(SHAPE, dtype=np.uint8)
+    assert detector_module._spot_detector_filter(detections, mask, mask, cfg) is detections
+    enabled = replace(cfg, spot_detector_enabled=True)
+    assert detector_module._spot_detector_filter(detections, mask, mask, enabled) == []
+
+
+def test_scene_background_branch_gates_detections(monkeypatch) -> None:
+    """可选背景分支在前台有效时按位置门控检测；legacy 不做任何额外计算。"""
+    legacy = _pipeline()
+    assert legacy.scene_background_mode == "legacy"
+    assert legacy.scene_background_jump_events == 0
+
+    pipeline = _pipeline(scene_background_mode="mean")
+    assert pipeline.scene_background_mode == "mean"
+
+    frame = _frame([(50, 50, 40)])
+    fg = np.zeros(SHAPE, dtype=np.uint8)
+    fg[0, 0] = 255
+    monkeypatch.setattr(pipeline._scene_background, "apply", lambda _frame: fg)
+    analysis = pipeline.analyze(frame, 1)
+    assert analysis.detections == ()
+    assert legacy.analyze(frame, 1).detections != ()
+
+
+def test_scene_analysis_branch_adds_local_spots(monkeypatch) -> None:
+    """局部补检开启后把新增光斑作为候选追加，并记录补检数量。"""
+    from ao_shaping.gui.mosquito_tracker.scene_analysis import SceneAnalysisResult
+    from ao_shaping.gui.mosquito_tracker.spot_detector import Spot
+
+    pipeline = _pipeline(scene_analysis_enabled=True)
+    result = SceneAnalysisResult(
+        spots=[Spot(x=70.0, y=70.0, area=9.0, bbox=(69, 69, 3, 3), score=0.5)],
+        foreign=[],
+        objects=[],
+        mask=np.zeros(SHAPE, dtype=np.uint8),
+        spot_mask=np.zeros(SHAPE, dtype=np.uint8),
+        local_added=1,
+        labeled=None,
+    )
+    monkeypatch.setattr(pipeline._scene_analyzer, "detect", lambda *args, **kwargs: result)
+    analysis = pipeline.analyze(_frame([(50, 50, 40)]), 1)
+    assert analysis.local_added == 1
+    assert analysis.scene_spot_count == 1
+    assert len(analysis.detections) == 2
+    assert any(abs(det.cx - 70.0) < 1.0 for det in analysis.detections)
+
+
+def test_association_branches_keep_hard_gates_and_real_observations(
+    monkeypatch,
+) -> None:
+    """全局关联/抖动补偿只改配对与门控，预测坐标不写观测，硬门限仍生效。"""
+    from ao_shaping.gui.mosquito_tracker import detector as detector_module
+
+    cfg = with_bg_frames(DetectionConfig(), 5)
+    global_cfg = replace(cfg, association_mode="global")
+    tracker = Tracker(global_cfg)
+    assert tracker.step(1, [_det(50.0, 50.0)]) == []  # 首帧只建种子
+    second = tracker.step(2, [_det(70.0, 50.0)])
+    assert sorted(obs.frame_index for obs in second) == [1, 2]
+    current = [obs for obs in second if obs.frame_index == 2]
+    assert len(current) == 1
+    assert current[0].cx == 70.0 and current[0].cy == 50.0
+    assert tracker.step(3, [_det(200.0, 50.0)]) == []
+
+    monkeypatch.setattr(
+        detector_module,
+        "estimate_global_translation",
+        lambda prev, curr: (5.0, 0.0),
+    )
+    shake = _pipeline(association_mode="shake")
+    shake.analyze(_frame([(50, 50, 40)]), 1)
+    shake.analyze(_frame([(52, 50, 40)]), 2)
+    assert shake.last_association_shift == (5.0, 0.0)
+    assert _pipeline().last_association_shift == (0.0, 0.0)
+
+
+def test_foreign_tracker_branch_confirms_repeated_candidates(monkeypatch) -> None:
+    """异物通道连续五帧确认后只告警一次，且不写点目标轨迹。"""
+    from ao_shaping.gui.mosquito_tracker.scene_analysis import (
+        ForegroundObject,
+        SceneAnalysisResult,
+    )
+
+    pipeline = _pipeline(foreign_tracker_enabled=True)
+    foreign = ForegroundObject(
+        bbox=(10, 10, 40, 40),
+        area=1600.0,
+        cx=30.0,
+        cy=30.0,
+        peak=120.0,
+        mean=90.0,
+        circularity=0.8,
+        kind="foreign",
+    )
+    result = SceneAnalysisResult(
+        spots=[],
+        foreign=[foreign],
+        objects=[foreign],
+        mask=np.zeros(SHAPE, dtype=np.uint8),
+        spot_mask=np.zeros(SHAPE, dtype=np.uint8),
+        local_added=0,
+        labeled=None,
+    )
+    monkeypatch.setattr(pipeline._scene_analyzer, "detect", lambda *args, **kwargs: result)
+    alert_counts: list[int] = []
+    for index in range(1, 6):
+        analysis = pipeline.analyze(_frame([]), index)
+        alert_counts.append(len(analysis.foreign_alerts))
+        assert analysis.detections == ()
+        assert analysis.target is None
+    assert alert_counts == [0, 0, 0, 0, 1]
 

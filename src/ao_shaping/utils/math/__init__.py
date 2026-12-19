@@ -11,3 +11,24 @@ Leaf contract: every module here imports only the standard library and
 """
 
 from __future__ import annotations
+
+from importlib import import_module
+
+_ASSIGNMENT_EXPORTS: dict[str, str] = {
+    "greedy_assignment": "assignment_ops",
+    "hungarian_assignment": "assignment_ops",
+}
+
+
+def __getattr__(name: str) -> object:
+    """按需导出指派算子，保持 math 包的 numpy-only 叶契约。"""
+    module_name = _ASSIGNMENT_EXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(f"{__name__}.{module_name}"), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(_ASSIGNMENT_EXPORTS))

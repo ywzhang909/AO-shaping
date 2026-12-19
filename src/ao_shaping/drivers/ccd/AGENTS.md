@@ -21,6 +21,7 @@ ccd/
 │   ├── driver.py
 │   ├── _sdk_setup.py
 │   └── __init__.py
+├── _miicam_sdk/         # MiiCam 官方 SDK 绑定 (miicam.dll + miicam.py)
 ├── uvc/                 # 通用 USB 摄像头 (OpenCV DirectShow, 无厂商 SDK)
 │   ├── driver.py
 │   └── __init__.py

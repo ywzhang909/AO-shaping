@@ -1,5 +1,7 @@
 # MiiCam 驱动审查：与官方 SDK 的差异、删除方案与优化建议
 
+> 状态更新（2026-12-20）：`miicam_driver.py` 已按本文结论删除（提交 `9e35ac93`），本审查记录保留作历史依据。
+>
 > 审查对象：`src/ao_shaping/drivers/ccd/miicam/driver.py`（942 行，保留）vs `src/ao_shaping/drivers/ccd/miicam_driver.py`（790 行，待删除）
 > 对照基准：官方 SDK 文档 `miicamsdk.20240728/doc/{en,hans}.html`
 > 结论要点：**`driver.py` 为正确、更新的实现，`miicam_driver.py` 应删除。**

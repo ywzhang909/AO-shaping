@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from PySide6.QtCore import QPoint, QRectF
-from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QApplication, QLabel, QScrollArea
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QImage, QPainter
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QScrollArea
 
 from ao_shaping.gui.mosquito_tracker.channels import (
     ChannelWeightConfig,
@@ -32,6 +34,7 @@ from ao_shaping.gui.mosquito_tracker.sources import (
     SIM_BASE_EXPOSURE_MS,
 )
 from ao_shaping.gui.mosquito_tracker.ui import (
+    SENSITIVITY_PRESETS,
     MosquitoImagePanel,
     MosquitoMonitorWindow,
 )
@@ -191,7 +194,16 @@ def _frame(analysis: FrameAnalysis, generation: int = 0) -> MonitorFrame:
 
 @pytest.fixture(scope="module")
 def qapp() -> QApplication:
-    return QApplication.instance() or QApplication([])
+    app = QApplication.instance() or QApplication([])
+    # offscreen 平台默认无字体；显式加载中文字体，让截图文字可读。
+    for font_path in (
+        r"C:\Windows\Fonts\msyh.ttc",
+        r"C:\Windows\Fonts\NotoSansSC-VF.ttf",
+    ):
+        if QFontDatabase.addApplicationFont(font_path) >= 0:
+            break
+    app.setFont(QFont("Microsoft YaHei", 9))
+    return app
 
 
 @pytest.fixture
@@ -294,26 +306,26 @@ def test_algorithm_card_removed_and_detection_params_collapsed(
     assert not any("算法口径" in text for text in texts)
     assert not any("归一　R = D/(255-B)" in text for text in texts)
 
-    # 默认收起：面板不可见、箭头朝右；预设与应用按钮留在外面。
-    assert window.param_toggle.isChecked() is False
-    assert window.param_panel.isHidden() is True
+    # 细参数收在模态对话框里；预设与应用按钮留在侧栏。
+    assert window.advanced_params_button.isVisibleTo(window)
+    assert window.advanced_dialog.isHidden() is True
     assert window.detection_preset_combo.isVisibleTo(window)
     assert window.apply_detection_params_button.isVisibleTo(window)
 
 
-def test_param_toggle_expands_without_changing_values_or_applying(
+def test_advanced_dialog_open_and_cancel_do_not_change_values_or_apply(
     window: MosquitoMonitorWindow, fake_worker: FakeWorker
 ) -> None:
-    """展开/收起只切可见性：不改数值、不调用 configure_detection。"""
+    """打开/取消对话框只切可见性：不改数值、不调用 configure_detection。"""
     before = {
         "thr": window.thr_spin.value(),
         "raw_floor": window.raw_floor_spin.value(),
         "min_area": window.min_area_spin.value(),
     }
-    window.param_toggle.setChecked(True)
-    assert window.param_panel.isHidden() is False
-    window.param_toggle.setChecked(False)
-    assert window.param_panel.isHidden() is True
+    dialog = _open_advanced(window)
+    assert dialog.isHidden() is False
+    dialog.cancel_button.click()
+    assert dialog.isHidden() is True
     after = {
         "thr": window.thr_spin.value(),
         "raw_floor": window.raw_floor_spin.value(),
@@ -821,7 +833,10 @@ def test_detection_controls_defaults_and_apply_dispatch(
     assert window.static_seconds_spin.value() == pytest.approx(UI_STATIC_SECONDS)
     assert window.static_seconds_spin.decimals() == 2
     assert window.static_frames_spin.value() == 15
-    assert window.background_mode_combo.currentData() == "static"
+    assert window.dynamic_background_check.text() == "动态建立背景"
+    assert window.dynamic_background_check.isChecked() is False
+    assert window.dynamic_background_hint.text() == "关闭后仅在打开相机时建立背景。"
+    assert window.dynamic_bg_frames_spin.isEnabled() is False
     assert window.dynamic_bg_frames_spin.value() == DEFAULT_CONFIG.dynamic_bg_frames
     assert window.dynamic_bg_frames_spin.suffix() == " 帧"
     assert window.dynamic_bg_frames_spin.minimum() == 5
@@ -850,14 +865,21 @@ def test_detection_controls_defaults_and_apply_dispatch(
     window.exposure_stable_mean_abs_spin.setValue(1.5)
     window.exposure_stable_seconds_spin.setValue(0.75)
     window.exposure_stable_frames_spin.setValue(18)
-    window.background_mode_combo.setCurrentIndex(
-        window.background_mode_combo.findData("dynamic")
-    )
+    window.dynamic_background_check.setChecked(True)
+    assert window.dynamic_bg_frames_spin.isEnabled() is True
     window.dynamic_bg_frames_spin.setValue(45)
     window.apply_detection_params_button.click()
 
     assert fake_worker.detection_calls == [
         {
+            "compute_backend": "cpu",
+            "thresholds_enabled": True,
+            "size_constraints_enabled": True,
+            "exposure_gain_limits_enabled": True,
+            "association_gates_enabled": True,
+            "motion_limits_enabled": True,
+            "exposure_guard_limits_enabled": True,
+            "debug_log_every_enabled": True,
             "thr": 0.45,
             "raw_floor": 12.5,
             "noise_floor_k": 9.5,
@@ -891,6 +913,7 @@ def test_detection_controls_defaults_and_apply_dispatch(
             "exposure_normalize": True,
             "exposure_gain_min": 0.35,
             "exposure_gain_max": 2.5,
+            "exposure_guard_mean_abs": 6.0,
             "residual_sigma_enabled": True,
             "residual_sigma_window": 30,
             "residual_sigma_min": 0.5,
@@ -904,6 +927,9 @@ def test_detection_controls_defaults_and_apply_dispatch(
             "anomaly_threshold": 12.0,
             "bg_bright_enabled": True,
             "bg_bright_max": 240,
+            "texture_gate_enabled": True,
+            "texture_min_ratio": 3.0,
+            "texture_pad": 7,
             "frame_bright_enabled": True,
             "frame_saturated_enabled": True,
             "frame_bright_max": 200,
@@ -918,9 +944,14 @@ def test_detection_controls_defaults_and_apply_dispatch(
             "gamma": 0.55,
             "headroom_min": 8,
             "bg_min_frames": 20,
+            "spot_detector_enabled": False,
+            "scene_background_mode": "legacy",
+            "scene_analysis_enabled": False,
+            "association_mode": "greedy",
+            "foreign_tracker_enabled": False,
         }
     ]
-    assert window.hint_label.text() == "检测参数已应用，正在重建冻结背景"
+    assert window.hint_label.text() == "检测参数已应用，背景已保留"
 
 
 def test_jitter_preset_fills_controls_and_updates_readout(
@@ -946,7 +977,8 @@ def test_jitter_preset_fills_controls_and_updates_readout(
         JITTER_CONFIG.max_speed_px_s
     )
     assert window.target_lock_check.isChecked() == JITTER_CONFIG.target_lock
-    assert window.background_mode_combo.currentData() == "static"
+    assert window.dynamic_background_check.isChecked() == JITTER_CONFIG.dynamic_background
+    assert window.dynamic_bg_frames_spin.isEnabled() is False
     assert window.dynamic_bg_frames_spin.value() == DEFAULT_CONFIG.dynamic_bg_frames
     assert fake_worker.detection_calls == []
 
@@ -983,10 +1015,10 @@ def test_detection_branch_combos_and_switches_dispatch(
         (window.residual_mode_combo, "median_blur"),
         (window.exposure_mode_combo, "raw"),
         (window.frame_gate_combo, "off"),
-        (window.background_mode_combo, "dynamic"),
         (window.core_mode_combo, "off"),
     ):
         combo.setCurrentIndex(combo.findData(data))
+    window.dynamic_background_check.setChecked(True)
     window.noise_floor_check.setChecked(False)
     window.residual_sigma_check.setChecked(False)
     window.gain_rate_check.setChecked(False)
@@ -1056,7 +1088,8 @@ def test_detection_config_round_trip_fills_controls_and_dispatches(
     assert window.exposure_mode_combo.currentData() == "raw"
     assert window.frame_gate_combo.currentData() == "saturated"
     assert window.core_mode_combo.currentData() == "off"
-    assert window.background_mode_combo.currentData() == "static"
+    assert window.dynamic_background_check.isChecked() is False
+    assert window.dynamic_bg_frames_spin.isEnabled() is False
     assert window.noise_floor_check.isChecked() is False
     assert window.enhance_contrast_check.isChecked() is True
     assert window.debug_log_check.isChecked() is True
@@ -1494,6 +1527,174 @@ def test_apply_channel_weights_invalid_does_not_save(
     assert load_channel_config(default_channel_config_path()).mode == "gray"
 
 
+def test_optional_branch_controls_defaults_and_hints(
+    window: MosquitoMonitorWindow,
+) -> None:
+    """新增可选分支默认选中原路径，中文标签与提示均已挂上。"""
+    assert window.spot_detector_check.isChecked() is False
+    assert window.scene_background_combo.currentData() == "legacy"
+    assert window.scene_analysis_check.isChecked() is False
+    assert window.association_combo.currentData() == "greedy"
+    assert window.foreign_tracker_check.isChecked() is False
+    for control in (
+        window.spot_detector_check,
+        window.scene_background_combo,
+        window.scene_analysis_check,
+        window.association_combo,
+        window.foreign_tracker_check,
+    ):
+        assert control.toolTip(), "可选分支控件必须有中文提示"
+    assert window.spot_detector_check.text().endswith("（默认关闭）")
+
+
+def test_optional_branch_controls_load_and_dispatch(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """回填与下发覆盖全部新增分支；关闭复位也必须显式下发。"""
+    cfg = replace(
+        DEFAULT_CONFIG,
+        spot_detector_enabled=True,
+        scene_background_mode="mog2",
+        scene_analysis_enabled=True,
+        association_mode="shake",
+        foreign_tracker_enabled=True,
+    )
+    window._load_detection_config(cfg)
+    assert window.spot_detector_check.isChecked() is True
+    assert window.scene_background_combo.currentData() == "mog2"
+    assert window.scene_analysis_check.isChecked() is True
+    assert window.association_combo.currentData() == "shake"
+    assert window.foreign_tracker_check.isChecked() is True
+
+    window.apply_detection_params()
+    sent = fake_worker.detection_calls[-1]
+    assert sent["spot_detector_enabled"] is True
+    assert sent["scene_background_mode"] == "mog2"
+    assert sent["scene_analysis_enabled"] is True
+    assert sent["association_mode"] == "shake"
+    assert sent["foreign_tracker_enabled"] is True
+
+    window._load_detection_config(DEFAULT_CONFIG)
+    window.apply_detection_params()
+    sent = fake_worker.detection_calls[-1]
+    assert sent["spot_detector_enabled"] is False
+    assert sent["scene_background_mode"] == "legacy"
+    assert sent["scene_analysis_enabled"] is False
+    assert sent["association_mode"] == "greedy"
+    assert sent["foreign_tracker_enabled"] is False
+    assert sent["compute_backend"] == "cpu"
+    assert sent["texture_gate_enabled"] is True
+    assert sent["exposure_guard_mean_abs"] == pytest.approx(
+        DEFAULT_CONFIG.exposure_guard_mean_abs
+    )
+
+
+def test_numeric_switch_controls_load_and_dispatch(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """7 个数值约束开关的回填、下发与恢复默认全部走声明式行表。"""
+    fields = (
+        "thresholds_enabled",
+        "size_constraints_enabled",
+        "exposure_gain_limits_enabled",
+        "association_gates_enabled",
+        "motion_limits_enabled",
+        "exposure_guard_limits_enabled",
+        "debug_log_every_enabled",
+    )
+    checks = (
+        "thresholds_check",
+        "size_constraints_check",
+        "exposure_gain_limits_check",
+        "association_gates_check",
+        "motion_limits_check",
+        "exposure_guard_limits_check",
+        "debug_log_every_check",
+    )
+    # 默认值回填：复选框全勾选。
+    window._load_detection_config(DEFAULT_CONFIG)
+    for check in checks:
+        assert getattr(window, check).isChecked() is True
+
+    # 关闭态回填 + 下发。
+    cfg_off = replace(DEFAULT_CONFIG, **{field: False for field in fields})
+    window._load_detection_config(cfg_off)
+    for check in checks:
+        assert getattr(window, check).isChecked() is False
+    window.apply_detection_params()
+    sent = fake_worker.detection_calls[-1]
+    for field in fields:
+        assert sent[field] is False
+
+    # 恢复默认：回填勾选 + 下发 True。
+    window._load_detection_config(DEFAULT_CONFIG)
+    for check in checks:
+        assert getattr(window, check).isChecked() is True
+    window.apply_detection_params()
+    sent = fake_worker.detection_calls[-1]
+    for field in fields:
+        assert sent[field] is True
+
+
+def test_legacy_config_missing_numeric_switch_fields_falls_back_to_defaults(
+    window: MosquitoMonitorWindow,
+) -> None:
+    """旧预设缺 7 个数值开关字段时按 DetectionConfig 默认值（True）回填。"""
+    new_fields = {
+        "thresholds_enabled",
+        "size_constraints_enabled",
+        "exposure_gain_limits_enabled",
+        "association_gates_enabled",
+        "motion_limits_enabled",
+        "exposure_guard_limits_enabled",
+        "debug_log_every_enabled",
+    }
+    legacy = SimpleNamespace(
+        **{
+            key: value
+            for key, value in vars(DEFAULT_CONFIG).items()
+            if key not in new_fields
+        }
+    )
+    window._load_detection_config(legacy)
+    for check in (
+        "thresholds_check",
+        "size_constraints_check",
+        "exposure_gain_limits_check",
+        "association_gates_check",
+        "motion_limits_check",
+        "exposure_guard_limits_check",
+        "debug_log_every_check",
+    ):
+        assert getattr(window, check).isChecked() is True
+
+
+def test_legacy_config_missing_branch_fields_falls_back_to_defaults(
+    window: MosquitoMonitorWindow,
+) -> None:
+    """旧配置缺新增字段时按默认值回填，不抛 AttributeError。"""
+    new_fields = {
+        "spot_detector_enabled",
+        "scene_background_mode",
+        "scene_analysis_enabled",
+        "association_mode",
+        "foreign_tracker_enabled",
+    }
+    legacy = SimpleNamespace(
+        **{
+            key: value
+            for key, value in vars(DEFAULT_CONFIG).items()
+            if key not in new_fields
+        }
+    )
+    window._load_detection_config(legacy)
+    assert window.spot_detector_check.isChecked() is False
+    assert window.scene_background_combo.currentData() == "legacy"
+    assert window.scene_analysis_check.isChecked() is False
+    assert window.association_combo.currentData() == "greedy"
+    assert window.foreign_tracker_check.isChecked() is False
+
+
 def test_channel_mode_combo_maps_presets(window: MosquitoMonitorWindow) -> None:
     # 每个预设 key 都在下拉里，且 gray/auto 直接映射。
     for key in ("gray", "equal", "b", "g", "r", "warm_red", "cool_blue", "auto", "custom"):
@@ -1502,3 +1703,132 @@ def test_channel_mode_combo_maps_presets(window: MosquitoMonitorWindow) -> None:
     assert window.channel_mode_combo.currentData() == "auto"
     window._sync_channel_controls(ChannelWeightConfig(mode="gray"))
     assert window.channel_mode_combo.currentData() == "gray"
+
+
+# ------------------------------------------------------------- 高级参数对话框
+def _open_advanced(window: MosquitoMonitorWindow):
+    """非阻塞打开模态对话框，并返回对话框供断言访问。"""
+    dialog = window.request_advanced_params()
+    QApplication.processEvents()
+    return dialog
+
+
+def test_advanced_dialog_syncs_current_values_and_accept_dispatches(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    cfg = replace(DEFAULT_CONFIG, thr=0.41, raw_floor=13.0)
+    window._load_detection_config(cfg)
+    dialog = _open_advanced(window)
+    assert dialog.tabs.count() == 4
+    assert dialog._value("thr_spin") == pytest.approx(0.41)
+    assert dialog._value("raw_floor_spin") == pytest.approx(13.0)
+    assert window.thr_spin.isVisible() is True
+    assert fake_worker.detection_calls == []
+
+    window.thr_spin.setValue(0.77)
+    assert fake_worker.detection_calls == []
+    dialog.ok_button.click()
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    assert fake_worker.detection_calls[-1]["thr"] == pytest.approx(0.77)
+
+
+def test_advanced_dialog_cancel_restores_values(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    window._load_detection_config(replace(DEFAULT_CONFIG, thr=0.4, gate_px=33.0))
+    dialog = _open_advanced(window)
+    window.thr_spin.setValue(0.9)
+    window.noise_floor_check.setChecked(False)
+    window.gate_px_spin.setValue(77.0)
+    dialog.cancel_button.click()
+    assert dialog.result() == QDialog.DialogCode.Rejected
+    assert window.thr_spin.value() == pytest.approx(0.4)
+    assert window.noise_floor_check.isChecked() is True
+    assert window.gate_px_spin.value() == pytest.approx(33.0)
+    assert fake_worker.detection_calls == []
+
+
+def test_advanced_dialog_reset_current_page_only(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    window._load_detection_config(replace(DEFAULT_CONFIG, thr=0.44, gate_px=91.0))
+    dialog = _open_advanced(window)
+    dialog.tabs.setCurrentIndex(0)
+    dialog.reset_button.click()
+    assert window.thr_spin.value() == pytest.approx(DEFAULT_CONFIG.thr)
+    assert window.noise_floor_k_spin.value() == pytest.approx(DEFAULT_CONFIG.noise_floor_k)
+    assert window.gate_px_spin.value() == pytest.approx(91.0)
+    assert fake_worker.detection_calls == []
+    dialog.cancel_button.click()
+    assert window.thr_spin.value() == pytest.approx(0.44)
+
+
+@pytest.mark.parametrize("key", ("low", "standard", "high"))
+def test_sensitivity_preset_maps_fields_without_touching_others(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker, key: str
+) -> None:
+    mapping = next(item[2] for item in SENSITIVITY_PRESETS if item[0] == key)
+    min_area_before = window.min_area_spin.value()
+    gate_before = window.gate_px_spin.value()
+    index = window.sensitivity_combo.findData(key)
+    assert index >= 0
+    window.sensitivity_combo.setCurrentIndex(index)
+    for field, value in mapping.items():
+        assert getattr(window, f"{field}_spin").value() == pytest.approx(value)
+    assert window.min_area_spin.value() == min_area_before
+    assert window.gate_px_spin.value() == gate_before
+    assert fake_worker.detection_calls == []
+
+    window.apply_detection_params()
+    sent = fake_worker.detection_calls[-1]
+    for field, value in mapping.items():
+        assert sent[field] == pytest.approx(value)
+
+
+def test_advanced_dialog_fits_1280x800_without_horizontal_scrollbar(
+    window: MosquitoMonitorWindow,
+) -> None:
+    window.resize(1280, 800)
+    window.show()
+    QApplication.processEvents()
+    dialog = _open_advanced(window)
+    assert dialog.width() <= 1280
+    assert dialog.height() <= 800
+    for index in range(dialog.tabs.count()):
+        dialog.tabs.setCurrentIndex(index)
+        QApplication.processEvents()
+        scroll = dialog.tabs.widget(index)
+        assert isinstance(scroll, QScrollArea)
+        assert scroll.horizontalScrollBar().maximum() == 0
+    sidebar = window.findChild(QScrollArea, "sidebarScroll")
+    assert sidebar is not None
+    assert sidebar.horizontalScrollBar().maximum() == 0
+    dialog.cancel_button.click()
+
+
+def test_offscreen_screenshots_are_saved(window: MosquitoMonitorWindow) -> None:
+    """离屏渲染主窗口与四页对话框，作为交互改版的可复核证据。"""
+    output = (
+        Path(__file__).resolve().parents[4]
+        / "data"
+        / "debug"
+        / "mosquito_ui_ux_20261219"
+    )
+    output.mkdir(parents=True, exist_ok=True)
+    window.resize(1280, 800)
+    window.show()
+    QApplication.processEvents()
+    assert window.grab().save(str(output / "main_window_1280x800.png"))
+    sidebar = window.findChild(QScrollArea, "sidebarScroll")
+    anchor = window.sensitivity_combo.mapTo(sidebar.widget(), QPoint(0, 0))
+    sidebar.verticalScrollBar().setValue(max(0, anchor.y() - 20))
+    QApplication.processEvents()
+    assert window.grab().save(str(output / "main_detection_card_1280x800.png"))
+    dialog = _open_advanced(window)
+    for index, name in enumerate(("threshold", "gate", "exposure", "enhance")):
+        dialog.tabs.setCurrentIndex(index)
+        QApplication.processEvents()
+        assert dialog.grab().save(
+            str(output / f"advanced_tab_{index + 1}_{name}.png")
+        )
+    dialog.cancel_button.click()

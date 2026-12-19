@@ -81,6 +81,25 @@ import cv2
 import numpy as np
 from loguru import logger
 
+from ao_shaping.gui.mosquito_tracker.association import (
+    AssociationConfig,
+    KalmanXY,
+    TrackState,
+    associate,
+    estimate_global_translation,
+)
+from ao_shaping.gui.mosquito_tracker.foreign_tracker import (
+    ForeignAlert,
+    ForeignObjectTracker,
+)
+from ao_shaping.gui.mosquito_tracker.scene_analysis import SceneAnalyzer
+from ao_shaping.gui.mosquito_tracker.scene_background import (
+    SceneBackground,
+    SceneBackgroundConfig,
+)
+from ao_shaping.gui.mosquito_tracker.spot_detector import Spot, SpotDetector
+from ao_shaping.utils.image import background_ops, region_ops
+
 #: 曝光突变判定的抽样步长（权威实现同值）。
 EXPOSURE_SAMPLE_STRIDE = 4
 
@@ -96,6 +115,12 @@ _CLAHE_CACHE_LIMIT = 8
 @dataclass(frozen=True)
 class DetectionConfig:
     """冻结背景检测与跟踪参数；默认值即权威实现文档记录的默认值。"""
+
+    # 计算后端（阈值/增强/背景/连通域等已接入 utils.image 算子的执行位置）。
+    # 默认 "cpu"：与历史上纯 numpy/OpenCV 实现逐位等价，保证权威 AVI 逐帧一致；
+    # "gpu" 强制 CUDA，"auto" 按 CUDA 可用性选择（算子内部不可用时自动回退 CPU）。
+    # utils 的 auto 只看 CUDA 可用性、不看尺寸/传输开销；CPU 更快的算子显式写 "cpu"。
+    compute_backend: str = "cpu"
 
     # 背景
     bg_frames: int = 360  # 60 fps 下 6 s 预卷
@@ -119,6 +144,13 @@ class DetectionConfig:
     # 也不低于 8 灰度）；权威 AVI 真目标窗口命中 111→105（thr 0.32）→102（+8）。
     raw_floor: float = 8.0
     headroom_min: int = 8
+    # 数值门限组总开关。关闭后该组不参与判定，默认开启保持历史语义。
+    thresholds_enabled: bool = True
+    size_constraints_enabled: bool = True
+    exposure_gain_limits_enabled: bool = True
+    association_gates_enabled: bool = True
+    motion_limits_enabled: bool = True
+    exposure_guard_limits_enabled: bool = True
     # 背景噪声自适应底噪：帧间残差还须 >= noise_floor_k × 背景帧估计的时间噪声σ。
     # 依据（MiiCam 30 ms 实测，2688×1520）：时间σ≈2.6–2.9 灰度；thr=0.30 在背景
     # ≈50 时等效 raw≈23，6σ≈16–17 进一步压低低背景区域的 1 px 连通域。
@@ -138,9 +170,9 @@ class DetectionConfig:
     # 预卷内的时间 σ 会把「光照/曝光整体涨落」误当成噪声：模拟 ±15% 正弦增益抖动
     # 时 σ 由 2.46 升到 2.97–5.37，noise_floor_k(8)·σ 与 noise_area_k(6)·σ² 一起把
     # 真机尺度的 9×9 目标整块滤掉（检测率 0.95 → 0.22 → 0.00/帧）。改为：
-    #   1) ``exposure_gain(frame, bg)`` 用抽样中值比估计整帧增益 g(t)，残差按
-    #      ``I - g(t)·B`` 计算，增益抖落即被抵消（g(t) 估计本身只用背景，目标面积
-    #      占比 <0.1% 时中值几乎不受影响）；
+    #   1) ``exposure_gain(frame, bg)`` 用抽样亮度加权最小二乘比估计整帧增益 g(t)，
+    #      残差按 ``I - g(t)·B`` 计算，增益抖落即被抵消（g(t) 估计只由亮度加权，
+    #      目标面积占比 <0.1% 时几乎不受影响；暗场量化跳不动亮像素主导的估计）；
     #   2) ``residual_noise_sigma`` 只看最近 ``residual_sigma_window`` 帧残差的
     #      MAD，得到当前真实噪声，不受预卷期内光照波动污染（实测 ±35% 抖动下
     #      残差时间 σ 恒为 2.97，与 0% 抖动一致）。
@@ -169,6 +201,15 @@ class DetectionConfig:
     gain_rate_enabled: bool = True
     gain_rate_k: float = 60.0
     gain_rate_alpha: float = 0.2
+
+    # ---- 可选算子分支（默认关闭或选原路径；仅在显式选择时改变链路）----
+    # 所有分支只加在既有判定/跟踪链路之上：双帧确认、预测只用于关联、速度/位移
+    # 硬门限、多帧静止拒绝、目标锁定与曝光跳变前基线撤销均不回退。
+    spot_detector_enabled: bool = False
+    scene_background_mode: str = "legacy"  # legacy | mean | mog2
+    scene_analysis_enabled: bool = False
+    association_mode: str = "greedy"  # greedy | global | shake
+    foreign_tracker_enabled: bool = False
 
     # ---- 画面对比度增强（默认关闭，不动原始帧；只作用于送进检测链路的副本）----
     # CLAHE 分块直方图均衡：把被微弱残差占据的低动态范围摊开到 0..255，让弱目标
@@ -199,6 +240,7 @@ class DetectionConfig:
     debug_log: bool = False
     # 每 N 帧打一条，避免高帧率刷屏。
     debug_log_every: int = 1
+    debug_log_every_enabled: bool = True
 
     # 连通域过滤；min_area 同时也是面积下限的绝对值（σ≈0 时的下限）。
     # 2026-12-18：1→2，拒绝单像素孤点（USB 静态空场误检里 1 px 占多数）。
@@ -225,6 +267,19 @@ class DetectionConfig:
     # 帧亮度/饱和两道门控的独立开关；默认开启，与既有哨兵值口径并存。
     frame_bright_enabled: bool = True
     frame_saturated_enabled: bool = True
+    # ---- 局部纹理相对残差门控（2026-12-19，抑制冻结背景高纹理区的静态反光误检）----
+    # 定点反光/背景边缘在相邻帧间只抖动 1–2 灰度，却在金属导轨、线缆、标签等
+    # 高纹理区持续产生 2–6 px、原始残差 D≈10–40 的连通域；真实前景目标相对同一
+    # 局部背景是突出异常。判据：连通域峰值原始残差 D_max 须
+    # ``>= texture_min_ratio × (局部背景结构尺度 + 1)``；结构尺度取背景图在连通域
+    # 外扩 texture_pad 像素邻域内的 ``max(灰度 std, Sobel 梯度幅值 p90)``——std 覆盖
+    # 随机纹理，梯度 p90 覆盖低 std 但高边缘对比的细亮线/导轨（UVC 误检
+    # raw/(grad_p90+1) 最大 1.07，AVI 真目标最小 6.8；raw/(std+1) 分别为 6.69 / 22.67）。
+    # 全暗平坦背景（结构尺度≈0）退化为 D_max >= texture_min_ratio，不会误伤暗底真目标；
+    # 关闭开关后等价旧行为。
+    texture_gate_enabled: bool = True
+    texture_min_ratio: float = 3.0
+    texture_pad: int = 7
     # 核心重定位开关：关闭后超尺寸连通域一律丢弃；开启时仍按 core_frac<1 生效。
     core_relocate_enabled: bool = True
     # 头部核心重定位：1.0 = 关闭（超尺寸连通域照旧丢弃）；<1.0 时对超过 max_dim
@@ -287,6 +342,12 @@ class DetectionConfig:
 
     def validate(self) -> None:
         for name in (
+            "thresholds_enabled",
+            "size_constraints_enabled",
+            "exposure_gain_limits_enabled",
+            "association_gates_enabled",
+            "motion_limits_enabled",
+            "exposure_guard_limits_enabled",
             "noise_floor_enabled",
             "residual_sigma_enabled",
             "gain_rate_enabled",
@@ -294,11 +355,22 @@ class DetectionConfig:
             "bg_bright_enabled",
             "frame_bright_enabled",
             "frame_saturated_enabled",
+            "texture_gate_enabled",
             "core_relocate_enabled",
             "exposure_jump_recovery_enabled",
+            "debug_log_every_enabled",
+            "spot_detector_enabled",
+            "scene_analysis_enabled",
+            "foreign_tracker_enabled",
         ):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} 必须是布尔值")
+        if self.scene_background_mode not in ("legacy", "mean", "mog2"):
+            raise ValueError("scene_background_mode 必须是 legacy / mean / mog2")
+        if self.association_mode not in ("greedy", "global", "shake"):
+            raise ValueError("association_mode 必须是 greedy / global / shake")
+        if self.compute_backend not in ("auto", "cpu", "gpu"):
+            raise ValueError("compute_backend 必须是 auto / cpu / gpu")
         if self.bg_frames < self.bg_min_frames:
             raise ValueError("bg_frames 不能小于 bg_min_frames")
         if self.bg_min_frames < 1:
@@ -351,6 +423,10 @@ class DetectionConfig:
             raise ValueError("saturated_gray 必须在 [0, 255]")
         if not 0.0 <= self.frame_saturated_frac <= 1.0:
             raise ValueError("frame_saturated_frac 必须在 [0, 1] 内")
+        if not math.isfinite(self.texture_min_ratio) or self.texture_min_ratio < 0:
+            raise ValueError("texture_min_ratio 必须为非负有限数")
+        if isinstance(self.texture_pad, bool) or not isinstance(self.texture_pad, int) or self.texture_pad < 0:
+            raise ValueError("texture_pad 必须为非负整数")
         if not 0.0 < self.core_frac <= 1.0:
             raise ValueError("core_frac 必须在 (0, 1] 内")
         if not math.isfinite(self.enhance_clip_limit) or self.enhance_clip_limit <= 0:
@@ -436,7 +512,11 @@ def speed_gate_limits(
       ``(min_displacement_px, max_displacement_px)``。
     """
     if fps is not None and fps > 0:
+        if not cfg.motion_limits_enabled:
+            return (0.0, float("inf"))
         return (cfg.min_speed_px_s / fps, cfg.max_speed_px_s / fps)
+    if not cfg.motion_limits_enabled:
+        return (0.0, float("inf"))
     return (cfg.min_displacement_px, cfg.max_displacement_px)
 
 
@@ -524,7 +604,9 @@ def build_background(
     return acc.build(cfg, row_band=row_band)
 
 
-def _median_contiguous(hwn: np.ndarray, *, row_band: int = 16) -> np.ndarray:
+def _median_contiguous(
+    hwn: np.ndarray, *, row_band: int = 16, backend: str = "cpu"
+) -> np.ndarray:
     """``(H, W, N)`` C 连续 uint8 栈的逐像素中值，与 ``np.median(...).astype(np.uint8)`` 逐像素一致。
 
     分区沿**连续末轴**推进，内存访问局部性最优（``np.partition`` 的整行
@@ -536,6 +618,11 @@ def _median_contiguous(hwn: np.ndarray, *, row_band: int = 16) -> np.ndarray:
     hi_k = n // 2
     lo_k = hi_k if n % 2 else hi_k - 1
     kth = [hi_k] if lo_k == hi_k else [lo_k, hi_k]
+    if backend == "gpu":
+        # (H, W, N) 连续栈 → utils 的 (N, H, W)，moveaxis 回看仍是 C 连续视图。
+        return background_ops.median_uint8(
+            np.moveaxis(hwn, -1, 0), row_band=row_band, backend="gpu"
+        )
     image = np.empty((height, width), dtype=np.uint8)
     for y0 in range(0, height, row_band):
         y1 = min(height, y0 + row_band)
@@ -550,7 +637,9 @@ def _median_contiguous(hwn: np.ndarray, *, row_band: int = 16) -> np.ndarray:
     return image
 
 
-def median_uint8(stack: np.ndarray, *, row_band: int = 16) -> np.ndarray:
+def median_uint8(
+    stack: np.ndarray, *, row_band: int = 16, backend: str = "cpu"
+) -> np.ndarray:
     """``(N, H, W)`` uint8 栈的逐像素中值，与 ``np.median(...).astype(np.uint8)`` 逐像素一致。
 
     偶数 N 时 ``np.median`` 取两中间值的 float64 均值再截断，等价于整数
@@ -561,10 +650,14 @@ def median_uint8(stack: np.ndarray, *, row_band: int = 16) -> np.ndarray:
     n, height, width = stack.shape
     if n < 1:
         raise ValueError("栈为空，无法求中值")
-    return _median_contiguous(stack.transpose(1, 2, 0), row_band=row_band)
+    return _median_contiguous(
+        stack.transpose(1, 2, 0), row_band=row_band, backend=backend
+    )
 
 
-def _mode_contiguous(hwn: np.ndarray, *, row_band: int = 16) -> np.ndarray:
+def _mode_contiguous(
+    hwn: np.ndarray, *, row_band: int = 16, backend: str = "cpu"
+) -> np.ndarray:
     """``(H, W, N)`` C 连续 uint8 栈的逐像素众数（平局取并列值中位数）。
 
     众数定义：出现次数最多的灰度值。若多个灰度值并列最高频（如均匀分布时
@@ -578,6 +671,10 @@ def _mode_contiguous(hwn: np.ndarray, *, row_band: int = 16) -> np.ndarray:
     height, width, n = hwn.shape
     if n < 1:
         raise ValueError("栈为空，无法求众数")
+    if backend == "gpu":
+        return background_ops.mode_uint8(
+            np.moveaxis(hwn, -1, 0), row_band=row_band, backend="gpu"
+        )
     image = np.empty((height, width), dtype=np.uint8)
     for y0 in range(0, height, row_band):
         y1 = min(height, y0 + row_band)
@@ -619,7 +716,9 @@ def _mode_contiguous(hwn: np.ndarray, *, row_band: int = 16) -> np.ndarray:
     return image
 
 
-def mode_uint8(stack: np.ndarray, *, row_band: int = 16) -> np.ndarray:
+def mode_uint8(
+    stack: np.ndarray, *, row_band: int = 16, backend: str = "cpu"
+) -> np.ndarray:
     """``(N, H, W)`` uint8 栈的逐像素众数；平局取并列值整数中位数。
 
     ``transpose`` 为零拷贝视图，逐行带在末轴上排序（同 :func:`median_uint8`）。
@@ -632,7 +731,9 @@ def mode_uint8(stack: np.ndarray, *, row_band: int = 16) -> np.ndarray:
         raise ValueError("栈为空，无法求众数")
     if stack.dtype != np.uint8:
         raise ValueError(f"众数栈必须是 uint8，收到 {stack.dtype}")
-    return _mode_contiguous(stack.transpose(1, 2, 0), row_band=row_band)
+    return _mode_contiguous(
+        stack.transpose(1, 2, 0), row_band=row_band, backend=backend
+    )
 
 
 def build_mode_background(
@@ -648,7 +749,7 @@ def build_mode_background(
         )
     if stack.shape[-1] < 1:
         raise ValueError("栈为空，无法求众数")
-    image = _mode_contiguous(stack, row_band=row_band)
+    image = _mode_contiguous(stack, row_band=row_band, backend=cfg.compute_backend)
     noise_sigma = _estimate_noise_sigma(stack, image, row_band=row_band)
     return _make_background(
         image, cfg, n_frames=int(stack.shape[-1]), noise_sigma=noise_sigma
@@ -791,7 +892,11 @@ class BackgroundAccumulator:
             raise ValueError(
                 f"预卷帧不足：需要 >= {cfg.bg_min_frames} 帧，实际 {self._count} 帧"
             )
-        image = _median_contiguous(self._stack[..., : self._count], row_band=row_band)
+        image = _median_contiguous(
+            self._stack[..., : self._count],
+            row_band=row_band,
+            backend=cfg.compute_backend,
+        )
         noise_sigma = _estimate_noise_sigma(
             self._stack[..., : self._count], image, row_band=row_band
         )
@@ -838,7 +943,7 @@ def _make_background(
     image = np.ascontiguousarray(image, dtype=np.uint8)
     bg_f = image.astype(np.float32)
     headroom = 255.0 - bg_f
-    supported = headroom > float(cfg.headroom_min)
+    supported = (not cfg.thresholds_enabled) | (headroom > float(cfg.headroom_min))
     inv_headroom = np.where(supported, 1.0 / (headroom + 1e-6), 0.0).astype(np.float32)
     stats = (
         int(np.percentile(image, 1)),
@@ -1027,20 +1132,28 @@ def exposure_gain(
     cfg: DetectionConfig = DEFAULT_CONFIG,
     stride: int = EXPOSURE_SAMPLE_STRIDE,
 ) -> float:
-    """整帧曝光/照明增益 ``g = median(I) / median(B)``（抽样，夹在配置区间内）。
+    """整帧曝光/照明增益 ``g = Σ(I·B) / Σ(B²)``（抽样，夹在配置区间内）。
 
-    中值只由背景像素决定：目标面积占比 <0.1% 时对它无影响。抽到全黑（中值 0）等
-    退化情形回退 1.0，不做任何归一。
+    用亮度加权的**最小二乘比值**而不是中值比：暗场中位灰度只有 6–8 个离散值，
+    中值比会随 1 个灰度的量化跳动估出 0.857/1.143 的伪增益，按 ``g·B`` 相减后
+    把亮背景结构整体抬高或压低 14%，在高纹理区凭空放大出大量残差。最小二乘对
+    亮像素加权（B² 权重），暗区量化跳动的贡献可忽略；实测静态 UVC 帧估计稳定在
+    0.995–1.003（中值比 0.857–1.333）。抽到全黑（``Σ(B²)=0``）等退化情形回退
+    1.0，不做任何归一；目标面积占比 <0.1% 时对估计无影响。
     """
     if not cfg.exposure_normalize:
         return 1.0
     step = max(1, int(stride))
     span = (slice(None, None, step),) * 2
-    cur = float(np.median(frame[span]))
-    ref = float(np.median(bg.image[span]))
-    if cur <= 0.0 or ref <= 0.0:
+    cur = frame[span].astype(np.float64, copy=False)
+    ref = bg.as_float[span].astype(np.float64, copy=False)
+    denom = float(np.dot(ref.ravel(), ref.ravel()))
+    if denom <= 0.0:
         return 1.0
-    return float(np.clip(cur / ref, cfg.exposure_gain_min, cfg.exposure_gain_max))
+    num = float(np.dot(cur.ravel(), ref.ravel()))
+    if num <= 0.0:
+        return 1.0
+    return float(np.clip(num / denom, cfg.exposure_gain_min, cfg.exposure_gain_max) if cfg.exposure_gain_limits_enabled else num / denom)
 
 
 def residual_noise_sigma(
@@ -1112,7 +1225,7 @@ def background_brightness_offset(
 
 def raw_floor_threshold(bg: Background, cfg: DetectionConfig) -> float:
     """双门限里的绝对残差门限 D：``max(raw_floor, noise_floor_k·σ)``。"""
-    raw_floor = float(cfg.raw_floor)
+    raw_floor = float(cfg.raw_floor) if cfg.thresholds_enabled else 0.0
     if cfg.noise_floor_enabled and cfg.noise_floor_k > 0 and bg.noise_sigma > 0:
         raw_floor = max(raw_floor, float(cfg.noise_floor_k) * bg.noise_sigma)
     return raw_floor
@@ -1157,7 +1270,7 @@ def mask_from_residuals(
     这是最基础的静态口径（``D_eff = raw_floor_threshold``），保持向后兼容；
     判定链路实际使用的条目请用 :func:`detection_criteria`，它有唯一实现。
     """
-    return (enhanced >= cfg.thr) & (raw >= raw_floor_threshold(bg, cfg))
+    return ((enhanced >= cfg.thr) if cfg.thresholds_enabled else np.ones_like(enhanced, dtype=bool)) & ((raw >= raw_floor_threshold(bg, cfg)) if cfg.thresholds_enabled else np.ones_like(raw, dtype=bool))
 
 
 #: 判定链路（:func:`detect` 与 :class:`DetectorPipeline.analyze` 的 ``processed``）
@@ -1227,7 +1340,7 @@ def _detection_criteria_sparse(
     ratio_vals = raw[rows, cols] * bg.inv_headroom[rows, cols]
     ratio_vals = np.minimum(ratio_vals, np.float32(1.0))
     values = np.power(ratio_vals, cfg.gamma)
-    keep = values >= np.float32(cfg.thr)
+    keep = (values >= np.float32(cfg.thr)) if cfg.thresholds_enabled else np.ones(values.shape, dtype=bool)
     mask = np.zeros(raw.shape, dtype=bool)
     mask[rows[keep], cols[keep]] = True
     enhanced[rows[keep], cols[keep]] = values[keep]
@@ -1251,7 +1364,7 @@ def _dual_threshold_mask(
     coarse = raw >= floor
     if not bool(coarse.any()):
         return np.zeros(raw.shape, dtype=bool)
-    return coarse & (enhanced >= cfg.thr)
+    return coarse & ((enhanced >= cfg.thr) if cfg.thresholds_enabled else np.ones_like(enhanced, dtype=bool))
 
 
 def detection_mask(
@@ -1303,7 +1416,7 @@ def detect(
         sigma_res=sigma_res,
         gain_rate=gain_rate,
     )
-    detections = _detections_from_mask(mask, frame, enhanced, bg, cfg)
+    detections = _detections_from_mask(mask, frame, enhanced, bg, cfg, raw=raw)
     if return_maps:
         return detections, raw
     return detections
@@ -1315,15 +1428,21 @@ def detect_from_criteria(
     enhanced: np.ndarray,
     background: Background,
     cfg: DetectionConfig = DEFAULT_CONFIG,
+    *,
+    raw: np.ndarray | None = None,
+    gain: float = 1.0,
 ) -> list[Detection]:
     """把 :func:`detection_criteria` 的结果直接转成检测列表（不再重算残差）。
 
     实时链路上 ``analyze`` 已判定一次；再调 :func:`detect` 会把整条残差链路
     （全分辨率减法、gamma、双门限）按同一参数算第二遍。这里复用 ``mask``、
     原始帧、``enhanced`` 与 :class:`Background`，结果与 ``detect(..., return_maps=False)``
-    逐项一致——``_detections_from_mask`` 不读取 ``raw``。
+    逐项一致。``raw`` / ``gain`` 供局部纹理相对残差门控读取连通域峰值残差；
+    未传 ``raw`` 时仅按 ``gain`` 在连通域内补算该峰值（不重算整幅残差）。
     """
-    return _detections_from_mask(mask, enhanced_frame, enhanced, background, cfg)
+    return _detections_from_mask(
+        mask, enhanced_frame, enhanced, background, cfg, raw=raw, gain=gain
+    )
 
 
 def _frame_is_bright(frame: np.ndarray, comp: np.ndarray, cfg: DetectionConfig) -> bool:
@@ -1351,42 +1470,165 @@ def _frame_is_bright(frame: np.ndarray, comp: np.ndarray, cfg: DetectionConfig) 
     return False
 
 
+def _background_texture_scale(
+    bg: Background,
+    bbox: tuple[int, int, int, int],
+    pad: int,
+    cfg: DetectionConfig = DEFAULT_CONFIG,
+) -> float:
+    """连通域外扩 ``pad`` 像素的背景局部结构尺度（灰度）。
+
+    取邻域内背景灰度的空间标准差与 Sobel 梯度幅值 p90 的较大者：前者衡量
+    随机/块状纹理的起伏幅度，后者衡量细亮线、导轨边缘等「低 std 高对比」结构。
+    梯度分位数走 ``utils.image.region_ops.gradient_quantile``；CPU 后端与本地
+    ``cv2.Sobel + np.percentile`` 逐位一致，GPU 后端同样等价。
+    """
+    x, y, w, h = bbox
+    x0 = max(0, x - pad)
+    y0 = max(0, y - pad)
+    x1 = min(bg.image.shape[1], x + w + pad)
+    y1 = min(bg.image.shape[0], y + h + pad)
+    patch = bg.image[y0:y1, x0:x1]
+    if patch.size == 0:
+        return 0.0
+    std = float(patch.std())
+    grad_p90 = region_ops.gradient_quantile(
+        patch, 0.90, backend=cfg.compute_backend
+    )
+    if not math.isfinite(grad_p90):
+        grad_p90 = 0.0
+    return max(std, grad_p90)
+
+
+def _blocked_by_background_texture(
+    bg: Background,
+    bbox: tuple[int, int, int, int],
+    raw_peak: float,
+    cfg: DetectionConfig,
+) -> bool:
+    """局部纹理相对残差门控：峰值残差未突出于局部背景结构即判静态伪影。
+
+    判据 ``raw_peak < texture_min_ratio × (局部背景结构尺度 + 1)``。平坦暗背景
+    （尺度≈0）退化为 ``raw_peak < texture_min_ratio``，低于既有 raw_floor 与
+    真目标残差；金属导轨/线缆/标签等高纹理或高梯度背景则要求残差明显超过
+    背景自身的空间起伏/边缘对比，从而拒掉 1–2 灰度量化抖动造成的静态反光。
+    """
+    if not cfg.texture_gate_enabled or cfg.texture_min_ratio <= 0.0:
+        return False
+    scale = _background_texture_scale(bg, bbox, int(cfg.texture_pad), cfg)
+    return float(raw_peak) < float(cfg.texture_min_ratio) * (scale + 1.0)
+
+
+def _component_raw_peak(
+    raw: np.ndarray | None,
+    frame: np.ndarray,
+    bg: Background,
+    gain: float,
+    bbox: tuple[int, int, int, int],
+    comp: np.ndarray,
+) -> float:
+    """连通域（bbox 内 ``comp`` 掩膜）峰值原始残差 ``D = max(I - g·B, 0)``。"""
+    x, y, w, h = bbox
+    if raw is not None:
+        px = raw[y : y + h, x : x + w][comp]
+    else:
+        frame_patch = frame[y : y + h, x : x + w].astype(np.float32, copy=False)
+        bg_patch = bg.as_float[y : y + h, x : x + w]
+        if gain == 1.0:
+            px = np.maximum(frame_patch - bg_patch, 0.0)[comp]
+        else:
+            px = np.maximum(
+                frame_patch - bg_patch * np.float32(gain), 0.0
+            )[comp]
+    if px.size == 0:
+        return 0.0
+    return float(px.max())
+
+
+def _components(
+    mask: np.ndarray, cfg: DetectionConfig
+) -> tuple[int, np.ndarray, np.ndarray]:
+    """二值掩膜的 8 连通域，返回 ``(count, labels, stats)``；``stats`` 含背景行 0。
+
+    接入 ``utils.image.region_ops.connected_components``：CPU/GPU 两种后端的标签与
+    五列统计均与 ``cv2.connectedComponentsWithStats`` 逐位一致（标签按光栅首像素
+    排序），默认 ``compute_backend='cpu'`` 保持权威 AVI 逐帧等价。
+    """
+    result = region_ops.connected_components(
+        mask, connectivity=8, backend=cfg.compute_backend
+    )
+    # utils 的 count 不含背景；下游循环沿用 cv2 语义（含背景标签 0），故 +1。
+    return int(result.count) + 1, result.labels, result.stats
+
+
 def _detections_from_mask(
     mask: np.ndarray,
     frame: np.ndarray,
     enhanced: np.ndarray,
     bg: Background,
     cfg: DetectionConfig,
+    *,
+    raw: np.ndarray | None = None,
+    gain: float = 1.0,
 ) -> list[Detection]:
-    """连通域 + 面积/尺寸/亮背景/帧亮度过滤，把二值掩膜转成检测列表。"""
+    """连通域 + 面积/尺寸/亮背景/帧亮度/纹理相对残差过滤，把二值掩膜转成检测。"""
     if not bool(mask.any()):
         return []
-    n_labels, labels, cc_stats, _centroids = cv2.connectedComponentsWithStats(
-        mask.astype(np.uint8), connectivity=8, ltype=cv2.CV_32S
-    )
+    n_labels, labels, cc_stats = _components(mask, cfg)
     # 面积下限不再随预卷 σ 抬升：预卷 σ 混入了光照涨落（±35% 抖动时被抬到 132 px，
     # 真机尺度 9×9 目标整块被滤掉）。连通域的噪声甄别已由双门限 + 峰值比告警完成。
-    min_area = max(int(cfg.min_area), 1)
+    min_area = max(int(cfg.min_area), 1) if cfg.size_constraints_enabled else 0
     detections: list[Detection] = []
     for label in range(1, n_labels):
         x, y, w, h, area = (int(v) for v in cc_stats[label])
         if area < min_area:
             continue
-        if w > cfg.max_dim or h > cfg.max_dim:
+        if cfg.size_constraints_enabled and (w > cfg.max_dim or h > cfg.max_dim):
             if not cfg.core_relocate_enabled or cfg.core_frac >= 1.0:
                 continue
             core = _relocate_core(
-                labels, frame, enhanced, label, (x, y, w, h), bg, cfg, min_area
+                labels, frame, enhanced, label, (x, y, w, h), bg, cfg, min_area,
+                raw=raw, gain=gain,
             )
             if core is not None:
                 detections.append(core)
             continue
         detection = _component_detection(
-            labels, frame, enhanced, label, (x, y, w, h), area, bg, cfg
+            labels, frame, enhanced, label, (x, y, w, h), area, bg, cfg,
+            raw=raw, gain=gain,
         )
         if detection is not None:
             detections.append(detection)
-    return detections
+    return _spot_detector_filter(detections, frame, mask, cfg)
+
+
+def _spot_detector_filter(
+    detections: list[Detection],
+    frame: np.ndarray,
+    mask: np.ndarray,
+    cfg: DetectionConfig,
+) -> list[Detection]:
+    """可选光斑复核：用 SpotDetector 的圆形度/局部阈值再筛一遍既有检测。
+
+    只做**追加过滤**，不新增检测、不改坐标，也不替代亮度/纹理门控；关闭时
+    原样返回。开启后同一连通域必须同时被 SpotDetector 接受才进入跟踪。
+    """
+    if not cfg.spot_detector_enabled or not detections:
+        return detections
+    spots = SpotDetector().detect(frame, foreground_mask=(mask > 0).astype(np.uint8))
+    if not spots:
+        return []
+    accepted: list[Detection] = []
+    for det in detections:
+        for spot in spots:
+            if not (0 <= spot.x < frame.shape[1] and 0 <= spot.y < frame.shape[0]):
+                continue
+            if abs(spot.x - det.cx) <= max(det.bbox_w, 4) / 2.0 and (
+                abs(spot.y - det.cy) <= max(det.bbox_h, 4) / 2.0
+            ):
+                accepted.append(det)
+                break
+    return accepted
 
 
 def _component_detection(
@@ -1398,8 +1640,11 @@ def _component_detection(
     area: int,
     bg: Background,
     cfg: DetectionConfig,
+    *,
+    raw: np.ndarray | None = None,
+    gain: float = 1.0,
 ) -> Detection | None:
-    """按原口径（亮背景过滤 + 帧亮度过滤 + 加权质心）把一个连通域转成检测。"""
+    """按口径（亮背景 + 帧亮度 + 局部纹理相对残差过滤 + 加权质心）把连通域转成检测。"""
     x, y, w, h = bbox
     bg_patch = bg.image[y : y + h, x : x + w]
     if cfg.bg_bright_enabled and int(bg_patch.max()) >= cfg.bg_bright_max:
@@ -1408,6 +1653,9 @@ def _component_detection(
         return None
     comp = labels[y : y + h, x : x + w] == label
     if _frame_is_bright(frame[y : y + h, x : x + w], comp, cfg):
+        return None
+    raw_peak = _component_raw_peak(raw, frame, bg, gain, bbox, comp)
+    if _blocked_by_background_texture(bg, bbox, raw_peak, cfg):
         return None
     ys, xs = np.nonzero(comp)
     weights = enhanced[y : y + h, x : x + w][comp]
@@ -1437,11 +1685,15 @@ def _relocate_core(
     bg: Background,
     cfg: DetectionConfig,
     min_area: int,
+    *,
+    raw: np.ndarray | None = None,
+    gain: float = 1.0,
 ) -> Detection | None:
     """超尺寸连通域的头部核心重定位（``core_frac < 1`` 时启用）。
 
     在该连通域内部以「该域增强峰值 × core_frac」为核门限取 8 连通核，
-    过滤面积/边长/亮背景/帧亮度后返回面积最大的核；无可接受核时返回 ``None``。
+    过滤面积/边长/亮背景/帧亮度/局部纹理相对残差后返回面积最大的核；
+    无可接受核时返回 ``None``。
     """
     x, y, w, h = bbox
     region_enh = enhanced[y : y + h, x : x + w]
@@ -1455,13 +1707,11 @@ def _relocate_core(
     core_mask[comp] = comp_weights >= cfg.core_frac * peak
     if not bool(core_mask.any()):
         return None
-    n_cores, core_labels, core_stats, _ = cv2.connectedComponentsWithStats(
-        core_mask.astype(np.uint8), connectivity=8, ltype=cv2.CV_32S
-    )
+    n_cores, core_labels, core_stats = _components(core_mask, cfg)
     best: Detection | None = None
     for core_label in range(1, n_cores):
         cx0, cy0, cw, ch, ca = (int(v) for v in core_stats[core_label])
-        if ca < min_area or cw > cfg.max_dim or ch > cfg.max_dim:
+        if cfg.size_constraints_enabled and (ca < min_area or cw > cfg.max_dim or ch > cfg.max_dim):
             continue
         gx, gy = x + cx0, y + cy0
         bg_patch = bg.image[gy : gy + ch, gx : gx + cw]
@@ -1471,6 +1721,10 @@ def _relocate_core(
             continue
         sub = core_labels[cy0 : cy0 + ch, cx0 : cx0 + cw] == core_label
         if _frame_is_bright(frame_region[cy0 : cy0 + ch, cx0 : cx0 + cw], sub, cfg):
+            continue
+        sub_bbox = (gx, gy, cw, ch)
+        raw_peak = _component_raw_peak(raw, frame, bg, gain, sub_bbox, sub)
+        if _blocked_by_background_texture(bg, sub_bbox, raw_peak, cfg):
             continue
         sub_enh = region_enh[cy0 : cy0 + ch, cx0 : cx0 + cw]
         ys, xs = np.nonzero(sub)
@@ -1533,6 +1787,13 @@ class Tracker:
         self._gate_rejections = 0
         self._static_rejections = 0
         self._static_track_ends = 0
+        self._last_gray: np.ndarray | None = None
+        self._last_association_shift: tuple[float, float] = (0.0, 0.0)
+
+    @property
+    def last_association_shift(self) -> tuple[float, float]:
+        """最近一帧相位相关估计的全局平移（仅平移补偿分支使用）。"""
+        return self._last_association_shift
 
     @property
     def gate_rejections(self) -> int:
@@ -1561,16 +1822,21 @@ class Tracker:
         self._gate_rejections = 0
         self._static_rejections = 0
         self._static_track_ends = 0
+        self._last_gray = None
+        self._last_association_shift = (0.0, 0.0)
 
     def step(
         self,
         frame_index: int,
         detections: Sequence[Detection],
         fps: float | None = None,
+        *,
+        gray: np.ndarray | None = None,
     ) -> list[Observation]:
         """推进一帧，返回本帧由**真实检测**产生的观测（已确认轨迹 + 新确认）。
 
         ``fps`` 给定时帧间位移门控按 px/s 口径换算成 px/帧；未知时回退 px/帧口径。
+        ``gray`` 只在平移补偿分支用于相位相关估计；不传时该分支退化为全局指派。
         """
         cfg = self._cfg
         required_static = static_frames_required(cfg, fps)
@@ -1580,40 +1846,111 @@ class Tracker:
         matched_tentatives: list[tuple[int, int]] = []
         used_det: set[int] = set()
 
-        candidates: list[tuple[float, int, int, int]] = []  # (dist, kind, target_idx, det_idx)
-        # kind 语义对齐权威 detection.py：1=已确认轨迹，0=tentative。
-        for ti, track in enumerate(self._active):
-            dt = frame_index - track.last_frame
-            if dt <= 0:
-                continue
-            speed = math.hypot(track.vx, track.vy)
-            gate = cfg.gate_px + cfg.gate_speed_px * dt * speed
-            pred_x = track.last_cx + track.vx * dt
-            pred_y = track.last_cy + track.vy * dt
-            for di, det in enumerate(detections):
-                dist = math.hypot(det.cx - pred_x, det.cy - pred_y)
-                if dist <= gate:
-                    candidates.append((dist, 1, ti, di))
-        for ti, tent in enumerate(self._tentatives):
-            if tent.first_frame != frame_index - 1:
-                continue
-            for di, det in enumerate(detections):
-                dist = math.hypot(det.cx - tent.det.cx, det.cy - tent.det.cy)
-                if dist <= cfg.seed_gate_px:
-                    candidates.append((dist, 0, ti, di))
+        shift_x, shift_y = 0.0, 0.0
+        if cfg.association_mode == "shake" and gray is not None:
+            if self._last_gray is not None:
+                shift_x, shift_y = estimate_global_translation(
+                    self._last_gray, gray
+                )
+            self._last_gray = np.asarray(gray).copy()
+        self._last_association_shift = (shift_x, shift_y)
 
-        # 排序（对齐权威 detection.py:758-760）：已确认轨迹（kind=1）先于 tentative
-        # （kind=0），同类内按距离升序。一个检测不会同时“延续轨迹”和“确认 tentative”，
-        # 所以已确认轨迹即使在更远处也会先拿到检测，不会被更近的 tentative 拆断。
-        candidates.sort(key=lambda item: (0 if item[1] == 1 else 1, item[0], item[2], item[3]))
-        used_target: set[tuple[int, int]] = set()
+        # (dist, kind, target_idx, det_idx)；kind=1 已确认轨迹，0=tentative。
+        candidates: list[tuple[float, int, int, int]] = []
         matched: list[tuple[int, int, int]] = []  # (kind, target_idx, det_idx)
-        for _dist, kind, ti, di in candidates:
-            if di in used_det or (kind, ti) in used_target:
-                continue
-            used_det.add(di)
-            used_target.add((kind, ti))
-            matched.append((kind, ti, di))
+        used_target: set[tuple[int, int]] = set()
+
+        if cfg.association_mode == "greedy":
+            for ti, track in enumerate(self._active):
+                dt = frame_index - track.last_frame
+                if dt <= 0:
+                    continue
+                speed = math.hypot(track.vx, track.vy)
+                gate = (cfg.gate_px + cfg.gate_speed_px * dt * speed) if cfg.association_gates_enabled else float("inf")
+                pred_x = track.last_cx + track.vx * dt
+                pred_y = track.last_cy + track.vy * dt
+                for di, det in enumerate(detections):
+                    dist = math.hypot(det.cx - pred_x, det.cy - pred_y)
+                    if dist <= gate:
+                        candidates.append((dist, 1, ti, di))
+            for ti, tent in enumerate(self._tentatives):
+                if tent.first_frame != frame_index - 1:
+                    continue
+                for di, det in enumerate(detections):
+                    dist = math.hypot(
+                        det.cx - tent.det.cx, det.cy - tent.det.cy
+                    )
+                    if (not cfg.association_gates_enabled) or dist <= cfg.seed_gate_px:
+                        candidates.append((dist, 0, ti, di))
+
+            # 排序（对齐权威 detection.py:758-760）：已确认轨迹（kind=1）先于
+            # tentative（kind=0），同类内按距离升序。一个检测不会同时“延续轨迹”
+            # 和“确认 tentative”，所以已确认轨迹即使在更远处也会先拿到检测。
+            candidates.sort(
+                key=lambda item: (0 if item[1] == 1 else 1, item[0], item[2], item[3])
+            )
+            for _dist, kind, ti, di in candidates:
+                if di in used_det or (kind, ti) in used_target:
+                    continue
+                used_det.add(di)
+                used_target.add((kind, ti))
+                matched.append((kind, ti, di))
+        else:
+            # 全局指派：预测位置只参与门限；配对后仍走同一套硬门限/静止拒绝。
+            active_indices = [
+                ti
+                for ti, track in enumerate(self._active)
+                if frame_index - track.last_frame > 0
+            ]
+            tracks: list[TrackState] = []
+            for ti in active_indices:
+                track = self._active[ti]
+                dt = frame_index - track.last_frame
+                kf = KalmanXY(
+                    track.last_cx + track.vx * dt + shift_x,
+                    track.last_cy + track.vy * dt + shift_y,
+                )
+                kf.state[2] = float(track.vx)
+                kf.state[3] = float(track.vy)
+                tracks.append(TrackState(track_id=track.track_id, kf=kf))
+            spots = [
+                Spot(
+                    x=det.cx,
+                    y=det.cy,
+                    area=det.area,
+                    bbox=(det.bbox_x, det.bbox_y, det.bbox_w, det.bbox_h),
+                    peak=det.score,
+                    score=det.score,
+                )
+                for det in detections
+            ]
+            assign_cfg = AssociationConfig(
+                use_mahalanobis=False,
+                gate_distance=cfg.gate_px + cfg.seed_gate_px,
+            )
+            for track_idx, det_idx in associate(tracks, spots, assign_cfg):
+                matched.append((1, active_indices[track_idx], det_idx))
+                used_det.add(det_idx)
+            tent_candidates: list[tuple[float, int, int]] = []
+            for ti, tent in enumerate(self._tentatives):
+                if tent.first_frame != frame_index - 1:
+                    continue
+                for di, det in enumerate(detections):
+                    if di in used_det:
+                        continue
+                    dist = math.hypot(
+                        det.cx - tent.det.cx - shift_x,
+                        det.cy - tent.det.cy - shift_y,
+                    )
+                    if (not cfg.association_gates_enabled) or dist <= cfg.seed_gate_px:
+                        tent_candidates.append((dist, ti, di))
+            tent_candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+            for _dist, ti, di in tent_candidates:
+                if di in used_det or (0, ti) in used_target:
+                    continue
+                used_det.add(di)
+                used_target.add((0, ti))
+                matched.append((0, ti, di))
 
         # 帧间位移门控：贪心配对之后、确认/续轨之前过滤。被拒绝的配对不归还检测
         # （di 已记入 used_det），因此既不会确认/续轨，也不会重新生成 tentative。
@@ -1674,7 +2011,7 @@ class Tracker:
                 continue
             if ti not in matched_tracks and frame_index > track.last_frame:
                 track.misses += 1
-            if track.misses > cfg.max_misses:
+            if cfg.association_gates_enabled and track.misses > cfg.max_misses:
                 self._finished_ids += 1
             else:
                 alive.append(track)
@@ -1692,8 +2029,8 @@ class Tracker:
         dt = frame_index - track.last_frame
         vx_inst = (det.cx - track.last_cx) / dt
         vy_inst = (det.cy - track.last_cy) / dt
-        track.vx = cfg.velocity_alpha * vx_inst + (1.0 - cfg.velocity_alpha) * track.vx
-        track.vy = cfg.velocity_alpha * vy_inst + (1.0 - cfg.velocity_alpha) * track.vy
+        track.vx = (cfg.velocity_alpha * vx_inst + (1.0 - cfg.velocity_alpha) * track.vx) if cfg.association_gates_enabled else vx_inst
+        track.vy = (cfg.velocity_alpha * vy_inst + (1.0 - cfg.velocity_alpha) * track.vy) if cfg.association_gates_enabled else vy_inst
         track.last_frame = frame_index
         track.last_cx = det.cx
         track.last_cy = det.cy
@@ -1754,6 +2091,10 @@ class FrameAnalysis:
     delta: tuple[float, float] | None
     # 判定用阈值降噪掩膜（uint8 0/255）；仅当调用方要求诊断图时才计算，否则 None。
     processed: np.ndarray | None = None
+    # 可选分支的诊断输出；默认空，关闭分支时不影响任何既有判定。
+    scene_spot_count: int = 0
+    local_added: int = 0
+    foreign_alerts: tuple[ForeignAlert, ...] = ()
 
     @property
     def current_confirmations(self) -> tuple[Observation, ...]:
@@ -1789,6 +2130,8 @@ class DetectorPipeline:
         #: 恢复期内若亮度回到该基线以内（单帧毛刺/黑帧回弹），撤销恢复期，
         #: 不请求重建；只有新电平相对基线稳定且超出跳变门限才重建。
         self._exposure_jump_baseline: float | None = None
+        #: 动态背景关闭时，曝光跳变稳定后不自动重建，仅置该标志提示可手动重建。
+        self._exposure_manual_rebuild_suggested = False
         self._last_target_id: int | None = None
         # 自适应门限状态：最近残差（按增益归一）的环形缓冲 + 增益变化率平滑值
         self._residual_history: list[np.ndarray] = []
@@ -1799,6 +2142,47 @@ class DetectorPipeline:
         self._dynamic_window: DynamicBackgroundWindow | None = None
         self._dynamic_updates = 0
         self._background_is_dynamic = False
+        # 可选算子分支：默认全部不创建，确保原链路零额外计算。
+        self._scene_background: SceneBackground | None = None
+        self._scene_analyzer: SceneAnalyzer | None = None
+        self._foreign_tracker: ForeignObjectTracker | None = None
+        self._reset_optional_modules()
+
+    def _reset_optional_modules(self) -> None:
+        """按当前配置创建/清空可选分支状态；默认关闭时全部为 ``None``。"""
+        cfg = self._cfg
+        if cfg.scene_background_mode == "legacy":
+            self._scene_background = None
+        else:
+            self._scene_background = SceneBackground(
+                SceneBackgroundConfig(mode=cfg.scene_background_mode)
+            )
+        self._scene_analyzer = (
+            SceneAnalyzer()
+            if cfg.scene_analysis_enabled or cfg.foreign_tracker_enabled
+            else None
+        )
+        self._foreign_tracker = (
+            ForeignObjectTracker() if cfg.foreign_tracker_enabled else None
+        )
+
+    @property
+    def scene_background_mode(self) -> str:
+        return self._cfg.scene_background_mode
+
+    @property
+    def scene_background_jump_events(self) -> int:
+        """可选背景模型记录的亮度/对比度跳变次数（legacy 恒为 0）。"""
+        return (
+            0
+            if self._scene_background is None
+            else int(self._scene_background.jump_events)
+        )
+
+    @property
+    def last_association_shift(self) -> tuple[float, float]:
+        """最近一次相位相关估计的全局平移（非 shake 模式恒为 0）。"""
+        return self._tracker.last_association_shift
 
     @property
     def exposure_guard_active(self) -> bool:
@@ -1810,8 +2194,16 @@ class DetectorPipeline:
 
     @property
     def exposure_recovery_ready(self) -> bool:
-        """曝光突变后连续稳帧已达阈值，调用方应重建冻结背景并继续检测。"""
+        """曝光突变后连续稳帧已达阈值，调用方应重建冻结背景并继续检测。
+
+        仅在动态建立背景开启时置位；关闭时恢复期照常结束但不请求重建。
+        """
         return self._exposure_recovery_ready
+
+    @property
+    def exposure_rebuild_suggested(self) -> bool:
+        """曝光跳变稳定后因动态背景关闭未自动重建（提示可手动重建）。"""
+        return self._exposure_manual_rebuild_suggested
 
     def _select_target(
         self, current: Sequence[Observation], center: tuple[float, float]
@@ -1826,7 +2218,7 @@ class DetectorPipeline:
     def _exposure_stable_required(self, fps: float | None) -> int:
         if fps is not None and math.isfinite(fps) and fps > 0:
             return max(1, int(round(self._cfg.exposure_stable_seconds * fps)))
-        return max(1, int(self._cfg.exposure_stable_frames))
+        return max(1, int(self._cfg.exposure_stable_frames)) if self._cfg.exposure_guard_limits_enabled else 0
 
     @property
     def config(self) -> DetectionConfig:
@@ -1884,6 +2276,7 @@ class DetectorPipeline:
         self._exposure_recovering = False
         self._exposure_last_mean = None
         self._exposure_jump_baseline = None
+        self._exposure_manual_rebuild_suggested = False
         self._last_target_id = None
         self._residual_history.clear()
         self._sigma_res = 0.0
@@ -1895,10 +2288,13 @@ class DetectorPipeline:
         self._dynamic_window = None
         self._dynamic_updates = 0
         self._background_is_dynamic = False
+        self._reset_optional_modules()
         return self._background
 
     def adopt_dynamic_background(self, background: Background) -> Background:
         """仅替换背景图（动态众数背景），不清空跟踪/曝光保护状态。"""
+        if not self._cfg.dynamic_background:
+            raise RuntimeError("动态建立背景已关闭，拒绝采纳动态背景结果")
         if self._background is not None and background.image.shape != self._background.image.shape:
             raise ValueError(
                 f"动态背景尺寸 {background.image.shape} 与当前背景 "
@@ -1949,6 +2345,7 @@ class DetectorPipeline:
         jumped = (
             cfg.exposure_jump_recovery_enabled
             and mean_step is not None
+            and cfg.exposure_guard_limits_enabled
             and mean_step > cfg.exposure_jump_mean_abs
         )
         if jumped:
@@ -1966,7 +2363,7 @@ class DetectorPipeline:
             # 恢复期：连续帧相邻亮度变化不超过稳帧门限才累计稳定帧；
             # 中途出现跳变会走上面的跳变分支清零重新累计。
             self._exposure_guard_frames += 1
-            if mean_step is not None and mean_step <= cfg.exposure_stable_mean_abs:
+            if (not cfg.exposure_guard_limits_enabled) or (mean_step is not None and mean_step <= cfg.exposure_stable_mean_abs):
                 self._exposure_stable_frames += 1
             else:
                 self._exposure_stable_frames = 0
@@ -1995,16 +2392,48 @@ class DetectorPipeline:
                 and self._exposure_jump_baseline is not None
                 and abs(mean_now - self._exposure_jump_baseline) > cfg.exposure_jump_mean_abs
             ):
-                self._exposure_recovery_ready = True
-                logger.info(
-                    "曝光跳变后画面已稳定 {}/{} 帧（基线 {:.2f}→{:.2f}，"
-                    "Δ={:.2f}），请求重建冻结背景",
-                    self._exposure_stable_frames,
-                    required,
-                    self._exposure_jump_baseline,
-                    mean_now,
-                    mean_now - self._exposure_jump_baseline,
-                )
+                if cfg.dynamic_background:
+                    self._exposure_recovery_ready = True
+                    logger.info(
+                        "曝光跳变后画面已稳定 {}/{} 帧（基线 {:.2f}→{:.2f}，"
+                        "Δ={:.2f}），请求重建冻结背景",
+                        self._exposure_stable_frames,
+                        required,
+                        self._exposure_jump_baseline,
+                        mean_now,
+                        mean_now - self._exposure_jump_baseline,
+                    )
+                else:
+                    # 动态建立背景关闭：不自动重建，仅结束恢复期并提示手动重建。
+                    logger.info(
+                        "曝光跳变后画面已稳定 {}/{} 帧（基线 {:.2f}→{:.2f}，"
+                        "Δ={:.2f}），动态背景已关闭，不自动重建（可手动重建）",
+                        self._exposure_stable_frames,
+                        required,
+                        self._exposure_jump_baseline,
+                        mean_now,
+                        mean_now - self._exposure_jump_baseline,
+                    )
+                    self._exposure_manual_rebuild_suggested = True
+                    self._exposure_recovering = False
+                    self._exposure_guard_frames = 0
+                    self._exposure_stable_frames = 0
+                    self._exposure_jump_baseline = None
+                    self._exposure_recovery_ready = False
+                    self._tracker.step(frame_index, [], fps=fps)
+                    return FrameAnalysis(
+                        frame_index=frame_index,
+                        valid=False,
+                        invalid_reason=(
+                            "曝光突变后画面已稳定；动态建立背景已关闭，"
+                            "未自动重建背景，可手动重建"
+                        ),
+                        detections=(),
+                        confirmed=(),
+                        target=None,
+                        center=center,
+                        delta=None,
+                    )
         if self._exposure_recovering:
             # 恢复期内画面相对旧背景仍可能失配：重建完成前不产生检测。
             self._tracker.step(frame_index, [], fps=fps)
@@ -2067,15 +2496,67 @@ class DetectorPipeline:
                 sigma_res=sigma_res,
                 gain_rate=gain_rate,
             )
-        detections = detect_from_criteria(mask, work, enhanced, bg, cfg)
+        detections = detect_from_criteria(
+            mask, work, enhanced, bg, cfg, raw=raw_residual, gain=gain
+        )
+        scene_spot_count = 0
+        local_added = 0
+        foreign_alerts: tuple[ForeignAlert, ...] = ()
+        if self._scene_background is not None:
+            # 可选背景分支：只在模型已有有效前景时做位置门控；预热期空掩膜不丢检测。
+            fg_mask = self._scene_background.apply(work)
+            if fg_mask is not None and np.any(fg_mask > 0):
+                fg_h, fg_w = fg_mask.shape[:2]
+                kept: list[Detection] = []
+                for det in detections:
+                    x = min(fg_w - 1, max(0, int(det.cx)))
+                    y = min(fg_h - 1, max(0, int(det.cy)))
+                    if fg_mask[y, x] > 0:
+                        kept.append(det)
+                detections = kept
+        if self._scene_analyzer is not None:
+            scene = self._scene_analyzer.detect(
+                work, foreground_mask=(mask > 0).astype(np.uint8)
+            )
+            scene_spot_count = len(scene.spots)
+            local_added = scene.local_added
+            if cfg.scene_analysis_enabled and local_added:
+                # 局部白顶帽补检只追加新光斑，不覆盖既有检测与坐标。
+                for spot in scene.spots[-local_added:]:
+                    x, y, w, h = spot.bbox
+                    detections.append(
+                        Detection(
+                            cx=float(spot.x),
+                            cy=float(spot.y),
+                            bbox_x=int(x),
+                            bbox_y=int(y),
+                            bbox_w=max(1, int(w)),
+                            bbox_h=max(1, int(h)),
+                            area=max(1, int(spot.area)),
+                            score=float(spot.score),
+                        )
+                    )
+            if cfg.foreign_tracker_enabled and self._foreign_tracker is not None:
+                foreign_alerts = tuple(
+                    self._foreign_tracker.update(
+                        scene.foreign,
+                        frame_index=frame_index,
+                        image_area=float(height * width),
+                    )
+                )
         self._update_residual_sigma(work, bg, gain)
-        observations = self._tracker.step(frame_index, detections, fps=fps)
+        observations = self._tracker.step(
+            frame_index,
+            detections,
+            fps=fps,
+            gray=(work if cfg.association_mode == "shake" else None),
+        )
         # target/Δ 只取**本帧确认**的观测：确认帧的 emitted 还含上一帧种子观测，
         # 不能把它当成本帧目标（否则右侧读数与画面不同步）。
         current = tuple(obs for obs in observations if obs.frame_index == frame_index)
         target = self._select_target(current, center)
         delta = None if target is None else (target.cx - center[0], target.cy - center[1])
-        if cfg.debug_log and frame_index % cfg.debug_log_every == 0:
+        if cfg.debug_log and (not cfg.debug_log_every_enabled or frame_index % cfg.debug_log_every == 0):
             self._log_frame(frame_index, frame, work, bg, cfg, detections, current)
         processed = None
         if want_processed:
@@ -2091,6 +2572,9 @@ class DetectorPipeline:
             center=center,
             delta=delta,
             processed=processed,
+            scene_spot_count=scene_spot_count,
+            local_added=local_added,
+            foreign_alerts=foreign_alerts,
         )
         self._ingest_clean_frame(frame, analysis)
         return analysis
@@ -2200,19 +2684,43 @@ class DetectorPipeline:
         )
 
     def apply_config(self, cfg: DetectionConfig, frames: Sequence[np.ndarray] | None = None) -> None:
-        """换参数；已建立的背景按同一批预卷帧重建（参数影响 headroom/gamma）。"""
+        """换参数：保留兼容背景并重算派生量，清跟踪、锁定、动态窗口与恢复状态。
+
+        不再无条件重建背景；传入 ``frames`` 时才按既有预卷帧重建静态背景。
+        动态窗口与曝光恢复期一律清空/复位，统计缓存归零。
+        """
         cfg.validate()
         self._cfg = cfg
         self._tracker = Tracker(cfg)
         self._last_target_id = None
+        self._exposure_guard_frames = 0
+        self._exposure_stable_frames = 0
+        self._exposure_recovery_ready = False
+        self._exposure_recovering = False
+        self._exposure_last_mean = None
+        self._exposure_jump_baseline = None
+        self._exposure_manual_rebuild_suggested = False
+        self._residual_history.clear()
+        self._sigma_res = 0.0
+        self._gain_last = None
+        self._gain_rate = 0.0
         # 参数变化（可能改变动态背景开关或窗口帧数）：清空旧动态窗口与计数。
         if self._dynamic_window is not None:
             self._dynamic_window.clear()
         self._dynamic_window = None
         self._dynamic_updates = 0
         self._background_is_dynamic = False
+        self._reset_optional_modules()
         if frames is not None:
             self.set_background(frames)
+        elif self._background is not None:
+            old = self._background
+            self._background = _make_background(
+                old.image,
+                cfg,
+                n_frames=old.n_frames,
+                noise_sigma=old.noise_sigma,
+            )
 
 
 def select_nearest(

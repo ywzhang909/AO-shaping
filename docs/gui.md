@@ -1,8 +1,8 @@
-# GUI 界面 (Streamlit)
+# GUI界面（Streamlit与PySide6）
 
-> 本文件从 README.md 拆出（2026-10-13）。每个 GUI 页面的完整操作手册与需求规格说明书位于 `docs/GUI/<子包>/<页面名>/`（与 py 文件同名的包目录下），文件名为 `<页面名>_srs.md` 与 `<页面名>_user_manual.md`。
+> 本文件从 README.md 拆出（2026-10-13）。Streamlit页面的操作手册与需求规格说明书位于 `docs/GUI/<子包>/<页面名>/`（与 py 文件同名的包目录下），文件名为 `<页面名>_srs.md` 与 `<页面名>_user_manual.md`。
 
-项目提供了基于 Streamlit 的图形界面，**代码**按设备域分包于 `src/ao_shaping/gui/` 下，各 UI 独立运行；对应的**文档**在 `docs/GUI/` 下同名目录：
+项目提供了基于Streamlit的页面和PySide6桌面界面，**代码**按设备域分包于 `src/ao_shaping/gui/` 下，各 UI 独立运行；对应的**文档**在 `docs/GUI/` 下同名目录：
 
 ```bash
 # R50 控制器 (单单元/单控制器/组/联合控制)
@@ -54,6 +54,11 @@ streamlit run src/ao_shaping/gui/dm/md_img_analysis_ui.py
 streamlit run src/ao_shaping/gui/slm/multishape_campaign_ui.py
   - 手册: docs/GUI/slm/multishape_campaign_ui/multishape_campaign_ui_user_manual.md
   - SRS:  docs/GUI/slm/multishape_campaign_ui/multishape_campaign_ui_srs.md
+
+# 蚊虫识别监视（PySide6桌面窗口）
+.\.venv\Scripts\python.exe -m ao_shaping.gui.mosquito_tracker
+  - 手册: docs/GUI/mosquito_tracker/mosquito_tracker_user_manual.md
+  - SRS:  —
 ```
 
 ## 各页面文档索引
@@ -70,7 +75,9 @@ streamlit run src/ao_shaping/gui/slm/multishape_campaign_ui.py
 | Zernike 调试查看器 | [`zernike_debug_viewer_user_manual.md`](./GUI/zernike/zernike_debug_viewer/zernike_debug_viewer_user_manual.md) | [`zernike_debug_viewer_srs.md`](./GUI/zernike/zernike_debug_viewer/zernike_debug_viewer_srs.md) |
 | Micro-DM 图像分析 | [`md_img_analysis_ui_user_manual.md`](./GUI/dm/md_img_analysis_ui/md_img_analysis_ui_user_manual.md) | [`md_img_analysis_ui_srs.md`](./GUI/dm/md_img_analysis_ui/md_img_analysis_ui_srs.md) |
 | 多形状整形 campaign | [`multishape_campaign_ui_user_manual.md`](./GUI/slm/multishape_campaign_ui/multishape_campaign_ui_user_manual.md) | [`multishape_campaign_ui_srs.md`](./GUI/slm/multishape_campaign_ui/multishape_campaign_ui_srs.md) |
+| 蚊虫识别监视 | [`mosquito_tracker_user_manual.md`](./GUI/mosquito_tracker/mosquito_tracker_user_manual.md) | — |
 
-PySide6 桌面控制台的两页**不在此表**（本文件只列 Streamlit 页）：
+另有两页PySide6整形桌面控制台文档单独列出。
+
 `gui/slm/static_shaping_page.py` → [`static_shaping_page_user_manual.md`](./GUI/slm/static_shaping_page/static_shaping_page_user_manual.md)；
 `gui/slm/transfer_desktop/`（包，入口 `page.py`）→ [`transfer_desktop_user_manual.md`](./GUI/slm/transfer_desktop/transfer_desktop_user_manual.md)。

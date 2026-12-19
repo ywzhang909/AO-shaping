@@ -286,4 +286,4 @@ ao_shaping.drivers.__init__ --> ccd.__init__ --> ccd.miicam.driver.MIICamera
 - 官方 Python wrapper：`...\python\miicam.py`（ctypes 封装）；`python\simplest.py`（最简单示例）
 - 官方 C++ 样例：`...\samples\demosofttrigger\demosofttrigger.cpp`（callback + 软件触发，本项目 callback 模式参考）
 - Python 驱动：`src/ao_shaping/drivers/ccd/miicam/driver.py`
-- 遗留旧驱动（待删除）：`src/ao_shaping/drivers/ccd/miicam_driver.py`
+- 遗留旧驱动（已删除，`9e35ac93`）：`src/ao_shaping/drivers/ccd/miicam_driver.py`
