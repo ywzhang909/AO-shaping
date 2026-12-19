@@ -124,6 +124,9 @@
 | 差分余弦 | **差分余弦** | cos(ΔI_meas, ΔI_pred)，ΔI = 同一相位中心一对 ± 扰动帧的曝光归一差分 | 判「模型变化方向是否可信」的主指标（验收 B 段）。禁止用整图相关代替。定义见 `docs/dev/unified_shaping_measurement_standard_20261201.md` §4。 |
 | β | **差分比例系数 β** | 实测差分对预测差分的最小二乘斜率：ΔI_meas ≈ β·ΔI_pred | 只在本会话、本幅值区间内描述；门槛 β ∈ [0.75, 1.25]。不得跨会话合并成「β 非线性」。 |
 | `n_eff` | **有效方向数 `n_eff`** | 方向余弦 Gram 谱累计能量占比首次 ≥ 0.90 的维数 | 取代「秩 2 / 秩亏」等说法；2026-12-01 批次 `n_eff=2`（95.91 %）。 |
+| `intensity_mae` / `intensity_ssim` / `intensity_frcm` | **强度相似度族（MAE / SSIM / FRCM）** | 输入为强度图；`intensity_mae` = 单位和归一后逐像素平均绝对误差，`intensity_ssim` = SSIM（`data_range=1.0`），`intensity_frcm` = `mean((1−FRC)²)`，分环口径同上游 `FRCM.py` | 定义在 `utils/image/beam_similarity.py`，纯 NumPy。**只对方阵定义**，非方阵抛 `ValueError`。与相位族同名不同义，不得混读。 |
+| `phase_mae` / `phase_ssim` / `phase_frcm` | **相位重建诊断族** | 输入为相位图对；数值等于 `evaluate_phase_pair` 的三项，键加 `phase_` 前缀，并附 `note` | 定义在 `ml/phase_retrieval/metrics.py`。**仅属重建诊断，不是整形质量**；不得用其达标替代 `EE`/`CV`/`PIB` 或冻结门禁。 |
+| 并集入口 | **`evaluate_shaping_diagnostics`** | 返回 `{"intensity": {...}}`；给出相位对时追加 `{"diagnostics": {..., "note"}}` | 两组键分开是硬约束：强度族度量整形相似度，诊断族只是相位重建自检。 |
 
 ### 1.8 协议 / 流程术语（MIL 与闭环流程）
 
@@ -262,6 +265,16 @@
 > **规则顺序要求**：T-61 必须先于 T-60 的裸词规则执行，否则 GS 语境会被 T-60 吞掉。
 
 > 模板：`| T-60 | 看门狗 | 守护进程 | 2026-10-16 | zhanghao |`
+>
+> T-62 说明（2026-12-18）：强度相似度族与相位重建诊断族是同名不同义的两套指标。
+> 规范中文名分别取「强度相似度」（`intensity_*`，输入强度图，度量整形相似程度）与
+> 「相位重建诊断」（`phase_*`，输入相位图对，只作重建自检）。并集入口
+> `evaluate_shaping_diagnostics` 用 `intensity` / `diagnostics` 两组键把它们隔开，
+> `diagnostics` 组固定携带 `note`。**禁止把 `phase_*` 达标写成整形质量结论**，
+> 这条同时约束报告、图纸与代码注释。
+>
+> 新增词条模板：
+> `| T-62 | 强度相似度族 / 相位重建诊断族 | intensity_* / phase_* | 2026-12-18 | 自动生成 |`
 
 ---
 
