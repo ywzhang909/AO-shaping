@@ -527,11 +527,27 @@ REPORTS: dict[str, ReportProvenance] = {
             "JEPA 系列按协议记为 H0 负结果。环境可解性由 oracle_check.json 与 solvable_subset.json 实测确认。"
             "24 次预算可达 oracle 增益中位 12.6%，为诊断口径、不参与冻结判据判定。"
             "运行必须以 --splits 显式指定冻结划分文件，否则 split_sha256 漂移。"
+            "2026-12-19 复核更正：修正后 B1 目标增益严格为正 96/100（非负 98/100），"
+            "早期坐标下降中位 ΔStrehl 由 +0.0056 改为 +0.0037，代码版本表述同步更新；"
+            "判据方向、主结论与 H0 判定不变。"
         ),
         extra_scripts=(
             "scripts/ml/jepa/run_task_b.py",
             "scripts/ml/jepa/sign_probe_b.py",
             "scripts/ml/jepa/solvable_subset_b.py",
+        ),
+    ),
+    "report/shape_trials/jepa_offline_verification_20261219/README.md": ReportProvenance(
+        script="scripts/ml/jepa/verify_offline_reports.py",
+        command=".venv/Scripts/python.exe scripts/ml/jepa/verify_offline_reports.py",
+        environment="离线；纯仿真复核，未连接SLM/CCD/激光/DM，不产生新实验数据",
+        note=(
+            "JEPA 离线仿真交付复核与可视化：从冻结原始行独立重算任务 A 与任务 B 的"
+            "主判据、配对统计与计数口径，复核两份正式报告的关键数字；"
+            "更正任务 B 原稿中目标增益严格计数、早期坐标下降中位 ΔStrehl 与代码版本表述；"
+            "集中归档典型光斑/相位图、按臂汇总图与预算内收敛诊断图。"
+            "结论仍为 H0 负结果：JEPA 的弱信号来自物理先验与形状诊断，"
+            "不支持在 24 次黑箱预算下作为控制器。"
         ),
     ),
     "report/shape_trials/r2_r3_contract_20261218/r2_r3_contract_20261218.md": ReportProvenance(

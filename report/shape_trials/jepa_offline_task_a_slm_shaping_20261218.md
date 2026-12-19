@@ -173,3 +173,5 @@ done
 产物目录：`data/debug/jepa/task_a_baseline_frozen/`、`data/debug/jepa/task_a_arms_seed{0..4}_full/`。
 
 **复现注意**：各臂`config.json`中的`split_sha256`随`seed`字段变化（seed 0为`f38ea50b6bbb94e85665de83ba542f2b9980135410255dc5da195b1279c7d6bd`，其余种子各不相同），原因是该摘要把配置中的`seed`纳入了哈希。逐场景核对确认5个种子的36个测试场景描述符（族、尺寸档、场景编号、相位种子）**逐项相同**，划分本身没有漂移；该sha不能跨种子直接比较。
+
+独立复核、典型目标/相位/远场图与JEPA有效性条件归纳见 [`jepa_offline_verification_20261219/README.md`](jepa_offline_verification_20261219/README.md)。
