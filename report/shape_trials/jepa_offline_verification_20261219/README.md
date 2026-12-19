@@ -27,7 +27,7 @@
 
 复核脚本`scripts/ml/jepa/verify_offline_reports.py`只读取冻结产物并重算统计量，不调用任何臂的训练或优化入口：
 
-- 任务A：36个测试场景，先对每个场景跨5个种子取均值，再做Wilcoxon符号秩检验；主指标为`shape_sum_delta`，越低越好。
+- 任务A：36个测试场景，先对每个场景跨5个种子取均值，再做Wilcoxon符号秩检验；主指标为`shape_sum_delta = shape_sum − target_shape_sum ≤ 0`，越接近0越好（方向记为higher，即数值越大越好）。
 - 任务B：5个种子各20个测试场景，共100对；正式口径为`task_b_seed{0..4}_rerun`，早期坐标下降诊断为`task_b_seed{0..4}_full`。主指标为`Strehl`与`delta_strehl`，诊断指标为`final_objective - start_objective`。
 - 典型远场与相位图由冻结孪生环境只读生成：任务A取训练标签中的掩膜、教师相位、教师远场和平场远场；任务B取一个冻结测试场景的目标区、扰动远场和注入相位真值。图仅作定性展示，不参与判据。
 
@@ -71,7 +71,7 @@ B1相对B0的`p=9.2e-17`、`dz=1.49`；B1相对B3为82/100胜、`p=1.3e-13`，�
 
 ![任务A各臂中位指标与配对差](figures/task_a_verification_summary.png)
 
-图1：任务A各臂在36个测试场景上的中位`shape_sum_delta`，以及学习臂相对平场和教师上界的配对中位差。纵轴越低越好。
+图1：任务A各臂在36个测试场景上的中位`shape_sum_delta`，以及学习臂相对平场和教师上界的配对中位差。`shape_sum_delta ≤ 0`，纵轴越接近0越好，即数值越大越好（higher）。
 
 ![任务A典型目标、相位与远场](figures/task_a_typical_spot_phase.png)
 
