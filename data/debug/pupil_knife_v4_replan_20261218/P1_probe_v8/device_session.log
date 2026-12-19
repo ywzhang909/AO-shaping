@@ -1,0 +1,5 @@
+[2026-12-19T15:48:07+0800] 设备锁已获取：slm=1 cam=daheng:0；开相机 exposure=0.025 ms
+[2026-12-19T15:48:10+0800] 相机与 SLM 已打开；开始逐曝光预检：[0.025, 0.024, 0.023]
+[2026-12-19T15:48:11+0800]   平场相位写入 SLM 并读帧
+[2026-12-19T15:48:13+0800] 曝光行 {"exposure_ms_requested": 0.025, "exposure_ms_effective": 0.025, "flat_peak": 2967.0, "flat_saturated_px": 0, "flat_in_range": true, "scan_x_first_peak": 1782.0, "scan_x_first_saturated_px": 0, "pass": true}
+[2026-12-19T15:48:14+0800]   平场相位写入 SLM 并读帧

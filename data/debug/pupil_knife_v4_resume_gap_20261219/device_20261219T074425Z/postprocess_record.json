@@ -1,0 +1,38 @@
+{
+  "schema": "hwverify-pupil-knife-v4-gap/postprocess-1",
+  "generated": "2026-12-19T16:40:41+0800",
+  "postprocess_script": "scripts/slm/pupil_knife_v4_resume_gap_postprocess_20261219.py",
+  "postprocess_script_sha256": "843d88b1db6ad04f42c290bbdd0f2103870aea07fb7acab8e45ec511541b8bd3",
+  "run_dir": "D:/Projects/TIFO/AO-shaping/data/debug/pupil_knife_v4_resume_gap_20261219/device_20261219T074425Z",
+  "trigger": {
+    "manifest_error": "TypeError: float() argument must be a string or a real number, not 'dict'",
+    "manifest_finished": null,
+    "cause": "采集脚本收尾构造 profiles 时把 leak_norm 字典当标量传给 subtract_zero_leak，抛 TypeError；采集帧已全部落盘、设备已干净释放。",
+    "fix": "pupil_knife_v4_resume_gap_20261219.py 改为取 leak_norm['axes'][axis][half]['leak_norm']（纯后处理缺陷，不影响任何采集帧与判据）。"
+  },
+  "device_release": {
+    "finished": "2026-12-19T16:36:08+0800",
+    "slm_opened": true,
+    "slm_closed": true,
+    "camera_opened": true,
+    "camera_closed": true,
+    "lock_acquired": true,
+    "lock_released": true
+  },
+  "device_release_sha256": "5015287349100103aa1c4bbfe57101044c69b7d4c6c9e6bcaf2a3ce754bf162b",
+  "manifest_sha256": "5b7ec9d06ff2a91a0f18fa31ff6acc728c03582a098157e6789aae900cb8c6cf",
+  "profiles_file": "pupil_knife_v4_profiles.json",
+  "profiles_sha256": "35427a965a52653e4221ecabe02b500d227d48a6c4ad4b553323aca744d0d8eb",
+  "n_frames_x": 51,
+  "n_frames_y": 243,
+  "max_stored_u16": {
+    "x": 44757,
+    "y": 34445
+  },
+  "saturated_px_total": {
+    "x": 0,
+    "y": 0
+  },
+  "mean_frame_quantization": "mean_frame = stored_u16 / 16（与冻结实现保存/还原口径一致）；E_norm、leak_norm 扣除与 stats 均在还原后均值帧上计算",
+  "criteria_judged": false
+}

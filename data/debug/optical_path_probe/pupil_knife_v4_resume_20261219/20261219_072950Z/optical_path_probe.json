@@ -1,0 +1,683 @@
+{
+  "schema": "optical_path_probe/1",
+  "created_utc": "2026-12-19T07:32:51+00:00",
+  "command": [
+    "D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe",
+    "scripts\\slm\\probe_optical_path_validity.py",
+    "--session",
+    "pupil_knife_v4_resume_20261219",
+    "--slm-number",
+    "1",
+    "--cam-type",
+    "daheng",
+    "--cam-id",
+    "0",
+    "--wait-until-idle",
+    "900"
+  ],
+  "config": {
+    "exposures_ms": [
+      0.05,
+      0.2,
+      1.0,
+      2.0,
+      5.0,
+      10.0,
+      20.0,
+      50.0
+    ],
+    "defocus_amps_rad": [
+      0.0,
+      0.5,
+      1.0,
+      -1.0
+    ],
+    "frames_per_exposure": 2,
+    "frames_per_defocus": 5,
+    "defocus_radius_px": 262,
+    "pupil_center_px": [
+      960,
+      600
+    ],
+    "defocus_exposure_ms": 0.05,
+    "settle_s": 0.5,
+    "slm_number": 1,
+    "slm_wavelength_nm": 1064,
+    "cam_type": "daheng",
+    "cam_id": 0,
+    "bit_depth": 12,
+    "wait_until_idle_s": 900.0
+  },
+  "device": {
+    "slm_serial": "22030108",
+    "slm_video_mode": 0,
+    "slm_wavelength_nm": 1064,
+    "cam_serial": "FJB24112232",
+    "cam_exposure_range_ms": [
+      0.02,
+      1000.0
+    ],
+    "cam_bit_depth": 12
+  },
+  "exposure_ladder": [
+    {
+      "requested_ms": 0.05,
+      "effective_ms": 0.05,
+      "n_frames": 2,
+      "full_scale": 4095.0,
+      "peak_raw": 2750.0,
+      "peak_raw_per_frame": [
+        2668.0,
+        2750.0
+      ],
+      "peak_prepared": 2735.0,
+      "mean_raw": 15.135840573083371,
+      "median_raw": 15.0,
+      "p99_raw": 17.0,
+      "fwhm_px": 12.732619037266488,
+      "fwhm_per_frame": [
+        12.799640025505823,
+        12.665598049027153
+      ],
+      "second_moment_radius_px": 756.394361932531,
+      "centroid_x": 1270.5,
+      "centroid_y": 1155.0,
+      "hollowness": 0.9350602422424064,
+      "noise_median_counts": 15.0,
+      "noise_sigma_counts": 1.4826,
+      "noise_threshold_counts": 20.9304,
+      "npz": "exposure_0.05ms.npz",
+      "carries_signal": true,
+      "saturated": false,
+      "usable": true
+    },
+    {
+      "requested_ms": 0.2,
+      "effective_ms": 0.2,
+      "n_frames": 2,
+      "full_scale": 4095.0,
+      "peak_raw": 4095.0,
+      "peak_raw_per_frame": [
+        4095.0,
+        4095.0
+      ],
+      "peak_prepared": 4080.0,
+      "mean_raw": 15.557319946940254,
+      "median_raw": 15.0,
+      "p99_raw": 18.0,
+      "fwhm_px": 16.090757268102152,
+      "fwhm_per_frame": [
+        16.174513986921852,
+        16.007000549282452
+      ],
+      "second_moment_radius_px": 621.8826103592785,
+      "centroid_x": 1270.0,
+      "centroid_y": 1155.0,
+      "hollowness": 1.0,
+      "noise_median_counts": 15.0,
+      "noise_sigma_counts": 1.4826,
+      "noise_threshold_counts": 20.9304,
+      "npz": "exposure_0.2ms.npz",
+      "carries_signal": true,
+      "saturated": true,
+      "usable": false
+    },
+    {
+      "requested_ms": 1.0,
+      "effective_ms": 1.0,
+      "n_frames": 2,
+      "full_scale": 4095.0,
+      "peak_raw": 4095.0,
+      "peak_raw_per_frame": [
+        4095.0,
+        4095.0
+      ],
+      "peak_prepared": 4080.0,
+      "mean_raw": 16.827864424566883,
+      "median_raw": 15.0,
+      "p99_raw": 27.0,
+      "fwhm_px": 25.479514256284915,
+      "fwhm_per_frame": [
+        25.475443405430497,
+        25.483585107139334
+      ],
+      "second_moment_radius_px": 460.8956926627302,
+      "centroid_x": 1270.5,
+      "centroid_y": 1154.0,
+      "hollowness": 1.0,
+      "noise_median_counts": 15.0,
+      "noise_sigma_counts": 1.4826,
+      "noise_threshold_counts": 20.9304,
+      "npz": "exposure_1ms.npz",
+      "carries_signal": true,
+      "saturated": true,
+      "usable": false
+    },
+    {
+      "requested_ms": 2.0,
+      "effective_ms": 2.0,
+      "n_frames": 2,
+      "full_scale": 4095.0,
+      "peak_raw": 4095.0,
+      "peak_raw_per_frame": [
+        4095.0,
+        4095.0
+      ],
+      "peak_prepared": 4079.0,
+      "mean_raw": 18.171708096771326,
+      "median_raw": 16.0,
+      "p99_raw": 40.0,
+      "fwhm_px": 30.872448661573117,
+      "fwhm_per_frame": [
+        30.91226207827924,
+        30.832635244866992
+      ],
+      "second_moment_radius_px": 298.2972135264715,
+      "centroid_x": 1271.0,
+      "centroid_y": 1154.5,
+      "hollowness": 1.0,
+      "noise_median_counts": 16.0,
+      "noise_sigma_counts": 1.4826,
+      "noise_threshold_counts": 21.9304,
+      "npz": "exposure_2ms.npz",
+      "carries_signal": true,
+      "saturated": true,
+      "usable": false
+    },
+    {
+      "requested_ms": 5.0,
+      "effective_ms": 5.0,
+      "n_frames": 2,
+      "full_scale": 4095.0,
+      "peak_raw": 4095.0,
+      "peak_raw_per_frame": [
+        4095.0,
+        4095.0
+      ],
+      "peak_prepared": 4079.0,
+      "mean_raw": 21.71755300020957,
+      "median_raw": 16.0,
+      "p99_raw": 74.0,
+      "fwhm_px": 50.98684318409505,
+      "fwhm_per_frame": [
+        50.36343896182825,
+        51.61024740636185
+      ],
+      "second_moment_radius_px": 324.6264884673408,
+      "centroid_x": 1269.0,
+      "centroid_y": 1152.0,
+      "hollowness": 1.0,
+      "noise_median_counts": 16.0,
+      "noise_sigma_counts": 1.4826,
+      "noise_threshold_counts": 21.9304,
+      "npz": "exposure_5ms.npz",
+      "carries_signal": true,
+      "saturated": true,
+      "usable": false
+    },
+    {
+      "requested_ms": 10.0,
+      "effective_ms": 10.0,
+      "n_frames": 2,
+      "full_scale": 4095.0,
+      "peak_raw": 4095.0,
+      "peak_raw_per_frame": [
+        4095.0,
+        4095.0
+      ],
+      "peak_prepared": 4078.0,
+      "mean_raw": 27.21744364981837,
+      "median_raw": 17.0,
+      "p99_raw": 129.0,
+      "fwhm_px": 58.154098789283296,
+      "fwhm_per_frame": [
+        59.183014036648956,
+        57.125183541917636
+      ],
+      "second_moment_radius_px": 325.7850654857625,
+      "centroid_x": 1267.0,
+      "centroid_y": 1149.0,
+      "hollowness": 1.0,
+      "noise_median_counts": 17.0,
+      "noise_sigma_counts": 2.9652,
+      "noise_threshold_counts": 28.860799999999998,
+      "npz": "exposure_10ms.npz",
+      "carries_signal": true,
+      "saturated": true,
+      "usable": false
+    },
+    {
+      "requested_ms": 20.0,
+      "effective_ms": 20.0,
+      "n_frames": 2,
+      "full_scale": 4095.0,
+      "peak_raw": 4095.0,
+      "peak_raw_per_frame": [
+        4095.0,
+        4095.0
+      ],
+      "peak_prepared": 4077.0,
+      "mean_raw": 36.91823656915231,
+      "median_raw": 18.0,
+      "p99_raw": 247.0,
+      "fwhm_px": 63.03647513821875,
+      "fwhm_per_frame": [
+        64.20777706154661,
+        61.86517321489089
+      ],
+      "second_moment_radius_px": 345.38505447774673,
+      "centroid_x": 1268.0,
+      "centroid_y": 1148.5,
+      "hollowness": 1.0,
+      "noise_median_counts": 18.0,
+      "noise_sigma_counts": 4.4478,
+      "noise_threshold_counts": 35.7912,
+      "npz": "exposure_20ms.npz",
+      "carries_signal": true,
+      "saturated": true,
+      "usable": false
+    },
+    {
+      "requested_ms": 50.0,
+      "effective_ms": 50.0,
+      "n_frames": 2,
+      "full_scale": 4095.0,
+      "peak_raw": 4095.0,
+      "peak_raw_per_frame": [
+        4095.0,
+        4095.0
+      ],
+      "peak_prepared": 4073.0,
+      "mean_raw": 64.73101143356577,
+      "median_raw": 22.0,
+      "p99_raw": 592.0,
+      "fwhm_px": 80.4762279196525,
+      "fwhm_per_frame": [
+        81.87035325609588,
+        79.08210258320912
+      ],
+      "second_moment_radius_px": 363.4831642568431,
+      "centroid_x": 1272.0,
+      "centroid_y": 1148.0,
+      "hollowness": 1.0,
+      "noise_median_counts": 22.0,
+      "noise_sigma_counts": 8.8956,
+      "noise_threshold_counts": 57.5824,
+      "npz": "exposure_50ms.npz",
+      "carries_signal": true,
+      "saturated": true,
+      "usable": false
+    }
+  ],
+  "ladder_summary": {
+    "noise_floor": {
+      "exposure_ms": 0.05,
+      "median_counts": 15.0,
+      "sigma_counts": 1.4826,
+      "threshold_counts": 20.9304,
+      "peak_counts": 2750.0
+    },
+    "saturation_counts": 3890.25,
+    "target_band_counts": [
+      1605.8823529411764,
+      3211.7647058823527
+    ],
+    "target_band_gray": [
+      100.0,
+      200.0
+    ],
+    "usable_window_ms": [
+      0.05
+    ],
+    "max_ladder_peak_counts": 4095.0,
+    "best_usable_peak_counts": 2750.0,
+    "recommended_exposure": {
+      "exposure_ms": 0.05,
+      "peak_counts": 2750.0,
+      "peak_gray": 171.24542124542126,
+      "in_target_band": true,
+      "target_band_counts": [
+        1605.8823529411764,
+        3211.7647058823527
+      ],
+      "target_band_gray": [
+        100.0,
+        200.0
+      ]
+    },
+    "ladder_monotonic": true,
+    "ladder_linearity_r2": 0.06701306247721617,
+    "counts_per_ms": 55000.0,
+    "counts_per_ms_window_ms": [
+      0.05
+    ]
+  },
+  "defocus_sweep": [
+    {
+      "tag": "p0rad",
+      "defocus_rad": 0.0,
+      "exposure_ms": 0.05,
+      "effective_ms": 0.05,
+      "n_frames": 5,
+      "peak_raw": 2672.8,
+      "peak_raw_max": 2748.0,
+      "peak_raw_per_frame": [
+        2699.0,
+        2710.0,
+        2616.0,
+        2591.0,
+        2748.0
+      ],
+      "peak_prepared": 2733.0,
+      "fwhm_px": 12.595181889757896,
+      "fwhm_per_frame": [
+        12.681880436038568,
+        12.368994077988987,
+        12.891459556455516,
+        12.595181889757896,
+        12.276596384014852
+      ],
+      "second_moment_radius_px": 761.7941424631293,
+      "centroid_x": 1270.0,
+      "centroid_y": 1155.0,
+      "hollowness": 0.9320031055900622,
+      "npz": "defocus_p0rad.npz"
+    },
+    {
+      "tag": "p0.5rad",
+      "defocus_rad": 0.5,
+      "exposure_ms": 0.05,
+      "effective_ms": 0.05,
+      "n_frames": 5,
+      "peak_raw": 2314.2,
+      "peak_raw_max": 2357.0,
+      "peak_raw_per_frame": [
+        2357.0,
+        2319.0,
+        2357.0,
+        2241.0,
+        2297.0
+      ],
+      "peak_prepared": 2342.0,
+      "fwhm_px": 12.411089445203402,
+      "fwhm_per_frame": [
+        11.967114510531019,
+        12.476023655745735,
+        12.189912473108848,
+        12.411089445203402,
+        12.465878722622165
+      ],
+      "second_moment_radius_px": 761.7342498167621,
+      "centroid_x": 1270.0,
+      "centroid_y": 1155.0,
+      "hollowness": 0.9243229166666667,
+      "npz": "defocus_p0.5rad.npz"
+    },
+    {
+      "tag": "p1rad",
+      "defocus_rad": 1.0,
+      "exposure_ms": 0.05,
+      "effective_ms": 0.05,
+      "n_frames": 5,
+      "peak_raw": 1620.2,
+      "peak_raw_max": 1861.0,
+      "peak_raw_per_frame": [
+        1861.0,
+        1592.0,
+        1677.0,
+        1436.0,
+        1535.0
+      ],
+      "peak_prepared": 1846.0,
+      "fwhm_px": 12.167490755718063,
+      "fwhm_per_frame": [
+        12.132485305896694,
+        12.260848942025973,
+        11.868790680015877,
+        12.558180752938824,
+        12.167490755718063
+      ],
+      "second_moment_radius_px": 762.0912866016765,
+      "centroid_x": 1270.0,
+      "centroid_y": 1155.0,
+      "hollowness": 0.902575210589651,
+      "npz": "defocus_p1rad.npz"
+    },
+    {
+      "tag": "m1rad",
+      "defocus_rad": -1.0,
+      "exposure_ms": 0.05,
+      "effective_ms": 0.05,
+      "n_frames": 5,
+      "peak_raw": 1892.0,
+      "peak_raw_max": 1966.0,
+      "peak_raw_per_frame": [
+        1731.0,
+        1941.0,
+        1864.0,
+        1958.0,
+        1966.0
+      ],
+      "peak_prepared": 1951.0,
+      "fwhm_px": 12.563268781827105,
+      "fwhm_per_frame": [
+        12.205473264395891,
+        12.32481510617231,
+        12.687871492209524,
+        12.693756927452569,
+        12.563268781827105
+      ],
+      "second_moment_radius_px": 763.1117633666271,
+      "centroid_x": 1269.0,
+      "centroid_y": 1153.0,
+      "hollowness": 0.9208158508158507,
+      "npz": "defocus_m1rad.npz"
+    },
+    {
+      "tag": "flat_repeat",
+      "defocus_rad": 0.0,
+      "exposure_ms": 0.05,
+      "effective_ms": 0.05,
+      "n_frames": 5,
+      "peak_raw": 2701.0,
+      "peak_raw_max": 2804.0,
+      "peak_raw_per_frame": [
+        2648.0,
+        2804.0,
+        2686.0,
+        2665.0,
+        2702.0
+      ],
+      "peak_prepared": 2789.0,
+      "fwhm_px": 12.217912039784096,
+      "fwhm_per_frame": [
+        12.17015036977807,
+        12.217912039784096,
+        12.180819372149926,
+        12.3465672561058,
+        12.447137391237106
+      ],
+      "second_moment_radius_px": 762.7853220327528,
+      "centroid_x": 1270.0,
+      "centroid_y": 1155.0,
+      "hollowness": 0.9076001497566454,
+      "npz": "defocus_flat_repeat.npz"
+    }
+  ],
+  "defocus_response": {
+    "baseline_peak_counts": 2686.9,
+    "baseline_fwhm_px": 12.417669877331083,
+    "flat_group_peak_means": [
+      2672.8,
+      2701.0
+    ],
+    "flat_group_fwhm_means": [
+      12.562822468851163,
+      12.272517285811
+    ],
+    "sigma_peak_counts": 63.81888435251748,
+    "sigma_fwhm_px": 0.3,
+    "peak_snr": 42.10195817837121,
+    "width_snr": 41.39223292443695,
+    "peak_signal_counts": 1066.7,
+    "width_signal_px": 0.22011059001199662,
+    "peak_signal_at_rad": 1.0,
+    "width_signal_at_rad": 1.0,
+    "peak_relative_change": 0.39700026052327964,
+    "width_relative_change": 0.017725595235368326,
+    "peak_resolution": 0.07125559308405688,
+    "width_resolution": 0.0724773656322579,
+    "precision_ok": true,
+    "peak_statistically_significant": true,
+    "width_statistically_significant": false,
+    "peak_significant": true,
+    "width_significant": false,
+    "responds": true,
+    "per_amp": [
+      {
+        "defocus_rad": 0.0,
+        "peak_raw": 2672.8,
+        "peak_std": 66.41310111717416,
+        "fwhm_px": 12.562822468851163,
+        "fwhm_std": 0.2463326428664253,
+        "second_moment_radius_px": 761.7941424631293,
+        "centroid_x": 1270.0,
+        "centroid_y": 1155.0,
+        "hollowness": 0.9320031055900622,
+        "delta_peak_counts": -14.099999999999909,
+        "delta_fwhm_px": 0.14515259152008042,
+        "sem_peak_counts": 36.375953595747845,
+        "sem_fwhm_px": 0.16431676725154984,
+        "carries_signal": true,
+        "visible": true,
+        "peak_statistically_significant": null,
+        "fwhm_statistically_significant": null
+      },
+      {
+        "defocus_rad": 0.5,
+        "peak_raw": 2314.2,
+        "peak_std": 48.32390712680422,
+        "fwhm_px": 12.302003761442233,
+        "fwhm_std": 0.22008684661564853,
+        "second_moment_radius_px": 761.7342498167621,
+        "centroid_x": 1270.0,
+        "centroid_y": 1155.0,
+        "hollowness": 0.9243229166666667,
+        "delta_peak_counts": -372.7000000000003,
+        "delta_fwhm_px": -0.11566611588884967,
+        "sem_peak_counts": 34.9550425546873,
+        "sem_fwhm_px": 0.16431676725154984,
+        "carries_signal": true,
+        "visible": true,
+        "peak_statistically_significant": true,
+        "fwhm_statistically_significant": false
+      },
+      {
+        "defocus_rad": 1.0,
+        "peak_raw": 1620.2,
+        "peak_std": 160.6197372678713,
+        "fwhm_px": 12.197559287319086,
+        "fwhm_std": 0.2486367624957843,
+        "second_moment_radius_px": 762.0912866016765,
+        "centroid_x": 1270.0,
+        "centroid_y": 1155.0,
+        "hollowness": 0.902575210589651,
+        "delta_peak_counts": -1066.7,
+        "delta_fwhm_px": -0.22011059001199662,
+        "sem_peak_counts": 87.97505328216633,
+        "sem_fwhm_px": 0.16431676725154984,
+        "carries_signal": true,
+        "visible": true,
+        "peak_statistically_significant": true,
+        "fwhm_statistically_significant": false
+      },
+      {
+        "defocus_rad": -1.0,
+        "peak_raw": 1892.0,
+        "peak_std": 98.663569771218,
+        "fwhm_px": 12.49503711441148,
+        "fwhm_std": 0.22031396750943136,
+        "second_moment_radius_px": 763.1117633666271,
+        "centroid_x": 1269.0,
+        "centroid_y": 1153.0,
+        "hollowness": 0.9208158508158507,
+        "delta_peak_counts": -794.9000000000001,
+        "delta_fwhm_px": 0.07736723708039683,
+        "sem_peak_counts": 54.04026276768092,
+        "sem_fwhm_px": 0.16431676725154984,
+        "carries_signal": true,
+        "visible": true,
+        "peak_statistically_significant": true,
+        "fwhm_statistically_significant": false
+      },
+      {
+        "defocus_rad": 0.0,
+        "peak_raw": 2701.0,
+        "peak_std": 61.11464636239009,
+        "fwhm_px": 12.272517285811,
+        "fwhm_std": 0.12025473491845386,
+        "second_moment_radius_px": 762.7853220327528,
+        "centroid_x": 1270.0,
+        "centroid_y": 1155.0,
+        "hollowness": 0.9076001497566454,
+        "delta_peak_counts": 14.099999999999909,
+        "delta_fwhm_px": -0.1451525915200822,
+        "sem_peak_counts": 34.9550425546873,
+        "sem_fwhm_px": 0.16431676725154984,
+        "carries_signal": true,
+        "visible": true,
+        "peak_statistically_significant": null,
+        "fwhm_statistically_significant": null
+      }
+    ]
+  },
+  "throughput": {
+    "counts_per_ms": 55000.0,
+    "reference_counts_per_ms": 16300.0,
+    "reference_source": "history",
+    "reference_n": 12,
+    "reference_runs": [
+      "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\optical_path_probe\\originfix_gate_20261127\\20261127_074958Z",
+      "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\optical_path_probe\\pupil_b_20261203b\\20261203_034430Z",
+      "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\optical_path_probe\\pupil_knife_v4_20261217\\20261218_011616Z",
+      "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\optical_path_probe\\pupil_knife_v4_20261218\\20261218_053105Z",
+      "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\optical_path_probe\\retry_20261029\\20261029_013227Z"
+    ],
+    "ratio": 3.374233128834356,
+    "min_ratio": 0.5,
+    "fit_window_ms": [
+      0.05
+    ]
+  },
+  "thresholds": {
+    "noise_floor_sigmas": 4.0,
+    "saturation_fraction": 0.95,
+    "response_sigmas": 3.0,
+    "fwhm_sigma_floor_px": 0.3,
+    "peak_sigma_floor_counts": 1.0,
+    "min_visible_peak_counts": 8.0,
+    "recommended_peak_range_counts": [
+      1605.8823529411764,
+      3211.7647058823527
+    ],
+    "recommended_peak_range_gray": [
+      100.0,
+      200.0
+    ],
+    "width_relative_floor": 0.2,
+    "peak_relative_floor": 0.25,
+    "width_resolution_max": 0.25,
+    "peak_resolution_max": 0.5,
+    "defocus_noll_index": 4
+  },
+  "verdict": {
+    "state": "ok",
+    "reasons": [
+      "可用曝光窗口 0.05 ms (峰值高于噪声底 20.9 counts 且未饱和)",
+      "建议曝光 0.05 ms (峰值 2750 counts)",
+      "离焦有显著响应: 宽度最大变化 0.22 px (1.8%, 出现在离焦 +1 rad), 峰值最大变化 1066.7 counts (39.7%, 出现在离焦 +1 rad); 判据 = 3×合并标准误 (σ_FWHM=0.30 px, σ_peak=63.8 counts) 或相对变化下限 (20% / 25%)"
+    ],
+    "advice": [],
+    "exit_code": 0
+  }
+}

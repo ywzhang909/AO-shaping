@@ -1,0 +1,392 @@
+{
+  "schema": "pupil-knife-v4-capture-equivcheck-1",
+  "started": "2026-12-19T06:08:59Z",
+  "argv": [
+    "--out",
+    "data/debug/pupil_knife_v4_equivcheck_20261219T060856Z",
+    "--device-released",
+    "--slm-number",
+    "1",
+    "--cam-type",
+    "daheng",
+    "--cam-id",
+    "0",
+    "--wait-until-idle",
+    "900",
+    "--post-acquire-delay-s",
+    "210"
+  ],
+  "script": {
+    "path": "scripts/slm/pupil_knife_v4_capture_equivcheck_20261219.py",
+    "sha256": "5dce0d10336410cf95598a4935fee8e4bcb119ff49d1e9a6446f8f357e99568e"
+  },
+  "constants": {
+    "exp_ms": 0.025,
+    "n_points": 8,
+    "ctrl_index": 4,
+    "frames_per_point": 64,
+    "halves": [
+      32,
+      96,
+      160
+    ],
+    "sweep_step_px": 8.0,
+    "n_per_axis": 243,
+    "flat_peak_range": [
+      2050.0,
+      3450.0
+    ],
+    "min_shift_cam": 150.0,
+    "post_acquire_delay_s": 210.0
+  },
+  "xs": [
+    288.0,
+    504.0,
+    728.0,
+    944.0,
+    1160.0,
+    1376.0,
+    1600.0,
+    1816.0
+  ],
+  "xs_source_indices": [
+    0,
+    27,
+    55,
+    82,
+    109,
+    136,
+    164,
+    191
+  ],
+  "xs_source": "V4.sweep_coords('x') 的已采无饱和区间索引 0..191 内 np.linspace(0, 191, 8).round()",
+  "physical_criterion": {
+    "pearson_r_min": 0.99,
+    "rel_diff_max": 0.05,
+    "note": "控制点两次独立活采的统计一致性（软判据，非逐位，不构成冻结门控判据）"
+  },
+  "stages": {
+    "live_opt": {
+      "wall_s": 62.54223380004987,
+      "timing": {
+        "n_points": 8,
+        "seconds_transfer_dwell": 6.787690500146709,
+        "seconds_reads": 51.83557709993329
+      },
+      "frames_collected": 512,
+      "mean_total": 75989473.70507812,
+      "stats": [
+        {
+          "index": 0,
+          "mean_frame_scale": 16.0,
+          "peak": 1882.0,
+          "saturated_px": 0,
+          "mean": 15.143189078138494,
+          "median_bg": 15.0,
+          "total_bgsub": 721508.0
+        },
+        {
+          "index": 1,
+          "mean_frame_scale": 16.0,
+          "peak": 1964.0,
+          "saturated_px": 0,
+          "mean": 15.14571346466494,
+          "median_bg": 15.0,
+          "total_bgsub": 734228.0
+        },
+        {
+          "index": 2,
+          "mean_frame_scale": 16.0,
+          "peak": 1840.0,
+          "saturated_px": 0,
+          "mean": 15.146629745529136,
+          "median_bg": 15.0,
+          "total_bgsub": 738845.0
+        },
+        {
+          "index": 3,
+          "mean_frame_scale": 16.0,
+          "peak": 1050.0,
+          "saturated_px": 0,
+          "mean": 15.159205635891379,
+          "median_bg": 15.0,
+          "total_bgsub": 802213.0
+        },
+        {
+          "index": 4,
+          "mean_frame_scale": 16.0,
+          "peak": 1703.0,
+          "saturated_px": 0,
+          "mean": 15.170657261342274,
+          "median_bg": 15.0,
+          "total_bgsub": 859916.0
+        },
+        {
+          "index": 5,
+          "mean_frame_scale": 16.0,
+          "peak": 2626.0,
+          "saturated_px": 0,
+          "mean": 15.164910114375349,
+          "median_bg": 15.0,
+          "total_bgsub": 830957.0
+        },
+        {
+          "index": 6,
+          "mean_frame_scale": 16.0,
+          "peak": 2664.0,
+          "saturated_px": 0,
+          "mean": 15.164950401361581,
+          "median_bg": 15.0,
+          "total_bgsub": 831160.0
+        },
+        {
+          "index": 7,
+          "mean_frame_scale": 16.0,
+          "peak": 2684.0,
+          "saturated_px": 0,
+          "mean": 15.163889643029519,
+          "median_bg": 15.0,
+          "total_bgsub": 825815.0
+        }
+      ],
+      "reads": {
+        "calls": 512,
+        "n_sample_values": [
+          1
+        ],
+        "skip_first_values": [
+          false
+        ]
+      }
+    },
+    "raw_frames": {
+      "count": 512,
+      "dtype": "uint16",
+      "shape_per_frame": [
+        1944,
+        2592
+      ],
+      "dir": "raw_frames",
+      "digests_file": "raw_frames_sha256.json",
+      "reads": {
+        "calls": 512,
+        "n_sample_values": [
+          1
+        ],
+        "skip_first_values": [
+          false
+        ]
+      }
+    },
+    "live_frozen_ctrl": {
+      "edge": 1160.0,
+      "wall_s": 62.310729400021955,
+      "phase_transfers": 64,
+      "displays": 64,
+      "stats": [
+        {
+          "index": 0,
+          "mean_frame_scale": 16.0,
+          "peak": 1659.0,
+          "saturated_px": 0,
+          "mean": 15.169896373139258,
+          "median_bg": 15.0,
+          "total_bgsub": 856082.0
+        }
+      ]
+    },
+    "replays": {
+      "sleep_patched_during_replay": true,
+      "sleep_patch_note": "回放期间临时把标准库 time.sleep 置空（V3W.time / OPT.time / KV3.time 指向同一模块），finally 中恢复原函数",
+      "frozen_replay": {
+        "wall_s": 96.83689759997651,
+        "frames_consumed": 512,
+        "frames_total": 512
+      },
+      "opt_replay": {
+        "wall_s": 39.73130480002146,
+        "frames_consumed": 512,
+        "frames_total": 512
+      },
+      "replay_frozen_vs_replay_opt": {
+        "bit_exact": true,
+        "diffs": []
+      },
+      "live_opt_vs_replay_opt": {
+        "bit_exact": true,
+        "diffs": []
+      },
+      "audit": {
+        "frozen_replay": {
+          "creates": 512,
+          "displays": 512,
+          "per_point_phase_sha256": [
+            "8def3442b1c2e05607f60aaf302073e81e25b0af0916e2b92863703443f46e36",
+            "4045e37e14f3ae70825f913e70cb041e0a222a8e7dfdfc9b51e60231bcbda339",
+            "84d03143cd055cace08d68575d7a695509b7cf22bbf871fe8634b86302fbc416",
+            "5b103b5634e773e3df7f45d9aa3187fd7b5bd1299f6fe42da0e929962340f6a7",
+            "dfca1bc726c9ba8b622728b5d1b54a14ef2bfee90329ca3bbb3df5fe29814316",
+            "3e572b66f04b63b338ddc0b7e7b3737ee0f45a1b3375df5a01c3fd613415ee5e",
+            "e4a5dd898f0ae47b4aa7abf7e87e3dda5d6659bef5e31aba2ecda3777a869a12",
+            "1648dc006357671039573acf5bbe3fd4b393afdb0a19573081e31b9ca8c8dd2a"
+          ]
+        },
+        "opt_replay": {
+          "creates": 8,
+          "displays": 8,
+          "phase_sha256": [
+            "8def3442b1c2e05607f60aaf302073e81e25b0af0916e2b92863703443f46e36",
+            "4045e37e14f3ae70825f913e70cb041e0a222a8e7dfdfc9b51e60231bcbda339",
+            "84d03143cd055cace08d68575d7a695509b7cf22bbf871fe8634b86302fbc416",
+            "5b103b5634e773e3df7f45d9aa3187fd7b5bd1299f6fe42da0e929962340f6a7",
+            "dfca1bc726c9ba8b622728b5d1b54a14ef2bfee90329ca3bbb3df5fe29814316",
+            "3e572b66f04b63b338ddc0b7e7b3737ee0f45a1b3375df5a01c3fd613415ee5e",
+            "e4a5dd898f0ae47b4aa7abf7e87e3dda5d6659bef5e31aba2ecda3777a869a12",
+            "1648dc006357671039573acf5bbe3fd4b393afdb0a19573081e31b9ca8c8dd2a"
+          ]
+        },
+        "opt_live": {
+          "creates": 8,
+          "displays": 8,
+          "phase_sha256": [
+            "8def3442b1c2e05607f60aaf302073e81e25b0af0916e2b92863703443f46e36",
+            "4045e37e14f3ae70825f913e70cb041e0a222a8e7dfdfc9b51e60231bcbda339",
+            "84d03143cd055cace08d68575d7a695509b7cf22bbf871fe8634b86302fbc416",
+            "5b103b5634e773e3df7f45d9aa3187fd7b5bd1299f6fe42da0e929962340f6a7",
+            "dfca1bc726c9ba8b622728b5d1b54a14ef2bfee90329ca3bbb3df5fe29814316",
+            "3e572b66f04b63b338ddc0b7e7b3737ee0f45a1b3375df5a01c3fd613415ee5e",
+            "e4a5dd898f0ae47b4aa7abf7e87e3dda5d6659bef5e31aba2ecda3777a869a12",
+            "1648dc006357671039573acf5bbe3fd4b393afdb0a19573081e31b9ca8c8dd2a"
+          ]
+        },
+        "max_grayscale": [
+          993
+        ],
+        "display_wait_time_s": [
+          0.0
+        ]
+      },
+      "audit_issues": [],
+      "replay_issues": []
+    },
+    "physical_compare": {
+      "ok": true,
+      "criterion": {
+        "pearson_r_min": 0.99,
+        "rel_diff_max": 0.05
+      },
+      "pearson_r_full": 0.9995846211116847,
+      "total_frozen_counts": 76042375.1875,
+      "total_opt_counts": 76041766.6875,
+      "rel_total_diff": -8.002117220820668e-06,
+      "mean_abs_diff_counts": 0.13814169429202866,
+      "max_abs_diff_counts": 73.8125,
+      "rms_diff_counts": 0.3093421309931517,
+      "windows": {
+        "32": {
+          "E_frozen_ctrl": 130111.3125,
+          "E_opt_live": 126012.125,
+          "rel_diff": -0.03150523518083795,
+          "rel_diff_energy_over_total": -0.03149748511018513,
+          "profile_frozen_ctrl": 129983.09375,
+          "profile_opt_live_point": 125796.92982641788,
+          "profile_rel_diff": -0.03220544920736756
+        },
+        "96": {
+          "E_frozen_ctrl": 153205.4375,
+          "E_opt_live": 148316.25,
+          "rel_diff": -0.031912623858405806,
+          "rel_diff_energy_over_total": -0.031904877047751086,
+          "profile_frozen_ctrl": 152050.265625,
+          "profile_opt_live_point": 147058.08476462116,
+          "profile_rel_diff": -0.03283243761435446
+        },
+        "160": {
+          "E_frozen_ctrl": 169961.6875,
+          "E_opt_live": 165243.75,
+          "rel_diff": -0.027758829471494863,
+          "rel_diff_energy_over_total": -0.02775104942142445,
+          "profile_frozen_ctrl": 166754.484375,
+          "profile_opt_live_point": 161929.56196237076,
+          "profile_rel_diff": -0.028934288818157843
+        }
+      },
+      "checks": {
+        "pearson_r_ge_min": true,
+        "rel_total_le_max": true,
+        "windows_rel_le_max": true
+      }
+    }
+  },
+  "verdict": {
+    "ok": true,
+    "reasons": [],
+    "hard_criteria": [
+      "回放逐位：均值帧 u16/方差帧 f32 字节全等、_frame_stats 五项全等、三档剖面全等、mean_total、xs、输出文件集一致",
+      "相位审计：冻结回放 512 次传输/显示（8 点×64）、优化回放与活采 8 次（逐点 1 次）、逐点摘要一致、max_grayscale 与 wait_time_s 一致",
+      "活采优化输出与优化回放逐位一致"
+    ],
+    "soft_criteria": [
+      "控制点（xs[4]=1160.0）两次独立活采：Pearson r ≥ 0.99，总能量/三档半窗背景扣除能量相对偏差 ≤ 5%"
+    ]
+  },
+  "device_released": {
+    "finished": "2026-12-19T06:17:20Z",
+    "slm_opened": true,
+    "slm_closed": true,
+    "camera_opened": true,
+    "camera_closed": true,
+    "lock_acquired": true,
+    "lock_released": true
+  },
+  "bench_lock": {
+    "acquired_utc": "2026-12-19T06:09:14Z",
+    "path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\ao_shaping\\device_mutex\\bench.lock"
+  },
+  "devices": {
+    "camera": {
+      "type": "daheng",
+      "cam_id": 0,
+      "serial_number": "FJB24112232"
+    },
+    "slm": {
+      "slm_number": 1,
+      "wavelength_nm": 1064,
+      "drive_board_serial": "22030108",
+      "serial_number": "22030108"
+    }
+  },
+  "flat": {
+    "stats": {
+      "peak": 3181.0,
+      "saturated_px": 0,
+      "mean": 15.10575651418737,
+      "median_bg": 15.0,
+      "total_bgsub": 532891.0
+    },
+    "file": "references/flat_start.npy"
+  },
+  "references": {
+    "flat_start": {
+      "file": "references/flat_start.npy",
+      "peak": 3181.0,
+      "saturated_px": 0,
+      "mean": 15.10575651418737,
+      "median_bg": 15.0,
+      "total_bgsub": 532891.0
+    },
+    "tilt_reference_x": {
+      "file": "references/tilt_reference_x.npy",
+      "peak_cam": [
+        1507.306539340133,
+        1163.0958999008815
+      ],
+      "zero_peak_cam": [
+        1270.0,
+        1152.0
+      ],
+      "shift_cam_wrapped": 237.5658069003207,
+      "min_shift_cam_frozen": 150.0
+    }
+  }
+}

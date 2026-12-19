@@ -1,6 +1,6 @@
 {
   "schema": "hwverify-pupil-knife-v4/dry-run-1",
-  "generated": "2026-12-17T22:43:27+0800",
+  "generated": "2026-12-18T09:28:08+0800",
   "mode": "dry_run_frozen_v3_profiles_under_v4_gates",
   "v3_run_dir": "D:/Projects/TIFO/AO-shaping/data/capture/pupil_knife_v3_20261216_retry",
   "v3_halves": [

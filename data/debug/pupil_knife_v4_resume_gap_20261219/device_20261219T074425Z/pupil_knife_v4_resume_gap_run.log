@@ -1,0 +1,20 @@
+2026-12-19 15:52:17.362 | INFO     | ao_shaping.drivers.ccd.daheng.driver:_configure_opened_device:406 - Exposure time range: 20.0~1000000.0 µs (0.020~1000.000 ms)
+2026-12-19 15:52:17.422 | INFO     | ao_shaping.drivers.ccd.daheng.driver:set_trigger_mode:719 - Daheng TriggerMode set to Off, selector=FrameStart
+2026-12-19 15:52:17.464 | INFO     | ao_shaping.utils.io.file:load_config:1781 - 未找到ccd设备(FJB24112232)配置文件，使用默认参数
+2026-12-19 15:52:17.472 | INFO     | ao_shaping.drivers.ccd.daheng.driver:__update_properties:1161 - Open cam FJB24112232 success. width=2592, height=1944
+2026-12-19 15:52:18.071 | INFO     | ao_shaping.drivers.slm.santec.driver:open:759 - 成功打开SLM #1
+2026-12-19 15:52:18.289 | INFO     | ao_shaping.drivers.slm.santec.driver:open:767 - SLM #1 标识: 22030108
+2026-12-19 15:52:18.413 | INFO     | ao_shaping.utils.io.file:load_config:1789 - 已加载slm设备(22030108)配置文件
+2026-12-19 15:52:18.415 | INFO     | ao_shaping.drivers.slm.santec.driver:_apply_config_params:2318 - SLM #1 参数: wavelength=1064, shift_x=0, shift_y=0, use_120hz=False
+2026-12-19 15:52:18.415 | INFO     | ao_shaping.drivers.slm.santec.driver:_load_correction:2418 - SLM #1 矫正已禁用（配置文件记录）
+2026-12-19 15:52:18.470 | INFO     | ao_shaping.drivers.slm.santec.driver:_setup_wavelength:2597 - SLM #1 波长与设备当前值相同，跳过设置 (wavelength=1064)
+2026-12-19 15:52:18.577 | INFO     | ao_shaping.drivers.slm.santec.driver:_set_memory_mode:2584 - SLM #1 已设置为内部内存模式
+2026-12-19 15:52:19.991 | INFO     | __main__:run_gap:522 - 平场检查通过：exposure=0.025ms peak=2966 sat=0
+2026-12-19 15:52:23.738 | INFO     | __main__:run_gap:572 - 开始缺口采集：X 全局索引 192-242（51 点），Y 全局索引 0-242（243 点），每点 64 帧，曝光 0.025 ms（优化采集：逐点单次传输/dwell）
+2026-12-19 15:59:37.304 | INFO     | __main__:run_gap:600 - X 缺口采集完成：51 点，用时 433.6 s，帧重映射 255 个文件
+2026-12-19 16:36:07.893 | INFO     | __main__:run_gap:625 - Y 缺口采集完成：243 点，用时 2190.6 s
+2026-12-19 16:36:07.897 | ERROR    | __main__:run_gap:705 - v4 缺口采集失败：float() argument must be a string or a real number, not 'dict'
+2026-12-19 16:36:07.901 | INFO     | ao_shaping.utils.io.file:load_config:1789 - 已加载slm设备(22030108)配置文件
+2026-12-19 16:36:07.904 | INFO     | ao_shaping.utils.io.file:save_config:1814 - 配置已保存: D:\Projects\TIFO\AO-shaping\data\slm_configs\slm\22030108.json
+2026-12-19 16:36:07.906 | INFO     | ao_shaping.drivers.slm.santec.driver:save_config:2038 - SLM配置已保存: D:\Projects\TIFO\AO-shaping\data\slm_configs\slm\22030108.json
+2026-12-19 16:36:08.109 | INFO     | ao_shaping.drivers.slm.santec.driver:close:848 - 成功关闭SLM #1

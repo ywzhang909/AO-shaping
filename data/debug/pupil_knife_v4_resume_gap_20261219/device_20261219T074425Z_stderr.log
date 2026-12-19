@@ -1,0 +1,20 @@
+[32m2026-12-19 15:52:17.362[0m | [1mINFO    [0m | [36mao_shaping.drivers.ccd.daheng.driver[0m:[36m_configure_opened_device[0m:[36m406[0m - [1mExposure time range: 20.0~1000000.0 µs (0.020~1000.000 ms)[0m
+[32m2026-12-19 15:52:17.422[0m | [1mINFO    [0m | [36mao_shaping.drivers.ccd.daheng.driver[0m:[36mset_trigger_mode[0m:[36m719[0m - [1mDaheng TriggerMode set to Off, selector=FrameStart[0m
+[32m2026-12-19 15:52:17.464[0m | [1mINFO    [0m | [36mao_shaping.utils.io.file[0m:[36mload_config[0m:[36m1781[0m - [1m未找到ccd设备(FJB24112232)配置文件，使用默认参数[0m
+[32m2026-12-19 15:52:17.472[0m | [1mINFO    [0m | [36mao_shaping.drivers.ccd.daheng.driver[0m:[36m__update_properties[0m:[36m1161[0m - [1mOpen cam FJB24112232 success. width=2592, height=1944[0m
+[32m2026-12-19 15:52:18.071[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mopen[0m:[36m759[0m - [1m成功打开SLM #1[0m
+[32m2026-12-19 15:52:18.289[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mopen[0m:[36m767[0m - [1mSLM #1 标识: 22030108[0m
+[32m2026-12-19 15:52:18.413[0m | [1mINFO    [0m | [36mao_shaping.utils.io.file[0m:[36mload_config[0m:[36m1789[0m - [1m已加载slm设备(22030108)配置文件[0m
+[32m2026-12-19 15:52:18.415[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_apply_config_params[0m:[36m2318[0m - [1mSLM #1 参数: wavelength=1064, shift_x=0, shift_y=0, use_120hz=False[0m
+[32m2026-12-19 15:52:18.415[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_load_correction[0m:[36m2418[0m - [1mSLM #1 矫正已禁用（配置文件记录）[0m
+[32m2026-12-19 15:52:18.470[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_setup_wavelength[0m:[36m2597[0m - [1mSLM #1 波长与设备当前值相同，跳过设置 (wavelength=1064)[0m
+[32m2026-12-19 15:52:18.577[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36m_set_memory_mode[0m:[36m2584[0m - [1mSLM #1 已设置为内部内存模式[0m
+[32m2026-12-19 15:52:19.991[0m | [1mINFO    [0m | [36m__main__[0m:[36mrun_gap[0m:[36m522[0m - [1m平场检查通过：exposure=0.025ms peak=2966 sat=0[0m
+[32m2026-12-19 15:52:23.738[0m | [1mINFO    [0m | [36m__main__[0m:[36mrun_gap[0m:[36m572[0m - [1m开始缺口采集：X 全局索引 192-242（51 点），Y 全局索引 0-242（243 点），每点 64 帧，曝光 0.025 ms（优化采集：逐点单次传输/dwell）[0m
+[32m2026-12-19 15:59:37.304[0m | [1mINFO    [0m | [36m__main__[0m:[36mrun_gap[0m:[36m600[0m - [1mX 缺口采集完成：51 点，用时 433.6 s，帧重映射 255 个文件[0m
+[32m2026-12-19 16:36:07.893[0m | [1mINFO    [0m | [36m__main__[0m:[36mrun_gap[0m:[36m625[0m - [1mY 缺口采集完成：243 点，用时 2190.6 s[0m
+[32m2026-12-19 16:36:07.897[0m | [31m[1mERROR   [0m | [36m__main__[0m:[36mrun_gap[0m:[36m705[0m - [31m[1mv4 缺口采集失败：float() argument must be a string or a real number, not 'dict'[0m
+[32m2026-12-19 16:36:07.901[0m | [1mINFO    [0m | [36mao_shaping.utils.io.file[0m:[36mload_config[0m:[36m1789[0m - [1m已加载slm设备(22030108)配置文件[0m
+[32m2026-12-19 16:36:07.904[0m | [1mINFO    [0m | [36mao_shaping.utils.io.file[0m:[36msave_config[0m:[36m1814[0m - [1m配置已保存: D:\Projects\TIFO\AO-shaping\data\slm_configs\slm\22030108.json[0m
+[32m2026-12-19 16:36:07.906[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36msave_config[0m:[36m2038[0m - [1mSLM配置已保存: D:\Projects\TIFO\AO-shaping\data\slm_configs\slm\22030108.json[0m
+[32m2026-12-19 16:36:08.109[0m | [1mINFO    [0m | [36mao_shaping.drivers.slm.santec.driver[0m:[36mclose[0m:[36m848[0m - [1m成功关闭SLM #1[0m

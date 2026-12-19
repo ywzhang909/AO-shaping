@@ -1,0 +1,200 @@
+{
+  "schema": "hwverify-pupil-knife-v4-gap/device-1",
+  "started": "2026-12-19T15:44:31+0800",
+  "argv": [
+    "--device-released",
+    "--playbook-ack",
+    "--p1-probe",
+    "data/debug/pupil_knife_v4_replan_20261218/P1_probe_v7/probe_exposure_plan.json",
+    "--exposure-ms",
+    "0.025",
+    "--out",
+    "data\\debug\\pupil_knife_v4_resume_gap_20261219\\device_20261219T074425Z",
+    "--resume-old-run",
+    "data/debug/pupil_knife_v4_replan_20261218/device_20261218T190000Z",
+    "--optical-path-record",
+    "data/debug/optical_path_probe/pupil_knife_v4_resume_20261219/20261219_072950Z/optical_path_record.json",
+    "--wait-until-idle",
+    "900",
+    "--post-acquire-delay-s",
+    "210"
+  ],
+  "config": {
+    "file": "config.json",
+    "sha256": "2e70a2a04c40094f2345fc97acaf945b05134ac0a68f849efcebe38c3919a44c"
+  },
+  "prereg": {
+    "path": "docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md",
+    "exists": true,
+    "sha256": "ca90a1403103fe54ddeae2b6b5684935578bd125d7c47a7376b1504551e1ed88",
+    "frozen_annotated": true,
+    "retention_undecided": false,
+    "device_release_line": "| 设备放行 | 2026-12-18 用户放行（设备在线，可能需要排队）；仅按冻结常数执行 |",
+    "ok": true,
+    "reason": null
+  },
+  "optical_path_gate": {
+    "required": [
+      "data\\debug\\optical_path_probe\\pupil_knife_v4_resume_20261219\\20261219_072950Z\\optical_path_record.json"
+    ],
+    "passed": [
+      {
+        "path": "data\\debug\\optical_path_probe\\pupil_knife_v4_resume_20261219\\20261219_072950Z\\optical_path_record.json",
+        "exists": true,
+        "schema": "ao-optical-path-record/v1",
+        "status": "ok",
+        "run_id": "20261219_072950_pupil_knife_v4_resume_20261219",
+        "ok": true
+      }
+    ],
+    "failed": [],
+    "ok": true
+  },
+  "devices": {
+    "camera": {
+      "type": "daheng",
+      "cam_id": 0,
+      "serial_number": "FJB24112232"
+    },
+    "slm": {
+      "slm_number": 1,
+      "wavelength_nm": 1064,
+      "drive_board_serial": "22030108",
+      "serial_number": "22030108"
+    },
+    "single_santec_open": true
+  },
+  "method": {
+    "pattern": "half_plane_tilt_kink_v4",
+    "half_widths": [
+      32,
+      96,
+      160
+    ],
+    "frames_per_point": 64,
+    "sweep_x": [
+      288.0,
+      2224.0,
+      8.0
+    ],
+    "sweep_y": [
+      -49.5,
+      1886.5,
+      8.0
+    ],
+    "exposure_us": 25.0,
+    "zero_leak_subtracted": false,
+    "gap_x_global_indices": [
+      192,
+      242
+    ],
+    "gap_y_global_indices": [
+      0,
+      242
+    ],
+    "gap_x_n_points": 51,
+    "gap_y_n_points": 243,
+    "gates_judged": false
+  },
+  "gap": {
+    "path": "data/debug/pupil_knife_v4_replan_20261218/device_20261218T190000Z",
+    "manifest_sha256": "26fdd905d02421b3bd0719c8a91987149eb86f7d5c73842d377bc73cab337d6e",
+    "old_x_frames": 192,
+    "old_y_frames": 0,
+    "old_x_range": [
+      0,
+      191
+    ],
+    "missing_x_range": [
+      192,
+      242
+    ],
+    "missing_y_range": [
+      0,
+      242
+    ]
+  },
+  "experiment": {
+    "kind": "v4_resume_gap_optimized_capture",
+    "prereg_exposure_ms_frozen": 0.031,
+    "experiment_exposure_ms": 0.025,
+    "criteria_source": "frozen_wrapper_unchanged",
+    "p1_probe": {
+      "path": "data\\debug\\pupil_knife_v4_replan_20261218\\P1_probe_v7\\probe_exposure_plan.json",
+      "sha256": "1d70467dfe9732d3a6a6fe6ff060ac6d6dc0f77052b577eb44cd2158bfd47b74",
+      "recommand_exposure_ms": 0.025
+    },
+    "equivalence_check": "data/debug/pupil_knife_v4_equivcheck_20261219T060856Z (PASS)",
+    "gates_judged": false,
+    "note": "缺口补采（X 192–242、Y 0–242）不判 G1′–G6′/V1–V8；判据只在旧+新合并后的完整 243+243 序列上统一判定"
+  },
+  "bench_lock": {
+    "acquired_utc": "2026-12-19T15:48:46+0800",
+    "path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\ao_shaping\\device_mutex\\bench.lock"
+  },
+  "finished": null,
+  "references": {
+    "flat_start": {
+      "frame": "references/flat_start.npy",
+      "peak": 2966.0,
+      "saturated_px": 0,
+      "mean": 15.134327925748108,
+      "median_bg": 15.0,
+      "total_bgsub": 676858.0
+    },
+    "tilt_reference_x": {
+      "frame": "references/tilt_reference_x.npy",
+      "first_order_peak_cam": [
+        1507.6012639260375,
+        1163.9303154945194
+      ],
+      "shift_from_zero_cam_raw": 238.85149139980757,
+      "shift_from_zero_cam_wrapped": 238.8514913998074,
+      "min_shift_cam": 150.0,
+      "shift_ok": true
+    },
+    "tilt_reference_y": {
+      "frame": "references/tilt_reference_y.npy",
+      "first_order_peak_cam": [
+        1261.8171900106968,
+        1389.8116563479678
+      ],
+      "shift_from_zero_cam_raw": 236.92056335744775,
+      "shift_from_zero_cam_wrapped": 236.92056335744792,
+      "min_shift_cam": 150.0,
+      "shift_ok": true
+    }
+  },
+  "exposure": {
+    "requested_ms": 0.025,
+    "final_ms": 0.025,
+    "final_us": 25.0,
+    "scan_exposure_locked": true,
+    "retake_policy": "forbidden_single_read_hard_stop_on_saturation",
+    "target_peak": 2800.0,
+    "ok_range": [
+      2000.0,
+      3600.0
+    ],
+    "saturated_px_final": 0
+  },
+  "gap_remap": {
+    "x": {
+      "offset": 192,
+      "local_count": 51,
+      "renamed": 255
+    },
+    "y": {
+      "offset": 0,
+      "local_count": 243,
+      "renamed": 0
+    }
+  },
+  "capture_progress": {
+    "x_done": true,
+    "x_seconds": 433.56100409990177,
+    "y_done": true,
+    "y_seconds": 2190.5769454999827
+  },
+  "error": "TypeError: float() argument must be a string or a real number, not 'dict'"
+}

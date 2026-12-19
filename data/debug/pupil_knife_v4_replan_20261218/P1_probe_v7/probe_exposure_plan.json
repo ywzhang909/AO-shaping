@@ -1,0 +1,116 @@
+{
+  "schema": "pupil-knife-v4-probe-exposure-1",
+  "started": "2026-12-18T18:53:25+0800",
+  "argv": [
+    "--device-released",
+    "--playbook-ack",
+    "--out",
+    "data/debug/pupil_knife_v4_replan_20261218/P1_probe_v7",
+    "--exposures",
+    "0.025,0.024,0.023",
+    "--slm-number",
+    "1",
+    "--cam-type",
+    "daheng",
+    "--cam-id",
+    "0",
+    "--wait-until-idle",
+    "900",
+    "--post-acquire-delay-s",
+    "210"
+  ],
+  "playbook": "libs/skills/slm-mil-transfer/playbooks/P1-v4-replan-lowexposure-20261218.md",
+  "frozen_constants": {
+    "exposure_ms_frozen": 0.031,
+    "flat_peak_range": [
+      2050.0,
+      3450.0
+    ],
+    "min_shift_cam": 150.0,
+    "halves": [
+      32,
+      96,
+      160
+    ],
+    "frames_per_point": 64,
+    "sweep_step_px": 8.0,
+    "n_per_axis": 243,
+    "near_margin_px": 500.0,
+    "far_margin_px": 912.0,
+    "r_prior_px": 262.0,
+    "s_prior_px": 40.0,
+    "w_design_px": 250.0,
+    "centre_prior_px": [
+      1050.0,
+      712.5
+    ]
+  },
+  "note": "冻结门控原文不改；本实验只是以更低曝光重做 v4 首轮扫描，不是改判据。饱和硬阈值仍为 FULL_SCALE=4095。",
+  "exposures_requested": [
+    0.025,
+    0.024,
+    0.023
+  ],
+  "scan_peak_soft_cap": 3200.0,
+  "exposure_rows": [
+    {
+      "exposure_ms_requested": 0.025,
+      "exposure_ms_effective": 0.025,
+      "flat_peak": 2894.0,
+      "flat_saturated_px": 0,
+      "flat_in_range": true,
+      "scan_x_first_peak": 1960.0,
+      "scan_x_first_saturated_px": 0,
+      "scan_x_first_counts": {
+        "peak": 1960.0,
+        "saturated_px": 0,
+        "mean": 15.0408990308896,
+        "median_bg": 15.0,
+        "total_bgsub": 206084.0
+      },
+      "pass": true
+    }
+  ],
+  "device_release": {
+    "slm_opened": true,
+    "slm_closed": true,
+    "camera_opened": true,
+    "camera_closed": true,
+    "lock_acquired": true,
+    "lock_released": true
+  },
+  "verdict": {
+    "recommand_exposure_ms": 0.025,
+    "reason": "通过：平场 sat=0、峰值在冻结带内、首点扫描帧 sat=0 且峰值 ≤ 软上限",
+    "stopped": false
+  },
+  "first_order": {
+    "x": {
+      "zero_peak_cam": [
+        1273.0,
+        1162.0
+      ],
+      "first_order_peak_cam": [
+        1512.1036905285134,
+        1169.1018432040435
+      ],
+      "shift_cam": 239.20913653380788,
+      "min_shift_cam": 150.0,
+      "shift_ok": true
+    },
+    "y": {
+      "zero_peak_cam": [
+        1273.0,
+        1162.0
+      ],
+      "first_order_peak_cam": [
+        1266.3070566379783,
+        1395.1456756441437
+      ],
+      "shift_cam": 233.24172345961495,
+      "min_shift_cam": 150.0,
+      "shift_ok": true
+    }
+  },
+  "finished": "2026-12-18T18:57:15+0800"
+}
