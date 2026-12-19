@@ -1,0 +1,456 @@
+{
+  "schema": "pupil-knife-v5-offline-test-1",
+  "generated": "2026-12-20T01:07:09+08:00",
+  "device": "none; strictly offline (no SLM / CCD / laser)",
+  "frozen_verdict_unchanged": "DESIGN_GATE_FAILED_V4",
+  "inputs": {
+    "new_profiles_sha256": "35427a965a52653e4221ecabe02b500d227d48a6c4ad4b553323aca744d0d8eb",
+    "merged_profiles_sha256": "034adceb4df5bd034536bbc0e056d85ad674f6a8f8d8d6d1d71e3e503ab40e90",
+    "merged_analysis_sha256": "5b52c28cbefa17cc52758c7e7b65594c5cc0f0782121d43d27cb0623b8d60369",
+    "v4_frozen_script_sha256": "7ac093d6809c7064502b94402655bd4e12ec693e8cb4edb9dc0b23435fe08ff1"
+  },
+  "new_session_recompute": {
+    "h32_x_sub_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h32_y_sub_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h32_y_raw_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h32_x_sub_vs_merged_tail": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h32_y_sub_vs_merged": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h96_x_sub_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h96_y_sub_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h96_y_raw_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h96_x_sub_vs_merged_tail": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h96_y_sub_vs_merged": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h160_x_sub_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h160_y_sub_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h160_y_raw_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h160_x_sub_vs_merged_tail": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "h160_y_sub_vs_merged": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "stats_x_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "stats_y_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "mean_total": {
+      "x": 76140018.91053921,
+      "y": 76048211.35339506
+    },
+    "mean_total_vs_saved": {
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "all_close": true
+    },
+    "max_stored": {
+      "x": 44757,
+      "y": 34445
+    },
+    "saturated_px_total": {
+      "x": 0,
+      "y": 0
+    },
+    "leak_norm_vs_saved": {
+      "32": {
+        "max_abs": 0.0,
+        "max_rel": 0.0,
+        "all_close": true
+      },
+      "96": {
+        "max_abs": 0.0,
+        "max_rel": 0.0,
+        "all_close": true
+      },
+      "160": {
+        "max_abs": 0.0,
+        "max_rel": 0.0,
+        "all_close": true
+      }
+    }
+  },
+  "merged_recompute": {
+    "gates": {
+      "G1_modelized_plateau": false,
+      "G2_samples_per_W": true,
+      "G3_multi_half": true,
+      "G4_zero_leak_subtracted": true,
+      "G5_same_window_exposure_frames": true,
+      "G6_centre_identifiable": false
+    },
+    "gates_match_saved": true,
+    "design_pass": false,
+    "criteria_judged": false,
+    "verdict": "DESIGN_GATE_FAILED_V4",
+    "verdict_match_saved": true,
+    "fit": {
+      "base": {
+        "R": 377.1874450250816,
+        "s": 249.9999999999959,
+        "cx_x": 905.4463068923372,
+        "cx_y": 737.9031191884533,
+        "corr_Rs": -0.9889007715336281,
+        "se_R": 132.68347753425562,
+        "se_s": 71.17139429741081,
+        "se_cx_x": 5.38057571698365,
+        "se_cy": 4.468031178257746,
+        "rms_frac": 0.07298314534928198
+      },
+      "gain2": {
+        "R": 50.018413971392846,
+        "s": 237.75744988900868,
+        "cx_x": 1132.004671679035,
+        "cx_y": 654.365284196249,
+        "corr_Rs": -0.9999821562765144,
+        "se_R": 18497.855242392357,
+        "se_s": 978.7935855508118,
+        "se_cx_x": 10.912909139510527,
+        "se_cy": 11.708921326956949,
+        "rms_frac": 0.059033089951152695
+      }
+    },
+    "fit_match_saved": true,
+    "windows": [
+      {
+        "axis": "x",
+        "half": 32,
+        "W_raw": 503.93236759181093,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.47004021665532286,
+        "x50": 901.7261843749633,
+        "W_rel": -0.2609851549540168,
+        "g6_ok": false
+      },
+      {
+        "axis": "x",
+        "half": 96,
+        "W_raw": 521.8425237033174,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.548789635382132,
+        "x50": 913.8464777317079,
+        "W_rel": -0.3878735076704622,
+        "g6_ok": false
+      },
+      {
+        "axis": "x",
+        "half": 160,
+        "W_raw": 533.2637232139804,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.6549963370909252,
+        "x50": 926.2247713950105,
+        "W_rel": -0.4706279402151584,
+        "g6_ok": false
+      },
+      {
+        "axis": "y",
+        "half": 32,
+        "W_raw": 219.3460790719637,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.6991674657208674,
+        "x50": 708.5939713807736,
+        "W_rel": 0.5908846289752103,
+        "g6_ok": false
+      },
+      {
+        "axis": "y",
+        "half": 96,
+        "W_raw": 228.808268963214,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.6513077315872464,
+        "x50": 720.2468760422682,
+        "W_rel": 0.5407553184655605,
+        "g6_ok": false
+      },
+      {
+        "axis": "y",
+        "half": 160,
+        "W_raw": 230.64153248641298,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.6175293497756505,
+        "x50": 729.3794113648487,
+        "W_rel": 0.5437164624711092,
+        "g6_ok": false
+      }
+    ],
+    "windows_match_saved": true,
+    "boundary_x_191_192": {
+      "32": {
+        "old_last": -20464.369378902324,
+        "new_first": -3856.3162557513906
+      },
+      "96": {
+        "old_last": -209790.84510079585,
+        "new_first": -58599.614825360666
+      },
+      "160": {
+        "old_last": -527627.0732192345,
+        "new_first": -196152.06277572576
+      }
+    },
+    "boundary_match_saved": true,
+    "leak_norm_match_saved": {
+      "old_x": true,
+      "new_x": true
+    },
+    "mean_total_ratio_new_over_old_x": 1.0020628719331146,
+    "mean_total_ratio_match_saved": true,
+    "max_stored_old": 47708,
+    "saturated_px_total_old": 0
+  },
+  "y_only_diagnostic": {
+    "scope": "new_session_Y_243_only; axes duplicated as placeholder, not real X data",
+    "gates_partial": {
+      "G1_geo": true,
+      "G1_res": false,
+      "G1_modelized_plateau": false,
+      "G2_samples_per_W": true,
+      "G3_multi_half": true,
+      "G6_centre_identifiable": true
+    },
+    "fit_base": {
+      "R": 225.88660689991198,
+      "s": 116.22995430727546,
+      "cx_x": 724.7850254426104,
+      "cx_y": 724.7850254426141,
+      "corr_Rs": -0.9752126850089591,
+      "se_R": 6.320397500634099,
+      "se_s": 3.985207789974097,
+      "se_cx_x": 0.47399620504165974,
+      "se_cy": 0.4739962050436742,
+      "rms_frac": 0.009462482696164202
+    },
+    "fit_gain2": {
+      "R": 87.31021235139849,
+      "s": 167.74088091218377,
+      "cx_x": 709.9863219296534,
+      "cx_y": 709.9863219293484,
+      "corr_Rs": -0.9998791933923895,
+      "se_R": 249.222849685896,
+      "se_s": 33.296479258353095,
+      "se_cx_x": 1.6642374887434754,
+      "se_cy": 1.6642382794620836,
+      "rms_frac": 0.007882704763508388
+    },
+    "window_rows": [
+      {
+        "axis": "x",
+        "half": 32,
+        "W_raw": 219.3460790719637,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.3651046864482814,
+        "x50_ok": true,
+        "g6_ok": true
+      },
+      {
+        "axis": "x",
+        "half": 96,
+        "W_raw": 228.808268963214,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.33285422747129956,
+        "x50_ok": true,
+        "g6_ok": true
+      },
+      {
+        "axis": "x",
+        "half": 160,
+        "W_raw": 230.64153248641298,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.30151133878223957,
+        "x50_ok": true,
+        "g6_ok": true
+      },
+      {
+        "axis": "y",
+        "half": 32,
+        "W_raw": 219.3460790719637,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.36510468644999583,
+        "x50_ok": true,
+        "g6_ok": true
+      },
+      {
+        "axis": "y",
+        "half": 96,
+        "W_raw": 228.808268963214,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.3328542274729796,
+        "x50_ok": true,
+        "g6_ok": true
+      },
+      {
+        "axis": "y",
+        "half": 160,
+        "W_raw": 230.64153248641298,
+        "platform_res_ok": false,
+        "cover_ptp_frac": 0.3015113387838046,
+        "x50_ok": true,
+        "g6_ok": true
+      }
+    ],
+    "v2_passes": {
+      "V1": true,
+      "V2": true,
+      "V3": true,
+      "V4": true,
+      "V5": false,
+      "V6": true,
+      "V7": false,
+      "V8": true
+    },
+    "v2_fails": [
+      "V5",
+      "V7"
+    ],
+    "v2_verdict": "UNCONVERGED_V2",
+    "v6_cx_dx": 4.5943859222383026,
+    "v7_note": "V7 在复制轴占位下必然失败（cx_x 为 Y 坐标），不能作为真实双轴几何证据"
+  },
+  "v5_logic": {
+    "merged_v4_passed_raw": false,
+    "merged_v5_criteria_pass": false,
+    "merged_v5_v2_fails": null,
+    "merged_v2_fails_from_v4": [
+      "V1",
+      "V2",
+      "V3",
+      "V5",
+      "V6",
+      "V7",
+      "V8"
+    ],
+    "stability": {
+      "old_x_0_39_over_40_87": 2.612441306852971,
+      "new_y_0_39_over_40_87": 1.0539708506559486,
+      "new_x_tail_0_39_over_40_50": 0.9968141797574278,
+      "threshold_proposed": 1.2,
+      "old_x_fail": true,
+      "new_y_pass": true
+    },
+    "normalization": {
+      "per_session_caliber": "每批会话分别使用自身参考帧/一级峰位/平场零级泄漏/mean_total；两段已扣零级泄漏的 E_norm 直接拼接，不跨会话重标定",
+      "x_v1_conservative": {
+        "x_shift_from_zero_cam": 238.8514913998074,
+        "x_zero_peak_counts": 2996.0,
+        "rule": "x 取两会话保守值（位移 min、零级峰 max）；y 仅新会话",
+        "y_shift_from_zero_cam": 236.92056335744792,
+        "y_zero_peak_counts": 2966.0
+      },
+      "single_session_new_y_no_cross_session_step": true,
+      "note": "跨会话台阶仅出现在拼接口径；单会话 Y 不使用 old-X 的 mean_total/泄漏归一"
+    }
+  },
+  "s0_nominal": {
+    "scenario": "R=262,s=40,dome,seed=20261217",
+    "gates": {
+      "G1_modelized_plateau": true,
+      "G2_samples_per_W": true,
+      "G3_multi_half": true,
+      "G4_zero_leak_subtracted": true,
+      "G5_same_window_exposure_frames": true,
+      "G6_centre_identifiable": true
+    },
+    "design_pass": true,
+    "criteria_judged": true,
+    "v4_passed_raw": false,
+    "v4_verdict": "OFFLINE_CONSISTENT_V2",
+    "v2_fails": [],
+    "v2_passes": {
+      "V1": true,
+      "V2": true,
+      "V3": true,
+      "V4": true,
+      "V5": true,
+      "V6": true,
+      "V7": true,
+      "V8": true
+    },
+    "v2_verdict": "OFFLINE_CONSISTENT_V2",
+    "v5_criteria_pass": true,
+    "fit_base": {
+      "R": 256.0531192273795,
+      "s": 39.36401419194229,
+      "cx_x": 1045.5527273176501,
+      "cx_y": 709.0263454962042,
+      "corr_Rs": -0.8324888368093304,
+      "se_R": 0.9278723182597127,
+      "se_s": 1.92619568768512,
+      "se_cx_x": 0.3081011231868616,
+      "se_cy": 0.30061245602242126,
+      "rms_frac": 0.007924902694025054
+    },
+    "fit_gain2": {
+      "R": 256.48501363771965,
+      "s": 41.31487754967416,
+      "cx_x": 1047.8193718191433,
+      "cx_y": 703.1484307117628,
+      "corr_Rs": -0.7830990330541977,
+      "se_R": 0.5485851298720338,
+      "se_s": 1.1129473146318938,
+      "se_cx_x": 0.20361047321214473,
+      "se_cy": 0.20427030901904059,
+      "rms_frac": 0.0045612863216387325
+    }
+  },
+  "elapsed_s": 251.6
+}
