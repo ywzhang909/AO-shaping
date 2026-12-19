@@ -101,6 +101,25 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py",
         ),
     ),
+    "report/shape_trials/pupil_knife_v4_resume_gap_20261219/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        command=r".venv\Scripts\python.exe scripts\slm\pupil_knife_v4_resume_gap_20261219.py --device-released --playbook-ack --p1-probe data/debug/pupil_knife_v4_replan_20261218/P1_probe_v7/probe_exposure_plan.json --exposure-ms 0.025 --out data/debug/pupil_knife_v4_resume_gap_20261219/device_20261219T074425Z --resume-old-run data/debug/pupil_knife_v4_replan_20261218/device_20261218T190000Z --optical-path-record data/debug/optical_path_probe/pupil_knife_v4_resume_20261219/20261219_072950Z/optical_path_record.json --wait-until-idle 900 --post-acquire-delay-s 210",
+        environment="硬件；2026-12-19 v4 缺口补采（优化采集，仅采缺失段）占用 SLM #1 与 Daheng CCD 与激光，finally 干净释放；记录、后处理重建、合并判定与诊断离线完成",
+        note=(
+            "v4 光瞳中心刀口复测缺口补采与完整序列合并判定：用已过机上等价性验证的优化采集补采 X 192–242（51 点）与 Y 0–242（243 点），0.025 ms、64 帧、仅均值帧；"
+            "设备 16:36:08 干净释放，采集前六步光路探测 probe_status=ok；收尾 TypeError 为后处理字典取值缺陷（已修复并离线从保存帧重建 profiles，manifest.finished=null，帧完整无删）；"
+            "旧段 X 0..191 与新段按各自会话参考帧/一级峰位/零级泄漏/归一尺度合并（不跨会话混用、不跨会话重采窗口、V1 保守组合）；"
+            "完整 243+243 序列冻结判定 G1′=False、G2–G5=True、G6′=False，design_pass=False、criteria_judged=False、verdict=DESIGN_GATE_FAILED_V4、V1–V8 未判；"
+            "冻结门控/阈值与 200 s 硬下限未改，诊断复算失败结论稳健。"
+        ),
+        extra_scripts=(
+            "scripts/slm/pupil_knife_v4_resume_gap_20261219.py",
+            "scripts/slm/pupil_knife_v4_resume_gap_postprocess_20261219.py",
+            "scripts/slm/pupil_knife_v4_merge_analysis_20261219.py",
+            "scripts/slm/pupil_knife_v4_capture_optimized_20261219.py",
+            "scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py",
+        ),
+    ),
     "report/shape_trials/yan2026_phase_retrieval_20261217/README.md": ReportProvenance(
         script="scripts/phase_retrieval/build_report.py",
         command=r".venv\Scripts\python.exe scripts\phase_retrieval\build_report.py",
