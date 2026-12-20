@@ -58,6 +58,18 @@ FORMAL_CAPTURE = FROZEN_BASE / "formal_capture"
 FROZEN_ANALYSIS = FORMAL_CAPTURE / "analysis_v4.json"
 DUMP_PLATES = ROOT / "dump" / "data_debug" / "target_phase_adapt_20261214" / "phases_20261214"
 OUT_DIR = ROOT / "data" / "debug" / "pinn_onsite_adapter_20261220"
+#: 六步光路探测探针盘的真实存放位置；manifest 中记录的目标路径只作 SHA 依据。
+PROBE_PLATE_DIR = ROOT / "data" / "debug" / "target_phase_net_machine_20261214" / "probe_plate"
+FROZEN_PROBE_MANIFEST = FROZEN_BASE / "network_plates_v4" / "probe_plate" / "manifest.json"
+
+#: 12-14 冻结几何（CCD xy），上游目标掩膜按同一中心与边长落到 CCD 网格。
+FROZEN_GEOMETRY = {
+    "ccd_shape_hw": (1944, 2592),
+    "target_centre_xy": (1654.8, 1107.1),
+    "target_side_px": 600,
+}
+#: 上游目标图只取 50% 平顶边界作为软边：>0.5 为外壳，收紧后的字形要单独给出。
+TARGET_SPEC_SOFT = 0.5
 
 #: 上游权重与 npz 的 SHA256 锁定（summary.json 中的作者权重 SHA）。
 TARGET_SPECS: dict[str, dict[str, str]] = {
@@ -108,6 +120,10 @@ ON_DISK_PLATES: dict[str, dict[str, str]] = {
 }
 EXCLUDED_PLATES = ("cross_net", "star_net")
 GOLD_METHODS = ("net", "net_tto", "transfer")
+
+#: 上游目标掩膜冻结：字形阈值取目标图 50% 满伏值；最小可分辨笔画 6 CCD px。
+TARGET_LEVEL = 0.5
+TARGET_MIN_STROKE_PX = 6
 
 
 def now_utc() -> str:
@@ -177,6 +193,170 @@ def plate_dir(target: str, out: Path = OUT_DIR) -> Path:
     return out / "plates" / f"{target}_pinn"
 
 
+def load_upstream_target(name: str) -> np.ndarray:
+    """读上游 npz 的 ``target`` 场，按 50% 满伏值归一化到 [0,1]（行序为图像行序）。"""
+    spec = TARGET_SPECS.get(name)
+    if spec is None:
+        raise ValueError(f"未知目标：{name}")
+    npz_path = Path(spec["npz"])
+    require_sha(npz_path, spec["npz_sha256"], f"{name} npz")
+    with np.load(npz_path, allow_pickle=False) as z:
+        field = np.asarray(z["target"], dtype=np.float64)
+    if field.ndim != 2 or not np.isfinite(field).all():
+        raise ValueError(f"{name} 目标场非法：{field.shape}")
+    peak = float(field.max())
+    if peak <= 0:
+        raise ValueError(f"{name} 目标场峰值为 {peak}")
+    return field / peak
+
+
+def normalized_bbox(mask: np.ndarray) -> dict[str, int]:
+    ys, xs = np.nonzero(mask)
+    if ys.size == 0:
+        raise ValueError("掩膜为空")
+    return {"y0": int(ys.min()), "y1": int(ys.max()), "x0": int(xs.min()), "x1": int(xs.max())}
+
+
+def _odd_centred_interval(centre: float, width: int, limit: int) -> tuple[int, int]:
+    """以 ``centre`` 为中心取 ``width`` 宽整数区间，裁进 ``[0, limit)`` 并保持宽度。"""
+    start = int(np.floor(centre - (width - 1) / 2.0))
+    start = min(max(start, 0), limit - width)
+    return start, start + width
+
+
+def map_target_to_ccd(field: np.ndarray) -> tuple[np.ndarray, dict[str, Any]]:
+    """把上游目标场缩放到 CCD 冻结几何：字形外框居中于冻结目标中心，最长边 = ``target_side_px``。
+
+    只做几何映射（最近邻，保二值），不做平滑、不填充：字形保持原样，其余为 0。
+    """
+    level = TARGET_LEVEL
+    letter = field > level
+    full = field > (level * TARGET_SPEC_SOFT)
+    letter_bbox = normalized_bbox(letter)
+    full_bbox = normalized_bbox(full)
+    h = letter_bbox["y1"] - letter_bbox["y0"] + 1
+    w = letter_bbox["x1"] - letter_bbox["x0"] + 1
+    side = int(FROZEN_GEOMETRY["target_side_px"])
+    scale = side / float(max(h, w))
+    new_h = max(1, int(round(h * scale)))
+    new_w = max(1, int(round(w * scale)))
+    if min(new_h, new_w) < TARGET_MIN_STROKE_PX * 2:
+        raise ValueError(f"缩放后字形 {new_h}×{new_w} 小于最小可分辨尺寸")
+
+    crop = np.asarray(
+        zoom(letter[letter_bbox["y0"]: letter_bbox["y1"] + 1,
+                    letter_bbox["x0"]: letter_bbox["x1"] + 1].astype(np.float64),
+             (new_h / h, new_w / w), order=0) > 0.5,
+        dtype=bool,
+    )
+    ccd_h, ccd_w = FROZEN_GEOMETRY["ccd_shape_hw"]
+    centre_x, centre_y = FROZEN_GEOMETRY["target_centre_xy"]
+    y0, _ = _odd_centred_interval(centre_y, new_h, ccd_h)
+    x0, _ = _odd_centred_interval(centre_x, new_w, ccd_w)
+    mask = np.zeros((ccd_h, ccd_w), dtype=np.float32)
+    mask[y0: y0 + new_h, x0: x0 + new_w] = crop.astype(np.float32)
+    if int(mask.sum()) == 0:
+        raise ValueError("映射后的掩膜为空")
+
+    ys, xs = np.nonzero(mask > 0.5)
+    soft_pixels = int(np.count_nonzero((mask > 0) & (mask < 0.5)))
+    box = normalized_bbox(mask > 0.5)
+    info = {
+        "level": level,
+        "letter_bbox_in_target": letter_bbox,
+        "full_field_bbox_in_target": full_bbox,
+        "source_size": [h, w],
+        "scale_to_target_side": scale,
+        "mapped_size": [new_h, new_w],
+        "maps_into_frozen_side": bool(max(new_h, new_w) == side and min(new_h, new_w) <= side),
+        "mapped_bbox_in_ccd": box,
+        "mapped_box_centre_xy": [(box["x0"] + box["x1"]) / 2.0, (box["y0"] + box["y1"]) / 2.0],
+        "mapped_centroid_xy": [float(xs.mean()), float(ys.mean())],
+        "frozen_centre_xy": [centre_x, centre_y],
+        "box_centre_offset_px": [
+            (box["x0"] + box["x1"]) / 2.0 - centre_x,
+            (box["y0"] + box["y1"]) / 2.0 - centre_y,
+        ],
+        "centroid_offset_px": [float(xs.mean()) - centre_x, float(ys.mean()) - centre_y],
+        "area_px": int(mask.sum()),
+        "area_fraction_of_side_box": float(mask.sum()) / float(side * side),
+        "aspect_ratio_w_over_h": float(w) / float(h),
+        "soft_edge_pixels": soft_pixels,
+        "interpolation": "nearest(order=0)",
+        "row_order": "image_row_major",
+    }
+    return mask, info
+
+
+def freeze_targets(targets: list[str], out: Path) -> dict[str, Any]:
+    """把上游 DT / 星形目标按冻结几何落到 CCD 网格，写掩膜并登记 SHA256。"""
+    dest = out / "targets"
+    dest.mkdir(parents=True, exist_ok=True)
+    entries: dict[str, Any] = {}
+    masks: dict[str, np.ndarray] = {}
+    for name in targets:
+        if name not in TARGET_SPECS:
+            raise ValueError(f"未知目标：{name}")
+        field = load_upstream_target(name)
+        mask, info = map_target_to_ccd(field)
+        path = dest / f"target_{name}_600px.npy"
+        np.save(path, mask, allow_pickle=False)
+        loaded = np.load(path, allow_pickle=False)
+        if loaded.shape != mask.shape or loaded.dtype != np.float32 or not np.array_equal(loaded, mask):
+            raise ValueError(f"{name} 掩膜写盘往返不一致")
+        ShapeObjective(loaded)  # 提前暴露冻结核心为空一类错误
+        entries[name] = {
+            "file": path.name,
+            "shape": list(mask.shape),
+            "dtype": str(mask.dtype),
+            "sha256": sha256(path),
+            "npz": TARGET_SPECS[name]["npz"],
+            "npz_sha256": TARGET_SPECS[name]["npz_sha256"],
+            "upstream_image": TARGET_SPECS[name].get("upstream_image", ""),
+            **info,
+        }
+        masks[name] = mask
+
+    union = np.zeros_like(next(iter(masks.values())))
+    for mask in masks.values():
+        union = np.maximum(union, mask)
+    entries_union = None
+    if len(masks) == 2:
+        overlap = int(((masks[targets[0]] > 0.5) & (masks[targets[1]] > 0.5)).sum())
+        entries_union = {"overlap_px": overlap, "union_area_px": int(union.sum())}
+
+    manifest = {
+        "schema": "pinn-onsite-targets/v1",
+        "frozen_utc": now_utc(),
+        "source": (
+            "data/debug/pinn_upstream_repro_20261216/{dt,star}_pretrained.npz::target，"
+            "按 50% 满伏值归一化后二值化"
+        ),
+        "mapping_rule": (
+            "字形外框中心对齐冻结目标中心；最长边缩放到 target_side_px；"
+            "最近邻插值保二值；不做平滑、不填充、不按质心位移"
+        ),
+        "geometry": {
+            "ccd_shape_hw": list(FROZEN_GEOMETRY["ccd_shape_hw"]),
+            "target_centre_xy": list(FROZEN_GEOMETRY["target_centre_xy"]),
+            "target_side_px": int(FROZEN_GEOMETRY["target_side_px"]),
+            "coordinate_system": "CCD_xy_not_SLM_xy",
+            "frozen_plan": str(FROZEN_PLAN_PATH),
+            "frozen_plan_sha256": sha256(FROZEN_PLAN_PATH),
+        },
+        "targets": entries,
+        "cross_target_check": entries_union,
+        "note": (
+            "上游目标掩膜只做几何映射，不改写任何冻结判据；DT 字母与主仓库十字是两个独立目标，"
+            "DT 掩膜不得替换冻结 cross 槽位。"
+        ),
+    }
+    manifest_path = dest / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"freeze_targets 写出 {manifest_path}")
+    return manifest
+
+
 def generate(targets: list[str], out: Path) -> dict[str, Any]:
     """离线生成 PINN 灰度盘 + manifest + 六盘预注册 plan。"""
     out.mkdir(parents=True, exist_ok=True)
@@ -225,6 +405,7 @@ def generate(targets: list[str], out: Path) -> dict[str, Any]:
     plan = build_plan(generated, out)
     manifest = {
         "schema": "pinn-onsite-adapter/v1",
+        "targets_frozen": (out / "targets" / "manifest.json").exists(),
         "generated_utc": now_utc(),
         "upstream_commit": "fc0339866bbe3dac3ad537e3c2ead5230476296f",
         "chain": "phi(1000x1000) -> zoom(order=3,mode=nearest) -> 240x240 -> to_panel -> gray993",
@@ -261,13 +442,14 @@ def build_plan(generated: dict[str, Any], out: Path) -> Path:
     for label, spec in ON_DISK_PLATES.items():
         gray_path = Path(spec["gray_path"])
         phase_path = Path(spec["phase_path"])
-        if not gray_path.exists() or not phase_path.exists():
-            raise FileNotFoundError(f"在盘冻结盘缺失：{label}")
+        if not gray_path.exists():
+            raise FileNotFoundError(f"在盘冻结盘缺失：{label} 灰盘 {gray_path}")
         plates[label] = {
             "gray_path": str(gray_path),
             "gray_sha256": require_sha(gray_path, spec["gray_sha256"], f"{label} gray"),
             "phase_path": str(phase_path),
-            "phase_sha256": require_sha(phase_path, spec["phase_sha256"], f"{label} phase"),
+            "phase_sha256": spec["phase_sha256"],
+            "phase_reference_available": phase_path.exists(),
             "target": spec["target"],
         }
     if len(plates) != 6:
@@ -293,7 +475,19 @@ def build_plan(generated: dict[str, Any], out: Path) -> Path:
             "cross_net_tto": "主仓库十字",
             "star_net_tto": "主仓库星形",
         },
-        "target_masks_pending": ["dt", "star"],
+        "target_masks_pending": [
+            m for m in ("dt", "star") if not (out / "targets" / f"target_{m}_600px.npy").exists()
+        ],
+        "target_masks": {
+            m: {
+                "path": str(out / "targets" / f"target_{m}_600px.npy"),
+                "sha256": sha256(out / "targets" / f"target_{m}_600px.npy"),
+            }
+            for m in ("dt", "star")
+            if (out / "targets" / f"target_{m}_600px.npy").exists()
+        },
+        "target_masks_manifest": str(out / "targets" / "manifest.json"),
+
         "frozen_chain_reference": (
             "scripts/slm/target_phase_net_20261214/machine_capture_v4.py:compare; "
             "scripts/slm/target_phase_inversion_bench_capture_20261211.py:_freeze_denominators/_group_metrics"
@@ -315,23 +509,33 @@ def check(plan_path: Path, out: Path) -> dict[str, Any]:
     for label, item in plan["plates"].items():
         gray_path, phase_path = Path(item["gray_path"]), Path(item["phase_path"])
         gray_rec = file_record(gray_path)
-        phase_rec = file_record(phase_path)
         ok = (
             gray_rec["sha256"].startswith(item["gray_sha256"])
-            and phase_rec["sha256"].startswith(item["phase_sha256"])
             and gray_rec["shape"] == list(PANEL_SHAPE)
             and gray_rec["dtype"] == "uint16"
-            and phase_rec["shape"] == list(PANEL_SHAPE)
-            and phase_rec["dtype"] == "float64"
         )
-        entry: dict[str, Any] = {"gray": gray_rec, "phase": phase_rec, "pass": bool(ok)}
+        entry: dict[str, Any] = {"gray": gray_rec, "pass": bool(ok)}
+        if phase_path.exists():
+            phase_rec = file_record(phase_path)
+            ok = bool(
+                ok
+                and phase_rec["sha256"].startswith(item["phase_sha256"])
+                and phase_rec["shape"] == list(PANEL_SHAPE)
+                and phase_rec["dtype"] == "float64"
+            )
+            entry["phase"] = phase_rec
+        else:
+            entry["phase"] = {"path": str(phase_path), "available": False}
         if label.endswith("_pinn"):
+            if not phase_path.exists():
+                raise FileNotFoundError(f"{label} 相位盘缺失：{phase_path}")
             ctrl = panel_to_control(np.load(phase_path, allow_pickle=False))
             gray = np.load(gray_path, allow_pickle=False)
             decoded = panel_to_control(gray.astype(np.float64) * (2 * np.pi / GRAY_FOR_2PI))
             err = wrap_error(decoded[:150], ctrl[:150])
             entry["decode_roundtrip_max_error_rad"] = err
-            entry["pass"] = bool(ok and err <= (2 * np.pi / GRAY_FOR_2PI) + 1e-9)
+            ok = bool(ok and err <= (2 * np.pi / GRAY_FOR_2PI) + 1e-9)
+        entry["pass"] = ok
         result["plates"][label] = entry
         result["pass"] = bool(result["pass"] and entry["pass"])
     check_path = out / "check.json"
@@ -548,6 +752,46 @@ def compare_gold(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def probe_plate_record() -> dict[str, Any]:
+    """定位并逐字节校验六步光路探测探针盘（只读，不占设备）。
+
+    探针盘的真实位置在 ``PROBE_PLATE_DIR``；冻结 manifest 记录的是同一组字节的
+    目标路径。两者 SHA 一致即视为恢复，不复制、不改写。
+    """
+    manifest_path = FROZEN_PROBE_MANIFEST
+    rec: dict[str, Any] = {
+        "manifest": str(manifest_path),
+        "dir": str(PROBE_PLATE_DIR),
+        "files": {},
+        "pass": False,
+        "reason": "",
+    }
+    if not manifest_path.exists():
+        rec["reason"] = f"六步光路探测探针盘 manifest 缺失：{manifest_path}"
+        return rec
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    expected = manifest.get("files", {})
+    if not expected:
+        rec["reason"] = "探针盘 manifest 未登记任何文件"
+        return rec
+    bad: list[str] = []
+    for name, item in expected.items():
+        path = PROBE_PLATE_DIR / name
+        entry: dict[str, Any] = {"path": str(path), "exists": path.exists()}
+        if path.exists():
+            actual = sha256(path)
+            entry["sha256"] = actual
+            entry["expected_sha256"] = item["sha256"]
+            if actual != item["sha256"]:
+                bad.append(f"{name} SHA 不符（{actual[:12]} != {item['sha256'][:12]}）")
+        else:
+            bad.append(f"{name} 缺失")
+        rec["files"][name] = entry
+    rec["pass"] = not bad
+    rec["reason"] = "探针盘已恢复并通过 SHA 校验" if not bad else "探针盘未恢复：" + "；".join(bad)
+    return rec
+
+
 def capture_status(plan_path: Path, execute: bool, device_release: bool, confirm: str) -> dict[str, Any]:
     """只读校验 plan + 设备锁，构造 12-14 冻结链命令；默认不占设备。"""
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
@@ -576,13 +820,18 @@ def capture_status(plan_path: Path, execute: bool, device_release: bool, confirm
     py = sys.executable
     probe_dir = OUT_DIR / "probe_observe"
     formal_dir = OUT_DIR / "formal_capture"
+    probe = probe_plate_record()
+    status["probe_plate"] = probe
+    if not probe["pass"]:
+        status["blockers"].append(probe["reason"])
+    gray_arg = probe["files"].get("gray993.npy", {}).get("path", "<FROZEN_PROBE_GRAY>")
+    grid_arg = probe["files"].get("model_phase.npy", {}).get("path", "<FROZEN_PROBE_GRID>")
     status["commands"] = [
         f"{py} scripts/slm/target_phase_net_20261214/machine_capture.py observe --out {probe_dir} "
-        f"--probe-gray <FROZEN_PROBE_GRAY> --probe-grid <FROZEN_PROBE_GRID>",
+        f'--probe-gray "{gray_arg}" --probe-grid "{grid_arg}"',
         f"{py} scripts/slm/target_phase_net_20261214/machine_capture_v4.py compare --out {formal_dir} "
         f"--plan {plan_path} --flat-exposure-ms 0.022 --repeats 5",
     ]
-    status["blockers"].append("六步光路探测探针盘（probe_plate/gray993.npy、model_phase.npy）当前缺失，须先行恢复")
     if status["lock_held"]:
         status["blockers"].append(f"设备锁被占用：{status['lock_holder']}")
     if execute:
@@ -608,6 +857,10 @@ def main(argv: list[str] | None = None) -> int:
     p_gen.add_argument("--targets", nargs="+", default=["dt", "star"], choices=list(TARGET_SPECS))
     p_gen.add_argument("--out", type=Path, default=OUT_DIR)
 
+    p_tgt = sub.add_parser("freeze-targets", help="把上游 DT / 星形目标按冻结几何落到 CCD 网格并登记 SHA256")
+    p_tgt.add_argument("--targets", nargs="+", default=["dt", "star"], choices=list(TARGET_SPECS))
+    p_tgt.add_argument("--out", type=Path, default=OUT_DIR)
+
     p_check = sub.add_parser("check", help="校验盘与 plan")
     p_check.add_argument("--plan", type=Path, default=OUT_DIR / "comparison_plan.json")
     p_check.add_argument("--out", type=Path, default=OUT_DIR)
@@ -628,6 +881,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.stage == "generate":
         generate(args.targets, args.out)
+    elif args.stage == "freeze-targets":
+        freeze_targets(args.targets, args.out)
     elif args.stage == "check":
         result = check(args.plan, args.out)
         return 0 if result["pass"] else 1

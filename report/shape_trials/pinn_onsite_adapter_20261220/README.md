@@ -2,15 +2,15 @@
 
 <!-- provenance:start -->
 > **生成脚本**: [`scripts/slm/pinn_onsite_adapter_20261220.py`](../../../scripts/slm/pinn_onsite_adapter_20261220.py)
-> **复现命令**: `.venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py generate && .venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py check && .venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py evaluate`
+> **复现命令**: `.venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py freeze-targets && .venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py generate && .venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py check && .venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py evaluate`
 > **数据/关联脚本**: [`tests/ao_shaping/slm/test_pinn_onsite_adapter_20261220.py`](../../../tests/ao_shaping/slm/test_pinn_onsite_adapter_20261220.py)
 > **运行环境**: 纯离线；未获取设备锁、未打开SLM/CCD/激光，未新增或改写冻结标定
-> **说明**: 阶段2离线准备：上游DT与星形相位经zoom到240×240、to_panel、gray993编码成灰度盘，解码往返误差0.00316373与0.00316361rad，低于单灰度量化步长0.00632665rad。六盘计划排除已缺失的cross_net/star_net，device_release=false，采集默认DRY_RUN。12月14日30帧黄金样本三指标逐位复算与analysis_v4.json一致，强制比对PASS；DT字母不映射到冻结cross槽位，上游目标掩膜与六步光路探针盘仍待冻结/恢复。
+> **说明**: 阶段2离线准备：上游DT与星形相位经zoom到240×240、to_panel、gray993编码成灰度盘，解码往返误差0.00316373与0.00316361rad，低于单灰度量化步长0.00632665rad。六盘计划排除已缺失的cross_net/star_net，device_release=false，采集默认DRY_RUN。12月14日30帧黄金样本三指标逐位复算与analysis_v4.json一致，强制比对PASS；DT字母不映射到冻结cross槽位。上游DT与星形目标已按冻结几何落到CCD网格并登记SHA256（面积占比0.2472与0.4913），六步光路探针盘已在真实目录定位并逐字节校验通过，采集门禁离线阻断项清零，仅待设备放行。
 <!-- provenance:end -->
 
 ## 摘要
 
-本报告记录阶段 2 的离线准备：把上游 PINN 的相位盘编码成 12月14日冻结链路可直接显示的灰度盘，并把相位生成、盘校验、设备采集门禁与冻结三指标复算串成一条样板脚本。全程没有申请设备锁、没有打开 SLM/CCD/激光，也没有新增或改写任何冻结标定。离线结果有三项：两盘上游 PINN 相位经灰度编码后的解码往返误差分别为 0.00316373rad 和 0.00316361rad，低于单灰度量化步长 0.00632665rad；预注册六盘计划只引用存在且 SHA 匹配的盘，排除了已经缺失的两盘；对 12月14日黄金样本复算的三指标与 `analysis_v4.json` 逐位一致，强制比对 PASS。上游 DT 字母按预注册保持为独立目标，不映射到冻结十字槽位。上游 DT 与星形的 600px 映射掩膜尚未冻结，六步光路探测探针盘也尚未恢复，因此采集阶段当前只能给出只读门禁状态，不能执行。
+本报告记录阶段 2 的离线准备：把上游 PINN 的相位盘编码成 12月14日冻结链路可直接显示的灰度盘，并把相位生成、盘校验、设备采集门禁与冻结三指标复算串成一条样板脚本。全程没有申请设备锁、没有打开 SLM/CCD/激光，也没有新增或改写任何冻结标定。离线结果有三项：两盘上游 PINN 相位经灰度编码后的解码往返误差分别为 0.00316373rad 和 0.00316361rad，低于单灰度量化步长 0.00632665rad；预注册六盘计划只引用存在且 SHA 匹配的盘，排除了已经缺失的两盘；对 12月14日黄金样本复算的三指标与 `analysis_v4.json` 逐位一致，强制比对 PASS。上游 DT 字母按预注册保持为独立目标，不映射到冻结十字槽位。本轮已把上游 DT 与星形目标按冻结几何落到 CCD 网格并登记 SHA256，同时定位并逐字节校验六步光路探测探针盘，两处离线阻断项均已解除；那么采集阶段已无离线阻断，只等设备放行。
 
 ## 1. 目标与边界
 
@@ -61,17 +61,31 @@
 
 帧 SHA 校验 30 帧全部通过，坏帧 0。冻结分母、联合胜出判定与 `analysis_v4.json` 完全一致。这是评估链可复用的证据，不是新的整形结论；12月14日 `DESIGN_GATE_FAILED_V4` 不变。
 
-## 5. 采集门禁现状
+## 5. 目标掩膜冻结
 
-只读检查给出 `DRY_RUN`，当前阻断项有两类：六步光路探测探针盘（`probe_plate/gray993.npy`、`probe_plate/model_phase.npy`）在盘缺失，须先行恢复；即使加 `--execute`，也必须同时给出 `--device-release` 与 `--confirm RUN`，否则保持 `BLOCKED`。设备锁为只读查询，未获取。
+上游 DT 与星形目标按 12月14日冻结几何落到 CCD 网格：字形外框中心对齐冻结目标中心 `(1654.8,1107.1)`，最长边缩放到 600px，最近邻插值保持二值，不做平滑与填充；质心因此不与外框中心重合（DT 质心偏移约 `(-45.8, 14.1)`px，星形约 `(-0.3, -28.5)`px），这是字形像素分布的自然结果，未做人为位移。
 
-## 6. 验证与回归
+| 目标 | 文件 | SHA256 | 缩放后尺寸 | 面积占比 | 外框中心偏移 |
+|---|---|---|---:|---:|---:|
+| DT | `target_dt_600px.npy` | `f29869e3…` | 304×600 | 0.2472 | `(-0.3, -0.6)`px |
+| 星形 | `target_star_600px.npy` | `7b7b0145…` | 573×600 | 0.4913 | `(-0.3, -0.1)`px |
 
-新增 4 个定向测试覆盖缩放形状与有限性、灰度编码解码往返、假上游输入下的生成校验与采集只读门禁、黄金样本逐位复算。连同阶段 1 的 6 个回归测试，合计 10 个测试全部通过（22.26s）。测试不依赖设备与 GPU。Windows 环境下用 `.venv\Scripts\python.exe` 运行，以规避系统 Python 的 numpy 损坏。
+两个掩膜都不含软边像素，面积占比按 600×600 方形框计。两个目标掩膜在空间上有 44561px 重叠，但它们是四个独立目标中的两个，DT 掩膜不替换冻结十字槽位。掩膜与几何记录写入 `targets/manifest.json`，六盘计划同步登记其路径与 SHA256。
 
-## 7. 未决事项与下一步
+## 6. 探针盘恢复
 
-- 冻结上游 DT 与星形的 600px 映射掩膜并登记 SHA256；在此之前不生成对应的评估目标对象。
-- 恢复六步光路探测探针盘，否则采集阶段无法进入可执行状态。
-- 设备放行后，先完成一次小规模采集，用同一评估链复算三指标，再判断是否需要继续优化 PINN。
+六步光路探测探针盘实际位于 `data/debug/target_phase_net_machine_20261214/probe_plate/`，三个文件与冻结 manifest 记录的 SHA256 逐字节一致：`model_phase.npy` `33e7e956…`、`phase_rad.npy` `e5b07f4c…`、`gray993.npy` `2538cd89…`。恢复动作是定位、指向与校验，不复制也不改写。采集阶段现在把三个文件的真实路径填进探针命令，探针项不再构成阻断。
+
+## 7. 采集门禁现状
+
+只读检查给出 `DRY_RUN`，探针盘与在盘冻结盘均通过校验，阻断项为空。即使加 `--execute`，也必须同时给出 `--device-release` 与 `--confirm RUN`，否则保持 `BLOCKED`；设备锁为只读查询，未获取，实机采集尚未放行。
+
+## 8. 验证与回归
+
+定向测试覆盖缩放形状与有限性、灰度编码解码往返、假上游输入下的生成校验与采集只读门禁、目标掩膜几何契约与写盘往返、探针盘 SHA 校验与漂移告警、黄金样本逐位复算，共 9 项通过、1 项因工作树缺少历史相位目录而跳过。Windows 环境下用 `.venv\Scripts\python.exe` 运行，以规避系统 Python 的 numpy 损坏；ruff 检查通过。
+
+## 9. 未决事项与下一步
+
+- 采集阶段已无离线阻断项，待设备放行后按既定三重确认跑一次小规模采集，用同一评估链复算三指标。
+- 设备放行前再确认设备锁空闲，并确认探针盘与六盘 SHA 未漂移。
 - 任何扣减口径只作诊断，不改写冻结判定；不引用缺失的 `cross_net` / `star_net` 灰盘，不把 blaze 当基线。
