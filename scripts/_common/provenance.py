@@ -124,10 +124,12 @@ REPORTS: dict[str, ReportProvenance] = {
     "report/shape_trials/yan2026_phase_retrieval_20261217/README.md": ReportProvenance(
         script="scripts/phase_retrieval/build_report.py",
         command=r".venv\Scripts\python.exe scripts\phase_retrieval\build_report.py",
-        environment="离线；只读取data/debug/yan2026_phase_retrieval/下已保存产物与上游只读存档，未占用SLM/CCD/激光",
+        environment="离线复现+单次上机；上机段占用SLM/CCD/激光跑一次FourierGSNet recover_phase已知相位验证（2026-12-20），原始帧与释放证据在data/debug/yan2026_phase_retrieval/bench_recover_20261220T130800Z/；其余仍为只读产物",
         note=(
             "Yan等（2026）六种相位恢复/设计算法复现与SLM迁移报告；证据索引与运行登记由build_evidence_index.py生成，"
             "PhaseGAN缩减协议为训练240/测试100；RAF-CDI与InShaPe数据不可获得、未实机验证，均如实标注未完成。"
+            "2026-12-20按冻结补充协议单次上机验证recover_phase：A-B-B-A采集脚本文件名碰撞致7帧原始字节被覆盖、完整20帧哈希门禁失败；"
+            "13帧真实留存派生分析显示measured与simulated control几乎一致且三探头均不优于零相位零假设，机上不支持FourierGSNet。"
         ),
         extra_scripts=(
             "scripts/phase_retrieval/build_evidence_index.py",

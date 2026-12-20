@@ -7,8 +7,8 @@
 > **数据/关联脚本**: [`scripts/phase_retrieval/train_phasegan.py`](../../../scripts/phase_retrieval/train_phasegan.py)
 > **数据/关联脚本**: [`scripts/phase_retrieval/evaluate_phasegan.py`](../../../scripts/phase_retrieval/evaluate_phasegan.py)
 > **数据/关联脚本**: [`scripts/phase_retrieval/run_migration_check.py`](../../../scripts/phase_retrieval/run_migration_check.py)
-> **运行环境**: 离线；只读取data/debug/yan2026_phase_retrieval/下已保存产物与上游只读存档，未占用SLM/CCD/激光
-> **说明**: Yan等（2026）六种相位恢复/设计算法复现与SLM迁移报告；证据索引与运行登记由build_evidence_index.py生成，PhaseGAN缩减协议为训练240/测试100；RAF-CDI与InShaPe数据不可获得、未实机验证，均如实标注未完成。
+> **运行环境**: 离线复现+单次上机；上机段占用SLM/CCD/激光跑一次FourierGSNet recover_phase已知相位验证（2026-12-20），原始帧与释放证据在data/debug/yan2026_phase_retrieval/bench_recover_20261220T130800Z/；其余仍为只读产物
+> **说明**: Yan等（2026）六种相位恢复/设计算法复现与SLM迁移报告；证据索引与运行登记由build_evidence_index.py生成，PhaseGAN缩减协议为训练240/测试100；RAF-CDI与InShaPe数据不可获得、未实机验证，均如实标注未完成。2026-12-20按冻结补充协议单次上机验证recover_phase：A-B-B-A采集脚本文件名碰撞致7帧原始字节被覆盖、完整20帧哈希门禁失败；13帧真实留存派生分析显示measured与simulated control几乎一致且三探头均不优于零相位零假设，机上不支持FourierGSNet。
 <!-- provenance:end -->
 
 > 本报告由`scripts/phase_retrieval/build_report.py`从已保存产物自动生成；数值与哈希以`data/debug/yan2026_phase_retrieval/`为准。
@@ -280,3 +280,54 @@
 - Yan, Holenderski, and Meratnia, "Efficient Gerchberg–Saxton algorithm deep unrolling for phase retrieval with a complex forward path," Advanced Photonics Nexus 5(2), 026005 (2026), DOI: 10.1117/1.APN.5.2.026005.
 - 上游代码与评测文件：`data/debug/yan2026_phase_retrieval/upstream/FourierGSNet/`（只读存档）。
 - PhaseGAN示例数据集：`data/debug/yan2026_phase_retrieval/datasets/PhaseGAN_data/`。
+
+## 最终证据：FourierGSNet `recover_phase` 单次上机验证（2026-12-20）
+
+### 摘要
+
+按冻结补充协议（`docs/dev/plans/issue270_recover_phase_bench_frozen_supplement_20261220.md`）在用户显式放行下占用 bench 一次，仅验冻结门认证的 `recover_phase`（已知相位上屏→CCD远场→冻结模型恢复），不复测 `design_phase`、不改门禁。采集脚本 A-B-B-A 序列 20 帧、曝光 0.025ms、全程无饱和、设备锁与 SLM/相机干净释放、冷却 210s。发现采集脚本文件名碰撞缺陷：A-B-B-A 第二轮 `zern/half/black` 写入首轮同名文件，7 帧原始字节被覆盖，完整 20 帧逐帧哈希门禁如实失败（退出码 1）。以 13 帧哈希真实匹配的留存原始帧（无像素改动、逐帧 SHA 校验仍生效）派生目录完成冻结分析：三探头 measured 与同采样 simulated control 几乎一致，且均不优于零相位零假设。**结论：机上结果不支持 FourierGSNet 具备实机 `recover_phase` 能力。**
+
+### 任务项与判定
+
+| 任务 | 状态 | 证据 |
+|---|---|---|
+| 上机前自核锁与进程 | 完成 | `bench.lock` 不存在、python/pythonw 进程 0 |
+| Dry-run 复核序列与参数 | 完成 | 退出码 0；序列 20 帧（协议文本写 21 帧，脚本冻结序列求和为 20，如实记录）、曝光 0.025/0.025ms |
+| 单次设备会话采集 | 完成 | 目录 `data/debug/yan2026_phase_retrieval/bench_recover_20261220T130800Z/`；20 帧、uint16 全帧、逐帧 SHA、曝光读回全 0.025ms、`saturated_px=0` |
+| 停止条件/设备异常 | 未触发 | 无 -10002；`device_release.json` 三项全 true、`capture_complete=true`、`elapsed_s=228.05`（含 210s 冷却） |
+| 完整 20 帧冻结分析 | 失败 | `frame hash mismatch: zern_000.npy`（7 帧被覆盖），退出码 1，原始目录保留失败证据 |
+| 13 帧真实留存派生分析 | 完成 | 派生目录 `_derived13`；逐帧数组 SHA 校验全通过；退出码 0 |
+| 冻结门是否翻案 | 否 | MAE/SSIM/FRCM 冻结门不变；整形有效性与相位恢复有效性均未建立 |
+
+### 冻结指标（13帧派生分析，两套口径并列）
+
+冻结评分口径：`MAE<=0.05`、`SSIM>=0.9`、`FRCM<=0.2`（权重 SHA `e8d526b9…`，初始化 seed 22，来自冻结门注册）。下表为相位恢复指标 `phase_mae_rad`（去低阶）与 `raw_phase_mae_rad`（原始包裹），相对同采样仿真控制与零相位零假设判定。
+
+| 探针 | measured 去低阶MAE | 仿真control 去低阶MAE | 零假设 去低阶MAE | measured 原始MAE | 仿真control 原始MAE | 零假设 原始MAE |
+|---|---|---|---|---|---|---|
+| zern | 0.278765 | 0.285689 | 0.000000 | 0.587696 | 0.587370 | 0.533965 |
+| rand_lp | 0.566317 | 0.568410 | 0.514903 | 0.574941 | 0.576869 | 0.528213 |
+| rand_hp | 0.469878 | 0.474771 | 0.392769 | 0.474229 | 0.479294 | 0.392767 |
+
+判定：
+
+- 去低阶口径下 zern 零假设 MAE≈0（真值 zern 主要落在被扣除的低阶子空间，零输出即满分），必须用原始口径 `raw_phase_mae_rad` 区分；原始口径下 measured 三探头均未优于零假设。
+- measured 与 simulated control 的 MAE 差值 < 0.006rad，说明机上测量未引入可区分于同采样仿真的改进；结合离线证伪 0/6 优于零假设，机上不提供正向证据。
+- 冻结门 MAE 0.024557/SSIM 0.969208/FRCM 0.132284 属离线测试集成绩，本次上机 `phase_mae_rad` 0.279–0.566 远劣于门限，**不构成翻案，也不把上机诊断当新门成绩**。扣台基/扣零级的任何诊断均不用于改写冻结判定。
+
+### 完整命令、退出码与关键输出
+
+| 序号 | 命令 | 退出码 | 关键输出 |
+|---|---|---|---|
+| 1 | `.venv\Scripts\python.exe -c "from ao_shaping.tools.kernels.device_mutex import default_lock_path;print(default_lock_path('bench').exists())"` | 0 | False；python/pythonw 进程数 0 |
+| 2 | `.venv\Scripts\python.exe scripts/phase_retrieval/bench_recover_capture_20261220.py --dry-run --operator issue270_recover_phase_20261220 --out-dir .../bench_recover_dryrun_20261220T130729Z --exposure-ms 0.025 --flat-exposure-ms 0.025 --wait-until-idle 120 --post-acquire-delay-s 210` | 0 | 序列 20 帧、曝光 0.025/0.025ms |
+| 3 | `.venv\Scripts\python.exe scripts/phase_retrieval/bench_recover_capture_20261220.py --device --device-released --operator issue270_recover_phase_20261220 --out-dir data/debug/yan2026_phase_retrieval/bench_recover_20261220T130800Z --exposure-ms 0.025 --flat-exposure-ms 0.025 --wait-until-idle 120 --post-acquire-delay-s 210` | 0 | 20 帧、20 条 SHA 清单、全 0.025ms、无饱和、release 三项 true、elapsed 228.05s；磁盘 13 个唯一帧文件（见缺陷） |
+| 4 | `.venv\Scripts\python.exe scripts/phase_retrieval/bench_recover_analysis_20261220.py --capture-dir data/debug/yan2026_phase_retrieval/bench_recover_20261220T130800Z` | 1 | `分析失败：frame hash mismatch: zern_000.npy`（首轮帧被覆盖） |
+| 5 | `.venv\Scripts\python.exe -c "派生13帧哈希匹配目录 _derived13"` | 0 | 保留 13/20 帧，标签计数 black=3/half=1/zern=3/rand_lp=3/rand_hp=3，无像素改动 |
+| 6 | `.venv\Scripts\python.exe scripts/phase_retrieval/bench_recover_analysis_20261220.py --capture-dir data/debug/yan2026_phase_retrieval/bench_recover_20261220T130800Z_derived13` | 0 | zern 0.278765/0.285689/0.000000、rand_lp 0.566317/0.568410/0.514903、rand_hp 0.469878/0.474771/0.392769（measured/control/null去低阶MAE） |
+
+### 缺陷与数据路径
+
+- 采集脚本 `bench_recover_capture_20261220.py` 以 `label_repeat.npy` 命名，A-B-B-A 第二轮重复标签写回首轮同名文件，致首轮 zern×3/half×1/black×3 共 7 帧原始字节不可恢复；本次未改冻结脚本，原始目录保留 20 条清单与失败证据，派生目录 `_derived13` 仅取哈希真实匹配的 13 帧。此为证据完整性缺陷，须另案修复命名（本车道不改协议、不扩大上机）。
+- 原始帧、清单、释放证据与派生分析全部在 `data/debug/yan2026_phase_retrieval/` 下，未改动任何原始数据。
+- 一句话结论：**机上结果不支持 FourierGSNet 具备实机 `recover_phase` 能力；冻结门不翻案，整形有效性与实机相位恢复有效性均未建立。**
