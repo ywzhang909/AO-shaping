@@ -162,8 +162,12 @@ def test_plan_guard_argv_uses_frozen_exposure(monkeypatch, tmp_path):
     assert "--exposure-ms" in segments["s5_tilt_defocus_recapture"]["argv"]
     idx = segments["s5_tilt_defocus_recapture"]["argv"].index("--exposure-ms")
     assert segments["s5_tilt_defocus_recapture"]["argv"][idx + 1] == "0.03"
-    assert "--live" in segments["s3_pupil_gate_capture"]["argv"]
+    assert "--live" not in segments["s3_pupil_gate_capture"]["argv"]
     assert "--execute" in segments["s5_tilt_defocus_recapture"]["argv"]
+    # 预演不注入 --live：段 2 留 dry-run（不取锁、不开设备），只过门禁
+    live_plan = _plan(harness, live=True)
+    live_segments = {s["key"]: s for s in live_plan["segments"]}
+    assert "--live" in live_segments["s3_pupil_gate_capture"]["argv"]
 
 
 def test_live_runs_all_segments_in_order_with_gates(monkeypatch, tmp_path):

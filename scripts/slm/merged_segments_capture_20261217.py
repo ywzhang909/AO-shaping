@@ -307,11 +307,26 @@ def _tilt_argv(out_dir: Path) -> list[str]:
     ]
 
 
-def _pupil_gate_argv(out_dir: Path, exposure_flats_json: Path, exposure_fallback_ms: float) -> list[str]:
-    """段 3 用本段平场阶梯定档曝光；``--exposure-ms`` 只是无读数时的回退值。"""
-    return [
+def _pupil_gate_argv(
+    out_dir: Path,
+    exposure_flats_json: Path,
+    exposure_fallback_ms: float,
+    *,
+    live: bool,
+    optical_path_record: Path | None = None,
+    pupil_remeasure_json: Path | None = None,
+    reference_drift_px: float | None = None,
+) -> list[str]:
+    """段 3 用本段平场阶梯定档曝光；``--exposure-ms`` 只是无读数时的回退值。
+
+    门禁证据三件套：G1 当日光路记录、G2 光瞳重测 JSON（顶层四键）、
+    G4 参考质心漂移，由编排层从调用参数注入；缺任一即让段脚本按门禁拒绝
+    （fail-closed），编排层只在 live 前做存在性预检，不复制段内判定。
+    ``--live`` 只在真实窗口注入：预演（dry-run）时必须让段脚本留在
+    dry-run 模式（不取锁、不开设备），只过一遍门禁校验。
+    """
+    argv = [
         "--out", str(out_dir),
-        "--live",
         "--slm-number", str(SLM_NUMBER),
         "--slm-wavelength", str(WAVELENGTH_NM),
         "--cam-id", str(CAMERA_ID),
@@ -319,9 +334,17 @@ def _pupil_gate_argv(out_dir: Path, exposure_flats_json: Path, exposure_fallback
         "--exposure-ms", f"{exposure_fallback_ms}",
         "--exposure-flats-json", str(exposure_flats_json),
         "--wait-until-idle", "900",
-        "--pupil-remeasure-json", str(GEOMETRY_JSON),
         "--dark-frame-count", "20",
     ]
+    if live:
+        argv.append("--live")
+    if optical_path_record is not None:
+        argv += ["--optical-path-record", str(optical_path_record)]
+    if pupil_remeasure_json is not None:
+        argv += ["--pupil-remeasure-json", str(pupil_remeasure_json)]
+    if reference_drift_px is not None:
+        argv += ["--reference-drift-px", f"{reference_drift_px}"]
+    return argv
 
 
 @dataclasses.dataclass(frozen=True)
@@ -413,13 +436,47 @@ def _repo_display(path: Path) -> str:
         return str(path)
 
 
+def _derived_pupil_remeasure(out_root: Path) -> Path:
+    """从窗口③ 权威几何派生段 2 的 G2 重测 JSON（顶层四键）。
+
+    数值只来自 ``PUPIL_GEOMETRY``（由 ``load_pupil_geometry`` 从窗口③ 权威文件读取），
+    不在本脚本里手抄；派生文件写 ``<out-root>/pupil_remeasure.derived.json``，
+    文件名带 ``derived`` 标记，与现场真测的 ``pupil_remeasure.json`` 区分。
+    预演用它让 G2 按 runbook 通过（预演未通过项应为 G1/G4）；真实窗口必须给
+    当日真测文件（``--pupil-remeasure-json`` 或 ``<out-root>/pupil_remeasure.json``），
+    见 main 的 live 分支预检。
+    """
+    path = out_root / "pupil_remeasure.derived.json"
+    if not path.exists():
+        payload = {
+            "center_x": PUPIL_SCAN_CENTRE_PANEL[0],
+            "center_y": PUPIL_SCAN_CENTRE_PANEL[1],
+            "radius_x_px": PUPIL_RADIUS_X_PX,
+            "radius_y_px": PUPIL_RADIUS_Y_PX,
+            "pupil_geometry_source": _repo_display(GEOMETRY_JSON),
+            "pupil_geometry_sha256": PUPIL_GEOMETRY["sha256"],
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
 def build_plan(
     live: bool,
     out_root: Path,
     exposure_flats_json: Path | None = None,
     exposure_fallback_ms: str = "0.2",
+    *,
+    optical_path_record: Path | None = None,
+    pupil_remeasure_json: Path | None = None,
+    reference_drift_px: float | None = None,
 ) -> dict[str, Any]:
-    """构造本轮采集计划（dry-run 与 live 共用同一份结构）。"""
+    """构造本轮采集计划（dry-run 与 live 共用同一份结构）。
+
+    门控段的当日证据（G1 光路记录 / G2 光瞳重测 / G4 漂移）由 live 调用传入，
+    注入段 2 argv；dry-run 不打开设备，未给证据时段 2 门禁按预期全过不了
+    （G1/G4 必 FAIL），计划照常输出。
+    """
     plate_rows = verify_zero_order_plates()
     plate_ok = all(r["ok"] for r in plate_rows)
     segments: list[dict[str, Any]] = []
@@ -432,7 +489,22 @@ def build_plan(
             argv = _tilt_argv(seg_dir)
         elif seg.key == PUPIL_GATE_SEGMENT_KEY:
             flats = exposure_flats_json or (out_root / "exposure_flats_q6.json")
-            argv = _pupil_gate_argv(seg_dir, flats, float(exposure_fallback_ms))
+            remeasure = pupil_remeasure_json
+            if remeasure is None:
+                real = out_root / "pupil_remeasure.json"
+                if real.exists():
+                    remeasure = real
+                else:
+                    remeasure = _derived_pupil_remeasure(out_root)
+            argv = _pupil_gate_argv(
+                seg_dir,
+                flats,
+                float(exposure_fallback_ms),
+                live=live,
+                optical_path_record=optical_path_record,
+                pupil_remeasure_json=remeasure,
+                reference_drift_px=reference_drift_px,
+            )
         else:  # pragma: no cover - 防御，正常不会到这里
             argv = []
         segments.append(
@@ -1238,6 +1310,28 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--segment-timeout-s", type=float, default=6 * 3600.0)
     p.add_argument("--preflight-json", type=Path, default=None, help="设备自检证据（--live 必需）")
     p.add_argument(
+        "--optical-path-record",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="当日光路标定六步记录 optical_path_record.json（段 2 G1 证据；--live 必需）",
+    )
+    p.add_argument(
+        "--pupil-remeasure-json",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="当日光瞳重测 JSON（段 2 G2 证据，顶层 center_x/center_y/radius_x_px/radius_y_px；"
+        "缺省从 preflight 的权威几何来源自动派生，不手抄）",
+    )
+    p.add_argument(
+        "--reference-drift-px",
+        type=float,
+        default=None,
+        metavar="PX",
+        help="参考质心漂移 px（段 2 G4 证据；--live 必需）",
+    )
+    p.add_argument(
         "--exposure-flats-json",
         type=Path,
         default=None,
@@ -1341,11 +1435,32 @@ def main(argv: list[str] | None = None) -> int:
     if args.out_root is None:
         stamp = time.strftime("%Y%m%d_%H%M%S")
         args.out_root = REPO_ROOT / "data/debug/merged_segments_capture" / stamp
+    if args.live:
+        # 门控段当日证据 fail-fast：缺任一就不写计划、不取锁、不烧段 1。
+        if args.optical_path_record is None or not args.optical_path_record.exists():
+            raise SystemExit(
+                "缺少当日光路标定记录（--optical-path-record，G1 证据）：对应用户确认后填写路径。"
+            )
+        if args.reference_drift_px is None:
+            raise SystemExit(
+                "缺少参考质心漂移（--reference-drift-px，G4 证据）：对应用户确认后填写 px 值。"
+            )
+        if args.pupil_remeasure_json is None and not (
+            args.out_root / "pupil_remeasure.json"
+        ).exists():
+            raise SystemExit(
+                "缺少当日光瞳重测证据（G2）：请给 --pupil-remeasure-json <当日四键文件>，"
+                "或把当日真测写为 <out-root>/pupil_remeasure.json；"
+                "真实窗口不会静默使用窗口③ 派生值。"
+            )
     plan = build_plan(
         live=args.live,
         out_root=args.out_root,
         exposure_flats_json=args.exposure_flats_json,
         exposure_fallback_ms=str(args.exposure_fallback_ms),
+        optical_path_record=args.optical_path_record,
+        pupil_remeasure_json=args.pupil_remeasure_json,
+        reference_drift_px=args.reference_drift_px,
     )
     (args.out_root).mkdir(parents=True, exist_ok=True)
     (args.out_root / "plan.json").write_text(
