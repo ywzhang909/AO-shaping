@@ -5063,6 +5063,25 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/slm/test_pinn_sim2f_pupil_gate_offline_20261220.py",
         ),
     ),
+    "report/shape_trials/pinn_onsite_adapter_20261220/README.md": ReportProvenance(
+        script="scripts/slm/pinn_onsite_adapter_20261220.py",
+        command=(
+            r".venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py generate && "
+            r".venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py check && "
+            r".venv\Scripts\python.exe scripts/slm/pinn_onsite_adapter_20261220.py evaluate"
+        ),
+        environment="纯离线；未获取设备锁、未打开SLM/CCD/激光，未新增或改写冻结标定",
+        note=(
+            "阶段2离线准备：上游DT与星形相位经zoom到240×240、to_panel、gray993编码成灰度盘，"
+            "解码往返误差0.00316373与0.00316361rad，低于单灰度量化步长0.00632665rad。"
+            "六盘计划排除已缺失的cross_net/star_net，device_release=false，采集默认DRY_RUN。"
+            "12月14日30帧黄金样本三指标逐位复算与analysis_v4.json一致，强制比对PASS；"
+            "DT字母不映射到冻结cross槽位，上游目标掩膜与六步光路探针盘仍待冻结/恢复。"
+        ),
+        extra_scripts=(
+            "tests/ao_shaping/slm/test_pinn_onsite_adapter_20261220.py",
+        ),
+    ),
 
 }
 
