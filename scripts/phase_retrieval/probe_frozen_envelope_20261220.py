@@ -45,7 +45,7 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from scripts.phase_retrieval.frozen_probe_phases import (  # noqa: E402
+from scripts.phase_retrieval.frozen_probe_phases import (
     MODEL_GRID,
     PROBE_ORDER,
     _coordinates,
@@ -96,11 +96,11 @@ def _base_probe(grid: int = MODEL_GRID) -> np.ndarray:
 
 def probe(device: str, limit: int) -> dict[str, Any]:
     sys.path.insert(0, str(ROOT / "scripts" / "phase_retrieval"))
-    from eval_lib import metrics_for_batch  # noqa: PLC0415
-    from phasegan_data import load_split  # noqa: PLC0415
+    from eval_lib import metrics_for_batch
+    from phasegan_data import load_split
 
-    from ml.gsnet.dataset import make_source_intensity  # noqa: PLC0415
-    from ml.phase_retrieval.registry import build_effective_adapter  # noqa: PLC0415
+    from ml.gsnet.dataset import make_source_intensity
+    from ml.phase_retrieval.registry import build_effective_adapter
 
     adapter, gate_info = build_effective_adapter(
         ALGORITHM, device=device, require_weights=True

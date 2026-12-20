@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[4]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.phase_retrieval import (  # noqa: E402
+from scripts.phase_retrieval import (
     bench_recover_analysis_20261220 as analysis,
     bench_recover_capture_20261220 as capture,
     frozen_probe_phases as probes,
