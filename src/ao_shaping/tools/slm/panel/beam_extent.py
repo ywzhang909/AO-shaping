@@ -143,6 +143,7 @@ class BeamExtentResult:
     core_fraction_flat: float
     flat_centroid: tuple[float, float]
     flat_peak: float
+    sweep_window: tuple[float, float, float, float] | None = None
 
 
 def decide_profile(
@@ -210,6 +211,85 @@ def decide_profile(
     }
 
 
+#: Boundary positions allowed per axis.  The default 32 is the frozen scan; up to
+#: 256 lets a diagnostic pass resolve the fall with a few samples (the 2026-12-20
+#: G2 remeasure had a 60 px step on a 100 px fall, i.e. one sample in it).
+STEPS_MIN = 32
+STEPS_MAX = 256
+
+#: A window narrower than the narrowest axis cannot hold a whole beam, so the
+#: half-plane boundary would sit inside the illumination at both ends.
+WINDOW_MIN_SIDE_PX = 256
+
+
+def resolve_steps(steps: int) -> int:
+    """Guard for real scans: 32..256 boundary positions per axis."""
+    n = int(steps)
+    if not STEPS_MIN <= n <= STEPS_MAX:
+        raise ValueError(f"steps must be within [{STEPS_MIN}, {STEPS_MAX}]; got {steps}")
+    return n
+
+
+def resolve_window(
+    lo: tuple[float, float] | None,
+    hi: tuple[float, float] | None,
+    panel: tuple[int, int],
+) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Validate an optional ``(x0, y0)``/``(x1, y1)`` window against the panel.
+
+    ``None`` on either end keeps the frozen behaviour (the whole panel, sweep
+    from 0 to the far side).  Anything given must be inside the panel, ordered,
+    at least :data:`WINDOW_MIN_SIDE_PX` wide on each axis, and must contain no
+    axis-aligned zero-width edge.  Out-of-range values **raise** -- a silently
+    clamped window is a different measurement reported under the same name.
+    """
+    if lo is None and hi is None:
+        return None
+    ph, pw = panel
+    lo = (0.0, 0.0) if lo is None else (float(lo[0]), float(lo[1]))
+    hi = (pw, ph) if hi is None else (float(hi[0]), float(hi[1]))
+    if not (0.0 <= lo[0] < hi[0] <= pw):
+        raise ValueError(
+            f"window x must satisfy 0 <= x0 < x1 <= panel width {pw}; got {lo[0]}..{hi[0]}"
+        )
+    if not (0.0 <= lo[1] < hi[1] <= ph):
+        raise ValueError(
+            f"window y must satisfy 0 <= y0 < y1 <= panel height {ph}; got {lo[1]}..{hi[1]}"
+        )
+    if hi[0] - lo[0] < WINDOW_MIN_SIDE_PX or hi[1] - lo[1] < WINDOW_MIN_SIDE_PX:
+        raise ValueError(
+            f"window side must be >= {WINDOW_MIN_SIDE_PX} px on both axes; "
+            f"got {hi[0] - lo[0]:.1f} x {hi[1] - lo[1]:.1f}"
+        )
+    return lo, hi
+
+
+def validate_scan_windows(
+    windows: list[tuple[tuple[float, float] | None, tuple[float, float] | None]],
+    panel: tuple[int, int],
+) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    """Validate a *set* of diagnostic windows and reject overlapping ones.
+
+    An overlap means two planned scans would re-randomise the same panel area;
+    their floors are then not independent evidence.  Passing ``(None, None)``
+    (the frozen full panel) alongside any other window is an overlap too.
+    """
+    resolved: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    for lo, hi in windows:
+        w = resolve_window(lo, hi, panel)
+        if w is None:
+            raise ValueError("a full-panel window cannot be combined with other windows")
+        resolved.append(w)
+    for i, (a_lo, a_hi) in enumerate(resolved):
+        for b_lo, b_hi in resolved[i + 1:]:
+            if (a_lo[0] < b_hi[0] and b_lo[0] < a_hi[0]
+                    and a_lo[1] < b_hi[1] and b_lo[1] < a_hi[1]):
+                raise ValueError(
+                    f"diagnostic windows overlap: {a_lo}..{a_hi} vs {b_lo}..{b_hi}"
+                )
+    return resolved
+
+
 def sweep_axis(
     *,
     axis: str,
@@ -223,6 +303,8 @@ def sweep_axis(
     cam_type: str,
     cam_id: int,
     exposure_ms: float,
+    window_lo: tuple[float, float] | None = None,
+    window_hi: tuple[float, float] | None = None,
 ) -> BeamExtentResult:
     """Run the boundary sweep on one axis and return what it implies.
 
@@ -235,8 +317,18 @@ def sweep_axis(
     from ao_shaping.drivers.slm.santec import Santec
 
     panel = (SLM_PANEL_H, SLM_PANEL_W)
-    span = SLM_PANEL_W if axis == "x" else SLM_PANEL_H
-    positions = np.linspace(0, span, int(steps) + 1)[1:]
+    # The 32..256 guard lives in :func:`resolve_steps` and is applied by the CLI;
+    # the library keeps accepting small counts so offline tests can synthesise
+    # an 8-point profile without a device.
+    n_positions = int(steps)
+    window = resolve_window(window_lo, window_hi, panel)
+    if window is None:
+        start, span = 0.0, float(SLM_PANEL_W if axis == "x" else SLM_PANEL_H)
+    else:
+        lo, hi = window
+        start = lo[0] if axis == "x" else lo[1]
+        span = (hi[0] - lo[0]) if axis == "x" else (hi[1] - lo[1])
+    positions = np.linspace(start, start + span, n_positions + 1)[1:]
     base_rand = random_phase(panel, seed=int(seed))
     yy, xx = np.mgrid[0 : panel[0], 0 : panel[1]]
     policy = probe_policy(frames)
@@ -259,9 +351,17 @@ def sweep_axis(
                 "core, so there is nothing to sweep"
             )
 
+        # A diagnostic window re-randomises only inside itself, so the rest of
+        # the panel keeps zero phase and two disjoint windows stay independent
+        # evidence.  With ``window is None`` the clip is the whole panel and the
+        # mask is byte-for-byte the frozen full-area half-plane.
+        ortho = (yy >= 0) & (yy <= panel[0])
+        if window is not None:
+            (wx0, wy0), (wx1, wy1) = window
+            ortho = (xx >= wx0) & (xx < wx1) & (yy >= wy0) & (yy < wy1)
         rows: list[tuple[int, float]] = []
         for t in positions:
-            mask = (xx < t) if axis == "x" else (yy < t)
+            mask = ((xx < t) & ortho) if axis == "x" else ((yy < t) & ortho)
             fracs: list[float] = []
             for _ in range(int(repeats)):
                 phase = np.where(mask, base_rand, 0.0)
@@ -298,6 +398,10 @@ def sweep_axis(
         core_fraction_flat=float(f0),
         flat_centroid=(float(flat.centroid_x), float(flat.centroid_y)),
         flat_peak=float(flat.peak),
+        sweep_window=(
+            None if window is None
+            else (window[0][0], window[0][1], window[1][0], window[1][1])
+        ),
     )
 
 

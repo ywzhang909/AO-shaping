@@ -71,12 +71,27 @@ PANEL_H, PANEL_W = 1200, 1920
 _DRILL_FLOOR = 0.05
 
 
+def _parse_pair(text: str, option: str) -> tuple[int, int]:
+    """Parse ``x,y`` without accepting floats or negative garbage silently."""
+    try:
+        parts = [int(p.strip()) for p in text.split(",")]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"{option} expects two integers 'x,y'; got {text!r}"
+        ) from exc
+    if len(parts) != 2:
+        raise argparse.ArgumentTypeError(
+            f"{option} expects exactly 'x,y'; got {text!r}"
+        )
+    return parts[0], parts[1]
+
+
 def _sweep_axis(axis: str, args: argparse.Namespace) -> Any:
-    from ao_shaping.tools.slm.panel.beam_extent import sweep_axis
+    from ao_shaping.tools.slm.panel.beam_extent import resolve_steps, sweep_axis
 
     return sweep_axis(
         axis=axis,
-        steps=args.steps,
+        steps=resolve_steps(args.steps),
         frames=args.frames,
         repeats=args.repeats,
         core_radius=args.core_radius,
@@ -86,6 +101,8 @@ def _sweep_axis(axis: str, args: argparse.Namespace) -> Any:
         cam_type=args.cam_type,
         cam_id=args.cam_id,
         exposure_ms=args.exposure_ms,
+        window_lo=getattr(args, "window_lo", None),
+        window_hi=getattr(args, "window_hi", None),
     )
 
 
@@ -378,6 +395,15 @@ def _run(args: argparse.Namespace) -> int:
             for a in ("x", "y")
         },
     }
+    # Diagnostic-window runs carry extra provenance.  The frozen default (no
+    # window) writes exactly the same keys as before, so archived evidence is
+    # not perturbed by this branch.
+    if args.window_lo is not None or args.window_hi is not None:
+        payload["window_lo"] = list(args.window_lo) if args.window_lo else None
+        payload["window_hi"] = list(args.window_hi) if args.window_hi else None
+        payload["measurement_role"] = "diagnostic_only"
+        for a in ("x", "y"):
+            payload["axes"][a]["sweep_window"] = results[a]["sweep_window"]
     path = _write_evidence(payload, Path(args.out))
     logger.info("evidence -> {}", path)
     logger.info(
@@ -411,8 +437,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--exposure-ms", type=float, default=0.15,
                     help="Daheng exposure. The current bench converges near 0.1 ms; "
                          "3 ms saturates and flattens the core-fraction response")
-    ap.add_argument("--steps", type=int, default=32,
-                    help="boundary positions per axis (default 32 -> ~60 px step on x)")
+    from ao_shaping.tools.slm.panel.beam_extent import STEPS_MAX, STEPS_MIN, resolve_steps
+
+    def bounded_steps(text: str) -> int:
+        try:
+            return resolve_steps(int(text))
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from exc
+
+    ap.add_argument("--steps", type=bounded_steps, default=32,
+                    help="boundary positions per axis (default 32; allowed "
+                         f"{STEPS_MIN}..{STEPS_MAX})")
+    ap.add_argument("--window-lo", type=lambda t: _parse_pair(t, "--window-lo"),
+                    default=None, metavar="X,Y",
+                    help="diagnostic window lower corner in panel px (default: full panel)")
+    ap.add_argument("--window-hi", type=lambda t: _parse_pair(t, "--window-hi"),
+                    default=None, metavar="X,Y",
+                    help="diagnostic window upper corner in panel px (default: full panel)")
     ap.add_argument("--frames", type=int, default=7)
     ap.add_argument("--repeats", type=int, default=2)
     ap.add_argument("--core-radius", type=float, default=40.0)
@@ -433,6 +474,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--recompute-out", type=str, default="",
                     help="复算输出目录 (默认与源证据同目录)")
     args = ap.parse_args(argv)
+
+    # Windowing is only meaningful as a pair, and a bad pair must fail before
+    # any device opens rather than mid-sweep on the bench.
+    if (args.window_lo is None) != (args.window_hi is None):
+        ap.error("--window-lo and --window-hi must be given together")
+    if args.window_lo is not None:
+        from ao_shaping.tools.slm.panel.beam_extent import (
+            resolve_window,
+            SLM_PANEL_H,
+            SLM_PANEL_W,
+        )
+
+        try:
+            resolve_window(args.window_lo, args.window_hi, (SLM_PANEL_H, SLM_PANEL_W))
+        except ValueError as exc:
+            ap.error(str(exc))
 
     if args.recompute:
         return _recompute(args)
