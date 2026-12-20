@@ -5047,6 +5047,20 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/slm/test_pinn_upstream_repro_20261216.py",
         ),
     ),
+    "report/shape_trials/pinn_sim2f_pupil_gate_offline_20261220/README.md": ReportProvenance(
+        script="scripts/slm/pinn_sim2f_pupil_gate_offline_20261220.py",
+        command=r".venv\Scripts\python.exe scripts/slm/pinn_sim2f_pupil_gate_offline_20261220.py --device cuda",
+        environment="纯离线；只读12月14日冻结产物、相位盘与冻结前向检查点，未占用SLM/CCD/激光",
+        note=(
+            "阶段1纯离线重放：门控预测目标框占窗比十字为平场2.4067倍、星形1.4955倍，"
+            "但仅为实测同口径中位数0.4578与0.4721；门控相对旧全屏EE变化-2.80%与-5.36%，"
+            "半径与中心敏感性EE展宽9.10%与5.82%；零级与幅度残差主导，曝光外推不是主因。"
+            "12月14日冻结三指标与DESIGN_GATE_FAILED_V4不变，阶段2拟议四门当前1/4通过，判定NO-GO且不请求设备。"
+        ),
+        extra_scripts=(
+            "tests/ao_shaping/slm/test_pinn_sim2f_pupil_gate_offline_20261220.py",
+        ),
+    ),
 
 }
 
