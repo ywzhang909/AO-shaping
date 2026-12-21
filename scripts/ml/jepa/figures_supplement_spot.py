@@ -65,17 +65,21 @@ from ml.jepa.bench.arms_b import ArmsBConfig  # noqa: E402
 from ml.jepa.bench.baselines_b import BaselinesBConfig  # noqa: E402
 
 ATOL = 1e-9
-# One drawn scenario per arm: the arm's own strongest clean scenario (largest
-# archived Delta-Strehl) so each panel shows the arm at its best.
-SELECT = {
-    "clean": {
-        "B0_flat": "disc_dynamic_000",
-        "B1_spgd": "ring_static_000",
-        "B2_random_search": "ring_static_004",
-        "B3_acjepa": "disc_dynamic_003",
-        "B4_ablation_no_action": "disc_dynamic_006",
-    },
-}
+# One drawn scenario per arm, picked to make the comparison legible rather than
+# to flatter each arm:
+#   * ``clean``: every arm draws the SAME scenario (``--clean-pick``, default
+#     ``rms`` = the hardest clean phase in the frozen test split), so the five
+#     panels differ only by what each arm did to that one wavefront.
+#   * ``strong_static_1e-10``: the same shared scenario read from the heavy-
+#     turbulence archive, so the disturbance is strong and its injected phase
+#     differs visibly from the clean one.
+CONDITIONS = ("clean", "strong_static_1e-10")
+CLEAN_PICK = "rms"
+# Scenarios drawn side by side, each drawn for every arm: the heaviest phase,
+# the lightest, and the family whose screen is strongly non-Kolmogorov.
+SCENARIOS_PER_BLOCK = 4
+CROP = 25
+SHARED_ATOL = ATOL
 LABEL = {
     "B0_flat": "B0 flat",
     "B1_spgd": "B1 SPGD",
@@ -125,11 +129,47 @@ def _load_frozen() -> tuple[ArmsBConfig, BaselinesBConfig, dict[str, Any], dict[
     return arms_cfg, baseline_cfg, frozen["env_config"], splits, weights
 
 
+def _pick_shared_scenarios(
+    condition: str, archived: dict[str, dict[str, dict[str, Any]]],
+) -> list[str]:
+    """The scenarios every arm draws in this condition, read from the archive.
+
+    Picked on the B0 flat arm so the choice does not depend on any learning arm
+    (B0 does not move the DM, so its residual RMS is the phase's own RMS):
+
+    * heaviest phase in the split -- the strongest disturbance available;
+    * lightest phase -- the other end of the same split;
+    * a second family, where available -- the ``disc`` family (Zernike plus a
+      strongly non-Kolmogorov screen) against the ``ring`` family, so the figure
+      does not show three near-copies of one screen recipe.
+    """
+    if CLEAN_PICK != "rms":
+        raise ValueError(f"unknown CLEAN_PICK: {CLEAN_PICK}")
+    rows = archived["B0_flat"]
+    by_rms = sorted(rows, key=lambda k: float(rows[k]["residual_rms_rad"]))
+    picked = [by_rms[-1], by_rms[0]]
+    # The disc family's own heaviest scenario, if it is not already picked and
+    # the condition really does vary the family.
+    families = {k.split("_")[0] for k in rows}
+    if len(families) > 1:
+        for key in reversed(by_rms):
+            if key.split("_")[0] != picked[0].split("_")[0] and key not in picked:
+                picked.append(key)
+                break
+    # The rest of the block: heaviest first, skipping what is already drawn.
+    for key in reversed(by_rms):
+        if len(picked) >= SCENARIOS_PER_BLOCK:
+            break
+        if key not in picked:
+            picked.append(key)
+    return picked[:SCENARIOS_PER_BLOCK]
+
+
 def _walk_condition(
     condition: str,
     *, arms_cfg: ArmsBConfig, baseline_cfg: BaselinesBConfig,
     env_config: dict[str, Any], splits: dict[str, Any], weights: dict[str, Any],
-    archived: dict[str, dict[str, dict[str, Any]]], want: dict[str, str],
+    archived: dict[str, dict[str, dict[str, Any]]], want: list[str],
 ) -> list[dict[str, Any]]:
     """Re-run the condition in canonical order, capturing the wanted episodes."""
     env = build_env(condition, env_config, device="cuda", splits=splits, seed=0)
@@ -176,57 +216,106 @@ def _walk_condition(
                 raise RuntimeError(
                     f"{condition}/{arm_name}/{scenario.key}: recomputed {got} != archived {want3}"
                 )
-            if want.get(arm_name) != scenario.key:
+            if scenario.key not in want:
                 continue
 
             frame = np.asarray(env.frames(noise=True), dtype=np.float64)
             if frame.ndim == 3:
                 frame = frame[0]
-            captured[arm_name] = {
+            peak = np.unravel_index(int(np.argmax(frame)), frame.shape)
+            crop = frame[max(0, peak[0] - CROP // 2):peak[0] + CROP // 2 + 1,
+                         max(0, peak[1] - CROP // 2):peak[1] + CROP // 2 + 1]
+            captured.setdefault(arm_name, {"arm": arm_name, "panels": {}})["panels"][scenario.key] = {
                 "frame": frame,
-                "truth": np.asarray(env.truth(), dtype=np.float64),
+                "crop": crop,
                 "key": scenario.key,
-                "arm": arm_name,
                 "start_strehl": got[0],
                 "strehl": got[1],
                 "delta": float(row["delta_strehl"]),
                 "rms": float(row["residual_rms_rad"]),
+                "truth": np.asarray(env.truth(), dtype=np.float64),
             }
             logger.info(
-                "captured {}/{}: Strehl {:.4f} -> {:.4f} (archived match)",
-                condition, arm_name, got[0], got[1],
+                "captured {}/{} {}: Strehl {:.4f} -> {:.4f} (archived match)",
+                condition, arm_name, scenario.key, got[0], got[1],
             )
+    for arm_name in captured:
+        captured[arm_name]["panels"] = {
+            k: captured[arm_name]["panels"][k] for k in want
+        }
     return [captured[a] for a in ARM_ORDER if a in captured]
 
 
 def _draw(condition: str, runs: list[dict[str, Any]], out: Path) -> Path:
-    fig, axes = plt.subplots(2, len(runs), figsize=(3.1 * len(runs), 6.9))
-    for col, r in enumerate(runs):
-        top, bot = axes[0, col], axes[1, col]
-        top.imshow(r["frame"], cmap="inferno")
-        top.set_title(
-            f"{LABEL[r['arm']]}\nStrehl {r['start_strehl']:.3f} \u2192 {r['strehl']:.3f}"
-            f"  (\u0394Strehl {r['delta']:+.4f})",
-            fontsize=9,
-        )
-        if col == 0:
-            top.set_ylabel("frozen far field (noisy frame)")
-        top.set_xticks([])
-        top.set_yticks([])
-        bot.imshow(r["truth"], cmap="RdBu_r", vmin=-np.pi, vmax=np.pi)
-        bot.set_xlabel(f"RMS {r['rms']:.3f} rad \u00b7 {r['key']}", fontsize=8)
-        if col == 0:
-            bot.set_ylabel("injected phase (rad)")
-        bot.set_xticks([])
-        bot.set_yticks([])
+    """One row per arm, one column per scenario, groups of three scenarios.
+
+    Two things the previous single-scenario layout could not show:
+
+    * *Why* the flat panel looks the same as the others.  The 64x64 window sees
+      only the core of an Airy-like far field -- the first dark ring is outside
+      it -- so a 10-20 % peak loss is a slightly softer core, not a discernible
+      ring.  Each block therefore puts a log-scale central crop (25x25 px, the
+      region where Strehl is decided) beside its linear panel.
+    * That the disturbance is real.  A block is drawn twice, once per condition,
+      and the reader can compare the same scenario and arm under ``clean`` and
+      under ``strong_static_1e-10`` on a shared colour scale.
+
+    Columns are the scenarios every arm draws (``SCENARIOS_PER_BLOCK`` per block,
+    shared across arms, read from the archive), rows are the arms in
+    ``ARM_ORDER``.
+    """
+    scenarios = list(runs[0]["panels"].keys())
+    arms = [r["arm"] for r in runs]
+    per = min(SCENARIOS_PER_BLOCK, len(scenarios))
+    blocks = [scenarios[i:i + per] for i in range(0, len(scenarios), per)]
+    by_arm = {r["arm"]: r["panels"] for r in runs}
+
+    widths = []
+    for block in blocks:
+        for _ in block:
+            widths.extend([1.0, 0.5])
+        widths.append(0.22)  # spacer between blocks
+    fig, axes = plt.subplots(len(arms), len(widths), figsize=(2.15 * len(widths), 1.85 * len(arms)),
+                             gridspec_kw={"width_ratios": widths})
+    for row, arm in enumerate(arms):
+        col = 0
+        for block in blocks:
+            for key in block:
+                panel = by_arm[arm][key]
+                ax, axc = axes[row, col], axes[row, col + 1]
+                ax.imshow(panel["frame"], cmap="inferno", vmin=0.0, vmax=panel["frame_vmax"])
+                crop = panel["crop"]
+                # Normalised per panel: an absolute log scale would make the
+                # brighter scenarios dominate and the crop's noise floor would
+                # follow the shared peak instead of the panel's own.
+                axc.imshow(np.log10(np.maximum(crop, 1.0) / crop.max()),
+                           cmap="inferno", vmin=-3.0, vmax=0.0)
+                axc.set_xticks([])
+                axc.set_yticks([])
+                if row == 0:
+                    ax.set_title(f"{key}\nRMS {panel['rms']:.2f} rad", fontsize=8)
+                    axc.set_title(f"log crop", fontsize=7)
+                if col == 0:
+                    ax.set_ylabel(f"{LABEL[arm]}\nStrehl {panel['start_strehl']:.3f}"
+                                  f" \u2192 {panel['strehl']:.3f}", fontsize=8)
+                ax.set_xticks([])
+                ax.set_yticks([])
+                # Recomputed and archived Delta-Strehl, printed under the linear
+                # panel: the difference is a few percent of peak and cannot be
+                # read off the image at display scale.
+                ax.set_xlabel(f"\u0394Strehl {panel['delta']:+.4f}", fontsize=7)
+                col += 2
+            axes[row, col].axis("off")
+            col += 1
     fig.suptitle(
-        f"Task B \u00b7 condition: {condition} \u00b7 frozen 64\u00d764 detector window "
-        "\u00b7 every panel re-verified against archived rows (atol 1e-9)",
+        f"Task B \u00b7 condition: {condition} \u00b7 frozen 64\u00d764 window, linear "
+        "and log-scale central crop \u00b7 all rows re-verified against archived rows "
+        f"(atol {SHARED_ATOL:g})",
         fontsize=10,
     )
-    fig.tight_layout(rect=(0, 0, 1, 0.93), h_pad=2.4)
+    fig.tight_layout(rect=(0, 0, 1, 0.97), h_pad=0.35, w_pad=0.15)
     path = out / f"task_b_supplement_spot_{condition}.png"
-    fig.savefig(path, dpi=140)
+    fig.savefig(path, dpi=150)
     plt.close(fig)
     return path
 
@@ -243,14 +332,24 @@ def main(argv: list[str] | None = None) -> int:
     arms_cfg, baseline_cfg, env_config, splits, weights = _load_frozen()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    for condition, want in SELECT.items():
+    for condition in CONDITIONS:
+        archived = _archived(condition)
+        want = _pick_shared_scenarios(condition, archived)
         runs = _walk_condition(
             condition, arms_cfg=arms_cfg, baseline_cfg=baseline_cfg,
             env_config=env_config, splits=splits, weights=weights,
-            archived=_archived(condition), want=want,
+            archived=archived, want=want,
         )
-        if len(runs) != len(want):
-            raise RuntimeError(f"{condition}: captured {len(runs)} of {len(want)} panels")
+        for r in runs:
+            if set(r["panels"]) != set(want):
+                raise RuntimeError(f"{condition}/{r['arm']}: panel set {sorted(r['panels'])}")
+        # One colour scale over every panel of this condition, so the panels are
+        # comparable between arms and between the three scenarios.
+        frame_vmax = float(np.percentile(np.stack(
+            [p["frame"] for r in runs for p in r["panels"].values()]), 99.99))
+        for r in runs:
+            for panel in r["panels"].values():
+                panel["frame_vmax"] = frame_vmax
         written = _draw(condition, runs, out).resolve()
         try:
             shown = written.relative_to(ROOT.resolve())
