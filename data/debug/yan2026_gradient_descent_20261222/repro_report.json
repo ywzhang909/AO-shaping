@@ -1,0 +1,367 @@
+{
+  "mode": "reproduce",
+  "offline_only": true,
+  "commands": [
+    "D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe D:\\Projects\\TIFO\\AO-shaping\\scripts\\phase_retrieval\\evaluate_phasegan.py --method gd --iterations 30 --device cuda:0 --out-dir D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\yan2026_gradient_descent_20261222\\phasegan_gd_30",
+    "D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe D:\\Projects\\TIFO\\AO-shaping\\scripts\\phase_retrieval\\evaluate_phasegan.py --method gd --iterations 200 --device cuda:0 --out-dir D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\yan2026_gradient_descent_20261222\\phasegan_gd_200"
+  ],
+  "runs": [
+    {
+      "iterations": 30,
+      "out_dir": "data/debug/yan2026_gradient_descent_20261222/phasegan_gd_30",
+      "frozen_phase_gate": {
+        "passed": false,
+        "mae": 0.07804921068716794,
+        "ssim": 0.8692929658133097,
+        "frcm": 0.22209949971914633,
+        "reasons": [
+          "mae 0.078049 > 0.05",
+          "ssim 0.869293 < 0.9",
+          "frcm 0.222099 > 0.2"
+        ],
+        "thresholds": {
+          "mae_max": 0.05,
+          "ssim_min": 0.9,
+          "frcm_max": 0.2
+        },
+        "scope": "phase-reconstruction diagnostic only; not a beam-shaping verdict"
+      },
+      "timing": {
+        "device": "cuda:0",
+        "batch_size": 1,
+        "total_seconds": 22.485884799971245,
+        "note": "per-sample fit time including optimization loop, same hardware only"
+      },
+      "environment": {
+        "python": "3.13.2",
+        "torch": "2.14.0+cu132",
+        "numpy": "2.4.4",
+        "device": "cuda:0"
+      },
+      "data_hashes": {
+        "test": {
+          "Flatfield_training_00001.h5": "b838991975e6d5a757b03af0b23328d93fd722db02c1342b4e1307830d27d12b",
+          "Flatfield_training_00002.h5": "752a70d5b8893ccd5fb973484a092ccc285f0b1a8f26a9d9b7e3edf1d1eaa5d9",
+          "Flatfield_training_00003.h5": "17dfd886db61b2f710bd84dbb76917fd62f32ac54bb5b8e4e277a6171a797f42",
+          "Flatfield_training_00004.h5": "c4d0e199a86b67e22abf90b8b37bd4c55f27baa8b6f320fc33c120e1255763e3",
+          "Flatfield_training_00005.h5": "686f0f3405ddaa5e6aa9c56231bbc3a31f14e38f1f040831b5a8ecbd33a963e2",
+          "Flatfield_training_00006.h5": "1270854349915dc7ad088bd72b6efb863e6558cce242fdb0531021a31741f7ef",
+          "Flatfield_training_00007.h5": "cdcb12f0a195316700d4105d229e41b133bb0a75fa0669c0b4fbda7d414e4291",
+          "Flatfield_training_00008.h5": "fc6530e8f1a0d2050d59cd33e5568f1cfab6ebaeb56b3c61a8857f22a4572ec5",
+          "Flatfield_training_00009.h5": "c83ca55c7a22ef7155de5bbb6b1fad45c230709e07c2ef461c6294a6696a19e0",
+          "Flatfield_training_00010.h5": "6bc4c4f363f332380543081c8fb3a5be8231f153f3ca785b32c9543b11a885d1",
+          "Flatfield_training_00011.h5": "be6aec456529c2a861423f29e5cbe59778772b08844f808a13d452f03a20f865",
+          "Flatfield_training_00012.h5": "6e983de352822b1fba1c5de6d74df34ea999bd2d0ddb531b9770be5d16f38319",
+          "Flatfield_training_00013.h5": "0318cc04038c9da8d4a35f809a2bccc47bea75a1187d16c59f52c97b76aff26b",
+          "Flatfield_training_00014.h5": "2916efb957c14492f74a1c66da680028f7e4f27aff0399bfcc84ffb5d1629a8d",
+          "Flatfield_training_00015.h5": "946040b932c3d6d406fc684d22fbd1db082d9c329d491f611a8f3aba857517f7",
+          "Flatfield_training_00016.h5": "5a1f3188bf0953b86372bd3f32543818b886c2e9308e4c5de569b7229336956f",
+          "Flatfield_training_00017.h5": "d7f204318ff94e434053e827630f6a5ddb1927d3226a61951d3c58a081452c40",
+          "Flatfield_training_00018.h5": "21a326f5a2671a8f3309e34e1e96190011dd88c36fce47a5cfe266681310161b",
+          "Flatfield_training_00019.h5": "905712a4c09ddc8180beaba5deeb65f1e74d966850c4778da59b08f3d2c05375",
+          "Flatfield_training_00020.h5": "f0f0ba19c491d31c1c16cfdcd359567d013813af9cadb773afdb7478bf99e6b8",
+          "Flatfield_training_00021.h5": "2861f051874af948e599d8e599686180c73dca42a31d3d2c71536aecc50cb8b2",
+          "Flatfield_training_00022.h5": "493cb06b56311d56240aca85a57efb9322dccf6cee4a92fcc0f4546a4f7c5f67",
+          "Flatfield_training_00023.h5": "8f0b12acd9953176b20be73e42d28fd4a971dc80dc85724874e0e961fabbdf96",
+          "Flatfield_training_00024.h5": "8dd040b953c3e90faf19392dee460bfd5df82fba8043f67f15856a538bc10d7a",
+          "Flatfield_training_00025.h5": "24f88225d71c3aa9a904e356adcaad9b929827a088b93a572ffc7f1673e111cb",
+          "Flatfield_training_00026.h5": "d152cb7c2bf72e820c234c2a9c000ac801c786b49dad0259a82fc0d77795b6e7",
+          "Flatfield_training_00027.h5": "0a2ca7e09c5e16214a1ab0bca2f28cf5774dcbc6f42c5f9d2004b0d2a215466f",
+          "Flatfield_training_00028.h5": "5ad070f796e0a9c65231a2f73212114d0be0a428e3219e12040810c70df764a4",
+          "Flatfield_training_00029.h5": "c61318af165193a6c36c74477566ab5509ff8e16921f8032f4f79bba7d26466d",
+          "Flatfield_training_00030.h5": "80f22498306f6a035ff8d31b29495a2589306561f4a073c3a736d96d0dcc40cc",
+          "Flatfield_training_00031.h5": "f1d673fc79e73dcddd671843fc9e236038999da0a1249a1e7c95ca9626532555",
+          "Flatfield_training_00032.h5": "e551ded15ccb3ac86cb3a8dc60c9e507145c16668e981d9380097e79cb4799d1",
+          "Flatfield_training_00033.h5": "f44036b38d9a26879d3e8b6d95ee830fa1d6e8318460850517812d61f6ee0c32",
+          "Flatfield_training_00034.h5": "8469797227709f9d13f710452cfb4c56d3eece4f179c9d58b500b973d019770d",
+          "Flatfield_training_00035.h5": "9d1b57fe6ddee7460dae4a1ba9a038f68f7410e766b8469739d19bad13a39c28",
+          "Flatfield_training_00036.h5": "b7a1ad1c7115dd3409abfcd7f1302d51c7a97e280490b12637315f180c9dfa3b",
+          "Flatfield_training_00037.h5": "9e0f4eb1c01022229b377110dad4df89c6ecdec98c8a230e3ad2e7ab7a70f221",
+          "Flatfield_training_00038.h5": "e4e80273126ad83ad1b789fe74922f616f6e1459e3f00348b79280d46046cf3d",
+          "Flatfield_training_00039.h5": "d65e0c8aa5500d973c20d798eee6e2e40c073dc262f1ca693e00e35ecba6b686",
+          "Flatfield_training_00040.h5": "b2ad8e941694a6724d5094b848c447e99f74410b071efec51f2766b6059a821e",
+          "Flatfield_training_00041.h5": "095bad1fbad53d3aa705338b16c4960c5358d3516292b314c8dad1b32bb03a28",
+          "Flatfield_training_00042.h5": "ddc81c6319f8f0b6d6690ea31eadc400eea032a3dd32faec01ee94858c86ee12",
+          "Flatfield_training_00043.h5": "973e4a00f9df611b59662aae033e4b0ef189782b377988f7d4c1232bc59619b0",
+          "Flatfield_training_00044.h5": "b676847d1c79349c54c40c9e0f72bcd7443c9fdbbb99a9cb15c8914990952be3",
+          "Flatfield_training_00045.h5": "204748839c5b43b06c4c837c8222caaee20530bd923ff2e1d78d6d818006824d",
+          "Flatfield_training_00046.h5": "ba5410fcbddae033e50e8401e44937b32f6e349e03a193ec229db684cbe83b2d",
+          "Flatfield_training_00047.h5": "a2ff1ef42a0006d69b5a916679526b41c8d9bb5f2963a14b29dc60b5f4d3941c",
+          "Flatfield_training_00048.h5": "59e5e0182b75b88283f9533048aa766e9aa3bcc5691f965334787cd2462da678",
+          "Flatfield_training_00049.h5": "2226521783114e4a460d5a4ba8617e7f2ef33e196dda063de5b18b7c8ffb4058",
+          "Flatfield_training_00050.h5": "a31642b7d4e276837671c0a8262398966aa1f737c94387d9ddbf43c73b7bdf8c",
+          "Flatfield_training_00051.h5": "cef1e64f1000da1d0b838e7d015e015e0013890a8c7c77db98c4b6f2335bf137",
+          "Flatfield_training_00052.h5": "6359242c2ae0cb4dbfa32a1b43204600e5602e8a7a9e555c313b9cc5a661f4d7",
+          "Flatfield_training_00053.h5": "d948cac5eb0c834866df1cfa6f581ca32b1083af327c20ed78173e395ee39325",
+          "Flatfield_training_00054.h5": "c7d1d703e9d08d9727f9b7ce5625b04305727a7a0226e738e8c925412c387ea1",
+          "Flatfield_training_00055.h5": "b1721436cba06a1e1cb518d87ff18159aec993122d2b7d0f59b13fe46c71fff0",
+          "Flatfield_training_00056.h5": "fc22cf2e6c122e863d4e45e4affb9cccf99e52de2042c418802534980f890f7a",
+          "Flatfield_training_00057.h5": "9407e68f0497a90bf84e6c304c1057e45d1eaa9f742bd5ddf1deb96ab9ebabf8",
+          "Flatfield_training_00058.h5": "cece7d36050b64725b22c1d1ae2cf99fde792891a3a23eeed89364ed861b1f33",
+          "Flatfield_training_00059.h5": "0b1bef6e0f3724b5a64156ade729cf9c5826afe17dcec20b30eb753f302da62e",
+          "Flatfield_training_00060.h5": "a670fb8ed4642a4707d95986254963fcd75d12c7210758cdf9d674afd02d915d",
+          "Flatfield_training_00061.h5": "21c0b7ec3efc2961590bfb282a19d8098b23d7c5b3f017c212f4a359f4b0ebc1",
+          "Flatfield_training_00062.h5": "aed26a643e6a8bb66c97c9a3dd896b97e2a327b3f0a4c42e6ec4b7c456d98c88",
+          "Flatfield_training_00063.h5": "46df100df6dfd2c4127c077412132ce0c1bb7da714651bf7e8aaed4dbc35ee4c",
+          "Flatfield_training_00064.h5": "e789f2d7d03d6b13496c6e5fbb7394c2a3ccf9dc59b892b8a932180aec75fb40",
+          "Flatfield_training_00065.h5": "dca575a512b3f9c2954ae95b31fce0a278c54e5485eaba3157a7664f98dc09f5",
+          "Flatfield_training_00066.h5": "98cff4e16ca1d59636b861b84cfdea8f491c8dbf2dcaf059743a1a86fb9af2a0",
+          "Flatfield_training_00067.h5": "2248f39ad16d4ddd3f19434473d0accb93b1c76955fa6d4dfeb38305f605204e",
+          "Flatfield_training_00068.h5": "6a88939bc05e5e6e26dca8f7ea5292de17756642c9802f45cd8996e4077b885d",
+          "Flatfield_training_00069.h5": "4eaf384fb0165fe8ec21e62dd50c9d86c1aa920a900227dde2ef8104a32df9ff",
+          "Flatfield_training_00070.h5": "5d9c3be9433944281d450e88f3db7bd9812cb78f484218ff7bdde6e9dfe88736",
+          "Flatfield_training_00071.h5": "628e718af1cb8fcd29c95c726d740bdd772c92b0ab84cc83e2ff976443cc9adb",
+          "Flatfield_training_00072.h5": "8095de9415d7a7dec53fd5a79c9736c36133095a20ec59cecdf897b5eb678f7f",
+          "Flatfield_training_00073.h5": "26892bcde391ee88fb469b7923705bda6a9d4e651e07823bfb104c1be735cb3e",
+          "Flatfield_training_00074.h5": "89f33e4d0ecec33d05237e1f57d2d75109f16d49a2f817464671633b1a28b1ed",
+          "Flatfield_training_00075.h5": "b2b0d0ff7efb9f6525ca1460b2182f637744e748f971128ca9c59ca7302cfb5b",
+          "Flatfield_training_00076.h5": "2d631b4c72261f18c4190b0890e26d1e1d307d8623c1a073cfd54d4e3e6e1faa",
+          "Flatfield_training_00077.h5": "133a3cc3c99c8c6c9e735f6d4b746766dc25f0b03a1f145ff26bc17aa5f9b0bb",
+          "Flatfield_training_00078.h5": "2b2e83d47f7966709e53348c0ae06c70eb28c32413fa2b0610338651f4cef02d",
+          "Flatfield_training_00079.h5": "ec84e670d00865db8c23f5bd94b68aa2555d244dd901cdd1bab3245f52967875",
+          "Flatfield_training_00080.h5": "06cd198c917ab60bb78a6930a1ed50a95c9a1c90e7cef2b4a31098d838c7cc3f",
+          "Flatfield_training_00081.h5": "55738959b4d9544271511548fecffe587ffb275a05f9d89941d40bf6b40248f7",
+          "Flatfield_training_00082.h5": "94ecbb6a85508fc286beca4e301c68ab607beaa479b04964ba9f65898862b4c7",
+          "Flatfield_training_00083.h5": "4f5a71c884951a24f1beb0cfe5686221aabf7b7cf61f50fab296bb44d112f3fc",
+          "Flatfield_training_00084.h5": "309c486dadf53f67b66f8c3a1ed8f045394bba0c3945c75212b5407f3c3e8cdc",
+          "Flatfield_training_00085.h5": "b5e54ed57de1f98b61c9f07c914efd9603667a4c4a9037664d85cb82da2cd23f",
+          "Flatfield_training_00086.h5": "559b90036fd3cc9acc67f785b667c0e6e0aac4fed38456ddca25a2a765949e19",
+          "Flatfield_training_00087.h5": "dc4814644b8eee2a052c3b98ff99ce74480089c3e8f0ddc7a2e290a430b3d82c",
+          "Flatfield_training_00088.h5": "1b5f1ed3a7dd0448422c3c188cfc0d39cb69faf142fd4e89b0d7c7b8bce9527f",
+          "Flatfield_training_00089.h5": "998c091ac0c4b71021cef921e435ee98dceddf02cd2ac453c8f03cd594ae07fb",
+          "Flatfield_training_00090.h5": "ad90b49794db4e0966a302468d67c7cb3d242279b1e03502c03bab0a5ef07509",
+          "Flatfield_training_00091.h5": "eb7591a67518ebbc298467db6e14b16a9dcb72695034f1289798a6ab52347b61",
+          "Flatfield_training_00092.h5": "16f76f14d36d44ce9f21b07a7ba31d124bdf5587412d5de83b61282085f4d463",
+          "Flatfield_training_00093.h5": "218ee00ff36226c2cfb32976b3b4f0ec6c77c93ec3be7aa1d199df6fe407f1c2",
+          "Flatfield_training_00094.h5": "906ad56c0d21f65da93cafd0674f325cced1347f7cd5b00dd759cad731a04f09",
+          "Flatfield_training_00095.h5": "bd0b1495d8bd3e3e6d20dfa186056eeabcbb52dd710f0fb2ed51f04c00069c1c",
+          "Flatfield_training_00096.h5": "4152edaf5bf5c20258c8edb7e24600bc98ad60a75f4aa2218dba08cc9cca948f",
+          "Flatfield_training_00097.h5": "bfe7c8c171a8bed3c1c79f3755e730a61f2c59d5b0e185cef23e4b7869d756d1",
+          "Flatfield_training_00098.h5": "ee0a2246abc670408719b3b551f5c19fc620df44a5757257f6ad7ec0e12398c3",
+          "Flatfield_training_00099.h5": "15c64a1860d6fcc129c9ab218bb0e9351495bdb055c433e33489049d5bc57218",
+          "Flatfield_training_00100.h5": "adaa15a849bf440de16ce174d4ff388546942c3e121427d394d93adfa4389928"
+        }
+      },
+      "amplitude": {
+        "truth_std_mean": 0.23005320122465492,
+        "pred_std_mean": 0.009087905287742615,
+        "truth_absmax_mean": 1.7655750513076782,
+        "pred_absmax_mean": 0.02970295399427414,
+        "pred_min": -0.03141888603568077,
+        "pred_max": 0.03123980388045311,
+        "truth_min": 0.0,
+        "truth_max": 3.1415927410125732,
+        "pooled_corr_pred_truth": 0.1682428712688504
+      },
+      "per_sample": {
+        "pass_mae_le_0p05": 37,
+        "total": 100,
+        "corr_mae_truth_std": 0.979923167468635
+      }
+    },
+    {
+      "iterations": 200,
+      "out_dir": "data/debug/yan2026_gradient_descent_20261222/phasegan_gd_200",
+      "frozen_phase_gate": {
+        "passed": false,
+        "mae": 0.07788514978950843,
+        "ssim": 0.8695075872715066,
+        "frcm": 0.14802534266444206,
+        "reasons": [
+          "mae 0.077885 > 0.05",
+          "ssim 0.869508 < 0.9"
+        ],
+        "thresholds": {
+          "mae_max": 0.05,
+          "ssim_min": 0.9,
+          "frcm_max": 0.2
+        },
+        "scope": "phase-reconstruction diagnostic only; not a beam-shaping verdict"
+      },
+      "timing": {
+        "device": "cuda:0",
+        "batch_size": 1,
+        "total_seconds": 98.10404769994784,
+        "note": "per-sample fit time including optimization loop, same hardware only"
+      },
+      "environment": {
+        "python": "3.13.2",
+        "torch": "2.14.0+cu132",
+        "numpy": "2.4.4",
+        "device": "cuda:0"
+      },
+      "data_hashes": {
+        "test": {
+          "Flatfield_training_00001.h5": "b838991975e6d5a757b03af0b23328d93fd722db02c1342b4e1307830d27d12b",
+          "Flatfield_training_00002.h5": "752a70d5b8893ccd5fb973484a092ccc285f0b1a8f26a9d9b7e3edf1d1eaa5d9",
+          "Flatfield_training_00003.h5": "17dfd886db61b2f710bd84dbb76917fd62f32ac54bb5b8e4e277a6171a797f42",
+          "Flatfield_training_00004.h5": "c4d0e199a86b67e22abf90b8b37bd4c55f27baa8b6f320fc33c120e1255763e3",
+          "Flatfield_training_00005.h5": "686f0f3405ddaa5e6aa9c56231bbc3a31f14e38f1f040831b5a8ecbd33a963e2",
+          "Flatfield_training_00006.h5": "1270854349915dc7ad088bd72b6efb863e6558cce242fdb0531021a31741f7ef",
+          "Flatfield_training_00007.h5": "cdcb12f0a195316700d4105d229e41b133bb0a75fa0669c0b4fbda7d414e4291",
+          "Flatfield_training_00008.h5": "fc6530e8f1a0d2050d59cd33e5568f1cfab6ebaeb56b3c61a8857f22a4572ec5",
+          "Flatfield_training_00009.h5": "c83ca55c7a22ef7155de5bbb6b1fad45c230709e07c2ef461c6294a6696a19e0",
+          "Flatfield_training_00010.h5": "6bc4c4f363f332380543081c8fb3a5be8231f153f3ca785b32c9543b11a885d1",
+          "Flatfield_training_00011.h5": "be6aec456529c2a861423f29e5cbe59778772b08844f808a13d452f03a20f865",
+          "Flatfield_training_00012.h5": "6e983de352822b1fba1c5de6d74df34ea999bd2d0ddb531b9770be5d16f38319",
+          "Flatfield_training_00013.h5": "0318cc04038c9da8d4a35f809a2bccc47bea75a1187d16c59f52c97b76aff26b",
+          "Flatfield_training_00014.h5": "2916efb957c14492f74a1c66da680028f7e4f27aff0399bfcc84ffb5d1629a8d",
+          "Flatfield_training_00015.h5": "946040b932c3d6d406fc684d22fbd1db082d9c329d491f611a8f3aba857517f7",
+          "Flatfield_training_00016.h5": "5a1f3188bf0953b86372bd3f32543818b886c2e9308e4c5de569b7229336956f",
+          "Flatfield_training_00017.h5": "d7f204318ff94e434053e827630f6a5ddb1927d3226a61951d3c58a081452c40",
+          "Flatfield_training_00018.h5": "21a326f5a2671a8f3309e34e1e96190011dd88c36fce47a5cfe266681310161b",
+          "Flatfield_training_00019.h5": "905712a4c09ddc8180beaba5deeb65f1e74d966850c4778da59b08f3d2c05375",
+          "Flatfield_training_00020.h5": "f0f0ba19c491d31c1c16cfdcd359567d013813af9cadb773afdb7478bf99e6b8",
+          "Flatfield_training_00021.h5": "2861f051874af948e599d8e599686180c73dca42a31d3d2c71536aecc50cb8b2",
+          "Flatfield_training_00022.h5": "493cb06b56311d56240aca85a57efb9322dccf6cee4a92fcc0f4546a4f7c5f67",
+          "Flatfield_training_00023.h5": "8f0b12acd9953176b20be73e42d28fd4a971dc80dc85724874e0e961fabbdf96",
+          "Flatfield_training_00024.h5": "8dd040b953c3e90faf19392dee460bfd5df82fba8043f67f15856a538bc10d7a",
+          "Flatfield_training_00025.h5": "24f88225d71c3aa9a904e356adcaad9b929827a088b93a572ffc7f1673e111cb",
+          "Flatfield_training_00026.h5": "d152cb7c2bf72e820c234c2a9c000ac801c786b49dad0259a82fc0d77795b6e7",
+          "Flatfield_training_00027.h5": "0a2ca7e09c5e16214a1ab0bca2f28cf5774dcbc6f42c5f9d2004b0d2a215466f",
+          "Flatfield_training_00028.h5": "5ad070f796e0a9c65231a2f73212114d0be0a428e3219e12040810c70df764a4",
+          "Flatfield_training_00029.h5": "c61318af165193a6c36c74477566ab5509ff8e16921f8032f4f79bba7d26466d",
+          "Flatfield_training_00030.h5": "80f22498306f6a035ff8d31b29495a2589306561f4a073c3a736d96d0dcc40cc",
+          "Flatfield_training_00031.h5": "f1d673fc79e73dcddd671843fc9e236038999da0a1249a1e7c95ca9626532555",
+          "Flatfield_training_00032.h5": "e551ded15ccb3ac86cb3a8dc60c9e507145c16668e981d9380097e79cb4799d1",
+          "Flatfield_training_00033.h5": "f44036b38d9a26879d3e8b6d95ee830fa1d6e8318460850517812d61f6ee0c32",
+          "Flatfield_training_00034.h5": "8469797227709f9d13f710452cfb4c56d3eece4f179c9d58b500b973d019770d",
+          "Flatfield_training_00035.h5": "9d1b57fe6ddee7460dae4a1ba9a038f68f7410e766b8469739d19bad13a39c28",
+          "Flatfield_training_00036.h5": "b7a1ad1c7115dd3409abfcd7f1302d51c7a97e280490b12637315f180c9dfa3b",
+          "Flatfield_training_00037.h5": "9e0f4eb1c01022229b377110dad4df89c6ecdec98c8a230e3ad2e7ab7a70f221",
+          "Flatfield_training_00038.h5": "e4e80273126ad83ad1b789fe74922f616f6e1459e3f00348b79280d46046cf3d",
+          "Flatfield_training_00039.h5": "d65e0c8aa5500d973c20d798eee6e2e40c073dc262f1ca693e00e35ecba6b686",
+          "Flatfield_training_00040.h5": "b2ad8e941694a6724d5094b848c447e99f74410b071efec51f2766b6059a821e",
+          "Flatfield_training_00041.h5": "095bad1fbad53d3aa705338b16c4960c5358d3516292b314c8dad1b32bb03a28",
+          "Flatfield_training_00042.h5": "ddc81c6319f8f0b6d6690ea31eadc400eea032a3dd32faec01ee94858c86ee12",
+          "Flatfield_training_00043.h5": "973e4a00f9df611b59662aae033e4b0ef189782b377988f7d4c1232bc59619b0",
+          "Flatfield_training_00044.h5": "b676847d1c79349c54c40c9e0f72bcd7443c9fdbbb99a9cb15c8914990952be3",
+          "Flatfield_training_00045.h5": "204748839c5b43b06c4c837c8222caaee20530bd923ff2e1d78d6d818006824d",
+          "Flatfield_training_00046.h5": "ba5410fcbddae033e50e8401e44937b32f6e349e03a193ec229db684cbe83b2d",
+          "Flatfield_training_00047.h5": "a2ff1ef42a0006d69b5a916679526b41c8d9bb5f2963a14b29dc60b5f4d3941c",
+          "Flatfield_training_00048.h5": "59e5e0182b75b88283f9533048aa766e9aa3bcc5691f965334787cd2462da678",
+          "Flatfield_training_00049.h5": "2226521783114e4a460d5a4ba8617e7f2ef33e196dda063de5b18b7c8ffb4058",
+          "Flatfield_training_00050.h5": "a31642b7d4e276837671c0a8262398966aa1f737c94387d9ddbf43c73b7bdf8c",
+          "Flatfield_training_00051.h5": "cef1e64f1000da1d0b838e7d015e015e0013890a8c7c77db98c4b6f2335bf137",
+          "Flatfield_training_00052.h5": "6359242c2ae0cb4dbfa32a1b43204600e5602e8a7a9e555c313b9cc5a661f4d7",
+          "Flatfield_training_00053.h5": "d948cac5eb0c834866df1cfa6f581ca32b1083af327c20ed78173e395ee39325",
+          "Flatfield_training_00054.h5": "c7d1d703e9d08d9727f9b7ce5625b04305727a7a0226e738e8c925412c387ea1",
+          "Flatfield_training_00055.h5": "b1721436cba06a1e1cb518d87ff18159aec993122d2b7d0f59b13fe46c71fff0",
+          "Flatfield_training_00056.h5": "fc22cf2e6c122e863d4e45e4affb9cccf99e52de2042c418802534980f890f7a",
+          "Flatfield_training_00057.h5": "9407e68f0497a90bf84e6c304c1057e45d1eaa9f742bd5ddf1deb96ab9ebabf8",
+          "Flatfield_training_00058.h5": "cece7d36050b64725b22c1d1ae2cf99fde792891a3a23eeed89364ed861b1f33",
+          "Flatfield_training_00059.h5": "0b1bef6e0f3724b5a64156ade729cf9c5826afe17dcec20b30eb753f302da62e",
+          "Flatfield_training_00060.h5": "a670fb8ed4642a4707d95986254963fcd75d12c7210758cdf9d674afd02d915d",
+          "Flatfield_training_00061.h5": "21c0b7ec3efc2961590bfb282a19d8098b23d7c5b3f017c212f4a359f4b0ebc1",
+          "Flatfield_training_00062.h5": "aed26a643e6a8bb66c97c9a3dd896b97e2a327b3f0a4c42e6ec4b7c456d98c88",
+          "Flatfield_training_00063.h5": "46df100df6dfd2c4127c077412132ce0c1bb7da714651bf7e8aaed4dbc35ee4c",
+          "Flatfield_training_00064.h5": "e789f2d7d03d6b13496c6e5fbb7394c2a3ccf9dc59b892b8a932180aec75fb40",
+          "Flatfield_training_00065.h5": "dca575a512b3f9c2954ae95b31fce0a278c54e5485eaba3157a7664f98dc09f5",
+          "Flatfield_training_00066.h5": "98cff4e16ca1d59636b861b84cfdea8f491c8dbf2dcaf059743a1a86fb9af2a0",
+          "Flatfield_training_00067.h5": "2248f39ad16d4ddd3f19434473d0accb93b1c76955fa6d4dfeb38305f605204e",
+          "Flatfield_training_00068.h5": "6a88939bc05e5e6e26dca8f7ea5292de17756642c9802f45cd8996e4077b885d",
+          "Flatfield_training_00069.h5": "4eaf384fb0165fe8ec21e62dd50c9d86c1aa920a900227dde2ef8104a32df9ff",
+          "Flatfield_training_00070.h5": "5d9c3be9433944281d450e88f3db7bd9812cb78f484218ff7bdde6e9dfe88736",
+          "Flatfield_training_00071.h5": "628e718af1cb8fcd29c95c726d740bdd772c92b0ab84cc83e2ff976443cc9adb",
+          "Flatfield_training_00072.h5": "8095de9415d7a7dec53fd5a79c9736c36133095a20ec59cecdf897b5eb678f7f",
+          "Flatfield_training_00073.h5": "26892bcde391ee88fb469b7923705bda6a9d4e651e07823bfb104c1be735cb3e",
+          "Flatfield_training_00074.h5": "89f33e4d0ecec33d05237e1f57d2d75109f16d49a2f817464671633b1a28b1ed",
+          "Flatfield_training_00075.h5": "b2b0d0ff7efb9f6525ca1460b2182f637744e748f971128ca9c59ca7302cfb5b",
+          "Flatfield_training_00076.h5": "2d631b4c72261f18c4190b0890e26d1e1d307d8623c1a073cfd54d4e3e6e1faa",
+          "Flatfield_training_00077.h5": "133a3cc3c99c8c6c9e735f6d4b746766dc25f0b03a1f145ff26bc17aa5f9b0bb",
+          "Flatfield_training_00078.h5": "2b2e83d47f7966709e53348c0ae06c70eb28c32413fa2b0610338651f4cef02d",
+          "Flatfield_training_00079.h5": "ec84e670d00865db8c23f5bd94b68aa2555d244dd901cdd1bab3245f52967875",
+          "Flatfield_training_00080.h5": "06cd198c917ab60bb78a6930a1ed50a95c9a1c90e7cef2b4a31098d838c7cc3f",
+          "Flatfield_training_00081.h5": "55738959b4d9544271511548fecffe587ffb275a05f9d89941d40bf6b40248f7",
+          "Flatfield_training_00082.h5": "94ecbb6a85508fc286beca4e301c68ab607beaa479b04964ba9f65898862b4c7",
+          "Flatfield_training_00083.h5": "4f5a71c884951a24f1beb0cfe5686221aabf7b7cf61f50fab296bb44d112f3fc",
+          "Flatfield_training_00084.h5": "309c486dadf53f67b66f8c3a1ed8f045394bba0c3945c75212b5407f3c3e8cdc",
+          "Flatfield_training_00085.h5": "b5e54ed57de1f98b61c9f07c914efd9603667a4c4a9037664d85cb82da2cd23f",
+          "Flatfield_training_00086.h5": "559b90036fd3cc9acc67f785b667c0e6e0aac4fed38456ddca25a2a765949e19",
+          "Flatfield_training_00087.h5": "dc4814644b8eee2a052c3b98ff99ce74480089c3e8f0ddc7a2e290a430b3d82c",
+          "Flatfield_training_00088.h5": "1b5f1ed3a7dd0448422c3c188cfc0d39cb69faf142fd4e89b0d7c7b8bce9527f",
+          "Flatfield_training_00089.h5": "998c091ac0c4b71021cef921e435ee98dceddf02cd2ac453c8f03cd594ae07fb",
+          "Flatfield_training_00090.h5": "ad90b49794db4e0966a302468d67c7cb3d242279b1e03502c03bab0a5ef07509",
+          "Flatfield_training_00091.h5": "eb7591a67518ebbc298467db6e14b16a9dcb72695034f1289798a6ab52347b61",
+          "Flatfield_training_00092.h5": "16f76f14d36d44ce9f21b07a7ba31d124bdf5587412d5de83b61282085f4d463",
+          "Flatfield_training_00093.h5": "218ee00ff36226c2cfb32976b3b4f0ec6c77c93ec3be7aa1d199df6fe407f1c2",
+          "Flatfield_training_00094.h5": "906ad56c0d21f65da93cafd0674f325cced1347f7cd5b00dd759cad731a04f09",
+          "Flatfield_training_00095.h5": "bd0b1495d8bd3e3e6d20dfa186056eeabcbb52dd710f0fb2ed51f04c00069c1c",
+          "Flatfield_training_00096.h5": "4152edaf5bf5c20258c8edb7e24600bc98ad60a75f4aa2218dba08cc9cca948f",
+          "Flatfield_training_00097.h5": "bfe7c8c171a8bed3c1c79f3755e730a61f2c59d5b0e185cef23e4b7869d756d1",
+          "Flatfield_training_00098.h5": "ee0a2246abc670408719b3b551f5c19fc620df44a5757257f6ad7ec0e12398c3",
+          "Flatfield_training_00099.h5": "15c64a1860d6fcc129c9ab218bb0e9351495bdb055c433e33489049d5bc57218",
+          "Flatfield_training_00100.h5": "adaa15a849bf440de16ce174d4ff388546942c3e121427d394d93adfa4389928"
+        }
+      },
+      "amplitude": {
+        "truth_std_mean": 0.23005320122465492,
+        "pred_std_mean": 0.014000004157423973,
+        "truth_absmax_mean": 1.7655750513076782,
+        "pred_absmax_mean": 0.08438124507665634,
+        "pred_min": -0.08874116092920303,
+        "pred_max": 0.08815822750329971,
+        "truth_min": 0.0,
+        "truth_max": 3.1415927410125732,
+        "pooled_corr_pred_truth": 0.2195039001389186
+      },
+      "per_sample": {
+        "pass_mae_le_0p05": 37,
+        "total": 100,
+        "corr_mae_truth_std": 0.9798957182399988
+      }
+    }
+  ],
+  "upstream_stats": {
+    "mae": {
+      "mean": 0.07797272503376007,
+      "size": 100
+    },
+    "ssim": {
+      "mean": 0.8490584804070425,
+      "size": 100
+    },
+    "frcm": {
+      "mean": 0.0798926890641451,
+      "size": 100
+    },
+    "runtime": {
+      "mean": 0.5951339388359338,
+      "size": 100
+    },
+    "evaluation_sha256": "f161ee4cee3089d8cb4688c0098886805d77fbf5a9424c001219dac02997590f"
+  },
+  "real_transfer_control": {
+    "measurement_status": "实测确认",
+    "frozen_e0": 76686202.0,
+    "plates": {
+      "cross": {
+        "final_sha256": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
+        "transfer_sha256": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
+        "identical": true
+      },
+      "star": {
+        "final_sha256": "9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c",
+        "transfer_sha256": "9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c",
+        "identical": true
+      }
+    },
+    "r262_transfer_frozen_metrics": {
+      "cross": {
+        "ee_roi_frozen_e0": 0.0036309243741136123,
+        "core_cv": 1.9882409287776581,
+        "target_pearson": 0.30323684924315597
+      },
+      "star": {
+        "ee_roi_frozen_e0": 0.00213635563800643,
+        "core_cv": 0.7161367500388911,
+        "target_pearson": 0.6690721706640084
+      }
+    },
+    "note": "Real bench frozen three metrics for the transfer shaping final plates; not computed from gradient-descent predicted phases."
+  },
+  "verdict_scope": {
+    "frozen_phase_gate": "MAE/SSIM/FRCM are frozen phase-reconstruction diagnostics; all gradient-descent runs reported here fail that gate.",
+    "beam_shaping": "Frozen three metrics EE_ROI / core CV / Pearson are quoted only from real bench transfer shaping final plates; no gradient-descent phase plate has been measured on the bench, so no beam-shaping verdict is claimed for gradient descent."
+  }
+}
