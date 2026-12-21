@@ -59,8 +59,13 @@ FROZEN_ANALYSIS = FORMAL_CAPTURE / "analysis_v4.json"
 DUMP_PLATES = ROOT / "dump" / "data_debug" / "target_phase_adapt_20261214" / "phases_20261214"
 OUT_DIR = ROOT / "data" / "debug" / "pinn_onsite_adapter_20261220"
 #: 六步光路探测探针盘的真实存放位置；manifest 中记录的目标路径只作 SHA 依据。
+#: 2026-12-21 复核实测：`network_plates_v4/probe_plate/` 已不在工作树（git 中仅存
+#: manifest.json 一条记录，目录本身缺失），探针盘的唯一实际落点是 debug 批次根目录，
+#: 因此以它为冻结探针清单来源，并在记录里标注原显式路径已失效。
 PROBE_PLATE_DIR = ROOT / "data" / "debug" / "target_phase_net_machine_20261214" / "probe_plate"
-FROZEN_PROBE_MANIFEST = FROZEN_BASE / "network_plates_v4" / "probe_plate" / "manifest.json"
+FROZEN_PROBE_MANIFEST = PROBE_PLATE_DIR / "manifest.json"
+#: 旧登记路径（12-14 冻结批次时的写法），仅用于报告说明，不再读取。
+LEGACY_PROBE_MANIFEST = FROZEN_BASE / "network_plates_v4" / "probe_plate" / "manifest.json"
 
 #: 12-14 冻结几何（CCD xy），上游目标掩膜按同一中心与边长落到 CCD 网格。
 FROZEN_GEOMETRY = {
@@ -762,6 +767,8 @@ def probe_plate_record() -> dict[str, Any]:
     rec: dict[str, Any] = {
         "manifest": str(manifest_path),
         "dir": str(PROBE_PLATE_DIR),
+        "legacy_manifest_registered": str(LEGACY_PROBE_MANIFEST),
+        "legacy_manifest_present": LEGACY_PROBE_MANIFEST.exists(),
         "files": {},
         "pass": False,
         "reason": "",

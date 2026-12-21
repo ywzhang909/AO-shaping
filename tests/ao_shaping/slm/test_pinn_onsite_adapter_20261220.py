@@ -108,6 +108,15 @@ def test_probe_plate_is_located_and_sha_verified() -> None:
         assert entry["exists"] and entry["sha256"] == entry["expected_sha256"]
 
 
+def test_probe_manifest_points_to_existing_debug_dir() -> None:
+    """探针清单必须落在真实存在的 debug 目录上，旧 network_plates_v4 路径仅为登记。"""
+    assert mod.FROZEN_PROBE_MANIFEST.exists(), mod.FROZEN_PROBE_MANIFEST
+    assert mod.FROZEN_PROBE_MANIFEST.parent == mod.PROBE_PLATE_DIR
+    assert mod.LEGACY_PROBE_MANIFEST != mod.FROZEN_PROBE_MANIFEST
+    rec = mod.probe_plate_record()
+    assert rec["manifest"] == str(mod.FROZEN_PROBE_MANIFEST)
+
+
 def test_probe_plate_record_flags_hash_drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     manifest = tmp_path / "manifest.json"
     manifest.write_text(
