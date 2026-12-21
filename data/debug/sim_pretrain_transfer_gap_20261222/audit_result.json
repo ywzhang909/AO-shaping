@@ -1,0 +1,341 @@
+{
+  "schema": "sim-pretrain-transfer-gap-audit-result/v1",
+  "config": "data\\debug\\sim_pretrain_transfer_gap_20261222\\audit_config.json",
+  "control": {
+    "role": "real_transfer_shaping_final",
+    "phase_source": "phases/{shape}_final.npz (SHA 与 phase_meta 登记一致)",
+    "excluded": "plan_a/*_3_transfer.npy 为互异 blaze 几何对照，已排除",
+    "blaze_rows": [
+      {
+        "shape": "square",
+        "frame": "plan_a/square_seed_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      },
+      {
+        "shape": "square",
+        "frame": "plan_a/square_final_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      },
+      {
+        "shape": "triangle",
+        "frame": "plan_a/triangle_seed_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      },
+      {
+        "shape": "triangle",
+        "frame": "plan_a/triangle_final_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      },
+      {
+        "shape": "circle",
+        "frame": "plan_a/circle_seed_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      },
+      {
+        "shape": "circle",
+        "frame": "plan_a/circle_final_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      },
+      {
+        "shape": "star",
+        "frame": "plan_a/star_seed_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      },
+      {
+        "shape": "star",
+        "frame": "plan_a/star_final_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      },
+      {
+        "shape": "cross",
+        "frame": "plan_a/cross_seed_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      },
+      {
+        "shape": "cross",
+        "frame": "plan_a/cross_final_3_transfer.npy",
+        "phase_sha256": "e216ce3fd12f7f951cbc44b9381a50ec7f58cc51b97c7d6e18999118e1bd6185"
+      }
+    ]
+  },
+  "frozen_gate": {
+    "ee_min": 0.5,
+    "cv_max": 1.5,
+    "pearson_min": 0.5
+  },
+  "frozen_total_energy": 76374411.0,
+  "flat_light_fwhm": {
+    "fwhm_x_px": 15.0,
+    "fwhm_y_px": 14.0,
+    "pedestal": 15.0
+  },
+  "control_rows": [
+    {
+      "shape": "square",
+      "phase_role": "real_transfer_shaping_final",
+      "phase_sha256": "72f911d732dd5a2fcb5f63bd0c06fba42a479e3e678e14afd18a44a239c5cc5d",
+      "frame": "plan_a/square_final_1_self.npy",
+      "frozen_metrics": {
+        "ee_roi": 0.003036226361208861,
+        "core_cv": 1.3088559099151222,
+        "target_pearson": 0.5348843863822047,
+        "window_denominator_ee_roi": 0.22973531250402476
+      },
+      "manifest_metrics": {
+        "ee_roi": 0.003036226361208861,
+        "core_cv": 1.3088559099151222,
+        "target_pearson": 0.5348843863822047
+      },
+      "recompute_drift": {
+        "ee_roi": 0.0,
+        "core_cv": 0.0,
+        "target_pearson": 0.0
+      },
+      "gate": {
+        "thresholds": {
+          "ee_roi_min": 0.5,
+          "core_cv_max": 1.5,
+          "target_pearson_min": 0.5
+        },
+        "per_metric": {
+          "ee_roi_pass": false,
+          "core_cv_pass": true,
+          "target_pearson_pass": true
+        },
+        "joint_pass": false
+      },
+      "exposure": {
+        "peak": 1527.0,
+        "saturation_px": 0,
+        "mean": 15.159896666857186,
+        "pedestal": 15.0
+      },
+      "pedestal": 15.0,
+      "pupil_phase_fraction": 0.09555497805555427
+    },
+    {
+      "shape": "triangle",
+      "phase_role": "real_transfer_shaping_final",
+      "phase_sha256": "2d737265cd5d8d469febd56913fcc565d95b481e7aa6e4b733cd349555639439",
+      "frame": "plan_a/triangle_final_1_self.npy",
+      "frozen_metrics": {
+        "ee_roi": 0.0023957369700697267,
+        "core_cv": 0.7382857198914755,
+        "target_pearson": 0.7270193136914296,
+        "window_denominator_ee_roi": 0.1809224252324158
+      },
+      "manifest_metrics": {
+        "ee_roi": 0.0023957369700697267,
+        "core_cv": 0.7382857198914755,
+        "target_pearson": 0.7270193136914296
+      },
+      "recompute_drift": {
+        "ee_roi": 0.0,
+        "core_cv": 0.0,
+        "target_pearson": 0.0
+      },
+      "gate": {
+        "thresholds": {
+          "ee_roi_min": 0.5,
+          "core_cv_max": 1.5,
+          "target_pearson_min": 0.5
+        },
+        "per_metric": {
+          "ee_roi_pass": false,
+          "core_cv_pass": true,
+          "target_pearson_pass": true
+        },
+        "joint_pass": false
+      },
+      "exposure": {
+        "peak": 1518.0,
+        "saturation_px": 0,
+        "mean": 15.161829052989889,
+        "pedestal": 15.0
+      },
+      "pedestal": 15.0,
+      "pupil_phase_fraction": 0.1350649961256482
+    },
+    {
+      "shape": "circle",
+      "phase_role": "real_transfer_shaping_final",
+      "phase_sha256": "3ee88b91c17967964db08a010f619282f0b48b99105e7d912cdc473f9e379ab1",
+      "frame": "plan_a/circle_final_1_self.npy",
+      "frozen_metrics": {
+        "ee_roi": 0.0027693306859021146,
+        "core_cv": 1.0543017750994121,
+        "target_pearson": 0.6179443609627028,
+        "window_denominator_ee_roi": 0.21150494247528762
+      },
+      "manifest_metrics": {
+        "ee_roi": 0.0027693306859021146,
+        "core_cv": 1.0543017750994121,
+        "target_pearson": 0.6179443609627028
+      },
+      "recompute_drift": {
+        "ee_roi": 0.0,
+        "core_cv": 0.0,
+        "target_pearson": 0.0
+      },
+      "gate": {
+        "thresholds": {
+          "ee_roi_min": 0.5,
+          "core_cv_max": 1.5,
+          "target_pearson_min": 0.5
+        },
+        "per_metric": {
+          "ee_roi_pass": false,
+          "core_cv_pass": true,
+          "target_pearson_pass": true
+        },
+        "joint_pass": false
+      },
+      "exposure": {
+        "peak": 1362.0,
+        "saturation_px": 0,
+        "mean": 15.153900653482701,
+        "pedestal": 15.0
+      },
+      "pedestal": 15.0,
+      "pupil_phase_fraction": 0.1456298023035787
+    },
+    {
+      "shape": "star",
+      "phase_role": "real_transfer_shaping_final",
+      "phase_sha256": "1ce7be434faca1b257f3137912ad54af4c647c4d58791ecc6e8838219c8f0ff8",
+      "frame": "plan_a/star_final_1_self.npy",
+      "frozen_metrics": {
+        "ee_roi": 0.001913834726659954,
+        "core_cv": 0.8054300515261648,
+        "target_pearson": 0.6310379965351383,
+        "window_denominator_ee_roi": 0.14605903995619268
+      },
+      "manifest_metrics": {
+        "ee_roi": 0.001913834726659954,
+        "core_cv": 0.8054300515261648,
+        "target_pearson": 0.6310379965351383
+      },
+      "recompute_drift": {
+        "ee_roi": 0.0,
+        "core_cv": 0.0,
+        "target_pearson": 0.0
+      },
+      "gate": {
+        "thresholds": {
+          "ee_roi_min": 0.5,
+          "core_cv_max": 1.5,
+          "target_pearson_min": 0.5
+        },
+        "per_metric": {
+          "ee_roi_pass": false,
+          "core_cv_pass": true,
+          "target_pearson_pass": true
+        },
+        "joint_pass": false
+      },
+      "exposure": {
+        "peak": 1359.0,
+        "saturation_px": 0,
+        "mean": 15.155184875590612,
+        "pedestal": 15.0
+      },
+      "pedestal": 15.0,
+      "pupil_phase_fraction": 0.09623325744660374
+    },
+    {
+      "shape": "cross",
+      "phase_role": "real_transfer_shaping_final",
+      "phase_sha256": "b2fa33e42236230242a4ce0381595000463007098b414217024f8a2149c845a0",
+      "frame": "plan_a/cross_final_1_self.npy",
+      "frozen_metrics": {
+        "ee_roi": 0.0032951088814288858,
+        "core_cv": 1.9767779200877826,
+        "target_pearson": 0.29330501891281613,
+        "window_denominator_ee_roi": 0.2588878178849879
+      },
+      "manifest_metrics": {
+        "ee_roi": 0.0032951088814288858,
+        "core_cv": 1.9767779200877826,
+        "target_pearson": 0.29330501891281613
+      },
+      "recompute_drift": {
+        "ee_roi": 0.0,
+        "core_cv": 0.0,
+        "target_pearson": 0.0
+      },
+      "gate": {
+        "thresholds": {
+          "ee_roi_min": 0.5,
+          "core_cv_max": 1.5,
+          "target_pearson_min": 0.5
+        },
+        "per_metric": {
+          "ee_roi_pass": false,
+          "core_cv_pass": false,
+          "target_pearson_pass": false
+        },
+        "joint_pass": false
+      },
+      "exposure": {
+        "peak": 1240.0,
+        "saturation_px": 0,
+        "mean": 15.15134749053752,
+        "pedestal": 15.0
+      },
+      "pedestal": 15.0,
+      "pupil_phase_fraction": 0.10996765949371502
+    }
+  ],
+  "migration_gaps": [
+    {
+      "axis": "台基",
+      "measured": "实测帧边框中位数 15-15 counts；既有归因记录 c0≈16 counts",
+      "model": "background=0.0, sigma_ccd_px=0.0",
+      "finding": "观测方程缺加性台基；窗内归一口径下 r≤20 占比不具诊断意义，仅作并列诊断"
+    },
+    {
+      "axis": "曝光",
+      "measured": "运行登记 exposure_ms=0.12, peak=2985.0, saturation_px=0",
+      "model": "合成曝光循环 [0.5, 1.0, 1.5]；无传感器饱和与噪声模型",
+      "finding": "仿真曝光周期与实机同曝光窗口不同量级；不构成冻结三项翻案依据"
+    },
+    {
+      "axis": "光瞳",
+      "measured": "受照光瞳 R=262.0 px @ [1050.0, 712.5]，占面板面积 9.3599%；真实相位盘落在光瞳内方差比例 0.0956-0.1456",
+      "model": "控制网格 grid_size=32；origin=[64.0, 64.0]（默认 fft//2 历史占位）",
+      "finding": "相位作用于整块面板而受照光瞳仅占小部分；默认原点不是相机像元原点，需注入 bench"
+    },
+    {
+      "axis": "PSF 尺度",
+      "measured": "平场光斑 FWHM=15.0×14.0 CCD px",
+      "model": "fft_size=128, pixel_samples=1, sigma_ccd_px=0.0",
+      "finding": "模型无 CCD 展宽/噪声；既有归因记录模型 r≤20 占比 47.45% vs 实测 83.92%，差 36.47 pp"
+    }
+  ],
+  "pretrain_setup": {
+    "fft_size": 128,
+    "pixel_samples": 1,
+    "grid_size": 32,
+    "seed": 102419,
+    "power": 1.0,
+    "probes_per_combo": 8,
+    "exposure_cycle": [
+      0.5,
+      1.0,
+      1.5
+    ],
+    "scale": 20.22779456339054
+  },
+  "verdict": {
+    "frozen_joint": "FAIL",
+    "method": "NO-GO",
+    "basis": "仅按冻结三项（EE_ROI / 核心区 CV / Pearson）在真实 transfer final 对照上的联合结果",
+    "device_round": "本轮不执行采集；设备停机"
+  },
+  "limitations": [
+    "实测确认：冻结三项由存档帧独立复算并与运行登记一致",
+    "离线推断：仿真配置与实测锚点的差距归因，非新上机证据",
+    "扣台基/扣零级只作并列诊断，未改写冻结判据",
+    "既有归因的 36.47 pp 差距引用自冻结归档，未在本脚本重跑另一车间的模型"
+  ]
+}

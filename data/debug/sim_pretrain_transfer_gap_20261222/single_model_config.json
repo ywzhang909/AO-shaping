@@ -1,0 +1,49 @@
+{
+  "schema": "sim-pretrain-single-model-entry/v1",
+  "note": "下一轮单模型上机候选配置；本轮仅做无设备 dry-run，不采集、不打开设备",
+  "candidate": {
+    "checkpoint": "data/debug/mil_transfer_rounds_20261202_corrected_01/session/promoted_0016/frozen_parameters.json",
+    "checkpoint_sha256": "a01ae197389a723a8d5dbfc32ea179401f9826dae5a4ea0cd7403b976ab6caae",
+    "phase_disks": [
+      {"shape": "square", "path": "data/debug/target_phase_bench_capture_20261209/phases/square_final.npz", "sha256": "14cf051c2e07349119956622fffc82f51ab307607421256a183dc7cf01dc1b62"},
+      {"shape": "triangle", "path": "data/debug/target_phase_bench_capture_20261209/phases/triangle_final.npz", "sha256": "bafe9bd7f90503b1212369606f33be3e2e760f5eea9f250efe3d0ea7b3124e18"},
+      {"shape": "circle", "path": "data/debug/target_phase_bench_capture_20261209/phases/circle_final.npz", "sha256": "7403f78b6ae6ee028e38f07165993259ab3ed7b805351b9d20901c528cbdf5b3"},
+      {"shape": "star", "path": "data/debug/target_phase_bench_capture_20261209/phases/star_final.npz", "sha256": "0decc703be70441cec0833d5d6777b3fed723a436cc7a3417720e5b10c798869"},
+      {"shape": "cross", "path": "data/debug/target_phase_bench_capture_20261209/phases/cross_final.npz", "sha256": "2df3b26136991717313a320c975607c32af3caafa560ccd01b8cf2cbf6ee278c"}
+    ]
+  },
+  "pupil_gate": {
+    "centre_panel_px": [1050.0, 712.5],
+    "radius_panel_px": 262.0,
+    "note": "与审计配置同一受照光瞳；门控启用状态须在放行时由现场确认，本轮只做声明核对"
+  },
+  "gates": {
+    "require_bench_origin": true,
+    "require_pupil_gate": true,
+    "require_frozen_gate_record": true,
+    "ee_roi_min": 0.5,
+    "core_cv_max": 1.5,
+    "target_pearson_min": 0.5,
+    "saturation_max_px": 0,
+    "drift_max_px": 20.0,
+    "require_no_default_fft_origin": true
+  },
+  "run_args": {
+    "out": "data/debug/sim_pretrain_transfer_gap_20261222/next_run_single_model",
+    "shape": "square",
+    "side": 80.0,
+    "window_span": 220.0,
+    "zero_radius": 40.0,
+    "shapes": ["square"],
+    "device": "cpu",
+    "offline": true,
+    "execute": false
+  },
+  "auto_stop": [
+    "任一帧饱和像素数 > saturation_max_px 即拒收该轮，不继续优化",
+    "零相位帧质心相对平场基线漂移 > drift_max_px 即停，判为光路漂移而非算法效应",
+    "冻结三项（EE_ROI / 核心区 CV / Pearson）任一未过门，只记录不宣布成功",
+    "对照相位盘 SHA 与登记不一致即停，禁止用 blaze 或几何对照替代 transfer final",
+    "设备锁被其他会话占用即停；本轮 dry-run 不申请锁、不枚举设备"
+  ]
+}

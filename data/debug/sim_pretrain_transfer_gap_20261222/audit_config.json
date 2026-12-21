@@ -1,0 +1,33 @@
+{
+  "schema": "sim-pretrain-transfer-gap-audit/v1",
+  "note": "纯离线审计配置；所有路径相对仓库根，数据只读，产物隔离到本目录",
+  "run_dir": "data/debug/target_phase_bench_capture_20261209/run_20261210T020143Z",
+  "phases_dir": "data/debug/target_phase_bench_capture_20261209/phases",
+  "manifest": "capture_manifest.json",
+  "phase_meta": "phase_meta.json",
+  "camera_xy": "camera_xy.npy",
+  "control_role": "self",
+  "control_phase_index": 1,
+  "pretrain_artifacts": {
+    "parameters": "report/shape_trials/sim_pretrain_transfer/artifacts/pretrain_frozen_parameters.json",
+    "report": "report/shape_trials/sim_pretrain_transfer/artifacts/pretrain_report.json"
+  },
+  "pupil": {
+    "centre_panel_px": [1050.0, 712.5],
+    "radius_panel_px": 262.0,
+    "panel_shape": [1200, 1920],
+    "source": "2026-12-02 实测受照光瞳；冻结 R=262 与刀口实测 R≈235 的冲突另行并列，不在此改写"
+  },
+  "flat_light_frame": "probe/01_flat.npy",
+  "full_scale": 4095.0,
+  "frozen_gate": {
+    "ee_min": 0.5,
+    "cv_max": 1.5,
+    "pearson_min": 0.5
+  },
+  "shapes": ["square", "triangle", "circle", "star", "cross"],
+  "output": {
+    "json": "data/debug/sim_pretrain_transfer_gap_20261222/audit_result.json",
+    "markdown": "data/debug/sim_pretrain_transfer_gap_20261222/audit_result.md"
+  }
+}

@@ -1,0 +1,210 @@
+[
+  {
+    "file": "sample_0000.npz",
+    "label": "reference_start",
+    "split": "calibration",
+    "exposure_ms": 0.5,
+    "peak": 47.82736587524414,
+    "spot_xy": [
+      128.0,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:52.935448+00:00",
+    "monotonic_ns": 816356191738000
+  },
+  {
+    "file": "sample_0001.npz",
+    "label": "ramp_x_64_-1",
+    "split": "calibration",
+    "exposure_ms": 1.0,
+    "peak": 94.9204330444336,
+    "spot_xy": [
+      128.0,
+      206.125
+    ],
+    "timestamp_utc": "2026-12-21T19:16:52.950873+00:00",
+    "monotonic_ns": 816356207163100
+  },
+  {
+    "file": "sample_0002.npz",
+    "label": "ramp_x_64_1",
+    "split": "calibration",
+    "exposure_ms": 1.5,
+    "peak": 143.410888671875,
+    "spot_xy": [
+      128.0,
+      49.875
+    ],
+    "timestamp_utc": "2026-12-21T19:16:52.965865+00:00",
+    "monotonic_ns": 816356222151800
+  },
+  {
+    "file": "sample_0003.npz",
+    "label": "ramp_x_128_-1",
+    "split": "calibration",
+    "exposure_ms": 0.5,
+    "peak": 47.82024383544922,
+    "spot_xy": [
+      128.0,
+      167.0625
+    ],
+    "timestamp_utc": "2026-12-21T19:16:52.981020+00:00",
+    "monotonic_ns": 816356237311600
+  },
+  {
+    "file": "sample_0004.npz",
+    "label": "ramp_x_128_1",
+    "split": "calibration",
+    "exposure_ms": 1.0,
+    "peak": 95.43441772460938,
+    "spot_xy": [
+      128.0,
+      88.9375
+    ],
+    "timestamp_utc": "2026-12-21T19:16:52.996058+00:00",
+    "monotonic_ns": 816356252344900
+  },
+  {
+    "file": "sample_0005.npz",
+    "label": "ramp_y_64_-1",
+    "split": "calibration",
+    "exposure_ms": 1.5,
+    "peak": 142.42633056640625,
+    "spot_xy": [
+      49.875,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.010882+00:00",
+    "monotonic_ns": 816356267171600
+  },
+  {
+    "file": "sample_0006.npz",
+    "label": "ramp_y_64_1",
+    "split": "calibration",
+    "exposure_ms": 0.5,
+    "peak": 48.0,
+    "spot_xy": [
+      206.125,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.026384+00:00",
+    "monotonic_ns": 816356282672900
+  },
+  {
+    "file": "sample_0007.npz",
+    "label": "ramp_y_128_-1",
+    "split": "calibration",
+    "exposure_ms": 1.0,
+    "peak": 94.6164321899414,
+    "spot_xy": [
+      88.9375,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.042058+00:00",
+    "monotonic_ns": 816356298346400
+  },
+  {
+    "file": "sample_0008.npz",
+    "label": "ramp_y_128_1",
+    "split": "calibration",
+    "exposure_ms": 1.5,
+    "peak": 143.13844299316406,
+    "spot_xy": [
+      167.0625,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.058405+00:00",
+    "monotonic_ns": 816356314695000
+  },
+  {
+    "file": "sample_0009.npz",
+    "label": "probe_000_zernike",
+    "split": "train",
+    "exposure_ms": 0.5,
+    "peak": 45.02090835571289,
+    "spot_xy": [
+      128.0,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.074647+00:00",
+    "monotonic_ns": 816356330937000
+  },
+  {
+    "file": "sample_0010.npz",
+    "label": "probe_001_smooth",
+    "split": "train",
+    "exposure_ms": 1.0,
+    "peak": 17.230205535888672,
+    "spot_xy": [
+      128.0,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.090849+00:00",
+    "monotonic_ns": 816356347137900
+  },
+  {
+    "file": "sample_0011.npz",
+    "label": "probe_002_bandlimited",
+    "split": "train",
+    "exposure_ms": 1.5,
+    "peak": 48.445030212402344,
+    "spot_xy": [
+      128.0,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.106962+00:00",
+    "monotonic_ns": 816356363250600
+  },
+  {
+    "file": "sample_0012.npz",
+    "label": "probe_003_zernike",
+    "split": "validation",
+    "exposure_ms": 0.5,
+    "peak": 40.812538146972656,
+    "spot_xy": [
+      128.0,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.121753+00:00",
+    "monotonic_ns": 816356378040400
+  },
+  {
+    "file": "sample_0013.npz",
+    "label": "probe_004_smooth",
+    "split": "validation",
+    "exposure_ms": 1.0,
+    "peak": 19.680885314941406,
+    "spot_xy": [
+      128.0,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.155291+00:00",
+    "monotonic_ns": 816356411577600
+  },
+  {
+    "file": "sample_0014.npz",
+    "label": "probe_005_bandlimited",
+    "split": "validation",
+    "exposure_ms": 1.5,
+    "peak": 28.852035522460938,
+    "spot_xy": [
+      128.0,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.167349+00:00",
+    "monotonic_ns": 816356423632900
+  },
+  {
+    "file": "sample_0015.npz",
+    "label": "reference_end",
+    "split": "calibration",
+    "exposure_ms": 0.5,
+    "peak": 47.82736587524414,
+    "spot_xy": [
+      128.0,
+      128.0
+    ],
+    "timestamp_utc": "2026-12-21T19:16:53.180136+00:00",
+    "monotonic_ns": 816356436424500
+  }
+]

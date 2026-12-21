@@ -1,0 +1,91 @@
+{
+  "shape": "square",
+  "checkpoint": "data\\debug\\mil_transfer_rounds_20261202_corrected_01\\session\\promoted_0016\\frozen_parameters.json",
+  "phase_disk": "data\\debug\\target_phase_bench_capture_20261209\\phases\\square_final.npz",
+  "checks": [
+    {
+      "name": "checkpoint_sha256",
+      "pass": true,
+      "blocking": true,
+      "evidence": "a01ae197389a723a vs a01ae197389a723a"
+    },
+    {
+      "name": "phase_disk_sha256",
+      "pass": true,
+      "blocking": true,
+      "evidence": "square: 14cf051c2e073491 vs 14cf051c2e073491"
+    },
+    {
+      "name": "grid_matches_model_phase",
+      "pass": true,
+      "blocking": true,
+      "evidence": "checkpoint grid_size=384, model_phase=(384, 384)"
+    },
+    {
+      "name": "bench_origin_is_camera_pixel",
+      "pass": true,
+      "blocking": true,
+      "evidence": "origin=(1225.983154296875, 1104.1019287109375), fft//2=(512, 512)"
+    },
+    {
+      "name": "pupil_geometry_declared",
+      "pass": true,
+      "blocking": true,
+      "evidence": "pupil={'centre_panel_px': [1050.0, 712.5], 'radius_panel_px': 262.0, 'note': '与审计配置同一受照光瞳；门控启用状态须在放行时由现场确认，本轮只做声明核对'}"
+    },
+    {
+      "name": "frozen_gate_record_present",
+      "pass": true,
+      "blocking": true,
+      "evidence": "audit_result.json=present"
+    },
+    {
+      "name": "background_recorded",
+      "pass": true,
+      "blocking": false,
+      "evidence": "background=0.0, sigma_ccd_px=0.0"
+    }
+  ],
+  "blocking_pass": true,
+  "diagnostics": {
+    "background_is_zero": true,
+    "sigma_ccd_px_is_zero": true,
+    "frozen_verdict_from_audit": "NO-GO"
+  },
+  "mode": "dry-run",
+  "auto_stop": [
+    "任一帧饱和像素数 > saturation_max_px 即拒收该轮，不继续优化",
+    "零相位帧质心相对平场基线漂移 > drift_max_px 即停，判为光路漂移而非算法效应",
+    "冻结三项（EE_ROI / 核心区 CV / Pearson）任一未过门，只记录不宣布成功",
+    "对照相位盘 SHA 与登记不一致即停，禁止用 blaze 或几何对照替代 transfer final",
+    "设备锁被其他会话占用即停；本轮 dry-run 不申请锁、不枚举设备"
+  ],
+  "next_command": ".venv/Scripts/python.exe -m ao_shaping.tools.slm.transfer run --out D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\sim_pretrain_transfer_gap_20261222\\next_run_single_model --checkpoint D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\mil_transfer_rounds_20261202_corrected_01\\session\\promoted_0016\\frozen_parameters.json --shapes square --side 80.0 --window-span 220.0 --zero-radius 40.0 --seed-policy strict --initial-phase plane --device cpu --offline",
+  "device_touched": false,
+  "simulated_device_probe": {
+    "out": "data\\debug\\sim_pretrain_transfer_gap_20261222\\simulated_device_probe",
+    "nominal": "data\\debug\\sim_pretrain_transfer_gap_20261222\\simulated_device_probe\\nominal.json",
+    "files": [
+      "manifest.json",
+      "nominal.json",
+      "sample_0000.npz",
+      "sample_0001.npz",
+      "sample_0002.npz",
+      "sample_0003.npz",
+      "sample_0004.npz",
+      "sample_0005.npz",
+      "sample_0006.npz",
+      "sample_0007.npz",
+      "sample_0008.npz",
+      "sample_0009.npz",
+      "sample_0010.npz",
+      "sample_0011.npz",
+      "sample_0012.npz",
+      "sample_0013.npz",
+      "sample_0014.npz",
+      "sample_0015.npz",
+      "truth.json"
+    ],
+    "note": "已知真值线性相机探针，匹配模型数值恢复测试；非实测光路、非采集"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "parameters": {
+    "defocus_diopter": 0.025,
+    "origin": [
+      128.0,
+      128.0
+    ],
+    "amplitude_center": [
+      972.0,
+      592.0
+    ],
+    "amplitude_width": [
+      300.0,
+      260.0
+    ],
+    "residual_noll_radians": {
+      "5": 0.0,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0,
+      "9": 0.0,
+      "10": 0.0,
+      "11": 0.0
+    },
+    "gain": 24.20412163507362,
+    "background": 0.0,
+    "sigma_ccd_px": 0.0,
+    "blaze_sigma_actual_ccd_px": null,
+    "ramp_matrix": [
+      [
+        0.0,
+        5000.0
+      ],
+      [
+        -5000.0,
+        0.0
+      ]
+    ],
+    "fft_size": 256,
+    "pixel_samples": 1,
+    "grid_size": 32,
+    "bias_counts": 0.0,
+    "slm_axial_offset_m": 0.0,
+    "axial_reference_curvature_diopter": null,
+    "slm_phase_a": 0.0,
+    "slm_phase_b": 0.0,
+    "amplitude_residual_coeffs": [],
+    "monotonic_ccd_h": [],
+    "monotonic_ccd_v_max": 255.0,
+    "phase_sign": 1.0,
+    "phase_sign_scope": "command",
+    "registration_shift_ccd_px": null,
+    "phase_gain": 1.0,
+    "registration_scale": 1.0,
+    "command_panel_layout": "control_grid",
+    "lowfreq_gain": 1.0,
+    "lowfreq_sigma_panel_px": 12.0
+  },
+  "power": 1.2,
+  "shift_panel_px": [
+    12.0,
+    -8.0
+  ],
+  "synthetic": true,
+  "noise": "none; linear camera; matched propagation",
+  "note": "Not a hardware capture; spot coordinates and ramp geometry are exact",
+  "timestamp_utc": "2026-12-21T19:16:53.182951+00:00",
+  "monotonic_ns": 816356439249100
+}
