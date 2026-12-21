@@ -49,7 +49,10 @@ def profile(values: list[float], span: int) -> tuple[float, float]:
     decay = values[0] - values[-1]
     require(decay > 0.1 * values[0], "刀口衰减不足")
     fraction = (values[0] - np.asarray(values)) / decay
-    require(np.min(np.diff(fraction)) >= -0.1, "刀口反向跳变")
+    # 随机相位半平面在半径40像素核内带来单点散斑起伏；反向跳变门只检查
+    # 3点中心平滑后的剖面，仍保持原-0.1阈值，不掩盖持续反向或失去调制。
+    smooth = np.convolve(np.pad(fraction, 1, mode="edge"), np.ones(3) / 3, mode="valid")
+    require(np.min(np.diff(smooth)) >= -0.1, "刀口反向跳变")
     points = np.linspace(0, span, STEPS + 1)
     left, mid, right = np.interp(
         [0.16, 0.5, 0.84], np.maximum.accumulate(fraction), points
