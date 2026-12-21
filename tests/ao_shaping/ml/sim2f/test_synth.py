@@ -11,6 +11,7 @@ otherwise a training run could not be reproduced from its metadata.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -20,6 +21,7 @@ torch = pytest.importorskip("torch", reason="torch lives in the optional ml grou
 from ml.sim2f.__main__ import _parse_sim_fields, _synth_main
 from ml.sim2f.config import (
     TARGET_KINDS,
+    OpticsErrors,
     Sim2fConfig,
     SynthConfig,
     TeacherConfig,
@@ -35,6 +37,7 @@ from ml.sim2f.schema import (
     SPLIT_VAL,
 )
 from ml.sim2f.synth import build_pairs, load_pairs
+from ml.sim2f.train import load_corpus
 
 #: Small bench, two shapes, a two-iteration teacher: the corpus mechanics are what
 #: this file tests, not the label quality (that is ``test_teacher``).
@@ -243,3 +246,28 @@ class TestSynthCli:
             "--calibrated", "--out", str(tmp_path / "calibrated")
         ]) == 0
         assert captured["sim_cfg"] == Sim2fConfig.calibrated()
+
+
+def test_load_corpus_reads_the_sim2f_metadata_section(tmp_path) -> None:
+    """Trainer reads the config the synth actually writes, including nested errors.
+
+    ``synth`` stores the bench under ``meta["sim2f"]``.  Without this fallback
+    the trainer silently falls back to defaults and trains a calibrated corpus
+    on an ideal bench, so the label bench and the training bench diverge.
+    """
+    cfg = replace(
+        SIM,
+        errors=OpticsErrors(defocus_m=0.005, zero_order_eta=0.1),
+    )
+    directory = tmp_path / "calibrated"
+    build_pairs(
+        cfg,
+        SynthConfig(count=2, seed=1234, target_kinds=("square",)),
+        TeacherConfig(iters=1),
+        out_dir=directory,
+        device="cpu",
+    )
+    corpus = load_corpus(directory)
+    assert corpus.sim_cfg == cfg
+    assert corpus.sim_cfg.errors.defocus_m == pytest.approx(0.005)
+    assert corpus.sim_cfg.errors.zero_order_eta == pytest.approx(0.1)

@@ -311,6 +311,38 @@ class TestCommonNoise:
             assert detector_seeds[offset + 6] == detector_seeds[offset]
             assert all(np.isfinite(value) for value in report["aggregate"]["net_closed"].values())
 
+    def test_fixed_seed_reuses_the_exact_detector_draw(self):
+        import ml.sim2f.loop as loop_module
+        from ml.sim2f.optics import Sim2f
+
+        bench = Sim2f(_tiny_bench(), device="cpu")
+        zeros = torch.zeros(1, _GRID, _GRID)
+        shared = loop_module._Measurer(
+            bench, None, None, detector=True, seed=17, reuse_seed=True)
+        advancing = loop_module._Measurer(
+            bench, None, None, detector=True, seed=17)
+        assert torch.equal(shared(zeros), shared(zeros))
+        assert not torch.equal(advancing(zeros), advancing(zeros))
+
+    def test_all_five_final_arms_share_one_draw(self, setup, tmp_path, monkeypatch):
+        import ml.sim2f.loop as loop_module
+
+        calls: list[tuple[int, int]] = []
+        original_call = loop_module._Measurer.__call__
+
+        def _spy(self, phase):
+            if self.reuse_seed:
+                calls.append((int(self.seed), int(self.count)))
+            return original_call(self, phase)
+
+        monkeypatch.setattr(loop_module._Measurer, "__call__", _spy)
+        report = _run(setup, tmp_path, use_detector=True, common_noise=True)
+
+        assert len(calls) == _SAMPLES * 5
+        for offset in range(0, len(calls), 5):
+            assert len({seed for seed, _ in calls[offset:offset + 5]}) == 1
+        assert all(np.isfinite(value) for value in report["aggregate"]["flat"].values())
+
 
 class TestGuards:
     """A bench that is not the corpus' bench must not be silently measured."""

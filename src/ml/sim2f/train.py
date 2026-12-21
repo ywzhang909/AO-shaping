@@ -285,7 +285,10 @@ def _sim_cfg_from_meta(payload: dict[str, Any], *, grid: int, ccd_px: int) -> Si
         ValueError: If the resulting configuration is invalid (propagated from
             :class:`~ml.sim2f.config.Sim2fConfig`).
     """
-    section = _filtered(Sim2fConfig, _section(payload, "sim", "sim_config", "optics"))
+    section = _filtered(
+        Sim2fConfig,
+        _section(payload, "sim2f", "sim", "sim_config", "optics"),
+    )
     if not section:
         section = _filtered(Sim2fConfig, payload)
     # The arrays are the ground truth about their own shape: a metadata file

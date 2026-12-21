@@ -198,6 +198,8 @@ class _Measurer:
 
     Attributes:
         count: Number of frames read so far (the noise stream is derived from it).
+        reuse_seed: Keep the same seed for every frame, for common-random-number
+            scoring; the default advances the stream and is bit-identical to before.
     """
 
     def __init__(
@@ -208,6 +210,7 @@ class _Measurer:
         *,
         detector: bool,
         seed: int,
+        reuse_seed: bool = False,
     ) -> None:
         """Store the bench state and the noise seed.
 
@@ -216,13 +219,16 @@ class _Measurer:
             aberration: ``(1, grid, grid)`` true aberration phase, radians.
             illumination: ``(1, 1, grid, grid)`` entrance amplitude.
             detector: Whether frames go through the detector model.
-            seed: Base noise seed; frame ``n`` uses ``seed + n``.
+            seed: Base noise seed; frame ``n`` uses ``seed + n`` unless
+                ``reuse_seed`` is set.
+            reuse_seed: Reuse exactly one detector draw for every frame.
         """
         self.bench = bench
         self.aberration = aberration
         self.illumination = illumination
         self.detector = bool(detector)
         self.seed = int(seed)
+        self.reuse_seed = bool(reuse_seed)
         self.count = 0
 
     def __call__(self, phase: Tensor) -> Tensor:
@@ -236,9 +242,8 @@ class _Measurer:
         """
         generator = None
         if self.detector:
-            generator = torch.Generator(device=self.bench.device).manual_seed(
-                self.seed + self.count
-            )
+            seed = self.seed if self.reuse_seed else self.seed + self.count
+            generator = torch.Generator(device=self.bench.device).manual_seed(seed)
         self.count += 1
         with torch.no_grad():
             return self.bench.forward(
@@ -847,8 +852,10 @@ def run_loop(
         arm_rows: dict[str, dict[str, float]] = {}
 
         # -- flat -----------------------------------------------------------
-        flat_frame = readers["flat"](zeros)
-        arm_rows["flat"] = _score(flat_frame, target, support, teacher=teacher)
+        # In common-noise mode every final arm is rescored below with one draw.
+        if not (cfg.common_noise and cfg.use_detector):
+            flat_frame = readers["flat"](zeros)
+            arm_rows["flat"] = _score(flat_frame, target, support, teacher=teacher)
 
         # -- net_open -------------------------------------------------------
         # In common-noise mode this arm is scored only after the loop with the
@@ -868,14 +875,15 @@ def run_loop(
             arm_rows=arm_rows, bench=bench, c_probe=c_probe, command=command, fit_cfg=fit_cfg, index=index, probe_frame=probe_frame, readers=readers, refit_rows=refit_rows, states=states, support=support, target=target, teacher=teacher, truth=truth, cfg=cfg)
 
         if cfg.common_noise and cfg.use_detector:
-            # One detector draw is reused by the four final scores only. Probe
-            # and refit feedback keep their own draws, and no arm is measured
-            # twice just to be rescored here.
+            # One detector draw is reused by all five final scores. Probe and
+            # refit feedback keep their own draws; the fixed seed keeps the
+            # measurement noise identical from arm to arm.
             shared = _Measurer(
                 bench, aberration, illumination, detector=True,
-                seed=_arm_seed(cfg.seed, index, "flat"),
+                seed=_arm_seed(cfg.seed, index, "flat"), reuse_seed=True,
             )
-            for tag, phase in (("net_open", net_phase), ("net_probe", command(c_probe)),
+            for tag, phase in (("flat", zeros), ("net_open", net_phase),
+                               ("net_probe", command(c_probe)),
                                ("net_closed", command(current)), ("oracle", command(truth))):
                 arm_rows[tag] = _score(shared(phase), target, support, teacher=teacher)
 
