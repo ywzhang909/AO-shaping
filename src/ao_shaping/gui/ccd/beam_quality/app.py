@@ -73,6 +73,7 @@ from ao_shaping.gui.ccd.beam_quality.analyzer import (
     DEFAULT_CENTER_METHOD,
     FrameMetrics,
     analyze_frame,
+    apply_orientation,
     bin_2x2,
 )
 from ao_shaping.gui.ccd.beam_quality.exposure_control import (
@@ -142,7 +143,7 @@ CENTER_SPREAD_TOOLTIP = (
 #: accessibleDescription 上 (物理口径与页面边界仍需可查, 见
 #: tests/ao_shaping/gui/ccd/test_beam_quality.py 中对应断言)。
 SCOPE_HINT_TEXT = (
-    "分析口径: 半高阈值包围椭圆 (二阶矩); >1080p 先 2x2 binning\n"
+    "分析口径: 半高阈值包围椭圆 (二阶矩); >1080p 先 2x2 binning; 画面方向 (交换 X/Y、镜像) 先于分析\n"
     "饱和占比按帧的生效满量程统计 (在合并前的原生帧上统计; MONO12 为 4095; 帧未带位深注记时回退 dtype)\n"
     "物理预测与任意形状整形: 迁移学习闭环整形页"
 )
@@ -211,6 +212,11 @@ class BeamQualityApp(QMainWindow):
         self._last_metrics: FrameMetrics | None = None
         #: 中心计算方法键 (见 analyzer.CENTER_METHODS); 变更后重析当前帧
         self._center_method = DEFAULT_CENTER_METHOD
+        #: 画面方向纠正 (交换 X/Y、沿两轴镜像)。变换在分析之前做, 所以读数里的
+        #: ``cx`` / ``cy`` 与剖面的 X / Y 还是按操作员看到的画面解释。
+        self._swap_xy = False
+        self._mirror_x = False
+        self._mirror_y = False
         self._last_append_ts = 0.0
         self._processed = 0
         self._ui_fps = 0.0
@@ -493,6 +499,35 @@ class BeamQualityApp(QMainWindow):
         )
         calc_layout.addWidget(self._center_method_combo)
         layout.addWidget(calc_box)
+
+        # 画面方向: 相机倒装 / 转了 90° 时在这里纠正。一行三个勾选框, 与
+        # 中心计算同属"读数按什么口径算", 所以紧挨着它; 变换在分析之前做,
+        # 读数与剖面的 X / Y 都按纠正后的画面解释。
+        orient_box = QGroupBox("画面方向")
+        orient_layout = QHBoxLayout(orient_box)
+        orient_layout.setSpacing(6)
+        self._swap_xy_check = QCheckBox("交换 X/Y")
+        self._mirror_x_check = QCheckBox("X 镜像")
+        self._mirror_y_check = QCheckBox("Y 镜像")
+        orient_tip = (
+            "在分析之前重排画面, 让读数与操作员看到的方向一致; 顺序为"
+            "先交换 X/Y, 再对结果做 X / Y 镜像。只影响本页面显示与计算, "
+            "不改相机驱动, 也不改快照存下的原始帧"
+        )
+        for check in (
+            self._swap_xy_check,
+            self._mirror_x_check,
+            self._mirror_y_check,
+        ):
+            check.setToolTip(orient_tip)
+            orient_layout.addWidget(check)
+        self._swap_xy_check.setAccessibleName("交换 X/Y 轴")
+        self._mirror_x_check.setAccessibleName("X 轴镜像")
+        self._mirror_y_check.setAccessibleName("Y 轴镜像")
+        self._swap_xy_check.toggled.connect(self._on_orientation_changed)
+        self._mirror_x_check.toggled.connect(self._on_orientation_changed)
+        self._mirror_y_check.toggled.connect(self._on_orientation_changed)
+        layout.addWidget(orient_box)
 
         # 快照与 "分析口径" 共用一行: 说明收进 ⓘ; 点击或按空格也能打开,
         # 不让重要口径只依赖鼠标悬停。
@@ -942,12 +977,14 @@ class BeamQualityApp(QMainWindow):
         # 多帧平均: 1 帧时 push 原样返回 (不含拷贝), N>1 时返回最近 N 帧均值
         self._last_view = self._averager.push(img)
 
-        metrics = self._analyze(self._last_view)
+        # 方向纠正先于分析: 读数/剖面/准线都落在操作员看到的方向上
+        oriented = self._orient(self._last_view)
+        metrics = self._analyze(oriented)
         if metrics is not None:
             self._last_metrics = metrics
             if self._render_active:
                 self._update_center_spread(metrics)
-                self._video.set_frame(self._last_view, metrics, source.fps)
+                self._video.set_frame(oriented, metrics, source.fps)
                 self._profile.update_metrics(metrics)
             # 隐藏页仍以 1 Hz 写趋势缓冲, 不重绘任何控件。
             now = time.time()
@@ -964,6 +1001,29 @@ class BeamQualityApp(QMainWindow):
             self._ui_fps_since = time.monotonic()
             if self._render_active:
                 self._update_stats(img)
+
+    def _orient(self, img: np.ndarray) -> np.ndarray:
+        """按「画面方向」三个开关重排一帧; 三者全关时原样返回 (不拷贝)。"""
+        return apply_orientation(img, self._swap_xy, self._mirror_x, self._mirror_y)
+
+    def _on_orientation_changed(self, _checked: bool = False) -> None:
+        """方向开关变更: 记下状态, 用最新一帧重析并重绘; 趋势缓冲保留旧点。"""
+        self._swap_xy = self._swap_xy_check.isChecked()
+        self._mirror_x = self._mirror_x_check.isChecked()
+        self._mirror_y = self._mirror_y_check.isChecked()
+        if self._last_view is None or not self._render_active:
+            return
+        oriented = self._orient(self._last_view)
+        metrics = self._analyze(oriented)
+        if metrics is None:
+            return
+        self._last_metrics = metrics
+        self._update_center_spread(metrics)
+        source = self._source
+        self._video.set_frame(
+            oriented, metrics, source.fps if source is not None else 0.0
+        )
+        self._profile.update_metrics(metrics)
 
     def _analyze(self, img: np.ndarray) -> FrameMetrics | None:
         """分析一帧; 超大靶面先 2x2 binning, 再把坐标换算回原始像素。"""

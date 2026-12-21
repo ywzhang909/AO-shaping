@@ -308,6 +308,29 @@ def _as_2d(img: np.ndarray) -> np.ndarray:
     return arr
 
 
+def apply_orientation(
+    arr: np.ndarray, swap_xy: bool, mirror_x: bool, mirror_y: bool
+) -> np.ndarray:
+    """按显示口径重排画面: 先交换行列 (转置), 再分别沿两个方向镜像。
+
+    光路里相机可能倒装或转 90°, 画面方向由操作员在界面上纠正, 而读数里的
+    ``cx`` / ``cy`` 必须与看到的方向一致, 否则「光往右移」会被当成「往下移」。
+    因此方向变换在分析之前完成: 分析、剖面、准线都落在同一套显示坐标里。
+
+    镜像的轴按**变换后**的画面理解: ``mirror_x`` 是横向 (列) 翻转,
+    ``mirror_y`` 是纵向 (行) 翻转。三者全关时原样返回 (不拷贝)。
+    """
+    if not (swap_xy or mirror_x or mirror_y):
+        return arr
+    out = arr.T if swap_xy else arr
+    if mirror_y:
+        out = out[::-1]
+    if mirror_x:
+        out = out[:, ::-1]
+    # 切片视图不是 C 连续; 后续 scipy 标签/均值都要求连续内存, 这里统一成一份
+    return np.ascontiguousarray(out)
+
+
 def _background_estimate(arr: np.ndarray) -> float:
     """背景中值: 大帧抽样, 小帧精确。抽样只影响亚 count 级背景估计。"""
     if arr.size >= MEDIAN_STRIDE_MIN_PIXELS:

@@ -850,6 +850,76 @@ def test_app_center_method_combo_default_and_change(qt_app) -> None:
     qt_app.processEvents()
 
 
+def test_apply_orientation_swap_and_mirror() -> None:
+    """交换 X/Y 再镜像: 坐标按变换后的画面重排, 全关时原样返回不拷贝。"""
+    from ao_shaping.gui.ccd.beam_quality.analyzer import apply_orientation
+
+    img = np.arange(6, dtype=np.float32).reshape(2, 3)  # [[0,1,2],[3,4,5]]
+    assert apply_orientation(img, False, False, False) is img
+
+    swapped = apply_orientation(img, True, False, False)
+    assert swapped.shape == (3, 2)
+    # 转置: 旧的第 0 行变成新的第 0 列
+    np.testing.assert_array_equal(swapped[:, 0], img[0])
+
+    np.testing.assert_array_equal(
+        apply_orientation(img, False, True, False), img[:, ::-1]
+    )
+    np.testing.assert_array_equal(
+        apply_orientation(img, False, False, True), img[::-1]
+    )
+    # 镜像按变换后的画面含义: 先转置, 再沿新的列/行翻转
+    both = apply_orientation(img, True, True, True)
+    np.testing.assert_array_equal(both, np.rot90(img, 2).T)
+    assert both.flags["C_CONTIGUOUS"]
+
+
+def test_app_orientation_switches_move_readings(qt_app) -> None:
+    """交换 X/Y 后读数的 cx/cy 互换, X/Y 剖面也互换; 镜像让坐标反向。"""
+    from ao_shaping.gui.ccd.beam_quality.app import BeamQualityApp
+
+    window = BeamQualityApp()
+    img = _gaussian_frame(width=200, height=140, cx=60.0, cy=100.0, noise=0.0)
+    window._last_view = img
+    window._last_frame = img
+
+    base = window._analyze(window._orient(img))
+    assert base is not None
+    assert base.cx < base.cy  # 光斑偏左偏下
+
+    window._swap_xy_check.setChecked(True)
+    qt_app.processEvents()
+    assert window._swap_xy is True
+    swapped = window._last_metrics
+    assert swapped is not None
+    # 分析在转置后的画面上完成: 新 cx 是旧的 cy
+    assert swapped.cx == pytest.approx(base.cy, abs=0.5)
+    assert swapped.cy == pytest.approx(base.cx, abs=0.5)
+    np.testing.assert_allclose(swapped.x_profile, base.y_profile, rtol=1e-5)
+    np.testing.assert_allclose(swapped.y_profile, base.x_profile, rtol=1e-5)
+
+    window._mirror_x_check.setChecked(True)
+    qt_app.processEvents()
+    assert window._mirror_x is True
+    mirrored = window._last_metrics
+    assert mirrored is not None
+    # 交换后横向长度 = 原图高 140, X 镜像后 cx 关于中线对称
+    assert mirrored.cx == pytest.approx(140.0 - 1.0 - swapped.cx, abs=0.6)
+    assert mirrored.cy == pytest.approx(swapped.cy, abs=0.5)
+
+    # 全部关回去: 读数回到未纠正的画面
+    window._swap_xy_check.setChecked(False)
+    window._mirror_x_check.setChecked(False)
+    qt_app.processEvents()
+    restored = window._last_metrics
+    assert restored is not None
+    assert restored.cx == pytest.approx(base.cx, abs=0.5)
+    assert restored.cy == pytest.approx(base.cy, abs=0.5)
+
+    window.close()
+    qt_app.processEvents()
+
+
 def test_apply_exposure_does_not_block_ui_thread(qt_app) -> None:
     """应用曝光必须在后台线程执行 (实验系统 MiiCam 改曝光 ~10s),
     同步调用会把整个窗口冻住 (2026-10-31 实验系统实测)。"""
