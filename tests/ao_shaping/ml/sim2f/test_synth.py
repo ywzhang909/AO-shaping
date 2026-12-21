@@ -17,6 +17,7 @@ import pytest
 
 torch = pytest.importorskip("torch", reason="torch lives in the optional ml group")
 
+from ml.sim2f.__main__ import _parse_sim_fields, _synth_main
 from ml.sim2f.config import (
     TARGET_KINDS,
     Sim2fConfig,
@@ -218,3 +219,27 @@ def test_draw_error_carries_the_kind_and_the_seed(tmp_path, monkeypatch) -> None
     assert "'square'" in message
     assert "seed" in message
     assert "2.00px" in message and "24.00px floor" in message
+
+
+class TestSynthCli:
+    """The two new CLI paths are configuration facts, not an image claim."""
+
+    def test_nested_errors_and_zernike_json_are_coerced(self) -> None:
+        cfg = _parse_sim_fields(
+            ["errors.defocus_m=0.005", "errors.slm_zernike=[[4,0.1]]"], Sim2fConfig()
+        )
+        assert cfg.errors.defocus_m == pytest.approx(0.005)
+        assert cfg.errors.slm_zernike == ((4, 0.1),)
+
+    def test_calibrated_flag_selects_the_calibrated_bench(self, tmp_path, monkeypatch) -> None:
+        captured: dict[str, object] = {}
+
+        def _capture(sim_cfg, synth_cfg, teacher_cfg, *, out_dir, **kwargs):
+            captured["sim_cfg"] = sim_cfg
+            return None
+
+        monkeypatch.setattr("ml.sim2f.synth.build_pairs", _capture)
+        assert _synth_main([
+            "--calibrated", "--out", str(tmp_path / "calibrated")
+        ]) == 0
+        assert captured["sim_cfg"] == Sim2fConfig.calibrated()

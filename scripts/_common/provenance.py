@@ -1537,6 +1537,14 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/tools/slm/test_square1000_diff_abba_protocol.py",
         ),
     ),
+    "report/sim2f_bench/issue272_effect_20261222/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        note="issue #272 的离线效果判定；数据由 data/debug/sim2f_issue272_effect_20261221/ 下实验脚本生成。",
+        extra_scripts=(
+            "tests/ao_shaping/ml/sim2f/test_synth.py",
+            "tests/ao_shaping/ml/sim2f/test_loop.py",
+        ),
+    ),
     "report/sim2f_bench/twin_vs_hw_corpus/20261027/report.md": ReportProvenance(
         script="scripts/ml/validate_sim2f_vs_hw_corpus.py",
         command="python scripts/ml/validate_sim2f_vs_hw_corpus.py",

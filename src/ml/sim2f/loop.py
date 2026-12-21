@@ -50,9 +50,9 @@ Determinism
 ===========
 Same seed => same numbers.  Every random draw (aberration state, detector noise)
 is seeded from ``LoopConfig.seed`` and the sample index; no RNG is taken from the
-global stream.  Each arm gets its own noise realisation (a *different* seed), so
-per-arm differences carry an independent noise floor -- the honest choice, since a
-shaped frame and a flat frame cannot share a noise field meaningfully.
+global stream.  Independent arm draws are the default. The optional
+``common_noise`` mode scores the final arms with one shared detector draw,
+while probe and refit feedback retain their independent draws.
 """
 
 from __future__ import annotations
@@ -824,9 +824,8 @@ def run_loop(
             truth_for_ladder = truth
         aberration, illumination = write_aberration(bench, state)
 
-        # One camera per arm, each with its own noise stream: a shaped frame and
-        # a flat frame cannot share a noise field meaningfully, so the arms are
-        # independent draws rather than common random numbers.
+        # Keep all feedback frames independent of the common scoring draw.
+        # net_probe feeds the first refit, so rescore it after fitting too.
         readers = {
             tag: _Measurer(
                 bench,
@@ -852,8 +851,11 @@ def run_loop(
         arm_rows["flat"] = _score(flat_frame, target, support, teacher=teacher)
 
         # -- net_open -------------------------------------------------------
-        open_frame = readers["net_open"](net_phase)
-        arm_rows["net_open"] = _score(open_frame, target, support, teacher=teacher)
+        # In common-noise mode this arm is scored only after the loop with the
+        # shared scoring draw, so avoid taking an unused independent frame.
+        if not (cfg.common_noise and cfg.use_detector):
+            open_frame = readers["net_open"](net_phase)
+            arm_rows["net_open"] = _score(open_frame, target, support, teacher=teacher)
 
         c_probe, probe_info, probe_result = _run_probe_stage(
             bench=bench, cfg=cfg, fit_cfg=fit_cfg, index=index, readers=readers, refit_rows=refit_rows, states=states, truth=truth, zeros=zeros)
@@ -865,9 +867,21 @@ def run_loop(
         current, rounds, improvements = _run_closed_loop(
             arm_rows=arm_rows, bench=bench, c_probe=c_probe, command=command, fit_cfg=fit_cfg, index=index, probe_frame=probe_frame, readers=readers, refit_rows=refit_rows, states=states, support=support, target=target, teacher=teacher, truth=truth, cfg=cfg)
 
-        # -- oracle ---------------------------------------------------------
-        oracle_frame = readers["oracle"](command(truth))
-        arm_rows["oracle"] = _score(oracle_frame, target, support, teacher=teacher)
+        if cfg.common_noise and cfg.use_detector:
+            # One detector draw is reused by the four final scores only. Probe
+            # and refit feedback keep their own draws, and no arm is measured
+            # twice just to be rescored here.
+            shared = _Measurer(
+                bench, aberration, illumination, detector=True,
+                seed=_arm_seed(cfg.seed, index, "flat"),
+            )
+            for tag, phase in (("net_open", net_phase), ("net_probe", command(c_probe)),
+                               ("net_closed", command(current)), ("oracle", command(truth))):
+                arm_rows[tag] = _score(shared(phase), target, support, teacher=teacher)
+
+        else:
+            oracle_frame = readers["oracle"](command(truth))
+            arm_rows["oracle"] = _score(oracle_frame, target, support, teacher=teacher)
 
         _append_sample_csv_rows(
             arm_rows=arm_rows, csv_rows=csv_rows, index=index, kind=kind, rounds=rounds)
@@ -1003,6 +1017,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-refit", action="store_true", help="skip the closed-loop rounds"
     )
     parser.add_argument(
+        "--common-noise", action="store_true", help="pair final detector scores across arms"
+    )
+    parser.add_argument(
         "--detector", action="store_true", help="read frames through the detector model"
     )
     parser.add_argument(
@@ -1049,6 +1066,7 @@ def main(argv: list[str] | None = None) -> int:
             probe_fit=not args.no_probe,
             refit=not args.no_refit,
             use_detector=bool(args.detector),
+            common_noise=args.common_noise,
             seed=args.seed,
             out_dir=args.out_dir,
         )

@@ -279,6 +279,39 @@ class TestDeterminism:
         assert first["per_sample"][0]["truth"] != second["per_sample"][0]["truth"]
 
 
+class TestCommonNoise:
+    """The optional scoring mode is off by default and keeps feedback independent."""
+
+    def test_default_is_off_and_is_a_noop_without_detector(self, setup, tmp_path):
+        assert LoopConfig(samples=1, out_dir=str(tmp_path)).common_noise is False
+        first = _run(setup, tmp_path / "a")
+        second = _run(setup, tmp_path / "b", common_noise=True)
+        assert first["aggregate"] == second["aggregate"]
+        for left, right in zip(first["per_sample"], second["per_sample"], strict=True):
+            assert left["arms"] == right["arms"]
+
+    def test_one_shared_draw_follows_the_feedback_readers(self, setup, tmp_path, monkeypatch):
+        import ml.sim2f.loop as loop_module
+
+        original = loop_module._Measurer
+        seeds: list[tuple[bool, int]] = []
+
+        def _spy(*args, **kwargs):
+            seeds.append((bool(kwargs["detector"]), int(kwargs["seed"])))
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(loop_module, "_Measurer", _spy)
+        report = _run(setup, tmp_path, use_detector=True, common_noise=True)
+
+        detector_seeds = [seed for detector, seed in seeds if detector]
+        assert len(detector_seeds) == _SAMPLES * 7
+        for offset in range(0, len(detector_seeds), 7):
+            # Six feedback readers plus one shared final score; the flat arm's
+            # seed is deliberately reused by that last measurement only.
+            assert detector_seeds[offset + 6] == detector_seeds[offset]
+            assert all(np.isfinite(value) for value in report["aggregate"]["net_closed"].values())
+
+
 class TestGuards:
     """A bench that is not the corpus' bench must not be silently measured."""
 

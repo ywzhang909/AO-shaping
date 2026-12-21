@@ -1438,6 +1438,9 @@ class LoopConfig:
             ``Sim2fConfig.calibrated()``-style detector fields -- this flag only
             gates whether the loop *reads* frames through the detector.
         seed: Seed for the aberration draw and detector noise.
+        common_noise: Reuse one detector draw for the final arm scores, without
+            sharing the probe/refit feedback noise. Off by default to preserve
+            the independent-arm evaluation.
         out_dir: Directory for ``eval_loop.json`` and per-sample CSV.
     """
 
@@ -1448,6 +1451,7 @@ class LoopConfig:
     use_detector: bool = False
     seed: int = 7
     out_dir: str = "runs/sim2f_loop"
+    common_noise: bool = False
 
     def __post_init__(self) -> None:
         if int(self.samples) < 1:
@@ -1462,6 +1466,7 @@ class LoopConfig:
     def to_dict(self) -> dict[str, object]:
         """Round-trippable field dump."""
         return {
+            **({"common_noise": True} if self.common_noise else {}),
             "samples": int(self.samples),
             "rounds": int(self.rounds),
             "probe_fit": bool(self.probe_fit),

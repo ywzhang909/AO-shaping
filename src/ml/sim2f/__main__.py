@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import inspect
+import json
 import sys
 from dataclasses import fields, replace
 from pathlib import Path
@@ -121,14 +122,20 @@ def _synth_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lr", type=float, default=teacher.lr)
     parser.add_argument("--metric", choices=("l1", "mse"), default=teacher.metric)
     parser.add_argument(
+        "--calibrated",
+        action="store_true",
+        help="start from the calibrated bench before applying field overrides",
+    )
+    parser.add_argument(
         "--sim-field",
         action="append",
         default=[],
         metavar="NAME=VALUE",
         help=(
             "extra Sim2fConfig field override (repeatable), e.g. "
-            "--sim-field phase_blur_px=0.0. Needed because the twin-error block "
-            "is wider than the three geometry flags above and must be driven "
+            "--sim-field errors.defocus_m=0.005. Zernike modes use JSON pairs. "
+            "Needed because the twin-error block is wider than the three "
+            "geometry flags above and must be driven "
             "from the dataclass rather than hard-coded here."
         ),
     )
@@ -152,28 +159,41 @@ def _parse_sim_fields(values: list[str], sim_cfg: Sim2fConfig) -> Sim2fConfig:
     """
     if not values:
         return sim_cfg
-    known = {item.name: item for item in fields(Sim2fConfig)}
+    known = {field.name for field in fields(sim_cfg)} - {"errors"}
+    error_names = {field.name for field in fields(sim_cfg.errors)}
+    errors: dict[str, Any] = {}
     overrides: dict[str, Any] = {}
     for item in values:
         name, separator, raw = str(item).partition("=")
         name = name.strip()
         if not separator or not name:
             raise ValueError(f"--sim-field expects NAME=VALUE, got {item!r}")
-        if name not in known:
+        nested = name.startswith("errors.")
+        key = name.removeprefix("errors.")
+        if key not in (error_names if nested else known):
             raise ValueError(
-                f"--sim-field {name!r} is not a Sim2fConfig field; known: "
-                f"{sorted(known)}"
+                f"unknown --sim-field {name!r}; use scalar fields or errors.NAME"
             )
-        current = getattr(sim_cfg, name)
+        current = getattr(sim_cfg.errors if nested else sim_cfg, key)
         if isinstance(current, bool):
             parsed: Any = raw.strip().lower() in ("1", "true", "yes", "on")
         elif isinstance(current, int):
             parsed = int(raw)
         elif isinstance(current, float):
             parsed = float(raw)
+        elif isinstance(current, tuple):
+            modes = json.loads(raw)
+            if not isinstance(modes, list) or any(
+                not isinstance(pair, list) or len(pair) != 2 or type(pair[0]) is not int
+                or type(pair[1]) not in (int, float) for pair in modes
+            ):
+                raise ValueError(f"{name} expects JSON [[noll, radians], ...]")
+            parsed = tuple(map(tuple, modes))
         else:
             parsed = raw.strip()
-        overrides[name] = parsed
+        (errors if nested else overrides)[key] = parsed
+    if errors:
+        overrides["errors"] = replace(sim_cfg.errors, **errors)
     return replace(sim_cfg, **overrides)
 
 
@@ -254,7 +274,8 @@ def _synth_main(argv: list[str]) -> int:
     """
     args = _synth_parser().parse_args(argv)
     try:
-        sim_cfg = _parse_sim_fields(args.sim_field, _sim_overrides(Sim2fConfig(), args))
+        base = Sim2fConfig.calibrated() if args.calibrated else Sim2fConfig()
+        sim_cfg = _parse_sim_fields(args.sim_field, _sim_overrides(base, args))
         kinds = tuple(part.strip() for part in str(args.kinds).split(",") if part.strip())
         synth_cfg = SynthConfig(
             count=args.count,
