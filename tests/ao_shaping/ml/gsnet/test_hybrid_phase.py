@@ -188,3 +188,130 @@ def test_standalone_update_records_baseline_and_disallows_later_run() -> None:
     assert [row["step"] for row in optimizer.history] == [0.0, 1.0]
     with pytest.raises(RuntimeError, match="before standalone"):
         optimizer.run(1)
+
+
+def test_far_field_energy_and_identity_camera_sampling() -> None:
+    rng = np.random.default_rng(7)
+    source = rng.uniform(0.1, 1.0, (12, 12)).astype(np.float32)
+    phase = torch.tensor(rng.normal(0.0, 0.5, (12, 12)).astype(np.float32))
+    source_t = torch.from_numpy(source)
+    ideal = far_field_intensity(source_t, phase)
+    pixels = source.shape[0] * source.shape[1]
+    assert torch.isclose(ideal.sum(), source_t.sum() * pixels, rtol=1e-4, atol=1e-3)
+    far_field_pixel_m = 1064e-9 * 0.1224 / (12 * 8e-6)
+    sampling = CameraSampling(
+        aperture_size_m=12 * 8e-6, wavelength_m=1064e-9,
+        focal_length_m=0.1224, camera_pixel_m=far_field_pixel_m,
+        center_xy=(6.0, 6.0), far_field_padding=1,
+    )
+    sampled = camera_far_field_intensity(source_t, phase, (12, 12), sampling)
+    # far_field_intensity keeps unnormalized fft2 (sum == pixels * source sum);
+    # focal_intensity uses norm="ortho", so the same field differs by ``pixels``.
+    assert torch.isclose(sampled.sum(), source_t.sum(), rtol=1e-4, atol=1e-3)
+    assert torch.allclose(sampled, ideal / pixels, rtol=1e-4, atol=1e-5)
+    with pytest.raises(ValueError, match="matching 2D"):
+        far_field_intensity(source_t, phase[:10])
+    with pytest.raises(ValueError, match="matching square 2D"):
+        camera_far_field_intensity(source_t, phase[:10], (12, 12), sampling)
+    with pytest.raises(ValueError, match="positive"):
+        camera_far_field_intensity(source_t, phase, (0, 12), sampling)
+
+
+def test_pupil_phase_masks_base_and_validates_arguments() -> None:
+    base = np.full((32, 32), 2.0, dtype=np.float32)
+    model = HybridPupilPhase((32, 32), (16, 16), 8, base_phase=base)
+    mask = model.pupil_mask.numpy()
+    assert np.count_nonzero(mask) > 0
+    assert np.all(model.base_phase.numpy()[mask == 0] == 0)
+    phase = model().detach().numpy()
+    assert np.all(phase[mask == 0] == 0)
+    assert np.allclose(phase[mask > 0], 2.0)
+    with pytest.raises(ValueError, match="required"):
+        HybridPupilPhase((32, 32), (16, 16), 8, n_max=0)
+    with pytest.raises(ValueError, match="required"):
+        HybridPupilPhase((32, 32), (16, 16), 8, residual_grid=1)
+    with pytest.raises(ValueError, match="required"):
+        HybridPupilPhase((32, 32), (16, 16), 1)
+    with pytest.raises(ValueError, match="finite"):
+        HybridPupilPhase(
+            (32, 32), (16, 16), 8,
+            base_phase=np.full((32, 32), np.nan, dtype=np.float32),
+        )
+
+
+def test_camera_sampling_rejects_invalid_geometry() -> None:
+    kwargs = dict(
+        aperture_size_m=7.2e-3, wavelength_m=1064e-9,
+        focal_length_m=0.1224, camera_pixel_m=2.2e-6,
+        center_xy=(10.0, 10.0),
+    )
+    with pytest.raises(ValueError, match="padding"):
+        CameraSampling(**kwargs, far_field_padding=0)
+    with pytest.raises(ValueError, match="positive"):
+        CameraSampling(**{**kwargs, "wavelength_m": 0.0})
+    with pytest.raises(ValueError, match="positive"):
+        CameraSampling(**{**kwargs, "center_xy": (float("nan"), 1.0)})
+
+
+def test_square_quality_exact_values_and_shape_check() -> None:
+    target = torch.zeros(8, 8)
+    target[2:6, 2:6] = 1
+    intensity = torch.ones(8, 8)
+    score, pib, cv = square_quality(intensity, target)
+    assert float(pib) == pytest.approx(16 / 64)
+    assert float(cv) == pytest.approx(0.0, abs=1e-6)
+    assert float(score) == pytest.approx(0.5 * 0.25 + 0.5)
+    with pytest.raises(ValueError, match="matching 2D"):
+        square_quality(torch.ones(8, 8), torch.ones(8, 7))
+
+
+def test_optimizer_can_freeze_residual_and_validates_inputs() -> None:
+    shape = (32, 32)
+    source = np.ones(shape, dtype=np.float32)
+    target = np.zeros(shape, dtype=np.float32)
+    target[13:19, 13:19] = 1
+    optimizer = HybridPhaseOptimizer(
+        source, target, np.zeros(shape, dtype=np.float32),
+        center_xy=(16, 16), radius_px=9, residual_grid=6,
+        train_residual=False,
+    )
+    assert not optimizer.phase_model.residual.requires_grad
+    (parameter,) = optimizer.optimizer.param_groups[0]["params"]
+    assert parameter is optimizer.phase_model.coefficients
+    optimizer.update()
+    assert torch.count_nonzero(optimizer.phase_model.residual) == 0
+    assert optimizer.phase_model.residual.grad is None
+    with pytest.raises(ValueError, match="non-negative"):
+        optimizer.run(-1)
+    with pytest.raises(ValueError, match="lr"):
+        HybridPhaseOptimizer(
+            source, target, np.zeros(shape, dtype=np.float32),
+            center_xy=(16, 16), radius_px=9, lr=0.0,
+        )
+    with pytest.raises(ValueError, match="finite 2D"):
+        HybridPhaseOptimizer(
+            source, target, np.zeros(shape, dtype=np.float32),
+            center_xy=(16, 16), radius_px=9,
+            camera_target_intensity=np.full((8, 8), np.nan, dtype=np.float32),
+            camera_sampling=CameraSampling(
+                aperture_size_m=7.2e-3, wavelength_m=1064e-9,
+                focal_length_m=0.1224, camera_pixel_m=2.2e-6,
+                center_xy=(4.0, 4.0),
+            ),
+        )
+    with pytest.raises(ValueError, match="non-negative light"):
+        HybridPhaseOptimizer(
+            source, target, np.zeros(shape, dtype=np.float32),
+            center_xy=(16, 16), radius_px=9,
+            camera_target_intensity=np.zeros((8, 8), dtype=np.float32),
+            camera_sampling=CameraSampling(
+                aperture_size_m=7.2e-3, wavelength_m=1064e-9,
+                focal_length_m=0.1224, camera_pixel_m=2.2e-6,
+                center_xy=(4.0, 4.0),
+            ),
+        )
+    with pytest.raises(ValueError, match="matching 2D"):
+        HybridPhaseOptimizer(
+            source, target, np.zeros((16, 16), dtype=np.float32),
+            center_xy=(16, 16), radius_px=9,
+        )
