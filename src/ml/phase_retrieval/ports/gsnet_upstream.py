@@ -6,10 +6,14 @@ import numpy as np
 import matplotlib.pyplot as plt
 import os
 
+#: Upstream upper bound of the pupil-intensity clamp. ``None`` = no clamp.
+PUPIL_CLAMP_MAX = 2.0
+
 class FFT_layer(nn.Module):
-    def __init__(self, args):
+    def __init__(self, args, pupil_clamp_max=PUPIL_CLAMP_MAX):
         super(FFT_layer, self).__init__()
         self.phase_updating_network = Condition_UNet()
+        self.pupil_clamp_max = pupil_clamp_max
         
     def forward(self, source_phase, pupil_field, Fourier_intensity, epoch=None, num_batch=None, num_layer=None, val=False, output_dir=None):
 
@@ -18,7 +22,7 @@ class FFT_layer(nn.Module):
             bs_1 = True
         if(bs_1==True):
             Fourier_intensity = Fourier_intensity.unsqueeze(0)
-        
+
         Fourier_amp = torch.sqrt(Fourier_intensity)
         #pupil_amp = torch.sqrt(pupil_intensity)
         
@@ -35,7 +39,10 @@ class FFT_layer(nn.Module):
         
         pupil_phase = torch.angle(pupil_field)
         pupil_intensity = torch.abs(pupil_field)**2
-        pupil_intensity = torch.clamp(pupil_intensity, 0.0, 2.0)
+        if self.pupil_clamp_max is None:
+            pupil_intensity = torch.clamp(pupil_intensity, 0.0, None)
+        else:
+            pupil_intensity = torch.clamp(pupil_intensity, 0.0, float(self.pupil_clamp_max))
         pupil_amp = torch.sqrt(pupil_intensity)
         pupil_field = pupil_amp*torch.exp(pupil_phase * 1j)
         
@@ -44,7 +51,7 @@ class FFT_layer(nn.Module):
         Fourier_intensity = Fourier_intensity.unsqueeze(1)
         Fourier_real = Fourier_real.unsqueeze(1)
         Fourier_imag = Fourier_imag.unsqueeze(1)
-        
+
         Input = torch.stack((source_phase, Fourier_intensity), dim=1)
         condition = torch.stack((pupil_phase, Fourier_real, Fourier_imag), dim=1)
         attention = torch.stack((source_phase, pupil_phase, Fourier_real, Fourier_imag), dim=1)
@@ -62,16 +69,16 @@ class FFT_layer(nn.Module):
         return pupil_field, source_phase
     
 class GSNet_Fourier(nn.Module):
-    def __init__(self, gen_phase_init, gs_phase_init, gs_intensity_init, args, num_layers=10):
+    def __init__(self, gen_phase_init, gs_phase_init, gs_intensity_init, args, num_layers=10, pupil_clamp_max=PUPIL_CLAMP_MAX):
         super(GSNet_Fourier, self).__init__()
         self.layers = nn.ModuleList()
-        self.input_layer = FFT_layer(args)
+        self.input_layer = FFT_layer(args, pupil_clamp_max)
         self.gen_phase_init = gen_phase_init
         self.gs_phase_init = gs_phase_init
         self.gs_intensity_init = gs_intensity_init
-        
+
         for _ in range(num_layers):
-            layer = FFT_layer(args)
+            layer = FFT_layer(args, pupil_clamp_max)
             self.layers.append(layer)
             
         #print(self.gen_phase_init)

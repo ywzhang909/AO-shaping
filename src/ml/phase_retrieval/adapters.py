@@ -119,6 +119,19 @@ class FourierGSNetAdapter(_BaseAdapter):
     Upstream ``model_GSNet.py`` computes the Fourier constraint with
     ``torch.fft.fft2`` even though it sits under the "Fresnel" directory; this
     adapter preserves that behaviour verbatim and records it in ``meta``.
+
+    Two knobs exist for real-bench work and both default to the frozen behaviour:
+
+    * ``init_amplitude`` -- how the unknown-source initial pupil intensity is
+      drawn. ``"uniform"`` (default) keeps the upstream reference build,
+      ``U(0, 2)`` element-wise, which is what the loaded weights were trained
+      with. ``"measured"`` instead uses the measured far field as the initial
+      pupil guess (normalised so its source amplitude stays of order one), so
+      the unrolled iterations start from the actual measurement rather than from
+      a random field.
+    * ``pupil_clamp_max`` -- upper bound of the upstream pupil-intensity clamp.
+      ``2.0`` is the upstream constant; ``None`` removes the bound and is
+      recorded in ``meta`` as a deviation.
     """
 
     name = "fourier_gsnet"
@@ -129,10 +142,26 @@ class FourierGSNetAdapter(_BaseAdapter):
         num_layers: int = 10,
         weights: dict[str, torch.Tensor] | None = None,
         device: str | torch.device | None = None,
+        *,
+        init_amplitude: str = "uniform",
+        pupil_clamp_max: float | None = 2.0,
     ) -> None:
         super().__init__(seed=seed, device=device)
+        if init_amplitude not in ("uniform", "measured"):
+            raise ValueError(
+                f"init_amplitude must be 'uniform' or 'measured', got {init_amplitude!r}"
+            )
+        if pupil_clamp_max is not None and float(pupil_clamp_max) <= 0.0:
+            raise ValueError(f"pupil_clamp_max must be positive or None, got {pupil_clamp_max}")
         self.num_layers = int(num_layers)
         self.weights = weights
+        self.init_amplitude = init_amplitude
+        self.pupil_clamp_max = None if pupil_clamp_max is None else float(pupil_clamp_max)
+
+    @property
+    def init_pupil_intensity(self) -> str:
+        """Which initial pupil intensity the model starts from."""
+        return "measured" if self.init_amplitude == "measured" else "uniform"
 
     def _build(
         self,
@@ -140,6 +169,7 @@ class FourierGSNetAdapter(_BaseAdapter):
         source_intensity: np.ndarray | None,
         *,
         known_source: bool,
+        measurement: np.ndarray | None = None,
     ) -> nn.Module:
         from ml.phase_retrieval.ports.gsnet_upstream import GSNet_Fourier  # noqa: PLC0415
 
@@ -152,17 +182,60 @@ class FourierGSNetAdapter(_BaseAdapter):
             gs_int = gs_int.unsqueeze(0)
         else:
             gs_phase = (torch.rand(1, grid, grid, device=self.device) * 2.0 - 1.0) * math.pi
-            gs_int = torch.rand(1, grid, grid, device=self.device) * 2.0
+            if self.init_amplitude == "measured":
+                if measurement is None:
+                    raise ValueError(
+                        "init_amplitude='measured' requires the measurement to seed "
+                        "the initial pupil intensity"
+                    )
+                gs_int = self._measured_init_intensity(measurement)
+            else:
+                gs_int = torch.rand(1, grid, grid, device=self.device) * 2.0
         model = GSNet_Fourier(
             gen_phase,
             gs_phase,
             gs_int,
             _upstream_args(),
             num_layers=self.num_layers,
+            pupil_clamp_max=self.pupil_clamp_max,
         )
+        # ``GSNet_Fourier`` derives its convolutional shapes from the constructor
+        # buffers, so the buffers must share the grid of the map about to be fed
+        # in. Both come from ``grid`` today, but a caller-side mismatch otherwise
+        # surfaces only as a ``RuntimeError`` inside ``torch.stack`` mid-forward.
+        fed_grid = measurement.shape[0] if measurement is not None else grid
+        buffer_grid = int(model.gs_phase_init.shape[-1])
+        if buffer_grid != fed_grid:
+            raise ValueError(
+                f"model grid {buffer_grid} does not match the fed map grid {fed_grid}; "
+                "rebuild the model for this input size"
+            )
         if self.weights is not None:
             model.load_state_dict(self.weights, strict=False)
         return model.to(self.device).eval()
+
+    def _measured_init_intensity(self, measurement: np.ndarray) -> torch.Tensor:
+        """Initial pupil intensity taken from the measurement itself.
+
+        The far field *is* the squared modulus of the pupil field's Fourier
+        transform, so with a unitary normalisation it is a legitimate first guess
+        for ``|pupil_field|^2``. It is rescaled so its source amplitude
+        ``sqrt(gs_int)`` has mean one, matching the order of the upstream
+        ``U(0, 2)`` draw, and floored at zero. Rescaling only changes the overall
+        level; a rescale by a constant would otherwise push every pixel of the
+        pupil clamp (``clamp(|pupil_field|^2, 0, 2)``) to the ceiling.
+        """
+        arr = np.asarray(measurement, dtype=np.float64)
+        if arr.ndim != 2 or arr.shape[0] != arr.shape[1]:
+            raise ValueError(f"measurement must be square, got {arr.shape}")
+        flat = np.clip(arr, 0.0, None)
+        amp = np.sqrt(flat)
+        mean_amp = float(amp.mean())
+        if not np.isfinite(mean_amp) or mean_amp <= 0.0:
+            raise ValueError("measurement is non-positive; cannot seed the initial intensity")
+        gs_int = flat / (mean_amp**2)
+        tensor = torch.as_tensor(gs_int, dtype=torch.float32, device=self.device)
+        return tensor.unsqueeze(0)
 
     @torch.no_grad()
     def recover_phase(
@@ -173,7 +246,7 @@ class FourierGSNetAdapter(_BaseAdapter):
     ) -> PhaseResult:
         arr = self._prepare(intensity)
         grid = arr.shape[0]
-        model = self._build(grid, None, known_source=False)
+        model = self._build(grid, None, known_source=False, measurement=arr)
         # ``FFT_layer`` stacks ``source_phase`` (1, H, W) with the measurement
         # (H, W) along dim 1, so the upstream model takes a 2-D intensity map,
         # exactly as the reproduction scripts call it.
@@ -186,6 +259,8 @@ class FourierGSNetAdapter(_BaseAdapter):
                 "seed": self.seed,
                 "num_layers": self.num_layers,
                 "forward": "torch.fft.fft2 (upstream Fourier variant)",
+                "init_amplitude": self.init_amplitude,
+                "pupil_clamp_max": self.pupil_clamp_max,
             },
         )
 
@@ -215,6 +290,7 @@ class FourierGSNetAdapter(_BaseAdapter):
                 "num_layers": self.num_layers,
                 "forward": "torch.fft.fft2 (upstream Fourier variant)",
                 "known_source": True,
+                "pupil_clamp_max": self.pupil_clamp_max,
             },
         )
 
