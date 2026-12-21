@@ -163,3 +163,4 @@ preflight共11项门禁，阻塞失败3项：
 - 新增入口脚本：`scripts/phase_retrieval/gsnet_single_model_entry_20261222.py`，离线单模型上机入口与前置门禁。
 - 新增离线测试：`tests/ao_shaping/ml/phase_retrieval/test_gsnet_single_model_entry_20261222.py`，8项，全部通过。
 - 结论要点：FourierGSNet离线审计完成，冻结恢复门三项过门但冻结实测0/6为负，下一轮单模型上机准入NO_GO，阻塞项为候选目标形状不匹配、光瞳几何与相机尺度未裁决、无人工放行。
+- 同步前已知守卫失败：`test_every_report_carries_a_provenance_block`对本报告报`has no entry in scripts/_common/provenance.py::REPORTS`（单测1失败、416项反选，退出码1）。这是本车道按约束不修改溯源登记的直接后果；登记条目补齐并同步索引后该守卫应恢复通过。本轮定向测试66项全部通过，与该守卫失败互不覆盖。
