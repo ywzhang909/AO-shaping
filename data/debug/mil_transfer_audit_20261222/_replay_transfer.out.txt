@@ -1,0 +1,3 @@
+window 401 xy range 1254.8 2054.8
+cross median {'ee_roi': 3.543e-05, 'cv': 0.00294001, 'target_pearson': -0.02709977} absdiff {'ee_roi': 3.8598912e-05, 'cv': 0.000171805044, 'target_pearson': 0.011282201292}
+star median {'ee_roi': 0.00011273, 'cv': 0.00273287, 'target_pearson': -0.05100115} absdiff {'ee_roi': 3.8697133e-05, 'cv': 3.5330687e-05, 'target_pearson': 0.012619176891}
