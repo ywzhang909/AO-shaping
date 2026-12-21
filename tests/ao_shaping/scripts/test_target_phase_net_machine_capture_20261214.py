@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+import numpy as np
 import pytest
 
 from scripts.slm.target_phase_inversion_bench_capture_20261211 import CaptureHardStop
 from scripts.slm.target_phase_net_20261214.analyze_machine import summarize
 from scripts.slm.target_phase_net_20261214.machine_capture import select_exposure
+from scripts.slm.target_phase_net_20261214.machine_capture_v4 import dry_run
 
 
 def test_exposure_requires_every_plate_and_prefers_margin() -> None:
@@ -59,3 +64,115 @@ def test_group_median_win_does_not_imply_any_instance_win() -> None:
         assert comparison["group_median_joint_win"] is True
         assert comparison["instance_joint_wins"] == 0
         assert comparison["instance_count"] == count
+
+
+def _write_plate(path: Path, value: int = 100) -> str:
+    arr = np.full((1200, 1920), value, dtype=np.uint16)
+    np.save(path, arr)
+    from scripts.slm.target_phase_net_20261214.machine_capture import digest
+    return digest(path)
+
+
+def test_dry_run_validates_plates_geometry_and_frozen_reference(tmp_path: Path) -> None:
+    plates_dir = tmp_path / "phases"
+    plates_dir.mkdir()
+    labels = [f"{shape}_{label}" for shape in ("cross", "star")
+              for label in ("net_tto", "transfer")]
+    plate_entries: dict[str, dict] = {}
+    for label in labels:
+        gp = plates_dir / f"{label}_gray993.npy"
+        sha = _write_plate(gp)
+        plate_entries[label] = {"gray_path": str(gp), "gray_sha256": sha}
+
+    xy_path = plates_dir / "camera_xy.npy"
+    xy_path.write_bytes(b"fake-xy")
+    from scripts.slm.target_phase_net_20261214.machine_capture import digest
+    xy_sha = digest(xy_path)
+    target_shas = {}
+    for shape in ("cross", "star"):
+        tp = plates_dir / f"target_{shape}.npy"
+        tp.write_bytes(b"fake-target")
+        target_shas[shape] = digest(tp)
+
+    frozen_cfg = tmp_path / "frozen_config.json"
+    frozen_cfg.write_text(json.dumps({"dummy": 1}), encoding="utf-8")
+    frozen_sha = digest(frozen_cfg)
+
+    obs_path = tmp_path / "obs.npz"
+    obs_path.write_bytes(b"fake-obs")
+    obs_sha = digest(obs_path)
+
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({
+        "plates": plate_entries,
+        "geometry": {
+            "target_centre_xy": [1654.8, 1107.1],
+            "target_side_px": 600.0,
+            "zero_order_centre_xy": [1234.0, 1106.0],
+            "zero_order_radius_px": 40.0,
+            "window_bounds_xy": {"x_min": 1254.8, "x_max": 2054.8,
+                                 "y_min": 707.1, "y_max": 1507.1},
+        },
+        "metric_plates_dir": str(plates_dir),
+        "camera_xy_sha256": xy_sha,
+        "target_sha256": target_shas,
+        "frozen_reference": {"config_path": str(frozen_cfg), "sha256": frozen_sha},
+        "observation_reference": {"path": str(obs_path), "sha256": obs_sha},
+    }, ensure_ascii=False), encoding="utf-8")
+
+    out_dir = tmp_path / "dryout"
+    ns = type("NS", (), {})()
+    ns.mode = "compare"
+    ns.plan = plan
+    ns.out = out_dir
+    ns.probe_gray = None
+    ns.probe_grid = None
+    ns.flat_exposure_ms = 0.022
+    result = {"frames": [], "mode": "compare",
+              "flat_exposure_ms_requested": 0.022}
+    code = dry_run(ns, result)
+    assert code == 0
+    manifest = json.loads((out_dir / "dry_run_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "dry-run-ok"
+    assert all(c["ok"] for c in manifest["checks"])
+
+
+def test_dry_run_rejects_bad_plate_hash(tmp_path: Path) -> None:
+    plates_dir = tmp_path / "phases"
+    plates_dir.mkdir()
+    labels = [f"{shape}_{label}" for shape in ("cross", "star")
+              for label in ("net_tto", "transfer")]
+    plate_entries: dict[str, dict] = {}
+    for label in labels:
+        gp = plates_dir / f"{label}_gray993.npy"
+        _write_plate(gp)
+        plate_entries[label] = {"gray_path": str(gp), "gray_sha256": "0" * 64}
+
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({
+        "plates": plate_entries,
+        "geometry": {
+            "target_centre_xy": [1654.8, 1107.1], "target_side_px": 600.0,
+            "zero_order_centre_xy": [1234.0, 1106.0],
+            "zero_order_radius_px": 40.0,
+            "window_bounds_xy": {"x_min": 1254.8, "x_max": 2054.8,
+                                 "y_min": 707.1, "y_max": 1507.1},
+        },
+        "metric_plates_dir": str(plates_dir),
+        "camera_xy_sha256": "0" * 64,
+        "target_sha256": {},
+        "frozen_reference": {},
+        "observation_reference": {},
+    }, ensure_ascii=False), encoding="utf-8")
+
+    out_dir = tmp_path / "dryout"
+    ns = type("NS", (), {})()
+    ns.mode = "compare"
+    ns.plan = plan
+    ns.out = out_dir
+    ns.probe_gray = None
+    ns.probe_grid = None
+    ns.flat_exposure_ms = 0.022
+    result = {"frames": [], "mode": "compare", "flat_exposure_ms_requested": 0.022}
+    with pytest.raises(ValueError, match="盘哈希"):
+        dry_run(ns, result)

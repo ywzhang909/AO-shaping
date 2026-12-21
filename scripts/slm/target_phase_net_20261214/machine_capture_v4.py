@@ -181,6 +181,109 @@ def compare(cam: Any, slm: Any, args: argparse.Namespace, result: dict[str, Any]
                 raise legacy.CaptureHardStop(f"正式成形帧门禁失败：{record}")
 
 
+def dry_run(args: argparse.Namespace, result: dict[str, Any]) -> int:
+    """无设备预检：只校验盘哈希、格式、几何与冻结参考，不触碰任何 SDK。
+
+    本轮设备停机，下一轮上机前先用本路径在离线环境确认入口配置自洽：
+    相位盘哈希与格式、探针盘、采样网格与目标掩膜哈希、冻结配置哈希、
+    观测参考存在性。全部通过写 ``dry_run_manifest.json`` 并返回 0；
+    任何一项不符抛 ``ValueError``/``FileNotFoundError``，不进入设备流程。
+    """
+    checks: list[dict[str, Any]] = []
+
+    def _check(name: str, ok: bool, detail: str = "") -> None:
+        checks.append({"check": name, "ok": bool(ok), "detail": detail})
+        if not ok:
+            raise ValueError(f"dry-run 校验失败：{name}（{detail}）")
+
+    # ---- compare 模式：相位盘、几何、冻结参考 ----
+    if args.mode == "compare":
+        config = json.loads(args.plan.read_text(encoding="utf-8"))
+        result["plan_sha256"] = base.digest(args.plan)
+        plates = config.get("plates", {})
+        _check("相位盘非空", len(plates) >= 2, f"实际 {len(plates)}")
+        # 单模型 next 入口为 2 形状 × 2 方法 = 4 盘；v4 六盘为 2×3。
+        # dry-run 只校验「每盘哈希/格式正确」与「跨形状方法集合一致」，
+        # 具体盘数由上游 plan 决定，不在离线预检里硬编码。
+        by_shape: dict[str, set[str]] = {}
+        for label, item in plates.items():
+            gray_path = Path(item["gray_path"])
+            if not gray_path.is_file():
+                raise FileNotFoundError(f"相位盘缺失：{label} -> {gray_path}")
+            actual = base.digest(gray_path)
+            _check(f"盘哈希 {label}", actual == item["gray_sha256"],
+                   f"{actual} != {item['gray_sha256']}")
+            gray = np.load(gray_path, allow_pickle=False)
+            _check(f"盘格式 {label}",
+                   gray.shape == (1200, 1920) and gray.dtype == np.dtype("uint16"),
+                   f"shape={gray.shape} dtype={gray.dtype}")
+            # label 形如 cross_net_tto / star_transfer，形状取首个下划线前缀。
+            shape = label.split("_", 1)[0]
+            method = label.split("_", 1)[1] if "_" in label else ""
+            by_shape.setdefault(shape, set()).add(method)
+        if by_shape:
+            method_sets = [frozenset(v) for v in by_shape.values()]
+            _check("跨形状方法集合一致",
+                   all(s == method_sets[0] for s in method_sets),
+                   str({k: sorted(v) for k, v in by_shape.items()}))
+        geom = config.get("geometry", {})
+        for key in ("target_centre_xy", "target_side_px",
+                    "zero_order_centre_xy", "zero_order_radius_px",
+                    "software_window_bounds" if "software_window_bounds" in geom
+                    else "window_bounds_xy"):
+            _check(f"几何字段 {key}", key in geom, "缺失")
+
+        # 冻结参考一致性
+        fr = config.get("frozen_reference", {})
+        if fr:
+            cfg_path = Path(fr["config_path"])
+            if not cfg_path.is_file():
+                raise FileNotFoundError(f"冻结配置缺失：{cfg_path}")
+            _check("冻结配置哈希",
+                   base.digest(cfg_path) == fr["sha256"],
+                   f"{base.digest(cfg_path)} != {fr['sha256']}")
+        if config.get("camera_xy_sha256"):
+            xy_path = Path(config["metric_plates_dir"]) / "camera_xy.npy"
+            if not xy_path.is_file():
+                raise FileNotFoundError(f"采样网格缺失：{xy_path}")
+            _check("采样网格哈希",
+                   base.digest(xy_path) == config["camera_xy_sha256"],
+                   "与登记不符")
+        for shape, h in config.get("target_sha256", {}).items():
+            tpath = Path(config["metric_plates_dir"]) / f"target_{shape}.npy"
+            if not tpath.is_file():
+                raise FileNotFoundError(f"目标掩膜缺失：{tpath}")
+            _check(f"目标掩膜哈希 {shape}",
+                   base.digest(tpath) == h, "与登记不符")
+
+    # ---- observe 模式：探针盘 ----
+    if args.mode == "observe":
+        for name, path in (("探针灰度", args.probe_gray), ("探针相位", args.probe_grid)):
+            if path is None or not Path(path).is_file():
+                raise FileNotFoundError(f"{name}缺失：{path}")
+            result[f"{name.replace('探针', '')}_sha256"] = base.digest(path)
+
+    # ---- 观测参考存在性（新鲜度由上机现场判定，离线只记不判）----
+    cfg_ref: dict[str, Any] = config if args.mode == "compare" else {}
+    obs = cfg_ref.get("observation_reference")
+    if obs:
+        op = Path(obs["path"])
+        if not op.is_file():
+            raise FileNotFoundError(f"观测参考缺失：{op}")
+        actual = base.digest(op)
+        _check("观测参考哈希", actual == obs["sha256"], "与登记不符")
+        result["observation_reference"] = {
+            **obs, "mtime_s": op.stat().st_mtime,
+            "note": "新鲜度需上机现场按时间窗口判定，离线仅记哈希与时间戳",
+        }
+
+    result["checks"] = checks
+    result["status"] = "dry-run-ok"
+    base.write_json(args.out / "dry_run_manifest.json", result)
+    logger.info(f"dry-run 通过：{len(checks)} 项校验，不触碰设备")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["observe", "compare"])
@@ -195,12 +298,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--linearity-gate", type=float, default=0.05)
     parser.add_argument("--wait-until-idle", type=float, default=900)
     parser.add_argument("--post-acquire-delay-s", type=float, default=210)
+    parser.add_argument("--dry-run", action="store_true",
+                        help="无设备预检：只校验盘哈希/格式/几何/冻结参考，不触碰 SDK")
     args = parser.parse_args(argv)
     if args.mode == "compare" and args.plan is None:
         parser.error("compare 模式需要 --plan")
     if args.mode == "observe" and (args.probe_gray is None or args.probe_grid is None):
         parser.error("observe 模式需要 --probe-gray 与 --probe-grid")
     args.out.mkdir(parents=True, exist_ok=False)
+
+    result: dict[str, Any] = {
+        "command": [str(Path(__file__).resolve()), *(argv if argv else sys.argv[1:])],
+        "acquired_at": hardware._utc_now(),
+        "status": "pending",
+        "frames": [],
+        "mode": args.mode,
+        "flat_exposure_ms_requested": float(args.flat_exposure_ms),
+    }
+    if args.dry_run:
+        return dry_run(args, result)
 
     lock = DeviceLock.default("bench")
     if not lock.acquire(timeout=args.wait_until_idle):

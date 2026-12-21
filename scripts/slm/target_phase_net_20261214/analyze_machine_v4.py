@@ -29,10 +29,18 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def load_frozen(capture_dir: Path, factor: float) -> tuple[dict[str, Any], dict[str, Any]]:
+def load_frozen(capture_dir: Path, factor: float, *, plates_dir: Path | None = None
+                ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """读取冻结分母；``plates_dir`` 只改采样网格/目标掩膜的来源目录，不改指标口径。
+
+    原始采样网格后来从 ``target_phase_tool_20261211/phases`` 移到了
+    ``target_phase_offzero_20261211/phases``。离线重放时允许显式指定新目录，
+    但必须用 ``--expect-camera-xy-sha256`` 校验哈希与冻结记录一致，避免悄悄换口径。
+    """
+    source = (plates_dir or Path("data/debug/target_phase_tool_20261211/phases")).resolve()
     args = SimpleNamespace(
         zero_order_radius=40.0,
-        plates_dir=str(Path("data/debug/target_phase_tool_20261211/phases").resolve()),
+        plates_dir=str(source),
         target_centre=(1654.8, 1107.1),
         target_side=600.0,
     )
@@ -90,6 +98,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--capture-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--plates-dir", type=Path, default=None,
+                        help="采样网格与目标掩膜目录（离线重放源目录迁移时使用）")
+    parser.add_argument("--expect-camera-xy-sha256", type=str, default=None,
+                        help="校验采样网格哈希；指定 --plates-dir 时强烈建议提供")
     args = parser.parse_args(argv)
     capture = args.capture_dir.resolve()
     config_path = capture / "frozen_config.json"
@@ -99,14 +111,21 @@ def main(argv: list[str] | None = None) -> int:
     flat_exp = float(cfg["flat_exposure_ms"])
     if abs(factor - exposure / flat_exp) > 1e-9 * max(1.0, factor):
         raise ValueError(f"冻结系数 {factor} 与 E_new/E_flat_new={exposure / flat_exp} 不一致")
-    frozen, provenance = load_frozen(capture, factor)
+    plates_dir = args.plates_dir.resolve() if args.plates_dir is not None else None
+    frozen, provenance = load_frozen(capture, factor, plates_dir=plates_dir)
+    if args.expect_camera_xy_sha256 is not None:
+        actual = sha256(Path(provenance["camera_xy_path"]))
+        if actual != args.expect_camera_xy_sha256:
+            raise ValueError(
+                f"采样网格哈希不符：{actual} != {args.expect_camera_xy_sha256}"
+            )
 
     rows = json.loads((capture / "capture_manifest.json").read_text(encoding="utf-8"))
     camera_xy = np.load(provenance["camera_xy_path"], allow_pickle=False)
+    metric_dir = (plates_dir if plates_dir is not None else
+                  Path(cfg.get("metric_plates_dir", provenance["plates_dir"])))
     objectives = {
-        shape: ShapeObjective(np.load(Path(cfg["metric_plates_dir"]) / f"target_{shape}.npy")
-                              if "metric_plates_dir" in cfg
-                              else np.load(Path(provenance["plates_dir"]) / f"target_{shape}.npy"))
+        shape: ShapeObjective(np.load(metric_dir / f"target_{shape}.npy"))
         for shape in ("cross", "star")
     }
     records: list[dict[str, Any]] = []
