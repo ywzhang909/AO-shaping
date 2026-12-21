@@ -2,7 +2,7 @@
 
 > 预定用途：用户 2026-12-18 裁定「允许按新实验、以更低曝光重做 v4 上机首轮扫描」后的
 > 设备执行口径。**冻结门控原文不改**；本实验只是把扫描曝光降下来重做，不是改判据。
-> 与本 playbook 一起阅读：[`docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md`](../../../docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md)
+> 与本 playbook 一起阅读：[`../../../../report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md`](../../../../report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md)
 > §3（冻结常数）、§3.1（中止条件）、§8（批准记录）。若两者冲突，预注册原文为准。
 
 ## 0. 一句话口径
@@ -103,7 +103,7 @@ $env:PYTHONPATH='src'
 | 重做扫描证据 | `data/debug/pupil_knife_v4_replan_20261218/device_<UTC>/` |
 | 首轮中止分析 | `data/debug/pupil_knife_v4_20261217/device_20261218T012821Z/abort_analysis.json` |
 | 报告 | `report/shape_trials/` 下按 v4 命名 |
-| 日志 | `docs/logs/experiments/20261218.md`（设备独占/释放、曝光、通过门） |
+| 日志 | `report/<domain>/logs/daily/20261218.md`（设备独占/释放、曝光、通过门） |
 
 ## 7. 实现约束（写给下一个改代码的人）
 
