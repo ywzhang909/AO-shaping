@@ -6,9 +6,10 @@
   用 12-14 冻结链路的 ``to_panel`` + ``gray993`` 编码成 1200×1920 灰度盘；
   上游 npz / 权重 SHA256 锁定，输出 manifest 与六盘预注册 plan。
 * ``check``：校验生成盘的 shape/dtype/SHA256 与灰度→相位解码往返误差。
-* ``capture``：只做 plan 校验 + 设备锁只读检查 + 命令构造；默认 dry-run，
-  不获取锁、不打开 SDK。真正执行需要显式 ``--execute --device-release --confirm RUN``
-  且逐项前置门（含六步光路探测探针盘）齐备。
+* ``capture``：只做 plan 校验 + 设备锁只读检查 + 上机前置门只读检查 + 命令构造；
+  默认 dry-run，不获取锁、不打开 SDK。真正执行需要显式
+  ``--execute --device-release --confirm RUN``，且上机前置门必须 PASS、
+  设备锁空闲、探针盘校验通过，否则一律 BLOCKED，不输出可放行结论。
 * ``evaluate``：复用 ``legacy._measure_spot`` / ``legacy._group_metrics``
   与 12-14 冻结口径，对任意 capture 目录复算未扣减三指标；对 12-14 黄金样本
   强制与 ``analysis_v4.json`` 逐位比对。
@@ -62,9 +63,12 @@ FROZEN_BASE = ROOT / "data" / "debug" / "target_phase_net_machine_20261214" / "c
 FROZEN_PLAN_PATH = FROZEN_BASE / "comparison_plan_v4.json"
 FORMAL_CAPTURE = FROZEN_BASE / "formal_capture"
 FROZEN_ANALYSIS = FORMAL_CAPTURE / "analysis_v4.json"
-DUMP_PLATES = ROOT / "dump" / "data_debug" / "target_phase_adapt_20261214" / "phases_20261214"
 #: 只读重放实际使用的相位/目标盘目录：真实存在这一批（含 camera_xy 与四个目标掩膜）。
 PLATES_DIR = ROOT / "data" / "debug" / "target_phase_offzero_20261211" / "phases"
+#: 历史登记路径（dump 目录已删除），仅用于报告说明，不再读取；相位参照一律用 PLATES_DIR。
+DUMP_PLATES = ROOT / "dump" / "data_debug" / "target_phase_adapt_20261214" / "phases_20261214"
+#: 上机前置门的机读结果（四项物理前置 + 冻结分母/几何门）；缺失或非 PASS 时不得放行实机。
+PREFLIGHT_PATH = ROOT / "data" / "debug" / "target_phase_offline_audit_20261222" / "preflight.json"
 OUT_DIR = ROOT / "data" / "debug" / "pinn_onsite_adapter_20261220"
 #: 六步光路探测探针盘的真实存放位置；manifest 中记录的目标路径只作 SHA 依据。
 #: 2026-12-21 复核实测：`network_plates_v4/probe_plate/` 已不在工作树（git 中仅存
@@ -103,33 +107,34 @@ TARGET_SPECS: dict[str, dict[str, str]] = {
 }
 
 #: 在盘冻结灰盘；cross_net / star_net 灰盘已缺失，禁止引用。
+#: 相位参照一律指向真实存在的 PLATES_DIR（历史 dump 路径已删除）；phase_sha256 为全量哈希。
 ON_DISK_PLATES: dict[str, dict[str, str]] = {
     "cross_transfer": {
         "gray_path": str(ROOT / "data" / "debug" / "target_phase_tool_20261211" / "phases" / "cross_transfer_gray993.npy"),
         "gray_sha256": "25ffe48b63e42a33f2c457458c3d55a64f3a11398da5a3131a878e4addc63526",
-        "phase_path": str(DUMP_PLATES / "cross_transfer_phase_rad.npy"),
-        "phase_sha256": "ec8b607b6c25d819",
+        "phase_path": str(PLATES_DIR / "cross_transfer_phase_rad.npy"),
+        "phase_sha256": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
         "target": "cross",
     },
     "star_transfer": {
         "gray_path": str(ROOT / "data" / "debug" / "target_phase_tool_20261211" / "phases" / "star_transfer_gray993.npy"),
         "gray_sha256": "2e31e7ac53a317ab4d1c187657b97be984cdab1fdc4c920750e1fe42201eb085",
-        "phase_path": str(DUMP_PLATES / "star_transfer_phase_rad.npy"),
-        "phase_sha256": "1aa5e29f89269e7c",
+        "phase_path": str(PLATES_DIR / "star_transfer_phase_rad.npy"),
+        "phase_sha256": "9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c",
         "target": "star",
     },
     "cross_net_tto": {
         "gray_path": str(FROZEN_BASE / "network_plates_v4" / "cross" / "net_tto_gray993.npy"),
-        "gray_sha256": "80de947485d7",
-        "phase_path": str(DUMP_PLATES / "cross_inverted_phase_rad.npy"),
-        "phase_sha256": "73523b2d39b6cfb7",
+        "gray_sha256": "80de947485d7357c39c0a2de933ed08a199e711a67862cb6a50fab4b25c8b799",
+        "phase_path": str(PLATES_DIR / "cross_inverted_phase_rad.npy"),
+        "phase_sha256": "fae5dc2e79472ea1178c3b6f7b29dc4b5e3151d8b096d1d3805f681fbbda8c9b",
         "target": "cross",
     },
     "star_net_tto": {
         "gray_path": str(FROZEN_BASE / "network_plates_v4" / "star" / "net_tto_gray993.npy"),
-        "gray_sha256": "5d05f17af00f",
-        "phase_path": str(DUMP_PLATES / "star_inverted_phase_rad.npy"),
-        "phase_sha256": "4d7e456634d870ce",
+        "gray_sha256": "5d05f17af00f064e74a2f9b62891168e8f03805bcf9db2b0466645757076b2bb",
+        "phase_path": str(PLATES_DIR / "star_inverted_phase_rad.npy"),
+        "phase_sha256": "04ff4dfceaf2a8f5b71e8e4ee9dd16279ba64cf9343d1f4b04a2fa79e272acb9",
         "target": "star",
     },
 }
@@ -792,7 +797,6 @@ def _render_at_phase(forward: Any, phase: np.ndarray, nu: Any, params: Any) -> n
 def offline_pipeline(targets: tuple[str, ...], out: Path) -> dict[str, Any]:
     """冻结探针相位 → 台架前向 → 模拟帧 → 冻结三指标；纯离线体模，不是实测。"""
     from target_phase_net_20261214 import core as netcore
-    from target_phase_net_20261214 import core as netcore
 
     out = Path(out)
     probe = probe_plate_record()
@@ -1056,8 +1060,40 @@ def probe_plate_record() -> dict[str, Any]:
     return rec
 
 
+def _preflight_status() -> dict[str, Any]:
+    """只读上机前置门 JSON；缺失或未通过都记为阻断，不静默放行。"""
+    path = PREFLIGHT_PATH
+    entry: dict[str, Any] = {
+        "path": str(path),
+        "exists": path.exists(),
+        "verdict": None,
+        "hard_fail": [],
+        "not_evaluable": [],
+        "pass": False,
+        "reason": "",
+    }
+    if not path.exists():
+        entry["reason"] = f"缺少上机前置门结果: {path}"
+        return entry
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        entry["reason"] = f"上机前置门结果不可读: {exc}"
+        return entry
+    entry["verdict"] = data.get("verdict")
+    entry["hard_fail"] = data.get("hard_fail") or []
+    entry["not_evaluable"] = data.get("not_evaluable") or []
+    entry["pass"] = data.get("verdict") == "PASS" and not entry["hard_fail"] and not entry["not_evaluable"]
+    if not entry["pass"]:
+        entry["reason"] = (
+            f"上机前置门未通过: verdict={entry['verdict']!r}, "
+            f"hard_fail={entry['hard_fail']!r}, not_evaluable={entry['not_evaluable']!r}"
+        )
+    return entry
+
+
 def capture_status(plan_path: Path, execute: bool, device_release: bool, confirm: str) -> dict[str, Any]:
-    """只读校验 plan + 设备锁，构造 12-14 冻结链命令；默认不占设备。"""
+    """只读校验 plan + 设备锁 + 上机前置门，构造 12-14 冻结链命令；默认不占设备。"""
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
     if plan.get("device_release") is not False:
         raise ValueError("plan 必须保持 device_release=false，由用户显式放行")
@@ -1088,6 +1124,10 @@ def capture_status(plan_path: Path, execute: bool, device_release: bool, confirm
     status["probe_plate"] = probe
     if not probe["pass"]:
         status["blockers"].append(probe["reason"])
+    preflight = _preflight_status()
+    status["preflight"] = preflight
+    if not preflight["pass"]:
+        status["blockers"].append(preflight["reason"])
     gray_arg = probe["files"].get("gray993.npy", {}).get("path", "<FROZEN_PROBE_GRAY>")
     grid_arg = probe["files"].get("model_phase.npy", {}).get("path", "<FROZEN_PROBE_GRID>")
     status["commands"] = [
@@ -1137,7 +1177,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_eval = sub.add_parser("evaluate", help="冻结三指标复算")
     p_eval.add_argument("--capture-dir", type=Path, default=FORMAL_CAPTURE)
-    p_eval.add_argument("--plates-dir", type=Path, default=DUMP_PLATES)
+    p_eval.add_argument("--plates-dir", type=Path, default=PLATES_DIR)
     p_eval.add_argument("--out", type=Path, default=OUT_DIR / "evaluation")
     p_eval.add_argument("--targets-json", type=Path, default=None,
                         help="可选：目标名 → 401×401 掩膜 npy 路径的 JSON")

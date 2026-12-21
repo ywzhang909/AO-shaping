@@ -84,15 +84,69 @@ def test_generate_check_capture_dry_run_with_fake_upstream(tmp_path: Path, monke
     if not status["probe_plate"]["pass"]:
         assert any("探针盘" in b for b in status["blockers"])
     assert status["lock_held"] is False or any("设备锁" in b for b in status["blockers"])
+    # 上机前置门未通过时，dry-run 只报告不阻断，但 execute 必须 BLOCKED。
+    assert status["preflight"]["verdict"] in {"NO_GO", "PASS", None}
+    if status["preflight"]["verdict"] != "PASS":
+        assert any("上机前置门" in b for b in status["blockers"])
+        blocked = mod.capture_status(plan_path, execute=True, device_release=True, confirm="RUN")
+        assert blocked["status"] == "BLOCKED"
+        assert any("上机前置门" in b for b in blocked["blockers"])
+
+
+def test_capture_status_execute_ready_only_when_preflight_pass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """上机前置门 PASS 且其它条件齐备时，execute 才允许 READY；缺门或未放行必 BLOCKED。"""
+    plan_path = mod.OUT_DIR / "comparison_plan.json"
+    assert plan_path.exists(), plan_path
+
+    class _FakeLock:
+        def is_locked(self) -> bool:
+            return False
+
+        def holder(self) -> None:
+            return None
+
+    monkeypatch.setattr(
+        "ao_shaping.tools.kernels.device_mutex.DeviceLock.default",
+        classmethod(lambda cls, label="bench": _FakeLock()),
+    )
+
+    # 前置门缺失 => BLOCKED。
+    monkeypatch.setattr(mod, "PREFLIGHT_PATH", mod.OUT_DIR / "_missing_preflight.json")
+    missing = mod.capture_status(plan_path, execute=True, device_release=True, confirm="RUN")
+    assert missing["status"] == "BLOCKED"
+    assert any("上机前置门" in b for b in missing["blockers"])
+
+    # 前置门 NO_GO => BLOCKED，即使 device_release + confirm 齐备。
+    monkeypatch.setattr(mod, "PREFLIGHT_PATH", mod.ROOT / "data" / "debug" / "target_phase_offline_audit_20261222" / "preflight.json")
+    nogo = mod.capture_status(plan_path, execute=True, device_release=True, confirm="RUN")
+    assert nogo["preflight"]["verdict"] == "NO_GO"
+    assert nogo["status"] == "BLOCKED"
+    assert any("上机前置门" in b for b in nogo["blockers"])
+
+    # 伪造 PASS 门 + 锁空闲 => READY。
+    fake_preflight = mod.OUT_DIR / "fake_preflight.json"
+    fake_preflight.write_text(json.dumps({"verdict": "PASS", "hard_fail": [], "not_evaluable": []}), encoding="utf-8")
+    monkeypatch.setattr(mod, "PREFLIGHT_PATH", fake_preflight)
+    ready = mod.capture_status(plan_path, execute=True, device_release=True, confirm="RUN")
+    assert ready["status"] == "READY"
+    assert ready["preflight"]["pass"] is True
+    assert not ready["blockers"]
+
+    # 只放行一半（缺 confirm）仍 BLOCKED。
+    half = mod.capture_status(plan_path, execute=True, device_release=True, confirm="")
+    assert half["status"] == "BLOCKED"
+    assert any("--confirm" in b or "device-release" in b for b in half["blockers"])
 
 
 def test_golden_evaluation_bit_exact(tmp_path: Path) -> None:
     capture = mod.FORMAL_CAPTURE
     if not (capture / "capture_manifest.json").exists() or not (capture / "analysis_v4.json").exists():
         pytest.skip("12-14 黄金样本未在工作树中")
-    if not (mod.DUMP_PLATES / "camera_xy.npy").exists():
-        pytest.skip("dump camera_xy 未在工作树中")
-    result = mod.evaluate(capture, mod.DUMP_PLATES, tmp_path / "evaluation")
+    if not (mod.PLATES_DIR / "camera_xy.npy").exists():
+        pytest.skip("冻结 camera_xy 未在工作树中")
+    result = mod.evaluate(capture, mod.PLATES_DIR, tmp_path / "evaluation")
     assert result["gold_check"]["status"] == "PASS", result["gold_check"]["diffs"]
     assert result["sha_verify"] == {"count": 30, "bad": 0}
     assert result["group_medians"]["transfer"]["ee_roi"] < result["group_medians"]["net"]["ee_roi"]

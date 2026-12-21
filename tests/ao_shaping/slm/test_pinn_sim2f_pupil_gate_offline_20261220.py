@@ -69,6 +69,27 @@ def test_zero_fraction_localizes_disc() -> None:
     assert mod.zero_fraction(img, xy) == pytest.approx(1.0)
 
 
+def test_frozen_xy_and_transfer_reference_are_verified() -> None:
+    analysis = json.loads(mod.ANALYSIS_PATH.read_text(encoding="utf-8"))
+    xy = mod.verify_frozen_xy(analysis)
+    assert xy["sha256"] == analysis["provenance"]["camera_xy_sha256"]
+    assert xy["shape"] == [401, 401, 2]
+    reference = mod.transfer_reference(analysis)
+    assert reference["source"] == "real_transfer_shaping_final_plates"
+    for shape in ("cross", "star"):
+        entry = reference["by_shape"][shape]
+        assert entry["label"] == f"{shape}_transfer"
+        assert entry["optimizer_source"].endswith("_run_transfer;60steps")
+        assert entry["final_identical_bytes"] is True
+        plan = json.loads(mod.TRANSFER_PLAN_PATH.read_text(encoding="utf-8"))
+        assert entry["gray_sha256"] == plan["plates"][entry["label"]]["gray_sha256"]
+        assert entry["n_frames"] == 5
+        # 每形状中位数与跨形状汇总量级一致，且不把几何对照当作 transfer。
+        assert 0 < entry["measured_medians"]["ee_roi"] < 1e-3
+        assert entry["measured_medians"]["core_cv"] < 0.01
+        assert entry["measured_medians"]["target_pearson"] < 0
+
+
 def test_frozen_metrics_reproduce_1214_capture() -> None:
     analysis = json.loads(mod.ANALYSIS_PATH.read_text(encoding="utf-8"))
     frozen = analysis["frozen_denominators"]

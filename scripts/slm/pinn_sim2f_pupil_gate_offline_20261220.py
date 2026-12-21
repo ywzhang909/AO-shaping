@@ -37,9 +37,16 @@ from scripts.slm import target_phase_inversion_bench_capture_20261211 as legacy 
 from target_phase_net_20261214 import core, export_plates  # noqa: E402
 
 BASE = ROOT / "data" / "debug" / "target_phase_net_machine_20261214" / "comparison_v4"
-XY_PATH = ROOT / "dump" / "data_debug" / "target_phase_adapt_20261214" / "phases_20261214" / "camera_xy.npy"
-TARGETS_DIR = XY_PATH.parent
+#: 12-14 冻结 camera_xy 与目标掩膜的现存副本（原登记路径 dump/... 已随 dump 目录删除）。
+#: camera_xy.npy 的 SHA256 = 692ddb34fb09ac9d0c1235043b701d05270152b4b7e465465ab437776c31e19b，
+#: 与 analysis_v4.json::provenance.camera_xy_sha256 逐字节一致；run() 强制校验。
+FROZEN_XY_DIR = ROOT / "data" / "debug" / "target_phase_offzero_20261211" / "phases"
+XY_PATH = FROZEN_XY_DIR / "camera_xy.npy"
+TARGETS_DIR = FROZEN_XY_DIR
 PLATES_DIR = BASE / "network_plates_v4"
+#: 真实 transfer 整形最终相位盘（不是 blaze，也不是几何对照），用于读数对照核验。
+TRANSFER_PLAN_PATH = BASE / "comparison_plan_v4.json"
+TRANSFER_PLATES_DIR = ROOT / "data" / "debug" / "target_phase_tool_20261211" / "phases"
 ANALYSIS_PATH = BASE / "formal_capture" / "analysis_v4.json"
 NUISANCE_PATH = PLATES_DIR / "nuisance_fit.json"
 SHAPES = ("cross", "star")
@@ -60,6 +67,57 @@ def sha256(path: Path) -> str:
 
 def file_record(path: Path) -> dict[str, Any]:
     return {"path": str(Path(path).resolve()), "sha256": sha256(path)}
+
+
+def verify_frozen_xy(analysis: dict[str, Any]) -> dict[str, Any]:
+    """校验 camera_xy 与 12-14 冻结 provenance 逐字节一致（CCD 坐标语义）。"""
+    provenance = analysis["provenance"]
+    actual = sha256(XY_PATH)
+    expected = provenance["camera_xy_sha256"]
+    if actual != expected:
+        raise ValueError(f"camera_xy 与 12-14 冻结 provenance 不一致：{actual} != {expected}")
+    xy = np.load(XY_PATH, allow_pickle=False)
+    if xy.shape != (401, 401, 2) or xy.dtype != np.dtype("float64"):
+        raise ValueError(f"camera_xy 形状/类型不符：{xy.shape} {xy.dtype}")
+    return {"path": str(XY_PATH.resolve()), "sha256": actual, "shape": list(xy.shape)}
+
+
+def transfer_reference(analysis: dict[str, Any]) -> dict[str, Any]:
+    """核验对照确为真实 transfer 整形最终相位盘，并给出同形状实测三指标中位数。
+
+    对照盘 SHA 必须与 12-14 冻结 plan 一致；禁止用 blaze 或几何对照冒充。
+    """
+    plan = json.loads(TRANSFER_PLAN_PATH.read_text(encoding="utf-8"))
+    plates: dict[str, Any] = {}
+    for shape in SHAPES:
+        label = f"{shape}_transfer"
+        spec = plan["plates"][label]
+        if spec.get("optimizer_source") != "target_phase_predict_20261211._run_transfer;60steps":
+            raise ValueError(f"{label} 不是 transfer 整形最终相位盘")
+        if spec.get("final_identical_bytes") is not True:
+            raise ValueError(f"{label} 的 final_identical_bytes 未确认")
+        gray_path = TRANSFER_PLATES_DIR / f"{shape}_transfer_gray993.npy"
+        actual = sha256(gray_path)
+        if actual != spec["gray_sha256"]:
+            raise ValueError(f"{label} 灰度盘 SHA 与冻结 plan 不符：{actual} != {spec['gray_sha256']}")
+        rows = [r["metrics"] for r in analysis["records"]
+                if r["shape"] == shape and r["method"] == "transfer"]
+        if len(rows) != 5:
+            raise ValueError(f"{label} 实测帧数不是 5：{len(rows)}")
+        plates[shape] = {
+            "label": label,
+            "gray_path": str(gray_path.resolve()),
+            "gray_sha256": actual,
+            "optimizer_source": spec["optimizer_source"],
+            "final_identical_bytes": spec["final_identical_bytes"],
+            "measured_medians": {
+                "ee_roi": float(np.median([r["ee_roi"] for r in rows])),
+                "core_cv": float(np.median([r["cv"] for r in rows])),
+                "target_pearson": float(np.median([r["target_pearson"] for r in rows])),
+            },
+            "n_frames": len(rows),
+        }
+    return {"source": "real_transfer_shaping_final_plates", "by_shape": plates}
 
 
 def gray_to_panel_phase(gray: np.ndarray) -> np.ndarray:
@@ -278,9 +336,9 @@ def run(root: Path, out_dir: Path, *, device: str) -> dict[str, Any]:
     analysis = json.loads(ANALYSIS_PATH.read_text(encoding="utf-8"))
     frozen = analysis["frozen_denominators"]
     nu, nu_raw = export_plates.load_nuisance_json(NUISANCE_PATH)
+    xy_record = verify_frozen_xy(analysis)
     xy = np.load(XY_PATH, allow_pickle=False)
-    if sha256(XY_PATH) != analysis["provenance"]["camera_xy_sha256"]:
-        raise ValueError("camera_xy 与 12-14 冻结 provenance 不一致")
+    reference = transfer_reference(analysis)
     targets = {s: np.load(TARGETS_DIR / f"target_{s}.npy", allow_pickle=False) for s in SHAPES}
     params = core.load_base_parameters()
 
@@ -338,10 +396,11 @@ def run(root: Path, out_dir: Path, *, device: str) -> dict[str, Any]:
             "inputs": {
                 "analysis": file_record(ANALYSIS_PATH),
                 "nuisance": file_record(NUISANCE_PATH),
-                "camera_xy": file_record(XY_PATH),
+                "camera_xy": xy_record,
                 "checkpoint": file_record(core.CHECKPOINT),
                 "plates": {s: plates[s]["record"] for s in SHAPES},
             },
+            "transfer_reference": reference,
             "pupil_diagnostic": {
                 "radius_px": PUPIL_RADIUS,
                 "centre_xy": list(PUPIL_CENTRE),
@@ -356,6 +415,7 @@ def run(root: Path, out_dir: Path, *, device: str) -> dict[str, Any]:
             "denominators": frozen,
             "group_medians": measured_summary,
             "group_joint_win": analysis["group_joint_win"],
+            "metric_source": analysis["metric_source"],
             "negative_result_disclosure": analysis["negative_result_disclosure"],
             "gate_status": "DESIGN_GATE_FAILED_V4 不变",
         },
