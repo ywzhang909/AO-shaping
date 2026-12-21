@@ -35,6 +35,7 @@ from typing import Any
 
 import numpy as np
 import torch
+from scipy.ndimage import gaussian_filter, zoom as ndi_zoom
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -131,6 +132,20 @@ def load_manifest() -> list[dict[str, Any]]:
     return d["frames"]
 
 
+_EXPOSURE_CACHE: dict[str, float] = {}
+
+
+def load_exposure_ms() -> float:
+    """冻结采集清单里的 shaping 曝光（ms）；带 bias_counts 的 checkpoint 必须传入。"""
+    if "ms" not in _EXPOSURE_CACHE:
+        d = json.loads((RUN_DIR / "capture_manifest.json").read_text(encoding="utf-8"))
+        ms = float(d["exposure_window"]["exposure_ms"])
+        if not np.isfinite(ms) or ms <= 0:
+            raise ValueError(f"清单曝光非法: {ms}")
+        _EXPOSURE_CACHE["ms"] = ms
+    return _EXPOSURE_CACHE["ms"]
+
+
 def sample_window(frame: np.ndarray, xy: np.ndarray) -> np.ndarray:
     return np.asarray(frame, dtype=np.float64)[xy[..., 1].astype(int), xy[..., 0].astype(int)]
 
@@ -144,17 +159,32 @@ def frame_for_label(frames: list[dict[str, Any]], label: str) -> np.ndarray:
     return np.load(RUN_DIR / f["path"])
 
 
-def phase_grid(shape: str, variant: str) -> np.ndarray:
+def phase_grid(shape: str, variant: str, grid_size: int | None = None) -> np.ndarray:
+    """返回 (控制相位, 目标)。若给定 grid_size，按复指数线性插值把历史 384
+    控制网格重采样到 checkpoint 的控制网格，避免命令网格与 frozen 前向网格不一致。"""
     z = np.load(PHASES_DIR / f"{shape}_{variant}.npz")
-    return np.asarray(z["model_phase"], dtype=np.float64), np.asarray(z["target"], dtype=np.float32)
+    phase = np.asarray(z["model_phase"], dtype=np.float64)
+    if grid_size is not None:
+        size = int(grid_size)
+        if size < 2:
+            raise ValueError(f"grid_size 须 ≥2，实际 {size}")
+        if phase.shape[0] != size or phase.shape[1] != size:
+            scale = size / float(phase.shape[0])
+            # 在复指数上插值，正确处理 2π 包裹相位，避免跨 ±π 跳变。
+            complex_grid = ndi_zoom(np.exp(1j * phase), (scale, scale),
+                                    order=1, mode="nearest")
+            phase = np.angle(complex_grid)
+    return phase, np.asarray(z["target"], dtype=np.float32)
 
 
 def physical_intensity(fwd: FrozenDefocusForward, phase: np.ndarray,
-                       gain0: float, bg0: float) -> np.ndarray:
+                       gain0: float, bg0: float,
+                       exposure_ms: float | None = None) -> np.ndarray:
     """predict → 去掉 checkpoint 固化的 gain/bg，回到纯物理强度（≥0）。"""
     t = torch.as_tensor(np.asarray(phase, dtype=np.float32), device=fwd.device)
+    exp = load_exposure_ms() if exposure_ms is None else float(exposure_ms)
     with torch.no_grad():
-        out = fwd.predict(t)
+        out = fwd.predict(t, exposure_ms=exp)
     im = out[0].detach().cpu().numpy().astype(np.float64)
     return np.clip((im - bg0) / gain0, 0.0, None)
 
@@ -214,7 +244,8 @@ def _pearson(a: np.ndarray, b: np.ndarray) -> float:
 
 def fit_nuisance(phys_cache: dict[str, np.ndarray], measured: dict[str, np.ndarray],
                  zero_xy: tuple[float, float], device: str, steps: int = 0,
-                 psf_sigma_grid: tuple[float, ...] | None = None) -> tuple[Nuisance, dict[str, Any]]:
+                 psf_sigma_grid: tuple[float, ...] | None = None,
+                 enforce_nonnegative: bool = True) -> tuple[Nuisance, dict[str, Any]]:
     """few-shot 拟合强度侧 nuisance；只吃 (相位→物理强度, 实测远场) 锚点。
 
     ``exposure_gain`` / ``pedestal`` / ``zero_level`` 对强度是线性的，直接解一个
@@ -222,7 +253,11 @@ def fit_nuisance(phys_cache: dict[str, np.ndarray], measured: dict[str, np.ndarr
     线性，在固定小网格上扫描，取未扣减 Pearson 最大者。``steps`` 保留仅为兼容
     旧命令行，不参与计算。``psf_sigma_grid`` 可显式覆盖扫描网格：PSF-aware 变体
     在冻结前向已含实测低通后传 ``(0.0,)``，避免强度侧二次模糊。
+    默认 ``enforce_nonnegative=True`` 使用非负最小二乘；置 False 可复现旧的
+    无约束最小二乘（仅作诊断对照，其负增益结果不得进入冻结判定）。
     """
+    from scipy.optimize import nnls
+
     keys = sorted(set(phys_cache) & set(measured))
     if not keys:
         raise ValueError("few-shot 锚点为空")
@@ -236,16 +271,27 @@ def fit_nuisance(phys_cache: dict[str, np.ndarray], measured: dict[str, np.ndarr
         raise ValueError("psf_sigma_grid 不能为空")
     best: tuple[float, Nuisance] | None = None
     for sig in grid:
-        k = _gaussian_kernel2d(sig, "cpu", torch.float64)
+        ones = np.ones((h, w), dtype=np.float64)
+        if sig > 0:
+            ones_blur = gaussian_filter(ones, sig, truncate=3.0, mode="constant", cval=0.0)
+        else:
+            ones_blur = ones
         cols = []
         for key in keys:
             phys = np.asarray(phys_cache[key], dtype=np.float64)
-            if k is not None:
-                from scipy.ndimage import gaussian_filter
-                phys = gaussian_filter(phys, sig)
-            cols.append(np.stack([phys.reshape(-1), np.ones(phys.size), zg.reshape(-1)], axis=1))
+            if sig > 0:
+                # 与 render_torch 的合成顺序一致：模糊作用于各加性分量。
+                phys = gaussian_filter(phys, sig, truncate=3.0, mode="constant", cval=0.0)
+                zg_blur = gaussian_filter(zg, sig, truncate=3.0, mode="constant", cval=0.0)
+            else:
+                zg_blur = zg
+            cols.append(np.stack([phys.reshape(-1), ones_blur.reshape(-1),
+                                  zg_blur.reshape(-1)], axis=1))
         X = np.concatenate(cols, axis=0)
-        coef, *_ = np.linalg.lstsq(X, y_all, rcond=None)
+        if enforce_nonnegative:
+            coef, _ = nnls(X, y_all)
+        else:
+            coef, *_ = np.linalg.lstsq(X, y_all, rcond=None)
         gain, ped, zero = float(coef[0]), float(coef[1]), float(coef[2])
         theta = Nuisance(exposure_gain=gain, pedestal=ped,
                          zero_level=max(zero, 0.0), psf_sigma=float(sig))
@@ -267,11 +313,41 @@ def fit_nuisance(phys_cache: dict[str, np.ndarray], measured: dict[str, np.ndarr
             theta, zero_xy, device).detach().cpu().numpy().astype(np.float64)
         m = np.asarray(measured[key], dtype=np.float64)
         qual[key] = dict(pearson=_pearson(pred, m), total_ratio=float(pred.sum() / m.sum()))
+    # 可辨识性诊断（并列诊断，不改写冻结判据）
+    sig = float(theta.psf_sigma)
+    diag_cols = []
+    ones_d = np.ones((h, w), dtype=np.float64)
+    if sig > 0:
+        ones_d = gaussian_filter(ones_d, sig, truncate=3.0, mode="constant", cval=0.0)
+    for key in keys:
+        phys = np.asarray(phys_cache[key], dtype=np.float64)
+        if sig > 0:
+            phys = gaussian_filter(phys, sig, truncate=3.0, mode="constant", cval=0.0)
+            zg_d = gaussian_filter(zg, sig, truncate=3.0, mode="constant", cval=0.0)
+        else:
+            zg_d = zg
+        diag_cols.append(np.stack([phys.reshape(-1), ones_d.reshape(-1), zg_d.reshape(-1)], axis=1))
+    Xd = np.concatenate(diag_cols, axis=0)
+    sv = np.linalg.svd(Xd, compute_uv=False)
+    cond = float(sv[0] / sv[-1]) if sv[-1] > 1e-12 else float("inf")
+    col_norm = np.maximum(np.linalg.norm(Xd, axis=0), 1e-12)
+    corr = (Xd / col_norm).T @ (Xd / col_norm)
+    off = [abs(float(corr[i, j])) for i in range(3) for j in range(i + 1, 3)
+           if np.isfinite(corr[i, j])]
+    max_corr = max(off) if off else 0.0
+    gain_ok = bool(theta.exposure_gain > 1e-9)
+    identifiable = bool(gain_ok and np.isfinite(cond) and cond <= 1e4)
+    pedestal_zero_collinear = bool(max_corr > 0.99)
     return theta, dict(keys=list(keys), quality=qual,
                        params=dict(exposure_gain=theta.exposure_gain, pedestal=theta.pedestal,
                                    zero_level=theta.zero_level, psf_sigma=theta.psf_sigma),
                        psf_sigma_grid=list(grid),
-                       method="联合线性最小二乘(gain/pedestal/zero) + PSF 网格扫描 Pearson")
+                       identifiability=dict(cond=cond, max_abs_corr=max_corr,
+                                            gain_positive=gain_ok, identifiable=identifiable,
+                                            pedestal_zero_collinear=pedestal_zero_collinear,
+                                            enforce_nonnegative=enforce_nonnegative,
+                                            solver="nnls" if enforce_nonnegative else "lstsq"),
+                       method="非负最小二乘(gain/pedestal/zero) + PSF 网格扫描 Pearson")
 
 
 # --------------------------------------------------------------------------- 梯度反演
@@ -284,11 +360,12 @@ def invert_phase(fwd: FrozenDefocusForward, params: FrozenDefocusParameters,
     phase = torch.as_tensor(np.asarray(init_phase, dtype=np.float32), device=device).clone().requires_grad_(True)
     opt = torch.optim.Adam([phase], lr=lr)
     gain0, bg0 = float(params.gain), float(params.background)
+    exposure_ms = load_exposure_ms()
     trace: list[dict[str, float]] = []
     t0 = time.time()
     for i in range(steps):
         opt.zero_grad(set_to_none=True)
-        ip = fwd.predict(phase)[0]
+        ip = fwd.predict(phase, exposure_ms=exposure_ms)[0]
         ip = torch.clamp((ip - bg0) / gain0, min=0.0)  # 纯物理强度
         img = torch.clamp(render_torch(ip, theta, zero_xy, device), min=0.0)
         loss, parts = obj.evaluate(img, phase)
@@ -299,7 +376,7 @@ def invert_phase(fwd: FrozenDefocusForward, params: FrozenDefocusParameters,
                               ee_roi=float(parts.get("ee_roi", 0.0))))
     final = phase.detach().cpu().numpy().astype(np.float64)
     with torch.no_grad():
-        ip = fwd.predict(phase.detach().requires_grad_(False))[0]
+        ip = fwd.predict(phase.detach().requires_grad_(False), exposure_ms=exposure_ms)[0]
         ip = torch.clamp((ip - bg0) / gain0, min=0.0)
         img = torch.clamp(render_torch(ip, theta, zero_xy, device), min=0.0)
     img_np = img.detach().cpu().numpy().astype(np.float64)
@@ -322,7 +399,9 @@ def render_predicted(fwd: FrozenDefocusForward, params: FrozenDefocusParameters,
         src = FrozenDefocusForward(params, np.asarray(fwd.camera_xy), device=device)
     if native:
         with torch.no_grad():
-            img = src.predict(torch.as_tensor(np.asarray(phase, dtype=np.float32), device=device))[0]
+            img = src.predict(
+                torch.as_tensor(np.asarray(phase, dtype=np.float32), device=device),
+                exposure_ms=load_exposure_ms())[0]
         return img.detach().cpu().numpy().astype(np.float64)
     ip = physical_intensity(src, phase, float(params.gain), float(params.background))
     with torch.no_grad():
@@ -356,6 +435,7 @@ def main(argv: list[str] | None = None) -> int:
     device = args.device if torch.cuda.is_available() or args.device == "cpu" else "cpu"
     params, xy = load_checkpoint(device)
     gain0, bg0 = float(params.gain), float(params.background)
+    grid_size = int(params.grid_size)
     frames = load_manifest()
     knee = json.loads(KNEE_FILE.read_text(encoding="utf-8"))
 
@@ -379,7 +459,7 @@ def main(argv: list[str] | None = None) -> int:
         adapt_shapes = [s for s in SHAPES if s != args.holdout][:3]
     fewshot: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     for s in adapt_shapes:
-        mp, _ = phase_grid(s, "seed")
+        mp, _ = phase_grid(s, "seed", grid_size)
         fewshot[s] = (mp, sample_window(frame_for_label(frames, f"{s}_seed_self"), xy))
     print(f"[few-shot] 适配形状={adapt_shapes}，留出={args.holdout}")
 
@@ -416,7 +496,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # ---- 层 2 验证：留出形状的前向保真度（before=raw checkpoint 无门控无 nuisance，
     # after=适配后前向）。留出帧从未参与 nuisance 拟合，构成真正的留出检验。
-    hold_mp, hold_target = phase_grid(args.holdout, "seed")
+    hold_mp, hold_target = phase_grid(args.holdout, "seed", grid_size)
     hold_meas = sample_window(frame_for_label(frames, f"{args.holdout}_seed_self"), xy)
     before = forward_fidelity(
         render_predicted(fwd, params, hold_mp, Nuisance(), zero_xy, device,
@@ -469,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
     obj_h = ShapeObjective(np.asarray(hold_target, dtype=np.float32))
 
     # 对照 1：0 相位 far-field（适配前向，未扣减，模型空间）
-    z0 = np.zeros((384, 384), dtype=np.float64)
+    z0 = np.zeros((grid_size, grid_size), dtype=np.float64)
     ip0 = physical_intensity(fwd, z0, gain0, bg0)
     with torch.no_grad():
         img0 = torch.clamp(render_torch(
@@ -480,7 +560,7 @@ def main(argv: list[str] | None = None) -> int:
     # 相位，经同一适配前向/同一强度侧层预测（模型空间，同曝光归一口径）。
     # 注意：采集批次里标签 ``*_transfer`` 的帧是 32 周期 blaze 几何对照，不是
     # transfer shaping 算法输出，绝不能当 shaping 基线（见采集报告 §10.1）。
-    transfer_final, _ = phase_grid(args.holdout, "final")
+    transfer_final, _ = phase_grid(args.holdout, "final", grid_size)
     transfer_pred = render_predicted(fwd, params, transfer_final, theta, zero_xy, device,
                                      gate_on=True, native=False)
     m_transfer = image_metrics(transfer_pred, obj_h)
