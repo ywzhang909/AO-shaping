@@ -163,7 +163,7 @@ $b=0.5$ 时恢复偏差增大（−0.024），反映偏置过大导致二次近�
 2. Southwell, W. H. "Wave-front estimation from wave-front slope measurements." *J. Opt. Soc. Am.* **70**, 998 (1980).
 3. Neil, M. A. A., Booth, M. J. & Wilson, T. "New modal wave-front sensor: a theoretical analysis." *J. Opt. Soc. Am. A* **17**, 1098 (2000).
 4. Noll, R. J. "Zernike polynomials and atmospheric turbulence." *J. Opt. Soc. Am.* **66**, 207 (1976).
-5. 本项目 `docs/dev/zernike_usage.md`（Zernike 使用规范与红线）。
+5. 本项目 `../../../docs/dev/zernike_usage.md`（Zernike 使用规范与红线）。
 6. 本项目 `src/ml/sim2f/optics.py`（`Sim2f` 2f 数字孪生）。
 
 ---
@@ -185,6 +185,6 @@ ruff check src/ao_shaping/utils/image/zernike_probe.py src/ao_shaping/utils/wave
 - `src/ao_shaping/utils/wavefront/pattern_helper.py`（`generate_probe_phase`）
 - `src/ao_shaping/utils/image/zernike_probe.py`（`five_point_estimate` / `estimate_zernike_probe` / `ProbeResult`）
 - `tests/ao_shaping/utils/image/test_zernike_probe.py`
-- `docs/dev/module_inventory.md`（`utils/image/` 已登记 `zernike_probe`）
+- `../../../docs/dev/module_inventory.md`（`utils/image/` 已登记 `zernike_probe`）
 
 **硬件纪律**：本报告全部结论来自纯 CPU 仿真，未占用 SLM/CCD/激光设备。

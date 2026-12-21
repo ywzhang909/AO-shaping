@@ -12,7 +12,7 @@
 
 **日期**：2026-12-15
 **性质**：离线设计与仿真验证，未占用SLM/CCD/激光，未运行`--device`
-**预注册**：`docs/dev/plans/pupil_centre_knife_recheck_prereg_v3_20261215.md`（已冻结，2026-12-15 用户批准；冻结后不得修改）
+**预注册**：`../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v3_20261215.md`（已冻结，2026-12-15 用户批准；冻结后不得修改）
 **实现脚本**：`scripts/slm/hwverify_pupil_knife_v3_20261215.py`
 **单元测试**：`tests/ao_shaping/scripts/slm/test_hwverify_pupil_knife_v3_20261215.py`
 **数据状态**：r1原始采集`data/capture/pupil_geom_rotation_20261214/knife_recheck_r1/`未改动，仍判定为`PUPIL_EDGE_UNCONVERGED`，不采纳。

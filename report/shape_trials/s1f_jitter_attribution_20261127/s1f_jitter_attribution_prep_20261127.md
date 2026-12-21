@@ -8,7 +8,7 @@
 
 **日期**：2026-11-27
 **状态**：离线准备完成，**未占用 SLM/CCD/激光**，等待用户授权实验
-**预注册**：`docs/dev/s1f_jitter_attribution_prereg_20261127.md`
+**预注册**：`../../../docs/dev/s1f_jitter_attribution_prereg_20261127.md`
 
 ---
 
@@ -183,7 +183,7 @@ flowchart LR
 
 | 文件 | 说明 |
 |---|---|
-| `docs/dev/s1f_jitter_attribution_prereg_20261127.md` | 预注册（契约） |
+| `../../../docs/dev/s1f_jitter_attribution_prereg_20261127.md` | 预注册（契约） |
 | `scripts/slm/s1f_jitter_attribution_capture_20261127.py` | 采集脚本（计划/执行双模式） |
 | `scripts/slm/s1f_jitter_attribution_judge_20261127.py` | 离线判读脚本 |
 | `tests/ao_shaping/scripts/test_s1f_jitter_attribution_capture_20261127.py` | 采集门禁（10 项） |

@@ -49,23 +49,23 @@
 
 | 门禁 | 门槛 | 来源（文件:行） |
 |---|---|---|
-| 40×40 ROI EE | shaped ≥ before（同一配对、同 ROI） | `docs/dev/next_experiment_plan_20261203.md:67`（硬门） |
-| CV 改善 | 不作成功判据（仅报告） | `docs/dev/next_experiment_plan_20261203.md:67` |
-| B-gate 差分 cosine | ≥ 0.8 | `docs/dev/_archive/forward_model_judgement_docs/unified_shaping_measurement_standard_20261201.md:162,169-170` |
+| 40×40 ROI EE | shaped ≥ before（同一配对、同 ROI） | `../../../../../beam-shaping/logs/daily/next_experiment_plan_20261203.md:67`（硬门） |
+| CV 改善 | 不作成功判据（仅报告） | `../../../../../beam-shaping/logs/daily/next_experiment_plan_20261203.md:67` |
+| B-gate 差分 cosine | ≥ 0.8 | `../../../../../../../../device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md:162,169-170` |
 | B-gate β | ∈ [0.75, 1.25] | 同上 `:162,170` |
 | B-gate diff_snr | ≥ 6 | 同上 `:162,169` |
 | 两块一致性 | two_block_cosine ≥ 0.8、two_block_rms_ratio ∈ [0.7, 1.4] | 同上 `:170` |
 | 无饱和 | 饱和像素 = 0 | 同上 `:163`（C 项）；`transfer_multishape_acceptance_prereg_20261128.md:38` |
 | 参考漂移 | ≤ 1 px | `run7_bench_checklist_20261203.md:39` |
 | 帧间峰值起伏 | ≤ 0.03 | `run7_bench_checklist_20261203.md:41` |
-| 能量项可分辨 | 相对强度变化 ≥ 2×10⁻³（门） | `docs/dev/_archive/forward_model_judgement_docs/unified_shaping_measurement_standard_20261201.md:183` |
+| 能量项可分辨 | 相对强度变化 ≥ 2×10⁻³（门） | `../../../../../../../../device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md:183` |
 
 **能量项（C）未通过时 A/B 的改善不得写成效率提升**（`unified...md:166`）。
 **B 未通过的方向不得用于大步梯度更新**（`unified...md:165`）。
 
 ## 4. 执行步骤（逐次人工放行）
 
-1. **Step 0 · 光路六步探测**：占用 SLM #1 + Daheng CCD；按 `docs/dev/hardware_discipline.md` 与
+1. **Step 0 · 光路六步探测**：占用 SLM #1 + Daheng CCD；按 `../../../docs/dev/hardware_discipline.md` 与
    `libs/skills/ao-optical-path-calibration/SKILL.md`；确认光路有效、设备在线、曝光在量程内、SLM 可调制。
 2. **Step 1 · 采集 before**：同曝光、同暗场、同 ROI；记录 `exposure_ms`、ROI、参考帧、帧数。
 3. **Step 2 · 闭环整形**：以 `delivery1920_lowfreq` 模型驱动，输出 shaped。
@@ -84,7 +84,7 @@
   命令：`.\.venv\Scripts\python.exe scripts/slm/closed_loop_shaping_ab_selfcheck_20261204.py`
 - **执行命令（人工放行后）**：按 §4 步骤；采集示例（before/shaped 两个变体用**同一个** `--exposure-ms 0.08`，即人为锁定同曝光）：
   `.\.venv\Scripts\python.exe -X utf8 scripts/slm/model_in_loop_hw_runbook.py --stage shape --out data/model_in_loop_hw --region 256 --far-field-size 4096 --collect-disc 262 --zernike-radius 262 --illumination-radius-px 262 --pupil-center 1050,712 --target-cam-px 40 --shape-iterations 150 --weight-uniformity 0.2 --weight-efficiency 0.8 --exposure-ms 0.08 --frames 3 --discard 3 --settle-s 0.5 --max-wait-s 6.0 --slm-number 1 --cam-id 0 --save-frames`
-  （runbook **没有** `--exposure-lock-ms` 参数：同曝光靠两个变体显式传同一个 `--exposure-ms` 锁定，并在判读时用峰值/信号级比自检确认两个变体曝光一致——见 `report/shape_trials/pupil_b_shortloop_20261203/attribution_20261204.md` §3.3。规范命令见 `docs/dev/pupil_b_retest_checklist_20261203.md:32`。）
+  （runbook **没有** `--exposure-lock-ms` 参数：同曝光靠两个变体显式传同一个 `--exposure-ms` 锁定，并在判读时用峰值/信号级比自检确认两个变体曝光一致——见 `report/shape_trials/pupil_b_shortloop_20261203/attribution_20261204.md` §3.3。规范命令见 `../../../docs/dev/pupil_b_retest_checklist_20261203.md:32`。）
 
 ## 6. 边界与禁止
 

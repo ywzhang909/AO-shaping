@@ -75,7 +75,7 @@
 
 须硬件确认：当次设备/光路状态、曝光线性与饱和、当前误差参数、局部物理响应，以及同目标同曝光下反演盘相对迁移优化器 final 盘的三指标联合胜。联合规则引用 `scripts/slm/target_phase_bench_verify_20261210.py::_shape_verdict`，要求 EE_ROI 严格上升、核心指标严格下降、目标 Pearson 严格上升，不新增百分比阈值。
 
-特别注意：该脚本的 `_freeze_denominators` 保存各形状平场核心均值，但 `_metric_row` 当前取 `image_metrics` 的逐帧均值 CV。它尚未实现本任务要求的“平场核心均值作分母”；接入前必须对齐并回算。普通 CV 与冻结参考归一化的核心起伏应同时保留、明确命名，不能覆盖旧数值后仍声称定义未变。具体协议见 `docs/slm/sota_integration_method_20261210.md`。
+特别注意：该脚本的 `_freeze_denominators` 保存各形状平场核心均值，但 `_metric_row` 当前取 `image_metrics` 的逐帧均值 CV。它尚未实现本任务要求的“平场核心均值作分母”；接入前必须对齐并回算。普通 CV 与冻结参考归一化的核心起伏应同时保留、明确命名，不能覆盖旧数值后仍声称定义未变。具体协议见 `../../../docs/slm/sota_integration_method_20261210.md`。
 
 ## 5. 现有接口证据
 

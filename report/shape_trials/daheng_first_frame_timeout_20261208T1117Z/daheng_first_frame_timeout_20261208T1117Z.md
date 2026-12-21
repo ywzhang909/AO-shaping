@@ -66,7 +66,7 @@ log 中被打开相机的 SN 哈希前缀为 `915a2a0e`，与 12-03/12-04 台账
 | E9 | 12-07 帧时间戳 | `data/capture/run8_e1e2e3_20261207T130948Z/manifest.json` | 86 样本 / 1096 帧；同样本帧间隔 min 0.003 / med 0.040 / p99 0.042 / max 0.043 s（n=1010）；**帧内 >1 s 空洞 0 个**；跨样本间隔 min 1.505 / med 4.826 / max 17.309 s，其中 4.5–6.0 s 空档 15 个。 |
 | E10 | 12-07 settle 统计 | `…/run8_capture_stats.json` | 86 行中 77 settled、9 timeout；`timeout_waited_s_max=16.46`，`timeout_reasons=["timeout"]`。这是 **SLM 面板稳定门等待超时**，与相机取帧 5 s 超时无关。 |
 | E11 | 12-07 相机身份前置校验 | `…/camera_serial_preverify.json` | `device_count=1`、`requested_sn=FJB24112232`、`sn_match=true`、`forbidden_ip=169.254.32.101` 不存在、`ok=true`。设备哈希 `d52cbca7`，与 E1 的 `915a2a0e` **不同**。 |
-| E12 | 缓冲数真机矩阵 | `docs/daheng/gxiapi_sdk_capability_verification_20261207.md` §4.3 | `NewestOnly` 下缓冲 **1 帧 → 3/3 `get_image()` 返回 None**（但帧已 delivered）；**2 帧 → 3/3 返回帧**。当时驱动版本只设 `NewestOnly`，缓冲数由设备默认值决定，离线无法回读该默认值。 |
+| E12 | 缓冲数真机矩阵 | `../../../../../device-calibration/logs/daily/gxiapi_sdk_capability_verification_20261207.md` §4.3 | `NewestOnly` 下缓冲 **1 帧 → 3/3 `get_image()` 返回 None**（但帧已 delivered）；**2 帧 → 3/3 返回帧**。当时驱动版本只设 `NewestOnly`，缓冲数由设备默认值决定，离线无法回读该默认值。 |
 | E13 | SDK 计数器语义 | `libs/gxipy/gxiapi.py` L1456–1461、L1486–1504、L2575–2580 | 数据流提供 `StreamAnnouncedBufferCount` / `StreamDeliveredFrameCount` / `StreamLostFrameCount` / `StreamIncompleteFrameCount` / `StreamDeliveredPacketCount`；`get_image()` 未开流时 `print` 并返回 `None`；`RawImage.get_status()` 返回帧状态。 |
 | E14 | 事后定位文档 | `report/shape_trials/direction_amplitude_abba_20261201/_run8_step0_camera_prep.py` docstring | 事后写明 12-04 有两台大恒 CCD、`cam_id=0` 是另一车道相机、`cam_id=1` 才是原相机，并称 `cam_id=0` 的 `TriggerMode=On`。这是**事后文字**，不是 09:45 的寄存器回读。 |
 

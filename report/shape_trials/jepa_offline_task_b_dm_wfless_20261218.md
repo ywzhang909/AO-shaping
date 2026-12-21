@@ -12,8 +12,8 @@
 **日期**：2026-12-18
 **范围**：纯离线孪生仿真，未占用任何物理设备
 
-**冻结协议**：`docs/slm/jepa_offline_protocol_20261217.md`（任务B见 §4）
-**冻结代码说明**：`docs/slm/jepa_code_freeze_20261218.md`
+**冻结协议**：`../../../beam-shaping/logs/daily/jepa_offline_protocol_20261217.md`（任务B见 §4）
+**冻结代码说明**：`../../../beam-shaping/logs/daily/jepa_code_freeze_20261218.md`
 **任务划分摘要**：`split_sha256 = 4d50b9253cc6192b9f849b4c9f5d9a0fb9b5cb344c5d70cc08e6c004ecc50022`
 **主指标**：Strehl（由注入相位真值计算，仅用于评估），单臂评估预算`budget_steps = 24`
 

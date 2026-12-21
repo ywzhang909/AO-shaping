@@ -7,7 +7,7 @@
 
 ## 1. 冻结判据结论（不变）
 
-`docs/dev/frame_stability_criterion_frozen_20261203.md`（冻结提交 `3129eeb8`）与
+`../../docs/dev/frame_stability_criterion_frozen_20261203.md`（冻结提交 `3129eeb8`）与
 `report/shape_trials/direction_amplitude_abba_20261201/frame_judgement_20261203/judgement_20261203.json`：
 
 - σ_floor = 0.03917，T_effect = 3σ_floor = 0.11752，bootstrap B=2000 / seed=20261203。

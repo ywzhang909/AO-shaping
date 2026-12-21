@@ -16,7 +16,7 @@
 本报告落实 #266 判据阈值冻结裁决（2026-12-17）：阈值只由一轮干净基线存档派生，取中位数、不加人为余量，冻结后以独立产物目录重跑 S0–S4 离线回灌并逐项复核。
 
 - **冻结来源**：干净基线存档 `data/debug/dual_weight_clean_baseline_20261217/20261217T012318Z/report.json`（`--rounds 1`，8 相位，种子 20261215，`device_touched=false`）。
-- **冻结阈值**：A 目标 CV `T_A=0.23089722740005592`（干净基线 8 相位 `cv_final` 中位数）；B 前向保真相对 L1 `T_B=0.6000237917599613`（干净基线 validation 留出 n=12 的 `relative_l1` 中位数）。登记见 [`issue266_dual_weight_threshold_freeze_20261217.md`](../../../docs/dev/plans/issue266_dual_weight_threshold_freeze_20261217.md)。
+- **冻结阈值**：A 目标 CV `T_A=0.23089722740005592`（干净基线 8 相位 `cv_final` 中位数）；B 前向保真相对 L1 `T_B=0.6000237917599613`（干净基线 validation 留出 n=12 的 `relative_l1` 中位数）。登记见 [`issue266_dual_weight_threshold_freeze_20261217.md`](../../beam-shaping/logs/plans/issue266_dual_weight_threshold_freeze_20261217.md)。
 - **复核结果（`data/debug/dual_weight_frozen_verify_20261217/20261217T014544Z`，1 轮 × 8 相位，`device_touched=false`）**：
   - A 均匀度收敛：**fail** — 8/8 相位逐步单调不增且终值不高于初始，但 4/8 相位 `cv_final > T_A`（相位 1、3、4、5）。这是「取基线中位数、不加余量」的直接后果；干净基线自身即 4/8 高于中位数，确定性重跑复现同一分布。按裁决如实记录失败，不调阈值、不换统计量。
   - B 前向保真：**pass** — 最终采纳冻结前向在 validation 留出集相对 L1 中位数 `0.6000237917599613 → 0.5494762523881709 ≤ T_B`。
@@ -30,7 +30,7 @@
 
 ### 1.1 依据
 
-判据口径沿用 `docs/dev/plans/issue266_closed_loop_dual_weight_design_20261212.md` §4.2（原表不改写，仅追加指向冻结登记的说明）；阈值冻结值由 2026-12-17 lead 裁决规则自干净基线存档派生：**不加人为余量、取中位数**；复核未达按失败记录，不事后调阈值或换统计量。
+判据口径沿用 `../../../../../../../../beam-shaping/logs/plans/issue266_closed_loop_dual_weight_design_20261212.md` §4.2（原表不改写，仅追加指向冻结登记的说明）；阈值冻结值由 2026-12-17 lead 裁决规则自干净基线存档派生：**不加人为余量、取中位数**；复核未达按失败记录，不事后调阈值或换统计量。
 
 ### 1.2 代码登记
 

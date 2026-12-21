@@ -25,7 +25,7 @@
 
 ### 1.1 依据与边界
 
-设计口径来自`docs/dev/plans/issue266_closed_loop_dual_weight_design_20261212.md`§2.2、§4、§5.1。本轮只执行离线层；设备层受SLM #1硬件放行与光瞳内门控约束，不在本轮范围。
+设计口径来自`../../../../../../../../beam-shaping/logs/plans/issue266_closed_loop_dual_weight_design_20261212.md`§2.2、§4、§5.1。本轮只执行离线层；设备层受SLM #1硬件放行与光瞳内门控约束，不在本轮范围。
 
 相位优化权重（A权）使用`DifferentiableUniformityOptimizer`在`FrozenDefocusForward`上做可微步，目标为方形均匀度掩膜；每轮以`gs_seed`得到同一起点，再用固定随机种子生成平滑扰动，得到8个不同但同分布的起点相位。每步记录`policy_cv`，并检查逐步CV单调性。
 

@@ -10,7 +10,7 @@
 
 **日期**：2026-12-16
 **性质**：上机采集尝试（唯一一次用户人工设备放行，仅用于冻结wrapper的`--device`采集）；采集中止，无扫描帧，无G1–G6/V1–V8判定
-**冻结依据**：`docs/dev/plans/pupil_centre_knife_recheck_prereg_v3_20261215.md`（SHA256 `4d67c2a48c2be9ef18756308a4c019cf79921e2e07cfa0d731c91417f0d14d63`）、`docs/dev/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md`（V1–V8原文）
+**冻结依据**：`../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v3_20261215.md`（SHA256 `4d67c2a48c2be9ef18756308a4c019cf79921e2e07cfa0d731c91417f0d14d63`）、`../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md`（V1–V8原文）
 **执行脚本**：`scripts/slm/hwverify_pupil_knife_v3_device_ready_20261215.py`（commit `faad29a7`，SHA256 `76fb038b62f20efaba6b27a4fadee142801ec73555d906a9743e63a36954aaac`）
 **只读r1**：`data/capture/pupil_geom_rotation_20261214/knife_recheck_r1/`未被读取修改，也未覆盖
 

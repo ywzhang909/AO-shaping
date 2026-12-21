@@ -31,7 +31,7 @@
 | 12-18 | 刀口第四次复测设备轮 1 | SLM #1 + CCD + 激光 | 0.026 ms | 采前平场冻结门控失败（peak 3610 > 3450），未进扫描 | `data/debug/pupil_knife_v4_replan_20261218/device_20261218T050059Z` |
 | 12-18 | 刀口第四次复测设备轮 2 | SLM #1 + CCD + 激光 | 0.0204 ms | SLM #1 驱动板不应答，开跑前硬失败 | `data/debug/pupil_knife_v4_replan_20261218/device_20261218T062558Z` |
 
-12-18 的无人值守合并采集**没有发生**：段 2 四块冻结相位盘在工作树内缺失、当日 `optical_path_record.json` 与参考质心漂移实测未就位，编排脚本按失败即停拒绝开窗，夜间只有离线预演与只读校验（`docs/logs/software-infra/20261218_merged_capture_night_progress.md`）。
+12-18 的无人值守合并采集**没有发生**：段 2 四块冻结相位盘在工作树内缺失、当日 `optical_path_record.json` 与参考质心漂移实测未就位，编排脚本按失败即停拒绝开窗，夜间只有离线预演与只读校验（`../../../software-infra/logs/daily/20261218_merged_capture_night_progress.md`）。
 
 ### 1.1 光瞳几何：B/C 复测通过
 
@@ -215,4 +215,4 @@
 | `halfplane_y_dense_offline_diagnosis_20261216` / `readds_investigation_20261215` / `pupil_knife_r1_diagnosis_20261215` | 离线诊断 |
 | `r1_sampling_convergence_20261218` / `r2_r3_contract_20261218` / `r5_psf_criteria_design_20261218` | 离线，采样收敛、坐标契约与点扩散函数判据线 |
 
-另有两项不属于报告目录的本周产物：刀口第四次低曝光复测的设备轮次记录在 `data/debug/pupil_knife_v4_replan_20261218/`（六轮预检、两次设备轮硬中止，均无扫描帧），运行记录见 `docs/dev/plans/` 下对应运行日志；自监督表征离线线的协议与代码冻结见 `docs/slm/`，产物在 `data/debug/jepa/`。2026-12-18 另完成一次数据清理，释放约 264.2 GB 本地空间，清理记录见 `docs/logs/software-infra/20261218.md`。
+另有两项不属于报告目录的本周产物：刀口第四次低曝光复测的设备轮次记录在 `data/debug/pupil_knife_v4_replan_20261218/`（六轮预检、两次设备轮硬中止，均无扫描帧），运行记录见 `../../../../docs/dev/plans/` 下对应运行日志；自监督表征离线线的协议与代码冻结见 `../../docs/slm/`，产物在 `data/debug/jepa/`。2026-12-18 另完成一次数据清理，释放约 264.2 GB 本地空间，清理记录见 `../../../software-infra/logs/daily/20261218.md`。

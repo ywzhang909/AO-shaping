@@ -123,5 +123,5 @@ GS 的 24 条覆盖 `square/circle/triangle/star/rectangle/annular` × `200/500/
 - git HEAD：`ffff098c603bf86a1f787759dccdb8d596e53419`
 - 采集数据：`data/debug/slm_transfer/speed_decouple_capture_20261120_v2/`
 - 首轮失败证据：`data/debug/slm_transfer/speed_decouple_capture_20261120_INVALID_firstrun/`
-- 冻结方案：`docs/dev/dynamic_decoupling_experiment_plan_20261120.md`；P4 证据在 `docs/dev/agent_notes_20261120.md` §9/§10。
+- 冻结方案：`../../docs/dev/dynamic_decoupling_experiment_plan_20261120.md`；P4 证据在 `../../docs/dev/agent_notes_20261120.md` §9/§10。
 - 工作区其他变更保持未提交；未做宽泛 `git add` 或 commit。

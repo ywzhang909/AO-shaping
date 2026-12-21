@@ -296,7 +296,7 @@ python scripts/generate_gui_shaping_hw_report.py
 原始数据在 `data/debug/slm_gs_refine/20261014_{100441,104105,143035}/`（含 CSV/JSON/PKL/PNG
 与各自的 `replay/`），其中 `.pkl` 受仓库忽略规则约束、不随 Git 分发。
 
-实验复现命令（与 GUI 内部调用等价，见 `docs/slm/slm_gui_manual.md` §8）：
+实验复现命令（与 GUI 内部调用等价，见 `../../../docs/slm/slm_gui_manual.md` §8）：
 
 ```bash
 python src/ao_shaping/main.py slm-gs-refine --cam-type daheng --cam-id 0 \

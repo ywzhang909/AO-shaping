@@ -10,7 +10,7 @@
 
 **日期**：2026-12-16
 **性质**：冻结方案的一次上机采集（用户明确放行，仅用于GitHub issue #268本次采集，不用于v3重跑或其他任务）
-**冻结依据**：`docs/dev/plans/zero_order_suppression_same_exposure_pair_20261215.md`
+**冻结依据**：`../../../report/beam-shaping/logs/plans/zero_order_suppression_same_exposure_pair_20261215.md`
 **执行脚本**：`scripts/slm/zero_order_suppression_pair_20261215.py`
 **原始证据**：`data/debug/target_phase_next_capture_20261215/zero_order_pair_device/`
 

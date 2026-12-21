@@ -10,7 +10,7 @@
 
 > 日期: 2026-10-12（当日首次实验运行后修订）。
 > 依据材料:
-> - [`docs/slm/slm_gs_refine.md`](../../docs/slm/slm_gs_refine.md) — GS 预整形 + SPGD 细化（硬件移植版）
+> - [`../../docs/slm/slm_gs_refine.md`](../../docs/slm/slm_gs_refine.md) — GS 预整形 + SPGD 细化（硬件移植版）
 > - [`report/shape_trials/gs_refine/gs_refine_live_20261012.md`](../shape_trials/gs_refine/gs_refine_live_20261012.md) — **2026-10-12 gs-refine 首次实验运行成功**（含 GS 变体、半径扫描、30 轮 SPGD、交错重放）
 > - [`report/fouriergsnet_pipeline/fouriergsnet_pipeline_report/report.md`](./offline_training/report.md) — FourierGSNet 管线 5 项集成测试（离线通过）
 > - [`report/fouriergsnet_pipeline/hardware_run_20261001.md`](./hardware_run_20261001.md) — 2026-10-01 实验系统 `slm-gsnet spgd` 失败复盘（随机游走）
@@ -69,7 +69,7 @@ A (离线修复) ──全绿──▶ B (表征探针 + smoke) ──ABBA 增�
 
 ## 4. 阶段 B：表征探针 + smoke（激光开，独立进程 + 看门狗硬超时）
 
-**顺序不能反**（`docs/slm/pre_run_characterization.md`）：
+**顺序不能反**（`../../docs/slm/pre_run_characterization.md`）：
 
 ```bash
 python -m ao_shaping.tools.slm.slm_drift_probe --exposure-ms <现定>

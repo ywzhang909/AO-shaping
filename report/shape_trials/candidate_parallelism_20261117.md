@@ -112,5 +112,5 @@
 | #234 zernike_block 迁移实施报告 | OPEN | **保持 OPEN** | 实施提交 `d7692534` 在 `feat/zernike-block-transfer` 分支，未合入 master，且无实验实测 |
 | #235 零级中心口径与 shift_phase 一致性 | OPEN | **保持 OPEN** | 零级中心已可选（提交 `0fd76e44`），但实验方向门槛未执行，实测未验收 |
 
-实验 P1+P2 计划（`docs/dev/hw_direction_test_plan_20261117.md`）等待激光恢复后执行；
+实验 P1+P2 计划（`../../docs/dev/hw_direction_test_plan_20261117.md`）等待激光恢复后执行；
 在方向门槛与实测验收通过前，不关闭任何硬件 / 迁移类 issue。

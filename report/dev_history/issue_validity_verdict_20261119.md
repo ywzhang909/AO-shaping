@@ -4,7 +4,7 @@
 > **生成脚本**: 人工撰写，无生成脚本
 > **数据/关联脚本**: [`report/shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md`](../../report/shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md)
 > **数据/关联脚本**: [`report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md`](../../report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md)
-> **数据/关联脚本**: [`docs/dev/agent_notes_20261119.md`](agent_notes_20261119.md)
+> **数据/关联脚本**: [`../../docs/dev/agent_notes_20261119.md`](agent_notes_20261119.md)
 > **运行环境**: 离线分析 + 一次只读设备自检（见 §6）；未开激光、未下发相位、未取数。判定结论不依赖自检数据。
 > **说明**: 汇总上下文 7 个 issue 的有效性判定、离线改进证据边界与实验前置条件。逐条判定的权威记录为对应 GitHub issue 的置顶评论；本文件是仓库内可核对的汇总。
 <!-- provenance:end -->
@@ -34,7 +34,7 @@
 
 - **历史数据已优先复查并二次重算**：B（80/24/10）、A（56/12/10）会话、Anchored M3、absolute_fidelity_12bit、单模屏/ladder、issue238 灰度与二值 run1 均已核对。**更正**：历史归档**包含** measured-vs-target 配对帧（`raw_frames` + `target` + `core` + `camera_xy`），此前「缺配对目标形状帧」的说法失实；已用生产函数离线重算，结论见 [`historical_measured_shape_metrics_reanalysis_20261119.md`](historical_measured_shape_metrics_reanalysis_20261119.md)。
 - **采集/验收脚本已备且离线验证**：`scripts/slm/validate_transfer_shapes_hardware.py`（11 mock 测试；`--plan-only` 冒烟 exit 0、只生成 plan.json、无锁）、`scripts/slm/replay_transfer_shapes_hardware.py`（16 mock 测试、强制 `--out`/`--exposures`）、`protocol.target_intensity_rmse`（8 单测）、`scripts/slm/refit_transfer_forward.py`（13 测试通过）。两外壳 `--execute` **从未在真实设备执行**。
-- **docs/dev 计划已写好**：`report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md`（§4 阈值/坐标/曝光全部待现场预注册）、`transfer_mil_hardware_plan_20261118.md` §9–§11、`docs/dev/next_experiment_plan_20261203.md` §2.1 T-H（原 #238 定标项）、§2.1 T-A（原 #247 几何/映射项）。
+- **docs/dev 计划已写好**：`report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md`（§4 阈值/坐标/曝光全部待现场预注册）、`transfer_mil_hardware_plan_20261118.md` §9–§11、`../../../beam-shaping/logs/daily/next_experiment_plan_20261203.md` §2.1 T-H（原 #238 定标项）、§2.1 T-A（原 #247 几何/映射项）。
 - **三项实测门禁缺口**（§11.3，**已按本轮重算更正**）：(a) 阈值仍未预注册，历史 RMSE 有值但用 `floor=0` 不合规、不可作验收评分；(b) 带锁 replay 端到端未跑；(c) 历史配对 CCD 目标形状对比**存在**（见重算文档），但非新鲜独立采集、绝对保真度未达标。任何模型 loss/预测指标都不替代独立 CCD 证据。
 
 ## 4. 实验 blockers（仅用户可解除）
@@ -79,7 +79,7 @@
 
 **#249 — call_graph 双 JSON 函数 span 漂移（12→40→47 三连涨、无 CI 守卫）：判定有效，已修复。**
 
-- 实测复现：`docs/dev/call_graph_wiki/raw/assets/call_graph.json` 与 `call_graph_final.json` **逐字节一致**（234,184 bytes、indent=1、CRLF + 尾换行）；全量 AST 对拍按 `(file, qualname)` 匹配 **checked=190、stale=45**（issue 报 47，差异来自匹配启发式：另有 4 个节点定义已外提/删除，无法对拍）。`runner_common` 的 8 个 span 经基线核对为 **BASE-ALREADY-STALE**，本窗口 #205 外提只是整体平移。
+- 实测复现：`../../docs/dev/call_graph_wiki/raw/assets/call_graph.json` 与 `call_graph_final.json` **逐字节一致**（234,184 bytes、indent=1、CRLF + 尾换行）；全量 AST 对拍按 `(file, qualname)` 匹配 **checked=190、stale=45**（issue 报 47，差异来自匹配启发式：另有 4 个节点定义已外提/删除，无法对拍）。`runner_common` 的 8 个 span 经基线核对为 **BASE-ALREADY-STALE**，本窗口 #205 外提只是整体平移。
 - 修复（对应 issue 推荐档 **A + B**）：脚本按 AST 实测 span **重钉 45 处**，两份 JSON 同步写回，`stale→0`；序列化保持原格式（`ensure_ascii=False, indent=1`、CRLF、尾换行），双文件仍逐字节一致、节点数 215 不变、`git diff` 仅 `lineno`/`end` 两类行（各 89 行）。
 - CI 守卫（issue 档 B）：在 `tests/ao_shaping/test_conventions.py` 新增 `test_call_graph_json_function_spans_track_source`，对双 JSON 一致性 + 每个可解析节点的 span 做 **零漂移** 门禁（checked≥180）。4 个外提/删除节点列入具名豁免并注释迁移出处。正向 1 passed；注入人工漂移的负向测试证实能捕获。此前 `test_wiki_source_citations_land_on_definitions` 只读 `.md` front-matter、完全不读 JSON，是三连涨无人发现的原因。
 
@@ -96,9 +96,9 @@
 ### 7.3 2026-11-23 追加：P3/P4 重路由、映射状态收窄与三处计划回填
 
 本节只汇总当日**已落盘**的判读，不新增判据。当日两个实验系统窗口（效率匹配 16 帧、#247 波形判别 60 帧）均一次性 open/close 并正常释放设备与锁；其余条目全为零设备离线。结果原文见
-`docs/dev/hw_window_20261123_efficiency_match_prereg.md` §8、
-`docs/dev/hw_window_20261123_issue247_waveform_prereg.md` §7 与
-`docs/dev/agent_notes_20261123.md`。
+`../../docs/dev/hw_window_20261123_efficiency_match_prereg.md` §8、
+`../../docs/dev/hw_window_20261123_issue247_waveform_prereg.md` §7 与
+`../../docs/dev/agent_notes_20261123.md`。
 
 **判定变更（相对 §1 与 §7.1）**
 
@@ -118,7 +118,7 @@
 
 **计划文档状态回填（本轮改的）**：
 
-- 效率匹配旧计划新增 §9「2026-11-23 采集后结果回填」（只记结果，§8 的采集前修订节逐字不改）；该计划有效项已并入 `docs/dev/next_experiment_plan_20261203.md` §2.1 T-B，原文件删除。
-- issue247 映射校验旧计划文首加执行指针（其 15 图样设计已由 11-23 窗口执行，结论改写在其预注册 §7）；该计划已并入 `docs/dev/next_experiment_plan_20261203.md` §2.1 T-A。
-- 旧合并计划 §2 增补 K 加速筛选行、P3 行补 P3-1 结果；该计划已并入 `docs/dev/next_experiment_plan_20261203.md` §2.1 T-C / T-G。
+- 效率匹配旧计划新增 §9「2026-11-23 采集后结果回填」（只记结果，§8 的采集前修订节逐字不改）；该计划有效项已并入 `../../../beam-shaping/logs/daily/next_experiment_plan_20261203.md` §2.1 T-B，原文件删除。
+- issue247 映射校验旧计划文首加执行指针（其 15 图样设计已由 11-23 窗口执行，结论改写在其预注册 §7）；该计划已并入 `../../../beam-shaping/logs/daily/next_experiment_plan_20261203.md` §2.1 T-A。
+- 旧合并计划 §2 增补 K 加速筛选行、P3 行补 P3-1 结果；该计划已并入 `../../../beam-shaping/logs/daily/next_experiment_plan_20261203.md` §2.1 T-C / T-G。
 - 本文件 §1 的 #236/#238/#247 行加「2026-11-23 更新」指针。

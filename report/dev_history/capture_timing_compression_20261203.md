@@ -68,6 +68,6 @@
 
 ## 5. 结果分析（与物理预测模型重拟合状态）
 
-见 `docs/dev/train_split_forward_model_refit_20261203.md`：冻结帧稳定判据的结论不变；
+见 `../../docs/dev/train_split_forward_model_refit_20261203.md`：冻结帧稳定判据的结论不变；
 物理预测 `refit_transfer_forward.py` 缺少合法 `frozen_parameters.json` 基座，无法用于本 lane；
 已改用 train 划分重建经验响应矩阵 `R`，结果见该文档。

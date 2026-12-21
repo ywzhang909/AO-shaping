@@ -405,12 +405,12 @@ cpu 1834.2 ms（7.43×），端点相位最大差 1.7e-3 rad（0.27 灰阶）。
 
 - 修复后实验验收（§2.4 / §2.5）的文档提交：`19c3873d`（只含本文件，+85 行）。
   `agent_notes_20261128.md` 当时持有他车道未提交的「多形状 pilot」hunk，按
-  `docs/dev/shared_worktree_git_playbook.md` §3 整文件让渡，本次未改动该文件。
+  `../../docs/dev/shared_worktree_git_playbook.md` §3 整文件让渡，本次未改动该文件。
 
   五个 blob 均 `ast.parse`（.py）通过、CRLF=0、无 BOM；`ruff check` 对本轮四个文件 exit 0；
   聚焦 pytest（`test_closed_loop_shaping.py` + `test_collect_closed_loop_timing_20261127.py`）
   `--import-mode=importlib` **52 passed**。
-  索引侧构造 blob 的做法见 `docs/dev/shared_worktree_git_playbook.md`（本文件 §3.D 记录了按 hunk
+  索引侧构造 blob 的做法见 `../../docs/dev/shared_worktree_git_playbook.md`（本文件 §3.D 记录了按 hunk
   提交时撞上的 HEAD 不可解析缺陷）。`8e0b2c74` 用临时索引（`GIT_INDEX_FILE`）提交，主索引里
   其他车道已暂存的 48 个文件未被卷入；提交后已把这四个路径的主索引条目对齐到新 HEAD，
   工作树中他车道改动原样保留。

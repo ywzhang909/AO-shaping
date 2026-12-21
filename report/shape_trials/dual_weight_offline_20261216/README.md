@@ -27,7 +27,7 @@
 
 ### 1.1 依据与边界
 
-设计口径来自 `docs/dev/plans/issue266_closed_loop_dual_weight_design_20261212.md` §2.2、§4、§5.1；往返口径修复针对 `scripts/slm/offline_sota_bench_20261210.py` 的 `Case`。本轮只执行离线层；设备层受 SLM #1 硬件放行与光瞳内门控约束，不在本轮范围。
+设计口径来自 `../../../../../../../../beam-shaping/logs/plans/issue266_closed_loop_dual_weight_design_20261212.md` §2.2、§4、§5.1；往返口径修复针对 `scripts/slm/offline_sota_bench_20261210.py` 的 `Case`。本轮只执行离线层；设备层受 SLM #1 硬件放行与光瞳内门控约束，不在本轮范围。
 
 - **A 权（相位优化）**：`DifferentiableUniformityOptimizer` 在 `FrozenDefocusForward` 上做可微步，目标为方形均匀度掩膜；每轮以 `gs_seed` 得同一起点，固定随机种子生成 8 个同分布平滑扰动起点，每步记录 `policy_cv` 并检查逐步单调性。
 - **B 权（正向预测）**：`PhysicalForwardFit` 经既有拟合入口 `fit.main()` 做 8 步物理重拟合，输出独立目录，不调用共享 `latest` 发布。

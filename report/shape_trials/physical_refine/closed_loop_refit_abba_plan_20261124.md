@@ -13,7 +13,7 @@
 
 > **重建说明（2026-11-24）**：本文件为被并发车道删除且不可恢复文档的**忠实重建**。口径直接取自
 > 总账 §8 PSF/refit 行、`report/shape_trials/physical_refine/device_session_reuse_20261124.md`
-> （"A/B–ABBA 主实验"、A/B 主实验与 ABBA 判定、默认路径逐字节不变）与清单 `docs/dev/hw_capture_script_inventory_20261124.md`
+> （"A/B–ABBA 主实验"、A/B 主实验与 ABBA 判定、默认路径逐字节不变）与清单 `../../../../../software-infra/logs/daily/hw_capture_script_inventory_20261124.md`
 > （ABBA 回放 CLI 契约；"静态 PSF 双门与 refit 实测闭环收益是两个实验"）。未新增任何未记录的口径。
 
 ## 1. 目的与边界

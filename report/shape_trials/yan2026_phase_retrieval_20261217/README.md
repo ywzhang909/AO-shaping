@@ -12,7 +12,7 @@
 <!-- provenance:end -->
 
 > 本报告由`scripts/phase_retrieval/build_report.py`从已保存产物自动生成；数值与哈希以`data/debug/yan2026_phase_retrieval/`为准。
-> 计划与协议：`docs/dev/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md`；证据索引：`data/debug/yan2026_phase_retrieval/evidence_index.json`。
+> 计划与协议：`../../../../../../../../beam-shaping/logs/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md`；证据索引：`data/debug/yan2026_phase_retrieval/evidence_index.json`。
 > **页面**: <http://127.0.0.1:3425/a/ih5qmj7hgind5fslohiubezsju/>
 
 ## 摘要
@@ -285,7 +285,7 @@
 
 ### 摘要
 
-按冻结补充协议（`docs/dev/plans/issue270_recover_phase_bench_frozen_supplement_20261220.md`）在用户显式放行下占用 bench 一次，仅验冻结门认证的 `recover_phase`（已知相位上屏→CCD远场→冻结模型恢复），不复测 `design_phase`、不改门禁。采集脚本 A-B-B-A 序列 20 帧、曝光 0.025ms、全程无饱和、设备锁与 SLM/相机干净释放、冷却 210s。发现采集脚本文件名碰撞缺陷：A-B-B-A 第二轮 `zern/half/black` 写入首轮同名文件，7 帧原始字节被覆盖，完整 20 帧逐帧哈希门禁如实失败（退出码 1）。以 13 帧哈希真实匹配的留存原始帧（无像素改动、逐帧 SHA 校验仍生效）派生目录完成冻结分析：三探头 measured 与同采样 simulated control 几乎一致，且均不优于零相位零假设。**结论：机上结果不支持 FourierGSNet 具备实机 `recover_phase` 能力。**
+按冻结补充协议（`../../../../../../../../beam-shaping/logs/plans/issue270_recover_phase_bench_frozen_supplement_20261220.md`）在用户显式放行下占用 bench 一次，仅验冻结门认证的 `recover_phase`（已知相位上屏→CCD远场→冻结模型恢复），不复测 `design_phase`、不改门禁。采集脚本 A-B-B-A 序列 20 帧、曝光 0.025ms、全程无饱和、设备锁与 SLM/相机干净释放、冷却 210s。发现采集脚本文件名碰撞缺陷：A-B-B-A 第二轮 `zern/half/black` 写入首轮同名文件，7 帧原始字节被覆盖，完整 20 帧逐帧哈希门禁如实失败（退出码 1）。以 13 帧哈希真实匹配的留存原始帧（无像素改动、逐帧 SHA 校验仍生效）派生目录完成冻结分析：三探头 measured 与同采样 simulated control 几乎一致，且均不优于零相位零假设。**结论：机上结果不支持 FourierGSNet 具备实机 `recover_phase` 能力。**
 
 ### 任务项与判定
 

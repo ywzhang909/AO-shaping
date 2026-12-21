@@ -211,12 +211,19 @@ def _report_markdown() -> list[Path]:
 
     ``report/AGENTS.md`` is the *layout spec* for the report tree, not a
     report -- it carries no provenance block and is never regenerated.
+
+    ``report/<topic>/logs/**`` holds the chronological process ledger (daily
+    notes, experiment plans, pre-registration archives). Like ``report/README.md``
+    and ``report/AGENTS.md`` it is exempt: a running log makes no load-bearing
+    conclusion, so it is not provenance corpus and must not be forced to carry a
+    provenance header or resolve every link.
     """
     skip = {"report/README.md", "report/AGENTS.md"}
     return [
         p
         for p in sorted(REPORT_DIR.rglob("*.md"))
         if p.relative_to(REPO).as_posix() not in skip
+        and "/logs/" not in p.relative_to(REPO).as_posix()
     ]
 
 

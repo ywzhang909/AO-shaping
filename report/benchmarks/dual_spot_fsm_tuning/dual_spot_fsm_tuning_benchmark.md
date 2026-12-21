@@ -68,7 +68,7 @@
 
 CLI 已接受 `--hardware` / `--port` / `--baud`，但当前版本**不访问硬件**：传入这些参数只打印提示，整定仍在数字模型上完成。实验设备接入应按以下顺序：
 
-1. 先按 `docs/dev/hardware_discipline.md` 与 `libs/skills/ao-optical-path-calibration/SKILL.md` 确认光路与设备状态。
+1. 先按 `../../../docs/dev/hardware_discipline.md` 与 `libs/skills/ao-optical-path-calibration/SKILL.md` 确认光路与设备状态。
 2. 开环阶跃：在闭环外给 FSM 一个小幅阶跃（先在安全幅值内），同步记录误差响应时间序列与触发时刻。
 3. 用 `fit_fopdt_detailed(times, response, step_size, step_time=...)` 拟合并检查残差；残差过大时先排查光路/饱和，不要直接套公式。
 4. 用 `tune_from_step_response(..., method='cohen_coon')` 得到 `(P, I, D)`，经 `ControlWorker.set_pid(P, I, D)` 下发；首次实验从较小幅值起，密切监视误差与饱和。

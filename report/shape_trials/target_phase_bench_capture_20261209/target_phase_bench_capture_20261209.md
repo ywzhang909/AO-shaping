@@ -20,7 +20,7 @@
 
 ## 1. 采集计划与门禁冻结
 
-采集计划写入 `docs/dev/plans/issue265_target_phase_bench_evidence_20261209.md` 并绑定 GitHub issue #265（[采集] target→phase 命令相位台架证据级采集：冻结全帧 E(0) 分母 + 互异 blaze transfer（44 帧），标签 needs-hardware）。
+采集计划写入 `../../../../../../../../beam-shaping/logs/plans/issue265_target_phase_bench_evidence_20261209.md` 并绑定 GitHub issue #265（[采集] target→phase 命令相位台架证据级采集：冻结全帧 E(0) 分母 + 互异 blaze transfer（44 帧），标签 needs-hardware）。
 
 ### 1.1 44 帧方案
 
@@ -57,7 +57,7 @@
 
 ## 2. 设备占用与时间线
 
-按 `docs/dev/hardware_discipline.md` 报告占用与释放。设备声明：SLM #1 Santec SLM-200（10-bit，2π=993 @1064 nm）/ CCD Daheng MER2-507（sn `FJB24112232`，169.254.220.100，链路本地直连；192.168.0.11 实测不可达已作废）/ 1064 nm 激光。主测相机按序列号确定，不使用 IP。
+按 `../../../docs/dev/hardware_discipline.md` 报告占用与释放。设备声明：SLM #1 Santec SLM-200（10-bit，2π=993 @1064 nm）/ CCD Daheng MER2-507（sn `FJB24112232`，169.254.220.100，链路本地直连；192.168.0.11 实测不可达已作废）/ 1064 nm 激光。主测相机按序列号确定，不使用 IP。
 
 | 时刻（本地） | 事件 | 证据 |
 |--------------|------|------|

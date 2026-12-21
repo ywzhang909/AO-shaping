@@ -7,7 +7,7 @@
 > **说明**: 读 data/zernike_correction/raw_scan_*.json
 <!-- provenance:end -->
 
-> **口径标注（人工补充，生成脚本重跑后需重新添加；权威见 `docs/dev/unified_shaping_measurement_standard_20261201.md` §8）**：
+> **口径标注（人工补充，生成脚本重跑后需重新添加；权威见 `../../../docs/dev/unified_shaping_measurement_standard_20261201.md` §8）**：
 > - **C1（25/28）**：判据为 `diag/A` 变异系数 <15% 且过原点拟合 R²>0.98（`raw_scan_20260916_003515.json`）。与 `zernike_response_matrix_report` 的 26/28（CV<15% 且方向余弦>0.9）判据不同，**不互斥、不取代**。
 > - **C2（10.2%）**：闭环 RMS 降幅，2026-09-16 小信号验证的中间状态，**已被 42.1% 取代**，不得作为现行结论引用。
 

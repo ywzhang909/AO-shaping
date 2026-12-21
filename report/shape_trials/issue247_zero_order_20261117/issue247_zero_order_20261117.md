@@ -96,5 +96,5 @@ defocus+ 中心 (866,1254)、峰值 32536 counts/ms；defocus− 中心 (870,125
 2. **不可跳过的一步**：物理预测模型必须匹配 §4.2 的 +88.54° 旋转映射（含 1.086 轴间尺度比），否则任何
    基于模型的零级校正都会把 panel-x 的校正加到 CCD-y 上，越校越偏。
 3. **本轮不启用硬件零级校正**：先在模型里对齐映射并用离线帧回验，再进入闭环。
-4. 短期实验计划见 `docs/dev/next_hw_plan_transfer_candidates_issue247_20261117.md`；相关方向诊断见
+4. 短期实验计划见 `../../../docs/dev/next_hw_plan_transfer_candidates_issue247_20261117.md`；相关方向诊断见
    [`model_direction_hw_20261117`](../model_direction_hw_20261117/model_direction_hw_20261117.md)。

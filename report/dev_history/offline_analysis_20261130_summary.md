@@ -78,7 +78,7 @@
 
 ## 3. 下一实验条件清单（需书面许可后执行）
 
-> 本节是「具备立即实验条件」的判据。全部为离线可核实项 + 实验时记录项；**设备连通性检查在获得许可后按 `docs/dev/hardware_discipline.md` 执行**。
+> 本节是「具备立即实验条件」的判据。全部为离线可核实项 + 实验时记录项；**设备连通性检查在获得许可后按 `../../docs/dev/hardware_discipline.md` 执行**。
 
 ### 3.1 B-1 单模响应标定（A5/A7 的实验闭环）
 
@@ -87,7 +87,7 @@
 | 物理预测模型 | `data/debug/slm_transfer/defocus_forward_20261107_focus_r2_fit/forward_fit.json` 的 `models.M1_defocus`（`ramp_matrix` 同文件） | `response_ratio.json.config` |
 | 相位约定 | `phase_sign = −1.0`、`phase_sign_scope = "command"`，crop 128×128 以 `origin` 为中心 | `direction_model_variants_20261112.py` |
 | 模式 | Z5–Z11 共 7 个 | `response_ratio.json.config.modes` |
-| 幅度 | `+0.10 / −0.10 rad`（单档即可；三档仅用于线性检查） | `docs/dev/closed_loop_offline_analysis_20261128.md` B-1 |
+| 幅度 | `+0.10 / −0.10 rad`（单档即可；三档仅用于线性检查） | `../../docs/dev/closed_loop_offline_analysis_20261128.md` B-1 |
 | 帧数 | 每相位 **5 帧** | B-1 |
 | 重复 | **ABBA 交替 6 次重复**，`±` 两相位紧邻交替以压漂移 | B-1 + A5 结论 |
 | 曝光 | 记录每相位 `exposure_ms`；不得饱和（`saturation_pixels = 0`）；建议按 P0-1 经验在 0.10–0.12 ms 区间取不饱和档 | `response_ratio.json` rows |

@@ -210,8 +210,8 @@ $env:PYTHONPATH='src;scripts/slm'
 
 1. 光路与设备标定规范：`libs/skills/ao-optical-path-calibration/SKILL.md`。
 2. 衍射效率与可搬光分母规范：`libs/skills/ao-diffraction-efficiency/SKILL.md`。
-3. 迁移学习规范：`libs/skills/slm-mil-transfer/SKILL.md`；`docs/slm/slm_mil_transfer_methodology.md`。
-4. 路线与模型现状：`docs/dev/shaping_route_model_report_20261212.md`。
+3. 迁移学习规范：`libs/skills/slm-mil-transfer/SKILL.md`；`../../../docs/slm/slm_mil_transfer_methodology.md`。
+4. 路线与模型现状：`../../../../../beam-shaping/logs/daily/shaping_route_model_report_20261212.md`。
 5. 网络离线报告：`report/shape_trials/target_phase_net_20261214/README.md`。
 6. 离线反演基准：`report/shape_trials/offline_sota_bench_20261210/README.md`，既有结论提交246baa1b。
 7. 离轴实测：`data/debug/target_phase_offzero_20261211/live/capture_manifest.json`，包括曝光阶梯、冻结分母与双CV字段。

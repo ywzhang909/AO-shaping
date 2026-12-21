@@ -177,7 +177,7 @@
 - **H2 判据**：`mean(measured_score_B) ≤ mean(measured_score_A) − 2×SEM`，SEM 由每个变体的 6 次重复实测得到；否则判「无差别」。
 - **H3 记录**：每个变体 `measured_score`、`window_fraction`、peak、centroid、相位 rms/max、饱和像素比例、曝光、`DeviceLock` 占用与释放、commit id。
 - **H4 停止条件**：6 次重复后 |Δ| < 2×SEM 即停止，不再追加轮次；单次会话沿用 8 轮上限。
-- **H5 设备**：SLM #1 + 相机 `daheng:0`，`DeviceLock` 必须获取并在结束时释放；按 `docs/dev/hardware_discipline.md` 在回复中报告占用/释放。参考时长：本次会话 `lock.held_s = 89.241`，A/B 计划约 15–20 min。
+- **H5 设备**：SLM #1 + 相机 `daheng:0`，`DeviceLock` 必须获取并在结束时释放；按 `../../docs/dev/hardware_discipline.md` 在回复中报告占用/释放。参考时长：本次会话 `lock.held_s = 89.241`，A/B 计划约 15–20 min。
 
 ---
 
@@ -200,4 +200,4 @@
 1. **r01 的起点相位未落盘**，无法重放 r01 的候选生成（`predicted_score` 1075.1 未核对）。若需要，可在下次会话开始时把 `config.start_phase` 一并写入 `session/`。
 2. **单帧噪声底借用 11-24 采集**（同曝光 0.05 ms、同网格，但光路状态可能与 11-28 不同）。更可靠的做法是本次会话内做一次「同相位连测 5 帧」标定（F5）。
 3. `adaptation="alignment"` 下 `defocus_diopter` 等形状参数全程冻结，形状误差只能被平移/辐射吸收；是否需要放开一项（如 `defocus_diopter`）应由 O4 的离线消融决定，而非现场试。
-4. 本次未改动任何生产代码与原始数据；`docs/dev/agent_notes_20261128.md` 因其他车道 hunk 未触碰。
+4. 本次未改动任何生产代码与原始数据；`../../docs/dev/agent_notes_20261128.md` 因其他车道 hunk 未触碰。

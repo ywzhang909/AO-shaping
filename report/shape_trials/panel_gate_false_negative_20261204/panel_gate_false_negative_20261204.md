@@ -31,7 +31,7 @@
 | 第 1 次（13:16Z） | `data/debug/panel_double_read_gate_20261204/20261204T131654Z/` | `1` | `false` | 两次读均 `[identity.display_info, state.displayed_memory_number]` |
 | 第 2 次（13:42Z，断电重启后） | `data/debug/panel_double_read_gate_20261204/20261204T134224Z/` | `1` | `false` | 两次读均 `[identity.display_info, state.displayed_memory_number]` |
 
-两次失败中 `addressing_fingerprint` 均逐位等于冻结基线，`detail = "readout 1 not ok"`。即：门禁失败**唯一**由 `displayed_memory_number` 读回 NG 引起（`identity.display_info` 为已知容忍项，不构成失败原因；见 §2）。这直接阻塞了后续 run7/E1 采集（`docs/dev/pupil_b_retest_checklist_20261203.md`）。
+两次失败中 `addressing_fingerprint` 均逐位等于冻结基线，`detail = "readout 1 not ok"`。即：门禁失败**唯一**由 `displayed_memory_number` 读回 NG 引起（`identity.display_info` 为已知容忍项，不构成失败原因；见 §2）。这直接阻塞了后续 run7/E1 采集（`../../../docs/dev/pupil_b_retest_checklist_20261203.md`）。
 
 > 注：另有 13:50Z 的一次门禁尝试（`data/debug/panel_double_read_gate_20261204/20261204T135023Z_after_powercycle/`）因在 USB 口更换期间启动、进程挂死在 SDK 中而被终止，**不计入 P0 结果**，不作为失败证据。
 

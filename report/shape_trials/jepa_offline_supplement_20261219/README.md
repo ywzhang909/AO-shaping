@@ -15,8 +15,8 @@
 **日期**：2026-12-19
 **主报告**：任务A见`../jepa_offline_task_a_slm_shaping_20261218.md`，任务B见`../jepa_offline_task_b_dm_wfless_20261218.md`
 **独立复核**：见`../jepa_offline_verification_20261219/README.md`
-**文献调研**：见`docs/slm/jepa_sota_survey_20261217.md`
-**冻结协议**：见`docs/slm/jepa_offline_protocol_20261217.md`
+**文献调研**：见`../../../../../beam-shaping/logs/daily/jepa_sota_survey_20261217.md`
+**冻结协议**：见`../../../../../beam-shaping/logs/daily/jepa_offline_protocol_20261217.md`
 **原始产物**：`data/debug/jepa/supplement_task_a_disturbances/`、`data/debug/jepa/supplement_task_b_disturbances/`
 
 ---

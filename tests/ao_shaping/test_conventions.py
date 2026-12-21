@@ -95,7 +95,12 @@ _HIGHER_LAYERS = ("algorithm", "drivers", "optimizer", "runners", "gui", "tools"
 #: 2026-10-05 so reports are not mixed with device documentation). It is listed
 #: wholesale rather than per-topic: it is entirely records, it is not scanned by
 #: ``_LIVE_DOCS`` below, and enumerating its ~30 topics here would rot on the
-#: first report added after this edit.
+#: first report added after this edit. The process ledger now lives at
+#: ``report/<topic>/logs/{daily,plans,archive}/`` (moved out of ``docs/logs/``),
+#: so the wholesale ``report/`` marker already covers it: substructure matching
+#: puts every ``report/**/logs/**`` path in the historical class, and
+#: ``_LIVE_DOCS`` only globs ``docs/*.md`` / ``src`` / ``scripts`` -- never
+#: ``report/`` -- so the ledger is never treated as live instruction.
 #:
 #: ``docs/dev/`` qualifies for the same reason: it holds the completed half of the
 #: ledger (``todo_archive.md``), which documents *why* the tree looks the way it
@@ -2015,10 +2020,11 @@ def test_the_utils_leaf_layer_never_binds_a_native_sdk() -> None:
 
 
 _MD_SKIP = re.compile(
-    # .kilo = a nested agent worktree (a second full checkout, gitignored => invisible
-    # to CI). Scanning it reported offenders CI cannot reproduce and that belong to
-    # another session's tree.
-    r"(^|/)(call_graph_wiki|node_modules|\.venv|__pycache__|\.git|\.kilo)(/|$)"
+    # .kilo/.slim/.worktrees = nested agent worktrees (a second full checkout,
+    # gitignored => invisible to CI). Scanning them reported offenders CI cannot
+    # reproduce, and a concurrent lane's checkout also raises PermissionError mid-scan.
+    # They belong to another session's tree, not this one.
+    r"(^|/)(call_graph_wiki|node_modules|\.venv|__pycache__|\.git|\.kilo|\.slim|\.worktrees)(/|$)"
 )
 _MD_FENCE = re.compile(r"^\s*(```|~~~)")
 _MD_SEP_ROW = re.compile(r"^\|[\s:|-]*-[\s:|-]*\|?\s*$")
@@ -2560,7 +2566,7 @@ _DOC_LINE_ANCHORS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
         ("except BaseException as _exit_exc",),
     ),
     (
-        "docs/issues_report.md",
+        "report/software-infra/logs/daily/issues_report.md",
         "| `IDEAL_SPOT_RADIUS` |",
         "src/ao_shaping/optimizer/wfless/slm_zernike_pib.py",
         # indented form: the bare name also appears in five call sites, which cannot be pinned

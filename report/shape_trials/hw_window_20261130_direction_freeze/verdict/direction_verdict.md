@@ -20,7 +20,7 @@
 | `grating_*` 轴判定 `grating_axis_mode` | True |
 | 是否预注册原判据 | False |
 
-口径说明：`prereg_col` = 预注册 §2「参考角」原样（panel-x → 0°）；`p0b_row` = 同一表 P0-b 行口径（panel-x → CCD row，`(dr,dc) ∝ (+k_col,+k_row)`）。两者相差 90°，属预注册缺陷 #2（`docs/dev/hw_window_20261130_direction_freeze_prereg.md` §11.3），阈值、容差、参考位移均未改动。`grating_axis_mode=true` 时 `grating_*` 只按轴（mod 180°）判定，因其 ±1 级等亮、带符号角无意义。
+口径说明：`prereg_col` = 预注册 §2「参考角」原样（panel-x → 0°）；`p0b_row` = 同一表 P0-b 行口径（panel-x → CCD row，`(dr,dc) ∝ (+k_col,+k_row)`）。两者相差 90°，属预注册缺陷 #2（`../../../../docs/dev/hw_window_20261130_direction_freeze_prereg.md` §11.3），阈值、容差、参考位移均未改动。`grating_axis_mode=true` 时 `grating_*` 只按轴（mod 180°）判定，因其 ±1 级等亮、带符号角无意义。
 
 ## 输入与阈值
 
@@ -32,7 +32,7 @@
 
 | 阈值 | 值 | 来源 |
 |---|---|---|
-| 单探针夹角容差 `DEG_TOL_DEG` | 15.0° | `docs/dev/hw_window_20261130_direction_freeze_prereg.md` §2 A 行 |
+| 单探针夹角容差 `DEG_TOL_DEG` | 15.0° | `../../../../docs/dev/hw_window_20261130_direction_freeze_prereg.md` §2 A 行 |
 | 两列夹角容差 `ANGLE_TOL_DEG` | 2.0° | `issue247_axis_map_solve_20261121.py:62-68` `FREEZE_RULES`；预注册 §2 B |
 | 两轴期望夹角 | 88.544° | 同上 |
 | pitch 比窗口 | [0.98, 1.05] | 预注册 §2 A（照抄冻结规则） |

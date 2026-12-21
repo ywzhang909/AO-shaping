@@ -47,14 +47,14 @@
 | 极性约定 | `phase_sign=+1`（历史）vs `−1`（硬件实测）；`+1` 作用域连同载波/倾斜一起取反，与硬件不一致，未解决 | `report/shape_trials/forward_model_polarity/forward_model_polarity_20261107.md` |
 | 低频结构自由度 | 模型补入 `lowfreq_gain` / `lowfreq_sigma_panel_px`（σ=12 panel px），修正族间 CV 系统性错判 | `report/shape_trials/lowfreq_structure_refit_20261203.md` |
 
-**拟合与验证指标口径**（三段式，`docs/dev/_archive/forward_model_judgement_docs/unified_shaping_measurement_standard_20261201.md` §4.1）：
+**拟合与验证指标口径**（三段式，`../../../../../../../../device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md` §4.1）：
 
 - **A 图像项（像不像）**：Pearson `correlation`（声明掩膜）、`relative_l2`、`masked_cv`（掩膜内 std/mean）、`masked_energy_fraction`。
 - **B 差分项（能不能用来做梯度）**：同方向同幅值的 ± 扰动差分，`diff_cosine ≥ 0.8`、`β ∈ [0.75, 1.25]`、`diff_snr ≥ 6`、两块一致性。
 - **C 能量项（有没有骗过判据）**：掩膜净能量（命名分母）、无饱和、参考漂移在预注册容限内。
 - **噪声分辨门**（独立、不可换算）：`relative_l2` 变化 0.20、`correlation` 0.5、相对强度变化 2×10⁻³。
 
-> 约定：A 通过只说明外观相似；**B 未通过的方向不得用于大步梯度更新**；C 未通过时 A/B 的改善不得写成效率提升（`docs/dev/_archive/forward_model_judgement_docs/unified_shaping_measurement_standard_20261201.md` §4.1）。
+> 约定：A 通过只说明外观相似；**B 未通过的方向不得用于大步梯度更新**；C 未通过时 A/B 的改善不得写成效率提升（`../../../../../../../../device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md` §4.1）。
 
 ### 1.2 当前已确立的事实
 
@@ -222,10 +222,10 @@
 | 参考漂移 | 质心位移 ≤ 1.0 px | E1 新增预注册 |
 
 - **首次预注册冻结**：`report/shape_trials/direction_amplitude_abba_20261201/direction_amplitude_abba_20261201.md` §2.3（2026-12-01）原文「以下判据预注册冻结，不按数据回头调」；任一项不过 → `gradient_usable=false` 并附中文 `reasons`；幅值超出 `amp_bounds_rad=[0.03,0.10]` 打 `outside_verified_range`，仅描述、不进判定。
-- **不回溯本批**：该组门不回套 2026-12-01 批次（该批 E1 `β=1.375`、E2 `cos=0.724`，若套用会双双判负）；正因如此才需要 E1 的幅值扫描，而非改写阈值（`docs/dev/_archive/forward_model_judgement_docs/unified_shaping_measurement_standard_20261201.md` §4.1）。
+- **不回溯本批**：该组门不回套 2026-12-01 批次（该批 E1 `β=1.375`、E2 `cos=0.724`，若套用会双双判负）；正因如此才需要 E1 的幅值扫描，而非改写阈值（`../../../../../../../../device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md` §4.1）。
 - **β 三态（非改阈值）**：run7 增补 β 解析 95% CI 三态（`inside`/`low_confidence`/`outside`）：`diff_snr<6` 的块一律「低置信，待加帧、不判负」，只有 CI 整体落在 [0.75,1.25] 外才高置信判负（`report/shape_trials/run7_e1_analysis_20261207/run7_e1_analysis_20261207.md` §3）。
 - **建议版非标准**：`forward_model_review_20261201` §4 的 F01–F05 验收条件标为「下一阶段建议标准，应在新数据采集前冻结」，并非已通过的实验标准。
-- **禁止事后放宽**：`.../closed_loop_algorithm_offline_20261208T113203Z/` §1 与 `docs/dev/_archive/forward_model_judgement_docs/nuisance_prereg_20261208.md` §7 均明令「禁止事后放宽阈值或以补偿值做历史改判」。
+- **禁止事后放宽**：`.../closed_loop_algorithm_offline_20261208T113203Z/` §1 与 `../../../../../../../../device-calibration/logs/archive/nuisance_prereg_20261208.md` §7 均明令「禁止事后放宽阈值或以补偿值做历史改判」。
 
 ### 5.2 逐轮演化（run1 → run8）
 
@@ -387,7 +387,7 @@
 - `data/debug/pupil_geometry/20261211/pupil_geometry_decision.json`（光瞳几何决策：panel 模式、未裁定）
 - `data/debug/forward_origin_20261211/verification.json`（前向原点对齐离线验证）
 
-**判据/口径引用文档（`docs/dev/`）**
-- `docs/dev/_archive/forward_model_judgement_docs/unified_shaping_measurement_standard_20261201.md`（三段式 A/B/C 与噪声分辨门）
-- `docs/dev/_archive/forward_model_judgement_docs/transfer_strength_gate_preregistration_20261119.md`（强度门预注册，禁止事后回改阈值）
-- `docs/dev/_archive/forward_model_judgement_docs/nuisance_prereg_20261208.md`（禁止事后放宽阈值或以补偿值历史改判）
+**判据/口径引用文档（`../../../docs/dev/`）**
+- `../../../../../../../../device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md`（三段式 A/B/C 与噪声分辨门）
+- `../../../../../../../../device-calibration/logs/archive/transfer_strength_gate_preregistration_20261119.md`（强度门预注册，禁止事后回改阈值）
+- `../../../../../../../../device-calibration/logs/archive/nuisance_prereg_20261208.md`（禁止事后放宽阈值或以补偿值历史改判）

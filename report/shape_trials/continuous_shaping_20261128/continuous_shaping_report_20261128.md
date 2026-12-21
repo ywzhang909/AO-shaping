@@ -18,7 +18,7 @@
 （边长、面积、位置均可不同），系统沿路径点逐段闭环整形，每一次实际下发到 SLM 的相位
 都对应一次 CCD 采集与落盘记录，到达最终矩形后进入保持阶段持续闭环，直到手动停止。
 需求经三轮逐项确认（Q1–Q20 全部接受，每步停留默认 200 ms），接口契约见
-`docs/dev/continuous_shaping_contract_20261128.md`。
+`../../../docs/dev/continuous_shaping_contract_20261128.md`。
 
 2026-11-28 10:12 UTC 首次实验运行（SLM #1 + 大恒 cam 0，退出码 3）：路径点 0 跑满 9 轮未达标，
 `state=stopped`、设备正常释放。**瓶颈不在光路或采集链**。当场归因（偏置平台、损失被幅值
@@ -803,7 +803,7 @@ sum- ≈ 1.02e6`，能量守恒，纯粹从零级重分配到衍射级。脚本 
 1. **代码 + 契约 + 测试**：`defocus_forward_core.py`、`differentiable_defocus_uniformity.py`、
    `closed_loop_shaping.py`、`continuous_shaping.py`、`test_defocus_forward_registration.py`、
    `test_closed_loop_shaping.py`、`scripts/slm/derive_registration_checkpoint_20261128.py`、
-   `docs/dev/continuous_shaping_contract_20261128.md`、`docs/dev/module_inventory.md`。
+   `../../../docs/dev/continuous_shaping_contract_20261128.md`、`../../../docs/dev/module_inventory.md`。
 2. **本节报告**：`continuous_shaping_report_20261128.md`，在正文引用第 1 笔的 commit id
    （见下）。
 

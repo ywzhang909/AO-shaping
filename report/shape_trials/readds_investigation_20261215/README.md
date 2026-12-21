@@ -28,7 +28,7 @@
 | `docs/slm-200/SLMFuncDLL_Programmer's_Guide(v2.5).md` §3.2.25（1638–1674）、§3.2.17 `ReadMS`、§3.2.19 `ReadMR` | ReadDS 语义同上；`ReadMS` 读显示表中某槽的映射，`ReadMR` 读有效表范围；均为只读。 |
 | `src/ao_shaping/drivers/slm/santec/_slm_win.py:43-44、216-219` | `SLM_OK=0`、`SLM_NG=1`；`SLM_Ctrl_ReadVI` 绑定。 |
 | `src/ao_shaping/drivers/slm/santec/driver.py:1192-1199` | `get_displayed_memory_number()` 调 `SLM_Ctrl_ReadDS`，`ret != SLM_OK` 抛 `SantecError(code=ret)`；无重试、无自动写。 |
-| `src/ao_shaping/drivers/slm/santec/driver.py:176-181`、`src/ao_shaping/drivers/slm/AGENTS.md:104`、`docs/dev/coding_conventions.md:368` | 明确记载：`set_grayscale` 模式无内存槽显示时 ReadDS 返回 1 属正常；`read_current_slot()` 吞掉该错误返回 `None`。注意这条注释只解释 set_grayscale，不等同于诊断本机模式。 |
+| `src/ao_shaping/drivers/slm/santec/driver.py:176-181`、`src/ao_shaping/drivers/slm/AGENTS.md:104`、`../../../docs/dev/coding_conventions.md:368` | 明确记载：`set_grayscale` 模式无内存槽显示时 ReadDS 返回 1 属正常；`read_current_slot()` 吞掉该错误返回 `None`。注意这条注释只解释 set_grayscale，不等同于诊断本机模式。 |
 | `src/ao_shaping/drivers/slm/santec/driver.py:1491-1528` | `_display_memory()` → `SLM_Ctrl_WriteDS`；同槽重复 display 是固件 no-op，驱动会轮换槽位。 |
 | `src/ao_shaping/drivers/slm/santec/driver.py:1398-1427` | `set_grayscale()` → `SLM_Ctrl_WriteGS` 并清内存槽缓存；与内存槽显示是两条路径。 |
 | `src/ao_shaping/drivers/slm/santec/driver.py:2561-2584` | `_set_memory_mode()` → `SLM_Ctrl_WriteVI(1,mode)` 后 `ReadVI` 验证；`open()` 会调用它（日志实测），所以“open 成功”并不等于“没有经过任何写”。 |

@@ -184,7 +184,7 @@ cd D:\Projects\TIFO\AO-shaping
 
 ### 11.2 远场光斑实测变化
 
-![六盘远场光斑五帧对比](../../../data/debug/target_phase_net_machine_20261214/comparison_v4/figures/farfield_v4_comparison.gif)
+（远场五帧对比 GIF：`data/debug/target_phase_net_machine_20261214/comparison_v4/figures/farfield_v4_comparison.gif` 未入库）
 
 *图 7：当前 2f 光路上的机上实测远场，十字与星形各三盘、每盘 5 帧；红线为目标轮廓，青圈为零级盘（`r=40 px`）。图中光斑为 CCD 原始帧，不是仿真渲染。*
 
@@ -212,11 +212,11 @@ cd D:\Projects\TIFO\AO-shaping
 - 改进后实测效果：相对 `net`，`net_tto` 两组中位 `ee_roi` 由 `0.00042` 升至 `0.00051`、`target_pearson` 由 `0.3677` 升至 `0.5348`，`core_cv` 由 `0.14548` 微降至 `0.14476`；星形的 `core_cv` 由 `0.13556` 降至 `0.11155`。但逐例与组级联胜仍为 `0/10`、`false/false`，并未通过冻结门。
 - 逐迭代相位与预测远场回放如下，用于展示更新方向与收敛过程；**逐帧为离线模型预测，不是机上采集**，图内指标为模型空间可微损失项，不是冻结的机上裁定口径。
 
-![十字目标模型在环逐迭代回放（离线预测）](../../../data/debug/target_phase_net_machine_20261214/comparison_v4/net_tto_replay/gifs/net_tto_cross_iterations_small.gif)
+（十字逐迭代回放 GIF：`data/debug/target_phase_net_machine_20261214/comparison_v4/net_tto_replay/gifs/net_tto_cross_iterations_small.gif` 未入库）
 
 *图 8：十字目标迭代 `0–450` 的相位与预测远场（每 5 步抽 1 帧，离线模型预测，非实测）。*
 
-![星形目标模型在环逐迭代回放（离线预测）](../../../data/debug/target_phase_net_machine_20261214/comparison_v4/net_tto_replay/gifs/net_tto_star_iterations_small.gif)
+（星形逐迭代回放 GIF：`data/debug/target_phase_net_machine_20261214/comparison_v4/net_tto_replay/gifs/net_tto_star_iterations_small.gif` 未入库）
 
 *图 9：星形目标同一回放（离线模型预测，非实测）。回放末步相位与 v4 导出的 `net_tto` 相位数值一致：十字 RMS `4.42e-4 rad`、星形 RMS `2.59e-4 rad`，GPU 浮点非确定性导致非逐位相等。*
 
@@ -224,7 +224,7 @@ cd D:\Projects\TIFO\AO-shaping
 
 - 计划：对 2026-12-16 刀口复测中失败的原始平台判据，先用冻结剖面做平台增益模型化并重构为可测的几何覆盖＋平台残差判据；再把扫描起点内移到光瞳近侧边缘外 `250–500 px`、保留尾部平台，并以更宽窗口半宽与多帧平均压低噪声。阈值与样本量须在独立预注册中冻结并经人工批准后才可用于新采集；未获放行不得上机。
 - 改进后离线效果：平台增益模型把六窗平台残差压到接近噪声底（x `0.0117–0.0127`、y `0.0323–0.0338`），重构后的几何覆盖与平台残差判据六窗全部通过；但可分离性仍不满足（`corr(R,s)=-0.9736`、`s=129.96 px`），**不能据此推翻 v3 门失败**。在含实测噪声与经验平台起伏的合成中，扫描起点内移 `250–500 px` 后三组场景的半径与模糊宽度估计均通过可分离性判据，这只是采集设计依据，不是新的机上证据；多帧平均目标为噪声／跨窗跨度比 `<0.005`，亦待现场验证。
-- 依据：`docs/dev/plans/pupil_knife_v4_b2_plateau_model_note_20261217.md` 与 `scripts/slm/hwverify_pupil_knife_v4_plateau_b2_20261217.py`；原始冻结数据 `data/capture/pupil_knife_v3_20261216_retry/` 未改动。预注册与设备放行状态以 `docs/dev/plans/` 的最新文件为准。
+- 依据：`../../../report/beam-shaping/logs/plans/pupil_knife_v4_b2_plateau_model_note_20261217.md` 与 `scripts/slm/hwverify_pupil_knife_v4_plateau_b2_20261217.py`；原始冻结数据 `data/capture/pupil_knife_v3_20261216_retry/` 未改动。预注册与设备放行状态以 `../../../../../../docs/dev/plans/` 的最新文件为准。
 
 ### 12.3 仍未解除的边界
 

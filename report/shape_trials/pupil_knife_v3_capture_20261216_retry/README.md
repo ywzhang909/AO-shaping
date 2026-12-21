@@ -43,9 +43,9 @@
 
 冻结来源及 SHA256：
 
-- v3 预注册：`docs/dev/plans/pupil_centre_knife_recheck_prereg_v3_20261215.md`，SHA256 `4d67c2a48c2be9ef18756308a4c019cf79921e2e07cfa0d731c91417f0d14d63`
-- v2 预注册：`docs/dev/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md`，SHA256 `efb8157cd19e6b8c82fa4ebf44611d81080d6eb6b1821f0a22a2ad575053cbff`
-- 曝光锁定补充：`docs/dev/plans/pupil_centre_knife_recheck_exposure_lock_addendum_v3_20261216.md`，SHA256 `32389017228ce722012352e9eedc39a9f11001b6ae7510efbfe6e5c167a2a110`
+- v3 预注册：`../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v3_20261215.md`，SHA256 `4d67c2a48c2be9ef18756308a4c019cf79921e2e07cfa0d731c91417f0d14d63`
+- v2 预注册：`../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md`，SHA256 `efb8157cd19e6b8c82fa4ebf44611d81080d6eb6b1821f0a22a2ad575053cbff`
+- 曝光锁定补充：`../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_exposure_lock_addendum_v3_20261216.md`，SHA256 `32389017228ce722012352e9eedc39a9f11001b6ae7510efbfe6e5c167a2a110`
 - 冻结判据脚本：`scripts/slm/hwverify_pupil_knife_v3_20261215.py`，SHA256 `4377e026de01805921378aea55b169c36d7bb77800264d13a04c17e30b82f497`
 - 冻结 wrapper：`scripts/slm/hwverify_pupil_knife_v3_device_ready_20261215.py`，SHA256 `fdb66445c02e52c4ee487214ced0c9ec2d85901d9212c60b59ca8f26a3b15259`
 

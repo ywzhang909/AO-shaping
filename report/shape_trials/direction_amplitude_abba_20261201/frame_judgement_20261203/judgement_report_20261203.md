@@ -10,7 +10,7 @@
 > **说明**: 冻结判据（docs/dev/frame_stability_criterion_frozen_20261203.md，预登记提交 3129eeb8）对 run3/4/6/7 与 20261203 平相位批次的离线重判：σ_floor=0.0392、T_effect=3·σ_floor=0.1175，β 与方向余弦按重复数重采样的 bootstrap 95% CI，新旧门槛结论并列；物理预测模型重拟合因无 train 划分且 4 方向对 7 模式欠定而阻塞（见报告 §4）；md 正文围绕脚本输出的 JSON 证据撰写
 <!-- provenance:end -->
 
-判据：`docs/dev/frame_stability_criterion_frozen_20261203.md`（预登记，冻结提交 `3129eeb8`）。
+判据：`../../../../docs/dev/frame_stability_criterion_frozen_20261203.md`（预登记，冻结提交 `3129eeb8`）。
 本报告只读 npz/json，未占用 SLM 或 CCD，未修改原始数据。
 
 ## 1. 噪声底与效应门限

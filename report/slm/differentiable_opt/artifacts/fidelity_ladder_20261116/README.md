@@ -41,7 +41,7 @@
 
 ## 下一次设备会话的运行手册
 
-🔴 硬件纪律（`docs/dev/hardware_discipline.md`）：整个阶梯**只开/关一次** SLM + 相机
+🔴 硬件纪律（`../../../../../docs/dev/hardware_discipline.md`）：整个阶梯**只开/关一次** SLM + 相机
 （背靠背开关 SLM 会触发驱动冻结 `ReadSU=-1000`）；占用情况写进 `device_log.json`
 与 `ladder_summary.md` 的设备纪律块。
 

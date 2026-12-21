@@ -11,7 +11,7 @@
 - 允许改动的运行路径模块：`src/ao_shaping/tools/slm/transfer/{validate.py,acceptance_state.py,run_success.py,preflight.py,protocol.py}`、必要最小调用方、对应测试、独立新报告。
 - 明确不改：`fit.py`、`physical_forward_fit.py`、`scripts/_common/provenance.py`、`report/README.md`、历史报告与冻结阈值。
 - 共享工作树存在他车道未提交改动；本轮只改了一个测试文件（`tests/ao_shaping/tools/slm/transfer/test_acceptance_loop.py`，`git diff --stat` 为 68 行新增）。`fit.py`、`scripts/_common/provenance.py`、`report/README.md` 的既有改动未被触碰。
-- 报告写在 `docs/dev/` 而非 `report/`：`report/` 下新增 Markdown 必须同步 `scripts/_common/provenance.py::REPORTS` 与 `report/README.md`（见 `docs/dev/report_provenance.md`），与本轮“禁止改这两个文件”的约束冲突；放在 `docs/dev/` 可在守住约束的同时保留独立证据文件。
+- 报告写在 `../../docs/dev/` 而非 `report/`：`report/` 下新增 Markdown 必须同步 `scripts/_common/provenance.py::REPORTS` 与 `report/README.md`（见 `../../docs/dev/report_provenance.md`），与本轮“禁止改这两个文件”的约束冲突；放在 `../../docs/dev/` 可在守住约束的同时保留独立证据文件。
 
 ## 2. F01–F10 逐项结论与证据
 
@@ -26,7 +26,7 @@
 | F05 | **CLI 已接线**，无新增接线 | `fit.py:753` `--learn-psf`、`fit.py:757` `--psf-sigma-init`、`fit.py:759` `--psf-sigma-max`；`fit.py:650–653` 导出 `sigma_ccd_px` 到 `provenance.json` | `tests/ao_shaping/tools/slm/transfer/test_learn_psf.py`（本轮 232 项批次内通过） |
 | F06 | **去重原语已接线**，无新增接线 | `utils/image/direction_metrics.py:430` `direction_dedup`；`scripts/slm/direction_abba_design_20261201.py` 为消费入口 | `tests/ao_shaping/utils/image/test_direction_metrics.py`；`tests/ao_shaping/tools/slm/test_transfer_direction.py` |
 | F07 | **ABBA 统计已接线**，无新增接线 | `tools/slm/transfer/direction.py:16` `analyze`（`workflow.py` 有 4 处调用）；`scripts/slm/direction_abba_design_20261201.py` 与幅度 ABBA 分析脚本 | `tests/ao_shaping/scripts/test_direction_amplitude_abba_20261201.py`；`test_transfer_direction.py` |
-| F08 | **离线比较路径已接线**，无新增接线 | `algorithm/signal_processing/local_residual_models.py` `compare_residual_models`（三种残差族同 split/预算）；`scripts/slm/e3_model_compare_offline_20261202.py:115–118` 产出 JSON/Markdown，`render_markdown` 明示“仅合成数据、无设备” | `tests/ao_shaping/algorithm/test_local_residual_models.py`；模块登记见 `docs/dev/module_inventory.md:165` |
+| F08 | **离线比较路径已接线**，无新增接线 | `algorithm/signal_processing/local_residual_models.py` `compare_residual_models`（三种残差族同 split/预算）；`scripts/slm/e3_model_compare_offline_20261202.py:115–118` 产出 JSON/Markdown，`render_markdown` 明示“仅合成数据、无设备” | `tests/ao_shaping/algorithm/test_local_residual_models.py`；模块登记见 `../../docs/dev/module_inventory.md:165` |
 | F09 | **阶梯已接线**；本轮补会话级端到端回归 | `acceptance_state.py:63–70` 五态、`79–91` 阶梯；`validate.py::_resolve_acceptance_state` 读独立 CCD 证据；`aperture_gate.py:34` 仅 CCD 来源可推进 | `test_acceptance_state.py`、`test_acceptance_gate_wiring.py`；本轮新增 `test_run_session_serializes_acceptance_evidence_into_run_success` 三场景 |
 | F10 | **落盘已接线**；本轮补会话级端到端回归 | `utils/io/run_success.py:297–345` 三段门（rounds>0、无 `-10002`、释放-重开间隔）；缓存收益与设备判决分字段；`workflow.py:739–820` `_write_run_success`，调用点 `915`（复用路径）与 `1758`（常规路径） | `tests/ao_shaping/utils/io/test_run_success.py`（10 项）；`test_run_success_session.py`（9 项）；本轮新增会话级三场景 |
 
@@ -119,11 +119,11 @@ graphify update .
 $env:PYTHONPATH=''; .\.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_report_provenance.py -q -p no:cacheprovider
 ```
 
-退出码 `1`，`2 failed, 1370 passed`。失败仅限 `test_every_report_carries_a_provenance_block` 的两个参数：`report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run6_analysis_v2.md` 与 `run7_analysis_v2.md`，断言为“没有 `scripts/_common/provenance.py::REPORTS` 条目”。这两个文件在本轮开始前已被他车道修改（初始 `git status --short` 即为 ` M`），且本轮禁止改注册表与 `report/README.md`，故未修；本报告写在 `docs/dev/`，不在 `REPORT_DIR.rglob("*.md")` 的扫描集合内，不新增该守卫的失败面。
+退出码 `1`，`2 failed, 1370 passed`。失败仅限 `test_every_report_carries_a_provenance_block` 的两个参数：`report/shape_trials/direction_amplitude_abba_20261201/replay_20261204/run6_analysis_v2.md` 与 `run7_analysis_v2.md`，断言为“没有 `scripts/_common/provenance.py::REPORTS` 条目”。这两个文件在本轮开始前已被他车道修改（初始 `git status --short` 即为 ` M`），且本轮禁止改注册表与 `report/README.md`，故未修；本报告写在 `../../docs/dev/`，不在 `REPORT_DIR.rglob("*.md")` 的扫描集合内，不新增该守卫的失败面。
 
 ## 5. 判读边界与仍需硬件事项
 
 - 本轮所有判决来自离线 mock 与既有离线产物；**不构成设备通过、可搬光收益或阈值晋级证据**。
 - `run_success.json` 在 USB 错误码未采集时必然带 `gaps` 且判 `indeterminate`/`no_success`；真实设备运行需补：SLM 打开失败错误码采集、释放-重开间隔实测、独立 CCD 证据落盘后再复核 `run_success` 三段门。
 - F02 的 checkpoint 重载预测回归依赖 `fit.py` 车道合并；F04 的差分监督同样属该车道；F05 的静态/学习 PSF 同预算复比、F06/F07 的方向冗余与 ABBA 判据晋级均需 E2/E3 实测数据；F08 的三种残差族目前只有合成数据证据。以上均保持“未验证”，不因本轮离线测试通过而升级。
-- 光路复用快路径在真实运行中会打开设备；本轮测试已显式关闭它，后续任何实验验证须按 `docs/dev/hardware_discipline.md` 与 `libs/skills/ao-optical-path-calibration/SKILL.md` 执行六步探测并记录光路状态。
+- 光路复用快路径在真实运行中会打开设备；本轮测试已显式关闭它，后续任何实验验证须按 `../../docs/dev/hardware_discipline.md` 与 `libs/skills/ao-optical-path-calibration/SKILL.md` 执行六步探测并记录光路状态。

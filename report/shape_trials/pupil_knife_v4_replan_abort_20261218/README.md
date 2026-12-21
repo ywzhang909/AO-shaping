@@ -43,7 +43,7 @@ v4 首轮在冻结 `0.031 ms` 下平场无法进入冻结峰值带、随后中�
 | 平场峰值带 | `[2050, 3450]` | 同 | 不变（包装器硬编码，实验模式不覆盖） |
 | G1′–G6′ / V1–V8 | 原文 | 同 | 不变；`config.json` 的 `gates`、`gates_order`、`verdict_gate_failed: DESIGN_GATE_FAILED_V4` 与冻结 prereg §3.1 一致 |
 
-`manifest.prereg` 指向 `docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md`，`sha256 = ca90a1403103fe54ddeae2b6b5684935578bd125d7c47a7376b1504551e1ed88`，`frozen_annotated: true`、`ok: true`。
+`manifest.prereg` 指向 `../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md`，`sha256 = ca90a1403103fe54ddeae2b6b5684935578bd125d7c47a7376b1504551e1ed88`，`frozen_annotated: true`、`ok: true`。
 
 曝光选取来源：`data/debug/pupil_knife_v4_replan_20261218/P1_probe_v7/probe_exposure_plan.json`，该探针记录 `0.025 ms → 平场 2894、扫描型相位 1960、饱和 0、pass`。此前 `P1_probe_v5` 的 `0.0204 ms` 在驱动板故障期间采集，不采用。
 

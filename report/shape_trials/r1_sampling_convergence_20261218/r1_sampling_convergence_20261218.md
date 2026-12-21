@@ -28,7 +28,7 @@
 
 ## 1. 判据与口径
 
-判据是预先冻结的（`docs/dev/plans/forward_model_physics_audit_20261217.md` §4.1.3），本报告不修改任何门槛值。
+判据是预先冻结的（`../../../../../../../../beam-shaping/logs/plans/forward_model_physics_audit_20261217.md` §4.1.3），本报告不修改任何门槛值。
 
 | 门 | 判据 | 结果 |
 |---|---|---|

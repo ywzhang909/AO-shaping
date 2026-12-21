@@ -194,7 +194,7 @@ X 的 W 随窗口从 200.5 降到 190.3（约 10 px 变化），Y 从 228.7 升�
 
 ## 8. 关联
 
-- 冻结预注册与勘误：`docs/dev/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md`（及 `_addendum.md`，不改动）。
+- 冻结预注册与勘误：`../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md`（及 `_addendum.md`，不改动）。
 - r1 原始数据与重判：`data/capture/pupil_geom_rotation_20261214/knife_recheck_r1/`。
 - 诊断输出：`data/capture/pupil_geom_rotation_20261214/knife_r1_diagnosis_20261215/knife_r1_diagnosis.json`。
 - 冻结实现基准：`scripts/slm/hwverify_pupil_knife_v2_20261214.py`、`scripts/slm/hwverify_pupil_knife_edge_20261212.py`。

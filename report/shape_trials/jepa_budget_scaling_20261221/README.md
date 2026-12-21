@@ -10,8 +10,8 @@
 
 **日期**：2026-12-21
 **范围**：纯离线孪生仿真，未占用任何物理设备
-**冻结协议**：`docs/slm/jepa_budget_scaling_protocol_20261221.md`（运行前冻结）
-**父协议**：`docs/slm/jepa_offline_protocol_20261217.md`（任务B见§4）
+**冻结协议**：`../../../../../beam-shaping/logs/daily/jepa_budget_scaling_protocol_20261221.md`（运行前冻结）
+**父协议**：`../../../../../beam-shaping/logs/daily/jepa_offline_protocol_20261217.md`（任务B见§4）
 **关联主报告**：`report/shape_trials/jepa_offline_task_b_dm_wfless_20261218.md`
 **关联补充报告**：`report/shape_trials/jepa_offline_supplement_20261219/README.md`
 **划分摘要**：`split_sha256 = 4d50b9253cc6192b9f849b4c9f5d9a0fb9b5cb344c5d70cc08e6c004ecc50022`
@@ -35,7 +35,7 @@
 
 主报告§5的瓶颈诊断给出：24次调用下B1拿到了oracle可达增益的约12.6%，是全部臂中最高的，因此把剩余差距主要归于预算（信息量）而非表示空间。但这是单预算点的推断：如果JEPA的低效同样来自"每次调用信息利用率低"，那么增加预算应当让差距缩小甚至消失；如果差距来自表示到控制的转换效率，那么增加预算只会让基线把优势拉得更大。本实验用两个扩展预算点区分这两种解释。
 
-预先登记的问题：把预算从24次提到48、96次后，B3与B4相对B1的差距是否缩小到不可分辨？判定规则在`docs/slm/jepa_budget_scaling_protocol_20261221.md`§9冻结，三档结果与规则见表"预设判定"。
+预先登记的问题：把预算从24次提到48、96次后，B3与B4相对B1的差距是否缩小到不可分辨？判定规则在`../../../../../beam-shaping/logs/daily/jepa_budget_scaling_protocol_20261221.md`§9冻结，三档结果与规则见表"预设判定"。
 
 ### 1.2 唯一被改变的量
 
@@ -163,7 +163,7 @@ B3/B4始终比配置多1次调用（潜规划开销），单步延迟约15ms，�
 
 ## 5. 复现
 
-冻结协议：`docs/slm/jepa_budget_scaling_protocol_20261221.md`。冻结权重：`report/shape_trials/jepa_offline_supplement_20261219/weights/manifest_seed0.json`。
+冻结协议：`../../../../../beam-shaping/logs/daily/jepa_budget_scaling_protocol_20261221.md`。冻结权重：`report/shape_trials/jepa_offline_supplement_20261219/weights/manifest_seed0.json`。
 
 ```bash
 # 全量运行（约22分钟，RTX 5080 Laptop）

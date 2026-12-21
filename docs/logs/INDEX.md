@@ -1,28 +1,27 @@
-# docs/logs —— 过程流水账（按领域，纳入版本跟踪）
+# docs/logs —— 已迁出（重定向存根）
 
-这里集中放**当日记录 / 按时间叙述的过程**（谁、何时、做了什么、占没占设备、报错与试错）。
-它**不承重实验结论**——结论的唯一事实源是 [`report/`](../../report/)，可长期引用的口径与方法学在
-[`docs/`](../)。
+> **本文件只是重定向存根，不再维护正文。** 过程流水账（按日记录 / 采集计划与预注册 / 归档）已在搬迁中整体迁到
+> `report/<domain>/logs/{daily,plans,archive}/`，与实验产物同处一棵树；`docs/` 只保留本入口以免外部链接失效。
 
-## 领域
+为什么迁走：流水账是**记录**而非指令，与可长期引用的手册/口径分开后，`docs/` 只装现行手册；`report/` 已是实验报告与
+记录的落点，流水账和它同域归档后引用路径也更短。
 
-| 目录 | 覆盖 |
-|---|---|
-| [adaptive-optics/](adaptive-optics/README.md) | 闭环 / SPGD / 波前 / WFS / DM |
-| [beam-shaping/](beam-shaping/README.md) | Zernike / GS / model-in-loop / transfer 整形 |
-| [device-calibration/](device-calibration/README.md) | SLM / CCD / 相机 / WFS / 驱动标定与自检 |
-| [software-infra/](software-infra/README.md) | CI / 性能 / 重构 / 仿真后端 / 工程 |
+## 各领域落点
 
-## 最新
+domain ∈ `beam-shaping` / `adaptive-optics` / `device-calibration` / `software-infra`，每个域的结构说明见各自的 README：
 
-> 迁自 `docs/dev/agent_notes_*.md`（阶段 1，2026-12-14 已执行，21 份按领域归档）。
+| 领域 | 覆盖 | 落点 |
+|---|---|---|
+| beam-shaping | Zernike / GS / model-in-loop / transfer 整形 | [report/beam-shaping/logs/](../../report/beam-shaping/logs/README.md) |
+| adaptive-optics | 闭环 / SPGD / 波前 / WFS / DM | [report/adaptive-optics/logs/](../../report/adaptive-optics/logs/README.md) |
+| device-calibration | SLM / CCD / 相机 / WFS / 驱动标定与自检 | [report/device-calibration/logs/](../../report/device-calibration/logs/README.md) |
+| software-infra | CI / 性能 / 重构 / 仿真后端 / 工程 | [report/software-infra/logs/](../../report/software-infra/logs/README.md) |
 
-- 最新：[software-infra/20261213.md](software-infra/20261213.md)
-- 设备标定：[device-calibration/20261119.md](device-calibration/20261119.md)
-- 整形主线最新：[beam-shaping/20261208.md](beam-shaping/20261208.md)
-- 闭环最新：[adaptive-optics/20261108.md](adaptive-optics/20261108.md)
+旧路径与现在位置的完整对照见 `docs/_docs_migration_manifest.md`（搬迁清单，未入库）。
 
-## 约定
-- 一个领域一天一份：`<domain>/YYYYMMDD.md`；跨域的日子归主线域，正文互链其它域。
+## 约定（迁出后仍适用）
+
+- 一个领域一天一份：`daily/YYYYMMDD.md`；跨域的日子归主线域，正文互链其它域。
+- 计划与预注册放 `plans/`，冻结后的归档放 `archive/`（该域没有对应子目录时不建）。
 - 硬件占用按 [`../dev/hardware_discipline.md`](../dev/hardware_discipline.md) 在记录里写明占用/释放。
-- 根 `logs/` 仍是**忽略**的临时产物目录；只有 `docs/logs/` 入库（见 `.gitignore` 反忽略）。
+- 根 `logs/` 仍是**忽略**的临时产物目录，与 `report/` 下的流水账无关。

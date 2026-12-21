@@ -61,7 +61,7 @@
 
 - [x] **D2 · min-max 归一化反模式** — **❌ 误报，不修**
       > **显式标记（2026-10-06 补）**：本条是**误报**，已结案 —— 原文见
-      > [`docs/dev/todo_archive.md`](../../../../docs/dev/todo_archive.md) **§4 X-2**
+      > [`../../../../report/software-infra/logs/daily/todo_archive.md`](../../../../report/software-infra/logs/daily/todo_archive.md) **§4 X-2**
       > （GitHub issue [#60](https://github.com/ywzhang909/AO-shaping/issues/60)）。
       > **不要再"修"它。** 下面这段论证保留在此，是为了让下一个读到
       > `AGENTS.md` ANTI-PATTERNS 表里的人知道这条为什么是错的。

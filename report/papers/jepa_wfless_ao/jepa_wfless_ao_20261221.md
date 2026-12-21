@@ -76,7 +76,7 @@ I-JEPA 在图像上证明了掩码表征预测的可扩展性；V-JEPA 2-AC 把�
 
 ### 3.1 总体设计
 
-两支任务共用同一套冻结划分、指标与统计口径，结论分别报告、不合成统一总分。两支都由冻结的协议文件规定：任务 A 见 `docs/slm/jepa_offline_protocol_20261217.md`§3，任务 B 见该文件§4；代码指纹登记于 `docs/slm/jepa_code_freeze_20261218.md`。控制器代码路径不得读取评估用真值（注入相位、真实 DM 电压目标、湍流屏原始数组），真值只出现在打分函数中。
+两支任务共用同一套冻结划分、指标与统计口径，结论分别报告、不合成统一总分。两支都由冻结的协议文件规定：任务 A 见 `../../../../../beam-shaping/logs/daily/jepa_offline_protocol_20261217.md`§3，任务 B 见该文件§4；代码指纹登记于 `../../../../../beam-shaping/logs/daily/jepa_code_freeze_20261218.md`。控制器代码路径不得读取评估用真值（注入相位、真实 DM 电压目标、湍流屏原始数组），真值只出现在打分函数中。
 
 ### 3.2 任务 A：2f SLM 远场整形
 
@@ -111,7 +111,7 @@ I-JEPA 在图像上证明了掩码表征预测的可扩展性；V-JEPA 2-AC 把�
 
 ### 3.6 预算扩展实验的协议
 
-新增实验的冻结协议为 `docs/slm/jepa_budget_scaling_protocol_20261221.md`，运行前登记。环境、测试划分、评分函数、动作编码、方法定义、超参数全部继承冻结版本；唯一被覆盖的字段是 `budget_steps`，取值 24/48/96。B3/B4 不重新训练，从补充报告交付的冻结权重加载（`weights/manifest_seed0.json`），加载时校验 SHA-256 与 `split_sha256`；B0 在全部预算档只做一次观测、增量必须严格为 0。预算按付费黑箱调用计数：`env.reset` 的初始观测不计费，B1/B2 每次探测计 1 次，B3/B4 每步规划后的实测动作计 1 次（规划本身不计费，但实测 `calls` 比配置多 1 次，报告按实测记录并单列延迟）。**调用计数的口径差异**：主报告与补充报告的 `calls` 按 episode 口径记录（B1/B2 为 23、B3/B4 为 24），本实验按付费黑箱调用口径记录（B1/B2 为 24、B3/B4 为 25），二者相差 1 次初始观测，不影响任何配对检验的比较对象。
+新增实验的冻结协议为 `../../../../../beam-shaping/logs/daily/jepa_budget_scaling_protocol_20261221.md`，运行前登记。环境、测试划分、评分函数、动作编码、方法定义、超参数全部继承冻结版本；唯一被覆盖的字段是 `budget_steps`，取值 24/48/96。B3/B4 不重新训练，从补充报告交付的冻结权重加载（`weights/manifest_seed0.json`），加载时校验 SHA-256 与 `split_sha256`；B0 在全部预算档只做一次观测、增量必须严格为 0。预算按付费黑箱调用计数：`env.reset` 的初始观测不计费，B1/B2 每次探测计 1 次，B3/B4 每步规划后的实测动作计 1 次（规划本身不计费，但实测 `calls` 比配置多 1 次，报告按实测记录并单列延迟）。**调用计数的口径差异**：主报告与补充报告的 `calls` 按 episode 口径记录（B1/B2 为 23、B3/B4 为 24），本实验按付费黑箱调用口径记录（B1/B2 为 24、B3/B4 为 25），二者相差 1 次初始观测，不影响任何配对检验的比较对象。
 
 **锚点修订（运行前登记）**。首次完整运行在 24 次档锚点校验处中止。排查发现冻结主报告运行（`task_b_seed0_rerun`）在进程内训练 B3/B4，其权重与补充报告导出的冻结权重并非同一份：B0/B1/B2 两处逐行完全一致，B3 最大差 0.0249、B4 最大差 0.0110（ΔStrehl，20 场景）。本实验按协议从冻结权重加载、与补充报告 clean 同源，因此把锚点改为 `supplement_task_b_disturbances/clean`。该修订只改变被比对的既有产物，不改实验条件，且先于任何 48/96 档产物产生，已写入冻结协议§2.1。最终 24 次档锚点校验通过：五个方法各 20 个场景，`delta_strehl`、`final_objective`、`calls` 最大绝对差均为 0（`atol=1e-9`）。
 
@@ -445,7 +445,7 @@ B3/B4 始终比配置多 1 次调用（潜规划开销），单步延迟约为 B
 
 ### 10.1 环境与代码
 
-Python 3.12、`torch`（仓库既有依赖，未新增第三方包）；JEPA 库在 `src/ml/jepa/`，入口在 `scripts/ml/jepa/`。代码指纹见 `docs/slm/frozen_code_fingerprint.txt`（27 个 Python 文件的 `git hash-object` 清单），冻结说明见 `docs/slm/jepa_code_freeze_20261218.md`。
+Python 3.12、`torch`（仓库既有依赖，未新增第三方包）；JEPA 库在 `src/ml/jepa/`，入口在 `scripts/ml/jepa/`。代码指纹见 `../../../docs/slm/frozen_code_fingerprint.txt`（27 个 Python 文件的 `git hash-object` 清单），冻结说明见 `../../../../../beam-shaping/logs/daily/jepa_code_freeze_20261218.md`。
 
 ### 10.2 命令
 
@@ -507,10 +507,10 @@ $env:PYTHONPATH='src'
 
 | 证据 | 位置 |
 |---|---|
-| 冻结协议（主） | `docs/slm/jepa_offline_protocol_20261217.md` |
-| 冻结协议（预算扩展） | `docs/slm/jepa_budget_scaling_protocol_20261221.md` |
-| 代码指纹与冻结说明 | `docs/slm/jepa_code_freeze_20261218.md`、`docs/slm/frozen_code_fingerprint.txt` |
-| 一手文献调研 | `docs/slm/jepa_sota_survey_20261217.md` |
+| 冻结协议（主） | `../../../../../beam-shaping/logs/daily/jepa_offline_protocol_20261217.md` |
+| 冻结协议（预算扩展） | `../../../../../beam-shaping/logs/daily/jepa_budget_scaling_protocol_20261221.md` |
+| 代码指纹与冻结说明 | `../../../../../beam-shaping/logs/daily/jepa_code_freeze_20261218.md`、`../../../docs/slm/frozen_code_fingerprint.txt` |
+| 一手文献调研 | `../../../../../beam-shaping/logs/daily/jepa_sota_survey_20261217.md` |
 | 任务 A 主报告 | `report/shape_trials/jepa_offline_task_a_slm_shaping_20261218.md` |
 | 任务 B 主报告 | `report/shape_trials/jepa_offline_task_b_dm_wfless_20261218.md` |
 | 补充报告 | `report/shape_trials/jepa_offline_supplement_20261219/README.md` |
@@ -553,7 +553,7 @@ $env:PYTHONPATH='src'
 
 [14]AO-Shaping 项目内部资料：JEPA 离线协议、代码冻结说明、一手文献调研、任务 A/B 主报告、补充报告、独立复核与预算扩展报告（见§10.3）。
 
-**引用边界声明**：文献[1]–[10]的 arXiv 编号与仓库许可结论取自 `docs/slm/jepa_sota_survey_20261217.md` 的一手核验记录。其中[6][7][8][9][10]在调研中仅确认论文页存在，代码、权重与许可未逐项核验，本文只作背景引用，不据此作任何实现声明。I-JEPA、V-JEPA、LeJEPA 仓库为 CC BY-NC 4.0（非商业），V-JEPA 2 / 2.1 仓库为 MIT；本文实现为手写缩小规模复现，不使用上述仓库的预训练权重作为主结果初始化。
+**引用边界声明**：文献[1]–[10]的 arXiv 编号与仓库许可结论取自 `../../../../../beam-shaping/logs/daily/jepa_sota_survey_20261217.md` 的一手核验记录。其中[6][7][8][9][10]在调研中仅确认论文页存在，代码、权重与许可未逐项核验，本文只作背景引用，不据此作任何实现声明。I-JEPA、V-JEPA、LeJEPA 仓库为 CC BY-NC 4.0（非商业），V-JEPA 2 / 2.1 仓库为 MIT；本文实现为手写缩小规模复现，不使用上述仓库的预训练权重作为主结果初始化。
 
 ---
 

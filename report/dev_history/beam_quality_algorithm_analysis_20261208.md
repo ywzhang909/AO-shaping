@@ -302,4 +302,4 @@
 - **CV 口径**：`compare_to_target` 的 `cv_field` / `cv_target`（闭环）；beam_quality 侧的 `std` 是逐帧 fluctuation 口径，两者不可混用。
 - **漂移口径**：闭环内为质心跳动门禁；ABBA 交错测量与漂移验收在迁移学习侧（`transfer_progress.py` / `transfer_desktop/verdict_lines.py`）。
 
-**说明**：本报告行号基于 2026-12-08 工作树状态（`master` 分支）。改动代码前须遵守 `docs/dev/coding_conventions.md`，并先查 `docs/dev/module_inventory.md` 确认包/函数放置位置。
+**说明**：本报告行号基于 2026-12-08 工作树状态（`master` 分支）。改动代码前须遵守 `../../docs/dev/coding_conventions.md`，并先查 `../../docs/dev/module_inventory.md` 确认包/函数放置位置。

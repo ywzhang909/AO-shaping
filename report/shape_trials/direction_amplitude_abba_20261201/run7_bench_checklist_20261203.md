@@ -53,7 +53,7 @@ note = Callout("任一判据不过都要停：帧间起伏/调制判定不过 �
 - **Step 4 帧间质检 + 离线判读**：纯离线，不占设备。
 - **SLM 背对背 open/close ≥ 200 s**：两条硬间隔不可省——① Phase 0 暗场 close 后到 Step 1 探针 open 之间；② 探针 close 后 capture 以 `--post-acquire-delay-s 200` 持锁空等满 200 s 再开 SLM。不要用「自适应」等待，固定 200 s。
 - **激光**：若为常亮，采集期按实验室规程；整链结束后由用户按规程关闭。
-- **设备不可达（`-10002 未找到USB设备`）不是锁冲突**：`lock_released=true` 且报 `SantecError -10002` 时先别重试 `open()`，按 `docs/dev/hardware_discipline.md` 的人工复位步骤，先跑只读 `panel_state_dump_20261128.py --execute` 验证 `addressing_fingerprint`。
+- **设备不可达（`-10002 未找到USB设备`）不是锁冲突**：`lock_released=true` 且报 `SantecError -10002` 时先别重试 `open()`，按 `../../../docs/dev/hardware_discipline.md` 的人工复位步骤，先跑只读 `panel_state_dump_20261128.py --execute` 验证 `addressing_fingerprint`。
 
 ## 4. 运行前人工确认（逐项打勾）
 
@@ -143,7 +143,7 @@ m = Table(["现象", "处置", "是否继续"], [
 
 ## 9. 结束后设备释放报告（必须写进回复）
 
-按 `docs/dev/hardware_discipline.md` 模板：
+按 `../../../docs/dev/hardware_discipline.md` 模板：
 
 1. **占用了什么**：SLM #1、Daheng CCD（WFS/DM 未用）；激光是否常亮。
 2. **做了什么**：Phase 0 暗场 → probe → capture run7 @0.08 ms → 离线判读（产出 analysis JSON）→ `--strict` 帧间门禁 → 帧质检汇总。

@@ -454,7 +454,7 @@ cols=(480,960,1440)，π 凸起（2π 灰度 993）。串扰耦合比的理想�
 `_slm_win.py` 修正 `SLM_Ctrl_ReadTM`/`WriteTC` 绑定。只读守卫为源码 + AST 双层（禁止任何 `Write*` /
 `Disp_Data` / `Disp_GrayScale`，仅允许 `Read*` / `Disp_Info*` 与 `Open`/`Close`）。聚焦测试 24 passed、
 ruff 0 失败、dry-run/`--help` 退出 0、越界 `--max-table` 被拒。产物落 `data/debug/`（`data/*` 已忽略）。
-实验清单见 `docs/dev/hw_window_20261128_panel_state_dump_prereg.md` §9。
+实验清单见 `../../docs/dev/hw_window_20261128_panel_state_dump_prereg.md` §9。
 
 #### 7.8 实验结果（2026-11-28 08:21Z + 08:28Z，两次单次 Open/Close，只读不调制）
 

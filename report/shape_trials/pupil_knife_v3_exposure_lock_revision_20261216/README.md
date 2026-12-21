@@ -11,7 +11,7 @@
 <!-- provenance:end -->
 
 **状态**：离线修订与验证已完成；**设备未开、未重跑、未占台架**，等待用户再次人工放行。
-**依据**：用户对首次采集失败裁定选择「先调曝光再锁曝光」；新增冻结附文件 [`pupil_centre_knife_recheck_exposure_lock_addendum_v3_20261216.md`](../../../docs/dev/plans/pupil_centre_knife_recheck_exposure_lock_addendum_v3_20261216.md)。
+**依据**：用户对首次采集失败裁定选择「先调曝光再锁曝光」；新增冻结附文件 [`pupil_centre_knife_recheck_exposure_lock_addendum_v3_20261216.md`](../../beam-shaping/logs/plans/pupil_centre_knife_recheck_exposure_lock_addendum_v3_20261216.md)。
 **前次失败记录**：[`pupil_knife_v3_capture_20261216/README.md`](../pupil_knife_v3_capture_20261216/README.md)。
 
 ---
@@ -60,7 +60,7 @@
 | 定向单测 | `.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_hwverify_pupil_knife_v3_device_ready_20261215.py -q` | `20 passed in 48.52s`，退出码 `0` |
 | 离线预演 | `.venv\Scripts\python.exe scripts\slm\hwverify_pupil_knife_v3_device_ready_20261215.py --dry-run --pre-tune-exposure --out data/capture/pupil_knife_v3_20261216_retry --dry-run-out data/debug/target_phase_next_capture_20261215/knife_v3_device_ready_dryrun_retry_20261216.json` | 退出码 `0`；`device_touched=false`、`device_imports_loaded=false` |
 | 离线核对 | `.venv\Scripts\python.exe scripts\slm\hwverify_pupil_knife_v3_device_ready_20261215.py --verify --verify-no-cli --verify-out data/debug/target_phase_next_capture_20261215/knife_v3_verify_retry_20261216.md` | 退出码 `0`；`VERIFY_OK_WITH_DOCUMENTED_DEVIATIONS` |
-| 附文件登记 | `.venv\Scripts\python.exe -c "import json; json.load(open(r'docs/dev/plans/issue_manifest.json', encoding='utf-8'))"` | `issue_manifest_json=OK`，退出码 `0` |
+| 附文件登记 | `.venv\Scripts\python.exe -c "import json; json.load(open(r'../../../../../../docs/dev/plans/issue_manifest.json', encoding='utf-8'))"` | `issue_manifest_json=OK`，退出码 `0` |
 | 溯源同步 | `.venv\Scripts\python.exe scripts\sync_report_provenance.py` | `headers updated: 1`，退出码 `0` |
 | 溯源校验 | `.venv\Scripts\python.exe scripts\sync_report_provenance.py --check` | `headers updated: 0`、`check: clean`，退出码 `0` |
 | 溯源测试 | `.venv\Scripts\python.exe -m pytest tests/ao_shaping/scripts/test_report_provenance.py -q` | `21 failed, 1477 passed`，退出码 `1`；失败项均为既有未登记报告与其他路径，本报告条目不在失败列表 |
@@ -86,12 +86,12 @@
 
 ## 6. 产物清单
 
-- 新增附文件：`docs/dev/plans/pupil_centre_knife_recheck_exposure_lock_addendum_v3_20261216.md`。
+- 新增附文件：`../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_exposure_lock_addendum_v3_20261216.md`。
 - 修改包装脚本：`scripts/slm/hwverify_pupil_knife_v3_device_ready_20261215.py`（SHA256 `fdb66445c02e52c4ee487214ced0c9ec2d85901d9212c60b59ca8f26a3b15259`）。
 - 修改单测：`tests/ao_shaping/scripts/test_hwverify_pupil_knife_v3_device_ready_20261215.py`（SHA256 `5eac4d3a67ca3131f906a57d071bbb0fa31ee301b9d5e08aadbbcd6352135965`）。
 - 新增本报告：`report/shape_trials/pupil_knife_v3_exposure_lock_revision_20261216/README.md`。
 - 新增离线预演/核对产物：`data/debug/target_phase_next_capture_20261215/knife_v3_device_ready_dryrun_retry_20261216.json`、`data/debug/target_phase_next_capture_20261215/knife_v3_verify_retry_20261216.md`。
-- 登记与索引：`docs/dev/plans/issue_manifest.json`、`scripts/_common/provenance.py`、`report/README.md`（由同步脚本更新）。
+- 登记与索引：`../../../../../../docs/dev/plans/issue_manifest.json`、`scripts/_common/provenance.py`、`report/README.md`（由同步脚本更新）。
 
 ## 7. 下一步
 

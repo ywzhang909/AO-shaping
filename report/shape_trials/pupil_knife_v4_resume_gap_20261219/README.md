@@ -51,7 +51,7 @@
 
 ### 3.2 优化采集的机上等价性依据
 
-缺口采集使用[`scripts/slm/pupil_knife_v4_resume_gap_20261219.py`](../../../scripts/slm/pupil_knife_v4_resume_gap_20261219.py)调用`capture_axis_sweep_v4_optimized`。该实现此前在`data/debug/pupil_knife_v4_equivcheck_20261219T060856Z/`完成机上等价性验证（PASS）：8点×64帧真实帧精确回放与冻结实现逐位等价（均值帧、方差帧、统计与三档剖面全等），相位传输由512次降为8次，无`-10002`，设备干净释放，实测约7.82 s/点。详见[`docs/dev/plans/pupil_knife_v4_capture_optimization_20261219.md`](../../../docs/dev/plans/pupil_knife_v4_capture_optimization_20261219.md)。该验证不修改任何冻结门控常量与阈值。
+缺口采集使用[`scripts/slm/pupil_knife_v4_resume_gap_20261219.py`](../../../scripts/slm/pupil_knife_v4_resume_gap_20261219.py)调用`capture_axis_sweep_v4_optimized`。该实现此前在`data/debug/pupil_knife_v4_equivcheck_20261219T060856Z/`完成机上等价性验证（PASS）：8点×64帧真实帧精确回放与冻结实现逐位等价（均值帧、方差帧、统计与三档剖面全等），相位传输由512次降为8次，无`-10002`，设备干净释放，实测约7.82 s/点。详见[`../../../../../../../../beam-shaping/logs/plans/pupil_knife_v4_capture_optimization_20261219.md`](../../beam-shaping/logs/plans/pupil_knife_v4_capture_optimization_20261219.md)。该验证不修改任何冻结门控常量与阈值。
 
 ### 3.3 缺口段范围与采集参数
 
@@ -207,8 +207,8 @@ Y轴采集完成后，采集脚本在收尾构造`pupil_knife_v4_profiles.json`�
 - 离线后处理脚本：[`scripts/slm/pupil_knife_v4_resume_gap_postprocess_20261219.py`](../../../scripts/slm/pupil_knife_v4_resume_gap_postprocess_20261219.py)
 - 合并与冻结判定脚本：[`scripts/slm/pupil_knife_v4_merge_analysis_20261219.py`](../../../scripts/slm/pupil_knife_v4_merge_analysis_20261219.py)
 - 冻结实现：[`scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py`](../../../scripts/slm/hwverify_pupil_knife_v4_device_ready_20261217.py)
-- 冻结预注册：[`docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md`](../../../docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md)
-- 优化采集等价性文档：[`docs/dev/plans/pupil_knife_v4_capture_optimization_20261219.md`](../../../docs/dev/plans/pupil_knife_v4_capture_optimization_20261219.md)
+- 冻结预注册：[`../../../../../../../../beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md`](../../beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md)
+- 优化采集等价性文档：[`../../../../../../../../beam-shaping/logs/plans/pupil_knife_v4_capture_optimization_20261219.md`](../../beam-shaping/logs/plans/pupil_knife_v4_capture_optimization_20261219.md)
 - 上一阶段中止记录：[`report/shape_trials/pupil_knife_v4_replan_abort_20261218/README.md`](../pupil_knife_v4_replan_abort_20261218/README.md)
 - 合并判定结果：`data/debug/pupil_knife_v4_resume_gap_20261219/merged_full_sequence_analysis.json`
 - 合并完整剖面：`data/debug/pupil_knife_v4_resume_gap_20261219/merged_full_sequence_profiles.json`

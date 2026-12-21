@@ -77,7 +77,7 @@
 
 - 固定开销：8 次 open/probe/close → 1 次，上限回收 666 × 7/8 ≈ **583 s**（wall 2662 s 的 ~22%）。
 - 曝光阶梯：同位深段从上一段收敛曝光起步，省掉 0.02 ms 起步爬档（transport 类段阶梯实测 79–111 s/段；mono12 段本已沿用 seed 曝光 ~1 s，不受影响）。保守计（仅 transport_cv 2 段全爬档）另省 **~150–200 s**。
-- 附带收益：SLM 控制器免受段间背对背 close/open 的多次假死风险冲击（docs/dev/hardware_discipline.md）。
+- 附带收益：SLM 控制器免受段间背对背 close/open 的多次假死风险冲击（../../../docs/dev/hardware_discipline.md）。
 
 **风险与未验证项**：
 

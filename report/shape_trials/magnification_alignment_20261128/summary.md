@@ -27,7 +27,7 @@
 
 ## 3. 可核对证据
 
-1. `docs/dev/issue_validity_verdict_20261127.md` 的 §3.9 与 §6.1 给出任务名和 `<= 5%` 判据，但没有给出三个名称对应的路径、公式或数值输入。
+1. `../../../docs/dev/issue_validity_verdict_20261127.md` 的 §3.9 与 §6.1 给出任务名和 `<= 5%` 判据，但没有给出三个名称对应的路径、公式或数值输入。
 2. `scripts/slm/capture_missing_data_unified_20261127.py` 只把该任务用作 stage D 的门控文字；`--confirm-magnification-alignment` 是操作员确认参数，不含三源常数。
 3. 仓库内 `focal_magnification` 记录属于 #247 几何标定上下文，且既有记录明确写有缺失或反推状态；没有证据把它指派给 `catA`、`catB` 或 `C06`，故本报告不作该映射。
 4. 本次文本审计扫描 `2714` 个文件，完整逐行命中与证据文件 SHA256 见 [`alignment.json`](alignment.json)。

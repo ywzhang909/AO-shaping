@@ -11,8 +11,8 @@
 **日期**：2026-12-18
 **范围**：纯离线孪生仿真（`ml.sim2f.Sim2f`，`grid=128`、`fft_n=512`、`ccd_px=256`、`errors=ideal`、`exposure_ms=0`），未占用任何物理设备
 
-**冻结协议**：`docs/slm/jepa_offline_protocol_20261217.md`（任务A见 §3）
-**冻结代码说明**：`docs/slm/jepa_code_freeze_20261218.md`
+**冻结协议**：`../../../beam-shaping/logs/daily/jepa_offline_protocol_20261217.md`（任务A见 §3）
+**冻结代码说明**：`../../../beam-shaping/logs/daily/jepa_code_freeze_20261218.md`
 **冻结基线**：`data/debug/jepa/task_a_baseline_frozen/baseline_metrics.json`
 
 ---

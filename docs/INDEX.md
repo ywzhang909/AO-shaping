@@ -1,13 +1,14 @@
 # AO-Shaping 文档总索引
 
 > 本文件是 `docs/` 的**入口索引**：按主题分域，每个文件一句话说明"这里能查到什么"。
-> 共 246 个 Markdown 文档（2026-11-29 复核：`Path('docs').rglob('*.md')` = 246。此前盘点：2026-10-23 盘点，2026-10-26 重钉：`spgd-square` 幽灵页删除后 147→146，新增相差光路多方案整形对比实验方案后 146→147，新增 `scripts/` 功能分类两份分析文档后 147→149；2026-10-29 复核：`find docs -name '*.md' | wc -l` = 157；2026-10-30 复核：新增 `multishape_campaign_ui` SRS/用户手册（`0ec5e32d`）+ `streamlit_theme`（`d3fb61c5`）3 份后 157→160）。新文档请在本索引登记后再提交。
+> 共约 190 个 Markdown 文档（2026-12-20 复核：已扣掉迁往 `report/<domain>/logs/{daily,plans,archive}/` 的 129 份流水账，见文末「流水账（迁出）」）。历史盘点口径：2026-10-23 首版盘点，10-26 重钉 `spgd-square` 幽灵页删除后 147→146、补 `scripts/` 功能分类两份分析文档后 146→149；2026-10-29 `find docs -name '*.md' | wc -l` = 157；2026-10-30 新增 `multishape_campaign_ui` SRS/用户手册与 `streamlit_theme` 后 157→160；2026-11-29 `Path('docs').rglob('*.md')` = 246（含此后迁出的流水账）。新文档请在本索引登记后再提交。
 >
 > 阅读路径建议：
 > 1. 第一次接触仓库 → `dev/call_graph_wiki/index.md`（调用图 + 逐函数手册，含全局调用图/类图）
 > 2. 要跑某条命令 → 本索引 `dm/` `wfs/` `slm/` 对应命令页（每条命令"1. 这条命令做什么"开头）
 > 3. 要改代码 → `dev/coding_conventions.md` + `call_graph_wiki` 相关函数页
 > 4. 硬件/驱动细节 → `drivers_architecture.md` + 各品牌目录（`daheng/` `miicam/` `thorlab-wfs/` `slm-200/`）
+> 5. 过程流水账（按日记录 / 采集计划）→ `../report/<domain>/logs/`（本索引只列入口，见文末「流水账（迁出）」）
 
 ## 根目录 — 架构与总览
 
@@ -35,16 +36,15 @@
 | `scripts_functional_classification.md` | `scripts/` 功能二级分类与复用分析报告（2026-10-26）：在设备域一级分类上补 11 类功能二级分类，识别跨脚本重复功能与可复用函数，给出契约测试驱动、可逆的重构方案（未改动代码）；全量映射见 `scripts_functional_map.json` |
 | `scripts_issue_body.md` | `[分析] scripts/ 功能分类报告` 的**可直接粘贴 issue 正文**（`2e8977f7`）：摘要 + 11 类二级分类表 + 重复功能清单，供在 GitHub 立项时直接粘贴 |
 
-## 文档体系重组（2026-12-06 脚手架，待批准执行搬迁）
+## 文档体系重组（2026-12-06 方案与批准记录，历史快照）
 
 | 文档 | 说明 |
 |---|---|
-| `dev/reorg_plan_20261206.md` | **重组总方案**：docs/dev / report / docs/logs / libs/skills 端到态、逐文件去向、provenance/CI 重写运行手册、运行时耦合红线、分阶段执行（**只描述，不含已执行的 git mv**） |
-| `dev/plans/README.md` | 数据采集计划目录规约：每份必绑 GitHub issue |
-| `dev/plans/issue_manifest.json` | 计划→issue 单一映射源；凭据恢复后由 `scripts/docs/create_plan_issues.sh` 建号回填 |
-| `logs/INDEX.md` | 过程流水账总入口（按领域 adaptive-optics / beam-shaping / device-calibration / software-infra），纳入版本跟踪 |
-| `beam_shaping/unified_measurement_standard.md` | 整形测量统一口径（论文级骨架，源自 dev/unified_shaping_measurement_standard_20261201.md） |
+| `dev/reorg_plan_20261206.md` | **重组总方案**（历史快照，原文不改）：docs/dev / report / 流水账 / libs/skills 端到态、逐文件去向、provenance/CI 重写运行手册、运行时耦合红线、分阶段执行 |
+| `dev/reorg_approval.md` | 重组批准记录（历史快照） |
+| `beam_shaping/unified_measurement_standard.md` | 整形测量统一口径（论文级骨架，替代已迁出的 `dev/unified_shaping_measurement_standard_20261201.md`） |
 | `beam_shaping/frame_stability_criterion.md` | 帧稳定性冻结判据（论文级骨架） |
+| `logs/INDEX.md` | **重定向存根**：过程流水账已迁至 `report/<domain>/logs/{daily,plans,archive}/`，本文件只指向 `report/<domain>/logs/README.md` |
 
 ## CLI / 用户
 
@@ -185,6 +185,18 @@
 | `tools/slm_phase_resolution.md` | 相位分辨率测量 |
 | `tools/slm_tilt_probe.md` | 倾斜探测 |
 | `tools/slm_zernike_sweep_probe.md` | Zernike 扫描探测 |
+
+## 流水账（迁出）
+
+过程流水账（按日记录 / 采集计划与预注册 / 归档）已全部迁至 `report/<domain>/logs/{daily,plans,archive}/`，domain ∈ `beam-shaping` / `adaptive-optics` / `device-calibration` / `software-infra`。`docs/` 内不再保存流水账正文，只保留入口：
+
+| 入口 | 说明 |
+|---|---|
+| `logs/INDEX.md` | 重定向存根：流水账已迁出，列出四个 domain 的落点 |
+| [`../report/beam-shaping/logs/README.md`](../report/beam-shaping/logs/README.md) | 光束整形域流水账（daily / plans） |
+| [`../report/adaptive-optics/logs/README.md`](../report/adaptive-optics/logs/README.md) | 自适应光学域流水账（daily） |
+| [`../report/device-calibration/logs/README.md`](../report/device-calibration/logs/README.md) | 器件标定域流水账（daily / archive） |
+| [`../report/software-infra/logs/README.md`](../report/software-infra/logs/README.md) | 软件与基础设施域流水账（daily） |
 
 ## 非文档资产（docs/ 根下）
 

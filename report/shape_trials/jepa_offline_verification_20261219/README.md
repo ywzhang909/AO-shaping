@@ -10,7 +10,7 @@
 **日期**：2026-12-19
 **范围**：纯离线复核，不产生新实验数据，不连接SLM、CCD、变形镜或激光
 **复核对象**：`jepa_offline_task_a_slm_shaping_20261218`与`jepa_offline_task_b_dm_wfless_20261218`
-**冻结协议**：`docs/slm/jepa_offline_protocol_20261217.md`
+**冻结协议**：`../../../../../beam-shaping/logs/daily/jepa_offline_protocol_20261217.md`
 **原始行产物**：`data/debug/jepa/`
 
 ---

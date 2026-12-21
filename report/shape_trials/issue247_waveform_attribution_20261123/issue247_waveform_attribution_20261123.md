@@ -9,10 +9,10 @@
 > **说明**: Issue #247 波形族归因窗口 v2：23 图样 × 4 帧 = 92 帧全幅 Mono12 采集，补齐三族 ± 对照与预注册 held-out 方向。G1 波形依赖门 fail（x 族极差 89.84° pass、y 族 1.18° fail）、G2 单族异常门 fail（无单一异常族）、G3 轴分离门 fail（grating 0.35° / tilt 0.74° 轴路由失败，blaze_patch 89.997° pass）、G4 符号一致性门 fail（blaze_patch/y 偏离 164.01° 超 5° 容差）。attribution_label = not_assessable，held-out 轴向正确 0/10，映射仍歧义、不冻结。旧 6 值 verdict tilt_specific 仅兼容保存，不作为本窗口结论。人工撰写。
 <!-- provenance:end -->
 
-**结论先行**：本窗口按预注册 `docs/dev/hw_window_20261123_issue247_waveform_attribution_prereg.md`（采前冻结）执行，92 帧采集数据有效性门全部通过，但**归因门 G1/G2/G3/G4 均 fail**，`attribution_label = not_assessable`，**无单一异常族可归因**。实测显示轴路由**随波形族与位置变化**：x 族 grating/tilt 落 CCD 列轴、blaze_patch 落 CCD 行轴，y 族三族几乎全部落 CCD 列轴。因此 #247 的 panel↔CCD 映射**仍歧义、不冻结**，不得写任何「归因规则可外推到未见方向」的结论。
+**结论先行**：本窗口按预注册 `../../../docs/dev/hw_window_20261123_issue247_waveform_attribution_prereg.md`（采前冻结）执行，92 帧采集数据有效性门全部通过，但**归因门 G1/G2/G3/G4 均 fail**，`attribution_label = not_assessable`，**无单一异常族可归因**。实测显示轴路由**随波形族与位置变化**：x 族 grating/tilt 落 CCD 列轴、blaze_patch 落 CCD 行轴，y 族三族几乎全部落 CCD 列轴。因此 #247 的 panel↔CCD 映射**仍歧义、不冻结**，不得写任何「归因规则可外推到未见方向」的结论。
 
 - 数据：`data/debug/hw_window_20261123_issue247_waveform_attribution`（92 帧 + `plan.json` / `summary.json` / `released.json` / `waveform_probe_analysis.json`）
-- 预注册：`docs/dev/hw_window_20261123_issue247_waveform_attribution_prereg.md`（唯一判据来源）
+- 预注册：`../../../docs/dev/hw_window_20261123_issue247_waveform_attribution_prereg.md`（唯一判据来源）
 - 设备：Santec SLM-200 #1（1064 nm）+ Daheng MER2-507-23GM cam 0 + 1064 nm 激光；S0 光路探测 `verdict = ok`
 - 旧 `verdict`：`tilt_specific` —— **兼容保存，不是本窗口结论，禁止引用**
 

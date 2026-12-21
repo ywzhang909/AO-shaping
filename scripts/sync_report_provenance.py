@@ -97,6 +97,12 @@ def process(check: bool, verbose: bool) -> int:
         key = md.relative_to(ROOT).as_posix()
         if key in {p.relative_to(ROOT).as_posix() for p in NON_REPORT_DOCS}:
             continue
+        # ``report/<topic>/logs/**`` is the chronological process ledger (daily notes,
+        # experiment plans, pre-registration archives). Like ``report/README.md`` and
+        # ``report/AGENTS.md`` it makes no load-bearing conclusion, so it is not
+        # provenance corpus: no REPORTS key, no provenance header, no link contract.
+        if "/logs/" in key:
+            continue
         if key not in REPORTS:
             unregistered.append(key)
             continue
