@@ -1573,13 +1573,44 @@ class ShapingPage(QWidget):
         self.static_page = StaticShapingPage(optical_path=optical_path)
         tabs.addTab(self.dynamic_page, "动态过渡")
         tabs.addTab(self.static_page, "单帧下发")
+        # 第三 tab 惰性创建：开环控制器页会构造控制器与 CCD 控件，但只有操作员
+        # 真的切过去才付这份代价；切走时由 _on_tab_changed 释放设备。
+        tabs.addTab(QWidget(), "开环整形")
+        self._open_loop_page: Any = None
         tabs.setCurrentIndex(0)
+        tabs.currentChanged.connect(self._on_tab_changed)
         layout.addWidget(tabs)
         self.tabs = tabs
 
+    def _on_tab_changed(self, index: int) -> None:
+        """切到开环 tab 时惰性建页；离开时释放 SLM 与 CCD 句柄。"""
+        if index == 2:
+            if self._open_loop_page is None:
+                from ao_shaping.gui.slm.open_loop_shaping_page import (
+                    OpenLoopShapingPage,
+                )
+
+                page = OpenLoopShapingPage()
+                # removeTab 会把当前索引切回前一个 tab，先不动 _open_loop_page，
+                # 免得上层 currentChanged 误判为「已建好页面后切走」而立刻释放设备。
+                self.tabs.removeTab(2)
+                self.tabs.insertTab(2, page, "开环整形")
+                self._open_loop_page = page
+                self.tabs.setCurrentIndex(2)
+        elif self._open_loop_page is not None:
+            self._open_loop_page.release_devices()
+
     def closeEvent(self, event) -> None:
         self.dynamic_page.close()
+        if self._open_loop_page is not None:
+            self._open_loop_page.release_devices()
         super().closeEvent(event)
+
+    def hideEvent(self, event: Any) -> None:  # Qt 覆写点：外壳切页时触发
+        """外壳切走本页也释放开环设备；动态页线程由它自己的 closeEvent 管。"""
+        if self._open_loop_page is not None:
+            self._open_loop_page.release_devices()
+        super().hideEvent(event)
 
 
 def _ccd_first(stats: dict[str, Any], keys: tuple[str, ...]) -> Any:
