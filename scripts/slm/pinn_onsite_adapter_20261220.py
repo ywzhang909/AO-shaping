@@ -1,6 +1,6 @@
 """PINN 相位 → 面板灰度盘 → 实机采集 → 冻结三指标评估的样板脚本（2026-12-20）。
 
-本脚本分四个阶段：
+本脚本分六个阶段：
 
 * ``generate``：把上游 PINN 的 ``phi``（1000×1000）缩放为 240×240 控制网格，
   用 12-14 冻结链路的 ``to_panel`` + ``gray993`` 编码成 1200×1920 灰度盘；
@@ -9,14 +9,20 @@
 * ``capture``：只做 plan 校验 + 设备锁只读检查 + 命令构造；默认 dry-run，
   不获取锁、不打开 SDK。真正执行需要显式 ``--execute --device-release --confirm RUN``
   且逐项前置门（含六步光路探测探针盘）齐备。
-* ``evaluate``：复用 ``legacy._freeze_denominators`` / ``legacy._group_metrics``
+* ``evaluate``：复用 ``legacy._measure_spot`` / ``legacy._group_metrics``
   与 12-14 冻结口径，对任意 capture 目录复算未扣减三指标；对 12-14 黄金样本
   强制与 ``analysis_v4.json`` 逐位比对。
+* ``replay``：只用既有真实帧做只读重放，按「形状 × 方法」分别取中位数，
+  联合胜出以同形状 transfer 为参照；缺参照帧时该组合记 ``None``（证据缺口），
+  不得记为胜利。
+* ``offline-pipeline``：冻结探针盘相位 → ``FrozenDefocusForward`` 台架前向
+  → 模拟帧 → 同一冻结三指标，并把上游 DT / 星形 600px 掩膜一并过一遍。
+  该链路**只是离线体模**，不是实测帧，不得据此宣称实机可达。
 
 关于目标映射：issue-269 明确列出四个独立目标（上游 DT 字母、上游星形、主仓库
 十字、主仓库星形）。本样板只生成上游 DT / 星形的 PINN 相位盘；**不把上游 DT
-映射到冻结 cross 槽位**。上游目标的 600px 映射掩膜须在采集前另行冻结并登记
-SHA256，本脚本不伪造掩膜、不改写任何冻结判据。
+映射到冻结 cross 槽位**。上游目标的 600px 掩膜已在 ``freeze-targets`` 中单独
+冻结并登记 SHA256，本脚本不伪造掩膜、不改写任何冻结判据。
 
 所有 numpy 运算用 ``.venv\\Scripts\\python.exe`` 运行。
 """
@@ -57,6 +63,8 @@ FROZEN_PLAN_PATH = FROZEN_BASE / "comparison_plan_v4.json"
 FORMAL_CAPTURE = FROZEN_BASE / "formal_capture"
 FROZEN_ANALYSIS = FORMAL_CAPTURE / "analysis_v4.json"
 DUMP_PLATES = ROOT / "dump" / "data_debug" / "target_phase_adapt_20261214" / "phases_20261214"
+#: 只读重放实际使用的相位/目标盘目录：真实存在这一批（含 camera_xy 与四个目标掩膜）。
+PLATES_DIR = ROOT / "data" / "debug" / "target_phase_offzero_20261211" / "phases"
 OUT_DIR = ROOT / "data" / "debug" / "pinn_onsite_adapter_20261220"
 #: 六步光路探测探针盘的真实存放位置；manifest 中记录的目标路径只作 SHA 依据。
 #: 2026-12-21 复核实测：`network_plates_v4/probe_plate/` 已不在工作树（git 中仅存
@@ -66,6 +74,8 @@ PROBE_PLATE_DIR = ROOT / "data" / "debug" / "target_phase_net_machine_20261214" 
 FROZEN_PROBE_MANIFEST = PROBE_PLATE_DIR / "manifest.json"
 #: 旧登记路径（12-14 冻结批次时的写法），仅用于报告说明，不再读取。
 LEGACY_PROBE_MANIFEST = FROZEN_BASE / "network_plates_v4" / "probe_plate" / "manifest.json"
+#: 12-14 冻结前向的强度侧 nuisance 拟合（离线体模只读入这条记录，不改写）。
+NUISANCE_FIT = FROZEN_BASE / "network_plates_v4" / "nuisance_fit.json"
 
 #: 12-14 冻结几何（CCD xy），上游目标掩膜按同一中心与边长落到 CCD 网格。
 FROZEN_GEOMETRY = {
@@ -627,9 +637,11 @@ def median_of(rows: list[dict[str, Any]], key: str) -> float:
     return float(np.median([r["metrics"][key] for r in rows]))
 
 
-def evaluate(capture: Path, plates_dir: Path, out: Path,
-             targets: dict[str, Path] | None = None) -> dict[str, Any]:
-    """用冻结口径复算三指标；对黄金样本强制逐位比对。"""
+METRIC_KEYS = ("ee_roi", "cv", "target_pearson")
+
+
+def replay(capture: Path, plates_dir: Path, out: Path) -> dict[str, Any]:
+    """只用既有真实帧做只读重放：形状 × 方法分别取中位数，不混形状、不重算分母。"""
     capture = Path(capture).resolve()
     plates_dir = Path(plates_dir).resolve()
     cfg = json.loads((capture / "frozen_config.json").read_text(encoding="utf-8"))
@@ -639,9 +651,8 @@ def evaluate(capture: Path, plates_dir: Path, out: Path,
         raise ValueError(f"冻结系数 {factor} 与 E_new/E_flat_new={exposure / flat_exp} 不一致")
 
     xy = np.load(plates_dir / "camera_xy.npy", allow_pickle=False)
-    if targets is None:
-        targets = {s: plates_dir / f"target_{s}.npy" for s in ("cross", "star")}
-    objectives = {s: ShapeObjective(np.load(Path(p), allow_pickle=False)) for s, p in targets.items()}
+    objectives = {s: ShapeObjective(np.load(plates_dir / f"target_{s}.npy", allow_pickle=False))
+                  for s in ("cross", "star")}
     frozen, provenance = load_frozen_ex(capture, factor, plates_dir, objectives)
 
     rows = json.loads((capture / "capture_manifest.json").read_text(encoding="utf-8"))
@@ -670,9 +681,28 @@ def evaluate(capture: Path, plates_dir: Path, out: Path,
 
     methods = tuple(m for m in GOLD_METHODS if any(r["method"] == m for r in records))
     grouped = {m: [r for r in records if r["method"] == m] for m in methods}
-    medians = {m: {k: median_of(grouped[m], k) for k in ("ee_roi", "cv", "target_pearson")} for m in methods}
-    reference = medians.get("transfer")
-    group_joint_win = {m: joint_win(medians[m], reference) for m in methods if m != "transfer" and reference}
+    group_table: dict[str, dict[str, Any]] = {}
+    for shape in sorted({r["shape"] for r in records}):
+        shape_rows = {m: [r for r in grouped[m] if r["shape"] == shape] for m in methods}
+        ref_rows = shape_rows.get("transfer") or []
+        ref_med = ({k: median_of(ref_rows, k) for k in METRIC_KEYS} if ref_rows else None)
+        table: dict[str, Any] = {}
+        for m in methods:
+            if not shape_rows[m]:
+                continue
+            med = {k: median_of(shape_rows[m], k) for k in METRIC_KEYS}
+            entry: dict[str, Any] = dict(med)
+            entry["n"] = len(shape_rows[m])
+            if m == "transfer":
+                entry["beats_transfer_joint"] = None
+                entry["role"] = "参照组"
+            elif ref_med is None:
+                entry["beats_transfer_joint"] = None
+                entry["reason"] = "该形状缺 transfer 参照帧，联合胜出不可判定"
+            else:
+                entry["beats_transfer_joint"] = joint_win(med, ref_med)
+            table[m] = entry
+        group_table[shape] = table
     pair_index = {(r["shape"], r["repeat"]): r for r in grouped.get("transfer", [])}
     instance_wins: dict[str, Any] = {}
     for method in methods:
@@ -694,6 +724,234 @@ def evaluate(capture: Path, plates_dir: Path, out: Path,
             "total": len(pairs), "joint_wins": sum(p["win"] for p in pairs),
         }
 
+
+    measures = {
+        r["label"]: {
+            "shape": r["shape"], "method": r["method"], "repeat": r["repeat"],
+            "exposure_ms": r["exposure_ms"], "sha256": r["sha256"],
+            **{k: r["metrics"][k] for k in METRIC_KEYS},
+        }
+        for r in records
+    }
+    verdict = {
+        "criteria": "ee_roi↑ 且 cv↓ 且 target_pearson↑ 三项同时优于同形状 transfer 中位数",
+        "reference_method": "transfer",
+        "per_shape": group_table,
+        "any_shape_beats_transfer": any(
+            v.get("beats_transfer_joint") is True
+            for shape_table in group_table.values() for v in shape_table.values()),
+        "covered_shapes": sorted(group_table),
+        "upstream_targets_without_measured_frames": ["dt", "star(upstream)"],
+        "note": (
+            "只覆盖主仓库 cross / star 两形状的既有实测帧；上游 DT、上游星形目标、"
+            "以及 PINN 灰度盘在机上从未显示过，四目标胜出结论无从判定。"
+        ),
+    }
+    result: dict[str, Any] = {
+        "stage": "replay",
+        "utc": now_utc(),
+        "source_label": "measured (12-14 formal_capture)，只读重放",
+        "capture_dir": str(capture),
+        "config_sha256": sha256(capture / "frozen_config.json"),
+        "plates_dir": str(plates_dir),
+        "exposure_ms": exposure,
+        "flat_exposure_ms": flat_exp,
+        "extrapolation_factor": factor,
+        "frozen_denominators": frozen,
+        "provenance": provenance,
+        "metric_source": cfg.get("metric_source"),
+        "sha_verify": {"count": sha_count, "bad": sha_bad},
+        "table_frozen_criteria": measures,
+        "group_table_by_shape": group_table,
+        "instance_joint_wins": instance_wins,
+        "verdict": verdict,
+        "negative_result_disclosure": (
+            "分母按平场曝光线性外推到整形帧曝光，未做背景扣除；"
+            "三指标为 12-14 冻结口径，扣零级 / 扣背景诊断只并列展示，不构成翻案。"
+        ),
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "replay.json"
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    logger_print(f"replay 写出 {path}")
+    return result
+
+
+def _render_at_phase(forward: Any, phase: np.ndarray, nu: Any, params: Any) -> np.ndarray:
+    """同一冻结前向在给定相位上的相机窗渲染（模拟帧来源唯一，可复现）。"""
+    import torch
+    from target_phase_net_20261214 import core as netcore
+
+    grid = int(np.asarray(phase).shape[0])
+    tensor = torch.as_tensor(np.asarray(phase, dtype=np.float32))
+    with torch.no_grad():
+        out = netcore.render(forward, tensor, nu, params=params, grid=grid)
+    return out.detach().cpu().numpy().astype(np.float64)
+
+
+def offline_pipeline(targets: tuple[str, ...], out: Path) -> dict[str, Any]:
+    """冻结探针相位 → 台架前向 → 模拟帧 → 冻结三指标；纯离线体模，不是实测。"""
+    from target_phase_net_20261214 import core as netcore
+    from target_phase_net_20261214 import core as netcore
+
+    out = Path(out)
+    probe = probe_plate_record()
+    if not probe["pass"]:
+        raise RuntimeError("探针盘未通过 SHA 校验，离线 pipeline 拒绝运行：" + probe["reason"])
+
+    manifest = json.loads((OUT_DIR / "targets" / "manifest.json").read_text(encoding="utf-8"))
+    unknown = [t for t in targets if t not in manifest["targets"]]
+    if unknown:
+        raise ValueError(f"目标 {unknown} 没有冻结 600px 掩膜，先跑 freeze-targets")
+
+    # 模拟帧用 12-14 冻结板型：192×192 窗、800 px 跨度、同一冻结分母口径。
+    xy = netcore.camera_window()
+    params = netcore.load_base_parameters()
+    forward = netcore.build_forward(params, xy, device="cpu")
+    fit = json.loads(NUISANCE_FIT.read_text(encoding="utf-8"))
+    nu = netcore.Nuisance(**{k: (tuple(v) if isinstance(v, list) else v)
+                             for k, v in fit["nuisance"].items()})
+    probe_model = np.load(PROBE_PLATE_DIR / "model_phase.npy", allow_pickle=False)
+    if probe_model.shape != (GRID, GRID):
+        raise ValueError(f"探针模型相位形状 {probe_model.shape} 与控制网格 ({GRID}, {GRID}) 不符")
+    sim_np = _render_at_phase(forward, probe_model, nu, params)
+    # 零假设基线：同一前向、同一 nuisance 下的**零相位**帧（不是缺失灰盘，也不是 blaze 比值）。
+    null_np = _render_at_phase(forward, np.zeros_like(probe_model), nu, params)
+
+    total_energy = float(sim_np.sum())
+    frozen: dict[str, Any] = {
+        "total_energy": total_energy,
+        "flat_core_mean_by_shape": {},
+        "flat_centroid_xy": list(netcore.TARGET_CENTRE),
+        "zero_order_radius_px": 40.0,
+        "dark_level_estimated": 0.0,
+        "zero_order_xy": list(netcore.ZERO_ORDER_CENTRE_XY),
+    }
+
+    per_target: dict[str, Any] = {}
+    for name in targets:
+        path = OUT_DIR / "targets" / manifest["targets"][name]["file"]
+        full = np.load(path, allow_pickle=False)
+        if tuple(full.shape) != tuple(netcore.CCD_SHAPE):
+            raise ValueError(f"{name} 掩膜形状 {full.shape} 与冻结 CCD 形状 {netcore.CCD_SHAPE} 不符")
+        window = np.asarray(legacy._sample_window(full, xy), dtype=np.float32)
+        objective = ShapeObjective(window)
+        if not objective.box.any():
+            raise ValueError(f"{name} 目标在 800 px 软件窗内没有能量")
+        core_mean = float(sim_np[objective.core].mean())
+        frozen["flat_core_mean_by_shape"][name] = core_mean
+        per_target[name] = {
+            "metrics": netcore.frozen_metrics(sim_np, window, denominator=total_energy,
+                                              core_denominator=core_mean),
+            "target_sha256": manifest["targets"][name]["sha256"],
+            "target_area_px": float(window.sum()),
+        }
+
+    zero = legacy._energy_in_disc(sim_np, netcore.ZERO_ORDER_CENTRE_XY[0],
+                                  netcore.ZERO_ORDER_CENTRE_XY[1], 40.0)
+    null_total = float(null_np.sum())
+    null_window = {}
+    for name in targets:
+        path = OUT_DIR / "targets" / manifest["targets"][name]["file"]
+        window = np.asarray(legacy._sample_window(
+            np.load(path, allow_pickle=False), xy), dtype=np.float32)
+        objective = ShapeObjective(window)
+        null_window[name] = {
+            "metrics": netcore.frozen_metrics(
+                null_np, window, denominator=null_total,
+                core_denominator=float(null_np[objective.core].mean())),
+            "denominator_total_energy": null_total,
+        }
+    result = {
+        "stage": "offline-pipeline",
+        "utc": now_utc(),
+        "source_label": "simulated_frozen_forward（12-14 冻结前向 + nuisance 拟合），不是实测帧",
+        "probe_plate_pass": probe["pass"],
+        "probe_phase_sha256": sha256(PROBE_PLATE_DIR / "phase_rad.npy"),
+        "camera_window": {
+            "grid": netcore.CAMERA_GRID, "span_px": netcore.WINDOW_SPAN_PX,
+            "centre_xy": list(netcore.TARGET_CENTRE),
+            "camera_xy_sha256": hashlib.sha256(np.ascontiguousarray(xy).tobytes()).hexdigest(),
+        },
+        "nuisance_source": {"path": str(NUISANCE_FIT), "sha256": sha256(NUISANCE_FIT)},
+        "frozen_denominators": frozen,
+        "zero_order_fraction": float(zero / max(total_energy, 1e-12)),
+        "simulated_frame_sha256": hashlib.sha256(np.ascontiguousarray(
+            sim_np, dtype=np.float64).tobytes()).hexdigest(),
+        "simulated_frame_shape": list(sim_np.shape),
+        "targets_requested": list(targets),
+        "per_target": per_target,
+        "zero_hypothesis": {
+            "definition": (
+                "同一冻结前向 / 同一 nuisance 下的零相位帧作为同帧基线；"
+                "不引用任何缺失灰盘、不把 blaze 当基线、不与实测帧混算"
+            ),
+            "zero_phase_frame_sha256": hashlib.sha256(
+                np.ascontiguousarray(null_np, dtype=np.float64).tobytes()).hexdigest(),
+            "zero_order_fraction_in_probe_frame": float(zero / max(total_energy, 1e-12)),
+            "per_target": null_window,
+        },
+        "diagnostics_only": [
+            "ee_roi_light / core_cv_light（扣台基）、zero_order_fraction、blaze 比值只作诊断列，不翻案。",
+        ],
+        "negative_result_disclosure": (
+            "该链路是离线体模：相位取自冻结探针盘、帧由冻结前向渲染，与真实光路无因果保证；"
+            "任何据此得出的四目标胜出结论都不成立，实机判定必须以上机实测帧为准。"
+        ),
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "offline_pipeline.json"
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    logger_print(f"offline-pipeline 写出 {path}")
+    return result
+
+
+def evaluate(capture: Path, plates_dir: Path, out: Path,
+             targets: dict[str, Path] | None = None) -> dict[str, Any]:
+    """用冻结口径复算三指标；对黄金样本强制逐位比对（group_medians 为跨形状汇总，仅校验用）。"""
+    capture = Path(capture).resolve()
+    plates_dir = Path(plates_dir).resolve()
+    cfg = json.loads((capture / "frozen_config.json").read_text(encoding="utf-8"))
+    factor = float(cfg["flat_extrapolation_factor"])
+    exposure, flat_exp = float(cfg["exposure_ms"]), float(cfg["flat_exposure_ms"])
+    if abs(factor - exposure / flat_exp) > 1e-9 * max(1.0, factor):
+        raise ValueError(f"冻结系数 {factor} 与 E_new/E_flat_new={exposure / flat_exp} 不一致")
+
+    xy = np.load(plates_dir / "camera_xy.npy", allow_pickle=False)
+    objectives = {s: ShapeObjective(np.load(plates_dir / f"target_{s}.npy", allow_pickle=False))
+                  for s in ("cross", "star")}
+    frozen, provenance = load_frozen_ex(capture, factor, plates_dir, objectives)
+
+    rows = json.loads((capture / "capture_manifest.json").read_text(encoding="utf-8"))
+    records: list[dict[str, Any]] = []
+    sha_count = sha_bad = 0
+    for row in rows["frames"]:
+        label = row["label"]
+        path = Path(row["path"])
+        path = path if path.is_absolute() else ROOT / path
+        if label.startswith(("flat_", "flatlin_")) or "_" not in label:
+            continue
+        actual = sha256(path)
+        sha_count += 1
+        sha_bad += int(actual != row["sha256"])
+        shape = "cross" if label.startswith("cross_") else "star"
+        method = label.rsplit("_", 1)[0].split("_", 1)[1]
+        repeat = int(label.rsplit("_", 1)[1])
+        if shape not in objectives:
+            raise ValueError(f"帧 {label} 的目标 {shape} 没有冻结掩膜")
+        frame = np.load(path, allow_pickle=False)
+        metrics = legacy._group_metrics(frame, xy, objectives[shape], frozen, shape)
+        records.append({
+            "label": label, "shape": shape, "method": method, "repeat": repeat,
+            "exposure_ms": row["exposure_ms"], "sha256": actual, "metrics": metrics,
+        })
+
+    methods = tuple(m for m in GOLD_METHODS if any(r["method"] == m for r in records))
+    grouped = {m: [r for r in records if r["method"] == m] for m in methods}
+    medians = {m: {k: median_of(grouped[m], k) for k in METRIC_KEYS} for m in methods}
+    reference = medians.get("transfer")
+    group_joint_win = ({m: joint_win(medians[m], reference)
+                        for m in methods if m != "transfer" and reference})
     result: dict[str, Any] = {
         "capture_dir": str(capture),
         "config_sha256": sha256(capture / "frozen_config.json"),
@@ -710,7 +968,6 @@ def evaluate(capture: Path, plates_dir: Path, out: Path,
         "sha_verify": {"count": sha_count, "bad": sha_bad},
         "group_medians": medians,
         "group_joint_win": group_joint_win,
-        "instance_joint_wins": instance_wins,
         "records": records,
     }
     gold_check = compare_gold(result)
@@ -885,6 +1142,16 @@ def main(argv: list[str] | None = None) -> int:
     p_eval.add_argument("--targets-json", type=Path, default=None,
                         help="可选：目标名 → 401×401 掩膜 npy 路径的 JSON")
 
+    p_replay = sub.add_parser("replay", help="既有真实帧只读重放：形状 × 方法冻结三指标表")
+    p_replay.add_argument("--capture-dir", type=Path, default=FORMAL_CAPTURE)
+    p_replay.add_argument("--plates-dir", type=Path, default=PLATES_DIR)
+    p_replay.add_argument("--out", type=Path, default=OUT_DIR / "replay")
+
+    p_off = sub.add_parser("offline-pipeline",
+                           help="冻结探针相位 → 台架前向 → 模拟帧 → 冻结三指标（离线体模）")
+    p_off.add_argument("--targets", nargs="+", default=["dt", "star"], choices=list(TARGET_SPECS))
+    p_off.add_argument("--out", type=Path, default=OUT_DIR / "offline_pipeline")
+
     args = parser.parse_args(argv)
     if args.stage == "generate":
         generate(args.targets, args.out)
@@ -903,6 +1170,10 @@ def main(argv: list[str] | None = None) -> int:
             targets = {k: Path(v) for k, v in json.loads(
                 Path(args.targets_json).read_text(encoding="utf-8")).items()}
         evaluate(args.capture_dir, args.plates_dir, args.out, targets)
+    elif args.stage == "replay":
+        replay(args.capture_dir, args.plates_dir, args.out)
+    elif args.stage == "offline-pipeline":
+        offline_pipeline(tuple(args.targets), args.out)
     return 0
 
 

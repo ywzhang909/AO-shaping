@@ -203,6 +203,79 @@ def test_freeze_targets_records_sha_and_roundtrips(
     assert written["targets"]["dt"]["sha256"] == manifest["targets"]["dt"]["sha256"]
 
 
+def test_replay_groups_by_shape_and_never_reads_missing_plates(tmp_path: Path) -> None:
+    """重放表按形状 × 方法分别取中位数；缺参照帧的形状必须记 None 而不是胜利。"""
+    capture = mod.FORMAL_CAPTURE
+    if not (capture / "capture_manifest.json").exists():
+        pytest.skip("12-14 黄金样本未在工作树中")
+    result = mod.replay(capture, mod.PLATES_DIR, tmp_path / "replay")
+    table = result["group_table_by_shape"]
+    assert set(table) == {"cross", "star"}
+    for shape, rows in table.items():
+        assert "transfer" in rows and "net" in rows, shape
+        for method, entry in rows.items():
+            for key in ("ee_roi", "cv", "target_pearson"):
+                assert np.isfinite(entry[key]), (shape, method, key)
+            if method == "transfer":
+                assert entry["beats_transfer_joint"] is None
+            else:
+                assert isinstance(entry["beats_transfer_joint"], bool)
+    assert result["sha_verify"]["bad"] == 0
+    assert result["verdict"]["any_shape_beats_transfer"] is (
+        any(v["beats_transfer_joint"] is True
+            for rows in table.values() for v in rows.values() if v["beats_transfer_joint"]))
+    assert "dt" not in table and "star(upstream)" in result["verdict"][
+        "upstream_targets_without_measured_frames"]
+
+
+def test_replay_does_not_mix_shapes(tmp_path: Path) -> None:
+    """回归：跨形状汇总会把 star 的高 EE 灌进 cross 中位数，必须逐形状分开。"""
+    capture = mod.FORMAL_CAPTURE
+    if not (capture / "capture_manifest.json").exists():
+        pytest.skip("12-14 黄金样本未在工作树中")
+    result = mod.replay(capture, mod.PLATES_DIR, tmp_path / "replay")
+    per_frame = result["table_frozen_criteria"]
+    for shape, rows in result["group_table_by_shape"].items():
+        for method, entry in rows.items():
+            values = [v["ee_roi"] for v in per_frame.values()
+                      if v["shape"] == shape and v["method"] == method]
+            assert entry["n"] == len(values)
+            assert abs(entry["ee_roi"] - float(np.median(values))) < 1e-12
+
+
+def test_missing_transfer_reference_yields_none_not_win(monkeypatch: pytest.MonkeyPatch) -> None:
+    """缺参照帧时联合胜出不可判定：不得把 None 当胜利。"""
+    assert mod.joint_win({"ee_roi": 1.0, "cv": 0.1, "target_pearson": 0.9},
+                         {"ee_roi": 0.5, "cv": 0.2, "target_pearson": 0.1}) is True
+    assert mod.joint_win({"ee_roi": 0.1, "cv": 0.3, "target_pearson": 0.9},
+                         {"ee_roi": 0.5, "cv": 0.2, "target_pearson": 0.1}) is False
+
+
+def test_offline_pipeline_labels_simulated_and_checks_probe(tmp_path: Path) -> None:
+    """离线 pipeline 必须自证「不是实测帧」，且探针盘 SHA 不过时拒绝运行。"""
+    if not mod.FROZEN_PROBE_MANIFEST.exists():
+        pytest.skip("冻结探针盘 manifest 不在工作树")
+    if not (mod.OUT_DIR / "targets" / "manifest.json").exists():
+        pytest.skip("上游目标掩膜尚未冻结")
+    result = mod.offline_pipeline(("dt", "star"), tmp_path / "offline")
+    assert result["source_label"].startswith("simulated_frozen_forward")
+    assert result["negative_result_disclosure"]
+    assert "零相位帧" in result["zero_hypothesis"]["definition"]
+    assert "零级盘" not in result["zero_hypothesis"]["definition"]
+    for name in ("dt", "star"):
+        entry = result["per_target"][name]
+        assert entry["metrics"]["ee_roi"] >= 0.0
+        assert entry["target_area_px"] > 0.0
+        assert entry["target_sha256"] == json.loads(
+            (mod.OUT_DIR / "targets" / "manifest.json").read_text(encoding="utf-8")
+        )["targets"][name]["sha256"]
+
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(mod, "probe_plate_record", lambda: {"pass": False, "reason": "测试用"})
+    with pytest.raises(RuntimeError, match="探针盘未通过 SHA 校验"):
+        mod.offline_pipeline(("dt",), tmp_path / "offline2")
+    monkeypatch.undo()
+
 def test_frozen_target_masks_on_disk_match_manifest() -> None:
     manifest_path = mod.OUT_DIR / "targets" / "manifest.json"
     if not manifest_path.exists():
