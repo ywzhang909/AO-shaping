@@ -571,6 +571,37 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/ml/jepa/export_jepa_weights.py",
         ),
     ),
+    "report/shape_trials/jepa_budget_scaling_20261221/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；纯仿真，未占用SLM/CCD/激光/DM",
+        note=(
+            "任务B预算扩展实验：把黑箱调用预算由24次提到48次、96次，在冻结协议下"
+            "重放冻结五臂，检验JEPA落后仅因预算不足这一解释。24次档逐行复现补充报告"
+            "clean条件（五臂最大绝对差0），锚点通过后进入48与96档。预设判定R2："
+            "预算翻倍两次后JEPA相对成对扰动SPGD的差距反而扩大（B3中位差由−0.0162"
+            "到−0.0341，B4由−0.0148到−0.0300），不支持预算瓶颈解释，主报告H0判定"
+            "不变。动作条件分支未带来可分辨收益。全部证据来自离线仿真，"
+            "不构成实机性能声明。"
+        ),
+        extra_scripts=(
+            "scripts/ml/jepa/budget_scaling_task_b.py",
+            "scripts/ml/jepa/analyze_budget_scaling.py",
+        ),
+    ),
+    "report/papers/jepa_wfless_ao/jepa_wfless_ao_20261221.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；纯仿真汇总写作，未占用SLM/CCD/激光/DM",
+        note=(
+            "JEPA×无波前自适应光学论文：汇总任务A（2f SLM远场整形）与任务B"
+            "（DM无波前校正）的冻结离线证据，并纳入新增预算扩展（判定R2）；"
+            "结论为H0，任务A增益来自物理先验而非动作条件；纯仿真，无实机声明。"
+        ),
+        extra_scripts=(
+            "scripts/ml/jepa/verify_offline_reports.py",
+            "scripts/ml/jepa/budget_scaling_task_b.py",
+            "scripts/ml/jepa/analyze_budget_scaling.py",
+        ),
+    ),
     "report/shape_trials/r2_r3_contract_20261218/r2_r3_contract_20261218.md": ReportProvenance(
         script="scripts/slm/forward_obs_eq_coordinate_contract_20261218.py",
         command=(
