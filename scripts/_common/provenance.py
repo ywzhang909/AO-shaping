@@ -86,6 +86,12 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/pupil_pair_20261221/README.md": ReportProvenance(
+        script="scripts/slm/pupil_pair_20261221.py",
+        command=r".venv\Scripts\python.exe scripts\slm\pupil_pair_20261221.py --device",
+        environment="硬件；大恒相机编号0，计划12位全帧，曝光0.025ms。",
+        note="相机首次打开未找到编号0，已中止，未打开调制器。光瞳与十字目标对照均无实测帧。",
+    ),
     "report/shape_trials/pupil_knife_v4_replan_abort_20261218/README.md": ReportProvenance(
         script=HANDWRITTEN,
         command=r".venv\Scripts\python.exe scripts\slm\pupil_knife_v4_replan_device_20261218.py --device --out data/debug/pupil_knife_v4_replan_20261218/device_20261218T190000Z --wait-until-idle 900 --post-acquire-delay-s 210",

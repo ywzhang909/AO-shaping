@@ -1,0 +1,40 @@
+2026-12-21 18:13:40.530 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-21 18:13:40.530 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-21 18:13:40.657 | INFO     | __main__:main:199 - 证据目录 data\debug\pupil_pair_20261221T101340Z
+2026-12-21 18:13:40.659 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=daheng cam_id=0
+2026-12-21 18:13:41.500 | ERROR    | ao_shaping.drivers.ccd.daheng.driver:initialize:359 - Camera ID 0 not found. 
+2026-12-21 18:13:41.500 | WARNING  | ao_shaping.tools.slm.transfer.hardware:opened_device:106 - 打开设备 DahengCamera 第 1/1 次失败: ConnectionAbortedError: Camera ID 0 not found. 
+Traceback (most recent call last):
+  File "D:\Projects\TIFO\AO-shaping\src\ao_shaping\tools\slm\transfer\hardware.py", line 99, in opened_device
+    device.open()
+    ~~~~~~~~~~~^^
+  File "D:\Projects\TIFO\AO-shaping\src\ao_shaping\drivers\ccd\daheng\driver.py", line 168, in open
+    self.initialize()
+    ~~~~~~~~~~~~~~~^^
+  File "D:\Projects\TIFO\AO-shaping\src\ao_shaping\drivers\ccd\daheng\driver.py", line 360, in initialize
+    raise ConnectionAbortedError(error_info)
+ConnectionAbortedError: Camera ID 0 not found. 
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\Projects\TIFO\AO-shaping\scripts\slm\pupil_pair_20261221.py", line 230, in <module>
+    main()
+    ~~~~^^
+  File "D:\Projects\TIFO\AO-shaping\scripts\slm\pupil_pair_20261221.py", line 209, in main
+    opened_device(
+    ~~~~~~~~~~~~~^
+        create_camera(
+        ^^^^^^^^^^^^^^
+    ...<2 lines>...
+        attempts=1,
+        ^^^^^^^^^^^
+    ) as cam,
+    ^
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "D:\Projects\TIFO\AO-shaping\src\ao_shaping\tools\slm\transfer\hardware.py", line 119, in opened_device
+    raise DeviceOpenError(
+    ...<3 lines>...
+    ) from exc
+ao_shaping.tools.slm.transfer.hardware.DeviceOpenError: 打开设备 DahengCamera 失败: 已尝试 1 次仍失败

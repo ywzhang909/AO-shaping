@@ -1,0 +1,8 @@
+{
+  "frames": [],
+  "status": "stopped",
+  "started": "2026-12-21T10:13:40.657477+00:00",
+  "error": "打开设备 DahengCamera 失败: 已尝试 1 次仍失败",
+  "finished": "2026-12-21T10:13:41.503457+00:00",
+  "lock_free": true
+}
