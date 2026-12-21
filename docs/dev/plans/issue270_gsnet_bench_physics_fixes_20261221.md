@@ -166,3 +166,14 @@ $env:PYTHONPATH="src;scripts/phase_retrieval;."
 - 本轮结果：`20261221T070008Z`，CUDA，`float32`，总耗时约 `30 s`。
 - 单测：`tests/ao_shaping/ml/phase_retrieval/test_bench_physics_20261221.py`。
 - 注意：`float32` 是 GPU 拟合的设计选择（`float64` 下 1944² 的 FFT 受限于 CPU），所有拟合数字都应在 `float32` 前提下读。地板残差只受振幅与几何影响，与拟合精度无关，因此 P2 的判定不受该选择影响。
+
+### 9.1 依赖说明：`float32` 结果依赖未提交的 dtype 贯通改动
+
+本轮 P3 与 P4 的数字是在 `float32` 下取得的，而 `float32` 能在整条前向链路上真正生效，依赖工作树中 `src/ml/phase_retrieval/diff_forward.py` 的一处**未提交**改动（blur kernel 跟随输入 dtype、重采样矩阵跟随输入 dtype、FFT 画布按 dtype 选 `complex64` / `complex128`）。该改动**不属于本批提交**，归属为可微前向那一轮的车道。
+
+因此：
+
+- 复现本轮 P3/P4 数字前，须确认上述 dtype 贯通改动在位；若不在位，未贯通的 `float32` 会在 `conv2d` 或矩阵乘法处因 dtype 不一致而报错，此时应改用 `float64` 重跑。
+- `float32` 结果**不用于复现任何冻结数字**。冻结判据与既有产物一律在 `float64` 下取得，本轮只在 `float32` 下做相对比较，两种精度之间不做跨精度对照。
+- P2 的地板残差只受振幅与几何影响，与拟合和传播精度无关，因此 P2 的判定不受该依赖影响。
+
