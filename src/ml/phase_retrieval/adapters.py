@@ -390,8 +390,26 @@ class GSDirectUnrollingAdapter(_BaseAdapter):
         )
 
 
+#: The vendored SiSPRNet flattens a 1x256x256 image into a 1024-channel
+#: 32x32 feature map and upsamples it by 2 and then 4. Any other input size
+#: fails deep inside ``FeatExt`` with an opaque reshape error, so the adapter
+#: validates the grid before building the model.
+SISPRNET_INPUT_GRID = 256
+
+
 class SiSPRNetAdapter(_BaseAdapter):
-    """SiSPRNet single-pass CNN phase retriever (upstream model_SiSPRNet)."""
+    """SiSPRNet single-pass CNN phase retriever (upstream model_SiSPRNet).
+
+    Two failure modes are handled explicitly here, because the frozen gate
+    currently marks this algorithm invalid and a silent mismatch would make
+    any re-ruling irreproducible:
+
+    * the checkpoint is loaded strictly; a renamed or incomplete state dict
+      raises with the exact missing/unexpected keys instead of being accepted
+      with randomly initialised layers;
+    * inputs must be exactly 256x256, the only grid the vendored architecture
+      can execute. Bench frames and SLM panels cannot be fed directly.
+    """
 
     name = "sisprnet"
 
@@ -410,11 +428,27 @@ class SiSPRNetAdapter(_BaseAdapter):
         set_deterministic(self.seed)
         model = SiSPRNet()
         if self.weights is not None:
-            model.load_state_dict(self.weights, strict=False)
+            expected = model.state_dict()
+            missing = sorted(set(expected) - set(self.weights))
+            unexpected = sorted(set(self.weights) - set(expected))
+            if missing or unexpected:
+                raise ValueError(
+                    "SiSPRNet checkpoint does not match the vendored architecture: "
+                    f"missing={missing[:12]} (total {len(missing)}), "
+                    f"unexpected={unexpected[:12]} (total {len(unexpected)})"
+                )
+            model.load_state_dict(self.weights, strict=True)
         return model.to(self.device).eval()
 
     @staticmethod
     def _as_nchw(arr: np.ndarray, device: torch.device) -> torch.Tensor:
+        if arr.ndim != 2 or arr.shape != (SISPRNET_INPUT_GRID, SISPRNET_INPUT_GRID):
+            raise ValueError(
+                "SiSPRNet only accepts a 256x256 intensity map; "
+                f"got shape {arr.shape}"
+            )
+        if not np.isfinite(arr).all():
+            raise ValueError("SiSPRNet input contains non-finite values")
         return torch.as_tensor(arr, dtype=torch.float32, device=device).unsqueeze(0).unsqueeze(0)
 
     @torch.no_grad()
@@ -451,7 +485,13 @@ class SiSPRNetAdapter(_BaseAdapter):
         return self._result(
             out,
             Mode.DESIGN,
-            {"seed": self.seed, "surrogate_design": True},
+            {
+                "seed": self.seed,
+                "surrogate_design": True,
+                "design_is_surrogate": True,
+                "shaping_quality_claim": False,
+                "input_grid": SISPRNET_INPUT_GRID,
+            },
         )
 
 
