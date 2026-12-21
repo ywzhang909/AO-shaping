@@ -145,11 +145,13 @@
 | bench235 / B3_acjepa | 0.002726 | 0.002716 | −0.000010 | 0.00 |
 | bench235 / B4 | 0.002726 | 0.002722 | −0.000003 | 0.00 |
 
-（objective 为 `peak_concentration`，越大越好。）
+**口径声明**：表中 objective 为 `peak_concentration`（越大越好），Δobj 为其闭环前后差。**本表 objective / Δobj 仅作闭环诊断**，与冻结任务 B 的判据（Strehl / ΔStrehl，中位数）**不是同一个量，不可直接比较**；本节任何方向性观察都不构成对冻结 B1 / B3 / B4 判据的翻案或新证据。
+
+**冻结行 sanity check**：frozen 三臂的起始 objective 与冻结原始行 `frozen_clean_rows` 逐位一致——三个场景 `disc_dynamic_000` = 0.0264005、`disc_dynamic_001` = 0.02642463、`disc_dynamic_002` = 0.02645383，均值 0.02642632，即表中 frozen 起始值 0.026426。说明闭环 `reset` 复用了冻结原始帧，没有引入偏移（数据见 `data/debug/jepa/sim2real_20261221/dm.json` 的 `frozen_clean_rows` 及各臂 `scenarios[].start_objective`）。这是一个好的健全性检查；bench262 / bench235 的起始值因门控而改变，与冻结原始行不同属预期。
 
 - **门控的作用**：起始 objective 从 frozen 的 0.0264 降到 bench262 的 0.00339、bench235 的 0.00273——受照光瞳外光在 bench 物理下**不进入整形环**，光斑起始对比度整体下降约一个量级。这与“光瞳外零级占主导”的既有判断一致。
 - **只有 SPGD 在三种物理下小幅为正**（+0.000825 / +0.000008 / +0.000003），B3 / B4 在三档下都是小幅负改善或无改善。bench 门控后绝对增益被压到噪声量级（1e-5 量级）。
-- 本结果**不把 frozen 物理下 B3 优于 SPGD 当作结论**：该物理正是被 bench 修正否决的理想前向，只能在诊断口径并列。
+- **frozen 物理下的方向性观察**：SPGD 小幅为正（+0.000825），B3 / B4 为负（−0.001698 / −0.000605），方向上与冻结任务 B 的 B1 优于 B3 / B4 一致——但**只限方向一致**：此处量纲是 `peak_concentration`，冻结判据是 Strehl / ΔStrehl 中位数，不可直接比较，也**不构成对冻结判据的翻案或新证据**。该 frozen 物理正是被 bench 修正否决的理想前向，只能在诊断口径并列。
 
 ---
 
