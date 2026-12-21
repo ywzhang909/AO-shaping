@@ -9,6 +9,7 @@ import pytest
 from scripts.slm.target_phase_inversion_bench_capture_20261211 import CaptureHardStop
 from scripts.slm.target_phase_net_20261214.analyze_machine import summarize
 from scripts.slm.target_phase_net_20261214.machine_capture import select_exposure
+from scripts.slm.target_phase_net_20261214 import machine_capture_v4
 from scripts.slm.target_phase_net_20261214.machine_capture_v4 import dry_run
 
 
@@ -114,6 +115,7 @@ def test_dry_run_validates_plates_geometry_and_frozen_reference(tmp_path: Path) 
                                  "y_min": 707.1, "y_max": 1507.1},
         },
         "metric_plates_dir": str(plates_dir),
+        "candidate_exposures_ms": [1.1, 1.2],
         "camera_xy_sha256": xy_sha,
         "target_sha256": target_shas,
         "frozen_reference": {"config_path": str(frozen_cfg), "sha256": frozen_sha},
@@ -159,6 +161,7 @@ def test_dry_run_rejects_bad_plate_hash(tmp_path: Path) -> None:
                                  "y_min": 707.1, "y_max": 1507.1},
         },
         "metric_plates_dir": str(plates_dir),
+        "candidate_exposures_ms": [1.1, 1.2],
         "camera_xy_sha256": "0" * 64,
         "target_sha256": {},
         "frozen_reference": {},
@@ -176,3 +179,58 @@ def test_dry_run_rejects_bad_plate_hash(tmp_path: Path) -> None:
     result = {"frames": [], "mode": "compare", "flat_exposure_ms_requested": 0.022}
     with pytest.raises(ValueError, match="盘哈希"):
         dry_run(ns, result)
+
+
+def test_simulate_four_plate_entry_runs_gates_without_devices(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """单模型四盘入口的纯合成流程自测；禁止触摸设备锁与 SDK。"""
+    monkeypatch.setattr(machine_capture_v4.time, "sleep", lambda _: None)
+
+    def _forbid_lock(*args: object, **kwargs: object) -> None:
+        raise AssertionError("--simulate 不得申请设备锁")
+
+    monkeypatch.setattr(machine_capture_v4.DeviceLock, "default", _forbid_lock)
+    out = tmp_path / "sim"
+    code = machine_capture_v4.main([
+        "compare", "--simulate", "--repeats", "2", "--out", str(out),
+        "--plan", "data/debug/target_phase_net_offline_audit_20261222/"
+                  "next_machine_entry_config.json",
+    ])
+    assert code == 0
+    manifest = json.loads((out / "capture_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "simulation-ok"
+    assert manifest["simulation"]["enabled"] is True
+    assert manifest["flat_gate"]["pass"] is True
+    assert manifest["flat_linearity"]["pass"] is True
+    assert len(manifest["ladder"]) == 4 * 4
+    formal_labels = {
+        f"{label}_{repeat:03d}"
+        for label in ("cross_net_tto", "cross_transfer", "star_net_tto", "star_transfer")
+        for repeat in range(2)
+    }
+    formal = [r for r in manifest["frames"] if r["label"] in formal_labels]
+    assert len(formal) == 4 * 2
+    frozen = json.loads((out / "frozen_config.json").read_text(encoding="utf-8"))
+    assert frozen["simulation_only"] is True
+
+
+def test_simulate_stops_when_no_exposure_passes_all_plates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """候选曝光阶梯无共同通过档位时，自动停止且不进入正式采集。"""
+    monkeypatch.setattr(machine_capture_v4.time, "sleep", lambda _: None)
+    plan = json.loads(Path("data/debug/target_phase_net_offline_audit_20261222/"
+                           "next_machine_entry_config.json").read_text(encoding="utf-8"))
+    plan["acquisition"]["candidate_exposures_ms"] = [0.020, 0.030]
+    plan_path = tmp_path / "bad_plan.json"
+    plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "sim_stop"
+    code = machine_capture_v4.main([
+        "compare", "--simulate", "--repeats", "1", "--out", str(out),
+        "--plan", str(plan_path),
+    ])
+    assert code == 3
+    manifest = json.loads((out / "capture_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "simulation-stopped"
+    assert "候选曝光" in manifest["error"]

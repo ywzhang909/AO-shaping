@@ -27,7 +27,7 @@ def digest(path: Path) -> str:
 
 
 def select_exposure(rows: list[dict[str, Any]], labels: set[str]) -> float:
-    """Select only an actually measured exposure passing all six plates."""
+    """Select only an actually measured exposure passing all plates in the plan."""
     passing: list[tuple[float, float]] = []
     for exposure in sorted({row["exposure_ms"] for row in rows}):
         group = [row for row in rows if row["exposure_ms"] == exposure]
@@ -39,7 +39,7 @@ def select_exposure(rows: list[dict[str, Any]], labels: set[str]) -> float:
         margin = min(min(peaks) - 2000, 3600 - max(peaks))
         passing.append((margin, exposure))
     if not passing:
-        raise legacy.CaptureHardStop("候选曝光中无六盘共同通过的曝光；不修改门禁")
+        raise legacy.CaptureHardStop("候选曝光中无全部成形盘共同通过的曝光；不修改门禁")
     return float(max(passing)[1])
 
 
