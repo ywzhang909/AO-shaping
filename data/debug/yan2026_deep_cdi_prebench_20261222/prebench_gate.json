@@ -1,0 +1,84 @@
+{
+  "entry": "prebench_gate_deep_cdi_20261222",
+  "algorithm": "deep_cdi",
+  "device_free": true,
+  "dry_run_only": true,
+  "authoritative_sources": [
+    "report/beam-shaping/logs/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md",
+    "data/debug/phase_recon_census_20261221_115320/census.md"
+  ],
+  "blocking_gates": {
+    "frozen_simulation_gate": "NO-GO",
+    "capture_hash_gate": "NO-GO",
+    "upstream_source": "GO"
+  },
+  "overall_decision": "NO-GO",
+  "auto_stop_before_device": true,
+  "details": {
+    "frozen_simulation_gate": {
+      "algorithm": "deep_cdi",
+      "metrics_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\yan2026_phase_retrieval\\repro\\phasegan\\deep_cdi\\metrics_summary.json",
+      "mae": 0.04006069952622056,
+      "ssim": 0.8788643596059371,
+      "frcm": 0.1837278458620101,
+      "passed": false,
+      "reasons": [
+        "ssim 0.8789 < 0.9"
+      ],
+      "gate": {
+        "mae_max": 0.05,
+        "ssim_min": 0.9,
+        "frcm_max": 0.2
+      },
+      "decision": "NO-GO"
+    },
+    "metric_faithfulness": {
+      "status": "verified",
+      "n_samples_checked": 100,
+      "max_abs_diff_vs_saved": {
+        "mae": 7.450580596923828e-09,
+        "ssim": 7.805956991902008e-10,
+        "frcm": 9.534917133624532e-09
+      },
+      "confirmation": "MAE / SSIM / FRCM are faithful implementations; the SSIM 0.8789 failure is a genuine reproduction model-quality gap, not a metric implementation bug.",
+      "decision": "GO"
+    },
+    "capture_hash_gate": {
+      "status": "blocked",
+      "manifest": "data\\debug\\yan2026_phase_retrieval\\bench_recover_20261220T130800Z_derived13\\capture_manifest.json",
+      "frame_count": 13,
+      "expected_frame_count": 20,
+      "hash_verified": 13,
+      "hash_failed": 0,
+      "reasons": [
+        "frame_count 13 != expected 20 (7 frames lost to the A-B-B-A filename collision)"
+      ],
+      "census_blocker": "A-B-B-A filename collision overwrote 7 frames; the 20-frame manifest failed its hash gate; only 13 frames were retained and their measured-vs-simulated control difference is below the noise floor, so the capture gate is blocked.",
+      "analysis_summary": {},
+      "decision": "NO-GO"
+    },
+    "upstream_source": {
+      "status": "present",
+      "present": [
+        "0_train-cnn/subfunctions.py",
+        "0_train-cnn/train_cnn_xray.py",
+        "1_phase-recon/phase_recon.py"
+      ],
+      "required": [
+        "0_train-cnn/subfunctions.py",
+        "0_train-cnn/train_cnn_xray.py",
+        "1_phase-recon/phase_recon.py"
+      ],
+      "decision": "GO"
+    },
+    "port_faithfulness_diagnostic": {
+      "status": "simplified",
+      "frozen_n_params": 2776144,
+      "upstream_faithful_n_params": 9445408,
+      "param_ratio": 0.2939,
+      "note": "The frozen DeepCDINet omits the second residual block of every down/up layer and halves the decoder channel schedule (2,776,144 vs 9,445,408 parameters). This is a diagnostic-only root-cause hypothesis; it does not overturn the frozen SSIM verdict. A faithful port is available in ports/deepcdi_upstream.py for a separately frozen rerun.",
+      "decision": "NO-GO"
+    }
+  },
+  "frozen_metrics_note": "EE_ROI / core CV / target Pearson are the only shaping judgment and must be measured against the real transfer shaping final phase disc, not a blaze or geometry control. MAE / SSIM / FRCM are reconstruction diagnostics only; subtracting the bench floor or zero order never moves a frozen gate."
+}
