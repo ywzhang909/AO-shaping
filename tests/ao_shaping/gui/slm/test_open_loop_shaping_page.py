@@ -33,10 +33,17 @@ _REQUIRED_BUTTONS = (
     "连接",
     "断开",
     "刷新相机状态",
+    "刷新配置",
+    "同步",
     "设置波长",
     "设置模式（不提供 DVI）",
     "应用平移",
     "加载矫正 CSV",
+    "清除矫正",
+    "保存当前相位为底相位",
+    "清除底相位",
+    "用推荐值",
+    "刷新当前显示相位",
     "应用叠加到 SLM",
     "生成相位预览",
     "生成并下发到 SLM",
@@ -78,6 +85,10 @@ class FakeState:
         self.slm_number = 1
         self.handle: Any = None
         self.connected = False
+        self.wavelength = 1064
+        self.panel_size = (1920, 1200)
+        self.bits = 10
+        self.correction_enabled = True
         self.toggle_freq_hz = 1.0
         self.overlay_base = False
         self.base_phase: np.ndarray | None = None
@@ -96,6 +107,24 @@ class FakeController:
     def __init__(self) -> None:
         self.state = FakeState()
         self.calls: list[str] = []
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "slm_number": self.state.slm_number,
+            "connected": self.state.connected,
+            "wavelength": self.state.wavelength,
+            "mode": "内存模式",
+            "panel_size": self.state.panel_size,
+            "bits": self.state.bits,
+            "correction_enabled": self.state.correction_enabled,
+            "displayed_memory": None,
+            "base_phase": (
+                {"shape": self.state.base_phase.shape}
+                if self.state.base_phase is not None
+                else None
+            ),
+            "overlay_base": self.state.overlay_base,
+        }
 
     def scan_devices(self) -> list[Any]:
         self.calls.append("scan_devices")
@@ -135,6 +164,32 @@ class FakeController:
     def set_correction(self, enabled: bool) -> str:
         self.calls.append(f"correction_enabled:{enabled}")
         return "矫正开关已更新"
+
+    def clear_correction(self) -> str:
+        self.calls.append("clear_correction")
+        self.state.correction_enabled = False
+        return "矫正已清除"
+
+    def refresh_config(self) -> dict[str, Any]:
+        self.calls.append("refresh_config")
+        self.state.wavelength = 532
+        return {"serial": "FAKE", "wavelength": 532}
+
+    def recommended_defocus_focal(self) -> float:
+        self.calls.append("recommended_defocus_focal")
+        return 152.0
+
+    def capture_base_phase(self) -> str:
+        self.calls.append("capture_base_phase")
+        self.state.base_phase = np.zeros((8, 8), dtype=np.uint16)
+        self.state.overlay_base = True
+        return "底相位已保存"
+
+    def clear_base_phase(self) -> str:
+        self.calls.append("clear_base_phase")
+        self.state.base_phase = None
+        self.state.overlay_base = False
+        return "底相位已清除"
 
     def apply_overlays(self) -> str:
         self.calls.append("apply_overlays")
@@ -332,6 +387,7 @@ def test_overlay_and_csv_actions_dispatch(app: QApplication, tmp_path: Any) -> N
     page, controller, _source = _make_page(app)
     try:
         labels = {btn.text(): btn for btn in page.findChildren(QPushButton)}
+        controller.state.panel_size = (2, 2)
         csv = tmp_path / "phase.csv"
         csv.write_text("0,1\n2,3\n", encoding="utf-8")
         page._base_edit.setText(str(csv))
@@ -367,6 +423,64 @@ def test_release_devices_closes_slm_and_ccd(app: QApplication) -> None:
         assert "stop_toggle" in controller.calls
         assert source._stopped
         assert not source.is_running
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_supporting_operations_dispatch(app: QApplication) -> None:
+    """Streamlit 的辅助操作在 Qt 页都有对应入口，且不绕开控制器。"""
+    page, controller, _source = _make_page(app)
+    try:
+        labels = {btn.text(): btn for btn in page.findChildren(QPushButton)}
+        labels["同步"].click()
+        _drain_events(app)
+        assert page._wavelength_spin.value() == 532
+        assert "refresh_config" in controller.calls
+
+        labels["用推荐值"].click()
+        _drain_events(app)
+        assert page._focal_spin.value() == 152.0
+
+        labels["清除矫正"].click()
+        _drain_events(app)
+        assert "clear_correction" in controller.calls
+
+        page._base_edit.setText("ignored.csv")
+        labels["保存当前相位为底相位"].click()
+        _drain_events(app)
+        assert controller.state.base_phase is not None
+        assert page._base_edit.text() == ""
+        assert "已保存" in page._base_phase_status.text()
+
+        labels["清除底相位"].click()
+        _drain_events(app)
+        assert controller.state.base_phase is None
+        assert "未设置" in page._base_phase_status.text()
+
+        labels["刷新当前显示相位"].click()
+        _drain_events(app)
+        assert "当前显示来源：相位已回读" in page._preview_source.text()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_ccd_refresh_discards_frames_cached_before_send(app: QApplication) -> None:
+    """下发后只显示新到达的帧，不能把旧缓存误标成刷新成功。"""
+    page, _controller, source = _make_page(app)
+    try:
+        labels = {btn.text(): btn for btn in page.findChildren(QPushButton)}
+        labels["打开画面"].click()
+        _drain_events(app)
+        before = page._ccd.frame_count
+        source.drain_latest = lambda: (source._frame.copy(), 0.0)  # type: ignore[method-assign]
+        page._ccd.request_refresh()
+        assert page._ccd.frame_count == before
+        assert "等待 CCD 下一帧" in page._ccd._status.text()
+        source.drain_latest = lambda: (source._frame.copy(), time.monotonic())  # type: ignore[method-assign]
+        page._ccd.poll_now()
+        assert page._ccd.frame_count == before + 1
     finally:
         page.close()
         app.processEvents()

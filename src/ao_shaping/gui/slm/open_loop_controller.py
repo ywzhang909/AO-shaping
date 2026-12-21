@@ -63,10 +63,6 @@ _ST_SWAP_LOCK = threading.RLock()
 #: ``pop`` 默认值哨兵（区分“没有默认值”与默认值为 ``None``）。
 _MISSING = object()
 
-#: 允许的显示模式标签。DVI 字样不暴露：历史实测 DVI 模式 open() 可挂起。
-_MODE_LABELS = ("内存模式", "视频模式")
-
-
 def _default_handle_factory(slm_number: int) -> Any:
     """缺省句柄工厂：创建真实的 :class:`Santec` 驱动对象（尚未 open）。"""
     return Santec(slm_number=slm_number)
@@ -176,14 +172,17 @@ class OpenLoopSlmState:
     handle: Any | None = None
     connected: bool = False
     wavelength: int = 1064
-    mode: str = "内存模式"  # 只允许 "内存模式" / "视频模式"；禁止 DVI
+    mode: str = "内存模式"
     panel_size: tuple[int, int] = (1920, 1200)
+    bits: int = 10
     shift_x: int = 0
     shift_y: int = 0
     correction_enabled: bool = True
     defocus_enabled: bool = False
     defocus_focal_mm: float = -9999.0  # 哨兵=自动
     defocus_amount: float = 0.0
+    #: 最近一次聚焦探测结果（``best_focal_mm`` 供「用推荐值」读取）。
+    focus_probe: dict[str, Any] | None = None
     blaze_enabled: bool = False
     blaze_period_px: int = -1
     blaze_direction: str = "vertical"
@@ -214,6 +213,7 @@ class OpenLoopSlmController:
         self._camera_scan_fn = camera_scan_fn or _default_camera_scan
         self._displayed_memory: int | None = None
         self._correction_path: Path | None = None
+        self.on_toggle_error: Callable[[str], None] | None = None
         self._toggle_stop: threading.Event | None = None
         self._toggle_thread: threading.Thread | None = None
 
@@ -244,7 +244,11 @@ class OpenLoopSlmController:
                 "has_handle": s.handle is not None,
                 "wavelength": int(s.wavelength),
                 "mode": str(s.mode),
+                "bits": s.bits,
                 "panel_size": (int(s.panel_size[0]), int(s.panel_size[1])),
+                "pixel_pitch_um": float(getattr(s.handle, "Pitch_um", 8.0))
+                if s.handle is not None
+                else 8.0,
                 "shift_x": int(s.shift_x),
                 "shift_y": int(s.shift_y),
                 "correction_enabled": bool(s.correction_enabled),
@@ -443,17 +447,11 @@ class OpenLoopSlmController:
         return f"SLM {int(self._state.slm_number)} 波长设置为 {target} nm"
 
     def set_mode(self, mode_label: str) -> str:
-        """设置显示模式。只接受「内存模式」/「视频模式」，拒绝 DVI 字样与未知标签。
-
-        映射到驱动 :class:`VideoMode`: 内存模式 → ``VideoMode.Memory``；
-        视频模式 → ``VideoMode.DVI``（VideoMode 枚举仅此两项；字面 DVI 标签不暴露）。
-        """
+        """仅支持内存模式，视频模式在驱动中对应 DVI。"""
         label = str(mode_label).strip()
-        if label not in _MODE_LABELS:
-            raise ValueError(
-                f"不支持的显示模式: {mode_label!r}（仅支持「内存模式」/「视频模式」，DVI 已禁用）"
-            )
-        mode = VideoMode.Memory if label == "内存模式" else VideoMode.DVI
+        if label != "内存模式":
+            raise ValueError(f"不支持的显示模式: {mode_label!r}（仅支持内存模式）")
+        mode = VideoMode.Memory
         with self._lock:
             handle = self._require_handle_locked("设置模式")
             try:
@@ -550,6 +548,19 @@ class OpenLoopSlmController:
                 raise self._fail("切换波前矫正", exc) from exc
         return message
 
+    def clear_correction(self) -> str:
+        """复用禁用路径清空矫正，驱动传入 None 会重新加载当前文件。"""
+        self.set_correction(False)
+        return f"SLM {int(self._state.slm_number)} 矫正已清除"
+
+    def recommended_defocus_focal(self) -> float:
+        """聚焦探测推荐的离焦焦距 (mm)；0 表示没有可用推荐值。"""
+        prefix = f"slm{int(self._state.slm_number)}"
+        with self._lock:
+            state_data = self._state_session_keys_locked()
+        with _bench_session_scope(state_data):
+            return float(bench_settings.bench_defocus_focal_auto(prefix))
+
     # ------------------------------------------------------------------
     # 发送叠加层
     # ------------------------------------------------------------------
@@ -597,6 +608,33 @@ class OpenLoopSlmController:
             except Exception as exc:  # policy: 生成/转换/下发失败统一带中文上下文上报，界面不得显示已下发
                 raise self._fail("生成并下发相位", exc) from exc
         return f"相位已生成并下发到 SLM {int(self._state.slm_number)}"
+
+    def capture_base_phase(self) -> str:
+        """把当前显示相位（灰度）保存为底相位，并同步叠加层。"""
+        with self._lock:
+            self._require_handle_locked("保存当前显示相位为底相位")
+            try:
+                phase, source = self.read_displayed_phase()
+            except Exception as exc:  # policy: 回读失败需带操作上下文上报
+                raise self._fail("保存当前显示相位为底相位", exc) from exc
+            if phase is None:
+                raise RuntimeError(
+                    f"SLM {int(self._state.slm_number)} 无法获取当前显示相位，"
+                    "请先显示一个相位图案"
+                )
+            self._state.base_phase = np.asarray(phase, dtype=np.uint16).copy()
+            self.apply_overlays()
+            shape = tuple(int(v) for v in self._state.base_phase.shape)
+        return f"底相位已保存 ({shape}, 来源: {source})"
+
+    def clear_base_phase(self) -> str:
+        """清除底相位并关闭「叠加底相位」；已连接时同步叠加层（幂等）。"""
+        with self._lock:
+            self._state.base_phase = None
+            self._state.overlay_base = False
+            if self._state.connected and self._state.handle is not None:
+                self.apply_overlays()
+        return f"SLM {int(self._state.slm_number)} 底相位已清除"
 
     # ------------------------------------------------------------------
     # CSV 相位 / 预览 / 保存
@@ -656,6 +694,17 @@ class OpenLoopSlmController:
                 handle, "serial_number", None
             )
         return f"SLM {int(self._state.slm_number)} 配置已保存（序列号: {serial or '未知'}）"
+
+    def refresh_config(self) -> dict[str, Any]:
+        """读取设备当前配置（与 Streamlit「刷新配置」同语义，不改设备状态）。"""
+        with self._lock:
+            handle = self._require_handle_locked("刷新配置")
+            try:
+                config = handle.load_config()
+            except Exception as exc:  # policy: 读取配置失败如实上报，不返回空字典伪造成功
+                raise self._fail("刷新配置", exc) from exc
+            self._sync_state_from_handle_locked(handle)
+        return dict(config) if isinstance(config, dict) else {"config": config}
 
     def save_phase_csv(self, path: str | Path) -> str:
         """把当前显示灰度相位换算成弧度制 CSV 保存（复用 Santec.save_phase_to_csv）。"""
@@ -812,6 +861,7 @@ class OpenLoopSlmController:
                 state.wavelength = int(wavelength)
             except (TypeError, ValueError):
                 logger.warning("SLM {} 波长值无效: {!r}", state.slm_number, wavelength)
+        state.bits = int(getattr(handle, "Gray_Scale_bits", 10))
         panel = getattr(handle, "Panel_Res", None)
         if isinstance(panel, (tuple, list)) and len(panel) >= 2:
             try:
@@ -866,6 +916,7 @@ class OpenLoopSlmController:
             f"{prefix}_defocus_enabled": bool(state.defocus_enabled),
             f"{prefix}_defocus_focal": float(state.defocus_focal_mm),
             f"{prefix}_defocus_amount": float(state.defocus_amount),
+            f"{prefix}_bench_focus_probe": dict(state.focus_probe or {}),
             f"{prefix}_blaze_enabled": bool(state.blaze_enabled),
             "bench_blaze_period_px": int(state.blaze_period_px),
             "bench_blaze_direction": str(state.blaze_direction),
@@ -920,8 +971,14 @@ class OpenLoopSlmController:
                             slot = int(np.random.choice(alt))
                         handle.display_data(target_phase, memory_number=slot)
                         self._displayed_memory = int(slot)
-            except Exception as exc:  # policy: 单拍写入失败只告警并等待下一拍，避免线程静默死亡
-                logger.warning(
-                    "SLM {} 周期切换写入失败: {}", self._state.slm_number, exc
-                )
+            except Exception as exc:  # policy: 写入失败立即停止，不自动重试
+                message = f"SLM {self._state.slm_number} 周期切换已停止，写入失败: {exc}"
+                logger.error(message)
+                with self._lock:
+                    stop_event.set()
+                    if self._toggle_stop is stop_event:
+                        self._state.toggle_active = False
+                        if self.on_toggle_error is not None:
+                            self.on_toggle_error(message)
+                return
             stop_event.wait(max(0.01, 1.0 / (2.0 * freq)))

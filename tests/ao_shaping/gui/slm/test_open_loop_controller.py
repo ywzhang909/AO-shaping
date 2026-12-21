@@ -476,15 +476,8 @@ def test_set_mode_maps_allowed_labels_and_rejects_dvi_or_unknown() -> None:
     )
     assert controller.state.mode == "内存模式"
 
-    assert "视频模式" in controller.set_mode("视频模式")
-    assert fake.calls_of("_set_memory_mode")[-1] == (
-        "_set_memory_mode",
-        int(VideoMode.DVI),
-    )
-    assert controller.state.mode == "视频模式"
-
     count_before = len(fake.calls_of("_set_memory_mode"))
-    for bad in ("DVI", "dvi", "DVI 模式", "外接视频", ""):
+    for bad in ("视频模式", "DVI", "dvi", "DVI 模式", "外接视频", ""):
         with pytest.raises(ValueError, match="不支持的显示模式"):
             controller.set_mode(bad)
     assert len(fake.calls_of("_set_memory_mode")) == count_before
@@ -492,7 +485,7 @@ def test_set_mode_maps_allowed_labels_and_rejects_dvi_or_unknown() -> None:
     fake.failures["_set_memory_mode"] = RuntimeError("设备拒绝模式")
     with pytest.raises(RuntimeError, match="设置模式失败"):
         controller.set_mode("内存模式")
-    assert controller.state.mode == "视频模式"
+    assert controller.state.mode == "内存模式"
 
 
 def test_apply_shift_uses_driver_wait_and_save_config_and_updates_state() -> None:
@@ -954,6 +947,23 @@ def test_toggle_requires_connection_and_both_phases() -> None:
         controller.start_toggle()
 
 
+def test_toggle_write_failure_stops_without_retry() -> None:
+    controller, fake, _ = _connected()
+    errors: list[str] = []
+    controller.on_toggle_error = errors.append
+    fake.failures["display_data"] = RuntimeError("写入被拒绝")
+    for slot in ("A", "B"):
+        controller.set_toggle_phase(slot, np.zeros((4, 6), dtype=np.uint16))
+    controller.start_toggle()
+    try:
+        assert _wait_until(lambda: bool(errors))
+        assert "写入被拒绝" in errors[0]
+        assert not controller.snapshot()["toggle_active"]
+        assert len(fake.calls_of("display_data")) == 1
+    finally:
+        controller.disconnect()
+
+
 def test_disconnect_stops_active_toggle_and_closes_device() -> None:
     controller, fake, _ = _connected()
     fake.calls.clear()
@@ -1035,6 +1045,51 @@ def test_scan_camera_status_default_injected_and_failure() -> None:
     with pytest.raises(RuntimeError, match="刷新相机状态失败") as excinfo:
         controller.scan_camera_status()
     assert "枚举相机失败" in str(excinfo.value)
+
+
+def test_clear_correction_and_refresh_config_use_driver() -> None:
+    controller, fake, _ = _connected()
+    fake.config = {"serial": "SN-FAKE-1", "wavelength": 1064}
+    controller.state.correction_enabled = True
+
+    assert "矫正已清除" in controller.clear_correction()
+    assert controller.state.correction_enabled is False
+    assert controller.snapshot()["correction_path"] is None
+    assert not fake._correction.is_valid
+
+    config = controller.refresh_config()
+    assert config["serial"] == "SN-FAKE-1"
+    assert "load_config" in [call[0] for call in fake.calls]
+
+    fake.failures["load_config"] = RuntimeError("读取失败")
+    with pytest.raises(RuntimeError, match="刷新配置失败"):
+        controller.refresh_config()
+
+
+def test_recommended_defocus_focal_reads_probe_result() -> None:
+    controller, _fake, _ = _connected()
+    assert controller.recommended_defocus_focal() == 0.0
+    controller.state.focus_probe = {"best_focal_mm": 152.0}
+    assert controller.recommended_defocus_focal() == 152.0
+    controller.state.focus_probe = {"best_focal_mm": "invalid"}
+    assert controller.recommended_defocus_focal() == 0.0
+
+
+def test_capture_and_clear_base_phase_sync_overlay() -> None:
+    controller, fake, _ = _connected()
+    fake.preset_displayed_phase = np.full((4, 6), 7, dtype=np.uint16)
+    fake.displayed_phase_message = "回读槽 1"
+    message = controller.capture_base_phase()
+    assert "底相位已保存" in message and "回读槽 1" in message
+    assert controller.snapshot()["base_phase"] == {"shape": (4, 6), "dtype": "uint16"}
+    controller.state.overlay_base = True
+    controller.apply_overlays()
+    np.testing.assert_array_equal(controller.state.handle.get_base_phase(), fake.preset_displayed_phase)
+
+    assert "底相位已清除" in controller.clear_base_phase()
+    assert controller.state.handle.get_base_phase() is None
+    assert controller.snapshot()["base_phase"] is None
+    assert controller.state.overlay_base is False
 
 
 def test_send_phase_applies_overlay_via_proxy_create_and_display_data(

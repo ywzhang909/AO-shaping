@@ -23,11 +23,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from threading import Lock
+from time import monotonic
 from typing import Any
 
 import numpy as np
 from loguru import logger
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -47,6 +50,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ao_shaping.drivers.slm.santec import Santec
+from ao_shaping.gui.ccd.beam_quality import ccd_lease
 from ao_shaping.gui.ccd.beam_quality.frame_source import (
     CameraFrameSource,
     FrameSource,
@@ -54,18 +59,73 @@ from ao_shaping.gui.ccd.beam_quality.frame_source import (
 )
 from ao_shaping.gui.common.video_widget import VideoWidget
 from ao_shaping.gui.slm.open_loop_controller import OpenLoopSlmController
-from ao_shaping.gui.slm.pattern_specs import (
-    PATTERN_TYPES,
-    generate_phase_radians,
-    specs_for,
+from ao_shaping.gui.slm.pattern_controls import (
+    PATTERN_REGISTRY,
+    PREVIEW_COLORMAP_DEFAULT,
+    PREVIEW_COLORMAP_LABELS,
+    PatternControl,
+    _phase_to_preview,
 )
-from ao_shaping.gui.slm.static_shaping_page import make_preview_pixmap
+from ao_shaping.gui.slm.static_shaping_page import _PREVIEW_MAX_SIDE
 from ao_shaping.utils.wavefront.pattern_helper import PatternHelper
 
 __all__ = ["CcdLivePanel", "OpenLoopShapingPage"]
 
+
+def _parse_zernike_coefficients(text: str) -> dict[tuple[int, int], float] | None:
+    """解析 ``n m=值`` 形式的 Zernike 系数；空文本表示沿用默认全零系数。"""
+    entries = [part.strip() for part in text.replace("\n", ";").split(";")]
+    entries = [part for part in entries if part]
+    if not entries:
+        return None
+    parsed: dict[tuple[int, int], float] = {}
+    for entry in entries:
+        left, sep, right = entry.partition("=")
+        if not sep:
+            raise ValueError(f"Zernike 系数缺少 '='：{entry}")
+        parts = left.replace(",", " ").split()
+        if len(parts) != 2:
+            raise ValueError(f"Zernike 系数需写成 'n m=值'：{entry}")
+        parsed[(int(parts[0]), int(parts[1]))] = float(right)
+    return parsed
+
+
+def _phase_preview_pixmap(gray: np.ndarray, colormap: str) -> QPixmap:
+    """先抽样再复用原控制器的编码标度和配色，避免整屏浮点色图占用主线程。"""
+    step = max(1, (max(gray.shape) + _PREVIEW_MAX_SIDE - 1) // _PREVIEW_MAX_SIDE)
+    rgb = _phase_to_preview(gray[::step, ::step], colormap=colormap)
+    data = np.ascontiguousarray(rgb * 255, dtype=np.uint8)
+    height, width = data.shape[:2]
+    image = QImage(data.data, width, height, width * 3, QImage.Format.Format_RGB888)
+    return QPixmap.fromImage(image.copy())
+
+
 _DEFAULT_PANEL_RES: tuple[int, int] = (1920, 1200)
 _DEFAULT_BITS: int = 10
+
+_PATTERN_PARAM_LABELS: dict[str, str] = {
+    "flat_gray": "灰度",
+    "period": "周期 (像素)",
+    "phase_range": "相位范围 (π)",
+    "radius": "半径 (像素)",
+    "focal_length_mm": "焦距 (mm)",
+    "lens_radius": "透镜半径 (像素)",
+    "lens_size": "子透镜尺寸 (像素)",
+    "direction": "方向",
+    "blaze_direction": "闪耀方向",
+    "split_direction": "分割方向",
+    "Cn2": "Cn² (m^-2/3)",
+    "L": "传播距离 (m)",
+    "n_max": "最大阶数",
+    "order": "衍射级次",
+    "fill_factor": "占空比",
+    "topological_charge": "拓扑荷",
+    "wavelength_nm": "波长 (nm)",
+    "pixel_pitch_um": "像素间距 (μm)",
+    "coefficients": "Zernike 系数 (n m=值，分号分隔)",
+    "a": "周期 A (像素)",
+    "b": "周期 B (像素)",
+}
 
 
 def _default_source_factory(kind: str, cam_id: int, exposure_ms: float) -> FrameSource:
@@ -133,6 +193,17 @@ class _SourceOpenTask(QRunnable):
         self._exposure_ms = exposure_ms
         self._generation = generation
         self.signals = _SourceSignals()
+        self._lock = Lock()
+        self._cancelled = False
+        self._opened: FrameSource | None = None
+
+    def cancel_open(self) -> None:
+        """面板退出时，即使事件循环已停止也能释放尚未交接的帧源。"""
+        with self._lock:
+            self._cancelled = True
+            source, self._opened = self._opened, None
+        if source is not None:
+            source.stop()
 
     def run(self) -> None:
         try:
@@ -142,7 +213,12 @@ class _SourceOpenTask(QRunnable):
             logger.warning("CCD 帧源打开失败：{}", exc)
             self.signals.failed.emit(self._generation, f"CCD 打开失败：{exc}")
             return
-        self.signals.ready.emit(self._generation, source)
+        with self._lock:
+            if not self._cancelled:
+                self._opened = source
+                self.signals.ready.emit(self._generation, source)
+                return
+        source.stop()
 
 
 class CcdLivePanel(QWidget):
@@ -163,7 +239,7 @@ class CcdLivePanel(QWidget):
         self._open_task: _SourceOpenTask | None = None
         self._open_gen = 0
         self._frame_count = 0
-        self._refresh_pending = False
+        self._refresh_after: float | None = None
 
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
@@ -224,7 +300,7 @@ class CcdLivePanel(QWidget):
 
     def start_async(self) -> None:
         """后台打开帧源；真实相机占用冲突在信号里报告。"""
-        if self._source is not None:
+        if self._source is not None or self._open_task is not None:
             return
         self._status.setText("正在打开 CCD…")
         self._open_btn.setEnabled(False)
@@ -248,11 +324,10 @@ class CcdLivePanel(QWidget):
 
     @Slot(int, object)
     def _install_source(self, generation: int, source: FrameSource) -> None:
-        self._open_task = None
         if generation != self._open_gen:
-            # 打开途中面板已被 stop/关闭：立刻释放刚拿到的相机租约。
-            source.stop()
+            # 已取消的任务自行释放帧源，迟到信号不能覆盖新任务。
             return
+        self._open_task = None
         self._source = source
         self._open_btn.setEnabled(False)
         self._close_btn.setEnabled(True)
@@ -262,9 +337,9 @@ class CcdLivePanel(QWidget):
 
     @Slot(int, str)
     def _on_open_failed(self, generation: int, message: str) -> None:
-        self._open_task = None
         if generation != self._open_gen:
             return
+        self._open_task = None
         self._open_btn.setEnabled(True)
         self._status.setText(message)
         logger.warning("CCD 画面打开失败：{}", message)
@@ -272,8 +347,11 @@ class CcdLivePanel(QWidget):
     def stop(self) -> None:
         """停帧源并释放租约；幂等。"""
         self._timer.stop()
+        self._refresh_after = None
         self._open_gen += 1  # 作废在飞的打开任务
-        self._open_task = None
+        task, self._open_task = self._open_task, None
+        if task is not None:
+            task.cancel_open()
         source, self._source = self._source, None
         if source is not None:
             source.stop()
@@ -285,31 +363,42 @@ class CcdLivePanel(QWidget):
 
     def request_refresh(self) -> None:
         """SLM 下发完成钩子：尽量立刻取一帧，没新帧则等下一次定时轮询。"""
-        self._refresh_pending = True
         if self._source is not None and self._source.is_running:
+            # 相机以单调时钟标记接收时间，跳过下发前已缓存的帧。
+            self._refresh_after = monotonic()
             self.poll_now()
         else:
             self._status.setText("SLM 已下发；CCD 未打开，无法确认光斑。")
 
     @Slot()
     def poll_now(self) -> None:
-        """UI 线程取最新一帧；落后时丢掉中间帧，显示延迟有界。"""
+        """UI 线程取最新一帧；落后时丢掉中间帧，显示延迟有界。
+
+        ``_refresh_after`` 是「下发完成后才刷新」的门槛：时间戳早于它的帧
+        是下发前就已缓存的旧画面，必须丢弃，否则 CCD 显示停留在旧图案上，
+        操作员会以为下发没生效。
+        """
         source = self._source
         if source is None:
             return
         frame = source.drain_latest()
         if frame is None:
-            if self._refresh_pending:
+            if self._refresh_after is not None:
                 self._status.setText("SLM 已下发，等待 CCD 下一帧…")
             return
-        img, _timestamp = frame
+        img, timestamp = frame
+        refreshed = self._refresh_after is not None
+        if refreshed:
+            if timestamp < self._refresh_after:
+                self._status.setText("SLM 已下发，等待 CCD 下一帧…")
+                return
+            self._refresh_after = None
         self._video.set_frame(img, fps=source.fps)
         self._frame_count += 1
-        suffix = "（SLM 下发后刷新）" if self._refresh_pending else ""
+        suffix = "（SLM 下发后刷新）" if refreshed else ""
         self._status.setText(
             f"CCD 实时：{self._frame_count} 帧 · {source.fps:.1f} fps{suffix}"
         )
-        self._refresh_pending = False
 
     def closeEvent(self, event: Any) -> None:  # Qt 覆写点
         self.stop()
@@ -318,6 +407,8 @@ class CcdLivePanel(QWidget):
 
 class OpenLoopShapingPage(QWidget):
     """开环整形操作页：左侧操作分组，右侧相位预览 + CCD 实时画面。"""
+
+    _toggle_error = Signal(str)
 
     def __init__(
         self,
@@ -328,12 +419,14 @@ class OpenLoopShapingPage(QWidget):
     ) -> None:
         super().__init__(parent)
         self._controller = controller or OpenLoopSlmController(slm_number=1)
+        self._controller.on_toggle_error = self._toggle_error.emit
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
         self._tasks: list[_Task] = []
         self._pending: dict[int, tuple[str, Callable[[Any], None] | None]] = {}
         self._next_task_id = 0
-        self._last_phase: np.ndarray | None = None
+        self._release_generation = 0
+        self._last_preview_gray: np.ndarray | None = None
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -356,9 +449,33 @@ class OpenLoopShapingPage(QWidget):
         splitter.addWidget(self._ccd)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 2)
-        root.addWidget(splitter, 4)
+        right_host = QWidget(self)
+        right = QVBoxLayout(right_host)
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(4)
+        preview_row = QHBoxLayout()
+        preview_row.addWidget(QLabel("预览色图"))
+        self._colormap_combo = QComboBox()
+        for label in PREVIEW_COLORMAP_LABELS:
+            self._colormap_combo.addItem(label, label)
+        if PREVIEW_COLORMAP_DEFAULT in PREVIEW_COLORMAP_LABELS:
+            self._colormap_combo.setCurrentIndex(
+                PREVIEW_COLORMAP_LABELS.index(PREVIEW_COLORMAP_DEFAULT)
+            )
+        self._colormap_combo.currentTextChanged.connect(self._on_colormap_changed)
+        preview_row.addWidget(self._colormap_combo)
+        self._preview_source = QLabel("当前显示来源：暂无")
+        self._preview_source.setWordWrap(True)
+        preview_row.addWidget(self._preview_source, 1)
+        refresh_phase = QPushButton("刷新当前显示相位")
+        refresh_phase.clicked.connect(self._on_refresh_phase)
+        preview_row.addWidget(refresh_phase)
+        right.addLayout(preview_row)
+        right.addWidget(splitter)
+        root.addWidget(right_host, 4)
 
         self._status = QLabel("未连接 SLM —— 先点「扫描设备」，再连接。")
+        self._toggle_error.connect(self._status.setText, Qt.ConnectionType.QueuedConnection)
         self._status.setWordWrap(True)
 
         self._build_device_group(form)
@@ -405,9 +522,7 @@ class OpenLoopShapingPage(QWidget):
         connect = QPushButton("连接")
         connect.clicked.connect(self._on_connect)
         disconnect = QPushButton("断开")
-        disconnect.clicked.connect(
-            lambda: self._run("断开 SLM", self._controller.disconnect)
-        )
+        disconnect.clicked.connect(self._on_disconnect)
         row = QWidget()
         h = QHBoxLayout(row)
         h.setContentsMargins(0, 0, 0, 0)
@@ -422,16 +537,76 @@ class OpenLoopShapingPage(QWidget):
                 self._show_camera_status,
             )
         )
-        g.addRow(cam_btn)
+        config_btn = QPushButton("刷新配置")
+        config_btn.clicked.connect(self._on_refresh_config)
+        btn_row = QWidget()
+        btn_h = QHBoxLayout(btn_row)
+        btn_h.setContentsMargins(0, 0, 0, 0)
+        btn_h.addWidget(cam_btn)
+        btn_h.addWidget(config_btn)
+        g.addRow(btn_row)
         self._camera_status = QLabel("未探测相机")
         self._camera_status.setWordWrap(True)
         g.addRow("相机", self._camera_status)
+        self._device_info = QLabel("未连接")
+        self._device_info.setWordWrap(True)
+        g.addRow("SLM 状态", self._device_info)
+
+    def _update_wavelength_warning(self) -> None:
+        device = self._device_wavelength
+        value = self._wavelength_spin.value()
+        self._wavelength_warning.setText(
+            f"设定值 {value} nm ≠ 设备值 {device} nm" if device and value != device else ""
+        )
+
+    def _refresh_device_info(self) -> None:
+        """连接/断开后刷新设备状态（复用控制器 snapshot，不读裸句柄）。"""
+        snap = self._controller.snapshot()
+        self._device_wavelength = snap["wavelength"] if snap.get("connected") else None
+        self._update_wavelength_warning()
+        if not snap.get("connected"):
+            self._device_info.setText("未连接")
+            return
+        panel = snap.get("panel_size", (0, 0))
+        slot = snap.get("displayed_memory")
+        self._device_info.setText(
+            f"SLM {snap.get('slm_number')} 已连接 | "
+            f"波长 {snap.get('wavelength')} nm | "
+            f"模式 {snap.get('mode')} | 面板 {panel[0]}×{panel[1]} | "
+            f"显示槽 {slot if slot is not None else '未知'} | "
+            f"矫正 {'开' if snap.get('correction_enabled') else '关'}"
+        )
+
+    def _refresh_base_phase_status(self) -> None:
+        """底相位状态与 Streamlit 的 caption 同义：显示尺寸或未设置。"""
+        meta = self._controller.snapshot().get("base_phase")
+        if not meta:
+            self._base_phase_status.setText("当前底相位：未设置")
+            return
+        shape = meta.get("shape", ())
+        self._base_phase_status.setText(f"当前底相位：已保存，尺寸 {tuple(shape)}")
 
     def _on_connect(self) -> None:
         number = self._device_combo.currentData()
-        if number is not None:
-            self._controller.state.slm_number = int(number)
-        self._run("连接 SLM", self._controller.connect)
+        generation = self._release_generation
+
+        def work() -> str:
+            if number is not None:
+                self._controller.state.slm_number = int(number)
+            message = self._controller.connect()
+            if generation != self._release_generation:
+                # 页面已隐藏/关闭：连接若恰好在清理后才完成，立即断开，
+                # 防止后台任务把已释放的 SLM 句柄重新挂上。
+                self._controller.disconnect()
+                return f"{message}（页面已释放，立即断开）"
+            return message
+
+        self._run("连接 SLM", work, lambda _: self._refresh_device_info())
+
+    def _on_disconnect(self) -> None:
+        self._run(
+            "断开 SLM", self._controller.disconnect, lambda _: self._refresh_device_info()
+        )
 
     def _build_basic_group(self, form: QVBoxLayout) -> None:
         g = self._group("② 波长 / 模式 / Pattern Shift", form)
@@ -439,12 +614,23 @@ class OpenLoopShapingPage(QWidget):
         self._wavelength_spin.setRange(300, 1100)
         self._wavelength_spin.setValue(1064)
         g.addRow("波长 nm", self._wavelength_spin)
+        self._wavelength_warning = QLabel()
+        self._device_wavelength: int | None = None
+        self._wavelength_spin.valueChanged.connect(self._update_wavelength_warning)
+        g.addRow(self._wavelength_warning)
         wavelength_btn = QPushButton("设置波长")
         wavelength_btn.clicked.connect(self._on_set_wavelength)
-        g.addRow(wavelength_btn)
+        sync_wl = QPushButton("同步")
+        sync_wl.setToolTip("把设备当前波长同步到界面（与 Streamlit 告警行的「同步」同义）")
+        sync_wl.clicked.connect(self._on_sync_wavelength)
+        wl_row = QWidget()
+        wl_h = QHBoxLayout(wl_row)
+        wl_h.setContentsMargins(0, 0, 0, 0)
+        wl_h.addWidget(wavelength_btn)
+        wl_h.addWidget(sync_wl)
+        g.addRow(wl_row)
         self._mode_combo = QComboBox()
         self._mode_combo.addItem("内存模式", "内存模式")
-        self._mode_combo.addItem("视频模式", "视频模式")
         g.addRow("显示模式", self._mode_combo)
         mode_btn = QPushButton("设置模式（不提供 DVI）")
         mode_btn.clicked.connect(self._on_set_mode)
@@ -468,7 +654,29 @@ class OpenLoopShapingPage(QWidget):
     def _on_set_wavelength(self) -> None:
         """控件读数在主线程取好再交给工作线程，避免跨线程碰 QWidget。"""
         nm = int(self._wavelength_spin.value())
-        self._run("设置波长", lambda: self._controller.set_wavelength(nm))
+        self._run("设置波长", lambda: self._controller.set_wavelength(nm), lambda _: self._refresh_device_info())
+
+    def _on_sync_wavelength(self) -> None:
+        """同步设备波长到界面：与 Streamlit 告警行的「同步」同义。"""
+        self._run(
+            "同步波长", self._controller.refresh_config, self._after_wavelength_sync
+        )
+
+    def _after_wavelength_sync(self, _: Any) -> None:
+        self._wavelength_spin.setValue(int(self._controller.snapshot()["wavelength"]))
+        self._refresh_device_info()
+
+    def _on_refresh_config(self) -> None:
+        """刷新设备配置后更新设备状态栏；配置内容不伪造，只展示可读摘要。"""
+        self._run("刷新配置", self._controller.refresh_config, self._after_config_read)
+
+    def _after_config_read(self, config: Any) -> None:
+        self._refresh_device_info()
+        if isinstance(config, dict):
+            keys = ", ".join(f"{k}={v}" for k, v in config.items())
+            self._device_info.setText(
+                f"{self._device_info.text()} | 配置字段: {keys or '空'}"
+            )
 
     def _on_set_mode(self) -> None:
         label = str(self._mode_combo.currentData())
@@ -486,7 +694,14 @@ class OpenLoopShapingPage(QWidget):
         )
         load = QPushButton("加载矫正 CSV")
         load.clicked.connect(self._on_load_correction)
-        g.addRow(load)
+        clear = QPushButton("清除矫正")
+        clear.clicked.connect(self._on_clear_correction)
+        corr_row = QWidget()
+        corr_h = QHBoxLayout(corr_row)
+        corr_h.setContentsMargins(0, 0, 0, 0)
+        corr_h.addWidget(load)
+        corr_h.addWidget(clear)
+        g.addRow(corr_row)
         self._correction_check = QCheckBox("启用波前矫正叠加")
         self._correction_check.setChecked(True)
         self._correction_check.toggled.connect(
@@ -501,19 +716,53 @@ class OpenLoopShapingPage(QWidget):
         self._run(
             "加载矫正 CSV",
             lambda: self._controller.load_correction_csv(path),
+            self._sync_correction,
         )
+
+    def _on_clear_correction(self) -> None:
+        self._run("清除矫正", self._controller.clear_correction, self._sync_correction)
+
+    def _sync_correction(self, _: Any) -> None:
+        enabled = self._controller.snapshot()["correction_enabled"]
+        self._correction_check.blockSignals(True)
+        self._correction_check.setChecked(enabled)
+        self._correction_check.blockSignals(False)
+        if not enabled:
+            self._correction_edit.clear()
+        self._refresh_device_info()
 
     def _build_overlay_group(self, form: QVBoxLayout) -> None:
         g = self._group("④ 相位叠加（底相位 / 载波 / 离焦）", form)
         self._base_edit = self._file_row(g, "底相位灰度 CSV", self._choose_base)
         self._base_check = QCheckBox("叠加底相位")
         g.addRow(self._base_check)
+        base_row = QWidget()
+        base_h = QHBoxLayout(base_row)
+        base_h.setContentsMargins(0, 0, 0, 0)
+        save_base = QPushButton("保存当前相位为底相位")
+        save_base.clicked.connect(self._on_capture_base_phase)
+        clear_base = QPushButton("清除底相位")
+        clear_base.clicked.connect(self._on_clear_base_phase)
+        base_h.addWidget(save_base)
+        base_h.addWidget(clear_base)
+        g.addRow(base_row)
+        self._base_phase_status = QLabel("当前底相位：未设置")
+        self._base_phase_status.setWordWrap(True)
+        g.addRow(self._base_phase_status)
         self._defocus_check = QCheckBox("叠加离焦")
         g.addRow(self._defocus_check)
         self._focal_spin = QDoubleSpinBox()
         self._focal_spin.setRange(-9999.0, 10000.0)
         self._focal_spin.setValue(-9999.0)
-        g.addRow("离焦焦距 mm（-9999=自动）", self._focal_spin)
+        recommend = QPushButton("用推荐值")
+        recommend.setToolTip("取最近一次聚焦探测推荐的焦距；无探测结果时保持自动")
+        recommend.clicked.connect(self._on_recommend_focal)
+        focal_row = QWidget()
+        focal_h = QHBoxLayout(focal_row)
+        focal_h.setContentsMargins(0, 0, 0, 0)
+        focal_h.addWidget(self._focal_spin, 1)
+        focal_h.addWidget(recommend)
+        g.addRow("离焦焦距 mm（-9999=自动）", focal_row)
         self._defocus_amount = QDoubleSpinBox()
         self._defocus_amount.setRange(-10.0, 10.0)
         self._defocus_amount.setDecimals(3)
@@ -538,8 +787,8 @@ class OpenLoopShapingPage(QWidget):
         g = self._group("⑤ 图案生成与下发", form)
         self._pattern_combo = QComboBox()
         self._pattern_widgets: dict[str, QWidget] = {}
-        for key, spec in PATTERN_TYPES.items():
-            self._pattern_combo.addItem(spec.label, key)
+        for key in PATTERN_REGISTRY:
+            self._pattern_combo.addItem(key, key)
         g.addRow("图案类型", self._pattern_combo)
         self._param_form = QFormLayout()
         holder = QWidget()
@@ -563,7 +812,7 @@ class OpenLoopShapingPage(QWidget):
         read = QPushButton("读取当前显示相位")
         read.clicked.connect(
             lambda: self._run(
-                "读取相位", self._controller.read_displayed_phase, self._show_phase
+                "读取相位", self._controller.read_displayed_phase, self._on_phase_read
             )
         )
         g.addRow(read)
@@ -625,6 +874,39 @@ class OpenLoopShapingPage(QWidget):
         h.addWidget(stop)
         g.addRow(row)
 
+    # ------------------------------------------------------------------ 预览
+    def _on_colormap_changed(self, label: str) -> None:
+        """配色切换只重画缓存灰度，不重新下发 SLM。"""
+        if self._last_preview_gray is not None:
+            self._preview.setPixmap(
+                _phase_preview_pixmap(self._last_preview_gray, label)
+            )
+
+    def _show_phase_pixmap(self, gray: np.ndarray, source: str) -> None:
+        arr = np.asarray(gray, dtype=np.uint16)
+        self._last_preview_gray = arr
+        self._preview.setPixmap(
+            _phase_preview_pixmap(arr, self._colormap_combo.currentData())
+        )
+        self._preview_source.setText(f"当前显示来源：{source}")
+
+    def _on_refresh_phase(self) -> None:
+        """读取设备当前显示相位（与 Streamlit「刷新当前显示相位」同义）。"""
+        self._run(
+            "刷新当前显示相位",
+            self._controller.read_displayed_phase,
+            self._on_phase_read,
+        )
+
+    def _on_phase_read(self, result: tuple[np.ndarray | None, str]) -> None:
+        gray, source = result
+        if gray is None:
+            self._last_preview_gray = None
+            self._preview.setText("未获取到当前显示相位")
+            self._preview_source.setText(f"当前显示来源：{source}")
+            return
+        self._show_phase_pixmap(gray, source)
+
     # ------------------------------------------------------------------ 动作
     def _run(
         self,
@@ -658,8 +940,10 @@ class OpenLoopShapingPage(QWidget):
             return
         label, on_done = entry
         self._tasks = [t for t in self._tasks if t.task_id != task_id]
-        text = str(result)
+        text = result if isinstance(result, str) else "已完成"
         self._status.setText(f"{label}：{text}")
+        if label == "开始切换" and not self._controller.snapshot().get("toggle_active", True):
+            self._status.setText("周期切换已停止，请检查设备与日志")
         logger.info("{}：{}", label, text)
         if on_done is not None:
             try:
@@ -684,12 +968,12 @@ class OpenLoopShapingPage(QWidget):
                 f"SLM {info.number} {getattr(info, 'serial', '')}{suffix}",
                 int(info.number),
             )
-        if devices:
-            self._controller.state.slm_number = int(
-                self._device_combo.currentData()
-            )
 
     def _show_camera_status(self, rows: list[dict[str, Any]]) -> None:
+        holder = ccd_lease.current()
+        if holder is not None:
+            self._camera_status.setText(f"相机已占用，当前租约 {holder}")
+            return
         if not rows:
             self._camera_status.setText("未发现相机")
             return
@@ -714,6 +998,18 @@ class OpenLoopShapingPage(QWidget):
         if path:
             self._phase_csv_edit.setText(path)
 
+    def _on_recommend_focal(self) -> None:
+        """读取探测推荐焦距；0 表示无可用结果，此时保持自动哨兵。"""
+        self._run(
+            "读取推荐离焦焦距",
+            self._controller.recommended_defocus_focal,
+            self._after_recommend_focal,
+        )
+
+    def _after_recommend_focal(self, focal_mm: Any) -> None:
+        value = float(focal_mm)
+        self._focal_spin.setValue(value if value != 0.0 else -9999.0)
+
     def _on_apply_overlay(self) -> None:
         state = self._controller.state
         state.overlay_base = self._base_check.isChecked()
@@ -731,15 +1027,45 @@ class OpenLoopShapingPage(QWidget):
                 self._load_base_phase(base_path)
             return self._controller.apply_overlays()
 
+        self._run("应用叠加", work, self._after_overlay_applied)
+
+    def _after_overlay_applied(self, _: Any) -> None:
+        self._base_check.setChecked(bool(self._controller.state.overlay_base))
+        self._refresh_base_phase_status()
+
+    def _after_base_phase_saved(self, _: Any) -> None:
+        self._after_overlay_applied(None)
+        self._base_edit.clear()  # 相位已进内存，避免下次「应用叠加」重复读旧文件
+
+    def _on_capture_base_phase(self) -> None:
         self._run(
-            "应用叠加",
-            work,
-            lambda _: self._ccd.request_refresh(),
+            "保存当前相位为底相位",
+            self._controller.capture_base_phase,
+            self._after_base_phase_saved,
+        )
+
+    def _on_clear_base_phase(self) -> None:
+        self._run(
+            "清除底相位",
+            self._controller.clear_base_phase,
+            self._after_base_phase_saved,
         )
 
     def _load_base_phase(self, path: Path) -> str:
         """底相位 CSV 是灰度域；这里只读进内存，由叠加层在发送时施加。"""
-        raw = np.loadtxt(path, delimiter=",", dtype=np.float64, ndmin=2)
+        snap = self._controller.snapshot()
+        width, height = snap["panel_size"]
+        with path.open(encoding="utf-8-sig") as stream:
+            indexed = stream.readline().strip().startswith("Y/X")
+        if indexed:
+            raw = Santec.load_gray_from_csv(path, panel_resolution=(width, height))
+        else:
+            raw = np.loadtxt(path, delimiter=",", dtype=np.float64, ndmin=2)
+            if raw.shape != (height, width):
+                raise ValueError(f"底相位尺寸应为 {width}×{height}")
+            maximum = (1 << snap.get("bits", _DEFAULT_BITS)) - 1
+            if not np.all((raw >= 0) & (raw <= maximum) & (raw == np.floor(raw))):
+                raise ValueError(f"底相位必须是 0 至 {maximum} 的整数灰度")
         self._controller.state.base_phase = np.asarray(raw, dtype=np.uint16)
         return f"底相位已读取：{path.name}，形状 {raw.shape}"
 
@@ -751,54 +1077,99 @@ class OpenLoopShapingPage(QWidget):
         while self._param_form.rowCount():
             self._param_form.removeRow(0)
         self._pattern_widgets.clear()
-        specs = PATTERN_TYPES.get(key)
-        if specs is None:
+        control = PATTERN_REGISTRY.get(key)
+        if control is None:
             return
-        for spec in specs_for(key):
-            if spec.kind == "select":
-                widget: QWidget = QComboBox()
+        dummy = control(**self._pattern_kwargs())
+        for name, default in dummy.defaults.items():
+            if name in ("calc_pitch", "calc_wl", "angle_deg"):
+                continue
+            value_range = dummy.ranges.get(name)
+            if isinstance(default, float):
+                widget: QWidget = QDoubleSpinBox()
+                spin = widget
+                decimals = 6
+                if (
+                    (default != 0.0 and abs(default) < 1e-3)
+                    or (value_range and 0 < float(value_range[0]) < 1e-3)
+                ):
+                    decimals = 18
+                spin.setDecimals(decimals)
+                if value_range:
+                    spin.setRange(float(value_range[0]), float(value_range[1]))
+                spin.setValue(float(default))
+            elif isinstance(default, int):
+                widget = QSpinBox()
+                spin = widget
+                if value_range:
+                    spin.setRange(int(value_range[0]), int(value_range[1]))
+                spin.setValue(int(default))
+            elif name == "coefficients":
+                editor = QLineEdit()
+                editor.setPlaceholderText("例如：1 0=0.5；2 1=-0.3（留空即全零）")
+                widget = editor
+            elif name in ("direction", "blaze_direction"):
+                widget = QComboBox()
                 combo = widget
-                for option in spec.options:
-                    combo.addItem(option, option)
-                if spec.default in spec.options:
-                    combo.setCurrentIndex(spec.options.index(spec.default))
-            elif spec.kind in ("int", "seed"):
-                spin = QSpinBox()
-                spin.setRange(
-                    int(spec.min) if spec.min is not None else -(2**20),
-                    int(spec.max) if spec.max is not None else 2**20,
-                )
-                if spec.default is not None:
-                    spin.setValue(int(spec.default))
-                widget = spin
+                combo.addItem("水平", "horizontal")
+                combo.addItem("垂直", "vertical")
+                index = combo.findData(str(default))
+                combo.setCurrentIndex(index if index >= 0 else 0)
+            elif name == "split_direction":
+                widget = QComboBox()
+                combo = widget
+                combo.addItems(["左右", "上下"])
+                combo.setCurrentText(str(default))
             else:
-                fspin = QDoubleSpinBox()
-                fspin.setRange(
-                    float(spec.min) if spec.min is not None else -(1e12),
-                    float(spec.max) if spec.max is not None else 1e12,
-                )
-                fspin.setDecimals(6)
-                if spec.default is not None:
-                    fspin.setValue(float(spec.default))
-                widget = fspin
-            self._pattern_widgets[spec.name] = widget
-            self._param_form.addRow(spec.label, widget)
+                continue
+            self._pattern_widgets[name] = widget
+            self._param_form.addRow(_PATTERN_PARAM_LABELS.get(name, name), widget)
 
     def _pattern_params(self) -> dict[str, Any]:
         params: dict[str, Any] = {}
         for name, widget in self._pattern_widgets.items():
-            if isinstance(widget, QComboBox):
-                params[name] = widget.currentData()
-            elif isinstance(widget, QSpinBox):
-                params[name] = widget.value()
-            else:
+            if isinstance(widget, QLineEdit):
+                params[name] = _parse_zernike_coefficients(widget.text())
+            elif isinstance(widget, QComboBox):
+                params[name] = str(widget.currentData() or widget.currentText())
+            elif isinstance(widget, QDoubleSpinBox):
                 params[name] = float(widget.value())
+            else:
+                params[name] = int(widget.value())
         return params
 
-    def _generate_phase(self, key: str, params: dict[str, Any]) -> np.ndarray:
-        """纯计算：用与 Streamlit 同一份图案注册表生成弧度相位（可在线程池跑）。"""
-        helper = PatternHelper(_DEFAULT_PANEL_RES, bits=_DEFAULT_BITS)
-        return generate_phase_radians(helper, key, params)
+    def _pattern_kwargs(self) -> dict[str, Any]:
+        snap = self._controller.snapshot()
+        width, height = snap["panel_size"]
+        return {
+            "width": int(width),
+            "height": int(height),
+            "bits": int(snap.get("bits", _DEFAULT_BITS)),
+            "wavelength": float(snap.get("wavelength", 1064)),
+            "pixel_pitch_um": float(snap.get("pixel_pitch_um", 8.0)),
+        }
+
+    def _pattern_helper(self) -> PatternHelper:
+        """按已连接设备的实际面板尺寸与位深构建图案生成 helper。"""
+        snap = self._controller.snapshot()
+        width, height = snap["panel_size"]
+        return PatternHelper(
+            resolution=(int(width), int(height)),
+            bits=int(snap.get("bits", _DEFAULT_BITS)),
+        )
+
+    def _build_pattern_control(self, key: str, helper: PatternHelper) -> PatternControl:
+        """把设备上下文注入图案控制，保证初始参数与实际 SLM 一致。"""
+        snap = self._controller.snapshot()
+        width, height = helper.resolution
+        return PATTERN_REGISTRY[key](
+            width=width,
+            height=height,
+            bits=helper.bits,
+            wavelength=float(snap.get("wavelength", 1064)),
+            pixel_pitch_um=float(snap.get("pixel_pitch_um", 8.0)),
+            helper=helper,
+        )
 
     def _sample_pattern(self) -> tuple[str, dict[str, Any]]:
         """在主线程采样图案类型与参数，工作线程只拿纯数据。"""
@@ -806,43 +1177,34 @@ class OpenLoopShapingPage(QWidget):
 
     def _on_generate_preview(self) -> None:
         key, params = self._sample_pattern()
+
+        def work() -> np.ndarray:
+            helper = self._pattern_helper()
+            control = self._build_pattern_control(key, helper)
+            return helper.to_uint16(control.generate_phase_rad(params))
+
         self._run(
-            "生成相位预览",
-            lambda: self._generate_phase(key, params),
-            self._show_generated_preview,
+            "生成相位预览", work,
+            lambda gray: self._show_phase_pixmap(gray, "生成原相位（未含叠加）"),
         )
 
-    def _show_generated_preview(self, phase: np.ndarray) -> None:
-        arr = np.asarray(phase, dtype=np.float64)
-        gray = PatternHelper(_DEFAULT_PANEL_RES, bits=_DEFAULT_BITS).to_uint16(arr)
-        self._last_phase = arr
-        self._preview.setPixmap(make_preview_pixmap(gray))
-        self._preview.setToolTip("模型前向预览，未含实测光路校正")
-
     def _on_generate_send(self) -> None:
-        """生成弧度相位并在控制器锁内下发（叠加层由控制器统一套用）。"""
+        """相位生成、预览编码和设备下发均在线程池执行。"""
         key, params = self._sample_pattern()
 
         def work() -> tuple[np.ndarray, str]:
-            phase = self._generate_phase(key, params)
-            message = self._controller.send_phase(phase)
-            return phase, message
+            helper = self._pattern_helper()
+            control = self._build_pattern_control(key, helper)
+            phase = control.generate_phase_rad(params)
+            return helper.to_uint16(phase), self._controller.send_phase(phase)
 
         self._run("生成并下发", work, self._on_sent)
 
     def _on_sent(self, result: tuple[np.ndarray, str]) -> None:
-        phase, message = result
-        self._last_phase = np.asarray(phase, dtype=np.float64)
-        self._status.setText(f"生成并下发：{message}")
-        self._ccd.request_refresh()
-
-    def _show_phase(self, result: tuple[np.ndarray | None, str]) -> None:
         gray, message = result
-        self._status.setText(message)
-        if gray is None:
-            return
-        self._preview.setPixmap(make_preview_pixmap(np.asarray(gray)))
-        self._preview.setToolTip("从 SLM 回读的当前显示相位")
+        self._ccd.request_refresh()
+        self._show_phase_pixmap(gray, "生成原相位（未含叠加，刷新可查看设备回读）")
+        self._status.setText(f"生成并下发：{message}")
 
     def _on_save_phase_csv(self) -> None:
         path, _ = QFileDialog.getSaveFileName(self, "保存当前相位 CSV", "", "CSV (*.csv)")
@@ -852,13 +1214,17 @@ class OpenLoopShapingPage(QWidget):
                 lambda: self._controller.save_phase_csv(Path(path)),
             )
 
+    def _capture_toggle_phase(self, slot: str) -> str:
+        phase, source = self._controller.read_displayed_phase()
+        if phase is None:
+            raise RuntimeError(f"无法捕获相位 {slot}：{source}")
+        return self._controller.set_toggle_phase(slot, phase)
+
     def _capture_toggle_a(self) -> str:
-        phase, _ = self._controller.read_displayed_phase()
-        return self._controller.set_toggle_phase("A", phase)
+        return self._capture_toggle_phase("A")
 
     def _capture_toggle_b(self) -> str:
-        phase, _ = self._controller.read_displayed_phase()
-        return self._controller.set_toggle_phase("B", phase)
+        return self._capture_toggle_phase("B")
 
     def _on_start_toggle(self) -> None:
         freq = float(self._toggle_freq.value())
@@ -875,6 +1241,16 @@ class OpenLoopShapingPage(QWidget):
         这里**同步**清理而不是再丢线程池：关窗时线程池可能先于任务被销毁，
         排队的 disconnect 就永远不会执行，设备上会留下悬空句柄。
         """
+        self._last_preview_gray = None
+        self._preview.setText("尚未生成或读取相位。")
+        self._preview_source.setText("当前显示来源：暂无")
+        self._release_generation += 1
+        self._pool.clear()
+        self._pending.clear()
+        self._tasks.clear()
+        self._device_wavelength = None
+        self._update_wavelength_warning()
+        self._device_info.setText("未连接")
         try:
             self._controller.stop_toggle()
         except Exception as exc:  # policy: 释放路径不向外抛，保住另一路设备的清理
