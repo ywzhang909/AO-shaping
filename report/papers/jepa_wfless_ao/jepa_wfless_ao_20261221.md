@@ -6,6 +6,7 @@
 > **数据/关联脚本**: [`scripts/ml/jepa/budget_scaling_task_b.py`](../../../scripts/ml/jepa/budget_scaling_task_b.py)
 > **数据/关联脚本**: [`scripts/ml/jepa/analyze_budget_scaling.py`](../../../scripts/ml/jepa/analyze_budget_scaling.py)
 > **数据/关联脚本**: [`scripts/ml/jepa/figures_supplement_spot.py`](../../../scripts/ml/jepa/figures_supplement_spot.py)
+> **数据/关联脚本**: [`scripts/ml/jepa/figures_supplement_task_a_loop.py`](../../../scripts/ml/jepa/figures_supplement_task_a_loop.py)
 > **运行环境**: 离线；纯仿真汇总写作，未占用SLM/CCD/激光/DM
 > **说明**: JEPA×无波前自适应光学论文：汇总任务A（2f SLM远场整形）与任务B（DM无波前校正）的冻结离线证据，并纳入新增预算扩展（判定R2）；结论为H0，任务A增益来自物理先验而非动作条件；纯仿真，无实机声明。
 <!-- provenance:end -->
@@ -346,6 +347,11 @@ B3/B4始终比配置多1次调用（潜规划开销），单步延迟约为B1的
 
 图6：任务A各条件相对clean的中位主判据变化与绝对中位值。曝光噪声下全部学习臂塌缩。
 
+![任务A中A6闭环远场序列](../../shape_trials/jepa_offline_supplement_20261219/figures/task_a_a6_loop_sequence.png)
+
+图7：任务A补充仿真中A6（动作条件化世界模型）闭环内部的远场光斑序列，每行一个扰动条件，每行取该条件冻结测试集里存档终值最大（`shape_sum_delta`最接近0）的场景，列为按时间等距抽取的评价步，★标出该场景被采纳的最优步。A4监督U-Net与A5探针每个场景只调用一次`frames`（单步、无序列），因此图中只可能呈现A6；每帧由冻结配置、冻结权重与冻结划分重跑同一闭环捕获，15个评价步的`shape_sum_delta`与`objective`逐项与存档轨迹一致（atol 1e-6）。曝光噪声一行的整帧基线亮度与颗粒度明显上升而光斑形态基本不动，即该条件下闭环不是步数不足而是评价函数被噪声淹没；`unseen aberration`与`dynamic screen`一行可见光斑形态随步推进而改变。
+
+
 **关键判读**：`unseen`条件下臂间排序发生翻转——A6/A5相对A4转为显著优势，说明监督U-Net对训练分布外的像差更敏感、JEPA潜世界模型的物理先验在该条件下相对更稳。但这只是条件内的相对关系：绝对`shape_sum_delta`仍全部为负，且该组检验未引入平场对照，**不推翻H0**。A5在部分扰动下中位差为正，但dz接近0（0.03–0.27）且其clean基线最差（−0.2555），属低基线上的相对反弹，不构成相对平场的优势证据。
 
 ### 7.2 任务B扰动条件
@@ -367,7 +373,7 @@ B3/B4始终比配置多1次调用（潜规划开销），单步延迟约为B1的
 
 ![任务B扰动增益与配对差](../../shape_trials/jepa_offline_supplement_20261219/figures/task_b_disturbance_gain.png)
 
-图7：任务B各条件下各臂中位`ΔStrehl`与其他臂减B1的配对中位差。动态条件是唯一方向翻转的条件，但统计上不显著。
+图8：任务B各条件下各臂中位`ΔStrehl`与其他臂减B1的配对中位差。动态条件是唯一方向翻转的条件，但统计上不显著。
 
 **动态换屏的失败机理**：每个付费step在动作前推进屏幕游标，观测、评分、真值共享同一屏，`screen0`与clean逐像素一致；重放校验逐帧最大差0。所有臂的中位ΔStrehl塌缩到0.0017–0.0083，B1从clean的+0.0179跌至+0.0017（11/20为正，Holm p = 1，dz = +0.03）；跟踪稳定性指标`strehl_trace_std`从约0.008升至约0.010–0.012，说明闭环在追一个移动目标。结论：**逐步换屏在24次预算内不可跟踪**，这不是某个臂的单独失败，而是预算与带宽的结构性限制，应作为后续动态整形研究的独立课题。
 
@@ -461,6 +467,11 @@ done
 # 图3：从冻结环境重算任务B clean条件远场光斑（逐行校验存档，atol 1e-9；约1分钟）
 $env:PYTHONPATH='src'
 .venv/Scripts/python.exe scripts/ml/jepa/figures_supplement_spot.py \
+  --out report/shape_trials/jepa_offline_supplement_20261219/figures
+
+# 图7：重跑任务A补充的A6闭环，捕获各评价步远场（逐步校验存档，atol 1e-6；约1分钟）
+$env:PYTHONPATH='src'
+.venv/Scripts/python.exe scripts/ml/jepa/figures_supplement_task_a_loop.py \
   --out report/shape_trials/jepa_offline_supplement_20261219/figures
 ```
 

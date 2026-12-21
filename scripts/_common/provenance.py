@@ -570,6 +570,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/ml/jepa/analyze_supplement_disturbances.py",
             "scripts/ml/jepa/export_jepa_weights.py",
             "scripts/ml/jepa/figures_supplement_spot.py",
+            "scripts/ml/jepa/figures_supplement_task_a_loop.py",
         ),
     ),
     "report/shape_trials/jepa_budget_scaling_20261221/README.md": ReportProvenance(
@@ -616,6 +617,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/ml/jepa/budget_scaling_task_b.py",
             "scripts/ml/jepa/analyze_budget_scaling.py",
             "scripts/ml/jepa/figures_supplement_spot.py",
+            "scripts/ml/jepa/figures_supplement_task_a_loop.py",
         ),
     ),
     "report/shape_trials/r2_r3_contract_20261218/r2_r3_contract_20261218.md": ReportProvenance(
