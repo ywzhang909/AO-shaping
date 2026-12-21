@@ -9,9 +9,12 @@
 ``prepare``
     离线读取真实 transfer 整形终稿相位盘与 FourierGSNet 冻结代理相位盘，写出
     相位盘清单与配置到 ``data/debug/gsnet_single_model_entry_20261222/``。
+    ``--probe-mode single|multi`` 与 ``--probe zern|rand_lp|rand_hp`` 只在此子命令
+    生效并写入配置；两种模式都采用 A-B-B-A 对称顺序，帧名带块序号与重复序号。
 ``preflight``
     逐门复核冻结模型资格、真实基线角色、冻结三指标口径、采集命名、光瞳几何与
-    相机尺度冲突，输出 GO/NO_GO；任一硬门失败即以退出码 1 结束。
+    相机尺度冲突、光路与曝光的现场前置项（离线不可判定），输出 GO/NO_GO；
+    任一硬门失败即以退出码 1 结束。后续子命令以配置中的探针模式为准。
 ``self-test``
     用离轴冻结批次已落盘的实测帧作为模拟采集输出，走一遍冻结三指标复算链路；
     产物标注 ``simulated_device=true``，不是新的实测证据。
@@ -19,14 +22,15 @@
     打印未来上机命令模板与自动停止条件，写出 dry-run 报告；不碰设备。
 ``device``
     必须同时给出 ``--device-released`` 与 ``--confirm RUN``，且前置门禁全通过，
-    才会构造委托既有采集程序的命令；本轮不传这两个开关，因此绝不采集。
+    才会写出委托既有采集程序的命令计划；计划标注未执行，且本入口不导入设备驱动、
+    不枚举设备、不申请采集锁。本轮不传这两个开关，因此绝不采集。
 
 判定口径唯一：EE_ROI 增大、核心区 CV 减小、目标 Pearson 增大三者联合同向才算赢。
 扣台基 / 扣零级后的指标只作诊断并列，不参与判定。相位恢复诊断 MAE/SSIM/FRCM
 只用于冻结恢复门，不用于整形口径翻案。
 
 用法（仓库根目录）::
-    .venv\\Scripts\\python.exe scripts\\phase_retrieval\\gsnet_single_model_entry_20261222.py prepare
+    .venv\\Scripts\\python.exe scripts\\phase_retrieval\\gsnet_single_model_entry_20261222.py prepare --probe-mode single --probe zern
     .venv\\Scripts\\python.exe scripts\\phase_retrieval\\gsnet_single_model_entry_20261222.py preflight
     .venv\\Scripts\\python.exe scripts\\phase_retrieval\\gsnet_single_model_entry_20261222.py self-test
     .venv\\Scripts\\python.exe scripts\\phase_retrieval\\gsnet_single_model_entry_20261222.py dry-run
@@ -69,9 +73,13 @@ CONFIG_PATH = TASK_DIR / "config.json"
 PLATE_MANIFEST_PATH = TASK_DIR / "plate_manifest.json"
 
 SHAPES = ("cross", "star")
+PROBE_LABELS = ("zern", "rand_lp", "rand_hp")
+DEFAULT_PROBE = "zern"
+PROBE_MODES = ("single", "multi")
 AUTHORITATIVE_METRIC_SOURCE = (
     "scripts/slm/target_phase_inversion_bench_capture_20261211.py::_group_metrics"
 )
+DELEGATED_CAPTURE_SCRIPT = "scripts/slm/target_phase_inversion_bench_capture_20261211.py"
 METRIC_DIRECTIONS = {"ee_roi": "max", "cv": "min", "target_pearson": "max"}
 DIAGNOSTIC_ONLY = (
     "ee_roi_dark_estimated",
@@ -111,24 +119,59 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
     )
 
 
+def _with_config_defaults(config: dict[str, Any]) -> dict[str, Any]:
+    """补齐旧配置缺失的字段，避免历史产物让离线门禁以键错误崩掉。"""
+    defaults = default_config()
+    for key, value in defaults.items():
+        if key not in config:
+            config[key] = value
+        elif isinstance(value, dict) and isinstance(config[key], dict):
+            for sub_key, sub_value in value.items():
+                config[key].setdefault(sub_key, sub_value)
+    return config
+
+
 def _gate(
     name: str, ok: bool, evidence: str, *, blocking: bool = True
 ) -> dict[str, Any]:
     return {"name": name, "pass": bool(ok), "blocking": bool(blocking), "evidence": evidence}
 
 
-def planned_frames(frames_per_probe: int = 3) -> list[dict[str, Any]]:
-    """A-B-B-A 计划，文件名带块序号，避免既有采集中的同名覆盖。"""
-    sequence = (
-        ("black", "reference", 3),
-        ("half", "reference", 1),
-        ("zern", "probe", frames_per_probe),
-        ("rand_lp", "probe", frames_per_probe),
-        ("rand_hp", "probe", frames_per_probe),
-        ("zern", "probe", frames_per_probe),
-        ("half", "reference", 1),
-        ("black", "reference", 3),
-    )
+def planned_frames(
+    probe_mode: str = "multi",
+    probe: str = DEFAULT_PROBE,
+    frames_per_probe: int = 3,
+) -> list[dict[str, Any]]:
+    """按 A-B-B-A 顺序生成帧计划；文件名带块序号与重复序号，避免同名覆盖。
+
+    ``multi`` 沿用冻结补充协议的多探针序列（两种随机探针 + 泽尼克探针重复）；
+    ``single`` 只用一个探针，在两端参考之间采两次，仍保持 A-B-B-A 的对称结构。
+    两种模式的帧序号各自独立，只在配置指定的一种模式下执行，不混用。
+    """
+    if probe_mode not in PROBE_MODES:
+        raise ValueError(f"未知探针模式: {probe_mode}")
+    if probe not in PROBE_LABELS:
+        raise ValueError(f"未知探针: {probe}")
+    if probe_mode == "multi":
+        sequence = (
+            ("black", "reference", 3),
+            ("half", "reference", 1),
+            ("zern", "probe", frames_per_probe),
+            ("rand_lp", "probe", frames_per_probe),
+            ("rand_hp", "probe", frames_per_probe),
+            ("zern", "probe", frames_per_probe),
+            ("half", "reference", 1),
+            ("black", "reference", 3),
+        )
+    else:
+        sequence = (
+            ("black", "reference", 3),
+            ("half", "reference", 1),
+            (probe, "probe", frames_per_probe),
+            (probe, "probe", frames_per_probe),
+            ("half", "reference", 1),
+            ("black", "reference", 3),
+        )
     plan: list[dict[str, Any]] = []
     for block, (label, kind, repeats) in enumerate(sequence, start=1):
         count = int(frames_per_probe) if kind == "probe" else int(repeats)
@@ -158,7 +201,13 @@ def joint_win(candidate: dict[str, float], baseline: dict[str, float]) -> bool:
         return False
 
 
-def default_config() -> dict[str, Any]:
+def default_config(
+    probe_mode: str = "multi", probe: str = DEFAULT_PROBE
+) -> dict[str, Any]:
+    if probe_mode not in PROBE_MODES:
+        raise ValueError(f"未知探针模式: {probe_mode}")
+    if probe not in PROBE_LABELS:
+        raise ValueError(f"未知探针: {probe}")
     return {
         "task": "fourier_gsnet_single_model_bench_20261222",
         "generated_at_utc": _utc(),
@@ -220,25 +269,37 @@ def default_config() -> dict[str, Any]:
             "coordinate_system": "CCD_xy_not_SLM_xy",
         },
         "capture": {
-            "frame_count": len(planned_frames()),
+            "probe_mode": probe_mode,
+            "probe": probe,
+            "frame_count": len(planned_frames(probe_mode, probe)),
             "frame_name_template": "{block:02d}_{label}_{repeat:02d}.npy",
             "raw_dtype": "uint16",
             "exposure_ms": 0.025,
+            "exposure_is_reference_only": True,
             "saturation_full_scale": 4095,
             "post_acquire_cooldown_s": 210,
         },
+        "bench_preconditions": [
+            "现场完成光路六项探测：设备在线、光路有效、曝光不超量程、SLM 确在调制、未静默回落选板，并写入 optical_path_record.json",
+            "曝光窗口现场用峰值判据复验：峰值低于饱和且无夹带饱和；0.025ms 仅为历史先例，不直接沿用",
+            "CCD 保持全幅采集，不做物理开窗，裁切只在后处理完成",
+            "SLM 两次开关之间留 settle 间隔；禁止 DVI 模式打开，挂起只能断电重启",
+            "未叠加倾斜或离焦相位时允许轻微过曝并在记录中注明，0 级过强属采集策略例外",
+            "占用 SLM/CCD/激光前后在回复中报告占用内容、时间与释放状态",
+        ],
         "auto_stop": [
             "任一帧峰值达到 4095 饱和即停并保留现场，不在原会话重试",
             "black 参考块峰位漂移超过冻结容差即停",
             "帧清单出现同名覆盖、缺帧或 SHA256 不一致即停，不把部分留存判为通过",
             "设备错误码 -10002 即停并写入 device_release.json，三项释放标志全真才算干净",
+            "SLM 静默回落选板或不调制即停，保留驱动板序列号日志，不在原会话重试",
             "任一前置硬门未通过时拒绝 --device，不构造采集命令",
         ],
     }
 
 
-def prepare() -> int:
-    config = default_config()
+def prepare(probe_mode: str = "multi", probe: str = DEFAULT_PROBE) -> int:
+    config = default_config(probe_mode, probe)
     entries: dict[str, Any] = {}
     for shape in SHAPES:
         panel = ROOT / config["baseline"]["panels"][shape]
@@ -285,6 +346,7 @@ def prepare() -> int:
 
 
 def evaluate_gates(config: dict[str, Any]) -> dict[str, Any]:
+    config = _with_config_defaults(config)
     gates: list[dict[str, Any]] = []
     manifest_path = PLATE_MANIFEST_PATH
     manifest_exists = manifest_path.is_file()
@@ -360,12 +422,28 @@ def evaluate_gates(config: dict[str, Any]) -> dict[str, Any]:
             "EE_ROI↑/核心 CV↓/目标 Pearson↑ 联合判定，扣减口径不翻案",
         )
     )
-    names = [frame["filename"] for frame in planned_frames()]
+    mode_names: dict[str, list[str]] = {}
+    for mode in PROBE_MODES:
+        mode_names[mode] = [
+            frame["filename"] for frame in planned_frames(mode, DEFAULT_PROBE)
+        ]
+    modes_unique = all(
+        len(names) == len(set(names)) for names in mode_names.values()
+    )
+    active = planned_frames(
+        config["capture"]["probe_mode"], config["capture"]["probe"]
+    )
+    active_names = [frame["filename"] for frame in active]
     gates.append(
         _gate(
             "capture_frame_names_unique",
-            len(names) == config["capture"]["frame_count"] == len(set(names)),
-            f"{len(names)} 帧文件名唯一，无同名覆盖",
+            modes_unique
+            and len(active_names)
+            == config["capture"]["frame_count"]
+            == len(set(active_names)),
+            f"单探针 {len(mode_names['single'])} 帧、多探针 {len(mode_names['multi'])} 帧"
+            f"各自文件名唯一；当前模式 {config['capture']['probe_mode']} "
+            f"共 {len(active_names)} 帧，无同名覆盖",
         )
     )
     coords_ok = config["frozen_geometry"]["coordinate_system"] == "CCD_xy_not_SLM_xy"
@@ -395,6 +473,14 @@ def evaluate_gates(config: dict[str, Any]) -> dict[str, Any]:
             "ccd_scale_unresolved",
             False,
             f"相机尺度 {CCD_SCALE_CONFLICT} 口径冲突未裁决",
+        )
+    )
+    gates.append(
+        _gate(
+            "bench_preconditions_verified",
+            False,
+            "光路六项与曝光窗口为现场项，离线不可判定；须现场复验并写入 "
+            "optical_path_record.json 后才可放行",
         )
     )
     gates.append(
@@ -460,7 +546,10 @@ def self_test() -> int:
 
 
 def dry_run(config: dict[str, Any], gates: dict[str, Any]) -> int:
-    plan = planned_frames()
+    config = _with_config_defaults(config)
+    probe_mode = config["capture"]["probe_mode"]
+    probe = config["capture"]["probe"]
+    plan = planned_frames(probe_mode, probe)
     report = {
         "generated_at_utc": _utc(),
         "dry_run": True,
@@ -469,11 +558,15 @@ def dry_run(config: dict[str, Any], gates: dict[str, Any]) -> int:
         "blocking_gate_failures": [
             gate["name"] for gate in gates["gates"] if gate["blocking"] and not gate["pass"]
         ],
+        "probe_mode": probe_mode,
+        "probe": probe,
         "frame_plan": plan,
+        "bench_preconditions": config["bench_preconditions"],
         "auto_stop": config["auto_stop"],
         "future_command": (
             ".venv\\Scripts\\python.exe "
             "scripts\\phase_retrieval\\gsnet_single_model_entry_20261222.py device "
+            f"--probe-mode {probe_mode} --probe {probe} "
             "--device-released --confirm RUN"
         ),
         "note": "命令模板仅供未来人工放行后使用；本轮不执行",
@@ -491,11 +584,13 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         default="preflight",
     )
+    parser.add_argument("--probe-mode", choices=PROBE_MODES, default="multi")
+    parser.add_argument("--probe", choices=PROBE_LABELS, default=DEFAULT_PROBE)
     parser.add_argument("--device-released", action="store_true")
     parser.add_argument("--confirm", default="")
     args = parser.parse_args(argv)
     if args.command == "prepare":
-        return prepare()
+        return prepare(args.probe_mode, args.probe)
     if args.command == "self-test":
         return self_test()
     if not CONFIG_PATH.is_file():
@@ -513,7 +608,34 @@ def main(argv: list[str] | None = None) -> int:
         if gates["verdict"] != "GO":
             logger.error("前置门禁未通过，拒绝上机: {}", gates["verdict"])
             return 1
-        logger.warning("未来上机须委托既有采集程序；本入口不导入设备驱动")
+        active_plan = planned_frames(
+            config["capture"]["probe_mode"], config["capture"]["probe"]
+        )
+        plan = {
+            "generated_at_utc": _utc(),
+            "executed": False,
+            "device_access": "none",
+            "verdict": gates["verdict"],
+            "delegated_program": DELEGATED_CAPTURE_SCRIPT,
+            "probe_mode": config["capture"]["probe_mode"],
+            "probe": config["capture"]["probe"],
+            "frame_plan": active_plan,
+            "bench_preconditions": config["bench_preconditions"],
+            "auto_stop": config["auto_stop"],
+            "command_template": (
+                ".venv\\Scripts\\python.exe "
+                + DELEGATED_CAPTURE_SCRIPT
+                + " --task-dir "
+                + str(TASK_DIR).replace("\\", "\\\\")
+                + " --probe-mode "
+                + config["capture"]["probe_mode"]
+                + " --probe "
+                + config["capture"]["probe"]
+            ),
+            "note": "仅构造委托命令计划，不导入设备驱动、不枚举设备、不申请采集锁、不执行采集",
+        }
+        _write_json(TASK_DIR / "device_command_plan.json", plan)
+        logger.warning("已写出上机命令计划，未执行: %s", TASK_DIR / "device_command_plan.json")
         return 0
     logger.info("preflight verdict={}", gates["verdict"])
     return 0 if gates["verdict"] == "GO" else 1
