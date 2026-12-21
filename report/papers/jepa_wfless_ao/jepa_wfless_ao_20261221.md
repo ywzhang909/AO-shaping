@@ -5,6 +5,7 @@
 > **数据/关联脚本**: [`scripts/ml/jepa/verify_offline_reports.py`](../../../scripts/ml/jepa/verify_offline_reports.py)
 > **数据/关联脚本**: [`scripts/ml/jepa/budget_scaling_task_b.py`](../../../scripts/ml/jepa/budget_scaling_task_b.py)
 > **数据/关联脚本**: [`scripts/ml/jepa/analyze_budget_scaling.py`](../../../scripts/ml/jepa/analyze_budget_scaling.py)
+> **数据/关联脚本**: [`scripts/ml/jepa/figures_supplement_spot.py`](../../../scripts/ml/jepa/figures_supplement_spot.py)
 > **运行环境**: 离线；纯仿真汇总写作，未占用SLM/CCD/激光/DM
 > **说明**: JEPA×无波前自适应光学论文：汇总任务A（2f SLM远场整形）与任务B（DM无波前校正）的冻结离线证据，并纳入新增预算扩展（判定R2）；结论为H0，任务A增益来自物理先验而非动作条件；纯仿真，无实机声明。
 <!-- provenance:end -->
@@ -213,6 +214,10 @@ GS迭代从20增到60几乎无改善（−0.4971 → −0.4975），说明在该
 
 图2：任务B各臂在100个配对测试场景上的中位`ΔStrehl`与中位目标增益。目标增益为诊断口径，不参与冻结主判据。图由独立复核报告归档，只做可视化，不引入新数据。
 
+
+![任务B补充仿真各臂远场光斑与注入相位](../../shape_trials/jepa_offline_supplement_20261219/figures/task_b_supplement_spot_clean.png)
+
+图3：任务B补充仿真`clean`条件下五个臂在一个冻结测试场景上的64×64远场光斑（上排，带相机噪声）与注入扰动相位（下排，单位rad）。每幅远场由冻结环境在当前臂的最终命令上重新计算，重新算得的起始与终止Strehl以及起始目标值均与补充实验存档行逐行一致（atol 1e-9），标题中的ΔStrehl直接读自存档行。SPGD与随机搜索的焦斑最集中，两个JEPA臂介于其间，平场最弥散，与ΔStrehl排序一致。重算入口见§10.2。
 B1的种子间稳定性：5个种子的ΔStrehl中位分别为+0.0179、+0.0173、+0.0181、+0.0203、+0.0251，方向一致。B2的正增益本身说明目标函数存在可被盲搜索捕捉的梯度信号；B1的修正（原实现误为单坐标下降，按协议原文改为成对扰动）改变了结论的方向性——修正前会得出「SPGD与随机搜索无差别」的误导性结论，修正后B1稳定领先，说明该目标函数存在可被**联合方向**梯度捕捉的结构，单坐标探测看不到它。
 
 ### 5.3 假设判定
@@ -282,11 +287,11 @@ B3与B4相对B1的差距在三档全部「可分辨地更差」，且随预算�
 
 ![预算扩展各预算档增益](../../shape_trials/jepa_budget_scaling_20261221/figures/budget_gain.png)
 
-图3：任务B预算扩展三档中位`ΔStrehl`。SPGD与随机搜索随预算持续上升，JEPA两臂提升很小。
+图4：任务B预算扩展三档中位`ΔStrehl`。SPGD与随机搜索随预算持续上升，JEPA两臂提升很小。
 
 ![预算扩展配对差](../../shape_trials/jepa_budget_scaling_20261221/figures/budget_paired_diffs.png)
 
-图4：各预算档内其他臂相对B1的配对差。负值表示B1更优，三档方向一致且JEPA差距随预算扩大。
+图5：各预算档内其他臂相对B1的配对差。负值表示B1更优，三档方向一致且JEPA差距随预算扩大。
 
 **收敛与成本**：按步序号取中位Strehl，B1从0.719升至0.739（24档）、0.749（48档）、0.760（96档），持续爬升；B2起点0.716，升至0.719（24档）、0.725（48档）、0.735（96档），同样单调上升；B3/B4在三档几乎不动，96档末值略低于起点（B3 0.695、B4 0.699，起点0.719）。
 
@@ -339,7 +344,7 @@ B3/B4始终比配置多1次调用（潜规划开销），单步延迟约为B1的
 
 ![任务A扰动鲁棒性](../../shape_trials/jepa_offline_supplement_20261219/figures/task_a_robustness.png)
 
-图5：任务A各条件相对clean的中位主判据变化与绝对中位值。曝光噪声下全部学习臂塌缩。
+图6：任务A各条件相对clean的中位主判据变化与绝对中位值。曝光噪声下全部学习臂塌缩。
 
 **关键判读**：`unseen`条件下臂间排序发生翻转——A6/A5相对A4转为显著优势，说明监督U-Net对训练分布外的像差更敏感、JEPA潜世界模型的物理先验在该条件下相对更稳。但这只是条件内的相对关系：绝对`shape_sum_delta`仍全部为负，且该组检验未引入平场对照，**不推翻H0**。A5在部分扰动下中位差为正，但dz接近0（0.03–0.27）且其clean基线最差（−0.2555），属低基线上的相对反弹，不构成相对平场的优势证据。
 
@@ -362,7 +367,7 @@ B3/B4始终比配置多1次调用（潜规划开销），单步延迟约为B1的
 
 ![任务B扰动增益与配对差](../../shape_trials/jepa_offline_supplement_20261219/figures/task_b_disturbance_gain.png)
 
-图6：任务B各条件下各臂中位`ΔStrehl`与其他臂减B1的配对中位差。动态条件是唯一方向翻转的条件，但统计上不显著。
+图7：任务B各条件下各臂中位`ΔStrehl`与其他臂减B1的配对中位差。动态条件是唯一方向翻转的条件，但统计上不显著。
 
 **动态换屏的失败机理**：每个付费step在动作前推进屏幕游标，观测、评分、真值共享同一屏，`screen0`与clean逐像素一致；重放校验逐帧最大差0。所有臂的中位ΔStrehl塌缩到0.0017–0.0083，B1从clean的+0.0179跌至+0.0017（11/20为正，Holm p = 1，dz = +0.03）；跟踪稳定性指标`strehl_trace_std`从约0.008升至约0.010–0.012，说明闭环在追一个移动目标。结论：**逐步换屏在24次预算内不可跟踪**，这不是某个臂的单独失败，而是预算与带宽的结构性限制，应作为后续动态整形研究的独立课题。
 
@@ -452,6 +457,11 @@ done
 
 # 独立复核
 .venv/Scripts/python.exe scripts/ml/jepa/verify_offline_reports.py
+
+# 图3：从冻结环境重算任务B clean条件远场光斑（逐行校验存档，atol 1e-9；约1分钟）
+$env:PYTHONPATH='src'
+.venv/Scripts/python.exe scripts/ml/jepa/figures_supplement_spot.py \
+  --out report/shape_trials/jepa_offline_supplement_20261219/figures
 ```
 
 ### 10.3 产物与证据链

@@ -6,6 +6,7 @@
 > **数据/关联脚本**: [`scripts/ml/jepa/supplement_task_b_disturbances.py`](../../../scripts/ml/jepa/supplement_task_b_disturbances.py)
 > **数据/关联脚本**: [`scripts/ml/jepa/analyze_supplement_disturbances.py`](../../../scripts/ml/jepa/analyze_supplement_disturbances.py)
 > **数据/关联脚本**: [`scripts/ml/jepa/export_jepa_weights.py`](../../../scripts/ml/jepa/export_jepa_weights.py)
+> **数据/关联脚本**: [`scripts/ml/jepa/figures_supplement_spot.py`](../../../scripts/ml/jepa/figures_supplement_spot.py)
 > **运行环境**: 离线；纯仿真，未占用SLM/CCD/激光/DM
 > **说明**: 两份JEPA离线主报告之外的补充实验：六个扰动条件下重放冻结臂（任务A 6条件×3臂×36场景=648行、任务B 6条件×5臂×20场景=600行），给出配对统计、未见分布泛化、闭环收敛轨迹、训练与推理开销与可复用权重；划分哈希与权重哈希与冻结产物比对一致。结论维持 H0 负结果：曝光噪声使任务A所有臂主判据显著恶化，任务B动态换屏使所有臂增益塌缩（预算—带宽结构性限制），JEPA 增益不来自动作条件。不修改冻结源码、划分、判据或既有产物。
 <!-- provenance:end -->
