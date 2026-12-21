@@ -59,6 +59,29 @@ A_COND_SHORT = {
     "dynamic_screen": "dynamic",
     "unseen_aberration": "unseen",
 }
+# Figure-only labels: figures published inside the Chinese paper are drawn in
+# Chinese; tables.md keeps the English codes so every number stays matchable.
+A_COND_CN = {
+    "clean": "无扰动",
+    "aberration_mild": "静态像差·轻",
+    "aberration_strong": "静态像差·强",
+    "exposure_noise": "曝光噪声",
+    "dynamic_screen": "动态换屏",
+    "unseen_aberration": "未见像差",
+}
+A_ARM_CN = {
+    "A4_supervised_unet": "A4监督U-Net",
+    "A5_jepa_probe": "A5探针",
+    "A6_jepa_world_model": "A6世界模型",
+}
+B_ARM_CN = {
+    "B0_flat": "B0平场",
+    "B1_spgd": "B1成对SPGD",
+    "B2_random_search": "B2随机搜索",
+    "B3_acjepa": "B3 AC-JEPA",
+    "B4_ablation_no_action": "B4无动作JEPA",
+}
+B_ARM_BY_CODE = {a.split("_")[0]: a for a in B_ARM_CN}
 A_METRICS = (
     "shape_sum_delta",
     "pib_term",
@@ -98,7 +121,21 @@ B_COND_SHORT = {
     "strong_static_1e-10": "strong Cn2",
     "dynamic_screen": "dynamic",
 }
+B_COND_CN = {
+    "clean": "无扰动",
+    "noise_exposure_0p05": "曝光噪声0.05",
+    "noise_exposure_1p0": "曝光噪声1.0",
+    "noise_off": "噪声关闭",
+    "strong_static_1e-10": "强湍流Cn2",
+    "dynamic_screen": "动态换屏",
+}
+_CJK_FONTS = ("Microsoft YaHei", "SimHei", "DejaVu Sans")
 DARK_STYLE = {
+    "font.sans-serif": list(_CJK_FONTS),
+    "font.family": "sans-serif",
+    # SimHei and friends lack U+2212 (minus sign); axes.unicode_minus renders
+    # the ASCII hyphen instead so axis labels never come out as tofu.
+    "axes.unicode_minus": False,
     "figure.facecolor": "#111318",
     "axes.facecolor": "#111318",
     "savefig.facecolor": "#111318",
@@ -437,8 +474,8 @@ def _save(fig: plt.Figure, path: Path) -> None:
 
 
 def render_task_a_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
-    conditions = [A_COND_SHORT[c] for c in A_CONDITIONS]
-    arms = [A_SHORT[a] for a in A_ARMS]
+    conditions = [A_COND_CN[c] for c in A_CONDITIONS]
+    arms = [A_ARM_CN[a] for a in A_ARMS]
 
     delta = np.asarray([
         [analysis["task_a"]["paired_vs_clean"][c][a]["shape_sum_delta"]["median_diff"] for a in A_ARMS]
@@ -448,7 +485,7 @@ def render_task_a_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
     im = ax1.imshow(delta, cmap="RdYlGn", vmin=-0.55, vmax=0.05, aspect="auto")
     ax1.set_xticks(range(3), arms)
     ax1.set_yticks(range(6), conditions)
-    ax1.set_title("Task A: median shape_sum_delta vs clean")
+    ax1.set_title("任务A：各条件相对无扰动的中位 shape_sum_delta")
     for i in range(6):
         for j in range(3):
             ax1.text(j, i, f"{delta[i, j]:+.3f}", ha="center", va="center", color="#111318", fontsize=7)
@@ -464,17 +501,26 @@ def render_task_a_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
         ax2.bar(x + (j - 1) * width, clean[:, j], width, label=arm, color=COLORS[j])
     ax2.axhline(0.0, color="#d8dbe2", lw=0.8, ls="--")
     ax2.set_xticks(x, conditions, rotation=35, ha="right")
-    ax2.set_title("Task A: absolute median by condition (higher is better)")
+    ax2.set_title("任务A：各条件中位主判据绝对值（越高越好）")
     ax2.legend(frameon=True)
     _save(fig, fig_dir / "task_a_robustness.png")
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2))
+    a_colors = {
+        "clean": "#67b99a",
+        "aberration_mild": "#9ad5b4",
+        "aberration_strong": "#3d7d66",
+        "exposure_noise": "#e0a458",
+        "dynamic_screen": "#4ea1d3",
+        "unseen_aberration": "#c77cbf",
+    }
     for j, cond in enumerate(A_CONDITIONS):
         conv = analysis["task_a"]["convergence"][cond]["A6_jepa_world_model"]
-        ax1.plot(conv["step"], conv["median_shape_sum_delta"], label=A_COND_SHORT[cond], color=COLORS[j % len(COLORS)])
-    ax1.set_xlabel("frames call (initial observation + evaluations + final frame)")
-    ax1.set_ylabel("median shape_sum_delta")
-    ax1.set_title("Task A: A6 closed-loop trajectory")
+        ax1.plot(conv["step"], conv["median_shape_sum_delta"],
+                 label=A_COND_CN[cond], color=a_colors[cond], lw=1.3)
+    ax1.set_xlabel("远场评价次数（初始观测 + 各次评价 + 末次成帧）")
+    ax1.set_ylabel("中位 shape_sum_delta")
+    ax1.set_title("任务A：A6闭环轨迹")
     ax1.legend(frameon=True, fontsize=7)
 
     width = 0.25
@@ -486,16 +532,16 @@ def render_task_a_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
             conv = analysis["task_a"]["convergence"][cond][arm]
             starts.append(conv["median_shape_sum_delta"][0])
             finals.append(conv["median_shape_sum_delta"][-1])
-        ax2.bar(x + (j - 1) * width, np.asarray(finals) - np.asarray(starts), width, label=A_SHORT[arm], color=COLORS[j])
+        ax2.bar(x + (j - 1) * width, np.asarray(finals) - np.asarray(starts), width, label=A_ARM_CN[arm], color=COLORS[j])
     ax2.axhline(0.0, color="#d8dbe2", lw=0.8, ls="--")
     ax2.set_xticks(x, conditions, rotation=35, ha="right")
-    ax2.set_title("Task A: full trajectory improvement (final - first)")
+    ax2.set_title("任务A：整段轨迹的改善量（末值 − 首值）")
     ax2.legend(frameon=True)
     _save(fig, fig_dir / "task_a_closed_loop.png")
 
 
 def render_task_b_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
-    conditions = [B_COND_SHORT[c] for c in B_CONDITIONS]
+    conditions = [B_COND_CN[c] for c in B_CONDITIONS]
     x = np.arange(len(conditions))
     width = 0.16
 
@@ -505,11 +551,11 @@ def render_task_b_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
             analysis["task_b"]["per_combo"][c][arm]["delta_strehl"]["median"] for c in B_CONDITIONS
         ]
         if max(values) > 0:
-            ax1.bar(x + (j - 2) * width, values, width, label=B_SHORT[arm], color=COLORS[j])
+            ax1.bar(x + (j - 2) * width, values, width, label=B_ARM_CN[arm], color=COLORS[j])
     ax1.axhline(0.0, color="#d8dbe2", lw=0.8, ls="--")
     ax1.set_xticks(x, conditions, rotation=30, ha="right")
-    ax1.set_ylabel("median delta_strehl")
-    ax1.set_title("Task B: median gain by condition and arm")
+    ax1.set_ylabel("中位 ΔStrehl")
+    ax1.set_title("任务B：各条件与各臂的中位增益")
     ax1.legend(frameon=True, fontsize=7, ncol=2)
 
     diffs = np.asarray([
@@ -517,35 +563,47 @@ def render_task_b_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
         for c in B_CONDITIONS
     ])
     for j, arm in enumerate(("B2", "B3", "B4")):
-        ax2.plot(x, diffs[:, j], marker="o", label=f"{arm} - B1", color=COLORS[j + 1])
+        ax2.plot(x, diffs[:, j], marker="o",
+                 label=f"{B_ARM_CN[B_ARM_BY_CODE[arm]]} − B1", color=COLORS[j + 1])
     ax2.axhline(0.0, color="#d8dbe2", lw=0.8, ls="--")
     ax2.set_xticks(x, conditions, rotation=30, ha="right")
-    ax2.set_title("Task B: paired difference vs B1 (positive = other arm wins)")
+    ax2.set_ylabel("相对B1的配对中位差（ΔStrehl）")
+    ax2.set_title("任务B：相对B1的配对中位差（正值=其他臂更优）")
     ax2.legend(frameon=True, fontsize=7)
     _save(fig, fig_dir / "task_b_disturbance_gain.png")
 
     selected = ("B1_spgd", "B3_acjepa", "B4_ablation_no_action")
-    fig, axes = plt.subplots(2, 2, figsize=(11, 7.5))
+    # 2 rows x 3 columns: the Strehl curves (lhs, with their 12-entry legend) sit
+    # in column 0 and the two residual-RMS panels in column 1 -- a 2x2 grid made
+    # the legend collide with the titles above it.
+    fig, axes = plt.subplots(2, 3, figsize=(13.5, 6.4),
+                             gridspec_kw={"width_ratios": [1.35, 0.9, 0.45]})
+    fig.subplots_adjust(hspace=0.42, wspace=0.30)
     panel_conditions = (("clean", "noise_exposure_0p05", "strong_static_1e-10"),
                         ("noise_exposure_1p0", "noise_off", "dynamic_screen"))
+    # The empty third column hosts the 12-entry legend (one entry per
+    # condition-arm pair), keeping it clear of the curve titles.
+    axes[1, 2].axis("off")
     for ax, group in zip(axes[:, 0], panel_conditions):
         for j, cond in enumerate(group):
             for k, arm in enumerate(selected):
                 conv = analysis["task_b"]["convergence"][cond][arm]
                 ax.plot(conv["step"], conv["median_strehl"], color=COLORS[k], ls=["-", "--", ":"][j],
-                        label=f"{B_COND_SHORT[cond]} {B_SHORT[arm]}" if ax is axes[0, 0] else None)
-        ax.set_title("median Strehl vs step (style = condition)")
-        ax.set_xlabel("step (0 = initial observation)")
-        if ax is axes[0, 0]:
-            ax.legend(frameon=True, fontsize=6, ncol=2, loc="upper center",
-                      bbox_to_anchor=(0.5, 1.28), mode="expand")
+                        label=f"{B_COND_CN[cond]} {B_ARM_CN[arm]}" if ax is axes[0, 0] else None)
+        ax.set_title("中位Strehl随步变化（线型区分条件）")
+        ax.set_xlabel("步序号（0 = 初始观测）")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    axes[0, 2].legend(handles, labels, frameon=True, fontsize=6, ncol=1,
+                      loc="center left", title="条件 × 臂")
+    axes[0, 2].axis("off")
+
     for cond, ax in zip(("clean", "dynamic_screen"), axes[:, 1]):
         for k, arm in enumerate(selected):
             conv = analysis["task_b"]["convergence"][cond][arm]
             ax.plot(conv["step"], conv["median_residual_rms"], color=COLORS[k],
-                    label=f"{B_SHORT[arm]}")
-        ax.set_title(f"median residual RMS: {B_COND_SHORT[cond]}")
-        ax.set_xlabel("step")
+                    label=f"{B_ARM_CN[arm]}")
+        ax.set_title(f"中位残差RMS：{B_COND_CN[cond]}")
+        ax.set_xlabel("步序号")
         ax.legend(frameon=True, fontsize=7)
     _save(fig, fig_dir / "task_b_closed_loop.png")
 
@@ -556,11 +614,11 @@ def render_task_b_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
     latency = [np.mean([analysis["task_b"]["per_combo"][c][a]["per_step_latency_ms"]["median"] for c in B_CONDITIONS])
                for a in B_ARMS]
     ax1.bar(x2, calls, color=COLORS[:len(B_ARMS)])
-    ax1.set_xticks(x2, [B_SHORT[a] for a in B_ARMS])
-    ax1.set_title("mean paid calls over six conditions")
+    ax1.set_xticks(x2, [B_ARM_CN[a] for a in B_ARMS])
+    ax1.set_title("六个条件的平均付费调用次数")
     ax2.bar(x2, latency, color=COLORS[:len(B_ARMS)])
-    ax2.set_xticks(x2, [B_SHORT[a] for a in B_ARMS])
-    ax2.set_title("mean per-step latency over six conditions (ms)")
+    ax2.set_xticks(x2, [B_ARM_CN[a] for a in B_ARMS])
+    ax2.set_title("六个条件的平均单步延迟（ms）")
     _save(fig, fig_dir / "task_b_cost.png")
 
 

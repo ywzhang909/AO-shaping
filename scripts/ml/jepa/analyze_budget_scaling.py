@@ -118,6 +118,14 @@ def _curve(rows: list[dict[str, Any]], field: str) -> list[float | None]:
     ]
 
 
+def _repo_relative(path: Path) -> str:
+    try:
+        rel = path.resolve().relative_to(Path(__file__).resolve().parents[3])
+        return str(rel)
+    except ValueError:
+        return str(path)
+
+
 def analyze(root: Path) -> dict[str, Any]:
     rows_by: dict[tuple[int, str], list[dict[str, Any]]] = {}
     by_key: dict[tuple[int, str], dict[str, dict[str, Any]]] = {}
@@ -303,7 +311,9 @@ def analyze(root: Path) -> dict[str, Any]:
 
     return {
         "meta": {
-            "root": str(root),
+            # Repo-relative when the run lives inside the checkout, so the
+            # archived analysis.json does not pin one machine's absolute path.
+            "root": _repo_relative(root),
             "budgets": list(BUDGETS),
             "arms": list(ARMS),
             "rows_total": int(sum(len(v) for v in rows_by.values())),
@@ -519,7 +529,7 @@ def render_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
         ys = [curve[i] for i in xs]
         ax.plot(xs, ys, lw=1.3, color=ARM_COLORS[arm], label=SHORT[arm])
     ax.set_title("96 次预算：逐步中位 Strehl")
-    ax.set_xlabel("trace 步序号")
+    ax.set_xlabel("闭环步序号")
     ax.set_ylabel("中位 Strehl")
     ax.legend(fontsize=7, loc="lower right")
     ax = axes[1]
@@ -536,8 +546,8 @@ def render_figures(analysis: dict[str, Any], fig_dir: Path) -> None:
     ax.plot([], [], color=ARM_COLORS["B1_spgd"], lw=1.2, ls=":", label="B1 24")
     ax.plot([], [], color=ARM_COLORS["B3_acjepa"], lw=1.2, ls="--", label="B3 48")
     ax.plot([], [], color=ARM_COLORS["B3_acjepa"], lw=1.2, ls=":", label="B3 24")
-    ax.set_title("B1 与 B3：24/48/96 次收敛")
-    ax.set_xlabel("trace 步序号")
+    ax.set_title("B1 与 B3：24/48/96 次调用预算下的逐步收敛")
+    ax.set_xlabel("闭环步序号")
     ax.legend(fontsize=6, loc="lower right", ncol=2)
     _save(fig, fig_dir / "budget_convergence.png")
 

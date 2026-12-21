@@ -49,6 +49,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 from loguru import logger
 
+plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
+plt.rcParams["font.family"] = "sans-serif"
+plt.rcParams["axes.unicode_minus"] = False
+
 from supplement_task_a_disturbances import (  # noqa: E402
     CONDITIONS,
     DEFAULT_CONFIG,
@@ -62,12 +66,12 @@ from jepa_weight_store import load_arm  # noqa: E402
 ARM = "A6_jepa_world_model"
 ATOL = 1e-6
 SHOWN = (
-    ("clean", "clean"),
-    ("aberration_mild", "aberration, mild"),
-    ("aberration_strong", "aberration, strong"),
-    ("exposure_noise", "exposure noise"),
-    ("dynamic_screen", "dynamic screen"),
-    ("unseen_aberration", "unseen aberration"),
+    ("clean", "无扰动"),
+    ("aberration_mild", "静态像差·轻度"),
+    ("aberration_strong", "静态像差·强"),
+    ("exposure_noise", "曝光噪声"),
+    ("dynamic_screen", "动态换屏"),
+    ("unseen_aberration", "未见像差"),
 )
 N_PANELS = 6
 
@@ -125,6 +129,7 @@ def _draw(panels: list[dict[str, Any]], out: Path) -> Path:
     axes = np.atleast_2d(axes)
     for r, panel in enumerate(panels):
         steps = panel["steps"]
+        vmax = max(float(s["frame"].max()) for s in steps) * 1.15
         # Evenly spaced in time, with the arm's own best step pinned so the
         # adopted accept is always visible; never the same step twice.
         idx = list(np.unique(np.linspace(0, len(steps) - 1, N_PANELS).round().astype(int)))
@@ -142,17 +147,19 @@ def _draw(panels: list[dict[str, Any]], out: Path) -> Path:
                 continue
             s = steps[int(idx[c])]
             img = s["frame"]
-            ax.imshow(img, cmap="inferno", vmin=0.0, vmax=float(img.max()) * 1.15)
+            # One colour scale per row: with a per-frame vmax the +50x brighter
+            # exposure-noise frames wash out the very difference they should show.
+            ax.imshow(img, cmap="inferno", vmin=0.0, vmax=vmax)
             mark = " \u2605" if int(idx[c]) == int(panel["best"]) else ""
             ax.set_title(
-                f"step {int(idx[c])}{mark}\nshape_sum_delta {s['delta']:+.4f}", fontsize=8
+                f"第{int(idx[c]) + 1}步{mark}\n\u0394目标函数 {s['objective']:+.4f}",
+                fontsize=8,
             )
             if c == 0:
                 ax.set_ylabel(panel["label"], fontsize=9)
     fig.suptitle(
-        "Task A \u00b7 A6 closed loop \u00b7 far field per logged evaluation step "
-        "\u00b7 frozen config, weights and split \u00b7 every step re-verified "
-        "against the archived trace (atol 1e-6) \u00b7 \u2605 best accepted step",
+        "任务A·A6动作条件化世界模型闭环：各次评价所得远场光斑"
+        "（冻结配置、权重与划分重跑；逐步与存档一致，atol 1e-6；\u2605为采纳的最优步）",
         fontsize=10,
     )
     fig.tight_layout(rect=(0, 0, 1, 0.95), h_pad=1.6)
@@ -200,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
             steps[0]["delta"], steps[-1]["delta"],
         )
         best = int(np.argmax([s["delta"] for s in steps]))
-        panels.append({"condition": condition, "label": f"{label}\nscenario {key}",
+        panels.append({"condition": condition, "label": f"{label}\n场景 {key}",
                        "steps": steps, "best": best})
 
     out = Path(args.out)
