@@ -1,0 +1,8 @@
+{
+  "schema": "transfer_v4_single_model_config/1",
+  "capture_dir": "data/debug/target_phase_net_machine_20261214/comparison_v4/formal_capture",
+  "plates_dir": "data/debug/target_phase_offzero_20261211/phases",
+  "shape": "cross",
+  "device_touched": false,
+  "note": "下一轮单模型上机入口配置；本轮设备停机，仅 dry-run / 模拟设备，不采集。"
+}

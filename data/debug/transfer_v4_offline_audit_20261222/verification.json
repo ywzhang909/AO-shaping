@@ -1,0 +1,644 @@
+{
+  "schema": "transfer_v4_frozen_chain_recheck/1",
+  "capture_dir": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture",
+  "plates_dir": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_offzero_20261211\\phases",
+  "frame_sha": {
+    "count": 33,
+    "ok": true,
+    "rows": [
+      {
+        "label": "flat_000",
+        "expected": "d3548b636d98c3ee60c0ee8d87b79628ec10d33333e7b7eb47fb0ac7c81e72a8",
+        "actual": "d3548b636d98c3ee60c0ee8d87b79628ec10d33333e7b7eb47fb0ac7c81e72a8",
+        "ok": true
+      },
+      {
+        "label": "flat_001",
+        "expected": "df65ce2c563400e275619c977afb0955f93a7d0ab1e9593b9891356f96210de3",
+        "actual": "df65ce2c563400e275619c977afb0955f93a7d0ab1e9593b9891356f96210de3",
+        "ok": true
+      },
+      {
+        "label": "flat_002",
+        "expected": "32c6ce2bc9c960ef58b7343cf5c537e994eda7421c4ccb5edca2b4eeb8f881fd",
+        "actual": "32c6ce2bc9c960ef58b7343cf5c537e994eda7421c4ccb5edca2b4eeb8f881fd",
+        "ok": true
+      },
+      {
+        "label": "cross_net_000",
+        "expected": "7abba7ba292181531fc6e244b0a354ff8c986825641e887023dbdb56e78062e3",
+        "actual": "7abba7ba292181531fc6e244b0a354ff8c986825641e887023dbdb56e78062e3",
+        "ok": true
+      },
+      {
+        "label": "cross_net_tto_000",
+        "expected": "7082d657621145e4b7fb9449fec4d19d44b53489516323b3cb4cded2b1d92a1b",
+        "actual": "7082d657621145e4b7fb9449fec4d19d44b53489516323b3cb4cded2b1d92a1b",
+        "ok": true
+      },
+      {
+        "label": "star_net_000",
+        "expected": "77ff44f1a289a03d34ae6cb45404c93ad3861c2670493a900af0f4416028a3cd",
+        "actual": "77ff44f1a289a03d34ae6cb45404c93ad3861c2670493a900af0f4416028a3cd",
+        "ok": true
+      },
+      {
+        "label": "star_net_tto_000",
+        "expected": "411dd8f066c7db5de5a7c2c62c482ec0eec2633a6e31bc7bec2828b0e88d2662",
+        "actual": "411dd8f066c7db5de5a7c2c62c482ec0eec2633a6e31bc7bec2828b0e88d2662",
+        "ok": true
+      },
+      {
+        "label": "cross_transfer_000",
+        "expected": "ab22ac81d0b9e70d9439424bb1f410406aac71849540315a413dbeb15f9ebed7",
+        "actual": "ab22ac81d0b9e70d9439424bb1f410406aac71849540315a413dbeb15f9ebed7",
+        "ok": true
+      },
+      {
+        "label": "star_transfer_000",
+        "expected": "c5c07660179a6c924e87afd762a7347ecc2dd0e3084c12f59be1d86fa1686794",
+        "actual": "c5c07660179a6c924e87afd762a7347ecc2dd0e3084c12f59be1d86fa1686794",
+        "ok": true
+      },
+      {
+        "label": "cross_net_001",
+        "expected": "63e9946952812a7d49ea33a2a5b8ef338acb2efd6e5a70cb7dbfb7a3b39ef9e4",
+        "actual": "63e9946952812a7d49ea33a2a5b8ef338acb2efd6e5a70cb7dbfb7a3b39ef9e4",
+        "ok": true
+      },
+      {
+        "label": "cross_net_tto_001",
+        "expected": "65d3f007a355e10fdf8272bb0d10e9de553cd6fb254982d405546068819ebd68",
+        "actual": "65d3f007a355e10fdf8272bb0d10e9de553cd6fb254982d405546068819ebd68",
+        "ok": true
+      },
+      {
+        "label": "star_net_001",
+        "expected": "ee5a2f4b017069b0956eb68d05faef743aab21ed54e3e3477abec19f098a8804",
+        "actual": "ee5a2f4b017069b0956eb68d05faef743aab21ed54e3e3477abec19f098a8804",
+        "ok": true
+      },
+      {
+        "label": "star_net_tto_001",
+        "expected": "e2f04b0f6ec52b18b361443e69471717e869f8606e4040b76438647caf1770f5",
+        "actual": "e2f04b0f6ec52b18b361443e69471717e869f8606e4040b76438647caf1770f5",
+        "ok": true
+      },
+      {
+        "label": "cross_transfer_001",
+        "expected": "c0515211e3f18d2b3b03fc3a161b934740fe7006975b02acffd00a3d40af1cad",
+        "actual": "c0515211e3f18d2b3b03fc3a161b934740fe7006975b02acffd00a3d40af1cad",
+        "ok": true
+      },
+      {
+        "label": "star_transfer_001",
+        "expected": "234463034651938a372f1dfdb5b503c90e8c01773313b742e91aaa88386cb2d4",
+        "actual": "234463034651938a372f1dfdb5b503c90e8c01773313b742e91aaa88386cb2d4",
+        "ok": true
+      },
+      {
+        "label": "cross_net_002",
+        "expected": "1200cceac05a18e76a90a19d1f6cea82e1a08bf5954d11775592f98fd1584f3f",
+        "actual": "1200cceac05a18e76a90a19d1f6cea82e1a08bf5954d11775592f98fd1584f3f",
+        "ok": true
+      },
+      {
+        "label": "cross_net_tto_002",
+        "expected": "4052dfbf344577a103166102c5956a74f21801ca57c2c2fb7358a11fea7b2bf3",
+        "actual": "4052dfbf344577a103166102c5956a74f21801ca57c2c2fb7358a11fea7b2bf3",
+        "ok": true
+      },
+      {
+        "label": "star_net_002",
+        "expected": "edb062f27cc1d34f4e30db3251841c274f9af72ce2110807b54943282740d5c3",
+        "actual": "edb062f27cc1d34f4e30db3251841c274f9af72ce2110807b54943282740d5c3",
+        "ok": true
+      },
+      {
+        "label": "star_net_tto_002",
+        "expected": "78cb3679bb507d465daa378b4c80b06289a85e1629b3bb12fdbc77a988a870da",
+        "actual": "78cb3679bb507d465daa378b4c80b06289a85e1629b3bb12fdbc77a988a870da",
+        "ok": true
+      },
+      {
+        "label": "cross_transfer_002",
+        "expected": "5edb465fa22efdff9d035e90f50a1786ded7bbfc3fa571fce36c4225e6f2b7fa",
+        "actual": "5edb465fa22efdff9d035e90f50a1786ded7bbfc3fa571fce36c4225e6f2b7fa",
+        "ok": true
+      },
+      {
+        "label": "star_transfer_002",
+        "expected": "1179ca4cbbe84fc8f878be9f856348a28620fadefd3919e081195472c2406b57",
+        "actual": "1179ca4cbbe84fc8f878be9f856348a28620fadefd3919e081195472c2406b57",
+        "ok": true
+      },
+      {
+        "label": "cross_net_003",
+        "expected": "fae7f903b00551d42948fee48d1ef0ddc112ebbe0981e5ed084fc3b9d80285fe",
+        "actual": "fae7f903b00551d42948fee48d1ef0ddc112ebbe0981e5ed084fc3b9d80285fe",
+        "ok": true
+      },
+      {
+        "label": "cross_net_tto_003",
+        "expected": "1d73ca62d181d57234d53ff497898dcc5b2b3b4fd7403bf3336fe0f0af2ccdac",
+        "actual": "1d73ca62d181d57234d53ff497898dcc5b2b3b4fd7403bf3336fe0f0af2ccdac",
+        "ok": true
+      },
+      {
+        "label": "star_net_003",
+        "expected": "58524d5646819e1149cc9259dcf44806f17e3764d83dd042f47783e08f89b3f6",
+        "actual": "58524d5646819e1149cc9259dcf44806f17e3764d83dd042f47783e08f89b3f6",
+        "ok": true
+      },
+      {
+        "label": "star_net_tto_003",
+        "expected": "11392a3eb0013cb9df1669934d69b35f0eb187c813300e66dcf9b8dab4213900",
+        "actual": "11392a3eb0013cb9df1669934d69b35f0eb187c813300e66dcf9b8dab4213900",
+        "ok": true
+      },
+      {
+        "label": "cross_transfer_003",
+        "expected": "5367c98c039f2e1ba360586e001898cc57315529f23b5d4912d2fd62830b891a",
+        "actual": "5367c98c039f2e1ba360586e001898cc57315529f23b5d4912d2fd62830b891a",
+        "ok": true
+      },
+      {
+        "label": "star_transfer_003",
+        "expected": "af6232da22d7138f58ebe27ea97c2165dea1486d928f6fcc77a03be93e9053a7",
+        "actual": "af6232da22d7138f58ebe27ea97c2165dea1486d928f6fcc77a03be93e9053a7",
+        "ok": true
+      },
+      {
+        "label": "cross_net_004",
+        "expected": "9a2818af0948a71e8f6cb3f4e973f2f776c434e72b237d72e218effcd442e6a6",
+        "actual": "9a2818af0948a71e8f6cb3f4e973f2f776c434e72b237d72e218effcd442e6a6",
+        "ok": true
+      },
+      {
+        "label": "cross_net_tto_004",
+        "expected": "660a6c517f9068bb90879bb62cdf5af78de3e4072ff91bf55a913302d14db578",
+        "actual": "660a6c517f9068bb90879bb62cdf5af78de3e4072ff91bf55a913302d14db578",
+        "ok": true
+      },
+      {
+        "label": "star_net_004",
+        "expected": "51813662d464ac6829b729b30bf2309cf254e8439264f3ca7634fb5cf1f2fc42",
+        "actual": "51813662d464ac6829b729b30bf2309cf254e8439264f3ca7634fb5cf1f2fc42",
+        "ok": true
+      },
+      {
+        "label": "star_net_tto_004",
+        "expected": "da20c12e73731a411fd9bdf34df711e730d67997ed9cb5b708fc5d69ca86201d",
+        "actual": "da20c12e73731a411fd9bdf34df711e730d67997ed9cb5b708fc5d69ca86201d",
+        "ok": true
+      },
+      {
+        "label": "cross_transfer_004",
+        "expected": "d2eeb5a74372a604c8e7f844cb527ca9ca89295388a405347748aa8fac5f3a92",
+        "actual": "d2eeb5a74372a604c8e7f844cb527ca9ca89295388a405347748aa8fac5f3a92",
+        "ok": true
+      },
+      {
+        "label": "star_transfer_004",
+        "expected": "a3faac366547d2fe687a929a181921a2286bafbc0007824f9b42c7fedf433e2c",
+        "actual": "a3faac366547d2fe687a929a181921a2286bafbc0007824f9b42c7fedf433e2c",
+        "ok": true
+      }
+    ]
+  },
+  "plate_sha": {
+    "gray_ok": true,
+    "missing_phase": [
+      "cross_transfer",
+      "star_transfer"
+    ],
+    "phase_mismatch": [],
+    "rows": [
+      {
+        "plate": "cross_transfer",
+        "kind": "gray",
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\cross_transfer_gray993.npy",
+        "expected": "25ffe48b63e42a33f2c457458c3d55a64f3a11398da5a3131a878e4addc63526",
+        "actual": "25ffe48b63e42a33f2c457458c3d55a64f3a11398da5a3131a878e4addc63526",
+        "present": true,
+        "ok": true
+      },
+      {
+        "plate": "cross_transfer",
+        "kind": "phase",
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\cross_transfer_phase_rad.npy",
+        "expected": "14937fe61ac2e4797baaa259f6acefcf0723fd4a2a68a9610b346bc3a8d8c5ff",
+        "actual": null,
+        "present": false,
+        "ok": false
+      },
+      {
+        "plate": "star_transfer",
+        "kind": "gray",
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\star_transfer_gray993.npy",
+        "expected": "2e31e7ac53a317ab4d1c187657b97be984cdab1fdc4c920750e1fe42201eb085",
+        "actual": "2e31e7ac53a317ab4d1c187657b97be984cdab1fdc4c920750e1fe42201eb085",
+        "present": true,
+        "ok": true
+      },
+      {
+        "plate": "star_transfer",
+        "kind": "phase",
+        "path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_tool_20261211\\phases\\star_transfer_phase_rad.npy",
+        "expected": "6c9d2be677a0d995e355bc5f0d07abdb9230306a40c916779880d1a1bf95856c",
+        "actual": null,
+        "present": false,
+        "ok": false
+      }
+    ]
+  },
+  "freeze": {
+    "factor": 54.54545454545455,
+    "exposure_ms": 1.2,
+    "flat_exposure_ms": 0.022,
+    "camera_xy_sha256": "692ddb34fb09ac9d0c1235043b701d05270152b4b7e465465ab437776c31e19b",
+    "camera_xy_ok": true,
+    "denominators": [
+      {
+        "key": "total_energy",
+        "recomputed": 4168554054.5454545,
+        "registered": 4168554054.5454545,
+        "abs_drift": 0.0,
+        "ok": true
+      },
+      {
+        "key": "flat_core_mean_by_shape",
+        "recomputed": {
+          "cross": 823.0523382025463,
+          "star": 825.4618900833468
+        },
+        "registered": {
+          "cross": 823.0523382025463,
+          "star": 825.4618900833468
+        },
+        "abs_drift": 0.0,
+        "ok": true
+      }
+    ],
+    "denominators_ok": true
+  },
+  "recompute": {
+    "max_abs_drift": {
+      "ee_roi": 0.0,
+      "cv": 0.0,
+      "target_pearson": 0.0
+    },
+    "records_ok": true,
+    "per_record_drift": [
+      {
+        "label": "cross_net_000",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_net_tto_000",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_000",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_tto_000",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_transfer_000",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_transfer_000",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_net_001",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_net_tto_001",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_001",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_tto_001",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_transfer_001",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_transfer_001",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_net_002",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_net_tto_002",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_002",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_tto_002",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_transfer_002",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_transfer_002",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_net_003",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_net_tto_003",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_003",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_tto_003",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_transfer_003",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_transfer_003",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_net_004",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_net_tto_004",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_004",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_net_tto_004",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "cross_transfer_004",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      },
+      {
+        "label": "star_transfer_004",
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        }
+      }
+    ]
+  },
+  "group_medians": {
+    "recomputed": {
+      "net": {
+        "ee_roi": 0.0004229559427392991,
+        "cv": 0.14548403410260807,
+        "target_pearson": 0.3677339847421419
+      },
+      "net_tto": {
+        "ee_roi": 0.0005149822532969605,
+        "cv": 0.1447574001263332,
+        "target_pearson": 0.5348011301996818
+      },
+      "transfer": {
+        "ee_roi": 7.403081403334484e-05,
+        "cv": 0.0027682014609600714,
+        "target_pearson": -0.03838197238200545
+      }
+    },
+    "rows": [
+      {
+        "method": "net",
+        "recomputed": {
+          "ee_roi": 0.0004229559427392991,
+          "cv": 0.14548403410260807,
+          "target_pearson": 0.3677339847421419
+        },
+        "registered": {
+          "ee_roi": 0.0004229559427392991,
+          "cv": 0.14548403410260807,
+          "target_pearson": 0.3677339847421419
+        },
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        },
+        "ok": true
+      },
+      {
+        "method": "net_tto",
+        "recomputed": {
+          "ee_roi": 0.0005149822532969605,
+          "cv": 0.1447574001263332,
+          "target_pearson": 0.5348011301996818
+        },
+        "registered": {
+          "ee_roi": 0.0005149822532969605,
+          "cv": 0.1447574001263332,
+          "target_pearson": 0.5348011301996818
+        },
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        },
+        "ok": true
+      },
+      {
+        "method": "transfer",
+        "recomputed": {
+          "ee_roi": 7.403081403334484e-05,
+          "cv": 0.0027682014609600714,
+          "target_pearson": -0.03838197238200545
+        },
+        "registered": {
+          "ee_roi": 7.403081403334484e-05,
+          "cv": 0.0027682014609600714,
+          "target_pearson": -0.03838197238200545
+        },
+        "abs_drift": {
+          "ee_roi": 0.0,
+          "cv": 0.0,
+          "target_pearson": 0.0
+        },
+        "ok": true
+      }
+    ],
+    "ok": true
+  },
+  "frozen_gate": {
+    "thresholds": {
+      "ee_roi_min": 0.5,
+      "core_cv_max": 1.5,
+      "target_pearson_min": 0.5
+    },
+    "transfer_metrics": {
+      "ee_roi": 7.403081403334484e-05,
+      "cv": 0.0027682014609600714,
+      "target_pearson": -0.03838197238200545
+    },
+    "per_metric": {
+      "ee_roi_pass": false,
+      "core_cv_pass": true,
+      "target_pearson_pass": false
+    },
+    "joint_pass": false
+  },
+  "verdict": {
+    "chain_ok": true,
+    "go": false,
+    "status": "NO-GO"
+  },
+  "diagnostics": {
+    "note": "扣台基/扣零级及 ee_roi_window_denom/legacy_per_frame_cv 等仅作并列诊断，不参与冻结判定。",
+    "joint_win_vs_transfer": {
+      "net": false,
+      "net_tto": false
+    }
+  }
+}
