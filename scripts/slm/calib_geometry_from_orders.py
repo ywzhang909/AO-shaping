@@ -75,6 +75,16 @@ def main() -> int:
     parser.add_argument("--discard", type=int, default=3)
     parser.add_argument("--settle-s", type=float, default=0.4)
     parser.add_argument(
+        "--strict-flat-saturation",
+        action="store_true",
+        help="abort when the flat reference clips (default: record and continue)",
+    )
+    parser.add_argument(
+        "--save-frames",
+        default="",
+        help="write flat + x/y grating frames to this .npz (offline re-derivation)",
+    )
+    parser.add_argument(
         "--predicted-k",
         type=float,
         default=7546.4,
@@ -87,6 +97,9 @@ def main() -> int:
 
     from ao_shaping.drivers.ccd.common import create_camera, full_scale
     from ao_shaping.drivers.slm.santec import Santec, SlotRotator
+
+    x_grating_frame: np.ndarray | None = None
+    y_grating_frame: np.ndarray | None = None
 
     with (
         Santec(
@@ -146,13 +159,24 @@ def main() -> int:
         if spot.peak <= 0:
             logger.error("平场画面无信号 (峰值 {:.1f})", spot.peak)
             return 2
-        if spot.peak > SATURATION_FRAC * scale:
-            logger.error(
-                "过曝: 峰值 {:.0f} / 满量程 {:.0f} —— 降低 --exposure-ms",
+        flat_saturated = bool(spot.peak > SATURATION_FRAC * scale)
+        if flat_saturated:
+            # 平场是**定档参考**, 不是被测帧: 12-16 与 2026-12-21 a 项都在此条件下
+            # 采到过可用读数 (扫描帧峰值远低于满量程)。因此默认只记录并继续, 只有
+            # ``--strict-flat-saturation`` 才按旧行为中止。
+            if args.strict_flat_saturation:
+                logger.error(
+                    "过曝: 峰值 {:.0f} / 满量程 {:.0f} —— 降低 --exposure-ms",
+                    spot.peak,
+                    scale,
+                )
+                return 2
+            logger.warning(
+                "平场参考过曝: 峰值 {:.0f} / 满量程 {:.0f} (>{:.0%}); 定档参考仍可用, 继续",
                 spot.peak,
                 scale,
+                SATURATION_FRAC,
             )
-            return 2
         center = (float(spot.centroid_y), float(spot.centroid_x))
         logger.info(
             "0级: 中心=(行 {:.1f}, 列 {:.1f}) FWHM={:.1f}px 峰值={:.0f}/{:.0f}",
@@ -175,12 +199,37 @@ def main() -> int:
                 pupil_radius=pupil_radius,
             )
             show(blaze_phase(spec, panel_shape))
-            frame = prepare_frame(capture())
-            result = measure_orders(
-                frame,
-                expected_center=center,
-                predicted_separation_px=predicted_sep,
-            )
+            raw_frame = capture()
+            if axis == "x":
+                x_grating_frame = raw_frame
+            else:
+                y_grating_frame = raw_frame
+            # Dump flat + grating frames **before** analysing them: if the bench
+            # has drifted off-axis and ``measure_orders`` bails out, these frames
+            # are the only evidence of where the orders actually landed.
+            if args.save_frames:
+                frames_path = Path(args.save_frames)
+                frames_path.parent.mkdir(parents=True, exist_ok=True)
+                np.savez(
+                    frames_path,
+                    flat=flat,
+                    x=x_grating_frame,
+                    y=y_grating_frame if y_grating_frame is not None
+                    else np.zeros_like(raw_frame),
+                    axes=np.asarray(["x", "y"]),
+                    captured_upto=axis,
+                )
+                logger.info("光栅帧已写出 ({}, 分析前): {}", axis, frames_path)
+            frame = prepare_frame(raw_frame)
+            try:
+                result = measure_orders(
+                    frame,
+                    expected_center=center,
+                    predicted_separation_px=predicted_sep,
+                )
+            except Exception as exc:  # 诊断路径: 任何失败都要落帧再退出
+                logger.error("{} 轴: 阶次解析失败 ({}); 帧已保存, 用离线诊断读", axis, exc)
+                return 3
             if result.separation_px is None or (
                 result.plus_one is None and result.minus_one is None
             ):
@@ -243,6 +292,14 @@ def main() -> int:
             "slm_serial": str(getattr(slm, "_serial_number", "")),
             "method": "single-frame ±1 order separation, K = separation × period",
             "predicted_k": float(args.predicted_k),
+            "flat_reference": {
+                "peak": float(spot.peak),
+                "full_scale": float(scale),
+                "saturated": flat_saturated,
+                "saturation_frac": float(SATURATION_FRAC),
+                "rule": "flat frame is the exposure-setup reference, not a measured "
+                        "frame; saturation here does not invalidate the order measurement",
+            },
             "axes": measured,
         }
         np.savez(
