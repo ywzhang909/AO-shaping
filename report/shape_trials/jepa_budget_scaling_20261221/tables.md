@@ -1,5 +1,12 @@
 # 任务B预算扩展分析表
 
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/ml/jepa/analyze_budget_scaling.py`](../../../scripts/ml/jepa/analyze_budget_scaling.py)
+> **复现命令**: `$env:PYTHONPATH='src'; .venv\Scripts\python.exe scripts/ml/jepa/analyze_budget_scaling.py --root data/debug/jepa/budget_scaling_task_b --out report/shape_trials/jepa_budget_scaling_20261221`
+> **运行环境**: 离线；纯仿真分析，未占用SLM/CCD/激光/DM
+> **说明**: 任务B预算扩展统计表：24/48/96三档配对检验、跨预算、收敛与成本；判定R2，主报告H0不变，纯离线仿真。
+<!-- provenance:end -->
+
 统计单元为（场景，评估种子）配对；每个预算档 20 场景 × 5 种子 = 100 个配对。
 主指标 `ΔStrehl` 越高越好；`ΔStrehl/调用` 为诊断量，不替代主指标。
 

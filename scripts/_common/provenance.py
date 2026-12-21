@@ -588,6 +588,20 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/ml/jepa/analyze_budget_scaling.py",
         ),
     ),
+    "report/shape_trials/jepa_budget_scaling_20261221/tables.md": ReportProvenance(
+        script="scripts/ml/jepa/analyze_budget_scaling.py",
+        command=(
+            "$env:PYTHONPATH='src'; "
+            ".venv\\Scripts\\python.exe scripts/ml/jepa/analyze_budget_scaling.py "
+            "--root data/debug/jepa/budget_scaling_task_b "
+            "--out report/shape_trials/jepa_budget_scaling_20261221"
+        ),
+        environment="离线；纯仿真分析，未占用SLM/CCD/激光/DM",
+        note=(
+            "任务B预算扩展统计表：24/48/96三档配对检验、跨预算、收敛与成本；"
+            "判定R2，主报告H0不变，纯离线仿真。"
+        ),
+    ),
     "report/papers/jepa_wfless_ao/jepa_wfless_ao_20261221.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；纯仿真汇总写作，未占用SLM/CCD/激光/DM",
