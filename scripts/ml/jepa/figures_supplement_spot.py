@@ -73,7 +73,12 @@ ATOL = 1e-9
 #   * ``strong_static_1e-10``: the same shared scenario read from the heavy-
 #     turbulence archive, so the disturbance is strong and its injected phase
 #     differs visibly from the clean one.
-CONDITIONS = ("clean", "strong_static_1e-10")
+#   * ``dynamic_screen``: the screen evolves one deterministic frame per paid
+#     step; the panel is captured at the LAST paid step's screen with the arm's
+#     final command, and screen 0 is the clean screen for the same episode.
+#     The same per-episode ordered walk and atol 1e-9 archive check apply, so
+#     the start/end Strehl are guaranteed to be the screens actually served.
+CONDITIONS = ("clean", "strong_static_1e-10", "dynamic_screen")
 CLEAN_PICK = "rms"
 # Scenarios drawn side by side, each drawn for every arm: the heaviest phase,
 # the lightest, and the family whose screen is strongly non-Kolmogorov.
@@ -307,10 +312,14 @@ def _draw(condition: str, runs: list[dict[str, Any]], out: Path) -> Path:
                 col += 2
             axes[row, col].axis("off")
             col += 1
+    screen_note = (
+        " \u00b7 panels at the LAST paid step's screen (screen 0 = clean)"
+        if condition == "dynamic_screen" else ""
+    )
     fig.suptitle(
         f"Task B \u00b7 condition: {condition} \u00b7 frozen 64\u00d764 window, linear "
         "and log-scale central crop \u00b7 all rows re-verified against archived rows "
-        f"(atol {SHARED_ATOL:g})",
+        f"(atol {SHARED_ATOL:g}){screen_note}",
         fontsize=10,
     )
     fig.tight_layout(rect=(0, 0, 1, 0.97), h_pad=0.35, w_pad=0.15)
