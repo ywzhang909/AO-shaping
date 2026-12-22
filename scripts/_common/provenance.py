@@ -1659,6 +1659,20 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/issue272_analysis_v2.py",
         ),
     ),
+    "report/sim2f_bench/physical_forward_20261222/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线",
+        note="物理约束正向传播模型离线评估：四类候选留出对比、迁移恢复曲线、可微闭环；复算已有采集数据。",
+        extra_scripts=(
+            "scripts/forward_model_20261222/build_dataset.py",
+            "scripts/forward_model_20261222/splits.py",
+            "scripts/forward_model_20261222/metrics.py",
+            "scripts/forward_model_20261222/models.py",
+            "scripts/forward_model_20261222/prepare.py",
+            "scripts/forward_model_20261222/run_meta.py",
+            "scripts/forward_model_20261222/train_eval.py",
+        ),
+    ),
     "report/sim2f_bench/twin_vs_hw_corpus/20261027/report.md": ReportProvenance(
         script="scripts/ml/validate_sim2f_vs_hw_corpus.py",
         command="python scripts/ml/validate_sim2f_vs_hw_corpus.py",
