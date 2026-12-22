@@ -6,7 +6,7 @@ Read-only: loads captured references and scan frames from data/capture, computes
 the new self-located relative radial profile signal (RELPROF) and the zero-order
 depletion signal (ZOD), and prints a JSON summary. Writes nothing.
 
-Signal definition (see docs/dev/plans/pupil_boundary_signal_redesign_20261211.md):
+Signal definition (see report/beam-shaping/logs/plans/pupil_boundary_signal_redesign_20261211.md):
   * zero-order centre is self-located in each frame (never the registered window)
   * the profile is a frame-minus-no-blaze-reference radial mean (baseline cancels)
   * r99 / falling edge are measured on the probe's own first-order feature

@@ -4,7 +4,7 @@ Everything is scored by ``ml.jepa.bench.eval.task_a_row`` -- the frozen
 ``ml.zernike.metrics`` path -- so this script cannot invent a metric.  It exists
 because the protocol's headline metric had to be settled before the freeze, and
 that decision needs evidence: see
-``docs/slm/jepa_task_a_baseline_note_20261217.md``.
+``report/beam-shaping/logs/daily/jepa_task_a_baseline_note_20261217.md``.
 
 Arms here are the ones that need no learned parameters:
 flat, GS at several iteration counts, SPGD in a Zernike subspace, and the
@@ -111,8 +111,8 @@ def main() -> int:
     )
 
     payload = {
-        "protocol": "docs/slm/jepa_offline_protocol_20261217.md",
-        "note": "docs/slm/jepa_task_a_baseline_note_20261217.md",
+        "protocol": "report/beam-shaping/logs/daily/jepa_offline_protocol_20261217.md",
+        "note": "report/beam-shaping/logs/daily/jepa_task_a_baseline_note_20261217.md",
         "task_a_config": asdict(cfg),
         "device": str(env.device),
         "torch": torch.__version__,

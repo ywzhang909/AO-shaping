@@ -2,8 +2,8 @@
 
 本脚本是 v2（``hwverify_pupil_knife_v2_20261214.py``）的**测量设计**修订，不改动
 任何 V1-V8 判据。V1-V8 唯一依据是冻结预注册
-``docs/dev/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md``（commit ``1cda3ebd``）。
-v3 草稿预注册见 ``docs/dev/plans/pupil_centre_knife_recheck_prereg_v3_20261215.md``。
+``report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md``（commit ``1cda3ebd``）。
+v3 草稿预注册见 ``report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v3_20261215.md``。
 
 相对 v2 的五项测量设计变更（r1 诊断报告 §6.1）：
   1. 扫描范围扩到离边缘 ≥ 2·W 且两端各自 plateau ≥ 3·W（``start_is_plateau=True``）；

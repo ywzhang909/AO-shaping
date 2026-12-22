@@ -60,6 +60,8 @@ class _Harness:
         for key in list(merged.EXPOSURE_LIMITS_MS) + ["s3_pupil_gate_capture"]:
             segments[key] = {
                 "camera_sn": merged.CAMERA_SN,
+                "camera_enum_sn": merged.CAMERA_SN,
+                "camera_readback_sn": merged.CAMERA_SN,
                 "camera_ip": merged.CAMERA_IP,
                 "slm_open_ok": True,
                 "saturation_pixels": 0,
@@ -212,6 +214,9 @@ def test_guard_failure_stops_remaining_segments(monkeypatch, tmp_path):
     ("key", "field", "bad_value", "expected_calls", "lock_acquired"),
     [
         ("s2_zero_order_pair", "camera_sn", "UNEXPECTED_SN", 0, True),
+        # 2026-12-21 加严：readback 与 enum 都等于锚点时，只改一项也必须被拒。
+        ("s2_zero_order_pair", "camera_enum_sn", "UNEXPECTED_SN", 0, True),
+        ("s2_zero_order_pair", "camera_readback_sn", "UNEXPECTED_SN", 0, True),
         ("s3_pupil_gate_capture", "saturation_pixels", 1, 1, True),
         ("s5_tilt_defocus_recapture", "exposure_ms", 0.1, 2, True),
         ("s3_pupil_gate_capture", "center_x", 1100.0, 1, True),

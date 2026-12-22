@@ -1,17 +1,19 @@
-"""预览投递通道：最新帧单槽覆盖，画面与识别延迟彻底解耦。
+"""预览投递通道：画面与同帧识别结果配对后交付界面。
 
 界面卡顿的根因是「界面画出的那一帧」要等识别结果。这里把两条通道分开：
 
-* **预览槽**（:class:`PreviewSlot`）：采集线程每次取到新帧，立刻把（等比缩小后的）
-  原生画面写进这里，随后才去做耗时的识别。界面用现有定时器主动取走并清空，
-  于是画面延迟只由「取帧 + 界面定时器」决定，与识别耗时无关；槽位只有一格，
-  新帧覆盖旧帧，积压上限恒为 1，绝不会越积越旧。
+* **预览通道**（:class:`PreviewSlot`）：采集线程每次取到新帧，立刻把（等比缩小后的）
+  原生画面写进这里，随后才去做耗时的识别。界面用现有定时器主动取帧，于是画面
+  延迟只由「取帧 + 界面定时器」决定，与识别耗时无关。
 
-识别仍在采集线程里逐帧进行，只是不再挡在画面之前：识别慢只会拉低取帧节拍，
-画面永远是最新一帧。完整帧率照旧交给录像（录像走它自己的通道）。
+识别仍在采集线程里逐帧进行，只是不再挡在画面之前：识别慢只会拉低取帧节拍。
+画面与识别结果按帧序号配对，取帧时交付「最近一幅已经有识别结果的画面」和
+**它自己那一帧**的结果（框、目标、原因、Δ 同源同帧），界面因此不会把新画面
+叠上旧框，也不会出现「状态行有计数、画面却写着仅预览」。
 
-画面帧与它对应的分析结果按帧序号关联（:meth:`PreviewSlot.put_analysis`），
-这样界面画面是新的、叠加的框也是同一帧的判定结果，不会出现「新画面叠旧框」。
+配对窗口是有界的：画面与结果各留最近 ``ANALYSIS_HISTORY`` 帧，超限丢弃最旧
+一帧，界面未及时取走的画面按覆盖计数，绝不堆积无界队列。尚无任何识别结果的
+启动阶段（或只投递画面的纯预览阶段）仍交付画面本身，由界面显示占位文案。
 """
 
 from __future__ import annotations
@@ -23,28 +25,29 @@ import cv2
 
 import numpy as np
 
-#: 每帧暂存的识别结果个数上限（只留最新几帧，界面稍微慢一拍也能配到框）。
+#: 画面与识别结果各自保留的帧数上限（界面稍慢也能配到同一帧，且延迟有界）。
 ANALYSIS_HISTORY = 4
 
 
 class PreviewSlot:
-    """最新画面单槽 + 最近若干帧的识别结果，按帧序号配对。"""
+    """最近若干帧的（画面，帧序号）与同帧识别结果，按帧序号配对后取走。"""
 
     def __init__(self, history: int = ANALYSIS_HISTORY) -> None:
         self._lock = threading.Lock()
-        self._frame: object | None = None
-        self._sequence = -1
+        self._frames: OrderedDict[int, object] = OrderedDict()
         self._analysis: OrderedDict[int, object] = OrderedDict()
         self._history = max(1, history)
         self._overwrites = 0
 
     def put(self, frame: object, sequence: int) -> None:
-        """覆盖写入最新画面；旧画面直接被丢弃，不排队。"""
+        """写入一帧待显示画面；超限时丢最旧一帧，不排队也无界增长。"""
         with self._lock:
-            if self._frame is not None:
+            self._frames[sequence] = frame
+            self._frames.move_to_end(sequence)
+            while len(self._frames) > self._history:
+                self._frames.popitem(last=False)
                 self._overwrites += 1
-            self._frame = frame
-            self._sequence = sequence
+            self._prune_locked()
 
     def put_analysis(self, sequence: int, analysis: object) -> None:
         """登记某帧的识别结果；只保留最近 ``history`` 帧。"""
@@ -53,45 +56,93 @@ class PreviewSlot:
             self._analysis.move_to_end(sequence)
             while len(self._analysis) > self._history:
                 self._analysis.popitem(last=False)
+            self._prune_locked()
 
     def take(self) -> tuple[object | None, object | None]:
-        """取走当前画面并清空；同时返回与它同序号的识别结果（没有则 ``None``）。"""
+        """取走「最近一幅已有识别结果的画面」及它自己那一帧的结果。
+
+        - 已有配对（结果是同一帧）：交付该画面与结果，比它旧的画面与结果一并丢弃；
+        - 最新画面的结果尚未登记、但更旧一帧已配对：交付更旧那一帧，画面与框同源；
+        - 只有一帧还没结果（采集线程正在算它）：返回 ``(None, None)``，界面沿用
+          上一幅画面，绝不在有识别结果的运行中冒出一帧占位；
+        - 连续两帧都没有结果：当前阶段只投递画面（启动、建背景、暗场标定），
+          交付最新画面且结果为 ``None``，界面显示占位文案。
+        """
         with self._lock:
-            frame = self._frame
-            sequence = self._sequence
-            self._frame = None
-            analysis = self._analysis.get(sequence) if frame is not None else None
-            if frame is not None:
-                self._analysis.clear()
-            return frame, analysis
+            if not self._frames:
+                return None, None
+            paired = [seq for seq in self._frames if seq in self._analysis]
+            if paired:
+                sequence = paired[-1]
+                frame = self._frames[sequence]
+                analysis = self._analysis[sequence]
+                self._drop_through_locked(sequence)
+                return frame, analysis
+            # 识别在采集线程里同步做：能配对的帧一旦存在，最多只有一帧在途。
+            # 因而「连续两帧没有结果」只可能出现在不做识别的纯预览阶段。
+            if len(self._frames) >= 2:
+                sequence = next(reversed(self._frames))
+                frame = self._frames[sequence]
+                self._drop_through_locked(sequence)
+                return frame, None
+            return None, None
+
+    def _prune_locked(self) -> None:
+        """丢弃已不可能配到画面的识别结果（比最旧保留画面还旧）。"""
+        oldest = next(iter(self._frames), None)
+        while self._analysis:
+            sequence = next(iter(self._analysis))
+            if oldest is None or sequence < oldest:
+                self._analysis.popitem(last=False)
+            else:
+                break
+
+    def _drop_through_locked(self, sequence: int) -> None:
+        """丢掉不晚于 ``sequence`` 的画面与结果：已交付的帧不再重复显示。"""
+        while self._frames:
+            first = next(iter(self._frames))
+            if first > sequence:
+                break
+            self._frames.popitem(last=False)
+        while self._analysis:
+            first = next(iter(self._analysis))
+            if first > sequence:
+                break
+            self._analysis.popitem(last=False)
 
     @property
     def overwrites(self) -> int:
-        """因界面未及时取走而被新帧覆盖的画面数（投递侧丢帧，不是延迟）。"""
+        """因界面未及时取走而被丢弃的画面数（投递侧丢帧，不是延迟）。"""
         with self._lock:
             return self._overwrites
 
     @property
     def sequence(self) -> int:
-        """当前画面所属帧序号（没有画面时 -1）；诊断读数用。"""
+        """最新待显示画面的帧序号（没有画面时 -1）；诊断读数用。"""
         with self._lock:
-            return self._sequence if self._frame is not None else -1
+            newest = next(reversed(self._frames), None)
+            return -1 if newest is None else newest
 
     def pending(self) -> int:
+        """待显示画面数（0 到 ``history``，有界）。"""
         with self._lock:
-            return 0 if self._frame is None else 1
+            return len(self._frames)
 
     def peek(self) -> tuple[object | None, object | None]:
-        """读当前画面但不清空；识别结果按帧序号配对，不消费。"""
+        """读最近一幅可与结果配对的画面但不清空；结果始终与画面同帧。"""
         with self._lock:
-            frame = self._frame
-            analysis = self._analysis.get(self._sequence) if frame is not None else None
-            return frame, analysis
+            paired = [seq for seq in self._frames if seq in self._analysis]
+            if paired:
+                sequence = paired[-1]
+                return self._frames[sequence], self._analysis[sequence]
+            newest = next(reversed(self._frames), None)
+            if newest is None:
+                return None, None
+            return self._frames[newest], None
 
     def clear(self) -> None:
         with self._lock:
-            self._frame = None
-            self._sequence = -1
+            self._frames.clear()
             self._analysis.clear()
 
 
@@ -106,4 +157,6 @@ def shrink(frame: np.ndarray, max_width: int) -> np.ndarray:
         return frame
     ratio = max_width / float(width)
     height = max(1, int(round(frame.shape[0] * ratio)))
-    return cv2.resize(frame, (max_width, height), interpolation=cv2.INTER_AREA)
+    return cv2.resize(
+        frame, (max_width, height), interpolation=cv2.INTER_AREA
+    )

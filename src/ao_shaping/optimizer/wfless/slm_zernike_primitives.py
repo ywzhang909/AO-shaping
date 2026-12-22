@@ -3,7 +3,7 @@
 ``slm_zernike_pib`` and ``slm_zernike_shaping`` are two *target families* of one
 hardware closed loop (Zernike coefficients -> SLM phase -> CCD measurement), and
 they shipped byte-identical copies of five helpers. Those copies are what
-``TODO.md:98`` calls a 同源副本, and ``docs/dev/todo_archive.md`` §5.2 records the
+``TODO.md:98`` calls a 同源副本, and ``report/software-infra/logs/daily/todo_archive.md`` §5.2 records the
 price: R-1~R-4 and R-9~R-11 each had to be fixed on *both* sides.
 
 What lives here is the *how we drive the hardware* layer only. The objective

@@ -24,7 +24,7 @@
     "sha256": "2e70a2a04c40094f2345fc97acaf945b05134ac0a68f849efcebe38c3919a44c"
   },
   "prereg": {
-    "path": "docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md",
+    "path": "report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md",
     "exists": true,
     "sha256": "ca90a1403103fe54ddeae2b6b5684935578bd125d7c47a7376b1504551e1ed88",
     "frozen_annotated": true,

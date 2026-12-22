@@ -79,40 +79,40 @@ GATES: dict[str, dict[str, Any]] = {
     "ee_40x40": {
         "rule": "shaped >= before（同一配对、同 ROI）",
         "kind": "hard",
-        "source": "docs/dev/next_experiment_plan_20261203.md:67",
+        "source": "report/beam-shaping/logs/daily/next_experiment_plan_20261203.md:67",
     },
     "cv_improvement": {
         "rule": "不作成功判据（仅报告）",
         "kind": "report_only",
-        "source": "docs/dev/next_experiment_plan_20261203.md:67",
+        "source": "report/beam-shaping/logs/daily/next_experiment_plan_20261203.md:67",
     },
     "b_gate_diff_cosine": {
         "threshold": 0.8,
         "kind": "abba_session",
-        "source": "docs/dev/unified_shaping_measurement_standard_20261201.md:162,169-170",
+        "source": "report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md:162,169-170",
     },
     "b_gate_beta": {
         "range": [0.75, 1.25],
         "kind": "abba_session",
-        "source": "docs/dev/unified_shaping_measurement_standard_20261201.md:162,170",
+        "source": "report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md:162,170",
     },
     "b_gate_diff_snr": {
         "threshold": 6.0,
         "kind": "abba_session",
-        "source": "docs/dev/unified_shaping_measurement_standard_20261201.md:162,169",
+        "source": "report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md:162,169",
     },
     "b_gate_two_block": {
         "cosine_min": 0.8,
         "rms_ratio_range": [0.7, 1.4],
         "kind": "abba_session",
-        "source": "docs/dev/unified_shaping_measurement_standard_20261201.md:170",
+        "source": "report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md:170",
     },
     "no_saturation": {
         "saturated_pixels_max": 0,
         "kind": "hard",
         "source": (
-            "docs/dev/unified_shaping_measurement_standard_20261201.md:163; "
-            "report/shape_trials/transfer_multishape_acceptance_prereg_20261128/transfer_multishape_acceptance_prereg_20261128.md:38"
+            "report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md:163; "
+            "report/device-calibration/logs/archive/transfer_multishape_acceptance_prereg_20261128.md:38"
         ),
     },
     "ref_drift": {
@@ -134,7 +134,7 @@ GATES: dict[str, dict[str, Any]] = {
     "energy_resolvable": {
         "min_relative_change": 2.0e-3,
         "kind": "hard",
-        "source": "docs/dev/unified_shaping_measurement_standard_20261201.md:183",
+        "source": "report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md:183",
     },
 }
 

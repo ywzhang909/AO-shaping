@@ -1,6 +1,6 @@
 """Analyze the Task B budget-scaling experiment and render its report assets.
 
-Frozen protocol: ``docs/slm/jepa_budget_scaling_protocol_20261221.md``.
+Frozen protocol: ``report/beam-shaping/logs/daily/jepa_budget_scaling_protocol_20261221.md``.
 
 Reads ``<root>/<budget>/<arm>/rows.json`` written by
 ``scripts/ml/jepa/budget_scaling_task_b.py`` and produces:
@@ -30,13 +30,13 @@ for _p in (str(SRC), str(HERE)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
-import analyze_supplement_disturbances as sup  # noqa: E402
+import analyze_supplement_disturbances as sup
 
 COLORS = sup.COLORS
 _fmt = sup._fmt

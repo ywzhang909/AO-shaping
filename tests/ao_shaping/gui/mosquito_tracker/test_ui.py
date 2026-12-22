@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from loguru import logger
 from PySide6.QtCore import QPoint, QRectF
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QScrollArea
@@ -621,6 +622,103 @@ def test_rebuild_and_close_delegate_to_worker(
     window.close()
     assert window._timer.isActive() is False
     assert fake_worker.shutdown_calls == 1
+
+
+def test_close_still_shuts_worker_when_galvo_close_raises(
+    qapp: QApplication, fake_worker: FakeWorker
+) -> None:
+    """振镜释放抛错不得截断关闭流程：采集线程仍要停，关闭事件照常接受。"""
+
+    class _BrokenGalvo:
+        closed = 0
+
+        def close(self) -> None:
+            self.closed += 1
+            raise RuntimeError("振镜释放失败")
+
+    controller = _BrokenGalvo()
+    widget = MosquitoMonitorWindow(
+        worker=fake_worker,
+        galvo_controller=controller,  # type: ignore[arg-type]
+    )
+    widget.close()
+    assert controller.closed == 1
+    assert fake_worker.shutdown_calls == 1
+    assert widget._timer.isActive() is False
+
+
+def test_shutdown_resources_is_idempotent(
+    qapp: QApplication, fake_worker: FakeWorker
+) -> None:
+    """窗口关闭与 ``aboutToQuit`` 共用同一收尾函数：重复调用只释放一次。"""
+    widget = MosquitoMonitorWindow(worker=fake_worker)
+    widget.shutdown_resources()
+    widget.shutdown_resources()
+    widget.close()
+    assert fake_worker.shutdown_calls == 1
+
+
+def test_refresh_render_failure_keeps_frame_and_does_not_raise(
+    qapp: QApplication, fake_worker: FakeWorker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """渲染步骤抛错时：帧不丢、异常不外泄、其余步骤继续、同一步骤不重复刷日志。"""
+    widget = MosquitoMonitorWindow(worker=fake_worker)
+    try:
+        fake_worker.frame = _frame(_analysis(target=None, delta=None))
+        rendered: list[object] = []
+
+        def _explode(*_args: object, **_kwargs: object) -> None:
+            raise RuntimeError("渲染失败")
+
+        monkeypatch.setattr(widget, "_apply_target", _explode)
+        monkeypatch.setattr(widget, "_apply_status", _explode)
+        # 后续步骤仍须执行：用录像刷新作为探针。
+        monkeypatch.setattr(
+            widget,
+            "_refresh_recording",
+            lambda: rendered.append("recording"),
+        )
+        warnings: list[str] = []
+
+        def _advise(step: str, exc: BaseException) -> None:
+            warnings.append(step)
+
+        monkeypatch.setattr(widget, "_on_render_failure", _advise)
+
+        widget.refresh_from_worker()
+        widget.refresh_from_worker()
+
+        assert rendered == ["recording", "recording"]
+        assert warnings == ["状态", "画面", "状态", "画面"]
+        # 新帧已从预览槽取走并留在界面持有的「上一帧」里，下一拍还能继续画。
+        assert fake_worker.frame is not None
+        assert widget._last_shown_frame is not None
+    finally:
+        widget.close()
+
+
+def test_refresh_failure_hint_does_not_flood(
+    qapp: QApplication, fake_worker: FakeWorker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """同一步骤连续失败只记一次日志（提示文案每拍更新但不刷 traceback）。"""
+    widget = MosquitoMonitorWindow(worker=fake_worker)
+    try:
+        logged: list[str] = []
+        sink_id = logger.add(lambda message: logged.append(message.record["message"]), level="WARNING")
+
+        def _explode(*_args: object, **_kwargs: object) -> None:
+            raise RuntimeError("渲染失败")
+
+        monkeypatch.setattr(widget, "_apply_target", _explode)
+        monkeypatch.setattr(widget, "_show_hint", lambda *_a, **_k: None)
+        widget.refresh_from_worker()
+        widget.refresh_from_worker()
+        logger.remove(sink_id)
+
+        failures = [m for m in logged if "界面渲染步骤失败" in m]
+        assert failures == ["界面渲染步骤失败：画面"]
+    finally:
+        widget.close()
 
 
 def test_bg_frames_editable_before_connect_and_applied_on_connect(
@@ -1709,7 +1807,8 @@ def test_channel_mode_combo_maps_presets(window: MosquitoMonitorWindow) -> None:
 def _open_advanced(window: MosquitoMonitorWindow):
     """非阻塞打开模态对话框，并返回对话框供断言访问。"""
     dialog = window.request_advanced_params()
-    QApplication.processEvents()
+    # 已规避：不再调用 processEvents（见 panel 夹具同型注释）
+    # 若后续断言有需确保渲染可直接 dialog.ensurePolished()，不 show。
     return dialog
 
 

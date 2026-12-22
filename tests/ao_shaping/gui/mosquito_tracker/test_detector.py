@@ -1950,3 +1950,41 @@ def test_foreign_tracker_branch_confirms_repeated_candidates(monkeypatch) -> Non
         assert analysis.target is None
     assert alert_counts == [0, 0, 0, 0, 1]
 
+
+def test_stage_timing_off_by_default_and_none() -> None:
+    """阶段计时默认关闭：不返回耗时，也不改变判定结果。"""
+    pipeline = _pipeline()
+    analysis = pipeline.analyze(_frame([(20, 20, 200)]), 0)
+    assert analysis.stage_ms is None
+    assert pipeline.stage_ms is None
+
+
+def test_stage_timing_collects_per_stage_ms_when_enabled() -> None:
+    """开启后逐段收集毫秒耗时，脚本可直接读 ``pipeline.stage_ms``。"""
+    pipeline = _pipeline(stage_timing=True)
+    analysis = pipeline.analyze(_frame([(20, 20, 200)]), 0)
+    assert analysis.stage_ms is not None
+    assert {
+        "background",
+        "enhance",
+        "criteria",
+        "detect",
+        "track",
+        "total",
+    } <= set(analysis.stage_ms)
+    assert all(value >= 0.0 for value in analysis.stage_ms.values())
+    assert analysis.stage_ms["total"] >= analysis.stage_ms["criteria"]
+    assert pipeline.stage_ms == analysis.stage_ms
+    # 返回的是副本：外部改动不影响内部状态。
+    pipeline.stage_ms["total"] = -1.0  # type: ignore[index]
+    assert pipeline.stage_ms["total"] >= 0.0  # type: ignore[index]
+
+
+def test_stage_timing_invalid_early_return_still_reports() -> None:
+    """曝光恢复期的无效帧早退也带上已有的阶段耗时（不丢计时）。"""
+    pipeline = _pipeline(stage_timing=True)
+    pipeline.analyze(np.full(SHAPE, 0, np.uint8), 0)
+    analysis = pipeline.analyze(np.full(SHAPE, 200, np.uint8), 1)
+    assert analysis.valid is False
+    assert analysis.stage_ms is not None
+    assert "background" in analysis.stage_ms

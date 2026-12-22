@@ -1,6 +1,6 @@
 """Guard the physics-audit document of the forward model (2026-12-17).
 
-The audit (``docs/dev/plans/forward_model_physics_audit_20261217.md``) is the
+The audit (``report/beam-shaping/logs/plans/forward_model_physics_audit_20261217.md``) is the
 gate the goal contract requires before any model change. Its value depends on
 two things staying true as the tree moves, and both are checkable without the
 GPU, the device or the data:
@@ -22,7 +22,9 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-AUDIT_DOC = REPO_ROOT / "docs" / "dev" / "plans" / "forward_model_physics_audit_20261217.md"
+AUDIT_DOC = (
+    REPO_ROOT / "report" / "beam-shaping" / "logs" / "plans" / "forward_model_physics_audit_20261217.md"
+)
 
 #: The three verdicts the audit is allowed to assign to an assumption row.
 VERDICTS = ("已支持", "已被反证", "无证据")

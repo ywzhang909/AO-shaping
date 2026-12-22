@@ -4535,7 +4535,7 @@ def test_no_self_assignment_subscript() -> None:
 #: The paper's version is restated by hand in ``docs/INDEX.md``, and that restatement drifts:
 #: upstream's v4.7 bump (00637811) left the index still saying v4.6, after the pin had already
 #: needed its own catch-up commit once before (6bfde391).
-_PAPER_DOC = REPO / "docs" / "paper_gs_refine_experiment.md"
+_PAPER_DOC = REPO / "report" / "papers" / "paper_gs_refine_experiment.md"
 _INDEX_DOC = REPO / "docs" / "INDEX.md"
 #: Anchored to the head of the paper's version paragraph on purpose: the same paragraph ends
 #: with a 版本沿革 list naming every older release, so an unanchored search would match the
@@ -4552,7 +4552,7 @@ def test_the_paper_version_pin_in_index_tracks_the_paper() -> None:
     """
     paper = _PAPER_VERSION.search(_PAPER_DOC.read_text(encoding="utf-8-sig"))
     assert paper, (
-        "no version paragraph at the head of docs/paper_gs_refine_experiment.md -- the guard "
+        "no version paragraph at the head of report/papers/paper_gs_refine_experiment.md -- the guard "
         "would be comparing nothing"
     )
 

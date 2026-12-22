@@ -39,11 +39,11 @@ REQUIRED_SECTIONS = [
 #: 门禁来源行号 -> (文件相对 ROOT, 期望行文本片段)
 #: 与计划 §3 表格一一对应；行号来自当前 master 工作树，若漂移则自检失败提示更新。
 GATE_SOURCE_LINES: list[tuple[str, int, str]] = [
-    ("docs/dev/next_experiment_plan_20261203.md", 67, "40×40 ROI"),
-    ("docs/dev/unified_shaping_measurement_standard_20261201.md", 162, "diff_cosine"),
-    ("docs/dev/unified_shaping_measurement_standard_20261201.md", 169, "TARGET_SNR"),
-    ("docs/dev/unified_shaping_measurement_standard_20261201.md", 170, "two_block"),
-    ("docs/dev/unified_shaping_measurement_standard_20261201.md", 166, "不得写成效率提升"),
+    ("report/beam-shaping/logs/daily/next_experiment_plan_20261203.md", 67, "40×40 ROI"),
+    ("report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md", 162, "diff_cosine"),
+    ("report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md", 169, "TARGET_SNR"),
+    ("report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md", 170, "two_block"),
+    ("report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md", 166, "不得写成效率提升"),
     ("report/shape_trials/direction_amplitude_abba_20261201/run7_bench_checklist_20261203.md", 39, "1 px"),
     ("report/shape_trials/direction_amplitude_abba_20261201/run7_bench_checklist_20261203.md", 41, "0.03"),
 ]

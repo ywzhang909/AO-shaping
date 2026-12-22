@@ -111,6 +111,10 @@ def _blur(
         if kernel is not None
         else _gaussian_kernel(sigma, dtype=values.dtype, device=values.device)
     )
+    # A cached kernel may be stored at another precision than the map it blurs
+    # (``precompute(dtype=float32)`` still caches float64 weights); conv2d needs
+    # both operands at the same dtype, so follow the input.
+    kx = kx.to(dtype=values.dtype, device=values.device)
     pad = (kx.shape[2] - 1) // 2
     out = (
         torch.nn.functional.conv2d(
@@ -199,7 +203,7 @@ def crop_resample(
     sigma = _anti_alias_sigma(crop_side, grid)
     blurred = _blur(crop, sigma, kernel=kernel) if sigma > 0.0 else crop
     weights = (
-        matrix
+        matrix.to(dtype=blurred.dtype, device=blurred.device)
         if matrix is not None
         else linear_resample_matrix(crop_side, grid, dtype=blurred.dtype)
     )
@@ -248,12 +252,16 @@ def far_field_intensity(
         )
     phase_box = _embed(phase, box, matrix=phase_matrix)
     amp_box = _embed(amp, box, matrix=phase_matrix)
+    # The Fourier canvas follows the requested precision. ``complex128`` is the
+    # certified path; ``float32`` was added only for speed and must not be used
+    # where a frozen number is reproduced.
+    complex_dtype = torch.complex128 if dtype == torch.float64 else torch.complex64
     field = torch.zeros(
-        (crop_side, crop_side), dtype=torch.complex128, device=phase.device
+        (crop_side, crop_side), dtype=complex_dtype, device=phase.device
     )
     y0 = (crop_side - box) // 2
-    field[y0 : y0 + box, y0 : y0 + box] = amp_box.to(torch.complex128) * torch.exp(
-        1j * phase_box.to(torch.complex128)
+    field[y0 : y0 + box, y0 : y0 + box] = amp_box.to(complex_dtype) * torch.exp(
+        1j * phase_box.to(complex_dtype)
     )
     far = torch.abs(torch.fft.fftshift(torch.fft.fft2(field))) ** 2
     return crop_resample(

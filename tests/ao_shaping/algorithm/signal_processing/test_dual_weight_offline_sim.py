@@ -1,6 +1,6 @@
 """#266 双权重闭环离线验证（纯离线，CPU，秒级，不碰任何设备）。
 
-设计口径见 ``docs/dev/plans/issue266_closed_loop_dual_weight_design_20261212.md`` §5.1、
+设计口径见 ``report/beam-shaping/logs/plans/issue266_closed_loop_dual_weight_design_20261212.md`` §5.1、
 §7。本文件把两个"能立即做（纯离线）"的动作落成**可运行、不 skip** 的单测：
 
 * **A 权单测**：``run_accept_policy`` 在冻结前向上跑，验证可微收敛（CV 下降）且
@@ -23,7 +23,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (
+from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity import (  # noqa: E402
     ACCEPT_POLICIES,
     DifferentiableUniformityOptimizer,
     FrozenDefocusForward,

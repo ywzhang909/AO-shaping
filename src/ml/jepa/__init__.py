@@ -16,8 +16,8 @@ The two public learners share one patch-token encoder:
     (frame_t, action_t) --context encoder + action embedding--> latent_{t+1}
     frame_{t+1} --EMA target encoder--> target latent (stop gradient)
 
-See ``docs/slm/jepa_offline_protocol_20261217.md`` for the frozen experiment
-protocol and ``docs/slm/jepa_sota_survey_20261217.md`` for the source survey.
+See ``report/beam-shaping/logs/daily/jepa_offline_protocol_20261217.md`` for the frozen experiment
+protocol and ``report/beam-shaping/logs/daily/jepa_sota_survey_20261217.md`` for the source survey.
 """
 
 from __future__ import annotations

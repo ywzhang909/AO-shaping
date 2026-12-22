@@ -39,7 +39,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 CAPTURE_DIR = REPO / "data/capture/multishape_20261210"
-AUDIT_DOC = REPO / "docs/dev/plans/forward_model_physics_audit_20261217.md"
+AUDIT_DOC = REPO / "report/beam-shaping/logs/plans/forward_model_physics_audit_20261217.md"
 
 #: 由 stage3_manifest.json 的 phase_encoding 读出的光瞳中心（面板像元）。
 PANEL_CENTRE_XY = (1050.0, 712.5)

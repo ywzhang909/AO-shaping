@@ -1,6 +1,6 @@
 """旋转后调制预检（两遍 F0/F2/F3，判据 P1–P5，中心窗方案 1）。
 
-预注册：docs/dev/plans/modulation_precheck_postrotation_prereg_20261214.md（9b2e22ca 冻结）。
+预注册：report/beam-shaping/logs/plans/modulation_precheck_postrotation_prereg_20261214.md（9b2e22ca 冻结）。
 --offline 只对历史帧干跑；--device 在用户放行后按冻结预注册采集（不改判据）。
 """
 from __future__ import annotations
@@ -214,7 +214,7 @@ def run_device(args: argparse.Namespace) -> int:
     config: dict[str, Any] = {
         "schema": "modulation-precheck-postrotation-config/1",
         "frozen_at_utc": _utc(),
-        "prereg": "docs/dev/plans/modulation_precheck_postrotation_prereg_20261214.md",
+        "prereg": "report/beam-shaping/logs/plans/modulation_precheck_postrotation_prereg_20261214.md",
         "git_head": s1b._git_head(),
         "panel": [PANEL_H, PANEL_W],
         "panel_centre": list(PANEL_CENTRE),
@@ -412,7 +412,7 @@ def run_device(args: argparse.Namespace) -> int:
         manifest["verdict"] = "hard_fail"
         _write_manifest()
         return 2
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         if hard_fail is not None:
             manifest["hard_fail"] = hard_fail
             manifest["verdict"] = "hard_fail"
@@ -429,13 +429,13 @@ def run_device(args: argparse.Namespace) -> int:
             try:
                 slm.close()
                 slm_closed = True
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 manifest.setdefault("cleanup_errors", []).append(f"slm.close: {exc}")
         if cam is not None:
             try:
                 cam.close()
                 cam_closed = True
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 manifest.setdefault("cleanup_errors", []).append(f"cam.close: {exc}")
         lock_released = False
         if lock is not None:
@@ -444,7 +444,7 @@ def run_device(args: argparse.Namespace) -> int:
                 held = getattr(lock, "is_locked", None)
                 held = held() if callable(held) else held
                 lock_released = not bool(held)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 manifest.setdefault("cleanup_errors", []).append(f"lock.release: {exc}")
         released_utc = _utc()
         manifest["occupancy"]["released_utc"] = released_utc
@@ -472,7 +472,7 @@ def run_device(args: argparse.Namespace) -> int:
                         "run": str(out_root).replace("\\", "/"),
                     },
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
 

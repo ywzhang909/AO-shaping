@@ -24,7 +24,7 @@ Evidence written to JSON:
    ``intensity`` field and ``|fftshift(fft2(real + 1j*imag))|^2``. The FFT
    constraint the port uses is only physically consistent if this is high.
 
-Reading of the result is in ``docs/dev/plans/issue270_frozen_envelope_20261220.md``.
+Reading of the result is in ``report/beam-shaping/logs/plans/issue270_frozen_envelope_20261220.md``.
 This script never opens the SLM, the camera or the bench lock.
 """
 

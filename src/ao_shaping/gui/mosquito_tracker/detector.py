@@ -75,6 +75,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import math
+import time
 from typing import Sequence
 
 import cv2
@@ -238,6 +239,12 @@ class DetectionConfig:
     # ---- 诊断日志（默认关闭；开启后每帧打一条结构化 debug 行）----
     # 记录画面统计、残差统计、检出/确认数与跟踪门控计数，用于逐帧比对增强与否。
     debug_log: bool = False
+    # 阶段耗时收集（默认关闭）：开启后 ``DetectorPipeline.analyze`` 逐段计时，
+    # 结果只写进 ``FrameAnalysis.stage_ms``（另按 ``stage_timing_log`` 决定是否打日志），
+    # 供消融脚本读取。关闭时整条链路上只多一次布尔判断，基线耗时不受影响。
+    stage_timing: bool = False
+    # 阶段耗时是否同时打 debug 日志（仅在 ``stage_timing`` 开启时生效）。
+    stage_timing_log: bool = False
     # 每 N 帧打一条，避免高帧率刷屏。
     debug_log_every: int = 1
     debug_log_every_enabled: bool = True
@@ -2095,6 +2102,9 @@ class FrameAnalysis:
     scene_spot_count: int = 0
     local_added: int = 0
     foreign_alerts: tuple[ForeignAlert, ...] = ()
+    # 阶段耗时（毫秒）：``DetectionConfig.stage_timing`` 开启时按 ``background /
+    # enhance / criteria / detect / track`` 分段收集；关闭时为空。
+    stage_ms: dict[str, float] | None = None
 
     @property
     def current_confirmations(self) -> tuple[Observation, ...]:
@@ -2107,6 +2117,55 @@ class FrameAnalysis:
 
     def target_as_dict(self) -> dict[str, float | int] | None:
         return None if self.target is None else self.target.as_dict()
+
+
+class _NullStageTimer:
+    """阶段计时关闭时的空实现：``analyze`` 内的计时调用无需分支。"""
+
+    def start(self, _name: str) -> None:
+        return None
+
+    def stop(self, _name: str) -> None:
+        return None
+
+    def total_ms(self) -> float:
+        return 0.0
+
+    def snapshot(self) -> dict[str, float] | None:
+        return None
+
+
+_NULL_TIMING = _NullStageTimer()
+
+
+class _StageTimer:
+    """``analyze`` 的阶段计时收集器（``DetectionConfig.stage_timing`` 开启时用）。
+
+    同一阶段被多次调用时累加；关闭时由 :data:`_NULL_TIMING` 替代，
+    使计时调用点不含条件分支，基线耗时只多两次空方法调用。
+    """
+
+    def __init__(self) -> None:
+        self._values: dict[str, float] = {}
+        self._start: float | None = None
+        self._total_start = time.perf_counter()
+
+    def start(self, name: str) -> None:
+        self._start = time.perf_counter()
+
+    def stop(self, name: str) -> None:
+        if self._start is None:
+            return
+        self._values[name] = self._values.get(name, 0.0) + (
+            time.perf_counter() - self._start
+        ) * 1000.0
+        self._start = None
+
+    def total_ms(self) -> float:
+        return (time.perf_counter() - self._total_start) * 1000.0
+
+    def snapshot(self) -> dict[str, float]:
+        return dict(self._values)
 
 
 class DetectorPipeline:
@@ -2147,6 +2206,8 @@ class DetectorPipeline:
         self._scene_analyzer: SceneAnalyzer | None = None
         self._foreign_tracker: ForeignObjectTracker | None = None
         self._reset_optional_modules()
+        #: 最近一次 ``analyze`` 的阶段耗时（仅 ``stage_timing`` 开启时写入）。
+        self._last_stage_ms: dict[str, float] | None = None
 
     def _reset_optional_modules(self) -> None:
         """按当前配置创建/清空可选分支状态；默认关闭时全部为 ``None``。"""
@@ -2262,6 +2323,16 @@ class DetectorPipeline:
         height, width = self._background.image.shape
         return ((width - 1) / 2.0, (height - 1) / 2.0)
 
+    @property
+    def stage_ms(self) -> dict[str, float] | None:
+        """最近一次 ``analyze`` 的阶段耗时（毫秒），消融脚本直接读取。
+
+        仅 ``DetectionConfig.stage_timing`` 开启且已跑过一帧时非空；键为
+        ``background`` / ``enhance`` / ``criteria`` / ``detect`` / ``track``，
+        外加 ``total``。
+        """
+        return None if self._last_stage_ms is None else dict(self._last_stage_ms)
+
     def set_background(self, frames: Sequence[np.ndarray]) -> Background:
         """生成并冻结背景；同时清空跟踪状态（几何/曝光变化后必须重建）。"""
         return self.adopt_background(build_background(frames, self._cfg))
@@ -2332,7 +2403,9 @@ class DetectorPipeline:
         cfg = self._cfg
         height, width = frame.shape
         center = ((width - 1) / 2.0, (height - 1) / 2.0)
+        timer = _StageTimer() if cfg.stage_timing else _NULL_TIMING
 
+        timer.start("background")
         mean_now = sampled_mean_brightness(frame)
         previous_mean = self._exposure_last_mean
         self._exposure_last_mean = mean_now
@@ -2342,6 +2415,7 @@ class DetectorPipeline:
         # 诊断余量：旧口径残差只用于报告的并列统计，不参与无效/重建判定。
         mean_abs = exposure_mean_abs(frame, bg)
         bg_offset = background_brightness_offset(frame, bg)
+        timer.stop("background")
         jumped = (
             cfg.exposure_jump_recovery_enabled
             and mean_step is not None
@@ -2433,6 +2507,7 @@ class DetectorPipeline:
                         target=None,
                         center=center,
                         delta=None,
+                        stage_ms=timer.snapshot(),
                     )
         if self._exposure_recovering:
             # 恢复期内画面相对旧背景仍可能失配：重建完成前不产生检测。
@@ -2464,6 +2539,7 @@ class DetectorPipeline:
                 target=None,
                 center=center,
                 delta=None,
+                stage_ms=timer.snapshot(),
             )
 
         # 非恢复期：缓慢亮度漂移（相邻帧差异不超跳变门限）照常检测，不重建背景。
@@ -2472,13 +2548,16 @@ class DetectorPipeline:
         self._exposure_recovery_ready = False
 
         # 对比度增强只作用于送进检测链路的副本；入参 frame 保持原样。
+        timer.start("enhance")
         work = enhance_frame(frame, cfg)
         gain = self._update_gain(work, bg, cfg)
+        timer.stop("enhance")
         # 本帧判定用的统计量在 _update_residual_sigma 之前快照：processed 必须与
         # detect() 用的是同一组 (sigma_res, gain_rate)，否则显示与判定会漂移。
         sigma_res = self._sigma_res
         gain_rate = self._gain_rate
         if cfg.residual_median or cfg.residual_blur:
+            timer.start("criteria")
             mask, raw_residual, enhanced = detection_criteria(
                 work,
                 bg,
@@ -2487,7 +2566,9 @@ class DetectorPipeline:
                 sigma_res=sigma_res,
                 gain_rate=gain_rate,
             )
+            timer.stop("criteria")
         else:
+            timer.start("criteria")
             mask, raw_residual, enhanced = _detection_criteria_sparse(
                 work,
                 bg,
@@ -2496,6 +2577,8 @@ class DetectorPipeline:
                 sigma_res=sigma_res,
                 gain_rate=gain_rate,
             )
+            timer.stop("criteria")
+        timer.start("detect")
         detections = detect_from_criteria(
             mask, work, enhanced, bg, cfg, raw=raw_residual, gain=gain
         )
@@ -2544,6 +2627,8 @@ class DetectorPipeline:
                         image_area=float(height * width),
                     )
                 )
+        timer.stop("detect")
+        timer.start("track")
         self._update_residual_sigma(work, bg, gain)
         observations = self._tracker.step(
             frame_index,
@@ -2562,6 +2647,19 @@ class DetectorPipeline:
         if want_processed:
             # 与判定同一次计算的结果：本次 ``mask`` 就是「处理后」掩膜，不再重算。
             processed = np.where(mask, 255, 0).astype(np.uint8)
+        timer.stop("track")
+        stage_ms = timer.snapshot()
+        if stage_ms is not None:
+            stage_ms["total"] = timer.total_ms()
+            self._last_stage_ms = stage_ms
+            if cfg.stage_timing_log:
+                logger.debug(
+                    "frame={} stage_ms={}",
+                    frame_index,
+                    ", ".join(
+                        f"{name}={value:.2f}" for name, value in sorted(stage_ms.items())
+                    ),
+                )
         analysis = FrameAnalysis(
             frame_index=frame_index,
             valid=True,
@@ -2575,6 +2673,7 @@ class DetectorPipeline:
             scene_spot_count=scene_spot_count,
             local_added=local_added,
             foreign_alerts=foreign_alerts,
+            stage_ms=stage_ms,
         )
         self._ingest_clean_frame(frame, analysis)
         return analysis

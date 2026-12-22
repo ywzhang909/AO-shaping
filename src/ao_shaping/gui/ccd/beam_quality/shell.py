@@ -402,7 +402,7 @@ class DesktopShellApp(QMainWindow):
         只会多付一次后台线程里的原生 SDK 首次 import (``drivers.ccd``/``drivers.adc``
         → ``gxipy``/``nidaqmx``), 而那次 import 正是本机 CPython 3.13 上进程级
         access violation 的爆点 (dump 停在 ``Garbage-collecting``, 栈上是
-        ``CcdDetectTask → hardware_check``; 同类崩溃见 ``docs/dev/todo_archive.md``
+        ``CcdDetectTask → hardware_check``; 同类崩溃见 ``report/software-infra/logs/daily/todo_archive.md``
         的 tqdm monitor 记录)。独立启动的 ``transfer_desktop`` 应用仍保留自动探测。
         """
         if self._transfer_page is None:

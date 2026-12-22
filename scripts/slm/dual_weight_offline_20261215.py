@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """#266 双权重交替闭环的离线批量回灌（2026-12-15，纯 CPU，不占台架）。
 
-设计口径见 ``docs/dev/plans/issue266_closed_loop_dual_weight_design_20261212.md``
+设计口径见 ``report/beam-shaping/logs/plans/issue266_closed_loop_dual_weight_design_20261212.md``
 §2.2（慢速交替，8–16 个相位/轮）、§4.2（逐轮判据）与 §5.1（纯离线可立即做）。
 本脚本只做**离线回灌模拟**：A 权每个相位用 ``DifferentiableUniformityOptimizer``
 在冻结 ``FrozenDefocusForward`` 上优化；S2 用存量 capture 样本重建回放目录
@@ -57,7 +57,7 @@ DEFAULT_CHECKPOINT = _base.DEFAULT_CHECKPOINT
 DEFAULT_OUT = REPO_ROOT / "data/debug/dual_weight_offline_20261215"
 
 # §4.2 判据阈值冻结（2026-12-17）：仅由干净基线存档派生，不加人为余量、取中位数。
-# 推导与分布见 docs/dev/plans/issue266_dual_weight_threshold_freeze_20261217.md。
+# 推导与分布见 report/beam-shaping/logs/plans/issue266_dual_weight_threshold_freeze_20261217.md。
 FROZEN_THRESHOLD_SOURCE = (
     "data/debug/dual_weight_clean_baseline_20261217/20261217T012318Z/report.json")
 FROZEN_A_CV_TARGET = 0.23089722740005592

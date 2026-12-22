@@ -3,7 +3,7 @@
 对 r1 数据（``data/capture/pupil_geom_rotation_20261214/knife_recheck_r1``）做
 离线重判：模型从「硬边 + 二次背景」改为「模糊圆盘弦积分 + 线性背景」，两轴联合
 拟合共享 ``R`` 与模糊 ``s``。判据 V1-V8 唯一依据是冻结预注册
-``docs/dev/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md``
+``report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md``
 （commit ``1cda3ebd``，不得修改）。
 
 CLI 三模式：
@@ -682,7 +682,7 @@ def run_offline(args: argparse.Namespace) -> int:
         "V8_W_y": res["V8_W_y"],
         "V8_W_rel": res["V8_W_rel"],
         "H0_condition_met": res["H0_condition_met"],
-        "prereg": "docs/dev/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md",
+        "prereg": "report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md",
     }
     out_path = run_dir / f"offline_v2_rejudge_{_iso_compact()}.json"
     _write_json(out_path, payload)
@@ -920,7 +920,7 @@ def run_device(args: argparse.Namespace) -> int:
             "",
             f"- H0（1320,824.5）否定条件满足：{res['H0_condition_met']}",
             "",
-            "冻结预注册：docs/dev/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md",
+            "冻结预注册：report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v2_20261214.md",
         ]
         (out_root / "PUPIL_KNIFE_V2_VERDICT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         logger.info("裁定写入 {}", out_root / "PUPIL_KNIFE_V2_VERDICT.md")

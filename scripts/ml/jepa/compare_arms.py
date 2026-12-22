@@ -2,7 +2,7 @@
 
 Reads the raw row files written by ``run_task_a.py`` / ``run_task_b.py`` runs
 under ``data/debug/jepa/<run-id>/<arm>/rows.json`` and applies the frozen
-statistical definitions of ``docs/slm/jepa_offline_protocol_20261217.md`` §6:
+statistical definitions of ``report/beam-shaping/logs/daily/jepa_offline_protocol_20261217.md`` §6:
 
 * per-scenario pairing between two arms within a seed (same ``scenario`` key);
 * one-sided exact sign-flip permutation p-value on the pooled paired

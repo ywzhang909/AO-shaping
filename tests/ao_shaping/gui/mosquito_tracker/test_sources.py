@@ -135,6 +135,58 @@ def test_open_plain_open_when_no_existing_method() -> None:
     assert calls == ["open"]
 
 
+def test_open_failure_closes_and_releases_camera() -> None:
+    """打开失败时不留占住设备的句柄：立即关闭并置空，异常照常抛出。
+
+    ``open()`` 是唯一会向上抛出的打开路径；``open_existing_configuration`` 抛错
+    属于「后端不支持保留打开」的正常回退，曝光回读 / 切分辨率失败也只降级或
+    告警，都不应触发关闭（另见 test_open_succeeds_even_when_exposure_readback_fails）。
+    """
+    closed: list[str] = []
+
+    class Cam:
+        def open(self) -> None:
+            raise RuntimeError("打开失败")
+
+        def get_exposure_time_ms(self) -> float:
+            return 10.0
+
+        def close(self) -> None:
+            closed.append("close")
+
+    with patch("ao_shaping.drivers.ccd.common.create_camera", return_value=Cam()):
+        source = RealCameraSource(CameraSourceSpec("usb", "0"))
+        with pytest.raises(RuntimeError):
+            source.open()
+    assert closed == ["close"]
+    assert source._camera is None
+    assert source._opened is False
+    # 失败后再 close 不会重复关闭。
+    source.close()
+    assert closed == ["close"]
+
+def test_open_succeeds_even_when_exposure_readback_fails() -> None:
+    """曝光回读失败只降级为 None：相机已打开，句柄保留，不误关设备。"""
+    closed: list[str] = []
+
+    class Cam:
+        def open(self) -> None:
+            return None
+
+        def get_exposure_time_ms(self) -> float:
+            raise RuntimeError("配置读取失败")
+
+        def close(self) -> None:
+            closed.append("close")
+
+    with patch("ao_shaping.drivers.ccd.common.create_camera", return_value=Cam()):
+        source = RealCameraSource(CameraSourceSpec("usb", "0"))
+        source.open()
+        source.close()
+    assert source._camera is None
+    assert closed == ["close"]
+
+
 def test_read_scales_uint16_by_full_scale() -> None:
     class Cam:
         def open(self) -> None: ...

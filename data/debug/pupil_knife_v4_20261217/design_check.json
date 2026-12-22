@@ -69,7 +69,7 @@
     ],
     "files": {
       "prereg": {
-        "path": "docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md",
+        "path": "report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v4_20261217.md",
         "sha256": "bd29ce963d040f5d49efed3dbe5f98fbaa58fd67a90111ff93ee2bb3bf5d4d65"
       },
       "b2_script": {

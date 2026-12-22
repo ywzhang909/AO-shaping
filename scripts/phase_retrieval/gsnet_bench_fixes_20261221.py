@@ -225,7 +225,7 @@ def pupil_candidate_table() -> dict[str, Any]:
             {
                 "value_px": 235.0,
                 "kind": "刀口实测（CCD 像素）",
-                "source": "docs/dev/plans/pupil_centre_knife_recheck_prereg_v4_20261218_runlog.md",
+                "source": "report/beam-shaping/logs/plans/pupil_centre_knife_recheck_prereg_v4_20261218_runlog.md",
                 "status": "12-16/17 刀口证据 R≈235、中心 (1016–1038, ~700–718)，"
                 "与冻结值冲突且未裁定",
             },

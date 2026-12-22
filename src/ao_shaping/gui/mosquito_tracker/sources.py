@@ -310,6 +310,16 @@ class RealCameraSource:
             exposure_time_ms=self._exposure_time_ms,
         )
         self._camera = camera
+        try:
+            self._open_camera(camera)
+        except BaseException:
+            # 句柄已建立但打开/配置失败：立即关闭并置空，避免设备被占住
+            # 且调用方在异常路径上再也拿不到句柄。
+            self.close()
+            raise
+
+    def _open_camera(self, camera: object) -> None:
+        """打开并配置已创建的相机；失败时由 :meth:`open` 统一关闭句柄。"""
         opened_readonly = False
         opener = getattr(camera, "open_existing_configuration", None)
         # 注意：open_existing_configuration 并非严格只读。部分后端在保留配置打开时

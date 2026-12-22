@@ -23,12 +23,12 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_REL = "scripts/slm/hwverify_halfplane_20261214.py"
-PLAN_REL = "docs/dev/plans/issue267_halfplane_pupil_edge_20261214.md"
+PLAN_REL = "report/beam-shaping/logs/plans/issue267_halfplane_pupil_edge_20261214.md"
 PRECHECK_REL = "data/capture/modulation_precheck_postrotation_20261215/manifest.json"
 Y_RUN_REL = "data/capture/halfplane_boundary_20261215_y"
 OUT_REL = "data/debug/target_phase_next_capture_20261215"
 
-# Frozen constants transcribed from docs/dev/plans/issue267_halfplane_pupil_edge_20261214.md
+# Frozen constants transcribed from report/beam-shaping/logs/plans/issue267_halfplane_pupil_edge_20261214.md
 # (§1.1, §2, §3).  These are checked against the *source text* of the acquisition
 # script; the check deliberately refuses to pass if a threshold was relaxed.
 FROZEN_CONSTANTS: list[tuple[str, str, str]] = [

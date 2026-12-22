@@ -4,7 +4,7 @@
 其余全部复用冻结脚本 ``hwverify_halfplane_20261214.py`` 的采集、拟合、判据与判序，
 不放宽任何门限（两遍 R 差 ≤4.0 px、两遍 d* 差 ≤4.0 px、C5b ≤10%、曝光 ≤0.1 ms）。
 
-冻结补记：``docs/dev/plans/issue267_halfplane_y_dense_rerun_20261216.md``（绑定 #267）。
+冻结补记：``report/beam-shaping/logs/plans/issue267_halfplane_y_dense_rerun_20261216.md``（绑定 #267）。
 既有 ``data/capture/halfplane_boundary_20261215_y/`` 的 hard_fail 证据不覆盖、不翻案。
 
 用法（采前冻结命令）::
@@ -31,7 +31,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 FROZEN_SCRIPT = Path(__file__).resolve().parent / "hwverify_halfplane_20261214.py"
-ADDENDUM = ROOT / "docs/dev/plans/issue267_halfplane_y_dense_rerun_20261216.md"
+ADDENDUM = ROOT / "report/beam-shaping/logs/plans/issue267_halfplane_y_dense_rerun_20261216.md"
 
 # 冻结补记 §2：唯一变更项（均匀网格，仅加密步进，区间不变）
 DENSE_SWEEP_Y = (420.0, 1190.0, 3.0)

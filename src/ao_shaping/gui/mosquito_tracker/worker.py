@@ -3,8 +3,9 @@
 界面只通过两类对象消费结果：
 
 - :meth:`TrackerWorker.latest`：**单槽**最新识别结果，新帧覆盖旧帧；
-- :meth:`TrackerWorker.take_preview`：**单槽**最新画面（识别与画面解耦，画面不等识别）；
-  从而保证「有界的新鲜帧」，不会因为界面刷新慢而堆积无界队列。
+- :meth:`TrackerWorker.take_preview`：最近一幅已有识别结果的画面（识别与画面解耦，
+  画面不等识别；画面与结果按帧序号同帧配对）；保留窗口有界，不会因为界面刷新慢
+  而堆积无界队列。
 - :meth:`TrackerWorker.status`：状态快照（连接中 / 建背景 / 运行 / 错误 / 已断开）。
 
 线程职责：打开相机 → 采集预卷帧并冻结中值背景 → 逐帧检测与跟踪。断开、出错、关闭时
@@ -295,9 +296,10 @@ class TrackerWorker:
         self._channel_config: ChannelWeightConfig = (
             channel_config if channel_config is not None else load_channel_config()
         )
-        # 预览/识别解耦（覆盖式投递）：
-        # - ``_preview_slot`` 是界面每次刷新取走的最新画面（取走即清空），积压上限 1，
-        #   画面在取帧后立即投递，不等识别；
+        # 预览/识别解耦（配对式投递）：
+        # - ``_preview_slot`` 保留最近若干帧画面与同序号识别结果，界面取帧时只交付
+        #   已配对的那一帧（画面与其框同源），未算出结果的新画面留在槽里等结果，
+        #   保留窗口有界；画面在取帧后立即投递，不等识别；
         # - ``_publish_lock`` 串行化「发布识别结果」与「把识别结果挂到最新画面上」。
         self._preview_slot = PreviewSlot()
         self._publish_lock = threading.Lock()
@@ -452,7 +454,8 @@ class TrackerWorker:
     def latest(self) -> MonitorFrame | None:
         """最近一次发布的识别结果（单槽覆盖；保留给录像/统计与测试读取）。
 
-        界面显示请用 :meth:`take_preview`：它取走即清空，不会累积投递积压。
+        界面显示请用 :meth:`take_preview`：它只交付已配好同帧结果的画面，
+        保留窗口有界，不会累积投递积压。
         """
         with self._lock:
             return self._latest
@@ -629,7 +632,7 @@ class TrackerWorker:
         fps: float,
         sequence: int,
     ) -> None:
-        """把一帧「只用于显示」的画面写入预览槽位（覆盖旧值，不排队）。
+        """把一帧「只用于显示」的画面写入预览通道（超限丢最旧，不排队）。
 
         采集线程取到帧后**立即**调用，不等识别；帧按 ``preview_max_width`` 等比
         缩小（只影响显示，不改变识别口径）。此处的 ``sequence`` 与识别结果登记
@@ -669,11 +672,13 @@ class TrackerWorker:
                 self._latest = replace(latest, analysis=analysis)
 
     def take_preview(self) -> MonitorFrame | None:
-        """取走「当前最新画面」并清空槽位（界面定时器每拍调用一次）。
+        """取走「最近一幅已有识别结果的画面」；界面定时器每拍调用一次。
 
-        取走即清空意味着投递积压上限恒为 1 帧：界面慢只会少画几帧，不会让画面
-        落后采集前沿。返回 ``None`` 表示自上次取走以来没有新帧（界面保持上一幅）。
-        画面若有对应的识别结果，会一并带上（同一帧的框，不会新旧错配）。
+        返回的画面始终带着它自己那一帧的识别结果，未算出结果的新画面留在通道里
+        等结果，因此画面可能比采集前沿滞后 1 到数帧（不超过保留窗口），但绝不会
+        把旧框叠到新画面上。返回 ``None`` 表示本拍没有可交付的配对画面（界面保持
+        上一幅）。只有当前阶段根本不做识别时（启动、建背景、暗场标定），才交付
+        画面本身并保持占位文案。
         """
         payload, analysis = self._preview_slot.take()
         if payload is None:
@@ -683,18 +688,19 @@ class TrackerWorker:
         return payload
 
     def refresh_from_acquisition(self) -> tuple[MonitorStatus, MonitorFrame | None]:
-        """界面每拍调用：一次拿到状态与「当前最新画面」，并清空预览槽位。"""
+        """界面每拍调用：一次拿到状态与「最近一幅已配对的画面」。"""
         return brief_status(self.status()), self.take_preview()
 
     def preview_pending(self) -> int:
-        """预览槽位是否有待取走的帧（0/1），供积压归零的证据读。"""
+        """预览通道待交付的画面数（0 到保留窗口长度），供积压证据读。"""
         return self._preview_slot.pending()
 
     def backlog_stats(self) -> dict[str, int]:
-        """积压读数：预览槽位占用、画面被覆盖次数、识别结果持有情况。
+        """积压读数：预览通道待交付画面数、画面被丢弃次数、识别结果持有情况。
 
-        预览槽位只有一格，``preview_pending`` 恒为 0/1；``preview_overwritten``
-        是界面未及时取走而被新帧覆盖的帧数（少画几帧，不是延迟）。
+        ``preview_pending`` 不会超过预览保留窗口；``preview_overwritten`` 是界面
+        未及时取走而被丢弃的画面数（少画几帧，不是延迟）。识别结果与画面按帧序号
+        同帧配对，取走的画面必定带着它自己那一帧的结果。
         """
         return {
             "preview_pending": self.preview_pending(),
@@ -1159,7 +1165,7 @@ class TrackerWorker:
                         background_rebuild_suggested=False,
                     )
 
-                # 画面直通：本帧先写进预览槽（覆盖旧值），识别再慢也不拖累显示。
+                # 画面直通：本帧先写进预览通道（超限丢最旧），识别再慢也不拖累显示。
                 shown = frame
                 self._publish_preview(
                     shown,

@@ -149,7 +149,11 @@ def test_onsite_check_flags_hand_filled_placeholder(tmp_path: Path) -> None:
     assert item["ok"] is False
     assert "template=False" in item["detail"]
     # 手填阶段模板里所有未落实测字段都仍是占位符，任何残留都必须被判 FAIL 并列示例。
-    assert "占位符字段=26" in item["detail"]
+    # 2026-12-21 加严后每段多两个相机身份字段（camera_enum_sn / camera_readback_sn），
+    # 模板占位符总数由 26 变为 32；断言与模板同步，不写死旧数。
+    expected_placeholders = len(merged._placeholder_paths(template))
+    assert f"占位符字段={expected_placeholders}" in item["detail"]
+    assert expected_placeholders == 32
     assert "segments." in item["detail"]
     assert any("dark_frame_count" in key for key in merged._placeholder_paths(template))
 

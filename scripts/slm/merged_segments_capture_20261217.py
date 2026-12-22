@@ -48,7 +48,13 @@ SELF_PATH = Path(__file__).resolve()
 LOG = loguru.logger.bind()
 
 #: 设备身份锚点（冻结，采集时逐一校验）
-CAMERA_SN: str = "73500126"
+#:
+#: 2026-12-21 追加修正：旧值 "73500126" 为 8 位纯数字，从未与相机回读一致
+#: （登记笔误，superseded）。现值取自设备枚举与回读（2026-12-20
+#: device_smoke.json 的 enum_sn/readback_sn 与 2026-12-21 section-0 枚举一致）。
+#: 依据：report/beam-shaping/logs/plans/issue247_tilt_defocus_recapture_prereg_20261217.md 的
+#: 「相机序列号锚点追加修正（2026-12-21）」一节。
+CAMERA_SN: str = "FJB24112232"
 CAMERA_IP: str = "169.254.220.100"
 CAMERA_TYPE: str = "daheng"
 CAMERA_ID: int = 0
@@ -370,7 +376,7 @@ SEGMENTS: tuple[Segment, ...] = (
         title="#268 零级抑制同曝光配对",
         script=SCRIPT_ZERO_ORDER,
         exposure_ms=1.2,
-        prereg="docs/dev/plans/zero_order_suppression_same_exposure_pair_20261215.md",
+        prereg="report/beam-shaping/logs/plans/zero_order_suppression_same_exposure_pair_20261215.md",
         guards=(
             "四块冻结相位盘 SHA-256 与预注册一致（只校验不生成）",
             "输出目录为空，非空拒绝覆盖",
@@ -390,7 +396,7 @@ SEGMENTS: tuple[Segment, ...] = (
         script=SCRIPT_PUPIL_GATE,
         exposure_ms=float("nan"),  # 本段曝光由本段平场阶梯定档，不写死
         exposure_rule="from_segment_flats",
-        prereg="docs/dev/plans/pupil_gate_capture_runbook_20261211.md",
+        prereg="report/beam-shaping/logs/plans/pupil_gate_capture_runbook_20261211.md",
         guards=(
             "G1 光路标定六步与 optical_path_record.json 当日重做",
             "G2 光瞳中心与两轴半径以窗口③ 实测值为准（顶层 center_x/center_y/radius_x_px/radius_y_px，偏差 > 2 px 即失败）",
@@ -413,7 +419,7 @@ SEGMENTS: tuple[Segment, ...] = (
         title="#247 倾斜/离焦零级探测补采",
         script=SCRIPT_TILT_DEFOCUS,
         exposure_ms=0.03,
-        prereg="docs/dev/plans/issue247_tilt_defocus_recapture_prereg_20261217.md",
+        prereg="report/beam-shaping/logs/plans/issue247_tilt_defocus_recapture_prereg_20261217.md",
         guards=(
             "曝光 0.03 ms 真传相机并读回一致",
             "饱和像素 = 0",
@@ -604,6 +610,15 @@ DARK_FRAME_MIN: dict[str, int] = {
 }
 
 
+#: 自检证据里必须与 ``CAMERA_SN`` 逐项相等的相机身份字段（2026-12-21 加严）。
+#: 只比 ``camera_sn`` 一项时，「readback==enum、锚点写错」这种错会漏过。
+CAMERA_IDENTITY_FIELDS: tuple[str, ...] = (
+    "camera_sn",
+    "camera_enum_sn",
+    "camera_readback_sn",
+)
+
+
 def load_preflight(path: Path | None) -> dict[str, Any]:
     """读取自检证据；缺文件、坏 JSON、结构不对都 fail-closed。
 
@@ -658,6 +673,14 @@ def check_segment_guards(
         raise SegmentError(f"自检证据缺少段 {key}")
     if entry.get("camera_sn") != CAMERA_SN:
         raise SegmentError(f"[{key}] 相机序列号与设备锚点不一致：{entry.get('camera_sn')}")
+    # 2026-12-21 加严：只比「证据字段 vs 锚点」会放过一种错（2026-12-20 就是
+    # readback==enum 已满足、锚点却是错的）。三项都写进证据且必须两两相等。
+    for field in CAMERA_IDENTITY_FIELDS:
+        if str(entry.get(field, "")).strip() != CAMERA_SN:
+            raise SegmentError(
+                f"[{key}] 相机身份三比对不一致：{field}={entry.get(field)!r} != "
+                f"CAMERA_SN={CAMERA_SN!r}"
+            )
     if entry.get("camera_ip") != CAMERA_IP:
         raise SegmentError(f"[{key}] 相机地址与设备锚点不一致：{entry.get('camera_ip')}")
     if entry.get("slm_open_ok") is not True:
@@ -883,6 +906,10 @@ def build_preflight_template() -> dict[str, Any]:
     for key in list(EXPOSURE_LIMITS_MS) + [PUPIL_GATE_SEGMENT_KEY]:
         segments[key] = {
             "camera_sn": CAMERA_SN,
+            # 现场脚本须把枚举 SN 与设备回读 SN 分别写入，两者与 camera_sn 锚点相等；
+            # 只回填 camera_sn 一项的证据会被 check_segment_guards 拒绝。
+            "camera_enum_sn": TEMPLATE_PLACEHOLDER,
+            "camera_readback_sn": TEMPLATE_PLACEHOLDER,
             "camera_ip": CAMERA_IP,
             "slm_open_ok": TEMPLATE_PLACEHOLDER,
             "slm_open_readback": TEMPLATE_PLACEHOLDER,

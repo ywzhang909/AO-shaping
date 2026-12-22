@@ -33,7 +33,7 @@ import numpy as np
 from phasegan_data import DATA_ROOT, OUT_ROOT, UPSTREAM_ROOT, sha256_file
 
 PLAN_FILE = (
-    ROOT / "docs/dev/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md"
+    ROOT / "report/beam-shaping/logs/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md"
 )
 OPENCHAMBER_PLAN = Path(
     r"C:\Users\zhangh\.config\openchamber\projects\git_467dd025a304341aa5cee130c131e798"

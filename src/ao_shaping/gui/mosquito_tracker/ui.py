@@ -4,8 +4,9 @@
 
 - 界面**不碰相机、不做推理**；所有采集与判定都在
   :class:`ao_shaping.gui.mosquito_tracker.worker.TrackerWorker` 的后台线程里。
-- ``QTimer``（33 ms）拉取 ``status()`` 与 ``latest()``，最新帧覆盖旧帧，
-  界面永远不会因为刷新慢而堆积队列。
+- ``QTimer``（33 ms）拉取 ``status()`` 与 ``take_preview()``，交付的画面已与它
+  自己那一帧的识别结果配对；未算出结果的新画面留在通道里，界面沿用上一幅，
+  因此不会堆积队列，也不会把旧框叠到新画面上。
 - 只显示「本帧已确认、且离图像中心最近」的目标；``target is None`` 时
   显示 ``--`` 与「未检出」，绝不把预测点当检测。
 - ``generation`` 不一致的帧一律丢弃（工作线程断开/重连时递增）。
@@ -1072,6 +1073,10 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         self._channel_applied_signature: tuple | None = None
         self._recording_applied_signature: tuple | None = None
         self._last_status: MonitorStatus | None = None
+        # 渲染失败去重：同一步骤连续失败只在第一条打日志/提示。
+        self._render_failure_step: str | None = None
+        # 关闭流程一次性开关：closeEvent 与 app.aboutToQuit 共用。
+        self._shutdown_done = False
         # 打开的预设变更告知对话框（非阻塞，保留引用避免被回收）。
         self._preset_change_dialogs: list[PresetChangeDialog] = []
 
@@ -3034,11 +3039,22 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
 
     # ------------------------------------------------------------------ 刷新
     def refresh_from_worker(self) -> None:
-        """QTimer 槽：各读一次状态与最新帧，更新读数与观察井（可在测试中直接调用）。"""
-        self._collect_scan_result()
-        self._collect_mode_result()
-        status = self.worker.status()
-        frame = self.worker.take_preview()
+        """QTimer 槽：各读一次状态与最新帧，更新读数与观察井（可在测试中直接调用）。
+
+        取状态/取帧与渲染分开：帧一旦从预览槽取走就不会因为渲染失败被退回，
+        因此每个渲染步骤都单独保护，任一步异常都不丢帧、不停表。
+        """
+        try:
+            self._collect_scan_result()
+            self._collect_mode_result()
+        except Exception as exc:  # 后台结果收集失败不应阻断本拍刷新
+            logger.opt(exception=exc).warning("收集后台结果失败")
+        try:
+            status = self.worker.status()
+            frame = self.worker.take_preview()
+        except Exception as exc:  # 工作线程状态读取失败：本拍跳过，下拍重试
+            self._on_render_failure("状态读取", exc)
+            return
 
         if status.generation != self._generation:
             self._generation = status.generation
@@ -3060,17 +3076,51 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         elif usable is not None:
             self._last_shown_frame = usable
 
-        self._apply_status(status, usable)
-        self._apply_frame(usable, status)
-        self._apply_controls(status)
-        self._update_pending_markers()
-        self._refresh_recording()
-        # 曝光回显：手动改曝光结果（读工作线程快照，线程安全）。
-        self.apply_exposure_result(self.worker.last_exposure_result())
-        self.apply_preroll_calibration(
-            self.worker.preroll_progress(),
-            self.worker.last_preroll_result(),
+        failed = False
+        for step, render in self._render_steps(status, usable):
+            try:
+                render()
+            except Exception as exc:  # 界面绝不因单个渲染步骤失败而停表/丢帧
+                failed = True
+                self._on_render_failure(step, exc)
+        if not failed:
+            # 整拍渲染成功：清空去重状态，之后同一错误再出现仍会记一次日志。
+            self._render_failure_step = None
+
+    def _render_steps(
+        self, status: MonitorStatus, usable: MonitorFrame | None
+    ) -> tuple[tuple[str, Callable[[], None]], ...]:
+        """本拍的全部渲染步骤（按序执行；任一步异常不影响其余步骤与后续刷新）。"""
+        return (
+            ("状态", lambda: self._apply_status(status, usable)),
+            ("画面", lambda: self._apply_frame(usable, status)),
+            ("控件", lambda: self._apply_controls(status)),
+            ("待生效标记", self._update_pending_markers),
+            ("录像", self._refresh_recording),
+            # 曝光回显：手动改曝光结果（读工作线程快照，线程安全）。
+            (
+                "曝光回显",
+                lambda: self.apply_exposure_result(self.worker.last_exposure_result()),
+            ),
+            (
+                "预卷标定",
+                lambda: self.apply_preroll_calibration(
+                    self.worker.preroll_progress(),
+                    self.worker.last_preroll_result(),
+                ),
+            ),
         )
+
+    def _on_render_failure(self, step: str, exc: BaseException) -> None:
+        """渲染步骤失败：同一步骤连续失败只记一次日志，界面给一句简短提示。"""
+        first = self._render_failure_step != step
+        self._render_failure_step = step
+        if first:
+            logger.opt(exception=exc).warning("界面渲染步骤失败：{}", step)
+        try:
+            self._show_hint(f"界面刷新异常（{step}），已跳过该步骤", error=True)
+        except Exception as hint_exc:  # 提示自身失败也不得再抛
+            logger.opt(exception=hint_exc).debug("显示渲染失败提示时出错")
 
     def _refresh_recording(self) -> None:
         """读一次录像状态并渲染；工作线程没有该方法时退化为「未启用」而非报错。"""
@@ -3332,11 +3382,51 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         return "未连接 · 点击「连接」开始", "选择相机来源后连接"
 
     # ------------------------------------------------------------------ 关闭
-    def closeEvent(self, event: QCloseEvent) -> None:
-        """窗口关闭时停表，停止振镜扫描并释放采集线程。"""
+    def shutdown_resources(self) -> None:
+        """按逆序释放资源（幂等；closeEvent 与 ``app.aboutToQuit`` 共用）。
+
+        顺序：停定时器 → 采集中止 → 振镜相关 → 采集线程/相机。每个步骤独立
+        保护：任一步失败只记日志并继续释放后面的步骤，绝不让释放被半路截断。
+        采集线程的收尾由 ``worker.shutdown`` 一并完成（停线程、必要时强制关闭
+        相机句柄、关闭录像会话），因此「采集中止 / 录像」两步它在其中完成。
+        """
+        if self._shutdown_done:
+            return
+        self._shutdown_done = True
+        # 停表必须最先且绝不可被跳过：失败也只是让定时器多跑一拍。
+        try:
+            self._timer.stop()
+        except RuntimeError as exc:  # 定时器对象已随窗口销毁
+            logger.opt(exception=exc).debug("停止界面定时器失败（窗口已销毁）")
+        steps = (
+            ("停止振镜调试窗", self._close_galvo_dialog),
+            ("释放振镜", self.galvo_controller.close),
+            ("停止采集线程与录像", self.worker.shutdown),
+        )
+        for name, action in steps:
+            try:
+                action()
+            except Exception as exc:  # policy: 关闭流程逐步骤独立保护，失败继续后面的步骤
+                logger.opt(exception=exc).error("关闭步骤失败：{}", name)
+
+    def _stop_refresh_timer(self) -> None:
         self._timer.stop()
-        if self._galvo_dialog is not None:
-            self._galvo_dialog.close()
-        self.galvo_controller.close()
-        self.worker.shutdown()
+
+    def _close_galvo_dialog(self) -> None:
+        dialog = self._galvo_dialog
+        if dialog is not None:
+            dialog.close()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        """窗口关闭：停表、按逆序释放各资源（共用的幂等关闭函数）。"""
+        self.shutdown_resources()
         event.accept()
+
+    def set_debug_config(self, config: DetectionConfig) -> None:
+        """整体替换检测配置（入口调试开关用），控件与工作线程同步更新。
+
+        只应在启动阶段、用户尚未改动任何控件时调用：它会覆盖界面上的
+        检测参数，与「载入预设」同一路径（只改控件，下发走统一入口）。
+        """
+        self._load_detection_config(config)
+        self.apply_detection_params()

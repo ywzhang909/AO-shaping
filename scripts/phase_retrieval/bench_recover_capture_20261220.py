@@ -389,8 +389,10 @@ def run_device(args: argparse.Namespace) -> int:
                     raise CaptureHardStop(
                         f"{label}#{repeat}: 饱和像素 {stats['saturated_px']}，拒收该帧"
                     )
-                path = out_dir / f"{label}_{repeat:03d}.npy"
-                np.save(path, frame, allow_pickle=False)
+                # A-B-B-A repeats restart the local counter; use a global index.
+                path = out_dir / f"{len(frames):03d}_{label}_{repeat:03d}.npy"
+                with path.open("xb") as stream:
+                    np.save(stream, frame, allow_pickle=False)
                 frames.append(
                     {
                         "label": label,

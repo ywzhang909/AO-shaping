@@ -3,7 +3,7 @@
 2x2 版式：三张同裁切的实拍帧（平相位 / 整形 / 闪耀）+ 8 行数量表，底部三行
 图注说明窗口口径、8 项对账与「+1 窗与零级窗交叠」的读图注意。
 
-逐字移植自 ``docs/beam_shaping/energy_utilization_20261126/artifacts/
+逐字移植自 ``report/artifacts/
 make_moved_light_annotated_figure.py``（L249-543）：同配色 ``NAVY/CYAN/LIME/
 ORANGE/GRAY``、同标签文字与位置、同裁切规则；数据来源换成
 ``MovableLightReport``，帧图仍从采集目录重读（``Capture`` 由调用方传入或自行读取）。

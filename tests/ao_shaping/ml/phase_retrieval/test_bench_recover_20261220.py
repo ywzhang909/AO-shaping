@@ -186,3 +186,63 @@ def test_analysis_rejects_hard_stop_capture(tmp_path: Path) -> None:
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(RuntimeError, match="hard stop"):
         analysis.load_capture(capture_dir)
+
+
+def test_full_session_unique_files_and_hashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A-B-B-A repeated blocks write 20 unique frames, hashes match, frozen analysis can read them."""
+    from unittest.mock import Mock
+
+    from ao_shaping.tools.kernels import device_mutex
+
+    monkeypatch.setattr(capture, "ROOT", tmp_path)
+    self_path = tmp_path / "bench_recover_capture_20261220.py"
+    self_path.write_bytes(Path(capture.__file__).read_bytes())
+    monkeypatch.setattr(capture, "SELF_PATH", self_path)
+    monkeypatch.setattr(analysis, "ROOT", tmp_path)
+    analysis_self = tmp_path / "bench_recover_analysis_20261220.py"
+    analysis_self.write_bytes(Path(analysis.__file__).read_bytes())
+    monkeypatch.setattr(analysis, "SELF_PATH", analysis_self)
+    out = tmp_path / "session"
+    lock = Mock()
+    lock.acquire.return_value = True
+    lock.holder.return_value = "test"
+    slm = Mock()
+    cam = Mock()
+    cam.ms = 0.025
+    cam.reset_exposure_time.side_effect = lambda ms: setattr(cam, "ms", ms)
+    cam.get_exposure_time_ms.side_effect = lambda: cam.ms
+    y, x = np.ogrid[-972:972, -1296:1296]
+    profile = np.exp(-(x * x + y * y) / 80.0)
+
+    def fake_image(**_: object) -> np.ndarray:
+        frame = (profile * 1000.0).astype(np.uint16)
+        frame[0, 0] = cam.get_numpy_image.call_count
+        return frame
+
+    cam.get_numpy_image.side_effect = fake_image
+    monkeypatch.setattr(device_mutex, "DeviceLock", SimpleNamespace(default=lambda name: lock))
+    monkeypatch.setattr(device_mutex, "wait_until_idle", lambda *a, **kw: SimpleNamespace(ok=True))
+    monkeypatch.setattr(capture, "time", SimpleNamespace(sleep=lambda _s: None, monotonic=lambda: 0.0))
+    monkeypatch.setattr(capture, "_open_slm", Mock(return_value=slm))
+    monkeypatch.setattr(capture, "_open_camera", Mock(return_value=cam))
+    result = capture.main([
+        "--device", "--device-released", "--operator", "offline-test",
+        "--out-dir", str(out), "--exposure-ms", "0.025", "--flat-exposure-ms", "0.025",
+        "--post-acquire-delay-s", "0", "--settle-s", "0",
+    ])
+    assert result == 0
+    manifest = json.loads((out / "capture_manifest.json").read_text(encoding="utf-8"))
+    entries = manifest["frames"]
+    assert [e["label"] for e in entries] == [name for name, _, n in capture.SEQUENCE for _ in range(n)]
+    names = [Path(e["path"]).name for e in entries]
+    assert len(set(names)) == 20
+    assert sorted(p.name for p in out.glob("*.npy")) == sorted(names)
+    for entry in entries:
+        path = analysis._frame_path(out, entry["path"])
+        assert analysis._sha256_file(path) == entry["file_sha256"]
+        assert probes.sha256_array(np.load(path, allow_pickle=False)) == entry["sha256"]
+    payload = analysis.run_analysis(out, "cpu", None)
+    assert set(payload["results"]) == {"zern", "rand_lp", "rand_hp"}
+    slm.close.assert_called_once()
+    cam.close.assert_called_once()
+    lock.release.assert_called_once()

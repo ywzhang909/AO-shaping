@@ -2,7 +2,7 @@
 
 .. warning::
    本脚本是**忠实重建**: 原文件被并发会话删除且经核查从 git 不可恢复,
-   现按文档化 CLI 契约重建 (``docs/dev/hw_capture_script_inventory_20261124.md``
+   现按文档化 CLI 契约重建 (``report/software-infra/logs/daily/hw_capture_script_inventory_20261124.md``
    第 56 行: ``--phase-a`` / ``--phase-b`` / ``--mask-npz`` / ``--out`` /
    ``--execute`` / ``--bit-depth`` / ``--wait-until-idle``), **实验前需重新验证**;
    ``--exposure-ms`` 为 2026-11-26 按冻结口径 §2 补加的显式曝光入口: 开相机后

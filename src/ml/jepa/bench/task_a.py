@@ -12,7 +12,7 @@ module adds is:
 * one-shot capital, i.e. the teacher's command-phase RMS, which the budget
   section of the protocol needs to make "same budget" meaningful.
 
-Rules carried from ``docs/slm/jepa_offline_protocol_20261217.md``:
+Rules carried from ``report/beam-shaping/logs/daily/jepa_offline_protocol_20261217.md``:
 
 * phase is raw unwrapped radians on the ``grid x grid`` pupil grid;
 * no arm may read a frame it has not paid for through :class:`~ml.jepa.bench.eval.Evaluator`;

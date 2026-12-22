@@ -4,7 +4,7 @@ Two responsibilities, both driven by saved evidence rather than hard-coded
 verdicts:
 
 * :func:`sim_verdict` re-applies the frozen diagnostic gate of the issue-270
-  protocol (``docs/dev/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md``
+  protocol (``report/beam-shaping/logs/plans/issue270_yan2026_phase_retrieval_protocol_20261217.md``
   section 1.8) to a saved ``metrics_summary.json``.
 * :func:`load_trained_weights` / :func:`build_effective_adapter` attach the
   frozen PhaseGAN weight file to an adapter.

@@ -670,7 +670,7 @@ def run_device(args: argparse.Namespace) -> int:
         and pre_exposure <= EXPOSURE_CAP_MS
     )
     precheck_ref = {
-        "prereg": "docs/dev/plans/modulation_precheck_postrotation_prereg_20261214.md",
+        "prereg": "report/beam-shaping/logs/plans/modulation_precheck_postrotation_prereg_20261214.md",
         "manifest": str(precheck_path).replace("\\", "/"),
         "manifest_sha256": hashlib.sha256(precheck_path.read_bytes()).hexdigest(),
         "verdict": precheck_doc.get("verdict"),
@@ -707,7 +707,7 @@ def run_device(args: argparse.Namespace) -> int:
     config_doc: dict[str, Any] = {
         "schema": "issue267-halfplane-config/1",
         "frozen_at_utc": _iso_full(),
-        "plan": "docs/dev/plans/issue267_halfplane_pupil_edge_20261214.md",
+        "plan": "report/beam-shaping/logs/plans/issue267_halfplane_pupil_edge_20261214.md",
         "issue": 267,
         "git_head": payload["git_head"],
         "panel_hw": [PANEL_H, PANEL_W],

@@ -1,6 +1,6 @@
 """Budget-scaling extension of the frozen Task B (DM blind-wavefront) experiment.
 
-Frozen protocol: ``docs/slm/jepa_budget_scaling_protocol_20261221.md``.
+Frozen protocol: ``report/beam-shaping/logs/daily/jepa_budget_scaling_protocol_20261221.md``.
 
 Only ``budget_steps`` changes (24 -> 48 -> 96); environment, split, scoring,
 arms, hyper-parameters and the frozen B3/B4 weights are inherited from the
@@ -41,7 +41,7 @@ from loguru import logger
 from ml.jepa.bench.arms_b import ArmsBConfig
 from ml.jepa.bench.baselines_b import BaselinesBConfig
 
-from supplement_task_b_disturbances import (  # noqa: E402
+from supplement_task_b_disturbances import (
     ARM_ORDER,
     BENCH_DIR,
     EXPECTED_SPLIT_SHA,
