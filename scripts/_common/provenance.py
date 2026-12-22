@@ -1648,11 +1648,15 @@ REPORTS: dict[str, ReportProvenance] = {
     "report/sim2f_bench/issue272_onsite_20261222/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="硬件采集，离线复核",
-        note="1064nm台架77帧实测响应与标定可辨识性复核。",
+        note="1064nm台架两次采集共1022帧，复核灰度响应、离焦、串扰对照与独立留出。",
         extra_scripts=(
             "scripts/slm/issue272_identity_probe_20261222.py",
             "scripts/slm/issue272_onsite_capture_20261222.py",
             "scripts/slm/issue272_onsite_analysis_20261222.py",
+            "scripts/slm/issue272_patterns.py",
+            "scripts/slm/issue272_bench.py",
+            "scripts/slm/issue272_capture_v2.py",
+            "scripts/slm/issue272_analysis_v2.py",
         ),
     ),
     "report/sim2f_bench/twin_vs_hw_corpus/20261027/report.md": ReportProvenance(
