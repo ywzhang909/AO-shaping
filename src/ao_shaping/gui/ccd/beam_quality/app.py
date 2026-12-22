@@ -25,6 +25,7 @@ UI 保持响应, 忙碌期间按钮禁用。
 
 from __future__ import annotations
 
+import math
 import sys
 import time
 from datetime import datetime
@@ -32,43 +33,25 @@ from pathlib import Path
 
 import numpy as np
 from loguru import logger
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
-from PySide6.QtGui import QFontDatabase, QIcon, QImage
+from PySide6.QtCore import QThreadPool, QTimer, Qt
+from PySide6.QtGui import QIcon, QImage
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
-    QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
-    QFormLayout,
-    QFrame,
-    QGridLayout,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QMenu,
     QMessageBox,
-    QPushButton,
     QScrollArea,
-    QSpinBox,
     QSplitter,
-    QStyle,
-    QToolButton,
     QVBoxLayout,
     QWidget,
-    QWidgetAction,
 )
 
 from ao_shaping.drivers.ccd.common import full_scale
-from ao_shaping.drivers.ccd.dark_frames import (
-    delete_dark_capture,
-    list_dark_serials,
-    load_dark_frames,
-    save_dark_capture,
-)
 from ao_shaping.gui.ccd.beam_quality.analyzer import (
-    CENTER_METHODS,
+    ANALYSIS_MAX_HEIGHT,
+    ANALYSIS_MAX_WIDTH,
     CENTER_SPREAD_TOLERANCE_PX,
     DEFAULT_CENTER_METHOD,
     FrameMetrics,
@@ -76,6 +59,7 @@ from ao_shaping.gui.ccd.beam_quality.analyzer import (
     apply_orientation,
     bin_2x2,
 )
+from ao_shaping.gui.ccd.beam_quality.controls_panel import build_controls_scroll
 from ao_shaping.gui.ccd.beam_quality.exposure_control import (
     AUTO_STATISTIC_KEYS,
     AUTO_STATISTICS,
@@ -88,11 +72,38 @@ from ao_shaping.gui.ccd.beam_quality.exposure_control import (
 )
 from ao_shaping.gui.ccd.beam_quality.frame_source import (
     FALLBACK_EXPOSURE_RANGE_MS,
-    FrameSource,
     CameraFrameSource,
+    FrameSource,
     SimBeamSource,
 )
 from ao_shaping.gui.ccd.beam_quality.profile_widget import ProfileWidget
+from ao_shaping.gui.ccd.beam_quality.status_helpers import (
+    ACQ_ERROR,
+    ACQ_IDLE,
+    ACQ_OPENING,
+    ACQ_STALLED,
+    ACQ_STOPPED,
+    ACQ_STREAMING,
+    ACQ_WAITING,
+    CENTER_SPREAD_TOOLTIP,
+    CONFIDENCE_NOTICE,
+    CONFIDENCE_OK,
+    CONFIDENCE_UNREADABLE,
+    FIT_R2_NOTICE,
+    INFO_PLACEHOLDER,
+    INFO_ROWS,
+    MUTED_STYLE,
+    SCOPE_HINT_TEXT,
+    STALL_EXPOSURE_FACTOR,
+    STALL_MIN_S,
+    STATUS_PATH_CHARS,
+    BackgroundJob as _Job,
+    BeamQualityStatusMixin,
+    assess_confidence,
+    error_text as _error_text,
+    short_path,
+    stall_threshold_s,
+)
 from ao_shaping.gui.ccd.beam_quality.trend_buffer import TrendBuffer
 from ao_shaping.gui.ccd.beam_quality.trend_widget import TrendWidget
 from ao_shaping.gui.common.video_processing import to_uint8
@@ -109,6 +120,37 @@ from ao_shaping.utils.image.center_preference import (
 from ao_shaping.utils.io import paths
 from ao_shaping.utils.io.file import ROOT_DIR
 
+__all__ = [
+    "ACQ_ERROR",
+    "ACQ_IDLE",
+    "ACQ_OPENING",
+    "ACQ_STALLED",
+    "ACQ_STOPPED",
+    "ACQ_STREAMING",
+    "ACQ_WAITING",
+    "ANALYSIS_MAX_HEIGHT",
+    "ANALYSIS_MAX_WIDTH",
+    "BeamQualityApp",
+    "CENTER_SPREAD_TOOLTIP",
+    "CONFIDENCE_NOTICE",
+    "CONFIDENCE_OK",
+    "CONFIDENCE_UNREADABLE",
+    "DEFAULT_EXPOSURE_MS",
+    "FIT_R2_NOTICE",
+    "INFO_PLACEHOLDER",
+    "INFO_ROWS",
+    "MUTED_STYLE",
+    "SCOPE_HINT_TEXT",
+    "SOURCE_KINDS",
+    "STALL_EXPOSURE_FACTOR",
+    "STALL_MIN_S",
+    "STATUS_PATH_CHARS",
+    "assess_confidence",
+    "main",
+    "short_path",
+    "stall_threshold_s",
+]
+
 # 源类型: (显示名, 内部键)
 SOURCE_KINDS: tuple[tuple[str, str], ...] = (
     ("Daheng", "daheng"),
@@ -119,66 +161,8 @@ SOURCE_KINDS: tuple[tuple[str, str], ...] = (
 #: 打开源之前的曝光控件占位值 (打开后按设备真实量程刷新, 关闭后恢复)
 DEFAULT_EXPOSURE_MS = 20.0
 
-#: 次要说明统一灰度 (与左栏既有提示色一致): 说明文字不抢读数的注意力
-MUTED_STYLE = "color: #808088;"
 
-#: 读数尚未产生时的占位符 —— 只占一个字符, 不再写 "分辨率: --" 这样的整行流水账
-INFO_PLACEHOLDER = "—"
-
-#: 左栏 "信息" 组的读数行: (键, 行首说明)。说明列由网格的左列承载, 数值列对齐。
-INFO_ROWS: tuple[tuple[str, str], ...] = (
-    ("resolution", "分辨率"),
-    ("exposure", "曝光"),
-    ("fps", "源帧率"),
-    ("dropped", "丢弃帧"),
-    ("center_spread", "四法定心差"),
-)
-
-CENTER_SPREAD_TOOLTIP = (
-    "四种定心口径的最大两两欧氏距离。容差来源：2026-11-23 四法对账，"
-    "两两最大差 3.0 px 恰等于既定容差，且 ellipse_centre_usable。"
-)
-
-#: "分析口径" 说明: 常驻四行文字会挤掉读数, 改挂在 ⓘ 图标的 tooltip /
-#: accessibleDescription 上 (物理口径与页面边界仍需可查, 见
-#: tests/ao_shaping/gui/ccd/test_beam_quality.py 中对应断言)。
-SCOPE_HINT_TEXT = (
-    "分析口径: 半高阈值包围椭圆 (二阶矩); >1080p 先 2x2 binning; 画面方向 (交换 X/Y、镜像) 先于分析\n"
-    "饱和占比按帧的生效满量程统计 (在合并前的原生帧上统计; MONO12 为 4095; 帧未带位深注记时回退 dtype)\n"
-    "物理预测与任意形状整形: 迁移学习闭环整形页"
-)
-
-ANALYSIS_MAX_WIDTH = 1920
-ANALYSIS_MAX_HEIGHT = 1080
-
-
-class _JobSignals(QObject):
-    """QRunnable 无法自带信号, 用伴随 QObject 桥接完成事件。"""
-
-    # (ok, result_or_error); 经 Qt 队列连接回到 UI 线程
-    done = Signal(bool, object)
-
-
-class _Job(QRunnable):
-    """把阻塞调用 (相机 open/stop/改曝光) 挪出 UI 线程。
-
-    MiiCam 的硬件操作是实验系统秒级阻塞 (open ~16s, 改曝光 ~10s),
-    同步调在 UI 线程会把整个窗口冻住 (2026-10-31 实验系统实测)。
-    """
-
-    def __init__(self, fn) -> None:
-        super().__init__()
-        self._fn = fn
-        self.signals = _JobSignals()
-
-    def run(self) -> None:
-        try:
-            self.signals.done.emit(True, self._fn())
-        except Exception as exc:  # policy: 结果统一回 UI 线程处理, 工作线程不碰界面
-            self.signals.done.emit(False, exc)
-
-
-class BeamQualityApp(QMainWindow):
+class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
     """光束质量分析主窗口。"""
 
     POLL_INTERVAL_MS = 33  # ~30 Hz 取帧
@@ -197,6 +181,8 @@ class BeamQualityApp(QMainWindow):
         self.resize(1480, 900)
 
         self._source: FrameSource | None = None
+        #: 最近一次打开过的源名 (关闭后状态栏仍能说清是哪个源停了)
+        self._last_source_desc = ""
         self._buffer = TrendBuffer(maxlen=self.TREND_MAXLEN)
         self._last_frame: np.ndarray | None = None
         #: 最新一帧的采集时刻 (源侧 monotonic 时钟), 自动曝光用它判断反馈是否够新
@@ -225,6 +211,29 @@ class BeamQualityApp(QMainWindow):
         #: 页面是否被外壳当前显示。切到整形页后停重绘, 只保留 1 Hz 趋势采样。
         self._render_active = True
 
+        #: 采集状态机: 文案即状态名, detail 是"哪个源 / 多久没出帧"这类具体说明
+        self._acq_state = ACQ_IDLE
+        self._acq_detail = ""
+        self._acq_since = time.monotonic()
+        self._acq_rendered_at = 0.0
+        #: UI 侧收到最近一帧的时刻 (断流判定用; 源时间戳可能是别的时钟)
+        self._last_frame_received_at: float | None = None
+        #: 相邻两帧的时间戳差 (显示用); 源时间戳不可比时保持 None
+        self._last_frame_interval_s: float | None = None
+        self._last_source_ts: float | None = None
+        #: 最近一次分析异常的原因 (供轮询转成可见错误提示)
+        self._last_analysis_error: object | None = None
+        #: 可注入时钟 (测试用假时间推进, 线上就是 time.monotonic)
+        self._clock = time.monotonic
+        #: 运行错误: 标题 -> 连续次数; 同一错误 1 s 内只重绘一次, 不刷状态栏
+        self._error_counts: dict[str, int] = {}
+        self._error_rendered_at = 0.0
+        self._error_key: tuple[str, str] = ("", "")
+        #: 相机操作的忙碌说明 (用于"正忙"时的具体提示)
+        self._busy_label = ""
+        #: 最近一次确认生效的曝光 (请求值与生效值分开显示)
+        self._exposure_applied_ms: float | None = None
+
         # 阻塞型硬件操作 (open/close/改曝光) 串行下到这个单线程池,
         # UI 线程只收发结果; _busy 期间相关按钮禁用, 防止并发操作同一相机。
         self._pool = QThreadPool(self)
@@ -248,6 +257,9 @@ class BeamQualityApp(QMainWindow):
         self._auto_timer = QTimer(self)
         self._auto_timer.setInterval(self.AUTO_EXPOSURE_INTERVAL_MS)
         self._auto_timer.timeout.connect(self._on_auto_exposure_tick)
+
+        # 初态: 未连接 (状态栏 + 画面角标都从这里开始)
+        self._set_acq_state(ACQ_IDLE)
 
     # -------------------------------------------------------------- 可见性门控
     def set_render_active(self, active: bool) -> None:
@@ -288,12 +300,27 @@ class BeamQualityApp(QMainWindow):
     # ------------------------------------------------------------------ UI
     def _build_ui(self) -> None:
         central = QWidget(self)
-        outer = QHBoxLayout(central)
+        outer = QVBoxLayout(central)
         outer.setContentsMargins(6, 6, 6, 6)
         outer.setSpacing(6)
 
+        # 运行错误条: 非模态、常驻到恢复为止; 没有错误时整条收起, 不占版面。
+        self._error_banner = QLabel("")
+        self._error_banner.setWordWrap(True)
+        self._error_banner.setVisible(False)
+        self._error_banner.setAccessibleName("运行错误提示")
+        self._error_banner.setStyleSheet(
+            "QLabel { background-color: #3a2c18; color: #f0d5a8;"
+            " border-left: 3px solid #d8a04a; padding: 5px 8px; }"
+        )
+        outer.addWidget(self._error_banner, 0)
+
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+
         self._left_scroll = self._build_controls_scroll()
-        outer.addWidget(self._left_scroll, 0)
+        row.addWidget(self._left_scroll, 0)
 
         splitter = QSplitter(Qt.Orientation.Vertical)
         self._video = VideoWidget(show_toolbar=True)
@@ -303,330 +330,38 @@ class BeamQualityApp(QMainWindow):
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
         splitter.setSizes([560, 340])
-        outer.addWidget(splitter, 1)
+        row.addWidget(splitter, 1)
 
         self._trend = TrendWidget(self._buffer)
         self._trend.setMinimumWidth(430)
-        outer.addWidget(self._trend, 0)
+        row.addWidget(self._trend, 0)
 
+        outer.addLayout(row, 1)
         self.setCentralWidget(central)
 
+        # 采集状态与处理量分开报: 前者回答"现在有没有在出帧", 后者回答"界面处理了多少"
+        self._acq_label = QLabel(ACQ_IDLE)
+        self._acq_label.setAccessibleName("采集状态")
+        self._acq_label.setToolTip(
+            "采集状态: 未连接 / 正在打开 / 等待首帧 / 采集中 / 断流 / 已停止 / 错误; "
+            "断流阈值为 max(2 s, 3 × 当前曝光)"
+        )
+        self.statusBar().addPermanentWidget(self._acq_label)
         self._stats_label = QLabel("已处理 0 帧 · UI — fps")
         self._stats_label.setToolTip("画面流是否正常就看这两个数: 帧数在涨才是真在出帧")
         self.statusBar().addPermanentWidget(self._stats_label)
-
-    def _build_controls(self) -> QWidget:
-        # 版面纪律: 组标题就是该组的字段名, 组内控件靠自身单位后缀 / 选项文字说明
-        # 自己 —— 不再加 "类型" / "方法" / "平均帧数" 这类与标题重复的行标签;
-        # 需要长期解释的内容 (为什么 / 代价是什么) 放 tooltip, 不占版面。
-        panel = QWidget()
-        panel.setFixedWidth(250)
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
-
-        source_box = QGroupBox("相机源")
-        form = QFormLayout(source_box)
-        self._source_combo = QComboBox()
-        for label, _key in SOURCE_KINDS:
-            self._source_combo.addItem(label)
-        self._source_combo.setToolTip(
-            "信号源: 真实相机, 或不需要硬件的离线仿真源 (下拉项本身即类型说明)"
-        )
-        self._source_combo.setAccessibleName("信号源类型")
-        self._cam_id_spin = QSpinBox()
-        self._cam_id_spin.setRange(0, 15)
-        self._cam_id_spin.setValue(0)
-        self._cam_id_spin.setToolTip(
-            "同型号多台相机时的设备序号: 驱动按下标取 dev_info_list"
-        )
-        form.addRow(self._source_combo)
-        form.addRow("cam_id", self._cam_id_spin)
-
-        # 采集设置: 一级菜单挂 QToolButton, 开窗大小做成二级子菜单。
-        # 仅"相机关闭且非忙碌"时可配置 (由 _set_controls_enabled 统一门控)。
-        # 关闭态无法查询设备 [min,max,inc], 保守校验整数范围 (inc=1),
-        # 应用后由驱动回读生效值并在状态栏报告 —— 请求值绝不当生效值。
-        self._capture_btn = QToolButton()
-        self._capture_btn.setText("采集设置")
-        self._capture_btn.setPopupMode(
-            QToolButton.ToolButtonPopupMode.InstantPopup
-        )
-        self._capture_btn.setToolTip(
-            "开窗大小等采集参数; 仅相机关闭时可修改。设备真实 [min,max,inc] 只有"
-            "打开后才能回读, 这里按保守整数范围校验, 打开后以设备回读值为准"
-        )
-        self._capture_menu = QMenu(self._capture_btn)
-        self._capture_btn.setMenu(self._capture_menu)
-        self._window_menu = self._capture_menu.addMenu("开窗大小")
-
-        roi_widget = QWidget()
-        roi_form = QFormLayout(roi_widget)
-        roi_form.setContentsMargins(8, 6, 8, 6)
-        self._roi_enable = QCheckBox("启用开窗 (关闭则全幅)")
-        self._roi_enable.setToolTip(
-            "勾选后按下面的尺寸/偏移打开相机; 不勾选则保持设备现有开窗"
-        )
-        roi_form.addRow(self._roi_enable)
-
-        conservative = RoiConstraintSet.conservative()
-        self._roi_width_spin = QSpinBox()
-        self._roi_width_spin.setRange(
-            conservative.width.min, conservative.width.max
-        )
-        self._roi_height_spin = QSpinBox()
-        self._roi_height_spin.setRange(
-            conservative.height.min, conservative.height.max
-        )
-        self._roi_offset_x_spin = QSpinBox()
-        self._roi_offset_x_spin.setRange(
-            conservative.offset_x.min, conservative.offset_x.max
-        )
-        self._roi_offset_y_spin = QSpinBox()
-        self._roi_offset_y_spin.setRange(
-            conservative.offset_y.min, conservative.offset_y.max
-        )
-        self._roi_width_spin.setValue(640)
-        self._roi_height_spin.setValue(480)
-        roi_form.addRow("宽度 px", self._roi_width_spin)
-        roi_form.addRow("高度 px", self._roi_height_spin)
-        roi_form.addRow("偏移 X", self._roi_offset_x_spin)
-        roi_form.addRow("偏移 Y", self._roi_offset_y_spin)
-        roi_hint = QLabel(
-            "整数像素; 打开后设备可能按真实 inc 对齐, 实际值见状态栏"
-        )
-        roi_hint.setStyleSheet(MUTED_STYLE)
-        roi_hint.setWordWrap(True)
-        roi_form.addRow(roi_hint)
-
-        roi_action = QWidgetAction(self._window_menu)
-        roi_action.setDefaultWidget(roi_widget)
-        self._window_menu.addAction(roi_action)
-        form.addRow(self._capture_btn)
-        layout.addWidget(source_box)
-
-        self._open_btn = QPushButton("打开")
-        self._close_btn = QPushButton("关闭")
-        self._close_btn.setEnabled(False)
-        row = QHBoxLayout()
-        row.addWidget(self._open_btn)
-        row.addWidget(self._close_btn)
-        layout.addLayout(row)
-
-        exposure_box = QGroupBox("曝光")
-        exposure_layout = QVBoxLayout(exposure_box)
-        exposure_layout.setSpacing(6)
-        exposure_row = QHBoxLayout()
-        exposure_row.setSpacing(4)
-        self._exposure_spin = QDoubleSpinBox()
-        self._exposure_spin.setRange(*FALLBACK_EXPOSURE_RANGE_MS)
-        self._exposure_spin.setDecimals(3)
-        self._exposure_spin.setSingleStep(1.0)
-        self._exposure_spin.setValue(DEFAULT_EXPOSURE_MS)
-        self._exposure_spin.setSuffix(" ms")
-        exposure_row.addWidget(self._exposure_spin, 1)
-        # "应用" 只作用于左边这个数: 对勾图标放进同一行, 不再单占一行文字按钮
-        self._apply_btn = QPushButton()
-        self._apply_btn.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogApplyButton)
-        )
-        self._apply_btn.setToolTip(
-            "把左侧曝光值写给当前源 (MiiCam 要重启拉流, 约 10 s)"
-        )
-        self._apply_btn.setAccessibleName("应用曝光")
-        self._apply_btn.setFixedSize(30, 30)
-        exposure_row.addWidget(self._apply_btn, 0)
-        exposure_layout.addLayout(exposure_row)
-
-        auto_row = QHBoxLayout()
-        auto_row.setSpacing(4)
-        self._auto_check = QCheckBox("自动曝光")
-        self._auto_check.setToolTip(
-            "闭环调整曝光时间, 使右侧选中的统计量逼近目标灰度"
-        )
-        auto_row.addWidget(self._auto_check, 0)
-        self._auto_stat_combo = QComboBox()
-        for label, _key in AUTO_STATISTICS:
-            self._auto_stat_combo.addItem(label)
-        auto_row.addWidget(self._auto_stat_combo, 1)
-        exposure_layout.addLayout(auto_row)
-
-        target_form = QFormLayout()
-        target_form.setContentsMargins(0, 0, 0, 0)
-        self._auto_target_spin = QDoubleSpinBox()
-        self._auto_target_spin.setRange(1.0, 255.0)
-        self._auto_target_spin.setDecimals(1)
-        self._auto_target_spin.setSingleStep(5.0)
-        self._auto_target_spin.setValue(DEFAULT_TARGETS[AUTO_STATISTIC_KEYS[0]])
-        self._auto_target_spin.setToolTip(
-            "自动曝光闭环的目标值 (MONO8 灰度 0-255); 按当前帧生效满量程自动换算"
-        )
-        target_form.addRow("目标灰度", self._auto_target_spin)
-        exposure_layout.addLayout(target_form)
-        layout.addWidget(exposure_box)
-
-        average_box = QGroupBox("多帧平均")
-        average_layout = QVBoxLayout(average_box)
-        self._avg_spin = QSpinBox()
-        self._avg_spin.setRange(1, 10)
-        self._avg_spin.setValue(1)
-        self._avg_spin.setSuffix(" 帧")
-        # 原先常驻的两行代价说明并入 tooltip: 它只在调这个数时需要, 不是读数
-        self._avg_spin.setToolTip(
-            "特征计算前先对最近 N 帧求平均: 1 = 不平均; "
-            "帧数越多噪声越低, UI 帧率随之下降"
-        )
-        average_layout.addWidget(self._avg_spin)
-        layout.addWidget(average_box)
-
-        calc_box = QGroupBox("中心计算")
-        calc_layout = QVBoxLayout(calc_box)
-        self._center_method_combo = QComboBox()
-        for key, label in CENTER_METHODS:
-            self._center_method_combo.addItem(label, userData=key)
-        self._center_method_combo.setCurrentIndex(
-            next(
-                i
-                for i, (key, _label) in enumerate(CENTER_METHODS)
-                if key == DEFAULT_CENTER_METHOD
-            )
-        )
-        self._center_method_combo.setToolTip(
-            "过中心剖面与十字准线所用的 (cx, cy) 按所选口径计算"
-        )
-        self._center_method_combo.currentIndexChanged.connect(
-            self._on_center_method_changed
-        )
-        calc_layout.addWidget(self._center_method_combo)
-        layout.addWidget(calc_box)
-
-        # 画面方向: 相机倒装 / 转了 90° 时在这里纠正。一行三个勾选框, 与
-        # 中心计算同属"读数按什么口径算", 所以紧挨着它; 变换在分析之前做,
-        # 读数与剖面的 X / Y 都按纠正后的画面解释。
-        orient_box = QGroupBox("画面方向")
-        orient_layout = QHBoxLayout(orient_box)
-        orient_layout.setSpacing(6)
-        self._swap_xy_check = QCheckBox("交换 X/Y")
-        self._mirror_x_check = QCheckBox("X 镜像")
-        self._mirror_y_check = QCheckBox("Y 镜像")
-        orient_tip = (
-            "在分析之前重排画面, 让读数与操作员看到的方向一致; 顺序为"
-            "先交换 X/Y, 再对结果做 X / Y 镜像。只影响本页面显示与计算, "
-            "不改相机驱动, 也不改快照存下的原始帧"
-        )
-        for check in (
-            self._swap_xy_check,
-            self._mirror_x_check,
-            self._mirror_y_check,
-        ):
-            check.setToolTip(orient_tip)
-            orient_layout.addWidget(check)
-        self._swap_xy_check.setAccessibleName("交换 X/Y 轴")
-        self._mirror_x_check.setAccessibleName("X 轴镜像")
-        self._mirror_y_check.setAccessibleName("Y 轴镜像")
-        self._swap_xy_check.toggled.connect(self._on_orientation_changed)
-        self._mirror_x_check.toggled.connect(self._on_orientation_changed)
-        self._mirror_y_check.toggled.connect(self._on_orientation_changed)
-        layout.addWidget(orient_box)
-
-        # 快照与 "分析口径" 共用一行: 说明收进 ⓘ; 点击或按空格也能打开,
-        # 不让重要口径只依赖鼠标悬停。
-        hint_row = QHBoxLayout()
-        hint_row.setSpacing(4)
-        self._snapshot_btn = QPushButton("快照")
-        self._snapshot_btn.setToolTip("把最近一帧原始画面存成 PNG (不含叠加层)")
-        self._snapshot_btn.setAccessibleName("保存快照 PNG")
-        hint_row.addWidget(self._snapshot_btn, 1)
-        self._scope_hint = QToolButton()
-        self._scope_hint.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxInformation)
-        )
-        self._scope_hint.setAutoRaise(True)
-        self._scope_hint.setToolTip(SCOPE_HINT_TEXT)
-        self._scope_hint.setToolTipDuration(15000)
-        self._scope_hint.setAccessibleName("分析口径")
-        self._scope_hint.setAccessibleDescription(SCOPE_HINT_TEXT)
-        hint_row.addWidget(self._scope_hint, 0)
-        layout.addLayout(hint_row)
-
-        info_box = QGroupBox("信息")
-        info_layout = QVBoxLayout(info_box)
-        info_layout.setSpacing(4)
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(2)
-        mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-        #: 读数数值列 (键 -> QLabel); 说明列是静态文字, 由网格左列承载对齐
-        self._info_values: dict[str, QLabel] = {}
-        for info_row, (key, caption) in enumerate(INFO_ROWS):
-            cap = QLabel(caption)
-            cap.setStyleSheet(MUTED_STYLE)
-            cap.setAlignment(
-                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-            )
-            value = QLabel(INFO_PLACEHOLDER)
-            if key == "center_spread":
-                value.setToolTip(CENTER_SPREAD_TOOLTIP)
-            value.setFont(mono)
-            value.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse
-            )
-            grid.addWidget(cap, info_row, 0)
-            grid.addWidget(value, info_row, 1)
-            self._info_values[key] = value
-        grid.setColumnStretch(1, 1)
-        info_layout.addLayout(grid)
-        # 补充说明行 (多帧平均进度 / 自动曝光闭环说明): 没有内容时整行收起,
-        # 不再像原先那样用 "--" 占位撑着。
-        self._info_label = QLabel("")
-        self._info_label.setWordWrap(True)
-        self._info_label.setStyleSheet(MUTED_STYLE)
-        self._info_label.setVisible(False)
-        info_layout.addWidget(self._info_label)
-        layout.addWidget(info_box)
-        layout.addStretch(1)
-
-        self._open_btn.clicked.connect(self.open_source)
-        self._close_btn.clicked.connect(self.close_source)
-        self._apply_btn.clicked.connect(self.apply_exposure)
-        self._auto_check.toggled.connect(self._set_auto_exposure)
-        self._auto_stat_combo.currentIndexChanged.connect(self._on_auto_stat_changed)
-        self._avg_spin.valueChanged.connect(self._on_average_changed)
-        self._snapshot_btn.clicked.connect(self.save_snapshot)
-        self._scope_hint.clicked.connect(self._show_scope_help)
-        return panel
 
     def _show_scope_help(self) -> None:
         """显示完整分析口径; 点击与键盘激活走同一个入口。"""
         QMessageBox.information(self, "分析口径", SCOPE_HINT_TEXT)
 
     def _build_controls_scroll(self) -> QScrollArea:
-        """把控制面板装进竖向滚动区 (左栏)。
-
-        # policy: 左栏控制项只增不减 (自动曝光 / 多帧平均 / 信息读数), 窗口不够高时
-        面板必须能滚动, 否则最下面的 信息 组会被窗口底边直接裁掉。
-        滚动区宽度 = 面板宽度 + 竖向滚动条宽度: 滚动条出现时内容不被横向挤窄;
-        横向滚动条关闭, 无边框且背景透明, 外观与直接把面板放进布局时一致。
-        """
-        panel = self._build_controls()
-        area = QScrollArea()
-        area.setWidget(panel)
-        area.setWidgetResizable(True)
-        area.setFrameShape(QFrame.Shape.NoFrame)
-        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        # 让键盘用户能把焦点放到滚动区, 再用 PageUp/PageDown 查看完整控制面板。
-        area.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        area.setAccessibleName("光束质量控制")
-        bar_width = area.style().pixelMetric(
-            QStyle.PixelMetric.PM_ScrollBarExtent, None, area
+        """把控制面板装进竖向滚动区 (左栏)。"""
+        return build_controls_scroll(
+            self,
+            source_kinds=SOURCE_KINDS,
+            default_exposure_ms=DEFAULT_EXPOSURE_MS,
         )
-        area.setFixedWidth(panel.minimumWidth() + bar_width)
-        # 滚动区与视口都不画自己的底色, 否则会露出 QScrollArea 默认的 Base 色块
-        area.setStyleSheet("QScrollArea { background: transparent; }")
-        area.viewport().setAutoFillBackground(False)
-        return area
 
     # -------------------------------------------------------------- 源控制
     def _set_controls_enabled(self, enabled: bool) -> None:
@@ -655,11 +390,19 @@ class BeamQualityApp(QMainWindow):
         lo, hi = source.exposure_range_ms
         self._exposure_spin.setRange(float(lo), float(hi))
         self._exposure_spin.setValue(float(source.exposure_ms))
+        applied = self._readback_exposure_ms(source)
+        self._exposure_applied_ms = applied
+        if applied is not None:
+            self._set_exposure_hint(f"生效曝光: {applied:.3f} ms（相机回读）")
+        else:
+            self._set_exposure_hint("生效曝光: —（读数不可用）")
 
     def _reset_exposure_range(self) -> None:
         """源关闭后把曝光控件退回占位量程与默认值。"""
         self._exposure_spin.setRange(*FALLBACK_EXPOSURE_RANGE_MS)
         self._exposure_spin.setValue(DEFAULT_EXPOSURE_MS)
+        self._exposure_applied_ms = None
+        self._set_exposure_hint("生效曝光: —（未连接）")
 
     def _start_job(self, label: str, fn, on_done) -> bool:
         """把阻塞硬件操作下放到单线程池串行执行; 完成回调在 UI 线程。
@@ -667,9 +410,11 @@ class BeamQualityApp(QMainWindow):
         忙碌期间拒绝新任务 (按钮已禁用, 这里是第二道闸)。
         """
         if self._busy:
-            self.statusBar().showMessage("正忙, 请稍候…", 3000)
+            busy = self._busy_label or "上一个相机操作"
+            self.statusBar().showMessage(f"相机操作尚未完成（{busy}），请稍候…", 3000)
             return False
         self._busy = True
+        self._busy_label = label
         self._set_controls_enabled(False)
         self.statusBar().showMessage(label)
         job = _Job(fn)
@@ -679,6 +424,7 @@ class BeamQualityApp(QMainWindow):
         def _finish(ok: bool, payload: object) -> None:
             self._jobs.discard(job)
             self._busy = False
+            self._busy_label = ""
             self._set_controls_enabled(True)
             on_done(ok, payload)
 
@@ -694,6 +440,7 @@ class BeamQualityApp(QMainWindow):
         kind = SOURCE_KINDS[index][1] if 0 <= index < len(SOURCE_KINDS) else "daheng"
         exposure = float(self._exposure_spin.value())
         cam_id = int(self._cam_id_spin.value())
+        label = SOURCE_KINDS[index][0] if 0 <= index < len(SOURCE_KINDS) else "相机"
 
         # 开窗: 仅勾选时注入; 关闭态无设备约束可查, 用保守整数网格拒绝非法值,
         # 不截断、不静默 (非法直接拒绝打开并在状态栏给出原因)。
@@ -720,6 +467,9 @@ class BeamQualityApp(QMainWindow):
                 roi.offset_y + roi.height // 2,
             )
 
+        self._last_source_desc = label if kind == "sim" else f"{label} #{cam_id}"
+        self._set_acq_state(ACQ_OPENING, self._last_source_desc)
+
         def _work() -> FrameSource:
             source: FrameSource
             if kind == "sim":
@@ -743,15 +493,23 @@ class BeamQualityApp(QMainWindow):
             if not ok:
                 # policy: 设备打不开是可预期状态 (未接相机/被占用), 状态栏报错, 不弹模态框
                 logger.opt(exception=payload).error("打开帧源失败")
-                self.statusBar().showMessage(f"打开失败: {payload}", 8000)
+                self._report_error("打开失败", payload)
+                self._set_acq_state(ACQ_ERROR, f"打开 {self._last_source_desc} 失败")
+                self.statusBar().showMessage(f"打开失败: {_error_text(payload)}", 8000)
                 return
             source = payload
             self._source = source
             self._last_append_ts = 0.0
             self._last_frame = None
             self._last_frame_ts = 0.0
+            self._last_frame_received_at = None
+            self._last_frame_interval_s = None
+            self._last_source_ts = None
+            self._last_analysis_error = None
             self._last_view = None
             self._averager.reset()
+            self._clear_error()
+            self._set_acq_state(ACQ_WAITING, self._source_descriptor())
             self._poll_timer.start()  # interval 已按 _render_active 设好 (隐藏页 1 Hz)
             if self._render_active:
                 self._trend_timer.start()
@@ -782,21 +540,22 @@ class BeamQualityApp(QMainWindow):
         self._start_job(f"正在打开 {SOURCE_KINDS[index][0]}…", _work, _done)
 
     def close_source(self) -> None:
-        """停止帧源并清画面 (停相机秒级阻塞, 后台执行); 可重复调用。"""
+        """停止帧源并保留最后一帧 (非实时); 停相机秒级阻塞, 后台执行。"""
         if self._busy:
             return
         self._poll_timer.stop()
         self._trend_timer.stop()
         self._auto_timer.stop()
         source = self._source
+        stopped_desc = self._source_descriptor()
         self._source = None
-        self._last_frame = None
+        # 保留 _last_frame / _last_view / _last_metrics 与画面: 操作员需要看最后一帧,
+        # 但状态栏与画面角标都会写明"非实时", 不会把旧帧当成实时流。
         self._last_frame_ts = 0.0
-        self._last_view = None
         self._averager.reset()
-        self._video.clear()
-        self._profile.clear()
         self._reset_info()
+        self._confidence_label.setText("测量可信度: —（采集已停止，画面为最后一帧）")
+        self._set_acq_state(ACQ_STOPPED, f"非实时 · {stopped_desc}".strip())
         self._set_controls_enabled(True)
         # 源已摘掉, 曝光控件退回打开前的占位量程与默认值
         self._reset_exposure_range()
@@ -811,8 +570,10 @@ class BeamQualityApp(QMainWindow):
             if not ok:
                 # 界面已经断开, 但设备可能仍未释放; 不能用"已关闭"掩盖这一差别。
                 logger.opt(exception=payload).warning("停止帧源失败")
+                self._report_error("停止帧源失败", payload)
                 self.statusBar().showMessage(
-                    f"界面已断开, 但停止帧源失败: {payload}。请检查设备状态", 10000
+                    f"界面已断开, 但停止帧源失败: {_error_text(payload)}。请检查设备状态",
+                    10000,
                 )
                 return
             self.statusBar().showMessage("已关闭", 3000)
@@ -826,18 +587,50 @@ class BeamQualityApp(QMainWindow):
             self.statusBar().showMessage("先打开帧源再改曝光", 4000)
             return
         request = float(self._exposure_spin.value())
+        previous = self._readback_exposure_ms(source)
 
         def _work() -> float:
             return source.set_exposure_ms(request)
 
         def _done(ok: bool, payload: object) -> None:
             if not ok:
-                # policy: 改曝光失败时设备状态未知, 状态栏报错并提示重新打开, 不弹模态框
+                # policy: 改曝光失败时设备状态未知, 报错并回读生效值, 不弹模态框
                 logger.opt(exception=payload).error("设置曝光失败")
-                self.statusBar().showMessage(f"设置曝光失败: {payload}", 8000)
+                self._report_error("设置曝光失败", payload)
+                effective = self._readback_exposure_ms(source)
+                if effective is not None:
+                    self._exposure_applied_ms = effective
+                    self._exposure_spin.setValue(effective)
+                    self._set_exposure_hint(
+                        f"生效曝光: {effective:.3f} ms（回读；请求 {request:.3f} ms 未生效）"
+                    )
+                elif previous is not None:
+                    self._exposure_applied_ms = previous
+                    self._exposure_spin.setValue(previous)
+                    self._set_exposure_hint(
+                        f"生效曝光: {previous:.3f} ms（旧值；请求 {request:.3f} ms 未生效）"
+                    )
+                else:
+                    self._set_exposure_hint(
+                        f"生效曝光: —（请求 {request:.3f} ms 未生效，读数不可用）"
+                    )
+                self.statusBar().showMessage(f"设置曝光失败: {_error_text(payload)}", 8000)
                 return
             applied = float(payload)
+            self._exposure_applied_ms = applied if math.isfinite(applied) else None
             self._exposure_spin.setValue(applied)
+            self._clear_error()
+            if self._exposure_applied_ms is None:
+                self._set_exposure_hint(
+                    f"生效曝光: —（请求 {request:.3f} ms，返回值非法）"
+                )
+            elif abs(applied - request) > 1e-6:
+                # 设备会把请求值夹到自身量程: 必须让操作员看到"生效"和"请求"不是同一个数
+                self._set_exposure_hint(
+                    f"生效曝光: {applied:.3f} ms（请求 {request:.3f} ms，已被设备调整）"
+                )
+            else:
+                self._set_exposure_hint(f"生效曝光: {applied:.3f} ms（请求已生效）")
             # 曝光一变, 之前攒的画面就是另一个曝光下的了: 平均窗口清空,
             # 并记下切换时刻 —— 自动曝光只接受此后的新帧当反馈。
             self._exposure_applied_at = time.monotonic()
@@ -932,7 +725,7 @@ class BeamQualityApp(QMainWindow):
         self.apply_exposure()
 
     def save_snapshot(self) -> None:
-        """把最近一帧原始画面存成 PNG。"""
+        """把最近一帧原始画面存成 PNG (写入失败只提示, 不抛给事件循环)。"""
         frame = self._last_frame
         if frame is None:
             self.statusBar().showMessage("还没有画面可保存", 4000)
@@ -945,20 +738,34 @@ class BeamQualityApp(QMainWindow):
         if not path:
             return
         target = Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        gray = to_uint8(frame)
-        height, width = int(gray.shape[0]), int(gray.shape[1])
-        image = QImage(
-            gray.data,
-            width,
-            height,
-            int(gray.strides[0]),
-            QImage.Format.Format_Grayscale8,
-        )
-        if image.save(str(target), "PNG"):
-            self.statusBar().showMessage(f"快照已保存: {target}", 5000)
-        else:
-            self.statusBar().showMessage(f"保存失败: {target}", 8000)
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            gray = to_uint8(frame)
+            height, width = int(gray.shape[0]), int(gray.shape[1])
+            image = QImage(
+                gray.data,
+                width,
+                height,
+                int(gray.strides[0]),
+                QImage.Format.Format_Grayscale8,
+            )
+            saved = image.save(str(target), "PNG")
+        except (OSError, ValueError) as exc:
+            logger.opt(exception=exc).warning("保存快照失败: {}", target)
+            self._report_error("保存快照失败", exc)
+            self.statusBar().showMessage(
+                f"保存快照失败: {_error_text(exc)}（目标 {short_path(target)}）", 8000
+            )
+            return
+        if not saved:
+            self._report_error("保存快照失败", f"无法写入 {target}")
+            self.statusBar().showMessage(
+                f"保存失败: {short_path(target)}（路径或无写权限）", 8000
+            )
+            return
+        self._clear_error()
+        self.statusBar().showMessage(f"快照已保存: {short_path(target)}", 5000)
+        self.statusBar().setToolTip(str(target))
 
     # -------------------------------------------------------------- 周期任务
     def _on_poll(self) -> None:
@@ -966,24 +773,42 @@ class BeamQualityApp(QMainWindow):
         source = self._source
         if source is None:
             return
-        drained = source.drain_latest()
+        try:
+            drained = source.drain_latest()
+        # policy: 设备异常类型不可枚举, 兜住以免 30 Hz 定时器回调崩溃
+        except Exception as exc:
+            self._handle_poll_error("读取帧失败", exc)
+            return
         if drained is None:
+            self._check_acq_health()
+            self._render_acq_label()
             return
         img, timestamp = drained
         self._last_frame = img
         # 首帧到达时即时解锁快照; 不必等下一次源状态切换。
         self._snapshot_btn.setEnabled(not self._busy)
         self._last_frame_ts = float(timestamp)
+        self._update_frame_interval(timestamp)
+        self._last_frame_received_at = self._clock()
+        self._clear_error()
+        self._set_acq_state(ACQ_STREAMING, self._source_descriptor())
+        self._render_acq_label()
         # 多帧平均: 1 帧时 push 原样返回 (不含拷贝), N>1 时返回最近 N 帧均值
         self._last_view = self._averager.push(img)
 
         # 方向纠正先于分析: 读数/剖面/准线都落在操作员看到的方向上
         oriented = self._orient(self._last_view)
         metrics = self._analyze(oriented)
-        if metrics is not None:
+        if metrics is None:
+            self._handle_poll_error(
+                "帧分析失败", self._last_analysis_error or "分析未返回结果"
+            )
+        else:
+            self._last_analysis_error = None
             self._last_metrics = metrics
             if self._render_active:
                 self._update_center_spread(metrics)
+                self._update_confidence(metrics)
                 self._video.set_frame(oriented, metrics, source.fps)
                 self._profile.update_metrics(metrics)
             # 隐藏页仍以 1 Hz 写趋势缓冲, 不重绘任何控件。
@@ -1016,9 +841,13 @@ class BeamQualityApp(QMainWindow):
         oriented = self._orient(self._last_view)
         metrics = self._analyze(oriented)
         if metrics is None:
+            self._handle_poll_error(
+                "帧分析失败", self._last_analysis_error or "分析未返回结果"
+            )
             return
         self._last_metrics = metrics
         self._update_center_spread(metrics)
+        self._update_confidence(metrics)
         source = self._source
         self._video.set_frame(
             oriented, metrics, source.fps if source is not None else 0.0
@@ -1046,10 +875,12 @@ class BeamQualityApp(QMainWindow):
                 # 像素稀释到阈值以下 (「饱和 0 px」假通过)。
                 saturation_img=np.asarray(img),
             )
+            self._last_analysis_error = None
             return metrics.rescaled(scale) if scale != 1.0 else metrics
-        # policy: 分析异常不该杀掉 30 Hz 定时器; 记录并让界面继续显示上一帧的结果
-        except Exception:  # policy: 逐帧分析横跨 numpy/scipy, 异常类型不可枚举
+        # policy: 分析异常不该杀掉 30 Hz 定时器; 记录原因并让界面继续显示上一帧的结果
+        except Exception as exc:  # policy: 逐帧分析横跨 numpy/scipy, 异常类型不可枚举
             logger.exception("帧分析失败, 跳过该帧")
+            self._last_analysis_error = exc
             return None
 
     def _on_center_method_changed(self, index: int) -> None:
@@ -1062,11 +893,17 @@ class BeamQualityApp(QMainWindow):
         set_center_method(str(key))
         if self._last_view is None or self._source is None:
             return
-        metrics = self._analyze(self._last_view)
+        oriented = self._orient(self._last_view)
+        metrics = self._analyze(oriented)
         if metrics is None:
+            self._handle_poll_error(
+                "帧分析失败", self._last_analysis_error or "分析未返回结果"
+            )
             return
         self._last_metrics = metrics
-        self._video.set_frame(self._last_view, metrics, self._source.fps)
+        self._update_center_spread(metrics)
+        self._update_confidence(metrics)
+        self._video.set_frame(oriented, metrics, self._source.fps)
         self._profile.update_metrics(metrics)
 
     def _on_trend_tick(self) -> None:

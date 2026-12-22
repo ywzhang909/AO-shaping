@@ -51,6 +51,12 @@ VAR_TO_SEMI_AXIS = 2.0
 MEDIAN_STRIDE_MIN_PIXELS = 200_000
 MEDIAN_STRIDE = 4
 
+#: 分析前的 2x2 binning 阈值 (px, 宽/高)。超过即先降采样再分析, 由调用方
+#: 用 :func:`bin_2x2` 把坐标与半轴换算回原始像素。1024x1280 与 1080p 都在
+#: 阈值内 (不 binning), 只有 4K 级大靶面才触发。
+ANALYSIS_MAX_WIDTH = 1920
+ANALYSIS_MAX_HEIGHT = 1080
+
 #: 可选的中心计算方法: (键, 界面显示名)。
 #: 默认 ``"ellipse"`` (椭圆拟合中心, 与 0 级中心默认口径一致); 其余为操作员
 #: 可选的替代口径。四者都来自本模块的纯 numpy/scipy 计算 —— ``utils/image``
@@ -512,7 +518,16 @@ def analyze_frame(
             raise ValueError("full_scale 必须是有限正值")
 
     arr = _as_2d(img)
+    if arr.size == 0:
+        raise ValueError("空画面无法分析")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("画面含 NaN/Inf, 无法分析")
     sat_arr = arr if saturation_img is None else _as_2d(saturation_img)
+    if saturation_img is not None:
+        if sat_arr.size == 0:
+            raise ValueError("空画面无法分析")
+        if not np.all(np.isfinite(sat_arr)):
+            raise ValueError("画面含 NaN/Inf, 无法分析")
     height, width = (int(arr.shape[0]), int(arr.shape[1]))
 
     # 峰值与 argmax 一次遍历同时得到 (argmax 索引处的值即最大值, 位等)。

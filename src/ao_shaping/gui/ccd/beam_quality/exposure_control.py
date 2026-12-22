@@ -47,11 +47,14 @@ MIN_REL_STEP = 0.01
 def frame_statistic(img: np.ndarray, kind: str = "max") -> float:
     """按 ``kind`` (``max`` / ``median`` / ``mean``) 取整帧统计量。
 
-    单位与输入一致; 多帧平均后的 float32 画面会得到小数灰度。
+    单位与输入一致; 多帧平均后的 float32 画面会得到小数灰度。空画面与
+    含 NaN/Inf 的画面没有有效统计量, 显式抛 ``ValueError``。
     """
     arr = np.asarray(img)
     if arr.size == 0:
         raise ValueError("空画面没有统计量")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("画面含 NaN/Inf, 没有有效统计量")
     key = str(kind).lower()
     if key == "max":
         return float(arr.max())
@@ -100,16 +103,23 @@ def next_exposure(
     倍率 = 目标/当前, 单次限幅到 ``1/max_step_ratio``~``max_step_ratio``,
     再夹到 ``[min_ms, max_ms]``; 若夹完几乎没变 (相对 <``MIN_REL_STEP``),
     说明已经贴到极限, 返回 ``None`` 让界面提示"已到曝光极限"。
+
+    ``current == 0`` 表示画面全黑, 目标/当前 无定义; 此时按下限幅
+    ``max_step_ratio`` 提亮曝光, 让闭环保留从全黑恢复的能力。负数当前值、
+    NaN 等非法输入仍然不动作。
     """
     values = (current, target, exposure_ms, min_ms, max_ms)
     if not all(np.isfinite(v) for v in values):
         return None
-    if current <= 0 or target <= 0 or exposure_ms <= 0 or max_ms <= min_ms:
+    if current < 0 or target <= 0 or exposure_ms <= 0 or max_ms <= min_ms:
         return None
     if is_converged(current, target, tolerance):
         return None
-    ratio = float(target) / float(current)
-    ratio = min(max_step_ratio, max(1.0 / max_step_ratio, ratio))
+    if current == 0:
+        ratio = float(max_step_ratio)
+    else:
+        ratio = float(target) / float(current)
+        ratio = min(max_step_ratio, max(1.0 / max_step_ratio, ratio))
     wanted = float(np.clip(exposure_ms * ratio, min_ms, max_ms))
     if abs(wanted - exposure_ms) < MIN_REL_STEP * max(exposure_ms, 1e-9):
         return None
@@ -119,8 +129,19 @@ def next_exposure(
 class FrameAverage:
     """滚动 N 帧平均 (``size=1`` 时原样透传)。
 
-    累加和常驻一份 float32 缓冲, 每来一帧只做一次加法/减法, 不保留 N 份副本,
-    因此 10 帧模式下的常驻内存 ≈ 帧数 × 单帧大小 + 1 份累加和。
+    累加和常驻一份 float32 缓冲, 每来一帧只做一次加法/减法; 窗口内保留最近
+    N 帧的私有副本 (滑出时用于相减), 常驻内存 ≈ N × 单帧大小 + 1 份累加和。
+
+    坏帧约定:
+
+    * 空帧或含 NaN/Inf 的帧**不进入**滚动窗口, 也不改动累加和 —— 否则 NaN
+      会永久污染之后所有平均值;
+    * 没有有效历史时返回与输入同形状的全 NaN float32 画面 (表示"暂无数据"),
+      调用方应跳过该帧的显示/分析; 已有有效历史时返回历史平均, 坏帧不参与;
+    * 窗口内保存的是私有 float32 副本, 调用方复用/改写输入缓冲区不会影响
+      已入窗的帧。
+
+    ``size=1`` 仍是零拷贝透传 (不建窗口), 坏帧检查由调用方负责。
     """
 
     def __init__(self, size: int = 1) -> None:
@@ -141,11 +162,19 @@ class FrameAverage:
         self._frames.clear()
         self._acc = None
 
+    def _current(self, shape: tuple[int, ...]) -> np.ndarray:
+        """无有效历史时返回全 NaN 约定画面, 否则返回当前平均。"""
+        if self._acc is None or not self._frames:
+            return np.full(shape, np.nan, dtype=np.float32)
+        return self._acc / len(self._frames)
+
     def push(self, frame: np.ndarray) -> np.ndarray:
         """推入最新帧, 返回最近 ``size`` 帧的平均画面。"""
         arr = np.asarray(frame)
         if self._size <= 1:
             return arr
+        if arr.size == 0 or not np.all(np.isfinite(arr)):
+            return self._current(arr.shape)
         if self._acc is None or self._acc.shape != arr.shape:
             # 分辨率变了 (换相机 / binning 开关): 丢掉旧历史重建累加和
             self._frames.clear()
@@ -153,6 +182,8 @@ class FrameAverage:
         elif len(self._frames) == self._size:
             # deque 到容量后 append 会挤掉最旧一帧, 先从累加和里减掉它
             self._acc -= self._frames[0]
-        self._frames.append(arr)
-        np.add(self._acc, arr, out=self._acc)
+        # 私有副本: 调用方常复用同一采集缓冲区, 不能与之共享内存
+        stored = np.array(arr, dtype=np.float32, copy=True)
+        self._frames.append(stored)
+        np.add(self._acc, stored, out=self._acc)
         return self._acc / len(self._frames)

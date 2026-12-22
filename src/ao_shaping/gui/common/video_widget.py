@@ -33,6 +33,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QFont,
+    QFontMetrics,
     QImage,
     QPainter,
     QPen,
@@ -64,6 +65,9 @@ _TARGET_COLOR = QColor(255, 190, 60)
 _ROI_COLOR = QColor(255, 120, 80)
 _INFO_BG = QColor(0, 0, 0, 150)
 _INFO_FG = QColor(225, 225, 235)
+#: "非实时" 角标: 琥珀底 + 暖白字, 与实时画面的信息条区分开
+_NOTE_BG = QColor(96, 68, 20, 225)
+_NOTE_FG = QColor(255, 216, 145)
 
 #: 质心十字线的半变体长 (叠加层像素)
 CROSSHAIR_ARM_PX = 16.0
@@ -101,6 +105,11 @@ class VideoWidget(QWidget):
         self._metrics: object | None = None
         self._fps: float = 0.0
         self._target_contours: list[np.ndarray] | None = None
+        #: 非实时角标 (None = 画面跟随实时帧流); 关闭采集后保留最后一帧并标出来
+        self._stream_note: str | None = None
+        self._label.setAccessibleName("光束画面")
+        self.setAccessibleName("光束画面显示")
+        self._label.setAccessibleDescription("暂无画面")
 
         self._second_array: np.ndarray | None = None
         self._second_raw: np.ndarray | None = None
@@ -135,6 +144,26 @@ class VideoWidget(QWidget):
         self._right_label.installEventFilter(self)
 
     # ------------------------------------------------------------------ 接口
+    def set_stream_note(self, note: str | None) -> None:
+        """标出画面是否实时; ``None`` 表示跟随实时帧流。
+
+        关闭采集后画面保留最后一帧, 但必须让操作员一眼看出它不是实时的:
+        角标 + tooltip + 无障碍描述三处同时说明, 不只靠颜色。
+        """
+        note = note.strip() if note else None
+        if note == self._stream_note:
+            return
+        self._stream_note = note or None
+        self._label.setToolTip(self._stream_note or "")
+        self._label.setAccessibleDescription(self._stream_note or "实时画面")
+        if self._raw_array is not None or self._second_raw is not None:
+            self._render()
+
+    @property
+    def stream_note(self) -> str | None:
+        """当前的非实时角标文字 (实时画面为 None)。"""
+        return self._stream_note
+
     def set_frame(
         self,
         img: np.ndarray,
@@ -541,11 +570,11 @@ class VideoWidget(QWidget):
         font = QFont()
         font.setPointSize(9)
         painter.setFont(font)
-        bounds = painter.fontMetrics().boundingRect(info)
+        metrics_font = QFontMetrics(font)
+        bounds = metrics_font.boundingRect(info)
+        bar_height = float(bounds.height()) + 6.0
         painter.fillRect(
-            QRectF(
-                6.0, 6.0, float(bounds.width()) + 12.0, float(bounds.height()) + 6.0
-            ),
+            QRectF(6.0, 6.0, float(bounds.width()) + 12.0, bar_height),
             _INFO_BG,
         )
         painter.setPen(QPen(_INFO_FG, 1.0))
@@ -553,6 +582,29 @@ class VideoWidget(QWidget):
             QPointF(12.0, 6.0 + float(bounds.height())),
             info,
         )
+
+        note = self._stream_note
+        if note and show_contours:
+            device = painter.device()
+            bar_width = float(device.width()) if device is not None else 0.0
+            if bar_width > 24.0:
+                note_width = float(metrics_font.horizontalAdvance(note) + 16)
+                note_width = min(note_width, bar_width - 12.0)
+                note_rect = QRectF(
+                    max(bar_width - note_width - 6.0, 6.0),
+                    6.0,
+                    note_width,
+                    bar_height,
+                )
+                painter.fillRect(note_rect, _NOTE_BG)
+                painter.setPen(QPen(_NOTE_FG))
+                painter.drawText(
+                    note_rect,
+                    int(Qt.AlignmentFlag.AlignCenter),
+                    metrics_font.elidedText(
+                        note, Qt.TextElideMode.ElideRight, int(note_width - 12)
+                    ),
+                )
 
     def _paint_drag_rect(
         self,

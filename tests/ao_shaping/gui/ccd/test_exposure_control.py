@@ -38,6 +38,15 @@ def test_frame_statistic_rejects_unknown_kind_and_empty_frame() -> None:
         frame_statistic(np.empty((0, 0), dtype=np.uint8), "max")
 
 
+def test_frame_statistic_rejects_non_finite_frame() -> None:
+    """坏帧 (NaN/Inf) 不能当成有效统计量, 否则自动曝光会拿它算倍率。"""
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        img = np.zeros((2, 2), dtype=np.float32)
+        img[0, 0] = bad
+        with pytest.raises(ValueError, match="NaN/Inf"):
+            frame_statistic(img, "max")
+
+
 def test_is_converged_uses_relative_tolerance() -> None:
     assert is_converged(203.0, 200.0)  # 1.5%
     assert not is_converged(180.0, 200.0)  # 10%
@@ -76,9 +85,22 @@ def test_next_exposure_clamps_to_limits_and_stops_at_limit() -> None:
     assert next_exposure(200.0, 10.0, 0.011, min_ms=0.011, max_ms=250.0) is None
 
 
+def test_next_exposure_recovers_from_black_frame() -> None:
+    """全黑 (current=0) 时目标/当前 无定义, 但仍要按 max_step_ratio 提亮。"""
+    assert next_exposure(
+        0.0, 200.0, 20.0, min_ms=0.011, max_ms=10000.0
+    ) == pytest.approx(80.0)  # 4 倍上限
+    # 提亮后撞上限: 返回上限本身 (下一次再走"已到极限")
+    assert next_exposure(
+        0.0, 200.0, 100.0, min_ms=0.011, max_ms=250.0
+    ) == pytest.approx(250.0)
+    assert next_exposure(0.0, 200.0, 250.0, min_ms=0.011, max_ms=250.0) is None
+
+
 def test_next_exposure_rejects_invalid_input() -> None:
-    """当前统计量为 0 (全黑) 或 NaN 时无法定倍率, 不动作。"""
-    assert next_exposure(0.0, 200.0, 20.0, min_ms=0.011, max_ms=10000.0) is None
+    """负数当前统计量 / NaN / 无目标时无法定倍率, 不动作。"""
+    assert next_exposure(-1.0, 200.0, 20.0, min_ms=0.011, max_ms=10000.0) is None
+    assert next_exposure(100.0, 0.0, 20.0, min_ms=0.011, max_ms=10000.0) is None
     assert (
         next_exposure(float("nan"), 200.0, 20.0, min_ms=0.011, max_ms=10000.0) is None
     )
@@ -121,3 +143,43 @@ def test_frame_average_reset_clears_history() -> None:
     assert averager.filled == 0
     out = averager.push(np.full((2, 2), 4, dtype=np.uint8))
     assert np.allclose(out, 4.0)
+
+
+def test_frame_average_rejects_bad_frames_without_history() -> None:
+    """首帧就是 NaN/Inf/空帧: 不进窗口, 返回全 NaN 约定画面。"""
+    averager = FrameAverage(4)
+    for bad in (
+        np.full((2, 2), np.nan, dtype=np.float32),
+        np.full((2, 2), np.inf, dtype=np.float32),
+        np.empty((0, 0), dtype=np.float32),
+    ):
+        out = averager.push(bad)
+        assert out.shape == bad.shape
+        assert out.dtype == np.float32
+        assert np.all(np.isnan(out))
+        assert averager.filled == 0
+
+
+def test_frame_average_bad_frame_does_not_pollute_window() -> None:
+    """坏帧既不入窗也不改累加和: 之后的平均仍是纯有效帧。"""
+    averager = FrameAverage(3)
+    averager.push(np.full((2, 2), 10.0, dtype=np.float32))
+    averager.push(np.full((2, 2), 20.0, dtype=np.float32))
+    bad = np.full((2, 2), np.nan, dtype=np.float32)
+    out = averager.push(bad)
+    assert averager.filled == 2
+    assert np.allclose(out, 15.0)
+
+    out = averager.push(np.full((2, 2), 30.0, dtype=np.float32))
+    assert averager.filled == 3
+    assert np.allclose(out, 20.0)  # (10 + 20 + 30) / 3, NaN 未参与
+
+
+def test_frame_average_stores_private_copy() -> None:
+    """调用方复用采集缓冲区时, 改写原数组不得改动已入窗的帧。"""
+    averager = FrameAverage(2)
+    first = np.full((2, 2), 10, dtype=np.uint8)
+    averager.push(first)
+    first[:] = 100  # 复用缓冲区
+    out = averager.push(np.full((2, 2), 30, dtype=np.uint8))
+    assert np.allclose(out, 20.0)  # (10 + 30) / 2, 不是 (100 + 30) / 2

@@ -133,6 +133,19 @@ def test_analyze_frame_blank_and_saturated() -> None:
     assert analyze_frame(saturated).sat_ratio == pytest.approx(1.0)
 
 
+def test_analyze_frame_rejects_empty_and_non_finite() -> None:
+    """空画面 / NaN / Inf 都不能算出有意义的指标, 显式报错。"""
+    with pytest.raises(ValueError, match="空画面"):
+        analyze_frame(np.empty((0, 0), dtype=np.uint8))
+
+    base = _gaussian_frame().astype(np.float64)
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        img = base.copy()
+        img[10, 10] = bad
+        with pytest.raises(ValueError, match="NaN/Inf"):
+            analyze_frame(img)
+
+
 def test_saturation_threshold_uses_effective_full_scale() -> None:
     """高位深容器以生效满量程判饱和, None 保留原 255 阈值。"""
     img = np.zeros((20, 20), dtype=np.uint16)
@@ -538,7 +551,16 @@ def test_trend_buffer_append_pause_clear(tmp_path) -> None:
 def test_trend_buffer_export_csv(tmp_path) -> None:
     buffer = TrendBuffer()
     for index in range(5):
-        buffer.append(time.time() + index * 0.1, _fake_scalars(float(index)))
+        buffer.append(
+            time.time() + index * 0.1,
+            _fake_scalars(
+                float(index),
+                semi_major=10.0 + index,
+                semi_minor=4.0 + index,
+                sigma_x=3.0 + index,
+                sigma_y=2.0 + index,
+            ),
+        )
 
     target = tmp_path / "nested" / "trend.csv"
     written = buffer.export_csv(target)
@@ -548,8 +570,13 @@ def test_trend_buffer_export_csv(tmp_path) -> None:
         rows = list(csv.reader(fh))
     assert tuple(rows[0]) == CSV_HEADER
     assert len(rows) == 6  # 表头 + 5 条
+    assert len(rows[-1]) == len(CSV_HEADER)
     assert float(rows[-1][2]) == pytest.approx(4.0)  # max 列
     assert float(rows[-1][1]) == pytest.approx(0.4)  # t_rel_s 列
+    assert float(rows[-1][8]) == pytest.approx(14.0)  # semi_major 列
+    assert float(rows[-1][9]) == pytest.approx(8.0)  # semi_minor 列
+    assert float(rows[-1][10]) == pytest.approx(7.0)  # sigma_x 列
+    assert float(rows[-1][11]) == pytest.approx(6.0)  # sigma_y 列
 
 
 # -------------------------------------------------------------------- 帧源

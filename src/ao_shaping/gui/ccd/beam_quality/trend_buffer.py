@@ -167,7 +167,7 @@ class TrendBuffer:
 
     # ---------------------------------------------------------------- 导出
     def export_csv(self, path: str | Path) -> Path:
-        """导出为 CSV (列: t_iso, t_rel_s, max, mean, std, cx, cy, sat_ratio)。"""
+        """导出为 CSV (列见 :data:`CSV_HEADER`, 含椭圆半轴与高斯拟合 σ)。"""
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("w", newline="", encoding="utf-8") as fh:
@@ -186,6 +186,10 @@ class TrendBuffer:
                         f"{sample.cx:.2f}",
                         f"{sample.cy:.2f}",
                         f"{sample.sat_ratio:.6f}",
+                        f"{sample.semi_major:.3f}",
+                        f"{sample.semi_minor:.3f}",
+                        f"{sample.sigma_x:.3f}",
+                        f"{sample.sigma_y:.3f}",
                     ]
                 )
         logger.info("趋势 CSV 已导出: {} ({} 条)", target, len(self._samples))

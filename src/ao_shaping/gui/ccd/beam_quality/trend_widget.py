@@ -16,10 +16,12 @@
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from loguru import logger
 from PySide6.QtCharts import QChart, QChartView, QLineSeries, QValueAxis
 from PySide6.QtCore import QMargins, QPointF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -28,6 +30,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -37,13 +40,37 @@ from ao_shaping.gui.ccd.beam_quality.analyzer import FWHM_TO_SIGMA
 from ao_shaping.gui.ccd.beam_quality.trend_buffer import TrendBuffer, TrendSample
 from ao_shaping.utils.io import paths
 
-# (标签, 时间窗秒数); None = 全部
+# (标签, 时间窗秒数); None = 全部 (运行时改写成"全部 (N 条 · 覆盖 …)")
 WINDOWS: tuple[tuple[str, float | None], ...] = (
     ("30 s", 30.0),
     ("2 min", 120.0),
     ("10 min", 600.0),
     ("全部", None),
 )
+
+#: 状态栏提示 (导出成功/失败、暂停) 保留多久, 不让 5 Hz 重绘立刻把它覆盖掉
+NOTICE_HOLD_S = 8.0
+
+#: 状态栏里路径最多显示多少个字符, 更长就只留尾部; 完整路径放 tooltip
+STATUS_PATH_CHARS = 34
+
+
+def short_path(path: str | Path, max_chars: int = STATUS_PATH_CHARS) -> str:
+    """把长路径压成"…/文件名"式的短摘要 (完整路径由调用方放进 tooltip)。"""
+    text = str(path)
+    if len(text) <= max_chars:
+        return text
+    return "…" + text[-(max_chars - 1) :]
+
+
+def span_text(seconds: float) -> str:
+    """把秒数写成紧凑的覆盖时长 (s / min / h)。"""
+    value = max(float(seconds), 0.0)
+    if value < 60.0:
+        return f"{value:.1f} s"
+    if value < 3600.0:
+        return f"{value / 60.0:.1f} min"
+    return f"{value / 3600.0:.1f} h"
 
 #: 「查看内容」下拉: (键, 标签); 互斥显示对应子图, 中心位置子图恒显
 VIEW_CONTENT_BRIGHTNESS = "brightness"
@@ -109,6 +136,12 @@ class TrendWidget(QWidget):
         self._buffer = buffer if buffer is not None else TrendBuffer()
         self._records: list[TrendSample] = []
         self._window: float | None = WINDOWS[0][1]
+        #: 可注入的"清空前确认"入口 (测试用它避免弹真对话框)
+        self._confirm_clear = self._ask_clear_confirmation
+        #: 限时提示 (导出结果 / 暂停说明); 到期后状态栏回到常规采样摘要
+        self._notice: str = ""
+        self._notice_until: float = 0.0
+        self.setAccessibleName("光束质量趋势")
 
         # --- 序列 (主图) ---
         self._max_series = QLineSeries()
@@ -202,6 +235,10 @@ class TrendWidget(QWidget):
         for label, seconds in WINDOWS:
             self._window_combo.addItem(label, seconds)
         self._window_combo.setCurrentIndex(0)
+        self._window_combo.setToolTip(
+            "曲线显示的时间窗; “全部”会标出当前环形缓冲的样本数与覆盖时长"
+        )
+        self._window_combo.setAccessibleName("趋势时间窗")
 
         # 「查看内容」: 互斥显示亮度 / 椭圆 / 半径子图 (中心位置子图恒显)
         self._view_combo = QComboBox()
@@ -212,6 +249,7 @@ class TrendWidget(QWidget):
             "切换右侧趋势图显示的内容: 亮度统计 / 椭圆两轴长度 / 光斑半径; "
             "中心位置子图始终显示"
         )
+        self._view_combo.setAccessibleName("趋势查看内容")
 
         # 「光斑半径」口径: 仅在查看内容=半径时启用
         self._radius_method_combo = QComboBox()
@@ -221,16 +259,24 @@ class TrendWidget(QWidget):
         self._radius_method_combo.setToolTip(
             "光斑半径的统计口径: 椭圆拟合的等效/平均半轴, 或高斯拟合的 FWHM / 1-e²"
         )
+        self._radius_method_combo.setAccessibleName("光斑半径口径")
 
         self._pause_btn = QPushButton("暂停记录")
         self._pause_btn.setCheckable(True)
-        self._pause_btn.setToolTip("暂停后图表保留历史, 但不再记录新采样")
+        self._pause_btn.setToolTip("暂停后图表保留历史, 但不再记录新采样 (采集继续)")
+        self._pause_btn.setAccessibleName("暂停或继续趋势记录")
 
         self._clear_btn = QPushButton("清空")
+        self._clear_btn.setToolTip("清空趋势缓冲; 有样本时会先确认, 空缓冲直接忽略")
+        self._clear_btn.setAccessibleName("清空趋势记录")
+
         self._export_btn = QPushButton("导出 CSV")
+        self._export_btn.setToolTip("把缓冲里的全部采样导出为 CSV (与当前时间窗无关)")
+        self._export_btn.setAccessibleName("导出趋势 CSV")
 
         self._status = QLabel("暂无数据")
         self._status.setWordWrap(True)
+        self._status.setAccessibleName("趋势状态")
 
         controls = QHBoxLayout()
         controls.setContentsMargins(0, 0, 0, 0)
@@ -259,7 +305,7 @@ class TrendWidget(QWidget):
             lambda *_: self.refresh()
         )
         self._pause_btn.toggled.connect(self._on_pause_toggled)
-        self._clear_btn.clicked.connect(self.clear)
+        self._clear_btn.clicked.connect(lambda: self.clear())
         self._export_btn.clicked.connect(lambda: self.export_csv())
 
         self.refresh()
@@ -339,15 +385,90 @@ class TrendWidget(QWidget):
     def _on_pause_toggled(self, checked: bool) -> None:
         self._buffer.paused = checked
         self._pause_btn.setText("继续记录" if checked else "暂停记录")
+        if checked:
+            self._set_notice(
+                f"趋势记录已暂停，采集继续（保留 {len(self._buffer)} 条历史）"
+            )
+        else:
+            self._set_notice("趋势记录已恢复")
 
-    def clear(self) -> None:
-        """清空缓冲并清屏。"""
+    # ------------------------------------------------------------ 状态提示
+    def _set_notice(self, text: str, *, tooltip: str = "") -> None:
+        """显示一条带保留时间的提示; 常规 5 Hz 重绘不会立刻把它冲掉。"""
+        self._notice = text
+        self._notice_until = time.monotonic() + NOTICE_HOLD_S
+        self._status.setText(text)
+        self._status.setToolTip(tooltip)
+
+    def _notice_active(self) -> bool:
+        return bool(self._notice) and time.monotonic() < self._notice_until
+
+    def _show_default_status(self, text: str) -> None:
+        """写常规状态; 限时提示还在保留期内时不覆盖它。"""
+        if self._notice_active():
+            return
+        self._status.setText(text)
+        self._status.setToolTip("")
+
+    def _refresh_all_window_label(self) -> None:
+        """把 "全部" 项改写成当前环形缓冲的样本数与覆盖时长。"""
+        index = next((i for i, (_l, s) in enumerate(WINDOWS) if s is None), -1)
+        if index < 0:
+            return
+        total = len(self._buffer)
+        latest = self._buffer.latest
+        t0 = self._buffer.t0
+        if total == 0 or latest is None or t0 is None:
+            text = "全部 (0 条)"
+        else:
+            span = max(latest.timestamp - t0, 0.0)
+            text = f"全部 ({total} 条 · 覆盖 {span_text(span)})"
+            if self._buffer.maxlen and total >= self._buffer.maxlen:
+                text += " · 已满"
+        self._window_combo.setItemText(index, text)
+        self._window_combo.setItemData(
+            index,
+            f"环形缓冲上限 {self._buffer.maxlen} 条; 当前 {total} 条",
+            Qt.ItemDataRole.ToolTipRole,
+        )
+
+    def _ask_clear_confirmation(self, count: int) -> bool:
+        """删数据前的非破坏性确认; 默认按钮是 "否"。"""
+        answer = QMessageBox.question(
+            self,
+            "清空趋势记录",
+            f"将删除当前缓冲中的 {count} 条采样，且无法撤销。是否继续？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+    def clear(self, *, confirm: bool = True) -> bool:
+        """清空缓冲并清屏; 有样本时先确认, 空缓冲不打扰。返回是否真的清空。"""
+        count = len(self._buffer)
+        if count == 0:
+            self._show_default_status("暂无数据可清空")
+            return False
+        if confirm and not self._confirm_clear(count):
+            self._show_default_status(f"已保留 {count} 条趋势记录")
+            return False
+        paused = self._buffer.paused
         self._buffer.clear()
+        self._buffer.paused = paused
         self._records = []
         self.refresh()
+        self._set_notice(f"已清空 {count} 条趋势记录")
+        return True
 
     def export_csv(self, path: str | Path | None = None) -> Path | None:
-        """导出 CSV; 未给路径时弹文件对话框。返回实际写入路径 (取消时 None)。"""
+        """导出 CSV; 未给路径时弹文件对话框。返回实际写入路径 (取消时 None)。
+
+        写入失败 (OSError/ValueError) 只改状态栏, 不清缓冲、不抛给 Qt 事件循环。
+        """
+        if len(self._buffer) == 0:
+            self._show_default_status("暂无数据可导出")
+            self._export_btn.setToolTip("把缓冲里的全部采样导出为 CSV (当前还没有采样)")
+            return None
         target = path
         if target is None:
             default = paths.data_subdir("beam_quality") / (
@@ -359,8 +480,19 @@ class TrendWidget(QWidget):
             if not chosen:
                 return None
             target = chosen
-        written = self._buffer.export_csv(target)
-        self._status.setText(f"已导出 {len(self._buffer)} 条 → {written}")
+        try:
+            written = self._buffer.export_csv(target)
+        except (OSError, ValueError) as exc:
+            logger.opt(exception=exc).warning("趋势 CSV 导出失败: {}", target)
+            self._set_notice(
+                f"导出失败：{exc}（数据仍在缓冲中，共 {len(self._buffer)} 条）",
+                tooltip=str(target),
+            )
+            return None
+        self._set_notice(
+            f"已导出 {len(self._buffer)} 条 → {short_path(written)}",
+            tooltip=str(written),
+        )
         return written
 
     # ------------------------------------------------------------ 数据 → 图
@@ -372,6 +504,7 @@ class TrendWidget(QWidget):
         """按已取样本重绘曲线与坐标轴 (调用方负责节流)。"""
         records = self._records
         self._apply_view_visibility()
+        self._refresh_all_window_label()
         if not records:
             self._clear_all_series()
             self._axis_x.setRange(0.0, 30.0)
@@ -382,7 +515,10 @@ class TrendWidget(QWidget):
             self._ellipse_axis_y.setRange(0.0, 1.0)
             self._radius_axis_x.setRange(0.0, 30.0)
             self._radius_axis_y.setRange(0.0, 1.0)
-            self._status.setText("暂无数据")
+            if self._buffer.paused:
+                self._show_default_status("趋势记录已暂停，采集继续")
+            else:
+                self._show_default_status("暂无数据")
             return
 
         t0 = self._buffer.t0 if self._buffer.t0 is not None else records[0].timestamp
@@ -479,10 +615,16 @@ class TrendWidget(QWidget):
             self._radius_axis_y.setRange(0.0, 1.0)
 
         latest = records[-1]
-        self._status.setText(
-            f"{len(records)} 采样 | 最新 max {latest.max:.1f} / "
-            f"mean {latest.mean:.2f} | 饱和 {latest.sat_ratio * 100:.2f}%"
-        )
+        if self._buffer.paused:
+            self._show_default_status(
+                f"趋势记录已暂停，采集继续 · 保留 {len(self._buffer)} 条 "
+                f"· 最新 max {latest.max:.1f} / mean {latest.mean:.2f}"
+            )
+        else:
+            self._show_default_status(
+                f"{len(records)} 采样 | 最新 max {latest.max:.1f} / "
+                f"mean {latest.mean:.2f} | 饱和 {latest.sat_ratio * 100:.2f}%"
+            )
 
     def _radius_fn(self) -> Callable[[TrendSample], float]:
         """当前「光斑半径」口径的取值函数。"""
