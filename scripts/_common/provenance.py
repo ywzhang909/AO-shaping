@@ -1673,6 +1673,15 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/forward_model_20261222/train_eval.py",
         ),
     ),
+    "report/sim2f_bench/pinn_residual_forward_20261223/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线",
+        note="物理约束相位残差正向预测离线评估：与纯物理基线配对留出比较、零残差消融、数值梯度核对与闭环诊断。",
+        extra_scripts=(
+            "scripts/forward_model_pinn_20261223/model.py",
+            "scripts/forward_model_pinn_20261223/train_eval.py",
+        ),
+    ),
     "report/sim2f_bench/twin_vs_hw_corpus/20261027/report.md": ReportProvenance(
         script="scripts/ml/validate_sim2f_vs_hw_corpus.py",
         command="python scripts/ml/validate_sim2f_vs_hw_corpus.py",
