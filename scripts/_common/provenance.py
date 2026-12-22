@@ -1645,6 +1645,16 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/ml/sim2f/test_loop.py",
         ),
     ),
+    "report/sim2f_bench/issue272_onsite_20261222/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件采集，离线复核",
+        note="1064nm台架77帧实测响应与标定可辨识性复核。",
+        extra_scripts=(
+            "scripts/slm/issue272_identity_probe_20261222.py",
+            "scripts/slm/issue272_onsite_capture_20261222.py",
+            "scripts/slm/issue272_onsite_analysis_20261222.py",
+        ),
+    ),
     "report/sim2f_bench/twin_vs_hw_corpus/20261027/report.md": ReportProvenance(
         script="scripts/ml/validate_sim2f_vs_hw_corpus.py",
         command="python scripts/ml/validate_sim2f_vs_hw_corpus.py",
