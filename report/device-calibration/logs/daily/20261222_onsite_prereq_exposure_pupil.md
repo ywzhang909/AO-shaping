@@ -2,7 +2,7 @@
 类型: 过程日志
 领域: device-calibration
 日期: 2026-12-22
-状态: 已完成（判据2转为GO，判据1仍NO-GO）
+状态: 已完成（判据2转为GO，判据1仍NO-GO；22:48后跨会话复测因CCD离线中断）
 ---
 
 # 真实光路前置低风险补采：曝光窗独立标定与光瞳几何刀口复测
@@ -63,10 +63,17 @@
 - 零级平场亮度在0.05ms存在会话间约2×漂移（T2129峰值1982 vs T2136截顶4095），光路稳定性原因未排查。
 - 未完成冻结三指标整形扫描、未触碰DM、未获取DM相关锁；未形成正式报告或阈值冻结。
 
+## 22:48后跨会话复测与漂移离线诊断（补充）
+
+- `T2248`（22:48，`data/debug/onsite_prereq_20261222_knifeT2248/`）：沿用0.03ms、64步×2重复×2轴。平场参考帧峰值3369、零级盘40px能量874.4k、全帧总能量76.56M，零饱和；第6帧`knife_x_0_05`出现2个饱和像素（峰值4085），按预案立即停机，`EXIT=1`，`sentinel=False`。随机相位刀口局部散斑尖峰触发饱和，非平场参考帧截顶。
+- 探测曝光降档预案：下次以0.025ms重测（同归一化16%/84%口径，设备下限0.020ms，预期刀口最高峰约3400，低于饱和保护4015与线性上限3603）。
+- `T2252`（22:50–22:53，`data/debug/onsite_prereq_20261222_knifeT2252/`）：`opened_device`连续3次报`Camera ID 0 not found`；只读枚举`DahengCamera(cam_id=0).get_cam_list()`两次均返回`[]`，`serial_number=None`。进程清单无其他SLM/CCD采集进程，`bench.lock=False`，判定为大恒CCD离线/枚举不可见，需人工检查相机供电与千兆网连接，非脚本或曝光参数问题。本车道停止设备操作，未取锁、未触碰DM。
+- 0.05ms零级亮度约2×漂移的离线可确认项：T2129平场0.05ms峰值1982、零级盘40px能量536.7k、全帧总能量75.71M；T2136同样0.05ms平场参考帧峰值4095（16像素饱和）、零级盘能量1099.7k、全帧总能量76.22M（仅差0.7%），两者零级FWHM包围盒分别14×12与15×12CCD px。曝光读回与SLM驱动板序列号/波长2π灰阶在四次会话均一致，故不是激光总功率翻倍或曝光读回错误，而是零级耦合/聚焦点返回效率变化；激光功率计、SLM温度等超出本车道范围的项未测。
+
 ## 证据清单
 
 - 采集脚本：`scripts/slm/onsite_prereq_exposure_pupil_20261222.py`
 - 判据2主证据：`data/debug/onsite_prereq_20261222T2129/`（`record.json`、`summary.json`、逐帧`.npy`与下发灰度`_gray.npy`），驱动日志`data/debug/onsite_prereq_20261222T2129.log`
 - 判据1主证据：`data/debug/onsite_prereq_20261222_knifeT2140/`（`record.json`、`summary.json`、逐帧`.npy`与`_gray.npy`），驱动日志`data/debug/onsite_prereq_20261222_knifeT2140.log`
-- 失败尝试留证：`data/debug/onsite_prereq_20261222T2125/`、`T2128/`、`onsite_prereq_20261222_knifeT2135/`、`onsite_prereq_20261222_knifeT2136/`及对应`.log`
+- 失败尝试留证：`data/debug/onsite_prereq_20261222T2125/`、`T2128/`、`onsite_prereq_20261222_knifeT2135/`、`onsite_prereq_20261222_knifeT2136/`、`onsite_prereq_20261222_knifeT2248/`、`onsite_prereq_20261222_knifeT2252/`及对应`.log`
 - 冻结判据与口径来源：`report/beam-shaping/logs/plans/issue269_pinn_onsite_prereq_checklist_20261221.md`、`report/device-calibration/logs/plans/issue270_pupil_pair_20261221.md`
