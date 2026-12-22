@@ -15,7 +15,7 @@
 - 主报告：上述 round3 bg15 报告（含 §5B 宽肩真伪检验、§5C 本轮结束状态）
 - 探针脚本与结果 json：同目录 `shoulder_probe/probe_a.py`、`probe_b.py`、`probe_c3.py`、`probe_c3b.py`、`probe_c4.py`、`probe_c5.py` 及对应 json
 - 第2步候选脚本与结果：同目录 `step2/step2_candidates.py`、`step2_results.md`、`step2_results.json`
-- 补采规格书（待审，未批准、未执行）：`docs/dev/plans/shoulder_flat_capture_spec_20261221.md`
+- 补采规格书（待审，未批准、未执行）：`report/beam-shaping/logs/plans/shoulder_flat_capture_spec_20261221.md`
 
 ## 判读摘要
 

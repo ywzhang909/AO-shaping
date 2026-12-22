@@ -3,7 +3,6 @@
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
 > **数据/关联脚本**: [`scripts/slm/zero_order_suppression_pair_20261215.py`](../../../scripts/slm/zero_order_suppression_pair_20261215.py)
-> **数据/关联脚本**: [`docs/dev/plans/zero_order_suppression_same_exposure_pair_20261215.md`](../../../docs/dev/plans/zero_order_suppression_same_exposure_pair_20261215.md)
 > **运行环境**: 硬件；2026-12-16用户单次放行，占用SLM #1与Daheng CCD按冻结配置采20帧（已释放）；报告本体与独立复算离线完成
 > **说明**: 零级抑制同曝光配对对照采集记录（issue #268）：按冻结计划以1.2ms同曝光采star/cross×net_tto/transfer各5帧；独立从原始帧复算组中位数与R与gate_verdict.json数值差为0，R=0.78025436116834<0.90通过零级抑制门，但core_cv非劣门失败（net_tto 0.1421751597081289>transfer 0.002647001432099231），判定ZERO_ORDER_SUPPRESSION_NOT_SUPPORTED；未放宽门限、未以诊断翻案，设备与锁已释放。
 <!-- provenance:end -->

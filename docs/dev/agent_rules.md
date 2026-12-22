@@ -1,14 +1,14 @@
 # Agent 规则细则（从根 AGENTS.md 移出）
 
-本文件承载根 [AGENTS.md](../AGENTS.md) 中引用细则的完整内容，根文件只保留索引与一句话要点。
+本文件承载根 [AGENTS.md](../../AGENTS.md) 中引用细则的完整内容，根文件只保留索引与一句话要点。
 
 ## 1. SLM 物理 2π 灰度
 
 - **从设备读取**：`Santec.get_wavelength_info()[1]`。1064 nm 典型读数 **993**。
 - **严格区分**：radian→gray 编码标度是 **1023**（硬件满量程），与设备读数 993 不是一回事。
-  决策记录见 [two_pi_grayscale_source_decision_20261119.md](two_pi_grayscale_source_decision_20261119.md)。
+  决策记录原在 `docs/dev/two_pi_grayscale_source_decision_20261119.md`，2026-12-20 的文档搬迁时已随流水账迁出 `docs/`（本树不再提供该文件）；结论以本节为准。
 - **#238 相关结论**：光学拟合简并、相位反演公式纠错（**勿用**归一化 e0n 的 cos 反演）、串扰不可判定，
-  见 [agent_notes_20261119.md](agent_notes_20261119.md) 与 [docs/slm/slm_lut.md](../slm/slm_lut.md) §10。
+  见 `report/<domain>/logs/daily/agent_notes_20261119.md`（流水账，2026-12-20 迁出 `docs/`）与 [../slm/slm_lut.md](../slm/slm_lut.md) §10。
 
 ## 2. 渲染层不把 CLI 校验错误当兜底
 

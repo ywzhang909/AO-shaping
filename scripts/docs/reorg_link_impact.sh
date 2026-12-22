@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only blast-radius report for the gated reorg (see docs/dev/reorg_plan_20261206.md).
+# Read-only blast-radius report for the gated reorg (see report/software-infra/logs/archive/reorg_plan_20261206.md).
 # For every file the move-planner would relocate -- phase A: agent_notes_*; phase B: the
 # data-collection preregs/checklists from issue_manifest.json (exploration srcs are NOT
 # relocatable, so excluded) -- grep the repo for inbound references and split them:

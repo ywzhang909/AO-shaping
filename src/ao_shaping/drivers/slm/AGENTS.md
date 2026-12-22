@@ -69,7 +69,7 @@ Santec.save_phase_to_csv(phase, dest)            # → WavefrontCorrection.save_
 > `SLM_Ctrl_ReadWL` 读相位表再换算）动态查询，不冻结为常量；它只作诊断/上报，
 > 与 rad→gray **编码标度**（配置 `[slm] two_pi_grayscale`，缺省 1023）严格分开。
 > 两个概念的区分与 fallback 策略见
-> [决策记录](../../../../docs/dev/two_pi_grayscale_source_decision_20261119.md)。
+> [决策记录](../../../../docs/dev/agent_rules.md)。
 
 > 详见 `tests/ao_shaping/drivers/slm/test_gray_csv.py` 与 `test_correction_csv.py`。
 
@@ -183,7 +183,7 @@ X 粗扫 tip 几乎不变 (+0.39→+0.22) 而 tilt 强线性 (+2.72→−1.50); 
 
 ## GUI CSV 相位加载与导出
 
-`multi_slm_controller.py` 的"从CSV加载相位"按钮走标准三步管线（详见 `docs/slm/slm_gui_manual.md` §5.7）：
+`multi_slm_controller.py` 的"从CSV加载相位"按钮走标准三步管线（详见 `../../../../docs/slm/slm_gui_manual.md` §5.7）：
 
 1. `slm.load_gray_from_csv(path)` — 驱动层格式校验（Y/X 标题、尺寸=PANEL_RES、值 0..1023）
 2. `Santec.csv_to_phase(path)` — 灰度 → 弧度制相位（静态，无硬件转换）

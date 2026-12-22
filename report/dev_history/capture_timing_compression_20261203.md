@@ -1,5 +1,10 @@
 # 单模 ABBA 采集时间压缩分析（2026-12-03）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线
+<!-- provenance:end -->
+
 > 结论来源：对 `data/debug/slm_transfer/b1_single_mode_train_20261203/manifest.json`（178 行，168 train + 10 calibration）的逐行时钟分解，
 > 以及对真实探针 npz 负载的离线写盘计时。全程只读；未占用 SLM、CCD 或激光，未修改任何原始采集数据。
 > 数据目录对应的采集已于 `2026-12-03T14:41:37Z` 正常释放设备锁（held_s=1277.236，released=true），本分析不涉及硬件。

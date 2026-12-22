@@ -18,7 +18,7 @@
 假死（只能手动重启），所以排队场景必须再加 `--post-acquire-delay-s 210`：拿到锁后持锁
 空等，间隔就不会被别的车道在"释放→我开启"之间插队压短
 （`scripts/slm/mil_transfer_rounds_20261130.py` 已实现该开关，口径并入
-`docs/dev/next_experiment_plan_20261203.md` §2.1 T-B）。
+`./next_experiment_plan_20261203.md` §2.1 T-B）。
 
 **设备不可达（`-10002 未找到USB设备`）不是锁冲突**：`lock_released=true` 且报 `SantecError ... -10002`
 时，先别重试 `open()` —— 反复 open 失败会继续压驱动板而不恢复枚举。判据是 Windows 侧枚举：

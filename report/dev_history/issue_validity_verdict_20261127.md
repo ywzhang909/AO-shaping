@@ -1,11 +1,21 @@
 # Transfer shaping / Model-in-loop issue 有效性判定与离线改进结论（2026-11-27）
 
 <!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/audit_p3_finite_difference_20261123.py`](../../scripts/slm/audit_p3_finite_difference_20261123.py)
+> **数据/关联脚本**: [`src/ao_shaping/utils/image/axis_order.py`](../../src/ao_shaping/utils/image/axis_order.py)
+> **数据/关联脚本**: [`scripts/slm/capture_issue247_238_probes_20261128.py`](../../scripts/slm/capture_issue247_238_probes_20261128.py)
+> **运行环境**: 判定主体为离线分析。新增证据来自本 session 已完成的三次实验窗口（光路六步探测 `verdict.state=ok`；x/y 光栅 `exit_code=0`；2026-11-27 的 A/B/C 单窗口、B dark 双窗口、B signal 双窗口；均单次打开/单次释放，激光全程未操作，S1 六帧未重采）。§4.3 只读这些已释放设备的冻结帧，不新增采集。
+> **说明**: 人工撰写；新增轴路由量化由 `axis_route_check.py`（临时分析脚本）对既有冻结数据计算，未改动任何判读源码。本文件是 2026-11-19 判定文档的续写，聚焦 transfer shaping 与 model-in-loop 改进点 issue。逐条判定的权威记录为对应 GitHub issue 置顶评论；本文件是仓库内可核对汇总。新增实测证据包括 §2 的轴路由跨会话对照、§4.1–§4.2 的 A/B/C 与暗/亮配对、§4.3 的离线重算；其余 issue 沿用前序离线判定并刷新下一步计划。关联数据：`report/shape_trials/s1_offline_judge_20261127/judgment.json`、`data/debug/xy_grating_scale/20261127_2030Z/measurement.json`。
+<!-- provenance:end -->
+
+**原始记录与复现限制**
+
 > **生成脚本**: 人工撰写；新增轴路由量化由 `axis_route_check.py`（临时分析脚本）对既有冻结数据计算，未改动任何判读源码。
-> **数据/关联脚本**: [`issue_validity_verdict_20261119.md`](issue_validity_verdict_20261119.md)（前序判定全文，本轮续写）；[`report/shape_trials/s1_offline_judge_20261127/judgment.json`](../../report/shape_trials/s1_offline_judge_20261127/judgment.json)；[`data/debug/xy_grating_scale/20261127_2030Z/measurement.json`](../../data/debug/xy_grating_scale/20261127_2030Z/measurement.json)；[`data/debug/slm_transfer/s1_verify_20261126_retry/plan.json`](../../data/debug/slm_transfer/s1_verify_20261126_retry/plan.json)。
+> **数据/关联脚本**: [`issue_validity_verdict_20261119.md`](issue_validity_verdict_20261119.md)（前序判定全文，本轮续写）；[`report/shape_trials/s1_offline_judge_20261127/judgment.json`](../../report/shape_trials/s1_offline_judge_20261127/judgment.json)；[`data/debug/xy_grating_scale/20261127_2030Z/measurement.json`](../../data/debug/xy_grating_scale/20261127_2030Z/measurement.json)；`data/debug/slm_transfer/s1_verify_20261126_retry/plan.json`（本地数据，未纳入版本控制）。
 > **运行环境**: 判定主体为离线分析。新增证据来自本 session 已完成的三次实验窗口（光路六步探测 `verdict.state=ok`；x/y 光栅 `exit_code=0`；2026-11-27 的 A/B/C 单窗口、B dark 双窗口、B signal 双窗口；均单次打开/单次释放，激光全程未操作，S1 六帧未重采）。§4.3 只读这些已释放设备的冻结帧，不新增采集。
 > **说明**: 本文件是 2026-11-19 判定文档的续写，聚焦 transfer shaping 与 model-in-loop 改进点 issue。逐条判定的权威记录为对应 GitHub issue 置顶评论；本文件是仓库内可核对汇总。新增实测证据包括 §2 的轴路由跨会话对照、§4.1–§4.2 的 A/B/C 与暗/亮配对、§4.3 的离线重算；其余 issue 沿用前序离线判定并刷新下一步计划。
-<!-- provenance:end -->
+
 
 ## 1. 逐条有效性判定（汇总）
 
@@ -498,6 +508,3 @@ A 映射按窗口冻结 + 采集前 `ramp_x` 轴路由断言（行向、`pitch�
 **限制**：两次窗口均为「行向」正常会话，只证明正常态稳定；S1 侧无完整寻址态 dump（历史未采），
 翻转的**直接**归因需在未来翻转会话复现时采 dump 与 `addressing_fingerprint` 对照。本轮不据此关闭 #247
 （维持有效、不关闭）。
-
-
-

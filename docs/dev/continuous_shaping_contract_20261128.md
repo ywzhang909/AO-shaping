@@ -216,7 +216,7 @@ class SessionHardwareBench(HardwareBench):   # 复用页 3 硬件实现，不改
 - 命令（逐车道，不跑全量；本机 `scipy.fft(workers=-1)` 会挂起）：
   `.venv/Scripts/python.exe -m ruff check <本车道文件>`
   `.venv/Scripts/python.exe -m pytest tests/ao_shaping/gui/slm/test_continuous_shaping.py --import-mode=importlib -q`
-- 代码遵守 `docs/dev/coding_conventions.md`（Python 3.12+、绝对导入、类型注解、日志）。
+- 代码遵守 `./coding_conventions.md`（Python 3.12+、绝对导入、类型注解、日志）。
 - 全程不得打开 SLM/CCD/激光；完成后在总结中写明「未占用设备」与验证命令、退出码。
 
 ## 10. 首轮实测暴露的口径缺陷（2026-11-28，优先于任何再次实验运行）
@@ -288,4 +288,4 @@ class SessionHardwareBench(HardwareBench):   # 复用页 3 硬件实现，不改
    **2026-12-01 补**：`control_grid` 默认只服务于「历史基线逐位不变」。**新会话一律
    `command_panel_layout="center_padded"`**，并把该字段、命令网格尺寸与原子数组哈希写进
    采集记录与检查点。统一口径见
-   [unified_shaping_measurement_standard_20261201.md](unified_shaping_measurement_standard_20261201.md) §2.1。
+   [unified_measurement_standard.md](../beam_shaping/unified_measurement_standard.md) §2.1。

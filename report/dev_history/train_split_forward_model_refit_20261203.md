@@ -1,5 +1,10 @@
 # Train 划分下的物理预测模型更新与帧稳定性结果分析（2026-12-03）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线
+<!-- provenance:end -->
+
 > 状态：**离线分析完成，物理预测重拟合阻塞，经验响应矩阵已重建**。
 > 数据：`data/debug/slm_transfer/b1_single_mode_train_20261203`（168 train + 10 calibration，探针全部 train）。
 > 派生产物：`data/debug/slm_transfer/b1_single_mode_train_20261203/derived/refit_R_20261203/`（refit_R.npz / results.json / summary.md）。

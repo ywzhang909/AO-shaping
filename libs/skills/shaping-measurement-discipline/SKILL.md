@@ -1,7 +1,7 @@
 ---
 name: shaping-measurement-discipline
 version: 0.1.0
-description: "The repeatedly-validated measurement verdicts and recurring mis-read traps for SLM beam-shaping: the three non-interchangeable energy denominators, n_eff (not 'rank'), center_padded delivery layout, 1023-vs-993 grayscale, counts-vs-counts/ms, session-frozen zero-order center, and the supersession ledger (which historical number is current best). Use when writing or reviewing any shaping report/verdict, when a number is about to be quoted, or when a historical result looks contradictory. Distills docs/dev/unified_shaping_measurement_standard_20261201.md §6/§8 (multi-round verdicts)."
+description: "The repeatedly-validated measurement verdicts and recurring mis-read traps for SLM beam-shaping: the three non-interchangeable energy denominators, n_eff (not 'rank'), center_padded delivery layout, 1023-vs-993 grayscale, counts-vs-counts/ms, session-frozen zero-order center, and the supersession ledger (which historical number is current best). Use when writing or reviewing any shaping report/verdict, when a number is about to be quoted, or when a historical result looks contradictory. Distills ../../../docs/dev/unified_shaping_measurement_standard_20261201.md §6/§8 (multi-round verdicts)."
 ---
 
 # 整形测量口径纪律与反复验证结论
@@ -9,7 +9,7 @@ description: "The repeatedly-validated measurement verdicts and recurring mis-re
 **目的**：把「怎么说、怎么算、拿哪一个数」一次定死，避免不同分母/窗口/单位被互相代入，
 并把**多轮反复出现、易被误读为矛盾**的结论按取代关系归档。
 
-**唯一口径源**：[`docs/dev/unified_shaping_measurement_standard_20261201.md`](../../../docs/dev/unified_shaping_measurement_standard_20261201.md)
+**唯一口径源**：[`../../../docs/dev/unified_shaping_measurement_standard_20261201.md`](../../../docs/beam_shaping/unified_measurement_standard.md)
 ＋ [`ao-diffraction-efficiency`](../ao-diffraction-efficiency/SKILL.md)（三分母细则）。本文不新增阈值。
 
 ## 0. 五个反复踩到的错误（出现即结论作废）

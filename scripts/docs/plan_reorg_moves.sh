@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only planner for the docs reorg (see docs/dev/reorg_plan_20261206.md).
+# Read-only planner for the docs reorg (see report/software-infra/logs/archive/reorg_plan_20261206.md).
 # Prints the EXACT `git mv` list for the two provenance-free phases and a preflight
 # that flags any candidate whose basename has FUNCTIONAL (non-comment) code refs.
 # It NEVER moves anything and never edits files: safe to run at any time.
@@ -33,8 +33,8 @@ for d in "${!DOM[@]}"; do
 done | sort -t/ -k4
 
 echo
-echo "### PHASE 2 — prereg/checklist (docs/dev) -> docs/dev/plans/  (issue_manifest.json, provenance-free)"
-jq -r '.plans[] | select(.created==true or .binding=="none" or .binding=="multi") | .src as $s | .file as $f | "git mv \"\($s)\" \"docs/dev/plans/\($f)\""' "$MANIFEST" 2>/dev/null
+echo "### 历史检查项：现行一次性计划写入 report/<domain>/logs/plans/  (issue_manifest.json, provenance-free)"
+jq -r '.plans[] | select(.src | startswith("report/")) | .src' "$MANIFEST"
 echo
 echo "### preflight for phase-2 sources (functional refs only)"
 jq -r '.plans[].src' "$MANIFEST" 2>/dev/null | while read -r s; do

@@ -1,13 +1,12 @@
 # 相机在环 nuisance 校准离线审计、修复与下一轮准入判定（2026-12-22）
 
 <!-- provenance:start -->
-> **生成脚本**: [`scripts/slm/target_phase_citl_next_round_20261222.py`](../../../scripts/slm/target_phase_citl_next_round_20261222.py)
-> **复现命令**:
-> `python -m pytest tests/ao_shaping/scripts/test_citl_nuisance_calibration_20261222.py -q`
-> `python data/debug/citl_nuisance_calibration_20261222/replay_frozen_metrics.py`
-> `python scripts/slm/target_phase_citl_next_round_20261222.py --mode dry-run`
-> **数据/关联脚本**: [`scripts/slm/target_phase_inversion_20261210.py`](../../../scripts/slm/target_phase_inversion_20261210.py)、[`tests/ao_shaping/scripts/test_citl_nuisance_calibration_20261222.py`](../../../tests/ao_shaping/scripts/test_citl_nuisance_calibration_20261222.py)、[`data/debug/target_phase_bench_capture_20261209/run_20261210T020143Z/capture_manifest.json`](../../../data/debug/target_phase_bench_capture_20261209/run_20261210T020143Z/capture_manifest.json)
-> **运行环境**: 离线（只读已落盘采集产物与冻结 checkpoint，未占用 SLM、CCD、激光，未申请采集锁）
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/target_phase_citl_next_round_20261222.py`](../../../scripts/slm/target_phase_citl_next_round_20261222.py)
+> **数据/关联脚本**: [`scripts/slm/target_phase_inversion_20261210.py`](../../../scripts/slm/target_phase_inversion_20261210.py)
+> **数据/关联脚本**: [`tests/ao_shaping/scripts/test_citl_nuisance_calibration_20261222.py`](../../../tests/ao_shaping/scripts/test_citl_nuisance_calibration_20261222.py)
+> **运行环境**: 离线；无设备会话、无采集锁，未打开SLM/相机；以已落盘帧与冻结结果重放，产物在data/debug/citl_nuisance_calibration_20261222/。
+> **说明**: 相机在环nuisance校准离线审计、修复与下一轮准入判定；离线重放脚本位于data/debug/citl_nuisance_calibration_20261222/。离线与仿真复核，非实测；冻结判据与结论未改，准入NO_GO。
 <!-- provenance:end -->
 
 ## 摘要

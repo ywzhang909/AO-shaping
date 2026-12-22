@@ -433,6 +433,18 @@ B3/B4 始终比配置多 1 次调用（潜规划开销），单步延迟约为 B
 - **调用预算**：24 至 96 次区间内 JEPA 不占优，并且差距随预算扩大。更大预算或更长时间尺度不在本文结论范围内。
 - **数据规模**：JEPA 编码器为 1–4 M 参数级的缩小规模复现；不存在能覆盖更大规模的证据。
 
+### 8.3 迁移诊断的图示
+
+![冻结权重的仿真到实测迁移诊断](figures/fig12.png)
+
+图12：冻结权重的仿真到实测迁移诊断。左：A6 的一步潜空间误差对动作不敏感，真实、零与置换动作三组点挤在 10⁻⁷ 附近，与恒等映射相差约 4—5 个数量级；中：bench 修正前向把参考距离与闭环起始目标压到更接近实测的水平；右：同一固定像差下三种方法在三种物理下的 24 次调用增益，bench 物理下全部落在噪声量级。所有新口径仅作诊断，与冻结判据并列，不构成翻案。
+
+![迁移诊断的证据底板](figures/fig13.png)
+
+图13：迁移诊断的证据底板。上：重建 80 µm 目标窗上的实测指标——目标窗内能量、变异系数、与目标的相关——每个形状的 seed 与 final 几乎重合；下左：三种物理下同一固定像差的 24 次调用闭环目标，bench 物理下三条曲线互相缠绕，无可分辨的方法分离；下右：整形光量只有同曝光平场的 0.19，光量限制在真机上成立。所有新的扣减与门控口径仅作诊断，与冻结判据并列，不构成翻案。
+
+两张图都只展示已经落盘的冻结诊断行，不新增实验、不重算指标。
+
 ---
 
 ## 9. 局限
@@ -505,6 +517,9 @@ $env:PYTHONPATH='src'
 .venv/Scripts/python.exe scripts/ml/jepa/analyze_budget_scaling.py \
   --root data/debug/jepa/budget_scaling_task_b \
   --out report/shape_trials/jepa_budget_scaling_20261221
+
+# 图12–13：从冻结 sim2real 诊断产物生成绘图简报（只读，不重跑仿真）
+.venv/Scripts/python.exe scripts/ml/jepa/paperdraw_briefs.py
 ```
 
 ### 10.3 产物与证据链
@@ -520,6 +535,8 @@ $env:PYTHONPATH='src'
 | 补充报告 | `report/shape_trials/jepa_offline_supplement_20261219/README.md` |
 | 独立复核 | `report/shape_trials/jepa_offline_verification_20261219/README.md` |
 | 预算扩展报告 | `report/shape_trials/jepa_budget_scaling_20261221/README.md` |
+| sim2real 迁移诊断报告 | `report/shape_trials/jepa_sim2real_20261221/README.md` |
+| 图12–13 的冻结行 | `data/debug/jepa/sim2real_20261221/`（`probe.json`、`dm.json`、`shapes.json`） |
 | 原始行与配置 | `data/debug/jepa/`（各运行目录的 `config.json` 逐项登记划分、权重与 SHA-256） |
 | 冻结权重 | `report/shape_trials/jepa_offline_supplement_20261219/weights/` |
 

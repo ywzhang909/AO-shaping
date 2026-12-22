@@ -1,5 +1,10 @@
 # 闭环逐轮归因：r02 实测最优、r03–r07 不再改善（2026-11-28）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线
+<!-- provenance:end -->
+
 **会话**：`data/debug/closed_loop_timing_20261128_fix_validation`（8 轮、6 次 refit 全 `promoted`、0 `failed`，`state=stopped`，停止原因「连续 5 轮候选未被接受」）
 **复现脚本**：`scripts/slm/attribute_closed_loop_rounds_20261128.py`
 **复现产物**：`report/shape_trials/closed_loop_r02_attribution_20261128/attribution.json`

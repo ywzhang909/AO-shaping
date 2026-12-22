@@ -36,7 +36,7 @@ REPORT_DIR = REPO / "report"
 SYNC = REPO / "scripts" / "sync_report_provenance.py"
 
 sys.path.insert(0, str(REPO))
-from scripts._common.provenance import REPORTS, render_index, script_link
+from scripts._common.provenance import LOG_PREFIXES, REPORTS, render_index, script_link
 
 
 def test_index_resolves_reports_from_repository_root(monkeypatch):
@@ -223,7 +223,7 @@ def _report_markdown() -> list[Path]:
         p
         for p in sorted(REPORT_DIR.rglob("*.md"))
         if p.relative_to(REPO).as_posix() not in skip
-        and "/logs/" not in p.relative_to(REPO).as_posix()
+        and not p.relative_to(REPO).as_posix().startswith(LOG_PREFIXES)
     ]
 
 

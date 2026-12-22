@@ -2,7 +2,7 @@
 
 **版本**: v1.2（2026-10-19）
 **范围**: `src/ao_shaping/gui/slm/multi_slm_controller.py` + `shaping_controls.py` + `bench_settings.py`
-**配套**: 完整按钮时序见 `docs/slm/slm_gui_manual.md`；本文件是操作层设计，手册是实现层
+**配套**: 完整按钮时序见 `./slm_gui_manual.md`；本文件是操作层设计，手册是实现层
 
 ---
 
@@ -243,7 +243,7 @@ SLM N 设置 [expander, expanded]        ← 工作条件
 | 4 | `multi_slm_controller.py` | 保存配置/保存 CSV 拆出独立「保存」expander |
 | 5 | `multi_slm_controller.py` | 区名：「设置相位」改「一次下发」，「周期切换」改「持续任务：周期切换」 |
 | 6 | `multi_slm_controller.py` | 文件头 doc 引用断链修复（`docs[docs/slm_gui_manual.md]` 指向不存在的根路径） |
-| 7 | `docs/slm/slm_gui_manual.md` | Session State Schema 补登 10 个漏项（widget 键、`camera_pixel_um`、自动探测状态键） |
+| 7 | `./slm_gui_manual.md` | Session State Schema 补登 10 个漏项（widget 键、`camera_pixel_um`、自动探测状态键） |
 
 ### v1.1（2026-10-16，本轮）
 
@@ -254,8 +254,8 @@ SLM N 设置 [expander, expanded]        ← 工作条件
 | 7 | `multi_slm_controller.py` | 相机像元间距控件 /「探测」按钮 / `auto_check_camera_pixel_um` 告警整体搬进 `bench_settings` 并从「相机工具」删除；侧栏改调 `render_bench_settings()` |
 | 8 | `tests/ao_shaping/gui/slm/test_bench_settings.py`（新） | 37 项：session key 契约、pending-flush（含"必须抛异常而非吞掉"）、三态与恢复探测值、差异阈值、`WindowSize` 真值/兜底与缓存、曝光与步长校验、`bench_busy` 使控件 disabled、摘要卡、`geometry_region_mismatch`、`merge_bench_values` |
 | 9 | `tests/ao_shaping/gui/slm/test_shaping_session_contract.py`（新） | 27 项：`with_slm_ownership` 三步与异常路径、`shaping_session` 复用 CM、目标/窗口交叉校验、复用几何 region 不一致、验证集探针 0 的拦截、上限放开逐项断言、快照写入 `params.json`、按钮 disabled |
-| 10 | `docs/slm/slm_gui_manual.md` | §8 重写：新增 §8.1（侧栏光路区块 + 三态 + pending-flush）与 §8.2（主区固定顺序 + 上限对照表）；§4 Session State 补登全部新键 |
-| 11 | `docs/slm/slm_gui_operation_map.md` | §1 补判据 5、§2 清单 1/4/5 改位置、新增 #28/#29、§4 目标布局与 §4.1 根因分析、新增路线 5「换光路」、§6 变更清单 |
+| 10 | `./slm_gui_manual.md` | §8 重写：新增 §8.1（侧栏光路区块 + 三态 + pending-flush）与 §8.2（主区固定顺序 + 上限对照表）；§4 Session State 补登全部新键 |
+| 11 | `./slm_gui_operation_map.md` | §1 补判据 5、§2 清单 1/4/5 改位置、新增 #28/#29、§4 目标布局与 §4.1 根因分析、新增路线 5「换光路」、§6 变更清单 |
 
 **不变更**：`shaping_session` 语义（停 toggle、释放/重取句柄、异常只上屏一次）；
 `_sync_slm_session_state` / `_release_slm_handle` / `_reacquire_slm_handle` / `_safe_set_state`；
@@ -273,8 +273,8 @@ SLM N 设置 [expander, expanded]        ← 工作条件
 | 4 | `shaping_controls.py` | 删除主区 `defocus_trim_fragment` + `_dispatch_defocus` + `_gs_base_phase` 缓存，改为只读状态行，消除"拖动滑块触发整页 rerun、面板丢失"的回归 |
 | 5 | `tests/ao_shaping/drivers/slm/test_phase_overlay.py`（新） | 10 项：叠加在 LUT 前/后、灰度空间、与底相位叠加、resize 后全板覆盖、set/get 副本独立 |
 | 6 | `tests/ao_shaping/gui/slm/test_defocus_trim.py`（重写） | 20 项：三态焦距、纯函数非累积、开关门控推送、断连不动、越界中心不崩、widget 顺序（推荐值按钮先于焦距输入） |
-| 7 | `docs/slm/slm_gui_manual.md` | §8.3 新增「离焦叠加（发送管线 T4 叠加层）」；§4 Schema 替换旧 `defocus_rad/_focal_mm/_apply_defocus_btn/_clear_defocus_btn` 为新键 |
-| 8 | `docs/slm/slm_gui_operation_map.md` | §2 清单 T4 新增 #20-22（启用/推荐值/焦距+细调）并全量重编号至 32；§4 目标布局 + 路线 4 增补离焦步骤；§6 增 v1.2 变更清单 |
+| 7 | `./slm_gui_manual.md` | §8.3 新增「离焦叠加（发送管线 T4 叠加层）」；§4 Schema 替换旧 `defocus_rad/_focal_mm/_apply_defocus_btn/_clear_defocus_btn` 为新键 |
+| 8 | `./slm_gui_operation_map.md` | §2 清单 T4 新增 #20-22（启用/推荐值/焦距+细调）并全量重编号至 32；§4 目标布局 + 路线 4 增补离焦步骤；§6 增 v1.2 变更清单 |
 
 **根因**：旧版离焦是整形完成后主区的一次性滑块（fragment），拖动触发整页 rerun 且面板丢失；
 改为驱动层 `set_phase_overlay` 承载的 T4 全局叠加层，与底相位同机制（`_apply_slm_overlays` 单一真源），

@@ -2,13 +2,14 @@
 
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
-> **复现命令**:
-> `python scripts/slm/pinn_sim2f_pupil_gate_offline_20261220.py --out data/debug/pinn_pipeline_audit_20261222/sim2f_pupil_gate --device cpu`
-> `python scripts/slm/pinn_single_model_onsite_entry_20261222.py dry-run --plan data/debug/pinn_onsite_adapter_20261220/comparison_plan.json --out data/debug/pinn_single_model_onsite_entry_20261222/dry_run`
-> `python scripts/slm/pinn_single_model_onsite_entry_20261222.py simulate --plan data/debug/pinn_onsite_adapter_20261220/comparison_plan.json --out data/debug/pinn_single_model_onsite_entry_20261222/simulate`
-> **数据/关联脚本**: [`scripts/slm/pinn_sim2f_pupil_gate_offline_20261220.py`](../../../scripts/slm/pinn_sim2f_pupil_gate_offline_20261220.py)、[`scripts/slm/pinn_onsite_adapter_20261220.py`](../../../scripts/slm/pinn_onsite_adapter_20261220.py)、[`scripts/slm/pinn_single_model_onsite_entry_20261222.py`](../../../scripts/slm/pinn_single_model_onsite_entry_20261222.py)、[`tests/ao_shaping/slm/test_pinn_onsite_adapter_20261220.py`](../../../tests/ao_shaping/slm/test_pinn_onsite_adapter_20261220.py)、[`tests/ao_shaping/slm/test_pinn_sim2f_pupil_gate_offline_20261220.py`](../../../tests/ao_shaping/slm/test_pinn_sim2f_pupil_gate_offline_20261220.py)、[`tests/ao_shaping/slm/test_pinn_single_model_onsite_entry_20261222.py`](../../../tests/ao_shaping/slm/test_pinn_single_model_onsite_entry_20261222.py)
-> **运行环境**: 离线；仅读取已落盘数据与结果表，不打开SLM/USB/相机、不枚举设备、不申请采集锁、不运行任何上机采集
-> **说明**: PINN 单模型离线链路修复、在机适配采集门禁收紧与下一轮单模型上机入口建设。全部指标为离线或合成流程结论，非机上结论；本轮设备停机，未执行上机采集，上机前置门禁仍为 NO_GO。
+> **数据/关联脚本**: [`scripts/slm/pinn_sim2f_pupil_gate_offline_20261220.py`](../../../scripts/slm/pinn_sim2f_pupil_gate_offline_20261220.py)
+> **数据/关联脚本**: [`scripts/slm/pinn_onsite_adapter_20261220.py`](../../../scripts/slm/pinn_onsite_adapter_20261220.py)
+> **数据/关联脚本**: [`scripts/slm/pinn_single_model_onsite_entry_20261222.py`](../../../scripts/slm/pinn_single_model_onsite_entry_20261222.py)
+> **数据/关联脚本**: [`tests/ao_shaping/slm/test_pinn_onsite_adapter_20261220.py`](../../../tests/ao_shaping/slm/test_pinn_onsite_adapter_20261220.py)
+> **数据/关联脚本**: [`tests/ao_shaping/slm/test_pinn_sim2f_pupil_gate_offline_20261220.py`](../../../tests/ao_shaping/slm/test_pinn_sim2f_pupil_gate_offline_20261220.py)
+> **数据/关联脚本**: [`tests/ao_shaping/slm/test_pinn_single_model_onsite_entry_20261222.py`](../../../tests/ao_shaping/slm/test_pinn_single_model_onsite_entry_20261222.py)
+> **运行环境**: 离线；不打开SLM/USB/相机、不枚举设备、不申请采集锁；仅离线与合成流程，产物在data/debug/pinn_pipeline_audit_20261222/与data/debug/pinn_single_model_onsite_entry_20261222/。
+> **说明**: PINN单模型离线链路修复、在机采集门禁收紧与下一轮上机入口。全部为离线或合成流程结论，非实测；上机前置门禁仍NO_GO。
 <!-- provenance:end -->
 
 | 维度 | 取值 |

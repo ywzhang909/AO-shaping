@@ -111,7 +111,7 @@ ponytail 说"按职责拆，不按行数拆"，但本仓库有防回长的锁：
 删行/拆函数后**三处必须一起更新**，缺一 CI 红或锚失效：
 1. `module_size_baseline.json` 对应模块重钉到实测（用 `wc -l` 或 `check_module_size.py` 现值）。
 2. `test_issue205_function_shape.py` 被拆函数的 span/嵌套天花板按新函数集重钉。
-3. 行号锚文档：`docs/dev/call_graph_wiki/**`、`docs/slm/**`、`TODO.md` 里
+3. 行号锚文档：`../../../../docs/dev/call_graph_wiki/**`、`../../../../docs/slm/**`、`TODO.md` 里
    指向被改文件的 `:NN` 行号锚（`git log` 找拆分 commit，对照 `file.py:NN` 引用）。
 
 **教训（b162 "漂移重钉"）**：`45e06487` 净 −765 行后 6 处 wiki + 4 处 live-doc

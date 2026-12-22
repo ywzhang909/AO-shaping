@@ -181,7 +181,7 @@ class MyDriver(Device):
 > `--slm_wavelength` 默认 0 = 询问设备实际编程的波长，不假设某台 SLM，已满足"保留
 > 配置文件默认行为"。`993`/`998` 只是 1064/532 nm 的**典型设备读数**，运行时一律经
 > `Santec.get_wavelength_info()[1]` 动态查询，不作为冻结常量硬编码；两个概念（物理
-> 2π 灰度 vs rad→gray 编码标度 1023）的区分见 [决策记录](../../../docs/dev/two_pi_grayscale_source_decision_20261119.md)。
+> 2π 灰度 vs rad→gray 编码标度 1023）的区分见 [决策记录](../../../docs/dev/agent_rules.md)。
 
 ### SLM 故障排查 (详细见 [slm/AGENTS.md](slm/AGENTS.md))
 

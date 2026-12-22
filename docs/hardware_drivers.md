@@ -121,7 +121,7 @@
   - `open()` 方法已重构为子方法 (`_apply_config_params`, `_load_correction`, `_setup_wavelength`)，逻辑更清晰
   - 波前误差矫正通过独立 `WavefrontCorrection` 类管理（CSV加载→异常点检测→矫正映射图）
   - 矫正数据自动按优先级加载: `__init__` 显式指定 > 配置文件 > 默认路径
-  - **CSV 相位加载与导出**（`multi_slm_controller.py` GUI）：加载格式为 1200×1920、值 0~1023、首行/首列为 `Y/X` 索引；管线为 `load_gray_from_csv`（驱动层格式校验）→ `csv_to_phase`（灰度→弧度）→ `display_phase`（`create_phase_from_array()` 弧度→灰度+矫正+LUT+平移），与 GUI 预览共用同一路径保证字节级一致。导出使用 `Santec.save_phase_to_csv(phase_rad, destination)`，数据区为弧度值并保留 `Y/X` 行列索引，目标可为路径、`BytesIO` 或文本流；导出文件不能交给灰度加载管线。详见 `docs/slm/slm_gui_manual.md`。
+  - **CSV 相位加载与导出**（`multi_slm_controller.py` GUI）：加载格式为 1200×1920、值 0~1023、首行/首列为 `Y/X` 索引；管线为 `load_gray_from_csv`（驱动层格式校验）→ `csv_to_phase`（灰度→弧度）→ `display_phase`（`create_phase_from_array()` 弧度→灰度+矫正+LUT+平移），与 GUI 预览共用同一路径保证字节级一致。导出使用 `Santec.save_phase_to_csv(phase_rad, destination)`，数据区为弧度值并保留 `Y/X` 行列索引，目标可为路径、`BytesIO` 或文本流；导出文件不能交给灰度加载管线。详见 `slm/slm_gui_manual.md`。
 
 > **⚠️ SLM 平场灰度生成注意事项**
 >

@@ -6,13 +6,13 @@
 > | 内容 | 位置 |
 > |---|---|
 > | **未完成项（43 条）** | GitHub issue，标题带原 ID（`[H-14] ...` / `[R-44] ...`） |
-> | **已完成档案（§3.1 / §4 / §5，1625 行）** | [`docs/dev/todo_archive.md`](docs/dev/todo_archive.md) |
+> | **已完成档案（§3.1 / §4 / §5，1625 行）** | [`report/software-infra/logs/daily/todo_archive.md`](report/software-infra/logs/daily/todo_archive.md) |
 >
 > 拆分的判据不是篇幅，是**用途**：未完成项需要 assignee / 阻塞关系 / 检索
 > （§6 的硬件轨道写明 *H-19 与 H-9 合并做、H-14 复扫必须在 H-19 之后* ——
 > 这在 issue 的 blocked-by 关系里是原生的，一张 markdown 表格表达不了）；
 > 而档案是**决策证据**，它的作用是阻止未来的重复动作（详见
-> [archive 头部](docs/dev/todo_archive.md#为什么要分开)）。
+> [archive 头部](report/software-infra/logs/daily/todo_archive.md#为什么要分开)）。
 >
 > **⚠️ 两者没有合并进 `README.md`。** README 是用户手册且被
 > `tests/ao_shaping/test_conventions.py` 归为 `_LIVE_DOCS`
@@ -24,8 +24,8 @@
 ## 怎么用这个文件
 
 - **找一件要做的事** → 下面三节的表格 → 点进对应 issue。
-- **想知道某条结论为什么是这样** → `docs/dev/todo_archive.md`（§ 编号与旧账本一致）。
-- **全仓按 ID 的引用**（`AGENTS.md`、`docs/issues_report.md`、`report/**`、
+- **想知道某条结论为什么是这样** → `report/software-infra/logs/daily/todo_archive.md`（§ 编号与旧账本一致）。
+- **全仓按 ID 的引用**（`AGENTS.md`、`report/software-infra/logs/daily/issues_report.md`、`report/**`、
   代码注释、测试 docstring 里的 `TODO.md R-20` / `H-11` / `R-37` …）
   指的是**内容**，不是行号 ⇒ 本表与 archive 合起来仍能解析它们。
   已完成项的 ID 直接引 archive 对应小节。
@@ -52,7 +52,7 @@
 | H-24 | 方形家族进 `hwdataset` 会换 `fov_px` ⇒ `far_field_padding` 标定必须重扫 | [#41](https://github.com/ywzhang909/AO-shaping/issues/41) |
 | **H-32** | **`--w-loggrad` 结构项已落地但未实验验收**。离线全绿（`utils/` 992、`wfless/` 626、sim 端到端 `J≠shape`）；6 类候选里只落地这 1 类，2 类早已存在、3 类否决（附实测数字）⇒ [`report/pib_loss_terms/README.md`](report/pib_loss_terms/README.md)。**⚠️ 它不能修复不收敛**（H-14 已证瓶颈是慢漂移），故默认 `0.0`。验收请在 **δ=0.05** 这类「有信号但被漂移污染」的档位做，**勿用 0.0005**（梯度信号本身在噪声下）。**待开 issue** | — |
 | **H-33** | 🔴 **GS → Zernike 拟合 → SPGD 匀化阶数扫描：代码已就绪并合入 `banckend`，但「多少阶 Zernike 才能复现 GS 整形」只能在实验系统回答**。采集 [`scripts/slm/run_gs_refine_zernike_sweep.py`](scripts/slm/run_gs_refine_zernike_sweep.py)（Stage A 跑一次 `slm_gs_refine` 留全历史 → Stage B 按 `n_max` 拟合 GS 最优相位 → Stage C 在系数上跑 SPGD，逐阶独立记录）；计划 **H0~H12** 见 [`report/shape_trials/gs_refine/gs_refine_zernike_hardware_plan.md`](./report/shape_trials/gs_refine/gs_refine_zernike_hardware_plan.md)。**仿真已确立（硬件无关）**：拟合残差随 `n_max` 单调不增（8 阶 0.0719→0.0385 rad，−46.5%）、`n_max=25`（351 模）不触发 `ZERNIKE_CLIP`、`--lr 0` 复现步长拒绝失效、能量守卫非瓶颈。**仿真答不了本条**：数字孪生 GS 物理预测模型未标定 ⇒ `best_phase`≈平场（`max\|c\|` 各阶恒 0.0142 rad），且阶数间**不可排序**（跨阶 PIB 极差 0.0046 / CV 极差 0.0039 ≈ 单轮 SPGD 抖动 0.0010~0.0035）⇒ 报告据此**拒绝**给出「最优阶数」。**两个 P0 硬门**：① GS 对比择优 —— GS 打不过平场即**停止**，先查 `--camera-pixel-um` / `--beam-radius-px` / 面板配准；② 噪声地板 σ —— 它是后续一切判据的分母，σ 与阶数差同量级则排序**物理上不可判**，须如实报告。核心科学项 = **H6**（Zernike 在**远场**复现了多少 GS 效果，`fit_rms` 只是相位空间代理）。⚠️ `fit_rms` **只在同一次 run 内跨阶可比**（换 `--n-max` / `--max-energy-loss` 会改变 Stage A 相位 0.008~0.012 rad，根因未查明）。**已知未做**：SPGD 预算放大（E1）在仿真下需 300 epoch 被砍，「不改善是预算不足还是物理上限」未答 → 列为 H-7 项 | — 待开 issue（正文已提交于 `report/shape_trials/gs_refine/gs_refine_zernike_hardware_plan.issue.md`；**API 被网络中间人拦截，无法从本机创建**，见 H-14 下方同类记录） |
-| **H-34** | 🔴 **物理预测模型迁移学习：结构化 ±Zernike 主动探针（替代盲探）+ `zernike_block` 分层微调 + 可微迭代在线训练集扩展**。方案与实验计划（帧预算 512 帧可压缩至 176、P0 离线辨识先行、P1 至 P6 判定表）见 [`report/shape_trials/physical_refine/forward_model_transfer_plan_20261104.md`](./report/shape_trials/physical_refine/forward_model_transfer_plan_20261104.md)；issue [#229](https://github.com/ywzhang909/AO-shaping/issues/229) 已按本报告更新为可执行方案（热启动、几何对齐、模态辨识、块微调、在线扩充五步 + 验收标准） | [#229](https://github.com/ywzhang909/AO-shaping/issues/229) |
+| **H-34** | 🔴 **物理预测模型迁移学习：结构化 ±Zernike 主动探针（替代盲探）+ `zernike_block` 分层微调 + 可微迭代在线训练集扩展**。方案与实验计划（帧预算 512 帧可压缩至 176、P0 离线辨识先行、P1 至 P6 判定表）见 `report/shape_trials/physical_refine/forward_model_transfer_plan_20261104.md`；issue [#229](https://github.com/ywzhang909/AO-shaping/issues/229) 已按本报告更新为可执行方案（热启动、几何对齐、模态辨识、块微调、在线扩充五步 + 验收标准） | [#229](https://github.com/ywzhang909/AO-shaping/issues/229) |
 
 > ⚠️ **H 编号说明（2026-10-19 复核）**：上两条原为 H-25/H-26，已重编为 **H-32/H-33**。
 > 2026-10-16 的硬件验收批次在 GitHub 上**已占用** H-25~H-31 号段
@@ -113,7 +113,7 @@
 > 也已删除（2026-10-20，#138 —— 实测**零生产导入方**、零测试导入方，仅一处
 > 按模块字符串枚举的测试引用，已随之更新）⇒ 下面各条改动**只需改
 > `slm_zernike_pib.py` 一处**，历史「改一处必须同时改副本」的约束已失效。
-> 副本盘点见 [archive §5.17](docs/dev/todo_archive.md)。
+> 副本盘点见 [archive §5.17](report/software-infra/logs/daily/todo_archive.md)。
 
 | ID | 摘要 | issue |
 |---|---|---|
@@ -139,7 +139,7 @@
 | ~~R-44~~ | ✅ **已修**（commit `7284dc1f`，2026-10-07）：`cosin` 分支原为 `lr * cos(pi*e/E) + 1e-6` —— 是**半波**不是退火，`cos` 在 `E/2` 变号使 `1e-6` 地板失效，后半程喂给优化器 `-lr + 1e-6`（满幅反向，不是小步）。改为教科书退火 `1e-6 + (lr-1e-6)*(1+cos(pi*e/E))/2`，与 `optimizer.wf.rms_by_zernike.cosine_annealing_lr(lr_min=1e-6)` **逐式相同**：epoch 0 = `lr`、`epoch==epochs` = 地板、单调不增、恒正。测试 `test_adam.py`（29 项）钉死该契约（ positivity / monotone / floor），旧「钉住负值」测试已替换。⚠️ `optimizer/wfless/*` 的同名 `learning_schedule(power_radius, …) -> (lr, delta)` 是**另一个函数**（SPGD 自适应），不在本条范围 | [#54](https://github.com/ywzhang909/AO-shaping/issues/54) |
 
 > **旧账本 §2.2 的 R-30 / R-31 两行是陈旧的** —— 它们实际已于 2026-10-03 完成
-> （见 [archive §5.1](docs/dev/todo_archive.md)），但表格未同步更新。**不要**为它们开 issue。
+> （见 [archive §5.1](report/software-infra/logs/daily/todo_archive.md)），但表格未同步更新。**不要**为它们开 issue。
 
 ### 2.3 `tools/slm/` CLI 层重构
 
@@ -226,7 +226,7 @@ ao_shaping/__init__.py ─lazy/shim─→ sim.*
 | ID | 摘要 | issue |
 |---|---|---|
 | ~~F-4~~ | ✅ **决策已定（2026-10-14）：保留 `src/ml/` 为独立顶层包，不迁移**（依赖方向是 ml→主包，torch 可选性靠 PEP-562 惰性隔离已验证，迁移 155 文件零收益）。`gsnet_runner.py` 顶层 `from ml...` 属 GSNet 专用 runner、被 `_LAZY_RUNNERS` 惰性加载，`import ao_shaping.runners` 不拖 torch，**无需改动** | [#55](https://github.com/ywzhang909/AO-shaping/issues/55) |
-| F-5 | `docs/issues_report.md` §11 代码规范整改。**已重新扫描（2026-10-04），原文数字低估 5～14 倍** ⇒ 建议按切片做。**切片 1 已完成（2026-10-14）：`src/ao_shaping` + `scripts` 41 个文件补齐 `from __future__ import annotations`（tests 67 与 `__init__.py` 39 有意跳过）** → archive §5.36；**切片 #2 print→loguru 已收口**（2026-11-18：AST 复扫库内调试 print 归零，余 30 处全为 CLI/机器协议 stdout 并被双向守卫钉死，见 `test_src_print_calls_stay_within_cli_contract_allowlist` 与 issues_report §11.1 修订）；**切片 #3 宽泛 except 实质已由 #174 收口**（未标注盲捕棘轮 = 0，逐处判定）；**切片 #4 大文件** = `check_module_size.py` 棘轮门禁已上线（增量必红，存量按基线跟踪），长函数拆分另轨 #205/b166 终判 | [#56](https://github.com/ywzhang909/AO-shaping/issues/56) |
+| F-5 | `report/software-infra/logs/daily/issues_report.md` §11 代码规范整改。**已重新扫描（2026-10-04），原文数字低估 5～14 倍** ⇒ 建议按切片做。**切片 1 已完成（2026-10-14）：`src/ao_shaping` + `scripts` 41 个文件补齐 `from __future__ import annotations`（tests 67 与 `__init__.py` 39 有意跳过）** → archive §5.36；**切片 #2 print→loguru 已收口**（2026-11-18：AST 复扫库内调试 print 归零，余 30 处全为 CLI/机器协议 stdout 并被双向守卫钉死，见 `test_src_print_calls_stay_within_cli_contract_allowlist` 与 issues_report §11.1 修订）；**切片 #3 宽泛 except 实质已由 #174 收口**（未标注盲捕棘轮 = 0，逐处判定）；**切片 #4 大文件** = `check_module_size.py` 棘轮门禁已上线（增量必红，存量按基线跟踪），长函数拆分另轨 #205/b166 终判 | [#56](https://github.com/ywzhang909/AO-shaping/issues/56) |
 | F-10 | ✅ 已解决 (2026-10-13)：单因子改写其实**已于 2026-10-02 落地** (commit `284fbb5`)，`sim/AGENTS.md` 第 3/4 条与代码已对齐 (第 4 条改为「已落地」)。`report/oopao_impact/oopao_impact_report/report.md` 的 1.068/2.628 是改写前旧公式 (commit `5e12fa2`) 的实测值，随公式变更现已不可复现，须重跑生成器更新 | [#57](https://github.com/ywzhang909/AO-shaping/issues/57) |
 | F-11 | ✅ **已收口 (2026-10-25)**：三路序列号对应**两台 SLM**（用户 2026-10-05 定论"实验室有 532/1064 两台"，关闭 #58 时定调"保留配置文件默认行为即可"）：SLM#1 = **22030108 @1064nm 2π=993**（唯一读数，权威）；532nm 台 = **23020026 @532nm 2π=998**（2026-09-16 起各报告一致）；**22030102** 为 532nm 台 09-15 标定 session 的早期读数（`daily_2026-09-15.md` §9 明文"⚠️ 与前几轮 22030102 不同"，09-16 起统一 23020026），2π=998 两读数一致系 532nm 台属性。结论已回写 `drivers/AGENTS.md` 硬件表（新增 SLM#2 行 + 引用规则）；代码侧 `slm-gs-refine --slm_wavelength` 默认 0=询问设备波长保持不变，满足定调。532nm 台物理序列号的最终设备端核对（needs-hardware）不再阻塞，如需对 532nm 台做设备端序列号复核可另开 issue | [#58](https://github.com/ywzhang909/AO-shaping/issues/58) |
 | F-12 | 🔴 **焦面标定常数三方不一致**：`5021/Λ` / 7400–7600 / 主张 10954。⚠️ 2.2 µm 像元推得 ~7557 而非 10954 ⇒ **三方无一是已验证的** | [#59](https://github.com/ywzhang909/AO-shaping/issues/59) |
@@ -250,7 +250,7 @@ ao_shaping/__init__.py ─lazy/shim─→ sim.*
 
 ---
 
-## 5. 已完成 → [`docs/dev/todo_archive.md`](docs/dev/todo_archive.md)
+## 5. 已完成 → [`report/software-infra/logs/daily/todo_archive.md`](report/software-infra/logs/daily/todo_archive.md)
 
 **87% 的原账本在这里**（1625 行正文 + 42 行头部说明，§ 编号不变）。它不是变更日志的礼貌性副本，
 每一条都是**一次决策的证据**，作用是**阻止未来的重复动作** ——
@@ -1205,7 +1205,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
       切成 14 格，而分隔行与数据行一致为 12 格）—— 拿表头当基准会把**责任行**判反。
       只报"写入格数 > 声明格数"的行；**少于**声明是合法的（GFM 补齐短行、行尾 `|` 可省略），刻意不报。
     - **手维护文档 5 处，全部修掉，三种不同成因**：
-      ① 行内代码里的裸 `|` **照样切列**：`docs/architecture.md` 的 `|E|`、`docs/dev/todo_archive.md` 的
+      ① 行内代码里的裸 `|` **照样切列**：`docs/architecture.md` 的 `|E|`、`report/software-infra/logs/daily/todo_archive.md` 的
         `[spgd|ga]`、`scripts/README.md` 的 `--protocol(file|objective)` ⇒ 转义成 `\|`；
       ② `TODO.md` 里**两行挤在同一物理行**（`… | ✅ || ~~R-57~~ | …`，缺换行）⇒ 拆回两行；
       ③ `TODO.md` 四列表把留档说明放成了**第五格** ⇒ 并回第四格（不是转义问题）。
@@ -1433,7 +1433,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
       `git ls-files`），扫 31 份活文档得 **6 条**：4 条行号在范围内、**0 条越界**、2 条路径已迁走
       （`utils/wfs_utils.py`、`utils/pattern_helper.py`）。下限时限只能设 4，一改排版就碎；
       按本仓既有纪律（`_ALLOWED_UNRESOLVED` 注释：**没有待豁免的真实声明就别加豁免**）不值得建。
-    - **那 2 条也不是缺陷**：`docs/issues_report.md` 开头就声明「**本报告已严重过时**…§1~§3 引用的
+    - **那 2 条也不是缺陷**：`report/software-infra/logs/daily/issues_report.md` 开头就声明「**本报告已严重过时**…§1~§3 引用的
       行号都需要重新扫描，实施前请勿直接引用」，且**同一个表格格里已自注新路径**
       （「2026-10-01：该文件现已迁至 `utils/wavefront/wfs_utils.py`，行号已漂移」）。
       快照 + 就地更正 ⇒ 不动它，也不因此把它加进 `_HISTORICAL_DOCS`：`_is_historical()` 的唯一消费者是
@@ -1611,7 +1611,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
       **rc=2** `can't open file '/workspace/scripts/ml/sr…'`。⚠️ **诚实边界**：PowerShell 本身没执行过
       （本机无 Windows 也无 `pwsh`），验证的是**调用语义**而非那层 shell。
     - **顺带修的两处同族陈旧引用**：`scripts/README.md` 里 `src/ao_shaping/tools/slm/slm_zernike_sweep_probe.py`
-      → 实际是 `src/ao_shaping/tools/zernike/sweep_probe.py`；`docs/paper_gs_refine_experiment.md`
+      → 实际是 `src/ao_shaping/tools/zernike/sweep_probe.py`；`report/papers/paper_gs_refine_experiment.md`
       复现命令 `python scripts/replay_gs_refine_hw.py` → `python scripts/slm/replay_gs_refine_hw.py`。
       另修 `scripts/_common/provenance.py` 两条 `note` 里的陈旧路径，并重跑
       `scripts/sync_report_provenance.py`（更新 2 处 header，`--check` 报 `check: clean`）。
@@ -1627,7 +1627,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
       **533 条调用声明 / 0 缺陷** ⇒ 不需要凭空发明豁免。反空转下限取 `_MIN_INVOCATION_CLAIMS = 400`。
     - **验收（两侧差分，数目精确对上）**：把**改过的守卫**拷进**未修的 HEAD worktree**
       ⇒ 报**恰好 7 条**：5 条来自 `src/ml/train.py` 的 docstring、2 条来自活文档
-      （`scripts/README.md`、`docs/paper_gs_refine_experiment.md`）—— 一次运行同时证明
+      （`scripts/README.md`、`report/papers/paper_gs_refine_experiment.md`）—— 一次运行同时证明
       **docstring 与文档两个面都有牙**；修后工作树 **0 条**。再注入一条全新假路径
       ⇒ **8 条**且指名，证明它不是在复述历史。全量 `test_conventions.py` **44 passed / 1 skipped**。
     - **顺手挖出一个未来会炸的语法错误**：新守卫 `ast.parse` 全部 **1238** 个跟踪 .py，
@@ -1682,7 +1682,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
       路径引用必须在 git 索引里」——484 个 token 中 6 个未跟踪，逐个裁定后**只有 1 个**是真缺陷
       （`scripts/README.md:2930`，本项已修），其余 5 个都合法：`docs/drivers_architecture.md:822` 的
       `newbrand.py` 是「如何新增驱动」的**假设文件名**；`src/calculators/CYLON_CONVERSION_SUMMARY.md:9`
-      的 `gerchberg_saxton.py` 讲的正是**它已变成 `.pyx`**；`docs/issues_report.md` 三处是登记当时的路径。
+      的 `gerchberg_saxton.py` 讲的正是**它已变成 `.pyx`**；`report/software-infra/logs/daily/issues_report.md` 三处是登记当时的路径。
       机器判据分不清「假设」「已改名的历史记录」与「笔误」⇒ 与第 32、36 项同类，不建守卫。
     - **再记三次仪表化自伤**：(1) `_UNEMITTED_FINAL_SECTIONS` 与 `REPORTS` 都是**带注解赋值**，
       我**第三次**只匹配 `ast.Assign`，于是 dry-run 报 `entries = 0` 的**假绿灯**（0 缺陷看着像干净）——
@@ -1752,7 +1752,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
       归一化后落在 git 索引里；含 `*` `<` `>` 的模板名跳过。零容忍，反空转下限
       `_MIN_CMD_SCRIPT_CLAIMS = 200`（实测 297）。
     - **范围为何不含正文**（与第 32、36 项同一堵墙）：把活文档的正文与代码块合起来普查，416 条路径声明里
-      6 条不解析，但**其中 5 条是合法的** —— `docs/issues_report.md:27/29/101` 是登记当时确实正确的旧路径
+      6 条不解析，但**其中 5 条是合法的** —— `report/software-infra/logs/daily/issues_report.md:27/29/101` 是登记当时确实正确的旧路径
       （日期化记录），`docs/drivers_architecture.md:822` 的 `src/ao_shaping/drivers/ccd/newbrand.py` 是
       「如何新增驱动」的**假设文件名**。把它们纳入守卫等于逼人篡改正确记录 ⇒ 本守卫只管**可执行声明**
       （shell 代码块里的路径），正文一概不管。
@@ -2740,7 +2740,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
        **31 insertions / 13 deletions**；CI 钉版 ruff **0.15.12** 全绿。
 
 66. ✅ **术语门禁被上游论文改版触发：统一脚本连行内代码里的被禁词也一并改写，所以直接跑 `--apply` 会把文本改坏**（2026-10-26）：
-     - **来路**：第 65 条 rebase 后门禁报 **1 个文件 / 2 行**，在 `docs/paper_gs_refine_experiment.md`，由上游 `00637811`（论文 v4.7）引入。我记录的残留 grep 模式串在该文件**零命中** ⇒ 权威是脚本与术语表左列，不是我背下来的模式。
+     - **来路**：第 65 条 rebase 后门禁报 **1 个文件 / 2 行**，在 `report/papers/paper_gs_refine_experiment.md`，由上游 `00637811`（论文 v4.7）引入。我记录的残留 grep 模式串在该文件**零命中** ⇒ 权威是脚本与术语表左列，不是我背下来的模式。
      - **关键陷阱：门禁转绿不等于文本正确**。我用脚本自身的 `transform()` 先打印它打算怎么改，实测它对**行内代码同样改写** —— 连我引用规则文本的那段 code span 也被替换，把「实验实验」这类损坏直接写进正文。所以本次**手工按规范改写**那两行，不跑 `--apply`。
      - **我自己踩到的绕行失败**：先想用反引号把被禁词包成行内代码绕过去 —— 无效（上一条已证）；而且那次包裹在已有 code span 里又插了一层反引号，**套嵌**把 markdown 弄坏，两条 bullet 已重写。正确做法：本条**不写出被禁词本身**，一律以术语表登记号 **T-66** 指代 —— TODO.md 不在术语表 §2 的 DO-NOT-TOUCH 集合内，写出来门禁就会再红一次（实测 4 行）。
      - **规范不是我发明的**：术语表对「区别于仿真 sim」这一义项已给出 canonical 形式 **实验（硬件实测）**，改写用的就是它，不是新词（AGENTS 要求新词先登记；这里是既有规则的组合词实现）。
@@ -2932,7 +2932,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
               grep 整个文件**零命中**；`main.py:106` 是空行，注册从 109 开始（`combined` 在 120）。那个
               「106」来自我会话摘要里**另一份工作树**的 AGENTS 副本 ⇒ 摘要里的文档断言不能当作当前工作树
               的事实，必须重新 grep。
-     - **残留 3 条全在同一文件，而该文件自己已经声明失效**：`docs/issues_report.md` 开头写明
+     - **残留 3 条全在同一文件，而该文件自己已经声明失效**：`report/software-infra/logs/daily/issues_report.md` 开头写明
               「本报告已严重过时（2026-10-01 复核）……§1~§3 引用的行号都需要重新扫描，实施前请勿直接引用」，
               并把当前可信总账指向 `TODO.md`。那三条正是它点名的 §1~§3 行号（`utils/wfs_utils.py`、
               `utils/pattern_helper.py`、`gs_hologram_runner.py` 都已不在树内）⇒ **改它就是篡改一份
@@ -2941,7 +2941,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
               空行与注释行**不算**缺陷（人写散文引到邻近注释是合法的）；第 70 条「必须落在定义头部」只适用
               于生成式页面的 `source:` 字段，不能外推到散文。
      - **决定：零改动**（record-only）。若日后要把「活文档引用必须可解析」升成守卫，前置条件是先把
-              `docs/issues_report.md` 归入 `_HISTORICAL_DOCS` —— 那是豁免清单的治理决定，留给你拍板
+              `report/software-infra/logs/daily/issues_report.md` 归入 `_HISTORICAL_DOCS` —— 那是豁免清单的治理决定，留给你拍板
               （与第 66-67 条对术语表 / 统一引擎的同一处置口径：我不动单一事实源的登记流程）。
 
 73. ✅ **同一个环境变量有两种大小写拼法，而代码里三处读的正是那个没有任何地方会设置的名字 —— 它一直静默地忽略配置**（2026-10-26）：
@@ -2986,7 +2986,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
               走的表格里写路径）加活文档的行。`CHANGELOG.md` 与 `_HISTORICAL_DOCS` 排除 —— changelog 的职责正是
               写下它删掉了什么。
      - **普查量与分类**：可解析引用 **361** 条 ⇒ 指向索引外 **20** 条 ⇒ 其中 **11 条是自我声明的历史**
-              （`docs/issues_report.md` 3 条 = 第 72 条那份冻结记录；`generate_inverse_design_report.py` 2 条已在
+              （`report/software-infra/logs/daily/issues_report.md` 3 条 = 第 72 条那份冻结记录；`generate_inverse_design_report.py` 2 条已在
               `_removed_note()` 里写明实验作废；`generate_fouriergsnet_pipeline_report.py` 3 条是自带日期的
               2026-09-22 快照，其测试已在 `baefba2d` 删除；`fbef1926` 删除的运行器 1 条；`pib_exit_safety` 家族
               2 条 = 让 provenance 守卫长期红的那条根因），**9 条是真失效引用**。
@@ -3036,7 +3036,7 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
               `main.py <命令>` 调用复测：57 条调用、**0** 条指向未注册命令。CI 钉版 ruff **0.15.12** 全绿；
               六个改动文件 AST 解析通过。
      - **遗留（待你拍板）**：11 条自我声明的历史引用要不要整体归入 `_HISTORICAL_DOCS`
-              （`docs/issues_report.md`、fouriergsnet 内嵌快照）；`generate_fouriergsnet_pipeline_report.py` 的
+              （`report/software-infra/logs/daily/issues_report.md`、fouriergsnet 内嵌快照）；`generate_fouriergsnet_pipeline_report.py` 的
               自带日期快照要不要加「其中测试已删除」注记（加注记等于改动一份有日期的记录）；`pib_exit_safety`
               家族缺的究竟是脚本还是报告，只有原作者能定。
 
@@ -3836,11 +3836,11 @@ slm_zernike_pib.py:1813`（2026-10-30 复核 `6b52f34c` #44 净 −4 行后由 `
 - **纠正一个我此前一直引用的错数**：旧聚合器正则漏两行小结，本子树真实基线是 **55 个文件小结 / 1081 passed / 2 skipped / 0 failed**（不是 53 / 994）。
 - 回归口径升级：per-file 模式**不打印文件名**，只比总数会漏掉"一个文件多一个用例、另一个少一个"。改为比**有序 (passed, skipped, failed) 三元组序列**：55 个位置**逐元素一致**，两条 `SKIPPED` 按文件与理由也一致。另 conventions 69/1、runners 554/25、optimizer/wf 156/1 全绿。
 - wiki 这次**无需重生成**：被钉的引用指向 runner 入口（`slm_shaping_runner.py:464`）而非 optimizer 内部，重生成产生**空 diff**（核对而非假设），行号守卫仍绿。
-- **但另一类行号引用没有守卫**（重钉提交 905493ce）：call-graph 守卫只走 `docs/dev/call_graph_wiki/**`，而 `docs/slm/pre_run_characterization.md`、`TODO.md`、`docs/issues_report.md` 里手工维护的 `path:NNN` 会**静默漂移**。本次修 6 处：`set_reference_center(pos_center)` 1787→1870；`BaseException` 退出清理 1355→1497（3 处引用）；`--max_peak` 判定点 1585-1605→**1793-1803**（区间按门控块真实边界取，不是把旧窗口整体平移）；`IDEAL_SPOT_RADIUS` 导入 108→109——**这条不是 #44 造成的**，是并行 lane `b11c4f04` 在导入块上方加了一条 `zernike_calc` 导入，归因写进注记以免下一个人去追错的改动。
-- 已知残留（有意不动）：`docs/dev/todo_archive.md` 与 TODO.md 已划删历史行里的 5 处旧钉号属历史记录，按"不覆盖旧历史"约定保留；其中 `:721` 如今恰好落在新建 dataclass 的字段行上，是**巧合而非命中**——这正是该类引用需要守卫的理由。
+- **但另一类行号引用没有守卫**（重钉提交 905493ce）：call-graph 守卫只走 `docs/dev/call_graph_wiki/**`，而 `docs/slm/pre_run_characterization.md`、`TODO.md`、`report/software-infra/logs/daily/issues_report.md` 里手工维护的 `path:NNN` 会**静默漂移**。本次修 6 处：`set_reference_center(pos_center)` 1787→1870；`BaseException` 退出清理 1355→1497（3 处引用）；`--max_peak` 判定点 1585-1605→**1793-1803**（区间按门控块真实边界取，不是把旧窗口整体平移）；`IDEAL_SPOT_RADIUS` 导入 108→109——**这条不是 #44 造成的**，是并行 lane `b11c4f04` 在导入块上方加了一条 `zernike_calc` 导入，归因写进注记以免下一个人去追错的改动。
+- 已知残留（有意不动）：`report/software-infra/logs/daily/todo_archive.md` 与 TODO.md 已划删历史行里的 5 处旧钉号属历史记录，按"不覆盖旧历史"约定保留；其中 `:721` 如今恰好落在新建 dataclass 的字段行上，是**巧合而非命中**——这正是该类引用需要守卫的理由。
 
 **2026-10-27 · 012ee64b · 给活表格的手工钉引用加 tripwire（#44 后续；重钉本身见 905493ce）**
-- 起因：#44 搬移代码后，`docs/slm/pre_run_characterization.md`、`TODO.md`、`docs/issues_report.md` 里 **6 处**手工 `path:NNN` 钉号静默漂移，只能人肉重钉；call-graph 的引用守卫只管 `docs/dev/call_graph_wiki/**`，管不到它们。
+- 起因：#44 搬移代码后，`docs/slm/pre_run_characterization.md`、`TODO.md`、`report/software-infra/logs/daily/issues_report.md` 里 **6 处**手工 `path:NNN` 钉号静默漂移，只能人肉重钉；call-graph 的引用守卫只管 `docs/dev/call_graph_wiki/**`，管不到它们。
 - **先测再写，测出来的结论是"不要做全仓门禁"**：markdown 全树 **710 处** `path:NNN`、分布 82 个文件；两个活表格里只有 **19 处**同行带有可反查校验的代码 token；另有 **7 处**故意写 `原 :NNN` 指向已迁移/删除的文件（行内自己标注历史）。对这种总体加 CI 门禁只会产出噪声，并教会下一个人不信任门禁。所以守卫只覆盖**已知会动的锚点**，且把期望语句显式写出。
 - **我自己的两版失败设计（值得记，都是同一类错）**：① 第一版用文本启发式"猜"哪行文档对应哪个锚点 → 5 条误报；② 第二版用 `\d+(?!-)` 解析数字，在 `1793-1803` 上**回溯成 `179`**。两者都是本轮反复在批评的事：**检查器量的不是被检查对象**。
 - 最终形态（无推断）：登记表按"文档行定位符 + 源文件 + 期望语句"三元组，要求**每个匹配行**上钉的号集合与该语句当前行号集合**相等**；区间只取起点（块末行不是稳定锚）；每条登记语句必须在源文件**唯一出现**——`IDEAL_SPOT_RADIUS,` 有 5 处，所以把导入的缩进写进语句才算唯一。
@@ -6148,7 +6148,7 @@ dev 组下限 `>=0.15.12` **之下**，等于 CI 跑一个本机开发者根本�
 | `report/slm_pib_bench/pib_bench_report/report.md` | 2026-09-30 | slm-pib 实验系统下一步 | → §1.3 |
 | `report/slm/bench/bench_calibration_20261001.md` | 2026-10-01 | 稳定化判据 | → H-18 |
 | 代码注释 ×4 | 2026-09-17 ~ 09-25 | runner 待测清单 | → §1.1 |
-| `docs/issues_report.md` §10/§11 | 2026-05-26 | 架构建议 + 新增扫描 | → F-4 / F-5 |
+| `report/software-infra/logs/daily/issues_report.md` §10/§11 | 2026-05-26 | 架构建议 + 新增扫描 | → F-4 / F-5 |
 | `OBJECTIVE_TARGET_SHAPE_MERGE_PLAN.md` | 2026-09-26 | objective/target_shape 合并 | ✅ 已落地 → archive §5 |
 | 代码结构审计（4 路并行 + 1 次分叉评审） | 2026-10-06 | 函数归属 / 重复实现 / 叶子层违规 | → **§7**（issue #50、#61–#74、#77、#78） |
 
@@ -6319,7 +6319,7 @@ JSON/文件读写）且异常谱系可由代码本身确定时，才收窄为具
 就产出「实现在线实现过」这类不通中文。真正的缺陷比我原写的窄而具体：**候选选择无上下文**。
 
 实测污染面（本轮扫得，未修）：全仓 47 个入库文件 / 63 处含「在线实现」，多数是历史上正常的
-T-30 应用，但确有语义错置，例如 `docs/paper_gs_refine_experiment.md` 多处「流程首次在线实现」
+T-30 应用，但确有语义错置，例如 `report/papers/paper_gs_refine_experiment.md` 多处「流程首次在线实现」
 （原意为流程首次走通）、`docs/dev/agent_notes_20261127.md:255`「已在线实现」、
 `docs/dev/next_hw_plan_optical_path_reuse_gate_trial_20261124.md:36`「试在线实现过」。
 归属判定：这属**术语表 T-30 右列候选的选词决策**（正确默认应为「验证通过」一类），

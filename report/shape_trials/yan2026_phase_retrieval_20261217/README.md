@@ -2,7 +2,7 @@
 
 <!-- provenance:start -->
 > **生成脚本**: [`scripts/phase_retrieval/build_report.py`](../../../scripts/phase_retrieval/build_report.py)
-> **复现命令**: `.venv\Scripts\python.exe scripts\phase_retrieval\build_report.py`
+> **复现命令**: `.venv/Scripts/python.exe scripts/phase_retrieval/build_report.py`
 > **数据/关联脚本**: [`scripts/phase_retrieval/build_evidence_index.py`](../../../scripts/phase_retrieval/build_evidence_index.py)
 > **数据/关联脚本**: [`scripts/phase_retrieval/train_phasegan.py`](../../../scripts/phase_retrieval/train_phasegan.py)
 > **数据/关联脚本**: [`scripts/phase_retrieval/evaluate_phasegan.py`](../../../scripts/phase_retrieval/evaluate_phasegan.py)

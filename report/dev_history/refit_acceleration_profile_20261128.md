@@ -1,5 +1,10 @@
 # 闭环 refit 加速：离线分解与方案（2026-11-28）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线
+<!-- provenance:end -->
+
 **范围**：`OnlineTransferAdapter.refit`（`src/ao_shaping/gui/slm/closed_loop_shaping.py:871`）的单次成本分解，
 以及由此给出的加速方案与等价性口径。本轮**离线完成**，未占用 SLM / 相机 / 激光。
 改动落在三处：计时脚本（A）、`closed_loop_shaping.py` 的 `refit` 与适配器载荷缓存（B、C）、

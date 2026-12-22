@@ -1,5 +1,13 @@
 # 传统GS相位恢复族冻结三指标离线审计与下一轮上机入口准备报告
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/gs_family_frozen_audit_20261222.py`](../../../scripts/slm/gs_family_frozen_audit_20261222.py)
+> **数据/关联脚本**: [`tests/ao_shaping/slm/test_gs_family_frozen_audit_20261222.py`](../../../tests/ao_shaping/slm/test_gs_family_frozen_audit_20261222.py)
+> **运行环境**: 离线；无设备会话、无采集锁，未打开SLM/相机；定标与重放在本机CPU完成，产物在data/debug/gs_family_frozen_audit_20261222/。
+> **说明**: 传统GS相位恢复族冻结三指标离线审计与下一轮上机入口准备。链路验证为仿真，非实测；冻结判据与结论未改，上机准入NO-GO。
+<!-- provenance:end -->
+
 ## 摘要
 
 本轮为纯离线审计与工具补齐，未打开SLM、相机或USB设备，未枚举设备、未改网卡、未申请采集锁、未执行任何上机采集。审计覆盖传统GS相位恢复族的实现、既有实测与仿真证据、失败根因和覆盖缺口，并建立统一冻结三指标离线复算器与真实transfer shaping final相位盘对照。

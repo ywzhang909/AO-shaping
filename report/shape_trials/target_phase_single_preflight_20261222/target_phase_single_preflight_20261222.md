@@ -1,13 +1,14 @@
 # 目标远场到 SLM 相位的可微反演：离线复核与单模型上机前置门禁（2026-12-22）
 
 <!-- provenance:start -->
-> **生成脚本**: [`scripts/slm/target_phase_single_preflight_20261222.py`](../../../scripts/slm/target_phase_single_preflight_20261222.py)
-> **复现命令**:
-> `python scripts/slm/target_phase_single_preflight_20261222.py verify-offline --results data/debug/offline_sota_bench_20261210/results.json --out data/debug/target_phase_offline_audit_20261222`
-> `python scripts/slm/target_phase_single_preflight_20261222.py preflight --capture-manifest data/debug/target_phase_offzero_20261211/live/capture_manifest.json --pupil-summary data/capture/halfplane_boundary_20261215_y/summary.json --out data/debug/target_phase_offline_audit_20261222`
-> **数据/关联脚本**: [`scripts/slm/target_phase_inversion_20261210.py`](../../../scripts/slm/target_phase_inversion_20261210.py)、[`scripts/slm/offline_sota_bench_20261210.py`](../../../scripts/slm/offline_sota_bench_20261210.py)、[`src/ao_shaping/utils/wavefront/pupil_gate.py`](../../../src/ao_shaping/utils/wavefront/pupil_gate.py)
-> **运行环境**: 离线（纯读已落盘采集产物与结果表，不占用 SLM/CCD/激光，不导入设备驱动、不申请采集锁）
-> **说明**: 对「可微前向 + 梯度反演」方法的离线对账，以及下一轮单模型上机入口的前置门禁复核。全部指标为**离线模型结论**，未扣减台基/零级，**非机上结论**；光瞳半径门禁直接复述冻结刀口判据，未新增或放宽阈值。本轮设备停机，未执行任何上机采集。
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/target_phase_single_preflight_20261222.py`](../../../scripts/slm/target_phase_single_preflight_20261222.py)
+> **数据/关联脚本**: [`scripts/slm/target_phase_inversion_20261210.py`](../../../scripts/slm/target_phase_inversion_20261210.py)
+> **数据/关联脚本**: [`scripts/slm/offline_sota_bench_20261210.py`](../../../scripts/slm/offline_sota_bench_20261210.py)
+> **数据/关联脚本**: [`tests/ao_shaping/scripts/test_target_phase_single_preflight_20261222.py`](../../../tests/ao_shaping/scripts/test_target_phase_single_preflight_20261222.py)
+> **数据/关联脚本**: [`src/ao_shaping/utils/wavefront/pupil_gate.py`](../../../src/ao_shaping/utils/wavefront/pupil_gate.py)
+> **运行环境**: 离线；无设备会话、无采集锁，未打开SLM/相机；只读冻结结果与已落盘帧，产物在data/debug/target_phase_offline_audit_20261222/。
+> **说明**: 目标远场到SLM相位可微反演的离线复核与单模型上机前置门禁。离线与仿真结论，非实测；四项前置缺口未裁决，准入NO_GO。
 <!-- provenance:end -->
 
 ## 摘要

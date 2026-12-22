@@ -95,8 +95,8 @@ git grep --no-index --exclude-standard -nE '(#|//|/[*]) ?(shortcut|ponytail):' s
 
 1. `scripts/_common/module_size_baseline.json` —— 对应模块行数重钉到实测（`check_module_size.py` 只允许降不允许涨）。
 2. `tests/ao_shaping/test_issue205_function_shape.py` —— 被拆函数的 span/嵌套天花板按新函数集重钉。
-3. 行号锚文档：`docs/dev/call_graph_wiki/**`、`docs/**`、`TODO.md` 里指向被改文件的 `:NN` 行号锚。
-   - 大改动后跑 `git log --oneline -3 -- <file>` 找拆分 commit，对照 `docs/dev/call_graph_wiki/` 与 `docs/slm/` 的 `file.py:NN` 引用，漂移的一并重钉。
+3. 行号锚文档：`../../../docs/dev/call_graph_wiki/**`、`docs/**`、`TODO.md` 里指向被改文件的 `:NN` 行号锚。
+   - 大改动后跑 `git log --oneline -3 -- <file>` 找拆分 commit，对照 `../../../docs/dev/call_graph_wiki/` 与 `../../../docs/slm/` 的 `file.py:NN` 引用，漂移的一并重钉。
    - 纯删行（无函数签名变化）一般只影响 1 和 3，不影响 2。
 
 **验证顺序**：改代码 → `ruff check` → 形状/约定守卫（`test_issue205_function_shape.py`、`test_conventions.py`）→ 受影响模块的逐文件测试（`AO_TEST_PER_FILE=1`）→ 棘轮 `check_module_size.py` 绿。

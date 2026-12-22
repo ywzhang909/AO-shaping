@@ -1,5 +1,14 @@
 # GSNet 混合相位监督审计与下一轮单模型上机入口离线验收报告
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/gsnet_single_model_entry.py`](../../../scripts/slm/gsnet_single_model_entry.py)
+> **数据/关联脚本**: [`tests/ao_shaping/scripts/test_gsnet_single_model_entry.py`](../../../tests/ao_shaping/scripts/test_gsnet_single_model_entry.py)
+> **数据/关联脚本**: [`tests/ao_shaping/ml/gsnet/test_hybrid_phase.py`](../../../tests/ao_shaping/ml/gsnet/test_hybrid_phase.py)
+> **运行环境**: 离线；无设备会话、无采集锁，未打开SLM/相机；只读已落盘帧与冻结结果，产物在data/debug/gsnet_single_entry_20261222/。
+> **说明**: GSNet混合相位监督审计与单模型上机入口离线验收。离线回归GO、上机NO_GO，本轮无新实测；冻结三指标口径与结论未改。
+<!-- provenance:end -->
+
 **日期：** 2026-12-22
 
 ## 摘要

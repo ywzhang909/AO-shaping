@@ -1,5 +1,10 @@
 # 硬件窗口 2026-11-20b：#247 几何采集 + #238 周期扫描（真实实验）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线
+<!-- provenance:end -->
+
 用户授权窗口（2026-11-20 21:2x–）。本轮**真实开设备**，与 `issue238_issue247_capture_scripts_20261120.md`（纯离线车道）区分。目录 `data/debug/hw_window_20261120b/`（唯一新 `--out`，`mkdir(exist_ok=False)`）。
 
 ## 0. 设备与纪律

@@ -216,7 +216,7 @@ runner 给出（见 §4）。
 - 实验报告（§3.2 是口径来源）：
   `report/shape_trials/multishape_scale/multishape_scale_live_20261028.md`
 - 同一条链的 CLI 入口：见下方命令（与本页共用 `execute_campaign`）
-- 实验系统配置侧栏：`docs/slm/slm_gui_manual.md`
+- 实验系统配置侧栏：`../../../slm/slm_gui_manual.md`
 
 ```bash
 python src/ao_shaping/main.py slm-transfer-shapes --out <目录> --shapes square --execute

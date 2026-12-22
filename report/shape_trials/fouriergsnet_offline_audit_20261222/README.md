@@ -11,13 +11,16 @@
 文档状态: 正式
 ---
 # FourierGSNet相位反演离线审计、冻结证据复核与下一轮单模型上机前置门禁（2026-12-22）
+
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
-> **数据/关联脚本**: [`scripts/phase_retrieval/gsnet_single_model_entry_20261222.py`](../../../scripts/phase_retrieval/gsnet_single_model_entry_20261222.py)、[`tests/ao_shaping/ml/phase_retrieval/test_gsnet_single_model_entry_20261222.py`](../../../tests/ao_shaping/ml/phase_retrieval/test_gsnet_single_model_entry_20261222.py)、[`scripts/phase_retrieval/gsnet_bench_fixes_20261221.py`](../../../scripts/phase_retrieval/gsnet_bench_fixes_20261221.py)
-> **复现命令**: 见正文「复现」一节；本轮全程离线，未打开SLM、相机，未枚举设备，未申请采集锁，未导入设备驱动。
-> **运行环境**: Python 3.12虚拟环境，离线；只读已落盘实测帧、冻结检查点与结果表。
-> **说明**: 本报告对FourierGSNet（含PhaseGAN六算法基线对照）做独立离线审计，并给出下一轮单模型上机入口与GO/NO_GO准入判定。全部整形与准入结论均为离线复核，不是机上结论；扣台基、扣零级口径只作诊断并列，不参与判定。待登记条目列于报告末尾，由主车道同步到共享索引与溯源登记。
+> **数据/关联脚本**: [`scripts/phase_retrieval/gsnet_single_model_entry_20261222.py`](../../../scripts/phase_retrieval/gsnet_single_model_entry_20261222.py)
+> **数据/关联脚本**: [`scripts/phase_retrieval/gsnet_bench_fixes_20261221.py`](../../../scripts/phase_retrieval/gsnet_bench_fixes_20261221.py)
+> **数据/关联脚本**: [`tests/ao_shaping/ml/phase_retrieval/test_gsnet_single_model_entry_20261222.py`](../../../tests/ao_shaping/ml/phase_retrieval/test_gsnet_single_model_entry_20261222.py)
+> **运行环境**: 离线；无设备会话、无采集锁，未打开SLM/相机；只读已落盘实测帧与冻结结果，产物在data/debug/gsnet_single_model_entry_20261222/。
+> **说明**: FourierGSNet独立离线审计（含PhaseGAN六算法基线对照）与下一轮单模型上机入口。全部整形与准入结论为离线复核及仿真复算，非机上实测；扣台基、扣零级仅作诊断并列，不参与判定；冻结负结论未推翻，上机准入NO_GO。
 <!-- provenance:end -->
+
 - 日期：2026-12-22
 - 审计对象：FourierGSNet的`recover_phase`能力（冻结认证能力）；`design_phase`已于2026-12-18判负并冻结，本轮不复审、不重测。
 - 对照基线：PhaseGAN六算法离线复现表；真实transfer整形终稿相位盘；零相位零假设；同采样仿真控制。

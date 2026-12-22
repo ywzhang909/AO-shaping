@@ -1,7 +1,7 @@
 ---
 name: gige-frame-drop-triage
 version: 0.1.0
-description: "Triage INCOMPLETE frame drops on a GigE camera (Daheng MER2-507-23GM) in a software-triggered closed loop: the bandwidth-vs-payload verdict, the cost-ordered L0 to L4 mitigation ladder, and the 'root cause is control-period vs SimFsm lag, not PID gain' finding. Use when a GigE capture returns INCOMPLETE / status=-1, when sizing ROI or frame rate against dropped frames, or before raising FSM control rate. The method doc stays at docs/dev/gige_soft_trigger_bandwidth.md; this skill is the do-it-only distillation."
+description: "Triage INCOMPLETE frame drops on a GigE camera (Daheng MER2-507-23GM) in a software-triggered closed loop: the bandwidth-vs-payload verdict, the cost-ordered L0 to L4 mitigation ladder, and the 'root cause is control-period vs SimFsm lag, not PID gain' finding. Use when a GigE capture returns INCOMPLETE / status=-1, when sizing ROI or frame rate against dropped frames, or before raising FSM control rate. The method doc stays at ../../../docs/dev/gige_soft_trigger_bandwidth.md; this skill is the do-it-only distillation."
 ---
 
 # GigE 软件触发闭环丢帧排障
@@ -9,7 +9,7 @@ description: "Triage INCOMPLETE frame drops on a GigE camera (Daheng MER2-507-23
 **目的**：GigE 相机全幅大 payload 下间歇 `INCOMPLETE` 时，按成本从低到高把带宽补齐，
 且**不误改成驱动**、**不误怪 PID 增益**。
 
-**唯一口径源（不改它）**：[`docs/dev/gige_soft_trigger_bandwidth.md`](../../../docs/dev/gige_soft_trigger_bandwidth.md)
+**唯一口径源（不改它）**：[`../../../docs/dev/gige_soft_trigger_bandwidth.md`](../../../docs/dev/gige_soft_trigger_bandwidth.md)
 ＋ `report/hardware_checks/daheng_camera_ae_trigger_fix_20261204.md`。本文只给判据与命令。
 
 ## 0. 一句话判据

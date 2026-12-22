@@ -48,7 +48,7 @@
 | 变异 | `mutator`（mutation testing） | `/opt/data/.venvs/ubmode/bin/mutator src/ao_shaping/... --test-command "..."` | 幸存者 mutant = 测试没覆盖到的行为；"覆盖未覆盖、杀死幸存者、删死代码" |
 
 > 说明：`crapper`/`dryer`/`mutator` 是**本地辅助门禁**（不在 GitHub Actions 硬门禁内，
-> 见 `docs/dev/ci_testing.md` 的 CI 现状节），用于在评审/扫描时给出客观的"该拆/该删/
+> 见 `./ci_testing.md` 的 CI 现状节），用于在评审/扫描时给出客观的"该拆/该删/
 > 该补测试"证据，替代纯主观判断。`crapper --no-coverage` 只算复杂度（不依赖覆盖率
 > 报告，最省事）；需要 CRAP 全值时加 `--use-existing-coverage` 并先跑一次
 > `./run_pytest.sh -- --cov=ao_shaping`。工具装在持久卷 `/opt/data/.venvs/ubmode`

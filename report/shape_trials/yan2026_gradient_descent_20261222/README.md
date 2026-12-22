@@ -5,8 +5,8 @@
 > **数据/关联脚本**: [`scripts/phase_retrieval/repro_gradient_descent_20261222.py`](../../../scripts/phase_retrieval/repro_gradient_descent_20261222.py)
 > **数据/关联脚本**: [`scripts/phase_retrieval/evaluate_phasegan.py`](../../../scripts/phase_retrieval/evaluate_phasegan.py)
 > **数据/关联脚本**: [`scripts/phase_retrieval/bench_gradient_descent_gate_20261222.py`](../../../scripts/phase_retrieval/bench_gradient_descent_gate_20261222.py)
-> **运行环境**: 纯离线；Python 3.13.2，PyTorch 2.14.0+cu132，NumPy 2.4.4；未打开SLM、USB、相机，未申请采集锁，未修改网卡
-> **说明**: 对Yan等（2026）六算法中梯度下降逐样本拟合的实现忠实性、冻结协议判定、上游默认迭代次数复现与真实迁移相位盘对照的独立审计；所有上机内容仅为下一轮准备与离线验真，本轮无设备采集。
+> **运行环境**: 离线；Python 3.13.2，PyTorch 2.14.0+cu132，NumPy 2.4.4；未打开SLM/USB/相机，未申请采集锁，未修改网卡。
+> **说明**: 对Yan等（2026）六算法中梯度下降逐样本拟合的实现忠实性、冻结协议判定、上游默认迭代次数复现与真实迁移相位盘对照的独立审计；本轮无设备采集，无新实测。
 <!-- provenance:end -->
 
 ## 摘要

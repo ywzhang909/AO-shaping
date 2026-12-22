@@ -17,7 +17,7 @@
 
 ## 从原方法论 reference 撤出的历史实例（仅作经验来源）
 
-无时效规则已迁入 `docs/slm/slm_mil_transfer_methodology.md`；下列是从原 `references/planning.md`、`references/experiment.md`、`references/reporting.md` 撤出的**特定会话实例**，保留在此作为证据链，不得当作当前设备的默认标定：
+无时效规则已迁入 `../../../../docs/slm/slm_mil_transfer_methodology.md`；下列是从原 `references/planning.md`、`references/experiment.md`、`references/reporting.md` 撤出的**特定会话实例**，保留在此作为证据链，不得当作当前设备的默认标定：
 
 - 曝光与几何：0.4/0.6 ms、50/100 ms、2.2 µm、1064 nm、Mono12（12 bit）；其中 2.2 µm、50 ms、Mono12 的实测语境见上表 `square1200` 与 `exploration` 报告。
 - 像素编码：历史 Daheng 数据在 `uint16` 容器中右对齐到 4095；当前设备格式必须先验证，不默认套用。

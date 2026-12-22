@@ -64,7 +64,7 @@ for i in "${TODO[@]}"; do
      '.plans[$idx].issue=$num | .plans[$idx].created=true' \
      "$MANIFEST" > "$TMP" && mv "$TMP" "$MANIFEST"
   if [[ -n "$file" ]]; then
-    echo "  -> created #${num}; add issue header to docs/dev/plans/${file}"
+    echo "  -> created #${num}; add issue header to report/<domain>/logs/plans/${file}"
   else
     echo "  -> created #${num}; exploration item, add back-link in ${src}"
   fi

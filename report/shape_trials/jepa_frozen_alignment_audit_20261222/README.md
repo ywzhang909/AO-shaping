@@ -1,5 +1,14 @@
 # JEPA 自监督表征与冻结相位/远场目标对齐审计
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/ml/jepa/audit_frozen_alignment.py`](../../../scripts/ml/jepa/audit_frozen_alignment.py)
+> **数据/关联脚本**: [`scripts/ml/jepa/single_model_entry.py`](../../../scripts/ml/jepa/single_model_entry.py)
+> **数据/关联脚本**: [`tests/ao_shaping/ml/jepa/test_frozen_metrics.py`](../../../tests/ao_shaping/ml/jepa/test_frozen_metrics.py)
+> **运行环境**: 离线；无设备会话、无采集锁，未打开SLM/相机；只读已落盘相位盘与冻结指标，产物在data/debug/jepa_offline_audit_20261222/。
+> **说明**: JEPA自监督表征与冻结相位/远场目标对齐审计。离线GO、上机NO-GO，冻结verdict=FAIL未翻案；无新实测，未用JEPA原生指标替代冻结门禁。
+<!-- provenance:end -->
+
 - 日期：2026-12-22
 - 范围：纯离线。不打开 SLM / 相机 / 激光，不枚举设备，不申请采集锁，不采集。
 - 判定口径：冻结三指标 EE_ROI、核心区 CV、Pearson 联合同向；阈值不放宽。

@@ -1,5 +1,5 @@
 # AO-Shaping 远期目标架构（分层 + 实验光路 + 人机环境闭环）
-# 规划来源：docs/dev/roadmap_multimodal_xai_20261130.md
+# 规划来源：report/roadmap_multimodal_xai_20261130.md
 # 渲染：node <drawio-skill>/scripts/cli.js docs/diagrams/ao_shaping_target_architecture.yaml docs/diagrams/ao_shaping_target_architecture.png --use-desktop
 meta:
   title: AO-Shaping 自适应光学整形系统 · 远期目标架构

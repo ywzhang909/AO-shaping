@@ -1,5 +1,13 @@
 # 牛顿–拉夫逊相位拟合离线复核与下一轮上机入口准备报告
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/phase_retrieval/newton_raphson_offline_20261222.py`](../../../scripts/phase_retrieval/newton_raphson_offline_20261222.py)
+> **数据/关联脚本**: [`tests/ao_shaping/ml/phase_retrieval/test_newton_raphson_offline_20261222.py`](../../../tests/ao_shaping/ml/phase_retrieval/test_newton_raphson_offline_20261222.py)
+> **运行环境**: 离线；无设备会话、无采集锁，未打开SLM/相机；冻结协议仿真与已落盘数据重放，产物在data/debug/yan2026_newton_raphson_offline_20261222/。
+> **说明**: 牛顿–拉夫逊相位拟合离线复核与下一轮上机入口准备。指标为离线仿真复核，非实测；冻结门限与判定未改，上机准入NO-GO。
+<!-- provenance:end -->
+
 ## 摘要
 
 本轮为纯离线审计与工具补齐，未打开SLM、相机或USB设备，未枚举设备、未改网卡、未申请采集锁、未执行任何上机采集。审计覆盖牛顿–拉夫逊相位拟合的实现、失败根因、冻结仿真门复算、既有证据链与覆盖缺口，并建立统一冻结三指标离线复算器与真实迁移整形终稿相位盘对照。

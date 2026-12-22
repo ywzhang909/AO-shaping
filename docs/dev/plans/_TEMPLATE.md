@@ -1,19 +1,19 @@
 # <计划标题>（<YYYY-MM-DD>）
 
-> **GitHub issue**: #<n>（<issue 标题>） — 本计划服务该 issue 的采集目的。
+> **GitHub issue**: #<n>（<issue标题>） — 本计划服务该issue的采集目的。
 > **kind**: data-collection ｜ exploration
-> **采集目的**：一句话说明这轮数据要回答的科学/工程问题（不是「跑一下」，是「判 X 是否成立」）。
-> **门禁**：判据在采集前冻结；**不因报告落地或时间流逝而关闭 issue**。
-> **设备声明**：将占用 SLM #<n> / CCD / 激光；按 `docs/dev/hardware_discipline.md` 前后报告占用与释放。
+> **采集目的**：一句话说明这轮数据要回答的科学/工程问题（不是「跑一下」，是「判X是否成立」）。
+> **门禁**：判据在采集前冻结；**不因报告落地或时间流逝而关闭issue**。
+> **设备声明**：将占用SLM #<n> / CCD /激光；按`docs/dev/hardware_discipline.md`前后报告占用与释放。
 
 ## 0. 前置条件（解锁本采集的硬门）
-- [ ] <依赖的前序结论 / 标定 / 面板状态>
+- [ ] <依赖的前序结论/标定/面板状态>
 - 未满足则**不得启动**本采集。
 
 ## 1. 采集设计（冻结项）
 | 项 | 值 | 冻结时机 |
 |---|---|---|
-| 窗口/半径/曝光/帧序列 | | 采集前写入 config/预注册 JSON |
+| 窗口/半径/曝光/帧序列 | | 采集前写入config/预注册JSON |
 | 探针/相位图案 | | 同上 |
 | 暗帧库 | | 同曝光 |
 
@@ -30,8 +30,8 @@
 
 ## 4. 产物落盘与溯源
 - 数据：`data/<...>`
-- 结论报告：`report/<domain>/<series>/<report>_<date>.md`（登记 `provenance.py::REPORTS`）
-- 流水账：`docs/logs/<domain>/`
+- 结论报告：`report/<topic>/<report>_<date>/README.md`（登记`provenance.py::REPORTS`）
+- 流水账：`report/<domain>/logs/{daily,plans,archive}/`
 
 ## 5. 边界
-本计划不构成设备启动、长时间运行、阈值修改或关闭 issue 的授权。
+本计划不构成设备启动、长时间运行、阈值修改或关闭issue的授权。

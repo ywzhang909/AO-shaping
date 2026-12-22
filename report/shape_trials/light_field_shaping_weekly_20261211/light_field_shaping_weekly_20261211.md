@@ -1,5 +1,10 @@
 # Weekly Report: Light-Field Shaping (week of 7–11 Dec 2026)
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线
+<!-- provenance:end -->
+
 Scope: transfer shaping, phase prediction, and beam quality. Evidence comes from bench captures on 10 Dec, offline analyses from 8–11 Dec, and the planning documents. Hardware serials and network addresses are omitted.
 
 ## 1. Summary

@@ -281,7 +281,7 @@ python src/ao_shaping/main.py --debug zernike-matrix --n-magnitudes 4 --dither-a
 3. **replay** — 以共同位深和共同曝光阶梯（默认两档 50/100 ms；`--replay-exposures-auto` 时按本 lane 实测核心峰值率推导）重放每个形状存档的初相位与最终相位，使各段可在相同条件下比较；
 4. **record** — 把每个 CCD 块（相位、实测远场、相位变化、前后 CV、验收判定）写成 Recorder 记录，保存为 CSV + HDF5 + 动画 GIF。
 
-默认 `--seed-bakeoff` 会先实测各候选初相位的核心 CV、逐形状择优（对比择优）。完整工作流与实测记录见 [`docs/slm/slm_transfer_workflow.md`](../slm/slm_transfer_workflow.md)，流程出处见 [`report/shape_trials/square1200/square1200_20261026.md`](../../report/shape_trials/square1200/square1200_20261026.md)。
+默认 `--seed-bakeoff` 会先实测各候选初相位的核心 CV、逐形状择优（对比择优）。完整工作流与实测记录见 [`../slm/slm_transfer_workflow.md`](../slm/slm_transfer_workflow.md)，流程出处见 [`report/shape_trials/square1200/square1200_20261026.md`](../../report/shape_trials/square1200/square1200_20261026.md)。
 
 ### 硬件需求
 

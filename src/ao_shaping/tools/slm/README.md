@@ -6,7 +6,7 @@ SLM(Santec SLM-200)+ 远场相机(Daheng / MiiCam)2f-Fourier 实验系统的**�
 已在 `main.py` 注册) 见下文各节标注。
 
 > **启动任何优化 runner 之前**, 先跑
-> [`docs/slm/pre_run_characterization.md`](../../../../docs/slm/pre_run_characterization.md)
+> [`../../../../docs/slm/pre_run_characterization.md`](../../../../docs/slm/pre_run_characterization.md)
 > 里的三个探针(`slm_drift_probe` → `slm_floor_probe` → `slm_abba_probe`),
 > 确认实验系统本身可信。**不要**跳过。
 ---

@@ -2,12 +2,22 @@
 
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
-> **数据/关联脚本**: [`report/shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md`](../../report/shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md)
+> **数据/关联脚本**: [`scripts/slm/validate_transfer_shapes_hardware.py`](../../scripts/slm/validate_transfer_shapes_hardware.py)
+> **数据/关联脚本**: [`scripts/slm/replay_transfer_shapes_hardware.py`](../../scripts/slm/replay_transfer_shapes_hardware.py)
+> **数据/关联脚本**: [`scripts/slm/refit_transfer_forward.py`](../../scripts/slm/refit_transfer_forward.py)
+> **运行环境**: 离线分析 + 一次只读设备自检（见 §6）；未开激光、未下发相位、未取数。判定结论不依赖自检数据。
+> **说明**: 汇总上下文 7 个 issue 的有效性判定、离线改进证据边界与实验前置条件。逐条判定的权威记录为对应 GitHub issue 的置顶评论；本文件是仓库内可核对的汇总。关联材料：`report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md`、`report/device-calibration/logs/daily/20261119.md`。
+<!-- provenance:end -->
+
+**原始记录与复现限制**
+
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: `report/shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md`（已移除，历史版本见`git show 15ebef9a^:report/shape_trials/physical_refine/transfer_mil_hardware_plan_20261118.md`）
 > **数据/关联脚本**: [`report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md`](../../report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md)
-> **数据/关联脚本**: [`../../docs/dev/agent_notes_20261119.md`](agent_notes_20261119.md)
+> **数据/关联脚本**: [设备标定日志](../device-calibration/logs/daily/20261119.md)
 > **运行环境**: 离线分析 + 一次只读设备自检（见 §6）；未开激光、未下发相位、未取数。判定结论不依赖自检数据。
 > **说明**: 汇总上下文 7 个 issue 的有效性判定、离线改进证据边界与实验前置条件。逐条判定的权威记录为对应 GitHub issue 的置顶评论；本文件是仓库内可核对的汇总。
-<!-- provenance:end -->
+
 
 ## 1. 逐条有效性判定
 
@@ -64,8 +74,8 @@
 ## 7. 后续离线复核补记（2026-11-19）
 
 - 上述 §4/§6 是当时的状态记录；随后 `issue238_binary_phase_20261119/run4_period_sweep` 的 period32/48 两段已经完成采集并确认 SLM、CCD 与设备锁正常释放。新证据已按离线 fit 复核，详见 `next_experiment_plan_20261203.md` §2.1 T-H。fold 值低于 993 但伴随显著漂移与系统误差，故不改 LUT、不把问题判成已解决。
-- 7 个 issue 的逐条状态、#235 定位收益边界以及 #234/#235/#236/#238/#247 的缺失数据与下一步门禁详见 [`open_issue_offline_followup_20261119.md`](open_issue_offline_followup_20261119.md)。本次补记只做离线复核，未新占硬件、未更新 GitHub issue 状态；有效但收益未证明者保持 OPEN，#244 已 CLOSED（无效），#242 已 CLOSED（实现完成）。
-- **本窗口 §2.3 主门实测（离线）**：`validate_pairs` 的 `square_seed → square_final` 配对在冻结 floor=`14.9375 counts` 下**未通过且方向为负**——`rel_l2` 1.1575→1.2958（Δ=−0.1383，噪声地板 0.0424）、`energy_fraction` 0.4556→0.3919（Δ=−0.0637，噪声地板 0.0146）；目标核 CV 反降（0.3271→0.1728）。均属实测退化。完整 3 对表、逐 capture、窗口级判定与 replay 边界见 [`hw_window_20261119_preregistration.md`](hw_window_20261119_preregistration.md) §6。此结论只说明端到端相对目标变差，不指向任何单一 issue 子项。
+- 7 个 issue 的逐条状态、#235 定位收益边界以及 #234/#235/#236/#238/#247 的缺失数据与下一步门禁详见 [`open_issue_offline_followup_20261119.md`](../device-calibration/logs/archive/open_issue_offline_followup_20261119.md)。本次补记只做离线复核，未新占硬件、未更新 GitHub issue 状态；有效但收益未证明者保持 OPEN，#244 已 CLOSED（无效），#242 已 CLOSED（实现完成）。
+- **本窗口 §2.3 主门实测（离线）**：`validate_pairs` 的 `square_seed → square_final` 配对在冻结 floor=`14.9375 counts` 下**未通过且方向为负**——`rel_l2` 1.1575→1.2958（Δ=−0.1383，噪声地板 0.0424）、`energy_fraction` 0.4556→0.3919（Δ=−0.0637，噪声地板 0.0146）；目标核 CV 反降（0.3271→0.1728）。均属实测退化。完整 3 对表、逐 capture、窗口级判定与 replay 边界见 [`hw_window_20261119_preregistration.md`](../device-calibration/logs/archive/hw_window_20261119_preregistration.md) §6。此结论只说明端到端相对目标变差，不指向任何单一 issue 子项。
 
 ### 7.1 2026-11-20 追加：三份离线结论，判定均未变
 

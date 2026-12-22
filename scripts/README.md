@@ -27,7 +27,7 @@ selection, paired shape error) live in
 a self-contained HTML page (images inlined as `data:` URIs) that can be published
 as a private artifact page. It is device-free and read-only: it never recomputes a
 number or edits the report. Usage and publishing steps are in
-`docs/dev/report_artifact.md`; the markdown→HTML conversion itself lives in
+`../docs/dev/report_artifact.md`; the markdown→HTML conversion itself lives in
 `src/ao_shaping/utils/io/report_html.py`.
 
 `ml/sim2f_local_forward_experiment.py` identifies a local CCD intensity response
@@ -4010,7 +4010,7 @@ are documented separately:
 
 - Directory index: [`src/ao_shaping/tools/slm/README.md`](../src/ao_shaping/tools/slm/README.md)
 - **Pre-run guide (read this before any GS / GSNet / SPGD run)**:
-  [`docs/slm/pre_run_characterization.md`](../docs/slm/pre_run_characterization.md)
+  [`../docs/slm/pre_run_characterization.md`](../docs/slm/pre_run_characterization.md)
 
 Run them with `python -m ao_shaping.tools.slm.<name>` (they are not registered as
 `main.py` Click commands). Unlike most entries in *this* file, the three
@@ -4550,7 +4550,7 @@ re-measures.
 
 ## Device-Window Experiment Scripts (`experiments/`)
 
-Hardware plans in `docs/dev/` used to be run by hand-typing one CLI per step.
+Hardware plans in `../docs/dev/` used to be run by hand-typing one CLI per step.
 That is unsafe here for two reasons: `python -m ao_shaping.tools.slm.transfer run`
 takes **no** bench lock and has **no** `--wait-until-idle`, and a back-to-back
 SLM open/close triggers a driver-board lock-up (`ReadSU=-1000`). These scripts put
@@ -4577,7 +4577,7 @@ from _window import Segment, add_window_args, run_window
 ### `run_transfer_window_20261119.py`
 
 One window for the four transfer pass segments recorded in
-`docs/dev/next_experiment_plan_20261203.md` §2.1 T-D (S segments), T-B (`light`/`none`
+`../../report/beam-shaping/logs/daily/next_experiment_plan_20261203.md` §2.1 T-D (S segments), T-B (`light`/`none`
 acceptance), and T-A (task A of the #247 transfer candidates):
 
 | Segment | What it answers |
@@ -4602,7 +4602,7 @@ python scripts/experiments/run_transfer_window_20261119.py \
 
 ### `run_issue238_period_sweep_20261119.py`
 
-Issue #238 (`docs/dev/next_experiment_plan_20261203.md` §2.1 T-H; run3): the
+Issue #238 (`../../report/beam-shaping/logs/daily/next_experiment_plan_20261203.md` §2.1 T-H; run3): the
 largest-period sweep, two segments — `period32` and `period48` — calling the
 existing gray-phase probe under `scripts/slm/` in binary mode. 265 gray
 levels × 20 frames each, full run ≈ 40 min. The `±1` sub-pixel split is read on

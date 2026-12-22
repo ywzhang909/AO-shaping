@@ -1,14 +1,14 @@
 ---
 name: shared-worktree-git-safety
 version: 0.1.0
-description: "Safe git staging/commit/rollback when multiple OpenCode sessions share one repo worktree (no isolated branch): HEAD-based hunks, why 'git checkout -- path' restores the INDEX not HEAD, the temp-index commit + mandatory main-index realign, the dict-close '}, ' byte-delete trap, stash-create snapshots, and the NEVER-git-add-A rule. Use before any git add/checkout/reset/merge/rollback in a repo that has many active worktrees or parallel lanes. Distills docs/dev/shared_worktree_git_playbook.md (~10 documented incidents, 2026-11-08 to 11-19)."
+description: "Safe git staging/commit/rollback when multiple OpenCode sessions share one repo worktree (no isolated branch): HEAD-based hunks, why 'git checkout -- path' restores the INDEX not HEAD, the temp-index commit + mandatory main-index realign, the dict-close '}, ' byte-delete trap, stash-create snapshots, and the NEVER-git-add-A rule. Use before any git add/checkout/reset/merge/rollback in a repo that has many active worktrees or parallel lanes. Distills ../../../docs/dev/shared_worktree_git_playbook.md (~10 documented incidents, 2026-11-08 to 11-19)."
 ---
 
 # 共享工作树并行会话 Git 安全
 
 **目的**：多会话共用一个工作树时，暂存/提交/回滚只动自己车道，不把别人的改动卷走或悄悄回滚。
 
-**口径源（不改它，AGENTS.md 引用它）**：[`docs/dev/shared_worktree_git_playbook.md`](../../../docs/dev/shared_worktree_git_playbook.md)
+**口径源（不改它，AGENTS.md 引用它）**：[`../../../docs/dev/shared_worktree_git_playbook.md`](../../../docs/dev/shared_worktree_git_playbook.md)
 ＋ [`AGENTS.md`](../../../AGENTS.md)。本 skill 只给照做顺序，不复制事故全文。
 
 ## 0. 三条铁律（违反即事故）

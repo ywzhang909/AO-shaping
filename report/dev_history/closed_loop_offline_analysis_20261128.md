@@ -1,5 +1,10 @@
 # 闭环离线复核（O1–O4）：口径已同式，模型增益未标定（2026-11-28）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线
+<!-- provenance:end -->
+
 **会话**：`data/debug/closed_loop_timing_20261128_fix_validation`（8 轮，r02 实测最优 1.3458，r03–r07 全部 `reject`，连续 5 轮未被接受后停止）
 **上一份报告**：[closed_loop_r02_regression_attribution_20261128.md](closed_loop_r02_regression_attribution_20261128.md)（归因 A1–A5 / F1–F6）
 **本份性质**：纯离线只读复核。未申请 `DeviceLock`、未占用 SLM 与相机、未下发任何相位。

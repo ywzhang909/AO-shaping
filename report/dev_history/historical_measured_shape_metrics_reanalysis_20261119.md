@@ -1,6 +1,15 @@
 # 历史实测目标形状指标重算与判定修正（2026-11-19）
 
 <!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`src/ao_shaping/tools/slm/transfer/protocol.py`](../../src/ao_shaping/tools/slm/transfer/protocol.py)
+> **数据/关联脚本**: [`src/ao_shaping/algorithm/signal_processing/multishape_objective.py`](../../src/ao_shaping/algorithm/signal_processing/multishape_objective.py)
+> **运行环境**: 纯离线重算；只读历史 `.npz`，未连接/占用 SLM、CCD、激光。本轮无设备会话，`device_lock.json` 不存在。
+> **说明**: 人工撰写；离线重算脚本位于 `C:/Users/zhangh/AppData/Local/Temp/opencode/`（非仓库内，见 §6）。用生产函数对历史归档做 measured-vs-target 离线重算，核查 `issue_validity_verdict_20261119.md` 中「缺 measured-vs-target 配对帧 / 独立 CCD 目标形状对比不存在」的说法是否成立，并界定这些证据能/不能支撑的判定。**不设定阈值、不宣称验收通过、不升默认、不合并。**
+<!-- provenance:end -->
+
+**原始记录与复现限制**
+
 > **生成脚本**: 人工撰写；离线重算脚本位于 `C:/Users/zhangh/AppData/Local/Temp/opencode/`（非仓库内，见 §6）
 > **数据/关联脚本**: [`src/ao_shaping/tools/slm/transfer/protocol.py`](../../src/ao_shaping/tools/slm/transfer/protocol.py)（`target_intensity_rmse`，冻结指标实现）
 > **数据/关联脚本**: [`src/ao_shaping/algorithm/signal_processing/multishape_objective.py`](../../src/ao_shaping/algorithm/signal_processing/multishape_objective.py)（`image_metrics`）
@@ -8,7 +17,7 @@
 > **数据/关联脚本**: [`issue_validity_verdict_20261119.md`](issue_validity_verdict_20261119.md)（本文件修正其 §2/§3 的失实结论）
 > **运行环境**: 纯离线重算；只读历史 `.npz`，未连接/占用 SLM、CCD、激光。本轮无设备会话，`device_lock.json` 不存在。
 > **说明**: 用生产函数对历史归档做 measured-vs-target 离线重算，核查 `issue_validity_verdict_20261119.md` 中「缺 measured-vs-target 配对帧 / 独立 CCD 目标形状对比不存在」的说法是否成立，并界定这些证据能/不能支撑的判定。**不设定阈值、不宣称验收通过、不升默认、不合并。**
-<!-- provenance:end -->
+
 
 ## 1. 结论摘要（先读）
 

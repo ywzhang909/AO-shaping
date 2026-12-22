@@ -1,14 +1,14 @@
 ---
 name: slm-open-close-safety
 version: 0.1.0
-description: "Safe SLM open/close sequencing on the AO-Shaping bench: back-to-back open/close under ~200 s bricks the Santec driver board, the post-acquire hold delay for queued runs, the -10002 'device not found' triage (physical-layer, NOT lock contention), and the manual recovery ladder. Use before ANY queued or parallel SLM acquisition, when a Santec open() returns -10002, or when a run hands the SLM to another lane. Do-it-only distillation of docs/dev/hardware_discipline.md."
+description: "Safe SLM open/close sequencing on the AO-Shaping bench: back-to-back open/close under ~200 s bricks the Santec driver board, the post-acquire hold delay for queued runs, the -10002 'device not found' triage (physical-layer, NOT lock contention), and the manual recovery ladder. Use before ANY queued or parallel SLM acquisition, when a Santec open() returns -10002, or when a run hands the SLM to another lane. Do-it-only distillation of ../../../docs/dev/hardware_discipline.md."
 ---
 
 # SLM 开关安全与假死恢复
 
 **目的**：别让排队/并行的 SLM 采集把驱动板压假死；别把物理层故障当锁冲突反复重试。
 
-**口径源（不改它）**：[`docs/dev/hardware_discipline.md`](../../../docs/dev/hardware_discipline.md)
+**口径源（不改它）**：[`../../../docs/dev/hardware_discipline.md`](../../../docs/dev/hardware_discipline.md)
 ＋ [`ao-optical-path-calibration`](../ao-optical-path-calibration/SKILL.md) §0（设备占用报告纪律）。
 
 ## 0. 硬性纪律（违反则设备可能假死）

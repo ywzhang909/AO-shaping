@@ -37,6 +37,7 @@ sys.path.insert(0, str(ROOT))
 from scripts._common.provenance import (
     END_MARKER,
     REPORTS,
+    LOG_PREFIXES,
     START_MARKER,
     _strip_header,
     insert_header,
@@ -101,7 +102,7 @@ def process(check: bool, verbose: bool) -> int:
         # experiment plans, pre-registration archives). Like ``report/README.md`` and
         # ``report/AGENTS.md`` it makes no load-bearing conclusion, so it is not
         # provenance corpus: no REPORTS key, no provenance header, no link contract.
-        if "/logs/" in key:
+        if key.startswith(LOG_PREFIXES):
             continue
         if key not in REPORTS:
             unregistered.append(key)
@@ -141,6 +142,8 @@ def process(check: bool, verbose: bool) -> int:
         logger.info("DRIFT:")
         for line in drift:
             logger.info(f"  ! {line}")
+        return 1
+    if check and unregistered:
         return 1
     if check:
         logger.info("check: clean")

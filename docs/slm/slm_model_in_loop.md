@@ -194,7 +194,7 @@ python src/ao_shaping/main.py slm-model-in-loop \
   该值只进 `calibration_notes`，不影响拟合与门控。
 
 出处：`report/shape_trials/pupil_b_calibration_20261203/post_experiment_20261203.md`
-§2（:45–:49）；`docs/dev/pupil_b_rerun_checklist_20261203.md` §5.1（:64–:71）；代码
+§2（:45–:49）；`../dev/pupil_b_rerun_checklist_20261203.md` §5.1（:64–:71）；代码
 `src/ao_shaping/optimizer/wfless/model_in_loop_shaping.py::_tilt_physical_cross_check`
 （:2110–:2179）。
 

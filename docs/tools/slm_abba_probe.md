@@ -85,4 +85,4 @@ python -m ao_shaping.tools.zernike.abba_probe --exposure-ms 3.0
 slm_drift_probe → slm_floor_probe → slm_abba_probe
 ```
 
-完整流程见 [`docs/slm/pre_run_characterization.md`](../slm/pre_run_characterization.md)。
+完整流程见 [`../slm/pre_run_characterization.md`](../slm/pre_run_characterization.md)。

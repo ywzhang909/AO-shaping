@@ -79,6 +79,14 @@ class ReportProvenance:
     extra_scripts: tuple[str, ...] = field(default=())
 
 
+#: 四域直属 ``logs/`` 保存过程流水账，不属于正式报告语料，不进溯源登记与 header 契约。
+LOG_PREFIXES = (
+    "report/beam-shaping/logs/",
+    "report/adaptive-optics/logs/",
+    "report/device-calibration/logs/",
+    "report/software-infra/logs/",
+)
+
 #: Every report under ``report/``, keyed by repo-root-relative path.
 #:
 #: ``environment`` values, used verbatim in the index:
@@ -86,9 +94,102 @@ class ReportProvenance:
 #:   ``硬件``   -- needs a real bench (SLM / CCD / WFS / DM / micro-DM).
 #:   ``离线+硬件`` -- renders offline, but the numbers were measured on hardware.
 REPORTS: dict[str, ReportProvenance] = {
+    "report/shape_trials/fouriergsnet_offline_audit_20261222/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读已落盘实测帧与冻结结果，产物在data/debug/gsnet_single_model_entry_20261222/。",
+        note="FourierGSNet独立离线审计（含PhaseGAN六算法基线对照）与下一轮单模型上机入口。全部整形与准入结论为离线复核及仿真复算，非机上实测；扣台基、扣零级仅作诊断并列，不参与判定；冻结负结论未推翻，上机准入NO_GO。",
+        extra_scripts=(
+            "scripts/phase_retrieval/gsnet_single_model_entry_20261222.py",
+            "scripts/phase_retrieval/gsnet_bench_fixes_20261221.py",
+            "tests/ao_shaping/ml/phase_retrieval/test_gsnet_single_model_entry_20261222.py",
+        ),
+    ),
+    "report/shape_trials/gs_family_frozen_audit_20261222/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；无设备会话、无采集锁，未打开SLM/相机；定标与重放在本机CPU完成，产物在data/debug/gs_family_frozen_audit_20261222/。",
+        note="传统GS相位恢复族冻结三指标离线审计与下一轮上机入口准备。链路验证为仿真，非实测；冻结判据与结论未改，上机准入NO-GO。",
+        extra_scripts=(
+            "scripts/slm/gs_family_frozen_audit_20261222.py",
+            "tests/ao_shaping/slm/test_gs_family_frozen_audit_20261222.py",
+        ),
+    ),
+    "report/shape_trials/gsnet_hybrid_audit_20261222/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读已落盘帧与冻结结果，产物在data/debug/gsnet_single_entry_20261222/。",
+        note="GSNet混合相位监督审计与单模型上机入口离线验收。离线回归GO、上机NO_GO，本轮无新实测；冻结三指标口径与结论未改。",
+        extra_scripts=(
+            "scripts/slm/gsnet_single_model_entry.py",
+            "tests/ao_shaping/scripts/test_gsnet_single_model_entry.py",
+            "tests/ao_shaping/ml/gsnet/test_hybrid_phase.py",
+        ),
+    ),
+    "report/shape_trials/jepa_frozen_alignment_audit_20261222/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读已落盘相位盘与冻结指标，产物在data/debug/jepa_offline_audit_20261222/。",
+        note="JEPA自监督表征与冻结相位/远场目标对齐审计。离线GO、上机NO-GO，冻结verdict=FAIL未翻案；无新实测，未用JEPA原生指标替代冻结门禁。",
+        extra_scripts=(
+            "scripts/ml/jepa/audit_frozen_alignment.py",
+            "scripts/ml/jepa/single_model_entry.py",
+            "tests/ao_shaping/ml/jepa/test_frozen_metrics.py",
+        ),
+    ),
+    "report/shape_trials/newton_raphson_offline_audit_20261222/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；无设备会话、无采集锁，未打开SLM/相机；冻结协议仿真与已落盘数据重放，产物在data/debug/yan2026_newton_raphson_offline_20261222/。",
+        note="牛顿–拉夫逊相位拟合离线复核与下一轮上机入口准备。指标为离线仿真复核，非实测；冻结门限与判定未改，上机准入NO-GO。",
+        extra_scripts=(
+            "scripts/phase_retrieval/newton_raphson_offline_20261222.py",
+            "tests/ao_shaping/ml/phase_retrieval/test_newton_raphson_offline_20261222.py",
+        ),
+    ),
+    "report/shape_trials/pinn_onsite_remediation_20261222/pinn_onsite_remediation_20261222.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；不打开SLM/USB/相机、不枚举设备、不申请采集锁；仅离线与合成流程，产物在data/debug/pinn_pipeline_audit_20261222/与data/debug/pinn_single_model_onsite_entry_20261222/。",
+        note="PINN单模型离线链路修复、在机采集门禁收紧与下一轮上机入口。全部为离线或合成流程结论，非实测；上机前置门禁仍NO_GO。",
+        extra_scripts=(
+            "scripts/slm/pinn_sim2f_pupil_gate_offline_20261220.py",
+            "scripts/slm/pinn_onsite_adapter_20261220.py",
+            "scripts/slm/pinn_single_model_onsite_entry_20261222.py",
+            "tests/ao_shaping/slm/test_pinn_onsite_adapter_20261220.py",
+            "tests/ao_shaping/slm/test_pinn_sim2f_pupil_gate_offline_20261220.py",
+            "tests/ao_shaping/slm/test_pinn_single_model_onsite_entry_20261222.py",
+        ),
+    ),
+    "report/shape_trials/target_phase_nuisance_calibration_20261222/target_phase_nuisance_calibration_20261222.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；无设备会话、无采集锁，未打开SLM/相机；以已落盘帧与冻结结果重放，产物在data/debug/citl_nuisance_calibration_20261222/。",
+        note="相机在环nuisance校准离线审计、修复与下一轮准入判定；离线重放脚本位于data/debug/citl_nuisance_calibration_20261222/。离线与仿真复核，非实测；冻结判据与结论未改，准入NO_GO。",
+        extra_scripts=(
+            "scripts/slm/target_phase_citl_next_round_20261222.py",
+            "scripts/slm/target_phase_inversion_20261210.py",
+            "tests/ao_shaping/scripts/test_citl_nuisance_calibration_20261222.py",
+        ),
+    ),
+    "report/shape_trials/target_phase_single_preflight_20261222/target_phase_single_preflight_20261222.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读冻结结果与已落盘帧，产物在data/debug/target_phase_offline_audit_20261222/。",
+        note="目标远场到SLM相位可微反演的离线复核与单模型上机前置门禁。离线与仿真结论，非实测；四项前置缺口未裁决，准入NO_GO。",
+        extra_scripts=(
+            "scripts/slm/target_phase_single_preflight_20261222.py",
+            "scripts/slm/target_phase_inversion_20261210.py",
+            "scripts/slm/offline_sota_bench_20261210.py",
+            "tests/ao_shaping/scripts/test_target_phase_single_preflight_20261222.py",
+            "src/ao_shaping/utils/wavefront/pupil_gate.py",
+        ),
+    ),
+    "report/shape_trials/yan2026_gradient_descent_20261222/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；Python 3.13.2，PyTorch 2.14.0+cu132，NumPy 2.4.4；未打开SLM/USB/相机，未申请采集锁，未修改网卡。",
+        note="对Yan等（2026）六算法中梯度下降逐样本拟合的实现忠实性、冻结协议判定、上游默认迭代次数复现与真实迁移相位盘对照的独立审计；本轮无设备采集，无新实测。",
+        extra_scripts=(
+            "scripts/phase_retrieval/repro_gradient_descent_20261222.py",
+            "scripts/phase_retrieval/evaluate_phasegan.py",
+            "scripts/phase_retrieval/bench_gradient_descent_gate_20261222.py",
+        ),
+    ),
     "report/shape_trials/pupil_pair_20261221/README.md": ReportProvenance(
         script="scripts/slm/pupil_pair_20261221.py",
-        command=r".venv\Scripts\python.exe scripts\slm\pupil_pair_20261221.py --device",
+        command=r".venv/Scripts/python.exe scripts/slm/pupil_pair_20261221.py --device",
         environment="硬件；大恒相机编号0，计划12位全帧，曝光0.025ms。",
         note="相机首次打开未找到编号0，已中止，未打开调制器。光瞳与十字目标对照均无实测帧。",
     ),
@@ -129,7 +230,7 @@ REPORTS: dict[str, ReportProvenance] = {
     ),
     "report/shape_trials/yan2026_phase_retrieval_20261217/README.md": ReportProvenance(
         script="scripts/phase_retrieval/build_report.py",
-        command=r".venv\Scripts\python.exe scripts\phase_retrieval\build_report.py",
+        command=r".venv/Scripts/python.exe scripts/phase_retrieval/build_report.py",
         environment="离线复现+单次上机；上机段占用SLM/CCD/激光跑一次FourierGSNet recover_phase已知相位验证（2026-12-20），原始帧与释放证据在data/debug/yan2026_phase_retrieval/bench_recover_20261220T130800Z/；其余仍为只读产物",
         note=(
             "Yan等（2026）六种相位恢复/设计算法复现与SLM迁移报告；证据索引与运行登记由build_evidence_index.py生成，"
@@ -170,7 +271,6 @@ REPORTS: dict[str, ReportProvenance] = {
         ),
         extra_scripts=(
             "scripts/slm/zero_order_suppression_pair_20261215.py",
-            "docs/dev/plans/zero_order_suppression_same_exposure_pair_20261215.md",
         ),
     ),
     "report/shape_trials/target_phase_existing_analysis_20261215/README.md": ReportProvenance(
@@ -5184,6 +5284,99 @@ REPORTS: dict[str, ReportProvenance] = {
             "探针脚本与完整报告留在data/debug/forward_model_gap_attribution_20261221/（git忽略），只在报告头部列出。"
         ),
     ),
+
+    "report/dev_history/beam_quality_algorithm_analysis_20261208.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/capture_timing_compression_20261203.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/closed_loop_offline_analysis_20261128.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/closed_loop_r02_regression_attribution_20261128.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/f02_f04_fit_lane_20261207.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/historical_measured_shape_metrics_reanalysis_20261119.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="纯离线重算；只读历史 `.npz`，未连接/占用 SLM、CCD、激光。本轮无设备会话，`device_lock.json` 不存在。",
+        note=(
+            "人工撰写；离线重算脚本位于 `C:/Users/zhangh/AppData/Local/Temp/opencode/`（非仓库内，见 §6）。"
+            "用生产函数对历史归档做 measured-vs-target 离线重算，核查 `issue_validity_verdict_20261119.md` 中"
+            "「缺 measured-vs-target 配对帧 / 独立 CCD 目标形状对比不存在」的说法是否成立，并界定这些证据能/不能支撑的判定。"
+            "**不设定阈值、不宣称验收通过、不升默认、不合并。**"
+        ),
+        extra_scripts=(
+            "src/ao_shaping/tools/slm/transfer/protocol.py",
+            "src/ao_shaping/algorithm/signal_processing/multishape_objective.py",
+        ),
+    ),
+    "report/dev_history/hw_window_20261120b_issue247_238_results.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/issue247_tilt_defocus_zero_order_report_20261214.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/issue_validity_verdict_20261119.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线分析 + 一次只读设备自检（见 §6）；未开激光、未下发相位、未取数。判定结论不依赖自检数据。",
+        note=(
+            "汇总上下文 7 个 issue 的有效性判定、离线改进证据边界与实验前置条件。"
+            "逐条判定的权威记录为对应 GitHub issue 的置顶评论；本文件是仓库内可核对的汇总。"
+            "关联材料：`report/shape_trials/physical_refine/target_shape_ccd_acceptance_plan_20261118.md`、"
+            "`report/device-calibration/logs/daily/20261119.md`。"
+        ),
+        extra_scripts=(
+            "scripts/slm/validate_transfer_shapes_hardware.py",
+            "scripts/slm/replay_transfer_shapes_hardware.py",
+            "scripts/slm/refit_transfer_forward.py",
+        ),
+    ),
+    "report/dev_history/issue_validity_verdict_20261127.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment=(
+            "判定主体为离线分析。新增证据来自本 session 已完成的三次实验窗口"
+            "（光路六步探测 `verdict.state=ok`；x/y 光栅 `exit_code=0`；"
+            "2026-11-27 的 A/B/C 单窗口、B dark 双窗口、B signal 双窗口；"
+            "均单次打开/单次释放，激光全程未操作，S1 六帧未重采）。§4.3 只读这些已释放设备的冻结帧，不新增采集。"
+        ),
+        note=(
+            "人工撰写；新增轴路由量化由 `axis_route_check.py`（临时分析脚本）对既有冻结数据计算，未改动任何判读源码。"
+            "本文件是 2026-11-19 判定文档的续写，聚焦 transfer shaping 与 model-in-loop 改进点 issue。"
+            "逐条判定的权威记录为对应 GitHub issue 置顶评论；本文件是仓库内可核对汇总。"
+            "新增实测证据包括 §2 的轴路由跨会话对照、§4.1–§4.2 的 A/B/C 与暗/亮配对、§4.3 的离线重算；"
+            "其余 issue 沿用前序离线判定并刷新下一步计划。"
+            "关联数据：`report/shape_trials/s1_offline_judge_20261127/judgment.json`、"
+            "`data/debug/xy_grating_scale/20261127_2030Z/measurement.json`。"
+        ),
+        extra_scripts=(
+            "scripts/slm/audit_p3_finite_difference_20261123.py",
+            "src/ao_shaping/utils/image/axis_order.py",
+            "scripts/slm/capture_issue247_238_probes_20261128.py",
+        ),
+    ),
+    "report/dev_history/offline_analysis_20261130_summary.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/refit_acceleration_profile_20261128.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/train_split_forward_model_refit_20261203.md": ReportProvenance(script=HANDWRITTEN),
+    "report/dev_history/transfer_acceptance_wiring_audit_20261207.md": ReportProvenance(script=HANDWRITTEN),
+    "report/papers/paper_gs_refine_experiment.md": ReportProvenance(
+        script=HANDWRITTEN,
+        note="论文草稿，证据来源与方法见正文，未经定稿。",
+    ),
+    "report/shape_trials/e1e2e3_offline_recheck_20261212/e1e2e3_recheck_20261212.md": ReportProvenance(script=HANDWRITTEN),
+    "report/shape_trials/forward_baseline_20261210/pupil_plus1_boundary_offline_20261211.md": ReportProvenance(script=HANDWRITTEN),
+    "report/shape_trials/issue270_gsnet_bench_physics_fixes_20261221/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        note="四项物理修正的离线判别实验；证据与命令见正文。",
+        extra_scripts=("scripts/phase_retrieval/gsnet_bench_fixes_20261221.py",),
+    ),
+    "report/shape_trials/jepa_offline_supplement_20261219/tables.md": ReportProvenance(script=HANDWRITTEN),
+    "report/shape_trials/light_field_shaping_weekly_20261211/light_field_shaping_weekly_20261211.md": ReportProvenance(script=HANDWRITTEN),
+    "report/shape_trials/mosquito_tracker_dynamic_gate_ABC_20261218.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；纯合成数据与本地视频，未占用 SLM/CCD/激光/DM",
+        note=(
+            "蚊虫追踪门控参数（门限、速度上限、静态判定时长）随画面整体统计特征动态自适应的三方案"
+            "（门控阶跃、曝光增益归一化、增益变化率收紧）实现与验证报告。"
+            "方案A 在真实视频上确认率由改动前约 30% 提升至实测 98.95%–99.47%；"
+            "方案B/C 在像素级确实改变残差与门限，但受系统不变式（静态门限高于曝光守卫阈值）约束，"
+            "在守卫安全包络内无法翻转检测，报告给出该不变式的证明与适用边界。"
+            "关联数据：`report/shape_trials/mosquito_tracker_dynamic_gate_ABC_20261218.metrics.json`。"
+        ),
+        extra_scripts=(
+        ),
+    ),
+    "report/shape_trials/target_phase_offzero_20261211/commands.md": ReportProvenance(script=HANDWRITTEN),
+    "report/shape_trials/target_phase_predicted_figures_20261211/README.md": ReportProvenance(script=HANDWRITTEN),
 }
 
 

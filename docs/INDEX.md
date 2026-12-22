@@ -28,9 +28,9 @@
 | `ml_hwdataset.md` | ML `src/ml/hwdataset/` 模块文档：硬件相位→相机图像 DataLoader 全节（语料实测/模块表/缓存/样本契约/不可回退结论/用法），外迁自 AGENTS.md |
 | `simulation.md` | 数字孪生仿真环境总览（无硬件测试） |
 | `tabu_search_algorithm.md` | 禁忌搜索算法实现说明（英文，`algorithm/tabu`） |
-| `zernike_usage.md` | Zernike 两层入口用法（模式编号/系数换算入口） |
+| `zernike_usage.md` | 用户操作指南，开发规范见[模式编号与系数换算](dev/zernike_usage.md) |
 | `terminology_glossary.md` | **术语规范表**（唯一权威）：150+ 条口语→规范对照 + DO-NOT-TOUCH 保留清单 + T-60/T-61 新词登记 |
-| `paper_gs_refine_experiment.md` | 实验论文（GS 预矫正 + 随机平行梯度下降两级整形）：v4.8（2026-10-29 修订：补齐复合分数权重与窗口口径、理顺章节编号），含 MIL 物理预测模型 + 可微光学框架综述 |
+| [GS预矫正与随机平行梯度下降两级整形](../report/papers/paper_gs_refine_experiment.md) | 论文草稿，v4.8（2026-10-29 修订） |
 | `自适应 SPGD 光束整形闭环：完整方案总结.md` | 自适应 SPGD 方案：PPO 可信域思想 + 均匀化复合目标 + 自适应权重 + 历史信息复用 |
 | `相差光路多方案整形对比实验方案_v1.0.md` | 相差光路多方案整形对比实验方案 v1.0：6 方案 × 7 档像差，效果（composite/PIB/CV）+ 效率（收敛帧数/墙钟/收益成本比/帕累托）双维度对比 + 每类像差绑定独立工程路线 |
 | `scripts_functional_classification.md` | `scripts/` 功能二级分类与复用分析报告（2026-10-26）：在设备域一级分类上补 11 类功能二级分类，识别跨脚本重复功能与可复用函数，给出契约测试驱动、可逆的重构方案（未改动代码）；全量映射见 `scripts_functional_map.json` |
@@ -40,10 +40,10 @@
 
 | 文档 | 说明 |
 |---|---|
-| `dev/reorg_plan_20261206.md` | **重组总方案**（历史快照，原文不改）：docs/dev / report / 流水账 / libs/skills 端到态、逐文件去向、provenance/CI 重写运行手册、运行时耦合红线、分阶段执行 |
-| `dev/reorg_approval.md` | 重组批准记录（历史快照） |
-| `beam_shaping/unified_measurement_standard.md` | 整形测量统一口径（论文级骨架，替代已迁出的 `dev/unified_shaping_measurement_standard_20261201.md`） |
-| `beam_shaping/frame_stability_criterion.md` | 帧稳定性冻结判据（论文级骨架） |
+| `../report/software-infra/logs/archive/reorg_plan_20261206.md` | **重组总方案**（历史快照，原文不改）：docs/dev / report / 流水账 / libs/skills 端到态、逐文件去向、provenance/CI 重写运行手册、运行时耦合红线、分阶段执行 |
+| `../report/software-infra/logs/archive/reorg_approval.md` | 重组批准记录（历史快照） |
+| [整形测量现行标准](beam_shaping/unified_measurement_standard.md) | 整形测量统一口径（论文级骨架，替代已迁出的 `dev/unified_shaping_measurement_standard_20261201.md`） |
+| `beam_shaping/frame_stability_criterion.md` | 帧稳定性通用方法与统计量定义 |
 | `logs/INDEX.md` | **重定向存根**：过程流水账已迁至 `report/<domain>/logs/{daily,plans,archive}/`，本文件只指向 `report/<domain>/logs/README.md` |
 
 ## CLI / 用户
@@ -57,7 +57,7 @@
 | `dev/project_structure.md` | 项目包结构逐文件详解（外迁自根 AGENTS.md 的 `Project Structure`；根文档只留精简树 + 指向本文） |
 | `dev/extension_guide.md` | 二次开发与扩展指南：改动分层路由 + 最小模板（何时加新设备/算法/CLI，复用哪些 canonical 入口） |
 | `dev/todo_archive.md` | 已决事项档案（每条都是"一次决策的证据"，非变更日志） |
-| `dev/unified_shaping_measurement_standard_20261201.md` | **整形测量与验收统一口径（唯一）**：复核 11-22—12-01 文本指出的 I1–I19 不一致逐条归属 + 统一标准（有效方向数 `n_eff`、交付布局 `center_padded`、counts vs counts/ms、三分母、验收三段式、归因边界）；只登记不改生产代码 |
+| [2026年12月3日帧稳定性冻结判据](dev/frame_stability_criterion_frozen_20261203.md) | 仅适用于该批实验，保留原阈值与放行条件。 |
 
 ## 开发手册（call_graph_wiki）— 53 篇
 

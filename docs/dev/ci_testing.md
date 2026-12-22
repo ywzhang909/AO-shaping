@@ -99,7 +99,7 @@ CI 按 `.github/workflows/pytest.yml` 的 `run_shard` 目标**显式收集**这�
   effect because preview is not enabled"），在 0.15.12 已稳定（**1476** 命中）；
   `SLF001` 差 2 条。硬门禁不得写 `>=`（新版本能在两次推送之间无代码变化地把门禁翻红）。
 - **模块登记门禁（doc 覆盖）**: 每个 `tools/`、`runners/`、`optimizer/` 模块须在根
-  `AGENTS.md` 与 `docs/dev/module_inventory.md` 的合并文本中按文件名或裸 stem 出现一次：
+  `AGENTS.md` 与 `./module_inventory.md` 的合并文本中按文件名或裸 stem 出现一次：
   `tests/ao_shaping/test_tools_doc_coverage.py::test_every_tools_module_is_documented`、
   `tests/ao_shaping/test_runners_doc_paths.py::test_every_runner_module_is_documented`、
   `tests/ao_shaping/test_optimizer_doc_coverage.py::test_every_optimizer_module_is_documented`。
@@ -174,7 +174,7 @@ docker build -f docker/Dockerfile.test.cpu -t ao-shaping-test:cpu .
 ```
 
 
-> 🔴 **测试排除与分片策略**已外迁到 [docs/dev/ci_testing.md](ci_testing.md)（由 `tests/ao_shaping/scripts/test_pytest_workflow_shards_cover_tree.py::test_every_test_area_is_sharded` 与 `tests/ao_shaping/scripts/test_pytest_workflow_shards_cover_tree.py::test_no_harness_ignore_blanks_a_whole_test_area` 钉住）：
+> 🔴 **测试排除与分片策略**已外迁到 [./ci_testing.md](ci_testing.md)（由 `tests/ao_shaping/scripts/test_pytest_workflow_shards_cover_tree.py::test_every_test_area_is_sharded` 与 `tests/ao_shaping/scripts/test_pytest_workflow_shards_cover_tree.py::test_no_harness_ignore_blanks_a_whole_test_area` 钉住）：
 > `pyproject.toml` 的 `addopts` 默认 `--ignore` 区域、drivers 排除的撤销与可见性事故、
 > `--hardware` 门必须位于 `drivers/conftest.py`、本地剪除与 CI 收集必须同向等细节。
 

@@ -1,4 +1,4 @@
-# MIICAM Hardware Test Report
+# MIICAM相机仿真报告
 **Generated:** 2026-10-05 12:41:09
 **Device:** miicam
 ---

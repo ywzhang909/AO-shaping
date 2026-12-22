@@ -1,5 +1,10 @@
 # Target-Phase Predicted Far-Field Figures (2026-12-11)
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线
+<!-- provenance:end -->
+
 ## 目的
 
 在上机测试前，用离线前向模型（PSF-aware `FrozenDefocusForward`）对

@@ -11,7 +11,7 @@ description: "SLM 光束整形的 model-in-the-loop (MIL) / 迁移学习实验�
 
 目标：用可验证的物理预测模型适配当前光路，通过可微相位优化获得目标形状，并用 CCD 数据确认效果。经验来自 AO-shaping 的 MIL、离焦、多形状、冷启动与 1200 像元匀化实验；历史配置是实例，不是新光路的默认标定。
 
-**无时效限制的方法论规则统一放在** `docs/slm/slm_mil_transfer_methodology.md`（[方法论文档](../../../docs/slm/slm_mil_transfer_methodology.md)）。按任务所在阶段读取对应章节，不必一次执行全部流程；文档内 §0 列出全部简写的中文功能说明。开始前遵守目标仓库的 AGENTS.md 与术语规范。此 skill 不扩大用户授权；旧会话的设备型号、在线状态、独占权限和曝光限制不能当作新实验事实。该文档是规则的唯一来源，skill 不再重复规则正文。
+**无时效限制的方法论规则统一放在** `../../../docs/slm/slm_mil_transfer_methodology.md`（[方法论文档](../../../docs/slm/slm_mil_transfer_methodology.md)）。按任务所在阶段读取对应章节，不必一次执行全部流程；文档内 §0 列出全部简写的中文功能说明。开始前遵守目标仓库的 AGENTS.md 与术语规范。此 skill 不扩大用户授权；旧会话的设备型号、在线状态、独占权限和曝光限制不能当作新实验事实。该文档是规则的唯一来源，skill 不再重复规则正文。
 
 ## 1. 规划
 
@@ -55,7 +55,7 @@ python libs/skills/slm-mil-transfer/scripts/session_review.py compare --run REPL
 
 报告是人工撰写的结构化叙述，不是自动生成文件；`libs/skills/slm-mil-transfer/scripts/session_review.py` 产出的 JSON 是报告的输入数据之一。图片遵循规范中的渲染口径（相位 `twilight`、远场 `inferno`、X/Y 过质心剖面、目标轮廓对照），并写明渲染图与原始 CCD 强度数组的口径差异。
 
-**每份报告定稿后发布为页面**：`python scripts/report/render_report_artifact.py <报告>.md` 渲染成单文件 HTML，再 `publish_artifact({"file_path": ...})` 发布为本机私密地址（自动留版本，报告改动后重渲染、用同一 id 重发）。页面把溯源块、当前可信事实、指标表与图放在一处，方便交接与手机阅读；渲染只呈现报告，不重算指标、不挑选最佳相位，`run` 目录里的原始帧与分析 JSON 仍是证据。发布后把地址写回报告 `provenance` 块（`> **页面**: <url>`）。细节见 `docs/dev/report_artifact.md`。
+**每份报告定稿后发布为页面**：`python scripts/report/render_report_artifact.py <报告>.md` 渲染成单文件 HTML，再 `publish_artifact({"file_path": ...})` 发布为本机私密地址（自动留版本，报告改动后重渲染、用同一 id 重发）。页面把溯源块、当前可信事实、指标表与图放在一处，方便交接与手机阅读；渲染只呈现报告，不重算指标、不挑选最佳相位，`run` 目录里的原始帧与分析 JSON 仍是证据。发布后把地址写回报告 `provenance` 块（`> **页面**: <url>`）。细节见 `../../../docs/dev/report_artifact.md`。
 
 ## 5. 历史依据
 

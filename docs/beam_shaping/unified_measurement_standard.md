@@ -1,10 +1,8 @@
 # 整形测量与验收统一口径（方法学）
 
 > **体裁**：本文是**可长期引用的方法学**（论文标准：问题—定义—判据—方法—可复现—局限—参考），
-> 统一 SLM 光束整形「怎么说、怎么算、拿哪一个数」。其**逐条不一致清单（I1–I19）与归属的登记原件**是
-> [`docs/dev/unified_shaping_measurement_standard_20261201.md`](../dev/unified_shaping_measurement_standard_20261201.md)
-> （工作记录，按 HEAD 行号核对、不可回改）；两者体裁不同、互链不互抄。
-> 某日实测值在 [`report/`](../../report/)，过程记录在 [`../logs/`](../logs/)。
+> 统一 SLM 光束整形「怎么说、怎么算、拿哪一个数」。其**逐条不一致清单（I1–I19）与归属的登记原件**（工作记录，按 HEAD 行号核对、不可回改）已于 2026-12-20 随文档搬迁整体迁出 `docs/`（原路径 `docs/dev/unified_shaping_measurement_standard_20261201.md`），本树不再提供该文件；两者体裁不同、互链不互抄，本文口径自成一体。
+> 某日实测值在 [`report/`](../../report/)，过程记录（流水账）在 [`report/<domain>/logs/`](../../report/software-infra/logs/README.md)。
 > 配套可照做口径见 [`libs/skills/shaping-measurement-discipline/SKILL.md`](../../libs/skills/shaping-measurement-discipline/SKILL.md)
 > 与 [`ao-diffraction-efficiency/SKILL.md`](../../libs/skills/ao-diffraction-efficiency/SKILL.md)。
 
@@ -65,7 +63,7 @@ python -m ao_shaping.tools.slm.calibration.diffraction_efficiency movable-light 
 7. 「不可判定」是一等结果（`available=false`/`verdict=undecidable`+中文 reason），不得插值/换分母凑数。
 
 ## 7. 参考
-- 登记原件（I1–I19）：`docs/dev/unified_shaping_measurement_standard_20261201.md`
+- 登记原件（I1–I19）：`docs/dev/unified_shaping_measurement_standard_20261201.md`（2026-12-20 已迁出本树）
 - 复核来源：`report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md`
-- 几何契约：`docs/dev/continuous_shaping_contract_20261128.md` §10.9；术语：`docs/terminology_glossary.md` §1.7
+- 几何契约：`../dev/continuous_shaping_contract_20261128.md` §10.9；术语：`docs/terminology_glossary.md` §1.7
 - 可照做 skill：`shaping-measurement-discipline`、`ao-diffraction-efficiency`

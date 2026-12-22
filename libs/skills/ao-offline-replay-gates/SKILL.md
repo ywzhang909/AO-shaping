@@ -1,15 +1,15 @@
 ---
 name: ao-offline-replay-gates
 version: 0.1.0
-description: "Offline re-judgement of AO shaping captures against FROZEN criteria without re-tuning thresholds: sigma_floor effect gate, beta / direction-cosine bootstrap CIs, three-part acceptance (image / difference / energy), and the rule that a low-SNR point value is not a conclusion. Use when re-scoring an ABBA or run batch offline, when a CI run crosses a gate boundary, or before attributing a regression to hardware. Distills docs/dev/frame_stability_criterion_frozen_20261203.md (frozen 2026-12-03)."
+description: "Offline re-judgement of AO shaping captures against FROZEN criteria without re-tuning thresholds: sigma_floor effect gate, beta / direction-cosine bootstrap CIs, three-part acceptance (image / difference / energy), and the rule that a low-SNR point value is not a conclusion. Use when re-scoring an ABBA or run batch offline, when a CI run crosses a gate boundary, or before attributing a regression to hardware. Distills ../../../docs/dev/frame_stability_criterion_frozen_20261203.md (frozen 2026-12-03)."
 ---
 
 # 闭环离线回放与冻结门禁判读
 
 **目的**：离线重判一批数据时，**只读冻结判据、不回头调阈值**，并把「不可判定」当一等结果。
 
-**口径源（冻结，不改）**：[`docs/dev/frame_stability_criterion_frozen_20261203.md`](../../../docs/dev/frame_stability_criterion_frozen_20261203.md)
-＋ [`unified_shaping_measurement_standard_20261201.md`](../../../docs/dev/unified_shaping_measurement_standard_20261201.md) §3/§4。
+**口径源（冻结，不改）**：[`../../../docs/dev/frame_stability_criterion_frozen_20261203.md`](../../../docs/dev/frame_stability_criterion_frozen_20261203.md)
+＋ [`unified_measurement_standard.md`](../../../docs/beam_shaping/unified_measurement_standard.md) §3/§4。
 判据修订须**新建 `_v2` 文档重新预登记**，不在原文件上改。
 
 ## 0. 硬性纪律

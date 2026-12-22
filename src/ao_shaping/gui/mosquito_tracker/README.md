@@ -35,7 +35,7 @@ $env:MOSQUITO_TRACKER_SOURCE='rtsp'; $env:MOSQUITO_TRACKER_TARGET='rtsp://192.16
 相机后端统一经`ao_shaping.drivers.ccd.common.create_camera`构造：大恒与MiiCam
 优先「保留设备现有配置」打开（不改曝光/ROI），UVC用索引寻址，RTSP用FFmpeg后端。
 
-> 打开物理相机前请按`docs/dev/hardware_discipline.md`在回复中明确报告设备占用与释放；
+> 打开物理相机前请按`../../../../docs/dev/hardware_discipline.md`在回复中明确报告设备占用与释放；
 > 本界面不触碰SLM与激光。
 
 ## 振镜调试
@@ -63,6 +63,17 @@ $env:MOSQUITO_TRACKER_SOURCE='rtsp'; $env:MOSQUITO_TRACKER_TARGET='rtsp://192.16
 | 高（多检弱目标） | 0.22 | 4.0 | 1.5 | 0.8 |
 
 「高级参数…」打开「高级检测参数」，分为「检测阈值」「门控与稳帧」「曝光与背景」「增强与显示」。对话框复用主窗口控件。「恢复默认」只重置当前页，「取消」还原打开时的各页快照，「确定」通过`apply_detection_params`提交整组参数，包括侧栏待应用的改动。
+
+### 计算后端、约束开关与算法分支
+
+- 计算后端字段`compute_backend`默认`cpu`，可选`gpu`、`auto`；`auto`检测到CUDA时用GPU，不可用时自动回退CPU。默认`cpu`用于保持历史链路语义与权威AVI逐帧结果一致。
+- 七个约束开关字段默认全部开启，关闭后对应约束不参与判定，相关数值调整也不生效：
+  - 检测阈值页：`thresholds_enabled`（主阈值`thr`/`raw_floor`/`headroom_min`）、`size_constraints_enabled`（面积与尺寸约束）、`exposure_gain_limits_enabled`（曝光增益上下限）。
+  - 门控与稳帧页：`association_gates_enabled`（关联门限组）、`motion_limits_enabled`（位移与速度门限）。
+  - 曝光与背景页：`exposure_guard_limits_enabled`（曝光守卫门限）。
+  - 增强与显示页：`debug_log_every_enabled`（逐帧诊断打点周期）。
+- 已接入高级对话框的既有门控字段：`texture_gate_enabled`（纹理相对残差门控，默认开启，位于「门控与稳帧」页）、`exposure_guard_mean_abs`（曝光诊断均值，仅统计不参与判定，位于「曝光与背景」页）。
+- 五个新算法分支可在界面开关或选择，默认保持原路径：`spot_detector_enabled`（光斑复核，默认关闭）、`scene_background_mode`（场景背景，默认`legacy`）、`scene_analysis_enabled`（场景分析，默认关闭）、`association_mode`（关联方式，默认`greedy`）、`foreign_tracker_enabled`（异物轨迹，默认关闭）。修改后需点「确定」生效。
 
 ## 界面读数
 
@@ -130,3 +141,10 @@ $env:AO_ALLOW_HOST_PYTEST='1'
 覆盖：检测器（阈值/连通域/双帧确认/最近邻/曝光跳变保护与恢复）、工作线程生命周期（假相机
 open/read/close、失败释放、generation失效、曝光读数变化不重建、帧尺寸变化重建）、离屏GUI冒烟
 （读数、无检出清空、过期帧过滤、连接表单校验、关闭释放）。**不运行全量pytest。**
+
+### 验收数据（2026-12-20）
+
+- 目录测试`394 passed`，退出码`0`。
+- 权威AVI 316帧逐帧等价`255/255/253`；静态UVC负对照`0`误检。
+- 1920×1200：CPU均值`30.6803 ms`，`auto`均值`19.6585 ms`。
+- 1280×800：CPU均值`15.0176 ms`，`auto`均值`12.7498 ms`。

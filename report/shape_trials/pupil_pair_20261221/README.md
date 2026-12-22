@@ -2,7 +2,7 @@
 
 <!-- provenance:start -->
 > **生成脚本**: [`scripts/slm/pupil_pair_20261221.py`](../../../scripts/slm/pupil_pair_20261221.py)
-> **复现命令**: `.venv\Scripts\python.exe scripts\slm\pupil_pair_20261221.py --device`
+> **复现命令**: `.venv/Scripts/python.exe scripts/slm/pupil_pair_20261221.py --device`
 > **运行环境**: 硬件；大恒相机编号0，计划12位全帧，曝光0.025ms。
 > **说明**: 相机首次打开未找到编号0，已中止，未打开调制器。光瞳与十字目标对照均无实测帧。
 <!-- provenance:end -->
@@ -39,7 +39,7 @@
 
 ## 复核记录
 
-[采集计划](../../../docs/dev/plans/issue270_pupil_pair_20261221.md)｜[会话记录](../../../data/debug/pupil_pair_20261221T101340Z/record.json)｜[原始日志](../../../data/debug/pupil_pair_20261221T101340Z/issue270_pupil_pair_20261221.log)
+[采集计划](../../../report/device-calibration/logs/plans/issue270_pupil_pair_20261221.md)｜[会话记录](../../../data/debug/pupil_pair_20261221T101340Z/record.json)｜[原始日志](../../../data/debug/pupil_pair_20261221T101340Z/issue270_pupil_pair_20261221.log)
 
 |执行命令|退出码|
 |---|---:|

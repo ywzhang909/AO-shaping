@@ -2,7 +2,7 @@
 
 > **体裁**：本文是**可长期引用的方法学**（论文标准：问题—定义—判据—方法—可复现—局限—参考）。
 > 其**预登记证据原件**是
-> [`docs/dev/frame_stability_criterion_frozen_20261203.md`](../dev/frame_stability_criterion_frozen_20261203.md)
+> [`../dev/frame_stability_criterion_frozen_20261203.md`](../dev/frame_stability_criterion_frozen_20261203.md)
 > （冻结于 2026-12-03，法律态、不可回改）；两者体裁不同、互链不互抄。
 > 某日实测值在 [`report/`](../../report/)，过程记录在 [`../logs/`](../logs/)。
 > 配套可照做流程见 [`libs/skills/ao-offline-replay-gates/SKILL.md`](../../libs/skills/ao-offline-replay-gates/SKILL.md)。
@@ -47,7 +47,7 @@ python scripts/slm/abba_frame_stability_20261203.py
 4. 跨会话曲线不得拼接；噪声只在同会话内估计与借用。
 
 ## 6. 参考
-- 预登记原件：`docs/dev/frame_stability_criterion_frozen_20261203.md`
-- 统一口径：`docs/dev/unified_shaping_measurement_standard_20261201.md` §3–§4
+- 预登记原件：`../dev/frame_stability_criterion_frozen_20261203.md`
+- 统一口径：`../dev/unified_shaping_measurement_standard_20261201.md` §3–§4
 - 可照做 skill：`libs/skills/ao-offline-replay-gates/SKILL.md`
 - 数据源：`report/shape_trials/direction_amplitude_abba_20261201/`、`flat_stability_20261203*`

@@ -8,7 +8,7 @@ description: "Diffraction-efficiency measurement and 'how much movable light did
 
 **目的**：把「SLM 相位能把多少光搬出零级」这件事测准、算清、说对。测准＝窗口采集前冻结；算清＝分子分母同一口径；说对＝不把不同分母的比值读成效率。
 
-**依据**：`docs/beam_shaping/energy_utilization_20261126/` 下的主报告与专题报告、`data/debug/efficiency_match/**` 的登记产物、`src/ao_shaping/tools/slm/calibration/diffraction_efficiency/` 的代码。本文只给可直接照做的口径与命令，不复制报告正文。
+**依据**：`report/beam-shaping/logs/daily/` 下的主报告与专题报告、`data/debug/efficiency_match/**` 的登记产物、`src/ao_shaping/tools/slm/calibration/diffraction_efficiency/` 的代码。本文只给可直接照做的口径与命令，不复制报告正文。
 
 **何时不要用**：只想知道「SLM 相位调制深度/灰度响应」时用 `measure`/`probe` 子命令的文档；只想给整形图案评均匀度时用多形状验收流程。本 skill 只管能量口径。
 
@@ -22,7 +22,7 @@ description: "Diffraction-efficiency measurement and 'how much movable light did
 4. **门禁只读不改**：`analysis_*.json` 里的 `gates` 与 `verdict` 是判定结果；未通过就是未通过，不重跑到达标。
 5. **哈希与登记值**：`analysis_offaxis.json` 是唯一真源；任何重算都要逐项对账并在对不上时**退出码非 0**，不给「基本一致」留口子。
 6. **措辞**：不说「零级排空」「能量转移成立」；说「零级窗内少了几成」「目标框内多了多少 counts」。
-7. **硬件纪律**：占用 SLM／相机／激光前后按 `docs/dev/hardware_discipline.md` 在回复中报告（`libs/skills/ao-optical-path-calibration/SKILL.md` §0 同源）。
+7. **硬件纪律**：占用 SLM／相机／激光前后按 `../../../docs/dev/hardware_discipline.md` 在回复中报告（`libs/skills/ao-optical-path-calibration/SKILL.md` §0 同源）。
 
 ---
 
@@ -184,7 +184,7 @@ python scripts/slm/efficiency_match_overlap_recompute_20261130.py \
 
 | 步 | 做什么 | 产物 / 检查 |
 |---|---|---|
-| 1 | 写预注册：窗（`r0/r1/side`）、`Δrc`、周期、曝光、帧序列、门禁阈值 | `docs/dev/efficiency_match_offaxis_prereg_*.md` + JSON |
+| 1 | 写预注册：窗（`r0/r1/side`）、`Δrc`、周期、曝光、帧序列、门禁阈值 | `../../../docs/dev/efficiency_match_offaxis_prereg_*.md` + JSON |
 | 2 | 暗库：同曝光、同增益，单独采 | 采集目录内暗帧；缺了就不分析 |
 | 3 | 采集（`--execute`） | 16 帧矩阵 + `journal.jsonl` + `config.json` + `hashes.json` |
 | 4 | 正式分析（offaxis v2） | `analysis_offaxis.json`（唯一真源：`passes`、`gates`、`verdict`） |
@@ -224,8 +224,8 @@ python scripts/slm/efficiency_match_overlap_recompute_20261130.py \
 
 ## 参考
 
-- 主报告：`docs/beam_shaping/energy_utilization_20261126/energy_utilization_20261126.md`（§1 口径、§2 探针、§12 离轴判定）
-- 专题：`docs/beam_shaping/energy_utilization_20261126/movable_light_20261128.md`（可搬光口径与图 1–3）
-- 预注册：`docs/dev/next_experiment_plan_20261203.md` §2.1 T-B（transfer 科学验收）、`docs/dev/efficiency_match_offaxis_prereg_20261127.md`
+- 主报告：`../../../../../../report/beam-shaping/logs/daily/energy_utilization_20261126.md`（§1 口径、§2 探针、§12 离轴判定）
+- 专题：`../../../../../../report/beam-shaping/logs/daily/movable_light_20261128.md`（可搬光口径与图 1–3）
+- 预注册：`../../../../../../report/beam-shaping/logs/daily/next_experiment_plan_20261203.md` §2.1 T-B（transfer 科学验收）、`../../../docs/dev/efficiency_match_offaxis_prereg_20261127.md`
 - 代码：`src/ao_shaping/tools/slm/calibration/diffraction_efficiency/{capture,movable_light,movable_light_figures,core,measure,probe,simulate,artifacts}.py`
-- 当日记录：`docs/dev/agent_notes_20261123.md`、`docs/dev/agent_notes_20261128.md`（E 线：窗口交叠的发现与量化）
+- 当日记录：`../../../docs/dev/agent_notes_20261123.md`、`../../../docs/dev/agent_notes_20261128.md`（E 线：窗口交叠的发现与量化）
