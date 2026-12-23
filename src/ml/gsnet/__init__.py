@@ -16,8 +16,11 @@ from ml.gsnet.model import (
     ConditionUNet,
     FFTLayer,
     FourierGSNet,
+    ResidualFourierGSNet,
+    ResidualPhasePolicy,
     angular_difference,
     count_parameters,
+    wrap_phase,
 )
 from ml.gsnet.dataset import (
     GSShapingDataset,
@@ -46,8 +49,11 @@ __all__ = [
     "ConditionUNet",
     "FFTLayer",
     "FourierGSNet",
+    "ResidualFourierGSNet",
+    "ResidualPhasePolicy",
     "angular_difference",
     "count_parameters",
+    "wrap_phase",
     "GSShapingDataset",
     "compute_gs_phase",
     "make_source_intensity",

@@ -297,3 +297,180 @@ def count_parameters(model: nn.Module) -> int:
 def angular_difference(pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """Shortest signed angular distance ``pred - target`` wrapped to (-π, π]."""
     return torch.remainder(pred - target + math.pi, 2 * math.pi) - math.pi
+
+
+def wrap_phase(phase: torch.Tensor) -> torch.Tensor:
+    """Wrap ``phase`` to ``[-π, π)`` (elementwise)."""
+    return torch.remainder(phase + math.pi, 2 * math.pi) - math.pi
+
+
+class ResidualPhasePolicy(nn.Module):
+    """U-Net mapping intensity-domain features to a SLM phase residual ``δφ``.
+
+    Unlike :class:`ConditionUNet` (which is conditioned on the complex physics
+    state inside an unrolled GS step), this policy is a *pure* CNN: it consumes
+    the requested target intensity and the current far-field intensity residual
+    and emits the phase increment to apply. The optical forward model lives
+    outside the network (a single FFT in the simulation twin), so no second FFT
+    is introduced here.
+
+    The encoder downsamples by ``2**num_down``; the decoder restores the input
+    resolution with skip connections, so the output ``δφ`` shares the input
+    working grid. Input and output grids are equal by construction.
+
+    Args:
+        base_channels: Width of the first encoder stage.
+        in_channels: Number of input feature channels (default 2: target
+            intensity + intensity residual).
+        num_down: Number of stride-2 downsampling stages (input side must be
+            divisible by ``2**num_down``).
+    """
+
+    def __init__(
+        self,
+        base_channels: int = 32,
+        in_channels: int = 2,
+        num_down: int = 3,
+    ) -> None:
+        super().__init__()
+        if base_channels < 4:
+            raise ValueError(f"base_channels must be >= 4, got {base_channels}")
+        if num_down < 1:
+            raise ValueError(f"num_down must be >= 1, got {num_down}")
+        self.num_down = num_down
+
+        channels = [base_channels * (2 ** i) for i in range(num_down + 1)]
+        self.encoders = nn.ModuleList()
+        prev = in_channels
+        for i in range(num_down):
+            stride = 1 if i == 0 else 2
+            self.encoders.append(self._conv_block(prev, channels[i], stride=stride))
+            prev = channels[i]
+        self.bottleneck = self._conv_block(channels[num_down - 1], channels[num_down])
+
+        self.decoders = nn.ModuleList()
+        self.ups = nn.ModuleList()
+        for i in range(num_down - 1, -1, -1):
+            self.ups.append(
+                nn.Sequential(
+                    nn.Upsample(scale_factor=2, mode="bilinear", align_corners=False),
+                    nn.Conv2d(channels[i + 1], channels[i], kernel_size=3, padding=1),
+                    nn.GroupNorm(min(8, channels[i]), channels[i]),
+                    nn.GELU(),
+                )
+            )
+            # merge skip (channels[i]) + upsampled (channels[i])
+            self.decoders.append(self._conv_block(2 * channels[i], channels[i]))
+        self.out_conv = nn.Conv2d(channels[0], 1, kernel_size=1)
+
+    @staticmethod
+    def _conv_block(in_ch: int, out_ch: int, stride: int = 1) -> nn.Sequential:
+        return nn.Sequential(
+            nn.Conv2d(in_ch, out_ch, kernel_size=3, stride=stride, padding=1),
+            nn.GroupNorm(min(8, out_ch), out_ch),
+            nn.GELU(),
+            nn.Conv2d(out_ch, out_ch, kernel_size=3, padding=1),
+            nn.GroupNorm(min(8, out_ch), out_ch),
+            nn.GELU(),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """``x``: ``(B, in_channels, G, G)`` → ``δφ`` ``(B, 1, G, G)`` radians."""
+        skips: list[torch.Tensor] = []
+        h = x
+        for enc in self.encoders:
+            h = enc(h)
+            skips.append(h)
+        h = self.bottleneck(h)
+        for i, (up, dec) in enumerate(zip(self.ups, self.decoders)):
+            h = up(h)
+            skip = skips[self.num_down - 1 - i]
+            if h.shape[-2:] != skip.shape[-2:]:
+                h = nn.functional.interpolate(
+                    h, size=skip.shape[-2:], mode="bilinear", align_corners=False
+                )
+            h = dec(torch.cat([h, skip], dim=1))
+        return self.out_conv(h)
+
+
+class ResidualFourierGSNet(nn.Module):
+    """Residual closed-loop beam-shaping policy.
+
+    Reformulation of :class:`FourierGSNet` for iterative closed-loop control:
+
+    * **Input** — the target far-field intensity and the *residual* between the
+      current far-field intensity and the target, both on a working grid ``G``.
+    * **Output** — the SLM phase *increment* ``δφ`` (radians) on the phase grid.
+    * **Update rule** — ``φ_{t+1} = wrap(φ_t + δφ)`` (see :meth:`wrap_update`).
+
+    The optical forward model is external (a single FFT in the simulation twin);
+    this module is a pure CNN policy and adds no second FFT. The original
+    :class:`FourierGSNet` single-pass contract is left untouched.
+
+    The working grid ``G`` (intensity input) and the phase grid ``R`` (δφ output)
+    are equal by construction; the caller downsamples the physical far field to
+    ``G`` before feeding the network. When ``G`` differs from the phase patch
+    side, set ``phase_grid`` to resize the output accordingly.
+
+    Args:
+        base_channels: CNN width (see :class:`ResidualPhasePolicy`).
+        num_down: Number of downsampling stages.
+        phase_grid: Optional phase patch side ``R``; if given and different from
+            the input grid, the output ``δφ`` is bilinearly resized to ``R×R``.
+        residual_input: If ``True`` (default) the second input channel is the
+            residual ``current - target``; if ``False`` it is the raw current
+            intensity.
+    """
+
+    def __init__(
+        self,
+        base_channels: int = 32,
+        num_down: int = 3,
+        phase_grid: int | None = None,
+        residual_input: bool = True,
+    ) -> None:
+        super().__init__()
+        self.policy = ResidualPhasePolicy(base_channels, in_channels=2, num_down=num_down)
+        self.phase_grid = phase_grid
+        self.residual_input = residual_input
+
+    def forward(
+        self,
+        target_intensity: torch.Tensor,
+        current_intensity: torch.Tensor,
+    ) -> torch.Tensor:
+        """Predict the phase increment ``δφ``.
+
+        Args:
+            target_intensity: Requested far-field intensity ``(B, 1, G, G)``.
+            current_intensity: Current far-field intensity ``(B, 1, G, G)``.
+
+        Returns:
+            Phase increment ``δφ`` ``(B, 1, R, R)`` radians (``R = G`` unless
+            ``phase_grid`` overrides).
+        """
+        if target_intensity.shape != current_intensity.shape:
+            raise ValueError(
+                "target and current intensity must share shape, got "
+                f"{tuple(target_intensity.shape)} vs {tuple(current_intensity.shape)}"
+            )
+        second = (
+            current_intensity - target_intensity
+            if self.residual_input
+            else current_intensity
+        )
+        x = torch.cat([target_intensity, second], dim=1)
+        delta = self.policy(x)
+        if self.phase_grid is not None and delta.shape[-1] != self.phase_grid:
+            delta = nn.functional.interpolate(
+                delta,
+                size=(self.phase_grid, self.phase_grid),
+                mode="bilinear",
+                align_corners=False,
+            )
+        return delta
+
+    @staticmethod
+    def wrap_update(phase: torch.Tensor, delta: torch.Tensor) -> torch.Tensor:
+        """Closed-loop phase update ``φ_{t+1} = wrap(φ_t + δφ)`` to ``[-π, π)``."""
+        return wrap_phase(phase + delta)
