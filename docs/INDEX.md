@@ -18,8 +18,8 @@
 | `drivers_architecture.md` | `drivers/` 硬件抽象层设计：多品牌设备接入 + 虚拟仿真环境 |
 | `diagrams/ao_shaping_architecture.drawio` | 当前架构总览图：①入口 → ②运行器 → ③策略 → ④a算法/④b设备 → ⑤数据与工具，右侧 2f-Fourier 实验光路与指标闭环；同目录 `.yaml` 为可再生成的源，`.png`/`.svg` 为导出 |
 | `diagrams/ao_shaping_target_architecture.drawio` | 远期目标架构图：在当前骨架上扩展「认知与可解释决策 / 统一表征 / 泛化与持续学习」三层与人机环境闭环；同目录 `.yaml`/`.png`/`.svg` |
-| `dev/shaping_route_model_report_20261212.md` | 整形当前最优路线与模型结构汇总（2026-11-20 至 12-04 速度探索）：路线、模型分层、同口径速度表、未决问题；配图 `dev/shaping_route_roadmap_20261212.drawio`（路线图）与 `dev/shaping_model_structure_20261212.drawio`（模型结构图） |
-| `dev/roadmap_multimodal_xai_20261130.md` | 远期规划：多模态统一表征与泛化学习、人机环境可解释智能两条主线的需求映射、目标架构、分期路线与验收口径 |
+| [整形路线与模型结构汇总（2026-11-20 至 12-04 速度探索，过程记录）](../report/beam-shaping/logs/daily/shaping_route_model_report_20261212.md) | 历史过程记录：路线、模型分层、同口径速度表、未决问题；配图与源图随记录同目录存放，公认定量口径见[整形测量现行标准](beam_shaping/unified_measurement_standard.md) |
+| [多模态与可解释决策远期规划（历史过程记录）](../report/software-infra/logs/daily/roadmap_multimodal_xai_20261130.md) | 历史探索材料，不是现行放行依据；现行实验放行条件见[实验路线](dev/plans/ROADMAP.md) |
 | `gui.md` | Streamlit GUI 总览，按设备域分包于 `src/ao_shaping/gui/` |
 | `sampling_assist_usage.md` | SLM 整形页「远场尺寸换算 → 采样光路」popover 的用户手册：`S_CCD = S·f_sample/f_main` 换算、五条可达性判据、操作步骤与界面截图（截图由 `scripts/slm/screenshot_sampling_assist.py` 无设备渲染） |
 | `hardware_drivers.md` | 硬件驱动清单（Thorlabs WFS / SLM / CCD / DM 各品牌支持矩阵） |
@@ -85,7 +85,7 @@
 | `dm/hadamard_matrix.md` | Hadamard 并行扰动矩阵标定 |
 | `micro_drive/alt_voltage.md` | R50Power 交替电压下发 + NI DAQ ADC 同步采集 |
 | `micro_drive/full_voltage.md` | AsyncMicroDM 全量单元 0V↔V 同时交替（老化/寿命验证） |
-| `micro_deformable_mirror/docs/refactor.md` | Micro-DM 模块重构记录 |
+| [Micro-DM 驱动重构提案（历史过程记录）](../report/software-infra/logs/archive/micro_dm_driver_refactor_proposal.md) | 未实施的驱动重构草案，保留作历史依据 |
 | `micro_deformable_mirror/docs/README.md` | Micro-DM 模块说明 |
 
 ## WFS 波前传感器 — 3 条命令
@@ -156,11 +156,11 @@
 
 | 目录 | 篇数 | 说明 |
 |---|---|---|
-| `slm-200/` | 3 | Santec SLM-200：`agent_wiki.md`（驱动编写指南）、`dev.md`、`SLMFuncDLL_Programmer's_Guide(v2.5).md` |
-| `miicam/` | 2 | MiiCam 相机：`agent_wiki.md`（核心概念）、`review.md` |
+| `slm-200/` | 3 | Santec SLM-200：`agent_wiki.md`（驱动编写指南）、`dev.md`、`SLMFuncDLL_Programmer's_Guide(v2.5).md`；性能实测记录已归入[过程日志](../report/device-calibration/logs/archive/slm200_performance_test_20261211.md) |
+| `miicam/` | 1 | MiiCam 相机：`agent_wiki.md`（核心概念）；驱动审查记录已归入[过程日志](../report/software-infra/logs/archive/miicam_driver_review.md) |
 | `thorlab-wfs/` | 1 | Thorlabs WFS Python SDK 驱动编写指南 |
 | `daheng/` | 4 | 大恒相机：Python 接口开发说明书、亮度调节、回调采集实战、曝光融合（exposure fusion，文献笔记） |
-| `miicam_simulation/` | 1 | `miicam_report.md` MiiCam 仿真报告 |
+| `miicam_simulation/` | 1 | `miicam_report.md` MiiCam 仿真报告（重复副本已清理，正式报告见 [`report/miicam_simulation`](../report/miicam_simulation/miicam_report.md)） |
 
 ## 快反镜（FSM）串口协议 — 1 篇
 

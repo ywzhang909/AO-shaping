@@ -2136,7 +2136,7 @@ the literature methods on one identical optical model + target, so the compariso
 is like-for-like instead of across papers. **Fully offline** — needs Python 3.13
 + torch, no hardware. No CLI arguments.
 
-Outputs to `report/beam_shaping/papers/`:
+Outputs to `report/papers/beam_shaping_papers_20260925/`:
 - `figures/<method>_<stamp>.png` — far-field intensity per method
 - `figures/target_<stamp>.png` — the target pattern
 - `beam_shaping_papers.md` — the report (metric table + figure links)

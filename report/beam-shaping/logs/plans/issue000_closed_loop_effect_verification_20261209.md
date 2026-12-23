@@ -79,9 +79,9 @@
 
 | 自由度 | 语义 | 对本实验的含义 | 出处 |
 |---|---|---|---|
-| `phase_gain` | 只乘命令相位，本检查点为 1.0 | 不改变目标形态 | `docs/bandlimited_collapse_analysis.md:105` |
-| `defocus_diopter` + Noll 5–11 残余 | 叠加到命令相位的频率相关项 | 改变传播后的相位结构，但改动它等于改模型，不是本实验变量 | `docs/bandlimited_collapse_analysis.md:107` |
-| `gain` / `irradiance_scale` | 全局标量，会被 `gain` 吸收 | 不改变 CV 形态；不能靠调它把 EE 拉回 | `docs/bandlimited_collapse_analysis.md:110`、`:120` |
+| `phase_gain` | 只乘命令相位，本检查点为 1.0 | 不改变目标形态 | `report/beam-shaping/logs/archive/bandlimited_collapse_analysis.md:105` |
+| `defocus_diopter` + Noll 5–11 残余 | 叠加到命令相位的频率相关项 | 改变传播后的相位结构，但改动它等于改模型，不是本实验变量 | `report/beam-shaping/logs/archive/bandlimited_collapse_analysis.md:107` |
+| `gain` / `irradiance_scale` | 全局标量，会被 `gain` 吸收 | 不改变 CV 形态；不能靠调它把 EE 拉回 | `report/beam-shaping/logs/archive/bandlimited_collapse_analysis.md:110`、`:120` |
 | `bias_counts` / `background` | 加性偏移 | 直接影响实测帧的 CV 与暗场口径，判读时必须固定口径 | `result.json:36`；`docs/dev/unified_shaping_measurement_standard_20261201.md:149-151` |
 | `lowfreq_gain` / `lowfreq_sigma_panel_px` | 仅作用低频、与高频探针解耦的对比度结构项 | 本次检查点新增项；不是能量项 | `report/shape_trials/lowfreq_structure_refit_20261203.md:18-24` |
 | `registration_scale` / `registration_shift_ccd_px` | 只改采样坐标 | 只影响模型与相机的对齐，不是光学效果 | `frozen_parameters.json:30`、`:46-49` |
@@ -274,7 +274,7 @@ plan-only 模式只校验参数、检查点与分析窗口，不导入驱动、�
 | 前次配对失败与偏差 | `report/shape_trials/closed_loop_shaping_ab_20261207/closed_loop_shaping_ab_20261207.md` | 14-18、26-45、53-57、69-79、91 |
 | 下一阶段硬门 | `docs/dev/next_experiment_plan_20261203.md` | 19、36、67 |
 | 几何语义 | `docs/dev/pupil_b_shortloop_checklist_20261203.md` | 21-22、46 |
-| 低频自由度语义 | `docs/bandlimited_collapse_analysis.md` | 103-123 |
+| 低频自由度语义 | `report/beam-shaping/logs/archive/bandlimited_collapse_analysis.md` | 103-123 |
 | 代理模型失真 | `docs/dev/agent_notes_20261208.md` | 33-34 |
 | 实机入口与判据 | `scripts/slm/continuous_shaping_run_20261128.py` | 12-14、124-128、1183-1189、1247-1263、1306-1310 |
 | 判据 AND 实现 | `src/ao_shaping/gui/slm/continuous_shaping.py` | 1643-1645、1655-1658 |

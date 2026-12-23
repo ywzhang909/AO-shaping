@@ -19,7 +19,6 @@ sys.path.insert(0, str(ROOT))
 from scripts.slm.diagnose_defocus_sampling import (
     fixed_panel_basis, metrics, response_bias, restore_model, stamp,
 )
-from loguru import logger
 
 
 def supervised_loss(predicted, measured, masks, cv_weight=1.):

@@ -60,7 +60,7 @@
 | `report/slm/daily/daily_2026-09-08.md` | 状态表 3 项「待修复」其实早已修完；**P1「面板不调制」结论已被 RETRACTED** |
 | `report/slm/model_in_loop_hw_runbook/model_in_loop_bench_calibration.md` | `132940/P` → `7600/P`（与自身另外三处差 17.5×）；相机序列号自相矛盾；曝光默认值已被取代 |
 | `docs/slm/align_windowed.md` | `AGENTS.md L592` → `:667`（原行号是代码围栏） |
-| `docs/beam_shaping/papers/literature_survey.md` | 5 个已删除 runner、`utils/beam_metrics` 旧路径、DOI 漏首位 `0` |
+| `report/papers/beam_shaping_papers_20260925/literature_survey.md` | 5 个已删除 runner、`utils/beam_metrics` 旧路径、DOI 漏首位 `0` |
 | `report/oopao_impact/oopao_impact_report/report.md` | 加「**本报告是对的，`sim/AGENTS.md` 是错的**」警示（F-10）；POSIX 路径 |
 | `report/fouriergsnet_pipeline/fouriergsnet_pipeline_report/report.md` | `phi.detach()` bug **已修复**（原文仍写「待修」）；7 处漂移行号 |
 | `report/fouriergsnet_sim/fouriergsnet_sim_report/report.md` / `oopao_vs_numpy` | POSIX 路径；`optimizer/rl/envs/fouriergsnet_env.py` **从未存在**；`K` vs `K_UNROLL` 消歧 |
@@ -68,7 +68,7 @@
 | `docs/issues_report.md` + `AGENTS.md`/`README.md`/`sim/AGENTS.md`/`drivers/AGENTS.md` | 见 §3 F-10~F-12 及各文件内修订标记 |
 
 **未改动**（复核后确认干净或仍成立）：`report/heuristic_pib/`、`report/strehl_benchmark/`、
-`docs/beam_shaping/papers/beam_shaping_papers.md`、`report/fouriergsnet_pipeline/offline_training/`、
+`report/papers/beam_shaping_papers_20260925/README.md`、`report/fouriergsnet_pipeline/offline_training/`、
 `report/slm_pib_sim/slm_pib_sim_report/report.md`、`report/slm/zernike_response_matrix_report/`、`report/slm/bench_probe/`、
 `report/slm/bench/bench_calibration_20261001.md`（最新）、`report/slm/zernike_linearity/linearity.md`、
 `report/oopao_vs_numpy/oopao_vs_numpy_report/report.md`（数值部分）、`report/zotero_objectives/README.md`（仅 1 条路径）。

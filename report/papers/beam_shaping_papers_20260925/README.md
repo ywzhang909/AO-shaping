@@ -1,10 +1,9 @@
 # 闭环 SLM 远场光斑整形 — 仿真基准报告
 
 <!-- provenance:start -->
-> **生成脚本**: [`scripts/slm/generate_beam_shaping_papers_report.py`](../../../scripts/slm/generate_beam_shaping_papers_report.py)
-> **复现命令**: `python scripts/generate_beam_shaping_papers_report.py`
-> **运行环境**: 离线
-> **说明**: 文献方法在同一光学模型 + 同一 target 上的仿真对比
+> **生成脚本**: 人工撰写，无生成脚本
+> **运行环境**: 离线（仿真，无设备）
+> **说明**: 2026-09-25 闭环 SLM 远场整形仿真基准报告：GS/可微/SPGD 等方法在同一光学模型与同一目标上对比，原存 docs/beam_shaping/papers，数值未经复核。
 <!-- provenance:end -->
 
 > 生成时间: 2026-09-25 09:31:56  
@@ -42,3 +41,18 @@
 - `analytic_amplitude_target` 是纯振幅基线（理想上界）；`unshaped_zero_phase` 是无整形基线。
 
 > 本报告由 `scripts/slm/generate_beam_shaping_papers_report.py` 生成，仿真基于 `ao_shaping.drivers.sim.slm_shaping_bench`。
+
+## 附图索引（历史时间戳批次）
+
+- analytic_amplitude_baseline_20260925_003122.png：![](figures/analytic_amplitude_baseline_20260925_003122.png)
+- analytic_amplitude_baseline_20260925_003154.png：![](figures/analytic_amplitude_baseline_20260925_003154.png)
+- differentiable_20260925_003122.png：![](figures/differentiable_20260925_003122.png)
+- differentiable_20260925_003154.png：![](figures/differentiable_20260925_003154.png)
+- gerchberg_saxton_20260925_003122.png：![](figures/gerchberg_saxton_20260925_003122.png)
+- gerchberg_saxton_20260925_003154.png：![](figures/gerchberg_saxton_20260925_003154.png)
+- spgd_freeform_20260925_003154.png：![](figures/spgd_freeform_20260925_003154.png)
+- target_20260925_003122.png：![](figures/target_20260925_003122.png)
+- target_20260925_003154.png：![](figures/target_20260925_003154.png)
+- target_20260925_093145.png：![](figures/target_20260925_093145.png)
+- unshaped_20260925_003122.png：![](figures/unshaped_20260925_003122.png)
+- unshaped_20260925_003154.png：![](figures/unshaped_20260925_003154.png)

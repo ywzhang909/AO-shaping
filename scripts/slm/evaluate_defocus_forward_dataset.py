@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-from loguru import logger
 import json
 import sys
 from pathlib import Path

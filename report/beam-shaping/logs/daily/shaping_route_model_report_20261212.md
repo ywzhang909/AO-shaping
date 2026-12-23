@@ -138,7 +138,7 @@
 
 ### 5.1 文献方法分类与本仓映射
 
-文献总览见 `docs/beam_shaping/papers/literature_survey.md`（25 篇核实记录），分类与本仓对应如下。
+文献总览见 `report/papers/beam_shaping_papers_20260925/literature_survey.md`（25 篇核实记录），分类与本仓对应如下。
 
 | 文献类别 | 篇数 | 方法主线 | 本仓对应 | 本仓状态 |
 |---|---|---|---|---|
@@ -152,7 +152,7 @@
 
 ### 5.2 同模型同目标仿真基准
 
-同一 2f-Fourier 单相位 SLM 模型（高斯入射 × 相位板 → 透镜传播 → 焦平面，n_grid=128，λ=532 nm，f=125 mm，目标=方形 32 px）上对非基线方法的复算结果如下（`beam_shaping_papers.md`）。
+同一 2f-Fourier 单相位 SLM 模型（高斯入射 × 相位板 → 透镜传播 → 焦平面，n_grid=128，λ=532 nm，f=125 mm，目标=方形 32 px）上对非基线方法的复算结果如下（`README.md`）。
 
 | 方法 | PIB | 效率 | CV（越小越好） | Strehl† | 零级 | 迭代数 |
 |---|---|---|---|---|---|---|
@@ -242,7 +242,7 @@ EE主要回答「光是否进入ROI」，三种已优化方法都已把光送入
 - `report/shape_trials/flip_gray_sweep_20261203/flip_gray_sweep_report_20261204.md`
 - `report/shape_trials/pupil_b_shortloop_20261203/shortloop_20261203.md`
 - `docs/dev/next_experiment_plan_20261212.md`
-- `docs/beam_shaping/papers/literature_survey.md`（25 篇核实文献总览与分类）
-- `docs/beam_shaping/papers/beam_shaping_papers.md`（同模型同目标仿真基准）
+- `report/papers/beam_shaping_papers_20260925/literature_survey.md`（25 篇核实文献总览与分类）
+- `report/papers/beam_shaping_papers_20260925/README.md`（同模型同目标仿真基准）
 - `report/shape_trials/target_phase_sota_20261210/SOTA_MODELS.md`（反演层候选与可复现对照）
 - [相位生成网络离线训练与评估报告](../../../../report/shape_trials/target_phase_net_20261214/README.md)（组中位数、单例判定与EE跨度重算，模型空间）

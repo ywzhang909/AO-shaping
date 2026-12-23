@@ -22,7 +22,6 @@ from scipy.optimize import nnls
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from scripts.slm.fit_defocus_forward_dataset import PhysicalForwardFit, load_observations
-from loguru import logger
 
 
 def stamp():

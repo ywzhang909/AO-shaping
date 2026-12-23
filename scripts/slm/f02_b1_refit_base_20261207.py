@@ -269,7 +269,7 @@ def write_artefacts(out: Path, args: argparse.Namespace, derived_info: dict[str,
             "source": "[slm] two_pi_grayscale 缺省 1023；设备相位表 1064 nm 读数 993 仅诊断，不参与 rad→gray 编码",
             "evidence": [
                 "src/ao_shaping/drivers/slm/santec/driver.py:74-92",
-                "docs/dev/two_pi_grayscale_source_decision_20261119.md",
+                "report/device-calibration/logs/archive/two_pi_grayscale_source_decision_20261119.md",
                 "data/debug/slm_transfer/b1_single_mode_train_20261203/manifest.json::panel_gray 最大值 1022/1023",
             ],
         },

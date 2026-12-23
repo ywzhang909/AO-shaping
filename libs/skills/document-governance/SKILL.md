@@ -72,7 +72,12 @@ uv run python scripts/docs/check_governance.py --diff
 python scripts/docs/check_skill_registry.py
 python -m pytest tests/ao_shaping/docs tests/ao_shaping/scripts/test_report_provenance.py -q
 python scripts/sync_report_provenance.py --check
+uv run ruff check --select F401,F811 <改动的脚本>
 ```
+
+`--diff`读的是**暂存区快照**：改了链接或搬了文件却没`git add`，等于没检查，还会把已引用的图片误报成孤立图片。迁移类验收一律先按路径`git add`（禁止`git add -A`，工作树常有其他车道的未提交改动），再跑`--diff`。
+
+`ruff --select F401,F811`专治被函数内局部导入遮蔽的模块级死导入：这类代码人工评审看不出，`py_compile` 也照样通过。
 
 `--diff`只检查本次变更；有三类结果：拒绝、警告、信息。拒绝必须修复，警告必须说明是否复核，信息不必阻塞。CI跑全库同源检查，并直接运行`sync_report_provenance.py --check`与`check_skill_registry.py`；报告元信息枚举、新增计划的issue绑定与命名、待建计划登记均在治理检查内。仅当路径属于四个明确领域的直属`logs/`时豁免报告章节与溯源登记；链接、命名、目录和数据引用仍须检查。
 
@@ -83,3 +88,5 @@ python scripts/sync_report_provenance.py --check
 - 报告搬走后索引还在：同步`REPORTS`、生成器、正文链接，再跑sync。
 - 未登记报告只打印`UNREGISTERED`却通过检查：以`--check`非零退出为准，修登记后再提交。
 - AI生成的“完成总结”没有新证据：删除草稿，在权威文档中补必要结论。
+- 报告里的阈值与预注册或采集脚本不一致（如串扰上限预注册2%、脚本5%）：在报告中并列写明两种口径并保留原始判定，不得按有利口径改写冻结判据。
+- 同一指标有两套光路先验的历史值：分别标注“当时光路”，不并列成趋势，也不用新值覆盖旧值。

@@ -102,7 +102,7 @@
 
 ## 4. 图 1：可搬光落比的四联实测图
 
-![可搬光落比](figures/fig_movable_light_20261128.png)
+![可搬光落比](energy_utilization_20261126/figures/fig_movable_light_20261128.png)
 
 **图 1 可搬光落比（同批同曝光；8 项重算＝登记值）**
 
@@ -115,7 +115,7 @@
 
 ## 5. 图 2：这批实测帧本身（同一批的原始证据）
 
-![离轴 P=32 实测远场证据](figures/fig_offaxis_20261128_farfield.png)
+![离轴 P=32 实测远场证据](energy_utilization_20261126/figures/fig_offaxis_20261128_farfield.png)
 
 **图 2 离轴 P=32 实测远场证据（0.04 ms，暗减 `clip(image − dark, 0, None)`，同批同曝光）**
 
@@ -137,7 +137,7 @@
 
 ## 6. 图 3：在实拍帧上标出每块窗的位置与数量（复核时发现口径边界）
 
-![实拍帧上的搬出光计算位置与数量](figures/fig_moved_light_annotated_20261128.png)
+![实拍帧上的搬出光计算位置与数量](energy_utilization_20261126/figures/fig_moved_light_annotated_20261128.png)
 
 **图 3 实拍帧上的搬出光计算位置与数量（同批同曝光同暗帧；8 项重算＝登记值）**
 

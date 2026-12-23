@@ -97,7 +97,7 @@ E_blaze = lobe.energies[blaze_order]                         # 闪耀帧闪耀�
 `η_d`（倾斜）与 `η_s`（整形）在效率匹配实验里共用同一 `F0` 圆盘口径，是唯一可直接相比的
 一组；PIB 与 η 分母不同，不得相除或互换。
 
-![图1 新口径与旧口径对比](figures/fig1_eta_compare.png)
+![图1 新口径与旧口径对比](energy_utilization_20261126/figures/fig1_eta_compare.png)
 
 *图 1：同一探针在主口径与旧口径下的读数；横轴为探测实验参数（周期 16 px / x 轴 / 历史 2π 灰度 993 /
 有效曝光），不是日期。口径差异本身就会造成约 2 倍读数变化；饱和/未合格探针不具判据资格。*
@@ -119,7 +119,7 @@ E_blaze = lobe.energies[blaze_order]                         # 闪耀帧闪耀�
 - 合格探针能量去向分解见下图：可转移 19.27%，零级残余 29.18%，+1/0/−1 三级次窗口之外（三窗未计入）51.54%
   （三窗未计入＝落在 +1/0/−1 三级次窗口之外的能量份额；窗口截断、无几何标定，非绝对衍射效率）。
 
-![图2 F0 能量分解](figures/fig2_f0_breakdown.png)
+![图2 F0 能量分解](energy_utilization_20261126/figures/fig2_f0_breakdown.png)
 
 *图 2：合格探针 `probe_real_20261123_gate` 的平相位零级基准 F0 能量去向。+1/0/−1 三级次窗口之外（三窗未计入）占比最高，
 说明"可转移份额"与"帧内占比"是完全不同的问题。*
@@ -144,7 +144,7 @@ E_blaze = lobe.energies[blaze_order]                         # 闪耀帧闪耀�
 `out_of_range_energy_check_background_or_saturation`（能量检查越界）、
 `g1_group_sd_exceeds_limit`（G1 组内 SD 超限）、`drift_rounds_gt_1`（漂移轮次 > 1）。
 
-![图3 效率匹配口径对比](figures/fig3_efficiency_match.png)
+![图3 效率匹配口径对比](energy_utilization_20261126/figures/fig3_efficiency_match.png)
 
 *图 3：倾斜与整形在同一 F0 圆盘口径下的净值。整形为负、判定不可用，因此只作趋势参考，
 不构成"整形优于倾斜"或反之的结论。*
@@ -156,7 +156,7 @@ E_blaze = lobe.energies[blaze_order]                         # 闪耀帧闪耀�
 PIB = 目标方框内能量 / CCD 整帧能量，整帧口径，不能与 η 相除。
 两组历史扫描：`20261023_gs_square`（20 ms）与 `20261023_atomic_full`（180 ms）。
 
-![图4 目标框能量占比 PIB 随边长增长](figures/fig4_pib.png)
+![图4 目标框能量占比 PIB 随边长增长](energy_utilization_20261126/figures/fig4_pib.png)
 
 *图 4：(a) PIB 随目标方框边长单调增长，小边长处两组曝光均出现饱和点（红圈标出）；
 (b) 目标框能量占比 PIB 与零级残余能量的量级对照：器件零级地板 3.03%（P=32，三衍射级窗口归一）、历史 2π 灰度 993 地板
@@ -196,7 +196,7 @@ PIB = 目标方框内能量 / CCD 整帧能量，整帧口径，不能与 η 相
 | 判据 | 改善 `0.062261` > 漂移 `0.035982` + 容差 `0.0` |
 | **`accepted`** | **True → 采用 `refit_forward`** |
 
-![图5 交错四帧目标区不均匀度与判定](figures/fig5_abba_cv.png)
+![图5 交错四帧目标区不均匀度与判定](energy_utilization_20261126/figures/fig5_abba_cv.png)
 
 *图 5：冻结基线 A / 训练集重拟合候选 B 交错四帧的目标区不均匀度 CV（帧序 `0_A`→`1_B`→`2_B`→`3_A`，即基线 A→候选 B→候选 B→基线 A）。变体 B 两帧均低于变体 A；改善大于基线 A 首末帧漂移，判 `accepted=True`。*
 
@@ -228,7 +228,7 @@ PIB = 目标方框内能量 / CCD 整帧能量，整帧口径，不能与 η 相
 
 ### 6.1 三态远场：平相位 / 倾斜 / 整形
 
-![图6 同次效率匹配三态实拍](figures/fig6_real_efficiency_match.png)
+![图6 同次效率匹配三态实拍](energy_utilization_20261126/figures/fig6_real_efficiency_match.png)
 
 *图 6：`data/debug/efficiency_match/20261123_050735Z/raw/` 的 `0000_flat_pre.npy`、
 `0001_blaze_grating.npy`、`0002_shaping_target.npy`，用同目录 `dark_library_0.04ms.npy` 暗减，
@@ -241,7 +241,7 @@ PIB = 目标方框内能量 / CCD 整帧能量，整帧口径，不能与 η 相
 
 #### 6.1.1 跨 0 级 / ±1 级的亮度剖面
 
-![图9 跨级次亮度剖面](figures/fig9_real_lobe_profile.png)
+![图9 跨级次亮度剖面](energy_utilization_20261126/figures/fig9_real_lobe_profile.png)
 
 *图 9：沿图 6 青色竖线，在 `col=1226–1234` 九列平均、相机 `row=1000–1200` 上的暗减后亮度剖面；
 三帧同次 0.04 ms 曝光、未归一化，剖面峰高不是窗口积分能量。级次坐标取自 `analysis.json`：
@@ -255,7 +255,7 @@ PIB = 目标方框内能量 / CCD 整帧能量，整帧口径，不能与 η 相
 
 #### 6.1.2 横向（col）剖面：圆盘口径与方框口径
 
-![图10 三态横向亮度剖面](figures/fig10_real_col_profile.png)
+![图10 三态横向亮度剖面](energy_utilization_20261126/figures/fig10_real_col_profile.png)
 
 *图 10：与图 9 正交的方向——在 `row=1102–1108` 七行平均，横轴为相机 `col=1080–1380`；
 同一批三态帧、同一暗减、同次 0.04 ms 曝光、未归一化。0 级中心 `col≈1227.18` 取自
@@ -269,7 +269,7 @@ PIB = 目标方框内能量 / CCD 整帧能量，整帧口径，不能与 η 相
 
 #### 6.1.3 三口径窗口在同一剖面上的位置
 
-![图11 三口径窗口穿越剖面](figures/fig11_real_metric_windows.png)
+![图11 三口径窗口穿越剖面](energy_utilization_20261126/figures/fig11_real_metric_windows.png)
 
 *图 11：把 §1.2 三种口径的窗口画回同一剖面。左：平相位帧 `F0` 圆盘（`r0=48`，
 `η` 分母）；中：倾斜帧 `G1(+1)` / `GM1(−1)` 圆盘（`r1=60`，旧口径闪耀级份额的三衍射级窗口）
@@ -282,7 +282,7 @@ PIB = 目标方框内能量 / CCD 整帧能量，整帧口径，不能与 η 相
 
 ### 6.2 ABBA 四帧的均匀度差异
 
-![图7 ABBA 四帧实拍](figures/fig7_real_abba_frames.png)
+![图7 ABBA 四帧实拍](energy_utilization_20261126/figures/fig7_real_abba_frames.png)
 
 *图 7：`ab_replay_square_retry2/captures/` 的 ABBA 配对帧 `0_A.npz`（基线 A 首帧）、`1_B.npz`（候选 B 第 1 帧）、`2_B.npz`（候选 B 第 2 帧）、`3_A.npz`（基线 A 末帧），
 0.12 ms 非饱和，四帧统一 1–2200 counts 对数色标；青色虚线是 `abba_core_mask_camera.npz`
@@ -291,7 +291,7 @@ PIB = 目标方框内能量 / CCD 整帧能量，整帧口径，不能与 η 相
 
 **采集标注**：采集 2026-11-26 19:59:30–19:59:33（设备 19:59:27 开、19:59:35 释放）；参数：曝光 0.12 ms、12 位、稳定等待 120 s、序列 A→B→B→A、CV 掩膜 `abba_core_mask_camera.npz`；来源：冻结物理预测模型基线 A（`model640`，相位 sha256 2907ef3b…）与重拟合物理预测模型 B（`refit_forward`，相位 sha256 946e6196…），`scripts/slm/replay_closed_loop_abba_20261124.py`。
 
-![图12 ABBA 四帧双向亮度剖面](figures/fig12_real_abba_profiles.png)
+![图12 ABBA 四帧双向亮度剖面](energy_utilization_20261126/figures/fig12_real_abba_profiles.png)
 
 *图 12：ABBA 四帧在 row（左，`col=1224–1231` 七列平均）与 col（右，`row=1101–1108`
 七行平均）两个正交方向的亮度剖面；青色带与灰虚线是 `abba_core_mask_camera.npz`
@@ -303,7 +303,7 @@ row/col 剖面只是可视核对，均匀度判定仍以 `paired_decision(metric
 
 ### 6.3 方斑边长扫描的远场图
 
-![图8 方斑远场实拍拼图](figures/fig8_real_square_shaping.png)
+![图8 方斑远场实拍拼图](energy_utilization_20261126/figures/fig8_real_square_shaping.png)
 
 *图 8：选自 `report/shape_trials/hw_gs_square_scans/artifacts/20261023_gs_square/` 的
 `fig6_farfield_sides_20261023_gs_square.png`，由同批次原始远场帧重绘，选帧依据
@@ -404,32 +404,32 @@ PIB 仍是整帧口径，不等于 η。*
 | 可微优化诊断 / B=2 多起点吞吐 | 相位可逐位精确回放，但像素级更新不单调；批量只提吞吐，不宣称实验帧率提升 | 重建 `121` 帧 loss `max_rel_diff=0`、终相 `max_abs_diff=0`；active 像素 `4.9 %`、符号一致 `0.611`、单调像素 `0.06 %`；B=2 吞吐 `3.37×`（`1486` vs `441 fields/s`） | `../diff_phase_monotonicity_replay_20261121.md`；`../multistart_batch_and_cpu_gpu_analysis_20261121.md` |
 | 仿真矩阵 / 探针工具链 / 工程治理 | #253 湍流矩阵与探针落地，CLI 扩到 21 命令；`#205` 的 95 个重构 commit 只作工程基线 | 3 变体 × 3 档 `cn2=1e-14/2e-13/2e-12`、`distance=500 m`、σ_total `0.0626–0.8952 rad`；曝光接受带 `25 %–80 %`（目标 `45 %`）；本周 `286` commit、`95` 个 `#205` | `../../../docs/dev/agent_notes_20261122.md`；`report/turbulence_shaping/matrix_20261121/report.md` |
 
-![图 W1 动态整形速度解耦 fps](figures/bw_w01_speed_fps.png)
+![图 W1 动态整形速度解耦 fps](energy_utilization_20261126/figures/bw_w01_speed_fps.png)
 
 **图 W1**：30 条 transition 的实测下发帧率；中位 `2.284 fps`，红色虚线为计划 `10 fps`。
 计划字段 `frames=51` 是计划帧数，不代表实验下发帧数（实下发 12–14 帧/条）。
 
-![图 W2 动态整形速度解耦耗时](figures/bw_w02_speed_timing.png)
+![图 W2 动态整形速度解耦耗时](energy_utilization_20261126/figures/bw_w02_speed_timing.png)
 
 **图 W2**：相邻事件间隔箱线图；CCD 曝光 + 读出中位 `0.075 s`，SLM 写入 + 内存槽轮换中位
 `0.312 s`，直接定位速度瓶颈在 SLM 侧而非相机侧。
 
-![图 W3 理想光路静态整形总览](figures/bw_w03_ideal_overview.png)
+![图 W3 理想光路静态整形总览](energy_utilization_20261126/figures/bw_w03_ideal_overview.png)
 
 **图 W3**：5 种图案的 CCD 实测远场总览（2f 光路、`0.05 ms`、8-bit 全幅）；各图案均只剩
 中心暗弱小斑，没有出现模型预期的方形平顶或多级衍射。
 
-![图 W4 透镜图案三联对比](figures/bw_w04_ideal_lens.png)
+![图 W4 透镜图案三联对比](energy_utilization_20261126/figures/bw_w04_ideal_lens.png)
 
 **图 W4**：`lens_f125` 的相位（rad）/ 下发灰度（0–1000）/ CCD 远场（counts）三联对比；
 模型预期方形平顶，实测为中心点状聚焦，是模型前向假设被证伪的直观证据。
 
-![图 W5 在线参数按闭环轮次](figures/bw_w05_online_round.png)
+![图 W5 在线参数按闭环轮次](energy_utilization_20261126/figures/bw_w05_online_round.png)
 
 **图 W5**：闭环轮次 `0–5` 的相关性/相对 L2（上）与 18 个参数归一化变化（下）；
 `0→1` 轮跳变一次后基本持平，6 轮全部 `accepted=false`。
 
-![图 W6 在线参数按拟合迭代](figures/bw_w06_online_iteration.png)
+![图 W6 在线参数按拟合迭代](energy_utilization_20261126/figures/bw_w06_online_iteration.png)
 
 **图 W6**：拟合迭代 `0–6` 的训练损失（`0.39325→0.34548`）与参数轨迹；
 本图横轴是 **拟合迭代**而非闭环轮次，不能与图 W5 直接对齐。
@@ -451,57 +451,57 @@ PIB 仍是整帧口径，不等于 η。*
 | #254 T2/T3/T4 与 #253 M5c 工程收口 | 快照冻结器/分支预注册训练工具链落地；M5c 三次夭折后收绿 | `--reuse-device-session` 方案 A；M5c `c56c04ef`→`99cded9e` 收绿；`--memory` 上限 OOM-kill 为夭折原因之一 | `../../../docs/dev/next_experiment_plan_20261203.md` §2.1 T-B（#254 transfer 验收，原 11-24/11-26 计划项并入） |
 | 可微整形加速公平筛选 | K 轴淘汰、L-BFGS 入围；物理复验未获授权 | gate `max_rel_dev=0.0`；K=1 CV `0.28381`→K=4 `0.28365`（约 `0.05 %`），墙钟 `+17 %～+60 %`；L-BFGS 第 5 迭代 `≈0.67 s` vs `5.91 s`（`≈8.9×`） | `../../slm/differentiable_opt/kaxis_screening_20261123.md` |
 
-![图 W7 同字节重复实验变体 A](figures/bw_w07_s1e_arm_a.png)
+![图 W7 同字节重复实验变体 A](energy_utilization_20261126/figures/bw_w07_s1e_arm_a.png)
 
 **图 W7**：变体 A 三联图——主瓣相对 0 级偏移随上传序位（px）、flat 0 级质心漂移（CCD row/col）、
 H/B 距离比；H 主瓣两两最大 `2.431 px` > `1.5 px`，六次上传全部 `col-type`，是位置抖动而非轴型翻转。
 
-![图 W8 同字节重复实验变体 P](figures/bw_w08_s1e_arm_p.png)
+![图 W8 同字节重复实验变体 P](energy_utilization_20261126/figures/bw_w08_s1e_arm_p.png)
 
 **图 W8**：变体 P（物理断电重启）同三联图；H 最大两两距离 `1.585 px` 仍 D-fail，
 跨变体硬失败判据最大 `1.389 px` < `1.5 px` ⇒ `no_power_cycle_effect`，E4 不触发、维持交付不确定结论。
 
-![图 W9 点扩散函数适配验证集](figures/bw_w09_psf_validation.png)
+![图 W9 点扩散函数适配验证集](energy_utilization_20261126/figures/bw_w09_psf_validation.png)
 
 **图 W9**：验证集 6 个探针的 A/B 相对 L2；均值 `0.60243929→0.43018529`
 （`−28.5928 %`），相关性变化 `+0.094949`，不恶化。
 
-![图 W10 点扩散函数适配独立验证](figures/bw_w10_psf_independent.png)
+![图 W10 点扩散函数适配独立验证](energy_utilization_20261126/figures/bw_w10_psf_independent.png)
 
 **图 W10**：独立 192 px 采集的 `probe_003/004/005` 相对 L2；
 均值 `0.52978986→0.41696567`（`−21.2960 %`），两项预注册判据均达到，作为显式启用项支持证据。
 
-![图 W11 几何适配验证集](figures/bw_w11_geometry_validation.png)
+![图 W11 几何适配验证集](energy_utilization_20261126/figures/bw_w11_geometry_validation.png)
 
 **图 W11**：几何残差适配的 验证集相对 L2；改善仅 `0.6200 %`，低于预注册 `5 %` 改善阈值，
 不能据此启用几何适配。
 
-![图 W12 几何适配独立位移](figures/bw_w12_geometry_holdout.png)
+![图 W12 几何适配独立位移](energy_utilization_20261126/figures/bw_w12_geometry_holdout.png)
 
 **图 W12**：独立 192 px 验证集位移 RMSE（px）；合并 `7.965166→7.747939`，
 但 x 轴 `−25.987 %` 与 y 轴 `+18.962 %` 方向不一致，y 轴超出 `10 %` 上限，独立判据未通过。
 
-![图 W13 HMWS Zernike 线性](figures/bw_w13_hmws_linearity.png)
+![图 W13 HMWS Zernike 线性](energy_utilization_20261126/figures/bw_w13_hmws_linearity.png)
 
 **图 W13**：Zernike 注入量 vs 恢复量（rad）线性拟合；Noll 5 在 8-bit（slope `1.0753`）与
 12-bit（`0.8662`）均可用，Noll 4 两轮均失效（`0.3947`/`0.1772`）。
 
-![图 W14 HMWS 焦面扫描](figures/bw_w14_hmws_focus.png)
+![图 W14 HMWS 焦面扫描](energy_utilization_20261126/figures/bw_w14_hmws_focus.png)
 
 **图 W14**：Fresnel 屈光度焦面扫描（peak/ms 随 m⁻¹）；最优点 `−0.500 m⁻¹` 但峰形不唯一，
 `status=ambiguous`、`accepted=false`，未做焦面补偿。
 
-![图 W15 实测校正相位 t-SNE](figures/bw_w15_tsne_anchored.png)
+![图 W15 实测校正相位 t-SNE](energy_utilization_20261126/figures/bw_w15_tsne_anchored.png)
 
 **图 W15**：实测校正反馈 20 个 SLM 相位快照的 t-SNE（`384²` 池化到 `48²`，按 4 个块着色）；
 块间跳变多大于块内 Adam 步，与「逐块重新锚定」表述一致。
 
-![图 W16 Zernike 拟合轨迹 t-SNE](figures/bw_w16_tsne_fit.png)
+![图 W16 Zernike 拟合轨迹 t-SNE](energy_utilization_20261126/figures/bw_w16_tsne_fit.png)
 
 **图 W16**：物理预测模型拟合的 Zernike 系数轨迹 t-SNE；拟合轨迹与反馈相位轨迹分开看，
 不能把块间跳变归因于 拟合阶段。
 
-![图 W17 K 轴筛选](figures/bw_w17_kaxis.png)
+![图 W17 K 轴筛选](energy_utilization_20261126/figures/bw_w17_kaxis.png)
 
 **图 W17**：冻结问题 `phys_20261116_01` 上 K=1/4/8 Adam 的 CV 随迭代曲线（120 迭代）；
 终态仅差约 `0.05 %`，墙钟 `+17 %～+60 %`，加速杠杆在 L-BFGS（第 5 迭代 `≈0.67 s` vs `5.91 s`）而非并行候选。
@@ -572,7 +572,7 @@ GUI 中的 `OnlineTransferAdapter.refit` 与 `refine_phase` 是同名不同函�
 
 ### 12.1 实测远场对比
 
-![离轴 P=32 实测远场证据](figures/fig_offaxis_20261128_farfield.png)
+![离轴 P=32 实测远场证据](energy_utilization_20261126/figures/fig_offaxis_20261128_farfield.png)
 
 **图 1 离轴 P=32 实测远场证据（0.04 ms，暗减 clip≥0，同批同曝光）**
 - (a) 平相位（零级唯一可见）；(b) 整形相位（P=32 载频，目标级出现）；(c) 闪耀光栅（G1 能量）
@@ -588,7 +588,7 @@ GUI 中的 `OnlineTransferAdapter.refit` 与 `refine_phase` 是同名不同函�
 
 ### 12.2 背景门禁分析
 
-![离轴窗背景性质](figures/fig_offaxis_20261128_background.png)
+![离轴窗背景性质](energy_utilization_20261126/figures/fig_offaxis_20261128_background.png)
 
 **图 2 离轴窗背景性质与门禁判据**
 - (a) 六帧平场离轴窗占 F0 比例：0.46%–1.07%，均值 0.756%，**超过 0.5% 门禁**
@@ -630,7 +630,7 @@ GUI 中的 `OnlineTransferAdapter.refit` 与 `refine_phase` 是同名不同函�
 - `eta_s = (S − S0) / F0 = 103,198.99 / 336,358.86 = 0.3068`
 - 零级被搬走 = `(F0 − G0) / F0 = 50.2%`（圆盘口径，不是效率，不与 `eta_s` 相减）
 
-![符号窗口位置与逐帧取值](figures/fig_symbols_20261128_windows.png)
+![符号窗口位置与逐帧取值](energy_utilization_20261126/figures/fig_symbols_20261128_windows.png)
 
 **图 3 符号定义图：窗口位置与逐帧取值（重算＝登记值）**
 - (a)(b)(c) 平相位 / 整形 / 倾斜三联远场（同一裁剪窗，行 800–1180、列 1120–1350）：
@@ -678,3 +678,21 @@ pytest tests/test_report_provenance.py -v
 ruff check .
 graphify update .
 ```
+
+## 附图索引（同目录历史附图）
+
+- hmws12_contact_sheet.png：![hmws12_contact_sheet.png](energy_utilization_20261126/figures/hmws12_contact_sheet.png)
+- hmws12_n04_m20.png：![hmws12_n04_m20.png](energy_utilization_20261126/figures/hmws12_n04_m20.png)
+- hmws12_n04_p0.png：![hmws12_n04_p0.png](energy_utilization_20261126/figures/hmws12_n04_p0.png)
+- hmws12_n04_p20.png：![hmws12_n04_p20.png](energy_utilization_20261126/figures/hmws12_n04_p20.png)
+- hmws12_n05_m20.png：![hmws12_n05_m20.png](energy_utilization_20261126/figures/hmws12_n05_m20.png)
+- hmws12_n05_p0.png：![hmws12_n05_p0.png](energy_utilization_20261126/figures/hmws12_n05_p0.png)
+- hmws12_n05_p20.png：![hmws12_n05_p20.png](energy_utilization_20261126/figures/hmws12_n05_p20.png)
+
+
+- fig13_stage_timing.png：![fig13_stage_timing.png](energy_utilization_20261126/figures/fig13_stage_timing.png)
+- fig14_lr_farfield_hw_contact_sheet.png：![fig14_lr_farfield_hw_contact_sheet.png](energy_utilization_20261126/figures/fig14_lr_farfield_hw_contact_sheet.png)
+- fig_variant_structure.png：![fig_variant_structure.png](energy_utilization_20261126/figures/fig_variant_structure.png)
+- gradient_direction_consistency_20261116.png：![gradient_direction_consistency_20261116.png](energy_utilization_20261126/images/gradient_direction_consistency_20261116.png)
+- lr_farfield_evolution_20261127_hw.gif：![lr_farfield_evolution_20261127_hw.gif](energy_utilization_20261126/images/lr_farfield_evolution_20261127_hw.gif)
+- lr_farfield_hw_ts_fullframe.gif：![lr_farfield_hw_ts_fullframe.gif](energy_utilization_20261126/images/lr_farfield_hw_ts_fullframe.gif)

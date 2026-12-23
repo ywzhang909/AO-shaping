@@ -1,6 +1,6 @@
 """由已保存的波束 PNG 生成「过椭圆拟合中心」的完整 X/Y 光强截面图。
 
-背景: ``docs/slm-200/assets/beam_20261211_193410.png`` 与
+背景: ``data/debug/slm200_perf_20261211/beam_20261211_193410.png`` 与
 ``beam_20261211_194415.png`` 是 2026-12-11 的 SLM-200 出光照片 (2592x1944,
 8-bit 灰度)。本脚本对每一帧调用
 :func:`ao_shaping.gui.ccd.beam_quality.analyzer.analyze_frame`:
@@ -24,7 +24,7 @@
 
     uv run python scripts/ccd/beam_profile_section_from_image_20261211.py
     uv run python scripts/ccd/beam_profile_section_from_image_20261211.py \
-        docs/slm-200/assets/beam_20261211_193410.png --out-dir docs/slm-200/assets
+        data/debug/slm200_perf_20261211/beam_20261211_193410.png --out-dir data/debug/slm200_perf_20261211
 """
 
 from __future__ import annotations
@@ -454,7 +454,7 @@ def render(result: SectionResult, out_path: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """命令行入口。"""
-    default_assets = Path("docs/slm-200/assets")
+    default_assets = Path("data/debug/slm200_perf_20261211")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "images",

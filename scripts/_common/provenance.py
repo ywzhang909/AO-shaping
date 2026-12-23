@@ -118,6 +118,11 @@ REPORTS: dict[str, ReportProvenance] = {
         environment="离线；仅汇总与复核仓库既有正式报告、离线审计与硬件日志，未打开SLM/CCD/激光，未枚举设备，未申请采集锁",
         note="汇总截至2026-12-23的16路模型离线审计、2轮物理正向传播评估、4轮持续整形与光瞳标定现状，定位真实设备动态闭环核心瓶颈，提出分层双环离轴光瞳门控动态闭环方案（WS-OPMPC）并衔接分阶段实验计划。",
     ),
+    "report/shape_trials/dynamic_closed_loop_stage1_20261223/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件实测（Santec SLM-200 + Daheng MER2-507-23GM，光路变更后重测；三段采集零饱和且干净释放）+ 离线双口径复核",
+        note="记录光路重大变更后Stage 0自检通过、Stage 1①光瞳几何冻结C5b硬失败与预注册替代口径2/3未过（不构成翻案）、Stage 1②离轴载波12组偏差1.07%–3.20%及+1级硬件ROI；明确几何为工程参考基线、后续须先做瞳内门控复核。",
+    ),
     "report/shape_trials/dynamic_closed_loop_ws_opmpc_20261223/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="硬件实测（Santec SLM-200 #1 + Daheng MER2-507-23GM NIR 1064nm台架，两次独立长连接会话，全部零饱和且干净释放）+ 离线复算与绘图",
@@ -126,7 +131,7 @@ REPORTS: dict[str, ReportProvenance] = {
             "scripts/slm/dynamic_closed_loop_stage01_20261223.py",
             "scripts/slm/dynamic_closed_loop_ws_opmpc_20261223.py",
             "scripts/slm/generate_ws_opmpc_20261223_figures.py",
-            "src/ao_shaping/gui/slm/ws_opmpc_core.py",
+            "src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py",
         ),
     ),
     "report/shape_trials/gsnet_hybrid_audit_20261222/README.md": ReportProvenance(
@@ -5404,6 +5409,16 @@ REPORTS: dict[str, ReportProvenance] = {
     "report/papers/paper_gs_refine_experiment.md": ReportProvenance(
         script=HANDWRITTEN,
         note="论文草稿，证据来源与方法见正文，未经定稿。",
+    ),
+    "report/papers/beam_shaping_papers_20260925/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线（仿真，无设备）",
+        note="2026-09-25 闭环 SLM 远场整形仿真基准报告：GS/可微/SPGD 等方法在同一光学模型与同一目标上对比，原存 docs/beam_shaping/papers，数值未经复核。",
+    ),
+    "report/papers/beam_shaping_papers_20260925/literature_survey.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线（文献调研）",
+        note="2026-09 文献调研的 25 篇核实记录，随同目录仿真基准报告归档。",
     ),
     "report/shape_trials/e1e2e3_offline_recheck_20261212/e1e2e3_recheck_20261212.md": ReportProvenance(script=HANDWRITTEN),
     "report/shape_trials/forward_baseline_20261210/pupil_plus1_boundary_offline_20261211.md": ReportProvenance(script=HANDWRITTEN),

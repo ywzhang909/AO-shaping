@@ -38,7 +38,6 @@ def ramp_matrix(rows: list[dict]) -> np.ndarray:
 
 
 from ao_shaping.algorithm.signal_processing.physical_forward_fit import PhysicalForwardFit
-from loguru import logger
 
 
 def load_observations(directory, camera_center=None, *, grid_size=128):

@@ -2,8 +2,8 @@
 
 <!-- provenance:start -->
 > **生成脚本**: 人工撰写，无生成脚本
-> **运行环境**: 人工调研
-> **说明**: 2026-09 文献调研，非生成产物
+> **运行环境**: 离线（文献调研）
+> **说明**: 2026-09 文献调研的 25 篇核实记录，随同目录仿真基准报告归档。
 <!-- provenance:end -->
 
 > **调研范围**: 2018–2025, 主题 = 闭环远场光束整形 (SLM 相位/振幅/偏振控制)。
@@ -21,7 +21,7 @@
 > （现为 `utils/image/beam_metrics`），另有 1 处 DOI 漏了首位 `0`
 > （`11088/...` → `10.1088/...`）。全部已订正。**文献结论本身未受影响。**
 > 仿真基准 (GS / differentiable / SPGD-freeform 在 2f-Fourier 单相位模型上的 PIB/CV/Strehl 对比) 见
-> [`beam_shaping_papers.md`](beam_shaping_papers.md), 与本调研的 (A)(B) 两条主线直接对应, 作为方法对比的本地基线。
+> [`README.md`](README.md), 与本调研的 (A)(B) 两条主线直接对应, 作为方法对比的本地基线。
 
 ---
 
@@ -188,4 +188,4 @@
 - **仅 arXiv (未见期刊版)**: Christopher 2020, Wang 2024, Hong 2018, Paniagua-Diaz 2021, Parvizi 2023。
 - **方法 vs 仓库映射**: 本仓库 `gerchberg_saxton` (GS+CCD 闭环) ↔ §2 反馈 GS; `slm-gsnet`/`spgd-square`
   (PyTorch 可微) ↔ §3 AD 全息; `spgd_square`/`combined` (SPGD) ↔ §3 M-SPGD; `optimizer/rl` (SAC) ↔ §4 RL。
-  详见 [`beam_shaping_papers.md`](beam_shaping_papers.md) 仿真基准。
+  详见 [`README.md`](README.md) 仿真基准。
