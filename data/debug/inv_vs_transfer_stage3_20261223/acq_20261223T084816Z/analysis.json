@@ -1,0 +1,651 @@
+{
+  "schema": "inv_vs_transfer_stage3_analysis_20261223",
+  "generated_at_utc": "2026-12-23T08:54:21+00:00",
+  "acq_dir": "data\\debug\\inv_vs_transfer_stage3_20261223\\acq_20261223T084816Z",
+  "acq_status": "completed",
+  "exposure_window": {
+    "target_peak": [
+      2000.0,
+      3600.0
+    ],
+    "full_scale": 4095.0,
+    "attempts": [
+      {
+        "attempt": 0,
+        "exposure_ms": 0.035,
+        "peak": 1029,
+        "saturation_px": 0
+      },
+      {
+        "attempt": 1,
+        "exposure_ms": 0.049,
+        "peak": 1482,
+        "saturation_px": 0
+      },
+      {
+        "attempt": 2,
+        "exposure_ms": 0.068,
+        "peak": 1995,
+        "saturation_px": 0
+      },
+      {
+        "attempt": 3,
+        "exposure_ms": 0.095,
+        "peak": 2543,
+        "saturation_px": 0
+      }
+    ],
+    "converged_exposure_ms": 0.095,
+    "flat_stats": {
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 2543,
+      "min": 6,
+      "saturation_px": 0,
+      "mean": 15.10683017229335
+    }
+  },
+  "frozen_manifest_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_offzero_20261211\\live\\capture_manifest.json",
+  "frozen_denominators": {
+    "total_energy": 76532272.0,
+    "ee_roi_denominator": 76532272.0,
+    "core_cv_denominator": "flat_core_mean_per_shape",
+    "zero_order_energy": 1084130.0,
+    "zero_order_radius_px": 40.0,
+    "zero_order_fraction": 0.01416565811609513,
+    "flat_centroid_xy": [
+      1234.0,
+      1106.0
+    ],
+    "flat_core_mean": 15.15201771133265,
+    "flat_core_mean_by_shape": {
+      "cross": 15.098573409336012,
+      "star": 15.104507607940072
+    },
+    "dark_level_estimated": 15.0,
+    "dark_estimator": "same_frame_four_corner_median_128px",
+    "geometry": {
+      "coordinate_system": "CCD_xy_not_SLM_xy",
+      "ccd_shape_hw": [
+        1944,
+        2592
+      ],
+      "target_centre_xy": [
+        1654.8,
+        1107.1
+      ],
+      "target_side_px": 600.0,
+      "target_bounds": {
+        "x_min": 1354.8,
+        "x_max": 1954.8,
+        "y_min": 807.0999999999999,
+        "y_max": 1407.1
+      },
+      "software_window_shape_hw": [
+        401,
+        401
+      ],
+      "software_window_bounds": {
+        "x_min": 1254.8,
+        "x_max": 2054.8,
+        "y_min": 707.0999999999999,
+        "y_max": 1507.1
+      },
+      "zero_order_centre_xy": [
+        1234.0,
+        1106.0
+      ],
+      "zero_order_radius_px": 40.0,
+      "zero_centre_to_target_box_distance_px": 120.79999999999995,
+      "target_box_to_zero_disc_clearance_px": 80.79999999999995,
+      "zero_disc_target_box_overlap": false,
+      "target_inside_full_ccd": true,
+      "software_window_inside_full_ccd": true,
+      "software_window_covers_target": true
+    },
+    "frozen_at_utc": "2026-12-11T05:08:26Z",
+    "note": "EE_ROI 分母=全帧总能量；核心 CV 分母=各形状平场核心掩膜均值；扣暗 EE 仅用同帧四角中位数估计作补充诊断"
+  },
+  "plates_sha256": {
+    "cross_inversion": "fae5dc2e79472ea1178c3b6f7b29dc4b5e3151d8b096d1d3805f681fbbda8c9b",
+    "cross_transfer": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
+    "star_inversion": "04ff4dfceaf2a8f5b71e8e4ee9dd16279ba64cf9343d1f4b04a2fa79e272acb9",
+    "star_transfer": "9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c"
+  },
+  "work_pupil": {
+    "centre_x": 1146.8725,
+    "centre_y": 712.5,
+    "radius_x": 229.7619,
+    "centre_x_source": 1146.8724989435418,
+    "radius_source": 229.76189268660931,
+    "x_two_pass_radii": [
+      228.1823166747153,
+      231.34146869850332
+    ],
+    "annotation": "冻结判定保持 PUPIL_RADIUS_HARD_FAIL；冻结前置未裁决；工作光瞳为工程近似（x=2026-12-23 第6次采集两遍一致二次拟合 r_star=229.7619、centre=1146.8725；y=既有估计 712.5），不构成对冻结判定的翻案",
+    "mask_fraction": 0.07198524305555555
+  },
+  "frozen_verdict_status": {
+    "verdict": "PUPIL_RADIUS_HARD_FAIL",
+    "annotation": "冻结判定保持 PUPIL_RADIUS_HARD_FAIL；冻结前置未裁决；工作光瞳为工程近似（x=2026-12-23 第6次采集两遍一致二次拟合 r_star=229.7619、centre=1146.8725；y=既有估计 712.5），不构成对冻结判定的翻案",
+    "note": "冻结判定保持不变；本采集不重跑光瞳复测、不产生新的光瞳裁决"
+  },
+  "events_count": 36,
+  "frames": [
+    {
+      "path": "frames/cross_zero_f00.npy",
+      "sha256": "fe9efe5632819570e12e132f77aca469fbe5d9cd164bb69edf69b41d22148e46",
+      "label": "cross_zero",
+      "variant": "zero",
+      "peak": 2525,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/cross_zero_f01.npy",
+      "sha256": "a3b3ca4f1f312e16ae564eb48de4ab872ccb4418e39a398d555442d6b8400a5f",
+      "label": "cross_zero",
+      "variant": "zero",
+      "peak": 2557,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/cross_zero_f02.npy",
+      "sha256": "c9c33db9def3e22e2924dddfb31d8a4e91ef8eb0dcd4acc4df3178c069675f43",
+      "label": "cross_zero",
+      "variant": "zero",
+      "peak": 2398,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/cross_transfer_f00.npy",
+      "sha256": "87aa775028c276f7988e8e56381246441d2c31f1ee2fd1689792a8211c62d957",
+      "label": "cross_transfer",
+      "variant": "transfer",
+      "peak": 1077,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/cross_transfer_f01.npy",
+      "sha256": "eb2d13cbd384282800f735995a30c5aa11ef5677e3ed9a3abc150d5ba764effc",
+      "label": "cross_transfer",
+      "variant": "transfer",
+      "peak": 1091,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/cross_transfer_f02.npy",
+      "sha256": "e66704e802401ba712060b7c3fec00f42b5e76e904c375ea43a71f88efdd51cf",
+      "label": "cross_transfer",
+      "variant": "transfer",
+      "peak": 1061,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/cross_inversion_f00.npy",
+      "sha256": "cb26d20e3eeacf49da02ac697c6357c6d05bc7d36fee23d0b7f4c7d94551c4e1",
+      "label": "cross_inversion",
+      "variant": "inversion",
+      "peak": 1070,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/cross_inversion_f01.npy",
+      "sha256": "956238e952bf789a0d6f75b94cf37724d230ded43ba5e2a14a788855befcf553",
+      "label": "cross_inversion",
+      "variant": "inversion",
+      "peak": 1043,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/cross_inversion_f02.npy",
+      "sha256": "afda63bf16ba40b2fafc7d3065e0f5171a9df3aa2ddbc4f53b46d9438b5ee309",
+      "label": "cross_inversion",
+      "variant": "inversion",
+      "peak": 1084,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/star_zero_f00.npy",
+      "sha256": "b5da01dbadc4bc33393baf73194b0f8af77648fd6e09e12af280d64d56119817",
+      "label": "star_zero",
+      "variant": "zero",
+      "peak": 2336,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/star_zero_f01.npy",
+      "sha256": "9bc9c87db0fa9d091b7ba596c428715ab49e93215dfd11e91d04c54faeb42fc9",
+      "label": "star_zero",
+      "variant": "zero",
+      "peak": 2590,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/star_zero_f02.npy",
+      "sha256": "1d21e513897c7c24afc810af3b3e65a1538121cffa770c9f31e802724e8c38aa",
+      "label": "star_zero",
+      "variant": "zero",
+      "peak": 2464,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/star_transfer_f00.npy",
+      "sha256": "c2df94511e52d1e9415f502c95f22d6e7b2877b496faa134981f14dfad1a6bbf",
+      "label": "star_transfer",
+      "variant": "transfer",
+      "peak": 1106,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/star_transfer_f01.npy",
+      "sha256": "a83b0aca50ed4b5a644d4019f8327222121cdd72d0464362854ac3777cab05bc",
+      "label": "star_transfer",
+      "variant": "transfer",
+      "peak": 1104,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/star_transfer_f02.npy",
+      "sha256": "f7ebc205b7a821c04418832f6456e88fa758b3a4769e137e2082d6d55941d1c6",
+      "label": "star_transfer",
+      "variant": "transfer",
+      "peak": 1073,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/star_inversion_f00.npy",
+      "sha256": "25ad3f9e9ac30eb6efccd2acf09a3cacffe3f6aa73bf3bf0597e5b3084d0e69d",
+      "label": "star_inversion",
+      "variant": "inversion",
+      "peak": 1114,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/star_inversion_f01.npy",
+      "sha256": "a7443b4f13d15e50d1265226ccedbf5c1e1c8b5cd81bda605886d4192bf7b3bf",
+      "label": "star_inversion",
+      "variant": "inversion",
+      "peak": 1074,
+      "saturation_px": 0
+    },
+    {
+      "path": "frames/star_inversion_f02.npy",
+      "sha256": "cc0508addd43f1d80ba9b9a466d55e878017a563f9cc3fbd0e629f3383d8a2a2",
+      "label": "star_inversion",
+      "variant": "inversion",
+      "peak": 1099,
+      "saturation_px": 0
+    }
+  ],
+  "metrics": {
+    "cross": {
+      "zero": {
+        "median": {
+          "ee_roi": 0.0017696443142312583,
+          "cv": 0.05156526240004878,
+          "target_pearson": -0.008332353195361243
+        },
+        "per_frame": [
+          {
+            "frame_index": 0,
+            "path": "frames/cross_zero_f00.npy",
+            "judgement": {
+              "ee_roi": 0.0017696443142312583,
+              "cv": 0.05156526240004878,
+              "target_pearson": -0.00849042961446043
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.0021166823933814107,
+              "cv_dark_estimated": 0.051565262400048786,
+              "target_pearson_dark_estimated": -0.008490429614460431,
+              "zero_order_fraction": 0.0010153478724235286,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 1,
+            "path": "frames/cross_zero_f01.npy",
+            "judgement": {
+              "ee_roi": 0.0017689889044454363,
+              "cv": 0.05026893420418511,
+              "target_pearson": -0.008246169435724092
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.002063857482265444,
+              "cv_dark_estimated": 0.05026893420418511,
+              "target_pearson_dark_estimated": -0.008246169435724092,
+              "zero_order_fraction": 0.001013011200027743,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 2,
+            "path": "frames/cross_zero_f02.npy",
+            "judgement": {
+              "ee_roi": 0.0017698293342186433,
+              "cv": 0.05246512957057585,
+              "target_pearson": -0.008332353195361243
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.0021315946888639118,
+              "cv_dark_estimated": 0.05246512957057585,
+              "target_pearson_dark_estimated": -0.008332353195361247,
+              "zero_order_fraction": 0.001013485687442438,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          }
+        ]
+      },
+      "transfer": {
+        "median": {
+          "ee_roi": 0.0017958902356903772,
+          "cv": 0.08066260050068787,
+          "target_pearson": -0.01066089729596156
+        },
+        "per_frame": [
+          {
+            "frame_index": 0,
+            "path": "frames/cross_transfer_f00.npy",
+            "judgement": {
+              "ee_roi": 0.0017929513447608103,
+              "cv": 0.0722372357057653,
+              "target_pearson": -0.011037674426596684
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.003995189310327499,
+              "cv_dark_estimated": 0.0722372357057653,
+              "target_pearson_dark_estimated": -0.011037674426596679,
+              "zero_order_fraction": 0.0010157108421557273,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 1,
+            "path": "frames/cross_transfer_f01.npy",
+            "judgement": {
+              "ee_roi": 0.0017966867624157306,
+              "cv": 0.08219372979204118,
+              "target_pearson": -0.010497878911374915
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.004296257603585792,
+              "cv_dark_estimated": 0.08219372979204118,
+              "target_pearson_dark_estimated": -0.010497878911374915,
+              "zero_order_fraction": 0.0010050124033382196,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 2,
+            "path": "frames/cross_transfer_f02.npy",
+            "judgement": {
+              "ee_roi": 0.0017958902356903772,
+              "cv": 0.08066260050068787,
+              "target_pearson": -0.01066089729596156
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.004232058907779748,
+              "cv_dark_estimated": 0.08066260050068787,
+              "target_pearson_dark_estimated": -0.010660897295961556,
+              "zero_order_fraction": 0.0010044556514717258,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          }
+        ]
+      },
+      "inversion": {
+        "median": {
+          "ee_roi": 0.0018032102849370535,
+          "cv": 0.08178198243525084,
+          "target_pearson": -0.009684475663090485
+        },
+        "per_frame": [
+          {
+            "frame_index": 0,
+            "path": "frames/cross_inversion_f00.npy",
+            "judgement": {
+              "ee_roi": 0.0018073967541431424,
+              "cv": 0.08506694006543367,
+              "target_pearson": -0.009251123162461933
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.005159464673867369,
+              "cv_dark_estimated": 0.08506694006543367,
+              "target_pearson_dark_estimated": -0.009251123162461945,
+              "zero_order_fraction": 0.0010167026111097667,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 1,
+            "path": "frames/cross_inversion_f01.npy",
+            "judgement": {
+              "ee_roi": 0.001801467490733845,
+              "cv": 0.07927034155768425,
+              "target_pearson": -0.009684475663090485
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.00468157615380737,
+              "cv_dark_estimated": 0.07927034155768427,
+              "target_pearson_dark_estimated": -0.009684475663090483,
+              "zero_order_fraction": 0.001017492747187714,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 2,
+            "path": "frames/cross_inversion_f02.npy",
+            "judgement": {
+              "ee_roi": 0.0018032102849370535,
+              "cv": 0.08178198243525084,
+              "target_pearson": -0.01001393397847712
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.004822042394729418,
+              "cv_dark_estimated": 0.08178198243525084,
+              "target_pearson_dark_estimated": -0.010013933978477125,
+              "zero_order_fraction": 0.0010182652010008537,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          }
+        ]
+      }
+    },
+    "star": {
+      "zero": {
+        "median": {
+          "ee_roi": 0.005540122734106212,
+          "cv": 0.0517545290776147,
+          "target_pearson": -0.015504889398095278
+        },
+        "per_frame": [
+          {
+            "frame_index": 0,
+            "path": "frames/star_zero_f00.npy",
+            "judgement": {
+              "ee_roi": 0.005540122734106212,
+              "cv": 0.052500177234752,
+              "target_pearson": -0.015298957959515396
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.007907076179082678,
+              "cv_dark_estimated": 0.052500177234752,
+              "target_pearson_dark_estimated": -0.015298957959515396,
+              "zero_order_fraction": 0.001019271236436599,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 1,
+            "path": "frames/star_zero_f01.npy",
+            "judgement": {
+              "ee_roi": 0.0055422768580553885,
+              "cv": 0.0517545290776147,
+              "target_pearson": -0.015666537019003682
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.008080694896119803,
+              "cv_dark_estimated": 0.0517545290776147,
+              "target_pearson_dark_estimated": -0.015666537019003682,
+              "zero_order_fraction": 0.0010213057602909803,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 2,
+            "path": "frames/star_zero_f02.npy",
+            "judgement": {
+              "ee_roi": 0.00553329633282023,
+              "cv": 0.05130137985998183,
+              "target_pearson": -0.015504889398095278
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.007356879875983942,
+              "cv_dark_estimated": 0.05130137985998183,
+              "target_pearson_dark_estimated": -0.015504889398095282,
+              "zero_order_fraction": 0.0010239721543833123,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          }
+        ]
+      },
+      "transfer": {
+        "median": {
+          "ee_roi": 0.005554590356340137,
+          "cv": 0.05384898253888339,
+          "target_pearson": -0.02467745566688464
+        },
+        "per_frame": [
+          {
+            "frame_index": 0,
+            "path": "frames/star_transfer_f00.npy",
+            "judgement": {
+              "ee_roi": 0.005554590356340137,
+              "cv": 0.0530028656748377,
+              "target_pearson": -0.02467745566688464
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.00907314186058298,
+              "cv_dark_estimated": 0.0530028656748377,
+              "target_pearson_dark_estimated": -0.024677455666884635,
+              "zero_order_fraction": 0.0010178764251688266,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 1,
+            "path": "frames/star_transfer_f01.npy",
+            "judgement": {
+              "ee_roi": 0.0055548566492315855,
+              "cv": 0.05472964588592163,
+              "target_pearson": -0.025001584759035127
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.009094604613544341,
+              "cv_dark_estimated": 0.05472964588592162,
+              "target_pearson_dark_estimated": -0.025001584759035134,
+              "zero_order_fraction": 0.0010124087370194765,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 2,
+            "path": "frames/star_transfer_f02.npy",
+            "judgement": {
+              "ee_roi": 0.0055521500785969125,
+              "cv": 0.05384898253888339,
+              "target_pearson": -0.024589199101576694
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.008876459635702197,
+              "cv_dark_estimated": 0.05384898253888339,
+              "target_pearson_dark_estimated": -0.024589199101576684,
+              "zero_order_fraction": 0.0010183820956749519,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          }
+        ]
+      },
+      "inversion": {
+        "median": {
+          "ee_roi": 0.005564956702187025,
+          "cv": 0.05468331871089566,
+          "target_pearson": -0.02468843974954911
+        },
+        "per_frame": [
+          {
+            "frame_index": 0,
+            "path": "frames/star_inversion_f00.npy",
+            "judgement": {
+              "ee_roi": 0.005564956702187025,
+              "cv": 0.05468331871089566,
+              "target_pearson": -0.024881485308386332
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.009908651658887985,
+              "cv_dark_estimated": 0.05468331871089566,
+              "target_pearson_dark_estimated": -0.02488148530838634,
+              "zero_order_fraction": 0.0010046317329566378,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 1,
+            "path": "frames/star_inversion_f01.npy",
+            "judgement": {
+              "ee_roi": 0.005557248320028972,
+              "cv": 0.05392345537229329,
+              "target_pearson": -0.024531795019983576
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.009287369201476348,
+              "cv_dark_estimated": 0.05392345537229329,
+              "target_pearson_dark_estimated": -0.024531795019983576,
+              "zero_order_fraction": 0.0010139540447055323,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          },
+          {
+            "frame_index": 2,
+            "path": "frames/star_inversion_f02.npy",
+            "judgement": {
+              "ee_roi": 0.00556723835403711,
+              "cv": 0.055774982295985986,
+              "target_pearson": -0.02468843974954911
+            },
+            "diagnostic": {
+              "ee_roi_dark_estimated": 0.01009254890727454,
+              "cv_dark_estimated": 0.055774982295985986,
+              "target_pearson_dark_estimated": -0.024688439749549092,
+              "zero_order_fraction": 0.001012596989116378,
+              "note": "诊断口径：仅并列展示，不参与判定，不构成翻案"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "verdicts": {
+    "cross": {
+      "delta_inversion_vs_transfer": {
+        "d_ee_roi": 7.320049246676294e-06,
+        "d_cv": -0.0011193819345629713,
+        "d_target_pearson": 0.0009764216328710749
+      },
+      "joint_win_inversion": false,
+      "note": "三指标联合同向才算赢；单指标不可拆分声明；诊断口径不构成翻案；冻结前置（光瞳门）未裁决，工作光瞳为工程近似"
+    },
+    "star": {
+      "delta_inversion_vs_transfer": {
+        "d_ee_roi": 1.0366345846887955e-05,
+        "d_cv": -0.0008343361720122705,
+        "d_target_pearson": -1.0984082664471095e-05
+      },
+      "joint_win_inversion": false,
+      "note": "三指标联合同向才算赢；单指标不可拆分声明；诊断口径不构成翻案；冻结前置（光瞳门）未裁决，工作光瞳为工程近似"
+    }
+  }
+}

@@ -1,0 +1,328 @@
+{
+  "schema": "inv_vs_transfer_stage3_20261223",
+  "started_utc": "2026-12-23T08:37:31+00:00",
+  "git_head": "63575d248755fbb734573b9ba90705a75fafe362",
+  "script_sha256": "01eb7f7235dd2d53b3d2ae56fdc1ac826134be806840a802b986832170057b78",
+  "args": {
+    "wait_until_idle": 3600,
+    "post_acquire_delay_s": 210,
+    "exposure_start_ms": 0.035,
+    "exposure_peak_lo": 2000.0,
+    "exposure_peak_hi": 3600.0,
+    "exposure_max_attempts": 8,
+    "frames_per_variant": 3,
+    "settle_s": 0.5
+  },
+  "frozen": {
+    "total_energy": 76532272.0,
+    "ee_roi_denominator": 76532272.0,
+    "core_cv_denominator": "flat_core_mean_per_shape",
+    "zero_order_energy": 1084130.0,
+    "zero_order_radius_px": 40.0,
+    "zero_order_fraction": 0.01416565811609513,
+    "flat_centroid_xy": [
+      1234.0,
+      1106.0
+    ],
+    "flat_core_mean": 15.15201771133265,
+    "flat_core_mean_by_shape": {
+      "cross": 15.098573409336012,
+      "star": 15.104507607940072
+    },
+    "dark_level_estimated": 15.0,
+    "dark_estimator": "same_frame_four_corner_median_128px",
+    "geometry": {
+      "coordinate_system": "CCD_xy_not_SLM_xy",
+      "ccd_shape_hw": [
+        1944,
+        2592
+      ],
+      "target_centre_xy": [
+        1654.8,
+        1107.1
+      ],
+      "target_side_px": 600.0,
+      "target_bounds": {
+        "x_min": 1354.8,
+        "x_max": 1954.8,
+        "y_min": 807.0999999999999,
+        "y_max": 1407.1
+      },
+      "software_window_shape_hw": [
+        401,
+        401
+      ],
+      "software_window_bounds": {
+        "x_min": 1254.8,
+        "x_max": 2054.8,
+        "y_min": 707.0999999999999,
+        "y_max": 1507.1
+      },
+      "zero_order_centre_xy": [
+        1234.0,
+        1106.0
+      ],
+      "zero_order_radius_px": 40.0,
+      "zero_centre_to_target_box_distance_px": 120.79999999999995,
+      "target_box_to_zero_disc_clearance_px": 80.79999999999995,
+      "zero_disc_target_box_overlap": false,
+      "target_inside_full_ccd": true,
+      "software_window_inside_full_ccd": true,
+      "software_window_covers_target": true
+    },
+    "frozen_at_utc": "2026-12-11T05:08:26Z",
+    "note": "EE_ROI 分母=全帧总能量；核心 CV 分母=各形状平场核心掩膜均值；扣暗 EE 仅用同帧四角中位数估计作补充诊断"
+  },
+  "plates_sha256": {
+    "cross_inversion": "fae5dc2e79472ea1178c3b6f7b29dc4b5e3151d8b096d1d3805f681fbbda8c9b",
+    "cross_transfer": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
+    "star_inversion": "04ff4dfceaf2a8f5b71e8e4ee9dd16279ba64cf9343d1f4b04a2fa79e272acb9",
+    "star_transfer": "9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c"
+  },
+  "work_pupil": {
+    "centre_x": 1146.8725,
+    "centre_y": 712.5,
+    "radius_x": 229.7619,
+    "centre_x_source": 1146.8724989435418,
+    "radius_source": 229.76189268660931,
+    "x_two_pass_radii": [
+      228.1823166747153,
+      231.34146869850332
+    ],
+    "annotation": "冻结判定保持 PUPIL_RADIUS_HARD_FAIL；冻结前置未裁决；工作光瞳为工程近似（x=2026-12-23 第6次采集两遍一致二次拟合 r_star=229.7619、centre=1146.8725；y=既有估计 712.5），不构成对冻结判定的翻案",
+    "mask_fraction": 0.07198524305555555
+  },
+  "frozen_verdict_status": {
+    "verdict": "PUPIL_RADIUS_HARD_FAIL",
+    "annotation": "冻结判定保持 PUPIL_RADIUS_HARD_FAIL；冻结前置未裁决；工作光瞳为工程近似（x=2026-12-23 第6次采集两遍一致二次拟合 r_star=229.7619、centre=1146.8725；y=既有估计 712.5），不构成对冻结判定的翻案",
+    "note": "冻结判定保持不变；本采集不重跑光瞳复测、不产生新的光瞳裁决"
+  },
+  "frames": [
+    {
+      "path": "flat_exposure.npy",
+      "bytes": 10077824,
+      "sha256": "ee1f4f203debc80ea69080ba67269b25915f1f1e436bea4c440136a2de03b6b9",
+      "array_sha256": "6979672c2b73d48960f7d8622b9e92ef0c494f781e60396e5f1cddf5cd7b077d",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 2456,
+      "min": 3,
+      "saturation_px": 0,
+      "mean": 15.084241477417061,
+      "label": "flat_exposure",
+      "role": "zero",
+      "exposure_ms": 0.095,
+      "variant": "zero"
+    },
+    {
+      "path": "frames/cross_zero_f00.npy",
+      "bytes": 10077824,
+      "sha256": "c40640ec437b31467932fafdb3a9de3f4bf4b073e4db7908748584307dd19bf6",
+      "array_sha256": "754757c1fcaf90be51ee98e29568e806fb7e6f5dc205ceedbc06e52baedb6924",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 2511,
+      "min": 7,
+      "saturation_px": 0,
+      "mean": 15.085286557562364,
+      "label": "cross_zero",
+      "role": "zero",
+      "variant": "zero",
+      "frame_index": 0,
+      "exposure_ms": 0.095,
+      "phase_gated_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "gray_sha256": "cb228af4065a8be95006792a8199172366d0b63a4d39ce365f9591246861db16"
+    },
+    {
+      "path": "frames/cross_zero_f01.npy",
+      "bytes": 10077824,
+      "sha256": "d6fa45265f0c6fb7265308f60e74ac186f34a25e9e1eef8d402a1b4e6d383461",
+      "array_sha256": "ba467ccc38bcfad7fd7fda5bf99ac6fa8c73fc527150137ddb5b5a0c372e36ea",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 2607,
+      "min": 7,
+      "saturation_px": 0,
+      "mean": 15.083390290796627,
+      "label": "cross_zero",
+      "role": "zero",
+      "variant": "zero",
+      "frame_index": 1,
+      "exposure_ms": 0.095,
+      "phase_gated_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "gray_sha256": "cb228af4065a8be95006792a8199172366d0b63a4d39ce365f9591246861db16"
+    },
+    {
+      "path": "frames/cross_zero_f02.npy",
+      "bytes": 10077824,
+      "sha256": "5338a67d9e95281cabe33e9eb96648486e51d08b2a06978a46d0929c3127e4f6",
+      "array_sha256": "00c268569ea485918baa5c369986df96ed2427b361f640878477e5e8ce6de3de",
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 2487,
+      "min": 1,
+      "saturation_px": 0,
+      "mean": 15.08187506350658,
+      "label": "cross_zero",
+      "role": "zero",
+      "variant": "zero",
+      "frame_index": 2,
+      "exposure_ms": 0.095,
+      "phase_gated_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "gray_sha256": "cb228af4065a8be95006792a8199172366d0b63a4d39ce365f9591246861db16"
+    }
+  ],
+  "plates_applied": [
+    {
+      "plate": "cross_zero",
+      "role": "zero",
+      "phase_rad_gated_sha256": "11770da8db5cd320c64cb51890b2a12b4776b87c8a591e138eb722864b419d67",
+      "masked_fraction_nonzero": 0.0
+    }
+  ],
+  "events": [
+    [
+      "2026-12-23T08:37:31+00:00",
+      "queue"
+    ],
+    [
+      "2026-12-23T08:37:31+00:00",
+      "locked"
+    ],
+    [
+      "2026-12-23T08:41:04+00:00",
+      "cooldown_done"
+    ],
+    [
+      "2026-12-23T08:41:05+00:00",
+      "camera_open_attempt"
+    ],
+    [
+      "2026-12-23T08:41:06+00:00",
+      "camera_open"
+    ],
+    [
+      "2026-12-23T08:41:06+00:00",
+      "slm_open_attempt"
+    ],
+    [
+      "2026-12-23T08:41:06+00:00",
+      "slm_open"
+    ],
+    [
+      "2026-12-23T08:41:09+00:00",
+      "device_identity_ok"
+    ],
+    [
+      "2026-12-23T08:41:14+00:00",
+      "slm_zero"
+    ],
+    [
+      "2026-12-23T08:41:15+00:00",
+      "exposure_window_ok"
+    ],
+    [
+      "2026-12-23T08:41:15+00:00",
+      "pupil_gate_ready"
+    ],
+    [
+      "2026-12-23T08:41:16+00:00",
+      "display:cross_zero:0"
+    ],
+    [
+      "2026-12-23T08:41:22+00:00",
+      "display:cross_zero:1"
+    ],
+    [
+      "2026-12-23T08:41:28+00:00",
+      "display:cross_zero:2"
+    ],
+    [
+      "2026-12-23T08:41:35+00:00",
+      "error"
+    ],
+    [
+      "2026-12-23T08:41:35+00:00",
+      "slm_closed"
+    ],
+    [
+      "2026-12-23T08:41:35+00:00",
+      "camera_closed"
+    ],
+    [
+      "2026-12-23T08:41:35+00:00",
+      "slm_closed"
+    ],
+    [
+      "2026-12-23T08:41:35+00:00",
+      "camera_closed"
+    ],
+    [
+      "2026-12-23T08:41:35+00:00",
+      "lock_released"
+    ]
+  ],
+  "errors": [
+    "RuntimeError('上板前相位盘哈希复验失败: cross/transfer')"
+  ],
+  "stopped_on_minus_10002": false,
+  "status": "error",
+  "exposure_window": {
+    "target_peak": [
+      2000.0,
+      3600.0
+    ],
+    "full_scale": 4095.0,
+    "attempts": [
+      {
+        "attempt": 0,
+        "exposure_ms": 0.035,
+        "peak": 1175,
+        "saturation_px": 0
+      },
+      {
+        "attempt": 1,
+        "exposure_ms": 0.049,
+        "peak": 1655,
+        "saturation_px": 0
+      },
+      {
+        "attempt": 2,
+        "exposure_ms": 0.068,
+        "peak": 1977,
+        "saturation_px": 0
+      },
+      {
+        "attempt": 3,
+        "exposure_ms": 0.095,
+        "peak": 2456,
+        "saturation_px": 0
+      }
+    ],
+    "converged_exposure_ms": 0.095,
+    "flat_stats": {
+      "shape": [
+        1944,
+        2592
+      ],
+      "dtype": "uint16",
+      "peak": 2456,
+      "min": 3,
+      "saturation_px": 0,
+      "mean": 15.084241477417061
+    }
+  },
+  "finished_utc": "2026-12-23T08:41:35+00:00"
+}

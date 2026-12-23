@@ -1,0 +1,9 @@
+{
+  "released_at_utc": "2026-12-23T08:41:35+00:00",
+  "closed_normally": false,
+  "lock_released": true,
+  "slm_zeroed": true,
+  "close_errors": [
+    "RuntimeError('上板前相位盘哈希复验失败: cross/transfer')"
+  ]
+}
