@@ -1,0 +1,299 @@
+"""WS-OPMPC 核心算法与动态闭环会话的纯离线单元测试（零硬件依赖）。"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from ao_shaping.gui.slm.ws_opmpc_bench import SimulatedWSOPMPCBench
+from ao_shaping.gui.slm.ws_opmpc_core import (
+    ENCODING_SCALE,
+    PANEL_H,
+    PANEL_W,
+    SHAPES,
+    DynamicShapingEvent,
+    OffAxisPhysicalShaper,
+    Stage1Calibration,
+    TargetSpec,
+    WSOPMPCConfig,
+    WSOPMPCSession,
+    build_target_mask,
+    evaluate_roi_metrics,
+)
+
+
+def test_stage1_calibration_parses_valid_and_rejects_incomplete(tmp_path: Path) -> None:
+    payload = {
+        "verdict": "STAGE01_COMPLETE",
+        "stage1a_flat": {"zero_xy_ccd": [1373, 929]},
+        "stage1b_pupil": {
+            "recommended_pupil": {
+                "centre_x_slm": 868.0,
+                "centre_y_slm": 597.6,
+                "working_gate_radius_px": 420.0,
+            }
+        },
+        "stage1c_carrier_roi": {
+            "jacobian": {
+                "jacobian_ccd_px_per_cyc_per_slm_px": [[7596.9, -267.6], [279.7, 7546.3]],
+                "rms_residual_px": 1.62,
+            },
+            "best_carrier": {
+                "axis": "y",
+                "sign": 1,
+                "period_px": 16,
+                "fx_cyc_per_px": 0.0,
+                "fy_cyc_per_px": 0.0625,
+            },
+            "roi_actual_size": [512, 512],
+            "roi_actual_center": [1356, 1402],
+            "roi_exposure_ladder": [{"exposure_ms": 0.05, "peak": 2403, "saturated_px": 0}],
+        },
+    }
+    good = tmp_path / "record.json"
+    good.write_text(json.dumps(payload), encoding="utf-8")
+    cal = Stage1Calibration.from_record_file(good)
+    assert cal.pupil_cx_slm == pytest.approx(868.0)
+    assert cal.working_gate_radius_px == pytest.approx(420.0)
+    assert cal.roi_size == (512, 512)
+    assert cal.recommended_start_exposure_ms == pytest.approx(0.05)
+    assert "420px" in cal.summary_text()
+
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"verdict": "INCOMPLETE"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="STAGE01_COMPLETE"):
+        Stage1Calibration.from_record_file(bad)
+
+
+def test_build_target_mask_covers_all_seven_shapes() -> None:
+    for shape in SHAPES:
+        spec = TargetSpec(shape=shape, offset_x_px=15.0, offset_y_px=-10.0, half_w_px=70.0, half_h_px=65.0)
+        img, core = build_target_mask(spec, 256, 256)
+        assert img.shape == (256, 256)
+        assert img.dtype == np.float32
+        assert float(img.sum()) == pytest.approx(1.0, rel=1e-4)
+        assert core.shape == (256, 256)
+        assert core.dtype == np.bool_
+        assert int(core.sum()) > 100
+
+
+def test_compose_panel_gray_zeros_outside_pupil_and_respects_range() -> None:
+    cal = Stage1Calibration.default_simulated()
+    shaper = OffAxisPhysicalShaper(cal, device="cpu")
+    spec = TargetSpec(shape="star", half_w_px=75.0, half_h_px=75.0)
+    init_p = shaper.smooth_quadratic_init(spec)
+    gray, compose_ms = shaper.compose_panel_gray(init_p)
+    assert gray.shape == (PANEL_H, PANEL_W)
+    assert gray.dtype == np.uint16
+    assert int(gray.max()) <= ENCODING_SCALE
+    assert int(gray[~shaper.panel_pupil_mask_np].max()) == 0
+    assert int(gray[shaper.panel_pupil_mask_np].max()) > 0
+    assert compose_ms >= 0.0
+
+
+def test_session_converges_and_switches_targets_live_on_simulated_bench() -> None:
+    cal = Stage1Calibration.default_simulated()
+    bench = SimulatedWSOPMPCBench(cal, device="cpu", seed=42)
+    cfg = WSOPMPCConfig(
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=18,
+        refine_steps=10,
+        max_rounds_per_target=4,
+        hold_poll_interval_s=0.02,
+    )
+    events: list[DynamicShapingEvent] = []
+    switched = False
+    session: WSOPMPCSession | None = None
+
+    ring_rounds = 0
+
+    def _on_event(ev: DynamicShapingEvent) -> None:
+        nonlocal switched, ring_rounds
+        events.append(ev)
+        if session is None:
+            return
+        if not switched and (ev.round_index >= 2 or ev.kind == "hold"):
+            switched = True
+            session.set_target(TargetSpec(shape="ring", offset_x_px=15.0, offset_y_px=-10.0, half_w_px=70.0, half_h_px=70.0))
+        elif switched and ev.target.shape == "ring" and ev.kind in ("target_switched", "round", "hold"):
+            ring_rounds += 1
+            if ring_rounds >= 2 or ev.kind == "hold":
+                session.stop()
+
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        on_event=_on_event,
+        device="cpu",
+    )
+    summary = session.run()
+    assert summary["state"] == "stopped"
+    assert summary["rounds"] >= 3
+    assert bench._opened is False  # 退出必释放台架
+
+    square_evs = [e for e in events if e.metrics is not None and e.target.shape == "square"]
+    ring_evs = [e for e in events if e.metrics is not None and e.target.shape == "ring"]
+    assert len(square_evs) >= 2
+    assert len(ring_evs) >= 2
+    assert max(e.metrics.target_pearson_roi for e in square_evs if e.metrics) >= 0.85
+    assert max(e.metrics.target_pearson_roi for e in ring_evs if e.metrics) >= 0.85
+
+
+def test_evaluate_roi_metrics_detects_uniform_target() -> None:
+    spec = TargetSpec(shape="circle", half_w_px=70.0, half_h_px=70.0)
+    target, core = build_target_mask(spec, 256, 256)
+    ideal_frame = np.clip(np.round(15.0 + 2000.0 * (target / float(target.max()))), 0, 4095).astype(np.uint16)
+    m = evaluate_roi_metrics(ideal_frame, target, core)
+    assert m.saturated_px == 0
+    assert m.target_pearson_roi > 0.99
+    assert m.core_cv_bgsub < 0.05
+    assert m.passes_gate(0.75, 0.35) is True
+
+
+def test_gpu_evaluator_matches_cpu_reference() -> None:
+    cal = Stage1Calibration.default_simulated()
+    shaper = OffAxisPhysicalShaper(cal, device="cpu", use_cuda_graph=False)
+    spec = TargetSpec(shape="cross", offset_x_px=12.0, offset_y_px=-8.0, half_w_px=70.0, half_h_px=70.0)
+    ctx = shaper.prepare_target_context(spec, 512, 512)
+    rng = np.random.default_rng(7)
+    frame = np.clip(
+        np.round(18.0 + 2200.0 * (ctx.target_np / float(ctx.target_np.max())) + rng.normal(0.0, 4.0, size=(512, 512))),
+        0,
+        4095,
+    ).astype(np.uint16)
+    m_cpu = evaluate_roi_metrics(frame, ctx.target_np, ctx.core_np)
+    m_fast, excess_t, prev = shaper.evaluate_roi_gpu(frame, ctx, need_preview=True)
+    assert prev is not None and prev.shape == (128, 128)
+    assert excess_t.shape == (512, 512)
+    assert m_fast.target_pearson_roi == pytest.approx(m_cpu.target_pearson_roi, abs=1e-4)
+    assert m_fast.core_cv_bgsub == pytest.approx(m_cpu.core_cv_bgsub, abs=1e-4)
+    assert m_fast.ee_window == pytest.approx(m_cpu.ee_window, abs=1e-4)
+    assert m_fast.saturated_px == m_cpu.saturated_px
+
+
+def test_online_bench_model_refiner_improves_correlation_on_aberrated_bench() -> None:
+    cal = Stage1Calibration.default_simulated()
+    bench = SimulatedWSOPMPCBench(cal, device="cpu", seed=19)
+    shaper = OffAxisPhysicalShaper(cal, device="cpu", use_cuda_graph=False)
+    spec = TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0)
+    ctx = shaper.prepare_target_context(spec, 512, 512)
+    p_init = shaper.smooth_quadratic_init(spec)
+    p_opt, _ = shaper.optimize_phase(ctx.target_t, ctx.core_f_t, p_init, steps=16, lr=0.35)
+    gray, _ = shaper.compose_panel_gray(p_opt)
+    fr = bench.push_and_grab(gray, settle_s=0.0, discard_frames=0)
+    _, excess_t, _ = shaper.evaluate_roi_gpu(fr, ctx, need_preview=False)
+    improved, delta_corr = shaper.refine_bench_model_online(p_opt, excess_t, steps=10)
+    assert improved is True
+    assert delta_corr > 0.002
+
+
+def test_real_bench_slot_rotation_and_single_push_exposure_tuning() -> None:
+    from ao_shaping.gui.slm.ws_opmpc_bench import RealWSOPMPCBench
+
+    cal = Stage1Calibration.default_simulated()
+    bench = RealWSOPMPCBench(cal)
+    seen_slots: list[int] = []
+    for _ in range(130):
+        s = bench._next_memory_slot()
+        assert 2 <= s <= 125
+        if seen_slots:
+            assert s != seen_slots[-1]
+        seen_slots.append(s)
+
+    # Mock SLM & Cam to prove tune_exposure_and_grab pushes SLM strictly ONCE
+    class _FakeSLM:
+        def __init__(self) -> None:
+            self.calls: list[int | None] = []
+
+        def display_data(self, gray: np.ndarray, *, wait_time_s: float = 0.0, memory_number: int | None = None) -> int:
+            _ = (gray, wait_time_s)
+            self.calls.append(memory_number)
+            return memory_number or 2
+
+    class _FakeCam:
+        def __init__(self) -> None:
+            self.exp = 0.5
+
+        def reset_exposure_time(self, ms: float) -> float:
+            self.exp = float(ms)
+            return self.exp
+
+        def get_exposure_time_ms(self) -> float:
+            return self.exp
+
+        def get_numpy_image(self, n_sample: int = 1, skip_first: bool = False) -> np.ndarray:
+            _ = (n_sample, skip_first)
+            val = min(4095, int(round(self.exp * 2000.0)))
+            return np.full((64, 64), val, dtype=np.uint16)
+
+    fake_slm = _FakeSLM()
+    fake_cam = _FakeCam()
+    bench._slm = fake_slm
+    bench._cam = fake_cam
+    bench._exposure_ms = 0.5
+    gray = np.zeros((PANEL_H, PANEL_W), dtype=np.uint16)
+    exp_ms, frame = bench.tune_exposure_and_grab(gray, settle_s=0.0, discard_frames=0)
+    assert len(fake_slm.calls) == 1  # 无论调几次曝光，SLM 严格只推送 1 次！
+    assert 1200 <= int(frame.max()) <= 3000
+    assert exp_ms == pytest.approx(fake_cam.exp)
+
+
+def test_session_wakes_immediately_from_hold_and_reuses_shape_cache() -> None:
+    import time
+
+    cal = Stage1Calibration.default_simulated()
+    bench = SimulatedWSOPMPCBench(cal, device="cpu", seed=99, simulated_slm_write_s=0.02)
+    cfg = WSOPMPCConfig(
+        settle_s=0.01,
+        min_settle_s=0.005,
+        discard_frames=0,
+        init_steps=16,
+        refine_steps=8,
+        max_rounds_per_target=3,
+        hold_poll_interval_s=5.0,  # 极长轮询间隔，验证事件唤醒无需死等 5s
+        use_cuda_graph=False,
+        enable_shape_cache=True,
+        online_model_refine=True,
+        pipeline_hardware=True,
+    )
+    session: WSOPMPCSession | None = None
+    events: list[DynamicShapingEvent] = []
+    stage = 0
+    t_switch_sent = 0.0
+    wake_latency_s = 99.0
+
+    def _on_event(ev: DynamicShapingEvent) -> None:
+        nonlocal stage, t_switch_sent, wake_latency_s
+        events.append(ev)
+        assert session is not None
+        if stage == 0 and ev.state == "holding" and ev.target.shape == "square":
+            stage = 1
+            t_switch_sent = time.perf_counter()
+            session.set_target(TargetSpec(shape="ring", half_w_px=75.0, half_h_px=75.0))
+        elif stage == 1 and ev.kind == "target_switched" and ev.target.shape == "ring":
+            wake_latency_s = time.perf_counter() - t_switch_sent
+            stage = 2
+            session.set_target(TargetSpec(shape="square", offset_x_px=15.0, offset_y_px=-10.0, half_w_px=75.0, half_h_px=75.0))
+        elif stage == 2 and ev.kind == "target_switched" and ev.target.shape == "square":
+            session.stop()
+
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        on_event=_on_event,
+        device="cpu",
+    )
+    summary = session.run()
+    assert summary["state"] == "stopped"
+    assert wake_latency_s < 1.5  # 远小于 5.0s hold_poll_interval_s，证明秒级事件唤醒
+    revisit = [e for e in events if e.kind == "target_switched" and e.target.shape == "square" and e.target.offset_x_px == 15.0]
+    assert len(revisit) == 1
+    assert "[缓存热启]" in revisit[0].message

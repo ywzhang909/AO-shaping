@@ -166,8 +166,8 @@ def test_select_page_is_idempotent_and_bounds_checked(app, shell) -> None:
     # 越界索引被钳到最后一页, 不抛异常 (键盘/程序调用都可能传进来)。
     # 页面栈只保存已创建的惰性页, 所以用当前控件而非物理栈索引判断逻辑页。
     shell.select_page(9)
-    assert shell._continuous_page is not None
-    assert shell._stack.currentWidget() is shell._continuous_page
+    assert shell._ws_opmpc_page is not None
+    assert shell._stack.currentWidget() is shell._ws_opmpc_page
 
 
 # ---------------------------------------------------------------------------
@@ -191,15 +191,28 @@ def test_rail_is_compressed_and_single_line(app, shell) -> None:
     assert item.height() < 50
 
 
-def test_rail_has_five_nav_items(app, shell) -> None:
-    """导航栏五页齐在: 光束质量 / 迁移学习闭环整形 / SLM 动态整形 / 实测闭环动态整形 / 持续整形。"""
+def test_rail_has_six_nav_items(app, shell) -> None:
+    """导航栏六页齐在: 光束质量 / 迁移学习闭环整形 / SLM 动态整形 / 实测闭环 / 持续整形 / 离轴闭环。"""
     from ao_shaping.gui.ccd.beam_quality.shell import _NAV_ITEMS
 
-    assert len(_NAV_ITEMS) == 5
-    assert len(shell._rail._items) == 5
+    assert len(_NAV_ITEMS) == 6
+    assert len(shell._rail._items) == 6
     assert shell._rail._items[2].accessibleName() == "SLM动态整形"
     assert shell._rail._items[3]._title.text() == "实测闭环"
     assert shell._rail._items[4]._title.text() == "持续整形"
+    assert shell._rail._items[5]._title.text() == "离轴闭环"
+
+
+def test_ws_opmpc_page_is_lazy_and_cached(app, shell) -> None:
+    """页 5 (离轴光瞳门控动态闭环 WS-OPMPC) 惰性创建且切页后缓存。"""
+    assert shell._ws_opmpc_page is None
+    _click_item(shell, 5, app)
+    assert shell._ws_opmpc_page is not None
+    assert shell._stack.currentWidget() is shell._ws_opmpc_page
+    created = shell._ws_opmpc_page
+    _click_item(shell, 0, app)
+    _click_item(shell, 5, app)
+    assert shell._stack.currentWidget() is created
 
 
 def test_rail_labels_fit_without_clipping(app, shell) -> None:

@@ -113,6 +113,22 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/slm/test_gs_family_frozen_audit_20261222.py",
         ),
     ),
+    "report/shape_trials/dynamic_closed_loop_shaping_review_20261223/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；仅汇总与复核仓库既有正式报告、离线审计与硬件日志，未打开SLM/CCD/激光，未枚举设备，未申请采集锁",
+        note="汇总截至2026-12-23的16路模型离线审计、2轮物理正向传播评估、4轮持续整形与光瞳标定现状，定位真实设备动态闭环核心瓶颈，提出分层双环离轴光瞳门控动态闭环方案（WS-OPMPC）并衔接分阶段实验计划。",
+    ),
+    "report/shape_trials/dynamic_closed_loop_ws_opmpc_20261223/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="硬件实测（Santec SLM-200 #1 + Daheng MER2-507-23GM NIR 1064nm台架，两次独立长连接会话，全部零饱和且干净释放）+ 离线复算与绘图",
+        note="按预注册实验计划完成Stage 0至Stage 4全流程真机采集：Stage 0–2全部通过冻结门禁（4/4静态形状A-B-B-A实测Pearson 0.919–0.954、核心区CV 0.259–0.333、较开环降48.3%–55.8%）；Stage 3单轮硬件周期压至523.6ms（1.90Hz）且100轮压测零异常，但单帧串扰未过严苛0.05门限；Stage 4 D2六形状突变5/6达标（83.3%，ring达Pearson 0.966/CV 0.184），但切换耗时及D1/D3严苛CV门未全过。按严苛全门口径记未达标，明确下一步提速与精度优化靶点。",
+        extra_scripts=(
+            "scripts/slm/dynamic_closed_loop_stage01_20261223.py",
+            "scripts/slm/dynamic_closed_loop_ws_opmpc_20261223.py",
+            "scripts/slm/generate_ws_opmpc_20261223_figures.py",
+            "src/ao_shaping/gui/slm/ws_opmpc_core.py",
+        ),
+    ),
     "report/shape_trials/gsnet_hybrid_audit_20261222/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读已落盘帧与冻结结果，产物在data/debug/gsnet_single_entry_20261222/。",

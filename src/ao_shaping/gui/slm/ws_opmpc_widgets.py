@@ -1,0 +1,196 @@
+"""SLM/CCD 轻量 PySide6 实时预览与双曲线收敛趋势控件（可跨桌面页面复用，零 torch / 零驱动依赖）。"""
+
+from __future__ import annotations
+
+from collections import deque
+
+import numpy as np
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
+
+__all__ = [
+    "DualTrendChart",
+    "ImageCanvas",
+    "array_to_pixmap",
+    "inferno_lut",
+    "phase_lut",
+]
+
+_MAX_TREND_POINTS = 240
+
+
+def inferno_lut() -> np.ndarray:
+    """轻量 256 级热图 LUT（RGB uint8），避免渲染热路径依赖 matplotlib。"""
+    anchors = np.array(
+        [
+            [0, 0, 4],
+            [40, 11, 84],
+            [101, 21, 110],
+            [159, 42, 99],
+            [212, 72, 66],
+            [245, 125, 21],
+            [250, 193, 39],
+            [252, 255, 164],
+        ],
+        dtype=np.float32,
+    )
+    xs = np.linspace(0.0, 1.0, len(anchors))
+    xi = np.linspace(0.0, 1.0, 256)
+    rgb = np.stack([np.interp(xi, xs, anchors[:, c]) for c in range(3)], axis=-1)
+    return np.clip(np.round(rgb), 0, 255).astype(np.uint8)
+
+
+def phase_lut() -> np.ndarray:
+    """轻量 256 级循环相位 LUT（RGB uint8）。"""
+    anchors = np.array(
+        [
+            [32, 36, 86],
+            [49, 130, 189],
+            [189, 215, 231],
+            [230, 145, 92],
+            [152, 46, 74],
+            [32, 36, 86],
+        ],
+        dtype=np.float32,
+    )
+    xs = np.linspace(0.0, 1.0, len(anchors))
+    xi = np.linspace(0.0, 1.0, 256)
+    rgb = np.stack([np.interp(xi, xs, anchors[:, c]) for c in range(3)], axis=-1)
+    return np.clip(np.round(rgb), 0, 255).astype(np.uint8)
+
+
+_INFERNO = inferno_lut()
+_PHASE_CMAP = phase_lut()
+
+
+def array_to_pixmap(arr: np.ndarray, *, phase_mode: bool = False) -> QPixmap:
+    """将 2D 浮点光斑/相位矩阵快速伪彩映射为 ``QPixmap``。"""
+    a = np.asarray(arr, dtype=np.float32)
+    if a.ndim != 2 or a.size == 0:
+        return QPixmap()
+    if phase_mode:
+        norm = np.clip(np.mod(a, float(2.0 * np.pi)) / float(2.0 * np.pi), 0.0, 1.0)
+        lut = _PHASE_CMAP
+    else:
+        hi = float(np.percentile(a, 99.6)) if float(a.max()) > 0.0 else 1.0
+        norm = np.clip(a / max(hi, 1e-9), 0.0, 1.0)
+        lut = _INFERNO
+    idx = np.clip(np.round(norm * 255.0), 0, 255).astype(np.uint8)
+    rgb = np.ascontiguousarray(lut[idx])
+    h, w, _ = rgb.shape
+    img = QImage(rgb.data, w, h, w * 3, QImage.Format.Format_RGB888).copy()
+    return QPixmap.fromImage(img)
+
+
+class ImageCanvas(QFrame):
+    """带标题的等比自适应 2D 光斑/相位显示画布。"""
+
+    def __init__(self, title: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(4)
+
+        self._title = QLabel(title)
+        self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        font = QFont()
+        font.setBold(True)
+        self._title.setFont(font)
+        layout.addWidget(self._title)
+
+        self._img_label = QLabel("等待帧…")
+        self._img_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._img_label.setMinimumSize(180, 180)
+        self._img_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._img_label.setStyleSheet("background-color: #0b0b12; color: #8c96a8;")
+        layout.addWidget(self._img_label, 1)
+        self._pixmap: QPixmap | None = None
+
+    def set_array(self, arr: np.ndarray, *, phase_mode: bool = False) -> None:
+        self._pixmap = array_to_pixmap(arr, phase_mode=phase_mode)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        if self._pixmap is None or self._pixmap.isNull():
+            return
+        scaled = self._pixmap.scaled(
+            self._img_label.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.FastTransformation,
+        )
+        self._img_label.setPixmap(scaled)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._refresh()
+
+
+class DualTrendChart(QFrame):
+    """轻量双曲线实时收敛趋势图（Pearson 蓝线 + Core CV 珊瑚红线 + 门限虚线）。"""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setMinimumHeight(130)
+        self._pearson: deque[float] = deque(maxlen=_MAX_TREND_POINTS)
+        self._cv: deque[float] = deque(maxlen=_MAX_TREND_POINTS)
+        self._p_gate = 0.75
+        self._cv_gate = 0.35
+
+    def set_gates(self, p_gate: float, cv_gate: float) -> None:
+        self._p_gate = p_gate
+        self._cv_gate = cv_gate
+        self.update()
+
+    def clear(self) -> None:
+        self._pearson.clear()
+        self._cv.clear()
+        self.update()
+
+    def append(self, pearson: float, core_cv: float) -> None:
+        self._pearson.append(float(np.clip(pearson, 0.0, 1.0)))
+        self._cv.append(float(np.clip(core_cv, 0.0, 1.2)))
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect().adjusted(36, 18, -14, -20)
+        if rect.width() <= 20 or rect.height() <= 20:
+            return
+
+        painter.setPen(QPen(QColor("#667085"), 1.0))
+        painter.drawRect(rect)
+
+        def _y(val: float) -> float:
+            clamped = max(0.0, min(1.0, val))
+            return rect.bottom() - clamped * rect.height()
+
+        painter.setPen(QPen(QColor("#4a9eff"), 1.0, Qt.PenStyle.DashLine))
+        painter.drawLine(int(rect.left()), int(_y(self._p_gate)), int(rect.right()), int(_y(self._p_gate)))
+        painter.setPen(QPen(QColor("#e0575a"), 1.0, Qt.PenStyle.DashLine))
+        painter.drawLine(int(rect.left()), int(_y(self._cv_gate)), int(rect.right()), int(_y(self._cv_gate)))
+
+        painter.setPen(QColor("#4a9eff"))
+        painter.drawText(rect.left() + 6, rect.top() - 4, f"Pearson (≥{self._p_gate:.2f})")
+        painter.setPen(QColor("#e0575a"))
+        painter.drawText(rect.left() + 140, rect.top() - 4, f"Core CV (≤{self._cv_gate:.2f})")
+
+        n = len(self._pearson)
+        if n < 2:
+            return
+
+        def _draw_series(vals: deque[float], color: str) -> None:
+            painter.setPen(QPen(QColor(color), 2.0))
+            pts = [
+                QPointF(rect.left() + (i / max(n - 1, 1)) * rect.width(), _y(v))
+                for i, v in enumerate(vals)
+            ]
+            for i in range(len(pts) - 1):
+                painter.drawLine(pts[i], pts[i + 1])
+
+        _draw_series(self._pearson, "#4a9eff")
+        _draw_series(self._cv, "#e0575a")

@@ -74,6 +74,7 @@ _NAV_ITEMS: tuple[tuple[str, str], ...] = (
     ("SLM动态整形", "SLM动态整形"),
     ("实测闭环", "实测闭环动态整形"),
     ("持续整形", "持续整形 · 矩形过渡"),
+    ("离轴闭环", "离轴光瞳门控动态闭环整形 (WS-OPMPC)"),
 )
 
 #: 切页说明（保留给程序性索引访问，导航栏本身不再显示 —— 见模块 docstring）。
@@ -83,6 +84,7 @@ _NAV_HINTS: tuple[str, ...] = (
     "SLM动态整形: 设目标与起点, 相位分中间步逼近目标; 可暂停、续播、停止",
     "实测闭环动态整形: CCD 实测误差驱动下一步; 开始前确认占用 SLM 与 CCD",
     "持续整形: 初始矩形沿路径点推进到最终矩形再保持; 开始前确认占用 SLM 与 CCD",
+    "离轴光瞳门控动态闭环整形 (WS-OPMPC): 支持运行中随时切形、移位与缩放; 开始前确认占用 SLM 与 CCD",
 )
 
 #: 导航栏宽度 (px)。压缩到只放单行标题 + 状态点, 不抢页面。
@@ -354,6 +356,10 @@ class DesktopShellApp(QMainWindow):
         # 点「开始」之后才导入, 开跑前不碰任何设备。
         self._continuous_page: QWidget | None = None
 
+        # 页 5: 离轴光瞳门控动态闭环整形 (WS-OPMPC) —— 惰性, 切过去才建;
+        # 不在冷启动时导入 torch 或任何设备驱动。
+        self._ws_opmpc_page: QWidget | None = None
+
         central = QWidget(self)
         layout = QHBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -507,8 +513,16 @@ class DesktopShellApp(QMainWindow):
             self._continuous_page = ContinuousShapingPage()
         return self._continuous_page
 
+    def _ws_opmpc(self) -> QWidget:
+        """惰性创建页 5 (离轴光瞳门控动态闭环整形 WS-OPMPC); 建好后缓存。"""
+        if self._ws_opmpc_page is None:
+            from ao_shaping.gui.slm.ws_opmpc_page import WSOPMPCShapingPage
+
+            self._ws_opmpc_page = WSOPMPCShapingPage()
+        return self._ws_opmpc_page
+
     def _page_for(self, index: int) -> QWidget:
-        """按页索引取页面实例 (惰性建页 1 / 页 2 / 页 3 / 页 4)。"""
+        """按页索引取页面实例 (惰性建页 1 / 页 2 / 页 3 / 页 4 / 页 5)。"""
         if index == 1:
             return self._transfer()
         if index == 2:
@@ -517,6 +531,8 @@ class DesktopShellApp(QMainWindow):
             return self._closed_loop()
         if index == 4:
             return self._continuous()
+        if index == 5:
+            return self._ws_opmpc()
         return self._beam_app
 
     def _sync_stack(self, index: int) -> None:
@@ -560,6 +576,7 @@ class DesktopShellApp(QMainWindow):
             self._static_page,
             self._closed_loop_page,
             self._continuous_page,
+            self._ws_opmpc_page,
         ):
             if widget is None:
                 continue

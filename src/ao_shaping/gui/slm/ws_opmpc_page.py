@@ -1,0 +1,681 @@
+"""离轴光瞳门控动态闭环整形页（WS-OPMPC）—— 桌面控制台第 5 页。
+
+定位与分层边界
+--------------
+* 页面仅承担 PySide6 交互与可视化呈现；纯算法与无界面闭环分别位于
+  ``ao_shaping.algorithm.signal_processing`` 与 ``ao_shaping.tools.slm.ws_opmpc``；
+* 构造页面时不 import ``torch``、不 import 硬件驱动、不开线程、不碰设备；
+* 启动真实台架时显式注入进程内 ``ccd_lease`` 回调，由无界面 ``RealWSOPMPCBench`` 统一执行锁与释放。
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from loguru import logger
+from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QGridLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ao_shaping.gui.slm.ws_opmpc_widgets import DualTrendChart, ImageCanvas
+from ao_shaping.utils.image.offaxis_roi import SHAPE_LABELS, SHAPES
+from ao_shaping.utils.slm.offaxis_calibration import find_latest_stage1_record
+
+__all__ = ["WSOPMPCShapingPage"]
+
+_SHAPES: tuple[tuple[str, str], ...] = tuple((k, SHAPE_LABELS[k]) for k in SHAPES)
+
+_STATE_TEXT: dict[str, str] = {
+    "idle": "空闲",
+    "connecting": "连接设备",
+    "calibrating": "焦点对准",
+    "converging": "闭环收敛中",
+    "holding": "达标保持监测",
+    "paused": "已暂停",
+    "stopped": "已停止",
+    "fault": "故障",
+}
+
+_CLOSE_WAIT_MS = 15_000
+
+
+def _summarize_stage1_json(path: Path) -> tuple[bool, str]:
+    """只读校验 Stage 1 ``record.json``，返回 ``(ok, 摘要文案)``。"""
+    if not path.is_file():
+        return False, "未找到标定文件"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"JSON 解析失败: {exc}"
+    if data.get("verdict") != "STAGE01_COMPLETE":
+        return False, f"标定未完成 (verdict={data.get('verdict')!r})"
+    try:
+        p = data["stage1b_pupil"]["recommended_pupil"]
+        s1c = data["stage1c_carrier_roi"]
+        best = s1c["best_carrier"]
+        roi_sz = s1c["roi_actual_size"]
+        roi_ct = s1c["roi_actual_center"]
+        jac_rms = s1c["jacobian"]["rms_residual_px"]
+    except (KeyError, TypeError) as exc:
+        return False, f"缺少必要标定字段: {exc}"
+    return (
+        True,
+        f"光瞳 ({p['centre_x_slm']:.1f}, {p['centre_y_slm']:.1f}) r={p['working_gate_radius_px']:.0f}px | "
+        f"载波 {best['axis']}{best['sign']:+d} p={best['period_px']}px (J_rms={jac_rms:.2f}px) | "
+        f"ROI {roi_sz[0]}×{roi_sz[1]} @ ({roi_ct[0]}, {roi_ct[1]})",
+    )
+
+
+class _SessionSignals(QObject):
+    event = Signal(object)
+    finished = Signal(object)
+    failed = Signal(str)
+
+
+class _SessionThread(QThread):
+    """在后台线程中惰性导入无界面 ``tools.slm.ws_opmpc`` 并运行 ``WSOPMPCSession``。"""
+
+    def __init__(
+        self,
+        *,
+        use_hardware: bool,
+        stage1_path: str,
+        slm_number: int,
+        cam_id: int,
+        post_acquire_delay_s: int,
+        config_kwargs: dict[str, Any],
+        target_kwargs: dict[str, Any],
+        bench_factory: Callable[[Any], Any] | None = None,
+    ) -> None:
+        super().__init__()
+        self.signals = _SessionSignals()
+        self._use_hardware = use_hardware
+        self._stage1_path = stage1_path
+        self._slm_number = slm_number
+        self._cam_id = cam_id
+        self._post_acquire_delay_s = post_acquire_delay_s
+        self._config_kwargs = dict(config_kwargs)
+        self._target_kwargs = dict(target_kwargs)
+        self._bench_factory = bench_factory
+        self._session: Any = None
+        self._pending_target: dict[str, Any] | None = None
+        self._stop_early = False
+
+    def push_target_kwargs(self, target_kwargs: dict[str, Any]) -> None:
+        self._pending_target = dict(target_kwargs)
+        if self._session is not None:
+            from ao_shaping.utils.image.offaxis_roi import TargetSpec
+
+            self._session.set_target(TargetSpec(**target_kwargs))
+
+    def request_realign(self) -> None:
+        if self._session is not None:
+            self._session.request_realign()
+
+    def pause(self) -> None:
+        if self._session is not None:
+            self._session.pause()
+
+    def resume(self) -> None:
+        if self._session is not None:
+            self._session.resume()
+
+    def request_stop(self) -> None:
+        self._stop_early = True
+        if self._session is not None:
+            self._session.stop()
+
+    def run(self) -> None:
+        try:
+            from ao_shaping.gui.ccd.beam_quality import ccd_lease
+            from ao_shaping.tools.slm.ws_opmpc import (
+                RealWSOPMPCBench,
+                SimulatedWSOPMPCBench,
+                Stage1Calibration,
+                TargetSpec,
+                WSOPMPCConfig,
+                WSOPMPCSession,
+            )
+
+            if self._use_hardware:
+                cal = Stage1Calibration.from_record_file(self._stage1_path)
+            elif self._stage1_path and Path(self._stage1_path).is_file():
+                try:
+                    cal = Stage1Calibration.from_record_file(self._stage1_path)
+                except (OSError, ValueError, KeyError):
+                    cal = Stage1Calibration.default_simulated()
+            else:
+                cal = Stage1Calibration.default_simulated()
+
+            if self._bench_factory is not None:
+                bench = self._bench_factory(cal)
+            elif self._use_hardware:
+                bench = RealWSOPMPCBench(
+                    cal,
+                    slm_number=self._slm_number,
+                    cam_id=self._cam_id,
+                    post_acquire_delay_s=self._post_acquire_delay_s,
+                    lease_acquire=ccd_lease.try_acquire,
+                    lease_release=ccd_lease.release,
+                )
+            else:
+                bench = SimulatedWSOPMPCBench(cal)
+
+            cfg = WSOPMPCConfig(**self._config_kwargs)
+            init_t = TargetSpec(**(self._pending_target or self._target_kwargs))
+            session = WSOPMPCSession(
+                cal,
+                bench,
+                cfg,
+                init_t,
+                on_event=lambda ev: self.signals.event.emit(ev),
+            )
+            self._session = session
+            if self._stop_early:
+                session.stop()
+            summary = session.run()
+            self.signals.finished.emit(summary)
+        except Exception as exc:  # policy: 线程顶层异常经信号上报主线程，绝不静默吞掉
+            logger.exception("WS-OPMPC 工作线程启动失败")
+            self.signals.failed.emit(str(exc))
+
+
+class WSOPMPCShapingPage(QWidget):
+    """离轴光瞳门控动态闭环整形主页面（支持运行中随时切形/移位/缩放）。"""
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        bench_factory: Callable[[Any], Any] | None = None,
+        confirm_hardware: Callable[[], bool] | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._bench_factory = bench_factory
+        self._confirm_hardware = confirm_hardware
+        self._worker: _SessionThread | None = None
+        self._paused = False
+        self._current_shape = "square"
+
+        self._build_ui()
+        self._autofill_stage1_record()
+
+    def _build_ui(self) -> None:
+        root = QHBoxLayout(self)
+        root.setContentsMargins(10, 10, 10, 10)
+        root.setSpacing(10)
+
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFixedWidth(370)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+
+        left_host = QWidget()
+        left = QVBoxLayout(left_host)
+        left.setContentsMargins(0, 0, 6, 0)
+        left.setSpacing(8)
+
+        header = QLabel("离轴光瞳门控动态闭环整形 (WS-OPMPC)")
+        hfont = QFont()
+        hfont.setPointSize(11)
+        hfont.setBold(True)
+        header.setFont(hfont)
+        left.addWidget(header)
+
+        left.addWidget(self._build_calibration_group())
+        left.addWidget(self._build_target_group())
+        left.addWidget(self._build_control_group())
+        left.addWidget(self._build_action_group())
+        left.addStretch(1)
+
+        scroll.setWidget(left_host)
+        root.addWidget(scroll)
+        root.addLayout(self._build_monitor_panel(), 1)
+
+    def _build_calibration_group(self) -> QGroupBox:
+        cal_box = QGroupBox("1. Stage 1 标定与台架模式")
+        cal_form = QFormLayout(cal_box)
+        self._mode_combo = QComboBox()
+        self._mode_combo.addItem("真实台架 (SLM #1 + Daheng ROI)", True)
+        self._mode_combo.addItem("离线仿真演示（免设备）", False)
+        cal_form.addRow("运行模式", self._mode_combo)
+
+        path_row = QHBoxLayout()
+        self._stage1_edit = QLineEdit()
+        self._stage1_edit.setPlaceholderText("Stage 1 record.json 路径")
+        self._stage1_edit.textChanged.connect(self._refresh_stage1_summary)
+        self._browse_btn = QPushButton("浏览…")
+        self._browse_btn.clicked.connect(self._browse_stage1)
+        path_row.addWidget(self._stage1_edit, 1)
+        path_row.addWidget(self._browse_btn)
+        cal_form.addRow("标定文件", path_row)
+
+        self._cal_summary = QLabel("未加载 Stage 1 标定")
+        self._cal_summary.setWordWrap(True)
+        self._cal_summary.setStyleSheet("color: #8c96a8; font-size: 11px;")
+        cal_form.addRow(self._cal_summary)
+
+        dev_row = QHBoxLayout()
+        self._slm_spin = QSpinBox()
+        self._slm_spin.setRange(1, 8)
+        self._slm_spin.setValue(1)
+        self._cam_spin = QSpinBox()
+        self._cam_spin.setRange(0, 8)
+        self._cam_spin.setValue(0)
+        self._cooldown_spin = QSpinBox()
+        self._cooldown_spin.setRange(0, 600)
+        self._cooldown_spin.setValue(0)
+        self._cooldown_spin.setSuffix(" s")
+        self._cooldown_spin.setToolTip("若刚结束另一场 SLM 会话，请设为 210s；排队时自动强制 ≥210s")
+        dev_row.addWidget(QLabel("SLM#"))
+        dev_row.addWidget(self._slm_spin)
+        dev_row.addWidget(QLabel("CCD#"))
+        dev_row.addWidget(self._cam_spin)
+        dev_row.addWidget(QLabel("冷却"))
+        dev_row.addWidget(self._cooldown_spin)
+        cal_form.addRow("设备", dev_row)
+        return cal_box
+
+    def _build_target_group(self) -> QGroupBox:
+        target_box = QGroupBox("2. 实时目标切换（运行中随时生效）")
+        target_layout = QVBoxLayout(target_box)
+
+        btn_grid = QGridLayout()
+        btn_grid.setSpacing(6)
+        self._shape_group = QButtonGroup(self)
+        self._shape_group.setExclusive(True)
+        self._shape_buttons: dict[str, QPushButton] = {}
+        for idx, (key, label) in enumerate(_SHAPES):
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setObjectName(f"shapeBtn_{key}")
+            if key == self._current_shape:
+                btn.setChecked(True)
+            btn.clicked.connect(lambda _checked=False, k=key: self._on_shape_clicked(k))
+            self._shape_group.addButton(btn)
+            self._shape_buttons[key] = btn
+            btn_grid.addWidget(btn, idx // 4, idx % 4)
+        target_layout.addLayout(btn_grid)
+
+        geom_form = QFormLayout()
+        self._ox_spin = QDoubleSpinBox()
+        self._ox_spin.setRange(-140.0, 140.0)
+        self._ox_spin.setSingleStep(10.0)
+        self._ox_spin.setSuffix(" px")
+        self._oy_spin = QDoubleSpinBox()
+        self._oy_spin.setRange(-140.0, 140.0)
+        self._oy_spin.setSingleStep(10.0)
+        self._oy_spin.setSuffix(" px")
+        self._hw_spin = QDoubleSpinBox()
+        self._hw_spin.setRange(25.0, 150.0)
+        self._hw_spin.setValue(75.0)
+        self._hw_spin.setSingleStep(5.0)
+        self._hw_spin.setSuffix(" px")
+        self._hh_spin = QDoubleSpinBox()
+        self._hh_spin.setRange(25.0, 150.0)
+        self._hh_spin.setValue(75.0)
+        self._hh_spin.setSingleStep(5.0)
+        self._hh_spin.setSuffix(" px")
+        for sp in (self._ox_spin, self._oy_spin, self._hw_spin, self._hh_spin):
+            sp.valueChanged.connect(self._push_live_target)
+
+        pos_row = QHBoxLayout()
+        pos_row.addWidget(QLabel("Δx"))
+        pos_row.addWidget(self._ox_spin)
+        pos_row.addWidget(QLabel("Δy"))
+        pos_row.addWidget(self._oy_spin)
+        geom_form.addRow("中心偏移", pos_row)
+
+        sz_row = QHBoxLayout()
+        sz_row.addWidget(QLabel("半宽"))
+        sz_row.addWidget(self._hw_spin)
+        sz_row.addWidget(QLabel("半高"))
+        sz_row.addWidget(self._hh_spin)
+        geom_form.addRow("目标半尺", sz_row)
+        target_layout.addLayout(geom_form)
+        return target_box
+
+    def _build_control_group(self) -> QGroupBox:
+        ctrl_box = QGroupBox("3. 闭环控制、采样与加速")
+        ctrl_form = QFormLayout(ctrl_box)
+        self._gain_spin = QDoubleSpinBox()
+        self._gain_spin.setRange(0.10, 0.90)
+        self._gain_spin.setSingleStep(0.05)
+        self._gain_spin.setValue(0.58)
+        ctrl_form.addRow("CITL 反馈增益", self._gain_spin)
+
+        samp_row = QHBoxLayout()
+        self._settle_spin = QDoubleSpinBox()
+        self._settle_spin.setRange(0.05, 0.60)
+        self._settle_spin.setSingleStep(0.01)
+        self._settle_spin.setValue(0.12)
+        self._settle_spin.setSuffix(" s")
+        self._discard_spin = QSpinBox()
+        self._discard_spin.setRange(0, 4)
+        self._discard_spin.setValue(1)
+        self._discard_spin.setSuffix(" 帧")
+        samp_row.addWidget(QLabel("等待"))
+        samp_row.addWidget(self._settle_spin)
+        samp_row.addWidget(QLabel("丢弃"))
+        samp_row.addWidget(self._discard_spin)
+        ctrl_form.addRow("SLM 采样", samp_row)
+
+        self._steps_spin = QSpinBox()
+        self._steps_spin.setRange(5, 60)
+        self._steps_spin.setValue(12)
+        ctrl_form.addRow("每轮 GPU 精修步", self._steps_spin)
+
+        gate_row = QHBoxLayout()
+        self._p_gate_spin = QDoubleSpinBox()
+        self._p_gate_spin.setRange(0.50, 0.98)
+        self._p_gate_spin.setSingleStep(0.05)
+        self._p_gate_spin.setValue(0.75)
+        self._cv_gate_spin = QDoubleSpinBox()
+        self._cv_gate_spin.setRange(0.10, 0.80)
+        self._cv_gate_spin.setSingleStep(0.05)
+        self._cv_gate_spin.setValue(0.35)
+        gate_row.addWidget(QLabel("P≥"))
+        gate_row.addWidget(self._p_gate_spin)
+        gate_row.addWidget(QLabel("CV≤"))
+        gate_row.addWidget(self._cv_gate_spin)
+        ctrl_form.addRow("达标早停门限", gate_row)
+
+        self._cuda_graph_cb = QCheckBox("CUDA Graph + 硬件并行流水线")
+        self._cuda_graph_cb.setChecked(True)
+        ctrl_form.addRow(self._cuda_graph_cb)
+
+        self._online_refine_cb = QCheckBox("空窗并行 7 维光路辨识 + 形状缓存")
+        self._online_refine_cb.setChecked(True)
+        ctrl_form.addRow(self._online_refine_cb)
+
+        self._adaptive_settle_cb = QCheckBox("自适应微调等待时间 (≥0.10s)")
+        self._adaptive_settle_cb.setChecked(True)
+        ctrl_form.addRow(self._adaptive_settle_cb)
+
+        self._auto_exp_cb = QCheckBox("自动定档无饱和 ROI 曝光")
+        self._auto_exp_cb.setChecked(True)
+        ctrl_form.addRow(self._auto_exp_cb)
+
+        self._save_cb = QCheckBox("后台异步保存每轮原始 ROI 帧")
+        self._save_cb.setChecked(False)
+        ctrl_form.addRow(self._save_cb)
+        return ctrl_box
+
+    def _build_action_group(self) -> QGroupBox:
+        act_box = QGroupBox("4. 会话控制")
+        act_grid = QGridLayout(act_box)
+        self._start_btn = QPushButton("启动动态闭环")
+        self._start_btn.setObjectName("wsOpmpcStartBtn")
+        self._start_btn.clicked.connect(self.start_session)
+        self._pause_btn = QPushButton("暂停")
+        self._pause_btn.setEnabled(False)
+        self._pause_btn.clicked.connect(self._toggle_pause)
+        self._realign_btn = QPushButton("重新对准焦点")
+        self._realign_btn.setEnabled(False)
+        self._realign_btn.clicked.connect(self._on_realign)
+        self._stop_btn = QPushButton("停止并释放设备")
+        self._stop_btn.setObjectName("wsOpmpcStopBtn")
+        self._stop_btn.setEnabled(False)
+        self._stop_btn.clicked.connect(self.stop_session)
+        act_grid.addWidget(self._start_btn, 0, 0)
+        act_grid.addWidget(self._stop_btn, 0, 1)
+        act_grid.addWidget(self._pause_btn, 1, 0)
+        act_grid.addWidget(self._realign_btn, 1, 1)
+        return act_box
+
+    def _build_monitor_panel(self) -> QVBoxLayout:
+        right = QVBoxLayout()
+        right.setSpacing(8)
+
+        kpi_frame = QFrame()
+        kpi_frame.setFrameShape(QFrame.Shape.StyledPanel)
+        kpi_layout = QHBoxLayout(kpi_frame)
+        kpi_layout.setContentsMargins(10, 6, 10, 6)
+        self._state_lbl = QLabel("状态：空闲")
+        self._state_lbl.setStyleSheet("font-weight: 600;")
+        self._kpi_lbl = QLabel("Pearson: — | Core CV: — | EE: — | SNR: — | 曝光: — | 耗时: —")
+        kpi_layout.addWidget(self._state_lbl)
+        kpi_layout.addSpacing(12)
+        kpi_layout.addWidget(self._kpi_lbl, 1)
+        right.addWidget(kpi_frame)
+
+        views_row = QHBoxLayout()
+        views_row.setSpacing(8)
+        self._target_canvas = ImageCanvas("目标强度模板 (ROI)")
+        self._meas_canvas = ImageCanvas("实测 +1 级光斑 (扣台基)")
+        self._phase_canvas = ImageCanvas("SLM 光瞳控制相位 [0, 2π)")
+        views_row.addWidget(self._target_canvas, 1)
+        views_row.addWidget(self._meas_canvas, 1)
+        views_row.addWidget(self._phase_canvas, 1)
+        right.addLayout(views_row, 3)
+
+        self._trend = DualTrendChart()
+        right.addWidget(self._trend, 1)
+
+        self._log_edit = QPlainTextEdit()
+        self._log_edit.setReadOnly(True)
+        self._log_edit.setMaximumBlockCount(400)
+        self._log_edit.setMaximumHeight(130)
+        right.addWidget(self._log_edit)
+        return right
+
+    def _autofill_stage1_record(self) -> None:
+        latest = find_latest_stage1_record()
+        if latest is not None:
+            self._stage1_edit.setText(str(latest))
+
+    def _browse_stage1(self) -> None:
+        chosen, _ = QFileDialog.getOpenFileName(
+            self,
+            "选择 Stage 1 实测标定 record.json",
+            self._stage1_edit.text() or str(Path("data/debug")),
+            "JSON 文件 (*.json)",
+        )
+        if chosen:
+            self._stage1_edit.setText(chosen)
+
+    def _refresh_stage1_summary(self) -> None:
+        text = self._stage1_edit.text().strip()
+        if not text:
+            self._cal_summary.setText("未指定 Stage 1 标定（离线仿真模式将使用默认参数）")
+            return
+        ok, msg = _summarize_stage1_json(Path(text))
+        self._cal_summary.setText(msg)
+        self._cal_summary.setStyleSheet(
+            f"color: {'#57a773' if ok else '#e0575a'}; font-size: 11px;"
+        )
+
+    def _current_target_kwargs(self) -> dict[str, Any]:
+        return {
+            "shape": self._current_shape,
+            "offset_x_px": float(self._ox_spin.value()),
+            "offset_y_px": float(self._oy_spin.value()),
+            "half_w_px": float(self._hw_spin.value()),
+            "half_h_px": float(self._hh_spin.value()),
+        }
+
+    def _on_shape_clicked(self, shape_key: str) -> None:
+        self._current_shape = shape_key
+        if shape_key in self._shape_buttons:
+            self._shape_buttons[shape_key].setChecked(True)
+        self._push_live_target()
+
+    def _push_live_target(self) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.push_target_kwargs(self._current_target_kwargs())
+
+    def _append_log(self, text: str) -> None:
+        self._log_edit.appendPlainText(text)
+
+    def start_session(self) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            return
+
+        use_hw = bool(self._mode_combo.currentData())
+        stage1_path = self._stage1_edit.text().strip()
+
+        if use_hw:
+            ok, msg = (
+                _summarize_stage1_json(Path(stage1_path))
+                if stage1_path
+                else (False, "请先选择有效的 Stage 1 标定 record.json")
+            )
+            if not ok:
+                QMessageBox.warning(self, "缺少有效 Stage 1 标定", msg)
+                return
+            confirmed = (
+                self._confirm_hardware()
+                if self._confirm_hardware is not None
+                else QMessageBox.question(
+                    self,
+                    "确认占用台架设备",
+                    (
+                        f"即将占用 Santec SLM #{self._slm_spin.value()} 与 Daheng CCD #{self._cam_spin.value()} "
+                        f"并切换至 +1 级硬件 ROI 运行实时闭环。\n"
+                        f"请确认光束质量页已关闭相机且激光安全就绪。是否继续？"
+                    ),
+                )
+                == QMessageBox.StandardButton.Yes
+            )
+            if not confirmed:
+                return
+
+        self._trend.clear()
+        self._trend.set_gates(float(self._p_gate_spin.value()), float(self._cv_gate_spin.value()))
+        self._paused = False
+        self._pause_btn.setText("暂停")
+        self._set_running_ui(True)
+
+        cfg_kwargs = {
+            "settle_s": float(self._settle_spin.value()),
+            "adaptive_settle": bool(self._adaptive_settle_cb.isChecked()),
+            "discard_frames": int(self._discard_spin.value()),
+            "refine_steps": int(self._steps_spin.value()),
+            "feedback_gain": float(self._gain_spin.value()),
+            "target_pearson_gate": float(self._p_gate_spin.value()),
+            "target_cv_gate": float(self._cv_gate_spin.value()),
+            "use_cuda_graph": bool(self._cuda_graph_cb.isChecked()),
+            "pipeline_hardware": bool(self._cuda_graph_cb.isChecked()),
+            "online_model_refine": bool(self._online_refine_cb.isChecked()),
+            "enable_shape_cache": bool(self._online_refine_cb.isChecked()),
+            "auto_tune_exposure": bool(self._auto_exp_cb.isChecked()),
+            "save_frames": bool(self._save_cb.isChecked()),
+        }
+        worker = _SessionThread(
+            use_hardware=use_hw,
+            stage1_path=stage1_path,
+            slm_number=int(self._slm_spin.value()),
+            cam_id=int(self._cam_spin.value()),
+            post_acquire_delay_s=int(self._cooldown_spin.value()),
+            config_kwargs=cfg_kwargs,
+            target_kwargs=self._current_target_kwargs(),
+            bench_factory=self._bench_factory,
+        )
+        worker.signals.event.connect(self._on_event)
+        worker.signals.finished.connect(self._on_finished)
+        worker.signals.failed.connect(self._on_failed)
+        self._worker = worker
+        self._append_log(f"启动 WS-OPMPC（{'真实台架' if use_hw else '离线仿真'}）…")
+        worker.start()
+
+    def _toggle_pause(self) -> None:
+        if self._worker is None or not self._worker.isRunning():
+            return
+        self._paused = not self._paused
+        if self._paused:
+            self._worker.pause()
+            self._pause_btn.setText("继续")
+            self._state_lbl.setText("状态：已暂停")
+        else:
+            self._worker.resume()
+            self._pause_btn.setText("暂停")
+            self._state_lbl.setText("状态：闭环收敛中")
+
+    def _on_realign(self) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.request_realign()
+            self._append_log("已请求重新对准 +1 级焦点与曝光…")
+
+    def stop_session(self) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            self._stop_btn.setEnabled(False)
+            self._append_log("正在停止会话并释放设备…")
+            self._worker.request_stop()
+
+    def _set_running_ui(self, running: bool) -> None:
+        self._start_btn.setEnabled(not running)
+        self._mode_combo.setEnabled(not running)
+        self._stage1_edit.setEnabled(not running)
+        self._browse_btn.setEnabled(not running)
+        self._slm_spin.setEnabled(not running)
+        self._cam_spin.setEnabled(not running)
+        self._cooldown_spin.setEnabled(not running)
+        self._stop_btn.setEnabled(running)
+        self._pause_btn.setEnabled(running)
+        self._realign_btn.setEnabled(running)
+
+    def _on_event(self, ev: Any) -> None:
+        state_zh = _STATE_TEXT.get(str(ev.state), str(ev.state))
+        self._state_lbl.setText(f"状态：{state_zh}")
+        if ev.target_preview is not None:
+            self._target_canvas.set_array(ev.target_preview, phase_mode=False)
+        if ev.measured_preview is not None:
+            self._meas_canvas.set_array(ev.measured_preview, phase_mode=False)
+        if ev.phase_preview is not None:
+            self._phase_canvas.set_array(ev.phase_preview, phase_mode=True)
+        if ev.metrics is not None:
+            m = ev.metrics
+            hz = 1000.0 / ev.wall_ms if ev.wall_ms > 0.0 else 0.0
+            self._kpi_lbl.setText(
+                f"Pearson: {m.target_pearson_roi:.4f} | Core CV: {m.core_cv_bgsub:.4f} | "
+                f"EE: {m.ee_window:.3f} | SNR: {m.roi_snr:.1f} | "
+                f"曝光: {ev.exposure_ms:.2f}ms | 求解/合成/单轮: {ev.solve_ms:.0f}/{ev.compose_ms:.0f}/{ev.wall_ms:.0f}ms ({hz:.1f}Hz) | "
+                f"饱和: {m.saturated_px}"
+            )
+            if ev.kind in ("target_switched", "round", "hold"):
+                self._trend.append(m.target_pearson_roi, m.core_cv_bgsub)
+        if ev.message:
+            self._append_log(ev.message)
+
+    def _on_finished(self, summary: dict[str, Any]) -> None:
+        self._set_running_ui(False)
+        state = str(summary.get("state", "stopped"))
+        self._state_lbl.setText(f"状态：{_STATE_TEXT.get(state, state)}")
+        self._append_log(f"会话结束: state={state}, rounds={summary.get('rounds', 0)}")
+        self._worker = None
+
+    def _on_failed(self, err: str) -> None:
+        self._set_running_ui(False)
+        self._state_lbl.setText("状态：故障")
+        self._append_log(f"启动/运行失败: {err}")
+        self._worker = None
+
+    def closeEvent(self, event) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.request_stop()
+            if not self._worker.wait(_CLOSE_WAIT_MS):
+                logger.warning("WS-OPMPC 工作线程未在 {} ms 内退出", _CLOSE_WAIT_MS)
+        super().closeEvent(event)

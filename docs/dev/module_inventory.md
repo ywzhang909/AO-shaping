@@ -451,3 +451,18 @@ dataclass→click 参数绑定机制 (`Annotated[T, option(...)]` + `with_params
 | 图像相关算子 | `src/ao_shaping/utils/image/correlation_ops.py` | 归一化互相关响应图与相邻帧平移估计 |
 | 指派算子 | `src/ao_shaping/utils/math/assignment_ops.py` | 贪心匹配与纯NumPy矩形匈牙利最小费用匹配（仅标准库与NumPy） |
 
+---
+
+## 2026-12-23 可复用离轴动态闭环（WS-OPMPC）算子、台架与工具
+
+| 归属 | 模块 | 用途 |
+|---|---|---|
+| 离轴 ROI 与指标算子（叶子） | `src/ao_shaping/utils/image/offaxis_roi.py` | 纯 NumPy/SciPy 离轴 ROI 边框台基、可分离 1D 高斯、7 形状掩膜 `build_target_mask` 与 `evaluate_roi_metrics`（零 torch / 零高层依赖） |
+| 离轴标定数据契约（叶子） | `src/ao_shaping/utils/slm/offaxis_calibration.py` | 纯 stdlib `Stage1Calibration` 解析器、`find_latest_stage1_record` 与面板/编码常量（复用 `bench_constants`） |
+| GPU Wirtinger/CUDA Graph 算子 | `src/ao_shaping/algorithm/signal_processing/offaxis_cuda_solver.py` | 无搬移双线性 FFT 索引 `BilinearFFTIndex`、解析 Wirtinger 原地 Adam、CUDA Graph 状态容器、GPU 统一 ROI 评估与可分离 1D 高斯 CITL 预补偿 |
+| 离轴可微物理求解器 | `src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py` | `OffAxisPhysicalShaper` 物理前向、CUDA Graph 多步求解、光瞳紧致包围盒锁页面板合成与 7 维在线光路残差辨识（零硬件 / 零 Qt） |
+| 无界面台架适配器（工具层） | `src/ao_shaping/tools/slm/ws_opmpc/bench.py` | `WSOPMPCBenchProtocol`、`RealWSOPMPCBench`（本地槽位轮换 + 拆分 `push_phase`/`grab_after_settle` + 单推定档曝光，可选注入租约回调、零 GUI 依赖）与 `SimulatedWSOPMPCBench` |
+| 无界面并行闭环会话（工具层） | `src/ao_shaping/tools/slm/ws_opmpc/session.py` | `WSOPMPCConfig`、`DynamicShapingEvent`、`WSOPMPCSession`（硬件-计算并行重叠、跨形状相位缓存、Hold 事件秒唤醒与异步落盘） |
+| 无界面 CLI 与包入口 | `src/ao_shaping/tools/slm/ws_opmpc/__init__.py`、`__main__.py` | `python -m ao_shaping.tools.slm.ws_opmpc` 命令行入口与无界面包导出（默认离线仿真，`--execute` 实机） |
+| 桌面预览与趋势控件 | `src/ao_shaping/gui/slm/ws_opmpc_widgets.py`、`ws_opmpc_page.py` | 轻量 PySide6 `ImageCanvas` / `DualTrendChart` 可复用控件与控制台第 5 页（`ws_opmpc_core.py` / `ws_opmpc_bench.py` 保留薄兼容导出门面） |
+
