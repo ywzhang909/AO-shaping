@@ -1,0 +1,229 @@
+{
+  "events": [
+    [
+      "2026-12-23T11:49:29+00:00",
+      "queue"
+    ],
+    [
+      "2026-12-23T11:49:29+00:00",
+      "locked"
+    ],
+    [
+      "2026-12-23T11:53:00+00:00",
+      "camera_open_attempt"
+    ],
+    [
+      "2026-12-23T11:53:01+00:00",
+      "camera_open"
+    ],
+    [
+      "2026-12-23T11:53:01+00:00",
+      "slm_open_attempt"
+    ],
+    [
+      "2026-12-23T11:53:02+00:00",
+      "slm_open"
+    ],
+    [
+      "2026-12-23T11:53:02+00:00",
+      "slm_zero_start"
+    ],
+    [
+      "2026-12-23T11:53:02+00:00",
+      "slm_zero"
+    ],
+    [
+      "2026-12-23T11:53:07+00:00",
+      "slm_zero"
+    ],
+    [
+      "2026-12-23T11:53:07+00:00",
+      "slm_closed"
+    ],
+    [
+      "2026-12-23T11:53:07+00:00",
+      "camera_closed"
+    ],
+    [
+      "2026-12-23T11:53:07+00:00",
+      "lock_released"
+    ],
+    [
+      "2026-12-23T11:53:07+00:00",
+      "error"
+    ]
+  ],
+  "frames": [
+    {
+      "label": "flat_0_0",
+      "utc": "2026-12-23T11:53:03+00:00",
+      "exposure_ms": 0.02,
+      "peak": 769,
+      "saturated_px": 0,
+      "sat_px_sat_level": 0,
+      "fwhm_xy_ccd_px": [
+        11,
+        15
+      ],
+      "noise": 14.825999999999999,
+      "peak_xy": [
+        1375,
+        932
+      ]
+    },
+    {
+      "label": "flat_0_1",
+      "utc": "2026-12-23T11:53:04+00:00",
+      "exposure_ms": 0.02,
+      "peak": 915,
+      "saturated_px": 0,
+      "sat_px_sat_level": 0,
+      "fwhm_xy_ccd_px": [
+        12,
+        9
+      ],
+      "noise": 14.825999999999999,
+      "peak_xy": [
+        1375,
+        930
+      ]
+    },
+    {
+      "label": "flat_1_0",
+      "utc": "2026-12-23T11:53:05+00:00",
+      "exposure_ms": 0.061,
+      "peak": 2050,
+      "saturated_px": 0,
+      "sat_px_sat_level": 0,
+      "fwhm_xy_ccd_px": [
+        12,
+        15
+      ],
+      "noise": 14.825999999999999,
+      "peak_xy": [
+        1375,
+        930
+      ]
+    },
+    {
+      "label": "flat_1_1",
+      "utc": "2026-12-23T11:53:06+00:00",
+      "exposure_ms": 0.061,
+      "peak": 1975,
+      "saturated_px": 0,
+      "sat_px_sat_level": 0,
+      "fwhm_xy_ccd_px": [
+        12,
+        16
+      ],
+      "noise": 14.825999999999999,
+      "peak_xy": [
+        1377,
+        929
+      ]
+    }
+  ],
+  "errors": [
+    "RuntimeError('曝光上限内未获得定量双平场')"
+  ],
+  "args": {
+    "wait_until_idle": 3600,
+    "post_acquire_delay_s": 210
+  },
+  "verdict": "INCOMPLETE",
+  "stopped_on_minus_10002": false,
+  "protocol": {
+    "sweeps": [
+      [
+        780.0,
+        1860.0,
+        15.0
+      ],
+      [
+        420.0,
+        1190.0,
+        15.0
+      ]
+    ],
+    "window_half": [
+      64,
+      128
+    ],
+    "target": [
+      1654.8,
+      1107.1
+    ],
+    "offset": [
+      420.8,
+      1.1
+    ],
+    "flat_window": [
+      2000.0,
+      3600.0
+    ],
+    "cap_ms": 0.1,
+    "entry_ms": 0.02,
+    "checks": [
+      0.0,
+      0.25,
+      0.5,
+      0.75,
+      1.0
+    ]
+  },
+  "before": [],
+  "after_delay": [],
+  "devices": {
+    "slm_serial": "22030108",
+    "ccd_serial": "FJB24112232",
+    "wavelength_gray": [
+      1064,
+      993
+    ],
+    "bit_depth": 12,
+    "exposure_range_ms": [
+      0.02,
+      1000.0
+    ],
+    "mode": "memory"
+  },
+  "flat": [
+    278170.0,
+    616410.5
+  ],
+  "exposure": {
+    "start_ms": 0.02,
+    "cap_ms": 0.1,
+    "target_peak": 2800.0,
+    "ok_window": [
+      2000.0,
+      3600.0
+    ],
+    "history": [
+      {
+        "exposure_ms": 0.02,
+        "peak": 842.0,
+        "peak_pair": [
+          769,
+          915
+        ],
+        "sweep": 278170.0
+      },
+      {
+        "exposure_ms": 0.061202,
+        "peak": 2012.5,
+        "peak_pair": [
+          2050,
+          1975
+        ],
+        "sweep": 616410.5
+      }
+    ],
+    "final_ms": 0.061202
+  },
+  "zero_xy": [
+    1377,
+    929
+  ],
+  "linear_r2": 1.0
+}
