@@ -1,0 +1,50 @@
+{
+  "count": 0,
+  "saturated_px": 0,
+  "guard_px": 0,
+  "peak_range": [],
+  "flat_peaks_xy": {},
+  "verdict": "INCOMPLETE",
+  "events": [
+    [
+      "2026-12-23T12:02:31+00:00",
+      "queue"
+    ],
+    [
+      "2026-12-23T12:02:31+00:00",
+      "locked"
+    ],
+    [
+      "2026-12-23T12:06:02+00:00",
+      "camera_open_attempt"
+    ],
+    [
+      "2026-12-23T12:06:02+00:00",
+      "camera_open"
+    ],
+    [
+      "2026-12-23T12:06:02+00:00",
+      "slm_open_attempt"
+    ],
+    [
+      "2026-12-23T12:06:03+00:00",
+      "slm_closed"
+    ],
+    [
+      "2026-12-23T12:06:03+00:00",
+      "camera_closed"
+    ],
+    [
+      "2026-12-23T12:06:03+00:00",
+      "lock_released"
+    ],
+    [
+      "2026-12-23T12:06:03+00:00",
+      "error"
+    ]
+  ],
+  "errors": [
+    "SLMDriveBoardError('SLM #1 \u9a71\u52a8\u677f (Drive board) \u4e0d\u5e94\u7b54: \u9a71\u52a8\u677f ID \u8bfb\u4e0d\u5230, \u53ea\u8bfb\u5230\u9009\u677f (Option board) ID=23020027 \u21d2 \u9762\u677f\u5f88\u53ef\u80fd\u4e0d\u8c03\u5236 (\u672a\u8c03\u5236\u7684\u6574\u675f\u5149\u76f4\u63a5\u6253\u5230\u76f8\u673a), \u6b64\u65f6\u91c7\u96c6\u5230\u7684\u6570\u636e\u65e0\u6548\u4e14\u4f1a\u88ab\u8bef\u8bfb\u6210\u5149\u8def\u6545\u969c; \u9700\u8981\u7ed9 SLM \u63a7\u5236\u5668\u7269\u7406\u65ad\u7535\u91cd\u7f6e\u540e\u518d\u91c7\u96c6')"
+  ],
+  "fits": {}
+}

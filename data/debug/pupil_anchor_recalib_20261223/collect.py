@@ -161,7 +161,8 @@ def measure(cam: Any, slm: Any, out: Path, rec: dict[str, Any]) -> None:
         history['history'].append(dict(exposure_ms=ms, peak=float(np.mean(peaks)),
                                        peak_pair=peaks, sweep=sweep[-1]))
         final_ms = ms
-        if pr.converged(max(peaks)):
+        # grab已逐帧排除饱和。双帧均达标才结束调档，最大峰仅用于预测下一档。
+        if all(pr.converged(peak) for peak in peaks):
             break
         nxt = pr.next_exposure(ms, max(peaks))
         if nxt <= ms + 1e-6:
