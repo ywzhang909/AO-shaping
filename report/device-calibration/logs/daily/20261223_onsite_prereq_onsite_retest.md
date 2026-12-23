@@ -37,4 +37,19 @@
 
 判据2沿用既有GO，不重测。判据1按新光路重标定口径：knife_recal1重复性与新基准均未通过（NO-GO）；full1双轴重复性通过且旧12-21归档10%内成立，但相对当日晨间新基准差17.09%/18.16%，新旧构型差异不按漂移翻案。判据4需本次运行刀口几何建立新基准后方可判定，冻结判据与扣台基/扣零级诊断口径并列标注，扣减口径不构成翻案。
 
-full2重跑结果见下节（待补录）。
+## 五、完整复测第二次尝试（full2：按回退协议完成）
+
+命令：`& .venv/Scripts/python.exe scripts/slm/onsite_retest_20261223.py --candidate-root data/debug/onsite_prereq_20261223_mask_redesign_v1 --out data/debug/onsite_retest_20261223_full2`，运行区间2026-12-23 18:31至18:42（10:31:36Z至10:42:34Z），550帧，零饱和；`record.json`与`summary.json`中`status=complete`、`lock_free=true`，退出后无`bench.lock`。外壳在600s处报超时（EXIT=143），子进程在数据写完后结束，最终记录与文件完整，SHA256SUMS共1102项逐行校验通过。
+
+- 判据1段：x中心886.00px、半宽185.20px，y中心633.39px、半宽188.58px，双轴`repeatability_ok=true`；相对12-21归档差6.05%/13.51%，相对12-16差69.90%/48.83%，相对当日晨间新光路基线差13.14%/14.38%。`criterion1_go=false`、`criterion1_baseline_met=false`（本次刀口收敛但新光路双轴重复+跨会话基准未达；旧归档口径与新光路基准并列，不翻案）。零级中心`(1375,929)`。
+- 判据3：曝光扫描0.15~2.00ms共8档全部零饱和，`target_peak`48至234、`overall_peak`202至2045；按回退`chosen_target_exposure_fallback=highest_unsaturated_discernible`选2.00ms。新候选dt与星形各5次`discernible=true`（5/5），但`complete_in_window_repeats=0`，目标区bbox铺满面板（dt首帧[421,336,2336,1884]、star首帧[420,0,2338,1882]），`target_peak`分别为229与186；`criterion3_go=false`。新掩膜最小笔画主判据（扫掠圆盘直径140px/dt、120px/star）已离线验证，但因弥散光斑未形成空间可分辨目标实显，不能宣称新掩膜实显通过。
+- 判据4：门控椭圆中心`[886.00,633.39]`、半轴`[462.99,471.45]`px、面板覆盖率29.76%；门控臂光瞳外覆盖率为0（0/684999），全面板臂为70.25%；门控臂零级残余对平场均值0.0433、全面板臂0.0195，比值2.22大于门限1.20（`gate_covers_beam_ok=false`），`suppression_ok=true`（0.0433<0.5），两臂`discernible_ok=true`。因`criterion1_baseline_met=false`，`criterion4_go=false`、`criterion4_conditional=true`，为条件性NO-GO。
+
+## 六、四项判据状态与证据路径（截至2026-12-23 18:43）
+
+1. 判据1（光瞳几何）：按今日光路大幅调整后的重新标定口径，NO-GO（knife_recal1双轴重复性/新基准均未达；full1与full2双轴重复性通过，但相对当日晨间新光路基线差13%~18%，新光路跨会话基准未成立）。与旧归档的替代关系已写明，旧归档不按同一光路漂移解释，冻结判据未改写。
+2. 判据2（整形帧曝光无饱和且零级在线性区）：GO（沿用2026-12-22结论，本轮未重测）。
+3. 判据3（目标特征尺寸与软件窗内完整实显）：NO-GO（新掩膜离线最小笔画主判据达标；实显5/5可判读但0/5完整入窗，冻结600px外框并未在软件窗内实显，新旧口径并列，不翻案）。
+4. 判据4（门控光瞳外覆盖与零级残余）：条件性NO-GO（光瞳外覆盖0、可判读通过，但门控/全面板零级残余比2.22>1.20且新基准未成立，不得判GO）。
+
+证据路径：`data/debug/onsite_retest_20261223_knife_recal1/`（判据1重标定，1044项SHA）、`data/debug/onsite_retest_20261223_full1/`（曝光门槛失败记录，1062项SHA）、`data/debug/onsite_retest_20261223_full2/`（完整复测，1102项SHA）、`data/debug/onsite_prereq_20261223_mask_redesign_v1/`（新候选掩膜与六盘字节副本，6项SHA）、`data/debug/onsite_prereq_20261223_knifeA_0p025/`（当日晨间新光路基线）、`data/debug/onsite_prereq_20261223_criterion3/`（晨间同口径曝光扫描）；各采集目录均含`SHA256SUMS`，仅落盘不提交。`data/debug`下无`bench.lock`。
