@@ -21,7 +21,7 @@ Gerchberg-Saxton 循环, 而是把相位图形 ``φ`` 当作一个*可学习*张
 
 优化过程中 ``φ`` 保持未包裹 (不做 mod-2π), 以保证数值稳定;
 只有在转换阶段才包裹到 SLM 的灰度范围
-(见 ``beam_shaping_utils.phase_to_slm_grayscale``)。
+(见 ``ao_shaping.utils.slm.phase_display.phase_to_slm_grayscale``)。
 
 优化循环以有状态类 (:class:`DifferentiableBeamOptimizer`) 暴露,
 提供 ``__init__`` (校验 + 状态) 与 ``update()`` (一步)。

@@ -963,7 +963,7 @@ class ArchiveReplayDialog(QDialog):
         # 惰性 import: 这两个部件所在的包会拉起 Qt 与 beam_quality 的壳, 且
         # 本模块的 import 契约是"不碰硬件驱动"。
         from ao_shaping.gui.ccd.beam_quality.profile_widget import ProfileWidget
-        from ao_shaping.gui.ccd.beam_quality.video_widget import VideoWidget
+        from ao_shaping.gui.common.video_widget import VideoWidget
 
         root = QVBoxLayout(self)
 

@@ -1018,7 +1018,7 @@ class TestChunkHandoverFrames:
         """
         from pathlib import Path
 
-        from ao_shaping.utils.image.targets import square_mask
+        from ao_shaping.utils.image.target import square_mask
         from scripts.slm.run_gs_refine_zernike_sweep import (
             _window_mask_centre,
             load_stage_a,

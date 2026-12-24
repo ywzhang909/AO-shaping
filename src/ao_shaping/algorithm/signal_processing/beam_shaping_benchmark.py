@@ -39,7 +39,7 @@ from PIL import Image
 # 复用 canonical 的算法与指标实现, 使基准测的正是 runner 交付的那套东西,
 # 而不是某个再实现。
 from ao_shaping.utils.image.beam_metrics import compute_shaping_metrics
-from ao_shaping.utils.image.targets import create_target_shape
+from ao_shaping.utils.image.target import create_target_shape
 from ao_shaping.optimizer import train_beam_shaping
 from ao_shaping.algorithm.signal_processing.gerchberg_saxton import gerchberg_saxton
 from ao_shaping.utils.slm.bench_constants import LASER_WAVELENGTH_M, SLM_PITCH_M
@@ -179,7 +179,7 @@ def create_benchmark_target(
 ) -> tuple[npt.NDArray[np.floating], dict[str, Any]]:
     """为一次基准运行构建归一化的目标形状。
 
-    包装 :func:`~ao_shaping.utils.image.targets.create_target_shape`,
+    包装 :func:`~ao_shaping.utils.image.target.create_target_shape`,
     使基准使用与 runner 完全相同的目标工厂。
 
     Args:

@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ao_shaping.gui.ccd.beam_quality.video_widget import VideoWidget
+from ao_shaping.gui.common.video_widget import VideoWidget
 
 __all__ = [
     "LiveView",

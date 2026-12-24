@@ -72,11 +72,11 @@ from ao_shaping.utils.image.hardware_utils import (
 )
 from ao_shaping.utils.image.spots_calc import radius
 # ``TargetShape`` here is the 8-member ``Literal`` from ``target.metrics``, NOT the
-# same-named ``str``-Enum re-exported by ``utils.image.targets`` (that one comes from
+# same-named ``str``-Enum re-exported by ``utils.image.target`` (that one comes from
 # ``target.shapes``). Import it from its defining module so the metric vocabulary has
 # one source; this alias used to be a byte-identical duplicate of it in this module.
 from ao_shaping.utils.image.target.metrics import TargetShape
-from ao_shaping.utils.image.targets import (
+from ao_shaping.utils.image.target import (
     # ``TARGET_SHAPE_CHOICES`` is no longer referenced directly in this module
     # (ObjectiveSpec.resolve validates the shape), but it is re-exported here for
     # backward compatibility with existing importers/tests.
@@ -176,7 +176,7 @@ IMPROVE_EPS = 1e-4
 # ``ao_shaping.drivers.ccd.common`` and ``ao_shaping.utils.image.beam_metrics``
 # respectively (re-exported here for backward compatibility with tests and
 # scripts that import them from this module). ``_update_dynamic_weights`` and
-# ``_resolve_init_weights`` likewise now live in ``utils.image.targets`` next to
+# ``_resolve_init_weights`` likewise now live in ``utils.image.target`` next to
 # the ``ShapingObjective`` that calls them, and are re-exported here unchanged.
 
 
@@ -1195,7 +1195,7 @@ def _pib_build_shaping(init_img, log_uniformity, max_roi_energy_loss, objective,
     # The seven objective families, the adaptive ``rms_pib`` term weighting,
     # the in-ROI energy-loss safety guard and the cross-objective ``m_*``
     # metric panel all live in ``ShapingObjective``
-    # (utils/image/targets.py). It owns the objective selection, the FIXED
+    # (utils/image/target/). It owns the objective selection, the FIXED
     # target ROI, the ``rms_pib``/panel energy baselines and the live bucket
     # radius (kept in sync through ``set_bucket`` below), so the search loops
     # only hand it frames and read ``ObjectiveResult.j`` / ``.ratio``.

@@ -401,7 +401,7 @@ class TestGsMapping:
             power_in_bucket,
             uniformity_cv,
         )
-        from ao_shaping.utils.image.targets import square_mask
+        from ao_shaping.utils.image.target import square_mask
 
         mask = square_mask((n, n), n // 2, n // 2, side_gs)
         intensity = amp**2

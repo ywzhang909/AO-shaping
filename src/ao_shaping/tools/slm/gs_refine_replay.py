@@ -131,7 +131,7 @@ def run_replay(
     from ao_shaping.utils.image.exposure_control import (
         resolve_daheng_exposure_limit,
     )
-    from ao_shaping.utils.image.targets import square_mask
+    from ao_shaping.utils.image.target import square_mask
 
     plan.output_dir.mkdir(parents=True, exist_ok=True)
     (plan.output_dir / "replay_config.json").write_text(

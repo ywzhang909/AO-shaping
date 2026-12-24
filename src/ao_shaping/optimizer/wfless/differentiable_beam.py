@@ -35,7 +35,7 @@ optimizer package::
     from ao_shaping.optimizer import optimize_beam_shaping
 
 Note:
-    Unlike :mod:`ao_shaping.optimizer.wfless.differentiable_shaping`, the
+    Unlike :mod:`ao_shaping.algorithm.signal_processing.differentiable_shaping`, the
     underlying module imports ``torch`` at module top level (torch is a
     hard dependency of the backprop path).
 """
@@ -56,7 +56,7 @@ from ao_shaping.algorithm.signal_processing.differentiable_beam import (
 from ao_shaping.utils import Recorder
 from ao_shaping.utils.image.hardware_utils import call_with_timeout
 from ao_shaping.utils.slm.phase_display import DEFAULT_WAVELENGTH
-from ao_shaping.utils.image.targets import crop_resize_to_grid
+from ao_shaping.utils.image.target import crop_resize_to_grid
 from ao_shaping.utils.io.recorder_keys import (
     RECORD_EPOCH,
 )

@@ -60,3 +60,22 @@ def build_square_target_amplitude(
     x1 = min(cx + side - half, width)
     target[y0:y1, x0:x1] = 1.0
     return target
+
+
+def square_mask(shape: tuple[int, int], cy: int, cx: int, side: int) -> np.ndarray:
+    """Boolean square support of edge ``side`` centred on ``(cy, cx)``.
+
+    Clipped to the frame. The bench metric functions only ever use the *support*
+    of their ``target`` argument, so a boolean mask is a faithful stand-in for a
+    target intensity pattern.
+    """
+    h, w = shape
+    half = side / 2.0
+    y0, y1 = int(round(cy - half)), int(round(cy + half))
+    x0, x1 = int(round(cx - half)), int(round(cx + half))
+    y0c, y1c = max(0, y0), min(h, y1)
+    x0c, x1c = max(0, x0), min(w, x1)
+    mask = np.zeros(shape, dtype=bool)
+    if y1c > y0c and x1c > x0c:
+        mask[y0c:y1c, x0c:x1c] = True
+    return mask

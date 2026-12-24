@@ -43,7 +43,7 @@ from ao_shaping.runners.runner_common import (
     build_gs_refine_config,
 )
 from ao_shaping.utils.image.target.metrics import TARGET_SHAPE_CHOICES
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 
 #: ROI 窗口尺寸: 与 CLI 默认的 ``--cam-size 300`` 同量级, 且容得下 2:1 矩形。
 FRAME = (256, 256)

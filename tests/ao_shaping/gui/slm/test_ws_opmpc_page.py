@@ -74,7 +74,7 @@ def test_real_mode_blocks_when_confirmation_declined(app: QApplication, tmp_path
 
 
 def test_simulated_mode_runs_switches_shape_live_and_stops_cleanly(app: QApplication) -> None:
-    from ao_shaping.gui.slm.ws_opmpc_bench import SimulatedWSOPMPCBench
+    from ao_shaping.tools.slm.ws_opmpc.bench import SimulatedWSOPMPCBench
 
     page = WSOPMPCShapingPage(bench_factory=lambda cal: SimulatedWSOPMPCBench(cal, device="cpu", seed=7))
     page.show()

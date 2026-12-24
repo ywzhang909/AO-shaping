@@ -84,7 +84,6 @@ AO-shaping/
 | `wfless/` | `bayes_hyperparam.py` | skopt `gp_minimize` 贝叶斯超参搜索工具 |
 | `wfless/` | `bayes_opt_lr_delta.py` | 对 `wfless/pib.optimize_pib` 的 LR/delta 做贝叶斯选型 |
 | `wfless/` | `defocus_uniformity_shaping.py` | 离焦可微整形块级策略: 初值 / 方向检验 / A-B-B-A 复测 / 接受-拒绝 (纯逻辑, 硬件 I/O 由协议脚本注入) |
-| `wfless/` | `differentiable_shaping.py` | 可微光束整形优化器封装 (闭环实现的薄 re-export) |
 | `wfless/` | `gready_cam.py` | 相机+DM 贪婪搜索 (`MIICamera` + `NlightDM` + `KEEP_VOLTAGE_WHEN_EXIT`; 模块名 `gready` 为现状拼写) |
 | `wfless/` | `gs_refine_zernike_fit.py` | 把 GS-refine SLM 相位拟合为 Noll 序 Zernike 系数 |
 | `wfless/` | `model_in_loop_shaping.py` | SLM 方形整形 model-in-the-loop 迭代校正 (仅仿真; Step A 波前拟合 / Step B 交替) |
@@ -151,18 +150,17 @@ New optimizers added to `src/ao_shaping/algorithm/` MUST follow the class-based 
 | Tabu 搜索 | `TabuMemory`, `AdaptiveSearchState`, `TabuSearchRunner` | 禁忌搜索 |
 | 信号处理 | `PhaseWrapOptimizer`, `GerchbergSaxton`, `SLMPhaseController`, `ControlLaw` | 相位包裹/光强重建/控制律 |
 | 可微分 shaping | `DifferentiableBeamOptimizer`, `DifferentiableShapingResult` | PyTorch 可微分波前优化 (需 GPU) |
-| 可微分 shaping 目标函数 | `uniformity_loss`, `efficiency_loss`, `zero_order_penalty`, `smoothness_regularization`, `total_loss`, `total_loss_per_candidate` | 可微整形的目标函数族 (`signal_processing/differentiable_objective.py`): 均匀度/效率/零级抑制/平滑度按权重合成 `total_loss`; 2026-11-16 为满足 800 行棘轮从 `differentiable_shaping.py` 逐字拆出, 老导入路径经显式 re-export 保持不变 |
-| 可微分传播模型 | `_asm_propagator_torch`, `angular_spectrum_propagate_torch`, `_build_forward` | 相位 → 传播 → 远场强度的可微预测模型 (`signal_processing/differentiable_propagation.py`): 2026-11-17 为给模型内并行 (K 候选) 开批量前向, 从 `differentiable_shaping.py` 逐字拆出并放宽 ASM 的 2D 限制为 `ndim < 2` 报错; 父模块显式 re-export 保持对外导入面不变 |
-| 可微分 shaping 传播模型 | `_asm_propagator_torch`, `angular_spectrum_propagate_torch`, `_build_forward` | 可微整形的物理预测模型 (`signal_processing/differentiable_propagation.py`): 2026-11-17 为满足 800 行棘轮从 `differentiable_shaping.py` 逐字拆出, 老导入路径经显式 re-export 保持不变; 相位支持 `(H, W)` 与批量 `(K, H, W)`, FFT 分支的 `fft2`/`fftshift` 只作用于 `dim=(-2, -1)` |
+| 可微分 shaping 目标函数 | `uniformity_loss`, `efficiency_loss`, `zero_order_penalty`, `smoothness_regularization`, `total_loss`, `total_loss_per_candidate` | 可微整形的目标函数族 (`signal_processing/differentiable_objective.py`): 均匀度/效率/零级抑制/平滑度按权重合成 `total_loss`; 2026-11-16 为满足 800 行棘轮从 `differentiable_shaping.py` 逐字拆出 |
+| 可微分传播模型 | `_asm_propagator_torch`, `angular_spectrum_propagate_torch`, `_build_forward` | 相位 → 传播 → 远场强度的可微预测模型 (`signal_processing/differentiable_propagation.py`): 2026-11-17 为给模型内并行 (K 候选) 开批量前向, 从 `differentiable_shaping.py` 逐字拆出并放宽 ASM 的 2D 限制为 `ndim < 2` 报错; 相位支持 `(H, W)` 与批量 `(K, H, W)`, FFT 分支的 `fft2`/`fftshift` 只作用于 `dim=(-2, -1)` |
 | 目标函数 | `ImageTargetFunc` | 图像质量指标 |
 
 #### 子包结构
 
 | 子包 | 内容 | 说明 |
 |------|------|------|
-| `gradient/` | `adam`, `acceleration` | 梯度优化器 |
+| `gradient/` | `adam` | 梯度优化器 |
 | `heuristic/` | `heuristic_base`, `search`, `gm`, `ga`, `pso`, `simulated_annealing`, `hill_climbing`, `random_search`, `cross_entropy`, `differential_evolution` | 无梯度启发式搜索; 注: 原行的 `sa`/`hc`/`rs`/`cem`/`de` 为别名口径, 盘上这些名字自有史以来从未作为文件存在——盘上与全仓 import 皆用全名模块;`heuristic_base` 基类 / `gm` 引导变异 / `search` 共享黑盒驱动 (`heuristic_algorithm_choices`, runner_common 与多个 optimizer 流消费) 同样漏登 |
-| `signal_processing/` | `gerchberg_saxton`, `phase_wrap`, `controller`, `iterative_base`, `differentiable_beam`, `differentiable_shaping`, `differentiable_propagation`, `differentiable_objective`, `beam_shaping_utils`, `wavefront`, `beam_shaping_benchmark`, `sim`, `iterative_zernike_shaping`, `zernike_coefficient_optimizer`, `angular_spectrum`, `square_shaping`, `differentiable_defocus_uniformity`, `multishape_objective`, `physical_forward_fit`, `defocus_forward_core`, `amplitude_residual`, `local_residual_models`, `full_chain_forward`, `monotonic_response`, `slm_phase_nonlinearity`, `spectral_regulariser`, `weight_schedule`, `differentiable_candidates`, `shaping_lr_schedule`, `gated_uniformity_objective`, `mode_basis_cache`, `exposure_normalization`, `psf_kernel`, `pupil_gate_geometry` | 相位恢复/控制律/可微分整形; 补齐的 10 个模块各认其引入提交: `sim` (`1663614e`, 2026-09-18, 向量光束演示; `__main__` 演示体已于 `14b1cda` 迁至 `scripts/signal_processing/demo_wavefront_sim.py` (+ `demo_wavefront_reconstruction.py`), 本体保留 import-only 库, 拆分即终态), `iterative_zernike_shaping` (`04e6fc78`, 2026-09-29), `zernike_coefficient_optimizer` (`a94cadbb`, 2026-09-29), `angular_spectrum` (`c75aa3da`, 2026-10-09), `square_shaping` (`4edc8b84`, 2026-10-11), `differentiable_defocus_uniformity` (`fe0f98b2`, 2026-10-23), `multishape_objective` 与 `physical_forward_fit` (`6a5e1067`, 2026-10-23), `defocus_forward_core` (`edbad379`, 2026-10-25, issue #199 step 4); `local_residual_models` (2026-12-02 新增, F08): 三种差分残差族 (局部线性/局部二次/小 MLP, 同一 split/预处理/早停/预算口径) 的离线比较 `compare_residual_models`——仅合成/仿真证据, 不选阈值、不构成硬件效果声明, 由 `tests/ao_shaping/algorithm/test_local_residual_models.py` 钉住; `gated_uniformity_objective` (2026-11-29 `46c70387` 入库): 带门控的均匀度目标, 报告 20261127 §五 A「指标与目标函数不一致」的修正实现; `mode_basis_cache` (2026-11-30 `052e0597`, perf(mil)): 控制网格上 Zernike 模式基的进程内缓存, refit 重建 580ms→5ms, 消费方 `differentiable_defocus_uniformity` / `validate` |
+| `signal_processing/` | `gerchberg_saxton`, `phase_wrap`, `controller`, `iterative_base`, `differentiable_beam`, `differentiable_shaping`, `differentiable_propagation`, `differentiable_objective`, `wavefront`, `beam_shaping_benchmark`, `sim`, `iterative_zernike_shaping`, `zernike_coefficient_optimizer`, `angular_spectrum`, `square_shaping`, `differentiable_defocus_uniformity`, `multishape_objective`, `physical_forward_fit`, `defocus_forward_core`, `amplitude_residual`, `local_residual_models`, `full_chain_forward`, `monotonic_response`, `slm_phase_nonlinearity`, `spectral_regulariser`, `weight_schedule`, `differentiable_candidates`, `shaping_lr_schedule`, `gated_uniformity_objective`, `mode_basis_cache`, `exposure_normalization`, `psf_kernel`, `pupil_gate_geometry` | 相位恢复/控制律/可微分整形; 补齐的 10 个模块各认其引入提交: `sim` (`1663614e`, 2026-09-18, 向量光束演示; `__main__` 演示体已于 `14b1cda` 迁至 `scripts/signal_processing/demo_wavefront_sim.py` (+ `demo_wavefront_reconstruction.py`), 本体保留 import-only 库, 拆分即终态), `iterative_zernike_shaping` (`04e6fc78`, 2026-09-29), `zernike_coefficient_optimizer` (`a94cadbb`, 2026-09-29), `angular_spectrum` (`c75aa3da`, 2026-10-09), `square_shaping` (`4edc8b84`, 2026-10-11), `differentiable_defocus_uniformity` (`fe0f98b2`, 2026-10-23), `multishape_objective` 与 `physical_forward_fit` (`6a5e1067`, 2026-10-23), `defocus_forward_core` (`edbad379`, 2026-10-25, issue #199 step 4); `local_residual_models` (2026-12-02 新增, F08): 三种差分残差族 (局部线性/局部二次/小 MLP, 同一 split/预处理/早停/预算口径) 的离线比较 `compare_residual_models`——仅合成/仿真证据, 不选阈值、不构成硬件效果声明, 由 `tests/ao_shaping/algorithm/test_local_residual_models.py` 钉住; `gated_uniformity_objective` (2026-11-29 `46c70387` 入库): 带门控的均匀度目标, 报告 20261127 §五 A「指标与目标函数不一致」的修正实现; `mode_basis_cache` (2026-11-30 `052e0597`, perf(mil)): 控制网格上 Zernike 模式基的进程内缓存, refit 重建 580ms→5ms, 消费方 `differentiable_defocus_uniformity` / `validate` |
 | `tabu/` | `tabu_search` | 禁忌搜索 |
 | `goal_functions/` | `target_func` | 目标函数与图像质量指标; 行内原列的 `image_metrics` 为幻影 token: 文件从未存在 (git `--follow` 零历史), 全仓 import 均走 `goal_functions.target_func` 的 `ImageTargetFunc` |
 
@@ -247,7 +245,7 @@ dataclass→click 参数绑定机制 (`Annotated[T, option(...)]` + `with_params
   只允许 **stdlib + `click`**。
 - 理由链: `tools/slm/` 探针要在**无设备**路径上可用。若机制留在 `runners/runner_common.py`，
   `tools/` 就得 import `runners/`，而后者 import 期就 `list_dm_types()` 并
-  `import ao_shaping.drivers.dm.asyn_micro_dm` 触发注册副作用 —— 实验系统探针会在
+  `import ao_shaping.drivers.dm.micro.asyn_driver` 触发注册副作用 —— 实验系统探针会在
   没设备时先碰硬件包，正是 R-20 惰性契约要避免的。
 - 机制**不得在别处重新定义**。import 是正常消费（12 个 runner 都 import
   `with_params`），**定义**才是重复 —— 那正是 R-25 里两份 `_fmt` 漂移的成因。
@@ -281,7 +279,7 @@ dataclass→click 参数绑定机制 (`Annotated[T, option(...)]` + `with_params
 | 顶级 | `objective_direction.py` | 目标名→搜索方向的单一事实源 |
 | `cli/` | `exposure.py` | `--exposure-time-ms`/`--exposure-ms` 一旗标三状态一解析器 (旗标曾于 runner 声明 7 处 + `panel_locate` 1 处, 且 0 值在两类声明中含义不同) |
 
-尾注：`targets.py` 是 compat shim（其 docstring 的叶子枚举已过时——写了并不存在的 `metrics`、缺 `geometry`/`masks`/`shapes` 三个盘面叶），代码级 docstring 修正另行条目；`target/` 包消费方为 5 个 wfless 优化器与 `slm_shaping_runner`。
+尾注：原 `targets.py` 兼容壳已移除，其 `square_mask` 已并入 `image/target/square.py` 并由 `ao_shaping.utils.image.target` 统一导出；`target/` 包消费方为各 wfless 优化器、`slm_shaping_runner` 与测试脚本。
 
 ## tools/ 模块逐名登记 (2026-10-26 普查)
 
@@ -392,7 +390,7 @@ dataclass→click 参数绑定机制 (`Annotated[T, option(...)]` + `with_params
 | `dual_spot_fsm/` | `tuning.py` | 自动 PID 整定（2026-12-04 登记）：开环阶跃响应 → FOPDT 两阶段网格拟合（带符号 `K=Δy/Δu`）→ ZN / Cohen-Coon / AMIGO 三公式对照 → 换算成增量式 `(P, I, D)`（`P=Kp, I=Kp/Ti, D=Kp·Td`）；另有数字 FOPDT 仿真、继电反馈交叉验证（`Ku=-sign·4d/(πa)`）。CLI：`python -m ao_shaping.tools.dual_spot_fsm tune [--relay] [--full-chain]`；实验设备参数仅预留，不访问硬件 |
 | `dual_spot_fsm/` | `centroid_algorithms.py` | 光斑合成与质心算法基准（2026-12-04 登记）：`synthesize_frame` 合成已知真值高斯光斑；`spot_centroid`/`compute_centroid` 提供 `full_frame` / `roi` / `threshold` / `moment` / `downsample` 五种质心实现（`threshold` 经 `processing.process_frame` 走 `_backends` 三后端，其余为 NumPy 参考并在 `backend="numba"` 下提供快路径）；`time_centroid` 计时。配套报告 `report/benchmarks/dual_spot_fsm_centroid_rate/`，测试 `tests/ao_shaping/tools/dual_spot_fsm/test_sim_centroid_rate.py` |
 | `dual_spot_fsm/` | `sim_beam_combining.py` | 双光斑 FSM 合束离线仿真（2026-12-04 登记）：`CombiningSimConfig` 物理/数值参数（湍流相位屏、OU 时间相关、FOPDT 快反）；`SimFsm` 假体（一阶滞后 + 纯延迟 + 限幅/量化）；`TurbulenceModel`（相位屏 → 圆盘最小二乘倾斜 → 焦面位移 → OU 相关）；`DualSpotCombiningSim` 开环/闭环、阶跃响应、ZN/Cohen-Coon/AMIGO 整定、网格/Nelder-Mead 优化、CCD×FSM 速率扫描；速度基准 `benchmark_centroid_variants` / `benchmark_tuning_formulas` / `benchmark_turbulence_render` / `run_speed_benchmark`。复用 `control.py::ControlWorker`、`processing.py::process_frame`、`_backends.py`，符号约定与 `control.py` 一致（`e=(B−refB)−(A−refA)`）。配套报告 `report/benchmarks/dual_spot_fsm_beam_combining/`，测试 `tests/ao_shaping/tools/dual_spot_fsm/test_sim_beam_combining.py` |
-| `gui/common/` | `video_processing.py`, `video_widget.py` | 跨设备域共享 Qt 控件与图像管线（2026-12-07 登记）：`VideoWidget` 单帧/并排双帧显示（`set_second_frame` + `set_side_by_side`）、质心/椭圆/目标线框叠加、左键拖拽归一化 ROI（两个 pane 共用、各自按自身图像尺寸换算）与双击复位、可选工具栏（灰度 / 全局均衡 / CLAHE / 并排 / 复位 ROI）；`video_processing.py` 为纯 numpy 图像管线（`to_uint8`/`grayscale`/`equalize_global`/纯 numpy `equalize_clahe`），不依赖 cv2 与 Qt；旧 `gui/ccd/beam_quality/video_widget.py` 退化为兼容 re-export shim |
+| `gui/common/` | `video_processing.py`, `video_widget.py` | 跨设备域共享 Qt 控件与图像管线（2026-12-07 登记）：`VideoWidget` 单帧/并排双帧显示（`set_second_frame` + `set_side_by_side`）、质心/椭圆/目标线框叠加、左键拖拽归一化 ROI（两个 pane 共用、各自按自身图像尺寸换算）与双击复位、可选工具栏（灰度 / 全局均衡 / CLAHE / 并排 / 复位 ROI）；`video_processing.py` 为纯 numpy 图像管线（`to_uint8`/`grayscale`/`equalize_global`/纯 numpy `equalize_clahe`），不依赖 cv2 与 Qt；旧 `gui/ccd/beam_quality/video_widget.py` 兼容壳已移除 |
 | `gui/dual_spot_fsm/` | `mainwindow.py`, `widgets.py`, `theme.py`, `settingsdialog.py`, `roi_constraints.py`, `__main__.py` | 双光斑快反 PySide6 桌面界面（2026-12-05 登记）：顶部命令条与暗色主题、图像/曲线控件、设置对话框校验、设备开窗约束、相机类型选择（仅 Daheng/MiiCam 真实后端，选择经 `AcquisitionWorker.set_camera_type` 生效）；保留单相机模式与开环手动位置门控。2026-12-04 更新：A/B 曝光与开窗分别独立；开窗控件移入二级菜单 `windowSettingsBox`（`centralwidget` 直接子控件，恒隐藏），`SettingsDialog(current, constraints, parent, constraints_b=None, single_camera=False)` 双侧开窗编辑、`set_window_readback(window_a, window_b)` 只读回读（`None` 显示「读取失败」）、`LoopSettings` 增 `roi_b`/`offset_b`；打开相机走保留现有配置（不写曝光/开窗/AE/增益），曝光与开窗由后台回读显示，仅显式修改的相机经 `set_window(..., camera=i)` / `set_exposure(..., camera=i)` 下发；仿真相机与假串口仅为测试注入 seam（`MainWindow(cameras=..., simulate=True)`），入口与界面不提供 |
 
 
@@ -464,5 +462,5 @@ dataclass→click 参数绑定机制 (`Annotated[T, option(...)]` + `with_params
 | 无界面台架适配器（工具层） | `src/ao_shaping/tools/slm/ws_opmpc/bench.py` | `WSOPMPCBenchProtocol`、`RealWSOPMPCBench`（本地槽位轮换 + 拆分 `push_phase`/`grab_after_settle` + 单推定档曝光，可选注入租约回调、零 GUI 依赖）与 `SimulatedWSOPMPCBench` |
 | 无界面并行闭环会话（工具层） | `src/ao_shaping/tools/slm/ws_opmpc/session.py` | `WSOPMPCConfig`、`DynamicShapingEvent`、`WSOPMPCSession`（硬件-计算并行重叠、跨形状相位缓存、Hold 事件秒唤醒与异步落盘） |
 | 无界面 CLI 与包入口 | `src/ao_shaping/tools/slm/ws_opmpc/__init__.py`、`__main__.py` | `python -m ao_shaping.tools.slm.ws_opmpc` 命令行入口与无界面包导出（默认离线仿真，`--execute` 实机） |
-| 桌面预览与趋势控件 | `src/ao_shaping/gui/slm/ws_opmpc_widgets.py`、`ws_opmpc_page.py` | 轻量 PySide6 `ImageCanvas` / `DualTrendChart` 可复用控件与控制台第 5 页（`ws_opmpc_core.py` / `ws_opmpc_bench.py` 保留薄兼容导出门面） |
+| 桌面预览与趋势控件 | `src/ao_shaping/gui/slm/ws_opmpc_widgets.py`、`ws_opmpc_page.py` | 轻量 PySide6 `ImageCanvas` / `DualTrendChart` 可复用控件与控制台第 5 页（无薄兼容门面，直连分层权威路径） |
 

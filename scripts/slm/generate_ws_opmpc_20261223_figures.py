@@ -20,12 +20,16 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from ao_shaping.gui.slm.ws_opmpc_core import (
-    ENCODING_SCALE,
+from ao_shaping.algorithm.signal_processing.offaxis_physical_shaper import (
     OffAxisPhysicalShaper,
-    Stage1Calibration,
+)
+from ao_shaping.utils.image.offaxis_roi import (
     TargetSpec,
     build_target_mask,
+)
+from ao_shaping.utils.slm.offaxis_calibration import (
+    ENCODING_SCALE,
+    Stage1Calibration,
 )
 from scripts.slm.dynamic_closed_loop_ws_opmpc_20261223 import (
     STATIC_SHAPES,

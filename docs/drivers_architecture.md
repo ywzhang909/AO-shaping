@@ -47,7 +47,7 @@
 │  │  dm/                       ║      │  sim/optics/                                              │ │
 │  │  ├── base.py               ║      │  │                                                       │ │
 │  │  │   DM (ABC)              ║←兼容→ │  │  SimulatedSLM                                         │ │
-│  │  ├── NLight.py              ║      │  │  ├── 继承 WavefrontProcessor                          │ │
+│  │  ├── nlight/driver.py       ║      │  │  ├── 继承 WavefrontProcessor                          │ │
 │  │  │   NLightDM (UDP)        ║      │  │  ├── 物理: 相位调制 + 波前传播                         │ │
 │  │  └── simulateDM.py          ║      │  │  └── 仿真: Gamma 校正 + 光学元件                        │ │
 │  │                            ║      │  │                                                       │ │

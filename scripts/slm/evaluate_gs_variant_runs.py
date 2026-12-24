@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from ao_shaping.utils.image.beam_metrics import compute_shape_iou
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 from ao_shaping.utils.io.recorder_keys import (
     RECORD_IMAGE,
 )

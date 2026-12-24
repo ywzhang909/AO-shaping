@@ -111,7 +111,7 @@ CCD 现在就落在 2f 焦面上 ⇒ 旧的瞳面菲涅尔补偿 (``f_v ≈ 1549
 * ``cv`` / ``pib`` / ``score`` = ``0.5·PIB + 0.5/(1+CV)`` —— 来自
   :mod:`ao_shaping.algorithm.signal_processing.square_shaping`
   (``uniformity_cv`` / ``power_in_bucket`` / ``composite_from_pib_cv``), 支撑域是
-  :func:`ao_shaping.utils.image.targets.square_mask`, 帧先过
+  :func:`ao_shaping.utils.image.target.square_mask`, 帧先过
   :func:`~ao_shaping.utils.image.beam_metrics.prepare_frame` (减中位数 + 裁负),
   否则读噪声会把 PIB 顶到 1 以上。
 * ``ee`` / ``ar`` / ``quality`` —— 来自
@@ -282,7 +282,7 @@ from ao_shaping.utils.image.frame_analysis import (
 )
 from ao_shaping.utils.image.resample import upsample_bilinear_to_shape
 from ao_shaping.utils.image.spots_calc import centroid
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 from ao_shaping.utils.slm.bench_constants import (
     BEAM_CENTER_PANEL,
     BEAM_RADIUS_PANEL,

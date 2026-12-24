@@ -47,7 +47,7 @@ from ao_shaping.utils.image.exposure_control import (
     configured_daheng_exposure_limit,
     probe_exposure_ceiling_ms,
 )
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 from ao_shaping.utils.slm.phase_embed import panel_shape_from_slm
 from ao_shaping.utils.slm.phase_uniformity import (
     circular_smooth_phase,

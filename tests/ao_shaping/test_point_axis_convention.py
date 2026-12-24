@@ -37,7 +37,7 @@ from ao_shaping.utils.image.axis_order import (
 )
 from ao_shaping.utils.image.beam_metrics import locate_peak, zero_order_center
 from ao_shaping.utils.image.resample import crop_to_aspect, resample_to_grid
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 
 _REPO = Path(__file__).resolve().parents[2]
 

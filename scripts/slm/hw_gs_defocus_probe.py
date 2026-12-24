@@ -1804,7 +1804,7 @@ def run_execute(args: argparse.Namespace, optics: Optics, plan: dict[str, Any]) 
         configured_daheng_exposure_limit,
         probe_exposure_ceiling_ms,
     )
-    from ao_shaping.utils.image.targets import square_mask
+    from ao_shaping.utils.image.target import square_mask
     from ao_shaping.algorithm.signal_processing.square_shaping import (
         composite_from_pib_cv,
         power_in_bucket,

@@ -158,10 +158,11 @@
 - 模块文件行数建议：工具/算法模块 < 500 行，驱动/优化器 < 800 行。超过 800 行应考虑拆分为子模块
   （**只针对 `src/`**：`scripts/` 下是 AI 一次性脚本，不做易用性优化，也不因行数被要求拆分
   —— 见 `AGENTS.md`「scripts/ 目录：AI 一次性脚本」）
-- `utils/` 是叶子模块：不能反向依赖 `algorithm/`、`drivers/`、`optimizer/` 等高阶包
+- `utils/` 是叶子模块：不能反向依赖 `algorithm/`、`drivers/`、`optimizer/`、`runners/`、`gui/`、`tools/` 等高阶包
   如果必须引用，使用以下模式之一：
   - `TYPE_CHECKING` 保护（仅类型检查时导入）
   - 函数内部的延迟导入（deferred local import）
+- **禁止保留薄兼容门面（re-export shim）**：重构拆分或搬移符号后，必须同步迁移全部调用方到权威模块路径并直接删除旧文件；不得在 `src/` 下保留仅做 `from ... import ...` + `__all__` / 别名转发或 `import *` 的非 `__init__.py` 兼容壳（包级公开 API 统一放在包自身的 `__init__.py`）。该约定由 `tests/ao_shaping/test_conventions.py::test_src_has_no_thin_compat_facade_modules` 全仓 AST 守卫强制执行。
 
 ### 9.1 驱动惰性加载契约（2026-10-01）
 
@@ -356,6 +357,7 @@ class Device(ABC):
 
 | Pattern | Forbidden Because |
 |---------|------------------|
+| Thin compatibility facade / pure re-export shim modules (non-`__init__.py`) | Moving or splitting a module must migrate all callers to the canonical path and delete the old file instead of leaving a pure `import` + `__all__` / `import *` forwarding shell. Guarded repo-wide by `test_conventions.py::test_src_has_no_thin_compat_facade_modules` and `test_retired_thin_compat_facades_do_not_exist`. |
 | Relative imports in package | Use `from ao_shaping.xxx import yyy` instead of `from .xxx import yyy` |
 | `as any`, `@ts-ignore` | Never suppress type errors |
 | Empty catch blocks | Always handle exceptions or log |

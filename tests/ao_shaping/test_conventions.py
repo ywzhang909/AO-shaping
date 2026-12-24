@@ -5518,3 +5518,137 @@ def test_duplicate_key_guard_actually_detects_a_repeat() -> None:
     winner = ast.literal_eval('{"a": 1, "b": 2, "a": 3}')
     assert winner == {"a": 3, "b": 2}, "Python stopped letting a later key win here"
 
+
+# ---------------------------------------------------------------------------
+# No thin compatibility facade / pure re-export shim modules under src/
+# ---------------------------------------------------------------------------
+
+_RETIRED_THIN_COMPAT_FACADES: tuple[str, ...] = (
+    "ao_shaping.gui.slm.ws_opmpc_core",
+    "ao_shaping.gui.slm.ws_opmpc_bench",
+    "ao_shaping.algorithm.signal_processing.beam_shaping_utils",
+    "ao_shaping.optimizer.wfless.differentiable_shaping",
+    "ao_shaping.algorithm.gradient.acceleration",
+    "ao_shaping.drivers.dm.asyn_micro_dm",
+    "ao_shaping.drivers.dm.MicroDM",
+    "ao_shaping.drivers.dm.NLight",
+    "ao_shaping.gui.ccd.beam_quality.video_widget",
+    "ao_shaping.utils.image.targets",
+)
+
+
+def _is_type_checking_guard(node: ast.stmt) -> bool:
+    if not isinstance(node, ast.If):
+        return False
+    test = node.test
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
+def _thin_compat_facade_reason(tree: ast.Module) -> str | None:
+    """Return a non-empty reason if a non-``__init__`` module is a thin re-export shim."""
+    body = list(tree.body)
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]
+
+    imported_names: set[str] = set()
+    substantive = 0
+    for stmt in body:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                imported_names.add(alias.asname or alias.name.split(".")[0])
+            continue
+        if isinstance(stmt, ast.ImportFrom):
+            if any(alias.name == "*" for alias in stmt.names) and (
+                (stmt.module or "").startswith(("ao_shaping", "ml"))
+            ):
+                return f"uses wildcard re-export `from {stmt.module} import *`"
+            for alias in stmt.names:
+                imported_names.add(alias.asname or alias.name)
+            continue
+        if _is_type_checking_guard(stmt):
+            continue
+        if isinstance(stmt, ast.Assign):
+            targets = stmt.targets
+            if all(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
+                continue
+            if isinstance(stmt.value, ast.Name) and stmt.value.id in imported_names:
+                # Pure `OLD_NAME = ImportedName` re-export alias
+                continue
+        if isinstance(stmt, ast.AnnAssign):
+            if isinstance(stmt.target, ast.Name) and stmt.target.id == "__all__":
+                continue
+        substantive += 1
+
+    if substantive == 0:
+        return "defines no functions, classes, or own constants (pure re-export/empty shim)"
+    return None
+
+
+def test_src_has_no_thin_compat_facade_modules() -> None:
+    """No non-``__init__.py`` module under ``src/`` may be a thin compat re-export facade.
+
+    When code moves to a new module, callers must migrate to the canonical path and the
+    old module must be deleted rather than kept as a thin forwarding shell. Package-level
+    public exports belong exclusively in the package's own ``__init__.py``.
+    """
+    offenders: list[str] = []
+    scanned = 0
+    for root in (SRC / "ao_shaping", SRC / "ml"):
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*.py")):
+            if "__pycache__" in path.parts or path.name in ("__init__.py", "__main__.py"):
+                continue
+            scanned += 1
+            tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+            reason = _thin_compat_facade_reason(tree)
+            if reason is not None:
+                offenders.append(f"{path.relative_to(REPO).as_posix()}: {reason}")
+
+    assert scanned >= 100, f"expected >= 100 modules under src/, only scanned {scanned}"
+    assert not offenders, (
+        "Thin compatibility facade / pure re-export shim modules are forbidden under src/:\n  "
+        + "\n  ".join(offenders)
+        + "\nMigrate callers to the canonical module and delete the facade file."
+    )
+
+
+def test_retired_thin_compat_facades_do_not_exist() -> None:
+    """Every retired thin-facade path must remain unimportable."""
+    revived = [
+        mod for mod in _RETIRED_THIN_COMPAT_FACADES if importlib.util.find_spec(mod) is not None
+    ]
+    assert not revived, f"Retired thin compat facade(s) reappeared: {revived}"
+
+
+def test_thin_compat_facade_guard_detects_reexport_and_wildcard_shims() -> None:
+    """Non-vacuity: verify the AST detector flags shims and allows real modules."""
+    pure_reexport = ast.parse(
+        '"""shim."""\nfrom __future__ import annotations\n'
+        'from ao_shaping.utils.image.offaxis_roi import TargetSpec\n__all__ = ["TargetSpec"]\n'
+    )
+    alias_shim = ast.parse(
+        "from ao_shaping.utils.image.offaxis_roi import TargetSpec\nOldSpec = TargetSpec\n"
+    )
+    empty_stub = ast.parse("from __future__ import annotations\n")
+    wildcard_shim = ast.parse(
+        "from ao_shaping.utils.image.target import *\ndef extra(): return 1\n"
+    )
+    real_constants = ast.parse("from __future__ import annotations\nPANEL_W = 1920\n")
+    real_function = ast.parse("from __future__ import annotations\ndef f(x: int) -> int: return x\n")
+
+    assert _thin_compat_facade_reason(pure_reexport) is not None
+    assert _thin_compat_facade_reason(alias_shim) is not None
+    assert _thin_compat_facade_reason(empty_stub) is not None
+    assert _thin_compat_facade_reason(wildcard_shim) is not None
+    assert _thin_compat_facade_reason(real_constants) is None
+    assert _thin_compat_facade_reason(real_function) is None
+
+

@@ -1,6 +1,6 @@
 """Beam-shaping target and objective utilities, split by type.
 
-The former flat :mod:`ao_shaping.utils.image.targets` module was split into this
+The former flat ``targets.py`` module was split into this
 package so each concern lives in a focused module:
 
 * :mod:`~ao_shaping.utils.image.target.patterns` - parametric target patterns
@@ -19,8 +19,9 @@ package so each concern lives in a focused module:
   selector, its parameter dataclasses and the adaptive ``rms_pib`` weights.
 
 This package is a leaf of :mod:`ao_shaping.utils`: it must not import
-``algorithm`` / ``drivers`` / ``optimizer`` / ``runners`` or torch. The legacy
-``targets`` module re-exports everything here for backward compatibility.
+``algorithm`` / ``drivers`` / ``optimizer`` / ``runners`` or torch. The former
+``targets.py`` compat shim has been removed; import directly from this package
+or its submodules.
 """
 
 from __future__ import annotations
@@ -103,6 +104,7 @@ from ao_shaping.utils.image.target.shapes import (
 from ao_shaping.utils.image.target.square import (
     build_square_target_amplitude,
     compute_square_side,
+    square_mask,
 )
 
 __all__ = [
@@ -150,6 +152,7 @@ __all__ = [
     # square
     "compute_square_side",
     "build_square_target_amplitude",
+    "square_mask",
     # ccd
     "crop_resize_to_grid",
     "square_target_from_measurement",
@@ -170,7 +173,7 @@ __all__ = [
     "SQUARE_OBJECTIVE_CHOICES",
     "OBJECTIVE_ALLOWED_SHAPES",
     "ShapingObjective",
-    # private helpers kept reachable for the legacy shim / existing tests
+    # private helpers kept reachable for existing tests and package consumers
     "_update_dynamic_weights",
     "_resolve_init_weights",
     "_resize_bilinear",

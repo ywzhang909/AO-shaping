@@ -4,8 +4,7 @@
 逐字拆出: 该模块已到 800 行棘轮上限 (799 行), 而模型内并行 (一次前向/反向同时
 优化 K 个候选) 需要在这里支持批量。传播模型与优化循环是两个独立关注点, 因此把
 :func:`_asm_propagator_torch` / :func:`angular_spectrum_propagate_torch` /
-:func:`_build_forward` 连同节标题搬到这里。老导入路径由父模块显式 re-export,
-对外导入面保持不变。
+:func:`_build_forward` 连同节标题搬到这里。调用方应直接从本模块导入传播函数。
 
 **批量支持**: ``_build_forward`` 的输入相位可以是 ``(H, W)`` 或 ``(K, H, W)``。
 FFT 分支只对最后两维做 ``fft2`` / ``fftshift`` (``dim=(-2, -1)``), 因此批量前导维
@@ -50,7 +49,7 @@ def _torch():
         ImportError: 若未安装 PyTorch。
     """
     return require_torch(
-        "differentiable_shaping requires PyTorch. Install with: uv sync --extra ml"
+        "differentiable_propagation requires PyTorch. Install with: uv sync --extra ml"
     )
 
 

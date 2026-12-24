@@ -3,10 +3,8 @@
 纯辅助函数, 通过鸭子类型操作 SLM 设备对象 (任何暴露
 ``get_displayed_memory_number``, ``create_phase_from_array``,
 ``display_phase`` 的对象)。此处不执行任何硬件导入;
-调用方传入已打开的 SLM 设备。
-
-从 :mod:`ao_shaping.algorithm.beam_shaping_utils` 迁移而来; 旧模块为向后
-兼容重新导出这些名称。
+调用方传入已打开的 SLM 设备（权威位置位于叶子 ``utils/slm`` 层，原
+``beam_shaping_utils`` 兼容层已移除）。
 
 内存槽规则 (AGENTS.md 铁律):
 - 连续写入必须始终指向不同槽位; 对已在显示的槽调用 ``display_memory``

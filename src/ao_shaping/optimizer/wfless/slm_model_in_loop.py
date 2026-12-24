@@ -2324,7 +2324,7 @@ def _metrics_at(
     )
 
     if target_shape == "square":
-        from ao_shaping.utils.image.targets import square_mask
+        from ao_shaping.utils.image.target import square_mask
 
         metrics = compute_square_metrics(
             frame, int(target_side), (float(center[0]), float(center[1]))

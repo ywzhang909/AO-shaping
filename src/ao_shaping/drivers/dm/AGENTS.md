@@ -9,9 +9,6 @@ dm/
 ├── base.py              # DM 抽象基类 (DM/ABC)
 ├── hadamard_dm.py       # Hadamard DM
 ├── zernike_dm.py        # Zernike DM
-├── MicroDM.py           # re-export shim → micro/
-├── NLight.py            # re-export shim → nlight/
-├── asyn_micro_dm.py     # re-export shim → micro/asyn_driver.py
 ├── _adjacency.py        # 致动器邻接矩阵单一加载器
 ├── _registry.py         # DM 注册表
 ├── __init__.py
@@ -33,8 +30,8 @@ dm/
 
 实体设备按 [santec 的子包标准](../slm/santec/) 组织: 每个设备一个子包, 内含
 `driver.py` + `constants.py` + `<型号>_constants.py`, `__init__.py` 做 re-export。
-旧路径 `dm/MicroDM.py` / `dm/NLight.py` / `dm/asyn_micro_dm.py` 已降级为
-**纯 re-export shim** (向后兼容, 不再新增符号) —— 新代码一律 import 子包。
+旧路径薄兼容门面（原 `dm/MicroDM.py` / `dm/NLight.py` / `dm/asyn_micro_dm.py`）已移除，
+统一直接 import 子包（`ao_shaping.drivers.dm.micro` / `ao_shaping.drivers.dm.nlight`）。
 
 > ⚠️ **`micro/__init__.py` 的异步驱动是惰性的。** `@register_dm("asyn_micro")`
 > 是 import 副作用, 而 `runners/runner_common.py` 先快照 `list_dm_types()`

@@ -167,7 +167,7 @@ from ao_shaping.utils.cli.exposure import DEFAULT_EXPOSURE_TOKEN
 from ao_shaping.utils.image.beam_metrics import zero_order_center
 from ao_shaping.utils.image.frame_analysis import assess_spot
 from ao_shaping.utils.image.target.metrics import spot_waist_sigma
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 from ao_shaping.utils.slm.bench_constants import (
     BEAM_CENTER_PANEL,
     SLM_PANEL_H,

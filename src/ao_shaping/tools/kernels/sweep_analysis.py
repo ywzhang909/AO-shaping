@@ -58,7 +58,7 @@ from typing import Any
 import numpy as np
 
 from ao_shaping.utils.image.beam_metrics import zero_order_center
-from ao_shaping.utils.image.targets import roi_pib_metric, target_shape_roi
+from ao_shaping.utils.image.target import roi_pib_metric, target_shape_roi
 from ao_shaping.utils.slm.bench_constants import SLM_PANEL_H, SLM_PANEL_W
 from ao_shaping.utils.slm.phase_display import phase_to_slm_grayscale
 from ao_shaping.utils.wavefront.zernike_calc import zernike_modes

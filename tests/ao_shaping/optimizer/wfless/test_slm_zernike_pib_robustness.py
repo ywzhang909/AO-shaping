@@ -35,7 +35,7 @@ from ao_shaping.optimizer.wfless.slm_zernike_pib import (
     _update_fold_baseline,
 )
 from ao_shaping.utils.image.spots_calc import radius
-from ao_shaping.utils.image.targets import (
+from ao_shaping.utils.image.target import (
     ShapingObjective,
     ShapingObjectiveParams,
 )
@@ -509,7 +509,7 @@ class TestLearningScheduleCentreIsWindowLocal:
         import importlib
         import inspect
 
-        from ao_shaping.utils.image.targets import DEFAULT_SHAPE_OBJECTIVES
+        from ao_shaping.utils.image.target import DEFAULT_SHAPE_OBJECTIVES
 
         module = importlib.import_module(module_name)
         tree = ast.parse(inspect.getsource(module))
@@ -532,7 +532,7 @@ class TestLearningScheduleCentreIsWindowLocal:
         assert not offenders, (
             f"{module_name}: DEFAULT_SHAPE_OBJECTIVES re-typed as a literal at "
             f"line(s) {offenders}; import it from "
-            f"ao_shaping.utils.image.targets instead"
+            f"ao_shaping.utils.image.target instead"
         )
 
 # ---------------------------------------------------------------------------

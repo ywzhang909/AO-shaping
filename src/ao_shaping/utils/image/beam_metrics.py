@@ -1,9 +1,7 @@
 """光束整形质量指标与图案归一化辅助函数。
 
-纯 NumPy 函数 (无硬件访问 / 无 SLM / 无相机)。这些函数从
-:mod:`ao_shaping.algorithm.beam_shaping_utils` 迁移而来, 使指标在叶子
-``utils`` 层计算, 保持单一事实来源。新代码应从这里导入; 旧模块为向后
-兼容重新导出这些名称。
+纯 NumPy 函数 (无硬件访问 / 无 SLM / 无相机)，位于叶子 ``utils`` 层，
+作为光束整形质量指标的单一事实来源（原 ``beam_shaping_utils`` 兼容层已移除）。
 
 - 二维强度图上的光斑 / 光束测量。
 - 掩码指标原语 ``masked_cv`` / ``masked_energy_fraction`` —— issue #199 R3 后

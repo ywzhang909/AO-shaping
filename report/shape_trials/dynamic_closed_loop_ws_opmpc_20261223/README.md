@@ -18,7 +18,7 @@
 > **数据/关联脚本**: [`scripts/slm/dynamic_closed_loop_stage01_20261223.py`](../../../scripts/slm/dynamic_closed_loop_stage01_20261223.py)
 > **数据/关联脚本**: [`scripts/slm/dynamic_closed_loop_ws_opmpc_20261223.py`](../../../scripts/slm/dynamic_closed_loop_ws_opmpc_20261223.py)
 > **数据/关联脚本**: [`scripts/slm/generate_ws_opmpc_20261223_figures.py`](../../../scripts/slm/generate_ws_opmpc_20261223_figures.py)
-> **数据/关联脚本**: [`src/ao_shaping/gui/slm/ws_opmpc_core.py`](../../../src/ao_shaping/gui/slm/ws_opmpc_core.py)
+> **数据/关联脚本**: [`src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py`](../../../src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py)
 > **运行环境**: 硬件实测（Santec SLM-200 #1 + Daheng MER2-507-23GM NIR 1064nm台架，两次独立长连接会话，全部零饱和且干净释放）+ 离线复算与绘图
 > **说明**: 按预注册实验计划完成Stage 0至Stage 4全流程真机采集：Stage 0–2全部通过冻结门禁（4/4静态形状A-B-B-A实测Pearson 0.919–0.954、核心区CV 0.259–0.333、较开环降48.3%–55.8%）；Stage 3单轮硬件周期压至523.6ms（1.90Hz）且100轮压测零异常，但单帧串扰未过严苛0.05门限；Stage 4 D2六形状突变5/6达标（83.3%，ring达Pearson 0.966/CV 0.184），但切换耗时及D1/D3严苛CV门未全过。按严苛全门口径记未达标，明确下一步提速与精度优化靶点。
 <!-- provenance:end -->
@@ -161,7 +161,7 @@
 
 ### 2.5 GPU 全板合成提速与控制台集成
 
-在Stage 2原型脚本实测中，CPU端对`1200×1920`面板执行`cos/sin`双线性插值与全板载波取模单轮耗费约`160 ms`（含整帧评估），加上CPU-GPU往返传输使每轮总耗时达`1.14 s`（中位数）。在随后集成进`beam_quality`桌面控制台的生产模块（[ws_opmpc_core.py](../../../src/ao_shaping/gui/slm/ws_opmpc_core.py) 与 [ws_opmpc_bench.py](../../../src/ao_shaping/gui/slm/ws_opmpc_bench.py)）中，已将该过程全部迁至CUDA张量端（`F.interpolate` + `torch.atan2` + `torch.where`严格光瞳外归零 + `uint16`量化），并将之注册为[shell.py](../../../src/ao_shaping/gui/ccd/beam_quality/shell.py)第5页「离轴闭环」（[ws_opmpc_page.py](../../../src/ao_shaping/gui/slm/ws_opmpc_page.py)），支持运行中点击7种形状按钮或调节`Δx/Δy/半宽/半高`零重启热切换。
+在Stage 2原型脚本实测中，CPU端对`1200×1920`面板执行`cos/sin`双线性插值与全板载波取模单轮耗费约`160 ms`（含整帧评估），加上CPU-GPU往返传输使每轮总耗时达`1.14 s`（中位数）。在随后集成进`beam_quality`桌面控制台的生产模块（[ws_opmpc_core.py](../../../src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py) 与 [ws_opmpc_bench.py](../../../src/ao_shaping/tools/slm/ws_opmpc/bench.py)）中，已将该过程全部迁至CUDA张量端（`F.interpolate` + `torch.atan2` + `torch.where`严格光瞳外归零 + `uint16`量化），并将之注册为[shell.py](../../../src/ao_shaping/gui/ccd/beam_quality/shell.py)第5页「离轴闭环」（[ws_opmpc_page.py](../../../src/ao_shaping/gui/slm/ws_opmpc_page.py)），支持运行中点击7种形状按钮或调节`Δx/Δy/半宽/半高`零重启热切换。
 
 ---
 
@@ -248,7 +248,7 @@
 
 1. **为什么轻量可微物理 + 实测负反馈胜过纯黑箱深度学习**：本台架`1064 nm`物理传播在受照光瞳内高度遵循标量衍射规律，仅需实测`2×2`载波矩阵`J`与`r_work=420 px`光瞳即可实现`r ≈ 0.80–0.83`的前向保真预测，从而把困难的「逆向相位求解」转化为有物理保证的局域凸化问题；剩余15%–20%的非理想照明与静像差残余则由CITL实测负反馈在3–5轮内精准消除，彻底避开了纯黑箱网络因缺乏真实监督标签而导致的泛化崩溃。
 2. **未通过严苛门的工程局限与直接解法**：
-   - **D2切换耗时10.7–15.9 s**：采集脚本原型的CPU面板插值与固定5轮运行无早停造成冗余时间；集成进`beam_quality`控制台的[ws_opmpc_core.py](../../../src/ao_shaping/gui/slm/ws_opmpc_core.py)已实现全GPU面板合成（省~150 ms/轮）与达标早停（约3轮收口），预期可将切换压向`2–4 s`（待下一轮实机复测确认）。
+   - **D2切换耗时10.7–15.9 s**：采集脚本原型的CPU面板插值与固定5轮运行无早停造成冗余时间；集成进`beam_quality`控制台的[ws_opmpc_core.py](../../../src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py)已实现全GPU面板合成（省~150 ms/轮）与达标早停（约3轮收口），预期可将切换压向`2–4 s`（待下一轮实机复测确认）。
    - **Stage 3单帧`rel_l2 = 0.11–0.14`**：即使在`0.30 s`参考档位仍存在`14.4%`波动，源自1064 nm激光短期散斑/功率波动，液晶真实未翻转拐点处于`0.08 s`（跳升至`0.248`）与`0.12 s`之间。
    - **D1大偏心与D3保持态CV**：后续需在目标偏心时引入闪耀效率斜坡预补偿，并在进入保持态前强制收敛至`CV ≤ 0.30`以留足`0.05`稳定余量。
 3. **口径边界声明**：本报告主指标全部在离轴`+1`级`512×512`硬件ROI扣除四边台基口径下测量；历史轴上全幅未扣减冻结三指标保持不变，本实验不构成对任何历史轴上报告的翻案。

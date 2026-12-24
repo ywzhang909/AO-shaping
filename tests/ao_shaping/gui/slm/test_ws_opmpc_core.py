@@ -8,20 +8,29 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from ao_shaping.gui.slm.ws_opmpc_bench import SimulatedWSOPMPCBench
-from ao_shaping.gui.slm.ws_opmpc_core import (
+from ao_shaping.algorithm.signal_processing.offaxis_physical_shaper import (
+    OffAxisPhysicalShaper,
+)
+from ao_shaping.tools.slm.ws_opmpc.bench import (
+    RealWSOPMPCBench,
+    SimulatedWSOPMPCBench,
+)
+from ao_shaping.tools.slm.ws_opmpc.session import (
+    DynamicShapingEvent,
+    WSOPMPCConfig,
+    WSOPMPCSession,
+)
+from ao_shaping.utils.image.offaxis_roi import (
+    SHAPES,
+    TargetSpec,
+    build_target_mask,
+    evaluate_roi_metrics,
+)
+from ao_shaping.utils.slm.offaxis_calibration import (
     ENCODING_SCALE,
     PANEL_H,
     PANEL_W,
-    SHAPES,
-    DynamicShapingEvent,
-    OffAxisPhysicalShaper,
     Stage1Calibration,
-    TargetSpec,
-    WSOPMPCConfig,
-    WSOPMPCSession,
-    build_target_mask,
-    evaluate_roi_metrics,
 )
 
 
@@ -194,8 +203,6 @@ def test_online_bench_model_refiner_improves_correlation_on_aberrated_bench() ->
 
 
 def test_real_bench_slot_rotation_and_single_push_exposure_tuning() -> None:
-    from ao_shaping.gui.slm.ws_opmpc_bench import RealWSOPMPCBench
-
     cal = Stage1Calibration.default_simulated()
     bench = RealWSOPMPCBench(cal)
     seen_slots: list[int] = []

@@ -95,7 +95,7 @@ def __getattr__(name: str):
         "create_target_mask",
         "train_beam_shaping",
     }:
-        from ao_shaping.optimizer.wfless.differentiable_shaping import (
+        from ao_shaping.algorithm.signal_processing.differentiable_shaping import (
             __dict__ as _shaping_dict,
         )
 

@@ -23,11 +23,11 @@ _src_root = Path(__file__).resolve().parents[3] / "src"
 if str(_src_root) not in sys.path:
     sys.path.insert(0, str(_src_root))
 
-from ao_shaping.utils.image.targets import create_target_shape
+from ao_shaping.utils.image.target import create_target_shape
 from ao_shaping.utils.slm.phase_display import phase_to_slm_grayscale
 
 from ao_shaping.utils.image.beam_metrics import compute_shaping_metrics
-from ao_shaping.utils.image.targets import (
+from ao_shaping.utils.image.target import (
     create_target_shape as create_target_shape_bsu,
 )
 

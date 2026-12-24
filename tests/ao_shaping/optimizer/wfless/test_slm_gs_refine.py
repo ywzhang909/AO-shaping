@@ -37,7 +37,7 @@ from ao_shaping.optimizer.wfless.slm_gs_refine import (
 )
 from ao_shaping.utils.image.beam_metrics import prepare_frame
 from ao_shaping.utils.image.resample import upsample_bilinear_to_shape
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 from ao_shaping.utils.slm.phase_embed import (
     compose_pupil_dof,
     embed_pupil_square,

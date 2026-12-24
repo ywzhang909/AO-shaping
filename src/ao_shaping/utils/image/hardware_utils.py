@@ -1,7 +1,7 @@
 """Hardware helpers for SLM+CCD closed-loop runners.
 
-Migrated from :mod:`ao_shaping.algorithm.beam_shaping_utils`; the old module
-re-exports these names for backward compatibility.
+Canonical leaf-layer home for closed-loop capture/exposure/recording helpers
+(the former ``beam_shaping_utils`` compat facade has been removed).
 
 Contains:
 - ``capture_amplitude``: CCD 远场采集 → float32 振幅。

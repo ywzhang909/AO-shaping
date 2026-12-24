@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
 from pathlib import Path
 
@@ -22,8 +23,6 @@ _WS_OPMPC_MODULES = (
     SRC / "tools/slm/ws_opmpc/__main__.py",
     SRC / "gui/slm/ws_opmpc_widgets.py",
     SRC / "gui/slm/ws_opmpc_page.py",
-    SRC / "gui/slm/ws_opmpc_core.py",
-    SRC / "gui/slm/ws_opmpc_bench.py",
 )
 
 
@@ -100,50 +99,13 @@ def test_tools_ws_opmpc_package_is_completely_headless() -> None:
         assert not bad, f"tools 无界面包越界导入 GUI ({mod.name}): {bad}"
 
 
-def test_gui_compat_facades_reexport_canonical_objects() -> None:
-    from ao_shaping.algorithm.signal_processing.offaxis_physical_shaper import (
-        OffAxisPhysicalShaper as CanonicalShaper,
-    )
-    from ao_shaping.gui.slm.ws_opmpc_bench import (
-        RealWSOPMPCBench as FacadeRealBench,
-    )
-    from ao_shaping.gui.slm.ws_opmpc_bench import (
-        SimulatedWSOPMPCBench as FacadeSimBench,
-    )
-    from ao_shaping.gui.slm.ws_opmpc_core import (
-        OffAxisPhysicalShaper as FacadeShaper,
-    )
-    from ao_shaping.gui.slm.ws_opmpc_core import (
-        Stage1Calibration as FacadeCal,
-    )
-    from ao_shaping.gui.slm.ws_opmpc_core import (
-        WSOPMPCSession as FacadeSession,
-    )
-    from ao_shaping.gui.slm.ws_opmpc_core import (
-        build_target_mask as facade_build_target_mask,
-    )
-    from ao_shaping.tools.slm.ws_opmpc.bench import (
-        RealWSOPMPCBench as CanonicalRealBench,
-    )
-    from ao_shaping.tools.slm.ws_opmpc.bench import (
-        SimulatedWSOPMPCBench as CanonicalSimBench,
-    )
-    from ao_shaping.tools.slm.ws_opmpc.session import (
-        WSOPMPCSession as CanonicalSession,
-    )
-    from ao_shaping.utils.image.offaxis_roi import (
-        build_target_mask as canonical_build_target_mask,
-    )
-    from ao_shaping.utils.slm.offaxis_calibration import (
-        Stage1Calibration as CanonicalCal,
-    )
-
-    assert FacadeShaper is CanonicalShaper
-    assert FacadeCal is CanonicalCal
-    assert FacadeSession is CanonicalSession
-    assert FacadeRealBench is CanonicalRealBench
-    assert FacadeSimBench is CanonicalSimBench
-    assert facade_build_target_mask is canonical_build_target_mask
+def test_ws_opmpc_gui_compat_facades_are_removed() -> None:
+    """薄兼容门面已退役：调用方必须直连 utils / algorithm / tools 权威分层路径。"""
+    for retired in (
+        "ao_shaping.gui.slm.ws_opmpc_core",
+        "ao_shaping.gui.slm.ws_opmpc_bench",
+    ):
+        assert importlib.util.find_spec(retired) is None, f"薄兼容门面未删除: {retired}"
 
 
 def test_headless_cli_runs_simulated_sequence_without_qt() -> None:

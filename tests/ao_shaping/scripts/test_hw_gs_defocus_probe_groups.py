@@ -30,7 +30,7 @@ from ao_shaping.algorithm.signal_processing.square_shaping import (
     uniformity_cv,
 )
 from ao_shaping.utils.image.beam_metrics import prepare_frame
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 from ao_shaping.utils.slm.bench_constants import TILT_SHIFT_SCALE
 from scripts._common.group_manifest import (
     group_record,

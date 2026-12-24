@@ -1,4 +1,4 @@
-"""Regression anchors for ``ao_shaping.utils.image.targets``.
+"""Regression anchors for ``ao_shaping.utils.image.target``.
 
 Pins the exact current behavior of the target-pattern generation module
 (parametric shapes, masks, image loading, square-target sizing and the
@@ -13,7 +13,7 @@ import importlib
 import numpy as np
 import pytest
 
-from ao_shaping.utils.image.targets import (
+from ao_shaping.utils.image.target import (
     SHAPE_STAGE_WEIGHTS,
     TARGET_SHAPE_CHOICES,
     build_square_target_amplitude,

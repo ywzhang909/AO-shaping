@@ -61,7 +61,7 @@ from ao_shaping.utils.image.frame_analysis import (
     estimate_shift,
     measure_spot,
 )
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 from scripts.slm._hw_defocus_sections import (
     SECTION_0_2_ALGORITHM,
     SECTION_0_PURPOSE,

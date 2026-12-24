@@ -29,7 +29,7 @@ from ao_shaping.runners.runner_common import (
     ObjectiveTarget,
     SlmParamsPib,
 )
-from ao_shaping.utils.image.targets import SHAPING_OBJECTIVE_CHOICES
+from ao_shaping.utils.image.target import SHAPING_OBJECTIVE_CHOICES
 
 
 # ---- min/max truth table --------------------------------------------------

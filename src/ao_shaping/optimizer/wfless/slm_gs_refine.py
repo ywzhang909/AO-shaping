@@ -104,7 +104,7 @@ from ao_shaping.utils.image.exposure_control import (
 )
 from ao_shaping.utils.image.target.patterns import create_target_shape
 from ao_shaping.utils.image.target.metrics import TARGET_SHAPE_CHOICES
-from ao_shaping.utils.image.targets import square_mask
+from ao_shaping.utils.image.target import square_mask
 from ao_shaping.utils.io.file import Recorder
 from ao_shaping.utils.slm.bench_constants import (
     BLAZE_PERIOD_MIN_PX,
@@ -783,7 +783,7 @@ class SlmGsRefineConfig:
 # Geometry and image helpers (panel shape, pupil side, square mask, phase
 # embedding, zero-order location) are deliberately NOT re-implemented here: this
 # module already imports them from ``utils.slm.phase_embed``,
-# ``utils.image.targets``, ``utils.image.resample`` and
+# ``utils.image.target``, ``utils.image.resample`` and
 # ``optimizer.wfless._measure``. Local copies of those lived here once and
 # drifted (``_embed_pupil_square`` clamped where the canonical raises), so they
 # were deleted rather than kept in sync.
@@ -1063,7 +1063,7 @@ def _target_mask(
 
     掩膜按 ``--target-shape`` 生成 (形状掩膜, 不是方框切片):
 
-    * ``square`` 走 :func:`~ao_shaping.utils.image.targets.square_mask` —— 它的
+    * ``square`` 走 :func:`~ao_shaping.utils.image.target.square_mask` —— 它的
       半像素边界约定 (``round(cy ± side/2)`` 切片) 是历史口径, 与形状工厂的
       "``|x-cx| <= half`` 含端点" 差一个像素; 方斑必须逐位不变, 所以这里显式
       委托, 由测试锁定两者相同。

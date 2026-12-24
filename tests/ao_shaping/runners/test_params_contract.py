@@ -214,14 +214,15 @@ class TestNegativePins:
 class TestDmTypes:
     """The ``--dm-type`` choice list must offer ``asyn_micro``, whatever the import order.
 
-    ``runner_common`` takes a ``DM_TYPES_PRE_ASYN_MICRO`` snapshot and then does
-    ``import ao_shaping.drivers.dm.asyn_micro_dm``, whose only purpose is the
-    registration side effect that adds ``asyn_micro``. Deleting that import
+    ``runner_common`` takes a ``DM_TYPES_PRE_ASYN_MICRO`` snapshot and then
+    imports ``ao_shaping.drivers.dm``, whose subpackage
+    ``ao_shaping.drivers.dm.micro`` registers ``asyn_micro`` via a lazy
+    registration side effect. Deleting that import
     silently shrinks ``--dm-type`` by one entry.
 
     The snapshot is inherently racy and this test does not pretend otherwise: DM
     types self-register on import, so if any *earlier* test already imported
-    ``asyn_micro_dm``, the "pre" snapshot already contains it and the snapshot
+    ``drivers.dm.micro``, the "pre" snapshot already contains it and the snapshot
     describes nothing. That is observable -- these assertions failed in a full
     suite while passing in a fresh interpreter -- and it is exactly the hazard the
     refactor TODO registers as R2.

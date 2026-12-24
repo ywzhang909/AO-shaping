@@ -1,31 +1,28 @@
-"""Structure, shim-fidelity and leaf-layer guards for the split ``target`` package.
+"""Structure, no-shim and leaf-layer guards for the split ``target`` package.
 
 The former flat ``ao_shaping.utils.image.targets`` module was split by type into
 ``ao_shaping.utils.image.target.{patterns,geometry,masks,metrics,square,ccd,
-objective}`` and ``targets`` became a backward-compatible shim. These tests pin:
+objective}`` and the legacy ``targets.py`` compat shim has been removed. These
+tests pin:
 
 * every submodule exports its expected symbols;
-* the package re-exports the full former surface;
-* the ``targets`` shim exposes the *same objects* (identity, not copies), so
-  ``from ao_shaping.utils.image.targets import X`` cannot silently diverge;
+* the package re-exports the full public surface;
+* the retired ``ao_shaping.utils.image.targets`` shim path no longer resolves;
 * the package stays a leaf (no torch / algorithm / drivers / optimizer / runners
   imports), matching the module's documented contract.
-
-Behaviour itself is covered by ``test_targets.py`` / ``test_shaping_objective.py``
-(which import through the shim and therefore also exercise the shim).
 """
 
 from __future__ import annotations
 
 import ast
 import importlib
+import importlib.util
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 import ao_shaping.utils.image.target as target_pkg
-import ao_shaping.utils.image.targets as legacy_shim
 
 PACKAGE_DIR = Path(target_pkg.__file__).resolve().parent
 
@@ -53,7 +50,7 @@ EXPECTED_EXPORTS: dict[str, tuple[str, ...]] = {
         "shape_stage_from_energy",
         "shape_metric",
     ),
-    "square": ("compute_square_side", "build_square_target_amplitude"),
+    "square": ("compute_square_side", "build_square_target_amplitude", "square_mask"),
     "ccd": (
         "crop_resize_to_grid",
         "square_target_from_measurement",
@@ -105,22 +102,17 @@ class TestPackageReExports:
             assert hasattr(target_pkg, name), f"__all__ lists absent name {name}"
 
 
-class TestLegacyShim:
-    """``targets`` must re-export the SAME objects as the package - no copies."""
+class TestLegacyShimRemoved:
+    """The retired ``ao_shaping.utils.image.targets`` compat shim must not exist."""
 
-    @pytest.mark.parametrize("name", ALL_EXPECTED)
-    def test_shim_symbol_is_identical_object(self, name: str) -> None:
-        assert getattr(legacy_shim, name) is getattr(target_pkg, name), (
-            f"targets.{name} is not target.{name}"
-        )
+    def test_old_targets_shim_is_absent(self) -> None:
+        assert importlib.util.find_spec("ao_shaping.utils.image.targets") is None
+        with pytest.raises(ModuleNotFoundError):
+            importlib.import_module("ao_shaping.utils.image.targets")
 
-    def test_shim_exposes_the_same_all(self) -> None:
-        assert tuple(legacy_shim.__all__) == tuple(target_pkg.__all__)
-
-    def test_shim_keeps_private_weight_helpers(self) -> None:
-        # Existing tests / the PIB optimizer import these from ``targets``.
-        assert legacy_shim._update_dynamic_weights is target_pkg._update_dynamic_weights
-        assert legacy_shim._resolve_init_weights is target_pkg._resolve_init_weights
+    def test_package_exposes_private_weight_helpers(self) -> None:
+        assert hasattr(target_pkg, "_update_dynamic_weights")
+        assert hasattr(target_pkg, "_resolve_init_weights")
 
 
 class TestLeafLayer:
@@ -153,34 +145,21 @@ class TestLeafLayer:
                     f"{path.name} imports forbidden module {mod!r}"
                 )
 
-    def test_shim_has_no_forbidden_imports(self) -> None:
-        for mod in self._imported_modules(
-            PACKAGE_DIR.parent / "targets.py"
-        ):
-            if mod.startswith("ao_shaping.utils.image.target"):
-                continue
-            assert not mod.startswith(self.FORBIDDEN_PREFIXES), (
-                f"targets.py shim imports forbidden module {mod!r}"
-            )
 
+class TestBehaviourThroughCanonicalPackage:
+    """Hand-computed smoke checks via the canonical ``target`` package."""
 
-class TestBehaviourThroughBothPaths:
-    """A couple of hand-computed smoke checks, via package and via shim."""
+    def test_create_target_shape_square(self) -> None:
+        out = target_pkg.create_target_shape("square", 7, side=3)
+        assert out.shape == (7, 7)
+        assert out.sum() == 9.0
 
-    def test_create_target_shape_square_same_both_paths(self) -> None:
-        for mod in (target_pkg, legacy_shim):
-            out = mod.create_target_shape("square", 7, side=3)
-            assert out.shape == (7, 7)
-            assert out.sum() == 9.0
+    def test_target_shape_roi(self) -> None:
+        roi = target_pkg.target_shape_roi((10, 10), (5, 5), "square", 3)
+        assert roi.dtype == bool
+        assert roi.sum() == 9
 
-    def test_target_shape_roi_same_both_paths(self) -> None:
-        for mod in (target_pkg, legacy_shim):
-            roi = mod.target_shape_roi((10, 10), (5, 5), "square", 3)
-            assert roi.dtype == bool
-            assert roi.sum() == 9
-
-    def test_tracking_choices_identical(self) -> None:
-        assert target_pkg.TARGET_SHAPE_CHOICES == legacy_shim.TARGET_SHAPE_CHOICES
+    def test_tracking_choices(self) -> None:
         assert set(target_pkg.TARGET_SHAPE_CHOICES) == {
             "circle",
             "square",
@@ -196,9 +175,11 @@ class TestBehaviourThroughBothPaths:
             "airy",
         }
 
-    def test_square_amplitude_both_paths(self) -> None:
+    def test_square_amplitude_and_mask(self) -> None:
         expected = np.zeros((6, 6))
         expected[1:5, 1:5] = 1.0
-        for mod in (target_pkg, legacy_shim):
-            out = mod.build_square_target_amplitude(6, 6, 4)
-            assert np.array_equal(out, expected)
+        out = target_pkg.build_square_target_amplitude(6, 6, 4)
+        assert np.array_equal(out, expected)
+        mask = target_pkg.square_mask((6, 6), cy=3, cx=3, side=4)
+        assert mask.dtype == bool
+        assert np.array_equal(mask, expected.astype(bool))

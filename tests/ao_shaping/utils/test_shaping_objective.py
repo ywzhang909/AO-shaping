@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 from ao_shaping.algorithm.goal_functions.target_func import ImageTargetFunc
-from ao_shaping.utils.image.targets import (
+from ao_shaping.utils.image.target import (
     GUARD_PENALTY,
     ObjectiveResult,
     ShapeScoringParams,

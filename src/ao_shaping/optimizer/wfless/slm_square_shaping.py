@@ -119,7 +119,7 @@ from ao_shaping.utils.image.exposure_control import (
 )
 from ao_shaping.utils.image.hardware_utils import log_center_brightness
 from ao_shaping.utils.image.spots_calc import centroid
-from ao_shaping.utils.image.targets import (
+from ao_shaping.utils.image.target import (
     SQUARE_OBJECTIVE_CHOICES,
     pearson_shape_metric,
 )

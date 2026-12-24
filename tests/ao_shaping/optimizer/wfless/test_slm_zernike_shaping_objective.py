@@ -25,7 +25,7 @@ import numpy as np
 import pytest
 
 from ao_shaping.optimizer.wfless.slm_zernike_pib import ObjectiveSpec
-from ao_shaping.utils.image.targets import SHAPING_OBJECTIVE_CHOICES
+from ao_shaping.utils.image.target import SHAPING_OBJECTIVE_CHOICES
 
 
 # (objective, target_shape) -> (resolved name, resolved shape)
@@ -58,7 +58,7 @@ class TestResolveTable:
     @pytest.mark.parametrize("objective,target_shape,name,shape", RESOLVE_TABLE)
     def test_shape_family_never_null_shape(self, objective, target_shape, name, shape) -> None:
         spec = ObjectiveSpec.resolve(objective, target_shape)
-        from ao_shaping.utils.image.targets import TARGET_SHAPE_CHOICES
+        from ao_shaping.utils.image.target import TARGET_SHAPE_CHOICES
 
         assert (spec.name, spec.shape) == (name, shape)
         if name in ("shape", "roi_pib", "rms_pib", "rmse", "rmse_out"):
@@ -162,7 +162,7 @@ class TestRmseOutMetric:
     """``rmse_out_metric`` = normalised RMSE + w_out * (1 - in_target_energy)."""
 
     def test_equals_rmse_plus_weighted_outside_fraction(self) -> None:
-        from ao_shaping.utils.image.targets import (
+        from ao_shaping.utils.image.target import (
             rmse_out_metric,
             rmse_shape_metric,
         )
@@ -176,7 +176,7 @@ class TestRmseOutMetric:
         assert j == pytest.approx(rmse + 2.0 * (1.0 - energy))
 
     def test_more_outside_light_raises_j(self) -> None:
-        from ao_shaping.utils.image.targets import rmse_out_metric
+        from ao_shaping.utils.image.target import rmse_out_metric
 
         center = (20.0, 20.0)
         inside = np.zeros((40, 40))
@@ -190,7 +190,7 @@ class TestRmseOutMetric:
         assert j_out > j_in
 
     def test_dark_frame_is_strongly_penalised(self) -> None:
-        from ao_shaping.utils.image.targets import rmse_out_metric
+        from ao_shaping.utils.image.target import rmse_out_metric
 
         j, energy = rmse_out_metric(
             np.zeros((20, 20)), (10.0, 10.0), "square", 3, w_outside=1.0

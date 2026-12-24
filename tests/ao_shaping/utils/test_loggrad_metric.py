@@ -39,8 +39,8 @@ from ao_shaping.utils.image.target import (
     log_gradient_difference_metric,
 )
 from ao_shaping.utils.image.target import metrics as metrics_module
-from ao_shaping.utils.image.targets import LOGGRAD_EPS as LEGACY_LOGGRAD_EPS
-from ao_shaping.utils.image.targets import (
+from ao_shaping.utils.image.target import LOGGRAD_EPS as LEGACY_LOGGRAD_EPS
+from ao_shaping.utils.image.target import (
     log_gradient_difference_metric as legacy_log_gradient_difference_metric,
 )
 

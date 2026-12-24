@@ -3,8 +3,7 @@
 2026-11-16 从 :mod:`ao_shaping.algorithm.signal_processing.differentiable_shaping`
 逐字拆出: 该模块越过 800 行棘轮上限, 于是把这一族只吃 torch 张量、只吐标量张量的
 损失函数连同它们的节标题一起搬到这里 —— 函数体、docstring 与前后顺序均未改动。
-老导入路径 (``differentiable_shaping.total_loss`` 等) 由父模块显式 re-export,
-对外导入面保持不变。
+调用方应直接从本模块导入损失函数；父模块仅保留自身优化循环所需的实现引用。
 
 ``torch`` 与父模块一样是**可选**依赖: 本模块只在调用时经 :func:`_torch` 惰性取
 torch, 导入期不碰 torch, 因此没装 PyTorch 的环境也能 ``import`` 本模块。
@@ -41,7 +40,7 @@ def _torch():
         ImportError: 若未安装 PyTorch。
     """
     return require_torch(
-        "differentiable_shaping requires PyTorch. Install with: uv sync --extra ml"
+        "differentiable_objective requires PyTorch. Install with: uv sync --extra ml"
     )
 
 
