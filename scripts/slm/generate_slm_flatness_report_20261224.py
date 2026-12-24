@@ -247,6 +247,17 @@ def render_html(figs: dict[str, Path], rep: dict, restore: dict,
             for r in RUNS
         },
     }
+    if gray_csv is not None:
+        js["official_gray_csv"] = {
+            "path": str(gray_csv.relative_to(ROOT)).replace("\\", "/"),
+            "format": "SLM Wavefront_correction_Data (Y/X header + row/col index)",
+            "resolution": [1920, 1200],
+            "max_grayscale": 1023,
+            "dtype": "uint16",
+            "full_scale": "2*pi = 1023 (slm200_constants.get_max_grayscale)",
+            "shift_baked": False,
+            "source_phase_csv": str(restore.get("sidecar", "")).replace("\\", "/").replace(".json", ".csv"),
+        }
     (ART / "slm_flatness_20261224_summary.json").write_text(
         json.dumps(js, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -475,7 +486,6 @@ def main() -> None:
     gray_csv = export_official_gray_csv(restore)
     html = render_html(figs, rep, restore, gray_csv)
     readme = render_readme(rep, restore)
-    gray_csv = export_official_gray_csv(restore)
     print("figures ->", ", ".join(str(p.relative_to(ROOT)) for p in figs.values()))
     print("html    ->", html.relative_to(ROOT))
     print("summary ->", (ART / "slm_flatness_20261224_summary.json").relative_to(ROOT))

@@ -12,6 +12,13 @@
 ---
 # SLM 面型自动整平闭环可视化报告（2026-12-24）
 
+<!-- provenance:start -->
+> **生成脚本**: [`scripts/slm/generate_slm_flatness_report_20261224.py`](../../../scripts/slm/generate_slm_flatness_report_20261224.py)
+> **复现命令**: `uv run python scripts/slm/generate_slm_flatness_report_20261224.py`
+> **运行环境**: 硬件；闭环数值与相位盘均为 2026-12-24 实机（Thorlabs WFS + Santec SLM #1, 1064nm）测得, 本报告离线渲染自 data/debug/ 已落盘产物, 不再占用设备。
+> **说明**: SLM 面型闭环整平最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, leak=1.0）的波前/加载相位/收敛/Zernike 系数可视化报告，含自包含 HTML 与数值摘要。实测 RMS 0.8508→0.2559λ（官方复测, −69.9%）；最佳相位盘保存并复原校验通过（RMS 0.3092λ / PV 3.2279λ）。另导出 SLM 官方格式灰度矫正 CSV（2π=1023、不烘焙 shift，可由官方软件载入测试远场光斑），经 round-trip 验证（灰度编码公式逐像素一致、回读误差 <0.022 rad）。诱导数据 gitignored: data/debug/zernike_correction_20261224/。
+<!-- provenance:end -->
+
 - 日期：2026-12-24
 - 设备：Thorlabs WFS（内部参考）＋ Santec SLM #1（1064 nm，面板 1920×1200）
 - 最佳轮：`g0.8_l1`，`shift=(35,95)`、响应矩阵半径 300 px、`gain=0.8`、`leak=1.0`

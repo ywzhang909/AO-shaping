@@ -161,5 +161,18 @@
         "rms": 0.2738314707791842
       }
     ]
+  },
+  "official_gray_csv": {
+    "path": "report/adaptive-optics/slm_flatness_20261224/artifacts/slm_flatness_20261224_official_gray_correction.csv",
+    "format": "SLM Wavefront_correction_Data (Y/X header + row/col index)",
+    "resolution": [
+      1920,
+      1200
+    ],
+    "max_grayscale": 1023,
+    "dtype": "uint16",
+    "full_scale": "2*pi = 1023 (slm200_constants.get_max_grayscale)",
+    "shift_baked": false,
+    "source_phase_csv": "data/debug/zernike_correction_20261224/corrections/slm_corr_22030090_1064nm_shift35_95_R300_20261224_100016.csv"
   }
 }
