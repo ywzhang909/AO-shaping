@@ -1,0 +1,65 @@
+top keys: ['environment', 'splits', 'convergence']
+env: {"torch": "2.14.0+cu132", "cuda": true, "device_name": "NVIDIA GeForce RTX 5080 Laptop GPU", "config_sha256": "58d62a252821b58d98213fc14b118ee376373a72b549e34b6d5e01116e0dddcd", "grid_size": 64, "pupil_pixels": 237, "pupil_energy": 114.68766784667969, "param_counts": {"dd": 1095697, "tpd": 1095697, "physennet": 1095697, "physennet_pretrain": 1095697, "hybrid": 3985}}
+routes: ['gs_label', 'gs_random_30', 'dd', 'tpd', 'physennet_pretrain', 'physennet', 'tpd_refine', 'upd', 'hybrid', 'gs_random_matched']
+== val n= 128
+gs_label             ee=0.719 cv=0.481 pear=0.816 rel=0.177 rmsL=0.000 ms=1.190 mit=
+gs_random_30         ee=0.708 cv=0.485 pear=0.812 rel=0.236 rmsL=1.585 ms=0.179 mit=
+dd                   ee=0.618 cv=0.936 pear=0.548 rel=1.000 rmsL=1.763 ms=0.069 mit=
+tpd                  ee=0.692 cv=0.370 pear=0.842 rel=0.386 rmsL=1.698 ms=0.072 mit=
+physennet_pretrain   ee=0.649 cv=0.916 pear=0.567 rel=0.985 rmsL=1.782 ms=0.065 mit=
+physennet            ee=0.580 cv=0.702 pear=0.680 rel=0.692 rmsL=1.752 ms=0.060 mit=
+tpd_refine           ee=0.697 cv=0.440 pear=0.829 rel=0.228 rmsL=1.652 ms=0.401 mit=
+upd                  ee=0.722 cv=0.477 pear=0.818 rel=0.111 rmsL=1.459 ms=4.690 mit=
+hybrid               ee=0.714 cv=0.476 pear=0.815 rel=0.237 rmsL=1.625 ms=0.106 mit=18
+gs_random_matched    ee=0.699 cv=0.491 pear=0.809 rel=0.269 rmsL=1.623 ms=0.126 mit=
+== test_id n= 128
+gs_label             ee=0.713 cv=0.463 pear=0.814 rel=0.198 rmsL=0.000 ms=0.677 mit=
+gs_random_30         ee=0.707 cv=0.464 pear=0.812 rel=0.245 rmsL=1.705 ms=0.102 mit=
+dd                   ee=0.612 cv=0.999 pear=0.522 rel=1.028 rmsL=1.723 ms=0.058 mit=
+tpd                  ee=0.695 cv=0.374 pear=0.837 rel=0.384 rmsL=1.755 ms=0.065 mit=
+physennet_pretrain   ee=0.676 cv=0.925 pear=0.565 rel=0.984 rmsL=1.753 ms=0.058 mit=
+physennet            ee=0.588 cv=0.733 pear=0.668 rel=0.681 rmsL=1.723 ms=0.061 mit=
+tpd_refine           ee=0.691 cv=0.431 pear=0.823 rel=0.243 rmsL=1.724 ms=0.427 mit=
+upd                  ee=0.724 cv=0.452 pear=0.818 rel=0.104 rmsL=1.548 ms=5.519 mit=
+hybrid               ee=0.716 cv=0.468 pear=0.814 rel=0.232 rmsL=1.662 ms=0.097 mit=29
+gs_random_matched    ee=0.706 cv=0.465 pear=0.812 rel=0.247 rmsL=1.707 ms=0.099 mit=
+== test_ood_shape n= 144
+gs_label             ee=0.739 cv=0.495 pear=0.813 rel=0.203 rmsL=0.000 ms=1.123 mit=
+gs_random_30         ee=0.722 cv=0.518 pear=0.803 rel=0.274 rmsL=1.742 ms=0.168 mit=
+dd                   ee=0.653 cv=1.182 pear=0.521 rel=1.114 rmsL=1.790 ms=0.073 mit=
+tpd                  ee=0.664 cv=0.486 pear=0.768 rel=0.540 rmsL=1.802 ms=0.070 mit=
+physennet_pretrain   ee=0.713 cv=1.074 pear=0.558 rel=1.065 rmsL=1.788 ms=0.065 mit=
+physennet            ee=0.527 cv=0.927 pear=0.581 rel=0.833 rmsL=1.780 ms=0.072 mit=
+tpd_refine           ee=0.673 cv=0.495 pear=0.802 rel=0.323 rmsL=1.782 ms=0.484 mit=
+upd                  ee=0.742 cv=0.496 pear=0.811 rel=0.118 rmsL=1.636 ms=5.805 mit=
+hybrid               ee=0.724 cv=0.526 pear=0.803 rel=0.289 rmsL=1.772 ms=0.147 mit=26
+gs_random_matched    ee=0.720 cv=0.518 pear=0.803 rel=0.280 rmsL=1.742 ms=0.151 mit=
+== test_ood_strength n= 64
+gs_label             ee=0.529 cv=0.712 pear=0.667 rel=0.180 rmsL=0.000 ms=1.609 mit=
+gs_random_30         ee=0.522 cv=0.719 pear=0.667 rel=0.247 rmsL=1.775 ms=0.241 mit=
+dd                   ee=0.561 cv=0.999 pear=0.488 rel=1.268 rmsL=1.797 ms=0.059 mit=
+tpd                  ee=0.588 cv=0.560 pear=0.723 rel=0.544 rmsL=1.739 ms=0.064 mit=
+physennet_pretrain   ee=0.632 cv=0.943 pear=0.538 rel=1.221 rmsL=1.749 ms=0.061 mit=
+physennet            ee=0.488 cv=0.838 pear=0.585 rel=0.889 rmsL=1.780 ms=0.062 mit=
+tpd_refine           ee=0.534 cv=0.655 pear=0.698 rel=0.296 rmsL=1.725 ms=0.803 mit=
+upd                  ee=0.539 cv=0.725 pear=0.668 rel=0.095 rmsL=1.734 ms=11.585 mit=
+hybrid               ee=0.523 cv=0.703 pear=0.668 rel=0.250 rmsL=1.702 ms=0.191 mit=24
+gs_random_matched    ee=0.520 cv=0.719 pear=0.667 rel=0.258 rmsL=1.776 ms=0.144 mit=
+== convergence gs
+1 {"ee_roi": 0.6184705623557529, "cv": 0.6668106835581256, "target_pearson": 0.7417380868213218, "rel_intensity_error": 0.5769595968401791, "phase_rms_vs_label_rad": 1.8182249926030636, "phase_rms_vs_true_rad": 1.742039155215025}
+2 {"ee_roi": 0.677128360123437, "cv": 0.6167162194545698, "target_pearson": 0.7724759634627248, "rel_intensity_error": 0.5078688115611609, "phase_rms_vs_label_rad": 1.8108775690197945, "phase_rms_vs_true_rad": 1.730964682996273}
+3 {"ee_roi": 0.69958361057667, "cv": 0.5889446402714302, "target_pearson": 0.7867760986366232, "rel_intensity_error": 0.466623290785997, "phase_rms_vs_label_rad": 1.8107443414628506, "phase_rms_vs_true_rad": 1.725660141557455}
+5 {"ee_roi": 0.7192939394315874, "cv": 0.5594443777298126, "target_pearson": 0.8003278295398935, "rel_intensity_error": 0.41772887430727523, "phase_rms_vs_label_rad": 1.808596707880497, "phase_rms_vs_true_rad": 1.715393852442503}
+8 {"ee_roi": 0.7301273997564014, "cv": 0.539296428114242, "target_pearson": 0.8083129288487432, "rel_intensity_error": 0.380522609772097, "phase_rms_vs_label_rad": 1.8039260022342205, "phase_rms_vs_true_rad": 1.7048614621162415}
+10 {"ee_roi": 0.7335655508655905, "cv": 0.5330598031514112, "target_pearson": 0.810994196332125, "rel_intensity_error": 0.36642982287541237, "phase_rms_vs_label_rad": 1.8041100688278675, "phase_rms_vs_true_rad": 1.7083405070006847}
+15 {"ee_roi": 0.7407910053203026, "cv": 0.5239371221247019, "target_pearson": 0.8155711443370667, "rel_intensity_error": 0.34237481785780777, "phase_rms_vs_label_rad": 1.8098302260041237, "phase_rms_vs_true_rad": 1.698069803416729}
+20 {"ee_roi": 0.7455555884900633, "cv": 0.5194124458315588, "target_pearson": 0.8180780512747857, "rel_intensity_error": 0.3275509385495564, "phase_rms_vs_label_rad": 1.8079520352184772, "phase_rms_vs_true_rad": 1.682317741215229}
+30 {"ee_roi": 0.7505790203515881, "cv": 0.5163428164833759, "target_pearson": 0.8203139706336424, "rel_intensity_error": 0.3063017702659382, "phase_rms_vs_label_rad": 1.7959306240081787, "phase_rms_vs_true_rad": 1.6620052885264158}
+40 {"ee_roi": 0.7548507665641435, "cv": 0.5163910777476332, "target_pearson": 0.8206771336578206, "rel_intensity_error": 0.29062498351895505, "phase_rms_vs_label_rad": 1.781055599451065, "phase_rms_vs_true_rad": 1.6341212708503008}
+60 {"ee_roi": 0.7603098741498364, "cv": 0.51749014038145, "target_pearson": 0.8207404168681559, "rel_intensity_error": 0.2693627659702369, "phase_rms_vs_label_rad": 1.7327827140688896, "phase_rms_vs_true_rad": 1.5731836576014757}
+80 {"ee_roi": 0.7659311996347591, "cv": 0.5114902745951616, "target_pearson": 0.8239736696024733, "rel_intensity_error": 0.24598434890827164, "phase_rms_vs_label_rad": 1.6805950186098926, "phase_rms_vs_true_rad": 1.4791353503242135}
+100 {"ee_roi": 0.7679493307625893, "cv": 0.5085712768213899, "target_pearson": 0.8248552437596397, "rel_intensity_error": 0.23501588100458756, "phase_rms_vs_label_rad": 1.6650997014039604, "phase_rms_vs_true_rad": 1.4445969247135508}
+150 {"ee_roi": 0.7716894189853667, "cv": 0.4995569679753683, "target_pearson": 0.8277103640246481, "rel_intensity_error": 0.21243435722814252, "phase_rms_vs_label_rad": 1.6469676060044165, "phase_rms_vs_true_rad": 1.3390646908039585}
+200 {"ee_roi": 0.7733679391684145, "cv": 0.500794932458429, "target_pearson": 0.8279768163351384, "rel_intensity_error": 0.20569889061340801, "phase_rms_vs_label_rad": 1.6354759594370218, "phase_rms_vs_true_rad": 1.3062488986349514}
+== convergence upd {'0': None, '1': 0.9882491827011108, '2': 0.9745277166366577, '5': 0.9264140129089355, '10': 0.8281971216201782, '20': 0.6208862066268921, '50': 0.3028252124786377, '100': 0.189881831407547, '200': 0.14761586487293243}
+subset 32

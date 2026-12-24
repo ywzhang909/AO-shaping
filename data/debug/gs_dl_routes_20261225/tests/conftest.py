@@ -1,0 +1,10 @@
+"""Make the lane directory importable for the unit tests."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+LANE_DIR = Path(__file__).resolve().parents[1]
+if str(LANE_DIR) not in sys.path:
+    sys.path.insert(0, str(LANE_DIR))

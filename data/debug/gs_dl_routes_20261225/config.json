@@ -1,0 +1,100 @@
+{
+  "benchmark": "offline gs/dl routes comparison (DD / PD / hybrid)",
+  "created": "2026-12-25",
+  "seed": 20261225,
+  "device": "cuda",
+  "grid_size": 64,
+  "panel_shape": [1200, 1920],
+  "optics": {
+    "note": "compact offline synthetic forward; FrozenDefocusForward + PupilGate; NOT a claim about bench hardware",
+    "pitch_formula": "1920 / grid_size",
+    "defocus_diopter": 0.0,
+    "origin": [0.0, 0.0],
+    "amplitude_center": [960.0, 600.0],
+    "amplitude_width": [425.0, 285.0],
+    "residual_noll_radians": {},
+    "gain": 1.0,
+    "background": 0.0,
+    "sigma_ccd_px": 0.0,
+    "ramp_matrix_formula": "[[N*pitch, 0], [0, N*pitch]] with N=grid_size, pitch=1920/N",
+    "fft_size": 64,
+    "pixel_samples": 1
+  },
+  "pupil_gate": {
+    "centre_xy_px": [1050.0, 712.5],
+    "radius_px": 262.0
+  },
+  "preprocess": {
+    "network_input": "intensity divided by per-frame max (float32, shape 64x64)",
+    "phase_unit": "radian",
+    "phase_support": "pupil gate mask (outside pupil fixed at 0 rad before forward)",
+    "measurement_error": "relative L2 on sum-normalised intensity: ||I_pred/sum(I_pred) - I_meas/sum(I_meas)||_2 / ||I_meas/sum(I_meas)||_2",
+    "train_inference_identical": true
+  },
+  "splits": {
+    "seen_shapes": ["square", "circle", "triangle", "ring"],
+    "unseen_shapes": ["star", "cross", "ellipse"],
+    "phase_families": ["zernike", "turbulence"],
+    "seen_strengths": [0.3, 0.6],
+    "ood_strength": 1.2,
+    "sets": {
+      "train": {"shapes": "seen", "strengths": "seen", "variants": 12, "aberr_seeds": 2},
+      "val": {"shapes": "seen", "strengths": "seen", "variants": 4, "aberr_seeds": 2},
+      "test_id": {"shapes": "seen", "strengths": "seen", "variants": 4, "aberr_seeds": 2},
+      "test_ood_shape": {"shapes": "unseen", "strengths": "seen", "variants": 6, "aberr_seeds": 2},
+      "test_ood_strength": {"shapes": "seen", "strengths": "ood", "variants": 4, "aberr_seeds": 2}
+    }
+  },
+  "signal_generation": {
+    "command_gs_iters": 200,
+    "label_gs_iters": 200,
+    "gs_seed": 0
+  },
+  "gs_baselines": {
+    "random_init_30_iters": 30,
+    "convergence_curve_iters": [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 100, 150, 200]
+  },
+  "models": {
+    "dd_cnn": {
+      "note": "12 conv (first 5x5, rest 3x3) + 3 deconv 3x3 stride2; U-Net style skips",
+      "base_channels": 24,
+      "input_channels": 1,
+      "output_channels": 1,
+      "output": "phase_rad_masked"
+    },
+    "hybrid_cnn": {
+      "note": "lightweight ResNeXt-style grouped conv net, direct coarse phase output",
+      "channels": 16,
+      "groups": 4,
+      "blocks": 3,
+      "output": "coarse_phase_rad_masked"
+    }
+  },
+  "training": {
+    "batch_size": 32,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "seed": 20261225,
+    "dd_lr": 0.003,
+    "dd_epochs": 600,
+    "tpd_epochs": 300,
+    "physennet_pretrain_epochs": 150,
+    "physennet_finetune_epochs": 150,
+    "hybrid_epochs": 400,
+    "hybrid_physics_weight": 1.0,
+    "checkpoint_selection": "lowest validation relative measurement error"
+  },
+  "pd": {
+    "upd": {"steps": 300, "lr": 0.05, "init": "uniform_random_in_2pi"},
+    "tpd_refine": {"steps": 30, "lr": 0.02, "init": "tpd_output"}
+  },
+  "hybrid": {
+    "gs_iters": 30,
+    "matched_time": "GS random init run for as many iterations as fit inside (hybrid CNN forward + 30 GS iters) wall time"
+  },
+  "metrics": {
+    "shaping": ["ee_roi", "cv", "target_pearson"],
+    "diagnostics": ["rel_intensity_error", "phase_rms_vs_label_rad", "phase_rms_vs_true_rad", "milliseconds_per_sample"],
+    "note": "shaping metrics follow ShapeObjective/image_metrics frozen definitions; diagnostic RMS uses piston-aligned wrapped difference on pupil"
+  }
+}
