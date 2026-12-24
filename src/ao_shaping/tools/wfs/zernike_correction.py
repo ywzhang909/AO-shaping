@@ -656,7 +656,8 @@ def restore_correction(params: ZernikeCorrectionParams) -> int:
     sidecar = Path(params.restore_from)
     phase, meta = load_correction_csv(sidecar)
     sx, sy = int(meta["shift_x"]), int(meta["shift_y"])
-    slm = Santec(slm_number=params.slm_number, wavelength=params.slm_wavelength,
+    wl_nm = int(meta.get("wavelength_nm") or params.slm_wavelength)
+    slm = Santec(slm_number=params.slm_number, wavelength=wl_nm,
                  video_mode=0)
     wfs: ThorlabWFS | None = None
     try:

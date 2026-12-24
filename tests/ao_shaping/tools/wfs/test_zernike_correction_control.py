@@ -138,7 +138,7 @@ def _write_tiny_correction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     sidecar = tmp_path / "phase.json"
     sidecar.write_text(json.dumps({
         "csv_file": csv_p.name, "shift_x": 35, "shift_y": 95,
-        "zernike_radius_px": 300.0,
+        "zernike_radius_px": 300.0, "wavelength_nm": 1064,
     }), encoding="utf-8")
     return sidecar
 
@@ -159,6 +159,9 @@ def test_restore_correction_sets_shift_before_display(
     shown: list[np.ndarray] = []
 
     class _SLM:
+        def __init__(self, **kw) -> None:
+            self.wavelength = kw.get("wavelength")
+
         def open(self) -> None:
             events.append("open")
 
@@ -197,8 +200,10 @@ def test_restore_correction_sets_shift_before_display(
         def close(self) -> None:
             pass
 
-    monkeypatch.setattr(zc, "Santec", lambda **_kw: _SLM())
-    monkeypatch.setattr(zc, "ThorlabWFS", lambda **_kw: _WFS())
+    slm_instances: list[_SLM] = []
+    wfs_instances: list[_WFS] = []
+    monkeypatch.setattr(zc, "Santec", lambda **kw: slm_instances.append(_SLM(**kw)) or slm_instances[-1])
+    monkeypatch.setattr(zc, "ThorlabWFS", lambda **kw: wfs_instances.append(_WFS()) or wfs_instances[-1])
     monkeypatch.setattr(zc, "measure_wavefront",
                         lambda *_a, **_kw: (None, {"rms": 0.2, "diff": 1.4}))
     params = zc.ZernikeCorrectionParams(
@@ -208,6 +213,8 @@ def test_restore_correction_sets_shift_before_display(
     assert zc.restore_correction(params) == 0
     assert events.index("set_shift") < events.index("display_phase") < events.index("internal_ref")
     assert np.allclose(shown[0], [[0.0, 1.5, -2.0], [0.25, -0.5, 3.0]])
+    # 复原必须按 sidecar 标定波长（1064nm）而非 CLI 默认 532nm 初始化 SLM
+    assert slm_instances[0].wavelength == 1064
     checks = list((tmp_path / "out").glob("restore_check_*.json"))
     assert len(checks) == 1
     assert json.loads(checks[0].read_text(encoding="utf-8"))["wavefront_stats"]["rms"] == 0.2
