@@ -30,8 +30,8 @@ TARGET_PEAK = pr.TARGET_PEAK
 OK_LO, OK_HI, SAT_PEAK = pr.OK_LO, pr.OK_HI, pr.SAT_PEAK
 LINEAR_R2_MIN = pr.LINEAR_R2_MIN
 FLAT = pr.FLAT
-ENCODING_SCALE = 951                        # 2026-12-24 现场确认：1064nm 下 2π 灰度
-EXPECTED_SLM_SERIAL = '22030090' # 2026-12-24 现场确认：目标驱动板编号
+ENCODING_SCALE = 993                        # 2026-12-24 晚用户授权：改回旧驱动板，1064nm 下 2π 灰度 993
+EXPECTED_SLM_SERIAL = '22030108' # 2026-12-24 晚用户授权：改回旧驱动板编号
 HALF_FROZEN = hp.FIRST_ORDER_HALF          # 64：历史冻结窗（主判定并列口径）
 HALF_EXPANDED = 128                        # 采集层整改：扩展窗半宽 >=128
 HALF_TRACK_SEARCH = 256                    # 跟踪峰搜索半径与尾能量估计窗
