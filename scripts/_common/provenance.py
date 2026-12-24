@@ -134,6 +134,16 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py",
         ),
     ),
+    "report/shape_trials/offaxis_principle_size_20261224/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读回放已落盘stage234原始A-B-B-A帧，并在CUDA上运行纯仿真尺寸扫档。",
+        note="离轴光瞳门控闭环成功批有效原因分析、尺寸三类约束与扩展候选档位、待放行真机验证计划。实测回放与离线仿真分列；窗口内超额能量下降不推断总能量去向；冻结判据与历史结论未改；未触设备，真机扩展验证待用户放行。",
+        extra_scripts=(
+            "scripts/slm/offaxis_principle_replay_20261224.py",
+            "scripts/slm/offaxis_size_sweep_20261224.py",
+            "src/ao_shaping/utils/image/offaxis_roi.py",
+        ),
+    ),
     "report/shape_trials/gsnet_hybrid_audit_20261222/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读已落盘帧与冻结结果，产物在data/debug/gsnet_single_entry_20261222/。",
