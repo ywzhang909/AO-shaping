@@ -16,7 +16,7 @@
 > **生成脚本**: [`scripts/slm/generate_slm_flatness_report_20261224.py`](../../../scripts/slm/generate_slm_flatness_report_20261224.py)
 > **复现命令**: `uv run python scripts/slm/generate_slm_flatness_report_20261224.py`
 > **运行环境**: 硬件；闭环数值与相位盘均为 2026-12-24 实机（Thorlabs WFS + Santec SLM #1, 1064nm）测得, 本报告离线渲染自 data/debug/ 已落盘产物, 不再占用设备。
-> **说明**: SLM 面型闭环整平最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, leak=1.0）的波前/加载相位/收敛/Zernike 系数可视化报告，含自包含 HTML 与数值摘要。实测 RMS 0.8508→0.2559λ（官方复测, −69.9%）；最佳相位盘保存并复原校验通过（RMS 0.3092λ / PV 3.2279λ）。另导出 SLM 官方格式灰度矫正 CSV（2π=1023、不烘焙 shift，可由官方软件载入测试远场光斑），经 round-trip 验证（灰度编码公式逐像素一致、回读误差 <0.022 rad）。诱导数据 gitignored: data/debug/zernike_correction_20261224/。
+> **说明**: SLM 面型闭环整平报告：最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, leak=1.0）波前/加载相位/收敛/Zernike 系数可视化，实测 RMS 0.8508→0.2559λ（官方复测, −69.9%），相位盘保存并复原校验通过（RMS 0.3092λ / PV 3.2279λ）；另附同日第二轮功能验证轮（R=240px, shift=(35,100)，WFS 瞳径 ×1.15 写回、缺光子孔径自动掩码 57/529、矩阵半径取最大，有效列条件数 4.58，RMS 0.9076→0.4112λ，−54.7%，不替换最佳轮）。含自包含 HTML、数值摘要与两份 SLM 官方格式灰度矫正 CSV（最佳轮 + R240 验证轮；2π=1023、不烘焙 shift、与官方软件 Wavefront_correction_Data 格式字节兼容）。诱导数据 gitignored: data/debug/zernike_correction_20261224/。
 <!-- provenance:end -->
 
 - 日期：2026-12-24
@@ -74,6 +74,24 @@
   数值摘要 [artifacts/slm_flatness_20261224_summary.json](artifacts/slm_flatness_20261224_summary.json)；
   官方格式灰度矫正 CSV [artifacts/slm_flatness_20261224_official_gray_correction.csv](artifacts/slm_flatness_20261224_official_gray_correction.csv)（首行 `Y/X,0..1919`、数据行行索引+uint16 0..1023 灰度偏移，2π=1023，不烘焙 shift，与官方 Wavefront_correction_Data 格式字节兼容，可用 `load_gray_from_csv` / `csv_to_phase` 回读验证）
 
+## 第二轮验证（R=240px，功能验证轮）
+
+同日第二轮闭环验证三项新功能（WFS 瞳径 ×1.15 写回、缺光子孔径自动掩码、响应矩阵半径取最大），
+相位盘与 sidecar 落于 `data/slm_corrections/`，`report_20261224_193554.json`：
+
+| 项目 | 数值 |
+|---|---|
+| SLM 位移标定 | `shift=(35,100)` |
+| 响应矩阵半径 | 240 px |
+| 有效子孔径 | 57/529（缺光掩码，阈值 0.3 + 边裁 1） |
+| 有效列条件数 | 4.58 |
+| 校正前 RMS / PV | 0.9076 / 4.194 λ |
+| 校正后复测 RMS / PV | 0.4112 / 2.517 λ（−54.7%） |
+| 最佳迭代 | iter2（模型比值 1.092） |
+
+本轮改善（−54.7%）低于最佳轮（−69.9%），属功能验证轮，不替换最佳轮；对应官方格式灰度矫正 CSV：
+[artifacts/slm_flatness_20261224_official_gray_correction_R240.csv](artifacts/slm_flatness_20261224_official_gray_correction_R240.csv)（2π=1023、不烘焙 shift，与官方 Wavefront_correction_Data 格式字节兼容）。
+
 ## 讨论
 
 - iter4 实测 0.2811λ 与官方复测 0.2559λ 的差异来自"回显最佳相位后复测"；复原校验另有 0.3092λ，
@@ -83,7 +101,7 @@
 
 ## 结论
 
-闭环整平与可复原链路达标（三轮 53%–70% 改善，最佳相位保存并成功复原），但整平残差
+闭环整平与可复原链路达标（四轮回环 53%–70% 改善，最佳相位保存并成功复原），但整平残差
 0.2559 λ 高于 0.12λ 纯平容差，绝对平整未实现。
 
 ## 复现

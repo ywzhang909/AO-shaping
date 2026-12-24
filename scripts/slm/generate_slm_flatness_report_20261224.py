@@ -1,18 +1,24 @@
 # -*- coding: utf-8 -*-
-"""生成 SLM 面型自动整平闭环可视化报告（2026-12-24 最佳轮）。
+"""生成 SLM 面型自动整平闭环可视化报告（2026-12-24 最佳轮 + R240 验证轮）。
 
 输入（只读，均已落盘 ``data/debug/zernike_correction_20261224/``，gitignored）：
-- ``report_20261224_095634.json``                 官方闭环报告
+- ``report_20261224_095634.json``                 官方闭环报告（最佳轮）
 - ``debug_20261224_095634/closed_loop/*/``       各 gain/leak 迭代波前与指标
-- ``corrections/slm_corr_22030090_1064nm_shift35_95_R300_20261224_100016.csv``
+- ``corrections/slm_corr_*_1064nm_shift35_95_R300_20261224_100016.csv``
                                                   最佳相位盘（1200x1920 弧度，首行为表头）
 - ``restore_check_20261224_101310.json``         复原校验记录
+- ``report_20261224_193554.json``                 第二轮闭环验证轮报告（R=240px，非新最佳轮）
+- ``data/slm_corrections/slm_corr_*_1064nm_shift35_100_R240_20261224_194138.csv``
+                                                  验证轮相位盘（1200x1920 弧度，旁附 sidecar）
+- ``debug_20261224_193554/closed_loop/``          验证轮逐迭代波前与指标
 
 输出（写入 ``report/adaptive-optics/slm_flatness_20261224/``）：
 - ``README.md``                   报告正文（provenance 块由 sync_report_provenance.py 插入）
 - ``figures/*.png``               波前/相位/系数/收敛可视化（报告正文图）
 - ``artifacts/slm_flatness_20261224.html``           自包含可视化 HTML（内嵌 base64 PNG）
 - ``artifacts/slm_flatness_20261224_summary.json``   关键数值摘要（上游 JSON 资产）
+- ``artifacts/slm_flatness_20261224_official_gray_correction.csv``      最佳轮官方格式灰度矫正 CSV
+- ``artifacts/slm_flatness_20261224_official_gray_correction_R240.csv`` R240 验证轮官方格式灰度矫正 CSV
 """
 
 from __future__ import annotations
@@ -40,6 +46,12 @@ RESTORE_JSON = DATA / "restore_check_20261224_101310.json"
 PHASE_CSV = DATA / "corrections" / "slm_corr_22030090_1064nm_shift35_95_R300_20261224_100016.csv"
 CLOSED_LOOP = DATA / "debug_20261224_095634" / "closed_loop"
 
+# 第二轮闭环验证轮（R=240px，非新最佳轮）：验证 WFS 瞳径 ×1.15 写回、缺光子孔径自动掩码、
+# 响应矩阵半径取最大三项新功能；相位盘与 sidecar 落在 data/slm_corrections/。
+REPORT_JSON_2 = DATA / "report_20261224_193554.json"
+CLOSED_LOOP_2 = DATA / "debug_20261224_193554" / "closed_loop"
+PHASE_CSV_2 = ROOT / "data" / "slm_corrections" / "slm_corr_22030090_1064nm_shift35_100_R240_20261224_194138.csv"
+
 RUNS = ("g0.5_l1", "g0.8_l1", "g1_l1")
 BEST_RUN = "g0.8_l1"
 
@@ -66,6 +78,19 @@ def _load_run_iter_rms(run: str) -> list[dict]:
 
 def _load_best_metrics() -> dict:
     return json.loads(REPORT_JSON.read_text(encoding="utf-8"))
+
+
+def _load_r240_metrics() -> dict:
+    return json.loads(REPORT_JSON_2.read_text(encoding="utf-8"))
+
+
+def _r240_matrix_condition() -> float | None:
+    """R240 验证轮响应矩阵有效列条件数（来自 matrix.json）。"""
+    p = DATA / "debug_20261224_193554" / "matrix.json"
+    if not p.exists():
+        return None
+    v = json.loads(p.read_text(encoding="utf-8")).get("condition_number_effective")
+    return float(v) if v is not None else None
 
 
 def fig_wavefront_before_after() -> Path:
@@ -211,18 +236,33 @@ def _png_to_datauri(path: Path) -> str:
 
 
 def render_html(figs: dict[str, Path], rep: dict, restore: dict,
-                gray_csv: Path | None = None) -> Path:
+                gray_csv: Path | None = None,
+                gray_csv_r240: Path | None = None) -> Path:
     grid = rep["closed_loop_grid"]
     hist = rep["closed_loop"]["history"]
-    rows = "<tr><th>迭代</th><th>RMS (λ)</th><th>PV (λ)</th>"
-    rows += "<th>|w|_norm (λ)</th><th>模型预测 |w| (λ)</th><th>模型比值</th></tr>"
-    for h in hist:
-        pred = "-" if h.get("pred_z_norm") is None else f"{h['pred_z_norm']:.4f}"
-        ratio = "-" if h.get("model_ratio") is None else f"{h['model_ratio']:.3f}"
-        rows += (
-            f"<tr><td>{h['iter']}</td><td>{h['rms']:.4f}</td><td>{h['pv']:.3f}</td>"
-            f"<td>{h['z_norm']:.4f}</td><td>{pred}</td><td>{ratio}</td></tr>"
-        )
+    rep2 = _load_r240_metrics()
+    cl2 = rep2["closed_loop"]
+    g2 = rep2["closed_loop_grid"][0]
+    hist2 = cl2["history"]
+    cond2 = _r240_matrix_condition()
+    cond2_s = f"{cond2:.2f}" if cond2 is not None else "-"
+    n_modes = len({m["dll_index"] for m in rep2.get("metrics", [])})
+    n_pass_240 = int((rep2.get("pass_count_by_radius") or {}).get("240", 0))
+
+    def hist_rows(hs: list[dict]) -> str:
+        out = "<tr><th>迭代</th><th>RMS (λ)</th><th>PV (λ)</th>"
+        out += "<th>|w|_norm (λ)</th><th>模型预测 |w| (λ)</th><th>模型比值</th></tr>"
+        for h in hs:
+            pred = "-" if h.get("pred_z_norm") is None else f"{h['pred_z_norm']:.4f}"
+            ratio = "-" if h.get("model_ratio") is None else f"{h['model_ratio']:.3f}"
+            out += (
+                f"<tr><td>{h['iter']}</td><td>{h['rms']:.4f}</td><td>{h['pv']:.3f}</td>"
+                f"<td>{h['z_norm']:.4f}</td><td>{pred}</td><td>{ratio}</td></tr>"
+            )
+        return out
+
+    rows = hist_rows(hist)
+    rows2 = hist_rows(hist2)
     grid_rows = "".join(
         f"<tr><td>{g['gain']}</td><td>1.0</td><td>{g['before_rms']:.4f}</td>"
         f"<td>{g['after_rms']:.4f}</td><td>{g['after_pv']:.3f}</td>"
@@ -258,6 +298,35 @@ def render_html(figs: dict[str, Path], rep: dict, restore: dict,
             "shift_baked": False,
             "source_phase_csv": str(restore.get("sidecar", "")).replace("\\", "/").replace(".json", ".csv"),
         }
+    r240_js = {
+        "report_json": str(REPORT_JSON_2.relative_to(ROOT)).replace("\\", "/"),
+        "shift": rep2["shift"],
+        "matrix_radius": rep2["matrix_radius"],
+        "gain": g2["gain"],
+        "leak": g2["leak"],
+        "before_rms": g2["before_rms"],
+        "after_rms": g2["after_rms"],
+        "before_pv": cl2["before_pv"],
+        "after_pv": g2["after_pv"],
+        "best_iter": g2["best_iter"],
+        "best_model_ratio": g2["best_model_ratio"],
+        "improvement_pct": g2["improvement_pct"],
+        "condition_number_effective": cond2,
+        "history": hist2,
+    }
+    if gray_csv_r240 is not None:
+        src2 = str((rep2.get("correction_export") or {}).get("csv", "")).replace("\\", "/")
+        r240_js["official_gray_csv"] = {
+            "path": str(gray_csv_r240.relative_to(ROOT)).replace("\\", "/"),
+            "format": "SLM Wavefront_correction_Data (Y/X header + row/col index)",
+            "resolution": [1920, 1200],
+            "max_grayscale": 1023,
+            "dtype": "uint16",
+            "full_scale": "2*pi = 1023 (slm200_constants.get_max_grayscale)",
+            "shift_baked": False,
+            "source_phase_csv": src2 or str(PHASE_CSV_2.relative_to(ROOT)).replace("\\", "/"),
+        }
+    js["r240_validation"] = r240_js
     (ART / "slm_flatness_20261224_summary.json").write_text(
         json.dumps(js, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -312,7 +381,14 @@ def render_html(figs: dict[str, Path], rep: dict, restore: dict,
 <tr><th>复测 mean (λ)</th><td>{ws.get('mean'):.4f}</td></tr>
 </table>
 
-<h2>8. 局限与说明</h2>
+<h2>8. 第二轮验证（R=240px，功能验证轮）</h2>
+<p class="kv">同日第二轮闭环验证三项新功能（WFS 瞳径 ×1.15 写回、缺光子孔径自动掩码、响应矩阵半径取最大）：
+shift=({int(rep2['shift'][0])},{int(rep2['shift'][1])}) / R={rep2['matrix_radius']:.0f}px / gain={g2['gain']} / leak={g2['leak']}；
+校正前 RMS {g2['before_rms']:.4f} → 复测 {g2['after_rms']:.4f} λ（−{g2['improvement_pct']:.1f}%，best_iter={g2['best_iter']}），
+PV {cl2['before_pv']:.3f} → {cl2['after_pv']:.3f} λ；有效列条件数 {cond2_s}，{n_pass_240}/{n_modes} 模式通过。改善低于最佳轮，不替换最佳轮。</p>
+<table>{rows2}</table>
+
+<h2>9. 局限与说明</h2>
 <ul>
 <li>远场光斑 RayCi 采集尚未验证（需 RayCi 软件运行并启用 XML-RPC localhost:8080），
 本次无远场能量判据；RMS/PV 均为 WFS 内部参考口径。</li>
@@ -320,6 +396,7 @@ def render_html(figs: dict[str, Path], rep: dict, restore: dict,
 复原校验另有 0.3092 λ，三者为同一面型的不同测量时刻/流程。</li>
 <li>数据源均为 gitignored 的 <code>data/debug/</code>，本 HTML 内嵌全部图片可离线查看。</li>
 {f'<li>官方格式灰度矫正 CSV（可由 SLM 官方软件载入测试远场光斑）：<code>{gray_csv.name}</code>（{gray_csv.relative_to(ROOT)}），2π=1023、不烘焙 shift、与 Wavefront_correction_Data 格式字节兼容。</li>' if gray_csv else ''}
+{f'<li>R240 验证轮官方格式灰度矫正 CSV：<code>{gray_csv_r240.name}</code>（{gray_csv_r240.relative_to(ROOT)}），2π=1023、不烘焙 shift、与 Wavefront_correction_Data 格式字节兼容。</li>' if gray_csv_r240 else ''}
 </ul>
 </body></html>"""
     out = ART / "slm_flatness_20261224.html"
@@ -397,6 +474,24 @@ _README_TEMPLATE = """\
   数值摘要 [artifacts/slm_flatness_20261224_summary.json](artifacts/slm_flatness_20261224_summary.json)；
   官方格式灰度矫正 CSV [artifacts/slm_flatness_20261224_official_gray_correction.csv](artifacts/slm_flatness_20261224_official_gray_correction.csv)（首行 `Y/X,0..1919`、数据行行索引+uint16 0..1023 灰度偏移，2π=1023，不烘焙 shift，与官方 Wavefront_correction_Data 格式字节兼容，可用 `load_gray_from_csv` / `csv_to_phase` 回读验证）
 
+## 第二轮验证（R=240px，功能验证轮）
+
+同日第二轮闭环验证三项新功能（WFS 瞳径 ×1.15 写回、缺光子孔径自动掩码、响应矩阵半径取最大），
+相位盘与 sidecar 落于 `data/slm_corrections/`，`report_20261224_193554.json`：
+
+| 项目 | 数值 |
+|---|---|
+| SLM 位移标定 | `shift=@R240_SHIFT@` |
+| 响应矩阵半径 | @R240_RADIUS@ px |
+| 有效子孔径 | 57/529（缺光掩码，阈值 0.3 + 边裁 1） |
+| 有效列条件数 | @R240_COND@ |
+| 校正前 RMS / PV | @R240_BEFORE@ / @R240_BEFORE_PV@ λ |
+| 校正后复测 RMS / PV | @R240_AFTER@ / @R240_AFTER_PV@ λ（−@R240_PCT@%） |
+| 最佳迭代 | iter@R240_BEST_ITER@（模型比值 @R240_RATIO@） |
+
+本轮改善（−@R240_PCT@%）低于最佳轮（−@IMPROVE@%），属功能验证轮，不替换最佳轮；对应官方格式灰度矫正 CSV：
+[artifacts/slm_flatness_20261224_official_gray_correction_R240.csv](artifacts/slm_flatness_20261224_official_gray_correction_R240.csv)（2π=1023、不烘焙 shift，与官方 Wavefront_correction_Data 格式字节兼容）。
+
 ## 讨论
 
 - iter4 实测 0.2811λ 与官方复测 0.2559λ 的差异来自"回显最佳相位后复测"；复原校验另有 0.3092λ，
@@ -406,7 +501,7 @@ _README_TEMPLATE = """\
 
 ## 结论
 
-闭环整平与可复原链路达标（三轮 53%–70% 改善，最佳相位保存并成功复原），但整平残差
+闭环整平与可复原链路达标（四轮回环 53%–70% 改善，最佳相位保存并成功复原），但整平残差
 @FINAL_RMS@ λ 高于 0.12λ 纯平容差，绝对平整未实现。
 
 ## 复现
@@ -438,6 +533,7 @@ def render_readme(rep: dict, restore: dict) -> Path:
         "@G05_PCT@": f"{get[0.5]['improvement_pct']:.1f}",
         "@G10_AFTER@": f"{get[1.0]['after_rms']:.4f}",
         "@G10_PCT@": f"{get[1.0]['improvement_pct']:.1f}",
+        **_r240_subs(),
     }
     md = _README_TEMPLATE
     for k, v in subs.items():
@@ -445,6 +541,26 @@ def render_readme(rep: dict, restore: dict) -> Path:
     out = OUT / "README.md"
     out.write_text(md, encoding="utf-8")
     return out
+
+
+def _r240_subs() -> dict:
+    """R240 验证轮 README 占位符（与 render_html 同源取值）。"""
+    rep2 = _load_r240_metrics()
+    cl2 = rep2["closed_loop"]
+    g2 = rep2["closed_loop_grid"][0]
+    cond2 = _r240_matrix_condition()
+    return {
+        "@R240_SHIFT@": f"({int(rep2['shift'][0])},{int(rep2['shift'][1])})",
+        "@R240_RADIUS@": f"{rep2['matrix_radius']:.0f}",
+        "@R240_COND@": f"{cond2:.2f}" if cond2 is not None else "-",
+        "@R240_BEFORE@": f"{g2['before_rms']:.4f}",
+        "@R240_BEFORE_PV@": f"{cl2['before_pv']:.3f}",
+        "@R240_AFTER@": f"{g2['after_rms']:.4f}",
+        "@R240_AFTER_PV@": f"{g2['after_pv']:.3f}",
+        "@R240_PCT@": f"{g2['improvement_pct']:.1f}",
+        "@R240_BEST_ITER@": f"{g2['best_iter']}",
+        "@R240_RATIO@": f"{g2['best_model_ratio']:.3f}",
+    }
 
 
 def export_official_gray_csv(restore: dict) -> Path | None:
@@ -471,6 +587,22 @@ def export_official_gray_csv(restore: dict) -> Path | None:
     return dest
 
 
+def export_official_gray_csv_r240() -> Path | None:
+    """把 R240 验证轮相位盘导出为第二份 SLM 官方格式灰度矫正 CSV。
+
+    与 ``export_official_gray_csv`` 同一契约（Y/X 表头、0..1023 uint16、2π=1023、
+    不烘焙 shift）。R240 相位 CSV 由闭环流程直接落盘到 ``data/slm_corrections/``
+    （无 restore_check 步骤），sidecar 标定波长同为 1064 nm。
+    """
+    phase_rad = np.loadtxt(PHASE_CSV_2, delimiter=",", skiprows=1)[:, 1:]
+    if phase_rad.shape != (1200, 1920):
+        raise ValueError(f"R240 相位 CSV 尺寸须 (1200,1920)，得到 {phase_rad.shape}")
+    gray_offsets = WavefrontCorrection.correction_gray_offsets(phase_rad)
+    dest = ART / "slm_flatness_20261224_official_gray_correction_R240.csv"
+    WavefrontCorrection.save_gray_correction_csv(gray_offsets, dest)
+    return dest
+
+
 def main() -> None:
     FIG.mkdir(parents=True, exist_ok=True)
     ART.mkdir(parents=True, exist_ok=True)
@@ -484,7 +616,8 @@ def main() -> None:
         "grid": fig_gain_grid(),
     }
     gray_csv = export_official_gray_csv(restore)
-    html = render_html(figs, rep, restore, gray_csv)
+    gray_csv_r240 = export_official_gray_csv_r240()
+    html = render_html(figs, rep, restore, gray_csv, gray_csv_r240)
     readme = render_readme(rep, restore)
     print("figures ->", ", ".join(str(p.relative_to(ROOT)) for p in figs.values()))
     print("html    ->", html.relative_to(ROOT))
@@ -492,6 +625,8 @@ def main() -> None:
     print("readme  ->", readme.relative_to(ROOT))
     if gray_csv is not None:
         print("gray_csv ->", gray_csv.relative_to(ROOT))
+    if gray_csv_r240 is not None:
+        print("gray_csv(R240) ->", gray_csv_r240.relative_to(ROOT))
 
 
 if __name__ == "__main__":

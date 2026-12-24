@@ -174,5 +174,68 @@
     "full_scale": "2*pi = 1023 (slm200_constants.get_max_grayscale)",
     "shift_baked": false,
     "source_phase_csv": "data/debug/zernike_correction_20261224/corrections/slm_corr_22030090_1064nm_shift35_95_R300_20261224_100016.csv"
+  },
+  "r240_validation": {
+    "report_json": "data/debug/zernike_correction_20261224/report_20261224_193554.json",
+    "shift": [
+      35,
+      100
+    ],
+    "matrix_radius": 240.0,
+    "gain": 0.8,
+    "leak": 1.0,
+    "before_rms": 0.90763373936145,
+    "after_rms": 0.4112266300424064,
+    "before_pv": 4.193881551424663,
+    "after_pv": 2.516865313053131,
+    "best_iter": 2,
+    "best_model_ratio": 1.092328392377326,
+    "improvement_pct": 54.69244782243135,
+    "condition_number_effective": 4.582288257494019,
+    "history": [
+      {
+        "iter": 0,
+        "rms": 0.90763373936145,
+        "pv": 4.193881551424663,
+        "z_norm": 1.3012842690371353
+      },
+      {
+        "iter": 1,
+        "rms": 0.44879697545302855,
+        "pv": 2.613478814562162,
+        "z_norm": 0.34728890564907394,
+        "pred_z_norm": 0.2659070968588128,
+        "model_ratio": 0.7656653942395291
+      },
+      {
+        "iter": 2,
+        "rms": 0.4049747364883007,
+        "pv": 2.340179512898127,
+        "z_norm": 0.1031894292061238,
+        "pred_z_norm": 0.1127167433150591,
+        "model_ratio": 1.092328392377326
+      },
+      {
+        "iter": 3,
+        "rms": 0.5835872625769198,
+        "pv": 3.6717425882816315,
+        "z_norm": 0.08817701805727225,
+        "pred_z_norm": 0.086186476787408,
+        "model_ratio": 0.9774256227561317
+      }
+    ],
+    "official_gray_csv": {
+      "path": "report/adaptive-optics/slm_flatness_20261224/artifacts/slm_flatness_20261224_official_gray_correction_R240.csv",
+      "format": "SLM Wavefront_correction_Data (Y/X header + row/col index)",
+      "resolution": [
+        1920,
+        1200
+      ],
+      "max_grayscale": 1023,
+      "dtype": "uint16",
+      "full_scale": "2*pi = 1023 (slm200_constants.get_max_grayscale)",
+      "shift_baked": false,
+      "source_phase_csv": "data/slm_corrections/slm_corr_22030090_1064nm_shift35_100_R240_20261224_194138.csv"
+    }
   }
 }

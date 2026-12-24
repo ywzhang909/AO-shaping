@@ -5448,12 +5448,15 @@ REPORTS: dict[str, ReportProvenance] = {
         command="uv run python scripts/slm/generate_slm_flatness_report_20261224.py",
         environment="硬件；闭环数值与相位盘均为 2026-12-24 实机（Thorlabs WFS + Santec SLM #1, 1064nm）测得, 本报告离线渲染自 data/debug/ 已落盘产物, 不再占用设备。",
         note=(
-            "SLM 面型闭环整平最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, leak=1.0）的"
-            "波前/加载相位/收敛/Zernike 系数可视化报告，含自包含 HTML 与数值摘要。"
-            "实测 RMS 0.8508→0.2559λ（官方复测, −69.9%）；最佳相位盘保存并复原校验通过"
-            "（RMS 0.3092λ / PV 3.2279λ）。另导出 SLM 官方格式灰度矫正 CSV"
-            "（2π=1023、不烘焙 shift，可由官方软件载入测试远场光斑），经 round-trip 验证"
-            "（灰度编码公式逐像素一致、回读误差 <0.022 rad）。"
+            "SLM 面型闭环整平报告：最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, "
+            "leak=1.0）波前/加载相位/收敛/Zernike 系数可视化，实测 RMS 0.8508→0.2559λ"
+            "（官方复测, −69.9%），相位盘保存并复原校验通过（RMS 0.3092λ / PV 3.2279λ）；"
+            "另附同日第二轮功能验证轮（R=240px, shift=(35,100)，WFS 瞳径 ×1.15 写回、"
+            "缺光子孔径自动掩码 57/529、矩阵半径取最大，有效列条件数 4.58，"
+            "RMS 0.9076→0.4112λ，−54.7%，不替换最佳轮）。"
+            "含自包含 HTML、数值摘要与两份 SLM 官方格式灰度矫正 CSV"
+            "（最佳轮 + R240 验证轮；2π=1023、不烘焙 shift、与官方软件 "
+            "Wavefront_correction_Data 格式字节兼容）。"
             "诱导数据 gitignored: data/debug/zernike_correction_20261224/。"
         ),
     ),
