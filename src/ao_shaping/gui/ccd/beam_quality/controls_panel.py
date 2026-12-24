@@ -114,9 +114,7 @@ def build_controls_panel(
     owner._apply_btn.setIcon(
         owner.style().standardIcon(QStyle.StandardPixmap.SP_DialogApplyButton)
     )
-    owner._apply_btn.setToolTip(
-        "把左侧曝光值写给当前源 (MiiCam 要重启拉流, 约 10 s)"
-    )
+    owner._apply_btn.setToolTip("把左侧曝光值写给当前源 (MiiCam 要重启拉流, 约 10 s)")
     owner._apply_btn.setAccessibleName("应用曝光")
     owner._apply_btn.setFixedSize(30, 30)
     exposure_row.addWidget(owner._apply_btn, 0)
@@ -132,9 +130,7 @@ def build_controls_panel(
     auto_row = QHBoxLayout()
     auto_row.setSpacing(4)
     owner._auto_check = QCheckBox("自动曝光")
-    owner._auto_check.setToolTip(
-        "闭环调整曝光时间, 使右侧选中的统计量逼近目标灰度"
-    )
+    owner._auto_check.setToolTip("闭环调整曝光时间, 使右侧选中的统计量逼近目标灰度")
     auto_row.addWidget(owner._auto_check, 0)
     owner._auto_stat_combo = QComboBox()
     for label, _key in AUTO_STATISTICS:
@@ -163,8 +159,7 @@ def build_controls_panel(
     owner._avg_spin.setValue(1)
     owner._avg_spin.setSuffix(" 帧")
     owner._avg_spin.setToolTip(
-        "特征计算前先对最近 N 帧求平均: 1 = 不平均; "
-        "帧数越多噪声越低, UI 帧率随之下降"
+        "特征计算前先对最近 N 帧求平均: 1 = 不平均; 帧数越多噪声越低, UI 帧率随之下降"
     )
     average_layout.addWidget(owner._avg_spin)
     layout.addWidget(average_box)
@@ -215,6 +210,30 @@ def build_controls_panel(
     owner._mirror_x_check.toggled.connect(owner._on_orientation_changed)
     owner._mirror_y_check.toggled.connect(owner._on_orientation_changed)
     layout.addWidget(orient_box)
+
+    measure_box = QGroupBox("离线测量与导出")
+    measure_layout = QVBoxLayout(measure_box)
+    measure_layout.setSpacing(4)
+    owner._offline_btn = QPushButton("载入离线图像…")
+    owner._offline_btn.setToolTip(
+        "从文件载入单帧图像做离线分析; 不打开/关闭相机。"
+        "暗帧与像元节距由只读测量配置决定, 默认与实时分析口径一致"
+    )
+    owner._offline_btn.setAccessibleName("载入离线图像")
+    owner._export_result_btn = QPushButton("导出当前结果…")
+    owner._export_result_btn.setToolTip(
+        "把当前帧的指标、半高椭圆、剖面高斯拟合与口径/曝光/时间戳导出为 JSON 或 CSV"
+    )
+    owner._export_result_btn.setAccessibleName("导出当前分析结果")
+    owner._radial_btn = QPushButton("径向/圆环剖线")
+    owner._radial_btn.setCheckable(True)
+    owner._radial_btn.setToolTip(
+        "打开独立窗口显示径向环能量剖线与圆环方位角分布 (不影响既有 X/Y 剖面)"
+    )
+    owner._radial_btn.setAccessibleName("径向圆环剖线窗口")
+    for btn in (owner._offline_btn, owner._export_result_btn, owner._radial_btn):
+        measure_layout.addWidget(btn)
+    layout.addWidget(measure_box)
 
     hint_row = QHBoxLayout()
     hint_row.setSpacing(4)
@@ -283,6 +302,10 @@ def build_controls_panel(
     owner._auto_stat_combo.currentIndexChanged.connect(owner._on_auto_stat_changed)
     owner._avg_spin.valueChanged.connect(owner._on_average_changed)
     owner._snapshot_btn.clicked.connect(owner.save_snapshot)
+    # clicked 带 checked 参数, 用 lambda 丢掉, 避免被当成路径
+    owner._offline_btn.clicked.connect(lambda: owner.load_offline_image())
+    owner._export_result_btn.clicked.connect(lambda: owner.export_result())
+    owner._radial_btn.toggled.connect(owner._toggle_radial_window)
     owner._scope_hint.clicked.connect(owner._show_scope_help)
     return panel
 

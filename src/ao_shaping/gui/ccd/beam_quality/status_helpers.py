@@ -46,6 +46,8 @@ INFO_ROWS: tuple[tuple[str, str], ...] = (
     ("fps", "源帧率"),
     ("dropped", "丢弃帧"),
     ("center_spread", "四法定心差"),
+    ("background", "背景来源"),
+    ("scale", "光斑尺度"),
 )
 
 CENTER_SPREAD_TOOLTIP = (
@@ -237,9 +239,7 @@ def build_capture_roi_controls(
     roi_form = QFormLayout(roi_widget)
     roi_form.setContentsMargins(8, 6, 8, 6)
     roi_enable = QCheckBox("启用开窗 (关闭则全幅)")
-    roi_enable.setToolTip(
-        "勾选后按下面的尺寸/偏移打开相机; 不勾选则保持设备现有开窗"
-    )
+    roi_enable.setToolTip("勾选后按下面的尺寸/偏移打开相机; 不勾选则保持设备现有开窗")
     roi_form.addRow(roi_enable)
 
     conservative = RoiConstraintSet.conservative()
@@ -443,9 +443,9 @@ class BeamQualityStatusMixin:
         self._error_rendered_at = now
         self._error_key = (title, message)
         if not same:
-            logger.opt(
-                exception=exc if isinstance(exc, BaseException) else None
-            ).error("运行错误[{}]: {}", title, message)
+            logger.opt(exception=exc if isinstance(exc, BaseException) else None).error(
+                "运行错误[{}]: {}", title, message
+            )
         return count
 
     def _clear_error(self) -> None:

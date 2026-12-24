@@ -55,6 +55,7 @@ from ao_shaping.gui.ccd.beam_quality.analyzer import (
     CENTER_SPREAD_TOLERANCE_PX,
     DEFAULT_CENTER_METHOD,
     FrameMetrics,
+    SaturationEventTracker,
     analyze_frame,
     apply_orientation,
     bin_2x2,
@@ -77,6 +78,9 @@ from ao_shaping.gui.ccd.beam_quality.frame_source import (
     SimBeamSource,
 )
 from ao_shaping.gui.ccd.beam_quality.profile_widget import ProfileWidget
+from ao_shaping.gui.ccd.beam_quality.measurement_actions import (
+    BeamQualityMeasurementMixin,
+)
 from ao_shaping.gui.ccd.beam_quality.status_helpers import (
     ACQ_ERROR,
     ACQ_IDLE,
@@ -162,7 +166,7 @@ SOURCE_KINDS: tuple[tuple[str, str], ...] = (
 DEFAULT_EXPOSURE_MS = 20.0
 
 
-class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
+class BeamQualityApp(BeamQualityMeasurementMixin, BeamQualityStatusMixin, QMainWindow):
     """光束质量分析主窗口。"""
 
     POLL_INTERVAL_MS = 33  # ~30 Hz 取帧
@@ -184,6 +188,8 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
         #: 最近一次打开过的源名 (关闭后状态栏仍能说清是哪个源停了)
         self._last_source_desc = ""
         self._buffer = TrendBuffer(maxlen=self.TREND_MAXLEN)
+        #: 原始帧的单帧饱和事件追踪器 (与多帧平均后的 sat_ratio 并列)
+        self._saturation_tracker = SaturationEventTracker()
         self._last_frame: np.ndarray | None = None
         #: 最新一帧的采集时刻 (源侧 monotonic 时钟), 自动曝光用它判断反馈是否够新
         self._last_frame_ts = 0.0
@@ -244,6 +250,7 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
         self._jobs: set[_Job] = set()
 
         self._build_ui()
+        self._init_measurement()
         self._set_controls_enabled(True)
 
         self._poll_timer = QTimer(self)
@@ -456,9 +463,7 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
             )
             errors: list[str] = []
             if not valid_roi(roi, RoiConstraintSet.conservative(), errors):
-                self.statusBar().showMessage(
-                    f"开窗参数非法: {'；'.join(errors)}", 8000
-                )
+                self.statusBar().showMessage(f"开窗参数非法: {'；'.join(errors)}", 8000)
                 return
             # 驱动 reset_window 的中心 = offset + size//2, 与 get_window 约定互逆
             window_size = (roi.width, roi.height)
@@ -508,6 +513,7 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
             self._last_analysis_error = None
             self._last_view = None
             self._averager.reset()
+            self._saturation_tracker.reset()
             self._clear_error()
             self._set_acq_state(ACQ_WAITING, self._source_descriptor())
             self._poll_timer.start()  # interval 已按 _render_active 设好 (隐藏页 1 Hz)
@@ -525,10 +531,7 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
                 applied = getattr(source, "applied_window", None)
                 if applied is not None:
                     (_aw, _ah), (_acx, _acy) = applied
-                    window_note = (
-                        f" | 生效开窗 {_aw}×{_ah} "
-                        f"(中心 {_acx},{_acy})"
-                    )
+                    window_note = f" | 生效开窗 {_aw}×{_ah} (中心 {_acx},{_acy})"
                 else:
                     window_note = " | 开窗已请求, 设备未回读生效值"
             self.statusBar().showMessage(
@@ -553,6 +556,7 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
         # 但状态栏与画面角标都会写明"非实时", 不会把旧帧当成实时流。
         self._last_frame_ts = 0.0
         self._averager.reset()
+        self._saturation_tracker.reset()
         self._reset_info()
         self._confidence_label.setText("测量可信度: —（采集已停止，画面为最后一帧）")
         self._set_acq_state(ACQ_STOPPED, f"非实时 · {stopped_desc}".strip())
@@ -614,7 +618,9 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
                     self._set_exposure_hint(
                         f"生效曝光: —（请求 {request:.3f} ms 未生效，读数不可用）"
                     )
-                self.statusBar().showMessage(f"设置曝光失败: {_error_text(payload)}", 8000)
+                self.statusBar().showMessage(
+                    f"设置曝光失败: {_error_text(payload)}", 8000
+                )
                 return
             applied = float(payload)
             self._exposure_applied_ms = applied if math.isfinite(applied) else None
@@ -635,6 +641,7 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
             # 并记下切换时刻 —— 自动曝光只接受此后的新帧当反馈。
             self._exposure_applied_at = time.monotonic()
             self._averager.reset()
+            self._saturation_tracker.reset()
             self._last_view = None
             self.statusBar().showMessage(f"曝光已设为 {applied:.3f} ms", 4000)
 
@@ -700,11 +707,11 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
             return
         # 目标灰度按 MONO8 (0-255) 录入, 必须换算到当前帧的生效满量程: 直接拿
         # 200 去比 MONO12 的 raw counts 会把画面拉到 4.9% 相对亮度。
-        frame_full_scale = full_scale(
-            frame, getattr(source, "_cam", None)
-        )
+        frame_full_scale = full_scale(frame, getattr(source, "_cam", None))
         try:
-            target = target_counts(float(self._auto_target_spin.value()), frame_full_scale)
+            target = target_counts(
+                float(self._auto_target_spin.value()), frame_full_scale
+            )
         # policy: 满量程读不出来时本周期不动相机, 等下一帧
         except ValueError:
             return
@@ -784,6 +791,13 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
             self._render_acq_label()
             return
         img, timestamp = drained
+        # 单帧饱和事件在平均前按原生帧统计, 避免多帧平均把偶发饱和稀释掉
+        try:
+            self._saturation_tracker.update(
+                img, full_scale(img, getattr(source, "_cam", None))
+            )
+        except (TypeError, ValueError) as exc:
+            logger.opt(exception=exc).warning("单帧饱和统计跳过一帧")
         self._last_frame = img
         # 首帧到达时即时解锁快照; 不必等下一次源状态切换。
         self._snapshot_btn.setEnabled(not self._busy)
@@ -809,12 +823,17 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
             if self._render_active:
                 self._update_center_spread(metrics)
                 self._update_confidence(metrics)
+                self._update_measurement_readouts(metrics)
+                self._update_radial(oriented, metrics)
                 self._video.set_frame(oriented, metrics, source.fps)
                 self._profile.update_metrics(metrics)
             # 隐藏页仍以 1 Hz 写趋势缓冲, 不重绘任何控件。
             now = time.time()
             if now - self._last_append_ts >= self.TREND_SAMPLE_INTERVAL_S:
-                self._buffer.append(now, metrics)
+                values = metrics.as_scalars()
+                values["sat_max"] = self._saturation_tracker.max_ratio
+                values["sat_events"] = float(self._saturation_tracker.event_count)
+                self._buffer.append(now, values)
                 self._last_append_ts = now
 
         self._processed += 1
@@ -952,6 +971,12 @@ class BeamQualityApp(BeamQualityStatusMixin, QMainWindow):
             )
         if self._auto_exposure:
             notes.append(self._auto_hint or "自动曝光: 等待画面…")
+        sat_events = self._saturation_tracker.event_count
+        if sat_events:
+            notes.append(
+                f"单帧饱和事件 {sat_events} 帧 / 最近窗口峰值 "
+                f"{self._saturation_tracker.max_ratio * 100:.2f}%"
+            )
         self._info_label.setText(" · ".join(notes))
         self._info_label.setVisible(bool(notes))
         self._stats_label.setText(

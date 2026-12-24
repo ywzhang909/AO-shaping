@@ -25,6 +25,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -157,6 +158,16 @@ class FrameMetrics:
             "semi_minor": (
                 float(ellipse.semi_minor) if ellipse is not None else float("nan")
             ),
+            # 半高包围椭圆的方位角与椭圆度 (semi_minor / semi_major, 非 D4σ);
+            # 空椭圆或退化半轴输出 NaN
+            "angle_deg": (
+                float(ellipse.angle_deg) if ellipse is not None else float("nan")
+            ),
+            "ellipticity": (
+                float(ellipse.semi_minor / ellipse.semi_major)
+                if ellipse is not None and ellipse.semi_major > 0.0
+                else float("nan")
+            ),
             # 一维高斯拟合的 σ (px): 半径的高斯口径由它换算; 拟合失败时 NaN 跳过
             "sigma_x": (
                 float(self.x_fit.sigma) if self.x_fit is not None else float("nan")
@@ -207,9 +218,7 @@ class FrameMetrics:
                 for method, center in self.centers.items()
             },
             center_spread_px=(
-                None
-                if self.center_spread_px is None
-                else self.center_spread_px * scale
+                None if self.center_spread_px is None else self.center_spread_px * scale
             ),
         )
 
@@ -335,6 +344,80 @@ def apply_orientation(
         out = out[:, ::-1]
     # 切片视图不是 C 连续; 后续 scipy 标签/均值都要求连续内存, 这里统一成一份
     return np.ascontiguousarray(out)
+
+
+def _saturation_threshold(full_scale: float | None) -> float:
+    """归一化饱和阈值; ``None`` 保留兼容值 255.0, 非法值抛 ``ValueError``。"""
+    if full_scale is None:
+        return 255.0
+    try:
+        threshold = float(full_scale)
+    except (TypeError, ValueError):
+        threshold = float("nan")
+    if not (np.isfinite(threshold) and threshold > 0.0):
+        raise ValueError("full_scale 必须是有限正值")
+    return threshold
+
+
+def saturation_ratio(img: np.ndarray, full_scale: float | None = None) -> float:
+    """单帧饱和占比: 达到生效满量程的像素数 / 总像素数。
+
+    与 :func:`analyze_frame` 的 ``sat_ratio`` 完全同口径 (同一阈值、同一短路
+    判据), 供多帧平均前逐帧统计瞬时饱和事件; 不做任何平均或平滑。
+    """
+    threshold = _saturation_threshold(full_scale)
+    arr = _as_2d(img)
+    if arr.size == 0:
+        raise ValueError("空画面无法统计饱和占比")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("画面含 NaN/Inf, 无法统计饱和占比")
+    peak = float(arr.max())
+    if peak < threshold:
+        return 0.0
+    return float(np.count_nonzero(arr >= threshold) / arr.size)
+
+
+#: 单帧饱和事件统计的默认最近窗口长度 (原始帧数)
+SATURATION_EVENT_WINDOW_FRAMES = 30
+
+
+class SaturationEventTracker:
+    """按原始帧统计单帧饱和事件, 与多帧平均后的 ``sat_ratio`` 并列。
+
+    多帧平均会把偶发的一帧满量程稀释掉, 因此本追踪器在平均之前逐帧调用
+    :func:`saturation_ratio`, 在最近 ``window_frames`` 帧内保留:
+
+    * ``max_ratio``: 单帧最大饱和占比 (``sat_max``);
+    * ``event_count``: 出现单帧饱和 (占比 > 0) 的帧数 (``sat_events``)。
+
+    窗口滑出后旧事件自动作废, 不做跨窗口无限累计; 窗口长度 1 时等价于上一帧。
+    """
+
+    def __init__(self, window_frames: int = SATURATION_EVENT_WINDOW_FRAMES) -> None:
+        if window_frames < 1:
+            raise ValueError("window_frames 必须为正整数")
+        self._ratios: deque[float] = deque(maxlen=int(window_frames))
+
+    @property
+    def max_ratio(self) -> float:
+        """最近窗口内单帧最大饱和占比; 尚无样本时 NaN。"""
+        return max(self._ratios) if self._ratios else float("nan")
+
+    @property
+    def event_count(self) -> int:
+        """最近窗口内出现单帧饱和的帧数。"""
+        return sum(1 for ratio in self._ratios if ratio > 0.0)
+
+    def update(
+        self, img: np.ndarray, full_scale: float | None = None
+    ) -> tuple[float, int]:
+        """纳入一帧原始画面, 返回 (最近窗口最大占比, 最近窗口事件数)。"""
+        self._ratios.append(saturation_ratio(img, full_scale))
+        return self.max_ratio, self.event_count
+
+    def reset(self) -> None:
+        """清空窗口 (关闭帧源 / 改曝光时调用, 避免旧曝光事件残留)。"""
+        self._ratios.clear()
 
 
 def _background_estimate(arr: np.ndarray) -> float:
@@ -506,16 +589,7 @@ def analyze_frame(
             ``img`` 本身就是原生帧 (默认, 保持旧行为)。
     """
     _validate_center_method(center_method)
-    if full_scale is None:
-        sat_threshold = 255.0
-    else:
-        # 先统一转 float, 非数值/非有限/非正一律落到同一判据 (单一错误出口)
-        try:
-            sat_threshold = float(full_scale)
-        except (TypeError, ValueError):
-            sat_threshold = float("nan")
-        if not (np.isfinite(sat_threshold) and sat_threshold > 0.0):
-            raise ValueError("full_scale 必须是有限正值")
+    sat_threshold = _saturation_threshold(full_scale)
 
     arr = _as_2d(img)
     if arr.size == 0:

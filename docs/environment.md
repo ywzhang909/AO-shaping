@@ -114,6 +114,7 @@ Python 之前设好；路径解析器变量与 `SLM_MODELS_DIR` 则在调用时�
 | `AO_SKIP_CUBLAS_PRELOAD` | `src/ao_shaping/_cublas_preload.py` (`import cupy` 之前, 经 `utils/image/spots_calc.py` 与 `drivers/sim/_oopao_compat.py`) | 未设 ⇒ 照常钉住 | 置任意非空值即跳过「把 `cublas`/`cublasLt` 两个裸名钉到同一个自洽 build」的预载; 只在排查 Windows torch/CuPy CUDA 冲突或量 import 成本时用 — 后果见下方 §cuBLAS DLL 与 PATH |
 | `DUAL_SPOT_FSM_LOG_LEVEL` | `scripts/generate_dual_spot_fsm_centroid_rate_report.py` | `INFO` | 双光斑快反质心速率基准报告的日志级别; 透传给 `configure_logging` |
 | `WINDIR` | `src/ao_shaping/gui/dual_spot_fsm/theme.py` | `C:\Windows` | Windows 目录; 仅用于在离屏字体库为空时拼接候选字体文件路径 (`Fonts/msyh.ttc`, `Fonts/consola.ttf`), 平台自带变量, 不读它也能正常显示 |
+| `AO_BEAM_QUALITY_MEASUREMENT_CONFIG` | `src/ao_shaping/gui/ccd/beam_quality/measurement.py` (`load_measurement_config()`, 主窗口启动时读取) | 未设 ⇒ 默认配置 (不减暗帧、无像元节距, 与既有分析口径一致) | 光束质量离线测量的只读 JSON 配置路径; 字段 `pixel_pitch_um` (像元节距 μm/px)、`use_dark` (是否启用暗场)、`dark_frame` (暗帧文件路径, 相对路径相对配置文件所在目录); 仅作用于离线文件加载, 不影响实时相机采集 |
 
 平台自带变量 (`COMPUTERNAME`, `USERPROFILE`, `XDG_DATA_HOME`) 也被驱动用来定位配置落盘位置,
 但它们由操作系统提供而非本仓定义, 因此不列入上表, 并在该守卫里被显式豁免。

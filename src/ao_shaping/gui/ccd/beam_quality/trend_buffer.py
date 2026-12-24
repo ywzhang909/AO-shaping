@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import csv
+import math
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
@@ -15,8 +16,8 @@ from typing import Any, Iterable
 
 from loguru import logger
 
-# 与 analyzer.FrameMetrics.as_scalars() 的键一致
-SCALAR_KEYS: tuple[str, ...] = (
+# 与 analyzer.FrameMetrics.as_scalars() 的键一致; 前 10 列为历史列, 顺序不变
+LEGACY_SCALAR_KEYS: tuple[str, ...] = (
     "max",
     "mean",
     "std",
@@ -29,8 +30,42 @@ SCALAR_KEYS: tuple[str, ...] = (
     "sigma_x",
     "sigma_y",
 )
+#: 新增列一律追加在历史列之后, 保证旧 CSV 的列序与既有数值断言不变。
+#: angle_deg / ellipticity 为半高包围椭圆口径 (非 D4σ), 属于 FrameMetrics.as_scalars()。
+OPTIONAL_SCALAR_KEYS: tuple[str, ...] = (
+    "angle_deg",
+    "ellipticity",
+)
+SCALAR_KEYS: tuple[str, ...] = LEGACY_SCALAR_KEYS + OPTIONAL_SCALAR_KEYS
+#: 应用层按原始帧独立统计的瞬时饱和事件 (与平均后 sat_ratio 并列, 不互相替代)。
+EVENT_KEYS: tuple[str, ...] = ("sat_max", "sat_events")
+#: 趋势缓冲与 CSV 的完整列集合 (标量字段 + 饱和事件字段)。
+TREND_KEYS: tuple[str, ...] = SCALAR_KEYS + EVENT_KEYS
+OPTIONAL_DEFAULTS: dict[str, float] = {
+    "angle_deg": float("nan"),
+    "ellipticity": float("nan"),
+    "sat_max": float("nan"),
+    "sat_events": 0.0,
+}
 
-CSV_HEADER: tuple[str, ...] = ("t_iso", "t_rel_s", *SCALAR_KEYS)
+CSV_HEADER: tuple[str, ...] = ("t_iso", "t_rel_s", *TREND_KEYS)
+
+#: 趋势 CSV 各列口径说明 (写入导出文件的注释头, 明确半轴/全宽/瞬时饱和口径)
+CSV_COLUMN_NOTES: tuple[str, ...] = (
+    "t_iso=采样时刻 (ISO8601 本地时间)",
+    "t_rel_s=相对首样本的秒数",
+    "max/mean/std=灰度 (px 计数, 无绝对功率标定)",
+    "cx/cy=定心坐标 (px, 默认椭圆拟合中心)",
+    "sat_ratio=平均后画面的饱和占比 (无量纲)",
+    "semi_major/semi_minor=半高包围椭圆半轴 (px, 二阶矩口径, 非 D4σ)",
+    "sigma_x/sigma_y=过中心剖面一维高斯拟合 σ (px)",
+    "angle_deg=半高包围椭圆方位角 (°, 瞬时值, 跨 ±90° 不做均值)",
+    "ellipticity=半高包围椭圆度 semi_minor/semi_major (无量纲, 非 D4σ)",
+    "sat_max=最近窗口内单帧最大饱和占比 (无量纲, 瞬时事件统计)",
+    "sat_events=最近窗口内单帧饱和事件累计次数",
+    "趋势图 fwhm=高斯全宽均值 2.3548σ; e2=高斯 1/e² 半宽均值 2σ (旧键公式不变);",
+    "新增 fwhm_half=高斯半高半宽均值 1.1774σ; e2_full=高斯 1/e² 全宽均值 4σ",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,18 +83,31 @@ class TrendSample:
     semi_minor: float
     sigma_x: float
     sigma_y: float
+    # 新增可选列: 缺省值见 OPTIONAL_DEFAULTS, 兼容旧 CSV/旧调用方
+    angle_deg: float = float("nan")
+    ellipticity: float = float("nan")
+    sat_max: float = float("nan")
+    sat_events: float = 0.0
 
     def as_dict(self) -> dict[str, float]:
-        return {key: float(getattr(self, key)) for key in SCALAR_KEYS}
+        return {key: float(getattr(self, key)) for key in TREND_KEYS}
 
 
 def _coerce_scalars(values: Any) -> dict[str, float]:
-    """接受 dict 或带 ``as_scalars()`` 的对象 (如 FrameMetrics)。"""
+    """接受 dict 或带 ``as_scalars()`` 的对象 (如 FrameMetrics)。
+
+    历史 10 列必填; 新增列缺省时补 ``OPTIONAL_DEFAULTS``, 因此旧 CSV 解析
+    与旧调用方 (只给历史列) 仍可直接使用。
+    """
     source = values.as_scalars() if hasattr(values, "as_scalars") else values
-    missing = [key for key in SCALAR_KEYS if key not in source]
+    missing = [key for key in LEGACY_SCALAR_KEYS if key not in source]
     if missing:
         raise KeyError(f"趋势采样缺少字段: {missing}")
-    return {key: float(source[key]) for key in SCALAR_KEYS}
+    result = {
+        key: float(source.get(key, OPTIONAL_DEFAULTS.get(key, float("nan"))))
+        for key in TREND_KEYS
+    }
+    return result
 
 
 class TrendBuffer:
@@ -161,36 +209,53 @@ class TrendBuffer:
 
     def iter_scalars(self, key: str) -> Iterable[float]:
         """按字段迭代全部样本 (方便画图前做统计)。"""
-        if key not in SCALAR_KEYS:
-            raise KeyError(f"未知字段 {key!r}, 可选: {SCALAR_KEYS}")
+        if key not in TREND_KEYS:
+            raise KeyError(f"未知字段 {key!r}, 可选: {TREND_KEYS}")
         return (float(getattr(sample, key)) for sample in self._samples)
 
     # ---------------------------------------------------------------- 导出
     def export_csv(self, path: str | Path) -> Path:
-        """导出为 CSV (列见 :data:`CSV_HEADER`, 含椭圆半轴与高斯拟合 σ)。"""
+        """导出为 CSV (列见 :data:`CSV_HEADER`, 含椭圆方位角/椭圆度与饱和事件)。
+
+        NaN 写成空单元格 (便于表格软件识别为缺失值), 历史列格式与列序保持不变。
+        """
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh)
             writer.writerow(CSV_HEADER)
             for sample in self._samples:
+                data = sample.as_dict()
                 writer.writerow(
                     [
                         datetime.fromtimestamp(sample.timestamp).isoformat(
                             timespec="milliseconds"
                         ),
                         f"{self.relative_time(sample):.3f}",
-                        f"{sample.max:.3f}",
-                        f"{sample.mean:.3f}",
-                        f"{sample.std:.3f}",
-                        f"{sample.cx:.2f}",
-                        f"{sample.cy:.2f}",
-                        f"{sample.sat_ratio:.6f}",
-                        f"{sample.semi_major:.3f}",
-                        f"{sample.semi_minor:.3f}",
-                        f"{sample.sigma_x:.3f}",
-                        f"{sample.sigma_y:.3f}",
+                        *(format_csv_scalar(key, data[key]) for key in TREND_KEYS),
                     ]
                 )
         logger.info("趋势 CSV 已导出: {} ({} 条)", target, len(self._samples))
         return target
+
+
+def format_csv_scalar(key: str, value: float) -> str:
+    """按列格式化标量; NaN/Inf 输出空单元格, 其余沿用既有精度。"""
+    number = float(value)
+    if not math.isfinite(number):
+        return ""
+    if key in ("cx", "cy"):
+        return f"{number:.2f}"
+    if key == "sat_ratio":
+        return f"{number:.6f}"
+    if key == "sat_events":
+        return f"{number:.0f}"
+    return f"{number:.3f}"
+
+
+def prepend_csv_notes(path: str | Path) -> None:
+    """在已导出的趋势 CSV 顶部补写列口径说明注释行 (以 ``# `` 开头)。"""
+    target = Path(path)
+    content = target.read_text(encoding="utf-8")
+    header = "\n".join(f"# {note}" for note in CSV_COLUMN_NOTES) + "\n"
+    target.write_text(header + content, encoding="utf-8")
