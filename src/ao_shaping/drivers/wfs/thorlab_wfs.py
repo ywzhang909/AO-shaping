@@ -44,6 +44,18 @@ from ao_shaping.utils.io import paths
 from ao_shaping.utils.io.device_config import ConfigHandler, DeviceParam, param
 from ao_shaping.utils.io.file import ROOT_DIR as PROJECT_ROOT
 
+@dataclass(frozen=True)
+class _InstrumentInfo:
+    """WFS SDK 枚举到的单个设备条目。"""
+
+    index: int
+    device_code: int
+    name: str
+    serial: str
+    resource: bytes
+    in_use: bool
+
+
 WFS_DEBUG_MODE = os.environ.get("WFS_DEBUG", "0") == "1"
 
 EXP_TIME_LOW = 0.002
@@ -441,6 +453,88 @@ class ThorlabWFS(BaseWFS):
 
     # ==================== Device 基类覆写 ====================
 
+    def _enumerate_instruments(self) -> list[_InstrumentInfo]:
+        """枚举 SDK 仪器列表 (可能含非 WFS 的 USB 设备)。"""
+        count = c_int32()
+        res = self._lib.WFS_GetInstrumentListLen(VI_NULL(), byref(count))
+        if res:
+            self.handle_error(res)
+            return []
+        out: list[_InstrumentInfo] = []
+        for idx in range(count.value):
+            device_code = ViInt32()
+            in_use = ViInt32()
+            name_buf = create_string_buffer(256)
+            sn_buf = create_string_buffer(256)
+            rsrc_buf = create_string_buffer(256)
+            res = self._lib.WFS_GetInstrumentListInfo(
+                VI_NULL(),
+                ViInt32(idx),
+                byref(device_code),
+                byref(in_use),
+                name_buf,
+                sn_buf,
+                rsrc_buf,
+            )
+            if res or not rsrc_buf.value:
+                continue
+            out.append(
+                _InstrumentInfo(
+                    index=idx,
+                    device_code=device_code.value,
+                    name=name_buf.value.decode("utf8", "replace"),
+                    serial=sn_buf.value.decode("utf8", "replace"),
+                    resource=rsrc_buf.value,
+                    in_use=bool(in_use.value),
+                )
+            )
+        return out
+
+    def _connect_instrument(self) -> None:
+        """枚举并连接首个可用的真实 WFS。
+
+        SDK 列表可能混入非 WFS 设备 (如 EEPROM 校准数据无效的 DCU camera);
+        固定取列表第 0 项会让 ``WFS_init`` 失败并在 ``WFS_ConfigureCam`` 触发
+        access violation。按名称/序列号排序并逐个尝试初始化。
+        """
+        instruments = self._enumerate_instruments()
+        if not instruments:
+            raise WfsError("No Thorlabs WFS instrument found")
+
+        wanted = self.device_id.strip().lower()
+
+        def rank(info: _InstrumentInfo) -> tuple[int, int]:
+            text = f"{info.name} {info.serial} {info.resource.decode('utf8', 'replace')}".lower()
+            hit = bool(wanted and wanted in text)
+            return (0 if hit else (1 if "wfs" in info.name.lower() else 2), info.index)
+
+        free = [i for i in sorted(instruments, key=rank) if not i.in_use]
+        if not free:
+            raise WfsError("Wavefront sensor currently in use.... closing program")
+
+        errors: list[str] = []
+        for info in free:
+            handle = c_ulong(0)
+            rsrc_buf = create_string_buffer(256)
+            rsrc_buf.value = info.resource
+            res = self._lib.WFS_init(
+                rsrc_buf, c_bool(False), c_bool(True), byref(handle)
+            )
+            if res == 0 and handle.value:
+                self._instrument_handle = handle
+                self.device_name = info.name
+                self.serial_num = info.serial
+                self._wfs_instrument_index = ViInt32(info.device_code)
+                logger.info(
+                    f"Connected to {info.name} with Serial Number {info.serial}"
+                )
+                return
+            msg = create_string_buffer(256)
+            self._lib.WFS_error_message(handle, res, byref(msg))
+            errors.append(f"{info.name} ({info.serial}): {msg.value.decode('utf8', 'replace')}")
+            logger.warning(f"WFS_init failed on {info.name} ({info.serial}): {errors[-1]}")
+        raise WfsError("WFS_init failed for all candidates: " + "; ".join(errors))
+
     def open(self) -> None:
         """打开 WFS 设备连接并完成初始化。
 
@@ -448,38 +542,7 @@ class ThorlabWFS(BaseWFS):
             ConnectionError: WFS 已被占用, 或初始化失败。
         """
         self._set_state(DeviceState.CONNECTING)
-
-        device_in_use = ViInt32()
-        device_name = create_string_buffer(256)
-        serial_number = create_string_buffer(256)
-        resource_name = create_string_buffer(256)
-        res = self._lib.WFS_GetInstrumentListInfo(
-            VI_NULL(),
-            ViInt32(0),
-            byref(self._wfs_instrument_index),
-            byref(device_in_use),
-            device_name,
-            serial_number,
-            resource_name,
-        )
-        if res:
-            self.handle_error(res)
-            return
-
-        # 检查 WFS 是否被占用, 未被占用则连接设备
-        # Explicit raise, not `assert`: `python -O` strips asserts, and a
-        # WFS held by another process must not be opened half-connected.
-        if device_in_use:
-            raise WfsError("Wavefront sensor currently in use.... closing program")
-
-        self._lib.WFS_init(
-            resource_name, c_bool(False), c_bool(True), byref(self._instrument_handle)
-        )
-        self.device_name = str(device_name.value, encoding="utf8")
-        self.serial_num = str(serial_number.value, encoding="utf8")
-        logger.info(
-            f"Connected to {self.device_name} with Serial Number {self.serial_num}"
-        )
+        self._connect_instrument()
 
         # 加载配置 (init 参数优先, 其次取配置值)
         config = self.load_config()
@@ -936,7 +999,8 @@ class ThorlabWFS(BaseWFS):
         - **filename** = ``WFS_{serial}_{mla_name}_{res_index}``
         - 若无法确定 MLA 名称 (``WFS_GetMlaData`` 失败), 文件名中用 ``"unknown"`` 兜底。
         - 若 DLL 保存后在预期路径下找不到文件名, 就在参考目录里搜索任意
-          ``WFS_{serial}_*.ref`` 文件作为兜底。
+          ``WFS*{serial}*.ref`` 文件作为兜底 (WFS20 设备 DLL 写出的文件名
+          带 ``WFS20_`` 前缀, 与 ``_get_ref_filename`` 的 ``WFS_`` 不同)。
         - DLL 管理的那份副本在下一次保存时可能被静默覆盖; 带时间戳的备份保留历史。
 
         参数:
@@ -978,8 +1042,9 @@ class ThorlabWFS(BaseWFS):
             )
             candidates = []
             if ref_dir.exists():
-                pattern = f"WFS_{self.serial_num}_*.ref"
-                candidates = sorted(ref_dir.glob(pattern))
+                pattern = f"WFS*{self.serial_num}*.ref"
+                candidates = sorted(ref_dir.glob(pattern),
+                                    key=lambda p: p.stat().st_mtime, reverse=True)
             if candidates:
                 src_path = candidates[0]
                 logger.info(f"Found alternative reference file: {src_path}")
