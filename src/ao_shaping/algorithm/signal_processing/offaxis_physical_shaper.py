@@ -50,7 +50,13 @@ class OffAxisPhysicalShaper:
         fft_size: int = 512,
         device: str | None = None,
         use_cuda_graph: bool = True,
+        roi_size: tuple[int, int] | None = None,
+        eval_size: tuple[int, int] | None = None,
+        patch_slm_px: int | None = None,
+        psf_sigma_px: float = 1.5,
     ) -> None:
+        if roi_size is not None:
+            calibration = calibration.with_roi(roi_size)
         self.calibration = calibration
         self.device = torch.device(
             device if device is not None else ("cuda" if torch.cuda.is_available() else "cpu")
@@ -64,9 +70,16 @@ class OffAxisPhysicalShaper:
         self.carrier_fx = calibration.carrier_fx_cyc_per_px
         self.carrier_fy = calibration.carrier_fy_cyc_per_px
         self.roi_w, self.roi_h = calibration.roi_size
-        self.patch_slm_px = max(512, int(2.4 * self.pupil_radius // 32 * 32))
+        if patch_slm_px is None:
+            self.patch_slm_px = max(512, int(2.4 * self.pupil_radius // 32 * 32))
+        else:
+            self.patch_slm_px = int(patch_slm_px)
+        if self.patch_slm_px <= 0:
+            raise ValueError(f"patch_slm_px 必须为正: {patch_slm_px!r}")
         self.ctrl_grid = int(ctrl_grid)
         self.fft_size = int(fft_size)
+        if self.ctrl_grid <= 0 or self.fft_size <= 0:
+            raise ValueError(f"ctrl_grid/fft_size 必须为正: {ctrl_grid!r}, {fft_size!r}")
         self.slm_step = float(self.patch_slm_px) / float(self.ctrl_grid)
 
         half = self.patch_slm_px / 2.0
@@ -110,9 +123,13 @@ class OffAxisPhysicalShaper:
         self._aberration_coeffs = torch.zeros(5, dtype=torch.float32, device=self.device)
         self._aberration_phase_t = torch.zeros_like(self.mask_t)
         self._amp_eff_t = self._amp_base_t.clone()
-        self.psf_sigma_px = 1.5
-        self.eval_h = 128
-        self.eval_w = 128
+        self.psf_sigma_px = float(psf_sigma_px)
+        if eval_size is None:
+            self.eval_w, self.eval_h = 128, 128
+        else:
+            if len(eval_size) != 2 or int(eval_size[0]) <= 0 or int(eval_size[1]) <= 0:
+                raise ValueError(f"eval_size 必须为正的 (width, height): {eval_size!r}")
+            self.eval_w, self.eval_h = int(eval_size[0]), int(eval_size[1])
         self._inv_n_roi = 1.0 / float(self.eval_h * self.eval_w)
 
         self._gauss_cache: dict[tuple[float, str], tuple[torch.Tensor, torch.Tensor, int]] = {}
@@ -250,7 +267,7 @@ class OffAxisPhysicalShaper:
         return self._aberration_phase_t
 
     def forward_roi_128(self, ctrl_phase: torch.Tensor) -> torch.Tensor:
-        """离轴物理衍射前向传播（返回归一化 128×128 ROI 强度）。"""
+        """离轴物理衍射前向传播（返回归一化 eval 尺寸 ROI 强度；方法名保留兼容）。"""
         total_p = (ctrl_phase + self._aberration_phase_t) * self.mask_t
         field = torch.polar(self._amp_eff_t, total_p)
         spec = torch.fft.fft2(field, s=(self.fft_size, self.fft_size), norm="ortho")
@@ -480,7 +497,7 @@ class OffAxisPhysicalShaper:
     @torch.no_grad()
     def phase_preview_128(self, ctrl_phase: torch.Tensor) -> np.ndarray:
         wrapped = torch.remainder(ctrl_phase.detach(), float(2.0 * np.pi)) * self.mask_t
-        p128 = F.interpolate(wrapped[None, None], size=(128, 128), mode="area")[0, 0]
+        p128 = F.interpolate(wrapped[None, None], size=(self.eval_h, self.eval_w), mode="area")[0, 0]
         return np.ascontiguousarray(p128.cpu().numpy(), dtype=np.float32)
 
     def update_effective_target_citl_gpu(

@@ -304,3 +304,241 @@ def test_session_wakes_immediately_from_hold_and_reuses_shape_cache() -> None:
     revisit = [e for e in events if e.kind == "target_switched" and e.target.shape == "square" and e.target.offset_x_px == 15.0]
     assert len(revisit) == 1
     assert "[缓存热启]" in revisit[0].message
+
+def test_default_shaper_parameters_and_behavior_remain_unchanged() -> None:
+    cal = Stage1Calibration.default_simulated()
+    shaper = OffAxisPhysicalShaper(cal, device="cpu")
+    assert (shaper.roi_w, shaper.roi_h) == (512, 512)
+    assert (shaper.eval_w, shaper.eval_h) == (128, 128)
+    assert shaper.ctrl_grid == 256
+    assert shaper.fft_size == 512
+    assert shaper.patch_slm_px == 992
+    assert shaper.psf_sigma_px == pytest.approx(1.5)
+    assert shaper.slm_step == pytest.approx(992.0 / 256.0)
+    bench_default = SimulatedWSOPMPCBench(cal, device="cpu", seed=3)
+    assert bench_default.roi_size == (512, 512)
+    assert bench_default.eval_size == (128, 128)
+    assert bench_default.ctrl_grid == 256
+    assert bench_default.fft_size == 512
+    assert bench_default.patch_slm_px == 992
+    assert bench_default.psf_sigma_px == pytest.approx(1.5)
+    session_default = WSOPMPCSession(cal, bench_default, WSOPMPCConfig(), TargetSpec(shape="square"))
+    assert session_default._roi_size == (512, 512)
+    assert (session_default.shaper.eval_w, session_default.shaper.eval_h) == (128, 128)
+
+    spec = TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0)
+    phase = shaper.smooth_quadratic_init(spec)
+    out = shaper.forward_roi_128(phase)
+    assert tuple(out.shape) == (128, 128)
+    prev = shaper.phase_preview_128(phase)
+    assert prev.shape == (128, 128)
+    ctx = shaper.prepare_target_context(spec, 512, 512)
+    assert ctx.target_np.shape == (512, 512)
+    assert ctx.target_preview.shape == (128, 128)
+    assert ctx.core_128_f_t.shape == (128, 128)
+
+
+def test_custom_roi_eval_and_patch_sizes_pass_through() -> None:
+    cal = Stage1Calibration.default_simulated()
+    cal640 = cal.with_roi((640, 640))
+    assert cal.roi_size == (512, 512)  # 原标定必须保持不变
+    assert cal640.roi_size == (640, 640)
+    assert cal640.roi_center == cal.roi_center
+    cal640_shift = cal.with_roi((640, 640), roi_center=(1300, 1400))
+    assert cal640_shift.roi_center == (1300, 1400)
+    with pytest.raises(ValueError):
+        cal.with_roi((0, 640))
+
+    shaper = OffAxisPhysicalShaper(
+        cal,
+        device="cpu",
+        roi_size=(640, 640),
+        eval_size=(160, 160),
+        patch_slm_px=992,
+        psf_sigma_px=2.0,
+    )
+    assert (shaper.roi_w, shaper.roi_h) == (640, 640)
+    assert (shaper.eval_w, shaper.eval_h) == (160, 160)
+    assert shaper.patch_slm_px == 992
+    assert shaper.psf_sigma_px == pytest.approx(2.0)
+    spec = TargetSpec(shape="circle", half_w_px=120.0, half_h_px=120.0)
+    phase = shaper.smooth_quadratic_init(spec)
+    out = shaper.forward_roi_128(phase)
+    assert tuple(out.shape) == (160, 160)
+    assert shaper.phase_preview_128(phase).shape == (160, 160)
+    ctx = shaper.prepare_target_context(spec, 640, 640)
+    assert ctx.target_np.shape == (640, 640)
+    assert ctx.target_preview.shape == (160, 160)
+    assert ctx.core_128_f_t.shape == (160, 160)
+
+    eval_shaper = OffAxisPhysicalShaper(cal, device="cpu", eval_size=(96, 160))
+    assert (eval_shaper.eval_w, eval_shaper.eval_h) == (96, 160)
+    assert tuple(eval_shaper.forward_roi_128(phase).shape) == (160, 96)
+
+    sim = SimulatedWSOPMPCBench(
+        cal,
+        device="cpu",
+        seed=11,
+        roi_size=(640, 640),
+        eval_size=(160, 160),
+        ctrl_grid=256,
+        fft_size=512,
+        patch_slm_px=992,
+        psf_sigma_px=2.0,
+    )
+    assert sim.roi_size == (640, 640)
+    assert sim._last_frame.shape == (640, 640)
+    assert (sim._shaper.eval_w, sim._shaper.eval_h) == (160, 160)
+    assert sim.eval_size == (160, 160)
+    assert sim.ctrl_grid == 256
+    assert sim.fft_size == 512
+    assert sim.patch_slm_px == 992
+    assert sim.psf_sigma_px == pytest.approx(2.0)
+
+    real = RealWSOPMPCBench(cal, roi_size=(640, 640))
+    assert real._requested_roi_size == (640, 640)
+    assert real._cal.roi_size == (640, 640)
+
+    cfg = WSOPMPCConfig(
+        roi_size=(640, 640),
+        eval_size=(160, 160),
+        ctrl_grid=256,
+        fft_size=512,
+        patch_size=992,
+        psf_sigma_px=2.0,
+    )
+    session = WSOPMPCSession(
+        cal,
+        sim,
+        cfg,
+        TargetSpec(shape="square", half_w_px=120.0, half_h_px=120.0),
+        device="cpu",
+    )
+    assert session._roi_size == (640, 640)
+    assert session.calibration.roi_size == (640, 640)
+    assert (session.shaper.eval_w, session.shaper.eval_h) == (160, 160)
+    assert session.shaper.patch_slm_px == 992
+    assert session.shaper.psf_sigma_px == pytest.approx(2.0)
+    assert cal.roi_size == (512, 512)
+
+
+def test_geometry_limits_and_target_validation_reject_out_of_bounds() -> None:
+    from dataclasses import replace
+
+    from ao_shaping.utils.image.offaxis_roi import (
+        max_target_half_px,
+        max_target_offset_px,
+        validate_target_geometry,
+    )
+
+    assert max_target_half_px((512, 512)) == pytest.approx(214.0)
+    assert max_target_offset_px((512, 512), half_w_px=75.0, half_h_px=75.0) == pytest.approx((139.0, 139.0))
+    assert max_target_half_px((640, 640)) == pytest.approx(278.0)
+    assert max_target_offset_px((640, 640), half_w_px=75.0, half_h_px=75.0) == pytest.approx((203.0, 203.0))
+    assert max_target_half_px((768, 768)) == pytest.approx(342.0)
+    assert max_target_offset_px((768, 768), half_w_px=75.0, half_h_px=75.0) == pytest.approx((267.0, 267.0))
+
+    with pytest.raises(ValueError, match="半宽"):
+        validate_target_geometry(TargetSpec(shape="square", half_w_px=215.0, half_h_px=75.0), (512, 512))
+    with pytest.raises(ValueError, match="半高"):
+        validate_target_geometry(TargetSpec(shape="square", half_w_px=75.0, half_h_px=215.0), (512, 512))
+    with pytest.raises(ValueError, match="水平安全上限"):
+        validate_target_geometry(TargetSpec(shape="square", offset_x_px=140.0, half_w_px=75.0, half_h_px=75.0), (512, 512))
+    with pytest.raises(ValueError, match="零级"):
+        validate_target_geometry(
+            TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+            (512, 512),
+            zero_xy_ccd=(1376, 1402),
+            roi_center_xy=(1356, 1402),
+        )
+
+    cal = Stage1Calibration.default_simulated()
+    bench = SimulatedWSOPMPCBench(cal, device="cpu", seed=5)
+    cfg = WSOPMPCConfig()
+    with pytest.raises(ValueError):
+        WSOPMPCSession(
+            cal,
+            bench,
+            cfg,
+            TargetSpec(shape="square", half_w_px=215.0, half_h_px=75.0),
+            device="cpu",
+        )
+
+    ok_target = TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0)
+    session = WSOPMPCSession(cal, bench, cfg, ok_target, device="cpu")
+    with pytest.raises(ValueError):
+        session.set_target(TargetSpec(shape="square", half_w_px=75.0, half_h_px=300.0))
+
+    near_zero_cal = replace(cal, zero_xy_ccd=(1376, 1402))
+    bench_nz = SimulatedWSOPMPCBench(near_zero_cal, device="cpu", seed=5)
+    with pytest.raises(ValueError, match="零级"):
+        WSOPMPCSession(near_zero_cal, bench_nz, cfg, ok_target, device="cpu")
+
+
+def test_session_rejects_bench_roi_mismatch_at_run() -> None:
+    cal = Stage1Calibration.default_simulated()
+    bench = SimulatedWSOPMPCBench(cal, device="cpu", seed=9)
+    cfg = WSOPMPCConfig(
+        roi_size=(640, 640),
+        eval_size=(160, 160),
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=4,
+        refine_steps=2,
+        max_rounds_per_target=1,
+        hold_poll_interval_s=0.01,
+    )
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=80.0, half_h_px=80.0),
+        device="cpu",
+    )
+    summary = session.run()
+    assert summary["state"] == "fault"
+    assert "不一致" in summary.get("error", "")
+
+
+def test_session_rejects_bench_eval_or_patch_mismatch_at_run() -> None:
+    cal = Stage1Calibration.default_simulated()
+    bench = SimulatedWSOPMPCBench(cal, device="cpu", seed=17)
+    cfg = WSOPMPCConfig(
+        eval_size=(160, 160),
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=2,
+        refine_steps=1,
+        max_rounds_per_target=1,
+        hold_poll_interval_s=0.01,
+    )
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        device="cpu",
+    )
+    summary = session.run()
+    assert summary["state"] == "fault"
+    assert "不一致" in summary.get("error", "")
+
+    bench_small_patch = SimulatedWSOPMPCBench(cal, device="cpu", seed=17, patch_slm_px=768)
+    cfg_ok = WSOPMPCConfig(
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=2,
+        refine_steps=1,
+        max_rounds_per_target=1,
+        hold_poll_interval_s=0.01,
+    )
+    session_patch = WSOPMPCSession(
+        cal,
+        bench_small_patch,
+        cfg_ok,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        device="cpu",
+    )
+    summary_patch = session_patch.run()
+    assert summary_patch["state"] == "fault"
+    assert "patch_slm_px" in summary_patch.get("error", "")

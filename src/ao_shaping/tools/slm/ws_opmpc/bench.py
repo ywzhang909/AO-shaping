@@ -87,7 +87,10 @@ class RealWSOPMPCBench:
         lock_timeout_s: int = 30,
         lease_acquire: Callable[[str, int], bool] | None = None,
         lease_release: Callable[[str, int], None] | None = None,
+        roi_size: tuple[int, int] | None = None,
     ) -> None:
+        if roi_size is not None:
+            calibration = calibration.with_roi(roi_size)
         self._cal = calibration
         self._slm_number = int(slm_number)
         self._cam_id = int(cam_id)
@@ -102,6 +105,10 @@ class RealWSOPMPCBench:
         self._slm: Any = None
         self._lease_held = False
         self._roi_changed = False
+        self._requested_roi_size: tuple[int, int] = (
+            int(calibration.roi_size[0]),
+            int(calibration.roi_size[1]),
+        )
         self._actual_roi_size: tuple[int, int] = calibration.roi_size
         self._exposure_ms: float = calibration.recommended_start_exposure_ms
         self._last_slot: int = _SLOT_MIN
@@ -186,6 +193,15 @@ class RealWSOPMPCBench:
             )
             self._roi_changed = True
             self._actual_roi_size = (int(actual_size[0]), int(actual_size[1]))
+            expected_center = (int(self._cal.roi_center[0]), int(self._cal.roi_center[1]))
+            if self._actual_roi_size != self._requested_roi_size or (
+                int(actual_center[0]),
+                int(actual_center[1]),
+            ) != expected_center:
+                raise RuntimeError(
+                    f"相机 ROI 回读与配置不一致: 请求 {self._requested_roi_size}@{expected_center}，"
+                    f"实际 {self._actual_roi_size}@({int(actual_center[0])}, {int(actual_center[1])})"
+                )
             self._exposure_ms = float(cam.get_exposure_time_ms())
             logger.info("WS-OPMPC 硬件 ROI 生效: {} @ {}", actual_size, actual_center)
         except Exception:
@@ -351,9 +367,26 @@ class SimulatedWSOPMPCBench:
         device: str | None = None,
         seed: int = 20261223,
         simulated_slm_write_s: float = 0.0,
+        roi_size: tuple[int, int] | None = None,
+        eval_size: tuple[int, int] | None = None,
+        ctrl_grid: int = 256,
+        fft_size: int = 512,
+        patch_slm_px: int | None = None,
+        psf_sigma_px: float = 1.5,
     ) -> None:
+        if roi_size is not None:
+            calibration = calibration.with_roi(roi_size)
         self._cal = calibration
-        self._shaper = OffAxisPhysicalShaper(calibration, device=device, use_cuda_graph=False)
+        self._shaper = OffAxisPhysicalShaper(
+            calibration,
+            ctrl_grid=ctrl_grid,
+            fft_size=fft_size,
+            device=device,
+            use_cuda_graph=False,
+            eval_size=eval_size,
+            patch_slm_px=patch_slm_px,
+            psf_sigma_px=psf_sigma_px,
+        )
         self._shaper.aberration_coeffs = torch.tensor(
             [0.35, -0.25, 0.20, 0.15, -0.10],
             dtype=torch.float32,
@@ -376,6 +409,26 @@ class SimulatedWSOPMPCBench:
     @property
     def roi_size(self) -> tuple[int, int]:
         return self._cal.roi_size
+
+    @property
+    def eval_size(self) -> tuple[int, int]:
+        return (int(self._shaper.eval_w), int(self._shaper.eval_h))
+
+    @property
+    def ctrl_grid(self) -> int:
+        return int(self._shaper.ctrl_grid)
+
+    @property
+    def fft_size(self) -> int:
+        return int(self._shaper.fft_size)
+
+    @property
+    def patch_slm_px(self) -> int:
+        return int(self._shaper.patch_slm_px)
+
+    @property
+    def psf_sigma_px(self) -> float:
+        return float(self._shaper.psf_sigma_px)
 
     @property
     def exposure_ms(self) -> float:

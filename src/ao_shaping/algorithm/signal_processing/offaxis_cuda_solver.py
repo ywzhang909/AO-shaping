@@ -323,7 +323,7 @@ def prepare_target_context_torch(
         F.interpolate(core_f_t[None, None], size=(eval_h, eval_w), mode="nearest")[0, 0] > 0.5
     ).to(torch.float32)
     c128_cnt = c128_f.sum().clamp_min(1.0)
-    t_prev = F.interpolate(target_t[None, None], size=(128, 128), mode="area")[0, 0].cpu().numpy()
+    t_prev = F.interpolate(target_t[None, None], size=(eval_h, eval_w), mode="area")[0, 0].cpu().numpy()
     return TargetContext(
         spec=spec,
         target_np=target_np,
@@ -393,7 +393,8 @@ def evaluate_roi_torch(
 
     preview: np.ndarray | None = None
     if need_preview:
-        prev_t = F.interpolate(excess_t[None, None], size=(128, 128), mode="area")[0, 0]
+        prev_h, prev_w = int(ctx.target_preview.shape[0]), int(ctx.target_preview.shape[1])
+        prev_t = F.interpolate(excess_t[None, None], size=(prev_h, prev_w), mode="area")[0, 0]
         preview = np.ascontiguousarray(prev_t.cpu().numpy(), dtype=np.float32)
 
     metrics = DynamicShapingMetrics(

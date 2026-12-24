@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -13,6 +14,8 @@ from scipy.ndimage import convolve1d
 
 __all__ = [
     "FULL_SCALE",
+    "ROI_BLUR_MARGIN_PX",
+    "ROI_BORDER_MARGIN_PX",
     "SAT_LEVEL",
     "SHAPES",
     "SHAPE_LABELS",
@@ -20,12 +23,21 @@ __all__ = [
     "TargetSpec",
     "build_target_mask",
     "evaluate_roi_metrics",
+    "max_target_half_h",
+    "max_target_half_px",
+    "max_target_half_w",
+    "max_target_offset_px",
+    "max_target_offset_x",
+    "max_target_offset_y",
     "roi_border_bg_stats",
     "separable_gaussian_blur_np",
+    "validate_target_geometry",
 ]
 
 FULL_SCALE = 4095
 SAT_LEVEL = int(0.95 * FULL_SCALE)
+ROI_BORDER_MARGIN_PX = 32.0
+ROI_BLUR_MARGIN_PX = 10.0
 
 SHAPES: tuple[str, ...] = (
     "square",
@@ -64,6 +76,160 @@ class TargetSpec:
             raise ValueError(f"不支持的目标形状: {self.shape!r}")
         if self.half_w_px <= 5.0 or self.half_h_px <= 5.0:
             raise ValueError("目标半宽/半高必须大于 5 px")
+
+
+def _roi_wh(roi_size: tuple[int, int]) -> tuple[int, int]:
+    if len(roi_size) != 2:
+        raise ValueError(f"roi_size 必须为 (width, height): {roi_size!r}")
+    w, h = int(roi_size[0]), int(roi_size[1])
+    if w <= 0 or h <= 0:
+        raise ValueError(f"roi_size 必须为正整数: {roi_size!r}")
+    return w, h
+
+
+def max_target_half_w(
+    roi_size: tuple[int, int],
+    *,
+    offset_x_px: float = 0.0,
+    border_px: float = ROI_BORDER_MARGIN_PX,
+    blur_margin_px: float = ROI_BLUR_MARGIN_PX,
+) -> float:
+    """给定水平偏移时目标半宽在 ROI 安全窗内的几何上限（px）。"""
+    w, _ = _roi_wh(roi_size)
+    return max(0.0, w / 2.0 - abs(float(offset_x_px)) - float(border_px) - float(blur_margin_px))
+
+
+def max_target_half_h(
+    roi_size: tuple[int, int],
+    *,
+    offset_y_px: float = 0.0,
+    border_px: float = ROI_BORDER_MARGIN_PX,
+    blur_margin_px: float = ROI_BLUR_MARGIN_PX,
+) -> float:
+    """给定垂直偏移时目标半高在 ROI 安全窗内的几何上限（px）。"""
+    _, h = _roi_wh(roi_size)
+    return max(0.0, h / 2.0 - abs(float(offset_y_px)) - float(border_px) - float(blur_margin_px))
+
+
+def max_target_half_px(
+    roi_size: tuple[int, int],
+    *,
+    offset_x_px: float = 0.0,
+    offset_y_px: float = 0.0,
+    border_px: float = ROI_BORDER_MARGIN_PX,
+    blur_margin_px: float = ROI_BLUR_MARGIN_PX,
+) -> float:
+    """目标在给定偏移下可用的最大正方形半边长（半宽/半高共用上限，px）。"""
+    return min(
+        max_target_half_w(
+            roi_size, offset_x_px=offset_x_px, border_px=border_px, blur_margin_px=blur_margin_px
+        ),
+        max_target_half_h(
+            roi_size, offset_y_px=offset_y_px, border_px=border_px, blur_margin_px=blur_margin_px
+        ),
+    )
+
+
+def max_target_offset_x(
+    roi_size: tuple[int, int],
+    *,
+    half_w_px: float,
+    border_px: float = ROI_BORDER_MARGIN_PX,
+    blur_margin_px: float = ROI_BLUR_MARGIN_PX,
+) -> float:
+    """给定目标半宽时，水平偏移允许的最大绝对值（px）。"""
+    w, _ = _roi_wh(roi_size)
+    return max(0.0, w / 2.0 - float(half_w_px) - float(border_px) - float(blur_margin_px))
+
+
+def max_target_offset_y(
+    roi_size: tuple[int, int],
+    *,
+    half_h_px: float,
+    border_px: float = ROI_BORDER_MARGIN_PX,
+    blur_margin_px: float = ROI_BLUR_MARGIN_PX,
+) -> float:
+    """给定目标半高时，垂直偏移允许的最大绝对值（px）。"""
+    _, h = _roi_wh(roi_size)
+    return max(0.0, h / 2.0 - float(half_h_px) - float(border_px) - float(blur_margin_px))
+
+
+def max_target_offset_px(
+    roi_size: tuple[int, int],
+    *,
+    half_w_px: float,
+    half_h_px: float,
+    border_px: float = ROI_BORDER_MARGIN_PX,
+    blur_margin_px: float = ROI_BLUR_MARGIN_PX,
+) -> tuple[float, float]:
+    """给定目标半宽/半高时，水平与垂直偏移允许的最大绝对值 ``(max_ox, max_oy)``（px）。"""
+    return (
+        max_target_offset_x(
+            roi_size, half_w_px=half_w_px, border_px=border_px, blur_margin_px=blur_margin_px
+        ),
+        max_target_offset_y(
+            roi_size, half_h_px=half_h_px, border_px=border_px, blur_margin_px=blur_margin_px
+        ),
+    )
+
+
+def _rect_point_clearance(
+    cx: float, cy: float, half_w: float, half_h: float, px: float, py: float
+) -> float:
+    dx = max(abs(px - cx) - half_w, 0.0)
+    dy = max(abs(py - cy) - half_h, 0.0)
+    return math.hypot(dx, dy)
+
+
+def validate_target_geometry(
+    spec: TargetSpec,
+    roi_size: tuple[int, int],
+    *,
+    border_px: float = ROI_BORDER_MARGIN_PX,
+    blur_margin_px: float = ROI_BLUR_MARGIN_PX,
+    zero_xy_ccd: tuple[float, float] | None = None,
+    roi_center_xy: tuple[float, float] | None = None,
+    zero_order_margin_px: float = 24.0,
+) -> None:
+    """校验目标完全落在 ROI 安全窗内且不与零级光斑重叠，违规时抛出 ``ValueError``。"""
+    w, h = _roi_wh(roi_size)
+    hw_limit = max_target_half_w(
+        roi_size,
+        offset_x_px=spec.offset_x_px,
+        border_px=border_px,
+        blur_margin_px=blur_margin_px,
+    )
+    hh_limit = max_target_half_h(
+        roi_size,
+        offset_y_px=spec.offset_y_px,
+        border_px=border_px,
+        blur_margin_px=blur_margin_px,
+    )
+    if spec.half_w_px > hw_limit + 1e-9:
+        raise ValueError(
+            f"目标半宽 {spec.half_w_px:.1f}px 超出 ROI {w}x{h} 水平安全上限 {hw_limit:.1f}px"
+            f"（偏移 {spec.offset_x_px:.1f}px，边距 {float(border_px) + float(blur_margin_px):.0f}px）"
+        )
+    if spec.half_h_px > hh_limit + 1e-9:
+        raise ValueError(
+            f"目标半高 {spec.half_h_px:.1f}px 超出 ROI {w}x{h} 垂直安全上限 {hh_limit:.1f}px"
+            f"（偏移 {spec.offset_y_px:.1f}px，边距 {float(border_px) + float(blur_margin_px):.0f}px）"
+        )
+    if zero_xy_ccd is not None and roi_center_xy is not None:
+        zx = float(zero_xy_ccd[0]) - float(roi_center_xy[0])
+        zy = float(zero_xy_ccd[1]) - float(roi_center_xy[1])
+        clearance = _rect_point_clearance(
+            spec.offset_x_px,
+            spec.offset_y_px,
+            spec.half_w_px + float(blur_margin_px),
+            spec.half_h_px + float(blur_margin_px),
+            zx,
+            zy,
+        )
+        if clearance <= float(zero_order_margin_px):
+            raise ValueError(
+                f"目标与零级光斑重叠或过近（间隙 {clearance:.1f}px <= {float(zero_order_margin_px):.1f}px）"
+            )
 
 
 @dataclass(frozen=True)

@@ -112,3 +112,67 @@ def test_simulated_mode_runs_switches_shape_live_and_stops_cleanly(app: QApplica
     assert page._start_btn.isEnabled() is True
     page.close()
     app.processEvents()
+
+def test_geometry_spin_ranges_derive_from_stage1_roi(app: QApplication, tmp_path) -> None:
+    import json
+
+    rec = tmp_path / "record640.json"
+    rec.write_text(
+        json.dumps(
+            {
+                "verdict": "STAGE01_COMPLETE",
+                "stage1b_pupil": {
+                    "recommended_pupil": {
+                        "centre_x_slm": 868.0,
+                        "centre_y_slm": 597.6,
+                        "working_gate_radius_px": 420.0,
+                    }
+                },
+                "stage1c_carrier_roi": {
+                    "jacobian": {
+                        "jacobian_ccd_px_per_cyc_per_slm_px": [[7596.9, -267.6], [279.7, 7546.3]],
+                        "rms_residual_px": 1.62,
+                    },
+                    "best_carrier": {
+                        "axis": "y",
+                        "sign": 1,
+                        "period_px": 16,
+                        "fx_cyc_per_px": 0.0,
+                        "fy_cyc_per_px": 0.0625,
+                    },
+                    "roi_actual_size": [640, 640],
+                    "roi_actual_center": [1356, 1402],
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    page = WSOPMPCShapingPage()
+    page.show()
+    page._stage1_edit.setText("")
+    app.processEvents()
+    try:
+        assert page._current_roi_size() == (512, 512)
+        assert page._hw_spin.value() == pytest.approx(75.0)
+        assert page._hh_spin.value() == pytest.approx(75.0)
+        assert page._hw_spin.maximum() == pytest.approx(214.0)
+        assert page._ox_spin.minimum() == pytest.approx(-139.0)
+        assert page._ox_spin.maximum() == pytest.approx(139.0)
+
+        page._stage1_edit.setText(str(rec))
+        app.processEvents()
+        assert page._current_roi_size() == (640, 640)
+        assert page._hw_spin.maximum() == pytest.approx(278.0)
+        assert page._ox_spin.maximum() == pytest.approx(203.0)
+
+        page._hw_spin.setValue(200.0)
+        app.processEvents()
+        assert page._ox_spin.maximum() == pytest.approx(78.0)
+        assert page._current_target_kwargs()["half_w_px"] == pytest.approx(200.0)
+        page._hw_spin.setValue(75.0)
+        app.processEvents()
+        assert page._ox_spin.maximum() == pytest.approx(203.0)
+    finally:
+        page.close()
+        app.processEvents()

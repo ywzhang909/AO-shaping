@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ao_shaping.utils.slm.bench_constants import SLM_PANEL_H, SLM_PANEL_W
@@ -82,6 +82,21 @@ class Stage1Calibration:
             zero_xy_ccd=(int(zxy[0]), int(zxy[1])),
             recommended_start_exposure_ms=start_ms,
         )
+
+    def with_roi(
+        self,
+        roi_size: tuple[int, int],
+        *,
+        roi_center: tuple[int, int] | None = None,
+    ) -> Stage1Calibration:
+        """派生 ROI 尺寸（与可选中心）被覆盖的新标定快照，不改动解析入口与其它字段。"""
+        if roi_size is None or len(roi_size) != 2:
+            raise ValueError(f"roi_size 必须为 (width, height): {roi_size!r}")
+        w, h = int(roi_size[0]), int(roi_size[1])
+        if w <= 0 or h <= 0:
+            raise ValueError(f"roi_size 必须为正整数: {roi_size!r}")
+        center = self.roi_center if roi_center is None else (int(roi_center[0]), int(roi_center[1]))
+        return replace(self, roi_size=(w, h), roi_center=center)
 
     @classmethod
     def default_simulated(cls) -> Stage1Calibration:

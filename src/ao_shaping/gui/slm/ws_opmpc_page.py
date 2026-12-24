@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -41,7 +42,14 @@ from PySide6.QtWidgets import (
 )
 
 from ao_shaping.gui.slm.ws_opmpc_widgets import DualTrendChart, ImageCanvas
-from ao_shaping.utils.image.offaxis_roi import SHAPE_LABELS, SHAPES
+from ao_shaping.utils.image.offaxis_roi import (
+    SHAPE_LABELS,
+    SHAPES,
+    max_target_half_h,
+    max_target_half_w,
+    max_target_offset_x,
+    max_target_offset_y,
+)
 from ao_shaping.utils.slm.offaxis_calibration import find_latest_stage1_record
 
 __all__ = ["WSOPMPCShapingPage"]
@@ -222,6 +230,7 @@ class WSOPMPCShapingPage(QWidget):
 
         self._build_ui()
         self._autofill_stage1_record()
+        self._apply_geometry_ranges()
 
     def _build_ui(self) -> None:
         root = QHBoxLayout(self)
@@ -340,7 +349,7 @@ class WSOPMPCShapingPage(QWidget):
         self._hh_spin.setSingleStep(5.0)
         self._hh_spin.setSuffix(" px")
         for sp in (self._ox_spin, self._oy_spin, self._hw_spin, self._hh_spin):
-            sp.valueChanged.connect(self._push_live_target)
+            sp.valueChanged.connect(self._on_geometry_changed)
 
         pos_row = QHBoxLayout()
         pos_row.addWidget(QLabel("Δx"))
@@ -501,12 +510,65 @@ class WSOPMPCShapingPage(QWidget):
         text = self._stage1_edit.text().strip()
         if not text:
             self._cal_summary.setText("未指定 Stage 1 标定（离线仿真模式将使用默认参数）")
+            self._apply_geometry_ranges()
             return
         ok, msg = _summarize_stage1_json(Path(text))
         self._cal_summary.setText(msg)
         self._cal_summary.setStyleSheet(
             f"color: {'#57a773' if ok else '#e0575a'}; font-size: 11px;"
         )
+        self._apply_geometry_ranges()
+
+    def _current_roi_size(self) -> tuple[int, int]:
+        """读取当前 Stage 1 标定中的 ROI 尺寸，失败或未指定时回退 512×512。"""
+        text = self._stage1_edit.text().strip()
+        if text:
+            path = Path(text)
+            if path.is_file():
+                try:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    roi = data["stage1c_carrier_roi"]["roi_actual_size"]
+                    w, h = int(roi[0]), int(roi[1])
+                    if w > 0 and h > 0:
+                        return (w, h)
+                except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError, IndexError):
+                    pass
+        return (512, 512)
+
+    def _apply_geometry_ranges(self) -> None:
+        """按当前 ROI 与几何约束推导偏移/半宽控件范围（默认 512 ROI 下上限与旧版一致）。"""
+        roi = self._current_roi_size()
+        ox = float(self._ox_spin.value())
+        oy = float(self._oy_spin.value())
+        half_max = float(
+            math.floor(
+                max(
+                    25.0,
+                    min(
+                        max_target_half_w(roi, offset_x_px=ox),
+                        max_target_half_h(roi, offset_y_px=oy),
+                    ),
+                )
+            )
+        )
+        for sp in (self._ox_spin, self._oy_spin, self._hw_spin, self._hh_spin):
+            sp.blockSignals(True)
+        try:
+            self._hw_spin.setRange(25.0, half_max)
+            self._hh_spin.setRange(25.0, half_max)
+            new_hw = min(float(self._hw_spin.value()), half_max)
+            new_hh = min(float(self._hh_spin.value()), half_max)
+            ox_max = float(math.floor(max(0.0, max_target_offset_x(roi, half_w_px=new_hw))))
+            oy_max = float(math.floor(max(0.0, max_target_offset_y(roi, half_h_px=new_hh))))
+            self._ox_spin.setRange(-ox_max, ox_max)
+            self._oy_spin.setRange(-oy_max, oy_max)
+        finally:
+            for sp in (self._ox_spin, self._oy_spin, self._hw_spin, self._hh_spin):
+                sp.blockSignals(False)
+
+    def _on_geometry_changed(self, _value: float = 0.0) -> None:
+        self._apply_geometry_ranges()
+        self._push_live_target()
 
     def _current_target_kwargs(self) -> dict[str, Any]:
         return {

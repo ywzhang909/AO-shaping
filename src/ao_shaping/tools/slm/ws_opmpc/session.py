@@ -33,6 +33,7 @@ from ao_shaping.utils.image.offaxis_roi import (
     DynamicShapingMetrics,
     TargetSpec,
     roi_border_bg_stats,
+    validate_target_geometry,
 )
 from ao_shaping.utils.slm.offaxis_calibration import Stage1Calibration
 
@@ -76,6 +77,12 @@ class WSOPMPCConfig:
     pipeline_hardware: bool = True
     save_frames: bool = False
     save_dir: str = ""
+    roi_size: tuple[int, int] | None = None
+    eval_size: tuple[int, int] | None = None
+    ctrl_grid: int = 256
+    fft_size: int = 512
+    patch_size: int | None = None
+    psf_sigma_px: float = 1.5
 
 
 @dataclass(frozen=True)
@@ -137,15 +144,24 @@ class WSOPMPCSession:
         *,
         device: str | None = None,
     ) -> None:
+        if config.roi_size is not None:
+            calibration = calibration.with_roi(config.roi_size)
         self.calibration = calibration
         self.bench = bench
         self.config = config
         self._on_event = on_event
         self.shaper = OffAxisPhysicalShaper(
             calibration,
+            ctrl_grid=config.ctrl_grid,
+            fft_size=config.fft_size,
             device=device,
             use_cuda_graph=config.use_cuda_graph,
+            eval_size=config.eval_size,
+            patch_slm_px=config.patch_size,
+            psf_sigma_px=config.psf_sigma_px,
         )
+        self._roi_size = (int(self.shaper.roi_w), int(self.shaper.roi_h))
+        self._validate_target(initial_target)
 
         self._lock = threading.Lock()
         self._desired_target = initial_target
@@ -157,8 +173,44 @@ class WSOPMPCSession:
         self._wakeup_event = threading.Event()
         self._shape_cache: OrderedDict[str, _CachedShapeSolution] = OrderedDict()
 
+    def _validate_target(self, target: TargetSpec) -> None:
+        validate_target_geometry(
+            target,
+            self._roi_size,
+            zero_xy_ccd=self.calibration.zero_xy_ccd,
+            roi_center_xy=self.calibration.roi_center,
+        )
+
+    def _validate_bench_geometry(self) -> None:
+        """核对台架与本次会话在 eval/ctrl/fft/patch/psf 尺寸上的一致性（台架暴露该属性时）。"""
+        expected_values: tuple[tuple[str, int | float | tuple[int, int]], ...] = (
+            ("eval_size", (int(self.shaper.eval_w), int(self.shaper.eval_h))),
+            ("ctrl_grid", int(self.shaper.ctrl_grid)),
+            ("fft_size", int(self.shaper.fft_size)),
+            ("patch_slm_px", int(self.shaper.patch_slm_px)),
+            ("psf_sigma_px", float(self.shaper.psf_sigma_px)),
+        )
+        for name, expected in expected_values:
+            actual = getattr(self.bench, name, None)
+            if actual is None:
+                continue
+            if isinstance(expected, tuple):
+                actual_norm: Any = (int(actual[0]), int(actual[1]))
+                matched = actual_norm == expected
+            elif isinstance(expected, float):
+                actual_norm = float(actual)
+                matched = abs(actual_norm - expected) <= 1e-6
+            else:
+                actual_norm = int(actual)
+                matched = actual_norm == expected
+            if not matched:
+                raise ValueError(
+                    f"台架 {name} 与会话尺寸不一致: bench={actual_norm} session={expected}"
+                )
+
     def set_target(self, target: TargetSpec) -> None:
         """在闭环运行期间随时更新目标形状/位置/尺寸（立即唤醒 Hold 等待，零延迟响应）。"""
+        self._validate_target(target)
         with self._lock:
             if target != self._desired_target:
                 self._desired_target = target
@@ -329,6 +381,12 @@ class WSOPMPCSession:
             )
             self.bench.open()
             roi_w, roi_h = self.bench.roi_size
+            self._validate_bench_geometry()
+            if (int(roi_w), int(roi_h)) != self._roi_size:
+                raise ValueError(
+                    f"台架实际 ROI {roi_w}x{roi_h} 与会话配置 ROI "
+                    f"{self._roi_size[0]}x{self._roi_size[1]} 不一致"
+                )
 
             dx, dy = self._align_carrier_spot()
             self._emit(
