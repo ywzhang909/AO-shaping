@@ -154,7 +154,10 @@ def scan_response_matrix(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
                 for sign in (+1, -1):
                     phase = make_phase(ph, {nm: sign * a}, R)
                     show_phase(slm, phase, extra_sleep)
-                    val = wfs_validity(wfs)
+                    # 缺光掩码(若已建立)只统计有效子孔径, 避免缺光子孔径被当作
+                    # 光斑丢失而剔除整个测量点
+                    val = wfs_validity(wfs,
+                                       mask=getattr(wfs, "mask_bool", None))
                     if not val["ok"]:
                         logger.warning("[{}] R={:.0f} A={:.1f} sign={} 光斑有效比 "
                                        "{:.2f} → 剔除", midx, R, a, sign,
@@ -240,7 +243,10 @@ def scan_response_matrix(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
                   for R in radii}
     best_n = max(pass_count.values()) if pass_count else 0
     cand = [R for R in sorted(pass_count) if pass_count[R] >= best_n - coverage_tol]
-    r_matrix = cand[0] if cand else max(sorted(pass_count), key=lambda R: pass_count[R])
+    # 与原逻辑(覆盖度接近时取最小 R)不同: 2026-12-24 决策改为在覆盖度容差内
+    # 取**最大**半径 (矩阵半径越大, 利用 SLM 面积越多, 整形尺度越大);
+    # 硬上限由 slm_max_radius (main 侧 clip) 决定, 此处仅做候选筛选。
+    r_matrix = cand[-1] if cand else max(sorted(pass_count), key=lambda R: pass_count[R])
     click.echo(f"   统一矩阵半径 R={r_matrix:.0f}px "
                f"(各半径通过数: { {int(kk): v for kk, v in sorted(pass_count.items())} }, "
                f"容差 {coverage_tol})")
@@ -572,6 +578,26 @@ class ZernikeCorrectionParams:
         option("--coverage-tol", show_default=True,
                help="统一半径选择: 覆盖度容差内取最小 R (实测 R=300 优于 R=400 条件数 5×)"),
     ] = 1
+    pupil_scale: Annotated[
+        float,
+        option("--pupil-scale", show_default=True,
+               help="WFS 光瞳直径 = optimize_pupil() × 该比例, 再写回 pupil (SDK 直径 0.1~10.0mm)"),
+    ] = 1.15
+    mask_threshold: Annotated[
+        float,
+        option("--mask-threshold", show_default=True,
+               help="缺光子孔径掩码强度阈值比例 (0=不掩码, 典型 0.2-0.4)"),
+    ] = 0.3
+    edge_clip: Annotated[
+        int,
+        option("--edge-clip", show_default=True,
+               help="缺光掩码边缘裁掉的透镜行/列数 (0=不裁)"),
+    ] = 1
+    slm_max_radius: Annotated[
+        float,
+        option("--slm-max-radius", show_default=True,
+               help="SLM 矩阵半径自动探测上限 (px)"),
+    ] = 600.0
     radius_scan: Annotated[
         str,
         option("--radius-scan", show_default=True, help="阶段1 半径诊断扫描列表 px"),
@@ -749,10 +775,14 @@ def main(params: ZernikeCorrectionParams) -> int:
         require_wfs_exposure_within_safety_ceiling(exp, source="WFS")
         wl, max_gray = slm.get_wavelength_info()
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
-        cx, cy, dx, dy = wfs.pupil = wfs.optimize_pupil()
+        # pupil 放大 × pupil_scale (默认 1.15) 后写回: optimize_pupil 只计算
+        # 不写回, SDK 约束 中心±5.0mm / 直径 0.1~10.0mm (越界仅 warning)。
+        cx, cy, dx, dy = wfs.optimize_pupil()
+        pupil = (cx, cy, dx * params.pupil_scale, dy * params.pupil_scale)
+        wfs.pupil = pupil
         click.echo(f"[OK] SLM #{slm._serial_number} {wl}nm 2π={max_gray}; "
                    f"WFS {wfs.serial_num} exp={exp:.3f}ms "
-                   f"pupil=({cx:.3f},{cy:.3f})mm d=({dx:.3f},{dy:.3f})mm")
+                   f"pupil=({cx:.3f},{cy:.3f})mm d=({dx:.3f},{dy:.3f})→({pupil[2]:.3f},{pupil[3]:.3f})mm")
         report["device"] = collect_device_info(slm, wfs, params.slm_number)
         _d = report["device"]
         click.echo(f"[OK] 设备参数: SLM #{_d['slm'].get('serial_number')} "
@@ -766,6 +796,21 @@ def main(params: ZernikeCorrectionParams) -> int:
                    f"d={_d['wfs'].get('pupil_diameter_mm')}mm "
                    f"MLA={_d['wfs'].get('mla_name')} "
                    f"{_d['wfs'].get('num_spots_x')}x{_d['wfs'].get('num_spots_y')}")
+
+        # 缺光子孔径自动掩码: 优先由驱动的 build_subaperture_mask 按强度阈值
+        # + 边缘裁剪判定 (mask_bool 未记在 driver 统计里, 返回有效子孔径展平索引)。
+        # 掩码结果写回 WFS 供后续 wfs_validity / 测量门控使用 (建模时排除缺光子孔径)。
+        mask_bool: np.ndarray | None = None
+        if params.mask_threshold > 0:
+            mask_bool, valid_idx = wfs.build_subaperture_mask(
+                n_avg=max(params.n_avg, 3),
+                threshold_ratio=params.mask_threshold,
+                edge_clip=params.edge_clip)
+            wfs.mask_bool = mask_bool          # Python 侧缓存, 供测量/门控读取
+            wfs.valid_idx = valid_idx
+            click.echo(f"[OK] 缺光掩码: 阈值={params.mask_threshold}, edge_clip={params.edge_clip}, "
+                       f"有效子孔径={len(valid_idx)}/{mask_bool.size} "
+                       f"({100*len(valid_idx)/mask_bool.size:.1f}%)")
 
         r_beam = 250.0
         if params.stage in ("all", "auto"):
@@ -792,7 +837,7 @@ def main(params: ZernikeCorrectionParams) -> int:
                 r_list = [r_beam * fac_list[0]]
             else:
                 r_list = [r_beam * f for f in fac_list]
-            r_list = [float(np.clip(r, 120, 600)) for r in r_list]
+            r_list = [float(np.clip(r, 120, params.slm_max_radius)) for r in r_list]
             matrix, metrics, extra = scan_response_matrix(
                 slm, wfs, ph, modes, r_list, amp_list, params.n_avg,
                 params.settle_extra_s, incr, params.wfs_order,

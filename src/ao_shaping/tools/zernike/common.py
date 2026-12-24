@@ -645,18 +645,27 @@ def calibrate_center_shift(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
 # ─────────────────────────── 有效性门控 ───────────────────────────
 
 def wfs_validity(wfs: ThorlabWFS, n_avg: int = 1,
-                 min_spot_ratio: float = 0.5) -> dict[str, Any]:
+                 min_spot_ratio: float = 0.5,
+                 mask: np.ndarray | None = None) -> dict[str, Any]:
     """WFS 测量有效性门控 — 防止大幅度模式下子孔径光斑丢失导致的垃圾拟合.
 
     返回 dict: valid_ratio / n_valid / n_total / ok。
     ``ok=False`` 时该点读数应剔除或重测 (实测 R≈光束半径 + 大振幅时 DLL 拟合崩溃,
     ``|resp|`` 可暴涨到 10³ 量级)。
+
+    若传入 ``mask`` (来自 ``build_subaperture_mask`` 的布尔掩码, 缺光子孔径为 False),
+    仅统计掩码内子孔径的有效比, 缺光子孔径不计入分子/分母; 同时以
+    ``get_spots_statics`` 中活动光瞳外的 NaN 作为额外失效 (DLL pupil 域外子孔径).
     """
     wfs.take_image(n_sample=1, dynamicNoiseCut=True)
     intensity, _ = wfs.get_spots_statics()
     arr = np.asarray(intensity, dtype=float)
     total = int(arr.size)
     valid = int(np.isfinite(arr).sum())
+    if mask is not None:
+        mask = np.asarray(mask, dtype=bool).reshape(arr.shape)
+        total = int(mask.sum())
+        valid = int((np.isfinite(arr) & mask).sum())
     ratio = valid / total if total else 0.0
     return {"valid_ratio": ratio, "n_valid": valid, "n_total": total,
             "ok": bool(ratio >= min_spot_ratio)}
