@@ -260,6 +260,72 @@ def fig_dual_round_compare() -> Path:
     return out
 
 
+def fig_dual_wavefront_phase() -> Path:
+    """两轮（最佳轮 R300 / 验证轮 R240）校正前·后 WFS 波前与加载相位盘并排对比。"""
+    rep = _load_best_metrics()
+    rep2 = _load_r240_metrics()
+    i1 = int(next(g for g in rep["closed_loop_grid"] if g["gain"] == rep["closed_loop"]["gain"])["best_iter"])
+    i2 = int(rep2["closed_loop_grid"][0]["best_iter"])
+
+    def load_wf(base: Path, sub: str) -> np.ndarray:
+        return np.load(base / sub / "wavefront.npy", allow_pickle=True)
+
+    w1_b = np.ma.masked_invalid(load_wf(CLOSED_LOOP, f"{BEST_RUN}/iter0_before"))
+    w1_a = np.ma.masked_invalid(load_wf(CLOSED_LOOP, f"{BEST_RUN}/iter{i1}"))
+    w2_b = np.ma.masked_invalid(load_wf(CLOSED_LOOP_2, "iter0_before"))
+    w2_a = np.ma.masked_invalid(load_wf(CLOSED_LOOP_2, f"iter{i2}"))
+    vmax = max(float(np.abs(x).max()) for x in (w1_b, w1_a, w2_b, w2_a)) or 0.5
+
+    def load_ph(csv: Path) -> np.ndarray:
+        m = np.loadtxt(csv, delimiter=",", skiprows=1)[:, 1:]
+        return (m + np.pi) % (2 * np.pi) - np.pi
+
+    ph1 = load_ph(PHASE_CSV)
+    ph2 = load_ph(PHASE_CSV_2)
+
+    panels = [
+        ("最佳轮 R300 · 校正前（iter0）", w1_b, "wf"),
+        (f"最佳轮 R300 · 校正后（iter{i1}）", w1_a, "wf"),
+        ("最佳轮 R300 · 加载相位盘", ph1, "ph"),
+        ("验证轮 R240 · 校正前（iter0）", w2_b, "wf"),
+        (f"验证轮 R240 · 校正后（iter{i2}）", w2_a, "wf"),
+        ("验证轮 R240 · 加载相位盘", ph2, "ph"),
+    ]
+    fig, axs = plt.subplots(2, 3, figsize=(15.0, 8.0))
+    for k, (title, data, kind) in enumerate(panels):
+        ax = axs[k // 3, k % 3]
+        if kind == "wf":
+            im = ax.imshow(data, cmap="RdBu_r", vmin=-vmax, vmax=vmax)
+            rms = float(np.sqrt(np.mean(data**2)))
+            ax.text(
+                0.03, 0.96, f"RMS = {rms:.4f} λ",
+                transform=ax.transAxes, va="top", fontsize=9,
+                bbox=dict(facecolor="white", alpha=0.75, edgecolor="gray"),
+            )
+            ax.set_xlabel("WFS 子孔径 x")
+            ax.set_ylabel("WFS 子孔径 y")
+            cb_label = "波前 (λ)"
+        else:
+            im = ax.imshow(data, cmap="hsv", vmin=-np.pi, vmax=np.pi, aspect="equal")
+            mask = np.abs(data) > 0.05
+            ys, xs = np.nonzero(mask)
+            if len(ys):
+                cy_, cx_ = float(ys.mean()), float(xs.mean())
+                rr = float(np.sqrt(mask.sum() / np.pi))
+                ax.add_patch(plt.Circle((cx_, cy_), rr, fill=False, color="white", ls="--", lw=1.0))
+            ax.set_xlabel("SLM 水平像素 x")
+            ax.set_ylabel("SLM 垂直像素 y")
+            cb_label = "相位 (rad)"
+        ax.set_title(title, fontsize=10)
+        fig.colorbar(im, ax=ax, fraction=0.045, pad=0.02, label=cb_label)
+    fig.suptitle("两轮整平对比：校正前/后 WFS 波前与加载相位盘", y=0.99, fontsize=12)
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    out = FIG / "dual_wavefront_phase.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    return out
+
+
 def _png_to_datauri(path: Path) -> str:
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
 
@@ -421,6 +487,7 @@ PV {cl2['before_pv']:.3f} → {cl2['after_pv']:.3f} λ；有效列条件数 {con
 
 <h2>9. 双轮整平对比（最佳轮 vs R240 验证轮）</h2>
 {img('dual')}
+{img('dual_wfph')}
 <table>
 <tr><th>轮次</th><th>shift</th><th>响应矩阵半径</th><th>gain / leak</th><th>校正前 RMS (λ)</th><th>校正后 RMS (λ)</th><th>校正后 PV (λ)</th><th>改善</th><th>best_iter</th></tr>
 <tr><td>最佳轮（R300）</td><td>({int(rep['shift'][0])},{int(rep['shift'][1])})</td><td>{rep['matrix_radius']:.0f} px</td><td>{cl['gain']} / {cl['leak']}</td><td>{g_best['before_rms']:.4f}</td><td>{g_best['after_rms']:.4f}</td><td>{g_best['after_pv']:.3f}</td><td>−{g_best['improvement_pct']:.1f}%</td><td>{g_best['best_iter']}</td></tr>
@@ -508,7 +575,9 @@ _README_TEMPLATE = """\
 
 - 图：波前前后 [figures/wavefront_before_after.png](figures/wavefront_before_after.png)；相位盘
   [figures/phase_map.png](figures/phase_map.png)；收敛曲线 [figures/convergence.png](figures/convergence.png)；
-  Zernike 系数 [figures/zernike_coeffs.png](figures/zernike_coeffs.png)；gain 对比 [figures/gain_grid.png](figures/gain_grid.png)
+  Zernike 系数 [figures/zernike_coeffs.png](figures/zernike_coeffs.png)；gain 对比 [figures/gain_grid.png](figures/gain_grid.png)；
+  双轮逐迭代 [figures/dual_round_compare.png](figures/dual_round_compare.png)；双轮波前/相位
+  [figures/dual_wavefront_phase.png](figures/dual_wavefront_phase.png)
 - 产物：自包含 HTML [artifacts/slm_flatness_20261224.html](artifacts/slm_flatness_20261224.html)（内嵌全部 PNG）；
   数值摘要 [artifacts/slm_flatness_20261224_summary.json](artifacts/slm_flatness_20261224_summary.json)；
   官方格式灰度矫正 CSV [artifacts/slm_flatness_20261224_official_gray_correction.csv](artifacts/slm_flatness_20261224_official_gray_correction.csv)（首行 `Y/X,0..1919`、数据行行索引+uint16 0..1023 灰度偏移，2π=1023，不烘焙 shift，与官方 Wavefront_correction_Data 格式字节兼容，可用 `load_gray_from_csv` / `csv_to_phase` 回读验证）
@@ -530,6 +599,14 @@ _README_TEMPLATE = """\
 
 本轮改善（−@R240_PCT@%）低于最佳轮（−@IMPROVE@%），属功能验证轮，不替换最佳轮；对应官方格式灰度矫正 CSV：
 [artifacts/slm_flatness_20261224_official_gray_correction_R240.csv](artifacts/slm_flatness_20261224_official_gray_correction_R240.csv)（2π=1023、不烘焙 shift，与官方 Wavefront_correction_Data 格式字节兼容）。
+
+## 双轮整平对比（R300 最佳轮 vs R240 验证轮）
+
+- 图：两轮逐迭代 RMS [figures/dual_round_compare.png](figures/dual_round_compare.png)；
+  两轮校正前/后 WFS 波前与加载相位盘并排 [figures/dual_wavefront_phase.png](figures/dual_wavefront_phase.png)。
+- 最佳轮（R300, shift=(35,95)）：校正前 0.8508 / 4.0117 → 复测 @FINAL_RMS@ / @FINAL_PV@ λ（−@IMPROVE@%，best_iter=4）。
+- 验证轮（R240, shift=@R240_SHIFT@, 半径 @R240_RADIUS@ px）：校正前 @R240_BEFORE@ / @R240_BEFORE_PV@ → 复测
+  @R240_AFTER@ / @R240_AFTER_PV@ λ（−@R240_PCT@%，best_iter=iter@R240_BEST_ITER@）；本轮为功能验证轮，改善低于最佳轮，不替换最佳轮。
 
 ## 讨论
 
@@ -654,6 +731,7 @@ def main() -> None:
         "zernike": fig_zernike_coeffs(),
         "grid": fig_gain_grid(),
         "dual": fig_dual_round_compare(),
+        "dual_wfph": fig_dual_wavefront_phase(),
     }
     gray_csv = export_official_gray_csv(restore)
     gray_csv_r240 = export_official_gray_csv_r240()

@@ -16,7 +16,7 @@
 > **生成脚本**: [`scripts/slm/generate_slm_flatness_report_20261224.py`](../../../scripts/slm/generate_slm_flatness_report_20261224.py)
 > **复现命令**: `uv run python scripts/slm/generate_slm_flatness_report_20261224.py`
 > **运行环境**: 硬件；闭环数值与相位盘均为 2026-12-24 实机（Thorlabs WFS + Santec SLM #1, 1064nm）测得, 本报告离线渲染自 data/debug/ 已落盘产物, 不再占用设备。
-> **说明**: SLM 面型闭环整平报告：最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, leak=1.0）波前/加载相位/收敛/Zernike 系数可视化，实测 RMS 0.8508→0.2559λ（官方复测, −69.9%），相位盘保存并复原校验通过（RMS 0.3092λ / PV 3.2279λ）；另附同日第二轮功能验证轮（R=240px, shift=(35,100)，WFS 瞳径 ×1.15 写回、缺光子孔径自动掩码 57/529、矩阵半径取最大，有效列条件数 4.58，RMS 0.9076→0.4112λ，−54.7%，不替换最佳轮）。含自包含 HTML、数值摘要与两份 SLM 官方格式灰度矫正 CSV（最佳轮 + R240 验证轮；2π=1023、不烘焙 shift、与官方软件 Wavefront_correction_Data 格式字节兼容）。诱导数据 gitignored: data/debug/zernike_correction_20261224/。
+> **说明**: SLM 面型闭环整平报告：最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, leak=1.0）波前/加载相位/收敛/Zernike 系数可视化，实测 RMS 0.8508→0.2559λ（官方复测, −69.9%），相位盘保存并复原校验通过（RMS 0.3092λ / PV 3.2279λ）；另附同日第二轮功能验证轮（R=240px, shift=(35,100)，WFS 瞳径 ×1.15 写回、缺光子孔径自动掩码 57/529、矩阵半径取最大，有效列条件数 4.58，RMS 0.9076→0.4112λ，−54.7%，不替换最佳轮）；第 9 章双轮整平对比并排两轮校正前/后 WFS 波前与加载相位盘（含逐迭代 RMS 收敛曲线，dual_round_compare.png / dual_wavefront_phase.png）。含自包含 HTML、数值摘要与两份 SLM 官方格式灰度矫正 CSV（最佳轮 + R240 验证轮；2π=1023、不烘焙 shift、与官方软件 Wavefront_correction_Data 格式字节兼容）。诱导数据 gitignored: data/debug/zernike_correction_20261224/。
 <!-- provenance:end -->
 
 - 日期：2026-12-24
@@ -69,7 +69,9 @@
 
 - 图：波前前后 [figures/wavefront_before_after.png](figures/wavefront_before_after.png)；相位盘
   [figures/phase_map.png](figures/phase_map.png)；收敛曲线 [figures/convergence.png](figures/convergence.png)；
-  Zernike 系数 [figures/zernike_coeffs.png](figures/zernike_coeffs.png)；gain 对比 [figures/gain_grid.png](figures/gain_grid.png)
+  Zernike 系数 [figures/zernike_coeffs.png](figures/zernike_coeffs.png)；gain 对比 [figures/gain_grid.png](figures/gain_grid.png)；
+  双轮逐迭代 [figures/dual_round_compare.png](figures/dual_round_compare.png)；双轮波前/相位
+  [figures/dual_wavefront_phase.png](figures/dual_wavefront_phase.png)
 - 产物：自包含 HTML [artifacts/slm_flatness_20261224.html](artifacts/slm_flatness_20261224.html)（内嵌全部 PNG）；
   数值摘要 [artifacts/slm_flatness_20261224_summary.json](artifacts/slm_flatness_20261224_summary.json)；
   官方格式灰度矫正 CSV [artifacts/slm_flatness_20261224_official_gray_correction.csv](artifacts/slm_flatness_20261224_official_gray_correction.csv)（首行 `Y/X,0..1919`、数据行行索引+uint16 0..1023 灰度偏移，2π=1023，不烘焙 shift，与官方 Wavefront_correction_Data 格式字节兼容，可用 `load_gray_from_csv` / `csv_to_phase` 回读验证）
@@ -91,6 +93,14 @@
 
 本轮改善（−54.7%）低于最佳轮（−69.9%），属功能验证轮，不替换最佳轮；对应官方格式灰度矫正 CSV：
 [artifacts/slm_flatness_20261224_official_gray_correction_R240.csv](artifacts/slm_flatness_20261224_official_gray_correction_R240.csv)（2π=1023、不烘焙 shift，与官方 Wavefront_correction_Data 格式字节兼容）。
+
+## 双轮整平对比（R300 最佳轮 vs R240 验证轮）
+
+- 图：两轮逐迭代 RMS [figures/dual_round_compare.png](figures/dual_round_compare.png)；
+  两轮校正前/后 WFS 波前与加载相位盘并排 [figures/dual_wavefront_phase.png](figures/dual_wavefront_phase.png)。
+- 最佳轮（R300, shift=(35,95)）：校正前 0.8508 / 4.0117 → 复测 0.2559 / 2.4205 λ（−69.9%，best_iter=4）。
+- 验证轮（R240, shift=(35,100), 半径 240 px）：校正前 0.9076 / 4.194 → 复测
+  0.4112 / 2.517 λ（−54.7%，best_iter=iter2）；本轮为功能验证轮，改善低于最佳轮，不替换最佳轮。
 
 ## 讨论
 
