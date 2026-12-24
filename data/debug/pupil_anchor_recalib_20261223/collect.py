@@ -148,11 +148,11 @@ def measure(cam: Any, slm: Any, out: Path, rec: dict[str, Any]) -> None:
     history = rec['exposure'] = dict(start_ms=ENTRY_EXPOSURE_MS, cap_ms=EXPOSURE_CAP_MS,
                                      target_peak=TARGET_PEAK, ok_window=[OK_LO, OK_HI],
                                      warmup=[], history=[])
-    # 2026-12-24 用户指示：入射光强无法设置，按当前光强重定档位（方案②）。
-    # 0.055 ms 档峰 2917/3119（均值≈3018，线性系数≈54873/ms），0.09 ms 已饱和（4095）。
-    # 五档定为 0.040/0.048/0.055/0.060/0.062 ms，预计峰≈2195/2634/3018/3292/3402，
+    # 2026-12-24 用户裁决：光强较稳时段缩窄档位单次重排（方案②，单次不重试）。
+    # 当前光强锚点（v6 实测）：0.055 ms 档峰 2917/3119（均值≈3018，线性系数≈54873/ms）。
+    # 五档定为 0.040/0.045/0.050/0.053/0.056 ms，预计峰≈2195/2469/2744/2908/3073，
     # 全部落在 2000–3600 定量窗且低于 0.88×FULL_SCALE≈3603 线性上限，不饱和。
-    levels = [0.040, 0.048, 0.055, 0.060, 0.062]
+    levels = [0.040, 0.045, 0.050, 0.053, 0.056]
     history['levels'] = levels
     # 首档瞬态消除：短稳定等待后先采一对预热平场，不计入线性拟合。
     time.sleep(WARMUP_SETTLE_S)
