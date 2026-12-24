@@ -27,6 +27,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from ao_shaping.drivers.slm.santec.wavefront_correction import WavefrontCorrection
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data" / "debug" / "zernike_correction_20261224"
 OUT = ROOT / "report" / "adaptive-optics" / "slm_flatness_20261224"
@@ -208,7 +210,8 @@ def _png_to_datauri(path: Path) -> str:
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
-def render_html(figs: dict[str, Path], rep: dict, restore: dict) -> Path:
+def render_html(figs: dict[str, Path], rep: dict, restore: dict,
+                gray_csv: Path | None = None) -> Path:
     grid = rep["closed_loop_grid"]
     hist = rep["closed_loop"]["history"]
     rows = "<tr><th>迭代</th><th>RMS (λ)</th><th>PV (λ)</th>"
@@ -305,6 +308,7 @@ def render_html(figs: dict[str, Path], rep: dict, restore: dict) -> Path:
 <li>iter4 实测 RMS=0.2811 λ 与官方复测 0.2559 λ 的差异来自"回显最佳相位后复测"；
 复原校验另有 0.3092 λ，三者为同一面型的不同测量时刻/流程。</li>
 <li>数据源均为 gitignored 的 <code>data/debug/</code>，本 HTML 内嵌全部图片可离线查看。</li>
+{f'<li>官方格式灰度矫正 CSV（可由 SLM 官方软件载入测试远场光斑）：<code>{gray_csv.name}</code>（{gray_csv.relative_to(ROOT)}），2π=1023、不烘焙 shift、与 Wavefront_correction_Data 格式字节兼容。</li>' if gray_csv else ''}
 </ul>
 </body></html>"""
     out = ART / "slm_flatness_20261224.html"
@@ -379,7 +383,8 @@ _README_TEMPLATE = """\
   [figures/phase_map.png](figures/phase_map.png)；收敛曲线 [figures/convergence.png](figures/convergence.png)；
   Zernike 系数 [figures/zernike_coeffs.png](figures/zernike_coeffs.png)；gain 对比 [figures/gain_grid.png](figures/gain_grid.png)
 - 产物：自包含 HTML [artifacts/slm_flatness_20261224.html](artifacts/slm_flatness_20261224.html)（内嵌全部 PNG）；
-  数值摘要 [artifacts/slm_flatness_20261224_summary.json](artifacts/slm_flatness_20261224_summary.json)
+  数值摘要 [artifacts/slm_flatness_20261224_summary.json](artifacts/slm_flatness_20261224_summary.json)；
+  官方格式灰度矫正 CSV [artifacts/slm_flatness_20261224_official_gray_correction.csv](artifacts/slm_flatness_20261224_official_gray_correction.csv)（首行 `Y/X,0..1919`、数据行行索引+uint16 0..1023 灰度偏移，2π=1023，不烘焙 shift，与官方 Wavefront_correction_Data 格式字节兼容，可用 `load_gray_from_csv` / `csv_to_phase` 回读验证）
 
 ## 讨论
 
@@ -431,6 +436,30 @@ def render_readme(rep: dict, restore: dict) -> Path:
     return out
 
 
+def export_official_gray_csv(restore: dict) -> Path | None:
+    """把最佳整平相位导出为 SLM 官方格式灰度矫正 CSV。
+
+    契约 (2026-09-16): 首行 Y/X,0..W-1；数据行 行索引,g0..gW-1；数据区为
+    0..1023 uint16 灰度偏移 (2π=1023)、不烘焙 shift、与官方软件
+    Wavefront_correction_Data 格式字节兼容。
+
+    取 restore_check 记录的相位 CSV（弧度，已随 sidecar 一起保存），走
+    WavefrontCorrection.correction_gray_offsets + save_gray_correction_csv，
+    避免手写 2π/1023 标度，与 sidecar 真实标定波长(1064nm)生成的相位
+    一一对应，避免按 CLI 默认 532nm 映射。
+    """
+    sidecar_path = Path(str(restore.get("sidecar", "")).replace("\\", "/"))
+    phase_csv = DATA / sidecar_path.name.replace(".json", ".csv")
+    phase_csv = phase_csv if phase_csv.exists() else PHASE_CSV
+    phase_rad = np.loadtxt(phase_csv, delimiter=",", skiprows=1)[:, 1:]
+    if phase_rad.shape != (1200, 1920):
+        raise ValueError(f"相位 CSV 尺寸须 (1200,1920)，得到 {phase_rad.shape}")
+    gray_offsets = WavefrontCorrection.correction_gray_offsets(phase_rad)
+    dest = ART / "slm_flatness_20261224_official_gray_correction.csv"
+    WavefrontCorrection.save_gray_correction_csv(gray_offsets, dest)
+    return dest
+
+
 def main() -> None:
     FIG.mkdir(parents=True, exist_ok=True)
     ART.mkdir(parents=True, exist_ok=True)
@@ -443,12 +472,16 @@ def main() -> None:
         "zernike": fig_zernike_coeffs(),
         "grid": fig_gain_grid(),
     }
-    html = render_html(figs, rep, restore)
+    gray_csv = export_official_gray_csv(restore)
+    html = render_html(figs, rep, restore, gray_csv)
     readme = render_readme(rep, restore)
+    gray_csv = export_official_gray_csv(restore)
     print("figures ->", ", ".join(str(p.relative_to(ROOT)) for p in figs.values()))
     print("html    ->", html.relative_to(ROOT))
     print("summary ->", (ART / "slm_flatness_20261224_summary.json").relative_to(ROOT))
     print("readme  ->", readme.relative_to(ROOT))
+    if gray_csv is not None:
+        print("gray_csv ->", gray_csv.relative_to(ROOT))
 
 
 if __name__ == "__main__":

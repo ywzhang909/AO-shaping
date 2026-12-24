@@ -5451,7 +5451,10 @@ REPORTS: dict[str, ReportProvenance] = {
             "SLM 面型闭环整平最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, leak=1.0）的"
             "波前/加载相位/收敛/Zernike 系数可视化报告，含自包含 HTML 与数值摘要。"
             "实测 RMS 0.8508→0.2559λ（官方复测, −69.9%）；最佳相位盘保存并复原校验通过"
-            "（RMS 0.3092λ / PV 3.2279λ）。诱导数据 gitignored: data/debug/zernike_correction_20261224/。"
+            "（RMS 0.3092λ / PV 3.2279λ）。另导出 SLM 官方格式灰度矫正 CSV"
+            "（2π=1023、不烘焙 shift，可由官方软件载入测试远场光斑），经 round-trip 验证"
+            "（灰度编码公式逐像素一致、回读误差 <0.022 rad）。"
+            "诱导数据 gitignored: data/debug/zernike_correction_20261224/。"
         ),
     ),
     "report/shape_trials/target_phase_offzero_20261211/commands.md": ReportProvenance(script=HANDWRITTEN),

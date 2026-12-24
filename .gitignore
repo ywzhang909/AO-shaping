@@ -118,6 +118,9 @@ performance_comparison.md
 docs/micro_deformable_mirror/docs/shiliang_extracted*
 !docs/**/*.png
 !report/**/*.png
+# SLM 官方 Wavefront_correction_Data 灰度矫正 CSV 是可供官软直接载入测试远场光斑
+# 的可交付产物（非派生页面），需要入库；其余 artifacts/*.csv 仍为运行产物。
+!report/adaptive-optics/slm_flatness_20261224/artifacts/*_official_gray_correction.csv
 docs/**/*.npy
 report/**/*.npy
 # The device-less beam-shaping benchmark was meant to be ignored here, which left
