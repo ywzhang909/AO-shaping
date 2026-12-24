@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn.functional as F
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -914,13 +916,168 @@ def draw_fig4_calib_and_hold() -> None:
     plt.close(fig)
 
 
+def _fig_to_pil(fig: plt.Figure) -> Image.Image:
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=130)
+    plt.close(fig)
+    buf.seek(0)
+    return Image.open(buf).convert("RGB")
+
+
+def draw_real_farfield_gifs() -> None:
+    """从 Stage 2 与 Stage 4 冻结实测 .npy 帧生成真实远场光斑对比 GIF 动图。"""
+    cal = Stage1Calibration.from_record_file(S1_DIR / "record.json")
+    shaper = OffAxisPhysicalShaper(cal, device="cpu")
+    s234 = json.loads((S234_DIR / "record.json").read_text("utf-8"))
+    raw = S234_DIR / "raw"
+
+    # 1) Stage 2 四静态形状开环 vs 闭环动图
+    s2_frames: list[Image.Image] = []
+    crop = slice(128, 384)
+    for sh in STATIC_SHAPES:
+        info = s234["stage2_static"]["shapes"][sh]
+        o = info["abba_open_median"]
+        c = info["abba_closed_median"]
+        spec = TargetSpec(shape=sh, half_w_px=75.0, half_h_px=75.0)
+        t_img, _ = build_target_mask(spec, 512, 512)
+        f_open = _bgsub(np.load(raw / f"s2_{sh}_abba_A1.npy"))
+        f_closed = _bgsub(np.load(raw / f"s2_{sh}_abba_B1.npy"))
+        ctrl_p = _extract_ctrl_phase(shaper, np.load(raw / f"s2_{sh}_best_gray.npy"))
+        vmax = max(float(np.percentile(f_open, 99.6)), float(np.percentile(f_closed, 99.6)), 1.0)
+
+        fig, axes = plt.subplots(1, 4, figsize=(13.2, 3.8))
+        fig.suptitle(
+            f"WS-OPMPC Stage 2 真实 1064 nm 台架实测（512×512 +1 级 ROI）— {sh.upper()}  |  "
+            f"CV 降幅 -{info['cv_reduction_pct']:.1f}%  |  EE_window={c['ee_window']:.3f}",
+            fontsize=11.0,
+            fontweight="bold",
+        )
+        axes[0].imshow(t_img[crop, crop], cmap="inferno")
+        axes[0].set_title(f"目标轮廓 T*\n({sh}, 150×150 px)", fontsize=9.5)
+        axes[1].imshow(f_open[crop, crop], cmap="inferno", vmin=0, vmax=vmax)
+        axes[1].set_title(f"开环初值实测 CCD\nPearson={o['pearson']:.3f}, CV={o['core_cv']:.3f}", fontsize=9.5)
+        axes[2].imshow(f_closed[crop, crop], cmap="inferno", vmin=0, vmax=vmax)
+        axes[2].set_title(
+            f"WS-OPMPC 闭环实测 CCD\nPearson={c['pearson']:.3f}, CV={c['core_cv']:.3f}",
+            fontsize=9.5,
+            color="#047857",
+            fontweight="bold",
+        )
+        p_disp = np.where(shaper.pupil_mask_np > 0.5, np.mod(ctrl_p, 2.0 * np.pi), np.nan)
+        axes[3].imshow(p_disp, cmap="twilight", vmin=0.0, vmax=2.0 * np.pi)
+        axes[3].set_title("下发控制相位 φ* [0, 2π)\n(r_work=420 px 门控)", fontsize=9.5)
+        for ax in axes:
+            ax.set_xticks([])
+            ax.set_yticks([])
+        fig.tight_layout(rect=(0, 0, 1, 0.90))
+        s2_frames.append(_fig_to_pil(fig))
+
+    s2_frames[0].save(
+        FIG_DIR / "ws_opmpc_stage2_hw_farfield.gif",
+        save_all=True,
+        append_images=s2_frames[1:],
+        duration=1500,
+        loop=0,
+    )
+
+    # 2) Stage 4 D1 连续轨迹 + D2 六形状突发切换动图
+    s4_frames: list[Image.Image] = []
+    d1_list = s234["stage4_dynamic"]["d1_continuous"]
+    crop_d1 = slice(96, 416)
+    for i, item in enumerate(d1_list):
+        fr = _bgsub(np.load(raw / f"s4_d1_wp{i}.npy"))
+        vmax = max(float(np.percentile(fr, 99.6)), 1.0)
+        wx, wy, whw, whh = item["target"]
+        spec = TargetSpec(
+            shape="rect",
+            half_w_px=float(whw),
+            half_h_px=float(whh),
+            offset_x_px=float(wx - 256.0),
+            offset_y_px=float(wy - 256.0),
+        )
+        t_img, _ = build_target_mask(spec, 512, 512)
+
+        fig, axes = plt.subplots(1, 2, figsize=(8.2, 4.1))
+        fig.suptitle(
+            f"WS-OPMPC Stage 4 D1 连续动态轨迹实测 — wp{i}/7（切换 {item['switch_wall_s']:.1f} s）",
+            fontsize=10.5,
+            fontweight="bold",
+        )
+        axes[0].imshow(t_img[crop_d1, crop_d1], cmap="inferno")
+        axes[0].set_title(f"动态目标位置与尺寸\n半宽 {whw:.0f}×{whh:.0f} px", fontsize=9.2)
+        axes[1].imshow(fr[crop_d1, crop_d1], cmap="inferno", vmin=0, vmax=vmax)
+        rect = mpatches.Rectangle(
+            (wx - whw - 96, wy - whh - 96),
+            2 * whw,
+            2 * whh,
+            fill=False,
+            edgecolor="#38bdf8",
+            linewidth=1.4,
+            linestyle="--",
+        )
+        axes[1].add_patch(rect)
+        axes[1].set_title(
+            f"1064 nm 实测 CCD 远场\nPearson={item['target_pearson_roi']:.3f}, CV={item['core_cv_bgsub']:.3f}",
+            fontsize=9.2,
+            color="#047857" if item["core_cv_bgsub"] <= 0.35 else "#1e293b",
+            fontweight="bold",
+        )
+        for ax in axes:
+            ax.set_xticks([])
+            ax.set_yticks([])
+        fig.tight_layout(rect=(0, 0, 1, 0.90))
+        s4_frames.append(_fig_to_pil(fig))
+
+    d2_list = s234["stage4_dynamic"]["d2_abrupt_switch"]
+    crop_d2 = slice(128, 384)
+    for item in d2_list:
+        sh = item["shape"]
+        idx = item["idx"]
+        f_o = _bgsub(np.load(raw / f"s4_d2_{idx}_{sh}_open.npy"))
+        f_c = _bgsub(np.load(raw / f"s4_d2_{idx}_{sh}_closed.npy"))
+        vmax = max(float(np.percentile(f_o, 99.6)), float(np.percentile(f_c, 99.6)), 1.0)
+        dcv = 100.0 * (item["open_cv"] - item["closed_cv"]) / max(item["open_cv"], 1e-9)
+
+        fig, axes = plt.subplots(1, 2, figsize=(8.2, 4.1))
+        fig.suptitle(
+            f"WS-OPMPC Stage 4 D2 突发换形实测 [{idx+1}/6]: {sh.upper()}  |  CV 降 -{dcv:.1f}%",
+            fontsize=10.5,
+            fontweight="bold",
+        )
+        axes[0].imshow(f_o[crop_d2, crop_d2], cmap="inferno", vmin=0, vmax=vmax)
+        axes[0].set_title(
+            f"开环实测 CCD\nPearson={item['open_pearson']:.3f}, CV={item['open_cv']:.3f}",
+            fontsize=9.2,
+        )
+        axes[1].imshow(f_c[crop_d2, crop_d2], cmap="inferno", vmin=0, vmax=vmax)
+        axes[1].set_title(
+            f"WS-OPMPC 闭环实测 CCD\nPearson={item['closed_pearson']:.3f}, CV={item['closed_cv']:.3f}",
+            fontsize=9.2,
+            color="#047857" if item["closed_cv"] <= 0.35 else "#b45309",
+            fontweight="bold",
+        )
+        for ax in axes:
+            ax.set_xticks([])
+            ax.set_yticks([])
+        fig.tight_layout(rect=(0, 0, 1, 0.90))
+        s4_frames.append(_fig_to_pil(fig))
+
+    s4_frames[0].save(
+        FIG_DIR / "ws_opmpc_stage4_dynamic_hw.gif",
+        save_all=True,
+        append_images=s4_frames[1:],
+        duration=[900] * len(d1_list) + [1300] * len(d2_list),
+        loop=0,
+    )
+
+
 def main() -> int:
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
     plt.rcParams["mathtext.fontset"] = "dejavusans"
     plt.rcParams["axes.unicode_minus"] = False
 
-    # 清理旧命名图，生成新的 CV 论文标准 6 张核心图
+    # 清理旧命名图，生成新的 CV 论文标准核心图与实测 GIF
     for old_name in ("fig1_stage2_abba_shapes.png", "fig2_stage4_d2_dynamic_6shapes.png", "fig3_stage1_pupil_and_stage4_hold.png"):
         p = FIG_DIR / old_name
         if p.exists():
@@ -932,8 +1089,12 @@ def main() -> int:
     draw_fig2_convergence_and_ablation()
     draw_fig3_stage4_dynamic()
     draw_fig4_calib_and_hold()
+    draw_real_farfield_gifs()
 
-    sizes = {p.name: round(p.stat().st_size / 1e6, 3) for p in sorted(FIG_DIR.glob("*.png"))}
+    sizes = {
+        p.name: round(p.stat().st_size / 1e6, 3)
+        for p in sorted(list(FIG_DIR.glob("*.png")) + list(FIG_DIR.glob("*.gif")))
+    }
     print("FIGURES_OK:", sizes, "TOTAL_MB:", round(sum(sizes.values()), 3))
     return 0
 

@@ -194,6 +194,8 @@
 
 ![图 3 模型前向预测与真机实测光斑、相位及1D剖面对比图](figures/fig1_model_vs_measured_and_phases.png)
 
+![图 3b Stage 2 四静态形状开环 vs 闭环真实 CCD 远场对比动图](figures/ws_opmpc_stage2_hw_farfield.gif)
+
 从图3与下表定量统计可以清晰看出：
 1. **模型与实测的高度空间一致性**：从真实下发面板灰度`s2_{shape}_best_gray.npy`反解的`256×256`控制相位送入`OffAxisPhysicalShaper.forward_roi_128`，模型预测分布与真实`512×512` CCD闭环光斑的相关系数达**`0.799–0.834`**，证明经过`2×2`载波雅可比`J`与亚像素焦点对准后，无神经网络的轻量物理前向模型已精准捕获光束衍射形状与尺度。
 2. **CITL有效消除真机光路热点失配**：开环实测（第3列与1D剖面橙线）在四形状下均出现右下角强热点（峰值超目标平台`1.5–2.0×`，`CV = 0.586–0.658`），而经8轮CITL乘性预补偿闭环（第4列与1D剖面深红线）后，热点被精准压平并与黑色虚线目标轮廓紧密贴合，且控制相位（第5列）保持光滑连续、无光学涡旋奇点。
@@ -226,6 +228,8 @@
 
 ![图 5 Stage 4 D1连续轨迹与D2六形状突发切换实测结果](figures/fig3_stage4_d1_d2_dynamic_results.png)
 
+![图 5b Stage 4 D1 连续轨迹与 D2 六形状突发切换真实 CCD 远场动图](figures/ws_opmpc_stage4_dynamic_hw.gif)
+
 - **D1 连续轨迹（图5顶行，8路径点）**：在`512×512` ROI内连续平移（`Δx, Δy ∈ [-50, +50] px`）与宽高缩放（`55→85 px`），8/8路径点`Pearson`保持`0.906–0.947`、`EE_window`保持`0.835–0.897`，其中`wp3 (CV=0.341)`与`wp7 (CV=0.320)`在5轮内过`CV ≤ 0.35`门（大偏心点位`CV = 0.363–0.530`，耗时`4.6–6.5 s`）。
 - **D2 六形状随机突发切换（图5中下两行及右柱状图）**：`square → cross → star → ring → dual_spot → triangle`连续切换中，**6/6全部取得大幅正净改善**（CV降`29.5%–64.3%`），**5/6（83.3%）同时通过`Pearson ≥ 0.75 & CV ≤ 0.35`质量门**：
 
@@ -252,6 +256,23 @@
    - **Stage 3单帧`rel_l2 = 0.11–0.14`**：即使在`0.30 s`参考档位仍存在`14.4%`波动，源自1064 nm激光短期散斑/功率波动，液晶真实未翻转拐点处于`0.08 s`（跳升至`0.248`）与`0.12 s`之间。
    - **D1大偏心与D3保持态CV**：后续需在目标偏心时引入闪耀效率斜坡预补偿，并在进入保持态前强制收敛至`CV ≤ 0.30`以留足`0.05`稳定余量。
 3. **口径边界声明**：本报告主指标全部在离轴`+1`级`512×512`硬件ROI扣除四边台基口径下测量；历史轴上全幅未扣减冻结三指标保持不变，本实验不构成对任何历史轴上报告的翻案。
+4. **与 Transfer Shaping 及经典文献/开源算法的横向对比**：
+   - **对比对象与证据分层**：将本工作主算法 **WS-OPMPC**（实测确认）与同日落地的神经网络探索 **ResidualFourierGSNet**（`src/ml/gsnet/model.py`，纯离线模型空间仿真、未上机）以及既有 **Transfer Shaping**（`src/ao_shaping/tools/slm/transfer/workflow.py` + `PhysicalForwardFit` + `DifferentiableUniformityOptimizer`，10-23 离焦实测与 12-22 `Transfer v4` 离线审计）和领域内五大经典/开源流派并列比较（详见[现状综合评估](../dynamic_closed_loop_shaping_review_20261223/README.md)、[文献调研](../../papers/beam_shaping_papers_20260925/literature_survey.md)、[两级方法论文手稿](../../papers/paper_gs_refine_experiment.md)、[PINN-shaper 复现](../pinn_upstream_repro_20261216/README.md)与[三形状离焦复现](../multishape_capability/physical_multishape_reproduction_20261023.md)）：
+
+| 对比维度 | Transfer Shaping（旧基线） | WS-OPMPC（本文新主算法） | ResidualFourierGSNet（并行离线分支） |
+|---|---|---|---|
+| **工作区与零级隔离** | 轴上/近轴窗口，未调制零级与~15 counts 台基留存视场（`Transfer v4` 空场 `CV=0.00277`, `EE=7.40e-5`, `Pearson=-0.0384`） | **+1 级离轴 `512×512` 硬件 ROI**（距零级 `473.2 px`）+ `r_work=420 px` 硬门控置零 + 扣 32 px 四边台基 | 仅 64×64 仿真标量远场，未建零级直射泄漏与硬件 ROI |
+| **前向标定成本** | 拟合 14 物理标量 + NNLS 增益/背景 + 离散展宽；每次换路需 24+ 探针与数十秒拟合 | Stage 1 实测 `2×2` 载波矩阵 `J`（RMS `1.62 px`）+ `BilinearFFTIndex`，无需 24 探针重拟合即达 `r=0.799–0.834`；闭环内 7 维无 Autograd 在线微调 | 纯 CNN 策略（无第二次 FFT 与在线物理参数辨识） |
+| **初值与闭环反馈律** | GS(80步)或 `--seed-run` 迁移；加性局部代理 `I_A1/t + F(φ)-F(φ_A)` 受 `step_rms_cap≤0.2 rad` 与 `A–B–B–A` 限制 | 同形解析平移热启动 / 跨形无涡旋二次球面初相位 + CUDA Graph 解析 Wirtinger 优化 + **CITL 乘性目标预补偿** | 输入 `(T_norm, I_norm - T_norm)` 直接输出 `δφ`，5 步包裹更新（无在线梯度） |
+| **硬件周期与实测/离线表现** | 全幅 `~5.1–6.0 s/轮`（总会话 `~209 s`）；10-23 离焦闭环三形状 CV 降 `22.3%–42.8%`（`0.333–0.475`），12-22 审计 `NO-GO` | ROI `90.36 fps`，Stage 3 周期中位 **`523.6 ms (1.90 Hz)`**；Stage 2 **4/4** 达标（`Pearson 0.919–0.954`, `CV 0.259–0.333`），D2 **5/6** 达标（`ring CV 0.184`） | 推理毫秒级；离线留出五步终点 `EE=0.3774, CV=1.2861, Pearson=0.2712`（未见三角形 `EE=0.0166, Pearson=-0.0590`），暂未上机 |
+| **核心优势与短板** | **优**：显式拟合大离焦与 Noll 5–11；**劣**：易陷零级/空场死锁、I/O 与拟合极慢、难实时换形 | **优**：隔离零级、抗照明斜坡、无涡旋且支持热切换；**劣**：受 `+1` 级闪耀滚降约束、尚需压低切换耗时与单帧散斑 `rel_l2` | **优**：单步前向无在线迭代、闭环增量形式潜力；**劣**：跨未见形状族泛化弱，缺真机配对监督数据 |
+
+   - **与经典文献及开源项目五大流派优劣对比**：
+     1. **经典 GS / 反馈 GSW / 最优传输初值**（Gerchberg–Saxton 1972、Fienup HIO、Pang 2019、Kim 2019、Wang 2024、Swan 2025 `Opt. Express`）：纯 GS 免训练且建立大尺度轮廓快，但随机初值易引光学涡旋、且本台架实测加权/HIO/自适应 GS 均劣于普通 GS；WS-OPMPC 吸收了 Pang 2019 球面无涡旋初相与 Kim 2019 / Wang 2024 乘性 CCD 反馈思想，并用 GPU 可微物理与 TV 正则联合优化均匀度，后续可引入 Swan 2025 最优传输初值改善 `dual_spot` 等多斑拓扑。
+     2. **无模型 SPGD 与两级 GS+SPGD**（Vorontsov 1998、Yang 2020 M-SPGD、Cheng 2022 NES、`paper_gs_refine_experiment.md`）：SPGD 完全免前向模型，但 576 自由度实测接受率仅 `0.487`、能量跌至 `16%`，两级 12×12 细化实测仅稳态提升 `+0.0043`；WS-OPMPC 将搜索留在 GPU 解析 Wirtinger 端，每轮仅耗 1 帧采图，效率显著更高，低维 SPGD 保留作前向失效兜底。
+     3. **开源可微光学框架**（TorchOptics `arXiv:2411.18591`、DeepLens、DFlat、Odak、SVETlANNa、LightPipes、Zhang 2025 `PRApplied`、Haim 2025 `Nat. Photon.`）：开源库物理器件覆盖全面、适合通用离线协同设计，但缺乏针对真实 LCOS SLM 台架的实测 `2×2` 载波雅可比对齐、硬件 ROI 扣台基、CUDA Graph 原地优化与 CITL 在环负反馈；WS-OPMPC 属于面向真实 SLM 闭环的工程特化实现。
+     4. **PINN / 深度展开 / 端到端逆向网络**（`pinn-shaper` `arXiv:2607.18012`、`FourierGSNet` `Adv. Photonics Nexus 2026`、DeepCGH、SiSPRNet、Deep-CDI）：`PINN-shaper` 在理想仿真下效率达 `0.9998`、相位极光滑，但单目标训练耗时长（DT `354.5 s`、星形 `85.6 s`）难实时换形；深度网络推理仅 `~10 ms`，但因缺真实 `(帧, 目标)→相位` 配对数据与域偏移，在真机 16 路审计中普遍未过门（`FourierGSNet` `0/6` 劣于零相位、`TargetPhaseNet` `0/10` 联胜失败）。WS-OPMPC 先以物理闭环在真机积累 `(I_roi, T*, φ*)` 四元组，未来可反哺神经网络作 10 ms 热启动提议器。
+     5. **无波前传感器强化学习**（Parvizi 2023、Durech 2021、Gutierrez 2024、Li 2025 `Light Sci. Appl.`、本仓库 SAC 44 runs）：RL 擅长连续时序湍流抑制与黑箱在线适应，但在高维 SLM 像素空间探索代价高（`ResidualFourierGSNet` PPO 微调仅 `+0.0167` EE 且 `CV` 略升 `+0.0729`），不如物理梯度与低维解析热启动适配有寿命/冷却约束的 1064 nm 台架。
 
 ---
 
