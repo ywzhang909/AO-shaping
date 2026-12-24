@@ -5,7 +5,7 @@
 复现状态: 已验证
 实验结论: 未达标（旧件 modulate 未通过；freeze/diffract/linearity 通过）
 实验日期: 2026-12-24
-代码版本: 仓库 HEAD；探测脚本 probe_modulate_20261224.py 身份可配改动随本报告入库
+代码版本: 仓库 HEAD；探测脚本 data/debug/new_slm_recalib_20261224/probe_modulate_20261224.py（gitignored，采集机在位）；报告与溯源登记随本轮提交
 原始数据: data/debug/new_slm_recalib_20261224/probe_20261224T142100Z/（gitignored，采集机在位）
 冻结判据: 本探测仅作故障分级，不改动冻结 C5b 判据；四步自检判据见 §5
 文档状态: 正式
