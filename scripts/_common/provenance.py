@@ -5464,6 +5464,21 @@ REPORTS: dict[str, ReportProvenance] = {
     ),
     "report/shape_trials/target_phase_offzero_20261211/commands.md": ReportProvenance(script=HANDWRITTEN),
     "report/shape_trials/target_phase_predicted_figures_20261211/README.md": ReportProvenance(script=HANDWRITTEN),
+    "report/device-calibration/slm_old_new_modulate_probe_20261224/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment=(
+            "硬件；台架物理设备实测（旧件 SLM 22030108/993，2026-12-24 14:21–14:25 CST，"
+            "锁冷却 210 s、逐帧 bench.lock 哨兵），原始帧落 data/debug/new_slm_recalib_20261224/"
+            "probe_20261224T142100Z/（gitignored，采集机在位）。"
+        ),
+        note=(
+            "新器件（22030090/951）四批离线根因收口后，台架当前挂旧件；按用户裁定以旧件作最小调制探测"
+            "A/B对照（freeze/diffract/modulate/linearity），不并入新器件车道、不触碰冻结 C5b 判据。"
+            "旧件：freeze/diffract/linearity 通过、modulate 未通过（pp=6.95%）；P=32/64 全板光栅在零级外产生"
+            "可检测衍射光（over_px 324/205，out_peak 601/701 counts），而新器件同位置零级外无 >base+100 像素，"
+            "指向新器件面板/Blaze 编码路径对低周期响应抑制。冻结判据不放宽、不回改、不重采 Stage 1①。"
+        ),
+    ),
 }
 
 
