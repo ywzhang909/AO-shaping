@@ -23,6 +23,7 @@
 
 | 报告 | 生成脚本 | 运行环境 | 说明 |
 |---|---|---|---|
+| [`adaptive-optics/slm_flatness_20261224/README.md`](adaptive-optics/slm_flatness_20261224/README.md) | `scripts/slm/generate_slm_flatness_report_20261224.py` | 硬件；闭环数值与相位盘均为 2026-12-24 实机（Thorlabs WFS + Santec SLM #1, 1064nm）测得, 本报告离线渲染自 data/debug/ 已落盘产物, 不再占用设备。 | SLM 面型闭环整平最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, leak=1.0）的波前/加载相位/收敛/Zernike 系数可视化报告，含自包含 HTML 与数值摘要。实测 RMS 0.8508→0.2559λ（官方复测, −69.9%）；最佳相位盘保存并复原校验通过（RMS 0.3092λ / PV 3.2279λ）。诱导数据 gitignored: data/debug/zernike_correction_20261224/。 |
 | [`benchmarks/backend_kernels_report/backend_kernels_performance.md`](benchmarks/backend_kernels_report/backend_kernels_performance.md) | `scripts/generate_backend_kernels_report.py` | 离线 | NumPy/Numba/CuPy 逐函数耗时；原先挂在 tests/ 的零断言用例里写回仓库（#162） |
 | [`benchmarks/cython_optimizer_report/cython_optimizer_performance.md`](benchmarks/cython_optimizer_report/cython_optimizer_performance.md) | `scripts/dm/generate_cython_optimizer_report.py` | 离线 | 读 experiments/calculators/benchmark_results.json；同目录两张 speedup 图由本脚本生成 |
 | [`benchmarks/device_less_full/beam_shaping_benchmark_metrics.md`](benchmarks/device_less_full/beam_shaping_benchmark_metrics.md) | `scripts/slm/generate_beam_shaping_benchmark_report.py` | 离线 | 9 单元权威网格 (3 算法 x 3 target)；gif/ 为 6 个演化动画 |

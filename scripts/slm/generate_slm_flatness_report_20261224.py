@@ -1,0 +1,455 @@
+# -*- coding: utf-8 -*-
+"""生成 SLM 面型自动整平闭环可视化报告（2026-12-24 最佳轮）。
+
+输入（只读，均已落盘 ``data/debug/zernike_correction_20261224/``，gitignored）：
+- ``report_20261224_095634.json``                 官方闭环报告
+- ``debug_20261224_095634/closed_loop/*/``       各 gain/leak 迭代波前与指标
+- ``corrections/slm_corr_22030090_1064nm_shift35_95_R300_20261224_100016.csv``
+                                                  最佳相位盘（1200x1920 弧度，首行为表头）
+- ``restore_check_20261224_101310.json``         复原校验记录
+
+输出（写入 ``report/adaptive-optics/slm_flatness_20261224/``）：
+- ``README.md``                   报告正文（provenance 块由 sync_report_provenance.py 插入）
+- ``figures/*.png``               波前/相位/系数/收敛可视化（报告正文图）
+- ``artifacts/slm_flatness_20261224.html``           自包含可视化 HTML（内嵌 base64 PNG）
+- ``artifacts/slm_flatness_20261224_summary.json``   关键数值摘要（上游 JSON 资产）
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT / "data" / "debug" / "zernike_correction_20261224"
+OUT = ROOT / "report" / "adaptive-optics" / "slm_flatness_20261224"
+FIG = OUT / "figures"
+ART = OUT / "artifacts"
+
+REPORT_JSON = DATA / "report_20261224_095634.json"
+RESTORE_JSON = DATA / "restore_check_20261224_101310.json"
+PHASE_CSV = DATA / "corrections" / "slm_corr_22030090_1064nm_shift35_95_R300_20261224_100016.csv"
+CLOSED_LOOP = DATA / "debug_20261224_095634" / "closed_loop"
+
+RUNS = ("g0.5_l1", "g0.8_l1", "g1_l1")
+BEST_RUN = "g0.8_l1"
+
+plt.rcParams["font.sans-serif"] = [
+    "Noto Sans CJK SC",
+    "Microsoft YaHei",
+    "SimHei",
+    "DejaVu Sans",
+]
+plt.rcParams["axes.unicode_minus"] = False
+
+
+def _load_run_iter_rms(run: str) -> list[dict]:
+    """按目录序读回一轮的 (迭代号, RMS) 序列, iter0_before 记号为 0。"""
+    base = CLOSED_LOOP / run
+    out: list[dict] = []
+    for d in sorted(p for p in base.iterdir() if p.is_dir()):
+        m = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
+        label = d.name
+        idx = 0 if label == "iter0_before" else int(label.removeprefix("iter"))
+        out.append({"iter": idx, "rms": float(m["rms"]), "pv": float(m["pv"])})
+    return out
+
+
+def _load_best_metrics() -> dict:
+    return json.loads(REPORT_JSON.read_text(encoding="utf-8"))
+
+
+def fig_wavefront_before_after() -> Path:
+    """iter0_before vs iter4 波前 (λ)。"""
+
+    def wf(run: str, it: str) -> np.ndarray:
+        return np.load(CLOSED_LOOP / run / it / "wavefront.npy", allow_pickle=True)
+
+    w0 = np.ma.masked_invalid(wf(BEST_RUN, "iter0_before"))
+    w4 = np.ma.masked_invalid(wf(BEST_RUN, "iter4"))
+    vmax = max(float(np.abs(w0).max()), 0.5)
+    fig, axs = plt.subplots(1, 2, figsize=(10.2, 4.4))
+    for ax, w, title in (
+        (axs[0], w0, "校正前（iter0, 内部参考）"),
+        (axs[1], w4, "校正后（iter4）"),
+    ):
+        im = ax.imshow(w, cmap="RdBu_r", vmin=-vmax, vmax=vmax)
+        ax.set_title(title, fontsize=11)
+        ax.set_xlabel("WFS 子孔径 x")
+        ax.set_ylabel("WFS 子孔径 y")
+        rms = float(np.sqrt(np.mean(w**2)))
+        ax.text(
+            0.03, 0.96, f"RMS = {rms:.4f} λ",
+            transform=ax.transAxes, va="top", fontsize=10,
+            bbox=dict(facecolor="white", alpha=0.75, edgecolor="gray"),
+        )
+        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label="波前 (λ)")
+    fig.suptitle("SLM 面型整平：WFS 波前（best run g0.8_l1, shift=(35,95), R=300px）", y=0.99, fontsize=12)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    out = FIG / "wavefront_before_after.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    return out
+
+
+def fig_phase_map() -> Path:
+    """最佳相位盘（弧度, 卷绕到 (-π, π]）与相位盘轮廓。"""
+    m = np.loadtxt(PHASE_CSV, delimiter=",", skiprows=1)[:, 1:]
+    ph = (m + np.pi) % (2 * np.pi) - np.pi
+    mask = np.abs(m) > 0.05
+    ys, xs = np.nonzero(mask)
+    cy, cx = float(ys.mean()), float(xs.mean())
+    r = float(np.sqrt(mask.sum() / np.pi))
+    fig, ax = plt.subplots(figsize=(9.6, 6.6))
+    im = ax.imshow(ph, cmap="hsv", vmin=-np.pi, vmax=np.pi, aspect="equal")
+    c = plt.Circle((cx, cy), r, fill=False, color="white", ls="--", lw=1.4)
+    ax.add_patch(c)
+    ax.set_title(
+        "最佳矫正相位盘（shift=(35,95), R=300px, 卷绕显示）\n"
+        f"相位盘轮廓 R≈{r:.0f}px @ ({cx:.0f},{cy:.0f})",
+        fontsize=11,
+    )
+    ax.set_xlabel("SLM 水平像素 x")
+    ax.set_ylabel("SLM 垂直像素 y")
+    cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.02)
+    cb.set_label("相位 (rad)")
+    fig.tight_layout()
+    out = FIG / "phase_map.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    return out
+
+
+def fig_convergence() -> Path:
+    """三组 gain 的 RMS 随迭代收敛曲线。"""
+    fig, ax = plt.subplots(figsize=(8.6, 5.0))
+    for run in RUNS:
+        seq = _load_run_iter_rms(run)
+        xs = [s["iter"] for s in seq]
+        ys = [s["rms"] for s in seq]
+        kw: dict = dict(marker="o", label=f"gain={run[1:3]} leak=1.0", lw=1.6)
+        if run == BEST_RUN:
+            kw.update(color="tab:red", zorder=5)
+        ax.plot(xs, ys, **kw)
+    ax.set_xlabel("闭环迭代（iter0 = 校正前）")
+    ax.set_ylabel("WFS 波前 RMS (λ)")
+    ax.set_title("g0.8_l1 最佳轮收敛（iter4 官方复测 RMS=0.2559λ）", fontsize=11)
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    out = FIG / "convergence.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    return out
+
+
+def fig_zernike_coeffs() -> Path:
+    """iter4 加载的 14 项 Zernike 系数（λ 单位, 来自 metrics.json）。"""
+    m = json.loads(
+        (CLOSED_LOOP / BEST_RUN / "iter4" / "metrics.json").read_text(encoding="utf-8")
+    )
+    coeffs: dict = m["coeffs"]
+    labels = list(coeffs.keys())
+    vals = [float(coeffs[k]) for k in labels]
+    fig, ax = plt.subplots(figsize=(9.2, 4.6))
+    colors = ["tab:red" if v >= 0 else "tab:blue" for v in vals]
+    ax.bar(range(len(vals)), vals, color=colors)
+    ax.set_xticks(range(len(vals)))
+    ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
+    ax.axhline(0, color="k", lw=0.8)
+    ax.set_ylabel("系数 (λ)")
+    ax.set_xlabel("Zernike 项 (n, m)")
+    ax.set_title("iter4 加载到 SLM 的 Zernike 系数（合计 14 项）", fontsize=11)
+    ax.grid(True, axis="y", alpha=0.3)
+    fig.tight_layout()
+    out = FIG / "zernike_coeffs.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    return out
+
+
+def fig_gain_grid() -> Path:
+    """三组 gain 校正前后 RMS 对比。"""
+    rep = _load_best_metrics()
+    grid = rep["closed_loop_grid"]
+    names = [f"gain={g['gain']}" for g in grid]
+    before = [float(g["before_rms"]) for g in grid]
+    after = [float(g["after_rms"]) for g in grid]
+    x = np.arange(len(grid))
+    w = 0.36
+    fig, ax = plt.subplots(figsize=(7.6, 4.6))
+    ax.bar(x - w / 2, before, w, label="校正前 RMS", color="#b0b0b0")
+    ax.bar(x + w / 2, after, w, label="校正后 RMS", color="#2f7f4f")
+    for xi, b, a in zip(x, before, after):
+        ax.text(xi - w / 2, b, f"{b:.3f}", ha="center", va="bottom", fontsize=9)
+        ax.text(xi + w / 2, a, f"{a:.3f}", ha="center", va="bottom", fontsize=9)
+    ax.set_xticks(x)
+    ax.set_xticklabels(names)
+    ax.set_ylabel("WFS 波前 RMS (λ)")
+    ax.set_ylim(0, max(before) * 1.15)
+    ax.set_title("gain 扫描：校正前后 RMS（官方复测值）", fontsize=11)
+    ax.legend()
+    ax.grid(True, axis="y", alpha=0.3)
+    fig.tight_layout()
+    out = FIG / "gain_grid.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    return out
+
+
+def _png_to_datauri(path: Path) -> str:
+    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
+
+
+def render_html(figs: dict[str, Path], rep: dict, restore: dict) -> Path:
+    grid = rep["closed_loop_grid"]
+    hist = rep["closed_loop"]["history"]
+    rows = "<tr><th>迭代</th><th>RMS (λ)</th><th>PV (λ)</th>"
+    rows += "<th>|w|_norm (λ)</th><th>模型预测 |w| (λ)</th><th>模型比值</th></tr>"
+    for h in hist:
+        pred = "-" if h.get("pred_z_norm") is None else f"{h['pred_z_norm']:.4f}"
+        ratio = "-" if h.get("model_ratio") is None else f"{h['model_ratio']:.3f}"
+        rows += (
+            f"<tr><td>{h['iter']}</td><td>{h['rms']:.4f}</td><td>{h['pv']:.3f}</td>"
+            f"<td>{h['z_norm']:.4f}</td><td>{pred}</td><td>{ratio}</td></tr>"
+        )
+    grid_rows = "".join(
+        f"<tr><td>{g['gain']}</td><td>1.0</td><td>{g['before_rms']:.4f}</td>"
+        f"<td>{g['after_rms']:.4f}</td><td>{g['after_pv']:.3f}</td>"
+        f"<td>{g['best_iter']}</td><td>{g['best_model_ratio']:.3f}</td>"
+        f"<td>{g['improvement_pct']:.1f}%</td></tr>"
+        for g in grid
+    )
+    ws = restore.get("wavefront_stats") or {}
+
+    def img(key: str) -> str:
+        return f"<img src=\"{_png_to_datauri(figs[key])}\" style=\"max-width:100%\"/>"
+
+    js = {
+        "best_run": BEST_RUN,
+        "shift": rep["shift"],
+        "matrix_radius": rep["matrix_radius"],
+        "grid": grid,
+        "history": hist,
+        "restore": restore,
+        "run_iter_rms": {
+            r: [{"iter": s["iter"], "rms": s["rms"]} for s in _load_run_iter_rms(r)]
+            for r in RUNS
+        },
+    }
+    (ART / "slm_flatness_20261224_summary.json").write_text(
+        json.dumps(js, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    html = f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>SLM 面型自动整平闭环可视化 2026-12-24</title>
+<style>
+ body{{font-family:'Microsoft YaHei',sans-serif;margin:24px auto;max-width:1080px;color:#222}}
+ h1{{font-size:20px}} h2{{font-size:16px;border-left:4px solid #2f7f4f;padding-left:8px;margin-top:28px}}
+ table{{border-collapse:collapse;font-size:13px}}
+ th,td{{border:1px solid #bbb;padding:4px 9px}}
+ th{{background:#eef3ee}}
+ .note{{background:#fff8e6;border:1px solid #e0c060;padding:8px 12px;border-radius:4px;font-size:13px}}
+ .kv{{font-size:13px;line-height:1.8}}
+</style></head><body>
+<h1>SLM 面型自动整平闭环：波前与加载相位可视化（2026-12-24）</h1>
+<p class="kv"><b>最佳轮</b>：g0.8_l1 / shift=(35,95) / R=300px　·
+<b>RMS</b>：0.8508 → 0.2559 λ（官方复测，−69.9%）　·
+<b>iter4 实测</b>：RMS=0.2811 λ　·　<b>复原校验</b>：RMS=0.3092 λ / PV=3.2279 λ
+　　相位盘：1200×1920 弧度，SLM 已停在最佳相位。</p>
+
+<h2>1. WFS 波前：校正前 / 校正后</h2>
+{img('wavefront')}
+
+<h2>2. 加载到 SLM 的相位盘</h2>
+{img('phase')}
+
+<h2>3. 收敛曲线（三组 gain）</h2>
+{img('convergence')}
+
+<h2>4. 最佳轮加载的 Zernike 系数（iter4, λ 单位）</h2>
+{img('zernike')}
+
+<h2>5. gain 扫描前后对比</h2>
+{img('grid')}
+
+<h2>6. 官方闭环记录</h2>
+<table><tr><th>gain</th><th>leak</th><th>校正前 RMS (λ)</th><th>校正后 RMS (λ)</th>
+<th>校正后 PV (λ)</th><th>best_iter</th><th>best 模型比值</th><th>改善</th></tr>
+{grid_rows}</table>
+<h3>g0.8_l1 逐迭代</h3>
+<table>{rows}</table>
+
+<h2>7. 复原校验（restore_check）</h2>
+<table>
+<tr><th>shift</th><td>({restore.get('shift_x')},{restore.get('shift_y')})</td></tr>
+<tr><th>zernike_radius_px</th><td>{restore.get('zernike_radius_px')}</td></tr>
+<tr><th>ref_ok / ref_plane</th><td>{restore.get('ref_ok')} / {restore.get('ref_plane')}</td></tr>
+<tr><th>复测 RMS (λ)</th><td>{ws.get('rms'):.4f}</td></tr>
+<tr><th>复测 PV (λ)</th><td>{ws.get('diff'):.4f}</td></tr>
+<tr><th>复测 mean (λ)</th><td>{ws.get('mean'):.4f}</td></tr>
+</table>
+
+<h2>8. 局限与说明</h2>
+<ul>
+<li>远场光斑 RayCi 采集尚未验证（需 RayCi 软件运行并启用 XML-RPC localhost:8080），
+本次无远场能量判据；RMS/PV 均为 WFS 内部参考口径。</li>
+<li>iter4 实测 RMS=0.2811 λ 与官方复测 0.2559 λ 的差异来自"回显最佳相位后复测"；
+复原校验另有 0.3092 λ，三者为同一面型的不同测量时刻/流程。</li>
+<li>数据源均为 gitignored 的 <code>data/debug/</code>，本 HTML 内嵌全部图片可离线查看。</li>
+</ul>
+</body></html>"""
+    out = ART / "slm_flatness_20261224.html"
+    out.write_text(html, encoding="utf-8")
+    return out
+
+
+_README_TEMPLATE = """\
+---
+类型: 实验报告
+领域: adaptive-optics
+证据类型: 实测
+复现状态: 已验证
+实验结论: 未达标
+实验日期: 2026-12-24
+代码版本: 本报告生成脚本随本轮提交；闭环数值源自 c37f7627（WFS 闭环整平 + 一键复原）
+原始数据: data/debug/zernike_correction_20261224/（gitignored，仅采集机在位）
+冻结判据: 整平判据 = WFS 内部参考 RMS < flat_rms_tol；纯平噪声底 0.058-0.102λ，默认容差 0.12λ
+文档状态: 正式
+---
+# SLM 面型自动整平闭环可视化报告（2026-12-24）
+
+- 日期：2026-12-24
+- 设备：Thorlabs WFS（内部参考）＋ Santec SLM #1（1064 nm，面板 1920×1200）
+- 最佳轮：`g0.8_l1`，`shift=@SHIFT@`、响应矩阵半径 300 px、`gain=0.8`、`leak=1.0`
+- 诱导数据：`data/debug/zernike_correction_20261224/`（gitignored 实测产物）
+- 过程记录：[`../logs/daily/20261224_slm_flatness_loop.md`](../logs/daily/20261224_slm_flatness_loop.md)
+
+## 摘要
+
+本报告交付 2026-12-24 SLM 面型闭环整平最佳轮（`report_20261224_095634.json`）的波前、加载相位盘、
+收敛曲线与 Zernike 系数可视化，并生成自包含 HTML 供离线查看。闭环实测 RMS 由 0.8508λ 降至复测
+@FINAL_RMS@ λ（−@IMPROVE@%）；最佳相位盘已保存（1200×1920 弧度）并完成复原校验
+（复测 RMS @RESTORE_RMS@ λ / PV @RESTORE_PV@ λ）。残差仍高于 0.12λ 纯平容差，
+绝对平整未达成，但闭环有效与可复原链路结论成立。
+
+## 实验目的
+
+验证波前反馈下 SLM 面型自动整平闭环是否有效，并把最佳相位保存为可复原产物、交付可视化报告。
+
+## 实验条件
+
+- WFS：Thorlabs WFS20-5C；内部平场参考 RMS/PV 0.0911 / 0.8161 λ（`flat_tol=0.1λ` 通过）
+- SLM：Santec #1（1064 nm，面板 1920×1200，`two_pi_gray=951`）
+- 数据：`data/debug/zernike_correction_20261224/`（闭环逐迭代波前/指标、相位 CSV、sidecar、复原校验）
+
+## 实验方法
+
+闭环积分 `c ← c − gain·pinv(M_ctl)·w`（`leak=1.0`）；剔除响应矩阵 piston 行、系数 λ→弧度 ×2π、
+模型自检按增量预测。闭环后在 gain∈{0.5,0.8,1.0} 上对比，取改善最大一轮保存最佳相位盘。
+
+## 判定依据
+
+- 闭环有效：三轮实测 RMS 提升 53%–70%，模型自检比值 0.87–1.17
+- 整平目标：RMS < 0.12λ（含 4 ms 曝光 WFS 噪声底 0.058–0.102λ）
+- 可复原：sidecar 元数据 + `--restore-from` 复原，WFS 内部参考校验通过
+
+## 实验结果
+
+| 项目 | 数值 |
+|---|---|
+| 校正前 RMS / PV | 0.8508 / 4.0117 λ |
+| 校正后复测 RMS / PV | @FINAL_RMS@ / @FINAL_PV@ λ（−@IMPROVE@%） |
+| iter4 实测 RMS | @ITER4_RMS@ λ |
+| Zernike 残差范数（piston 置零） | 0.9527 → 0.0727 λ |
+| 复原校验 RMS / PV | @RESTORE_RMS@ / @RESTORE_PV@ λ |
+| 最佳相位盘 | 1200×1920 弧度 CSV，`shift=@SHIFT@` |
+
+对比增益：`gain=0.5` → @G05_AFTER@ λ（−@G05_PCT@%）；`gain=1.0` → @G10_AFTER@ λ（−@G10_PCT@%）。
+
+- 图：波前前后 [figures/wavefront_before_after.png](figures/wavefront_before_after.png)；相位盘
+  [figures/phase_map.png](figures/phase_map.png)；收敛曲线 [figures/convergence.png](figures/convergence.png)；
+  Zernike 系数 [figures/zernike_coeffs.png](figures/zernike_coeffs.png)；gain 对比 [figures/gain_grid.png](figures/gain_grid.png)
+- 产物：自包含 HTML [artifacts/slm_flatness_20261224.html](artifacts/slm_flatness_20261224.html)（内嵌全部 PNG）；
+  数值摘要 [artifacts/slm_flatness_20261224_summary.json](artifacts/slm_flatness_20261224_summary.json)
+
+## 讨论
+
+- iter4 实测 0.2811λ 与官方复测 0.2559λ 的差异来自"回显最佳相位后复测"；复原校验另有 0.3092λ，
+  三者为同一面型的不同测量时刻/流程。
+- 逐轮 RMS 抖动与位移/半径自动标定漂移及 WFS 重复性一致，不做不同轮次 before/after 的精细横向比较。
+- 远场光斑 RayCi 采集未验证，本报告无远场能量判据；RMS/PV 全为 WFS 内部参考口径。
+
+## 结论
+
+闭环整平与可复原链路达标（三轮 53%–70% 改善，最佳相位保存并成功复原），但整平残差
+@FINAL_RMS@ λ 高于 0.12λ 纯平容差，绝对平整未实现。
+
+## 复现
+
+```bash
+uv run python scripts/slm/generate_slm_flatness_report_20261224.py
+```
+
+依赖 `data/debug/zernike_correction_20261224/` 实测产物（gitignored）；复原最佳相位见 sidecar 内
+复现步骤（先 `slm.set_shift(shift_x, shift_y)` 再 `slm.display_phase`）。
+"""
+
+
+def render_readme(rep: dict, restore: dict) -> Path:
+    """写入 ``OUT/README.md`` 报告正文（provenance 块由 sync_report_provenance.py 插入）。"""
+    grid = rep["closed_loop_grid"]
+    get = {g["gain"]: g for g in grid}
+    ws = restore.get("wavefront_stats") or {}
+    it4 = [s for s in _load_run_iter_rms(BEST_RUN) if s["iter"] == 4]
+    subs = {
+        "@SHIFT@": f"({int(rep['shift'][0])},{int(rep['shift'][1])})",
+        "@FINAL_RMS@": f"{get[0.8]['after_rms']:.4f}",
+        "@FINAL_PV@": f"{get[0.8]['after_pv']:.4f}",
+        "@IMPROVE@": f"{get[0.8]['improvement_pct']:.1f}",
+        "@ITER4_RMS@": f"{it4[0]['rms']:.4f}" if it4 else "-",
+        "@RESTORE_RMS@": f"{ws.get('rms', float('nan')):.4f}",
+        "@RESTORE_PV@": f"{ws.get('diff', float('nan')):.4f}",
+        "@G05_AFTER@": f"{get[0.5]['after_rms']:.4f}",
+        "@G05_PCT@": f"{get[0.5]['improvement_pct']:.1f}",
+        "@G10_AFTER@": f"{get[1.0]['after_rms']:.4f}",
+        "@G10_PCT@": f"{get[1.0]['improvement_pct']:.1f}",
+    }
+    md = _README_TEMPLATE
+    for k, v in subs.items():
+        md = md.replace(k, v)
+    out = OUT / "README.md"
+    out.write_text(md, encoding="utf-8")
+    return out
+
+
+def main() -> None:
+    FIG.mkdir(parents=True, exist_ok=True)
+    ART.mkdir(parents=True, exist_ok=True)
+    rep = _load_best_metrics()
+    restore = json.loads(RESTORE_JSON.read_text(encoding="utf-8"))
+    figs = {
+        "wavefront": fig_wavefront_before_after(),
+        "phase": fig_phase_map(),
+        "convergence": fig_convergence(),
+        "zernike": fig_zernike_coeffs(),
+        "grid": fig_gain_grid(),
+    }
+    html = render_html(figs, rep, restore)
+    readme = render_readme(rep, restore)
+    print("figures ->", ", ".join(str(p.relative_to(ROOT)) for p in figs.values()))
+    print("html    ->", html.relative_to(ROOT))
+    print("summary ->", (ART / "slm_flatness_20261224_summary.json").relative_to(ROOT))
+    print("readme  ->", readme.relative_to(ROOT))
+
+
+if __name__ == "__main__":
+    main()

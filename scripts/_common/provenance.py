@@ -5443,6 +5443,17 @@ REPORTS: dict[str, ReportProvenance] = {
         extra_scripts=(
         ),
     ),
+    "report/adaptive-optics/slm_flatness_20261224/README.md": ReportProvenance(
+        script="scripts/slm/generate_slm_flatness_report_20261224.py",
+        command="uv run python scripts/slm/generate_slm_flatness_report_20261224.py",
+        environment="硬件；闭环数值与相位盘均为 2026-12-24 实机（Thorlabs WFS + Santec SLM #1, 1064nm）测得, 本报告离线渲染自 data/debug/ 已落盘产物, 不再占用设备。",
+        note=(
+            "SLM 面型闭环整平最佳轮（g0.8_l1, shift=(35,95), R=300px, gain=0.8, leak=1.0）的"
+            "波前/加载相位/收敛/Zernike 系数可视化报告，含自包含 HTML 与数值摘要。"
+            "实测 RMS 0.8508→0.2559λ（官方复测, −69.9%）；最佳相位盘保存并复原校验通过"
+            "（RMS 0.3092λ / PV 3.2279λ）。诱导数据 gitignored: data/debug/zernike_correction_20261224/。"
+        ),
+    ),
     "report/shape_trials/target_phase_offzero_20261211/commands.md": ReportProvenance(script=HANDWRITTEN),
     "report/shape_trials/target_phase_predicted_figures_20261211/README.md": ReportProvenance(script=HANDWRITTEN),
 }
