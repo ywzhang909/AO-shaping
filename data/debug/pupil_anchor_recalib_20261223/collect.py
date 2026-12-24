@@ -21,17 +21,25 @@ ROOT = Path(__file__).resolve().parents[3]
 DEBUG = ROOT / 'data/debug'
 TASK_DIR = Path(__file__).resolve().parent
 ENTRY_EXPOSURE_MS = pr.ENTRY_EXPOSURE_MS
-EXPOSURE_CAP_MS = pr.EXPOSURE_CAP_MS
+# 2026-12-24 用户明确授权：本车道平场曝光上限上调至 0.15 ms，越出冻结脚本
+# scripts/slm/hwverify_halfplane_20261214.py:157 声明的 0.1 ms 任务硬上限；
+# 本车道所得 C1–C5b 须在报告中注明未按该冻结上限取得。
+LANE_EXPOSURE_CAP_MS = 0.15
+EXPOSURE_CAP_MS = LANE_EXPOSURE_CAP_MS
 TARGET_PEAK = pr.TARGET_PEAK
 OK_LO, OK_HI, SAT_PEAK = pr.OK_LO, pr.OK_HI, pr.SAT_PEAK
 LINEAR_R2_MIN = pr.LINEAR_R2_MIN
 FLAT = pr.FLAT
+ENCODING_SCALE = 951                        # 2026-12-24 现场确认：1064nm 下 2π 灰度
+EXPECTED_SLM_SERIAL = '22030090' # 2026-12-24 现场确认：目标驱动板编号
 HALF_FROZEN = hp.FIRST_ORDER_HALF          # 64：历史冻结窗（主判定并列口径）
 HALF_EXPANDED = 128                        # 采集层整改：扩展窗半宽 >=128
 HALF_TRACK_SEARCH = 256                    # 跟踪峰搜索半径与尾能量估计窗
 CORE_R = 40                                # 零级核心半径（与曝光调档一致）
 CHECK_FRACTIONS = (0.0, 0.25, 0.5, 0.75, 1.0)  # 平台/归零重复检查插入点
 PLATEAU_N = 11                             # 平台下倾诊断取前 11 点（与离线评估一致）
+WARMUP_SETTLE_S = 2.0                      # 开相机后首帧前短稳定等待
+MIN_FIT_LEVELS = 5                         # 线性窗拟合所需最少有效档位（不放松 R² 判据）
 
 
 def require(condition: bool, reason: str) -> None:
@@ -101,16 +109,20 @@ def measure(cam: Any, slm: Any, out: Path, rec: dict[str, Any]) -> None:
         wavelength_gray=list(map(int, slm.get_wavelength_info())),
         bit_depth=cam.bit_depth, exposure_range_ms=list(cam.get_exposure_range()), mode='memory',
     )
-    prior = json.loads((DEBUG / 'onsite_prereq_20261222T2129/record.json').read_text('utf8'))['devices']
-    require(all(ids[k] == prior[k] for k in ('slm_serial', 'ccd_serial'))
-            and ids['wavelength_gray'] == [1064, hp.ENCODING_SCALE] and ids['bit_depth'] == 12,
+    baseline = json.loads((TASK_DIR / 'identity_baseline_20261224.json').read_text('utf8'))['devices']
+    require(baseline['slm_serial'] == EXPECTED_SLM_SERIAL
+            and baseline['wavelength_nm_and_two_pi_gray'] == [1064, ENCODING_SCALE],
+            '身份基线记录与现场确认常量不符')
+    require(all(ids[k] == baseline[k] for k in ('slm_serial', 'ccd_serial'))
+            and ids['wavelength_gray'] == baseline['wavelength_nm_and_two_pi_gray']
+            and ids['bit_depth'] == baseline['ccd_bit_depth'],
             '设备身份或位深不符')
     current_ms = ENTRY_EXPOSURE_MS
 
     def set_ms(ms: float) -> None:
         nonlocal current_ms
         actual = bench._set_exposure(cam, ms)
-        require(abs(actual - ms) <= max(1e-4, 0.01 * ms) and actual <= hp.EXPOSURE_CAP_MS,
+        require(abs(actual - ms) <= max(1e-4, 0.01 * ms) and actual <= EXPOSURE_CAP_MS,
                 f'曝光异常 {ms} -> {actual}')
         current_ms = actual
 
@@ -118,7 +130,7 @@ def measure(cam: Any, slm: Any, out: Path, rec: dict[str, Any]) -> None:
         require(not Path('bench.lock').exists(), '仓库哨兵占用')
         if ms is not None and abs(ms - current_ms) > 1e-9:
             set_ms(ms)
-        hp.S2B1._display(slm, phase, hp.ENCODING_SCALE)
+        hp.S2B1._display(slm, phase, ENCODING_SCALE)
         time.sleep(hp.DWELL_S)
         frame = bench._read_frame(cam)
         peak = int(frame.max())
@@ -134,11 +146,21 @@ def measure(cam: Any, slm: Any, out: Path, rec: dict[str, Any]) -> None:
 
     sweep = rec['flat'] = []
     history = rec['exposure'] = dict(start_ms=ENTRY_EXPOSURE_MS, cap_ms=EXPOSURE_CAP_MS,
-                                     target_peak=TARGET_PEAK, ok_window=[OK_LO, OK_HI], history=[])
+                                     target_peak=TARGET_PEAK, ok_window=[OK_LO, OK_HI],
+                                     warmup=[], history=[])
+    levels = [round(ENTRY_EXPOSURE_MS, 6), 0.055, 0.09, 0.125, LANE_EXPOSURE_CAP_MS]
+               # 5 档加密（0.02/0.055/0.09/0.125/0.15 ms），与授权一致；上限 0.15 ms
+    history['levels'] = levels
+    # 首档瞬态消除：短稳定等待后先采一对预热平场，不计入线性拟合。
+    time.sleep(WARMUP_SETTLE_S)
+    set_ms(ENTRY_EXPOSURE_MS)
+    for j in range(2):
+        wf = grab(f'warmup_{j}', FLAT, ENTRY_EXPOSURE_MS)
+        wy, wx = map(int, np.unravel_index(wf.argmax(), wf.shape))
+        history['warmup'].append(dict(label=f'warmup_{j}', exposure_ms=ENTRY_EXPOSURE_MS,
+                                      peak=int(wf.max()), peak_xy=[wx, wy]))
     core = None
-    ms = ENTRY_EXPOSURE_MS
-    final_ms = ms
-    for i in range(12):
+    for i, ms in enumerate(levels):
         set_ms(ms)
         values, peaks = [], []
         for j in range(2):
@@ -160,25 +182,20 @@ def measure(cam: Any, slm: Any, out: Path, rec: dict[str, Any]) -> None:
         sweep.append(float(np.mean(values)))
         history['history'].append(dict(exposure_ms=ms, peak=float(np.mean(peaks)),
                                        peak_pair=peaks, sweep=sweep[-1]))
-        final_ms = ms
-        # grab已逐帧排除饱和。双帧均达标才结束调档，最大峰仅用于预测下一档。
-        if all(pr.converged(peak) for peak in peaks):
-            break
-        nxt = pr.next_exposure(ms, max(peaks))
-        if nxt <= ms + 1e-6:
-            break
-        ms = nxt
+    final_ms = levels[-1]
     history['final_ms'] = final_ms
-    if len(sweep) >= 2 and np.ptp(sweep) > 0:
-        exps = np.array([x['exposure_ms'] for x in history['history']])
-        arr = np.array(sweep)
-        fit = np.polyval(np.polyfit(exps, arr, 1), exps)
-        rec['linear_r2'] = float(1 - np.sum((arr - fit) ** 2) / np.sum((arr - np.mean(arr)) ** 2))
-        require(rec['linear_r2'] >= LINEAR_R2_MIN, '平场线性曝光窗未建立')
-    else:
-        pair_peaks = history['history'][0]['peak_pair']
-        rec['linear_r2'] = None
-        rec['single_level_peak_spread_pct'] = float(100 * np.ptp(pair_peaks) / np.mean(pair_peaks))
+    require(len(sweep) >= MIN_FIT_LEVELS, '有效曝光档位不足')
+    # 仍用全部有效档位拟合；原 3 档口径仅作并列诊断，不替代新判据。
+    exps = np.array([x['exposure_ms'] for x in history['history']])
+    arr = np.array(sweep)
+    fit = np.polyval(np.polyfit(exps, arr, 1), exps)
+    rec['linear_r2'] = float(1 - np.sum((arr - fit) ** 2) / np.sum((arr - np.mean(arr)) ** 2))
+    three = [0, len(sweep) // 2, len(sweep) - 1]
+    fit3 = np.polyval(np.polyfit(exps[three], arr[three], 1), exps[three])
+    rec['linear_r2_three_level_subset'] = float(
+        1 - np.sum((arr[three] - fit3) ** 2) / np.sum((arr[three] - np.mean(arr[three])) ** 2))
+    require(rec['linear_r2'] >= LINEAR_R2_MIN, '平场线性曝光窗未建立')
+    peaks = history['history'][-1]['peak_pair']
     require(all(OK_LO <= peak <= OK_HI for peak in peaks), '曝光上限内未获得定量双平场')
     set_ms(final_ms)
     phases = hp.build_precheck_phases(*hp.PUPIL_CENTRE_PANEL, hp.PRECHECK_RADIUS)
@@ -353,9 +370,9 @@ def main() -> int:
             slm.open()
             slm.require_drive_board()
             event('slm_open')
-            stack.callback(cleanup, 'slm_zero', lambda: hp.S2B1._display(slm, FLAT, hp.ENCODING_SCALE))
+            stack.callback(cleanup, 'slm_zero', lambda: hp.S2B1._display(slm, FLAT, ENCODING_SCALE))
             event('slm_zero_start')
-            hp.S2B1._display(slm, FLAT, hp.ENCODING_SCALE)
+            hp.S2B1._display(slm, FLAT, ENCODING_SCALE)
             event('slm_zero')
             measure(cam, slm, out / 'raw', rec)
         rec['after'] = occupiers()
