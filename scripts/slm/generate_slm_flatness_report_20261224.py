@@ -231,6 +231,35 @@ def fig_gain_grid() -> Path:
     return out
 
 
+def fig_dual_round_compare() -> Path:
+    """双轮整平对比：最佳轮（R300）与 R240 验证轮逐迭代 RMS 收敛曲线。"""
+    rep = _load_best_metrics()
+    rep2 = _load_r240_metrics()
+    hist = rep["closed_loop"]["history"]
+    hist2 = rep2["closed_loop"]["history"]
+    fig, ax = plt.subplots(figsize=(8.6, 5.0))
+    ax.plot(
+        [h["iter"] for h in hist], [h["rms"] for h in hist],
+        marker="o", color="tab:red", lw=1.6,
+        label=f"最佳轮（R=300px, shift=({int(rep['shift'][0])},{int(rep['shift'][1])})）",
+    )
+    ax.plot(
+        [h["iter"] for h in hist2], [h["rms"] for h in hist2],
+        marker="s", color="tab:blue", lw=1.6,
+        label=f"验证轮（R=240px, shift=({int(rep2['shift'][0])},{int(rep2['shift'][1])})）",
+    )
+    ax.set_xlabel("闭环迭代（iter0 = 校正前）")
+    ax.set_ylabel("WFS 波前 RMS (λ)")
+    ax.set_title("双轮整平对比：最佳轮 vs R240 验证轮逐迭代 RMS", fontsize=11)
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=9)
+    fig.tight_layout()
+    out = FIG / "dual_round_compare.png"
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    return out
+
+
 def _png_to_datauri(path: Path) -> str:
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
 
@@ -240,6 +269,8 @@ def render_html(figs: dict[str, Path], rep: dict, restore: dict,
                 gray_csv_r240: Path | None = None) -> Path:
     grid = rep["closed_loop_grid"]
     hist = rep["closed_loop"]["history"]
+    cl = rep["closed_loop"]
+    g_best = next(g for g in grid if g["gain"] == cl["gain"])
     rep2 = _load_r240_metrics()
     cl2 = rep2["closed_loop"]
     g2 = rep2["closed_loop_grid"][0]
@@ -388,7 +419,15 @@ shift=({int(rep2['shift'][0])},{int(rep2['shift'][1])}) / R={rep2['matrix_radius
 PV {cl2['before_pv']:.3f} → {cl2['after_pv']:.3f} λ；有效列条件数 {cond2_s}，{n_pass_240}/{n_modes} 模式通过。改善低于最佳轮，不替换最佳轮。</p>
 <table>{rows2}</table>
 
-<h2>9. 局限与说明</h2>
+<h2>9. 双轮整平对比（最佳轮 vs R240 验证轮）</h2>
+{img('dual')}
+<table>
+<tr><th>轮次</th><th>shift</th><th>响应矩阵半径</th><th>gain / leak</th><th>校正前 RMS (λ)</th><th>校正后 RMS (λ)</th><th>校正后 PV (λ)</th><th>改善</th><th>best_iter</th></tr>
+<tr><td>最佳轮（R300）</td><td>({int(rep['shift'][0])},{int(rep['shift'][1])})</td><td>{rep['matrix_radius']:.0f} px</td><td>{cl['gain']} / {cl['leak']}</td><td>{g_best['before_rms']:.4f}</td><td>{g_best['after_rms']:.4f}</td><td>{g_best['after_pv']:.3f}</td><td>−{g_best['improvement_pct']:.1f}%</td><td>{g_best['best_iter']}</td></tr>
+<tr><td>验证轮（R240）</td><td>({int(rep2['shift'][0])},{int(rep2['shift'][1])})</td><td>{rep2['matrix_radius']:.0f} px</td><td>{g2['gain']} / {g2['leak']}</td><td>{g2['before_rms']:.4f}</td><td>{g2['after_rms']:.4f}</td><td>{g2['after_pv']:.3f}</td><td>−{g2['improvement_pct']:.1f}%</td><td>{g2['best_iter']}</td></tr>
+</table>
+
+<h2>10. 局限与说明</h2>
 <ul>
 <li>远场光斑 RayCi 采集尚未验证（需 RayCi 软件运行并启用 XML-RPC localhost:8080），
 本次无远场能量判据；RMS/PV 均为 WFS 内部参考口径。</li>
@@ -614,6 +653,7 @@ def main() -> None:
         "convergence": fig_convergence(),
         "zernike": fig_zernike_coeffs(),
         "grid": fig_gain_grid(),
+        "dual": fig_dual_round_compare(),
     }
     gray_csv = export_official_gray_csv(restore)
     gray_csv_r240 = export_official_gray_csv_r240()
