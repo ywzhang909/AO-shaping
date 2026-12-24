@@ -1,0 +1,10982 @@
+[
+ {
+  "frame_index": 0,
+  "t_perf": 320472.783628,
+  "player_frame": 6142,
+  "player_t_perf": 320472.761585,
+  "video_frame_est": 263,
+  "valid": true,
+  "brightness_mean": 50.024,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 1,
+  "t_perf": 320472.866244,
+  "player_frame": 6144,
+  "player_t_perf": 320472.853777,
+  "video_frame_est": 264,
+  "valid": true,
+  "brightness_mean": 50.065,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 2,
+  "t_perf": 320472.933925,
+  "player_frame": 6145,
+  "player_t_perf": 320472.903017,
+  "video_frame_est": 266,
+  "valid": true,
+  "brightness_mean": 50.053,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 3,
+  "t_perf": 320473.002361,
+  "player_frame": 6147,
+  "player_t_perf": 320472.994414,
+  "video_frame_est": 267,
+  "valid": true,
+  "brightness_mean": 50.043,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 4,
+  "t_perf": 320473.075628,
+  "player_frame": 6148,
+  "player_t_perf": 320473.041062,
+  "video_frame_est": 269,
+  "valid": true,
+  "brightness_mean": 50.042,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 5,
+  "t_perf": 320473.146711,
+  "player_frame": 6149,
+  "player_t_perf": 320473.134274,
+  "video_frame_est": 269,
+  "valid": true,
+  "brightness_mean": 50.041,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 6,
+  "t_perf": 320473.214881,
+  "player_frame": 6150,
+  "player_t_perf": 320473.181541,
+  "video_frame_est": 271,
+  "valid": true,
+  "brightness_mean": 50.059,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 7,
+  "t_perf": 320473.289175,
+  "player_frame": 6152,
+  "player_t_perf": 320473.274591,
+  "video_frame_est": 272,
+  "valid": true,
+  "brightness_mean": 50.03,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 8,
+  "t_perf": 320473.361911,
+  "player_frame": 6153,
+  "player_t_perf": 320473.321685,
+  "video_frame_est": 274,
+  "valid": true,
+  "brightness_mean": 50.042,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 9,
+  "t_perf": 320473.42884,
+  "player_frame": 6154,
+  "player_t_perf": 320473.416759,
+  "video_frame_est": 274,
+  "valid": true,
+  "brightness_mean": 50.026,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 10,
+  "t_perf": 320473.499691,
+  "player_frame": 6155,
+  "player_t_perf": 320473.463879,
+  "video_frame_est": 276,
+  "valid": true,
+  "brightness_mean": 50.051,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 11,
+  "t_perf": 320473.566665,
+  "player_frame": 6156,
+  "player_t_perf": 320473.557287,
+  "video_frame_est": 276,
+  "valid": true,
+  "brightness_mean": 50.052,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 12,
+  "t_perf": 320473.63249,
+  "player_frame": 6157,
+  "player_t_perf": 320473.602257,
+  "video_frame_est": 278,
+  "valid": true,
+  "brightness_mean": 50.027,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 13,
+  "t_perf": 320473.700894,
+  "player_frame": 6159,
+  "player_t_perf": 320473.698252,
+  "video_frame_est": 279,
+  "valid": true,
+  "brightness_mean": 50.009,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 14,
+  "t_perf": 320473.772343,
+  "player_frame": 6160,
+  "player_t_perf": 320473.740983,
+  "video_frame_est": 281,
+  "valid": true,
+  "brightness_mean": 50.049,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 15,
+  "t_perf": 320473.840158,
+  "player_frame": 6162,
+  "player_t_perf": 320473.837388,
+  "video_frame_est": 282,
+  "valid": true,
+  "brightness_mean": 50.033,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 16,
+  "t_perf": 320473.908777,
+  "player_frame": 6163,
+  "player_t_perf": 320473.88378,
+  "video_frame_est": 284,
+  "valid": true,
+  "brightness_mean": 50.053,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 17,
+  "t_perf": 320473.976045,
+  "player_frame": 6165,
+  "player_t_perf": 320473.977007,
+  "video_frame_est": 285,
+  "valid": true,
+  "brightness_mean": 50.045,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 18,
+  "t_perf": 320474.046532,
+  "player_frame": 6166,
+  "player_t_perf": 320474.023933,
+  "video_frame_est": 287,
+  "valid": true,
+  "brightness_mean": 50.057,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 19,
+  "t_perf": 320474.115132,
+  "player_frame": 6167,
+  "player_t_perf": 320474.073824,
+  "video_frame_est": 288,
+  "valid": true,
+  "brightness_mean": 50.037,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1098,
+     0,
+     37,
+     20
+    ],
+    "center": [
+     1115.0,
+     6.97
+    ],
+    "area": 445,
+    "score": 0.4024
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 20,
+  "t_perf": 320474.178644,
+  "player_frame": 6168,
+  "player_t_perf": 320474.164524,
+  "video_frame_est": 288,
+  "valid": true,
+  "brightness_mean": 50.023,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1091,
+     0,
+     46,
+     25
+    ],
+    "center": [
+     1115.67,
+     8.95
+    ],
+    "area": 791,
+    "score": 0.4383
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 20,
+    "bbox": [
+     1091,
+     0,
+     46,
+     25
+    ],
+    "center": [
+     1115.67,
+     8.95
+    ],
+    "area": 791,
+    "score": 0.4383
+   }
+  ]
+ },
+ {
+  "frame_index": 21,
+  "t_perf": 320474.244457,
+  "player_frame": 6169,
+  "player_t_perf": 320474.215512,
+  "video_frame_est": 290,
+  "valid": true,
+  "brightness_mean": 50.025,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1091,
+     0,
+     46,
+     26
+    ],
+    "center": [
+     1115.75,
+     9.11
+    ],
+    "area": 813,
+    "score": 0.4789
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 21,
+    "bbox": [
+     1091,
+     0,
+     46,
+     26
+    ],
+    "center": [
+     1115.75,
+     9.11
+    ],
+    "area": 813,
+    "score": 0.4789
+   }
+  ]
+ },
+ {
+  "frame_index": 22,
+  "t_perf": 320474.313163,
+  "player_frame": 6171,
+  "player_t_perf": 320474.306845,
+  "video_frame_est": 291,
+  "valid": true,
+  "brightness_mean": 50.035,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1092,
+     0,
+     41,
+     28
+    ],
+    "center": [
+     1112.88,
+     10.35
+    ],
+    "area": 823,
+    "score": 0.5178
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 22,
+    "bbox": [
+     1092,
+     0,
+     41,
+     28
+    ],
+    "center": [
+     1112.88,
+     10.35
+    ],
+    "area": 823,
+    "score": 0.5178
+   }
+  ]
+ },
+ {
+  "frame_index": 23,
+  "t_perf": 320474.384075,
+  "player_frame": 6172,
+  "player_t_perf": 320474.353669,
+  "video_frame_est": 293,
+  "valid": true,
+  "brightness_mean": 50.033,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1094,
+     0,
+     36,
+     26
+    ],
+    "center": [
+     1112.22,
+     10.46
+    ],
+    "area": 765,
+    "score": 0.5452
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 23,
+    "bbox": [
+     1094,
+     0,
+     36,
+     26
+    ],
+    "center": [
+     1112.22,
+     10.46
+    ],
+    "area": 765,
+    "score": 0.5452
+   }
+  ]
+ },
+ {
+  "frame_index": 24,
+  "t_perf": 320474.454259,
+  "player_frame": 6174,
+  "player_t_perf": 320474.445978,
+  "video_frame_est": 294,
+  "valid": true,
+  "brightness_mean": 50.051,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1091,
+     0,
+     42,
+     29
+    ],
+    "center": [
+     1112.23,
+     10.53
+    ],
+    "area": 812,
+    "score": 0.529
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 24,
+    "bbox": [
+     1091,
+     0,
+     42,
+     29
+    ],
+    "center": [
+     1112.23,
+     10.53
+    ],
+    "area": 812,
+    "score": 0.529
+   }
+  ]
+ },
+ {
+  "frame_index": 25,
+  "t_perf": 320474.522689,
+  "player_frame": 6175,
+  "player_t_perf": 320474.495362,
+  "video_frame_est": 296,
+  "valid": true,
+  "brightness_mean": 50.041,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1092,
+     0,
+     39,
+     27
+    ],
+    "center": [
+     1112.25,
+     10.41
+    ],
+    "area": 785,
+    "score": 0.5344
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 25,
+    "bbox": [
+     1092,
+     0,
+     39,
+     27
+    ],
+    "center": [
+     1112.25,
+     10.41
+    ],
+    "area": 785,
+    "score": 0.5344
+   }
+  ]
+ },
+ {
+  "frame_index": 26,
+  "t_perf": 320474.587502,
+  "player_frame": null,
+  "player_t_perf": null,
+  "video_frame_est": null,
+  "valid": true,
+  "brightness_mean": 50.037,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1092,
+     0,
+     40,
+     29
+    ],
+    "center": [
+     1112.63,
+     10.58
+    ],
+    "area": 813,
+    "score": 0.5412
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 26,
+    "bbox": [
+     1092,
+     0,
+     40,
+     29
+    ],
+    "center": [
+     1112.63,
+     10.58
+    ],
+    "area": 813,
+    "score": 0.5412
+   }
+  ]
+ },
+ {
+  "frame_index": 27,
+  "t_perf": 320474.645574,
+  "player_frame": 6178,
+  "player_t_perf": 320474.634764,
+  "video_frame_est": 298,
+  "valid": true,
+  "brightness_mean": 50.026,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1092,
+     0,
+     40,
+     28
+    ],
+    "center": [
+     1111.87,
+     10.2
+    ],
+    "area": 749,
+    "score": 0.537
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 27,
+    "bbox": [
+     1092,
+     0,
+     40,
+     28
+    ],
+    "center": [
+     1111.87,
+     10.2
+    ],
+    "area": 749,
+    "score": 0.537
+   }
+  ]
+ },
+ {
+  "frame_index": 28,
+  "t_perf": 320474.714981,
+  "player_frame": 6179,
+  "player_t_perf": 320474.683387,
+  "video_frame_est": 300,
+  "valid": true,
+  "brightness_mean": 50.055,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1092,
+     0,
+     41,
+     27
+    ],
+    "center": [
+     1112.66,
+     10.3
+    ],
+    "area": 788,
+    "score": 0.5384
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 28,
+    "bbox": [
+     1092,
+     0,
+     41,
+     27
+    ],
+    "center": [
+     1112.66,
+     10.3
+    ],
+    "area": 788,
+    "score": 0.5384
+   }
+  ]
+ },
+ {
+  "frame_index": 29,
+  "t_perf": 320474.784904,
+  "player_frame": 6181,
+  "player_t_perf": 320474.776603,
+  "video_frame_est": 301,
+  "valid": true,
+  "brightness_mean": 50.045,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1094,
+     0,
+     36,
+     28
+    ],
+    "center": [
+     1112.27,
+     10.69
+    ],
+    "area": 783,
+    "score": 0.5261
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 29,
+    "bbox": [
+     1094,
+     0,
+     36,
+     28
+    ],
+    "center": [
+     1112.27,
+     10.69
+    ],
+    "area": 783,
+    "score": 0.5261
+   }
+  ]
+ },
+ {
+  "frame_index": 30,
+  "t_perf": 320474.852367,
+  "player_frame": 6182,
+  "player_t_perf": 320474.825004,
+  "video_frame_est": 303,
+  "valid": true,
+  "brightness_mean": 50.036,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1091,
+     0,
+     41,
+     27
+    ],
+    "center": [
+     1111.83,
+     10.39
+    ],
+    "area": 797,
+    "score": 0.5412
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 30,
+    "bbox": [
+     1091,
+     0,
+     41,
+     27
+    ],
+    "center": [
+     1111.83,
+     10.39
+    ],
+    "area": 797,
+    "score": 0.5412
+   }
+  ]
+ },
+ {
+  "frame_index": 31,
+  "t_perf": 320474.922021,
+  "player_frame": 6184,
+  "player_t_perf": 320474.915249,
+  "video_frame_est": 304,
+  "valid": true,
+  "brightness_mean": 50.021,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1093,
+     0,
+     41,
+     27
+    ],
+    "center": [
+     1112.18,
+     10.38
+    ],
+    "area": 798,
+    "score": 0.5412
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 31,
+    "bbox": [
+     1093,
+     0,
+     41,
+     27
+    ],
+    "center": [
+     1112.18,
+     10.38
+    ],
+    "area": 798,
+    "score": 0.5412
+   }
+  ]
+ },
+ {
+  "frame_index": 32,
+  "t_perf": 320474.99479,
+  "player_frame": 6185,
+  "player_t_perf": 320474.96272,
+  "video_frame_est": 306,
+  "valid": true,
+  "brightness_mean": 50.035,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1092,
+     0,
+     39,
+     28
+    ],
+    "center": [
+     1112.06,
+     10.47
+    ],
+    "area": 797,
+    "score": 0.5331
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 32,
+    "bbox": [
+     1092,
+     0,
+     39,
+     28
+    ],
+    "center": [
+     1112.06,
+     10.47
+    ],
+    "area": 797,
+    "score": 0.5331
+   }
+  ]
+ },
+ {
+  "frame_index": 33,
+  "t_perf": 320475.065546,
+  "player_frame": 6187,
+  "player_t_perf": 320475.055771,
+  "video_frame_est": 307,
+  "valid": true,
+  "brightness_mean": 50.044,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1093,
+     0,
+     38,
+     26
+    ],
+    "center": [
+     1112.02,
+     10.18
+    ],
+    "area": 770,
+    "score": 0.5452
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 33,
+    "bbox": [
+     1093,
+     0,
+     38,
+     26
+    ],
+    "center": [
+     1112.02,
+     10.18
+    ],
+    "area": 770,
+    "score": 0.5452
+   }
+  ]
+ },
+ {
+  "frame_index": 34,
+  "t_perf": 320475.137592,
+  "player_frame": 6188,
+  "player_t_perf": 320475.105017,
+  "video_frame_est": 309,
+  "valid": true,
+  "brightness_mean": 50.024,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1091,
+     0,
+     41,
+     28
+    ],
+    "center": [
+     1112.4,
+     10.63
+    ],
+    "area": 797,
+    "score": 0.5491
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 34,
+    "bbox": [
+     1091,
+     0,
+     41,
+     28
+    ],
+    "center": [
+     1112.4,
+     10.63
+    ],
+    "area": 797,
+    "score": 0.5491
+   }
+  ]
+ },
+ {
+  "frame_index": 35,
+  "t_perf": 320475.206429,
+  "player_frame": 6190,
+  "player_t_perf": 320475.197952,
+  "video_frame_est": 310,
+  "valid": true,
+  "brightness_mean": 50.026,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1091,
+     0,
+     43,
+     28
+    ],
+    "center": [
+     1112.36,
+     10.77
+    ],
+    "area": 853,
+    "score": 0.5371
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 35,
+    "bbox": [
+     1091,
+     0,
+     43,
+     28
+    ],
+    "center": [
+     1112.36,
+     10.77
+    ],
+    "area": 853,
+    "score": 0.5371
+   }
+  ]
+ },
+ {
+  "frame_index": 36,
+  "t_perf": 320475.275716,
+  "player_frame": 6191,
+  "player_t_perf": 320475.243603,
+  "video_frame_est": 312,
+  "valid": true,
+  "brightness_mean": 50.031,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1093,
+     0,
+     41,
+     28
+    ],
+    "center": [
+     1112.49,
+     10.51
+    ],
+    "area": 818,
+    "score": 0.5274
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 36,
+    "bbox": [
+     1093,
+     0,
+     41,
+     28
+    ],
+    "center": [
+     1112.49,
+     10.51
+    ],
+    "area": 818,
+    "score": 0.5274
+   }
+  ]
+ },
+ {
+  "frame_index": 37,
+  "t_perf": 320475.346348,
+  "player_frame": 6193,
+  "player_t_perf": 320475.337515,
+  "video_frame_est": 313,
+  "valid": true,
+  "brightness_mean": 50.029,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1093,
+     0,
+     38,
+     27
+    ],
+    "center": [
+     1111.96,
+     10.27
+    ],
+    "area": 766,
+    "score": 0.5261
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 37,
+    "bbox": [
+     1093,
+     0,
+     38,
+     27
+    ],
+    "center": [
+     1111.96,
+     10.27
+    ],
+    "area": 766,
+    "score": 0.5261
+   }
+  ]
+ },
+ {
+  "frame_index": 38,
+  "t_perf": 320475.416972,
+  "player_frame": 6194,
+  "player_t_perf": 320475.385885,
+  "video_frame_est": 315,
+  "valid": true,
+  "brightness_mean": 50.004,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1093,
+     0,
+     39,
+     31
+    ],
+    "center": [
+     1112.38,
+     10.65
+    ],
+    "area": 774,
+    "score": 0.5425
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 1,
+    "frame_index": 38,
+    "bbox": [
+     1093,
+     0,
+     39,
+     31
+    ],
+    "center": [
+     1112.38,
+     10.65
+    ],
+    "area": 774,
+    "score": 0.5425
+   }
+  ]
+ },
+ {
+  "frame_index": 39,
+  "t_perf": 320475.490721,
+  "player_frame": 6196,
+  "player_t_perf": 320475.477901,
+  "video_frame_est": 316,
+  "valid": true,
+  "brightness_mean": 50.029,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1104,
+     2,
+     40,
+     43
+    ],
+    "center": [
+     1124.41,
+     22.45
+    ],
+    "area": 1163,
+    "score": 0.5106
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 40,
+  "t_perf": 320475.562447,
+  "player_frame": 6197,
+  "player_t_perf": 320475.526919,
+  "video_frame_est": 318,
+  "valid": true,
+  "brightness_mean": 50.053,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1106,
+     3,
+     40,
+     45
+    ],
+    "center": [
+     1125.78,
+     24.97
+    ],
+    "area": 1322,
+    "score": 0.537
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 2,
+    "frame_index": 40,
+    "bbox": [
+     1106,
+     3,
+     40,
+     45
+    ],
+    "center": [
+     1125.78,
+     24.97
+    ],
+    "area": 1322,
+    "score": 0.537
+   }
+  ]
+ },
+ {
+  "frame_index": 41,
+  "t_perf": 320475.638344,
+  "player_frame": 6198,
+  "player_t_perf": 320475.618877,
+  "video_frame_est": 319,
+  "valid": true,
+  "brightness_mean": 50.028,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1106,
+     0,
+     42,
+     49
+    ],
+    "center": [
+     1126.01,
+     24.86
+    ],
+    "area": 1363,
+    "score": 0.5411
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 2,
+    "frame_index": 41,
+    "bbox": [
+     1106,
+     0,
+     42,
+     49
+    ],
+    "center": [
+     1126.01,
+     24.86
+    ],
+    "area": 1363,
+    "score": 0.5411
+   }
+  ]
+ },
+ {
+  "frame_index": 42,
+  "t_perf": 320475.710411,
+  "player_frame": 6199,
+  "player_t_perf": 320475.666648,
+  "video_frame_est": 320,
+  "valid": true,
+  "brightness_mean": 50.043,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1105,
+     3,
+     42,
+     47
+    ],
+    "center": [
+     1126.26,
+     25.42
+    ],
+    "area": 1386,
+    "score": 0.5451
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 2,
+    "frame_index": 42,
+    "bbox": [
+     1105,
+     3,
+     42,
+     47
+    ],
+    "center": [
+     1126.26,
+     25.42
+    ],
+    "area": 1386,
+    "score": 0.5451
+   }
+  ]
+ },
+ {
+  "frame_index": 43,
+  "t_perf": 320475.777244,
+  "player_frame": 6200,
+  "player_t_perf": 320475.758428,
+  "video_frame_est": 321,
+  "valid": true,
+  "brightness_mean": 50.026,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1120,
+     23,
+     30,
+     38
+    ],
+    "center": [
+     1134.36,
+     41.38
+    ],
+    "area": 833,
+    "score": 0.499
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 44,
+  "t_perf": 320475.845355,
+  "player_frame": 6201,
+  "player_t_perf": 320475.808249,
+  "video_frame_est": 322,
+  "valid": true,
+  "brightness_mean": 50.017,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     23,
+     34,
+     40
+    ],
+    "center": [
+     1134.33,
+     42.78
+    ],
+    "area": 896,
+    "score": 0.537
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 44,
+    "bbox": [
+     1119,
+     23,
+     34,
+     40
+    ],
+    "center": [
+     1134.33,
+     42.78
+    ],
+    "area": 896,
+    "score": 0.537
+   }
+  ]
+ },
+ {
+  "frame_index": 45,
+  "t_perf": 320475.911601,
+  "player_frame": 6202,
+  "player_t_perf": 320475.89847,
+  "video_frame_est": 322,
+  "valid": true,
+  "brightness_mean": 50.038,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     24,
+     32,
+     40
+    ],
+    "center": [
+     1134.75,
+     43.47
+    ],
+    "area": 890,
+    "score": 0.5623
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 45,
+    "bbox": [
+     1119,
+     24,
+     32,
+     40
+    ],
+    "center": [
+     1134.75,
+     43.47
+    ],
+    "area": 890,
+    "score": 0.5623
+   }
+  ]
+ },
+ {
+  "frame_index": 46,
+  "t_perf": 320475.980805,
+  "player_frame": 6203,
+  "player_t_perf": 320475.948209,
+  "video_frame_est": 324,
+  "valid": true,
+  "brightness_mean": 50.034,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     23,
+     33,
+     40
+    ],
+    "center": [
+     1134.89,
+     43.02
+    ],
+    "area": 923,
+    "score": 0.5532
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 46,
+    "bbox": [
+     1119,
+     23,
+     33,
+     40
+    ],
+    "center": [
+     1134.89,
+     43.02
+    ],
+    "area": 923,
+    "score": 0.5532
+   }
+  ]
+ },
+ {
+  "frame_index": 47,
+  "t_perf": 320476.052982,
+  "player_frame": 6205,
+  "player_t_perf": 320476.0425,
+  "video_frame_est": 325,
+  "valid": true,
+  "brightness_mean": 50.033,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     22,
+     33,
+     41
+    ],
+    "center": [
+     1135.1,
+     43.06
+    ],
+    "area": 926,
+    "score": 0.5612
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 47,
+    "bbox": [
+     1119,
+     22,
+     33,
+     41
+    ],
+    "center": [
+     1135.1,
+     43.06
+    ],
+    "area": 926,
+    "score": 0.5612
+   }
+  ]
+ },
+ {
+  "frame_index": 48,
+  "t_perf": 320476.118541,
+  "player_frame": 6206,
+  "player_t_perf": 320476.087761,
+  "video_frame_est": 327,
+  "valid": true,
+  "brightness_mean": 50.026,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     23,
+     34,
+     40
+    ],
+    "center": [
+     1135.2,
+     42.72
+    ],
+    "area": 908,
+    "score": 0.5505
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 48,
+    "bbox": [
+     1119,
+     23,
+     34,
+     40
+    ],
+    "center": [
+     1135.2,
+     42.72
+    ],
+    "area": 908,
+    "score": 0.5505
+   }
+  ]
+ },
+ {
+  "frame_index": 49,
+  "t_perf": 320476.189599,
+  "player_frame": 6208,
+  "player_t_perf": 320476.181218,
+  "video_frame_est": 328,
+  "valid": true,
+  "brightness_mean": 50.008,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     24,
+     32,
+     39
+    ],
+    "center": [
+     1134.75,
+     43.45
+    ],
+    "area": 876,
+    "score": 0.5316
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 49,
+    "bbox": [
+     1119,
+     24,
+     32,
+     39
+    ],
+    "center": [
+     1134.75,
+     43.45
+    ],
+    "area": 876,
+    "score": 0.5316
+   }
+  ]
+ },
+ {
+  "frame_index": 50,
+  "t_perf": 320476.255945,
+  "player_frame": 6209,
+  "player_t_perf": 320476.228144,
+  "video_frame_est": 330,
+  "valid": true,
+  "brightness_mean": 50.025,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1120,
+     26,
+     34,
+     38
+    ],
+    "center": [
+     1134.97,
+     43.73
+    ],
+    "area": 868,
+    "score": 0.5545
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 50,
+    "bbox": [
+     1120,
+     26,
+     34,
+     38
+    ],
+    "center": [
+     1134.97,
+     43.73
+    ],
+    "area": 868,
+    "score": 0.5545
+   }
+  ]
+ },
+ {
+  "frame_index": 51,
+  "t_perf": 320476.323451,
+  "player_frame": 6211,
+  "player_t_perf": 320476.322081,
+  "video_frame_est": 331,
+  "valid": true,
+  "brightness_mean": 50.01,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1120,
+     24,
+     32,
+     39
+    ],
+    "center": [
+     1134.75,
+     43.29
+    ],
+    "area": 927,
+    "score": 0.5532
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 51,
+    "bbox": [
+     1120,
+     24,
+     32,
+     39
+    ],
+    "center": [
+     1134.75,
+     43.29
+    ],
+    "area": 927,
+    "score": 0.5532
+   }
+  ]
+ },
+ {
+  "frame_index": 52,
+  "t_perf": 320476.396962,
+  "player_frame": 6212,
+  "player_t_perf": 320476.36924,
+  "video_frame_est": 333,
+  "valid": true,
+  "brightness_mean": 50.018,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     22,
+     34,
+     41
+    ],
+    "center": [
+     1134.67,
+     43.0
+    ],
+    "area": 933,
+    "score": 0.5754
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 52,
+    "bbox": [
+     1119,
+     22,
+     34,
+     41
+    ],
+    "center": [
+     1134.67,
+     43.0
+    ],
+    "area": 933,
+    "score": 0.5754
+   }
+  ]
+ },
+ {
+  "frame_index": 53,
+  "t_perf": 320476.467671,
+  "player_frame": 6214,
+  "player_t_perf": 320476.462154,
+  "video_frame_est": 334,
+  "valid": true,
+  "brightness_mean": 50.027,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     24,
+     34,
+     40
+    ],
+    "center": [
+     1134.81,
+     43.29
+    ],
+    "area": 940,
+    "score": 0.5651
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 53,
+    "bbox": [
+     1119,
+     24,
+     34,
+     40
+    ],
+    "center": [
+     1134.81,
+     43.29
+    ],
+    "area": 940,
+    "score": 0.5651
+   }
+  ]
+ },
+ {
+  "frame_index": 54,
+  "t_perf": 320476.534097,
+  "player_frame": 6215,
+  "player_t_perf": 320476.508905,
+  "video_frame_est": 336,
+  "valid": true,
+  "brightness_mean": 50.013,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     24,
+     35,
+     39
+    ],
+    "center": [
+     1134.86,
+     43.44
+    ],
+    "area": 919,
+    "score": 0.5651
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 54,
+    "bbox": [
+     1119,
+     24,
+     35,
+     39
+    ],
+    "center": [
+     1134.86,
+     43.44
+    ],
+    "area": 919,
+    "score": 0.5651
+   }
+  ]
+ },
+ {
+  "frame_index": 55,
+  "t_perf": 320476.602998,
+  "player_frame": 6217,
+  "player_t_perf": 320476.601673,
+  "video_frame_est": 337,
+  "valid": true,
+  "brightness_mean": 50.021,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     22,
+     33,
+     41
+    ],
+    "center": [
+     1134.67,
+     43.12
+    ],
+    "area": 882,
+    "score": 0.5465
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 55,
+    "bbox": [
+     1119,
+     22,
+     33,
+     41
+    ],
+    "center": [
+     1134.67,
+     43.12
+    ],
+    "area": 882,
+    "score": 0.5465
+   }
+  ]
+ },
+ {
+  "frame_index": 56,
+  "t_perf": 320476.669918,
+  "player_frame": 6218,
+  "player_t_perf": 320476.651579,
+  "video_frame_est": 339,
+  "valid": true,
+  "brightness_mean": 50.004,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     25,
+     33,
+     37
+    ],
+    "center": [
+     1134.9,
+     43.2
+    ],
+    "area": 903,
+    "score": 0.5492
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 56,
+    "bbox": [
+     1119,
+     25,
+     33,
+     37
+    ],
+    "center": [
+     1134.9,
+     43.2
+    ],
+    "area": 903,
+    "score": 0.5492
+   }
+  ]
+ },
+ {
+  "frame_index": 57,
+  "t_perf": 320476.737958,
+  "player_frame": 6219,
+  "player_t_perf": 320476.69893,
+  "video_frame_est": 340,
+  "valid": true,
+  "brightness_mean": 50.009,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     25,
+     33,
+     37
+    ],
+    "center": [
+     1134.81,
+     43.22
+    ],
+    "area": 899,
+    "score": 0.5816
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 57,
+    "bbox": [
+     1119,
+     25,
+     33,
+     37
+    ],
+    "center": [
+     1134.81,
+     43.22
+    ],
+    "area": 899,
+    "score": 0.5816
+   }
+  ]
+ },
+ {
+  "frame_index": 58,
+  "t_perf": 320476.801149,
+  "player_frame": 6220,
+  "player_t_perf": 320476.791903,
+  "video_frame_est": 340,
+  "valid": true,
+  "brightness_mean": 50.016,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     24,
+     33,
+     39
+    ],
+    "center": [
+     1134.86,
+     43.21
+    ],
+    "area": 924,
+    "score": 0.5572
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 58,
+    "bbox": [
+     1119,
+     24,
+     33,
+     39
+    ],
+    "center": [
+     1134.86,
+     43.21
+    ],
+    "area": 924,
+    "score": 0.5572
+   }
+  ]
+ },
+ {
+  "frame_index": 59,
+  "t_perf": 320476.869011,
+  "player_frame": 6221,
+  "player_t_perf": 320476.837814,
+  "video_frame_est": 342,
+  "valid": true,
+  "brightness_mean": 50.043,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1118,
+     23,
+     34,
+     40
+    ],
+    "center": [
+     1134.51,
+     43.08
+    ],
+    "area": 946,
+    "score": 0.574
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 59,
+    "bbox": [
+     1118,
+     23,
+     34,
+     40
+    ],
+    "center": [
+     1134.51,
+     43.08
+    ],
+    "area": 946,
+    "score": 0.574
+   }
+  ]
+ },
+ {
+  "frame_index": 60,
+  "t_perf": 320476.939153,
+  "player_frame": 6223,
+  "player_t_perf": 320476.931906,
+  "video_frame_est": 343,
+  "valid": true,
+  "brightness_mean": 50.023,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1120,
+     26,
+     32,
+     37
+    ],
+    "center": [
+     1134.85,
+     43.55
+    ],
+    "area": 904,
+    "score": 0.5623
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 60,
+    "bbox": [
+     1120,
+     26,
+     32,
+     37
+    ],
+    "center": [
+     1134.85,
+     43.55
+    ],
+    "area": 904,
+    "score": 0.5623
+   }
+  ]
+ },
+ {
+  "frame_index": 61,
+  "t_perf": 320477.006978,
+  "player_frame": 6224,
+  "player_t_perf": 320476.978298,
+  "video_frame_est": 345,
+  "valid": true,
+  "brightness_mean": 50.027,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1120,
+     24,
+     31,
+     38
+    ],
+    "center": [
+     1134.94,
+     43.49
+    ],
+    "area": 875,
+    "score": 0.5465
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 61,
+    "bbox": [
+     1120,
+     24,
+     31,
+     38
+    ],
+    "center": [
+     1134.94,
+     43.49
+    ],
+    "area": 875,
+    "score": 0.5465
+   }
+  ]
+ },
+ {
+  "frame_index": 62,
+  "t_perf": 320477.075585,
+  "player_frame": 6226,
+  "player_t_perf": 320477.071121,
+  "video_frame_est": 346,
+  "valid": true,
+  "brightness_mean": 50.023,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     23,
+     32,
+     40
+    ],
+    "center": [
+     1134.73,
+     43.39
+    ],
+    "area": 894,
+    "score": 0.5518
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 62,
+    "bbox": [
+     1119,
+     23,
+     32,
+     40
+    ],
+    "center": [
+     1134.73,
+     43.39
+    ],
+    "area": 894,
+    "score": 0.5518
+   }
+  ]
+ },
+ {
+  "frame_index": 63,
+  "t_perf": 320477.141958,
+  "player_frame": 6227,
+  "player_t_perf": 320477.120173,
+  "video_frame_est": 348,
+  "valid": true,
+  "brightness_mean": 50.03,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     22,
+     31,
+     42
+    ],
+    "center": [
+     1134.55,
+     43.27
+    ],
+    "area": 912,
+    "score": 0.5505
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 63,
+    "bbox": [
+     1119,
+     22,
+     31,
+     42
+    ],
+    "center": [
+     1134.55,
+     43.27
+    ],
+    "area": 912,
+    "score": 0.5505
+   }
+  ]
+ },
+ {
+  "frame_index": 64,
+  "t_perf": 320477.204875,
+  "player_frame": 6228,
+  "player_t_perf": 320477.168342,
+  "video_frame_est": 349,
+  "valid": true,
+  "brightness_mean": 50.02,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     23,
+     35,
+     39
+    ],
+    "center": [
+     1135.14,
+     43.19
+    ],
+    "area": 925,
+    "score": 0.5612
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 3,
+    "frame_index": 64,
+    "bbox": [
+     1119,
+     23,
+     35,
+     39
+    ],
+    "center": [
+     1135.14,
+     43.19
+    ],
+    "area": 925,
+    "score": 0.5612
+   }
+  ]
+ },
+ {
+  "frame_index": 65,
+  "t_perf": 320477.27044,
+  "player_frame": 6229,
+  "player_t_perf": 320477.259207,
+  "video_frame_est": 349,
+  "valid": true,
+  "brightness_mean": 50.005,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1132,
+     43,
+     29,
+     28
+    ],
+    "center": [
+     1146.32,
+     54.81
+    ],
+    "area": 348,
+    "score": 0.3778
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 66,
+  "t_perf": 320477.336633,
+  "player_frame": 6230,
+  "player_t_perf": 320477.303556,
+  "video_frame_est": 351,
+  "valid": true,
+  "brightness_mean": 50.015,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     41,
+     36,
+     41
+    ],
+    "center": [
+     1155.08,
+     62.08
+    ],
+    "area": 957,
+    "score": 0.4722
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 67,
+  "t_perf": 320477.404023,
+  "player_frame": 6232,
+  "player_t_perf": 320477.398601,
+  "video_frame_est": 352,
+  "valid": true,
+  "brightness_mean": 49.996,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     44,
+     39,
+     41
+    ],
+    "center": [
+     1155.98,
+     63.24
+    ],
+    "area": 1093,
+    "score": 0.4722
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 68,
+  "t_perf": 320477.468283,
+  "player_frame": 6233,
+  "player_t_perf": 320477.446624,
+  "video_frame_est": 354,
+  "valid": true,
+  "brightness_mean": 50.004,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1136,
+     43,
+     40,
+     42
+    ],
+    "center": [
+     1155.72,
+     63.51
+    ],
+    "area": 1061,
+    "score": 0.5046
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 68,
+    "bbox": [
+     1136,
+     43,
+     40,
+     42
+    ],
+    "center": [
+     1155.72,
+     63.51
+    ],
+    "area": 1061,
+    "score": 0.5046
+   }
+  ]
+ },
+ {
+  "frame_index": 69,
+  "t_perf": 320477.532117,
+  "player_frame": 6234,
+  "player_t_perf": 320477.492363,
+  "video_frame_est": 355,
+  "valid": true,
+  "brightness_mean": 49.982,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1135,
+     43,
+     42,
+     42
+    ],
+    "center": [
+     1155.37,
+     63.02
+    ],
+    "area": 1084,
+    "score": 0.4914
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 69,
+    "bbox": [
+     1135,
+     43,
+     42,
+     42
+    ],
+    "center": [
+     1155.37,
+     63.02
+    ],
+    "area": 1084,
+    "score": 0.4914
+   }
+  ]
+ },
+ {
+  "frame_index": 70,
+  "t_perf": 320477.595073,
+  "player_frame": 6235,
+  "player_t_perf": 320477.589062,
+  "video_frame_est": 355,
+  "valid": true,
+  "brightness_mean": 50.01,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1138,
+     43,
+     37,
+     42
+    ],
+    "center": [
+     1155.77,
+     63.15
+    ],
+    "area": 1035,
+    "score": 0.5161
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 70,
+    "bbox": [
+     1138,
+     43,
+     37,
+     42
+    ],
+    "center": [
+     1155.77,
+     63.15
+    ],
+    "area": 1035,
+    "score": 0.5161
+   }
+  ]
+ },
+ {
+  "frame_index": 71,
+  "t_perf": 320477.658954,
+  "player_frame": 6236,
+  "player_t_perf": 320477.636009,
+  "video_frame_est": 357,
+  "valid": true,
+  "brightness_mean": 49.994,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1136,
+     41,
+     42,
+     45
+    ],
+    "center": [
+     1155.94,
+     63.59
+    ],
+    "area": 1104,
+    "score": 0.4926
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 71,
+    "bbox": [
+     1136,
+     41,
+     42,
+     45
+    ],
+    "center": [
+     1155.94,
+     63.59
+    ],
+    "area": 1104,
+    "score": 0.4926
+   }
+  ]
+ },
+ {
+  "frame_index": 72,
+  "t_perf": 320477.724306,
+  "player_frame": 6237,
+  "player_t_perf": 320477.679256,
+  "video_frame_est": 358,
+  "valid": true,
+  "brightness_mean": 49.978,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1135,
+     43,
+     41,
+     41
+    ],
+    "center": [
+     1155.36,
+     63.57
+    ],
+    "area": 1091,
+    "score": 0.5046
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 72,
+    "bbox": [
+     1135,
+     43,
+     41,
+     41
+    ],
+    "center": [
+     1155.36,
+     63.57
+    ],
+    "area": 1091,
+    "score": 0.5046
+   }
+  ]
+ },
+ {
+  "frame_index": 73,
+  "t_perf": 320477.78857,
+  "player_frame": 6238,
+  "player_t_perf": 320477.775674,
+  "video_frame_est": 358,
+  "valid": true,
+  "brightness_mean": 50.008,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1135,
+     42,
+     41,
+     44
+    ],
+    "center": [
+     1155.48,
+     63.33
+    ],
+    "area": 1096,
+    "score": 0.4914
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 73,
+    "bbox": [
+     1135,
+     42,
+     41,
+     44
+    ],
+    "center": [
+     1155.48,
+     63.33
+    ],
+    "area": 1096,
+    "score": 0.4914
+   }
+  ]
+ },
+ {
+  "frame_index": 74,
+  "t_perf": 320477.854984,
+  "player_frame": 6239,
+  "player_t_perf": 320477.81998,
+  "video_frame_est": 360,
+  "valid": true,
+  "brightness_mean": 49.983,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     42,
+     39,
+     43
+    ],
+    "center": [
+     1156.38,
+     63.09
+    ],
+    "area": 1066,
+    "score": 0.5002
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 74,
+    "bbox": [
+     1137,
+     42,
+     39,
+     43
+    ],
+    "center": [
+     1156.38,
+     63.09
+    ],
+    "area": 1066,
+    "score": 0.5002
+   }
+  ]
+ },
+ {
+  "frame_index": 75,
+  "t_perf": 320477.926343,
+  "player_frame": 6241,
+  "player_t_perf": 320477.916145,
+  "video_frame_est": 361,
+  "valid": true,
+  "brightness_mean": 50.0,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     43,
+     41,
+     44
+    ],
+    "center": [
+     1155.67,
+     63.7
+    ],
+    "area": 1124,
+    "score": 0.4914
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 75,
+    "bbox": [
+     1137,
+     43,
+     41,
+     44
+    ],
+    "center": [
+     1155.67,
+     63.7
+    ],
+    "area": 1124,
+    "score": 0.4914
+   }
+  ]
+ },
+ {
+  "frame_index": 76,
+  "t_perf": 320477.99206,
+  "player_frame": 6242,
+  "player_t_perf": 320477.964985,
+  "video_frame_est": 363,
+  "valid": true,
+  "brightness_mean": 49.99,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1138,
+     41,
+     37,
+     43
+    ],
+    "center": [
+     1155.32,
+     63.16
+    ],
+    "area": 1073,
+    "score": 0.4946
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 76,
+    "bbox": [
+     1138,
+     41,
+     37,
+     43
+    ],
+    "center": [
+     1155.32,
+     63.16
+    ],
+    "area": 1073,
+    "score": 0.4946
+   }
+  ]
+ },
+ {
+  "frame_index": 77,
+  "t_perf": 320478.056195,
+  "player_frame": 6244,
+  "player_t_perf": 320478.055968,
+  "video_frame_est": 364,
+  "valid": true,
+  "brightness_mean": 50.003,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     49,
+     39,
+     41
+    ],
+    "center": [
+     1155.65,
+     69.92
+    ],
+    "area": 1018,
+    "score": 0.5076
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 78,
+  "t_perf": 320478.123264,
+  "player_frame": 6245,
+  "player_t_perf": 320478.103147,
+  "video_frame_est": 366,
+  "valid": true,
+  "brightness_mean": 49.994,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     52,
+     40,
+     39
+    ],
+    "center": [
+     1156.38,
+     72.3
+    ],
+    "area": 1023,
+    "score": 0.4902
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 79,
+  "t_perf": 320478.193408,
+  "player_frame": 6246,
+  "player_t_perf": 320478.14809,
+  "video_frame_est": 367,
+  "valid": true,
+  "brightness_mean": 49.986,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     52,
+     39,
+     40
+    ],
+    "center": [
+     1155.8,
+     72.49
+    ],
+    "area": 1010,
+    "score": 0.5119
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 79,
+    "bbox": [
+     1137,
+     52,
+     39,
+     40
+    ],
+    "center": [
+     1155.8,
+     72.49
+    ],
+    "area": 1010,
+    "score": 0.5119
+   }
+  ]
+ },
+ {
+  "frame_index": 80,
+  "t_perf": 320478.255727,
+  "player_frame": 6247,
+  "player_t_perf": 320478.243152,
+  "video_frame_est": 367,
+  "valid": true,
+  "brightness_mean": 49.981,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1138,
+     53,
+     38,
+     39
+    ],
+    "center": [
+     1155.73,
+     73.02
+    ],
+    "area": 1018,
+    "score": 0.5076
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 80,
+    "bbox": [
+     1138,
+     53,
+     38,
+     39
+    ],
+    "center": [
+     1155.73,
+     73.02
+    ],
+    "area": 1018,
+    "score": 0.5076
+   }
+  ]
+ },
+ {
+  "frame_index": 81,
+  "t_perf": 320478.323905,
+  "player_frame": 6248,
+  "player_t_perf": 320478.29127,
+  "video_frame_est": 369,
+  "valid": true,
+  "brightness_mean": 50.0,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     55,
+     39,
+     37
+    ],
+    "center": [
+     1155.49,
+     73.46
+    ],
+    "area": 1030,
+    "score": 0.5119
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 81,
+    "bbox": [
+     1137,
+     55,
+     39,
+     37
+    ],
+    "center": [
+     1155.49,
+     73.46
+    ],
+    "area": 1030,
+    "score": 0.5119
+   }
+  ]
+ },
+ {
+  "frame_index": 82,
+  "t_perf": 320478.389347,
+  "player_frame": 6250,
+  "player_t_perf": 320478.385722,
+  "video_frame_est": 370,
+  "valid": true,
+  "brightness_mean": 49.992,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1135,
+     52,
+     41,
+     40
+    ],
+    "center": [
+     1155.28,
+     73.02
+    ],
+    "area": 1081,
+    "score": 0.5089
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 82,
+    "bbox": [
+     1135,
+     52,
+     41,
+     40
+    ],
+    "center": [
+     1155.28,
+     73.02
+    ],
+    "area": 1081,
+    "score": 0.5089
+   }
+  ]
+ },
+ {
+  "frame_index": 83,
+  "t_perf": 320478.453591,
+  "player_frame": 6251,
+  "player_t_perf": 320478.431976,
+  "video_frame_est": 372,
+  "valid": true,
+  "brightness_mean": 50.0,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1136,
+     55,
+     39,
+     36
+    ],
+    "center": [
+     1155.02,
+     73.31
+    ],
+    "area": 983,
+    "score": 0.4902
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 83,
+    "bbox": [
+     1136,
+     55,
+     39,
+     36
+    ],
+    "center": [
+     1155.02,
+     73.31
+    ],
+    "area": 983,
+    "score": 0.4902
+   }
+  ]
+ },
+ {
+  "frame_index": 84,
+  "t_perf": 320478.522016,
+  "player_frame": 6252,
+  "player_t_perf": 320478.482166,
+  "video_frame_est": 373,
+  "valid": true,
+  "brightness_mean": 49.99,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     54,
+     39,
+     38
+    ],
+    "center": [
+     1155.64,
+     73.09
+    ],
+    "area": 1001,
+    "score": 0.5046
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 84,
+    "bbox": [
+     1137,
+     54,
+     39,
+     38
+    ],
+    "center": [
+     1155.64,
+     73.09
+    ],
+    "area": 1001,
+    "score": 0.5046
+   }
+  ]
+ },
+ {
+  "frame_index": 85,
+  "t_perf": 320478.58853,
+  "player_frame": 6253,
+  "player_t_perf": 320478.573529,
+  "video_frame_est": 373,
+  "valid": true,
+  "brightness_mean": 49.996,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1135,
+     52,
+     40,
+     41
+    ],
+    "center": [
+     1155.08,
+     73.03
+    ],
+    "area": 1030,
+    "score": 0.5058
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 85,
+    "bbox": [
+     1135,
+     52,
+     40,
+     41
+    ],
+    "center": [
+     1155.08,
+     73.03
+    ],
+    "area": 1030,
+    "score": 0.5058
+   }
+  ]
+ },
+ {
+  "frame_index": 86,
+  "t_perf": 320478.650953,
+  "player_frame": 6254,
+  "player_t_perf": 320478.619196,
+  "video_frame_est": 375,
+  "valid": true,
+  "brightness_mean": 50.006,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1138,
+     54,
+     39,
+     38
+    ],
+    "center": [
+     1155.65,
+     72.93
+    ],
+    "area": 999,
+    "score": 0.497
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 86,
+    "bbox": [
+     1138,
+     54,
+     39,
+     38
+    ],
+    "center": [
+     1155.65,
+     72.93
+    ],
+    "area": 999,
+    "score": 0.497
+   }
+  ]
+ },
+ {
+  "frame_index": 87,
+  "t_perf": 320478.712931,
+  "player_frame": 6256,
+  "player_t_perf": 320478.71087,
+  "video_frame_est": 376,
+  "valid": true,
+  "brightness_mean": 49.981,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     56,
+     37,
+     36
+    ],
+    "center": [
+     1155.5,
+     73.32
+    ],
+    "area": 987,
+    "score": 0.497
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 4,
+    "frame_index": 87,
+    "bbox": [
+     1137,
+     56,
+     37,
+     36
+    ],
+    "center": [
+     1155.5,
+     73.32
+    ],
+    "area": 987,
+    "score": 0.497
+   }
+  ]
+ },
+ {
+  "frame_index": 88,
+  "t_perf": 320478.78033,
+  "player_frame": 6257,
+  "player_t_perf": 320478.758473,
+  "video_frame_est": 378,
+  "valid": true,
+  "brightness_mean": 50.012,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1147,
+     62,
+     56,
+     42
+    ],
+    "center": [
+     1172.93,
+     81.44
+    ],
+    "area": 1520,
+    "score": 0.5089
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 89,
+  "t_perf": 320478.844407,
+  "player_frame": 6258,
+  "player_t_perf": 320478.809174,
+  "video_frame_est": 379,
+  "valid": true,
+  "brightness_mean": 49.996,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1149,
+     62,
+     56,
+     49
+    ],
+    "center": [
+     1174.71,
+     83.17
+    ],
+    "area": 1719,
+    "score": 0.5533
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 5,
+    "frame_index": 89,
+    "bbox": [
+     1149,
+     62,
+     56,
+     49
+    ],
+    "center": [
+     1174.71,
+     83.17
+    ],
+    "area": 1719,
+    "score": 0.5533
+   }
+  ]
+ },
+ {
+  "frame_index": 90,
+  "t_perf": 320478.906957,
+  "player_frame": 6259,
+  "player_t_perf": 320478.901321,
+  "video_frame_est": 379,
+  "valid": true,
+  "brightness_mean": 50.0,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1147,
+     62,
+     57,
+     48
+    ],
+    "center": [
+     1174.97,
+     83.52
+    ],
+    "area": 1682,
+    "score": 0.56
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 5,
+    "frame_index": 90,
+    "bbox": [
+     1147,
+     62,
+     57,
+     48
+    ],
+    "center": [
+     1174.97,
+     83.52
+    ],
+    "area": 1682,
+    "score": 0.56
+   }
+  ]
+ },
+ {
+  "frame_index": 91,
+  "t_perf": 320478.968956,
+  "player_frame": 6260,
+  "player_t_perf": 320478.946658,
+  "video_frame_est": 381,
+  "valid": true,
+  "brightness_mean": 50.001,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1148,
+     63,
+     59,
+     49
+    ],
+    "center": [
+     1175.01,
+     83.66
+    ],
+    "area": 1745,
+    "score": 0.5572
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 5,
+    "frame_index": 91,
+    "bbox": [
+     1148,
+     63,
+     59,
+     49
+    ],
+    "center": [
+     1175.01,
+     83.66
+    ],
+    "area": 1745,
+    "score": 0.5572
+   }
+  ]
+ },
+ {
+  "frame_index": 92,
+  "t_perf": 320479.035038,
+  "player_frame": 6261,
+  "player_t_perf": 320478.993252,
+  "video_frame_est": 382,
+  "valid": true,
+  "brightness_mean": 50.015,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1149,
+     63,
+     55,
+     50
+    ],
+    "center": [
+     1174.72,
+     83.39
+    ],
+    "area": 1701,
+    "score": 0.5782
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 5,
+    "frame_index": 92,
+    "bbox": [
+     1149,
+     63,
+     55,
+     50
+    ],
+    "center": [
+     1174.72,
+     83.39
+    ],
+    "area": 1701,
+    "score": 0.5782
+   }
+  ]
+ },
+ {
+  "frame_index": 93,
+  "t_perf": 320479.099635,
+  "player_frame": 6262,
+  "player_t_perf": 320479.089646,
+  "video_frame_est": 382,
+  "valid": true,
+  "brightness_mean": 49.989,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1149,
+     62,
+     57,
+     49
+    ],
+    "center": [
+     1175.26,
+     83.39
+    ],
+    "area": 1725,
+    "score": 0.5559
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 5,
+    "frame_index": 93,
+    "bbox": [
+     1149,
+     62,
+     57,
+     49
+    ],
+    "center": [
+     1175.26,
+     83.39
+    ],
+    "area": 1725,
+    "score": 0.5559
+   }
+  ]
+ },
+ {
+  "frame_index": 94,
+  "t_perf": 320479.171473,
+  "player_frame": 6263,
+  "player_t_perf": 320479.136644,
+  "video_frame_est": 384,
+  "valid": true,
+  "brightness_mean": 49.999,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1149,
+     63,
+     55,
+     48
+    ],
+    "center": [
+     1174.82,
+     83.26
+    ],
+    "area": 1741,
+    "score": 0.5546
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 5,
+    "frame_index": 94,
+    "bbox": [
+     1149,
+     63,
+     55,
+     48
+    ],
+    "center": [
+     1174.82,
+     83.26
+    ],
+    "area": 1741,
+    "score": 0.5546
+   }
+  ]
+ },
+ {
+  "frame_index": 95,
+  "t_perf": 320479.236376,
+  "player_frame": 6265,
+  "player_t_perf": 320479.229923,
+  "video_frame_est": 385,
+  "valid": true,
+  "brightness_mean": 49.992,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1147,
+     63,
+     59,
+     49
+    ],
+    "center": [
+     1174.97,
+     83.57
+    ],
+    "area": 1613,
+    "score": 0.5327
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 5,
+    "frame_index": 95,
+    "bbox": [
+     1147,
+     63,
+     59,
+     49
+    ],
+    "center": [
+     1174.97,
+     83.57
+    ],
+    "area": 1613,
+    "score": 0.5327
+   }
+  ]
+ },
+ {
+  "frame_index": 96,
+  "t_perf": 320479.30344,
+  "player_frame": 6266,
+  "player_t_perf": 320479.276556,
+  "video_frame_est": 387,
+  "valid": true,
+  "brightness_mean": 49.976,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1159,
+     95,
+     15,
+     20
+    ],
+    "center": [
+     1166.34,
+     103.7
+    ],
+    "area": 174,
+    "score": 0.3969
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 97,
+  "t_perf": 320479.370403,
+  "player_frame": 6268,
+  "player_t_perf": 320479.366476,
+  "video_frame_est": 388,
+  "valid": true,
+  "brightness_mean": 49.987,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1158,
+     96,
+     16,
+     20
+    ],
+    "center": [
+     1165.52,
+     104.4
+    ],
+    "area": 189,
+    "score": 0.4085
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 6,
+    "frame_index": 97,
+    "bbox": [
+     1158,
+     96,
+     16,
+     20
+    ],
+    "center": [
+     1165.52,
+     104.4
+    ],
+    "area": 189,
+    "score": 0.4085
+   }
+  ]
+ },
+ {
+  "frame_index": 98,
+  "t_perf": 320479.43431,
+  "player_frame": 6269,
+  "player_t_perf": 320479.415447,
+  "video_frame_est": 390,
+  "valid": true,
+  "brightness_mean": 49.946,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1157,
+     96,
+     18,
+     18
+    ],
+    "center": [
+     1166.36,
+     103.96
+    ],
+    "area": 203,
+    "score": 0.4022
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 6,
+    "frame_index": 98,
+    "bbox": [
+     1157,
+     96,
+     18,
+     18
+    ],
+    "center": [
+     1166.36,
+     103.96
+    ],
+    "area": 203,
+    "score": 0.4022
+   }
+  ]
+ },
+ {
+  "frame_index": 99,
+  "t_perf": 320479.5026,
+  "player_frame": 6270,
+  "player_t_perf": 320479.463891,
+  "video_frame_est": 391,
+  "valid": true,
+  "brightness_mean": 49.96,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1159,
+     101,
+     13,
+     13
+    ],
+    "center": [
+     1165.33,
+     105.97
+    ],
+    "area": 81,
+    "score": 0.3647
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 6,
+    "frame_index": 99,
+    "bbox": [
+     1159,
+     101,
+     13,
+     13
+    ],
+    "center": [
+     1165.33,
+     105.97
+    ],
+    "area": 81,
+    "score": 0.3647
+   }
+  ]
+ },
+ {
+  "frame_index": 100,
+  "t_perf": 320479.567262,
+  "player_frame": 6272,
+  "player_t_perf": 320479.556434,
+  "video_frame_est": 392,
+  "valid": true,
+  "brightness_mean": 49.979,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 101,
+  "t_perf": 320479.637426,
+  "player_frame": 6273,
+  "player_t_perf": 320479.602709,
+  "video_frame_est": 394,
+  "valid": true,
+  "brightness_mean": 49.976,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 102,
+  "t_perf": 320479.707043,
+  "player_frame": 6275,
+  "player_t_perf": 320479.698165,
+  "video_frame_est": 395,
+  "valid": true,
+  "brightness_mean": 49.978,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 103,
+  "t_perf": 320479.776609,
+  "player_frame": 6276,
+  "player_t_perf": 320479.744045,
+  "video_frame_est": 397,
+  "valid": true,
+  "brightness_mean": 49.975,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 104,
+  "t_perf": 320479.843341,
+  "player_frame": 6278,
+  "player_t_perf": 320479.837664,
+  "video_frame_est": 398,
+  "valid": true,
+  "brightness_mean": 49.98,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 105,
+  "t_perf": 320479.911717,
+  "player_frame": 6279,
+  "player_t_perf": 320479.8866,
+  "video_frame_est": 400,
+  "valid": true,
+  "brightness_mean": 49.979,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 106,
+  "t_perf": 320479.979228,
+  "player_frame": 6281,
+  "player_t_perf": 320479.97712,
+  "video_frame_est": 401,
+  "valid": true,
+  "brightness_mean": 49.961,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 107,
+  "t_perf": 320480.039275,
+  "player_frame": 6282,
+  "player_t_perf": 320480.026138,
+  "video_frame_est": 402,
+  "valid": true,
+  "brightness_mean": 49.941,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 108,
+  "t_perf": 320480.10378,
+  "player_frame": 6283,
+  "player_t_perf": 320480.073037,
+  "video_frame_est": 404,
+  "valid": true,
+  "brightness_mean": 49.958,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 109,
+  "t_perf": 320480.175134,
+  "player_frame": 6285,
+  "player_t_perf": 320480.164857,
+  "video_frame_est": 405,
+  "valid": true,
+  "brightness_mean": 49.961,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 110,
+  "t_perf": 320480.241364,
+  "player_frame": 6286,
+  "player_t_perf": 320480.214044,
+  "video_frame_est": 407,
+  "valid": true,
+  "brightness_mean": 49.974,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1198,
+     103,
+     6,
+     19
+    ],
+    "center": [
+     1200.33,
+     111.35
+    ],
+    "area": 64,
+    "score": 0.3472
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 111,
+  "t_perf": 320480.306277,
+  "player_frame": 6288,
+  "player_t_perf": 320480.304645,
+  "video_frame_est": 408,
+  "valid": true,
+  "brightness_mean": 49.985,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1182,
+     99,
+     41,
+     38
+    ],
+    "center": [
+     1203.13,
+     116.83
+    ],
+    "area": 909,
+    "score": 0.4607
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 112,
+  "t_perf": 320480.372579,
+  "player_frame": 6289,
+  "player_t_perf": 320480.356072,
+  "video_frame_est": 409,
+  "valid": true,
+  "brightness_mean": 49.967,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1184,
+     99,
+     42,
+     38
+    ],
+    "center": [
+     1204.31,
+     117.13
+    ],
+    "area": 1063,
+    "score": 0.4939
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 113,
+  "t_perf": 320480.440375,
+  "player_frame": 6290,
+  "player_t_perf": 320480.403085,
+  "video_frame_est": 411,
+  "valid": true,
+  "brightness_mean": 49.959,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1183,
+     98,
+     42,
+     40
+    ],
+    "center": [
+     1204.32,
+     116.92
+    ],
+    "area": 1086,
+    "score": 0.4926
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 7,
+    "frame_index": 113,
+    "bbox": [
+     1183,
+     98,
+     42,
+     40
+    ],
+    "center": [
+     1204.32,
+     116.92
+    ],
+    "area": 1086,
+    "score": 0.4926
+   }
+  ]
+ },
+ {
+  "frame_index": 114,
+  "t_perf": 320480.500274,
+  "player_frame": 6291,
+  "player_t_perf": 320480.493446,
+  "video_frame_est": 411,
+  "valid": true,
+  "brightness_mean": 49.96,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1185,
+     99,
+     40,
+     39
+    ],
+    "center": [
+     1203.92,
+     116.94
+    ],
+    "area": 1052,
+    "score": 0.4983
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 7,
+    "frame_index": 114,
+    "bbox": [
+     1185,
+     99,
+     40,
+     39
+    ],
+    "center": [
+     1203.92,
+     116.94
+    ],
+    "area": 1052,
+    "score": 0.4983
+   }
+  ]
+ },
+ {
+  "frame_index": 115,
+  "t_perf": 320480.565501,
+  "player_frame": 6292,
+  "player_t_perf": 320480.541352,
+  "video_frame_est": 413,
+  "valid": true,
+  "brightness_mean": 49.963,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1183,
+     98,
+     43,
+     37
+    ],
+    "center": [
+     1204.24,
+     116.66
+    ],
+    "area": 1097,
+    "score": 0.5071
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 7,
+    "frame_index": 115,
+    "bbox": [
+     1183,
+     98,
+     43,
+     37
+    ],
+    "center": [
+     1204.24,
+     116.66
+    ],
+    "area": 1097,
+    "score": 0.5071
+   }
+  ]
+ },
+ {
+  "frame_index": 116,
+  "t_perf": 320480.628002,
+  "player_frame": 6293,
+  "player_t_perf": 320480.589336,
+  "video_frame_est": 414,
+  "valid": true,
+  "brightness_mean": 49.965,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1183,
+     99,
+     42,
+     41
+    ],
+    "center": [
+     1204.08,
+     117.17
+    ],
+    "area": 1102,
+    "score": 0.5071
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 7,
+    "frame_index": 116,
+    "bbox": [
+     1183,
+     99,
+     42,
+     41
+    ],
+    "center": [
+     1204.08,
+     117.17
+    ],
+    "area": 1102,
+    "score": 0.5071
+   }
+  ]
+ },
+ {
+  "frame_index": 117,
+  "t_perf": 320480.692499,
+  "player_frame": 6294,
+  "player_t_perf": 320480.683009,
+  "video_frame_est": 414,
+  "valid": true,
+  "brightness_mean": 49.946,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1183,
+     98,
+     43,
+     39
+    ],
+    "center": [
+     1204.49,
+     116.51
+    ],
+    "area": 1086,
+    "score": 0.4983
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 7,
+    "frame_index": 117,
+    "bbox": [
+     1183,
+     98,
+     43,
+     39
+    ],
+    "center": [
+     1204.49,
+     116.51
+    ],
+    "area": 1086,
+    "score": 0.4983
+   }
+  ]
+ },
+ {
+  "frame_index": 118,
+  "t_perf": 320480.756748,
+  "player_frame": 6295,
+  "player_t_perf": 320480.727902,
+  "video_frame_est": 416,
+  "valid": true,
+  "brightness_mean": 49.975,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1183,
+     99,
+     43,
+     38
+    ],
+    "center": [
+     1204.36,
+     116.52
+    ],
+    "area": 1098,
+    "score": 0.52
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 7,
+    "frame_index": 118,
+    "bbox": [
+     1183,
+     99,
+     43,
+     38
+    ],
+    "center": [
+     1204.36,
+     116.52
+    ],
+    "area": 1098,
+    "score": 0.52
+   }
+  ]
+ },
+ {
+  "frame_index": 119,
+  "t_perf": 320480.817484,
+  "player_frame": 6296,
+  "player_t_perf": 320480.773893,
+  "video_frame_est": 417,
+  "valid": true,
+  "brightness_mean": 49.975,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1181,
+     98,
+     45,
+     39
+    ],
+    "center": [
+     1203.84,
+     117.02
+    ],
+    "area": 1118,
+    "score": 0.5027
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 7,
+    "frame_index": 119,
+    "bbox": [
+     1181,
+     98,
+     45,
+     39
+    ],
+    "center": [
+     1203.84,
+     117.02
+    ],
+    "area": 1118,
+    "score": 0.5027
+   }
+  ]
+ },
+ {
+  "frame_index": 120,
+  "t_perf": 320480.88462,
+  "player_frame": 6297,
+  "player_t_perf": 320480.869821,
+  "video_frame_est": 417,
+  "valid": true,
+  "brightness_mean": 49.967,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1185,
+     98,
+     40,
+     40
+    ],
+    "center": [
+     1204.26,
+     117.17
+    ],
+    "area": 1117,
+    "score": 0.5014
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 7,
+    "frame_index": 120,
+    "bbox": [
+     1185,
+     98,
+     40,
+     40
+    ],
+    "center": [
+     1204.26,
+     117.17
+    ],
+    "area": 1117,
+    "score": 0.5014
+   }
+  ]
+ },
+ {
+  "frame_index": 121,
+  "t_perf": 320480.955368,
+  "player_frame": 6298,
+  "player_t_perf": 320480.916869,
+  "video_frame_est": 419,
+  "valid": true,
+  "brightness_mean": 49.95,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1201,
+     112,
+     24,
+     41
+    ],
+    "center": [
+     1212.29,
+     133.43
+    ],
+    "area": 531,
+    "score": 0.4137
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 122,
+  "t_perf": 320481.020937,
+  "player_frame": 6299,
+  "player_t_perf": 320481.009737,
+  "video_frame_est": 419,
+  "valid": true,
+  "brightness_mean": 49.989,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1197,
+     121,
+     31,
+     39
+    ],
+    "center": [
+     1212.52,
+     140.01
+    ],
+    "area": 684,
+    "score": 0.4438
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 123,
+  "t_perf": 320481.089525,
+  "player_frame": 6300,
+  "player_t_perf": 320481.057564,
+  "video_frame_est": 1,
+  "valid": true,
+  "brightness_mean": 49.973,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1199,
+     123,
+     31,
+     40
+    ],
+    "center": [
+     1213.25,
+     141.12
+    ],
+    "area": 759,
+    "score": 0.4535
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 124,
+  "t_perf": 320481.157765,
+  "player_frame": 6302,
+  "player_t_perf": 320481.1519,
+  "video_frame_est": 2,
+  "valid": true,
+  "brightness_mean": 49.963,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1196,
+     122,
+     33,
+     42
+    ],
+    "center": [
+     1212.62,
+     141.5
+    ],
+    "area": 843,
+    "score": 0.4427
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 124,
+    "bbox": [
+     1196,
+     122,
+     33,
+     42
+    ],
+    "center": [
+     1212.62,
+     141.5
+    ],
+    "area": 843,
+    "score": 0.4427
+   }
+  ]
+ },
+ {
+  "frame_index": 125,
+  "t_perf": 320481.222474,
+  "player_frame": 6303,
+  "player_t_perf": 320481.196337,
+  "video_frame_est": 4,
+  "valid": true,
+  "brightness_mean": 49.939,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1195,
+     119,
+     34,
+     50
+    ],
+    "center": [
+     1212.87,
+     141.31
+    ],
+    "area": 804,
+    "score": 0.4523
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 125,
+    "bbox": [
+     1195,
+     119,
+     34,
+     50
+    ],
+    "center": [
+     1212.87,
+     141.31
+    ],
+    "area": 804,
+    "score": 0.4523
+   }
+  ]
+ },
+ {
+  "frame_index": 126,
+  "t_perf": 320481.290978,
+  "player_frame": 6304,
+  "player_t_perf": 320481.245425,
+  "video_frame_est": 5,
+  "valid": true,
+  "brightness_mean": 49.971,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1198,
+     121,
+     32,
+     45
+    ],
+    "center": [
+     1213.34,
+     140.88
+    ],
+    "area": 756,
+    "score": 0.4438
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 126,
+    "bbox": [
+     1198,
+     121,
+     32,
+     45
+    ],
+    "center": [
+     1213.34,
+     140.88
+    ],
+    "area": 756,
+    "score": 0.4438
+   }
+  ]
+ },
+ {
+  "frame_index": 127,
+  "t_perf": 320481.358459,
+  "player_frame": 6305,
+  "player_t_perf": 320481.336222,
+  "video_frame_est": 6,
+  "valid": true,
+  "brightness_mean": 49.956,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1203,
+     123,
+     27,
+     39
+    ],
+    "center": [
+     1215.96,
+     142.34
+    ],
+    "area": 577,
+    "score": 0.4239
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 127,
+    "bbox": [
+     1203,
+     123,
+     27,
+     39
+    ],
+    "center": [
+     1215.96,
+     142.34
+    ],
+    "area": 577,
+    "score": 0.4239
+   }
+  ]
+ },
+ {
+  "frame_index": 128,
+  "t_perf": 320481.42775,
+  "player_frame": 6306,
+  "player_t_perf": 320481.383626,
+  "video_frame_est": 7,
+  "valid": true,
+  "brightness_mean": 49.97,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1208,
+     131,
+     23,
+     27
+    ],
+    "center": [
+     1220.08,
+     144.93
+    ],
+    "area": 371,
+    "score": 0.4188
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 129,
+  "t_perf": 320481.491921,
+  "player_frame": 6307,
+  "player_t_perf": 320481.477673,
+  "video_frame_est": 7,
+  "valid": true,
+  "brightness_mean": 49.935,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1210,
+     131,
+     23,
+     28
+    ],
+    "center": [
+     1220.2,
+     144.58
+    ],
+    "area": 396,
+    "score": 0.4389
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 129,
+    "bbox": [
+     1210,
+     131,
+     23,
+     28
+    ],
+    "center": [
+     1220.2,
+     144.58
+    ],
+    "area": 396,
+    "score": 0.4389
+   }
+  ]
+ },
+ {
+  "frame_index": 130,
+  "t_perf": 320481.559279,
+  "player_frame": 6308,
+  "player_t_perf": 320481.524626,
+  "video_frame_est": 9,
+  "valid": true,
+  "brightness_mean": 49.961,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1210,
+     131,
+     24,
+     30
+    ],
+    "center": [
+     1220.05,
+     145.0
+    ],
+    "area": 400,
+    "score": 0.43
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 130,
+    "bbox": [
+     1210,
+     131,
+     24,
+     30
+    ],
+    "center": [
+     1220.05,
+     145.0
+    ],
+    "area": 400,
+    "score": 0.43
+   }
+  ]
+ },
+ {
+  "frame_index": 131,
+  "t_perf": 320481.626644,
+  "player_frame": 6310,
+  "player_t_perf": 320481.618382,
+  "video_frame_est": 10,
+  "valid": true,
+  "brightness_mean": 49.947,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1209,
+     130,
+     24,
+     30
+    ],
+    "center": [
+     1220.53,
+     144.24
+    ],
+    "area": 404,
+    "score": 0.43
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 131,
+    "bbox": [
+     1209,
+     130,
+     24,
+     30
+    ],
+    "center": [
+     1220.53,
+     144.24
+    ],
+    "area": 404,
+    "score": 0.43
+   }
+  ]
+ },
+ {
+  "frame_index": 132,
+  "t_perf": 320481.694289,
+  "player_frame": 6311,
+  "player_t_perf": 320481.665412,
+  "video_frame_est": 12,
+  "valid": true,
+  "brightness_mean": 49.952,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1210,
+     132,
+     22,
+     26
+    ],
+    "center": [
+     1220.15,
+     144.29
+    ],
+    "area": 388,
+    "score": 0.4188
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 132,
+    "bbox": [
+     1210,
+     132,
+     22,
+     26
+    ],
+    "center": [
+     1220.15,
+     144.29
+    ],
+    "area": 388,
+    "score": 0.4188
+   }
+  ]
+ },
+ {
+  "frame_index": 133,
+  "t_perf": 320481.765161,
+  "player_frame": 6313,
+  "player_t_perf": 320481.759713,
+  "video_frame_est": 13,
+  "valid": true,
+  "brightness_mean": 49.937,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1208,
+     132,
+     25,
+     29
+    ],
+    "center": [
+     1220.51,
+     144.4
+    ],
+    "area": 396,
+    "score": 0.4438
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 133,
+    "bbox": [
+     1208,
+     132,
+     25,
+     29
+    ],
+    "center": [
+     1220.51,
+     144.4
+    ],
+    "area": 396,
+    "score": 0.4438
+   }
+  ]
+ },
+ {
+  "frame_index": 134,
+  "t_perf": 320481.830581,
+  "player_frame": 6314,
+  "player_t_perf": 320481.806674,
+  "video_frame_est": 15,
+  "valid": true,
+  "brightness_mean": 49.943,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1209,
+     131,
+     24,
+     27
+    ],
+    "center": [
+     1220.55,
+     144.61
+    ],
+    "area": 401,
+    "score": 0.4512
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 8,
+    "frame_index": 134,
+    "bbox": [
+     1209,
+     131,
+     24,
+     27
+    ],
+    "center": [
+     1220.55,
+     144.61
+    ],
+    "area": 401,
+    "score": 0.4512
+   }
+  ]
+ },
+ {
+  "frame_index": 135,
+  "t_perf": 320481.898936,
+  "player_frame": 6315,
+  "player_t_perf": 320481.85333,
+  "video_frame_est": 16,
+  "valid": true,
+  "brightness_mean": 49.935,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1213,
+     149,
+     15,
+     21
+    ],
+    "center": [
+     1220.73,
+     160.01
+    ],
+    "area": 139,
+    "score": 0.3714
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 136,
+  "t_perf": 320481.968236,
+  "player_frame": 6316,
+  "player_t_perf": 320481.946983,
+  "video_frame_est": 17,
+  "valid": true,
+  "brightness_mean": 49.934,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1209,
+     155,
+     25,
+     22
+    ],
+    "center": [
+     1220.43,
+     164.98
+    ],
+    "area": 358,
+    "score": 0.446
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 137,
+  "t_perf": 320482.036173,
+  "player_frame": 6317,
+  "player_t_perf": 320481.993568,
+  "video_frame_est": 18,
+  "valid": true,
+  "brightness_mean": 49.951,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1207,
+     154,
+     27,
+     25
+    ],
+    "center": [
+     1220.55,
+     165.24
+    ],
+    "area": 454,
+    "score": 0.4606
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 138,
+  "t_perf": 320482.100858,
+  "player_frame": 6318,
+  "player_t_perf": 320482.088465,
+  "video_frame_est": 18,
+  "valid": true,
+  "brightness_mean": 49.937,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1208,
+     153,
+     25,
+     26
+    ],
+    "center": [
+     1220.4,
+     165.11
+    ],
+    "area": 416,
+    "score": 0.4677
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 9,
+    "frame_index": 138,
+    "bbox": [
+     1208,
+     153,
+     25,
+     26
+    ],
+    "center": [
+     1220.4,
+     165.11
+    ],
+    "area": 416,
+    "score": 0.4677
+   }
+  ]
+ },
+ {
+  "frame_index": 139,
+  "t_perf": 320482.173607,
+  "player_frame": 6319,
+  "player_t_perf": 320482.134938,
+  "video_frame_est": 20,
+  "valid": true,
+  "brightness_mean": 49.958,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1209,
+     154,
+     23,
+     24
+    ],
+    "center": [
+     1220.22,
+     164.95
+    ],
+    "area": 414,
+    "score": 0.4689
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 9,
+    "frame_index": 139,
+    "bbox": [
+     1209,
+     154,
+     23,
+     24
+    ],
+    "center": [
+     1220.22,
+     164.95
+    ],
+    "area": 414,
+    "score": 0.4689
+   }
+  ]
+ },
+ {
+  "frame_index": 140,
+  "t_perf": 320482.240458,
+  "player_frame": 6320,
+  "player_t_perf": 320482.226987,
+  "video_frame_est": 20,
+  "valid": true,
+  "brightness_mean": 49.927,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1207,
+     152,
+     26,
+     25
+    ],
+    "center": [
+     1220.15,
+     165.31
+    ],
+    "area": 422,
+    "score": 0.4995
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 9,
+    "frame_index": 140,
+    "bbox": [
+     1207,
+     152,
+     26,
+     25
+    ],
+    "center": [
+     1220.15,
+     165.31
+    ],
+    "area": 422,
+    "score": 0.4995
+   }
+  ]
+ },
+ {
+  "frame_index": 141,
+  "t_perf": 320482.312525,
+  "player_frame": 6321,
+  "player_t_perf": 320482.274153,
+  "video_frame_est": 22,
+  "valid": true,
+  "brightness_mean": 49.92,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1209,
+     154,
+     30,
+     26
+    ],
+    "center": [
+     1222.91,
+     165.39
+    ],
+    "area": 549,
+    "score": 0.4906
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 9,
+    "frame_index": 141,
+    "bbox": [
+     1209,
+     154,
+     30,
+     26
+    ],
+    "center": [
+     1222.91,
+     165.39
+    ],
+    "area": 549,
+    "score": 0.4906
+   }
+  ]
+ },
+ {
+  "frame_index": 142,
+  "t_perf": 320482.37926,
+  "player_frame": 6322,
+  "player_t_perf": 320482.367665,
+  "video_frame_est": 22,
+  "valid": true,
+  "brightness_mean": 49.946,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1227,
+     161,
+     38,
+     39
+    ],
+    "center": [
+     1244.57,
+     180.16
+    ],
+    "area": 1048,
+    "score": 0.5995
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 143,
+  "t_perf": 320482.447233,
+  "player_frame": 6323,
+  "player_t_perf": 320482.415137,
+  "video_frame_est": 24,
+  "valid": true,
+  "brightness_mean": 49.944,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1227,
+     161,
+     39,
+     39
+    ],
+    "center": [
+     1244.63,
+     180.25
+    ],
+    "area": 1054,
+    "score": 0.6169
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 10,
+    "frame_index": 143,
+    "bbox": [
+     1227,
+     161,
+     39,
+     39
+    ],
+    "center": [
+     1244.63,
+     180.25
+    ],
+    "area": 1054,
+    "score": 0.6169
+   }
+  ]
+ },
+ {
+  "frame_index": 144,
+  "t_perf": 320482.517575,
+  "player_frame": 6325,
+  "player_t_perf": 320482.510583,
+  "video_frame_est": 25,
+  "valid": true,
+  "brightness_mean": 49.955,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1249,
+     163,
+     13,
+     25
+    ],
+    "center": [
+     1254.81,
+     178.13
+    ],
+    "area": 130,
+    "score": 0.3666
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 145,
+  "t_perf": 320482.590132,
+  "player_frame": 6326,
+  "player_t_perf": 320482.558521,
+  "video_frame_est": 27,
+  "valid": true,
+  "brightness_mean": 49.928,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1254,
+     169,
+     8,
+     17
+    ],
+    "center": [
+     1257.66,
+     176.97
+    ],
+    "area": 55,
+    "score": 0.354
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 146,
+  "t_perf": 320482.659561,
+  "player_frame": 6328,
+  "player_t_perf": 320482.651861,
+  "video_frame_est": 28,
+  "valid": true,
+  "brightness_mean": 49.907,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 147,
+  "t_perf": 320482.72975,
+  "player_frame": 6329,
+  "player_t_perf": 320482.697357,
+  "video_frame_est": 30,
+  "valid": true,
+  "brightness_mean": 49.918,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 148,
+  "t_perf": 320482.795375,
+  "player_frame": 6331,
+  "player_t_perf": 320482.790157,
+  "video_frame_est": 31,
+  "valid": true,
+  "brightness_mean": 49.929,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 149,
+  "t_perf": 320482.862713,
+  "player_frame": 6332,
+  "player_t_perf": 320482.83881,
+  "video_frame_est": 33,
+  "valid": true,
+  "brightness_mean": 49.894,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 150,
+  "t_perf": 320482.928774,
+  "player_frame": 6333,
+  "player_t_perf": 320482.885463,
+  "video_frame_est": 34,
+  "valid": true,
+  "brightness_mean": 49.918,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1270,
+     219,
+     38,
+     27
+    ],
+    "center": [
+     1290.94,
+     231.69
+    ],
+    "area": 412,
+    "score": 0.3935
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 151,
+  "t_perf": 320482.991576,
+  "player_frame": 6334,
+  "player_t_perf": 320482.978223,
+  "video_frame_est": 34,
+  "valid": true,
+  "brightness_mean": 49.905,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1274,
+     219,
+     31,
+     30
+    ],
+    "center": [
+     1290.5,
+     231.43
+    ],
+    "area": 411,
+    "score": 0.3891
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 11,
+    "frame_index": 151,
+    "bbox": [
+     1274,
+     219,
+     31,
+     30
+    ],
+    "center": [
+     1290.5,
+     231.43
+    ],
+    "area": 411,
+    "score": 0.3891
+   }
+  ]
+ },
+ {
+  "frame_index": 152,
+  "t_perf": 320483.057353,
+  "player_frame": 6335,
+  "player_t_perf": 320483.025197,
+  "video_frame_est": 36,
+  "valid": true,
+  "brightness_mean": 49.868,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1278,
+     220,
+     34,
+     28
+    ],
+    "center": [
+     1293.34,
+     230.92
+    ],
+    "area": 427,
+    "score": 0.377
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 11,
+    "frame_index": 152,
+    "bbox": [
+     1278,
+     220,
+     34,
+     28
+    ],
+    "center": [
+     1293.34,
+     230.92
+    ],
+    "area": 427,
+    "score": 0.377
+   }
+  ]
+ },
+ {
+  "frame_index": 153,
+  "t_perf": 320483.124344,
+  "player_frame": 6337,
+  "player_t_perf": 320483.119024,
+  "video_frame_est": 37,
+  "valid": true,
+  "brightness_mean": 49.872,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1296,
+     239,
+     36,
+     27
+    ],
+    "center": [
+     1312.31,
+     251.77
+    ],
+    "area": 469,
+    "score": 0.3969
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 154,
+  "t_perf": 320483.190128,
+  "player_frame": 6338,
+  "player_t_perf": 320483.16621,
+  "video_frame_est": 39,
+  "valid": true,
+  "brightness_mean": 49.895,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1291,
+     248,
+     49,
+     41
+    ],
+    "center": [
+     1319.66,
+     270.85
+    ],
+    "area": 1088,
+    "score": 0.4422
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 155,
+  "t_perf": 320483.25106,
+  "player_frame": 6339,
+  "player_t_perf": 320483.214248,
+  "video_frame_est": 40,
+  "valid": true,
+  "brightness_mean": 49.868,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1294,
+     244,
+     47,
+     46
+    ],
+    "center": [
+     1320.09,
+     270.91
+    ],
+    "area": 1072,
+    "score": 0.44
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 12,
+    "frame_index": 155,
+    "bbox": [
+     1294,
+     244,
+     47,
+     46
+    ],
+    "center": [
+     1320.09,
+     270.91
+    ],
+    "area": 1072,
+    "score": 0.44
+   }
+  ]
+ },
+ {
+  "frame_index": 156,
+  "t_perf": 320483.315372,
+  "player_frame": 6341,
+  "player_t_perf": 320483.305113,
+  "video_frame_est": 41,
+  "valid": true,
+  "brightness_mean": 49.858,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1296,
+     245,
+     43,
+     44
+    ],
+    "center": [
+     1320.32,
+     270.52
+    ],
+    "area": 1074,
+    "score": 0.4498
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 12,
+    "frame_index": 156,
+    "bbox": [
+     1296,
+     245,
+     43,
+     44
+    ],
+    "center": [
+     1320.32,
+     270.52
+    ],
+    "area": 1074,
+    "score": 0.4498
+   }
+  ]
+ },
+ {
+  "frame_index": 157,
+  "t_perf": 320483.381687,
+  "player_frame": 6342,
+  "player_t_perf": 320483.354277,
+  "video_frame_est": 43,
+  "valid": true,
+  "brightness_mean": 49.864,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1316,
+     263,
+     44,
+     44
+    ],
+    "center": [
+     1341.08,
+     289.19
+    ],
+    "area": 987,
+    "score": 0.4594
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 158,
+  "t_perf": 320483.447019,
+  "player_frame": 6344,
+  "player_t_perf": 320483.445998,
+  "video_frame_est": 44,
+  "valid": true,
+  "brightness_mean": 49.865,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1310,
+     279,
+     60,
+     45
+    ],
+    "center": [
+     1334.83,
+     300.71
+    ],
+    "area": 1655,
+    "score": 0.6307
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 159,
+  "t_perf": 320483.509909,
+  "player_frame": 6345,
+  "player_t_perf": 320483.493458,
+  "video_frame_est": 45,
+  "valid": true,
+  "brightness_mean": 49.858,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1310,
+     279,
+     58,
+     47
+    ],
+    "center": [
+     1334.97,
+     300.6
+    ],
+    "area": 1647,
+    "score": 0.6254
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 13,
+    "frame_index": 159,
+    "bbox": [
+     1310,
+     279,
+     58,
+     47
+    ],
+    "center": [
+     1334.97,
+     300.6
+    ],
+    "area": 1647,
+    "score": 0.6254
+   }
+  ]
+ },
+ {
+  "frame_index": 160,
+  "t_perf": 320483.575323,
+  "player_frame": 6346,
+  "player_t_perf": 320483.540793,
+  "video_frame_est": 47,
+  "valid": true,
+  "brightness_mean": 49.853,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1329,
+     296,
+     55,
+     42
+    ],
+    "center": [
+     1352.34,
+     314.96
+    ],
+    "area": 1484,
+    "score": 0.627
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 161,
+  "t_perf": 320483.641559,
+  "player_frame": 6348,
+  "player_t_perf": 320483.635557,
+  "video_frame_est": 48,
+  "valid": true,
+  "brightness_mean": 49.852,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1328,
+     295,
+     57,
+     43
+    ],
+    "center": [
+     1352.33,
+     314.88
+    ],
+    "area": 1568,
+    "score": 0.6435
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 14,
+    "frame_index": 161,
+    "bbox": [
+     1328,
+     295,
+     57,
+     43
+    ],
+    "center": [
+     1352.33,
+     314.88
+    ],
+    "area": 1568,
+    "score": 0.6435
+   }
+  ]
+ },
+ {
+  "frame_index": 162,
+  "t_perf": 320483.707904,
+  "player_frame": 6349,
+  "player_t_perf": 320483.682099,
+  "video_frame_est": 50,
+  "valid": true,
+  "brightness_mean": 49.854,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 163,
+  "t_perf": 320483.772569,
+  "player_frame": 6351,
+  "player_t_perf": 320483.772761,
+  "video_frame_est": 51,
+  "valid": true,
+  "brightness_mean": 49.805,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 164,
+  "t_perf": 320483.837842,
+  "player_frame": 6352,
+  "player_t_perf": 320483.821431,
+  "video_frame_est": 52,
+  "valid": true,
+  "brightness_mean": 49.813,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 165,
+  "t_perf": 320483.901274,
+  "player_frame": 6353,
+  "player_t_perf": 320483.868347,
+  "video_frame_est": 54,
+  "valid": true,
+  "brightness_mean": 49.807,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1363,
+     337,
+     53,
+     51
+    ],
+    "center": [
+     1391.13,
+     358.78
+    ],
+    "area": 1636,
+    "score": 0.4831
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 166,
+  "t_perf": 320483.966872,
+  "player_frame": 6355,
+  "player_t_perf": 320483.96163,
+  "video_frame_est": 55,
+  "valid": true,
+  "brightness_mean": 49.835,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1366,
+     342,
+     42,
+     45
+    ],
+    "center": [
+     1385.83,
+     364.02
+    ],
+    "area": 1299,
+    "score": 0.6188
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 167,
+  "t_perf": 320484.032333,
+  "player_frame": 6356,
+  "player_t_perf": 320484.009569,
+  "video_frame_est": 57,
+  "valid": true,
+  "brightness_mean": 49.834,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1367,
+     342,
+     42,
+     48
+    ],
+    "center": [
+     1385.93,
+     364.06
+    ],
+    "area": 1361,
+    "score": 0.628
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 168,
+  "t_perf": 320484.100766,
+  "player_frame": 6357,
+  "player_t_perf": 320484.056349,
+  "video_frame_est": 58,
+  "valid": true,
+  "brightness_mean": 49.788,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1382,
+     364,
+     42,
+     42
+    ],
+    "center": [
+     1401.77,
+     384.5
+    ],
+    "area": 1178,
+    "score": 0.5937
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 169,
+  "t_perf": 320484.170355,
+  "player_frame": 6358,
+  "player_t_perf": 320484.151041,
+  "video_frame_est": 59,
+  "valid": true,
+  "brightness_mean": 49.787,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1389,
+     371,
+     39,
+     49
+    ],
+    "center": [
+     1407.45,
+     396.13
+    ],
+    "area": 1319,
+    "score": 0.5537
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 170,
+  "t_perf": 320484.242888,
+  "player_frame": 6360,
+  "player_t_perf": 320484.242651,
+  "video_frame_est": 60,
+  "valid": true,
+  "brightness_mean": 49.806,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1390,
+     381,
+     42,
+     44
+    ],
+    "center": [
+     1409.39,
+     403.19
+    ],
+    "area": 1232,
+    "score": 0.6269
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 171,
+  "t_perf": 320484.314542,
+  "player_frame": 6361,
+  "player_t_perf": 320484.292213,
+  "video_frame_est": 62,
+  "valid": true,
+  "brightness_mean": 49.771,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1403,
+     384,
+     41,
+     46
+    ],
+    "center": [
+     1422.66,
+     407.37
+    ],
+    "area": 1240,
+    "score": 0.6308
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 172,
+  "t_perf": 320484.383568,
+  "player_frame": 6363,
+  "player_t_perf": 320484.383916,
+  "video_frame_est": 63,
+  "valid": true,
+  "brightness_mean": 49.774,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1408,
+     393,
+     36,
+     45
+    ],
+    "center": [
+     1425.12,
+     414.06
+    ],
+    "area": 1127,
+    "score": 0.5288
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 173,
+  "t_perf": 320484.454351,
+  "player_frame": 6364,
+  "player_t_perf": 320484.431811,
+  "video_frame_est": 65,
+  "valid": true,
+  "brightness_mean": 49.809,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1413,
+     395,
+     41,
+     59
+    ],
+    "center": [
+     1435.07,
+     423.81
+    ],
+    "area": 1589,
+    "score": 0.6082
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 174,
+  "t_perf": 320484.52427,
+  "player_frame": 6365,
+  "player_t_perf": 320484.478651,
+  "video_frame_est": 66,
+  "valid": true,
+  "brightness_mean": 49.782,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1411,
+     397,
+     42,
+     57
+    ],
+    "center": [
+     1434.71,
+     424.05
+    ],
+    "area": 1596,
+    "score": 0.6225
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 15,
+    "frame_index": 174,
+    "bbox": [
+     1411,
+     397,
+     42,
+     57
+    ],
+    "center": [
+     1434.71,
+     424.05
+    ],
+    "area": 1596,
+    "score": 0.6225
+   }
+  ]
+ },
+ {
+  "frame_index": 175,
+  "t_perf": 320484.590861,
+  "player_frame": 6366,
+  "player_t_perf": 320484.57087,
+  "video_frame_est": 67,
+  "valid": true,
+  "brightness_mean": 49.758,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1423,
+     426,
+     53,
+     32
+    ],
+    "center": [
+     1449.66,
+     441.39
+    ],
+    "area": 1038,
+    "score": 0.5361
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 176,
+  "t_perf": 320484.660842,
+  "player_frame": 6367,
+  "player_t_perf": 320484.620395,
+  "video_frame_est": 68,
+  "valid": true,
+  "brightness_mean": 49.75,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1426,
+     429,
+     46,
+     37
+    ],
+    "center": [
+     1449.22,
+     447.07
+    ],
+    "area": 1034,
+    "score": 0.5021
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 177,
+  "t_perf": 320484.730229,
+  "player_frame": 6368,
+  "player_t_perf": 320484.712928,
+  "video_frame_est": 69,
+  "valid": true,
+  "brightness_mean": 49.761,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1443,
+     437,
+     46,
+     48
+    ],
+    "center": [
+     1463.76,
+     462.81
+    ],
+    "area": 1302,
+    "score": 0.6292
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 178,
+  "t_perf": 320484.802187,
+  "player_frame": 6369,
+  "player_t_perf": 320484.760968,
+  "video_frame_est": 70,
+  "valid": true,
+  "brightness_mean": 49.767,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1445,
+     443,
+     44,
+     47
+    ],
+    "center": [
+     1465.82,
+     466.09
+    ],
+    "area": 1289,
+    "score": 0.5788
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 16,
+    "frame_index": 178,
+    "bbox": [
+     1445,
+     443,
+     44,
+     47
+    ],
+    "center": [
+     1465.82,
+     466.09
+    ],
+    "area": 1289,
+    "score": 0.5788
+   }
+  ]
+ },
+ {
+  "frame_index": 179,
+  "t_perf": 320484.869176,
+  "player_frame": 6370,
+  "player_t_perf": 320484.853028,
+  "video_frame_est": 70,
+  "valid": true,
+  "brightness_mean": 49.748,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1457,
+     461,
+     43,
+     43
+    ],
+    "center": [
+     1475.6,
+     482.67
+    ],
+    "area": 1230,
+    "score": 0.5717
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 180,
+  "t_perf": 320484.938276,
+  "player_frame": 6371,
+  "player_t_perf": 320484.901584,
+  "video_frame_est": 72,
+  "valid": true,
+  "brightness_mean": 49.739,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1457,
+     459,
+     44,
+     48
+    ],
+    "center": [
+     1477.55,
+     484.13
+    ],
+    "area": 1336,
+    "score": 0.5783
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 181,
+  "t_perf": 320485.013746,
+  "player_frame": 6372,
+  "player_t_perf": 320484.993114,
+  "video_frame_est": 73,
+  "valid": true,
+  "brightness_mean": 49.772,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1476,
+     465,
+     37,
+     49
+    ],
+    "center": [
+     1493.77,
+     491.86
+    ],
+    "area": 1193,
+    "score": 0.5312
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 182,
+  "t_perf": 320485.085492,
+  "player_frame": 6373,
+  "player_t_perf": 320485.041083,
+  "video_frame_est": 74,
+  "valid": true,
+  "brightness_mean": 49.758,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1475,
+     466,
+     37,
+     49
+    ],
+    "center": [
+     1493.48,
+     492.09
+    ],
+    "area": 1194,
+    "score": 0.53
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 17,
+    "frame_index": 182,
+    "bbox": [
+     1475,
+     466,
+     37,
+     49
+    ],
+    "center": [
+     1493.48,
+     492.09
+    ],
+    "area": 1194,
+    "score": 0.53
+   }
+  ]
+ },
+ {
+  "frame_index": 183,
+  "t_perf": 320485.1567,
+  "player_frame": 6374,
+  "player_t_perf": 320485.133682,
+  "video_frame_est": 75,
+  "valid": true,
+  "brightness_mean": 49.737,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1481,
+     485,
+     39,
+     45
+    ],
+    "center": [
+     1500.32,
+     510.09
+    ],
+    "area": 1158,
+    "score": 0.5129
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 184,
+  "t_perf": 320485.226617,
+  "player_frame": 6375,
+  "player_t_perf": 320485.180237,
+  "video_frame_est": 76,
+  "valid": true,
+  "brightness_mean": 49.729,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1481,
+     493,
+     36,
+     51
+    ],
+    "center": [
+     1499.28,
+     520.91
+    ],
+    "area": 1152,
+    "score": 0.5233
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 185,
+  "t_perf": 320485.289641,
+  "player_frame": 6376,
+  "player_t_perf": 320485.276122,
+  "video_frame_est": 76,
+  "valid": true,
+  "brightness_mean": 49.735,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1497,
+     503,
+     39,
+     41
+    ],
+    "center": [
+     1515.66,
+     523.41
+    ],
+    "area": 1130,
+    "score": 0.6402
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 186,
+  "t_perf": 320485.357622,
+  "player_frame": 6377,
+  "player_t_perf": 320485.321701,
+  "video_frame_est": 78,
+  "valid": true,
+  "brightness_mean": 49.707,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1506,
+     527,
+     44,
+     39
+    ],
+    "center": [
+     1527.16,
+     545.23
+    ],
+    "area": 1198,
+    "score": 0.5585
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 187,
+  "t_perf": 320485.424518,
+  "player_frame": 6378,
+  "player_t_perf": 320485.41694,
+  "video_frame_est": 78,
+  "valid": true,
+  "brightness_mean": 49.718,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1509,
+     525,
+     45,
+     41
+    ],
+    "center": [
+     1529.78,
+     544.98
+    ],
+    "area": 1283,
+    "score": 0.5883
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 18,
+    "frame_index": 187,
+    "bbox": [
+     1509,
+     525,
+     45,
+     41
+    ],
+    "center": [
+     1529.78,
+     544.98
+    ],
+    "area": 1283,
+    "score": 0.5883
+   }
+  ]
+ },
+ {
+  "frame_index": 188,
+  "t_perf": 320485.4929,
+  "player_frame": 6379,
+  "player_t_perf": 320485.4627,
+  "video_frame_est": 80,
+  "valid": true,
+  "brightness_mean": 49.748,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1511,
+     514,
+     51,
+     63
+    ],
+    "center": [
+     1537.04,
+     548.23
+    ],
+    "area": 2254,
+    "score": 0.7126
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 189,
+  "t_perf": 320485.559942,
+  "player_frame": 6381,
+  "player_t_perf": 320485.557796,
+  "video_frame_est": 81,
+  "valid": true,
+  "brightness_mean": 49.709,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1521,
+     535,
+     48,
+     58
+    ],
+    "center": [
+     1544.56,
+     563.86
+    ],
+    "area": 1881,
+    "score": 0.7148
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 190,
+  "t_perf": 320485.628069,
+  "player_frame": 6382,
+  "player_t_perf": 320485.605139,
+  "video_frame_est": 83,
+  "valid": true,
+  "brightness_mean": 49.695,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1523,
+     545,
+     49,
+     52
+    ],
+    "center": [
+     1546.27,
+     571.12
+    ],
+    "area": 1684,
+    "score": 0.6887
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 191,
+  "t_perf": 320485.692052,
+  "player_frame": 6383,
+  "player_t_perf": 320485.650516,
+  "video_frame_est": 84,
+  "valid": true,
+  "brightness_mean": 49.72,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1529,
+     550,
+     52,
+     58
+    ],
+    "center": [
+     1554.72,
+     579.72
+    ],
+    "area": 1992,
+    "score": 0.6503
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 192,
+  "t_perf": 320485.759612,
+  "player_frame": 6384,
+  "player_t_perf": 320485.745813,
+  "video_frame_est": 84,
+  "valid": true,
+  "brightness_mean": 49.705,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1547,
+     571,
+     48,
+     53
+    ],
+    "center": [
+     1567.85,
+     596.35
+    ],
+    "area": 1714,
+    "score": 0.7381
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 193,
+  "t_perf": 320485.826687,
+  "player_frame": 6385,
+  "player_t_perf": 320485.791884,
+  "video_frame_est": 86,
+  "valid": true,
+  "brightness_mean": 49.698,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1549,
+     572,
+     50,
+     53
+    ],
+    "center": [
+     1572.25,
+     597.79
+    ],
+    "area": 1866,
+    "score": 0.7396
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 194,
+  "t_perf": 320485.893128,
+  "player_frame": 6387,
+  "player_t_perf": 320485.885638,
+  "video_frame_est": 87,
+  "valid": true,
+  "brightness_mean": 49.715,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1557,
+     571,
+     48,
+     55
+    ],
+    "center": [
+     1579.35,
+     597.98
+    ],
+    "area": 1827,
+    "score": 0.7467
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 195,
+  "t_perf": 320485.958788,
+  "player_frame": 6388,
+  "player_t_perf": 320485.931839,
+  "video_frame_est": 89,
+  "valid": true,
+  "brightness_mean": 49.689,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1560,
+     586,
+     48,
+     56
+    ],
+    "center": [
+     1583.04,
+     612.05
+    ],
+    "area": 1869,
+    "score": 0.7361
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 196,
+  "t_perf": 320486.025283,
+  "player_frame": 6389,
+  "player_t_perf": 320485.977969,
+  "video_frame_est": 90,
+  "valid": true,
+  "brightness_mean": 49.686,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1573,
+     598,
+     62,
+     60
+    ],
+    "center": [
+     1600.91,
+     626.72
+    ],
+    "area": 2335,
+    "score": 0.6521
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 197,
+  "t_perf": 320486.091994,
+  "player_frame": 6390,
+  "player_t_perf": 320486.071474,
+  "video_frame_est": 91,
+  "valid": true,
+  "brightness_mean": 49.683,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 198,
+  "t_perf": 320486.163191,
+  "player_frame": 6392,
+  "player_t_perf": 320486.163546,
+  "video_frame_est": 92,
+  "valid": true,
+  "brightness_mean": 49.706,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 199,
+  "t_perf": 320486.233085,
+  "player_frame": 6393,
+  "player_t_perf": 320486.213704,
+  "video_frame_est": 94,
+  "valid": true,
+  "brightness_mean": 49.681,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 200,
+  "t_perf": 320486.301694,
+  "player_frame": 6394,
+  "player_t_perf": 320486.26003,
+  "video_frame_est": 95,
+  "valid": true,
+  "brightness_mean": 49.624,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1605,
+     633,
+     54,
+     59
+    ],
+    "center": [
+     1630.3,
+     660.78
+    ],
+    "area": 2208,
+    "score": 0.6158
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 201,
+  "t_perf": 320486.377098,
+  "player_frame": 6395,
+  "player_t_perf": 320486.354013,
+  "video_frame_est": 96,
+  "valid": true,
+  "brightness_mean": 49.665,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1605,
+     633,
+     54,
+     60
+    ],
+    "center": [
+     1630.43,
+     662.09
+    ],
+    "area": 2098,
+    "score": 0.6216
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 19,
+    "frame_index": 201,
+    "bbox": [
+     1605,
+     633,
+     54,
+     60
+    ],
+    "center": [
+     1630.43,
+     662.09
+    ],
+    "area": 2098,
+    "score": 0.6216
+   }
+  ]
+ },
+ {
+  "frame_index": 202,
+  "t_perf": 320486.450079,
+  "player_frame": 6397,
+  "player_t_perf": 320486.448023,
+  "video_frame_est": 97,
+  "valid": true,
+  "brightness_mean": 49.653,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1613,
+     645,
+     50,
+     57
+    ],
+    "center": [
+     1636.56,
+     673.05
+    ],
+    "area": 1924,
+    "score": 0.6269
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 203,
+  "t_perf": 320486.518702,
+  "player_frame": 6398,
+  "player_t_perf": 320486.49466,
+  "video_frame_est": 99,
+  "valid": true,
+  "brightness_mean": 49.656,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1622,
+     653,
+     44,
+     57
+    ],
+    "center": [
+     1644.16,
+     681.37
+    ],
+    "area": 1679,
+    "score": 0.6536
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 204,
+  "t_perf": 320486.582403,
+  "player_frame": 6399,
+  "player_t_perf": 320486.54087,
+  "video_frame_est": 100,
+  "valid": true,
+  "brightness_mean": 49.629,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1629,
+     666,
+     55,
+     60
+    ],
+    "center": [
+     1656.57,
+     695.79
+    ],
+    "area": 2227,
+    "score": 0.6269
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 205,
+  "t_perf": 320486.65524,
+  "player_frame": 6400,
+  "player_t_perf": 320486.635043,
+  "video_frame_est": 101,
+  "valid": true,
+  "brightness_mean": 49.672,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 206,
+  "t_perf": 320486.723456,
+  "player_frame": 6401,
+  "player_t_perf": 320486.680726,
+  "video_frame_est": 102,
+  "valid": true,
+  "brightness_mean": 49.631,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1659,
+     689,
+     47,
+     45
+    ],
+    "center": [
+     1680.12,
+     712.46
+    ],
+    "area": 1335,
+    "score": 0.5404
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 207,
+  "t_perf": 320486.78891,
+  "player_frame": 6402,
+  "player_t_perf": 320486.776092,
+  "video_frame_est": 102,
+  "valid": true,
+  "brightness_mean": 49.624,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1662,
+     691,
+     44,
+     44
+    ],
+    "center": [
+     1681.99,
+     712.71
+    ],
+    "area": 1280,
+    "score": 0.5673
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 20,
+    "frame_index": 207,
+    "bbox": [
+     1662,
+     691,
+     44,
+     44
+    ],
+    "center": [
+     1681.99,
+     712.71
+    ],
+    "area": 1280,
+    "score": 0.5673
+   }
+  ]
+ },
+ {
+  "frame_index": 208,
+  "t_perf": 320486.855744,
+  "player_frame": 6403,
+  "player_t_perf": 320486.82199,
+  "video_frame_est": 104,
+  "valid": true,
+  "brightness_mean": 49.625,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1664,
+     714,
+     42,
+     40
+    ],
+    "center": [
+     1683.72,
+     733.23
+    ],
+    "area": 1129,
+    "score": 0.5465
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 209,
+  "t_perf": 320486.921481,
+  "player_frame": 6405,
+  "player_t_perf": 320486.915189,
+  "video_frame_est": 105,
+  "valid": true,
+  "brightness_mean": 49.627,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1687,
+     722,
+     25,
+     38
+    ],
+    "center": [
+     1699.86,
+     741.55
+    ],
+    "area": 436,
+    "score": 0.3883
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 210,
+  "t_perf": 320486.991631,
+  "player_frame": 6406,
+  "player_t_perf": 320486.965492,
+  "video_frame_est": 107,
+  "valid": true,
+  "brightness_mean": 49.576,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1688,
+     717,
+     23,
+     41
+    ],
+    "center": [
+     1699.14,
+     738.85
+    ],
+    "area": 435,
+    "score": 0.3927
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 21,
+    "frame_index": 210,
+    "bbox": [
+     1688,
+     717,
+     23,
+     41
+    ],
+    "center": [
+     1699.14,
+     738.85
+    ],
+    "area": 435,
+    "score": 0.3927
+   }
+  ]
+ },
+ {
+  "frame_index": 211,
+  "t_perf": 320487.063686,
+  "player_frame": 6408,
+  "player_t_perf": 320487.055979,
+  "video_frame_est": 108,
+  "valid": true,
+  "brightness_mean": 49.564,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1706,
+     732,
+     25,
+     32
+    ],
+    "center": [
+     1718.15,
+     746.79
+    ],
+    "area": 424,
+    "score": 0.3927
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 212,
+  "t_perf": 320487.135773,
+  "player_frame": 6409,
+  "player_t_perf": 320487.102411,
+  "video_frame_est": 110,
+  "valid": true,
+  "brightness_mean": 49.6,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 213,
+  "t_perf": 320487.208052,
+  "player_frame": 6411,
+  "player_t_perf": 320487.196015,
+  "video_frame_est": 111,
+  "valid": true,
+  "brightness_mean": 49.61,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1711,
+     749,
+     47,
+     45
+    ],
+    "center": [
+     1731.2,
+     771.23
+    ],
+    "area": 1209,
+    "score": 0.5251
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 214,
+  "t_perf": 320487.281467,
+  "player_frame": 6412,
+  "player_t_perf": 320487.24277,
+  "video_frame_est": 113,
+  "valid": true,
+  "brightness_mean": 49.562,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 215,
+  "t_perf": 320487.352847,
+  "player_frame": 6414,
+  "player_t_perf": 320487.338024,
+  "video_frame_est": 114,
+  "valid": true,
+  "brightness_mean": 49.554,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1749,
+     789,
+     15,
+     10
+    ],
+    "center": [
+     1755.81,
+     793.17
+    ],
+    "area": 55,
+    "score": 0.3572
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 216,
+  "t_perf": 320487.429676,
+  "player_frame": 6415,
+  "player_t_perf": 320487.384359,
+  "video_frame_est": 116,
+  "valid": true,
+  "brightness_mean": 49.574,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 217,
+  "t_perf": 320487.496712,
+  "player_frame": 6416,
+  "player_t_perf": 320487.478457,
+  "video_frame_est": 117,
+  "valid": true,
+  "brightness_mean": 49.522,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1772,
+     810,
+     10,
+     16
+    ],
+    "center": [
+     1775.41,
+     817.22
+    ],
+    "area": 82,
+    "score": 0.3754
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 218,
+  "t_perf": 320487.573176,
+  "player_frame": 6418,
+  "player_t_perf": 320487.571425,
+  "video_frame_est": 118,
+  "valid": true,
+  "brightness_mean": 49.563,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1772,
+     813,
+     12,
+     12
+    ],
+    "center": [
+     1777.66,
+     818.44
+    ],
+    "area": 62,
+    "score": 0.3855
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 22,
+    "frame_index": 218,
+    "bbox": [
+     1772,
+     813,
+     12,
+     12
+    ],
+    "center": [
+     1777.66,
+     818.44
+    ],
+    "area": 62,
+    "score": 0.3855
+   }
+  ]
+ },
+ {
+  "frame_index": 219,
+  "t_perf": 320487.647004,
+  "player_frame": 6419,
+  "player_t_perf": 320487.622953,
+  "video_frame_est": 120,
+  "valid": true,
+  "brightness_mean": 49.58,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 220,
+  "t_perf": 320487.719343,
+  "player_frame": 6421,
+  "player_t_perf": 320487.71345,
+  "video_frame_est": 121,
+  "valid": true,
+  "brightness_mean": 49.543,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 221,
+  "t_perf": 320487.79616,
+  "player_frame": 6422,
+  "player_t_perf": 320487.760032,
+  "video_frame_est": 123,
+  "valid": true,
+  "brightness_mean": 49.509,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 222,
+  "t_perf": 320487.869786,
+  "player_frame": 6424,
+  "player_t_perf": 320487.853522,
+  "video_frame_est": 124,
+  "valid": true,
+  "brightness_mean": 49.541,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 223,
+  "t_perf": 320487.941865,
+  "player_frame": 6425,
+  "player_t_perf": 320487.901363,
+  "video_frame_est": 126,
+  "valid": true,
+  "brightness_mean": 49.546,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 224,
+  "t_perf": 320488.016691,
+  "player_frame": 6427,
+  "player_t_perf": 320487.994349,
+  "video_frame_est": 128,
+  "valid": true,
+  "brightness_mean": 49.508,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 225,
+  "t_perf": 320488.096827,
+  "player_frame": 6429,
+  "player_t_perf": 320488.086627,
+  "video_frame_est": 129,
+  "valid": true,
+  "brightness_mean": 49.525,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 226,
+  "t_perf": 320488.171343,
+  "player_frame": 6430,
+  "player_t_perf": 320488.133833,
+  "video_frame_est": 131,
+  "valid": true,
+  "brightness_mean": 49.527,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 227,
+  "t_perf": 320488.248126,
+  "player_frame": 6432,
+  "player_t_perf": 320488.228835,
+  "video_frame_est": 133,
+  "valid": true,
+  "brightness_mean": 49.52,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 228,
+  "t_perf": 320488.330228,
+  "player_frame": 6434,
+  "player_t_perf": 320488.320386,
+  "video_frame_est": 134,
+  "valid": true,
+  "brightness_mean": 49.492,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 229,
+  "t_perf": 320488.409848,
+  "player_frame": 6435,
+  "player_t_perf": 320488.369276,
+  "video_frame_est": 136,
+  "valid": true,
+  "brightness_mean": 49.524,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 230,
+  "t_perf": 320488.4837,
+  "player_frame": 6436,
+  "player_t_perf": 320488.46271,
+  "video_frame_est": 137,
+  "valid": true,
+  "brightness_mean": 49.502,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 231,
+  "t_perf": 320488.559131,
+  "player_frame": 6437,
+  "player_t_perf": 320488.511871,
+  "video_frame_est": 138,
+  "valid": true,
+  "brightness_mean": 49.51,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 232,
+  "t_perf": 320488.640543,
+  "player_frame": 6438,
+  "player_t_perf": 320488.601798,
+  "video_frame_est": 139,
+  "valid": true,
+  "brightness_mean": 49.48,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 233,
+  "t_perf": 320488.722843,
+  "player_frame": 6440,
+  "player_t_perf": 320488.696732,
+  "video_frame_est": 141,
+  "valid": true,
+  "brightness_mean": 49.485,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 234,
+  "t_perf": 320488.811828,
+  "player_frame": 6442,
+  "player_t_perf": 320488.788926,
+  "video_frame_est": 143,
+  "valid": true,
+  "brightness_mean": 49.484,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 235,
+  "t_perf": 320488.905258,
+  "player_frame": 6444,
+  "player_t_perf": 320488.884863,
+  "video_frame_est": 145,
+  "valid": true,
+  "brightness_mean": 49.455,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 236,
+  "t_perf": 320489.000063,
+  "player_frame": 6446,
+  "player_t_perf": 320488.978834,
+  "video_frame_est": 147,
+  "valid": true,
+  "brightness_mean": 49.478,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 237,
+  "t_perf": 320489.090297,
+  "player_frame": 6448,
+  "player_t_perf": 320489.074089,
+  "video_frame_est": 148,
+  "valid": true,
+  "brightness_mean": 49.467,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 238,
+  "t_perf": 320489.181027,
+  "player_frame": 6450,
+  "player_t_perf": 320489.165949,
+  "video_frame_est": 150,
+  "valid": true,
+  "brightness_mean": 49.447,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 239,
+  "t_perf": 320489.275356,
+  "player_frame": 6452,
+  "player_t_perf": 320489.260762,
+  "video_frame_est": 152,
+  "valid": true,
+  "brightness_mean": 49.433,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 240,
+  "t_perf": 320489.366178,
+  "player_frame": 6454,
+  "player_t_perf": 320489.355827,
+  "video_frame_est": 154,
+  "valid": true,
+  "brightness_mean": 49.44,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 241,
+  "t_perf": 320489.465118,
+  "player_frame": 6456,
+  "player_t_perf": 320489.448349,
+  "video_frame_est": 157,
+  "valid": true,
+  "brightness_mean": 49.416,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 242,
+  "t_perf": 320489.564194,
+  "player_frame": 6458,
+  "player_t_perf": 320489.540716,
+  "video_frame_est": 159,
+  "valid": true,
+  "brightness_mean": 49.426,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 243,
+  "t_perf": 320489.663279,
+  "player_frame": 6460,
+  "player_t_perf": 320489.633066,
+  "video_frame_est": 161,
+  "valid": true,
+  "brightness_mean": 49.451,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 244,
+  "t_perf": 320489.774839,
+  "player_frame": 6462,
+  "player_t_perf": 320489.729982,
+  "video_frame_est": 163,
+  "valid": true,
+  "brightness_mean": 49.438,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 245,
+  "t_perf": 320489.886671,
+  "player_frame": 6464,
+  "player_t_perf": 320489.869826,
+  "video_frame_est": 165,
+  "valid": true,
+  "brightness_mean": 49.408,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 246,
+  "t_perf": 320490.000337,
+  "player_frame": 6466,
+  "player_t_perf": 320489.962662,
+  "video_frame_est": 167,
+  "valid": true,
+  "brightness_mean": 49.426,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 247,
+  "t_perf": 320490.104509,
+  "player_frame": 6467,
+  "player_t_perf": 320490.059902,
+  "video_frame_est": 168,
+  "valid": true,
+  "brightness_mean": 49.426,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 248,
+  "t_perf": 320490.195449,
+  "player_frame": 6468,
+  "player_t_perf": 320490.150144,
+  "video_frame_est": 169,
+  "valid": true,
+  "brightness_mean": 49.394,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 249,
+  "t_perf": 320490.286112,
+  "player_frame": 6469,
+  "player_t_perf": 320490.243227,
+  "video_frame_est": 170,
+  "valid": true,
+  "brightness_mean": 49.395,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 250,
+  "t_perf": 320490.383072,
+  "player_frame": 6470,
+  "player_t_perf": 320490.336333,
+  "video_frame_est": 171,
+  "valid": true,
+  "brightness_mean": 49.415,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 251,
+  "t_perf": 320490.481781,
+  "player_frame": 6472,
+  "player_t_perf": 320490.478818,
+  "video_frame_est": 172,
+  "valid": true,
+  "brightness_mean": 49.405,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 252,
+  "t_perf": 320490.607125,
+  "player_frame": 6474,
+  "player_t_perf": 320490.574795,
+  "video_frame_est": 175,
+  "valid": true,
+  "brightness_mean": 49.363,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 253,
+  "t_perf": 320490.712442,
+  "player_frame": 6475,
+  "player_t_perf": 320490.664796,
+  "video_frame_est": 176,
+  "valid": true,
+  "brightness_mean": 49.381,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 254,
+  "t_perf": 320490.801678,
+  "player_frame": 6476,
+  "player_t_perf": 320490.764345,
+  "video_frame_est": 177,
+  "valid": true,
+  "brightness_mean": 49.379,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 255,
+  "t_perf": 320490.892482,
+  "player_frame": 6477,
+  "player_t_perf": 320490.854274,
+  "video_frame_est": 178,
+  "valid": true,
+  "brightness_mean": 49.378,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 256,
+  "t_perf": 320490.980154,
+  "player_frame": 6478,
+  "player_t_perf": 320490.950924,
+  "video_frame_est": 179,
+  "valid": true,
+  "brightness_mean": 49.356,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 257,
+  "t_perf": 320491.072825,
+  "player_frame": 6479,
+  "player_t_perf": 320491.040585,
+  "video_frame_est": 180,
+  "valid": true,
+  "brightness_mean": 49.364,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 258,
+  "t_perf": 320491.170335,
+  "player_frame": 6481,
+  "player_t_perf": 320491.133588,
+  "video_frame_est": 182,
+  "valid": true,
+  "brightness_mean": 49.366,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 259,
+  "t_perf": 320491.286291,
+  "player_frame": 6483,
+  "player_t_perf": 320491.276552,
+  "video_frame_est": 183,
+  "valid": true,
+  "brightness_mean": 49.359,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 260,
+  "t_perf": 320491.410615,
+  "player_frame": 6485,
+  "player_t_perf": 320491.370134,
+  "video_frame_est": 186,
+  "valid": true,
+  "brightness_mean": 49.351,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 261,
+  "t_perf": 320491.548997,
+  "player_frame": 6487,
+  "player_t_perf": 320491.514497,
+  "video_frame_est": 188,
+  "valid": true,
+  "brightness_mean": 49.361,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 262,
+  "t_perf": 320491.657592,
+  "player_frame": 6489,
+  "player_t_perf": 320491.657471,
+  "video_frame_est": 189,
+  "valid": true,
+  "brightness_mean": 49.331,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 263,
+  "t_perf": 320491.760717,
+  "player_frame": 6491,
+  "player_t_perf": 320491.744209,
+  "video_frame_est": 191,
+  "valid": true,
+  "brightness_mean": 49.332,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 264,
+  "t_perf": 320491.868972,
+  "player_frame": 6493,
+  "player_t_perf": 320491.841422,
+  "video_frame_est": 194,
+  "valid": true,
+  "brightness_mean": 49.33,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 265,
+  "t_perf": 320491.969363,
+  "player_frame": 6494,
+  "player_t_perf": 320491.9325,
+  "video_frame_est": 195,
+  "valid": true,
+  "brightness_mean": 49.345,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 266,
+  "t_perf": 320492.069455,
+  "player_frame": 6496,
+  "player_t_perf": 320492.025678,
+  "video_frame_est": 197,
+  "valid": true,
+  "brightness_mean": 49.31,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 267,
+  "t_perf": 320492.177603,
+  "player_frame": 6498,
+  "player_t_perf": 320492.168854,
+  "video_frame_est": 198,
+  "valid": true,
+  "brightness_mean": 49.311,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 268,
+  "t_perf": 320492.301164,
+  "player_frame": 6500,
+  "player_t_perf": 320492.263883,
+  "video_frame_est": 201,
+  "valid": true,
+  "brightness_mean": 49.313,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 269,
+  "t_perf": 320492.411964,
+  "player_frame": 6502,
+  "player_t_perf": 320492.400608,
+  "video_frame_est": 202,
+  "valid": true,
+  "brightness_mean": 49.316,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 270,
+  "t_perf": 320492.525644,
+  "player_frame": 6504,
+  "player_t_perf": 320492.495695,
+  "video_frame_est": 205,
+  "valid": true,
+  "brightness_mean": 49.306,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 271,
+  "t_perf": 320492.642644,
+  "player_frame": 6506,
+  "player_t_perf": 320492.641983,
+  "video_frame_est": 206,
+  "valid": true,
+  "brightness_mean": 49.295,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 272,
+  "t_perf": 320492.766013,
+  "player_frame": 6508,
+  "player_t_perf": 320492.729449,
+  "video_frame_est": 209,
+  "valid": true,
+  "brightness_mean": 49.29,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 273,
+  "t_perf": 320492.872719,
+  "player_frame": 6509,
+  "player_t_perf": 320492.823257,
+  "video_frame_est": 210,
+  "valid": true,
+  "brightness_mean": 49.29,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 274,
+  "t_perf": 320492.974319,
+  "player_frame": 6511,
+  "player_t_perf": 320492.963262,
+  "video_frame_est": 211,
+  "valid": true,
+  "brightness_mean": 49.277,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 275,
+  "t_perf": 320493.081264,
+  "player_frame": 6513,
+  "player_t_perf": 320493.063177,
+  "video_frame_est": 214,
+  "valid": true,
+  "brightness_mean": 49.253,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 276,
+  "t_perf": 320493.177419,
+  "player_frame": 6515,
+  "player_t_perf": 320493.149244,
+  "video_frame_est": 216,
+  "valid": true,
+  "brightness_mean": 49.271,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 277,
+  "t_perf": 320493.272872,
+  "player_frame": 6517,
+  "player_t_perf": 320493.243481,
+  "video_frame_est": 218,
+  "valid": true,
+  "brightness_mean": 49.291,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 278,
+  "t_perf": 320493.386365,
+  "player_frame": 6519,
+  "player_t_perf": 320493.337111,
+  "video_frame_est": 220,
+  "valid": true,
+  "brightness_mean": 49.246,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 279,
+  "t_perf": 320493.485619,
+  "player_frame": 6521,
+  "player_t_perf": 320493.478669,
+  "video_frame_est": 221,
+  "valid": true,
+  "brightness_mean": 49.254,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 280,
+  "t_perf": 320493.597345,
+  "player_frame": 6523,
+  "player_t_perf": 320493.571685,
+  "video_frame_est": 224,
+  "valid": true,
+  "brightness_mean": 49.265,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 281,
+  "t_perf": 320493.70423,
+  "player_frame": 6525,
+  "player_t_perf": 320493.665289,
+  "video_frame_est": 226,
+  "valid": true,
+  "brightness_mean": 49.247,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 282,
+  "t_perf": 320493.801992,
+  "player_frame": 6526,
+  "player_t_perf": 320493.75868,
+  "video_frame_est": 227,
+  "valid": true,
+  "brightness_mean": 49.235,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 283,
+  "t_perf": 320493.907678,
+  "player_frame": 6528,
+  "player_t_perf": 320493.899638,
+  "video_frame_est": 228,
+  "valid": true,
+  "brightness_mean": 49.239,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 284,
+  "t_perf": 320494.009512,
+  "player_frame": 6530,
+  "player_t_perf": 320493.99386,
+  "video_frame_est": 230,
+  "valid": true,
+  "brightness_mean": 49.244,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 285,
+  "t_perf": 320494.106741,
+  "player_frame": 6532,
+  "player_t_perf": 320494.091721,
+  "video_frame_est": 232,
+  "valid": true,
+  "brightness_mean": 49.245,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 286,
+  "t_perf": 320494.203747,
+  "player_frame": 6534,
+  "player_t_perf": 320494.182956,
+  "video_frame_est": 235,
+  "valid": true,
+  "brightness_mean": 49.224,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 287,
+  "t_perf": 320494.294371,
+  "player_frame": 6536,
+  "player_t_perf": 320494.275695,
+  "video_frame_est": 237,
+  "valid": true,
+  "brightness_mean": 49.214,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 288,
+  "t_perf": 320494.38564,
+  "player_frame": 6538,
+  "player_t_perf": 320494.369232,
+  "video_frame_est": 238,
+  "valid": true,
+  "brightness_mean": 49.192,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 289,
+  "t_perf": 320494.472324,
+  "player_frame": 6540,
+  "player_t_perf": 320494.465609,
+  "video_frame_est": 240,
+  "valid": true,
+  "brightness_mean": 49.185,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 290,
+  "t_perf": 320494.563878,
+  "player_frame": 6542,
+  "player_t_perf": 320494.556895,
+  "video_frame_est": 242,
+  "valid": true,
+  "brightness_mean": 49.19,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 291,
+  "t_perf": 320494.655167,
+  "player_frame": 6544,
+  "player_t_perf": 320494.652181,
+  "video_frame_est": 244,
+  "valid": true,
+  "brightness_mean": 49.214,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 292,
+  "t_perf": 320494.739518,
+  "player_frame": 6545,
+  "player_t_perf": 320494.698808,
+  "video_frame_est": 246,
+  "valid": true,
+  "brightness_mean": 49.201,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 293,
+  "t_perf": 320494.822464,
+  "player_frame": 6546,
+  "player_t_perf": 320494.789819,
+  "video_frame_est": 247,
+  "valid": true,
+  "brightness_mean": 49.195,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 294,
+  "t_perf": 320494.912539,
+  "player_frame": 6548,
+  "player_t_perf": 320494.884219,
+  "video_frame_est": 249,
+  "valid": true,
+  "brightness_mean": 49.198,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 295,
+  "t_perf": 320495.004527,
+  "player_frame": 6550,
+  "player_t_perf": 320494.978195,
+  "video_frame_est": 251,
+  "valid": true,
+  "brightness_mean": 49.182,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 296,
+  "t_perf": 320495.096478,
+  "player_frame": 6552,
+  "player_t_perf": 320495.072557,
+  "video_frame_est": 253,
+  "valid": true,
+  "brightness_mean": 49.166,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 297,
+  "t_perf": 320495.184907,
+  "player_frame": 6554,
+  "player_t_perf": 320495.165786,
+  "video_frame_est": 255,
+  "valid": true,
+  "brightness_mean": 49.169,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 298,
+  "t_perf": 320495.27741,
+  "player_frame": 6556,
+  "player_t_perf": 320495.260531,
+  "video_frame_est": 257,
+  "valid": true,
+  "brightness_mean": 49.165,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 299,
+  "t_perf": 320495.363104,
+  "player_frame": 6558,
+  "player_t_perf": 320495.355745,
+  "video_frame_est": 258,
+  "valid": true,
+  "brightness_mean": 49.18,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 300,
+  "t_perf": 320495.45498,
+  "player_frame": 6560,
+  "player_t_perf": 320495.447924,
+  "video_frame_est": 260,
+  "valid": true,
+  "brightness_mean": 49.157,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 301,
+  "t_perf": 320495.547571,
+  "player_frame": 6562,
+  "player_t_perf": 320495.541151,
+  "video_frame_est": 262,
+  "valid": true,
+  "brightness_mean": 49.135,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 302,
+  "t_perf": 320495.624895,
+  "player_frame": 6563,
+  "player_t_perf": 320495.590755,
+  "video_frame_est": 264,
+  "valid": true,
+  "brightness_mean": 49.157,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 303,
+  "t_perf": 320495.706649,
+  "player_frame": 6564,
+  "player_t_perf": 320495.681377,
+  "video_frame_est": 265,
+  "valid": true,
+  "brightness_mean": 49.148,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 304,
+  "t_perf": 320495.791212,
+  "player_frame": 6566,
+  "player_t_perf": 320495.776479,
+  "video_frame_est": 266,
+  "valid": true,
+  "brightness_mean": 49.116,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 305,
+  "t_perf": 320495.876518,
+  "player_frame": 6568,
+  "player_t_perf": 320495.867889,
+  "video_frame_est": 268,
+  "valid": true,
+  "brightness_mean": 49.132,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 306,
+  "t_perf": 320495.958444,
+  "player_frame": 6569,
+  "player_t_perf": 320495.919939,
+  "video_frame_est": 270,
+  "valid": true,
+  "brightness_mean": 49.138,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 307,
+  "t_perf": 320496.032002,
+  "player_frame": 6570,
+  "player_t_perf": 320496.010543,
+  "video_frame_est": 271,
+  "valid": true,
+  "brightness_mean": 49.104,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 308,
+  "t_perf": 320496.109204,
+  "player_frame": 6572,
+  "player_t_perf": 320496.102751,
+  "video_frame_est": 272,
+  "valid": true,
+  "brightness_mean": 49.118,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 309,
+  "t_perf": 320496.188951,
+  "player_frame": 6573,
+  "player_t_perf": 320496.149928,
+  "video_frame_est": 274,
+  "valid": true,
+  "brightness_mean": 49.104,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 310,
+  "t_perf": 320496.255736,
+  "player_frame": 6574,
+  "player_t_perf": 320496.243164,
+  "video_frame_est": 274,
+  "valid": true,
+  "brightness_mean": 49.123,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 311,
+  "t_perf": 320496.339061,
+  "player_frame": 6576,
+  "player_t_perf": 320496.338908,
+  "video_frame_est": 276,
+  "valid": true,
+  "brightness_mean": 49.079,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 312,
+  "t_perf": 320496.419964,
+  "player_frame": 6577,
+  "player_t_perf": 320496.389474,
+  "video_frame_est": 278,
+  "valid": true,
+  "brightness_mean": 49.086,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 313,
+  "t_perf": 320496.500398,
+  "player_frame": 6579,
+  "player_t_perf": 320496.478499,
+  "video_frame_est": 280,
+  "valid": true,
+  "brightness_mean": 49.081,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 314,
+  "t_perf": 320496.574971,
+  "player_frame": 6581,
+  "player_t_perf": 320496.571606,
+  "video_frame_est": 281,
+  "valid": true,
+  "brightness_mean": 49.065,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 315,
+  "t_perf": 320496.653363,
+  "player_frame": 6582,
+  "player_t_perf": 320496.618587,
+  "video_frame_est": 283,
+  "valid": true,
+  "brightness_mean": 49.074,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 316,
+  "t_perf": 320496.726007,
+  "player_frame": 6584,
+  "player_t_perf": 320496.716556,
+  "video_frame_est": 284,
+  "valid": true,
+  "brightness_mean": 49.078,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 317,
+  "t_perf": 320496.800364,
+  "player_frame": 6585,
+  "player_t_perf": 320496.759577,
+  "video_frame_est": 286,
+  "valid": true,
+  "brightness_mean": 49.061,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 318,
+  "t_perf": 320496.870903,
+  "player_frame": 6586,
+  "player_t_perf": 320496.855602,
+  "video_frame_est": 286,
+  "valid": true,
+  "brightness_mean": 49.042,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 319,
+  "t_perf": 320496.947319,
+  "player_frame": 6588,
+  "player_t_perf": 320496.946317,
+  "video_frame_est": 288,
+  "valid": true,
+  "brightness_mean": 49.048,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 320,
+  "t_perf": 320497.026901,
+  "player_frame": 6589,
+  "player_t_perf": 320496.995415,
+  "video_frame_est": 290,
+  "valid": true,
+  "brightness_mean": 49.046,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 321,
+  "t_perf": 320497.10348,
+  "player_frame": 6591,
+  "player_t_perf": 320497.088888,
+  "video_frame_est": 291,
+  "valid": true,
+  "brightness_mean": 49.049,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 322,
+  "t_perf": 320497.179345,
+  "player_frame": 6592,
+  "player_t_perf": 320497.135782,
+  "video_frame_est": 293,
+  "valid": true,
+  "brightness_mean": 49.063,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 323,
+  "t_perf": 320497.263636,
+  "player_frame": 6593,
+  "player_t_perf": 320497.230113,
+  "video_frame_est": 294,
+  "valid": true,
+  "brightness_mean": 49.069,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 324,
+  "t_perf": 320497.360319,
+  "player_frame": 6594,
+  "player_t_perf": 320497.319121,
+  "video_frame_est": 295,
+  "valid": true,
+  "brightness_mean": 49.028,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 325,
+  "t_perf": 320497.448655,
+  "player_frame": 6595,
+  "player_t_perf": 320497.413186,
+  "video_frame_est": 296,
+  "valid": true,
+  "brightness_mean": 49.02,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 326,
+  "t_perf": 320497.525916,
+  "player_frame": 6596,
+  "player_t_perf": 320497.508935,
+  "video_frame_est": 297,
+  "valid": true,
+  "brightness_mean": 49.054,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1093,
+     0,
+     46,
+     23
+    ],
+    "center": [
+     1115.67,
+     8.59
+    ],
+    "area": 749,
+    "score": 0.4431
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 327,
+  "t_perf": 320497.620239,
+  "player_frame": 6598,
+  "player_t_perf": 320497.603438,
+  "video_frame_est": 299,
+  "valid": true,
+  "brightness_mean": 49.001,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1093,
+     0,
+     40,
+     28
+    ],
+    "center": [
+     1112.46,
+     10.3
+    ],
+    "area": 784,
+    "score": 0.5412
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 23,
+    "frame_index": 327,
+    "bbox": [
+     1093,
+     0,
+     40,
+     28
+    ],
+    "center": [
+     1112.46,
+     10.3
+    ],
+    "area": 784,
+    "score": 0.5412
+   }
+  ]
+ },
+ {
+  "frame_index": 328,
+  "t_perf": 320497.716247,
+  "player_frame": 6600,
+  "player_t_perf": 320497.698502,
+  "video_frame_est": 301,
+  "valid": true,
+  "brightness_mean": 49.003,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1094,
+     0,
+     38,
+     27
+    ],
+    "center": [
+     1112.78,
+     10.52
+    ],
+    "area": 784,
+    "score": 0.537
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 23,
+    "frame_index": 328,
+    "bbox": [
+     1094,
+     0,
+     38,
+     27
+    ],
+    "center": [
+     1112.78,
+     10.52
+    ],
+    "area": 784,
+    "score": 0.537
+   }
+  ]
+ },
+ {
+  "frame_index": 329,
+  "t_perf": 320497.816696,
+  "player_frame": 6602,
+  "player_t_perf": 320497.78826,
+  "video_frame_est": 303,
+  "valid": true,
+  "brightness_mean": 49.033,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1092,
+     0,
+     40,
+     27
+    ],
+    "center": [
+     1112.06,
+     10.41
+    ],
+    "area": 790,
+    "score": 0.5303
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 23,
+    "frame_index": 329,
+    "bbox": [
+     1092,
+     0,
+     40,
+     27
+    ],
+    "center": [
+     1112.06,
+     10.41
+    ],
+    "area": 790,
+    "score": 0.5303
+   }
+  ]
+ },
+ {
+  "frame_index": 330,
+  "t_perf": 320497.91374,
+  "player_frame": 6604,
+  "player_t_perf": 320497.88305,
+  "video_frame_est": 305,
+  "valid": true,
+  "brightness_mean": 49.03,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1105,
+     2,
+     40,
+     49
+    ],
+    "center": [
+     1125.72,
+     25.02
+    ],
+    "area": 1339,
+    "score": 0.5478
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 331,
+  "t_perf": 320498.002637,
+  "player_frame": 6606,
+  "player_t_perf": 320497.975702,
+  "video_frame_est": 307,
+  "valid": true,
+  "brightness_mean": 49.013,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     25,
+     34,
+     38
+    ],
+    "center": [
+     1134.7,
+     43.2
+    ],
+    "area": 891,
+    "score": 0.5492
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 332,
+  "t_perf": 320498.095664,
+  "player_frame": 6608,
+  "player_t_perf": 320498.071661,
+  "video_frame_est": 309,
+  "valid": true,
+  "brightness_mean": 49.028,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     23,
+     33,
+     42
+    ],
+    "center": [
+     1134.65,
+     43.16
+    ],
+    "area": 927,
+    "score": 0.5451
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 24,
+    "frame_index": 332,
+    "bbox": [
+     1119,
+     23,
+     33,
+     42
+    ],
+    "center": [
+     1134.65,
+     43.16
+    ],
+    "area": 927,
+    "score": 0.5451
+   }
+  ]
+ },
+ {
+  "frame_index": 333,
+  "t_perf": 320498.193858,
+  "player_frame": 6610,
+  "player_t_perf": 320498.163112,
+  "video_frame_est": 311,
+  "valid": true,
+  "brightness_mean": 49.011,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1119,
+     24,
+     34,
+     40
+    ],
+    "center": [
+     1134.64,
+     43.54
+    ],
+    "area": 887,
+    "score": 0.5518
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 24,
+    "frame_index": 333,
+    "bbox": [
+     1119,
+     24,
+     34,
+     40
+    ],
+    "center": [
+     1134.64,
+     43.54
+    ],
+    "area": 887,
+    "score": 0.5518
+   }
+  ]
+ },
+ {
+  "frame_index": 334,
+  "t_perf": 320498.299753,
+  "player_frame": 6612,
+  "player_t_perf": 320498.259074,
+  "video_frame_est": 313,
+  "valid": true,
+  "brightness_mean": 48.981,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1123,
+     30,
+     29,
+     32
+    ],
+    "center": [
+     1136.72,
+     45.44
+    ],
+    "area": 582,
+    "score": 0.4722
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 24,
+    "frame_index": 334,
+    "bbox": [
+     1123,
+     30,
+     29,
+     32
+    ],
+    "center": [
+     1136.72,
+     45.44
+    ],
+    "area": 582,
+    "score": 0.4722
+   }
+  ]
+ },
+ {
+  "frame_index": 335,
+  "t_perf": 320498.383629,
+  "player_frame": 6613,
+  "player_t_perf": 320498.352659,
+  "video_frame_est": 314,
+  "valid": true,
+  "brightness_mean": 48.99,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1137,
+     44,
+     38,
+     41
+    ],
+    "center": [
+     1155.5,
+     63.24
+    ],
+    "area": 1053,
+    "score": 0.4914
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 336,
+  "t_perf": 320498.485513,
+  "player_frame": 6615,
+  "player_t_perf": 320498.445297,
+  "video_frame_est": 316,
+  "valid": true,
+  "brightness_mean": 48.989,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1136,
+     44,
+     40,
+     41
+    ],
+    "center": [
+     1155.44,
+     63.18
+    ],
+    "area": 1072,
+    "score": 0.4946
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 25,
+    "frame_index": 336,
+    "bbox": [
+     1136,
+     44,
+     40,
+     41
+    ],
+    "center": [
+     1155.44,
+     63.18
+    ],
+    "area": 1072,
+    "score": 0.4946
+   }
+  ]
+ },
+ {
+  "frame_index": 337,
+  "t_perf": 320498.578783,
+  "player_frame": 6616,
+  "player_t_perf": 320498.53888,
+  "video_frame_est": 317,
+  "valid": true,
+  "brightness_mean": 48.982,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1136,
+     55,
+     40,
+     36
+    ],
+    "center": [
+     1155.63,
+     72.84
+    ],
+    "area": 988,
+    "score": 0.5089
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 338,
+  "t_perf": 320498.651079,
+  "player_frame": 6617,
+  "player_t_perf": 320498.633542,
+  "video_frame_est": 318,
+  "valid": true,
+  "brightness_mean": 48.984,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1138,
+     55,
+     39,
+     37
+    ],
+    "center": [
+     1156.81,
+     73.93
+    ],
+    "area": 968,
+    "score": 0.5161
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 339,
+  "t_perf": 320498.742579,
+  "player_frame": 6619,
+  "player_t_perf": 320498.726105,
+  "video_frame_est": 319,
+  "valid": true,
+  "brightness_mean": 48.954,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1158,
+     92,
+     17,
+     23
+    ],
+    "center": [
+     1166.87,
+     102.24
+    ],
+    "area": 183,
+    "score": 0.3906
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 340,
+  "t_perf": 320498.828628,
+  "player_frame": 6621,
+  "player_t_perf": 320498.820456,
+  "video_frame_est": 321,
+  "valid": true,
+  "brightness_mean": 48.981,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 341,
+  "t_perf": 320498.910532,
+  "player_frame": 6622,
+  "player_t_perf": 320498.866914,
+  "video_frame_est": 323,
+  "valid": true,
+  "brightness_mean": 48.9,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 342,
+  "t_perf": 320498.995095,
+  "player_frame": 6623,
+  "player_t_perf": 320498.961602,
+  "video_frame_est": 324,
+  "valid": true,
+  "brightness_mean": 48.95,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1187,
+     103,
+     33,
+     31
+    ],
+    "center": [
+     1202.45,
+     116.06
+    ],
+    "area": 604,
+    "score": 0.4329
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 343,
+  "t_perf": 320499.083228,
+  "player_frame": 6624,
+  "player_t_perf": 320499.056502,
+  "video_frame_est": 325,
+  "valid": true,
+  "brightness_mean": 48.952,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1185,
+     100,
+     41,
+     38
+    ],
+    "center": [
+     1204.47,
+     117.15
+    ],
+    "area": 1031,
+    "score": 0.5027
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 26,
+    "frame_index": 343,
+    "bbox": [
+     1185,
+     100,
+     41,
+     38
+    ],
+    "center": [
+     1204.47,
+     117.15
+    ],
+    "area": 1031,
+    "score": 0.5027
+   }
+  ]
+ },
+ {
+  "frame_index": 344,
+  "t_perf": 320499.180627,
+  "player_frame": 6626,
+  "player_t_perf": 320499.150001,
+  "video_frame_est": 327,
+  "valid": true,
+  "brightness_mean": 48.92,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1185,
+     97,
+     40,
+     40
+    ],
+    "center": [
+     1204.09,
+     117.12
+    ],
+    "area": 1051,
+    "score": 0.4849
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 26,
+    "frame_index": 344,
+    "bbox": [
+     1185,
+     97,
+     40,
+     40
+    ],
+    "center": [
+     1204.09,
+     117.12
+    ],
+    "area": 1051,
+    "score": 0.4849
+   }
+  ]
+ },
+ {
+  "frame_index": 345,
+  "t_perf": 320499.27386,
+  "player_frame": 6628,
+  "player_t_perf": 320499.24229,
+  "video_frame_est": 329,
+  "valid": true,
+  "brightness_mean": 48.932,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1197,
+     118,
+     32,
+     45
+    ],
+    "center": [
+     1212.41,
+     141.39
+    ],
+    "area": 750,
+    "score": 0.4367
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 346,
+  "t_perf": 320499.372192,
+  "player_frame": 6630,
+  "player_t_perf": 320499.336621,
+  "video_frame_est": 331,
+  "valid": true,
+  "brightness_mean": 48.939,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1209,
+     131,
+     23,
+     28
+    ],
+    "center": [
+     1220.52,
+     144.69
+    ],
+    "area": 367,
+    "score": 0.429
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 347,
+  "t_perf": 320499.460295,
+  "player_frame": 6632,
+  "player_t_perf": 320499.429722,
+  "video_frame_est": 333,
+  "valid": true,
+  "brightness_mean": 48.927,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1210,
+     154,
+     23,
+     24
+    ],
+    "center": [
+     1220.68,
+     164.98
+    ],
+    "area": 393,
+    "score": 0.463
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 348,
+  "t_perf": 320499.550963,
+  "player_frame": 6634,
+  "player_t_perf": 320499.524822,
+  "video_frame_est": 335,
+  "valid": true,
+  "brightness_mean": 48.905,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1210,
+     151,
+     28,
+     28
+    ],
+    "center": [
+     1223.29,
+     165.02
+    ],
+    "area": 526,
+    "score": 0.4747
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 27,
+    "frame_index": 348,
+    "bbox": [
+     1210,
+     151,
+     28,
+     28
+    ],
+    "center": [
+     1223.29,
+     165.02
+    ],
+    "area": 526,
+    "score": 0.4747
+   }
+  ]
+ },
+ {
+  "frame_index": 349,
+  "t_perf": 320499.639821,
+  "player_frame": 6636,
+  "player_t_perf": 320499.617736,
+  "video_frame_est": 337,
+  "valid": true,
+  "brightness_mean": 48.914,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1208,
+     154,
+     32,
+     25
+    ],
+    "center": [
+     1223.68,
+     165.18
+    ],
+    "area": 541,
+    "score": 0.4815
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 27,
+    "frame_index": 349,
+    "bbox": [
+     1208,
+     154,
+     32,
+     25
+    ],
+    "center": [
+     1223.68,
+     165.18
+    ],
+    "area": 541,
+    "score": 0.4815
+   }
+  ]
+ },
+ {
+  "frame_index": 350,
+  "t_perf": 320499.745405,
+  "player_frame": 6638,
+  "player_t_perf": 320499.711411,
+  "video_frame_est": 339,
+  "valid": true,
+  "brightness_mean": 48.93,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1227,
+     161,
+     39,
+     39
+    ],
+    "center": [
+     1244.46,
+     180.41
+    ],
+    "area": 1030,
+    "score": 0.6049
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 351,
+  "t_perf": 320499.832013,
+  "player_frame": 6639,
+  "player_t_perf": 320499.816995,
+  "video_frame_est": 339,
+  "valid": true,
+  "brightness_mean": 48.903,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1227,
+     161,
+     37,
+     39
+    ],
+    "center": [
+     1244.27,
+     180.73
+    ],
+    "area": 1030,
+    "score": 0.6087
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 28,
+    "frame_index": 351,
+    "bbox": [
+     1227,
+     161,
+     37,
+     39
+    ],
+    "center": [
+     1244.27,
+     180.73
+    ],
+    "area": 1030,
+    "score": 0.6087
+   }
+  ]
+ },
+ {
+  "frame_index": 352,
+  "t_perf": 320499.93392,
+  "player_frame": 6641,
+  "player_t_perf": 320499.898934,
+  "video_frame_est": 342,
+  "valid": true,
+  "brightness_mean": 48.924,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1253,
+     170,
+     10,
+     11
+    ],
+    "center": [
+     1257.65,
+     175.26
+    ],
+    "area": 54,
+    "score": 0.3599
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 353,
+  "t_perf": 320500.022896,
+  "player_frame": 6643,
+  "player_t_perf": 320499.991128,
+  "video_frame_est": 344,
+  "valid": true,
+  "brightness_mean": 48.924,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 354,
+  "t_perf": 320500.13655,
+  "player_frame": 6646,
+  "player_t_perf": 320500.133536,
+  "video_frame_est": 346,
+  "valid": true,
+  "brightness_mean": 48.881,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 355,
+  "t_perf": 320500.226832,
+  "player_frame": 6648,
+  "player_t_perf": 320500.226642,
+  "video_frame_est": 348,
+  "valid": true,
+  "brightness_mean": 48.885,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 356,
+  "t_perf": 320500.311346,
+  "player_frame": 6649,
+  "player_t_perf": 320500.272787,
+  "video_frame_est": 350,
+  "valid": true,
+  "brightness_mean": 48.894,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 357,
+  "t_perf": 320500.400527,
+  "player_frame": 6650,
+  "player_t_perf": 320500.366682,
+  "video_frame_est": 351,
+  "valid": true,
+  "brightness_mean": 48.882,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1278,
+     220,
+     31,
+     25
+    ],
+    "center": [
+     1292.79,
+     230.54
+    ],
+    "area": 309,
+    "score": 0.3891
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 358,
+  "t_perf": 320500.518551,
+  "player_frame": 6653,
+  "player_t_perf": 320500.508279,
+  "video_frame_est": 353,
+  "valid": true,
+  "brightness_mean": 48.87,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1281,
+     221,
+     29,
+     24
+    ],
+    "center": [
+     1293.3,
+     231.69
+    ],
+    "area": 361,
+    "score": 0.3826
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 29,
+    "frame_index": 358,
+    "bbox": [
+     1281,
+     221,
+     29,
+     24
+    ],
+    "center": [
+     1293.3,
+     231.69
+    ],
+    "area": 361,
+    "score": 0.3826
+   }
+  ]
+ },
+ {
+  "frame_index": 359,
+  "t_perf": 320500.613468,
+  "player_frame": 6655,
+  "player_t_perf": 320500.60394,
+  "video_frame_est": 355,
+  "valid": true,
+  "brightness_mean": 48.864,
+  "n_det": 2,
+  "detections": [
+   {
+    "bbox": [
+     1301,
+     243,
+     14,
+     19
+    ],
+    "center": [
+     1307.18,
+     251.16
+    ],
+    "area": 154,
+    "score": 0.3638
+   },
+   {
+    "bbox": [
+     1316,
+     243,
+     9,
+     16
+    ],
+    "center": [
+     1319.53,
+     250.9
+    ],
+    "area": 58,
+    "score": 0.3472
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 360,
+  "t_perf": 320500.700836,
+  "player_frame": 6657,
+  "player_t_perf": 320500.696853,
+  "video_frame_est": 357,
+  "valid": true,
+  "brightness_mean": 48.887,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1292,
+     249,
+     46,
+     39
+    ],
+    "center": [
+     1319.43,
+     271.49
+    ],
+    "area": 950,
+    "score": 0.435
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 361,
+  "t_perf": 320500.800506,
+  "player_frame": 6659,
+  "player_t_perf": 320500.78814,
+  "video_frame_est": 359,
+  "valid": true,
+  "brightness_mean": 48.888,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1297,
+     245,
+     42,
+     45
+    ],
+    "center": [
+     1321.46,
+     270.02
+    ],
+    "area": 1000,
+    "score": 0.44
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 30,
+    "frame_index": 361,
+    "bbox": [
+     1297,
+     245,
+     42,
+     45
+    ],
+    "center": [
+     1321.46,
+     270.02
+    ],
+    "area": 1000,
+    "score": 0.44
+   }
+  ]
+ },
+ {
+  "frame_index": 362,
+  "t_perf": 320500.889376,
+  "player_frame": 6661,
+  "player_t_perf": 320500.88365,
+  "video_frame_est": 361,
+  "valid": true,
+  "brightness_mean": 48.858,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1291,
+     244,
+     49,
+     46
+    ],
+    "center": [
+     1319.91,
+     270.34
+    ],
+    "area": 1069,
+    "score": 0.4653
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 30,
+    "frame_index": 362,
+    "bbox": [
+     1291,
+     244,
+     49,
+     46
+    ],
+    "center": [
+     1319.91,
+     270.34
+    ],
+    "area": 1069,
+    "score": 0.4653
+   }
+  ]
+ },
+ {
+  "frame_index": 363,
+  "t_perf": 320500.976004,
+  "player_frame": 6663,
+  "player_t_perf": 320500.976718,
+  "video_frame_est": 363,
+  "valid": true,
+  "brightness_mean": 48.841,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1314,
+     271,
+     45,
+     43
+    ],
+    "center": [
+     1337.74,
+     293.43
+    ],
+    "area": 1170,
+    "score": 0.4422
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 364,
+  "t_perf": 320501.081286,
+  "player_frame": 6665,
+  "player_t_perf": 320501.071623,
+  "video_frame_est": 365,
+  "valid": true,
+  "brightness_mean": 48.855,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1311,
+     279,
+     58,
+     47
+    ],
+    "center": [
+     1334.62,
+     300.98
+    ],
+    "area": 1578,
+    "score": 0.6204
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 365,
+  "t_perf": 320501.200856,
+  "player_frame": 6667,
+  "player_t_perf": 320501.165821,
+  "video_frame_est": 368,
+  "valid": true,
+  "brightness_mean": 48.859,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1311,
+     280,
+     53,
+     46
+    ],
+    "center": [
+     1334.5,
+     300.99
+    ],
+    "area": 1579,
+    "score": 0.6248
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 366,
+  "t_perf": 320501.310176,
+  "player_frame": 6669,
+  "player_t_perf": 320501.306424,
+  "video_frame_est": 369,
+  "valid": true,
+  "brightness_mean": 48.828,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1329,
+     295,
+     56,
+     42
+    ],
+    "center": [
+     1352.04,
+     315.24
+    ],
+    "area": 1450,
+    "score": 0.6328
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 367,
+  "t_perf": 320501.399732,
+  "player_frame": 6671,
+  "player_t_perf": 320501.398774,
+  "video_frame_est": 371,
+  "valid": true,
+  "brightness_mean": 48.807,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 368,
+  "t_perf": 320501.492506,
+  "player_frame": 6673,
+  "player_t_perf": 320501.491786,
+  "video_frame_est": 373,
+  "valid": true,
+  "brightness_mean": 48.802,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1363,
+     335,
+     23,
+     35
+    ],
+    "center": [
+     1373.63,
+     351.61
+    ],
+    "area": 461,
+    "score": 0.4137
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 369,
+  "t_perf": 320501.583828,
+  "player_frame": 6674,
+  "player_t_perf": 320501.540178,
+  "video_frame_est": 375,
+  "valid": true,
+  "brightness_mean": 48.801,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1365,
+     336,
+     52,
+     49
+    ],
+    "center": [
+     1391.83,
+     358.01
+    ],
+    "area": 1519,
+    "score": 0.4749
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 370,
+  "t_perf": 320501.688974,
+  "player_frame": 6676,
+  "player_t_perf": 320501.679675,
+  "video_frame_est": 376,
+  "valid": true,
+  "brightness_mean": 48.799,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1365,
+     343,
+     43,
+     42
+    ],
+    "center": [
+     1385.76,
+     363.92
+    ],
+    "area": 1269,
+    "score": 0.6259
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 371,
+  "t_perf": 320501.797434,
+  "player_frame": 6678,
+  "player_t_perf": 320501.777869,
+  "video_frame_est": 379,
+  "valid": true,
+  "brightness_mean": 48.786,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1367,
+     343,
+     40,
+     44
+    ],
+    "center": [
+     1385.92,
+     363.89
+    ],
+    "area": 1286,
+    "score": 0.6373
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 372,
+  "t_perf": 320501.904464,
+  "player_frame": 6680,
+  "player_t_perf": 320501.86748,
+  "video_frame_est": 381,
+  "valid": true,
+  "brightness_mean": 48.777,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1391,
+     374,
+     40,
+     47
+    ],
+    "center": [
+     1407.2,
+     398.51
+    ],
+    "area": 1148,
+    "score": 0.5637
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 373,
+  "t_perf": 320502.004777,
+  "player_frame": 6682,
+  "player_t_perf": 320501.960249,
+  "video_frame_est": 383,
+  "valid": true,
+  "brightness_mean": 48.773,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1390,
+     383,
+     43,
+     42
+    ],
+    "center": [
+     1409.15,
+     403.4
+    ],
+    "area": 1235,
+    "score": 0.6436
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 374,
+  "t_perf": 320502.110297,
+  "player_frame": 6684,
+  "player_t_perf": 320502.102797,
+  "video_frame_est": 384,
+  "valid": true,
+  "brightness_mean": 48.755,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1404,
+     388,
+     38,
+     41
+    ],
+    "center": [
+     1422.15,
+     407.8
+    ],
+    "area": 1110,
+    "score": 0.6303
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 375,
+  "t_perf": 320502.217859,
+  "player_frame": 6686,
+  "player_t_perf": 320502.197148,
+  "video_frame_est": 387,
+  "valid": true,
+  "brightness_mean": 48.756,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1413,
+     397,
+     41,
+     55
+    ],
+    "center": [
+     1434.84,
+     424.16
+    ],
+    "area": 1518,
+    "score": 0.6082
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 376,
+  "t_perf": 320502.31532,
+  "player_frame": 6688,
+  "player_t_perf": 320502.288677,
+  "video_frame_est": 389,
+  "valid": true,
+  "brightness_mean": 48.747,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1426,
+     427,
+     39,
+     27
+    ],
+    "center": [
+     1444.58,
+     441.06
+    ],
+    "area": 675,
+    "score": 0.4801
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 377,
+  "t_perf": 320502.413702,
+  "player_frame": 6690,
+  "player_t_perf": 320502.383326,
+  "video_frame_est": 391,
+  "valid": true,
+  "brightness_mean": 48.725,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1445,
+     439,
+     34,
+     42
+    ],
+    "center": [
+     1460.9,
+     459.6
+    ],
+    "area": 1018,
+    "score": 0.5767
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 378,
+  "t_perf": 320502.510734,
+  "player_frame": 6692,
+  "player_t_perf": 320502.479635,
+  "video_frame_est": 393,
+  "valid": true,
+  "brightness_mean": 48.747,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1445,
+     444,
+     41,
+     42
+    ],
+    "center": [
+     1463.28,
+     463.84
+    ],
+    "area": 1175,
+    "score": 0.6148
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 379,
+  "t_perf": 320502.614512,
+  "player_frame": 6694,
+  "player_t_perf": 320502.572653,
+  "video_frame_est": 395,
+  "valid": true,
+  "brightness_mean": 48.716,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1457,
+     462,
+     40,
+     45
+    ],
+    "center": [
+     1476.57,
+     484.94
+    ],
+    "area": 1202,
+    "score": 0.6041
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 380,
+  "t_perf": 320502.716606,
+  "player_frame": 6696,
+  "player_t_perf": 320502.713272,
+  "video_frame_est": 396,
+  "valid": true,
+  "brightness_mean": 48.701,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1473,
+     464,
+     40,
+     50
+    ],
+    "center": [
+     1493.7,
+     491.91
+    ],
+    "area": 1142,
+    "score": 0.5222
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 381,
+  "t_perf": 320502.83779,
+  "player_frame": 6698,
+  "player_t_perf": 320502.812459,
+  "video_frame_est": 399,
+  "valid": true,
+  "brightness_mean": 48.694,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1476,
+     465,
+     35,
+     50
+    ],
+    "center": [
+     1493.8,
+     492.2
+    ],
+    "area": 1115,
+    "score": 0.5194
+   }
+  ],
+  "n_conf": 1,
+  "confirmed": [
+   {
+    "track_id": 31,
+    "frame_index": 381,
+    "bbox": [
+     1476,
+     465,
+     35,
+     50
+    ],
+    "center": [
+     1493.8,
+     492.2
+    ],
+    "area": 1115,
+    "score": 0.5194
+   }
+  ]
+ },
+ {
+  "frame_index": 382,
+  "t_perf": 320502.94886,
+  "player_frame": 6701,
+  "player_t_perf": 320502.946863,
+  "video_frame_est": 401,
+  "valid": true,
+  "brightness_mean": 48.693,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1481,
+     499,
+     39,
+     44
+    ],
+    "center": [
+     1499.73,
+     520.94
+    ],
+    "area": 1097,
+    "score": 0.511
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 383,
+  "t_perf": 320503.048312,
+  "player_frame": 6703,
+  "player_t_perf": 320503.040203,
+  "video_frame_est": 403,
+  "valid": true,
+  "brightness_mean": 48.665,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1498,
+     502,
+     42,
+     42
+    ],
+    "center": [
+     1516.46,
+     523.32
+    ],
+    "area": 1151,
+    "score": 0.6309
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 384,
+  "t_perf": 320503.141519,
+  "player_frame": 6705,
+  "player_t_perf": 320503.134464,
+  "video_frame_est": 405,
+  "valid": true,
+  "brightness_mean": 48.671,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1509,
+     524,
+     45,
+     42
+    ],
+    "center": [
+     1529.91,
+     545.61
+    ],
+    "area": 1220,
+    "score": 0.605
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 385,
+  "t_perf": 320503.223173,
+  "player_frame": 6706,
+  "player_t_perf": 320503.179309,
+  "video_frame_est": 407,
+  "valid": true,
+  "brightness_mean": 48.651,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1517,
+     528,
+     47,
+     50
+    ],
+    "center": [
+     1540.88,
+     554.55
+    ],
+    "area": 1608,
+    "score": 0.6698
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 386,
+  "t_perf": 320503.306717,
+  "player_frame": 6707,
+  "player_t_perf": 320503.275624,
+  "video_frame_est": 408,
+  "valid": true,
+  "brightness_mean": 48.699,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1521,
+     537,
+     46,
+     60
+    ],
+    "center": [
+     1544.13,
+     566.69
+    ],
+    "area": 2030,
+    "score": 0.7417
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 387,
+  "t_perf": 320503.399568,
+  "player_frame": 6709,
+  "player_t_perf": 320503.367787,
+  "video_frame_est": 410,
+  "valid": true,
+  "brightness_mean": 48.649,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1531,
+     551,
+     53,
+     57
+    ],
+    "center": [
+     1554.97,
+     579.75
+    ],
+    "area": 1940,
+    "score": 0.6438
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 388,
+  "t_perf": 320503.49025,
+  "player_frame": 6711,
+  "player_t_perf": 320503.464491,
+  "video_frame_est": 412,
+  "valid": true,
+  "brightness_mean": 48.656,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1547,
+     571,
+     49,
+     53
+    ],
+    "center": [
+     1568.74,
+     596.82
+    ],
+    "area": 1736,
+    "score": 0.7438
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 389,
+  "t_perf": 320503.590965,
+  "player_frame": 6713,
+  "player_t_perf": 320503.556361,
+  "video_frame_est": 414,
+  "valid": true,
+  "brightness_mean": 48.625,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1558,
+     571,
+     46,
+     53
+    ],
+    "center": [
+     1579.24,
+     597.59
+    ],
+    "area": 1742,
+    "score": 0.7432
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 390,
+  "t_perf": 320503.708388,
+  "player_frame": 6716,
+  "player_t_perf": 320503.695381,
+  "video_frame_est": 416,
+  "valid": true,
+  "brightness_mean": 48.61,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1559,
+     587,
+     49,
+     51
+    ],
+    "center": [
+     1582.59,
+     612.08
+    ],
+    "area": 1791,
+    "score": 0.7218
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 391,
+  "t_perf": 320503.804767,
+  "player_frame": 6718,
+  "player_t_perf": 320503.790146,
+  "video_frame_est": 418,
+  "valid": true,
+  "brightness_mean": 48.628,
+  "n_det": 0,
+  "detections": [],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 392,
+  "t_perf": 320503.892843,
+  "player_frame": 6720,
+  "player_t_perf": 320503.885333,
+  "video_frame_est": 0,
+  "valid": true,
+  "brightness_mean": 48.64,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1578,
+     611,
+     64,
+     61
+    ],
+    "center": [
+     1609.24,
+     640.55
+    ],
+    "area": 2514,
+    "score": 0.6499
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 393,
+  "t_perf": 320503.987314,
+  "player_frame": 6722,
+  "player_t_perf": 320503.97815,
+  "video_frame_est": 2,
+  "valid": true,
+  "brightness_mean": 48.613,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1606,
+     635,
+     52,
+     57
+    ],
+    "center": [
+     1630.2,
+     661.97
+    ],
+    "area": 1989,
+    "score": 0.6298
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 394,
+  "t_perf": 320504.090042,
+  "player_frame": 6724,
+  "player_t_perf": 320504.071302,
+  "video_frame_est": 5,
+  "valid": true,
+  "brightness_mean": 48.611,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1624,
+     652,
+     40,
+     56
+    ],
+    "center": [
+     1643.54,
+     680.35
+    ],
+    "area": 1618,
+    "score": 0.6298
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 395,
+  "t_perf": 320504.179213,
+  "player_frame": 6726,
+  "player_t_perf": 320504.165283,
+  "video_frame_est": 6,
+  "valid": true,
+  "brightness_mean": 48.592,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1631,
+     664,
+     59,
+     62
+    ],
+    "center": [
+     1659.95,
+     695.57
+    ],
+    "area": 2390,
+    "score": 0.6118
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 396,
+  "t_perf": 320504.283449,
+  "player_frame": 6728,
+  "player_t_perf": 320504.25862,
+  "video_frame_est": 9,
+  "valid": true,
+  "brightness_mean": 48.615,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1658,
+     663,
+     33,
+     57
+    ],
+    "center": [
+     1673.81,
+     691.13
+    ],
+    "area": 1253,
+    "score": 0.5373
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 397,
+  "t_perf": 320504.408223,
+  "player_frame": 6731,
+  "player_t_perf": 320504.403267,
+  "video_frame_est": 11,
+  "valid": true,
+  "brightness_mean": 48.559,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1661,
+     691,
+     46,
+     44
+    ],
+    "center": [
+     1681.1,
+     713.01
+    ],
+    "area": 1226,
+    "score": 0.545
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 398,
+  "t_perf": 320504.522517,
+  "player_frame": 6733,
+  "player_t_perf": 320504.493713,
+  "video_frame_est": 14,
+  "valid": true,
+  "brightness_mean": 48.56,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1690,
+     724,
+     17,
+     33
+    ],
+    "center": [
+     1698.52,
+     739.91
+    ],
+    "area": 273,
+    "score": 0.3733
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 399,
+  "t_perf": 320504.630152,
+  "player_frame": 6735,
+  "player_t_perf": 320504.586383,
+  "video_frame_est": 16,
+  "valid": true,
+  "brightness_mean": 48.524,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1705,
+     736,
+     25,
+     27
+    ],
+    "center": [
+     1718.13,
+     746.67
+    ],
+    "area": 265,
+    "score": 0.3722
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ },
+ {
+  "frame_index": 400,
+  "t_perf": 320504.736242,
+  "player_frame": 6737,
+  "player_t_perf": 320504.728164,
+  "video_frame_est": 17,
+  "valid": true,
+  "brightness_mean": 48.544,
+  "n_det": 1,
+  "detections": [
+   {
+    "bbox": [
+     1713,
+     751,
+     40,
+     41
+    ],
+    "center": [
+     1729.95,
+     771.14
+    ],
+    "area": 971,
+    "score": 0.5028
+   }
+  ],
+  "n_conf": 0,
+  "confirmed": []
+ }
+]

@@ -1,0 +1,59 @@
+[occupy] usb:1 icspring | res=1280x720 | bg=60 | window=45s | scheme=authoritative
+t=  1.0s state=connecting   bg=0/60 fps=  0.0 exp=None det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t=  2.0s state=connecting   bg=0/60 fps=  0.0 exp=None det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t=  3.0s state=connecting   bg=0/60 fps=  0.0 exp=None det=0 conf=0 target=- rec=False clips=0 drop=0/0
+2026-12-15 10:28:19.250 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-15 10:28:19.250 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-15 10:28:19.250 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=uvc cam_id=1
+2026-12-15 10:28:19.250 | DEBUG    | ao_shaping.gui.mosquito_tracker.sources:open:159 - open_existing_configuration 不可用，回退 open(): UvcCamera does not support opening with the existing device configuration (open() would rewrite exposure/ROI); override open_existing_configuration() with a real preserve path
+[ WARN:0@3.297] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+2026-12-15 10:28:19.263 | ERROR    | ao_shaping.gui.mosquito_tracker.worker:_run:305 - 相机打开失败: usb:1
+Traceback (most recent call last):
+
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 1012, in _bootstrap
+    self._bootstrap_inner()
+    │    └ <function Thread._bootstrap_inner at 0x00000230DEF5CF40>
+    └ <Thread(mosquito-tracker, started daemon 89172)>
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 1041, in _bootstrap_inner
+    self.run()
+    │    └ <function Thread.run at 0x00000230DEF5CCC0>
+    └ <Thread(mosquito-tracker, started daemon 89172)>
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 992, in run
+    self._target(*self._args, **self._kwargs)
+    │    │        │    │        │    └ {}
+    │    │        │    │        └ <Thread(mosquito-tracker, started daemon 89172)>
+    │    │        │    └ ()
+    │    │        └ <Thread(mosquito-tracker, started daemon 89172)>
+    │    └ <bound method TrackerWorker._run of <ao_shaping.gui.mosquito_tracker.worker.TrackerWorker object at 0x00000230DF1EDE80>>
+    └ <Thread(mosquito-tracker, started daemon 89172)>
+
+> File "D:\Projects\TIFO\AO-shaping\src\ao_shaping\gui\mosquito_tracker\worker.py", line 302, in _run
+    source.open()
+    └ None
+
+  File "D:\Projects\TIFO\AO-shaping\src\ao_shaping\gui\mosquito_tracker\sources.py", line 161, in open
+    camera.open()
+    │      └ <function UvcCamera.open at 0x0000023106768F40>
+    └ <ao_shaping.drivers.ccd.uvc.driver.UvcCamera object at 0x00000231068E4440>
+
+  File "D:\Projects\TIFO\AO-shaping\src\ao_shaping\drivers\ccd\uvc\driver.py", line 157, in open
+    self.initialize()
+    │    └ <function UvcCamera.initialize at 0x0000023106768EA0>
+    └ <ao_shaping.drivers.ccd.uvc.driver.UvcCamera object at 0x00000231068E4440>
+
+  File "D:\Projects\TIFO\AO-shaping\src\ao_shaping\drivers\ccd\uvc\driver.py", line 131, in initialize
+    raise UvcCameraError(
+          └ <class 'ao_shaping.drivers.ccd.uvc.driver.UvcCameraError'>
+
+ao_shaping.drivers.ccd.uvc.driver.UvcCameraError: 打不开 DirectShow 索引 1 处的相机。索引在不同设备插拔后会漂移, 先用 UvcCamera.get_cam_list() 确认可用索引。
+t=  4.0s state=error        bg=0/60 fps=  0.0 exp=None det=0 conf=0 target=- rec=False clips=0 drop=0/0
+WORKER_ERROR 相机打开失败: 打不开 DirectShow 索引 1 处的相机。索引在不同设备插拔后会漂移, 先用 UvcCamera.get_cam_list() 确认可用索引。
+2026-12-15 10:28:22.127 | INFO     | ao_shaping.gui.mosquito_tracker.worker:_run:524 - 采集线程退出
+Traceback (most recent call last):
+  File "D:\Projects\TIFO\AO-shaping\tests\ao_shaping\gui\mosquito_tracker\hw_icspring_chain_check.py", line 144, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "D:\Projects\TIFO\AO-shaping\tests\ao_shaping\gui\mosquito_tracker\hw_icspring_chain_check.py", line 92, in main
+    handle_released = not worker.running
+                          ^^^^^^^^^^^^^^
+AttributeError: 'TrackerWorker' object has no attribute 'running'

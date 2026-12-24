@@ -1,0 +1,3 @@
+2026-12-16 20:54:59.911 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:467 - 仿真来源已打开: sim:C:\Users\zhangh\AppData\Local\Temp\tmpg_x43067\auto_color.avi 曝光=20 ms 120×96 fps=30.0
+2026-12-16 20:54:59.958 | INFO     | ao_shaping.gui.mosquito_tracker.worker:_run:655 - 通道权重已更新，重建冻结背景
+2026-12-16 20:55:00.586 | INFO     | ao_shaping.gui.mosquito_tracker.worker:_run:802 - 采集线程退出

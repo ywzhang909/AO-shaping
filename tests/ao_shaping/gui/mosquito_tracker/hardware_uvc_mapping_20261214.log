@@ -1,0 +1,37 @@
+2026-12-14 18:53:59.990 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-14 18:53:59.990 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+[ WARN:0@12.016] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@12.031] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@12.050] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@12.067] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@12.085] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@12.101] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@12.116] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@12.133] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+2026-12-14 18:54:04.402 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=uvc cam_id=0
+2026-12-14 18:54:04.402 | DEBUG    | ao_shaping.gui.mosquito_tracker.sources:open:153 - open_existing_configuration 不可用，回退 open(): UvcCamera does not support opening with the existing device configuration (open() would rewrite exposure/ROI); override open_existing_configuration() with a real preserve path
+2026-12-14 18:54:05.693 | INFO     | ao_shaping.drivers.ccd.uvc.driver:initialize:147 - Open UVC camera 0 success. width=640, height=480, exposure=31.25ms
+2026-12-14 18:54:05.698 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:157 - 相机已打开: usb:0 曝光回读=31.25 ms
+2026-12-14 18:54:06.165 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=uvc cam_id=1
+2026-12-14 18:54:06.165 | DEBUG    | ao_shaping.gui.mosquito_tracker.sources:open:153 - open_existing_configuration 不可用，回退 open(): UvcCamera does not support opening with the existing device configuration (open() would rewrite exposure/ROI); override open_existing_configuration() with a real preserve path
+2026-12-14 18:54:07.520 | INFO     | ao_shaping.drivers.ccd.uvc.driver:initialize:147 - Open UVC camera 1 success. width=640, height=480, exposure=31.25ms
+2026-12-14 18:54:07.525 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:157 - 相机已打开: usb:1 曝光回读=31.25 ms
+DSHOW_NAMES: [('FHD Webcam', '@device_pnp_\\\\?\\usb#vid_0408&pid_50d1&mi_00#6&4826c9b&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\\global'), ('icspring camera', '@device_pnp_\\\\?\\usb#vid_2993&pid_0858&mi_00#6&6113955&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\\global')]
+ENTRY: FHD Webcam · VID_0408&PID_50D1 #6&4826c9b&0&0000 | usb | 0
+ENTRY: icspring camera · VID_2993&PID_0858 #6&6113955&0&0000 | usb | 1
+ENTRY: FJB24112232 | daheng | 1
+[occupy] usb:0
+  read shape=(480, 640) 1452 ms
+[release] usb:0 handle_released=True
+[occupy] usb:1
+  read shape=(480, 640) 1517 ms
+[release] usb:1 handle_released=True
+[occupy] ffmpeg name=FHD Webcam
+[release] ffmpeg name=FHD Webcam shape=(1080, 1920)
+[occupy] ffmpeg name=icspring camera
+[release] ffmpeg name=icspring camera shape=(1080, 1920)
+MATCH idx0 vs name0: shape_eq=False corr=0.832
+MATCH idx0 vs name1: shape_eq=False corr=-0.174
+MATCH idx1 vs name0: shape_eq=False corr=-0.131
+MATCH idx1 vs name1: shape_eq=False corr=0.810
+MAPPING_OK

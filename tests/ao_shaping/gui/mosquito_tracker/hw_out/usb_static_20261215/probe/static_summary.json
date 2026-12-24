@@ -1,0 +1,326 @@
+{
+  "output_dir": "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\usb_static_20261215\\probe",
+  "duration_target_s": 8.0,
+  "background_frames": 20,
+  "config": {
+    "noise_floor_k": 6.0,
+    "noise_area_k": 6.0,
+    "static_enabled": true,
+    "static_seconds": 0.25,
+    "static_frames": 15,
+    "min_displacement_px": 0.0,
+    "max_displacement_px": 4.0,
+    "min_speed_px_s": 0.0,
+    "max_speed_px_s": 240.0
+  },
+  "process_check_before": [
+    {
+      "ProcessId": 102088,
+      "Name": "pwsh.exe",
+      "CommandLine": "\"C:\\Users\\zhangh\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe\" -NoLogo -NoProfile -NonInteractive -Command \"$env:PYTHONIOENCODING='utf-8'; uv run python tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe 2>&1 | Select-Object -Last 25; \\\"USB_PROBE_EXIT=$LASTEXITCODE\\\"\""
+    },
+    {
+      "ProcessId": 103288,
+      "Name": "uv.exe",
+      "CommandLine": "\"C:\\Users\\zhangh\\scoop\\shims\\uv.exe\" run python tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 95928,
+      "Name": "uv.exe",
+      "CommandLine": "\"C:\\Users\\zhangh\\scoop\\apps\\uv\\current\\uv.exe\"  run python tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 102452,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 56472,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 102472,
+      "Name": "powershell.exe",
+      "CommandLine": "powershell -NoProfile -NonInteractive -Command \"Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'hw_miicam|hw_icspring|hw_usb' } | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress\""
+    }
+  ],
+  "pid": 56472,
+  "camera_entry": {
+    "uid": "FHD Webcam · VID_0408&PID_50D1 #6&4826c9b&0&0000",
+    "kind": "usb",
+    "target": "0"
+  },
+  "exposure_readback_ms": 31.25,
+  "exposure_range_ms": [
+    3.90625,
+    1000.0
+  ],
+  "device_props": {
+    "fourcc": "YUY2",
+    "fps_declared": -1.0,
+    "width": 1920,
+    "height": 1080
+  },
+  "fps_estimate_from_background": 29.494,
+  "background": {
+    "n_frames": 20,
+    "stats_p1_p50_p99": [
+      3,
+      3,
+      4
+    ],
+    "shape": [
+      1080,
+      1920
+    ],
+    "noise_sigma": 0.313
+  },
+  "background_brightness": {
+    "mean": 3.027,
+    "std": 0.214,
+    "max": 10,
+    "saturated_px": 0
+  },
+  "frame_shape": [
+    1080,
+    1920
+  ],
+  "counts": {
+    "frames_read": 263,
+    "frames_analyzed": 238,
+    "empty_reads": 0,
+    "det_frames": 0,
+    "conf_frames": 0,
+    "target_frames": 0,
+    "observations": 0,
+    "invalid_frames": 0
+  },
+  "capture_seconds_actual": 8.0,
+  "unique_track_ids": [],
+  "target_track_ids": [],
+  "gate_rejections": 0,
+  "static_rejections": 0,
+  "static_track_ends": 0,
+  "brightness_samples": [
+    {
+      "mean": 3.092,
+      "std": 0.35,
+      "max": 11,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.038,
+      "std": 0.779,
+      "max": 11,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.038,
+      "std": 0.776,
+      "max": 13,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.037,
+      "std": 0.777,
+      "max": 11,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.038,
+      "std": 0.777,
+      "max": 13,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.037,
+      "std": 0.777,
+      "max": 11,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.037,
+      "std": 0.776,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.776,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.037,
+      "std": 0.775,
+      "max": 11,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.775,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.774,
+      "max": 11,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.037,
+      "std": 0.774,
+      "max": 13,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.037,
+      "std": 0.774,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.774,
+      "max": 13,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.776,
+      "max": 11,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.774,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.774,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.773,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.037,
+      "std": 0.774,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.774,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.774,
+      "max": 11,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.773,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.036,
+      "std": 0.773,
+      "max": 13,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.035,
+      "std": 0.772,
+      "max": 12,
+      "saturated_px": 0
+    },
+    {
+      "mean": 3.035,
+      "std": 0.77,
+      "max": 13,
+      "saturated_px": 0
+    }
+  ],
+  "frame_diff_mean_abs": 0.0038,
+  "false_positive_entries": [],
+  "false_crops_saved": 0,
+  "handle_released": true,
+  "camera_close_error": "",
+  "process_check_after_close": [
+    {
+      "ProcessId": 102088,
+      "Name": "pwsh.exe",
+      "CommandLine": "\"C:\\Users\\zhangh\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe\" -NoLogo -NoProfile -NonInteractive -Command \"$env:PYTHONIOENCODING='utf-8'; uv run python tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe 2>&1 | Select-Object -Last 25; \\\"USB_PROBE_EXIT=$LASTEXITCODE\\\"\""
+    },
+    {
+      "ProcessId": 103288,
+      "Name": "uv.exe",
+      "CommandLine": "\"C:\\Users\\zhangh\\scoop\\shims\\uv.exe\" run python tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 95928,
+      "Name": "uv.exe",
+      "CommandLine": "\"C:\\Users\\zhangh\\scoop\\apps\\uv\\current\\uv.exe\"  run python tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 102452,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 56472,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 20568,
+      "Name": "powershell.exe",
+      "CommandLine": "powershell -NoProfile -NonInteractive -Command \"Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'hw_miicam|hw_icspring|hw_usb' } | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress\""
+    }
+  ],
+  "process_check_after": [
+    {
+      "ProcessId": 102088,
+      "Name": "pwsh.exe",
+      "CommandLine": "\"C:\\Users\\zhangh\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe\" -NoLogo -NoProfile -NonInteractive -Command \"$env:PYTHONIOENCODING='utf-8'; uv run python tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe 2>&1 | Select-Object -Last 25; \\\"USB_PROBE_EXIT=$LASTEXITCODE\\\"\""
+    },
+    {
+      "ProcessId": 103288,
+      "Name": "uv.exe",
+      "CommandLine": "\"C:\\Users\\zhangh\\scoop\\shims\\uv.exe\" run python tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 95928,
+      "Name": "uv.exe",
+      "CommandLine": "\"C:\\Users\\zhangh\\scoop\\apps\\uv\\current\\uv.exe\"  run python tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 102452,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 56472,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_usb_static_20261215.py --duration-s 8 --output tests/ao_shaping/gui/mosquito_tracker/hw_out/usb_static_20261215/probe"
+    },
+    {
+      "ProcessId": 99656,
+      "Name": "powershell.exe",
+      "CommandLine": "powershell -NoProfile -NonInteractive -Command \"Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'hw_miicam|hw_icspring|hw_usb' } | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress\""
+    }
+  ]
+}

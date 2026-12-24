@@ -1,0 +1,123 @@
+[occupy] usb:1 icspring | res=640x480 | bg=120 | window=60s | scheme=authoritative
+t=  1.0s state=connecting   bg=0/120 fps=  0.0 exp=None det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t=  2.0s state=connecting   bg=0/120 fps=  0.0 exp=None det=0 conf=0 target=- rec=False clips=0 drop=0/0
+2026-12-16 10:07:42.825 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-16 10:07:42.826 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-16 10:07:42.826 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=uvc cam_id=1
+2026-12-16 10:07:42.826 | DEBUG    | ao_shaping.gui.mosquito_tracker.sources:open:172 - open_existing_configuration 不可用，回退 open(): UvcCamera does not support opening with the existing device configuration (open() would rewrite exposure/ROI); override open_existing_configuration() with a real preserve path
+t=  3.0s state=connecting   bg=0/120 fps=  0.0 exp=None det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t=  4.0s state=connecting   bg=0/120 fps=  0.0 exp=None det=0 conf=0 target=- rec=False clips=0 drop=0/0
+2026-12-16 10:07:44.064 | INFO     | ao_shaping.drivers.ccd.uvc.driver:initialize:147 - Open UVC camera 1 success. width=640, height=480, exposure=31.25ms
+t=  5.0s state=connecting   bg=0/120 fps=  0.0 exp=None det=0 conf=0 target=- rec=False clips=0 drop=0/0
+2026-12-16 10:07:45.778 | INFO     | ao_shaping.gui.mosquito_tracker.sources:apply_resolution:561 - UVC #1 已切到 640x480 (mjpeg)
+2026-12-16 10:07:45.780 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:195 - 相机已打开: usb:1 曝光回读=31.25 ms
+t=  6.0s state=background   bg=1/120 fps=  0.0 exp=31.25 det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t=  7.0s state=background   bg=19/120 fps=  0.0 exp=31.25 det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t=  8.0s state=background   bg=37/120 fps=  0.0 exp=31.25 det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t=  9.0s state=background   bg=54/120 fps=  0.0 exp=31.25 det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t= 10.0s state=background   bg=72/120 fps=  0.0 exp=31.25 det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t= 11.0s state=background   bg=90/120 fps=  0.0 exp=31.25 det=0 conf=0 target=- rec=False clips=0 drop=0/0
+t= 12.0s state=background   bg=108/120 fps=  0.0 exp=31.25 det=0 conf=0 target=- rec=False clips=0 drop=0/0
+2026-12-16 10:07:52.636 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:357 - 冻结背景就绪: n=120 (480, 640) p50=5 noise_sigma=0.00
+  [shot] shot_013s_f123.png mean=5.5 det=3 conf=3 tid=6
+t= 13.0s state=running      bg=120/120 fps= 17.7 exp=31.25 det=3 conf=3 target=6 rec=True clips=0 drop=0/0
+t= 14.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=9 conf=8 target=1 rec=True clips=0 drop=0/0
+t= 15.0s state=running      bg=120/120 fps= 16.8 exp=31.25 det=8 conf=7 target=1 rec=True clips=0 drop=0/0
+t= 16.0s state=running      bg=120/120 fps= 16.6 exp=31.25 det=7 conf=7 target=25 rec=False clips=0 drop=0/0
+2026-12-16 10:07:56.070 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100755_t3_f122_001.mp4（79 帧，366 条观测，truncated=False）
+t= 17.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=3 conf=3 target=15 rec=True clips=1 drop=0/0
+t= 18.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=13 conf=6 target=31 rec=True clips=1 drop=0/0
+t= 19.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=11 conf=11 target=31 rec=True clips=1 drop=0/0
+2026-12-16 10:07:59.057 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100758_t1_f175_002.mp4（75 帧，475 条观测，truncated=False）
+t= 20.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=11 conf=10 target=31 rec=True clips=2 drop=0/0
+t= 21.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=7 conf=5 target=43 rec=True clips=2 drop=0/0
+t= 22.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=6 conf=4 target=54 rec=False clips=2 drop=0/0
+2026-12-16 10:08:02.082 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100801_t31_f225_003.mp4（77 帧，523 条观测，truncated=False）
+  [shot] shot_023s_f293.png mean=5.6 det=6 conf=5 tid=67
+t= 23.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=6 conf=5 target=67 rec=True clips=3 drop=0/0
+t= 24.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=10 conf=10 target=69 rec=True clips=3 drop=0/0
+2026-12-16 10:08:04.681 | INFO     | ao_shaping.gui.mosquito_tracker.worker:_run:522 - 曝光变化 31.25 -> 500.0 ms，重建冻结背景
+2026-12-16 10:08:04.850 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100804_t63_f277_004.mp4（72 帧，533 条观测，truncated=True）
+t= 25.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=6 conf=6 target=81 rec=False clips=4 drop=0/0
+t= 26.0s state=background   bg=17/120 fps= 17.0 exp=31.25 det=0 conf=0 target=- rec=False clips=4 drop=0/0
+t= 27.0s state=background   bg=35/120 fps= 17.0 exp=31.25 det=0 conf=0 target=- rec=False clips=4 drop=0/0
+t= 28.0s state=background   bg=53/120 fps= 17.0 exp=31.25 det=0 conf=0 target=- rec=False clips=4 drop=0/0
+t= 29.0s state=background   bg=71/120 fps= 17.0 exp=31.25 det=0 conf=0 target=- rec=False clips=4 drop=0/0
+t= 30.0s state=background   bg=88/120 fps= 17.0 exp=31.25 det=0 conf=0 target=- rec=False clips=4 drop=0/0
+t= 31.0s state=background   bg=106/120 fps= 17.0 exp=31.25 det=0 conf=0 target=- rec=False clips=4 drop=0/0
+2026-12-16 10:08:11.790 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:357 - 冻结背景就绪: n=120 (480, 640) p50=5 noise_sigma=0.00
+t= 32.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=9 conf=0 target=- rec=False clips=4 drop=0/0
+  [shot] shot_033s_f461.png mean=5.6 det=6 conf=6 tid=12
+t= 33.0s state=running      bg=120/120 fps= 16.8 exp=31.25 det=6 conf=6 target=12 rec=True clips=4 drop=0/0
+t= 34.0s state=running      bg=120/120 fps= 16.6 exp=31.25 det=6 conf=5 target=6 rec=True clips=4 drop=0/0
+t= 35.0s state=running      bg=120/120 fps= 16.5 exp=31.25 det=4 conf=4 target=19 rec=True clips=4 drop=0/0
+2026-12-16 10:08:15.068 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100814_t3_f445_005.mp4（77 帧，332 条观测，truncated=False）
+t= 36.0s state=running      bg=120/120 fps= 17.2 exp=31.25 det=6 conf=4 target=32 rec=True clips=5 drop=0/0
+t= 37.0s state=running      bg=120/120 fps= 17.4 exp=31.25 det=7 conf=7 target=36 rec=True clips=5 drop=0/0
+t= 38.0s state=running      bg=120/120 fps= 17.3 exp=31.25 det=9 conf=9 target=36 rec=True clips=5 drop=0/0
+2026-12-16 10:08:18.032 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100817_t19_f497_006.mp4（75 帧，456 条观测，truncated=False）
+t= 39.0s state=running      bg=120/120 fps= 17.2 exp=31.25 det=7 conf=7 target=44 rec=True clips=6 drop=0/0
+t= 40.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=12 conf=9 target=44 rec=True clips=6 drop=0/0
+t= 41.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=12 conf=12 target=52 rec=True clips=6 drop=0/0
+2026-12-16 10:08:21.161 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100820_t36_f547_007.mp4（79 帧，509 条观测，truncated=False）
+t= 42.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=5 conf=4 target=70 rec=True clips=7 drop=0/0
+  [shot] shot_043s_f632.png mean=5.6 det=5 conf=5 tid=71
+t= 43.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=5 conf=5 target=71 rec=True clips=7 drop=0/0
+t= 44.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=3 conf=3 target=91 rec=True clips=7 drop=0/0
+2026-12-16 10:08:24.214 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100823_t52_f600_008.mp4（77 帧，490 条观测，truncated=False）
+t= 45.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=5 conf=5 target=80 rec=True clips=8 drop=0/0
+t= 46.0s state=running      bg=120/120 fps= 16.9 exp=31.25 det=3 conf=3 target=101 rec=True clips=8 drop=0/0
+t= 47.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=9 conf=8 target=115 rec=True clips=8 drop=0/0
+2026-12-16 10:08:27.264 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100827_t91_f652_009.mp4（77 帧，503 条观测，truncated=False）
+t= 48.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=9 conf=6 target=118 rec=True clips=9 drop=0/0
+t= 49.0s state=running      bg=120/120 fps= 17.0 exp=31.25 det=8 conf=5 target=138 rec=True clips=9 drop=0/0
+t= 50.0s state=running      bg=120/120 fps= 17.1 exp=31.25 det=6 conf=6 target=146 rec=True clips=9 drop=0/0
+2026-12-16 10:08:30.257 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100830_t128_f704_010.mp4（78 帧，466 条观测，truncated=False）
+t= 51.0s state=running      bg=120/120 fps= 17.2 exp=31.25 det=6 conf=6 target=147 rec=True clips=10 drop=0/0
+t= 52.0s state=running      bg=120/120 fps= 17.3 exp=31.25 det=11 conf=9 target=152 rec=True clips=10 drop=0/0
+  [shot] shot_053s_f804.png mean=5.5 det=12 conf=9 tid=164
+t= 53.0s state=running      bg=120/120 fps= 17.5 exp=31.25 det=12 conf=9 target=164 rec=True clips=10 drop=0/0
+2026-12-16 10:08:33.226 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100833_t147_f756_011.mp4（78 帧，566 条观测，truncated=False）
+t= 54.0s state=running      bg=120/120 fps= 17.5 exp=31.25 det=9 conf=8 target=172 rec=True clips=11 drop=0/0
+t= 55.0s state=running      bg=120/120 fps= 17.6 exp=31.25 det=10 conf=9 target=171 rec=True clips=11 drop=0/0
+t= 56.0s state=running      bg=120/120 fps= 17.7 exp=31.25 det=8 conf=7 target=183 rec=True clips=11 drop=0/0
+2026-12-16 10:08:36.236 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100836_t152_f808_012.mp4（79 帧，689 条观测，truncated=False）
+t= 57.0s state=running      bg=120/120 fps= 17.6 exp=31.25 det=10 conf=9 target=191 rec=True clips=12 drop=0/0
+t= 58.0s state=running      bg=120/120 fps= 17.7 exp=31.25 det=9 conf=9 target=183 rec=True clips=12 drop=0/0
+t= 59.0s state=running      bg=120/120 fps= 17.7 exp=31.25 det=12 conf=8 target=210 rec=True clips=12 drop=0/0
+2026-12-16 10:08:39.298 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100839_t183_f861_013.mp4（80 帧，672 条观测，truncated=False）
+t= 60.0s state=running      bg=120/120 fps= 17.6 exp=31.25 det=7 conf=7 target=221 rec=True clips=13 drop=0/0
+2026-12-16 10:08:40.296 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261216_100840_t210_f915_014.mp4（39 帧，312 条观测，truncated=True）
+2026-12-16 10:08:41.895 | INFO     | ao_shaping.gui.mosquito_tracker.worker:_run:662 - 采集线程退出
+[release] closed | thread_alive=False state=disconnected | handle_released=True
+CLIPS 14 last=D:\Projects\TIFO\AO-shaping\tests\ao_shaping\gui\mosquito_tracker\hw_out\icspring_screw_20261216\chain_icspring_screw_60s_20261216\20261216_100840_t210_f915_014.mp4 frames=39 obs=312 dropped=0/0 queued=0 error=''
+MP4_FILES ['20261216_100755_t3_f122_001.mp4', '20261216_100758_t1_f175_002.mp4', '20261216_100801_t31_f225_003.mp4', '20261216_100804_t63_f277_004.mp4', '20261216_100814_t3_f445_005.mp4', '20261216_100817_t19_f497_006.mp4', '20261216_100820_t36_f547_007.mp4', '20261216_100823_t52_f600_008.mp4', '20261216_100827_t91_f652_009.mp4', '20261216_100830_t128_f704_010.mp4', '20261216_100833_t147_f756_011.mp4', '20261216_100836_t152_f808_012.mp4', '20261216_100839_t183_f861_013.mp4', '20261216_100840_t210_f915_014.mp4']
+  SIDECAR 20261216_100755_t3_f122_001.json rows=366 keys=[]
+  CHECK 20261216_100755_t3_f122_001.mp4 frames=79 640x480 fps=17.2 size=55045 sidecar=True
+  SIDECAR 20261216_100758_t1_f175_002.json rows=475 keys=[]
+  CHECK 20261216_100758_t1_f175_002.mp4 frames=75 640x480 fps=16.5 size=67487 sidecar=True
+  SIDECAR 20261216_100801_t31_f225_003.json rows=523 keys=[]
+  CHECK 20261216_100801_t31_f225_003.mp4 frames=77 640x480 fps=16.9 size=69239 sidecar=True
+  SIDECAR 20261216_100804_t63_f277_004.json rows=533 keys=[]
+  CHECK 20261216_100804_t63_f277_004.mp4 frames=72 640x480 fps=16.9 size=68715 sidecar=True
+  SIDECAR 20261216_100814_t3_f445_005.json rows=332 keys=[]
+  CHECK 20261216_100814_t3_f445_005.mp4 frames=77 640x480 fps=16.9 size=51942 sidecar=True
+  SIDECAR 20261216_100817_t19_f497_006.json rows=456 keys=[]
+  CHECK 20261216_100817_t19_f497_006.mp4 frames=75 640x480 fps=16.4 size=66806 sidecar=True
+  SIDECAR 20261216_100820_t36_f547_007.json rows=509 keys=[]
+  CHECK 20261216_100820_t36_f547_007.mp4 frames=79 640x480 fps=17.2 size=70337 sidecar=True
+  SIDECAR 20261216_100823_t52_f600_008.json rows=490 keys=[]
+  CHECK 20261216_100823_t52_f600_008.mp4 frames=77 640x480 fps=16.9 size=67850 sidecar=True
+  SIDECAR 20261216_100827_t91_f652_009.json rows=503 keys=[]
+  CHECK 20261216_100827_t91_f652_009.mp4 frames=77 640x480 fps=17.0 size=69627 sidecar=True
+  SIDECAR 20261216_100830_t128_f704_010.json rows=466 keys=[]
+  CHECK 20261216_100830_t128_f704_010.mp4 frames=78 640x480 fps=17.0 size=68307 sidecar=True
+  SIDECAR 20261216_100833_t147_f756_011.json rows=566 keys=[]
+  CHECK 20261216_100833_t147_f756_011.mp4 frames=78 640x480 fps=17.1 size=72000 sidecar=True
+  SIDECAR 20261216_100836_t152_f808_012.json rows=689 keys=[]
+  CHECK 20261216_100836_t152_f808_012.mp4 frames=79 640x480 fps=17.5 size=84926 sidecar=True
+  SIDECAR 20261216_100839_t183_f861_013.json rows=672 keys=[]
+  CHECK 20261216_100839_t183_f861_013.mp4 frames=80 640x480 fps=17.6 size=79590 sidecar=True
+  SIDECAR 20261216_100840_t210_f915_014.json rows=312 keys=[]
+  CHECK 20261216_100840_t210_f915_014.mp4 frames=39 640x480 fps=17.6 size=38964 sidecar=True
+SUMMARY {"cam": "1", "scheme": "authoritative", "resolution_requested": "640x480", "seconds": 60.0, "bg_frames": 120, "mean_first_frame": 5.54984375, "poll_samples": 42, "max_frame_index": 927, "frames_processed": 484, "detected_frames": 687, "confirmed_frames": 685, "observations": 4464, "confirmed_targets": 221, "gate_rejections": 5, "static_rejections": 85, "static_track_ends": 85, "distinct_targets": [1, 6, 12, 15, 19, 25, 31, 32, 36, 43, 44, 52, 54, 67, 69, 70, 71, 80, 81, 91, 101, 115, 118, 138, 146, 147, 152, 164, 171, 172, 183, 191, 210, 221], "shots": 5, "clip_count": 14, "last_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\chain_icspring_screw_60s_20261216\\20261216_100840_t210_f915_014.mp4", "last_frames": 39, "last_observations": 312, "dropped_frames": 0, "dropped_clips": 0, "sidecar_rows_total": 6892, "handle_released": true, "out_dir": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\chain_icspring_screw_60s_20261216"}

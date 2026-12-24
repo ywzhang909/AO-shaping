@@ -470,18 +470,32 @@ class MosquitoImagePanel(QWidget):
         )
         painter.drawImage(target, image)
 
+        # 识别坐标所在的空间是「分析帧」（全分辨率），与显示画面可能不同：预览画面
+        # 经 preview_max_width 等比缩小，而识别仍在该帧的原始尺寸上做。这里按两轴
+        # 比例把分析坐标先折回到显示画面像素，再经 scale 画上画布，原始/处理后两个
+        # 视图的框位因此一致；没有 analysis_shape（旧构造）时退化为 1:1 原口径。
+        analysis_shape = frame.analysis_shape
+        if analysis_shape is None:
+            sx = 1.0
+            sy = 1.0
+        else:
+            sx = image.width() / float(analysis_shape[1])
+            sy = image.height() / float(analysis_shape[0])
+
         def to_point(x: float, y: float) -> QPointF:
+            # 识别坐标 → 显示像素：先按 sx/sy 折回显示画面像素，再取该像素中心
+            # （+0.5），最后经 scale 画上画布。
             return QPointF(
-                target.left() + (float(x) + 0.5) * scale,
-                target.top() + (float(y) + 0.5) * scale,
+                target.left() + (float(x) * sx + 0.5) * scale,
+                target.top() + (float(y) * sy + 0.5) * scale,
             )
 
         def to_box(box_x: float, box_y: float, box_w: float, box_h: float) -> QRectF:
             return QRectF(
-                target.left() + float(box_x) * scale,
-                target.top() + float(box_y) * scale,
-                float(box_w) * scale,
-                float(box_h) * scale,
+                target.left() + float(box_x) * sx * scale,
+                target.top() + float(box_y) * sy * scale,
+                float(box_w) * sx * scale,
+                float(box_h) * sy * scale,
             )
 
         analysis = frame.analysis
@@ -811,6 +825,10 @@ _ADVANCED_PAGES: tuple[tuple[str, tuple[tuple[str, str | None], ...]], ...] = (
             ("frame_bright_max_spin", "过亮帧均值上限"),
             ("saturated_gray_spin", "饱和灰度阈值"),
             ("frame_saturated_frac_spin", "饱和像素占比上限"),
+            ("highlight_mask_check", None),
+            ("highlight_gray_spin", "近过曝灰度"),
+            ("highlight_frame_frac_spin", "近过曝帧占比"),
+            ("highlight_dilate_spin", "近过曝外扩"),
             ("scene_background_combo", "背景模型分支"),
         ),
     ),
@@ -2111,6 +2129,25 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
         )
         self.frame_saturated_frac_spin.setToolTip("饱和像素占比上限")
 
+        self.highlight_mask_check = QCheckBox("启用近过曝背景掩膜（默认开启）", host)
+        self.highlight_mask_check.setChecked(DEFAULT_CONFIG.highlight_mask_enabled)
+        self.highlight_mask_check.setToolTip("建立背景时掩掉接近过曝的区域，不参与背景更新与检测")
+
+        self.highlight_gray_spin = self._make_int_spin(
+            host, DEFAULT_CONFIG.highlight_gray, minimum=0, maximum=255, suffix=""
+        )
+        self.highlight_gray_spin.setToolTip("建背景时视为近过曝的帧灰度下限")
+
+        self.highlight_frame_frac_spin = self._make_float_spin(
+            host, DEFAULT_CONFIG.highlight_frame_frac, minimum=0.0, maximum=1.0, step=0.01, suffix=""
+        )
+        self.highlight_frame_frac_spin.setToolTip("建背景时近过曝帧占比下限，0 表示任意一帧即掩掉")
+
+        self.highlight_dilate_spin = self._make_int_spin(
+            host, DEFAULT_CONFIG.highlight_dilate, minimum=0, maximum=16, suffix=" px"
+        )
+        self.highlight_dilate_spin.setToolTip("近过曝核心外扩半径，用于覆盖光晕")
+
         self.scene_background_combo = self._make_detection_combo(
             host,
             (
@@ -2236,6 +2273,10 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.frame_bright_max_spin,
             self.saturated_gray_spin,
             self.frame_saturated_frac_spin,
+            self.highlight_mask_check,
+            self.highlight_gray_spin,
+            self.highlight_frame_frac_spin,
+            self.highlight_dilate_spin,
             self.core_mode_combo,
             self.enhance_contrast_check,
             self.enhance_tile_grid_spin,
@@ -2370,6 +2411,24 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
             self.saturated_gray_spin.setValue(int(cfg.saturated_gray))
             self.frame_saturated_frac_spin.setValue(
                 float(cfg.frame_saturated_frac)
+            )
+            self.highlight_mask_check.setChecked(
+                bool(getattr(cfg, "highlight_mask_enabled", DEFAULT_CONFIG.highlight_mask_enabled))
+            )
+            self.highlight_gray_spin.setValue(
+                int(getattr(cfg, "highlight_gray", DEFAULT_CONFIG.highlight_gray))
+            )
+            self.highlight_frame_frac_spin.setValue(
+                float(
+                    getattr(
+                        cfg,
+                        "highlight_frame_frac",
+                        DEFAULT_CONFIG.highlight_frame_frac,
+                    )
+                )
+            )
+            self.highlight_dilate_spin.setValue(
+                int(getattr(cfg, "highlight_dilate", DEFAULT_CONFIG.highlight_dilate))
             )
             set_combo(
                 self.core_mode_combo,
@@ -2955,6 +3014,10 @@ class MosquitoMonitorWindow(CameraControlsMixin, QMainWindow):
                 frame_saturated_frac=float(
                     self.frame_saturated_frac_spin.value()
                 ),
+                highlight_mask_enabled=bool(self.highlight_mask_check.isChecked()),
+                highlight_gray=int(self.highlight_gray_spin.value()),
+                highlight_frame_frac=float(self.highlight_frame_frac_spin.value()),
+                highlight_dilate=int(self.highlight_dilate_spin.value()),
                 enhance_contrast=bool(self.enhance_contrast_check.isChecked()),
                 enhance_tile_grid=int(self.enhance_tile_grid_spin.value()),
                 enhance_clip_limit=float(self.enhance_clip_limit_spin.value()),

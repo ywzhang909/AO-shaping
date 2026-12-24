@@ -884,10 +884,16 @@ def apply_resolution(
     if mode is None:
         return None
     w, h, fmt, _fps = mode
-    if fmt == "mjpeg":
-        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
+    if fmt == "mjpeg":
+        # DirectShow 在改分辨率/帧率后会把像素格式重置为 YUY2，故 FOURCC 必须
+        # 最后设置并回读确认；否则 1080p 会落回 6fps 而非设备声明的 MJPG 30fps。
+        mjpg = cv2.VideoWriter_fourcc(*"MJPG")
+        cap.set(cv2.CAP_PROP_FOURCC, mjpg)
+        got_fourcc = int(cap.get(cv2.CAP_PROP_FOURCC)) & 0xFFFFFFFF
+        if got_fourcc != mjpg:
+            logger.warning("UVC #{} 请求 MJPG，实测 FOURCC=0x{:08X}", index, got_fourcc)
     # 换模式后的前几帧仍是旧几何（与改曝光同源的流水线滞后），先排空再取几何。
     discard = getattr(camera, "_discard_frames", None)
     if callable(discard):
@@ -899,7 +905,7 @@ def apply_resolution(
     if got != (w, h):
         logger.warning("UVC #{} 请求 {}x{}，实测 {}x{}", index, w, h, *got)
     else:
-        logger.info("UVC #{} 已切到 {}x{} ({})", index, w, h, fmt)
+        logger.info("UVC #{} 实测 {}x{}，请求格式 {}", index, w, h, fmt)
     return got
 
 

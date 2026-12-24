@@ -1,0 +1,425 @@
+{
+  "video": "D:\\Projects\\laser-mosquito-kill\\datasets\\mosquito\\_2026-12-01_18_23_43_476.avi",
+  "window": {
+    "background": [
+      716176,
+      716536
+    ],
+    "detection": [
+      716536,
+      716852
+    ],
+    "frames": 316
+  },
+  "fps": 60.0,
+  "decode_seconds": 285.37308690004284,
+  "authority_process_seconds": 10.677575499867089,
+  "background_identical": true,
+  "detection_layer_mismatch_frames": 256,
+  "authority_invalid_frames": 0,
+  "authority": {
+    "n_tracks": 4,
+    "n_observations": 271,
+    "longest_track": {
+      "first_frame": 716566,
+      "last_frame": 716834,
+      "n_points": 260,
+      "span_px": 97.96129258538804,
+      "avg_speed_px_s": 21.931632668370455,
+      "peak_score": 0.8311,
+      "gap_segments": 2,
+      "gap_frames": 9,
+      "max_gap_frames": 8
+    },
+    "speed_per_frame": {
+      "n_pairs": 267,
+      "min_px_per_frame": 0.0,
+      "median_px_per_frame": 0.0,
+      "p90_px_per_frame": 1.468526472352477,
+      "max_px_per_frame": 2.8591573933590873,
+      "exact_zero_pairs": 165,
+      "below_thresholds": {
+        "0.01": 165,
+        "0.05": 166,
+        "0.1": 169,
+        "0.25": 175,
+        "0.5": 185,
+        "1.0": 214,
+        "2.0": 255,
+        "4.0": 267,
+        "8.0": 267,
+        "16.0": 267,
+        "40.0": 267
+      },
+      "above_thresholds": {
+        "0.01": 102,
+        "0.05": 101,
+        "0.1": 98,
+        "0.25": 92,
+        "0.5": 82,
+        "1.0": 53,
+        "2.0": 12,
+        "4.0": 0,
+        "8.0": 0,
+        "16.0": 0,
+        "40.0": 0
+      }
+    },
+    "static_runs": [
+      {
+        "eps_px_per_frame": 0.01,
+        "n_runs": 70,
+        "max_frames": 7,
+        "max_seconds": 0.11666666666666667,
+        "p90_frames": 5,
+        "runs_at_least_frames": {
+          "5": 9,
+          "7": 1,
+          "10": 0,
+          "15": 0,
+          "30": 0,
+          "60": 0,
+          "120": 0
+        }
+      },
+      {
+        "eps_px_per_frame": 0.1,
+        "n_runs": 72,
+        "max_frames": 7,
+        "max_seconds": 0.11666666666666667,
+        "p90_frames": 5,
+        "runs_at_least_frames": {
+          "5": 9,
+          "7": 1,
+          "10": 0,
+          "15": 0,
+          "30": 0,
+          "60": 0,
+          "120": 0
+        }
+      },
+      {
+        "eps_px_per_frame": 0.5,
+        "n_runs": 72,
+        "max_frames": 7,
+        "max_seconds": 0.11666666666666667,
+        "p90_frames": 5,
+        "runs_at_least_frames": {
+          "5": 9,
+          "7": 1,
+          "10": 0,
+          "15": 0,
+          "30": 0,
+          "60": 0,
+          "120": 0
+        }
+      },
+      {
+        "eps_px_per_frame": 1.0,
+        "n_runs": 52,
+        "max_frames": 12,
+        "max_seconds": 0.2,
+        "p90_frames": 7,
+        "runs_at_least_frames": {
+          "5": 21,
+          "7": 11,
+          "10": 1,
+          "15": 0,
+          "30": 0,
+          "60": 0,
+          "120": 0
+        }
+      }
+    ]
+  },
+  "static_frames_required": {
+    "default_60fps": 15,
+    "default_30fps": 8,
+    "default_120fps": 30,
+    "default_unknown_fps": 15,
+    "aggressive_60fps": 6
+  },
+  "gate_limits_by_fps": {
+    "current_0p5_40": {
+      "30.0": [
+        1.0,
+        80.0
+      ],
+      "60.0": [
+        0.5,
+        40.0
+      ],
+      "120.0": [
+        0.25,
+        20.0
+      ]
+    },
+    "tuned_0_4": {
+      "30.0": [
+        0.0,
+        8.0
+      ],
+      "60.0": [
+        0.0,
+        4.0
+      ],
+      "120.0": [
+        0.0,
+        2.0
+      ]
+    }
+  },
+  "variants": {
+    "baseline_no_gate": {
+      "n_tracks": 2,
+      "n_observations": 255,
+      "frames_with_observation": 255,
+      "longest_track": {
+        "first_frame": 716566,
+        "last_frame": 716820,
+        "n_points": 252,
+        "span_px": 91.60249805545696,
+        "avg_speed_px_s": 21.63838536743078,
+        "peak_score": 0.8311,
+        "gap_segments": 2,
+        "gap_frames": 3,
+        "max_gap_frames": 2
+      },
+      "comparison_to_authority": {
+        "tp": 4,
+        "fp": 251,
+        "fn": 267,
+        "precision": 0.01568627450980392,
+        "recall": 0.014760147601476014
+      },
+      "gate_counters": {
+        "evaluated": 253,
+        "passed": 253
+      },
+      "static_rejections": 0,
+      "static_track_ends": 0,
+      "process_seconds": 10.649055899470113,
+      "process_fps": 29.673992040526695
+    },
+    "gate_current_0p5_40": {
+      "n_tracks": 14,
+      "n_observations": 35,
+      "frames_with_observation": 35,
+      "longest_track": {
+        "first_frame": 716799,
+        "last_frame": 716820,
+        "n_points": 5,
+        "span_px": 12.213575438830343,
+        "avg_speed_px_s": 34.89592982522955,
+        "peak_score": 0.6048,
+        "gap_segments": 3,
+        "gap_frames": 17,
+        "max_gap_frames": 7
+      },
+      "comparison_to_authority": {
+        "tp": 0,
+        "fp": 35,
+        "fn": 271,
+        "precision": 0.0,
+        "recall": 0.0
+      },
+      "gate_counters": {
+        "evaluated": 196,
+        "reject_too_slow": 175,
+        "passed": 21
+      },
+      "static_rejections": 0,
+      "static_track_ends": 0,
+      "process_seconds": 10.545752099889796,
+      "process_fps": 29.964671747148525
+    },
+    "gate_tuned_0_4": {
+      "n_tracks": 2,
+      "n_observations": 255,
+      "frames_with_observation": 255,
+      "longest_track": {
+        "first_frame": 716566,
+        "last_frame": 716820,
+        "n_points": 252,
+        "span_px": 91.60249805545696,
+        "avg_speed_px_s": 21.63838536743078,
+        "peak_score": 0.8311,
+        "gap_segments": 2,
+        "gap_frames": 3,
+        "max_gap_frames": 2
+      },
+      "comparison_to_authority": {
+        "tp": 4,
+        "fp": 251,
+        "fn": 267,
+        "precision": 0.01568627450980392,
+        "recall": 0.014760147601476014
+      },
+      "gate_counters": {
+        "evaluated": 253,
+        "passed": 253
+      },
+      "static_rejections": 0,
+      "static_track_ends": 0,
+      "process_seconds": 10.723953500331845,
+      "process_fps": 29.4667447028954
+    },
+    "gate_tuned_0_2": {
+      "n_tracks": 2,
+      "n_observations": 251,
+      "frames_with_observation": 251,
+      "longest_track": {
+        "first_frame": 716566,
+        "last_frame": 716819,
+        "n_points": 248,
+        "span_px": 88.8420304698176,
+        "avg_speed_px_s": 21.069256237901406,
+        "peak_score": 0.8311,
+        "gap_segments": 5,
+        "gap_frames": 6,
+        "max_gap_frames": 2
+      },
+      "comparison_to_authority": {
+        "tp": 4,
+        "fp": 247,
+        "fn": 267,
+        "precision": 0.01593625498007968,
+        "recall": 0.014760147601476014
+      },
+      "gate_counters": {
+        "evaluated": 253,
+        "passed": 249,
+        "reject_too_fast": 4
+      },
+      "static_rejections": 0,
+      "static_track_ends": 0,
+      "process_seconds": 10.61126809968846,
+      "process_fps": 29.779664129801564
+    },
+    "gate_tuned_unknown_fps": {
+      "n_tracks": 2,
+      "n_observations": 255,
+      "frames_with_observation": 255,
+      "longest_track": {
+        "first_frame": 716566,
+        "last_frame": 716820,
+        "n_points": 252,
+        "span_px": 91.60249805545696,
+        "avg_speed_px_s": 21.63838536743078,
+        "peak_score": 0.8311,
+        "gap_segments": 2,
+        "gap_frames": 3,
+        "max_gap_frames": 2
+      },
+      "comparison_to_authority": {
+        "tp": 4,
+        "fp": 251,
+        "fn": 267,
+        "precision": 0.01568627450980392,
+        "recall": 0.014760147601476014
+      },
+      "gate_counters": {
+        "evaluated": 253,
+        "passed": 253
+      },
+      "static_rejections": 0,
+      "static_track_ends": 0,
+      "process_seconds": 10.671598000335507,
+      "process_fps": 29.61131032016622
+    },
+    "static_default_0_4": {
+      "n_tracks": 2,
+      "n_observations": 255,
+      "frames_with_observation": 255,
+      "longest_track": {
+        "first_frame": 716566,
+        "last_frame": 716820,
+        "n_points": 252,
+        "span_px": 91.60249805545696,
+        "avg_speed_px_s": 21.63838536743078,
+        "peak_score": 0.8311,
+        "gap_segments": 2,
+        "gap_frames": 3,
+        "max_gap_frames": 2
+      },
+      "comparison_to_authority": {
+        "tp": 4,
+        "fp": 251,
+        "fn": 267,
+        "precision": 0.01568627450980392,
+        "recall": 0.014760147601476014
+      },
+      "gate_counters": {
+        "evaluated": 253,
+        "passed": 253
+      },
+      "static_rejections": 0,
+      "static_track_ends": 0,
+      "process_seconds": 10.709055200743023,
+      "process_fps": 29.507738458391273
+    },
+    "static_aggressive_0_4": {
+      "n_tracks": 13,
+      "n_observations": 244,
+      "frames_with_observation": 244,
+      "longest_track": {
+        "first_frame": 716631,
+        "last_frame": 716683,
+        "n_points": 53,
+        "span_px": 17.002333780984312,
+        "avg_speed_px_s": 19.618077439597283,
+        "peak_score": 0.677,
+        "gap_segments": 0,
+        "gap_frames": 0,
+        "max_gap_frames": 0
+      },
+      "comparison_to_authority": {
+        "tp": 4,
+        "fp": 240,
+        "fn": 267,
+        "precision": 0.01639344262295082,
+        "recall": 0.014760147601476014
+      },
+      "gate_counters": {
+        "evaluated": 242,
+        "passed": 242
+      },
+      "static_rejections": 11,
+      "static_track_ends": 11,
+      "process_seconds": 10.720867900236044,
+      "process_fps": 29.47522560118874
+    },
+    "static_unknown_fps": {
+      "n_tracks": 2,
+      "n_observations": 255,
+      "frames_with_observation": 255,
+      "longest_track": {
+        "first_frame": 716566,
+        "last_frame": 716820,
+        "n_points": 252,
+        "span_px": 91.60249805545696,
+        "avg_speed_px_s": 21.63838536743078,
+        "peak_score": 0.8311,
+        "gap_segments": 2,
+        "gap_frames": 3,
+        "max_gap_frames": 2
+      },
+      "comparison_to_authority": {
+        "tp": 4,
+        "fp": 251,
+        "fn": 267,
+        "precision": 0.01568627450980392,
+        "recall": 0.014760147601476014
+      },
+      "gate_counters": {
+        "evaluated": 253,
+        "passed": 253
+      },
+      "static_rejections": 0,
+      "static_track_ends": 0,
+      "process_seconds": 10.713344799529295,
+      "process_fps": 29.495923627314212
+    }
+  },
+  "total_seconds": 286.10706080001546
+}

@@ -1,0 +1,2335 @@
+{
+  "output_dir": "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long",
+  "exposures_ms": [
+    5.0
+  ],
+  "capture_seconds": 16.0,
+  "background_frames": 20,
+  "config": {
+    "thr": 0.3,
+    "noise_floor_k": 6.0,
+    "noise_area_k": 6.0
+  },
+  "process_check_before": [],
+  "miicam_entry": {
+    "uid": "IUA4100KPA · VID_0547&PID_13F6 #5&10359e47&0&20",
+    "kind": "miicam",
+    "target": "0"
+  },
+  "exposures": [
+    {
+      "requested_ms": 5.0,
+      "requested_us": 5000,
+      "capture_seconds_target": 16.0,
+      "readback_ms": 5.0,
+      "range_ms": [
+        0.011,
+        10000.0
+      ],
+      "accepted": true,
+      "fps_estimate_from_background": 115.487,
+      "background": {
+        "n_frames": 20,
+        "stats_p1_p50_p99": [
+          4,
+          10,
+          12
+        ],
+        "shape": [
+          1520,
+          2688
+        ],
+        "noise_sigma": 1.379
+      },
+      "background_brightness": {
+        "mean_avg": 10.379,
+        "std_avg": 2.47
+      },
+      "analyzed_frames": 184,
+      "capture_seconds_actual": 16.029,
+      "empty_reads": 0,
+      "invalid_frames": 0,
+      "invalid_reasons": {},
+      "det_frames": 64,
+      "conf_frames": 28,
+      "observations": 29,
+      "unique_track_ids": 6,
+      "track_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "detections_total": 78,
+      "det_only_frames": 36,
+      "brightness": {
+        "mean_avg": 10.331,
+        "mean_range": [
+          10.291,
+          10.421
+        ],
+        "std_avg": 2.074
+      },
+      "frame_diff_mean_abs": 1.643,
+      "gate_rejections": 20,
+      "static_rejections": 0,
+      "static_track_ends": 0,
+      "confirmed_contact_sheet": "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\contact_confirmed_5ms.jpg",
+      "detonly_contact_sheet": "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\contact_detonly_5ms.jpg",
+      "saved_conf_crops": [
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_conf_5ms_f29_n0000.png",
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_conf_5ms_f34_n0005.png",
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_conf_5ms_f47_n0010.png",
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_conf_5ms_f64_n0015.png",
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_conf_5ms_f69_n0020.png",
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_conf_5ms_f90_n0025.png"
+      ],
+      "saved_detonly_crops": [
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_detonly_5ms_f20_n0000.png",
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_detonly_5ms_f40_n0010.png",
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_detonly_5ms_f55_n0020.png",
+        "tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_threshold030_20261215\\hits_long\\5ms\\crop_detonly_5ms_f83_n0030.png"
+      ],
+      "conf_entries_saved": 28,
+      "conf_entries": [
+        {
+          "frame_index": 29,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1661,
+                693,
+                43,
+                42
+              ],
+              "center": [
+                1681.43,
+                712.91
+              ],
+              "area": 1254,
+              "score": 0.549,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1661,
+                693,
+                43,
+                42
+              ],
+              "center": [
+                1681.43,
+                712.91
+              ],
+              "area": 1254,
+              "score": 0.549
+            }
+          ]
+        },
+        {
+          "frame_index": 30,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1662,
+                693,
+                43,
+                42
+              ],
+              "center": [
+                1681.71,
+                713.06
+              ],
+              "area": 1271,
+              "score": 0.5378,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1662,
+                693,
+                43,
+                42
+              ],
+              "center": [
+                1681.71,
+                713.06
+              ],
+              "area": 1271,
+              "score": 0.5378
+            }
+          ]
+        },
+        {
+          "frame_index": 31,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1663,
+                693,
+                45,
+                40
+              ],
+              "center": [
+                1681.9,
+                712.78
+              ],
+              "area": 1250,
+              "score": 0.5341,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1663,
+                693,
+                45,
+                40
+              ],
+              "center": [
+                1681.9,
+                712.78
+              ],
+              "area": 1250,
+              "score": 0.5341
+            }
+          ]
+        },
+        {
+          "frame_index": 32,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1663,
+                691,
+                45,
+                44
+              ],
+              "center": [
+                1681.85,
+                712.77
+              ],
+              "area": 1252,
+              "score": 0.5303,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1663,
+                691,
+                45,
+                44
+              ],
+              "center": [
+                1681.85,
+                712.77
+              ],
+              "area": 1252,
+              "score": 0.5303
+            }
+          ]
+        },
+        {
+          "frame_index": 33,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1663,
+                692,
+                42,
+                42
+              ],
+              "center": [
+                1681.83,
+                712.7
+              ],
+              "area": 1232,
+              "score": 0.5635,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1663,
+                692,
+                42,
+                42
+              ],
+              "center": [
+                1681.83,
+                712.7
+              ],
+              "area": 1232,
+              "score": 0.5635
+            }
+          ]
+        },
+        {
+          "frame_index": 34,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1661,
+                693,
+                45,
+                41
+              ],
+              "center": [
+                1681.83,
+                712.82
+              ],
+              "area": 1249,
+              "score": 0.5465,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1661,
+                693,
+                45,
+                41
+              ],
+              "center": [
+                1681.83,
+                712.82
+              ],
+              "area": 1249,
+              "score": 0.5465
+            }
+          ]
+        },
+        {
+          "frame_index": 35,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1662,
+                692,
+                44,
+                42
+              ],
+              "center": [
+                1681.73,
+                712.89
+              ],
+              "area": 1266,
+              "score": 0.5635,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1662,
+                692,
+                44,
+                42
+              ],
+              "center": [
+                1681.73,
+                712.89
+              ],
+              "area": 1266,
+              "score": 0.5635
+            }
+          ]
+        },
+        {
+          "frame_index": 36,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1663,
+                692,
+                44,
+                42
+              ],
+              "center": [
+                1681.64,
+                712.75
+              ],
+              "area": 1253,
+              "score": 0.5465,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1663,
+                692,
+                44,
+                42
+              ],
+              "center": [
+                1681.64,
+                712.75
+              ],
+              "area": 1253,
+              "score": 0.5465
+            }
+          ]
+        },
+        {
+          "frame_index": 44,
+          "n_det": 2,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1686,
+                725,
+                26,
+                33
+              ],
+              "center": [
+                1699.63,
+                740.43
+              ],
+              "area": 474,
+              "score": 0.3741,
+              "confirmed_here": true,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1687,
+                742,
+                4,
+                6
+              ],
+              "center": [
+                1687.84,
+                745.02
+              ],
+              "area": 13,
+              "score": 0.3272,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 2,
+              "bbox": [
+                1686,
+                725,
+                26,
+                33
+              ],
+              "center": [
+                1699.63,
+                740.43
+              ],
+              "area": 474,
+              "score": 0.3741
+            }
+          ]
+        },
+        {
+          "frame_index": 45,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1690,
+                723,
+                21,
+                37
+              ],
+              "center": [
+                1699.48,
+                741.94
+              ],
+              "area": 450,
+              "score": 0.3749,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 2,
+              "bbox": [
+                1690,
+                723,
+                21,
+                37
+              ],
+              "center": [
+                1699.48,
+                741.94
+              ],
+              "area": 450,
+              "score": 0.3749
+            }
+          ]
+        },
+        {
+          "frame_index": 47,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1686,
+                724,
+                25,
+                36
+              ],
+              "center": [
+                1698.7,
+                741.0
+              ],
+              "area": 415,
+              "score": 0.384,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 2,
+              "bbox": [
+                1686,
+                724,
+                25,
+                36
+              ],
+              "center": [
+                1698.7,
+                741.0
+              ],
+              "area": 415,
+              "score": 0.384
+            }
+          ]
+        },
+        {
+          "frame_index": 48,
+          "n_det": 3,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1691,
+                722,
+                19,
+                35
+              ],
+              "center": [
+                1700.36,
+                741.01
+              ],
+              "area": 324,
+              "score": 0.3699,
+              "confirmed_here": true,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1681,
+                743,
+                10,
+                11
+              ],
+              "center": [
+                1686.2,
+                747.09
+              ],
+              "area": 35,
+              "score": 0.3383,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 2,
+              "bbox": [
+                1704,
+                753,
+                4,
+                4
+              ],
+              "center": [
+                1705.33,
+                754.09
+              ],
+              "area": 12,
+              "score": 0.332,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 2,
+              "bbox": [
+                1691,
+                722,
+                19,
+                35
+              ],
+              "center": [
+                1700.36,
+                741.01
+              ],
+              "area": 324,
+              "score": 0.3699
+            }
+          ]
+        },
+        {
+          "frame_index": 49,
+          "n_det": 2,
+          "n_conf": 2,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1691,
+                721,
+                21,
+                37
+              ],
+              "center": [
+                1700.17,
+                739.33
+              ],
+              "area": 457,
+              "score": 0.3898,
+              "confirmed_here": true,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1685,
+                746,
+                6,
+                4
+              ],
+              "center": [
+                1687.09,
+                747.67
+              ],
+              "area": 12,
+              "score": 0.3158,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 2,
+              "bbox": [
+                1691,
+                721,
+                21,
+                37
+              ],
+              "center": [
+                1700.17,
+                739.33
+              ],
+              "area": 457,
+              "score": 0.3898
+            },
+            {
+              "track_id": 3,
+              "bbox": [
+                1685,
+                746,
+                6,
+                4
+              ],
+              "center": [
+                1687.09,
+                747.67
+              ],
+              "area": 12,
+              "score": 0.3158
+            }
+          ]
+        },
+        {
+          "frame_index": 57,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1707,
+                729,
+                23,
+                39
+              ],
+              "center": [
+                1718.54,
+                745.21
+              ],
+              "area": 437,
+              "score": 0.364,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 4,
+              "bbox": [
+                1707,
+                729,
+                23,
+                39
+              ],
+              "center": [
+                1718.54,
+                745.21
+              ],
+              "area": 437,
+              "score": 0.364
+            }
+          ]
+        },
+        {
+          "frame_index": 63,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1712,
+                752,
+                44,
+                41
+              ],
+              "center": [
+                1730.77,
+                771.71
+              ],
+              "area": 1136,
+              "score": 0.5265,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 5,
+              "bbox": [
+                1712,
+                752,
+                44,
+                41
+              ],
+              "center": [
+                1730.77,
+                771.71
+              ],
+              "area": 1136,
+              "score": 0.5265
+            }
+          ]
+        },
+        {
+          "frame_index": 64,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1712,
+                751,
+                44,
+                42
+              ],
+              "center": [
+                1730.55,
+                772.0
+              ],
+              "area": 1170,
+              "score": 0.5032,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 5,
+              "bbox": [
+                1712,
+                751,
+                44,
+                42
+              ],
+              "center": [
+                1730.55,
+                772.0
+              ],
+              "area": 1170,
+              "score": 0.5032
+            }
+          ]
+        },
+        {
+          "frame_index": 65,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1712,
+                753,
+                44,
+                39
+              ],
+              "center": [
+                1731.28,
+                771.79
+              ],
+              "area": 1171,
+              "score": 0.4992,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 5,
+              "bbox": [
+                1712,
+                753,
+                44,
+                39
+              ],
+              "center": [
+                1731.28,
+                771.79
+              ],
+              "area": 1171,
+              "score": 0.4992
+            }
+          ]
+        },
+        {
+          "frame_index": 66,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1713,
+                753,
+                41,
+                40
+              ],
+              "center": [
+                1730.82,
+                771.85
+              ],
+              "area": 1117,
+              "score": 0.5071,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 5,
+              "bbox": [
+                1713,
+                753,
+                41,
+                40
+              ],
+              "center": [
+                1730.82,
+                771.85
+              ],
+              "area": 1117,
+              "score": 0.5071
+            }
+          ]
+        },
+        {
+          "frame_index": 67,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1711,
+                751,
+                44,
+                41
+              ],
+              "center": [
+                1730.85,
+                771.49
+              ],
+              "area": 1204,
+              "score": 0.5099,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 5,
+              "bbox": [
+                1711,
+                751,
+                44,
+                41
+              ],
+              "center": [
+                1730.85,
+                771.49
+              ],
+              "area": 1204,
+              "score": 0.5099
+            }
+          ]
+        },
+        {
+          "frame_index": 68,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1711,
+                752,
+                42,
+                41
+              ],
+              "center": [
+                1730.6,
+                771.58
+              ],
+              "area": 1133,
+              "score": 0.5071,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 5,
+              "bbox": [
+                1711,
+                752,
+                42,
+                41
+              ],
+              "center": [
+                1730.6,
+                771.58
+              ],
+              "area": 1133,
+              "score": 0.5071
+            }
+          ]
+        },
+        {
+          "frame_index": 69,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1714,
+                752,
+                41,
+                42
+              ],
+              "center": [
+                1731.08,
+                771.71
+              ],
+              "area": 1183,
+              "score": 0.5032,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 5,
+              "bbox": [
+                1714,
+                752,
+                41,
+                42
+              ],
+              "center": [
+                1731.08,
+                771.71
+              ],
+              "area": 1183,
+              "score": 0.5032
+            }
+          ]
+        },
+        {
+          "frame_index": 70,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1712,
+                752,
+                45,
+                41
+              ],
+              "center": [
+                1730.61,
+                771.79
+              ],
+              "area": 1169,
+              "score": 0.5071,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 5,
+              "bbox": [
+                1712,
+                752,
+                45,
+                41
+              ],
+              "center": [
+                1730.61,
+                771.79
+              ],
+              "area": 1169,
+              "score": 0.5071
+            }
+          ]
+        },
+        {
+          "frame_index": 86,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1771,
+                807,
+                13,
+                18
+              ],
+              "center": [
+                1776.9,
+                816.63
+              ],
+              "area": 110,
+              "score": 0.3491,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 6,
+              "bbox": [
+                1771,
+                807,
+                13,
+                18
+              ],
+              "center": [
+                1776.9,
+                816.63
+              ],
+              "area": 110,
+              "score": 0.3491
+            }
+          ]
+        },
+        {
+          "frame_index": 87,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1771,
+                812,
+                12,
+                10
+              ],
+              "center": [
+                1776.76,
+                816.63
+              ],
+              "area": 68,
+              "score": 0.3437,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 6,
+              "bbox": [
+                1771,
+                812,
+                12,
+                10
+              ],
+              "center": [
+                1776.76,
+                816.63
+              ],
+              "area": 68,
+              "score": 0.3437
+            }
+          ]
+        },
+        {
+          "frame_index": 88,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1774,
+                812,
+                10,
+                12
+              ],
+              "center": [
+                1777.39,
+                817.95
+              ],
+              "area": 64,
+              "score": 0.3691,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 6,
+              "bbox": [
+                1774,
+                812,
+                10,
+                12
+              ],
+              "center": [
+                1777.39,
+                817.95
+              ],
+              "area": 64,
+              "score": 0.3691
+            }
+          ]
+        },
+        {
+          "frame_index": 90,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1769,
+                809,
+                13,
+                17
+              ],
+              "center": [
+                1775.67,
+                816.88
+              ],
+              "area": 92,
+              "score": 0.3491,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 6,
+              "bbox": [
+                1769,
+                809,
+                13,
+                17
+              ],
+              "center": [
+                1775.67,
+                816.88
+              ],
+              "area": 92,
+              "score": 0.3491
+            }
+          ]
+        },
+        {
+          "frame_index": 92,
+          "n_det": 2,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1773,
+                809,
+                10,
+                13
+              ],
+              "center": [
+                1777.86,
+                814.42
+              ],
+              "area": 57,
+              "score": 0.3536,
+              "confirmed_here": true,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1770,
+                818,
+                7,
+                5
+              ],
+              "center": [
+                1773.01,
+                820.15
+              ],
+              "area": 26,
+              "score": 0.3328,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 6,
+              "bbox": [
+                1773,
+                809,
+                10,
+                13
+              ],
+              "center": [
+                1777.86,
+                814.42
+              ],
+              "area": 57,
+              "score": 0.3536
+            }
+          ]
+        },
+        {
+          "frame_index": 94,
+          "n_det": 1,
+          "n_conf": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1771,
+                812,
+                11,
+                12
+              ],
+              "center": [
+                1775.82,
+                817.17
+              ],
+              "area": 68,
+              "score": 0.3528,
+              "confirmed_here": true,
+              "touches_edge": false
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 6,
+              "bbox": [
+                1771,
+                812,
+                11,
+                12
+              ],
+              "center": [
+                1775.82,
+                817.17
+              ],
+              "area": 68,
+              "score": 0.3528
+            }
+          ]
+        }
+      ],
+      "detonly_entries": [
+        {
+          "frame_index": 20,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1639,
+                663,
+                51,
+                64
+              ],
+              "center": [
+                1666.1,
+                697.99
+              ],
+              "area": 1829,
+              "score": 0.5763,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 23,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1641,
+                664,
+                49,
+                59
+              ],
+              "center": [
+                1668.56,
+                696.07
+              ],
+              "area": 1605,
+              "score": 0.5415,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 24,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1660,
+                664,
+                29,
+                55
+              ],
+              "center": [
+                1674.1,
+                691.91
+              ],
+              "area": 1155,
+              "score": 0.5212,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 25,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1661,
+                664,
+                29,
+                56
+              ],
+              "center": [
+                1674.44,
+                692.09
+              ],
+              "area": 1150,
+              "score": 0.5428,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 26,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1661,
+                682,
+                34,
+                47
+              ],
+              "center": [
+                1676.85,
+                707.08
+              ],
+              "area": 1020,
+              "score": 0.4912,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 27,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1660,
+                691,
+                44,
+                43
+              ],
+              "center": [
+                1679.96,
+                711.92
+              ],
+              "area": 1270,
+              "score": 0.5277,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 28,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1660,
+                691,
+                46,
+                43
+              ],
+              "center": [
+                1680.23,
+                712.7
+              ],
+              "area": 1302,
+              "score": 0.5415,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 37,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1665,
+                713,
+                38,
+                38
+              ],
+              "center": [
+                1683.19,
+                731.42
+              ],
+              "area": 1035,
+              "score": 0.4941,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 38,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1665,
+                715,
+                45,
+                39
+              ],
+              "center": [
+                1684.74,
+                733.85
+              ],
+              "area": 1194,
+              "score": 0.549,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 39,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1668,
+                718,
+                40,
+                37
+              ],
+              "center": [
+                1686.91,
+                735.89
+              ],
+              "area": 1020,
+              "score": 0.4738,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 40,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1681,
+                724,
+                28,
+                30
+              ],
+              "center": [
+                1695.94,
+                738.83
+              ],
+              "area": 479,
+              "score": 0.384,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 41,
+          "n_det": 2,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1689,
+                726,
+                22,
+                30
+              ],
+              "center": [
+                1700.45,
+                741.07
+              ],
+              "area": 369,
+              "score": 0.3691,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1681,
+                745,
+                10,
+                13
+              ],
+              "center": [
+                1684.8,
+                751.52
+              ],
+              "area": 41,
+              "score": 0.332,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 42,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1682,
+                723,
+                28,
+                32
+              ],
+              "center": [
+                1697.65,
+                739.61
+              ],
+              "area": 435,
+              "score": 0.3799,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 43,
+          "n_det": 3,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1702,
+                721,
+                5,
+                7
+              ],
+              "center": [
+                1703.5,
+                725.16
+              ],
+              "area": 12,
+              "score": 0.3158,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1694,
+                723,
+                4,
+                6
+              ],
+              "center": [
+                1695.56,
+                725.38
+              ],
+              "area": 16,
+              "score": 0.3383,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 2,
+              "bbox": [
+                1687,
+                727,
+                25,
+                31
+              ],
+              "center": [
+                1699.6,
+                741.74
+              ],
+              "area": 385,
+              "score": 0.3741,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 46,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1686,
+                725,
+                26,
+                33
+              ],
+              "center": [
+                1699.88,
+                739.85
+              ],
+              "area": 435,
+              "score": 0.3791,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 50,
+          "n_det": 2,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1715,
+                736,
+                3,
+                7
+              ],
+              "center": [
+                1715.92,
+                738.95
+              ],
+              "area": 14,
+              "score": 0.3328,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1704,
+                739,
+                9,
+                16
+              ],
+              "center": [
+                1708.63,
+                746.42
+              ],
+              "area": 55,
+              "score": 0.3544,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 51,
+          "n_det": 2,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1706,
+                732,
+                22,
+                29
+              ],
+              "center": [
+                1717.47,
+                746.03
+              ],
+              "area": 294,
+              "score": 0.3596,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1705,
+                736,
+                4,
+                6
+              ],
+              "center": [
+                1706.16,
+                738.37
+              ],
+              "area": 13,
+              "score": 0.3383,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 52,
+          "n_det": 2,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1706,
+                727,
+                24,
+                34
+              ],
+              "center": [
+                1717.99,
+                743.57
+              ],
+              "area": 405,
+              "score": 0.3648,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1710,
+                758,
+                4,
+                5
+              ],
+              "center": [
+                1711.46,
+                760.32
+              ],
+              "area": 13,
+              "score": 0.332,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 53,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1703,
+                729,
+                29,
+                35
+              ],
+              "center": [
+                1717.78,
+                746.66
+              ],
+              "area": 482,
+              "score": 0.3749,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 54,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1707,
+                727,
+                25,
+                35
+              ],
+              "center": [
+                1718.97,
+                743.74
+              ],
+              "area": 418,
+              "score": 0.364,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 55,
+          "n_det": 2,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1708,
+                730,
+                24,
+                32
+              ],
+              "center": [
+                1718.88,
+                745.9
+              ],
+              "area": 417,
+              "score": 0.3749,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1707,
+                757,
+                5,
+                4
+              ],
+              "center": [
+                1709.35,
+                758.33
+              ],
+              "area": 12,
+              "score": 0.3208,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 56,
+          "n_det": 2,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1709,
+                727,
+                21,
+                37
+              ],
+              "center": [
+                1718.98,
+                745.23
+              ],
+              "area": 396,
+              "score": 0.3741,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1707,
+                748,
+                4,
+                5
+              ],
+              "center": [
+                1708.44,
+                750.41
+              ],
+              "area": 14,
+              "score": 0.3328,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 58,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1721,
+                762,
+                3,
+                8
+              ],
+              "center": [
+                1721.58,
+                765.82
+              ],
+              "area": 12,
+              "score": 0.3208,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 59,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1724,
+                758,
+                4,
+                10
+              ],
+              "center": [
+                1725.47,
+                763.19
+              ],
+              "area": 19,
+              "score": 0.3375,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 60,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1720,
+                758,
+                15,
+                17
+              ],
+              "center": [
+                1726.68,
+                765.92
+              ],
+              "area": 133,
+              "score": 0.3491,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 61,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1714,
+                751,
+                36,
+                39
+              ],
+              "center": [
+                1729.61,
+                770.59
+              ],
+              "area": 931,
+              "score": 0.4655,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 62,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1712,
+                753,
+                41,
+                39
+              ],
+              "center": [
+                1730.32,
+                771.76
+              ],
+              "area": 1104,
+              "score": 0.4912,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 74,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1753,
+                790,
+                6,
+                11
+              ],
+              "center": [
+                1755.97,
+                794.75
+              ],
+              "area": 27,
+              "score": 0.3383,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 77,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1754,
+                793,
+                3,
+                5
+              ],
+              "center": [
+                1755.24,
+                794.91
+              ],
+              "area": 12,
+              "score": 0.3422,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 78,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1754,
+                793,
+                5,
+                9
+              ],
+              "center": [
+                1756.01,
+                797.14
+              ],
+              "area": 18,
+              "score": 0.3272,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 83,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1773,
+                816,
+                6,
+                7
+              ],
+              "center": [
+                1775.5,
+                819.04
+              ],
+              "area": 20,
+              "score": 0.3383,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 84,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1771,
+                811,
+                11,
+                12
+              ],
+              "center": [
+                1776.07,
+                815.46
+              ],
+              "area": 77,
+              "score": 0.3375,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 85,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1770,
+                811,
+                12,
+                12
+              ],
+              "center": [
+                1775.71,
+                816.86
+              ],
+              "area": 80,
+              "score": 0.3588,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 89,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1770,
+                809,
+                12,
+                15
+              ],
+              "center": [
+                1776.19,
+                815.68
+              ],
+              "area": 73,
+              "score": 0.3383,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 91,
+          "n_det": 2,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1776,
+                808,
+                7,
+                16
+              ],
+              "center": [
+                1778.48,
+                816.23
+              ],
+              "area": 70,
+              "score": 0.3528,
+              "confirmed_here": false,
+              "touches_edge": false
+            },
+            {
+              "det_index": 1,
+              "bbox": [
+                1770,
+                811,
+                5,
+                13
+              ],
+              "center": [
+                1772.45,
+                817.35
+              ],
+              "area": 38,
+              "score": 0.3483,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        },
+        {
+          "frame_index": 93,
+          "n_det": 1,
+          "detections": [
+            {
+              "det_index": 0,
+              "bbox": [
+                1770,
+                812,
+                13,
+                14
+              ],
+              "center": [
+                1775.38,
+                818.59
+              ],
+              "area": 94,
+              "score": 0.3429,
+              "confirmed_here": false,
+              "touches_edge": false
+            }
+          ]
+        }
+      ],
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": []
+    }
+  ],
+  "process_check_after": []
+}

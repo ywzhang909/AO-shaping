@@ -1,0 +1,5 @@
+............................                                             [100%]
+[ao-watch] peak OS threads = 89, now = 87, AO_CPU_THREADS = 16, AO_VRAM_LIMIT_MB = 4096
+
+28 passed in 5.50s
+

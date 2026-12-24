@@ -1,0 +1,92 @@
+{
+  "output_dir": "ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_loopval_thr030_20261216",
+  "started_at": "2026-12-16T09:32:00",
+  "camera": {
+    "uid": "IUA4100KPA · VID_0547&PID_13F6 #5&10359e47&0&20",
+    "kind": "miicam",
+    "target": "0"
+  },
+  "seconds_target": 32.0,
+  "config": {
+    "thr": 0.3,
+    "noise_floor_k": 6.0,
+    "noise_area_k": 6.0,
+    "seed_gate_px": 12.0,
+    "gate_px": 12.0,
+    "max_misses": 8,
+    "bg_frames": 20
+  },
+  "player_state_path": "C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\reference_player_state.json",
+  "process_check_before": [
+    {
+      "ProcessId": 28968,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_reference_video_player_20261216.py --state C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\reference_player_"
+    },
+    {
+      "ProcessId": 5360,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_reference_video_player_20261216.py --state C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\reference_player_"
+    },
+    {
+      "ProcessId": 14088,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" -m pytest tests/ao_shaping/slm/test_hwverify_halfplane_y_dense_20261216.py -q --disable-warnings"
+    },
+    {
+      "ProcessId": 100520,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" -m pytest tests/ao_shaping/slm/test_hwverify_halfplane_y_dense_20261216.py -q --disable-warnings"
+    },
+    {
+      "ProcessId": 53320,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_loop_validation_20261216.py --seconds 32 --exposure-ms 5.0 --thr 0.30 --output miicam_loopval_thr"
+    }
+  ],
+  "exposure_readback_ms": 5.0,
+  "background_shape": [
+    1520,
+    2688
+  ],
+  "background_sigma": 2.632,
+  "capture_seconds_actual": 32.088,
+  "empty_reads": 0,
+  "frames_analyzed": 401,
+  "det_frames": 243,
+  "conf_frames": 124,
+  "observations": 124,
+  "detections_total": 244,
+  "invalid_frames": 0,
+  "gate_rejections": 26,
+  "static_rejections": 0,
+  "static_track_ends": 0,
+  "handle_released": true,
+  "process_check_after_close": [
+    {
+      "ProcessId": 28968,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_reference_video_player_20261216.py --state C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\reference_player_"
+    },
+    {
+      "ProcessId": 5360,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_reference_video_player_20261216.py --state C:\\Users\\zhangh\\AppData\\Local\\Temp\\opencode\\reference_player_"
+    },
+    {
+      "ProcessId": 53320,
+      "Name": "python.exe",
+      "CommandLine": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_loop_validation_20261216.py --seconds 32 --exposure-ms 5.0 --thr 0.30 --output miicam_loopval_thr"
+    },
+    {
+      "ProcessId": 100472,
+      "Name": "python.exe",
+      "CommandLine": "D:\\Libs\\uv\\tools\\versions\\graphifyy\\Scripts\\python.exe -c \"\nimport os, signal, sys, threading, multiprocessing\nfrom pathlib import Path\n\nfrom graphify.hooks import _unquote_git_path\n\nchanged_raw = os."
+    },
+    {
+      "ProcessId": 15540,
+      "Name": "python.exe",
+      "CommandLine": "D:\\Libs\\uv\\tools\\versions\\graphifyy\\Scripts\\python.exe -c \"\nimport os, signal, sys, threading, multiprocessing\nfrom pathlib import Path\n\nfrom graphify.hooks import _unquote_git_path\n\nchanged_raw = os."
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+clip=C:\Users\zhangh\AppData\Local\Temp\opencode\sim_clip\sim_proof_6frames.mp4
+size=2460
+loop: frames=6 distinct=6 wrap[0]==frame0:True wrap[1]==frame1:True
+exposure_ms(gain=1)=20.0
+gain=1.0: exposure_ms=20.0 clip_255_px=0 mean=43.25 matches_linear_clip=True
+gain=3.0: exposure_ms=60.0 clip_255_px=1800 mean=120.25 matches_linear_clip=True
+verdict: gain1_max=222 gain3_max=255 gain1_255px=0 gain3_255px=1800
+png=tests\ao_shaping\gui\mosquito_tracker\sim_evidence_20261209.png (29696 bytes)

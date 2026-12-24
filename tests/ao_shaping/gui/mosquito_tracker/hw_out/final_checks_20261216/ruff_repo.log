@@ -1,0 +1,10 @@
+src\ao_shaping\gui\ccd\beam_quality\app.py:65:5: F401 [*] `ao_shaping.drivers.ccd.dark_frames.delete_dark_capture` imported but unused
+src\ao_shaping\gui\ccd\beam_quality\app.py:66:5: F401 [*] `ao_shaping.drivers.ccd.dark_frames.list_dark_serials` imported but unused
+src\ao_shaping\gui\ccd\beam_quality\app.py:67:5: F401 [*] `ao_shaping.drivers.ccd.dark_frames.load_dark_frames` imported but unused
+src\ao_shaping\gui\ccd\beam_quality\app.py:68:5: F401 [*] `ao_shaping.drivers.ccd.dark_frames.save_dark_capture` imported but unused
+src\ao_shaping\utils\wavefront\zero_order_calibration.py:40:8: F401 [*] `json` imported but unused
+src\ao_shaping\utils\wavefront\zero_order_calibration.py:41:36: F401 [*] `dataclasses.field` imported but unused
+tests\ao_shaping\algorithm\signal_processing\test_dual_weight_offline_sim.py:26:1: E402 Module level import not at top of file
+tests\ao_shaping\algorithm\signal_processing\test_slm_shift_forward.py:11:1: E402 Module level import not at top of file
+Found 8 errors.
+[*] 6 fixable with the `--fix` option.

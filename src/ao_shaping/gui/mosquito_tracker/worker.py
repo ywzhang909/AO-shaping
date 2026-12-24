@@ -129,6 +129,10 @@ class MonitorFrame:
     exposure_ms: float | None
     generation: int
     sequence: int
+    #: 识别坐标所在空间（送入 ``analyze`` 的帧的 ``(高, 宽)``）。预览画面可能被
+    #: 等比缩小以降低显示开销，而识别仍在全分辨率帧上做；显示层据此把分析坐标
+    #: 折算回画面像素，避免框位放大/偏移。
+    analysis_shape: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -648,7 +652,7 @@ class TrackerWorker:
                 detections=(),
                 confirmed=(),
                 target=None,
-                center=((shown.shape[1] - 1) / 2, (shown.shape[0] - 1) / 2),
+                center=((frame.shape[1] - 1) / 2, (frame.shape[0] - 1) / 2),
                 delta=None,
                 processed=None,
             ),
@@ -656,6 +660,7 @@ class TrackerWorker:
             exposure_ms=exposure_ms,
             generation=self.generation(),
             sequence=sequence,
+            analysis_shape=frame.shape,
         )
         self._preview_slot.put(item, sequence)
 
@@ -1267,6 +1272,7 @@ class TrackerWorker:
                         fps=self._source_fps if self._source_fps is not None else fps,
                         exposure_ms=exposure_now, generation=self.generation(),
                         sequence=sequence,
+                        analysis_shape=frame.shape,
                     ))
                     if bg_acc.count < bg_target:
                         continue
@@ -1454,6 +1460,7 @@ class TrackerWorker:
                         exposure_ms=exposure_now,
                         generation=generation,
                         sequence=sequence,
+                        analysis_shape=shown.shape,
                     )
                 )
                 self._set_status(

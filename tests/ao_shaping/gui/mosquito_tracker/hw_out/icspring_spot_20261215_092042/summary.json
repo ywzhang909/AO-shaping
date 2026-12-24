@@ -1,0 +1,568 @@
+[
+ {
+  "tag": "DSHOW_default",
+  "actual_wh": [
+   640,
+   480
+  ],
+  "exposure_prop": -1.0,
+  "gain_prop": 16.0,
+  "n_frames": 30,
+  "fps_measured": 10.57,
+  "raw": {
+   "mean": 61.54,
+   "max": 91,
+   "p50": 60.0,
+   "p99": 81.0,
+   "p999": 85.0,
+   "frac_le10": 0.0
+  },
+  "hist_top": [
+   [
+    58,
+    17369
+   ],
+   [
+    53,
+    16732
+   ],
+   [
+    56,
+    16540
+   ],
+   [
+    57,
+    16061
+   ],
+   [
+    52,
+    15818
+   ],
+   [
+    59,
+    15698
+   ],
+   [
+    55,
+    14840
+   ],
+   [
+    61,
+    14780
+   ]
+  ],
+  "temporal_std_mean": 1.121,
+  "spatialbg": {
+   "thr": 3.6,
+   "n": 10,
+   "objs": [
+    {
+     "bbox": [
+      623,
+      0,
+      17,
+      55
+     ],
+     "area": 580,
+     "centroid": [
+      632.8,
+      19.8
+     ],
+     "peak_resid": 6.1,
+     "snr": 9.9
+    },
+    {
+     "bbox": [
+      0,
+      0,
+      10,
+      17
+     ],
+     "area": 152,
+     "centroid": [
+      4.0,
+      8.3
+     ],
+     "peak_resid": 5.0,
+     "snr": 8.2
+    },
+    {
+     "bbox": [
+      626,
+      467,
+      14,
+      13
+     ],
+     "area": 141,
+     "centroid": [
+      632.5,
+      474.2
+     ],
+     "peak_resid": 4.9,
+     "snr": 7.9
+    },
+    {
+     "bbox": [
+      0,
+      471,
+      7,
+      9
+     ],
+     "area": 57,
+     "centroid": [
+      2.9,
+      475.4
+     ],
+     "peak_resid": 4.6,
+     "snr": 7.5
+    },
+    {
+     "bbox": [
+      0,
+      22,
+      5,
+      10
+     ],
+     "area": 36,
+     "centroid": [
+      1.5,
+      27.1
+     ],
+     "peak_resid": 4.1,
+     "snr": 6.8
+    }
+   ]
+  },
+  "temporalbg": {
+   "thr": 3.86,
+   "n": 3,
+   "objs": [
+    {
+     "bbox": [
+      320,
+      182,
+      18,
+      22
+     ],
+     "area": 324,
+     "centroid": [
+      328.6,
+      192.7
+     ],
+     "peak_resid": 24.9,
+     "snr": 48.1
+    },
+    {
+     "bbox": [
+      210,
+      27,
+      4,
+      4
+     ],
+     "area": 15,
+     "centroid": [
+      211.6,
+      28.4
+     ],
+     "peak_resid": 4.6,
+     "snr": 7.5
+    },
+    {
+     "bbox": [
+      517,
+      114,
+      3,
+      3
+     ],
+     "area": 9,
+     "centroid": [
+      518.0,
+      115.0
+     ],
+     "peak_resid": 4.4,
+     "snr": 7.0
+    }
+   ]
+  },
+  "handle_released": true,
+  "elapsed_s": 4.05
+ },
+ {
+  "tag": "DSHOW_1920x1080",
+  "actual_wh": [
+   1920,
+   1080
+  ],
+  "exposure_prop": -1.0,
+  "gain_prop": 16.0,
+  "n_frames": 30,
+  "fps_measured": 11.12,
+  "raw": {
+   "mean": 66.98,
+   "max": 131,
+   "p50": 65.0,
+   "p99": 93.0,
+   "p999": 99.0,
+   "frac_le10": 0.0
+  },
+  "hist_top": [
+   [
+    59,
+    85230
+   ],
+   [
+    60,
+    81916
+   ],
+   [
+    58,
+    81328
+   ],
+   [
+    55,
+    80060
+   ],
+   [
+    57,
+    77057
+   ],
+   [
+    54,
+    76055
+   ],
+   [
+    53,
+    74577
+   ],
+   [
+    61,
+    71730
+   ]
+  ],
+  "temporal_std_mean": 1.464,
+  "spatialbg": {
+   "thr": 2.97,
+   "n": 20,
+   "objs": [
+    {
+     "bbox": [
+      1903,
+      840,
+      7,
+      7
+     ],
+     "area": 41,
+     "centroid": [
+      1905.9,
+      843.1
+     ],
+     "peak_resid": 14.3,
+     "snr": 28.7
+    },
+    {
+     "bbox": [
+      1914,
+      818,
+      6,
+      26
+     ],
+     "area": 103,
+     "centroid": [
+      1917.3,
+      831.2
+     ],
+     "peak_resid": 9.6,
+     "snr": 19.3
+    },
+    {
+     "bbox": [
+      1912,
+      63,
+      8,
+      92
+     ],
+     "area": 463,
+     "centroid": [
+      1916.7,
+      108.2
+     ],
+     "peak_resid": 4.8,
+     "snr": 9.6
+    },
+    {
+     "bbox": [
+      1910,
+      29,
+      10,
+      16
+     ],
+     "area": 101,
+     "centroid": [
+      1915.7,
+      35.7
+     ],
+     "peak_resid": 4.2,
+     "snr": 8.5
+    },
+    {
+     "bbox": [
+      1915,
+      224,
+      5,
+      63
+     ],
+     "area": 232,
+     "centroid": [
+      1917.5,
+      254.6
+     ],
+     "peak_resid": 4.2,
+     "snr": 8.5
+    }
+   ]
+  },
+  "temporalbg": {
+   "thr": 4.86,
+   "n": 20,
+   "objs": [
+    {
+     "bbox": [
+      1871,
+      55,
+      5,
+      5
+     ],
+     "area": 22,
+     "centroid": [
+      1873.0,
+      56.9
+     ],
+     "peak_resid": 9.3,
+     "snr": 12.9
+    },
+    {
+     "bbox": [
+      84,
+      207,
+      4,
+      4
+     ],
+     "area": 15,
+     "centroid": [
+      85.4,
+      208.4
+     ],
+     "peak_resid": 8.8,
+     "snr": 12.1
+    },
+    {
+     "bbox": [
+      69,
+      489,
+      6,
+      8
+     ],
+     "area": 44,
+     "centroid": [
+      71.5,
+      492.5
+     ],
+     "peak_resid": 7.8,
+     "snr": 10.6
+    },
+    {
+     "bbox": [
+      1640,
+      714,
+      7,
+      6
+     ],
+     "area": 35,
+     "centroid": [
+      1642.9,
+      716.6
+     ],
+     "peak_resid": 7.7,
+     "snr": 10.4
+    },
+    {
+     "bbox": [
+      81,
+      498,
+      5,
+      5
+     ],
+     "area": 22,
+     "centroid": [
+      82.9,
+      500.2
+     ],
+     "peak_resid": 7.3,
+     "snr": 9.7
+    }
+   ]
+  },
+  "handle_released": true,
+  "elapsed_s": 5.69
+ },
+ {
+  "tag": "DSHOW_640x480",
+  "actual_wh": [
+   640,
+   480
+  ],
+  "exposure_prop": -1.0,
+  "gain_prop": 16.0,
+  "n_frames": 30,
+  "fps_measured": 11.07,
+  "raw": {
+   "mean": 62.29,
+   "max": 89,
+   "p50": 61.0,
+   "p99": 81.0,
+   "p999": 85.0,
+   "frac_le10": 0.0
+  },
+  "hist_top": [
+   [
+    59,
+    17477
+   ],
+   [
+    58,
+    16957
+   ],
+   [
+    55,
+    16169
+   ],
+   [
+    52,
+    15806
+   ],
+   [
+    53,
+    15543
+   ],
+   [
+    60,
+    15166
+   ],
+   [
+    54,
+    15092
+   ],
+   [
+    57,
+    14841
+   ]
+  ],
+  "temporal_std_mean": 1.069,
+  "spatialbg": {
+   "thr": 3.54,
+   "n": 7,
+   "objs": [
+    {
+     "bbox": [
+      607,
+      0,
+      33,
+      29
+     ],
+     "area": 505,
+     "centroid": [
+      627.7,
+      9.6
+     ],
+     "peak_resid": 5.2,
+     "snr": 8.7
+    },
+    {
+     "bbox": [
+      0,
+      0,
+      10,
+      20
+     ],
+     "area": 160,
+     "centroid": [
+      3.8,
+      9.2
+     ],
+     "peak_resid": 5.0,
+     "snr": 8.3
+    },
+    {
+     "bbox": [
+      627,
+      468,
+      13,
+      12
+     ],
+     "area": 128,
+     "centroid": [
+      632.8,
+      474.4
+     ],
+     "peak_resid": 4.7,
+     "snr": 7.8
+    },
+    {
+     "bbox": [
+      0,
+      472,
+      7,
+      8
+     ],
+     "area": 53,
+     "centroid": [
+      2.8,
+      475.7
+     ],
+     "peak_resid": 4.4,
+     "snr": 7.3
+    },
+    {
+     "bbox": [
+      18,
+      0,
+      8,
+      5
+     ],
+     "area": 35,
+     "centroid": [
+      21.4,
+      1.7
+     ],
+     "peak_resid": 4.0,
+     "snr": 6.7
+    }
+   ]
+  },
+  "temporalbg": {
+   "thr": 3.75,
+   "n": 0,
+   "objs": []
+  },
+  "handle_released": true,
+  "elapsed_s": 4.12
+ },
+ {
+  "tag": "MSMF_default",
+  "error": "open failed",
+  "handle_released": true,
+  "elapsed_s": 0.0
+ },
+ {
+  "tag": "MSMF_1920x1080",
+  "error": "open failed",
+  "handle_released": true,
+  "elapsed_s": 0.0
+ },
+ {
+  "tag": "MSMF_640x480",
+  "error": "open failed",
+  "handle_released": true,
+  "elapsed_s": 0.0
+ }
+]

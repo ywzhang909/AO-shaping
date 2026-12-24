@@ -1,0 +1,32 @@
+{
+  "camera": "icspring camera · DSHOW index 1 / usb:1",
+  "frame": "original_idx1.png (640x480, 单次只读探测保存)",
+  "screw_roi_xyxy": [
+    515,
+    225,
+    565,
+    285
+  ],
+  "screw_center_px": [
+    540,
+    255
+  ],
+  "bright_cluster_bbox_xyxy_p99.5": [
+    507,
+    232,
+    639,
+    322
+  ],
+  "bright_cluster_centroid_p99.5": [
+    560.6,
+    262.7
+  ],
+  "head_mean_gray": 81.36,
+  "head_max_gray": 252,
+  "head_std_gray": 30.42,
+  "head_area_above_200": 23,
+  "background_mean_gray": 65.74,
+  "background_std_gray": 1.72,
+  "contrast_head_minus_bg": 15.62,
+  "appearance": "暗棕背景上一枚圆形螺钉头（暗核、亮边缘）连接右侧亮白细杆，p99.5 高亮簇覆盖螺钉与细杆"
+}

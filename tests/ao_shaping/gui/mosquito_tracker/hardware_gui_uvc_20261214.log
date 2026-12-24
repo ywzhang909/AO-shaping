@@ -1,0 +1,39 @@
+2026-12-14 20:50:32.600 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-14 20:50:32.601 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+[ WARN:0@6.724] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.727] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.735] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.738] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.742] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.746] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.751] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.754] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+2026-12-14 20:50:35.794 | INFO     | ao_shaping.gui.mosquito_tracker.ui:request_connect:1296 - 界面请求连接: usb:1
+2026-12-14 20:50:35.794 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=uvc cam_id=1
+2026-12-14 20:50:35.795 | DEBUG    | ao_shaping.gui.mosquito_tracker.sources:open:155 - open_existing_configuration 不可用，回退 open(): UvcCamera does not support opening with the existing device configuration (open() would rewrite exposure/ROI); override open_existing_configuration() with a real preserve path
+2026-12-14 20:50:36.611 | INFO     | ao_shaping.drivers.ccd.uvc.driver:initialize:147 - Open UVC camera 1 success. width=640, height=480, exposure=31.25ms
+2026-12-14 20:50:38.316 | INFO     | ao_shaping.gui.mosquito_tracker.sources:apply_resolution:477 - UVC #1 已切到 1920x1080 (mjpeg)
+2026-12-14 20:50:38.319 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:164 - 相机已打开: usb:1 曝光回读=31.25 ms
+2026-12-14 20:50:40.348 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build_background:155 - 冻结背景就绪: n=30 (1080, 1920) p50=6
+2026-12-14 20:50:40.438 | INFO     | ao_shaping.gui.mosquito_tracker.ui:request_disconnect:1440 - 界面请求断开
+2026-12-14 20:50:43.724 | INFO     | ao_shaping.gui.mosquito_tracker.ui:request_connect:1296 - 界面请求连接: usb:1
+2026-12-14 20:50:43.729 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=uvc cam_id=1
+2026-12-14 20:50:43.729 | DEBUG    | ao_shaping.gui.mosquito_tracker.sources:open:155 - open_existing_configuration 不可用，回退 open(): UvcCamera does not support opening with the existing device configuration (open() would rewrite exposure/ROI); override open_existing_configuration() with a real preserve path
+2026-12-14 20:50:44.534 | INFO     | ao_shaping.drivers.ccd.uvc.driver:initialize:147 - Open UVC camera 1 success. width=640, height=480, exposure=31.25ms
+2026-12-14 20:50:46.123 | INFO     | ao_shaping.gui.mosquito_tracker.sources:apply_resolution:477 - UVC #1 已切到 640x480 (mjpeg)
+2026-12-14 20:50:46.125 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:164 - 相机已打开: usb:1 曝光回读=31.25 ms
+2026-12-14 20:50:47.772 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build_background:155 - 冻结背景就绪: n=30 (480, 640) p50=6
+2026-12-14 20:50:47.843 | INFO     | ao_shaping.gui.mosquito_tracker.ui:request_disconnect:1440 - 界面请求断开
+2026-12-14 20:50:51.141 | INFO     | ao_shaping.gui.mosquito_tracker.worker:_run:504 - 采集线程退出
+TABLE: ['FHD Webcam · VID_0408&PID_50D1 #6&4826c9b&0&0000', 'icspring camera · VID_2993&PID_0858 #6&6113955&0&0000', 'FJB24112232']
+SELECTED: usb 1
+MODES: ['最高（自动）', '1920×1080', '1280×720', '640×1024', '608×1024', '800×600', '640×480']
+[occupy] usb: 1
+--- PASS 既有默认最高 (expect (1920, 1080)) ---
+spec resolution: None | frame: (1080, 1920)
+after: disconnected | released: True | no_reconnect: True | no_new_frame: True
+--- PASS 640x480 (expect (640, 480)) ---
+spec resolution: (640, 480) | frame: (480, 640)
+after: disconnected | released: True | no_reconnect: True | no_new_frame: True
+back to 最高（自动）
+GUI_UVC_OK

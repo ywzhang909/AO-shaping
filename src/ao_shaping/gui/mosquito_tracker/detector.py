@@ -274,6 +274,21 @@ class DetectionConfig:
     # 帧亮度/饱和两道门控的独立开关；默认开启，与既有哨兵值口径并存。
     frame_bright_enabled: bool = True
     frame_saturated_enabled: bool = True
+    # ---- 建立背景阶段的近过曝区域掩膜（2026-12-23）----
+    # 既有饱和门控只检查连通域内的当前帧像素，饱和核本身因 headroom<=headroom_min
+    # 不进入残差，留下的光晕环/拖尾常落在 comp 之外而漏过（实测 112 例 bbox 外扩
+    # 2 px 后帧峰值>=200）。因此在建立背景时就将近过曝像素及其光晕掩掉：
+    # 这些像素不参与背景估计，也不进入候选掩膜与检测，动态背景重建时重算。
+    # 帧亮度/饱和门控保留作为运行期兜底。
+    # highlight_gray=240 依据：8 bit 传感器满量程 255，>=240 即余量<=15（<6% 量程），
+    # 作为削顶风险的保守界限；与既有 bg_bright_max=240、saturated_gray=250 同量级。
+    highlight_mask_enabled: bool = True
+    highlight_gray: int = 240
+    # 预卷帧中近过曝帧占比的下限；0 表示任意一帧近过曝即掩掉该像素。
+    highlight_frame_frac: float = 0.0
+    # 光晕/ Bloom 外扩半径（像素，5×5 核对应 2）；依据静态误检 bbox 外扩 2 px
+    # 后亮像素落在外环的实测。0 表示不外扩。
+    highlight_dilate: int = 2
     # ---- 局部纹理相对残差门控（2026-12-19，抑制冻结背景高纹理区的静态反光误检）----
     # 定点反光/背景边缘在相邻帧间只抖动 1–2 灰度，却在金属导轨、线缆、标签等
     # 高纹理区持续产生 2–6 px、原始残差 D≈10–40 的连通域；真实前景目标相对同一
@@ -362,6 +377,7 @@ class DetectionConfig:
             "bg_bright_enabled",
             "frame_bright_enabled",
             "frame_saturated_enabled",
+            "highlight_mask_enabled",
             "texture_gate_enabled",
             "core_relocate_enabled",
             "exposure_jump_recovery_enabled",
@@ -430,6 +446,12 @@ class DetectionConfig:
             raise ValueError("saturated_gray 必须在 [0, 255]")
         if not 0.0 <= self.frame_saturated_frac <= 1.0:
             raise ValueError("frame_saturated_frac 必须在 [0, 1] 内")
+        if type(self.highlight_gray) is not int or not 0 <= self.highlight_gray <= 255:
+            raise ValueError("highlight_gray 必须在 [0, 255]")
+        if type(self.highlight_frame_frac) not in (int, float) or not 0.0 <= self.highlight_frame_frac <= 1.0:
+            raise ValueError("highlight_frame_frac 必须在 [0, 1] 内")
+        if type(self.highlight_dilate) is not int or not 0 <= self.highlight_dilate <= 16:
+            raise ValueError("highlight_dilate 必须在 [0, 16]")
         if not math.isfinite(self.texture_min_ratio) or self.texture_min_ratio < 0:
             raise ValueError("texture_min_ratio 必须为非负有限数")
         if isinstance(self.texture_pad, bool) or not isinstance(self.texture_pad, int) or self.texture_pad < 0:
@@ -573,13 +595,30 @@ class Background:
     stats_p1_p50_p99: tuple[int, int, int]
     # 预卷帧时间噪声的空间中位 σ（灰度）；0 表示未估计（如旧调用方直接构造）
     noise_sigma: float = 0.0
+    # 建立背景时检出的近过曝区域掩膜（bool）；None 视为无掩膜（旧调用方兼容）
+    highlight_mask: np.ndarray | None = None
+    # 高光掩膜是否非空（显式传入则沿用；否则按掩膜计算一次，供热路径快速返回）
+    has_highlight: bool | None = None
+
+    def __post_init__(self) -> None:
+        if self.has_highlight is None:
+            object.__setattr__(
+                self,
+                "has_highlight",
+                self.highlight_mask is not None
+                and bool(np.any(self.highlight_mask)),
+            )
 
     def info(self) -> dict[str, object]:
+        highlight_px = 0 if self.highlight_mask is None else int(np.count_nonzero(self.highlight_mask))
+        total_px = int(self.image.size)
         return {
             "n_frames": self.n_frames,
             "stats_p1_p50_p99": list(self.stats_p1_p50_p99),
             "shape": list(self.image.shape),
             "noise_sigma": round(float(self.noise_sigma), 3),
+            "highlight_px": highlight_px,
+            "highlight_frac": round(highlight_px / total_px, 6) if total_px else 0.0,
         }
 
 
@@ -756,10 +795,18 @@ def build_mode_background(
         )
     if stack.shape[-1] < 1:
         raise ValueError("栈为空，无法求众数")
+    _, _, highlight_mask = highlight_stats_from_frames(
+        stack, cfg, row_band=row_band
+    )
     image = _mode_contiguous(stack, row_band=row_band, backend=cfg.compute_backend)
-    noise_sigma = _estimate_noise_sigma(stack, image, row_band=row_band)
+    image[highlight_mask] = 0
+    noise_sigma = _estimate_noise_sigma(stack, image, row_band=row_band, exclude=highlight_mask)
     return _make_background(
-        image, cfg, n_frames=int(stack.shape[-1]), noise_sigma=noise_sigma
+        image,
+        cfg,
+        n_frames=int(stack.shape[-1]),
+        noise_sigma=noise_sigma,
+        highlight_mask=highlight_mask,
     )
 
 
@@ -899,29 +946,39 @@ class BackgroundAccumulator:
             raise ValueError(
                 f"预卷帧不足：需要 >= {cfg.bg_min_frames} 帧，实际 {self._count} 帧"
             )
+        stack = self._stack[..., : self._count]
+        _, _, highlight_mask = highlight_stats_from_frames(
+            stack, cfg, row_band=row_band
+        )
         image = _median_contiguous(
-            self._stack[..., : self._count],
+            stack,
             row_band=row_band,
             backend=cfg.compute_backend,
         )
+        image[highlight_mask] = 0
         noise_sigma = _estimate_noise_sigma(
-            self._stack[..., : self._count], image, row_band=row_band
+            stack, image, row_band=row_band, exclude=highlight_mask
         )
         background = _make_background(
-            image, cfg, n_frames=self._count, noise_sigma=noise_sigma
+            image,
+            cfg,
+            n_frames=self._count,
+            noise_sigma=noise_sigma,
+            highlight_mask=highlight_mask,
         )
         logger.debug(
-            "冻结背景就绪: n={} {} p50={} noise_sigma={:.2f}",
+            "冻结背景就绪: n={} {} p50={} noise_sigma={:.2f} highlight_px={}",
             self._count,
             self._shape,
             background.stats_p1_p50_p99[1],
             background.noise_sigma,
+            int(np.count_nonzero(highlight_mask)),
         )
         return background
 
 
 def _estimate_noise_sigma(
-    hwn: np.ndarray, image: np.ndarray, *, row_band: int = 16
+    hwn: np.ndarray, image: np.ndarray, *, row_band: int = 16, exclude: np.ndarray | None = None
 ) -> float:
     """由背景栈估计逐帧时间噪声 σ（灰度）。
 
@@ -937,7 +994,41 @@ def _estimate_noise_sigma(
         band -= image16[y0:y1, :, None]
         np.abs(band, out=band)
         dev[y0:y1] = band.mean(axis=-1, dtype=np.float32)
+    if exclude is not None and exclude.any():
+        dev = dev[~exclude]
+        if not dev.size:
+            return 0.0
     return float(np.median(dev)) * 1.2533141373155
+
+
+def highlight_stats_from_frames(
+    hwn: np.ndarray,
+    cfg: DetectionConfig = DEFAULT_CONFIG,
+    *,
+    row_band: int = 16,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """由建立背景的 ``(H, W, N)`` uint8 栈计算近过曝统计。
+
+    返回 ``(near, core, mask)``：``near`` 为逐像素近过曝帧数，``core`` 为满足
+    ``highlight_frame_frac`` 的核心像素，``mask`` 为按 ``highlight_dilate`` 外扩后的
+    最终掩膜。按行带统计避免为整栈再分配一份全幅布尔图。
+    """
+    height, width, n = hwn.shape
+    near = np.zeros((height, width), dtype=np.int32)
+    if not cfg.highlight_mask_enabled or n == 0:
+        empty = np.zeros((height, width), dtype=bool)
+        return near, empty, empty
+    gray = np.uint8(cfg.highlight_gray)
+    for y0 in range(0, height, row_band):
+        y1 = min(height, y0 + row_band)
+        # 逐像素求 >= gray 的帧数；单带临时布尔图大小 ≈ row_band * W * N。
+        near[y0:y1] = np.count_nonzero(hwn[y0:y1] >= gray, axis=2)
+    core = near > 0 if cfg.highlight_frame_frac == 0 else near / n >= cfg.highlight_frame_frac
+    mask = core
+    if cfg.highlight_dilate > 0 and core.any():
+        size = 2 * int(cfg.highlight_dilate) + 1
+        mask = cv2.dilate(core.astype(np.uint8), np.ones((size, size), np.uint8)) > 0
+    return near, core, mask
 
 
 def _make_background(
@@ -946,17 +1037,25 @@ def _make_background(
     *,
     n_frames: int,
     noise_sigma: float = 0.0,
+    highlight_mask: np.ndarray | None = None,
 ) -> Background:
     image = np.ascontiguousarray(image, dtype=np.uint8)
     bg_f = image.astype(np.float32)
     headroom = 255.0 - bg_f
-    supported = (not cfg.thresholds_enabled) | (headroom > float(cfg.headroom_min))
+    if highlight_mask is None:
+        highlight_mask = np.zeros(image.shape, dtype=bool)
+    else:
+        highlight_mask = np.ascontiguousarray(highlight_mask, dtype=bool)
+    supported = (
+        (not cfg.thresholds_enabled) | (headroom > float(cfg.headroom_min))
+    ) & ~highlight_mask
     inv_headroom = np.where(supported, 1.0 / (headroom + 1e-6), 0.0).astype(np.float32)
+    valid = image[~highlight_mask] if highlight_mask.any() else image
     stats = (
-        int(np.percentile(image, 1)),
-        int(np.median(image)),
-        int(np.percentile(image, 99)),
-    )
+        int(np.percentile(valid, 1)),
+        int(np.median(valid)),
+        int(np.percentile(valid, 99)),
+    ) if valid.size else (0, 0, 0)
     return Background(
         image=image,
         as_float=bg_f,
@@ -965,6 +1064,7 @@ def _make_background(
         n_frames=n_frames,
         stats_p1_p50_p99=stats,
         noise_sigma=noise_sigma,
+        highlight_mask=highlight_mask,
     )
 
 
@@ -1126,7 +1226,11 @@ def residual_maps(
     else:
         diff = np.subtract(frame, bg.as_float * np.float32(gain), dtype=np.float32)
     np.maximum(diff, 0.0, out=diff)
+    if bg.highlight_mask is not None:
+        diff[bg.highlight_mask] = 0
     diff = denoise_residual(diff, cfg)
+    if bg.highlight_mask is not None and (cfg.residual_median or cfg.residual_blur):
+        diff[bg.highlight_mask] = 0
     ratio = diff * bg.inv_headroom
     np.clip(ratio, 0.0, 1.0, out=ratio)
     enhanced = np.power(ratio, cfg.gamma)
@@ -1207,7 +1311,9 @@ def exposure_mean_abs(
     """抽样 ``mean|I - B|``，用于全局曝光突变判定。"""
     diff = frame[::stride, ::stride].astype(np.int16) - bg.image[::stride, ::stride]
     np.abs(diff, out=diff)
-    return float(diff.mean())
+    if bg.highlight_mask is not None:
+        diff = diff[~bg.highlight_mask[::stride, ::stride]]
+    return float(diff.mean()) if diff.size else 0.0
 
 
 def sampled_mean_brightness(frame: np.ndarray, stride: int = EXPOSURE_SAMPLE_STRIDE) -> float:
@@ -1224,6 +1330,9 @@ def background_brightness_offset(
     亮度是否还对得上冻结背景，因此适合判定「慢了但没停」的曝光/光源漂移。
     """
     span = (slice(None, None, max(1, int(stride))),) * 2
+    if bg.highlight_mask is not None:
+        valid = ~bg.highlight_mask[span]
+        return abs(float(frame[span][valid].mean()) - float(bg.image[span][valid].mean())) if valid.any() else 0.0
     return abs(
         float(frame[span].mean(dtype=np.float64))
         - float(bg.image[span].mean(dtype=np.float64))
@@ -1277,7 +1386,21 @@ def mask_from_residuals(
     这是最基础的静态口径（``D_eff = raw_floor_threshold``），保持向后兼容；
     判定链路实际使用的条目请用 :func:`detection_criteria`，它有唯一实现。
     """
-    return ((enhanced >= cfg.thr) if cfg.thresholds_enabled else np.ones_like(enhanced, dtype=bool)) & ((raw >= raw_floor_threshold(bg, cfg)) if cfg.thresholds_enabled else np.ones_like(raw, dtype=bool))
+    mask = ((enhanced >= cfg.thr) if cfg.thresholds_enabled else np.ones_like(enhanced, dtype=bool)) & ((raw >= raw_floor_threshold(bg, cfg)) if cfg.thresholds_enabled else np.ones_like(raw, dtype=bool))
+    return _exclude_highlight_mask(mask, bg)
+
+
+def _exclude_highlight_mask(mask: np.ndarray, bg: Background) -> np.ndarray:
+    """从候选掩膜中剔除建立背景阶段检出的近过曝区域（显示与判定共用）。"""
+    highlight = bg.highlight_mask
+    if highlight is None or not bg.has_highlight:
+        return mask
+    idx = np.flatnonzero(highlight)
+    if idx.size == 0:
+        return mask
+    out = mask.copy()
+    out.ravel()[idx] = 0
+    return out
 
 
 #: 判定链路（:func:`detect` 与 :class:`DetectorPipeline.analyze` 的 ``processed``）
@@ -1302,7 +1425,7 @@ def detection_criteria(
     raw, enhanced = residual_maps(frame, bg, cfg, gain=gain)
     floor = adaptive_raw_floor(bg, cfg, raw, sigma_res=sigma_res, gain_rate=gain_rate)
     mask = _dual_threshold_mask(raw, enhanced, cfg, floor)
-    return mask, raw, enhanced
+    return _exclude_highlight_mask(mask, bg), raw, enhanced
 
 
 def _detection_criteria_sparse(
@@ -1331,12 +1454,17 @@ def _detection_criteria_sparse(
         diff = cv2.subtract(
             frame, bg.as_float * np.float32(gain), dtype=cv2.CV_32F
         )
-    raw = cv2.threshold(diff, 0.0, 0.0, cv2.THRESH_TOZERO)[1]
+    # diff 此后不再使用，阈值化就地写回省一次整幅 float32 分配。
+    raw = cv2.threshold(diff, 0.0, 0.0, cv2.THRESH_TOZERO, dst=diff)[1]
+    if bg.highlight_mask is not None:
+        raw[bg.highlight_mask] = 0
     floor = adaptive_raw_floor(bg, cfg, raw, sigma_res=sigma_res, gain_rate=gain_rate)
     coarse = cv2.compare(raw, float(floor), cv2.CMP_GE)
-    enhanced = np.empty_like(raw)
     if cv2.countNonZero(coarse) == 0:
-        return np.zeros(raw.shape, dtype=bool), raw, enhanced
+        # 空候选：下游 detect_from_criteria 见空掩膜立即返回，不读 enhanced；
+        # 不分配整幅图，仅返回形状 (0, 0) 的占位数组。
+        return np.zeros(raw.shape, dtype=bool), raw, np.empty((0, 0), dtype=raw.dtype)
+    enhanced = np.empty_like(raw)
     pts = cv2.findNonZero(coarse)
     if pts.ndim == 3:
         pts = pts[:, 0, :]
@@ -1351,7 +1479,7 @@ def _detection_criteria_sparse(
     mask = np.zeros(raw.shape, dtype=bool)
     mask[rows[keep], cols[keep]] = True
     enhanced[rows[keep], cols[keep]] = values[keep]
-    return mask, raw, enhanced
+    return _exclude_highlight_mask(mask, bg), raw, enhanced
 
 
 def _dual_threshold_mask(
@@ -1477,6 +1605,18 @@ def _frame_is_bright(frame: np.ndarray, comp: np.ndarray, cfg: DetectionConfig) 
     return False
 
 
+def _background_texture_patch(
+    bg: Background, bbox: tuple[int, int, int, int], pad: int
+) -> np.ndarray:
+    """连通域外扩 ``pad`` 像素后的背景窗口（按图像边界裁剪）。"""
+    x, y, w, h = bbox
+    x0 = max(0, x - pad)
+    y0 = max(0, y - pad)
+    x1 = min(bg.image.shape[1], x + w + pad)
+    y1 = min(bg.image.shape[0], y + h + pad)
+    return bg.image[y0:y1, x0:x1]
+
+
 def _background_texture_scale(
     bg: Background,
     bbox: tuple[int, int, int, int],
@@ -1490,12 +1630,7 @@ def _background_texture_scale(
     梯度分位数走 ``utils.image.region_ops.gradient_quantile``；CPU 后端与本地
     ``cv2.Sobel + np.percentile`` 逐位一致，GPU 后端同样等价。
     """
-    x, y, w, h = bbox
-    x0 = max(0, x - pad)
-    y0 = max(0, y - pad)
-    x1 = min(bg.image.shape[1], x + w + pad)
-    y1 = min(bg.image.shape[0], y + h + pad)
-    patch = bg.image[y0:y1, x0:x1]
+    patch = _background_texture_patch(bg, bbox, pad)
     if patch.size == 0:
         return 0.0
     std = float(patch.std())
@@ -1519,11 +1654,21 @@ def _blocked_by_background_texture(
     （尺度≈0）退化为 ``raw_peak < texture_min_ratio``，低于既有 raw_floor 与
     真目标残差；金属导轨/线缆/标签等高纹理或高梯度背景则要求残差明显超过
     背景自身的空间起伏/边缘对比，从而拒掉 1–2 灰度量化抖动造成的静态反光。
+
+    结构尺度 ``max(std, grad_p90) >= std``：先按 ``std`` 做严格小于早判，
+    命中即必然阻塞并跳过梯度分位数；未命中再按完整尺度判定。
     """
     if not cfg.texture_gate_enabled or cfg.texture_min_ratio <= 0.0:
         return False
+    ratio = float(cfg.texture_min_ratio)
+    patch = _background_texture_patch(bg, bbox, int(cfg.texture_pad))
+    std = float(patch.std()) if patch.size else 0.0
+    if float(raw_peak) < ratio * (std + 1.0):
+        return True
+    if patch.size == 0:
+        return False
     scale = _background_texture_scale(bg, bbox, int(cfg.texture_pad), cfg)
-    return float(raw_peak) < float(cfg.texture_min_ratio) * (scale + 1.0)
+    return float(raw_peak) < ratio * (scale + 1.0)
 
 
 def _component_raw_peak(
@@ -1557,15 +1702,28 @@ def _components(
 ) -> tuple[int, np.ndarray, np.ndarray]:
     """二值掩膜的 8 连通域，返回 ``(count, labels, stats)``；``stats`` 含背景行 0。
 
-    接入 ``utils.image.region_ops.connected_components``：CPU/GPU 两种后端的标签与
-    五列统计均与 ``cv2.connectedComponentsWithStats`` 逐位一致（标签按光栅首像素
-    排序），默认 ``compute_backend='cpu'`` 保持权威 AVI 逐帧等价。
+    接入 ``utils.image.region_ops.connected_components`` 并跳过全图标签重排：
+    CPU/GPU 两种后端的标签与五列统计均与 ``cv2.connectedComponentsWithStats``
+    逐位一致，默认 ``compute_backend='cpu'`` 保持权威 AVI 逐帧等价。标签编号
+    顺序由调用方按 ``stats`` 的左上角坐标恢复，不改动整幅标签图。
     """
     result = region_ops.connected_components(
-        mask, connectivity=8, backend=cfg.compute_backend
+        mask, connectivity=8, backend=cfg.compute_backend, preserve_order=True
     )
     # utils 的 count 不含背景；下游循环沿用 cv2 语义（含背景标签 0），故 +1。
     return int(result.count) + 1, result.labels, result.stats
+
+
+def _canonical_labels(mask: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    """按连通域首像素光栅序返回标签，等价于原全图标签重排后的编号顺序。
+
+    只遍历掩膜的前景像素，跳过整幅标签图的重映射；与旧版重排结果逐位一致。
+    """
+    pixels = np.flatnonzero(mask)
+    if pixels.size == 0:
+        return np.empty(0, dtype=np.int32)
+    unique, first = np.unique(labels.ravel()[pixels], return_index=True)
+    return unique[np.argsort(first)]
 
 
 def _detections_from_mask(
@@ -1586,7 +1744,7 @@ def _detections_from_mask(
     # 真机尺度 9×9 目标整块被滤掉）。连通域的噪声甄别已由双门限 + 峰值比告警完成。
     min_area = max(int(cfg.min_area), 1) if cfg.size_constraints_enabled else 0
     detections: list[Detection] = []
-    for label in range(1, n_labels):
+    for label in _canonical_labels(mask, labels):
         x, y, w, h, area = (int(v) for v in cc_stats[label])
         if area < min_area:
             continue
@@ -1606,6 +1764,8 @@ def _detections_from_mask(
         )
         if detection is not None:
             detections.append(detection)
+    if bg.highlight_mask is not None:
+        detections = [d for d in detections if not bg.highlight_mask[int(d.cy), int(d.cx)]]
     return _spot_detector_filter(detections, frame, mask, cfg)
 
 
@@ -1716,7 +1876,7 @@ def _relocate_core(
         return None
     n_cores, core_labels, core_stats = _components(core_mask, cfg)
     best: Detection | None = None
-    for core_label in range(1, n_cores):
+    for core_label in _canonical_labels(core_mask, core_labels):
         cx0, cy0, cw, ch, ca = (int(v) for v in core_stats[core_label])
         if cfg.size_constraints_enabled and (ca < min_area or cw > cfg.max_dim or ch > cfg.max_dim):
             continue
@@ -2371,6 +2531,12 @@ class DetectorPipeline:
                 f"动态背景尺寸 {background.image.shape} 与当前背景 "
                 f"{self._background.image.shape} 不一致"
             )
+        if self._background is not None and not np.array_equal(
+            self._background.highlight_mask, background.highlight_mask
+        ):
+            self._exposure_last_mean = None
+            self._residual_history.clear()
+            self._sigma_res = 0.0
         self._background = background
         self._background_is_dynamic = True
         self._dynamic_updates += 1
@@ -2406,7 +2572,14 @@ class DetectorPipeline:
         timer = _StageTimer() if cfg.stage_timing else _NULL_TIMING
 
         timer.start("background")
-        mean_now = sampled_mean_brightness(frame)
+        highlight = bg.highlight_mask
+        if highlight is not None and highlight.any():
+            sample = (slice(None, None, EXPOSURE_SAMPLE_STRIDE),) * 2
+            values = frame[sample][~highlight[sample]]
+            mean_now = float(values.mean()) if values.size else 0.0
+        else:
+            highlight = None
+            mean_now = sampled_mean_brightness(frame)
         previous_mean = self._exposure_last_mean
         self._exposure_last_mean = mean_now
         mean_step = (
@@ -2549,7 +2722,13 @@ class DetectorPipeline:
 
         # 对比度增强只作用于送进检测链路的副本；入参 frame 保持原样。
         timer.start("enhance")
-        work = enhance_frame(frame, cfg)
+        # 保留原帧供动态窗口重新识别高光。
+        work = frame if highlight is None else frame.copy()
+        if highlight is not None:
+            work[highlight] = 0
+        work = enhance_frame(work, cfg)
+        if highlight is not None:
+            work[highlight] = 0
         gain = self._update_gain(work, bg, cfg)
         timer.stop("enhance")
         # 本帧判定用的统计量在 _update_residual_sigma 之前快照：processed 必须与
@@ -2587,7 +2766,7 @@ class DetectorPipeline:
         foreign_alerts: tuple[ForeignAlert, ...] = ()
         if self._scene_background is not None:
             # 可选背景分支：只在模型已有有效前景时做位置门控；预热期空掩膜不丢检测。
-            fg_mask = self._scene_background.apply(work)
+            fg_mask = self._scene_background.apply(work, exclude_mask=bg.highlight_mask)
             if fg_mask is not None and np.any(fg_mask > 0):
                 fg_h, fg_w = fg_mask.shape[:2]
                 kept: list[Detection] = []
@@ -2601,11 +2780,16 @@ class DetectorPipeline:
             scene = self._scene_analyzer.detect(
                 work, foreground_mask=(mask > 0).astype(np.uint8)
             )
-            scene_spot_count = len(scene.spots)
-            local_added = scene.local_added
+            spots = scene.spots
+            additions = spots[-scene.local_added:] if scene.local_added else []
+            if highlight is not None:
+                spots = [s for s in spots if not highlight[int(s.y), int(s.x)]]
+                additions = [s for s in additions if not highlight[int(s.y), int(s.x)]]
+            scene_spot_count = len(spots)
+            local_added = len(additions)
             if cfg.scene_analysis_enabled and local_added:
                 # 局部白顶帽补检只追加新光斑，不覆盖既有检测与坐标。
-                for spot in scene.spots[-local_added:]:
+                for spot in additions:
                     x, y, w, h = spot.bbox
                     detections.append(
                         Detection(
@@ -2785,10 +2969,15 @@ class DetectorPipeline:
     def apply_config(self, cfg: DetectionConfig, frames: Sequence[np.ndarray] | None = None) -> None:
         """换参数：保留兼容背景并重算派生量，清跟踪、锁定、动态窗口与恢复状态。
 
-        不再无条件重建背景；传入 ``frames`` 时才按既有预卷帧重建静态背景。
+        修改高光规则后需重新采集预卷帧；传入 ``frames`` 时直接重建。
         动态窗口与曝光恢复期一律清空/复位，统计缓存归零。
         """
         cfg.validate()
+        if any(
+            getattr(self._cfg, key) != getattr(cfg, key)
+            for key in ("highlight_mask_enabled", "highlight_gray", "highlight_frame_frac", "highlight_dilate")
+        ):
+            self._background = None
         self._cfg = cfg
         self._tracker = Tracker(cfg)
         self._last_target_id = None
@@ -2819,6 +3008,7 @@ class DetectorPipeline:
                 cfg,
                 n_frames=old.n_frames,
                 noise_sigma=old.noise_sigma,
+                highlight_mask=old.highlight_mask,
             )
 
 

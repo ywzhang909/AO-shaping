@@ -1,0 +1,329 @@
+{
+ "tag": "DSHOW_640x480_staticbg",
+ "actual_wh": [
+  640,
+  480
+ ],
+ "fps_measured": 14.16,
+ "bg_frames": 30,
+ "measure_frames": 30,
+ "spot_present_frames": 4,
+ "spot_present_frac": 0.133,
+ "centroid_mean": [
+  201.8,
+  120.2
+ ],
+ "centroid_std": [
+  221.7,
+  132.6
+ ],
+ "max_snr": 12.1,
+ "detections": [
+  {
+   "frame": 0,
+   "n": 1,
+   "thr": 20.86,
+   "objs": [
+    {
+     "bbox": [
+      158,
+      341,
+      17,
+      23
+     ],
+     "area": 250,
+     "centroid": [
+      166.0,
+      350.5
+     ],
+     "peak_resid": 27.0,
+     "snr": 12.1
+    }
+   ]
+  },
+  {
+   "frame": 1,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 2,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 3,
+   "n": 0,
+   "thr": 20.86,
+   "objs": []
+  },
+  {
+   "frame": 4,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 5,
+   "n": 4,
+   "thr": 20.86,
+   "objs": [
+    {
+     "bbox": [
+      514,
+      25,
+      6,
+      5
+     ],
+     "area": 27,
+     "centroid": [
+      516.7,
+      27.1
+     ],
+     "peak_resid": 25.0,
+     "snr": 10.8
+    },
+    {
+     "bbox": [
+      19,
+      306,
+      4,
+      5
+     ],
+     "area": 18,
+     "centroid": [
+      20.5,
+      308.0
+     ],
+     "peak_resid": 24.0,
+     "snr": 10.1
+    },
+    {
+     "bbox": [
+      34,
+      28,
+      3,
+      3
+     ],
+     "area": 9,
+     "centroid": [
+      35.0,
+      29.0
+     ],
+     "peak_resid": 23.0,
+     "snr": 9.4
+    }
+   ]
+  },
+  {
+   "frame": 6,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 7,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 8,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 9,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 10,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 11,
+   "n": 3,
+   "thr": 20.86,
+   "objs": [
+    {
+     "bbox": [
+      18,
+      9,
+      5,
+      6
+     ],
+     "area": 28,
+     "centroid": [
+      20.1,
+      11.5
+     ],
+     "peak_resid": 26.0,
+     "snr": 11.5
+    },
+    {
+     "bbox": [
+      219,
+      10,
+      3,
+      4
+     ],
+     "area": 12,
+     "centroid": [
+      220.0,
+      11.5
+     ],
+     "peak_resid": 22.0,
+     "snr": 8.8
+    },
+    {
+     "bbox": [
+      610,
+      187,
+      3,
+      3
+     ],
+     "area": 9,
+     "centroid": [
+      611.0,
+      188.0
+     ],
+     "peak_resid": 22.0,
+     "snr": 8.8
+    }
+   ]
+  },
+  {
+   "frame": 12,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 13,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 14,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 15,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 16,
+   "n": 1,
+   "thr": 20.86,
+   "objs": [
+    {
+     "bbox": [
+      23,
+      33,
+      5,
+      6
+     ],
+     "area": 27,
+     "centroid": [
+      24.9,
+      35.6
+     ],
+     "peak_resid": 23.0,
+     "snr": 9.4
+    }
+   ]
+  },
+  {
+   "frame": 17,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 18,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 19,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 20,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 21,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 22,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 23,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 24,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 25,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 26,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 27,
+   "n": 0,
+   "thr": 32.72,
+   "objs": []
+  },
+  {
+   "frame": 28,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  },
+  {
+   "frame": 29,
+   "n": 0,
+   "thr": 33.72,
+   "objs": []
+  }
+ ],
+ "handle_released": true,
+ "elapsed_s": 8.65
+}

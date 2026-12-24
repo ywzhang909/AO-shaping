@@ -1,0 +1,39 @@
+{
+  "captured_frames": 600,
+  "measured_fps": 29.862,
+  "opened": true,
+  "handle_released": true,
+  "release_error": null,
+  "configs": {
+    "default": {
+      "config": "default",
+      "frames_evaluated": 510,
+      "target_frames": 292,
+      "coverage": 0.5725,
+      "unique_target_ids": 54,
+      "target_switches": 41,
+      "max_miss_run": 27,
+      "step_p50_px": 3.94,
+      "step_p90_px": 6.56,
+      "step_max_px": 8.0,
+      "gate_rejections": 216,
+      "static_rejections": 0,
+      "static_track_ends": 0
+    },
+    "jitter": {
+      "config": "jitter",
+      "frames_evaluated": 510,
+      "target_frames": 385,
+      "coverage": 0.7549,
+      "unique_target_ids": 17,
+      "target_switches": 37,
+      "max_miss_run": 13,
+      "step_p50_px": 4.73,
+      "step_p90_px": 11.4,
+      "step_max_px": 37.59,
+      "gate_rejections": 12,
+      "static_rejections": 0,
+      "static_track_ends": 0
+    }
+  }
+}

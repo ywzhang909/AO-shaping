@@ -39,6 +39,7 @@ from ao_shaping.gui.mosquito_tracker.ui import (
     MosquitoImagePanel,
     MosquitoMonitorWindow,
 )
+from ao_shaping.gui.mosquito_tracker.preview_channel import shrink
 from ao_shaping.gui.mosquito_tracker.worker import MonitorFrame, MonitorStatus
 
 #: 06 卡片里直接写在控件构造处的界面默认值（不是 DetectionConfig 字段）：
@@ -1033,6 +1034,10 @@ def test_detection_controls_defaults_and_apply_dispatch(
             "frame_bright_max": 200,
             "saturated_gray": 250,
             "frame_saturated_frac": 0.25,
+            "highlight_mask_enabled": True,
+            "highlight_gray": 240,
+            "highlight_frame_frac": 0.0,
+            "highlight_dilate": 2,
             "enhance_contrast": False,
             "enhance_tile_grid": 16,
             "enhance_clip_limit": 4.0,
@@ -1905,15 +1910,9 @@ def test_advanced_dialog_fits_1280x800_without_horizontal_scrollbar(
     dialog.cancel_button.click()
 
 
-def test_offscreen_screenshots_are_saved(window: MosquitoMonitorWindow) -> None:
-    """离屏渲染主窗口与四页对话框，作为交互改版的可复核证据。"""
-    output = (
-        Path(__file__).resolve().parents[4]
-        / "data"
-        / "debug"
-        / "mosquito_ui_ux_20261219"
-    )
-    output.mkdir(parents=True, exist_ok=True)
+def test_offscreen_screenshots_are_saved(window: MosquitoMonitorWindow, tmp_path: Path) -> None:
+    """截图按测试运行隔离，避免覆盖历史界面验证记录。"""
+    output = tmp_path
     window.resize(1280, 800)
     window.show()
     QApplication.processEvents()
@@ -1931,3 +1930,152 @@ def test_offscreen_screenshots_are_saved(window: MosquitoMonitorWindow) -> None:
             str(output / f"advanced_tab_{index + 1}_{name}.png")
         )
     dialog.cancel_button.click()
+
+
+def test_highlight_mask_controls_load_and_dispatch(
+    window: MosquitoMonitorWindow, fake_worker: FakeWorker
+) -> None:
+    """近过曝掩膜参数在界面回填与下发中保持完整，不被默认值覆盖。"""
+    cfg = replace(
+        DEFAULT_CONFIG,
+        highlight_mask_enabled=False,
+        highlight_gray=235,
+        highlight_frame_frac=0.4,
+        highlight_dilate=4,
+    )
+    window._load_detection_config(cfg)
+    assert window.highlight_mask_check.isChecked() is False
+    assert window.highlight_gray_spin.value() == 235
+    assert window.highlight_frame_frac_spin.value() == pytest.approx(0.4)
+    assert window.highlight_dilate_spin.value() == 4
+    window.apply_detection_params()
+    sent = fake_worker.detection_calls[-1]
+    assert sent["highlight_mask_enabled"] is False
+    assert sent["highlight_gray"] == 235
+    assert sent["highlight_frame_frac"] == pytest.approx(0.4)
+    assert sent["highlight_dilate"] == 4
+
+
+# ----------------------------- 预览缩小后两视图框位一致（坐标空间回归）
+def _analysis_with_target(
+    *,
+    target: Observation,
+    processed: np.ndarray | None = None,
+    frame_index: int = 2,
+) -> FrameAnalysis:
+    """带确认目标的判定结果；``processed`` 缺省时视为未开诊断。"""
+    return FrameAnalysis(
+        frame_index=frame_index,
+        valid=True,
+        invalid_reason="",
+        detections=(),
+        confirmed=(target,),
+        target=target,
+        center=(12.0, 8.0),
+        delta=(1.0, 1.0),
+        processed=processed,
+    )
+
+
+def _analysis_to_canvas(
+    panel: MosquitoImagePanel,
+    x: float,
+    y: float,
+    *,
+    analysis_shape: tuple[int, int] | None,
+) -> tuple[float, float]:
+    """分析坐标 → 画布像素，复刻 ``_paint_frame`` 的 sx/sy 折算与像素中心口径。"""
+    rect, scale = _image_mapping(panel)
+    image = panel._image
+    assert image is not None
+    if analysis_shape is None:
+        sx = sy = 1.0
+    else:
+        sx = image.width() / float(analysis_shape[1])
+        sy = image.height() / float(analysis_shape[0])
+    return (
+        rect.left() + (float(x) * sx + 0.5) * scale,
+        rect.top() + (float(y) * sy + 0.5) * scale,
+    )
+
+
+@pytest.mark.parametrize("size", [(800, 600), (900, 700)])
+def test_original_and_processed_views_align_after_preview_shrink(
+    panel: MosquitoImagePanel,
+    size: tuple[int, int],
+) -> None:
+    """预览按 preview_max_width 缩小、识别在全分辨率做时，两视图框位一致。
+
+    修复前：原始视图按缩小图的 ``scale`` 直接画全分辨率框（1920→1280 宽约 1.5 倍
+    放大/右移），处理后视图是全分辨率掩膜所以框位正确 → 两视图框对不上。修复后
+    显示层把分析坐标按 ``analysis_shape`` 折回画面像素，两个视图落在同一画布位置。
+    ``size`` 参数覆盖 letterbox：面板宽高比与画面不同时图像居中留白。
+    """
+    panel.resize(*size)
+    full_h, full_w = 1080, 1920
+    shown = shrink(np.zeros((full_h, full_w), dtype=np.uint8), 1280)
+    shown_h, shown_w = shown.shape
+    assert shown_w < full_w  # 确认真触发了等比缩小
+    target = Observation(1, 2, 960.5, 540.5, 2, 2, 2, 2, 4, 0.8)
+    processed = np.zeros((full_h, full_w), dtype=np.uint8)
+    panel.set_frame(MonitorFrame(
+        frame=shown,
+        analysis=_analysis_with_target(target=target, processed=processed),
+        fps=30.0,
+        exposure_ms=10.0,
+        generation=0,
+        sequence=1,
+        analysis_shape=(full_h, full_w),
+    ))
+    image_orig = _render_panel(panel)
+    correct = _analysis_to_canvas(
+        panel, target.cx, target.cy, analysis_shape=(full_h, full_w)
+    )
+    buggy = _analysis_to_canvas(
+        panel, target.cx, target.cy, analysis_shape=None
+    )
+
+    # 处理后视图：全分辨率掩膜 + 同一分析坐标；画面尺寸不同但宽高比相同，letterbox
+    # 下两视图画布几何一致，目标圈必须落在同一位置。
+    panel.set_view_mode("processed")
+    image_proc = _render_panel(panel)
+    assert panel._image is not None and panel._image.width() == full_w
+    correct_proc = _analysis_to_canvas(
+        panel, target.cx, target.cy, analysis_shape=(full_h, full_w)
+    )
+
+    # 像素中心/像素角口径在两个视图像素密度不同时残留 ≤1 画布像素的偏差；
+    # 修复要消灭的是整体 1.5 倍放大偏移（由下方 buggy 位置断言兜底）。
+    assert correct[0] == pytest.approx(correct_proc[0], abs=2.0)
+    assert correct[1] == pytest.approx(correct_proc[1], abs=2.0)
+    assert _count_overlay_pixels(image_orig, correct, cool=False) > 10
+    assert _count_overlay_pixels(image_proc, correct_proc, cool=False) > 10
+    # 旧口径（analysis_shape=None，不折算）框位会放大/右移约 1.5 倍，该位置不得有圈。
+    assert _count_overlay_pixels(image_orig, buggy, cool=False) <= 2
+
+
+def test_panel_maps_analysis_coords_without_mirror(
+    panel: MosquitoImagePanel,
+) -> None:
+    """同帧左右两个目标按分析坐标直投画布：左→左、右→右，绝不翻转/镜像。"""
+    full = (1080, 1920)
+    shown = shrink(np.zeros(full, dtype=np.uint8), 1280)
+    left = Observation(2, 2, 160.0, 540.0, 2, 2, 2, 2, 4, 0.7)
+    right = Observation(3, 2, 1760.0, 540.0, 2, 2, 2, 2, 4, 0.7)
+    for target in (left, right):
+        panel.set_frame(MonitorFrame(
+            frame=shown,
+            analysis=_analysis_with_target(target=target, frame_index=2),
+            fps=30.0,
+            exposure_ms=10.0,
+            generation=0,
+            sequence=1,
+            analysis_shape=full,
+        ))
+        image = _render_panel(panel)
+        point = _analysis_to_canvas(panel, target.cx, target.cy, analysis_shape=full)
+        assert _count_overlay_pixels(image, point, cool=False) > 10
+    left_point = _analysis_to_canvas(panel, left.cx, left.cy, analysis_shape=full)
+    right_point = _analysis_to_canvas(panel, right.cx, right.cy, analysis_shape=full)
+    # 左目标落在左半、右目标落在右半：水平方向没有被翻转。
+    assert left_point[0] < panel.width() / 2.0 < right_point[0]

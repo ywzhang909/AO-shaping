@@ -1,0 +1,160 @@
+{
+  "captured_at": "2026-12-16T13:16:49",
+  "camera_index": 1,
+  "opened": true,
+  "handle_released": true,
+  "release_error": null,
+  "frames_saved": 600,
+  "raw_shape": [
+    480,
+    640,
+    3
+  ],
+  "raw_dtype": "uint8",
+  "measured_fps": 29.78,
+  "duration_s": 20.114,
+  "props": {
+    "backend": "DSHOW",
+    "fourcc": "MJPG",
+    "fourcc_raw": 1196444237.0,
+    "width": 640,
+    "height": 480,
+    "fps": -1.0,
+    "exposure": -5.0,
+    "format": -1.0,
+    "brightness": 0.0,
+    "gain": 16.0
+  },
+  "dshow_options_pixel_lines": [
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=1920x1080 fps=30 max s=1920x1080 fps=30",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=1920x1080 fps=30 max s=1920x1080 fps=30 (pc, bt470bg/bt709/unknown, center)",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=608x1024 fps=30 max s=608x1024 fps=30",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=608x1024 fps=30 max s=608x1024 fps=30 (pc, bt470bg/bt709/unknown, center)",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=608x1024 fps=30 max s=608x1024 fps=30",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=608x1024 fps=30 max s=608x1024 fps=30 (pc, bt470bg/bt709/unknown, center)",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=640x1024 fps=30 max s=640x1024 fps=30",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=640x1024 fps=30 max s=640x1024 fps=30 (pc, bt470bg/bt709/unknown, center)",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=640x480 fps=30 max s=640x480 fps=30",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=640x480 fps=30 max s=640x480 fps=30 (pc, bt470bg/bt709/unknown, center)",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=800x600 fps=30 max s=800x600 fps=30",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=800x600 fps=30 max s=800x600 fps=30 (pc, bt470bg/bt709/unknown, center)",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=1280x720 fps=30 max s=1280x720 fps=30",
+    "[in#0 @ 00000181e811a300]   vcodec=mjpeg  min s=1280x720 fps=30 max s=1280x720 fps=30 (pc, bt470bg/bt709/unknown, center)"
+  ],
+  "channel_stats_per_frame_aggregate": {
+    "mean_b": {
+      "mean": 6.52502353515625,
+      "min": 6.48505859375,
+      "max": 7.538053385416666
+    },
+    "mean_g": {
+      "mean": 4.5454419921875004,
+      "min": 4.510621744791667,
+      "max": 5.752291666666666
+    },
+    "mean_r": {
+      "mean": 6.712053515625,
+      "min": 6.672711588541667,
+      "max": 7.915087890625
+    },
+    "std_b": {
+      "mean": 2.460951016565179,
+      "min": 1.5299183237351597,
+      "max": 3.462893742354763
+    },
+    "std_g": {
+      "mean": 2.419545582086014,
+      "min": 1.5039567402203589,
+      "max": 3.4215716732234056
+    },
+    "std_r": {
+      "mean": 2.701749841417317,
+      "min": 1.7329746931413226,
+      "max": 3.7391856969047725
+    },
+    "mean_abs_rg": {
+      "mean": 2.1671692274305556,
+      "min": 2.1561653645833334,
+      "max": 2.1783658854166665
+    },
+    "mean_abs_gb": {
+      "mean": 1.9847293511284723,
+      "min": 1.80888671875,
+      "max": 1.9942447916666666
+    },
+    "mean_abs_rb": {
+      "mean": 0.1879056640625,
+      "min": 0.17017252604166666,
+      "max": 0.380263671875
+    },
+    "max_abs_channel_diff": {
+      "mean": 15.688333333333333,
+      "min": 8.0,
+      "max": 24.0
+    },
+    "mean_channel_diff": {
+      "mean": 2.1699021213107637,
+      "min": 2.15955078125,
+      "max": 2.181484375
+    },
+    "frac_diff_ge2": {
+      "mean": 0.9999536946614582,
+      "min": 0.9985091145833334,
+      "max": 1.0
+    },
+    "frac_diff_ge5": {
+      "mean": 0.0021546223958333333,
+      "min": 0.0013020833333333333,
+      "max": 0.003727213541666667
+    },
+    "frac_diff_ge10": {
+      "mean": 0.0005006618923611111,
+      "min": 0.0,
+      "max": 0.0010709635416666667
+    },
+    "mean_chroma": {
+      "mean": 2.1699021213107637,
+      "min": 2.15955078125,
+      "max": 2.181484375
+    },
+    "max_chroma": {
+      "mean": 15.688333333333333,
+      "min": 8.0,
+      "max": 24.0
+    },
+    "mean_saturation": {
+      "mean": 83.9696777235243,
+      "min": 72.78305013020834,
+      "max": 84.18593424479167
+    },
+    "mean_value": {
+      "mean": 6.712552029079862,
+      "min": 6.672919921875,
+      "max": 7.916754557291667
+    },
+    "frac_sat_gt30_v_gt10": {
+      "mean": 0.002197536892361111,
+      "min": 0.0010188802083333332,
+      "max": 0.0523828125
+    },
+    "frac_sat_gt60_v_gt20": {
+      "mean": 0.00028614366319444444,
+      "min": 3.90625e-05,
+      "max": 0.0006477864583333333
+    }
+  },
+  "gate_checks": {
+    "has_three_bgr_channels": true,
+    "mean_abs_channel_diff_ge2": true,
+    "frac_pixels_channel_diff_ge5_mean": 0.0021546223958333333,
+    "mean_saturation": 83.9696777235243,
+    "frac_sat_gt60_v_gt20_mean": 0.00028614366319444444
+  },
+  "representative_pngs": [
+    "raw_bgr_frame_0000.png",
+    "raw_bgr_frame_0300.png",
+    "raw_bgr_frame_0554.png",
+    "raw_bgr_frame_0599.png"
+  ],
+  "npz": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_color_probe_20261216\\raw_bgr_frames.npz"
+}

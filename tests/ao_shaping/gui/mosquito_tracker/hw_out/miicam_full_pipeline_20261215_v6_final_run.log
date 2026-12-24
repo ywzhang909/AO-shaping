@@ -1,0 +1,31 @@
+2026-12-15 21:47:21.546 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-15 21:47:21.547 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+[ WARN:0@6.794] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.799] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.805] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.810] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.815] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.819] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.828] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.834] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@6.839] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+2026-12-15 21:47:23.897 | DEBUG    | ao_shaping.drivers.ccd.miicam._sdk_setup:_setup_miicam_sdk:79 - MIICAM SDK set up successfully from: D:\Projects\TIFO\AO-shaping\src\ao_shaping\drivers\ccd\_miicam_sdk
+enumerated: [{"uid": "FHD Webcam · VID_0408&PID_50D1 #6&4826c9b&0&0000", "kind": "usb", "target": "0"}, {"uid": "FJB24112232", "kind": "daheng", "target": "0"}, {"uid": "IUA4100KPA · VID_0547&PID_13F6 #5&10359e47&0&20", "kind": "miicam", "target": "0"}]
+2026-12-15 21:47:24.037 | INFO     | ao_shaping.gui.mosquito_tracker.ui_cameras:request_connect:429 - 界面请求连接: miicam:0
+2026-12-15 21:47:24.101 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=miicam cam_id=0
+2026-12-15 21:47:26.007 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_read_back_device_state:414 - Preserve mode: device exposure not written; get_exposure_time_ms() raises until reset_exposure_time()/set_exposure_ms() is called
+2026-12-15 21:47:26.007 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_detect_raw_format:583 - Camera using Bayer RGGB format, treating as MONO8
+2026-12-15 21:47:26.885 | INFO     | ao_shaping.drivers.ccd.miicam.driver:__update_properties:1495 - Open cam TP2408221418059418FD83E3A448D82 success. width=2688, height=1520
+2026-12-15 21:47:26.899 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:169 - 已用 open_existing_configuration 打开（保留现有配置，但曝光 / ROI 可能被后端改写）
+2026-12-15 21:47:27.716 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:181 - MiiCam 曝光设置请求=30.0 ms 生效=30.0 ms
+2026-12-15 21:47:27.716 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:194 - 相机已打开: miicam:0 曝光回读=30.0 ms
+2026-12-15 21:48:24.970 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:352 - 冻结背景就绪: n=360 (1520, 2688) p50=50 noise_sigma=2.63
+background ready at 61.19 s
+2026-12-15 21:48:33.997 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261215_214831_t1_f397_001.mp4（10 帧，2 条观测，truncated=False）
+2026-12-15 21:48:36.148 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261215_214834_t2_f406_002.mp4（10 帧，2 条观测，truncated=False）
+2026-12-15 21:48:48.160 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261215_214844_t3_f458_003.mp4（25 帧，2 条观测，truncated=False）
+2026-12-15 21:49:52.057 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261215_214948_t4_f856_004.mp4（33 帧，2 条观测，truncated=False）
+2026-12-15 21:50:05.705 | INFO     | ao_shaping.gui.mosquito_tracker.recorder:_write_clip:717 - 录像片段已写出 20261215_215002_t5_f947_005.mp4（31 帧，2 条观测，truncated=False）
+detection window complete
+2026-12-15 21:50:26.222 | INFO     | ao_shaping.gui.mosquito_tracker.worker:_run:662 - 采集线程退出
+SUMMARY: {"frames": {"published": 745, "detection_frames": 49, "target_frames": 5, "invalid_frames": 0, "source_read_calls": [1105], "source_empty_reads": [0], "gui_sampled_frames": 466}, "status": {"state": "running", "message": "运行中", "source": "miicam:0", "background_frames": 360, "background_target": 360, "exposure_ms": 30.0, "fps": 6.2783590953016555, "frames_processed": 745, "generation": 1, "observations": 5, "confirmed_targets": 5, "detected_frames": 49, "confirmed_frames": 5, "gate_rejections": 0, "static_rejections": 0, "static_track_ends": 0}, "recorder": {"enabled": false, "recording": false, "recording_track_id": null, "clip_count": 5, "last_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_full_pipeline_20261215_v6_final\\20261215_215002_t5_f947_005.mp4", "last_frames": 31, "last_observations": 2, "dropped_frames": 0, "dropped_clips": 0, "queued": 0, "error": ""}, "sidecar": {"files": ["20261215_214831_t1_f397_001.csv", "20261215_214834_t2_f406_002.csv", "20261215_214844_t3_f458_003.csv", "20261215_214948_t4_f856_004.csv", "20261215_215002_t5_f947_005.csv"], "rows": 10, "target_rows": 5}, "clips": ["20261215_214831_t1_f397_001.mp4", "20261215_214834_t2_f406_002.mp4", "20261215_214844_t3_f458_003.mp4", "20261215_214948_t4_f856_004.mp4", "20261215_215002_t5_f947_005.mp4"], "handle_released": true, "loop": {"period_samples": 54, "period_seconds": 13.5, "mean_diff": 0.396, "confidence": "medium", "period_seconds_measured_fps": 43.0}, "target_events": {"count": 5, "unique_frames": 5, "episodes": 4}}

@@ -1,0 +1,41 @@
+{
+ "actual_wh": [
+  640,
+  480
+ ],
+ "n": 600,
+ "fps": 29.105,
+ "spot_thr": 5.0,
+ "spot_present_n": 0,
+ "spot_present_frac": 0.0,
+ "fft": {
+  "top_freq_hz": 0.0485,
+  "top_period_frames": 20.62,
+  "energy_focus_top": 0.0,
+  "top5": [
+   [
+    14.5525,
+    0.0
+   ],
+   [
+    14.504,
+    0.0
+   ],
+   [
+    14.4555,
+    0.0
+   ],
+   [
+    14.407,
+    0.0
+   ],
+   [
+    14.3585,
+    0.0
+   ]
+  ]
+ },
+ "peak_frame_idx": 10,
+ "handle_released": true,
+ "elapsed_s": 22.56
+}

@@ -1,0 +1,194 @@
+{
+  "video": "D:\\Projects\\laser-mosquito-kill\\datasets\\mosquito\\_2026-12-01_18_23_43_476.avi",
+  "window": [
+    716536,
+    716852
+  ],
+  "authority_observations": 271,
+  "candidates": {
+    "default": {
+      "changes": {},
+      "observations": 271,
+      "tracks": 4,
+      "tp": 271,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "raw6": {
+      "changes": {
+        "raw_floor": 6.0
+      },
+      "observations": 271,
+      "tracks": 4,
+      "tp": 271,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "raw8": {
+      "changes": {
+        "raw_floor": 8.0
+      },
+      "observations": 271,
+      "tracks": 4,
+      "tp": 271,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "raw10": {
+      "changes": {
+        "raw_floor": 10.0
+      },
+      "observations": 271,
+      "tracks": 4,
+      "tp": 271,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "raw12": {
+      "changes": {
+        "raw_floor": 12.0
+      },
+      "observations": 271,
+      "tracks": 4,
+      "tp": 271,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "thr025": {
+      "changes": {
+        "thr": 0.25
+      },
+      "observations": 263,
+      "tracks": 3,
+      "tp": 10,
+      "fp": 253,
+      "fn": 261,
+      "precision": 0.03802281368821293,
+      "recall": 0.03690036900369004
+    },
+    "thr030": {
+      "changes": {
+        "thr": 0.3
+      },
+      "observations": 255,
+      "tracks": 2,
+      "tp": 4,
+      "fp": 251,
+      "fn": 267,
+      "precision": 0.01568627450980392,
+      "recall": 0.014760147601476014
+    },
+    "area2": {
+      "changes": {
+        "min_area": 2
+      },
+      "observations": 266,
+      "tracks": 2,
+      "tp": 266,
+      "fp": 0,
+      "fn": 5,
+      "precision": 1.0,
+      "recall": 0.981549815498155
+    },
+    "area3": {
+      "changes": {
+        "min_area": 3
+      },
+      "observations": 266,
+      "tracks": 2,
+      "tp": 265,
+      "fp": 1,
+      "fn": 6,
+      "precision": 0.9962406015037594,
+      "recall": 0.977859778597786
+    },
+    "raw6_area2": {
+      "changes": {
+        "raw_floor": 6.0,
+        "min_area": 2
+      },
+      "observations": 266,
+      "tracks": 2,
+      "tp": 266,
+      "fp": 0,
+      "fn": 5,
+      "precision": 1.0,
+      "recall": 0.981549815498155
+    },
+    "raw8_area2": {
+      "changes": {
+        "raw_floor": 8.0,
+        "min_area": 2
+      },
+      "observations": 266,
+      "tracks": 2,
+      "tp": 266,
+      "fp": 0,
+      "fn": 5,
+      "precision": 1.0,
+      "recall": 0.981549815498155
+    },
+    "raw10_area2": {
+      "changes": {
+        "raw_floor": 10.0,
+        "min_area": 2
+      },
+      "observations": 266,
+      "tracks": 2,
+      "tp": 266,
+      "fp": 0,
+      "fn": 5,
+      "precision": 1.0,
+      "recall": 0.981549815498155
+    },
+    "thr025_raw6": {
+      "changes": {
+        "thr": 0.25,
+        "raw_floor": 6.0
+      },
+      "observations": 263,
+      "tracks": 3,
+      "tp": 10,
+      "fp": 253,
+      "fn": 261,
+      "precision": 0.03802281368821293,
+      "recall": 0.03690036900369004
+    },
+    "thr025_raw8": {
+      "changes": {
+        "thr": 0.25,
+        "raw_floor": 8.0
+      },
+      "observations": 263,
+      "tracks": 3,
+      "tp": 10,
+      "fp": 253,
+      "fn": 261,
+      "precision": 0.03802281368821293,
+      "recall": 0.03690036900369004
+    },
+    "thr025_area2": {
+      "changes": {
+        "thr": 0.25,
+        "min_area": 2
+      },
+      "observations": 263,
+      "tracks": 3,
+      "tp": 10,
+      "fp": 253,
+      "fn": 261,
+      "precision": 0.03802281368821293,
+      "recall": 0.03690036900369004
+    }
+  }
+}

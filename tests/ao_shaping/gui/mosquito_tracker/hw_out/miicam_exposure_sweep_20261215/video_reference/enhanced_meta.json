@@ -1,0 +1,53 @@
+[
+  {
+    "frame_index": 0,
+    "p1": 1.0,
+    "p99_9": 8.0,
+    "enhanced_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\enhanced_ref_00000.png",
+    "pixels_gt_20": 0,
+    "pixels_gt_40": 0
+  },
+  {
+    "frame_index": 84,
+    "p1": 2.0,
+    "p99_9": 13.0,
+    "enhanced_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\enhanced_ref_00084.png",
+    "pixels_gt_20": 986,
+    "pixels_gt_40": 514
+  },
+  {
+    "frame_index": 168,
+    "p1": 2.0,
+    "p99_9": 23.0,
+    "enhanced_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\enhanced_ref_00168.png",
+    "pixels_gt_20": 1449,
+    "pixels_gt_40": 464
+  },
+  {
+    "frame_index": 251,
+    "p1": 1.0,
+    "p99_9": 23.0,
+    "enhanced_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\enhanced_ref_00251.png",
+    "pixels_gt_20": 1417,
+    "pixels_gt_40": 770
+  },
+  {
+    "frame_index": 335,
+    "p1": 2.0,
+    "p99_9": 8.0,
+    "enhanced_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\enhanced_ref_00335.png",
+    "pixels_gt_20": 0,
+    "pixels_gt_40": 0
+  },
+  {
+    "frame_index": 411,
+    "p1": 1.0,
+    "p99_9": 8.0,
+    "enhanced_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\enhanced_ref_00411.png",
+    "pixels_gt_20": 0,
+    "pixels_gt_40": 0
+  },
+  {
+    "max_projection": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\max_projection_enhanced.png"
+  }
+]

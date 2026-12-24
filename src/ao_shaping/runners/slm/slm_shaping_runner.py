@@ -91,7 +91,7 @@ from ao_shaping.runners.runner_common import (
 )
 from ao_shaping.utils.cli.params import with_params
 from ao_shaping.utils.cli.exposure import exposure_ms_legacy, resolve_exposure
-from ao_shaping.utils.image.targets import ObjectiveSpec
+from ao_shaping.utils.image.target import ObjectiveSpec
 from ao_shaping.utils.io.cli_helpers import get_debug_mode, setup_coredumpy
 from ao_shaping.utils.io.file import (
     _DATA_MODE_OBJECTIVE_KEYS,

@@ -1,0 +1,85 @@
+[
+ {
+  "mode": "auto",
+  "actual_wh": [
+   640,
+   480
+  ],
+  "expo_before": -1.0,
+  "gain_before": 16.0,
+  "n_frames": 600,
+  "fps": 14.84,
+  "spot_thr": 82.3613052368164,
+  "roi_max": {
+   "mean": 59.7220344543457,
+   "p50": 58.0,
+   "p90": 62.099998474121094,
+   "p99": 81.11000061035156,
+   "max": 85.0
+  },
+  "roi_mean": {
+   "mean": 54.726932525634766,
+   "p50": 54.73444366455078,
+   "p90": 55.8988037109375
+  },
+  "global_mean": {
+   "p10": 62.9547233581543,
+   "p50": 64.3613052368164,
+   "p90": 65.68682861328125
+  },
+  "global_max": {
+   "p10": 90.0,
+   "p50": 92.0,
+   "p90": 94.0
+  },
+  "spot_present_frac": 0.0051,
+  "spot_present_n": 3,
+  "int5_roi_max": 59.0,
+  "peak_frame_idx": 137,
+  "handle_released": true,
+  "elapsed_s": 42.07
+ },
+ {
+  "mode": "fixed_expo",
+  "actual_wh": [
+   640,
+   480
+  ],
+  "expo_set_ok": true,
+  "expo_after": -6.0,
+  "gain_after": 16.0,
+  "expo_before": -1.0,
+  "gain_before": 16.0,
+  "n_frames": 600,
+  "fps": 29.38,
+  "spot_thr": 36.07815170288086,
+  "roi_max": {
+   "mean": 18.40847396850586,
+   "p50": 18.0,
+   "p90": 19.0,
+   "p99": 21.0,
+   "max": 23.0
+  },
+  "roi_mean": {
+   "mean": 16.71630859375,
+   "p50": 16.771944046020508,
+   "p90": 17.08963966369629
+  },
+  "global_mean": {
+   "p10": 17.429426193237305,
+   "p50": 18.07815170288086,
+   "p90": 18.623035430908203
+  },
+  "global_max": {
+   "p10": 26.0,
+   "p50": 27.0,
+   "p90": 29.0
+  },
+  "spot_present_frac": 0.0,
+  "spot_present_n": 0,
+  "int5_roi_max": 19.0,
+  "peak_frame_idx": 274,
+  "handle_released": true,
+  "elapsed_s": 21.99
+ }
+]

@@ -1,0 +1,39 @@
+{
+  "record_time": "2026-12-16 10:42 +08:00",
+  "status": "BLOCKED_NO_VISIBLE_SCREW",
+  "camera": "icspring camera, DSHOW index=1",
+  "resolution": [640, 480],
+  "device_properties": {
+    "exposure_property_raw": -4.0,
+    "exposure_log2_seconds_interpretation_ms": 62.5,
+    "auto_exposure_readback": -1.0,
+    "brightness_readback": 0.0,
+    "gain_readback": 16.0,
+    "fps_property": -1.0
+  },
+  "captures": [
+    {
+      "script": "hw_icspring_screw_jitter_20261216.py",
+      "frames": 600,
+      "measured_fps": 14.9876,
+      "frame_mean_range_approx": [11.6, 12.0],
+      "frame_max_range": [18, 21],
+      "hold_seconds": 48.6402,
+      "handle_released": true
+    },
+    {
+      "script": "temp icspring_jitter_probe.py / icspring_gain_probe.py",
+      "observations": [
+        "default: mean 5.45, max 9",
+        "gain 16/64/128/255: mean 5.45, max 9, gain readback stuck at 16",
+        "brightness 64/128/255: mean 70.29, max 73, uniform offset only",
+        "exposure -4/-2/-1/0: max 73-75, no screw or rod visible",
+        "1280x720: mean 7.22, max 12"
+      ],
+      "handle_released": true
+    }
+  ],
+  "conclusion": "当前 icspring 相机在线且可成帧，但画面中螺丝钉与亮杆完全不可见（连续帧 max<=21，提亮后仍为均匀底）。模板匹配统计（radial_std_px=7.95、freq≈4.9/5.8Hz）是锁定背景噪声与杆状残留的伪结果，不能作为抖动实测结论。",
+  "required_user_action": "请恢复照明显微螺钉/将螺钉重新移入 icspring 画面，确认在相机预览中可见后告知；随后重跑 hw_icspring_screw_jitter_20261216.py 与链路跟踪复测。",
+  "rerun_command": "uv run python -u tests\\ao_shaping\\gui\\mosquito_tracker\\hw_icspring_screw_jitter_20261216.py"
+}

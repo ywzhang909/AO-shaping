@@ -278,10 +278,25 @@ def _component_stats_gpu(labels: object, count: int) -> tuple[object, np.ndarray
 
 
 def connected_components(
-    mask: np.ndarray, connectivity: int = 8, *, backend: Backend = "auto"
+    mask: np.ndarray,
+    connectivity: int = 8,
+    *,
+    backend: Backend = "auto",
+    preserve_order: bool = False,
 ) -> ComponentMap:
-    """标记二值掩膜并返回包围盒与面积；标签按光栅首像素排序。"""
-    binary = (_gray_2d(mask) != 0).astype(np.uint8)
+    """标记二值掩膜并返回包围盒与面积；标签按光栅首像素排序。
+
+    ``preserve_order`` 为 ``True`` 时跳过标签重排，直接返回 OpenCV 原生标签与
+    统计（两者逐位一致，仅标签编号按扫描序而非首像素序）；供只消费统计的
+    稀疏候选检测路径使用，避免全图重映射开销。
+    """
+    gray = _gray_2d(mask)
+    if gray.dtype == np.bool_ and gray.flags.c_contiguous:
+        # C 连续 bool 掩膜按 uint8 视图直传（0/1 与 (mask != 0) 逐位一致），
+        # 省掉整幅 binarize 拷贝；非 bool 或非连续仍走原规范化路径。
+        binary = gray.view(np.uint8)
+    else:
+        binary = (gray != 0).astype(np.uint8)
     if connectivity not in {4, 8}:
         raise ValueError("连通性只支持 4 或 8")
     if binary.size == 0:
@@ -295,6 +310,11 @@ def connected_components(
         count, labels, stats, _ = cv2.connectedComponentsWithStats(
             binary, connectivity=connectivity, ltype=cv2.CV_32S
         )
+        if preserve_order:
+            return ComponentMap(
+                labels=labels, stats=stats, count=count - 1
+            )
+        # 默认口径：按首像素扫描序重排标签与统计。
         first = np.full(count, labels.size + 1, dtype=np.int64)
         np.minimum.at(first, labels.ravel(), np.arange(labels.size, dtype=np.int64))
         order = np.argsort(first[1:]) + 1

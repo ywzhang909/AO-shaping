@@ -1,0 +1,126 @@
+{
+  "run_60s": {
+    "run_dir": "chain_icspring_screw_60s_20261216",
+    "video_clips": 14,
+    "csv_observation_rows": 6892,
+    "event_frames_with_observations": 687,
+    "event_frame_range": [
+      121,
+      927
+    ],
+    "sidecar_track_ids": 221,
+    "is_target_rows": 991,
+    "score_min_median_max": [
+      0.3001,
+      0.4153,
+      0.8019
+    ],
+    "center_xy_median": [
+      563.789,
+      264.0
+    ],
+    "centers_in_bright_cluster": 6892,
+    "centers_in_bright_cluster_fraction": 1.0,
+    "worker_summary": {
+      "cam": "1",
+      "scheme": "authoritative",
+      "resolution_requested": "640x480",
+      "seconds": 60.0,
+      "bg_frames": 120,
+      "mean_first_frame": 5.54984375,
+      "poll_samples": 42,
+      "max_frame_index": 927,
+      "frames_processed": 484,
+      "detected_frames": 687,
+      "confirmed_frames": 685,
+      "observations": 4464,
+      "confirmed_targets": 221,
+      "gate_rejections": 5,
+      "static_rejections": 85,
+      "static_track_ends": 85,
+      "distinct_targets": [
+        1,
+        6,
+        12,
+        15,
+        19,
+        25,
+        31,
+        32,
+        36,
+        43,
+        44,
+        52,
+        54,
+        67,
+        69,
+        70,
+        71,
+        80,
+        81,
+        91,
+        101,
+        115,
+        118,
+        138,
+        146,
+        147,
+        152,
+        164,
+        171,
+        172,
+        183,
+        191,
+        210,
+        221
+      ],
+      "shots": 5,
+      "clip_count": 14,
+      "last_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\chain_icspring_screw_60s_20261216\\20261216_100840_t210_f915_014.mp4",
+      "last_frames": 39,
+      "last_observations": 312,
+      "dropped_frames": 0,
+      "dropped_clips": 0,
+      "sidecar_rows_total": 6892,
+      "handle_released": true,
+      "out_dir": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\chain_icspring_screw_60s_20261216"
+    }
+  },
+  "run_90s_first_attempt": {
+    "run_dir": "chain_icspring_screw_20261216",
+    "video_clips": 26,
+    "csv_observation_rows": 8921,
+    "event_frames_with_observations": 1294,
+    "event_frame_range": [
+      121,
+      1423
+    ],
+    "sidecar_track_ids": 571,
+    "is_target_rows": 1887,
+    "score_min_median_max": [
+      0.3,
+      0.422,
+      0.8141
+    ],
+    "center_xy_median": [
+      565.877,
+      254.0
+    ],
+    "centers_in_bright_cluster": 8377,
+    "centers_in_bright_cluster_fraction": 0.939,
+    "worker_summary": {}
+  },
+  "screw_roi_xyxy": [
+    515,
+    225,
+    565,
+    285
+  ],
+  "bright_cluster_roi_xyxy": [
+    507,
+    232,
+    639,
+    322
+  ],
+  "conclusion": "静止螺钉头与其亮杆在 60 s 内产生 221 个 sidecar 轨迹、6892 条观测和 14 段录像；全部观测中心落在螺丝钉/亮杆高亮簇内。速度门控仅拒绝 5 次配对，静止判定拒绝 85 次并结束 85 条轨迹，但持续微抖动/高亮边缘使轨迹反复重建，未被背景相减完全抑制。"
+}

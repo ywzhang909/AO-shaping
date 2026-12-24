@@ -1,0 +1,91 @@
+{
+  "path": "C:\\Users\\zhangh\\Videos\\mosquito_sample_20261214\\C_zoom8x_slow50.mp4",
+  "exists": true,
+  "size_bytes": 86072,
+  "opened": true,
+  "fps": 30.0,
+  "frame_count": 420,
+  "width": 1280,
+  "height": 1040,
+  "duration_s": 14.0,
+  "saved_frames": [
+    {
+      "frame_index": 0,
+      "ok": true,
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\ref_00000.png",
+      "mean": 3.684,
+      "std": 1.98,
+      "max": 9,
+      "shape": [
+        1040,
+        1280,
+        3
+      ]
+    },
+    {
+      "frame_index": 84,
+      "ok": true,
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\ref_00084.png",
+      "mean": 3.899,
+      "std": 2.326,
+      "max": 101,
+      "shape": [
+        1040,
+        1280,
+        3
+      ]
+    },
+    {
+      "frame_index": 168,
+      "ok": true,
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\ref_00168.png",
+      "mean": 4.075,
+      "std": 2.514,
+      "max": 145,
+      "shape": [
+        1040,
+        1280,
+        3
+      ]
+    },
+    {
+      "frame_index": 251,
+      "ok": true,
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\ref_00251.png",
+      "mean": 3.662,
+      "std": 2.5,
+      "max": 116,
+      "shape": [
+        1040,
+        1280,
+        3
+      ]
+    },
+    {
+      "frame_index": 335,
+      "ok": true,
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\ref_00335.png",
+      "mean": 3.896,
+      "std": 1.714,
+      "max": 15,
+      "shape": [
+        1040,
+        1280,
+        3
+      ]
+    },
+    {
+      "frame_index": 411,
+      "ok": true,
+      "path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\video_reference\\ref_00411.png",
+      "mean": 3.748,
+      "std": 2.038,
+      "max": 9,
+      "shape": [
+        1040,
+        1280,
+        3
+      ]
+    }
+  ]
+}

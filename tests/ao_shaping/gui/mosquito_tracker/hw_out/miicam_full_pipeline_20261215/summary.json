@@ -1,0 +1,5580 @@
+{
+  "output_dir": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_full_pipeline_20261215",
+  "enumeration": [
+    {
+      "uid": "FHD Webcam · VID_0408&PID_50D1 #6&4826c9b&0&0000",
+      "kind": "usb",
+      "target": "0"
+    },
+    {
+      "uid": "IUA4100KPA · VID_0547&PID_13F6 #5&10359e47&0&20",
+      "kind": "miicam",
+      "target": "0"
+    }
+  ],
+  "miicam_entry": {
+    "uid": "IUA4100KPA · VID_0547&PID_13F6 #5&10359e47&0&20",
+    "kind": "miicam",
+    "target": "0"
+  },
+  "status_final": {
+    "state": "running",
+    "message": "运行中",
+    "source": "miicam:0",
+    "background_frames": 360,
+    "background_target": 360,
+    "exposure_ms": 30.0,
+    "fps": 6.887430206399925,
+    "frames_processed": 404,
+    "generation": 1,
+    "observations": 160536,
+    "confirmed_targets": 9238,
+    "gate_rejections": 110,
+    "static_rejections": 2,
+    "static_track_ends": 2
+  },
+  "recorder_final": {
+    "enabled": true,
+    "recording": true,
+    "recording_track_id": 9069,
+    "clip_count": 36,
+    "last_path": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_full_pipeline_20261215\\20261215_195638_t8796_f713_036.mp4",
+    "last_frames": 31,
+    "last_observations": 1522,
+    "dropped_frames": 0,
+    "dropped_clips": 0,
+    "queued": 0,
+    "error": ""
+  },
+  "frames": {
+    "published": 404,
+    "detection_frames": 404,
+    "target_frames": 403,
+    "invalid_frames": 0,
+    "source_read_calls": [
+      764
+    ],
+    "source_empty_reads": [
+      0
+    ],
+    "gui_sampled_frames": 349
+  },
+  "target_events": {
+    "count": 403,
+    "unique_frames": 403,
+    "episodes": 1
+  },
+  "loop_estimate": {
+    "period_samples": 12,
+    "period_seconds": 3.0,
+    "mean_diff": 0.596,
+    "confidence": "medium"
+  },
+  "panel_samples": [
+    {
+      "frame_index": 361,
+      "det": 922,
+      "target": null,
+      "delta": null,
+      "panel_target": "--",
+      "panel_dx": "--",
+      "panel_dy": "--",
+      "panel_fps": "3.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=0 · targets=0",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 362,
+      "det": 962,
+      "target": {
+        "track_id": 74,
+        "frame_index": 362,
+        "cx": 1359.0,
+        "cy": 819.0,
+        "bbox_x": 1359,
+        "bbox_y": 819,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        15.5,
+        59.5
+      ],
+      "panel_target": "#74 · (1359.0, 819.0)",
+      "panel_dx": "15.5",
+      "panel_dy": "59.5",
+      "panel_fps": "3.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=114 · targets=114",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 363,
+      "det": 893,
+      "target": {
+        "track_id": 122,
+        "frame_index": 363,
+        "cx": 1425.0,
+        "cy": 770.0,
+        "bbox_x": 1425,
+        "bbox_y": 770,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        81.5,
+        10.5
+      ],
+      "panel_target": "#122 · (1425.0, 770.0)",
+      "panel_dx": "81.5",
+      "panel_dy": "10.5",
+      "panel_fps": "3.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=223 · targets=207",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 364,
+      "det": 932,
+      "target": {
+        "track_id": 244,
+        "frame_index": 364,
+        "cx": 1403.0,
+        "cy": 743.0,
+        "bbox_x": 1403,
+        "bbox_y": 743,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        59.5,
+        -16.5
+      ],
+      "panel_target": "#244 · (1403.0, 743.0)",
+      "panel_dx": "59.5",
+      "panel_dy": "-16.5",
+      "panel_fps": "3.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=355 · targets=286",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 365,
+      "det": 844,
+      "target": {
+        "track_id": 326,
+        "frame_index": 365,
+        "cx": 1281.0,
+        "cy": 751.0,
+        "bbox_x": 1281,
+        "bbox_y": 751,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        -62.5,
+        -8.5
+      ],
+      "panel_target": "#326 · (1281.0, 751.0)",
+      "panel_dx": "-62.5",
+      "panel_dy": "-8.5",
+      "panel_fps": "3.7 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=510 · targets=364",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 366,
+      "det": 992,
+      "target": {
+        "track_id": 74,
+        "frame_index": 366,
+        "cx": 1379.0,
+        "cy": 771.0,
+        "bbox_x": 1379,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        35.5,
+        11.5
+      ],
+      "panel_target": "#74 · (1379.0, 771.0)",
+      "panel_dx": "35.5",
+      "panel_dy": "11.5",
+      "panel_fps": "3.7 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=676 · targets=429",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 367,
+      "det": 883,
+      "target": {
+        "track_id": 481,
+        "frame_index": 367,
+        "cx": 1345.0,
+        "cy": 771.0,
+        "bbox_x": 1345,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        1.5,
+        11.5
+      ],
+      "panel_target": "#481 · (1345.0, 771.0)",
+      "panel_dx": "1.5",
+      "panel_dy": "11.5",
+      "panel_fps": "3.6 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=887 · targets=508",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 368,
+      "det": 929,
+      "target": {
+        "track_id": 326,
+        "frame_index": 368,
+        "cx": 1321.0,
+        "cy": 733.0,
+        "bbox_x": 1321,
+        "bbox_y": 733,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -22.5,
+        -26.5
+      ],
+      "panel_target": "#326 · (1321.0, 733.0)",
+      "panel_dx": "-22.5",
+      "panel_dy": "-26.5",
+      "panel_fps": "3.6 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=1120 · targets=580",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 369,
+      "det": 935,
+      "target": {
+        "track_id": 484,
+        "frame_index": 369,
+        "cx": 1361.0,
+        "cy": 765.0,
+        "bbox_x": 1361,
+        "bbox_y": 765,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        17.5,
+        5.5
+      ],
+      "panel_target": "#484 · (1361.0, 765.0)",
+      "panel_dx": "17.5",
+      "panel_dy": "5.5",
+      "panel_fps": "3.5 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=1375 · targets=654",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 370,
+      "det": 881,
+      "target": {
+        "track_id": 481,
+        "frame_index": 370,
+        "cx": 1355.0,
+        "cy": 749.0,
+        "bbox_x": 1355,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        11.5,
+        -10.5
+      ],
+      "panel_target": "#481 · (1355.0, 749.0)",
+      "panel_dx": "11.5",
+      "panel_dy": "-10.5",
+      "panel_fps": "3.5 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=1617 · targets=711",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 371,
+      "det": 901,
+      "target": {
+        "track_id": 481,
+        "frame_index": 371,
+        "cx": 1347.0,
+        "cy": 727.969,
+        "bbox_x": 1347,
+        "bbox_y": 727,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2218
+      },
+      "delta": [
+        3.5,
+        -31.53099999999995
+      ],
+      "panel_target": "#481 · (1347.0, 728.0)",
+      "panel_dx": "3.5",
+      "panel_dy": "-31.5",
+      "panel_fps": "3.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=1911 · targets=780",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 372,
+      "det": 937,
+      "target": {
+        "track_id": 72,
+        "frame_index": 372,
+        "cx": 1315.0,
+        "cy": 732.017,
+        "bbox_x": 1315,
+        "bbox_y": 731,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2122
+      },
+      "delta": [
+        -28.5,
+        -27.482999999999947
+      ],
+      "panel_target": "#72 · (1315.0, 732.0)",
+      "panel_dx": "-28.5",
+      "panel_dy": "-27.5",
+      "panel_fps": "3.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=2218 · targets=847",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 373,
+      "det": 897,
+      "target": {
+        "track_id": 72,
+        "frame_index": 373,
+        "cx": 1313.0,
+        "cy": 749.0,
+        "bbox_x": 1313,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -30.5,
+        -10.5
+      ],
+      "panel_target": "#72 · (1313.0, 749.0)",
+      "panel_dx": "-30.5",
+      "panel_dy": "-10.5",
+      "panel_fps": "3.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=2531 · targets=906",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 374,
+      "det": 976,
+      "target": {
+        "track_id": 81,
+        "frame_index": 374,
+        "cx": 1335.0,
+        "cy": 719.488,
+        "bbox_x": 1335,
+        "bbox_y": 719,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2116
+      },
+      "delta": [
+        -8.5,
+        -40.011999999999944
+      ],
+      "panel_target": "#81 · (1335.0, 719.5)",
+      "panel_dx": "-8.5",
+      "panel_dy": "-40.0",
+      "panel_fps": "3.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=2884 · targets=963",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 375,
+      "det": 938,
+      "target": {
+        "track_id": 72,
+        "frame_index": 375,
+        "cx": 1325.0,
+        "cy": 771.0,
+        "bbox_x": 1325,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -18.5,
+        11.5
+      ],
+      "panel_target": "#72 · (1325.0, 771.0)",
+      "panel_dx": "-18.5",
+      "panel_dy": "11.5",
+      "panel_fps": "3.2 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=3258 · targets=1030",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 376,
+      "det": 919,
+      "target": {
+        "track_id": 475,
+        "frame_index": 376,
+        "cx": 1295.0,
+        "cy": 779.0,
+        "bbox_x": 1295,
+        "bbox_y": 779,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -48.5,
+        19.5
+      ],
+      "panel_target": "#475 · (1295.0, 779.0)",
+      "panel_dx": "-48.5",
+      "panel_dy": "19.5",
+      "panel_fps": "3.2 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=3624 · targets=1071",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 377,
+      "det": 913,
+      "target": {
+        "track_id": 296,
+        "frame_index": 377,
+        "cx": 1405.0,
+        "cy": 771.0,
+        "bbox_x": 1405,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        61.5,
+        11.5
+      ],
+      "panel_target": "#296 · (1405.0, 771.0)",
+      "panel_dx": "61.5",
+      "panel_dy": "11.5",
+      "panel_fps": "3.2 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=3999 · targets=1127",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 378,
+      "det": 919,
+      "target": {
+        "track_id": 475,
+        "frame_index": 378,
+        "cx": 1335.0,
+        "cy": 781.0,
+        "bbox_x": 1335,
+        "bbox_y": 781,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -8.5,
+        21.5
+      ],
+      "panel_target": "#475 · (1335.0, 781.0)",
+      "panel_dx": "-8.5",
+      "panel_dy": "21.5",
+      "panel_fps": "3.1 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=4350 · targets=1170",
+      "clip_count": 0
+    },
+    {
+      "frame_index": 379,
+      "det": 871,
+      "target": {
+        "track_id": 303,
+        "frame_index": 379,
+        "cx": 1335.0,
+        "cy": 749.0,
+        "bbox_x": 1335,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -8.5,
+        -10.5
+      ],
+      "panel_target": "#303 · (1335.0, 749.0)",
+      "panel_dx": "-8.5",
+      "panel_dy": "-10.5",
+      "panel_fps": "3.0 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=4731 · targets=1211",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 380,
+      "det": 894,
+      "target": {
+        "track_id": 868,
+        "frame_index": 380,
+        "cx": 1331.0,
+        "cy": 745.0,
+        "bbox_x": 1331,
+        "bbox_y": 745,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -12.5,
+        -14.5
+      ],
+      "panel_target": "#868 · (1331.0, 745.0)",
+      "panel_dx": "-12.5",
+      "panel_dy": "-14.5",
+      "panel_fps": "3.0 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=5132 · targets=1254",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 381,
+      "det": 892,
+      "target": {
+        "track_id": 30,
+        "frame_index": 381,
+        "cx": 1417.0,
+        "cy": 749.0,
+        "bbox_x": 1417,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        73.5,
+        -10.5
+      ],
+      "panel_target": "#30 · (1417.0, 749.0)",
+      "panel_dx": "73.5",
+      "panel_dy": "-10.5",
+      "panel_fps": "3.0 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=5523 · targets=1289",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 382,
+      "det": 1014,
+      "target": {
+        "track_id": 791,
+        "frame_index": 382,
+        "cx": 1323.0,
+        "cy": 747.0,
+        "bbox_x": 1323,
+        "bbox_y": 747,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -20.5,
+        -12.5
+      ],
+      "panel_target": "#791 · (1323.0, 747.0)",
+      "panel_dx": "-20.5",
+      "panel_dy": "-12.5",
+      "panel_fps": "3.0 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=5985 · targets=1328",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 383,
+      "det": 960,
+      "target": {
+        "track_id": 464,
+        "frame_index": 383,
+        "cx": 1333.0,
+        "cy": 763.0,
+        "bbox_x": 1333,
+        "bbox_y": 763,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -10.5,
+        3.5
+      ],
+      "panel_target": "#464 · (1333.0, 763.0)",
+      "panel_dx": "-10.5",
+      "panel_dy": "3.5",
+      "panel_fps": "3.0 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=6411 · targets=1373",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 384,
+      "det": 955,
+      "target": {
+        "track_id": 414,
+        "frame_index": 384,
+        "cx": 1299.0,
+        "cy": 751.499,
+        "bbox_x": 1299,
+        "bbox_y": 751,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2023
+      },
+      "delta": [
+        -44.5,
+        -8.000999999999976
+      ],
+      "panel_target": "#414 · (1299.0, 751.5)",
+      "panel_dx": "-44.5",
+      "panel_dy": "-8.0",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=6878 · targets=1411",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 385,
+      "det": 862,
+      "target": {
+        "track_id": 464,
+        "frame_index": 385,
+        "cx": 1359.0,
+        "cy": 755.0,
+        "bbox_x": 1359,
+        "bbox_y": 755,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        15.5,
+        -4.5
+      ],
+      "panel_target": "#464 · (1359.0, 755.0)",
+      "panel_dx": "15.5",
+      "panel_dy": "-4.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=7286 · targets=1452",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 386,
+      "det": 918,
+      "target": {
+        "track_id": 435,
+        "frame_index": 386,
+        "cx": 1333.0,
+        "cy": 787.0,
+        "bbox_x": 1333,
+        "bbox_y": 787,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -10.5,
+        27.5
+      ],
+      "panel_target": "#435 · (1333.0, 787.0)",
+      "panel_dx": "-10.5",
+      "panel_dy": "27.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=7716 · targets=1484",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 387,
+      "det": 951,
+      "target": {
+        "track_id": 222,
+        "frame_index": 387,
+        "cx": 1297.0,
+        "cy": 757.0,
+        "bbox_x": 1297,
+        "bbox_y": 757,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -46.5,
+        -2.5
+      ],
+      "panel_target": "#222 · (1297.0, 757.0)",
+      "panel_dx": "-46.5",
+      "panel_dy": "-2.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=8173 · targets=1528",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 388,
+      "det": 930,
+      "target": {
+        "track_id": 435,
+        "frame_index": 388,
+        "cx": 1353.0,
+        "cy": 765.0,
+        "bbox_x": 1353,
+        "bbox_y": 765,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        9.5,
+        5.5
+      ],
+      "panel_target": "#435 · (1353.0, 765.0)",
+      "panel_dx": "9.5",
+      "panel_dy": "5.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=8644 · targets=1569",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 389,
+      "det": 981,
+      "target": {
+        "track_id": 1590,
+        "frame_index": 389,
+        "cx": 1323.0,
+        "cy": 733.0,
+        "bbox_x": 1323,
+        "bbox_y": 733,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -20.5,
+        -26.5
+      ],
+      "panel_target": "#1590 · (1323.0, 733.0)",
+      "panel_dx": "-20.5",
+      "panel_dy": "-26.5",
+      "panel_fps": "2.7 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=9112 · targets=1609",
+      "clip_count": 1
+    },
+    {
+      "frame_index": 390,
+      "det": 886,
+      "target": {
+        "track_id": 222,
+        "frame_index": 390,
+        "cx": 1335.0,
+        "cy": 761.0,
+        "bbox_x": 1335,
+        "bbox_y": 761,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        -8.5,
+        1.5
+      ],
+      "panel_target": "#222 · (1335.0, 761.0)",
+      "panel_dx": "-8.5",
+      "panel_dy": "1.5",
+      "panel_fps": "2.7 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=9561 · targets=1652",
+      "clip_count": 2
+    },
+    {
+      "frame_index": 391,
+      "det": 871,
+      "target": {
+        "track_id": 435,
+        "frame_index": 391,
+        "cx": 1367.0,
+        "cy": 747.0,
+        "bbox_x": 1367,
+        "bbox_y": 747,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        23.5,
+        -12.5
+      ],
+      "panel_target": "#435 · (1367.0, 747.0)",
+      "panel_dx": "23.5",
+      "panel_dy": "-12.5",
+      "panel_fps": "2.7 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=10015 · targets=1685",
+      "clip_count": 2
+    },
+    {
+      "frame_index": 392,
+      "det": 914,
+      "target": {
+        "track_id": 1563,
+        "frame_index": 392,
+        "cx": 1303.0,
+        "cy": 783.0,
+        "bbox_x": 1303,
+        "bbox_y": 783,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -40.5,
+        23.5
+      ],
+      "panel_target": "#1563 · (1303.0, 783.0)",
+      "panel_dx": "-40.5",
+      "panel_dy": "23.5",
+      "panel_fps": "2.7 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=10481 · targets=1714",
+      "clip_count": 2
+    },
+    {
+      "frame_index": 393,
+      "det": 943,
+      "target": {
+        "track_id": 887,
+        "frame_index": 393,
+        "cx": 1309.0,
+        "cy": 739.0,
+        "bbox_x": 1309,
+        "bbox_y": 739,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -34.5,
+        -20.5
+      ],
+      "panel_target": "#887 · (1309.0, 739.0)",
+      "panel_dx": "-34.5",
+      "panel_dy": "-20.5",
+      "panel_fps": "2.6 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=10970 · targets=1751",
+      "clip_count": 2
+    },
+    {
+      "frame_index": 394,
+      "det": 931,
+      "target": {
+        "track_id": 138,
+        "frame_index": 394,
+        "cx": 1337.0,
+        "cy": 747.0,
+        "bbox_x": 1337,
+        "bbox_y": 747,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        -6.5,
+        -12.5
+      ],
+      "panel_target": "#138 · (1337.0, 747.0)",
+      "panel_dx": "-6.5",
+      "panel_dy": "-12.5",
+      "panel_fps": "2.6 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=11450 · targets=1779",
+      "clip_count": 2
+    },
+    {
+      "frame_index": 395,
+      "det": 924,
+      "target": {
+        "track_id": 1387,
+        "frame_index": 395,
+        "cx": 1373.0,
+        "cy": 791.0,
+        "bbox_x": 1373,
+        "bbox_y": 791,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2105
+      },
+      "delta": [
+        29.5,
+        31.5
+      ],
+      "panel_target": "#1387 · (1373.0, 791.0)",
+      "panel_dx": "29.5",
+      "panel_dy": "31.5",
+      "panel_fps": "2.6 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=11930 · targets=1812",
+      "clip_count": 2
+    },
+    {
+      "frame_index": 396,
+      "det": 929,
+      "target": {
+        "track_id": 1278,
+        "frame_index": 396,
+        "cx": 1295.0,
+        "cy": 727.0,
+        "bbox_x": 1295,
+        "bbox_y": 727,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -48.5,
+        -32.5
+      ],
+      "panel_target": "#1278 · (1295.0, 727.0)",
+      "panel_dx": "-48.5",
+      "panel_dy": "-32.5",
+      "panel_fps": "2.6 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=12409 · targets=1843",
+      "clip_count": 2
+    },
+    {
+      "frame_index": 397,
+      "det": 958,
+      "target": {
+        "track_id": 155,
+        "frame_index": 397,
+        "cx": 1341.0,
+        "cy": 733.0,
+        "bbox_x": 1341,
+        "bbox_y": 733,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -2.5,
+        -26.5
+      ],
+      "panel_target": "#155 · (1341.0, 733.0)",
+      "panel_dx": "-2.5",
+      "panel_dy": "-26.5",
+      "panel_fps": "2.5 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=12914 · targets=1878",
+      "clip_count": 2
+    },
+    {
+      "frame_index": 398,
+      "det": 963,
+      "target": {
+        "track_id": 1387,
+        "frame_index": 398,
+        "cx": 1385.0,
+        "cy": 771.0,
+        "bbox_x": 1385,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        41.5,
+        11.5
+      ],
+      "panel_target": "#1387 · (1385.0, 771.0)",
+      "panel_dx": "41.5",
+      "panel_dy": "11.5",
+      "panel_fps": "2.5 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=13439 · targets=1912",
+      "clip_count": 2
+    },
+    {
+      "frame_index": 399,
+      "det": 897,
+      "target": {
+        "track_id": 1868,
+        "frame_index": 399,
+        "cx": 1303.0,
+        "cy": 782.0,
+        "bbox_x": 1303,
+        "bbox_y": 781,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2018
+      },
+      "delta": [
+        -40.5,
+        22.5
+      ],
+      "panel_target": "#1868 · (1303.0, 782.0)",
+      "panel_dx": "-40.5",
+      "panel_dy": "22.5",
+      "panel_fps": "2.5 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=13944 · targets=1951",
+      "clip_count": 3
+    },
+    {
+      "frame_index": 400,
+      "det": 1008,
+      "target": {
+        "track_id": 1972,
+        "frame_index": 400,
+        "cx": 1315.0,
+        "cy": 729.0,
+        "bbox_x": 1315,
+        "bbox_y": 729,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        -28.5,
+        -30.5
+      ],
+      "panel_target": "#1972 · (1315.0, 729.0)",
+      "panel_dx": "-28.5",
+      "panel_dy": "-30.5",
+      "panel_fps": "2.5 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=14518 · targets=1987",
+      "clip_count": 3
+    },
+    {
+      "frame_index": 401,
+      "det": 942,
+      "target": {
+        "track_id": 748,
+        "frame_index": 401,
+        "cx": 1369.0,
+        "cy": 721.0,
+        "bbox_x": 1369,
+        "bbox_y": 721,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        25.5,
+        -38.5
+      ],
+      "panel_target": "#748 · (1369.0, 721.0)",
+      "panel_dx": "25.5",
+      "panel_dy": "-38.5",
+      "panel_fps": "2.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=15040 · targets=2012",
+      "clip_count": 3
+    },
+    {
+      "frame_index": 402,
+      "det": 986,
+      "target": {
+        "track_id": 138,
+        "frame_index": 402,
+        "cx": 1381.0,
+        "cy": 781.0,
+        "bbox_x": 1381,
+        "bbox_y": 781,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        37.5,
+        21.5
+      ],
+      "panel_target": "#138 · (1381.0, 781.0)",
+      "panel_dx": "37.5",
+      "panel_dy": "21.5",
+      "panel_fps": "2.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=15578 · targets=2038",
+      "clip_count": 3
+    },
+    {
+      "frame_index": 403,
+      "det": 933,
+      "target": {
+        "track_id": 748,
+        "frame_index": 403,
+        "cx": 1361.0,
+        "cy": 741.0,
+        "bbox_x": 1361,
+        "bbox_y": 741,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        17.5,
+        -18.5
+      ],
+      "panel_target": "#748 · (1361.0, 741.0)",
+      "panel_dx": "17.5",
+      "panel_dy": "-18.5",
+      "panel_fps": "2.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=16108 · targets=2074",
+      "clip_count": 3
+    },
+    {
+      "frame_index": 404,
+      "det": 957,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 404,
+        "cx": 1341.0,
+        "cy": 729.0,
+        "bbox_x": 1341,
+        "bbox_y": 729,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -2.5,
+        -30.5
+      ],
+      "panel_target": "#1418 · (1341.0, 729.0)",
+      "panel_dx": "-2.5",
+      "panel_dy": "-30.5",
+      "panel_fps": "2.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=16664 · targets=2109",
+      "clip_count": 3
+    },
+    {
+      "frame_index": 405,
+      "det": 956,
+      "target": {
+        "track_id": 748,
+        "frame_index": 405,
+        "cx": 1363.0,
+        "cy": 747.0,
+        "bbox_x": 1363,
+        "bbox_y": 747,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        19.5,
+        -12.5
+      ],
+      "panel_target": "#748 · (1363.0, 747.0)",
+      "panel_dx": "19.5",
+      "panel_dy": "-12.5",
+      "panel_fps": "2.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=17201 · targets=2135",
+      "clip_count": 3
+    },
+    {
+      "frame_index": 406,
+      "det": 927,
+      "target": {
+        "track_id": 1387,
+        "frame_index": 406,
+        "cx": 1373.0,
+        "cy": 705.0,
+        "bbox_x": 1373,
+        "bbox_y": 705,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        29.5,
+        -54.5
+      ],
+      "panel_target": "#1387 · (1373.0, 705.0)",
+      "panel_dx": "29.5",
+      "panel_dy": "-54.5",
+      "panel_fps": "2.4 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=17715 · targets=2159",
+      "clip_count": 3
+    },
+    {
+      "frame_index": 407,
+      "det": 996,
+      "target": {
+        "track_id": 748,
+        "frame_index": 407,
+        "cx": 1365.0,
+        "cy": 753.0,
+        "bbox_x": 1365,
+        "bbox_y": 753,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        21.5,
+        -6.5
+      ],
+      "panel_target": "#748 · (1365.0, 753.0)",
+      "panel_dx": "21.5",
+      "panel_dy": "-6.5",
+      "panel_fps": "2.3 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=18281 · targets=2188",
+      "clip_count": 3
+    },
+    {
+      "frame_index": 408,
+      "det": 907,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 408,
+        "cx": 1339.0,
+        "cy": 757.0,
+        "bbox_x": 1339,
+        "bbox_y": 757,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -4.5,
+        -2.5
+      ],
+      "panel_target": "#1418 · (1339.0, 757.0)",
+      "panel_dx": "-4.5",
+      "panel_dy": "-2.5",
+      "panel_fps": "2.3 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=18811 · targets=2214",
+      "clip_count": 4
+    },
+    {
+      "frame_index": 409,
+      "det": 929,
+      "target": {
+        "track_id": 1298,
+        "frame_index": 409,
+        "cx": 1295.0,
+        "cy": 784.524,
+        "bbox_x": 1295,
+        "bbox_y": 784,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2218
+      },
+      "delta": [
+        -48.5,
+        25.024
+      ],
+      "panel_target": "#1298 · (1295.0, 784.5)",
+      "panel_dx": "-48.5",
+      "panel_dy": "25.0",
+      "panel_fps": "2.3 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=19333 · targets=2238",
+      "clip_count": 4
+    },
+    {
+      "frame_index": 410,
+      "det": 931,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 410,
+        "cx": 1343.0,
+        "cy": 759.0,
+        "bbox_x": 1343,
+        "bbox_y": 759,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -0.5,
+        -0.5
+      ],
+      "panel_target": "#1418 · (1343.0, 759.0)",
+      "panel_dx": "-0.5",
+      "panel_dy": "-0.5",
+      "panel_fps": "2.2 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=19858 · targets=2264",
+      "clip_count": 4
+    },
+    {
+      "frame_index": 411,
+      "det": 962,
+      "target": {
+        "track_id": 1298,
+        "frame_index": 411,
+        "cx": 1331.0,
+        "cy": 749.0,
+        "bbox_x": 1331,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -12.5,
+        -10.5
+      ],
+      "panel_target": "#1298 · (1331.0, 749.0)",
+      "panel_dx": "-12.5",
+      "panel_dy": "-10.5",
+      "panel_fps": "2.2 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=20408 · targets=2294",
+      "clip_count": 4
+    },
+    {
+      "frame_index": 412,
+      "det": 969,
+      "target": {
+        "track_id": 1012,
+        "frame_index": 412,
+        "cx": 1353.0,
+        "cy": 743.0,
+        "bbox_x": 1353,
+        "bbox_y": 743,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        9.5,
+        -16.5
+      ],
+      "panel_target": "#1012 · (1353.0, 743.0)",
+      "panel_dx": "9.5",
+      "panel_dy": "-16.5",
+      "panel_fps": "2.2 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=20977 · targets=2327",
+      "clip_count": 4
+    },
+    {
+      "frame_index": 413,
+      "det": 961,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 413,
+        "cx": 1347.0,
+        "cy": 771.0,
+        "bbox_x": 1347,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        3.5,
+        11.5
+      ],
+      "panel_target": "#1418 · (1347.0, 771.0)",
+      "panel_dx": "3.5",
+      "panel_dy": "11.5",
+      "panel_fps": "2.2 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=21545 · targets=2359",
+      "clip_count": 4
+    },
+    {
+      "frame_index": 414,
+      "det": 918,
+      "target": {
+        "track_id": 1012,
+        "frame_index": 414,
+        "cx": 1329.0,
+        "cy": 763.0,
+        "bbox_x": 1329,
+        "bbox_y": 763,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        -14.5,
+        3.5
+      ],
+      "panel_target": "#1012 · (1329.0, 763.0)",
+      "panel_dx": "-14.5",
+      "panel_dy": "3.5",
+      "panel_fps": "2.2 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=22091 · targets=2390",
+      "clip_count": 4
+    },
+    {
+      "frame_index": 415,
+      "det": 930,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 415,
+        "cx": 1341.0,
+        "cy": 772.0,
+        "bbox_x": 1341,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2023
+      },
+      "delta": [
+        -2.5,
+        12.5
+      ],
+      "panel_target": "#1418 · (1341.0, 772.0)",
+      "panel_dx": "-2.5",
+      "panel_dy": "12.5",
+      "panel_fps": "2.2 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=22644 · targets=2418",
+      "clip_count": 4
+    },
+    {
+      "frame_index": 416,
+      "det": 1041,
+      "target": {
+        "track_id": 2450,
+        "frame_index": 416,
+        "cx": 1303.0,
+        "cy": 717.0,
+        "bbox_x": 1303,
+        "bbox_y": 717,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -40.5,
+        -42.5
+      ],
+      "panel_target": "#2450 · (1303.0, 717.0)",
+      "panel_dx": "-40.5",
+      "panel_dy": "-42.5",
+      "panel_fps": "2.1 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=23250 · targets=2452",
+      "clip_count": 5
+    },
+    {
+      "frame_index": 417,
+      "det": 1007,
+      "target": {
+        "track_id": 1012,
+        "frame_index": 417,
+        "cx": 1333.0,
+        "cy": 803.0,
+        "bbox_x": 1333,
+        "bbox_y": 803,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -10.5,
+        43.5
+      ],
+      "panel_target": "#1012 · (1333.0, 803.0)",
+      "panel_dx": "-10.5",
+      "panel_dy": "43.5",
+      "panel_fps": "2.1 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=23837 · targets=2488",
+      "clip_count": 5
+    },
+    {
+      "frame_index": 418,
+      "det": 941,
+      "target": {
+        "track_id": 1889,
+        "frame_index": 418,
+        "cx": 1321.0,
+        "cy": 761.0,
+        "bbox_x": 1321,
+        "bbox_y": 761,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        -22.5,
+        1.5
+      ],
+      "panel_target": "#1889 · (1321.0, 761.0)",
+      "panel_dx": "-22.5",
+      "panel_dy": "1.5",
+      "panel_fps": "2.1 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=24395 · targets=2523",
+      "clip_count": 5
+    },
+    {
+      "frame_index": 419,
+      "det": 905,
+      "target": {
+        "track_id": 581,
+        "frame_index": 419,
+        "cx": 1305.0,
+        "cy": 749.0,
+        "bbox_x": 1305,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        -38.5,
+        -10.5
+      ],
+      "panel_target": "#581 · (1305.0, 749.0)",
+      "panel_dx": "-38.5",
+      "panel_dy": "-10.5",
+      "panel_fps": "2.1 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=24953 · targets=2551",
+      "clip_count": 5
+    },
+    {
+      "frame_index": 420,
+      "det": 1000,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 420,
+        "cx": 1345.0,
+        "cy": 769.0,
+        "bbox_x": 1345,
+        "bbox_y": 769,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        1.5,
+        9.5
+      ],
+      "panel_target": "#1418 · (1345.0, 769.0)",
+      "panel_dx": "1.5",
+      "panel_dy": "9.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=25541 · targets=2582",
+      "clip_count": 5
+    },
+    {
+      "frame_index": 421,
+      "det": 925,
+      "target": {
+        "track_id": 1024,
+        "frame_index": 421,
+        "cx": 1297.0,
+        "cy": 723.0,
+        "bbox_x": 1297,
+        "bbox_y": 723,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -46.5,
+        -36.5
+      ],
+      "panel_target": "#1024 · (1297.0, 723.0)",
+      "panel_dx": "-46.5",
+      "panel_dy": "-36.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=26099 · targets=2602",
+      "clip_count": 5
+    },
+    {
+      "frame_index": 422,
+      "det": 906,
+      "target": {
+        "track_id": 1995,
+        "frame_index": 422,
+        "cx": 1345.0,
+        "cy": 759.0,
+        "bbox_x": 1345,
+        "bbox_y": 759,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        1.5,
+        -0.5
+      ],
+      "panel_target": "#1995 · (1345.0, 759.0)",
+      "panel_dx": "1.5",
+      "panel_dy": "-0.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=26666 · targets=2624",
+      "clip_count": 5
+    },
+    {
+      "frame_index": 423,
+      "det": 974,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 423,
+        "cx": 1337.0,
+        "cy": 775.0,
+        "bbox_x": 1337,
+        "bbox_y": 775,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -6.5,
+        15.5
+      ],
+      "panel_target": "#1418 · (1337.0, 775.0)",
+      "panel_dx": "-6.5",
+      "panel_dy": "15.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=27264 · targets=2647",
+      "clip_count": 5
+    },
+    {
+      "frame_index": 424,
+      "det": 936,
+      "target": {
+        "track_id": 1995,
+        "frame_index": 424,
+        "cx": 1363.0,
+        "cy": 733.0,
+        "bbox_x": 1363,
+        "bbox_y": 733,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        19.5,
+        -26.5
+      ],
+      "panel_target": "#1995 · (1363.0, 733.0)",
+      "panel_dx": "19.5",
+      "panel_dy": "-26.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=27831 · targets=2679",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 425,
+      "det": 916,
+      "target": {
+        "track_id": 2225,
+        "frame_index": 425,
+        "cx": 1369.0,
+        "cy": 767.0,
+        "bbox_x": 1369,
+        "bbox_y": 767,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        25.5,
+        7.5
+      ],
+      "panel_target": "#2225 · (1369.0, 767.0)",
+      "panel_dx": "25.5",
+      "panel_dy": "7.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=28380 · targets=2702",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 426,
+      "det": 991,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 426,
+        "cx": 1319.0,
+        "cy": 771.0,
+        "bbox_x": 1319,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        -24.5,
+        11.5
+      ],
+      "panel_target": "#1418 · (1319.0, 771.0)",
+      "panel_dx": "-24.5",
+      "panel_dy": "11.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=28979 · targets=2730",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 427,
+      "det": 922,
+      "target": {
+        "track_id": 529,
+        "frame_index": 427,
+        "cx": 1355.0,
+        "cy": 767.0,
+        "bbox_x": 1355,
+        "bbox_y": 767,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        11.5,
+        7.5
+      ],
+      "panel_target": "#529 · (1355.0, 767.0)",
+      "panel_dx": "11.5",
+      "panel_dy": "7.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=29529 · targets=2751",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 428,
+      "det": 943,
+      "target": {
+        "track_id": 1207,
+        "frame_index": 428,
+        "cx": 1341.0,
+        "cy": 755.0,
+        "bbox_x": 1341,
+        "bbox_y": 755,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -2.5,
+        -4.5
+      ],
+      "panel_target": "#1207 · (1341.0, 755.0)",
+      "panel_dx": "-2.5",
+      "panel_dy": "-4.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=30109 · targets=2794",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 429,
+      "det": 978,
+      "target": {
+        "track_id": 1207,
+        "frame_index": 429,
+        "cx": 1319.0,
+        "cy": 761.0,
+        "bbox_x": 1319,
+        "bbox_y": 761,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -24.5,
+        1.5
+      ],
+      "panel_target": "#1207 · (1319.0, 761.0)",
+      "panel_dx": "-24.5",
+      "panel_dy": "1.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=30684 · targets=2818",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 430,
+      "det": 1012,
+      "target": {
+        "track_id": 1983,
+        "frame_index": 430,
+        "cx": 1357.0,
+        "cy": 783.0,
+        "bbox_x": 1357,
+        "bbox_y": 783,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        13.5,
+        23.5
+      ],
+      "panel_target": "#1983 · (1357.0, 783.0)",
+      "panel_dx": "13.5",
+      "panel_dy": "23.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=31305 · targets=2854",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 431,
+      "det": 971,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 431,
+        "cx": 1317.0,
+        "cy": 759.984,
+        "bbox_x": 1317,
+        "bbox_y": 759,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2116
+      },
+      "delta": [
+        -26.5,
+        0.4840000000000373
+      ],
+      "panel_target": "#1418 · (1317.0, 760.0)",
+      "panel_dx": "-26.5",
+      "panel_dy": "0.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=31894 · targets=2876",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 432,
+      "det": 1026,
+      "target": {
+        "track_id": 1142,
+        "frame_index": 432,
+        "cx": 1323.0,
+        "cy": 747.0,
+        "bbox_x": 1323,
+        "bbox_y": 747,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -20.5,
+        -12.5
+      ],
+      "panel_target": "#1142 · (1323.0, 747.0)",
+      "panel_dx": "-20.5",
+      "panel_dy": "-12.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=32517 · targets=2907",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 433,
+      "det": 958,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 433,
+        "cx": 1313.0,
+        "cy": 755.0,
+        "bbox_x": 1313,
+        "bbox_y": 755,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2393
+      },
+      "delta": [
+        -30.5,
+        -4.5
+      ],
+      "panel_target": "#1418 · (1313.0, 755.0)",
+      "panel_dx": "-30.5",
+      "panel_dy": "-4.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=33102 · targets=2922",
+      "clip_count": 6
+    },
+    {
+      "frame_index": 434,
+      "det": 943,
+      "target": {
+        "track_id": 1418,
+        "frame_index": 434,
+        "cx": 1303.0,
+        "cy": 749.0,
+        "bbox_x": 1303,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2122
+      },
+      "delta": [
+        -40.5,
+        -10.5
+      ],
+      "panel_target": "#1418 · (1303.0, 749.0)",
+      "panel_dx": "-40.5",
+      "panel_dy": "-10.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=33680 · targets=2958",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 435,
+      "det": 992,
+      "target": {
+        "track_id": 2961,
+        "frame_index": 435,
+        "cx": 1373.0,
+        "cy": 743.0,
+        "bbox_x": 1373,
+        "bbox_y": 743,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        29.5,
+        -16.5
+      ],
+      "panel_target": "#2961 · (1373.0, 743.0)",
+      "panel_dx": "29.5",
+      "panel_dy": "-16.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=34283 · targets=2983",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 436,
+      "det": 984,
+      "target": {
+        "track_id": 1586,
+        "frame_index": 436,
+        "cx": 1343.0,
+        "cy": 811.0,
+        "bbox_x": 1343,
+        "bbox_y": 811,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        -0.5,
+        51.5
+      ],
+      "panel_target": "#1586 · (1343.0, 811.0)",
+      "panel_dx": "-0.5",
+      "panel_dy": "51.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=34864 · targets=3020",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 437,
+      "det": 876,
+      "target": {
+        "track_id": 1983,
+        "frame_index": 437,
+        "cx": 1315.0,
+        "cy": 811.0,
+        "bbox_x": 1315,
+        "bbox_y": 811,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        -28.5,
+        51.5
+      ],
+      "panel_target": "#1983 · (1315.0, 811.0)",
+      "panel_dx": "-28.5",
+      "panel_dy": "51.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=35379 · targets=3040",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 438,
+      "det": 923,
+      "target": {
+        "track_id": 798,
+        "frame_index": 438,
+        "cx": 1355.0,
+        "cy": 775.0,
+        "bbox_x": 1355,
+        "bbox_y": 775,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        11.5,
+        15.5
+      ],
+      "panel_target": "#798 · (1355.0, 775.0)",
+      "panel_dx": "11.5",
+      "panel_dy": "15.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=35940 · targets=3064",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 439,
+      "det": 960,
+      "target": {
+        "track_id": 1342,
+        "frame_index": 439,
+        "cx": 1329.0,
+        "cy": 779.0,
+        "bbox_x": 1329,
+        "bbox_y": 779,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        -14.5,
+        19.5
+      ],
+      "panel_target": "#1342 · (1329.0, 779.0)",
+      "panel_dx": "-14.5",
+      "panel_dy": "19.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=36511 · targets=3088",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 440,
+      "det": 994,
+      "target": {
+        "track_id": 2961,
+        "frame_index": 440,
+        "cx": 1353.0,
+        "cy": 753.0,
+        "bbox_x": 1353,
+        "bbox_y": 753,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        9.5,
+        -6.5
+      ],
+      "panel_target": "#2961 · (1353.0, 753.0)",
+      "panel_dx": "9.5",
+      "panel_dy": "-6.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=37122 · targets=3120",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 441,
+      "det": 917,
+      "target": {
+        "track_id": 1342,
+        "frame_index": 441,
+        "cx": 1349.0,
+        "cy": 811.0,
+        "bbox_x": 1349,
+        "bbox_y": 811,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        5.5,
+        51.5
+      ],
+      "panel_target": "#1342 · (1349.0, 811.0)",
+      "panel_dx": "5.5",
+      "panel_dy": "51.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=37664 · targets=3153",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 442,
+      "det": 972,
+      "target": {
+        "track_id": 2540,
+        "frame_index": 442,
+        "cx": 1365.0,
+        "cy": 803.0,
+        "bbox_x": 1365,
+        "bbox_y": 803,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        21.5,
+        43.5
+      ],
+      "panel_target": "#2540 · (1365.0, 803.0)",
+      "panel_dx": "21.5",
+      "panel_dy": "43.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=38258 · targets=3185",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 443,
+      "det": 889,
+      "target": {
+        "track_id": 1818,
+        "frame_index": 443,
+        "cx": 1341.0,
+        "cy": 727.0,
+        "bbox_x": 1341,
+        "bbox_y": 727,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -2.5,
+        -32.5
+      ],
+      "panel_target": "#1818 · (1341.0, 727.0)",
+      "panel_dx": "-2.5",
+      "panel_dy": "-32.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=38814 · targets=3206",
+      "clip_count": 7
+    },
+    {
+      "frame_index": 444,
+      "det": 974,
+      "target": {
+        "track_id": 2961,
+        "frame_index": 444,
+        "cx": 1331.0,
+        "cy": 775.0,
+        "bbox_x": 1331,
+        "bbox_y": 775,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -12.5,
+        15.5
+      ],
+      "panel_target": "#2961 · (1331.0, 775.0)",
+      "panel_dx": "-12.5",
+      "panel_dy": "15.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=39411 · targets=3227",
+      "clip_count": 8
+    },
+    {
+      "frame_index": 446,
+      "det": 904,
+      "target": {
+        "track_id": 2904,
+        "frame_index": 446,
+        "cx": 1329.0,
+        "cy": 765.0,
+        "bbox_x": 1329,
+        "bbox_y": 765,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        -14.5,
+        5.5
+      ],
+      "panel_target": "#2904 · (1329.0, 765.0)",
+      "panel_dx": "-14.5",
+      "panel_dy": "5.5",
+      "panel_fps": "2.7 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=40562 · targets=3277",
+      "clip_count": 8
+    },
+    {
+      "frame_index": 447,
+      "det": 901,
+      "target": {
+        "track_id": 569,
+        "frame_index": 447,
+        "cx": 1345.0,
+        "cy": 687.0,
+        "bbox_x": 1345,
+        "bbox_y": 687,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        1.5,
+        -72.5
+      ],
+      "panel_target": "#569 · (1345.0, 687.0)",
+      "panel_dx": "1.5",
+      "panel_dy": "-72.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=41107 · targets=3300",
+      "clip_count": 8
+    },
+    {
+      "frame_index": 448,
+      "det": 927,
+      "target": {
+        "track_id": 2179,
+        "frame_index": 448,
+        "cx": 1409.0,
+        "cy": 763.0,
+        "bbox_x": 1409,
+        "bbox_y": 763,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        65.5,
+        3.5
+      ],
+      "panel_target": "#2179 · (1409.0, 763.0)",
+      "panel_dx": "65.5",
+      "panel_dy": "3.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=41674 · targets=3334",
+      "clip_count": 8
+    },
+    {
+      "frame_index": 449,
+      "det": 882,
+      "target": {
+        "track_id": 2904,
+        "frame_index": 449,
+        "cx": 1327.0,
+        "cy": 799.0,
+        "bbox_x": 1327,
+        "bbox_y": 799,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -16.5,
+        39.5
+      ],
+      "panel_target": "#2904 · (1327.0, 799.0)",
+      "panel_dx": "-16.5",
+      "panel_dy": "39.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=42224 · targets=3361",
+      "clip_count": 8
+    },
+    {
+      "frame_index": 450,
+      "det": 932,
+      "target": {
+        "track_id": 569,
+        "frame_index": 450,
+        "cx": 1369.0,
+        "cy": 689.0,
+        "bbox_x": 1369,
+        "bbox_y": 689,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        25.5,
+        -70.5
+      ],
+      "panel_target": "#569 · (1369.0, 689.0)",
+      "panel_dx": "25.5",
+      "panel_dy": "-70.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=42781 · targets=3382",
+      "clip_count": 8
+    },
+    {
+      "frame_index": 451,
+      "det": 924,
+      "target": {
+        "track_id": 1663,
+        "frame_index": 451,
+        "cx": 1395.0,
+        "cy": 755.0,
+        "bbox_x": 1395,
+        "bbox_y": 755,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        51.5,
+        -4.5
+      ],
+      "panel_target": "#1663 · (1395.0, 755.0)",
+      "panel_dx": "51.5",
+      "panel_dy": "-4.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=43344 · targets=3408",
+      "clip_count": 8
+    },
+    {
+      "frame_index": 452,
+      "det": 940,
+      "target": {
+        "track_id": 1472,
+        "frame_index": 452,
+        "cx": 1321.0,
+        "cy": 765.0,
+        "bbox_x": 1321,
+        "bbox_y": 765,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -22.5,
+        5.5
+      ],
+      "panel_target": "#1472 · (1321.0, 765.0)",
+      "panel_dx": "-22.5",
+      "panel_dy": "5.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=43919 · targets=3444",
+      "clip_count": 8
+    },
+    {
+      "frame_index": 453,
+      "det": 969,
+      "target": {
+        "track_id": 2898,
+        "frame_index": 453,
+        "cx": 1341.0,
+        "cy": 729.0,
+        "bbox_x": 1341,
+        "bbox_y": 729,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        -2.5,
+        -30.5
+      ],
+      "panel_target": "#2898 · (1341.0, 729.0)",
+      "panel_dx": "-2.5",
+      "panel_dy": "-30.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=44495 · targets=3470",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 454,
+      "det": 915,
+      "target": {
+        "track_id": 3358,
+        "frame_index": 454,
+        "cx": 1367.0,
+        "cy": 773.0,
+        "bbox_x": 1367,
+        "bbox_y": 773,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        23.5,
+        13.5
+      ],
+      "panel_target": "#3358 · (1367.0, 773.0)",
+      "panel_dx": "23.5",
+      "panel_dy": "13.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=45046 · targets=3498",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 455,
+      "det": 956,
+      "target": {
+        "track_id": 457,
+        "frame_index": 455,
+        "cx": 1323.0,
+        "cy": 747.488,
+        "bbox_x": 1323,
+        "bbox_y": 747,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2116
+      },
+      "delta": [
+        -20.5,
+        -12.011999999999944
+      ],
+      "panel_target": "#457 · (1323.0, 747.5)",
+      "panel_dx": "-20.5",
+      "panel_dy": "-12.0",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=45638 · targets=3529",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 456,
+      "det": 924,
+      "target": {
+        "track_id": 3358,
+        "frame_index": 456,
+        "cx": 1361.0,
+        "cy": 763.0,
+        "bbox_x": 1361,
+        "bbox_y": 763,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        17.5,
+        3.5
+      ],
+      "panel_target": "#3358 · (1361.0, 763.0)",
+      "panel_dx": "17.5",
+      "panel_dy": "3.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=46195 · targets=3547",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 457,
+      "det": 926,
+      "target": {
+        "track_id": 3358,
+        "frame_index": 457,
+        "cx": 1355.0,
+        "cy": 751.0,
+        "bbox_x": 1355,
+        "bbox_y": 751,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        11.5,
+        -8.5
+      ],
+      "panel_target": "#3358 · (1355.0, 751.0)",
+      "panel_dx": "11.5",
+      "panel_dy": "-8.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=46737 · targets=3567",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 458,
+      "det": 936,
+      "target": {
+        "track_id": 833,
+        "frame_index": 458,
+        "cx": 1327.0,
+        "cy": 683.0,
+        "bbox_x": 1327,
+        "bbox_y": 683,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        -16.5,
+        -76.5
+      ],
+      "panel_target": "#833 · (1327.0, 683.0)",
+      "panel_dx": "-16.5",
+      "panel_dy": "-76.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=47316 · targets=3606",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 459,
+      "det": 994,
+      "target": {
+        "track_id": 2497,
+        "frame_index": 459,
+        "cx": 1349.0,
+        "cy": 797.0,
+        "bbox_x": 1349,
+        "bbox_y": 797,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        5.5,
+        37.5
+      ],
+      "panel_target": "#2497 · (1349.0, 797.0)",
+      "panel_dx": "5.5",
+      "panel_dy": "37.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=47906 · targets=3635",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 460,
+      "det": 947,
+      "target": {
+        "track_id": 3426,
+        "frame_index": 460,
+        "cx": 1339.0,
+        "cy": 745.0,
+        "bbox_x": 1339,
+        "bbox_y": 745,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -4.5,
+        -14.5
+      ],
+      "panel_target": "#3426 · (1339.0, 745.0)",
+      "panel_dx": "-4.5",
+      "panel_dy": "-14.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=48478 · targets=3664",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 461,
+      "det": 941,
+      "target": {
+        "track_id": 1472,
+        "frame_index": 461,
+        "cx": 1301.0,
+        "cy": 781.0,
+        "bbox_x": 1301,
+        "bbox_y": 781,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -42.5,
+        21.5
+      ],
+      "panel_target": "#1472 · (1301.0, 781.0)",
+      "panel_dx": "-42.5",
+      "panel_dy": "21.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=49057 · targets=3687",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 462,
+      "det": 917,
+      "target": {
+        "track_id": 3223,
+        "frame_index": 462,
+        "cx": 1387.0,
+        "cy": 771.0,
+        "bbox_x": 1387,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        43.5,
+        11.5
+      ],
+      "panel_target": "#3223 · (1387.0, 771.0)",
+      "panel_dx": "43.5",
+      "panel_dy": "11.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=49615 · targets=3709",
+      "clip_count": 9
+    },
+    {
+      "frame_index": 463,
+      "det": 918,
+      "target": {
+        "track_id": 3223,
+        "frame_index": 463,
+        "cx": 1393.0,
+        "cy": 799.0,
+        "bbox_x": 1393,
+        "bbox_y": 799,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        49.5,
+        39.5
+      ],
+      "panel_target": "#3223 · (1393.0, 799.0)",
+      "panel_dx": "49.5",
+      "panel_dy": "39.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=50182 · targets=3731",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 464,
+      "det": 900,
+      "target": {
+        "track_id": 2908,
+        "frame_index": 464,
+        "cx": 1341.0,
+        "cy": 743.0,
+        "bbox_x": 1341,
+        "bbox_y": 743,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -2.5,
+        -16.5
+      ],
+      "panel_target": "#2908 · (1341.0, 743.0)",
+      "panel_dx": "-2.5",
+      "panel_dy": "-16.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=50732 · targets=3747",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 465,
+      "det": 944,
+      "target": {
+        "track_id": 3426,
+        "frame_index": 465,
+        "cx": 1308.767,
+        "cy": 749.022,
+        "bbox_x": 1308,
+        "bbox_y": 748,
+        "bbox_w": 2,
+        "bbox_h": 3,
+        "area": 4,
+        "score": 0.2399
+      },
+      "delta": [
+        -34.73299999999995,
+        -10.477999999999952
+      ],
+      "panel_target": "#3426 · (1308.8, 749.0)",
+      "panel_dx": "-34.7",
+      "panel_dy": "-10.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=51308 · targets=3763",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 466,
+      "det": 958,
+      "target": {
+        "track_id": 3382,
+        "frame_index": 466,
+        "cx": 1313.0,
+        "cy": 815.0,
+        "bbox_x": 1313,
+        "bbox_y": 815,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -30.5,
+        55.5
+      ],
+      "panel_target": "#3382 · (1313.0, 815.0)",
+      "panel_dx": "-30.5",
+      "panel_dy": "55.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=51878 · targets=3791",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 467,
+      "det": 970,
+      "target": {
+        "track_id": 3798,
+        "frame_index": 467,
+        "cx": 1355.0,
+        "cy": 804.5,
+        "bbox_x": 1355,
+        "bbox_y": 804,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2012
+      },
+      "delta": [
+        11.5,
+        45.0
+      ],
+      "panel_target": "#3798 · (1355.0, 804.5)",
+      "panel_dx": "11.5",
+      "panel_dy": "45.0",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=52465 · targets=3840",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 468,
+      "det": 923,
+      "target": {
+        "track_id": 949,
+        "frame_index": 468,
+        "cx": 1315.0,
+        "cy": 765.0,
+        "bbox_x": 1315,
+        "bbox_y": 765,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -28.5,
+        5.5
+      ],
+      "panel_target": "#949 · (1315.0, 765.0)",
+      "panel_dx": "-28.5",
+      "panel_dy": "5.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=53035 · targets=3868",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 469,
+      "det": 957,
+      "target": {
+        "track_id": 2908,
+        "frame_index": 469,
+        "cx": 1355.0,
+        "cy": 757.0,
+        "bbox_x": 1355,
+        "bbox_y": 757,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        11.5,
+        -2.5
+      ],
+      "panel_target": "#2908 · (1355.0, 757.0)",
+      "panel_dx": "11.5",
+      "panel_dy": "-2.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=53606 · targets=3891",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 470,
+      "det": 892,
+      "target": {
+        "track_id": 3382,
+        "frame_index": 470,
+        "cx": 1343.0,
+        "cy": 813.0,
+        "bbox_x": 1343,
+        "bbox_y": 813,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        -0.5,
+        53.5
+      ],
+      "panel_target": "#3382 · (1343.0, 813.0)",
+      "panel_dx": "-0.5",
+      "panel_dy": "53.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=54164 · targets=3913",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 471,
+      "det": 935,
+      "target": {
+        "track_id": 1658,
+        "frame_index": 471,
+        "cx": 1317.0,
+        "cy": 797.0,
+        "bbox_x": 1317,
+        "bbox_y": 797,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -26.5,
+        37.5
+      ],
+      "panel_target": "#1658 · (1317.0, 797.0)",
+      "panel_dx": "-26.5",
+      "panel_dy": "37.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=54748 · targets=3934",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 472,
+      "det": 903,
+      "target": {
+        "track_id": 1658,
+        "frame_index": 472,
+        "cx": 1361.0,
+        "cy": 793.0,
+        "bbox_x": 1361,
+        "bbox_y": 793,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        17.5,
+        33.5
+      ],
+      "panel_target": "#1658 · (1361.0, 793.0)",
+      "panel_dx": "17.5",
+      "panel_dy": "33.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=55249 · targets=3954",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 473,
+      "det": 983,
+      "target": {
+        "track_id": 3937,
+        "frame_index": 473,
+        "cx": 1299.0,
+        "cy": 789.985,
+        "bbox_x": 1299,
+        "bbox_y": 789,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2111
+      },
+      "delta": [
+        -44.5,
+        30.485000000000014
+      ],
+      "panel_target": "#3937 · (1299.0, 790.0)",
+      "panel_dx": "-44.5",
+      "panel_dy": "30.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=55834 · targets=3973",
+      "clip_count": 10
+    },
+    {
+      "frame_index": 474,
+      "det": 957,
+      "target": {
+        "track_id": 1339,
+        "frame_index": 474,
+        "cx": 1281.0,
+        "cy": 797.0,
+        "bbox_x": 1281,
+        "bbox_y": 797,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -62.5,
+        37.5
+      ],
+      "panel_target": "#1339 · (1281.0, 797.0)",
+      "panel_dx": "-62.5",
+      "panel_dy": "37.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=56409 · targets=4007",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 475,
+      "det": 930,
+      "target": {
+        "track_id": 3060,
+        "frame_index": 475,
+        "cx": 1345.0,
+        "cy": 759.0,
+        "bbox_x": 1345,
+        "bbox_y": 759,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        1.5,
+        -0.5
+      ],
+      "panel_target": "#3060 · (1345.0, 759.0)",
+      "panel_dx": "1.5",
+      "panel_dy": "-0.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=56968 · targets=4034",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 476,
+      "det": 902,
+      "target": {
+        "track_id": 3834,
+        "frame_index": 476,
+        "cx": 1309.0,
+        "cy": 707.0,
+        "bbox_x": 1309,
+        "bbox_y": 707,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -34.5,
+        -52.5
+      ],
+      "panel_target": "#3834 · (1309.0, 707.0)",
+      "panel_dx": "-34.5",
+      "panel_dy": "-52.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=57531 · targets=4062",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 477,
+      "det": 944,
+      "target": {
+        "track_id": 3012,
+        "frame_index": 477,
+        "cx": 1327.0,
+        "cy": 827.0,
+        "bbox_x": 1327,
+        "bbox_y": 827,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -16.5,
+        67.5
+      ],
+      "panel_target": "#3012 · (1327.0, 827.0)",
+      "panel_dx": "-16.5",
+      "panel_dy": "67.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=58111 · targets=4096",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 478,
+      "det": 922,
+      "target": {
+        "track_id": 1339,
+        "frame_index": 478,
+        "cx": 1289.0,
+        "cy": 769.0,
+        "bbox_x": 1289,
+        "bbox_y": 769,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -54.5,
+        9.5
+      ],
+      "panel_target": "#1339 · (1289.0, 769.0)",
+      "panel_dx": "-54.5",
+      "panel_dy": "9.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=58645 · targets=4123",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 479,
+      "det": 867,
+      "target": {
+        "track_id": 3364,
+        "frame_index": 479,
+        "cx": 1273.0,
+        "cy": 739.0,
+        "bbox_x": 1273,
+        "bbox_y": 739,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -70.5,
+        -20.5
+      ],
+      "panel_target": "#3364 · (1273.0, 739.0)",
+      "panel_dx": "-70.5",
+      "panel_dy": "-20.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=59161 · targets=4147",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 480,
+      "det": 937,
+      "target": {
+        "track_id": 3834,
+        "frame_index": 480,
+        "cx": 1363.0,
+        "cy": 725.0,
+        "bbox_x": 1363,
+        "bbox_y": 725,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        19.5,
+        -34.5
+      ],
+      "panel_target": "#3834 · (1363.0, 725.0)",
+      "panel_dx": "19.5",
+      "panel_dy": "-34.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=59717 · targets=4170",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 481,
+      "det": 943,
+      "target": {
+        "track_id": 3834,
+        "frame_index": 481,
+        "cx": 1361.0,
+        "cy": 733.0,
+        "bbox_x": 1361,
+        "bbox_y": 733,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        17.5,
+        -26.5
+      ],
+      "panel_target": "#3834 · (1361.0, 733.0)",
+      "panel_dx": "17.5",
+      "panel_dy": "-26.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=60290 · targets=4201",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 482,
+      "det": 954,
+      "target": {
+        "track_id": 3012,
+        "frame_index": 482,
+        "cx": 1395.0,
+        "cy": 779.0,
+        "bbox_x": 1395,
+        "bbox_y": 779,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        51.5,
+        19.5
+      ],
+      "panel_target": "#3012 · (1395.0, 779.0)",
+      "panel_dx": "51.5",
+      "panel_dy": "19.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=60853 · targets=4224",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 483,
+      "det": 970,
+      "target": {
+        "track_id": 3926,
+        "frame_index": 483,
+        "cx": 1333.0,
+        "cy": 757.0,
+        "bbox_x": 1333,
+        "bbox_y": 757,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -10.5,
+        -2.5
+      ],
+      "panel_target": "#3926 · (1333.0, 757.0)",
+      "panel_dx": "-10.5",
+      "panel_dy": "-2.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=61416 · targets=4263",
+      "clip_count": 11
+    },
+    {
+      "frame_index": 484,
+      "det": 954,
+      "target": {
+        "track_id": 3364,
+        "frame_index": 484,
+        "cx": 1305.0,
+        "cy": 750.001,
+        "bbox_x": 1305,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2116
+      },
+      "delta": [
+        -38.5,
+        -9.499000000000024
+      ],
+      "panel_target": "#3364 · (1305.0, 750.0)",
+      "panel_dx": "-38.5",
+      "panel_dy": "-9.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=61991 · targets=4291",
+      "clip_count": 12
+    },
+    {
+      "frame_index": 486,
+      "det": 941,
+      "target": {
+        "track_id": 3926,
+        "frame_index": 486,
+        "cx": 1355.0,
+        "cy": 779.0,
+        "bbox_x": 1355,
+        "bbox_y": 779,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        11.5,
+        19.5
+      ],
+      "panel_target": "#3926 · (1355.0, 779.0)",
+      "panel_dx": "11.5",
+      "panel_dy": "19.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=63164 · targets=4340",
+      "clip_count": 12
+    },
+    {
+      "frame_index": 487,
+      "det": 928,
+      "target": {
+        "track_id": 3065,
+        "frame_index": 487,
+        "cx": 1317.0,
+        "cy": 803.0,
+        "bbox_x": 1317,
+        "bbox_y": 803,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -26.5,
+        43.5
+      ],
+      "panel_target": "#3065 · (1317.0, 803.0)",
+      "panel_dx": "-26.5",
+      "panel_dy": "43.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=63693 · targets=4365",
+      "clip_count": 12
+    },
+    {
+      "frame_index": 488,
+      "det": 934,
+      "target": {
+        "track_id": 3586,
+        "frame_index": 488,
+        "cx": 1363.0,
+        "cy": 757.0,
+        "bbox_x": 1363,
+        "bbox_y": 757,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        19.5,
+        -2.5
+      ],
+      "panel_target": "#3586 · (1363.0, 757.0)",
+      "panel_dx": "19.5",
+      "panel_dy": "-2.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=64266 · targets=4398",
+      "clip_count": 12
+    },
+    {
+      "frame_index": 489,
+      "det": 973,
+      "target": {
+        "track_id": 3926,
+        "frame_index": 489,
+        "cx": 1383.0,
+        "cy": 791.0,
+        "bbox_x": 1383,
+        "bbox_y": 791,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        39.5,
+        31.5
+      ],
+      "panel_target": "#3926 · (1383.0, 791.0)",
+      "panel_dx": "39.5",
+      "panel_dy": "31.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=64838 · targets=4428",
+      "clip_count": 12
+    },
+    {
+      "frame_index": 490,
+      "det": 949,
+      "target": {
+        "track_id": 2212,
+        "frame_index": 490,
+        "cx": 1363.0,
+        "cy": 757.0,
+        "bbox_x": 1363,
+        "bbox_y": 757,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        19.5,
+        -2.5
+      ],
+      "panel_target": "#2212 · (1363.0, 757.0)",
+      "panel_dx": "19.5",
+      "panel_dy": "-2.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=65400 · targets=4460",
+      "clip_count": 12
+    },
+    {
+      "frame_index": 491,
+      "det": 893,
+      "target": {
+        "track_id": 4204,
+        "frame_index": 491,
+        "cx": 1335.0,
+        "cy": 703.0,
+        "bbox_x": 1335,
+        "bbox_y": 703,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -8.5,
+        -56.5
+      ],
+      "panel_target": "#4204 · (1335.0, 703.0)",
+      "panel_dx": "-8.5",
+      "panel_dy": "-56.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=65934 · targets=4478",
+      "clip_count": 12
+    },
+    {
+      "frame_index": 492,
+      "det": 916,
+      "target": {
+        "track_id": 4006,
+        "frame_index": 492,
+        "cx": 1325.0,
+        "cy": 755.0,
+        "bbox_x": 1325,
+        "bbox_y": 755,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -18.5,
+        -4.5
+      ],
+      "panel_target": "#4006 · (1325.0, 755.0)",
+      "panel_dx": "-18.5",
+      "panel_dy": "-4.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=66496 · targets=4503",
+      "clip_count": 12
+    },
+    {
+      "frame_index": 493,
+      "det": 920,
+      "target": {
+        "track_id": 4006,
+        "frame_index": 493,
+        "cx": 1337.0,
+        "cy": 743.0,
+        "bbox_x": 1337,
+        "bbox_y": 743,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        -6.5,
+        -16.5
+      ],
+      "panel_target": "#4006 · (1337.0, 743.0)",
+      "panel_dx": "-6.5",
+      "panel_dy": "-16.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=67053 · targets=4532",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 494,
+      "det": 939,
+      "target": {
+        "track_id": 4257,
+        "frame_index": 494,
+        "cx": 1319.0,
+        "cy": 715.0,
+        "bbox_x": 1319,
+        "bbox_y": 715,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -24.5,
+        -44.5
+      ],
+      "panel_target": "#4257 · (1319.0, 715.0)",
+      "panel_dx": "-24.5",
+      "panel_dy": "-44.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=67612 · targets=4561",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 495,
+      "det": 943,
+      "target": {
+        "track_id": 4257,
+        "frame_index": 495,
+        "cx": 1309.0,
+        "cy": 739.0,
+        "bbox_x": 1309,
+        "bbox_y": 739,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -34.5,
+        -20.5
+      ],
+      "panel_target": "#4257 · (1309.0, 739.0)",
+      "panel_dx": "-34.5",
+      "panel_dy": "-20.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=68201 · targets=4589",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 496,
+      "det": 935,
+      "target": {
+        "track_id": 4093,
+        "frame_index": 496,
+        "cx": 1327.0,
+        "cy": 785.0,
+        "bbox_x": 1327,
+        "bbox_y": 785,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        -16.5,
+        25.5
+      ],
+      "panel_target": "#4093 · (1327.0, 785.0)",
+      "panel_dx": "-16.5",
+      "panel_dy": "25.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=68776 · targets=4614",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 497,
+      "det": 914,
+      "target": {
+        "track_id": 4257,
+        "frame_index": 497,
+        "cx": 1287.0,
+        "cy": 803.0,
+        "bbox_x": 1287,
+        "bbox_y": 803,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        -56.5,
+        43.5
+      ],
+      "panel_target": "#4257 · (1287.0, 803.0)",
+      "panel_dx": "-56.5",
+      "panel_dy": "43.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=69317 · targets=4646",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 498,
+      "det": 868,
+      "target": {
+        "track_id": 4093,
+        "frame_index": 498,
+        "cx": 1321.0,
+        "cy": 775.0,
+        "bbox_x": 1321,
+        "bbox_y": 775,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2122
+      },
+      "delta": [
+        -22.5,
+        15.5
+      ],
+      "panel_target": "#4093 · (1321.0, 775.0)",
+      "panel_dx": "-22.5",
+      "panel_dy": "15.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=69838 · targets=4667",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 499,
+      "det": 952,
+      "target": {
+        "track_id": 3621,
+        "frame_index": 499,
+        "cx": 1359.0,
+        "cy": 763.0,
+        "bbox_x": 1359,
+        "bbox_y": 763,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        15.5,
+        3.5
+      ],
+      "panel_target": "#3621 · (1359.0, 763.0)",
+      "panel_dx": "15.5",
+      "panel_dy": "3.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=70430 · targets=4689",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 500,
+      "det": 1010,
+      "target": {
+        "track_id": 4703,
+        "frame_index": 500,
+        "cx": 1395.0,
+        "cy": 785.0,
+        "bbox_x": 1395,
+        "bbox_y": 785,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2206
+      },
+      "delta": [
+        51.5,
+        25.5
+      ],
+      "panel_target": "#4703 · (1395.0, 785.0)",
+      "panel_dx": "51.5",
+      "panel_dy": "25.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=71017 · targets=4713",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 501,
+      "det": 935,
+      "target": {
+        "track_id": 4093,
+        "frame_index": 501,
+        "cx": 1345.0,
+        "cy": 739.0,
+        "bbox_x": 1345,
+        "bbox_y": 739,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        1.5,
+        -20.5
+      ],
+      "panel_target": "#4093 · (1345.0, 739.0)",
+      "panel_dx": "1.5",
+      "panel_dy": "-20.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=71557 · targets=4743",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 502,
+      "det": 911,
+      "target": {
+        "track_id": 3621,
+        "frame_index": 502,
+        "cx": 1339.0,
+        "cy": 787.0,
+        "bbox_x": 1339,
+        "bbox_y": 787,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -4.5,
+        27.5
+      ],
+      "panel_target": "#3621 · (1339.0, 787.0)",
+      "panel_dx": "-4.5",
+      "panel_dy": "27.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=72106 · targets=4769",
+      "clip_count": 13
+    },
+    {
+      "frame_index": 503,
+      "det": 951,
+      "target": {
+        "track_id": 2429,
+        "frame_index": 503,
+        "cx": 1341.0,
+        "cy": 755.0,
+        "bbox_x": 1341,
+        "bbox_y": 755,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -2.5,
+        -4.5
+      ],
+      "panel_target": "#2429 · (1341.0, 755.0)",
+      "panel_dx": "-2.5",
+      "panel_dy": "-4.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=72685 · targets=4798",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 504,
+      "det": 940,
+      "target": {
+        "track_id": 3743,
+        "frame_index": 504,
+        "cx": 1341.0,
+        "cy": 781.0,
+        "bbox_x": 1341,
+        "bbox_y": 781,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -2.5,
+        21.5
+      ],
+      "panel_target": "#3743 · (1341.0, 781.0)",
+      "panel_dx": "-2.5",
+      "panel_dy": "21.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=73217 · targets=4829",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 505,
+      "det": 941,
+      "target": {
+        "track_id": 4703,
+        "frame_index": 505,
+        "cx": 1365.0,
+        "cy": 745.0,
+        "bbox_x": 1365,
+        "bbox_y": 745,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        21.5,
+        -14.5
+      ],
+      "panel_target": "#4703 · (1365.0, 745.0)",
+      "panel_dx": "21.5",
+      "panel_dy": "-14.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=73785 · targets=4856",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 506,
+      "det": 939,
+      "target": {
+        "track_id": 3743,
+        "frame_index": 506,
+        "cx": 1357.0,
+        "cy": 763.0,
+        "bbox_x": 1357,
+        "bbox_y": 763,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        13.5,
+        3.5
+      ],
+      "panel_target": "#3743 · (1357.0, 763.0)",
+      "panel_dx": "13.5",
+      "panel_dy": "3.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=74356 · targets=4882",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 507,
+      "det": 958,
+      "target": {
+        "track_id": 3924,
+        "frame_index": 507,
+        "cx": 1327.0,
+        "cy": 727.0,
+        "bbox_x": 1327,
+        "bbox_y": 727,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2206
+      },
+      "delta": [
+        -16.5,
+        -32.5
+      ],
+      "panel_target": "#3924 · (1327.0, 727.0)",
+      "panel_dx": "-16.5",
+      "panel_dy": "-32.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=74928 · targets=4907",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 508,
+      "det": 945,
+      "target": {
+        "track_id": 3924,
+        "frame_index": 508,
+        "cx": 1327.0,
+        "cy": 725.0,
+        "bbox_x": 1327,
+        "bbox_y": 725,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -16.5,
+        -34.5
+      ],
+      "panel_target": "#3924 · (1327.0, 725.0)",
+      "panel_dx": "-16.5",
+      "panel_dy": "-34.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=75519 · targets=4942",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 509,
+      "det": 914,
+      "target": {
+        "track_id": 4696,
+        "frame_index": 509,
+        "cx": 1383.0,
+        "cy": 775.499,
+        "bbox_x": 1383,
+        "bbox_y": 775,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2018
+      },
+      "delta": [
+        39.5,
+        15.999000000000024
+      ],
+      "panel_target": "#4696 · (1383.0, 775.5)",
+      "panel_dx": "39.5",
+      "panel_dy": "16.0",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=76069 · targets=4968",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 510,
+      "det": 873,
+      "target": {
+        "track_id": 3924,
+        "frame_index": 510,
+        "cx": 1337.0,
+        "cy": 719.0,
+        "bbox_x": 1337,
+        "bbox_y": 719,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -6.5,
+        -40.5
+      ],
+      "panel_target": "#3924 · (1337.0, 719.0)",
+      "panel_dx": "-6.5",
+      "panel_dy": "-40.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=76599 · targets=4993",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 511,
+      "det": 898,
+      "target": {
+        "track_id": 4703,
+        "frame_index": 511,
+        "cx": 1321.0,
+        "cy": 695.0,
+        "bbox_x": 1321,
+        "bbox_y": 695,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -22.5,
+        -64.5
+      ],
+      "panel_target": "#4703 · (1321.0, 695.0)",
+      "panel_dx": "-22.5",
+      "panel_dy": "-64.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=77156 · targets=5010",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 512,
+      "det": 955,
+      "target": {
+        "track_id": 3296,
+        "frame_index": 512,
+        "cx": 1391.0,
+        "cy": 771.0,
+        "bbox_x": 1391,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        47.5,
+        11.5
+      ],
+      "panel_target": "#3296 · (1391.0, 771.0)",
+      "panel_dx": "47.5",
+      "panel_dy": "11.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=77715 · targets=5031",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 513,
+      "det": 907,
+      "target": {
+        "track_id": 4606,
+        "frame_index": 513,
+        "cx": 1281.0,
+        "cy": 789.0,
+        "bbox_x": 1281,
+        "bbox_y": 789,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2111
+      },
+      "delta": [
+        -62.5,
+        29.5
+      ],
+      "panel_target": "#4606 · (1281.0, 789.0)",
+      "panel_dx": "-62.5",
+      "panel_dy": "29.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=78286 · targets=5052",
+      "clip_count": 14
+    },
+    {
+      "frame_index": 514,
+      "det": 944,
+      "target": {
+        "track_id": 3601,
+        "frame_index": 514,
+        "cx": 1323.0,
+        "cy": 757.0,
+        "bbox_x": 1323,
+        "bbox_y": 757,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -20.5,
+        -2.5
+      ],
+      "panel_target": "#3601 · (1323.0, 757.0)",
+      "panel_dx": "-20.5",
+      "panel_dy": "-2.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=78869 · targets=5075",
+      "clip_count": 15
+    },
+    {
+      "frame_index": 515,
+      "det": 915,
+      "target": {
+        "track_id": 3387,
+        "frame_index": 515,
+        "cx": 1343.0,
+        "cy": 720.0,
+        "bbox_x": 1343,
+        "bbox_y": 719,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2018
+      },
+      "delta": [
+        -0.5,
+        -39.5
+      ],
+      "panel_target": "#3387 · (1343.0, 720.0)",
+      "panel_dx": "-0.5",
+      "panel_dy": "-39.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=79421 · targets=5102",
+      "clip_count": 15
+    },
+    {
+      "frame_index": 516,
+      "det": 1006,
+      "target": {
+        "track_id": 3601,
+        "frame_index": 516,
+        "cx": 1347.0,
+        "cy": 774.0,
+        "bbox_x": 1347,
+        "bbox_y": 773,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2018
+      },
+      "delta": [
+        3.5,
+        14.5
+      ],
+      "panel_target": "#3601 · (1347.0, 774.0)",
+      "panel_dx": "3.5",
+      "panel_dy": "14.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=80032 · targets=5133",
+      "clip_count": 15
+    },
+    {
+      "frame_index": 517,
+      "det": 936,
+      "target": {
+        "track_id": 3387,
+        "frame_index": 517,
+        "cx": 1335.0,
+        "cy": 737.0,
+        "bbox_x": 1335,
+        "bbox_y": 737,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -8.5,
+        -22.5
+      ],
+      "panel_target": "#3387 · (1335.0, 737.0)",
+      "panel_dx": "-8.5",
+      "panel_dy": "-22.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=80607 · targets=5161",
+      "clip_count": 15
+    },
+    {
+      "frame_index": 518,
+      "det": 950,
+      "target": {
+        "track_id": 4959,
+        "frame_index": 518,
+        "cx": 1319.0,
+        "cy": 761.0,
+        "bbox_x": 1319,
+        "bbox_y": 761,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        -24.5,
+        1.5
+      ],
+      "panel_target": "#4959 · (1319.0, 761.0)",
+      "panel_dx": "-24.5",
+      "panel_dy": "1.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=81181 · targets=5184",
+      "clip_count": 15
+    },
+    {
+      "frame_index": 519,
+      "det": 917,
+      "target": {
+        "track_id": 3387,
+        "frame_index": 519,
+        "cx": 1313.0,
+        "cy": 759.0,
+        "bbox_x": 1313,
+        "bbox_y": 759,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -30.5,
+        -0.5
+      ],
+      "panel_target": "#3387 · (1313.0, 759.0)",
+      "panel_dx": "-30.5",
+      "panel_dy": "-0.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=81734 · targets=5206",
+      "clip_count": 15
+    },
+    {
+      "frame_index": 520,
+      "det": 880,
+      "target": {
+        "track_id": 4959,
+        "frame_index": 520,
+        "cx": 1361.0,
+        "cy": 749.0,
+        "bbox_x": 1361,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        17.5,
+        -10.5
+      ],
+      "panel_target": "#4959 · (1361.0, 749.0)",
+      "panel_dx": "17.5",
+      "panel_dy": "-10.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=82260 · targets=5228",
+      "clip_count": 15
+    },
+    {
+      "frame_index": 521,
+      "det": 921,
+      "target": {
+        "track_id": 4038,
+        "frame_index": 521,
+        "cx": 1357.0,
+        "cy": 771.0,
+        "bbox_x": 1357,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        13.5,
+        11.5
+      ],
+      "panel_target": "#4038 · (1357.0, 771.0)",
+      "panel_dx": "13.5",
+      "panel_dy": "11.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=82803 · targets=5246",
+      "clip_count": 15
+    },
+    {
+      "frame_index": 522,
+      "det": 931,
+      "target": {
+        "track_id": 4659,
+        "frame_index": 522,
+        "cx": 1313.0,
+        "cy": 735.0,
+        "bbox_x": 1313,
+        "bbox_y": 735,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -30.5,
+        -24.5
+      ],
+      "panel_target": "#4659 · (1313.0, 735.0)",
+      "panel_dx": "-30.5",
+      "panel_dy": "-24.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=83393 · targets=5281",
+      "clip_count": 15
+    },
+    {
+      "frame_index": 523,
+      "det": 962,
+      "target": {
+        "track_id": 4659,
+        "frame_index": 523,
+        "cx": 1311.0,
+        "cy": 753.0,
+        "bbox_x": 1311,
+        "bbox_y": 753,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        -32.5,
+        -6.5
+      ],
+      "panel_target": "#4659 · (1311.0, 753.0)",
+      "panel_dx": "-32.5",
+      "panel_dy": "-6.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=83970 · targets=5313",
+      "clip_count": 16
+    },
+    {
+      "frame_index": 524,
+      "det": 953,
+      "target": {
+        "track_id": 4631,
+        "frame_index": 524,
+        "cx": 1353.0,
+        "cy": 770.501,
+        "bbox_x": 1353,
+        "bbox_y": 770,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2018
+      },
+      "delta": [
+        9.5,
+        11.000999999999976
+      ],
+      "panel_target": "#4631 · (1353.0, 770.5)",
+      "panel_dx": "9.5",
+      "panel_dy": "11.0",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=84567 · targets=5343",
+      "clip_count": 16
+    },
+    {
+      "frame_index": 526,
+      "det": 904,
+      "target": {
+        "track_id": 4631,
+        "frame_index": 526,
+        "cx": 1369.0,
+        "cy": 731.0,
+        "bbox_x": 1369,
+        "bbox_y": 731,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        25.5,
+        -28.5
+      ],
+      "panel_target": "#4631 · (1369.0, 731.0)",
+      "panel_dx": "25.5",
+      "panel_dy": "-28.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=85698 · targets=5407",
+      "clip_count": 16
+    },
+    {
+      "frame_index": 527,
+      "det": 991,
+      "target": {
+        "track_id": 4840,
+        "frame_index": 527,
+        "cx": 1333.0,
+        "cy": 701.0,
+        "bbox_x": 1333,
+        "bbox_y": 701,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -10.5,
+        -58.5
+      ],
+      "panel_target": "#4840 · (1333.0, 701.0)",
+      "panel_dx": "-10.5",
+      "panel_dy": "-58.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=86293 · targets=5435",
+      "clip_count": 16
+    },
+    {
+      "frame_index": 528,
+      "det": 909,
+      "target": {
+        "track_id": 4344,
+        "frame_index": 528,
+        "cx": 1357.0,
+        "cy": 767.0,
+        "bbox_x": 1357,
+        "bbox_y": 767,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        13.5,
+        7.5
+      ],
+      "panel_target": "#4344 · (1357.0, 767.0)",
+      "panel_dx": "13.5",
+      "panel_dy": "7.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=86846 · targets=5470",
+      "clip_count": 16
+    },
+    {
+      "frame_index": 529,
+      "det": 951,
+      "target": {
+        "track_id": 5054,
+        "frame_index": 529,
+        "cx": 1375.0,
+        "cy": 731.0,
+        "bbox_x": 1375,
+        "bbox_y": 731,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        31.5,
+        -28.5
+      ],
+      "panel_target": "#5054 · (1375.0, 731.0)",
+      "panel_dx": "31.5",
+      "panel_dy": "-28.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=87435 · targets=5499",
+      "clip_count": 16
+    },
+    {
+      "frame_index": 530,
+      "det": 921,
+      "target": {
+        "track_id": 4344,
+        "frame_index": 530,
+        "cx": 1357.0,
+        "cy": 757.0,
+        "bbox_x": 1357,
+        "bbox_y": 757,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        13.5,
+        -2.5
+      ],
+      "panel_target": "#4344 · (1357.0, 757.0)",
+      "panel_dx": "13.5",
+      "panel_dy": "-2.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=87986 · targets=5524",
+      "clip_count": 16
+    },
+    {
+      "frame_index": 531,
+      "det": 989,
+      "target": {
+        "track_id": 3101,
+        "frame_index": 531,
+        "cx": 1337.0,
+        "cy": 741.0,
+        "bbox_x": 1337,
+        "bbox_y": 741,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -6.5,
+        -18.5
+      ],
+      "panel_target": "#3101 · (1337.0, 741.0)",
+      "panel_dx": "-6.5",
+      "panel_dy": "-18.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=88572 · targets=5550",
+      "clip_count": 16
+    },
+    {
+      "frame_index": 532,
+      "det": 973,
+      "target": {
+        "track_id": 3101,
+        "frame_index": 532,
+        "cx": 1345.0,
+        "cy": 745.0,
+        "bbox_x": 1345,
+        "bbox_y": 745,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        1.5,
+        -14.5
+      ],
+      "panel_target": "#3101 · (1345.0, 745.0)",
+      "panel_dx": "1.5",
+      "panel_dy": "-14.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=89159 · targets=5572",
+      "clip_count": 16
+    },
+    {
+      "frame_index": 533,
+      "det": 951,
+      "target": {
+        "track_id": 3612,
+        "frame_index": 533,
+        "cx": 1321.0,
+        "cy": 789.0,
+        "bbox_x": 1321,
+        "bbox_y": 789,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        -22.5,
+        29.5
+      ],
+      "panel_target": "#3612 · (1321.0, 789.0)",
+      "panel_dx": "-22.5",
+      "panel_dy": "29.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=89697 · targets=5598",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 534,
+      "det": 955,
+      "target": {
+        "track_id": 5302,
+        "frame_index": 534,
+        "cx": 1387.0,
+        "cy": 741.0,
+        "bbox_x": 1387,
+        "bbox_y": 741,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        43.5,
+        -18.5
+      ],
+      "panel_target": "#5302 · (1387.0, 741.0)",
+      "panel_dx": "43.5",
+      "panel_dy": "-18.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=90280 · targets=5624",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 535,
+      "det": 958,
+      "target": {
+        "track_id": 3101,
+        "frame_index": 535,
+        "cx": 1367.0,
+        "cy": 783.0,
+        "bbox_x": 1367,
+        "bbox_y": 783,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        23.5,
+        23.5
+      ],
+      "panel_target": "#3101 · (1367.0, 783.0)",
+      "panel_dx": "23.5",
+      "panel_dy": "23.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=90859 · targets=5659",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 536,
+      "det": 972,
+      "target": {
+        "track_id": 3612,
+        "frame_index": 536,
+        "cx": 1321.0,
+        "cy": 815.0,
+        "bbox_x": 1321,
+        "bbox_y": 815,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        -22.5,
+        55.5
+      ],
+      "panel_target": "#3612 · (1321.0, 815.0)",
+      "panel_dx": "-22.5",
+      "panel_dy": "55.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=91482 · targets=5684",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 537,
+      "det": 892,
+      "target": {
+        "track_id": 4159,
+        "frame_index": 537,
+        "cx": 1367.0,
+        "cy": 773.0,
+        "bbox_x": 1367,
+        "bbox_y": 773,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        23.5,
+        13.5
+      ],
+      "panel_target": "#4159 · (1367.0, 773.0)",
+      "panel_dx": "23.5",
+      "panel_dy": "13.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=92005 · targets=5713",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 538,
+      "det": 896,
+      "target": {
+        "track_id": 5302,
+        "frame_index": 538,
+        "cx": 1411.0,
+        "cy": 776.524,
+        "bbox_x": 1411,
+        "bbox_y": 776,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2212
+      },
+      "delta": [
+        67.5,
+        17.024
+      ],
+      "panel_target": "#5302 · (1411.0, 776.5)",
+      "panel_dx": "67.5",
+      "panel_dy": "17.0",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=92548 · targets=5738",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 539,
+      "det": 913,
+      "target": {
+        "track_id": 3941,
+        "frame_index": 539,
+        "cx": 1323.0,
+        "cy": 795.0,
+        "bbox_x": 1323,
+        "bbox_y": 795,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        -20.5,
+        35.5
+      ],
+      "panel_target": "#3941 · (1323.0, 795.0)",
+      "panel_dx": "-20.5",
+      "panel_dy": "35.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=93130 · targets=5764",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 540,
+      "det": 892,
+      "target": {
+        "track_id": 4159,
+        "frame_index": 540,
+        "cx": 1315.0,
+        "cy": 774.985,
+        "bbox_x": 1315,
+        "bbox_y": 774,
+        "bbox_w": 1,
+        "bbox_h": 3,
+        "area": 3,
+        "score": 0.2393
+      },
+      "delta": [
+        -28.5,
+        15.485000000000014
+      ],
+      "panel_target": "#4159 · (1315.0, 775.0)",
+      "panel_dx": "-28.5",
+      "panel_dy": "15.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=93654 · targets=5778",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 541,
+      "det": 960,
+      "target": {
+        "track_id": 5037,
+        "frame_index": 541,
+        "cx": 1369.0,
+        "cy": 771.0,
+        "bbox_x": 1369,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        25.5,
+        11.5
+      ],
+      "panel_target": "#5037 · (1369.0, 771.0)",
+      "panel_dx": "25.5",
+      "panel_dy": "11.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=94230 · targets=5795",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 542,
+      "det": 994,
+      "target": {
+        "track_id": 3327,
+        "frame_index": 542,
+        "cx": 1323.0,
+        "cy": 729.0,
+        "bbox_x": 1323,
+        "bbox_y": 729,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -20.5,
+        -30.5
+      ],
+      "panel_target": "#3327 · (1323.0, 729.0)",
+      "panel_dx": "-20.5",
+      "panel_dy": "-30.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=94813 · targets=5833",
+      "clip_count": 17
+    },
+    {
+      "frame_index": 543,
+      "det": 971,
+      "target": {
+        "track_id": 3327,
+        "frame_index": 543,
+        "cx": 1319.0,
+        "cy": 699.0,
+        "bbox_x": 1319,
+        "bbox_y": 699,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -24.5,
+        -60.5
+      ],
+      "panel_target": "#3327 · (1319.0, 699.0)",
+      "panel_dx": "-24.5",
+      "panel_dy": "-60.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=95391 · targets=5863",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 544,
+      "det": 867,
+      "target": {
+        "track_id": 5037,
+        "frame_index": 544,
+        "cx": 1353.0,
+        "cy": 765.0,
+        "bbox_x": 1353,
+        "bbox_y": 765,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        9.5,
+        5.5
+      ],
+      "panel_target": "#5037 · (1353.0, 765.0)",
+      "panel_dx": "9.5",
+      "panel_dy": "5.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=95911 · targets=5886",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 545,
+      "det": 915,
+      "target": {
+        "track_id": 5037,
+        "frame_index": 545,
+        "cx": 1345.0,
+        "cy": 761.487,
+        "bbox_x": 1345,
+        "bbox_y": 761,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2122
+      },
+      "delta": [
+        1.5,
+        1.9869999999999663
+      ],
+      "panel_target": "#5037 · (1345.0, 761.5)",
+      "panel_dx": "1.5",
+      "panel_dy": "2.0",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=96479 · targets=5911",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 546,
+      "det": 956,
+      "target": {
+        "track_id": 4792,
+        "frame_index": 546,
+        "cx": 1327.0,
+        "cy": 725.0,
+        "bbox_x": 1327,
+        "bbox_y": 725,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        -16.5,
+        -34.5
+      ],
+      "panel_target": "#4792 · (1327.0, 725.0)",
+      "panel_dx": "-16.5",
+      "panel_dy": "-34.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=97062 · targets=5937",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 547,
+      "det": 951,
+      "target": {
+        "track_id": 4941,
+        "frame_index": 547,
+        "cx": 1395.0,
+        "cy": 783.0,
+        "bbox_x": 1395,
+        "bbox_y": 783,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        51.5,
+        23.5
+      ],
+      "panel_target": "#4941 · (1395.0, 783.0)",
+      "panel_dx": "51.5",
+      "panel_dy": "23.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=97615 · targets=5970",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 548,
+      "det": 930,
+      "target": {
+        "track_id": 1341,
+        "frame_index": 548,
+        "cx": 1361.0,
+        "cy": 769.0,
+        "bbox_x": 1361,
+        "bbox_y": 769,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        17.5,
+        9.5
+      ],
+      "panel_target": "#1341 · (1361.0, 769.0)",
+      "panel_dx": "17.5",
+      "panel_dy": "9.5",
+      "panel_fps": "2.9 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=98191 · targets=5996",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 549,
+      "det": 955,
+      "target": {
+        "track_id": 4349,
+        "frame_index": 549,
+        "cx": 1317.0,
+        "cy": 715.0,
+        "bbox_x": 1317,
+        "bbox_y": 715,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -26.5,
+        -44.5
+      ],
+      "panel_target": "#4349 · (1317.0, 715.0)",
+      "panel_dx": "-26.5",
+      "panel_dy": "-44.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=98774 · targets=6021",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 550,
+      "det": 970,
+      "target": {
+        "track_id": 5037,
+        "frame_index": 550,
+        "cx": 1303.0,
+        "cy": 771.0,
+        "bbox_x": 1303,
+        "bbox_y": 771,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -40.5,
+        11.5
+      ],
+      "panel_target": "#5037 · (1303.0, 771.0)",
+      "panel_dx": "-40.5",
+      "panel_dy": "11.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=99348 · targets=6043",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 551,
+      "det": 936,
+      "target": {
+        "track_id": 4100,
+        "frame_index": 551,
+        "cx": 1363.0,
+        "cy": 765.0,
+        "bbox_x": 1363,
+        "bbox_y": 765,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        19.5,
+        5.5
+      ],
+      "panel_target": "#4100 · (1363.0, 765.0)",
+      "panel_dx": "19.5",
+      "panel_dy": "5.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=99907 · targets=6081",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 552,
+      "det": 929,
+      "target": {
+        "track_id": 5273,
+        "frame_index": 552,
+        "cx": 1331.0,
+        "cy": 793.0,
+        "bbox_x": 1331,
+        "bbox_y": 793,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2012
+      },
+      "delta": [
+        -12.5,
+        33.5
+      ],
+      "panel_target": "#5273 · (1331.0, 793.0)",
+      "panel_dx": "-12.5",
+      "panel_dy": "33.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=100463 · targets=6107",
+      "clip_count": 18
+    },
+    {
+      "frame_index": 553,
+      "det": 952,
+      "target": {
+        "track_id": 4792,
+        "frame_index": 553,
+        "cx": 1399.0,
+        "cy": 755.0,
+        "bbox_x": 1399,
+        "bbox_y": 755,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        55.5,
+        -4.5
+      ],
+      "panel_target": "#4792 · (1399.0, 755.0)",
+      "panel_dx": "55.5",
+      "panel_dy": "-4.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=101057 · targets=6132",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 554,
+      "det": 932,
+      "target": {
+        "track_id": 4227,
+        "frame_index": 554,
+        "cx": 1351.0,
+        "cy": 749.0,
+        "bbox_x": 1351,
+        "bbox_y": 749,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2023
+      },
+      "delta": [
+        7.5,
+        -10.5
+      ],
+      "panel_target": "#4227 · (1351.0, 749.0)",
+      "panel_dx": "7.5",
+      "panel_dy": "-10.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=101610 · targets=6149",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 555,
+      "det": 947,
+      "target": {
+        "track_id": 4997,
+        "frame_index": 555,
+        "cx": 1361.0,
+        "cy": 800.524,
+        "bbox_x": 1361,
+        "bbox_y": 800,
+        "bbox_w": 1,
+        "bbox_h": 2,
+        "area": 2,
+        "score": 0.2212
+      },
+      "delta": [
+        17.5,
+        41.024
+      ],
+      "panel_target": "#4997 · (1361.0, 800.5)",
+      "panel_dx": "17.5",
+      "panel_dy": "41.0",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=102180 · targets=6177",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 556,
+      "det": 921,
+      "target": {
+        "track_id": 5735,
+        "frame_index": 556,
+        "cx": 1369.0,
+        "cy": 827.0,
+        "bbox_x": 1369,
+        "bbox_y": 827,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        25.5,
+        67.5
+      ],
+      "panel_target": "#5735 · (1369.0, 827.0)",
+      "panel_dx": "25.5",
+      "panel_dy": "67.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=102730 · targets=6204",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 557,
+      "det": 890,
+      "target": {
+        "track_id": 6033,
+        "frame_index": 557,
+        "cx": 1347.0,
+        "cy": 777.0,
+        "bbox_x": 1347,
+        "bbox_y": 777,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        3.5,
+        17.5
+      ],
+      "panel_target": "#6033 · (1347.0, 777.0)",
+      "panel_dx": "3.5",
+      "panel_dy": "17.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=103266 · targets=6225",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 558,
+      "det": 937,
+      "target": {
+        "track_id": 6033,
+        "frame_index": 558,
+        "cx": 1351.0,
+        "cy": 785.0,
+        "bbox_x": 1351,
+        "bbox_y": 785,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        7.5,
+        25.5
+      ],
+      "panel_target": "#6033 · (1351.0, 785.0)",
+      "panel_dx": "7.5",
+      "panel_dy": "25.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=103844 · targets=6252",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 559,
+      "det": 910,
+      "target": {
+        "track_id": 5711,
+        "frame_index": 559,
+        "cx": 1319.0,
+        "cy": 727.0,
+        "bbox_x": 1319,
+        "bbox_y": 727,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2116
+      },
+      "delta": [
+        -24.5,
+        -32.5
+      ],
+      "panel_target": "#5711 · (1319.0, 727.0)",
+      "panel_dx": "-24.5",
+      "panel_dy": "-32.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=104387 · targets=6270",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 560,
+      "det": 962,
+      "target": {
+        "track_id": 5373,
+        "frame_index": 560,
+        "cx": 1309.0,
+        "cy": 665.0,
+        "bbox_x": 1309,
+        "bbox_y": 665,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -34.5,
+        -94.5
+      ],
+      "panel_target": "#5373 · (1309.0, 665.0)",
+      "panel_dx": "-34.5",
+      "panel_dy": "-94.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=104966 · targets=6299",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 561,
+      "det": 982,
+      "target": {
+        "track_id": 5711,
+        "frame_index": 561,
+        "cx": 1325.0,
+        "cy": 717.0,
+        "bbox_x": 1325,
+        "bbox_y": 717,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2212
+      },
+      "delta": [
+        -18.5,
+        -42.5
+      ],
+      "panel_target": "#5711 · (1325.0, 717.0)",
+      "panel_dx": "-18.5",
+      "panel_dy": "-42.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=105545 · targets=6327",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 562,
+      "det": 936,
+      "target": {
+        "track_id": 6344,
+        "frame_index": 562,
+        "cx": 1333.0,
+        "cy": 737.0,
+        "bbox_x": 1333,
+        "bbox_y": 737,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2018
+      },
+      "delta": [
+        -10.5,
+        -22.5
+      ],
+      "panel_target": "#6344 · (1333.0, 737.0)",
+      "panel_dx": "-10.5",
+      "panel_dy": "-22.5",
+      "panel_fps": "2.8 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=106118 · targets=6352",
+      "clip_count": 19
+    },
+    {
+      "frame_index": 563,
+      "det": 908,
+      "target": {
+        "track_id": 3257,
+        "frame_index": 563,
+        "cx": 1331.0,
+        "cy": 787.0,
+        "bbox_x": 1331,
+        "bbox_y": 787,
+        "bbox_w": 1,
+        "bbox_h": 1,
+        "area": 1,
+        "score": 0.2206
+      },
+      "delta": [
+        -12.5,
+        27.5
+      ],
+      "panel_target": "#3257 · (1331.0, 787.0)",
+      "panel_dx": "-12.5",
+      "panel_dy": "27.5",
+      "panel_fps": "2.7 fps",
+      "status": "运行中",
+      "status_msg": "运行中 · obs=106650 · targets=6374",
+      "clip_count": 20
+    }
+  ],
+  "panel_target_hits": 348,
+  "status_det_contradictions": [],
+  "sidecar": {
+    "files": [
+      "20261215_195448_t74_f362_001.csv",
+      "20261215_195451_t72_f375_002.csv",
+      "20261215_195455_t435_f386_003.csv",
+      "20261215_195458_t1278_f396_004.csv",
+      "20261215_195501_t748_f405_005.csv",
+      "20261215_195504_t1418_f413_006.csv",
+      "20261215_195507_t1024_f421_007.csv",
+      "20261215_195511_t1142_f432_008.csv",
+      "20261215_195514_t1342_f441_009.csv",
+      "20261215_195518_t569_f450_010.csv",
+      "20261215_195521_t3426_f460_011.csv",
+      "20261215_195525_t3382_f470_012.csv",
+      "20261215_195528_t3834_f480_013.csv",
+      "20261215_195531_t2212_f490_014.csv",
+      "20261215_195535_t4703_f500_015.csv",
+      "20261215_195538_t3924_f510_016.csv",
+      "20261215_195542_t4959_f520_017.csv",
+      "20261215_195545_t4344_f530_018.csv",
+      "20261215_195549_t4159_f540_019.csv",
+      "20261215_195553_t5037_f550_020.csv",
+      "20261215_195557_t5373_f560_021.csv",
+      "20261215_195600_t3257_f569_022.csv",
+      "20261215_195603_t6788_f578_023.csv",
+      "20261215_195607_t6414_f587_024.csv",
+      "20261215_195610_t7072_f596_025.csv",
+      "20261215_195613_t6800_f605_026.csv",
+      "20261215_195617_t6612_f614_027.csv",
+      "20261215_195620_t5570_f623_028.csv",
+      "20261215_195624_t4621_f632_029.csv",
+      "20261215_195626_t7840_f641_030.csv",
+      "20261215_195628_t7402_f650_031.csv",
+      "20261215_195629_t7220_f660_032.csv",
+      "20261215_195631_t8179_f670_033.csv",
+      "20261215_195633_t8805_f682_034.csv",
+      "20261215_195635_t8131_f695_035.csv",
+      "20261215_195638_t8796_f713_036.csv",
+      "20261215_195642_t8867_f734_037.csv",
+      "20261215_195644_t9069_f756_038.csv"
+    ],
+    "rows": 240208,
+    "target_rows": 575
+  },
+  "clips": [
+    "20261215_195448_t74_f362_001.mp4",
+    "20261215_195451_t72_f375_002.mp4",
+    "20261215_195455_t435_f386_003.mp4",
+    "20261215_195458_t1278_f396_004.mp4",
+    "20261215_195501_t748_f405_005.mp4",
+    "20261215_195504_t1418_f413_006.mp4",
+    "20261215_195507_t1024_f421_007.mp4",
+    "20261215_195511_t1142_f432_008.mp4",
+    "20261215_195514_t1342_f441_009.mp4",
+    "20261215_195518_t569_f450_010.mp4",
+    "20261215_195521_t3426_f460_011.mp4",
+    "20261215_195525_t3382_f470_012.mp4",
+    "20261215_195528_t3834_f480_013.mp4",
+    "20261215_195531_t2212_f490_014.mp4",
+    "20261215_195535_t4703_f500_015.mp4",
+    "20261215_195538_t3924_f510_016.mp4",
+    "20261215_195542_t4959_f520_017.mp4",
+    "20261215_195545_t4344_f530_018.mp4",
+    "20261215_195549_t4159_f540_019.mp4",
+    "20261215_195553_t5037_f550_020.mp4",
+    "20261215_195557_t5373_f560_021.mp4",
+    "20261215_195600_t3257_f569_022.mp4",
+    "20261215_195603_t6788_f578_023.mp4",
+    "20261215_195607_t6414_f587_024.mp4",
+    "20261215_195610_t7072_f596_025.mp4",
+    "20261215_195613_t6800_f605_026.mp4",
+    "20261215_195617_t6612_f614_027.mp4",
+    "20261215_195620_t5570_f623_028.mp4",
+    "20261215_195624_t4621_f632_029.mp4",
+    "20261215_195626_t7840_f641_030.mp4",
+    "20261215_195628_t7402_f650_031.mp4",
+    "20261215_195629_t7220_f660_032.mp4",
+    "20261215_195631_t8179_f670_033.mp4",
+    "20261215_195633_t8805_f682_034.mp4",
+    "20261215_195635_t8131_f695_035.mp4",
+    "20261215_195638_t8796_f713_036.mp4",
+    "20261215_195642_t8867_f734_037.mp4",
+    "20261215_195644_t9069_f756_038.mp4"
+  ],
+  "screenshots": [
+    "detected_f000362.png",
+    "detected_f000374.png",
+    "detected_f000386.png",
+    "detected_f000398.png",
+    "detected_f000410.png",
+    "detected_f000422.png",
+    "detected_f000433.png",
+    "detected_f000444.png",
+    "detected_f000456.png",
+    "detected_f000469.png",
+    "detected_f000481.png",
+    "detected_f000493.png",
+    "detected_f000505.png",
+    "detected_f000517.png",
+    "detected_f000529.png",
+    "detected_f000541.png",
+    "detected_f000552.png",
+    "detected_f000563.png",
+    "detected_f000575.png",
+    "detected_f000586.png",
+    "detected_f000597.png",
+    "detected_f000608.png",
+    "detected_f000620.png",
+    "detected_f000630.png",
+    "detected_f000642.png",
+    "detected_f000664.png",
+    "detected_f000691.png",
+    "detected_f000719.png",
+    "detected_f000745.png",
+    "gui_panel_target.png"
+  ],
+  "handle_released": true
+}

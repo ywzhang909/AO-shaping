@@ -1,0 +1,2335 @@
+{
+  "output_dir": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits",
+  "exposures_ms": [
+    30.0,
+    20.0,
+    15.0,
+    10.0,
+    5.0,
+    2.0
+  ],
+  "frames_per_exposure": 60,
+  "background_frames": 20,
+  "edge_margin_px": 4,
+  "crop_half_px": 80,
+  "upscale": 3,
+  "process_check_before": [
+    {
+      "pid": 82596,
+      "name": "python.exe",
+      "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_hits_20261215.py"
+    }
+  ],
+  "miicam_entry": {
+    "uid": "IUA4100KPA · VID_0547&PID_13F6 #5&10359e47&0&20",
+    "kind": "miicam",
+    "target": "0"
+  },
+  "exposures": [
+    {
+      "requested_ms": 30.0,
+      "readback_ms": 30.0,
+      "accepted": true,
+      "fps": 34.913,
+      "frames_kept": 60,
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 82596,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_hits_20261215.py"
+        }
+      ],
+      "brightness": {
+        "first_frame": {
+          "mean": 47.549,
+          "std": 8.073,
+          "min": 1,
+          "max": 178,
+          "bright_px": 2862,
+          "bright_frac": 0.0007,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 47.502,
+        "mean_range": [
+          47.456,
+          47.554
+        ],
+        "std_mean": 7.784,
+        "max_pixel": 232,
+        "max_bright_frac": 0.0007,
+        "saturated_px_max": 0
+      },
+      "background": {
+        "n_frames": 20,
+        "stats_p1_p50_p99": [
+          6,
+          49,
+          56
+        ],
+        "shape": [
+          1520,
+          2688
+        ],
+        "noise_sigma": 2.507
+      },
+      "det_frames": 3,
+      "conf_frames": 0,
+      "hit_frames": [
+        {
+          "frame_index": 26,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1819,
+                844,
+                57,
+                44
+              ],
+              "clipped_bbox": [
+                1819,
+                844,
+                1876,
+                888
+              ],
+              "center": [
+                1847.98,
+                866.95
+              ],
+              "area": 1423,
+              "score": 0.4071,
+              "touches_edge": false,
+              "crop_offsets": [
+                1768,
+                787
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_30ms_f0026_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_enh_30ms_f0026_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_ann_30ms_f0026_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\overlay_30ms_f0026.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 60.0
+        },
+        {
+          "frame_index": 27,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1839,
+                860,
+                31,
+                25
+              ],
+              "clipped_bbox": [
+                1839,
+                860,
+                1870,
+                885
+              ],
+              "center": [
+                1855.61,
+                871.86
+              ],
+              "area": 317,
+              "score": 0.3319,
+              "touches_edge": false,
+              "crop_offsets": [
+                1776,
+                792
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_30ms_f0027_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_enh_30ms_f0027_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_ann_30ms_f0027_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\overlay_30ms_f0027.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 60.0
+        },
+        {
+          "frame_index": 38,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1883,
+                898,
+                43,
+                49
+              ],
+              "clipped_bbox": [
+                1883,
+                898,
+                1926,
+                947
+              ],
+              "center": [
+                1906.54,
+                922.87
+              ],
+              "area": 584,
+              "score": 0.3245,
+              "touches_edge": false,
+              "crop_offsets": [
+                1827,
+                843
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_30ms_f0038_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_enh_30ms_f0038_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_ann_30ms_f0038_d0.png"
+            },
+            {
+              "det_index": 1,
+              "confirmed_here": false,
+              "bbox": [
+                1901,
+                937,
+                9,
+                9
+              ],
+              "clipped_bbox": [
+                1901,
+                937,
+                1910,
+                946
+              ],
+              "center": [
+                1906.01,
+                941.54
+              ],
+              "area": 44,
+              "score": 0.2884,
+              "touches_edge": false,
+              "crop_offsets": [
+                1826,
+                862
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_30ms_f0038_d1.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_enh_30ms_f0038_d1.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\crop_ann_30ms_f0038_d1.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\30ms\\overlay_30ms_f0038.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 60.0
+        }
+      ],
+      "confirmed_contact_sheet": null,
+      "n_tiles": 0
+    },
+    {
+      "requested_ms": 20.0,
+      "readback_ms": 20.0,
+      "accepted": true,
+      "fps": 53.906,
+      "frames_kept": 60,
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 82596,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_hits_20261215.py"
+        }
+      ],
+      "brightness": {
+        "first_frame": {
+          "mean": 35.267,
+          "std": 6.295,
+          "min": 3,
+          "max": 241,
+          "bright_px": 2953,
+          "bright_frac": 0.000723,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 35.256,
+        "mean_range": [
+          35.221,
+          35.294
+        ],
+        "std_mean": 6.212,
+        "max_pixel": 242,
+        "max_bright_frac": 0.000745,
+        "saturated_px_max": 0
+      },
+      "background": {
+        "n_frames": 20,
+        "stats_p1_p50_p99": [
+          6,
+          36,
+          41
+        ],
+        "shape": [
+          1520,
+          2688
+        ],
+        "noise_sigma": 2.256
+      },
+      "det_frames": 1,
+      "conf_frames": 0,
+      "hit_frames": [
+        {
+          "frame_index": 21,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1419,
+                420,
+                64,
+                45
+              ],
+              "clipped_bbox": [
+                1419,
+                420,
+                1483,
+                465
+              ],
+              "center": [
+                1452.14,
+                442.78
+              ],
+              "area": 2135,
+              "score": 0.8712,
+              "touches_edge": false,
+              "crop_offsets": [
+                1372,
+                363
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\20ms\\crop_20ms_f0021_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\20ms\\crop_enh_20ms_f0021_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\20ms\\crop_ann_20ms_f0021_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\20ms\\overlay_20ms_f0021.jpg",
+          "enhancement_p1": 7.0,
+          "enhancement_p99_5": 45.0
+        }
+      ],
+      "confirmed_contact_sheet": null,
+      "n_tiles": 0
+    },
+    {
+      "requested_ms": 15.0,
+      "readback_ms": 15.0,
+      "accepted": true,
+      "fps": 75.709,
+      "frames_kept": 60,
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 82596,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_hits_20261215.py"
+        }
+      ],
+      "brightness": {
+        "first_frame": {
+          "mean": 26.456,
+          "std": 4.48,
+          "min": 1,
+          "max": 44,
+          "bright_px": 0,
+          "bright_frac": 0.0,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 26.456,
+        "mean_range": [
+          26.417,
+          26.492
+        ],
+        "std_mean": 4.483,
+        "max_pixel": 45,
+        "max_bright_frac": 0.0,
+        "saturated_px_max": 0
+      },
+      "background": {
+        "n_frames": 20,
+        "stats_p1_p50_p99": [
+          5,
+          27,
+          31
+        ],
+        "shape": [
+          1520,
+          2688
+        ],
+        "noise_sigma": 2.005
+      },
+      "det_frames": 0,
+      "conf_frames": 0,
+      "hit_frames": [],
+      "confirmed_contact_sheet": null,
+      "n_tiles": 0
+    },
+    {
+      "requested_ms": 10.0,
+      "readback_ms": 10.0,
+      "accepted": true,
+      "fps": 84.023,
+      "frames_kept": 60,
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 82596,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_hits_20261215.py"
+        }
+      ],
+      "brightness": {
+        "first_frame": {
+          "mean": 19.974,
+          "std": 3.57,
+          "min": 2,
+          "max": 144,
+          "bright_px": 1703,
+          "bright_frac": 0.000417,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 19.985,
+        "mean_range": [
+          19.948,
+          20.017
+        ],
+        "std_mean": 3.615,
+        "max_pixel": 160,
+        "max_bright_frac": 0.000694,
+        "saturated_px_max": 0
+      },
+      "background": {
+        "n_frames": 20,
+        "stats_p1_p50_p99": [
+          5,
+          20,
+          23
+        ],
+        "shape": [
+          1520,
+          2688
+        ],
+        "noise_sigma": 1.755
+      },
+      "det_frames": 8,
+      "conf_frames": 0,
+      "hit_frames": [
+        {
+          "frame_index": 42,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1205,
+                63,
+                10,
+                20
+              ],
+              "clipped_bbox": [
+                1205,
+                63,
+                1215,
+                83
+              ],
+              "center": [
+                1208.72,
+                72.19
+              ],
+              "area": 68,
+              "score": 0.2785,
+              "touches_edge": false,
+              "crop_offsets": [
+                1129,
+                0
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0042_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0042_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0042_d0.png"
+            },
+            {
+              "det_index": 1,
+              "confirmed_here": false,
+              "bbox": [
+                1210,
+                75,
+                7,
+                6
+              ],
+              "clipped_bbox": [
+                1210,
+                75,
+                1217,
+                81
+              ],
+              "center": [
+                1213.2,
+                77.22
+              ],
+              "area": 21,
+              "score": 0.2591,
+              "touches_edge": false,
+              "crop_offsets": [
+                1133,
+                0
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0042_d1.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0042_d1.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0042_d1.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\overlay_10ms_f0042.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 27.0
+        },
+        {
+          "frame_index": 43,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1196,
+                67,
+                18,
+                20
+              ],
+              "clipped_bbox": [
+                1196,
+                67,
+                1214,
+                87
+              ],
+              "center": [
+                1202.25,
+                77.17
+              ],
+              "area": 116,
+              "score": 0.244,
+              "touches_edge": false,
+              "crop_offsets": [
+                1122,
+                0
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0043_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0043_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0043_d0.png"
+            },
+            {
+              "det_index": 1,
+              "confirmed_here": false,
+              "bbox": [
+                1203,
+                67,
+                20,
+                17
+              ],
+              "clipped_bbox": [
+                1203,
+                67,
+                1223,
+                84
+              ],
+              "center": [
+                1214.09,
+                74.36
+              ],
+              "area": 99,
+              "score": 0.2513,
+              "touches_edge": false,
+              "crop_offsets": [
+                1134,
+                0
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0043_d1.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0043_d1.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0043_d1.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\overlay_10ms_f0043.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 27.0
+        },
+        {
+          "frame_index": 44,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1195,
+                64,
+                23,
+                24
+              ],
+              "clipped_bbox": [
+                1195,
+                64,
+                1218,
+                88
+              ],
+              "center": [
+                1205.46,
+                75.43
+              ],
+              "area": 296,
+              "score": 0.3042,
+              "touches_edge": false,
+              "crop_offsets": [
+                1125,
+                0
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0044_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0044_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0044_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\overlay_10ms_f0044.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 27.0
+        },
+        {
+          "frame_index": 51,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1197,
+                62,
+                22,
+                26
+              ],
+              "clipped_bbox": [
+                1197,
+                62,
+                1219,
+                88
+              ],
+              "center": [
+                1206.72,
+                74.68
+              ],
+              "area": 211,
+              "score": 0.2662,
+              "touches_edge": false,
+              "crop_offsets": [
+                1127,
+                0
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0051_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0051_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0051_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\overlay_10ms_f0051.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 27.0
+        },
+        {
+          "frame_index": 52,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1220,
+                66,
+                6,
+                12
+              ],
+              "clipped_bbox": [
+                1220,
+                66,
+                1226,
+                78
+              ],
+              "center": [
+                1221.95,
+                72.76
+              ],
+              "area": 21,
+              "score": 0.2359,
+              "touches_edge": false,
+              "crop_offsets": [
+                1142,
+                0
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0052_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0052_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0052_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\overlay_10ms_f0052.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 27.0
+        },
+        {
+          "frame_index": 56,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1212,
+                81,
+                8,
+                10
+              ],
+              "clipped_bbox": [
+                1212,
+                81,
+                1220,
+                91
+              ],
+              "center": [
+                1214.49,
+                85.1
+              ],
+              "area": 21,
+              "score": 0.2364,
+              "touches_edge": false,
+              "crop_offsets": [
+                1134,
+                5
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0056_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0056_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0056_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\overlay_10ms_f0056.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 27.0
+        },
+        {
+          "frame_index": 57,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1215,
+                83,
+                8,
+                11
+              ],
+              "clipped_bbox": [
+                1215,
+                83,
+                1223,
+                94
+              ],
+              "center": [
+                1218.18,
+                87.81
+              ],
+              "area": 37,
+              "score": 0.2364,
+              "touches_edge": false,
+              "crop_offsets": [
+                1138,
+                8
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0057_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0057_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0057_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\overlay_10ms_f0057.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 27.0
+        },
+        {
+          "frame_index": 58,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1193,
+                74,
+                21,
+                20
+              ],
+              "clipped_bbox": [
+                1193,
+                74,
+                1214,
+                94
+              ],
+              "center": [
+                1201.68,
+                83.97
+              ],
+              "area": 141,
+              "score": 0.2585,
+              "touches_edge": false,
+              "crop_offsets": [
+                1122,
+                4
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0058_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0058_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0058_d0.png"
+            },
+            {
+              "det_index": 1,
+              "confirmed_here": false,
+              "bbox": [
+                1209,
+                75,
+                6,
+                10
+              ],
+              "clipped_bbox": [
+                1209,
+                75,
+                1215,
+                85
+              ],
+              "center": [
+                1212.08,
+                80.17
+              ],
+              "area": 31,
+              "score": 0.2668,
+              "touches_edge": false,
+              "crop_offsets": [
+                1132,
+                0
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_10ms_f0058_d1.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_enh_10ms_f0058_d1.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\crop_ann_10ms_f0058_d1.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\10ms\\overlay_10ms_f0058.jpg",
+          "enhancement_p1": 6.0,
+          "enhancement_p99_5": 27.0
+        }
+      ],
+      "confirmed_contact_sheet": null,
+      "n_tiles": 0
+    },
+    {
+      "requested_ms": 5.0,
+      "readback_ms": 5.0,
+      "accepted": true,
+      "fps": 94.032,
+      "frames_kept": 60,
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 82596,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_hits_20261215.py"
+        }
+      ],
+      "brightness": {
+        "first_frame": {
+          "mean": 10.687,
+          "std": 2.459,
+          "min": 2,
+          "max": 126,
+          "bright_px": 2261,
+          "bright_frac": 0.000553,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 10.685,
+        "mean_range": [
+          10.633,
+          10.708
+        ],
+        "std_mean": 2.22,
+        "max_pixel": 127,
+        "max_bright_frac": 0.001029,
+        "saturated_px_max": 0
+      },
+      "background": {
+        "n_frames": 20,
+        "stats_p1_p50_p99": [
+          4,
+          11,
+          13
+        ],
+        "shape": [
+          1520,
+          2688
+        ],
+        "noise_sigma": 1.379
+      },
+      "det_frames": 29,
+      "conf_frames": 13,
+      "hit_frames": [
+        {
+          "frame_index": 20,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1665,
+                698,
+                48,
+                40
+              ],
+              "clipped_bbox": [
+                1665,
+                698,
+                1713,
+                738
+              ],
+              "center": [
+                1687.9,
+                717.19
+              ],
+              "area": 1327,
+              "score": 0.47,
+              "touches_edge": false,
+              "crop_offsets": [
+                1608,
+                637
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0020_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0020_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0020_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0020.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 21,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1666,
+                696,
+                49,
+                43
+              ],
+              "clipped_bbox": [
+                1666,
+                696,
+                1715,
+                739
+              ],
+              "center": [
+                1688.14,
+                717.04
+              ],
+              "area": 1387,
+              "score": 0.4825,
+              "touches_edge": false,
+              "crop_offsets": [
+                1608,
+                637
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0021_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0021_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0021_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1666,
+                696,
+                49,
+                43
+              ],
+              "center": [
+                1688.14,
+                717.04
+              ],
+              "area": 1387,
+              "score": 0.4825,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0021.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 22,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1664,
+                697,
+                50,
+                42
+              ],
+              "clipped_bbox": [
+                1664,
+                697,
+                1714,
+                739
+              ],
+              "center": [
+                1687.98,
+                716.97
+              ],
+              "area": 1337,
+              "score": 0.481,
+              "touches_edge": false,
+              "crop_offsets": [
+                1608,
+                637
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0022_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0022_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0022_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 1,
+              "bbox": [
+                1664,
+                697,
+                50,
+                42
+              ],
+              "center": [
+                1687.98,
+                716.97
+              ],
+              "area": 1337,
+              "score": 0.481,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0022.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 23,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1665,
+                699,
+                50,
+                46
+              ],
+              "clipped_bbox": [
+                1665,
+                699,
+                1715,
+                745
+              ],
+              "center": [
+                1687.34,
+                719.85
+              ],
+              "area": 1360,
+              "score": 0.4571,
+              "touches_edge": false,
+              "crop_offsets": [
+                1607,
+                640
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0023_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0023_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0023_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0023.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 24,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1662,
+                713,
+                52,
+                46
+              ],
+              "clipped_bbox": [
+                1662,
+                713,
+                1714,
+                759
+              ],
+              "center": [
+                1686.46,
+                735.23
+              ],
+              "area": 1645,
+              "score": 0.5038,
+              "touches_edge": false,
+              "crop_offsets": [
+                1606,
+                655
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0024_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0024_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0024_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0024.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 25,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1664,
+                710,
+                56,
+                61
+              ],
+              "clipped_bbox": [
+                1664,
+                710,
+                1720,
+                771
+              ],
+              "center": [
+                1692.36,
+                741.81
+              ],
+              "area": 1944,
+              "score": 0.3656,
+              "touches_edge": false,
+              "crop_offsets": [
+                1612,
+                662
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0025_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0025_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0025_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0025.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 26,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1665,
+                712,
+                54,
+                63
+              ],
+              "clipped_bbox": [
+                1665,
+                712,
+                1719,
+                775
+              ],
+              "center": [
+                1693.77,
+                744.93
+              ],
+              "area": 2086,
+              "score": 0.3604,
+              "touches_edge": false,
+              "crop_offsets": [
+                1614,
+                665
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0026_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0026_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0026_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0026.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 30,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1666,
+                715,
+                52,
+                62
+              ],
+              "clipped_bbox": [
+                1666,
+                715,
+                1718,
+                777
+              ],
+              "center": [
+                1694.06,
+                746.95
+              ],
+              "area": 2089,
+              "score": 0.3656,
+              "touches_edge": false,
+              "crop_offsets": [
+                1614,
+                667
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0030_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0030_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0030_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0030.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 31,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1667,
+                713,
+                53,
+                64
+              ],
+              "clipped_bbox": [
+                1667,
+                713,
+                1720,
+                777
+              ],
+              "center": [
+                1694.29,
+                746.36
+              ],
+              "area": 2125,
+              "score": 0.3707,
+              "touches_edge": false,
+              "crop_offsets": [
+                1614,
+                666
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0031_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0031_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0031_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 2,
+              "bbox": [
+                1667,
+                713,
+                53,
+                64
+              ],
+              "center": [
+                1694.29,
+                746.36
+              ],
+              "area": 2125,
+              "score": 0.3707,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0031.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 35,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1673,
+                714,
+                50,
+                63
+              ],
+              "clipped_bbox": [
+                1673,
+                714,
+                1723,
+                777
+              ],
+              "center": [
+                1698.76,
+                746.48
+              ],
+              "area": 1840,
+              "score": 0.3656,
+              "touches_edge": false,
+              "crop_offsets": [
+                1619,
+                666
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0035_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0035_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0035_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 2,
+              "bbox": [
+                1673,
+                714,
+                50,
+                63
+              ],
+              "center": [
+                1698.76,
+                746.48
+              ],
+              "area": 1840,
+              "score": 0.3656,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0035.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 36,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1730,
+                758,
+                4,
+                6
+              ],
+              "clipped_bbox": [
+                1730,
+                758,
+                1734,
+                764
+              ],
+              "center": [
+                1731.49,
+                760.27
+              ],
+              "area": 12,
+              "score": 0.231,
+              "touches_edge": false,
+              "crop_offsets": [
+                1651,
+                680
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0036_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0036_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0036_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0036.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 39,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1685,
+                717,
+                55,
+                64
+              ],
+              "clipped_bbox": [
+                1685,
+                717,
+                1740,
+                781
+              ],
+              "center": [
+                1714.27,
+                748.99
+              ],
+              "area": 2238,
+              "score": 0.4042,
+              "touches_edge": false,
+              "crop_offsets": [
+                1634,
+                669
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0039_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0039_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0039_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0039.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 41,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1686,
+                762,
+                3,
+                5
+              ],
+              "clipped_bbox": [
+                1686,
+                762,
+                1689,
+                767
+              ],
+              "center": [
+                1687.09,
+                763.87
+              ],
+              "area": 12,
+              "score": 0.2595,
+              "touches_edge": false,
+              "crop_offsets": [
+                1607,
+                684
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0041_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0041_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0041_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0041.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 44,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1721,
+                728,
+                4,
+                7
+              ],
+              "clipped_bbox": [
+                1721,
+                728,
+                1725,
+                735
+              ],
+              "center": [
+                1722.84,
+                730.65
+              ],
+              "area": 12,
+              "score": 0.2316,
+              "touches_edge": false,
+              "crop_offsets": [
+                1643,
+                651
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0044_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0044_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0044_d0.png"
+            },
+            {
+              "det_index": 1,
+              "confirmed_here": false,
+              "bbox": [
+                1707,
+                737,
+                39,
+                42
+              ],
+              "clipped_bbox": [
+                1707,
+                737,
+                1746,
+                779
+              ],
+              "center": [
+                1724.89,
+                759.64
+              ],
+              "area": 953,
+              "score": 0.3215,
+              "touches_edge": false,
+              "crop_offsets": [
+                1645,
+                680
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0044_d1.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0044_d1.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0044_d1.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0044.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 45,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1709,
+                740,
+                37,
+                41
+              ],
+              "clipped_bbox": [
+                1709,
+                740,
+                1746,
+                781
+              ],
+              "center": [
+                1726.72,
+                760.3
+              ],
+              "area": 954,
+              "score": 0.3499,
+              "touches_edge": false,
+              "crop_offsets": [
+                1647,
+                680
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0045_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0045_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0045_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 3,
+              "bbox": [
+                1709,
+                740,
+                37,
+                41
+              ],
+              "center": [
+                1726.72,
+                760.3
+              ],
+              "area": 954,
+              "score": 0.3499,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0045.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 46,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1707,
+                746,
+                51,
+                51
+              ],
+              "clipped_bbox": [
+                1707,
+                746,
+                1758,
+                797
+              ],
+              "center": [
+                1730.14,
+                770.26
+              ],
+              "area": 1706,
+              "score": 0.4407,
+              "touches_edge": false,
+              "crop_offsets": [
+                1650,
+                690
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0046_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0046_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0046_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0046.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 47,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1708,
+                747,
+                54,
+                53
+              ],
+              "clipped_bbox": [
+                1708,
+                747,
+                1762,
+                800
+              ],
+              "center": [
+                1731.87,
+                771.76
+              ],
+              "area": 1980,
+              "score": 0.4718,
+              "touches_edge": false,
+              "crop_offsets": [
+                1652,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0047_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0047_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0047_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0047.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 48,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1709,
+                746,
+                56,
+                54
+              ],
+              "clipped_bbox": [
+                1709,
+                746,
+                1765,
+                800
+              ],
+              "center": [
+                1732.61,
+                772.25
+              ],
+              "area": 2115,
+              "score": 0.5032,
+              "touches_edge": false,
+              "crop_offsets": [
+                1653,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0048_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0048_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0048_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0048.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 49,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1708,
+                746,
+                57,
+                55
+              ],
+              "clipped_bbox": [
+                1708,
+                746,
+                1765,
+                801
+              ],
+              "center": [
+                1732.62,
+                772.32
+              ],
+              "area": 2104,
+              "score": 0.5149,
+              "touches_edge": false,
+              "crop_offsets": [
+                1653,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0049_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0049_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0049_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0049.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 50,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1707,
+                746,
+                57,
+                54
+              ],
+              "clipped_bbox": [
+                1707,
+                746,
+                1764,
+                800
+              ],
+              "center": [
+                1732.66,
+                772.16
+              ],
+              "area": 2141,
+              "score": 0.5071,
+              "touches_edge": false,
+              "crop_offsets": [
+                1653,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0050_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0050_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0050_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0050.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 51,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1708,
+                746,
+                57,
+                54
+              ],
+              "clipped_bbox": [
+                1708,
+                746,
+                1765,
+                800
+              ],
+              "center": [
+                1732.73,
+                771.86
+              ],
+              "area": 2170,
+              "score": 0.5265,
+              "touches_edge": false,
+              "crop_offsets": [
+                1653,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0051_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0051_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0051_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 3,
+              "bbox": [
+                1708,
+                746,
+                57,
+                54
+              ],
+              "center": [
+                1732.73,
+                771.86
+              ],
+              "area": 2170,
+              "score": 0.5265,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0051.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 52,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1708,
+                745,
+                58,
+                54
+              ],
+              "clipped_bbox": [
+                1708,
+                745,
+                1766,
+                799
+              ],
+              "center": [
+                1732.67,
+                772.02
+              ],
+              "area": 2111,
+              "score": 0.5227,
+              "touches_edge": false,
+              "crop_offsets": [
+                1653,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0052_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0052_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0052_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 3,
+              "bbox": [
+                1708,
+                745,
+                58,
+                54
+              ],
+              "center": [
+                1732.67,
+                772.02
+              ],
+              "area": 2111,
+              "score": 0.5227,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0052.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 53,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1707,
+                746,
+                58,
+                53
+              ],
+              "clipped_bbox": [
+                1707,
+                746,
+                1765,
+                799
+              ],
+              "center": [
+                1732.51,
+                772.09
+              ],
+              "area": 2127,
+              "score": 0.5083,
+              "touches_edge": false,
+              "crop_offsets": [
+                1653,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0053_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0053_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0053_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 3,
+              "bbox": [
+                1707,
+                746,
+                58,
+                53
+              ],
+              "center": [
+                1732.51,
+                772.09
+              ],
+              "area": 2127,
+              "score": 0.5083,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0053.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 54,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1708,
+                747,
+                60,
+                53
+              ],
+              "clipped_bbox": [
+                1708,
+                747,
+                1768,
+                800
+              ],
+              "center": [
+                1732.74,
+                772.21
+              ],
+              "area": 2167,
+              "score": 0.5111,
+              "touches_edge": false,
+              "crop_offsets": [
+                1653,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0054_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0054_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0054_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 3,
+              "bbox": [
+                1708,
+                747,
+                60,
+                53
+              ],
+              "center": [
+                1732.74,
+                772.21
+              ],
+              "area": 2167,
+              "score": 0.5111,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0054.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 55,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1709,
+                746,
+                56,
+                54
+              ],
+              "clipped_bbox": [
+                1709,
+                746,
+                1765,
+                800
+              ],
+              "center": [
+                1732.73,
+                772.17
+              ],
+              "area": 2123,
+              "score": 0.4992,
+              "touches_edge": false,
+              "crop_offsets": [
+                1653,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0055_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0055_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0055_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 3,
+              "bbox": [
+                1709,
+                746,
+                56,
+                54
+              ],
+              "center": [
+                1732.73,
+                772.17
+              ],
+              "area": 2123,
+              "score": 0.4992,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0055.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 56,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1708,
+                747,
+                55,
+                53
+              ],
+              "clipped_bbox": [
+                1708,
+                747,
+                1763,
+                800
+              ],
+              "center": [
+                1732.7,
+                772.24
+              ],
+              "area": 2051,
+              "score": 0.4842,
+              "touches_edge": false,
+              "crop_offsets": [
+                1653,
+                692
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0056_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0056_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0056_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 3,
+              "bbox": [
+                1708,
+                747,
+                55,
+                53
+              ],
+              "center": [
+                1732.7,
+                772.24
+              ],
+              "area": 2051,
+              "score": 0.4842,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0056.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 57,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": false,
+              "bbox": [
+                1742,
+                776,
+                28,
+                31
+              ],
+              "clipped_bbox": [
+                1742,
+                776,
+                1770,
+                807
+              ],
+              "center": [
+                1754.72,
+                790.27
+              ],
+              "area": 445,
+              "score": 0.2919,
+              "touches_edge": false,
+              "crop_offsets": [
+                1675,
+                710
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0057_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0057_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0057_d0.png"
+            }
+          ],
+          "confirmations": [],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0057.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 58,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1741,
+                778,
+                29,
+                31
+              ],
+              "clipped_bbox": [
+                1741,
+                778,
+                1770,
+                809
+              ],
+              "center": [
+                1755.79,
+                792.42
+              ],
+              "area": 538,
+              "score": 0.3429,
+              "touches_edge": false,
+              "crop_offsets": [
+                1676,
+                712
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0058_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0058_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0058_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 4,
+              "bbox": [
+                1741,
+                778,
+                29,
+                31
+              ],
+              "center": [
+                1755.79,
+                792.42
+              ],
+              "area": 538,
+              "score": 0.3429,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0058.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        },
+        {
+          "frame_index": 59,
+          "detections": [
+            {
+              "det_index": 0,
+              "confirmed_here": true,
+              "bbox": [
+                1741,
+                778,
+                29,
+                30
+              ],
+              "clipped_bbox": [
+                1741,
+                778,
+                1770,
+                808
+              ],
+              "center": [
+                1756.15,
+                793.79
+              ],
+              "area": 523,
+              "score": 0.3272,
+              "touches_edge": false,
+              "crop_offsets": [
+                1676,
+                714
+              ],
+              "crop": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_5ms_f0059_d0.png",
+              "crop_enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_enh_5ms_f0059_d0.png",
+              "crop_annotated": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\crop_ann_5ms_f0059_d0.png"
+            }
+          ],
+          "confirmations": [
+            {
+              "track_id": 4,
+              "bbox": [
+                1741,
+                778,
+                29,
+                30
+              ],
+              "center": [
+                1756.15,
+                793.79
+              ],
+              "area": 523,
+              "score": 0.3272,
+              "touches_edge": false
+            }
+          ],
+          "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\overlay_5ms_f0059.jpg",
+          "enhancement_p1": 4.0,
+          "enhancement_p99_5": 16.0
+        }
+      ],
+      "confirmed_contact_sheet": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\hits\\5ms\\contact_confirmed_5ms.jpg",
+      "n_tiles": 13
+    },
+    {
+      "requested_ms": 2.0,
+      "readback_ms": 2.0,
+      "accepted": true,
+      "fps": 93.495,
+      "frames_kept": 60,
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 82596,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_hits_20261215.py"
+        }
+      ],
+      "brightness": {
+        "first_frame": {
+          "mean": 6.856,
+          "std": 1.214,
+          "min": 2,
+          "max": 14,
+          "bright_px": 0,
+          "bright_frac": 0.0,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 6.861,
+        "mean_range": [
+          6.831,
+          6.888
+        ],
+        "std_mean": 1.219,
+        "max_pixel": 16,
+        "max_bright_frac": 1e-06,
+        "saturated_px_max": 0
+      },
+      "background": {
+        "n_frames": 20,
+        "stats_p1_p50_p99": [
+          5,
+          7,
+          8
+        ],
+        "shape": [
+          1520,
+          2688
+        ],
+        "noise_sigma": 0.94
+      },
+      "det_frames": 0,
+      "conf_frames": 0,
+      "hit_frames": [],
+      "confirmed_contact_sheet": null,
+      "n_tiles": 0
+    }
+  ],
+  "process_check_after": [
+    {
+      "pid": 82596,
+      "name": "python.exe",
+      "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_hits_20261215.py"
+    }
+  ]
+}

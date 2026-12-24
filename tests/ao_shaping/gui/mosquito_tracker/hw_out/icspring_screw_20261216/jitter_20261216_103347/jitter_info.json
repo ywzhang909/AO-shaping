@@ -1,0 +1,88 @@
+{
+  "camera": "icspring index=1 backend=DSHOW",
+  "requested_resolution": [
+    640,
+    480
+  ],
+  "warmup": 10,
+  "requested_frames": 600,
+  "template_roi": [
+    515,
+    225,
+    565,
+    285
+  ],
+  "search_margin_px": 24,
+  "handle_released": true,
+  "actual_resolution": [
+    640,
+    480
+  ],
+  "fps_property": -1.0,
+  "exposure_property_raw": -5.0,
+  "exposure_ms_from_log2": 31.25,
+  "brightness_property": 0.0,
+  "frames_read": 600,
+  "capture_seconds": 39.9663,
+  "fps_measured": 14.9876,
+  "hold_seconds": 48.6402,
+  "stats": {
+    "method": "模板匹配 TM_CCOEFF_NORMED + 3x3 抛物线亚像素插值；亮像素加权质心独立复核",
+    "template_displacement_px": {
+      "x_std": 10.3393,
+      "y_std": 14.4052,
+      "radial_std": 7.9484,
+      "x_pp": 48.0,
+      "y_pp": 48.0,
+      "radial_max": 33.9504,
+      "radial_p95": 33.2356
+    },
+    "centroid_displacement_px": {
+      "x_std": 5.3776,
+      "y_std": 7.6974,
+      "x_pp": 34.5,
+      "y_pp": 50.5145
+    },
+    "adjacent_frame_step_px": {
+      "mean": 21.1965,
+      "median": 18.7201,
+      "p90": 39.8942,
+      "max": 64.4438,
+      "zero_fraction": 0.0234
+    },
+    "frequency_x": {
+      "freq_hz": 4.8959,
+      "period_s": 0.2043,
+      "power_fraction": 0.0228
+    },
+    "frequency_y": {
+      "freq_hz": 5.7702,
+      "period_s": 0.1733,
+      "power_fraction": 0.0223
+    },
+    "template_score": {
+      "min": 0.3367,
+      "median": 0.5505,
+      "max": 1.0
+    },
+    "evidence": {
+      "csv": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frames.csv",
+      "overlay_video": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_overlay.mp4",
+      "selected_frames": [
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0000.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0050.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0100.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0150.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0200.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0250.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0300.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0350.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0400.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0450.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0500.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0550.png",
+        "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\icspring_screw_20261216\\jitter_20261216_103347\\jitter_frame_0599.png"
+      ]
+    }
+  }
+}

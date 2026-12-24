@@ -1,0 +1,15 @@
+{
+  "video": "20261216_100830_t128_f704_010.mp4",
+  "csv": "20261216_100830_t128_f704_010.csv",
+  "track_id": 128,
+  "trigger_frame": 704,
+  "fps": 17.028259840276363,
+  "frame_count": 78,
+  "pre_frames": 26,
+  "post_frames": 51,
+  "truncated": false,
+  "observations": 466,
+  "encoder": "auto",
+  "overlay": true,
+  "created": "2026-12-16T10:08:30"
+}

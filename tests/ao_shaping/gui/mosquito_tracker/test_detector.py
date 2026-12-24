@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import os
-
+import json
 import math
-from dataclasses import replace
+import os
+from dataclasses import asdict, replace
 
+import cv2
 import numpy as np
 import pytest
 
@@ -20,6 +21,7 @@ from ao_shaping.gui.mosquito_tracker.detector import (
     DetectorPipeline,
     Observation,
     Tracker,
+    _canonical_labels,
     adaptive_raw_floor,
     build_background,
     denoise_residual,
@@ -36,6 +38,12 @@ from ao_shaping.gui.mosquito_tracker.detector import (
     speed_gate_limits,
     static_frames_required,
     with_bg_frames,
+)
+
+from ao_shaping.gui.mosquito_tracker.scene_background import (
+    Mog2Background,
+    SceneBackgroundConfig,
+    SelectiveMeanBackground,
 )
 
 SHAPE = (96, 120)
@@ -105,7 +113,8 @@ def test_numeric_constraint_switches_disable_their_constraints() -> None:
 def test_numeric_switches_thresholds_off_skips_headroom_floor_and_mask() -> None:
     """thresholds_enabled=False：headroom/raw_floor/thr 三组门限均不参与判定。"""
     cfg = with_bg_frames(DEFAULT_CONFIG, 5)
-    off = replace(cfg, thresholds_enabled=False)
+    # 这里只测既有三组门限开关；近过曝掩膜是独立安全掩膜，另由专项测试覆盖。
+    off = replace(cfg, thresholds_enabled=False, highlight_mask_enabled=False)
     # 亮背景（headroom=5 < headroom_min=8）：默认不被支持，关闭后全部支持。
     bright_bg = build_background([np.full(SHAPE, 250, np.uint8) for _ in range(5)], cfg)
     assert not bright_bg.supported.any()
@@ -798,7 +807,9 @@ def test_median_uint8_matches_numpy_pixel_for_pixel() -> None:
 def test_accumulator_build_matches_numpy_median_pixel_for_pixel() -> None:
     """预分配累加器的冻结背景与旧 np.median 口径逐像素一致（奇偶 N 各一次）。"""
     rng = np.random.default_rng(7)
-    cfg = with_bg_frames(DetectionConfig(), 21)
+    cfg = replace(
+        with_bg_frames(DetectionConfig(), 21), highlight_mask_enabled=False
+    )
     for n in (20, 21):
         frames = [rng.integers(0, 256, size=(37, 53), dtype=np.uint8) for _ in range(n)]
         acc = BackgroundAccumulator((37, 53), n)
@@ -1856,7 +1867,7 @@ def test_scene_background_branch_gates_detections(monkeypatch) -> None:
     frame = _frame([(50, 50, 40)])
     fg = np.zeros(SHAPE, dtype=np.uint8)
     fg[0, 0] = 255
-    monkeypatch.setattr(pipeline._scene_background, "apply", lambda _frame: fg)
+    monkeypatch.setattr(pipeline._scene_background, "apply", lambda _frame, **_kwargs: fg)
     analysis = pipeline.analyze(frame, 1)
     assert analysis.detections == ()
     assert legacy.analyze(frame, 1).detections != ()
@@ -1988,3 +1999,426 @@ def test_stage_timing_invalid_early_return_still_reports() -> None:
     assert analysis.valid is False
     assert analysis.stage_ms is not None
     assert "background" in analysis.stage_ms
+
+
+def _highlight_preroll(value: int = 250, count: int = 5) -> list[np.ndarray]:
+    """5 帧暗背景，仅首帧局部近过曝（灰度 250）以模拟建背景时的强反光。"""
+    frames = _noise_frames(count)
+    frames[0][35:39, 50:54] = value
+    return frames
+
+
+def test_near_highlight_region_is_masked_and_excluded_from_detection() -> None:
+    """建背景阶段检出近过曝核心与光晕，掩膜区不参与背景估计，也不产生检测。"""
+    from ao_shaping.gui.mosquito_tracker.detector import (
+        DynamicBackgroundWindow,
+        highlight_stats_from_frames,
+    )
+
+    # 关闭运行期帧亮度/饱和门控，确保抑制只来自建背景阶段的近过曝掩膜。
+    cfg = with_bg_frames(
+        replace(
+            DEFAULT_CONFIG,
+            frame_bright_enabled=False,
+            frame_saturated_enabled=False,
+        ),
+        5,
+    )
+    frames = _highlight_preroll()
+    bg = build_background(frames, cfg)
+    # 核心 [35:39, 50:54] 外扩 2 px 后覆盖 [33:41, 48:56]。
+    assert bool(bg.highlight_mask[33:41, 48:56].all())
+    assert not bool(bg.supported[35:39, 50:54].any())
+    assert np.all(bg.image[35:39, 50:54] == 0)
+    near, core, mask = highlight_stats_from_frames(np.stack(frames, axis=-1), cfg)
+    assert int(near[36, 51]) == 1
+    assert bool(core[36, 51]) and bool(mask[34, 49])
+
+    frame = _frame([(20, 20, 60)])
+    frame[35:39, 50:54] = 245
+    ablation_cfg = replace(cfg, highlight_mask_enabled=False)
+    bg_off = build_background(frames, ablation_cfg)
+    off_dets = detect(frame, bg_off, ablation_cfg)
+    assert any(35 <= d.cy <= 38 and 50 <= d.cx <= 53 for d in off_dets), (
+        "关闭掩膜时近过曝块应产生检测，证明抑制确由掩膜带来"
+    )
+
+    pipeline = DetectorPipeline(cfg)
+    pipeline.adopt_background(bg)
+    analysis = pipeline.analyze(frame, 1, want_processed=True)
+    assert analysis.valid is True
+    assert any(19 <= d.cy <= 23 and 19 <= d.cx <= 23 for d in analysis.detections), (
+        "非过曝区域的真实目标仍应正常检出"
+    )
+    assert not any(33 <= d.cy <= 40 and 48 <= d.cx <= 55 for d in analysis.detections)
+    assert analysis.processed is not None
+    assert not bool(analysis.processed[33:41, 48:56].any())
+
+    # 动态背景重建重算掩膜：新窗口含高光则掩膜出现，窗口恢复干净则掩膜消失。
+    dyn_pipeline = DetectorPipeline(replace(cfg, dynamic_background=True))
+    dyn_pipeline.adopt_background(bg)
+    window = DynamicBackgroundWindow(SHAPE, 5)
+    for item in frames:
+        window.add(item)
+    dynamic_bg = window.build(cfg)
+    assert bool(dynamic_bg.highlight_mask[33:41, 48:56].all())
+    dyn_pipeline.adopt_dynamic_background(dynamic_bg)
+    masked = dyn_pipeline.analyze(frame, 2, want_processed=True)
+    assert not any(33 <= d.cy <= 40 and 48 <= d.cx <= 55 for d in masked.detections)
+    assert masked.processed is not None
+    assert not bool(masked.processed[33:41, 48:56].any())
+
+    window.clear()
+    for item in _noise_frames(5):
+        window.add(item)
+    clean_bg = window.build(cfg)
+    assert clean_bg.highlight_mask is not None
+    assert not bool(clean_bg.highlight_mask.any())
+    dyn_pipeline.adopt_dynamic_background(clean_bg)
+    restored = dyn_pipeline.analyze(frame, 3, want_processed=True)
+    assert restored.processed is not None
+    assert bool(restored.processed[35:39, 50:54].any())
+
+
+def test_highlight_reconfigure_preserves_or_invalidates_background() -> None:
+    frames = _noise_frames(5, value=12)
+    frames[0][:, :80] = 240
+    pipeline = _pipeline(frames)
+    cfg = with_bg_frames(DEFAULT_CONFIG, 5)
+    pipeline.apply_config(replace(cfg, thr=0.2))
+    bg = pipeline.background
+    assert bg is not None and bg.highlight_mask[:, :82].all()
+    assert not bg.image[:, :82].any()
+    assert bg.noise_sigma == 0 and bg.stats_p1_p50_p99 == (12, 12, 12)
+    frame = frames[0].copy()
+    _, raw = detect(frame, bg, cfg, return_maps=True)
+    assert not raw.any()
+    assert pipeline.analyze(frames[1], 0).valid
+    result = pipeline.analyze(frame, 1, want_processed=True)
+    assert result.valid and not result.detections and not result.processed.any()
+    assert np.array_equal(frame, frames[0])
+    pipeline.apply_config(replace(cfg, highlight_gray=241))
+    assert pipeline.background is None
+    pipeline.set_background(frames)
+    assert not pipeline.background.highlight_mask.any()
+
+
+def test_highlight_mask_rule_is_configurable_and_serializable() -> None:
+    """掩膜规则/阈值可配置，默认值与自定义值均可通过 JSON 序列化与 validate。"""
+    from ao_shaping.gui.mosquito_tracker.detector import (
+        highlight_stats_from_frames,
+    )
+
+    cfg = with_bg_frames(DEFAULT_CONFIG, 5)
+    frames = _highlight_preroll()
+    stack = np.stack(frames, axis=-1)
+    # 首帧仅 1/5 帧近过曝：默认任意一帧即掩掉；占比下限 0.4 则要求 >=2 帧。
+    _, _, default_mask = highlight_stats_from_frames(stack, cfg)
+    assert bool(default_mask[36, 51])
+    strict = replace(cfg, highlight_frame_frac=0.4)
+    _, _, strict_mask = highlight_stats_from_frames(stack, strict)
+    assert not bool(strict_mask.any())
+    # 外扩半径 0 只保留核心；阈值升高后 250 不再命中。
+    no_dilate = replace(cfg, highlight_dilate=0)
+    _, _, core_only = highlight_stats_from_frames(stack, no_dilate)
+    assert bool(core_only[36, 51]) and not bool(core_only[34, 49])
+    higher = replace(cfg, highlight_gray=251)
+    _, _, none_mask = highlight_stats_from_frames(stack, higher)
+    assert not bool(none_mask.any())
+
+    custom = replace(
+        cfg,
+        highlight_mask_enabled=False,
+        highlight_gray=235,
+        highlight_frame_frac=0.5,
+        highlight_dilate=4,
+    )
+    custom.validate()
+    restored = DetectionConfig(**json.loads(json.dumps(asdict(custom))))
+    restored.validate()
+    assert asdict(restored) == asdict(custom)
+    for field, bad in (
+        ("highlight_mask_enabled", 1),
+        ("highlight_gray", 256),
+        ("highlight_frame_frac", 1.01),
+        ("highlight_dilate", -1),
+    ):
+        with pytest.raises(ValueError, match=field):
+            replace(cfg, **{field: bad}).validate()
+
+
+def test_exclude_mask_blocks_selective_mean_update_and_foreground() -> None:
+    """近过曝掩膜区既不更新背景模型，也不做前景输出；非掩膜区正常检出。"""
+    cfg = SceneBackgroundConfig(
+        mode="mean",
+        fixed_camera=False,
+        jump_threshold=0.0,
+        jump_std_threshold=0.0,
+        alpha=0.5,
+        fast_alpha=0.8,
+        diff_gate=10.0,
+        update_gate=20.0,
+        stable_frames=3,
+        morph_kernel=0,
+        min_fg_area=0,
+    )
+    engine = SelectiveMeanBackground(cfg)
+    base = np.full((24, 24), 100, np.uint8)
+    for _ in range(3):
+        engine.apply(base)
+    slow = engine.background_image
+    assert slow is not None
+    assert np.allclose(slow, 100.0)
+
+    exclude = np.zeros(base.shape, dtype=bool)
+    exclude[8:12, 8:12] = True
+    frame = base.copy()
+    frame[8:12, 8:12] = 255
+    frame[2:4, 2:4] = 180
+    out = engine.apply(frame, exclude_mask=exclude)
+    assert not bool(out[8:12, 8:12].any())
+    assert bool(out[2:4, 2:4].all())
+    assert np.allclose(slow[8:12, 8:12], 100.0)
+
+
+def test_mog2_exclude_mask_blocks_learning_and_foreground() -> None:
+    """MOG2 分支的近过曝掩膜区不学习、不输出前景。"""
+    cfg = SceneBackgroundConfig(
+        mode="mog2",
+        detect_shadows=False,
+        learning_rate=0.5,
+        morph_kernel=0,
+        min_fg_area=0,
+    )
+    mog = Mog2Background(cfg)
+    base = np.full((32, 32), 50, np.uint8)
+    for _ in range(5):
+        mog.apply(base)
+    before = mog.background_image
+    assert before is not None
+    before_copy = before.copy()
+
+    exclude = np.zeros(base.shape, dtype=bool)
+    exclude[8:12, 8:12] = True
+    frame = base.copy()
+    frame[8:12, 8:12] = 255
+    frame[2:4, 2:4] = 180
+    out = mog.apply(frame, exclude_mask=exclude)
+    assert not bool(out[8:12, 8:12].any())
+    assert bool(out[2:4, 2:4].any())
+    after = mog.background_image
+    assert after is not None
+    assert np.allclose(after[8:12, 8:12], before_copy[8:12, 8:12], atol=1.0)
+
+
+def test_canonical_labels_match_old_relabel_order() -> None:
+    """跳过全图标签重排后，候选遍历顺序仍与旧版首像素重排逐位一致。"""
+    rng = np.random.default_rng(20261223)
+    for connectivity in (4, 8):
+        for shape in ((9, 11), (65, 81), (512, 640)):
+            for density in (0.0001, 0.03, 0.55):
+                mask = (rng.random(shape) < density).astype(np.uint8)
+                count, labels, stats, _ = cv2.connectedComponentsWithStats(
+                    mask, connectivity=connectivity, ltype=cv2.CV_32S
+                )
+                first = np.full(count, labels.size + 1, dtype=np.int64)
+                np.minimum.at(first, labels.ravel(), np.arange(labels.size, dtype=np.int64))
+                old = np.argsort(first[1:]) + 1
+                assert np.array_equal(
+                    _canonical_labels(mask, labels), old
+                ), (connectivity, shape, density)
+
+
+
+def test_texture_gate_std_early_exit_matches_full_scale() -> None:
+    """std 早判与完整 max(std, grad_p90) 尺度逐点等价（含空 patch 与边界等号）。"""
+    from ao_shaping.gui.mosquito_tracker import detector as detector_mod
+
+    cfg = replace(_texture_gate_cfg(), texture_min_ratio=3.0, texture_pad=7)
+    bg_img = np.full(SHAPE, 40, np.uint8)
+    bg_img[48:50, 40:80] = 120  # 低 std 高梯度细亮线
+    yy, xx = np.mgrid[0 : SHAPE[0], 0 : SHAPE[1]]
+    bg_img[10:30, 10:40] = np.clip(
+        40 + 20 * np.sin(xx[10:30, 10:40] / 3.0), 0, 255
+    ).astype(np.uint8)
+    bg = build_background([bg_img] * 5, cfg)
+    bboxes = [
+        (40, 48, 40, 2),  # 细亮线：梯度项主导
+        (10, 10, 30, 20),  # 纹理块：std 项主导
+        (0, 0, 1, 1),
+        (500, 500, 4, 4),  # 越界：空 patch
+    ]
+    for bbox in bboxes:
+        scale = detector_mod._background_texture_scale(
+            bg, bbox, int(cfg.texture_pad), cfg
+        )
+        assert math.isfinite(scale)
+        boundary = cfg.texture_min_ratio * (scale + 1.0)
+        for peak in (-1.0, 0.0, boundary - 1e-6, boundary, boundary + 1e-6, 50.0, 1000.0):
+            expected = float(peak) < boundary
+            actual = detector_mod._blocked_by_background_texture(bg, bbox, peak, cfg)
+            assert actual == expected, (bbox, peak, actual, expected)
+
+
+def test_texture_gate_nonfinite_peak_matches_full_scale() -> None:
+    """NaN/±Inf 峰值与完整尺度判定一致（比较恒假/恒真均不抛异常）。"""
+    from ao_shaping.gui.mosquito_tracker import detector as detector_mod
+
+    cfg = replace(_texture_gate_cfg(), texture_min_ratio=3.0, texture_pad=4)
+    bg_img = np.full(SHAPE, 40, np.uint8)
+    bg_img[20:22, 20:60] = 120
+    bg = build_background([bg_img] * 5, cfg)
+    bbox = (20, 20, 40, 2)
+    scale = detector_mod._background_texture_scale(bg, bbox, int(cfg.texture_pad), cfg)
+    boundary = cfg.texture_min_ratio * (scale + 1.0)
+    for peak in (float("nan"), float("inf"), float("-inf")):
+        assert detector_mod._blocked_by_background_texture(bg, bbox, peak, cfg) == (
+            float(peak) < boundary
+        )
+
+
+def test_texture_gate_std_early_reject_skips_gradient_quantile(monkeypatch: pytest.MonkeyPatch) -> None:
+    """std 早判命中即跳过梯度分位数；未命中才调用一次。"""
+    from ao_shaping.gui.mosquito_tracker import detector as detector_mod
+
+    cfg = replace(_texture_gate_cfg(), texture_min_ratio=3.0, texture_pad=4)
+    bg = build_background(_noise_frames(value=40), cfg)
+    calls: list[int] = []
+    real = detector_mod.region_ops.gradient_quantile
+
+    def spy(patch: np.ndarray, q: float, backend: str = "cpu") -> float:
+        calls.append(1)
+        return real(patch, q, backend=backend)
+
+    monkeypatch.setattr(detector_mod.region_ops, "gradient_quantile", spy)
+    bbox = (10, 10, 5, 5)  # 平坦背景：std=0、梯度=0，门限=3
+    assert detector_mod._blocked_by_background_texture(bg, bbox, 2.0, cfg) is True
+    assert calls == []
+    assert detector_mod._blocked_by_background_texture(bg, bbox, 4.0, cfg) is False
+    assert len(calls) == 1
+
+
+def test_background_texture_scale_unchanged_behavior() -> None:
+    """_background_texture_scale 仍返回 max(std, gradient_quantile(0.9))。"""
+    from ao_shaping.gui.mosquito_tracker import detector as detector_mod
+    from ao_shaping.utils.image import region_ops as region_mod
+
+    cfg = replace(_texture_gate_cfg(), texture_pad=5)
+    bg_img = np.full(SHAPE, 40, np.uint8)
+    bg_img[30:32, 20:70] = 140
+    bg = build_background([bg_img] * 5, cfg)
+    bbox = (20, 30, 50, 2)
+    x, y, w, h = bbox
+    pad = int(cfg.texture_pad)
+    patch = bg.image[max(0, y - pad) : y + h + pad, max(0, x - pad) : x + w + pad]
+    expected = max(
+        float(patch.std()),
+        region_mod.gradient_quantile(patch, 0.90, backend=cfg.compute_backend),
+    )
+    assert detector_mod._background_texture_scale(bg, bbox, pad, cfg) == expected
+    assert detector_mod._background_texture_scale(bg, (500, 500, 4, 4), pad, cfg) == 0.0
+
+
+def test_exclude_highlight_mask_index_clear_bitwise_equal() -> None:
+    from ao_shaping.gui.mosquito_tracker.detector import _exclude_highlight_mask
+
+    cfg = with_bg_frames(DEFAULT_CONFIG, 5)
+    bg = build_background(_highlight_preroll(), cfg)
+    assert bg.has_highlight is True
+    assert bg.highlight_mask is not None and bool(bg.highlight_mask.any())
+    rng = np.random.default_rng(3)
+    for density in (0.0, 0.001, 0.02, 0.5):
+        mask = rng.random(SHAPE) < density
+        mask[34:38, 49:55] = True
+        before = mask.copy()
+        hl_before = bg.highlight_mask.copy()
+        got = _exclude_highlight_mask(mask, bg)
+        expected = mask & ~bg.highlight_mask
+        assert got.dtype == mask.dtype and got.shape == mask.shape
+        assert np.array_equal(got, expected)
+        assert np.array_equal(mask, before)
+        assert np.array_equal(bg.highlight_mask, hl_before)
+
+
+def test_exclude_highlight_mask_no_highlight_returns_same_mask() -> None:
+    from dataclasses import replace as dc_replace
+
+    from ao_shaping.gui.mosquito_tracker.detector import _exclude_highlight_mask
+
+    cfg = with_bg_frames(DEFAULT_CONFIG, 5)
+    bg = build_background(_noise_frames(value=40), cfg)
+    assert bg.has_highlight is False
+    mask = np.zeros(SHAPE, dtype=bool)
+    mask[10:13, 10:13] = True
+    assert _exclude_highlight_mask(mask, bg) is mask
+    bg_none = dc_replace(bg, highlight_mask=None, has_highlight=None)
+    assert bg_none.has_highlight is False
+    assert _exclude_highlight_mask(mask, bg_none) is mask
+
+
+@pytest.mark.parametrize("gain", [1.0, 1.25, 0.8])
+@pytest.mark.parametrize("with_highlight", [False, True])
+def test_sparse_criteria_inplace_threshold_matches_dense(
+    gain: float, with_highlight: bool
+) -> None:
+    """就地阈值化与延迟 enhanced 在 gain/highlight 各路径与稠密口径逐位一致。"""
+    from ao_shaping.gui.mosquito_tracker.detector import (
+        _detection_criteria_sparse,
+        detect_from_criteria,
+        detection_criteria,
+        residual_maps,
+    )
+
+    cfg = replace(with_bg_frames(DetectionConfig(), 5), residual_median=False, residual_blur=False)
+    base_img = np.full(SHAPE, 40, np.uint8)
+    bg = build_background([base_img] * 5, cfg)
+    if with_highlight:
+        hl = np.zeros(SHAPE, dtype=bool)
+        hl[20:25, 20:25] = True
+        bg = replace(bg, highlight_mask=hl)
+    bg_float = bg.as_float.copy()
+    frame = base_img.copy()
+    frame[20:23, 20:23] = 220
+    frame[50:54, 60:66] = 170
+    frame[70:73, 90:93] = 60
+
+    dense_raw, dense_enh = residual_maps(frame, bg, cfg, gain=gain)
+    dense_mask, _, _ = detection_criteria(frame, bg, cfg, gain=gain)
+    mask, raw, enhanced = _detection_criteria_sparse(frame, bg, cfg, gain=gain)
+
+    assert np.array_equal(bg.as_float, bg_float), "就地阈值化不得改动背景浮点图"
+    assert raw.dtype == dense_raw.dtype == np.float32
+    assert np.array_equal(raw, dense_raw)
+    assert raw.tobytes() == dense_raw.tobytes()
+    assert mask.dtype == np.bool_
+    assert np.array_equal(mask, dense_mask)
+    assert enhanced.shape == raw.shape
+    assert np.array_equal(enhanced[mask], dense_enh[mask])
+
+    expected = detect_from_criteria(
+        dense_mask, frame, dense_enh, bg, cfg, raw=dense_raw, gain=gain
+    )
+    poisoned = enhanced.copy()
+    poisoned[~mask] = np.nan
+    assert detect_from_criteria(mask, frame, poisoned, bg, cfg, raw=raw, gain=gain) == expected
+
+
+def test_sparse_criteria_empty_candidates_lazy_enhanced_is_not_read() -> None:
+    """空候选不分配整幅 enhanced；下游见空掩膜直接返回，不读取占位数组。"""
+    from ao_shaping.gui.mosquito_tracker.detector import (
+        _detection_criteria_sparse,
+        detect_from_criteria,
+    )
+
+    cfg = replace(with_bg_frames(DetectionConfig(), 5), residual_median=False, residual_blur=False)
+    base_img = np.full(SHAPE, 40, np.uint8)
+    bg = build_background([base_img] * 5, cfg)
+    frame = base_img.copy()
+
+    mask, raw, enhanced = _detection_criteria_sparse(frame, bg, cfg, gain=1.0)
+
+    assert not bool(mask.any())
+    assert raw.shape == frame.shape and raw.dtype == np.float32
+    assert not bool(raw.any())
+    assert enhanced.shape == (0, 0)
+    assert detect_from_criteria(mask, frame, enhanced, bg, cfg, raw=raw) == []

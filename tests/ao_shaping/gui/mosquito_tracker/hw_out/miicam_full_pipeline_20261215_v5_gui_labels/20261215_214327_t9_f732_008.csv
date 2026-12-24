@@ -1,0 +1,3 @@
+video_frame,event_frame,track_id,is_target,bbox_x,bbox_y,bbox_w,bbox_h,cx,cy,delta_x,delta_y,score
+8,731,9,0,1289,318,35,16,1306.673,325.371,-36.827,-434.129,0.309
+8,732,9,1,1302,318,10,15,1306.928,324.913,-36.57199999999989,-434.587,0.309

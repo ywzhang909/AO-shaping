@@ -139,6 +139,20 @@ def increment_saturated(
     return counter
 
 
+def _valid_from_exclude(
+    gray: np.ndarray, exclude_mask: np.ndarray | None
+) -> np.ndarray | None:
+    """把近过曝掩膜转成 ``0/255`` 的有效像素掩膜（None 表示不限制）。"""
+    if exclude_mask is None:
+        return None
+    m = np.asarray(exclude_mask)
+    if m.shape != gray.shape:
+        raise ValueError("掩膜尺寸必须与帧一致")
+    if not bool(m.any()):
+        return None
+    return np.where(m > 0, 0, 255).astype(np.uint8)
+
+
 def clean_foreground(
     mask: np.ndarray, morph_kernel: int = 0, min_fg_area: float = 0.0
 ) -> np.ndarray:
@@ -204,12 +218,25 @@ class SelectiveMeanBackground:
         self._frames = 0
         self._skip = 2
 
-    def apply(self, frame: np.ndarray) -> np.ndarray:
-        """输入任意常见帧，返回与输入同尺寸的 ``uint8`` 前景掩膜。"""
+    def apply(
+        self, frame: np.ndarray, *, exclude_mask: np.ndarray | None = None
+    ) -> np.ndarray:
+        """输入任意常见帧，返回与输入同尺寸的 ``uint8`` 前景掩膜。
+
+        ``exclude_mask`` 为建立背景阶段检出的近过曝区域：这些像素既不更新背景
+        模型，也不输出前景。
+        """
         gray = to_gray_uint8(frame)
+        valid = _valid_from_exclude(gray, exclude_mask)
         cfg = self.cfg
         if float(cfg.jump_threshold) > 0 or float(cfg.jump_std_threshold) > 0:
-            med, std = gray_stats(gray)
+            if valid is None:
+                med, std = gray_stats(gray)
+            else:
+                sample = gray[valid > 0]
+                if not sample.size:
+                    return np.zeros_like(gray)
+                med, std = float(np.median(sample)), float(sample.std())
             if is_illumination_jump(
                 self._prev_median,
                 self._prev_std,
@@ -227,34 +254,55 @@ class SelectiveMeanBackground:
             self._skip -= 1
             if cfg.fixed_camera:
                 if self._static is None:
-                    self._static = gray.copy()
-                else:
-                    cv2.addWeighted(
-                        self._static, 0.5, gray, 0.5, 0.0, dst=self._static
+                    self._static = (
+                        np.where(valid > 0, gray, 0).astype(np.uint8)
+                        if valid is not None
+                        else gray.copy()
                     )
+                else:
+                    blended = cv2.addWeighted(self._static, 0.5, gray, 0.5, 0.0)
+                    if valid is None:
+                        self._static = blended
+                    else:
+                        cv2.copyTo(blended, valid, dst=self._static)
             else:
-                self._mean_foreground(gray)
+                self._mean_foreground(gray, valid)
             return np.zeros_like(gray)
 
         self._frames += 1
         if cfg.fixed_camera:
-            fg = self._static_foreground(gray)
+            fg = self._static_foreground(gray, valid)
         else:
-            fg = self._mean_foreground(gray)
-        return clean_foreground(
+            fg = self._mean_foreground(gray, valid)
+        fg = clean_foreground(
             fg, int(cfg.morph_kernel), float(cfg.min_fg_area)
         )
+        return fg if valid is None else cv2.bitwise_and(fg, valid)
 
-    def _static_foreground(self, gray: np.ndarray) -> np.ndarray:
+    def _static_foreground(
+        self, gray: np.ndarray, valid: np.ndarray | None = None
+    ) -> np.ndarray:
         if self._static is None:
-            self._static = gray.copy()
+            self._static = (
+                np.where(valid > 0, gray, 0).astype(np.uint8)
+                if valid is not None
+                else gray.copy()
+            )
             return np.zeros_like(gray)
-        return fixed_camera_diff(gray, self._static, float(self.cfg.diff_gate))
+        return fixed_camera_diff(
+            gray, self._static, float(self.cfg.diff_gate), mask=valid
+        )
 
-    def _mean_foreground(self, gray: np.ndarray) -> np.ndarray:
+    def _mean_foreground(
+        self, gray: np.ndarray, valid: np.ndarray | None = None
+    ) -> np.ndarray:
         g = gray.astype(np.float32)
         if self._slow is None:
-            self._slow = g.copy()
+            self._slow = (
+                np.where(valid > 0, g, 0).astype(np.float32)
+                if valid is not None
+                else g.copy()
+            )
             self._stable = np.zeros(gray.shape, dtype=np.uint16)
             return np.zeros(gray.shape, dtype=np.uint8)
 
@@ -263,12 +311,20 @@ class SelectiveMeanBackground:
         upd_gate = max(float(self.cfg.update_gate), gate)
         foreground = cv2.compare(diff, gate, cv2.CMP_GT)
         strong = cv2.compare(diff, upd_gate, cv2.CMP_GT)
+        if valid is not None:
+            foreground = cv2.bitwise_and(foreground, valid)
+            strong = cv2.bitwise_and(strong, valid)
         assert self._stable is not None
         increment_saturated(self._stable, strong)
         weak = cv2.bitwise_not(strong)
         # 非强前景（弱前景或可信背景）计数清零
         cv2.subtract(self._stable, self._stable, dst=self._stable, mask=weak)
-        self._update_slow(g, cv2.bitwise_not(foreground), float(self.cfg.alpha))
+        calm = (
+            cv2.bitwise_and(cv2.bitwise_not(foreground), valid)
+            if valid is not None
+            else cv2.bitwise_not(foreground)
+        )
+        self._update_slow(g, calm, float(self.cfg.alpha))
         border = cv2.bitwise_and(foreground, weak)
         self._update_slow(g, border, float(self.cfg.fast_alpha))
         frozen = cv2.compare(
@@ -325,25 +381,47 @@ class Mog2Background:
         frame: np.ndarray,
         learning_rate: float | None = None,
         learn: bool | None = None,
+        *,
+        exclude_mask: np.ndarray | None = None,
     ) -> np.ndarray:
-        """输出前景掩膜；``learn=False`` 或学习率 0 时不更新背景模型。"""
+        """输出前景掩膜；``learn=False`` 或学习率 0 时不更新背景模型。
+
+        ``exclude_mask`` 指定的近过曝像素在送入 MOG2 前替换为当前背景值（模型
+        尚未建立时置 0），既不把高光学进背景，也不输出该区域的前景。
+        """
         assert self._mog2 is not None
         gray = to_gray_uint8(frame)
+        if exclude_mask is not None and bool(np.any(exclude_mask)):
+            if exclude_mask.shape != gray.shape:
+                raise ValueError("掩膜尺寸必须与帧一致")
+            safe = gray.copy()
+            bg_img = self._mog2.getBackgroundImage()
+            if bg_img is not None and bg_img.shape == gray.shape:
+                safe[exclude_mask] = bg_img[exclude_mask]
+            else:
+                safe[exclude_mask] = 0
+        else:
+            safe = gray
         allow_learn = self.learn if learn is None else bool(learn)
         lr = float(self.cfg.learning_rate) if learning_rate is None else float(learning_rate)
         if not allow_learn or lr == 0.0:
-            fg = self._mog2.apply(gray, learningRate=0.0)
+            fg = self._mog2.apply(safe, learningRate=0.0)
         elif lr > 0:
-            fg = self._mog2.apply(gray, learningRate=lr)
+            fg = self._mog2.apply(safe, learningRate=lr)
         else:
-            fg = self._mog2.apply(gray)
+            fg = self._mog2.apply(safe)
         if self.cfg.detect_shadows:
             fg = np.where(fg == 127, 0, fg).astype(np.uint8)
         else:
             fg = np.where(fg > 0, 255, 0).astype(np.uint8)
-        return clean_foreground(
+        if exclude_mask is not None and bool(np.any(exclude_mask)):
+            fg[exclude_mask] = 0
+        fg = clean_foreground(
             fg, int(self.cfg.morph_kernel), float(self.cfg.min_fg_area)
         )
+        if exclude_mask is not None:
+            fg[exclude_mask] = 0
+        return fg
 
 
 class SceneBackground:
@@ -387,7 +465,9 @@ class SceneBackground:
         if self._backend is not None:
             self._backend.reset()
 
-    def apply(self, frame: np.ndarray) -> np.ndarray:
+    def apply(
+        self, frame: np.ndarray, *, exclude_mask: np.ndarray | None = None
+    ) -> np.ndarray:
         if self._backend is None:
             return np.zeros_like(to_gray_uint8(frame))
-        return self._backend.apply(frame)
+        return self._backend.apply(frame, exclude_mask=exclude_mask)

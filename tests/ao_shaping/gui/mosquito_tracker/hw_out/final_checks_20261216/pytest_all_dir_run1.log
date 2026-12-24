@@ -1,0 +1,52 @@
+........................................................................ [ 30%]
+........................................................................ [ 60%]
+Windows fatal exception: access violation
+
+Thread 0x00016964 (most recent call first):
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 363 in wait
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 659 in wait
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 1340 in run
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 1041 in _bootstrap_inner
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 1012 in _bootstrap
+
+Thread 0x000132cc (most recent call first):
+  File "D:\Projects\TIFO\AO-shaping\conftest.py", line 108 in _monitor
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 992 in run
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 1041 in _bootstrap_inner
+  File "C:\Users\zhangh\AppData\Roaming\uv\python\cpython-3.13.2-windows-x86_64-none\Lib\threading.py", line 1012 in _bootstrap
+
+Current thread 0x0001a3cc (most recent call first):
+  File "D:\Projects\TIFO\AO-shaping\tests\ao_shaping\gui\mosquito_tracker\test_ui.py", line 915 in test_paint_confirmed_skips_historical_seed_observation
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\python.py", line 166 in pytest_pyfunc_call
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_callers.py", line 121 in _multicall
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_manager.py", line 120 in _hookexec
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_hooks.py", line 512 in __call__
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\python.py", line 1720 in runtest
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\runner.py", line 179 in pytest_runtest_call
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_callers.py", line 121 in _multicall
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_manager.py", line 120 in _hookexec
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_hooks.py", line 512 in __call__
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\runner.py", line 245 in <lambda>
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\runner.py", line 353 in from_call
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\runner.py", line 244 in call_and_report
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\runner.py", line 137 in runtestprotocol
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\runner.py", line 118 in pytest_runtest_protocol
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_callers.py", line 121 in _multicall
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_manager.py", line 120 in _hookexec
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_hooks.py", line 512 in __call__
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\main.py", line 396 in pytest_runtestloop
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_callers.py", line 121 in _multicall
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_manager.py", line 120 in _hookexec
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_hooks.py", line 512 in __call__
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\main.py", line 372 in _main
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\main.py", line 318 in wrap_session
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\main.py", line 365 in pytest_cmdline_main
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_callers.py", line 121 in _multicall
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_manager.py", line 120 in _hookexec
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pluggy\_hooks.py", line 512 in __call__
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\config\__init__.py", line 199 in main
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\_pytest\config\__init__.py", line 223 in console_main
+  File "D:\Projects\TIFO\AO-shaping\.venv\Lib\site-packages\pytest\__main__.py", line 9 in <module>
+  File "<frozen runpy>", line 88 in _run_code
+  File "<frozen runpy>", line 198 in _run_module_as_main
+....................................................

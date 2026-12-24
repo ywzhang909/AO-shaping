@@ -1,0 +1,566 @@
+{
+  "output_dir": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215",
+  "capture_plan": {
+    "exposures_ms": [
+      30.0,
+      20.0,
+      15.0,
+      10.0,
+      5.0,
+      2.0
+    ],
+    "frames_per_exposure": 60,
+    "warmup_frames_discarded": 2,
+    "background_frames": 20,
+    "detection_frames": 40,
+    "capture_timeout_s": 30.0
+  },
+  "process_check_before": [
+    {
+      "pid": 101656,
+      "name": "python.exe",
+      "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_sweep_20261215.py"
+    }
+  ],
+  "enumeration": [
+    {
+      "uid": "FHD Webcam · VID_0408&PID_50D1 #6&4826c9b&0&0000",
+      "kind": "usb",
+      "target": "0"
+    },
+    {
+      "uid": "FJB24112232",
+      "kind": "daheng",
+      "target": "0"
+    },
+    {
+      "uid": "IUA4100KPA · VID_0547&PID_13F6 #5&10359e47&0&20",
+      "kind": "miicam",
+      "target": "0"
+    }
+  ],
+  "miicam_entry": {
+    "uid": "IUA4100KPA · VID_0547&PID_13F6 #5&10359e47&0&20",
+    "kind": "miicam",
+    "target": "0"
+  },
+  "exposures": [
+    {
+      "requested_ms": 30.0,
+      "requested_us": 30000,
+      "readback_ms": 30.0,
+      "range_ms": [
+        0.011,
+        10000.0
+      ],
+      "accepted": true,
+      "frames_received_total": 62,
+      "empty_reads": 0,
+      "capture_seconds": 1.731,
+      "frames_kept": 60,
+      "fps": 34.383,
+      "brightness": {
+        "first_frame": {
+          "mean": 48.804,
+          "std": 7.734,
+          "min": 2,
+          "max": 72,
+          "bright_px": 0,
+          "bright_frac": 0.0,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 48.871,
+        "mean_range": [
+          48.799,
+          48.96
+        ],
+        "std_mean": 7.982,
+        "max_pixel": 248,
+        "max_bright_frac": 0.000748,
+        "saturated_px_max": 0
+      },
+      "frame_diff": {
+        "mean_abs": 3.0263,
+        "median_abs": 3.0206
+      },
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 101656,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_sweep_20261215.py"
+        }
+      ],
+      "detector": {
+        "background": {
+          "n_frames": 20,
+          "stats_p1_p50_p99": [
+            7,
+            50,
+            57
+          ],
+          "shape": [
+            1520,
+            2688
+          ],
+          "noise_sigma": 2.507
+        },
+        "detection_frames_analyzed": 40,
+        "detected_frames": 9,
+        "confirmed_frames": 5,
+        "target_frames": 5,
+        "observations": 5,
+        "unique_track_ids": 2,
+        "invalid_frames": 0,
+        "max_detection_score": 0.5883,
+        "gate_rejections": 0,
+        "static_rejections": 0,
+        "static_track_ends": 0
+      },
+      "representative": {
+        "frame_index": 21,
+        "selection": "most_confirmations_then_detections",
+        "detections": 1,
+        "confirmed": 1,
+        "raw": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\raw_30ms_f0021.png",
+        "enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\enhanced_30ms_f0021.png",
+        "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\overlay_enhanced_30ms_f0021.png",
+        "enhancement_p1": 8.0,
+        "enhancement_p99_5": 61.0
+      }
+    },
+    {
+      "requested_ms": 20.0,
+      "requested_us": 20000,
+      "readback_ms": 20.0,
+      "range_ms": [
+        0.011,
+        10000.0
+      ],
+      "accepted": true,
+      "frames_received_total": 62,
+      "empty_reads": 0,
+      "capture_seconds": 1.114,
+      "frames_kept": 60,
+      "fps": 53.734,
+      "brightness": {
+        "first_frame": {
+          "mean": 35.085,
+          "std": 6.316,
+          "min": 2,
+          "max": 240,
+          "bright_px": 2921,
+          "bright_frac": 0.000715,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 35.023,
+        "mean_range": [
+          34.955,
+          35.098
+        ],
+        "std_mean": 6.405,
+        "max_pixel": 255,
+        "max_bright_frac": 0.000915,
+        "saturated_px_max": 274
+      },
+      "frame_diff": {
+        "mean_abs": 2.6991,
+        "median_abs": 2.6939
+      },
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 101656,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_sweep_20261215.py"
+        }
+      ],
+      "detector": {
+        "background": {
+          "n_frames": 20,
+          "stats_p1_p50_p99": [
+            6,
+            36,
+            41
+          ],
+          "shape": [
+            1520,
+            2688
+          ],
+          "noise_sigma": 2.256
+        },
+        "detection_frames_analyzed": 40,
+        "detected_frames": 0,
+        "confirmed_frames": 0,
+        "target_frames": 0,
+        "observations": 0,
+        "unique_track_ids": 0,
+        "invalid_frames": 0,
+        "max_detection_score": null,
+        "gate_rejections": 0,
+        "static_rejections": 0,
+        "static_track_ends": 0
+      },
+      "representative": {
+        "frame_index": 40,
+        "selection": "middle_frame_no_detection",
+        "detections": 0,
+        "confirmed": 0,
+        "raw": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\raw_20ms_f0040.png",
+        "enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\enhanced_20ms_f0040.png",
+        "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\overlay_enhanced_20ms_f0040.png",
+        "enhancement_p1": 7.0,
+        "enhancement_p99_5": 45.0
+      }
+    },
+    {
+      "requested_ms": 15.0,
+      "requested_us": 15000,
+      "readback_ms": 15.0,
+      "range_ms": [
+        0.011,
+        10000.0
+      ],
+      "accepted": true,
+      "frames_received_total": 62,
+      "empty_reads": 0,
+      "capture_seconds": 0.799,
+      "frames_kept": 60,
+      "fps": 75.408,
+      "brightness": {
+        "first_frame": {
+          "mean": 27.91,
+          "std": 5.51,
+          "min": 2,
+          "max": 208,
+          "bright_px": 4201,
+          "bright_frac": 0.001028,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 27.863,
+        "mean_range": [
+          27.807,
+          27.931
+        ],
+        "std_mean": 4.763,
+        "max_pixel": 210,
+        "max_bright_frac": 0.001093,
+        "saturated_px_max": 0
+      },
+      "frame_diff": {
+        "mean_abs": 2.4205,
+        "median_abs": 2.4169
+      },
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 101656,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_sweep_20261215.py"
+        }
+      ],
+      "detector": {
+        "background": {
+          "n_frames": 20,
+          "stats_p1_p50_p99": [
+            6,
+            29,
+            33
+          ],
+          "shape": [
+            1520,
+            2688
+          ],
+          "noise_sigma": 2.005
+        },
+        "detection_frames_analyzed": 40,
+        "detected_frames": 17,
+        "confirmed_frames": 14,
+        "target_frames": 14,
+        "observations": 14,
+        "unique_track_ids": 2,
+        "invalid_frames": 0,
+        "max_detection_score": 0.5901,
+        "gate_rejections": 0,
+        "static_rejections": 0,
+        "static_track_ends": 0
+      },
+      "representative": {
+        "frame_index": 44,
+        "selection": "most_confirmations_then_detections",
+        "detections": 1,
+        "confirmed": 1,
+        "raw": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\raw_15ms_f0044.png",
+        "enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\enhanced_15ms_f0044.png",
+        "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\overlay_enhanced_15ms_f0044.png",
+        "enhancement_p1": 7.0,
+        "enhancement_p99_5": 36.0
+      }
+    },
+    {
+      "requested_ms": 10.0,
+      "requested_us": 10000,
+      "readback_ms": 10.0,
+      "range_ms": [
+        0.011,
+        10000.0
+      ],
+      "accepted": true,
+      "frames_received_total": 62,
+      "empty_reads": 0,
+      "capture_seconds": 0.736,
+      "frames_kept": 60,
+      "fps": 81.229,
+      "brightness": {
+        "first_frame": {
+          "mean": 18.992,
+          "std": 3.339,
+          "min": 1,
+          "max": 33,
+          "bright_px": 0,
+          "bright_frac": 0.0,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 18.978,
+        "mean_range": [
+          18.956,
+          19.007
+        ],
+        "std_mean": 3.337,
+        "max_pixel": 35,
+        "max_bright_frac": 0.0,
+        "saturated_px_max": 0
+      },
+      "frame_diff": {
+        "mean_abs": 2.1328,
+        "median_abs": 2.133
+      },
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 101656,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_sweep_20261215.py"
+        }
+      ],
+      "detector": {
+        "background": {
+          "n_frames": 20,
+          "stats_p1_p50_p99": [
+            5,
+            19,
+            22
+          ],
+          "shape": [
+            1520,
+            2688
+          ],
+          "noise_sigma": 1.755
+        },
+        "detection_frames_analyzed": 40,
+        "detected_frames": 0,
+        "confirmed_frames": 0,
+        "target_frames": 0,
+        "observations": 0,
+        "unique_track_ids": 0,
+        "invalid_frames": 0,
+        "max_detection_score": null,
+        "gate_rejections": 0,
+        "static_rejections": 0,
+        "static_track_ends": 0
+      },
+      "representative": {
+        "frame_index": 40,
+        "selection": "middle_frame_no_detection",
+        "detections": 0,
+        "confirmed": 0,
+        "raw": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\raw_10ms_f0040.png",
+        "enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\enhanced_10ms_f0040.png",
+        "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\overlay_enhanced_10ms_f0040.png",
+        "enhancement_p1": 5.0,
+        "enhancement_p99_5": 26.0
+      }
+    },
+    {
+      "requested_ms": 5.0,
+      "requested_us": 5000,
+      "readback_ms": 5.0,
+      "range_ms": [
+        0.011,
+        10000.0
+      ],
+      "accepted": true,
+      "frames_received_total": 62,
+      "empty_reads": 0,
+      "capture_seconds": 0.825,
+      "frames_kept": 60,
+      "fps": 72.93,
+      "brightness": {
+        "first_frame": {
+          "mean": 11.751,
+          "std": 2.087,
+          "min": 2,
+          "max": 23,
+          "bright_px": 0,
+          "bright_frac": 0.0,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 11.757,
+        "mean_range": [
+          11.718,
+          11.789
+        ],
+        "std_mean": 2.091,
+        "max_pixel": 25,
+        "max_bright_frac": 0.0,
+        "saturated_px_max": 0
+      },
+      "frame_diff": {
+        "mean_abs": 1.6946,
+        "median_abs": 1.6943
+      },
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 101656,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_sweep_20261215.py"
+        }
+      ],
+      "detector": {
+        "background": {
+          "n_frames": 20,
+          "stats_p1_p50_p99": [
+            5,
+            12,
+            14
+          ],
+          "shape": [
+            1520,
+            2688
+          ],
+          "noise_sigma": 1.379
+        },
+        "detection_frames_analyzed": 40,
+        "detected_frames": 0,
+        "confirmed_frames": 0,
+        "target_frames": 0,
+        "observations": 0,
+        "unique_track_ids": 0,
+        "invalid_frames": 0,
+        "max_detection_score": null,
+        "gate_rejections": 0,
+        "static_rejections": 0,
+        "static_track_ends": 0
+      },
+      "representative": {
+        "frame_index": 40,
+        "selection": "middle_frame_no_detection",
+        "detections": 0,
+        "confirmed": 0,
+        "raw": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\raw_5ms_f0040.png",
+        "enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\enhanced_5ms_f0040.png",
+        "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\overlay_enhanced_5ms_f0040.png",
+        "enhancement_p1": 5.0,
+        "enhancement_p99_5": 17.0
+      }
+    },
+    {
+      "requested_ms": 2.0,
+      "requested_us": 2000,
+      "readback_ms": 2.0,
+      "range_ms": [
+        0.011,
+        10000.0
+      ],
+      "accepted": true,
+      "frames_received_total": 62,
+      "empty_reads": 0,
+      "capture_seconds": 0.648,
+      "frames_kept": 60,
+      "fps": 93.911,
+      "brightness": {
+        "first_frame": {
+          "mean": 6.874,
+          "std": 1.34,
+          "min": 2,
+          "max": 62,
+          "bright_px": 2438,
+          "bright_frac": 0.000597,
+          "saturated_px": 0
+        },
+        "mean_over_frames": 6.86,
+        "mean_range": [
+          6.816,
+          6.877
+        ],
+        "std_mean": 1.294,
+        "max_pixel": 69,
+        "max_bright_frac": 0.000646,
+        "saturated_px_max": 0
+      },
+      "frame_diff": {
+        "mean_abs": 1.1594,
+        "median_abs": 1.159
+      },
+      "handle_released": true,
+      "camera_close_error": "",
+      "process_check_after_close": [
+        {
+          "pid": 101656,
+          "name": "python.exe",
+          "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_sweep_20261215.py"
+        }
+      ],
+      "detector": {
+        "background": {
+          "n_frames": 20,
+          "stats_p1_p50_p99": [
+            5,
+            7,
+            8
+          ],
+          "shape": [
+            1520,
+            2688
+          ],
+          "noise_sigma": 0.94
+        },
+        "detection_frames_analyzed": 40,
+        "detected_frames": 29,
+        "confirmed_frames": 19,
+        "target_frames": 19,
+        "observations": 20,
+        "unique_track_ids": 4,
+        "invalid_frames": 0,
+        "max_detection_score": 0.4665,
+        "gate_rejections": 7,
+        "static_rejections": 0,
+        "static_track_ends": 0
+      },
+      "representative": {
+        "frame_index": 52,
+        "selection": "most_confirmations_then_detections",
+        "detections": 2,
+        "confirmed": 2,
+        "raw": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\raw_2ms_f0052.png",
+        "enhanced": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\enhanced_2ms_f0052.png",
+        "overlay": "D:\\Projects\\TIFO\\AO-shaping\\tests\\ao_shaping\\gui\\mosquito_tracker\\hw_out\\miicam_exposure_sweep_20261215\\overlay_enhanced_2ms_f0052.png",
+        "enhancement_p1": 4.0,
+        "enhancement_p99_5": 10.0
+      }
+    }
+  ],
+  "process_check_after": [
+    {
+      "pid": 101656,
+      "name": "python.exe",
+      "cmd": "\"D:\\Projects\\TIFO\\AO-shaping\\.venv\\Scripts\\python.exe\" tests/ao_shaping/gui/mosquito_tracker/hw_miicam_exposure_sweep_20261215.py"
+    }
+  ]
+}

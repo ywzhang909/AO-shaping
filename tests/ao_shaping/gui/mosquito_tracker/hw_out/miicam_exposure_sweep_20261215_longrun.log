@@ -1,0 +1,76 @@
+2026-12-15 22:39:20.069 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-15 22:39:20.069 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+[ WARN:0@7.846] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@7.850] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@7.854] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@7.858] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@7.862] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@7.866] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@7.869] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@7.873] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@7.877] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+2026-12-15 22:39:21.838 | DEBUG    | ao_shaping.drivers.ccd.miicam._sdk_setup:_setup_miicam_sdk:79 - MIICAM SDK set up successfully from: D:\Projects\TIFO\AO-shaping\src\ao_shaping\drivers\ccd\_miicam_sdk
+=== longrun 30.0 ms ===
+2026-12-15 22:39:21.885 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=miicam cam_id=0
+2026-12-15 22:39:23.767 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_read_back_device_state:414 - Preserve mode: device exposure not written; get_exposure_time_ms() raises until reset_exposure_time()/set_exposure_ms() is called
+2026-12-15 22:39:23.767 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_detect_raw_format:583 - Camera using Bayer RGGB format, treating as MONO8
+2026-12-15 22:39:24.642 | INFO     | ao_shaping.drivers.ccd.miicam.driver:__update_properties:1495 - Open cam TP2408221418059418FD83E3A448D82 success. width=2688, height=1520
+2026-12-15 22:39:24.659 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:169 - 已用 open_existing_configuration 打开（保留现有配置，但曝光 / ROI 可能被后端改写）
+2026-12-15 22:39:25.469 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:181 - MiiCam 曝光设置请求=30.0 ms 生效=30.0 ms
+2026-12-15 22:39:25.469 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:194 - 相机已打开: miicam:0 曝光回读=30.0 ms
+2026-12-15 22:39:27.594 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:352 - 冻结背景就绪: n=20 (1520, 2688) p50=54 noise_sigma=2.57
+  [30ms] analyzed=86 detF=1 confF=0
+{"req": 30.0, "readback": 30.0, "fps_est": 37.281, "analyzed": 116, "detF": 10, "confF": 7, "detonlyF": 3, "handle": true}
+=== longrun 20.0 ms ===
+2026-12-15 22:39:45.285 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=miicam cam_id=0
+2026-12-15 22:39:47.155 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_read_back_device_state:414 - Preserve mode: device exposure not written; get_exposure_time_ms() raises until reset_exposure_time()/set_exposure_ms() is called
+2026-12-15 22:39:47.155 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_detect_raw_format:583 - Camera using Bayer RGGB format, treating as MONO8
+2026-12-15 22:39:48.030 | INFO     | ao_shaping.drivers.ccd.miicam.driver:__update_properties:1495 - Open cam TP2408221418059418FD83E3A448D82 success. width=2688, height=1520
+2026-12-15 22:39:48.043 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:169 - 已用 open_existing_configuration 打开（保留现有配置，但曝光 / ROI 可能被后端改写）
+2026-12-15 22:39:48.836 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:181 - MiiCam 曝光设置请求=20.0 ms 生效=20.0 ms
+2026-12-15 22:39:48.836 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:194 - 相机已打开: miicam:0 曝光回读=20.0 ms
+2026-12-15 22:39:50.427 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:352 - 冻结背景就绪: n=20 (1520, 2688) p50=38 noise_sigma=2.32
+  [20ms] analyzed=92 detF=12 confF=6
+2026-12-15 22:40:08.718 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=miicam cam_id=0
+{"req": 20.0, "readback": 20.0, "fps_est": 63.184, "analyzed": 127, "detF": 28, "confF": 17, "detonlyF": 11, "handle": true}
+=== longrun 15.0 ms ===
+2026-12-15 22:40:10.590 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_read_back_device_state:414 - Preserve mode: device exposure not written; get_exposure_time_ms() raises until reset_exposure_time()/set_exposure_ms() is called
+2026-12-15 22:40:10.590 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_detect_raw_format:583 - Camera using Bayer RGGB format, treating as MONO8
+2026-12-15 22:40:11.470 | INFO     | ao_shaping.drivers.ccd.miicam.driver:__update_properties:1495 - Open cam TP2408221418059418FD83E3A448D82 success. width=2688, height=1520
+2026-12-15 22:40:11.488 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:169 - 已用 open_existing_configuration 打开（保留现有配置，但曝光 / ROI 可能被后端改写）
+2026-12-15 22:40:12.304 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:181 - MiiCam 曝光设置请求=15.0 ms 生效=15.0 ms
+2026-12-15 22:40:12.304 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:194 - 相机已打开: miicam:0 曝光回读=15.0 ms
+2026-12-15 22:40:13.765 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:352 - 冻结背景就绪: n=20 (1520, 2688) p50=29 noise_sigma=2.13
+{"req": 15.0, "readback": 15.0, "fps_est": 105.701, "analyzed": 125, "detF": 0, "confF": 0, "detonlyF": 0, "handle": true}
+=== longrun 10.0 ms ===
+2026-12-15 22:40:32.161 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=miicam cam_id=0
+2026-12-15 22:40:34.040 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_read_back_device_state:414 - Preserve mode: device exposure not written; get_exposure_time_ms() raises until reset_exposure_time()/set_exposure_ms() is called
+2026-12-15 22:40:34.040 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_detect_raw_format:583 - Camera using Bayer RGGB format, treating as MONO8
+2026-12-15 22:40:34.916 | INFO     | ao_shaping.drivers.ccd.miicam.driver:__update_properties:1495 - Open cam TP2408221418059418FD83E3A448D82 success. width=2688, height=1520
+2026-12-15 22:40:34.929 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:169 - 已用 open_existing_configuration 打开（保留现有配置，但曝光 / ROI 可能被后端改写）
+2026-12-15 22:40:35.748 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:181 - MiiCam 曝光设置请求=10.0 ms 生效=10.0 ms
+2026-12-15 22:40:35.748 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:194 - 相机已打开: miicam:0 曝光回读=10.0 ms
+2026-12-15 22:40:37.278 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:352 - 冻结背景就绪: n=20 (1520, 2688) p50=21 noise_sigma=1.82
+{"req": 10.0, "readback": 10.0, "fps_est": 114.067, "analyzed": 112, "detF": 16, "confF": 4, "detonlyF": 12, "handle": true}
+=== longrun 5.0 ms ===
+2026-12-15 22:40:55.298 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=miicam cam_id=0
+2026-12-15 22:40:57.176 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_read_back_device_state:414 - Preserve mode: device exposure not written; get_exposure_time_ms() raises until reset_exposure_time()/set_exposure_ms() is called
+2026-12-15 22:40:57.176 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_detect_raw_format:583 - Camera using Bayer RGGB format, treating as MONO8
+2026-12-15 22:40:58.051 | INFO     | ao_shaping.drivers.ccd.miicam.driver:__update_properties:1495 - Open cam TP2408221418059418FD83E3A448D82 success. width=2688, height=1520
+2026-12-15 22:40:58.065 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:169 - 已用 open_existing_configuration 打开（保留现有配置，但曝光 / ROI 可能被后端改写）
+2026-12-15 22:40:58.881 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:181 - MiiCam 曝光设置请求=5.0 ms 生效=5.0 ms
+2026-12-15 22:40:58.881 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:194 - 相机已打开: miicam:0 曝光回读=5.0 ms
+2026-12-15 22:41:00.410 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:352 - 冻结背景就绪: n=20 (1520, 2688) p50=13 noise_sigma=1.44
+  [5ms] analyzed=104 detF=6 confF=3
+{"req": 5.0, "readback": 5.0, "fps_est": 111.684, "analyzed": 139, "detF": 34, "confF": 21, "detonlyF": 13, "handle": true}
+=== longrun 2.0 ms ===
+2026-12-15 22:41:18.791 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=miicam cam_id=0
+2026-12-15 22:41:20.669 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_read_back_device_state:414 - Preserve mode: device exposure not written; get_exposure_time_ms() raises until reset_exposure_time()/set_exposure_ms() is called
+2026-12-15 22:41:20.670 | INFO     | ao_shaping.drivers.ccd.miicam.driver:_detect_raw_format:583 - Camera using Bayer RGGB format, treating as MONO8
+2026-12-15 22:41:21.544 | INFO     | ao_shaping.drivers.ccd.miicam.driver:__update_properties:1495 - Open cam TP2408221418059418FD83E3A448D82 success. width=2688, height=1520
+2026-12-15 22:41:21.558 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:169 - 已用 open_existing_configuration 打开（保留现有配置，但曝光 / ROI 可能被后端改写）
+2026-12-15 22:41:22.353 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:181 - MiiCam 曝光设置请求=2.0 ms 生效=2.0 ms
+2026-12-15 22:41:22.353 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:194 - 相机已打开: miicam:0 曝光回读=2.0 ms
+2026-12-15 22:41:23.796 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:352 - 冻结背景就绪: n=20 (1520, 2688) p50=7 noise_sigma=1.00
+{"req": 2.0, "readback": 2.0, "fps_est": 114.076, "analyzed": 140, "detF": 0, "confF": 0, "detonlyF": 0, "handle": true}
+longrun summary written: D:\Projects\TIFO\AO-shaping\tests\ao_shaping\gui\mosquito_tracker\hw_out\miicam_exposure_sweep_20261215\hits_long\longrun_summary.json

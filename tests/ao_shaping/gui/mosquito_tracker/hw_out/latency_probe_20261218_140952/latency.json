@@ -1,0 +1,36 @@
+{
+  "device": "offline-synthetic",
+  "note": "MiiCam 离线 (SDK 枚举 0 台), 延迟由按 SDK 排队语义建模的假设备驱动真实驱动代码测得",
+  "scenario": {
+    "frame_period_ms": 28.0,
+    "consume_cost_ms": 90.0,
+    "deque_length": 8,
+    "frames": 120
+  },
+  "results": [
+    {
+      "mode": "wait",
+      "frames_requested": 120,
+      "frames_produced_by_camera": 393,
+      "frames_consumed": 120,
+      "median_lag_ms": 1797574209292.9,
+      "p95_lag_ms": 1797574214139.1,
+      "max_lag_ms": 1797574214677.9,
+      "min_lag_ms": 1797574203908.6,
+      "produced_per_s": 36.39,
+      "consumed_per_s": 11.11
+    },
+    {
+      "mode": "latest",
+      "frames_requested": 120,
+      "frames_produced_by_camera": 393,
+      "frames_consumed": 120,
+      "median_lag_ms": 14.2,
+      "p95_lag_ms": 26.5,
+      "max_lag_ms": 32.2,
+      "min_lag_ms": 0.3,
+      "produced_per_s": 36.39,
+      "consumed_per_s": 11.11
+    }
+  ]
+}

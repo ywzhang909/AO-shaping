@@ -1,0 +1,15 @@
+{
+  "video": "20261215_215002_t5_f947_005.mp4",
+  "csv": "20261215_215002_t5_f947_005.csv",
+  "track_id": 5,
+  "trigger_frame": 947,
+  "fps": 6.618468436839728,
+  "frame_count": 31,
+  "pre_frames": 10,
+  "post_frames": 20,
+  "truncated": false,
+  "observations": 2,
+  "encoder": "auto",
+  "overlay": true,
+  "created": "2026-12-15T21:50:05"
+}

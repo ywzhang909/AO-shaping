@@ -1,0 +1,19 @@
+2026-12-15 23:29:05.305 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+2026-12-15 23:29:05.305 | DEBUG    | ao_shaping.drivers.ccd.common:register_camera:207 - Registered camera type 'sim' -> ao_shaping.drivers.sim.slm_pib_sim:SimPibCCD
+[ WARN:0@4.894] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@4.897] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@4.899] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@4.902] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@4.904] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@4.907] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@4.910] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@4.913] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+[ WARN:0@4.916] global cap.cpp:477 open VIDEOIO(DSHOW): backend is generally available but can't be used to capture by index
+2026-12-15 23:29:06.777 | DEBUG    | ao_shaping.drivers.ccd.miicam._sdk_setup:_setup_miicam_sdk:79 - MIICAM SDK set up successfully from: D:\Projects\TIFO\AO-shaping\src\ao_shaping\drivers\ccd\_miicam_sdk
+2026-12-15 23:29:06.816 | DEBUG    | ao_shaping.drivers.ccd.common:create_camera:277 - Creating camera type=uvc cam_id=0
+2026-12-15 23:29:06.816 | DEBUG    | ao_shaping.gui.mosquito_tracker.sources:open:172 - open_existing_configuration 不可用，回退 open(): UvcCamera does not support opening with the existing device configuration (open() would rewrite exposure/ROI); override open_existing_configuration() with a real preserve path
+2026-12-15 23:29:07.476 | INFO     | ao_shaping.drivers.ccd.uvc.driver:initialize:147 - Open UVC camera 0 success. width=640, height=480, exposure=31.25ms
+2026-12-15 23:29:08.828 | INFO     | ao_shaping.gui.mosquito_tracker.sources:apply_resolution:561 - UVC #0 已切到 1920x1080 (yuyv422)
+2026-12-15 23:29:08.830 | INFO     | ao_shaping.gui.mosquito_tracker.sources:open:195 - 相机已打开: usb:0 曝光回读=31.25 ms
+2026-12-15 23:29:09.968 | DEBUG    | ao_shaping.gui.mosquito_tracker.detector:build:357 - 冻结背景就绪: n=20 (1080, 1920) p50=3 noise_sigma=0.31
+USB_STATIC_SUMMARY {"frames": {"frames_read": 8960, "frames_analyzed": 8935, "empty_reads": 0, "det_frames": 0, "conf_frames": 0, "target_frames": 0, "observations": 0, "invalid_frames": 0}, "fps": 29.687, "exposure": 31.25, "handle_released": true, "error": null}
