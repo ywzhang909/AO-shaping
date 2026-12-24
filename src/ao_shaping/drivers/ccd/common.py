@@ -163,6 +163,11 @@ CAMERA_TYPES: dict[str, CameraSpec] = {
         "ao_shaping.drivers.ccd.uvc:UvcCamera",
         frozenset({"cam_id", "exposure_time_ms", "skip_sampling"}),
     ),
+    "rayci": CameraSpec(
+        "rayci",
+        "ao_shaping.drivers.ccd.rayci:RayCiCamera",
+        frozenset({"cam_id", "exposure_time_ms", "skip_sampling", "url", "timeout"}),
+    ),
 }
 
 

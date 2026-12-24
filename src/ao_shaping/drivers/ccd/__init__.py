@@ -33,6 +33,8 @@ _LAZY_BACKENDS: dict[str, tuple[str, str]] = {
     "MIICamera": ("ao_shaping.drivers.ccd.miicam.driver", "MIICamera"),
     "MIICAMError": ("ao_shaping.drivers.ccd.miicam.driver", "MIICAMError"),
     "DahengCamera": ("ao_shaping.drivers.ccd.daheng", "DahengCamera"),
+    "RayCiCamera": ("ao_shaping.drivers.ccd.rayci", "RayCiCamera"),
+    "RayCiCameraError": ("ao_shaping.drivers.ccd.rayci", "RayCiCameraError"),
 }
 
 
@@ -40,6 +42,7 @@ if TYPE_CHECKING:
     # 静态分析器需要看见这些名字; 运行时它们由首次访问时的 ``__getattr__`` 绑定。
     from ao_shaping.drivers.ccd.daheng import DahengCamera
     from ao_shaping.drivers.ccd.miicam.driver import MIICAMError, MIICamera
+    from ao_shaping.drivers.ccd.rayci import RayCiCamera, RayCiCameraError
 
 
 __getattr__ = install_lazy_attrs(globals(), _LAZY_BACKENDS, __name__)
@@ -61,6 +64,8 @@ __all__ = [
     "ImageFolderCamera",
     "UvcCamera",
     "UvcCameraError",
+    "RayCiCamera",
+    "RayCiCameraError",
 ]
 
 

@@ -25,6 +25,9 @@ ccd/
 ├── uvc/                 # 通用 USB 摄像头 (OpenCV DirectShow, 无厂商 SDK)
 │   ├── driver.py
 │   └── __init__.py
+├── rayci/               # CINOGY RayCi XML-RPC 协议适配 (仅标准库, 不含厂商 SDK)
+│   ├── driver.py
+│   └── __init__.py
 ├── dark_frames.py       # 按序列号分目录的暗帧配置库 (manifest 唯一索引, 曝光取设备回读真值)
 ├── pixel_size.py        # 像元尺寸按型号解析 (零导入叶子, 型号配置 → 已知型号表 → 报错)
 └── __init__.py          # 包入口 (MIICamera, DahengCamera, FFmpegCamera 等)
@@ -43,6 +46,8 @@ ccd/
 | `ImageFolderCamera` | `ffmpeg/driver.py` | 图片文件夹相机 |
 | `UvcCamera` | `uvc/driver.py` | 通用 USB 摄像头 (OpenCV DirectShow; 仅索引寻址) |
 | `UvcCameraError` | `uvc/driver.py` | UVC 后端异常 |
+| `RayCiCamera` | `rayci/driver.py` | CINOGY CinCam 经 RayCi 内置 XML-RPC 服务采集 (8-bit 预览) |
+| `RayCiCameraError` | `rayci/driver.py` | RayCi XML-RPC 后端异常 |
 
 ### 暗帧配置库 (`dark_frames.py` + `BaseCamera` 入口)
 
@@ -74,7 +79,7 @@ manifest (`ao_shaping.ccd.dark_frames/v1`) 是**唯一索引**(不 glob 阵列),
 | `create_camera(camera_type, cam_id=0, exposure_time_ms=20.0, **kwargs)` | 构造但**不 open** 的相机实例; 未知类型 `ValueError`, 后端 SDK 缺失 `ImportError` |
 | `list_camera_types()` | 已注册类型名排序列表 |
 
-已注册: `daheng` / `miicam` / `ffmpeg` / `image_folder` / `uvc`。`uvc` 的 OpenCV 是**可选运行时依赖** (惰性导入, 缺失时抛带安装提示的 `ImportError`, 不改 `pyproject.toml`)。惰性解析保证某个后端 SDK 缺失时仅在该类型被请求时失败, 也避免与从本模块导入 `ExposureTime` 的后端发生循环导入。
+已注册: `daheng` / `miicam` / `ffmpeg` / `image_folder` / `uvc` / `rayci`。`uvc` 的 OpenCV 是**可选运行时依赖** (惰性导入, 缺失时抛带安装提示的 `ImportError`, 不改 `pyproject.toml`); `rayci` 只依赖标准库 `xmlrpc.client`, 要求 RayCi 软件运行中且已启用 XML-RPC (默认 `http://localhost:8080/`), 不含厂商 SDK/文档副本 (CINOGY 禁止未经书面许可转交第三方)。`rayci` 未加入 `CAMERA_TYPE_CHOICES`, CLI 静态选项与 `--help` golden 不变, 须经 `create_camera("rayci", ...)` 使用。惰性解析保证某个后端 SDK 缺失时仅在该类型被请求时失败, 也避免与从本模块导入 `ExposureTime` 的后端发生循环导入。
 
 > Daheng 后端在模块导入时吞掉 SDK `ImportError` (留下未定义的 `gx`), 因此 `create_camera("daheng")` 会把构造期的 `NameError` 归一化为 `ImportError`。
 
