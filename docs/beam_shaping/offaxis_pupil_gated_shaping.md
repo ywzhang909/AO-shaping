@@ -31,7 +31,7 @@
 | GUI | `python -m ao_shaping.gui.ccd.beam_quality`，导航末项「离轴闭环」（第 6 项 / `_NAV_ITEMS` 索引 5） | `gui/slm/ws_opmpc_page.py` 只做 PySide6 交互，不 import torch、不开线程、不碰设备 |
 | 命令行 | `python -m ao_shaping.tools.slm.ws_opmpc` | 默认走离线仿真台架（不传 `--execute`）；只有显式 `--execute` 且提供 Stage 1 `record.json`（或可自动定位）才触硬件 |
 | 会话与台架 | `tools/slm/ws_opmpc/{session,bench}.py` | 闭环状态机、Hold 监测、锁与释放由 `RealWSOPMPCBench` 统一执行 |
-| 物理与算子 | `algorithm/signal_processing/offaxis_physical_shaper.py`、`offaxis_cuda_solver.py` | 可微前向、CUDA Graph 求解、CITL 预补偿 |
+| 物理与算子 | `algorithm/signal_processing/offaxis_physical_shaper.py`、`offaxis_cuda_solver.py` | 可微前向、全 GPU 求解（解析 Wirtinger + 零分配 CUDA Graph）、CITL 预补偿；全程 `@torch.no_grad()`，无 autograd。架构与数据流见 §8 |
 | 评价算子（叶子） | `utils/image/offaxis_roi.py` | 边框台基、7 形状掩膜、`evaluate_roi_metrics`、几何上限校验；零 torch、零驱动 |
 | 标定契约 | `utils/slm/offaxis_calibration.py` | `Stage1Calibration` 解析与 `find_latest_stage1_record` |
 
@@ -50,6 +50,7 @@
 | 编码 | 面板 10-bit 满量程 1023；本机物理 2π = 993 | 二者不可互换，见[统一口径](unified_measurement_standard.md) §2 |
 | 台基 | ROI 四边 32 px 中位数 | 扣台基后再算 CV、SNR、超额能量 |
 | 饱和判定 | 单帧峰值 ≥ 0.95 × 4095 | 任一帧饱和即整批不可判定 |
+| 求解器 | 固定步数 CUDA Graph（零分配重放），余弦退火 lr，CITL 增益 0.58 | `wirtinger_adam_step_inplace` 与 `citl_precompensate_torch`，全程 `@torch.no_grad()`，架构见 §8 |
 
 ## 4. 评价量与门禁
 
@@ -106,7 +107,41 @@
 - 采集期逐帧校验曝光、峰值 < 4095 与设备身份；`-10002` 不重试；身份不符即停机，保留原帧。
 - 真机扩展验证按三步逐级放行：阶段 0 只做新 ROI 与曝光标定（不做闭环）、阶段 1 只做方形单形状逐档（75→100→125→150 px）、阶段 2 才做四形状套件与 300 s 保持段。任一档失败即停并保留失败记录。
 
-## 8. 已验证程度（截至 2026-12-24）
+## 8. GPU 求解架构与数据流
+
+离轴闭环求解在 GPU 上完成全链路：从控制网格相位到 ROI 强度的前向，到 Wirtinger 一阶步进，再到 CITL 预补偿与面板灰度合成，均在张量层面直接进行，不搬移到 CPU，也不构建 autograd 图。算子层位于 `algorithm/signal_processing/offaxis_cuda_solver.py`；物理求解器与闭环状态机位于 `offaxis_physical_shaper.py`。
+
+### 8.1 前向：未搬移双线性 FFT 索引
+
+`BilinearFFTIndex` 将 CCD ROI 像素经实测 2×2 载波雅可比直接映射到未搬移 FFT 频谱面，把 `fftshift`/`ifftshift`/`F.pad` 的几何等价性全部折入预计算的双线性采样表。前向只需一次 `fft2(..., s=(N,N))` 加 4 路索引加权即得到 ROI 强度；反向只需 4 路 `index_add_` 加 `ifft2` 得到相位梯度，避免在 GPU 与 CPU 间搬移像素索引。
+
+### 8.2 目标上下文与评价
+
+`TargetContext` 为每个目标规格预计算一次掩膜、支撑区、中心化目标与各范数，供全批次复用，避免每轮重复计算。`evaluate_roi_torch` 单次 H2D 传输即完成台基（边框中位数）、全部主判据（Pearson、CV、EE_window、SNR、超额能量、饱和像素）与 128×128 预览下采样，全部在张量层面完成。
+
+### 8.3 求解器：解析 Wirtinger + 零分配 CUDA Graph
+
+`wirtinger_adam_step_inplace` 对复相位做解析 Wirtinger 一阶步进：以目标与实测在 ROI 内的复残差构造梯度，直接更新网格相位，不调用 `autograd`、`backward` 或 `requires_grad`，全程 `@torch.no_grad()`。`CUDAGraphPlan` 针对固定迭代步数捕获一次 CUDA Graph，后续每轮只重放固定状态（`p`、`m`、`v`、`amp_t` 等）与学习率表，实现零分配重放，学习率按余弦退火表 `cosine_lr_schedule` 衰减。
+
+### 8.4 CITL 预补偿
+
+`citl_precompensate_torch` 在 GPU 端做可分离 1D 高斯平滑与实测 CCD 乘性负反馈目标预补偿（CITL-IFTA）：用实测超额能量与目标幅度之比，在支撑区上按增益缩放目标幅度，非支撑区衰减，补偿模型与光路残差。输出直接用作下一轮求解的目标。
+
+### 8.5 面板灰度合成
+
+`compose_panel_gray` 将优化后的控制网格相位（含解析倾斜/离焦初相与 Zernike 像差修正）映射到面板灰度（本机物理 2π = 993，10-bit 满量程 1023，二者不可互换），供 SLM 加载。模块共 9 处 `@torch.no_grad()`，代码中不出现 `autograd`、`backward`、`requires_grad`。
+
+### 8.6 数据流汇总
+
+```
+CCD 帧 → evaluate_roi_torch（单次 H2D，全 GPU 指标） → wirtinger_adam_step_inplace（零分配 CUDA Graph 重放） → compose_panel_gray → SLM 灰度
+              ↑                                                    ↓
+        CITL 预补偿（citl_precompensate_torch） ←────────────── 目标上下文（TargetContext 复用）
+```
+
+以上 GPU 链路与 §6 的 CITL 证据边界互补：§6 说明 CITL 可补偿的模型/光路残差范围与不可补偿的边界，本节说明其在 GPU 上的实现方式。
+
+## 9. 已验证程度（截至 2026-12-24）
 
 | 项 | 状态 | 依据 |
 |---|---|---|
@@ -118,11 +153,11 @@
 | 光瞳几何冻结门禁 C5b | **未通过**（x 轴 pass2 Rrel 0.3846、cxdiff 57.7 px；y 轴 pass1 拟合不收敛） | [Stage 1 报告](../../report/shape_trials/dynamic_closed_loop_stage1_20261223/README.md) |
 | 离轴载波标定 | 12 组相对偏差 1.07%–3.20%，帧间重复 ≤ 0.41 px（工程判读容差内） | 同上 |
 | CITL 有效性与尺寸限制 | 实测回放 + 离线扫档已验证；大目标真机档未验证 | [离轴原因与尺寸报告](../../report/shape_trials/offaxis_principle_size_20261224/README.md) |
-| 台架准入（截至 2026-12-25） | **阻塞，不可准入**（见 §10） | [结题综合报告](../../report/shape_trials/shaping_conclusion_20261225/README.md) |
+| 台架准入（截至 2026-12-25） | **阻塞，不可准入**（见 §11） | [结题综合报告](../../report/shape_trials/shaping_conclusion_20261225/README.md) |
 
 按"全部严苛门"口径，动态阶段整体记为**未达标**；引用时必须带上门类与统计口径，不得只写"已达标"。
 
-## 9. 复现
+## 10. 复现
 
 ```powershell
 # 1) 离线仿真基准（不开设备）
@@ -142,18 +177,18 @@ $env:PYTHONPATH='src;libs;.'
   --out data/debug/offaxis_size_20261224/offaxis_size_sweep_20261224.json
 ```
 
-## 10. 当前台架准入状态（截至 2026-12-25 未解除）
+## 11. 当前台架准入状态（截至 2026-12-25 未解除）
 
 本规范的所有实测数值只在"已测光路 + 已放行批次"内成立。2026-12-23 后续复测后，台架处于阻塞状态，不得据本文数值宣称台架常态可用；离线回放与仿真不受此限：
 
 - **曝光越界**：光瞳锚点复测中曝光搜索 0.020 ms 峰值 769 与 915、0.061 ms 峰值 2050 与 1975；逐帧复核 1975 counts 低于 2000–3600 窗口下界，触发停止，线性区未确认。
-- **光瞳几何**：刀口拟合稳定度硬失败（见 §8 C5b）；14:51 光路变更使旧光瞳先验 (1320.0, 824.5) 作废。
+- **光瞳几何**：刀口拟合稳定度硬失败（见 §9 C5b）；14:51 光路变更使旧光瞳先验 (1320.0, 824.5) 作废。
 - **未评估项**：五项光瞳物理修正门未评估；设备与锁已释放（退出码 2）。
 - **2026-12-25 11:52 阶段 0 采集**：SLM #1 已成功打开并通过身份核对（Stage 1 record 基线），完成 zero_phase 与 11 步曝光阶梯采集；脚本在报告序列化阶段因 `KeyError: 'zero_saturation'` 崩溃，未产出阶段 0 报告物件，门禁未评估通过；`bench.lock` 已干净释放（`lock_free_after=true`）。此次运行不构成设备准入恢复。
 
 因此：**恢复真机前必须重跑阶段 0–1 并重新通过准入门**。
 
-## 11. 已知限制与未决
+## 12. 已知限制与未决
 
 1. 光瞳几何门禁未过，几何量（中心、半径）随光路变动，复用前必须重测；旧先验一律作废。
 2. 评分只覆盖 ROI 内扣台基后的超额能量，能量去向未计量。
@@ -161,7 +196,7 @@ $env:PYTHONPATH='src;libs;.'
 4. 动态切换耗时（10.7–15.9 s）是 CPU 原型值，集成版已迁 GPU，未重测上报。
 5. 单帧激光散斑底约 11%，严苛 `rel_l2 ≤ 0.05` 串扰门在现有信噪比下过不了；改善需从曝光与平均而非放宽门限入手。
 
-## 12. 相关文档与计划
+## 13. 相关文档与计划
 
 - 综合裁定：[2026-12-25 结题报告](../../report/shape_trials/shaping_conclusion_20261225/README.md)（含离线路线对照与台架阻塞结论）
 
