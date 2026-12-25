@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
@@ -36,10 +37,42 @@ __all__ = [
     "RealWSOPMPCBench",
     "SimulatedWSOPMPCBench",
     "WSOPMPCBenchProtocol",
+    "validate_bench_geometry",
 ]
 
 _SLOT_MIN = 2
 _SLOT_MAX = 125
+
+
+def validate_bench_geometry(bench: Any, shaper: OffAxisPhysicalShaper) -> None:
+    """核对台架与本次会话在 eval/ctrl/fft/patch/psf 尺寸上的一致性（台架暴露该属性时）。"""
+    expected_values: tuple[tuple[str, Any], ...] = (
+        ("eval_size", (int(shaper.eval_w), int(shaper.eval_h))),
+        ("ctrl_grid", int(shaper.ctrl_grid)),
+        ("fft_size", int(shaper.fft_size)),
+        ("patch_slm_px", int(shaper.patch_slm_px)),
+        ("psf_sigma_px", float(shaper.psf_sigma_px)),
+    )
+    for name, want in expected_values:
+        got = getattr(bench, name, None)
+        if got is None:
+            continue
+        got_norm: Any = (int(got[0]), int(got[1])) if isinstance(want, tuple) else type(want)(got)
+        same = abs(got_norm - want) <= 1e-6 if isinstance(want, float) else got_norm == want
+        if not same:
+            raise ValueError(f"台架 {name} 与会话尺寸不一致: bench={got_norm} session={want}")
+
+
+def _save_gray_csv(gray: np.ndarray | None, path: str | Path) -> Path:
+    """把最近一次下发给 SLM 的灰度写为 CSV（Santec 格式，可由 load_gray_from_csv 回读）。"""
+    if gray is None:
+        raise RuntimeError("尚未向 SLM 下发任何相位，无法导出当前相位")
+    from ao_shaping.drivers.slm.santec.driver import Santec
+
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    Santec.save_gray_to_csv(np.asarray(gray, dtype=np.uint16), str(target))
+    return target
 
 
 class WSOPMPCBenchProtocol(Protocol):
@@ -69,6 +102,10 @@ class WSOPMPCBenchProtocol(Protocol):
     ) -> np.ndarray: ...
 
     def grab_current(self) -> np.ndarray: ...
+
+    def current_gray(self) -> np.ndarray | None: ...
+
+    def save_current_phase(self, path: str | Path) -> Path: ...
 
     def set_exposure_ms(self, exposure_ms: float) -> float: ...
 
@@ -116,6 +153,7 @@ class RealWSOPMPCBench:
         self._actual_roi_size: tuple[int, int] = calibration.roi_size
         self._exposure_ms: float = calibration.recommended_start_exposure_ms
         self._last_slot: int = _SLOT_MIN
+        self._last_gray: np.ndarray | None = None
 
     @property
     def roi_size(self) -> tuple[int, int]:
@@ -346,7 +384,16 @@ class RealWSOPMPCBench:
             raise RuntimeError("SLM 未打开")
         slot = self._next_memory_slot()
         self._slm.display_data(gray_u16, wait_time_s=0.0, memory_number=slot)
+        self._last_gray = np.array(gray_u16, dtype=np.uint16, copy=True)
         return time.perf_counter()
+
+    def current_gray(self) -> np.ndarray | None:
+        """最近一次成功下发到 SLM 的灰度图副本；尚未下发时为 None。"""
+        return None if self._last_gray is None else self._last_gray.copy()
+
+    def save_current_phase(self, path: str | Path) -> Path:
+        """导出当前（最近一次下发）SLM 灰度相位到 CSV 文件。"""
+        return _save_gray_csv(self._last_gray, path)
 
     def grab_after_settle(
         self,
@@ -484,6 +531,7 @@ class SimulatedWSOPMPCBench:
         self._exposure_ms = 3.2
         self._last_frame = np.full((calibration.roi_size[1], calibration.roi_size[0]), 15, dtype=np.uint16)
         self._pending_gray: np.ndarray | None = None
+        self._last_gray: np.ndarray | None = None
         self._opened = False
         self.push_count = 0
 
@@ -563,9 +611,18 @@ class SimulatedWSOPMPCBench:
     def push_phase(self, gray_u16: np.ndarray) -> float:
         self.push_count += 1
         self._pending_gray = gray_u16.copy()
+        self._last_gray = self._pending_gray.copy()
         if self._simulated_slm_write_s > 0.0:
             time.sleep(self._simulated_slm_write_s)
         return time.perf_counter()
+
+    def current_gray(self) -> np.ndarray | None:
+        """最近一次下发到仿真 SLM 的灰度图副本；尚未下发时为 None。"""
+        return None if self._last_gray is None else self._last_gray.copy()
+
+    def save_current_phase(self, path: str | Path) -> Path:
+        """导出当前（最近一次下发）仿真 SLM 灰度相位到 CSV 文件。"""
+        return _save_gray_csv(self._last_gray, path)
 
     def grab_after_settle(
         self,

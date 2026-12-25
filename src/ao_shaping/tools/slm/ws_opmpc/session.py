@@ -26,7 +26,10 @@ from ao_shaping.algorithm.signal_processing.offaxis_cuda_solver import TargetCon
 from ao_shaping.algorithm.signal_processing.offaxis_physical_shaper import (
     OffAxisPhysicalShaper,
 )
-from ao_shaping.tools.slm.ws_opmpc.bench import WSOPMPCBenchProtocol
+from ao_shaping.tools.slm.ws_opmpc.bench import (
+    WSOPMPCBenchProtocol,
+    validate_bench_geometry,
+)
 from ao_shaping.utils.image.offaxis_roi import (
     FULL_SCALE,
     SHAPE_LABELS,
@@ -185,32 +188,9 @@ class WSOPMPCSession:
             roi_center_xy=self.calibration.roi_center,
         )
 
-    def _validate_bench_geometry(self) -> None:
-        """核对台架与本次会话在 eval/ctrl/fft/patch/psf 尺寸上的一致性（台架暴露该属性时）。"""
-        expected_values: tuple[tuple[str, int | float | tuple[int, int]], ...] = (
-            ("eval_size", (int(self.shaper.eval_w), int(self.shaper.eval_h))),
-            ("ctrl_grid", int(self.shaper.ctrl_grid)),
-            ("fft_size", int(self.shaper.fft_size)),
-            ("patch_slm_px", int(self.shaper.patch_slm_px)),
-            ("psf_sigma_px", float(self.shaper.psf_sigma_px)),
-        )
-        for name, expected in expected_values:
-            actual = getattr(self.bench, name, None)
-            if actual is None:
-                continue
-            if isinstance(expected, tuple):
-                actual_norm: Any = (int(actual[0]), int(actual[1]))
-                matched = actual_norm == expected
-            elif isinstance(expected, float):
-                actual_norm = float(actual)
-                matched = abs(actual_norm - expected) <= 1e-6
-            else:
-                actual_norm = int(actual)
-                matched = actual_norm == expected
-            if not matched:
-                raise ValueError(
-                    f"台架 {name} 与会话尺寸不一致: bench={actual_norm} session={expected}"
-                )
+    def save_current_phase(self, path: str | Path) -> Path:
+        """导出最近一次下发到 SLM 的灰度相位为 CSV（可由 Santec.load_gray_from_csv 回读）。"""
+        return self.bench.save_current_phase(path)
 
     def set_target(self, target: TargetSpec) -> None:
         """在闭环运行期间随时更新目标形状/位置/尺寸（立即唤醒 Hold 等待，零延迟响应）。"""
@@ -418,7 +398,7 @@ class WSOPMPCSession:
             self.bench.open()
             self._bench_opened = True
             roi_w, roi_h = self.bench.roi_size
-            self._validate_bench_geometry()
+            validate_bench_geometry(self.bench, self.shaper)
             if (int(roi_w), int(roi_h)) != self._roi_size:
                 raise ValueError(
                     f"台架实际 ROI {roi_w}x{roi_h} 与会话配置 ROI "
@@ -592,6 +572,15 @@ class WSOPMPCSession:
 
                 # ---------- 分支 B: 已达标保持监测态 ----------
                 if in_hold and best_metrics is not None and best_gray is not None:
+                    # Hold 同样受全局最大迭代次数与每目标轮数上限约束（每次保持轮询计入一轮）；
+                    # stop() 通过 _stop_event 在轮询末尾被检查，这里先做截止判定。
+                    if self.config.max_iterations > 0 and round_idx >= self.config.max_iterations:
+                        stop_reason = f"达到最大迭代次数 {self.config.max_iterations}"
+                        break
+                    if target_round >= self.config.max_rounds_per_target:
+                        stop_reason = f"单目标达到上限轮数 {self.config.max_rounds_per_target}"
+                        break
+
                     if self.config.online_model_refine and pending_refine_pair is not None:
                         self.shaper.refine_bench_model_online(pending_refine_pair[0], pending_refine_pair[1])
                         pending_refine_pair = None
@@ -610,6 +599,7 @@ class WSOPMPCSession:
                         or m_h.core_cv_bgsub > best_metrics.core_cv_bgsub + self.config.hold_cv_tol
                         or not m_h.passes_gate(self.config.target_pearson_gate, self.config.target_cv_gate)
                     )
+                    round_idx += 1
                     if drifted:
                         in_hold = False
                         target_round = 1
@@ -617,6 +607,7 @@ class WSOPMPCSession:
                         gain = max(0.30, self.config.feedback_gain * 0.7)
                         msg = f"检测到漂移 (P={m_h.target_pearson_roi:.3f}, CV={m_h.core_cv_bgsub:.3f})，触发自动闭环纠偏"
                     else:
+                        target_round += 1
                         msg = f"保持监测: P={m_h.target_pearson_roi:.3f}, CV={m_h.core_cv_bgsub:.3f}"
                     self._emit(
                         DynamicShapingEvent(

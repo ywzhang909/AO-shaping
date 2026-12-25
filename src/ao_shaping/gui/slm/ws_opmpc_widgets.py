@@ -3,15 +3,29 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 __all__ = [
     "DualTrendChart",
     "ImageCanvas",
+    "PauseExportControl",
     "array_to_pixmap",
     "inferno_lut",
     "phase_lut",
@@ -194,3 +208,42 @@ class DualTrendChart(QFrame):
 
         _draw_series(self._pearson, "#4a9eff")
         _draw_series(self._cv, "#e0575a")
+
+
+class PauseExportControl(QWidget):
+    """暂停导出相位控件：勾选开关、CSV 目标路径与浏览按钮。"""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.enabled_cb = QCheckBox("暂停时导出相位")
+        self.enabled_cb.setChecked(True)
+        self.enabled_cb.setToolTip(
+            "暂停自动把当前 SLM 灰度写为 CSV（Santec 格式），供光束分析页重新加载。"
+        )
+        self.path_edit = QLineEdit(str(Path.home() / "ws_opmpc_pause_phase.csv"))
+        self.path_edit.setPlaceholderText("暂停导出路径（CSV）")
+        browse = QPushButton("…")
+        browse.setFixedWidth(32)
+        browse.clicked.connect(self._browse)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.enabled_cb)
+        row.addWidget(self.path_edit, 1)
+        row.addWidget(browse)
+
+    def _browse(self) -> None:
+        chosen, _ = QFileDialog.getSaveFileName(
+            self, "暂停导出 SLM 相位（CSV）", self.path_edit.text(), "CSV 文件 (*.csv)"
+        )
+        if chosen:
+            self.path_edit.setText(chosen)
+
+    def export_if_enabled(
+        self, save_fn: Callable[[str], object], log_fn: Callable[[str], None]
+    ) -> None:
+        """勾选时调用 ``save_fn`` 导出当前相位，并回写实际路径与日志。"""
+        if not self.enabled_cb.isChecked():
+            return
+        exported = str(save_fn(self.path_edit.text()))
+        self.path_edit.setText(exported)
+        log_fn(f"暂停已导出 SLM 相位: {exported}")

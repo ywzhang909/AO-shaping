@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ao_shaping.gui.slm.ws_opmpc_widgets import DualTrendChart, ImageCanvas
+from ao_shaping.gui.slm.ws_opmpc_widgets import DualTrendChart, ImageCanvas, PauseExportControl
 from ao_shaping.utils.image.offaxis_roi import (
     SHAPE_LABELS,
     SHAPES,
@@ -157,6 +157,12 @@ class _SessionThread(QThread):
         self._stop_early = True
         if self._session is not None:
             self._session.stop()
+
+    def save_current_phase(self, path: str) -> str:
+        """导出最近一次下发到 SLM 的灰度相位（CSV，可由 load_gray_from_csv 重新加载）。"""
+        if self._session is None:
+            raise RuntimeError("会话尚未启动，无可导出的 SLM 相位")
+        return str(self._session.save_current_phase(path))
 
     def run(self) -> None:
         try:
@@ -450,6 +456,9 @@ class WSOPMPCShapingPage(QWidget):
         self._keep_phase_cb.setChecked(True)
         self._keep_phase_cb.setToolTip("勾选后停止时不再向 SLM 写入全零相位，仅关闭连接")
         ctrl_form.addRow(self._keep_phase_cb)
+
+        self._pause_export = PauseExportControl()
+        ctrl_form.addRow(self._pause_export)
         return ctrl_box
 
     def _build_action_group(self) -> QGroupBox:
@@ -712,6 +721,11 @@ class WSOPMPCShapingPage(QWidget):
             self._pause_btn.setText("暂停")
             self._state_lbl.setText("状态：正在恢复，重新获取相机")
             self._append_log("已请求恢复：重新获取相机并继续闭环")
+        if self._paused and self._worker is not None and self._worker.isRunning():
+            try:
+                self._pause_export.export_if_enabled(self._worker.save_current_phase, self._append_log)
+            except Exception as exc:
+                logger.warning("暂停导出相位失败: {}", exc)
 
     def _on_realign(self) -> None:
         if self._worker is not None and self._worker.isRunning():
