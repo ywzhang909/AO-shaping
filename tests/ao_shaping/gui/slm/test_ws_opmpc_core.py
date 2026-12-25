@@ -741,6 +741,10 @@ def test_session_max_rounds_per_target_stops_in_hold() -> None:
     assert summary["rounds"] == 2
     stopped = [ev for ev in events if ev.kind == "stopped"]
     assert stopped and "上限轮数 2" in stopped[-1].message
+    holds = [ev for ev in events if ev.kind == "hold"]
+    assert holds, "进入保持态后应产生 hold 事件"
+    assert all(ev.phase_preview is not None for ev in holds)
+    assert holds[-1].phase_preview.shape == (128, 128)
 
 
 def test_stop_event_stops_session_in_hold() -> None:

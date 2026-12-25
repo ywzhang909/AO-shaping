@@ -20,6 +20,7 @@ __all__ = [
     "PANEL_W",
     "Stage1Calibration",
     "find_latest_stage1_record",
+    "summarize_stage1_record",
 ]
 
 PANEL_H = SLM_PANEL_H
@@ -146,3 +147,30 @@ def find_latest_stage1_record(root: Path | None = None) -> Path | None:
         if payload.get("verdict") == "STAGE01_COMPLETE":
             return cand
     return None
+
+
+def summarize_stage1_record(path: Path) -> tuple[bool, str]:
+    """只读校验 Stage 1 ``record.json`` 并返回 ``(ok, 摘要文案)``（GUI 与 CLI 共用）。"""
+    if not path.is_file():
+        return False, "未找到标定文件"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return False, f"JSON 解析失败: {exc}"
+    if data.get("verdict") != "STAGE01_COMPLETE":
+        return False, f"标定未完成 (verdict={data.get('verdict')!r})"
+    try:
+        p = data["stage1b_pupil"]["recommended_pupil"]
+        s1c = data["stage1c_carrier_roi"]
+        best = s1c["best_carrier"]
+        roi_sz = s1c["roi_actual_size"]
+        roi_ct = s1c["roi_actual_center"]
+        jac_rms = s1c["jacobian"]["rms_residual_px"]
+    except (KeyError, TypeError) as exc:
+        return False, f"缺少必要标定字段: {exc}"
+    return (
+        True,
+        f"光瞳 ({p['centre_x_slm']:.1f}, {p['centre_y_slm']:.1f}) r={p['working_gate_radius_px']:.0f}px | "
+        f"载波 {best['axis']}{best['sign']:+d} p={best['period_px']}px (J_rms={jac_rms:.2f}px) | "
+        f"ROI {roi_sz[0]}×{roi_sz[1]} @ ({roi_ct[0]}, {roi_ct[1]})",
+    )

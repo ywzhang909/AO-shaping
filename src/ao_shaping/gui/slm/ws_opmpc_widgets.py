@@ -18,14 +18,18 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSizePolicy,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
+
+from ao_shaping.utils.slm.offaxis_calibration import FULL_H, FULL_W
 
 __all__ = [
     "DualTrendChart",
     "ImageCanvas",
     "PauseExportControl",
+    "RoiOverrideControl",
     "array_to_pixmap",
     "inferno_lut",
     "phase_lut",
@@ -247,3 +251,59 @@ class PauseExportControl(QWidget):
         exported = str(save_fn(self.path_edit.text()))
         self.path_edit.setText(exported)
         log_fn(f"暂停已导出 SLM 相位: {exported}")
+
+
+class RoiOverrideControl(QWidget):
+    """相机 ROI 覆盖控件：勾选后按指定 W×H 运行（可生成更大的目标形状）。"""
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        default_size: tuple[int, int] = (768, 768),
+    ) -> None:
+        super().__init__(parent)
+        self.override_cb = QCheckBox("覆盖")
+        self.override_cb.setToolTip("勾选后按指定相机 ROI 运行；不勾选则跟随 Stage 1 标定 ROI")
+        self.w_spin = QSpinBox()
+        self.h_spin = QSpinBox()
+        for spin, limit, init in (
+            (self.w_spin, FULL_W, default_size[0]),
+            (self.h_spin, FULL_H, default_size[1]),
+        ):
+            spin.setRange(64, int(limit))
+            spin.setSingleStep(8)
+            spin.setValue(int(init))
+            spin.setEnabled(False)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.override_cb)
+        for label, spin in (("W", self.w_spin), ("H", self.h_spin)):
+            row.addWidget(QLabel(label))
+            row.addWidget(spin)
+        self._callback: Callable[[], None] | None = None
+
+    def override_size(self) -> tuple[int, int] | None:
+        """勾选覆盖时返回 ``(w, h)``，否则返回 ``None``（跟随标定 ROI）。"""
+        if not self.override_cb.isChecked():
+            return None
+        return (int(self.w_spin.value()), int(self.h_spin.value()))
+
+    def connect_changed(self, callback: Callable[[], None]) -> None:
+        """绑定勾选或尺寸变化后的无参回调（同时同步尺寸框可用态）。"""
+        self._callback = callback
+        self.override_cb.toggled.connect(self._on_toggle)
+        self.w_spin.valueChanged.connect(self._on_value_changed)
+        self.h_spin.valueChanged.connect(self._on_value_changed)
+
+    def _on_toggle(self, checked: bool) -> None:
+        self.w_spin.setEnabled(checked)
+        self.h_spin.setEnabled(checked)
+        self._fire()
+
+    def _on_value_changed(self, _value: int) -> None:
+        self._fire()
+
+    def _fire(self) -> None:
+        if self._callback is not None:
+            self._callback()

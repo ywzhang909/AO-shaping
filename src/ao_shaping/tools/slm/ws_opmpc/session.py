@@ -619,6 +619,7 @@ class WSOPMPCSession:
                             exposure_ms=self.bench.exposure_ms,
                             message=msg,
                             measured_preview=prev_h,
+                            phase_preview=self.shaper.phase_preview_128(cur_phase),
                         )
                     )
                     continue

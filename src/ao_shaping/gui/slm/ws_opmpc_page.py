@@ -42,7 +42,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ao_shaping.gui.slm.ws_opmpc_widgets import DualTrendChart, ImageCanvas, PauseExportControl
+from ao_shaping.gui.slm.ws_opmpc_widgets import (
+    DualTrendChart,
+    ImageCanvas,
+    PauseExportControl,
+    RoiOverrideControl,
+)
 from ao_shaping.utils.image.offaxis_roi import (
     SHAPE_LABELS,
     SHAPES,
@@ -51,7 +56,7 @@ from ao_shaping.utils.image.offaxis_roi import (
     max_target_offset_x,
     max_target_offset_y,
 )
-from ao_shaping.utils.slm.offaxis_calibration import find_latest_stage1_record
+from ao_shaping.utils.slm.offaxis_calibration import find_latest_stage1_record, summarize_stage1_record
 
 __all__ = ["WSOPMPCShapingPage"]
 
@@ -69,33 +74,6 @@ _STATE_TEXT: dict[str, str] = {
 }
 
 _CLOSE_WAIT_MS = 15_000
-
-
-def _summarize_stage1_json(path: Path) -> tuple[bool, str]:
-    """只读校验 Stage 1 ``record.json``，返回 ``(ok, 摘要文案)``。"""
-    if not path.is_file():
-        return False, "未找到标定文件"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return False, f"JSON 解析失败: {exc}"
-    if data.get("verdict") != "STAGE01_COMPLETE":
-        return False, f"标定未完成 (verdict={data.get('verdict')!r})"
-    try:
-        p = data["stage1b_pupil"]["recommended_pupil"]
-        s1c = data["stage1c_carrier_roi"]
-        best = s1c["best_carrier"]
-        roi_sz = s1c["roi_actual_size"]
-        roi_ct = s1c["roi_actual_center"]
-        jac_rms = s1c["jacobian"]["rms_residual_px"]
-    except (KeyError, TypeError) as exc:
-        return False, f"缺少必要标定字段: {exc}"
-    return (
-        True,
-        f"光瞳 ({p['centre_x_slm']:.1f}, {p['centre_y_slm']:.1f}) r={p['working_gate_radius_px']:.0f}px | "
-        f"载波 {best['axis']}{best['sign']:+d} p={best['period_px']}px (J_rms={jac_rms:.2f}px) | "
-        f"ROI {roi_sz[0]}×{roi_sz[1]} @ ({roi_ct[0]}, {roi_ct[1]})",
-    )
 
 
 class _SessionSignals(QObject):
@@ -185,6 +163,10 @@ class _SessionThread(QThread):
                     cal = Stage1Calibration.default_simulated()
             else:
                 cal = Stage1Calibration.default_simulated()
+
+            roi_override = self._config_kwargs.get("roi_size")
+            if roi_override is not None:
+                cal = cal.with_roi(tuple(roi_override))
 
             if self._bench_factory is not None:
                 bench = self._bench_factory(cal)
@@ -320,6 +302,10 @@ class WSOPMPCShapingPage(QWidget):
         dev_row.addWidget(QLabel("冷却"))
         dev_row.addWidget(self._cooldown_spin)
         cal_form.addRow("设备", dev_row)
+
+        self._roi_control = RoiOverrideControl()
+        self._roi_control.connect_changed(self._on_roi_override_changed)
+        cal_form.addRow("ROI 覆盖", self._roi_control)
         return cal_box
 
     def _build_target_group(self) -> QGroupBox:
@@ -554,15 +540,21 @@ class WSOPMPCShapingPage(QWidget):
             self._cal_summary.setText("未指定 Stage 1 标定（离线仿真模式将使用默认参数）")
             self._apply_geometry_ranges()
             return
-        ok, msg = _summarize_stage1_json(Path(text))
+        ok, msg = summarize_stage1_record(Path(text))
         self._cal_summary.setText(msg)
         self._cal_summary.setStyleSheet(
             f"color: {'#57a773' if ok else '#e0575a'}; font-size: 11px;"
         )
         self._apply_geometry_ranges()
 
+    def _on_roi_override_changed(self) -> None:
+        self._apply_geometry_ranges()
+
     def _current_roi_size(self) -> tuple[int, int]:
-        """读取当前 Stage 1 标定中的 ROI 尺寸，失败或未指定时回退 512×512。"""
+        """覆盖 ROI 优先，其次读取 Stage 1 标定 ROI，失败或未指定时回退 512×512。"""
+        override = self._roi_control.override_size()
+        if override is not None:
+            return override
         text = self._stage1_edit.text().strip()
         if text:
             path = Path(text)
@@ -643,7 +635,7 @@ class WSOPMPCShapingPage(QWidget):
 
         if use_hw:
             ok, msg = (
-                _summarize_stage1_json(Path(stage1_path))
+                summarize_stage1_record(Path(stage1_path))
                 if stage1_path
                 else (False, "请先选择有效的 Stage 1 标定 record.json")
             )
@@ -689,6 +681,7 @@ class WSOPMPCShapingPage(QWidget):
             "save_frames": bool(self._save_cb.isChecked()),
             "max_iterations": int(self._max_iter_spin.value()),
             "keep_phase_on_stop": bool(self._keep_phase_cb.isChecked()),
+            "roi_size": self._roi_control.override_size(),
         }
         worker = _SessionThread(
             use_hardware=use_hw,
@@ -749,6 +742,7 @@ class WSOPMPCShapingPage(QWidget):
         self._cooldown_spin.setEnabled(not running)
         self._max_iter_spin.setEnabled(not running)
         self._keep_phase_cb.setEnabled(not running)
+        self._roi_control.setEnabled(not running)
         self._stop_btn.setEnabled(running)
         self._pause_btn.setEnabled(running)
         self._realign_btn.setEnabled(running)

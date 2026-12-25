@@ -179,6 +179,95 @@ def test_geometry_spin_ranges_derive_from_stage1_roi(app: QApplication, tmp_path
         app.processEvents()
 
 
+def test_roi_override_expands_geometry_ranges_and_forwards_config(
+    app: QApplication, monkeypatch
+) -> None:
+    from ao_shaping.gui.slm import ws_opmpc_page as page_mod
+
+    captured: dict = {}
+
+    class _StubWorker:
+        def __init__(self, **kwargs) -> None:
+            captured.update(kwargs)
+            self.signals = page_mod._SessionSignals()
+
+        def start(self) -> None:
+            return None
+
+        def isRunning(self) -> bool:
+            return False
+
+        def request_stop(self) -> None:
+            return None
+
+    monkeypatch.setattr(page_mod, "_SessionThread", _StubWorker)
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    try:
+        assert page._current_roi_size() == (512, 512)
+        assert page._roi_control.w_spin.isEnabled() is False
+        assert page._hw_spin.maximum() == pytest.approx(214.0)
+        page._mode_combo.setCurrentIndex(1)
+
+        page._roi_control.override_cb.setChecked(True)
+        page._roi_control.w_spin.setValue(768)
+        page._roi_control.h_spin.setValue(768)
+        app.processEvents()
+        assert page._roi_control.w_spin.isEnabled() is True
+        assert page._current_roi_size() == (768, 768)
+        assert page._hw_spin.maximum() == pytest.approx(342.0)
+        assert page._ox_spin.maximum() == pytest.approx(267.0)
+
+        page.start_session()
+        assert captured["config_kwargs"]["roi_size"] == (768, 768)
+        assert page._roi_control.isEnabled() is False
+
+        page._worker = None
+        page._set_running_ui(False)
+        page._roi_control.override_cb.setChecked(False)
+        app.processEvents()
+        assert page._roi_control.w_spin.isEnabled() is False
+        assert page._current_roi_size() == (512, 512)
+        assert page._hw_spin.maximum() == pytest.approx(214.0)
+        page.start_session()
+        assert captured["config_kwargs"]["roi_size"] is None
+    finally:
+        page._worker = None
+        page.close()
+        app.processEvents()
+
+
+def test_session_thread_applies_roi_override_before_bench_factory(app: QApplication) -> None:
+    from ao_shaping.gui.slm.ws_opmpc_page import _SessionThread
+
+    seen: dict = {}
+
+    def _factory(cal):
+        seen["roi"] = cal.roi_size
+        raise RuntimeError("stop-after-cal")
+
+    thread = _SessionThread(
+        use_hardware=False,
+        stage1_path="",
+        slm_number=1,
+        cam_id=0,
+        post_acquire_delay_s=0,
+        config_kwargs={"roi_size": (768, 768)},
+        target_kwargs={
+            "shape": "square",
+            "offset_x_px": 0.0,
+            "offset_y_px": 0.0,
+            "half_w_px": 75.0,
+            "half_h_px": 75.0,
+        },
+        bench_factory=_factory,
+    )
+    failed: list[str] = []
+    thread.signals.failed.connect(failed.append)
+    thread.run()
+    assert seen["roi"] == (768, 768)
+    assert failed
+
+
 def _valid_record_json() -> dict:
     return {
         "verdict": "STAGE01_COMPLETE",
