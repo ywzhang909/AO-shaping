@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ import pytest
 from ao_shaping.algorithm.signal_processing.offaxis_physical_shaper import (
     OffAxisPhysicalShaper,
 )
+from ao_shaping.drivers.slm.santec.driver import Santec
 from ao_shaping.tools.slm.ws_opmpc.bench import (
     RealWSOPMPCBench,
     SimulatedWSOPMPCBench,
@@ -554,6 +556,7 @@ class _RecordingBench:
         self.released = threading.Event()
         self.reacquired = threading.Event()
         self.close_keep: list[bool] = []
+        self.exported: list[Path] = []
 
     def open(self) -> None:
         self._inner.open()
@@ -570,6 +573,11 @@ class _RecordingBench:
     def close(self, keep_phase: bool = False) -> None:
         self.close_keep.append(keep_phase)
         self._inner.close(keep_phase=keep_phase)
+
+    def save_current_phase(self, path: str | Path) -> Path:
+        saved = self._inner.save_current_phase(path)
+        self.exported.append(saved)
+        return saved
 
     def __getattr__(self, name: str):
         return getattr(self._inner, name)
@@ -620,6 +628,58 @@ def test_session_pause_releases_camera_and_keeps_phase_on_stop() -> None:
     assert bench.close_keep == [True], "停止时应保持 SLM 相位关闭"
 
 
+def test_session_pause_exports_current_phase(tmp_path: Path) -> None:
+    """暂停时把最近一次下发的 SLM 灰度写为 CSV，且可由 Santec.load_gray_from_csv 回读。"""
+    cal = Stage1Calibration.default_simulated()
+    bench = _RecordingBench(SimulatedWSOPMPCBench(cal, device="cpu", seed=12))
+    cfg = WSOPMPCConfig(
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=8,
+        refine_steps=6,
+        max_rounds_per_target=100,
+        hold_poll_interval_s=0.02,
+        max_iterations=0,
+        target_pearson_gate=0.50,
+        target_cv_gate=0.99,  # 宽松门限，快速进入 Hold
+    )
+    paused = threading.Event()
+    events: list[DynamicShapingEvent] = []
+
+    def _on_event(ev: DynamicShapingEvent) -> None:
+        events.append(ev)
+        if ev.state == "paused":
+            paused.set()
+
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        on_event=_on_event,
+        device="cpu",
+    )
+    thread = threading.Thread(target=session.run, daemon=True)
+    thread.start()
+    try:
+        assert bench.opened.wait(60.0), "台架未按时打开"
+        assert session.pause(timeout_s=60.0) is True
+        assert bench.released.wait(60.0), "暂停后未释放相机"
+        assert paused.wait(10.0), "未收到 paused 状态事件"
+        exported = session.save_current_phase(tmp_path / "paused_phase.csv")
+        assert exported.is_file(), f"导出文件未被创建: {exported}"
+        assert bench.exported == [exported], "bench 未记录导出路径"
+        assert len(bench.exported) == 1
+        back = Santec.load_gray_from_csv(exported)
+        assert back.shape == (1200, 1920)
+        assert back.dtype == np.uint16
+        assert (back == bench._inner.current_gray()).all(), "导出灰度与 bench 当前灰度不一致"
+    finally:
+        session.stop()
+        thread.join(120.0)
+    assert not thread.is_alive()
+
+
 def test_session_max_iterations_stops_and_keeps_phase() -> None:
     cal = Stage1Calibration.default_simulated()
     bench = _RecordingBench(SimulatedWSOPMPCBench(cal, device="cpu", seed=5))
@@ -649,6 +709,81 @@ def test_session_max_iterations_stops_and_keeps_phase() -> None:
     assert summary["rounds"] == 3
     stopped = [ev for ev in events if ev.kind == "stopped"]
     assert stopped and "最大迭代次数 3" in stopped[-1].message
+    assert bench.close_keep == [True]
+
+
+def test_session_max_rounds_per_target_stops_in_hold() -> None:
+    """宽松门限下首轮即达标进入 Hold，单目标轮数上限仍应终止会话。"""
+    cal = Stage1Calibration.default_simulated()
+    bench = _RecordingBench(SimulatedWSOPMPCBench(cal, device="cpu", seed=7))
+    cfg = WSOPMPCConfig(
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=8,
+        refine_steps=6,
+        max_rounds_per_target=2,
+        hold_poll_interval_s=0.01,
+        max_iterations=0,
+        target_pearson_gate=0.50,
+        target_cv_gate=0.99,
+    )
+    events: list[DynamicShapingEvent] = []
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        on_event=events.append,
+        device="cpu",
+    )
+    summary = session.run()
+    assert summary["state"] == "stopped"
+    assert summary["rounds"] == 2
+    stopped = [ev for ev in events if ev.kind == "stopped"]
+    assert stopped and "上限轮数 2" in stopped[-1].message
+
+
+def test_stop_event_stops_session_in_hold() -> None:
+    """进入 Hold 后 stop() 必须能退出，不能死在轮询里。"""
+    cal = Stage1Calibration.default_simulated()
+    bench = _RecordingBench(SimulatedWSOPMPCBench(cal, device="cpu", seed=8))
+    cfg = WSOPMPCConfig(
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=8,
+        refine_steps=6,
+        max_rounds_per_target=100,
+        hold_poll_interval_s=0.05,
+        max_iterations=0,
+        target_pearson_gate=0.50,
+        target_cv_gate=0.99,
+    )
+    events: list[DynamicShapingEvent] = []
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        on_event=events.append,
+        device="cpu",
+    )
+    thread = threading.Thread(target=session.run, daemon=True)
+    thread.start()
+    try:
+        # 等进入 Hold：状态事件含"保持监测"
+        for _ in range(200):
+            if any("保持监测" in ev.message for ev in events if ev.kind == "hold"):
+                break
+            time.sleep(0.02)
+        else:
+            raise AssertionError("未按时进入 Hold 保持监测态")
+        session.stop()
+        thread.join(timeout=5.0)
+        assert not thread.is_alive(), "stop() 后工作线程未退出"
+    finally:
+        session.stop()
+        thread.join(timeout=2.0)
+    assert not thread.is_alive()
     assert bench.close_keep == [True]
 
 

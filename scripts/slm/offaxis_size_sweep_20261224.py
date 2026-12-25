@@ -10,8 +10,9 @@
 单档与总时长均有显式上限，超时也会停止会话并保留已记录结果；每完成一行即增量
 写盘，并逐事件打印进度，保证中途失败仍能留下部分结果。
 
-注意：``WSOPMPCSession.run()`` 在目标进入 ``holding`` 后仍会持续轮询，直到调用
-``session.stop()``；因此不能只依赖 ``max_rounds_per_target`` 自动结束。
+注意：``WSOPMPCSession.run()`` 在目标进入 ``holding`` 后仍会按 ``hold_poll_interval_s``
+轮询监测，并把保持轮计入目标轮数；达到 ``max_rounds_per_target`` 后自动停止。本脚本
+仍在首次 holding 事件即调用 ``session.stop()``，以便尽快进入下一个组合。
 """
 
 from __future__ import annotations

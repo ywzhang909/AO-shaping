@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -213,6 +214,7 @@ def test_page_exposes_max_iterations_keep_phase_and_calib_generator(app: QApplic
         assert page._max_iter_spin.value() == 0
         assert page._keep_phase_cb.isChecked() is True
         assert page._gen_cal_btn.isEnabled() is True
+        assert page._pause_export.enabled_cb.isChecked() is True
     finally:
         page.close()
         app.processEvents()
@@ -247,6 +249,41 @@ def test_page_forwards_max_iterations_and_keep_phase_to_config(app: QApplication
         cfg = captured["config_kwargs"]
         assert cfg["max_iterations"] == 7
         assert cfg["keep_phase_on_stop"] is False
+    finally:
+        page._worker = None
+        page.close()
+        app.processEvents()
+
+
+def test_page_pause_exports_phase_via_worker(app: QApplication, tmp_path) -> None:
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    target = tmp_path / "paused_phase.csv"
+
+    class _StubWorker:
+        def __init__(self) -> None:
+            self.exported: list[str] = []
+
+        def isRunning(self) -> bool:
+            return True
+
+        def pause(self) -> None:
+            return None
+
+        def resume(self) -> None:
+            return None
+
+        def save_current_phase(self, path: str) -> str:
+            self.exported.append(path)
+            return str(Path(path).resolve())
+
+    worker = _StubWorker()
+    page._worker = worker
+    try:
+        page._pause_export.path_edit.setText(str(target))
+        page._toggle_pause()
+        assert worker.exported == [str(target)]
+        assert Path(page._pause_export.path_edit.text()) == target.resolve()
+        assert page._pause_btn.text() == "继续"
     finally:
         page._worker = None
         page.close()
