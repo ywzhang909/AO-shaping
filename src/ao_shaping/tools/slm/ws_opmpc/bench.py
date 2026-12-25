@@ -53,7 +53,11 @@ class WSOPMPCBenchProtocol(Protocol):
 
     def open(self) -> None: ...
 
-    def close(self) -> None: ...
+    def release_camera(self) -> None: ...
+
+    def reacquire_camera(self) -> None: ...
+
+    def close(self, keep_phase: bool = False) -> None: ...
 
     def push_and_grab(
         self,
@@ -164,8 +168,7 @@ class RealWSOPMPCBench:
                 exposure_time_ms=self._exposure_ms,
                 bit_depth=12,
             )
-            cam.open()
-            self._cam = cam
+            self._open_camera_and_roi(cam)
 
             slm = Santec(slm_number=self._slm_number, wavelength=self._wavelength_nm, video_mode=0)
             slm.open()
@@ -186,29 +189,105 @@ class RealWSOPMPCBench:
                 drive_id,
                 self._last_slot,
             )
-
-            actual_size, actual_center = cam.reset_window(
-                center=self._cal.roi_center,
-                size=self._cal.roi_size,
-            )
-            self._roi_changed = True
-            self._actual_roi_size = (int(actual_size[0]), int(actual_size[1]))
-            expected_center = (int(self._cal.roi_center[0]), int(self._cal.roi_center[1]))
-            if self._actual_roi_size != self._requested_roi_size or (
-                int(actual_center[0]),
-                int(actual_center[1]),
-            ) != expected_center:
-                raise RuntimeError(
-                    f"相机 ROI 回读与配置不一致: 请求 {self._requested_roi_size}@{expected_center}，"
-                    f"实际 {self._actual_roi_size}@({int(actual_center[0])}, {int(actual_center[1])})"
-                )
-            self._exposure_ms = float(cam.get_exposure_time_ms())
-            logger.info("WS-OPMPC 硬件 ROI 生效: {} @ {}", actual_size, actual_center)
         except Exception:
             self.close()
             raise
 
-    def close(self) -> None:
+    def _open_camera_and_roi(self, cam: Any) -> None:
+        """打开相机并按标定 ROI 配置窗口，回读校验（供 open() 与 reacquire_camera() 复用）。"""
+        cam.open()
+        self._cam = cam
+        actual_size, actual_center = cam.reset_window(
+            center=self._cal.roi_center,
+            size=self._cal.roi_size,
+        )
+        self._roi_changed = True
+        self._actual_roi_size = (int(actual_size[0]), int(actual_size[1]))
+        expected_center = (int(self._cal.roi_center[0]), int(self._cal.roi_center[1]))
+        if self._actual_roi_size != self._requested_roi_size or (
+            int(actual_center[0]),
+            int(actual_center[1]),
+        ) != expected_center:
+            raise RuntimeError(
+                f"相机 ROI 回读与配置不一致: 请求 {self._requested_roi_size}@{expected_center}，"
+                f"实际 {self._actual_roi_size}@({int(actual_center[0])}, {int(actual_center[1])})"
+            )
+        self._exposure_ms = float(cam.get_exposure_time_ms())
+        logger.info("WS-OPMPC 硬件 ROI 生效: {} @ {}", actual_size, actual_center)
+
+    def release_camera(self) -> None:
+        """仅释放相机与进程内 CCD 租约，保留 DeviceLock 与 SLM 不动。
+
+        供暂停点调用，让 beam quality 光束分析页可复用相机；SLM 保持打开、
+        相位不动，避免 0 级光斑把整形图案冲掉。
+        """
+        if self._cam is None:
+            return
+        if self._roi_changed:
+            try:
+                self._cam.reset_window(center=(FULL_W // 2, FULL_H // 2), size=(FULL_W, FULL_H))
+            except Exception as exc:  # policy: 分层兜底，继续释放相机与租约
+                logger.warning("释放相机前恢复全幅失败: {}", exc)
+            finally:
+                self._roi_changed = False
+        try:
+            self._cam.close()
+        except Exception as exc:  # policy: 关闭失败仍释放租约
+            logger.warning("关闭相机失败: {}", exc)
+        finally:
+            self._cam = None
+        if self._lease_held and self._lease_release is not None:
+            try:
+                self._lease_release("daheng", self._cam_id)
+            except Exception as exc:  # policy: 租约释放失败仅记日志
+                logger.warning("释放 CCD 租约失败: {}", exc)
+            finally:
+                self._lease_held = False
+        logger.info("WS-OPMPC 已释放相机与 CCD 租约，SLM 与 DeviceLock 保持不变")
+
+    def reacquire_camera(self) -> None:
+        """重新获取 CCD 租约、打开相机并按当前曝光与标定 ROI 恢复，异常时回滚。"""
+        if self._cam is not None:
+            return
+        from ao_shaping.drivers.ccd.common import create_camera
+
+        if self._lease_acquire is not None:
+            if not self._lease_acquire("daheng", self._cam_id):
+                raise RuntimeError(
+                    f"Daheng 相机 #{self._cam_id} 无法重获租约，可能仍被其他视图占用。"
+                )
+            self._lease_held = True
+        cam = create_camera(
+            "daheng",
+            self._cam_id,
+            exposure_time_ms=self._exposure_ms,
+            bit_depth=12,
+        )
+        try:
+            self._open_camera_and_roi(cam)
+        except Exception:
+            # 回滚：复位状态、关闭相机并释放租约，不留残留资源
+            if self._cam is cam:
+                try:
+                    self.release_camera()
+                except Exception:  # policy: 回滚阶段不再抛
+                    self._cam = None
+                    self._roi_changed = False
+            else:
+                try:
+                    cam.close()
+                except Exception:  # policy: 回滚阶段不再抛
+                    pass
+            if self._lease_held and self._lease_release is not None:
+                try:
+                    self._lease_release("daheng", self._cam_id)
+                except Exception:  # policy: 回滚阶段不再抛
+                    pass
+                self._lease_held = False
+            raise
+        logger.info("WS-OPMPC 已重获相机与 CCD 租约，恢复曝光 {} ms、ROI {}", self._exposure_ms, self._actual_roi_size)
+
+    def close(self, keep_phase: bool = False) -> None:
         flat_gray = np.zeros((PANEL_H, PANEL_W), dtype=np.uint16)
         if self._cam is not None and self._roi_changed:
             try:
@@ -219,11 +298,13 @@ class RealWSOPMPCBench:
                 self._roi_changed = False
 
         if self._slm is not None:
-            try:
-                slot = self._next_memory_slot()
-                self._slm.display_data(flat_gray, wait_time_s=0.0, memory_number=slot)
-            except Exception as exc:  # policy: 归零失败仍须关闭 SLM
-                logger.warning("关闭前归零 SLM 失败: {}", exc)
+            # keep_phase=True 时不写 flat_gray 归零，SLM 相位保持不动；仍关闭 SLM 连接
+            if not keep_phase:
+                try:
+                    slot = self._next_memory_slot()
+                    self._slm.display_data(flat_gray, wait_time_s=0.0, memory_number=slot)
+                except Exception as exc:  # policy: 归零失败仍须关闭 SLM
+                    logger.warning("关闭前归零 SLM 失败: {}", exc)
             try:
                 self._slm.close()
             except Exception as exc:  # policy: 关闭失败继续释放相机与锁
@@ -437,7 +518,13 @@ class SimulatedWSOPMPCBench:
     def open(self) -> None:
         self._opened = True
 
-    def close(self) -> None:
+    def release_camera(self) -> None:
+        """仿真台架无真实相机，空操作。"""
+
+    def reacquire_camera(self) -> None:
+        """仿真台架无真实相机，空操作。"""
+
+    def close(self, keep_phase: bool = False) -> None:
         self._opened = False
 
     def set_exposure_ms(self, exposure_ms: float) -> float:

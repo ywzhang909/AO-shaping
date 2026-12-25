@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
@@ -144,8 +145,9 @@ class _SessionThread(QThread):
             self._session.request_realign()
 
     def pause(self) -> None:
+        """请求暂停并立即返回；相机释放确认由工作线程的 ``paused`` 事件回报。"""
         if self._session is not None:
-            self._session.pause()
+            self._session.pause(timeout_s=0.0)
 
     def resume(self) -> None:
         if self._session is not None:
@@ -220,10 +222,12 @@ class WSOPMPCShapingPage(QWidget):
         *,
         bench_factory: Callable[[Any], Any] | None = None,
         confirm_hardware: Callable[[], bool] | None = None,
+        calib_generator: Callable[..., Any] | None = None,
     ) -> None:
         super().__init__(parent)
         self._bench_factory = bench_factory
         self._confirm_hardware = confirm_hardware
+        self._calib_generator = calib_generator
         self._worker: _SessionThread | None = None
         self._paused = False
         self._current_shape = "square"
@@ -278,8 +282,12 @@ class WSOPMPCShapingPage(QWidget):
         self._stage1_edit.textChanged.connect(self._refresh_stage1_summary)
         self._browse_btn = QPushButton("浏览…")
         self._browse_btn.clicked.connect(self._browse_stage1)
+        self._gen_cal_btn = QPushButton("自动生成…")
+        self._gen_cal_btn.setToolTip("打开子页面，运行一次 Stage 0+1 单会话采集并生成 record.json")
+        self._gen_cal_btn.clicked.connect(self._open_calib_generator)
         path_row.addWidget(self._stage1_edit, 1)
         path_row.addWidget(self._browse_btn)
+        path_row.addWidget(self._gen_cal_btn)
         cal_form.addRow("标定文件", path_row)
 
         self._cal_summary = QLabel("未加载 Stage 1 标定")
@@ -431,6 +439,17 @@ class WSOPMPCShapingPage(QWidget):
         self._save_cb = QCheckBox("后台异步保存每轮原始 ROI 帧")
         self._save_cb.setChecked(False)
         ctrl_form.addRow(self._save_cb)
+
+        self._max_iter_spin = QSpinBox()
+        self._max_iter_spin.setRange(0, 100000)
+        self._max_iter_spin.setValue(0)
+        self._max_iter_spin.setToolTip("整场闭环最多迭代轮数；0 表示不限。达到后自动停止并保持 SLM 相位")
+        ctrl_form.addRow("最大迭代次数", self._max_iter_spin)
+
+        self._keep_phase_cb = QCheckBox("结束/停止后保持 SLM 当前相位")
+        self._keep_phase_cb.setChecked(True)
+        self._keep_phase_cb.setToolTip("勾选后停止时不再向 SLM 写入全零相位，仅关闭连接")
+        ctrl_form.addRow(self._keep_phase_cb)
         return ctrl_box
 
     def _build_action_group(self) -> QGroupBox:
@@ -505,6 +524,20 @@ class WSOPMPCShapingPage(QWidget):
         )
         if chosen:
             self._stage1_edit.setText(chosen)
+
+    def _open_calib_generator(self) -> None:
+        """打开子页面自动生成 Stage 1 标定 JSON，并在成功后回填。"""
+        from ao_shaping.gui.slm.ws_opmpc_calib_page import Stage1CalibDialog
+
+        dialog = Stage1CalibDialog(self, generator=self._calib_generator)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._apply_generated_calibration(dialog.record_path)
+
+    def _apply_generated_calibration(self, record_path: Path | None) -> None:
+        if record_path is None:
+            return
+        self._stage1_edit.setText(str(record_path))
+        self._append_log(f"已载入新生成的 Stage 1 标定: {record_path}")
 
     def _refresh_stage1_summary(self) -> None:
         text = self._stage1_edit.text().strip()
@@ -645,6 +678,8 @@ class WSOPMPCShapingPage(QWidget):
             "enable_shape_cache": bool(self._online_refine_cb.isChecked()),
             "auto_tune_exposure": bool(self._auto_exp_cb.isChecked()),
             "save_frames": bool(self._save_cb.isChecked()),
+            "max_iterations": int(self._max_iter_spin.value()),
+            "keep_phase_on_stop": bool(self._keep_phase_cb.isChecked()),
         }
         worker = _SessionThread(
             use_hardware=use_hw,
@@ -670,11 +705,13 @@ class WSOPMPCShapingPage(QWidget):
         if self._paused:
             self._worker.pause()
             self._pause_btn.setText("继续")
-            self._state_lbl.setText("状态：已暂停")
+            self._state_lbl.setText("状态：正在暂停，等待释放相机")
+            self._append_log("已请求暂停：相机将释放给光束分析使用，SLM 保持当前相位…")
         else:
             self._worker.resume()
             self._pause_btn.setText("暂停")
-            self._state_lbl.setText("状态：闭环收敛中")
+            self._state_lbl.setText("状态：正在恢复，重新获取相机")
+            self._append_log("已请求恢复：重新获取相机并继续闭环")
 
     def _on_realign(self) -> None:
         if self._worker is not None and self._worker.isRunning():
@@ -692,9 +729,12 @@ class WSOPMPCShapingPage(QWidget):
         self._mode_combo.setEnabled(not running)
         self._stage1_edit.setEnabled(not running)
         self._browse_btn.setEnabled(not running)
+        self._gen_cal_btn.setEnabled(not running)
         self._slm_spin.setEnabled(not running)
         self._cam_spin.setEnabled(not running)
         self._cooldown_spin.setEnabled(not running)
+        self._max_iter_spin.setEnabled(not running)
+        self._keep_phase_cb.setEnabled(not running)
         self._stop_btn.setEnabled(running)
         self._pause_btn.setEnabled(running)
         self._realign_btn.setEnabled(running)

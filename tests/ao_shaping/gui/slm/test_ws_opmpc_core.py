@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -542,3 +543,135 @@ def test_session_rejects_bench_eval_or_patch_mismatch_at_run() -> None:
     summary_patch = session_patch.run()
     assert summary_patch["state"] == "fault"
     assert "patch_slm_px" in summary_patch.get("error", "")
+
+
+class _RecordingBench:
+    """包装仿真台架并记录相机释放/重获与关闭时的 ``keep_phase`` 参数。"""
+
+    def __init__(self, inner: SimulatedWSOPMPCBench) -> None:
+        self._inner = inner
+        self.opened = threading.Event()
+        self.released = threading.Event()
+        self.reacquired = threading.Event()
+        self.close_keep: list[bool] = []
+
+    def open(self) -> None:
+        self._inner.open()
+        self.opened.set()
+
+    def release_camera(self) -> None:
+        self._inner.release_camera()
+        self.released.set()
+
+    def reacquire_camera(self) -> None:
+        self._inner.reacquire_camera()
+        self.reacquired.set()
+
+    def close(self, keep_phase: bool = False) -> None:
+        self.close_keep.append(keep_phase)
+        self._inner.close(keep_phase=keep_phase)
+
+    def __getattr__(self, name: str):
+        return getattr(self._inner, name)
+
+
+def test_session_pause_releases_camera_and_keeps_phase_on_stop() -> None:
+    cal = Stage1Calibration.default_simulated()
+    bench = _RecordingBench(SimulatedWSOPMPCBench(cal, device="cpu", seed=11))
+    cfg = WSOPMPCConfig(
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=8,
+        refine_steps=6,
+        max_rounds_per_target=100,
+        hold_poll_interval_s=0.02,
+    )
+    paused = threading.Event()
+    events: list[DynamicShapingEvent] = []
+
+    def _on_event(ev: DynamicShapingEvent) -> None:
+        events.append(ev)
+        if ev.state == "paused":
+            paused.set()
+
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        on_event=_on_event,
+        device="cpu",
+    )
+    thread = threading.Thread(target=session.run, daemon=True)
+    thread.start()
+    try:
+        assert bench.opened.wait(60.0), "台架未按时打开"
+        assert session.pause(timeout_s=60.0) is True
+        assert bench.released.is_set(), "暂停后未释放相机"
+        assert paused.wait(10.0), "未收到 paused 状态事件"
+        assert any("相机已释放" in ev.message for ev in events if ev.state == "paused")
+
+        session.resume()
+        assert bench.reacquired.wait(60.0), "恢复后未重新获取相机"
+    finally:
+        session.stop()
+        thread.join(120.0)
+    assert not thread.is_alive()
+    assert bench.close_keep == [True], "停止时应保持 SLM 相位关闭"
+
+
+def test_session_max_iterations_stops_and_keeps_phase() -> None:
+    cal = Stage1Calibration.default_simulated()
+    bench = _RecordingBench(SimulatedWSOPMPCBench(cal, device="cpu", seed=5))
+    cfg = WSOPMPCConfig(
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=8,
+        refine_steps=6,
+        max_rounds_per_target=100,
+        hold_poll_interval_s=0.01,
+        max_iterations=3,
+        # 严格门限：避免仿真台架首轮即达标转入保持态，使迭代轮数与上限可精确核对
+        target_pearson_gate=0.999,
+        target_cv_gate=0.001,
+    )
+    events: list[DynamicShapingEvent] = []
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        on_event=events.append,
+        device="cpu",
+    )
+    summary = session.run()
+    assert summary["state"] == "stopped"
+    assert summary["rounds"] == 3
+    stopped = [ev for ev in events if ev.kind == "stopped"]
+    assert stopped and "最大迭代次数 3" in stopped[-1].message
+    assert bench.close_keep == [True]
+
+
+def test_session_can_zero_slm_on_stop_when_keep_phase_disabled() -> None:
+    cal = Stage1Calibration.default_simulated()
+    bench = _RecordingBench(SimulatedWSOPMPCBench(cal, device="cpu", seed=6))
+    cfg = WSOPMPCConfig(
+        settle_s=0.0,
+        discard_frames=0,
+        init_steps=4,
+        refine_steps=2,
+        max_rounds_per_target=100,
+        hold_poll_interval_s=0.01,
+        max_iterations=1,
+        keep_phase_on_stop=False,
+    )
+    session = WSOPMPCSession(
+        cal,
+        bench,
+        cfg,
+        TargetSpec(shape="square", half_w_px=75.0, half_h_px=75.0),
+        device="cpu",
+    )
+    summary = session.run()
+    assert summary["state"] == "stopped"
+    assert bench.close_keep == [False]

@@ -23,6 +23,7 @@ _WS_OPMPC_MODULES = (
     SRC / "tools/slm/ws_opmpc/__main__.py",
     SRC / "gui/slm/ws_opmpc_widgets.py",
     SRC / "gui/slm/ws_opmpc_page.py",
+    SRC / "gui/slm/ws_opmpc_calib_page.py",
 )
 
 

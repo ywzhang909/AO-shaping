@@ -83,6 +83,8 @@ class WSOPMPCConfig:
     fft_size: int = 512
     patch_size: int | None = None
     psf_sigma_px: float = 1.5
+    max_iterations: int = 0
+    keep_phase_on_stop: bool = True
 
 
 @dataclass(frozen=True)
@@ -170,6 +172,8 @@ class WSOPMPCSession:
         self._stop_event = threading.Event()
         self._pause_event = threading.Event()
         self._pause_event.set()
+        self._pause_ack_event = threading.Event()
+        self._bench_opened = False
         self._wakeup_event = threading.Event()
         self._shape_cache: OrderedDict[str, _CachedShapeSolution] = OrderedDict()
 
@@ -223,8 +227,14 @@ class WSOPMPCSession:
             self._realign_requested = True
             self._wakeup_event.set()
 
-    def pause(self) -> None:
+    def pause(self, timeout_s: float = 5.0) -> bool:
+        """请求暂停并等待工作线程释放相机确认；bench 未打开时立即返回 True。"""
+        self._pause_ack_event.clear()
         self._pause_event.clear()
+        self._wakeup_event.set()
+        if not self._bench_opened:
+            return True
+        return self._pause_ack_event.wait(timeout=timeout_s)
 
     def resume(self) -> None:
         self._pause_event.set()
@@ -238,6 +248,40 @@ class WSOPMPCSession:
     def _emit(self, ev: DynamicShapingEvent) -> None:
         if self._on_event is not None:
             self._on_event(ev)
+
+    def _emit_status(self, state: str, round_idx: int, target: TargetSpec, message: str) -> None:
+        self._emit(
+            DynamicShapingEvent(
+                kind="status", state=state, round_index=round_idx, target=target, message=message
+            )
+        )
+
+    def _enter_pause(self, round_idx: int) -> None:
+        """暂停点：释放相机（SLM 与台架锁保持），确认后等待恢复，恢复时重获相机。"""
+        with self._lock:
+            cur_spec = self._desired_target
+        if self._bench_opened:
+            release = getattr(self.bench, "release_camera", None)
+            if callable(release):
+                try:
+                    release()
+                except Exception as exc:  # policy: 释放失败仅记录，避免暂停死锁
+                    logger.warning("暂停释放相机失败: {}", exc)
+        self._pause_ack_event.set()
+        self._emit_status(
+            "paused", round_idx, cur_spec,
+            "已暂停：相机已释放，SLM 保持当前相位；光束分析页可使用相机",
+        )
+        while not self._pause_event.is_set() and not self._stop_event.is_set():
+            self._wakeup_event.wait(timeout=0.05)
+            self._wakeup_event.clear()
+            self._pause_ack_event.set()
+        if not self._stop_event.is_set():
+            reacquire = getattr(self.bench, "reacquire_camera", None)
+            if self._bench_opened and callable(reacquire):
+                reacquire()
+            self._pause_ack_event.clear()
+            self._emit_status("converging", round_idx, cur_spec, "已恢复闭环：相机已重新获取")
 
     def _grab_current_avg(self, n_avg: int) -> np.ndarray:
         grab_fn = self.bench.grab_current
@@ -370,16 +414,9 @@ class WSOPMPCSession:
         try:
             with self._lock:
                 cur_spec = self._desired_target
-            self._emit(
-                DynamicShapingEvent(
-                    kind="status",
-                    state="connecting",
-                    round_index=0,
-                    target=cur_spec,
-                    message="正在打开台架并配置 +1 级硬件 ROI…",
-                )
-            )
+            self._emit_status("connecting", 0, cur_spec, "正在打开台架并配置 +1 级硬件 ROI…")
             self.bench.open()
+            self._bench_opened = True
             roi_w, roi_h = self.bench.roi_size
             self._validate_bench_geometry()
             if (int(roi_w), int(roi_h)) != self._roi_size:
@@ -389,15 +426,7 @@ class WSOPMPCSession:
                 )
 
             dx, dy = self._align_carrier_spot()
-            self._emit(
-                DynamicShapingEvent(
-                    kind="status",
-                    state="calibrating",
-                    round_index=0,
-                    target=cur_spec,
-                    message=f"+1 级焦点对准完成: 残差 ({dx:+.2f}, {dy:+.2f}) px",
-                )
-            )
+            self._emit_status("calibrating", 0, cur_spec, f"+1 级焦点对准完成: 残差 ({dx:+.2f}, {dy:+.2f}) px")
 
             best_phase: torch.Tensor | None = None
             best_gray: np.ndarray | None = None
@@ -413,11 +442,11 @@ class WSOPMPCSession:
             in_hold = False
             exposure_tuned = False
             active_ver = -1
+            stop_reason = ""
 
             while not self._stop_event.is_set():
                 if not self._pause_event.is_set():
-                    self._wakeup_event.wait(timeout=0.05)
-                    self._wakeup_event.clear()
+                    self._enter_pause(round_idx)
                     continue
 
                 with self._lock:
@@ -427,19 +456,18 @@ class WSOPMPCSession:
                     self._realign_requested = False
                     self._wakeup_event.clear()
 
+                if self.config.max_iterations > 0 and round_idx >= self.config.max_iterations:
+                    stop_reason = f"达到最大迭代次数 {self.config.max_iterations}"
+                    break
+
                 if need_realign:
                     dx, dy = self._align_carrier_spot()
                     exposure_tuned = False
                     active_ver = -1
                     pending_refine_pair = None
-                    self._emit(
-                        DynamicShapingEvent(
-                            kind="status",
-                            state="calibrating",
-                            round_index=round_idx,
-                            target=desired_spec,
-                            message=f"已重新对准焦点 ({dx:+.2f}, {dy:+.2f}) px 并准备重定曝光",
-                        )
+                    self._emit_status(
+                        "calibrating", round_idx, desired_spec,
+                        f"已重新对准焦点 ({dx:+.2f}, {dy:+.2f}) px 并准备重定曝光",
                     )
 
                 # ---------- 分支 A: 目标切换或首次启动 ----------
@@ -731,7 +759,10 @@ class WSOPMPCSession:
                     round_index=round_idx,
                     target=cur_spec,
                     metrics=best_metrics,
-                    message=f"动态闭环已停止（共 {round_idx} 轮），正在释放设备…",
+                    message=(
+                        f"动态闭环已停止（共 {round_idx} 轮"
+                        f"{'，' + stop_reason if stop_reason else ''}），正在释放设备并保持 SLM 相位…"
+                    ),
                 )
             )
             return {"state": "stopped", "rounds": round_idx, "history": history_summary}
@@ -751,10 +782,11 @@ class WSOPMPCSession:
             )
             return {"state": "fault", "rounds": round_idx, "error": repr(exc), "history": history_summary}
         finally:
+            self._bench_opened = False
             if slm_pool is not None:
                 slm_pool.shutdown(wait=True)
             try:
-                self.bench.close()
+                self.bench.close(keep_phase=self.config.keep_phase_on_stop)
             except Exception as exc:  # policy: 关闭失败仅记日志，不覆盖原异常
                 logger.error("关闭 WS-OPMPC 台架失败: {}", exc)
             if save_pool is not None:

@@ -176,3 +176,177 @@ def test_geometry_spin_ranges_derive_from_stage1_roi(app: QApplication, tmp_path
     finally:
         page.close()
         app.processEvents()
+
+
+def _valid_record_json() -> dict:
+    return {
+        "verdict": "STAGE01_COMPLETE",
+        "stage1b_pupil": {
+            "recommended_pupil": {
+                "centre_x_slm": 868.0,
+                "centre_y_slm": 597.6,
+                "working_gate_radius_px": 420.0,
+            }
+        },
+        "stage1c_carrier_roi": {
+            "jacobian": {
+                "jacobian_ccd_px_per_cyc_per_slm_px": [[7596.9, -267.6], [279.7, 7546.3]],
+                "rms_residual_px": 1.62,
+            },
+            "best_carrier": {
+                "axis": "y",
+                "sign": 1,
+                "period_px": 16,
+                "fx_cyc_per_px": 0.0,
+                "fy_cyc_per_px": 0.0625,
+            },
+            "roi_actual_size": [512, 512],
+            "roi_actual_center": [1356, 1402],
+        },
+    }
+
+
+def test_page_exposes_max_iterations_keep_phase_and_calib_generator(app: QApplication) -> None:
+    page = WSOPMPCShapingPage()
+    try:
+        assert page._max_iter_spin.minimum() == 0
+        assert page._max_iter_spin.value() == 0
+        assert page._keep_phase_cb.isChecked() is True
+        assert page._gen_cal_btn.isEnabled() is True
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_page_forwards_max_iterations_and_keep_phase_to_config(app: QApplication, monkeypatch) -> None:
+    from ao_shaping.gui.slm import ws_opmpc_page as page_mod
+
+    captured: dict = {}
+
+    class _StubWorker:
+        def __init__(self, **kwargs) -> None:
+            captured.update(kwargs)
+            self.signals = page_mod._SessionSignals()
+
+        def start(self) -> None:
+            return None
+
+        def isRunning(self) -> bool:
+            return False
+
+        def request_stop(self) -> None:
+            return None
+
+    monkeypatch.setattr(page_mod, "_SessionThread", _StubWorker)
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    try:
+        page._mode_combo.setCurrentIndex(1)
+        page._max_iter_spin.setValue(7)
+        page._keep_phase_cb.setChecked(False)
+        page.start_session()
+        cfg = captured["config_kwargs"]
+        assert cfg["max_iterations"] == 7
+        assert cfg["keep_phase_on_stop"] is False
+    finally:
+        page._worker = None
+        page.close()
+        app.processEvents()
+
+
+def test_page_applies_generated_calibration(app: QApplication, tmp_path) -> None:
+    import json
+
+    record = tmp_path / "record.json"
+    record.write_text(json.dumps(_valid_record_json()), encoding="utf-8")
+    page = WSOPMPCShapingPage()
+    try:
+        page._apply_generated_calibration(record)
+        app.processEvents()
+        assert page._stage1_edit.text() == str(record)
+        assert "光瞳" in page._cal_summary.text()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_calib_dialog_generates_record_and_accepts(app: QApplication, tmp_path) -> None:
+    import json
+
+    from ao_shaping.gui.slm.ws_opmpc_calib_page import Stage1CalibDialog, Stage1CalibRun
+
+    record = tmp_path / "record.json"
+    calls: list[tuple] = []
+
+    def _gen(out_dir, wait_s, delay_s) -> Stage1CalibRun:
+        calls.append((out_dir, wait_s, delay_s))
+        record.write_text(json.dumps(_valid_record_json()), encoding="utf-8")
+        return Stage1CalibRun(True, record, "fake stage01 log")
+
+    dialog = Stage1CalibDialog(generator=_gen)
+    try:
+        dialog._out_edit.setText(str(tmp_path))
+        dialog._wait_spin.setValue(120)
+        dialog._start()
+        deadline = time.monotonic() + 20.0
+        while (dialog._worker is not None or dialog.record_path is None) and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.02)
+        assert calls and calls[0][0] == tmp_path and calls[0][1] == 120
+        assert dialog.record_path == record
+        assert dialog._use_btn.isEnabled() is True
+        assert "fake stage01 log" in dialog._log.toPlainText()
+        dialog._use_btn.click()
+        assert dialog.result() == 1
+    finally:
+        dialog.close()
+        app.processEvents()
+
+
+def test_calib_dialog_reports_failure_and_blocks_use(app: QApplication) -> None:
+    from ao_shaping.gui.slm.ws_opmpc_calib_page import Stage1CalibDialog, Stage1CalibRun
+
+    dialog = Stage1CalibDialog(generator=lambda out_dir, wait_s, delay_s: Stage1CalibRun(False, None, "verdict=FAILED"))
+    try:
+        dialog._start()
+        deadline = time.monotonic() + 20.0
+        while dialog._worker is not None and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.02)
+        assert dialog.record_path is None
+        assert dialog._use_btn.isEnabled() is False
+        assert "失败" in dialog._status.text()
+        assert "verdict=FAILED" in dialog._log.toPlainText()
+    finally:
+        dialog.close()
+        app.processEvents()
+
+
+def test_generate_stage1_record_builds_command_and_validates_record(tmp_path) -> None:
+    import json
+    from types import SimpleNamespace
+
+    from ao_shaping.gui.slm.ws_opmpc_calib_page import generate_stage1_record
+
+    out = tmp_path / "stage01"
+    out.mkdir()
+    (out / "record.json").write_text(json.dumps(_valid_record_json()), encoding="utf-8")
+    seen: dict = {}
+
+    def _runner(cmd, **kwargs) -> SimpleNamespace:
+        seen["cmd"] = cmd
+        seen["kwargs"] = kwargs
+        return SimpleNamespace(stdout="stage log", stderr="", returncode=0)
+
+    res = generate_stage1_record(out, 60, 5, runner=_runner)
+    cmd = seen["cmd"]
+    assert res.ok is True and res.record_path == out / "record.json"
+    assert "--execute" in cmd and cmd[cmd.index("--out") + 1] == str(out)
+    assert cmd[cmd.index("--wait-until-idle") + 1] == "60"
+    assert cmd[cmd.index("--post-acquire-delay-s") + 1] == "5"
+    assert seen["kwargs"]["cwd"] and "stage log" in res.log
+
+    bad = {**_valid_record_json(), "verdict": "STAGE01_INCOMPLETE"}
+    (out / "record.json").write_text(json.dumps(bad), encoding="utf-8")
+    res_bad = generate_stage1_record(out, 60, 5, runner=_runner)
+    assert res_bad.ok is False and res_bad.record_path is None
+    assert "标定未完成" in res_bad.log
