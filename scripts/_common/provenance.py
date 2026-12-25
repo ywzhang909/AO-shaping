@@ -526,6 +526,26 @@ REPORTS: dict[str, ReportProvenance] = {
         note="相位生成网络对载波Adam反演层的模型空间对比。留出集组中位数口径为CV＋Pearson两指标胜、EE_ROI微幅劣（−0.0003／−0.0004），严格三指标联合胜不成立；单例胜数为4/12与1/12。三种已优化方法的留出集同例EE跨度为0.000038699～0.001044600，中位数0.000481394。网络价值为强初始与部分形状约3倍步数收敛加速，对等预算未超越Adam。模型空间，不构成硬件证明；机器对照待授权上机。",
         extra_scripts=("scripts/slm/target_phase_net_20261214/train.py", "scripts/slm/target_phase_net_20261214/evaluate.py", "scripts/slm/target_phase_net_20261214/core.py", "scripts/slm/target_phase_net_20261214/model.py", "scripts/slm/target_phase_net_20261214/calibrate.py", "scripts/slm/target_phase_net_20261214/data.py"),
     ),
+    "report/shape_trials/shaping_conclusion_20261225/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment=(
+            "混合；机上实测段引用2026-12-10至2026-12-23既有采集与回放（设备已释放），离线段为纯仿真与已落盘数据重算，"
+            "不占用空间光调制器、相机或激光"
+        ),
+        note=(
+            "目标相位反演方向截至2026-12-25的综合裁定：机上两形状均未联合胜出、多半径无跨形状优势、600 CCD px离轴负结果、"
+            "零级抑制冻结门未通过；离线Adam反演5/6格联合胜、全变分（TV）与Tikhonov正则未超越Adam、"
+            "网络留出集CV与Pearson两指标胜而EE微幅劣、端到端直接反演未达Gerchberg–Saxton（GS）标签质量；"
+            "真实设备动态闭环阶段0至阶段2全通、阶段4六形状5/6达标，但台架因曝光越界与光瞳刀口拟合稳定度硬失败阻塞。"
+            "冻结判据（未扣减）为唯一判定口径，扣台基/扣零级仅诊断并列；负结果与台架阻塞保留。图件由"
+            "scripts/slm/generate_shaping_conclusion_20261225_figures.py生成。"
+        ),
+        extra_scripts=(
+            "scripts/slm/generate_shaping_conclusion_20261225_figures.py",
+            "scripts/slm/offaxis_principle_replay_20261224.py",
+            "scripts/slm/offaxis_size_sweep_20261224.py",
+        ),
+    ),
     "report/shape_trials/target_phase_offzero_20261211/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线+硬件；SLM #1 / Daheng 全幅 Mono12 同会话对照，设备已正常释放",
