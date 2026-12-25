@@ -6,7 +6,7 @@
 实验结论: 未达标
 实验日期: 2026-12-25
 代码版本: 90db402d
-原始数据: data/debug/target_phase_offzero_20261211/、data/debug/target_phase_net_20261214/、data/debug/zero_order_pair_capture_20261216/、data/debug/dynamic_closed_loop_20261223/、data/debug/offaxis_size_20261224/、data/debug/gs_dl_routes_20261225/、data/debug/pupil_anchor_recalib_20261223/
+原始数据: data/debug/target_phase_offzero_20261211/、data/debug/target_phase_net_20261214/、data/debug/target_phase_next_capture_20261215/zero_order_pair_device/、data/debug/dynamic_closed_loop_20261223/、data/debug/offaxis_size_20261224/、data/debug/gs_dl_routes_20261225/、data/debug/pupil_anchor_recalib_20261223/
 冻结判据: 历史轴上/离轴对比冻结三指标（EE_ROI、核心区CV、target_pearson联合同向）；光瞳刀口拟合稳定度判据（半径相对偏差容限0.10、中心偏差容限40.0 px）；曝光窗2000–3600 counts、饱和=0；目标边长≥600 CCD px
 文档状态: 正式
 ---
