@@ -10,6 +10,8 @@ import os
 import sys
 import threading
 import time
+import types
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -561,6 +563,232 @@ def test_blocks_duplicate_start_and_close_while_running(
     finally:
         release.set()
         page.close()
+
+
+def _install_fake_correction_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    """用假 zernike_correction 模块替换 load_correction_csv，避免导入驱动。"""
+    import ao_shaping.tools.wfs as wfs_pkg
+
+    fake = types.ModuleType("ao_shaping.tools.wfs.zernike_correction")
+
+    def load(path: object) -> tuple[object, dict[str, object]]:
+        meta: dict[str, object] = {
+            "shift_x": 95,
+            "shift_y": -75,
+            "wavelength_nm": 1064,
+            "zernike_radius_px": 500.0,
+            "device": {"slm": {"slm_number": 2}},
+            "csv_file": "phase.csv",
+        }
+        return np.zeros((4, 4)), meta
+
+    fake.load_correction_csv = load  # type: ignore[attr-defined]
+    monkeypatch.setitem(
+        sys.modules, "ao_shaping.tools.wfs.zernike_correction", fake
+    )
+    monkeypatch.setattr(wfs_pkg, "zernike_correction", fake, raising=False)
+
+
+def test_restore_correction_flow_sets_shift_and_closes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _install_fake_correction_module(monkeypatch)
+    events: list[tuple[object, ...]] = []
+
+    class FakeSLM:
+        def __init__(self, number: int, wavelength_nm: int) -> None:
+            events.append(("init", number, wavelength_nm))
+
+        def open(self) -> None:
+            events.append(("open",))
+
+        def set_shift(self, x: int, y: int) -> None:
+            events.append(("shift", x, y))
+
+        def display_phase(self, phase: object) -> None:
+            events.append(("display", tuple(phase.shape)))  # type: ignore[union-attr]
+
+        def save_config(self) -> None:
+            events.append(("save",))
+
+        def close(self) -> None:
+            events.append(("close",))
+
+    logs: list[str] = []
+    sidecar = tmp_path / "sidecar.json"
+    result = cp.restore_correction_flow(
+        sidecar,
+        slm_factory=lambda number, wl: FakeSLM(number, wl),
+        log=logs.append,
+    )
+    assert result.ok is True
+    assert result.stage == "restore"
+    assert result.hardware_writes == 3
+    assert result.summary["shift"] == (95, -75)
+    assert events == [
+        ("init", 2, 1064),
+        ("open",),
+        ("shift", 95, -75),
+        ("display", (4, 4)),
+        ("save",),
+        ("close",),
+    ]
+    assert any("已关闭" in message for message in logs)
+
+    rows = dict(cp.format_result_summary(result))
+    assert rows["阶段"] == "复原最佳矫正相位"
+    assert rows["中心偏移"] == "shift=(95, -75) px"
+    assert "SLM #2 @ 1064 nm" in rows["复原口径"]
+    assert rows["复原状态"] == "已下发最佳矫正相位并保存配置"
+
+
+def test_restore_correction_flow_closes_on_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _install_fake_correction_module(monkeypatch)
+    events: list[str] = []
+
+    class BrokenSLM:
+        def open(self) -> None:
+            events.append("open")
+
+        def set_shift(self, x: int, y: int) -> None:
+            events.append("shift")
+
+        def display_phase(self, phase: object) -> None:
+            raise RuntimeError("下发失败")
+
+        def save_config(self) -> None:
+            events.append("save")
+
+        def close(self) -> None:
+            events.append("close")
+
+    result = cp.restore_correction_flow(
+        tmp_path / "sidecar.json",
+        slm_factory=lambda number, wl: BrokenSLM(),
+    )
+    assert result.ok is False
+    assert result.stage == "restore"
+    assert "下发失败" in (result.error or "")
+    assert events == ["open", "shift", "close"]
+
+
+def test_resolve_baseline_sidecar_matches_shift_and_radius(tmp_path: Path) -> None:
+    base = tmp_path / cp.LATEST_FLATNESS_BASELINE.correction_dir
+    base.mkdir(parents=True)
+    for name in (
+        "slm_corr_X_1064nm_shift95_-75_R500_20261226_170626.json",
+        "slm_corr_X_1064nm_shift95_-75_R500_20261226_160000.json",
+        "slm_corr_X_1064nm_shift90_-70_R500_20261226_180000.json",
+    ):
+        (base / name).write_text("{}", encoding="utf-8")
+    found = cp.resolve_baseline_sidecar(cp.LATEST_FLATNESS_BASELINE, root=tmp_path)
+    assert found is not None
+    assert found.name.endswith("_170626.json")
+
+
+def test_restore_button_runs_flow_and_decline_does_nothing(
+    app: QApplication, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sidecar = tmp_path / "sidecar.json"
+    sidecar.write_text("{}", encoding="utf-8")
+    calls: list[tuple[Path, int | None]] = []
+
+    def restore_runner(
+        path: Path, *, slm_number: int | None = None, log: object = None
+    ) -> cp.CorrectionRunResult:
+        calls.append((Path(path), slm_number))
+        return cp.CorrectionRunResult(
+            ok=True,
+            stage="restore",
+            summary={
+                "slm_number": 2,
+                "wavelength_nm": 1064,
+                "shift": (95, -75),
+                "zernike_radius_px": 500.0,
+                "phase_range_rad": (-1.0, 2.0),
+            },
+            report_path=str(path),
+            hardware_writes=3,
+        )
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *a, **k: QMessageBox.StandardButton.Yes,
+    )
+    page = cp.WFSCorrectionPage(
+        restore_runner=restore_runner,
+        sidecar_resolver=lambda: sidecar,
+    )
+    try:
+        assert page.restore_btn.isEnabled()
+        assert str(sidecar) in page.restore_btn.toolTip()
+        page.restore_btn.click()
+        _wait_idle(page)
+        assert calls == [(sidecar, 2)]
+        assert "SLM #2 @ 1064 nm" in page._result_labels["复原口径"].text()
+        assert "shift=(95, -75)" in page._result_labels["中心偏移"].text()
+        assert (
+            page._result_labels["复原状态"].text()
+            == "已下发最佳矫正相位并保存配置"
+        )
+        assert page.status_label.text() == "已复原"
+        assert "复原完成" in page.log_view.toPlainText()
+        # 复原结果不覆盖页面已有的矩阵/系数状态
+        assert page._last_matrix is None
+    finally:
+        page.close()
+        app.processEvents()
+
+    calls.clear()
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *a, **k: QMessageBox.StandardButton.No,
+    )
+    page = cp.WFSCorrectionPage(
+        restore_runner=restore_runner,
+        sidecar_resolver=lambda: sidecar,
+    )
+    try:
+        page.restore_btn.click()
+        app.processEvents()
+        assert calls == []
+        assert page._worker is None
+        assert "已取消" in page.log_view.toPlainText()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_restore_button_warns_when_sidecar_missing(
+    app: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    warnings: list[str] = []
+    confirmations: list[int] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda *a, **k: warnings.append(str(a[1] if len(a) > 1 else a[0])),
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *a, **k: confirmations.append(1) or QMessageBox.StandardButton.Yes,
+    )
+    page = cp.WFSCorrectionPage(sidecar_resolver=lambda: None)
+    try:
+        page.restore_btn.click()
+        app.processEvents()
+        assert warnings, "缺少 sidecar 应弹出警告"
+        assert confirmations == []
+        assert page._worker is None
+        assert page.status_label.text() == "缺少相位文件"
+    finally:
+        page.close()
+        app.processEvents()
 
 
 def test_result_helpers_and_tab_host(app: QApplication) -> None:

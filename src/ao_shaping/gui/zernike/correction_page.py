@@ -26,6 +26,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from loguru import logger
@@ -53,17 +55,20 @@ from ao_shaping.gui.zernike.correction_config import (
     FlatnessBaseline,
     FlowPlan,
     PhasePreviewBuilder,
+    RestoreRunner,
     flow_plan,
     format_flatness_baseline,
     format_plan,
     format_result_summary,
     history_points,
+    resolve_baseline_sidecar,
 )
 from ao_shaping.gui.zernike.correction_controls import CorrectionControlsMixin
 from ao_shaping.gui.zernike.correction_flow import (
     DeduplicatingSLM,
     PhaseWriteGate,
     create_slm,
+    restore_correction_flow,
     run_correction_flow,
 )
 from ao_shaping.gui.zernike.correction_preview import (
@@ -91,6 +96,8 @@ __all__ = [
     "PhasePreviewWidget",
     "PhaseWriteGate",
     "RMSHistoryPlot",
+    "RestoreCorrectionWorker",
+    "RestoreRunner",
     "WFSCorrectionPage",
     "build_phase_preview",
     "build_tab_widget",
@@ -101,6 +108,8 @@ __all__ = [
     "format_result_summary",
     "history_points",
     "main",
+    "resolve_baseline_sidecar",
+    "restore_correction_flow",
     "run_correction_flow",
 ]
 
@@ -121,12 +130,21 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         *,
         runner: CorrectionRunner | None = None,
         phase_preview_builder: PhasePreviewBuilder | None = None,
+        restore_runner: RestoreRunner | None = None,
+        sidecar_resolver: Callable[[], Path | None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._runner: CorrectionRunner = runner or run_correction_flow
+        self._restore_runner: RestoreRunner = (
+            restore_runner or restore_correction_flow
+        )
+        self._sidecar_resolver: Callable[[], Path | None] = (
+            sidecar_resolver or resolve_baseline_sidecar
+        )
         self._phase_builder: PhasePreviewBuilder = (
             phase_preview_builder or build_phase_preview
         )
+        self._baseline_sidecar: Path | None = None
         self._worker: CorrectionRunWorker | None = None
         self._last_matrix: Any | None = None
         self._last_matrix_radius: float | None = None
@@ -142,6 +160,7 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         self._refresh_plan()
         self._set_status("idle", "空闲")
         self._refresh_phase_preview_button()
+        self._refresh_restore_button()
 
     # ── 流程状态与执行 ──
     def _refresh_plan(self) -> None:
@@ -171,11 +190,30 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         self._controls_panel.setEnabled(not busy)
         self.start_btn.setEnabled(not busy)
         self._refresh_phase_preview_button()
+        self._refresh_restore_button()
 
     def _refresh_phase_preview_button(self) -> None:
         self.phase_preview_btn.setEnabled(
             self._worker is None and self._last_correction is not None
         )
+
+    def _refresh_restore_button(self) -> None:
+        self._baseline_sidecar = self._sidecar_resolver()
+        self.restore_btn.setEnabled(self._worker is None)
+        if self._baseline_sidecar is None:
+            self.restore_btn.setToolTip(
+                "未在最新整平基线的矫正相位目录中找到匹配的 sidecar JSON；"
+                "点击会提示缺失而不打开设备。"
+            )
+        else:
+            self.restore_btn.setToolTip(
+                "把最新整平基线导出的最佳矫正相位重新下发到 SLM："
+                "先按 sidecar 设置中心偏移，再下发弧度相位并保存配置；"
+                f"只打开 SLM #{LATEST_FLATNESS_BASELINE.slm_number}"
+                f"（{LATEST_FLATNESS_BASELINE.wavelength_nm} nm），不打开 WFS，"
+                "点击后会先弹出确认。\n"
+                f"数据来源：{self._baseline_sidecar}"
+            )
 
     def _reset_preview(self) -> None:
         for label in self._result_labels.values():
@@ -247,6 +285,76 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             self._worker = None
             worker.deleteLater()
         self._set_busy(False)
+
+    # ── 一键复原最佳矫正相位 ──
+    def _on_restore_clicked(self) -> None:
+        if self._worker is not None:
+            return
+        self._baseline_sidecar = self._sidecar_resolver()
+        sidecar = self._baseline_sidecar
+        if sidecar is None:
+            self._set_status("error", "缺少相位文件")
+            self._append_log(
+                "未找到最佳矫正相位 sidecar（目录："
+                f"{LATEST_FLATNESS_BASELINE.correction_dir}）；未打开设备。"
+            )
+            QMessageBox.warning(
+                self,
+                "未找到最佳矫正相位",
+                "未在矫正相位目录中找到与最新整平基线匹配的 sidecar JSON，"
+                "未打开任何设备。\n"
+                f"目录：{LATEST_FLATNESS_BASELINE.correction_dir}",
+            )
+            return
+        row = LATEST_FLATNESS_BASELINE
+        answer = QMessageBox.question(
+            self,
+            "确认复原最佳矫正相位",
+            f"将打开 SLM #{row.slm_number}（{row.wavelength_nm} nm），"
+            f"先设置 shift=({row.shift_px[0]}, {row.shift_px[1]})，"
+            "再下发最佳矫正相位并保存配置。\n"
+            "不会打开 WFS；流程结束后自动关闭 SLM。\n"
+            f"数据来源：{sidecar}\n是否继续？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            self._append_log("已取消：未打开设备，未下发相位。")
+            self._set_status("idle", "空闲")
+            return
+        self.log_view.clear()
+        self._append_log(
+            f"开始复原最佳矫正相位：SLM #{row.slm_number} @ "
+            f"{row.wavelength_nm} nm，shift=({row.shift_px[0]}, {row.shift_px[1]})"
+        )
+        self._set_status("running", "复原中")
+        worker = RestoreCorrectionWorker(
+            sidecar,
+            slm_number=row.slm_number,
+            runner=self._restore_runner,
+            parent=self,
+        )
+        worker.progress.connect(self._append_log)
+        worker.completed.connect(self._on_restore_completed)
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        self._set_busy(True)
+        worker.start()
+
+    def _on_restore_completed(self, result: CorrectionRunResult) -> None:
+        rows = dict(format_result_summary(result))
+        for key, label in self._result_labels.items():
+            label.setText(rows.get(key, "—"))
+            if key == "错误" and rows.get(key):
+                label.setStyleSheet("color: #b33a3a;")
+            else:
+                label.setStyleSheet("")
+        if result.ok:
+            self._set_status("success", "已复原")
+            self._append_log("最佳矫正相位复原完成。")
+        else:
+            self._set_status("error", "复原失败")
+            self._append_log(f"复原失败：{result.error or '未知错误'}")
 
     def _apply_result(self, result: CorrectionRunResult) -> None:
         rows = dict(format_result_summary(result))
@@ -355,6 +463,48 @@ class CorrectionRunWorker(QThread):
             result = CorrectionRunResult(
                 ok=False,
                 stage=self._config.stage,
+                error="后台返回结果类型非法",
+            )
+        self.completed.emit(result)
+
+
+class RestoreCorrectionWorker(QThread):
+    """在后台线程把最佳矫正相位复原到 SLM，跨线程回传日志与结果。"""
+
+    progress = Signal(str)
+    completed = Signal(object)
+
+    def __init__(
+        self,
+        sidecar_path: Path,
+        *,
+        slm_number: int | None = None,
+        runner: RestoreRunner | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._sidecar_path = Path(sidecar_path)
+        self._slm_number = slm_number
+        self._runner: RestoreRunner = runner or restore_correction_flow
+
+    def run(self) -> None:
+        try:
+            result = self._runner(
+                self._sidecar_path,
+                slm_number=self._slm_number,
+                log=self.progress.emit,
+            )
+        except Exception as exc:  # policy: 线程边界兜底，保证页面一定收到结束状态，不让 QThread 异常静默
+            logger.exception("复原线程异常: {}", exc)
+            result = CorrectionRunResult(
+                ok=False,
+                stage="restore",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+        if not isinstance(result, CorrectionRunResult):
+            result = CorrectionRunResult(
+                ok=False,
+                stage="restore",
                 error="后台返回结果类型非法",
             )
         self.completed.emit(result)

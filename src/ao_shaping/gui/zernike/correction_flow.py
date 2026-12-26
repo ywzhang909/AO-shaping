@@ -122,6 +122,105 @@ def _close_devices(opened: list[tuple[str, Any]]) -> None:
             logger.warning("关闭 {} 失败: {}", name, exc)
 
 
+def restore_correction_flow(
+    sidecar_path: str | Path,
+    *,
+    slm_number: int | None = None,
+    log: Callable[[str], None] | None = None,
+    slm_factory: Callable[[int, int], Any] | None = None,
+) -> CorrectionRunResult:
+    """把导出的最佳矫正相位复原到 SLM（只打开 SLM，不打开 WFS）。
+
+    按 sidecar 的 ``shift_x/shift_y`` 先设置中心偏移，再下发弧度相位 CSV 并
+    保存配置；无论成功与否都在 ``finally`` 中关闭 SLM。``slm_factory`` 与
+    ``log`` 仅用于测试注入。
+    """
+    logs: list[str] = []
+
+    def emit(message: str) -> None:
+        logs.append(message)
+        logger.info(message)
+        if log is not None:
+            log(message)
+
+    opened: tuple[str, Any] | None = None
+    result: CorrectionRunResult
+    try:
+        from ao_shaping.tools.wfs import zernike_correction as zc
+
+        sidecar = Path(sidecar_path)
+        emit(f"读取矫正相位 sidecar：{sidecar}")
+        phase, meta = zc.load_correction_csv(sidecar)
+        sx, sy = int(meta["shift_x"]), int(meta["shift_y"])
+        wl_nm = int(meta.get("wavelength_nm") or 1064)
+        radius = meta.get("zernike_radius_px")
+        radius_px = float(radius) if radius is not None else 0.0
+        device_meta = meta.get("device")
+        slm_meta = (
+            device_meta.get("slm")
+            if isinstance(device_meta, Mapping)
+            else None
+        )
+        if not isinstance(slm_meta, Mapping):
+            slm_meta = {}
+        number = slm_number
+        if number is None:
+            raw_number = slm_meta.get("slm_number")
+            number = int(raw_number) if raw_number is not None else 0
+        if number < 1:
+            raise ValueError("无法确定 SLM 编号：sidecar 未记录且未显式指定")
+        emit(
+            f"目标设备：SLM #{number} @ {wl_nm} nm；shift=({sx}, {sy})；"
+            f"R={radius_px:g} px；相位形状 {tuple(int(v) for v in phase.shape)}"
+        )
+        if slm_factory is None:
+            slm = create_slm(
+                CorrectionRunConfig(slm_number=number, slm_wavelength=wl_nm)
+            )
+        else:
+            slm = slm_factory(number, wl_nm)
+        opened = ("SLM", slm)
+        slm.open()
+        emit("SLM 已打开（内存模式）")
+        slm.set_shift(sx, sy)
+        slm.display_phase(phase)
+        slm.save_config()
+        emit("已设置中心偏移、下发最佳矫正相位并保存配置")
+        result = CorrectionRunResult(
+            ok=True,
+            stage="restore",
+            summary={
+                "slm_number": number,
+                "wavelength_nm": wl_nm,
+                "shift": (sx, sy),
+                "zernike_radius_px": radius_px,
+                "phase_range_rad": (float(phase.min()), float(phase.max())),
+            },
+            report_path=str(sidecar),
+            hardware_writes=3,
+        )
+    except Exception as exc:  # policy: 复原失败也要把错误回传页面，并确保设备被释放
+        logger.exception("复原最佳矫正相位失败: {}", exc)
+        emit(f"复原失败：{type(exc).__name__}: {exc}")
+        result = CorrectionRunResult(
+            ok=False,
+            stage="restore",
+            error=f"{type(exc).__name__}: {exc}",
+            report_path=str(sidecar_path),
+        )
+    finally:
+        if opened is not None:
+            name, handle = opened
+            try:
+                handle.close()
+                emit(f"{name} 已关闭")
+            except Exception as exc:  # policy: 关闭失败只记录，不覆盖主流程结果
+                logger.warning("关闭 {} 失败: {}", name, exc)
+                emit(f"警告：关闭 {name} 失败：{type(exc).__name__}: {exc}")
+    result.log = tuple(logs)
+    return result
+
+
 def _execute_correction_flow(
     cfg: CorrectionRunConfig,
     emit: Callable[[str], None],
@@ -433,13 +532,17 @@ def _execute_correction_flow(
                             out_dir=cfg.export_dir,
                             prefix="slm_corr",
                         )
+                        gray_p = zcommon.gray_correction_csv_path(csv_p)
                         report["correction_export"] = {
                             "csv": str(csv_p),
+                            "gray_csv": str(gray_p),
                             "json": str(json_p),
                         }
                         summary["export_csv"] = str(csv_p)
+                        summary["export_gray_csv"] = str(gray_p)
                         summary["export_json"] = str(json_p)
                         emit(f"矫正相位已导出：{csv_p}")
+                        emit(f"灰度CSV已导出：{gray_p}")
                 before = float(best["before_rms"])
                 after = float(best["after_rms"])
                 summary.update(

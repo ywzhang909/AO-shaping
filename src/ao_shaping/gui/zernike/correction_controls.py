@@ -50,6 +50,9 @@ _ROW_TIPS: dict[str, str] = {
     "最佳轮次": "最佳残余 RMS 所在的迭代轮次与设定的最大迭代轮数之比。",
     "残余 PV": "最佳迭代轮次的残余波前峰谷值（λ）。",
     "矫正系数": "最佳迭代下非零的 Zernike 矫正系数项数（DLL 顺序，单位 λ）。",
+    "复原口径": "一键复原时使用的 SLM 编号、工作波长与 Zernike 半径（来自 sidecar）。",
+    "相位范围": "复原 CSV 中弧度相位的最小值与最大值。",
+    "复原状态": "一键复原最佳矫正相位的执行结果（是否已下发并保存配置）。",
     "硬件写入": "本次流程实际下发 SLM 的次数，以及因内容连续相同而跳过的重复写入次数。",
     "错误": "本次流程失败的原因；参数错误会在打开设备前直接返回。",
     "报告文件": "本次运行落盘的 JSON 报告路径，包含设备参数、阶段结果与运行日志。",
@@ -233,6 +236,13 @@ class CorrectionControlsMixin:
             value_label.setToolTip(tip)
             self._baseline_labels[key] = value_label
             baseline_form.addRow(self._label(key, tip), value_label)
+        self.restore_btn = QPushButton("一键复原最佳矫正相位", baseline_group)
+        self.restore_btn.setToolTip(
+            "把 2026-12-26 第二轮（R500）导出的最佳矫正相位重新下发到 SLM："
+            "先按 sidecar 设置中心偏移 shift=(95, -75)，再下发弧度相位并保存配置；"
+            "只打开 SLM #2（1064 nm），不打开 WFS，点击后会先弹出确认。"
+        )
+        baseline_form.addRow(self.restore_btn)
         controls_layout.addWidget(baseline_group)
 
         stage_group = self._group(
@@ -716,6 +726,7 @@ class CorrectionControlsMixin:
             elif isinstance(widget, (QSpinBox, QDoubleSpinBox)):
                 widget.valueChanged.connect(self._refresh_plan)
         self.start_btn.clicked.connect(self._on_start_clicked)
+        self.restore_btn.clicked.connect(self._on_restore_clicked)
         self.phase_preview_btn.clicked.connect(self._on_phase_preview_clicked)
         self.clear_log_btn.clicked.connect(self._clear_log)
 

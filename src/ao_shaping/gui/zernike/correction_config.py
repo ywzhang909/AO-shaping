@@ -32,6 +32,7 @@ STAGE_LABELS: dict[str, str] = {
     "auto": "定标与纯平参考",
     "matrix": "响应矩阵扫描",
     "closed": "闭环校正",
+    "restore": "复原最佳矫正相位",
 }
 _STAGE_STEPS: dict[str, tuple[str, ...]] = {
     "all": ("半径诊断", "中心偏移标定", "纯 0 相位参考", "响应矩阵扫描", "闭环校正"),
@@ -41,6 +42,7 @@ _STAGE_STEPS: dict[str, tuple[str, ...]] = {
 }
 
 CorrectionRunner = Callable[..., "CorrectionRunResult"]
+RestoreRunner = Callable[..., "CorrectionRunResult"]
 PhasePreviewBuilder = Callable[[Mapping[tuple[int, int], float], float, int], Any]
 
 
@@ -303,6 +305,34 @@ def format_result_summary(result: CorrectionRunResult) -> list[tuple[str, str]]:
 
     summary = result.summary
     rows = [("阶段", STAGE_LABELS.get(result.stage, result.stage))]
+    if result.stage == "restore":
+        slm_number = summary.get("slm_number")
+        wl_nm = summary.get("wavelength_nm")
+        radius = summary.get("zernike_radius_px")
+        if slm_number is not None and wl_nm is not None:
+            radius_text = f"，R={float(radius):g} px" if radius is not None else ""
+            rows.append(
+                ("复原口径", f"SLM #{int(slm_number)} @ {int(wl_nm)} nm{radius_text}")
+            )
+        shift = summary.get("shift")
+        if isinstance(shift, Sequence) and len(shift) >= 2:
+            rows.append(("中心偏移", f"shift=({int(shift[0])}, {int(shift[1])}) px"))
+        bounds = summary.get("phase_range_rad")
+        if isinstance(bounds, Sequence) and len(bounds) >= 2:
+            rows.append(
+                ("相位范围", f"{float(bounds[0]):.2f} ~ {float(bounds[1]):.2f} rad")
+            )
+        rows.append(("复原状态", "已下发最佳矫正相位并保存配置"))
+        if result.hardware_writes:
+            rows.append(
+                (
+                    "硬件写入",
+                    f"{result.hardware_writes} 次（跳过重复 {result.hardware_writes_skipped} 次）",
+                )
+            )
+        if result.report_path:
+            rows.append(("报告文件", result.report_path))
+        return rows
     if "flat_rms_lam" in summary:
         rms = float(summary.get("flat_rms_lam", float("nan")))
         pv = float(summary.get("flat_pv_lam", float("nan")))
@@ -440,6 +470,31 @@ LATEST_FLATNESS_BASELINE = FlatnessBaseline(
         "0.9322 → 0.1635λ（−82.5%），未超越"
     ),
 )
+
+
+def resolve_baseline_sidecar(
+    baseline: FlatnessBaseline | None = None,
+    *,
+    root: Path | None = None,
+) -> Path | None:
+    """定位最新整平基线导出的矫正相位 sidecar（找不到时返回 ``None``）。
+
+    按基线里的波长、shift 与半径匹配 ``*_<wl>nm_shift<x>_<y>_R<R>_*.json``，
+    取文件名排序后的最新一份；不读取硬件、不校验 CSV 内容。
+    """
+    row = baseline or LATEST_FLATNESS_BASELINE
+    base = REPO_ROOT if root is None else root
+    directory = Path(row.correction_dir)
+    if not directory.is_absolute():
+        directory = base / directory
+    if not directory.is_dir():
+        return None
+    pattern = (
+        f"*_{row.wavelength_nm}nm_shift{row.shift_px[0]}_{row.shift_px[1]}"
+        f"_R{row.radius_px:g}_*.json"
+    )
+    matches = sorted(directory.glob(pattern))
+    return matches[-1] if matches else None
 
 
 def format_flatness_baseline(
