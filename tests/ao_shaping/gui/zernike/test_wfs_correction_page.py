@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import threading
@@ -131,7 +132,7 @@ def test_defaults_and_latest_flatness_baseline_on_page(app: QApplication) -> Non
         assert page.save_phase_check.isChecked() is True
         assert "扫描点：168" in page.plan_label.text()
 
-        # 只读基线区展示最佳轮（第二轮 R500）与冻结判定
+        # 固定整平基线仍作为复原来源保留，响应矩阵由独立下拉选择
         rows = dict(cp.format_flatness_baseline())
         assert "SLM #2 @ 1064 nm" in rows["测点口径"]
         assert "shift=(95, -75)" in rows["测点口径"]
@@ -139,8 +140,9 @@ def test_defaults_and_latest_flatness_baseline_on_page(app: QApplication) -> Non
         assert "0.9426 → 0.1590λ" in rows["整平结果"]
         assert "未达 0.12λ 容差" in rows["冻结判定"]
         assert "第三轮" in rows["第三轮复测"]
-        for key, value in rows.items():
-            assert page._baseline_labels[key].text() == value
+        assert page.matrix_combo.currentData() is None
+        assert page.matrix_combo.count() >= 1
+        assert page.auto_exposure_btn.isEnabled()
     finally:
         page.close()
         app.processEvents()
@@ -164,6 +166,7 @@ def test_page_widgets_are_covered_by_tooltips(app: QApplication) -> None:
                     QSpinBox,
                     QDoubleSpinBox,
                     QPlainTextEdit,
+                    cp.MatrixHeatmapWidget,
                     cp.PhasePreviewWidget,
                     cp.RMSHistoryPlot,
                 ),
@@ -583,9 +586,7 @@ def _install_fake_correction_module(monkeypatch: pytest.MonkeyPatch) -> None:
         return np.zeros((4, 4)), meta
 
     fake.load_correction_csv = load  # type: ignore[attr-defined]
-    monkeypatch.setitem(
-        sys.modules, "ao_shaping.tools.wfs.zernike_correction", fake
-    )
+    monkeypatch.setitem(sys.modules, "ao_shaping.tools.wfs.zernike_correction", fake)
     monkeypatch.setattr(wfs_pkg, "zernike_correction", fake, raising=False)
 
 
@@ -730,10 +731,7 @@ def test_restore_button_runs_flow_and_decline_does_nothing(
         assert calls == [(sidecar, 2)]
         assert "SLM #2 @ 1064 nm" in page._result_labels["复原口径"].text()
         assert "shift=(95, -75)" in page._result_labels["中心偏移"].text()
-        assert (
-            page._result_labels["复原状态"].text()
-            == "已下发最佳矫正相位并保存配置"
-        )
+        assert page._result_labels["复原状态"].text() == "已下发最佳矫正相位并保存配置"
         assert page.status_label.text() == "已复原"
         assert "复原完成" in page.log_view.toPlainText()
         # 复原结果不覆盖页面已有的矩阵/系数状态
@@ -847,3 +845,172 @@ def test_build_phase_preview_offline() -> None:
     assert np.isfinite(phase).all()
     assert float(np.abs(phase).max()) > 0.0
     assert cp._phase_range(phase) is not None
+
+
+def _write_page_matrix(root: Path) -> Path:
+    folder = root / "zernike_correction_test" / "debug_1"
+    folder.mkdir(parents=True)
+    path = folder / "matrix.json"
+    path.write_text(
+        json.dumps(
+            {
+                "matrix": np.eye(66, 14).tolist(),
+                "device_config": {
+                    "shift_x": 95,
+                    "shift_y": -75,
+                    "zernike_radius_px": 500,
+                    "amplitude_rad": 5,
+                    "n_averages": 3,
+                    "device": {"slm": {"slm_number": 2, "wavelength_nm": 1064}},
+                    "slm_mode_ids_dll": list(range(2, 16)),
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_matrix_heatmap_empty_and_populated(app: QApplication) -> None:
+    widget = cp.MatrixHeatmapWidget()
+    try:
+        assert widget.has_matrix() is False
+        assert widget.summary() is None
+        assert widget.toolTip().strip()
+        widget.resize(320, 220)
+        assert widget.grab().toImage().isNull() is False
+        matrix = np.zeros((66, 14))
+        matrix[:14, :14] = np.eye(14)
+        matrix[:, 0] = 0.0
+        widget.set_matrix(matrix)
+        summary = widget.summary()
+        assert summary is not None
+        assert (summary.rows, summary.cols) == (66, 14)
+        assert summary.condition_number == pytest.approx(1.0)
+        assert widget.has_matrix() is True
+        assert "条件数" in widget.toolTip()
+        assert widget.grab().toImage().isNull() is False
+        widget.clear()
+        assert widget.has_matrix() is False
+    finally:
+        widget.close()
+
+
+def test_matrix_selection_backfills_locks_and_restores(
+    app: QApplication, tmp_path: Path
+) -> None:
+    path = _write_page_matrix(tmp_path)
+    page = cp.WFSCorrectionPage(matrix_root=tmp_path)
+    try:
+        assert page.matrix_combo.count() == 2
+        assert page.matrix_combo.currentData() is None
+        page.matrix_combo.setCurrentIndex(1)
+        assert page._selected_matrix is not None
+        assert page._selected_matrix.path == path
+        cfg = page.config_from_controls()
+        assert cfg.stage == "closed" and cfg.matrix_shift == (95, -75)
+        assert cfg.n_max == 4 and cfg.n_avg == 3
+        assert cfg.slm_max_radius == 500.0
+        assert page.stage_combo.isEnabled() is False
+        assert page.slm_number_spin.isEnabled() is False
+        assert page.n_max_spin.isEnabled() is False
+        assert page.radii_edit.isEnabled() is False
+        assert page.wfs_exposure_spin.isEnabled() is True
+        assert page.gain_spin.isEnabled() is True
+        assert page._result_labels["条件数"].text() == "1.00e+00"
+        assert "66×14" in page.matrix_info_label.text()
+        assert "(95, -75)" in page.matrix_info_label.text()
+        assert page.matrix_heatmap.size().width() > 0
+        page._set_busy(True)
+        page._set_busy(False)
+        assert page.matrix_combo.isEnabled() is True
+        assert page.n_max_spin.isEnabled() is False
+        assert page.wfs_exposure_spin.isEnabled() is True
+        page.matrix_combo.setCurrentIndex(0)
+        assert page._selected_matrix is None
+        assert page.stage_combo.currentData() == "all"
+        assert page.stage_combo.isEnabled() is True
+        assert page.radii_edit.isEnabled() is True
+        assert page.radii_edit.text() == "300,400,450,500"
+        assert page._result_labels["条件数"].text() == "—"
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_refresh_rejects_out_of_range_matrix(app: QApplication, tmp_path: Path) -> None:
+    path = _write_page_matrix(tmp_path)
+    page = cp.WFSCorrectionPage(matrix_root=tmp_path)
+    try:
+        page.n_avg_spin.setValue(6)
+        page.matrix_combo.setCurrentIndex(1)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["device_config"]["n_averages"] = page.n_avg_spin.maximum() + 1
+        path.write_text(json.dumps(data), encoding="utf-8")
+        page.matrix_refresh_btn.click()
+        assert page.matrix_combo.currentData() is None
+        assert page.n_avg_spin.isEnabled() and page.n_avg_spin.value() == 6
+        assert not page.matrix_heatmap.has_matrix()
+        assert "平均次数" in page.matrix_info_label.text()
+    finally:
+        page.close()
+
+
+def test_auto_exposure_confirmation_cancel_and_clamp(
+    app: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[float] = []
+
+    def runner(exposure: float) -> tuple[float, float, float]:
+        calls.append(exposure)
+        return (7.0, 18.0, 2.0)
+
+    page = cp.WFSCorrectionPage(auto_exposure_runner=runner)
+    try:
+        monkeypatch.setattr(
+            QMessageBox,
+            "question",
+            lambda *a, **k: QMessageBox.StandardButton.No,
+        )
+        page.auto_exposure_btn.click()
+        _wait_idle(page)
+        assert calls == []
+        monkeypatch.setattr(
+            QMessageBox,
+            "question",
+            lambda *a, **k: QMessageBox.StandardButton.Yes,
+        )
+        page.auto_exposure_btn.click()
+        _wait_idle(page)
+        assert len(calls) == 1
+        assert page.wfs_exposure_spin.value() == 7.0
+        assert "18" in page.log_view.toPlainText()
+        assert page.status_label.text() == "曝光已限幅"
+        assert page.auto_exposure_btn.isEnabled()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_auto_exposure_failure_is_reported(
+    app: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def runner(exposure: float) -> tuple[float, float, float]:
+        raise RuntimeError("WFS offline")
+
+    page = cp.WFSCorrectionPage(auto_exposure_runner=runner)
+    try:
+        monkeypatch.setattr(
+            QMessageBox,
+            "question",
+            lambda *a, **k: QMessageBox.StandardButton.Yes,
+        )
+        page.auto_exposure_btn.click()
+        _wait_idle(page)
+        assert page.wfs_exposure_spin.value() == 4.0
+        assert page.status_label.text() == "自动曝光失败"
+        assert "WFS offline" in page.log_view.toPlainText()
+        assert page.auto_exposure_btn.isEnabled()
+    finally:
+        page.close()
+        app.processEvents()

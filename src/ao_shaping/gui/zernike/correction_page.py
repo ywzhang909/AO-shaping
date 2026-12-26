@@ -27,11 +27,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from loguru import logger
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, QThread, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QLabel,
@@ -55,7 +56,11 @@ from ao_shaping.gui.zernike.correction_config import (
     FlatnessBaseline,
     FlowPlan,
     PhasePreviewBuilder,
+    ResponseMatrixInfo,
     RestoreRunner,
+    format_condition_number,
+    load_response_matrix_info,
+    scan_response_matrices,
     flow_plan,
     format_flatness_baseline,
     format_plan,
@@ -67,11 +72,14 @@ from ao_shaping.gui.zernike.correction_controls import CorrectionControlsMixin
 from ao_shaping.gui.zernike.correction_flow import (
     DeduplicatingSLM,
     PhaseWriteGate,
+    auto_exposure_flow,
     create_slm,
     restore_correction_flow,
     run_correction_flow,
 )
 from ao_shaping.gui.zernike.correction_preview import (
+    MatrixHeatmapWidget,
+    MatrixSummary,
     PhasePreviewWidget,
     RMSHistoryPlot,
     _phase_range,
@@ -79,6 +87,11 @@ from ao_shaping.gui.zernike.correction_preview import (
 )
 
 __all__ = [
+    "AutoExposureWorker",
+    "ResponseMatrixInfo",
+    "auto_exposure_flow",
+    "load_response_matrix_info",
+    "scan_response_matrices",
     "DEFAULT_EXPORT_DIR",
     "DEFAULT_OUTPUT_DIR",
     "LATEST_FLATNESS_BASELINE",
@@ -93,6 +106,8 @@ __all__ = [
     "DeduplicatingSLM",
     "FlatnessBaseline",
     "FlowPlan",
+    "MatrixHeatmapWidget",
+    "MatrixSummary",
     "PhasePreviewWidget",
     "PhaseWriteGate",
     "RMSHistoryPlot",
@@ -131,21 +146,24 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         runner: CorrectionRunner | None = None,
         phase_preview_builder: PhasePreviewBuilder | None = None,
         restore_runner: RestoreRunner | None = None,
+        matrix_root: Path = DEFAULT_OUTPUT_DIR.parent,
+        auto_exposure_runner: Callable[[float], Any] | None = None,
         sidecar_resolver: Callable[[], Path | None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._runner: CorrectionRunner = runner or run_correction_flow
-        self._restore_runner: RestoreRunner = (
-            restore_runner or restore_correction_flow
-        )
+        self._restore_runner: RestoreRunner = restore_runner or restore_correction_flow
         self._sidecar_resolver: Callable[[], Path | None] = (
             sidecar_resolver or resolve_baseline_sidecar
         )
         self._phase_builder: PhasePreviewBuilder = (
             phase_preview_builder or build_phase_preview
         )
+        self._auto_exposure_runner: Callable[[float], Any] = (
+            auto_exposure_runner or auto_exposure_flow
+        )
         self._baseline_sidecar: Path | None = None
-        self._worker: CorrectionRunWorker | None = None
+        self._worker: QThread | None = None
         self._last_matrix: Any | None = None
         self._last_matrix_radius: float | None = None
         self._last_correction: (
@@ -154,13 +172,183 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         self._active_config: CorrectionRunConfig | None = None
         self._editors: list[QWidget] = []
         self._result_labels: dict[str, QLabel] = {}
-        self._baseline_labels: dict[str, QLabel] = {}
+        self._matrix_root = matrix_root
+        self._selected_matrix: ResponseMatrixInfo | None = None
+        self._manual_config: CorrectionRunConfig | None = None
         self._build_ui()
         self._connect_signals()
+        self.matrix_combo.currentIndexChanged.connect(self._apply_matrix_selection)
+        self.matrix_refresh_btn.clicked.connect(self._refresh_matrices)
+        self.auto_exposure_btn.clicked.connect(self._on_auto_exposure_clicked)
+        self._refresh_matrices()
         self._refresh_plan()
         self._set_status("idle", "空闲")
         self._refresh_phase_preview_button()
         self._refresh_restore_button()
+
+    def config_from_controls(self) -> CorrectionRunConfig:
+        cfg = super().config_from_controls()
+        if self._selected_matrix is None:
+            return cfg
+        return replace(cfg, matrix_shift=self._selected_matrix.shift)
+
+    def _refresh_matrices(self) -> None:
+        previous = self.matrix_combo.currentData()
+        with QSignalBlocker(self.matrix_combo):
+            self.matrix_combo.clear()
+            self.matrix_combo.addItem("手动设置 · 采集新矩阵", None)
+            for path in scan_response_matrices(self._matrix_root):
+                self.matrix_combo.addItem(
+                    path.parent.name.removeprefix("debug_"), str(path)
+                )
+                self.matrix_combo.setItemData(
+                    self.matrix_combo.count() - 1,
+                    str(path),
+                    Qt.ItemDataRole.ToolTipRole,
+                )
+            if previous:
+                self.matrix_combo.setCurrentIndex(
+                    max(0, self.matrix_combo.findData(previous))
+                )
+        if previous:
+            self._apply_matrix_selection()
+
+    def _apply_matrix_selection(self) -> None:
+        path = self.matrix_combo.currentData()
+        info = None
+        error = ""
+        if path:
+            try:
+                candidate = load_response_matrix_info(Path(path))
+                for control, value, name in (
+                    (self.slm_number_spin, candidate.slm_number, "SLM编号"),
+                    (self.slm_wavelength_spin, candidate.wavelength_nm, "波长"),
+                    (self.n_max_spin, candidate.n_max, "SLM阶数"),
+                    (self.n_avg_spin, candidate.n_avg, "平均次数"),
+                    (self.slm_max_radius_spin, candidate.radius, "半径"),
+                ):
+                    if not control.minimum() <= value <= control.maximum():
+                        raise ValueError(f"{name} {value} 超出页面支持范围")
+                info = candidate
+            except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
+                error = f"矩阵加载失败：{exc}"
+                self._append_log(error)
+                with QSignalBlocker(self.matrix_combo):
+                    self.matrix_combo.setCurrentIndex(0)
+        cfg = super().config_from_controls()
+        if info:
+            if self._manual_config is None:
+                self._manual_config = cfg
+            cfg = replace(
+                cfg,
+                stage="closed",
+                slm_number=info.slm_number,
+                slm_wavelength=info.wavelength_nm,
+                wfs_order=10,
+                n_max=info.n_max,
+                n_avg=info.n_avg,
+                slm_max_radius=info.radius,
+                radii=f"{info.radius:g}",
+                amps=f"{info.amplitude:g}",
+                radius_factor="",
+            )
+        elif self._manual_config is not None:
+            manual = self._manual_config
+            cfg = replace(
+                cfg,
+                stage=manual.stage,
+                slm_number=manual.slm_number,
+                slm_wavelength=manual.slm_wavelength,
+                wfs_order=manual.wfs_order,
+                n_max=manual.n_max,
+                n_avg=manual.n_avg,
+                slm_max_radius=manual.slm_max_radius,
+                radii=manual.radii,
+                amps=manual.amps,
+                radius_factor=manual.radius_factor,
+            )
+            self._manual_config = None
+        self._selected_matrix = info
+        self._last_matrix = info.matrix if info else None
+        self._last_matrix_radius = info.radius if info else None
+        self._reset_preview()
+        self.matrix_heatmap.set_matrix(self._last_matrix)
+        if info:
+            shift = (
+                str(info.shift) if info.shift is not None else "未记录，沿用设备设置"
+            )
+            text = f"{info.matrix.shape[0]}×{info.matrix.shape[1]} · R={info.radius:g} px · 偏移 {shift}"
+            self._result_labels["条件数"].setText(format_condition_number(info.matrix))
+            self._append_log(f"加载矩阵 {path}，{text}")
+        else:
+            text = error or "可重新扫描响应矩阵"
+        self.matrix_info_label.setText(text)
+        self._set_status("error" if error else "idle", "加载失败" if error else "空闲")
+        self.stage_combo.setCurrentIndex(self.stage_combo.findData(cfg.stage))
+        self.slm_number_spin.setValue(cfg.slm_number)
+        self.slm_wavelength_spin.setValue(cfg.slm_wavelength)
+        self.wfs_order_spin.setValue(cfg.wfs_order)
+        self.n_max_spin.setValue(cfg.n_max)
+        self.n_avg_spin.setValue(cfg.n_avg)
+        self.slm_max_radius_spin.setValue(cfg.slm_max_radius)
+        self.radii_edit.setText(cfg.radii)
+        self.amps_edit.setText(cfg.amps)
+        self.radius_factor_edit.setText(cfg.radius_factor)
+        for widget in (
+            self.stage_combo,
+            self.slm_number_spin,
+            self.slm_wavelength_spin,
+            self.wfs_order_spin,
+            self.n_max_spin,
+            self.n_avg_spin,
+            self.slm_max_radius_spin,
+            self.radii_edit,
+            self.amps_edit,
+            self.radius_factor_edit,
+            self.radius_scan_edit,
+            self.outlier_spin,
+            self.coverage_spin,
+            self.quick_check,
+        ):
+            widget.setEnabled(info is None)
+        self._refresh_plan()
+
+    def _on_auto_exposure_clicked(self) -> None:
+        if self._worker is not None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "确认占用 WFS",
+            "仅打开 WFS 试拍，完成后关闭。只回填曝光时间，增益仅供参考。是否继续？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        worker = AutoExposureWorker(
+            self.wfs_exposure_spin.value(), self._auto_exposure_runner, self
+        )
+        worker.completed.connect(self._on_auto_exposure_completed)
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        self._set_busy(True)
+        self._set_status("running", "测量曝光中")
+        self._append_log("开始WFS自动曝光试拍")
+        worker.start()
+
+    def _on_auto_exposure_completed(
+        self, result: tuple[float, float, float] | str
+    ) -> None:
+        if isinstance(result, str):
+            self._set_status("error", "自动曝光失败")
+            self._append_log(f"自动曝光失败：{result}")
+            return
+        safe, raw, gain = result
+        self.wfs_exposure_spin.setValue(safe)
+        self._set_status("success", "曝光已限幅" if safe != raw else "曝光已更新")
+        self._append_log(
+            f"WFS已关闭，建议曝光 {raw:g} ms，增益 {gain:g}，回填 {self.wfs_exposure_spin.value():g} ms"
+        )
 
     # ── 流程状态与执行 ──
     def _refresh_plan(self) -> None:
@@ -191,6 +379,9 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         self.start_btn.setEnabled(not busy)
         self._refresh_phase_preview_button()
         self._refresh_restore_button()
+        self.matrix_refresh_btn.setEnabled(not busy)
+        self.auto_exposure_btn.setEnabled(not busy)
+        self.matrix_combo.setEnabled(not busy)
 
     def _refresh_phase_preview_button(self) -> None:
         self.phase_preview_btn.setEnabled(
@@ -365,6 +556,7 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             else:
                 label.setStyleSheet("")
         if result.ok:
+            self.matrix_heatmap.set_matrix(result.matrix)
             self._last_matrix = result.matrix
             self._last_matrix_radius = (
                 float(result.matrix_radius)
@@ -421,6 +613,28 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             event.ignore()
             return
         super().closeEvent(event)
+
+
+class AutoExposureWorker(QThread):
+    """后台试拍，仅通过信号返回曝光建议或错误。"""
+
+    completed = Signal(object)
+
+    def __init__(
+        self,
+        exposure_ms: float,
+        runner: Callable[[float], Any],
+        parent: QWidget,
+    ) -> None:
+        super().__init__(parent)
+        self._exposure_ms = exposure_ms
+        self._runner = runner
+
+    def run(self) -> None:
+        try:
+            self.completed.emit(self._runner(self._exposure_ms))
+        except Exception as exc:  # policy: 线程边界将驱动异常传给页面
+            self.completed.emit(f"{type(exc).__name__}: {exc}")
 
 
 class CorrectionRunWorker(QThread):

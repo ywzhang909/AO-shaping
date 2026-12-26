@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QVBoxLayout,
@@ -28,14 +29,13 @@ from PySide6.QtWidgets import (
 )
 
 from ao_shaping.gui.zernike.correction_config import (
-    LATEST_FLATNESS_BASELINE,
     REPO_ROOT,
     STAGE_LABELS,
     WFS_EXPOSURE_SAFETY_MAX_MS,
     CorrectionRunConfig,
-    format_flatness_baseline,
 )
 from ao_shaping.gui.zernike.correction_preview import (
+    MatrixHeatmapWidget,
     PhasePreviewWidget,
     RMSHistoryPlot,
 )
@@ -46,6 +46,8 @@ _ROW_TIPS: dict[str, str] = {
     "平整度判定": "纯平参考 RMS 是否低于设定的 RMS 容差；超阈值时参考可能受噪声或光路漂移影响。",
     "中心偏移": "阶段 1 标定得到的 SLM 光束中心平移量 shift_x/shift_y（像素）。",
     "响应矩阵": "响应矩阵行列数、统一矩阵半径与扫描阶段被剔除的测量点数。",
+    "条件数": "所选响应矩阵的有效条件数（仅统计非零列，最大与最小奇异值之比）："
+    "越小矩阵越易求逆；过大时闭环对测量噪声与模式串扰更敏感。",
     "RMS 前 → 后": "闭环校正前基线与最佳迭代的残余波前 RMS（λ），括号内为相对改善百分比。",
     "最佳轮次": "最佳残余 RMS 所在的迭代轮次与设定的最大迭代轮数之比。",
     "残余 PV": "最佳迭代轮次的残余波前峰谷值（λ）。",
@@ -58,16 +60,11 @@ _ROW_TIPS: dict[str, str] = {
     "报告文件": "本次运行落盘的 JSON 报告路径，包含设备参数、阶段结果与运行日志。",
 }
 
-_BASELINE_TIPS: dict[str, str] = {
-    "测点口径": "最新实测整平的测量口径：时间、SLM 编号与波长、中心偏移及 Zernike 半径。",
-    "WFS 口径": "WFS 光瞳比例写回的直径与有效子孔径数（参与拟合 / 总数）。",
-    "纯平参考": "阶段 1 纯 0 相位参考下 WFS 实测的平场 RMS 与 PV（λ），用于判断参考是否可用。",
-    "整平结果": "最佳收益轮次的闭环 RMS 前 → 后、相对改善、残余 PV 与最佳轮次。",
-    "冻结判定": "按冻结的 flat_rms_tol 容差判定的结果；扣减口径或后续轮次不构成翻案。",
-    "第三轮复测": "扩大模式阶数与迭代轮数后的复测结果，仅作对照，不替换最佳轮次。",
-    "官方报告": "该轮实测落盘的 JSON 报告路径（相对项目根目录）。",
-    "矫正相位": "该轮导出的可复原弧度相位 CSV 与 sidecar 所在目录。",
-}
+_MATRIX_INFO_TIP = (
+    "已选响应矩阵的摘要：行列数（行 = WFS 系数项，列 = SLM 校正模式）、"
+    "统一半径与中心偏移；切换下拉列表项或刷新后更新。"
+)
+_MATRIX_EMPTY_INFO = "尚未选择已保存的响应矩阵；可点击「刷新列表」重新扫描。"
 
 
 class CorrectionControlsMixin:
@@ -75,7 +72,11 @@ class CorrectionControlsMixin:
 
     _editors: list[QWidget]
     _result_labels: dict[str, QLabel]
-    _baseline_labels: dict[str, QLabel]
+    matrix_combo: QComboBox
+    matrix_refresh_btn: QPushButton
+    matrix_info_label: QLabel
+    matrix_heatmap: MatrixHeatmapWidget
+    auto_exposure_btn: QPushButton
 
     # ── 控件辅助 ──
     def _label(self, text: str, tip: str) -> QLabel:
@@ -219,31 +220,60 @@ class CorrectionControlsMixin:
         scroll.setWidget(self._controls_panel)
         left_layout.addWidget(scroll, 1)
 
-        # 操作流程
-        baseline_group = self._group(
-            "最近整平基线（2026-12-26 实测）",
-            "最近一次 SLM 面型闭环整平的结果与新调制口径；只读展示，"
-            "与下方默认参数及右侧结果预览对照使用。",
+        # 响应矩阵选择（页面负责扫描文件、填充下拉列表并连接信号）
+        saved_group = self._group(
+            "响应矩阵",
+            "选择已保存的响应矩阵：下拉列表由页面扫描磁盘上的矩阵文件填充，"
+            "右侧同步显示热图；只读，不打开设备。",
         )
-        baseline_form = QFormLayout(baseline_group)
-        for key, value in format_flatness_baseline(LATEST_FLATNESS_BASELINE):
-            tip = _BASELINE_TIPS.get(key, "最近整平基线的参数与结果。")
-            value_label = QLabel(value, baseline_group)
-            value_label.setWordWrap(True)
-            value_label.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse
-            )
-            value_label.setToolTip(tip)
-            self._baseline_labels[key] = value_label
-            baseline_form.addRow(self._label(key, tip), value_label)
-        self.restore_btn = QPushButton("一键复原最佳矫正相位", baseline_group)
+        saved_form = QFormLayout(saved_group)
+        self.matrix_combo = QComboBox(saved_group)
+        self.matrix_combo.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        self.matrix_combo.setToolTip(
+            "已保存的响应矩阵列表：首项为手动设置（采集新矩阵），其余按保存时间"
+            "由新到旧排列；选择后右侧热图、矩阵摘要与默认参数同步更新。"
+        )
+        self._editors.append(self.matrix_combo)
+        self.matrix_refresh_btn = QPushButton("刷新列表", saved_group)
+        self.matrix_refresh_btn.setToolTip(
+            "重新扫描磁盘上已保存的响应矩阵并刷新下拉列表；"
+            "不访问设备，不修改或删除任何文件。"
+        )
+        self._editors.append(self.matrix_refresh_btn)
+        combo_row = QWidget(saved_group)
+        combo_layout = QHBoxLayout(combo_row)
+        combo_layout.setContentsMargins(0, 0, 0, 0)
+        combo_layout.setSpacing(6)
+        combo_layout.addWidget(self.matrix_combo, 1)
+        combo_layout.addWidget(self.matrix_refresh_btn, 0)
+        saved_form.addRow(
+            self._label(
+                "已保存矩阵",
+                "选择已保存的响应矩阵；首项为手动设置，其余为磁盘上的矩阵文件。",
+            ),
+            combo_row,
+        )
+        self.matrix_info_label = QLabel(_MATRIX_EMPTY_INFO, saved_group)
+        self.matrix_info_label.setWordWrap(True)
+        self.matrix_info_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.matrix_info_label.setToolTip(_MATRIX_INFO_TIP)
+        saved_form.addRow(
+            self._label("矩阵摘要", _MATRIX_INFO_TIP),
+            self.matrix_info_label,
+        )
+        self.restore_btn = QPushButton("一键复原最佳矫正相位", saved_group)
         self.restore_btn.setToolTip(
-            "把 2026-12-26 第二轮（R500）导出的最佳矫正相位重新下发到 SLM："
-            "先按 sidecar 设置中心偏移 shift=(95, -75)，再下发弧度相位并保存配置；"
-            "只打开 SLM #2（1064 nm），不打开 WFS，点击后会先弹出确认。"
+            "按固定基线（2026-12-26 第二轮 R500 实测，SLM #2 @ 1064 nm）导出的"
+            "最佳矫正相位重新下发到 SLM：先按 sidecar 设置中心偏移 "
+            "shift=(95, -75)，再下发弧度相位并保存配置；只打开 SLM #2，"
+            "不打开 WFS，点击后会先弹出确认。该复原不随所选响应矩阵变化。"
         )
-        baseline_form.addRow(self.restore_btn)
-        controls_layout.addWidget(baseline_group)
+        saved_form.addRow(self.restore_btn)
+        controls_layout.addWidget(saved_group)
 
         stage_group = self._group(
             "操作流程",
@@ -315,17 +345,35 @@ class CorrectionControlsMixin:
             self.slm_wavelength_spin,
         )
         self.wfs_exposure_spin = self._dbl_spin(
-            0.1,
+            0.002,
             WFS_EXPOSURE_SAFETY_MAX_MS,
             defaults.wfs_exposure_ms,
-            2,
-            0.5,
-            "WFS 曝光时间（ms）；安全上限 7.0 ms，超限会在打开设备前被拒绝。",
+            3,
+            0.05,
+            "WFS 曝光时间（ms，最低 0.002 ms，安全上限 7.0 ms，显示 3 位小数）；"
+            "超限会在打开设备前被拒绝，也可用右侧「自动曝光」自动寻值。",
             suffix=" ms",
         )
+        self.auto_exposure_btn = QPushButton("自动曝光", device_group)
+        self.auto_exposure_btn.setToolTip(
+            "自动选择 WFS 曝光时间：打开 WFS 逐档试拍，使光斑峰值不过曝也不欠曝，"
+            "结果写回左侧曝光（最低 0.002 ms，上限 7.0 ms）；"
+            "点击后会先弹出确认，运行期间不可用。"
+        )
+        self._editors.append(self.auto_exposure_btn)
+        exposure_row = QWidget(device_group)
+        exposure_layout = QHBoxLayout(exposure_row)
+        exposure_layout.setContentsMargins(0, 0, 0, 0)
+        exposure_layout.setSpacing(6)
+        exposure_layout.addWidget(self.wfs_exposure_spin, 1)
+        exposure_layout.addWidget(self.auto_exposure_btn, 0)
         device_form.addRow(
-            self._label("WFS 曝光", "WFS 曝光时间（ms）；安全上限 7.0 ms。"),
-            self.wfs_exposure_spin,
+            self._label(
+                "WFS 曝光",
+                "WFS 曝光时间（ms，最低 0.002、上限 7.0 ms，3 位小数）；"
+                "可用「自动曝光」自动寻值。",
+            ),
+            exposure_row,
         )
         self.wfs_order_spin = self._int_spin(
             2,
@@ -689,7 +737,18 @@ class CorrectionControlsMixin:
         preview_layout.addWidget(self.phase_preview, 1)
         self.history_plot = RMSHistoryPlot(preview_group)
         preview_layout.addWidget(self.history_plot)
-        right_layout.addWidget(preview_group, 1)
+        right_layout.addWidget(preview_group, 3)
+
+        matrix_preview_group = self._group(
+            "响应矩阵热图",
+            "所选响应矩阵的热图：行 = WFS 系数项，列 = SLM 校正模式，"
+            "颜色由蓝（负）到红（正），右侧色标给出数值范围与条件数；"
+            "只读显示，不访问设备。",
+        )
+        matrix_preview_layout = QVBoxLayout(matrix_preview_group)
+        self.matrix_heatmap = MatrixHeatmapWidget(matrix_preview_group)
+        matrix_preview_layout.addWidget(self.matrix_heatmap, 1)
+        right_layout.addWidget(matrix_preview_group, 2)
 
         log_group = self._group(
             "运行记录",

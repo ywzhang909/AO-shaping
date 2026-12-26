@@ -22,6 +22,7 @@ from ao_shaping.gui.zernike.correction_config import (
     SLM_PANEL_H,
     SLM_PANEL_W,
     SLM_VIDEO_MODE,
+    WFS_EXPOSURE_SAFETY_MAX_MS,
     CorrectionRunConfig,
     CorrectionRunResult,
     _parse_float_csv,
@@ -122,6 +123,26 @@ def _close_devices(opened: list[tuple[str, Any]]) -> None:
             logger.warning("关闭 {} 失败: {}", name, exc)
 
 
+def auto_exposure_flow(
+    exposure_ms: float, *, wfs_factory: Callable[..., Any] | None = None
+) -> tuple[float, float, float]:
+    """仅连接WFS，返回安全曝光、驱动建议曝光（ms）和建议增益。"""
+    if wfs_factory is None:
+        from ao_shaping.drivers.wfs import ThorlabWFS
+
+        wfs_factory = ThorlabWFS
+    wfs = wfs_factory(exposure_time=exposure_ms, use_custom_ref=False)
+    try:
+        wfs.open()
+        raw, gain = wfs.optimize_exposure_time_and_gain()
+        if not math.isfinite(raw) or raw <= 0 or not math.isfinite(gain):
+            raise ValueError("WFS返回的曝光或增益无效")
+        safe = min(max(raw, 0.002), WFS_EXPOSURE_SAFETY_MAX_MS)
+        return safe, raw, gain
+    finally:
+        wfs.close()
+
+
 def restore_correction_flow(
     sidecar_path: str | Path,
     *,
@@ -156,11 +177,7 @@ def restore_correction_flow(
         radius = meta.get("zernike_radius_px")
         radius_px = float(radius) if radius is not None else 0.0
         device_meta = meta.get("device")
-        slm_meta = (
-            device_meta.get("slm")
-            if isinstance(device_meta, Mapping)
-            else None
-        )
+        slm_meta = device_meta.get("slm") if isinstance(device_meta, Mapping) else None
         if not isinstance(slm_meta, Mapping):
             slm_meta = {}
         number = slm_number
@@ -279,6 +296,12 @@ def _execute_correction_flow(
         exp = float(wfs.exposure_time)
         zcommon.require_wfs_exposure_within_safety_ceiling(exp, source="WFS")
         wl, max_gray = slm.get_wavelength_info()
+        if cfg.stage == "closed" and cfg.matrix_shift is not None:
+            if int(wl) != cfg.slm_wavelength:
+                raise ValueError("SLM实际波长与所选矩阵不一致")
+            slm.set_shift(*cfg.matrix_shift)
+            report["shift"] = list(cfg.matrix_shift)
+            emit(f"已应用矩阵中心偏移 {cfg.matrix_shift}")
         wfs.take_image(n_sample=1, dynamicNoiseCut=True)
         cx, cy, dx, dy = wfs.optimize_pupil()
         pupil = (cx, cy, dx * cfg.pupil_scale, dy * cfg.pupil_scale)

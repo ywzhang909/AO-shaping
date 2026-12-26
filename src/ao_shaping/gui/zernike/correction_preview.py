@@ -1,7 +1,8 @@
-"""WFS 校正 SLM 的离线预览组件（相位图与 RMS 迭代折线）。
+"""WFS 校正 SLM 的离线预览组件（相位图、RMS 迭代折线与响应矩阵热图）。
 
 仅做本地可视化：:func:`build_phase_preview` 用 Zernike 系数在低分辨率下
-重建相位图，不下发 SLM；预览控件只读取页面传入的数据。模块导入不加载驱动、
+重建相位图，:class:`MatrixHeatmapWidget` 用 QPainter 绘制响应矩阵热图与
+色标，不下发 SLM；预览控件只读取页面传入的数据。模块导入不加载驱动、
 不加载校正工具，numpy 与 PatternHelper 均在函数内延迟导入。
 """
 
@@ -9,16 +10,26 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from loguru import logger
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen
+from PySide6.QtGui import (
+    QColor,
+    QImage,
+    QLinearGradient,
+    QPainter,
+    QPalette,
+    QPen,
+)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from ao_shaping.gui.zernike.correction_config import (
     PHASE_PREVIEW_RESOLUTION,
     SLM_PANEL_W,
+    _effective_condition_number,
+    format_condition_number,
 )
 
 
@@ -255,3 +266,322 @@ class RMSHistoryPlot(QWidget):
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
                 str(tick),
             )
+
+
+# ── 响应矩阵热图 ──
+
+#: 对称发散色带：蓝（负）—浅灰（0）—红（正）；热图与色标共用同一组断点。
+_MATRIX_COLOR_STOPS: tuple[tuple[float, tuple[int, int, int]], ...] = (
+    (-1.0, (26, 76, 138)),
+    (-0.5, (124, 168, 208)),
+    (0.0, (246, 246, 242)),
+    (0.5, (227, 150, 117)),
+    (1.0, (176, 48, 40)),
+)
+
+_MATRIX_EMPTY_TIP = (
+    "响应矩阵热图：尚未载入响应矩阵。选择已保存的矩阵或完成一次扫描后显示。"
+)
+
+
+@dataclass(frozen=True)
+class MatrixSummary:
+    """响应矩阵的只读统计：行列数、数值范围与有效条件数。
+
+    ``condition_number`` 为有效条件数（仅非零列）：有效列少于两列或含非有限
+    元素时为 ``None``，奇异矩阵为 ``inf``；``condition_text`` 直接取自
+    :func:`format_condition_number`，与页面「条件数」一行的显示口径一致。
+    """
+
+    rows: int
+    cols: int
+    vmin: float
+    vmax: float
+    vmax_abs: float
+    condition_number: float | None
+    condition_text: str
+
+    def info_text(self) -> str:
+        """一行矩阵摘要：行列数、数值范围与条件数。"""
+        return (
+            f"{self.rows} 行 × {self.cols} 列；"
+            f"数值 {self.vmin:.3g} … {self.vmax:.3g}（λ/λ）；"
+            f"条件数 κ = {self.condition_text}"
+        )
+
+    def tooltip(self) -> str:
+        """含条件数解释的热图 tooltip。"""
+        cond = self.condition_number
+        if cond is None:
+            note = "当前矩阵有效列不足两列或含非有限值，无法计算条件数。"
+        elif not math.isfinite(cond):
+            note = "当前矩阵奇异（有效列上最小奇异值为 0），无法求逆。"
+        else:
+            note = (
+                "条件数 κ 为矩阵非零列上最大与最小奇异值之比：越小矩阵越易求逆；"
+                "过大时闭环对测量噪声与模式串扰更敏感。"
+            )
+        return (
+            "响应矩阵热图：行 = WFS 系数项，列 = SLM 校正模式；"
+            "颜色由蓝（负）经浅灰（0）到红（正），按最大绝对值对称归一化。\n"
+            f"{self.info_text()}。\n"
+            f"{note}"
+        )
+
+
+def summarize_matrix(matrix: Any | None) -> MatrixSummary | None:
+    """统计响应矩阵的行列数、数值范围与条件数；无效输入返回 ``None``。
+
+    ``None``、非二维、空数组或全部元素非有限的输入都视为无效。
+    条件数与页面「条件数」口径一致：只在非零列（有效列）上计算，忽略未激励的
+    全零列；有效列不足两列或含非有限元素时 ``condition_number`` 记为 ``None``
+    （显示 ``N/A``），奇异矩阵记为 ``inf``。显示文本直接调用
+    :func:`format_condition_number`，避免与页面一行出现不一致的数值写法。
+    """
+    if matrix is None:
+        return None
+    import numpy as np
+
+    try:
+        array = np.asarray(matrix, dtype=float)
+    except (TypeError, ValueError):
+        return None
+    if array.ndim != 2 or array.size == 0:
+        return None
+    finite = np.isfinite(array)
+    if not finite.any():
+        return None
+    values = array[finite]
+    vmax_abs = float(max(abs(float(values.min())), abs(float(values.max()))))
+    condition: float | None = None
+    condition_text = "N/A"
+    if finite.all():
+        try:
+            effective = _effective_condition_number(array)
+            condition_text = format_condition_number(array)
+        except np.linalg.LinAlgError:
+            effective = float("nan")
+        condition = None if math.isnan(effective) else float(effective)
+    return MatrixSummary(
+        rows=int(array.shape[0]),
+        cols=int(array.shape[1]),
+        vmin=float(values.min()),
+        vmax=float(values.max()),
+        vmax_abs=vmax_abs,
+        condition_number=condition,
+        condition_text=condition_text,
+    )
+
+
+def _matrix_to_qimage(array: Any, vmax_abs: float) -> QImage:
+    """把二维数值矩阵映射为逐像元 RGB 图像（蓝—浅灰—红，对称归一化）。"""
+    import numpy as np
+
+    rows, cols = int(array.shape[0]), int(array.shape[1])
+    finite = np.isfinite(array)
+    norm = np.zeros((rows, cols), dtype=float)
+    if vmax_abs > 0.0:
+        norm = np.where(finite, np.clip(array / vmax_abs, -1.0, 1.0), 0.0)
+    positions = [stop for stop, _ in _MATRIX_COLOR_STOPS]
+    lut = [rgb for _, rgb in _MATRIX_COLOR_STOPS]
+    rgb = np.empty((rows, cols, 3), dtype=np.uint8)
+    for channel in range(3):
+        levels = [color[channel] for color in lut]
+        mapped = np.interp(norm, positions, levels)
+        rgb[..., channel] = np.clip(mapped, 0.0, 255.0).astype(np.uint8)
+    buffer = rgb.tobytes()
+    image = QImage(buffer, cols, rows, 3 * cols, QImage.Format.Format_RGB888)
+    return image.copy()
+
+
+def _axis_ticks(count: int, max_ticks: int) -> list[int]:
+    """在 ``0..count-1`` 上均匀取不超过 ``max_ticks`` 个刻度，尽量保留末尾项。"""
+    if count <= 0:
+        return []
+    if count <= max(2, max_ticks):
+        return list(range(count))
+    step = int(math.ceil(count / float(max_ticks)))
+    ticks = list(range(0, count, step))
+    if ticks[-1] != count - 1 and count - 1 - ticks[-1] >= max(1, step // 2):
+        ticks.append(count - 1)
+    return ticks
+
+
+class MatrixHeatmapWidget(QWidget):
+    """响应矩阵热图：QPainter 绘制色块、行列刻度与色标，只读取传入矩阵。"""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._summary: MatrixSummary | None = None
+        self._image: QImage | None = None
+        self.setMinimumSize(320, 220)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setToolTip(_MATRIX_EMPTY_TIP)
+
+    def set_matrix(self, matrix: Any | None) -> None:
+        """显示响应矩阵；传入 ``None`` 或无效输入时清空热图并复位 tooltip。"""
+        self._summary = None
+        self._image = None
+        if matrix is None:
+            self.setToolTip(_MATRIX_EMPTY_TIP)
+            self.update()
+            return
+        summary = summarize_matrix(matrix)
+        if summary is None:
+            logger.warning("响应矩阵热图输入无效（需非空二维数值矩阵），已清空")
+            self.setToolTip(_MATRIX_EMPTY_TIP)
+            self.update()
+            return
+        import numpy as np
+
+        array = np.asarray(matrix, dtype=float)
+        self._summary = summary
+        self._image = _matrix_to_qimage(array, summary.vmax_abs)
+        self.setToolTip(summary.tooltip())
+        self.update()
+
+    def clear(self) -> None:
+        """清空热图与 tooltip。"""
+        self.set_matrix(None)
+
+    def has_matrix(self) -> bool:
+        """是否已载入可绘制的矩阵。"""
+        return self._summary is not None
+
+    def summary(self) -> MatrixSummary | None:
+        """当前矩阵的统计信息。"""
+        return self._summary
+
+    def condition_number(self) -> float | None:
+        """当前矩阵的条件数（奇异矩阵为 ``inf``，无法计算为 ``None``）。"""
+        return None if self._summary is None else self._summary.condition_number
+
+    def summary_text(self) -> str:
+        """一行摘要（行列数、数值范围、条件数）；未载入时为 —。"""
+        return "—" if self._summary is None else self._summary.info_text()
+
+    def paintEvent(self, event: Any) -> None:  # Qt 命名
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        palette = self.palette()
+        boundary = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 1.0))
+        painter.setBrush(palette.color(QPalette.ColorRole.AlternateBase))
+        painter.drawRoundedRect(boundary, 6.0, 6.0)
+        tick_font = painter.font()
+        tick_size = tick_font.pointSizeF()
+        if tick_size > 0.0:
+            tick_font.setPointSizeF(max(tick_size - 1.0, 7.0))
+        summary = self._summary
+        if summary is None or self._image is None:
+            painter.setFont(tick_font)
+            painter.setPen(palette.color(QPalette.ColorRole.Mid))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "—")
+            return
+        width = float(self.width())
+        height = float(self.height())
+        if width < 160.0 or height < 110.0:
+            return
+
+        text_color = palette.color(QPalette.ColorRole.Text)
+        muted = QColor(palette.color(QPalette.ColorRole.Mid))
+        left, top, right, bottom = 68.0, 26.0, 88.0, 46.0
+        grid_x = round(left)
+        grid_y = round(top)
+        grid_w = max(1, int(width - left - right))
+        grid_h = max(1, int(height - top - bottom))
+        cell_w = grid_w / float(summary.cols)
+        cell_h = grid_h / float(summary.rows)
+
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        painter.drawImage(QRectF(grid_x, grid_y, grid_w, grid_h), self._image)
+        painter.setPen(QPen(QColor(255, 255, 255, 70), 1.0))
+        if cell_w >= 6.0:
+            for col in range(1, summary.cols):
+                x = grid_x + col * cell_w
+                painter.drawLine(QPointF(x, grid_y), QPointF(x, grid_y + grid_h))
+        if cell_h >= 6.0:
+            for row in range(1, summary.rows):
+                y = grid_y + row * cell_h
+                painter.drawLine(QPointF(grid_x, y), QPointF(grid_x + grid_w, y))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 1.0))
+        painter.drawRect(QRectF(grid_x - 0.5, grid_y - 0.5, grid_w + 1.0, grid_h + 1.0))
+
+        title_font = painter.font()
+        title_size = title_font.pointSizeF()
+        if title_size > 0.0:
+            title_font.setPointSizeF(max(title_size - 0.5, 7.5))
+        title_font.setBold(True)
+        painter.setFont(title_font)
+        painter.setPen(text_color)
+        painter.drawText(
+            QRectF(10.0, 5.0, width - 20.0, 18.0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            "响应矩阵热图（行 = WFS 系数项，列 = SLM 校正模式）",
+        )
+
+        painter.setFont(tick_font)
+        painter.setPen(text_color)
+        for row in _axis_ticks(summary.rows, max(2, int(grid_h // 18))):
+            y = grid_y + (row + 0.5) * cell_h
+            painter.drawText(
+                QRectF(grid_x - 34.0, y - 8.0, 28.0, 16.0),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                str(row),
+            )
+        for col in _axis_ticks(summary.cols, max(2, int(grid_w // 34))):
+            x = grid_x + (col + 0.5) * cell_w
+            painter.drawText(
+                QRectF(x - 18.0, grid_y + grid_h + 3.0, 36.0, 16.0),
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                str(col),
+            )
+        painter.setPen(muted)
+        painter.save()
+        painter.translate(14.0, grid_y + grid_h / 2.0)
+        painter.rotate(-90.0)
+        painter.drawText(
+            QRectF(-grid_h / 2.0, -9.0, grid_h, 18.0),
+            Qt.AlignmentFlag.AlignCenter,
+            "行：WFS 系数项",
+        )
+        painter.restore()
+        painter.drawText(
+            QRectF(left, grid_y + grid_h + 21.0, grid_w, 18.0),
+            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+            "列：SLM 校正模式序号",
+        )
+
+        bar_w = 12.0
+        bar_x = grid_x + grid_w + 16.0
+        gradient = QLinearGradient(bar_x, grid_y, bar_x, grid_y + grid_h)
+        for stop, rgb in _MATRIX_COLOR_STOPS:
+            gradient.setColorAt((1.0 - stop) / 2.0, QColor(*rgb))
+        painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 1.0))
+        painter.setBrush(gradient)
+        painter.drawRect(QRectF(bar_x, grid_y, bar_w, grid_h))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(text_color)
+        if summary.vmax_abs <= 0.0:
+            marks: list[tuple[float, str]] = [(0.5, "0")]
+        else:
+            marks = [
+                (0.0, f"+{summary.vmax_abs:.3g}"),
+                (0.5, "0"),
+                (1.0, f"-{summary.vmax_abs:.3g}"),
+            ]
+        for frac, label in marks:
+            y = grid_y + frac * grid_h
+            painter.drawLine(QPointF(bar_x + bar_w, y), QPointF(bar_x + bar_w + 3.0, y))
+            painter.drawText(
+                QRectF(bar_x + bar_w + 6.0, y - 8.0, 46.0, 16.0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                label,
+            )
+        painter.setPen(muted)
+        painter.drawText(
+            QRectF(bar_x - 4.0, grid_y + grid_h + 3.0, 60.0, 16.0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+            "λ/λ",
+        )

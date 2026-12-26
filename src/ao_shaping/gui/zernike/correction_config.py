@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -112,6 +113,7 @@ class CorrectionRunConfig:
     export_correction: bool = True
     export_dir: str = str(DEFAULT_EXPORT_DIR)
     output_dir: str = str(DEFAULT_OUTPUT_DIR)
+    matrix_shift: tuple[int, int] | None = None
 
     def validate(self) -> list[str]:
         """返回参数错误列表；为空表示可运行。"""
@@ -355,6 +357,8 @@ def format_result_summary(result: CorrectionRunResult) -> list[tuple[str, str]]:
                     f"剔除 {int(summary.get('rejected_count', 0))} 点",
                 )
             )
+    if result.matrix is not None:
+        rows.append(("条件数", format_condition_number(result.matrix)))
     if "before_rms" in summary:
         before = float(summary.get("before_rms", float("nan")))
         after = float(summary.get("after_rms", float("nan")))
@@ -408,6 +412,147 @@ def history_points(result: CorrectionRunResult) -> list[tuple[float, float]]:
     if points[0][0] > 0.0:
         points.insert(0, baseline)
     return points
+
+
+# ─────────────────────────── 响应矩阵离线读取 ───────────────────────────
+
+
+def _effective_condition_number(matrix: Any) -> float:
+    """有效列（忽略零列）上的条件数；有效列少于两列返回 NaN。"""
+    import numpy as np
+
+    try:
+        m = np.asarray(matrix, dtype=float)
+    except (TypeError, ValueError):
+        return float("nan")
+    if m.ndim != 2 or not m.size or not np.isfinite(m).all():
+        return float("nan")
+    valid = np.any(m != 0, axis=0)
+    if np.count_nonzero(valid) < 2:
+        return float("nan")
+    with np.errstate(all="ignore"):
+        return float(np.linalg.cond(m[:, valid]))
+
+
+def format_condition_number(matrix: Any) -> str:
+    """把响应矩阵条件数格式化为 ``:.2e``；无效或全零列返回 ``N/A``。"""
+    cond = _effective_condition_number(matrix)
+    if not math.isfinite(cond):
+        return "N/A"
+    return f"{cond:.2e}"
+
+
+@dataclass(frozen=True, slots=True)
+class ResponseMatrixInfo:
+    """离线读取的一份 Zernike 响应矩阵及其标定元信息。"""
+
+    path: Path
+    matrix: Any
+    slm_number: int
+    wavelength_nm: int
+    shift: tuple[int, int] | None
+    radius: float
+    amplitude: float
+    n_avg: int
+    n_max: int
+    condition_number: float
+
+
+def scan_response_matrices(root: Path) -> list[Path]:
+    """按修改时间最新优先扫描 ``zernike_correction*/**/matrix.json``。"""
+    base = Path(root)
+    if not base.is_dir():
+        return []
+    matches = list(base.glob("zernike_correction*/**/matrix.json"))
+    matches.sort(key=str)
+    matches.sort(key=lambda item: item.stat().st_mtime, reverse=True)
+    return matches
+
+
+def load_response_matrix_info(path: Path) -> ResponseMatrixInfo:
+    """离线读取并校验响应矩阵 JSON（66 行有限矩阵、DLL 模式自 2 起连续完整阶数）。"""
+    file_path = Path(path)
+    data = json.loads(file_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("响应矩阵文件顶层须为对象")
+    device_config = data.get("device_config")
+    if not isinstance(device_config, dict):
+        raise ValueError("响应矩阵缺少 device_config")
+
+    import numpy as np
+
+    try:
+        matrix = np.asarray(data.get("matrix"), dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("响应矩阵 matrix 不是数值矩阵") from exc
+    if matrix.ndim != 2 or matrix.shape[0] != 66:
+        raise ValueError(f"响应矩阵须为 66 行，实际形状 {matrix.shape}")
+    if matrix.shape[1] == 0 or not np.isfinite(matrix).all():
+        raise ValueError("响应矩阵须为非空有限数值矩阵")
+
+    modes = device_config.get("slm_mode_ids_dll")
+    if not isinstance(modes, list) or not modes:
+        raise ValueError("device_config 缺少 slm_mode_ids_dll")
+    if any(isinstance(mode, bool) or not isinstance(mode, int) for mode in modes):
+        raise ValueError("slm_mode_ids_dll 须为整数列表")
+    expected_modes = list(range(2, 2 + matrix.shape[1]))
+    if modes != expected_modes:
+        raise ValueError(
+            f"slm_mode_ids_dll 须自 2 起连续且与矩阵列数一致：{modes} != {expected_modes}"
+        )
+    max_mode = expected_modes[-1]
+    n_max = (math.isqrt(1 + 8 * max_mode) - 3) // 2
+    if (n_max + 1) * (n_max + 2) // 2 != max_mode:
+        raise ValueError(f"DLL 模式 {max_mode} 未构成完整 Zernike 阶数")
+
+    device = device_config.get("device")
+    slm = device.get("slm") if isinstance(device, dict) else None
+    if not isinstance(slm, dict):
+        slm = {}
+
+    def _required_float(key: str) -> float:
+        value = device_config.get(key)
+        if value is None:
+            raise ValueError(f"响应矩阵缺少 {key}")
+        number = float(value)
+        if not math.isfinite(number) or number <= 0:
+            raise ValueError(f"响应矩阵 {key} 须为有限正数")
+        return number
+
+    slm_number = slm.get("slm_number")
+    if slm_number is None:
+        raise ValueError("响应矩阵缺少 device_config.device.slm.slm_number")
+    wavelength_nm = device_config.get("wavelength_nm")
+    if wavelength_nm is None:
+        wavelength_nm = slm.get("wavelength_nm")
+    if wavelength_nm is None:
+        raise ValueError("响应矩阵缺少 wavelength_nm")
+
+    shift: tuple[int, int] | None = None
+    shift_x = device_config.get("shift_x")
+    shift_y = device_config.get("shift_y")
+    if shift_x is None or shift_y is None:
+        shift_x = slm.get("shift_x")
+        shift_y = slm.get("shift_y")
+    if shift_x is not None and shift_y is not None:
+        shift = (int(shift_x), int(shift_y))
+
+    n_avg = device_config.get("n_averages")
+    if n_avg is None:
+        raise ValueError("响应矩阵缺少 n_averages")
+
+    return ResponseMatrixInfo(
+        path=file_path,
+        matrix=matrix,
+        slm_number=int(slm_number),
+        wavelength_nm=int(wavelength_nm),
+        shift=shift,
+        radius=_required_float("zernike_radius_px"),
+        amplitude=_required_float("amplitude_rad"),
+        n_avg=int(n_avg),
+        n_max=n_max,
+        condition_number=_effective_condition_number(matrix),
+    )
 
 
 # ─────────────────────────── 最新实测整平基线 ───────────────────────────
