@@ -51,18 +51,33 @@ uv run python -m ao_shaping.tools.wfs.zernike_correction --stage all --slm-numbe
 
 同轮其他增益：`gain=0.5` → 0.2851λ（-69.5%），`gain=1.0` → 0.1847λ（-80.4%）；该轮 iter1/iter2/iter3 RMS 依次为 0.4513/0.1984/0.1718λ，报告复测 after RMS 0.1590λ。
 
+## 第三轮复测（n_max=5、n_iter=5，未超越）
+
+第三轮于 17:14:36–17:26:53 运行（`--slm-number 2`，其余口径同上，仅改为 `--n-max 5 --n-avg 3 --n-iter 5`，输出 `data/debug/zernike_correction_20261226_r3`，持 `bench` 锁单进程）。
+
+- 设备：SLM #2 新器件（2π=951，1064 nm）；WFS 曝光 3.99 ms。两轮间 WFS 状态发生漂移：pupil 优化值 d=(2.012,2.257) mm，×1.3 写回 2.616/2.934 mm；缺光掩码有效子孔径 85/529（16.1%）。
+- 位移标定 shift=(90, -70)（x 扫描最小 0.894λ@90，y 最小 0.0264λ@-70）；平场参考 RMS 0.0530λ / PV 0.5425λ / z_norm 0.0205λ（容差 0.12λ，`flat_ok=true`）。
+- 响应矩阵：n_max=5 展开 20 项，新增 6 个高阶模式（dll_index 16–21，(5,±n) 等）在 R300/400/450/500 全部因 `cos_min` 不达标被拒，列置零；有效列 13/20（前 14 项口径同第二轮，500 半径 13/14），`cond_eff=155.02`。
+- 半径扫描 `pass_count`：300→14、400→14、450→13、500→13，按 `--coverage-tol 3` 取 `matrix_radius=500`。
+- 闭环：`gain=0.5` → 0.2587λ（-72.6%，iter5）、`gain=0.8` → **0.1635λ（-82.5%，iter3）**、`gain=1.0` → 0.2066λ（-78.1%，iter3）。最佳轮 before/after：RMS 0.9322→0.1635λ，PV 4.2578→1.1059λ，z_norm 1.0153→0.0686λ，model_ratio 0.526；g0.8 逐迭代 RMS 0.9322/0.4244/0.1951/0.1632/0.2257/0.1902λ（iter4/iter5 回弹）。
+- 结论：增加高阶模式与迭代次数未带来增益（0.1635λ 略高于第二轮 0.1590λ），新增高阶模式在 R500 下不可用；两轮均高于 0.12λ 容差，**均未达标**，不翻案。
+
 ## 判据与口径说明
 
-- 冻结判据不变：整平判据 = WFS 内部参考 RMS < `flat_rms_tol`（本轮 0.12λ，未调参）。本轮复测 0.1590λ 仍高于容差，**未达标**；口径放大后的改善不得改写冻结判据。
+- 冻结判据不变：整平判据 = WFS 内部参考 RMS < `flat_rms_tol`（本轮 0.12λ，未调参）。第二轮复测 0.1590λ、第三轮 0.1635λ 均高于容差，**未达标**；口径放大后的改善不得改写冻结判据。
 - 新旧口径并列仅作实测记录：本轮 SLM 半径、WFS pupil 与掩码阈值均不同，闭环残差同时受位移标定漂移与 WFS 重复性影响，不能把单轮最低值当成可精确横向比较的定值。
-- 副作用与配置：WFS 用户参考重写为平场 0.0625λ（旧参考备份 `data/debug/zernike_correction_20261226_r2/debug_20261226_165625/refs/`）；WFS pupil 配置保存 2.744/3.007 mm；SLM #2 shift 配置保存 (95, -75)。
-- 关闭状态：17:06:27 WFS 配置保存后关闭；17:06:27.599 SLM #2 配置保存后关闭。因已导出矫正相位，流程按设计让 SLM 停留在本轮最佳矫正相位（未归零）；设备锁随后释放。
+- 副作用与配置：第二轮后 WFS 用户参考重写为平场 0.0625λ（旧参考备份 `data/debug/zernike_correction_20261226_r2/debug_20261226_165625/refs/`），WFS pupil 配置保存 2.744/3.007 mm，SLM #2 shift 配置保存 (95, -75)；第三轮后 WFS 用户参考重写为平场 0.0530λ（旧参考备份 `data/debug/zernike_correction_20261226_r3/debug_20261226_171436/refs/`），WFS pupil 配置保存 2.616/2.934 mm，SLM #2 shift 配置保存 (90, -70)。
+- 关闭状态：第二轮 17:06:27 WFS 配置保存后关闭，17:06:27.599 SLM #2 配置保存后关闭；第三轮 17:26:53.361 WFS 关闭，17:26:53.581 SLM #2 关闭，设备锁随后释放。两轮均因已导出矫正相位，流程按设计让 SLM 停留在本轮最佳矫正相位（未归零）。
 
 ## 产物
 
-- 报告：`data/debug/zernike_correction_20261226_r2/report_20261226_165625.json`
-- 原始扫描：`data/debug/zernike_correction_20261226_r2/raw_scan_20261226_165625.json`（336 点：14 模式 × 4 半径 × 3 幅度 × ±）
-- debug 目录：`data/debug/zernike_correction_20261226_r2/debug_20261226_165625/`（`matrix.json`、`closed_loop/g0.8_l1/iter1..3`、`scan_points.json`、`manifest.json` 等 58 个文件）
-- 矫正相位 CSV（弧度）与元数据 sidecar：`data/debug/zernike_correction_20261226_r2/corrections/slm_corr_22030090_1064nm_shift95_-75_R500_20261226_170626.csv/.json`
-- 控制台日志：`data/debug/zernike_correction_20261226_r2_console.log`（第二轮）、`data/debug/zernike_correction_20261226_console.log`（第一轮）
+- 第二轮报告：`data/debug/zernike_correction_20261226_r2/report_20261226_165625.json`
+- 第二轮原始扫描：`data/debug/zernike_correction_20261226_r2/raw_scan_20261226_165625.json`（336 点：14 模式 × 4 半径 × 3 幅度 × ±）
+- 第二轮 debug 目录：`data/debug/zernike_correction_20261226_r2/debug_20261226_165625/`（`matrix.json`、`closed_loop/g0.8_l1/iter1..3`、`scan_points.json`、`manifest.json` 等 58 个文件）
+- 第二轮矫正相位 CSV（弧度）与元数据 sidecar：`data/debug/zernike_correction_20261226_r2/corrections/slm_corr_22030090_1064nm_shift95_-75_R500_20261226_170626.csv/.json`
+- 第三轮报告：`data/debug/zernike_correction_20261226_r3/report_20261226_171436.json`
+- 第三轮原始扫描：`data/debug/zernike_correction_20261226_r3/raw_scan_20261226_171436.json`（480 点：20 模式 × 4 半径 × 3 幅度 × ±）
+- 第三轮 debug 目录：`data/debug/zernike_correction_20261226_r3/debug_20261226_171436/`（`matrix.json`、`closed_loop/g0.8_l1/iter1..5`、`manifest.json` 等 89 个文件）
+- 第三轮矫正相位 CSV（弧度）与元数据 sidecar：`data/debug/zernike_correction_20261226_r3/corrections/slm_corr_22030090_1064nm_shift90_-70_R500_20261226_172652.csv/.json`
+- 控制台日志：`data/debug/zernike_correction_20261226_r2_console.log`（第二轮）、`data/debug/zernike_correction_20261226_r3_console.log`（第三轮）、`data/debug/zernike_correction_20261226_console.log`（第一轮）
 - 身份探针：`data/debug/zernike_correction_20261226_probe/slm2_identity_probe.json`
