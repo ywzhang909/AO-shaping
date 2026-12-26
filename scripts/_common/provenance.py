@@ -5509,6 +5509,29 @@ REPORTS: dict[str, ReportProvenance] = {
             "指向新器件面板/Blaze 编码路径对低周期响应抑制。冻结判据不放宽、不回改、不重采 Stage 1①。"
         ),
     ),
+    "report/shape_trials/analytic_init_evidence_20261226/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment=(
+            "离线；无设备会话、无采集锁，未打开SLM/相机；"
+            "E1干跑预演、E6只读重算与E7离线分段计时，产物在"
+            "data/debug/analytic_init_evidence_20261226/。"
+        ),
+        note=(
+            "按解析初相+少步可微证据链采集计划登记离线可判项："
+            "E1八臂干跑96行（8臂×4形状×3重复，0–48步曲线）；"
+            "E7离线T1+T2相对wall-clock误差≤5%；"
+            "E3真实CITL-B臂缺失标missing_real_CITL_B；"
+            "E6两轮WFS中位波前重算，57点掩膜与同轮entire area读数缺失不替代。"
+            "M1–M4与真机采集待放行，冻结判据与历史结论未改。"
+        ),
+        extra_scripts=(
+            "scripts/slm/init_ablation_20261226.py",
+            "scripts/slm/analytic_wfs_scope_20261226.py",
+            "src/ao_shaping/tools/slm/init_ablation.py",
+            "tests/ao_shaping/tools/slm/test_init_ablation.py",
+            "tests/ao_shaping/scripts/test_analytic_wfs_scope_20261226.py",
+        ),
+    ),
 }
 
 
