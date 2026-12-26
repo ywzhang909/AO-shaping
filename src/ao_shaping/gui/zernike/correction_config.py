@@ -1,0 +1,375 @@
+"""WFS 校正 SLM 的配置、流程预演与结果摘要（纯逻辑，不访问设备）。
+
+集中参数数据类 :class:`CorrectionRunConfig`、离线流程预演 :func:`flow_plan`、
+结果摘要 :func:`format_result_summary` 与 RMS 历史提取 :func:`history_points`；
+页面、后台流程与测试共用，模块导入不加载 Qt、驱动或算法工具。
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+DEFAULT_OUTPUT_DIR = REPO_ROOT / "data" / "debug" / "zernike_correction"
+DEFAULT_EXPORT_DIR = REPO_ROOT / "data" / "debug" / "slm_corrections"
+
+#: SLM 仅允许内存模式；DVI 模式（video_mode=1）可能让 open() 长时间挂起，禁用。
+SLM_VIDEO_MODE = 0
+#: WFS 曝光安全上限，与 tools/zernike/common.py 一致；超限在打开设备前即拒绝。
+WFS_EXPOSURE_SAFETY_MAX_MS = 7.0
+#: SLM 面板尺寸，与 tools/zernike/common.py 的 PANEL_W/PANEL_H 一致。
+SLM_PANEL_W = 1920
+SLM_PANEL_H = 1200
+#: 相位预览分辨率（仅离线可视化，与正式下发相位无关）。
+PHASE_PREVIEW_RESOLUTION = (240, 150)
+
+STAGE_LABELS: dict[str, str] = {
+    "all": "全流程",
+    "auto": "定标与纯平参考",
+    "matrix": "响应矩阵扫描",
+    "closed": "闭环校正",
+}
+_STAGE_STEPS: dict[str, tuple[str, ...]] = {
+    "all": ("半径诊断", "中心偏移标定", "纯 0 相位参考", "响应矩阵扫描", "闭环校正"),
+    "auto": ("半径诊断", "中心偏移标定", "纯 0 相位参考"),
+    "matrix": ("响应矩阵扫描",),
+    "closed": ("闭环校正",),
+}
+
+CorrectionRunner = Callable[..., "CorrectionRunResult"]
+PhasePreviewBuilder = Callable[[Mapping[tuple[int, int], float], float, int], Any]
+
+
+# ─────────────────────────── 配置与纯逻辑 ───────────────────────────
+
+
+def _parse_float_csv(text: str, *, field_name: str) -> list[float]:
+    """解析逗号分隔的有限浮点列表；空 token 忽略。"""
+    values: list[float] = []
+    for token in str(text).split(","):
+        token = token.strip()
+        if not token:
+            continue
+        try:
+            value = float(token)
+        except ValueError as exc:
+            raise ValueError(f"{field_name}含非法数值：{token}") from exc
+        if not math.isfinite(value):
+            raise ValueError(f"{field_name}含非有限数值：{token}")
+        values.append(value)
+    return values
+
+
+def _safe_float_csv(text: str) -> list[float]:
+    """预览用解析：非法内容返回空列表，不抛异常。"""
+    try:
+        return _parse_float_csv(text, field_name="预演")
+    except ValueError:
+        return []
+
+
+@dataclass(frozen=True, slots=True)
+class CorrectionRunConfig:
+    """一次 WFS 校正 SLM 流程的完整参数（对应工具命令参数）。"""
+
+    stage: str = "all"
+    slm_number: int = 1
+    slm_wavelength: int = 532
+    wfs_exposure_ms: float = 4.0
+    wfs_order: int = 10
+    n_max: int = 4
+    n_avg: int = 3
+    settle_extra_s: float = 0.0
+    radius_factor: str = "1.5,2.0"
+    radii: str = ""
+    amps: str = "2,5,10"
+    outlier_factor: float = 3.0
+    coverage_tol: int = 1
+    pupil_scale: float = 1.15
+    mask_threshold: float = 0.3
+    edge_clip: int = 1
+    slm_max_radius: float = 600.0
+    radius_scan: str = "120,200,300,450,600"
+    n_iter: int = 3
+    gain: float = 0.8
+    leak: float = 1.0
+    gain_grid: str = "0.5,0.8,1.0"
+    leak_grid: str = ""
+    flat_rms_tol: float = 0.12
+    quick: bool = False
+    save_phase: bool = False
+    export_correction: bool = True
+    export_dir: str = str(DEFAULT_EXPORT_DIR)
+    output_dir: str = str(DEFAULT_OUTPUT_DIR)
+
+    def validate(self) -> list[str]:
+        """返回参数错误列表；为空表示可运行。"""
+        errors: list[str] = []
+        if self.stage not in STAGE_LABELS:
+            errors.append(f"未知阶段：{self.stage}")
+        if self.slm_number < 1:
+            errors.append("SLM 编号必须为正整数")
+        if self.slm_wavelength <= 0:
+            errors.append("SLM 波长必须大于 0")
+        if not 0 < self.wfs_exposure_ms <= WFS_EXPOSURE_SAFETY_MAX_MS:
+            errors.append(f"WFS 曝光须在 (0, {WFS_EXPOSURE_SAFETY_MAX_MS:g}] ms 内")
+        if not 2 <= self.wfs_order <= 10:
+            errors.append("WFS Zernike 阶数必须在 2–10 之间")
+        if not 1 <= self.n_max <= 6:
+            errors.append("SLM 模式最大阶数必须在 1–6 之间")
+        if self.n_avg < 1:
+            errors.append("WFS 多帧平均次数至少为 1")
+        if self.settle_extra_s < 0:
+            errors.append("额外等待时间不能为负")
+        if not 0 < self.pupil_scale <= 2.0:
+            errors.append("光瞳直径比例须在 (0, 2.0] 内")
+        if not 0.0 <= self.mask_threshold <= 1.0:
+            errors.append("缺光掩码阈值比例须在 0–1 之间")
+        if self.edge_clip < 0:
+            errors.append("缺光掩码边缘裁剪数不能为负")
+        if self.slm_max_radius < 120.0:
+            errors.append("SLM 矩阵半径上限不能小于 120 px")
+        if self.outlier_factor <= 0:
+            errors.append("异常剔除倍数必须大于 0")
+        if self.coverage_tol < 0:
+            errors.append("统一半径覆盖容差不能为负")
+        if self.n_iter < 1:
+            errors.append("闭环迭代轮数至少为 1")
+        if not 0.0 < self.gain < 2.0:
+            errors.append("闭环增益须在 (0, 2) 内")
+        if not 0.0 <= self.leak <= 1.0:
+            errors.append("闭环保持因子须在 0–1 之间")
+        if self.flat_rms_tol <= 0:
+            errors.append("纯平参考 RMS 容差必须大于 0")
+        if not str(self.output_dir).strip():
+            errors.append("输出目录不能为空")
+        if self.export_correction and not str(self.export_dir).strip():
+            errors.append("导出目录不能为空")
+
+        needs_matrix = self.stage in ("all", "matrix")
+        needs_flat = self.stage in ("all", "auto")
+        field_specs: tuple[tuple[str, str, bool], ...] = (
+            ("扫描半径", self.radii, True),
+            ("半径系数", self.radius_factor, True),
+            ("扫描幅度", self.amps, not needs_matrix),
+            ("半径诊断扫描", self.radius_scan, not needs_flat),
+            ("增益择优列表", self.gain_grid, True),
+            ("保持因子择优列表", self.leak_grid, True),
+        )
+        for label, text, allow_empty in field_specs:
+            try:
+                values = _parse_float_csv(text, field_name=label)
+            except ValueError as exc:
+                errors.append(str(exc))
+                continue
+            if not values:
+                if not allow_empty:
+                    errors.append(f"{label}不能为空")
+                continue
+            if any(v <= 0 for v in values):
+                errors.append(f"{label}必须全部大于 0")
+        if (
+            needs_matrix
+            and not str(self.radius_factor).strip()
+            and not str(self.radii).strip()
+        ):
+            errors.append("扫描半径与半径系数不能同时为空")
+        if any(not 0.0 < g < 2.0 for g in _safe_float_csv(self.gain_grid)):
+            errors.append("增益择优列表数值须在 (0, 2) 内")
+        if any(not 0.0 <= lk <= 1.0 for lk in _safe_float_csv(self.leak_grid)):
+            errors.append("保持因子择优列表数值须在 0–1 之间")
+        return errors
+
+
+@dataclass(frozen=True, slots=True)
+class FlowPlan:
+    """当前参数的离线流程预演结果。"""
+
+    stage: str
+    stage_label: str
+    steps: tuple[str, ...]
+    n_modes: int
+    radius_count: int
+    amp_count: int
+    scan_points: int
+    gain_combos: int
+    n_iter: int
+    slm_number: int
+    slm_wavelength: int
+    wfs_exposure_ms: float
+
+
+def flow_plan(cfg: CorrectionRunConfig) -> FlowPlan:
+    """按配置计算流程预演（纯离线，不访问设备）。"""
+    n_modes = max(0, (cfg.n_max + 1) * (cfg.n_max + 2) // 2 - 1)
+    radii = _safe_float_csv(cfg.radii)
+    factors = _safe_float_csv(cfg.radius_factor)
+    amps = _safe_float_csv(cfg.amps)
+    if radii:
+        radius_count = len(radii)
+    elif cfg.quick:
+        radius_count = 1 if factors else 0
+    else:
+        radius_count = len(factors)
+    amp_count = 1 if (cfg.quick and amps) else len(amps)
+    scan_points = (
+        n_modes * radius_count * amp_count if cfg.stage in ("all", "matrix") else 0
+    )
+    if cfg.stage in ("all", "closed"):
+        gains = _safe_float_csv(cfg.gain_grid) or [cfg.gain]
+        leaks = _safe_float_csv(cfg.leak_grid) or [cfg.leak]
+        gain_combos = len(gains) * len(leaks)
+    else:
+        gain_combos = 0
+    return FlowPlan(
+        stage=cfg.stage,
+        stage_label=STAGE_LABELS.get(cfg.stage, cfg.stage),
+        steps=_STAGE_STEPS.get(cfg.stage, ()),
+        n_modes=n_modes,
+        radius_count=radius_count,
+        amp_count=amp_count,
+        scan_points=scan_points,
+        gain_combos=gain_combos,
+        n_iter=cfg.n_iter,
+        slm_number=cfg.slm_number,
+        slm_wavelength=cfg.slm_wavelength,
+        wfs_exposure_ms=cfg.wfs_exposure_ms,
+    )
+
+
+def format_plan(plan: FlowPlan) -> str:
+    """把流程预演格式化为页面只读数值摘要（说明见控件 tooltip）。"""
+    lines = [
+        f"阶段：{plan.stage_label}",
+        f"流程：{' → '.join(plan.steps) if plan.steps else '—'}",
+        f"SLM 模式数：{plan.n_modes}",
+    ]
+    if plan.stage in ("all", "matrix"):
+        lines.append(
+            f"扫描点：{plan.scan_points}"
+            f"（{plan.radius_count} 半径 × {plan.amp_count} 幅度，± 双向）"
+        )
+    if plan.gain_combos:
+        lines.append(f"闭环组合：{plan.gain_combos} 组 × 最多 {plan.n_iter} 轮")
+    lines.append(
+        f"设备：SLM #{plan.slm_number} @ {plan.slm_wavelength} nm，"
+        f"WFS 曝光 {plan.wfs_exposure_ms:g} ms"
+    )
+    lines.append("SLM 模式：内存模式（DVI 禁用）")
+    return "\n".join(lines)
+
+
+@dataclass(slots=True)
+class CorrectionRunResult:
+    """后台校正流程返回给页面的结果。"""
+
+    ok: bool
+    stage: str
+    summary: dict[str, Any] = field(default_factory=dict)
+    report: dict[str, Any] = field(default_factory=dict)
+    report_path: str | None = None
+    error: str | None = None
+    log: tuple[str, ...] = ()
+    hardware_writes: int = 0
+    hardware_writes_skipped: int = 0
+    matrix: Any | None = None
+    matrix_radius: float | None = None
+    modes: tuple[int, ...] = ()
+    correction_coeffs: dict[tuple[int, int], float] | None = None
+
+
+def format_result_summary(result: CorrectionRunResult) -> list[tuple[str, str]]:
+    """把结果转成预览面板的（项目, 数值）行。"""
+    if not result.ok:
+        rows = [("阶段", STAGE_LABELS.get(result.stage, result.stage))]
+        rows.append(("错误", result.error or "未知错误"))
+        if result.hardware_writes or result.hardware_writes_skipped:
+            rows.append(
+                (
+                    "硬件写入",
+                    f"{result.hardware_writes} 次（跳过重复 {result.hardware_writes_skipped} 次）",
+                )
+            )
+        return rows
+
+    summary = result.summary
+    rows = [("阶段", STAGE_LABELS.get(result.stage, result.stage))]
+    if "flat_rms_lam" in summary:
+        rms = float(summary.get("flat_rms_lam", float("nan")))
+        pv = float(summary.get("flat_pv_lam", float("nan")))
+        rows.append(("纯平参考", f"RMS {rms:.4f} λ / PV {pv:.4f} λ"))
+    if "flat_ok" in summary:
+        rows.append(("平整度判定", "通过" if summary.get("flat_ok") else "超阈值"))
+    if "shift" in summary:
+        shift = summary["shift"]
+        if isinstance(shift, Sequence) and len(shift) >= 2:
+            rows.append(("中心偏移", f"shift=({int(shift[0])}, {int(shift[1])}) px"))
+    if "matrix_shape" in summary:
+        shape = summary["matrix_shape"]
+        if isinstance(shape, Sequence) and len(shape) >= 2:
+            radius = summary.get("matrix_radius")
+            radius_text = f"R={float(radius):.0f} px" if radius is not None else "R=—"
+            rows.append(
+                (
+                    "响应矩阵",
+                    f"{int(shape[0])}×{int(shape[1])}，{radius_text}，"
+                    f"剔除 {int(summary.get('rejected_count', 0))} 点",
+                )
+            )
+    if "before_rms" in summary:
+        before = float(summary.get("before_rms", float("nan")))
+        after = float(summary.get("after_rms", float("nan")))
+        pct = summary.get("improvement_pct")
+        pct_text = f"{float(pct):.1f}%" if pct is not None else "—"
+        rows.append(("RMS 前 → 后", f"{before:.4f} → {after:.4f} λ（{pct_text}）"))
+        rows.append(
+            (
+                "最佳轮次",
+                f"{int(summary.get('best_iter', 0))} / {int(summary.get('n_iter', 0))}",
+            )
+        )
+        pv = float(summary.get("after_pv", float("nan")))
+        rows.append(("残余 PV", f"{pv:.4f} λ"))
+        coeffs = summary.get("coeffs_lam") or {}
+        rows.append(("矫正系数", f"{len(coeffs)} 项"))
+    if result.hardware_writes or result.hardware_writes_skipped:
+        rows.append(
+            (
+                "硬件写入",
+                f"{result.hardware_writes} 次（跳过重复 {result.hardware_writes_skipped} 次）",
+            )
+        )
+    if result.report_path:
+        rows.append(("报告文件", result.report_path))
+    return rows
+
+
+def history_points(result: CorrectionRunResult) -> list[tuple[float, float]]:
+    """从闭环结果摘要提取（迭代轮次, RMS λ）折线点；轮次 0 为基线。
+
+    工具闭环历史本身含轮次 0 基线；历史缺失时才用 ``before_rms`` 补基线。
+    """
+    summary = result.summary
+    if "before_rms" not in summary:
+        return []
+    try:
+        baseline = (0.0, float(summary["before_rms"]))
+    except (TypeError, ValueError):
+        return []
+    points: list[tuple[float, float]] = []
+    for item in summary.get("history") or []:
+        if not isinstance(item, Mapping):
+            continue
+        try:
+            points.append((float(item.get("iter", 0)), float(item["rms"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not points:
+        return [baseline]
+    if points[0][0] > 0.0:
+        points.insert(0, baseline)
+    return points

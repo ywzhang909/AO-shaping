@@ -30,6 +30,7 @@ from ao_shaping.tools.slm.ws_opmpc.bench import (
     WSOPMPCBenchProtocol,
     validate_bench_geometry,
 )
+from ao_shaping.tools.slm.ws_opmpc.recording import WSOPMPCRecorder
 from ao_shaping.utils.image.offaxis_roi import (
     FULL_SCALE,
     SHAPE_LABELS,
@@ -341,12 +342,14 @@ class WSOPMPCSession:
         save_pool: ThreadPoolExecutor | None = None
         save_root: Path | None = None
         save_futures: list[Future[Any]] = []
+        recorder: WSOPMPCRecorder | None = None
         if self.config.save_frames:
             stamp = datetime.now(UTC).strftime("ws_opmpc_%Y%m%dT%H%M%SZ")
             base = Path(self.config.save_dir) if self.config.save_dir else Path("data/debug/ws_opmpc")
             save_root = base / stamp
             save_root.mkdir(parents=True, exist_ok=True)
             save_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ws-io")
+            recorder = WSOPMPCRecorder(save_root, self.calibration, self.config)
 
         supports_split_hw = (
             self.config.pipeline_hardware
@@ -544,6 +547,9 @@ class WSOPMPCSession:
                         self._cache_shape_solution(cur_spec, best_phase, cur_eff_target_t, best_metrics)
                     wall_ms = 1000.0 * (time.perf_counter() - t_step0)
                     _async_save(f"r{round_idx:04d}_{cur_spec.shape}_init.npy", fr)
+                    if recorder is not None:
+                        recorder.record(round_idx, cur_spec, m, cur_phase, suffix="init", wall_ms=wall_ms,
+                            solve_ms=solve_ms, compose_ms=compose_ms, exposure_ms=self.bench.exposure_ms, gain=gain)
 
                     self._emit(
                         DynamicShapingEvent(
@@ -699,6 +705,9 @@ class WSOPMPCSession:
                 target_round += 1
                 wall_ms = 1000.0 * (time.perf_counter() - t_r0)
                 _async_save(f"r{round_idx:04d}_{cur_spec.shape}.npy", fr_cand)
+                if recorder is not None:
+                    recorder.record(round_idx, cur_spec, m_cand, p_cand, wall_ms=wall_ms,
+                        solve_ms=solve_ms, compose_ms=compose_ms, exposure_ms=self.bench.exposure_ms, gain=gain)
 
                 if best_metrics.passes_gate(
                     self.config.target_pearson_gate, self.config.target_cv_gate

@@ -75,6 +75,8 @@ _NAV_ITEMS: tuple[tuple[str, str], ...] = (
     ("实测闭环", "实测闭环动态整形"),
     ("持续整形", "持续整形 · 矩形过渡"),
     ("离轴闭环", "离轴光瞳门控动态闭环整形 (WS-OPMPC)"),
+    ("历史回放", "历史数据归档回放"),
+    ("波前校正", "波前校正 SLM 集成界面"),
 )
 
 #: 切页说明（保留给程序性索引访问，导航栏本身不再显示 —— 见模块 docstring）。
@@ -85,6 +87,8 @@ _NAV_HINTS: tuple[str, ...] = (
     "实测闭环动态整形: CCD 实测误差驱动下一步; 开始前确认占用 SLM 与 CCD",
     "持续整形: 初始矩形沿路径点推进到最终矩形再保持; 开始前确认占用 SLM 与 CCD",
     "离轴光瞳门控动态闭环整形 (WS-OPMPC): 支持运行中随时切形、移位与缩放; 开始前确认占用 SLM 与 CCD",
+    "历史数据归档回放: 左侧选择历史会话, 右侧查看归档记录与标定光路信息; 纯离线",
+    "波前校正 SLM 集成界面: 波前传感器驱动的 SLM 相位校正流程; 离线预览, 不操作设备",
 )
 
 #: 导航栏宽度 (px)。压缩到只放单行标题 + 状态点, 不抢页面。
@@ -360,6 +364,12 @@ class DesktopShellApp(QMainWindow):
         # 不在冷启动时导入 torch 或任何设备驱动。
         self._ws_opmpc_page: QWidget | None = None
 
+        # 页 6: 历史数据归档回放 —— 惰性, 切过去才建; 纯离线, 不碰设备与 torch。
+        self._history_page: QWidget | None = None
+
+        # 页 7: 波前校正 SLM 集成界面 —— 惰性, 切过去才建; 离线预览, 不操作设备。
+        self._wfs_correction_page: QWidget | None = None
+
         central = QWidget(self)
         layout = QHBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -521,6 +531,24 @@ class DesktopShellApp(QMainWindow):
             self._ws_opmpc_page = WSOPMPCShapingPage()
         return self._ws_opmpc_page
 
+    def _history(self) -> QWidget:
+        """惰性创建页 6 (历史数据归档回放); 建好后缓存。纯离线, 不导入 torch。"""
+        if self._history_page is None:
+            from ao_shaping.gui.slm.transfer_desktop.history_replay_page import (
+                HistoryReplayPage,
+            )
+
+            self._history_page = HistoryReplayPage()
+        return self._history_page
+
+    def _wfs_correction(self) -> QWidget:
+        """惰性创建页 7 (波前校正 SLM 集成界面); 建好后缓存。离线预览, 不操作设备。"""
+        if self._wfs_correction_page is None:
+            from ao_shaping.gui.zernike.correction_page import WFSCorrectionPage
+
+            self._wfs_correction_page = WFSCorrectionPage()
+        return self._wfs_correction_page
+
     def _page_for(self, index: int) -> QWidget:
         """按页索引取页面实例 (惰性建页 1 / 页 2 / 页 3 / 页 4 / 页 5)。"""
         if index == 1:
@@ -533,6 +561,10 @@ class DesktopShellApp(QMainWindow):
             return self._continuous()
         if index == 5:
             return self._ws_opmpc()
+        if index == 6:
+            return self._history()
+        if index == 7:
+            return self._wfs_correction()
         return self._beam_app
 
     def _sync_stack(self, index: int) -> None:
@@ -551,7 +583,8 @@ class DesktopShellApp(QMainWindow):
 
     def select_page(self, index: int) -> None:
         """切页 (0 = 光束质量, 1 = 迁移学习闭环整形, 2 = SLM 动态整形,
-        3 = 实测闭环动态整形, 4 = 持续整形)。"""
+        3 = 实测闭环动态整形, 4 = 持续整形, 5 = 离轴闭环, 6 = 历史回放,
+        7 = 波前校正)。"""
         self._sync_stack(max(0, min(index, len(_NAV_ITEMS) - 1)))
 
     # ------------------------------------------------------------------ 事件
@@ -577,6 +610,8 @@ class DesktopShellApp(QMainWindow):
             self._closed_loop_page,
             self._continuous_page,
             self._ws_opmpc_page,
+            self._history_page,
+            self._wfs_correction_page,
         ):
             if widget is None:
                 continue
