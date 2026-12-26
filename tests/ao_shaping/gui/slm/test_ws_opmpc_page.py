@@ -10,6 +10,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from ao_shaping.gui.slm.ws_opmpc_page import WSOPMPCShapingPage
@@ -476,3 +477,205 @@ def test_generate_stage1_record_builds_command_and_validates_record(tmp_path) ->
     res_bad = generate_stage1_record(out, 60, 5, runner=_runner)
     assert res_bad.ok is False and res_bad.record_path is None
     assert "标定未完成" in res_bad.log
+
+
+def _direction_record_json() -> dict:
+    payload = _valid_record_json()
+    payload["stage1c_carrier_roi"]["carrier_rows"] = [
+        {
+            "axis": "y",
+            "sign": 1,
+            "period_px": 16,
+            "fx_cyc_per_px": 0.0,
+            "fy_cyc_per_px": 0.0625,
+            "first_order_xy_ccd": [1357.43, 1401.98],
+            "E128_mean": 100.0,
+        },
+        {
+            "axis": "y",
+            "sign": -1,
+            "period_px": 32,
+            "fx_cyc_per_px": 0.0,
+            "fy_cyc_per_px": -0.03125,
+            "first_order_xy_ccd": [1848.56, 947.54],
+            "E128_mean": 200.0,
+        },
+    ]
+    return payload
+
+
+def test_direction_combo_options_tooltips_and_disabled_while_running(app: QApplication) -> None:
+    page = WSOPMPCShapingPage()
+    try:
+        combo = page._direction_combo
+        keys = [combo.itemData(i) for i in range(combo.count())]
+        assert keys == ["auto", "x+", "x-", "y+", "y-", "original"]
+        assert [combo.itemText(i) for i in range(combo.count())] == keys
+        assert combo.direction() == "auto"
+        assert combo.toolTip()
+        for i in range(combo.count()):
+            tip = combo.itemData(i, Qt.ItemDataRole.ToolTipRole)
+            assert tip and ("CCD" in tip or "标定" in tip)
+        assert combo.isEnabled() is True
+        page._set_running_ui(True)
+        assert combo.isEnabled() is False
+        page._set_running_ui(False)
+        assert combo.isEnabled() is True
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_direction_summary_reflects_selected_direction_and_errors(
+    app: QApplication, tmp_path
+) -> None:
+    import json
+
+    rec = tmp_path / "record_direction.json"
+    rec.write_text(json.dumps(_direction_record_json()), encoding="utf-8")
+    page = WSOPMPCShapingPage()
+    try:
+        page._stage1_edit.setText(str(rec))
+        app.processEvents()
+        auto_text = page._cal_summary.text()
+        # auto 默认按 CCD 长边（x）选择，得到 x+ 对应载波与 ROI 中心。
+        assert "离轴方向 auto" in auto_text
+        assert "载波 y-1 p=32px" in auto_text
+        assert "(1849, 948)" in auto_text
+        assert "#57a773" in page._cal_summary.styleSheet()
+
+        page._direction_combo.setCurrentIndex(page._direction_combo.findData("original"))
+        original_text = page._cal_summary.text()
+        assert "离轴方向 original" in original_text
+        assert "载波 y+1 p=16px" in original_text
+        assert "(1356, 1402)" in original_text
+        assert "#57a773" in page._cal_summary.styleSheet()
+
+        page._direction_combo.setCurrentIndex(page._direction_combo.findData("x-"))
+        assert "离轴方向 x- 不可用" in page._cal_summary.text()
+        assert "#e0575a" in page._cal_summary.styleSheet()
+
+        page._direction_combo.setCurrentIndex(page._direction_combo.findData("y+"))
+        assert "载波 y+1 p=16px" in page._cal_summary.text()
+        assert "#57a773" in page._cal_summary.styleSheet()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_real_mode_direction_error_blocks_with_warning(
+    app: QApplication, tmp_path, monkeypatch
+) -> None:
+    import json
+    from PySide6.QtWidgets import QMessageBox
+
+    rec = tmp_path / "record_direction.json"
+    rec.write_text(json.dumps(_direction_record_json()), encoding="utf-8")
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda parent, title, text, *args, **kwargs: warnings.append((title, text)),
+    )
+    page = WSOPMPCShapingPage(confirm_hardware=lambda: True)
+    try:
+        page._mode_combo.setCurrentIndex(0)
+        page._stage1_edit.setText(str(rec))
+        page._direction_combo.setCurrentIndex(page._direction_combo.findData("x-"))
+        page.start_session()
+        assert page._worker is None
+        assert len(warnings) == 1
+        assert "方向" in warnings[0][0]
+        assert "x- 不可用" in warnings[0][1]
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_page_forwards_direction_as_separate_worker_arg(app: QApplication, monkeypatch) -> None:
+    from ao_shaping.gui.slm import ws_opmpc_page as page_mod
+
+    captured: dict = {}
+
+    class _StubWorker:
+        def __init__(self, **kwargs) -> None:
+            captured.update(kwargs)
+            self.signals = page_mod._SessionSignals()
+
+        def start(self) -> None:
+            return None
+
+        def isRunning(self) -> bool:
+            return False
+
+        def request_stop(self) -> None:
+            return None
+
+    monkeypatch.setattr(page_mod, "_SessionThread", _StubWorker)
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    try:
+        page._mode_combo.setCurrentIndex(1)
+        page._direction_combo.setCurrentIndex(page._direction_combo.findData("x+"))
+        page.start_session()
+        assert captured["direction"] == "x+"
+        assert "direction" not in captured["config_kwargs"]
+    finally:
+        page._worker = None
+        page.close()
+        app.processEvents()
+
+
+def test_session_thread_applies_direction_after_roi_override(
+    app: QApplication, tmp_path, monkeypatch
+) -> None:
+    import json
+    from ao_shaping.gui.slm.ws_opmpc_page import _SessionThread
+    from ao_shaping.utils.slm import offaxis_calibration as cal_mod
+
+    rec = tmp_path / "record_direction.json"
+    rec.write_text(json.dumps(_direction_record_json()), encoding="utf-8")
+    order: list[tuple] = []
+    orig_roi = cal_mod.Stage1Calibration.with_roi
+    orig_dir = cal_mod.Stage1Calibration.with_direction
+
+    def _spy_roi(self, roi_size, **kwargs):
+        order.append(("roi", tuple(roi_size)))
+        return orig_roi(self, roi_size, **kwargs)
+
+    def _spy_dir(self, direction: str = "auto"):
+        order.append(("direction", direction, self.roi_size))
+        return orig_dir(self, direction)
+
+    monkeypatch.setattr(cal_mod.Stage1Calibration, "with_roi", _spy_roi)
+    monkeypatch.setattr(cal_mod.Stage1Calibration, "with_direction", _spy_dir)
+    seen: dict = {}
+
+    def _factory(cal):
+        seen["roi"] = cal.roi_size
+        seen["center"] = cal.roi_center
+        seen["sign"] = cal.carrier_sign
+        raise RuntimeError("stop-after-cal")
+
+    thread = _SessionThread(
+        use_hardware=False,
+        stage1_path=str(rec),
+        slm_number=1,
+        cam_id=0,
+        post_acquire_delay_s=0,
+        config_kwargs={"roi_size": (768, 768)},
+        target_kwargs={
+            "shape": "square",
+            "offset_x_px": 0.0,
+            "offset_y_px": 0.0,
+            "half_w_px": 75.0,
+            "half_h_px": 75.0,
+        },
+        bench_factory=_factory,
+        direction="x+",
+    )
+    failed: list[str] = []
+    thread.signals.failed.connect(failed.append)
+    thread.run()
+    assert order == [("roi", (768, 768)), ("direction", "x+", (768, 768))]
+    assert seen == {"roi": (768, 768), "center": (1849, 948), "sign": -1}
+    assert failed

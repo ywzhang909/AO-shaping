@@ -45,6 +45,8 @@ from PySide6.QtWidgets import (
 from ao_shaping.gui.slm.ws_opmpc_widgets import (
     DualTrendChart,
     ImageCanvas,
+    OffaxisDirectionControl,
+    summarize_stage1_direction,
     PauseExportControl,
     RoiOverrideControl,
 )
@@ -56,7 +58,7 @@ from ao_shaping.utils.image.offaxis_roi import (
     max_target_offset_x,
     max_target_offset_y,
 )
-from ao_shaping.utils.slm.offaxis_calibration import find_latest_stage1_record, summarize_stage1_record
+from ao_shaping.utils.slm.offaxis_calibration import find_latest_stage1_record
 
 __all__ = ["WSOPMPCShapingPage"]
 
@@ -96,6 +98,7 @@ class _SessionThread(QThread):
         config_kwargs: dict[str, Any],
         target_kwargs: dict[str, Any],
         bench_factory: Callable[[Any], Any] | None = None,
+        direction: str = "auto",
     ) -> None:
         super().__init__()
         self.signals = _SessionSignals()
@@ -107,6 +110,7 @@ class _SessionThread(QThread):
         self._config_kwargs = dict(config_kwargs)
         self._target_kwargs = dict(target_kwargs)
         self._bench_factory = bench_factory
+        self._direction = direction
         self._session: Any = None
         self._pending_target: dict[str, Any] | None = None
         self._stop_early = False
@@ -167,6 +171,7 @@ class _SessionThread(QThread):
             roi_override = self._config_kwargs.get("roi_size")
             if roi_override is not None:
                 cal = cal.with_roi(tuple(roi_override))
+            cal = cal.with_direction(self._direction)
 
             if self._bench_factory is not None:
                 bench = self._bench_factory(cal)
@@ -306,6 +311,8 @@ class WSOPMPCShapingPage(QWidget):
         self._roi_control = RoiOverrideControl()
         self._roi_control.connect_changed(self._on_roi_override_changed)
         cal_form.addRow("ROI 覆盖", self._roi_control)
+        self._direction_combo = OffaxisDirectionControl(on_changed=self._refresh_stage1_summary)
+        cal_form.addRow("离轴方向", self._direction_combo)
         return cal_box
 
     def _build_target_group(self) -> QGroupBox:
@@ -534,21 +541,22 @@ class WSOPMPCShapingPage(QWidget):
         self._stage1_edit.setText(str(record_path))
         self._append_log(f"已载入新生成的 Stage 1 标定: {record_path}")
 
-    def _refresh_stage1_summary(self) -> None:
+    def _refresh_stage1_summary(self) -> tuple[bool, str]:
         text = self._stage1_edit.text().strip()
-        if not text:
-            self._cal_summary.setText("未指定 Stage 1 标定（离线仿真模式将使用默认参数）")
-            self._apply_geometry_ranges()
-            return
-        ok, msg = summarize_stage1_record(Path(text))
+        direction = self._direction_combo.direction()
+        override = self._roi_control.override_size()
+        if text:
+            ok, msg = summarize_stage1_direction(text, direction, override)
+        else:
+            ok, msg = False, "未指定 Stage 1 标定（离线仿真模式将使用默认参数）"
         self._cal_summary.setText(msg)
-        self._cal_summary.setStyleSheet(
-            f"color: {'#57a773' if ok else '#e0575a'}; font-size: 11px;"
-        )
+        color = "#57a773" if ok else ("#e0575a" if text else "#8c96a8")
+        self._cal_summary.setStyleSheet(f"color: {color}; font-size: 11px;")
         self._apply_geometry_ranges()
+        return ok, msg
 
     def _on_roi_override_changed(self) -> None:
-        self._apply_geometry_ranges()
+        self._refresh_stage1_summary()
 
     def _current_roi_size(self) -> tuple[int, int]:
         """覆盖 ROI 优先，其次读取 Stage 1 标定 ROI，失败或未指定时回退 512×512。"""
@@ -634,13 +642,9 @@ class WSOPMPCShapingPage(QWidget):
         stage1_path = self._stage1_edit.text().strip()
 
         if use_hw:
-            ok, msg = (
-                summarize_stage1_record(Path(stage1_path))
-                if stage1_path
-                else (False, "请先选择有效的 Stage 1 标定 record.json")
-            )
+            ok, msg = self._refresh_stage1_summary()
             if not ok:
-                QMessageBox.warning(self, "缺少有效 Stage 1 标定", msg)
+                QMessageBox.warning(self, "标定或离轴方向不可用", msg)
                 return
             confirmed = (
                 self._confirm_hardware()
@@ -692,6 +696,7 @@ class WSOPMPCShapingPage(QWidget):
             config_kwargs=cfg_kwargs,
             target_kwargs=self._current_target_kwargs(),
             bench_factory=self._bench_factory,
+            direction=self._direction_combo.direction(),
         )
         worker.signals.event.connect(self._on_event)
         worker.signals.finished.connect(self._on_finished)
@@ -743,6 +748,7 @@ class WSOPMPCShapingPage(QWidget):
         self._max_iter_spin.setEnabled(not running)
         self._keep_phase_cb.setEnabled(not running)
         self._roi_control.setEnabled(not running)
+        self._direction_combo.setEnabled(not running)
         self._stop_btn.setEnabled(running)
         self._pause_btn.setEnabled(running)
         self._realign_btn.setEnabled(running)

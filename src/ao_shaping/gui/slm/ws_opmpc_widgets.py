@@ -11,6 +11,7 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -23,19 +24,30 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ao_shaping.utils.slm.offaxis_calibration import FULL_H, FULL_W
+from ao_shaping.utils.slm.offaxis_calibration import FULL_H, FULL_W, Stage1Calibration, summarize_stage1_record
 
 __all__ = [
     "DualTrendChart",
     "ImageCanvas",
+    "OffaxisDirectionControl",
     "PauseExportControl",
     "RoiOverrideControl",
     "array_to_pixmap",
     "inferno_lut",
     "phase_lut",
+    "summarize_stage1_direction",
 ]
 
 _MAX_TREND_POINTS = 240
+
+_OFFAXIS_DIRECTION_TIPS: tuple[tuple[str, str], ...] = (
+    ("auto", "自动（默认）：+1 级沿 CCD 长边方向偏移，按 CCD 像素坐标取方向"),
+    ("x+", "+1 级沿 CCD 像素坐标 +x（列增大）方向偏移"),
+    ("x-", "+1 级沿 CCD 像素坐标 -x（列减小）方向偏移"),
+    ("y+", "+1 级沿 CCD 像素坐标 +y（行增大）方向偏移"),
+    ("y-", "+1 级沿 CCD 像素坐标 -y（行减小）方向偏移"),
+    ("original", "沿用 Stage 1 标定记录中的原始载波方向"),
+)
 
 
 def inferno_lut() -> np.ndarray:
@@ -305,5 +317,51 @@ class RoiOverrideControl(QWidget):
         self._fire()
 
     def _fire(self) -> None:
+        if self._callback is not None:
+            self._callback()
+
+
+def summarize_stage1_direction(
+    path: str | Path,
+    direction: str,
+    roi_size: tuple[int, int] | None = None,
+) -> tuple[bool, str]:
+    """校验标定与当前 ROI 下所选离轴方向是否可用，并生成摘要。"""
+    ok, msg = summarize_stage1_record(Path(path))
+    if not ok:
+        return ok, msg
+    try:
+        cal = Stage1Calibration.from_record_file(path)
+        if roi_size is not None:
+            cal = cal.with_roi(roi_size)
+        cal = cal.with_direction(direction)
+        return True, f"离轴方向 {direction} | {cal.summary_text()}"
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return False, f"离轴方向 {direction} 不可用: {exc}"
+
+
+class OffaxisDirectionControl(QComboBox):
+    """离轴 +1 级方向控件（按 CCD 坐标；选项说明只放 tooltip，运行中由页面禁用）。"""
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        on_changed: Callable[[], None] | None = None,
+    ) -> None:
+        super().__init__(parent)
+        for key, tip in _OFFAXIS_DIRECTION_TIPS:
+            self.addItem(key, key)
+            self.setItemData(self.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)
+        self.setToolTip("离轴 +1 级在 CCD 像素坐标下的偏移方向；切换后按所选方向刷新标定摘要")
+        self.setCurrentIndex(0)
+        self._callback = on_changed
+        self.currentIndexChanged.connect(self._emit_changed)
+
+    def direction(self) -> str:
+        """返回当前方向键（auto / x+ / x- / y+ / y- / original）。"""
+        return str(self.currentData() or "auto")
+
+    def _emit_changed(self, _index: int) -> None:
         if self._callback is not None:
             self._callback()

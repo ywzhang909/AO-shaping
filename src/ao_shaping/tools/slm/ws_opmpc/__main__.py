@@ -1,6 +1,6 @@
 """WS-OPMPC 无界面命令行工具入口（``python -m ao_shaping.tools.slm.ws_opmpc``）。
 
-默认 ``--simulate`` 零硬件依赖运行离线多形状动态切换验证；
+默认以仿真模式运行离线多形状动态切换验证；
 仅在显式传入 ``--execute`` 且提供有效 Stage 1 标定 ``record.json`` 时才接触真实硬件。
 """
 
@@ -21,6 +21,7 @@ from ao_shaping.tools.slm.ws_opmpc.session import (
 )
 from ao_shaping.utils.image.offaxis_roi import SHAPES, TargetSpec
 from ao_shaping.utils.slm.offaxis_calibration import (
+    DIRECTIONS,
     Stage1Calibration,
     find_latest_stage1_record,
 )
@@ -68,6 +69,7 @@ def _parse_size_option(raw: str | None, *, name: str) -> tuple[int, int] | None:
 @click.option("--half-size", type=float, default=75.0, help="目标半宽/半高 (ROI px)")
 @click.option("--half-w", type=float, default=None, help="目标半宽 (ROI px)，省略时沿用 --half-size")
 @click.option("--half-h", type=float, default=None, help="目标半高 (ROI px)，省略时沿用 --half-size")
+@click.option("--direction", type=click.Choice(DIRECTIONS), default="auto", help="离轴方向，默认沿CCD长边")
 @click.option("--roi-size", type=str, default=None, help="相机 ROI 尺寸：N 或 WxH（省略时沿用标定 record）")
 @click.option("--eval-size", type=str, default=None, help="评估/求解计算尺寸：N 或 WxH（默认 128）")
 @click.option("--ctrl-grid", type=int, default=256, help="SLM 控制网格边长 (默认 256)")
@@ -88,6 +90,7 @@ def main(
     half_size: float,
     half_w: float | None,
     half_h: float | None,
+    direction: str,
     roi_size: str | None,
     eval_size: str | None,
     ctrl_grid: int,
@@ -112,29 +115,30 @@ def main(
     eval_tuple = _parse_size_option(eval_size, name="--eval-size")
     specs = [TargetSpec(shape=s, half_w_px=half_w_eff, half_h_px=half_h_eff) for s in shape_list]
 
+    rec = stage1_record
+    if execute and rec is None:
+        rec = find_latest_stage1_record()
+    if execute and (rec is None or not rec.is_file()):
+        raise click.ClickException("真实模式需要有效的 Stage 1 record.json，请通过 --stage1-record 指定。")
+    try:
+        cal = Stage1Calibration.from_record_file(rec) if rec else Stage1Calibration.default_simulated()
+        if roi_tuple:
+            cal = cal.with_roi(roi_tuple)
+        cal = cal.with_direction(direction)
+    except (OSError, KeyError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
     if execute:
-        rec = stage1_record if stage1_record is not None else find_latest_stage1_record()
-        if rec is None or not rec.is_file():
-            raise click.ClickException("真实模式需要有效的 Stage 1 record.json，请通过 --stage1-record 指定。")
-        cal = Stage1Calibration.from_record_file(rec)
         bench: Any = RealWSOPMPCBench(
             cal,
             slm_number=slm_number,
             cam_id=cam_id,
             post_acquire_delay_s=post_acquire_delay_s,
-            roi_size=roi_tuple,
         )
     else:
-        cal = (
-            Stage1Calibration.from_record_file(stage1_record)
-            if stage1_record is not None and stage1_record.is_file()
-            else Stage1Calibration.default_simulated()
-        )
         bench = SimulatedWSOPMPCBench(
             cal,
             device=device,
             simulated_slm_write_s=sim_write_s,
-            roi_size=roi_tuple,
             eval_size=eval_tuple,
             ctrl_grid=ctrl_grid,
             fft_size=fft_size,
@@ -194,6 +198,7 @@ def main(
     t_all = time.perf_counter()
     summary = session.run()
     payload = {
+        "calibration": session.calibration.summary_text(),
         "mode": "hardware" if execute else "simulated",
         "state": summary.get("state"),
         "total_wall_s": round(time.perf_counter() - t_all, 3),

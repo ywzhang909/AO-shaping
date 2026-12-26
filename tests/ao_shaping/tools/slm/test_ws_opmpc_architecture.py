@@ -119,6 +119,7 @@ def test_headless_cli_runs_simulated_sequence_without_qt() -> None:
     )
     assert res.exit_code == 0, res.output
     payload = json.loads(res.output)
+    assert "载波 x+1" in payload["calibration"]
     assert payload["mode"] == "simulated"
     assert payload["state"] == "stopped"
     assert [row["shape"] for row in payload["targets"]] == ["square", "circle"]
@@ -130,7 +131,7 @@ def test_cli_exposes_geometry_options_and_rejects_bad_size() -> None:
     runner = CliRunner()
     help_res = runner.invoke(main, ["--help"])
     assert help_res.exit_code == 0, help_res.output
-    for opt in ("--roi-size", "--half-w", "--half-h", "--ctrl-grid", "--fft-size", "--eval-size"):
+    for opt in ("--direction", "--roi-size", "--half-w", "--half-h", "--ctrl-grid", "--fft-size", "--eval-size"):
         assert opt in help_res.output
 
     bad = runner.invoke(main, ["--roi-size", "abc", "--shapes", "square"])

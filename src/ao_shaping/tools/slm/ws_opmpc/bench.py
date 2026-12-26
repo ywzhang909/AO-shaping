@@ -231,6 +231,27 @@ class RealWSOPMPCBench:
             self.close()
             raise
 
+    @property
+    def roi_center(self) -> tuple[int, int]:
+        return self._cal.roi_center
+
+    def _matches_offset_grid(self, cam: Any, center: tuple[int, int]) -> bool:
+        """只接受大恒驱动按设备步长向下对齐的偏移，越界或未知步长仍拒绝。"""
+        device = getattr(cam, "cam", None)
+        if device is None:
+            return False
+        for i, feature in enumerate((device.OffsetX, device.OffsetY)):
+            bounds = feature.get_range()
+            half = self._requested_roi_size[i] // 2
+            offset = self._cal.roi_center[i] - half
+            if not bounds or not bounds["min"] <= offset <= bounds["max"]:
+                return False
+            actual = center[i] - half
+            step = int(bounds.get("inc", 1))
+            if not 0 <= offset - actual < step or (actual - bounds["min"]) % step:
+                return False
+        return True
+
     def _open_camera_and_roi(self, cam: Any) -> None:
         """打开相机并按标定 ROI 配置窗口，回读校验（供 open() 与 reacquire_camera() 复用）。"""
         cam.open()
@@ -241,15 +262,15 @@ class RealWSOPMPCBench:
         )
         self._roi_changed = True
         self._actual_roi_size = (int(actual_size[0]), int(actual_size[1]))
-        expected_center = (int(self._cal.roi_center[0]), int(self._cal.roi_center[1]))
+        expected_center = self._cal.roi_center
         if self._actual_roi_size != self._requested_roi_size or (
-            int(actual_center[0]),
-            int(actual_center[1]),
-        ) != expected_center:
+            actual_center != expected_center and not self._matches_offset_grid(cam, actual_center)
+        ):
             raise RuntimeError(
                 f"相机 ROI 回读与配置不一致: 请求 {self._requested_roi_size}@{expected_center}，"
                 f"实际 {self._actual_roi_size}@({int(actual_center[0])}, {int(actual_center[1])})"
             )
+        self._cal = self._cal.with_roi(self._actual_roi_size, roi_center=actual_center)
         self._exposure_ms = float(cam.get_exposure_time_ms())
         logger.info("WS-OPMPC 硬件 ROI 生效: {} @ {}", actual_size, actual_center)
 

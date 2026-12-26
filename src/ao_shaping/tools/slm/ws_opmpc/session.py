@@ -23,13 +23,8 @@ import torch
 from loguru import logger
 
 from ao_shaping.algorithm.signal_processing.offaxis_cuda_solver import TargetContext
-from ao_shaping.algorithm.signal_processing.offaxis_physical_shaper import (
-    OffAxisPhysicalShaper,
-)
-from ao_shaping.tools.slm.ws_opmpc.bench import (
-    WSOPMPCBenchProtocol,
-    validate_bench_geometry,
-)
+from ao_shaping.algorithm.signal_processing.offaxis_physical_shaper import OffAxisPhysicalShaper
+from ao_shaping.tools.slm.ws_opmpc.bench import WSOPMPCBenchProtocol, validate_bench_geometry
 from ao_shaping.tools.slm.ws_opmpc.recording import WSOPMPCRecorder
 from ao_shaping.utils.image.offaxis_roi import (
     FULL_SCALE,
@@ -349,7 +344,6 @@ class WSOPMPCSession:
             save_root = base / stamp
             save_root.mkdir(parents=True, exist_ok=True)
             save_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ws-io")
-            recorder = WSOPMPCRecorder(save_root, self.calibration, self.config)
 
         supports_split_hw = (
             self.config.pipeline_hardware
@@ -408,6 +402,12 @@ class WSOPMPCSession:
                     f"{self._roi_size[0]}x{self._roi_size[1]} 不一致"
                 )
 
+            center = getattr(self.bench, "roi_center", self.calibration.roi_center)
+            self.calibration = self.calibration.with_roi(self._roi_size, roi_center=center)
+            self.shaper.calibration = self.calibration
+            self._validate_target(cur_spec)
+            if save_root is not None:
+                recorder = WSOPMPCRecorder(save_root, self.calibration, self.config)
             dx, dy = self._align_carrier_spot()
             self._emit_status("calibrating", 0, cur_spec, f"+1 级焦点对准完成: 残差 ({dx:+.2f}, {dy:+.2f}) px")
 

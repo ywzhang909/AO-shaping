@@ -74,6 +74,27 @@ def test_stage1_calibration_parses_valid_and_rejects_incomplete(tmp_path: Path) 
     assert cal.recommended_start_exposure_ms == pytest.approx(0.05)
     assert "420px" in cal.summary_text()
 
+    assert cal.with_direction() is cal
+    with pytest.raises(ValueError, match="x-"):
+        cal.with_direction("x-")
+
+    # 光路旋转时按CCD位移而非SLM轴名判断方向。
+    payload["stage1c_carrier_roi"]["carrier_rows"] = [
+        dict(payload["stage1c_carrier_roi"]["best_carrier"], sign=-1, fy_cyc_per_px=-0.0625,
+             first_order_xy_ccd=[1848.56, 947.54], E128_mean=100),
+        dict(payload["stage1c_carrier_roi"]["best_carrier"], period_px=32, fy_cyc_per_px=-0.03125,
+             first_order_xy_ccd=[1611, 937], E128_mean=200),
+    ]
+    good.write_text(json.dumps(payload), encoding="utf-8")
+    source = Stage1Calibration.from_record_file(good)
+    selected = source.with_direction()
+    assert selected == source.with_direction("x+")
+    assert selected.roi_center == (1849, 948)
+    assert selected.carrier_fy_cyc_per_px == -0.0625
+    assert source.with_direction("original").roi_center == (1356, 1402)
+    with pytest.raises(ValueError, match="ROI"):
+        source.with_roi((2200, 512)).with_direction()
+
     bad = tmp_path / "bad.json"
     bad.write_text(json.dumps({"verdict": "INCOMPLETE"}), encoding="utf-8")
     with pytest.raises(ValueError, match="STAGE01_COMPLETE"):
@@ -814,3 +835,34 @@ def test_session_can_zero_slm_on_stop_when_keep_phase_disabled() -> None:
     summary = session.run()
     assert summary["state"] == "stopped"
     assert bench.close_keep == [False]
+
+
+@pytest.mark.parametrize("direction", ["x+", "x-", "y+", "y-"])
+def test_simulated_offaxis_direction(direction: str) -> None:
+    from dataclasses import replace
+
+    cal = Stage1Calibration.default_simulated()
+    selected = cal.with_direction(direction)
+    axis = "xy".index(direction[0])
+    sign = 1 if direction[1] == "+" else -1
+    assert (selected.roi_center[axis] - cal.zero_xy_ccd[axis]) * sign > 400
+    assert selected.carrier_sign == sign
+    assert replace(cal, ccd_size=(1944, 2592)).with_direction().carrier_axis == "y"
+
+
+def test_direction_window_accepts_only_device_grid_alignment() -> None:
+    from types import SimpleNamespace
+
+    cal = Stage1Calibration.default_simulated().with_roi((512, 512), roi_center=(1849, 948))
+    bench = RealWSOPMPCBench(cal)
+    feature = SimpleNamespace(get_range=lambda: {"min": 0, "max": 2080, "inc": 4})
+    cam = SimpleNamespace(
+        cam=SimpleNamespace(OffsetX=feature, OffsetY=feature),
+        open=lambda: None, get_exposure_time_ms=lambda: 0.05,
+        reset_window=lambda **kwargs: ((512, 512), (1848, 948)),
+    )
+    bench._open_camera_and_roi(cam)
+    assert bench.roi_center == (1848, 948)
+    cam.reset_window = lambda **kwargs: ((512, 512), (1844, 948))
+    with pytest.raises(RuntimeError, match="回读"):
+        bench._open_camera_and_roi(cam)
