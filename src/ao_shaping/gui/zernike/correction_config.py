@@ -74,25 +74,30 @@ def _safe_float_csv(text: str) -> list[float]:
 
 @dataclass(frozen=True, slots=True)
 class CorrectionRunConfig:
-    """一次 WFS 校正 SLM 流程的完整参数（对应工具命令参数）。"""
+    """一次 WFS 校正 SLM 流程的完整参数（对应工具命令参数）。
+
+    默认值采用 2026-12-26 第二轮（R500）实测最佳配置：SLM #2 @ 1064 nm、
+    shift 自动标定、扫描半径 300/400/450/500 px、WFS 光瞳比例 1.3、掩码阈值 0.1、
+    覆盖容差 3；冻结判据 ``flat_rms_tol=0.12`` 不随轮次调整。
+    """
 
     stage: str = "all"
-    slm_number: int = 1
-    slm_wavelength: int = 532
+    slm_number: int = 2
+    slm_wavelength: int = 1064
     wfs_exposure_ms: float = 4.0
     wfs_order: int = 10
     n_max: int = 4
     n_avg: int = 3
     settle_extra_s: float = 0.0
     radius_factor: str = "1.5,2.0"
-    radii: str = ""
+    radii: str = "300,400,450,500"
     amps: str = "2,5,10"
     outlier_factor: float = 3.0
-    coverage_tol: int = 1
-    pupil_scale: float = 1.15
-    mask_threshold: float = 0.3
+    coverage_tol: int = 3
+    pupil_scale: float = 1.3
+    mask_threshold: float = 0.1
     edge_clip: int = 1
-    slm_max_radius: float = 600.0
+    slm_max_radius: float = 500.0
     radius_scan: str = "120,200,300,450,600"
     n_iter: int = 3
     gain: float = 0.8
@@ -101,7 +106,7 @@ class CorrectionRunConfig:
     leak_grid: str = ""
     flat_rms_tol: float = 0.12
     quick: bool = False
-    save_phase: bool = False
+    save_phase: bool = True
     export_correction: bool = True
     export_dir: str = str(DEFAULT_EXPORT_DIR)
     output_dir: str = str(DEFAULT_OUTPUT_DIR)
@@ -373,3 +378,107 @@ def history_points(result: CorrectionRunResult) -> list[tuple[float, float]]:
     if points[0][0] > 0.0:
         points.insert(0, baseline)
     return points
+
+
+# ─────────────────────────── 最新实测整平基线 ───────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class FlatnessBaseline:
+    """一次实测 SLM 面型闭环整平的结果与调制口径（只读展示）。"""
+
+    measured_at: str
+    slm_number: int
+    wavelength_nm: int
+    shift_px: tuple[int, int]
+    radius_px: float
+    pupil_scale: float
+    pupil_diameter_mm: tuple[float, float]
+    subapertures: tuple[int, int]
+    flat_rms_lam: float
+    flat_pv_lam: float
+    flat_ok: bool
+    before_rms_lam: float
+    after_rms_lam: float
+    after_pv_lam: float
+    best_iter: int
+    n_iter: int
+    gain: float
+    flat_rms_tol: float
+    report_path: str
+    correction_dir: str
+    retest_note: str
+
+
+#: 2026-12-26 三轮复测中的最佳轮（第二轮 R500）：第三轮（n_max=5、n_iter=5）
+#: 未超越。完整过程见 report/adaptive-optics/logs/daily/20261226_slm_flatness_loop.md。
+LATEST_FLATNESS_BASELINE = FlatnessBaseline(
+    measured_at="2026-12-26 17:06",
+    slm_number=2,
+    wavelength_nm=1064,
+    shift_px=(95, -75),
+    radius_px=500.0,
+    pupil_scale=1.3,
+    pupil_diameter_mm=(2.7436, 3.0073),
+    subapertures=(97, 529),
+    flat_rms_lam=0.0625,
+    flat_pv_lam=0.6949,
+    flat_ok=True,
+    before_rms_lam=0.9426,
+    after_rms_lam=0.1590,
+    after_pv_lam=1.0029,
+    best_iter=3,
+    n_iter=3,
+    gain=0.8,
+    flat_rms_tol=0.12,
+    report_path=(
+        "data/debug/zernike_correction_20261226_r2/report_20261226_165625.json"
+    ),
+    correction_dir="data/debug/zernike_correction_20261226_r2/corrections",
+    retest_note=(
+        "第三轮（n_max=5、n_iter=5，shift (90, -70)）："
+        "0.9322 → 0.1635λ（−82.5%），未超越"
+    ),
+)
+
+
+def format_flatness_baseline(
+    baseline: FlatnessBaseline | None = None,
+) -> list[tuple[str, str]]:
+    """把最新整平基线转成界面（项目, 数值）行；口径为 WFS 内部参考 RMS。"""
+    row = baseline or LATEST_FLATNESS_BASELINE
+    improvement = (1.0 - row.after_rms_lam / row.before_rms_lam) * 100.0
+    verdict = (
+        f"RMS 低于 {row.flat_rms_tol:g}λ 容差"
+        if row.after_rms_lam < row.flat_rms_tol
+        else f"未达 {row.flat_rms_tol:g}λ 容差（不翻案）"
+    )
+    return [
+        (
+            "测点口径",
+            f"{row.measured_at} 实测；SLM #{row.slm_number} @ {row.wavelength_nm} nm；"
+            f"中心偏移 shift=({row.shift_px[0]}, {row.shift_px[1]})；"
+            f"Zernike 半径 {row.radius_px:g} px",
+        ),
+        (
+            "WFS 口径",
+            f"光瞳比例 ×{row.pupil_scale:g} → "
+            f"{row.pupil_diameter_mm[0]:.3f} × {row.pupil_diameter_mm[1]:.3f} mm；"
+            f"有效子孔径 {row.subapertures[0]}/{row.subapertures[1]}",
+        ),
+        (
+            "纯平参考",
+            f"RMS {row.flat_rms_lam:.4f}λ / PV {row.flat_pv_lam:.4f}λ"
+            f"（{'通过' if row.flat_ok else '未通过'}）",
+        ),
+        (
+            "整平结果",
+            f"RMS {row.before_rms_lam:.4f} → {row.after_rms_lam:.4f}λ"
+            f"（−{improvement:.1f}%）；PV {row.after_pv_lam:.4f}λ；"
+            f"最佳轮次 {row.best_iter}/{row.n_iter}（gain {row.gain:g}）",
+        ),
+        ("冻结判定", verdict),
+        ("第三轮复测", row.retest_note),
+        ("官方报告", row.report_path),
+        ("矫正相位", row.correction_dir),
+    ]

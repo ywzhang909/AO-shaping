@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 from ao_shaping.gui.zernike.correction_config import (
     DEFAULT_EXPORT_DIR,
     DEFAULT_OUTPUT_DIR,
+    LATEST_FLATNESS_BASELINE,
     PHASE_PREVIEW_RESOLUTION,
     SLM_VIDEO_MODE,
     STAGE_LABELS,
@@ -49,9 +50,11 @@ from ao_shaping.gui.zernike.correction_config import (
     CorrectionRunner,
     CorrectionRunConfig,
     CorrectionRunResult,
+    FlatnessBaseline,
     FlowPlan,
     PhasePreviewBuilder,
     flow_plan,
+    format_flatness_baseline,
     format_plan,
     format_result_summary,
     history_points,
@@ -73,6 +76,7 @@ from ao_shaping.gui.zernike.correction_preview import (
 __all__ = [
     "DEFAULT_EXPORT_DIR",
     "DEFAULT_OUTPUT_DIR",
+    "LATEST_FLATNESS_BASELINE",
     "PHASE_PREVIEW_RESOLUTION",
     "SLM_VIDEO_MODE",
     "WFS_EXPOSURE_SAFETY_MAX_MS",
@@ -82,6 +86,7 @@ __all__ = [
     "CorrectionRunWorker",
     "CorrectionTabWindow",
     "DeduplicatingSLM",
+    "FlatnessBaseline",
     "FlowPlan",
     "PhasePreviewWidget",
     "PhaseWriteGate",
@@ -91,6 +96,7 @@ __all__ = [
     "build_tab_widget",
     "create_slm",
     "flow_plan",
+    "format_flatness_baseline",
     "format_plan",
     "format_result_summary",
     "history_points",
@@ -130,6 +136,7 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         self._active_config: CorrectionRunConfig | None = None
         self._editors: list[QWidget] = []
         self._result_labels: dict[str, QLabel] = {}
+        self._baseline_labels: dict[str, QLabel] = {}
         self._build_ui()
         self._connect_signals()
         self._refresh_plan()

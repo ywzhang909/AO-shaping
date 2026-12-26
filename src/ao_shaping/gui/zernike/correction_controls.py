@@ -28,12 +28,12 @@ from PySide6.QtWidgets import (
 )
 
 from ao_shaping.gui.zernike.correction_config import (
-    DEFAULT_EXPORT_DIR,
-    DEFAULT_OUTPUT_DIR,
+    LATEST_FLATNESS_BASELINE,
     REPO_ROOT,
     STAGE_LABELS,
     WFS_EXPOSURE_SAFETY_MAX_MS,
     CorrectionRunConfig,
+    format_flatness_baseline,
 )
 from ao_shaping.gui.zernike.correction_preview import (
     PhasePreviewWidget,
@@ -55,12 +55,24 @@ _ROW_TIPS: dict[str, str] = {
     "报告文件": "本次运行落盘的 JSON 报告路径，包含设备参数、阶段结果与运行日志。",
 }
 
+_BASELINE_TIPS: dict[str, str] = {
+    "测点口径": "最新实测整平的测量口径：时间、SLM 编号与波长、中心偏移及 Zernike 半径。",
+    "WFS 口径": "WFS 光瞳比例写回的直径与有效子孔径数（参与拟合 / 总数）。",
+    "纯平参考": "阶段 1 纯 0 相位参考下 WFS 实测的平场 RMS 与 PV（λ），用于判断参考是否可用。",
+    "整平结果": "最佳收益轮次的闭环 RMS 前 → 后、相对改善、残余 PV 与最佳轮次。",
+    "冻结判定": "按冻结的 flat_rms_tol 容差判定的结果；扣减口径或后续轮次不构成翻案。",
+    "第三轮复测": "扩大模式阶数与迭代轮数后的复测结果，仅作对照，不替换最佳轮次。",
+    "官方报告": "该轮实测落盘的 JSON 报告路径（相对项目根目录）。",
+    "矫正相位": "该轮导出的可复原弧度相位 CSV 与 sidecar 所在目录。",
+}
+
 
 class CorrectionControlsMixin:
     """页面控件搭建与配置读取（由 ``WFSCorrectionPage`` 混入使用）。"""
 
     _editors: list[QWidget]
     _result_labels: dict[str, QLabel]
+    _baseline_labels: dict[str, QLabel]
 
     # ── 控件辅助 ──
     def _label(self, text: str, tip: str) -> QLabel:
@@ -155,6 +167,7 @@ class CorrectionControlsMixin:
             edit.setText(directory)
 
     def _build_ui(self) -> None:
+        defaults = CorrectionRunConfig()
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 12, 14, 12)
         root.setSpacing(10)
@@ -204,6 +217,24 @@ class CorrectionControlsMixin:
         left_layout.addWidget(scroll, 1)
 
         # 操作流程
+        baseline_group = self._group(
+            "最近整平基线（2026-12-26 实测）",
+            "最近一次 SLM 面型闭环整平的结果与新调制口径；只读展示，"
+            "与下方默认参数及右侧结果预览对照使用。",
+        )
+        baseline_form = QFormLayout(baseline_group)
+        for key, value in format_flatness_baseline(LATEST_FLATNESS_BASELINE):
+            tip = _BASELINE_TIPS.get(key, "最近整平基线的参数与结果。")
+            value_label = QLabel(value, baseline_group)
+            value_label.setWordWrap(True)
+            value_label.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            value_label.setToolTip(tip)
+            self._baseline_labels[key] = value_label
+            baseline_form.addRow(self._label(key, tip), value_label)
+        controls_layout.addWidget(baseline_group)
+
         stage_group = self._group(
             "操作流程",
             "选择阶段后点击「开始运行」；开始前会弹出确认，取消则不打开设备。"
@@ -254,8 +285,9 @@ class CorrectionControlsMixin:
         self.slm_number_spin = self._int_spin(
             1,
             4,
-            1,
-            "SLM 设备编号（控制卡选择）；只使用内存模式，DVI 模式禁用。",
+            defaults.slm_number,
+            "SLM 设备编号（控制卡选择）；默认 2（2π=951 的新器件）；"
+            "只使用内存模式，DVI 模式禁用。",
         )
         device_form.addRow(
             self._label("SLM 编号", "SLM 设备编号（控制卡选择）；DVI 模式禁用。"),
@@ -264,8 +296,8 @@ class CorrectionControlsMixin:
         self.slm_wavelength_spin = self._int_spin(
             300,
             1600,
-            532,
-            "SLM 工作波长（nm），写入设备句柄并参与相位换算。",
+            defaults.slm_wavelength,
+            "SLM 工作波长（nm），写入设备句柄并参与相位换算；默认 1064。",
             suffix=" nm",
         )
         device_form.addRow(
@@ -275,7 +307,7 @@ class CorrectionControlsMixin:
         self.wfs_exposure_spin = self._dbl_spin(
             0.1,
             WFS_EXPOSURE_SAFETY_MAX_MS,
-            4.0,
+            defaults.wfs_exposure_ms,
             2,
             0.5,
             "WFS 曝光时间（ms）；安全上限 7.0 ms，超限会在打开设备前被拒绝。",
@@ -288,7 +320,7 @@ class CorrectionControlsMixin:
         self.wfs_order_spin = self._int_spin(
             2,
             10,
-            10,
+            defaults.wfs_order,
             "WFS 拟合使用的 Zernike 阶数（2–10），默认 10（66 项）。",
         )
         device_form.addRow(
@@ -298,9 +330,9 @@ class CorrectionControlsMixin:
         self.n_max_spin = self._int_spin(
             1,
             6,
-            4,
+            defaults.n_max,
             "SLM 校正相位包含的最大 Zernike 阶数（1–6），默认 4；"
-            "模式从索引 2 开始（不含 piston）。",
+            "模式从索引 2 开始（不含 piston）。第三轮 n_max=5 未超越。",
         )
         device_form.addRow(
             self._label("模式阶数", "SLM 校正相位包含的最大 Zernike 阶数（1–6）。"),
@@ -309,7 +341,7 @@ class CorrectionControlsMixin:
         self.n_avg_spin = self._int_spin(
             1,
             20,
-            3,
+            defaults.n_avg,
             "每个测量点的 WFS 多帧平均次数（中位数聚合），越大越稳但耗时更长。",
         )
         device_form.addRow(
@@ -319,7 +351,7 @@ class CorrectionControlsMixin:
         self.settle_extra_spin = self._dbl_spin(
             0.0,
             2.0,
-            0.0,
+            defaults.settle_extra_s,
             2,
             0.05,
             "相位写入后驱动像素翻转等待之外的额外等待时间（s）；"
@@ -333,10 +365,11 @@ class CorrectionControlsMixin:
         self.pupil_scale_spin = self._dbl_spin(
             0.5,
             2.0,
-            1.15,
+            defaults.pupil_scale,
             2,
             0.05,
-            "WFS 光瞳直径比例：写入 WFS 的光瞳直径 = optimize_pupil() 读数 × 该比例。",
+            "WFS 光瞳直径比例：写入 WFS 的光瞳直径 = optimize_pupil() 读数 × 该比例；"
+            "2026-12-26 最佳轮使用 1.3。",
         )
         device_form.addRow(
             self._label("光瞳比例", "WFS 光瞳直径相对 optimize_pupil() 读数的比例。"),
@@ -345,11 +378,11 @@ class CorrectionControlsMixin:
         self.mask_threshold_spin = self._dbl_spin(
             0.0,
             1.0,
-            0.3,
+            defaults.mask_threshold,
             2,
             0.05,
-            "缺光子孔径掩码强度阈值比例（0 关闭掩码，典型 0.2–0.4）；"
-            "低于阈值的子孔径不参与波前拟合。",
+            "缺光子孔径掩码强度阈值比例（0 关闭掩码，典型 0.1–0.4）；"
+            "低于阈值的子孔径不参与波前拟合；2026-12-26 最佳轮使用 0.1。",
         )
         device_form.addRow(
             self._label("掩码阈值", "缺光子孔径掩码强度阈值比例（0 为关闭）。"),
@@ -358,7 +391,7 @@ class CorrectionControlsMixin:
         self.edge_clip_spin = self._int_spin(
             0,
             10,
-            1,
+            defaults.edge_clip,
             "缺光掩码边缘裁掉的透镜行/列数（0 不裁剪）。",
         )
         device_form.addRow(
@@ -367,7 +400,7 @@ class CorrectionControlsMixin:
         )
         self.quick_check = self._checkbox(
             "快速模式",
-            False,
+            defaults.quick,
             "快速模式：只使用第一个幅度与第一个半径系数，缩短标定时间。",
         )
         device_form.addRow(
@@ -384,9 +417,10 @@ class CorrectionControlsMixin:
         )
         matrix_form = QFormLayout(matrix_group)
         self.radii_edit = self._line_edit(
-            "",
+            defaults.radii,
             "响应矩阵扫描半径列表（SLM px，逗号分隔）；留空时按「光束半径 × "
-            "半径系数」自动选择，范围裁剪到 120 px 至 SLM 最大半径。",
+            "半径系数」自动选择，范围裁剪到 120 px 至 SLM 最大半径；"
+            "2026-12-26 最佳轮使用 300,400,450,500。",
             placeholder="自动",
         )
         matrix_form.addRow(
@@ -397,7 +431,7 @@ class CorrectionControlsMixin:
             self.radii_edit,
         )
         self.radius_factor_edit = self._line_edit(
-            "1.5,2.0",
+            defaults.radius_factor,
             "扫描半径系数列表（逗号分隔），相对于阶段 1 测得的光束半径；"
             "默认避开 1.0× 以免大振幅击穿拟合。",
         )
@@ -406,7 +440,7 @@ class CorrectionControlsMixin:
             self.radius_factor_edit,
         )
         self.amps_edit = self._line_edit(
-            "2,5,10",
+            defaults.amps,
             "扫描幅度列表（rad，逗号分隔）；每个幅度分别测量 + 与 − 两个方向，"
             "默认 2,5,10。",
         )
@@ -415,7 +449,7 @@ class CorrectionControlsMixin:
             self.amps_edit,
         )
         self.radius_scan_edit = self._line_edit(
-            "120,200,300,450,600",
+            defaults.radius_scan,
             "阶段 1 光束半径诊断扫描列表（SLM px，逗号分隔）。",
         )
         matrix_form.addRow(
@@ -425,10 +459,11 @@ class CorrectionControlsMixin:
         self.slm_max_radius_spin = self._dbl_spin(
             120.0,
             1000.0,
-            600.0,
+            defaults.slm_max_radius,
             0,
             10.0,
-            "阶段 1 自动探测 SLM 矩阵半径的上限（px）；扫描半径按 120 px 至该值裁剪。",
+            "阶段 1 自动探测 SLM 矩阵半径的上限（px）；扫描半径按 120 px 至该值裁剪；"
+            "2026-12-26 最佳轮使用 500 px（距面板边界约 25 px）。",
             suffix=" px",
         )
         matrix_form.addRow(
@@ -438,7 +473,7 @@ class CorrectionControlsMixin:
         self.outlier_spin = self._dbl_spin(
             1.0,
             10.0,
-            3.0,
+            defaults.outlier_factor,
             1,
             0.5,
             "逐点异常剔除倍数：同组响应偏离中位数超过该倍数时剔除该点。",
@@ -450,8 +485,9 @@ class CorrectionControlsMixin:
         self.coverage_spin = self._int_spin(
             0,
             10,
-            1,
-            "统一半径选择容差：覆盖模式数在容差内时取较小半径（归一化更稳定）。",
+            defaults.coverage_tol,
+            "统一半径选择容差：覆盖模式数在容差内时取较大半径由半径上限约束；"
+            "2026-12-26 最佳轮取 3（覆盖数 300→14、400→14、450→13、500→12）。",
         )
         matrix_form.addRow(
             self._label("覆盖容差", "统一半径选择时允许的模式数覆盖差。"),
@@ -469,8 +505,8 @@ class CorrectionControlsMixin:
         self.n_iter_spin = self._int_spin(
             1,
             20,
-            3,
-            "闭环校正最大迭代轮数（每轮下发相位并重测残差）。",
+            defaults.n_iter,
+            "闭环校正最大迭代轮数（每轮下发相位并重测残差）；第三轮 n_iter=5 未超越。",
             suffix=" 轮",
         )
         closed_form.addRow(
@@ -480,7 +516,7 @@ class CorrectionControlsMixin:
         self.gain_spin = self._dbl_spin(
             0.05,
             1.95,
-            0.8,
+            defaults.gain,
             2,
             0.05,
             "闭环增益（0 < gain < 2），控制每轮系数更新幅度。",
@@ -492,7 +528,7 @@ class CorrectionControlsMixin:
         self.leak_spin = self._dbl_spin(
             0.0,
             1.0,
-            1.0,
+            defaults.leak,
             2,
             0.05,
             "闭环积分保持因子：1.0 为累积积分器；小于 1 会向零泄漏，"
@@ -503,7 +539,7 @@ class CorrectionControlsMixin:
             self.leak_spin,
         )
         self.gain_grid_edit = self._line_edit(
-            "0.5,0.8,1.0",
+            defaults.gain_grid,
             "闭环增益择优列表（逗号分隔）；留空只用上方单值增益。"
             "多组依次运行并取最佳残余 RMS。",
         )
@@ -512,7 +548,7 @@ class CorrectionControlsMixin:
             self.gain_grid_edit,
         )
         self.leak_grid_edit = self._line_edit(
-            "",
+            defaults.leak_grid,
             "闭环保持因子择优列表（逗号分隔）；留空只用上方单值保持因子。",
             placeholder="自动",
         )
@@ -525,11 +561,11 @@ class CorrectionControlsMixin:
         self.flat_tol_spin = self._dbl_spin(
             0.01,
             1.0,
-            0.12,
+            defaults.flat_rms_tol,
             3,
             0.01,
             "纯平参考 RMS 容差（λ）；WFS 实测底噪约 0.06–0.10 λ，"
-            "默认 0.12 λ，低于底噪会误报失败。",
+            "默认 0.12 λ，低于底噪会误报失败；该判据冻结，不得调参翻案。",
             suffix=" λ",
         )
         closed_form.addRow(
@@ -538,8 +574,9 @@ class CorrectionControlsMixin:
         )
         self.save_phase_check = self._checkbox(
             "保存每轮相位",
-            False,
-            "调试：额外保存每轮实际上屏的 uint16 灰度相位（npy，每张约 4.6 MB）。",
+            defaults.save_phase,
+            "调试：额外保存每轮实际上屏的 uint16 灰度相位（npy，每张约 4.6 MB）；"
+            "2026-12-26 最佳轮启用。",
         )
         closed_form.addRow(
             self._label("保存每轮相位", "调试：额外保存每轮实际上屏的灰度相位。"),
@@ -547,7 +584,7 @@ class CorrectionControlsMixin:
         )
         self.export_check = self._checkbox(
             "导出矫正相位",
-            True,
+            defaults.export_correction,
             "闭环结束后导出可复原的弧度相位 CSV 与元数据 sidecar；"
             "取消勾选则不下发最终矫正相位并让 SLM 回到纯平。",
         )
@@ -565,7 +602,7 @@ class CorrectionControlsMixin:
         )
         output_form = QFormLayout(output_group)
         self.output_dir_edit = self._line_edit(
-            str(DEFAULT_OUTPUT_DIR),
+            defaults.output_dir,
             "输出目录：保存原始扫描 JSON、debug 目录、响应矩阵与报告；"
             "默认位于 data/debug/zernike_correction。",
         )
@@ -574,7 +611,7 @@ class CorrectionControlsMixin:
             self._dir_row(self.output_dir_edit, "浏览", "选择输出目录"),
         )
         self.export_dir_edit = self._line_edit(
-            str(DEFAULT_EXPORT_DIR),
+            defaults.export_dir,
             "矫正相位 CSV 与 sidecar JSON 的导出目录；"
             "默认位于 data/debug/slm_corrections。",
         )

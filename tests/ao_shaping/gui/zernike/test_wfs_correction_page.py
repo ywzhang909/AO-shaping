@@ -114,6 +114,36 @@ def test_cold_construction_defers_hardware_and_tools(app: QApplication) -> None:
         app.processEvents()
 
 
+def test_defaults_and_latest_flatness_baseline_on_page(app: QApplication) -> None:
+    page = cp.WFSCorrectionPage()
+    try:
+        # 控件默认值与 CorrectionRunConfig 单源一致（2026-12-26 口径）
+        assert page.slm_number_spin.value() == 2
+        assert page.slm_wavelength_spin.value() == 1064
+        assert page.radii_edit.text() == "300,400,450,500"
+        assert page.slm_max_radius_spin.value() == 500.0
+        assert page.coverage_spin.value() == 3
+        assert page.pupil_scale_spin.value() == 1.3
+        assert page.mask_threshold_spin.value() == 0.1
+        assert page.flat_tol_spin.value() == 0.12
+        assert page.save_phase_check.isChecked() is True
+        assert "扫描点：168" in page.plan_label.text()
+
+        # 只读基线区展示最佳轮（第二轮 R500）与冻结判定
+        rows = dict(cp.format_flatness_baseline())
+        assert "SLM #2 @ 1064 nm" in rows["测点口径"]
+        assert "shift=(95, -75)" in rows["测点口径"]
+        assert "R500" in rows["测点口径"] or "500 px" in rows["测点口径"]
+        assert "0.9426 → 0.1590λ" in rows["整平结果"]
+        assert "未达 0.12λ 容差" in rows["冻结判定"]
+        assert "第三轮" in rows["第三轮复测"]
+        for key, value in rows.items():
+            assert page._baseline_labels[key].text() == value
+    finally:
+        page.close()
+        app.processEvents()
+
+
 def test_page_widgets_are_covered_by_tooltips(app: QApplication) -> None:
     page = cp.WFSCorrectionPage()
     try:
@@ -209,20 +239,34 @@ def test_config_validation_and_flow_plan() -> None:
     assert cp.CorrectionRunConfig(leak_grid="1.5").validate()
     assert cp.CorrectionRunConfig(radii="", radius_factor="", stage="matrix").validate()
 
-    plan = cp.flow_plan(cp.CorrectionRunConfig())
+    defaults = cp.CorrectionRunConfig()
+    assert defaults.slm_number == 2
+    assert defaults.slm_wavelength == 1064
+    assert defaults.radii == "300,400,450,500"
+    assert defaults.slm_max_radius == 500.0
+    assert defaults.coverage_tol == 3
+    assert defaults.pupil_scale == 1.3
+    assert defaults.mask_threshold == 0.1
+    assert defaults.flat_rms_tol == 0.12
+    assert defaults.save_phase is True
+
+    plan = cp.flow_plan(defaults)
     assert plan.n_modes == 14
-    assert plan.radius_count == 2
+    assert plan.radius_count == 4
     assert plan.amp_count == 3
-    assert plan.scan_points == 14 * 2 * 3
+    assert plan.scan_points == 14 * 4 * 3
     assert plan.gain_combos == 3
     text = cp.format_plan(plan)
     assert "DVI 禁用" in text
-    assert "扫描点：84" in text
+    assert "扫描点：168" in text
 
     quick = cp.flow_plan(cp.CorrectionRunConfig(quick=True))
-    assert quick.radius_count == 1
+    assert quick.radius_count == 4  # 显式半径列表优先，快速模式只收幅度
     assert quick.amp_count == 1
-    assert quick.scan_points == 14
+    assert quick.scan_points == 14 * 4
+    quick_auto = cp.flow_plan(cp.CorrectionRunConfig(quick=True, radii=""))
+    assert quick_auto.radius_count == 1
+    assert quick_auto.scan_points == 14
 
     auto_plan = cp.flow_plan(cp.CorrectionRunConfig(stage="auto"))
     assert auto_plan.scan_points == 0
