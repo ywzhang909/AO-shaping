@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass
 from typing import Any
@@ -18,6 +19,7 @@ import torch.nn.functional as F
 from ao_shaping.utils.image.offaxis_roi import (
     FULL_SCALE,
     DynamicShapingMetrics,
+    MaskGeometry,
     TargetSpec,
     build_target_mask,
 )
@@ -31,6 +33,7 @@ __all__ = [
     "cosine_lr_schedule",
     "evaluate_roi_torch",
     "prepare_target_context_torch",
+    "prepare_target_context_from_masks",
     "separable_gaussian_blur_torch",
     "wirtinger_adam_step_inplace",
 ]
@@ -59,7 +62,7 @@ class BilinearFFTIndex:
 class TargetContext:
     """每个目标规格预计算一次的 GPU/CPU 复用上下文，避免每轮重复计算掩膜、支撑区与范数。"""
 
-    spec: TargetSpec
+    spec: TargetSpec | None
     target_np: np.ndarray
     core_np: np.ndarray
     target_t: torch.Tensor
@@ -75,6 +78,9 @@ class TargetContext:
     core_128_f_t: torch.Tensor
     core_128_count_t: torch.Tensor
     target_preview: np.ndarray
+    support_evidence: dict[str, Any] | None = None
+    target_version: str = ""
+    mask_geometry: MaskGeometry | None = None
 
 
 @dataclass
@@ -308,6 +314,56 @@ def prepare_target_context_torch(
 ) -> TargetContext:
     """预构建目标规格在双尺度（全 ROI 与 128×128 计算窗）下的张量上下文。"""
     target_np, core_np = build_target_mask(spec, roi_h, roi_w)
+    return prepare_target_context_from_masks(
+        target_np, core_np, device=device, eval_h=eval_h, eval_w=eval_w, spec=spec
+    )
+
+
+def prepare_target_context_from_masks(
+    target_np: np.ndarray,
+    core_np: np.ndarray,
+    *,
+    device: torch.device,
+    eval_h: int = 128,
+    eval_w: int = 128,
+    spec: TargetSpec | None = None,
+    support_evidence: dict[str, Any] | None = None,
+    mask_geometry: MaskGeometry | None = None,
+) -> TargetContext:
+    """由已生成的平滑目标与核心掩膜构建 GPU/CPU 复用上下文。"""
+    if support_evidence is not None and not isinstance(support_evidence, dict):
+        raise ValueError("support_evidence 必须为字典或 None")
+    if mask_geometry is not None and not isinstance(mask_geometry, MaskGeometry):
+        raise ValueError("mask_geometry 必须为 MaskGeometry 或 None")
+    try:
+        eval_h_int = int(eval_h)
+        eval_w_int = int(eval_w)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"eval_h/eval_w 必须为正整数: {eval_h!r}, {eval_w!r}") from exc
+    if eval_h_int <= 0 or eval_w_int <= 0 or eval_h_int != eval_h or eval_w_int != eval_w:
+        raise ValueError(f"eval_h/eval_w 必须为正整数: {eval_h!r}, {eval_w!r}")
+    target_arr = np.asarray(target_np)
+    core_arr = np.asarray(core_np)
+    if (
+        target_arr.ndim != 2
+        or core_arr.shape != target_arr.shape
+        or target_arr.dtype.kind not in "buif"
+        or core_arr.dtype.kind not in "buif"
+        or not np.isfinite(target_arr).all()
+        or (target_arr < 0).any()
+        or float(target_arr.max()) <= 0.0
+        or not core_arr.any()
+        or (core_arr.dtype.kind != "b" and not np.isfinite(core_arr).all())
+    ):
+        raise ValueError("目标掩膜或核心掩膜形状、数值范围无效")
+    target_np = np.ascontiguousarray(target_arr, dtype=np.float32)
+    core_np = np.ascontiguousarray(core_arr, dtype=np.bool_)
+    digest = hashlib.sha256()
+    digest.update(target_np.tobytes())
+    digest.update(core_np.tobytes())
+    if spec is not None:
+        digest.update(repr(spec).encode("utf-8"))
+    target_version = digest.hexdigest()[:16]
     target_t = torch.from_numpy(target_np).to(device)
     core_f_t = torch.from_numpy(core_np.astype(np.float32)).to(device)
     core_count_t = core_f_t.sum().clamp_min(1.0)
@@ -320,10 +376,13 @@ def prepare_target_context_torch(
     amp_d_t = torch.sqrt(torch.clamp_min(target_t, 0.0))
     eps_d = 0.12 * float(amp_d_t.max().item())
     c128_f = (
-        F.interpolate(core_f_t[None, None], size=(eval_h, eval_w), mode="nearest")[0, 0] > 0.5
+        F.interpolate(core_f_t[None, None], size=(eval_h_int, eval_w_int), mode="nearest")[0, 0]
+        > 0.5
     ).to(torch.float32)
     c128_cnt = c128_f.sum().clamp_min(1.0)
-    t_prev = F.interpolate(target_t[None, None], size=(eval_h, eval_w), mode="area")[0, 0].cpu().numpy()
+    t_prev = F.interpolate(
+        target_t[None, None], size=(eval_h_int, eval_w_int), mode="area"
+    )[0, 0].cpu().numpy()
     return TargetContext(
         spec=spec,
         target_np=target_np,
@@ -341,6 +400,9 @@ def prepare_target_context_torch(
         core_128_f_t=c128_f,
         core_128_count_t=c128_cnt,
         target_preview=np.ascontiguousarray(t_prev, dtype=np.float32),
+        support_evidence=support_evidence,
+        target_version=target_version,
+        mask_geometry=mask_geometry,
     )
 
 

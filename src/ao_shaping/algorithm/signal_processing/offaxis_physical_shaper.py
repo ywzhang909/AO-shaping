@@ -20,6 +20,7 @@ from ao_shaping.algorithm.signal_processing.offaxis_cuda_solver import (
     citl_precompensate_torch,
     cosine_lr_schedule,
     evaluate_roi_torch,
+    prepare_target_context_from_masks,
     prepare_target_context_torch,
     separable_gaussian_blur_torch,
     wirtinger_adam_step_inplace,
@@ -27,6 +28,7 @@ from ao_shaping.algorithm.signal_processing.offaxis_cuda_solver import (
 from ao_shaping.utils.image.offaxis_roi import (
     DynamicShapingMetrics,
     TargetSpec,
+    build_mask_target_masks_with_evidence,
     roi_border_bg_stats,
 )
 from ao_shaping.utils.slm.offaxis_calibration import (
@@ -283,6 +285,50 @@ class OffAxisPhysicalShaper:
             roi = F.conv2d(roi, self._psf_kernel_t, padding=self._psf_pad)
         roi2d = roi[0, 0]
         return roi2d / (roi2d.sum() + 1e-12)
+
+    def prepare_mask_context(self, mask: np.ndarray) -> TargetContext:
+        """由任意自定义掩膜构建双尺度目标上下文，并透传支持域证据。"""
+        expected = (self.roi_h, self.roi_w)
+        if np.shape(mask) != expected:
+            raise ValueError(f"掩膜尺寸必须与 ROI {expected} 一致，实际为 {np.shape(mask)}")
+        target_np, core_np, evidence, geometry = build_mask_target_masks_with_evidence(mask)
+        return prepare_target_context_from_masks(
+            target_np,
+            core_np,
+            device=self.device,
+            eval_h=self.eval_h,
+            eval_w=self.eval_w,
+            support_evidence=evidence,
+            mask_geometry=geometry,
+        )
+
+    def mask_quadratic_init(self, target: np.ndarray) -> torch.Tensor:
+        """由目标强度分布二阶矩解析估计初始二次相位（映射到光瞳控制网格）。"""
+        weights = np.asarray(target, dtype=np.float64)
+        expected = (self.roi_h, self.roi_w)
+        if weights.shape != expected:
+            raise ValueError(f"目标掩膜尺寸必须与 ROI {expected} 一致，实际为 {weights.shape}")
+        if not np.isfinite(weights).all():
+            raise ValueError("目标掩膜不得包含非有限值")
+        if (weights < 0.0).any():
+            raise ValueError("目标掩膜不得包含负值")
+        h, w = weights.shape
+        x, y = np.arange(w), np.arange(h)
+        wx, wy = weights.sum(axis=0), weights.sum(axis=1)
+        mass = float(wx.sum())
+        if not np.isfinite(mass) or mass <= 0.0:
+            raise ValueError("目标掩膜总质量必须为有限正值")
+        mx, my = float(wx @ x / mass), float(wy @ y / mass)
+        dx, dy = x - mx, y - my
+        cross = float(np.einsum("ij,i,j->", weights, dy, dx))
+        cov = np.array([[wx @ (dx**2), cross], [cross, wy @ (dy**2)]], dtype=np.float64) / mass
+        values, axes = np.linalg.eigh(self.J_inv @ cov @ self.J_inv.T)
+        # 特征值开方后按主轴旋转得到二次相位矩阵，1/2 系数已折入 2/pupil_radius。
+        q = (axes * np.sqrt(values.clip(min=0.0))) @ axes.T * (2.0 / self.pupil_radius)
+        tx, ty = self.J_inv @ np.array([mx - w / 2.0, my - h / 2.0], dtype=np.float64)
+        xs, ys = self.xn_t * self.pupil_radius, self.yn_t * self.pupil_radius
+        quad = q[0, 0] * xs**2 + 2.0 * q[0, 1] * xs * ys + q[1, 1] * ys**2
+        return (np.pi * (quad + 2.0 * (tx * xs + ty * ys))) * self.mask_t
 
     def smooth_quadratic_init(self, spec: TargetSpec) -> torch.Tensor:
         df_w = self.J_inv @ np.array([spec.half_w_px, 0.0], dtype=np.float64)

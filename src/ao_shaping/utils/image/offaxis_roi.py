@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
-from scipy.ndimage import convolve1d
+from scipy.ndimage import convolve1d, distance_transform_edt, generate_binary_structure, label
 
 __all__ = [
     "FULL_SCALE",
@@ -21,6 +22,12 @@ __all__ = [
     "SHAPE_LABELS",
     "DynamicShapingMetrics",
     "TargetSpec",
+    "MaskGeometry",
+    "build_mask_target_masks",
+    "build_mask_target_masks_with_evidence",
+    "analyze_mask_support",
+    "evaluate_mask_support",
+    "mask_bbox_spec",
     "build_target_mask",
     "evaluate_roi_metrics",
     "max_target_half_h",
@@ -38,6 +45,22 @@ FULL_SCALE = 4095
 SAT_LEVEL = int(0.95 * FULL_SCALE)
 ROI_BORDER_MARGIN_PX = 32.0
 ROI_BLUR_MARGIN_PX = 10.0
+
+# 任意掩膜可分辨支持域的保守下限：以距离变换有效半径衡量，
+# 小于该值的连通分量或孔洞在输入阶段直接拒绝，避免被模糊/降采样抹平。
+MIN_MASK_COMPONENT_RADIUS_PX = 8.0
+MIN_MASK_HOLE_RADIUS_PX = 8.0
+MAX_MASK_HOLE_LEAKAGE = 0.50
+
+# 实测覆盖下限（独立新增门，不参与 ``_mask_support_evidence`` 的原几何门）。
+# 依据：实测支持域取 15% 峰值为门限，故低于门限的像素至多携带 15% 峰值强度。
+# 要求一个连通分量自身核心像素与支持域像素各至少一半被实测支持域覆盖，
+# 等价于把分量的明暗落差约束在 2 倍以内（一半在门限之上、一半在门限之下），
+# 这既能排除"整块目标只有个别热点被照亮"这类伪整形，也允许边缘自然衰减的
+# 形状；可分辨下限 8px 半径对应约 201px 的最小分量，单像素泄漏只有 0.5%，
+# 远低于该门限。门限值在此声明为策略常数，改动需同步更新证据与测试。
+MIN_MEASURED_CORE_COVERAGE = 0.5
+MIN_MEASURED_SUPPORT_COVERAGE = 0.5
 
 SHAPES: tuple[str, ...] = (
     "square",
@@ -74,7 +97,22 @@ class TargetSpec:
     def __post_init__(self) -> None:
         if self.shape not in SHAPES and self.shape != "rect":
             raise ValueError(f"不支持的目标形状: {self.shape!r}")
-        if self.half_w_px <= 5.0 or self.half_h_px <= 5.0:
+        for name, value in (
+            ("offset_x_px", self.offset_x_px),
+            ("offset_y_px", self.offset_y_px),
+            ("half_w_px", self.half_w_px),
+            ("half_h_px", self.half_h_px),
+            ("edge_blur_px", self.edge_blur_px),
+        ):
+            try:
+                finite = math.isfinite(float(value))
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{name} 必须为有限数值: {value!r}") from exc
+            if not finite:
+                raise ValueError(f"{name} 必须为有限数值: {value!r}")
+        if float(self.edge_blur_px) < 0.0:
+            raise ValueError("edge_blur_px 不得为负")
+        if float(self.half_w_px) <= 5.0 or float(self.half_h_px) <= 5.0:
             raise ValueError("目标半宽/半高必须大于 5 px")
 
 
@@ -288,6 +326,371 @@ def separable_gaussian_blur_np(img: np.ndarray, sigma: float) -> np.ndarray:
     g1 /= float(g1.sum())
     tmp = convolve1d(arr, g1, axis=1, mode="constant", cval=0.0)
     return np.asarray(convolve1d(tmp, g1, axis=0, mode="constant", cval=0.0), dtype=np.float32)
+
+
+def _foreground(mask: np.ndarray) -> np.ndarray:
+    """把输入掩膜规约为严格二值前景。
+
+    仅接受二维 bool、整数 0/1、浮点精确 0/1；拒绝非有限值、非二值整数/浮点、
+    非二维输入与空前景。空前景在此处直接拒绝，后续不会再生成目标。
+    """
+    arr = np.asarray(mask)
+    if arr.ndim != 2:
+        raise ValueError("掩膜必须为二维数组")
+    if arr.dtype.kind not in "buif":
+        raise ValueError("掩膜必须为布尔、整数或浮点数组")
+    if not np.isfinite(arr).all():
+        raise ValueError("掩膜不得包含非有限值")
+    if arr.dtype.kind != "b" and not np.isin(arr, [0, 1]).all():
+        raise ValueError("掩膜仅允许 0/1 二值输入")
+    hard = arr != 0
+    if not hard.any():
+        raise ValueError("掩膜前景为空")
+    return hard
+
+
+def _mask_support_params(
+    *, edge_blur_px: float, core_ratio: float, min_component_radius_px: float,
+    min_hole_radius_px: float, max_hole_leakage: float,
+) -> tuple[float, float, float, float, float]:
+    """校验并归一化掩膜支持域参数，拒绝非有限值与越界阈值。"""
+
+    def _finite(name: str, value: Any) -> float:
+        try:
+            out = float(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{name} 必须为有限数值: {value!r}") from exc
+        if not math.isfinite(out):
+            raise ValueError(f"{name} 必须为有限数值: {value!r}")
+        return out
+
+    blur = _finite("edge_blur_px", edge_blur_px)
+    ratio = _finite("core_ratio", core_ratio)
+    min_comp = _finite("min_component_radius_px", min_component_radius_px)
+    min_hole = _finite("min_hole_radius_px", min_hole_radius_px)
+    max_leak = _finite("max_hole_leakage", max_hole_leakage)
+    if blur < 0.0 or min_comp < 0.0 or min_hole < 0.0:
+        raise ValueError("edge_blur_px 与可分辨半径下限不得为负")
+    if not 0.0 < ratio <= 1.0:
+        raise ValueError(f"core_ratio 必须在 (0, 1] 内: {ratio!r}")
+    if not 0.0 <= max_leak <= 1.0:
+        raise ValueError(f"max_hole_leakage 必须在 [0, 1] 内: {max_leak!r}")
+    return blur, ratio, min_comp, min_hole, max_leak
+
+
+@dataclass(frozen=True)
+class MaskGeometry:
+    """单轮掩膜几何上下文：连通分量、孔洞、距离/核心域与支持域统计。"""
+
+    hard: np.ndarray
+    labels: np.ndarray
+    background_labels: np.ndarray
+    core: np.ndarray
+    target_norm: np.ndarray
+    component_counts: np.ndarray
+    component_core_counts: np.ndarray
+    background_counts: np.ndarray
+    components: tuple[dict[str, Any], ...]
+    holes: tuple[dict[str, Any], ...]
+
+
+def _compute_mask_geometry(
+    hard: np.ndarray, *, edge_blur_px: float, core_ratio: float
+) -> MaskGeometry:
+    """一次性计算分量/孔洞/距离变换与支持域统计，避免逐分量整图 EDT。"""
+    structure = generate_binary_structure(2, 1)
+    labels, n_components = label(hard, structure=structure)
+    background_labels, n_background = label(~hard, structure=structure)
+    distance = distance_transform_edt(np.pad(hard, 1))[1:-1, 1:-1]
+    background_distance = distance_transform_edt(np.pad(~hard, 1))[1:-1, 1:-1]
+    core = distance >= (core_ratio * float(distance.max()))
+    image = separable_gaussian_blur_np(hard, edge_blur_px)
+    total = float(image.sum(dtype=np.float64))
+    if total <= 0.0:
+        raise ValueError("掩膜模糊后总强度必须为正")
+    target_norm = np.asarray(image / total, dtype=np.float32)
+    support = target_norm >= (0.15 * float(target_norm.max()))
+
+    flat_labels = labels.ravel()
+    comp_len = n_components + 1
+    counts = np.bincount(flat_labels, minlength=comp_len)
+    radii = np.zeros(comp_len, dtype=np.float64)
+    np.maximum.at(radii, flat_labels, distance.ravel())
+    core_counts = np.bincount(flat_labels, weights=core.ravel(), minlength=comp_len)
+    support_counts = np.bincount(flat_labels, weights=support.ravel(), minlength=comp_len)
+    components = tuple(
+        {"index": k, "pixels": int(counts[k]), "radius_px": float(radii[k]),
+         "core_coverage": float(core_counts[k] / counts[k]),
+         "support_coverage": float(support_counts[k] / counts[k])}
+        for k in range(1, comp_len)
+    )
+
+    flat_bg = background_labels.ravel()
+    bg_len = n_background + 1
+    bg_counts = np.bincount(flat_bg, minlength=bg_len)
+    bg_radii = np.zeros(bg_len, dtype=np.float64)
+    np.maximum.at(bg_radii, flat_bg, background_distance.ravel())
+    bg_support = np.bincount(flat_bg, weights=support.ravel(), minlength=bg_len)
+    edge_labels = set(np.unique(np.concatenate((
+        background_labels[0, :], background_labels[-1, :],
+        background_labels[:, 0], background_labels[:, -1],
+    ))).tolist())
+    holes = tuple(
+        {"index": k, "pixels": int(bg_counts[k]), "radius_px": float(bg_radii[k]),
+         "support_leakage": float(bg_support[k] / bg_counts[k])}
+        for k in range(1, bg_len) if k not in edge_labels
+    )
+    return MaskGeometry(
+        hard=hard, labels=labels, background_labels=background_labels, core=core,
+        target_norm=target_norm, component_counts=counts,
+        component_core_counts=core_counts, background_counts=bg_counts,
+        components=components, holes=holes,
+    )
+
+
+def _mask_support_evidence(
+    geometry: MaskGeometry, *, core_ratio: float, min_component_radius_px: float,
+    min_hole_radius_px: float, max_hole_leakage: float,
+) -> dict[str, Any]:
+    """核对连通分量覆盖与孔洞泄漏，输出可复核证据；不合格时给出原因。"""
+    reasons: list[str] = []
+    components = [dict(stats) for stats in geometry.components]
+    for stats in components:
+        k, radius = stats["index"], stats["radius_px"]
+        if radius < min_component_radius_px:
+            reasons.append(
+                f"连通分量 {k} 有效半径 {radius:.1f}px 小于可分辨下限 "
+                f"{min_component_radius_px:.1f}px")
+        core_cov, support_cov = stats["core_coverage"], stats["support_coverage"]
+        if core_cov <= 0.0 or support_cov <= 0.0:
+            reasons.append(
+                f"连通分量 {k} 在支持域/核心域无覆盖"
+                f"（core={core_cov:.3f}, support={support_cov:.3f})")
+    holes = [dict(stats) for stats in geometry.holes]
+    for stats in holes:
+        k, radius, leakage = stats["index"], stats["radius_px"], stats["support_leakage"]
+        if radius < min_hole_radius_px:
+            reasons.append(
+                f"孔洞 {k} 有效半径 {radius:.1f}px 小于可分辨下限 {min_hole_radius_px:.1f}px")
+        if leakage > max_hole_leakage:
+            reasons.append(f"孔洞 {k} 支持域泄漏 {leakage:.2f} 超过上限 {max_hole_leakage:.2f}")
+    return {"ok": not reasons, "reasons": reasons, "components": components, "holes": holes,
+            "core_ratio": float(core_ratio), "blur_margin_px": ROI_BLUR_MARGIN_PX}
+
+
+def _field_gate(
+    components: list[dict[str, Any]],
+    min_core_coverage: float,
+    min_support_coverage: float,
+) -> dict[str, Any]:
+    """独立的实测覆盖下限门：逐分量核对核心/支持覆盖，不修改原几何门。"""
+    reasons: list[str] = []
+    for stats in components:
+        k = stats["index"]
+        core_cov = float(stats.get("measured_core_coverage", 0.0))
+        supp_cov = float(stats.get("measured_support_coverage", 0.0))
+        if core_cov < min_core_coverage:
+            reasons.append(
+                f"连通分量 {k} 实测核心覆盖 {core_cov:.3f} 低于下限 {min_core_coverage:.2f}")
+        if supp_cov < min_support_coverage:
+            reasons.append(
+                f"连通分量 {k} 实测支持域覆盖 {supp_cov:.3f} 低于下限 {min_support_coverage:.2f}")
+    return {
+        "field_ok": not reasons,
+        "field_reasons": reasons,
+        "min_measured_core_coverage": min_core_coverage,
+        "min_measured_support_coverage": min_support_coverage,
+    }
+
+
+def analyze_mask_support(
+    mask: np.ndarray, *, edge_blur_px: float = 4.0, core_ratio: float = 0.25,
+    min_component_radius_px: float = MIN_MASK_COMPONENT_RADIUS_PX,
+    min_hole_radius_px: float = MIN_MASK_HOLE_RADIUS_PX,
+    max_hole_leakage: float = MAX_MASK_HOLE_LEAKAGE,
+) -> dict[str, Any]:
+    """评估任意掩膜的可分辨支持域，返回证据；仅做校验，不生成目标。"""
+    hard = _foreground(mask)
+    blur, ratio, min_comp, min_hole, max_leak = _mask_support_params(
+        edge_blur_px=edge_blur_px, core_ratio=core_ratio,
+        min_component_radius_px=min_component_radius_px,
+        min_hole_radius_px=min_hole_radius_px, max_hole_leakage=max_hole_leakage)
+    geometry = _compute_mask_geometry(hard, edge_blur_px=blur, core_ratio=ratio)
+    evidence = _mask_support_evidence(
+        geometry, core_ratio=ratio, min_component_radius_px=min_comp,
+        min_hole_radius_px=min_hole, max_hole_leakage=max_leak)
+    # 干跑无实测帧，仍完整执行同一套 EDT 几何，并声明执行期将套用的实测覆盖下限。
+    # ``field_ok`` 在干跑阶段恒为 None（未测），执行期由 ``evaluate_mask_support`` 判定。
+    evidence.update(
+        field_ok=None,
+        field_reasons=["干跑未采集实测帧，实测覆盖下限在采集后判定"],
+        min_measured_core_coverage=MIN_MEASURED_CORE_COVERAGE,
+        min_measured_support_coverage=MIN_MEASURED_SUPPORT_COVERAGE,
+        geometry_checked=True,
+    )
+    return evidence
+
+
+def _checked_geometry(
+    hard: np.ndarray, geometry: MaskGeometry | None,
+    *, edge_blur_px: float, core_ratio: float,
+) -> MaskGeometry:
+    if geometry is None:
+        return _compute_mask_geometry(hard, edge_blur_px=edge_blur_px, core_ratio=core_ratio)
+    if not isinstance(geometry, MaskGeometry):
+        raise ValueError("geometry 必须为 MaskGeometry 或 None")
+    if geometry.hard.shape != hard.shape or not np.array_equal(geometry.hard, hard):
+        raise ValueError("geometry 与掩膜尺寸或内容不一致")
+    return geometry
+
+
+def evaluate_mask_support(
+    mask: np.ndarray, frame: np.ndarray, geometry: MaskGeometry | None = None, *,
+    edge_blur_px: float = 4.0, core_ratio: float = 0.25,
+    min_component_radius_px: float = MIN_MASK_COMPONENT_RADIUS_PX,
+    min_hole_radius_px: float = MIN_MASK_HOLE_RADIUS_PX,
+    max_hole_leakage: float = MAX_MASK_HOLE_LEAKAGE,
+    min_core_coverage: float = MIN_MEASURED_CORE_COVERAGE,
+    min_support_coverage: float = MIN_MEASURED_SUPPORT_COVERAGE,
+) -> dict[str, Any]:
+    """结合实测 ROI 帧核对每分量覆盖与孔洞泄漏；不传 geometry 时重算，传入单轮几何复用。
+
+    ``ok``/``reasons`` 保持原几何 + 实测覆盖大于零的判据不变；``field_ok``/
+    ``field_reasons`` 是独立新增的实测覆盖下限门，退回原门不依赖它。
+    """
+    hard = _foreground(mask)
+    blur, ratio, min_comp, min_hole, max_leak = _mask_support_params(
+        edge_blur_px=edge_blur_px, core_ratio=core_ratio,
+        min_component_radius_px=min_component_radius_px,
+        min_hole_radius_px=min_hole_radius_px, max_hole_leakage=max_hole_leakage)
+    min_core_cov = float(min_core_coverage)
+    min_supp_cov = float(min_support_coverage)
+    if not (math.isfinite(min_core_cov) and math.isfinite(min_supp_cov)):
+        raise ValueError("实测覆盖下限必须为有限数值")
+    if not 0.0 < min_core_cov <= 1.0 or not 0.0 < min_supp_cov <= 1.0:
+        raise ValueError("实测覆盖下限必须在 (0, 1] 内")
+    frame_arr = np.asarray(frame)
+    if frame_arr.ndim != 2:
+        raise ValueError("实测帧必须为二维数组")
+    if frame_arr.shape != hard.shape:
+        raise ValueError(f"实测帧尺寸 {frame_arr.shape} 与掩膜尺寸 {hard.shape} 不一致")
+    if frame_arr.dtype.kind not in "buif":
+        raise ValueError("实测帧必须为布尔、整数或浮点数组")
+    if not np.isfinite(frame_arr).all():
+        raise ValueError("实测帧不得包含非有限值")
+
+    frame_f = frame_arr.astype(np.float32, copy=False)
+    bg, sigma = roi_border_bg_stats(frame_f)
+    excess = np.maximum(frame_f - np.float32(bg), np.float32(0.0))
+    peak_excess = float(excess.max())
+    measured_reasons: list[str] = []
+    if peak_excess <= 0.0:
+        measured_support = np.zeros(hard.shape, dtype=bool)
+        measured_reasons.append("实测帧无有效离轴信号")
+    else:
+        measured_support = excess >= np.float32(0.15 * peak_excess)
+
+    geometry = _checked_geometry(hard, geometry, edge_blur_px=blur, core_ratio=ratio)
+    base = _mask_support_evidence(
+        geometry, core_ratio=ratio, min_component_radius_px=min_comp,
+        min_hole_radius_px=min_hole, max_hole_leakage=max_leak)
+    reasons = list(base["reasons"]) + measured_reasons
+
+    flat_labels = geometry.labels.ravel()
+    measured_counts = np.bincount(
+        flat_labels, weights=measured_support.ravel(), minlength=geometry.component_counts.size)
+    covered_core = np.bincount(
+        flat_labels, weights=(geometry.core & measured_support).ravel(),
+        minlength=geometry.component_core_counts.size)
+    components: list[dict[str, Any]] = []
+    for raw in base["components"]:
+        k = raw["index"]
+        core_pixels = int(geometry.component_core_counts[k])
+        core_cov = float(covered_core[k] / core_pixels) if core_pixels > 0 else 0.0
+        pixels = int(geometry.component_counts[k])
+        support_cov = float(measured_counts[k] / pixels) if pixels > 0 else 0.0
+        components.append(
+            dict(raw, measured_core_coverage=core_cov, measured_support_coverage=support_cov))
+        if core_cov <= 0.0 or support_cov <= 0.0:
+            reasons.append(
+                f"连通分量 {k} 实测覆盖不足"
+                f"（core={core_cov:.3f}, support={support_cov:.3f})")
+
+    flat_bg = geometry.background_labels.ravel()
+    bg_measured = np.bincount(
+        flat_bg, weights=measured_support.ravel(), minlength=geometry.background_counts.size)
+    holes: list[dict[str, Any]] = []
+    for raw in base["holes"]:
+        k = raw["index"]
+        hole_pixels = int(geometry.background_counts[k])
+        leakage = float(bg_measured[k] / hole_pixels) if hole_pixels > 0 else 0.0
+        holes.append(dict(raw, measured_support_leakage=leakage))
+        if leakage > max_leak:
+            reasons.append(f"孔洞 {k} 实测支持域泄漏 {leakage:.2f} 超过上限 {max_leak:.2f}")
+
+    return {"ok": not reasons, "reasons": reasons, "components": components, "holes": holes,
+            "core_ratio": ratio, "blur_margin_px": ROI_BLUR_MARGIN_PX,
+            "bg_median": float(bg), "bg_sigma": float(sigma), "peak_excess": peak_excess,
+            **_field_gate(components, min_core_cov, min_supp_cov)}
+
+
+def mask_bbox_spec(mask: np.ndarray) -> TargetSpec:
+    """由掩膜前景最小外接矩形构造 ``rect`` 目标规格。"""
+    hard = _foreground(mask)
+    y, x = np.nonzero(hard)
+    h, w = hard.shape
+    return TargetSpec(
+        shape="rect",
+        offset_x_px=float(x.min() + x.max() - w) / 2,
+        offset_y_px=float(y.min() + y.max() - h) / 2,
+        half_w_px=max(6.0, float(np.ptp(x) + 1) / 2),
+        half_h_px=max(6.0, float(np.ptp(y) + 1) / 2),
+    )
+
+
+def build_mask_target_masks_with_evidence(
+    mask: np.ndarray,
+    *,
+    edge_blur_px: float = 4.0,
+    core_ratio: float = 0.25,
+    min_component_radius_px: float = MIN_MASK_COMPONENT_RADIUS_PX,
+    min_hole_radius_px: float = MIN_MASK_HOLE_RADIUS_PX,
+    max_hole_leakage: float = MAX_MASK_HOLE_LEAKAGE,
+) -> tuple[np.ndarray, np.ndarray, dict[str, Any], MaskGeometry]:
+    """由任意掩膜生成归一化目标、核心掩膜、支持域证据与单轮几何上下文。"""
+    hard = _foreground(mask)
+    blur, ratio, min_comp, min_hole, max_leak = _mask_support_params(
+        edge_blur_px=edge_blur_px, core_ratio=core_ratio,
+        min_component_radius_px=min_component_radius_px,
+        min_hole_radius_px=min_hole_radius_px, max_hole_leakage=max_hole_leakage)
+    geometry = _compute_mask_geometry(hard, edge_blur_px=blur, core_ratio=ratio)
+    evidence = _mask_support_evidence(
+        geometry, core_ratio=ratio, min_component_radius_px=min_comp,
+        min_hole_radius_px=min_hole, max_hole_leakage=max_leak)
+    if not evidence["ok"]:
+        raise ValueError("掩膜支持域不可分辨: " + "; ".join(evidence["reasons"]))
+    return geometry.target_norm.copy(), geometry.core.copy(), evidence, geometry
+
+
+def build_mask_target_masks(
+    mask: np.ndarray,
+    *,
+    edge_blur_px: float = 4.0,
+    core_ratio: float = 0.25,
+    min_component_radius_px: float = MIN_MASK_COMPONENT_RADIUS_PX,
+    min_hole_radius_px: float = MIN_MASK_HOLE_RADIUS_PX,
+    max_hole_leakage: float = MAX_MASK_HOLE_LEAKAGE,
+) -> tuple[np.ndarray, np.ndarray]:
+    """由任意掩膜生成归一化平滑目标与核心掩膜，并在输入阶段拒绝不可分辨支持域。"""
+    target_norm, core, _evidence, _geometry = build_mask_target_masks_with_evidence(
+        mask,
+        edge_blur_px=edge_blur_px,
+        core_ratio=core_ratio,
+        min_component_radius_px=min_component_radius_px,
+        min_hole_radius_px=min_hole_radius_px,
+        max_hole_leakage=max_hole_leakage,
+    )
+    return target_norm, core
 
 
 def build_target_mask(

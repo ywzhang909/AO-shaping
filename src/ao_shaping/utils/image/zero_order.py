@@ -122,11 +122,11 @@ def _intensity_centroid(weights: np.ndarray) -> tuple[float, float] | None:
 
 def _round_center(
     center: tuple[float, float] | None, fallback: tuple[int, int]
-) -> tuple[int, int]:
-    """浮点中心四舍五入为整数像素; ``None`` 时返回 ``fallback``。"""
+) -> tuple[float, float]:
+    """浮点中心四舍五入为整数像素（仍作 float 返回，避免 dtype 混用）; ``None`` 时返回 ``fallback``。"""
     if center is None:
-        return fallback
-    return (int(round(center[0])), int(round(center[1])))
+        return (float(fallback[0]), float(fallback[1]))
+    return (float(round(center[0])), float(round(center[1])))
 
 
 def zero_order_center_by_method(
@@ -137,7 +137,7 @@ def zero_order_center_by_method(
     despike_k: int = 1,
     expected_xy: tuple[float, float] | None = None,
     target_order: int | None = None,
-) -> tuple[int, int]:
+) -> tuple[float, float]:
     """按 ``method`` 取 0 级光斑中心, 默认椭圆中心。
 
     ``beam_metrics.zero_order_center`` 的 argmax 锚定在杂散光下最稳, 但它把
