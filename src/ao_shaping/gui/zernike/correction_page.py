@@ -427,10 +427,12 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             self._append_log("参数无效：" + "；".join(errors))
             QMessageBox.warning(self, "参数无效", "\n".join(errors))
             return
+        target = cfg.target_zernike if cfg.stage in ("closed", "all") else ""
+        prompt = f"目标波前（DLL编号，λ）：{target}\n" if target else ""
         answer = QMessageBox.question(
             self,
             "确认占用 SLM 与 WFS",
-            "将打开 SLM 与 WFS 并下发相位以运行所选阶段。是否继续？",
+            prompt + "将打开 SLM 与 WFS 并下发相位以运行所选阶段。是否继续？",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )

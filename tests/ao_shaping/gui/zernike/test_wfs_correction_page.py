@@ -1014,3 +1014,34 @@ def test_auto_exposure_failure_is_reported(
     finally:
         page.close()
         app.processEvents()
+
+
+def test_target_wavefront_with_saved_matrix(app: QApplication, tmp_path: Path) -> None:
+    from ao_shaping.gui.zernike.correction_config import parse_target_zernike
+
+    _write_page_matrix(tmp_path)
+    page = cp.WFSCorrectionPage(matrix_root=tmp_path)
+    try:
+        assert parse_target_zernike(page.config_from_controls().target_zernike) is None
+        page.target_edit.setText("4=0.1， 5=-0.05,66=0.03")
+        page.matrix_combo.setCurrentIndex(1)
+        assert page.target_edit.isEnabled()
+        cfg = page.config_from_controls()
+        assert not cfg.validate()
+        target = parse_target_zernike(cfg.target_zernike)
+        assert target and target[:5] == (0, 0, 0, 0.1, -0.05) and target[-1] == 0.03
+        result = cp.CorrectionRunResult(
+            ok=True,
+            stage="closed",
+            summary={"before_target_error": 0.3, "after_target_error": 0.02},
+        )
+        page._apply_result(result)
+        assert page._result_labels["目标误差"].text() == "0.3000 → 0.0200 λ"
+        page.target_clear_btn.click()
+        assert page.config_from_controls().target_zernike == ""
+        assert parse_target_zernike("4=0") is None
+        for invalid in ("1=1", "67=1", "2=nan", "2=inf", "2=0,2=1", "4"):
+            page.target_edit.setText(invalid)
+            assert page.config_from_controls().validate()
+    finally:
+        page.close()

@@ -75,6 +75,26 @@ def _safe_float_csv(text: str) -> list[float]:
         return []
 
 
+def parse_target_zernike(text: str) -> tuple[float, ...] | None:
+    """按WFS DLL编号解析目标（λ），全零沿用整平流程。"""
+    coefficients = [0.0] * 66
+    seen: set[int] = set()
+    for pair in text.replace("，", ",").split(",") if text.strip() else ():
+        key, _, value = pair.partition("=")
+        try:
+            mode = int(key)
+            amplitude = float(value)
+        except ValueError as exc:
+            raise ValueError("目标系数请按编号=系数填写，例如4=0.1,5=-0.05") from exc
+        if not 2 <= mode <= 66:
+            raise ValueError("目标编号须为2–66，第1项整体相位不可控")
+        if mode in seen or not math.isfinite(amplitude):
+            raise ValueError(f"目标第{mode}项重复或系数非有限数")
+        seen.add(mode)
+        coefficients[mode - 1] = amplitude
+    return tuple(coefficients) if any(coefficients) else None
+
+
 @dataclass(frozen=True, slots=True)
 class CorrectionRunConfig:
     """一次 WFS 校正 SLM 流程的完整参数（对应工具命令参数）。
@@ -114,10 +134,16 @@ class CorrectionRunConfig:
     export_dir: str = str(DEFAULT_EXPORT_DIR)
     output_dir: str = str(DEFAULT_OUTPUT_DIR)
     matrix_shift: tuple[int, int] | None = None
+    target_zernike: str = ""
 
     def validate(self) -> list[str]:
         """返回参数错误列表；为空表示可运行。"""
         errors: list[str] = []
+        if self.stage in ("all", "closed"):
+            try:
+                parse_target_zernike(self.target_zernike)
+            except ValueError as exc:
+                errors.append(str(exc))
         if self.stage not in STAGE_LABELS:
             errors.append(f"未知阶段：{self.stage}")
         if self.slm_number < 1:
@@ -359,12 +385,20 @@ def format_result_summary(result: CorrectionRunResult) -> list[tuple[str, str]]:
             )
     if result.matrix is not None:
         rows.append(("条件数", format_condition_number(result.matrix)))
+    if "after_target_error" in summary:
+        rows.append(
+            (
+                "目标误差",
+                f"{summary['before_target_error']:.4f} → {summary['after_target_error']:.4f} λ",
+            )
+        )
     if "before_rms" in summary:
         before = float(summary.get("before_rms", float("nan")))
         after = float(summary.get("after_rms", float("nan")))
         pct = summary.get("improvement_pct")
         pct_text = f"{float(pct):.1f}%" if pct is not None else "—"
-        rows.append(("RMS 前 → 后", f"{before:.4f} → {after:.4f} λ（{pct_text}）"))
+        suffix = "" if "after_target_error" in summary else f"（{pct_text}）"
+        rows.append(("RMS 前 → 后", f"{before:.4f} → {after:.4f} λ{suffix}"))
         rows.append(
             (
                 "最佳轮次",

@@ -218,3 +218,75 @@ def test_restore_correction_sets_shift_before_display(
     checks = list((tmp_path / "out").glob("restore_check_*.json"))
     assert len(checks) == 1
     assert json.loads(checks[0].read_text(encoding="utf-8"))["wavefront_stats"]["rms"] == 0.2
+
+
+def test_target_tracking_prefers_low_error_over_flat_wavefront(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    modes = [2, 3, 4, 5]
+    matrix = np.eye(66, len(modes), k=-1)
+    target = np.zeros(66)
+    target[3:5] = [0.2, -0.1]
+    applied = _linear_bench(monkeypatch, matrix, np.zeros(66), modes)
+    result = zc.closed_loop_correct(
+        _FakeSLM(),
+        _FakeWFS(),
+        object(),
+        matrix,
+        modes,
+        300.0,
+        n_avg=1,
+        extra_sleep=0.0,
+        n_iter=4,
+        gain=0.8,
+        target_lam=tuple(target),
+    )
+    assert result["after_rms"] > result["before_rms"] == 0.0
+    assert result["after_target_error"] < 0.002 * result["before_target_error"]
+    assert result["target_lam"] == target.tolist()
+    assert result["best_iter"] == 4
+    assert result["history"][0]["target_error"] == pytest.approx(np.linalg.norm(target))
+    np.testing.assert_allclose(applied[0], [0, 0, 0.16, -0.08], atol=1e-9)
+    np.testing.assert_allclose(result["w_after"], target, atol=0.0002)
+
+
+def test_target_grid_selects_closest_wavefront(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from unittest.mock import Mock
+
+    from ao_shaping.gui.zernike.correction_config import CorrectionRunConfig
+    from ao_shaping.gui.zernike.correction_flow import run_correction_flow
+    from ao_shaping.tools.zernike import common
+
+    slm = Mock(shift_x=0, shift_y=0)
+    slm.get_wavelength_info.return_value = (1064, 951)
+    wfs = Mock(exposure_time=4.0)
+    wfs.optimize_pupil.return_value = (0, 0, 1, 1)
+    monkeypatch.setattr(common, "collect_device_info", lambda *args: {})
+    monkeypatch.setattr(common, "show_phase", Mock())
+    monkeypatch.setattr(common, "make_phase", Mock(return_value=np.zeros((4, 4))))
+    modes = list(range(2, 16))
+    matrix = np.eye(66, len(modes), k=-1)
+    _linear_bench(monkeypatch, matrix, np.zeros(66), modes)
+    slm.display_data.side_effect = lambda _: zc.make_phase(None, {}, 300.0)
+    cfg = CorrectionRunConfig(
+        stage="closed",
+        output_dir=str(tmp_path),
+        mask_threshold=0,
+        target_zernike="5=0.1",
+        gain_grid="0.9,0.1",
+        n_iter=1,
+        export_correction=False,
+        save_phase=False,
+    )
+    result = run_correction_flow(
+        cfg,
+        device_factory=lambda _: (slm, wfs, object()),
+        prior_matrix=matrix,
+        prior_radius=300.0,
+    )
+    assert result.ok, result.error
+    assert result.report["closed_loop"]["gain"] == 0.9
+    assert result.summary["after_target_error"] == pytest.approx(0.0055)
+    assert result.report["closed_loop"]["target_lam"][4] == 0.1

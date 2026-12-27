@@ -48,9 +48,10 @@ _ROW_TIPS: dict[str, str] = {
     "响应矩阵": "响应矩阵行列数、统一矩阵半径与扫描阶段被剔除的测量点数。",
     "条件数": "所选响应矩阵的有效条件数（仅统计非零列，最大与最小奇异值之比）："
     "越小矩阵越易求逆；过大时闭环对测量噪声与模式串扰更敏感。",
-    "RMS 前 → 后": "闭环校正前基线与最佳迭代的残余波前 RMS（λ），括号内为相对改善百分比。",
-    "最佳轮次": "最佳残余 RMS 所在的迭代轮次与设定的最大迭代轮数之比。",
+    "RMS 前 → 后": "闭环校正前基线与最佳迭代的残余波前 RMS（λ），平面整平时括号内为相对改善百分比。",
+    "最佳轮次": "非零目标按系数误差最小选择最佳轮次，平面整平按实测RMS最小选择。",
     "残余 PV": "最佳迭代轮次的残余波前峰谷值（λ）。",
+    "目标误差": "闭环结束时的 Zernike 系数与目标系数之差在非 piston 项（DLL 2..66，单位 λ）上的 L2 范数；未指定的目标项按 0 计入，平面整平时此行留空。实测残余波前 RMS 仍见「RMS 前 → 后」一行。",
     "矫正系数": "最佳迭代下非零的 Zernike 矫正系数项数（DLL 顺序，单位 λ）。",
     "复原口径": "一键复原时使用的 SLM 编号、工作波长与 Zernike 半径（来自 sidecar）。",
     "相位范围": "复原 CSV 中弧度相位的最小值与最大值。",
@@ -557,9 +558,40 @@ class CorrectionControlsMixin:
         closed_group = self._group(
             "闭环校正",
             "闭环按复用或新扫描的响应矩阵迭代更新 Zernike 系数并重测残差；"
-            "增益列表多组时依次运行并取残余 RMS 最小者。",
+            "多组增益按目标误差择优，平面整平按实测RMS择优；"
+            "可设置目标波前系数，留空表示平面整平。",
         )
         closed_form = QFormLayout(closed_group)
+        target_tip = (
+            "目标波前 Zernike 系数（单位 λ），格式如 4=0.1, 5=-0.05：每项写"
+            "「项号=系数」，项号按 DLL 顺序取 2..66（2、3为倾斜，5为离焦），"
+            "未列出的项按 0 处理，留空表示平面整平。目标能否达到取决于所选"
+            "响应矩阵与光路，不保证收敛。"
+        )
+        self.target_edit = self._line_edit(
+            "",
+            target_tip,
+            placeholder="DLL编号=系数(λ)，如 5=0.1",
+        )
+        self.target_clear_btn = QPushButton("清零", closed_group)
+        self.target_clear_btn.setToolTip(
+            "清空目标系数输入框，恢复为未指定目标（全部系数按 0 处理）。"
+        )
+        self.target_clear_btn.clicked.connect(
+            lambda _checked=False: self.target_edit.clear()
+        )
+        self._editors.append(self.target_clear_btn)
+        target_row = QWidget(closed_group)
+        target_row_layout = QHBoxLayout(target_row)
+        target_row_layout.setContentsMargins(0, 0, 0, 0)
+        target_row_layout.setSpacing(6)
+        target_row_layout.addWidget(self.target_edit, 1)
+        target_row_layout.addWidget(self.target_clear_btn, 0)
+        target_row.setToolTip(target_tip)
+        closed_form.addRow(
+            self._label("目标波前", target_tip),
+            target_row,
+        )
         self.n_iter_spin = self._int_spin(
             1,
             20,
@@ -599,7 +631,7 @@ class CorrectionControlsMixin:
         self.gain_grid_edit = self._line_edit(
             defaults.gain_grid,
             "闭环增益择优列表（逗号分隔）；留空只用上方单值增益。"
-            "多组依次运行并取最佳残余 RMS。",
+            "非零目标按系数误差择优，平面整平按实测RMS择优。",
         )
         closed_form.addRow(
             self._label("增益列表", "闭环增益择优列表（逗号分隔），留空用单值增益。"),
@@ -815,6 +847,7 @@ class CorrectionControlsMixin:
             leak=float(self.leak_spin.value()),
             gain_grid=self.gain_grid_edit.text().strip(),
             leak_grid=self.leak_grid_edit.text().strip(),
+            target_zernike=self.target_edit.text().strip(),
             flat_rms_tol=float(self.flat_tol_spin.value()),
             quick=bool(self.quick_check.isChecked()),
             save_phase=bool(self.save_phase_check.isChecked()),

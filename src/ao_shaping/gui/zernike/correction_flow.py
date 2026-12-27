@@ -26,6 +26,7 @@ from ao_shaping.gui.zernike.correction_config import (
     CorrectionRunConfig,
     CorrectionRunResult,
     _parse_float_csv,
+    parse_target_zernike,
 )
 
 
@@ -447,6 +448,8 @@ def _execute_correction_flow(
                     cfg.leak_grid, field_name="保持因子择优列表"
                 ) or [cfg.leak]
                 combos = [(g, lk) for g in gains for lk in leaks]
+                target = parse_target_zernike(cfg.target_zernike)
+                score_key = "after_target_error" if target else "after_rms"
                 grid: list[dict[str, Any]] = []
                 best: dict[str, Any] | None = None
                 for gi, (g, lk) in enumerate(combos, 1):
@@ -473,6 +476,7 @@ def _execute_correction_flow(
                         leak=lk,
                         debug_dir=cl_dir,
                         save_phase=cfg.save_phase,
+                        **({"target_lam": target} if target else {}),
                     )
                     before = float(item["before_rms"])
                     after = float(item["after_rms"])
@@ -489,15 +493,26 @@ def _execute_correction_flow(
                             "improvement_pct": pct,
                         }
                     )
+                    change = "" if target else f"（{pct:.1f}%）"
                     emit(
                         f"闭环：增益 {g:g} / 保持因子 {lk:g} → RMS "
-                        f"{before:.4f} → {after:.4f} λ（{pct:.1f}%），"
+                        f"{before:.4f} → {after:.4f} λ{change}，"
                         f"最佳轮次 {int(item['best_iter'])}"
                     )
-                    if best is None or after < float(best["after_rms"]):
+                    if target:
+                        grid[-1]["after_target_error"] = item[score_key]
+                        emit(
+                            f"目标系数误差 {item['before_target_error']:.4f} → {item[score_key]:.4f} λ"
+                        )
+                    if best is None or item[score_key] < best[score_key]:
                         best = item
                 if best is None:
                     raise RuntimeError("闭环校正没有返回结果")
+                if target:
+                    summary.update(
+                        before_target_error=best["before_target_error"],
+                        after_target_error=best["after_target_error"],
+                    )
                 report["closed_loop_grid"] = grid
                 report["closed_loop"] = best
                 correction_coeffs = zc.coeffs_lam_from_result(best, modes)
@@ -506,7 +521,7 @@ def _execute_correction_flow(
                     for nm, v in correction_coeffs.items()
                     if abs(float(v)) > 1e-4
                 }
-                if coeffs_rad:
+                if coeffs_rad or target:
                     zcommon.show_phase(
                         slm,
                         zcommon.make_phase(ph, coeffs_rad, float(r_for_closed)),
@@ -525,6 +540,7 @@ def _execute_correction_flow(
                             slm_dev = {}
                         meta: dict[str, Any] = {
                             "purpose": "Zernike 模式法波前校正相位（SLM）",
+                            **({"target_lam": list(target)} if target else {}),
                             "device": dev,
                             "slm_serial": slm_dev.get("serial_number"),
                             "wavelength_nm": slm_dev.get("wavelength_nm"),

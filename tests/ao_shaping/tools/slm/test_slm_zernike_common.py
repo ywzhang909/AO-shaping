@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import json
+from types import SimpleNamespace
 from typing import Any, cast
 
 import numpy as np
 import pytest
 
+from ao_shaping.drivers.slm.santec.wavefront_correction import WavefrontCorrection
 from ao_shaping.tools.zernike.common import (
     added_tilt,
     collect_device_info,
     correction_artifact_name,
+    export_correction_csv,
     flat_gray,
+    gray_correction_csv_path,
     index_of,
     make_phase,
     measure_tilt_defocus,
@@ -126,6 +131,40 @@ def test_flat_gray_uses_direct_uint16_path() -> None:
     assert phase.shape == (1200, 1920)
     assert phase.dtype == np.uint16
     assert np.all(phase == 0)
+
+
+def test_export_correction_csv_writes_gui_loadable_gray_artifact(tmp_path) -> None:
+    slm = SimpleNamespace(
+        serial_number="abc",
+        wavelength=1064,
+        shift_x=95,
+        shift_y=-75,
+    )
+    phase = np.full((1200, 1920), np.pi / 2.0, dtype=np.float64)
+
+    csv_p, json_p = export_correction_csv(
+        cast(Any, slm),
+        phase,
+        {"zernike_radius_px": 500},
+        out_dir=tmp_path,
+        ts="20261226_170626",
+    )
+    gray_p = gray_correction_csv_path(csv_p)
+
+    assert csv_p.name == "slm_corr_abc_1064nm_shift95_-75_R500_20261226_170626.csv"
+    assert gray_p == tmp_path / "slm_corr_abc_1064nm_shift95_-75_R500_20261226_170626_gray10.csv"
+    sidecar = json.loads(json_p.read_text(encoding="utf-8"))
+    assert sidecar["csv_file"] == csv_p.name
+    assert sidecar["gray_csv_file"] == gray_p.name
+    assert sidecar["gray_max_grayscale"] == 1023
+    assert sidecar["gray_shift_included"] is False
+
+    gray = WavefrontCorrection.load_gray_from_csv(gray_p)
+    assert gray.shape == (1200, 1920)
+    assert gray.dtype == np.uint16
+    assert int(gray.min()) == 256 and int(gray.max()) == 256
+    recovered = WavefrontCorrection.csv_to_phase(gray_p)
+    assert float(recovered.mean()) == pytest.approx(np.pi / 2.0, abs=2e-3)
 
 
 def test_added_tilt_uses_waves_relative_to_baseline() -> None:

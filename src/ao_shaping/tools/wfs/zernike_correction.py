@@ -57,6 +57,7 @@ from ao_shaping.tools.zernike.common import (
     effective_cond,
     export_correction_csv,
     flat_gray,
+    gray_correction_csv_path,
     linearity_metrics,
     make_phase,
     measure_wavefront,
@@ -349,8 +350,9 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
                         gain: float = 0.8, leak: float = 1.0,
                         limit_amp: float = 3.0,
                         debug_dir: Path | None = None,
-                        save_phase: bool = False) -> dict[str, Any]:
-    """恢复内部参考 → 迭代 `c ← leak·c − gain·pinv(M)·w` → 逐轮测残差.
+                        save_phase: bool = False,
+                        target_lam: tuple[float, ...] | None = None) -> dict[str, Any]:
+    """恢复内部参考 → 迭代 `c ← leak·c − gain·pinv(M)·(w−target)` → 逐轮测残差.
 
     ``leak=1`` 为积分器 (累积上一次系数), ``leak<1`` 会使系数向 0 泄漏;
     闭环收敛需 ``leak=1`` 且 ``0 < gain < 2`` (leak=0 会来回振荡, 无法累积)。
@@ -364,6 +366,11 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
     ``wavefront.npy`` (波前图), ``metrics.json`` (RMS/PV/coeffs/统计);
     ``save_phase=True`` 额外存 ``phase_gray.npy`` (实际上屏 uint16 灰度图案)。
     """
+    # 非零目标按非piston系数差择优，整平仍按实测波前RMS择优。
+    target = np.zeros(matrix.shape[0]) if target_lam is None else np.asarray(target_lam, dtype=float)
+    if target.shape != (matrix.shape[0],) or not np.isfinite(target).all() or target[0] != 0:
+        raise ValueError("目标波前须与响应矩阵行数一致、系数有限且piston为零")
+    tracking = bool(target.any())
     click.echo("\n[3] 闭环反向矫正验证 (迭代 + 增益/泄漏)")
     wfs.set_ref_plane(custom=False)
     click.echo(f"   恢复内部参考: use_custom_ref={wfs.use_custom_ref}")
@@ -388,6 +395,8 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
                f"|w|={np.linalg.norm(w0):.4f}λ (piston 已置零)")
     history.append({"iter": 0, "rms": wf0[1]["rms"], "pv": wf0[1]["diff"],
                     "z_norm": float(np.linalg.norm(w0)), "w": w0})
+    if tracking:
+        history[0]["target_error"] = float(np.linalg.norm(w0 - target))
     if debug_dir is not None:
         d0 = debug_dir / "iter0_before"
         d0.mkdir(parents=True, exist_ok=True)
@@ -403,9 +412,10 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
     best = {"rms": wf0[1]["rms"], "pv": wf0[1]["diff"],
             "z_norm": float(np.linalg.norm(w0)), "model_ratio": float("nan"),
             "iter": 0, "coeffs": np.zeros(len(modes)), "w": w0.copy()}
+    best_score = history[0]["target_error"] if tracking else best["rms"]
     for it in range(1, n_iter + 1):
         w = history[-1]["w"]
-        c_total = leak * c_total - gain * (pinv @ w)
+        c_total = leak * c_total - gain * (pinv @ (w - target))
         c_total = np.clip(c_total, -limit_amp, limit_amp)
         coeffs = {nm_of(m): float(c_total[i]) for i, m in enumerate(modes)
                   if abs(c_total[i]) > 1e-4}
@@ -448,9 +458,11 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
         meas_norm = float(np.linalg.norm(wi))
         ratio = pred_norm / meas_norm if meas_norm > 0 else float("nan")
         flag = "" if 0.7 <= ratio <= 1.4 else "  <== 模型/实测不符, 检查单位/符号!"
+        progress = (f"目标误差 {np.linalg.norm(wi - target):.4f}λ" if tracking else
+                    f"改善 {100 * (1 - rms / wf0[1]['rms']):.1f}%" if wf0[1]["rms"] else "基线RMS为零")
         click.echo(f"   [iter {it}] RMS={rms:.4f}λ, PV={wf[1]['diff']:.4f}λ, "
                    f"|w|={np.linalg.norm(wi):.4f}λ  "
-                   f"(改善 {100 * (1 - rms / wf0[1]['rms']):.1f}%)")
+                   f"({progress})")
         click.echo(f"   [iter {it}] 模型自检: 预测|w|={pred_norm:.4f}λ vs "
                    f"实测{meas_norm:.4f}λ (比 {ratio:.2f}){flag}")
         if flag:
@@ -460,7 +472,12 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
                         "z_norm": float(np.linalg.norm(wi)),
                         "pred_z_norm": pred_norm, "model_ratio": ratio, "w": wi})
         c_prev = c_total.copy()
-        if rms < best["rms"]:
+        score = rms
+        if tracking:
+            score = float(np.linalg.norm(wi - target))
+            history[-1]["target_error"] = score
+        if score < best_score:
+            best_score = score
             best = {"rms": rms, "pv": wf[1]["diff"],
                     "z_norm": float(np.linalg.norm(wi)),
                     "model_ratio": ratio, "iter": it,
@@ -497,10 +514,18 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
         best["w"] = um_to_waves(z_best[1:])
         best["w"][0] = 0.0
         best["z_norm"] = float(np.linalg.norm(best["w"]))
+    improvement = ""
+    if not tracking and wf0[1]["rms"]:
+        improvement = f"({100 * (1 - best['rms'] / wf0[1]['rms']):.1f}%) "
     click.echo(f"   最佳: RMS {wf0[1]['rms']:.4f} → {best['rms']:.4f}λ "
-               f"({100 * (1 - best['rms'] / wf0[1]['rms']):.1f}%) "
+               f"{improvement}"
                f"[iter {best['iter']}, gain={gain}, leak={leak}]")
-    return {"before_rms": wf0[1]["rms"], "after_rms": best["rms"],
+    target_metrics = {}
+    if tracking:
+        target_metrics = {"target_lam": target.tolist(),
+                          "before_target_error": history[0]["target_error"],
+                          "after_target_error": float(np.linalg.norm(best["w"] - target))}
+    return {**target_metrics, "before_rms": wf0[1]["rms"], "after_rms": best["rms"],
             "before_pv": wf0[1]["diff"], "after_pv": best["pv"],
             "before_z_norm": float(np.linalg.norm(w0)),
             "after_z_norm": best["z_norm"],
@@ -941,13 +966,16 @@ def main(params: ZernikeCorrectionParams) -> int:
                             "reproduce": ("读取本 CSV 数据区为**弧度** → "
                                           "slm.set_shift(shift_x, shift_y) → "
                                           "slm.display_phase(phase_rad); "
-                                          "勿走 load_gray_from_csv/csv_to_phase (只接受灰度)"),
+                                          "GUI 加载请用同目录 *_gray10.csv (0..1023 灰度)"),
                         }
                         csv_p, json_p = export_correction_csv(
                             slm, phase_corr, meta, out_dir=params.export_dir, prefix="slm_corr")
+                        gray_p = gray_correction_csv_path(csv_p)
                         click.echo(f"[OK] 矫正相位已导出: {csv_p}")
+                        click.echo(f"[OK]   灰度CSV已导出: {gray_p}")
                         click.echo(f"[OK]   元数据 sidecar: {json_p}")
                         report["correction_export"] = {"csv": str(csv_p),
+                                                       "gray_csv": str(gray_p),
                                                        "json": str(json_p)}
 
         if not report.get("correction_export"):

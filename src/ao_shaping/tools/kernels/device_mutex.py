@@ -2182,6 +2182,58 @@ def _probe_main(argv: list[str]) -> int:
     return 0 if result.status == PROBE_IDLE else 1
 
 
-if __name__ == "__main__":
-    raise SystemExit(_probe_main(sys.argv[1:]))
+def _main(argv: list[str]) -> int:
+    """保护子命令的整个生命周期。空命令只试锁，退出后不保留锁。"""
+    import argparse
+    import math
 
+    if (
+        "--probe-devices" in argv
+        and "--check-only" not in argv
+        and "acquire" not in argv
+    ):
+        return _probe_main(argv)
+    parser = argparse.ArgumentParser(
+        description="设备互斥锁（不打开设备）。旧探针使用 --probe-devices"
+    )
+    parser.add_argument("--check-only", action="store_true", help="立即试锁并释放")
+    parser.add_argument(
+        "action",
+        choices=["acquire"],
+        nargs="?",
+        help="取得锁，执行 -- 后的命令，结束即释放",
+    )
+    parser.add_argument("--timeout", type=float, default=0, help="最长等锁秒数")
+    split = argv.index("--") if "--" in argv else len(argv)
+    args = parser.parse_args(argv[:split])
+    command = argv[split + 1 :]
+    if not (args.action or args.check_only) or (args.check_only and split < len(argv)):
+        parser.error("使用 --check-only 或 acquire [-- 命令及参数]")
+    if not math.isfinite(args.timeout) or args.timeout < 0:
+        parser.error("--timeout 必须为非负有限秒数")
+    lock = DeviceLock.default("bench")
+    if not lock.acquire(timeout=args.timeout):
+        print(
+            json.dumps({"acquired": False, "path": str(lock.path), "reason": "busy"}),
+            flush=True,
+        )
+        return 1
+    try:
+        print(
+            json.dumps(
+                {
+                    "acquired": True,
+                    "path": str(lock.path),
+                    "scope": "child_process" if command else "trial_only",
+                }
+            ),
+            flush=True,
+        )
+        return subprocess.run(command, check=False).returncode if command else 0
+    finally:
+        lock.release()
+        print(json.dumps({"released": True}), flush=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main(sys.argv[1:]))

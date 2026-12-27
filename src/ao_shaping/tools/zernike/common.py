@@ -326,15 +326,23 @@ def _jsonable(obj: Any) -> Any:
     return obj
 
 
+def gray_correction_csv_path(csv_path: str | Path) -> Path:
+    """由弧度制矫正 CSV 路径派生同目录下的 10 位灰度 CSV 路径."""
+    path = Path(csv_path)
+    return path.with_name(f"{path.stem}_gray10.csv")
+
+
 def export_correction_csv(slm: Santec, phase_rad: np.ndarray,
                           meta: dict[str, Any],
                           out_dir: str | Path = "data/slm_corrections",
                           ts: str | None = None,
                           prefix: str = "slm_corr") -> tuple[Path, Path]:
-    """用**驱动自带**的 `Santec.save_phase_to_csv` 导出矫正相位, 并写同名 sidecar JSON.
+    """用**驱动自带**的 `Santec.save_phase_to_csv` 导出弧度制矫正相位, 并同时
+    导出同相位的 10 位灰度 CSV (0..1023, 可由 GUI 直接加载), 再写同名 sidecar JSON.
 
-    文件名内嵌可复原信息 (见 :func:`correction_artifact_name`); sidecar ``.json``
-    记录完整元数据 (设备参数 / 矩阵 / 系数 / 半径 / shift / 残差), 便于复现与审计。
+    文件名内嵌可复原信息 (见 :func:`correction_artifact_name`); 灰度 CSV 与弧度
+    CSV 同目录同时间戳后缀 ``_gray10.csv``; sidecar ``.json`` 记录完整元数据
+    (设备参数 / 矩阵 / 系数 / 半径 / shift / 残差) 及两个 CSV 的文件名, 便于复现与审计。
 
     Args:
         slm: 已打开的 Santec 实例 (仅用于取序列号/波长/shift)
@@ -344,7 +352,7 @@ def export_correction_csv(slm: Santec, phase_rad: np.ndarray,
         ts / prefix: 传给 :func:`correction_artifact_name`
 
     Returns:
-        (csv_path, json_path)
+        (csv_path, json_path); 灰度 CSV 路径由 :func:`gray_correction_csv_path` 派生
     """
     import json as _json
     from datetime import datetime as _dt
@@ -364,11 +372,21 @@ def export_correction_csv(slm: Santec, phase_rad: np.ndarray,
     # 驱动自带导出 (弧度制 CSV, 保留 Y/X 行列索引)
     Santec.save_phase_to_csv(phase_rad, csv_path)
 
+    # 同一相位的 10 位灰度 CSV (0..1023), 供 GUI "从CSV加载相位" 直接加载。
+    # 不含 shift, 平移由驱动/界面在显示时应用; 满量程 2π = 1023。
+    gray_path = gray_correction_csv_path(csv_path)
+    save_driver_correction_csv(WavefrontCorrection.correction_gray_offsets(phase_rad), gray_path)
+
     sidecar = {
         "csv_file": name,
+        "gray_csv_file": gray_path.name,
         "exported_at": _dt.now().isoformat(),
         "phase_units": "radians (Santec.save_phase_to_csv 输出; 重新加载时按弧度读取, "
                        "勿走 load_gray_from_csv/csv_to_phase —— 那两者只接受 0..1023 灰度)",
+        "gray_units": "0..1023 10位灰度相位 (满量程 2π = 1023; 不含 shift; "
+                      "可直接经 load_gray_from_csv → csv_to_phase → display_phase 加载)",
+        "gray_max_grayscale": 1023,
+        "gray_shift_included": False,
         "phase_shape": list(np.asarray(phase_rad).shape),
         "phase_range_rad": [float(np.min(phase_rad)), float(np.max(phase_rad))],
         **meta,

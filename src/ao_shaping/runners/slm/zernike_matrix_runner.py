@@ -97,6 +97,7 @@ from ao_shaping.tools.zernike.common import (
     effective_cond,
     export_correction_csv,
     flat_gray,
+    gray_correction_csv_path,
     make_phase,
     measure_wavefront,
     measure_zernike,
@@ -1024,9 +1025,11 @@ def offline_correction_test(
     csv_p, json_p = export_correction_csv(
         slm, phase_corr, meta, out_dir=out_dir, prefix="slm_corr"
     )
+    gray_p = gray_correction_csv_path(csv_p)
     click.echo(f"  [OK] 矫正相位已导出: {csv_p}")
+    click.echo(f"  [OK]   灰度CSV已导出: {gray_p}")
     click.echo(f"  [OK]   元数据 sidecar: {json_p}")
-    summary["export"] = {"csv": str(csv_p), "json": str(json_p)}
+    summary["export"] = {"csv": str(csv_p), "gray_csv": str(gray_p), "json": str(json_p)}
 
     # 恢复平场, 交还干净状态
     slm.display_data(flat_gray())
