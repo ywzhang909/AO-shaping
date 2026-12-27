@@ -1,7 +1,7 @@
 # AO-Shaping 文档总索引
 
 > 本文件是 `docs/` 的**入口索引**：按主题分域，每个文件一句话说明"这里能查到什么"。
-> 共约 190 个 Markdown 文档（2026-12-20 复核：已扣掉迁往 `report/<domain>/logs/{daily,plans,archive}/` 的 129 份流水账，见文末「流水账（迁出）」）。历史盘点口径：2026-10-23 首版盘点，10-26 重钉 `spgd-square` 幽灵页删除后 147→146、补 `scripts/` 功能分类两份分析文档后 146→149；2026-10-29 `find docs -name '*.md' | wc -l` = 157；2026-10-30 新增 `multishape_campaign_ui` SRS/用户手册与 `streamlit_theme` 后 157→160；2026-11-29 `Path('docs').rglob('*.md')` = 246（含此后迁出的流水账）。新文档请在本索引登记后再提交。
+> 共 184 个 Markdown 文档（2026-12-25 复核：全库 `Path('docs').rglob('*.md')` 计数；已扣掉迁往 `report/<domain>/logs/{daily,plans,archive}/` 的流水账，见文末「流水账（迁出）」）。本轮同时清掉 6 条指向已迁出文件的失效行（`issues_report`、`自适应 SPGD`、`相差光路多方案`、`scripts_functional_classification`、`scripts_issue_body`、`dev/todo_archive`），迁出件改在 `report/software-infra/logs/daily/` 与 `report/beam-shaping/logs/daily/` 检索。历史盘点口径：2026-10-23 首版盘点，10-26 重钉 `spgd-square` 幽灵页删除后 147→146、补 `scripts/` 功能分类两份分析文档后 146→149；2026-10-29 = 157；2026-10-30 新增 `multishape_campaign_ui` SRS/用户手册与 `streamlit_theme` 后 157→160；2026-11-29 = 246（含此后迁出的流水账）。新文档请在本索引登记后再提交。
 >
 > 阅读路径建议：
 > 1. 第一次接触仓库 → `dev/call_graph_wiki/index.md`（调用图 + 逐函数手册，含全局调用图/类图）
@@ -23,7 +23,6 @@
 | `gui.md` | Streamlit GUI 总览，按设备域分包于 `src/ao_shaping/gui/` |
 | `sampling_assist_usage.md` | SLM 整形页「远场尺寸换算 → 采样光路」popover 的用户手册：`S_CCD = S·f_sample/f_main` 换算、五条可达性判据、操作步骤与界面截图（截图由 `scripts/slm/screenshot_sampling_assist.py` 无设备渲染） |
 | `hardware_drivers.md` | 硬件驱动清单（Thorlabs WFS / SLM / CCD / DM 各品牌支持矩阵） |
-| `issues_report.md` | 问题与故障排查记录 |
 | `ml_training.md` | ML 训练指南（`src/ml/` 可选依赖包：训练器/模型/指标，与硬件层解耦） |
 | `ml_hwdataset.md` | ML `src/ml/hwdataset/` 模块文档：硬件相位→相机图像 DataLoader 全节（语料实测/模块表/缓存/样本契约/不可回退结论/用法），外迁自 AGENTS.md |
 | `simulation.md` | 数字孪生仿真环境总览（无硬件测试） |
@@ -31,10 +30,14 @@
 | `zernike_usage.md` | 用户操作指南，开发规范见[模式编号与系数换算](dev/zernike_usage.md) |
 | `terminology_glossary.md` | **术语规范表**（唯一权威）：150+ 条口语→规范对照 + DO-NOT-TOUCH 保留清单 + T-60/T-61 新词登记 |
 | [GS预矫正与随机平行梯度下降两级整形](../report/papers/paper_gs_refine_experiment.md) | 论文草稿，v4.8（2026-10-29 修订） |
-| `自适应 SPGD 光束整形闭环：完整方案总结.md` | 自适应 SPGD 方案：PPO 可信域思想 + 均匀化复合目标 + 自适应权重 + 历史信息复用 |
-| `相差光路多方案整形对比实验方案_v1.0.md` | 相差光路多方案整形对比实验方案 v1.0：6 方案 × 7 档像差，效果（composite/PIB/CV）+ 效率（收敛帧数/墙钟/收益成本比/帕累托）双维度对比 + 每类像差绑定独立工程路线 |
-| `scripts_functional_classification.md` | `scripts/` 功能二级分类与复用分析报告（2026-10-26）：在设备域一级分类上补 11 类功能二级分类，识别跨脚本重复功能与可复用函数，给出契约测试驱动、可逆的重构方案（未改动代码）；全量映射见 `scripts_functional_map.json` |
-| `scripts_issue_body.md` | `[分析] scripts/ 功能分类报告` 的**可直接粘贴 issue 正文**（`2e8977f7`）：摘要 + 11 类二级分类表 + 重复功能清单，供在 GitHub 立项时直接粘贴 |
+
+## 光束整形（现行规范与方法学）
+
+| 文档 | 说明 |
+|---|---|
+| [整形测量现行标准](beam_shaping/unified_measurement_standard.md) | 整形测量统一口径（论文级骨架，替代已迁出的 `dev/unified_shaping_measurement_standard_20261201.md`） |
+| `beam_shaping/frame_stability_criterion.md` | 帧稳定性通用方法与统计量定义 |
+| [离轴光瞳门控动态闭环整形（WS-OPMPC）现行规范](beam_shaping/offaxis_pupil_gated_shaping.md) | 离轴 +1 级 ROI 动态整形的唯一现行入口：GUI/CLI 入口、参数契约（J、R_p、ROI、控制网格）、评价量与门禁、尺寸三类约束（默认档半宽 ≤120 px），CITL 机理与不可越界的推断，已验证程度（光瞳几何 C5b 未通过、动态阶段按全门口径未达标） |
 
 ## 文档体系重组（2026-12-06 方案与批准记录，历史快照）
 
@@ -42,8 +45,6 @@
 |---|---|
 | `../report/software-infra/logs/archive/reorg_plan_20261206.md` | **重组总方案**（历史快照，原文不改）：docs/dev / report / 流水账 / libs/skills 端到态、逐文件去向、provenance/CI 重写运行手册、运行时耦合红线、分阶段执行 |
 | `../report/software-infra/logs/archive/reorg_approval.md` | 重组批准记录（历史快照） |
-| [整形测量现行标准](beam_shaping/unified_measurement_standard.md) | 整形测量统一口径（论文级骨架，替代已迁出的 `dev/unified_shaping_measurement_standard_20261201.md`） |
-| `beam_shaping/frame_stability_criterion.md` | 帧稳定性通用方法与统计量定义 |
 | `logs/INDEX.md` | **重定向存根**：过程流水账已迁至 `report/<domain>/logs/{daily,plans,archive}/`，本文件只指向 `report/<domain>/logs/README.md` |
 
 ## CLI / 用户
@@ -56,8 +57,36 @@
 | `ci-environment-contract.md` | CI 容器对测试/脚本的外部文件保证集（`data/`、`libs/gxipy`、绝对路径；dry-run 自包含守卫与 `scripts/push_preflight.py` 的依据，#251） |
 | `dev/project_structure.md` | 项目包结构逐文件详解（外迁自根 AGENTS.md 的 `Project Structure`；根文档只留精简树 + 指向本文） |
 | `dev/extension_guide.md` | 二次开发与扩展指南：改动分层路由 + 最小模板（何时加新设备/算法/CLI，复用哪些 canonical 入口） |
-| `dev/todo_archive.md` | 已决事项档案（每条都是"一次决策的证据"，非变更日志） |
 | [2026年12月3日帧稳定性冻结判据](dev/frame_stability_criterion_frozen_20261203.md) | 仅适用于该批实验，保留原阈值与放行条件。 |
+
+## 工程治理、纪律与环境（dev/ 与根）
+
+| 文档 | 说明 |
+|---|---|
+| `dev/agent_entry_rules.md` | AI 工具入口须知：根 AGENTS.md 必读清单的索引（硬件与标定、判定口径、汇报写作、git 规程、报告发布、文档分域、知识图谱） |
+| `dev/agent_rules.md` | 规则细则：SLM 物理 2π 灰度与 1023 编码、渲染层降级等已确认决策 |
+| `dev/document_writing_rules.md` | 文档写入硬约束（12 条）：检索先行、`docs/` 收口、结论唯一来源、冻结判据不可静默修改、索引与溯源同步 |
+| `dev/agent_reference_index.md` | 参考入口汇总：脚本 / CLI / Zernike / 环境 / pytest / 门禁 |
+| `dev/hardware_discipline.md` | 设备纪律：占用 SLM / 相机 / 激光前后必须在回复中明确报告 |
+| `dev/engineering_discipline.md` | 工程纪律与质量门禁：先能跑 → 再正确 → 再优化，三段不跳 |
+| `dev/module_inventory.md` | 模块登记：包/函数放置（§WHERE TO LOOK）与逐模块口径，新增函数前必查 |
+| `dev/shared_worktree_git_playbook.md` | 共享工作树并行会话 git 规程：暂存 / 回滚前必读 |
+| `dev/knowledge_graph_rules.md` | graphify 知识图谱工作流：代码问题先 query 再 grep，改码后 update |
+| `dev/entry_points.md` | CLI 注册与未注册 runner 清单 |
+| `dev/scripts_conventions.md` | `scripts/` 一次性脚本约定：不做易用性优化、第二个消费者出现即迁入 `src/`、过期即删 |
+| `dev/continuous_shaping_contract_20261128.md` | 持续整形（矩形过渡）实现契约：GUI 与核心的唯一接口约定 |
+| `dev/gige_soft_trigger_bandwidth.md` | GigE 软件触发 `INCOMPLETE` 丢帧的带宽预算与分级应对（工程决策，不改驱动） |
+| `dev/dual_spot_fsm_logging.md` | `dual_spot_fsm` 日志约定（loguru 级别配置与环境变量） |
+| `dev/cuda_native_libs.md` | CUDA 原生库 import 期绑定硬规则与门禁（`AO_SKIP_CUBLAS_PRELOAD` 逃生开关） |
+| `dev/report_provenance.md` | 报告溯源登记与校验：`scripts/_common/provenance.py::REPORTS` 是唯一映射源 |
+| `dev/report_artifact.md` | 报告渲染为自包含 HTML 并发布为本机页面（源文件仍是唯一权威） |
+| `dev/report_asset_rules.md` | 报告资产归属与链接规则（一张图只属于一份报告） |
+| `dev/report_antipatterns.md` | `report/` 反模式清单 |
+| `dev/report_subdir_index.md` | `report/` 子目录索引与 docs/report 分工红线 |
+| `dev/plans/README.md` | 采集计划编写与议题绑定规则 |
+| `dev/plans/_TEMPLATE.md` | 采集计划模板 |
+| `environment.md` | 环境变量清单与 cuBLAS DLL 绑定实测表 |
+| `agents/issue-tracker.md` | GitHub issue 操作约定（`gh` CLI 创建 / 查看 / 更新） |
 
 ## 开发手册（call_graph_wiki）— 53 篇
 
@@ -96,7 +125,7 @@
 | `wfs/greedy_zernike.md` | 贪婪局部搜索（内部可选 SPGD/GA/PSO/SA/HC/RS/CEM/DE） |
 | `wfs/closed_loop.md` | 基于已存 Zernike 响应矩阵的闭环波前优化（回放矩阵，免实时测量） |
 
-## SLM 空间光调制器 — 21 篇
+## SLM 空间光调制器 — 22 篇
 
 | 文档 | 说明 |
 |---|---|
@@ -112,6 +141,7 @@
 | `slm/闭环光束整形_文献与优化建议_20261014.md` | 闭环整形文献×实验×优化建议（GS/SPGD/物理预测模型/freeform，24 条 DOI 已核实） |
 | `slm/slm_diagnose.md` | SLM+相机逐级硬件自检（2026-09 三步证据链固化） |
 | `slm/pre_run_characterization.md` | 实验系统开机表征指南（先量实验系统的必要性） |
+| `slm/slm_flatness_correction.md` | SLM 面型闭环整平与一键复原：`python -m ao_shaping.tools.wfs.zernike_correction` 的入口/参数/判据、产物目录、`--restore-from` 复原顺序，以及 2026-12-24 实测基线（0.8508→0.2559λ，未达 0.12λ 容差） |
 | `slm/slm_pattern_helper.md` | `PatternHelper` 相位图案生成工具类指南 |
 | `slm/slm_gui_manual.md` | `multi_slm_controller.py` Streamlit 前端页面手册 |
 | `slm/slm_gui_operation_map.md` | SLM 控制器操作路线图：27 个操作按时效（T0–T4）分类的界面重设计 (v1.0) |
@@ -125,6 +155,9 @@
 | 文件 | 说明 |
 |------|------|
 | `GUI/slm/transfer_desktop/transfer_desktop_user_manual.md` | 迁移学习闭环整形桌面页用户手册：启动、设备 / 目标 / 校验 / 运行 / 进度操作流程，附截图与形状结果图 |
+| `GUI/slm/static_shaping_page/static_shaping_page_user_manual.md` | 静态整形页用户手册（单次目标相位下发与远场检查） |
+| `GUI/mosquito_tracker/mosquito_tracker_user_manual.md` | 蚊虫识别监视桌面窗口用户手册（相机通道、场景背景、记录与回放） |
+| [离轴闭环页（控制台第 6 页）](beam_shaping/offaxis_pupil_gated_shaping.md) | 控制台 `python -m ao_shaping.gui.ccd.beam_quality` 的「离轴光瞳门控动态闭环整形（WS-OPMPC）」页：入口、参数、门禁与尺寸上限见该规范 §2–§5 |
 
 ## GUI 前端（Streamlit）— 21 篇
 
@@ -160,7 +193,7 @@
 | `miicam/` | 1 | MiiCam 相机：`agent_wiki.md`（核心概念）；驱动审查记录已归入[过程日志](../report/software-infra/logs/archive/miicam_driver_review.md) |
 | `thorlab-wfs/` | 1 | Thorlabs WFS Python SDK 驱动编写指南 |
 | `daheng/` | 4 | 大恒相机：Python 接口开发说明书、亮度调节、回调采集实战、曝光融合（exposure fusion，文献笔记） |
-| `miicam_simulation/` | 1 | `miicam_report.md` MiiCam 仿真报告（重复副本已清理，正式报告见 [`report/miicam_simulation`](../report/miicam_simulation/miicam_report.md)） |
+| `miicam_simulation/` | 1 | 已清空：`miicam_report.md` 正文在 `miicam/`，仿真报告副本见 [`report/miicam_simulation`](../report/miicam_simulation/miicam_report.md) |
 
 ## 快反镜（FSM）串口协议 — 1 篇
 

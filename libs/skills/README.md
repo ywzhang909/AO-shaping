@@ -20,6 +20,16 @@
 | [ao-offline-replay-gates](ao-offline-replay-gates/SKILL.md) 🆕 | 离线重判ABBA/run批次：冻结判据只读不改、bootstrap CI、三段式验收 |
 | [claim-statistics-discipline](claim-statistics-discipline/SKILL.md) 🆕 | 下任何对比/消融结论前：配对在变化轴上、报效应量非仅p、用R² 非PSNR、排漂移、留负结果 |
 
+## 汇报与表达
+| skill | 何时用 |
+|---|---|
+| [report-deck-authoring](report-deck-authoring/SKILL.md) 🆕 | 把 `report/` 证据做成学术化在线 Slides 汇报稿：版式规格、证据页骨架、术语与光学参数、回写安全、体检脚本 |
+
+## 汇报与表达
+| skill | 何时用 |
+|---|---|
+| [report-deck-authoring](report-deck-authoring/SKILL.md) 🆕 | 把 `report/` 证据做成学术化在线 Slides 汇报稿：版式规格、证据页骨架、术语与光学参数、回写安全、体检脚本 |
+
 ## 实验流程与工程
 | skill | 何时用 |
 |---|---|

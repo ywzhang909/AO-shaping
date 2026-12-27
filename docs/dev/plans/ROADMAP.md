@@ -1,6 +1,6 @@
 # 实验路线与放行条件
 
-本周重点是动态光束整形。先读[离轴实测](../../../report/shape_trials/dynamic_closed_loop_ws_opmpc_20261223/README.md)；光瞳复测记录见 `report/shape_trials/dynamic_closed_loop_stage1_20261223/README.md`（尚未提交入库，引用前先核实）。两条路线的光瞳定义和验收范围不同。静态质量、单轮周期、切换到达标的时间分别判定。
+本周重点是动态光束整形。先读[离轴实测](../../../report/shape_trials/dynamic_closed_loop_ws_opmpc_20261223/README.md)与[离轴整形现行规范](../../beam_shaping/offaxis_pupil_gated_shaping.md)；光瞳复测记录见 [`report/shape_trials/dynamic_closed_loop_stage1_20261223/README.md`](../../../report/shape_trials/dynamic_closed_loop_stage1_20261223/README.md)（已入库；其中光瞳几何冻结门禁 C5b 未通过，几何量仅作工程参考）。两条路线的光瞳定义和验收范围不同。静态质量、单轮周期、切换到达标的时间分别判定。**当前台架因曝光越界（1975 counts 低于 2000–3600 窗口）与光瞳刀口稳定度硬失败处于阻塞状态，不可准入**；恢复路径见[离轴规范 §10](../../beam_shaping/offaxis_pupil_gated_shaping.md)。
 
 ## 下一轮按依赖执行
 

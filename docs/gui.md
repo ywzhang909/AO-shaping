@@ -77,7 +77,17 @@ streamlit run src/ao_shaping/gui/slm/multishape_campaign_ui.py
 | 多形状整形 campaign | [`multishape_campaign_ui_user_manual.md`](./GUI/slm/multishape_campaign_ui/multishape_campaign_ui_user_manual.md) | [`multishape_campaign_ui_srs.md`](./GUI/slm/multishape_campaign_ui/multishape_campaign_ui_srs.md) |
 | 蚊虫识别监视 | [`mosquito_tracker_user_manual.md`](./GUI/mosquito_tracker/mosquito_tracker_user_manual.md) | — |
 
-另有两页PySide6整形桌面控制台文档单独列出。
+PySide6 整形桌面控制台（`ao_shaping.gui.ccd.beam_quality`，启动 `python -m ao_shaping.gui.ccd.beam_quality`）按导航顺序分 6 页：
 
-`gui/slm/static_shaping_page.py` → [`static_shaping_page_user_manual.md`](./GUI/slm/static_shaping_page/static_shaping_page_user_manual.md)；
-`gui/slm/transfer_desktop/`（包，入口 `page.py`）→ [`transfer_desktop_user_manual.md`](./GUI/slm/transfer_desktop/transfer_desktop_user_manual.md)。
+| 页 | 导航名（完整页名） | 实现 | 文档 |
+|---|---|---|---|
+| 1 | 光束质量 | `gui/ccd/beam_quality/` | 本文件上方 CCD 分析说明 |
+| 2 | 闭环整形（迁移学习闭环整形） | `gui/slm/transfer_desktop/`（入口 `page.py`） | [`transfer_desktop_user_manual.md`](./GUI/slm/transfer_desktop/transfer_desktop_user_manual.md) |
+| 3 | SLM动态整形 | `gui/slm/dynamic_shaping_page.py` | 暂无独立文档 |
+| 4 | 实测闭环（实测闭环动态整形） | `gui/slm/closed_loop_shaping_page.py` | 暂无独立文档 |
+| 5 | 持续整形（持续整形 · 矩形过渡） | `gui/slm/continuous_shaping_page.py` | 接口约定见[`dev/continuous_shaping_contract_20261128.md`](./dev/continuous_shaping_contract_20261128.md) |
+| 6 | 离轴闭环（离轴光瞳门控动态闭环整形 WS-OPMPC） | `gui/slm/ws_opmpc_page.py` | [`beam_shaping/offaxis_pupil_gated_shaping.md`](./beam_shaping/offaxis_pupil_gated_shaping.md) |
+
+静态整形页 `gui/slm/static_shaping_page.py` → [`static_shaping_page_user_manual.md`](./GUI/slm/static_shaping_page/static_shaping_page_user_manual.md)。
+
+> 页面只承担 Qt 交互与呈现；算法与无界面闭环分别在 `algorithm/`、`tools/`。关闭控制台时各页自行停止相机流与后台作业，否则会占着设备。

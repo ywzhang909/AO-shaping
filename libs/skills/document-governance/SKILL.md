@@ -6,7 +6,7 @@ description: "AO-shaping文档写入、迁移、归档与验收流程。写新�
 
 # 文档治理流程
 
-**口径源（不在此重复全文）**：[根AGENTS.md](../../../AGENTS.md)「文档写入硬约束」、[文档体系分域](../../../docs/dev/agent_entry_rules.md#文档体系分域)、[实验报告验收](../../../docs/dev/report_provenance.md#实验报告验收)、[report规则](../../../report/AGENTS.md)。规则冲突时以口径源为准；本skill只负责把流程走完。
+**口径源（不在此重复全文）**：[文档写入规则（硬约束）](../../../docs/dev/document_writing_rules.md)（原根 AGENTS.md「文档写入硬约束」，2026-12-27 迁移）、[文档体系分域](../../../docs/dev/agent_entry_rules.md#文档体系分域)、[实验报告验收](../../../docs/dev/report_provenance.md#实验报告验收)、[report规则](../../../report/AGENTS.md)。规则冲突时以口径源为准；本skill只负责把流程走完。
 
 ## 1. 先判断是否真的需要文档
 
