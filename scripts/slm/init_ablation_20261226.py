@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from loguru import logger
 
-from ao_shaping.tools.slm.init_ablation import run, verified
+PROJECT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(PROJECT / "src"), str(PROJECT / "libs")]
+
+from ao_shaping.tools.slm.init_ablation import run, scan_config
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -29,12 +33,17 @@ def main(argv: list[str] | None = None) -> None:
                 "真机必须提供已核实的同轮--ccd-config。固定增益，关闭自动曝光和自动增益，在载波和代表性整形相位上由低至高扫曝光，保留无饱和且信号充分档，逐项回读。禁用WFS曝光和积分增益。"
             )
         try:
-            cfg = verified(args.ccd_config)
+            cfg = scan_config(args.ccd_config)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
     elif args.unit != "E1":
         parser.error("预演仅运行E1，E4/E5须实测")
-    logger.info("完成 {}", run(args.unit, cfg))
+    try:
+        result = run(args.unit, cfg)
+    except BlockingIOError as exc:
+        logger.warning("等待设备 {}", exc)
+        raise SystemExit(4) from exc
+    logger.info("完成 {}", result)
 
 
 if __name__ == "__main__":

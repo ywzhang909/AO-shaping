@@ -5509,6 +5509,38 @@ REPORTS: dict[str, ReportProvenance] = {
             "指向新器件面板/Blaze 编码路径对低周期响应抑制。冻结判据不放宽、不回改、不重采 Stage 1①。"
         ),
     ),
+    "report/shape_trials/citl_hypothesis_validation_20261225/PROTOCOL.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment=(
+            "离线复算与合成光路自测（无设备会话、无采集锁，未打开 SLM/相机）；"
+            "真机采集预留 --execute 纪律框架，需设备窗口。"
+        ),
+        note=(
+            "CITL 闭环整形机理预注册对照实验协议：四臂（A 开环基线、B CITL 闭环、A' 恢复开环、"
+            "P 残差置换安慰剂）与负对照 P-，ABBA/BABA 交错块序，冻结门限沿用既有判据（不修改），"
+            "含可证伪预测、归因判定规则、能量核算、停机条件与上机时长估计。"
+        ),
+        extra_scripts=(
+            "scripts/slm/citl_hypothesis_validation_20261225.py",
+            "src/ao_shaping/utils/image/offaxis_roi.py",
+            "src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py",
+            "src/ao_shaping/tools/kernels/device_mutex.py",
+        ),
+    ),
+    "report/shape_trials/wirtinger_complexops_20261225/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment=(
+            "离线；无设备会话、无采集锁，未打开 SLM/相机；"
+            "在 RTX 5080 Laptop GPU 上运行纯仿真基准，隔离产物在"
+            "data/debug/wirtinger_pytorchcomplexops_20261225/。"
+        ),
+        note=(
+            "PytorchComplexOps 与原生 torch.complex autograd 接入 Wirtinger 微分基准："
+            "解析步（含 CUDA Graph、零分配）在 eager 与图回放两条对比上均快于 autograd 路线；"
+            "结论为不引入/不切换，并记录 PytorchComplexOps 强度算子 2 倍梯度缺陷与高星替代库核查。"
+        ),
+        extra_scripts=("scripts/slm/wirtinger_complexops_bench_20261225.py",),
+    ),
     "report/shape_trials/analytic_init_evidence_20261226/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment=(

@@ -62,10 +62,10 @@ def _jsonable(obj: Any) -> Any:
     if isinstance(obj, (np.floating, float)):
         v = float(obj)
         return None if not np.isfinite(v) else v
-    if isinstance(obj, (np.integer, int)):
-        return int(obj)
     if isinstance(obj, (np.bool_, bool)):
         return bool(obj)
+    if isinstance(obj, (np.integer, int)):
+        return int(obj)
     if isinstance(obj, Path):
         return str(obj)
     return obj
@@ -286,6 +286,30 @@ def fit_carrier_jacobian(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "rms_residual_px": float(np.sqrt(np.mean(err**2))),
         "n_points": len(rows),
     }
+
+
+def _disc_gate(
+    disc_rows: list[dict[str, Any]], emp_radii: dict[str, float]
+) -> tuple[float | None, float | None, float | None, float]:
+    e_disc = np.array([row["E128_first_order"] for row in disc_rows], dtype=np.float64)
+    r_disc = np.array([row["radius_px"] for row in disc_rows], dtype=np.float64)
+    e_max = float(np.max(e_disc)) if e_disc.size else 1.0
+    frac_disc = e_disc / max(e_max, 1e-9)
+
+    def _interp_r(target_frac: float) -> float | None:
+        for i in range(len(r_disc) - 1):
+            if frac_disc[i] <= target_frac <= frac_disc[i + 1]:
+                df = frac_disc[i + 1] - frac_disc[i]
+                return float(r_disc[i] + (target_frac - frac_disc[i]) / max(df, 1e-9) * (r_disc[i + 1] - r_disc[i]))
+        return None
+
+    disc_r50 = _interp_r(0.50)
+    disc_r80 = _interp_r(0.80)
+    disc_r90 = _interp_r(0.90)
+    # 优先取 r90，无交点时沿用采集阶段的刀口半径回退规则。
+    r_work = float(disc_r90) if disc_r90 is not None else float(1.35 * np.mean(list(emp_radii.values())))
+    r_work = float(np.clip(r_work, 150.0, 420.0))
+    return disc_r50, disc_r80, disc_r90, r_work
 
 
 def _display_phase(slm: Any, phase_rad: np.ndarray) -> None:
@@ -709,24 +733,7 @@ def _run_execute(args: argparse.Namespace, out_dir: Path) -> int:
                 z_core = _core_stats(fr, zero_xy[0], zero_xy[1])["core_excess"]
                 disc_rows.append({"radius_px": int(r_px), "E128_first_order": e128, "zero_core_excess": z_core, "peak": int(fr.max())})
 
-            e_disc = np.array([row["E128_first_order"] for row in disc_rows], dtype=np.float64)
-            r_disc = np.array([row["radius_px"] for row in disc_rows], dtype=np.float64)
-            e_max = float(np.max(e_disc)) if e_disc.size else 1.0
-            frac_disc = e_disc / max(e_max, 1e-9)
-
-            def _interp_r(target_frac: float) -> float | None:
-                for i in range(len(r_disc) - 1):
-                    if frac_disc[i] <= target_frac <= frac_disc[i + 1]:
-                        df = frac_disc[i + 1] - frac_disc[i]
-                        return float(r_disc[i] + (target_frac - frac_disc[i]) / max(df, 1e-9) * (r_disc[i + 1] - r_disc[i]))
-                return None
-
-            disc_r50 = _interp_r(0.50)
-            disc_r80 = _interp_r(0.80)
-            disc_r90 = _interp_r(0.90)
-            # 工程工作半径取 r90（包裹 ~90% 能量）与刀口 1.5*R_16_84 的稳健中值，确保覆盖有效光瞳
-            r_work = float(disc_r90) if disc_r90 is not None else float(1.35 * np.mean(list(emp_radii.values())))
-            r_work = float(np.clip(r_work, 150.0, 420.0))
+            disc_r50, disc_r80, disc_r90, r_work = _disc_gate(disc_rows, emp_radii)
 
             record["stage1b_pupil"] = {
                 "knife_edge": knife_out,
@@ -915,7 +922,9 @@ def _run_execute(args: argparse.Namespace, out_dir: Path) -> int:
             record["stopped_on_minus_10002"] = True
         record["utc_end"] = _iso_utc()
         record["occupiers_after"] = _occupiers()
-        record["lock_free"] = (not record["occupiers_after"]) and (not Path("bench.lock").exists())
+        record["lock_free"] = (not record["occupiers_after"]) and (
+            not Path("bench.lock").exists()
+        )
         _atomic_json(out_dir / "device_release.json", release)
         _atomic_json(out_dir / "record.json", record)
         logger.error("Stage 0+1 中止: {}", repr(exc))
@@ -924,11 +933,227 @@ def _run_execute(args: argparse.Namespace, out_dir: Path) -> int:
         return 2
 
 
+HISTORICAL_RECORD = (
+    ROOT
+    / "data/debug/dynamic_closed_loop_20261223/stage01_20261223T124749Z/record.json"
+)
+NEW_SLM_PREREGISTRATION = ROOT / "data/debug/new_slm_recalib_20261224/preregistration.json"
+
+
+def _match(field: str, actual: Any, expected: Any) -> None:
+    values = np.asarray(actual)
+    if (
+        values.dtype.kind not in "iuf"
+        or values.shape != np.shape(expected)
+        or not np.isfinite(values).all()
+        or not np.allclose(values, expected, atol=1e-8, rtol=1e-10)
+    ):
+        raise ValueError(f"{field} 与复算不符")
+
+
+def _check_record(record: dict[str, Any]) -> dict[str, Any]:
+    """只复核已完成采集的历史数据，不能据此推断当前设备或光路状态。"""
+    if (
+        record["mode"] != "execute"
+        or record["verdict"] != "STAGE01_COMPLETE"
+        or record["errors"] != []
+        or record["stopped_on_minus_10002"]
+        or record["stopped_on_drive_board"]
+    ):
+        raise ValueError("记录未完成或存在错误")
+    start = datetime.fromisoformat(record["utc_start"].replace("Z", "+00:00"))
+    end = datetime.fromisoformat(record["utc_end"].replace("Z", "+00:00"))
+    if start.utcoffset() != UTC.utcoffset(None) or end < start or start > datetime.now(UTC):
+        raise ValueError("记录时间无效或尚未完成")
+    health = record["stage0"]
+    if (
+        health["pass"] != 1
+        or health["slm"]["wavelength_gray"] != [1064, ENCODING_SCALE]
+        or health["camera"]["bit_depth"] != 12
+        or health["saturated_px_total"] != 0
+        or health["stream_test_frames"] != 50
+        or not 0 < health["peak_min"] <= health["peak_max"] < FULL_SCALE
+    ):
+        raise ValueError("历史设备自检未通过")
+    carrier = record["stage1c_carrier_roi"]
+    rows = carrier["carrier_rows"]
+    required = {
+        (axis, sign, period)
+        for axis in "xy"
+        for sign in (-1, 1)
+        for period in CARRIER_PERIODS_PX
+    }
+    zero = np.asarray(record["stage1a_flat"]["zero_xy_ccd"])
+    if zero.shape != (2,) or not ((zero >= 0) & (zero < [FULL_W, FULL_H])).all():
+        raise ValueError("零级坐标超出传感器范围")
+    for row in rows:
+        axis, sign, period = row["axis"], row["sign"], row["period_px"]
+        required.remove((axis, sign, period))
+        frequency = [sign / period, 0] if axis == "x" else [0, sign / period]
+        _match("frequency", [row["fx_cyc_per_px"], row["fy_cyc_per_px"]], frequency)
+        displacement = np.array([row["dx_px"], row["dy_px"]])
+        _match("first_order_xy_ccd", row["first_order_xy_ccd"], zero + displacement)
+        _match("shift_px", row["shift_px"], np.linalg.norm(displacement))
+    if required:
+        raise ValueError("载波方向或周期缺失")
+    fit = fit_carrier_jacobian(rows)
+    if np.linalg.matrix_rank(fit["jacobian_ccd_px_per_cyc_per_slm_px"]) != 2:
+        raise ValueError("雅可比退化")
+    for key, value in fit.items():
+        _match(key, carrier["jacobian"][key], value)
+
+    pupil = record["stage1b_pupil"]
+    radii, centres = {}, {}
+    for axis, (start, stop, step) in (("x", SWEEP_X_STAGE1), ("y", SWEEP_Y_STAGE1)):
+        passes = pupil["knife_edge"]["axes"][axis]["passes"]
+        _match("knife passes", [item["pass"] for item in passes], [1, 2])
+        metrics = []
+        edges = np.arange(start, stop + step, step)
+        for item in passes:
+            _match("edges", item["edges"], edges)
+            energy = np.asarray(item["E128"])
+            if (
+                energy.shape != edges.shape
+                or not np.isfinite(energy).all()
+                or np.min(energy) < 0
+                or np.ptp(energy) <= 0
+                or item["saturated_px_total"] != 0
+            ):
+                raise ValueError("刀口扫描无效")
+            metrics.append(_empirical_knife_metrics(edges, energy))
+        centres[axis] = float(np.mean([m["cx_emp"] for m in metrics]))
+        radii[axis] = float(np.mean([m["R_16_84"] for m in metrics]))
+    disc = pupil["concentric_disc"]
+    scans = disc["rows"]
+    _match("disc radii", [r["radius_px"] for r in scans], DISC_RADII_PX)
+    _match("disc centre", disc["centre_xy_slm"], list(centres.values()))
+    energies = np.array([r["E128_first_order"] for r in scans])
+    if (
+        not np.isfinite(energies).all()
+        or np.min(energies) < 0
+        or any(r["peak"] >= FULL_SCALE for r in scans)
+    ):
+        raise ValueError("圆孔扫描无效")
+    r50, r80, r90, gate = _disc_gate(scans, radii)
+    for key, radius in zip(
+        ("r50_px", "r80_px", "r90_px"), (r50, r80, r90), strict=True
+    ):
+        if radius is None:
+            raise ValueError(f"缺少圆孔能量交点 {key}")
+        _match(key, disc[key], radius)
+    recommendation = {
+        "centre_x_slm": centres["x"],
+        "centre_y_slm": centres["y"],
+        "knife_R_16_84_xy": list(radii.values()),
+        "disc_r80_px": r80,
+        "disc_r90_px": r90,
+        "working_gate_radius_px": gate,
+    }
+    for key, value in recommendation.items():
+        _match(key, pupil["recommended_pupil"][key], value)
+    return {
+        "historical_stage0": health,
+        "jacobian": fit,
+        "recommended_pupil": recommendation,
+    }
+
+
+def _compare_slm_identity(
+    record: dict[str, Any], preregistration: dict[str, Any]
+) -> dict[str, Any]:
+    """对比已登记的新旧器件身份，不探测当前台架，也不把历史标定迁移给新器件。"""
+    if preregistration["schema"] != "new_slm_recalib_identity/1":
+        raise ValueError("新SLM身份登记版本不支持")
+    old = record["stage0"]["slm"]
+    new = preregistration["devices"]
+    old_id = {
+        "serial_number": old["serial_number"],
+        "two_pi_gray": old["wavelength_gray"][1],
+    }
+    new_id = {"serial_number": new["slm_serial"], "two_pi_gray": new["two_pi_gray"]}
+    if (
+        new["wavelength_nm"] != 1064
+        or not all(
+            isinstance(v, str) and v
+            for v in (old_id["serial_number"], new_id["serial_number"])
+        )
+        or not all(
+            isinstance(v, int) and 0 < v < FULL_SCALE
+            for v in (old_id["two_pi_gray"], new_id["two_pi_gray"])
+        )
+    ):
+        raise ValueError("SLM身份字段无效")
+    different = [key for key in old_id if old_id[key] != new_id[key]]
+    note = (
+        "历史记录与新SLM身份不同；几何和相位编码不得直接复用。"
+        if different
+        else "身份字段一致也不能证明当前在线器件或光路未变化，仍须重新标定。"
+    )
+    return {
+        "historical_slm": old_id,
+        "new_slm": {**new_id, "source": str(NEW_SLM_PREREGISTRATION)},
+        "same_identity": not different,
+        "different_fields": different,
+        "historical_calibration_usable_for_new_slm": False,
+        "note": note + "当前实际器件未探测。",
+    }
+
+
+def _run_check(source: Path, out_dir: Path) -> int:
+    try:
+        data = source.read_bytes()
+        record = json.loads(data)
+        result = _check_record(record)
+        result["slm_identity_comparison"] = _compare_slm_identity(
+            record, json.loads(NEW_SLM_PREREGISTRATION.read_bytes())
+        )
+        result.update(
+            mode="check-only",
+            current_device_status="not_checked",
+            source=str(source.resolve()),
+            source_sha256=hashlib.sha256(data).hexdigest(),
+            utc=_iso_utc(),
+        )
+        out_dir.mkdir(parents=True, exist_ok=False)
+        _atomic_json(out_dir / "check_only.json", result)
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+        OverflowError,
+        np.linalg.LinAlgError,
+    ) as exc:
+        logger.error("离线复核失败: {}", exc)
+        return 2
+    logger.info("历史记录复核通过，当前设备未检查。输出 {}", out_dir)
+    return 0
+
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--execute", action="store_true", help="真实上机执行（默认仅 dry-run）")
-    parser.add_argument("--wait-until-idle", type=int, default=3600, help="等待设备锁超时（秒）")
-    parser.add_argument("--post-acquire-delay-s", type=int, default=0, help="获锁后额外冷却秒数（排队时自动不少于 210s）")
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--execute", action="store_true", help="真实上机执行（默认仅 dry-run）"
+    )
+    mode.add_argument(
+        "--check-only", action="store_true", help="离线复算历史记录，不打开设备"
+    )
+    parser.add_argument(
+        "--record", type=Path, help="供 --check-only 复核的历史 record.json"
+    )
+    parser.add_argument(
+        "--wait-until-idle", type=int, default=3600, help="等待设备锁超时（秒）"
+    )
+    parser.add_argument(
+        "--post-acquire-delay-s",
+        type=int,
+        default=0,
+        help="获锁后额外冷却秒数（排队时自动不少于 210s）",
+    )
     parser.add_argument(
         "--out",
         type=Path,
@@ -936,8 +1161,19 @@ def main(argv: list[str] | None = None) -> int:
         help="输出目录（默认 data/debug/dynamic_closed_loop_20261223/stage01_<UTC>/）",
     )
     args = parser.parse_args(argv)
+    if args.check_only:
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        output = (
+            args.out
+            or ROOT / f"data/debug/analytic_init_evidence_20261226/{stamp}/stage01"
+        )
+        return _run_check(args.record or HISTORICAL_RECORD, output)
+    if args.record:
+        parser.error("--record 仅用于 --check-only")
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out_dir = args.out or (ROOT / f"data/debug/dynamic_closed_loop_20261223/stage01_{stamp}")
+    out_dir = args.out or (
+        ROOT / f"data/debug/dynamic_closed_loop_20261223/stage01_{stamp}"
+    )
     if not args.execute:
         return _run_dry_run(out_dir)
     return _run_execute(args, out_dir)

@@ -154,7 +154,7 @@ def fig3_mechanism_and_size() -> Path:
         ax.text(i, v, f"{v:.2f}", ha="center", va="bottom", fontsize=9)
     ax.text(1, 40, "-55%", ha="center", fontsize=9, color=GOOD_COLOR)
     ax.text(2, 40, "-59%", ha="center", fontsize=9, color=GOOD_COLOR)
-    ax.set_ylabel("泽尼克探针地板残差")
+    ax.set_ylabel("泽尼克探针初始残差")
     ax.set_title("光瞳门控是唯一量级性缺陷")
     ax.set_ylim(0, 88)
 
