@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
+import os
+import subprocess
+import time
 import json
 import math
 from collections.abc import Iterator
@@ -116,54 +120,261 @@ def verified(path: Path) -> Row:
     return cfg
 
 
+def scan_config(path: Path) -> Row:
+    """真机仅接受同目录的成功扫描记录，避免单独编辑配置后更换设备或档位。"""
+    cfg = verified(path)
+    record = json.loads(
+        path.with_name("optical_path_record.json").read_text(encoding="utf8")
+    )
+    rows = json.loads(path.with_name("exposure_scan.json").read_text(encoding="utf8"))
+    keys = (
+        "isolated_usb",
+        "slm_serial",
+        "drive_id",
+        "ccd_serial",
+        "ccd_exposure_ms",
+        "ccd_gain_db",
+        "verified_at_utc",
+        "round_id",
+    )
+    if (
+        path.parent.resolve().name != cfg["round_id"]
+        or "error" in record
+        or not all(
+            record.get(k) is True
+            for k in (
+                "opened",
+                "close_returned",
+                "slm_closed",
+                "ccd_closed",
+                "lock_released",
+            )
+        )
+        or any(k not in cfg or cfg[k] != record.get(k) for k in keys)
+        or not any(
+            r["eligible"]
+            and not r["probe"]
+            and r["applied_ms"] == cfg["ccd_exposure_ms"]
+            and set(r["phases"]) == {"zero", "square"}
+            and all(p["valid"] for p in r["phases"].values())
+            for r in rows
+        )
+    ):
+        raise ValueError("同轮扫描、身份或退出记录不匹配")
+    return cfg
+
+
+def usb_binding() -> str:
+    """只查PnP。实例、端口和本次接入时间共同标记一次物理隔离，重插即失效。"""
+    cmd = r"""
+    $ErrorActionPreference='Stop'
+    $all = @(Get-PnpDevice -PresentOnly)
+    $boards = @($all | Where-Object { $_.InstanceId -match '^USB\\VID_0403&PID_(601F|601E|FFFF)\\' })
+    $interfaces = @($all | Where-Object { $_.FriendlyName -match 'FT60[01X]' -or $_.InstanceId -match '^USB\\VID_0403&PID_601F&MI_00\\' })
+    if ($boards.Count -ne 1 -or $interfaces.Count -ne 1) { throw 'Expected exactly one FT601 and one interface' }
+    $b=$boards[0]; $i=$interfaces[0]
+    if ($b.Status -ne 'OK' -or $i.Status -ne 'OK' -or $b.InstanceId -notmatch '^USB\\VID_0403&PID_601F\\' -or $i.InstanceId -notmatch '^USB\\VID_0403&PID_601F&MI_00\\') { throw 'FT601 unavailable' }
+    $parent=(Get-PnpDeviceProperty -InstanceId $i.InstanceId -KeyName DEVPKEY_Device_Parent).Data
+    $port=(Get-PnpDeviceProperty -InstanceId $b.InstanceId -KeyName DEVPKEY_Device_LocationPaths).Data
+    $arrival=(Get-PnpDeviceProperty -InstanceId $b.InstanceId -KeyName DEVPKEY_Device_LastArrivalDate).Data
+    if ($parent -ne $b.InstanceId -or !$port -or !$arrival) { throw 'Incomplete FT601 binding' }
+    Write-Output ($b.InstanceId + '|' + @($port)[0] + '|' + $arrival.ToUniversalTime().Ticks)
+    """
+    return subprocess.check_output(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", cmd], text=True
+    ).strip()
+
+
+def check_settings(cam: Any, ms: float, row: Row) -> None:
+    dev = cam.cam
+    row.update(
+        requested_ms=ms,
+        ccd_exposure_ms=float(cam.get_exposure_time_ms()),
+        ccd_gain_db=cam._float_from_readback(dev.Gain.get()),
+        gain_auto=cam._int_from_readback(dev.GainAuto.get()),
+        exposure_auto=cam._int_from_readback(dev.ExposureAuto.get()),
+    )
+    for key in ("ccd_gain_db", "ccd_exposure_ms"):
+        if row[key] is not None and not math.isfinite(row[key]):
+            row[key] = str(row[key])
+            raise RuntimeError(f"相机回读异常 {key}")
+    if (
+        cam.bit_depth != 12
+        or row["gain_auto"] != 0
+        or row["exposure_auto"] != 0
+        or row["ccd_gain_db"] is None
+        or not math.isclose(row["ccd_gain_db"], 0, abs_tol=1e-6)
+        or not math.isclose(row["ccd_exposure_ms"], ms, abs_tol=1e-6)
+    ):
+        raise RuntimeError(f"相机回读不符 {row}")
+
+
+def checked(label: str, code: int) -> None:
+    if code != 0:
+        raise RuntimeError(f"{label} error {code}")
+
+
+def read_board(slm: Any, expected: Row, record: Row) -> int:
+    """严格检查每次SDK返回值，禁止用选板序号或缓存值回退。"""
+    sdk, number = slm._slm, slm.slm_number
+    drive, option, serial = (ctypes.create_string_buffer(64) for _ in range(3))
+    checked("ReadSDO", sdk.SLM_Ctrl_ReadSDO(number, drive, option))
+    record["drive_id"] = drive.value.decode("ascii").strip()
+    if record["drive_id"] != expected["drive_board_id"]:
+        raise RuntimeError("SLM驱动板身份不符")
+    checked("ReadSD", sdk.SLM_Ctrl_ReadSD(number, serial))
+    record["slm_serial"] = serial.value.decode("ascii").strip()
+    if record["slm_serial"] != expected["serial_number"]:
+        raise RuntimeError("SLM序列号不符")
+    record["wavelength_gray"] = slm.get_wavelength_info()
+    if tuple(record["wavelength_gray"]) != (1064, 993):
+        raise RuntimeError("SLM波长或相位灰度不符")
+    temperatures = slm.temperature
+    # ReadT用无符号指针承载有符号十分之一摄氏度，拒绝负温回绕。
+    if len(temperatures) != 2 or not all(0 < t < 2**31 / 10 for t in temperatures):
+        raise RuntimeError("SLM读温异常")
+    record["temperature"] = temperatures
+    mode, slot = ctypes.c_uint32(), ctypes.c_uint32()
+    checked("ReadVI", sdk.SLM_Ctrl_ReadVI(number, ctypes.byref(mode)))
+    if mode.value != 0:
+        raise RuntimeError("SLM未处于内存模式")
+    code = sdk.SLM_Ctrl_ReadDS(number, ctypes.byref(slot))
+    if code == 1:  # 均匀灰度显示时无活动槽
+        return 2
+    checked("ReadDS", code)
+    return slot.value
+
+
 @contextmanager
-def hardware(out: Path, cal: Stage1Calibration, cfg: Row) -> Iterator[Any]:
+def isolated_board(slm: Any, binding: str, expected: Row, record: Row) -> Iterator[int]:
+    if not binding or usb_binding() != binding or slm.slm_number != 1:
+        raise PermissionError("旧板物理隔离记录与当前USB连接不符")
+    sdk = slm._slm
+    checked("Open", sdk.SLM_Ctrl_Open(1))
+    try:
+        slm.is_open = True
+        time.sleep(2.5)
+        slot = read_board(slm, expected, record)
+        if usb_binding() != binding:
+            raise PermissionError("验板期间USB连接改变")
+        yield slot
+    finally:
+        slm.is_open = False
+        checked("Close", sdk.SLM_Ctrl_Close(1))
+        record["slm_closed"] = True
+
+
+@contextmanager
+def hardware(
+    out: Path, cal: Stage1Calibration, cfg: Row, *, scan_record: Row | None = None
+) -> Iterator[Any]:
+    from ao_shaping.tools.kernels.device_mutex import (
+        DeviceLock,
+        find_device_using_processes,
+    )
     from ao_shaping.tools.slm.ws_opmpc.bench import RealWSOPMPCBench
 
-    class FullFrameBench(RealWSOPMPCBench):
-        def _open_camera_and_roi(self, cam: Any) -> None:
-            cam.open()
-            self._cam = cam
-            if cam.serial_number != cfg["ccd_serial"]:
-                raise RuntimeError("大恒CCD序列号不符")
-            dev = cam.cam
-            dev.GainAuto.set(0)
-            dev.Gain.set(cfg["ccd_gain_db"])
-            self.set_exposure_ms(cfg["ccd_exposure_ms"])
-
-    # open 内部持有 DeviceLock.default('bench')、冷却并检查其余占用进程。close 归零并释放锁。
-    bench = FullFrameBench(
-        replace(cal, recommended_start_exposure_ms=cfg["ccd_exposure_ms"]),
-        post_acquire_delay_s=210,
-        lock_timeout_s=3600,
+    record = (
+        scan_record
+        if scan_record is not None
+        else dict(config=cfg, calibration=asdict(cal))
     )
-    record = dict(
-        config=cfg, calibration=asdict(cal), opened=False, close_returned=False
-    )
+    record.update(opened=False, close_returned=False)
     try:
-        bench.open()
-        record["opened"] = True
-        record["drive_id"] = bench._slm.require_drive_board()
-        record["temperature"] = bench._slm.temperature
-        dev = bench._cam.cam
-        record["ccd_gain_db"] = float(dev.Gain.get())
-        record["ccd_exposure_ms"] = float(bench._cam.get_exposure_time_ms())
-        if record["drive_id"] != cfg["drive_id"] or not all(
-            math.isfinite(t) and t > 0 for t in record["temperature"]
+        stage = json.loads(SOURCE.read_text(encoding="utf8"))["stage0"]
+        expected = stage["slm"]
+        ids = dict(
+            drive_id=expected["drive_board_id"],
+            slm_serial=expected["serial_number"],
+            ccd_serial=stage["camera"]["serial_number"],
+        )
+        if (
+            any(
+                not isinstance(v, str) or not v.isalnum() or cfg.get(k) != v
+                for k, v in ids.items()
+            )
+            or cfg["ccd_gain_db"] != 0
         ):
-            raise RuntimeError("SLM驱动板身份或读温异常")
-        if any(
-            not math.isclose(record[k], cfg[k], abs_tol=1e-6)
-            for k in ("ccd_gain_db", "ccd_exposure_ms")
-        ):
-            raise RuntimeError("大恒CCD曝光或增益回读不符")
-        yield bench
-    finally:
+            raise PermissionError("历史身份或固定增益不匹配")
+        binding = cfg.get("isolated_usb")
+        if not binding or usb_binding() != binding:
+            raise PermissionError("缺少本次旧板独占连接确认或连接已变更")
+        record["isolated_usb"] = binding
+        ms = cfg["ccd_exposure_ms"]
+        bench = RealWSOPMPCBench(replace(cal, recommended_start_exposure_ms=ms))
+        lock = DeviceLock.default("bench")
+        if not lock.acquire(timeout=3600):
+            raise BlockingIOError("台架锁被占用")
         try:
-            bench.close()
-            record["close_returned"] = True
+            time.sleep(210)
+            if find_device_using_processes(exclude_pids=(os.getpid(), os.getppid())):
+                raise BlockingIOError("台架设备被占用")
+            from ao_shaping.drivers.ccd.common import create_camera
+            from ao_shaping.drivers.ccd.daheng.constants import GxAccessStatus
+            from ao_shaping.drivers.slm.santec import Santec
+
+            cam = create_camera("daheng", 0, exposure_time_ms=ms, bit_depth=12)
+            _, devices = cam.device_manager.update_device_list()
+            matches = [d for d in devices if d.get("sn") == ids["ccd_serial"]]
+            if len(matches) != 1:
+                raise RuntimeError("未唯一枚举到原台架大恒CCD")
+            if matches[0].get("access_status") != GxAccessStatus.READWRITE.value:
+                raise BlockingIOError("大恒CCD被占用或未确认可写")
+            slm = Santec(slm_number=1, wavelength=1064, video_mode=0)
+            with isolated_board(slm, binding, expected, record) as slot:
+                bench._slm, bench._last_slot, bench._cam = slm, slot, cam
+                try:
+                    # 直接按已枚举序列号打开一次，避开initialize的占用重试。
+                    try:
+                        cam.cam = cam.device_manager.open_device_by_sn(
+                            ids["ccd_serial"]
+                        )
+                    except Exception as exc:
+                        if "-10002" not in str(exc) and (
+                            "REPEAT_OPENED" in str(exc)
+                            or "device has been open" in str(exc)
+                        ):
+                            raise BlockingIOError("大恒CCD被占用") from exc
+                        raise
+                    record["ccd_serial"] = cam.cam.DeviceSerialNumber.get()
+                    if record["ccd_serial"] != ids["ccd_serial"]:
+                        raise RuntimeError("CCD身份不符")
+                    cam._configure_opened_device(ids["ccd_serial"], matches[0])
+                    cam.cam.GainAuto.set(0)
+                    cam.cam.ExposureAuto.set(0)
+                    cam.cam.Gain.set(0.0)
+                    bench.set_exposure_ms(ms)
+                    check_settings(cam, ms, record)
+                    record["opened"] = True
+                    yield bench
+                    check_settings(cam, bench.exposure_ms, record)
+                    read_board(slm, expected, record.setdefault("end_board", {}))
+                    if usb_binding() != binding:
+                        raise PermissionError("采集期间USB连接改变")
+                finally:
+                    # 专用同步取流没有后台线程。通用close会吞掉SDK停流和关闭异常。
+                    if cam.cam is not None:
+                        device, cam.cam = cam.cam, None
+                        try:
+                            if cam._acquisition_on:
+                                device.stream_off()
+                                cam._acquisition_on = False
+                        finally:
+                            device.close_device()
+                            record["ccd_closed"] = True
+                gray = bench.current_gray()
+                if gray is not None:
+                    bench.push_phase(np.zeros_like(gray))
         finally:
-            record["end_utc"] = datetime.now(UTC).isoformat()
+            lock.release()
+            record["lock_released"] = True
+        record["close_returned"] = True
+    except BaseException as exc:
+        record["error"] = repr(exc)
+        raise
+    finally:
+        record["end_utc"] = datetime.now(UTC).isoformat()
+        if scan_record is None:
             save(out / "optical_path_record.json", record)
 
 
@@ -629,7 +840,8 @@ def run(unit: str = "E1", cfg: Row | None = None) -> Path:
 
     cal = Stage1Calibration.from_record_file(SOURCE)
     out = ROOT / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-    (out / "raw").mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=False)
+    (out / "raw").mkdir()
     logger.info("输出目录 {}", out)
     save(
         out / "config.json",
@@ -645,8 +857,11 @@ def run(unit: str = "E1", cfg: Row | None = None) -> Path:
         ),
     )
     rows = []
-    with hardware(out, cal, cfg) if cfg else nullcontext(None) as bench:
-        trial = Trial(out, cal, bench)
+    trial = Trial(out, cal)
+    if cfg is not None and trial.plan is None:
+        raise RuntimeError("真机需要CUDA Graph")
+    with hardware(out, cal, cfg) if cfg is not None else nullcontext(None) as bench:
+        trial.bench = bench
         stream = (
             trial.pairs()
             if unit == "E5"
