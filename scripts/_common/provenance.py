@@ -125,12 +125,14 @@ REPORTS: dict[str, ReportProvenance] = {
     ),
     "report/shape_trials/dynamic_closed_loop_ws_opmpc_20261223/README.md": ReportProvenance(
         script=HANDWRITTEN,
-        environment="硬件实测（Santec SLM-200 #1 + Daheng MER2-507-23GM NIR 1064nm台架，两次独立长连接会话，全部零饱和且干净释放）+ 离线复算与绘图",
-        note="按预注册实验计划完成Stage 0至Stage 4全流程真机采集：Stage 0–2全部通过冻结门禁（4/4静态形状A-B-B-A实测Pearson 0.919–0.954、核心区CV 0.259–0.333、较开环降48.3%–55.8%）；Stage 3单轮硬件周期压至523.6ms（1.90Hz）且100轮压测零异常，但单帧串扰未过严苛0.05门限；Stage 4 D2六形状突变5/6达标（83.3%，ring达Pearson 0.966/CV 0.184），但切换耗时及D1/D3严苛CV门未全过。按严苛全门口径记未达标，明确下一步提速与精度优化靶点。",
+        environment="硬件实测（Santec SLM-200 #1 + Daheng MER2-507-23GM NIR 1064nm台架：Stage 0–4 两次独立长连接会话 + 2026-12-28 offaxis-size 阶段0–1 真机会话，正式轮次零饱和且干净释放；另含11:11阶段0曝光上探归档，0.20ms档饱和自判all_pass=false）+ 离线复算、盲测与绘图",
+        note="按预注册实验计划完成Stage 0至Stage 4全流程真机采集：Stage 0–2全部通过冻结门禁（4/4静态形状A-B-B-A实测Pearson 0.919–0.954、核心区CV 0.259–0.333、较开环降48.3%–55.8%）；Stage 3单轮硬件周期压至523.6ms（1.90Hz）且100轮压测零异常，但单帧串扰未过严苛0.05门限；Stage 4 D2六形状突变5/6达标（83.3%，ring达Pearson 0.966/CV 0.184），但切换耗时及D1/D3严苛CV门未全过。按严苛全门口径记未达标，明确下一步提速与精度优化靶点。补充2026-12-28后续：离轴提速线完成v12离线复核（公开回归39/39配对等价、总耗时差中位数−43.7ms、60项定向测试通过）与两轮独立盲测（blind_holdout_02未过含B13 exit 13；blind_holdout_03准入9例中7例全过、2例仅相对速度未过）；离轴尺寸线阶段0通过、阶段1在75px档未过并按规则停机（追加曝光点待用户裁定）；同日11:11另有阶段0曝光上探归档（10档至0.20ms，0.20ms档6像素饱和致自判all_pass=false，零级均值[1356.0,926.0]），仅作诊断记录、不替换10:13通过轮基线，追加曝光点仍待用户裁定。",
         extra_scripts=(
             "scripts/slm/dynamic_closed_loop_stage01_20261223.py",
             "scripts/slm/dynamic_closed_loop_ws_opmpc_20261223.py",
             "scripts/slm/generate_ws_opmpc_20261223_figures.py",
+            "scripts/slm/offaxis_stage0_calib_20261225.py",
+            "scripts/slm/offaxis_stage1_verify_20261225.py",
             "src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py",
         ),
     ),

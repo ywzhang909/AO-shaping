@@ -18,9 +18,11 @@
 > **数据/关联脚本**: [`scripts/slm/dynamic_closed_loop_stage01_20261223.py`](../../../scripts/slm/dynamic_closed_loop_stage01_20261223.py)
 > **数据/关联脚本**: [`scripts/slm/dynamic_closed_loop_ws_opmpc_20261223.py`](../../../scripts/slm/dynamic_closed_loop_ws_opmpc_20261223.py)
 > **数据/关联脚本**: [`scripts/slm/generate_ws_opmpc_20261223_figures.py`](../../../scripts/slm/generate_ws_opmpc_20261223_figures.py)
+> **数据/关联脚本**: [`scripts/slm/offaxis_stage0_calib_20261225.py`](../../../scripts/slm/offaxis_stage0_calib_20261225.py)
+> **数据/关联脚本**: [`scripts/slm/offaxis_stage1_verify_20261225.py`](../../../scripts/slm/offaxis_stage1_verify_20261225.py)
 > **数据/关联脚本**: [`src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py`](../../../src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py)
-> **运行环境**: 硬件实测（Santec SLM-200 #1 + Daheng MER2-507-23GM NIR 1064nm台架，两次独立长连接会话，全部零饱和且干净释放）+ 离线复算与绘图
-> **说明**: 按预注册实验计划完成Stage 0至Stage 4全流程真机采集：Stage 0–2全部通过冻结门禁（4/4静态形状A-B-B-A实测Pearson 0.919–0.954、核心区CV 0.259–0.333、较开环降48.3%–55.8%）；Stage 3单轮硬件周期压至523.6ms（1.90Hz）且100轮压测零异常，但单帧串扰未过严苛0.05门限；Stage 4 D2六形状突变5/6达标（83.3%，ring达Pearson 0.966/CV 0.184），但切换耗时及D1/D3严苛CV门未全过。按严苛全门口径记未达标，明确下一步提速与精度优化靶点。
+> **运行环境**: 硬件实测（Santec SLM-200 #1 + Daheng MER2-507-23GM NIR 1064nm台架：Stage 0–4 两次独立长连接会话 + 2026-12-28 offaxis-size 阶段0–1 真机会话，正式轮次零饱和且干净释放；另含11:11阶段0曝光上探归档，0.20ms档饱和自判all_pass=false）+ 离线复算、盲测与绘图
+> **说明**: 按预注册实验计划完成Stage 0至Stage 4全流程真机采集：Stage 0–2全部通过冻结门禁（4/4静态形状A-B-B-A实测Pearson 0.919–0.954、核心区CV 0.259–0.333、较开环降48.3%–55.8%）；Stage 3单轮硬件周期压至523.6ms（1.90Hz）且100轮压测零异常，但单帧串扰未过严苛0.05门限；Stage 4 D2六形状突变5/6达标（83.3%，ring达Pearson 0.966/CV 0.184），但切换耗时及D1/D3严苛CV门未全过。按严苛全门口径记未达标，明确下一步提速与精度优化靶点。补充2026-12-28后续：离轴提速线完成v12离线复核（公开回归39/39配对等价、总耗时差中位数−43.7ms、60项定向测试通过）与两轮独立盲测（blind_holdout_02未过含B13 exit 13；blind_holdout_03准入9例中7例全过、2例仅相对速度未过）；离轴尺寸线阶段0通过、阶段1在75px档未过并按规则停机（追加曝光点待用户裁定）；同日11:11另有阶段0曝光上探归档（10档至0.20ms，0.20ms档6像素饱和致自判all_pass=false，零级均值[1356.0,926.0]），仅作诊断记录、不替换10:13通过轮基线，追加曝光点仍待用户裁定。
 <!-- provenance:end -->
 
 ## 摘要
@@ -172,6 +174,9 @@
 - **Stage 2**：`+1`级硬件ROI扣除32 px四边中位数台基后，零饱和、`target_pearson_roi ≥ 0.75`、`ROI_SNR ≥ 10`、`EE_window ≥ 0.35`、`core_cv_bgsub ≤ 0.35`且较开环下降`≥15%`（同曝光交错`A–B–B–A`中位数）。
 - **Stage 3**：中位单轮耗时`≤1.0 s`、相对3帧参考基线`dP ≤ 0.02`、`dCV ≤ 0.02`、`rel_l2 ≤ 0.05`、100轮连续运行零异常。
 - **Stage 4**：D1连续轨迹达标率`≥7/8`且切换`≤3.0 s`；D2六形状突变达标率`≥5/6`且切换`≤5.0 s`；D3 300 s保持达标占比`≥90%`。
+- **离轴提速线（2026-12-28 离线复核/审计与独立盲测）**：沿用上述同一冻结门与独立盲测契约，无任何事后放宽；v12 离线复核证据见 `data/debug/offaxis_closed_loop_1s_20261228/dev_support_12/`（仅公开目标与合成掩膜、未触碰封存/盲测数据、未操作设备），判定见该目录 `README.md`、`diagnostics.json` 与 `tests.log`；独立盲测见 `blind_holdout_02`/`blind_holdout_03` 的 `evidence.jsonl`。
+- **离轴尺寸线阶段 0–1（2026-12-28 重跑）**：沿用同一组成形门（闭环 B 帧全体零饱和、`Pearson ≥ 0.75`、核心区 `CV ≤ 0.35`、`EE ≥ 0.35`、核心信噪比 `≥ 10`）与均匀度门（闭环 CV 相对开环降幅 `≥ 15%`），任档失败即停后续档；判据与门限一字未改。
+- **追加曝光点边界**：若后续追加曝光点复测，仅为补足曝光参数覆盖，待用户裁定后执行，不构成对任何已冻结门限的放宽；阶段 1 当前结论按冻结规则判定为未通过、已按规则停机。
 
 ---
 
@@ -246,6 +251,17 @@
 
 ![图 6 Stage 1物理标定基础与Stage 4 D3 300s抗漂移保持](figures/fig4_stage1_calib_and_d3_hold.png)
 
+### 3.6 离轴提速线离线复核、独立盲测与离轴尺寸线阶段 0–1（2026-12-28）
+
+- **离轴提速线 v12 离线复核与审计**（证据：`data/debug/offaxis_closed_loop_1s_20261228/dev_support_12/`，`README.md`、`diagnostics.json`、`tests.log`、`sha256.txt`、`ruff.log`）：仅使用公开目标与合成掩膜，未访问封存/盲测数据、未操作设备，结论只支持离线仿真。封存清单 `sha256.txt` 共 297 条哈希逐条复核全部一致（0 缺失、0 不匹配）。公开回归 13 目标共 156 次运行：快速法与默认初相重叠法各 39/39 通过（最长分别约 827 ms、819 ms）；同曝光 `A–B–B–A` 复核 26/26；基线与二次串行各 36/39 通过（孔洞与未知形状目标超时，冷运行末个评价帧均为支持域通过、质量未过）；冻结程序判定 39/39 配对等价，总耗时差中位数 `−43.7 ms`，双方均通过的对子中 36 对里有 31 对提速（差值中位数 `−43.4 ms`），双方三次均通过的 12 个目标中 11 个配对耗时差中位数为负，斜线目标慢 `19.1 ms`；合成组仅 4 对双方通过，不以其余对证明提速。孔洞泄漏修复：带孔双分量目标开环 `0.340` → 首次反馈 `0.129`（修复前首次反馈 `0.560`），单孔圆盘 `0.735` → `0.225`，两种重叠法通过次数由 `7/9, 4/9` 升至 `9/9, 9/9`，累计评价帧 `37, 37` → `25, 26`；差分反馈至少 36 步、小核心首次反馈至少 96 步，公开组与合成组快速法最晚首次反馈分别在 `704.8 ms`、`837.8 ms` 完成；定向测试 `60 passed`，`ruff` 与 `compileall` 退出码均为 0。审计同时剔除参数遮蔽的临时扫描（五组实际均 12 步）与临时替换求解器试验（日志步数不代表实际步数）。
+- **独立盲测 `blind_holdout_02`（v11，14 例）**：准入 9 例（B01/B07/B09/B11/B14 未过 plan/support 准入）；9 例中仅 B10、B12 通过（`exit=0`）；B02/B03/B04/B05/B06/B08 仅相对速度失败（`exit=4`，配对质量与仿真质量/时限均通过，配对中位差 `+119.4 ~ +155.4 ms`）；B13 同时失败质量、相对速度与时限（`exit=13`，配对中位差 `+176.4 ms`；其 `fast` 与 `default_overlap` 各 3 次重复均 `failed_timeout`、`gate=False`、`support_ok=False`，`baseline` 与 `quadratic_serial` 各 3 次通过，`elapsed≈896.6 ms`）。该轮整体未通过。
+- **独立盲测 `blind_holdout_03`（CUDA 离线盲测，14 例，combined 指纹 `8b11132c…`）**：准入 9 例（C02/C03/C05/C12/C14 未过 plan/support 准入）；9 例配对质量 27/27 等价、`fast` 配对 27/27 通过；9 例中 C06/C07/C08/C09/C10/C11/C13 全过（`exit=0`）；C01 与 C04 仅相对速度失败（`exit=4`，质量/配对质量/完整性/时限均通过，配对中位差分别 `+17.78 ms`、`+186.35 ms`）；该轮 9 例中 7 例全过、2 例仅相对速度未过。
+- **离轴尺寸线阶段 0 重跑**（证据：`data/debug/offaxis_size_onsite_20261225/stage0_20261228T021313Z/record.json`）：退出码 0、`errors=[]`、`pass_conditions.all_pass=true`、`identity_passed=true`；9 档曝光 `0.02–0.18 ms` 严格非降（`max_adjacent_drop=-0.0759`），全程零饱和（峰值 `428→2736 ADU`）；推荐窗口 `[0.10, 0.12, 0.14, 0.16, 0.18] ms`；零级均值 `[1350.0, 920.67]`（512 ROI 中心 `[1350, 921]`）；锁干净释放（`lock.released=true`、`release_evidence.lock_free_after=true`）；阶段 0 脚本 sha256 `7a0eea59…b3332` 与阶段 1 脚本冻结常量一致。
+- **离轴尺寸线阶段 1 最新轮**（证据：`data/debug/offaxis_size_onsite_20261225/stage1_20261228T022214Z/record.json` 与同目录 `REPORT.md`）：退出码 1、`errors=[]`；自动选中工作曝光 `0.18 ms` 且全程同曝光；仅运行 `75 px` 档（`100/125/150 px` 未运行）：8 轮闭环 `closed_cv_mean=0.3612`（门 `≤0.35`，未过）、闭环均值 `SNR=9.7576`（门 `≥10`，未过）、`Pearson=0.8741`（过）、`EE=0.6934`（过）、`saturated_px_max=0`、`zero_saturated=true`、ABBA 饱和项 6 项全 0、`cv_drop_ratio=0.37132`（均匀度门 `≥15%` 为 true）、`shaping_gate=false`、`tier_pass=false`（最佳轮 r3 `CV=0.357`、`SNR=10.6244`、`Pearson=0.8704`）；`pass_summary.stop_reason` 为“档位 75px 门禁失败（成形门=False, 均匀度门=True）→ 停止后续档位”。**阶段 1 当前结论：未通过、已按规则停机**；追加曝光点待用户裁定，不得据此暗示放宽门限或改写冻结判据。
+- **历史轮次保留**：阶段 0 首轮 `stage0_20261228T013518Z`（5 档 `0.02–0.10 ms`，推荐 `[0.06, 0.08, 0.10] ms`，`all_pass=true`）与阶段 1 旧轮 `stage1_20261228T014036Z`（工作曝光 `0.08 ms`，75 px 档 `closed_cv_mean=0.4147`、`SNR=5.0284`、`Pearson=0.8595`、`EE=0.6245`、`tier_pass=false`）按历史记录保留，不回填为新轮结论。
+- **阶段 0 曝光上探归档（11:11 轮，非通过基线）**（证据：`data/debug/offaxis_size_onsite_20261225/stage0_20261228T031147Z/record.json`）：`dry_run=false`、`execute=true`、`errors=[]`、`identity_passed=true`；10 档曝光 `0.02–0.20 ms` 严格非降（`max_adjacent_drop=-0.0625`），其中 `0.20 ms` 档第 5 次重复 `ladder_200ms_r4.npy` 出现 6 个饱和像素（`peak_raw=4016.8`），`ladder_analysis.saturated_steps_ms=[0.2]`、`zero_saturated=false`、`pass_conditions.all_pass=false`，其余项为 `zero_order_reproducible=true`、`roi_reproducible=true`、`ladder_monotonic=true`；推荐窗口缩为 `[0.08, 0.10, 0.12, 0.14, 0.16] ms`；零级均值 `[1356.0, 926.0]`、3 次重复散布 `0.0 px`（零级参考曝光 `0.08 ms`）；`SHA256SUMS` 57/57 逐条通过；锁干净释放（`lock.released=true`、`release_evidence.lock_free_after=true`）；记录无 `exit_code` 字段及独立 `.log`/`.exit`。该轮脚本 sha256 `c88429c4…`（较 10:13 通过轮 `7a0eea59…` 多一个 `0.20 ms` 阶梯档）；与 10:13 轮同台对照，`0.08 ms` 峰值 `1363.6→1718.8 ADU`、`0.10 ms` 峰值 `1687.8→2085.8 ADU`，零级中心 `[1350.0, 920.67]→[1356.0, 926.0]`（`+6.0/+5.33 px`，两轮零级参考曝光分别为 `0.10/0.08 ms`）。**判读**：该轮自判 `all_pass=false`，仅作可用诊断归档，不替换 10:13 通过轮基线，不改变阶段 1 未通过/停机结论，追加曝光点仍待用户裁定。
+- **失败运行记录**：`stage0_20261228T021125Z` 因进程环境缺少 `gxipy` 相机 SDK 记录 `CameraError`，0 帧、`EXIT=2`，仅保留为失败运行记录，不构成测量证据。
+
 ---
 
 ## 讨论
@@ -255,6 +271,8 @@
    - **D2切换耗时10.7–15.9 s**：采集脚本原型的CPU面板插值与固定5轮运行无早停造成冗余时间；集成进`beam_quality`控制台的[ws_opmpc_core.py](../../../src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py)已实现全GPU面板合成（省~150 ms/轮）与达标早停（约3轮收口），预期可将切换压向`2–4 s`（待下一轮实机复测确认）。
    - **Stage 3单帧`rel_l2 = 0.11–0.14`**：即使在`0.30 s`参考档位仍存在`14.4%`波动，源自1064 nm激光短期散斑/功率波动，液晶真实未翻转拐点处于`0.08 s`（跳升至`0.248`）与`0.12 s`之间。
    - **D1大偏心与D3保持态CV**：后续需在目标偏心时引入闪耀效率斜坡预补偿，并在进入保持态前强制收敛至`CV ≤ 0.30`以留足`0.05`稳定余量。
+   - **盲测遗留失败模式与离线边界**：`blind_holdout_02` 的 B13 同时失败质量、相对速度与时限；`blind_holdout_03` 未复发，但“未复发≠已修复”，仍待针对质量门失败的定向复验；v12 离线复核（仅公开目标与合成掩膜）与盲测结论均只支持离线仿真，不构成实机结论。
+   - **离轴尺寸线阶段 1 停机边界**：当前 75 px 档成形门未过（CV/SNR 差在门限外）、均匀度门已过，已按“任档失败即停后续档”停机；追加曝光点待用户裁定，不属于判据放宽。
 3. **口径边界声明**：本报告主指标全部在离轴`+1`级`512×512`硬件ROI扣除四边台基口径下测量；历史轴上全幅未扣减冻结三指标保持不变，本实验不构成对任何历史轴上报告的翻案。
 4. **与 Transfer Shaping 及经典文献/开源算法的横向对比**：
    - **对比对象与证据分层**：将本工作主算法 **WS-OPMPC**（实测确认）与同日落地的神经网络探索 **ResidualFourierGSNet**（`src/ml/gsnet/model.py`，纯离线模型空间仿真、未上机）以及既有 **Transfer Shaping**（`src/ao_shaping/tools/slm/transfer/workflow.py` + `PhysicalForwardFit` + `DifferentiableUniformityOptimizer`，10-23 离焦实测与 12-22 `Transfer v4` 离线审计）和领域内五大经典/开源流派并列比较（详见[现状综合评估](../dynamic_closed_loop_shaping_review_20261223/README.md)、[文献调研](../../papers/beam_shaping_papers_20260925/literature_survey.md)、[两级方法论文手稿](../../papers/paper_gs_refine_experiment.md)、[PINN-shaper 复现](../pinn_upstream_repro_20261216/README.md)与[三形状离焦复现](../multishape_capability/physical_multishape_reproduction_20261023.md)）：
@@ -281,6 +299,7 @@
 1. **架构与物理路线验证成立**：WS-OPMPC（实测`2×2`载波`J` + 扩至`420 px`受照光瞳门控 + 无涡旋平滑初相位 + 可微物理正向 + CITL乘性预补偿 + `512×512`硬件ROI）在真实1064 nm台架上全面打通，Stage 0–2 **4/4**静态形状与Stage 4 D2 **5/6**动态突变形状达到高相关（`0.91–0.97`）与高均匀度（`CV 0.18–0.33`）。
 2. **严苛全门总结论**：因Stage 3单帧串扰`rel_l2`未过`0.05`、D2原型切换耗时未过`5.0 s`及D1/D3严苛`CV ≤ 0.35`占比未全过，按预注册严苛全门口径记为**未达标**。
 3. **软件集成落地**：GPU加速全板合成与热切换会话引擎已集成至`beam_quality`控制台第5页「离轴闭环」，并全部通过25项离线与离屏Qt测试，可直接用于下一轮提速复测与真实动态配对数据采集飞轮。
+4. **离轴提速与尺寸扩展线现状（2026-12-28）**：v12 离线复核通过公开回归与定向测试，但仅支持离线仿真结论；独立盲测 `blind_holdout_03` 准入 9 例中 7 例全过、2 例仅相对速度未过；离轴尺寸线阶段 0 重跑通过，阶段 1 最新轮 75 px 档成形门未过（`closed_cv_mean=0.3612`、`SNR=9.7576`）并按规则停机（追加曝光点待用户裁定，不构成门限放宽）；同日11:11另有一轮阶段0曝光上探归档，`0.20 ms`档6像素饱和致自判`all_pass=false`，仅作诊断记录、不替换已通过基线。按严苛全门口径仍记为**未达标**，需继续优化后复测。
 
 ---
 
@@ -300,6 +319,10 @@
 # 4) 实机复跑命令（需人工授权与设备空闲；两次会话间隔须遵守 >200s 纪律）
 .venv\Scripts\python.exe -u scripts\slm\dynamic_closed_loop_stage01_20261223.py --execute --wait-until-idle 3600 --post-acquire-delay-s 210
 .venv\Scripts\python.exe -u scripts\slm\dynamic_closed_loop_ws_opmpc_20261223.py --execute --stage1-record data\debug\dynamic_closed_loop_20261223\stage01_20261223T124749Z\record.json --wait-until-idle 3600 --post-acquire-delay-s 210 --hold-seconds 300
+
+# 5) 离轴尺寸线阶段 0/1 实机复跑命令（需人工授权与设备空闲；当前阶段 1 门禁未过已按规则停机）
+.venv\Scripts\python.exe scripts\slm\offaxis_stage0_calib_20261225.py --execute --out data/debug/offaxis_size_onsite_20261225/stage0_20261228T021313Z --wait-until-idle 3600 --post-acquire-delay-s 210 --slm-number 1
+.venv\Scripts\python.exe scripts\slm\offaxis_stage1_verify_20261225.py --execute --stage0-record data/debug/offaxis_size_onsite_20261225/stage0_20261228T021313Z/record.json --stage1-record data/debug/dynamic_closed_loop_20261223/stage01_20261223T124749Z/record.json --out data/debug/offaxis_size_onsite_20261225/stage1_20261228T022214Z --wait-until-idle 3600 --post-acquire-delay-s 210 --slm-number 1
 ```
 
-- **原始证据**：`data/debug/dynamic_closed_loop_20261223/stage01_20261223T124749Z/`与`data/debug/dynamic_closed_loop_20261223/stage234_20261223T125302Z/`（均含`record.json`、`device_release.json`、原始`.npy`与`SHA256SUMS`）。
+- **原始证据**：`data/debug/dynamic_closed_loop_20261223/stage01_20261223T124749Z/`与`data/debug/dynamic_closed_loop_20261223/stage234_20261223T125302Z/`（均含`record.json`、`device_release.json`、原始`.npy`与`SHA256SUMS`）；离轴提速线证据：`data/debug/offaxis_closed_loop_1s_20261228/dev_support_12/`；离轴尺寸线证据：`data/debug/offaxis_size_onsite_20261225/`（`stage0_20261228T021313Z/`、`stage1_20261228T022214Z/`；保留的历史轮 `stage0_20261228T013518Z/`、`stage1_20261228T014036Z/`；11:11 曝光上探归档 `stage0_20261228T031147Z/`（`all_pass=false`）；失败运行记录 `stage0_20261228T021125Z/`（缺相机SDK、0帧））；两轮独立盲测证据：`blind_holdout_02/runner/cuda_offline_once/evidence.jsonl` 与 `blind_holdout_03/runner/cuda_offline_once/evidence.jsonl`（仓库外 `AO-private` 私密目录保存，不入库）。
