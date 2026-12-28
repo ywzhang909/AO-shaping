@@ -104,9 +104,12 @@ def test_simulated_mode_runs_switches_shape_live_and_stops_cleanly(app: QApplica
 
     assert switched is True, "仿真闭环未产生足够轮次触发实时切形"
     assert len(page._trend._pearson) >= 4
+    assert len(page._trend._pib) == len(page._trend._pearson)
+    assert all(0.0 <= v <= 1.0 for v in page._trend._pib)
     assert page._meas_canvas._pixmap is not None and not page._meas_canvas._pixmap.isNull()
     assert page._phase_canvas._pixmap is not None and not page._phase_canvas._pixmap.isNull()
     assert "Pearson:" in page._kpi_lbl.text() and "—" not in page._kpi_lbl.text().split("|")[0]
+    assert "PIB:" in page._kpi_lbl.text()
 
     page.stop_session()
     stop_deadline = time.monotonic() + 15.0
@@ -118,6 +121,51 @@ def test_simulated_mode_runs_switches_shape_live_and_stops_cleanly(app: QApplica
     assert page._start_btn.isEnabled() is True
     page.close()
     app.processEvents()
+
+
+def test_dual_trend_chart_tracks_and_clears_pib_curve(app: QApplication) -> None:
+    from ao_shaping.gui.slm.ws_opmpc_widgets import DualTrendChart
+
+    chart = DualTrendChart()
+    try:
+        chart.append(0.42, 0.55, 0.31)
+        chart.append(1.20, -0.20, 1.50)
+        assert list(chart._pearson) == pytest.approx([0.42, 1.0])
+        assert list(chart._cv) == pytest.approx([0.55, 0.0])
+        assert list(chart._pib) == pytest.approx([0.31, 1.0])
+        assert "PIB" in chart.toolTip()
+        chart.clear()
+        assert len(chart._pib) == 0
+    finally:
+        chart.deleteLater()
+
+
+def test_round_event_plots_pib_from_target_box_energy(app: QApplication) -> None:
+    from types import SimpleNamespace
+
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    metrics = SimpleNamespace(
+        target_pearson_roi=0.82,
+        core_cv_bgsub=0.21,
+        ee_window=0.47,
+        roi_snr=14.5,
+        saturated_px=0,
+    )
+    event = SimpleNamespace(
+        kind="round", state="converging", round_index=1, target=None, metrics=metrics,
+        wall_ms=100.0, solve_ms=10.0, compose_ms=5.0, exposure_ms=0.2, message="",
+        target_preview=None, measured_preview=None, phase_preview=None,
+    )
+    try:
+        page._on_event(event)
+        assert page._trend._pib[-1] == pytest.approx(0.47)
+        assert page._trend._pearson[-1] == pytest.approx(0.82)
+        assert page._trend._cv[-1] == pytest.approx(0.21)
+        assert "PIB: 0.470" in page._kpi_lbl.text()
+    finally:
+        page.close()
+        app.processEvents()
+
 
 def test_geometry_spin_ranges_derive_from_stage1_roi(app: QApplication, tmp_path) -> None:
     import json

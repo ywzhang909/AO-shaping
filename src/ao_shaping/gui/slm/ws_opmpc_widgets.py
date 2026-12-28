@@ -163,7 +163,7 @@ class ImageCanvas(QFrame):
 
 
 class DualTrendChart(QFrame):
-    """轻量双曲线实时收敛趋势图（Pearson 蓝线 + Core CV 珊瑚红线 + 门限虚线）。"""
+    """轻量三曲线实时收敛趋势图（Pearson 蓝 + Core CV 珊瑚红 + PIB 绿 + 门限虚线）。"""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -171,8 +171,10 @@ class DualTrendChart(QFrame):
         self.setMinimumHeight(130)
         self._pearson: deque[float] = deque(maxlen=_MAX_TREND_POINTS)
         self._cv: deque[float] = deque(maxlen=_MAX_TREND_POINTS)
+        self._pib: deque[float] = deque(maxlen=_MAX_TREND_POINTS)
         self._p_gate = 0.75
         self._cv_gate = 0.35
+        self.setToolTip("PIB = target 框内扣背景能量 / 整窗扣背景能量（与 EE 同口径）")
 
     def set_gates(self, p_gate: float, cv_gate: float) -> None:
         self._p_gate = p_gate
@@ -182,11 +184,13 @@ class DualTrendChart(QFrame):
     def clear(self) -> None:
         self._pearson.clear()
         self._cv.clear()
+        self._pib.clear()
         self.update()
 
-    def append(self, pearson: float, core_cv: float) -> None:
+    def append(self, pearson: float, core_cv: float, pib: float = 0.0) -> None:
         self._pearson.append(float(np.clip(pearson, 0.0, 1.0)))
         self._cv.append(float(np.clip(core_cv, 0.0, 1.2)))
+        self._pib.append(float(np.clip(pib, 0.0, 1.0)))
         self.update()
 
     def paintEvent(self, event) -> None:
@@ -213,6 +217,8 @@ class DualTrendChart(QFrame):
         painter.drawText(rect.left() + 6, rect.top() - 4, f"Pearson (≥{self._p_gate:.2f})")
         painter.setPen(QColor("#e0575a"))
         painter.drawText(rect.left() + 140, rect.top() - 4, f"Core CV (≤{self._cv_gate:.2f})")
+        painter.setPen(QColor("#2ca02c"))
+        painter.drawText(rect.left() + 292, rect.top() - 4, "PIB")
 
         n = len(self._pearson)
         if n < 2:
@@ -229,6 +235,7 @@ class DualTrendChart(QFrame):
 
         _draw_series(self._pearson, "#4a9eff")
         _draw_series(self._cv, "#e0575a")
+        _draw_series(self._pib, "#2ca02c")
 
 
 class PauseExportControl(QWidget):

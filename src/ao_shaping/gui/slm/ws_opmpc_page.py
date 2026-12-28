@@ -464,7 +464,7 @@ class WSOPMPCShapingPage(QWidget):
         kpi_layout.setContentsMargins(10, 6, 10, 6)
         self._state_lbl = QLabel("状态：空闲")
         self._state_lbl.setStyleSheet("font-weight: 600;")
-        self._kpi_lbl = QLabel("Pearson: — | Core CV: — | EE: — | SNR: — | 曝光: — | 耗时: —")
+        self._kpi_lbl = QLabel("Pearson: — | Core CV: — | PIB: — | SNR: — | 曝光: — | 耗时: —")
         kpi_layout.addWidget(self._state_lbl)
         kpi_layout.addSpacing(12)
         kpi_layout.addWidget(self._kpi_lbl, 1)
@@ -761,12 +761,12 @@ class WSOPMPCShapingPage(QWidget):
             hz = 1000.0 / ev.wall_ms if ev.wall_ms > 0.0 else 0.0
             self._kpi_lbl.setText(
                 f"Pearson: {m.target_pearson_roi:.4f} | Core CV: {m.core_cv_bgsub:.4f} | "
-                f"EE: {m.ee_window:.3f} | SNR: {m.roi_snr:.1f} | "
+                f"PIB: {m.ee_window:.3f} | SNR: {m.roi_snr:.1f} | "
                 f"曝光: {ev.exposure_ms:.2f}ms | 求解/合成/单轮: {ev.solve_ms:.0f}/{ev.compose_ms:.0f}/{ev.wall_ms:.0f}ms ({hz:.1f}Hz) | "
                 f"饱和: {m.saturated_px}"
             )
             if ev.kind in ("target_switched", "round", "hold"):
-                self._trend.append(m.target_pearson_roi, m.core_cv_bgsub)
+                self._trend.append(m.target_pearson_roi, m.core_cv_bgsub, m.ee_window)
         if ev.message:
             self._append_log(ev.message)
 
