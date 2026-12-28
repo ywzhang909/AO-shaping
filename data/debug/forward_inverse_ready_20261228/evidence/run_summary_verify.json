@@ -1,0 +1,9 @@
+{
+  "verify": true,
+  "elapsed_seconds": 8.515401601791382,
+  "created_utc": "2026-12-28T14:19:29+00:00",
+  "mode": "verify",
+  "device": "cpu",
+  "device_touched": false,
+  "all_pass": true
+}

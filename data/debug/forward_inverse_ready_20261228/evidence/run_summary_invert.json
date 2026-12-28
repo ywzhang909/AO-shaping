@@ -1,0 +1,14 @@
+{
+  "invert_targets": [
+    "rectangle",
+    "annular",
+    "pentagon"
+  ],
+  "invert": true,
+  "elapsed_seconds": 35.724316358566284,
+  "created_utc": "2026-12-28T14:22:04+00:00",
+  "mode": "invert",
+  "device": "cuda",
+  "device_touched": false,
+  "all_pass": true
+}

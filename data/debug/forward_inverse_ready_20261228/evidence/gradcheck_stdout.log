@@ -1,0 +1,19 @@
+2026-12-28 22:19:53.721 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:19:55.135 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:19:55.536 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:19:57.554 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:19:58.767 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:19:59.095 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:19:59.415 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:19:59.720 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:20:00.037 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:20:00.384 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:20:00.745 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:20:01.064 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:20:01.413 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:20:01.713 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:20:02.042 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:20:02.411 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 22:20:02.757 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+gradcheck: pass=True grad_norm=0.467557 max_rel=4.246e-02
+{"gradcheck": true, "elapsed_seconds": 19.048030138015747, "created_utc": "2026-12-28T14:20:02+00:00", "mode": "gradcheck", "device": "cpu", "device_touched": false, "all_pass": true}

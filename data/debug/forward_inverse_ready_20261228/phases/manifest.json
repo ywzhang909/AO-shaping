@@ -1,0 +1,757 @@
+{
+  "schema": "forward_inverse_ready/phases/1",
+  "created_utc": "2026-12-28T14:22:04+00:00",
+  "device": "cuda",
+  "device_touched": false,
+  "checkpoint": {
+    "path": "data\\debug\\forward_checkpoint_residual2_20261228\\frozen_parameters.json",
+    "sha256": "abc78c52a1dc585d972af43b08deff915befabbdc02f1dbda234db6facf9ed4f",
+    "expected_sha256": "abc78c52a1dc585d972af43b08deff915befabbdc02f1dbda234db6facf9ed4f",
+    "matches_expected": true
+  },
+  "validation_source": {
+    "path": "data\\debug\\forward_checkpoint_residual2_20261228\\validation\\validation.json",
+    "affine_section": "variants.bench_gate_psf.nuisance_affine",
+    "affine": {
+      "scale": 17.698634721479756,
+      "offset": -69.10855440912674
+    }
+  },
+  "forward_contract": {
+    "variant": "bench_gate_psf",
+    "pupil_gate_centre_xy_px": [
+      1050.0,
+      712.5
+    ],
+    "pupil_gate_radius_px": 487.0,
+    "psf_sigma_ccd_px": [
+      8.0,
+      12.0
+    ],
+    "exposure_ms": 1.2,
+    "grid_size": 384,
+    "fft_size": 1024,
+    "single_fft_reused": true,
+    "zero_order": {
+      "amplitude_counts": 121.17009844984693,
+      "center_xy_ccd": [
+        1272.8992699012074,
+        1164.0532864453621
+      ],
+      "sigma_ccd_px": [
+        4.1810995005027936,
+        3.884278863878259
+      ],
+      "exposure_ms": 1.2,
+      "gradient_counts_per_px": [
+        -0.0005210477851646095,
+        0.0003544958684598572
+      ]
+    }
+  },
+  "window": {
+    "camera_window_centre_xy": [
+      1654.8,
+      1107.1
+    ],
+    "span_px": 800.0,
+    "stride_px": 2.0,
+    "shape_hw": [
+      401,
+      401
+    ],
+    "bounds_ccd_px": {
+      "x_min": 1254.8,
+      "x_max": 2054.8,
+      "y_min": 707.0999999999999,
+      "y_max": 1507.1
+    },
+    "camera_xy_sha256": "47a789a01b79ba2227bd6dfac541265f3d2d2709588b7911f534d2c27404aaaa",
+    "camera_xy_matches_frozen_file": true
+  },
+  "panel": {
+    "shape_hw": [
+      1200,
+      1920
+    ],
+    "grid_size": 384,
+    "pitch_px": 5,
+    "visible_rows": 240,
+    "zero_rows": 144,
+    "gray993_two_pi_scale": 993,
+    "disclosure": "1200 行面板按 pitch=5 对应 384 控制网格的前 240 行；第 240..383 行在控制网格中恒为 0（清单与盘文件均披露）。"
+  },
+  "frozen_denominators_ref": {
+    "path": "data\\debug\\target_phase_net_machine_20261214\\comparison_v4\\formal_capture\\frozen_config.json",
+    "geometry": {
+      "coordinate_system": "CCD_xy_not_SLM_xy",
+      "ccd_shape_hw": [
+        1944,
+        2592
+      ],
+      "target_centre_xy": [
+        1654.8,
+        1107.1
+      ],
+      "target_side_px": 600.0,
+      "target_bounds": {
+        "x_min": 1354.8,
+        "x_max": 1954.8,
+        "y_min": 807.0999999999999,
+        "y_max": 1407.1
+      },
+      "software_window_shape_hw": [
+        401,
+        401
+      ],
+      "software_window_bounds": {
+        "x_min": 1254.8,
+        "x_max": 2054.8,
+        "y_min": 707.0999999999999,
+        "y_max": 1507.1
+      },
+      "zero_order_centre_xy": [
+        1234.0,
+        1106.0
+      ],
+      "zero_order_radius_px": 40.0,
+      "zero_centre_to_target_box_distance_px": 120.79999999999995,
+      "target_box_to_zero_disc_clearance_px": 80.79999999999995,
+      "zero_disc_target_box_overlap": false,
+      "target_inside_full_ccd": true,
+      "software_window_inside_full_ccd": true,
+      "software_window_covers_target": true
+    },
+    "note": "仅作既有几何口径对照；零级避让按冻结零级层中心复算。"
+  },
+  "pixel_size_um": 2.2,
+  "targets": {
+    "rectangle": {
+      "spec": {
+        "shape": "rectangle",
+        "side_px": 600.0,
+        "aspect_ratio": 1.1,
+        "target_centre_xy": [
+          1654.8,
+          1107.1
+        ],
+        "shape_params": {
+          "aspect_ratio": 1.1
+        },
+        "note": "矩形短边 600 px、长边 660 px（target_at 的 aspect_ratio=1.1）；声明包围盒 x∈[1324.8,1984.8], y∈[807.1,1407.1]。"
+      },
+      "geometry": {
+        "shape": "rectangle",
+        "target_side_px": 600.0,
+        "declared_box_ccd_px": {
+          "x_min": 1324.8,
+          "x_max": 1984.8,
+          "y_min": 807.0999999999999,
+          "y_max": 1407.1
+        },
+        "declared_extent_px": {
+          "width": 660.0,
+          "height": 600.0
+        },
+        "ink_bbox_ccd_px": {
+          "x_min": 1324.8,
+          "x_max": 1984.8,
+          "y_min": 807.0999999999999,
+          "y_max": 1407.1,
+          "width_px": 662.0,
+          "height_px": 602.0
+        },
+        "ink_area_cells": 99631,
+        "window_bounds_ccd_px": {
+          "x_min": 1254.8,
+          "x_max": 2054.8,
+          "y_min": 707.0999999999999,
+          "y_max": 1507.1
+        },
+        "window_shape_hw": [
+          401,
+          401
+        ],
+        "window_span_px": 800.0,
+        "window_stride_px": 2.0,
+        "full_ccd_shape_hw": [
+          1944,
+          2592
+        ],
+        "zero_order_frozen_centre_xy": [
+          1272.8992699012074,
+          1164.0532864453621
+        ],
+        "zero_order_legacy_centre_xy": [
+          1234.0,
+          1106.0
+        ],
+        "zero_order_radius_px": 40.0,
+        "zero_centre_to_target_box_distance_px": 51.900730098792565,
+        "target_box_to_zero_disc_clearance_px": 11.900730098792565,
+        "zero_order_max_in_target_box_counts": 0.059116295331463425,
+        "fft_window_error": null,
+        "checks": {
+          "target_side_ge_600_px": true,
+          "declared_extent_ge_600_px": true,
+          "ink_extent_ge_600_px": true,
+          "target_box_inside_window": true,
+          "ink_inside_window": true,
+          "window_inside_full_ccd": true,
+          "target_box_inside_full_ccd": true,
+          "zero_order_disc_clearance_px": true,
+          "target_inside_fft_window": true
+        },
+        "all_checks_pass": true
+      },
+      "inversion": {
+        "init": "zeros_visible_rows",
+        "optimizer": "Adam",
+        "lr": 0.05,
+        "steps": 200,
+        "elapsed_seconds": 9.722807168960571,
+        "loss_initial": 115.12657928466797,
+        "loss_final": 4.554764821534032,
+        "loss_history": [
+          {
+            "step": 1,
+            "loss": 115.12657928466797
+          },
+          {
+            "step": 20,
+            "loss": 69.34901428222656
+          },
+          {
+            "step": 40,
+            "loss": 45.421607971191406
+          },
+          {
+            "step": 60,
+            "loss": 23.17207145690918
+          },
+          {
+            "step": 80,
+            "loss": 13.547569274902344
+          },
+          {
+            "step": 100,
+            "loss": 9.151483535766602
+          },
+          {
+            "step": 120,
+            "loss": 6.870776176452637
+          },
+          {
+            "step": 140,
+            "loss": 5.612970352172852
+          },
+          {
+            "step": 160,
+            "loss": 4.816461086273193
+          },
+          {
+            "step": 180,
+            "loss": 4.2472429275512695
+          },
+          {
+            "step": 200,
+            "loss": 3.8103394508361816
+          }
+        ]
+      },
+      "metrics_zero_phase_calibrated": {
+        "target_pearson": -0.06323033011527132,
+        "ee_roi": 0.29414205472829275,
+        "core_cv": 0.12119261586149957,
+        "window_peak": 15880.42578125,
+        "window_mean": 36.11619933681206,
+        "total": 5807520.969558716,
+        "target_cells": 99631
+      },
+      "metrics_inverted_calibrated": {
+        "target_pearson": -0.12391143176934091,
+        "ee_roi": 0.5242982112470678,
+        "core_cv": 0.6226321091674155,
+        "window_peak": 2890.21240234375,
+        "window_mean": 28.75122374717755,
+        "total": 4623225.529769897,
+        "target_cells": 99631
+      },
+      "metrics_inverted_raw": {
+        "target_pearson": -0.1239114315809527,
+        "ee_roi": 0.5915946055718013,
+        "core_cv": 0.16212045226769617,
+        "window_peak": 167.2061767578125,
+        "window_mean": 5.529227208854252,
+        "total": 889105.2644109726,
+        "target_cells": 99631
+      },
+      "files": {
+        "phase_rad": {
+          "path": "phases\\rectangle_inverted_phase_rad.npy",
+          "sha256": "6dfb2c25dd10ea87abeadf5ef1e8441144074d8c7fb56088dfe0ba647f07da59",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64",
+          "min": -3.1415133476257324,
+          "max": 3.141512393951416
+        },
+        "gray993": {
+          "path": "phases\\rectangle_inverted_gray993.npy",
+          "sha256": "2f2bcdb2ab93c4d8baa5010190394832de41cafd19c833f0115ca925170ed9e4",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16",
+          "min": 0,
+          "max": 993
+        },
+        "control_grid": {
+          "path": "phases\\rectangle_inverted_grid.npy",
+          "sha256": "30fede2a9d0f09927ee04d664fb201fe72f37d1c7a08665ddfa4a12e5c3591bf",
+          "sha256_contiguous_bytes": "a37682a9b1f1c9f7615cc60f24bd2c083f0070c7e7c0f09a02054abdc7c5b167",
+          "shape": [
+            384,
+            384
+          ],
+          "visible_rows": 240,
+          "zero_rows": 144,
+          "visible_nonzero_fraction": 0.32350260416666665,
+          "roundtrip_max_abs_error": 4.440892098500626e-16
+        },
+        "target": {
+          "path": "phases\\rectangle_target.npy",
+          "sha256": "f01fc7ed3f138059d599346a36a9c83fba1e1666892b3613dfcb2b1784757e27",
+          "shape": [
+            401,
+            401
+          ],
+          "sum": 99631.0
+        }
+      },
+      "note": "诊断指标（target_pearson / ee_roi / core_cv）仅用于离线烟测记录，不构成冻结门禁判定，也未在 8 张留出帧上选参。"
+    },
+    "annular": {
+      "spec": {
+        "shape": "annular",
+        "side_px": 600.0,
+        "target_centre_xy": [
+          1654.8,
+          1107.1
+        ],
+        "shape_params": {
+          "inner_radius": 180.0,
+          "outer_radius": 300.0
+        },
+        "note": "create_target_shape('annular', inner_radius=180, outer_radius=300) 显式几何参数（文档 API，栅格 1 px = 1 CCD px），外径 600 px、内径 360 px；默认 target_at('annular', side=600) 外径仅 306 px，不满足≥600 px，已按契约阻断默认调用而非缩放既有相位盘。"
+      },
+      "geometry": {
+        "shape": "annular",
+        "target_side_px": 600.0,
+        "declared_box_ccd_px": {
+          "x_min": 1354.8,
+          "x_max": 1954.8,
+          "y_min": 807.0999999999999,
+          "y_max": 1407.1
+        },
+        "declared_extent_px": {
+          "width": 600.0,
+          "height": 600.0
+        },
+        "ink_bbox_ccd_px": {
+          "x_min": 1354.8,
+          "x_max": 1954.8,
+          "y_min": 807.0999999999999,
+          "y_max": 1407.1,
+          "width_px": 602.0,
+          "height_px": 602.0
+        },
+        "ink_area_cells": 45248,
+        "window_bounds_ccd_px": {
+          "x_min": 1254.8,
+          "x_max": 2054.8,
+          "y_min": 707.0999999999999,
+          "y_max": 1507.1
+        },
+        "window_shape_hw": [
+          401,
+          401
+        ],
+        "window_span_px": 800.0,
+        "window_stride_px": 2.0,
+        "full_ccd_shape_hw": [
+          1944,
+          2592
+        ],
+        "zero_order_frozen_centre_xy": [
+          1272.8992699012074,
+          1164.0532864453621
+        ],
+        "zero_order_legacy_centre_xy": [
+          1234.0,
+          1106.0
+        ],
+        "zero_order_radius_px": 40.0,
+        "zero_centre_to_target_box_distance_px": 81.90073009879256,
+        "target_box_to_zero_disc_clearance_px": 41.900730098792565,
+        "zero_order_max_in_target_box_counts": -0.0303175095485343,
+        "fft_window_error": null,
+        "checks": {
+          "target_side_ge_600_px": true,
+          "declared_extent_ge_600_px": true,
+          "ink_extent_ge_600_px": true,
+          "target_box_inside_window": true,
+          "ink_inside_window": true,
+          "window_inside_full_ccd": true,
+          "target_box_inside_full_ccd": true,
+          "zero_order_disc_clearance_px": true,
+          "target_inside_fft_window": true
+        },
+        "all_checks_pass": true
+      },
+      "inversion": {
+        "init": "zeros_visible_rows",
+        "optimizer": "Adam",
+        "lr": 0.05,
+        "steps": 200,
+        "elapsed_seconds": 6.773247003555298,
+        "loss_initial": 117.03423309326172,
+        "loss_final": 6.430321132906706,
+        "loss_history": [
+          {
+            "step": 1,
+            "loss": 117.03423309326172
+          },
+          {
+            "step": 20,
+            "loss": 71.25621795654297
+          },
+          {
+            "step": 40,
+            "loss": 47.34861373901367
+          },
+          {
+            "step": 60,
+            "loss": 25.083837509155273
+          },
+          {
+            "step": 80,
+            "loss": 15.482707977294922
+          },
+          {
+            "step": 100,
+            "loss": 11.13540267944336
+          },
+          {
+            "step": 120,
+            "loss": 8.876265525817871
+          },
+          {
+            "step": 140,
+            "loss": 7.626260757446289
+          },
+          {
+            "step": 160,
+            "loss": 6.81533145904541
+          },
+          {
+            "step": 180,
+            "loss": 6.202220916748047
+          },
+          {
+            "step": 200,
+            "loss": 5.6882476806640625
+          }
+        ]
+      },
+      "metrics_zero_phase_calibrated": {
+        "target_pearson": -0.031006112836647975,
+        "ee_roi": 0.13357244521128586,
+        "core_cv": 0.11394671677828666,
+        "window_peak": 15880.42578125,
+        "window_mean": 36.11619933681206,
+        "total": 5807520.969558716,
+        "target_cells": 45248
+      },
+      "metrics_inverted_calibrated": {
+        "target_pearson": -0.0636668510458959,
+        "ee_roi": 0.23619933463112708,
+        "core_cv": 0.445714958707015,
+        "window_peak": 2885.09765625,
+        "window_mean": 28.78787457042449,
+        "total": 4629119.018798828,
+        "target_cells": 45248
+      },
+      "metrics_inverted_raw": {
+        "target_pearson": -0.06366685062506375,
+        "ee_roi": 0.26810193151255257,
+        "core_cv": 0.11547253619692606,
+        "window_peak": 166.91717529296875,
+        "window_mean": 5.531298037231439,
+        "total": 889438.2556848526,
+        "target_cells": 45248
+      },
+      "files": {
+        "phase_rad": {
+          "path": "phases\\annular_inverted_phase_rad.npy",
+          "sha256": "4a61c8c9458e378f75f42f41fd79f9cffeca8e6f900f0b4c0cbe6f7288c946ce",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64",
+          "min": -3.141535997390747,
+          "max": 3.1415557861328125
+        },
+        "gray993": {
+          "path": "phases\\annular_inverted_gray993.npy",
+          "sha256": "bc35fdf5ce5540ad72d667b89cd7e8b8a35791e50c3020f67e2dd1a5a0880645",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16",
+          "min": 0,
+          "max": 993
+        },
+        "control_grid": {
+          "path": "phases\\annular_inverted_grid.npy",
+          "sha256": "281427631333f521626a90c148bf173f588dcd764c286b84a400b15178361a91",
+          "sha256_contiguous_bytes": "4b31e5722f95e37bbf58ca63511ee39962f189cf2bca4953f56ddb4f79102d4d",
+          "shape": [
+            384,
+            384
+          ],
+          "visible_rows": 240,
+          "zero_rows": 144,
+          "visible_nonzero_fraction": 0.32350260416666665,
+          "roundtrip_max_abs_error": 4.440892098500626e-16
+        },
+        "target": {
+          "path": "phases\\annular_target.npy",
+          "sha256": "4bc97f028160f113b8f0e19a8df004636258a7a78205e863c559298325b5453b",
+          "shape": [
+            401,
+            401
+          ],
+          "sum": 45248.0
+        }
+      },
+      "note": "诊断指标（target_pearson / ee_roi / core_cv）仅用于离线烟测记录，不构成冻结门禁判定，也未在 8 张留出帧上选参。"
+    },
+    "pentagon": {
+      "spec": {
+        "shape": "pentagon",
+        "side_px": 664.0,
+        "target_centre_xy": [
+          1654.8,
+          1107.1
+        ],
+        "shape_params": {},
+        "note": "正五边形（尖角朝上，外接圆半径=side/2，target_at 文档 API）。side=600 时实测 ink 仅 570×544 px（<600），故取显式几何参数 side=664，实测 ink 630×602 px、面积 65557 采样单元；声明包围盒 x∈[1322.8,1986.8], y∈[775.1,1439.1]，与冻结零级中心 (1272.899,1164.053) 的 40 px 圆盘间隙 9.9 px（>0）。不对既有相位盘做缩放，仅调整目标几何尺寸参数。"
+      },
+      "geometry": {
+        "shape": "pentagon",
+        "target_side_px": 664.0,
+        "declared_box_ccd_px": {
+          "x_min": 1322.8,
+          "x_max": 1986.8,
+          "y_min": 775.0999999999999,
+          "y_max": 1439.1
+        },
+        "declared_extent_px": {
+          "width": 664.0,
+          "height": 664.0
+        },
+        "ink_bbox_ccd_px": {
+          "x_min": 1340.8,
+          "x_max": 1968.8,
+          "y_min": 775.0999999999999,
+          "y_max": 1375.1,
+          "width_px": 630.0,
+          "height_px": 602.0
+        },
+        "ink_area_cells": 65557,
+        "window_bounds_ccd_px": {
+          "x_min": 1254.8,
+          "x_max": 2054.8,
+          "y_min": 707.0999999999999,
+          "y_max": 1507.1
+        },
+        "window_shape_hw": [
+          401,
+          401
+        ],
+        "window_span_px": 800.0,
+        "window_stride_px": 2.0,
+        "full_ccd_shape_hw": [
+          1944,
+          2592
+        ],
+        "zero_order_frozen_centre_xy": [
+          1272.8992699012074,
+          1164.0532864453621
+        ],
+        "zero_order_legacy_centre_xy": [
+          1234.0,
+          1106.0
+        ],
+        "zero_order_radius_px": 40.0,
+        "zero_centre_to_target_box_distance_px": 49.900730098792565,
+        "target_box_to_zero_disc_clearance_px": 9.900730098792565,
+        "zero_order_max_in_target_box_counts": -0.023090071241638893,
+        "fft_window_error": null,
+        "checks": {
+          "target_side_ge_600_px": true,
+          "declared_extent_ge_600_px": true,
+          "ink_extent_ge_600_px": true,
+          "target_box_inside_window": true,
+          "ink_inside_window": true,
+          "window_inside_full_ccd": true,
+          "target_box_inside_full_ccd": true,
+          "zero_order_disc_clearance_px": true,
+          "target_inside_fft_window": true
+        },
+        "all_checks_pass": true
+      },
+      "inversion": {
+        "init": "zeros_visible_rows",
+        "optimizer": "Adam",
+        "lr": 0.05,
+        "steps": 200,
+        "elapsed_seconds": 6.779893159866333,
+        "loss_initial": 115.94339752197266,
+        "loss_final": 5.6424467682088295,
+        "loss_history": [
+          {
+            "step": 1,
+            "loss": 115.94339752197266
+          },
+          {
+            "step": 20,
+            "loss": 70.16983795166016
+          },
+          {
+            "step": 40,
+            "loss": 46.26808166503906
+          },
+          {
+            "step": 60,
+            "loss": 24.0186767578125
+          },
+          {
+            "step": 80,
+            "loss": 14.442465782165527
+          },
+          {
+            "step": 100,
+            "loss": 10.110660552978516
+          },
+          {
+            "step": 120,
+            "loss": 7.879927635192871
+          },
+          {
+            "step": 140,
+            "loss": 6.664652347564697
+          },
+          {
+            "step": 160,
+            "loss": 5.897576808929443
+          },
+          {
+            "step": 180,
+            "loss": 5.339789867401123
+          },
+          {
+            "step": 200,
+            "loss": 4.894839286804199
+          }
+        ]
+      },
+      "metrics_zero_phase_calibrated": {
+        "target_pearson": -0.041108226361643546,
+        "ee_roi": 0.19352488092575332,
+        "core_cv": 0.09484423021499548,
+        "window_peak": 15880.42578125,
+        "window_mean": 36.11619933681206,
+        "total": 5807520.969558716,
+        "target_cells": 65557
+      },
+      "metrics_inverted_calibrated": {
+        "target_pearson": -0.1299919675185209,
+        "ee_roi": 0.30551664908619997,
+        "core_cv": 0.29575052520896306,
+        "window_peak": 2897.737060546875,
+        "window_mean": 28.64380234792048,
+        "total": 4605952.061347961,
+        "target_cells": 65557
+      },
+      "metrics_inverted_raw": {
+        "target_pearson": -0.1299919666837047,
+        "ee_roi": 0.3777509157574347,
+        "core_cv": 0.07009036617737688,
+        "window_peak": 167.63133239746094,
+        "window_mean": 5.523157735866421,
+        "total": 888129.2870850563,
+        "target_cells": 65557
+      },
+      "files": {
+        "phase_rad": {
+          "path": "phases\\pentagon_inverted_phase_rad.npy",
+          "sha256": "429320784b623e66874278a01cf705ffa7e869b7c0552c2cc03899ae56d366fd",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64",
+          "min": -3.1413934230804443,
+          "max": 3.141575638447897
+        },
+        "gray993": {
+          "path": "phases\\pentagon_inverted_gray993.npy",
+          "sha256": "b048aa26e2412d9d4c1d445d097da8b707445796a1bda7656c13c8d51693d108",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16",
+          "min": 0,
+          "max": 993
+        },
+        "control_grid": {
+          "path": "phases\\pentagon_inverted_grid.npy",
+          "sha256": "f01bb30c89337e9b35e5f25b4a53154bd7a8df687d656e894a3265d64133e48b",
+          "sha256_contiguous_bytes": "c90000227d7a24b087be95ec16b46cfacfd81a3e3f5af311085b5e55dc66867a",
+          "shape": [
+            384,
+            384
+          ],
+          "visible_rows": 240,
+          "zero_rows": 144,
+          "visible_nonzero_fraction": 0.32350260416666665,
+          "roundtrip_max_abs_error": 4.440892098500626e-16
+        },
+        "target": {
+          "path": "phases\\pentagon_target.npy",
+          "sha256": "577fc42b83c09a9ddd94cd6401222aef2b6b85ec87510d803b87624dedb34429",
+          "shape": [
+            401,
+            401
+          ],
+          "sum": 65557.0
+        }
+      },
+      "note": "诊断指标（target_pearson / ee_roi / core_cv）仅用于离线烟测记录，不构成冻结门禁判定，也未在 8 张留出帧上选参。"
+    }
+  },
+  "unseen_rationale": "拟合法使用 fit_shapes=square/triangle/circle；留出/探索使用 holdout_shapes=cross/star；本目录 rectangle/annular/pentagon 均未出现在上述清单。",
+  "notes": [
+    "全程离线，未打开/枚举任何设备（SLM-300 未使用）。",
+    "未在 8 张留出帧上拟合、选参或调参；仿射系数直接取自 validation.json。",
+    "相位盘与目标文件写在 data/debug/forward_inverse_ready_20261228/phases/，可运行脚本复现；本清单记录每个文件的 SHA256。"
+  ]
+}
