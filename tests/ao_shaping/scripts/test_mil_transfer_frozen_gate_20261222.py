@@ -133,9 +133,40 @@ def test_dry_run_writes_evidence_without_device(
     assert verdict["diagnostic_only"]["thresholds"]["ee_roi_min"] == 0.5
     assert (out / "config.json").is_file()
     assert (out / "verdict.json").is_file()
+    assert (out / "checklist.json").is_file()
+    assert verdict["device_touched"] is False
+    checklist = json.loads((out / "checklist.json").read_text(encoding="utf-8"))
+    assert checklist["device_touched"] is False
     rows = (out / "frozen_metrics.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(rows) == config.max_rounds + 1
     assert json.loads(rows[0])["purpose"] == "baseline"
+
+
+def test_build_checklist_matches_frozen_baseline(config: GATE.FrozenGateConfig) -> None:
+    checklist = GATE.build_checklist(config)
+    assert checklist["schema"] == GATE.SCHEMA_CHECKLIST
+    assert checklist["device_touched"] is False
+    target = checklist["target"]
+    assert target["shape"] == config.shape
+    assert target["centre_xy"] == list(config.centre_xy)
+    assert target["side_px"] == config.side_px
+    assert target["software_window_covers_target"] is True
+    assert target["zero_disc_target_box_overlap"] is False
+    assert target["target_mask_matches_generated"] is True
+    exposure = checklist["exposure"]
+    assert exposure["matches_frozen_capture"] is True
+    assert exposure["auto_expose"] is False
+    assert exposure["flat_extrapolation_factor"] == pytest.approx(54.54545454545455)
+    grid = checklist["roi_sampling_grid"]
+    assert grid["camera_xy_shape_hw"] == list(config.baseline.camera_xy.shape[:2])
+    assert grid["span_half_px"] == config.span
+    assert grid["zero_order_centre_xy"] == list(
+        config.baseline.geometry["zero_order_centre_xy"]
+    )
+    metrics = checklist["metrics"]
+    assert metrics["frozen_metric_keys"] == list(GATE.FROZEN_METRIC_KEYS)
+    assert metrics["thresholds_diagnostic_only"] == GATE.FROZEN_THRESHOLDS
+    assert metrics["reference_medians_transfer"] == config.baseline.reference_medians
 
 
 def test_execute_is_refused_offline(tmp_path: Path) -> None:

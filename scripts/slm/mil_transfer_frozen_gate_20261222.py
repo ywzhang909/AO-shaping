@@ -65,10 +65,12 @@ FROZEN_THRESHOLDS: dict[str, float] = {
 }
 FROZEN_METRIC_KEYS = ("ee_roi", "cv", "target_pearson")
 BOARD_TOLERANCE = 1e-12
+DEVICE_TOUCHED = False
 
 SCHEMA_CONFIG = "mil_transfer_frozen_gate/config/1"
 SCHEMA_FRAMES = "mil_transfer_frozen_gate/frozen_frames/1"
 SCHEMA_VERDICT = "mil_transfer_frozen_gate/verdict/1"
+SCHEMA_CHECKLIST = "mil_transfer_frozen_gate/checklist/1"
 
 
 def _utc_now() -> str:
@@ -449,6 +451,7 @@ def build_verdict(
         },
         "total_frames": len(records),
         "unique_frames": len(by_id),
+        "device_touched": DEVICE_TOUCHED,
     }
 
 
@@ -505,6 +508,85 @@ class _SimBench:
         return None
 
 
+def build_checklist(config: FrozenGateConfig) -> dict[str, Any]:
+    """逐项核对清单：目标、曝光、ROI/采样网格、指标分母与阈值（仅诊断）。"""
+    from ao_shaping.algorithm.signal_processing.multishape_objective import target_at
+
+    baseline = config.baseline
+    frozen = baseline.frozen
+    geometry = baseline.geometry
+    analysis = json.loads(FROZEN_ANALYSIS_JSON.read_text(encoding="utf-8"))
+    stored_target = np.load(PLATES_DIR / f"target_{config.shape}.npy")
+    generated_target = target_at(
+        baseline.camera_xy, config.shape, config.centre_xy, config.side_px
+    )
+    xy = baseline.camera_xy
+    zero_xy = geometry["zero_order_centre_xy"]
+    return {
+        "schema": SCHEMA_CHECKLIST,
+        "device_touched": DEVICE_TOUCHED,
+        "target": {
+            "shape": config.shape,
+            "centre_xy": list(config.centre_xy),
+            "side_px": config.side_px,
+            "target_bounds": geometry["target_bounds"],
+            "software_window_covers_target": bool(
+                geometry["software_window_covers_target"]
+            ),
+            "zero_disc_target_box_overlap": bool(
+                geometry["zero_disc_target_box_overlap"]
+            ),
+            "stored_target_sha256": _sha256_array(stored_target),
+            "target_mask_matches_generated": bool(
+                np.array_equal(stored_target, generated_target)
+            ),
+        },
+        "exposure": {
+            "frozen_exposure_ms": float(analysis["exposure_ms"]),
+            "config_exposure_ms": float(config.exposure_ms),
+            "flat_exposure_ms": float(analysis["flat_exposure_ms"]),
+            "flat_extrapolation_factor": float(analysis["extrapolation_factor"]),
+            "auto_expose": bool(config.auto_expose),
+            "matches_frozen_capture": bool(
+                abs(float(config.exposure_ms) - float(analysis["exposure_ms"])) < 1e-12
+            ),
+            "note": "曝光与冻结采集一致，自动曝光关闭；分母为异曝光线性外推。",
+        },
+        "roi_sampling_grid": {
+            "camera_xy_shape_hw": [int(x) for x in xy.shape[:2]],
+            "camera_xy_bounds": {
+                "x_min": float(xy[..., 0].min()),
+                "x_max": float(xy[..., 0].max()),
+                "y_min": float(xy[..., 1].min()),
+                "y_max": float(xy[..., 1].max()),
+            },
+            "span_half_px": int(config.span),
+            "stride_px": 2.0,
+            "centre_xy": list(config.centre_xy),
+            "coordinate_system": geometry["coordinate_system"],
+            "ccd_shape_hw": list(geometry["ccd_shape_hw"]),
+            "zero_order_centre_xy": list(zero_xy),
+            "zero_order_radius_px": float(geometry["zero_order_radius_px"]),
+        },
+        "metrics": {
+            "metric_source": analysis["metric_source"],
+            "frozen_metric_keys": list(FROZEN_METRIC_KEYS),
+            "total_energy_denominator": float(frozen["total_energy"]),
+            "dark_level_estimated": float(frozen["dark_level_estimated"]),
+            "flat_core_mean_by_shape": {
+                k: float(v) for k, v in frozen["flat_core_mean_by_shape"].items()
+            },
+            "reference_medians_transfer": baseline.reference_medians,
+            "reference_phase_sha256": baseline.reference_phase_sha256,
+            "thresholds_diagnostic_only": FROZEN_THRESHOLDS,
+            "rule": (
+                "冻结三指标三向同向（EE↑、CV↓、Pearson↑）才计胜；"
+                "阈值仅诊断展示，不放宽。"
+            ),
+        },
+    }
+
+
 def run_dry_run(config: FrozenGateConfig, out_dir: Path) -> dict[str, Any]:
     """离线回放：用模拟设备跑通冻结三指标链；不导入设备库、不加锁。"""
     bench = _SimBench(config)
@@ -531,6 +613,9 @@ def run_dry_run(config: FrozenGateConfig, out_dir: Path) -> dict[str, Any]:
     verdict = build_verdict(recorder.records, config)
     (out_dir / "verdict.json").write_text(
         json.dumps(verdict, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    (out_dir / "checklist.json").write_text(
+        json.dumps(build_checklist(config), ensure_ascii=False, indent=2), encoding="utf-8"
     )
     logger.info("dry-run 完成：framed=%d verdict=%s", len(recorder.records), verdict["verdict"])
     return verdict

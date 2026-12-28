@@ -1,0 +1,57 @@
+{
+  "schema": "mil_transfer_frozen_gate/config/1",
+  "created_utc": "2026-12-28T03:23:25.447667+00:00",
+  "shape": "star",
+  "geometry": {
+    "centre_xy": [
+      1654.8,
+      1107.1
+    ],
+    "side_px": 600.0,
+    "span": 400,
+    "coordinate_system": "CCD_xy_not_SLM_xy",
+    "sampling_grid_hw": [
+      401,
+      401
+    ],
+    "note": "闭环自身 analysis_grid 将中心取整到整数像素，与冻结 camera_xy 最多相差 0.2 px；冻结指标由 record 用冻结网格独立计算。"
+  },
+  "exposure_ms": 1.2,
+  "auto_expose": false,
+  "grid_size": 384,
+  "stop_conditions": {
+    "max_rounds": 10,
+    "max_consecutive_duplicate_candidates": 3,
+    "max_consecutive_gate_failures": 3,
+    "max_rounds_without_improvement": 6
+  },
+  "candidate_policy": "auto",
+  "refit_every": 1,
+  "frozen": {
+    "denominators": {
+      "total_energy": 4168554054.5454545,
+      "flat_core_mean_by_shape": {
+        "cross": 823.0523382025463,
+        "star": 825.4618900833468
+      },
+      "flat_centroid_xy": [
+        1275.0,
+        1163.0
+      ],
+      "zero_order_radius_px": 40.0,
+      "dark_level_estimated": 818.1818181818182
+    },
+    "metric_source": "scripts/slm/target_phase_inversion_bench_capture_20261211.py:_freeze_denominators/_group_metrics",
+    "thresholds_diagnostic_only": {
+      "ee_roi_min": 0.5,
+      "core_cv_max": 1.5,
+      "pearson_min": 0.5
+    },
+    "transfer_reference_medians": {
+      "ee_roi": 7.403081403334484e-05,
+      "cv": 0.0027682014609600714,
+      "target_pearson": -0.03838197238200545
+    },
+    "reference_phase_sha256": "61730efc42d1d84ef508aca9d9eb3ec4c1813eefe3e1b5c967afdd102e9b2f6b"
+  }
+}

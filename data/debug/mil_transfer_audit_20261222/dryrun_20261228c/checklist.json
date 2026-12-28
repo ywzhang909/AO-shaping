@@ -1,0 +1,85 @@
+{
+  "schema": "mil_transfer_frozen_gate/checklist/1",
+  "device_touched": false,
+  "target": {
+    "shape": "star",
+    "centre_xy": [
+      1654.8,
+      1107.1
+    ],
+    "side_px": 600.0,
+    "target_bounds": {
+      "x_min": 1354.8,
+      "x_max": 1954.8,
+      "y_min": 807.0999999999999,
+      "y_max": 1407.1
+    },
+    "software_window_covers_target": true,
+    "zero_disc_target_box_overlap": false,
+    "stored_target_sha256": "7a76f94648f57aedafcbe6c6b5b059486cd03c6e63825dab43a260bbe0f870c5",
+    "target_mask_matches_generated": true
+  },
+  "exposure": {
+    "frozen_exposure_ms": 1.2,
+    "config_exposure_ms": 1.2,
+    "flat_exposure_ms": 0.022,
+    "flat_extrapolation_factor": 54.54545454545455,
+    "auto_expose": false,
+    "matches_frozen_capture": true,
+    "note": "曝光与冻结采集一致，自动曝光关闭；分母为异曝光线性外推。"
+  },
+  "roi_sampling_grid": {
+    "camera_xy_shape_hw": [
+      401,
+      401
+    ],
+    "camera_xy_bounds": {
+      "x_min": 1254.8,
+      "x_max": 2054.8,
+      "y_min": 707.0999999999999,
+      "y_max": 1507.1
+    },
+    "span_half_px": 400,
+    "stride_px": 2.0,
+    "centre_xy": [
+      1654.8,
+      1107.1
+    ],
+    "coordinate_system": "CCD_xy_not_SLM_xy",
+    "ccd_shape_hw": [
+      1944,
+      2592
+    ],
+    "zero_order_centre_xy": [
+      1234.0,
+      1106.0
+    ],
+    "zero_order_radius_px": 40.0
+  },
+  "metrics": {
+    "metric_source": "scripts/slm/target_phase_inversion_bench_capture_20261211.py:_freeze_denominators/_group_metrics",
+    "frozen_metric_keys": [
+      "ee_roi",
+      "cv",
+      "target_pearson"
+    ],
+    "total_energy_denominator": 4168554054.5454545,
+    "dark_level_estimated": 818.1818181818182,
+    "flat_core_mean_by_shape": {
+      "cross": 823.0523382025463,
+      "star": 825.4618900833468
+    },
+    "reference_medians_transfer": {
+      "ee_roi": 7.403081403334484e-05,
+      "cv": 0.0027682014609600714,
+      "target_pearson": -0.03838197238200545
+    },
+    "reference_phase_sha256": "61730efc42d1d84ef508aca9d9eb3ec4c1813eefe3e1b5c967afdd102e9b2f6b",
+    "thresholds_diagnostic_only": {
+      "ee_roi_min": 0.5,
+      "core_cv_max": 1.5,
+      "pearson_min": 0.5
+    },
+    "rule": "冻结三指标三向同向（EE↑、CV↓、Pearson↑）才计胜；阈值仅诊断展示，不放宽。"
+  }
+}

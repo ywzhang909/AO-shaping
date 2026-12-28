@@ -1,0 +1,172 @@
+{
+  "schema": "mil_transfer_frozen_gate/verdict/1",
+  "created_utc": "2026-12-28T03:23:25.449447+00:00",
+  "shape": "star",
+  "verdict": "NO-GO",
+  "rule": "冻结三指标三向同向（EE↑、CV↓、Pearson↑）；阈值仅诊断展示",
+  "reference": {
+    "source": "v4 formal_capture group_medians.transfer",
+    "medians": {
+      "ee_roi": 7.403081403334484e-05,
+      "cv": 0.0027682014609600714,
+      "target_pearson": -0.03838197238200545
+    },
+    "reference_phase_sha256": "61730efc42d1d84ef508aca9d9eb3ec4c1813eefe3e1b5c967afdd102e9b2f6b"
+  },
+  "candidate_frames": [
+    {
+      "frame_id": 2,
+      "metrics": {
+        "ee_roi": 0.005328764339436049,
+        "cv": 0.0018199349260871612,
+        "target_pearson": -0.051275063009024374
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    },
+    {
+      "frame_id": 3,
+      "metrics": {
+        "ee_roi": 0.00532875017994287,
+        "cv": 0.0018121547947145187,
+        "target_pearson": -0.05127472012127716
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    },
+    {
+      "frame_id": 4,
+      "metrics": {
+        "ee_roi": 0.005328894160805007,
+        "cv": 0.0018092994410892414,
+        "target_pearson": -0.051271343786017186
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    },
+    {
+      "frame_id": 5,
+      "metrics": {
+        "ee_roi": 0.005328807523664832,
+        "cv": 0.0018064808157312643,
+        "target_pearson": -0.05127281061494978
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    },
+    {
+      "frame_id": 6,
+      "metrics": {
+        "ee_roi": 0.005328689444674662,
+        "cv": 0.0018233470862269497,
+        "target_pearson": -0.05127711937300455
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    },
+    {
+      "frame_id": 7,
+      "metrics": {
+        "ee_roi": 0.005328870296774081,
+        "cv": 0.0018089376035113481,
+        "target_pearson": -0.05127341771877739
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    },
+    {
+      "frame_id": 8,
+      "metrics": {
+        "ee_roi": 0.005328675853127467,
+        "cv": 0.001827817315072307,
+        "target_pearson": -0.051276646870412
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    },
+    {
+      "frame_id": 9,
+      "metrics": {
+        "ee_roi": 0.005328702579855047,
+        "cv": 0.0018124334899266676,
+        "target_pearson": -0.051277226721607796
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    },
+    {
+      "frame_id": 10,
+      "metrics": {
+        "ee_roi": 0.0053288484347932,
+        "cv": 0.0018080266851753545,
+        "target_pearson": -0.051272389662757926
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    },
+    {
+      "frame_id": 11,
+      "metrics": {
+        "ee_roi": 0.005328708577770756,
+        "cv": 0.0018122505713453676,
+        "target_pearson": -0.05127656271994652
+      },
+      "joint_win": false,
+      "directions": {
+        "ee_roi": true,
+        "cv": true,
+        "target_pearson": false
+      }
+    }
+  ],
+  "baseline_frame_ids": [
+    1
+  ],
+  "diagnostic_only": {
+    "thresholds": {
+      "ee_roi_min": 0.5,
+      "core_cv_max": 1.5,
+      "pearson_min": 0.5
+    },
+    "statement": "扣台基/扣零级及闭环窗口形状分均为诊断并列，不构成冻结判定，也不推翻既有冻结结论。"
+  },
+  "total_frames": 11,
+  "unique_frames": 11,
+  "device_touched": false
+}
