@@ -1,0 +1,19 @@
+D=0.026 sigma=(7.0, 11.0) gradient=False LOO=0.3325921
+D=0.026 sigma=(7.0, 11.0) gradient=True LOO=0.3280894
+D=0.026 sigma=(8.0, 12.0) gradient=False LOO=0.3306160
+D=0.026 sigma=(8.0, 12.0) gradient=True LOO=0.3269147
+D=0.026 sigma=(9.0, 13.0) gradient=False LOO=0.3309787
+D=0.026 sigma=(9.0, 13.0) gradient=True LOO=0.3279481
+D=0.03 sigma=(7.0, 11.0) gradient=False LOO=0.3321127
+D=0.03 sigma=(7.0, 11.0) gradient=True LOO=0.3276661
+D=0.03 sigma=(8.0, 12.0) gradient=False LOO=0.3301799
+D=0.03 sigma=(8.0, 12.0) gradient=True LOO=0.3265314
+D=0.03 sigma=(9.0, 13.0) gradient=False LOO=0.3306000
+D=0.03 sigma=(9.0, 13.0) gradient=True LOO=0.3276182
+D=0.034 sigma=(7.0, 11.0) gradient=False LOO=0.3323318
+D=0.034 sigma=(7.0, 11.0) gradient=True LOO=0.3279286
+D=0.034 sigma=(8.0, 12.0) gradient=False LOO=0.3303532
+D=0.034 sigma=(8.0, 12.0) gradient=True LOO=0.3267464
+D=0.034 sigma=(9.0, 13.0) gradient=False LOO=0.3307489
+D=0.034 sigma=(9.0, 13.0) gradient=True LOO=0.3278063
+sha256=abc78c52a1dc585d972af43b08deff915befabbdc02f1dbda234db6facf9ed4f LOO=0.3265313757660726

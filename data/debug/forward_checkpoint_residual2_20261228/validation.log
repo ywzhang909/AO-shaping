@@ -1,0 +1,100 @@
+2026-12-28 21:13:33.496 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 21:13:33.997 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+{
+  "out": "data\\debug\\forward_checkpoint_residual2_20261228\\validation",
+  "device_touched": false,
+  "frames_sha_verified": true,
+  "checkpoint_matches_plate_generation": false,
+  "variants": {
+    "bench_gate_psf": {
+      "nuisance_affine": {
+        "scale": 17.698634721479756,
+        "offset": -69.10855440912674
+      },
+      "holdout_labels": [
+        "cross_transfer_002",
+        "cross_transfer_003",
+        "cross_transfer_004",
+        "star_transfer_000",
+        "star_transfer_001",
+        "star_transfer_002",
+        "star_transfer_003",
+        "star_transfer_004"
+      ],
+      "measured_frozen_medians": {
+        "ee_roi": 0.00011238774737469144,
+        "cv": 0.0027260023603123554,
+        "target_pearson": -0.04991677816695643
+      },
+      "predicted_raw_medians": {
+        "ee_roi": 3.2620400620338e-05,
+        "cv": 8.916258361984203e-05,
+        "target_pearson": -0.041229081747231444
+      },
+      "predicted_calibrated_medians": {
+        "ee_roi": 0.00011701671833322213,
+        "cv": 0.0015780559983109782,
+        "target_pearson": -0.04122908174723148
+      },
+      "diagnostics_raw_medians": {
+        "sampled_pearson": 0.9113906104379403,
+        "rmse": 43.06069143321231,
+        "relative_l2": 0.917921212514337,
+        "peak_ratio": 0.05874805441578408,
+        "total_ratio": 0.23592487689955463
+      },
+      "diagnostics_calibrated_medians": {
+        "sampled_pearson": 0.9113906104379395,
+        "rmse": 17.373839646725,
+        "relative_l2": 0.36407353451781244,
+        "peak_ratio": 1.01460669225875,
+        "total_ratio": 0.9851180849773462
+      }
+    },
+    "plate_generation": {
+      "nuisance_affine": {
+        "scale": 22.03259135078197,
+        "offset": -95.78467769467233
+      },
+      "holdout_labels": [
+        "cross_transfer_002",
+        "cross_transfer_003",
+        "cross_transfer_004",
+        "star_transfer_000",
+        "star_transfer_001",
+        "star_transfer_002",
+        "star_transfer_003",
+        "star_transfer_004"
+      ],
+      "measured_frozen_medians": {
+        "ee_roi": 0.00011238774737469144,
+        "cv": 0.0027260023603123554,
+        "target_pearson": -0.04991677816695643
+      },
+      "predicted_raw_medians": {
+        "ee_roi": 3.40809046077682e-05,
+        "cv": 1.5285282972063974e-05,
+        "target_pearson": -0.058295789515375104
+      },
+      "predicted_calibrated_medians": {
+        "ee_roi": 0.00011288587647067619,
+        "cv": 0.00033677439340455164,
+        "target_pearson": -0.05829578951537511
+      },
+      "diagnostics_raw_medians": {
+        "sampled_pearson": 0.7834737321914249,
+        "rmse": 43.767757128127634,
+        "relative_l2": 0.9324465042322623,
+        "peak_ratio": 0.01942393899107847,
+        "total_ratio": 0.24524048962480516
+      },
+      "diagnostics_calibrated_medians": {
+        "sampled_pearson": 0.7834737321914254,
+        "rmse": 25.271678747840724,
+        "relative_l2": 0.547199140644786,
+        "peak_ratio": 0.3928839667532681,
+        "total_ratio": 0.9752998364943722
+      }
+    }
+  }
+}

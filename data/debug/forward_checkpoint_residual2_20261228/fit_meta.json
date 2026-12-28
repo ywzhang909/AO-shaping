@@ -1,0 +1,859 @@
+{
+  "sha256": "abc78c52a1dc585d972af43b08deff915befabbdc02f1dbda234db6facf9ed4f",
+  "grid_size": 384,
+  "origin": [
+    1275.0,
+    1163.0
+  ],
+  "inputs": {
+    "data/debug/forward_checkpoint_residual_20261228/frozen_parameters.json": "c4a34fa1ebd1f01e585b87e2219e6e9f99db165da8726dcdafb057171a01730c",
+    "data/debug/target_phase_offzero_20261211/phases/camera_xy.npy": "692ddb34fb09ac9d0c1235043b701d05270152b4b7e465465ab437776c31e19b",
+    "data/debug/target_phase_offzero_20261211/phases/cross_transfer_phase_rad.npy": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
+    "data/debug/target_phase_net_machine_20261214/comparison_v4/formal_capture/cross_transfer_000.npy": "ab22ac81d0b9e70d9439424bb1f410406aac71849540315a413dbeb15f9ebed7",
+    "data/debug/target_phase_net_machine_20261214/comparison_v4/formal_capture/cross_transfer_001.npy": "c0515211e3f18d2b3b03fc3a161b934740fe7006975b02acffd00a3d40af1cad"
+  },
+  "fit_frames": [
+    "cross_transfer_000",
+    "cross_transfer_001"
+  ],
+  "holdout_used_for_selection": true,
+  "leakage": "探索阶段查看过留出帧和候选模型结果，存在间接选型泄露。最终数值搜索仅用两张锚点。",
+  "winner": {
+    "defocus_diopter": 0.03,
+    "blaze_sigma_actual_ccd_px": [
+      8.0,
+      12.0
+    ],
+    "zero_order": {
+      "amplitude_counts": 121.17009844984693,
+      "center_xy_ccd": [
+        1272.8992699012074,
+        1164.0532864453621
+      ],
+      "sigma_ccd_px": [
+        4.1810995005027936,
+        3.884278863878259
+      ],
+      "exposure_ms": 1.2,
+      "gradient_counts_per_px": [
+        -0.0005210477851646095,
+        0.0003544958684598572
+      ]
+    },
+    "loo_relative_l2": 0.3265313757660726,
+    "nuisance": {
+      "scale": 17.698634721479756,
+      "offset": -69.10855440912674
+    },
+    "residuals": {
+      "cross_transfer_000": {
+        "sampled_pearson": 0.9452210730950747,
+        "rmse": 15.107160132615293,
+        "relative_l2": 0.29611178925225273,
+        "peak_ratio": 0.9916623699860944,
+        "total_ratio": 1.0040317408296409
+      },
+      "cross_transfer_001": {
+        "sampled_pearson": 0.9237844557442781,
+        "rmse": 17.24789423949915,
+        "relative_l2": 0.3449228031726402,
+        "peak_ratio": 1.1120992738989424,
+        "total_ratio": 0.9960005089927766
+      }
+    }
+  },
+  "trials": [
+    {
+      "defocus_diopter": 0.026,
+      "blaze_sigma_actual_ccd_px": [
+        7.0,
+        11.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 118.88881436177705,
+        "center_xy_ccd": [
+          1272.620648147263,
+          1163.9293939460003
+        ],
+        "sigma_ccd_px": [
+          4.134318538139861,
+          3.7947889441054063
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          0.0,
+          0.0
+        ]
+      },
+      "loo_relative_l2": 0.33259206757254456,
+      "nuisance": {
+        "scale": 17.33397524788214,
+        "offset": -71.0427132698901
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9433639637049452,
+          "rmse": 15.355867684864938,
+          "relative_l2": 0.30098664578721457,
+          "peak_ratio": 0.9893984195012224,
+          "total_ratio": 1.0040317408293222
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9197881493491122,
+          "rmse": 17.677193254821148,
+          "relative_l2": 0.3535079102998054,
+          "peak_ratio": 1.1095603677484502,
+          "total_ratio": 0.9960005089924604
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.026,
+      "blaze_sigma_actual_ccd_px": [
+        7.0,
+        11.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 122.51777538483779,
+        "center_xy_ccd": [
+          1272.651860096415,
+          1163.9370888956998
+        ],
+        "sigma_ccd_px": [
+          4.15792899498831,
+          3.8216108713643666
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          -0.0006143896830756982,
+          0.00040023546224376007
+        ]
+      },
+      "loo_relative_l2": 0.32808942990843754,
+      "nuisance": {
+        "scale": 16.917852652145452,
+        "offset": -64.4703848818085
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9451032328122185,
+          "rmse": 15.12531972424605,
+          "relative_l2": 0.2964677310124958,
+          "peak_ratio": 0.988656442593175,
+          "total_ratio": 1.0040317408296144
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9221199503733395,
+          "rmse": 17.429134199629463,
+          "relative_l2": 0.34854723373946744,
+          "peak_ratio": 1.1087282781122358,
+          "total_ratio": 0.9960005089927504
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.026,
+      "blaze_sigma_actual_ccd_px": [
+        8.0,
+        12.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 117.7566352370229,
+        "center_xy_ccd": [
+          1272.9001693252476,
+          1163.998620585032
+        ],
+        "sigma_ccd_px": [
+          4.162002011211575,
+          3.8533993265445816
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          0.0,
+          0.0
+        ]
+      },
+      "loo_relative_l2": 0.33061604815589324,
+      "nuisance": {
+        "scale": 18.102356263142795,
+        "offset": -75.12506724456908
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9436491575053038,
+          "rmse": 15.315957673692974,
+          "relative_l2": 0.3002043793179731,
+          "peak_ratio": 0.9921240597806246,
+          "total_ratio": 1.004031740829326
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9216664145800225,
+          "rmse": 17.476119470444345,
+          "relative_l2": 0.34948684358935744,
+          "peak_ratio": 1.112617035690459,
+          "total_ratio": 0.9960005089924642
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.026,
+      "blaze_sigma_actual_ccd_px": [
+        8.0,
+        12.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 121.05256155304947,
+        "center_xy_ccd": [
+          1272.92288677641,
+          1164.004502569035
+        ],
+        "sigma_ccd_px": [
+          4.184360036115046,
+          3.8784429684392525
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          -0.0005259096789598847,
+          0.0003564769960684639
+        ]
+      },
+      "loo_relative_l2": 0.3269147308084343,
+      "nuisance": {
+        "scale": 17.690987893990997,
+        "offset": -69.0237695494549
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9450889257525127,
+          "rmse": 15.124919573792587,
+          "relative_l2": 0.29645988776030907,
+          "peak_ratio": 0.9910559375145409,
+          "total_ratio": 1.0040317408296409
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9235538865518134,
+          "rmse": 17.27296502420365,
+          "relative_l2": 0.34542416787362573,
+          "peak_ratio": 1.1114191905039328,
+          "total_ratio": 0.9960005089927766
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.026,
+      "blaze_sigma_actual_ccd_px": [
+        9.0,
+        13.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 116.63912304854348,
+        "center_xy_ccd": [
+          1273.1133910462936,
+          1164.0531790716088
+        ],
+        "sigma_ccd_px": [
+          4.205098175286327,
+          3.929464549949101
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          0.0,
+          0.0
+        ]
+      },
+      "loo_relative_l2": 0.33097870914824923,
+      "nuisance": {
+        "scale": 18.82303535785449,
+        "offset": -78.94883857325607
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9431171721591531,
+          "rmse": 15.38384359374695,
+          "relative_l2": 0.3015349948059772,
+          "peak_ratio": 0.9930629707924316,
+          "total_ratio": 1.0040317408293065
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9222892996152793,
+          "rmse": 17.40798273297426,
+          "relative_l2": 0.34812424742771136,
+          "peak_ratio": 1.1136699769798424,
+          "total_ratio": 0.9960005089924447
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.026,
+      "blaze_sigma_actual_ccd_px": [
+        9.0,
+        13.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 119.63148340281498,
+        "center_xy_ccd": [
+          1273.1301728779506,
+          1164.0575975707509
+        ],
+        "sigma_ccd_px": [
+          4.225931459529416,
+          3.95250540053093
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          -0.00045157038051220604,
+          0.0003203104658327974
+        ]
+      },
+      "loo_relative_l2": 0.3279480592146392,
+      "nuisance": {
+        "scale": 18.418700543886292,
+        "offset": -73.28686436562735
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9443142112147301,
+          "rmse": 15.22606672400174,
+          "relative_l2": 0.29844244857010255,
+          "peak_ratio": 0.9921924936805598,
+          "total_ratio": 1.0040317408296442
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9238218551953987,
+          "rmse": 17.24252953190152,
+          "relative_l2": 0.3448155199323164,
+          "peak_ratio": 1.1126937808536632,
+          "total_ratio": 0.9960005089927797
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.03,
+      "blaze_sigma_actual_ccd_px": [
+        7.0,
+        11.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 119.09060379199569,
+        "center_xy_ccd": [
+          1272.591305093108,
+          1163.9890577422368
+        ],
+        "sigma_ccd_px": [
+          4.12859863979865,
+          3.803205177666716
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          0.0,
+          0.0
+        ]
+      },
+      "loo_relative_l2": 0.33211273545293213,
+      "nuisance": {
+        "scale": 17.34149623443933,
+        "offset": -71.09376811790804
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9435281556810202,
+          "rmse": 15.334152965667295,
+          "relative_l2": 0.30056102083200925,
+          "peak_ratio": 0.9877099463230906,
+          "total_ratio": 1.004031740829366
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9200804143435047,
+          "rmse": 17.646249432361802,
+          "relative_l2": 0.35288909678927793,
+          "peak_ratio": 1.1076668303387123,
+          "total_ratio": 0.9960005089925037
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.03,
+      "blaze_sigma_actual_ccd_px": [
+        7.0,
+        11.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 122.6991603409975,
+        "center_xy_ccd": [
+          1272.622885627673,
+          1163.9956946195234
+        ],
+        "sigma_ccd_px": [
+          4.152001051840982,
+          3.8296744772642355
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          -0.0006092944975707645,
+          0.00039815637975479227
+        ]
+      },
+      "loo_relative_l2": 0.327666065496642,
+      "nuisance": {
+        "scale": 16.927454302698678,
+        "offset": -64.56404409719734
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9452438242743554,
+          "rmse": 15.106397948983894,
+          "relative_l2": 0.29609684987537127,
+          "peak_ratio": 0.9870374184805001,
+          "total_ratio": 1.0040317408296235
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9223789201255592,
+          "rmse": 17.401252491185872,
+          "relative_l2": 0.3479896562810216,
+          "peak_ratio": 1.1069126243225735,
+          "total_ratio": 0.9960005089927594
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.03,
+      "blaze_sigma_actual_ccd_px": [
+        8.0,
+        12.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 117.89493150039426,
+        "center_xy_ccd": [
+          1272.8762488340326,
+          1164.04828502472
+        ],
+        "sigma_ccd_px": [
+          4.158927081833443,
+          3.8595194708106813
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          0.0,
+          0.0
+        ]
+      },
+      "loo_relative_l2": 0.33017991934829616,
+      "nuisance": {
+        "scale": 18.10758944570514,
+        "offset": -75.16462751609436
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.94380327563118,
+          "rmse": 15.295544289864749,
+          "relative_l2": 0.29980426152237094,
+          "peak_ratio": 0.9922947849864115,
+          "total_ratio": 1.0040317408293074
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9219270954554645,
+          "rmse": 17.448163798582755,
+          "relative_l2": 0.34892778701299054,
+          "peak_ratio": 1.1128084953879713,
+          "total_ratio": 0.9960005089924455
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.03,
+      "blaze_sigma_actual_ccd_px": [
+        8.0,
+        12.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 121.17009844984693,
+        "center_xy_ccd": [
+          1272.8992699012074,
+          1164.0532864453621
+        ],
+        "sigma_ccd_px": [
+          4.1810995005027936,
+          3.884278863878259
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          -0.0005210477851646095,
+          0.0003544958684598572
+        ]
+      },
+      "loo_relative_l2": 0.3265313757660726,
+      "nuisance": {
+        "scale": 17.698634721479756,
+        "offset": -69.10855440912674
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9452210730950747,
+          "rmse": 15.107160132615293,
+          "relative_l2": 0.29611178925225273,
+          "peak_ratio": 0.9916623699860944,
+          "total_ratio": 1.0040317408296409
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9237844557442781,
+          "rmse": 17.24789423949915,
+          "relative_l2": 0.3449228031726402,
+          "peak_ratio": 1.1120992738989424,
+          "total_ratio": 0.9960005089927766
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.03,
+      "blaze_sigma_actual_ccd_px": [
+        9.0,
+        13.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 116.74992988956666,
+        "center_xy_ccd": [
+          1273.0943122818264,
+          1164.0946803924837
+        ],
+        "sigma_ccd_px": [
+          4.203465985381412,
+          3.9341450496729276
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          0.0,
+          0.0
+        ]
+      },
+      "loo_relative_l2": 0.3306000474344488,
+      "nuisance": {
+        "scale": 18.825149646854065,
+        "offset": -78.97252877243206
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9432542017925818,
+          "rmse": 15.365797267538372,
+          "relative_l2": 0.30118127313385995,
+          "peak_ratio": 0.9947702188644351,
+          "total_ratio": 1.0040317408293233
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.922515560251402,
+          "rmse": 17.383617344371423,
+          "relative_l2": 0.3476369892140081,
+          "peak_ratio": 1.1155845694850184,
+          "total_ratio": 0.9960005089924614
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.03,
+      "blaze_sigma_actual_ccd_px": [
+        9.0,
+        13.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 119.72042111968344,
+        "center_xy_ccd": [
+          1273.1112683107954,
+          1164.0985471504798
+        ],
+        "sigma_ccd_px": [
+          4.224145616619108,
+          3.9570294575028946
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          -0.00044695629356168384,
+          0.0003184477907444714
+        ]
+      },
+      "loo_relative_l2": 0.3276181947476092,
+      "nuisance": {
+        "scale": 18.423525250300948,
+        "offset": -73.35780444211456
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9444314095681103,
+          "rmse": 15.2104461560863,
+          "relative_l2": 0.2981362735991635,
+          "peak_ratio": 0.993869534192541,
+          "total_ratio": 1.004031740829635
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9240208969259617,
+          "rmse": 17.22085171964802,
+          "relative_l2": 0.34438200777916306,
+          "peak_ratio": 1.1145744971056064,
+          "total_ratio": 0.9960005089927707
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.034,
+      "blaze_sigma_actual_ccd_px": [
+        7.0,
+        11.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 119.54504446700997,
+        "center_xy_ccd": [
+          1272.5679138210703,
+          1164.0476665286226
+        ],
+        "sigma_ccd_px": [
+          4.1282390874662,
+          3.8167075535604895
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          0.0,
+          0.0
+        ]
+      },
+      "loo_relative_l2": 0.3323318180789414,
+      "nuisance": {
+        "scale": 17.33154764367314,
+        "offset": -71.05234956536353
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9434095990378163,
+          "rmse": 15.349539113388348,
+          "relative_l2": 0.30086260098945683,
+          "peak_ratio": 0.9872236120689498,
+          "total_ratio": 1.0040317408293633
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9200540850528258,
+          "rmse": 17.648890977968627,
+          "relative_l2": 0.35294192232860255,
+          "peak_ratio": 1.1071214310301654,
+          "total_ratio": 0.9960005089925011
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.034,
+      "blaze_sigma_actual_ccd_px": [
+        7.0,
+        11.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 123.14892326000528,
+        "center_xy_ccd": [
+          1272.5998392995014,
+          1164.0532795597571
+        ],
+        "sigma_ccd_px": [
+          4.151390431545138,
+          3.8428142381276227
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          -0.0006062787761171923,
+          0.0003974313658837051
+        ]
+      },
+      "loo_relative_l2": 0.3279285752056713,
+      "nuisance": {
+        "scale": 16.918642263733155,
+        "offset": -64.55024029268803
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9451111700953838,
+          "rmse": 15.123937328620794,
+          "relative_l2": 0.2964406350104374,
+          "peak_ratio": 0.9870432930745026,
+          "total_ratio": 1.004031740829617
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9223298332625166,
+          "rmse": 17.406389017223916,
+          "relative_l2": 0.3480923763542669,
+          "peak_ratio": 1.1069192123831093,
+          "total_ratio": 0.9960005089927529
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.034,
+      "blaze_sigma_actual_ccd_px": [
+        8.0,
+        12.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 118.23091514917772,
+        "center_xy_ccd": [
+          1272.8562574646055,
+          1164.0971161669195
+        ],
+        "sigma_ccd_px": [
+          4.160340363871033,
+          3.8700050837658964
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          0.0,
+          0.0
+        ]
+      },
+      "loo_relative_l2": 0.33035321302176285,
+      "nuisance": {
+        "scale": 18.097566740031272,
+        "offset": -75.12336604322243
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9437142149226511,
+          "rmse": 15.30713744065192,
+          "relative_l2": 0.3000314960649671,
+          "peak_ratio": 0.9939918248480243,
+          "total_ratio": 1.0040317408292732
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9219091885515875,
+          "rmse": 17.44997571883893,
+          "relative_l2": 0.3489640217327312,
+          "peak_ratio": 1.1147116399006582,
+          "total_ratio": 0.9960005089924118
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.034,
+      "blaze_sigma_actual_ccd_px": [
+        8.0,
+        12.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 121.49838714919838,
+        "center_xy_ccd": [
+          1272.879578053817,
+          1164.1012777889246
+        ],
+        "sigma_ccd_px": [
+          4.182307950903688,
+          3.8944611160540146
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          -0.0005178786955418814,
+          0.00035362352456350907
+        ]
+      },
+      "loo_relative_l2": 0.32674637361186903,
+      "nuisance": {
+        "scale": 17.69011198373359,
+        "offset": -69.09869516438596
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9451176614231641,
+          "rmse": 15.120839212826677,
+          "relative_l2": 0.2963799095926187,
+          "peak_ratio": 0.9933268811942706,
+          "total_ratio": 1.0040317408296207
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9237449426024132,
+          "rmse": 17.252080017011878,
+          "relative_l2": 0.3450065102091687,
+          "peak_ratio": 1.1139659391693362,
+          "total_ratio": 0.9960005089927564
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.034,
+      "blaze_sigma_actual_ccd_px": [
+        9.0,
+        13.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 117.01478405054864,
+        "center_xy_ccd": [
+          1273.077900663153,
+          1164.1356102667246
+        ],
+        "sigma_ccd_px": [
+          4.205540388065122,
+          3.9425806750508183
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          0.0,
+          0.0
+        ]
+      },
+      "loo_relative_l2": 0.33074890269566526,
+      "nuisance": {
+        "scale": 18.81404192056789,
+        "offset": -78.92610555098427
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.9431819227849193,
+          "rmse": 15.375164388084043,
+          "relative_l2": 0.3013648757964763,
+          "peak_ratio": 0.996201919341487,
+          "total_ratio": 1.004031740829295
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.9224984096264081,
+          "rmse": 17.385380594511126,
+          "relative_l2": 0.3476722506304126,
+          "peak_ratio": 1.117190149276246,
+          "total_ratio": 0.9960005089924334
+        }
+      }
+    },
+    {
+      "defocus_diopter": 0.034,
+      "blaze_sigma_actual_ccd_px": [
+        9.0,
+        13.0
+      ],
+      "zero_order": {
+        "amplitude_counts": 119.97607656170908,
+        "center_xy_ccd": [
+          1273.0950163659923,
+          1164.138774312995
+        ],
+        "sigma_ccd_px": [
+          4.2260483732933265,
+          3.96509456924788
+        ],
+        "exposure_ms": 1.2,
+        "gradient_counts_per_px": [
+          -0.0004437190037125497,
+          0.00031749138027399045
+        ]
+      },
+      "loo_relative_l2": 0.3278062729454115,
+      "nuisance": {
+        "scale": 18.41437819938362,
+        "offset": -73.34667005642977
+      },
+      "residuals": {
+        "cross_transfer_000": {
+          "sampled_pearson": 0.944344768216072,
+          "rmse": 15.221828508513143,
+          "relative_l2": 0.2983593763341199,
+          "peak_ratio": 0.9952808537353541,
+          "total_ratio": 1.004031740829625
+        },
+        "cross_transfer_001": {
+          "sampled_pearson": 0.92398377811571,
+          "rmse": 17.224807479785262,
+          "relative_l2": 0.3444611149360294,
+          "peak_ratio": 1.116157220708221,
+          "total_ratio": 0.9960005089927608
+        }
+      }
+    }
+  ]
+}
