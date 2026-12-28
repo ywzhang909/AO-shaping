@@ -1,0 +1,17 @@
+label,role,m_ratio,q_ratio,h_diag,snr_ok,passes_frozen_gate,full_saturated,gate060,verdict060,gate075,verdict075,gate090,verdict090,gate095,verdict095,notes
+align_carrier,align,1.7265,1.1815,nan,True,False,False,na,na,na,na,na,na,na,na,对准帧，按同一模板显示指标，不参与判定
+open_h75,open_baseline,1.0,1.0,1.0,True,False,False,na,na,na,na,na,na,na,na,开环初值，保留率分母，不参与闭环判定
+closed_h75_r0,closed_round,0.893,0.9247,0.893,False,False,False,False,rej,False,rej,False,rej,False,rej,历史闭环试探帧；仅第0轮与新增规则同参数（同为从开环初值的一次标准试探），后续轮参数不同
+closed_h75_r1,closed_round,0.7594,0.816,0.7594,False,False,False,False,unobs,False,unobs,False,unobs,False,unobs,历史闭环试探帧；仅第0轮与新增规则同参数（同为从开环初值的一次标准试探），后续轮参数不同
+closed_h75_r2,closed_round,0.606,0.6529,0.606,False,False,False,False,unreached,False,unreached,False,unreached,False,unreached,历史闭环试探帧；仅第0轮与新增规则同参数（同为从开环初值的一次标准试探），后续轮参数不同
+closed_h75_r3,closed_round,0.6077,0.6399,0.6077,False,False,False,False,unreached,False,unreached,False,unreached,False,unreached,历史闭环试探帧；仅第0轮与新增规则同参数（同为从开环初值的一次标准试探），后续轮参数不同
+closed_h75_r4,closed_round,0.5014,0.5245,0.5014,False,False,False,False,unreached,False,unreached,False,unreached,False,unreached,历史闭环试探帧；仅第0轮与新增规则同参数（同为从开环初值的一次标准试探），后续轮参数不同
+closed_h75_r5,closed_round,0.5588,0.5932,0.5588,False,False,False,False,unreached,False,unreached,False,unreached,False,unreached,历史闭环试探帧；仅第0轮与新增规则同参数（同为从开环初值的一次标准试探），后续轮参数不同
+closed_h75_r6,closed_round,0.4641,0.5857,0.4641,False,False,False,False,unreached,False,unreached,False,unreached,False,unreached,历史闭环试探帧；仅第0轮与新增规则同参数（同为从开环初值的一次标准试探），后续轮参数不同
+closed_h75_r7,closed_round,0.509,0.5071,0.5071,False,False,False,False,unreached,False,unreached,False,unreached,False,unreached,历史闭环试探帧；仅第0轮与新增规则同参数（同为从开环初值的一次标准试探），后续轮参数不同
+abba_h75_A0,abba_open,0.9963,1.0118,0.9963,True,False,False,na,na,na,na,na,na,na,na,开环复测，仅参与均匀度门均值
+abba_h75_B1,abba_closed,0.5203,0.5565,0.5203,False,False,False,na,na,na,na,na,na,na,na,闭环复测帧，须逐帧零饱和且Pearson≥0.75、CV≤0.35、EE≥0.35、SNR≥10
+abba_h75_B2,abba_closed,0.5104,0.5433,0.5104,False,False,False,na,na,na,na,na,na,na,na,闭环复测帧，须逐帧零饱和且Pearson≥0.75、CV≤0.35、EE≥0.35、SNR≥10
+abba_h75_A3,abba_open,0.9724,1.0005,0.9724,True,False,False,na,na,na,na,na,na,na,na,开环复测，仅参与均匀度门均值
+abba_h75_A4,abba_open,0.9705,1.0088,0.9705,True,False,False,na,na,na,na,na,na,na,na,开环复测，仅参与均匀度门均值
+abba_h75_B5,abba_closed,0.5115,0.5412,0.5115,False,False,False,na,na,na,na,na,na,na,na,闭环复测帧，须逐帧零饱和且Pearson≥0.75、CV≤0.35、EE≥0.35、SNR≥10

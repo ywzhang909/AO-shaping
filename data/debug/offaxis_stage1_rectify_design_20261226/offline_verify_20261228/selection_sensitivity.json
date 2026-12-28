@@ -1,0 +1,121 @@
+{
+  "history": "D:\\Projects\\TIFO\\AO-shaping\\dump\\data_debug\\offaxis_stage1_verify_20261225\\stage1_20261226T_squareABBA",
+  "signals": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\offaxis_stage1_rectify_design_20261226\\signals.csv",
+  "record_git_head": "32c7ddc24c0d4842b1f2262ba3c184045aecf9b4",
+  "consistency_ok": true,
+  "max_abs_diff": {
+    "bg_median": 0.0,
+    "bg_sigma": 0.0,
+    "box_excess": 0.0,
+    "composite_score": 0.000184,
+    "core_cv_bgsub": 4.5e-05,
+    "core_mean_bgsub": 4.9e-05,
+    "cv_drop_ratio": 0.0,
+    "ee_window": 4.8e-05,
+    "mean_bg_median": 0.0,
+    "mean_bg_sigma": 0.0,
+    "mean_core_cv_bgsub": 4.8e-05,
+    "mean_core_mean_bgsub": 1.9e-05,
+    "mean_ee_window": 4.9e-05,
+    "mean_peak": 3.3e-05,
+    "mean_rel_l2": 5.3e-05,
+    "mean_roi_snr": 1.6e-05,
+    "mean_target_pearson_roi": 2.9e-05,
+    "mean_total_excess": 3.3e-05,
+    "peak": 0.0,
+    "peak_full": 0.0,
+    "rel_l2": 4e-05,
+    "roi_snr": 4.6e-05,
+    "saturated_px": 0.0,
+    "target_pearson_roi": 0.000119,
+    "total_excess": 0.0
+  },
+  "means": {
+    "a": {
+      "bg_median": 15.0,
+      "bg_sigma": 1.4826,
+      "peak": 66.6667,
+      "total_excess": 446356.6667,
+      "ee_window": 0.7113,
+      "target_pearson_roi": 0.7679,
+      "core_mean_bgsub": 15.1602,
+      "core_cv_bgsub": 0.7315,
+      "roi_snr": 10.2254,
+      "rel_l2": 0.622
+    },
+    "b": {
+      "bg_median": 15.0,
+      "bg_sigma": 1.4826,
+      "peak": 43.3333,
+      "total_excess": 280406.6667,
+      "ee_window": 0.615,
+      "target_pearson_roi": 0.8593,
+      "core_mean_bgsub": 7.9543,
+      "core_cv_bgsub": 0.3988,
+      "roi_snr": 5.3651,
+      "rel_l2": 0.5164
+    }
+  },
+  "gates": {
+    "shaping_gate": false,
+    "uniformity_gate": true,
+    "cv_drop": 0.454906,
+    "record": {
+      "shaping_gate": false,
+      "uniformity_gate": true,
+      "tier_pass": false,
+      "zero_saturated": true,
+      "cv_drop_ratio": 0.454906
+    }
+  },
+  "best_round_by_composite": {
+    "round": 3,
+    "composite": 1.822761,
+    "core_mean": 9.402951,
+    "box_excess": 201772.0,
+    "roi_snr": 6.342204,
+    "core_cv": 0.374736,
+    "pearson": 0.875954,
+    "ee": 0.65067,
+    "matches_closed_best": true
+  },
+  "per_rho": {
+    "0.6": {
+      "dual_bound_count": 4,
+      "candidates": [],
+      "selected": [],
+      "verdicts": [
+        "rej",
+        "unobs"
+      ]
+    },
+    "0.75": {
+      "dual_bound_count": 2,
+      "candidates": [],
+      "selected": [],
+      "verdicts": [
+        "rej",
+        "unobs"
+      ]
+    },
+    "0.9": {
+      "dual_bound_count": 0,
+      "candidates": [],
+      "selected": [],
+      "verdicts": [
+        "rej",
+        "unobs"
+      ]
+    },
+    "0.95": {
+      "dual_bound_count": 0,
+      "candidates": [],
+      "selected": [],
+      "verdicts": [
+        "rej",
+        "unobs"
+      ]
+    }
+  },
+  "trajectory_note": "历史轨迹在原验收规则下采集；按保光量规则回放时第0轮即被拒收（SNR<10且/或M/Q保留门未过），回退重解无新相位实测帧，此后轨迹不可观测；不得把下一历史帧当作新试探"
+}
