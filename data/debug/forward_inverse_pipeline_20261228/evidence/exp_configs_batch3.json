@@ -1,0 +1,8 @@
+[
+  {"name": "wrap_1200_lr0.20", "steps": 1200, "lr": 0.20, "wrap_in_loop": true},
+  {"name": "wrap_800_lr0.10_wp5wl1", "steps": 800, "lr": 0.10, "wrap_in_loop": true, "w_pear": 5.0, "w_l2": 1.0},
+  {"name": "wrap_800_lr0.10_wp1wl01", "steps": 800, "lr": 0.10, "wrap_in_loop": true, "w_pear": 1.0, "w_l2": 0.1},
+  {"name": "wrap_800_lr0.10_pearonly", "steps": 800, "lr": 0.10, "wrap_in_loop": true, "w_pear": 1.0, "w_l2": 0.0},
+  {"name": "wrap_800_lr0.10_rand", "steps": 800, "lr": 0.10, "wrap_in_loop": true, "init": "random", "seed": 7},
+  {"name": "wrap_800_lr0.10_srand0.3", "steps": 800, "lr": 0.10, "wrap_in_loop": true, "init": "small_random", "init_scale": 0.3, "seed": 7}
+]

@@ -1,0 +1,4 @@
+2026-12-28 23:17:43.954 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+2026-12-28 23:17:44.378 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+verify: pass=True all_within_tolerance=True all_meta_checks_pass=True
+{"verify": true, "elapsed_seconds": 8.45736312866211, "created_utc": "2026-12-28T15:17:44+00:00", "mode": "verify", "device": "cpu", "device_touched": false, "all_pass": true}

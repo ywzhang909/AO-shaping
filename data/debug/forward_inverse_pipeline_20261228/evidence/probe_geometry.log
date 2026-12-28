@@ -1,0 +1,42 @@
+2026-12-28 23:04:52.965 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+grid@600: ink=608x608 cells=16240 pass=True fail=[]
+2026-12-28 23:04:53.006 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+gaussian@600: ink=354x354 cells=24513 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.044 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+airy@600: ink=254x254 cells=12589 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.087 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+grid@620: ink=628x628 cells=15652 pass=True fail=[]
+2026-12-28 23:04:53.113 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+gaussian@620: ink=366x366 cells=26173 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.138 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+airy@620: ink=262x262 cells=13445 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.168 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+grid@640: ink=648x648 cells=17360 pass=True fail=[]
+2026-12-28 23:04:53.192 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+gaussian@640: ink=378x378 cells=27889 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.221 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+airy@640: ink=270x270 cells=14329 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.256 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+grid@660: ink=668x668 cells=16692 pass=True fail=[]
+2026-12-28 23:04:53.282 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+gaussian@660: ink=390x390 cells=29669 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.310 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+airy@660: ink=278x278 cells=15217 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.318 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+hexagon@600: ink=602x518 cells=58335 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.327 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+hexagon@620: ink=622x538 cells=62499 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.335 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+hexagon@640: ink=642x554 cells=66489 pass=False fail=['ink_extent_ge_600_px']
+2026-12-28 23:04:53.345 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+checkerboard@600: ink=600x600 cells=45000 pass=True fail=[]
+2026-12-28 23:04:53.355 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+checkerboard@620: ink=620x620 cells=48052 pass=True fail=[]
+2026-12-28 23:04:53.365 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+checkerboard@640: ink=640x640 cells=51200 pass=True fail=[]
+2026-12-28 23:04:53.375 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+letter_h@600: ink=602x602 cells=43615 pass=True fail=[]
+2026-12-28 23:04:53.384 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+letter_h@620: ink=622x622 cells=45265 pass=True fail=[]
+2026-12-28 23:04:53.393 | DEBUG    | ao_shaping.algorithm.signal_processing.forward_residual_layers:pattern:34 - 附加校准前背景梯度(-0.0005210477851646095, 0.0003544958684598572) counts/px
+letter_h@640: ink=642x642 cells=48393 pass=True fail=[]

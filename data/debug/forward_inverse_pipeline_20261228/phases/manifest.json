@@ -1,0 +1,825 @@
+{
+  "schema": "offline_inverse_pipeline/manifest/1",
+  "created_utc": "2026-12-28T15:15:42+00:00",
+  "device": "cuda",
+  "device_touched": false,
+  "checkpoint": {
+    "path": "data/debug/forward_checkpoint_residual2_20261228/frozen_parameters.json",
+    "sha256": "abc78c52a1dc585d972af43b08deff915befabbdc02f1dbda234db6facf9ed4f",
+    "expected_sha256": "abc78c52a1dc585d972af43b08deff915befabbdc02f1dbda234db6facf9ed4f",
+    "matches": true
+  },
+  "affine": {
+    "scale": 17.698634721479756,
+    "offset": -69.10855440912674
+  },
+  "window": {
+    "xy_x_range": [
+      1254.8,
+      2054.8
+    ],
+    "xy_y_range": [
+      707.0999999999999,
+      1507.1
+    ],
+    "zero_center_xy": [
+      1272.8992699012074,
+      1164.0532864453621
+    ],
+    "zero_radius_px": 40.0
+  },
+  "enhanced_config": {
+    "name": "wrap_1200_lr0.20",
+    "optimizer": "adam",
+    "steps": 1200,
+    "lr": 0.2,
+    "init": "zeros_visible_rows",
+    "wrap_in_loop": true,
+    "loss": "frozen inversion_loss（归一化 L2 + Pearson 形状项）"
+  },
+  "old_config": {
+    "name": "old_entry_200_lr0.05",
+    "optimizer": "adam",
+    "steps": 200,
+    "lr": 0.05,
+    "init": "zeros_visible_rows",
+    "wrap_in_loop": false
+  },
+  "targets": {
+    "grid": {
+      "spec": {
+        "shape": "grid",
+        "target_centre_xy": [
+          1654.8,
+          1107.1
+        ],
+        "side_px": 600.0,
+        "shape_params": {
+          "nx": 4,
+          "ny": 4,
+          "line_width": 0.12
+        }
+      },
+      "geometry": {
+        "shape": "grid",
+        "target_side_px": 600.0,
+        "declared_box_ccd_px": {
+          "x_min": 1354.8,
+          "x_max": 1954.8,
+          "y_min": 807.0999999999999,
+          "y_max": 1407.1
+        },
+        "declared_extent_px": {
+          "width": 600.0,
+          "height": 600.0
+        },
+        "ink_bbox_ccd_px": {
+          "x_min": 1350.8,
+          "x_max": 1956.8,
+          "y_min": 803.0999999999999,
+          "y_max": 1409.1,
+          "width_px": 608.0,
+          "height_px": 608.0
+        },
+        "ink_area_cells": 54391,
+        "window_bounds_ccd_px": {
+          "x_min": 1254.8,
+          "x_max": 2054.8,
+          "y_min": 707.0999999999999,
+          "y_max": 1507.1
+        },
+        "window_shape_hw": [
+          401,
+          401
+        ],
+        "window_span_px": 800.0,
+        "window_stride_px": 2.0,
+        "full_ccd_shape_hw": [
+          1944,
+          2592
+        ],
+        "zero_order_frozen_centre_xy": [
+          1272.8992699012074,
+          1164.0532864453621
+        ],
+        "zero_order_legacy_centre_xy": [
+          1234.0,
+          1106.0
+        ],
+        "zero_order_radius_px": 40.0,
+        "zero_centre_to_target_box_distance_px": 81.90073009879256,
+        "target_box_to_zero_disc_clearance_px": 41.900730098792565,
+        "zero_order_max_in_target_box_counts": 0.0462780446541033,
+        "fft_window_error": null,
+        "checks": {
+          "target_side_ge_600_px": true,
+          "declared_extent_ge_600_px": true,
+          "ink_extent_ge_600_px": true,
+          "target_box_inside_window": true,
+          "ink_inside_window": true,
+          "window_inside_full_ccd": true,
+          "target_box_inside_full_ccd": true,
+          "zero_order_disc_clearance_px": true,
+          "target_inside_fft_window": true
+        },
+        "all_checks_pass": true
+      },
+      "inversion": {
+        "config": {
+          "name": "wrap_1200_lr0.20",
+          "optimizer": "adam",
+          "steps": 1200,
+          "lr": 0.2,
+          "init": "zeros_visible_rows",
+          "wrap_in_loop": true,
+          "loss": "frozen inversion_loss（归一化 L2 + Pearson 形状项）"
+        },
+        "elapsed_seconds": 28.820279598236084,
+        "loss_initial": 116.44096374511719,
+        "loss_final_history": 1.3263570070266724,
+        "loss_history": [
+          {
+            "step": 1,
+            "loss": 116.44096374511719
+          },
+          {
+            "step": 100,
+            "loss": 2.556567907333374
+          },
+          {
+            "step": 200,
+            "loss": 1.5782439708709717
+          },
+          {
+            "step": 300,
+            "loss": 1.4189953804016113
+          },
+          {
+            "step": 400,
+            "loss": 1.3785548210144043
+          },
+          {
+            "step": 500,
+            "loss": 1.357475757598877
+          },
+          {
+            "step": 600,
+            "loss": 1.3510677814483643
+          },
+          {
+            "step": 700,
+            "loss": 1.3399107456207275
+          },
+          {
+            "step": 800,
+            "loss": 1.3336360454559326
+          },
+          {
+            "step": 900,
+            "loss": 1.3318586349487305
+          },
+          {
+            "step": 1000,
+            "loss": 1.3284428119659424
+          },
+          {
+            "step": 1100,
+            "loss": 1.330365538597107
+          },
+          {
+            "step": 1200,
+            "loss": 1.3263570070266724
+          }
+        ]
+      },
+      "diagnostics": {
+        "frozen_caliber": {
+          "target_pearson": 0.6955697828704761,
+          "ee_roi": 0.6182272745101408,
+          "core_cv": 0.21127491860318326,
+          "window_peak": 2101.6826171875,
+          "window_mean": 34.29450981942025,
+          "total": 5514591.473472595,
+          "target_cells": 54391
+        },
+        "frozen_caliber_l2_normalized": 1.0247688100009003,
+        "frozen_caliber_mean_inside": 62.680790143255756,
+        "frozen_caliber_mean_outside": 19.784988410776915,
+        "frozen_caliber_raw": {
+          "target_pearson": 0.6955697856969989,
+          "ee_roi": 0.4311071152510554,
+          "core_cv": 0.10048520397966165,
+          "window_peak": 122.65303802490234,
+          "window_mean": 5.84243136543355,
+          "total": 939468.8059930801,
+          "target_cells": 54391
+        },
+        "deduction_diagnostics": {
+          "pearson_excl_zero_disc": 0.9215072574995208,
+          "no_zero_layer_ee_roi": 0.5950353160107041,
+          "no_zero_layer_core_cv": 0.1999551665617685,
+          "no_zero_layer_pearson": 0.9269619243046815,
+          "minus_pedestal_ee_roi": 0.43110711212003894,
+          "minus_pedestal_core_cv": 0.10048520144385344,
+          "minus_pedestal_pearson": 0.6955697828704761,
+          "note": "扣台基/扣零级仅作诊断；冻结判定保持原冻结判据不变，扣减不构成翻案。"
+        }
+      },
+      "files": {
+        "phase_rad": {
+          "path": "phases/grid_inverted_phase_rad.npy",
+          "sha256": "8ea7aee72756f5d7b05347a5abb5a56572d24292edc29eb7526ea1c0c9cc4218",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64",
+          "min": -3.1415903568267822,
+          "max": 3.1415903568267822
+        },
+        "gray993": {
+          "path": "phases/grid_inverted_gray993.npy",
+          "sha256": "835a8e1d88a0943c875af68be2493c48f2e1a95ed517f564d97986e0e04345fe",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16",
+          "min": 0,
+          "max": 993
+        },
+        "control_grid": {
+          "path": "phases/grid_inverted_grid.npy",
+          "sha256": "99b8d636dc519fee1a22ed32925812419b7e1c6ceb56e9678cb7ea4de9dd2022",
+          "shape": [
+            384,
+            384
+          ],
+          "dtype": "float64",
+          "min": -3.1415903568267822,
+          "max": 3.1415903568267822
+        },
+        "target": {
+          "path": "phases/grid_target.npy",
+          "sha256": "6f355740a4373735bac37f7a1ca098b9cdcf75cea18663f455740218dd923aaa",
+          "shape": [
+            401,
+            401
+          ],
+          "dtype": "float32",
+          "min": 0.0,
+          "max": 1.0
+        }
+      },
+      "old_config_comparison": {
+        "config": {
+          "name": "old_entry_200_lr0.05",
+          "optimizer": "adam",
+          "steps": 200,
+          "lr": 0.05,
+          "init": "zeros_visible_rows",
+          "wrap_in_loop": false
+        },
+        "loss_initial": 116.44096374511719,
+        "loss_final_history": 5.008617877960205,
+        "frozen_caliber": {
+          "target_pearson": -0.061966428829023375,
+          "ee_roi": 0.2922841393792679,
+          "core_cv": 0.6325755900851497,
+          "window_peak": 2895.8798828125,
+          "window_mean": 28.703688035756286,
+          "total": 4615581.7398376465,
+          "target_cells": 54391
+        },
+        "frozen_caliber_raw": {
+          "target_pearson": -0.061966428629591654,
+          "ee_roi": 0.32476126686028267,
+          "core_cv": 0.16706979967035093,
+          "window_peak": 167.52639770507812,
+          "window_mean": 5.5265413688922855,
+          "total": 888673.3786592484,
+          "target_cells": 54391
+        },
+        "note": "旧入口配置在同目标的对照，仅作诊断，不落盘为交付盘。"
+      },
+      "note": "离线诊断指标，不构成冻结门禁翻案。"
+    },
+    "checkerboard": {
+      "spec": {
+        "shape": "checkerboard",
+        "target_centre_xy": [
+          1654.8,
+          1107.1
+        ],
+        "side_px": 600.0,
+        "shape_params": {
+          "cells_per_axis": 4
+        }
+      },
+      "geometry": {
+        "shape": "checkerboard",
+        "target_side_px": 600.0,
+        "declared_box_ccd_px": {
+          "x_min": 1354.8,
+          "x_max": 1954.8,
+          "y_min": 807.0999999999999,
+          "y_max": 1407.1
+        },
+        "declared_extent_px": {
+          "width": 600.0,
+          "height": 600.0
+        },
+        "ink_bbox_ccd_px": {
+          "x_min": 1354.8,
+          "x_max": 1952.8,
+          "y_min": 807.0999999999999,
+          "y_max": 1405.1,
+          "width_px": 600.0,
+          "height_px": 600.0
+        },
+        "ink_area_cells": 45000,
+        "window_bounds_ccd_px": {
+          "x_min": 1254.8,
+          "x_max": 2054.8,
+          "y_min": 707.0999999999999,
+          "y_max": 1507.1
+        },
+        "window_shape_hw": [
+          401,
+          401
+        ],
+        "window_span_px": 800.0,
+        "window_stride_px": 2.0,
+        "full_ccd_shape_hw": [
+          1944,
+          2592
+        ],
+        "zero_order_frozen_centre_xy": [
+          1272.8992699012074,
+          1164.0532864453621
+        ],
+        "zero_order_legacy_centre_xy": [
+          1234.0,
+          1106.0
+        ],
+        "zero_order_radius_px": 40.0,
+        "zero_centre_to_target_box_distance_px": 81.90073009879256,
+        "target_box_to_zero_disc_clearance_px": 41.900730098792565,
+        "zero_order_max_in_target_box_counts": -0.010398510229373159,
+        "fft_window_error": null,
+        "checks": {
+          "target_side_ge_600_px": true,
+          "declared_extent_ge_600_px": true,
+          "ink_extent_ge_600_px": true,
+          "target_box_inside_window": true,
+          "ink_inside_window": true,
+          "window_inside_full_ccd": true,
+          "target_box_inside_full_ccd": true,
+          "zero_order_disc_clearance_px": true,
+          "target_inside_fft_window": true
+        },
+        "all_checks_pass": true
+      },
+      "inversion": {
+        "config": {
+          "name": "wrap_1200_lr0.20",
+          "optimizer": "adam",
+          "steps": 1200,
+          "lr": 0.2,
+          "init": "zeros_visible_rows",
+          "wrap_in_loop": true,
+          "loss": "frozen inversion_loss（归一化 L2 + Pearson 形状项）"
+        },
+        "elapsed_seconds": 35.83455777168274,
+        "loss_initial": 117.05353546142578,
+        "loss_final_history": 1.4412651062011719,
+        "loss_history": [
+          {
+            "step": 1,
+            "loss": 117.05353546142578
+          },
+          {
+            "step": 100,
+            "loss": 2.8156027793884277
+          },
+          {
+            "step": 200,
+            "loss": 1.703355073928833
+          },
+          {
+            "step": 300,
+            "loss": 1.5563708543777466
+          },
+          {
+            "step": 400,
+            "loss": 1.505479335784912
+          },
+          {
+            "step": 500,
+            "loss": 1.478952169418335
+          },
+          {
+            "step": 600,
+            "loss": 1.4680399894714355
+          },
+          {
+            "step": 700,
+            "loss": 1.4646066427230835
+          },
+          {
+            "step": 800,
+            "loss": 1.4581571817398071
+          },
+          {
+            "step": 900,
+            "loss": 1.4434374570846558
+          },
+          {
+            "step": 1000,
+            "loss": 1.4432909488677979
+          },
+          {
+            "step": 1100,
+            "loss": 1.4400322437286377
+          },
+          {
+            "step": 1200,
+            "loss": 1.4412651062011719
+          }
+        ]
+      },
+      "diagnostics": {
+        "frozen_caliber": {
+          "target_pearson": 0.7517888075858397,
+          "ee_roi": 0.5963907789245746,
+          "core_cv": 0.21643108626785365,
+          "window_peak": 2102.2841796875,
+          "window_mean": 34.27715394408564,
+          "total": 5511800.631362915,
+          "target_cells": 45000
+        },
+        "frozen_caliber_l2_normalized": 1.1907995026509695,
+        "frozen_caliber_mean_inside": 73.0486015958998,
+        "frozen_caliber_mean_outside": 19.210659316823037,
+        "frozen_caliber_raw": {
+          "target_pearson": 0.7517888080273962,
+          "ee_roi": 0.38479727786127543,
+          "core_cv": 0.11121486267471323,
+          "window_peak": 122.68702697753906,
+          "window_mean": 5.841450732047624,
+          "total": 939311.11916399,
+          "target_cells": 45000
+        },
+        "deduction_diagnostics": {
+          "pearson_excl_zero_disc": 0.9359997542711181,
+          "no_zero_layer_ee_roi": 0.5692638943821721,
+          "no_zero_layer_core_cv": 0.20659778660485165,
+          "no_zero_layer_pearson": 0.9403672235102352,
+          "minus_pedestal_ee_roi": 0.3847972744518339,
+          "minus_pedestal_core_cv": 0.11121485993423524,
+          "minus_pedestal_pearson": 0.7517888075858397,
+          "note": "扣台基/扣零级仅作诊断；冻结判定保持原冻结判据不变，扣减不构成翻案。"
+        }
+      },
+      "files": {
+        "phase_rad": {
+          "path": "phases/checkerboard_inverted_phase_rad.npy",
+          "sha256": "89e8584499e7360feee637a461859ee474ad71b202042645324754dca5392492",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64",
+          "min": -3.1415910720825195,
+          "max": 3.1415817737579346
+        },
+        "gray993": {
+          "path": "phases/checkerboard_inverted_gray993.npy",
+          "sha256": "15c1b8b9312e8d85bda87d478b91d71be13222dede68291650ee330c5bbfa8bc",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16",
+          "min": 0,
+          "max": 993
+        },
+        "control_grid": {
+          "path": "phases/checkerboard_inverted_grid.npy",
+          "sha256": "5cad4f399832b1676198660bc847ea685fd4799a85b108e3000dbbed52074a44",
+          "shape": [
+            384,
+            384
+          ],
+          "dtype": "float64",
+          "min": -3.1415910720825195,
+          "max": 3.1415817737579346
+        },
+        "target": {
+          "path": "phases/checkerboard_target.npy",
+          "sha256": "c7506ed85fb703b050ab6729a8011b6666a168f6ef33e2f38a27c29795b6a96d",
+          "shape": [
+            401,
+            401
+          ],
+          "dtype": "float32",
+          "min": 0.0,
+          "max": 1.0
+        }
+      },
+      "old_config_comparison": {
+        "config": {
+          "name": "old_entry_200_lr0.05",
+          "optimizer": "adam",
+          "steps": 200,
+          "lr": 0.05,
+          "init": "zeros_visible_rows",
+          "wrap_in_loop": false
+        },
+        "loss_initial": 117.05353546142578,
+        "loss_final_history": 5.620884418487549,
+        "frozen_caliber": {
+          "target_pearson": -0.05146112966550901,
+          "ee_roi": 0.24339805456929586,
+          "core_cv": 0.5601622919229888,
+          "window_peak": 2894.839599609375,
+          "window_mean": 28.750382716707286,
+          "total": 4623090.291229248,
+          "target_cells": 45000
+        },
+        "frozen_caliber_raw": {
+          "target_pearson": -0.05146112961438423,
+          "ee_roi": 0.26913992944434817,
+          "core_cv": 0.14883188744232273,
+          "window_peak": 167.46762084960938,
+          "window_mean": 5.529179689815256,
+          "total": 889097.6233019829,
+          "target_cells": 45000
+        },
+        "note": "旧入口配置在同目标的对照，仅作诊断，不落盘为交付盘。"
+      },
+      "note": "离线诊断指标，不构成冻结门禁翻案。"
+    },
+    "letter_h": {
+      "spec": {
+        "shape": "letter_h",
+        "target_centre_xy": [
+          1654.8,
+          1107.1
+        ],
+        "side_px": 600.0,
+        "shape_params": {
+          "bar_fraction": 0.18
+        }
+      },
+      "geometry": {
+        "shape": "letter_h",
+        "target_side_px": 600.0,
+        "declared_box_ccd_px": {
+          "x_min": 1354.8,
+          "x_max": 1954.8,
+          "y_min": 807.0999999999999,
+          "y_max": 1407.1
+        },
+        "declared_extent_px": {
+          "width": 600.0,
+          "height": 600.0
+        },
+        "ink_bbox_ccd_px": {
+          "x_min": 1354.8,
+          "x_max": 1954.8,
+          "y_min": 807.0999999999999,
+          "y_max": 1407.1,
+          "width_px": 602.0,
+          "height_px": 602.0
+        },
+        "ink_area_cells": 43615,
+        "window_bounds_ccd_px": {
+          "x_min": 1254.8,
+          "x_max": 2054.8,
+          "y_min": 707.0999999999999,
+          "y_max": 1507.1
+        },
+        "window_shape_hw": [
+          401,
+          401
+        ],
+        "window_span_px": 800.0,
+        "window_stride_px": 2.0,
+        "full_ccd_shape_hw": [
+          1944,
+          2592
+        ],
+        "zero_order_frozen_centre_xy": [
+          1272.8992699012074,
+          1164.0532864453621
+        ],
+        "zero_order_legacy_centre_xy": [
+          1234.0,
+          1106.0
+        ],
+        "zero_order_radius_px": 40.0,
+        "zero_centre_to_target_box_distance_px": 81.90073009879256,
+        "target_box_to_zero_disc_clearance_px": 41.900730098792565,
+        "zero_order_max_in_target_box_counts": 0.04348486177652514,
+        "fft_window_error": null,
+        "checks": {
+          "target_side_ge_600_px": true,
+          "declared_extent_ge_600_px": true,
+          "ink_extent_ge_600_px": true,
+          "target_box_inside_window": true,
+          "ink_inside_window": true,
+          "window_inside_full_ccd": true,
+          "target_box_inside_full_ccd": true,
+          "zero_order_disc_clearance_px": true,
+          "target_inside_fft_window": true
+        },
+        "all_checks_pass": true
+      },
+      "inversion": {
+        "config": {
+          "name": "wrap_1200_lr0.20",
+          "optimizer": "adam",
+          "steps": 1200,
+          "lr": 0.2,
+          "init": "zeros_visible_rows",
+          "wrap_in_loop": true,
+          "loss": "frozen inversion_loss（归一化 L2 + Pearson 形状项）"
+        },
+        "elapsed_seconds": 34.584426403045654,
+        "loss_initial": 117.16643524169922,
+        "loss_final_history": 1.3990222215652466,
+        "loss_history": [
+          {
+            "step": 1,
+            "loss": 117.16643524169922
+          },
+          {
+            "step": 100,
+            "loss": 2.597848653793335
+          },
+          {
+            "step": 200,
+            "loss": 1.641725778579712
+          },
+          {
+            "step": 300,
+            "loss": 1.5098990201950073
+          },
+          {
+            "step": 400,
+            "loss": 1.4658238887786865
+          },
+          {
+            "step": 500,
+            "loss": 1.4434270858764648
+          },
+          {
+            "step": 600,
+            "loss": 1.4227321147918701
+          },
+          {
+            "step": 700,
+            "loss": 1.4160678386688232
+          },
+          {
+            "step": 800,
+            "loss": 1.4062352180480957
+          },
+          {
+            "step": 900,
+            "loss": 1.4053699970245361
+          },
+          {
+            "step": 1000,
+            "loss": 1.4014039039611816
+          },
+          {
+            "step": 1100,
+            "loss": 1.4027795791625977
+          },
+          {
+            "step": 1200,
+            "loss": 1.3990222215652466
+          }
+        ]
+      },
+      "diagnostics": {
+        "frozen_caliber": {
+          "target_pearson": 0.7749427613409905,
+          "ee_roi": 0.6000214219562919,
+          "core_cv": 0.1831386127951833,
+          "window_peak": 2101.72119140625,
+          "window_mean": 34.37322162851622,
+          "total": 5527248.411087036,
+          "target_cells": 43615
+        },
+        "frozen_caliber_l2_normalized": 1.1731276619357587,
+        "frozen_caliber_mean_inside": 76.03960681247503,
+        "frozen_caliber_mean_outside": 18.865572337659255,
+        "frozen_caliber_raw": {
+          "target_pearson": 0.7749427634031681,
+          "ee_roi": 0.3804475575263084,
+          "core_cv": 0.09594188666274661,
+          "window_peak": 122.65521240234375,
+          "window_mean": 5.846878703235494,
+          "total": 940183.9423589706,
+          "target_cells": 43615
+        },
+        "deduction_diagnostics": {
+          "pearson_excl_zero_disc": 0.9541146911377243,
+          "no_zero_layer_ee_roi": 0.5717648382593614,
+          "no_zero_layer_core_cv": 0.17667253049966378,
+          "no_zero_layer_pearson": 0.9575649255792483,
+          "minus_pedestal_ee_roi": 0.3804475539455753,
+          "minus_pedestal_core_cv": 0.09594188442984784,
+          "minus_pedestal_pearson": 0.7749427613409905,
+          "note": "扣台基/扣零级仅作诊断；冻结判定保持原冻结判据不变，扣减不构成翻案。"
+        }
+      },
+      "files": {
+        "phase_rad": {
+          "path": "phases/letter_h_inverted_phase_rad.npy",
+          "sha256": "caa68deaa0e7c3c550c8cf617734dfa7934885a488caeafd3c142826dcb4e0c9",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "float64",
+          "min": -3.141587972640991,
+          "max": 3.141589879989624
+        },
+        "gray993": {
+          "path": "phases/letter_h_inverted_gray993.npy",
+          "sha256": "4ce3b95974d1a98495dd14eccbe4e29d92100adfae56448941295613dbdfa281",
+          "shape": [
+            1200,
+            1920
+          ],
+          "dtype": "uint16",
+          "min": 0,
+          "max": 993
+        },
+        "control_grid": {
+          "path": "phases/letter_h_inverted_grid.npy",
+          "sha256": "bf858267b076723a13fe3f0234442721998b821a7abe560dd9eb30e47a9defc6",
+          "shape": [
+            384,
+            384
+          ],
+          "dtype": "float64",
+          "min": -3.141587972640991,
+          "max": 3.141589879989624
+        },
+        "target": {
+          "path": "phases/letter_h_target.npy",
+          "sha256": "d1a3d95603d430c209cfc0f304aee2c4c707d0cf27929fa0136ea48937d808c6",
+          "shape": [
+            401,
+            401
+          ],
+          "dtype": "float32",
+          "min": 0.0,
+          "max": 1.0
+        }
+      },
+      "old_config_comparison": {
+        "config": {
+          "name": "old_entry_200_lr0.05",
+          "optimizer": "adam",
+          "steps": 200,
+          "lr": 0.05,
+          "init": "zeros_visible_rows",
+          "wrap_in_loop": false
+        },
+        "loss_initial": 117.16643524169922,
+        "loss_final_history": 5.41616678237915,
+        "frozen_caliber": {
+          "target_pearson": -0.0019450621107097517,
+          "ee_roi": 0.26989667408142254,
+          "core_cv": 0.6070787356201388,
+          "window_peak": 2878.7099609375,
+          "window_mean": 28.679532131145937,
+          "total": 4611697.446220398,
+          "target_cells": 43615
+        },
+        "frozen_caliber_raw": {
+          "target_pearson": -0.001945062182839646,
+          "ee_roi": 0.27084311109176923,
+          "core_cv": 0.17742339684070832,
+          "window_peak": 166.5562744140625,
+          "window_mean": 5.525176523333769,
+          "total": 888453.9101285934,
+          "target_cells": 43615
+        },
+        "note": "旧入口配置在同目标的对照，仅作诊断，不落盘为交付盘。"
+      },
+      "note": "离线诊断指标，不构成冻结门禁翻案。"
+    }
+  },
+  "notes": [
+    "全部为离线计算，device_touched=false；未实机验证，未与真实 transfer final 对照，不判胜。",
+    "冻结参数源 SHA256 已校验；前向链复用 FrozenDefocusForward + 残差层 + bench_gate_psf，未新增第二个 FFT，未重拟合。",
+    "target_metrics 等指标为诊断口径，不构成冻结门禁判定；扣台基/扣零级仅入诊断表，不构成翻案。"
+  ]
+}

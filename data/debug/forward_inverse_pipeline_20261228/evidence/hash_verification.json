@@ -1,0 +1,122 @@
+{
+  "schema": "offline_inverse_pipeline/hash_verification/1",
+  "created_utc": "2026-12-28T15:30:00+00:00",
+  "manifest_path": "phases/manifest.json",
+  "manifest_sha256_disk": "66a874bbf2dc9a7681d20af2d32ed5ba26f789ac998d0aaa602d785410b2a258",
+  "reported_in_readme": true,
+  "readme_path": "README.md",
+  "readme_sha256_disk": "4c0e571bdf36d8ca6a3ab1cdd26e0a902557fbdcc3c279c67fdf52d677f2e902",
+  "frozen_parameters_sha256": "abc78c52a1dc585d972af43b08deff915befabbdc02f1dbda234db6facf9ed4f",
+  "entries": [
+    {
+      "target": "grid",
+      "kind": "phase_rad",
+      "path": "phases/grid_inverted_phase_rad.npy",
+      "sha256_disk": "8ea7aee72756f5d7b05347a5abb5a56572d24292edc29eb7526ea1c0c9cc4218",
+      "sha256_manifest": "8ea7aee72756f5d7b05347a5abb5a56572d24292edc29eb7526ea1c0c9cc4218",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "grid",
+      "kind": "gray993",
+      "path": "phases/grid_inverted_gray993.npy",
+      "sha256_disk": "835a8e1d88a0943c875af68be2493c48f2e1a95ed517f564d97986e0e04345fe",
+      "sha256_manifest": "835a8e1d88a0943c875af68be2493c48f2e1a95ed517f564d97986e0e04345fe",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "grid",
+      "kind": "control_grid",
+      "path": "phases/grid_inverted_grid.npy",
+      "sha256_disk": "99b8d636dc519fee1a22ed32925812419b7e1c6ceb56e9678cb7ea4de9dd2022",
+      "sha256_manifest": "99b8d636dc519fee1a22ed32925812419b7e1c6ceb56e9678cb7ea4de9dd2022",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "grid",
+      "kind": "target",
+      "path": "phases/grid_target.npy",
+      "sha256_disk": "6f355740a4373735bac37f7a1ca098b9cdcf75cea18663f455740218dd923aaa",
+      "sha256_manifest": "6f355740a4373735bac37f7a1ca098b9cdcf75cea18663f455740218dd923aaa",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "checkerboard",
+      "kind": "phase_rad",
+      "path": "phases/checkerboard_inverted_phase_rad.npy",
+      "sha256_disk": "89e8584499e7360feee637a461859ee474ad71b202042645324754dca5392492",
+      "sha256_manifest": "89e8584499e7360feee637a461859ee474ad71b202042645324754dca5392492",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "checkerboard",
+      "kind": "gray993",
+      "path": "phases/checkerboard_inverted_gray993.npy",
+      "sha256_disk": "15c1b8b9312e8d85bda87d478b91d71be13222dede68291650ee330c5bbfa8bc",
+      "sha256_manifest": "15c1b8b9312e8d85bda87d478b91d71be13222dede68291650ee330c5bbfa8bc",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "checkerboard",
+      "kind": "control_grid",
+      "path": "phases/checkerboard_inverted_grid.npy",
+      "sha256_disk": "5cad4f399832b1676198660bc847ea685fd4799a85b108e3000dbbed52074a44",
+      "sha256_manifest": "5cad4f399832b1676198660bc847ea685fd4799a85b108e3000dbbed52074a44",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "checkerboard",
+      "kind": "target",
+      "path": "phases/checkerboard_target.npy",
+      "sha256_disk": "c7506ed85fb703b050ab6729a8011b6666a168f6ef33e2f38a27c29795b6a96d",
+      "sha256_manifest": "c7506ed85fb703b050ab6729a8011b6666a168f6ef33e2f38a27c29795b6a96d",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "letter_h",
+      "kind": "phase_rad",
+      "path": "phases/letter_h_inverted_phase_rad.npy",
+      "sha256_disk": "caa68deaa0e7c3c550c8cf617734dfa7934885a488caeafd3c142826dcb4e0c9",
+      "sha256_manifest": "caa68deaa0e7c3c550c8cf617734dfa7934885a488caeafd3c142826dcb4e0c9",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "letter_h",
+      "kind": "gray993",
+      "path": "phases/letter_h_inverted_gray993.npy",
+      "sha256_disk": "4ce3b95974d1a98495dd14eccbe4e29d92100adfae56448941295613dbdfa281",
+      "sha256_manifest": "4ce3b95974d1a98495dd14eccbe4e29d92100adfae56448941295613dbdfa281",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "letter_h",
+      "kind": "control_grid",
+      "path": "phases/letter_h_inverted_grid.npy",
+      "sha256_disk": "bf858267b076723a13fe3f0234442721998b821a7abe560dd9eb30e47a9defc6",
+      "sha256_manifest": "bf858267b076723a13fe3f0234442721998b821a7abe560dd9eb30e47a9defc6",
+      "match": true,
+      "in_report": true
+    },
+    {
+      "target": "letter_h",
+      "kind": "target",
+      "path": "phases/letter_h_target.npy",
+      "sha256_disk": "d1a3d95603d430c209cfc0f304aee2c4c707d0cf27929fa0136ea48937d808c6",
+      "sha256_manifest": "d1a3d95603d430c209cfc0f304aee2c4c707d0cf27929fa0136ea48937d808c6",
+      "match": true,
+      "in_report": true
+    }
+  ],
+  "all_entries_match_disk": true,
+  "all_entries_reported": true
+}

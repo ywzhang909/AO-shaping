@@ -1,0 +1,10 @@
+[
+  {"name": "old_baseline_200_lr0.05", "steps": 200, "lr": 0.05},
+  {"name": "wrap_200_lr0.05", "steps": 200, "lr": 0.05, "wrap_in_loop": true},
+  {"name": "wrap_400_lr0.10", "steps": 400, "lr": 0.10, "wrap_in_loop": true},
+  {"name": "wrap_800_lr0.10", "steps": 800, "lr": 0.10, "wrap_in_loop": true},
+  {"name": "wrap_600_lr0.20", "steps": 600, "lr": 0.20, "wrap_in_loop": true},
+  {"name": "wrap_1200_lr0.20", "steps": 1200, "lr": 0.20, "wrap_in_loop": true},
+  {"name": "wrap_800_lr0.10_rand", "steps": 800, "lr": 0.10, "wrap_in_loop": true, "init": "random", "seed": 7},
+  {"name": "wrap_800_lr0.10_wp1wl01", "steps": 800, "lr": 0.10, "wrap_in_loop": true, "w_pear": 1.0, "w_l2": 0.1}
+]

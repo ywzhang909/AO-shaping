@@ -1,0 +1,290 @@
+{
+  "schema": "forward_inverse_ready/verify/1",
+  "created_utc": "2026-12-28T15:17:43+00:00",
+  "device": "cpu",
+  "device_touched": false,
+  "checkpoint_sha256": "abc78c52a1dc585d972af43b08deff915befabbdc02f1dbda234db6facf9ed4f",
+  "checkpoint_matches_frozen_sha": true,
+  "affine": {
+    "scale": 17.698634721479756,
+    "offset": -69.10855440912674
+  },
+  "psf_sigma_ccd_px": [
+    8.0,
+    12.0
+  ],
+  "gate": {
+    "centre_xy_px": [
+      1050.0,
+      712.5
+    ],
+    "radius_px": 487.0
+  },
+  "exposure_ms": 1.2,
+  "validation_meta_checks": {
+    "gate_radius_px_matches": true,
+    "psf_sigma_matches": true,
+    "zero_order_matches_checkpoint": true
+  },
+  "metric_source": "scripts/slm/forward_model_validation_20261228.py:sampled_metrics",
+  "tol": 0.001,
+  "shapes": {
+    "cross": {
+      "plate_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_offzero_20261211\\phases\\cross_transfer_phase_rad.npy",
+      "plate_sha256": "f71877104bd55a3c8d1b2ef068cc2d2239f7b4d02fa71de9ce6d78a3eb522aa0",
+      "grid_sha256": "2f61cf0e4e6b3cdccade0370cc35e33c7f7ba5b5d9e21513fd2e92b7bc99919d",
+      "visible_rows": 240,
+      "zero_rows": 144,
+      "comparisons": {
+        "raw_ee_roi": {
+          "ours": 1.0446880594336526e-05,
+          "ref": 1.0446880594199074e-05,
+          "abs_error": 1.3745142448274433e-16,
+          "rel_error": 1.3157173880121509e-11
+        },
+        "raw_cv": {
+          "ours": 0.00010894931819631953,
+          "ref": 0.0001089493187473465,
+          "abs_error": 5.510269703631193e-13,
+          "rel_error": 5.0576449371009925e-09
+        },
+        "raw_target_pearson": {
+          "ours": -0.024214051748508606,
+          "ref": -0.02421405168050812,
+          "abs_error": 6.800048718558216e-11,
+          "rel_error": 2.808306849378757e-09
+        },
+        "raw_target_peak": {
+          "ours": 5.086985111236572,
+          "ref": 5.086984954133142,
+          "abs_error": 1.571034307090713e-07,
+          "rel_error": 3.088340777997108e-08
+        },
+        "raw_mean": {
+          "ours": 4.895858864629237,
+          "ref": 4.895858863765637,
+          "abs_error": 8.635998582917637e-10,
+          "rel_error": 1.763939448261644e-10
+        },
+        "raw_legacy_per_frame_cv": {
+          "ours": 0.018315681388385935,
+          "ref": 0.018315681484250924,
+          "abs_error": 9.586498955771461e-11,
+          "rel_error": 5.234038910326426e-09
+        },
+        "raw_ee_roi_window_denom": {
+          "ours": 0.052723937985572615,
+          "ref": 0.052723937983147444,
+          "abs_error": 2.425171174991192e-12,
+          "rel_error": 4.5997534853454384e-11
+        },
+        "raw_window_peak": {
+          "ours": 162.56390380859375,
+          "ref": 162.56390768447926,
+          "abs_error": 3.875885511206434e-06,
+          "rel_error": 2.384222652133308e-08
+        },
+        "cal_ee_roi": {
+          "ours": 3.7429391128385705e-05,
+          "ref": 3.7429379857983423e-05,
+          "abs_error": 1.127040228179367e-11,
+          "rel_error": 3.01111114438883e-07
+        },
+        "cal_cv": {
+          "ours": 0.0019282541932222788,
+          "ref": 0.001928254195663352,
+          "abs_error": 2.441073168255037e-12,
+          "rel_error": 1.2659498803347691e-09
+        },
+        "cal_target_pearson": {
+          "ours": -0.02421405159491638,
+          "ref": -0.024214051680508095,
+          "abs_error": 8.559171427169332e-11,
+          "rel_error": 3.53479522555877e-09
+        },
+        "cal_target_peak": {
+          "ours": 20.92414093017578,
+          "ref": 20.92413412773918,
+          "abs_error": 6.8024366015606574e-06,
+          "rel_error": 3.251000285140903e-07
+        },
+        "cal_mean": {
+          "ours": 17.54146853552598,
+          "ref": 17.54146326858019,
+          "abs_error": 5.266945787951727e-06,
+          "rel_error": 3.002569231146037e-07
+        },
+        "cal_legacy_per_frame_cv": {
+          "ours": 0.09047441604824982,
+          "ref": 0.09047444332835572,
+          "abs_error": 2.728010589647667e-08,
+          "rel_error": 3.015227824886409e-07
+        },
+        "cal_ee_roi_window_denom": {
+          "ours": 0.044505028537627306,
+          "ref": 0.0445050260283309,
+          "abs_error": 2.509296402608552e-09,
+          "rel_error": 5.6382315134726353e-08
+        },
+        "cal_window_peak": {
+          "ours": 2808.050537109375,
+          "ref": 2808.050666594828,
+          "abs_error": 0.00012948545281687984,
+          "rel_error": 4.6112220964267674e-08
+        }
+      },
+      "max_rel_error": 3.251000285140903e-07,
+      "within_tolerance_1e-3": true,
+      "ours_raw_metrics": {
+        "ee_roi": 1.0446880594336526e-05,
+        "cv": 0.00010894931819631953,
+        "target_pearson": -0.024214051748508606,
+        "target_peak": 5.086985111236572,
+        "mean": 4.895858864629237,
+        "legacy_per_frame_cv": 0.018315681388385935,
+        "ee_roi_window_denom": 0.052723937985572615,
+        "window_peak": 162.56390380859375
+      },
+      "ours_cal_metrics": {
+        "ee_roi": 3.7429391128385705e-05,
+        "cv": 0.0019282541932222788,
+        "target_pearson": -0.02421405159491638,
+        "target_peak": 20.92414093017578,
+        "mean": 17.54146853552598,
+        "legacy_per_frame_cv": 0.09047441604824982,
+        "ee_roi_window_denom": 0.044505028537627306,
+        "window_peak": 2808.050537109375
+      }
+    },
+    "star": {
+      "plate_path": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\target_phase_offzero_20261211\\phases\\star_transfer_phase_rad.npy",
+      "plate_sha256": "9ccb92dba992ecd57e4491d20bf1ffc5e4a3ec88a3dbaa99de20894863843a5c",
+      "grid_sha256": "0d2dafbf7236a07a8ab090d2ebfe9ef28338b1670cef7cb949303673e8880686",
+      "visible_rows": 240,
+      "zero_rows": 144,
+      "comparisons": {
+        "raw_ee_roi": {
+          "ours": 3.262040061795975e-05,
+          "ref": 3.2620400620338e-05,
+          "abs_error": 2.3782516754555783e-15,
+          "rel_error": 7.290688128375707e-11
+        },
+        "raw_cv": {
+          "ours": 8.916258377554319e-05,
+          "ref": 8.916258361984203e-05,
+          "abs_error": 1.557011626834165e-13,
+          "rel_error": 1.746261227100278e-09
+        },
+        "raw_target_pearson": {
+          "ours": -0.0412290817519441,
+          "ref": -0.041229081747231444,
+          "abs_error": 4.712653878247153e-12,
+          "rel_error": 1.1430411928986534e-10
+        },
+        "raw_target_peak": {
+          "ours": 5.1056108474731445,
+          "ref": 5.10561108156302,
+          "abs_error": 2.3408987548378946e-07,
+          "rel_error": 4.584953137717762e-08
+        },
+        "raw_mean": {
+          "ours": 4.897523958286908,
+          "ref": 4.8975239584683985,
+          "abs_error": 1.814903782815236e-10,
+          "rel_error": 3.705757844588085e-11
+        },
+        "raw_legacy_per_frame_cv": {
+          "ours": 0.01502806633616124,
+          "ref": 0.015028066309361408,
+          "abs_error": 2.6799833185986444e-11,
+          "rel_error": 1.7833188005892727e-09
+        },
+        "raw_ee_roi_window_denom": {
+          "ours": 0.1662647523550941,
+          "ref": 0.1662647523618954,
+          "abs_error": 6.80128176000494e-12,
+          "rel_error": 4.090633560865099e-11
+        },
+        "raw_window_peak": {
+          "ours": 160.24002075195312,
+          "ref": 160.2400284425359,
+          "abs_error": 7.690582776831434e-06,
+          "rel_error": 4.7994142609562594e-08
+        },
+        "cal_ee_roi": {
+          "ours": 0.0001170167531600968,
+          "ref": 0.00011701671833322213,
+          "abs_error": 3.4826874660532324e-11,
+          "rel_error": 2.9762306751209457e-07
+        },
+        "cal_cv": {
+          "ours": 0.001578056035276478,
+          "ref": 0.0015780559983109782,
+          "abs_error": 3.696549967166507e-11,
+          "rel_error": 2.342470717847143e-08
+        },
+        "cal_target_pearson": {
+          "ours": -0.041229082118726085,
+          "ref": -0.04122908174723148,
+          "abs_error": 3.7149460591079375e-10,
+          "rel_error": 9.010499146897433e-09
+        },
+        "cal_target_peak": {
+          "ours": 21.25379180908203,
+          "ref": 21.253791153396335,
+          "abs_error": 6.556856959605284e-07,
+          "rel_error": 3.085029354190066e-08
+        },
+        "cal_mean": {
+          "ours": 17.57093840351784,
+          "ref": 17.570933171501046,
+          "abs_error": 5.232016793144112e-06,
+          "rel_error": 2.977654483160926e-07
+        },
+        "cal_legacy_per_frame_cv": {
+          "ours": 0.07413520482639438,
+          "ref": 0.07413522516470093,
+          "abs_error": 2.0338306552791785e-08,
+          "rel_error": 2.7434065935063423e-07
+        },
+        "cal_ee_roi_window_denom": {
+          "ours": 0.14508364927688322,
+          "ref": 0.1450836430021983,
+          "abs_error": 6.274684910545503e-09,
+          "rel_error": 4.3248741075866345e-08
+        },
+        "cal_window_peak": {
+          "ours": 2766.9208984375,
+          "ref": 2766.921176754843,
+          "abs_error": 0.00027831734314531786,
+          "rel_error": 1.0058737685897496e-07
+        }
+      },
+      "max_rel_error": 2.977654483160926e-07,
+      "within_tolerance_1e-3": true,
+      "ours_raw_metrics": {
+        "ee_roi": 3.262040061795975e-05,
+        "cv": 8.916258377554319e-05,
+        "target_pearson": -0.0412290817519441,
+        "target_peak": 5.1056108474731445,
+        "mean": 4.897523958286908,
+        "legacy_per_frame_cv": 0.01502806633616124,
+        "ee_roi_window_denom": 0.1662647523550941,
+        "window_peak": 160.24002075195312
+      },
+      "ours_cal_metrics": {
+        "ee_roi": 0.0001170167531600968,
+        "cv": 0.001578056035276478,
+        "target_pearson": -0.041229082118726085,
+        "target_peak": 21.25379180908203,
+        "mean": 17.57093840351784,
+        "legacy_per_frame_cv": 0.07413520482639438,
+        "ee_roi_window_denom": 0.14508364927688322,
+        "window_peak": 2766.9208984375
+      }
+    }
+  },
+  "all_meta_checks_pass": true,
+  "all_within_tolerance": true,
+  "pass": true
+}

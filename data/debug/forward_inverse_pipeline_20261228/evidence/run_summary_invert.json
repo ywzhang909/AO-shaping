@@ -1,0 +1,14 @@
+{
+  "invert_targets": [
+    "grid",
+    "checkerboard",
+    "letter_h"
+  ],
+  "invert": true,
+  "elapsed_seconds": 123.54662299156189,
+  "created_utc": "2026-12-28T15:15:42+00:00",
+  "mode": "invert",
+  "device": "cuda",
+  "device_touched": false,
+  "all_pass": true
+}

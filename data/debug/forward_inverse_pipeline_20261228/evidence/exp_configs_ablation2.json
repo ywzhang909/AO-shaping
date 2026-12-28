@@ -1,0 +1,5 @@
+[
+  {"name": "nowrap_800_lr0.10", "steps": 800, "lr": 0.10, "wrap_in_loop": false},
+  {"name": "nowrap_1200_lr0.20", "steps": 1200, "lr": 0.20, "wrap_in_loop": false},
+  {"name": "wrap_1200_lr0.20_rand", "steps": 1200, "lr": 0.20, "wrap_in_loop": true, "init": "random", "seed": 7}
+]

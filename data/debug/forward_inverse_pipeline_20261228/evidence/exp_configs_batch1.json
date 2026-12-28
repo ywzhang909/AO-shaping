@@ -1,0 +1,7 @@
+[
+  {"name": "baseline_200_lr0.05", "steps": 200, "lr": 0.05},
+  {"name": "steps400_lr0.05", "steps": 400, "lr": 0.05},
+  {"name": "steps800_lr0.05", "steps": 800, "lr": 0.05},
+  {"name": "steps600_lr0.10", "steps": 600, "lr": 0.10},
+  {"name": "steps400_lr0.20", "steps": 400, "lr": 0.20}
+]
