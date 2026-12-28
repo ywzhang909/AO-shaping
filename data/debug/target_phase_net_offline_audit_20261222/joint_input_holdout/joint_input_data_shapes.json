@@ -1,0 +1,1050 @@
+{
+  "channel_order": [
+    "target_mask",
+    "nuisance_0",
+    "nuisance_1",
+    "nuisance_2",
+    "nuisance_3",
+    "nuisance_4",
+    "nuisance_5",
+    "nuisance_6",
+    "nuisance_7",
+    "nuisance_8",
+    "current_phase_cos",
+    "current_phase_sin",
+    "far_field_frame"
+  ],
+  "data_shapes": {
+    "condition_shape": [
+      13,
+      240,
+      240
+    ],
+    "target_camera_shape": [
+      192,
+      192
+    ],
+    "current_phase_shape": [
+      240,
+      240
+    ],
+    "observation_shape": [
+      1,
+      240,
+      240
+    ],
+    "resample": "adaptive_avg_pool2d (area average), camera grid -> control grid",
+    "observation_normalization": "divide by frame max, clamp [0, 1]",
+    "phase_encoding": "cos/sin of the current SLM phase disk on the control grid",
+    "per_shape_examples": {
+      "triangle": {
+        "target_pixels_on": 6688,
+        "stage_pixels": 36864,
+        "joint_condition": {
+          "shape": [
+            13,
+            240,
+            240
+          ],
+          "dtype": "torch.float32",
+          "channels": [
+            {
+              "index": 0,
+              "name": "target_mask",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 1.0,
+              "mean": 0.18143177032470703
+            },
+            {
+              "index": 1,
+              "name": "nuisance_0",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0
+            },
+            {
+              "index": 2,
+              "name": "nuisance_1",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.4134517312049866,
+              "max": 0.4134517312049866,
+              "mean": 0.4134516716003418
+            },
+            {
+              "index": 3,
+              "name": "nuisance_2",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 1.501625657081604,
+              "max": 1.501625657081604,
+              "mean": 1.5016255378723145
+            },
+            {
+              "index": 4,
+              "name": "nuisance_3",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.02699502930045128,
+              "max": 0.02699502930045128,
+              "mean": 0.026995031163096428
+            },
+            {
+              "index": 5,
+              "name": "nuisance_4",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.4981493651866913,
+              "max": 0.4981493651866913,
+              "mean": 0.4981493353843689
+            },
+            {
+              "index": 6,
+              "name": "nuisance_5",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.38514813780784607,
+              "max": -0.38514813780784607,
+              "mean": -0.3851481080055237
+            },
+            {
+              "index": 7,
+              "name": "nuisance_6",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.053680915385484695,
+              "max": 0.053680915385484695,
+              "mean": 0.0536809116601944
+            },
+            {
+              "index": 8,
+              "name": "nuisance_7",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.1183997169137001,
+              "max": 0.1183997169137001,
+              "mean": 0.1183997243642807
+            },
+            {
+              "index": 9,
+              "name": "nuisance_8",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.18733005225658417,
+              "max": 0.18733005225658417,
+              "mean": 0.18733002245426178
+            },
+            {
+              "index": 10,
+              "name": "current_phase_cos",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 1.0,
+              "max": 1.0,
+              "mean": 1.0
+            },
+            {
+              "index": 11,
+              "name": "current_phase_sin",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0
+            },
+            {
+              "index": 12,
+              "name": "far_field_frame",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.03141140937805176,
+              "max": 1.0,
+              "mean": 0.0324070006608963
+            }
+          ]
+        },
+        "legacy_condition": {
+          "shape": [
+            13,
+            240,
+            240
+          ],
+          "dtype": "torch.float32",
+          "channels": [
+            {
+              "index": 0,
+              "name": "target_mask",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 1.0,
+              "mean": 0.18143177032470703
+            },
+            {
+              "index": 1,
+              "name": "nuisance_0",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0
+            },
+            {
+              "index": 2,
+              "name": "nuisance_1",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.4134517312049866,
+              "max": 0.4134517312049866,
+              "mean": 0.4134516716003418
+            },
+            {
+              "index": 3,
+              "name": "nuisance_2",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 1.501625657081604,
+              "max": 1.501625657081604,
+              "mean": 1.5016255378723145
+            },
+            {
+              "index": 4,
+              "name": "nuisance_3",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.02699502930045128,
+              "max": 0.02699502930045128,
+              "mean": 0.026995031163096428
+            },
+            {
+              "index": 5,
+              "name": "nuisance_4",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.4981493651866913,
+              "max": 0.4981493651866913,
+              "mean": 0.4981493353843689
+            },
+            {
+              "index": 6,
+              "name": "nuisance_5",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.38514813780784607,
+              "max": -0.38514813780784607,
+              "mean": -0.3851481080055237
+            },
+            {
+              "index": 7,
+              "name": "nuisance_6",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.053680915385484695,
+              "max": 0.053680915385484695,
+              "mean": 0.0536809116601944
+            },
+            {
+              "index": 8,
+              "name": "nuisance_7",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.1183997169137001,
+              "max": 0.1183997169137001,
+              "mean": 0.1183997243642807
+            },
+            {
+              "index": 9,
+              "name": "nuisance_8",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.18733005225658417,
+              "max": 0.18733005225658417,
+              "mean": 0.18733002245426178
+            },
+            {
+              "index": 10,
+              "name": "current_phase_cos",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.3659612834453583,
+              "max": 1.0,
+              "mean": 0.7794921398162842
+            },
+            {
+              "index": 11,
+              "name": "current_phase_sin",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.8535432815551758,
+              "max": 1.0,
+              "mean": 0.12242208421230316
+            },
+            {
+              "index": 12,
+              "name": "far_field_frame",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.03176162764430046,
+              "max": 1.0,
+              "mean": 0.032768309116363525
+            }
+          ]
+        }
+      },
+      "hexagon": {
+        "target_pixels_on": 13316,
+        "stage_pixels": 36864,
+        "joint_condition": {
+          "shape": [
+            13,
+            240,
+            240
+          ],
+          "dtype": "torch.float32",
+          "channels": [
+            {
+              "index": 0,
+              "name": "target_mask",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 1.0,
+              "mean": 0.3613695502281189
+            },
+            {
+              "index": 1,
+              "name": "nuisance_0",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0
+            },
+            {
+              "index": 2,
+              "name": "nuisance_1",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.2541270852088928,
+              "max": -0.2541270852088928,
+              "mean": -0.25412702560424805
+            },
+            {
+              "index": 3,
+              "name": "nuisance_2",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 1.2547823190689087,
+              "max": 1.2547823190689087,
+              "mean": 1.2547824382781982
+            },
+            {
+              "index": 4,
+              "name": "nuisance_3",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.02705574966967106,
+              "max": 0.02705574966967106,
+              "mean": 0.02705574966967106
+            },
+            {
+              "index": 5,
+              "name": "nuisance_4",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.2405000627040863,
+              "max": 0.2405000627040863,
+              "mean": 0.2405000478029251
+            },
+            {
+              "index": 6,
+              "name": "nuisance_5",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.014606927521526814,
+              "max": -0.014606927521526814,
+              "mean": -0.01460692472755909
+            },
+            {
+              "index": 7,
+              "name": "nuisance_6",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.6649503707885742,
+              "max": 0.6649503707885742,
+              "mean": 0.6649503707885742
+            },
+            {
+              "index": 8,
+              "name": "nuisance_7",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.051679570227861404,
+              "max": 0.051679570227861404,
+              "mean": 0.051679570227861404
+            },
+            {
+              "index": 9,
+              "name": "nuisance_8",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.42629823088645935,
+              "max": 0.42629823088645935,
+              "mean": 0.4262981414794922
+            },
+            {
+              "index": 10,
+              "name": "current_phase_cos",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 1.0,
+              "max": 1.0,
+              "mean": 1.0
+            },
+            {
+              "index": 11,
+              "name": "current_phase_sin",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0
+            },
+            {
+              "index": 12,
+              "name": "far_field_frame",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.04816132411360741,
+              "max": 1.0,
+              "mean": 0.04933873936533928
+            }
+          ]
+        },
+        "legacy_condition": {
+          "shape": [
+            13,
+            240,
+            240
+          ],
+          "dtype": "torch.float32",
+          "channels": [
+            {
+              "index": 0,
+              "name": "target_mask",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 1.0,
+              "mean": 0.3613695502281189
+            },
+            {
+              "index": 1,
+              "name": "nuisance_0",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0
+            },
+            {
+              "index": 2,
+              "name": "nuisance_1",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.2541270852088928,
+              "max": -0.2541270852088928,
+              "mean": -0.25412702560424805
+            },
+            {
+              "index": 3,
+              "name": "nuisance_2",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 1.2547823190689087,
+              "max": 1.2547823190689087,
+              "mean": 1.2547824382781982
+            },
+            {
+              "index": 4,
+              "name": "nuisance_3",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.02705574966967106,
+              "max": 0.02705574966967106,
+              "mean": 0.02705574966967106
+            },
+            {
+              "index": 5,
+              "name": "nuisance_4",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.2405000627040863,
+              "max": 0.2405000627040863,
+              "mean": 0.2405000478029251
+            },
+            {
+              "index": 6,
+              "name": "nuisance_5",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.014606927521526814,
+              "max": -0.014606927521526814,
+              "mean": -0.01460692472755909
+            },
+            {
+              "index": 7,
+              "name": "nuisance_6",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.6649503707885742,
+              "max": 0.6649503707885742,
+              "mean": 0.6649503707885742
+            },
+            {
+              "index": 8,
+              "name": "nuisance_7",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.051679570227861404,
+              "max": 0.051679570227861404,
+              "mean": 0.051679570227861404
+            },
+            {
+              "index": 9,
+              "name": "nuisance_8",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.42629823088645935,
+              "max": 0.42629823088645935,
+              "mean": 0.4262981414794922
+            },
+            {
+              "index": 10,
+              "name": "current_phase_cos",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.3659612834453583,
+              "max": 1.0,
+              "mean": 0.7794921398162842
+            },
+            {
+              "index": 11,
+              "name": "current_phase_sin",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.8535432815551758,
+              "max": 1.0,
+              "mean": 0.12242208421230316
+            },
+            {
+              "index": 12,
+              "name": "far_field_frame",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0486411526799202,
+              "max": 1.0,
+              "mean": 0.049830276519060135
+            }
+          ]
+        }
+      },
+      "ring": {
+        "target_pixels_on": 3480,
+        "stage_pixels": 36864,
+        "joint_condition": {
+          "shape": [
+            13,
+            240,
+            240
+          ],
+          "dtype": "torch.float32",
+          "channels": [
+            {
+              "index": 0,
+              "name": "target_mask",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 1.0,
+              "mean": 0.09457232803106308
+            },
+            {
+              "index": 1,
+              "name": "nuisance_0",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0
+            },
+            {
+              "index": 2,
+              "name": "nuisance_1",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.29874518513679504,
+              "max": 0.29874518513679504,
+              "mean": 0.29874518513679504
+            },
+            {
+              "index": 3,
+              "name": "nuisance_2",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 1.9443376064300537,
+              "max": 1.9443376064300537,
+              "mean": 1.9443378448486328
+            },
+            {
+              "index": 4,
+              "name": "nuisance_3",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.00879957340657711,
+              "max": 0.00879957340657711,
+              "mean": 0.00879957526922226
+            },
+            {
+              "index": 5,
+              "name": "nuisance_4",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.3240833282470703,
+              "max": -0.3240833282470703,
+              "mean": -0.3240833282470703
+            },
+            {
+              "index": 6,
+              "name": "nuisance_5",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.2124277800321579,
+              "max": -0.2124277800321579,
+              "mean": -0.2124277949333191
+            },
+            {
+              "index": 7,
+              "name": "nuisance_6",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.6665688157081604,
+              "max": -0.6665688157081604,
+              "mean": -0.6665688753128052
+            },
+            {
+              "index": 8,
+              "name": "nuisance_7",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.5061842203140259,
+              "max": -0.5061842203140259,
+              "mean": -0.5061841607093811
+            },
+            {
+              "index": 9,
+              "name": "nuisance_8",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.6965200304985046,
+              "max": -0.6965200304985046,
+              "mean": -0.6965199112892151
+            },
+            {
+              "index": 10,
+              "name": "current_phase_cos",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 1.0,
+              "max": 1.0,
+              "mean": 1.0
+            },
+            {
+              "index": 11,
+              "name": "current_phase_sin",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0
+            },
+            {
+              "index": 12,
+              "name": "far_field_frame",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.027079489082098007,
+              "max": 1.0,
+              "mean": 0.02768159843981266
+            }
+          ]
+        },
+        "legacy_condition": {
+          "shape": [
+            13,
+            240,
+            240
+          ],
+          "dtype": "torch.float32",
+          "channels": [
+            {
+              "index": 0,
+              "name": "target_mask",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 1.0,
+              "mean": 0.09457232803106308
+            },
+            {
+              "index": 1,
+              "name": "nuisance_0",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.0,
+              "max": 0.0,
+              "mean": 0.0
+            },
+            {
+              "index": 2,
+              "name": "nuisance_1",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.29874518513679504,
+              "max": 0.29874518513679504,
+              "mean": 0.29874518513679504
+            },
+            {
+              "index": 3,
+              "name": "nuisance_2",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 1.9443376064300537,
+              "max": 1.9443376064300537,
+              "mean": 1.9443378448486328
+            },
+            {
+              "index": 4,
+              "name": "nuisance_3",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.00879957340657711,
+              "max": 0.00879957340657711,
+              "mean": 0.00879957526922226
+            },
+            {
+              "index": 5,
+              "name": "nuisance_4",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.3240833282470703,
+              "max": -0.3240833282470703,
+              "mean": -0.3240833282470703
+            },
+            {
+              "index": 6,
+              "name": "nuisance_5",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.2124277800321579,
+              "max": -0.2124277800321579,
+              "mean": -0.2124277949333191
+            },
+            {
+              "index": 7,
+              "name": "nuisance_6",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.6665688157081604,
+              "max": -0.6665688157081604,
+              "mean": -0.6665688753128052
+            },
+            {
+              "index": 8,
+              "name": "nuisance_7",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.5061842203140259,
+              "max": -0.5061842203140259,
+              "mean": -0.5061841607093811
+            },
+            {
+              "index": 9,
+              "name": "nuisance_8",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.6965200304985046,
+              "max": -0.6965200304985046,
+              "mean": -0.6965199112892151
+            },
+            {
+              "index": 10,
+              "name": "current_phase_cos",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.3659612834453583,
+              "max": 1.0,
+              "mean": 0.7794921398162842
+            },
+            {
+              "index": 11,
+              "name": "current_phase_sin",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": -0.8535432815551758,
+              "max": 1.0,
+              "mean": 0.12242208421230316
+            },
+            {
+              "index": 12,
+              "name": "far_field_frame",
+              "shape": [
+                240,
+                240
+              ],
+              "dtype": "float32",
+              "min": 0.027776869013905525,
+              "max": 1.0,
+              "mean": 0.02839508466422558
+            }
+          ]
+        }
+      }
+    }
+  }
+}
