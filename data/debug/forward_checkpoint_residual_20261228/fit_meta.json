@@ -1,0 +1,136 @@
+{
+  "schema": "forward_checkpoint_residual_fit/20261228/1",
+  "generated_at_utc": "2026-12-28T11:26:55+00:00",
+  "device_touched": false,
+  "conclusion_scope": "离线推断；未开相机/SLM，未改原始数据与冻结判据",
+  "fit_frames": [
+    "cross_transfer_000",
+    "cross_transfer_001"
+  ],
+  "holdout_frames": [
+    "cross_transfer_002",
+    "cross_transfer_003",
+    "cross_transfer_004",
+    "star_transfer_000",
+    "star_transfer_001",
+    "star_transfer_002",
+    "star_transfer_003",
+    "star_transfer_004"
+  ],
+  "holdout_used_for_selection": false,
+  "old_checkpoint": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\forward_checkpoint_20261228\\frozen_parameters.json",
+  "old_checkpoint_sha256": "79b63e38fe7fe183a3b558bb7bc8dd326aa3da3dd0e035653c9e0ee55cf73db4",
+  "new_checkpoint": "D:\\Projects\\TIFO\\AO-shaping\\data\\debug\\forward_checkpoint_residual_20261228\\frozen_parameters.json",
+  "new_checkpoint_sha256": "c4a34fa1ebd1f01e585b87e2219e6e9f99db165da8726dcdafb057171a01730c",
+  "grid_size": 384,
+  "origin_xy": [
+    1275.0,
+    1163.0
+  ],
+  "optimization": {
+    "method": "scipy.least_squares trf",
+    "max_nfev": 300,
+    "nfev": 16,
+    "cost": 44367795.438103646,
+    "success": true,
+    "message": "`xtol` termination condition is satisfied."
+  },
+  "fitted_theta": {
+    "defocus_diopter": 0.03236243368906849,
+    "psf_sigma_ccd_px": [
+      6.931177504533171,
+      10.154855545823116
+    ],
+    "zero_order_center_xy_ccd": [
+      1272.4255584902955,
+      1163.9839515982849
+    ],
+    "zero_order_sigma_ccd_px": [
+      3.972574942072102,
+      3.7161176669116758
+    ],
+    "zero_order_amplitude_counts": 2060.3339148993837,
+    "nuisance_scale": 17.210248922686056,
+    "nuisance_offset": -70.39076714687957
+  },
+  "metrics_base_forward_calibrated": {
+    "cross_transfer_000": {
+      "sampled_pearson": 0.8611511170277601,
+      "rmse": 24.529175302408653,
+      "relative_l2": 0.480790428109468,
+      "peak_ratio": 0.3793529543145401,
+      "total_ratio": 0.9903488769729345
+    },
+    "cross_transfer_001": {
+      "sampled_pearson": 0.8602279535822079,
+      "rmse": 23.713256931994145,
+      "relative_l2": 0.4742169066995602,
+      "peak_ratio": 0.42542518281754954,
+      "total_ratio": 0.9824270941179665
+    }
+  },
+  "metrics_full_residual_calibrated": {
+    "cross_transfer_000": {
+      "sampled_pearson": 0.9430534180148417,
+      "rmse": 15.39693946359515,
+      "relative_l2": 0.3017916837811732,
+      "peak_ratio": 0.9972558277633857,
+      "total_ratio": 1.0040317408293122
+    },
+    "cross_transfer_001": {
+      "sampled_pearson": 0.9191770882901541,
+      "rmse": 17.741732583474246,
+      "relative_l2": 0.3547985656021159,
+      "peak_ratio": 1.1183720543542472,
+      "total_ratio": 0.9960005089924505
+    }
+  },
+  "loo_single_frame_nuisance": {
+    "train_frame_0": {
+      "held_index": 1,
+      "sampled_pearson": 0.9193179576068676,
+      "rmse": 19.322014758723856,
+      "relative_l2": 0.38640099486809454,
+      "peak_ratio": 1.1884354645297697,
+      "total_ratio": 1.0055744328597853,
+      "nuisance": {
+        "scale": 20.97207599188181,
+        "offset": -90.26784835637027
+      }
+    },
+    "train_frame_1": {
+      "held_index": 0,
+      "sampled_pearson": 0.9406512033091764,
+      "rmse": 16.350677137094742,
+      "relative_l2": 0.3204856650786598,
+      "peak_ratio": 1.050333408157192,
+      "total_ratio": 1.021746345515412,
+      "nuisance": {
+        "scale": 20.40178847490398,
+        "offset": -87.04764543165474
+      }
+    }
+  },
+  "baseline_old_checkpoint_calibrated": {
+    "cross_transfer_000": {
+      "sampled_pearson": 0.8733763465800983,
+      "rmse": 22.495183641220567,
+      "relative_l2": 0.4409226498618366,
+      "peak_ratio": 0.48414517000542234,
+      "total_ratio": 1.0040317408292532
+    },
+    "cross_transfer_001": {
+      "sampled_pearson": 0.8673544468245139,
+      "rmse": 22.385863357420813,
+      "relative_l2": 0.4476717350804841,
+      "peak_ratio": 0.5429443612267552,
+      "total_ratio": 0.9960005089923918
+    }
+  },
+  "improvement_vs_baseline": {
+    "rel_l2_000": -0.1391309660806634,
+    "rel_l2_001": -0.09287316947836816,
+    "pearson_000": 0.06967707143474333,
+    "pearson_001": 0.051822641465640196
+  }
+}
