@@ -1,8 +1,9 @@
 """历史数据归档回放页的离线契约 (离屏, 不碰设备)。
 
-钉住三件事:
-* 同时支持 capture_records (CCD 画面) 与 iterations (相位) 两种归档的口味;
-* 左侧导航选中后, 右侧填充记录表并显示标定光路信息标签;
+钉住这几件事:
+* 同一记录同时展示 CCD 光斑与 SLM 相位 (缺失时清空, 指标始终保留);
+* 支持旧 pkl、capture npz 与 replay_v1 (session.json + records.jsonl + frames/*.npy);
+* 说明文案只进 tooltip, 不写在图像区正文;
 * 坏归档只显示提示, 不抛异常。
 """
 
@@ -18,6 +19,7 @@ import numpy as np
 import pytest
 from PySide6.QtWidgets import QApplication
 
+from ao_shaping.gui.slm.transfer_desktop import archive_replay as ar
 from ao_shaping.gui.slm.transfer_desktop import history_replay_page as hrp
 from ao_shaping.tools.slm.ws_opmpc.recording import WSOPMPCRecorder
 from ao_shaping.utils.slm.offaxis_calibration import Stage1Calibration
@@ -104,6 +106,13 @@ def test_history_page_lists_and_replays_capture(tmp_path, monkeypatch, app) -> N
     assert page._payload is not None
     assert page._table.rowCount() == 2
     assert page._calib_label.text() != ""
+    # 旧 capture_records npz 同时带 raw_frames 与 panel_phase: 同一记录两视图都在。
+    assert not page._ccd_pix.pixmap().isNull()
+    assert page._ccd_pix.text() == ""
+    assert not page._phase_pix.pixmap().isNull()
+    assert page._phase_pix.text() == ""
+    assert "cv" in page._metric_label.text()
+    assert "ee_roi" in page._metric_label.text()
 
 
 def test_history_page_replays_iterations_phase(tmp_path, monkeypatch, app) -> None:
@@ -113,9 +122,42 @@ def test_history_page_replays_iterations_phase(tmp_path, monkeypatch, app) -> No
     app.processEvents()
     assert page._payload is not None
     assert page._table.rowCount() == 2
-    # 相位口味的第一条应渲染相位预览 (stack 切到相位视图)。
-    assert page._stack.currentIndex() == 0
-    assert not page._phase_pix.pixmap().isNull() or page._phase_pix.text() != ""
+    assert not page._phase_pix.pixmap().isNull()
+    assert page._phase_pix.text() == ""
+    # 只有相位没有 CCD: CCD 区清空, 原因在 tooltip 里。
+    assert page._ccd_pix.pixmap().isNull()
+    assert page._ccd_pix.text() == ""
+    assert "没有" in page._ccd_pix.toolTip() or "未提供" in page._ccd_pix.toolTip()
+    assert "loss" in page._metric_label.text()
+
+
+def test_history_page_clears_missing_views_but_keeps_metrics(
+    tmp_path, monkeypatch, app
+) -> None:
+    _write_capture_records(tmp_path / "session_c")
+    page = _page(monkeypatch, tmp_path, app)
+    page._list.setCurrentRow(0)
+    app.processEvents()
+    assert not page._ccd_pix.pixmap().isNull()
+    assert not page._phase_pix.pixmap().isNull()
+
+    page._show_record(
+        ar.ArchiveRecord(
+            index=9,
+            label="fit",
+            ccd_path=None,
+            phase=None,
+            metrics={"loss": 0.25, "gain": 0.5},
+        )
+    )
+    assert page._ccd_pix.pixmap().isNull()
+    assert page._ccd_pix.text() == ""
+    assert page._phase_pix.pixmap().isNull()
+    assert page._phase_pix.text() == ""
+    assert "未提供" in page._ccd_pix.toolTip()
+    assert "未提供" in page._phase_pix.toolTip()
+    assert "loss" in page._metric_label.text()
+    assert "gain" in page._metric_label.text()
 
 
 def _stage1_calibration(source_path: str) -> Stage1Calibration:
@@ -159,7 +201,7 @@ def _write_ws_opmpc(ws_dir: Path) -> None:
         exposure_ms=0.08, gain=0.58,
     )
     frame = np.arange(20, dtype=np.uint16).reshape(4, 5)
-    np.save(ws_dir / "r0000_square_init.npy", frame, allow_pickle=False)
+    np.save(ws_dir / "frames" / "r0000_square_init.npy", frame, allow_pickle=False)
 
 
 def test_history_page_lists_ws_entry_with_calibration(tmp_path, monkeypatch, app) -> None:
@@ -167,14 +209,19 @@ def test_history_page_lists_ws_entry_with_calibration(tmp_path, monkeypatch, app
     page = _page(monkeypatch, tmp_path, app)
     assert page._list.count() == 1
     assert "ws_opmpc_" in page._list.item(0).text()
+    assert page._entries[0].kind == "replay_v1"
 
     page._list.setCurrentRow(0)
     app.processEvents()
     assert page._payload is not None
-    assert page._payload.flavor == "ws_opmpc"
+    assert page._payload.flavor == "replay_v1"
     assert page._table.rowCount() == 1
     assert "光瞳中心" in page._calib_label.text()
     assert "946.3" in page._calib_label.text()
+    # replay_v1: npy 帧 + npy 相位同时上屏。
+    assert not page._ccd_pix.pixmap().isNull()
+    assert not page._phase_pix.pixmap().isNull()
+    assert page._metric_label.text() != ""
 
 
 def test_history_page_bad_archive_shows_notice(tmp_path, monkeypatch, app) -> None:

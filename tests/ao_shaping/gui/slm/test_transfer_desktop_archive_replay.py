@@ -306,6 +306,52 @@ def test_phase_to_preview_grayscale_and_twilight() -> None:
     assert replay.phase_to_preview(gray).shape == (4, 4, 3)
 
 
+def test_load_capture_supports_npy_npz_and_legacy_pkl(tmp_path: Path) -> None:
+    frame = np.arange(20, dtype=np.uint16).reshape(4, 5) * 40
+    npy = tmp_path / "frame.npy"
+    np.save(npy, frame, allow_pickle=False)
+    sample = replay.load_capture(npy, index=3)
+    assert sample.frame_count == 1
+    assert sample.display_frame.shape == (4, 5)
+    assert sample.display_frame.dtype == np.uint8
+    assert sample.phase_gray.size == 0
+    assert sample.phase_rgb.size == 0
+
+    phase = np.linspace(0.0, 2.0 * np.pi, 20, dtype=np.float32).reshape(4, 5)
+    npz = tmp_path / "record.npz"
+    np.savez(npz, frame=frame, phase=phase)
+    sample_npz = replay.load_capture(npz)
+    assert sample_npz.display_frame.shape == (4, 5)
+    assert sample_npz.phase_gray.shape == (4, 5)
+
+    pkl = tmp_path / "legacy.pkl"
+    with pkl.open("wb") as stream:
+        pickle.dump({"raw_frames": frame[None, ...], "panel_phase": phase}, stream)
+    sample_pkl = replay.load_capture(pkl)
+    assert sample_pkl.display_frame.shape == (4, 5)
+    assert sample_pkl.phase_gray.shape == (4, 5)
+
+
+def test_load_phase_array_supports_npy_npz_and_pkl(tmp_path: Path) -> None:
+    phase = np.linspace(0.0, 2.0 * np.pi, 20, dtype=np.float32).reshape(4, 5)
+    npy = tmp_path / "phase.npy"
+    np.save(npy, phase, allow_pickle=False)
+    assert replay.load_phase_array(npy).shape == (4, 5)
+
+    npz = tmp_path / "phase.npz"
+    np.savez(npz, phase=phase)
+    assert replay.load_phase_array(npz).shape == (4, 5)
+
+    pkl = tmp_path / "phase.pkl"
+    with pkl.open("wb") as stream:
+        pickle.dump({"phase": phase}, stream)
+    assert replay.load_phase_array(pkl).shape == (4, 5)
+
+    empty = tmp_path / "no_phase.npz"
+    np.savez(empty, other=phase)
+    assert replay.load_phase_array(empty) is None
+
+
 # ---------------------------------------------------------------- load_archive
 def test_load_archive_capture_records_resolves_sibling_npz(tmp_path: Path) -> None:
     folder = tmp_path / "root" / "s1" / "anchored"

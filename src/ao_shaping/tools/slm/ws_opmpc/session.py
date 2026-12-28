@@ -1,7 +1,6 @@
 """WS-OPMPC 无界面高速并行动态闭环会话控制器（供 CLI、脚本与 GUI 共用）。
 
-本模块归属 ``tools/slm/ws_opmpc/``，组合 ``algorithm/signal_processing/OffAxisPhysicalShaper``
-与 ``WSOPMPCBenchProtocol``，提供线程安全的动态目标热切换、跨形状相位缓存、
+组合 ``OffAxisPhysicalShaper`` 与 ``WSOPMPCBenchProtocol``，提供线程安全的动态目标热切换、跨形状相位缓存、
 硬件-计算并行流水线、空窗 7 维在线残差辨识与事件唤醒 Hold 监测。
 """
 
@@ -34,6 +33,9 @@ from ao_shaping.tools.slm.ws_opmpc.session_state import (
 from ao_shaping.utils.image.offaxis_roi import (
     FULL_SCALE,
     SHAPE_LABELS,
+    TARGET_CHANGE_IDENTICAL,
+    TARGET_CHANGE_SIZE,
+    TARGET_CHANGE_TRANSLATION,
     DynamicShapingMetrics,
     TargetSpec,
     roi_border_bg_stats,
@@ -90,6 +92,9 @@ class WSOPMPCConfig:
     max_iterations: int = 0
     keep_phase_on_stop: bool = True
     pause_on_gate: bool = False
+    residual_lr: float = 0.05
+    residual_steps: int = 36
+    small_core_residual_steps: int = 96
 
 
 def compute_adaptive_settle_s(
@@ -292,16 +297,18 @@ class WSOPMPCSession:
         phase_t: torch.Tensor,
         eff_target_t: torch.Tensor,
         metrics: DynamicShapingMetrics,
+        cur_ctx: TargetContext | None = None,
     ) -> None:
         if not self.config.enable_shape_cache:
             return
-        self._shape_cache[spec.shape] = CachedShapeSolution(
+        self._shape_cache[spec.geometry_fingerprint] = CachedShapeSolution(
             spec=spec,
             phase_t=phase_t.detach().clone(),
             eff_target_t=eff_target_t.detach().clone(),
             metrics=metrics,
+            core_ctx=cur_ctx.clone() if cur_ctx is not None else None,
         )
-        self._shape_cache.move_to_end(spec.shape)
+        self._shape_cache.move_to_end(spec.geometry_fingerprint)
         while len(self._shape_cache) > 16:
             self._shape_cache.popitem(last=False)
 
@@ -328,10 +335,10 @@ class WSOPMPCSession:
         )
 
         def _async_save(name: str, arr: np.ndarray) -> None:
-            if save_pool is not None and save_root is not None:
+            if save_pool is not None and recorder is not None:
                 while save_futures and (save_futures[0].done() or len(save_futures) >= 4):
                     save_futures.popleft().result()
-                save_futures.append(save_pool.submit(np.save, save_root / name, arr.copy()))
+                save_futures.append(save_pool.submit(recorder.archive.save_frame, name, arr.copy()))
 
         def _push_with_overlap(
             gray_u16: np.ndarray,
@@ -440,25 +447,38 @@ class WSOPMPCSession:
                 if desired_ver != active_ver or cur_phase is None or cur_ctx is None or cur_eff_target_t is None:
                     t_step0 = time.perf_counter()
                     cur_spec = desired_spec
-                    cur_ctx = self.shaper.prepare_target_context(cur_spec, roi_h, roi_w)
-                    cur_eff_target_t = cur_ctx.target_t.clone()
-
-                    cached = self._shape_cache.get(cur_spec.shape) if self.config.enable_shape_cache else None
+                    cached = self._shape_cache.get(cur_spec.geometry_fingerprint) if self.config.enable_shape_cache else None
                     cache_hit = False
-                    if (
-                        cached is not None
-                        and abs(cached.spec.half_w_px - cur_spec.half_w_px) <= 10.0
-                        and abs(cached.spec.half_h_px - cur_spec.half_h_px) <= 10.0
-                    ):
+                    change_kind = cur_spec.changes_from(cached.spec) if cached is not None else None
+                    if change_kind == TARGET_CHANGE_IDENTICAL:
+                        p_init = cached.phase_t.clone()
+                        cur_eff_target_t = cached.eff_target_t.clone()
+                        cur_ctx = cached.core_ctx.clone() if cached.core_ctx is not None else None
+                        steps_use = 0
+                        lr_use = 0.0
+                        cache_hit = True
+                    elif change_kind == TARGET_CHANGE_TRANSLATION:
                         d_ox = cur_spec.offset_x_px - cached.spec.offset_x_px
                         d_oy = cur_spec.offset_y_px - cached.spec.offset_y_px
                         p_init = self.shaper.shift_phase_analytically(cached.phase_t, (d_ox, d_oy))
                         cur_eff_target_t = shift_eff_target_2d(cached.eff_target_t, d_ox, d_oy)
+                        cur_ctx = cached.core_ctx.clone() if cached.core_ctx is not None else None
+                        steps_use = 0
+                        lr_use = 0.0
+                        cache_hit = True
+                    elif change_kind == TARGET_CHANGE_SIZE:
+                        d_ox = cur_spec.offset_x_px - cached.spec.offset_x_px
+                        d_oy = cur_spec.offset_y_px - cached.spec.offset_y_px
+                        p_init = self.shaper.shift_phase_analytically(cached.phase_t, (d_ox, d_oy))
+                        cur_ctx = self.shaper.prepare_target_context(cur_spec, roi_h, roi_w)
+                        cur_eff_target_t = cur_ctx.target_t.clone()
                         steps_use = self.config.refine_steps
                         lr_use = self.config.refine_lr
                         cache_hit = True
                     else:
                         p_init = self.shaper.smooth_quadratic_init(cur_spec)
+                        cur_ctx = self.shaper.prepare_target_context(cur_spec, roi_h, roi_w)
+                        cur_eff_target_t = cur_ctx.target_t.clone()
                         steps_use = self.config.init_steps
                         lr_use = self.config.init_lr
 
@@ -530,7 +550,7 @@ class WSOPMPCSession:
                         else m.passes_gate(self.config.target_pearson_gate, self.config.target_cv_gate)
                     )
                     if in_hold:
-                        self._cache_shape_solution(cur_spec, best_phase, cur_eff_target_t, best_metrics)
+                        self._cache_shape_solution(cur_spec, best_phase, cur_eff_target_t, best_metrics, cur_ctx)
                     wall_ms = 1000.0 * (time.perf_counter() - t_step0)
                     _async_save(f"r{round_idx:04d}_{cur_spec.shape}_init.npy", fr)
                     if recorder is not None:
@@ -549,6 +569,7 @@ class WSOPMPCSession:
                             solve_ms=solve_ms,
                             compose_ms=compose_ms,
                             exposure_ms=self.bench.exposure_ms,
+                            target_change=change_kind,
                             message=(
                                 f"切至 {SHAPE_LABELS.get(cur_spec.shape, cur_spec.shape)}"
                                 f"{'[缓存热启]' if cache_hit else ''} "
@@ -695,7 +716,7 @@ class WSOPMPCSession:
                 if self.config.pause_on_gate:
                     in_hold = self._meets_training_gates(m_cand)
                     if in_hold:
-                        self._cache_shape_solution(cur_spec, cur_phase, cur_eff_target_t, m_cand)
+                        self._cache_shape_solution(cur_spec, cur_phase, cur_eff_target_t, m_cand, cur_ctx)
                 elif best_metrics.passes_gate(
                     self.config.target_pearson_gate, self.config.target_cv_gate
                 ) or 0 < self.config.max_rounds_per_target <= target_round:
@@ -713,7 +734,7 @@ class WSOPMPCSession:
                         best_metrics = m_cand
                         cand_phase_preview = [self.shaper.phase_preview_128(cur_phase)]
                     if best_phase is not None:
-                        self._cache_shape_solution(cur_spec, best_phase, cur_eff_target_t, best_metrics)
+                        self._cache_shape_solution(cur_spec, best_phase, cur_eff_target_t, best_metrics, cur_ctx)
                     in_hold = True
 
                 self._emit(

@@ -4,6 +4,12 @@
 新增格式 (旧 ``*.pkl`` 仍由 ``archive_replay.discover_archives/load_archive``
 负责, 这里 ``discover_history`` **只列新增非 pkl 格式**):
 
+* **统一回放会话** (``kind="replay_v1"``): 由
+  :class:`ao_shaping.utils.io.replay_archive.ReplayArchiveWriter` 落盘的
+  ``session.json`` + ``records.jsonl`` + ``frames/`` + ``phases/``;
+  兼容字段上带 ``schema`` 的同一格式。
+* **持续整形会话** (``kind="continuous_shaping"``): ``frames/`` / ``phases/``
+  + ``records.jsonl`` 的旧布局, 读取时按相位与帧记录顺序配对。
 * **WS-OPMPC 会话归档** (``kind="ws_opmpc"``): 目录下由
   :class:`ao_shaping.tools.slm.ws_opmpc.recording.WSOPMPCRecorder` 落盘的
   ``ws_opmpc_record.json`` + ``ws_opmpc_rounds.jsonl`` + 帧/相位 ``.npy``;
@@ -25,7 +31,7 @@ import json
 import math
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import numpy as np
@@ -41,7 +47,11 @@ from ao_shaping.tools.slm.ws_opmpc.recording import (
     WS_RECORD_NAME,
 )
 
+from ao_shaping.utils.io.replay_archive import RECORDS_FILE, REPLAY_SCHEMA, SESSION_FILE
+
 __all__ = [
+    "KIND_CONTINUOUS",
+    "REPLAY_SCHEMA",
     "KIND_OFFAXIS_RECORD",
     "KIND_OFFAXIS_RECORDS",
     "KIND_WS_OPMPC",
@@ -51,6 +61,7 @@ __all__ = [
     "load_history",
 ]
 
+KIND_CONTINUOUS = "continuous_shaping"
 KIND_WS_OPMPC = "ws_opmpc"
 KIND_ZERNIKE_CLOSED_LOOP = "zernike_closed_loop"
 KIND_OFFAXIS_RECORD = "offaxis_record"
@@ -353,6 +364,14 @@ def discover_history(root: str | Path) -> list[ArchiveEntry]:
         if directory == base:
             dirnames[:] = [name for name in dirnames if name != _DUMP_DIRNAME]
         names = set(filenames)
+        if RECORDS_FILE in names:
+            manifest = _read_json(directory / SESSION_FILE) if SESSION_FILE in names else None
+            if isinstance(manifest, dict) and manifest.get("schema") == REPLAY_SCHEMA:
+                add_dir(directory, REPLAY_SCHEMA)
+                continue
+            if ("slm_state.jsonl" in names or "config.json" in names) and {"frames", "phases"}.issubset(dirnames):
+                add_dir(directory, KIND_CONTINUOUS)
+                continue
         has_frames = any(_is_ws_frame_name(name) for name in names)
         if (
             WS_RECORD_NAME in names
@@ -537,7 +556,10 @@ def _load_zernike_history(entry: ArchiveEntry) -> ArchivePayload:
             ArchiveRecord(
                 index=len(records),
                 label=label,
-                ccd_path=None,
+                ccd_path=_record_ccd_path(iter_dir, metrics) or next(
+                    (iter_dir / name for name in ("ccd.npy", "frame.npy", "capture.npz") if (iter_dir / name).is_file()),
+                    None,
+                ),
                 phase=phase,
                 metrics=metrics,
             )
@@ -563,8 +585,9 @@ def _record_ccd_path(root: Path, row: dict[str, Any]) -> Path | None:
             return candidate
     label = row.get("label")
     if isinstance(label, str) and label:
-        for candidate in (root / f"{label}.npy", root / "frames" / f"{label}.npy"):
-            if candidate.is_file():
+        for name in (f"{label}.npy", f"frames/{label}.npy"):
+            candidate = _child_file(root, name)
+            if candidate is not None and candidate.is_file():
                 return candidate
     return None
 
@@ -622,6 +645,9 @@ def _load_record_metrics_json(entry: ArchiveEntry) -> ArchivePayload:
 
 def _load_records_jsonl(entry: ArchiveEntry) -> ArchivePayload:
     path = Path(entry.path)
+    session = path.is_dir()
+    if session:
+        path = path / RECORDS_FILE
     root = path.parent
     records: list[ArchiveRecord] = []
     phase_cache: dict[Path, np.ndarray | None] = {}
@@ -635,6 +661,18 @@ def _load_records_jsonl(entry: ArchiveEntry) -> ArchivePayload:
         if phase_path not in phase_cache:
             phase_cache[phase_path] = _npy(phase_path)
         return phase_cache[phase_path]
+
+    active_phase: str | None = None
+    pending: dict[str, Any] | None = None
+
+    def append_record(row: dict[str, Any]) -> None:
+        ccd = None if row.get("kind") == "phase" else _record_ccd_path(root, row)
+        phase = load_phase(row.get("phase_file") or row.get("phase"))
+        label = row.get("label") or row.get("name") or (ccd.stem if ccd else f"record {len(records)}")
+        metrics = _row_metrics(row)
+        if isinstance(row.get("metrics"), dict):
+            metrics.update(row["metrics"])
+        records.append(ArchiveRecord(index=len(records), label=str(label), ccd_path=ccd, phase=phase, metrics=metrics))
 
     skipped = 0
     try:
@@ -652,24 +690,35 @@ def _load_records_jsonl(entry: ArchiveEntry) -> ArchivePayload:
         if not isinstance(row, dict):
             skipped += 1
             continue
-        ccd = _record_ccd_path(root, row)
-        phase = load_phase(row.get("phase_file") or row.get("phase"))
-        label = str(row.get("label") or f"record {len(records)}")
-        records.append(
-            ArchiveRecord(
-                index=len(records),
-                label=label,
-                ccd_path=ccd,
-                phase=phase,
-                metrics=_row_metrics(row),
-            )
-        )
+        if session:
+            kind = row.get("kind")
+            if kind in ("phase", "frame"):
+                # 旧持续整形保存的是生成机器上的路径，只在当前归档内重定位。
+                name = row.get(kind) or row.get("path")
+                if isinstance(name, str) and entry.kind == KIND_CONTINUOUS:
+                    row[kind] = f"{kind}s/{PureWindowsPath(name).name}"
+                row.pop("path", None)
+                if kind == "phase":
+                    if pending is not None:
+                        append_record(pending)
+                    pending = row
+                    active_phase = row.get("phase")
+                    continue
+                if "phase" not in row:
+                    row["phase"] = active_phase
+                if row.get("phase") == active_phase:
+                    pending = None
+            elif not any(row.get(key) for key in ("frame", "phase", "metrics")):
+                continue
+        append_record(row)
+    if pending is not None:
+        append_record(pending)
     notices: list[str] = []
     if not records:
         notices.append("该 JSONL 归档没有可回放记录")
     if skipped:
         notices.append(f"跳过 {skipped} 条损坏记录")
-    return ArchivePayload(entry, records, "offaxis_records", "; ".join(notices))
+    return ArchivePayload(entry, records, entry.kind if session else KIND_OFFAXIS_RECORDS, "; ".join(notices))
 
 
 def load_history(entry: ArchiveEntry) -> ArchivePayload:
@@ -680,6 +729,8 @@ def load_history(entry: ArchiveEntry) -> ArchivePayload:
     """
     path = Path(entry.path)
     kind = entry.kind
+    if kind in (REPLAY_SCHEMA, KIND_CONTINUOUS):
+        return _load_records_jsonl(entry)
     if kind == KIND_WS_OPMPC or (path.is_dir() and _is_ws_archive_dir(path)):
         return _load_ws_history(entry)
     if kind == KIND_ZERNIKE_CLOSED_LOOP or _is_zernike_run_dir(path):

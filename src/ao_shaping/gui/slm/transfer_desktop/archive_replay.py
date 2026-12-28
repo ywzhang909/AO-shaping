@@ -105,6 +105,7 @@ __all__ = [
     "is_own_session_archive",
     "load_archive",
     "load_capture",
+    "load_phase_array",
     "open_archive_replay",
     "phase_to_preview",
 ]
@@ -469,61 +470,194 @@ def phase_to_preview(
     return np.asarray(rgba[:, :, :3], dtype=np.float32)
 
 
-def _phase_gray_from(data) -> np.ndarray | None:
-    """优先用归档里的 ``panel_gray``; 缺了就由 ``panel_phase`` (弧度) 现算。"""
-    if "panel_gray" in data.files:
-        return np.asarray(data["panel_gray"])
-    if "panel_phase" in data.files:
-        phase = np.asarray(data["panel_phase"], dtype=np.float32)
-        wrapped = np.mod(np.nan_to_num(phase), 2.0 * np.pi)
-        return wrapped / (2.0 * np.pi) * float(preview_max_gray())
+#: 通用帧/相位数组在 npz/字典/pkl 里的候选键 (按优先级)。
+_FRAME_KEYS: tuple[str, ...] = (
+    "raw_frames",
+    "frames",
+    "frame",
+    "raw_frame",
+    "image",
+    "ccd",
+    "arr_0",
+)
+_PHASE_RADIAN_KEYS: tuple[str, ...] = (
+    "panel_phase",
+    "phase",
+    "model_phase",
+    "raw_phase",
+)
+_PHASE_GRAY_KEYS: tuple[str, ...] = ("panel_gray", "phase_gray", "gray")
+
+
+def _pick_key(container, keys: tuple[str, ...]) -> tuple[bool, object]:
+    """从 npz / dict / 通用映射里按顺序取第一个存在的键。"""
+    if isinstance(container, dict):
+        for key in keys:
+            if key in container:
+                return True, container[key]
+        return False, None
+    files = getattr(container, "files", ())
+    for key in keys:
+        if key in files:
+            return True, container[key]
+    return False, None
+
+
+def _radians_to_gray(phase: object) -> np.ndarray:
+    arr = np.nan_to_num(np.asarray(phase, dtype=np.float32))
+    wrapped = np.mod(arr, 2.0 * np.pi)
+    return wrapped / (2.0 * np.pi) * float(preview_max_gray())
+
+
+def _gray_from_mapping(container) -> np.ndarray | None:
+    found, gray = _pick_key(container, _PHASE_GRAY_KEYS)
+    if found:
+        return np.asarray(gray)
+    found, phase = _pick_key(container, _PHASE_RADIAN_KEYS)
+    if found:
+        return _radians_to_gray(phase)
     return None
+
+
+def _phase_gray_from(data) -> np.ndarray | None:
+    """优先用归档里的灰度相位; 缺了就由弧度相位取模后现算灰度。"""
+    return _gray_from_mapping(data)
 
 
 def _phase_array_to_gray(phase: np.ndarray) -> np.ndarray:
     """迭代 pkl 的 ``phase`` 是未包裹弧度 (可为负 / 可 >2π): 取模后映射到灰度。"""
-    arr = np.nan_to_num(np.asarray(phase, dtype=np.float32))
-    wrapped = np.mod(arr, 2.0 * np.pi)
-    return (wrapped / (2.0 * np.pi) * float(preview_max_gray())).astype(np.float32)
+    return _radians_to_gray(phase)
+
+
+def load_phase_array(path: str | Path) -> np.ndarray | None:
+    """从 ``.npy`` / ``.npz`` / 旧 ``.pkl`` 读一份弧度相位; 不含相位时返回 ``None``。
+
+    解码失败按与 :func:`load_capture` 相同的异常口径抛给调用方。
+    """
+    phase_path = Path(path)
+    suffix = phase_path.suffix.lower()
+    if suffix == ".npy":
+        arr = np.load(phase_path, allow_pickle=False)
+        return np.asarray(arr, dtype=np.float32)
+    if suffix == ".npz":
+        with np.load(phase_path, allow_pickle=False) as data:
+            found, phase = _pick_key(data, _PHASE_RADIAN_KEYS)
+            if found:
+                return np.asarray(phase, dtype=np.float32)
+            found, gray = _pick_key(data, _PHASE_GRAY_KEYS)
+            if found:
+                return (
+                    np.asarray(gray, dtype=np.float32)
+                    / float(preview_max_gray())
+                    * (2.0 * np.pi)
+                ).astype(np.float32)
+        return None
+    if suffix == ".pkl":
+        with phase_path.open("rb") as stream:
+            obj = pickle.load(stream)
+        if isinstance(obj, np.ndarray):
+            return np.asarray(obj, dtype=np.float32)
+        if isinstance(obj, dict):
+            found, phase = _pick_key(obj, _PHASE_RADIAN_KEYS)
+            if found:
+                return np.asarray(phase, dtype=np.float32)
+            found, gray = _pick_key(obj, _PHASE_GRAY_KEYS)
+            if found:
+                return (
+                    np.asarray(gray, dtype=np.float32)
+                    / float(preview_max_gray())
+                    * (2.0 * np.pi)
+                ).astype(np.float32)
+        return None
+    return None
+
+
+def _load_capture_source(
+    path: Path,
+) -> tuple[np.ndarray, np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+    """读取 CCD 帧源: 旧 capture npz / 通用 npz / 单帧 npy / 旧 pkl。"""
+    suffix = path.suffix.lower()
+    if suffix == ".npy":
+        frames = np.asarray(np.load(path, allow_pickle=False))
+        return frames, None, None, None
+    if suffix == ".npz":
+        with np.load(path, allow_pickle=False) as data:
+            found, frames = _pick_key(data, _FRAME_KEYS)
+            if not found:
+                raise KeyError("frame")
+            camera_xy = (
+                np.asarray(data["camera_xy"]) if "camera_xy" in data.files else None
+            )
+            core = np.asarray(data["core"]) if "core" in data.files else None
+            gray = _gray_from_mapping(data)
+            return np.asarray(frames), camera_xy, core, gray
+    if suffix == ".pkl":
+        with path.open("rb") as stream:
+            obj = pickle.load(stream)
+        if isinstance(obj, np.ndarray):
+            return obj, None, None, None
+        if isinstance(obj, dict):
+            found, frames = _pick_key(obj, _FRAME_KEYS)
+            if not found:
+                raise KeyError("frame")
+            camera_xy = obj.get("camera_xy")
+            core = obj.get("core")
+            gray = _gray_from_mapping(obj)
+            return (
+                np.asarray(frames),
+                None if camera_xy is None else np.asarray(camera_xy),
+                None if core is None else np.asarray(core),
+                gray,
+            )
+        raise ValueError(f"pkl 中不是帧数组或字典: {path}")
+    raise ValueError(f"不支持的 CCD 帧格式: {path}")
 
 
 def load_capture(path: str | Path, index: int | None = None) -> CaptureData:
-    """读一个 ``capture_*.npz`` 并返回上屏数据 (只读这一个文件)。
+    """读一份 CCD 帧 (旧 capture npz / 通用 npz / npy / pkl) 并返回上屏数据。
 
-    失败时把 ``OSError`` / ``KeyError`` / ``ValueError`` / ``zipfile.BadZipFile``
-    原样抛给调用方 —— 弹窗负责把它变成可见提示, 见 ``_LOAD_ERRORS``。
+    任何格式都可以只有 CCD 没有相位 (``phase_rgb`` / ``phase_gray`` 为空数组,
+    ``size == 0``); 解码失败按 ``_LOAD_ERRORS`` 原样抛给调用方。
     """
     capture_path = Path(path)
     if index is None:
         index = capture_number(capture_path)
-    with np.load(capture_path, allow_pickle=False) as data:
-        frames = np.asarray(data["raw_frames"])
-        camera_xy = np.asarray(data["camera_xy"]) if "camera_xy" in data.files else None
-        core = np.asarray(data["core"]) if "core" in data.files else None
-        gray = _phase_gray_from(data)
-        if gray is None:
-            raise KeyError("panel_gray/panel_phase")
-        phase_rgb = phase_to_preview(gray)
+    frames, camera_xy, core, gray = _load_capture_source(capture_path)
 
+    frames = np.asarray(frames)
+    if frames.ndim == 3 and frames.shape[-1] in (3, 4) and frames.shape[0] > 4:
+        # 兼容 RGB 单帧 (H, W, 3/4) 而不是 (N, H, W) 多帧栈。
+        frames = frames[..., :3].mean(axis=-1).astype(np.float32)[None, ...]
     if frames.ndim == 2:
-        frames = frames[None]
+        frames = frames[None, ...]
     if frames.size == 0 or frames.ndim != 3:
-        raise ValueError(f"raw_frames 形状不可用: {frames.shape}")
+        raise ValueError(f"CCD 帧形状不可用: {frames.shape}")
 
     frame_count = int(frames.shape[0])
     raw = frames.mean(axis=0, dtype=np.float32)
     del frames
 
-    roi = _beam_roi(raw.shape, camera_xy, core)
+    if camera_xy is None and core is None:
+        height, width = int(raw.shape[0]), int(raw.shape[1])
+        roi = (0, height, 0, width)
+    else:
+        roi = _beam_roi(raw.shape, camera_xy, core)
     top, bottom, left, right = roi
     cropped = np.asarray(raw[top:bottom, left:right])
+
+    if gray is None:
+        phase_gray = np.zeros((0, 0), dtype=np.float32)
+        phase_rgb = np.zeros((0, 0, 3), dtype=np.float32)
+    else:
+        phase_gray = np.asarray(gray)
+        phase_rgb = phase_to_preview(phase_gray)
     return CaptureData(
         index=int(index),
         path=capture_path,
         display_frame=_display_uint8(cropped),
         raw_frame=cropped,
         phase_rgb=phase_rgb,
-        phase_gray=np.asarray(gray),
+        phase_gray=phase_gray,
         roi=roi,
         frame_count=frame_count,
         raw_peak=float(cropped.max()) if cropped.size else 0.0,

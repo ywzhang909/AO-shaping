@@ -1,11 +1,12 @@
 """历史数据归档回放页面 (桌面外壳页 6, 纯离线)。
 
 左侧为会话/归档导航, 右侧为详情区: 顶部展示该会话的标定光路信息, 中部
-列出归档记录, 底部回放相位预览 / 实测画面 / 指标。复用 :mod:`archive_replay`
-的扫描与回放能力, 对历史格式做一层可插拔适配 (:mod:`history_formats`):
-存在时用其统一读取与标定字段, 缺失时回退到 ``archive_replay`` 的通用接口。
+列出归档记录, 底部并排回放同一记录的 SLM 相位与 CCD 光斑并保留指标。复用
+:mod:`archive_replay` 的扫描与回放能力, 对历史格式做一层可插拔适配
+(:mod:`history_formats`): 存在时用其统一读取与标定字段, 缺失时回退到
+``archive_replay`` 的通用接口。
 
-说明文字一律放在控件 ``tooltip`` 上, 页面正文不堆解释。
+说明文字一律放在控件 ``tooltip`` 上, 页面正文不堆解释; 缺失的视图留空。
 """
 
 from __future__ import annotations
@@ -24,7 +25,6 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSplitter,
-    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -75,9 +75,18 @@ def _gray_to_pixmap(frame: np.ndarray) -> QPixmap:
 #: 左侧导航与右侧记录的列 (名称 / 时间 / 大小)。
 _ARCHIVE_COLUMNS: tuple[str, ...] = ("归档", "修改时间", "大小")
 
-#: 回放视图的三个标签 (顺序对应 :class:`QStackedWidget`)。
-_VIEW_LABELS: tuple[str, ...] = ("相位预览", "实测画面", "指标")
-
+#: 两个并排回放视图的标题与 tooltip。
+_PHASE_TITLE = "SLM 相位"
+_CCD_TITLE = "CCD 光斑"
+_PHASE_TIP = (
+    "同一记录对应的 SLM 上屏相位预览 (弧度取模后按 twilight 色图上屏); "
+    "该记录未提供相位时留空"
+)
+_CCD_TIP = (
+    "同一记录对应的实测 CCD 光斑 (多帧平均或单帧, 按 1%–99.9% 分位拉伸上屏); "
+    "该记录未提供画面时留空"
+)
+_METRIC_TIP = "同一记录携带的指标 / 拟合参数; 缺失指标时留空"
 #: 扫描根切换按钮文案与提示。
 _REFRESH_LABEL = "刷新"
 _REFRESH_TIP = "重新扫描历史归档根目录 (不会打开或解码归档文件)"
@@ -156,15 +165,17 @@ class HistoryReplayPage(QWidget):
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self._table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        self._table.setToolTip("归档内的记录; 点击一条后在下方回放其相位或实测画面")
+        self._table.setToolTip("归档内的记录; 点击一条后下方同时回放其 SLM 相位与 CCD 光斑")
         self._table.cellClicked.connect(self._on_select_record)
         lay.addWidget(self._table, 1)
 
-        self._stack = QStackedWidget(box)
-        self._stack.addWidget(self._phase_view())
-        self._stack.addWidget(self._ccd_view())
-        self._stack.addWidget(self._metric_view())
-        lay.addWidget(self._stack, 2)
+        views = QSplitter(Qt.Orientation.Horizontal, box)
+        views.addWidget(self._phase_view())
+        views.addWidget(self._ccd_view())
+        views.setStretchFactor(0, 1)
+        views.setStretchFactor(1, 1)
+        lay.addWidget(views, 2)
+        lay.addWidget(self._metric_view(), 1)
 
         nav = QHBoxLayout()
         nav.setContentsMargins(0, 0, 0, 0)
@@ -177,9 +188,6 @@ class HistoryReplayPage(QWidget):
         self._next.clicked.connect(self._step_record(1))
         nav.addWidget(self._next)
         nav.addStretch(1)
-        self._view_label = QLabel(_VIEW_LABELS[0])
-        self._view_label.setToolTip("当前回放视图类型")
-        nav.addWidget(self._view_label)
         lay.addLayout(nav)
         return box
 
@@ -187,9 +195,12 @@ class HistoryReplayPage(QWidget):
         box = QWidget(self)
         lay = QVBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
+        title = QLabel(_PHASE_TITLE, box)
+        title.setToolTip(_PHASE_TIP)
+        lay.addWidget(title)
         self._phase_pix = QLabel(box)
         self._phase_pix.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._phase_pix.setToolTip("SLM 相位的灰度/色图预览")
+        self._phase_pix.setToolTip(_PHASE_TIP)
         lay.addWidget(self._phase_pix, 1)
         return box
 
@@ -197,9 +208,12 @@ class HistoryReplayPage(QWidget):
         box = QWidget(self)
         lay = QVBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
+        title = QLabel(_CCD_TITLE, box)
+        title.setToolTip(_CCD_TIP)
+        lay.addWidget(title)
         self._ccd_pix = QLabel(box)
         self._ccd_pix.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._ccd_pix.setToolTip("归档记录对应的实测 CCD 画面 (若有)")
+        self._ccd_pix.setToolTip(_CCD_TIP)
         lay.addWidget(self._ccd_pix, 1)
         return box
 
@@ -209,7 +223,7 @@ class HistoryReplayPage(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         self._metric_label = QLabel(box)
         self._metric_label.setWordWrap(True)
-        self._metric_label.setToolTip("该记录携带的指标 / 拟合参数")
+        self._metric_label.setToolTip(_METRIC_TIP)
         lay.addWidget(self._metric_label, 1)
         return box
 
@@ -299,6 +313,7 @@ class HistoryReplayPage(QWidget):
         self._payload = payload
         self._fill_records(payload)
         if payload.records:
+            self._table.setCurrentCell(0, 0)
             self._show_record(payload.records[0])
         else:
             self._reset_views("该归档没有可回放记录")
@@ -346,55 +361,95 @@ class HistoryReplayPage(QWidget):
         return _go
 
     # ------------------------------------------------------------------ 回放
+    @staticmethod
+    def _clear_pix(label: QLabel, base_tip: str, note: str | None = None) -> None:
+        """缺失 / 失败时清空图像区, 说明只写 tooltip。"""
+        label.clear()
+        label.setPixmap(QPixmap())
+        label.setText("")
+        label.setToolTip(base_tip if not note else f"{base_tip}\n{note}")
+
     def _show_record(self, rec: ar.ArchiveRecord) -> None:
         self._capture = None
-        self._phase_pix.clear()
-        self._ccd_pix.clear()
+        self._clear_pix(self._phase_pix, _PHASE_TIP, "该记录未提供 SLM 相位")
+        self._clear_pix(self._ccd_pix, _CCD_TIP, "该记录未提供 CCD 光斑")
         self._metric_label.setText("")
+        self._metric_label.setToolTip(f"{_METRIC_TIP}\n该记录未提供指标")
+
+        capture_phase_gray: np.ndarray | None = None
+        if rec.ccd_path is not None:
+            try:
+                cap = ar.load_capture(rec.ccd_path, index=rec.index)
+            except Exception as exc:
+                logger.warning("CCD 帧解码失败 %s: %s", rec.ccd_path, exc)
+                self._clear_pix(self._ccd_pix, _CCD_TIP, f"CCD 光斑读取失败: {exc}")
+            else:
+                self._capture = cap
+                self._ccd_pix.setPixmap(_gray_to_pixmap(cap.display_frame))
+                self._ccd_pix.setText("")
+                self._ccd_pix.setToolTip(_CCD_TIP)
+                gray = np.asarray(cap.phase_gray)
+                if gray.size > 0:
+                    capture_phase_gray = gray
 
         if rec.phase is not None:
             self._render_phase(rec.phase)
-            self._stack.setCurrentIndex(0)
-            self._view_label.setText(_VIEW_LABELS[0])
-        elif rec.ccd_path is not None:
-            self._render_capture(rec.ccd_path)
-            self._stack.setCurrentIndex(1)
-            self._view_label.setText(_VIEW_LABELS[1])
+        elif capture_phase_gray is not None:
+            self._render_phase_gray(capture_phase_gray)
         else:
-            self._render_metrics(rec.metrics)
-            self._stack.setCurrentIndex(2)
-            self._view_label.setText(_VIEW_LABELS[2])
+            self._clear_pix(self._phase_pix, _PHASE_TIP, "该记录未提供 SLM 相位")
+
+        self._render_metrics(rec.metrics)
 
     def _render_phase(self, phase: object) -> None:
         try:
+            if isinstance(phase, (str, Path)):
+                loaded = ar.load_phase_array(phase)
+                if loaded is None:
+                    self._clear_pix(
+                        self._phase_pix, _PHASE_TIP, "该相位文件不含相位数组"
+                    )
+                    return
+                phase = loaded
             arr = np.nan_to_num(np.asarray(phase, dtype=np.float32))
+            if arr.ndim != 2 or arr.size == 0:
+                raise ValueError(f"相位形状不可用: {arr.shape}")
             wrapped = np.mod(arr, 2.0 * np.pi)
             gray = wrapped / (2.0 * np.pi) * float(ar.preview_max_gray())
             rgb = ar.phase_to_preview(gray)
+            self._phase_pix.setText("")
             self._phase_pix.setPixmap(_rgb_to_pixmap(rgb))
+            self._phase_pix.setToolTip(_PHASE_TIP)
         except Exception as exc:
-            self._phase_pix.setText(f"相位预览不可用: {exc}")
+            logger.warning("相位预览失败: %s", exc)
+            self._clear_pix(self._phase_pix, _PHASE_TIP, f"相位预览不可用: {exc}")
 
-    def _render_capture(self, path: Path) -> None:
+    def _render_phase_gray(self, gray: object) -> None:
         try:
-            cap = ar.load_capture(path)
+            arr = np.nan_to_num(np.asarray(gray, dtype=np.float32))
+            if arr.ndim != 2 or arr.size == 0:
+                raise ValueError(f"相位形状不可用: {arr.shape}")
+            rgb = ar.phase_to_preview(arr)
+            self._phase_pix.setText("")
+            self._phase_pix.setPixmap(_rgb_to_pixmap(rgb))
+            self._phase_pix.setToolTip(_PHASE_TIP)
         except Exception as exc:
-            self._ccd_pix.setText(f"实测画面不可用: {exc}")
-            return
-        self._capture = cap
-        self._ccd_pix.setPixmap(_gray_to_pixmap(cap.display_frame))
+            logger.warning("相位预览失败: %s", exc)
+            self._clear_pix(self._phase_pix, _PHASE_TIP, f"相位预览不可用: {exc}")
 
     def _render_metrics(self, metrics: dict) -> None:
         if not metrics:
-            self._metric_label.setText("该记录没有指标字段")
+            self._metric_label.setText("")
+            self._metric_label.setToolTip(f"{_METRIC_TIP}\n该记录未提供指标")
             return
         self._metric_label.setText(
             "\n".join(f"{k}: {v}" for k, v in metrics.items())
         )
+        self._metric_label.setToolTip(_METRIC_TIP)
 
-    def _reset_views(self, text: str) -> None:
-        self._phase_pix.setText(text)
-        self._ccd_pix.setText("")
+    def _reset_views(self, reason: str) -> None:
+        self._capture = None
+        self._clear_pix(self._phase_pix, _PHASE_TIP, reason)
+        self._clear_pix(self._ccd_pix, _CCD_TIP, reason)
         self._metric_label.setText("")
-        self._stack.setCurrentIndex(0)
-        self._view_label.setText(_VIEW_LABELS[0])
+        self._metric_label.setToolTip(f"{_METRIC_TIP}\n{reason}")

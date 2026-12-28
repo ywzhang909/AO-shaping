@@ -910,7 +910,7 @@ def test_training_pauses_on_current_p_and_cv_then_resumes_with_new_gates(
     assert summary["state"] == "stopped", summary.get("error")
     assert pauses == [first_pass, first_pass + 3]
     assert bench.released.is_set() and bench.reacquired.is_set() and bench.close_keep == [True]
-    log = next(tmp_path.rglob("ws_opmpc_rounds.jsonl"))
+    log = next(tmp_path.rglob("records.jsonl"))
     rows = [json.loads(line) for line in log.read_text(encoding="utf8").splitlines()]
     assert len(rows) == first_pass + 3
     assert rows[first_pass - 1]["extra"]["target_cv_gate"] == 0.35

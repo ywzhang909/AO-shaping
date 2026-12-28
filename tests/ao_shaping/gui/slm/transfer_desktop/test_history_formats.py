@@ -87,9 +87,9 @@ def test_discover_and_load_ws_opmpc_new_and_legacy(tmp_path: Path) -> None:
         2, spec, _Metrics(0.92, 0.10), phase1,
         wall_ms=8.0, solve_ms=3.0, compose_ms=1.0, exposure_ms=0.08, gain=0.50,
     )
-    np.save(ws_dir / "r0000_square_init.npy", frame, allow_pickle=False)
-    np.save(ws_dir / "r0002_square.npy", frame, allow_pickle=False)
-    (ws_dir / "ws_opmpc_rounds.jsonl").open("a", encoding="utf-8").write("{broken\n")
+    np.save(ws_dir / "frames" / "r0000_square_init.npy", frame, allow_pickle=False)
+    np.save(ws_dir / "frames" / "r0002_square.npy", frame, allow_pickle=False)
+    (ws_dir / "records.jsonl").open("a", encoding="utf-8").write("{broken\n")
 
     # 旧版目录: 只有 r*.npy 帧与可选的相位文件, 无 manifest/rounds。
     legacy_dir = tmp_path / "ws_opmpc_legacy"
@@ -115,19 +115,19 @@ def test_discover_and_load_ws_opmpc_new_and_legacy(tmp_path: Path) -> None:
     )
 
     ws_entry = next(entry for entry in entries if entry.path == ws_dir)
-    assert ws_entry.kind == hf.KIND_WS_OPMPC
+    assert ws_entry.kind == hf.REPLAY_SCHEMA
     payload = hf.load_history(ws_entry)
-    assert payload.flavor == "ws_opmpc"
+    assert payload.flavor == "replay_v1"
     assert len(payload.records) == 2
-    assert payload.notice == "跳过 1 条损坏的轮次记录"
+    assert payload.notice == "跳过 1 条损坏记录"
     first, second = payload.records
     assert first.label == "r0000_square_init"
-    assert first.ccd_path == ws_dir / "r0000_square_init.npy"
+    assert first.ccd_path == ws_dir / "frames" / "r0000_square_init.npy"
     assert first.phase is not None
     assert np.allclose(first.phase, phase0)
     assert first.metrics["target_pearson_roi"] == 0.8
     assert first.metrics["wall_ms"] == 12.5
-    assert second.ccd_path == ws_dir / "r0002_square.npy"
+    assert second.ccd_path == ws_dir / "frames" / "r0002_square.npy"
     assert np.allclose(second.phase, phase1)
 
     fields = hf.calibration_fields(ws_entry)
@@ -154,6 +154,51 @@ def test_discover_and_load_ws_opmpc_new_and_legacy(tmp_path: Path) -> None:
     ]
     assert np.allclose(legacy_payload.records[0].phase, legacy_phase)
     assert legacy_payload.records[1].phase is None
+
+
+def test_discover_and_load_continuous_shaping_pairs_phase_with_frames(
+    tmp_path: Path,
+) -> None:
+    session_dir = tmp_path / "continuous_shaping_20261229T010203Z"
+    (session_dir / "frames").mkdir(parents=True)
+    (session_dir / "phases").mkdir(parents=True)
+    _write_json(session_dir / "config.json", {"policy": "accept"})
+    (session_dir / "slm_state.jsonl").write_text('{"status":"unavailable"}\n', encoding="utf-8")
+    phase = np.linspace(0.0, 6.28, 6, dtype=np.float32).reshape(2, 3)
+    frame = np.arange(6, dtype=np.uint16).reshape(2, 3)
+    np.save(session_dir / "phases" / "00001_phase.npy", phase, allow_pickle=False)
+    np.save(session_dir / "frames" / "00002_frame.npy", frame, allow_pickle=False)
+    np.save(session_dir / "frames" / "00003_frame.npy", frame + 1, allow_pickle=False)
+    _write_jsonl(session_dir / "records.jsonl", [
+        {
+            "kind": "phase", "name": "00001_phase", "index": 1,
+            "phase": "phases/00001_phase.npy", "phase_id": "phase-1",
+        },
+        {
+            "kind": "frame", "name": "00002_frame", "index": 2,
+            "frame": "frames/00002_frame.npy", "phase": "phases/00001_phase.npy",
+        },
+        {
+            "kind": "frame", "name": "00003_frame", "index": 3,
+            "frame": "frames/00003_frame.npy", "phase": "phases/00001_phase.npy",
+        },
+    ])
+
+    entries = hf.discover_history(tmp_path)
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry.kind == hf.KIND_CONTINUOUS
+
+    payload = hf.load_history(entry)
+    assert payload.flavor == hf.KIND_CONTINUOUS
+    assert len(payload.records) == 2
+    assert payload.records[0].ccd_path == session_dir / "frames" / "00002_frame.npy"
+    assert payload.records[0].phase is not None
+    assert np.allclose(payload.records[0].phase, phase)
+    assert payload.records[1].ccd_path == session_dir / "frames" / "00003_frame.npy"
+    assert np.array_equal(
+        np.load(payload.records[1].ccd_path, allow_pickle=False), frame + 1
+    )
 
 
 def test_discover_and_load_zernike_closed_loop(tmp_path: Path) -> None:

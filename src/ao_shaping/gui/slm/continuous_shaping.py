@@ -51,6 +51,8 @@ from typing import Any
 import numpy as np
 from loguru import logger
 
+from ao_shaping.utils.io.replay_archive import ReplayArchiveWriter
+
 from ao_shaping.gui.slm.closed_loop_shaping import (
     CapturedFrame,
     ClosedLoopConfig,
@@ -622,11 +624,11 @@ class SessionRecorder:
 
     def __init__(self, root: Path, *, config: Mapping[str, Any] | None = None) -> None:
         self._root = Path(root)
-        self._frames = self._root / "frames"
-        self._phases = self._root / "phases"
-        for directory in (self._root, self._frames, self._phases):
-            directory.mkdir(parents=True, exist_ok=True)
-        self._records = self._root / "records.jsonl"
+        self._archive = ReplayArchiveWriter(self._root, "continuous_shaping", config=_jsonable(dict(config or {})))
+        self._frames = self._archive.frames
+        self._phases = self._archive.phases
+        self._records = self._archive.records
+        self._active_phase: str | None = None
         self._slm_state = self._root / "slm_state.jsonl"
         self._config_path = self._root / "config.json"
         self._summary_path = self._root / "summary.json"
@@ -670,16 +672,24 @@ class SessionRecorder:
                 handle.flush()
 
     def append(self, record: Mapping[str, Any]) -> None:
-        self._append_jsonl(self._records, record)
+        row = _jsonable(record)
         with self._lock:
+            kind = row.get("kind")
+            if kind in ("phase", "frame") and row.get("path"):
+                path = Path(row["path"]).relative_to(self._root).as_posix()
+                row["path"] = row[kind] = path
+                if kind == "phase":
+                    self._active_phase = path
+                else:
+                    row["phase"] = self._active_phase
+            self._archive.append(row)
             self._counts["records"] += 1
 
     def save_phase(self, name: str, phase: np.ndarray) -> str:
         array = np.asarray(phase)
         if array.ndim != 2:
             raise ValueError(f"phase must be 2-D, got {array.shape}")
-        path = self._phases / f"{_safe_name(name)}.npy"
-        np.save(path, array)
+        path = self._root / self._archive.save_phase(f"{_safe_name(name)}.npy", array)
         with self._lock:
             self._counts["phases"] += 1
         return str(path)
@@ -688,8 +698,7 @@ class SessionRecorder:
         array = np.asarray(frame)
         if array.ndim != 2:
             raise ValueError(f"frame must be 2-D, got {array.shape}")
-        path = self._frames / f"{_safe_name(name)}.npy"
-        np.save(path, array)
+        path = self._root / self._archive.save_frame(f"{_safe_name(name)}.npy", array)
         with self._lock:
             self._counts["frames"] += 1
         return str(path)

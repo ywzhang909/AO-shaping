@@ -174,7 +174,8 @@ def test_hidden_page_stops_rendering_during_slm_closed_loop() -> None:
 
         visible = sample("visible", SAMPLE_SECONDS)
 
-        shell.select_page(1)
+        # 导航收拢后: 闭环整形组 (索引 2) 的「迁移学习闭环整形」子标签 (索引 0)。
+        shell.select_sub_page(2, 0)
         deadline = time.monotonic() + 180.0
         while (
             shell._transfer_page is None or beam._render_active

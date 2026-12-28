@@ -948,7 +948,8 @@ def test_hold_frame_metrics_use_the_shared_analysis_grid(tmp_path) -> None:
     frame_record = [
         record for record in harness.records() if record["kind"] == "frame"
     ][-1]
-    frame = np.load(frame_record["path"])
+    frame = np.load(harness.recorder.root / frame_record["frame"])
+    assert (harness.recorder.root / frame_record["phase"]).is_file()
     measured = sample_on_grid(frame, grid)
     target = build_target(grid, _COLUMN, normalize_amplitude=True)
     # 保持采样帧经同一网格采样后与目标同形，且形状确实匹配（不是平场）。

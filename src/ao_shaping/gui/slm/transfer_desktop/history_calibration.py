@@ -22,7 +22,7 @@ from ao_shaping.gui.slm.transfer_desktop.history_formats import (
     _iter_sort_key,
     _read_json,
 )
-from ao_shaping.tools.slm.ws_opmpc.recording import SCHEMA as WS_SCHEMA
+from ao_shaping.utils.io.replay_archive import REPLAY_SCHEMA, SESSION_FILE
 
 __all__ = ["calibration_fields"]
 
@@ -555,7 +555,7 @@ def _collect_zernike_run(run_dir: Path, fields: dict[str, str]) -> None:
 def _collect_obj(obj: Any, path: Path, fields: dict[str, str]) -> None:
     if not isinstance(obj, dict):
         return
-    if obj.get("schema") == WS_SCHEMA or "calibration" in obj and isinstance(obj.get("calibration"), dict):
+    if obj.get("schema") == "ws_opmpc_history/1" or "calibration" in obj and isinstance(obj.get("calibration"), dict):
         _collect_calibration_dict(obj.get("calibration"), fields)
     if "stage1b_pupil" in obj or "stage1c_carrier_roi" in obj:
         _collect_stage1_legacy(obj, fields)
@@ -615,7 +615,10 @@ def calibration_fields(entry: ArchiveEntry) -> dict[str, str]:
     path = Path(entry.path)
     try:
         kind = entry.kind
-        if kind == KIND_WS_OPMPC or (path.is_dir() and _is_ws_archive_dir(path)):
+        if kind == REPLAY_SCHEMA:
+            _collect_ws_manifest(path / SESSION_FILE, fields)
+            _collect_dir_metadata(path, fields)
+        elif kind == KIND_WS_OPMPC or (path.is_dir() and _is_ws_archive_dir(path)):
             directory = path if path.is_dir() else path.parent
             _collect_ws_manifest(directory / WS_RECORD_NAME, fields)
             _collect_dir_metadata(directory, fields)

@@ -14,14 +14,20 @@
   画面流是否正常的唯一读数, 丢了就没法用。所以外壳**不设自己的状态栏**, 否则两条
   状态栏上下叠在一起, 像两个应用挤在一个框里。切页只更新导航项的选中态,
   不再显示额外提示。
-* **页 1 / 页 2 / 页 3 / 页 4 惰性创建**。迁移学习闭环整形页在导入时会拉起 torch (物理预测
-  模型的拟合与可微合成都在 torch 上), 冷启动要多花好几秒; SLM 整形页与实测闭环
-  动态整形页也只在实际切到时创建 —— 后者还会拉 SLM/CCD 驱动, 更不该为冷启动买单。
-  页 4「持续整形」同理: 它连核心会话模块都是点到「开始」才导入, 切页只搭控件。
+* **导航分五组**: 光束质量 / 动态整形 / 闭环整形 / 历史回放 / 波前校正。
+  原来的 8 个页面收进 5 个导航项: 「动态整形」下分「SLM动态整形」「持续整形」
+  两个子标签, 「闭环整形」下分「迁移学习闭环整形」「实测闭环动态整形」「离轴闭环」
+  三个子标签。分组页与子标签页面都**惰性创建并缓存**: 没点到的组不建容器,
+  没选中的子标签不建页面。每个导航项与子标签的用途说明放在悬停提示 (tooltip) 里,
+  导航栏仍只显示单行短标签。
+* **子页面惰性创建**。迁移学习闭环整形页在导入时会拉起 torch (物理预测
+  模型的拟合与可微合成都在 torch 上), 冷启动要多花好几秒, 所以首次选中该子标签
+  时先显示占位并在后台预热; SLM 整形页与实测闭环动态整形页、持续整形页、
+  离轴闭环页也只在实际选到时创建 —— 后者还会拉 SLM/CCD 驱动, 更不该为冷启动买单。
   看光束质量页的人不该为这些页面的初始化代价付费, 更不该因为没打算用的页而被碰设备。
 * **窄导航栏**: 120 px 一列, 每项只有一行短标题与状态点, 不放副标题或底部提示,
-  把尽可能多的横向空间留给页面内容。超过可用宽度的长名 (如「迁移学习闭环整形」)
-  在导航栏缩成短标签, 全名由页面自身标题承担, 悬停可看全名提示。
+  把尽可能多的横向空间留给页面内容。超过可用宽度的长名在导航栏缩成短标签,
+  全名与用法说明由悬停提示承担。
 
 配色
 ----
@@ -38,6 +44,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 
 from loguru import logger
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
@@ -52,6 +59,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QSizePolicy,
     QStackedWidget,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -62,33 +70,56 @@ from ao_shaping.utils.io.file import ROOT_DIR
 
 __all__ = ["DesktopShellApp", "main"]
 
-#: 导航项: (导航短标签, 页面全名)。副标题 (页面一句话说明书) 已按用户要求移除 ——
-#: 导航栏只做页面切换, 说明交给页面内部的空状态文案。
-#: 导航栏只放**短标签** (120 px 单行放得下, 不裁切): 「迁移学习闭环整形」是 8 个
-#: 汉字 (≈96 px), 在 86 px 的可用标题宽度里必然被切; 所以第 2 页的导航标签缩成
-#: 「闭环整形」, 全名由页面自身的标题承担 (transfer_desktop 页头仍是全称), 悬停
-#: 时用全名做提示。
+#: 导航项: (导航短标签, 页面全名)。说明统一放在悬停提示里, 导航栏只放单行短标签。
+#: 动态整形与闭环整形是分组页, 各自用子标签承载原页面 (见 _DYNAMIC_TABS /
+#: _CLOSED_LOOP_TABS), 子标签页面首次点开时才创建并缓存。
 _NAV_ITEMS: tuple[tuple[str, str], ...] = (
     ("光束质量", "光束质量"),
-    ("闭环整形", "迁移学习闭环整形"),
-    ("SLM动态整形", "SLM动态整形"),
-    ("实测闭环", "实测闭环动态整形"),
-    ("持续整形", "持续整形 · 矩形过渡"),
-    ("离轴闭环", "离轴光瞳门控动态闭环整形 (WS-OPMPC)"),
+    ("动态整形", "动态整形"),
+    ("闭环整形", "闭环整形"),
     ("历史回放", "历史数据归档回放"),
     ("波前校正", "波前校正 SLM 集成界面"),
 )
 
-#: 切页说明（保留给程序性索引访问，导航栏本身不再显示 —— 见模块 docstring）。
+#: 切页说明 (导航项悬停提示, 不占导航栏宽度)。
 _NAV_HINTS: tuple[str, ...] = (
     "光束质量: 选信号源后点「打开」; 相机操作在后台线程, 不冻界面",
-    "迁移学习闭环整形: 需要 torch; 切页不会打断正在跑的会话",
-    "SLM动态整形: 设目标与起点, 相位分中间步逼近目标; 可暂停、续播、停止",
-    "实测闭环动态整形: CCD 实测误差驱动下一步; 开始前确认占用 SLM 与 CCD",
-    "持续整形: 初始矩形沿路径点推进到最终矩形再保持; 开始前确认占用 SLM 与 CCD",
-    "离轴光瞳门控动态闭环整形 (WS-OPMPC): 支持运行中随时切形、移位与缩放; 开始前确认占用 SLM 与 CCD",
+    "动态整形: 含 SLM动态整形 与 持续整形 两个子标签; 开始前确认占用 SLM 与 CCD",
+    "闭环整形: 含 迁移学习闭环整形、实测闭环动态整形、离轴闭环 三个子标签; "
+    "迁移学习页首次点开后台预热 torch, 切页不打断会话; 开始前确认占用 SLM 与 CCD",
     "历史数据归档回放: 左侧选择历史会话, 右侧查看归档记录与标定光路信息; 纯离线",
     "波前校正 SLM 集成界面: 波前传感器驱动的 SLM 相位校正流程; 离线预览, 不操作设备",
+)
+
+#: 动态整形分组下的子标签: (标签, 悬停说明)。
+_DYNAMIC_TABS: tuple[tuple[str, str], ...] = (
+    (
+        "SLM动态整形",
+        "SLM动态整形: 设目标与起点, 相位分中间步逼近目标; 可暂停、续播、停止；"
+        "开始前确认占用 SLM 与 CCD",
+    ),
+    (
+        "持续整形",
+        "持续整形 · 矩形过渡: 初始矩形沿路径点推进到最终矩形再保持；"
+        "开始前确认占用 SLM 与 CCD",
+    ),
+)
+
+#: 闭环整形分组下的子标签: (标签, 悬停说明)。
+_CLOSED_LOOP_TABS: tuple[tuple[str, str], ...] = (
+    (
+        "迁移学习闭环整形",
+        "迁移学习闭环整形: 需要 torch, 首次点开后台预热, 切页不打断正在跑的会话",
+    ),
+    (
+        "实测闭环动态整形",
+        "实测闭环动态整形: CCD 实测误差驱动下一步；开始前确认占用 SLM 与 CCD",
+    ),
+    (
+        "离轴闭环",
+        "离轴光瞳门控动态闭环整形 (WS-OPMPC): 支持运行中随时切形、移位与缩放；"
+        "开始前确认占用 SLM 与 CCD",
+    ),
 )
 
 #: 导航栏宽度 (px)。压缩到只放单行标题 + 状态点, 不抢页面。
@@ -256,7 +287,9 @@ class _Rail(QWidget):
 
         self._items: list[_RailItem] = []
         for position, (title, full_name) in enumerate(_NAV_ITEMS):
-            item = _RailItem(title, tooltip=full_name)
+            hint = _NAV_HINTS[position] if position < len(_NAV_HINTS) else ""
+            tooltip = f"{full_name}\n{hint}" if hint else full_name
+            item = _RailItem(title, tooltip=tooltip)
             # 绑死当前索引: 直接引用循环变量会让所有项都指向最后一页。
             item.activated.connect(
                 lambda position=position: self.pageRequested.emit(position)
@@ -278,6 +311,110 @@ class _Rail(QWidget):
     def set_current(self, index: int) -> None:
         for position, item in enumerate(self._items):
             item.set_selected(position == index)
+
+
+class _LazyTabGroup(QWidget):
+    """分组页容器: 顶部子标签栏, 每个子标签的页面在首次选中时才创建并缓存。
+
+    容器本身只建 ``QTabWidget`` 与空槽位, 不实例化任何子页面。子标签首次被选中
+    时调用绑定在该索引上的工厂; 工厂返回的控件放进槽位并缓存, 切走再切回不重建。
+    异步准备的子标签 (迁移学习页) 工厂返回 ``None`` 并自行显示占位, 就绪后由
+    外壳调用 :meth:`set_page` 填入真页面。
+    """
+
+    def __init__(
+        self,
+        entries: tuple[tuple[str, str], ...],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._factories: dict[int, Callable[[], QWidget | None]] = {}
+        self._pages: dict[int, QWidget] = {}
+        self._messages: dict[int, QLabel] = {}
+        self._slot_layouts: list[QVBoxLayout] = []
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.tabs = QTabWidget(self)
+        self.tabs.setDocumentMode(True)
+        layout.addWidget(self.tabs)
+        for index, (label, tooltip) in enumerate(entries):
+            slot = QWidget(self.tabs)
+            slot_layout = QVBoxLayout(slot)
+            slot_layout.setContentsMargins(0, 0, 0, 0)
+            slot_layout.setSpacing(0)
+            self._slot_layouts.append(slot_layout)
+            self.tabs.addTab(slot, label)
+            if tooltip:
+                self.tabs.setTabToolTip(index, tooltip)
+        self.tabs.currentChanged.connect(self._on_current_changed)
+
+    def bind(self, index: int, factory: Callable[[], QWidget | None]) -> None:
+        """绑定某个子标签的惰性工厂。"""
+        self._factories[index] = factory
+
+    def page(self, index: int) -> QWidget | None:
+        """返回已创建并缓存的子标签页面; 未创建返回 ``None``。"""
+        return self._pages.get(index)
+
+    def ensure_current(self) -> QWidget | None:
+        """确保当前选中的子标签页面已创建 (已缓存的直接返回)。"""
+        return self.ensure(self.tabs.currentIndex())
+
+    def ensure(self, index: int) -> QWidget | None:
+        """按需创建指定子标签页面并缓存。"""
+        if index in self._pages:
+            return self._pages[index]
+        factory = self._factories.get(index)
+        if factory is None:
+            return None
+        widget = factory()
+        if widget is not None:
+            self.set_page(index, widget)
+        return widget
+
+    def show_message(
+        self,
+        index: int,
+        text: str,
+        *,
+        object_name: str = "",
+    ) -> QLabel:
+        """在子标签槽位里显示占位/错误提示 (不创建页面)。"""
+        existing = self._messages.get(index)
+        if existing is not None:
+            existing.setText(text)
+            return existing
+        label = QLabel(text, self.tabs.widget(index))
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setWordWrap(True)
+        if object_name:
+            label.setObjectName(object_name)
+        self._slot_layouts[index].addWidget(label)
+        self._messages[index] = label
+        return label
+
+    def set_page(self, index: int, widget: QWidget) -> None:
+        """把子标签页面放进槽位并缓存, 同时移除占位提示。"""
+        if self._pages.get(index) is widget:
+            return
+        old = self._pages.get(index)
+        if old is not None:
+            self._slot_layouts[index].removeWidget(old)
+            old.setParent(None)
+            old.deleteLater()
+        message = self._messages.pop(index, None)
+        if message is not None:
+            self._slot_layouts[index].removeWidget(message)
+            message.setParent(None)
+            message.deleteLater()
+        self._slot_layouts[index].addWidget(widget)
+        self._pages[index] = widget
+        widget.show()
+
+    def _on_current_changed(self, index: int) -> None:
+        if 0 <= index < len(self._slot_layouts):
+            self.ensure(index)
 
 
 class _WarmSignals(QObject):
@@ -311,10 +448,11 @@ class _WarmTask(QRunnable):
 class DesktopShellApp(QMainWindow):
     """AO-Shaping 桌面外壳: 窄导航 + 页面栈。
 
-    页 0 是既有的光束质量分析 (整个窗口嵌进来), 页 1 是 SLM 迁移学习闭环整形
-    (惰性创建), 页 2 是 SLM 整形 (惰性创建, 会拉 SLM 驱动只在下发时), 页 3 是
-    实测闭环动态整形 (惰性创建, 只在操作员确认后占用 SLM 与 CCD), 页 4 是持续
-    整形 (矩形过渡; 同样惰性创建, 只在操作员确认后占用 SLM 与 CCD)。
+    页 0 是既有的光束质量分析 (整个窗口嵌进来); 页 1「动态整形」内含
+    SLM动态整形 / 持续整形 两个子标签; 页 2「闭环整形」内含迁移学习闭环整形 /
+    实测闭环动态整形 / 离轴闭环 三个子标签; 页 3 是历史数据归档回放;
+    页 4 是波前校正 SLM 集成界面。分组页与子标签页面全部惰性创建并缓存:
+    冷启动只建光束质量页, 子页面只在首次选中时才实例化, 之后切回不重建。
     窗口标题由外壳统一持有, 切页不会换标题 —— 操作员在各页之间移动时, 标题栏始终
     说明「这是哪个应用」。
     """
@@ -338,8 +476,9 @@ class DesktopShellApp(QMainWindow):
         self._beam_app = BeamQualityApp()
         self._stack.addWidget(self._beam_app)
 
-        # 页 1: 迁移学习闭环整形 —— 惰性, 切过去才建。切过去时先放占位页,
-        # 后台预热依赖, 预热完成后在主线程构造真页面并替换占位 (见 _start_transfer_warmup)。
+        # 页 2 (闭环整形) 下的「迁移学习闭环整形」子标签 —— 惰性, 首次选中才预热。
+        # 首次点到该子标签时先放占位提示, 后台预热依赖, 预热完成后在主线程构造
+        # 真页面并替换占位 (见 _start_transfer_warmup)。
         self._transfer_page: QWidget | None = None
         self._transfer_placeholder: QLabel | None = None
         self._warm_pool = QThreadPool(self)
@@ -350,24 +489,25 @@ class DesktopShellApp(QMainWindow):
         self._warm_task: _WarmTask | None = None
         self._closing = False
 
-        # 页 2: SLM 整形（动态过渡为主 tab）—— 惰性, 切过去才建。
+        # 分组页容器 —— 惰性, 首次切换到该导航项才建。
+        self._dynamic_group: _LazyTabGroup | None = None
+        self._closed_loop_group: _LazyTabGroup | None = None
+
+        # 页 1 (动态整形) 子标签页面 —— 惰性, 首次选中对应子标签才建。
+        # SLM 整形（动态过渡为主 tab）在下发时才拉 SLM 驱动; 持续整形连核心会话
+        # 模块都在点「开始」之后才导入, 开跑前不碰任何设备。
         self._static_page: QWidget | None = None
-
-        # 页 3: 实测闭环动态整形 —— 惰性, 切过去才建; 开跑前不碰任何设备。
-        self._closed_loop_page: QWidget | None = None
-
-        # 页 4: 持续整形 (矩形过渡) —— 惰性, 切过去才建; 连核心会话模块都在
-        # 点「开始」之后才导入, 开跑前不碰任何设备。
         self._continuous_page: QWidget | None = None
 
-        # 页 5: 离轴光瞳门控动态闭环整形 (WS-OPMPC) —— 惰性, 切过去才建;
-        # 不在冷启动时导入 torch 或任何设备驱动。
+        # 页 2 (闭环整形) 子标签页面 —— 惰性, 首次选中对应子标签才建;
+        # 实测闭环与离轴闭环在操作员确认后才占用 SLM 与 CCD。
+        self._closed_loop_page: QWidget | None = None
         self._ws_opmpc_page: QWidget | None = None
 
-        # 页 6: 历史数据归档回放 —— 惰性, 切过去才建; 纯离线, 不碰设备与 torch。
+        # 页 3: 历史数据归档回放 —— 惰性, 切过去才建; 纯离线, 不碰设备与 torch。
         self._history_page: QWidget | None = None
 
-        # 页 7: 波前校正 SLM 集成界面 —— 惰性, 切过去才建; 离线预览, 不操作设备。
+        # 页 4: 波前校正 SLM 集成界面 —— 惰性, 切过去才建; 离线预览, 不操作设备。
         self._wfs_correction_page: QWidget | None = None
 
         central = QWidget(self)
@@ -411,7 +551,7 @@ class DesktopShellApp(QMainWindow):
 
     # ------------------------------------------------------------------ 页面
     def _transfer(self) -> QWidget:
-        """页 1 的真页面; 同步建好并缓存 (只在预热完成后调用, 切回来不重建)。
+        """「迁移学习闭环整形」真页面; 同步建好并缓存 (预热完成后调用, 切回来不重建)。
 
         加载时的相机自动探测在外壳里**关掉**: 光束质量页就在同一个窗口, 页面构造时
         已由 ``_seed_camera_from_beam_quality`` 取走操作员真打开过的那台。再枚举一次
@@ -427,16 +567,36 @@ class DesktopShellApp(QMainWindow):
             self._transfer_page = TransferPage(auto_detect_ccd=False)
         return self._transfer_page
 
-    def _show_transfer_placeholder(self) -> None:
-        """页 1 还没准备好: 栈里放一个占位页, 并启动后台预热 (只启动一次)。"""
+    def _prepare_transfer_tab(self) -> QWidget | None:
+        """「迁移学习闭环整形」子标签首次选中: 槽位放占位并启动后台预热 (只一次)。
+
+        真页面尚未就绪时返回 ``None``; 预热完成后由 ``_on_transfer_warm_ready``
+        在主线程构造页面并填入同一个子标签槽位。
+        """
+        if self._closing:
+            return None
+        if self._transfer_page is not None:
+            return self._transfer_page
+        group = self._closed_loop_group
+        if group is None:
+            return None
         if self._transfer_placeholder is None:
-            placeholder = QLabel("正在准备迁移学习闭环整形页…")
-            placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            placeholder.setObjectName("transferPlaceholder")
-            self._transfer_placeholder = placeholder
-            self._stack.addWidget(placeholder)
-        self._stack.setCurrentWidget(self._transfer_placeholder)
+            self._transfer_placeholder = group.show_message(
+                0,
+                "正在准备迁移学习闭环整形页…",
+                object_name="transferPlaceholder",
+            )
+        elif not self._warm_started:
+            self._transfer_placeholder.setText("正在准备迁移学习闭环整形页…")
         self._start_transfer_warmup()
+        return None
+
+    def _on_closed_loop_tab_clicked(self, index: int) -> None:
+        """再次点击已选中的迁移学习子标签时允许重试 (预热失败后标签不变)。"""
+        if index != 0 or self._closing:
+            return
+        if self._transfer_page is None and not self._warm_started:
+            self._prepare_transfer_tab()
 
     def _start_transfer_warmup(self) -> None:
         if self._warm_started or self._transfer_page is not None:
@@ -452,33 +612,29 @@ class DesktopShellApp(QMainWindow):
         self._warm_pool.start(task)
 
     def _on_transfer_warm_ready(self) -> None:
-        """预热完成 (主线程): 构造真页面, 替换占位。窗口已关则不再建。"""
+        """预热完成 (主线程): 构造真页面, 填入闭环整形页的迁移学习子标签。窗口已关则不再建。"""
         self._warm_task = None
         if self._closing or self._transfer_page is not None:
             return
         page = self._transfer()
-        placeholder = self._transfer_placeholder
-        if placeholder is None:
+        group = self._closed_loop_group
+        if group is None:
             return
-        was_current = self._stack.currentWidget() is placeholder
-        self._stack.insertWidget(self._stack.indexOf(placeholder), page)
-        self._stack.removeWidget(placeholder)
-        placeholder.deleteLater()
+        group.set_page(0, page)
         self._transfer_placeholder = None
-        if was_current:
-            self._stack.setCurrentWidget(page)
 
     def _on_transfer_warm_failed(self, message: str) -> None:
-        """预热失败: 占位改成错误提示; 允许再次点击重试。"""
+        """预热失败: 占位改成错误提示; 允许再次点击该子标签或导航项重试。"""
         self._warm_task = None
         self._warm_started = False
         if self._transfer_placeholder is not None:
             self._transfer_placeholder.setText(
-                f"迁移学习闭环整形页加载失败：{message}\n请重新点击导航重试。"
+                f"迁移学习闭环整形页加载失败：{message}\n"
+                "请重新点击「迁移学习闭环整形」子标签或「闭环整形」导航项重试。"
             )
 
     def _static(self) -> QWidget:
-        """惰性创建页 2 (SLM 整形); 建好之后缓存, 切回来不重建。
+        """惰性创建「SLM动态整形」子标签页; 建好之后缓存, 切回来不重建。
 
         页面容器以「动态过渡」为主 tab（相位沿时间轴分中间步逼近目标），
         原「单帧下发」保留为次 tab 供一次性定格检查。页面本身不 import SLM
@@ -499,7 +655,7 @@ class DesktopShellApp(QMainWindow):
         return self._static_page
 
     def _closed_loop(self) -> QWidget:
-        """惰性创建页 3 (实测闭环动态整形); 建好之后缓存, 切回来不重建。
+        """惰性创建「实测闭环动态整形」子标签页; 建好之后缓存, 切回来不重建。
 
         构造页面只搭控件: 不 import torch、不打开 SLM 或 CCD。设备占用发生在
         操作员点「开始闭环」并在确认框里确认之后 (页面内部专用 worker 线程)。
@@ -511,7 +667,7 @@ class DesktopShellApp(QMainWindow):
         return self._closed_loop_page
 
     def _continuous(self) -> QWidget:
-        """惰性创建页 4 (持续整形 · 矩形过渡); 建好之后缓存, 切回来不重建。
+        """惰性创建「持续整形」子标签页; 建好之后缓存, 切回来不重建。
 
         构造页面只搭控件: 不 import 核心会话模块、不 import 驱动、不开线程。
         bench 与会话在操作员点「开始持续整形」并在确认框里确认之后, 才由页面内部
@@ -524,7 +680,7 @@ class DesktopShellApp(QMainWindow):
         return self._continuous_page
 
     def _ws_opmpc(self) -> QWidget:
-        """惰性创建页 5 (离轴光瞳门控动态闭环整形 WS-OPMPC); 建好后缓存。"""
+        """惰性创建「离轴闭环」子标签页 (离轴光瞳门控动态闭环 WS-OPMPC); 建好后缓存。"""
         if self._ws_opmpc_page is None:
             from ao_shaping.gui.slm.ws_opmpc_page import WSOPMPCShapingPage
 
@@ -532,7 +688,7 @@ class DesktopShellApp(QMainWindow):
         return self._ws_opmpc_page
 
     def _history(self) -> QWidget:
-        """惰性创建页 6 (历史数据归档回放); 建好后缓存。纯离线, 不导入 torch。"""
+        """惰性创建页 3 (历史数据归档回放); 建好后缓存。纯离线, 不导入 torch。"""
         if self._history_page is None:
             from ao_shaping.gui.slm.transfer_desktop.history_replay_page import (
                 HistoryReplayPage,
@@ -542,28 +698,62 @@ class DesktopShellApp(QMainWindow):
         return self._history_page
 
     def _wfs_correction(self) -> QWidget:
-        """惰性创建页 7 (波前校正 SLM 集成界面); 建好后缓存。离线预览, 不操作设备。"""
+        """惰性创建页 4 (波前校正 SLM 集成界面); 建好后缓存。离线预览, 不操作设备。"""
         if self._wfs_correction_page is None:
             from ao_shaping.gui.zernike.correction_page import WFSCorrectionPage
 
             self._wfs_correction_page = WFSCorrectionPage()
         return self._wfs_correction_page
 
+    def _make_dynamic_group(self) -> _LazyTabGroup:
+        group = _LazyTabGroup(_DYNAMIC_TABS, self)
+        group.bind(0, self._static)
+        group.bind(1, self._continuous)
+        return group
+
+    def _make_closed_loop_group(self) -> _LazyTabGroup:
+        group = _LazyTabGroup(_CLOSED_LOOP_TABS, self)
+        group.bind(0, self._prepare_transfer_tab)
+        group.bind(1, self._closed_loop)
+        group.bind(2, self._ws_opmpc)
+        group.tabs.tabBarClicked.connect(self._on_closed_loop_tab_clicked)
+        return group
+
+    def _dynamic_tabs(self) -> _LazyTabGroup:
+        """「动态整形」分组页: 只建子标签栏, 子页面首次选中时才创建并缓存。"""
+        if self._dynamic_group is None:
+            self._dynamic_group = self._make_dynamic_group()
+        self._dynamic_group.ensure_current()
+        return self._dynamic_group
+
+    def _closed_loop_tabs(self) -> _LazyTabGroup:
+        """「闭环整形」分组页: 迁移学习预热 + 实测闭环 + 离轴闭环三个子标签。"""
+        if self._closed_loop_group is None:
+            self._closed_loop_group = self._make_closed_loop_group()
+        self._closed_loop_group.ensure_current()
+        return self._closed_loop_group
+
+    def _preselect_subtab(self, page_index: int, sub_index: int) -> None:
+        """程序化切子标签时先建分组容器并选中目标标签, 避免顺带建默认子页。"""
+        if page_index == 1 and self._dynamic_group is None:
+            group = self._make_dynamic_group()
+            self._dynamic_group = group
+            group.tabs.setCurrentIndex(max(0, min(sub_index, group.tabs.count() - 1)))
+        elif page_index == 2 and self._closed_loop_group is None:
+            group = self._make_closed_loop_group()
+            self._closed_loop_group = group
+            group.tabs.setCurrentIndex(max(0, min(sub_index, group.tabs.count() - 1)))
+
     def _page_for(self, index: int) -> QWidget:
-        """按页索引取页面实例 (惰性建页 1 / 页 2 / 页 3 / 页 4 / 页 5)。"""
+        """按导航索引取页面 (0 光束质量 / 1 动态整形 / 2 闭环整形 /
+        3 历史回放 / 4 波前校正); 分组页的子标签页面由容器按需创建。"""
         if index == 1:
-            return self._transfer()
+            return self._dynamic_tabs()
         if index == 2:
-            return self._static()
+            return self._closed_loop_tabs()
         if index == 3:
-            return self._closed_loop()
-        if index == 4:
-            return self._continuous()
-        if index == 5:
-            return self._ws_opmpc()
-        if index == 6:
             return self._history()
-        if index == 7:
+        if index == 4:
             return self._wfs_correction()
         return self._beam_app
 
@@ -573,19 +763,31 @@ class DesktopShellApp(QMainWindow):
         if index == 0:
             self._stack.setCurrentIndex(0)
             return
-        if index == 1 and self._transfer_page is None:
-            self._show_transfer_placeholder()
-            return
         widget = self._page_for(index)
         if self._stack.indexOf(widget) < 0:
             self._stack.addWidget(widget)
         self._stack.setCurrentWidget(widget)
+        if isinstance(widget, _LazyTabGroup):
+            widget.ensure_current()
 
     def select_page(self, index: int) -> None:
-        """切页 (0 = 光束质量, 1 = 迁移学习闭环整形, 2 = SLM 动态整形,
-        3 = 实测闭环动态整形, 4 = 持续整形, 5 = 离轴闭环, 6 = 历史回放,
-        7 = 波前校正)。"""
+        """切页 (0 = 光束质量, 1 = 动态整形, 2 = 闭环整形, 3 = 历史回放,
+        4 = 波前校正)。"""
         self._sync_stack(max(0, min(index, len(_NAV_ITEMS) - 1)))
+
+    def select_sub_page(self, index: int, sub_index: int) -> None:
+        """切到分组页 ``index`` 的第 ``sub_index`` 个子标签 (0 起)。
+
+        子标签页面同样惰性创建并缓存; 非分组页忽略子索引。
+        """
+        page_index = max(0, min(index, len(_NAV_ITEMS) - 1))
+        self._preselect_subtab(page_index, sub_index)
+        self._sync_stack(page_index)
+        widget = self._stack.currentWidget()
+        if isinstance(widget, _LazyTabGroup):
+            target = max(0, min(sub_index, widget.tabs.count() - 1))
+            widget.tabs.setCurrentIndex(target)
+            widget.ensure_current()
 
     # ------------------------------------------------------------------ 事件
     def closeEvent(self, event) -> None:
