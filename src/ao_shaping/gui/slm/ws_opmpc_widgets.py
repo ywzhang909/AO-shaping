@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from PySide6.QtCore import QPointF, Qt
@@ -24,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ao_shaping.utils.image.offaxis_roi import TargetSpec, validate_target_geometry
 from ao_shaping.utils.slm.offaxis_calibration import FULL_H, FULL_W, Stage1Calibration, summarize_stage1_record
 
 __all__ = [
@@ -35,6 +38,8 @@ __all__ = [
     "array_to_pixmap",
     "inferno_lut",
     "phase_lut",
+    "preflight_start_params",
+    "read_current_roi_size",
     "summarize_stage1_direction",
 ]
 
@@ -338,6 +343,78 @@ def summarize_stage1_direction(
         return True, f"离轴方向 {direction} | {cal.summary_text()}"
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return False, f"离轴方向 {direction} 不可用: {exc}"
+
+
+def read_current_roi_size(
+    stage1_path: str,
+    override: tuple[int, int] | None,
+) -> tuple[int, int]:
+    """覆盖 ROI 优先，其次读取 Stage 1 标定 ROI，失败或未指定时回退 512×512。"""
+    if override is not None:
+        return override
+    text = str(stage1_path or "").strip()
+    path = Path(text) if text else None
+    if path is not None and path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            roi = data["stage1c_carrier_roi"]["roi_actual_size"]
+            w, h = int(roi[0]), int(roi[1])
+            if w > 0 and h > 0:
+                return (w, h)
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError, IndexError):
+            pass
+    return (512, 512)
+
+
+def _load_calibration_for_start(use_hardware: bool, stage1_path: str) -> Stage1Calibration:
+    if use_hardware:
+        if not stage1_path:
+            raise ValueError("真实台架模式必须先选择 Stage 1 标定文件")
+        try:
+            return Stage1Calibration.from_record_file(stage1_path)
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+            raise ValueError(f"Stage 1 标定文件无法读取：{exc}") from exc
+    if stage1_path and Path(stage1_path).is_file():
+        try:
+            return Stage1Calibration.from_record_file(stage1_path)
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            return Stage1Calibration.default_simulated()
+    return Stage1Calibration.default_simulated()
+
+
+def preflight_start_params(
+    *,
+    use_hardware: bool,
+    stage1_path: str,
+    direction: str,
+    roi_size: tuple[int, int] | None,
+    target_kwargs: Mapping[str, Any],
+) -> tuple[Stage1Calibration, TargetSpec]:
+    """启动前校验标定、ROI、离轴方向与目标几何；失败抛含原因与处理方向的 ValueError。"""
+    cal = _load_calibration_for_start(use_hardware, str(stage1_path or "").strip())
+    try:
+        if roi_size is not None:
+            cal = cal.with_roi(tuple(roi_size))
+        cal = cal.with_direction(direction)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"标定/ROI/离轴方向预检未通过：{exc}") from exc
+    try:
+        target = TargetSpec(**dict(target_kwargs))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"目标参数无效：{exc}") from exc
+    try:
+        validate_target_geometry(
+            target,
+            cal.roi_size,
+            zero_xy_ccd=cal.zero_xy_ccd,
+            roi_center_xy=cal.roi_center,
+        )
+    except ValueError as exc:
+        raise ValueError(
+            f"目标几何预检未通过：{exc}\n"
+            "请调整目标半宽/半高、中心偏移、ROI 覆盖或离轴方向后重试。"
+        ) from exc
+    return cal, target
 
 
 class OffaxisDirectionControl(QComboBox):

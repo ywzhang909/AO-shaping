@@ -954,3 +954,65 @@ def test_session_thread_applies_direction_after_roi_override(
     assert order == [("roi", (768, 768)), ("direction", "x+", (768, 768))]
     assert seen == {"roi": (768, 768), "center": (1849, 948), "sign": -1}
     assert failed
+
+
+def test_start_session_preflight_rejects_zero_overlap_with_warning(
+    app: QApplication, tmp_path, monkeypatch
+) -> None:
+    import json
+    from PySide6.QtWidgets import QMessageBox
+
+    payload = _valid_record_json()
+    payload["stage1a_flat"] = {"zero_xy_ccd": [1356, 1402]}
+    rec = tmp_path / "record_zero_center.json"
+    rec.write_text(json.dumps(payload), encoding="utf-8")
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda parent, title, text, *args, **kwargs: warnings.append((title, text)),
+    )
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    try:
+        page._mode_combo.setCurrentIndex(1)
+        page._stage1_edit.setText(str(rec))
+        page.start_session()
+        app.processEvents()
+        assert page._worker is None
+        assert len(warnings) == 1
+        assert warnings[0][0] == "启动参数预检未通过"
+        assert "目标几何预检未通过" in warnings[0][1]
+        assert page._start_btn.isEnabled() is True
+        assert page._pause_btn.isEnabled() is False
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_failed_waits_for_running_qthread_before_releasing(app: QApplication) -> None:
+    from PySide6.QtCore import QThread
+
+    class _RunningThread(QThread):
+        def __init__(self) -> None:
+            super().__init__()
+            self.waits: list[int] = []
+
+        def isRunning(self) -> bool:
+            return True
+
+        def wait(self, *args) -> bool:
+            self.waits.append(args[-1] if args else 0)
+            return True
+
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    worker = _RunningThread()
+    page._worker = worker
+    try:
+        page._set_running_ui(True)
+        page._on_failed("启动失败")
+        assert worker.waits
+        assert page._worker is None
+        assert page._start_btn.isEnabled() is True
+    finally:
+        page.close()
+        app.processEvents()

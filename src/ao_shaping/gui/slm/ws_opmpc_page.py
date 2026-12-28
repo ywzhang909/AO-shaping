@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Callable
 from pathlib import Path
@@ -46,9 +45,11 @@ from ao_shaping.gui.slm.ws_opmpc_widgets import (
     DualTrendChart,
     ImageCanvas,
     OffaxisDirectionControl,
-    summarize_stage1_direction,
     PauseExportControl,
     RoiOverrideControl,
+    preflight_start_params,
+    read_current_roi_size,
+    summarize_stage1_direction,
 )
 from ao_shaping.utils.image.offaxis_roi import (
     SHAPE_LABELS,
@@ -148,26 +149,18 @@ class _SessionThread(QThread):
             from ao_shaping.tools.slm.ws_opmpc import (
                 RealWSOPMPCBench,
                 SimulatedWSOPMPCBench,
-                Stage1Calibration,
-                TargetSpec,
                 WSOPMPCConfig,
                 WSOPMPCSession,
             )
 
-            if self._use_hardware:
-                cal = Stage1Calibration.from_record_file(self._stage1_path)
-            elif self._stage1_path and Path(self._stage1_path).is_file():
-                try:
-                    cal = Stage1Calibration.from_record_file(self._stage1_path)
-                except (OSError, ValueError, KeyError):
-                    cal = Stage1Calibration.default_simulated()
-            else:
-                cal = Stage1Calibration.default_simulated()
-
-            roi_override = self._config_kwargs.get("roi_size")
-            if roi_override is not None:
-                cal = cal.with_roi(tuple(roi_override))
-            cal = cal.with_direction(self._direction)
+            target_kwargs = self._pending_target or self._target_kwargs
+            cal, init_t = preflight_start_params(
+                use_hardware=self._use_hardware,
+                stage1_path=self._stage1_path,
+                direction=self._direction,
+                roi_size=self._config_kwargs.get("roi_size"),
+                target_kwargs=target_kwargs,
+            )
 
             if self._bench_factory is not None:
                 bench = self._bench_factory(cal)
@@ -184,7 +177,6 @@ class _SessionThread(QThread):
                 bench = SimulatedWSOPMPCBench(cal)
 
             cfg = WSOPMPCConfig(**self._config_kwargs)
-            init_t = TargetSpec(**(self._pending_target or self._target_kwargs))
             session = WSOPMPCSession(
                 cal,
                 bench,
@@ -546,21 +538,10 @@ class WSOPMPCShapingPage(QWidget):
 
     def _current_roi_size(self) -> tuple[int, int]:
         """覆盖 ROI 优先，其次读取 Stage 1 标定 ROI，失败或未指定时回退 512×512。"""
-        override = self._roi_control.override_size()
-        if override is not None:
-            return override
-        text = self._stage1_edit.text().strip()
-        path = Path(text) if text else None
-        if path is not None and path.is_file():
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-                roi = data["stage1c_carrier_roi"]["roi_actual_size"]
-                w, h = int(roi[0]), int(roi[1])
-                if w > 0 and h > 0:
-                    return (w, h)
-            except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError, IndexError):
-                pass
-        return (512, 512)
+        return read_current_roi_size(
+            self._stage1_edit.text().strip(),
+            self._roi_control.override_size(),
+        )
 
     def _apply_geometry_ranges(self) -> None:
         """按当前 ROI 与几何约束推导偏移/半宽控件范围（默认 512 ROI 下上限与旧版一致）。"""
@@ -638,6 +619,18 @@ class WSOPMPCShapingPage(QWidget):
             )
             if not confirmed:
                 return
+
+        try:
+            preflight_start_params(
+                use_hardware=use_hw,
+                stage1_path=stage1_path,
+                direction=self._direction_combo.direction(),
+                roi_size=self._roi_control.override_size(),
+                target_kwargs=self._current_target_kwargs(),
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "启动参数预检未通过", str(exc))
+            return
 
         self._trend.clear()
         self._trend.set_gates(float(self._p_gate_spin.value()), float(self._cv_gate_spin.value()))
@@ -777,18 +770,24 @@ class WSOPMPCShapingPage(QWidget):
         if ev.message:
             self._append_log(ev.message)
 
+    def _release_worker(self) -> None:
+        """等待后台线程真正退出后再释放引用，避免 QThread 在运行中被销毁。"""
+        worker, self._worker = self._worker, None
+        if isinstance(worker, QThread) and worker.isRunning():
+            worker.wait(_CLOSE_WAIT_MS)
+
     def _on_finished(self, summary: dict[str, Any]) -> None:
         self._set_running_ui(False)
         state = str(summary.get("state", "stopped"))
         self._state_lbl.setText(f"状态：{_STATE_TEXT.get(state, state)}")
         self._append_log(f"会话结束: state={state}, rounds={summary.get('rounds', 0)}")
-        self._worker = None
+        self._release_worker()
 
     def _on_failed(self, err: str) -> None:
         self._set_running_ui(False)
         self._state_lbl.setText("状态：故障")
         self._append_log(f"启动/运行失败: {err}")
-        self._worker = None
+        self._release_worker()
 
     def closeEvent(self, event) -> None:
         if self._worker is not None and self._worker.isRunning():
