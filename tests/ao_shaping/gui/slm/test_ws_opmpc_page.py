@@ -84,12 +84,16 @@ def test_simulated_mode_runs_switches_shape_live_and_stops_cleanly(app: QApplica
     page._mode_combo.setCurrentIndex(1)
     page._settle_spin.setValue(0.05)
     page._steps_spin.setValue(8)
+    page._p_gate_spin.setValue(0.98)
+    page._cv_gate_spin.setValue(0.10)
     page.start_session()
 
     deadline = time.monotonic() + 30.0
     switched = False
     while time.monotonic() < deadline:
         app.processEvents()
+        if page._resume_btn.isEnabled():
+            page._on_resume()
         if not switched and len(page._trend._pearson) >= 2:
             switched = True
             page._shape_buttons["star"].click()
@@ -297,20 +301,27 @@ def _valid_record_json() -> dict:
     }
 
 
-def test_page_exposes_max_iterations_keep_phase_and_calib_generator(app: QApplication) -> None:
+def test_page_exposes_keep_phase_calib_generator_and_pause_controls(app: QApplication) -> None:
     page = WSOPMPCShapingPage()
     try:
-        assert page._max_iter_spin.minimum() == 0
-        assert page._max_iter_spin.value() == 0
+        assert not hasattr(page, "_max_iter_spin")
         assert page._keep_phase_cb.isChecked() is True
         assert page._gen_cal_btn.isEnabled() is True
         assert page._pause_export.enabled_cb.isChecked() is True
+        assert page._pause_btn.text() == "暂停"
+        assert page._pause_btn.toolTip()
+        assert page._p_gate_spin.toolTip() and page._cv_gate_spin.toolTip()
+        assert page._resume_btn.text() == "继续训练"
+        assert page._resume_btn.isEnabled() is False
+        assert page._resume_btn.toolTip()
     finally:
         page.close()
         app.processEvents()
 
 
-def test_page_forwards_max_iterations_and_keep_phase_to_config(app: QApplication, monkeypatch) -> None:
+def test_page_forwards_unlimited_rounds_pause_on_gate_and_keep_phase(
+    app: QApplication, monkeypatch
+) -> None:
     from ao_shaping.gui.slm import ws_opmpc_page as page_mod
 
     captured: dict = {}
@@ -333,11 +344,16 @@ def test_page_forwards_max_iterations_and_keep_phase_to_config(app: QApplication
     page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
     try:
         page._mode_combo.setCurrentIndex(1)
-        page._max_iter_spin.setValue(7)
+        page._p_gate_spin.setValue(0.80)
+        page._cv_gate_spin.setValue(0.30)
         page._keep_phase_cb.setChecked(False)
         page.start_session()
         cfg = captured["config_kwargs"]
-        assert cfg["max_iterations"] == 7
+        assert cfg["max_rounds_per_target"] == 0
+        assert cfg["pause_on_gate"] is True
+        assert "max_iterations" not in cfg
+        assert cfg["target_pearson_gate"] == pytest.approx(0.80)
+        assert cfg["target_cv_gate"] == pytest.approx(0.30)
         assert cfg["keep_phase_on_stop"] is False
     finally:
         page._worker = None
@@ -345,39 +361,298 @@ def test_page_forwards_max_iterations_and_keep_phase_to_config(app: QApplication
         app.processEvents()
 
 
-def test_page_pause_exports_phase_via_worker(app: QApplication, tmp_path) -> None:
+def _status_event(state: str, message: str = ""):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        kind="status", state=state, round_index=0, target=None, metrics=None, wall_ms=0.0,
+        solve_ms=0.0, compose_ms=0.0, exposure_ms=0.0, message=message,
+        target_preview=None, measured_preview=None, phase_preview=None,
+    )
+
+
+class _PauseResumeWorker:
+    def __init__(self) -> None:
+        self.pause_calls = 0
+        self.resume_calls: list[dict[str, float]] = []
+        self.stop_calls = 0
+        self.exported: list[str] = []
+
+    def isRunning(self) -> bool:
+        return True
+
+    def pause(self) -> None:
+        self.pause_calls += 1
+
+    def resume(self, **kwargs) -> None:
+        self.resume_calls.append(kwargs)
+
+    def request_stop(self) -> None:
+        self.stop_calls += 1
+
+    def save_current_phase(self, path: str) -> str:
+        self.exported.append(path)
+        return str(Path(path).resolve())
+
+
+def test_pause_once_exports_on_confirm_and_resume_reads_latest_gates(
+    app: QApplication, tmp_path
+) -> None:
     page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    worker = _PauseResumeWorker()
     target = tmp_path / "paused_phase.csv"
-
-    class _StubWorker:
-        def __init__(self) -> None:
-            self.exported: list[str] = []
-
-        def isRunning(self) -> bool:
-            return True
-
-        def pause(self) -> None:
-            return None
-
-        def resume(self) -> None:
-            return None
-
-        def save_current_phase(self, path: str) -> str:
-            self.exported.append(path)
-            return str(Path(path).resolve())
-
-    worker = _StubWorker()
     page._worker = worker
     try:
+        page._set_running_ui(True)
         page._pause_export.path_edit.setText(str(target))
-        page._toggle_pause()
+        page._trend.append(0.40, 0.60)
+        page._p_gate_spin.setValue(0.82)
+        page._cv_gate_spin.setValue(0.28)
+        assert page._p_gate_spin.isEnabled() and page._cv_gate_spin.isEnabled()
+
+        page._on_pause()
+        page._on_pause()
+        assert worker.pause_calls == 1
+        assert page._pause_btn.text() == "暂停"
+        assert page._pause_btn.isEnabled() is False
+        assert page._resume_btn.isEnabled() is False
+        assert worker.exported == []
+
+        page._on_event(_status_event("paused", "已暂停：相机已释放，SLM 保持当前相位"))
+        assert page._resume_btn.isEnabled() is True
+        assert page._pause_btn.isEnabled() is False
         assert worker.exported == [str(target)]
         assert Path(page._pause_export.path_edit.text()) == target.resolve()
-        assert page._pause_btn.text() == "继续"
+        assert page._trend._p_gate == pytest.approx(0.75)
+
+        page._p_gate_spin.setValue(0.85)
+        page._cv_gate_spin.setValue(0.22)
+        page._on_resume()
+        page._on_resume()
+        assert len(worker.resume_calls) == 1
+        assert worker.resume_calls[0]["pearson_gate"] == pytest.approx(0.85)
+        assert worker.resume_calls[0]["cv_gate"] == pytest.approx(0.22)
+        assert page._trend._p_gate == pytest.approx(0.85)
+        assert page._trend._cv_gate == pytest.approx(0.22)
+        assert len(page._trend._pearson) == 1
+        assert page._resume_btn.isEnabled() is False
+
+        page._on_event(_status_event("converging"))
+        assert page._pause_btn.isEnabled() is True
+        assert page._resume_btn.isEnabled() is False
     finally:
         page._worker = None
         page.close()
         app.processEvents()
+
+
+def test_auto_gate_pause_enables_resume_and_keeps_training_state(app: QApplication) -> None:
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    worker = _PauseResumeWorker()
+    page._worker = worker
+    try:
+        page._set_running_ui(True)
+        page._pause_export.enabled_cb.setChecked(False)
+        page._trend.append(0.80, 0.20)
+        page._on_event(
+            _status_event("paused", "达标自动暂停：P=0.8000≥0.75 且 CV=0.2000≤0.35，已释放相机并保留训练状态")
+        )
+        assert worker.pause_calls == 0
+        assert worker.exported == []
+        assert page._resume_btn.isEnabled() is True
+        assert page._pause_btn.isEnabled() is False
+        assert len(page._trend._pearson) == 1
+        assert page._trend._pearson[-1] == pytest.approx(0.80)
+        assert "达标自动暂停" in page._log_edit.toPlainText()
+
+        page._p_gate_spin.setValue(0.90)
+        page._cv_gate_spin.setValue(0.15)
+        page._on_resume()
+        assert len(worker.resume_calls) == 1
+        assert worker.resume_calls[0]["pearson_gate"] == pytest.approx(0.90)
+        assert worker.resume_calls[0]["cv_gate"] == pytest.approx(0.15)
+        assert page._trend._p_gate == pytest.approx(0.90)
+        assert page._trend._cv_gate == pytest.approx(0.15)
+        assert len(page._trend._pearson) == 1
+    finally:
+        page._worker = None
+        page.close()
+        app.processEvents()
+
+
+def test_inflight_events_while_pausing_or_paused_do_not_reenable_pause(app: QApplication) -> None:
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    worker = _PauseResumeWorker()
+    page._worker = worker
+    try:
+        page._set_running_ui(True)
+        page._pause_export.enabled_cb.setChecked(False)
+        page._on_pause()
+        page._on_event(_status_event("converging", "在途 round"))
+        assert page._pause_btn.isEnabled() is False
+        assert page._resume_btn.isEnabled() is False
+        assert "正在暂停" in page._state_lbl.text()
+
+        page._on_event(_status_event("paused", "已暂停：相机已释放"))
+        assert page._resume_btn.isEnabled() is True
+        page._on_event(_status_event("holding", "在途 hold"))
+        assert page._pause_btn.isEnabled() is False
+        assert page._resume_btn.isEnabled() is True
+    finally:
+        page._worker = None
+        page.close()
+        app.processEvents()
+
+
+def test_stop_request_disables_resume_pause_and_ignores_inflight_events(app: QApplication) -> None:
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    worker = _PauseResumeWorker()
+    page._worker = worker
+    try:
+        page._set_running_ui(True)
+        page._pause_export.enabled_cb.setChecked(False)
+        page._on_pause()
+        page._on_event(_status_event("paused", "已暂停：相机已释放"))
+        assert page._resume_btn.isEnabled() is True
+
+        page.stop_session()
+        assert page._stop_btn.isEnabled() is False
+        assert page._pause_btn.isEnabled() is False
+        assert page._resume_btn.isEnabled() is False
+        assert worker.stop_calls == 1
+
+        page._on_event(_status_event("converging", "在途 converging"))
+        page._on_event(_status_event("paused", "在途 paused"))
+        page._on_pause()
+        page._on_resume()
+        assert page._pause_btn.isEnabled() is False
+        assert page._resume_btn.isEnabled() is False
+        assert worker.pause_calls == 1
+        assert worker.resume_calls == []
+        assert worker.exported == []
+    finally:
+        page._worker = None
+        page.close()
+        app.processEvents()
+
+
+def test_stop_or_failure_after_pause_restores_controls(app: QApplication) -> None:
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    worker = _PauseResumeWorker()
+    page._worker = worker
+    try:
+        page._set_running_ui(True)
+        page._on_event(_status_event("paused", "已暂停：相机已释放"))
+        assert page._resume_btn.isEnabled() is True
+
+        page.stop_session()
+        assert worker.stop_calls == 1
+        assert page._stop_btn.isEnabled() is False
+        page._on_finished({"state": "stopped", "rounds": 4})
+        assert page._worker is None
+        assert page._paused is False and page._pause_pending is False
+        assert page._start_btn.isEnabled() is True
+        for btn in (page._pause_btn, page._resume_btn, page._stop_btn, page._realign_btn):
+            assert btn.isEnabled() is False
+
+        page._worker = _PauseResumeWorker()
+        page._set_running_ui(True)
+        page._on_event(_status_event("paused", "达标自动暂停"))
+        assert page._resume_btn.isEnabled() is True
+        page._on_failed("boom")
+        assert page._worker is None
+        assert page._start_btn.isEnabled() is True
+        assert page._pause_btn.isEnabled() is False
+        assert page._resume_btn.isEnabled() is False
+        assert "故障" in page._state_lbl.text()
+    finally:
+        page._worker = None
+        page.close()
+        app.processEvents()
+
+
+def test_session_thread_latches_early_pause_before_session_ready(
+    app: QApplication, monkeypatch
+) -> None:
+    import ao_shaping.tools.slm.ws_opmpc as ws_pkg
+    from ao_shaping.gui.slm.ws_opmpc_page import _SessionThread
+
+    calls: list[tuple] = []
+
+    class _FakeSession:
+        def __init__(self, *args, **kwargs) -> None:
+            calls.append(("init",))
+
+        def pause(self, timeout_s: float = 5.0) -> bool:
+            calls.append(("pause", timeout_s))
+            return True
+
+        def run(self) -> dict:
+            calls.append(("run",))
+            return {"state": "stopped", "rounds": 0}
+
+    monkeypatch.setattr(ws_pkg, "WSOPMPCSession", _FakeSession)
+    monkeypatch.setattr(ws_pkg, "SimulatedWSOPMPCBench", lambda cal: object())
+    monkeypatch.setattr(ws_pkg, "WSOPMPCConfig", lambda **kwargs: kwargs)
+    thread = _SessionThread(
+        use_hardware=False,
+        stage1_path="",
+        slm_number=1,
+        cam_id=0,
+        post_acquire_delay_s=0,
+        config_kwargs={},
+        target_kwargs={
+            "shape": "square",
+            "offset_x_px": 0.0,
+            "offset_y_px": 0.0,
+            "half_w_px": 75.0,
+            "half_h_px": 75.0,
+        },
+    )
+    assert thread._session is None
+    thread.pause()
+    assert thread._pause_early is True
+    summaries: list[dict] = []
+    thread.signals.finished.connect(summaries.append)
+    thread.run()
+    assert calls == [("init",), ("pause", 0.0), ("run",)]
+    assert summaries == [{"state": "stopped", "rounds": 0}]
+
+
+def test_session_thread_forwards_pause_and_resume_gates(app: QApplication) -> None:
+    from ao_shaping.gui.slm.ws_opmpc_page import _SessionThread
+
+    class _StubSession:
+        def __init__(self) -> None:
+            self.calls: list[tuple] = []
+
+        def pause(self, timeout_s: float = 5.0) -> bool:
+            self.calls.append(("pause", timeout_s))
+            return True
+
+        def resume(self, **kwargs) -> None:
+            self.calls.append(("resume", kwargs))
+
+    thread = _SessionThread(
+        use_hardware=False,
+        stage1_path="",
+        slm_number=1,
+        cam_id=0,
+        post_acquire_delay_s=0,
+        config_kwargs={},
+        target_kwargs={
+            "shape": "square",
+            "offset_x_px": 0.0,
+            "offset_y_px": 0.0,
+            "half_w_px": 75.0,
+            "half_h_px": 75.0,
+        },
+    )
+    stub = _StubSession()
+    thread._session = stub
+    thread.pause()
+    thread.resume(pearson_gate=0.8, cv_gate=0.3)
+    assert stub.calls == [("pause", 0.0), ("resume", {"pearson_gate": 0.8, "cv_gate": 0.3})]
 
 
 def test_page_applies_generated_calibration(app: QApplication, tmp_path) -> None:

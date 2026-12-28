@@ -10,10 +10,10 @@ from __future__ import annotations
 import math
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -26,6 +26,11 @@ from ao_shaping.algorithm.signal_processing.offaxis_cuda_solver import TargetCon
 from ao_shaping.algorithm.signal_processing.offaxis_physical_shaper import OffAxisPhysicalShaper
 from ao_shaping.tools.slm.ws_opmpc.bench import WSOPMPCBenchProtocol, validate_bench_geometry
 from ao_shaping.tools.slm.ws_opmpc.recording import WSOPMPCRecorder
+from ao_shaping.tools.slm.ws_opmpc.session_state import (
+    CachedShapeSolution,
+    DynamicShapingEvent,
+    shift_eff_target_2d,
+)
 from ao_shaping.utils.image.offaxis_roi import (
     FULL_SCALE,
     SHAPE_LABELS,
@@ -68,7 +73,7 @@ class WSOPMPCConfig:
     hold_poll_interval_s: float = 0.50
     hold_pearson_tol: float = 0.03
     hold_cv_tol: float = 0.04
-    max_rounds_per_target: int = 8
+    max_rounds_per_target: int = 0
     auto_tune_exposure: bool = True
     use_cuda_graph: bool = True
     enable_shape_cache: bool = True
@@ -84,35 +89,7 @@ class WSOPMPCConfig:
     psf_sigma_px: float = 1.5
     max_iterations: int = 0
     keep_phase_on_stop: bool = True
-
-
-@dataclass(frozen=True)
-class DynamicShapingEvent:
-    """会话 → 观察者（GUI/CLI/日志）推送的单步实测事件（纯数据，无 Qt 对象）。"""
-
-    kind: str  # "status" | "round" | "hold" | "target_switched" | "stopped" | "fault"
-    state: str
-    round_index: int
-    target: TargetSpec
-    metrics: DynamicShapingMetrics | None = None
-    wall_ms: float = 0.0
-    solve_ms: float = 0.0
-    compose_ms: float = 0.0
-    exposure_ms: float = 0.0
-    message: str = ""
-    target_preview: np.ndarray | None = None
-    measured_preview: np.ndarray | None = None
-    phase_preview: np.ndarray | None = None
-
-
-@dataclass
-class _CachedShapeSolution:
-    """跨形状切换复用的已收敛最优相位与有效目标。"""
-
-    spec: TargetSpec
-    phase_t: torch.Tensor
-    eff_target_t: torch.Tensor
-    metrics: DynamicShapingMetrics
+    pause_on_gate: bool = False
 
 
 def compute_adaptive_settle_s(
@@ -174,7 +151,7 @@ class WSOPMPCSession:
         self._pause_ack_event = threading.Event()
         self._bench_opened = False
         self._wakeup_event = threading.Event()
-        self._shape_cache: OrderedDict[str, _CachedShapeSolution] = OrderedDict()
+        self._shape_cache: OrderedDict[str, CachedShapeSolution] = OrderedDict()
 
     def _validate_target(self, target: TargetSpec) -> None:
         validate_target_geometry(
@@ -205,14 +182,20 @@ class WSOPMPCSession:
 
     def pause(self, timeout_s: float = 5.0) -> bool:
         """请求暂停并等待工作线程释放相机确认；bench 未打开时立即返回 True。"""
-        self._pause_ack_event.clear()
+        if self._pause_ack_event.is_set():
+            return True
         self._pause_event.clear()
         self._wakeup_event.set()
         if not self._bench_opened:
             return True
         return self._pause_ack_event.wait(timeout=timeout_s)
 
-    def resume(self) -> None:
+    def resume(self, *, pearson_gate: float | None = None, cv_gate: float | None = None) -> None:
+        if pearson_gate is not None or cv_gate is not None:
+            if pearson_gate is None or cv_gate is None or not self._pause_ack_event.is_set():
+                raise ValueError("请在暂停确认后同时设置P和CV门限")
+            self.config = replace(self.config, target_pearson_gate=pearson_gate, target_cv_gate=cv_gate)
+        self._pause_ack_event.clear()
         self._pause_event.set()
         self._wakeup_event.set()
 
@@ -232,26 +215,34 @@ class WSOPMPCSession:
             )
         )
 
-    def _enter_pause(self, round_idx: int) -> None:
+    def _meets_training_gates(self, metrics: DynamicShapingMetrics) -> bool:
+        return (
+            metrics.target_pearson_roi >= self.config.target_pearson_gate
+            and metrics.core_cv_bgsub <= self.config.target_cv_gate
+        )
+
+    def _gate_record(self) -> dict[str, float]:
+        return {
+            "target_pearson_gate": self.config.target_pearson_gate,
+            "target_cv_gate": self.config.target_cv_gate,
+        }
+
+    def _enter_pause(self, round_idx: int, reached: bool = False) -> None:
         """暂停点：释放相机（SLM 与台架锁保持），确认后等待恢复，恢复时重获相机。"""
         with self._lock:
             cur_spec = self._desired_target
         if self._bench_opened:
             release = getattr(self.bench, "release_camera", None)
             if callable(release):
-                try:
-                    release()
-                except Exception as exc:  # policy: 释放失败仅记录，避免暂停死锁
-                    logger.warning("暂停释放相机失败: {}", exc)
+                release()
         self._pause_ack_event.set()
         self._emit_status(
             "paused", round_idx, cur_spec,
-            "已暂停：相机已释放，SLM 保持当前相位；光束分析页可使用相机",
+            ("P和CV已达标，" if reached else "") + "已暂停：相机已释放，SLM 保持当前相位",
         )
         while not self._pause_event.is_set() and not self._stop_event.is_set():
             self._wakeup_event.wait(timeout=0.05)
             self._wakeup_event.clear()
-            self._pause_ack_event.set()
         if not self._stop_event.is_set():
             reacquire = getattr(self.bench, "reacquire_camera", None)
             if self._bench_opened and callable(reacquire):
@@ -304,7 +295,7 @@ class WSOPMPCSession:
     ) -> None:
         if not self.config.enable_shape_cache:
             return
-        self._shape_cache[spec.shape] = _CachedShapeSolution(
+        self._shape_cache[spec.shape] = CachedShapeSolution(
             spec=spec,
             phase_t=phase_t.detach().clone(),
             eff_target_t=eff_target_t.detach().clone(),
@@ -314,29 +305,11 @@ class WSOPMPCSession:
         while len(self._shape_cache) > 16:
             self._shape_cache.popitem(last=False)
 
-    @staticmethod
-    def _shift_eff_target_2d(eff_t: torch.Tensor, dx_px: float, dy_px: float) -> torch.Tensor:
-        ix = int(round(dx_px))
-        iy = int(round(dy_px))
-        if ix == 0 and iy == 0:
-            return eff_t.clone()
-        rolled = torch.roll(eff_t, shifts=(iy, ix), dims=(0, 1))
-        if iy > 0:
-            rolled[:iy, :] = 0.0
-        elif iy < 0:
-            rolled[iy:, :] = 0.0
-        if ix > 0:
-            rolled[:, :ix] = 0.0
-        elif ix < 0:
-            rolled[:, ix:] = 0.0
-        s = float(rolled.sum().item())
-        return rolled / s if s > 1e-9 else eff_t.clone()
-
     def run(self) -> dict[str, Any]:
         """运行整场高速并行动态闭环直至 ``stop()`` 被调用；始终保证台架干净关闭。"""
         save_pool: ThreadPoolExecutor | None = None
         save_root: Path | None = None
-        save_futures: list[Future[Any]] = []
+        save_futures: deque[Future[Any]] = deque()
         recorder: WSOPMPCRecorder | None = None
         if self.config.save_frames:
             stamp = datetime.now(UTC).strftime("ws_opmpc_%Y%m%dT%H%M%SZ")
@@ -356,6 +329,8 @@ class WSOPMPCSession:
 
         def _async_save(name: str, arr: np.ndarray) -> None:
             if save_pool is not None and save_root is not None:
+                while save_futures and (save_futures[0].done() or len(save_futures) >= 4):
+                    save_futures.popleft().result()
                 save_futures.append(save_pool.submit(np.save, save_root / name, arr.copy()))
 
         def _push_with_overlap(
@@ -387,7 +362,8 @@ class WSOPMPCSession:
             )
 
         round_idx = 0
-        history_summary: list[dict[str, Any]] = []
+        # 交互训练没有轮数上限，完整归档由 recorder 负责。
+        history_summary: deque[dict[str, Any]] = deque(maxlen=1024 if self.config.pause_on_gate else None)
         try:
             with self._lock:
                 cur_spec = self._desired_target
@@ -428,8 +404,15 @@ class WSOPMPCSession:
             stop_reason = ""
 
             while not self._stop_event.is_set():
+                with self._lock:
+                    reached = (in_hold and self.config.pause_on_gate and active_ver == self._target_version
+                               and not self._realign_requested)
+                    if reached:
+                        self._pause_event.clear()
                 if not self._pause_event.is_set():
-                    self._enter_pause(round_idx)
+                    self._enter_pause(round_idx, reached)
+                    if self.config.pause_on_gate:
+                        in_hold = False
                     continue
 
                 with self._lock:
@@ -470,7 +453,7 @@ class WSOPMPCSession:
                         d_ox = cur_spec.offset_x_px - cached.spec.offset_x_px
                         d_oy = cur_spec.offset_y_px - cached.spec.offset_y_px
                         p_init = self.shaper.shift_phase_analytically(cached.phase_t, (d_ox, d_oy))
-                        cur_eff_target_t = self._shift_eff_target_2d(cached.eff_target_t, d_ox, d_oy)
+                        cur_eff_target_t = shift_eff_target_2d(cached.eff_target_t, d_ox, d_oy)
                         steps_use = self.config.refine_steps
                         lr_use = self.config.refine_lr
                         cache_hit = True
@@ -542,14 +525,18 @@ class WSOPMPCSession:
                     round_idx += 1
                     gain = self.config.feedback_gain
                     no_improve = 0
-                    in_hold = m.passes_gate(self.config.target_pearson_gate, self.config.target_cv_gate)
+                    in_hold = (
+                        self._meets_training_gates(m) if self.config.pause_on_gate
+                        else m.passes_gate(self.config.target_pearson_gate, self.config.target_cv_gate)
+                    )
                     if in_hold:
                         self._cache_shape_solution(cur_spec, best_phase, cur_eff_target_t, best_metrics)
                     wall_ms = 1000.0 * (time.perf_counter() - t_step0)
                     _async_save(f"r{round_idx:04d}_{cur_spec.shape}_init.npy", fr)
                     if recorder is not None:
                         recorder.record(round_idx, cur_spec, m, cur_phase, suffix="init", wall_ms=wall_ms,
-                            solve_ms=solve_ms, compose_ms=compose_ms, exposure_ms=self.bench.exposure_ms, gain=gain)
+                            solve_ms=solve_ms, compose_ms=compose_ms, exposure_ms=self.bench.exposure_ms, gain=gain,
+                            extra=self._gate_record())
 
                     self._emit(
                         DynamicShapingEvent(
@@ -578,12 +565,7 @@ class WSOPMPCSession:
 
                 # ---------- 分支 B: 已达标保持监测态 ----------
                 if in_hold and best_metrics is not None and best_gray is not None:
-                    # Hold 同样受全局最大迭代次数与每目标轮数上限约束（每次保持轮询计入一轮）；
-                    # stop() 通过 _stop_event 在轮询末尾被检查，这里先做截止判定。
-                    if self.config.max_iterations > 0 and round_idx >= self.config.max_iterations:
-                        stop_reason = f"达到最大迭代次数 {self.config.max_iterations}"
-                        break
-                    if target_round >= self.config.max_rounds_per_target:
+                    if 0 < self.config.max_rounds_per_target <= target_round:
                         stop_reason = f"单目标达到上限轮数 {self.config.max_rounds_per_target}"
                         break
 
@@ -707,11 +689,16 @@ class WSOPMPCSession:
                 _async_save(f"r{round_idx:04d}_{cur_spec.shape}.npy", fr_cand)
                 if recorder is not None:
                     recorder.record(round_idx, cur_spec, m_cand, p_cand, wall_ms=wall_ms,
-                        solve_ms=solve_ms, compose_ms=compose_ms, exposure_ms=self.bench.exposure_ms, gain=gain)
+                        solve_ms=solve_ms, compose_ms=compose_ms, exposure_ms=self.bench.exposure_ms, gain=gain,
+                        extra=self._gate_record())
 
-                if best_metrics.passes_gate(
+                if self.config.pause_on_gate:
+                    in_hold = self._meets_training_gates(m_cand)
+                    if in_hold:
+                        self._cache_shape_solution(cur_spec, cur_phase, cur_eff_target_t, m_cand)
+                elif best_metrics.passes_gate(
                     self.config.target_pearson_gate, self.config.target_cv_gate
-                ) or target_round >= self.config.max_rounds_per_target:
+                ) or 0 < self.config.max_rounds_per_target <= target_round:
                     if not improved and best_gray is not None and best_phase is not None:
                         fr_cand = _push_with_overlap(
                             best_gray,
@@ -741,7 +728,7 @@ class WSOPMPCSession:
                         compose_ms=compose_ms,
                         exposure_ms=self.bench.exposure_ms,
                         message=(
-                            f"第 {round_idx} 轮 ({'达标转保持' if in_hold else ('改善' if improved else '微调')}): "
+                            f"第 {round_idx} 轮 ({'达标' if in_hold else ('改善' if improved else '微调')}): "
                             f"P={m_cand.target_pearson_roi:.3f}, CV={m_cand.core_cv_bgsub:.3f}, "
                             f"求解{solve_ms:.0f}ms/合成{compose_ms:.0f}ms/总{wall_ms:.0f}ms"
                         ),
@@ -766,7 +753,7 @@ class WSOPMPCSession:
                     ),
                 )
             )
-            return {"state": "stopped", "rounds": round_idx, "history": history_summary}
+            return {"state": "stopped", "rounds": round_idx, "history": list(history_summary)}
 
         except Exception as exc:  # policy: 线程顶层统一转成 fault 事件并确保 finally 释放设备
             logger.exception("WS-OPMPC 动态闭环异常")
@@ -781,7 +768,7 @@ class WSOPMPCSession:
                     message=f"运行故障: {exc}",
                 )
             )
-            return {"state": "fault", "rounds": round_idx, "error": repr(exc), "history": history_summary}
+            return {"state": "fault", "rounds": round_idx, "error": repr(exc), "history": list(history_summary)}
         finally:
             self._bench_opened = False
             if slm_pool is not None:

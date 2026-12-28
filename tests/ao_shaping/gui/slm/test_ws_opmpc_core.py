@@ -866,3 +866,52 @@ def test_direction_window_accepts_only_device_grid_alignment() -> None:
     cam.reset_window = lambda **kwargs: ((512, 512), (1844, 948))
     with pytest.raises(RuntimeError, match="回读"):
         bench._open_camera_and_roi(cam)
+
+
+@pytest.mark.parametrize("first_pass", [1, 9])
+def test_training_pauses_on_current_p_and_cv_then_resumes_with_new_gates(
+    first_pass: int, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    from dataclasses import replace
+
+    cal = Stage1Calibration.default_simulated()
+    bench = _RecordingBench(SimulatedWSOPMPCBench(cal, device="cpu", seed=11))
+    cfg = WSOPMPCConfig(
+        pause_on_gate=True, settle_s=0, discard_frames=0, init_steps=2, refine_steps=1,
+        auto_tune_exposure=False, online_model_refine=False, save_frames=True, save_dir=str(tmp_path),
+    )
+    assert cfg.max_rounds_per_target == cfg.max_iterations == 0
+    pauses = []
+    measurements = iter(
+        [(0.99, 0.36), (0.74, 0.10)] * ((first_pass - 1) // 2)
+        + [(0.75, 0.35), (0.79, 0.19), (0.81, 0.21), (0.80, 0.20)]
+    )
+
+    def observe(ev: DynamicShapingEvent) -> None:
+        if ev.state == "paused":
+            pauses.append(ev.round_index)
+            if len(pauses) == 1:
+                session.resume(pearson_gate=0.8, cv_gate=0.2)
+            else:
+                session.stop()
+
+    session = WSOPMPCSession(cal, bench, cfg, TargetSpec(shape="square", half_w_px=75, half_h_px=75),
+                             device="cpu", on_event=observe)
+    evaluate = session.shaper.evaluate_roi_gpu
+
+    def measure(*args, **kwargs):
+        metrics, excess, preview = evaluate(*args, **kwargs)
+        p, cv = next(measurements)
+        return replace(metrics, target_pearson_roi=p, core_cv_bgsub=cv, ee_window=0.1,
+                       roi_snr=1.0, saturated_px=0), excess, preview
+
+    monkeypatch.setattr(session.shaper, "evaluate_roi_gpu", measure)
+    summary = session.run()
+    assert summary["state"] == "stopped", summary.get("error")
+    assert pauses == [first_pass, first_pass + 3]
+    assert bench.released.is_set() and bench.reacquired.is_set() and bench.close_keep == [True]
+    log = next(tmp_path.rglob("ws_opmpc_rounds.jsonl"))
+    rows = [json.loads(line) for line in log.read_text(encoding="utf8").splitlines()]
+    assert len(rows) == first_pass + 3
+    assert rows[first_pass - 1]["extra"]["target_cv_gate"] == 0.35
+    assert rows[first_pass]["extra"] == {"target_pearson_gate": 0.8, "target_cv_gate": 0.2}

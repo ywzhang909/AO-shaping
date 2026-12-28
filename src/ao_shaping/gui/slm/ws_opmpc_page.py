@@ -65,14 +65,8 @@ __all__ = ["WSOPMPCShapingPage"]
 _SHAPES: tuple[tuple[str, str], ...] = tuple((k, SHAPE_LABELS[k]) for k in SHAPES)
 
 _STATE_TEXT: dict[str, str] = {
-    "idle": "空闲",
-    "connecting": "连接设备",
-    "calibrating": "焦点对准",
-    "converging": "闭环收敛中",
-    "holding": "达标保持监测",
-    "paused": "已暂停",
-    "stopped": "已停止",
-    "fault": "故障",
+    "idle": "空闲", "connecting": "连接设备", "calibrating": "焦点对准", "converging": "闭环收敛中",
+    "holding": "达标保持监测", "paused": "已暂停", "stopped": "已停止", "fault": "故障",
 }
 
 _CLOSE_WAIT_MS = 15_000
@@ -114,6 +108,7 @@ class _SessionThread(QThread):
         self._session: Any = None
         self._pending_target: dict[str, Any] | None = None
         self._stop_early = False
+        self._pause_early = False
 
     def push_target_kwargs(self, target_kwargs: dict[str, Any]) -> None:
         self._pending_target = dict(target_kwargs)
@@ -127,13 +122,14 @@ class _SessionThread(QThread):
             self._session.request_realign()
 
     def pause(self) -> None:
-        """请求暂停并立即返回；相机释放确认由工作线程的 ``paused`` 事件回报。"""
+        """请求暂停并立即返回；会话未建立时锁存请求，待会话创建后立即暂停。"""
+        self._pause_early = True
         if self._session is not None:
             self._session.pause(timeout_s=0.0)
 
-    def resume(self) -> None:
+    def resume(self, *, pearson_gate: float | None = None, cv_gate: float | None = None) -> None:
         if self._session is not None:
-            self._session.resume()
+            self._session.resume(pearson_gate=pearson_gate, cv_gate=cv_gate)
 
     def request_stop(self) -> None:
         self._stop_early = True
@@ -199,6 +195,8 @@ class _SessionThread(QThread):
             self._session = session
             if self._stop_early:
                 session.stop()
+            elif self._pause_early:
+                session.pause(timeout_s=0.0)
             summary = session.run()
             self.signals.finished.emit(summary)
         except Exception as exc:  # policy: 线程顶层异常经信号上报主线程，绝不静默吞掉
@@ -223,6 +221,8 @@ class WSOPMPCShapingPage(QWidget):
         self._calib_generator = calib_generator
         self._worker: _SessionThread | None = None
         self._paused = False
+        self._pause_pending = False
+        self._resume_pending = False
         self._current_shape = "square"
 
         self._build_ui()
@@ -337,26 +337,20 @@ class WSOPMPCShapingPage(QWidget):
         target_layout.addLayout(btn_grid)
 
         geom_form = QFormLayout()
-        self._ox_spin = QDoubleSpinBox()
-        self._ox_spin.setRange(-140.0, 140.0)
-        self._ox_spin.setSingleStep(10.0)
-        self._ox_spin.setSuffix(" px")
-        self._oy_spin = QDoubleSpinBox()
-        self._oy_spin.setRange(-140.0, 140.0)
-        self._oy_spin.setSingleStep(10.0)
-        self._oy_spin.setSuffix(" px")
-        self._hw_spin = QDoubleSpinBox()
-        self._hw_spin.setRange(25.0, 150.0)
-        self._hw_spin.setValue(75.0)
-        self._hw_spin.setSingleStep(5.0)
-        self._hw_spin.setSuffix(" px")
-        self._hh_spin = QDoubleSpinBox()
-        self._hh_spin.setRange(25.0, 150.0)
-        self._hh_spin.setValue(75.0)
-        self._hh_spin.setSingleStep(5.0)
-        self._hh_spin.setSuffix(" px")
-        for sp in (self._ox_spin, self._oy_spin, self._hw_spin, self._hh_spin):
+        def geom_spin(lo: float, hi: float, step: float, value: float = 0.0) -> QDoubleSpinBox:
+            sp = QDoubleSpinBox()
+            sp.setRange(lo, hi)
+            sp.setSingleStep(step)
+            sp.setSuffix(" px")
+            if value:
+                sp.setValue(value)
             sp.valueChanged.connect(self._on_geometry_changed)
+            return sp
+
+        self._ox_spin = geom_spin(-140.0, 140.0, 10.0)
+        self._oy_spin = geom_spin(-140.0, 140.0, 10.0)
+        self._hw_spin = geom_spin(25.0, 150.0, 5.0, 75.0)
+        self._hh_spin = geom_spin(25.0, 150.0, 5.0, 75.0)
 
         pos_row = QHBoxLayout()
         pos_row.addWidget(QLabel("Δx"))
@@ -413,42 +407,27 @@ class WSOPMPCShapingPage(QWidget):
         self._cv_gate_spin.setRange(0.10, 0.80)
         self._cv_gate_spin.setSingleStep(0.05)
         self._cv_gate_spin.setValue(0.35)
+        self._p_gate_spin.setToolTip("P 与 CV 同时达标即自动暂停并释放相机；运行中可修改，继续训练时生效")
+        self._cv_gate_spin.setToolTip("暂停后可调整门限，点击“继续训练”按最新 P/CV 继续闭环")
         gate_row.addWidget(QLabel("P≥"))
         gate_row.addWidget(self._p_gate_spin)
         gate_row.addWidget(QLabel("CV≤"))
         gate_row.addWidget(self._cv_gate_spin)
-        ctrl_form.addRow("达标早停门限", gate_row)
+        ctrl_form.addRow("达标暂停门限", gate_row)
 
-        self._cuda_graph_cb = QCheckBox("CUDA Graph + 硬件并行流水线")
-        self._cuda_graph_cb.setChecked(True)
-        ctrl_form.addRow(self._cuda_graph_cb)
-
-        self._online_refine_cb = QCheckBox("空窗并行 7 维光路辨识 + 形状缓存")
-        self._online_refine_cb.setChecked(True)
-        ctrl_form.addRow(self._online_refine_cb)
-
-        self._adaptive_settle_cb = QCheckBox("自适应微调等待时间 (≥0.10s)")
-        self._adaptive_settle_cb.setChecked(True)
-        ctrl_form.addRow(self._adaptive_settle_cb)
-
-        self._auto_exp_cb = QCheckBox("自动定档无饱和 ROI 曝光")
-        self._auto_exp_cb.setChecked(True)
-        ctrl_form.addRow(self._auto_exp_cb)
-
-        self._save_cb = QCheckBox("后台异步保存每轮原始 ROI 帧")
-        self._save_cb.setChecked(False)
-        ctrl_form.addRow(self._save_cb)
-
-        self._max_iter_spin = QSpinBox()
-        self._max_iter_spin.setRange(0, 100000)
-        self._max_iter_spin.setValue(0)
-        self._max_iter_spin.setToolTip("整场闭环最多迭代轮数；0 表示不限。达到后自动停止并保持 SLM 相位")
-        ctrl_form.addRow("最大迭代次数", self._max_iter_spin)
-
-        self._keep_phase_cb = QCheckBox("结束/停止后保持 SLM 当前相位")
-        self._keep_phase_cb.setChecked(True)
+        for attr, text, checked in (
+            ("_cuda_graph_cb", "CUDA Graph + 硬件并行流水线", True),
+            ("_online_refine_cb", "空窗并行 7 维光路辨识 + 形状缓存", True),
+            ("_adaptive_settle_cb", "自适应微调等待时间 (≥0.10s)", True),
+            ("_auto_exp_cb", "自动定档无饱和 ROI 曝光", True),
+            ("_save_cb", "后台异步保存每轮原始 ROI 帧", False),
+            ("_keep_phase_cb", "结束/停止后保持 SLM 当前相位", True),
+        ):
+            cb = QCheckBox(text)
+            cb.setChecked(checked)
+            setattr(self, attr, cb)
+            ctrl_form.addRow(cb)
         self._keep_phase_cb.setToolTip("勾选后停止时不再向 SLM 写入全零相位，仅关闭连接")
-        ctrl_form.addRow(self._keep_phase_cb)
 
         self._pause_export = PauseExportControl()
         ctrl_form.addRow(self._pause_export)
@@ -462,7 +441,13 @@ class WSOPMPCShapingPage(QWidget):
         self._start_btn.clicked.connect(self.start_session)
         self._pause_btn = QPushButton("暂停")
         self._pause_btn.setEnabled(False)
-        self._pause_btn.clicked.connect(self._toggle_pause)
+        self._pause_btn.setToolTip("立即请求暂停并释放相机；点击后禁用，避免重复点击，确认后启用“继续训练”")
+        self._pause_btn.clicked.connect(self._on_pause)
+        self._resume_btn = QPushButton("继续训练")
+        self._resume_btn.setObjectName("wsOpmpcResumeBtn")
+        self._resume_btn.setEnabled(False)
+        self._resume_btn.setToolTip("暂停确认后启用；按当前 P/CV 门限继续闭环并保留已有训练状态")
+        self._resume_btn.clicked.connect(self._on_resume)
         self._realign_btn = QPushButton("重新对准焦点")
         self._realign_btn.setEnabled(False)
         self._realign_btn.clicked.connect(self._on_realign)
@@ -473,7 +458,8 @@ class WSOPMPCShapingPage(QWidget):
         act_grid.addWidget(self._start_btn, 0, 0)
         act_grid.addWidget(self._stop_btn, 0, 1)
         act_grid.addWidget(self._pause_btn, 1, 0)
-        act_grid.addWidget(self._realign_btn, 1, 1)
+        act_grid.addWidget(self._resume_btn, 1, 1)
+        act_grid.addWidget(self._realign_btn, 2, 0, 1, 2)
         return act_box
 
     def _build_monitor_panel(self) -> QVBoxLayout:
@@ -564,17 +550,16 @@ class WSOPMPCShapingPage(QWidget):
         if override is not None:
             return override
         text = self._stage1_edit.text().strip()
-        if text:
-            path = Path(text)
-            if path.is_file():
-                try:
-                    data = json.loads(path.read_text(encoding="utf-8"))
-                    roi = data["stage1c_carrier_roi"]["roi_actual_size"]
-                    w, h = int(roi[0]), int(roi[1])
-                    if w > 0 and h > 0:
-                        return (w, h)
-                except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError, IndexError):
-                    pass
+        path = Path(text) if text else None
+        if path is not None and path.is_file():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                roi = data["stage1c_carrier_roi"]["roi_actual_size"]
+                w, h = int(roi[0]), int(roi[1])
+                if w > 0 and h > 0:
+                    return (w, h)
+            except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError, IndexError):
+                pass
         return (512, 512)
 
     def _apply_geometry_ranges(self) -> None:
@@ -582,17 +567,8 @@ class WSOPMPCShapingPage(QWidget):
         roi = self._current_roi_size()
         ox = float(self._ox_spin.value())
         oy = float(self._oy_spin.value())
-        half_max = float(
-            math.floor(
-                max(
-                    25.0,
-                    min(
-                        max_target_half_w(roi, offset_x_px=ox),
-                        max_target_half_h(roi, offset_y_px=oy),
-                    ),
-                )
-            )
-        )
+        half_limit = min(max_target_half_w(roi, offset_x_px=ox), max_target_half_h(roi, offset_y_px=oy))
+        half_max = float(math.floor(max(25.0, half_limit)))
         for sp in (self._ox_spin, self._oy_spin, self._hw_spin, self._hh_spin):
             sp.blockSignals(True)
         try:
@@ -665,8 +641,6 @@ class WSOPMPCShapingPage(QWidget):
 
         self._trend.clear()
         self._trend.set_gates(float(self._p_gate_spin.value()), float(self._cv_gate_spin.value()))
-        self._paused = False
-        self._pause_btn.setText("暂停")
         self._set_running_ui(True)
 
         cfg_kwargs = {
@@ -683,7 +657,8 @@ class WSOPMPCShapingPage(QWidget):
             "enable_shape_cache": bool(self._online_refine_cb.isChecked()),
             "auto_tune_exposure": bool(self._auto_exp_cb.isChecked()),
             "save_frames": bool(self._save_cb.isChecked()),
-            "max_iterations": int(self._max_iter_spin.value()),
+            "max_rounds_per_target": 0,
+            "pause_on_gate": True,
             "keep_phase_on_stop": bool(self._keep_phase_cb.isChecked()),
             "roi_size": self._roi_control.override_size(),
         }
@@ -705,57 +680,83 @@ class WSOPMPCShapingPage(QWidget):
         self._append_log(f"启动 WS-OPMPC（{'真实台架' if use_hw else '离线仿真'}）…")
         worker.start()
 
-    def _toggle_pause(self) -> None:
-        if self._worker is None or not self._worker.isRunning():
+    def _active(self) -> bool:
+        return self._worker is not None and self._worker.isRunning() and self._stop_btn.isEnabled()
+
+    def _on_pause(self) -> None:
+        if not self._active() or self._paused or self._pause_pending or self._resume_pending:
             return
-        self._paused = not self._paused
-        if self._paused:
-            self._worker.pause()
-            self._pause_btn.setText("继续")
-            self._state_lbl.setText("状态：正在暂停，等待释放相机")
-            self._append_log("已请求暂停：相机将释放给光束分析使用，SLM 保持当前相位…")
-        else:
-            self._worker.resume()
-            self._pause_btn.setText("暂停")
-            self._state_lbl.setText("状态：正在恢复，重新获取相机")
-            self._append_log("已请求恢复：重新获取相机并继续闭环")
-        if self._paused and self._worker is not None and self._worker.isRunning():
-            try:
-                self._pause_export.export_if_enabled(self._worker.save_current_phase, self._append_log)
-            except Exception as exc:
-                logger.warning("暂停导出相位失败: {}", exc)
+        self._pause_pending = True
+        self._pause_btn.setEnabled(False)
+        self._resume_btn.setEnabled(False)
+        self._worker.pause()
+        self._state_lbl.setText("状态：正在暂停，等待释放相机")
+        self._append_log("已请求暂停：相机将释放给光束分析使用，SLM 保持当前相位…")
+
+    def _on_resume(self) -> None:
+        if not self._active() or not self._paused or self._pause_pending or self._resume_pending:
+            return
+        p_gate, cv_gate = float(self._p_gate_spin.value()), float(self._cv_gate_spin.value())
+        self._paused = False
+        self._resume_pending = True
+        self._pause_btn.setEnabled(False)
+        self._resume_btn.setEnabled(False)
+        self._trend.set_gates(p_gate, cv_gate)
+        self._worker.resume(pearson_gate=p_gate, cv_gate=cv_gate)
+        self._state_lbl.setText("状态：正在恢复，重新获取相机")
+        self._append_log(f"已请求继续训练（P≥{p_gate:.2f}，CV≤{cv_gate:.2f}）：重新获取相机并闭环")
+
+    def _export_paused_phase(self) -> None:
+        if not self._active():
+            return
+        try:
+            self._pause_export.export_if_enabled(self._worker.save_current_phase, self._append_log)
+        except Exception as exc:
+            logger.warning("暂停导出相位失败: {}", exc)
 
     def _on_realign(self) -> None:
-        if self._worker is not None and self._worker.isRunning():
+        if self._active():
             self._worker.request_realign()
             self._append_log("已请求重新对准 +1 级焦点与曝光…")
 
     def stop_session(self) -> None:
         if self._worker is not None and self._worker.isRunning():
             self._stop_btn.setEnabled(False)
+            self._pause_btn.setEnabled(False)
+            self._resume_btn.setEnabled(False)
+            self._paused = self._pause_pending = self._resume_pending = False
             self._append_log("正在停止会话并释放设备…")
             self._worker.request_stop()
 
     def _set_running_ui(self, running: bool) -> None:
+        self._paused = self._pause_pending = self._resume_pending = False
         self._start_btn.setEnabled(not running)
-        self._mode_combo.setEnabled(not running)
-        self._stage1_edit.setEnabled(not running)
-        self._browse_btn.setEnabled(not running)
-        self._gen_cal_btn.setEnabled(not running)
-        self._slm_spin.setEnabled(not running)
-        self._cam_spin.setEnabled(not running)
-        self._cooldown_spin.setEnabled(not running)
-        self._max_iter_spin.setEnabled(not running)
-        self._keep_phase_cb.setEnabled(not running)
-        self._roi_control.setEnabled(not running)
-        self._direction_combo.setEnabled(not running)
+        for w in (self._mode_combo, self._stage1_edit, self._browse_btn, self._gen_cal_btn,
+                  self._slm_spin, self._cam_spin, self._cooldown_spin, self._keep_phase_cb,
+                  self._roi_control, self._direction_combo):
+            w.setEnabled(not running)
         self._stop_btn.setEnabled(running)
         self._pause_btn.setEnabled(running)
+        self._resume_btn.setEnabled(False)
         self._realign_btn.setEnabled(running)
 
     def _on_event(self, ev: Any) -> None:
-        state_zh = _STATE_TEXT.get(str(ev.state), str(ev.state))
-        self._state_lbl.setText(f"状态：{state_zh}")
+        state = str(ev.state)
+        active = self._active()
+        if active and not (self._pause_pending and state != "paused"):
+            self._state_lbl.setText(f"状态：{_STATE_TEXT.get(state, state)}")
+        if state == "paused" and active:
+            newly_paused = not self._paused
+            self._paused, self._pause_pending, self._resume_pending = True, False, False
+            self._pause_btn.setEnabled(False)
+            self._resume_btn.setEnabled(True)
+            if newly_paused:
+                self._export_paused_phase()
+        elif state in ("converging", "holding", "calibrating") and active:
+            if not self._pause_pending and not self._paused:
+                self._paused, self._resume_pending = False, False
+                self._pause_btn.setEnabled(True)
+                self._resume_btn.setEnabled(False)
         if ev.target_preview is not None:
             self._target_canvas.set_array(ev.target_preview, phase_mode=False)
         if ev.measured_preview is not None:
