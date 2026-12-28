@@ -1,0 +1,53 @@
+{
+  "defocus_diopter": 0.035,
+  "origin": [
+    1275.0,
+    1163.0
+  ],
+  "amplitude_center": [
+    1004.7705688476562,
+    660.3179321289062
+  ],
+  "amplitude_width": [
+    253.6312713623047,
+    294.1725158691406
+  ],
+  "residual_noll_radians": {
+    "5": -0.7232268452644348,
+    "6": -0.4757293462753296,
+    "7": -1.052616000175476,
+    "8": -0.5939695835113525,
+    "9": 0.4776807129383087,
+    "10": 0.4634226858615875,
+    "11": 0.8087615370750427
+  },
+  "gain": 1350.7047097256707,
+  "background": 4.5977619004785755,
+  "sigma_ccd_px": 0.0,
+  "command_panel_layout": "control_grid",
+  "grid_size": 384,
+  "phase_gain": 0.8,
+  "registration_scale": 1.0,
+  "lowfreq_gain": 1.0,
+  "lowfreq_sigma_panel_px": 12.0,
+  "bias_counts": 0.5936147036147432,
+  "ramp_matrix": [
+    [
+      7581.392390044242,
+      -272.3037511376315
+    ],
+    [
+      263.44766394651015,
+      7543.255019075328
+    ]
+  ],
+  "fft_size": 1024,
+  "pixel_samples": 3,
+  "registration_shift_ccd_px": null,
+  "phase_sign": 1.0,
+  "phase_sign_scope": "command",
+  "blaze_sigma_actual_ccd_px": [
+    8.0,
+    8.0
+  ]
+}

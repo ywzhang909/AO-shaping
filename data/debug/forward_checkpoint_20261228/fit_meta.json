@@ -1,0 +1,60 @@
+{
+  "schema": "forward_checkpoint_fit/20261228/1",
+  "device_touched": false,
+  "conclusion_scope": "离线推断；未开相机/SLM，未改原始数据与冻结判据",
+  "fit_frames": [
+    "cross_transfer_000",
+    "cross_transfer_001"
+  ],
+  "holdout_frames": [
+    "cross_transfer_002",
+    "cross_transfer_003",
+    "cross_transfer_004",
+    "star_transfer_000",
+    "star_transfer_001",
+    "star_transfer_002",
+    "star_transfer_003",
+    "star_transfer_004"
+  ],
+  "holdout_used_for_selection": false,
+  "multishape_dev": {
+    "path": "data/capture/multishape_20261210",
+    "frames": 24,
+    "finding": "近暗帧（均值 ~15、峰值 ~75，transfer 帧峰值 ~2851），不含可辨识信息，未用于拟合"
+  },
+  "other_plate_sets": {
+    "cross_net/star_net": "不同相位盘（network plates），不属于本次冻结 transfer 评测，未用于拟合"
+  },
+  "selection": "fit 帧内 leave-one-out：每次仅用另一帧拟合 nuisance，评估被留出帧；选择 LOO 相关最高（且 LOO 相对 L2 <= 0.8）者",
+  "chosen": {
+    "defocus_diopter": 0.035,
+    "blaze_sigma_actual_ccd_px": 8.0,
+    "phase_gain": 0.8
+  },
+  "loo": {
+    "pearson": 0.8703653967023061,
+    "relative_l2": 0.44488790383977045
+  },
+  "final_nuisance_on_fit_frames": {
+    "scale": 20.802721873292178,
+    "offset": -89.25175668763583
+  },
+  "fit_frame_metrics": {
+    "cross_000": {
+      "sampled_pearson": 0.8733763465800983,
+      "relative_l2": 0.4409226498618366,
+      "peak_ratio": 0.48414517000542234,
+      "total_ratio": 1.0040317408292532
+    },
+    "cross_001": {
+      "sampled_pearson": 0.8673544468245139,
+      "relative_l2": 0.4476717350804841,
+      "peak_ratio": 0.5429443612267552,
+      "total_ratio": 0.9960005089923918
+    }
+  },
+  "scan_size": 144,
+  "checkpoint_sha256": "79b63e38fe7fe183a3b558bb7bc8dd326aa3da3dd0e035653c9e0ee55cf73db4",
+  "source_checkpoint": "data/slm_models/22030108/latest/frozen_parameters.json",
+  "source_checkpoint_sha256": "5c223b8fc6a73b2fc70591fb4dee136102a06884fd7c934c98775247d7c6d68e"
+}
