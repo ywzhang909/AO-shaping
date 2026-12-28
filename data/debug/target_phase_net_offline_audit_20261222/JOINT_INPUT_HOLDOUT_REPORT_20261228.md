@@ -105,4 +105,5 @@ $env:PYTHONPATH="D:/Projects/TIFO/AO-shaping/scripts/slm;D:/Projects/TIFO/AO-sha
   - `scripts/slm/target_phase_net_20261214/holdout_family.py`
   - `scripts/slm/target_phase_net_20261214/predict_joint_holdout.py`
   - `scripts/slm/target_phase_net_20261214/tests/test_target_phase_net_joint_input_20261228.py`
-- 首版提交`f202c272`（含上述代码与误放`tests/ao_shaping/scripts/`的测试文件）；整改入库提交`__INBOOK_HASH__`（测试移入车道路径并删除旧路径，报告与3个结果文件首次入库；本报告文字中标注的入库提交即为该哈希）。
+- 首版提交`f202c272`（含上述代码与误放`tests/ao_shaping/scripts/`的测试文件）；整改入库提交`8d5f52e6`（测试移入车道路径并删除旧路径，报告与3个结果文件首次入库；本报告文字中标注的入库提交即为该哈希）。
+- 本报告当前版本仅补充上述入库提交哈希，未改动代码逻辑、指标与判据结论（文字补充单独提交）。
