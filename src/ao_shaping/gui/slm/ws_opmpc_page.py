@@ -10,7 +10,9 @@
 
 from __future__ import annotations
 
+import ast
 import math
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -71,6 +73,64 @@ _STATE_TEXT: dict[str, str] = {
 }
 
 _CLOSE_WAIT_MS = 15_000
+
+#: 常见设备/会话异常的弹窗标题与处置提示，按顺序匹配异常文本关键字。
+_DEVICE_ERROR_HINTS: tuple[tuple[tuple[str, ...], str, str], ...] = (
+    (
+        ("设备锁超时",),
+        "台架设备被占用",
+        "另一采集脚本或进程正持有台架设备锁。请先关闭占用 SLM/CCD 的采集脚本、"
+        "相机软件或其它程序，再重试启动。",
+    ),
+    (
+        ("正被当前进程其他视图占用",),
+        "相机被本程序其它页面占用",
+        "当前程序的光束质量页或其它视图正占用 CCD。请先释放对应页面的相机，再重试启动。",
+    ),
+    (
+        ("检测到其他进程正在占用台架设备",),
+        "其他进程占用台架设备",
+        "检测到外部进程仍占用 SLM/CCD。请先结束这些进程（如其它采集脚本或相机软件），再重试启动。",
+    ),
+    (
+        ("daheng", "camera", "相机", "ccd"),
+        "相机（CCD）设备异常",
+        "请检查相机电源与 USB 连接、确认驱动可用且未被其它程序占用，然后重试启动。",
+    ),
+    (
+        ("santec", "slm", "驱动板", "driveboard"),
+        "SLM 设备异常",
+        "请检查 SLM 电源与连接、确认 SLM 未被其它程序占用且状态正常，然后重试启动。",
+    ),
+)
+
+_WRAPPED_ERROR_RE = re.compile(r"^[A-Za-z_][\w.]*\((.*)\)$", re.S)
+
+
+def _unwrap_error_repr(text: str) -> str:
+    """把 ``RuntimeError('...')`` 这类异常 ``repr`` 还原成可读文本。"""
+    raw = text.strip()
+    match = _WRAPPED_ERROR_RE.match(raw)
+    if match is None:
+        return raw
+    try:
+        value = ast.literal_eval(match.group(1))
+    except (ValueError, SyntaxError):
+        return raw
+    return value if isinstance(value, str) else raw
+
+
+def describe_device_error(err: str) -> tuple[str, str]:
+    """把设备/会话异常整理成弹窗标题与正文；识别常见设备问题并给出处理提示。"""
+    text = _unwrap_error_repr(str(err))
+    focused = text.lower()
+    for keywords, title, hint in _DEVICE_ERROR_HINTS:
+        if any(keyword in focused for keyword in keywords):
+            return title, f"{text}\n\n{hint}" if text else hint
+    return (
+        "WS-OPMPC 设备或会话异常",
+        text or "会话因未知原因失败，设备已由会话线程关闭。",
+    )
 
 
 class _SessionSignals(QObject):
@@ -216,6 +276,8 @@ class WSOPMPCShapingPage(QWidget):
         self._pause_pending = False
         self._resume_pending = False
         self._current_shape = "square"
+        self._closing = False
+        self._last_fault_message: str | None = None
 
         self._build_ui()
         self._autofill_stage1_record()
@@ -632,6 +694,7 @@ class WSOPMPCShapingPage(QWidget):
             QMessageBox.warning(self, "启动参数预检未通过", str(exc))
             return
 
+        self._last_fault_message = None
         self._trend.clear()
         self._trend.set_gates(float(self._p_gate_spin.value()), float(self._cv_gate_spin.value()))
         self._set_running_ui(True)
@@ -768,6 +831,8 @@ class WSOPMPCShapingPage(QWidget):
             if ev.kind in ("target_switched", "round", "hold"):
                 self._trend.append(m.target_pearson_roi, m.core_cv_bgsub, m.ee_window)
         if ev.message:
+            if state == "fault":
+                self._last_fault_message = str(ev.message)
             self._append_log(ev.message)
 
     def _release_worker(self) -> None:
@@ -782,14 +847,29 @@ class WSOPMPCShapingPage(QWidget):
         self._state_lbl.setText(f"状态：{_STATE_TEXT.get(state, state)}")
         self._append_log(f"会话结束: state={state}, rounds={summary.get('rounds', 0)}")
         self._release_worker()
+        if state == "fault" and not self._closing:
+            # 会话内部已捕获设备/运行异常并转成 fault 摘要，这里弹窗提示用户。
+            err = str(
+                summary.get("error")
+                or self._last_fault_message
+                or "会话运行故障，设备已由会话线程关闭。"
+            )
+            self._show_error_popup(err)
 
     def _on_failed(self, err: str) -> None:
         self._set_running_ui(False)
         self._state_lbl.setText("状态：故障")
         self._append_log(f"启动/运行失败: {err}")
         self._release_worker()
+        if not self._closing:
+            self._show_error_popup(err)
+
+    def _show_error_popup(self, err: str) -> None:
+        title, body = describe_device_error(err)
+        QMessageBox.warning(self, title, body)
 
     def closeEvent(self, event) -> None:
+        self._closing = True
         if self._worker is not None and self._worker.isRunning():
             self._worker.request_stop()
             if not self._worker.wait(_CLOSE_WAIT_MS):

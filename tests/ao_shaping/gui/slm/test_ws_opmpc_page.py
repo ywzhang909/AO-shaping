@@ -584,7 +584,17 @@ def test_stop_request_disables_resume_pause_and_ignores_inflight_events(app: QAp
         app.processEvents()
 
 
-def test_stop_or_failure_after_pause_restores_controls(app: QApplication) -> None:
+def test_stop_or_failure_after_pause_restores_controls(
+    app: QApplication, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda parent, title, text, *args, **kwargs: warnings.append((title, text)),
+    )
     page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
     worker = _PauseResumeWorker()
     page._worker = worker
@@ -1037,8 +1047,13 @@ def test_start_session_preflight_rejects_zero_overlap_with_warning(
         app.processEvents()
 
 
-def test_failed_waits_for_running_qthread_before_releasing(app: QApplication) -> None:
+def test_failed_waits_for_running_qthread_before_releasing(
+    app: QApplication, monkeypatch
+) -> None:
     from PySide6.QtCore import QThread
+    from PySide6.QtWidgets import QMessageBox
+
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: None)
 
     class _RunningThread(QThread):
         def __init__(self) -> None:
@@ -1064,3 +1079,125 @@ def test_failed_waits_for_running_qthread_before_releasing(app: QApplication) ->
     finally:
         page.close()
         app.processEvents()
+
+
+def test_on_failed_shows_device_guidance_popup(app: QApplication, monkeypatch) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from ao_shaping.gui.slm.ws_opmpc_page import WSOPMPCShapingPage
+
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda parent, title, text, *args, **kwargs: warnings.append((title, text)),
+    )
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    try:
+        page._set_running_ui(True)
+        page._on_failed("等待台架设备锁超时，可能有其他采集脚本正在占用设备。")
+        assert len(warnings) == 1
+        title, body = warnings[0]
+        assert "占用" in title
+        assert "等待台架设备锁超时" in body
+        assert "SLM/CCD" in body
+        assert "故障" in page._state_lbl.text()
+        assert "等待台架设备锁超时" in page._log_edit.toPlainText()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_on_finished_fault_shows_popup_and_stopped_does_not(
+    app: QApplication, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from ao_shaping.gui.slm.ws_opmpc_page import WSOPMPCShapingPage
+
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda parent, title, text, *args, **kwargs: warnings.append((title, text)),
+    )
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    try:
+        page._set_running_ui(True)
+        page._on_finished({"state": "stopped", "rounds": 3})
+        assert warnings == []
+
+        page._set_running_ui(True)
+        page._on_finished(
+            {
+                "state": "fault",
+                "rounds": 2,
+                "error": "RuntimeError('Daheng 相机采集帧失败')",
+            }
+        )
+        assert len(warnings) == 1
+        title, body = warnings[0]
+        assert "相机" in title
+        assert "Daheng 相机采集帧失败" in body
+        assert "RuntimeError(" not in body
+        assert "故障" in page._state_lbl.text()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_close_suppresses_failure_popup(app: QApplication, monkeypatch) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from ao_shaping.gui.slm.ws_opmpc_page import WSOPMPCShapingPage
+
+    warnings: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda parent, title, text, *args, **kwargs: warnings.append((title, text)),
+    )
+    page = WSOPMPCShapingPage(bench_factory=lambda cal: None)
+    try:
+        page._closing = True
+        page._on_failed("等待台架设备锁超时")
+        page._on_finished({"state": "fault", "rounds": 0, "error": "RuntimeError('boom')"})
+        assert warnings == []
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_describe_device_error_maps_known_device_problems() -> None:
+    from ao_shaping.gui.slm.ws_opmpc_page import describe_device_error
+
+    cases = [
+        (
+            "等待台架设备锁超时，可能有其他采集脚本正在占用设备。",
+            "台架设备被占用",
+        ),
+        (
+            "Daheng 相机 #0 正被当前进程其他视图占用，请先关闭后再启动闭环。",
+            "相机被本程序其它页面占用",
+        ),
+        (
+            "检测到其他进程正在占用台架设备: pids=[4321]",
+            "其他进程占用台架设备",
+        ),
+        (
+            "RuntimeError('Santec SLM 打开失败: drive board not ready')",
+            "SLM 设备异常",
+        ),
+        (
+            "RuntimeError('Daheng 相机打开失败: no device')",
+            "相机（CCD）设备异常",
+        ),
+    ]
+    for err, expected_title in cases:
+        title, body = describe_device_error(err)
+        assert title == expected_title
+        assert err in body or err.split("('", 1)[-1].rstrip("')") in body
+
+    title, body = describe_device_error("未知异常")
+    assert title == "WS-OPMPC 设备或会话异常"
+    assert body == "未知异常"
