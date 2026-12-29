@@ -15,6 +15,20 @@ import numpy as np
 from ao_shaping.utils.image.target.metrics import TRANSFER_SHAPE_CHOICES
 from ao_shaping.utils.slm.bench_constants import TILT_SHIFT_SCALE
 
+from ao_shaping.tools.slm.transfer.acceptance_rounds import (
+    AcceptanceVerdict,
+    SessionRound,
+    anchored_block_args,
+    anchored_stage_inputs,
+    fit_request,
+    model_block_args,
+    offline_stage_name,
+    record_round,
+    round_record,
+    stage_options,
+    summary_anchor_dir,
+    write_round_audit,
+)
 from .acceptance_state import AcceptanceState
 from .capture import clock
 from .device import DEVICE_CHOICES, resolve_device
@@ -1328,13 +1342,7 @@ def _round_calibration_stages(config, *, out, suffix, prefix, model_out, checkpo
 
 
 def _run_session_rounds(accepted, checkpoint, config, dataset, device, fit, max_rounds, offline, on_frame, out, rounds, samples, should_stop, stage, stopped_by_user, validate, warm_start):
-    """Per-round loop lifted verbatim from run_session. The inner
-    `audit` def and the stage/frame lambdas live entirely inside
-    this region and never outlive an iteration, and no name they
-    capture is rebound after the loop -> cell late-binding is
-    invariant under the lift. Loop accumulator leaks
-    (accepted/last_round/stopped_by_user) return unchanged.
-    """
+    """Run acceptance rounds; layout, verdict and record writes use acceptance_rounds."""
     for round_index in range(max_rounds):
         if round_index > 0:
             # The user may have pressed Stop while the previous round ran.
@@ -1352,44 +1360,24 @@ def _run_session_rounds(accepted, checkpoint, config, dataset, device, fit, max_
                 round_index - 1,
             )
         last_round = round_index
-        suffix = "" if round_index == 0 else f".round{round_index}"
-        fit_out = out / f"fit{suffix}"
-        model_out = out / f"model{suffix}"
-        anchored_out = out / f"anchored{suffix}"
-        prefix = "" if round_index == 0 else f"acceptance_round_{round_index}_"
-        # Round >= 1 folds the validation phases into training: the acceptance
-        # bound was not met with them held out, so the extra data has to earn
-        # its keep. The first round keeps the split so the bound is measured
-        # on genuinely disjoint phases.
-        train_all = round_index > 0
+        round_ctx = SessionRound.at(out, round_index)
         stage(
-            f"{prefix}fit",
-            lambda fit_out=fit_out, train_all=train_all: fit.fit(
-                SimpleNamespace(
-                    dataset=dataset,
-                    checkpoint=warm_start,
-                    out=fit_out,
-                    iterations=config.iterations,
-                    patience=config.patience,
-                    min_delta=config.min_delta,
-                    span=120,
-                    samples=samples,
-                    device=device,
-                    amplitude_center_lr=config.amplitude_center_lr,
-                    adaptation=config.adaptation if config.checkpoint else "full",
-                    train_all=train_all,
-                    debug_weights=config.debug_weights,
+            f"{round_ctx.prefix}fit",
+            lambda round_ctx=round_ctx: fit.fit(
+                fit_request(
+                    config, dataset=dataset, samples=samples, device=device,
+                    warm_start=warm_start, round=round_ctx,
                     flat_frame=_fit_flat_frame(dataset),
                 )
             ),
         )
-        checkpoint = fit_out / "frozen_parameters.json"
+        checkpoint = round_ctx.fit_dir / "frozen_parameters.json"
         if config.control_grid:
             from .geometric_seed import export_frozen_parameters
 
-            control_out = out / f"model{config.control_grid}{suffix}"
+            control_out = out / f"model{config.control_grid}{round_ctx.suffix}"
             stage(
-                f"{prefix}control_resolution_export",
+                f"{round_ctx.prefix}control_resolution_export",
                 lambda checkpoint=checkpoint, control_out=control_out: export_frozen_parameters(
                     checkpoint, control_out, grid=config.control_grid, fft=config.fft_size
                 ),
@@ -1398,55 +1386,20 @@ def _run_session_rounds(accepted, checkpoint, config, dataset, device, fit, max_
         zero, reference = _round_geometry_preflight(
             config, dataset=dataset, checkpoint=checkpoint
         )
-        # Keep the latest fitted model per SLM serial, both on the first fit and
-        # after every threshold retrain. Offline sessions have no serial and skip.
+        # Keep the latest fitted model per SLM serial on the first fit and every
+        # threshold retrain. Offline sessions have no serial and skip.
         from .latest_model import save_latest_model, serial_from_capture
 
-        # 光路复用探针的**参照条件**随模型一起存进 latest: 曝光区间与取图格式
-        # 来自本次采集写下的侧车, 零点来自本次拟合的 frozen_parameters.json。
-        _write_reference_probe(fit_out, dataset, checkpoint)
+        # The reuse probe reference conditions ride with the latest model:
+        # exposure/format from this capture, zero from the fitted checkpoint.
+        _write_reference_probe(round_ctx.fit_dir, dataset, checkpoint)
         save_latest_model(checkpoint.parent, serial_from_capture(out))
-        options = dict(
-            checkpoint=checkpoint,
-            zero_xy=zero,
-            best_phase_sidecar_dir=fit_out,
-            period=config.period,
-            side=config.side,
-            window_span=config.window_span,
-            window_step=config.window_step,
-            zero_radius=config.zero_radius,
-            core_margin=config.core_margin,
-            bit_depth=config.bit_depth,
-            initial_phase=config.initial_phase,
-            random_seed=config.seed,
-            phase_lr=config.phase_lr,
-            phase_rms_cap=config.phase_rms_cap,
-            adaptive_step=config.adaptive_step,
-            adaptive_exposure=config.adaptive_exposure,
-            accept_metric=config.accept_metric,
-            objective=config.objective,
-            shapes=list(config.shapes),
-            updates=config.updates, candidates=config.candidates,
-            frames=config.frames,
-            abba=config.abba,
-            acceptance_enabled=bool(config.acceptance_enabled),
-            device=device,
-            camera=config.camera,
-            cam_id=config.cam_id,
-            slm_number=config.slm_number,
-            tilt=getattr(config, "tilt", False),
-            aspect_ratio=getattr(config, "aspect_ratio", 2.0),
-            # 后台落盘: npz 内容不变, 只把写盘从采集关键路径移走.
-            async_capture_write=getattr(config, "async_capture_write", True),
+        options = stage_options(
+            config, checkpoint=checkpoint, zero=zero, fit_dir=round_ctx.fit_dir, device=device
         )
         if offline:
-
             stage(
-                "transferred_phase_differentiable_synthesis"
-                if config.seed_run
-                else "GS_and_differentiable_synthesis"
-                if config.initial_phase == "gs"
-                else "cold_differentiable_synthesis",
+                offline_stage_name(config),
                 lambda checkpoint=checkpoint, zero=zero, reference=reference:
                 _offline_synthesize(
                     config,
@@ -1474,130 +1427,72 @@ def _run_session_rounds(accepted, checkpoint, config, dataset, device, fit, max_
                 (not config.seed_run and config.initial_phase == "gs")
                 or config.calibration_enabled
             ):
+                model_args = model_block_args(config, options, round_ctx, on_frame=on_frame)
                 stage(
-                    f"{prefix}CCD_model_blocks",
-                    lambda options=options, model_out=model_out: validate.run(
-                        SimpleNamespace(
-                            **options,
-                            out=model_out,
-                            seed_run=config.seed_run,
-                            seed_policy=config.seed_policy,
-                            mode="model",
-                            blocks=2,
-                            execute=True,
-                            on_frame=on_frame,
-                        )
-                    ),
+                    f"{round_ctx.prefix}CCD_model_blocks",
+                    lambda model_args=model_args: validate.run(model_args),
                 )
                 _round_calibration_stages(
                     config,
                     out=out,
-                    suffix=suffix,
-                    prefix=prefix,
-                    model_out=model_out,
+                    suffix=round_ctx.suffix,
+                    prefix=round_ctx.prefix,
+                    model_out=round_ctx.model_dir,
                     checkpoint=checkpoint,
                     options=options,
                     stage=stage,
                     on_frame=on_frame,
                 )
             # ``light`` is a fast CCD check: one update per block, A-B-B-A pairs.
-            anchored_options = (
-                dict(options, updates=1, abba=True) if light else options
+            anchored_options, anchored_seed_run, anchored_seed_policy = anchored_stage_inputs(
+                config, options, round_ctx, light=light
             )
-            if light:
-                anchored_seed_run = config.seed_run if config.seed_run else None
-                anchored_seed_policy = "strict"
-            else:
-                anchored_seed_run = (
-                    config.seed_run
-                    if not config.calibration_enabled
-                    and (config.seed_run or config.initial_phase != "gs")
-                    else model_out
-                )
-                anchored_seed_policy = (
-                    config.seed_policy
-                    if config.seed_run and not config.calibration_enabled
-                    else "strict"
-                )
+            anchored_args = anchored_block_args(
+                config, anchored_options, round_ctx,
+                seed_run=anchored_seed_run, seed_policy=anchored_seed_policy,
+                on_frame=on_frame,
+            )
             stage(
-                f"{prefix}CCD_anchored_blocks",
-                lambda anchored_options=anchored_options,
-                anchored_out=anchored_out,
-                anchored_seed_run=anchored_seed_run,
-                anchored_seed_policy=anchored_seed_policy: validate.run(
-                    SimpleNamespace(
-                        **anchored_options,
-                        out=anchored_out,
-                        seed_run=anchored_seed_run,
-                        seed_policy=anchored_seed_policy,
-                        mode="anchored",
-                        blocks=config.blocks,
-                        execute=True,
-                        on_frame=on_frame,
-                    )
-                ),
+                f"{round_ctx.prefix}CCD_anchored_blocks",
+                lambda anchored_args=anchored_args: validate.run(anchored_args),
             )
-            # 最优相位侧车在锚定块结束才产生; 再同步一次 latest 供下次复用判比。
+            # The best-phase sidecar appears at the end of the anchored blocks;
+            # sync latest again for the next reuse comparison.
             from .optical_probe import BEST_PHASE_FILE
 
-            if (fit_out / BEST_PHASE_FILE).is_file():
+            if (round_ctx.fit_dir / BEST_PHASE_FILE).is_file():
                 save_latest_model(checkpoint.parent, serial_from_capture(out))
 
-            def audit(anchored_out=anchored_out, suffix=suffix):
-                result = audit_run(anchored_out)
-                (out / f"audit{suffix}.json").write_text(
-                    json.dumps(result, indent=2), encoding="utf-8"
-                )
+            def audit(round_ctx=round_ctx):
+                write_round_audit(round_ctx, audit_run(round_ctx.anchored_dir))
 
-            stage(f"{prefix}raw_data_audit", audit)
-            # The acceptance verdict for this round: the mean correlation and
-            # relative_l2 over the fit's *validation* phases. A missing or
-            # unreadable fit artifact yields ``None`` -> the round counts as
-            # not accepted and the loop tries again (bounded by the cap).
-            quality = _fit_quality(out, fit_out)
-            measured_correlation = None if quality is None else quality["correlation"]
-            measured_relative_l2 = None if quality is None else quality["relative_l2"]
-            if quality is None:
-                accepted = False
-            else:
-                accepted = (
-                    measured_correlation >= config.acceptance_lower
-                    and measured_relative_l2 <= config.acceptance_upper
-                )
-            rounds.append(
-                dict(
-                    round=round_index,
-                    train_all=train_all,
-                    measured_correlation=measured_correlation,
-                    measured_relative_l2=measured_relative_l2,
-                    accepted=accepted,
-                    fit_directory=str(fit_out.relative_to(out)),
-                    anchored_directory=str(anchored_out.relative_to(out)),
-                )
+            stage(f"{round_ctx.prefix}raw_data_audit", audit)
+            verdict = AcceptanceVerdict.from_quality(
+                _fit_quality(out, round_ctx.fit_dir),
+                lower=config.acceptance_lower,
+                upper=config.acceptance_upper,
             )
-            if config.acceptance_enabled:
-                # Only the looped path writes the round record: with the gate
-                # off the session directory keeps exactly the artifacts it had
-                # before.
-                (out / "rounds.json").write_text(
-                    json.dumps(rounds, indent=2), encoding="utf-8"
-                )
+            accepted = verdict.accepted
+            record_round(
+                out, rounds, round_record(round_ctx, verdict),
+                enabled=config.acceptance_enabled,
+            )
             if not config.acceptance_enabled:
                 break
             if accepted:
                 logger.info(
                     "acceptance threshold met at round {}: correlation={:.4f} relative_l2={:.4f}",
                     round_index,
-                    measured_correlation,
-                    measured_relative_l2,
+                    verdict.correlation,
+                    verdict.relative_l2,
                 )
                 break
             logger.warning(
                 "acceptance threshold not met at round {}: correlation={} relative_l2={} "
                 "(need correlation >= {} and relative_l2 <= {})",
                 round_index,
-                measured_correlation,
-                measured_relative_l2,
+                verdict.correlation,
+                verdict.relative_l2,
                 config.acceptance_lower,
                 config.acceptance_upper,
             )
@@ -1608,20 +1503,28 @@ def _run_session_rounds(accepted, checkpoint, config, dataset, device, fit, max_
     return accepted, last_round, stopped_by_user
 
 
-
-
-def _session_write_summary(accepted, config, direction, last_round, offline, out, rounds, stage, stopped_by_user, summary):
-# Session summary writeout lifted verbatim
+def _session_write_summary(accepted, config, direction, last_round, offline, open_loop, out, rounds, stage, stopped_by_user, summary):
+    """Write the post-loop summary, acceptance log and run-success verdict."""
     if not offline:
-        summary_run = out / (f"anchored.round{last_round}" if last_round else "anchored")
-        stage("summary", lambda: summary.summarize(summary_run, out / "summary"))
-        if config.abba:
-            # The direction check reads B1/B2 and the minus probe; with the paired
-            # blocks switched off those captures do not exist.
+        if config.ccd_mode == "none":
+            # No anchored blocks exist; the summary records the open-loop
+            # display payload and the acceptance verdict.
             stage(
-                "direction_check",
-                lambda: direction.analyze(summary_run, out / "direction"),
+                "summary",
+                lambda: open_loop.write_summary(
+                    out / "open_loop_display.json", out / "summary"
+                ),
             )
+        else:
+            summary_run = summary_anchor_dir(out, last_round)
+            stage("summary", lambda: summary.summarize(summary_run, out / "summary"))
+            if config.abba:
+                # The direction check reads B1/B2 and the minus probe; with the
+                # paired blocks switched off those captures do not exist.
+                stage(
+                    "direction_check",
+                    lambda: direction.analyze(summary_run, out / "direction"),
+                )
     if config.acceptance_enabled:
         logger.info(
             "acceptance loop finished: rounds={} accepted={} stopped_by_user={}",
@@ -1629,7 +1532,11 @@ def _session_write_summary(accepted, config, direction, last_round, offline, out
             accepted,
             stopped_by_user,
         )
-    print(f"Session complete: {out}", flush=True)
+    if not offline:
+        # run_success verdict: the session's true endpoint (validate.run only
+        # writes block-level summary.json). Same anchored-directory rule.
+        _write_run_success(out, summary_anchor_dir(out, last_round))
+        print(f"Session complete: {out}", flush=True)
 
 
 def _session_prepare_stage(config, offline, on_stage):
@@ -1828,43 +1735,14 @@ def run_session(
     # The summary and the direction check read the *last* round's anchored
     # blocks, so they run once, after the loop converges or stops. The offline
     # path never produces anchored blocks, so it has no summary (unchanged).
-    if not offline:
-        if config.ccd_mode == "none":
-            # No anchored blocks exist; the summary records the open-loop
-            # display payload and the acceptance verdict.
-            stage(
-                "summary",
-                lambda: open_loop.write_summary(
-                    out / "open_loop_display.json", out / "summary"
-                ),
-            )
-        else:
-            summary_run = out / (
-                f"anchored.round{last_round}" if last_round else "anchored"
-            )
-            stage("summary", lambda: summary.summarize(summary_run, out / "summary"))
-            if config.abba:
-                # The direction check reads B1/B2 and the minus probe; with the
-                # paired blocks switched off those captures do not exist.
-                stage(
-                    "direction_check",
-                    lambda: direction.analyze(summary_run, out / "direction"),
-                )
-    if config.acceptance_enabled:
-        logger.info(
-            "acceptance loop finished: rounds={} accepted={} stopped_by_user={}",
-            len(rounds),
-            accepted,
-            stopped_by_user,
-        )
-    if not offline:
-        # run_success 判决: 会话真正的终点 (validate.run 只写块级 summary.json)。
-        # 与上面 summary 阶段同一个锚定目录规则。
-        _write_run_success(
-            out,
-            out / (f"anchored.round{last_round}" if last_round else "anchored"),
-        )
-    print(f"Session complete: {out}", flush=True)
+    _session_write_summary(
+        accepted, config, direction, last_round, offline, open_loop, out,
+        rounds, stage, stopped_by_user, summary,
+    )
+    if offline:
+        # Cache-mode itself has no summary or success marker; keep its
+        # completion line here so the offline path still announces its out.
+        print(f"Session complete: {out}", flush=True)
     return out
 
 

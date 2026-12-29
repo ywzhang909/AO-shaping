@@ -150,6 +150,7 @@ _CAPRESP = "src/ao_shaping/tools/slm/transfer/capture_response.py"
 _OBJ = "src/ao_shaping/utils/image/target/objective.py"
 _DIFF_BEAM = "src/ao_shaping/optimizer/wfless/differentiable_beam.py"
 _SWEEP_ANALYSIS = "src/ao_shaping/tools/kernels/sweep_analysis.py"
+_ACCEPTANCE_ROUNDS = "src/ao_shaping/tools/slm/transfer/acceptance_rounds.py"
 
 #: (relative path under src, function name, span ceiling, nesting ceiling,
 #:  the span measured when the guard was written)
@@ -312,12 +313,20 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_DM_RESPONSE_MATRIX, "_drm_resolve_subaperture_slopes", 35, 1, 30),
     (_DM_RESPONSE_MATRIX, "_drm_zero_dm_baseline", 12, 0, 8),
     (_DM_RESPONSE_MATRIX, "_run_calibration_sweep", 170, 4, 130),
-    (_WF, "run_session", 220, 3, 178),
-    (_WF, "_run_session_rounds", 280, 4, 241),
+    (_WF, "run_session", 119, 3, 119),
+    (_WF, "_run_session_rounds", 160, 4, 160),
     (_WF, "_acquire_session_dataset", 95, 4, 78),
     (_WF, "_round_geometry_preflight", 60, 1, 42),
     (_WF, "_offline_synthesize", 130, 3, 108),
     (_WF, "_round_calibration_stages", 70, 1, 52),
+    (_ACCEPTANCE_ROUNDS, "from_quality", 16, 1, 16),
+    (_ACCEPTANCE_ROUNDS, "fit_request", 26, 0, 26),
+    (_ACCEPTANCE_ROUNDS, "stage_options", 41, 0, 41),
+    (_ACCEPTANCE_ROUNDS, "model_block_args", 17, 0, 17),
+    (_ACCEPTANCE_ROUNDS, "anchored_stage_inputs", 21, 1, 21),
+    (_ACCEPTANCE_ROUNDS, "anchored_block_args", 19, 0, 19),
+    (_ACCEPTANCE_ROUNDS, "round_record", 10, 0, 10),
+    (_ACCEPTANCE_ROUNDS, "record_round", 14, 1, 14),
     # 第 197 批 (2026-12-08): run 328→219, 相机开启/基线定位/绘图/meta 四段
     # 逐字外提为 _lr_*; 纯逻辑两枚补离线网 test_slm_lut_artifacts。
     (_LUT, "run", 219, 3, 219),
@@ -639,11 +648,13 @@ def _build_targets() -> list[tuple[str, str, int, int, int]]:
     (_WAVEFRONT_CORRECTION, "_wc_detect_outliers", 58, 1, 50),
     # 第 194 批 (2026-12-08): ClosedLoopRunner.run 348→258, 曝光读取/自动曝光
     # 预检/起点基线逐字外提; 接受与被拒两路样本登记除 label 前缀外逐字相同,
-    # 合并为 _cl_register_sample。
-    (_CLOSED_LOOP_SHAPING, "run", 258, 5, 258),
+    # 合并为 _cl_register_sample。帧门禁迁移至 closed_loop_frame_gate 后,
+    # 起点测量/登记与候选接受再拆分, 删除已移除的旧 helper 并重钉。
+    (_CLOSED_LOOP_SHAPING, "run", 247, 5, 247),
     (_CLOSED_LOOP_SHAPING, "_cl_apply_bench_exposure", 10, 2, 10),
-    (_CLOSED_LOOP_SHAPING, "_cl_auto_expose", 31, 1, 31),
-    (_CLOSED_LOOP_SHAPING, "_cl_seed_baseline", 30, 1, 30),
+    (_CLOSED_LOOP_SHAPING, "_cl_measure_baseline", 44, 4, 44),
+    (_CLOSED_LOOP_SHAPING, "_cl_register_baseline", 24, 1, 24),
+    (_CLOSED_LOOP_SHAPING, "_cl_accept_candidate", 22, 1, 22),
     (_CLOSED_LOOP_SHAPING, "_cl_register_sample", 32, 1, 32),
     # 第 195 批 (2026-12-08): CaptureRoundWriter 迁移把 capture 长回 348 (>333),
     # 新增的 2π 灰度读取块逐字外提为 _cap_read_slm_2pi_gray, 回到 333=ceiling。

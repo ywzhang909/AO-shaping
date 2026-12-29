@@ -14,6 +14,7 @@
 
 | 文档 | 说明 |
 |---|---|
+| [光束整形架构与代码维护](shaping_architecture.md) | 桌面与命令行入口、帧门禁、迁移轮次、离轴与仿真边界、脚本复现依赖 |
 | `architecture.md` | `ao_shaping.model` 光场数据类模型（PhaseMap/ComplexField/OPD 等，像素间距+波长+来源元数据） |
 | `drivers_architecture.md` | `drivers/` 硬件抽象层设计：多品牌设备接入 + 虚拟仿真环境 |
 | `diagrams/ao_shaping_architecture.drawio` | 当前架构总览图：①入口 → ②运行器 → ③策略 → ④a算法/④b设备 → ⑤数据与工具，右侧 2f-Fourier 实验光路与指标闭环；同目录 `.yaml` 为可再生成的源，`.png`/`.svg` 为导出 |

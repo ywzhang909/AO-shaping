@@ -30,6 +30,7 @@ __all__ = [
     "compatibility_verdict",
     "compute_optical_fingerprint",
     "load_fingerprint",
+    "number_or_none",
     "recommend_load",
     "save_fingerprint",
 ]
@@ -105,7 +106,12 @@ def _iter_json(root: Path, patterns: Sequence[str]) -> Iterator[Mapping[str, Any
                 yield payload
 
 
-def _number(value: Any) -> float | None:
+def number_or_none(value: Any) -> float | None:
+    """把值转成浮点数；``bool`` / ``None`` 或不可转换时返回 ``None``。
+
+    与原实现同语义：不筛 ``NaN`` / ``Inf``（照原值返回），只吞掉
+    ``TypeError`` / ``ValueError``。需要有限值的调用方自行再判 ``math.isfinite``。
+    """
     if isinstance(value, bool) or value is None:
         return None
     try:
@@ -117,7 +123,7 @@ def _number(value: Any) -> float | None:
 def _pair(value: Any) -> tuple[float, float] | None:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or len(value) < 2:
         return None
-    first, second = _number(value[0]), _number(value[1])
+    first, second = number_or_none(value[0]), number_or_none(value[1])
     if first is None or second is None:
         return None
     return first, second
@@ -150,7 +156,7 @@ def _matrix_sha256(matrix: Any) -> str | None:
 
 def _observation_bit_depth(payload: Mapping[str, Any]) -> int | None:
     """位深：显式 ``bit_depth`` > 格式名（Mono8/Mono12）> dtype 容器宽度。"""
-    explicit = _number(payload.get("bit_depth"))
+    explicit = number_or_none(payload.get("bit_depth"))
     if explicit is not None:
         return int(explicit)
     fmt = payload.get("format")
@@ -229,13 +235,13 @@ def _fill_from_manifests(fingerprint: dict[str, Any], root: Path) -> None:
         return
 
     def peak(row: Mapping[str, Any]) -> float:
-        return _number(row.get("peak")) or _number(row.get("peak_counts")) or -1.0
+        return number_or_none(row.get("peak")) or number_or_none(row.get("peak_counts")) or -1.0
 
     brightest = max(rows, key=peak)
     _put(fingerprint, "peak_counts", peak(brightest) if peak(brightest) >= 0 else None)
     for row in (brightest, *rows):
-        _put(fingerprint, "exposure_ms", _number(row.get("exposure_ms")))
-        _put(fingerprint, "full_scale", _number(row.get("full_scale")))
+        _put(fingerprint, "exposure_ms", number_or_none(row.get("exposure_ms")))
+        _put(fingerprint, "full_scale", number_or_none(row.get("full_scale")))
 
 
 def _fill_from_model(fingerprint: dict[str, Any], root: Path) -> None:
@@ -266,7 +272,7 @@ def _fill_from_camera(fingerprint: dict[str, Any], root: Path) -> None:
                        if "12" in str(row.get("format", "")).upper()), rows[-1])
         _put(fingerprint, "camera_format", chosen.get("format"))
         _put(fingerprint, "pixel_size_um", chosen.get("pixel_size_um"))
-        _put(fingerprint, "exposure_ms", _number(chosen.get("exposure_ms")))
+        _put(fingerprint, "exposure_ms", number_or_none(chosen.get("exposure_ms")))
         # 位深与相机格式同源：同一条观测同时给出格式、像元与位深，不拼接不同观测。
         _put_sensor_layout(fingerprint, chosen)
 
@@ -300,7 +306,7 @@ def compute_optical_fingerprint(root: str | Path | None = None,
         pair = _pair(fingerprint[key]) if fingerprint.get(key) is not None else None
         if pair is not None:
             fingerprint[key] = list(pair)
-    depth = _number(fingerprint.get("bit_depth"))
+    depth = number_or_none(fingerprint.get("bit_depth"))
     fingerprint["bit_depth"] = None if depth is None else int(depth)
     # 窗口量纲：旧记录没写单位时数值本身就是 px（见 _WINDOW_UNIT），显式记录优先。
     for value_key, unit_key in (("window_span", "window_span_unit"),
@@ -343,10 +349,10 @@ def _dimension(name: str, value: float, reason: str) -> dict[str, Any]:
 
 def _illumination_dimension(current: Mapping[str, Any],
                             candidate: Mapping[str, Any]) -> dict[str, Any]:
-    a_peak, b_peak = _number(current.get("peak_counts")), _number(candidate.get("peak_counts"))
+    a_peak, b_peak = number_or_none(current.get("peak_counts")), number_or_none(candidate.get("peak_counts"))
     if a_peak is None or b_peak is None:
         return _dimension("照明重叠", 0.5, "字段缺失（peak_counts），按 0.5 计")
-    a_full, b_full = _number(current.get("full_scale")), _number(candidate.get("full_scale"))
+    a_full, b_full = number_or_none(current.get("full_scale")), number_or_none(candidate.get("full_scale"))
     if a_full and b_full:
         a_ratio, b_ratio = a_peak / a_full, b_peak / b_full
         return _dimension("照明重叠", _relative(a_ratio, b_ratio),
@@ -357,7 +363,7 @@ def _illumination_dimension(current: Mapping[str, Any],
 
 def _exposure_dimension(current: Mapping[str, Any],
                         candidate: Mapping[str, Any]) -> dict[str, Any]:
-    a_value, b_value = _number(current.get("exposure_ms")), _number(candidate.get("exposure_ms"))
+    a_value, b_value = number_or_none(current.get("exposure_ms")), number_or_none(candidate.get("exposure_ms"))
     if a_value is None or b_value is None:
         return _dimension("曝光", 0.5, "字段缺失（exposure_ms），按 0.5 计")
     return _dimension("曝光", _relative(a_value, b_value),
@@ -367,7 +373,7 @@ def _exposure_dimension(current: Mapping[str, Any],
 def _camera_dimension(current: Mapping[str, Any],
                       candidate: Mapping[str, Any]) -> dict[str, Any]:
     a_format, b_format = current.get("camera_format"), candidate.get("camera_format")
-    a_pixel, b_pixel = _number(current.get("pixel_size_um")), _number(candidate.get("pixel_size_um"))
+    a_pixel, b_pixel = number_or_none(current.get("pixel_size_um")), number_or_none(candidate.get("pixel_size_um"))
     if a_format is None or b_format is None:
         format_value, format_reason = 0.5, "相机格式字段缺失（按 0.5 计）"
     elif str(a_format).strip().upper() == str(b_format).strip().upper():
@@ -396,8 +402,8 @@ def _control_dimension(current: Mapping[str, Any],
 def _origin_terms(current: Mapping[str, Any],
                   candidate: Mapping[str, Any]) -> tuple[float | None, float]:
     """返回 ``(零级位移, 允许上限)``；任一侧没有零级坐标时位移为 ``None``。"""
-    spans = [value for value in (_number(current.get("window_span")),
-                                 _number(candidate.get("window_span"))) if value]
+    spans = [value for value in (number_or_none(current.get("window_span")),
+                                 number_or_none(candidate.get("window_span"))) if value]
     limit = _ORIGIN_LIMIT_FRACTION * max(spans) if spans else _ORIGIN_LIMIT_FALLBACK_PX
     a_point, b_point = _pair(current.get("zero_xy")), _pair(candidate.get("zero_xy"))
     if a_point is None or b_point is None:
@@ -465,7 +471,7 @@ def _sensor_layout_reject_reasons(current: Mapping[str, Any],
     （历史数据没有这些字段，不能把「没记」当不兼容）。
     """
     reasons: list[str] = []
-    a_depth, b_depth = _number(current.get("bit_depth")), _number(candidate.get("bit_depth"))
+    a_depth, b_depth = number_or_none(current.get("bit_depth")), number_or_none(candidate.get("bit_depth"))
     if a_depth is not None and b_depth is not None and int(a_depth) != int(b_depth):
         reasons.append(f"相机位深不同（{int(a_depth)} bit 对 {int(b_depth)} bit）")
     a_crop, b_crop = (_pair(current.get("ccd_crop_origin_xy")),

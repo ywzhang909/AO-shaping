@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ao_shaping.tools.slm.transfer.optical_session import load_fingerprint
+from ao_shaping.tools.slm.transfer.optical_session import load_fingerprint, number_or_none
 
 __all__ = [
     "CHECKPOINT_NAME",
@@ -54,15 +54,6 @@ def _read_json(path: Path) -> Any:
     try:
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError):
-        return None
-
-
-def _number(value: Any) -> float | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
         return None
 
 
@@ -153,10 +144,10 @@ def _fit_quality(session: Path) -> tuple[float | None, float | None]:
         return None, None
     metrics = payload.get("metrics")
     if not isinstance(metrics, Sequence) or isinstance(metrics, (str, bytes)):
-        return _number(payload.get("cv")), _number(payload.get("quality"))
-    cvs = [value for value in (_number(row.get("cv_measured")) for row in metrics
+        return number_or_none(payload.get("cv")), number_or_none(payload.get("quality"))
+    cvs = [value for value in (number_or_none(row.get("cv_measured")) for row in metrics
                                if isinstance(row, Mapping)) if value is not None]
-    correlations = [value for value in (_number(row.get("correlation")) for row in metrics
+    correlations = [value for value in (number_or_none(row.get("correlation")) for row in metrics
                                         if isinstance(row, Mapping)) if value is not None]
     return (sum(cvs) / len(cvs) if cvs else None,
             sum(correlations) / len(correlations) if correlations else None)

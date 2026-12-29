@@ -99,6 +99,8 @@ def test_cli_and_fit_outputs_geometry_provenance(tmp_path, monkeypatch) -> None:
         optimizer = SimpleNamespace(zero_grad=lambda: None)
         registration_value = None
         lowfreq_sigma = 12.0  # FitParameters 默认值镜像，见 fit.py 的 model.lowfreq_sigma 读点
+        phase_sign = 1.0
+        phase_sign_scope = "command"
 
         @staticmethod
         def geometry_value():
@@ -109,7 +111,8 @@ def test_cli_and_fit_outputs_geometry_provenance(tmp_path, monkeypatch) -> None:
         xy=np.zeros((5, 5, 2)), train=np.array([True]), matrix=matrix,
         ramp_samples={}, old=SimpleNamespace(grid_size=8, fft_size=32, pixel_samples=1,
                                              origin_xy=(0.0, 0.0)),
-        measured_origin=np.zeros(2), exposure_values=np.ones(1), kernel=None,
+        measured_origin=np.zeros(2), origin_source="reference_row",
+        exposure_values=np.ones(1), kernel=None,
     )
     monkeypatch.setattr(fit_module, "build_fit_model", lambda *args, **kwargs: comps)
 

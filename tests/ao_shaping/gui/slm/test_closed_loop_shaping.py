@@ -1520,9 +1520,63 @@ def test_runner_reuses_warm_phase_when_verdict_ok(monkeypatch: pytest.MonkeyPatc
     summary = runner.run()
     assert summary.state is LoopState.STOPPED
     assert summary.warm_start_detail == "复用起点成立"
-    assert bench.applied[0] is not None
+    assert summary.rounds[0].frame_id == 1  # 直接复用判比帧，不再采一次基准
     np.testing.assert_allclose(bench.applied[0], warm.phase)
     assert summary.flat_frame is None  # 复用相位不是 F0，不得冒充平场基准
+
+
+def test_warm_rejection_faults_when_zero_phase_cannot_be_exposed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    warm = WarmStart(phase=np.full((8, 8), 1.2), reference_prediction=_gaussian_frame())
+    monkeypatch.setattr(
+        _cl_module, "judge_warm_start", lambda frame, ws: WarmStartVerdict(False, "光路已变")
+    )
+    frame = _embed(_good())
+    bench = _ScaledExposureBench(lambda n: frame if np.any(bench.applied[-1]) else np.zeros_like(frame))
+    events: list[LoopEvent] = []
+    summary = ClosedLoopRunner(
+        bench,
+        config=_config(warm_start=warm, auto_expose=True, exposure_ms=0.2),
+        forward=_SquareForward(_target()),
+        on_event=events.append,
+    ).run()
+
+    assert [e.kind for e in events if e.kind in {"exposure", "warm_start"}] == [
+        "exposure", "warm_start", "exposure"
+    ]
+    assert summary.state is LoopState.FAULT
+    assert "自动曝光未取得可用工作点" in summary.reason
+    assert summary.rounds == []
+    assert not np.any(bench.applied[-1])
+    assert bench.closed
+
+
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_candidate_capture_failure_restores_baseline_and_closes(cleanup_fails: bool) -> None:
+    class FailingBench(_Bench):
+        def close(self) -> None:
+            super().close()
+            if cleanup_fails:
+                raise RuntimeError("关闭失败")
+
+    def frames(n: int) -> np.ndarray:
+        if n == 2:
+            raise RuntimeError("候选采集失败")
+        if n == 3 and cleanup_fails:
+            raise RuntimeError("回滚采集失败")
+        return _embed(_good())
+
+    bench = FailingBench(frames)
+    summary = ClosedLoopRunner(
+        bench, config=_config(adapt=False), forward=_SquareForward(_target())
+    ).run()
+
+    assert summary.state is LoopState.FAULT
+    assert "候选采集失败" in summary.reason
+    assert bench.phase_purposes == bench.frame_purposes == ["candidate", "candidate", "rollback"]
+    np.testing.assert_array_equal(bench.applied[-1], bench.applied[0])
+    assert bench.closed
 
 
 def test_runner_falls_back_to_zero_phase_and_records_flat(

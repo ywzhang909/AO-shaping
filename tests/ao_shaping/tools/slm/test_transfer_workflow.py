@@ -1083,6 +1083,80 @@ def _fake_fit(seen):
     return _fit
 
 
+@pytest.fixture
+def recorded_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TransferSession:
+    from ao_shaping.tools.slm.transfer import capture, fit
+
+    dataset = tmp_path / "dataset"
+    dataset.mkdir()
+    reference = dict(label="reference_start", file="sample.npz", split="calibration",
+                     exposure_ms=1.0, peak=10.0, spot_xy=[4.0, 4.0], exposure_setting=dict(status="ok"))
+    (dataset / "manifest.json").write_text(json.dumps([reference]), encoding="utf-8")
+    (dataset / "config.json").write_text('{"grid": 8}', encoding="utf-8")
+    checkpoint = tmp_path / "checkpoint.json"
+    checkpoint.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(capture, "capture", lambda *a, **kw: pytest.fail("重复采集"))
+    monkeypatch.setattr(capture, "precheck_light", lambda **kw: {"ok": True})
+    monkeypatch.setattr(fit, "fit", _fake_fit({}))
+    return TransferSession(
+        tmp_path / "run", dataset=dataset, checkpoint=checkpoint, device="cpu",
+        shapes=("square",), iterations=1, blocks=1, updates=1, abba=True,
+        acceptance_enabled=True, acceptance_max_rounds=4, reuse_latest=True,
+    )
+
+
+def test_summary_and_direction_follow_last_completed_round(
+    recorded_session: TransferSession, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ao_shaping.tools.slm.transfer import artifacts, direction, summary, validate
+
+    sources: dict[str, Path] = {}
+    monkeypatch.setattr(validate, "run", lambda args: None)
+    monkeypatch.setattr(artifacts, "audit_run", lambda run: {"status": "passed"})
+    monkeypatch.setattr(summary, "summarize", lambda run, out: sources.update(summary=run))
+    monkeypatch.setattr(direction, "analyze", lambda run, out: sources.update(direction=run))
+    stops = iter([False, True])
+
+    def should_stop() -> bool:
+        if not next(stops):
+            raise RuntimeError("第一次查询停止状态失败")
+        return True
+
+    run_session(recorded_session, should_stop=should_stop)
+    last = recorded_session.out / "anchored.round1"
+    assert sources == {"summary": last, "direction": last}
+    rounds = json.loads((recorded_session.out / "rounds.json").read_text(encoding="utf-8"))
+    assert [row["round"] for row in rounds] == [0, 1]
+
+
+def test_offline_session_reuses_recording_for_one_synthesis_only(
+    recorded_session: TransferSession, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import torch
+
+    from ao_shaping.algorithm.signal_processing import differentiable_defocus_uniformity as model
+    from ao_shaping.tools.slm.transfer import direction, summary, validate
+
+    phase = np.ones((8, 8), dtype=np.float32)
+    forward = SimpleNamespace(predict=torch.as_tensor)
+    optimizer = SimpleNamespace(current_phase=phase, loss_history=[], update=lambda: None)
+    monkeypatch.setattr(model, "load_frozen_parameters", lambda path: SimpleNamespace(ramp_matrix=np.eye(2)))
+    monkeypatch.setattr(model, "FrozenDefocusForward", lambda *a, **kw: forward)
+    monkeypatch.setattr(model, "DifferentiableUniformityOptimizer", lambda *a, **kw: optimizer)
+    monkeypatch.setattr(validate, "gs_seed", lambda *args: phase)
+    monkeypatch.setattr(validate, "run", lambda args: pytest.fail("离线会话进入CCD验证"))
+    monkeypatch.setattr(summary, "summarize", lambda *args: pytest.fail("离线会话汇总CCD结果"))
+    monkeypatch.setattr(direction, "analyze", lambda *args: pytest.fail("离线会话检查CCD方向"))
+
+    run_session(recorded_session, offline=True)
+    out = recorded_session.out
+    with np.load(out / "square_offline_seed.npz") as seed:
+        np.testing.assert_array_equal(seed["optimized_phase"], phase)
+        assert seed["exposure_ms"] == 1.0
+    assert not (out / "rounds.json").exists()  # 离线合成不写实测接受轮次
+    assert not (out / "fit.round1").exists()
+
+
 def test_run_session_hands_capture_samples_to_the_fit(tmp_path, monkeypatch):
     from ao_shaping.tools.slm.transfer import (
         artifacts, bootstrap, capture, direction, fit, summary, validate, workflow,
