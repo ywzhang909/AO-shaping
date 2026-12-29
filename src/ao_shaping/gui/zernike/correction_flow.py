@@ -151,6 +151,7 @@ def probe_wfs_wavefront_flow(
     n_avg: int = 1,
     log: Callable[[str], None] | None = None,
     wfs_factory: Callable[..., Any] | None = None,
+    progress: Callable[[int, str], None] | None = None,
 ) -> WFSProbeResult:
     """复原后只打开 WFS，读取实时残余波前 RMS/PV（λ，内部参考）。
 
@@ -188,8 +189,12 @@ def probe_wfs_wavefront_flow(
     try:
         wfs = wfs_factory(exposure_time=exp, use_custom_ref=False)
         opened = True
+        if progress is not None:
+            progress(15, "打开 WFS")
         wfs.open()
         emit(f"WFS 已打开（曝光 {exp:.3f} ms，平均 {avg} 帧），读取实时波前…")
+        if progress is not None:
+            progress(50, "读取实时波前")
         wfs.set_ref_plane(custom=False)
         from ao_shaping.tools.zernike.common import measure_wavefront
 
@@ -201,6 +206,8 @@ def probe_wfs_wavefront_flow(
         pv = float(stats.get("diff", float("nan")))
         if not math.isfinite(rms) or not math.isfinite(pv):
             raise RuntimeError("WFS 波前 RMS/PV 非有限值")
+        if progress is not None:
+            progress(100, "读取完成")
         return WFSProbeResult(
             ok=True,
             rms_lam=rms,
@@ -231,6 +238,7 @@ def restore_correction_flow(
     slm_number: int | None = None,
     log: Callable[[str], None] | None = None,
     slm_factory: Callable[[int, int], Any] | None = None,
+    progress: Callable[[int, str], None] | None = None,
 ) -> CorrectionRunResult:
     """把导出的最佳矫正相位复原到 SLM（只打开 SLM，不打开 WFS）。
 
@@ -253,6 +261,8 @@ def restore_correction_flow(
 
         sidecar = Path(sidecar_path)
         emit(f"读取矫正相位 sidecar：{sidecar}")
+        if progress is not None:
+            progress(15, "读取矫正相位")
         phase, meta = zc.load_correction_csv(sidecar)
         sx, sy = int(meta["shift_x"]), int(meta["shift_y"])
         wl_nm = int(meta.get("wavelength_nm") or 1064)
@@ -281,10 +291,14 @@ def restore_correction_flow(
         opened = ("SLM", slm)
         slm.open()
         emit("SLM 已打开（内存模式）")
+        if progress is not None:
+            progress(55, "下发矫正相位")
         slm.set_shift(sx, sy)
         slm.display_phase(phase)
         slm.save_config()
         emit("已设置中心偏移、下发最佳矫正相位并保存配置")
+        if progress is not None:
+            progress(90, "保存配置")
         result = CorrectionRunResult(
             ok=True,
             stage="restore",
@@ -317,6 +331,8 @@ def restore_correction_flow(
                 logger.warning("关闭 {} 失败: {}", name, exc)
                 emit(f"警告：关闭 {name} 失败：{type(exc).__name__}: {exc}")
     result.log = tuple(logs)
+    if progress is not None:
+        progress(100, "完成")
     return result
 
 
@@ -327,6 +343,7 @@ def _execute_correction_flow(
     device_factory: Callable[[CorrectionRunConfig], tuple[Any, Any, Any]] | None,
     prior_matrix: Any | None,
     prior_radius: float | None,
+    progress: Callable[[int, str], None] | None = None,
 ) -> CorrectionRunResult:
     import numpy as np
 
@@ -357,6 +374,10 @@ def _execute_correction_flow(
             amp_list = [amp_list[0]]
 
     gate = PhaseWriteGate()
+    def emit_progress(pct: int, label: str) -> None:
+        if progress is not None:
+            progress(pct, label)
+
     opened: list[tuple[str, Any]] = []
     report: dict[str, Any] = {"stage": cfg.stage, "timestamp": ts}
     summary: dict[str, Any] = {"stage": cfg.stage, "n_max": cfg.n_max}
@@ -365,6 +386,8 @@ def _execute_correction_flow(
     matrix_for_closed: Any | None = None
     r_for_closed: float | None = None
     correction_coeffs: dict[tuple[int, int], float] | None = None
+    wfs_w_before: list[float] | None = None
+    wfs_w_after: list[float] | None = None
 
     factory = device_factory or _default_device_factory
     slm_raw, wfs, ph = factory(cfg)
@@ -394,6 +417,7 @@ def _execute_correction_flow(
             f"直径 ({pupil[2]:.3f},{pupil[3]:.3f}) mm"
         )
         report["device"] = zcommon.collect_device_info(slm, wfs, cfg.slm_number)
+        emit_progress(8, "设备就绪")
 
         if cfg.mask_threshold > 0:
             mask_bool, valid_idx = wfs.build_subaperture_mask(
@@ -410,10 +434,12 @@ def _execute_correction_flow(
 
         r_beam = 250.0
         if cfg.stage in ("all", "auto"):
+            emit_progress(10, "半径诊断")
             r_beam, r_diag = zc.diagnose_beam_radius(
                 slm, wfs, ph, r_scan, 20.0, cfg.n_avg, cfg.settle_extra_s
             )
             report["radius_diagnostic"] = r_diag
+            emit_progress(15, "中心偏移标定")
             sx, sy, sh_scan = zc.calibrate_center_shift(
                 slm,
                 wfs,
@@ -427,6 +453,7 @@ def _execute_correction_flow(
             slm.set_shift(sx, sy)
             slm.save_config()
             report["shift"] = [int(sx), int(sy)]
+            emit_progress(20, "纯平参考")
             flat = zc.setup_flat_reference(
                 slm,
                 wfs,
@@ -452,6 +479,7 @@ def _execute_correction_flow(
                 f"{summary['flat_rms_lam']:.4f} λ，"
                 f"判定 {'通过' if summary['flat_ok'] else '超阈值'}"
             )
+            emit_progress(25, "定标完成")
 
         r_used = float(r_beam)
         if cfg.stage in ("all", "matrix"):
@@ -475,6 +503,9 @@ def _execute_correction_flow(
                 cfg.wfs_order,
                 cfg.outlier_factor,
                 cfg.coverage_tol,
+                progress=lambda k, total: emit_progress(
+                    28 + int(32 * k / max(1, total)), "响应矩阵扫描"
+                ),
             )
             variance = np.array(extra.pop("variance", []), dtype=float)
             pts = extra.pop("points", [])
@@ -507,6 +538,7 @@ def _execute_correction_flow(
                 f"响应矩阵完成：{matrix.shape[0]}×{matrix.shape[1]}，"
                 f"统一半径 {r_used:.0f} px，剔除 {summary['rejected_count']} 点"
             )
+            emit_progress(60, "响应矩阵完成")
 
         matrix_for_closed = matrix if matrix is not None else prior_matrix
         r_for_closed = (
@@ -557,6 +589,17 @@ def _execute_correction_flow(
                         leak=lk,
                         debug_dir=cl_dir,
                         save_phase=cfg.save_phase,
+                        progress=lambda done, total, gi=gi: emit_progress(
+                            62
+                            + int(
+                                26
+                                * (
+                                    (gi - 1 + (done / max(1, total)))
+                                    / max(1, len(combos))
+                                )
+                            ),
+                            "闭环校正",
+                        ),
                         **({"target_lam": target} if target else {}),
                     )
                     before = float(item["before_rms"])
@@ -596,7 +639,10 @@ def _execute_correction_flow(
                     )
                 report["closed_loop_grid"] = grid
                 report["closed_loop"] = best
+                emit_progress(88, "闭环完成")
                 correction_coeffs = zc.coeffs_lam_from_result(best, modes)
+                wfs_w_before = [float(x) for x in (best.get("w_before") or [])]
+                wfs_w_after = [float(x) for x in (best.get("w_after") or [])]
                 coeffs_rad = {
                     nm: float(v) * 2.0 * math.pi
                     for nm, v in correction_coeffs.items()
@@ -716,6 +762,7 @@ def _execute_correction_flow(
         reuse_matrix = None
         reuse_radius = None
 
+    emit_progress(100, "完成")
     return CorrectionRunResult(
         ok=True,
         stage=cfg.stage,
@@ -729,6 +776,8 @@ def _execute_correction_flow(
         matrix_radius=reuse_radius,
         modes=tuple(modes),
         correction_coeffs=correction_coeffs,
+        wfs_coeffs_before=wfs_w_before,
+        wfs_coeffs_after=wfs_w_after,
     )
 
 
@@ -739,6 +788,7 @@ def run_correction_flow(
     device_factory: Callable[[CorrectionRunConfig], tuple[Any, Any, Any]] | None = None,
     prior_matrix: Any | None = None,
     prior_radius: float | None = None,
+    progress: Callable[[int, str], None] | None = None,
 ) -> CorrectionRunResult:
     """运行一次 WFS 校正 SLM 流程（工作线程入口，延迟导入工具与驱动）。"""
     errors = cfg.validate()
@@ -753,7 +803,7 @@ def run_correction_flow(
 
     try:
         return _execute_correction_flow(
-            cfg, emit, logs, device_factory, prior_matrix, prior_radius
+            cfg, emit, logs, device_factory, prior_matrix, prior_radius, progress
         )
     # policy: 后台流程边界必须把驱动/算法异常转为失败结果，避免线程静默死亡
     except Exception as exc:

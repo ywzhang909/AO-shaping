@@ -26,6 +26,7 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -289,6 +290,7 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         self._last_matrix_radius = info.radius if info else None
         self._reset_preview()
         self.matrix_heatmap.set_matrix(self._last_matrix)
+        self.preview_stack.setCurrentIndex(0)
         if info:
             shift = (
                 str(info.shift) if info.shift is not None else "未记录，沿用设备设置"
@@ -387,10 +389,19 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
     def _append_log(self, message: str) -> None:
         self.log_view.appendPlainText(message)
 
+    def _on_stage_progress(self, percent: int, label: str) -> None:
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(max(0, min(100, int(percent))))
+        self.progress_label.setText(label)
+
     def _clear_log(self) -> None:
         self.log_view.clear()
 
     def _set_busy(self, busy: bool) -> None:
+        if busy:
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(0)
+            self.progress_label.setText("运行中")
         self._controls_panel.setEnabled(not busy)
         self.start_btn.setEnabled(not busy)
         self._refresh_phase_preview_button()
@@ -431,6 +442,8 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         self.phase_preview.clear()
         self.history_plot.set_history_points([])
         self._last_correction = None
+        self.preview_stack.setCurrentIndex(0)
+        self.zernike_widget.clear()
         self._refresh_phase_preview_button()
 
     # ── 运行控制 ──
@@ -474,6 +487,7 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             parent=self,
         )
         worker.progress.connect(self._append_log)
+        worker.stage_progress.connect(self._on_stage_progress)
         worker.completed.connect(self._on_run_completed)
         worker.finished.connect(self._on_worker_finished)
         self._worker = worker
@@ -498,6 +512,14 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             self._pending_wfs_probe = False
             self._start_wfs_probe()
             return
+        self.progress_bar.setValue(100)
+        status_text = self.status_label.text()
+        if "失败" in status_text:
+            self.progress_label.setText("失败")
+        elif status_text in ("完成", "已复原"):
+            self.progress_label.setText(status_text)
+        else:
+            self.progress_label.setText("就绪")
         self._set_busy(False)
 
     def _reset_wavefront_panel(self, status_text: str = "尚未读取（复原成功后自动采集）") -> None:
@@ -560,6 +582,7 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             parent=self,
         )
         worker.progress.connect(self._append_log)
+        worker.stage_progress.connect(self._on_stage_progress)
         worker.completed.connect(self._on_restore_completed)
         worker.finished.connect(self._on_worker_finished)
         self._worker = worker
@@ -599,6 +622,7 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             parent=self,
         )
         worker.progress.connect(self._append_log)
+        worker.stage_progress.connect(self._on_stage_progress)
         worker.completed.connect(self._on_wfs_probe_completed)
         worker.finished.connect(self._on_worker_finished)
         self._worker = worker
@@ -662,6 +686,16 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         if result.ok:
             self.matrix_heatmap.set_matrix(result.matrix)
             self._last_matrix = result.matrix
+            if result.wfs_coeffs_before is not None or result.wfs_coeffs_after is not None or result.correction_coeffs:
+                self.zernike_widget.set_data(
+                    result.correction_coeffs,
+                    result.wfs_coeffs_before,
+                    result.wfs_coeffs_after,
+                    result.modes,
+                )
+                self.preview_stack.setCurrentIndex(1)
+            else:
+                self.preview_stack.setCurrentIndex(0)
             self._last_matrix_radius = (
                 float(result.matrix_radius)
                 if result.matrix_radius is not None
@@ -745,6 +779,7 @@ class CorrectionRunWorker(QThread):
     """在后台线程运行校正流程，跨线程通过信号回传日志与结果。"""
 
     progress = Signal(str)
+    stage_progress = Signal(int, str)
     completed = Signal(object)
 
     def __init__(
@@ -764,12 +799,20 @@ class CorrectionRunWorker(QThread):
 
     def run(self) -> None:
         try:
-            result = self._runner(
-                self._config,
-                log=self.progress.emit,
-                prior_matrix=self._prior_matrix,
-                prior_radius=self._prior_radius,
-            )
+            kwargs = {
+                "log": self.progress.emit,
+                "prior_matrix": self._prior_matrix,
+                "prior_radius": self._prior_radius,
+            }
+            try:
+                params = inspect.signature(self._runner).parameters
+                if "progress" in params or any(
+                    p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+                ):
+                    kwargs["progress"] = self.stage_progress.emit
+            except (TypeError, ValueError):
+                pass
+            result = self._runner(self._config, **kwargs)
         except Exception as exc:  # policy: 线程边界兜底，保证页面一定收到结束状态，不让 QThread 异常静默
             logger.exception("校正线程异常: {}", exc)
             result = CorrectionRunResult(
@@ -790,6 +833,7 @@ class RestoreCorrectionWorker(QThread):
     """在后台线程把最佳矫正相位复原到 SLM，跨线程回传日志与结果。"""
 
     progress = Signal(str)
+    stage_progress = Signal(int, str)
     completed = Signal(object)
 
     def __init__(
@@ -807,11 +851,19 @@ class RestoreCorrectionWorker(QThread):
 
     def run(self) -> None:
         try:
-            result = self._runner(
-                self._sidecar_path,
-                slm_number=self._slm_number,
-                log=self.progress.emit,
-            )
+            kwargs = {
+                "slm_number": self._slm_number,
+                "log": self.progress.emit,
+            }
+            try:
+                params = inspect.signature(self._runner).parameters
+                if "progress" in params or any(
+                    p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+                ):
+                    kwargs["progress"] = self.stage_progress.emit
+            except (TypeError, ValueError):
+                pass
+            result = self._runner(self._sidecar_path, **kwargs)
         except Exception as exc:  # policy: 线程边界兜底，保证页面一定收到结束状态，不让 QThread 异常静默
             logger.exception("复原线程异常: {}", exc)
             result = CorrectionRunResult(
@@ -832,6 +884,7 @@ class WFSProbeWorker(QThread):
     """复原后在后台线程只打开 WFS，读取实时残余波前 RMS/PV。"""
 
     progress = Signal(str)
+    stage_progress = Signal(int, str)
     completed = Signal(object)
 
     def __init__(
@@ -846,7 +899,20 @@ class WFSProbeWorker(QThread):
 
     def run(self) -> None:
         try:
-            result = self._runner(self._exposure_ms)
+            call_kwargs: dict[str, object] = {}
+            try:
+                params = inspect.signature(self._runner).parameters
+                if "log" in params or any(
+                    p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+                ):
+                    call_kwargs["log"] = self.progress.emit
+                if "progress" in params or any(
+                    p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()
+                ):
+                    call_kwargs["progress"] = self.stage_progress.emit
+            except (TypeError, ValueError):
+                call_kwargs = {}
+            result = self._runner(self._exposure_ms, **call_kwargs)
         except Exception as exc:  # policy: 线程边界兜底，保证页面一定收到结束状态，不让 QThread 异常静默
             logger.exception("WFS 波前读取线程异常: {}", exc)
             result = WFSProbeResult(

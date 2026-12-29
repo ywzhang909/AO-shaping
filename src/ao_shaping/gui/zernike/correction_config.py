@@ -316,6 +316,8 @@ class CorrectionRunResult:
     matrix_radius: float | None = None
     modes: tuple[int, ...] = ()
     correction_coeffs: dict[tuple[int, int], float] | None = None
+    wfs_coeffs_before: list[float] | None = None
+    wfs_coeffs_after: list[float] | None = None
 
 
 @dataclass(slots=True)

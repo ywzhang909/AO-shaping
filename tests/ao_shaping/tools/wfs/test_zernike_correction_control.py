@@ -290,3 +290,63 @@ def test_target_grid_selects_closest_wavefront(
     assert result.report["closed_loop"]["gain"] == 0.9
     assert result.summary["after_target_error"] == pytest.approx(0.0055)
     assert result.report["closed_loop"]["target_lam"][4] == 0.1
+
+def test_run_correction_flow_emits_progress_and_fills_wfs_coeffs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from unittest.mock import Mock
+
+    from ao_shaping.gui.zernike.correction_config import CorrectionRunConfig
+    from ao_shaping.gui.zernike.correction_flow import run_correction_flow
+    from ao_shaping.tools.zernike import common
+
+    slm = Mock(shift_x=0, shift_y=0)
+    slm.get_wavelength_info.return_value = (1064, 951)
+    wfs = Mock(exposure_time=4.0)
+    wfs.optimize_pupil.return_value = (0, 0, 1, 1)
+    monkeypatch.setattr(common, "collect_device_info", lambda *args: {})
+    monkeypatch.setattr(common, "show_phase", Mock())
+    monkeypatch.setattr(common, "make_phase", Mock(return_value=np.zeros((4, 4))))
+    modes = list(range(2, 16))
+    matrix = np.zeros((66, len(modes)))
+    matrix[1:1 + len(modes), :] = np.eye(len(modes))
+    w0 = np.zeros(66)
+    w0[1:15] = np.array([0.30, -0.22, 0.18, -0.61, 0.15, -0.12,
+                         0.10, -0.09, 0.20, -0.15, 0.11, -0.08,
+                         0.07, -0.06])
+    _linear_bench(monkeypatch, matrix, w0, modes)
+    slm.display_data.side_effect = lambda _: zc.make_phase(None, {}, 300.0)
+    events: list[tuple[int, str]] = []
+    cfg = CorrectionRunConfig(
+        stage="closed",
+        output_dir=str(tmp_path),
+        mask_threshold=0,
+        n_iter=1,
+        gain=0.8,
+        gain_grid="",
+        export_correction=False,
+        save_phase=False,
+    )
+    result = run_correction_flow(
+        cfg,
+        device_factory=lambda _: (slm, wfs, object()),
+        prior_matrix=matrix,
+        prior_radius=300.0,
+        progress=lambda pct, label: events.append((pct, label)),
+    )
+    assert result.ok, result.error
+    assert events
+    pcts = [pct for pct, _ in events]
+    assert pcts == sorted(pcts)
+    assert pcts[0] >= 0 and pcts[-1] == 100
+    labels = [label for _, label in events]
+    assert "设备就绪" in labels
+    assert "闭环校正" in labels
+    assert "闭环完成" in labels
+    assert "完成" in labels
+    assert result.wfs_coeffs_before is not None
+    assert result.wfs_coeffs_after is not None
+    assert len(result.wfs_coeffs_before) == 66
+    assert len(result.wfs_coeffs_after) == 66
+    assert result.wfs_coeffs_after != result.wfs_coeffs_before
+

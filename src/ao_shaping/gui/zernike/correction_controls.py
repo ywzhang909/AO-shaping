@@ -19,10 +19,12 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QStackedWidget,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -38,6 +40,7 @@ from ao_shaping.gui.zernike.correction_preview import (
     MatrixHeatmapWidget,
     PhasePreviewWidget,
     RMSHistoryPlot,
+    ZernikeCoefficientsWidget,
 )
 
 _ROW_TIPS: dict[str, str] = {
@@ -256,6 +259,22 @@ class CorrectionControlsMixin:
         )
         header.addWidget(self.status_label)
         root.addLayout(header)
+
+        progress_row = QHBoxLayout()
+        self.progress_bar = QProgressBar(self)
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setFormat("%p%")
+        self.progress_bar.setToolTip(
+            "后台流程进度：按阶段推进；长步骤期间可能停留在当前阶段，"
+            "完成后恢复空闲。"
+        )
+        progress_row.addWidget(self.progress_bar, 1)
+        self.progress_label = QLabel("就绪", self)
+        self.progress_label.setToolTip("当前后台流程所处阶段的文本描述。")
+        self.progress_label.setMinimumWidth(120)
+        progress_row.addWidget(self.progress_label)
+        root.addLayout(progress_row)
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
         root.addWidget(splitter, 1)
@@ -929,8 +948,12 @@ class CorrectionControlsMixin:
             "只读显示，不访问设备。",
         )
         matrix_preview_layout = QVBoxLayout(matrix_preview_group)
+        self.preview_stack = QStackedWidget(matrix_preview_group)
         self.matrix_heatmap = MatrixHeatmapWidget(matrix_preview_group)
-        matrix_preview_layout.addWidget(self.matrix_heatmap, 1)
+        self.zernike_widget = ZernikeCoefficientsWidget(matrix_preview_group)
+        self.preview_stack.addWidget(self.matrix_heatmap)
+        self.preview_stack.addWidget(self.zernike_widget)
+        matrix_preview_layout.addWidget(self.preview_stack, 1)
         right_col.addWidget(matrix_preview_group, 2)
 
         log_group = self._group(

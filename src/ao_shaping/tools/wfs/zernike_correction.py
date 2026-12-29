@@ -36,7 +36,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Callable
 
 import click
 import numpy as np
@@ -125,7 +125,8 @@ def scan_response_matrix(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
                          n_avg: int, extra_sleep: float, incr_path: Path,
                          order: int = WFS_ZERNIKE_ORDER,
                          outlier_factor: float = 3.0,
-                         coverage_tol: int = 1
+                         coverage_tol: int = 1,
+                          progress: Callable[[int, int], None] | None = None,
                          ) -> tuple[np.ndarray, list, dict]:
     """模式 × 尺寸 × ±幅度 网格扫描; 有效性门控 + 逐点剔除 + 统一半径 + 正确线性度判据.
 
@@ -150,6 +151,8 @@ def scan_response_matrix(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
             R = float(R)
             for a in amps:
                 k += 1
+                if progress is not None:
+                    progress(k, total)
                 a_waves = a / (2 * np.pi)
                 zs: dict[int, np.ndarray | None] = {}
                 for sign in (+1, -1):
@@ -351,7 +354,9 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
                         limit_amp: float = 3.0,
                         debug_dir: Path | None = None,
                         save_phase: bool = False,
-                        target_lam: tuple[float, ...] | None = None) -> dict[str, Any]:
+                         target_lam: tuple[float, ...] | None = None,
+                         progress: Callable[[int, int], None] | None = None,
+                     ) -> dict[str, Any]:
     """恢复内部参考 → 迭代 `c ← leak·c − gain·pinv(M)·(w−target)` → 逐轮测残差.
 
     ``leak=1`` 为积分器 (累积上一次系数), ``leak<1`` 会使系数向 0 泄漏;
@@ -458,11 +463,11 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
         meas_norm = float(np.linalg.norm(wi))
         ratio = pred_norm / meas_norm if meas_norm > 0 else float("nan")
         flag = "" if 0.7 <= ratio <= 1.4 else "  <== 模型/实测不符, 检查单位/符号!"
-        progress = (f"目标误差 {np.linalg.norm(wi - target):.4f}λ" if tracking else
-                    f"改善 {100 * (1 - rms / wf0[1]['rms']):.1f}%" if wf0[1]["rms"] else "基线RMS为零")
+        change = (f"目标误差 {np.linalg.norm(wi - target):.4f}λ" if tracking else
+                  f"改善 {100 * (1 - rms / wf0[1]['rms']):.1f}%" if wf0[1]["rms"] else "基线RMS为零")
         click.echo(f"   [iter {it}] RMS={rms:.4f}λ, PV={wf[1]['diff']:.4f}λ, "
                    f"|w|={np.linalg.norm(wi):.4f}λ  "
-                   f"({progress})")
+                   f"({change})")
         click.echo(f"   [iter {it}] 模型自检: 预测|w|={pred_norm:.4f}λ vs "
                    f"实测{meas_norm:.4f}λ (比 {ratio:.2f}){flag}")
         if flag:
@@ -472,6 +477,8 @@ def closed_loop_correct(slm: Santec, wfs: ThorlabWFS, ph: PatternHelper,
                         "z_norm": float(np.linalg.norm(wi)),
                         "pred_z_norm": pred_norm, "model_ratio": ratio, "w": wi})
         c_prev = c_total.copy()
+        if progress is not None:
+            progress(it, n_iter)
         score = rms
         if tracking:
             score = float(np.linalg.norm(wi - target))

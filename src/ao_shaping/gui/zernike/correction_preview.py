@@ -585,3 +585,299 @@ class MatrixHeatmapWidget(QWidget):
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
             "λ/λ",
         )
+
+
+class ZernikeCoefficientsWidget(QWidget):
+    """闭环后 Zernike 系数展示：SLM 矫正系数与 WFS 矫前/矫后系数对比柱状图。"""
+
+    _POS_COLOR = QColor("#c0392b")
+    _NEG_COLOR = QColor("#2f6fb0")
+    _BEFORE_COLOR = QColor("#2f6fb0")
+    _AFTER_COLOR = QColor("#c0392b")
+    _GRID_COLOR = QColor("#c8ced6")
+    _EMPTY_TEXT = "（暂无闭环 Zernike 系数）"
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._correction: dict[tuple[int, int], float] | None = None
+        self._w_before: list[float] | None = None
+        self._w_after: list[float] | None = None
+        self._modes: list[int] = []
+        self.setMinimumSize(320, 260)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setToolTip(
+            "闭环校正后的 Zernike 系数（单位 λ）：上半部分为 SLM 下发矫正系数，"
+            "按正负着色；下半部分为 WFS 矫前（蓝）与矫后（红）系数对比，"
+            "仅读取结果，不访问设备。"
+        )
+
+    def set_data(
+        self,
+        correction: Any | None,
+        w_before: Any | None,
+        w_after: Any | None,
+        modes: Any | None = None,
+    ) -> None:
+        self._correction = (
+            {tuple(k): float(v) for k, v in correction.items()}
+            if isinstance(correction, Mapping)
+            else None
+        )
+        self._w_before = (
+            [float(x) for x in w_before] if w_before is not None else None
+        )
+        self._w_after = (
+            [float(x) for x in w_after] if w_after is not None else None
+        )
+        self._modes = [int(m) for m in (modes or [])]
+        self.update()
+
+    def clear(self) -> None:
+        self.set_data(None, None, None, None)
+
+    def has_data(self) -> bool:
+        return (
+            bool(self._correction)
+            or bool(self._w_before)
+            or bool(self._w_after)
+        )
+
+    def paintEvent(self, event: Any) -> None:  # Qt 命名
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect()
+        painter.fillRect(rect, self.palette().color(QPalette.ColorRole.Base))
+        margin = 8
+        divider_y = rect.top() + rect.height() // 2
+        top_h = divider_y - rect.top() - margin
+        bottom_rect = rect.adjusted(
+            margin, margin, -margin, -margin
+        )
+        bottom_rect.setTop(divider_y + margin)
+        top_rect = rect.adjusted(margin, margin, -margin, 0)
+        top_rect.setHeight(max(40, top_h))
+        self._draw_correction(painter, top_rect)
+        painter.setPen(QPen(self._GRID_COLOR, 1))
+        painter.drawLine(
+            rect.left() + margin, divider_y, rect.right() - margin, divider_y
+        )
+        self._draw_wfs(painter, bottom_rect)
+        painter.end()
+
+    def _draw_title(
+        self,
+        painter: QPainter,
+        rect: Any,
+        title: str,
+        *,
+        legend: Sequence[tuple[str, QColor]] = (),
+    ) -> float:
+        painter.setPen(QPen(self.palette().color(QPalette.ColorRole.Text)))
+        font = painter.font()
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(
+            QRectF(rect.left(), rect.top(), rect.width(), 18.0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            title,
+        )
+        font.setBold(False)
+        painter.setFont(font)
+        x = rect.right()
+        for label, color in reversed(list(legend)):
+            text_w = painter.fontMetrics().horizontalAdvance(label)
+            x -= text_w
+            painter.setPen(QPen(color))
+            painter.drawText(
+                QRectF(x, rect.top(), text_w, 18.0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                label,
+            )
+            x -= 14.0
+            painter.fillRect(QRectF(x, rect.top() + 5.0, 10.0, 8.0), color)
+            x -= 8.0
+        return rect.top() + 22.0
+
+    def _draw_grid_and_axis(
+        self,
+        painter: QPainter,
+        plot: Any,
+        max_abs: float,
+    ) -> float:
+        zero_y = plot.top() + plot.height() / 2.0
+        painter.setPen(QPen(self._GRID_COLOR, 1))
+        painter.drawLine(QPointF(plot.left(), zero_y), QPointF(plot.right(), zero_y))
+        for frac in (-1.0, 1.0):
+            y = zero_y + frac * plot.height() / 2.0
+            painter.setPen(QPen(self._GRID_COLOR, 1, Qt.PenStyle.DashLine))
+            painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+            painter.setPen(QPen(self.palette().color(QPalette.ColorRole.Text)))
+            painter.drawText(
+                QRectF(plot.left(), y - 8.0, plot.width(), 16.0),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                f"{frac * max_abs:+.3f}",
+            )
+        return zero_y
+
+    def _draw_x_labels(
+        self,
+        painter: QPainter,
+        labels: Sequence[str],
+        centers: Sequence[float],
+        baseline_y: float,
+        max_label_h: float,
+        rotate: bool,
+    ) -> None:
+        painter.setPen(QPen(self.palette().color(QPalette.ColorRole.Text)))
+        if not rotate:
+            for label, cx in zip(labels, centers, strict=False):
+                painter.drawText(
+                    QRectF(cx - 22.0, baseline_y, 44.0, max_label_h),
+                    Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                    label,
+                )
+            return
+        step = max(1, len(labels) // 12)
+        for i, (label, cx) in enumerate(zip(labels, centers, strict=False)):
+            if i % step != 0 and i != len(labels) - 1:
+                continue
+            painter.save()
+            painter.translate(cx, baseline_y + 2.0)
+            painter.rotate(-55.0)
+            painter.drawText(
+                QRectF(0.0, -8.0, 60.0, 16.0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                label,
+            )
+            painter.restore()
+
+    @staticmethod
+    def _finite_items(
+        values: Sequence[float],
+    ) -> list[tuple[int, float]]:
+        return [
+            (i, float(v))
+            for i, v in enumerate(values)
+            if math.isfinite(float(v))
+        ]
+
+    def _draw_correction(self, painter: QPainter, rect: Any) -> None:
+        top = self._draw_title(
+            painter,
+            rect,
+            "SLM 矫正系数 (λ)",
+            legend=(("正", self._POS_COLOR), ("负", self._NEG_COLOR)),
+        )
+        items = []
+        if self._correction:
+            for (n, m), v in sorted(
+                self._correction.items(), key=lambda kv: (kv[0][0], kv[0][1])
+            ):
+                if math.isfinite(v):
+                    items.append((f"{n},{m:+d}" if m else f"{n},0", float(v)))
+        plot = QRectF(rect.left(), top, rect.width(), rect.bottom() - top - 28.0)
+        if not items or plot.height() < 20.0:
+            painter.setPen(QPen(self.palette().color(QPalette.ColorRole.Text)))
+            painter.drawText(
+                plot,
+                Qt.AlignmentFlag.AlignCenter,
+                self._EMPTY_TEXT if not items else "",
+            )
+            return
+        max_abs = max(abs(v) for _, v in items) or 1e-6
+        zero_y = self._draw_grid_and_axis(painter, plot, max_abs)
+        half_h = max(1.0, plot.height() / 2.0 - 2.0)
+        slot = plot.width() / len(items)
+        bar_w = max(2.0, min(28.0, slot * 0.68))
+        centers: list[float] = []
+        labels: list[str] = []
+        for i, (label, value) in enumerate(items):
+            cx = plot.left() + slot * (i + 0.5)
+            centers.append(cx)
+            labels.append(label)
+            bar_h = abs(value) / max_abs * half_h
+            y = zero_y - bar_h if value >= 0.0 else zero_y
+            color = self._POS_COLOR if value >= 0.0 else self._NEG_COLOR
+            painter.fillRect(QRectF(cx - bar_w / 2.0, y, bar_w, bar_h), color)
+        self._draw_x_labels(
+            painter,
+            labels,
+            centers,
+            plot.bottom() + 2.0,
+            26.0,
+            rotate=len(items) > 8,
+        )
+
+    def _draw_wfs(self, painter: QPainter, rect: Any) -> None:
+        top = self._draw_title(
+            painter,
+            rect,
+            "WFS 系数 矫前 / 矫后 (λ)",
+            legend=(
+                ("矫前", self._BEFORE_COLOR),
+                ("矫后", self._AFTER_COLOR),
+            ),
+        )
+        before = self._finite_items(self._w_before or [])
+        after = self._finite_items(self._w_after or [])
+        by_index: dict[int, tuple[float | None, float | None]] = {}
+        for i, v in before:
+            if i >= 1:
+                by_index.setdefault(i, (None, None))
+                by_index[i] = (v, by_index[i][1])
+        for i, v in after:
+            if i >= 1:
+                by_index.setdefault(i, (None, None))
+                by_index[i] = (by_index[i][0], v)
+        indices = sorted(by_index)[:]
+        plot = QRectF(rect.left(), top, rect.width(), rect.bottom() - top - 28.0)
+        if not indices or plot.height() < 20.0:
+            painter.setPen(QPen(self.palette().color(QPalette.ColorRole.Text)))
+            painter.drawText(
+                plot,
+                Qt.AlignmentFlag.AlignCenter,
+                self._EMPTY_TEXT if not indices else "",
+            )
+            return
+        all_vals = [
+            abs(v)
+            for pair in by_index.values()
+            for v in pair
+            if v is not None and math.isfinite(v)
+        ]
+        max_abs = max(all_vals) if all_vals else 1e-6
+        max_abs = max_abs or 1e-6
+        zero_y = self._draw_grid_and_axis(painter, plot, max_abs)
+        half_h = max(1.0, plot.height() / 2.0 - 2.0)
+        slot = plot.width() / len(indices)
+        pair_w = max(2.0, min(20.0, slot * 0.8))
+        bar_w = max(1.0, pair_w / 2.0 - 0.5)
+        centers: list[float] = []
+        labels: list[str] = []
+        for j, idx in enumerate(indices):
+            v_before, v_after = by_index[idx]
+            cx = plot.left() + slot * (j + 0.5)
+            centers.append(cx)
+            labels.append(f"Z{idx}")
+            if v_before is not None and math.isfinite(v_before):
+                bar_h = abs(v_before) / max_abs * half_h
+                y = zero_y - bar_h if v_before >= 0.0 else zero_y
+                painter.fillRect(
+                    QRectF(cx - pair_w / 2.0, y, bar_w, bar_h),
+                    self._BEFORE_COLOR,
+                )
+            if v_after is not None and math.isfinite(v_after):
+                bar_h = abs(v_after) / max_abs * half_h
+                y = zero_y - bar_h if v_after >= 0.0 else zero_y
+                painter.fillRect(
+                    QRectF(cx - pair_w / 2.0 + bar_w + 1.0, y, bar_w, bar_h),
+                    self._AFTER_COLOR,
+                )
+        self._draw_x_labels(
+            painter,
+            labels,
+            centers,
+            plot.bottom() + 2.0,
+            26.0,
+            rotate=len(indices) > 8,
+        )

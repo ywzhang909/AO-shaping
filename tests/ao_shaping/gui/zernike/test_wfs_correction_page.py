@@ -1304,3 +1304,86 @@ def test_probe_wfs_wavefront_flow_offline_fake_factory() -> None:
     assert bad_exposure.ok is False
     assert "曝光" in (bad_exposure.error or "")
     assert not_called == []
+
+def test_stage_progress_drives_bar_and_label_during_run(
+    app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen_progress: list[tuple[int, str]] = []
+
+    def runner(
+        cfg: cp.CorrectionRunConfig,
+        *,
+        log: object = None,
+        prior_matrix: object = None,
+        prior_radius: float | None = None,
+        progress: object = None,
+    ) -> cp.CorrectionRunResult:
+        if callable(progress):
+            for pct, label in ((8, "设备就绪"), (62, "闭环校正")):
+                seen_progress.append((pct, label))
+                progress(pct, label)
+        return _ok_result()
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *a, **k: QMessageBox.StandardButton.Yes,
+    )
+    page = cp.WFSCorrectionPage(runner=runner)
+    values: list[int] = []
+    page.progress_bar.valueChanged.connect(values.append)
+    try:
+        page.output_dir_edit.setText(str(tmp_path))
+        page.start_btn.click()
+        _wait_idle(page)
+        assert seen_progress == [(8, "设备就绪"), (62, "闭环校正")]
+        assert 8 in values and 62 in values
+        assert page.progress_bar.value() == 100
+        assert page.progress_label.text() == "完成"
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_apply_result_with_wfs_coeffs_shows_zernike_view(
+    app: QApplication, tmp_path: Path
+) -> None:
+    result = _ok_result(
+        wfs_coeffs_before=[0.0, 0.2, -0.1, 0.05],
+        wfs_coeffs_after=[0.0, 0.08, -0.02, 0.01],
+        correction_coeffs={(2, -2): -0.1, (2, 0): 0.2, (3, 1): 0.05},
+        modes=(2, 3, 4, 5, 6),
+    )
+    page = cp.WFSCorrectionPage(matrix_root=tmp_path)
+    try:
+        assert page.preview_stack.currentIndex() == 0
+        assert not page.zernike_widget.has_data()
+        page._apply_result(result)
+        assert page.preview_stack.currentIndex() == 1
+        assert page.zernike_widget.has_data()
+        assert not page.zernike_widget.grab().isNull()
+        page._reset_preview()
+        assert page.preview_stack.currentIndex() == 0
+        assert not page.zernike_widget.has_data()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_apply_result_without_coeffs_keeps_matrix_view(
+    app: QApplication, tmp_path: Path
+) -> None:
+    result = _ok_result(
+        correction_coeffs=None,
+        wfs_coeffs_before=None,
+        wfs_coeffs_after=None,
+    )
+    page = cp.WFSCorrectionPage(matrix_root=tmp_path)
+    try:
+        page._apply_result(result)
+        assert page.preview_stack.currentIndex() == 0
+        assert not page.zernike_widget.has_data()
+    finally:
+        page.close()
+        app.processEvents()
+
