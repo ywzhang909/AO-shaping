@@ -44,6 +44,7 @@ _STAGE_STEPS: dict[str, tuple[str, ...]] = {
 
 CorrectionRunner = Callable[..., "CorrectionRunResult"]
 RestoreRunner = Callable[..., "CorrectionRunResult"]
+WFSProbeRunner = Callable[..., "WFSProbeResult"]
 PhasePreviewBuilder = Callable[[Mapping[tuple[int, int], float], float, int], Any]
 
 
@@ -315,6 +316,18 @@ class CorrectionRunResult:
     matrix_radius: float | None = None
     modes: tuple[int, ...] = ()
     correction_coeffs: dict[tuple[int, int], float] | None = None
+
+
+@dataclass(slots=True)
+class WFSProbeResult:
+    """一键复原后实时读取 WFS 残余波前的轻量结果。"""
+
+    ok: bool
+    rms_lam: float | None = None
+    pv_lam: float | None = None
+    error: str | None = None
+    exposure_ms: float = 0.0
+    n_avg: int = 1
 
 
 def format_result_summary(result: CorrectionRunResult) -> list[tuple[str, str]]:
@@ -715,4 +728,44 @@ def format_flatness_baseline(
         ("第三轮复测", row.retest_note),
         ("官方报告", row.report_path),
         ("矫正相位", row.correction_dir),
+    ]
+
+
+def format_wfs_comparison(
+    probe: WFSProbeResult,
+    baseline: FlatnessBaseline | None = None,
+) -> list[tuple[str, str]]:
+    """把复原后的实时 WFS 读数与离线上次基线整理成对比行。"""
+    row = baseline or LATEST_FLATNESS_BASELINE
+    offline = (
+        f"RMS {row.after_rms_lam:.4f} λ / PV {row.after_pv_lam:.4f} λ"
+        f"（{row.measured_at} 实测）"
+    )
+    if probe.ok and probe.rms_lam is not None and probe.pv_lam is not None:
+        real = f"RMS {probe.rms_lam:.4f} λ / PV {probe.pv_lam:.4f} λ"
+        parts: list[str] = []
+        if math.isfinite(row.after_rms_lam) and row.after_rms_lam != 0:
+            d_rms = probe.rms_lam - row.after_rms_lam
+            parts.append(
+                f"ΔRMS {d_rms:+.4f} λ（{d_rms / row.after_rms_lam * 100:+.1f}%）"
+            )
+        if math.isfinite(row.after_pv_lam) and row.after_pv_lam != 0:
+            d_pv = probe.pv_lam - row.after_pv_lam
+            parts.append(
+                f"ΔPV {d_pv:+.4f} λ（{d_pv / row.after_pv_lam * 100:+.1f}%）"
+            )
+        diff = "，".join(parts) if parts else "—"
+        status = (
+            f"已完成：实时读取成功，曝光 {probe.exposure_ms:g} ms，"
+            f"平均 {probe.n_avg} 帧"
+        )
+    else:
+        real = "读取失败"
+        diff = "—"
+        status = f"失败：{probe.error or '未知错误'}"
+    return [
+        ("实时波前", real),
+        ("离线上次", offline),
+        ("差值对比", diff),
+        ("采集状态", status),
     ]

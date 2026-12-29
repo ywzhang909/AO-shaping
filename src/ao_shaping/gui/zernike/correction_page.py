@@ -58,7 +58,10 @@ from ao_shaping.gui.zernike.correction_config import (
     PhasePreviewBuilder,
     ResponseMatrixInfo,
     RestoreRunner,
+    WFSProbeResult,
+    WFSProbeRunner,
     format_condition_number,
+    format_wfs_comparison,
     load_response_matrix_info,
     scan_response_matrices,
     flow_plan,
@@ -74,6 +77,7 @@ from ao_shaping.gui.zernike.correction_flow import (
     PhaseWriteGate,
     auto_exposure_flow,
     create_slm,
+    probe_wfs_wavefront_flow,
     restore_correction_flow,
     run_correction_flow,
 )
@@ -113,6 +117,9 @@ __all__ = [
     "RMSHistoryPlot",
     "RestoreCorrectionWorker",
     "RestoreRunner",
+    "WFSProbeResult",
+    "WFSProbeRunner",
+    "WFSProbeWorker",
     "WFSCorrectionPage",
     "build_phase_preview",
     "build_tab_widget",
@@ -121,8 +128,10 @@ __all__ = [
     "format_flatness_baseline",
     "format_plan",
     "format_result_summary",
+    "format_wfs_comparison",
     "history_points",
     "main",
+    "probe_wfs_wavefront_flow",
     "resolve_baseline_sidecar",
     "restore_correction_flow",
     "run_correction_flow",
@@ -149,10 +158,16 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         matrix_root: Path = DEFAULT_OUTPUT_DIR.parent,
         auto_exposure_runner: Callable[[float], Any] | None = None,
         sidecar_resolver: Callable[[], Path | None] | None = None,
+        wfs_probe_runner: WFSProbeRunner | None = None,
     ) -> None:
         super().__init__(parent)
         self._runner: CorrectionRunner = runner or run_correction_flow
         self._restore_runner: RestoreRunner = restore_runner or restore_correction_flow
+        self._wfs_probe_runner: WFSProbeRunner = (
+            wfs_probe_runner or probe_wfs_wavefront_flow
+        )
+        self._pending_wfs_probe = False
+        self._last_wfs_probe: WFSProbeResult | None = None
         self._sidecar_resolver: Callable[[], Path | None] = (
             sidecar_resolver or resolve_baseline_sidecar
         )
@@ -185,6 +200,7 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         self._set_status("idle", "空闲")
         self._refresh_phase_preview_button()
         self._refresh_restore_button()
+        self._reset_wavefront_panel()
 
     def config_from_controls(self) -> CorrectionRunConfig:
         cfg = super().config_from_controls()
@@ -401,7 +417,8 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
                 "把最新整平基线导出的最佳矫正相位重新下发到 SLM："
                 "先按 sidecar 设置中心偏移，再下发弧度相位并保存配置；"
                 f"只打开 SLM #{LATEST_FLATNESS_BASELINE.slm_number}"
-                f"（{LATEST_FLATNESS_BASELINE.wavelength_nm} nm），不打开 WFS，"
+                f"（{LATEST_FLATNESS_BASELINE.wavelength_nm} nm），"
+                "复原成功后自动打开 WFS 读取实时波前，与离线上次测量对比；"
                 "点击后会先弹出确认。\n"
                 f"数据来源：{self._baseline_sidecar}"
             )
@@ -477,7 +494,19 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         if worker is not None:
             self._worker = None
             worker.deleteLater()
+        if self._pending_wfs_probe:
+            self._pending_wfs_probe = False
+            self._start_wfs_probe()
+            return
         self._set_busy(False)
+
+    def _reset_wavefront_panel(self, status_text: str = "尚未读取（复原成功后自动采集）") -> None:
+        for label in self._wavefront_labels.values():
+            label.setText("—")
+            label.setStyleSheet("")
+        if "采集状态" in self._wavefront_labels:
+            self._wavefront_labels["采集状态"].setText(status_text)
+        self._last_wfs_probe = None
 
     # ── 一键复原最佳矫正相位 ──
     def _on_restore_clicked(self) -> None:
@@ -506,7 +535,8 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             f"将打开 SLM #{row.slm_number}（{row.wavelength_nm} nm），"
             f"先设置 shift=({row.shift_px[0]}, {row.shift_px[1]})，"
             "再下发最佳矫正相位并保存配置。\n"
-            "不会打开 WFS；流程结束后自动关闭 SLM。\n"
+            "复原成功后会自动打开 WFS 读取实时波前，并与离线上次 WFS 测量对比；"
+            "流程结束后自动关闭 SLM。\n"
             f"数据来源：{sidecar}\n是否继续？",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -516,6 +546,8 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
             self._set_status("idle", "空闲")
             return
         self.log_view.clear()
+        self._pending_wfs_probe = False
+        self._reset_wavefront_panel("等待复原完成")
         self._append_log(
             f"开始复原最佳矫正相位：SLM #{row.slm_number} @ "
             f"{row.wavelength_nm} nm，shift=({row.shift_px[0]}, {row.shift_px[1]})"
@@ -545,9 +577,79 @@ class WFSCorrectionPage(CorrectionControlsMixin, QWidget):
         if result.ok:
             self._set_status("success", "已复原")
             self._append_log("最佳矫正相位复原完成。")
+            self._pending_wfs_probe = True
         else:
             self._set_status("error", "复原失败")
             self._append_log(f"复原失败：{result.error or '未知错误'}")
+            title, body = self._describe_device_error(
+                result.error or "未知错误"
+            )
+            QMessageBox.warning(
+                self,
+                title,
+                body
+                + "\n\nSLM 已由复原流程在 finally 中关闭；"
+                "请按上述建议处理后重新点击复原。",
+            )
+
+    def _start_wfs_probe(self) -> None:
+        worker = WFSProbeWorker(
+            self.wfs_exposure_spin.value(),
+            self._wfs_probe_runner,
+            parent=self,
+        )
+        worker.progress.connect(self._append_log)
+        worker.completed.connect(self._on_wfs_probe_completed)
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        self._set_busy(True)
+        self._set_status("running", "读取 WFS 波前")
+        self._append_log("开始复原后实时 WFS 波前读取（与离线上次测量对比）。")
+        worker.start()
+
+    def _on_wfs_probe_completed(self, result: WFSProbeResult) -> None:
+        self._last_wfs_probe = result
+        rows = dict(format_wfs_comparison(result))
+        for key, label in self._wavefront_labels.items():
+            label.setText(rows.get(key, "—"))
+            if key == "采集状态" and not result.ok:
+                label.setStyleSheet("color: #b33a3a;")
+            else:
+                label.setStyleSheet("")
+        if result.ok:
+            self._set_status("success", "已复原")
+            self._append_log(
+                f"实时 WFS 波前读取完成：RMS {result.rms_lam:.4f} λ / "
+                f"PV {result.pv_lam:.4f} λ；离线上次 RMS "
+                f"{LATEST_FLATNESS_BASELINE.after_rms_lam:.4f} λ。"
+            )
+            self._append_log("实时与离线 WFS 对比已更新。")
+        else:
+            self._set_status("error", "WFS 读取失败")
+            self._append_log(
+                f"复原后实时 WFS 波前读取失败：{result.error or '未知错误'}"
+            )
+            title, body = self._describe_device_error(
+                result.error or "未知错误"
+            )
+            QMessageBox.warning(
+                self,
+                title,
+                body
+                + "\n\nSLM 相位已复原；请按上述建议处理设备后重新点击复原以复测。",
+            )
+
+    def _describe_device_error(self, err: str) -> tuple[str, str]:
+        try:
+            from ao_shaping.gui.slm.ws_opmpc_page import (
+                describe_device_error as describe,
+            )
+        except Exception:  # policy: 描述器缺失时仍给出通用弹窗，不让设备异常静默
+            return "WFS 设备异常", str(err)
+        title, body = describe(str(err))
+        if title == "WS-OPMPC 设备或会话异常":
+            title = "WFS 实时波前读取异常"
+        return title, body
 
     def _apply_result(self, result: CorrectionRunResult) -> None:
         rows = dict(format_result_summary(result))
@@ -722,6 +824,41 @@ class RestoreCorrectionWorker(QThread):
                 ok=False,
                 stage="restore",
                 error="后台返回结果类型非法",
+            )
+        self.completed.emit(result)
+
+
+class WFSProbeWorker(QThread):
+    """复原后在后台线程只打开 WFS，读取实时残余波前 RMS/PV。"""
+
+    progress = Signal(str)
+    completed = Signal(object)
+
+    def __init__(
+        self,
+        exposure_ms: float,
+        runner: WFSProbeRunner,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._exposure_ms = float(exposure_ms)
+        self._runner = runner
+
+    def run(self) -> None:
+        try:
+            result = self._runner(self._exposure_ms)
+        except Exception as exc:  # policy: 线程边界兜底，保证页面一定收到结束状态，不让 QThread 异常静默
+            logger.exception("WFS 波前读取线程异常: {}", exc)
+            result = WFSProbeResult(
+                ok=False,
+                error=f"{type(exc).__name__}: {exc}",
+                exposure_ms=self._exposure_ms,
+            )
+        if not isinstance(result, WFSProbeResult):
+            result = WFSProbeResult(
+                ok=False,
+                error="后台返回结果类型非法",
+                exposure_ms=self._exposure_ms,
             )
         self.completed.emit(result)
 

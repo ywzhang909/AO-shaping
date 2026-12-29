@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QWidget,
 )
@@ -695,6 +696,17 @@ def test_restore_button_runs_flow_and_decline_does_nothing(
     sidecar = tmp_path / "sidecar.json"
     sidecar.write_text("{}", encoding="utf-8")
     calls: list[tuple[Path, int | None]] = []
+    probe_calls: list[float] = []
+
+    def probe_runner(exposure_ms: float) -> cp.WFSProbeResult:
+        probe_calls.append(exposure_ms)
+        return cp.WFSProbeResult(
+            ok=True,
+            rms_lam=0.1600,
+            pv_lam=1.0100,
+            exposure_ms=exposure_ms,
+            n_avg=1,
+        )
 
     def restore_runner(
         path: Path, *, slm_number: int | None = None, log: object = None
@@ -721,6 +733,7 @@ def test_restore_button_runs_flow_and_decline_does_nothing(
     )
     page = cp.WFSCorrectionPage(
         restore_runner=restore_runner,
+        wfs_probe_runner=probe_runner,
         sidecar_resolver=lambda: sidecar,
     )
     try:
@@ -729,11 +742,17 @@ def test_restore_button_runs_flow_and_decline_does_nothing(
         page.restore_btn.click()
         _wait_idle(page)
         assert calls == [(sidecar, 2)]
+        assert len(probe_calls) == 1
         assert "SLM #2 @ 1064 nm" in page._result_labels["复原口径"].text()
         assert "shift=(95, -75)" in page._result_labels["中心偏移"].text()
         assert page._result_labels["复原状态"].text() == "已下发最佳矫正相位并保存配置"
         assert page.status_label.text() == "已复原"
         assert "复原完成" in page.log_view.toPlainText()
+        assert "RMS 0.1600" in page._wavefront_labels["实时波前"].text()
+        assert "RMS 0.1590" in page._wavefront_labels["离线上次"].text()
+        assert "ΔRMS +0.0010" in page._wavefront_labels["差值对比"].text()
+        assert "完成" in page._wavefront_labels["采集状态"].text()
+        assert page._last_wfs_probe is not None and page._last_wfs_probe.ok
         # 复原结果不覆盖页面已有的矩阵/系数状态
         assert page._last_matrix is None
     finally:
@@ -741,6 +760,7 @@ def test_restore_button_runs_flow_and_decline_does_nothing(
         app.processEvents()
 
     calls.clear()
+    probe_calls.clear()
     monkeypatch.setattr(
         QMessageBox,
         "question",
@@ -748,6 +768,7 @@ def test_restore_button_runs_flow_and_decline_does_nothing(
     )
     page = cp.WFSCorrectionPage(
         restore_runner=restore_runner,
+        wfs_probe_runner=probe_runner,
         sidecar_resolver=lambda: sidecar,
     )
     try:
@@ -1045,3 +1066,241 @@ def test_target_wavefront_with_saved_matrix(app: QApplication, tmp_path: Path) -
             assert page.config_from_controls().validate()
     finally:
         page.close()
+
+
+def test_advanced_parameters_collapse_and_expand(
+    app: QApplication, tmp_path: Path
+) -> None:
+    page = cp.WFSCorrectionPage(matrix_root=tmp_path)
+    try:
+        assert len(page._advanced_toggles) == 4
+        # 低频参数默认收起，高频主参数保持可见
+        assert page.slm_number_spin.isHidden()
+        assert page.radius_factor_edit.isHidden()
+        assert page.gain_grid_edit.isHidden()
+        assert page.output_dir_edit.parentWidget().isHidden()
+        assert not page.wfs_order_spin.isHidden()
+        assert not page.n_max_spin.isHidden()
+        assert not page.wfs_exposure_spin.isHidden()
+
+        page.slm_number_spin.setValue(3)
+        toggle = page._advanced_toggles[0]
+        assert toggle.isCheckable()
+        assert "展开" in toggle.text()
+        toggle.click()
+        assert toggle.isChecked()
+        assert "收起" in toggle.text()
+        assert not page.slm_number_spin.isHidden()
+        assert page.slm_number_spin.value() == 3
+        toggle.click()
+        assert page.slm_number_spin.isHidden()
+        assert page.slm_number_spin.value() == 3
+
+        page._set_busy(True)
+        assert not toggle.isEnabled()
+        page._set_busy(False)
+        assert toggle.isEnabled()
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_right_preview_uses_scroll_area_and_two_columns(
+    app: QApplication, tmp_path: Path
+) -> None:
+    page = cp.WFSCorrectionPage(matrix_root=tmp_path)
+    try:
+        assert isinstance(page.right_scroll, QScrollArea)
+        assert page.right_scroll.widgetResizable() is True
+        assert page.right_scroll.widget() is page.right_content
+        assert page.right_columns.count() == 2
+        assert page.right_content.minimumWidth() == 720
+        for widget in (
+            page.history_plot,
+            page.phase_preview,
+            page.matrix_heatmap,
+            page.log_view,
+            page._wavefront_labels["实时波前"],
+        ):
+            assert page.right_content.isAncestorOf(widget)
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_restore_probe_failure_shows_device_popup_with_advice(
+    app: QApplication, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sidecar = tmp_path / "sidecar.json"
+    sidecar.write_text("{}", encoding="utf-8")
+    warnings: list[tuple[str, str]] = []
+
+    def restore_runner(
+        path: Path, *, slm_number: int | None = None, log: object = None
+    ) -> cp.CorrectionRunResult:
+        return cp.CorrectionRunResult(
+            ok=True,
+            stage="restore",
+            summary={
+                "slm_number": 2,
+                "wavelength_nm": 1064,
+                "shift": (95, -75),
+                "zernike_radius_px": 500.0,
+                "phase_range_rad": (-1.0, 2.0),
+            },
+        )
+
+    def probe_runner(exposure_ms: float) -> cp.WFSProbeResult:
+        return cp.WFSProbeResult(
+            ok=False,
+            error="设备锁超时：SLM/WFS 被占用",
+            exposure_ms=exposure_ms,
+        )
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *a, **k: QMessageBox.StandardButton.Yes,
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda *a, **k: warnings.append((str(a[1]), str(a[2]))),
+    )
+    page = cp.WFSCorrectionPage(
+        restore_runner=restore_runner,
+        wfs_probe_runner=probe_runner,
+        sidecar_resolver=lambda: sidecar,
+        matrix_root=tmp_path,
+    )
+    try:
+        page.restore_btn.click()
+        _wait_idle(page)
+        assert page.status_label.text() == "WFS 读取失败"
+        assert page._wavefront_labels["实时波前"].text() == "读取失败"
+        assert "设备锁超时" in page._wavefront_labels["采集状态"].text()
+        assert page.restore_btn.isEnabled()
+        assert warnings
+        title, body = warnings[0]
+        assert title == "台架设备被占用"
+        assert "请先关闭占用" in body
+        assert "重新点击复原" in body
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_restore_failure_popup_and_skips_probe(
+    app: QApplication, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sidecar = tmp_path / "sidecar.json"
+    sidecar.write_text("{}", encoding="utf-8")
+    probe_calls: list[float] = []
+    warnings: list[tuple[str, str]] = []
+
+    def restore_runner(
+        path: Path, *, slm_number: int | None = None, log: object = None
+    ) -> cp.CorrectionRunResult:
+        return cp.CorrectionRunResult(
+            ok=False,
+            stage="restore",
+            error="检测到其他进程正在占用台架设备",
+        )
+
+    def probe_runner(exposure_ms: float) -> cp.WFSProbeResult:
+        probe_calls.append(exposure_ms)
+        return cp.WFSProbeResult(ok=True, rms_lam=0.1, pv_lam=0.5)
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *a, **k: QMessageBox.StandardButton.Yes,
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda *a, **k: warnings.append((str(a[1]), str(a[2]))),
+    )
+    page = cp.WFSCorrectionPage(
+        restore_runner=restore_runner,
+        wfs_probe_runner=probe_runner,
+        sidecar_resolver=lambda: sidecar,
+        matrix_root=tmp_path,
+    )
+    try:
+        page.restore_btn.click()
+        _wait_idle(page)
+        assert probe_calls == []
+        assert page.status_label.text() == "复原失败"
+        assert warnings
+        title, body = warnings[0]
+        assert title == "其他进程占用台架设备"
+        assert "重新点击复原" in body
+    finally:
+        page.close()
+        app.processEvents()
+
+
+def test_probe_wfs_wavefront_flow_offline_fake_factory() -> None:
+    created: list[dict[str, object]] = []
+    events: list[str] = []
+
+    class FakeWFS:
+        def __init__(self, **kwargs: object) -> None:
+            created.append(kwargs)
+
+        def open(self) -> None:
+            events.append("open")
+
+        def close(self) -> None:
+            events.append("close")
+
+        def set_ref_plane(self, custom: bool) -> None:
+            events.append(f"ref:{custom}")
+
+        def take_image(self, **kwargs: object) -> None:
+            events.append("take")
+
+        def get_wavefront(self, cancel_tile: bool = False) -> tuple[object, dict]:
+            events.append("wavefront")
+            return np.zeros((2, 2)), {
+                "rms": 0.1500,
+                "diff": 1.0100,
+                "mean": 0.0,
+                "max": 0.5,
+                "min": -0.5,
+            }
+
+    result = cf.probe_wfs_wavefront_flow(0.25, wfs_factory=FakeWFS)
+    assert result.ok is True
+    assert result.rms_lam == pytest.approx(0.1500)
+    assert result.pv_lam == pytest.approx(1.0100)
+    assert result.exposure_ms == pytest.approx(0.25)
+    assert created[0]["exposure_time"] == pytest.approx(0.25)
+    assert events[0] == "open" and events[-1] == "close"
+
+    class BrokenWFS:
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def open(self) -> None:
+            raise RuntimeError("相机未连接")
+
+        def close(self) -> None:
+            events.append("broken-close")
+
+    failed = cf.probe_wfs_wavefront_flow(0.25, wfs_factory=BrokenWFS)
+    assert failed.ok is False
+    assert "相机未连接" in (failed.error or "")
+    assert "broken-close" in events
+
+    not_called: list[object] = []
+
+    def factory(**kwargs: object) -> object:
+        not_called.append(kwargs)
+        return object()
+
+    bad_exposure = cf.probe_wfs_wavefront_flow(99.0, wfs_factory=factory)
+    assert bad_exposure.ok is False
+    assert "曝光" in (bad_exposure.error or "")
+    assert not_called == []

@@ -61,6 +61,13 @@ _ROW_TIPS: dict[str, str] = {
     "报告文件": "本次运行落盘的 JSON 报告路径，包含设备参数、阶段结果与运行日志。",
 }
 
+_WAVEFRONT_ROW_TIPS: dict[str, str] = {
+    "实时波前": "一键复原完成后真机实时采集的 WFS 残余波前 RMS 与 PV（λ，内部参考口径）。",
+    "离线上次": "最近一次实测基线保存的复原后残余波前 RMS 与 PV（λ），作为离线对照。",
+    "差值对比": "实时波前相对离线上次测量的差值（实时 − 离线）与相对变化百分比。",
+    "采集状态": "复原后实时 WFS 采集状态、曝光时间与平均帧数；失败时给出弹窗提示。",
+}
+
 _MATRIX_INFO_TIP = (
     "已选响应矩阵的摘要：行列数（行 = WFS 系数项，列 = SLM 校正模式）、"
     "统一半径与中心偏移；切换下拉列表项或刷新后更新。"
@@ -73,6 +80,7 @@ class CorrectionControlsMixin:
 
     _editors: list[QWidget]
     _result_labels: dict[str, QLabel]
+    _wavefront_labels: dict[str, QLabel]
     matrix_combo: QComboBox
     matrix_refresh_btn: QPushButton
     matrix_info_label: QLabel
@@ -89,6 +97,49 @@ class CorrectionControlsMixin:
         group = QGroupBox(title, self)
         group.setToolTip(tip)
         return group
+
+    def _row_indices(
+        self, form: QFormLayout, widgets: list[QWidget]
+    ) -> list[int]:
+        """取表单中指定字段控件所在行号，供折叠高级项使用。"""
+        rows: list[int] = []
+        for widget in widgets:
+            row, _role = form.getWidgetPosition(widget)
+            if row >= 0:
+                rows.append(row)
+        return rows
+
+    def _add_advanced_toggle(
+        self,
+        group: QGroupBox,
+        form: QFormLayout,
+        widgets: list[QWidget],
+        *,
+        title: str = "展开高级参数",
+    ) -> QPushButton:
+        """在参数组末尾添加折叠开关；低频参数默认收起。"""
+        rows = self._row_indices(form, widgets)
+        button = QPushButton(f"▸ {title}", group)
+        button.setCheckable(True)
+        button.setChecked(False)
+        button.setToolTip(
+            "展开或收起本组中不常改动的参数项；已改数值会保留，不会重置。"
+        )
+
+        def apply(expanded: bool) -> None:
+            for row in rows:
+                form.setRowVisible(row, expanded)
+            button.setText(
+                f"▾ 收起{title.removeprefix('展开')}"
+                if expanded
+                else f"▸ {title}"
+            )
+
+        button.toggled.connect(apply)
+        form.addRow(button)
+        apply(False)
+        self._advanced_toggles.append(button)
+        return button
 
     def _int_spin(
         self,
@@ -173,6 +224,8 @@ class CorrectionControlsMixin:
 
     def _build_ui(self) -> None:
         defaults = CorrectionRunConfig()
+        self._advanced_toggles: list[QPushButton] = []
+        self._wavefront_labels: dict[str, QLabel] = {}
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 12, 14, 12)
         root.setSpacing(10)
@@ -466,6 +519,21 @@ class CorrectionControlsMixin:
             self._label("快速模式", "只使用第一个幅度与第一个半径系数。"),
             self.quick_check,
         )
+        # 改动频率低的设备/标定参数默认折叠
+        self._add_advanced_toggle(
+            device_group,
+            device_form,
+            [
+                self.slm_number_spin,
+                self.slm_wavelength_spin,
+                self.settle_extra_spin,
+                self.pupil_scale_spin,
+                self.mask_threshold_spin,
+                self.edge_clip_spin,
+                self.quick_check,
+            ],
+            title="展开设备高级参数",
+        )
         controls_layout.addWidget(device_group)
 
         # 响应矩阵
@@ -551,6 +619,20 @@ class CorrectionControlsMixin:
         matrix_form.addRow(
             self._label("覆盖容差", "统一半径选择时允许的模式数覆盖差。"),
             self.coverage_spin,
+        )
+        # 扫描细节参数默认折叠，保留扫描半径为主入口
+        self._add_advanced_toggle(
+            matrix_group,
+            matrix_form,
+            [
+                self.radius_factor_edit,
+                self.amps_edit,
+                self.radius_scan_edit,
+                self.slm_max_radius_spin,
+                self.outlier_spin,
+                self.coverage_spin,
+            ],
+            title="展开扫描高级参数",
         )
         controls_layout.addWidget(matrix_group)
 
@@ -682,6 +764,17 @@ class CorrectionControlsMixin:
             self._label("导出矫正相位", "闭环结束后导出弧度相位 CSV 与 sidecar JSON。"),
             self.export_check,
         )
+        self._add_advanced_toggle(
+            closed_group,
+            closed_form,
+            [
+                self.gain_grid_edit,
+                self.leak_grid_edit,
+                self.save_phase_check,
+                self.export_check,
+            ],
+            title="展开闭环高级参数",
+        )
         controls_layout.addWidget(closed_group)
 
         # 输出目录
@@ -696,18 +789,30 @@ class CorrectionControlsMixin:
             "输出目录：保存原始扫描 JSON、debug 目录、响应矩阵与报告；"
             "默认位于 data/debug/zernike_correction。",
         )
+        output_dir_row = self._dir_row(
+            self.output_dir_edit, "浏览", "选择输出目录"
+        )
         output_form.addRow(
             self._label("输出目录", "输出目录：原始扫描、debug、响应矩阵与报告。"),
-            self._dir_row(self.output_dir_edit, "浏览", "选择输出目录"),
+            output_dir_row,
         )
         self.export_dir_edit = self._line_edit(
             defaults.export_dir,
             "矫正相位 CSV 与 sidecar JSON 的导出目录；"
             "默认位于 data/debug/slm_corrections。",
         )
+        export_dir_row = self._dir_row(
+            self.export_dir_edit, "浏览", "选择导出目录"
+        )
         output_form.addRow(
             self._label("导出目录", "矫正相位 CSV 与 sidecar JSON 的导出目录。"),
-            self._dir_row(self.export_dir_edit, "浏览", "选择导出目录"),
+            export_dir_row,
+        )
+        self._add_advanced_toggle(
+            output_group,
+            output_form,
+            [output_dir_row, export_dir_row],
+            title="展开输出路径",
         )
         controls_layout.addWidget(output_group)
         controls_layout.addStretch(1)
@@ -726,15 +831,37 @@ class CorrectionControlsMixin:
         left_layout.addWidget(self.start_btn)
         splitter.addWidget(left_panel)
 
-        # 右侧预览与记录
+        # 右侧预览与记录：双栏 + 滚动区，避免内容较高时被裁剪看不到
         right_panel = QWidget()
-        right_layout = QVBoxLayout(right_panel)
-        right_layout.setContentsMargins(4, 0, 0, 0)
-        right_layout.setSpacing(8)
+        right_panel_layout = QVBoxLayout(right_panel)
+        right_panel_layout.setContentsMargins(4, 0, 0, 0)
+        right_panel_layout.setSpacing(0)
+        self.right_scroll = QScrollArea(right_panel)
+        self.right_scroll.setWidgetResizable(True)
+        self.right_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.right_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.right_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.right_content = QWidget()
+        self.right_content.setMinimumWidth(720)
+        self.right_columns = QHBoxLayout(self.right_content)
+        self.right_columns.setContentsMargins(0, 0, 6, 0)
+        self.right_columns.setSpacing(10)
+        left_col = QVBoxLayout()
+        left_col.setSpacing(8)
+        right_col = QVBoxLayout()
+        right_col.setSpacing(8)
+        self.right_columns.addLayout(left_col, 1)
+        self.right_columns.addLayout(right_col, 1)
+        self.right_scroll.setWidget(self.right_content)
+        right_panel_layout.addWidget(self.right_scroll, 1)
 
         preview_group = self._group(
             "结果预览",
-            "显示最近一次运行摘要、闭环残余 RMS 折线图与离线矫正相位图；"
+            "显示最近一次运行摘要与闭环残余 RMS 折线图；"
             "所有预览只读取本次结果，不写入设备。",
         )
         preview_layout = QVBoxLayout(preview_group)
@@ -749,27 +876,51 @@ class CorrectionControlsMixin:
             self._result_labels[key] = value_label
             summary_form.addRow(self._label(key, tip), value_label)
         preview_layout.addLayout(summary_form)
+        self.history_plot = RMSHistoryPlot(preview_group)
+        preview_layout.addWidget(self.history_plot)
+        left_col.addWidget(preview_group)
 
+        wavefront_group = self._group(
+            "复原后 WFS 波前对比",
+            "一键复原最佳矫正相位后自动实时读取 WFS 波前，并与离线上次实测基线"
+            "并排对比 RMS/PV；读取失败会弹窗给出处理建议。",
+        )
+        wavefront_form = QFormLayout(wavefront_group)
+        for key, tip in _WAVEFRONT_ROW_TIPS.items():
+            value_label = QLabel("—", wavefront_group)
+            value_label.setWordWrap(True)
+            value_label.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            value_label.setToolTip(tip)
+            self._wavefront_labels[key] = value_label
+            wavefront_form.addRow(self._label(key, tip), value_label)
+        left_col.addWidget(wavefront_group)
+        left_col.addStretch(1)
+
+        phase_group = self._group(
+            "矫正相位预览",
+            "显示最近一次闭环校正的离线低分辨率相位图；只读取结果，不写入设备。",
+        )
+        phase_layout = QVBoxLayout(phase_group)
         phase_header = QHBoxLayout()
-        self.phase_range_label = QLabel("相位范围：—", preview_group)
+        self.phase_range_label = QLabel("相位范围：—", phase_group)
         self.phase_range_label.setToolTip(
             "离线矫正相位预览的相位数值范围（rad）；未显示数值表示尚未生成预览或预览无效。"
         )
         phase_header.addWidget(self.phase_range_label)
         phase_header.addStretch(1)
-        self.phase_preview_btn = QPushButton("预览矫正相位", preview_group)
+        self.phase_preview_btn = QPushButton("预览矫正相位", phase_group)
         self.phase_preview_btn.setEnabled(False)
         self.phase_preview_btn.setToolTip(
             "用最近一次闭环校正的系数在本地计算低分辨率相位图预览；"
             "不会打开设备或写入 SLM。"
         )
         phase_header.addWidget(self.phase_preview_btn)
-        preview_layout.addLayout(phase_header)
-        self.phase_preview = PhasePreviewWidget(preview_group)
-        preview_layout.addWidget(self.phase_preview, 1)
-        self.history_plot = RMSHistoryPlot(preview_group)
-        preview_layout.addWidget(self.history_plot)
-        right_layout.addWidget(preview_group, 3)
+        phase_layout.addLayout(phase_header)
+        self.phase_preview = PhasePreviewWidget(phase_group)
+        phase_layout.addWidget(self.phase_preview, 1)
+        right_col.addWidget(phase_group, 2)
 
         matrix_preview_group = self._group(
             "响应矩阵热图",
@@ -780,7 +931,7 @@ class CorrectionControlsMixin:
         matrix_preview_layout = QVBoxLayout(matrix_preview_group)
         self.matrix_heatmap = MatrixHeatmapWidget(matrix_preview_group)
         matrix_preview_layout.addWidget(self.matrix_heatmap, 1)
-        right_layout.addWidget(matrix_preview_group, 2)
+        right_col.addWidget(matrix_preview_group, 2)
 
         log_group = self._group(
             "运行记录",
@@ -794,17 +945,17 @@ class CorrectionControlsMixin:
         self.log_view.setToolTip(
             "本次页面会话的运行日志：阶段进度、硬件写入去重统计与失败信息。"
         )
-        self.log_view.setMinimumHeight(110)
+        self.log_view.setMinimumHeight(140)
         log_layout.addWidget(self.log_view, 1)
         self.clear_log_btn = QPushButton("清空记录", log_group)
         self.clear_log_btn.setToolTip("清空运行记录显示（不清除已保存的结果文件）。")
         log_layout.addWidget(self.clear_log_btn, 0, Qt.AlignmentFlag.AlignRight)
-        right_layout.addWidget(log_group, 1)
+        right_col.addWidget(log_group, 2)
 
         splitter.addWidget(right_panel)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([480, 820])
+        splitter.setSizes([460, 860])
 
     def _connect_signals(self) -> None:
         for widget in self._editors:

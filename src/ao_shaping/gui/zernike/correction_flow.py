@@ -25,6 +25,7 @@ from ao_shaping.gui.zernike.correction_config import (
     WFS_EXPOSURE_SAFETY_MAX_MS,
     CorrectionRunConfig,
     CorrectionRunResult,
+    WFSProbeResult,
     _parse_float_csv,
     parse_target_zernike,
 )
@@ -142,6 +143,86 @@ def auto_exposure_flow(
         return safe, raw, gain
     finally:
         wfs.close()
+
+
+def probe_wfs_wavefront_flow(
+    exposure_ms: float,
+    *,
+    n_avg: int = 1,
+    log: Callable[[str], None] | None = None,
+    wfs_factory: Callable[..., Any] | None = None,
+) -> WFSProbeResult:
+    """复原后只打开 WFS，读取实时残余波前 RMS/PV（λ，内部参考）。
+
+    与离线基线分开统计：本函数只负责真机实时读数；任何设备异常都转成
+    ``ok=False`` 结果并由页面弹窗提示，不在这里静默吞掉。
+    """
+    exp = float(exposure_ms)
+    avg = max(1, int(n_avg))
+
+    def emit(message: str) -> None:
+        logger.info(message)
+        if log is not None:
+            log(message)
+
+    if (
+        not math.isfinite(exp)
+        or exp < 0.002
+        or exp > WFS_EXPOSURE_SAFETY_MAX_MS
+    ):
+        return WFSProbeResult(
+            ok=False,
+            error=(
+                f"WFS 曝光 {exp:g} ms 超出安全范围 "
+                f"[0.002, {WFS_EXPOSURE_SAFETY_MAX_MS}] ms"
+            ),
+            exposure_ms=exp,
+            n_avg=avg,
+        )
+    if wfs_factory is None:
+        from ao_shaping.drivers.wfs import ThorlabWFS
+
+        wfs_factory = ThorlabWFS
+    wfs: Any | None = None
+    opened = False
+    try:
+        wfs = wfs_factory(exposure_time=exp, use_custom_ref=False)
+        opened = True
+        wfs.open()
+        emit(f"WFS 已打开（曝光 {exp:.3f} ms，平均 {avg} 帧），读取实时波前…")
+        wfs.set_ref_plane(custom=False)
+        from ao_shaping.tools.zernike.common import measure_wavefront
+
+        measured = measure_wavefront(wfs, avg)
+        if measured is None:
+            raise RuntimeError("WFS 未返回有效波前数据")
+        _wavefront, stats = measured
+        rms = float(stats.get("rms", float("nan")))
+        pv = float(stats.get("diff", float("nan")))
+        if not math.isfinite(rms) or not math.isfinite(pv):
+            raise RuntimeError("WFS 波前 RMS/PV 非有限值")
+        return WFSProbeResult(
+            ok=True,
+            rms_lam=rms,
+            pv_lam=pv,
+            exposure_ms=exp,
+            n_avg=avg,
+        )
+    except Exception as exc:  # policy: 设备/读取异常需保留给页面弹窗，线程不静默
+        message = f"{type(exc).__name__}: {exc}"
+        emit(f"WFS 实时波前读取失败：{message}")
+        return WFSProbeResult(
+            ok=False,
+            error=message,
+            exposure_ms=exp,
+            n_avg=avg,
+        )
+    finally:
+        if opened and wfs is not None:
+            try:
+                wfs.close()
+            except Exception as exc:  # policy: 关闭失败只记录，不覆盖主结果
+                logger.warning("关闭 WFS 失败: {}", exc)
 
 
 def restore_correction_flow(
