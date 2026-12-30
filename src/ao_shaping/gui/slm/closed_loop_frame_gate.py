@@ -300,7 +300,7 @@ def compare_to_target(
 
     闭环要判的是**目标窗口内的形状是否更像目标**；绝对光效另由
     :func:`window_fraction` 单独报告，绝不混进接受判据。``bias=0.0`` 与旧行为逐位
-    相同（页 3 不回归）。
+    相同（「实测闭环动态整形」页不回归）。
 
     返回键：``correlation`` / ``relative_l2`` / ``cv_abs_error`` /
     ``cv_field``（归一化 field 的变异系数）/ ``cv_target``（目标掩膜 CV）/

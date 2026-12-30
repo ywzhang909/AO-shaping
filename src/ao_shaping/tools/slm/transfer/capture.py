@@ -62,7 +62,8 @@ from .live_frame import _resolve_observer, frame_payload, notify_frame
 EXPOSURE_MAX_STEPS = 2
 EXPOSURE_RATIO_BOUNDS = (0.1, 50.0)
 
-#: 冻结判据 (docs/dev/frame_stability_criterion_frozen_20261203.md §3.1/§3.3) 的
+#: 冻结判据 (report/beam-shaping/logs/archive/frame_stability_criterion_frozen_20261203.md §3.1/§3.3；
+#: 2026-12-31 `5002e934` 起由 docs/dev/ 迁入归档) 的
 #: 采集入口接线: 写完相位、接受均值帧之前先过「连续 N 帧读数一致」稳定门。
 #: 这里的默认值就是冻结值, CLI 可覆盖; ``--no-settle-gate`` 退回历史行为
 #: (稳定门读帧是丢弃探针, 不改 ``args.frames`` 与探针计划行数)。
@@ -1431,7 +1432,8 @@ def main():
         type=int,
         default=SETTLE_N_STABLE,
         help="Consecutive agreeing readings the settle gate demands (frozen "
-        "criterion default 3; docs/dev/frame_stability_criterion_frozen_20261203.md).",
+        "criterion default 3; "
+        "report/beam-shaping/logs/archive/frame_stability_criterion_frozen_20261203.md).",
     )
     parser.add_argument(
         "--settle-tol",

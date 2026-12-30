@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""离线重判：冻结判据（docs/dev/frame_stability_criterion_frozen_20261203.md）。
+"""离线重判：冻结判据（report/beam-shaping/logs/archive/frame_stability_criterion_frozen_20261203.md；2026-12-31 `5002e934` 起由 docs/dev/ 迁入归档）。
 
 只读 npz / json，不 import 任何相机 / SLM SDK，不建设备连接。
 输出写入 report/shape_trials/direction_amplitude_abba_20261201/frame_judgement_20261203/。
