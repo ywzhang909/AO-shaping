@@ -1,23 +1,26 @@
 # beam_quality — AO-Shaping 桌面控制台 (PySide6)
 
-五页桌面应用，共用一条窄导航栏 (`shell.DesktopShellApp`)：
+五项导航的桌面应用，共用一条窄导航栏 (`shell.DesktopShellApp`)：「动态整形」与「闭环整形」是分组页，各用子标签承载原单独页面（2026-12-29 `acd11283` 由 8 个导航项收拢为 5 项）：
 
-| 页 | 内容 | 代码 |
-|----|------|------|
-| 0 | **光束质量分析**：实时画面 + 峰值趋势 + 剖面拟合 | `app.BeamQualityApp` |
-| 1 | **迁移学习闭环整形**：必设参数 → 校验 → 整场会话 → 分阶段进度 | `gui/slm/transfer_desktop/` |
-| 2 | **SLM 静态整形**：图案类型 → 参数 → 预览 → 下发到 SLM | `gui/slm/static_shaping_page.py` |
-| 3 | **实测闭环动态整形**：CCD 实测误差驱动相位更新 + 帧门禁 + 默认人工确认候选（自 `7b18f814` 起） | `gui/slm/closed_loop_shaping_page.py` |
-| 4 | **持续整形 · 矩形过渡**：初始矩形 → 路径点逐个实测达标推进 → 最终矩形 → 保持阶段；未达标给 重试 / 跳过 / 中止，勾了人工确认候选时给 接受 / 拒绝 | `gui/slm/continuous_shaping_page.py` |
+| 导航项 | 子标签 | 内容 | 代码 |
+|--------|--------|------|------|
+| 0 光束质量 | — | **光束质量分析**：实时画面 + 峰值趋势 + 剖面拟合 | `app.BeamQualityApp` |
+| 1 动态整形 | SLM动态整形 | **SLM 整形**：页内三个 tab（动态过渡 / 单帧下发 / 开环整形），单帧下发即原「SLM 静态整形」页 | `gui/slm/dynamic_shaping_page.py`（`ShapingPage`，含 `static_shaping_page.StaticShapingPage`） |
+| 1 动态整形 | 持续整形 | **持续整形 · 矩形过渡**：初始矩形 → 路径点逐个实测达标推进 → 最终矩形 → 保持阶段；未达标给 重试 / 跳过 / 中止，勾了人工确认候选时给 接受 / 拒绝 | `gui/slm/continuous_shaping_page.py` |
+| 2 闭环整形 | 迁移学习闭环整形 | **迁移学习闭环整形**：必设参数 → 校验 → 整场会话 → 分阶段进度；首次选中后台预热 `torch` | `gui/slm/transfer_desktop/` |
+| 2 闭环整形 | 实测闭环动态整形 | **实测闭环动态整形**：CCD 实测误差驱动相位更新 + 帧门禁 + 默认人工确认候选（自 `7b18f814` 起） | `gui/slm/closed_loop_shaping_page.py` |
+| 2 闭环整形 | 离轴闭环 | **离轴光瞳门控动态闭环整形（WS-OPMPC）** | `gui/slm/ws_opmpc_page.py` |
+| 3 历史回放 | — | **历史数据归档回放**：纯离线，不碰设备与 torch | `gui/slm/transfer_desktop/history_replay_page.py` |
+| 4 波前校正 | — | **波前校正 SLM 集成界面**：离线预览，不操作设备 | `gui/zernike/correction_page.py` |
 
 窗口顶部有一条「帮助」菜单： 「光束质量操作说明」提供离线采集与快照指引；「关于」（`gui/utils/about.py`）弹出模态对话框，显示版本号（取短 git commit id，打包后的非 git 环境显示「未知」）与指向 GitHub 上迁移学习页用户手册的「帮助文档」链接（用系统浏览器打开，文档不进 exe）。外壳刻意不设自己的状态栏，避免与页 0 的状态栏叠两条。
 
-页 1 / 页 2 / 页 3 / 页 4 在切过去时才创建 (页 1 的 `torch` 由它导入时才拉起)；各页分别管理自己的设备
-生命周期与后台作业，切页不打断正在跑的会话或相机流。页 4 连核心会话模块都在点「开始」之后才导入。
+分组页容器与各子标签页面在首次选中时才创建 (迁移学习闭环整形子标签的 `torch` 由它导入时才拉起)；各页分别管理自己的设备
+生命周期与后台作业，切页不打断正在跑的会话或相机流。持续整形连核心会话模块都在点「开始」之后才导入。
 
-页 1 的操作手册见 [docs/GUI/slm/transfer_desktop/transfer_desktop_user_manual.md](../../../../../docs/GUI/slm/transfer_desktop/transfer_desktop_user_manual.md)。
+迁移学习闭环整形的操作手册见 [docs/GUI/slm/transfer_desktop/transfer_desktop_user_manual.md](../../../../../docs/GUI/slm/transfer_desktop/transfer_desktop_user_manual.md)。
 
-页 2 的操作手册见 [docs/GUI/slm/static_shaping_page/static_shaping_page_user_manual.md](../../../../../docs/GUI/slm/static_shaping_page/static_shaping_page_user_manual.md)。
+单帧下发 tab 的操作手册见 [docs/GUI/slm/static_shaping_page/static_shaping_page_user_manual.md](../../../../../docs/GUI/slm/static_shaping_page/static_shaping_page_user_manual.md)。
 
 ## 启动
 
@@ -38,7 +41,7 @@
 
 单页仍可直接用：`from ao_shaping.gui.ccd.beam_quality import BeamQualityApp`。
 
-## 页 0 — 光束质量
+## 导航项 0 — 光束质量
 
 复用 `ao_shaping.drivers.ccd.miicam.MIICamera`（回调拉流），不直接接触 SDK。
 无硬件时在左侧「类型」选择 **仿真源 (离线)** 即可演示与自检。
@@ -66,7 +69,7 @@
 > 参考的 SDK 示例 `miicam_viewer` 采用后台显示线程 + 双缓冲，存在线程失控与显示
 > 延迟问题；本包刻意改为「生产者丢帧 + UI 线程消费」的模型。
 
-## 页 1 — 迁移学习闭环整形
+## 闭环整形 → 迁移学习闭环整形
 
 把 Streamlit 版迁移整形页的参数语义搬到桌面：同一个参数对象
 (`tools.slm.transfer.workflow.TransferSession`)、同一条执行入口
@@ -98,9 +101,9 @@ P1 只露出**必设参数**（其余字段按 `TRANSFER_RECIPE` 默认值透传
 排队回 UI 线程 → 1 s `QTimer` 轮询 `collect_progress(session.out)` 刷新阶段表。
 运行中必设参数控件禁用；结束或失败后统一复位，可再次启动。
 
-## 页 3 — 实测闭环动态整形
+## 闭环整形 → 实测闭环动态整形
 
-自 `7b18f814` 起新增的第四页（`gui/slm/closed_loop_shaping_page.py`）：与开环整形页
+自 `7b18f814` 起新增的页面（`gui/slm/closed_loop_shaping_page.py`，2026-12-29 `acd11283` 前为独立导航项）：与开环整形页
 的唯一区别是**相位下一步往哪走由 CCD 这一帧的实测形状决定** —— 每轮串行
 写相位 → 等稳定 → 取新帧 → 帧门禁 → 实测分数 → 接受或回滚。页面构造时不碰
 设备，只有操作员点「开始」并确认后，才在专用 worker 线程里打开 SLM/CCD；
@@ -111,7 +114,7 @@ P1 只露出**必设参数**（其余字段按 `TRANSFER_RECIPE` 默认值透传
 ## 已知限制
 
 - 分辨率超过 1920×1080 时先做 2×2 binning 再分析（坐标已换算回原始像素）。
-- 页 1 暂不暴露高级参数（检查点 / 历史与会话复用 / 跨形状校准 / A–B–B–A 验收 /
+- 迁移学习闭环整形页暂不暴露高级参数（检查点 / 历史与会话复用 / 跨形状校准 / A–B–B–A 验收 /
   运行中自动曝光 / 设备选择 / 预算类字段），它们按默认值透传；轨迹图与设备
   自动检测为 P2。
 - `run_session` 没有取消接口：关窗时最多等 5 s 让在飞作业落地，超时照常关窗

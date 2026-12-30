@@ -28,7 +28,7 @@
 
 | 层 | 落点 | 说明 |
 |---|---|---|
-| GUI | `python -m ao_shaping.gui.ccd.beam_quality`，导航末项「离轴闭环」（第 6 项 / `_NAV_ITEMS` 索引 5） | `gui/slm/ws_opmpc_page.py` 只做 PySide6 交互，不 import torch、不开线程、不碰设备 |
+| GUI | `python -m ao_shaping.gui.ccd.beam_quality`，导航「闭环整形」（`_NAV_ITEMS` 索引 2）下的「离轴闭环」子标签（`_CLOSED_LOOP_TABS` 索引 2；2026-12-29 `acd11283` 收拢导航前为独立导航项） | `gui/slm/ws_opmpc_page.py` 只做 PySide6 交互，不 import torch、不开线程、不碰设备 |
 | 命令行 | `python -m ao_shaping.tools.slm.ws_opmpc` | 默认走离线仿真台架（不传 `--execute`）；只有显式 `--execute` 且提供 Stage 1 `record.json`（或可自动定位）才触硬件 |
 | 会话与台架 | `tools/slm/ws_opmpc/{session,bench}.py` | 闭环状态机、Hold 监测、锁与释放由 `RealWSOPMPCBench` 统一执行 |
 | 物理与算子 | `algorithm/signal_processing/offaxis_physical_shaper.py`、`offaxis_cuda_solver.py` | 可微前向、全 GPU 求解（解析 Wirtinger + 零分配 CUDA Graph）、CITL 预补偿；全程 `@torch.no_grad()`，无 autograd。架构与数据流见 §8 |

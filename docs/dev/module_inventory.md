@@ -463,6 +463,6 @@ dataclass→click 参数绑定机制 (`Annotated[T, option(...)]` + `with_params
 | 无界面台架适配器（工具层） | `src/ao_shaping/tools/slm/ws_opmpc/bench.py` | `WSOPMPCBenchProtocol`、`RealWSOPMPCBench`（本地槽位轮换 + 拆分 `push_phase`/`grab_after_settle` + 单推定档曝光，可选注入租约回调、零 GUI 依赖）与 `SimulatedWSOPMPCBench` |
 | 无界面并行闭环会话（工具层） | `src/ao_shaping/tools/slm/ws_opmpc/session.py` | `WSOPMPCConfig`、`DynamicShapingEvent`、`WSOPMPCSession`（硬件-计算并行重叠、跨形状相位缓存、Hold 事件秒唤醒与异步落盘；暂停释放相机与 CCD 租约、`max_iterations` 迭代上限、`keep_phase_on_stop` 结束后保持 SLM 相位） |
 | 无界面 CLI 与包入口 | `src/ao_shaping/tools/slm/ws_opmpc/__init__.py`、`__main__.py` | `python -m ao_shaping.tools.slm.ws_opmpc` 命令行入口与无界面包导出（默认离线仿真，`--execute` 实机） |
-| 桌面预览与趋势控件 | `src/ao_shaping/gui/slm/ws_opmpc_widgets.py`、`ws_opmpc_page.py` | 轻量 PySide6 `ImageCanvas` / `DualTrendChart` 可复用控件与控制台第 5 页（无薄兼容门面，直连分层权威路径） |
-| 标定自动生成子页面（GUI） | `src/ao_shaping/gui/slm/ws_opmpc_calib_page.py` | `Stage1CalibDialog` 后台运行 Stage 0+1 采集脚本、校验 `verdict=STAGE01_COMPLETE` 并把 `record.json` 路径回填第 5 页（生成器可注入，离屏可测） |
+| 桌面预览与趋势控件 | `src/ao_shaping/gui/slm/ws_opmpc_widgets.py`、`ws_opmpc_page.py` | 轻量 PySide6 `ImageCanvas` / `DualTrendChart` 可复用控件与控制台「闭环整形」导航项下的「离轴闭环」子标签页（`_NAV_ITEMS` 索引 2 / `_CLOSED_LOOP_TABS` 索引 2；无薄兼容门面，直连分层权威路径） |
+| 标定自动生成子页面（GUI） | `src/ao_shaping/gui/slm/ws_opmpc_calib_page.py` | `Stage1CalibDialog` 后台运行 Stage 0+1 采集脚本、校验 `verdict=STAGE01_COMPLETE` 并把 `record.json` 路径回填「离轴闭环」子标签页（生成器可注入，离屏可测） |
 

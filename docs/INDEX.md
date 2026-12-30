@@ -1,7 +1,7 @@
 # AO-Shaping 文档总索引
 
 > 本文件是 `docs/` 的**入口索引**：按主题分域，每个文件一句话说明"这里能查到什么"。
-> 共 184 个 Markdown 文档（2026-12-25 复核：全库 `Path('docs').rglob('*.md')` 计数；已扣掉迁往 `report/<domain>/logs/{daily,plans,archive}/` 的流水账，见文末「流水账（迁出）」）。本轮同时清掉 6 条指向已迁出文件的失效行（`issues_report`、`自适应 SPGD`、`相差光路多方案`、`scripts_functional_classification`、`scripts_issue_body`、`dev/todo_archive`），迁出件改在 `report/software-infra/logs/daily/` 与 `report/beam-shaping/logs/daily/` 检索。历史盘点口径：2026-10-23 首版盘点，10-26 重钉 `spgd-square` 幽灵页删除后 147→146、补 `scripts/` 功能分类两份分析文档后 146→149；2026-10-29 = 157；2026-10-30 新增 `multishape_campaign_ui` SRS/用户手册与 `streamlit_theme` 后 157→160；2026-11-29 = 246（含此后迁出的流水账）。新文档请在本索引登记后再提交。
+> 共 180 个 Markdown 文档（2026-12-31 复核：全库 `Path('docs').rglob('*.md')` 计数；已扣掉迁往 `report/<domain>/logs/{daily,plans,archive}/` 的流水账，见文末「流水账（迁出）」；`5002e934` 把帧稳定性冻结判据与持续整形契约两份归档到 `report/beam-shaping/logs/archive/` 后本树由 182 减为 180）。本轮同时清掉 6 条指向已迁出文件的失效行（`issues_report`、`自适应 SPGD`、`相差光路多方案`、`scripts_functional_classification`、`scripts_issue_body`、`dev/todo_archive`），迁出件改在 `report/software-infra/logs/daily/` 与 `report/beam-shaping/logs/daily/` 检索。历史盘点口径：2026-10-23 首版盘点，10-26 重钉 `spgd-square` 幽灵页删除后 147→146、补 `scripts/` 功能分类两份分析文档后 146→149；2026-10-29 = 157；2026-10-30 新增 `multishape_campaign_ui` SRS/用户手册与 `streamlit_theme` 后 157→160；2026-11-29 = 246（含此后迁出的流水账）；2026-12-25 复核记 184（此后流水账继续迁出，已低于该值）。新文档请在本索引登记后再提交。
 >
 > 阅读路径建议：
 > 1. 第一次接触仓库 → `dev/call_graph_wiki/index.md`（调用图 + 逐函数手册，含全局调用图/类图）
@@ -58,7 +58,7 @@
 | `ci-environment-contract.md` | CI 容器对测试/脚本的外部文件保证集（`data/`、`libs/gxipy`、绝对路径；dry-run 自包含守卫与 `scripts/push_preflight.py` 的依据，#251） |
 | `dev/project_structure.md` | 项目包结构逐文件详解（外迁自根 AGENTS.md 的 `Project Structure`；根文档只留精简树 + 指向本文） |
 | `dev/extension_guide.md` | 二次开发与扩展指南：改动分层路由 + 最小模板（何时加新设备/算法/CLI，复用哪些 canonical 入口） |
-| [2026年12月3日帧稳定性冻结判据](dev/frame_stability_criterion_frozen_20261203.md) | 仅适用于该批实验，保留原阈值与放行条件。 |
+| [2026年12月3日帧稳定性冻结判据](../report/beam-shaping/logs/archive/frame_stability_criterion_frozen_20261203.md) | 仅适用于该批实验，保留原阈值与放行条件；2026-12-31 已随流水账迁移归档到 `report/beam-shaping/logs/archive/`。 |
 
 ## 工程治理、纪律与环境（dev/ 与根）
 
@@ -75,7 +75,7 @@
 | `dev/knowledge_graph_rules.md` | graphify 知识图谱工作流：代码问题先 query 再 grep，改码后 update |
 | `dev/entry_points.md` | CLI 注册与未注册 runner 清单 |
 | `dev/scripts_conventions.md` | `scripts/` 一次性脚本约定：不做易用性优化、第二个消费者出现即迁入 `src/`、过期即删 |
-| `dev/continuous_shaping_contract_20261128.md` | 持续整形（矩形过渡）实现契约：GUI 与核心的唯一接口约定 |
+| [`../report/beam-shaping/logs/archive/continuous_shaping_contract_20261128.md`](../report/beam-shaping/logs/archive/continuous_shaping_contract_20261128.md) | 持续整形（矩形过渡）实现契约：GUI 与核心的唯一接口约定；2026-12-31 已随流水账迁移归档到 `report/beam-shaping/logs/archive/`（归档过程记录） |
 | `dev/gige_soft_trigger_bandwidth.md` | GigE 软件触发 `INCOMPLETE` 丢帧的带宽预算与分级应对（工程决策，不改驱动） |
 | `dev/dual_spot_fsm_logging.md` | `dual_spot_fsm` 日志约定（loguru 级别配置与环境变量） |
 | `dev/cuda_native_libs.md` | CUDA 原生库 import 期绑定硬规则与门禁（`AO_SKIP_CUBLAS_PRELOAD` 逃生开关） |
@@ -158,7 +158,7 @@
 | `GUI/slm/transfer_desktop/transfer_desktop_user_manual.md` | 迁移学习闭环整形桌面页用户手册：启动、设备 / 目标 / 校验 / 运行 / 进度操作流程，附截图与形状结果图 |
 | `GUI/slm/static_shaping_page/static_shaping_page_user_manual.md` | 静态整形页用户手册（单次目标相位下发与远场检查） |
 | `GUI/mosquito_tracker/mosquito_tracker_user_manual.md` | 蚊虫识别监视桌面窗口用户手册（相机通道、场景背景、记录与回放） |
-| [离轴闭环页（控制台第 6 页）](beam_shaping/offaxis_pupil_gated_shaping.md) | 控制台 `python -m ao_shaping.gui.ccd.beam_quality` 的「离轴光瞳门控动态闭环整形（WS-OPMPC）」页：入口、参数、门禁与尺寸上限见该规范 §2–§5 |
+| [离轴闭环页（控制台「闭环整形」导航项下的子标签）](beam_shaping/offaxis_pupil_gated_shaping.md) | 控制台 `python -m ao_shaping.gui.ccd.beam_quality` 的「离轴光瞳门控动态闭环整形（WS-OPMPC）」页：入口、参数、门禁与尺寸上限见该规范 §2–§5；导航现为五项、子标签承载原页面（`acd11283`），不再是独立导航项 |
 
 ## GUI 前端（Streamlit）— 21 篇
 

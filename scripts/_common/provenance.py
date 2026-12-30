@@ -146,6 +146,15 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/algorithm/signal_processing/dynamic_feedback.py",
         ),
     ),
+    "report/shape_trials/offaxis_snr_diagnosis_20261228/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；只读既有 stage0/stage1 采集目录的落盘帧与 record.json，未打开SLM/CCD/激光，未改写采集目录、未改脚本、未改冻结判据",
+        note="离轴尺寸线阶段1三次75px闭环失败（0.08/0.14/0.18 ms）的离线诊断：直接瓶颈均为核心信噪比SNR<10，判为能量预算不足与闭环能量再分配，非单帧随机异常；全部冻结判据（零饱和、Pearson≥0.75、CV≤0.35、EE≥0.35、SNR≥10）保持不变，不构成翻案。改进建议为待审批项，本轮未执行、未触设备。",
+        extra_scripts=(
+            "scripts/slm/offaxis_stage1_verify_20261225.py",
+            "src/ao_shaping/utils/image/offaxis_roi.py",
+        ),
+    ),
     "report/shape_trials/offaxis_principle_size_20261224/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读回放已落盘stage234原始A-B-B-A帧，并在CUDA上运行纯仿真尺寸扫档。",

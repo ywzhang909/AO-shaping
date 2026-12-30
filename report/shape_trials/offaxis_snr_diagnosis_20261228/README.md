@@ -1,5 +1,13 @@
 # 离轴尺寸线阶段1（75px）成形门SNR不足离线诊断（2026-12-28）
 
+<!-- provenance:start -->
+> **生成脚本**: 人工撰写，无生成脚本
+> **数据/关联脚本**: [`scripts/slm/offaxis_stage1_verify_20261225.py`](../../../scripts/slm/offaxis_stage1_verify_20261225.py)
+> **数据/关联脚本**: [`src/ao_shaping/utils/image/offaxis_roi.py`](../../../src/ao_shaping/utils/image/offaxis_roi.py)
+> **运行环境**: 离线；只读既有 stage0/stage1 采集目录的落盘帧与 record.json，未打开SLM/CCD/激光，未改写采集目录、未改脚本、未改冻结判据
+> **说明**: 离轴尺寸线阶段1三次75px闭环失败（0.08/0.14/0.18 ms）的离线诊断：直接瓶颈均为核心信噪比SNR<10，判为能量预算不足与闭环能量再分配，非单帧随机异常；全部冻结判据（零饱和、Pearson≥0.75、CV≤0.35、EE≥0.35、SNR≥10）保持不变，不构成翻案。改进建议为待审批项，本轮未执行、未触设备。
+<!-- provenance:end -->
+
 ## 1. 结论摘要
 
 - 三次75px闭环失败的直接瓶颈都是**核心信噪比SNR < 10**；其中0.14 ms（`stage1_20261228T033224Z`）三帧B帧已全部通过零饱和、Pearson、CV、EE四门，唯一失败项就是SNR（B1/B2/B5分别为7.41/7.14/7.75，均值7.4321）。
