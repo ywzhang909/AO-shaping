@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 from scipy.ndimage import shift
@@ -7,6 +9,7 @@ from scipy.ndimage import shift
 from ao_shaping.algorithm.signal_processing.dynamic_feedback import (
     MAX_MISMATCH,
     MAX_SHIFT_PX,
+    MAX_SIGMA_PX,
     Motion,
     Tracker,
     estimate,
@@ -31,13 +34,17 @@ def test_estimate_recovers_translation_and_gain(dx: float, dy: float, gain: floa
     assert motion.valid
     assert np.hypot(motion.dx - dx, motion.dy - dy) < 0.3
     assert abs(motion.gain - gain) < 0.03
+    assert motion.confident()
+    assert np.isfinite(motion.sigma_px) and motion.sigma_px < 0.05
 
 
-def test_estimate_rejects_large_shift() -> None:
-    motion = estimate(
-        _image(1), shift(_image(1), (MAX_SHIFT_PX + 0.5, 0.0), order=1, mode='nearest')
-    )
+def test_estimate_rejects_large_shift_and_marks_it_shift_like() -> None:
+    source = _image(1)
+    motion = estimate(source, shift(source, (MAX_SHIFT_PX + 0.5, 0.0), order=1, mode='nearest'))
     assert not motion.valid
+    assert motion.mismatch <= MAX_MISMATCH
+    assert motion.shift_like
+    assert not motion.confident()
 
 
 def test_noise_and_occlusion_have_different_residuals() -> None:
@@ -49,6 +56,8 @@ def test_noise_and_occlusion_have_different_residuals() -> None:
     damaged_motion = estimate(reference, damaged)
     assert damaged_motion.mismatch > MAX_MISMATCH
     assert not damaged_motion.valid
+    assert not damaged_motion.shift_like
+    assert not damaged_motion.confident()
     assert not estimate(reference, np.ones_like(reference)).valid
     assert not estimate(reference, shift(reference, (4, -3.5))).valid
 
@@ -67,26 +76,61 @@ def test_estimate_accepts_photometric_change_and_rejects_structural_change() -> 
     assert not changed.valid
 
 
-def test_tracker_shrinks_toward_prior_and_stops_after_streak() -> None:
+def test_quadrant_inconsistency_marks_uncertain_estimate() -> None:
+    reference = _image(1)
+    tampered = reference.copy()
+    tampered[48:, :] = shift(tampered[48:, :], (0.0, 3.0), order=1, mode='nearest')
+    motion = estimate(reference, tampered)
+    assert motion.mismatch <= MAX_MISMATCH
+    assert motion.valid
+    assert motion.sigma_px > MAX_SIGMA_PX
+    assert not motion.confident()
+
+
+def test_tracker_applies_confident_motion_and_stops_after_streak() -> None:
     tracker = Tracker()
-    motion = Motion(-2.0, 1.0, 1.0, 0.0, 0.2, True)
-    radius = 0.8
-    correction = tracker.update(motion, True, inherit=True, adaptive=False, switched=False, radius=radius)[:2]
-    prior = 25.0 + 0.25
-    noise = max(radius**2, 0.01)
-    weight = prior / (prior + noise)
-    expected = weight * np.array([2.0, -1.0])
-    assert np.allclose(correction, expected, atol=1e-6)
-    adaptive = Tracker()
-    for _ in range(2):
-        adaptive.update(motion, True, inherit=True, adaptive=True, switched=False, radius=0.5)
-    third = adaptive.update(motion, True, inherit=True, adaptive=True, switched=False, radius=0.5)
-    assert third[2] is True
+    motion = Motion(-2.0, 1.0, 1.0, 0.0, 0.2, True, 0.01)
+    action = tracker.update(motion, True, adaptive=True)
+    assert action.kind == 'apply' and action.confident and not action.stop
+    assert math.isclose(action.dx, 2.0, abs_tol=1e-4)
+    assert math.isclose(action.dy, -1.0, abs_tol=1e-4)
+    second = tracker.update(motion, True, adaptive=True)
+    assert second.kind == 'stop' and second.stop
+    # 固定反馈模式不因连续通过而提前停止
+    fixed = Tracker()
+    fixed.update(motion, True, adaptive=False)
+    assert not fixed.update(motion, True, adaptive=False).stop
 
 
-def test_tracker_state_reset_on_invalid_motion() -> None:
-    tracker = Tracker(x=3.0, y=-3.0, variance=0.5, streak=2)
-    correction, correction_y, stop = tracker.update(
-        Motion(valid=False), True, inherit=True, adaptive=False, switched=False, radius=0.5
-    )
-    assert (correction, correction_y, stop) == (0.0, 0.0, False)
+def test_tracker_switch_resets_confirmation_but_not_state() -> None:
+    tracker = Tracker()
+    motion = Motion(1.0, 0.0, 1.0, 0.0, 0.1, True, 0.01)
+    tracker.update(motion, True, adaptive=True)
+    after_switch = tracker.update(motion, True, adaptive=True, switched=True)
+    assert not after_switch.stop
+    assert after_switch.kind == 'apply'
+
+
+def test_tracker_fallback_beyond_gate_holds_on_structure_and_ablation() -> None:
+    tracker = Tracker()
+    beyond = Motion(6.0, 8.0, 1.0, 0.0, 0.05, False, 0.01)
+    fallback = tracker.update(beyond, False, adaptive=True)
+    assert fallback.kind == 'fallback' and not fallback.confident
+    assert math.isclose(math.hypot(fallback.dx, fallback.dy), 2.0, abs_tol=1e-6)
+    assert fallback.dx < 0 and fallback.dy < 0
+
+    structural = Motion(1.0, 1.0, 1.0, 0.0, 0.9, False, 0.01)
+    held = tracker.update(structural, False, adaptive=True)
+    assert held.kind == 'hold' and held.dx == 0.0 and held.dy == 0.0
+    # 关闭残差门控的消融会把结构性变化误当越界位移做限幅修正
+    naive = tracker.update(structural, False, adaptive=True, gating=False)
+    assert naive.kind == 'fallback'
+    assert math.isclose(math.hypot(naive.dx, naive.dy), min(math.hypot(1.0, 1.0), 2.0), abs_tol=1e-6)
+
+
+def test_tracker_low_sigma_confidence_gate_holds() -> None:
+    tracker = Tracker(sigma_limit=0.1)
+    motion = Motion(-2.0, 1.0, 1.0, 0.0, 0.2, True, 0.5)
+    action = tracker.update(motion, True, adaptive=True)
+    assert action.kind == 'hold' and not action.confident and not action.stop
+    assert tracker.pass_streak == 0

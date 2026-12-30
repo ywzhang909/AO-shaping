@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 import time
 
@@ -20,16 +21,19 @@ from ao_shaping.algorithm.signal_processing.offaxis_cuda_solver import (
     citl_precompensate_torch,
     cosine_lr_schedule,
     evaluate_roi_torch,
-    prepare_target_context_from_masks,
     prepare_target_context_torch,
-    separable_gaussian_blur_torch,
     wirtinger_adam_step_inplace,
+)
+from ao_shaping.algorithm.signal_processing.offaxis_shaper_helpers import (
+    build_mask_context_for_roi,
+    quadratic_phase_from_target,
+    shift_phase_by_ccd_delta,
+    smooth_quadratic_phase,
+    update_effective_target_citl_numpy,
 )
 from ao_shaping.utils.image.offaxis_roi import (
     DynamicShapingMetrics,
     TargetSpec,
-    build_mask_target_masks_with_evidence,
-    roi_border_bg_stats,
 )
 from ao_shaping.utils.slm.offaxis_calibration import (
     ENCODING_SCALE,
@@ -39,6 +43,17 @@ from ao_shaping.utils.slm.offaxis_calibration import (
 )
 
 __all__ = ["OffAxisPhysicalShaper"]
+
+#: 在线精校的严格单调提交门槛：候选相关性须比当前模型高出该量才被接受。
+_REFINE_COMMIT_EPS = 0.002
+
+
+@lru_cache(maxsize=1)
+def _panel_carrier(fx: float, fy: float) -> np.ndarray:
+    """缓存最近一次载波，各实例取独立副本。"""
+    xx = np.arange(PANEL_W, dtype=np.float32)[None, :]
+    yy = np.arange(PANEL_H, dtype=np.float32)[:, None]
+    return (2.0 * np.pi * (fx * xx + fy * yy)) % (2.0 * np.pi)
 
 
 class OffAxisPhysicalShaper:
@@ -135,9 +150,14 @@ class OffAxisPhysicalShaper:
         self._inv_n_roi = 1.0 / float(self.eval_h * self.eval_w)
 
         self._gauss_cache: dict[tuple[float, str], tuple[torch.Tensor, torch.Tensor, int]] = {}
-        self._cuda_graphs: dict[int, CUDAGraphPlan] = {}
+        self._cuda_graphs: dict[tuple[int, bool], CUDAGraphPlan] = {}
         self._d_inten_buf = torch.zeros(self.fft_size * self.fft_size, dtype=torch.float32, device=self.device)
         self._d_tv_buf = torch.zeros_like(self.mask_t)
+
+        # 在线残差模型的版本与最近一次精校诊断，供闭环证据关联"哪一版模型参与了求解"。
+        self._bench_model_version = 0
+        self._last_refine_base_corr = float("nan")
+        self._last_refine_skipped = False
 
         self._init_psf_kernel()
         self._init_panel_tensors()
@@ -149,6 +169,7 @@ class OffAxisPhysicalShaper:
 
     @amp_t.setter
     def amp_t(self, value: torch.Tensor) -> None:
+        self._refine_graph = None
         self._amp_base_t = value.to(self.device, dtype=torch.float32)
         self._refresh_amp_eff()
 
@@ -183,6 +204,9 @@ class OffAxisPhysicalShaper:
         self._tilt_xy.zero_()
         self._refresh_aberration_phase()
         self._refresh_amp_eff()
+        self._bench_model_version = 0
+        self._last_refine_base_corr = float("nan")
+        self._last_refine_skipped = False
 
     def _init_psf_kernel(self) -> None:
         if self.psf_sigma_px > 0.3:
@@ -199,8 +223,9 @@ class OffAxisPhysicalShaper:
         self._psf_pad = 0
 
     def _init_panel_tensors(self) -> None:
-        yy, xx = np.mgrid[:PANEL_H, :PANEL_W].astype(np.float32)
-        carrier = (2.0 * np.pi * (self.carrier_fx * xx + self.carrier_fy * yy)) % (2.0 * np.pi)
+        xx = np.arange(PANEL_W, dtype=np.float32)[None, :]
+        yy = np.arange(PANEL_H, dtype=np.float32)[:, None]
+        carrier = _panel_carrier(self.carrier_fx, self.carrier_fy).copy()
         pupil_mask = ((xx - self.pupil_cx) ** 2 + (yy - self.pupil_cy) ** 2) <= (self.pupil_radius**2)
         self.panel_pupil_mask_np = pupil_mask
         self.panel_carrier_t = torch.from_numpy(carrier).to(self.device)
@@ -217,7 +242,8 @@ class OffAxisPhysicalShaper:
         self._px0_l = self._sx0 - self.px0
         self._px1_l = self._sx1 - self.px0
 
-        ys_nz, xs_nz = np.nonzero(pupil_mask)
+        ys_nz = np.flatnonzero(pupil_mask.any(axis=1))
+        xs_nz = np.flatnonzero(pupil_mask.any(axis=0))
         if ys_nz.size > 0:
             self._by0 = max(self._sy0, int(ys_nz.min()))
             self._by1 = min(self._sy1, int(ys_nz.max()) + 1)
@@ -260,6 +286,7 @@ class OffAxisPhysicalShaper:
         )
         self.sample_grid_t = self._fft_idx.sample_grid_t
         self._cuda_graphs.clear()
+        self._refine_graph: tuple[torch.cuda.CUDAGraph, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor] | None = None
 
     def set_spot_shift(self, dx_ccd: float, dy_ccd: float) -> None:
         self.shift_ccd_xy = np.array([float(dx_ccd), float(dy_ccd)], dtype=np.float64)
@@ -288,71 +315,32 @@ class OffAxisPhysicalShaper:
 
     def prepare_mask_context(self, mask: np.ndarray) -> TargetContext:
         """由任意自定义掩膜构建双尺度目标上下文，并透传支持域证据。"""
-        expected = (self.roi_h, self.roi_w)
-        if np.shape(mask) != expected:
-            raise ValueError(f"掩膜尺寸必须与 ROI {expected} 一致，实际为 {np.shape(mask)}")
-        target_np, core_np, evidence, geometry = build_mask_target_masks_with_evidence(mask)
-        return prepare_target_context_from_masks(
-            target_np,
-            core_np,
-            device=self.device,
-            eval_h=self.eval_h,
-            eval_w=self.eval_w,
-            support_evidence=evidence,
-            mask_geometry=geometry,
+        return build_mask_context_for_roi(
+            mask, roi_h=self.roi_h, roi_w=self.roi_w,
+            device=self.device, eval_h=self.eval_h, eval_w=self.eval_w,
         )
 
     def mask_quadratic_init(self, target: np.ndarray) -> torch.Tensor:
         """由目标强度分布二阶矩解析估计初始二次相位（映射到光瞳控制网格）。"""
-        weights = np.asarray(target, dtype=np.float64)
-        expected = (self.roi_h, self.roi_w)
-        if weights.shape != expected:
-            raise ValueError(f"目标掩膜尺寸必须与 ROI {expected} 一致，实际为 {weights.shape}")
-        if not np.isfinite(weights).all():
-            raise ValueError("目标掩膜不得包含非有限值")
-        if (weights < 0.0).any():
-            raise ValueError("目标掩膜不得包含负值")
-        h, w = weights.shape
-        x, y = np.arange(w), np.arange(h)
-        wx, wy = weights.sum(axis=0), weights.sum(axis=1)
-        mass = float(wx.sum())
-        if not np.isfinite(mass) or mass <= 0.0:
-            raise ValueError("目标掩膜总质量必须为有限正值")
-        mx, my = float(wx @ x / mass), float(wy @ y / mass)
-        dx, dy = x - mx, y - my
-        cross = float(np.einsum("ij,i,j->", weights, dy, dx))
-        cov = np.array([[wx @ (dx**2), cross], [cross, wy @ (dy**2)]], dtype=np.float64) / mass
-        values, axes = np.linalg.eigh(self.J_inv @ cov @ self.J_inv.T)
-        # 特征值开方后按主轴旋转得到二次相位矩阵，1/2 系数已折入 2/pupil_radius。
-        q = (axes * np.sqrt(values.clip(min=0.0))) @ axes.T * (2.0 / self.pupil_radius)
-        tx, ty = self.J_inv @ np.array([mx - w / 2.0, my - h / 2.0], dtype=np.float64)
-        xs, ys = self.xn_t * self.pupil_radius, self.yn_t * self.pupil_radius
-        quad = q[0, 0] * xs**2 + 2.0 * q[0, 1] * xs * ys + q[1, 1] * ys**2
-        return (np.pi * (quad + 2.0 * (tx * xs + ty * ys))) * self.mask_t
+        return quadratic_phase_from_target(
+            target, roi_h=self.roi_h, roi_w=self.roi_w,
+            j_inv=self.J_inv, pupil_radius=self.pupil_radius,
+            xn_t=self.xn_t, yn_t=self.yn_t, mask_t=self.mask_t,
+        )
 
     def smooth_quadratic_init(self, spec: TargetSpec) -> torch.Tensor:
-        df_w = self.J_inv @ np.array([spec.half_w_px, 0.0], dtype=np.float64)
-        df_h = self.J_inv @ np.array([0.0, spec.half_h_px], dtype=np.float64)
-        fx_span = float(np.hypot(df_w[0], df_h[0])) * 1.15
-        fy_span = float(np.hypot(df_w[1], df_h[1])) * 1.15
-        df_shift = self.J_inv @ np.array([spec.offset_x_px, spec.offset_y_px], dtype=np.float64)
-        x_slm = self.xn_t * self.pupil_radius
-        y_slm = self.yn_t * self.pupil_radius
-        quad = np.pi * (
-            fx_span / max(self.pupil_radius, 1.0) * (x_slm**2)
-            + fy_span / max(self.pupil_radius, 1.0) * (y_slm**2)
+        return smooth_quadratic_phase(
+            spec, j_inv=self.J_inv, pupil_radius=self.pupil_radius,
+            xn_t=self.xn_t, yn_t=self.yn_t, mask_t=self.mask_t,
         )
-        tilt = 2.0 * np.pi * (float(df_shift[0]) * x_slm + float(df_shift[1]) * y_slm)
-        return ((quad + tilt) * self.mask_t).detach()
 
     def shift_phase_analytically(
         self, ctrl_phase: torch.Tensor, delta_ccd_xy: tuple[float, float]
     ) -> torch.Tensor:
-        df = self.J_inv @ np.array([delta_ccd_xy[0], delta_ccd_xy[1]], dtype=np.float64)
-        x_slm = self.xn_t * self.pupil_radius
-        y_slm = self.yn_t * self.pupil_radius
-        tilt = 2.0 * np.pi * (float(df[0]) * x_slm + float(df[1]) * y_slm)
-        return ((ctrl_phase + tilt) * self.mask_t).detach()
+        return shift_phase_by_ccd_delta(
+            ctrl_phase, delta_ccd_xy, j_inv=self.J_inv, pupil_radius=self.pupil_radius,
+            xn_t=self.xn_t, yn_t=self.yn_t, mask_t=self.mask_t,
+        )
 
     def _step_kwargs(self) -> dict[str, object]:
         return {
@@ -372,8 +360,9 @@ class OffAxisPhysicalShaper:
         }
 
     @torch.no_grad()
-    def _get_or_capture_cuda_graph(self, steps: int, beta1: float, beta2: float) -> CUDAGraphPlan:
-        plan = self._cuda_graphs.get(steps)
+    def _get_or_capture_cuda_graph(self, steps: int, beta1: float, beta2: float, *, residual: bool = False) -> CUDAGraphPlan:
+        key = (steps, residual)
+        plan = self._cuda_graphs.get(key)
         if plan is not None and abs(plan.beta1 - beta1) < 1e-6 and abs(plan.beta2 - beta2) < 1e-6:
             return plan
 
@@ -399,6 +388,7 @@ class OffAxisPhysicalShaper:
                 wirtinger_adam_step_inplace(
                     p=p, m=m, v=v, amp_t=amp_t, supp_f=supp_f, c128_f=c128_f, c128_cnt=c128_cnt,
                     aberr=aberr, amp_eff=amp_eff, d_inten=d_inten, d_tv=d_tv,
+                    residual_target=amp_t if residual else None,
                     lr_scalar=lr_vec[s_i - 1], step_i=s_i, beta1=beta1, beta2=beta2, **common,  # type: ignore[arg-type]
                 )
         torch.cuda.current_stream(device=dev).wait_stream(side_stream)
@@ -412,6 +402,7 @@ class OffAxisPhysicalShaper:
                 wirtinger_adam_step_inplace(
                     p=p, m=m, v=v, amp_t=amp_t, supp_f=supp_f, c128_f=c128_f, c128_cnt=c128_cnt,
                     aberr=aberr, amp_eff=amp_eff, d_inten=d_inten, d_tv=d_tv,
+                    residual_target=amp_t if residual else None,
                     lr_scalar=lr_vec[s_i - 1], step_i=s_i, beta1=beta1, beta2=beta2, **common,  # type: ignore[arg-type]
                 )
             p.mul_(self.mask_t)
@@ -421,8 +412,68 @@ class OffAxisPhysicalShaper:
             c128_f=c128_f, c128_cnt=c128_cnt, lr_vec=lr_vec, aberr=aberr, amp_eff=amp_eff,
             d_inten=d_inten, d_tv=d_tv, beta1=beta1, beta2=beta2,
         )
-        self._cuda_graphs[steps] = plan
+        self._cuda_graphs[key] = plan
         return plan
+
+    @torch.no_grad()
+    def solve_feedback_residual(
+        self, ctx: TargetContext, phase: torch.Tensor, excess: torch.Tensor, *, steps: int, lr: float,
+    ) -> torch.Tensor:
+        """在最新精校模型上只预测强度增量，绝对强度锚定到上一帧。"""
+        size = (self.eval_h, self.eval_w)
+        desired = ctx.target_t
+        geometry = ctx.mask_geometry
+        if geometry is not None and geometry.holes:
+            # 仅在求解时压低封闭孔中的模糊目标，并额外扣除一次孔内实测强度。
+            # 在降采样前处理边界，保留原始评价目标与精校输入。
+            labels = [hole["index"] for hole in geometry.holes]
+            hole_mask = torch.as_tensor(
+                np.isin(geometry.background_labels, labels), device=excess.device
+            )
+            desired = desired.masked_fill(hole_mask, 0)
+            excess = excess + excess * hole_mask
+        measured = F.interpolate(
+            excess.detach()[None, None], size=size, mode="bilinear", align_corners=False
+        )[0, 0]
+        target = F.interpolate(desired[None, None], size=size, mode="area")[0, 0]
+        measured = measured / measured.sum().clamp_min(1e-12)
+        target = target / target.sum().clamp_min(1e-12)
+        p = phase.detach().clone()
+        pred = self.forward_roi_128(p)
+        # 目标锐边经 PSF 后的核心通量低于锐目标本身；把实测与目标的核心通量对齐到
+        # 当前模型预测，残差只驱动核心形状改善而不再追逐模型达不到的通量台阶。
+        core = ctx.core_128_f_t
+        flux = (pred * core).sum()
+        measured = measured * (flux / (measured * core).sum().clamp_min(1e-12))
+        target = target * (flux / (target * core).sum().clamp_min(1e-12))
+        residual_target = target + pred - measured
+        if self.use_cuda_graph and self.device.type == "cuda":
+            plan = self._get_or_capture_cuda_graph(steps, 0.8, 0.95, residual=True)
+            # 图只缓存执行结构；每帧重装相位、精校模型和带符号的目标强度。
+            plan.p.copy_(p)
+            plan.amp_t.copy_(residual_target)
+            plan.c128_f.copy_(ctx.core_128_f_t)
+            plan.aberr.copy_(self._aberration_phase_t)
+            plan.amp_eff.copy_(self._amp_eff_t)
+            plan.lr_vec.copy_(torch.linspace(lr, lr * (0.1 + 0.9 / steps), steps, device=self.device))
+            plan.graph.replay()
+            torch.cuda.synchronize(self.device)
+            return plan.p.clone()
+        momentum = torch.zeros_like(p)
+        variance = torch.zeros_like(p)
+        common = self._step_kwargs()
+        for step in range(steps):
+            wirtinger_adam_step_inplace(
+                p=p, m=momentum, v=variance, amp_t=ctx.amp_d_t, supp_f=ctx.support_f_t,
+                c128_f=ctx.core_128_f_t, c128_cnt=ctx.core_128_count_t,
+                aberr=self._aberration_phase_t, amp_eff=self._amp_eff_t,
+                d_inten=self._d_inten_buf, d_tv=self._d_tv_buf,
+                lr_scalar=lr * (1.0 - 0.9 * step / steps), step_i=step + 1,
+                beta1=0.8, beta2=0.95, residual_target=residual_target, **common,
+            )
+        if self.device.type == "cuda":
+            torch.cuda.synchronize(self.device)
+        return p
 
     @torch.no_grad()
     def optimize_phase(
@@ -569,29 +620,11 @@ class OffAxisPhysicalShaper:
         smooth_sigma: float = 3.0,
     ) -> np.ndarray:
         """兼容 NumPy 数组调用的 CITL 乘性负反馈更新入口。"""
-        bg, _ = roi_border_bg_stats(measured_roi_frame)
-        with torch.no_grad():
-            excess_t = torch.clamp_min(
-                torch.from_numpy(measured_roi_frame.astype(np.float32)).to(self.device) - float(bg),
-                0.0,
-            )
-            meas_t = separable_gaussian_blur_torch(excess_t, smooth_sigma, self._gauss_cache)
-            des_t = torch.from_numpy(np.asarray(desired_target, dtype=np.float32)).to(self.device)
-            eff_t = torch.from_numpy(np.asarray(eff_target, dtype=np.float32)).to(self.device)
-            supp = des_t >= (0.15 * float(des_t.max().item()))
-            m_sum = float(meas_t[supp].sum().item())
-            d_sum = float(des_t[supp].sum().item())
-            if m_sum <= 1e-6:
-                return eff_target.copy()
-            meas_scaled = meas_t * (d_sum / m_sum)
-            amp_d = torch.sqrt(torch.clamp_min(des_t, 0.0))
-            amp_m = torch.sqrt(torch.clamp_min(meas_scaled, 0.0))
-            eps = 0.12 * float(amp_d.max().item())
-            ratio = torch.clamp((amp_d + eps) / (amp_m + eps), 0.55, 1.80)
-            amp_eff = torch.sqrt(torch.clamp_min(eff_t, 0.0))
-            amp_new = torch.where(supp, amp_eff * (ratio**float(gain)), 0.75 * amp_eff)
-            inten_new = torch.clamp_min(amp_new, 0.0).square()
-            return (inten_new / (inten_new.sum() + 1e-12)).cpu().numpy().astype(np.float32)
+        return update_effective_target_citl_numpy(
+            eff_target, desired_target, measured_roi_frame,
+            device=self.device, gain=gain, smooth_sigma=smooth_sigma,
+            kernel_cache=self._gauss_cache,
+        )
 
     @torch.no_grad()
     def refine_bench_model_online(
@@ -602,8 +635,15 @@ class OffAxisPhysicalShaper:
         steps: int = 8,
         lr_aberr: float = 0.06,
         lr_tilt: float = 0.04,
+        base_pred: torch.Tensor | None = None,
     ) -> tuple[bool, float]:
-        """无 Autograd 7 维在线物理残差辨识（5 项 Zernike + 2 项照明倾斜），严格单调相关性提交。"""
+        """无 Autograd 7 维在线物理残差辨识（5 项 Zernike + 2 项照明倾斜），严格单调相关性提交。
+
+        ``base_pred`` 是调用方在采集窗口内预取的本相位模型预测；形状不符时忽略并自算，
+        避免把别的相位/尺寸的预测当成当前基线。
+        """
+        self._last_refine_base_corr = float("nan")
+        self._last_refine_skipped = False
         meas_128 = F.interpolate(excess_t[None, None], size=(self.eval_h, self.eval_w), mode="area")[0, 0]
         m_sum = float(meas_128.sum().item())
         if m_sum <= 1e-6:
@@ -617,13 +657,72 @@ class OffAxisPhysicalShaper:
 
         def _corr(pred_t: torch.Tensor) -> float:
             xm = pred_t - pred_t.mean()
-            return float((xm * ym).sum().item() / (float(xm.norm().item()) * y_norm + 1e-12))
+            vals = torch.stack(((xm * ym).sum(), xm.norm())).tolist()
+            return float(vals[0] / (float(vals[1]) * y_norm + 1e-12))
 
         p_ctrl = ctrl_phase.detach().to(self.device, dtype=torch.float32)
-        base_corr = _corr(self.forward_roi_128(p_ctrl))
+        reuse = base_pred is not None and tuple(base_pred.shape) == (self.eval_h, self.eval_w)
+        pred_t = base_pred.to(self.device, dtype=torch.float32) if reuse else None
+        base_corr = _corr(pred_t if pred_t is not None else self.forward_roi_128(p_ctrl))
+        self._last_refine_base_corr = base_corr
+        self._last_refine_skipped = False
+        # 提交规则要求 new_corr > base_corr + 门槛，故 1 - base_corr <= 门槛 时候选再多也只能
+        # 达到门槛以内、必然被拒绝；跳过与跑完 8 步严格等价，只是省掉注定作废的计算。
+        if 1.0 - base_corr <= _REFINE_COMMIT_EPS:
+            self._last_refine_skipped = True
+            return False, 0.0
 
-        c_cand = self._aberration_coeffs.clone()
-        t_cand = self._tilt_xy.clone()
+        if self._refine_graph is not None and (steps, lr_aberr, lr_tilt) == (8, 0.06, 0.04):
+            graph, phase_buf, amplitude_buf, c_buf, t_buf = self._refine_graph
+            phase_buf.copy_(p_ctrl)
+            amplitude_buf.copy_(amp_m)
+            c_buf.copy_(self._aberration_coeffs)
+            t_buf.copy_(self._tilt_xy)
+            graph.replay()
+            c_cand, t_cand = c_buf.clone(), t_buf.clone()
+        else:
+            c_cand = self._aberration_coeffs.clone()
+            t_cand = self._tilt_xy.clone()
+            self._refine_steps(p_ctrl, amp_m, c_cand, t_cand, steps, lr_aberr, lr_tilt)
+
+        old_c = self._aberration_coeffs.clone()
+        old_t = self._tilt_xy.clone()
+        self._aberration_coeffs = c_cand
+        self._tilt_xy = t_cand
+        self._refresh_aberration_phase()
+        self._refresh_amp_eff()
+        new_corr = _corr(self.forward_roi_128(p_ctrl))
+        if new_corr > base_corr + _REFINE_COMMIT_EPS:
+            self._bench_model_version += 1
+            return True, new_corr - base_corr
+
+        self._aberration_coeffs = old_c
+        self._tilt_xy = old_t
+        self._refresh_aberration_phase()
+        self._refresh_amp_eff()
+        return False, 0.0
+
+    @torch.no_grad()
+    def prepare_feedback_graphs(self, steps: int) -> None:
+        """只记录算子结构；采集完成前不更新模型或求解下一相位。"""
+        if not self.use_cuda_graph or self.device.type != "cuda":
+            return
+        self._get_or_capture_cuda_graph(steps, 0.8, 0.95, residual=True)
+        if self._refine_graph is not None:
+            return
+        phase = torch.zeros_like(self.mask_t)
+        amp = torch.zeros((self.eval_h, self.eval_w), device=self.device)
+        coeff = torch.zeros_like(self._aberration_coeffs)
+        tilt = torch.zeros_like(self._tilt_xy)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            self._refine_steps(phase, amp, coeff, tilt, 8, 0.06, 0.04, capture=True)
+        self._refine_graph = graph, phase, amp, coeff, tilt
+
+    def _refine_steps(
+        self, p_ctrl: torch.Tensor, amp_m: torch.Tensor, c_cand: torch.Tensor,
+        t_cand: torch.Tensor, steps: int, lr_aberr: float, lr_tilt: float, *, capture: bool = False,
+    ) -> None:
         idx = self._fft_idx
         n_fft = self.fft_size
         mask = self.mask_t
@@ -672,31 +771,25 @@ class OffAxisPhysicalShaper:
 
             g_phi = (field.real * g_field.imag - field.imag * g_field.real) * mask
             grad_c = (self._zernike_basis_t * g_phi[None]).sum(dim=(1, 2))
-            c_norm = float(grad_c.norm().item())
-            if c_norm > 1e-8:
-                c_cand = torch.clamp(c_cand - lr_aberr * (grad_c / max(c_norm, 1.0)), -1.2, 1.2)
+            if capture:
+                c_norm = grad_c.norm()
+                next_c = torch.clamp(c_cand - lr_aberr * (grad_c / c_norm.clamp_min(1.0)), -1.2, 1.2)
+                c_cand.copy_(torch.where(c_norm > 1e-8, next_c, c_cand))
+            else:
+                norm = float(grad_c.norm().item())
+                if norm > 1e-8:
+                    c_cand.copy_(torch.clamp(c_cand - lr_aberr * (grad_c / max(norm, 1.0)), -1.2, 1.2))
 
             g_amp_eff = (torch.cos(total_p) * g_field.real + torch.sin(total_p) * g_field.imag) * mask
             dot_a = (g_amp_eff * amp_eff).sum()
             g_raw_amp = (g_amp_eff - dot_a * amp_eff) / raw_norm
             g_mod = g_raw_amp * self._amp_base_t
             grad_t = torch.stack(((g_mod * self.xn_t).sum(), (g_mod * self.yn_t).sum()))
-            t_norm = float(grad_t.norm().item())
-            if t_norm > 1e-8:
-                t_cand = torch.clamp(t_cand - lr_tilt * (grad_t / max(t_norm, 1.0)), -0.45, 0.45)
-
-        old_c = self._aberration_coeffs.clone()
-        old_t = self._tilt_xy.clone()
-        self._aberration_coeffs = c_cand
-        self._tilt_xy = t_cand
-        self._refresh_aberration_phase()
-        self._refresh_amp_eff()
-        new_corr = _corr(self.forward_roi_128(p_ctrl))
-        if new_corr > base_corr + 0.002:
-            return True, new_corr - base_corr
-
-        self._aberration_coeffs = old_c
-        self._tilt_xy = old_t
-        self._refresh_aberration_phase()
-        self._refresh_amp_eff()
-        return False, 0.0
+            if capture:
+                t_norm = grad_t.norm()
+                next_t = torch.clamp(t_cand - lr_tilt * (grad_t / t_norm.clamp_min(1.0)), -0.45, 0.45)
+                t_cand.copy_(torch.where(t_norm > 1e-8, next_t, t_cand))
+            else:
+                norm = float(grad_t.norm().item())
+                if norm > 1e-8:
+                    t_cand.copy_(torch.clamp(t_cand - lr_tilt * (grad_t / max(norm, 1.0)), -0.45, 0.45))

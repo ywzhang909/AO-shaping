@@ -288,4 +288,4 @@ class SessionHardwareBench(HardwareBench):   # 复用页 3 硬件实现，不改
    **2026-12-01 补**：`control_grid` 默认只服务于「历史基线逐位不变」。**新会话一律
    `command_panel_layout="center_padded"`**，并把该字段、命令网格尺寸与原子数组哈希写进
    采集记录与检查点。统一口径见
-   [unified_measurement_standard.md](../beam_shaping/unified_measurement_standard.md) §2.1。
+   [unified_measurement_standard.md](../../../../docs/beam_shaping/unified_measurement_standard.md) §2.1。

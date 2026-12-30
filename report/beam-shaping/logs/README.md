@@ -6,6 +6,7 @@
 
 - `daily/`（32 份）——按日的过程记录：当日进展、调试轨迹、实验现象、阶段性备忘；含按时序整理的文献与优化建议、能量利用率专项的过程记录。
 - [plans/](plans/)（51份）——实验计划、预注册与任务书草稿，反映计划阶段的意图，不代表执行结果。参见[#267光瞳中心刀口复测v6离线设计筛查](plans/issue267_pupil_centre_knife_recheck_v6_offline_design_20261221.md)。
+- `archive/`（4 份）——历史记录与已冻结/已结项过程材料：含 2026-12-31 自 `docs/dev/` 迁入的[持续整形实现契约](archive/continuous_shaping_contract_20261128.md)与[帧稳定性冻结预登记](archive/frame_stability_criterion_frozen_20261203.md)。归档含义是该文档不再作为现行计划推进，其内容仍属过程记录。
 
 复测入口：[任意掩膜一秒闭环复测协议](plans/issue000_dynamic_closed_loop_shaping_plan_20261223.md#任意掩膜一秒闭环复测协议)（2026-12-28补充，待恢复准入）。
 

@@ -289,6 +289,11 @@ class WSOPMPCSession:
         self.shaper.set_spot_shift(dx, dy)
         self.shaper.reset_online_bench_model()
         self._shape_cache.clear()
+        # 对准会重建采样网格并清空图。仅在精校启用且实际支持 CUDA Graph 时准备。
+        if self.config.online_model_refine and self.shaper.use_cuda_graph:
+            prepare = getattr(self.shaper, "prepare_feedback_graphs", None)
+            if prepare is not None:
+                prepare(self.config.refine_steps)
         return dx, dy
 
     def _cache_shape_solution(

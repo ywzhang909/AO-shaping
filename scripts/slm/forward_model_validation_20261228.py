@@ -28,6 +28,7 @@ from ao_shaping.algorithm.signal_processing.differentiable_defocus_uniformity im
     FrozenDefocusForward,
     FrozenDefocusParameters,
 )
+from ao_shaping.algorithm.signal_processing.forward_residual_layers import ZeroOrderLayer
 from ao_shaping.algorithm.signal_processing.multishape_objective import image_metrics
 from ao_shaping.utils.wavefront.pupil_gate import PupilGate
 from scripts.slm.mil_transfer_frozen_gate_20261222 import (
@@ -82,6 +83,9 @@ def load_checkpoint(path: Path) -> tuple[FrozenDefocusParameters, dict[str, Any]
         "defocus_diopter": float(raw.get("defocus_diopter", 0.0)),
         "sigma_ccd_px": float(raw.get("sigma_ccd_px", 0.0)),
     }
+    if "zero_order" in raw:
+        meta["zero_order"] = raw["zero_order"]
+        meta["psf_sigma_ccd_px"] = list(params.blaze_sigma_actual_ccd_px)
     return params, meta
 
 
@@ -214,9 +218,10 @@ def _build_forward(
     params: FrozenDefocusParameters,
     xy: np.ndarray,
     device: str,
+    sigma: tuple[float, float] = DEFAULT_PSF_SIGMA,
 ) -> FrozenDefocusForward:
     if variant == "bench_gate_psf":
-        gated, _ = _psf_aware_params(params, xy, DEFAULT_PSF_SIGMA)
+        gated, _ = _psf_aware_params(params, xy, sigma)
         gate = PupilGate(centre_xy_px=PUPIL_CENTRE, radius_px=DEFAULT_GATE_RADIUS)
         return FrozenDefocusForward(
             gated, xy, device=device, pupil_gate=gate, amplitude_gate=gate
@@ -307,11 +312,20 @@ def run_validation(
                 list(DEFAULT_PSF_SIGMA) if variant == "bench_gate_psf" else None
             ),
         }
+        residual = variant == "bench_gate_psf" and "zero_order" in ckpt_meta
+        sigma = params.blaze_sigma_actual_ccd_px if residual else DEFAULT_PSF_SIGMA
+        if residual:
+            meta.update(psf_sigma_ccd_px=list(sigma), zero_order=ckpt_meta["zero_order"],
+                        description="双门控、拟合PSF与零级补偿")
         for shape in SHAPES:
-            forward = _build_forward(variant, params, baselines[shape].camera_xy, device)
+            xy = baselines[shape].camera_xy
+            forward = _build_forward(variant, params, xy, device, sigma)
             predictions[variant][shape] = _predict(
                 forward, plates[shape]["grid"], exposure_ms, device
             )
+            if residual:
+                layer = ZeroOrderLayer(**ckpt_meta["zero_order"])
+                predictions[variant][shape] += layer.pattern(xy, exposure_ms)
         variant_meta[variant] = meta
 
     # 锚点只取 anchor_shape 的前 anchor_frames 帧；其余全部留出。

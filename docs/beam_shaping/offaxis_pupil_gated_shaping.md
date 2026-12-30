@@ -201,7 +201,7 @@ $env:PYTHONPATH='src;libs;.'
 - 综合裁定：[2026-12-25 结题报告](../../report/shape_trials/shaping_conclusion_20261225/README.md)（含离线路线对照与台架阻塞结论）
 
 - 评价口径：[整形测量与验收统一口径](unified_measurement_standard.md)、[帧稳定性与效应判据](frame_stability_criterion.md)
-- 代码登记：[`dev/module_inventory.md`](../dev/module_inventory.md)、[`dev/continuous_shaping_contract_20261128.md`](../dev/continuous_shaping_contract_20261128.md)
+- 代码登记：[`dev/module_inventory.md`](../dev/module_inventory.md)、[`continuous_shaping_contract_20261128.md`](../../report/beam-shaping/logs/archive/continuous_shaping_contract_20261128.md)（已归档过程记录）
 - 界面登记：[`gui.md`](../gui.md)
 - 放行条件：[`dev/plans/ROADMAP.md`](../dev/plans/ROADMAP.md)、[分阶段预注册计划](../../report/beam-shaping/logs/plans/issue000_dynamic_closed_loop_shaping_plan_20261223.md)
 - 设备纪律：[`dev/hardware_discipline.md`](../dev/hardware_discipline.md)；离线回放门禁：[`../../libs/skills/ao-offline-replay-gates/SKILL.md`](../../libs/skills/ao-offline-replay-gates/SKILL.md)

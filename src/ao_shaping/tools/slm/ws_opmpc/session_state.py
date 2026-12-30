@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import torch
 
-from ao_shaping.utils.image.offaxis_roi import DynamicShapingMetrics, TargetSpec
+from ao_shaping.algorithm.signal_processing.offaxis_cuda_solver import TargetContext
+
+from ao_shaping.utils.image.offaxis_roi import (
+    TargetChangeKind,
+    DynamicShapingMetrics,
+    TargetSpec,
+)
 
 
 @dataclass(frozen=True)
@@ -24,6 +31,7 @@ class DynamicShapingEvent:
     compose_ms: float = 0.0
     exposure_ms: float = 0.0
     message: str = ""
+    target_change: TargetChangeKind | None = None
     target_preview: np.ndarray | None = None
     measured_preview: np.ndarray | None = None
     phase_preview: np.ndarray | None = None
@@ -37,6 +45,7 @@ class CachedShapeSolution:
     phase_t: torch.Tensor
     eff_target_t: torch.Tensor
     metrics: DynamicShapingMetrics
+    core_ctx: TargetContext | None = None
 
 
 def shift_eff_target_2d(eff_t: torch.Tensor, dx_px: float, dy_px: float) -> torch.Tensor:

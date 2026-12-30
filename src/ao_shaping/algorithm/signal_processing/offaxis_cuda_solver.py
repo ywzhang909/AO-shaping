@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import math
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -81,6 +82,26 @@ class TargetContext:
     support_evidence: dict[str, Any] | None = None
     target_version: str = ""
     mask_geometry: MaskGeometry | None = None
+    core_128_count: float | None = None
+
+    def clone(self) -> "TargetContext":
+        """复制上下文，避免缓存与当前轮次共享可变张量/数组缓冲。"""
+        return replace(
+            self,
+            target_np=self.target_np.copy(),
+            core_np=self.core_np.copy(),
+            target_t=self.target_t.clone(),
+            core_f_t=self.core_f_t.clone(),
+            core_count_t=self.core_count_t.clone(),
+            support_f_t=self.support_f_t.clone(),
+            t_centered_t=self.t_centered_t.clone(),
+            amp_d_t=self.amp_d_t.clone(),
+            core_128_f_t=self.core_128_f_t.clone(),
+            core_128_count_t=self.core_128_count_t.clone(),
+            target_preview=self.target_preview.copy(),
+            support_evidence=deepcopy(self.support_evidence),
+            mask_geometry=deepcopy(self.mask_geometry),
+        )
 
 
 @dataclass
@@ -234,6 +255,7 @@ def wirtinger_adam_step_inplace(
     step_i: int,
     beta1: float,
     beta2: float,
+    residual_target: torch.Tensor | None = None,
 ) -> None:
     """单步精确解析 Wirtinger 梯度 + 原地 Adam 更新（数值等价 Autograd，完全兼容 CUDA Graph）。"""
     total_p = (p + aberr) * mask
@@ -253,17 +275,21 @@ def wirtinger_adam_step_inplace(
     s_roi = roi_blur.sum() + 1e-12
     pred = roi_blur / s_roi
 
-    amp_p = torch.sqrt(pred + 1e-12)
-    g_pred = (2.0e4 * inv_n_roi) * (amp_p - amp_t) / amp_p
-    ee = (pred * supp_f).sum()
-    g_pred = g_pred + (-3.0 * (1.0 - ee)) * supp_f
+    if residual_target is not None:
+        # ||sqrt(W) (I(p) - [D - M + I(p_prev)])||²，W在核心区为3，其他为1。
+        g_pred = 2.0 * (1.0 + 2.0 * c128_f) * (pred - residual_target)
+    else:
+        amp_p = torch.sqrt(pred + 1e-12)
+        g_pred = (2.0e4 * inv_n_roi) * (amp_p - amp_t) / amp_p
+        ee = (pred * supp_f).sum()
+        g_pred = g_pred + (-3.0 * (1.0 - ee)) * supp_f
 
-    c_mean = (pred * c128_f).sum() / c128_cnt
-    diff_c = pred - c_mean
-    c_var = (diff_c.square() * c128_f).sum() / c128_cnt
-    c_std = torch.sqrt(c_var + 1e-12)
-    denom_c = c_mean + 1e-9
-    g_pred = g_pred + (0.35 / c128_cnt) * (diff_c / (denom_c * c_std) - c_std / (denom_c * denom_c)) * c128_f
+        c_mean = (pred * c128_f).sum() / c128_cnt
+        diff_c = pred - c_mean
+        c_var = (diff_c.square() * c128_f).sum() / c128_cnt
+        c_std = torch.sqrt(c_var + 1e-12)
+        denom_c = c_mean + 1e-9
+        g_pred = g_pred + (0.35 / c128_cnt) * (diff_c / (denom_c * c_std) - c_std / (denom_c * denom_c)) * c128_f
 
     g_roi_blur = (g_pred - (g_pred * pred).sum()) / s_roi
     g_roi_raw = (
@@ -281,6 +307,13 @@ def wirtinger_adam_step_inplace(
     g_spec = spec * (2.0 * d_inten.view(fft_size, fft_size))
     g_field = torch.fft.ifft2(g_spec, norm="ortho")[:ctrl_grid, :ctrl_grid]
     g_p = (field.real * g_field.imag - field.imag * g_field.real) * mask
+
+    if residual_target is not None:
+        # 残差分支使用无偏置校正的矩估计，不叠加开环TV项。
+        m.lerp_(g_p, 1.0 - beta1)
+        v.mul_(beta2).addcmul_(g_p, g_p, value=1.0 - beta2)
+        p.sub_(lr_scalar * m / (v.sqrt() + 1e-14))
+        return
 
     d_tv.zero_()
     gx = (4e-3 * inv_n_dx) * (p[:, 1:] - p[:, :-1]) * mask_dx
@@ -370,16 +403,26 @@ def prepare_target_context_from_masks(
     t_max = float(target_t.max().item())
     support_f_t = (target_t >= (0.15 * t_max)).to(torch.float32)
     t_centered_t = target_t - target_t.mean()
-    t_centered_norm = float(t_centered_t.norm().item())
-    t_norm = float(target_t.norm().item())
-    d_sum_support = float((target_t * support_f_t).sum().item())
     amp_d_t = torch.sqrt(torch.clamp_min(target_t, 0.0))
-    eps_d = 0.12 * float(amp_d_t.max().item())
     c128_f = (
         F.interpolate(core_f_t[None, None], size=(eval_h_int, eval_w_int), mode="nearest")[0, 0]
         > 0.5
     ).to(torch.float32)
     c128_cnt = c128_f.sum().clamp_min(1.0)
+    scalar_vals = torch.stack(
+        (
+            t_centered_t.norm(),
+            target_t.norm(),
+            (target_t * support_f_t).sum(),
+            amp_d_t.max(),
+            c128_cnt,
+        )
+    ).tolist()
+    t_centered_norm = float(scalar_vals[0])
+    t_norm = float(scalar_vals[1])
+    d_sum_support = float(scalar_vals[2])
+    eps_d = 0.12 * float(scalar_vals[3])
+    core_128_count = float(scalar_vals[4])
     t_prev = F.interpolate(
         target_t[None, None], size=(eval_h_int, eval_w_int), mode="area"
     )[0, 0].cpu().numpy()
@@ -403,6 +446,7 @@ def prepare_target_context_from_masks(
         support_evidence=support_evidence,
         target_version=target_version,
         mask_geometry=mask_geometry,
+        core_128_count=core_128_count,
     )
 
 
@@ -415,7 +459,11 @@ def evaluate_roi_torch(
     need_preview: bool = True,
 ) -> tuple[DynamicShapingMetrics, torch.Tensor, np.ndarray | None]:
     """单次 H2D 传输同时完成台基估计、全部主判据与 128×128 预览下采样。"""
-    fr_t = torch.from_numpy(np.asarray(frame_u16, dtype=np.int32)).to(device, dtype=torch.float32)
+    frame_arr = np.asarray(frame_u16)
+    if frame_arr.dtype == np.uint16 and frame_arr.flags.c_contiguous:
+        fr_t = torch.from_numpy(frame_arr).to(device).to(torch.float32)
+    else:
+        fr_t = torch.from_numpy(np.asarray(frame_u16, dtype=np.int32)).to(device, dtype=torch.float32)
     h, w = fr_t.shape
     b = min(32, h // 6, w // 6)
     ring = torch.cat(
@@ -428,30 +476,51 @@ def evaluate_roi_torch(
     )
     bg_t = torch.median(ring)
     mad_t = torch.median(torch.abs(ring - bg_t))
-    bg = float(bg_t.item())
-    sigma = float(max(1.4826 * float(mad_t.item()), 0.5))
 
     excess_t = torch.clamp_min(fr_t - bg_t, 0.0)
-    total_ex = float(excess_t.sum().item())
-    box_ex = float((excess_t * ctx.support_f_t).sum().item())
-    ee_window = box_ex / max(total_ex, 1e-9)
+    total_ex_t = excess_t.sum()
+    box_ex_t = (excess_t * ctx.support_f_t).sum()
 
     xm = excess_t - excess_t.mean()
-    denom = float(xm.norm().item()) * ctx.t_centered_norm
-    pearson = float((xm * ctx.t_centered_t).sum().item() / denom) if denom > 1e-12 else 0.0
+    xm_norm_t = xm.norm()
+    dot_t = (xm * ctx.t_centered_t).sum()
 
     core_mean_t = (excess_t * ctx.core_f_t).sum() / ctx.core_count_t
     core_var_t = ((excess_t - core_mean_t).square() * ctx.core_f_t).sum() / ctx.core_count_t
-    core_mean = float(core_mean_t.item())
-    core_std = float(torch.sqrt(torch.clamp_min(core_var_t, 0.0)).item())
+    core_std_t = torch.sqrt(torch.clamp_min(core_var_t, 0.0))
+
+    peak_t = fr_t.max()
+    sat_t = (fr_t >= float(FULL_SCALE)).sum().to(torch.float32)
+    scalar_vals = torch.stack(
+        (
+            bg_t,
+            mad_t,
+            total_ex_t,
+            box_ex_t,
+            xm_norm_t,
+            dot_t,
+            core_mean_t,
+            core_std_t,
+            peak_t,
+            sat_t,
+        )
+    ).tolist()
+    bg = float(scalar_vals[0])
+    sigma = float(max(1.4826 * float(scalar_vals[1]), 0.5))
+    total_ex = float(scalar_vals[2])
+    box_ex = float(scalar_vals[3])
+    ee_window = box_ex / max(total_ex, 1e-9)
+    denom = float(scalar_vals[4]) * ctx.t_centered_norm
+    pearson = float(scalar_vals[5] / denom) if denom > 1e-12 else 0.0
+    core_mean = float(scalar_vals[6])
+    core_std = float(scalar_vals[7])
     core_cv = core_std / core_mean if core_mean > 1e-6 else 99.0
     roi_snr = core_mean / max(sigma, 0.5)
+    peak = float(scalar_vals[8])
+    sat_px = int(scalar_vals[9])
 
     e_norm = excess_t / max(total_ex, 1e-9)
     rel_l2 = float((e_norm - ctx.target_t).norm().item() / max(ctx.t_norm, 1e-12))
-
-    peak = float(fr_t.max().item())
-    sat_px = int((fr_t >= float(FULL_SCALE)).sum().item())
 
     preview: np.ndarray | None = None
     if need_preview:

@@ -63,9 +63,9 @@ python -m ao_shaping.tools.slm.calibration.diffraction_efficiency movable-light 
 7. 「不可判定」是一等结果（`available=false`/`verdict=undecidable`+中文 reason），不得插值/换分母凑数。
 
 ## 7. 参考
-- 登记原件（I1–I19）：`docs/dev/unified_shaping_measurement_standard_20261201.md`（2026-12-20 已迁出本树）
+- 登记原件（I1–I19）：`../../report/device-calibration/logs/archive/unified_shaping_measurement_standard_20261201.md`（2026-12-20 已迁出本树）
 - 复核来源：`report/shape_trials/forward_model_review_20261201/forward_model_review_20261201.md`
-- 几何契约：`../dev/continuous_shaping_contract_20261128.md` §10.9；术语：`docs/terminology_glossary.md` §1.7
+- 几何契约：`../../report/beam-shaping/logs/archive/continuous_shaping_contract_20261128.md` §10.9；术语：`docs/terminology_glossary.md` §1.7
 - **离轴（+1 级 ROI）指标族**：见 [离轴光瞳门控整形规范](offaxis_pupil_gated_shaping.md) §4（`target_pearson_roi`、`core_cv_bgsub`、`EE_window`、核心信噪比）。该族分母是「ROI 内扣 32 px 边框台基后的超额能量」，与本文 §2 的三分母（`F0`/`M0`/`S0`）和 §3 的 A/B/C 三段**不是同一套分母**，禁止同表混用或跨族换算。
 - 可照做 skill：`shaping-measurement-discipline`、`ao-diffraction-efficiency`
 - **面型整平（另一套口径）**：[SLM 面型闭环整平与一键复原](../slm/slm_flatness_correction.md) 用 WFS 内部参考测 SLM+光路静态面型，RMS/PV 与本文 §2 的三分母、§3 的 A/B/C 三段均不可互换。

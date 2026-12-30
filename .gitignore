@@ -257,3 +257,4 @@ tests/ao_shaping/gui/mosquito_tracker*
 
 # 论文插图草稿属于机器本地工作区；定稿图归入 report/<领域>/.../figures/。
 /figures/
+.slim/deepwork/

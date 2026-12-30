@@ -17,6 +17,7 @@ _WS_OPMPC_MODULES = (
     SRC / "utils/slm/offaxis_calibration.py",
     SRC / "algorithm/signal_processing/offaxis_cuda_solver.py",
     SRC / "algorithm/signal_processing/offaxis_physical_shaper.py",
+    SRC / "algorithm/signal_processing/offaxis_shaper_helpers.py",
     SRC / "tools/slm/ws_opmpc/__init__.py",
     SRC / "tools/slm/ws_opmpc/bench.py",
     SRC / "tools/slm/ws_opmpc/session.py",
@@ -81,6 +82,7 @@ def test_algorithm_operators_have_zero_hardware_and_zero_gui_imports() -> None:
     for mod in (
         SRC / "algorithm/signal_processing/offaxis_cuda_solver.py",
         SRC / "algorithm/signal_processing/offaxis_physical_shaper.py",
+        SRC / "algorithm/signal_processing/offaxis_shaper_helpers.py",
     ):
         imps = _all_imports(mod)
         bad = [m for m in imps if m.startswith(forbidden_prefixes)]

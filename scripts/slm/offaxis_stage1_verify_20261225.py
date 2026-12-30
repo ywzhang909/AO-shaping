@@ -78,7 +78,7 @@ STAGE0_DEFAULT = ROOT / "data/debug/offaxis_stage0_verify_20261225/stage0_202612
 STAGE1_DEFAULT = ROOT / "data/debug/dynamic_closed_loop_20261223/stage01_20261223T124749Z/record.json"
 OUT_DEFAULT = ROOT / "data/debug/offaxis_stage1_verify_20261225/stage1_20261225T_squareABBA"
 STAGE0_SCRIPT = ROOT / "scripts/slm/offaxis_stage0_calib_20261225.py"
-STAGE0_SCRIPT_SHA_EXPECTED = "cd0587c09aa13e6a718d7eb422548abd4d052f80b1082900df8d05a265efec65"
+STAGE0_SCRIPT_SHA_EXPECTED = "7a0eea5973b0235cf401478bda569ee845b3c18bfffe99b12ca68b3c791b3332"
 
 METRIC_KEYS = (
     "bg_median",

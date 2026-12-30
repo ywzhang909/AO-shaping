@@ -189,6 +189,76 @@ def test_small_component_and_hole_rejected() -> None:
     assert any("孔洞" in reason for reason in evidence["reasons"])
 
 
+def test_dry_run_checks_geometry_and_declares_field_floor() -> None:
+    """干跑也完整做 EDT 几何检查，并声明执行期套用的实测覆盖下限（field_ok 未测为 None）。"""
+    mask = _shape_mask("ring")
+    dry = analyze_mask_support(mask)
+    assert dry["geometry_checked"] is True
+    assert dry["field_ok"] is None
+    assert dry["min_measured_core_coverage"] == roi.MIN_MEASURED_CORE_COVERAGE
+    assert dry["min_measured_support_coverage"] == roi.MIN_MEASURED_SUPPORT_COVERAGE
+    # 与执行期复用同一套 EDT 几何：分量数、核心像素数必须一致。
+    frame = (BG + SIGNAL * mask.astype(np.float32)).astype(np.float32)
+    measured = evaluate_mask_support(mask, frame)
+    assert measured["geometry_checked"] is True
+    assert len(measured["components"]) == len(dry["components"])
+    for before, after in zip(dry["components"], measured["components"], strict=True):
+        assert before["pixels"] == after["pixels"]
+        assert before["radius_px"] == after["radius_px"]
+        assert before["core_coverage"] == after["core_coverage"]
+        assert before["support_coverage"] == after["support_coverage"]
+
+
+def test_measured_field_floor_is_independent_gate() -> None:
+    """缺陷①：逐分量实测核心/支持域覆盖下限是独立门，不改原 ok 判据。
+
+    只点亮分量内部一小片（甚至单像素）时，原门"覆盖大于零"依然通过，
+    新增的 field_ok 必须拦下这种"几乎没照亮目标"的帧。
+    """
+    mask = _shape_mask("square")
+    yy, xx = np.mgrid[:ROI_H, :ROI_W]
+    spot = _disk(xx, yy, CENTER, CENTER, 3.0)
+    assert np.all(mask[spot])
+    frame = (BG + SIGNAL * spot.astype(np.float32)).astype(np.float32)
+    result = evaluate_mask_support(mask, frame)
+    assert result["ok"] is True, result["reasons"]  # 原门不被新门改写
+    assert result["field_ok"] is False
+    assert result["min_measured_core_coverage"] == roi.MIN_MEASURED_CORE_COVERAGE
+    assert result["min_measured_support_coverage"] == roi.MIN_MEASURED_SUPPORT_COVERAGE
+    assert any("低于下限" in reason for reason in result["field_reasons"])
+    component = result["components"][0]
+    assert 0.0 < component["measured_core_coverage"] < roi.MIN_MEASURED_CORE_COVERAGE
+    assert 0.0 < component["measured_support_coverage"] < roi.MIN_MEASURED_SUPPORT_COVERAGE
+
+    single = np.zeros_like(mask, dtype=bool)
+    single[int(CENTER), int(CENTER)] = True
+    single_frame = (BG + SIGNAL * single.astype(np.float32)).astype(np.float32)
+    one = evaluate_mask_support(mask, single_frame)
+    assert one["ok"] is True
+    assert one["field_ok"] is False
+
+    # 下限是可说明的参数：显式放宽到实测覆盖之下时新门放行，原门结论不变。
+    relaxed = evaluate_mask_support(
+        mask,
+        frame,
+        min_core_coverage=component["measured_core_coverage"] / 2,
+        min_support_coverage=component["measured_support_coverage"] / 2,
+    )
+    assert relaxed["field_ok"] is True
+    assert relaxed["ok"] == result["ok"]
+    for bad in (0.0, -0.1, 1.5, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            evaluate_mask_support(mask, frame, min_core_coverage=bad)
+        with pytest.raises(ValueError):
+            evaluate_mask_support(mask, frame, min_support_coverage=bad)
+
+    # 正常充分照明：两个门同时通过，新门不误伤。
+    full = (BG + SIGNAL * mask.astype(np.float32)).astype(np.float32)
+    healthy = evaluate_mask_support(mask, full)
+    assert healthy["ok"] is True and healthy["field_ok"] is True
+    assert healthy["field_reasons"] == []
+
+
 def test_measured_component_coverage_failure() -> None:
     mask = _shape_mask("dual_spot")
     yy, xx = np.mgrid[:ROI_H, :ROI_W]
@@ -300,7 +370,8 @@ def test_single_edt_and_explicit_geometry(monkeypatch: pytest.MonkeyPatch) -> No
     mask2 = _disk(xx, yy, 128, 128, 45)
     _target2, _core2, evidence2, geometry2 = build_mask_target_masks_with_evidence(mask2)
     assert evidence2["ok"] is True
-    assert calls == {"edt": 6, "blur": 3}
+    # mask2 无封闭孔洞，跳过背景距离变换，仅保留前景 EDT。
+    assert calls == {"edt": 5, "blur": 3}
     with pytest.raises(ValueError):
         evaluate_mask_support(mask2, _frame_from_target(_target2), geometry=geometry)
     assert evaluate_mask_support(mask2, _frame_from_target(_target2), geometry=geometry2)["ok"]

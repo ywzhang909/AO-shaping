@@ -29,12 +29,11 @@ import torch
 from ao_shaping.algorithm.signal_processing.offaxis_physical_shaper import (
     OffAxisPhysicalShaper,
 )
-from ao_shaping.tools.slm.ws_opmpc.bench import SimulatedWSOPMPCBench
 from ao_shaping.tools.slm.ws_opmpc.fast_geometry import (
     validate_calibration,
     validate_geometry,
 )
-from ao_shaping.tools.slm.ws_opmpc.fast_loop import check_target, run_target
+from ao_shaping.tools.slm.ws_opmpc.fast_loop import CancellableSimulatedBench, check_target, run_target
 from ao_shaping.tools.slm.ws_opmpc.session import WSOPMPCConfig
 from ao_shaping.utils.image.offaxis_roi import TargetSpec
 from ao_shaping.utils.slm.offaxis_calibration import Stage1Calibration
@@ -276,6 +275,8 @@ def _make_row(
     position: int,
     repeat: int,
     cold: bool,
+    process_cold: bool,
+    run_index: int,
     method: str,
     strategy: dict[str, Any],
     pair_seed: int,
@@ -304,6 +305,8 @@ def _make_row(
         block=block,
         position=position,
         cold=cold,
+        process_cold=process_cold,
+        run_index=run_index,
         seed=pair_seed,
         initialization=strategy["initialization"],
         refinement=strategy["refinement"],
@@ -336,6 +339,8 @@ def _failed_row(
     position: int,
     repeat: int,
     cold: bool,
+    process_cold: bool,
+    run_index: int,
     method: str,
     strategy: dict[str, Any],
     pair_seed: int,
@@ -364,6 +369,8 @@ def _failed_row(
         block=block,
         position=position,
         cold=cold,
+        process_cold=process_cold,
+        run_index=run_index,
         seed=pair_seed,
         initialization=strategy["initialization"],
         refinement=strategy["refinement"],
@@ -430,11 +437,103 @@ def _paired_deltas(
     return deltas
 
 
+#: 一条"已通过"的行必须带齐的度量字段；缺任何一个都不能当作有效质量证据。
+REQUIRED_METRIC_KEYS = (
+    "target_pearson_roi",
+    "core_cv_bgsub",
+    "ee_window",
+    "roi_snr",
+    "saturated_px",
+)
+
+
+def _integrity(results: dict[str, Any]) -> dict[str, Any]:
+    """结果文件的完整性：缺结果、重复行、缺指标、缺配对、关闭异常都算失败。
+
+    这些都不是"质量不达标"，而是"证据本身不可用"，因此与四项判定分开计一位
+    （exit bit 16），避免把不完整的结果误读成"只是质量没达标"。
+    """
+    methods = results.get("methods", {})
+    pairs = results.get("paired_quality") or []
+    seen: set[tuple[str, Any, Any]] = set()
+    duplicates: list[dict[str, Any]] = []
+    missing_metrics: list[dict[str, Any]] = []
+    close_errors: list[dict[str, Any]] = []
+    invalid_rows: list[dict[str, Any]] = []
+    total_rows = 0
+    for method, entry in methods.items():
+        for row in entry.get("rows", []):
+            total_rows += 1
+            key = (method, row.get("name"), row.get("repeat"))
+            if key in seen:
+                duplicates.append(
+                    dict(method=method, name=row.get("name"), repeat=row.get("repeat"))
+                )
+            seen.add(key)
+            if row.get("status") == "passed":
+                metrics = _last_metrics(row) or {}
+                lacking = [k for k in REQUIRED_METRIC_KEYS if k not in metrics]
+                if lacking:
+                    missing_metrics.append(
+                        dict(
+                            method=method,
+                            name=row.get("name"),
+                            repeat=row.get("repeat"),
+                            missing=lacking,
+                        )
+                    )
+                if not row.get("valid_frame", False):
+                    invalid_rows.append(
+                        dict(
+                            method=method,
+                            name=row.get("name"),
+                            repeat=row.get("repeat"),
+                            status=row.get("status"),
+                        )
+                    )
+            err = (row.get("evidence") or {}).get("close_error")
+            if err:
+                close_errors.append(
+                    dict(method=method, name=row.get("name"), repeat=row.get("repeat"), error=err)
+                )
+    baseline_rows = methods.get("baseline", {}).get("rows", [])
+    observed = {(p.get("name"), p.get("repeat")) for p in pairs}
+    expected = {(r.get("name"), r.get("repeat")) for r in baseline_rows}
+    missing_pairs = sorted(
+        (dict(name=name, repeat=repeat) for name, repeat in expected - observed),
+        key=lambda item: (str(item["name"]), -1 if item["repeat"] is None else int(item["repeat"])),
+    )
+    complete = bool(results.get("complete"))
+    ok = bool(
+        complete
+        and total_rows
+        and not duplicates
+        and not missing_metrics
+        and not close_errors
+        and not missing_pairs
+        and not invalid_rows
+    )
+    return dict(
+        ok=ok,
+        complete=complete,
+        interrupted=bool(results.get("interrupted", False)),
+        total_rows=total_rows,
+        duplicates=duplicates,
+        missing_metrics=missing_metrics,
+        close_errors=close_errors,
+        missing_pairs=missing_pairs,
+        expected_pairs=len(expected),
+        observed_pairs=len(observed),
+        invalid_rows=invalid_rows,
+    )
+
+
 def _verdicts(results: dict[str, Any]) -> dict[str, Any]:
     """分别判定模拟质量、配对质量等价、相对加速与模拟 1s。"""
     fast_rows = results.get("methods", {}).get("fast", {}).get("rows", [])
     pairs = results.get("paired_quality", [])
     deadline_ms = float(results.get("deadline_ms", DEADLINE_MS))
+    integrity = _integrity(results)
     quality = bool(fast_rows) and all(
         row.get("status") == "passed" and bool(row.get("gate")) for row in fast_rows
     )
@@ -458,12 +557,14 @@ def _verdicts(results: dict[str, Any]) -> dict[str, Any]:
         paired_quality_failed=not paired_ok,
         speedup_failed=not speedup,
         deadline_failed=not within_deadline,
+        integrity_failed=not integrity["ok"],
     )
     exit_code = (
         (1 if exit_bits["quality_failed"] else 0)
         | (2 if exit_bits["paired_quality_failed"] else 0)
         | (4 if exit_bits["speedup_failed"] else 0)
         | (8 if exit_bits["deadline_failed"] else 0)
+        | (16 if exit_bits["integrity_failed"] else 0)
     )
     return dict(
         simulation_quality_pass=quality,
@@ -475,6 +576,7 @@ def _verdicts(results: dict[str, Any]) -> dict[str, Any]:
         paired_equivalent_count=sum(
             bool(pair.get("within_tolerance")) for pair in pairs
         ),
+        integrity=integrity,
         exit_bits=exit_bits,
         exit_code=exit_code,
     )
@@ -487,10 +589,14 @@ def _refresh_results(results: dict[str, Any]) -> None:
         entry = results["methods"][method]
         rows = entry.get("rows", [])
         setup_ms = entry.get("setup_ms", 0.0)
+        # cold = 该目标首次（block=0）；process_cold = 进程级冷启动（全局第一条）。
+        # 分开统计后，"目标首次"不再被进程一次性开销污染。
         cold_rows = [r for r in rows if r.get("cold")]
         warm_rows = [r for r in rows if not r.get("cold")]
+        process_cold_rows = [r for r in rows if r.get("process_cold")]
         cold_times = [float(r["total_ms"]) for r in cold_rows]
         warm_times = [float(r["total_ms"]) for r in warm_rows]
+        process_cold_times = [float(r["total_ms"]) for r in process_cold_rows]
         all_times = cold_times + warm_times
         if not warm_times:
             warm_times = [float(r["total_ms"]) for r in rows[1:]]
@@ -499,8 +605,15 @@ def _refresh_results(results: dict[str, Any]) -> None:
             cold_ms=float(rows[0]["total_ms"]) if rows else 0.0,
             cold_median_ms=float(np.median(cold_times)) if cold_times else 0.0,
             cold_count=len(cold_rows),
+            process_cold_ms=(
+                float(process_cold_times[0]) if process_cold_times else None
+            ),
+            process_cold_count=len(process_cold_rows),
             warm_median_ms=float(np.median(warm_times)) if warm_times else 0.0,
             warm_max_ms=float(max(warm_times)) if warm_times else 0.0,
+            warm_p95_ms=(
+                float(np.percentile(warm_times, 95)) if warm_times else 0.0
+            ),
             worst_ms=float(max(all_times)) if all_times else 0.0,
             passed=sum(row["status"] == "passed" for row in rows),
             count=len(rows),
@@ -593,6 +706,7 @@ def benchmark(
     *,
     deadline_s: float = 1.0,
     methods: Sequence[str] | None = None,
+    residual_overlap: bool = False,
 ) -> dict[str, Any]:
     if not math.isfinite(deadline_s) or deadline_s <= 0:
         raise ValueError("时限必须为有限正数")
@@ -609,8 +723,9 @@ def benchmark(
     output.mkdir(parents=True, exist_ok=False)
     seed = 20261223
     results: dict[str, Any] = {
-        "source": "SimulatedWSOPMPCBench",
+        "source": "CancellableSimulatedBench",
         "command": sys.orig_argv,
+        "overlap_feedback": "measured_residual" if residual_overlap else "citl",
         "calibration": asdict(cal),
         "device": device,
         "torch": str(torch.__version__),
@@ -664,13 +779,17 @@ def benchmark(
     _persist_results(results, output)
     current: dict[str, Any] = {}
     try:
-        for run in runs:
+        for run_index, run in enumerate(runs):
             name, target = target_items[run["target_index"]]
             method = run["method"]
             repeat = int(run["repeat"])
             block = int(run["block"])
             cold = bool(run["cold"])
             position = int(run["position"])
+            # 两种"冷"必须分开：``cold`` 是该目标在本进程内的首次测量，
+            # ``process_cold`` 才是进程级冷启动（本进程第一条测量，含 CUDA 上下文、
+            # 控制器首次编译等一次性开销）。混为一谈会把进程开销摊到所有目标的首次上。
+            process_cold = run_index == 0
             pair_seed = seed + repeat * len(target_items) + int(run["target_index"])
             strategy = STRATEGIES[method]
             current = dict(
@@ -680,18 +799,20 @@ def benchmark(
                 repeat=repeat,
                 position=position,
                 cold=cold,
+                process_cold=process_cold,
+                run_index=run_index,
                 pair_seed=pair_seed,
             )
             shaper = controllers[method]
             shaper.reset_online_bench_model()
-            bench: SimulatedWSOPMPCBench | None = None
+            bench: CancellableSimulatedBench | None = None
             result: Any = None
             failure: BaseException | None = None
             failure_stage = "bench_setup"
             bench_started = perf_counter()
             bench_ms = 0.0
             try:
-                bench = SimulatedWSOPMPCBench(cal, seed=pair_seed, **geometry)
+                bench = CancellableSimulatedBench(cal, seed=pair_seed, **geometry)
                 bench_geometry = validate_geometry(cal, bench)
                 if "bench" not in results["geometry"]:
                     results["geometry"]["bench"] = bench_geometry["bench"]
@@ -708,6 +829,7 @@ def benchmark(
                     initialization=str(strategy["initialization"]),
                     refinement=str(strategy["refinement"]),
                     deadline_s=deadline_s,
+                    **({"residual_feedback": True} if residual_overlap and strategy["refinement"] == "overlap" else {}),
                 )
                 if device == "cuda":
                     torch.cuda.synchronize()
@@ -715,7 +837,12 @@ def benchmark(
                 failure = exc
             finally:
                 close_error: BaseException | None = None
-                if bench is not None:
+                pending = bool(getattr(bench, "_capture_pending", False)) or bool(
+                    result is not None and result.evidence.get("worker_pending")
+                )
+                if pending:
+                    close_error = RuntimeError("采集未终止，台架已隔离，未并发关闭")
+                elif bench is not None:
                     try:
                         bench.close()
                     except BaseException as exc:
@@ -730,6 +857,8 @@ def benchmark(
                         position=position,
                         repeat=repeat,
                         cold=cold,
+                        process_cold=process_cold,
+                        run_index=run_index,
                         method=method,
                         strategy=strategy,
                         pair_seed=pair_seed,
@@ -751,6 +880,8 @@ def benchmark(
                         position=position,
                         repeat=repeat,
                         cold=cold,
+                        process_cold=process_cold,
+                        run_index=run_index,
                         method=method,
                         strategy=strategy,
                         pair_seed=pair_seed,
@@ -789,6 +920,7 @@ def benchmark(
 
 
 @click.command()
+@click.option("--residual-overlap", is_flag=True, help="对两个预取组启用实测残差反馈，串行对照不变。")
 @click.argument("mode", type=click.Choice(["benchmark", "plan"]), default="benchmark")
 @click.option("--dry-run", is_flag=True, help="仅校验上机计划，不加载设备。")
 @click.option("--record", type=click.Path(exists=True, dir_okay=False, path_type=Path))
@@ -801,6 +933,7 @@ def benchmark(
 @click.option("--device", type=click.Choice(["cuda", "cpu"]), default="cuda")
 @click.option("--repeats", type=click.IntRange(min=1), default=1)
 def main(
+    residual_overlap: bool,
     mode: str,
     dry_run: bool,
     record: Path | None,
@@ -846,7 +979,7 @@ def main(
                 )
             )
             return
-        results = benchmark(cal, targets, output, device, repeats)
+        results = benchmark(cal, targets, output, device, repeats, residual_overlap=residual_overlap)
     except (
         ValueError,
         FileExistsError,

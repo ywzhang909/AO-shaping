@@ -107,6 +107,9 @@ def _result(
         "metrics": {
             "target_pearson_roi": pearson,
             "core_cv_bgsub": cv,
+            "ee_window": 0.9,
+            "roi_snr": 800.0,
+            "saturated_px": 0,
         },
         "release": {"ok": release_ok},
     }
@@ -149,7 +152,7 @@ class _Runtime:
 def runtime(monkeypatch: pytest.MonkeyPatch) -> _Runtime:
     runtime = _Runtime()
     monkeypatch.setattr(fast_benchmark, "OffAxisPhysicalShaper", _FakeShaper)
-    monkeypatch.setattr(fast_benchmark, "SimulatedWSOPMPCBench", runtime.factory)
+    monkeypatch.setattr(fast_benchmark, "CancellableSimulatedBench", runtime.factory)
     monkeypatch.setattr(fast_benchmark, "run_target", runtime.run_target)
     return runtime
 
@@ -242,6 +245,7 @@ def test_paired_quality_and_separate_verdicts() -> None:
             "status": status,
             "gate": gate,
             "total_ms": total_ms,
+            "valid_frame": bool(gate and status == "passed"),
             "feedback_gate_ms": total_ms - 20.0,
             "rounds": [
                 {
@@ -250,6 +254,9 @@ def test_paired_quality_and_separate_verdicts() -> None:
                     "metrics": {
                         "target_pearson_roi": pearson,
                         "core_cv_bgsub": cv,
+                        "ee_window": 0.9,
+                        "roi_snr": 800.0,
+                        "saturated_px": 0,
                     },
                 }
             ],
@@ -266,6 +273,7 @@ def test_paired_quality_and_separate_verdicts() -> None:
     ]
     results = {
         "deadline_ms": 1000.0,
+        "complete": True,
         "methods": {
             "baseline": {"rows": base_rows},
             "fast": {"rows": fast_rows},
@@ -290,6 +298,7 @@ def test_paired_quality_and_separate_verdicts() -> None:
         "paired_quality_failed": True,
         "speedup_failed": False,
         "deadline_failed": False,
+        "integrity_failed": False,
     }
     assert verdicts["exit_code"] == 2
 
@@ -386,6 +395,26 @@ def test_benchmark_cross_ablation_and_schema(
     assert len(runtime.benches) == 4 * 4 * 3
     assert all(bench.opened == 1 and bench.closed == 1 for bench in runtime.benches)
     assert len({id(bench) for bench in runtime.benches}) == len(runtime.benches)
+    # 进程冷启动只有全局第一条；目标首次按 (方法, 目标) 计，两者不得混为一谈
+    all_rows = [
+        row for method in fast_benchmark.METHODS
+        for row in saved["methods"][method]["rows"]
+    ]
+    process_cold = [row for row in all_rows if row["process_cold"]]
+    assert len(process_cold) == 1
+    assert process_cold[0]["run_index"] == 0
+    assert all(row["valid_frame"] for row in all_rows)
+    for method in fast_benchmark.METHODS:
+        summary = saved["methods"][method]["summary"]
+        assert summary["cold_count"] == 4  # 每目标首次
+        assert summary["process_cold_count"] == (
+            1
+            if any(row["process_cold"] for row in saved["methods"][method]["rows"])
+            else 0
+        )
+    # 完整结果：完整性位为 0（本合成数据时间为常数，故加速/1s 位由各自判定决定）
+    assert saved["verdicts"]["integrity"]["ok"] is True
+    assert saved["verdicts"]["exit_code"] & 16 == 0
 
 
 def test_benchmark_incremental_exception_persists(
@@ -451,9 +480,12 @@ def test_benchmark_quarantines_tainted_bench(
         "failed_capture",
         "failed_timeout",
     }
-    # 每次运行均使用全新台架且关闭；未复用被污染的台架
+    # 不可取消的工作线程仍持有台架，主线程不得关闭或复用。
     assert len(runtime.benches) == len(rows)
-    assert all(bench.closed == 1 for bench in runtime.benches)
+    assert runtime.benches[1].closed == 0
+    assert all(bench.closed == 1 for i, bench in enumerate(runtime.benches) if i != 1)
+    assert saved["verdicts"]["exit_bits"]["integrity_failed"]
+    assert not next(r for r in quarantined if r["status"] == "failed_timeout")["release_ok"]
     assert len({id(call["bench"]) for call in runtime.calls}) == len(rows)
     # 成功完成时不得出现中断/失败定位字段
     assert "failed_at" not in saved
@@ -502,3 +534,112 @@ def test_cli_dry_run_and_exit_codes(
     crafted["methods"]["fast"]["rows"][0]["valid_frame"] = False
     bad = cli.invoke(fast_benchmark.main, ["benchmark"])
     assert bad.exit_code == 1
+
+
+def _integrity_results() -> dict[str, Any]:
+    """构造一份"四项判定全靠"的完整结果，用于只针对完整性的反例测试。"""
+
+    def row(method: str, name: str, repeat: int = 0, total: float = 500.0) -> dict[str, Any]:
+        return {
+            "method": method,
+            "name": name,
+            "repeat": repeat,
+            "block": 1,
+            "status": "passed",
+            "gate": True,
+            "total_ms": total,
+            "valid_frame": True,
+            "feedback_gate_ms": total - 20.0,
+            "evidence": {},
+            "rounds": [
+                {
+                    "gate": True,
+                    "elapsed_ms": total - 20.0,
+                    "metrics": {
+                        "target_pearson_roi": 0.9,
+                        "core_cv_bgsub": 0.2,
+                        "ee_window": 0.9,
+                        "roi_snr": 800.0,
+                        "saturated_px": 0,
+                    },
+                }
+            ],
+        }
+
+    results: dict[str, Any] = {
+        "deadline_ms": 1000.0,
+        "complete": True,
+        "methods": {
+            "baseline": {"rows": [row("baseline", "square"), row("baseline", "circle")]},
+            "fast": {
+                "rows": [
+                    row("fast", "square", 0, 480.0),
+                    row("fast", "circle", 0, 490.0),
+                ]
+            },
+        },
+    }
+    results["paired_quality"] = fast_benchmark._paired_deltas(results, "baseline", "fast")
+    return results
+
+
+def test_integrity_failures_exit_nonzero() -> None:
+    """缺结果/缺配对/重复行/缺指标/关闭异常都必须由 exit bit 16 报非零。"""
+    baseline = fast_benchmark._verdicts(_integrity_results())
+    assert baseline["integrity"]["ok"] is True
+    assert baseline["exit_code"] & 16 == 0
+
+    incomplete = _integrity_results()
+    incomplete["complete"] = False
+    assert fast_benchmark._verdicts(incomplete)["exit_code"] & 16
+
+    unpaired = _integrity_results()
+    unpaired["paired_quality"] = unpaired["paired_quality"][:1]
+    verdict = fast_benchmark._verdicts(unpaired)
+    # 只剩 1 对时"现有的那对"仍等价，旧的配对位不会报警——
+    # 这正是审计缺陷③（39 条 fast 仅 1 对却无人发现），故由完整性位兜住。
+    assert verdict["exit_code"] & 16
+    assert verdict["integrity"]["missing_pairs"] == [{"name": "circle", "repeat": 0}]
+    assert verdict["integrity"]["expected_pairs"] == 2
+    assert verdict["integrity"]["observed_pairs"] == 1
+
+    duplicated = _integrity_results()
+    duplicated["methods"]["fast"]["rows"].append(
+        dict(duplicated["methods"]["fast"]["rows"][0])
+    )
+    verdict = fast_benchmark._verdicts(duplicated)
+    assert verdict["exit_code"] & 16
+    assert verdict["integrity"]["duplicates"]
+
+    metricless = _integrity_results()
+    metricless["methods"]["fast"]["rows"][0]["rounds"][0]["metrics"].pop("roi_snr")
+    verdict = fast_benchmark._verdicts(metricless)
+    assert verdict["exit_code"] & 16
+    assert verdict["integrity"]["missing_metrics"][0]["missing"] == ["roi_snr"]
+
+    close_failed = _integrity_results()
+    close_failed["methods"]["fast"]["rows"][0]["evidence"]["close_error"] = "RuntimeError('close')"
+    verdict = fast_benchmark._verdicts(close_failed)
+    assert verdict["exit_code"] & 16
+    assert verdict["integrity"]["close_errors"]
+
+
+def test_cli_integrity_failure_is_nonzero(
+    cal: Stage1Calibration, tmp_path: Path, runtime: _Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLI 端：close 抛异常必须让退出码非零，而不是只写进 results.json。"""
+    targets = {"square": TargetSpec(shape="square")}
+
+    def damaged_close(self: _FakeBench, keep_phase: bool = False) -> None:
+        self.closed += 1
+        self._opened = False
+        raise RuntimeError("close boom")
+
+    monkeypatch.setattr(_FakeBench, "close", damaged_close)
+    output = tmp_path / "bench"
+    args = ["benchmark", "--output", str(output), "--device", "cpu", "--repeats", "1"]
+    result = CliRunner().invoke(fast_benchmark.main, args)
+    assert result.exit_code != 0, result.output
+    saved = json.loads((output / "results.json").read_text(encoding="utf-8"))
+    assert saved["verdicts"]["exit_code"] & 16
+    assert saved["verdicts"]["integrity"]["close_errors"]

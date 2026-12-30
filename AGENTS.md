@@ -24,3 +24,17 @@ AO-Shaping：自适应光学（AO）系统，RL波前校正与光束整形；集
 ## 参考与知识图谱
 
 脚本 / CLI / Zernike / 环境 / pytest / 门禁等参考索引见 [docs/dev/agent_reference_index.md](docs/dev/agent_reference_index.md)；graphify规则见 [docs/dev/agent_entry_rules.md](docs/dev/agent_entry_rules.md)。
+
+<!-- magpie:begin · written by magpie from its Library -->
+所有的设备使用任务必须由主Agent执行并关注进度
+<!-- magpie:end -->
+
+# tools/slm/transfer/acceptance_rounds.py
+# tools/slm/init_ablation.py
+# tools/slm/transfer/transfer_gap.py
+# tools/slm/ws_opmpc/fast_benchmark.py
+# tools/slm/ws_opmpc/fast_geometry.py
+# tools/slm/ws_opmpc/fast_hardware.py
+# tools/slm/ws_opmpc/fast_loop.py
+# tools/slm/ws_opmpc/fast_recheck.py
+# tools/slm/ws_opmpc/session_state.py

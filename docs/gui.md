@@ -85,7 +85,7 @@ PySide6 整形桌面控制台（`ao_shaping.gui.ccd.beam_quality`，启动 `pyth
 | 2 | 闭环整形（迁移学习闭环整形） | `gui/slm/transfer_desktop/`（入口 `page.py`） | [`transfer_desktop_user_manual.md`](./GUI/slm/transfer_desktop/transfer_desktop_user_manual.md) |
 | 3 | SLM动态整形 | `gui/slm/dynamic_shaping_page.py` | 暂无独立文档 |
 | 4 | 实测闭环（实测闭环动态整形） | `gui/slm/closed_loop_shaping_page.py` | 暂无独立文档 |
-| 5 | 持续整形（持续整形 · 矩形过渡） | `gui/slm/continuous_shaping_page.py` | 接口约定见[`dev/continuous_shaping_contract_20261128.md`](./dev/continuous_shaping_contract_20261128.md) |
+| 5 | 持续整形（持续整形 · 矩形过渡） | `gui/slm/continuous_shaping_page.py` | 接口约定见[`report/beam-shaping/logs/archive/continuous_shaping_contract_20261128.md`](../report/beam-shaping/logs/archive/continuous_shaping_contract_20261128.md)（已归档过程记录） |
 | 6 | 离轴闭环（离轴光瞳门控动态闭环整形 WS-OPMPC） | `gui/slm/ws_opmpc_page.py` | [`beam_shaping/offaxis_pupil_gated_shaping.md`](./beam_shaping/offaxis_pupil_gated_shaping.md) |
 
 静态整形页 `gui/slm/static_shaping_page.py` → [`static_shaping_page_user_manual.md`](./GUI/slm/static_shaping_page/static_shaping_page_user_manual.md)。

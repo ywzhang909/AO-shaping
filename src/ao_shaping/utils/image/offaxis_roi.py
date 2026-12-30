@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import math
+import hashlib
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +22,11 @@ __all__ = [
     "SAT_LEVEL",
     "SHAPES",
     "SHAPE_LABELS",
+    "TARGET_CHANGE_GEOMETRY",
+    "TARGET_CHANGE_IDENTICAL",
+    "TARGET_CHANGE_SIZE",
+    "TARGET_CHANGE_TRANSLATION",
+    "TargetChangeKind",
     "DynamicShapingMetrics",
     "TargetSpec",
     "MaskGeometry",
@@ -82,6 +89,12 @@ SHAPE_LABELS: dict[str, str] = {
     "triangle": "三角形",
 }
 
+TARGET_CHANGE_IDENTICAL = "identical"
+TARGET_CHANGE_TRANSLATION = "translation"
+TARGET_CHANGE_SIZE = "size"
+TARGET_CHANGE_GEOMETRY = "geometry"
+TargetChangeKind = str
+
 
 @dataclass(frozen=True)
 class TargetSpec:
@@ -114,6 +127,37 @@ class TargetSpec:
             raise ValueError("edge_blur_px 不得为负")
         if float(self.half_w_px) <= 5.0 or float(self.half_h_px) <= 5.0:
             raise ValueError("目标半宽/半高必须大于 5 px")
+
+    @property
+    def geometry_fingerprint(self) -> str:
+        """形状与尺寸指纹；位移不参与，便于纯平移零优化迁移。"""
+        payload = {
+            "shape": self.shape,
+            "half_w_px": float(self.half_w_px),
+            "half_h_px": float(self.half_h_px),
+        }
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha1(encoded, usedforsecurity=False).hexdigest()
+
+    def changes_from(self, previous: TargetSpec, *, translation_tol_px: float = 0.25) -> TargetChangeKind:
+        """按闭环求解代价分类目标变化，供复用或重解选择。"""
+        if self.shape != previous.shape:
+            return TARGET_CHANGE_GEOMETRY
+        size_changed = not math.isclose(
+            float(self.half_w_px), float(previous.half_w_px), rel_tol=0.0, abs_tol=0.0
+        ) or not math.isclose(
+            float(self.half_h_px), float(previous.half_h_px), rel_tol=0.0, abs_tol=0.0
+        )
+        dx = float(self.offset_x_px) - float(previous.offset_x_px)
+        dy = float(self.offset_y_px) - float(previous.offset_y_px)
+        translated = math.isclose(dx, 0.0, abs_tol=translation_tol_px) and math.isclose(
+            dy, 0.0, abs_tol=translation_tol_px
+        )
+        if not size_changed:
+            return TARGET_CHANGE_IDENTICAL if translated else TARGET_CHANGE_TRANSLATION
+        if self.shape == "rect" and previous.shape == "rect":
+            return TARGET_CHANGE_SIZE
+        return TARGET_CHANGE_GEOMETRY
 
 
 def _roi_wh(roi_size: tuple[int, int]) -> tuple[int, int]:
@@ -399,12 +443,37 @@ def _compute_mask_geometry(
 ) -> MaskGeometry:
     """一次性计算分量/孔洞/距离变换与支持域统计，避免逐分量整图 EDT。"""
     structure = generate_binary_structure(2, 1)
-    labels, n_components = label(hard, structure=structure)
+    rows = np.flatnonzero(hard.any(axis=1))
+    cols = np.flatnonzero(hard.any(axis=0))
     background_labels, n_background = label(~hard, structure=structure)
-    distance = distance_transform_edt(np.pad(hard, 1))[1:-1, 1:-1]
-    background_distance = distance_transform_edt(np.pad(~hard, 1))[1:-1, 1:-1]
+    # 前景包围盒外全为背景；前景连通分量与距离变换都限制在该包围盒内计算。
+    box = np.s_[:]
+    distance = np.zeros(hard.shape, dtype=np.float64)
+    if rows.size:
+        box = np.s_[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+        labels_crop, n_components = label(hard[box], structure=structure)
+        labels = np.zeros(hard.shape, dtype=labels_crop.dtype)
+        labels[box] = labels_crop
+        distance[box] = distance_transform_edt(np.pad(hard[box], 1))[1:-1, 1:-1]
+    else:
+        labels, n_components = label(hard, structure=structure)
     core = distance >= (core_ratio * float(distance.max()))
-    image = separable_gaussian_blur_np(hard, edge_blur_px)
+    image = np.zeros(hard.shape, dtype=np.float32)
+    if rows.size:
+        if edge_blur_px <= 0.5:
+            image[box] = np.asarray(hard[box], dtype=np.float32)
+        else:
+            # 高斯核半径外恒为零，只在前景包围盒外扩核半径的区域内卷积并回填，
+            # 其余位置保持零填充，与整图零边界卷积逐位一致。
+            pad = int(round(2.5 * float(edge_blur_px)))
+            top = max(0, int(rows[0]) - pad)
+            bottom = min(hard.shape[0], int(rows[-1]) + 1 + pad)
+            left = max(0, int(cols[0]) - pad)
+            right = min(hard.shape[1], int(cols[-1]) + 1 + pad)
+            blur_box = np.s_[top:bottom, left:right]
+            image[blur_box] = separable_gaussian_blur_np(hard[blur_box], edge_blur_px)
+    else:
+        image = separable_gaussian_blur_np(hard, edge_blur_px)
     total = float(image.sum(dtype=np.float64))
     if total <= 0.0:
         raise ValueError("掩膜模糊后总强度必须为正")
@@ -413,11 +482,18 @@ def _compute_mask_geometry(
 
     flat_labels = labels.ravel()
     comp_len = n_components + 1
-    counts = np.bincount(flat_labels, minlength=comp_len)
-    radii = np.zeros(comp_len, dtype=np.float64)
-    np.maximum.at(radii, flat_labels, distance.ravel())
-    core_counts = np.bincount(flat_labels, weights=core.ravel(), minlength=comp_len)
-    support_counts = np.bincount(flat_labels, weights=support.ravel(), minlength=comp_len)
+    if rows.size:
+        box_flat = labels[box].ravel()
+        counts = np.bincount(box_flat, minlength=comp_len)
+        counts[0] += hard.size - box_flat.size
+        radii = np.zeros(comp_len, dtype=np.float64)
+        np.maximum.at(radii, box_flat, distance[box].ravel())
+    else:
+        counts = np.bincount(flat_labels, minlength=comp_len)
+        radii = np.zeros(comp_len, dtype=np.float64)
+        np.maximum.at(radii, flat_labels, distance.ravel())
+    core_counts = np.bincount(flat_labels[core.ravel()], minlength=comp_len)
+    support_counts = np.bincount(flat_labels[support.ravel()], minlength=comp_len)
     components = tuple(
         {"index": k, "pixels": int(counts[k]), "radius_px": float(radii[k]),
          "core_coverage": float(core_counts[k] / counts[k]),
@@ -428,17 +504,24 @@ def _compute_mask_geometry(
     flat_bg = background_labels.ravel()
     bg_len = n_background + 1
     bg_counts = np.bincount(flat_bg, minlength=bg_len)
-    bg_radii = np.zeros(bg_len, dtype=np.float64)
-    np.maximum.at(bg_radii, flat_bg, background_distance.ravel())
-    bg_support = np.bincount(flat_bg, weights=support.ravel(), minlength=bg_len)
     edge_labels = set(np.unique(np.concatenate((
         background_labels[0, :], background_labels[-1, :],
         background_labels[:, 0], background_labels[:, -1],
     ))).tolist())
+    hole_labels = tuple(k for k in range(1, bg_len) if k not in edge_labels)
+    bg_radii = np.zeros(bg_len, dtype=np.float64)
+    if hole_labels:
+        # 只有存在封闭孔洞时才需要背景距离变换；无孔掩膜可省去整幅 EDT。
+        # 封闭孔洞不接触图像边界，必落在前景包围盒内，且盒内像素到最近前景零的
+        # 距离与全图一致；只在包围盒内计算背景 EDT 并回填全图标签布局。
+        background_distance = np.zeros(hard.shape, dtype=np.float64)
+        background_distance[box] = distance_transform_edt(np.pad(~hard[box], 1))[1:-1, 1:-1]
+        np.maximum.at(bg_radii, flat_bg, background_distance.ravel())
+    bg_support = np.bincount(flat_bg[support.ravel()], minlength=bg_len)
     holes = tuple(
         {"index": k, "pixels": int(bg_counts[k]), "radius_px": float(bg_radii[k]),
          "support_leakage": float(bg_support[k] / bg_counts[k])}
-        for k in range(1, bg_len) if k not in edge_labels
+        for k in hole_labels
     )
     return MaskGeometry(
         hard=hard, labels=labels, background_labels=background_labels, core=core,
@@ -597,10 +680,12 @@ def evaluate_mask_support(
     reasons = list(base["reasons"]) + measured_reasons
 
     flat_labels = geometry.labels.ravel()
+    # 无权 bincount 只统计被测支撑像素所属的标签，避免对整图做 float64 加权，
+    # 结果仍为整数计数，与原加权口径完全等价。
     measured_counts = np.bincount(
-        flat_labels, weights=measured_support.ravel(), minlength=geometry.component_counts.size)
+        flat_labels[measured_support.ravel()], minlength=geometry.component_counts.size)
     covered_core = np.bincount(
-        flat_labels, weights=(geometry.core & measured_support).ravel(),
+        flat_labels[(geometry.core & measured_support).ravel()],
         minlength=geometry.component_core_counts.size)
     components: list[dict[str, Any]] = []
     for raw in base["components"]:
@@ -618,7 +703,7 @@ def evaluate_mask_support(
 
     flat_bg = geometry.background_labels.ravel()
     bg_measured = np.bincount(
-        flat_bg, weights=measured_support.ravel(), minlength=geometry.background_counts.size)
+        flat_bg[measured_support.ravel()], minlength=geometry.background_counts.size)
     holes: list[dict[str, Any]] = []
     for raw in base["holes"]:
         k = raw["index"]
@@ -631,6 +716,7 @@ def evaluate_mask_support(
     return {"ok": not reasons, "reasons": reasons, "components": components, "holes": holes,
             "core_ratio": ratio, "blur_margin_px": ROI_BLUR_MARGIN_PX,
             "bg_median": float(bg), "bg_sigma": float(sigma), "peak_excess": peak_excess,
+            "geometry_checked": True,
             **_field_gate(components, min_core_cov, min_supp_cov)}
 
 
@@ -703,8 +789,18 @@ def build_target_mask(
     cy = float(roi_h / 2.0 + spec.offset_y_px)
     hw = float(spec.half_w_px)
     hh = float(spec.half_h_px)
-    yy = np.arange(roi_h, dtype=np.float32)[:, None]
-    xx = np.arange(roi_w, dtype=np.float32)[None, :]
+    blur = float(spec.edge_blur_px)
+    # 各形状前景外延不超过 1.15 半宽/半高；只在覆盖前景与高斯核半径的窗口内
+    # 生成掩膜并模糊，窗口外恒为零，与整图零填充口径逐位一致。
+    pad = int(round(2.5 * blur)) if blur > 0.5 else 0
+    margin_x = 1.3 * hw + pad + 2.0
+    margin_y = 1.3 * hh + pad + 2.0
+    x0 = min(max(int(np.floor(cx - margin_x)), 0), roi_w)
+    x1 = min(max(int(np.ceil(cx + margin_x)) + 1, x0), roi_w)
+    y0 = min(max(int(np.floor(cy - margin_y)), 0), roi_h)
+    y1 = min(max(int(np.ceil(cy + margin_y)) + 1, y0), roi_h)
+    yy = np.arange(y0, y1, dtype=np.float32)[:, None]
+    xx = np.arange(x0, x1, dtype=np.float32)[None, :]
     dx = (xx - cx) / max(hw, 1.0)
     dy = (yy - cy) / max(hh, 1.0)
     r = np.hypot(dx, dy)
@@ -740,17 +836,21 @@ def build_target_mask(
     else:
         raise ValueError(f"未知目标形状: {spec.shape!r}")
 
-    img = hard.astype(np.float32)
-    if spec.edge_blur_px > 0.5:
-        img = separable_gaussian_blur_np(img, spec.edge_blur_px)
+    patch = hard.astype(np.float32)
+    if blur > 0.5:
+        patch = separable_gaussian_blur_np(patch, blur)
+    img = np.zeros((roi_h, roi_w), dtype=np.float32)
+    img[y0:y1, x0:x1] = patch
 
     total = float(img.sum(dtype=np.float64))
     if total <= 0.0:
         raise ValueError(f"目标掩膜为空: {spec}")
-    img = (img / total).astype(np.float32)
-    if not np.any(core):
-        core = hard
-    return img, core
+    img[y0:y1, x0:x1] = (img[y0:y1, x0:x1] / total).astype(np.float32)
+    core_full = np.zeros((roi_h, roi_w), dtype=bool)
+    core_full[y0:y1, x0:x1] = core
+    if not np.any(core_full):
+        core_full[y0:y1, x0:x1] = hard
+    return img, core_full
 
 
 def evaluate_roi_metrics(
