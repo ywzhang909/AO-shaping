@@ -136,6 +136,16 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/algorithm/signal_processing/offaxis_physical_shaper.py",
         ),
     ),
+    "report/shape_trials/robust_dynamic_closed_loop_20261230/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；纯仿真物理闭环台架与历史实测帧只读回放，未打开SLM/CCD/激光，未枚举设备，未申请采集锁",
+        note="动态扰动解耦与自适应反馈首轮离线证据：历史帧回放中同相位重复帧8/8有效（残差0.032–0.158）、换相位/换形状/缺损全部拒绝，注入0–5px有效、6/8px按硬门拒绝；仿真闭环63用例中9px漂移固定4次反馈0/7通过（Pearson 0.725/CV 0.755），候选回路7/7通过（0.968/0.112）且残余0.07px。并列固定坐标主口径与平移对齐诊断口径，诊断口径不构成翻案；仿真台架与求解器同源，结论为上界，真机未验证。",
+        extra_scripts=(
+            "scripts/slm/dynamic_feedback_replay_20261230.py",
+            "scripts/slm/dynamic_feedback_physics.py",
+            "src/ao_shaping/algorithm/signal_processing/dynamic_feedback.py",
+        ),
+    ),
     "report/shape_trials/offaxis_principle_size_20261224/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读回放已落盘stage234原始A-B-B-A帧，并在CUDA上运行纯仿真尺寸扫档。",
