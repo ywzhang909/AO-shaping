@@ -16,6 +16,8 @@ MAX_SIGMA_PX = 0.75
 FALLBACK_MAX_PX = 2.0
 #: 小于该幅值的已确认残差不再叠加相位，避免追逐估计偏差。
 DEADBAND_PX = 0.05
+#: 自适应停止还要求残余位移落在此范围内；质量门单独通过不足以停止。
+STOP_TOLERANCE_PX = 0.35
 
 
 @dataclass(frozen=True)
@@ -176,6 +178,8 @@ class Tracker:
 
     同一光路连续使用；切换目标只重置质量确认计数，不丢弃已辨识的光路倾斜状态
     （倾斜状态由调用方维护的累积相位承担）。
+    自适应停止需同时满足质量门、估计置信度与残余位移 ``stop_max_px`` 三项条件，
+    避免残余漂移仍大时仅凭门控连续通过就提前停机。
     """
 
     variance: float = 25.0
@@ -185,6 +189,7 @@ class Tracker:
     sigma_limit: float = MAX_SIGMA_PX
     fallback_max_px: float = FALLBACK_MAX_PX
     deadband_px: float = DEADBAND_PX
+    stop_max_px: float = STOP_TOLERANCE_PX
 
     def update(
         self,
@@ -209,7 +214,8 @@ class Tracker:
                 dx = dy = 0.0
             else:
                 dx, dy = -gain * motion.dx, -gain * motion.dy
-            self.pass_streak = self.pass_streak + 1 if passed else 0
+            settled = bool(motion.magnitude <= self.stop_max_px)
+            self.pass_streak = self.pass_streak + 1 if (passed and settled) else 0
             stop = bool(adaptive and self.pass_streak >= self.required_streak)
             return Action(
                 dx=float(dx),

@@ -87,25 +87,42 @@ def test_quadrant_inconsistency_marks_uncertain_estimate() -> None:
     assert not motion.confident()
 
 
-def test_tracker_applies_confident_motion_and_stops_after_streak() -> None:
+def test_tracker_applies_confident_motion_and_stops_only_when_settled() -> None:
     tracker = Tracker()
     motion = Motion(-2.0, 1.0, 1.0, 0.0, 0.2, True, 0.01)
     action = tracker.update(motion, True, adaptive=True)
     assert action.kind == 'apply' and action.confident and not action.stop
     assert math.isclose(action.dx, 2.0, abs_tol=1e-4)
     assert math.isclose(action.dy, -1.0, abs_tol=1e-4)
-    second = tracker.update(motion, True, adaptive=True)
+    # 残余位移仍大时，即使质量门连续通过也不得停止
+    assert not tracker.update(motion, True, adaptive=True).stop
+    assert tracker.pass_streak == 0
+    settled = Motion(-0.2, 0.1, 1.0, 0.0, 0.2, True, 0.01)
+    assert not tracker.update(settled, True, adaptive=True).stop
+    second = tracker.update(settled, True, adaptive=True)
     assert second.kind == 'stop' and second.stop
     # 固定反馈模式不因连续通过而提前停止
     fixed = Tracker()
-    fixed.update(motion, True, adaptive=False)
-    assert not fixed.update(motion, True, adaptive=False).stop
+    fixed.update(settled, True, adaptive=False)
+    assert not fixed.update(settled, True, adaptive=False).stop
+
+
+def test_tracker_stop_tolerance_is_configurable() -> None:
+    loose = Tracker(stop_max_px=2.5)
+    motion = Motion(-2.0, 1.0, 1.0, 0.0, 0.2, True, 0.01)
+    loose.update(motion, True, adaptive=True)
+    assert loose.update(motion, True, adaptive=True).stop
+    tight = Tracker(stop_max_px=0.1)
+    settled = Motion(-0.2, 0.1, 1.0, 0.0, 0.2, True, 0.01)
+    for _ in range(3):
+        assert not tight.update(settled, True, adaptive=True).stop
 
 
 def test_tracker_switch_resets_confirmation_but_not_state() -> None:
     tracker = Tracker()
-    motion = Motion(1.0, 0.0, 1.0, 0.0, 0.1, True, 0.01)
-    tracker.update(motion, True, adaptive=True)
+    motion = Motion(0.2, 0.0, 1.0, 0.0, 0.1, True, 0.01)
+    assert not tracker.update(motion, True, adaptive=True).stop
+    # 切换目标后必须重新积累确认，不能沿用上一目标的通过计数
     after_switch = tracker.update(motion, True, adaptive=True, switched=True)
     assert not after_switch.stop
     assert after_switch.kind == 'apply'

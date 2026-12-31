@@ -146,6 +146,16 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/algorithm/signal_processing/dynamic_feedback.py",
         ),
     ),
+    "report/shape_trials/dynamic_feedback_factorial_20261231/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；纯仿真物理闭环台架，未打开SLM/CCD/激光，未枚举设备，未申请采集锁",
+        note="动态扰动解耦与不确定性自适应反馈全因子离线仿真：440 条用例，8 工况 × 3 形状 × 2 种子 × 10 臂（open、fixed、8 个 2×2×2 全因子组合）。固定坐标五项门控下，9 px 漂移 fixed 臂 0/12 通过（Pearson 0.679/CV 0.671），位移继承单因子残差 7.00→2.06 px（Δ=−5.80），光度×继承交互再降至 0.34 px（Δ=−1.72）；14 px 漂移主口径 0.33 通过、平移对齐诊断口径 1.00 通过，诊断口径不构成翻案；自适应提前停止节省 0.6–3.0 轮反馈而无质量损失；模型失配下位移继承失效、仅光度校正有效（−1.30 px）；设备延迟下继承略不利（+0.65 px）。仿真台架与求解器共源，结论为上界，真机未验证。",
+        extra_scripts=(
+            "scripts/slm/dynamic_feedback_factorial.py",
+            "scripts/slm/dynamic_feedback_physics.py",
+            "src/ao_shaping/algorithm/signal_processing/dynamic_feedback.py",
+        ),
+    ),
     "report/shape_trials/offaxis_principle_size_20261224/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读回放已落盘stage234原始A-B-B-A帧，并在CUDA上运行纯仿真尺寸扫档。",
