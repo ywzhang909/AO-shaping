@@ -10,6 +10,8 @@
 
 ## 文档写入
 
+创建或续写报告、计划、排障日志，或调整生成器输出路径前，先按[任务查重与归档规则](report/AGENTS.md#任务查重与归档)定位已有入口。同一任务续写原文，禁止按日期、轮次或会话另建副本。
+
 **硬约束共 12 条，全文见 [docs/dev/document_writing_rules.md](docs/dev/document_writing_rules.md)**（自 2026-12-27 由本文件迁移，含检索先行、`docs/` 收口、结论唯一来源、冻结判据不可静默修改、索引与溯源同步等）。写入前另读[文档治理技能](libs/skills/document-governance/SKILL.md)与[文档体系分域](docs/dev/agent_entry_rules.md#文档体系分域)。
 
 ## 项目概览

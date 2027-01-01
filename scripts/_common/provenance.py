@@ -5586,6 +5586,25 @@ REPORTS: dict[str, ReportProvenance] = {
             "tests/ao_shaping/scripts/test_analytic_wfs_scope_20261226.py",
         ),
     ),
+    # report/ 目录结构审计与迁移索引（工具产物，非实验报告）。
+    "report/_migration/MIGRATION_INDEX.md": ReportProvenance(
+        script="scripts/report/audit_report_tree.py",
+        command="python scripts/report/audit_report_tree.py --top 20",
+        environment="离线",
+        note="report/ 目录只读审计与迁移索引：以 provenance.REPORTS 为骨架，产出处置汇总、"
+        "迁移清单（CSV/JSON）与本索引。仅描述既有报告的处置建议，不改动任何报告，"
+        "评审走 migration_plan.csv。",
+        extra_scripts=(),
+    ),
+    # 离轴成形门 SNR 不足的离线诊断（手写复核，无独立生成脚本）。
+    "report/shape_trials/offaxis_snr_diagnosis_20261228/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线",
+        note="三次 75px 闭环成形门 SNR 不足的离线诊断：重算 stage0/stage1 保存帧的 ROI 指标，"
+        "定位为能量预算不足与闭环能量再分配导致的 SNR 分母恒定、分子随曝光线性变化，"
+        "冻结判据不变；数据引用 scripts/slm/offaxis_stage1_verify_20261225.py 的判据口径。",
+        extra_scripts=(),
+    ),
 }
 
 
