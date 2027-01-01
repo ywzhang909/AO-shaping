@@ -4,7 +4,11 @@
 
 ## 子目录
 
-- `daily/`（15 份）——按日的过程记录、清单盘点、缺陷与问题记录、路线备忘；含脚本清单与问题单正文的过程稿。
+- `daily/`（21 份 `.md`，另有 1 份 `scripts_functional_map.json`）——按日的过程记录、清单盘点、缺陷与问题记录、路线备忘；含脚本清单与问题单正文的过程稿。
+- `archive/`（6 份）——已冻结或已结项的历史过程材料。
+- `failure/`（21 份）——按主题聚合的失败个案台账，由 `python scripts/report/extract_failure_notes.py --write` 生成，勿手改。
+- `troubleshooting/`（9 份）——按主题聚合的可复用排障条目（症状 → 根因 → 处置 → 验证），同一脚本生成，勿手改。
+- [FAILURE_TROUBLESHOOTING_MAP.md](FAILURE_TROUBLESHOOTING_MAP.md)——个案 ↔ 条目 ↔ 正式报告 ↔ 启动脚本对照总表，同一脚本生成，勿手改。
 
 ## 使用约定
 

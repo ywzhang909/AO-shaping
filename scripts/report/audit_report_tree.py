@@ -1,7 +1,7 @@
 """按设备任务启动脚本给 ``report/`` 分拣并生成迁移索引（只读审计）。
 
-``report/`` 现在有 49 个主题目录、3600+ 文件、10 GB 数据，而唯一的骨架其实已经存在：
-``scripts/_common/provenance.py::REPORTS`` 把每份报告映射到**生成它的设备任务启动脚本**。
+``report/`` 现在有 48 个主题目录（另有 ``report/_migration/`` 审计工件目录）、2700+ 文件、
+约 750 MB 数据，而唯一的骨架其实已经存在：``scripts/_common/provenance.py::REPORTS`` 把每份报告映射到**生成它的设备任务启动脚本**。
 本脚本就以这条映射为轴，把报告树重读一遍，判出每份报告的归属与处置：
 
 - **时间线融合**：同一启动脚本家族（去掉日期后的同名）的多份报告归为一条 timeline，
@@ -14,7 +14,8 @@
 - **结构违规**：平铺在主题根的报告（违反 ``report/AGENTS.md`` §2.0）、未登记且不属豁免区的
   markdown、``script`` 字段为空的溯源缺口。
 
-输出三份工件，全部落在 ``report/_migration/``（已 gitignore，不污染结论树）::
+输出三份工件，全部落在 ``report/_migration/``（``MIGRATION_INDEX.md`` 与两份 JSON 入库，
+``migration_plan.csv`` 被 ``.gitignore`` 的 ``*.csv`` 规则忽略，不入库）::
 
     migration_index.json    机器可读，逐条含 evidence 与建议动作
     MIGRATION_INDEX.md      人读索引，按任务域分组

@@ -230,7 +230,7 @@
 | [`../report/beam-shaping/logs/README.md`](../report/beam-shaping/logs/README.md) | 光束整形域流水账（daily / plans） |
 | [`../report/adaptive-optics/logs/README.md`](../report/adaptive-optics/logs/README.md) | 自适应光学域流水账（daily） |
 | [`../report/device-calibration/logs/README.md`](../report/device-calibration/logs/README.md) | 器件标定域流水账（daily / archive） |
-| [`../report/software-infra/logs/README.md`](../report/software-infra/logs/README.md) | 软件与基础设施域流水账（daily） |
+| [`../report/software-infra/logs/README.md`](../report/software-infra/logs/README.md) | 软件与基础设施域流水账（daily / archive）与失败、排障台账（failure / troubleshooting / 对照总表） |
 
 ## 非文档资产（docs/ 根下）
 
