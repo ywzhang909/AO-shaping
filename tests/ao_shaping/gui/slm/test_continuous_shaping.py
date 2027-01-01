@@ -1,7 +1,7 @@
 """持续整形核心车道的离线契约（不打开 SLM / CCD / 激光）。
 
 钉住的都是"错了会静默给出好看结论"的地方（契约
-``docs/dev/continuous_shaping_contract_20261128.md`` §5）：
+``report/beam-shaping/logs/archive/continuous_shaping_contract_20261128.md`` §5；2026-12-31 `5002e934` 起由 ``docs/dev/`` 迁入归档）：
 
 * 轨迹步数与端点、硬边缘目标与 ``target_field`` 逐元素一致；
 * **一次下发必配一帧一记录**：每次 ``apply_phase`` 都有落盘相位、随后一帧与对应帧文件；

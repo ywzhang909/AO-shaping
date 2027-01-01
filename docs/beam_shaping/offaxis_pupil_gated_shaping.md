@@ -28,9 +28,10 @@
 
 | 层 | 落点 | 说明 |
 |---|---|---|
-| GUI | `python -m ao_shaping.gui.ccd.beam_quality`，导航末项「离轴闭环」（第 6 项 / `_NAV_ITEMS` 索引 5） | `gui/slm/ws_opmpc_page.py` 只做 PySide6 交互，不 import torch、不开线程、不碰设备 |
+| GUI | `python -m ao_shaping.gui.ccd.beam_quality`，导航「闭环整形」（`_NAV_ITEMS` 索引 2）下的「离轴闭环」子标签（`_CLOSED_LOOP_TABS` 索引 2；2026-12-29 `acd11283` 收拢导航前为独立导航项） | `gui/slm/ws_opmpc_page.py` 只做 PySide6 交互，不 import torch、不开线程、不碰设备 |
 | 命令行 | `python -m ao_shaping.tools.slm.ws_opmpc` | 默认走离线仿真台架（不传 `--execute`）；只有显式 `--execute` 且提供 Stage 1 `record.json`（或可自动定位）才触硬件 |
-| 会话与台架 | `tools/slm/ws_opmpc/{session,bench}.py` | 闭环状态机、Hold 监测、锁与释放由 `RealWSOPMPCBench` 统一执行 |
+| 会话与台架 | `tools/slm/ws_opmpc/{session,session_state,bench}.py` | 闭环状态机、Hold 监测、锁与释放由 `RealWSOPMPCBench` 统一执行；事件与形状缓存类型自 2026-12-28 `598b12c1` 起拆到 `session_state.py`（`session.py` 仍 re-export `DynamicShapingEvent`，导入面不变） |
+| 记录落盘 | `tools/slm/ws_opmpc/recording.py` → `utils/io/replay_archive.py` | 自 2026-12-29 `acd11283` 起改用 `replay_v1` 统一归档（`session.json` + `records.jsonl` + `frames/` + `phases/`，资源路径相对会话目录），与持续整形共用同一落盘层 |
 | 物理与算子 | `algorithm/signal_processing/offaxis_physical_shaper.py`、`offaxis_cuda_solver.py` | 可微前向、全 GPU 求解（解析 Wirtinger + 零分配 CUDA Graph）、CITL 预补偿；全程 `@torch.no_grad()`，无 autograd。架构与数据流见 §8 |
 | 评价算子（叶子） | `utils/image/offaxis_roi.py` | 边框台基、7 形状掩膜、`evaluate_roi_metrics`、几何上限校验；零 torch、零驱动 |
 | 标定契约 | `utils/slm/offaxis_calibration.py` | `Stage1Calibration` 解析与 `find_latest_stage1_record` |
@@ -51,6 +52,8 @@
 | 台基 | ROI 四边 32 px 中位数 | 扣台基后再算 CV、SNR、超额能量 |
 | 饱和判定 | 单帧峰值 ≥ 0.95 × 4095 | 任一帧饱和即整批不可判定 |
 | 求解器 | 固定步数 CUDA Graph（零分配重放），余弦退火 lr，CITL 增益 0.58 | `wirtinger_adam_step_inplace` 与 `citl_precompensate_torch`，全程 `@torch.no_grad()`，架构见 §8 |
+| 轮数上限与达标暂停 | 会话默认 `max_rounds_per_target=0`（不设上限）、`pause_on_gate=False`；桌面「离轴闭环」子标签页固定下发 `max_rounds_per_target=0` + `pause_on_gate=True` | 2026-12-28 `598b12c1` 取消原默认 8 轮上限，改为按 `target_pearson_gate` / `target_cv_gate` 双门达标即暂停，暂停后可改门限再 `resume(pearson_gate=, cv_gate=)` 续跑；无界面 CLI 的 `--max-rounds` 仍是显式上限（默认 6），不改本文任何门限值 |
+| 趋势图曲线 | Pearson / Core CV / PIB 三曲线 | 2026-12-28 `e221fbcd` 由双曲线改三曲线，PIB 口径即 `EE_window`（target 框内扣背景能量占整窗扣背景能量比），不是 §4 之外的新指标 |
 
 ## 4. 评价量与门禁
 

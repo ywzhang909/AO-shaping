@@ -156,6 +156,15 @@ REPORTS: dict[str, ReportProvenance] = {
             "src/ao_shaping/algorithm/signal_processing/dynamic_feedback.py",
         ),
     ),
+    "report/shape_trials/offaxis_snr_diagnosis_20261228/README.md": ReportProvenance(
+        script=HANDWRITTEN,
+        environment="离线；只读既有 stage0/stage1 采集目录的落盘帧与 record.json，未打开SLM/CCD/激光，未改写采集目录、未改脚本、未改冻结判据",
+        note="离轴尺寸线阶段1三次75px闭环失败（0.08/0.14/0.18 ms）的离线诊断：直接瓶颈均为核心信噪比SNR<10，判为能量预算不足与闭环能量再分配，非单帧随机异常；全部冻结判据（零饱和、Pearson≥0.75、CV≤0.35、EE≥0.35、SNR≥10）保持不变，不构成翻案。改进建议为待审批项，本轮未执行、未触设备。",
+        extra_scripts=(
+            "scripts/slm/offaxis_stage1_verify_20261225.py",
+            "src/ao_shaping/utils/image/offaxis_roi.py",
+        ),
+    ),
     "report/shape_trials/offaxis_principle_size_20261224/README.md": ReportProvenance(
         script=HANDWRITTEN,
         environment="离线；无设备会话、无采集锁，未打开SLM/相机；只读回放已落盘stage234原始A-B-B-A帧，并在CUDA上运行纯仿真尺寸扫档。",
@@ -5594,15 +5603,6 @@ REPORTS: dict[str, ReportProvenance] = {
         note="report/ 目录只读审计与迁移索引：以 provenance.REPORTS 为骨架，产出处置汇总、"
         "迁移清单（CSV/JSON）与本索引。仅描述既有报告的处置建议，不改动任何报告，"
         "评审走 migration_plan.csv。",
-        extra_scripts=(),
-    ),
-    # 离轴成形门 SNR 不足的离线诊断（手写复核，无独立生成脚本）。
-    "report/shape_trials/offaxis_snr_diagnosis_20261228/README.md": ReportProvenance(
-        script=HANDWRITTEN,
-        environment="离线",
-        note="三次 75px 闭环成形门 SNR 不足的离线诊断：重算 stage0/stage1 保存帧的 ROI 指标，"
-        "定位为能量预算不足与闭环能量再分配导致的 SNR 分母恒定、分子随曝光线性变化，"
-        "冻结判据不变；数据引用 scripts/slm/offaxis_stage1_verify_20261225.py 的判据口径。",
         extra_scripts=(),
     ),
 }
