@@ -6,7 +6,7 @@
 
 为什么需要这一层
 ----------------
-页 3 的 :class:`~ao_shaping.gui.slm.closed_loop_shaping.ClosedLoopRunner` 是**一次**
+「实测闭环动态整形」页的 :class:`~ao_shaping.gui.slm.closed_loop_shaping.ClosedLoopRunner` 是**一次**
 闭环：``run()`` 的开头 ``bench.open()``、结尾 ``bench.close()``。持续整形要在一场
 会话里串起 N 个路径点 + 无限保持，若每个路径点都背对背 open/close，Santec 驱动板
 会假死（历史事故，见 ``libs/skills/ao-device-handbook``）。因此这里做两件事：
@@ -1178,7 +1178,7 @@ class ContinuousShapingSession:
     def request_accept(self) -> None:
         """人工确认开关（``candidate_policy="confirm"``）时接受当前候选。
 
-        契约 §3 未列这条（页 3 的确认流本来就是人工），这里转发给当前 runner，
+        契约 §3 未列这条（「实测闭环动态整形」页的确认流本来就是人工），这里转发给当前 runner，
         属于**新增**而不是改动既有签名。
         """
         runner = self._active_runner
