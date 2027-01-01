@@ -37,6 +37,7 @@
 | [ponytail](ponytail/SKILL.md) | 最小完整改动 + 精简审计（删/并/拆建议）的资深懒开发模式 |
 | [shared-worktree-git-safety](shared-worktree-git-safety/SKILL.md) 🆕 | 多会话共用工作树时暂存/提交/回滚（HEAD基底、临时索引对齐、禁`git add -A`） |
 | [document-governance](document-governance/SKILL.md) | 文档写入、迁移与归档的完整流程；目录选择、证据状态、报告章节、溯源同步、提交前与CI检查 |
+| [report-governance-audit](report-governance-audit/SKILL.md) 🆕 | 审已成文/待提交的 `report/` 与 `docs/` 是否合规：判类分流、门禁命令序列、机器已覆盖硬项、人工核验清单、三档定级 |
 
 > 🆕 = 2026-12-06文档重组从已读证据新增。每条`SKILL.md`顶部「口径源」指向**不改**的方法/规则文档；
 > 流程见 [`../../report/software-infra/logs/archive/reorg_plan_20261206.md`](../../report/software-infra/logs/archive/reorg_plan_20261206.md)。
