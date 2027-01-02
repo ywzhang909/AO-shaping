@@ -1,7 +1,7 @@
 # AO-Shaping 文档总索引
 
 > 本文件是 `docs/` 的**入口索引**：按主题分域，每个文件一句话说明"这里能查到什么"。
-> 共 180 个 Markdown 文档（2026-12-31 复核：全库 `Path('docs').rglob('*.md')` 计数；已扣掉迁往 `report/<domain>/logs/{daily,plans,archive}/` 的流水账，见文末「流水账（迁出）」；`5002e934` 把帧稳定性冻结判据与持续整形契约两份归档到 `report/beam-shaping/logs/archive/` 后本树由 182 减为 180）。本轮同时清掉 6 条指向已迁出文件的失效行（`issues_report`、`自适应 SPGD`、`相差光路多方案`、`scripts_functional_classification`、`scripts_issue_body`、`dev/todo_archive`），迁出件改在 `report/software-infra/logs/daily/` 与 `report/beam-shaping/logs/daily/` 检索。历史盘点口径：2026-10-23 首版盘点，10-26 重钉 `spgd-square` 幽灵页删除后 147→146、补 `scripts/` 功能分类两份分析文档后 146→149；2026-10-29 = 157；2026-10-30 新增 `multishape_campaign_ui` SRS/用户手册与 `streamlit_theme` 后 157→160；2026-11-29 = 246（含此后迁出的流水账）；2026-12-25 复核记 184（此后流水账继续迁出，已低于该值）。新文档请在本索引登记后再提交。
+> 共 180 个 Markdown 文档（2027-01-02 复核：**口径是 git 跟踪的 `docs/**/*.md`**，即 `git ls-files 'docs/**/*.md' 'docs/*.md'`，而非磁盘 `rglob`——`.gitignore` 显式忽略 3 份 TestReport 生成的设备验收报告（`micro-dm/micro-dm_report.md`、`slm-200/slm-200_report.md`、`wfs/wfs_report.md`），`rglob` 会扫到它们而得 183，本索引不登记不入库的机器本地产物，故取 180；已扣掉迁往 `report/<domain>/logs/{daily,plans,archive}/` 的流水账，见文末「流水账（迁出）」；`5002e934` 把帧稳定性冻结判据与持续整形契约两份归档到 `report/beam-shaping/logs/archive/` 后本树由 182 减为 180）。本轮同时清掉 6 条指向已迁出文件的失效行（`issues_report`、`自适应 SPGD`、`相差光路多方案`、`scripts_functional_classification`、`scripts_issue_body`、`dev/todo_archive`），迁出件改在 `report/software-infra/logs/daily/` 与 `report/beam-shaping/logs/daily/` 检索。历史盘点口径：2026-10-23 首版盘点，10-26 重钉 `spgd-square` 幽灵页删除后 147→146、补 `scripts/` 功能分类两份分析文档后 146→149；2026-10-29 = 157；2026-10-30 新增 `multishape_campaign_ui` SRS/用户手册与 `streamlit_theme` 后 157→160；2026-11-29 = 246（含此后迁出的流水账）；2026-12-25 复核记 184（此后流水账继续迁出，已低于该值）。新文档请在本索引登记后再提交。
 >
 > 阅读路径建议：
 > 1. 第一次接触仓库 → `dev/call_graph_wiki/index.md`（调用图 + 逐函数手册，含全局调用图/类图）
@@ -66,7 +66,7 @@
 |---|---|
 | `dev/agent_entry_rules.md` | AI 工具入口须知：根 AGENTS.md 必读清单的索引（硬件与标定、判定口径、汇报写作、git 规程、报告发布、文档分域、知识图谱） |
 | `dev/agent_rules.md` | 规则细则：SLM 物理 2π 灰度与 1023 编码、渲染层降级等已确认决策 |
-| `dev/document_writing_rules.md` | 文档写入硬约束（12 条）：检索先行、`docs/` 收口、结论唯一来源、冻结判据不可静默修改、索引与溯源同步 |
+| `dev/document_writing_rules.md` | 文档写入硬约束（13 条）：检索先行、`docs/` 收口、结论唯一来源、冻结判据不可静默修改、索引与溯源同步、计数口径写明权威命令 |
 | `dev/agent_reference_index.md` | 参考入口汇总：脚本 / CLI / Zernike / 环境 / pytest / 门禁 |
 | `dev/hardware_discipline.md` | 设备纪律：占用 SLM / 相机 / 激光前后必须在回复中明确报告 |
 | `dev/engineering_discipline.md` | 工程纪律与质量门禁：先能跑 → 再正确 → 再优化，三段不跳 |

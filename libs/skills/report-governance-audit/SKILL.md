@@ -15,7 +15,7 @@ description: "审核本仓 report/ 与 docs/ 文档是否符合现行治理约�
 | 约束 | 权威文件 |
 |---|---|
 | report/ 硬性规则（一份一目录、生成器同目录、资产独占、四域 logs 豁免） | [report/AGENTS.md](../../../report/AGENTS.md) |
-| 文档写入 12 条硬约束（2026-12-27 自根 AGENTS.md 迁移） | [document_writing_rules.md](../../../docs/dev/document_writing_rules.md) |
+| 文档写入 13 条硬约束（2026-12-27 自根 AGENTS.md 迁移，2027-01-02 增补计数口径条） | [document_writing_rules.md](../../../docs/dev/document_writing_rules.md) |
 | 溯源登记三处同步与实验报告验收（元信息、九章节、四维枚举、口径要求） | [report_provenance.md](../../../docs/dev/report_provenance.md) |
 | 布局模板与命名（含同系列 `_rN` 轮次后缀与图戳） | [report_subdir_index.md](../../../docs/dev/report_subdir_index.md) |
 | 资产归属与链接写法 | [report_asset_rules.md](../../../docs/dev/report_asset_rules.md) |
@@ -50,8 +50,11 @@ uv run python scripts/docs/check_governance.py --all
 python scripts/sync_report_provenance.py --check
 
 # 3) 溯源守卫测试与技能登记
-python -m pytest tests/ao_shaping/scripts/test_report_provenance.py tests/ao_shaping/docs -q
-python scripts/docs/check_skill_registry.py
+.venv/bin/python -m pytest tests/ao_shaping/scripts/test_report_provenance.py tests/ao_shaping/docs -q
+.venv/bin/python scripts/docs/check_skill_registry.py
+
+# 3b) 索引计数（治理门禁不查首屏计数，须单独跑）
+.venv/bin/python scripts/docs/check_index_count.py --check
 
 # 4) 生成或搬运脚本的死导入（局部导入遮蔽模块级，py_compile 查不出）
 uv run ruff check --select F401,F811 <改动的脚本>
@@ -82,6 +85,8 @@ uv run ruff check --select F401,F811 <改动的脚本>
 | 计划绑定 | **本次新增**的 `plans/` 文件名须为 `issue<编号>_<语义>_<YYYYMMDD>.md`；首屏须出现 issue 号与 GitHub、issue 或议题字样；`#0（待建）` 须在 `docs/dev/plans/issue_manifest.json` 登记；存量计划不重查 |
 | 知识库禁入 | `docs/` 标题或类型含预注册、复测清单、待审、待执行、过程日志、论文草稿、采集计划、排查记录，或落在 `docs/dev/plans/` |
 | 警告项 | 同名标题、含 `待填写`、写「达标」但全文无「证据」、`最后验证日期` 超 365 天 |
+
+**`check_governance.py` 查不到、须另跑的独立门禁**：`docs/INDEX.md` 首屏「共 N 个 Markdown 文档」是手写值，治理门禁不核对它，故会静默漂移。跑 `scripts/docs/check_index_count.py --check`（CI documentation 作业已接）。权威口径是 **`git ls-files docs`（入库集合）**，不是磁盘 `rglob`：`.gitignore` 显式忽略 3 份 TestReport 设备验收报告（`docs/micro-dm/micro-dm_report.md`、`docs/slm-200/slm-200_report.md`、`docs/wfs/wfs_report.md`），`rglob` 会多算它们而得 183，入库口径为 180。**别用 `rglob` 去"修正"成 183**——2027-01-02 就是这样把口径标错的。
 
 **机器判定范围（按 `scripts/docs/check_governance.py` 实读）**：新文件全量判；本次改动文件只判相对 `--base` **新引入**的违规，既有违规不算红；未改动的存量文档不做结构与元信息判定（`docs/` 在 `--all` 下给「历史知识文档元信息待复核」警告，`report/` 的存量未登记与历史失效引用在 `--all` 下也只给警告）。因此存量的报告结构、图片引用与计划文件必须走第 5 节人工核验，不能指望门禁兜底。
 

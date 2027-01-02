@@ -83,6 +83,11 @@ jobs:
       # 不在此重复，避免历史未登记报告把文档治理门禁直接染红。
       - name: Check skill registry (exit 1 on missing or undeclared skills)
         run: python3 scripts/docs/check_skill_registry.py
+      - name: Check docs/INDEX.md declared count (exit 1 on drift)
+        # 索引首屏的「共 N 个 Markdown 文档」是手写的，治理门禁不查它，所以它会
+        # 静默漂移。权威口径是 git 跟踪计数，不是磁盘 rglob（后者会多算
+        # .gitignore 忽略的 3 份 TestReport 设备验收报告）。
+        run: python3 scripts/docs/check_index_count.py --check
 
   # Tests moved to .github/workflows/pytest.yml (2026-10-24): a hard gate that runs
   # the suite in measured shards, one pytest process each.

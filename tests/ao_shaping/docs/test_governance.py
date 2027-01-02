@@ -127,3 +127,49 @@ def test_skill_registry_rejects_missing_or_undeclared_entries() -> None:
     assert any("未登记" in error for error in skills.check_registry("# 空\n", {"demo": text}))
     assert any("缺少description" in error for error in skills.check_registry("[demo](demo/SKILL.md)", {"demo": "---\nname: demo\n---\n"}))
     assert any("不存在的技能" in error for error in skills.check_registry("[gone](gone/SKILL.md)", {"demo": text}))
+
+
+def test_index_count_reads_only_the_headline_declaration() -> None:
+    from scripts.docs import check_index_count as gate
+
+    # 历史盘点段落里的旧数字（146/184/246）不得被当成声明值。
+    claimed, line = gate.claimed_count(
+        "# 索引\n\n> 共 180 个 Markdown 文档（git ls-files 口径）。\n\n"
+        "历史盘点口径：2026-10-29 = 157；2026-12-25 复核记 184。\n"
+    )
+    assert claimed == 180
+    assert "git ls-files" in line
+    assert gate.claimed_count("# 索引\n\n没有计数句。\n") == (None, "")
+
+
+def test_index_declared_count_matches_tracked_docs() -> None:
+    """INDEX 首屏计数必须等于 git 跟踪实测，且声明句点明权威口径。
+
+    权威口径是 git ls-files（入库集合），不是磁盘 rglob：.gitignore 忽略的
+    TestReport 设备验收报告会被 rglob 多算。详见 check_index_count.py 的模块文档。
+    """
+    from scripts.docs import check_index_count as gate
+
+    claimed, line = gate.claimed_count((gate.ROOT / gate.INDEX).read_text(encoding="utf-8-sig"))
+    assert claimed is not None, "docs/INDEX.md 首屏未声明「共 N 个 Markdown 文档」"
+    assert claimed == gate.tracked_docs_markdown(), (
+        f"docs/INDEX.md 声明 {claimed} 个，git 跟踪实测 {gate.tracked_docs_markdown()} 个"
+    )
+    assert gate.CALIPER in line, "声明句未点明 git ls-files 口径"
+
+
+def test_index_count_gate_ignores_gitignored_device_reports() -> None:
+    """口径必须是入库集合：磁盘 rglob 会多算 .gitignore 忽略的设备验收报告。"""
+    import subprocess
+
+    from scripts.docs import check_index_count as gate
+
+    tracked = gate.tracked_docs_markdown()
+    on_disk = len(list((gate.ROOT / "docs").rglob("*.md")))
+    ignored = subprocess.check_output(
+        ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "docs"], cwd=gate.ROOT
+    ).decode().splitlines()
+    ignored_md = [p for p in ignored if p.endswith(".md")]
+    assert on_disk - tracked == len(ignored_md), (
+        f"磁盘多出 {on_disk - tracked} 份，但 gitignore 的 .md 有 {len(ignored_md)} 份"
+    )
