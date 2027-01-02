@@ -70,6 +70,7 @@ python scripts/sync_report_provenance.py --check
 ```bash
 uv run python scripts/docs/check_governance.py --diff
 python scripts/docs/check_skill_registry.py
+python scripts/docs/check_index_count.py --check
 python -m pytest tests/ao_shaping/docs tests/ao_shaping/scripts/test_report_provenance.py -q
 python scripts/sync_report_provenance.py --check
 uv run ruff check --select F401,F811 <改动的脚本>
@@ -79,7 +80,9 @@ uv run ruff check --select F401,F811 <改动的脚本>
 
 `ruff --select F401,F811`专治被函数内局部导入遮蔽的模块级死导入：这类代码人工评审看不出，`py_compile` 也照样通过。
 
-`--diff`只检查本次变更；有三类结果：拒绝、警告、信息。拒绝必须修复，警告必须说明是否复核，信息不必阻塞。CI跑全库同源检查，并直接运行`sync_report_provenance.py --check`与`check_skill_registry.py`；报告元信息枚举、新增计划的issue绑定与命名、待建计划登记均在治理检查内。仅当路径属于四个明确领域的直属`logs/`时豁免报告章节与溯源登记；链接、命名、目录和数据引用仍须检查。
+`--diff`只检查本次变更；有三类结果：拒绝、警告、信息。拒绝必须修复，警告必须说明是否复核，信息不必阻塞。CI跑全库同源检查，并直接运行`sync_report_provenance.py --check`与`check_skill_registry.py`；2027-01-02起还跑`scripts/docs/check_index_count.py --check`核对[文档索引](../../../docs/INDEX.md)首屏计数（文档写入硬约束第 13 条）；报告元信息枚举、新增计划的issue绑定与命名、待建计划登记均在治理检查内。仅当路径属于四个明确领域的直属`logs/`时豁免报告章节与溯源登记；链接、命名、目录和数据引用仍须检查。
+
+`check_index_count.py`是治理门禁查不到、须单跑的独立闸：`docs/INDEX.md`首屏「共 N 个 Markdown 文档」是手写值，新增、迁移、归档`docs/`文档后必须同步该行声明。权威口径是`git ls-files`（入库集合），不是磁盘`rglob`——`.gitignore`忽略的3份TestReport设备验收报告会被`rglob`多算（183 vs 180），别用`rglob`去“修正”成183。
 
 ## 7. 常见错误
 
